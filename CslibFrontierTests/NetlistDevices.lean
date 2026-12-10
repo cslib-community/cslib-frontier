@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.NetlistDevices
-import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 import CslibFrontier.Foundations.Control.Except
 
 /-! # Tests for netlists with device models
@@ -32,7 +32,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.NetlistDevices
 
-open Set Cslib.Electrical Cslib.Electrical.Text Cslib.Electrical.Device Cslib.LinearAlgebra
+open Set Cslib.Electrical Cslib.Electrical.Text Cslib.Electrical.Device
 open Real (expLower expLower_pow_le_exp expTaylorUpper exp_le_expTaylorUpper)
 
 /-- The message of a rejected text. -/
