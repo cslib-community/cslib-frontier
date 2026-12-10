@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Concrete security bounds and separations for collision-resistant hashing
@@ -309,16 +309,12 @@ theorem succProbability_collisionGame_constPairCollisionFinder_eq_one
     (hcol : ∀ k : List Bool, k.length = n → H k m₁ = H k m₂) :
     Game.succProbability
       (ProbComp.eval (collisionGame H valid (constPairCollisionFinder m₁ m₂) n)) = 1 := by
-  have h1 : (1 : ℝ≥0∞) ≤ ProbComp.eval
-      (collisionGame H valid (constPairCollisionFinder m₁ m₂) n) true := by
-    simp only [collisionGame, constPairCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList]
-    refine PMF.le_bind_apply_on_support _ fun k hk => ?_
-    have hc : isCollision H valid n k m₁ m₂ = true := by
-      rw [isCollision_eq_true_iff]
-      exact ⟨hv₁, hv₂, hne, hcol k (BitString.length_of_mem_support_uniformList hk)⟩
-    simp [hc]
-  rw [Game.succProbability, le_antisymm (PMF.coe_le_one _ _) h1, ENNReal.toNNReal_one]
+  simp only [collisionGame, constPairCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
+    BitString.eval_sampleList]
+  refine Game.succProbability_bind_eq_of_support _ fun k hk =>
+    Game.succProbability_eq_one_iff.mpr ?_
+  simp only [PMF.pure_bind, isCollision_eq_true_iff.mpr
+    ⟨hv₁, hv₂, hne, hcol k (BitString.length_of_mem_support_uniformList hk)⟩]
 
 /-- Concrete structural impossibility: no `Game.SuccWithin` bound `ε n r < 1` can hold for any
 resource class admitting `constPairCollisionFinder m₁ m₂` when `(m₁, m₂)` is a valid collision

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PerfectMatchingPoly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -148,11 +149,8 @@ private theorem numVars_guarded_le (d : ℕ) (F : CSP Unit ℕ) :
   · simp only [List.all_eq_true, decide_eq_true_eq] at hg
     refine (List.toFinset_card_le _).trans ?_
     rw [CSP.vars, List.length_flatMap]
-    refine (List.sum_le_length_nsmul _ d fun x hx => ?_).trans ?_
-    · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hx
-      exact (hg c hc).2
-    · rw [List.length_map, smul_eq_mul, Nat.mul_comm]
-      exact Nat.le_succ _
+    exact (List.sum_map_le_length_mul fun c hc => (hg c hc).2).trans
+      (Nat.mul_comm _ _ ▸ Nat.le_succ _)
   · exact (show zeroInstance.numVars = 1 by decide).trans_le (Nat.le_add_left _ _)
 
 /-- **Exactly-one counting on bounded-occurrence instances by tensor contraction.** Let `inst` be

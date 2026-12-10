@@ -12,47 +12,47 @@ public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
-public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
-import CslibFrontier.Computability.Circuit.Boolean.DepthTime
-import CslibFrontier.Computability.Circuit.Boolean.RevHeap
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
-import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
+import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
+import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
-# Venkateswaran–Ruzzo bounds for `LogCFL`: non-uniform `AC¹`, `L`-uniform `NC²`, `LogCFL ⊂ PolyL`
+# Venkateswaran–Ruzzo bounds for `LogCFL`: `L`-uniform `AC¹`, `L`-uniform `NC²`, `LogCFL ⊂ PolyL`
 
-This module closes two **separate** circuit upper-bound inclusions above
+This module closes the circuit upper-bound inclusions above
 `CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler` by compiling every
 logarithmic-space, polynomial-time auxiliary pushdown automaton (`Cslib.Complexity.LogCFL`, defined
 via Sudborough's `AuxPDA(O(log n), poly)` machine characterization [Sudborough1978]; equivalence
-with logspace reducibility to context-free grammars is outside the scope of this module) into:
+with logspace reducibility to context-free grammars is outside the scope of this module) into an
+`L`-uniform family of polynomial-size, `O(log n)`-depth semi-unbounded negation-normal circuits
+over `Unbounded.signature`, emitted in deterministic logarithmic space via
+`MatrixSquaring.computableInLogSpace_encCircuit_of_chunks` (`WriterSpec`).
 
-1. **Non-uniform polynomial-size, `O(log n)`-depth unbounded fan-in circuits**
-   (`LogCFL_subset_AC_one`: `LogCFL encBits ⊆ AC 1`, where `AC 1` is non-uniform `AC¹/poly`;
-   Venkateswaran's exact characterization [Venkateswaran1991] uses uniform semi-unbounded fan-in
-   `SAC¹`), and, separately,
-2. **`L`-uniform polynomial-size, `O((log n)²)`-depth fan-in-2 De Morgan circuits**
-   (`LogCFL_subset_LUniformNC_two`: `LogCFL encBits ⊆ LogspaceUniformNC 2`, [Ruzzo][Ruzzo1980],
-   [Venkateswaran][Venkateswaran1991]) emitted in deterministic logarithmic space via
-   `MatrixSquaring.computableInLogSpace_encCircuit` (`WriterSpec`), which in particular implies
-   `LogCFL ⊆ NC 2` via `LogspaceUniformDepthClass.subset_depthClass`.
+Forgetting the semi-unbounded NNF constraint gives `LogCFL encBits ⊆ LogspaceUniformAC 1`
+(`LogCFL_subset_LogspaceUniformAC_one`), from which both:
 
-(Because `AC 1` is non-uniform, these two inclusions are proved separately — no
-`AC 1 ⊆ LogspaceUniformNC 2` inclusion holds or is claimed here.)
+1. **Non-uniform `LogCFL ⊆ AC¹`** (`LogCFL_subset_AC_one`, via
+   `LogspaceUniformDepthClass.subset_depthClass`), and
+2. **`L`-uniform `LogCFL ⊆ NC²`** (`LogCFL_subset_LUniformNC_two`, [Ruzzo][Ruzzo1980],
+   [Venkateswaran][Venkateswaran1991], via `logspaceUniformAC_subset_NC_succ 1`, which in particular
+   implies `LogCFL ⊆ NC 2` via `LogspaceUniformDepthClass.subset_depthClass`)
+
+follow directly. The exact semi-unbounded characterization `LogCFL = LogspaceUniformSAC 1`
+[Venkateswaran1991] is completed in
+`CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1` from
+`BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL`.
 
 Composing `LogCFL ⊆ LogspaceUniformNC 2` with Borodin's depth-to-space simulation
 (`CslibFrontier.Computability.Circuit.Boolean.UniformNC`), polynomial-time circuit evaluation
@@ -75,19 +75,22 @@ Given a finite-state, finite-stack-alphabet binary `AuxPDA` running in work spac
   single depth-1 De Morgan gate (`oneBitGate`). Matched push-pop steps
   (`BoundedPushPopStep u x y v`) read at most two input bits `(q_u, q_y)`, realized by a fixed
   6-gate, depth-3 De Morgan gadget (`twoBitGate`).
-* `BalancedContraction.circuit` compiles the `R`-round balanced tree-contraction recurrence of
-  `BalancedCircuit.lean` (`P(r, u, v)` and one-hole contexts `Q(r, u, v, x, y)`) into a fan-in-2
-  De Morgan circuit using uniform reverse-heap binary `OR`-trees of `2 ^ Nat.size (S² + 2S)` leaves,
-  achieving depth `≤ 3 + (R + 1) * (1 + Nat.size (S² + 2S)) = O((log n)²)` and exact equivalence
-  with `balancedCircuit.Eval .output`.
-* The unbounded fan-in counterpart replaces each reverse-heap `OR`-tree with a single unbounded
-  `OR` gate, achieving depth `≤ 2 * R + 5 = O(log n)` (`AC 1`).
+* `acCircuit` compiles the `R`-round balanced tree-contraction recurrence of
+  `BalancedCircuit.lean` (`P(r, u, v)` and one-hole contexts `Q(r, u, v, x, y)`) into a
+  semi-unbounded NNF circuit over `Unbounded.signature` (fan-in-`≤ 2` `AND` gates, leaf-only `NOT`
+  gates, and unbounded `OR` gates) of depth `≤ 2 * R + 5 = O(log n)` with exact equivalence to
+  `balancedCircuit.Eval .output`.
+* `computableInLogSpace_unboundedEncCircuit` serializes `acCircuit` slot by slot into
+  `Unbounded.encCircuit 1` in deterministic logarithmic space using
+  `MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL`:
-  logspace-uniform semi-unbounded balanced-contraction specification for every language in
+* `Cslib.Circuits.Boolean.BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL`:
+  `L`-uniform `O(log n)`-depth semi-unbounded NNF circuit family for every language in
   `LogCFL encBits`.
+* `Cslib.Circuits.Boolean.LogCFL_subset_LogspaceUniformAC_one`: **`LogCFL ⊆ L`-uniform `AC¹`**
+  (after [Venkateswaran1991]).
 * `Cslib.Circuits.Boolean.LogCFL_subset_AC_one`: **Non-uniform `LogCFL ⊆ AC¹`**
   (`AC 1` is non-uniform `AC¹/poly`; weakens [Venkateswaran1991]'s uniform `SAC¹` bound).
 * `Cslib.Circuits.Boolean.LogCFL_subset_LUniformNC_two`: **`LogCFL ⊆ L`-uniform `NC²`**
@@ -119,7 +122,7 @@ open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM
   _root_.Turing.MultiTapeNTM.ConfigurationGraph
   _root_.Turing.AuxPDA.SurfaceRadix
 
-/-! ### Reusable 1-bit / 2-bit De Morgan gadgets and reverse-heap OR-tree lemmas -/
+/-! ### Reusable 1-bit / 2-bit De Morgan gadgets -/
 
 section Gadgets
 
@@ -221,13 +224,6 @@ private theorem eval_oneBitGate_gen {σ : Signature} (interp : Interpretation σ
   · rw [evalCode_getD_of_opMap interp opMap har hsem x hwf hget]
     cases (List.ofFn x).getD q false <;> rfl
 
-private theorem eval_oneBitGate {n q : ℕ} {f0 f1 : Bool} (x : BitString n)
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature n 0 gs) {idx : ℕ}
-    (hget : gs[idx]? = some (oneBitGate n q f0 f1)) :
-    (evalCode interpretation false (List.ofFn x) gs).getD (n + idx) false =
-      if (List.ofFn x).getD q false then f1 else f0 :=
-  eval_oneBitGate_gen interpretation id (fun _ => rfl) (fun _ _ => rfl) x hwf hget
-
 /-- Fixed 6-gate, depth-3 De Morgan gadget at gate offset `base` computing the 2-bit truth table
 `(f00, f01, f10, f11)` on inputs `(w.getD q1 false, w.getD q2 false)`. Output sits at `base + 5`. -/
 private def twoBitGate (n base q1 q2 : ℕ) (f00 f01 f10 f11 : Bool) (off : ℕ) : Op × List ℕ :=
@@ -292,23 +288,6 @@ private theorem wireDepthsCode_input {σ : Signature} {n w : ℕ} {gs : List (σ
   rw [getD_evalCode_of_lt _ _ _ _ (by simpa only [List.length_replicate] using hw)]
   simp only [List.getD_eq_getElem?_getD, List.getElem?_replicate, hw, ↓reduceIte, Option.getD_some]
 
-private theorem wireDepthsCode_binary_le {n idx w1 w2 d : ℕ} {op : Op} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (har : signature.Arity op = 2)
-    (hget : gs[idx]? = some (op, [w1, w2]))
-    (h1 : (wireDepthsCode n gs).getD w1 0 ≤ d) (h2 : (wireDepthsCode n gs).getD w2 0 ≤ d) :
-    (wireDepthsCode n gs).getD (n + idx) 0 ≤ d + 1 := by
-  refine wireDepthsCode_step_le hwf hget fun a => ?_
-  have ha : a.val < 2 := har ▸ a.isLt
-  match a with
-  | ⟨0, _⟩ => exact h1
-  | ⟨1, _⟩ => exact h2
-
-private theorem wireDepthsCode_const_le {n idx d : ℕ} {b : Bool} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hget : gs[idx]? = some (.const b, []))
-    (hd : 1 ≤ d) :
-    (wireDepthsCode n gs).getD (n + idx) 0 ≤ d :=
-  (wireDepthsCode_step_le (D := 0) hwf hget fun a => Fin.elim0 a).trans hd
-
 private theorem depth_oneBitGate_gen_le {σ : Signature} (opMap : Op → σ.Op)
     {n q idx : ℕ} {f0 f1 : Bool} {gs : List (σ.Op × List ℕ)}
     (hwf : Program.IsCodeFrom σ n 0 gs)
@@ -368,18 +347,6 @@ private theorem depth_twoBitGate_gen_le {σ : Signature} (opMap : Op → σ.Op)
   exact hbin (op := .or) (hget 5 (by decide))
     (by simpa only [Nat.add_assoc] using h3) (by simpa only [Nat.add_assoc] using h4)
 
-private theorem depth_oneBitGate_le {n q : ℕ} {f0 f1 : Bool} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) {idx : ℕ}
-    (hget : gs[idx]? = some (oneBitGate n q f0 f1)) :
-    (wireDepthsCode n gs).getD (n + idx) 0 ≤ 1 :=
-  depth_oneBitGate_gen_le id hwf hget
-
-private theorem depth_twoBitGate_le {n base q1 q2 : ℕ} {f00 f01 f10 f11 : Bool}
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hget : ∀ off < 6, gs[base + off]? = some (twoBitGate n base q1 q2 f00 f01 f10 f11 off)) :
-    (wireDepthsCode n gs).getD (n + (base + 5)) 0 ≤ 3 :=
-  depth_twoBitGate_gen_le id hwf hget
-
 private theorem eval_twoBitGate_gen {σ : Signature} (interp : Interpretation σ Bool)
     (opMap : Op → σ.Op) (har : ∀ op, σ.Arity (opMap op) = signature.Arity op)
     (hsem : ∀ (op : Op) (vs : Fin (σ.Arity (opMap op)) → Bool),
@@ -434,220 +401,17 @@ private theorem eval_twoBitGate_gen {σ : Signature} (interp : Interpretation σ
   rw [Nat.add_assoc, Nat.add_assoc, h3, h4]
   cases (List.ofFn x).getD q1 false <;> simp
 
-private theorem eval_twoBitGate {n base q1 q2 : ℕ} {f00 f01 f10 f11 : Bool} (x : BitString n)
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hget : ∀ off < 6, gs[base + off]? = some (twoBitGate n base q1 q2 f00 f01 f10 f11 off)) :
-    (evalCode interpretation false (List.ofFn x) gs).getD (n + (base + 5)) false =
-      if (List.ofFn x).getD q1 false then
-        (if (List.ofFn x).getD q2 false then f11 else f10)
-      else
-        (if (List.ofFn x).getD q2 false then f01 else f00) :=
-  eval_twoBitGate_gen interpretation id (fun _ => rfl) (fun _ _ => rfl) x hwf hget
-
-/-- Generic depth bound for any reverse-heap binary `OR`-tree of `2 ^ h` leaves embedded at gate
-offset `base` inside a well-formed De Morgan gate list `gs`. -/
-private theorem depth_rheapOrTree_le {n h base D₀ : ℕ} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hleaf : ∀ j < 2 ^ h, (wireDepthsCode n gs).getD (n + (base + j)) 0 ≤ D₀)
-    (hnode : ∀ j, 2 ^ h ≤ j → j < 2 * 2 ^ h - 1 →
-      gs[base + j]? = some (.or, [n + base + 2 * (j - 2 ^ h), n + base + 2 * (j - 2 ^ h) + 1])) :
-    (wireDepthsCode n gs).getD (n + (base + (2 * 2 ^ h - 2))) 0 ≤ D₀ + h := by
-  have hmain : ∀ lvl ≤ h, ∀ j < 2 * 2 ^ h - 2 ^ (h - lvl),
-      (wireDepthsCode n gs).getD (n + (base + j)) 0 ≤ D₀ + lvl := by
-    intro lvl hlvl
-    induction lvl with
-    | zero =>
-      intro j hj
-      have hjP : j < 2 ^ h := by rw [Nat.sub_zero] at hj; omega
-      simpa only [Nat.add_zero] using hleaf j hjP
-    | succ lvl ih =>
-      intro j hj
-      by_cases hjP : j < 2 ^ h
-      · exact (hleaf j hjP).trans (Nat.le_add_right _ _)
-      · have hge : 2 ^ h ≤ j := Nat.not_lt.mp hjP
-        have hpos : 1 ≤ 2 ^ (h - (lvl + 1)) := Nat.one_le_two_pow
-        have hsub : 2 ^ (h - lvl) = 2 * 2 ^ (h - (lvl + 1)) := by
-          rw [show h - lvl = h - (lvl + 1) + 1 by omega, pow_succ']
-        have hc1 := ih (Nat.le_of_succ_le hlvl) (2 * (j - 2 ^ h)) (by omega)
-        have hc2 := ih (Nat.le_of_succ_le hlvl) (2 * (j - 2 ^ h) + 1) (by omega)
-        rw [← Nat.add_assoc] at hc1 hc2
-        simpa only [Nat.add_assoc] using
-          wireDepthsCode_binary_le hwf rfl (hnode j hge (by omega)) hc1 hc2
-  have hp : 1 ≤ 2 ^ h := Nat.one_le_two_pow
-  exact hmain h le_rfl (2 * 2 ^ h - 2) (by rw [Nat.sub_self, pow_zero]; omega)
-
-/-- Generic evaluation characterization for any reverse-heap binary `OR`-tree of `2 ^ h` leaves
-embedded at gate offset `base` inside a well-formed De Morgan gate list `gs`. -/
-private theorem eval_rheapOrTree_eq_true_iff {n h base : ℕ} (x : BitString n)
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature n 0 gs)
-    {P : ℕ → Prop}
-    (hleaf : ∀ j < 2 ^ h,
-      (evalCode interpretation false (List.ofFn x) gs).getD (n + (base + j)) false = true ↔ P j)
-    (hnode : ∀ j, 2 ^ h ≤ j → j < 2 * 2 ^ h - 1 →
-      gs[base + j]? = some (.or, [n + base + 2 * (j - 2 ^ h), n + base + 2 * (j - 2 ^ h) + 1])) :
-    (evalCode interpretation false (List.ofFn x) gs).getD (n + (base + (2 * 2 ^ h - 2))) false =
-        true ↔
-      ∃ j < 2 ^ h, P j := by
-  have hwf' : Program.IsCodeFrom signature (List.ofFn x).length 0 gs := by
-    simpa only [List.length_ofFn] using hwf
-  have hmain : ∀ lvl ≤ h, ∀ q < 2 ^ (h - lvl),
-      (evalCode interpretation false (List.ofFn x) gs).getD
-          (n + (base + revHeapNode h lvl q)) false = true ↔
-        ∃ j < 2 ^ h, q * 2 ^ lvl ≤ j ∧ j < (q + 1) * 2 ^ lvl ∧ P j := by
-    intro lvl hlvl
-    induction lvl with
-    | zero =>
-      intro q hq
-      have hqP : q < 2 ^ h := by simpa only [Nat.sub_zero] using hq
-      rw [revHeapNode_zero, hleaf q hqP]
-      constructor
-      · intro hp
-        exact ⟨q, hqP, by simp, by simp, hp⟩
-      · rintro ⟨j, -, hlo, hhi, hp⟩
-        simp only [pow_zero, mul_one] at hlo hhi
-        exact (show j = q by omega) ▸ hp
-    | succ lvl ih =>
-      intro q hq
-      have hge := revHeapNode_succ_ge hlvl (q := q)
-      have hlt := revHeapNode_lt hlvl hq
-      have hget := getD_evalCode interpretation false (List.ofFn x) hwf' (hnode _ hge hlt)
-      rw [List.length_ofFn] at hget
-      rw [hget]
-      change ((evalCode interpretation false (List.ofFn x) gs).getD
-            (n + base + 2 * (revHeapNode h (lvl + 1) q - 2 ^ h)) false ||
-          (evalCode interpretation false (List.ofFn x) gs).getD
-            (n + base + 2 * (revHeapNode h (lvl + 1) q - 2 ^ h) + 1) false) = true ↔ _
-      rw [Bool.or_eq_true, two_mul_revHeapNode_succ_sub hlvl]
-      have hsucc :
-          revHeapNode h lvl (2 * q) + 1 = revHeapNode h lvl (2 * q + 1) :=
-        revHeapNode_add_one _ _ _
-      have hq2 : 2 * q + 1 < 2 ^ (h - lvl) := by
-        rw [show h - lvl = h - (lvl + 1) + 1 by omega, pow_succ']
-        omega
-      have ha1 : n + base + revHeapNode h lvl (2 * q) =
-          n + (base + revHeapNode h lvl (2 * q)) := by omega
-      have ha2 : n + base + revHeapNode h lvl (2 * q) + 1 =
-          n + (base + revHeapNode h lvl (2 * q + 1)) := by omega
-      rw [ha2, ha1,
-        ih (Nat.le_of_succ_le hlvl) (2 * q) (by omega),
-        ih (Nat.le_of_succ_le hlvl) (2 * q + 1) hq2]
-      have hpow : 2 ^ (lvl + 1) = 2 * 2 ^ lvl := pow_succ' _ _
-      constructor
-      · rintro (⟨j, hj, hlo, hhi, hp⟩ | ⟨j, hj, hlo, hhi, hp⟩) <;>
-          exact ⟨j, hj, by
-            rw [hpow]
-            nlinarith, by
-            rw [hpow]
-            nlinarith, hp⟩
-      · rintro ⟨j, hj, hlo, hhi, hp⟩
-        by_cases hmid : j < (2 * q + 1) * 2 ^ lvl
-        · exact Or.inl ⟨j, hj, by
-            rw [hpow] at hlo
-            nlinarith, hmid, hp⟩
-        · exact Or.inr ⟨j, hj, Nat.not_lt.mp hmid, by
-            rw [hpow] at hhi
-            nlinarith, hp⟩
-  rw [← revHeapNode_top_eq h, hmain h le_rfl 0 (by simp)]
-  constructor
-  · rintro ⟨j, hj, -, -, hp⟩
-    exact ⟨j, hj, hp⟩
-  · rintro ⟨j, hj, hp⟩
-    exact ⟨j, hj, by simp, by simp [hj], hp⟩
-
 end Gadgets
 
-/-! ### Reusable fan-in-2 De Morgan balanced tree-contraction circuit (`BalancedContraction`) -/
+/-! ### Shared balanced tree-contraction indexing and specification (`BalancedContraction`) -/
 
 namespace BalancedContraction
-
-/-- Number of clauses in each `Q`-round disjunction (`S² + 2S`). -/
-private def maxFanIn (S : ℕ) : ℕ := S * S + 2 * S
-
-/-- Binary height `Nat.size (S² + 2S)` of each uniform reverse-heap `OR`-tree. -/
-private def treeHeight (S : ℕ) : ℕ := Nat.size (maxFanIn S)
-
-/-- Padded leaf count `2 ^ treeHeight S` (`S² + 2S < treeLeaves S ≤ 2 * (S² + 2S)`). -/
-private def treeLeaves (S : ℕ) : ℕ := 2 ^ treeHeight S
-
-/-- Gate count `2 * treeLeaves S - 1` of one reverse-heap `OR`-tree. -/
-private def treeSize (S : ℕ) : ℕ := 2 * treeLeaves S - 1
 
 /-- Base-layer gate count (`S²` gates for `P₀` plus `6 * S⁴` gates for `Q₀`). -/
 private def baseSize (S : ℕ) : ℕ := S * S + 6 * ((S * S) * (S * S))
 
-/-- Gate count for all `P`-trees in one contraction round. -/
-private def roundPSize (S : ℕ) : ℕ := S * S * treeSize S
-
-/-- Gate count for all `Q`-trees in one contraction round. -/
-private def roundQSize (S : ℕ) : ℕ := (S * S) * (S * S) * treeSize S
-
-/-- Total gates per contraction round. -/
-private def roundSize (S : ℕ) : ℕ := roundPSize S + roundQSize S
-
-/-- Starting gate index of the final output `OR`-tree. -/
-private def outOffset (S R : ℕ) : ℕ := baseSize S + R * roundSize S
-
-/-- Total number of gates in the fan-in-2 balanced tree-contraction circuit. -/
-private def numGates (S R : ℕ) : ℕ := outOffset S R + treeSize S
-
-/-- Explicit upper bound `3 + (R + 1) * (1 + treeHeight S)` on circuit depth. -/
-private def depthBound (S R : ℕ) : ℕ := 3 + (R + 1) * (1 + treeHeight S)
-
 /-- Flat index `((u * S + v) * S + x) * S + y` of a quadruple `(u, v, x, y) ∈ (Fin S)⁴`. -/
 private def quadIdx (S u v x y : ℕ) : ℕ := ((u * S + v) * S + x) * S + y
-
-/-- Zero-based gate index for `P(r, u, v)`. -/
-private def pGateIdx (S r u v : ℕ) : ℕ :=
-  if r = 0 then u * S + v
-  else baseSize S + (r - 1) * roundSize S + (u * S + v) * treeSize S + (treeSize S - 1)
-
-/-- Zero-based gate index for `Q(r, u, v, x, y)`. -/
-private def qGateIdx (S r u v x y : ℕ) : ℕ :=
-  if r = 0 then S * S + quadIdx S u v x y * 6 + 5
-  else baseSize S + (r - 1) * roundSize S + roundPSize S +
-    quadIdx S u v x y * treeSize S + (treeSize S - 1)
-
-/-- Wire number for `P(r, u, v)` on `n` inputs. -/
-private def pWire (n S r u v : ℕ) : ℕ := n + pGateIdx S r u v
-
-/-- Wire number for `Q(r, u, v, x, y)` on `n` inputs. -/
-private def qWire (n S r u v x y : ℕ) : ℕ := n + qGateIdx S r u v x y
-
-/-- Designated output wire number of the circuit. -/
-private def outWire (n S R : ℕ) : ℕ := n + outOffset S R + (treeSize S - 1)
-
-private theorem lt_treeLeaves (S : ℕ) : maxFanIn S < treeLeaves S :=
-  Nat.lt_size_self (maxFanIn S)
-
-private theorem treeLeaves_le_two_mul {S : ℕ} (hS : 1 ≤ S) :
-    treeLeaves S ≤ 2 * maxFanIn S := by
-  have hm : 1 ≤ maxFanIn S := by dsimp only [maxFanIn]; nlinarith
-  have hh : 1 ≤ treeHeight S := Nat.size_pos.mpr hm
-  have hpred : 2 ^ (treeHeight S - 1) ≤ maxFanIn S := by
-    by_contra hlt
-    push Not at hlt
-    have hle : Nat.size (maxFanIn S) ≤ treeHeight S - 1 := Nat.size_le.mpr hlt
-    dsimp only [treeHeight] at hle hh
-    omega
-  calc treeLeaves S = 2 ^ (treeHeight S - 1 + 1) := by
-        rw [treeLeaves, Nat.sub_add_cancel hh]
-    _ = 2 * 2 ^ (treeHeight S - 1) := pow_succ' _ _
-    _ ≤ 2 * maxFanIn S := Nat.mul_le_mul_left 2 hpred
-
-private theorem two_le_treeLeaves {S : ℕ} (hS : 1 ≤ S) : 2 ≤ treeLeaves S := by
-  have h := lt_treeLeaves S
-  dsimp only [maxFanIn] at h
-  nlinarith
-
-private theorem treeSize_pos {S : ℕ} (hS : 1 ≤ S) : 1 ≤ treeSize S := by
-  have := two_le_treeLeaves hS
-  dsimp only [treeSize]
-  omega
-
-private theorem roundSize_pos {S : ℕ} (hS : 1 ≤ S) : 1 ≤ roundSize S := by
-  have ht := treeSize_pos hS
-  dsimp only [roundSize, roundPSize]
-  nlinarith
 
 private theorem quadIdx_lt {S u v x y : ℕ} (hu : u < S) (hv : v < S) (hx : x < S) (hy : y < S) :
     quadIdx S u v x y < (S * S) * (S * S) := by
@@ -673,43 +437,6 @@ private theorem quadIdx_decode {S u v x y : ℕ} (hu : u < S) (hv : v < S) (hx :
     Nat.mul_add_div_of_lt _ hx, Nat.mul_add_mod_of_lt hv, Nat.mul_add_div_of_lt _ hv]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
-private theorem mul_treeSize_add_lt {S k limit : ℕ} (hS : 1 ≤ S) (hk : k < limit) :
-    k * treeSize S + (treeSize S - 1) < limit * treeSize S := by
-  have hts := treeSize_pos hS
-  have h1 := Nat.mul_le_mul_right (treeSize S) hk
-  rw [Nat.succ_mul] at h1
-  omega
-
-private theorem pGateIdx_lt_round {S r u v : ℕ} (hS : 1 ≤ S) (hu : u < S) (hv : v < S) :
-    pGateIdx S r u v < baseSize S + r * roundSize S := by
-  cases r with
-  | zero =>
-    simp only [pGateIdx, ↓reduceIte, Nat.zero_mul, Nat.add_zero, baseSize]
-    nlinarith
-  | succ r =>
-    simp only [pGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel]
-    have hm := mul_treeSize_add_lt hS (show u * S + v < S * S by nlinarith)
-    have hr : (r + 1) * roundSize S = r * roundSize S + roundSize S := by
-      rw [Nat.add_mul, Nat.one_mul]
-    dsimp only [roundSize, roundPSize] at hr ⊢; omega
-
-private theorem qGateIdx_lt_round {S r u v x y : ℕ} (hS : 1 ≤ S)
-    (hu : u < S) (hv : v < S) (hx : x < S) (hy : y < S) :
-    qGateIdx S r u v x y < baseSize S + r * roundSize S := by
-  have hq := quadIdx_lt hu hv hx hy
-  cases r with
-  | zero =>
-    simp only [qGateIdx, ↓reduceIte, Nat.zero_mul, Nat.add_zero, baseSize]
-    omega
-  | succ r =>
-    simp only [qGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel]
-    have hm := mul_treeSize_add_lt hS hq
-    have hr : (r + 1) * roundSize S = r * roundSize S + roundSize S := by
-      rw [Nat.add_mul, Nat.one_mul]
-    dsimp only [roundSize, roundQSize] at hr ⊢; omega
-
 /-- Specification of the base `P₀`, base `Q₀`, start vertex, and accepting-vertex predicate for a
 balanced tree-contraction circuit on `n` input bits and `S` vertices. -/
 private structure Spec where
@@ -728,94 +455,6 @@ private structure Spec where
   /-- Accepting-vertex predicate on `0 ≤ v < S`. -/
   accept : ℕ → Bool
 
-/-- Closed-form fan-in-2 De Morgan gate at zero-based index `i` of the `R`-round balanced
-contraction circuit on `n` inputs and `S` vertices. -/
-private def gateCode (n S R : ℕ) (sp : Spec) (i : ℕ) : Op × List ℕ :=
-  if i < S * S then
-    let u := i / S
-    let v := i % S
-    oneBitGate n (sp.pQuery u v) (sp.pTruth u v false) (sp.pTruth u v true)
-  else if i < baseSize S then
-    let i' := i - S * S
-    let qIdx := i' / 6
-    let off := i' % 6
-    let base := S * S + qIdx * 6
-    let y := qIdx % S
-    let q1 := qIdx / S
-    let x := q1 % S
-    let q2 := q1 / S
-    let v := q2 % S
-    let u := q2 / S
-    twoBitGate n base (sp.qQuery1 u v x y) (sp.qQuery2 u v x y)
-      (sp.qTruth u v x y false false) (sp.qTruth u v x y false true)
-      (sp.qTruth u v x y true false) (sp.qTruth u v x y true true) off
-  else if i < outOffset S R then
-    let i' := i - baseSize S
-    let r := i' / roundSize S
-    let rem := i' % roundSize S
-    if rem < roundPSize S then
-      let pairIdx := rem / treeSize S
-      let j := rem % treeSize S
-      let u := pairIdx / S
-      let v := pairIdx % S
-      if j < treeLeaves S then
-        if j < S * S then
-          (.and, [qWire n S r u v (j / S) (j % S), pWire n S r (j / S) (j % S)])
-        else
-          (.const false, [])
-      else
-        let m := j - treeLeaves S
-        let base := n + baseSize S + r * roundSize S + pairIdx * treeSize S
-        (.or, [base + 2 * m, base + 2 * m + 1])
-    else
-      let remQ := rem - roundPSize S
-      let qIdx := remQ / treeSize S
-      let j := remQ % treeSize S
-      let y := qIdx % S
-      let q1 := qIdx / S
-      let x := q1 % S
-      let q2 := q1 / S
-      let v := q2 % S
-      let u := q2 / S
-      if j < treeLeaves S then
-        if j < S * S then
-          (.and, [qWire n S r u v (j / S) (j % S), qWire n S r (j / S) (j % S) x y])
-        else if j < S * S + S then
-          let w := j - S * S
-          (.and, [pWire n S r u w, qWire n S r w v x y])
-        else if j < S * S + 2 * S then
-          let w := j - (S * S + S)
-          (.and, [qWire n S r u w x y, pWire n S r w v])
-        else
-          (.const false, [])
-      else
-        let m := j - treeLeaves S
-        let base := n + baseSize S + r * roundSize S + roundPSize S + qIdx * treeSize S
-        (.or, [base + 2 * m, base + 2 * m + 1])
-  else
-    let j := i - outOffset S R
-    if j < treeLeaves S then
-      if j < S then
-        if sp.accept j then (.or, [pWire n S R sp.start j, pWire n S R sp.start j])
-        else (.const false, [])
-      else (.const false, [])
-    else
-      let m := j - treeLeaves S
-      let base := n + outOffset S R
-      (.or, [base + 2 * m, base + 2 * m + 1])
-
-/-- Full gate list of the fan-in-2 balanced tree-contraction circuit. -/
-private def gates (n S R : ℕ) (sp : Spec) : List (Op × List ℕ) :=
-  (List.range (numGates S R)).map (gateCode n S R sp)
-
-private theorem length_gates (n S R : ℕ) (sp : Spec) :
-    (gates n S R sp).length = numGates S R := by
-  simp only [gates, List.length_map, List.length_range]
-
-private theorem getElem?_gates {n S R : ℕ} {sp : Spec} {i : ℕ} (hi : i < numGates S R) :
-    (gates n S R sp)[i]? = some (gateCode n S R sp i) := by
-  simp only [gates, List.getElem?_map, List.getElem?_range hi, Option.map_some]
-
 private theorem basePGate_wf {n q i : ℕ} {f0 f1 : Bool} :
     (oneBitGate n q f0 f1).2.length = signature.Arity (oneBitGate n q f0 f1).1 ∧
       ∀ w ∈ (oneBitGate n q f0 f1).2, w < n + i :=
@@ -831,397 +470,6 @@ private theorem baseQGate_wf {n S i q1 q2 : ℕ} {f00 f01 f10 f11 : Bool} (hge :
   have hoff : (i - S * S) % 6 < 6 := Nat.mod_lt _ (by decide)
   obtain ⟨hl, hw⟩ := twoBitGate_wf n (S * S + (i - S * S) / 6 * 6) q1 q2 f00 f01 f10 f11 hoff
   exact ⟨hl, fun w h => by have := hw w h; omega⟩
-
-private theorem wf_rheap_node {S nBase j lim : ℕ} (hS : 1 ≤ S)
-    (hj : j < treeSize S) (hjL : ¬ j < treeLeaves S) (hbk : nBase + j ≤ lim) :
-    [nBase + 2 * (j - treeLeaves S), nBase + 2 * (j - treeLeaves S) + 1].length =
-        signature.Arity .or ∧
-      ∀ w ∈ [nBase + 2 * (j - treeLeaves S), nBase + 2 * (j - treeLeaves S) + 1],
-        w < lim := by
-  have hP := two_le_treeLeaves hS
-  have hts_eq : treeSize S = 2 * treeLeaves S - 1 := rfl
-  exact wf_bin_gate (op := .or) rfl (by omega) (by omega)
-
-private theorem wf_rheap_mod {S nOff rem lim : ℕ} (hS : 1 ≤ S)
-    (hjL : ¬ rem % treeSize S < treeLeaves S) (hbk : nOff + rem ≤ lim) :
-    [nOff + rem / treeSize S * treeSize S + 2 * (rem % treeSize S - treeLeaves S),
-      nOff + rem / treeSize S * treeSize S + 2 * (rem % treeSize S - treeLeaves S) + 1].length =
-        signature.Arity .or ∧
-      ∀ w ∈ [nOff + rem / treeSize S * treeSize S + 2 * (rem % treeSize S - treeLeaves S),
-        nOff + rem / treeSize S * treeSize S + 2 * (rem % treeSize S - treeLeaves S) + 1],
-        w < lim := by
-  have hts : 0 < treeSize S := treeSize_pos hS
-  have hrem_eq : (rem / treeSize S) * treeSize S + rem % treeSize S = rem := by
-    simpa only [Nat.mul_comm] using Nat.div_add_mod rem (treeSize S)
-  exact wf_rheap_node (nBase := nOff + rem / treeSize S * treeSize S) (j := rem % treeSize S)
-    (lim := lim) hS (Nat.mod_lt rem hts) hjL (by omega)
-
-private theorem isCodeFrom_gates_round {n S R i : ℕ} {sp : Spec} (hS : 1 ≤ S)
-    (h1 : ¬ i < S * S) (h2 : ¬ i < baseSize S) (h3 : i < outOffset S R) :
-    (gateCode n S R sp i).2.length = signature.Arity (gateCode n S R sp i).1 ∧
-      ∀ w ∈ (gateCode n S R sp i).2, w < n + i := by
-  dsimp only [gateCode]
-  rw [ite_eq_right h1, ite_eq_right h2, ite_eq_left h3]
-  have hrs : 0 < roundSize S := roundSize_pos hS
-  set i' := i - baseSize S
-  set r := i' / roundSize S
-  set rem := i' % roundSize S
-  have hrem_lt : rem < roundSize S := Nat.mod_lt i' hrs
-  have hi_decomp : i = baseSize S + r * roundSize S + rem := by
-    have h1' : r * roundSize S + rem = i' := by
-      simpa only [Nat.mul_comm] using Nat.div_add_mod i' (roundSize S)
-    omega
-  have hpW {u v : ℕ} (hu : u < S) (hv : v < S) : pWire n S r u v < n + i := by
-    have := pGateIdx_lt_round (r := r) hS hu hv
-    dsimp only [pWire]
-    omega
-  have hqW {u v x y : ℕ} (hu : u < S) (hv : v < S) (hx : x < S) (hy : y < S) :
-      qWire n S r u v x y < n + i := by
-    have := qGateIdx_lt_round (r := r) hS hu hv hx hy
-    dsimp only [qWire]
-    omega
-  by_cases hremP : rem < roundPSize S
-  · rw [ite_eq_left hremP]
-    by_cases hjL : rem % treeSize S < treeLeaves S
-    · rw [ite_eq_left hjL]
-      by_cases hjSS : rem % treeSize S < S * S
-      · rw [ite_eq_left hjSS]
-        have hpair_lt : rem / treeSize S < S * S :=
-          Nat.div_lt_of_lt_mul (by simpa only [roundPSize, Nat.mul_comm] using hremP)
-        exact wf_bin_gate (op := .and) rfl
-          (hqW (Nat.div_lt_of_lt_mul hpair_lt) (Nat.mod_lt _ hS)
-            (Nat.div_lt_of_lt_mul hjSS) (Nat.mod_lt _ hS))
-          (hpW (Nat.div_lt_of_lt_mul hjSS) (Nat.mod_lt _ hS))
-      · rw [ite_eq_right hjSS]
-        exact wf_const_gate (b := false)
-    · rw [ite_eq_right hjL]
-      exact wf_rheap_mod (nOff := n + baseSize S + r * roundSize S) (lim := n + i) hS hjL (by omega)
-  · rw [ite_eq_right hremP]
-    set remQ := rem - roundPSize S
-    have hremQ_lt : remQ < roundQSize S := by
-      dsimp only [roundSize] at hrem_lt
-      omega
-    have hqIdx_lt : remQ / treeSize S < (S * S) * (S * S) :=
-      Nat.div_lt_of_lt_mul (by simpa only [roundQSize, Nat.mul_comm] using hremQ_lt)
-    obtain ⟨hy, hx, hv, hu⟩ := quadIdx_decomp_lt hS hqIdx_lt
-    by_cases hjL : remQ % treeSize S < treeLeaves S
-    · rw [ite_eq_left hjL]
-      by_cases hjSS' : remQ % treeSize S < S * S
-      · rw [ite_eq_left hjSS']
-        exact wf_bin_gate (op := .and) rfl
-          (hqW hu hv (Nat.div_lt_of_lt_mul hjSS') (Nat.mod_lt _ hS))
-          (hqW (Nat.div_lt_of_lt_mul hjSS') (Nat.mod_lt _ hS) hx hy)
-      · rw [ite_eq_right hjSS']
-        by_cases hjS1 : remQ % treeSize S < S * S + S
-        · rw [ite_eq_left hjS1]
-          have hw_lt : remQ % treeSize S - S * S < S := by omega
-          exact wf_bin_gate (op := .and) rfl (hpW hu hw_lt) (hqW hw_lt hv hx hy)
-        · rw [ite_eq_right hjS1]
-          by_cases hjS2 : remQ % treeSize S < S * S + 2 * S
-          · rw [ite_eq_left hjS2]
-            have hw_lt : remQ % treeSize S - (S * S + S) < S := by omega
-            exact wf_bin_gate (op := .and) rfl (hqW hu hw_lt hx hy) (hpW hw_lt hv)
-          · rw [ite_eq_right hjS2]
-            exact wf_const_gate (b := false)
-    · rw [ite_eq_right hjL]
-      exact wf_rheap_mod (nOff := n + baseSize S + r * roundSize S + roundPSize S) (lim := n + i)
-        hS hjL (by omega)
-
-private theorem isCodeFrom_gates {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hstart : sp.start < S) :
-    Program.IsCodeFrom signature n 0 (gates n S R sp) := by
-  refine Program.isCodeFrom_of_getElem fun i hi => ?_
-  rw [length_gates] at hi
-  simp only [gates, List.getElem_map, List.getElem_range, Nat.add_zero]
-  by_cases h1 : i < S * S
-  · dsimp only [gateCode]
-    rw [ite_eq_left h1]
-    exact basePGate_wf
-  · by_cases h2 : i < baseSize S
-    · dsimp only [gateCode]
-      rw [ite_eq_right h1, ite_eq_left h2]
-      exact baseQGate_wf h1
-    · by_cases h3 : i < outOffset S R
-      · exact isCodeFrom_gates_round hS h1 h2 h3
-      · dsimp only [gateCode]
-        rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right h3]
-        have hj_lt : i - outOffset S R < treeSize S := by
-          dsimp only [numGates] at hi
-          omega
-        by_cases hjL : i - outOffset S R < treeLeaves S
-        · rw [ite_eq_left hjL]
-          by_cases hjS : i - outOffset S R < S
-          · rw [ite_eq_left hjS]
-            by_cases hacc : sp.accept (i - outOffset S R) = true
-            · rw [ite_eq_left hacc]
-              have hp := pGateIdx_lt_round (r := R) hS hstart hjS
-              have hpW : pWire n S R sp.start (i - outOffset S R) < n + i := by
-                dsimp only [pWire, outOffset] at hp h3 ⊢
-                omega
-              exact wf_bin_gate (op := .or) rfl hpW hpW
-            · rw [ite_eq_right hacc]
-              exact wf_const_gate (b := false)
-          · rw [ite_eq_right hjS]
-            exact wf_const_gate (b := false)
-        · rw [ite_eq_right hjL]
-          exact wf_rheap_node (nBase := n + outOffset S R) hS hj_lt hjL (by omega)
-
-/-- **The fan-in-2 De Morgan balanced tree-contraction circuit** on `n` inputs, `S ≥ 1` vertices,
-and `R` contraction rounds. -/
-private def circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    Circuit signature n 1 :=
-  (Circuit.ofCode n 1 (gates n S R sp, [outWire n S R])).get <| by
-    rw [Circuit.isSome_ofCode_iff]
-    refine ⟨isCodeFrom_gates hS hstart, rfl, fun w hw => ?_⟩
-    simp only [List.mem_singleton] at hw
-    subst hw
-    have hts := treeSize_pos hS
-    rw [length_gates]
-    dsimp only [outWire, numGates]
-    omega
-
-/-- Exact serialized code of `BalancedContraction.circuit`. -/
-private theorem code_circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    (circuit n S R sp hS hstart).code = (gates n S R sp, [outWire n S R]) :=
-  Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
-
-private theorem round_add_lt_outOffset {S R r rem : ℕ} (hr : r < R) (hrem : rem < roundSize S) :
-    baseSize S + r * roundSize S + rem < outOffset S R := by
-  have hstep : (r + 1) * roundSize S ≤ R * roundSize S := Nat.mul_le_mul_right _ hr
-  rw [Nat.add_mul, Nat.one_mul] at hstep
-  dsimp only [outOffset]; omega
-
-private theorem getElem?_gates_baseP {n S R : ℕ} {sp : Spec} {u v : ℕ} (hu : u < S) (hv : v < S) :
-    (gates n S R sp)[u * S + v]? =
-      some (oneBitGate n (sp.pQuery u v) (sp.pTruth u v false) (sp.pTruth u v true)) := by
-  have hlt : u * S + v < S * S := by nlinarith
-  have hnum : u * S + v < numGates S R := by dsimp only [numGates, outOffset, baseSize]; omega
-  rw [getElem?_gates hnum]
-  dsimp only [gateCode]
-  rw [ite_eq_left hlt, Nat.mul_add_div_of_lt _ hv, Nat.mul_add_mod_of_lt hv]
-
-private theorem getElem?_gates_baseQ {n S R : ℕ} {sp : Spec} {u v x y off : ℕ}
-    (hu : u < S) (hv : v < S) (hx : x < S) (hy : y < S) (hoff : off < 6) :
-    (gates n S R sp)[S * S + quadIdx S u v x y * 6 + off]? =
-      some (twoBitGate n (S * S + quadIdx S u v x y * 6)
-        (sp.qQuery1 u v x y) (sp.qQuery2 u v x y)
-        (sp.qTruth u v x y false false) (sp.qTruth u v x y false true)
-        (sp.qTruth u v x y true false) (sp.qTruth u v x y true true) off) := by
-  have hq : quadIdx S u v x y < (S * S) * (S * S) := quadIdx_lt hu hv hx hy
-  have hlt : S * S + quadIdx S u v x y * 6 + off < baseSize S := by dsimp only [baseSize]; omega
-  have hnum : S * S + quadIdx S u v x y * 6 + off < numGates S R := by
-    dsimp only [numGates, outOffset]; omega
-  rw [getElem?_gates hnum]
-  dsimp only [gateCode]
-  rw [ite_eq_right (by omega), ite_eq_left hlt,
-    show S * S + quadIdx S u v x y * 6 + off - S * S = quadIdx S u v x y * 6 + off by omega,
-    Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff]
-  obtain ⟨h1, h2, h3, h4⟩ := quadIdx_decode hu hv hx hy
-  rw [h1, h2, h3, h4]
-
-private theorem getElem?_gates_roundP {n S R : ℕ} {sp : Spec} {r u v j : ℕ}
-    (hr : r < R) (hu : u < S) (hv : v < S) (hj : j < treeSize S) :
-    (gates n S R sp)[baseSize S + r * roundSize S + (u * S + v) * treeSize S + j]? =
-      some (if j < treeLeaves S then
-        if j < S * S then
-          (.and, [qWire n S r u v (j / S) (j % S), pWire n S r (j / S) (j % S)])
-        else (.const false, [])
-      else
-        let m := j - treeLeaves S
-        let base := n + baseSize S + r * roundSize S + (u * S + v) * treeSize S
-        (.or, [base + 2 * m, base + 2 * m + 1])) := by
-  have hrem : (u * S + v) * treeSize S + j < roundPSize S := by
-    have := Nat.mul_le_mul_right (treeSize S) (show u * S + v + 1 ≤ S * S by nlinarith)
-    dsimp only [roundPSize]; nlinarith
-  have hremR : (u * S + v) * treeSize S + j < roundSize S := by dsimp only [roundSize]; omega
-  have hlt : baseSize S + r * roundSize S + (u * S + v) * treeSize S + j < outOffset S R := by
-    have := round_add_lt_outOffset hr hremR; omega
-  rw [getElem?_gates (by dsimp only [numGates]; omega)]
-  dsimp only [gateCode]
-  rw [ite_eq_right (by dsimp only [baseSize]; omega), ite_eq_right (by omega), ite_eq_left hlt,
-    show baseSize S + r * roundSize S + (u * S + v) * treeSize S + j - baseSize S =
-      r * roundSize S + ((u * S + v) * treeSize S + j) by omega,
-    Nat.mul_add_div_of_lt _ hremR, Nat.mul_add_mod_of_lt hremR, ite_eq_left hrem,
-    Nat.mul_add_div_of_lt _ hj, Nat.mul_add_mod_of_lt hj, Nat.mul_add_div_of_lt _ hv,
-    Nat.mul_add_mod_of_lt hv]
-
-private theorem getElem?_gates_roundQ {n S R : ℕ} {sp : Spec} {r u v x y j : ℕ}
-    (hr : r < R) (hu : u < S) (hv : v < S) (hx : x < S) (hy : y < S) (hj : j < treeSize S) :
-    (gates n S R sp)[baseSize S + r * roundSize S + roundPSize S +
-        quadIdx S u v x y * treeSize S + j]? =
-      some (if j < treeLeaves S then
-        if j < S * S then
-          (.and, [qWire n S r u v (j / S) (j % S), qWire n S r (j / S) (j % S) x y])
-        else if j < S * S + S then
-          let w := j - S * S
-          (.and, [pWire n S r u w, qWire n S r w v x y])
-        else if j < S * S + 2 * S then
-          let w := j - (S * S + S)
-          (.and, [qWire n S r u w x y, pWire n S r w v])
-        else (.const false, [])
-      else
-        let m := j - treeLeaves S
-        let base := n + baseSize S + r * roundSize S + roundPSize S +
-          quadIdx S u v x y * treeSize S
-        (.or, [base + 2 * m, base + 2 * m + 1])) := by
-  have hq : quadIdx S u v x y + 1 ≤ (S * S) * (S * S) := quadIdx_lt hu hv hx hy
-  have hremQ : quadIdx S u v x y * treeSize S + j < roundQSize S := by
-    have := Nat.mul_le_mul_right (treeSize S) hq
-    dsimp only [roundQSize]; nlinarith
-  have hremR : roundPSize S + (quadIdx S u v x y * treeSize S + j) < roundSize S := by
-    dsimp only [roundSize]; omega
-  have hlt : baseSize S + r * roundSize S + roundPSize S + quadIdx S u v x y * treeSize S + j <
-      outOffset S R := by
-    have := round_add_lt_outOffset hr hremR; omega
-  rw [getElem?_gates (by dsimp only [numGates]; omega)]
-  dsimp only [gateCode]
-  rw [ite_eq_right (by dsimp only [baseSize]; omega), ite_eq_right (by omega), ite_eq_left hlt,
-    show baseSize S + r * roundSize S + roundPSize S + quadIdx S u v x y * treeSize S + j -
-      baseSize S = r * roundSize S + (roundPSize S + (quadIdx S u v x y * treeSize S + j)) by omega,
-    Nat.mul_add_div_of_lt _ hremR, Nat.mul_add_mod_of_lt hremR, ite_eq_right (by omega),
-    Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hj, Nat.mul_add_mod_of_lt hj]
-  obtain ⟨h1, h2, h3, h4⟩ := quadIdx_decode hu hv hx hy
-  rw [h1, h2, h3, h4]
-
-private theorem getElem?_gates_out {n S R : ℕ} {sp : Spec} {j : ℕ} (hj : j < treeSize S) :
-    (gates n S R sp)[outOffset S R + j]? =
-      some (if j < treeLeaves S then
-        if j < S then
-          if sp.accept j then (.or, [pWire n S R sp.start j, pWire n S R sp.start j])
-          else (.const false, [])
-        else (.const false, [])
-      else
-        let m := j - treeLeaves S
-        let base := n + outOffset S R
-        (.or, [base + 2 * m, base + 2 * m + 1])) := by
-  rw [getElem?_gates (by dsimp only [numGates]; omega)]
-  dsimp only [gateCode]
-  rw [ite_eq_right (by dsimp only [outOffset, baseSize]; omega),
-    ite_eq_right (by dsimp only [outOffset]; omega),
-    ite_eq_right (by omega), Nat.add_sub_cancel_left]
-
-private theorem treeSize_sub_one_eq {S : ℕ} (hS : 1 ≤ S) :
-    treeSize S - 1 = 2 * 2 ^ treeHeight S - 2 := by
-  have := two_le_treeLeaves hS
-  dsimp only [treeSize, treeLeaves]; omega
-
-/-- **Depth bound for `BalancedContraction.circuit`**: at most
-`3 + (R + 1) * (1 + treeHeight S)`. -/
-private theorem depth_round_step_le {n S R r D : ℕ} {sp : Spec} (hS : 1 ≤ S)
-    (hwf : Program.IsCodeFrom signature n 0 (gates n S R sp)) (hrl : r < R)
-    (ihP : ∀ u < S, ∀ v < S, (wireDepthsCode n (gates n S R sp)).getD (pWire n S r u v) 0 ≤ D)
-    (ihQ : ∀ u < S, ∀ v < S, ∀ x < S, ∀ y < S,
-      (wireDepthsCode n (gates n S R sp)).getD (qWire n S r u v x y) 0 ≤ D) :
-    (∀ u < S, ∀ v < S,
-      (wireDepthsCode n (gates n S R sp)).getD (pWire n S (r + 1) u v) 0 ≤
-        D + 1 + treeHeight S) ∧
-    (∀ u < S, ∀ v < S, ∀ x < S, ∀ y < S,
-      (wireDepthsCode n (gates n S R sp)).getD (qWire n S (r + 1) u v x y) 0 ≤
-        D + 1 + treeHeight S) := by
-  have hts_sub := treeSize_sub_one_eq hS
-  refine ⟨fun u hu v hv => ?_, fun u hu v hv x hx y hy => ?_⟩
-  · set base := baseSize S + r * roundSize S + (u * S + v) * treeSize S
-    have htree := depth_rheapOrTree_le (h := treeHeight S) (base := base) (D₀ := D + 1) hwf
-      (fun j hj => by
-        have hjts : j < treeSize S := by dsimp only [treeSize, treeLeaves]; omega
-        have hg := getElem?_gates_roundP (n := n) (sp := sp) hrl hu hv hjts
-        rw [ite_eq_left (show j < treeLeaves S from hj)] at hg
-        by_cases hjSS : j < S * S
-        · rw [ite_eq_left hjSS] at hg
-          exact wireDepthsCode_binary_le hwf rfl hg
-            (ihQ u hu v hv (j / S) (Nat.div_lt_of_lt_mul hjSS) (j % S) (Nat.mod_lt _ hS))
-            (ihP (j / S) (Nat.div_lt_of_lt_mul hjSS) (j % S) (Nat.mod_lt _ hS))
-        · rw [ite_eq_right hjSS] at hg
-          exact wireDepthsCode_const_le hwf hg (by omega))
-      (fun j hge hjlt => by
-        have h := getElem?_gates_roundP (n := n) (sp := sp) hrl hu hv hjlt
-        rw [ite_eq_right (show ¬ j < treeLeaves S from Nat.not_lt.mpr hge)] at h
-        simpa only [base, treeLeaves, Nat.add_assoc] using h)
-    rw [← hts_sub] at htree
-    simpa only [pWire, pGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel, base] using htree
-  · set base := baseSize S + r * roundSize S + roundPSize S + quadIdx S u v x y * treeSize S
-    have htree := depth_rheapOrTree_le (h := treeHeight S) (base := base) (D₀ := D + 1) hwf
-      (fun j hj => by
-        have hjts : j < treeSize S := by dsimp only [treeSize, treeLeaves]; omega
-        have hq_get := getElem?_gates_roundQ (n := n) (sp := sp) hrl hu hv hx hy hjts
-        rw [ite_eq_left (show j < treeLeaves S from hj)] at hq_get
-        by_cases hj1 : j < S * S
-        · rw [ite_eq_left hj1] at hq_get
-          exact wireDepthsCode_binary_le hwf rfl hq_get
-            (ihQ u hu v hv (j / S) (Nat.div_lt_of_lt_mul hj1) (j % S) (Nat.mod_lt _ hS))
-            (ihQ (j / S) (Nat.div_lt_of_lt_mul hj1) (j % S) (Nat.mod_lt _ hS) x hx y hy)
-        · rw [ite_eq_right hj1] at hq_get
-          by_cases hj2 : j < S * S + S
-          · rw [ite_eq_left hj2] at hq_get
-            have hw : j - S * S < S := by omega
-            exact wireDepthsCode_binary_le hwf rfl hq_get
-              (ihP u hu (j - S * S) hw) (ihQ (j - S * S) hw v hv x hx y hy)
-          · rw [ite_eq_right hj2] at hq_get
-            by_cases hj3 : j < S * S + 2 * S
-            · rw [ite_eq_left hj3] at hq_get
-              have hw : j - (S * S + S) < S := by omega
-              exact wireDepthsCode_binary_le hwf rfl hq_get
-                (ihQ u hu (j - (S * S + S)) hw x hx y hy) (ihP (j - (S * S + S)) hw v hv)
-            · rw [ite_eq_right hj3] at hq_get
-              exact wireDepthsCode_const_le hwf hq_get (by omega))
-      (fun j hge hjlt => by
-        have h := getElem?_gates_roundQ (n := n) (sp := sp) hrl hu hv hx hy hjlt
-        rw [ite_eq_right (show ¬ j < treeLeaves S from Nat.not_lt.mpr hge)] at h
-        simpa only [base, treeLeaves, Nat.add_assoc] using h)
-    rw [← hts_sub] at htree
-    simpa only [qWire, qGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel, base] using htree
-
-private theorem depth_circuit_le (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    (circuit n S R sp hS hstart).depth ≤ depthBound S R := by
-  rw [← depthCode_code, code_circuit]
-  set gs := gates n S R sp
-  have hwf : Program.IsCodeFrom signature n 0 gs := isCodeFrom_gates hS hstart
-  have hts_sub := treeSize_sub_one_eq hS
-  have hround : ∀ r ≤ R,
-      (∀ u < S, ∀ v < S,
-        (wireDepthsCode n gs).getD (pWire n S r u v) 0 ≤ 3 + r * (1 + treeHeight S)) ∧
-      (∀ u < S, ∀ v < S, ∀ x < S, ∀ y < S,
-        (wireDepthsCode n gs).getD (qWire n S r u v x y) 0 ≤ 3 + r * (1 + treeHeight S)) := by
-    intro r hr
-    induction r with
-    | zero =>
-      refine ⟨fun u hu v hv => ?_, fun u hu v hv x hx y hy => ?_⟩
-      · have h1 := depth_oneBitGate_le hwf (getElem?_gates_baseP (R := R) (sp := sp) hu hv)
-        simpa only [pWire, pGateIdx, ↓reduceIte, Nat.zero_mul, Nat.add_zero] using
-          h1.trans (by decide)
-      · have h3 := depth_twoBitGate_le hwf fun off hoff =>
-          getElem?_gates_baseQ (R := R) (sp := sp) hu hv hx hy hoff
-        simpa only [qWire, qGateIdx, ↓reduceIte, Nat.zero_mul, Nat.add_zero] using h3
-    | succ r ih =>
-      obtain ⟨ihP, ihQ⟩ := ih (Nat.le_of_succ_le hr)
-      have hstep : 3 + r * (1 + treeHeight S) + 1 + treeHeight S =
-          3 + (r + 1) * (1 + treeHeight S) := by ring
-      simpa only [hstep] using depth_round_step_le hS hwf hr ihP ihQ
-  have hout := depth_rheapOrTree_le (h := treeHeight S) (base := outOffset S R)
-    (D₀ := 3 + R * (1 + treeHeight S) + 1) hwf
-    (fun j hj => by
-      have hjts : j < treeSize S := by dsimp only [treeSize, treeLeaves]; omega
-      have ho_get := getElem?_gates_out (n := n) (R := R) (sp := sp) hjts
-      rw [ite_eq_left (show j < treeLeaves S from hj)] at ho_get
-      by_cases hjS : j < S
-      · rw [ite_eq_left hjS] at ho_get
-        by_cases hacc : sp.accept j = true
-        · rw [ite_eq_left hacc] at ho_get
-          have hp := (hround R le_rfl).1 sp.start hstart j hjS
-          exact wireDepthsCode_binary_le hwf rfl ho_get hp hp
-        · rw [ite_eq_right hacc] at ho_get
-          exact wireDepthsCode_const_le hwf ho_get (by omega)
-      · rw [ite_eq_right hjS] at ho_get
-        exact wireDepthsCode_const_le hwf ho_get (by omega))
-    (fun j hge hjlt => by
-      have h := getElem?_gates_out (n := n) (R := R) (sp := sp) hjlt
-      rw [ite_eq_right (show ¬ j < treeLeaves S from Nat.not_lt.mpr hge)] at h
-      simpa only [treeLeaves, Nat.add_assoc] using h)
-  rw [← hts_sub] at hout
-  simp only [depthCode, List.foldl_cons, List.foldl_nil, Nat.zero_max, outWire, depthBound]
-  rw [Nat.add_assoc]
-  exact hout.trans_eq (by ring)
 
 /-- Recover the evaluation equations of `balancedCircuit` from its exposed fields. -/
 private theorem balancedCircuit_eval_andTrue {V : Type*} {st : V} {acc : V → Prop}
@@ -1332,32 +580,6 @@ private theorem fin_pair_decode {S : ℕ} (hS : 1 ≤ S) {a b : Fin S}
       (⟨(a.val * S + b.val) % S, Nat.mod_lt _ hS⟩ : Fin S) = b :=
   ⟨Fin.ext (Nat.mul_add_div_of_lt _ b.isLt), Fin.ext (Nat.mul_add_mod_of_lt b.isLt)⟩
 
-private theorem evalCode_and_iff {n idx w1 w2 : ℕ} (x : BitString n)
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hget : gs[idx]? = some (.and, [w1, w2])) :
-    (evalCode interpretation false (List.ofFn x) gs).getD (n + idx) false = true ↔
-      (evalCode interpretation false (List.ofFn x) gs).getD w1 false = true ∧
-      (evalCode interpretation false (List.ofFn x) gs).getD w2 false = true := by
-  rw [evalCode_getD_of_opMap interpretation id (fun _ => rfl) (fun _ _ => rfl) x hwf hget]
-  exact (Bool.and_eq_true _ _).to_iff
-
-private theorem evalCode_or_self_iff {n idx w : ℕ} (x : BitString n)
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hget : gs[idx]? = some (.or, [w, w])) :
-    (evalCode interpretation false (List.ofFn x) gs).getD (n + idx) false = true ↔
-      (evalCode interpretation false (List.ofFn x) gs).getD w false = true := by
-  rw [evalCode_getD_of_opMap interpretation id (fun _ => rfl) (fun _ _ => rfl) x hwf hget]
-  change ((evalCode interpretation false (List.ofFn x) gs).getD w false ||
-    (evalCode interpretation false (List.ofFn x) gs).getD w false) = true ↔ _
-  rw [Bool.or_self]
-
-private theorem evalCode_const_false_ne {n idx : ℕ} (x : BitString n)
-    {gs : List (Op × List ℕ)} (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hget : gs[idx]? = some (.const false, [])) :
-    (evalCode interpretation false (List.ofFn x) gs).getD (n + idx) false ≠ true := by
-  rw [evalCode_getD_of_opMap interpretation id (fun _ => rfl) (fun _ _ => rfl) x hwf hget]
-  simp [interpretation]
-
 private theorem circuit_outputs_zero_toNat {σ : Signature} {n : ℕ} {c : Circuit σ n 1}
     {gs : List (σ.Op × List ℕ)} {outW : ℕ} (hc : c.code = (gs, [outW])) :
     (c.outputs 0).toNat = outW := by
@@ -1366,242 +588,6 @@ private theorem circuit_outputs_zero_toNat {σ : Signature} {n : ℕ} {c : Circu
     and_true] at h
   exact h
 
-private theorem eval_roundP_iff {n S R r : ℕ} {sp : Spec} (hS : 1 ≤ S)
-    (hwf : Program.IsCodeFrom signature n 0 (gates n S R sp))
-    (x : BitString n) {B : LayeredSemiUnboundedCircuit (BalancedGate (Fin S) R)}
-    (hrl : r < R) (hr : r + 1 < R + 1)
-    (ihP : ∀ u v : Fin S,
-      (evalCode interpretation false (List.ofFn x) (gates n S R sp)).getD
-          (pWire n S r u.val v.val) false = true ↔ B.Eval (.orP ⟨r, by omega⟩ u v))
-    (ihQ : ∀ u v a b : Fin S,
-      (evalCode interpretation false (List.ofFn x) (gates n S R sp)).getD
-          (qWire n S r u.val v.val a.val b.val) false = true ↔ B.Eval (.orQ ⟨r, by omega⟩ u v a b))
-    (u v : Fin S)
-    (hB : B.Eval (.orP ⟨r + 1, hr⟩ u v) ↔
-      ∃ a' b' : Fin S, B.Eval (.orQ ⟨r, by omega⟩ u v a' b') ∧ B.Eval (.orP ⟨r, by omega⟩ a' b')) :
-    (evalCode interpretation false (List.ofFn x) (gates n S R sp)).getD
-        (pWire n S (r + 1) u.val v.val) false = true ↔ B.Eval (.orP ⟨r + 1, hr⟩ u v) := by
-  have hts_sub := treeSize_sub_one_eq hS
-  have hM_lt : S * S + 2 * S < 2 ^ treeHeight S := lt_treeLeaves S
-  set base := baseSize S + r * roundSize S + (u.val * S + v.val) * treeSize S
-  have htree := eval_rheapOrTree_eq_true_iff (h := treeHeight S) (base := base) x hwf
-    (P := fun j => ∃ hj : j < S * S,
-      B.Eval (.orQ ⟨r, by omega⟩ u v ⟨j / S, Nat.div_lt_of_lt_mul hj⟩ ⟨j % S, Nat.mod_lt _ hS⟩) ∧
-      B.Eval (.orP ⟨r, by omega⟩ ⟨j / S, Nat.div_lt_of_lt_mul hj⟩ ⟨j % S, Nat.mod_lt _ hS⟩))
-    (fun j hj => by
-      have hjts : j < treeSize S := by dsimp only [treeSize, treeLeaves]; omega
-      have hg := getElem?_gates_roundP (n := n) (sp := sp) hrl u.isLt v.isLt hjts
-      rw [ite_eq_left (show j < treeLeaves S from hj)] at hg
-      by_cases hjSS : j < S * S
-      · rw [ite_eq_left hjSS] at hg
-        rw [evalCode_and_iff x hwf hg,
-          ihQ u v ⟨j / S, Nat.div_lt_of_lt_mul hjSS⟩ ⟨j % S, Nat.mod_lt _ hS⟩,
-          ihP ⟨j / S, Nat.div_lt_of_lt_mul hjSS⟩ ⟨j % S, Nat.mod_lt _ hS⟩]
-        exact ⟨fun h => ⟨hjSS, h⟩, fun ⟨_, h⟩ => h⟩
-      · rw [ite_eq_right hjSS] at hg
-        exact ⟨fun h => absurd h (evalCode_const_false_ne x hwf hg), fun ⟨h, _⟩ => absurd h hjSS⟩)
-    (fun j hge hjlt => by
-      have h := getElem?_gates_roundP (n := n) (sp := sp) hrl u.isLt v.isLt hjlt
-      rw [ite_eq_right (show ¬ j < treeLeaves S from Nat.not_lt.mpr hge)] at h
-      simpa only [base, treeLeaves, Nat.add_assoc] using h)
-  rw [← hts_sub] at htree
-  rw [show pWire n S (r + 1) u.val v.val = n + (base + (treeSize S - 1)) by
-      simp only [pWire, pGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-        Nat.add_sub_cancel, base], htree, hB]
-  constructor
-  · rintro ⟨j, -, hjSS, hq, hp⟩
-    exact ⟨⟨j / S, Nat.div_lt_of_lt_mul hjSS⟩, ⟨j % S, Nat.mod_lt _ hS⟩, hq, hp⟩
-  · rintro ⟨a', b', hq, hp⟩
-    have hjSS : a'.val * S + b'.val < S * S := by nlinarith [a'.isLt, b'.isLt]
-    obtain ⟨ha', hb'⟩ := fin_pair_decode hS hjSS
-    exact ⟨a'.val * S + b'.val, by omega, hjSS, by rwa [ha', hb'], by rwa [ha', hb']⟩
-
-private theorem eval_roundQ_iff {n S R r : ℕ} {sp : Spec} (hS : 1 ≤ S)
-    (hwf : Program.IsCodeFrom signature n 0 (gates n S R sp))
-    (x : BitString n) {B : LayeredSemiUnboundedCircuit (BalancedGate (Fin S) R)}
-    (hrl : r < R) (hr : r + 1 < R + 1)
-    (ihP : ∀ u v : Fin S,
-      (evalCode interpretation false (List.ofFn x) (gates n S R sp)).getD
-          (pWire n S r u.val v.val) false = true ↔ B.Eval (.orP ⟨r, by omega⟩ u v))
-    (ihQ : ∀ u v a b : Fin S,
-      (evalCode interpretation false (List.ofFn x) (gates n S R sp)).getD
-          (qWire n S r u.val v.val a.val b.val) false = true ↔ B.Eval (.orQ ⟨r, by omega⟩ u v a b))
-    (u v a b : Fin S)
-    (hB : B.Eval (.orQ ⟨r + 1, hr⟩ u v a b) ↔
-      (∃ c1 c2 : Fin S, B.Eval (.orQ ⟨r, by omega⟩ u v c1 c2) ∧
-        B.Eval (.orQ ⟨r, by omega⟩ c1 c2 a b)) ∨
-      (∃ w : Fin S, B.Eval (.orP ⟨r, by omega⟩ u w) ∧ B.Eval (.orQ ⟨r, by omega⟩ w v a b)) ∨
-      (∃ w : Fin S, B.Eval (.orQ ⟨r, by omega⟩ u w a b) ∧ B.Eval (.orP ⟨r, by omega⟩ w v))) :
-    (evalCode interpretation false (List.ofFn x) (gates n S R sp)).getD
-        (qWire n S (r + 1) u.val v.val a.val b.val) false = true ↔
-      B.Eval (.orQ ⟨r + 1, hr⟩ u v a b) := by
-  have hts_sub := treeSize_sub_one_eq hS
-  have hM_lt : S * S + 2 * S < 2 ^ treeHeight S := lt_treeLeaves S
-  set base := baseSize S + r * roundSize S + roundPSize S +
-    quadIdx S u.val v.val a.val b.val * treeSize S
-  have htree := eval_rheapOrTree_eq_true_iff (h := treeHeight S) (base := base) x hwf
-    (P := fun j =>
-      (∃ hj : j < S * S,
-        B.Eval (.orQ ⟨r, by omega⟩ u v ⟨j / S, Nat.div_lt_of_lt_mul hj⟩ ⟨j % S, Nat.mod_lt _ hS⟩) ∧
-        B.Eval (.orQ ⟨r, by omega⟩ ⟨j / S, Nat.div_lt_of_lt_mul hj⟩ ⟨j % S, Nat.mod_lt _ hS⟩ a b)) ∨
-      (∃ hj : S * S ≤ j ∧ j < S * S + S,
-        B.Eval (.orP ⟨r, by omega⟩ u ⟨j - S * S, by omega⟩) ∧
-        B.Eval (.orQ ⟨r, by omega⟩ ⟨j - S * S, by omega⟩ v a b)) ∨
-      (∃ hj : S * S + S ≤ j ∧ j < S * S + 2 * S,
-        B.Eval (.orQ ⟨r, by omega⟩ u ⟨j - (S * S + S), by omega⟩ a b) ∧
-        B.Eval (.orP ⟨r, by omega⟩ ⟨j - (S * S + S), by omega⟩ v)))
-    (fun j hj => by
-      have hjts : j < treeSize S := by dsimp only [treeSize, treeLeaves]; omega
-      have hg := getElem?_gates_roundQ (n := n) (sp := sp) hrl u.isLt v.isLt a.isLt b.isLt hjts
-      rw [ite_eq_left (show j < treeLeaves S from hj)] at hg
-      by_cases hj1 : j < S * S
-      · rw [ite_eq_left hj1] at hg
-        rw [evalCode_and_iff x hwf hg,
-          ihQ u v ⟨j / S, Nat.div_lt_of_lt_mul hj1⟩ ⟨j % S, Nat.mod_lt _ hS⟩,
-          ihQ ⟨j / S, Nat.div_lt_of_lt_mul hj1⟩ ⟨j % S, Nat.mod_lt _ hS⟩ a b]
-        exact ⟨fun h => Or.inl ⟨hj1, h⟩, fun
-          | Or.inl ⟨_, h⟩ => h
-          | Or.inr (Or.inl ⟨h, _⟩) => by omega
-          | Or.inr (Or.inr ⟨h, _⟩) => by omega⟩
-      · rw [ite_eq_right hj1] at hg
-        by_cases hj2 : j < S * S + S
-        · rw [ite_eq_left hj2] at hg
-          rw [evalCode_and_iff x hwf hg,
-            ihP u ⟨j - S * S, by omega⟩, ihQ ⟨j - S * S, by omega⟩ v a b]
-          exact ⟨fun h => Or.inr (Or.inl ⟨⟨Nat.not_lt.mp hj1, hj2⟩, h⟩), fun
-            | Or.inl ⟨h, _⟩ => absurd h hj1
-            | Or.inr (Or.inl ⟨_, h⟩) => h
-            | Or.inr (Or.inr ⟨h, _⟩) => by omega⟩
-        · rw [ite_eq_right hj2] at hg
-          by_cases hj3 : j < S * S + 2 * S
-          · rw [ite_eq_left hj3] at hg
-            rw [evalCode_and_iff x hwf hg,
-              ihQ u ⟨j - (S * S + S), by omega⟩ a b, ihP ⟨j - (S * S + S), by omega⟩ v]
-            exact ⟨fun h => Or.inr (Or.inr ⟨⟨Nat.not_lt.mp hj2, hj3⟩, h⟩), fun
-              | Or.inl ⟨h, _⟩ => absurd h hj1
-              | Or.inr (Or.inl ⟨h, _⟩) => absurd h.2 hj2
-              | Or.inr (Or.inr ⟨_, h⟩) => h⟩
-          · rw [ite_eq_right hj3] at hg
-            exact ⟨fun h => absurd h (evalCode_const_false_ne x hwf hg), fun
-              | Or.inl ⟨h, _⟩ => absurd h hj1
-              | Or.inr (Or.inl ⟨h, _⟩) => absurd h.2 hj2
-              | Or.inr (Or.inr ⟨h, _⟩) => absurd h.2 hj3⟩)
-    (fun j hge hjlt => by
-      have h := getElem?_gates_roundQ (n := n) (sp := sp) hrl u.isLt v.isLt a.isLt b.isLt hjlt
-      rw [ite_eq_right (show ¬ j < treeLeaves S from Nat.not_lt.mpr hge)] at h
-      simpa only [base, treeLeaves, Nat.add_assoc] using h)
-  rw [← hts_sub] at htree
-  rw [show qWire n S (r + 1) u.val v.val a.val b.val = n + (base + (treeSize S - 1)) by
-      simp only [qWire, qGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-        Nat.add_sub_cancel, base], htree, hB]
-  constructor
-  · rintro ⟨j, -, (⟨hj1, h1, h2⟩ | ⟨hj2, h1, h2⟩ | ⟨hj3, h1, h2⟩)⟩
-    · exact Or.inl ⟨⟨j / S, Nat.div_lt_of_lt_mul hj1⟩, ⟨j % S, Nat.mod_lt _ hS⟩, h1, h2⟩
-    · exact Or.inr (Or.inl ⟨⟨j - S * S, by omega⟩, h1, h2⟩)
-    · exact Or.inr (Or.inr ⟨⟨j - (S * S + S), by omega⟩, h1, h2⟩)
-  · rintro (⟨c1, c2, h1, h2⟩ | ⟨w, h1, h2⟩ | ⟨w, h1, h2⟩)
-    · have hj1 : c1.val * S + c2.val < S * S := by nlinarith [c1.isLt, c2.isLt]
-      obtain ⟨hc1, hc2⟩ := fin_pair_decode hS hj1
-      exact ⟨c1.val * S + c2.val, by omega, Or.inl ⟨hj1, by rwa [hc1, hc2], by rwa [hc1, hc2]⟩⟩
-    · have hw : (⟨S * S + w.val - S * S, by have := w.isLt; omega⟩ : Fin S) = w :=
-        Fin.ext (Nat.add_sub_cancel_left (S * S) w.val)
-      exact ⟨S * S + w.val, by have := w.isLt; omega,
-        Or.inr (Or.inl ⟨⟨by omega, by have := w.isLt; omega⟩, by rwa [hw], by rwa [hw]⟩)⟩
-    · have hw : (⟨S * S + S + w.val - (S * S + S), by have := w.isLt; omega⟩ : Fin S) = w :=
-        Fin.ext (Nat.add_sub_cancel_left (S * S + S) w.val)
-      exact ⟨S * S + S + w.val, by have := w.isLt; omega,
-        Or.inr (Or.inr ⟨⟨by omega, by have := w.isLt; omega⟩, by rwa [hw], by rwa [hw]⟩)⟩
-
-/-- **Exact evaluation semantics of `BalancedContraction.circuit`**: agrees identically with
-`balancedCircuit.Eval .output` for any `stay`/`pushPop` relations matching the base truth tables
-on input `x`. -/
-private theorem eval_circuit_eq_true_iff (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S)
-    (hstart : sp.start < S)
-    (x : BitString n) (stay : Fin S → Fin S → Prop) (pp : Fin S → Fin S → Fin S → Fin S → Prop)
-    (hP0 : ∀ u v : Fin S,
-      (if (List.ofFn x).getD (sp.pQuery u.val v.val) false
-        then sp.pTruth u.val v.val true else sp.pTruth u.val v.val false) = true ↔
-        u = v ∨ stay u v)
-    (hQ0 : ∀ u v a b : Fin S,
-      (if (List.ofFn x).getD (sp.qQuery1 u.val v.val a.val b.val) false then
-          (if (List.ofFn x).getD (sp.qQuery2 u.val v.val a.val b.val) false
-            then sp.qTruth u.val v.val a.val b.val true true
-            else sp.qTruth u.val v.val a.val b.val true false)
-        else
-          (if (List.ofFn x).getD (sp.qQuery2 u.val v.val a.val b.val) false
-            then sp.qTruth u.val v.val a.val b.val false true
-            else sp.qTruth u.val v.val a.val b.val false false)) = true ↔
-        (u = a ∧ v = b) ∨ pp u a b v) :
-    (circuit n S R sp hS hstart).eval interpretation x 0 = true ↔
-      (balancedCircuit (⟨sp.start, hstart⟩ : Fin S) (fun v => sp.accept v.val = true)
-        stay pp R).Eval .output := by
-  let B := balancedCircuit (⟨sp.start, hstart⟩ : Fin S) (fun v => sp.accept v.val = true) stay pp R
-  set gs := gates n S R sp
-  have hwf : Program.IsCodeFrom signature n 0 gs := isCodeFrom_gates hS hstart
-  have hround : ∀ r (hr : r < R + 1),
-      (∀ u v : Fin S,
-        (evalCode interpretation false (List.ofFn x) gs).getD (pWire n S r u.val v.val) false =
-          true ↔ B.Eval (.orP ⟨r, hr⟩ u v)) ∧
-      (∀ u v a b : Fin S,
-        (evalCode interpretation false (List.ofFn x) gs).getD
-          (qWire n S r u.val v.val a.val b.val) false = true ↔ B.Eval (.orQ ⟨r, hr⟩ u v a b)) := by
-    intro r hr
-    induction r with
-    | zero =>
-      refine ⟨fun u v => ?_, fun u v a b => ?_⟩
-      · have hev := eval_oneBitGate x hwf (getElem?_gates_baseP (R := R) (sp := sp) u.isLt v.isLt)
-        rw [show pWire n S 0 u.val v.val = n + (u.val * S + v.val) from rfl, hev,
-          balancedCircuit_eval_orP_zero]
-        exact hP0 u v
-      · have hev := eval_twoBitGate x hwf fun off hoff =>
-          getElem?_gates_baseQ (R := R) (sp := sp) u.isLt v.isLt a.isLt b.isLt hoff
-        rw [show qWire n S 0 u.val v.val a.val b.val =
-            n + (S * S + quadIdx S u.val v.val a.val b.val * 6 + 5) from rfl,
-          hev, balancedCircuit_eval_orQ_zero]
-        exact hQ0 u v a b
-    | succ r ih =>
-      obtain ⟨ihP, ihQ⟩ := ih (by omega)
-      exact ⟨fun u v => eval_roundP_iff hS hwf x (by omega) hr ihP ihQ u v
-          (balancedCircuit_eval_orP_succ hr u v),
-        fun u v a b => eval_roundQ_iff hS hwf x (by omega) hr ihP ihQ u v a b
-          (balancedCircuit_eval_orQ_succ hr u v a b)⟩
-  have hP2 : 2 ≤ treeLeaves S := two_le_treeLeaves hS
-  have hM_lt : S * S + 2 * S < 2 ^ treeHeight S := lt_treeLeaves S
-  rw [Circuit.eval_eq_getD _ interpretation false x 0,
-    circuit_outputs_zero_toNat (code_circuit n S R sp hS hstart),
-    congrArg Prod.fst (code_circuit n S R sp hS hstart),
-    show outWire n S R = n + (outOffset S R + (2 * 2 ^ treeHeight S - 2)) by
-      dsimp only [outWire, treeSize, treeLeaves]; omega]
-  rw [eval_rheapOrTree_eq_true_iff (h := treeHeight S) (base := outOffset S R) x hwf
-    (P := fun j => ∃ hj : j < S,
-      sp.accept j = true ∧ B.Eval (.orP (Fin.last R) ⟨sp.start, hstart⟩ ⟨j, hj⟩))
-    (fun j hj => by
-      have hjts : j < treeSize S := by dsimp only [treeSize, treeLeaves]; omega
-      have hg := getElem?_gates_out (n := n) (R := R) (sp := sp) hjts
-      rw [ite_eq_left (show j < treeLeaves S from hj)] at hg
-      by_cases hjS : j < S
-      · rw [ite_eq_left hjS] at hg
-        by_cases hacc : sp.accept j = true
-        · rw [ite_eq_left hacc] at hg
-          rw [evalCode_or_self_iff x hwf hg,
-            (hround R (Nat.lt_succ_self R)).1 ⟨sp.start, hstart⟩ ⟨j, hjS⟩]
-          exact ⟨fun h => ⟨hjS, hacc, h⟩, fun ⟨_, _, h⟩ => h⟩
-        · rw [ite_eq_right hacc] at hg
-          exact ⟨fun h => absurd h (evalCode_const_false_ne x hwf hg),
-            fun ⟨_, h, _⟩ => absurd h hacc⟩
-      · rw [ite_eq_right hjS] at hg
-        exact ⟨fun h => absurd h (evalCode_const_false_ne x hwf hg), fun ⟨h, _⟩ => absurd h hjS⟩)
-    (fun j hge hjlt => by
-      have h := getElem?_gates_out (n := n) (R := R) (sp := sp) hjlt
-      rw [ite_eq_right (show ¬ j < treeLeaves S from Nat.not_lt.mpr hge)] at h
-      simpa only [treeLeaves, Nat.add_assoc] using h),
-    balancedCircuit_eval_output_iff]
-  constructor
-  · rintro ⟨j, -, hjS, hacc, hp⟩
-    exact ⟨⟨j, hjS⟩, hacc, hp⟩
-  · rintro ⟨v, hacc, hp⟩
-    exact ⟨v.val, by have := v.isLt; omega, v.isLt, hacc, hp⟩
-
 /-! ### Linear-workspace certificates for `BalancedContraction` -/
 
 section Space
@@ -1609,81 +595,8 @@ section Space
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 @[local fun_prop]
-private theorem oneBitGate_inSpace {n q : α → ℕ} {f0 f1 : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hq : ComputableInSpace q encIn encNat Bs)
-    (hf0 : ComputableInSpace f0 encIn encBool Bs)
-    (hf1 : ComputableInSpace f1 encIn encBool Bs) :
-    ComputableInSpace (fun x => oneBitGate (n x) (q x) (f0 x) (f1 x)) encIn encGate Bs := by
-  space [oneBitGate]
-
-@[local fun_prop]
-private theorem twoBitGate_inSpace {n base q1 q2 off : α → ℕ} {f00 f01 f10 f11 : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hbase : ComputableInSpace base encIn encNat Bs)
-    (hq1 : ComputableInSpace q1 encIn encNat Bs)
-    (hq2 : ComputableInSpace q2 encIn encNat Bs)
-    (hf00 : ComputableInSpace f00 encIn encBool Bs)
-    (hf01 : ComputableInSpace f01 encIn encBool Bs)
-    (hf10 : ComputableInSpace f10 encIn encBool Bs)
-    (hf11 : ComputableInSpace f11 encIn encBool Bs)
-    (hoff : ComputableInSpace off encIn encNat Bs) :
-    ComputableInSpace
-      (fun x => twoBitGate (n x) (base x) (q1 x) (q2 x) (f00 x) (f01 x) (f10 x) (f11 x) (off x))
-      encIn encGate Bs := by
-  space [twoBitGate]
-
-@[local fun_prop]
-private theorem treeHeight_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => treeHeight (S x)) encIn encNat Bs := by
-  space [treeHeight, maxFanIn]
-
-@[local fun_prop]
-private theorem treeLeaves_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => treeLeaves (S x)) encIn encNat Bs := by
-  obtain ⟨c, hc⟩ :=
-    (by space : ComputableInSpace (fun x => S x * S x + 2 * S x) encIn encNat Bs).length_le
-  refine budget_natPow_variable (budget_const 2) (treeHeight_inSpace hS) ⟨3 * c + 4, fun x => ?_⟩
-  have hle : treeHeight (S x) ≤ c * (Bs x + 1) := by
-    simpa only [treeHeight, maxFanIn, length_encNat_eq_size] using hc x
-  have hsize_le : (encNat (treeHeight (S x))).length ≤ treeHeight (S x) :=
-    length_encNat_eq_size _ ▸ Nat.size_le_self _
-  rw [show (encNat 2).length = 2 by decide]
-  nlinarith
-
-@[local fun_prop]
-private theorem treeSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => treeSize (S x)) encIn encNat Bs := by space [treeSize]
-
-@[local fun_prop]
 private theorem baseSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
     ComputableInSpace (fun x => baseSize (S x)) encIn encNat Bs := by space [baseSize]
-
-@[local fun_prop]
-private theorem roundPSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => roundPSize (S x)) encIn encNat Bs := by space [roundPSize]
-
-@[local fun_prop]
-private theorem roundQSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => roundQSize (S x)) encIn encNat Bs := by space [roundQSize]
-
-@[local fun_prop]
-private theorem roundSize_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => roundSize (S x)) encIn encNat Bs := by space [roundSize]
-
-@[local fun_prop]
-private theorem outOffset_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => outOffset (S x) (R x)) encIn encNat Bs := by space [outOffset]
-
-private theorem numGates_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => numGates (S x) (R x)) encIn encNat Bs := by space [numGates]
-
-private theorem outWire_inSpace {n S R : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => outWire (n x) (S x) (R x)) encIn encNat Bs := by space [outWire]
 
 @[local fun_prop]
 private theorem quadIdx_inSpace {S u v x y : α → ℕ}
@@ -1700,68 +613,6 @@ private theorem quadDecode_inSpace {S q : α → ℕ}
     ComputableInSpace (fun x => (q x / S x) % S x) encIn encNat Bs ∧
     ComputableInSpace (fun x => q x % S x) encIn encNat Bs :=
   ⟨by space, by space, by space, by space⟩
-
-@[local fun_prop]
-private theorem pWire_inSpace {n S r u v : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => pWire (n x) (S x) (r x) (u x) (v x)) encIn encNat Bs := by
-  space [pWire, pGateIdx]
-
-@[local fun_prop]
-private theorem qWire_inSpace {n S r u v x y : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hS : ComputableInSpace S encIn encNat Bs)
-    (hr : ComputableInSpace r encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hx : ComputableInSpace x encIn encNat Bs)
-    (hy : ComputableInSpace y encIn encNat Bs) :
-    ComputableInSpace (fun a => qWire (n a) (S a) (r a) (u a) (v a) (x a) (y a))
-      encIn encNat Bs := by
-  space [qWire, qGateIdx]
-
-private theorem gateCode_inSpace {n S R i : α → ℕ} {sp : ℕ → Spec}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hi : ComputableInSpace i encIn encNat Bs)
-    (hstart : ComputableInSpace (fun a => (sp (n a)).start) encIn encNat Bs)
-    (haccept : ∀ {v : α → ℕ}, ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace (fun a => (sp (n a)).accept (v a)) encIn encBool Bs)
-    (hpQ : ∀ {u v : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace (fun a => (sp (n a)).pQuery (u a) (v a)) encIn encNat Bs)
-    (hpT : ∀ (b : Bool) {u v : α → ℕ}, ComputableInSpace u encIn encNat Bs →
-      ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace (fun a => (sp (n a)).pTruth (u a) (v a) b) encIn encBool Bs)
-    (hqQ1 : ∀ {u v x y : α → ℕ},
-      ComputableInSpace u encIn encNat Bs → ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace x encIn encNat Bs → ComputableInSpace y encIn encNat Bs →
-      ComputableInSpace (fun a => (sp (n a)).qQuery1 (u a) (v a) (x a) (y a)) encIn encNat Bs)
-    (hqQ2 : ∀ {u v x y : α → ℕ},
-      ComputableInSpace u encIn encNat Bs → ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace x encIn encNat Bs → ComputableInSpace y encIn encNat Bs →
-      ComputableInSpace (fun a => (sp (n a)).qQuery2 (u a) (v a) (x a) (y a)) encIn encNat Bs)
-    (hqT : ∀ (b1 b2 : Bool) {u v x y : α → ℕ},
-      ComputableInSpace u encIn encNat Bs → ComputableInSpace v encIn encNat Bs →
-      ComputableInSpace x encIn encNat Bs → ComputableInSpace y encIn encNat Bs →
-      ComputableInSpace (fun a => (sp (n a)).qTruth (u a) (v a) (x a) (y a) b1 b2)
-        encIn encBool Bs) :
-    ComputableInSpace (fun a => gateCode (n a) (S a) (R a) (sp (n a)) (i a)) encIn encGate Bs := by
-  have hu1 : ComputableInSpace (fun a => i a / S a) encIn encNat Bs := by space
-  have hv1 : ComputableInSpace (fun a => i a % S a) encIn encNat Bs := by space
-  have := hpQ hu1 hv1
-  have := hpT false hu1 hv1
-  have := hpT true hu1 hv1
-  obtain ⟨hu2, hv2, hx2, hy2⟩ := quadDecode_inSpace hS
-    (by space : ComputableInSpace (fun a => (i a - S a * S a) / 6) encIn encNat Bs)
-  have := hqQ1 hu2 hv2 hx2 hy2
-  have := hqQ2 hu2 hv2 hx2 hy2
-  have := hqT false false hu2 hv2 hx2 hy2
-  have := hqT false true hu2 hv2 hx2 hy2
-  have := hqT true false hu2 hv2 hx2 hy2
-  have := hqT true true hu2 hv2 hx2 hy2
-  have := haccept (v := fun a => i a - outOffset (S a) (R a)) (by space)
-  space [gateCode]
 
 end Space
 
@@ -3107,6 +1958,213 @@ end UnboundedSpace
 
 end UnboundedContraction
 
+/-! ### Logspace `WriterSpec` emitter for `Unbounded.encCircuit 1` -/
+
+section LogspaceUnboundedEmitter
+
+private theorem flatten_map_range_mul {α : Type*} (N M : ℕ) (f : ℕ → List α) :
+    ((List.range (N * M)).map f).flatten =
+      ((List.range N).map fun i =>
+        ((List.range M).map fun s => f (i * M + s)).flatten).flatten := by
+  induction N with
+  | zero => simp
+  | succ N ih =>
+    rw [Nat.succ_mul, List.range_add, List.map_append, List.flatten_append, ih,
+      List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
+      List.flatten_singleton]
+    simp only [List.map_map, Function.comp_def]
+
+private theorem flatten_map_range_add {α : Type*} (a b : ℕ) (f : ℕ → List α) :
+    ((List.range (a + b)).map f).flatten =
+      ((List.range a).map f).flatten ++ ((List.range b).map fun j => f (a + j)).flatten := by
+  rw [List.range_add, List.map_append, List.flatten_append, List.map_map]
+  rfl
+
+private def unbSlotChunk (opTag ar : ℕ) (wireAt : ℕ → ℕ) (slot : ℕ) : List Bool :=
+  let oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
+  if slot < oN then doubled (doubled [true, true])
+  else if slot = oN then doubled (doubled [false])
+  else if slot < oN + 1 + ar then
+    doubled (doubled (Cslib.Encoding.delimit (encNat (wireAt (slot - (oN + 1))))))
+  else if slot = oN + 1 + ar then doubled [false]
+  else []
+
+private theorem flatten_unbSlotChunk (opTag ar maxSlot : ℕ) (wireAt : ℕ → ℕ)
+    (hslot : (if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2) + ar + 2 ≤
+      maxSlot) :
+    ((List.range maxSlot).map (unbSlotChunk opTag ar wireAt)).flatten =
+      doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp
+        (if opTag = 0 then .not else if opTag = 1 then .and ar else .or ar,
+          (List.range ar).map wireAt))) := by
+  set oN := if opTag = 0 then 0 else if opTag = 1 then 2 * ar + 1 else 2 * ar + 2
+  have hoN_eq : (if opTag = 0 then Unbounded.Op.not
+      else if opTag = 1 then Unbounded.Op.and ar else Unbounded.Op.or ar).toNat = oN := by
+    dsimp only [oN]
+    split_ifs <;> rfl
+  have hmax : maxSlot = oN + 1 + ar + 1 + (maxSlot - (oN + ar + 2)) := by omega
+  rw [hmax, flatten_map_range_add, flatten_map_range_add, flatten_map_range_add,
+    flatten_map_range_add]
+  have h1 : ((List.range oN).map (unbSlotChunk opTag ar wireAt)).flatten =
+      doubled (doubled (doubled (List.replicate oN true))) := by
+    have hcongr : (List.range oN).map (unbSlotChunk opTag ar wireAt) =
+        List.replicate oN (doubled (doubled [true, true])) := by
+      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
+      simp only [List.length_map, List.length_range] at hj₁
+      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
+      exact ite_eq_left hj₁
+    rw [hcongr]
+    have hrep : ∀ k, (List.replicate k (doubled (doubled [true, true]))).flatten =
+        doubled (doubled (doubled (List.replicate k true))) := fun k => by
+      induction k with
+      | zero => rfl
+      | succ k ih =>
+        rw [List.replicate_succ, List.flatten_cons, ih]
+        simp only [List.replicate_succ, doubled_cons, doubled_nil, List.cons_append,
+          List.nil_append]
+    exact hrep oN
+  have h2 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + j)).flatten =
+      doubled (doubled [false]) := by
+    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
+      unbSlotChunk]
+    rw [ite_eq_right (Nat.lt_irrefl oN), ite_eq_left rfl]
+  have h3 : ((List.range ar).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + j)).flatten =
+      doubled (doubled (encList encNat ((List.range ar).map wireAt))) := by
+    have hl : ∀ L : List ℕ, encList encNat L =
+        (L.map fun w => Cslib.Encoding.delimit (encNat w)).flatten := fun L => by
+      induction L with
+      | nil => rfl
+      | cons _ _ ih => simp only [List.map_cons, encList_cons, List.flatten_cons, ih]
+    rw [hl, doubled_flatten, doubled_flatten, List.map_map, List.map_map, List.map_map]
+    congr 1
+    refine List.map_congr_left fun j hj => ?_
+    have hj_lt : j < ar := List.mem_range.mp hj
+    dsimp only [Function.comp_def, unbSlotChunk]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+      Nat.add_sub_cancel_left]
+  have h4 : ((List.range 1).map fun j => unbSlotChunk opTag ar wireAt (oN + 1 + ar + j)).flatten =
+      doubled [false] := by
+    simp only [List.range_one, List.map_singleton, List.flatten_singleton, Nat.add_zero,
+      unbSlotChunk]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ite_eq_left rfl]
+  have h5 : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
+      unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)).flatten = [] := by
+    have hnil : ((List.range (maxSlot - (oN + ar + 2))).map fun j =>
+        unbSlotChunk opTag ar wireAt (oN + 1 + ar + 1 + j)) =
+        List.replicate (maxSlot - (oN + ar + 2)) [] := by
+      refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
+      simp only [List.getElem_map, List.getElem_range, List.getElem_replicate, unbSlotChunk]
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+        ite_eq_right (by omega)]
+    rw [hnil, List.flatten_replicate_nil]
+  rw [h1, h2, h3, h4, h5, List.append_nil]
+  simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
+    encUnary_apply, hoN_eq, delimit_eq_doubled, doubled_append, List.append_assoc]
+
+private theorem flatten_unbSlotChunks {numG maxSlot : ℕ → ℕ}
+    {opTag arity : ℕ → ℕ → ℕ} {wireAt : ℕ → ℕ → ℕ → ℕ}
+    (hms : ∀ n, 1 ≤ maxSlot n)
+    (hslot : ∀ n, ∀ i < numG n,
+      (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
+        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n) (n : ℕ) :
+    ((List.range (numG n * maxSlot n)).map fun idx =>
+        unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+          (wireAt n (idx / maxSlot n)) (idx % maxSlot n)).flatten =
+      (((List.range (numG n)).map fun i =>
+          (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
+            else .or (arity n i),
+          (List.range (arity n i)).map (wireAt n i))).map fun g =>
+        doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp g))).flatten := by
+  rw [flatten_map_range_mul, List.map_map]
+  congr 1
+  refine List.map_congr_left fun i hi => ?_
+  have hi_lt : i < numG n := List.mem_range.mp hi
+  have hms_pos : 0 < maxSlot n := hms n
+  have hinner : ((List.range (maxSlot n)).map fun s =>
+      unbSlotChunk (opTag n ((i * maxSlot n + s) / maxSlot n))
+        (arity n ((i * maxSlot n + s) / maxSlot n))
+        (wireAt n ((i * maxSlot n + s) / maxSlot n))
+        ((i * maxSlot n + s) % maxSlot n)) =
+      (List.range (maxSlot n)).map (unbSlotChunk (opTag n i) (arity n i) (wireAt n i)) := by
+    refine List.map_congr_left fun s hs => ?_
+    have hs_lt : s < maxSlot n := List.mem_range.mp hs
+    have hdiv : (i * maxSlot n + s) / maxSlot n = i := by
+      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hms_pos, Nat.div_eq_of_lt hs_lt, Nat.zero_add]
+    have hmod : (i * maxSlot n + s) % maxSlot n = s := by
+      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
+    rw [hdiv, hmod]
+  rw [hinner]
+  exact flatten_unbSlotChunk _ _ _ _ (hslot n i hi_lt)
+
+/-- **Logspace uniformity for unbounded fan-in circuits** from slot-level linear-workspace
+accessors via `MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`. -/
+private theorem computableInLogSpace_unboundedEncCircuit
+    (C : ∀ n, Circuit Unbounded.signature n 1)
+    (numG maxSlot outW : ℕ → ℕ) (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
+    (hpolyG : PolynomiallyBounded numG) (hpolyS : PolynomiallyBounded maxSlot)
+    (hms : ∀ n, 1 ≤ maxSlot n)
+    (hcode : ∀ n, (C n).code = ((List.range (numG n)).map fun i =>
+      (if opTag n i = 0 then .not else if opTag n i = 1 then .and (arity n i)
+        else .or (arity n i),
+      (List.range (arity n i)).map (wireAt n i)), [outW n]))
+    (hslot : ∀ n, ∀ i < numG n,
+      (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
+        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n)
+    (hnumG : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
+      WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    (hmaxSlot : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => maxSlot p.1.2.1)
+      WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    (houtW : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
+      WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    (hopTag : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+        opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+      WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    (harity : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+        arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+      WriterSpec.encStepIn encNat fun p => wBudget p.1)
+    (hwireAt : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+        let n := p.1.2.1
+        let ms := maxSlot n
+        let i := p.1.2.2 / ms
+        let slot := p.1.2.2 % ms
+        let oN := if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
+          else 2 * arity n i + 2
+        wireAt n i (slot - (oN + 1)))
+      WriterSpec.encStepIn encNat fun p => wBudget p.1) :
+    ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.signature n 1))
+      encUnary (Unbounded.encCircuit 1) := by
+  have := MatrixSquaring.encStepIn_pair_inSpace
+  have hwireBits : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
+      doubled (doubled (Cslib.Encoding.delimit (encNat (
+        let n := p.1.2.1
+        let ms := maxSlot n
+        let i := p.1.2.2 / ms
+        let slot := p.1.2.2 % ms
+        let oN := if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
+          else 2 * arity n i + 2
+        wireAt n i (slot - (oN + 1)))))))
+      WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
+    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+      (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+        (budget_comp_linear (ComputableInSpace.delimit encNat) hwireAt))).of_enc_eq fun _ => rfl
+  have hchunk : ComputableInSpace
+      (fun p : (ℕ × ℕ × ℕ) × Bool =>
+        unbSlotChunk (opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+          (arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+          (wireAt p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+          (p.1.2.2 % maxSlot p.1.2.1))
+      WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
+    space [unbSlotChunk]
+  exact MatrixSquaring.computableInLogSpace_encCircuit_of_chunks (σ' := Unbounded.signature)
+    Unbounded.encOp C _
+    (fun n => numG n * maxSlot n)
+    (fun n idx => unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+      (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
+    outW hcode (flatten_unbSlotChunks hms hslot) (hpolyG.mul hpolyS)
+    (by space) hchunk houtW
+
+end LogspaceUnboundedEmitter
+
 /-! ### Venkateswaran–Ruzzo inclusions: `AC¹`, `LogspaceUniformNC 2`, and `LogCFL ⊂ PolyL` -/
 
 section MainTheorems
@@ -3300,55 +2358,26 @@ private theorem mem_LogCFL_contraction_spec {A : Language Bool}
       (ht'.mono (by simpa only [encBits_apply, List.length_ofFn, tFn] using htLe (List.ofFn x)))
       ).trans hacc.symm⟩
 
-/-- Logspace semi-unbounded balanced-contraction specification for any language `A ∈ LogCFL`:
-packages the `O(log n)`-depth semi-unbounded NNF circuit family `acCircuit` together with
-linear-workspace (`wBudget`) slot-level accessors ready for `WriterSpec` emission into
-`Unbounded.encCircuit 1`. -/
-theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
+/-- Logspace-uniform semi-unbounded balanced-contraction family for any language `L ∈ LogCFL`:
+produces an `L`-uniform family of `O(log n)`-depth circuits over `Unbounded.signature` in
+semi-unbounded negation-normal form (every `.and` gate has fan-in at most `2` and every `.not` gate
+reads an input wire directly) deciding `L`. -/
+theorem BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL
     {L : Language Bool} (hL : (L : Set (List Bool)) ∈ LogCFL encBits) :
-    ∃ (C : ∀ n, Circuit Unbounded.signature n 1) (c : ℕ)
-      (numG maxSlot outW : ℕ → ℕ)
-      (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ),
-      PolynomiallyBounded numG ∧
-      PolynomiallyBounded maxSlot ∧
-      (∀ n, 1 ≤ maxSlot n ∧
-        (C n).Computes Unbounded.interpretation (single (L.slice n)) ∧
-        (C n).depth ≤ c * (Nat.log 2 n + 1) ∧
+    ∃ (C : ∀ n, Circuit Unbounded.signature n 1),
+      Circuit.IsLogspaceUniform Unbounded.encOp C ∧
+      ∃ c, ∀ n,
         (∀ k : Fin (C n).size, match ((C n).program.lines k).op with
           | .and m => m ≤ 2
           | .not => ∀ a, ∃ i : Fin n, ((C n).program.lines k).wires a = .input i
           | .or _ => True) ∧
-        (C n).code = ((List.range (numG n)).map fun i =>
-          (if opTag n i = 0 then .not else if opTag n i = 1 then .and (arity n i)
-            else .or (arity n i),
-          (List.range (arity n i)).map (wireAt n i)), [outW n]) ∧
-        ∀ i < numG n,
-          (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-            else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
-        WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => maxSlot p.1.2.1)
-        WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
-        WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-          opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
-        WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-          arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
-        WriterSpec.encStepIn encNat (fun p => wBudget p.1) ∧
-      ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool =>
-          let n := p.1.2.1
-          let ms := maxSlot n
-          let i := p.1.2.2 / ms
-          let slot := p.1.2.2 % ms
-          let oN := if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-            else 2 * arity n i + 2
-          wireAt n i (slot - (oN + 1)))
-        WriterSpec.encStepIn encNat (fun p => wBudget p.1) := by
+        (C n).Computes Unbounded.interpretation (single (L.slice n)) ∧
+        (C n).depth ≤ c * (Nat.log 2 n + 1) := by
   obtain ⟨S, R, sp, Kr, hS, hstart, hS_poly, hR_poly, hKr, hEval,
       hn, hidx, hS_sp, hR_sp, hst, hacc, hpQ, hpT, hqQ1, hqQ2, hqT⟩ :=
     mem_LogCFL_contraction_spec hL
+  let C (n : ℕ) : Circuit Unbounded.signature n 1 :=
+    acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)
   have hNumG_poly : PolynomiallyBounded fun n => acNumGates (S n) (R n) := by
     unfold acNumGates acOutOffset acRoundSize BalancedContraction.baseSize
     dsimp only; fun_prop
@@ -3364,126 +2393,65 @@ theorem BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL
   have harity_sp : ComputableInSpace (fun p => acArity p.1.2.1 (S p.1.2.1) (R p.1.2.1)
       (sp p.1.2.1) (p.1.2.2 / acMaxSlot (S p.1.2.1)))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := hopAr_sp.snd'
-  refine ⟨fun n => acCircuit n (S n) (R n) (sp n) (hS n) (hstart n),
-    2 * Kr + 5, fun n => acNumGates (S n) (R n), fun n => acMaxSlot (S n),
-    fun n => acOutWire n (S n) (R n),
-    fun n i => acOpTag n (S n) (R n) (sp n) i,
-    fun n i => acArity n (S n) (R n) (sp n) i,
-    fun n i j => acWireAt n (S n) (R n) (sp n) i j,
-    hNumG_poly, hSlot_poly, fun n => ?_,
-    acNumGates_inSpace hS_sp hR_sp, hMS_sp, acOutWire_inSpace hn hS_sp hR_sp,
-    hopTag_sp, harity_sp, ?_⟩
-  · refine ⟨by dsimp only [acMaxSlot]; omega, fun x => ?_, ?_,
-      isSemiUnboundedNNF_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n), ?_,
-      fun i _ => acSlot_bound n (S n) (R n) (sp n) i⟩
-    · funext j; fin_cases j
-      obtain ⟨stay, pp, hP0, hQ0, hiff⟩ := hEval n x
-      change (acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)).eval Unbounded.interpretation x 0 =
-        L.slice n x
-      rw [Bool.eq_iff_iff, Language.slice_eq_true_iff,
-        eval_acCircuit_eq_true_iff n (S n) (R n) (sp n) (hS n) (hstart n) x stay pp hP0 hQ0]
-      exact hiff
-    · have hd := depth_acCircuit_le n (S n) (R n) (sp n) (hS n) (hstart n)
-      have hr := hKr n
-      have hL : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
-      dsimp only; nlinarith
-    · rw [code_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)]
-      exact Prod.ext (List.map_congr_left fun i _ => acGateCode_eq_spec n (S n) (R n) (sp n) i) rfl
-  · exact acWireAt_inSpace (sp := sp) hn hS_sp hR_sp hgi (by space) hst hpQ hqQ1 hqQ2
+  have hgen : Circuit.IsLogspaceUniform Unbounded.encOp C :=
+    computableInLogSpace_unboundedEncCircuit C
+      (fun n => acNumGates (S n) (R n)) (fun n => acMaxSlot (S n))
+      (fun n => acOutWire n (S n) (R n))
+      (fun n i => acOpTag n (S n) (R n) (sp n) i)
+      (fun n i => acArity n (S n) (R n) (sp n) i)
+      (fun n i j => acWireAt n (S n) (R n) (sp n) i j)
+      hNumG_poly hSlot_poly (fun n => by dsimp only [acMaxSlot]; omega)
+      (fun n => by
+        rw [code_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)]
+        exact Prod.ext
+          (List.map_congr_left fun i _ => acGateCode_eq_spec n (S n) (R n) (sp n) i) rfl)
+      (fun n i _ => acSlot_bound n (S n) (R n) (sp n) i)
+      (acNumGates_inSpace hS_sp hR_sp) hMS_sp (acOutWire_inSpace hn hS_sp hR_sp)
+      hopTag_sp harity_sp
+      (acWireAt_inSpace (sp := sp) hn hS_sp hR_sp hgi (by space) hst hpQ hqQ1 hqQ2)
+  refine ⟨C, hgen, 2 * Kr + 5, fun n =>
+    ⟨isSemiUnboundedNNF_acCircuit n (S n) (R n) (sp n) (hS n) (hstart n), fun x => ?_, ?_⟩⟩
+  · funext j; fin_cases j
+    obtain ⟨stay, pp, hP0, hQ0, hiff⟩ := hEval n x
+    change (acCircuit n (S n) (R n) (sp n) (hS n) (hstart n)).eval Unbounded.interpretation x 0 =
+      L.slice n x
+    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff,
+      eval_acCircuit_eq_true_iff n (S n) (R n) (sp n) (hS n) (hstart n) x stay pp hP0 hQ0]
+    exact hiff
+  · have hd := depth_acCircuit_le n (S n) (R n) (sp n) (hS n) (hstart n)
+    have hr := hKr n
+    have hL : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
+    dsimp only [C]; nlinarith
+
+/-- **`L`-uniform `LogCFL ⊆ AC¹`** (after [Venkateswaran][Venkateswaran1991]): every language
+decided by a logarithmic-space, polynomial-time `AuxPDA` (`Cslib.Complexity.LogCFL`
+[Sudborough1978]) is decided by an `L`-uniform family of polynomial-size, `O(log n)`-depth
+unbounded fan-in Boolean circuits (`LogspaceUniformAC 1`). This forgets the semi-unbounded NNF
+restriction of `BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL`; Venkateswaran's
+exact `LogCFL = LogspaceUniformSAC 1` characterization is proved in
+`CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1`. -/
+theorem LogCFL_subset_LogspaceUniformAC_one : LogCFL encBits ⊆ LogspaceUniformAC 1 := by
+  intro A hA
+  obtain ⟨C, hgen, c, hC⟩ :=
+    BalancedContraction.exists_logSpace_semiUnbounded_of_mem_LogCFL (L := A) hA
+  exact ⟨C, hgen, c, fun n => ⟨(hC n).2.1, by simpa only [pow_one] using (hC n).2.2⟩⟩
 
 /-- **Non-uniform `LogCFL ⊆ AC¹`** (after [Venkateswaran][Venkateswaran1991]): every language
 decided by a logarithmic-space, polynomial-time `AuxPDA` (`Cslib.Complexity.LogCFL`
 [Sudborough1978]) is decided by a non-uniform family of polynomial-size, `O(log n)`-depth unbounded
 fan-in Boolean circuits (`Cslib.Circuits.Boolean.AC 1`; Venkateswaran's exact characterization uses
 uniform semi-unbounded fan-in `SAC¹`). -/
-theorem LogCFL_subset_AC_one : LogCFL encBits ⊆ AC 1 := by
-  intro A hA
-  obtain ⟨C, c, numG, _, _, _, _, _, hNumG_poly, _, hspec, _⟩ :=
-    BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL (L := A) hA
-  refine ⟨c, numG, hNumG_poly, fun n => ?_⟩
-  obtain ⟨_, hcomp, hdepth, _, hcode, _⟩ := hspec n
-  refine ⟨C n, hcomp, by simpa only [pow_one] using hdepth, ?_⟩
-  rw [← Circuit.length_code_fst, hcode]
-  simp only [List.length_map, List.length_range, le_refl]
+theorem LogCFL_subset_AC_one : LogCFL encBits ⊆ AC 1 :=
+  LogCFL_subset_LogspaceUniformAC_one.trans LogspaceUniformDepthClass.subset_depthClass
 
 /-- **Venkateswaran–Ruzzo `L`-uniform simulation: `LogCFL ⊆ L`-uniform `NC²`**
 ([Ruzzo][Ruzzo1980], [Venkateswaran][Venkateswaran1991]): every language in `LogCFL` is decided by
-an `L`-uniform family of polynomial-size, `O((⌊log₂ n⌋ + 1)²)`-depth fan-in-2 De Morgan circuits
-emitted in deterministic logarithmic space via `WriterSpec` (which in particular places `LogCFL` in
-`NC 2` via `LogspaceUniformDepthClass.subset_depthClass`). -/
-theorem LogCFL_subset_LUniformNC_two : LogCFL encBits ⊆ LogspaceUniformNC 2 := by
-  intro A hA
-  obtain ⟨S, R, sp, Kr, hS, hstart, hS_poly, hR_poly, hKr, hEval,
-      hn, hi, hS_sp, hR_sp, hst, hacc, hpQ, hpT, hqQ1, hqQ2, hqT⟩ :=
-    mem_LogCFL_contraction_spec (A := A) hA
-  let C (n : ℕ) : Circuit signature n 1 :=
-    BalancedContraction.circuit n (S n) (R n) (sp n) (hS n) (hstart n)
-  have hM_poly : PolynomiallyBounded fun n => BalancedContraction.maxFanIn (S n) := by
-    unfold BalancedContraction.maxFanIn; fun_prop
-  obtain ⟨Kh, hKh⟩ := size_poly_le_mul_log hM_poly
-  have hNumG_poly : PolynomiallyBounded fun n => BalancedContraction.numGates (S n) (R n) := by
-    have hdom : PolynomiallyBounded fun n =>
-        BalancedContraction.baseSize (S n) +
-          R n * ((S n * S n + (S n * S n) * (S n * S n)) *
-            (4 * BalancedContraction.maxFanIn (S n))) +
-          4 * BalancedContraction.maxFanIn (S n) := by
-      unfold BalancedContraction.baseSize BalancedContraction.maxFanIn
-      fun_prop
-    refine hdom.mono_of_le fun n => ?_
-    have hts : BalancedContraction.treeSize (S n) ≤ 4 * BalancedContraction.maxFanIn (S n) := by
-      have htl := BalancedContraction.treeLeaves_le_two_mul (hS n)
-      dsimp only [BalancedContraction.treeSize]; omega
-    dsimp only [BalancedContraction.numGates, BalancedContraction.outOffset,
-      BalancedContraction.roundSize, BalancedContraction.roundPSize,
-      BalancedContraction.roundQSize]
-    have hmul : (S n * S n * BalancedContraction.treeSize (S n) +
-        (S n * S n) * (S n * S n) * BalancedContraction.treeSize (S n)) ≤
-        (S n * S n + (S n * S n) * (S n * S n)) * (4 * BalancedContraction.maxFanIn (S n)) := by
-      rw [← Nat.add_mul]
-      exact Nat.mul_le_mul_left _ hts
-    have hr := Nat.mul_le_mul_left (R n) hmul
-    omega
-  -- Logspace uniformity via `MatrixSquaring.computableInLogSpace_encCircuit`
-  have hgen : ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit signature n 1))
-      encUnary (encCircuit 1) :=
-    computableInLogSpace_encCircuit C
-      (fun n => BalancedContraction.numGates (S n) (R n))
-      (fun n i => BalancedContraction.gateCode n (S n) (R n) (sp n) i)
-      (fun n => BalancedContraction.outWire n (S n) (R n))
-      (fun n => BalancedContraction.code_circuit n (S n) (R n) (sp n) (hS n) (hstart n))
-      hNumG_poly (BalancedContraction.numGates_inSpace hS_sp hR_sp)
-      (BalancedContraction.gateCode_inSpace (sp := sp) hn hS_sp hR_sp hi
-        hst hacc hpQ hpT hqQ1 hqQ2 hqT)
-      (BalancedContraction.outWire_inSpace hn hS_sp hR_sp)
-  -- Depth bound `O((⌊log₂ n⌋ + 1)²)`
-  let K := 3 + (Kr + 1) * (1 + Kh)
-  refine ⟨C, hgen, K, fun n => ⟨fun x => ?_, ?_⟩⟩
-  · funext j; fin_cases j
-    obtain ⟨stay, pp, hP0, hQ0, hiff⟩ := hEval n x
-    let L : Language Bool := A
-    change (C n).eval interpretation x 0 = L.slice n x
-    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff,
-      show (C n).eval interpretation x 0 =
-        (BalancedContraction.circuit n (S n) (R n) (sp n) (hS n) (hstart n)).eval
-          interpretation x 0 from rfl,
-      BalancedContraction.eval_circuit_eq_true_iff n (S n) (R n) (sp n) (hS n) (hstart n)
-        x stay pp hP0 hQ0]
-    exact hiff
-  · have hd := BalancedContraction.depth_circuit_le n (S n) (R n) (sp n) (hS n) (hstart n)
-    have hr := hKr n
-    have hh := hKh n
-    set L := Nat.log 2 n + 1
-    have hL : 1 ≤ L := Nat.succ_pos _
-    have h1 : 1 ≤ L ^ 2 := Nat.one_le_pow 2 L hL
-    have hL2 : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
-    have hmul : (R n + 1) * (1 + BalancedContraction.treeHeight (S n)) ≤
-        ((Kr + 1) * L) * ((1 + Kh) * L) :=
-      Nat.mul_le_mul (by nlinarith) (by dsimp only [BalancedContraction.treeHeight]; nlinarith)
-    have hring : ((Kr + 1) * L) * ((1 + Kh) * L) = (Kr + 1) * (1 + Kh) * L ^ 2 := by ring
-    dsimp only [BalancedContraction.depthBound, K, C] at hd ⊢
-    change (BalancedContraction.circuit n (S n) (R n) (sp n) (hS n) (hstart n)).depth ≤
-      (3 + (Kr + 1) * (1 + Kh)) * L ^ 2
-    nlinarith
+an `L`-uniform family of polynomial-size, `O((⌊log₂ n⌋ + 1)²)`-depth fan-in-2 De Morgan circuits,
+obtained by composing `LogCFL_subset_LogspaceUniformAC_one` with `logspaceUniformAC_subset_NC_succ`
+(which in particular places `LogCFL` in `NC 2` via
+`LogspaceUniformDepthClass.subset_depthClass`). -/
+theorem LogCFL_subset_LUniformNC_two : LogCFL encBits ⊆ LogspaceUniformNC 2 :=
+  LogCFL_subset_LogspaceUniformAC_one.trans (logspaceUniformAC_subset_NC_succ 1)
 
 /-- **`LogCFL ⊆ P ∩ PolyL`**: composing `LogCFL ⊆ LogspaceUniformNC 2` with
 `LogspaceUniformNCAll_subset_P` and `LogspaceUniformNCAll_subset_PolyL`. -/

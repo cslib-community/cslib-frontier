@@ -1154,12 +1154,7 @@ private theorem isValidNodeExec_polytime {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encBimatrix)
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun x => isValidNodeExec (c x) (u x)) encIn encBool := by
-  unfold isValidNodeExec
-  refine bool_and' (bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-    (by fun_prop) (by fun_prop))
-    (decide_eq' ((length_list encUnary).comp (by fun_prop)) (by fun_prop)))
-    (decide_eq' ((length_list encUnary).comp (by fun_prop)) (by fun_prop)))
-    (allWithInput (by fun_prop) (by polytime))) (by fun_prop)) (by fun_prop)
+  polytime [isValidNodeExec]
 
 /-- Follow the active half-edge with orientation `-targetSign c` (`wantNeg = true`) or
 `targetSign c` (`wantNeg = false`), fixing non-valid or non-matching nodes. -/

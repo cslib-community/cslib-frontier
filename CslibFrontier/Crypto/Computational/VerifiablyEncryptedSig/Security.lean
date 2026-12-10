@@ -28,6 +28,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Word-level BGLS VES: EUF-CMA unforgeability and no-adjudication opacity step
@@ -867,11 +868,8 @@ private theorem vesOpacity_ideal_create_eq (P : PairingGroupFamily) (d : P.G₀.
     refine VES.ext ?_ (by simp [Params.createVES, toParams, sub_smul])
     simp only [Params.createVES, smul_smul, ← add_smul, ← sub_smul]
     congr 1; ring
-  have hshift : (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· - b) =
-      PMF.uniformOfFintype (ZMod (P.G₀.order d)) :=
-    PMF.uniformOfFintype_map_equiv (Equiv.subRight b)
-  conv_rhs => rw [← hshift, PMF.map_comp]
-  congr 1; funext r'; simp only [Function.comp_apply, halg]
+  relabel_uniform (fun r' => r' - b) with r'
+  simp only [halg]
 
 private theorem vesOpacity_ideal_sim_step (P : PairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (a b s : ZMod (P.G₀.order d))

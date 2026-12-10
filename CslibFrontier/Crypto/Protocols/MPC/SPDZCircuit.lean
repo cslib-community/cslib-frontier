@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.SampleEach
 import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Split
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -1127,12 +1128,8 @@ private theorem pi_sumEquiv {ι κ : Type*} [Fintype ι] [Fintype κ]
         p.map fun fx => fun i => Sum.elim fk (fun _ => fx) (e.symm i) := by
   have hunit : (PMF.pi fun _ : Unit => p) = p.map fun fx (_ : Unit) => fx := by
     ext f
-    rw [PMF.pi_apply, Fintype.prod_unique, PMF.map_apply, tsum_eq_single (f ())]
-    · simp
-    · intro x hx
-      rw [ite_eq_right]
-      intro hfx
-      exact hx (congrFun hfx ()).symm
+    rw [PMF.pi_apply, Fintype.prod_unique,
+      Cslib.Probability.PMF.map_apply_eq_of_unique p (a₀ := f ()) rfl fun _ _ h => congrFun h ()]
   have h := congrArg (PMF.map fun (ab : (κ → α) × (Unit → α)) i =>
       Sum.elim ab.fst ab.snd (e.symm i)) (PMF.pi_map_sumPiEquivProdPi fun _ : κ ⊕ Unit => p)
   rw [PMF.map_comp, PMF.map_bind] at h

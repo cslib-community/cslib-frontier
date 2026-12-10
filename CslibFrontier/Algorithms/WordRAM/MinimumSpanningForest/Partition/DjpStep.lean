@@ -14,7 +14,6 @@ import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
@@ -429,9 +428,7 @@ theorem partWriteStride4_spec {w dst idx a b c eid : ℕ} {s : Memory.State}
     exact ⟨rfl, by update_simp, by update_simp, by update_simp, by update_simp⟩)
   refine ⟨by rw [partWriteStride4Safe_def]; exact ⟨h16, hlt⟩, hvh, ?_, hfr,
     wellFormed_clientState hwf hvh, fun x hx => by_contra fun h => hx (hS x h), h0, h1, h2, h3⟩
-  rw [partWriteStride4_def, memoryCost_bind', memoryCost_write, clientState_write,
-    memoryCost_bind', memoryCost_write, clientState_write,
-    memoryCost_bind', memoryCost_write, memoryCost_write]
+  prog_cost [partWriteStride4_def]
 
 /-- Specification of `partCopyIndexedEdge`: copies one stride-4 edge from `srcBase + 4 * srcIdx`
 to `dstBase + 4 * dstIdx` in cost `8` while framing other memory cells. -/
@@ -464,6 +461,8 @@ theorem partCopyIndexedEdge_spec {w srcBase dstBase srcIdx dstIdx : ℕ} {s : Me
   refine ⟨by rw [partCopyIndexedEdgeSafe_def]; exact ⟨h16, hs_lt, hd_lt⟩, hvh, hc,
     hst ▸ hfr_w, hst ▸ hwf_w, fun a ha => hst ▸ hmod_w a ha, hst ▸ h0, hst ▸ h1, hst ▸ h2,
     hst ▸ h3⟩
+
+attribute [local wram_arith] partSHFuel shFuelBound partRankThreshold
 
 /-- Specification of `partSetup`: constructs CSR, allocates Soft-Heap pool (`rankThreshold = 8`),
 zeros initial `dead`, `inCur`, and `edgeState` arrays, and yields a validated `PartLayout`. -/
@@ -564,7 +563,7 @@ theorem partSetup_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge n)}
       hit_nd := by rw [hp1, hp2],
       hnd_buf := by dsimp only [bufBase]; rw [hp2, hfr2],
       hfit_end := by dsimp only [bufBase, m]; rw [hfr2, hfr1]; fits,
-      hfit_fuel := hfit.of_le (by dsimp only [partSHFuel, shFuelBound, partRankThreshold]; omega) }
+      hfit_fuel := by wram_omega }
   dsimp only
   rw [hres_eq, hs'_eq]
   refine ⟨hsafe, hv_all, hcost_all, rfl, rfl, rfl, rfl, ?_, rfl, by rw [hfr5, hfr4], hwf5,
@@ -892,7 +891,7 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
         rw [hsh_eq]; exact ⟨le_rfl, Nat.le_succ _, W.hnd, W.hlen, fun _ h => h⟩
     refine ⟨?_, hstep_vh, (roots₁, created₁), ?_, ?_, hmod_step⟩
     · rw [partExpandStepSafe_def]; dsimp only [stepD]; rw [hadj0, hadj1]
-      exact ⟨L.h16, L.hfit_end.of_le (by rw [W.hidx]; omega), hadj_lt, htry_safe⟩
+      exact ⟨L.h16, by fits [L.hfit_end, W.hidx], hadj_lt, htry_safe⟩
     · dsimp only [inv]; rw [hres_eq, hs'_eq]
       refine ⟨by have := W.hidx; dsimp only; omega, htry_fr.trans W.hfr, fun x hx => ?_,
         htry_ib.trans W.hib, htry_nb.trans W.hnb, htry_rt, W.hic_ge.trans hic₁,

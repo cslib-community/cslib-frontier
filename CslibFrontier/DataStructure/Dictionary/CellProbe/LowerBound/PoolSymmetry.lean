@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Logic.Equiv.Fintype
 
 /-!
@@ -347,13 +348,11 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
         ((stateFiber D_det stepIdx p.val).card : ℝ)) ≤ (2 : ℝ) ^ (cells * w) :=
       mod_cast sum_card_stateFiber_le D_det stepIdx
     have h2cw : (2 : ℝ) ^ (cells * w) ≤ (N_tot : ℝ) * (2 : ℝ) ^ R := by
-      have hlogN : Real.logb 2 (N_tot : ℝ) = benchmarkBits U V n := by
-        rw [hN_eq, Nat.cast_mul, Nat.cast_pow,
-          Real.logb_mul (by exact_mod_cast (Nat.choose_pos (by omega)).ne') (by positivity),
-          Real.logb_pow, benchmarkBits_eq]
-      have hrpow := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hspace
-      rwa [Real.rpow_natCast, ← hlogN, Real.rpow_add (by norm_num : (0 : ℝ) < 2),
-        Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hN_pos] at hrpow
+      have hV_pos : (0 : ℝ) < V := by exact_mod_cast hV
+      have hC_pos : (0 : ℝ) < U.choose n := by exact_mod_cast Nat.choose_pos (by omega)
+      rw [benchmarkBits_eq] at hspace
+      rw [hN_eq]
+      real_log [Real.logb, hspace]
     calc (N_tot : ℝ)⁻¹ * ∑ p : SizedDict U V n, ((stateFiber D_det stepIdx p.val).card : ℝ)
         ≤ (N_tot : ℝ)⁻¹ * ((N_tot : ℝ) * (2 : ℝ) ^ R) := by gcongr; exact hsum_le.trans h2cw
       _ = (2 : ℝ) ^ R := inv_mul_cancel_left₀ hN_pos.ne' _
@@ -372,11 +371,7 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
       exact mul_le_mul_of_nonneg_left hgt.le ENNReal.toReal_nonneg
     · simp only [hgt, decide_false, Bool.true_eq_false, ↓reduceIte, zero_mul]
       exact mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)
-  have hdiv : (2 : ℝ) ^ R / M_cap = (1 / 2) * (U : ℝ) ^ (-γ * (m : ℝ)) := by
-    dsimp only [M_cap]
-    rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2), Real.rpow_one,
-      show -γ * (m : ℝ) = -(γ * (m : ℝ)) by ring, Real.rpow_neg hU_pos.le]
-    field_simp
+  have hdiv : (2 : ℝ) ^ R / M_cap = (1 / 2) * (U : ℝ) ^ (-γ * (m : ℝ)) := by real_log [M_cap]
   rw [← hdiv, le_div_iff₀ hM_pos]
   exact hmarkov.trans hexp_fiber
 

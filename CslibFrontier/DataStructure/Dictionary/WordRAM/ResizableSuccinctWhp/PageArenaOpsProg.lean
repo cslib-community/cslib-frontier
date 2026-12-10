@@ -945,15 +945,6 @@ private theorem pageWriteJobProg_framed_of_startSide {L : PageArenaLayout} {s : 
   rw [hut, decodePageJob_encodePageJob]
   rfl
 
-private theorem job_idle_iff_hdr9 {L : PageArenaLayout} {mem : ℕ → ℕ} :
-    (extractPagePair L mem).job = .idle ↔
-      mem (L.hdrBase + 9) = 0 ∨ 4 ≤ mem (L.hdrBase + 9) := by
-  change decodePageJob (mem (L.hdrBase + 9)) (mem (L.hdrBase + 10)) (mem (L.hdrBase + 11)) =
-    .idle ↔ _
-  unfold decodePageJob
-  split_ifs <;> simp_all
-  omega
-
 /-- Framed refinement of `PagePairState.maybeStartJob` (bounded by `≤ 14` memory operations).
 
 The `hmp : totalPages < L.maxPages` hypothesis ensures both `fullPages false` and `fullPages true`
@@ -977,7 +968,8 @@ theorem pageMaybeStartJobProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
   refine (Memory.FramedTriple.read_bind (by omega)
     (?_ : Memory.FramedTriple L.w s _ 13 L.hdrSet _)).mono (by decide) fun _ _ h => h
   by_cases hidle : u.st.job = .idle
-  · rw [PagePairState.maybeStartJob_of_idle hidle, ite_eq_left (job_idle_iff_hdr9.mp hidle)]
+  · rw [PagePairState.maybeStartJob_of_idle hidle,
+      ite_eq_left ((decodePageJob_eq_idle_iff _ _ _).mp hidle)]
     refine (hs0.call_eq (Set.empty_subset _)
       (?_ : Memory.FramedTriple L.w s _ 8 L.hdrSet _)).mono (by decide) fun _ _ h => h
     cases hst0 : u.st.startSideJob false with
@@ -1000,7 +992,7 @@ theorem pageMaybeStartJobProg_framedTriple {L : PageArenaLayout} {s : Memory.Sta
         rw [show (extractPagePair L s.mem).startSideJob true = some j from hst1]
         exact pageWriteJobProg_framed_of_startSide hwf hvL hfr hst1 le_rfl _
   · rw [PagePairState.maybeStartJob_of_ne_idle hidle,
-      ite_eq_right (fun h => hidle (job_idle_iff_hdr9.mpr h))]
+      ite_eq_right (fun h => hidle ((decodePageJob_eq_idle_iff _ _ _).mpr h))]
     exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl, rfl⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

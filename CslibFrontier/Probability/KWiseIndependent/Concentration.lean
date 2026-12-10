@@ -11,13 +11,12 @@ public import CslibFrontier.Foundations.Data.Finset.Expect
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Probability.KWiseIndependent.Moments
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -92,99 +91,16 @@ theorem abs_expect_sub_expect_pow_le {Y : Type*} [Fintype Y] [Nonempty Y]
   set p : ℝ := 𝔼 y, g y
   have hp0 : 0 ≤ p := expect_nonneg fun y _ => (hg y).1
   have hp1 : p ≤ 1 := expect_le univ_nonempty fun y _ => (hg y).2
-  have hpt (y : Y) : |g y - p| ^ c ≤ g y - 2 * p * g y + p ^ 2 := by
-    have hz1 : |g y - p| ≤ 1 := abs_le.mpr ⟨by linarith [(hg y).1], by linarith [(hg y).2]⟩
-    calc |g y - p| ^ c ≤ |g y - p| ^ 2 := pow_le_pow_of_le_one (abs_nonneg _) hz1 hc
-      _ = (g y - p) ^ 2 := sq_abs _
-      _ ≤ g y - 2 * p * g y + p ^ 2 := by nlinarith [(hg y).1, (hg y).2]
-  have hlin : (𝔼 y, (g y - 2 * p * g y + p ^ 2)) = p - 2 * p * p + p ^ 2 := by
-    rw [expect_add_distrib, expect_sub_distrib, ← mul_expect, Fintype.expect_const]
+  have hz1 (y : Y) : |g y - p| ≤ 1 :=
+    abs_le.mpr ⟨by linarith [(hg y).1], by linarith [(hg y).2]⟩
   calc |𝔼 y, (g y - p) ^ c|
-      ≤ 𝔼 y, |(g y - p) ^ c| := abs_expect_le _ _
-    _ = 𝔼 y, |g y - p| ^ c := by simp only [abs_pow]
-    _ ≤ 𝔼 y, (g y - 2 * p * g y + p ^ 2) := expect_le_expect fun y _ => hpt y
-    _ = p - 2 * p * p + p ^ 2 := hlin
+      ≤ (𝔼 y, (g y - p) ^ 2) * (1 : ℝ) ^ (c - 2) := abs_expect_pow_le_mul_pow hz1 hc
+    _ ≤ 𝔼 y, (g y - 2 * p * g y + p ^ 2) := by
+        rw [one_pow, mul_one]
+        exact expect_le_expect fun y _ => by nlinarith [(hg y).1, (hg y).2]
+    _ = p - 2 * p * p + p ^ 2 := by
+        rw [expect_add_distrib, expect_sub_distrib, ← mul_expect, Fintype.expect_const]
     _ ≤ p := by nlinarith
-
-private theorem sum_prod_image_card_eq_le {X : Type*} [DecidableEq X]
-    (R : Finset X) (p : X → ℝ) (hp : ∀ z ∈ R, 0 ≤ p z) (n_tup r : ℕ) :
-    (r.factorial : ℝ) *
-      ∑ t ∈ {t ∈ piFinset (fun _ : Fin n_tup => R) | #(univ.image t) = r},
-        ∏ z ∈ univ.image t, p z ≤
-      (r : ℝ) ^ n_tup * (∑ z ∈ R, p z) ^ r := by
-  let Tr := {t ∈ piFinset (fun _ : Fin n_tup => R) | #(univ.image t) = r}
-  let Dom := Tr ×ˢ (univ : Finset (Equiv.Perm (Fin r)))
-  let Cod := (univ : Finset (Fin n_tup → Fin r)) ×ˢ piFinset (fun _ : Fin r => R)
-  let eqvOf (t : Fin n_tup → X) (ht : #(univ.image t) = r) : univ.image t ≃ Fin r :=
-    (univ.image t).equivFin.trans (finCongr ht)
-  let htOf (item : {pair // pair ∈ Dom}) : #(univ.image item.val.1) = r :=
-    (mem_filter.mp (mem_product.mp item.property).1).2
-  let Ψ (item : {pair // pair ∈ Dom}) : (Fin n_tup → Fin r) × (Fin r → X) :=
-    let t := item.val.1
-    let σ := item.val.2
-    let e := eqvOf t (htOf item)
-    (fun j => σ (e ⟨t j, mem_image_of_mem t (mem_univ j)⟩),
-     fun k => (e.symm (σ.symm k)).val)
-  have hmaps : Dom.attach.image Ψ ⊆ Cod := by
-    intro qv hqv
-    obtain ⟨item, -, rfl⟩ := mem_image.mp hqv
-    refine mem_product.mpr ⟨mem_univ _, mem_piFinset.mpr fun k => ?_⟩
-    have htR := mem_piFinset.mp (mem_filter.mp (mem_product.mp item.property).1).1
-    obtain ⟨j, -, hj⟩ :=
-      mem_image.mp ((eqvOf item.val.1 (htOf item)).symm (item.val.2.symm k)).property
-    simpa only [Ψ, ← hj] using htR j
-  have hinj : Set.InjOn Ψ (Dom.attach : Set {pair // pair ∈ Dom}) := by
-    intro item₁ _ item₂ _ heq
-    have hq := congrArg Prod.fst heq
-    have hv := congrArg Prod.snd heq
-    have ht_eq : item₁.val.1 = item₂.val.1 := by
-      funext j
-      have hj₁ : (Ψ item₁).2 ((Ψ item₁).1 j) = item₁.val.1 j := by
-        simp [Ψ]
-      have hj₂ : (Ψ item₂).2 ((Ψ item₂).1 j) = item₂.val.1 j := by
-        simp [Ψ]
-      rw [← hj₁, ← hj₂, hq, hv]
-    rcases item₁ with ⟨⟨t₁, σ₁⟩, h₁⟩
-    rcases item₂ with ⟨⟨t₂, σ₂⟩, h₂⟩
-    dsimp only at ht_eq
-    subst ht_eq
-    apply Subtype.ext
-    refine Prod.ext rfl ?_
-    have hsymm : σ₁.symm = σ₂.symm := by
-      refine Equiv.ext fun k => ?_
-      have hk := congrFun hv k
-      dsimp only [Ψ, htOf] at hk
-      have ht₁ : #(univ.image t₁) = r := (mem_filter.mp (mem_product.mp h₁).1).2
-      have hsub : (eqvOf t₁ ht₁).symm (σ₁.symm k) =
-          (eqvOf t₁ (mem_filter.mp (mem_product.mp h₂).1).2).symm (σ₂.symm k) :=
-        Subtype.ext hk
-      exact (eqvOf t₁ ht₁).symm.injective hsub
-    exact Equiv.symm_bijective.injective hsymm
-  have hwt (item : {pair // pair ∈ Dom}) :
-      ∏ k : Fin r, p ((Ψ item).2 k) = ∏ z ∈ univ.image item.val.1, p z := by
-    dsimp only [Ψ]
-    rw [Equiv.prod_comp item.val.2.symm (fun j => p ((eqvOf item.val.1 (htOf item)).symm j).val),
-      Equiv.prod_comp (eqvOf item.val.1 (htOf item)).symm (fun x => p x.val), prod_coe_sort]
-  have hnonneg : ∀ qv ∈ Cod, qv ∉ Dom.attach.image Ψ → 0 ≤ ∏ k : Fin r, p (qv.2 k) := by
-    intro qv hqv _
-    have hvR := mem_piFinset.mp (mem_product.mp hqv).2
-    exact prod_nonneg fun k _ => hp (qv.2 k) (hvR k)
-  calc (r.factorial : ℝ) * ∑ t ∈ Tr, ∏ z ∈ univ.image t, p z
-      = ∑ pair ∈ Dom, ∏ z ∈ univ.image pair.1, p z := by
-          rw [sum_product]
-          simp only [sum_const, card_univ, Fintype.card_perm, Fintype.card_fin, nsmul_eq_mul]
-          exact mul_sum Tr _ _
-    _ = ∑ item ∈ Dom.attach, ∏ k : Fin r, p ((Ψ item).2 k) := by
-          rw [← sum_attach Dom (fun pair => ∏ z ∈ univ.image pair.1, p z)]
-          exact sum_congr rfl fun item _ => (hwt item).symm
-    _ = ∑ qv ∈ Dom.attach.image Ψ, ∏ k : Fin r, p (qv.2 k) :=
-          (sum_image (f := fun qv : (Fin n_tup → Fin r) × (Fin r → X) =>
-            ∏ k : Fin r, p (qv.2 k)) hinj).symm
-    _ ≤ ∑ qv ∈ Cod, ∏ k : Fin r, p (qv.2 k) := sum_le_sum_of_subset_of_nonneg hmaps hnonneg
-    _ = (r : ℝ) ^ n_tup * (∑ z ∈ R, p z) ^ r := by
-          rw [sum_product]
-          simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, nsmul_eq_mul,
-            Nat.cast_pow, sum_pow']
 
 /-- **Variance-sensitive `2m`-th central moment bound under `2m`-wise independence**
 (cf. [BellareRompel1994]; [SchmidtSiegelSrinivasan1995, Theorem 5]): for `1 ≤ m`, a `2m`-wise
@@ -197,117 +113,61 @@ theorem expect_sum_sub_expect_pow_le {ι X Y : Type*} [Fintype ι] [Fintype Y] [
     (hg : ∀ z ∈ R, ∀ y, g z y ∈ Set.Icc 0 1) {μ : ℝ}
     (hmean : ∑ z ∈ R, (𝔼 y, g z y) ≤ μ) (hmμ : 2 * (m : ℝ) ≤ 3 * μ) :
     𝔼 i, (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)) ^ (2 * m) ≤ 2 * (3 * (m : ℝ) * μ) ^ m := by
-  classical
-  have := hh.nonempty
   let p (z : X) : ℝ := 𝔼 y, g z y
-  let Z (z : X) (y : Y) : ℝ := g z y - p z
-  have hp0 : ∀ z ∈ R, 0 ≤ p z := fun z hz => expect_nonneg fun y _ => (hg z hz y).1
-  have hsum_p0 : 0 ≤ ∑ z ∈ R, p z := sum_nonneg hp0
+  have hsum_p0 : 0 ≤ ∑ z ∈ R, p z :=
+    sum_nonneg fun z hz => expect_nonneg fun y _ => (hg z hz y).1
   have hμ0 : 0 ≤ μ := hsum_p0.trans hmean
-  simp only [sum_pow']
-  rw [expect_sum_comm]
-  have hterm : ∀ t ∈ piFinset (fun _ : Fin (2 * m) => R),
-      𝔼 i, ∏ j, Z (t j) (h i (t j)) ≤
-        if #(univ.image t) ≤ m then ∏ z ∈ univ.image t, p z else 0 := by
-    intro t ht
-    have htR : ∀ z ∈ univ.image t, z ∈ R := by
-      intro z hz
-      obtain ⟨j, -, rfl⟩ := mem_image.mp hz
-      exact mem_piFinset.mp ht j
-    have hprod (i : ι) : ∏ j, Z (t j) (h i (t j)) =
-        ∏ z ∈ univ.image t, Z z (h i z) ^ #{j | t j = z} :=
-      prod_comp (fun z => Z z (h i z)) t
-    simp only [hprod]
-    rw [hh.expect_prod (card_image_le.trans (by simp)) fun z y => Z z y ^ #{j | t j = z}]
-    split_ifs with hI
-    · by_cases hall2 : ∀ z ∈ univ.image t, 2 ≤ #{j | t j = z}
-      · refine (le_abs_self _).trans ?_
-        rw [abs_prod]
-        exact Finset.prod_le_prod₀ (fun _ _ => abs_nonneg _) fun z hz =>
-          abs_expect_sub_expect_pow_le (g z) (hg z (htR z hz)) (hall2 z hz)
-      · push Not at hall2
-        obtain ⟨z, hz, hlt2⟩ := hall2
-        obtain ⟨j, -, rfl⟩ := mem_image.mp hz
-        have hpos : 0 < #{j' | t j' = t j} := card_pos.mpr ⟨j, by simp⟩
-        have hc1 : #{j' | t j' = t j} = 1 := by omega
-        rw [prod_eq_zero hz (by simp only [hc1, pow_one, Z, p]; exact Fintype.expect_balance _)]
-        exact prod_nonneg fun w hw => hp0 w (htR w hw)
-    · obtain ⟨z, hz, hc⟩ : ∃ z ∈ univ.image t, #{j | t j = z} = 1 := by
-        by_contra hne
-        push Not at hne
-        have hsum := card_eq_sum_card_image t (univ : Finset (Fin (2 * m)))
-        have h2 : ∑ z ∈ univ.image t, 2 ≤ ∑ z ∈ univ.image t, #{j | t j = z} := by
-          refine sum_le_sum fun z hz => ?_
-          obtain ⟨j, -, rfl⟩ := mem_image.mp hz
-          have hpos : 0 < #{j' | t j' = t j} := card_pos.mpr ⟨j, by simp⟩
-          have := hne (t j) hz
-          omega
-        rw [← hsum, sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at h2
-        omega
-      rw [prod_eq_zero hz (by simp only [hc, pow_one, Z, p]; exact Fintype.expect_balance _)]
-  have hpart :
-      (∑ t ∈ piFinset (fun _ : Fin (2 * m) => R),
-        if #(univ.image t) ≤ m then ∏ z ∈ univ.image t, p z else 0) =
-      ∑ r ∈ Icc 1 m,
-        ∑ t ∈ {t ∈ piFinset (fun _ : Fin (2 * m) => R) | #(univ.image t) = r},
-          ∏ z ∈ univ.image t, p z := by
-    rw [← sum_filter, ← sum_biUnion]
-    · refine sum_congr ?_ fun _ _ => rfl
-      ext t
-      simp only [mem_filter, mem_biUnion, mem_Icc]
-      refine ⟨fun ⟨ht, hle⟩ => ⟨#(univ.image t), ⟨?_, hle⟩, ht, rfl⟩,
-        fun ⟨r, ⟨_, hrm⟩, ht, hcard⟩ => ⟨ht, hcard.le.trans hrm⟩⟩
-      have hne_img : (univ.image t).Nonempty :=
-        ⟨t ⟨0, by omega⟩, mem_image_of_mem t (mem_univ _)⟩
-      exact card_pos.mpr hne_img
-    · intro r₁ _ r₂ _ hne s hs₁ hs₂ t ht
-      have h1 := (mem_filter.mp (hs₁ ht)).2
-      have h2 := (mem_filter.mp (hs₂ ht)).2
-      exact False.elim (hne (h1.symm.trans h2))
-  have hr_bound : ∀ r ∈ Icc 1 m,
-      ∑ t ∈ {t ∈ piFinset (fun _ : Fin (2 * m) => R) | #(univ.image t) = r},
-        ∏ z ∈ univ.image t, p z ≤
-      ((1 : ℝ) / 2) ^ (m - r) * (3 * (m : ℝ) * μ) ^ m := by
-    intro r hr
-    rcases mem_Icc.mp hr with ⟨hr1, hrm⟩
-    have hr_pow : r ^ (2 * m) ≤ 3 ^ r * r.factorial * m ^ (2 * m - r) := by
-      rw [← Nat.add_sub_cancel' (by omega : r ≤ 2 * m), pow_add, Nat.add_sub_cancel_left]
-      gcongr; exact Nat.pow_self_le_three_pow_mul_factorial r
-    have hdiv : ∑ t ∈ {t ∈ piFinset (fun _ : Fin (2 * m) => R) | #(univ.image t) = r},
-          ∏ z ∈ univ.image t, p z ≤
-        (3 : ℝ) ^ r * (m : ℝ) ^ (2 * m - r) * μ ^ r := by
-      refine le_of_mul_le_mul_left ((sum_prod_image_card_eq_le R p hp0 (2 * m) r).trans ?_)
-        (by positivity : (0 : ℝ) < r.factorial)
-      calc (r : ℝ) ^ (2 * m) * (∑ z ∈ R, p z) ^ r
-          ≤ ((3 ^ r * r.factorial * m ^ (2 * m - r) : ℕ) : ℝ) * μ ^ r := by
-            gcongr; exact_mod_cast hr_pow
-        _ = _ := by push_cast; ring
+  have hbase : 𝔼 i, (∑ z ∈ R, (g z (h i z) - p z)) ^ (2 * m) ≤
+      ∑ r ∈ range (m + 1),
+        (r : ℝ) ^ (2 * m) / r.factorial * 1 ^ (2 * (m - r)) * (∑ z ∈ R, p z) ^ r :=
+    expect_sum_pow_two_mul_le R m (fun z i => g z (h i z) - p z)
+      (fun z c => 𝔼 y, (g z y - p z) ^ c) p 1
+      (fun _ _ hT c => hh.expect_prod hT fun z y => (g z y - p z) ^ c z)
+      (fun z _ => by
+        simp only [pow_one, p]
+        exact Fintype.expect_balance (g z))
+      (fun z hz c hc _ => by
+        simpa only [one_pow, mul_one] using abs_expect_sub_expect_pow_le (g z) (hg z hz) hc)
+  rw [sum_range_succ'] at hbase
+  simp only [one_pow, mul_one, Nat.cast_zero, zero_pow (show 2 * m ≠ 0 by omega),
+    zero_div, zero_mul, add_zero] at hbase
+  have hr_bound : ∀ k ∈ range m,
+      ((k + 1 : ℕ) : ℝ) ^ (2 * m) / ((k + 1).factorial : ℝ) * (∑ z ∈ R, p z) ^ (k + 1) ≤
+        ((1 : ℝ) / 2) ^ (m - 1 - k) * (3 * (m : ℝ) * μ) ^ m := fun k hk => by
+    have hkm : k + 1 ≤ m := Nat.succ_le_of_lt (mem_range.1 hk)
+    have hr_pow : (k + 1) ^ (2 * m) ≤
+        3 ^ (k + 1) * (k + 1).factorial * m ^ (2 * m - (k + 1)) := by
+      rw [← Nat.add_sub_cancel' (by omega : k + 1 ≤ 2 * m), pow_add, Nat.add_sub_cancel_left]
+      gcongr
+      exact Nat.pow_self_le_three_pow_mul_factorial (k + 1)
+    have hdiv : ((k + 1 : ℕ) : ℝ) ^ (2 * m) / ((k + 1).factorial : ℝ) ≤
+        (3 : ℝ) ^ (k + 1) * (m : ℝ) ^ (2 * m - (k + 1)) := by
+      rw [div_le_iff₀ (by positivity : (0 : ℝ) < (k + 1).factorial)]
+      calc ((k + 1 : ℕ) : ℝ) ^ (2 * m)
+          ≤ ((3 ^ (k + 1) * (k + 1).factorial * m ^ (2 * m - (k + 1)) : ℕ) : ℝ) := by
+            exact_mod_cast hr_pow
+        _ = _ := by
+            push_cast
+            ring
     have hmμ' : (m : ℝ) ≤ 1 / 2 * (3 * μ) := by linarith
-    calc ∑ t ∈ {t ∈ piFinset (fun _ : Fin (2 * m) => R) | #(univ.image t) = r},
-          ∏ z ∈ univ.image t, p z
-        ≤ (3 : ℝ) ^ r * (m : ℝ) ^ (2 * m - r) * μ ^ r := hdiv
-      _ = (m : ℝ) ^ m * ((m : ℝ) ^ (m - r) * (3 * μ) ^ r) := by
-          rw [show 2 * m - r = m + (m - r) by omega, pow_add, mul_pow]; ring
-      _ ≤ (m : ℝ) ^ m * ((1 / 2 * (3 * μ)) ^ (m - r) * (3 * μ) ^ r) := by gcongr
-      _ = ((1 : ℝ) / 2) ^ (m - r) * (3 * (m : ℝ) * μ) ^ m := by
-          rw [mul_pow, mul_assoc, ← pow_add, Nat.sub_add_cancel hrm, mul_pow]; ring
-  have hgeom : ∑ r ∈ Icc 1 m, ((1 : ℝ) / 2) ^ (m - r) ≤ 2 := by
-    rw [sum_nbij' (fun r => m - r) (fun j => m - j) (t := range m)
-      (g := fun j => ((1 : ℝ) / 2) ^ j) ?_ ?_ ?_ ?_ fun _ _ => rfl]
-    · exact sum_geometric_two_le m
-    all_goals
-      intro x hx
-      simp only [mem_Icc, mem_range] at hx ⊢
-      omega
-  calc ∑ t ∈ piFinset (fun _ : Fin (2 * m) => R), 𝔼 i, ∏ j, Z (t j) (h i (t j))
-      ≤ ∑ t ∈ piFinset (fun _ : Fin (2 * m) => R),
-          if #(univ.image t) ≤ m then ∏ z ∈ univ.image t, p z else 0 := sum_le_sum hterm
-    _ = ∑ r ∈ Icc 1 m,
-          ∑ t ∈ {t ∈ piFinset (fun _ : Fin (2 * m) => R) | #(univ.image t) = r},
-            ∏ z ∈ univ.image t, p z := hpart
-    _ ≤ ∑ r ∈ Icc 1 m, ((1 : ℝ) / 2) ^ (m - r) * (3 * (m : ℝ) * μ) ^ m := sum_le_sum hr_bound
-    _ = (∑ r ∈ Icc 1 m, ((1 : ℝ) / 2) ^ (m - r)) * (3 * (m : ℝ) * μ) ^ m := (sum_mul _ _ _).symm
-    _ ≤ 2 * (3 * (m : ℝ) * μ) ^ m := by gcongr
+    have hsub_eq : m - (k + 1) = m - 1 - k := by omega
+    calc ((k + 1 : ℕ) : ℝ) ^ (2 * m) / ((k + 1).factorial : ℝ) * (∑ z ∈ R, p z) ^ (k + 1)
+        ≤ (3 : ℝ) ^ (k + 1) * (m : ℝ) ^ (2 * m - (k + 1)) * μ ^ (k + 1) := by gcongr
+      _ = (m : ℝ) ^ m * ((m : ℝ) ^ (m - (k + 1)) * (3 * μ) ^ (k + 1)) := by
+          rw [show 2 * m - (k + 1) = m + (m - (k + 1)) by omega, pow_add, mul_pow]
+          ring
+      _ ≤ (m : ℝ) ^ m * ((1 / 2 * (3 * μ)) ^ (m - (k + 1)) * (3 * μ) ^ (k + 1)) := by gcongr
+      _ = ((1 : ℝ) / 2) ^ (m - 1 - k) * (3 * (m : ℝ) * μ) ^ m := by
+          rw [mul_pow, mul_assoc, ← pow_add, Nat.sub_add_cancel hkm, hsub_eq, mul_pow]
+          ring
+  calc 𝔼 i, (∑ z ∈ R, (g z (h i z) - p z)) ^ (2 * m)
+      ≤ ∑ k ∈ range m, ((1 : ℝ) / 2) ^ (m - 1 - k) * (3 * (m : ℝ) * μ) ^ m :=
+        hbase.trans (sum_le_sum hr_bound)
+    _ = (∑ k ∈ range m, ((1 : ℝ) / 2) ^ k) * (3 * (m : ℝ) * μ) ^ m := by
+        rw [← sum_mul, sum_range_reflect (fun k => ((1 : ℝ) / 2) ^ k) m]
+    _ ≤ 2 * (3 * (m : ℝ) * μ) ^ m := by
+        gcongr
+        exact sum_geometric_two_le m
 
 /-- **Markov tail bound for `2m`-wise independent `[0, 1]` sums**
 (cf. [SchmidtSiegelSrinivasan1995, Theorem 5]): when `1 ≤ m`, `2 * m ≤ 3 * μ`, and `0 < a`, the sum
@@ -320,26 +180,14 @@ theorem dens_abs_sum_sub_expect_le {ι X Y : Type*} [Fintype ι] [Fintype Y] [De
     (hmean : ∑ z ∈ R, (𝔼 y, g z y) ≤ μ) (hmμ : 2 * (m : ℝ) ≤ 3 * μ) (ha : 0 < a) :
     (dens {i | a ≤ |∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)|} : ℝ) ≤
       2 * (3 * (m : ℝ) * μ / a ^ 2) ^ m := by
-  have hmarkov := Fintype.mul_dens_filter_le_expect
-    (f := fun i => (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)) ^ (2 * m))
-    (fun _ => (even_two_mul m).pow_nonneg _) (a ^ (2 * m))
-  have hsub : ({i | a ≤ |∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)|} : Finset ι) ⊆
-      ({i | a ^ (2 * m) ≤ (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)) ^ (2 * m)} : Finset ι) := by
-    intro i hi
-    simp only [mem_filter, mem_univ, true_and] at hi ⊢
-    rw [← (even_two_mul m).pow_abs (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y))]
-    exact pow_le_pow_left₀ ha.le hi _
-  have hdens : (dens {i | a ≤ |∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)|} : ℝ) ≤
-      dens {i | a ^ (2 * m) ≤ (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)) ^ (2 * m)} := by
-    exact_mod_cast dens_le_dens hsub
-  have hpow : 0 < a ^ (2 * m) := pow_pos ha _
   calc (dens {i | a ≤ |∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)|} : ℝ)
-      ≤ 2 * (3 * (m : ℝ) * μ) ^ m / a ^ (2 * m) := by
-        rw [le_div_iff₀ hpow, mul_comm]
-        exact (mul_le_mul_of_nonneg_left hdens hpow.le).trans
-          (hmarkov.trans (expect_sum_sub_expect_pow_le hm hh R g hg hmean hmμ))
+      ≤ (𝔼 i, (∑ z ∈ R, (g z (h i z) - 𝔼 y, g z y)) ^ (2 * m)) / a ^ (2 * m) :=
+        dens_le_abs_le_expect_pow_two_mul_div _ m ha
+    _ ≤ 2 * (3 * (m : ℝ) * μ) ^ m / a ^ (2 * m) :=
+        div_le_div_of_nonneg_right
+          (expect_sum_sub_expect_pow_le hm hh R g hg hmean hmμ) (pow_pos ha _).le
     _ = 2 * (3 * (m : ℝ) * μ / a ^ 2) ^ m := by
-        rw [mul_div_assoc, div_pow, ← pow_mul, mul_comm 2 m]
+        rw [mul_div_assoc, div_pow, ← pow_mul]
 
 /-- Exponential `2 * (1 / 2) ^ m` specialization of `dens_abs_sum_sub_expect_le` when
 `6 * m * μ ≤ a ^ 2` and `a ≤ μ`. -/

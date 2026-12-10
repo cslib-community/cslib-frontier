@@ -95,6 +95,78 @@ enc_structure encAliveState (encEntry : Entry ↪ List Bool) :
   config : (encFiniteConfig (k := k) (State := Control) (Oracle := Operation)),
   rest : (encList encEntry), live : encBool
 
+/-- Finite observation bundle read by a single `instruction` step. -/
+private structure InstructionObs (k : ℕ) (Control Operation : Type) where
+  /-- Current control state (or `none` if halted). -/
+  state : Option Control
+  /-- Symbol currently under the input-tape head. -/
+  inputSym : Option Bool
+  /-- Symbols currently under the `k` work-tape heads. -/
+  workSyms : Fin k → Option Bool
+  /-- Current symbols under the oracle answer-channel heads. -/
+  answerSyms : Operation → Option Bool
+  /-- Random coin bit for the step. -/
+  coin : Bool
+
+omit [Fintype Operation] in
+private instance [Finite Operation] : Finite (InstructionObs k Control Operation) :=
+  Finite.of_injective
+    (fun o : InstructionObs k Control Operation =>
+      (o.state, o.inputSym, o.workSyms, o.answerSyms, o.coin))
+    fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ h => by cases h; rfl
+
+/-- Private right-nested `encProd` framing for `InstructionObs`: `state` (`encFinite`),
+`inputSym` (`encFinEnum`), `workSyms` (`encFinEnum`), `answerSyms` (`encFinite`), and `coin`
+(`encBool`) in field order, matching the 5-tuple encoding in `computableInPolyTime_instruction`
+bit-for-bit. -/
+private enc_structure encInstructionObs : InstructionObs k Control Operation where
+  state : (encFinite (Option Control)),
+  inputSym : (encFinEnum (Option Bool)),
+  workSyms : (encFinEnum (Fin k → Option Bool)),
+  answerSyms : (encFinite (Operation → Option Bool)),
+  coin : encBool
+
+/-- Input bundle `(fuel, state, coin)` for a single live replay step. -/
+private structure AliveStepIn (k : ℕ) (Control Operation Entry : Type) where
+  /-- Unary step/message-length fuel bound. -/
+  fuel : ℕ
+  /-- Current live replay state. -/
+  state : AliveState k Control Operation Entry
+  /-- Random coin bit for the step. -/
+  coin : Bool
+
+/-- Private right-nested `encProd` framing for `AliveStepIn`: unary `fuel` (`encUnary`),
+`state` (`encAliveState encEntry`), and `coin` (`encBool`) in field order. Purely private
+flattened helper replacing `(ℕ × AliveState ...) × Bool` in `computableInPolyTime_answerFromHistory`
+and `computableInPolyTime_aliveStep`; does not affect any public encoding. -/
+private enc_structure encAliveStepIn (encEntry : Entry ↪ List Bool) :
+    AliveStepIn k Control Operation Entry where
+  fuel : encUnary,
+  state : (encAliveState (k := k) (Control := Control) (Operation := Operation) encEntry),
+  coin : encBool
+
+end
+
+section
+
+variable {Entry : Type}
+
+/-- Input bundle `(input, coins, history)` for a full live replay run. -/
+private structure AliveRunIn (Entry : Type) where
+  /-- Verifier input word. -/
+  input : List Bool
+  /-- Sequence of verifier random coins. -/
+  coins : List Bool
+  /-- Recorded interaction history. -/
+  history : List Entry
+
+/-- Private right-nested `encProd` framing for `AliveRunIn`: `input` (`encBits`), `coins`
+(`encBits`), and `history` (`encList encEntry`) in field order, matching
+`encProd encBits (encProd encBits (encList encEntry))` bit-for-bit. -/
+private enc_structure encAliveRunIn (encEntry : Entry ↪ List Bool) :
+    AliveRunIn Entry where
+  input : encBits, coins : encBits, history : (encList encEntry)
+
 end
 
 variable {k : ℕ} {Control Operation Entry : Type} [DecidableEq Operation] [Inhabited Entry]
@@ -284,6 +356,11 @@ variable [Finite Control] [Fintype Operation] {encEntry : Entry ↪ List Bool}
   (hmatch : ∀ op, ComputableInPolyTime (matchOp op) encEntry encBool)
   (hpair : ComputableInPolyTime entryPair encEntry (encProd encBits encBits))
 
+attribute [local fun_prop] encInstructionObs_mk_polyTime encAliveStepIn_mk_polyTime
+  encAliveStepIn_fuel_polyTime encAliveStepIn_state_polyTime encAliveStepIn_coin_polyTime
+  encAliveRunIn_mk_polyTime encAliveRunIn_input_polyTime encAliveRunIn_coins_polyTime
+  encAliveRunIn_history_polyTime
+
 omit [DecidableEq Operation] in
 /-- The instruction is polynomial-time: it reads finitely many observations. -/
 theorem computableInPolyTime_instruction :
@@ -293,23 +370,21 @@ theorem computableInPolyTime_instruction :
       (encFinite (Option (MultiTapeMachine.Action k Bool Control Operation))) := by
   have hobs : ComputableInPolyTime
       (fun p : MultiTapeMachine.FiniteConfig k Bool Control Operation × Bool =>
-        (p.1.tapes.state, p.1.tapes.inputSymbol, p.1.tapes.workTapeSymbols, p.1.answerSymbols, p.2))
-      (encProd encFiniteConfig encBool)
-      (encProd (encFinite (Option Control)) (encProd (encFinEnum (Option Bool))
-        (encProd (encFinEnum (Fin k → Option Bool)) (encProd (encFinite (Operation → Option Bool))
-          encBool)))) := by
+        (⟨p.1.tapes.state, p.1.tapes.inputSymbol, p.1.tapes.workTapeSymbols, p.1.answerSymbols,
+          p.2⟩ : InstructionObs k Control Operation))
+      (encProd encFiniteConfig encBool) encInstructionObs := by
     fun_prop
-  exact ((of_finite fun obs : Option Control × Option Bool × (Fin k → Option Bool) ×
-      (Operation → Option Bool) × Bool => obs.1.map fun c =>
-        M.tr c obs.2.1 obs.2.2.1 obs.2.2.2.1 obs.2.2.2.2).comp hobs).of_enc_eq fun _ => rfl
+  exact ((of_finite fun obs : InstructionObs k Control Operation => obs.state.map fun c =>
+        M.tr c obs.inputSym obs.workSyms obs.answerSyms obs.coin).comp hobs).of_enc_eq
+    fun _ => rfl
 
 include hmatch hpair in
 /-- Answering from the history is polynomial-time. -/
 private theorem computableInPolyTime_answerFromHistory (op : Operation) (next : Control) :
     ComputableInPolyTime
-      (fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
-        answerFromHistory matchOp entryPair p.1.1 op next p.1.2)
-      (encProd (encProd encUnary (encAliveState encEntry)) encBool)
+      (fun p : AliveStepIn k Control Operation Entry =>
+        answerFromHistory matchOp entryPair p.fuel op next p.state)
+      (encAliveStepIn encEntry)
       (encAliveState encEntry) := by
   fun_prop [answerFromHistory]
 
@@ -321,20 +396,27 @@ private theorem computableInPolyTime_aliveStep :
         aliveStep matchOp entryPair M p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary (encAliveState encEntry)) encBool)
       (encAliveState encEntry) := by
-  unfold aliveStep
-  refine finite_cases (tag := fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
-      (p.1.2.live, instruction M p.1.2.config p.2))
-    (branch := fun tag p => taggedStep matchOp entryPair p.1.1 tag p.1.2)
-    (tagEncoding := encProd encBool (encFinite (Option (MultiTapeMachine.Action k Bool Control
-      Operation)))) ?_ ?_
-  · have h := computableInPolyTime_instruction M
-    fun_prop
-  · intro tag
-    match tag with
-    | (false, _) | (true, none) => exact (fst _ _).snd'
-    | (true, some (.step action symbol move)) => fun_prop [taggedStep]
-    | (true, some (.query op next)) =>
-      exact computableInPolyTime_answerFromHistory matchOp entryPair hmatch hpair op next
+  have hstruct : ComputableInPolyTime
+      (fun p : AliveStepIn k Control Operation Entry =>
+        aliveStep matchOp entryPair M p.fuel p.state p.coin)
+      (encAliveStepIn encEntry)
+      (encAliveState encEntry) := by
+    unfold aliveStep
+    refine finite_cases (tag := fun p : AliveStepIn k Control Operation Entry =>
+        (p.state.live, instruction M p.state.config p.coin))
+      (branch := fun tag p => taggedStep matchOp entryPair p.fuel tag p.state)
+      (tagEncoding := encProd encBool (encFinite (Option (MultiTapeMachine.Action k Bool Control
+        Operation)))) ?_ ?_
+    · have h := computableInPolyTime_instruction M
+      fun_prop
+    · intro tag
+      match tag with
+      | (false, _) | (true, none) => fun_prop [taggedStep]
+      | (true, some (.step action symbol move)) => fun_prop [taggedStep]
+      | (true, some (.query op next)) =>
+        exact computableInPolyTime_answerFromHistory matchOp entryPair hmatch hpair op next
+  exact hstruct.comp (g := fun p : (ℕ × AliveState k Control Operation Entry) × Bool =>
+    (⟨p.1.1, p.1.2, p.2⟩ : AliveStepIn k Control Operation Entry)) (by fun_prop)
 
 omit [Finite Control] [Fintype Operation] in
 /-- A step of the live replay grows the storage by a bounded amount and consumes the history. -/
@@ -376,32 +458,37 @@ theorem computableInPolyTime_aliveRun :
       (encProd encBits (encProd encBits (encList encEntry)))
       (encAliveState encEntry) := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Operation)
-  unfold aliveRun
-  refine (foldlWith_spec (par := fun p : List Bool × List Bool × List Entry => p.2.1.length)
-    (list := fun p => p.2.1)
-    (init := fun p => ⟨MultiTapeMachine.FiniteConfig.init M.initial p.1, p.2.2, true⟩)
-    (step := aliveStep matchOp entryPair M) (encP := encUnary) (encA := encBool) (encL := encBits)
-    (by fun_prop) (by fun_prop) (by fun_prop)
-    (computableInPolyTime_aliveStep matchOp entryPair M hmatch hpair)
-    (fun p consumed s => MultiTapeMachine.FiniteConfig.SpaceBound p.1.length consumed.length
-      p.2.1.length s.config ∧ s.rest <:+ p.2.2)
-    (fun p => ⟨MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _, List.suffix_refl _⟩)
-    (fun p consumed s b _ hs => by simpa using aliveStep_spaceBound matchOp entryPair M hs b)
-    (size := fun p => 2 * cf * (3 *
-      (encProd encBits (encProd encBits (encList encEntry)) p).length + 1) +
-      2 * (encProd encBits (encProd encBits (encList encEntry)) p).length + 3)
-    (by growth_poly)
-    (fun p consumed s hprefix hs => ?_)).1
-  have hcfg := hcf _ _ _ _ hs.1
-  have hhist := length_encList_sublist encEntry hs.2.sublist
-  have hcons : consumed.length ≤ p.2.1.length := hprefix.length_le
-  simp only [encAliveState_apply, encAliveStateFields, length_encProd, encBool_apply,
-    List.length_singleton, encBits_apply] at hcfg hhist ⊢
-  have hcfg' := Nat.mul_le_mul_left 2 (hcfg.trans (Nat.mul_le_mul_left cf
-    (show p.1.length + consumed.length + p.2.1.length + 1 ≤ 3 * (2 * p.1.length + 1 +
-      (2 * p.2.1.length + 1 + (encList encEntry p.2.2).length)) + 1 by lia)))
-  rw [← Nat.mul_assoc] at hcfg'
-  lia
+  have hstruct : ComputableInPolyTime
+      (fun p : AliveRunIn Entry => aliveRun matchOp entryPair M p.input p.coins p.history)
+      (encAliveRunIn encEntry) (encAliveState encEntry) := by
+    unfold aliveRun
+    refine (foldlWith_spec (par := fun p : AliveRunIn Entry => p.coins.length)
+      (list := fun p => p.coins)
+      (init := fun p => ⟨MultiTapeMachine.FiniteConfig.init M.initial p.input, p.history, true⟩)
+      (step := aliveStep matchOp entryPair M) (encP := encUnary) (encA := encBool) (encL := encBits)
+      (by fun_prop) (by fun_prop) (by fun_prop)
+      (computableInPolyTime_aliveStep matchOp entryPair M hmatch hpair)
+      (fun p consumed s => MultiTapeMachine.FiniteConfig.SpaceBound p.input.length consumed.length
+        p.coins.length s.config ∧ s.rest <:+ p.history)
+      (fun p => ⟨MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _, List.suffix_refl _⟩)
+      (fun p consumed s b _ hs => by simpa using aliveStep_spaceBound matchOp entryPair M hs b)
+      (size := fun p => 2 * cf * (3 * (encAliveRunIn encEntry p).length + 1) +
+        2 * (encAliveRunIn encEntry p).length + 3)
+      (by growth_poly)
+      (fun p consumed s hprefix hs => ?_)).1
+    have hcfg := hcf _ _ _ _ hs.1
+    have hhist := length_encList_sublist encEntry hs.2.sublist
+    have hcons : consumed.length ≤ p.coins.length := hprefix.length_le
+    simp only [encAliveState_apply, encAliveStateFields, encAliveRunIn_apply, encAliveRunInFields,
+      length_encProd, encBool_apply, List.length_singleton, encBits_apply] at hcfg hhist ⊢
+    have hcfg' := Nat.mul_le_mul_left 2 (hcfg.trans (Nat.mul_le_mul_left cf
+      (show p.input.length + consumed.length + p.coins.length + 1 ≤
+        3 * (2 * p.input.length + 1 +
+          (2 * p.coins.length + 1 + (encList encEntry p.history).length)) + 1 by lia)))
+    rw [← Nat.mul_assoc] at hcfg'
+    lia
+  exact hstruct.comp (g := fun p : List Bool × List Bool × List Entry =>
+    (⟨p.1, p.2.1, p.2.2⟩ : AliveRunIn Entry)) (by fun_prop)
 
 omit [Fintype Operation] in
 include hmatch hpair in

@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -486,16 +487,10 @@ theorem exists_uniformMultiset_isApproxNash_of_lt [DecidableEq M] [DecidableEq N
   have hlog_pos : 0 < Real.log S := Real.log_pos (by linarith)
   have hk_real_pos : (0 : ℝ) < k := lt_trans (div_pos (by positivity) (by positivity)) hk
   have hk_pos : 0 < k := Nat.cast_pos.1 hk_real_pos
-  have hexp_lt : Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < S⁻¹ := by
-    rw [← Real.exp_log (inv_pos.2 hS_pos), Real.exp_lt_exp, Real.log_inv]
-    rw [div_lt_iff₀ (sq_pos_of_pos hε)] at hk
-    linarith
+  have hk' : 2 * Real.log S < (k : ℝ) * ε ^ 2 := (div_lt_iff₀ (sq_pos_of_pos hε)).1 hk
   have htail_of_lt : ∀ {c : ℝ}, 0 < c → c < S →
-      c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 := fun {c} hc hcS =>
-    calc c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2)
-        < c * S⁻¹ := mul_lt_mul_of_pos_left hexp_lt hc
-      _ < S * S⁻¹ := mul_lt_mul_of_pos_right hcS (inv_pos.2 hS_pos)
-      _ = 1 := mul_inv_cancel₀ hS_pos.ne'
+      c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 := fun {c} hc hcS => by
+    real_log [hcS]
   have htail_M : 2 * (Fintype.card M : ℝ) * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 :=
     htail_of_lt (by positivity) (by linarith)
   have htail_N : 2 * (Fintype.card N : ℝ) * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 :=

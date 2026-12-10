@@ -321,10 +321,9 @@ theorem shuffleDist_eq_of_perm {n : ℕ} {g : G} (hg : Function.Surjective fun c
     change reEnc g (sk • g) (r i) (cts₂ (π i)) = _
     rw [hc, reEnc_reEnc]
     rfl
-  symm
   simp only [shuffleDist, hstep]
-  relabel_uniform (σ⁻¹ * ·) with π
-  relabel_uniform ((fun i => t (σ.symm (π i))) + ·)
+  relabel_uniform ← (σ⁻¹ * ·) with π
+  relabel_uniform ← ((fun i => t (σ.symm (π i))) + ·)
 
 /-- Ciphertexts decrypting to `m` under `sk`. -/
 @[expose] def decFiber [Fintype G] [DecidableEq G] (sk : ZMod q) (m : G) :
@@ -354,12 +353,8 @@ theorem reEncDist_eq_uniformOfFinset [Fintype G] [DecidableEq G] (hcard : Fintyp
     · obtain ⟨r, hr⟩ := exists_reEnc_eq hbij.surjective sk (Finset.mem_filter.mp c.property).right
       exact ⟨r, Subtype.ext hr⟩
   have : Nonempty (decFiber sk (dec sk ct)) := ⟨e 0⟩
-  calc reEncDist q g (sk • g) ct
-      = ((PMF.uniformOfFintype (ZMod q)).map (Equiv.ofBijective e he)).map Subtype.val := by
-        rw [PMF.map_comp]
-        rfl
-    _ = PMF.uniformOfFinset (decFiber sk (dec sk ct)) _ := by
-        rw [PMF.uniformOfFintype_map_equiv, PMF.uniformOfFintype_finset_map_val]
+  rw [reEncDist, ← PMF.uniformOfFintype_finset_map_val]
+  relabel_uniform (Equiv.ofBijective e he)
 
 end PrimeOrder
 

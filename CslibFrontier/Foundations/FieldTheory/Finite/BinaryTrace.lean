@@ -30,6 +30,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Trace character sums and Walsh–Hadamard duality over binary finite fields
@@ -161,27 +162,23 @@ theorem sum_sq_walsh_zmod2 {ι : Type*} [Fintype ι] [DecidableEq ι] (f : (ι �
     refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
     have hdot : (∑ i : ι, u i * x i) + (∑ i : ι, u i * y i) =
         ∑ i : ι, (x i + y i) * u i := by
-      rw [← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun i _ => by ring
+      sum_ring
     have hmul : f x * zmod2Sign (∑ i : ι, u i * x i) * (f y * zmod2Sign (∑ i : ι, u i * y i)) =
         f x * f y * (zmod2Sign (∑ i : ι, u i * x i) * zmod2Sign (∑ i : ι, u i * y i)) := by ring
     rw [hmul, ← zmod2Sign_add, hdot]
   simp_rw [hsq]
-  rw [Finset.sum_comm]
-  have hswap (x : ι → ZMod 2) :
-      ∑ u : ι → ZMod 2, ∑ y : ι → ZMod 2,
-          f x * f y * zmod2Sign (∑ i : ι, (x i + y i) * u i) =
-        ∑ y : ι → ZMod 2, ∑ u : ι → ZMod 2,
-          f x * f y * zmod2Sign (∑ i : ι, (x i + y i) * u i) := Finset.sum_comm
-  simp_rw [hswap, ← Finset.mul_sum]
   have hzero (x y : ι → ZMod 2) : (x + y = 0) ↔ y = x := by
     constructor
     · intro h; funext i; exact (CharTwo.add_eq_zero.mp (congrFun h i)).symm
     · intro h; rw [h]; funext i; exact CharTwo.add_self_eq_zero (x i)
   calc
-    ∑ x : ι → ZMod 2, ∑ y : ι → ZMod 2,
-        f x * f y * ∑ u : ι → ZMod 2, zmod2Sign (∑ i : ι, (x i + y i) * u i)
+    ∑ u : ι → ZMod 2, ∑ x : ι → ZMod 2, ∑ y : ι → ZMod 2,
+        f x * f y * zmod2Sign (∑ i : ι, (x i + y i) * u i)
       = ∑ x : ι → ZMod 2, ∑ y : ι → ZMod 2,
+          f x * f y * ∑ u : ι → ZMod 2, zmod2Sign (∑ i : ι, (x i + y i) * u i) := by
+          rw [Finset.sum_comm]
+          sum_ring
+    _ = ∑ x : ι → ZMod 2, ∑ y : ι → ZMod 2,
           f x * f y * if y = x then (2 : ℝ) ^ Fintype.card ι else 0 := by
           refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
           have hxy : ∑ u : ι → ZMod 2, zmod2Sign (∑ i : ι, (x i + y i) * u i) =
@@ -190,10 +187,7 @@ theorem sum_sq_walsh_zmod2 {ι : Type*} [Fintype ι] [DecidableEq ι] (f : (ι �
           rw [hxy]
           simp only [hzero x y]
     _ = (2 : ℝ) ^ Fintype.card ι * ∑ x : ι → ZMod 2, f x ^ 2 := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun x _ => ?_
-          simp only [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-          ring
+          sum_ring [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 /-- Rearrangement of `sum_sq_walsh_zmod2` applied to `p - U`: the `u = 0` term vanishes. -/
 theorem sum_sq_sub_uniform_zmod2 {ι : Type*} [Fintype ι] [DecidableEq ι] (p : PMF (ι → ZMod 2)) :
@@ -539,29 +533,22 @@ theorem parseval_traceInner {F ι : Type*} [Field F] [Fintype F] [CharP F 2] [Fi
         f x * f y * (zmod2Sign (traceInner ℓ u x) * zmod2Sign (traceInner ℓ u y)) := by ring
     rw [hmul, ← zmod2Sign_add, ← traceInner_add_right hcard, traceInner_comm]
   simp_rw [hsq]
-  rw [Finset.sum_comm]
-  have hswap (x : ι → F) :
-      ∑ u : ι → F, ∑ y : ι → F, f x * f y * zmod2Sign (traceInner ℓ (x + y) u) =
-        ∑ y : ι → F, ∑ u : ι → F, f x * f y * zmod2Sign (traceInner ℓ (x + y) u) :=
-    Finset.sum_comm
-  simp_rw [hswap, ← Finset.mul_sum]
   have hzero (x y : ι → F) : (x + y = 0) ↔ y = x := by
     constructor
     · intro h; funext i; exact (CharTwo.add_eq_zero.mp (congrFun h i)).symm
     · intro h; rw [h]; funext i; exact CharTwo.add_self_eq_zero (x i)
   calc
-    ∑ x : ι → F, ∑ y : ι → F,
-        f x * f y * ∑ u : ι → F, zmod2Sign (traceInner ℓ (x + y) u)
-      = ∑ x : ι → F, ∑ y : ι → F,
+    ∑ u : ι → F, ∑ x : ι → F, ∑ y : ι → F, f x * f y * zmod2Sign (traceInner ℓ (x + y) u)
+      = ∑ x : ι → F, ∑ y : ι → F, f x * f y * ∑ u : ι → F, zmod2Sign (traceInner ℓ (x + y) u) := by
+          rw [Finset.sum_comm]
+          sum_ring
+    _ = ∑ x : ι → F, ∑ y : ι → F,
           f x * f y * if y = x then (Fintype.card F : ℝ) ^ Fintype.card ι else 0 := by
           refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
           rw [sum_zmod2Sign_traceInner hcard hℓ (x + y)]
           simp only [hzero x y]
     _ = (Fintype.card F : ℝ) ^ Fintype.card ι * ∑ x : ι → F, f x ^ 2 := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun x _ => ?_
-          simp only [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-          ring
+          sum_ring [mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 /-- Every `F` of size `2 ^ ℓ` has `ZMod 2`-module `finrank` equal to `ℓ`. -/
 theorem finrank_zmod2_eq {F : Type*} [Field F] [Fintype F] [Algebra (ZMod 2) F] {ℓ : ℕ}

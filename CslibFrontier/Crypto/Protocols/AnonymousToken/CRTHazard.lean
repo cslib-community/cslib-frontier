@@ -988,15 +988,8 @@ theorem rFirstCRTMaskView_eq_decoupled {IV Meta : Type} {nMult lam nMask : ℕ}
       (uniformOfFintype (Fin lam → ZMod 2)).bind fun u =>
         rFirstDecoupledView iv (fun e => if active e then L0 e + u else L0 e) := by
   dsimp only [rFirstCRTMaskView, rFirstDecoupledView, bind, pure]
-  rw [PMF.bind_comm]
-  conv_rhs =>
-    enter [2, u]
-    rw [← uniformOfFintype_bind_equiv (Equiv.addRight u)]
-    enter [2, r]
-    rw [← uniformOfFintype_bind_equiv (Equiv.addRight fun mask e =>
-      (F *ᵥ maskInput metaData mask) e)]
-    simp only [Equiv.coe_addRight, Pi.add_apply]
-  rfl
+  relabel_uniform (fun p => (p.2, p.1 + p.2)) with p
+  relabel_uniform (fun f => f + fun mask e => (F *ᵥ maskInput metaData mask) e)
 
 /-- Corollary: `rFirstCRTMaskView` is identically distributed across arbitrary semantic metadata
 `meta₀` and `meta₁` once `r` is placed first and `H5` answers are unqueried. -/
@@ -1093,29 +1086,11 @@ theorem rFirst_breaks_witnessKnowingZK {IV : Type} [Fintype IV] [DecidableEq IV]
             uniformOfFintype_map_equiv (Equiv.piComm _),
             uniformOfFintype_pi_map_comp_embedding (α := Fin nMask → ZMod 2) sub,
             uniformOfFintype_map_equiv (Equiv.piComm _)]
-        let eShift : (Fin nMask → Fin kGates → ZMod 2) ≃ (Fin nMask → Fin kGates → ZMod 2) :=
-          { toFun := fun y mask i => y mask i + base mask i
-            invFun := fun y mask i => y mask i + base mask i
-            left_inv := fun y => funext fun mask =>
-              zmod2_vec_add_cancel_right (y mask) (base mask)
-            right_inv := fun y => funext fun mask =>
-              zmod2_vec_add_cancel_right (y mask) (base mask) }
-        calc ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).bind fun cmultSim =>
-                PMF.pure (decide (∀ mask,
-                  Hsub *ᵥ (fun i => cmultSim mask (sub i) + base mask i) = 0)))
-            = ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
-                fun cmultSim mask i => cmultSim mask (sub i)).map
-                (fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) := by
-              rw [_root_.PMF.map_comp]; rfl
-          _ = (uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
-                (fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) := by
-              rw [hperm]
-          _ = ((uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map eShift).map
-                (fun y => decide (∀ mask, Hsub *ᵥ y mask = 0)) := by
-              rw [_root_.PMF.map_comp]; rfl
-          _ = (uniformOfFintype (Fin nMask → Fin kGates → ZMod 2)).map
-                (fun y => decide (∀ mask, Hsub *ᵥ y mask = 0)) := by
-              rw [uniformOfFintype_map_equiv eShift]
+        change ((uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
+            ((fun y => decide (∀ mask, Hsub *ᵥ (fun i => y mask i + base mask i) = 0)) ∘
+              fun cmultSim mask i => cmultSim mask (sub i))) = _
+        rw [← _root_.PMF.map_comp, hperm]
+        relabel_uniform (Equiv.addRight base)
       rw [hmap, multiMask_parityCheck_uniform_zero_prob hsurj]
     dsimp only [gSim]
     rw [PMF.bind_comm]

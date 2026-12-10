@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -217,10 +218,8 @@ theorem not_succWithin_wordSufCmaGame_of_malleable {Digest : ℕ → Type}
     ¬ Game.SuccWithin
       (fun forger n => wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) Within ε := by
   refine Game.SuccWithin.not_of_lt n r (tweakForger replyBound msg tweak) hwithin ?_
-  rw [Game.succProbability,
-    wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n htweak,
-    PMF.pure_apply_self, ENNReal.toNNReal_one]
-  exact hlt
+  rwa [Game.succProbability_eq_one_iff.mpr
+    (wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n htweak)]
 
 /-- Asymptotic `¬ SUFCMA` separation from polynomial-time computable signature tweaking: if
 `replyBound`, `msg`, and `tweak` are polynomial-time computable and frequently produce a valid
@@ -250,9 +249,7 @@ theorem not_sufCma_of_malleable {Digest : ℕ → Type}
   refine not_negligible_of_frequently_ge (c := 1) one_ne_zero ?_
     (hsuf.negligible (tweakForger replyBound msg tweak)
       (isOraclePPT_tweakForger hbound hmsg htweakPoly))
-  refine htweak.mono fun n hn => ?_
-  rw [Game.succProbability,
-    wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n hn,
-    PMF.pure_apply_self, ENNReal.toNNReal_one]
+  exact htweak.mono fun n hn => (Game.succProbability_eq_one_iff.mpr
+    (wordSufCmaGame_tweakForger_eq_one (digestEncoding n) (scheme n) replyBound msg tweak n hn)).ge
 
 end Cslib.Crypto.Protocols.ROMSignature

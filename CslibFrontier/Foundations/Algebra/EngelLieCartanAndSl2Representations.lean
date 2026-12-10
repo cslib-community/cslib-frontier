@@ -23,6 +23,7 @@ public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.LinearAlgebra.Matrix.Trace
 public import Mathlib.LinearAlgebra.Span.Defs
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Lie.CartanCriterion
 import Mathlib.Algebra.Lie.Engel
 import Mathlib.Algebra.Lie.LieTheorem
@@ -2305,23 +2306,13 @@ private lemma cartan_sl3_charThree_witness (F₃ : Type u) [Field F₃] [CharP F
         rw [hmid X Y, hmid Y X]
       simp_rw [Matrix.diag_apply, hdiag, Fintype.sum_prod_type]
       have hx0 : x.val.trace = 0 := x.property
-      have hy0 : y.val.trace = 0 := y.property
-      have hxy : ∑ a : Fin 3, ∑ _b : Fin 3, (x.val * y.val) a a = 3 * (x.val * y.val).trace := by
-        simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, Nat.cast_ofNat,
-          ← Finset.mul_sum, Matrix.trace, Matrix.diag_apply]
-      have hyx : ∑ _a : Fin 3, ∑ b : Fin 3, (y.val * x.val) b b = 3 * (y.val * x.val).trace := by
-        simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, Nat.cast_ofNat,
-          Matrix.trace, Matrix.diag_apply]
-      have htr_xy : ∑ a : Fin 3, ∑ b : Fin 3, x.val a a * y.val b b = 0 := by
-        simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
-        change x.val.trace * y.val.trace = 0
-        rw [hx0, zero_mul]
-      have htr_yx : ∑ a : Fin 3, ∑ b : Fin 3, y.val a a * x.val b b = 0 := by
-        simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
-        change y.val.trace * x.val.trace = 0
-        rw [hy0, zero_mul]
-      simp_rw [Finset.sum_add_distrib, Finset.sum_sub_distrib]
-      rw [hxy, hyx, htr_xy, htr_yx, h3]
+      have htot : ∑ a : Fin 3, ∑ b : Fin 3,
+          ((x.val * y.val) a a - x.val a a * y.val b b -
+            y.val a a * x.val b b + (y.val * x.val) b b) =
+          3 * (x.val * y.val).trace + 3 * (y.val * x.val).trace -
+            x.val.trace * y.val.trace - y.val.trace * x.val.trace := by
+        sum_ring [Fintype.card_fin, Nat.cast_ofNat, Matrix.trace, Matrix.diag_apply]
+      rw [htot, hx0, h3]
       ring
     let e00 : Matrix (Fin 3) (Fin 3) F₃ := Matrix.single 0 0 1
     have he00_tr : trLin e00 = 1 := by
@@ -3011,10 +3002,8 @@ private lemma sl2_exists_int_eigenvector {K : Type u} {V : Type v} [Field K] [Ch
     intro c f
     apply LinearMap.ext; intro x; ext i
     change ((toMat (c • f)).map ι).mulVec x i = ι c * ((toMat f).map ι).mulVec x i
-    simp only [Matrix.mulVec, dotProduct, Finset.mul_sum, Matrix.map_apply, map_smul,
-      Matrix.smul_apply, smul_eq_mul]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [map_mul, mul_assoc]
+    sum_ring [Matrix.mulVec, dotProduct, Matrix.map_apply, map_smul, Matrix.smul_apply,
+      smul_eq_mul, map_mul]
   let ρbar : Sl2Rep Kbar (Fin d → Kbar) :=
     { E := mapEnd ρ.E
       F := mapEnd ρ.F
@@ -5639,19 +5628,15 @@ private lemma proctor_comm_E_F (n k : ℕ) :
       (∑ r ∈ T.val, ((r.val * (n - r.val) : ℕ) : ℚ)) -
         (∑ r ∈ T.val, (((r.val + 1) * (n - (r.val + 1)) : ℕ) : ℚ)) := by
     linarith
-  rw [hsub_eq, ← Finset.sum_sub_distrib]
   have hterm : ∀ r ∈ T.val,
       ((r.val * (n - r.val) : ℕ) : ℚ) - (((r.val + 1) * (n - (r.val + 1)) : ℕ) : ℚ) =
-        2 * (r.val : ℚ) - ((n : ℚ) - 1) := by
-    intro r _
-    have hr1 : r.val ≤ n := Nat.le_of_lt r.isLt
-    have hr2 : r.val + 1 ≤ n := r.isLt
-    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub hr1, Nat.cast_sub hr2, Nat.cast_add, Nat.cast_one]
+        2 * (r.val : ℚ) - ((n : ℚ) - 1) := fun r _ => by
+    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (Nat.le_of_lt r.isLt), Nat.cast_sub r.isLt,
+      Nat.cast_add, Nat.cast_one]
     ring
-  rw [Finset.sum_congr rfl hterm, Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const,
-    T.property, nsmul_eq_mul]
+  rw [hsub_eq, ← Finset.sum_sub_distrib, Finset.sum_congr rfl hterm]
   push_cast
-  ring
+  sum_ring [T.property]
 
 private def proctorSl2Rep (n k : ℕ) :
     Sl2Rep ℚ ({S : Finset (Fin n) // S.card = k} → ℚ) where

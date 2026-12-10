@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Power
 public import CslibFrontier.Foundations.Combinatorics.Expander.Zigzag
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Homomorphisms and restrictions of rotation maps
@@ -256,25 +257,19 @@ variable {G} {G' : RotationMap W D}
 
 /-- A homomorphism maps reachable vertices to reachable vertices. -/
 theorem Hom.reachable_map (φ : Hom G G') {u v : V} (h : G.toSimpleGraph.Reachable u v) :
-    G'.toSimpleGraph.Reachable (φ u) (φ v) := by
-  rw [SimpleGraph.reachable_iff_reflTransGen] at h
-  induction h with
-  | refl => rfl
-  | tail _ hxy ih =>
-    obtain ⟨-, i, rfl⟩ := hxy
-    exact ih.trans (φ.neighbor_map _ i ▸ G'.reachable_neighbor _ i)
+    G'.toSimpleGraph.Reachable (φ u) (φ v) :=
+  h.map_of_adj_reachable φ fun _ _ ⟨_, i, hxy⟩ =>
+    hxy ▸ φ.neighbor_map _ i ▸ G'.reachable_neighbor _ i
 
 /-- **Lifting walks along a homomorphism**: every vertex reachable from the image of `u` is the
 image of a vertex reachable from `u`. -/
 theorem Hom.exists_reachable_apply_eq (φ : Hom G G') {u : V} {w : W}
-    (h : G'.toSimpleGraph.Reachable (φ u) w) : ∃ v, G.toSimpleGraph.Reachable u v ∧ φ v = w := by
-  rw [SimpleGraph.reachable_iff_reflTransGen] at h
-  induction h with
-  | refl => exact ⟨u, .refl u, rfl⟩
-  | tail _ hxy ih =>
-    obtain ⟨v, huv, rfl⟩ := ih
-    obtain ⟨-, i, rfl⟩ := hxy
-    exact ⟨G.neighbor v i, huv.trans (G.reachable_neighbor v i), (φ.neighbor_map v i).symm⟩
+    (h : G'.toSimpleGraph.Reachable (φ u) w) : ∃ v, G.toSimpleGraph.Reachable u v ∧ φ v = w :=
+  h.imp_of_adj (P := fun y => ∃ v, G.toSimpleGraph.Reachable u v ∧ φ v = y)
+    (fun _ _ ⟨_, i, hxy⟩ ⟨v, huv, hv⟩ =>
+      ⟨G.neighbor v i, huv.trans (G.reachable_neighbor v i),
+        (φ.neighbor_map v i).symm.trans (hv.symm ▸ hxy)⟩)
+    ⟨u, .refl u, rfl⟩
 
 /-- Along an injective homomorphism, the images of two vertices are reachable from each other
 exactly when the vertices are. -/

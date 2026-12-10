@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Lemma
@@ -1240,18 +1241,12 @@ private lemma graphCompCount_delEdge_of_reachable {V : Type u} [Fintype V] [Deci
   have hle : (G.deleteEdges {s(u, v)}) ≤ G := fun _ _ h => h.left
   have hreach_iff : ∀ x y : V, (G.deleteEdges {s(u, v)}).Reachable x y ↔ G.Reachable x y := by
     intro x y
-    refine ⟨fun h => h.mono hle, fun h => ?_⟩
-    obtain ⟨w⟩ := h
-    induction w with
-    | nil => exact SimpleGraph.Reachable.refl _
-    | @cons a b c hab _ ih =>
-      have hab' : (G.deleteEdges {s(u, v)}).Reachable a b := by
-        by_cases hhit : (a = u ∧ b = v) ∨ (a = v ∧ b = u)
-        · rcases hhit with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact hreach
-          · exact hreach.symm
-        · exact SimpleGraph.Adj.reachable (deleteEdge_adj_iff.mpr ⟨hab, hhit⟩)
-      exact hab'.trans ih
+    refine ⟨fun h => h.mono hle, fun h => h.map_of_adj_reachable id fun a b hab => ?_⟩
+    by_cases hhit : (a = u ∧ b = v) ∨ (a = v ∧ b = u)
+    · rcases hhit with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact hreach
+      · exact hreach.symm
+    · exact SimpleGraph.Adj.reachable (deleteEdge_adj_iff.mpr ⟨hab, hhit⟩)
   have hcomp_eq : compFinset (G.deleteEdges {s(u, v)}) = compFinset G := by
     funext x; ext y
     rw [mem_compFinset_iff_reachable, mem_compFinset_iff_reachable, hreach_iff]
@@ -1265,44 +1260,29 @@ private lemma graphCompCount_delEdge_of_not_reachable {V : Type u} [Fintype V] [
   let G' := (G.deleteEdges {s(u, v)})
   have hle : G' ≤ G := fun _ _ h => h.left
   have hsplit : ∀ w : V, G.Reachable u w → G'.Reachable u w ∨ G'.Reachable v w := by
-    have hgen : ∀ {x y : V} (r : G.Walk x y),
-        (G'.Reachable u x ∨ G'.Reachable v x) → G'.Reachable u y ∨ G'.Reachable v y := by
-      intro x y r
-      induction r with
-      | nil => exact id
-      | @cons x₁ x₂ x₃ hx₁₂ _ ihr =>
-        intro hx₁
-        apply ihr
-        by_cases hhit : (x₁ = u ∧ x₂ = v) ∨ (x₁ = v ∧ x₂ = u)
-        · rcases hhit with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact Or.inr (SimpleGraph.Reachable.refl _)
-          · exact Or.inl (SimpleGraph.Reachable.refl _)
-        · have hadj : G'.Adj x₁ x₂ := deleteEdge_adj_iff.mpr ⟨hx₁₂, hhit⟩
-          exact hx₁.elim (fun h => Or.inl (h.trans hadj.reachable))
-            (fun h => Or.inr (h.trans hadj.reachable))
     intro w hw
-    obtain ⟨p⟩ := hw
-    exact hgen p (Or.inl (SimpleGraph.Reachable.refl u))
+    refine hw.imp_of_adj (P := fun x => G'.Reachable u x ∨ G'.Reachable v x)
+      (fun x₁ x₂ hx₁₂ hx₁ => ?_) (Or.inl (SimpleGraph.Reachable.refl u))
+    by_cases hhit : (x₁ = u ∧ x₂ = v) ∨ (x₁ = v ∧ x₂ = u)
+    · rcases hhit with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact Or.inr (SimpleGraph.Reachable.refl _)
+      · exact Or.inl (SimpleGraph.Reachable.refl _)
+    · have hadj : G'.Adj x₁ x₂ := deleteEdge_adj_iff.mpr ⟨hx₁₂, hhit⟩
+      exact hx₁.elim (fun h => Or.inl (h.trans hadj.reachable))
+        (fun h => Or.inr (h.trans hadj.reachable))
   have hother : ∀ x : V, ¬ G.Reachable u x → compFinset G' x = compFinset G x := by
-    have hwalk : ∀ {a c : V} (p : G.Walk a c), ¬ G.Reachable u a → G'.Reachable a c := by
-      intro a c p
-      induction p with
-      | nil => intro _; exact SimpleGraph.Reachable.refl _
-      | @cons a b c hab _ ih =>
-        intro hna
-        have hnb : ¬ G.Reachable u b := fun h => hna (h.trans hab.symm.reachable)
-        have hne_uv : ¬ ((a = u ∧ b = v) ∨ (a = v ∧ b = u)) := by
-          rintro (⟨rfl, -⟩ | ⟨rfl, -⟩)
-          · exact hna (SimpleGraph.Reachable.refl _)
-          · exact hna huv.reachable
-        have hadj' : G'.Adj a b := deleteEdge_adj_iff.mpr ⟨hab, hne_uv⟩
-        exact hadj'.reachable.trans (ih hnb)
     intro x hnx
     ext y
     rw [mem_compFinset_iff_reachable, mem_compFinset_iff_reachable]
-    refine ⟨fun h => h.mono hle, fun h => ?_⟩
-    obtain ⟨p⟩ := h
-    exact hwalk p hnx
+    refine ⟨fun h => h.mono hle, fun h => (h.imp_of_adj
+      (P := fun z => ¬ G.Reachable u z ∧ G'.Reachable x z) (fun a b hab ⟨hna, hxa⟩ => ?_)
+      ⟨hnx, SimpleGraph.Reachable.refl _⟩).2⟩
+    have hnb : ¬ G.Reachable u b := fun h => hna (h.trans hab.symm.reachable)
+    have hne_uv : ¬ ((a = u ∧ b = v) ∨ (a = v ∧ b = u)) := by
+      rintro (⟨rfl, -⟩ | ⟨rfl, -⟩)
+      · exact hna (SimpleGraph.Reachable.refl _)
+      · exact hna huv.reachable
+    exact ⟨hnb, hxa.trans (deleteEdge_adj_iff.mpr ⟨hab, hne_uv⟩).reachable⟩
   let S := (Finset.univ : Finset V).image (compFinset G)
   let S' := (Finset.univ : Finset V).image (compFinset G')
   let Cu := compFinset G u
@@ -1661,34 +1641,16 @@ private lemma isoCount_induce_of_closed {V : Type u} [Fintype V] [DecidableEq V]
 private lemma induce_reachable_iff_of_closed {V : Type u} {G : SimpleGraph V}
     (T : Finset V) (hT : ∀ u v : V, G.Adj u v → (u ∈ T ↔ v ∈ T))
     (u v : ↥(T : Set V)) :
-    (G.induce (T : Set V)).Reachable u v ↔ G.Reachable u.val v.val := by
-  constructor
-  · rintro ⟨w⟩
-    induction w with
-    | nil => exact SimpleGraph.Reachable.refl _
-    | cons hab _ ih => exact (SimpleGraph.Adj.reachable (G := G) hab).trans ih
-  · rintro ⟨w⟩
-    have hgen : ∀ {a b : V} (p : G.Walk a b) (ha : a ∈ (T : Set V)) (hb : b ∈ (T : Set V)),
-        (G.induce (T : Set V)).Reachable ⟨a, ha⟩ ⟨b, hb⟩ := by
-      intro a b p
-      induction p with
-      | nil => intro ha hb; exact SimpleGraph.Reachable.refl _
-      | @cons a c b hac _ ih =>
-        intro ha hb
-        have hc : c ∈ (T : Set V) := (hT a c hac).mp ha
-        exact (SimpleGraph.Adj.reachable (G := G.induce (T : Set V))
-          (u := ⟨a, ha⟩) (v := ⟨c, hc⟩) hac).trans (ih hc hb)
-    exact hgen w u.property v.property
+    (G.induce (T : Set V)).Reachable u v ↔ G.Reachable u.val v.val :=
+  ⟨fun h => h.map (SimpleGraph.Embedding.induce (T : Set V)).toHom,
+    fun h => h.induce_of_closed (fun _ _ hab => (hT _ _ hab).mp) u.property v.property⟩
 
 private lemma compFinset_induce_of_closed {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (T : Finset V)
     (hT : ∀ u v : V, G.Adj u v → (u ∈ T ↔ v ∈ T)) (u : ↥(T : Set V)) :
     (compFinset (G.induce (T : Set V)) u).image Subtype.val = compFinset G u.val := by
-  have hreach_T : ∀ {a b : V}, G.Reachable a b → (a ∈ T ↔ b ∈ T) := by
-    intro a b ⟨w⟩
-    induction w with
-    | nil => exact Iff.rfl
-    | cons hab _ ih => exact (hT _ _ hab).trans ih
+  have hreach_T : ∀ {a b : V}, G.Reachable a b → (a ∈ T ↔ b ∈ T) :=
+    fun h => h.iff_of_adj fun _ _ hab => hT _ _ hab
   ext v
   rw [Finset.mem_image, mem_compFinset_iff_reachable]
   constructor
@@ -1801,11 +1763,8 @@ private lemma split_closed_subset {V : Type u} [Fintype V] [DecidableEq V]
     change permOrbitCount (faceNext R) + isoCount G =
       (permOrbitCount (faceNext R₁) + isoCount G₁) + (permOrbitCount (faceNext R₂) + isoCount G₂)
     omega
-  have hreach_S : ∀ {u v : V}, G.Reachable u v → (u ∈ S ↔ v ∈ S) := by
-    intro u v ⟨w⟩
-    induction w with
-    | nil => exact Iff.rfl
-    | cons hab _ ih => exact (hclosed _ _ hab).trans ih
+  have hreach_S : ∀ {u v : V}, G.Reachable u v → (u ∈ S ↔ v ∈ S) :=
+    fun h => h.iff_of_adj fun _ _ hab => hclosed _ _ hab
   have hC : graphCompCount G = graphCompCount G₁ + graphCompCount G₂ := by
     unfold graphCompCount
     let S₁ := ((Finset.univ : Finset ↥(S : Set V)).image (compFinset G₁)).image
@@ -1897,21 +1856,13 @@ private lemma three_le_face_card_of_connected {V : Type u} [Fintype V] [Decidabl
         | succ n ihn => rw [Function.iterate_succ_apply', ihn, hfix]
       rw [hfixk k] at hk
       exact (congrArg (fun z : G.Dart => z.snd) hk).symm
-    have hsub : ∀ x : V, x = d.fst ∨ x = d.snd := by
-      intro x
-      obtain ⟨p⟩ := hconn d.fst x
-      have hgen : ∀ {a b : V} (q : G.Walk a b),
-          (a = d.fst ∨ a = d.snd) → b = d.fst ∨ b = d.snd := by
-        intro a b q
-        induction q with
-        | nil => exact id
-        | @cons a c b hac _ ih =>
-          intro ha
-          apply ih
+    have hsub : ∀ x : V, x = d.fst ∨ x = d.snd := fun x =>
+      (hconn d.fst x).imp_of_adj (P := fun a => a = d.fst ∨ a = d.snd)
+        (fun _ c hac ha => by
           rcases ha with rfl | rfl
           · exact Or.inr (hdeg1 d hrot_d c hac)
-          · exact Or.inl (hdeg1 d.symm hrot_rev c hac)
-      exact hgen p (Or.inl rfl)
+          · exact Or.inl (hdeg1 d.symm hrot_rev c hac))
+        (Or.inl rfl)
     have hle2 : Fintype.card V ≤ 2 := by
       have hsub_u : (Finset.univ : Finset V) ⊆ {d.fst, d.snd} := by
         intro x _
@@ -4204,23 +4155,9 @@ private lemma kempe_path_props {W : Type u} [Fintype W] [DecidableEq W]
   have hv_not : v ∉ xs := by
     intro hm; rcases List.mem_map.mp hm with ⟨x, -, hx⟩
     exact (Finset.mem_erase.mp x.property).left hx
-  have hcols : ∀ x ∈ p.val.support, col x = c₁ ∨ col x = c₂ := by
-    have hwalk_c : ∀ {x y : ↥((Finset.univ.erase v : Finset W) : Set W)}
-        (w : (kempeGraph H v col c₁ c₂).Walk x y),
-        (col x = c₁ ∨ col x = c₂) → ∀ z ∈ w.support, col z = c₁ ∨ col z = c₂ := by
-      intro x y w
-      induction w with
-      | nil =>
-        intro hx z hz
-        rw [SimpleGraph.Walk.support_nil, List.mem_singleton] at hz
-        exact hz ▸ hx
-      | cons hxy _ ihw =>
-        intro hx z hz
-        rw [SimpleGraph.Walk.support_cons, List.mem_cons] at hz
-        rcases hz with rfl | hz
-        · exact hx
-        · exact ihw hxy.right.right z hz
-    exact hwalk_c p.val (Or.inl hcu₁)
+  have hcols : ∀ x ∈ p.val.support, col x = c₁ ∨ col x = c₂ := fun _ hx =>
+    (p.val.reachable_of_mem_support p.val.start_mem_support hx).imp_of_adj
+      (fun _ _ hxy _ => hxy.right.right) (Or.inl hcu₁)
   have hlen1 : 1 ≤ p.val.length := by
     by_contra h0
     exact hu_ne (SimpleGraph.Walk.eq_of_length_eq_zero (by omega : p.val.length = 0))
@@ -4280,16 +4217,8 @@ private lemma kempe_recolor_of_not_reachable {V : Type u} [Fintype V] [Decidable
   let K := kempeGraph G v col (col a) (col b)
   let col' : ↥(S : Set V) → Fin 5 := fun x =>
     if K.Reachable a x then (if col x = col a then col b else col a) else col x
-  have hcol'_in : ∀ x : ↥(S : Set V), K.Reachable a x → col x = col a ∨ col x = col b := by
-    have hwalk : ∀ {x y : ↥(S : Set V)} (w : K.Walk x y),
-        (col x = col a ∨ col x = col b) → col y = col a ∨ col y = col b := by
-      intro x y w
-      induction w with
-      | nil => exact id
-      | cons hxy _ ih => intro _; exact ih hxy.right.right
-    intro x hx
-    obtain ⟨q⟩ := hx
-    exact hwalk q (Or.inl rfl)
+  have hcol'_in : ∀ x : ↥(S : Set V), K.Reachable a x → col x = col a ∨ col x = col b := fun _ hx =>
+    hx.imp_of_adj (fun _ _ hxy _ => hxy.right.right) (Or.inl rfl)
   have hcol'_valid : ∀ x y : ↥(S : Set V), G.Adj x.val y.val → col' x ≠ col' y := by
     intro x y hxy
     have hxy_ne : col x ≠ col y := hcol x y hxy
@@ -4960,13 +4889,7 @@ private lemma grinberg_partition_aux {V : Type u} [Fintype V] [DecidableEq V] :
         obtain ⟨x₀, hx₀⟩ := hS_ne
         ext y
         simp only [Finset.mem_univ, iff_true]
-        obtain ⟨p⟩ := hconn x₀ y
-        have hwalk_S : ∀ {a b : V} (q : G.Walk a b), a ∈ S → b ∈ S := by
-          intro a b q
-          induction q with
-          | nil => exact id
-          | cons hab _ ih => intro ha; exact ih (hS_closed _ _ hab ha)
-        exact hwalk_S p hx₀
+        exact (hconn x₀ y).imp_of_adj (fun _ _ hab ha => hS_closed _ _ hab ha) hx₀
       calc Fintype.card V = S.card := by rw [hS_univ, Finset.card_univ]
         _ ≤ (permOrbitFinset (faceNext R) d₀).card := Finset.card_image_le
     have hO1_ge : Fintype.card V ≤ O₁.card :=

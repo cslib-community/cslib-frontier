@@ -14,7 +14,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -235,26 +235,8 @@ private theorem schauz_lason_grid_coeff {K : Type*} [Field K] [DecidableEq K]
         MvPolynomial.eval a f / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b)) =
       ∑ m ∈ f.support, f.coeff m *
         ∏ i : Fin n, ∑ x ∈ S i, x ^ m i / ∏ b ∈ (S i).erase x, (x - b) := by
-    calc
-      (∑ a ∈ Fintype.piFinset S,
-          MvPolynomial.eval a f / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b))
-          = ∑ a ∈ Fintype.piFinset S,
-              ∑ m ∈ f.support,
-                f.coeff m *
-                  ((∏ i : Fin n, a i ^ m i) /
-                    ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b)) := by
-            refine Finset.sum_congr rfl fun a _ => ?_
-            rw [MvPolynomial.eval_eq', Finset.sum_div]
-            refine Finset.sum_congr rfl fun m _ => ?_
-            rw [mul_div_assoc]
-      _ = ∑ m ∈ f.support, f.coeff m *
-            ∑ a ∈ Fintype.piFinset S,
-              (∏ i : Fin n, a i ^ m i) / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b) := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun m _ => (Finset.mul_sum ..).symm
-      _ = ∑ m ∈ f.support, f.coeff m *
-            ∏ i : Fin n, ∑ x ∈ S i, x ^ m i / ∏ b ∈ (S i).erase x, (x - b) := by
-            refine Finset.sum_congr rfl fun m _ => by rw [hmon m]
+    simp_rw [← hmon]
+    sum_ring [MvPolynomial.eval_eq']
   rw [hrhs]
   by_cases ht : t ∈ f.support
   · rw [Finset.sum_eq_single t]

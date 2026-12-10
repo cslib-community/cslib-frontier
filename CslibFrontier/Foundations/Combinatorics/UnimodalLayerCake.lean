@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
@@ -134,17 +135,11 @@ public theorem sum_mul_le_of_subinterval_le {f g : ℕ → ℝ} {C D : ℝ}
       have hdecomp_f :
           ∑ t ∈ Finset.Icc L R, μ t * f t =
             m * ∑ t ∈ Finset.Icc L R, f t + ∑ t ∈ Finset.Icc L R, μ' t * f t := by
-        rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun t _ => ?_
-        dsimp [μ']
-        ring
+        sum_ring [μ', sub_mul]
       have hdecomp_g :
           ∑ t ∈ Finset.Icc L R, μ t * g t =
             m * ∑ t ∈ Finset.Icc L R, g t + ∑ t ∈ Finset.Icc L R, μ' t * g t := by
-        rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun t _ => ?_
-        dsimp [μ']
-        ring
+        sum_ring [μ', sub_mul]
       have hfull : m * ∑ t ∈ Finset.Icc L R, f t ≤ m * (C + D * ∑ t ∈ Finset.Icc L R, g t) :=
         mul_le_mul_of_nonneg_left (hsub L R le_rfl hLR le_rfl) hm_nn
       rcases le_total (μ L) (μ R) with hLRμ | hRLμ
@@ -603,10 +598,7 @@ private lemma sum_binomQ1_mul_cross (ℓ : ℕ) (hℓ : 0 < ℓ) :
             ∑ s : Fin (2 + m + 1),
               ((s : ℕ) : ℝ) * (((2 + m - (s : ℕ) : ℕ) : ℝ)) *
                 (Nat.choose (2 + m) (s : ℕ) : ℝ) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      unfold binomQ1
-      ring
+      sum_ring [binomQ1, div_eq_mul_inv, mul_inv]
     rw [hrew, hsum_real]
     have hpos1 : ((2 + m : ℕ) : ℝ) ≠ 0 := by positivity
     have hpos2 : (2 : ℝ) ^ m ≠ 0 := by positivity

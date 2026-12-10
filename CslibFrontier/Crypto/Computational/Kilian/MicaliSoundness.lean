@@ -16,6 +16,7 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
@@ -465,9 +466,7 @@ theorem isCostBounded_micaliFSCost_micaliSoundnessProg (V : PCPVerifier α) (L :
     IsCostBounded micaliFSCost (micaliSoundnessProg V L P) (t_FS + 1) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hFS.bind fun (x, proof) =>
-    (isCostBounded_micaliFSCost_micaliVerify V x proof).bind fun ok =>
-      IsCostBounded.pure (decide (x ∉ L) && ok) 0
+  exact hFS.bind fun (x, proof) => (isCostBounded_micaliFSCost_micaliVerify V x proof).bind_pure
 
 /-- If `P` makes at most `t_MT` Merkle hash queries and `micaliVerify V x proof` makes at most
 `q_V` Merkle hash queries for every `(x, proof)` that `P` can output, then
@@ -480,9 +479,7 @@ theorem isCostBounded_micaliMTCost_micaliSoundnessProg (V : PCPVerifier α) (L :
     IsCostBounded micaliMTCost (micaliSoundnessProg V L P) (t_MT + q_V) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hMT.bind_on_support fun (x, proof) hmem =>
-    (hV x proof hmem).bind fun ok =>
-      IsCostBounded.pure (decide (x ∉ L) && ok) 0
+  exact hMT.bind_on_support fun (x, proof) hmem => (hV x proof hmem).bind_pure
 
 /-- The Micali ROM soundness experiment with `σ`-bit Merkle digests and `m` PCP repetitions: runs
 `micaliSoundnessProg V L P` against the shared lazy random oracle

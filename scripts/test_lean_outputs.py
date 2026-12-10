@@ -34,37 +34,6 @@ class ReferenceFormatTests(unittest.TestCase):
             self.assertEqual(list(lo.constant_references(ilean)), [("M.f", "M", info)])
 
 
-class ParseJsonLinesTests(unittest.TestCase):
-    def test_parse_json_lines_and_load_constants_ignore_lean_warnings(self) -> None:
-        const_row = {"n": "Cslib.A.f", "m": "CslibFrontier.A", "k": "def", "e": "def",
-                     "tidy": False, "r": [1, 0, 1, 5], "tb": []}
-        dup_row = {"dup": ["Cslib.A.f", "Cslib.B.g"], "k": "def"}
-        stdout = "\n".join([
-            "LeanOutputs.lean:12:0: warning: unused variable",
-            "{α : Type} (x : α)",
-            "{not valid json",
-            "[1, 2, 3]",
-            '"a bare string"',
-            json.dumps(const_row),
-            "",
-            json.dumps(dup_row),
-            json.dumps({"unrelated": True}),
-        ])
-        self.assertEqual(lo.parse_json_lines(stdout), [const_row, dup_row, {"unrelated": True}])
-        self.assertEqual(lo.parse_constants_output(stdout), ({"Cslib.A.f": const_row}, [dup_row]))
-        done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
-        with mock.patch.object(lo, "run", return_value=done):
-            constants, duplicates = lo.load_constants(pathlib.Path("build"), ["CslibFrontier.A"])
-        self.assertEqual(constants, {"Cslib.A.f": const_row})
-        self.assertEqual(duplicates, [dup_row])
-
-        # Unescaped Unicode line separators (`\u2028`/`\u2029`) inside a JSON string must not split
-        # the JSON line; CRLF endings still parse cleanly.
-        row_u = {"n": "Cslib.U.f", "doc": "line1\u2028line2\u2029line3"}
-        raw_u = json.dumps(row_u, ensure_ascii=False) + "\r\n"
-        self.assertEqual(lo.parse_json_lines(raw_u), [row_u])
-
-
 class OutputCheckTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

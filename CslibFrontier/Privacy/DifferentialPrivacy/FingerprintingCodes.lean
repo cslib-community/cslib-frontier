@@ -12,6 +12,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinIndex
@@ -819,23 +820,11 @@ private theorem fingerprintingCodePMF_replaced_diag_le_one [Fintype κ] [Decidab
     ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
         (∑' r, (M (fingerprintingReplaced V i) r).toReal *
           (fingerprintingColTerm V i proj j r * fingerprintingColTerm V i proj j r)) ≤ 1 := by
-  calc ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
-          (∑' r, (M (fingerprintingReplaced V i) r).toReal *
-            (fingerprintingColTerm V i proj j r * fingerprintingColTerm V i proj j r))
-      ≤ ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal * 1 := by
-        refine Finset.sum_le_sum fun V _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        calc ∑' r, (M (fingerprintingReplaced V i) r).toReal *
-                (fingerprintingColTerm V i proj j r * fingerprintingColTerm V i proj j r)
-            ≤ ∑' r, (M (fingerprintingReplaced V i) r).toReal * 1 := by
-              refine Summable.tsum_le_tsum (fun r => mul_le_mul_of_nonneg_left ?_
-                  ENNReal.toReal_nonneg) (summable_replaced_mul_colTerm_prod M proj hproj i V j j)
-                ((Probability.PMF.summable_toReal _).mul_right 1)
-              have h1 := abs_le.mp (abs_fingerprintingColTerm_le V i proj hproj j r)
-              nlinarith
-          _ = 1 := by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
-    _ = 1 := by
-        simp_rw [mul_one]
-        exact Probability.PMF.sum_toReal (fingerprintingCodePMF n κ)
+  refine Probability.PMF.sum_toReal_mul_le_of_support (fingerprintingCodePMF n κ) fun V _ =>
+    Probability.PMF.tsum_toReal_mul_le_of_support _
+      (summable_replaced_mul_colTerm_prod M proj hproj i V j j) fun r _ => ?_
+  have h1 := abs_le.mp (abs_fingerprintingColTerm_le V i proj hproj j r)
+  nlinarith
 
 /-- **Out-of-sample second-moment bound**: for every mechanism `M` and bounded projection
 `|proj r j| ≤ 1`, the expected squared tracing score on the replaced dataset is at most `|κ|`. -/
@@ -889,16 +878,12 @@ theorem fingerprintingCodePMF_replaced_abs_le_sqrt [Fintype κ] [DecidableEq κ]
   let f (V : κ → BitString (n + 2)) : ℝ :=
     ∑' r, (M (fingerprintingReplaced V i) r).toReal * |fingerprintingScore V i (proj r)|
   have hf0 : ∀ V, 0 ≤ f V := fun V =>
-    tsum_nonneg fun r => mul_nonneg ENNReal.toReal_nonneg (abs_nonneg _)
-  have hfC : ∀ V, f V ≤ (Fintype.card κ : ℝ) := fun V => by
-    calc f V ≤ ∑' r, (M (fingerprintingReplaced V i) r).toReal * (Fintype.card κ : ℝ) :=
-          Summable.tsum_le_tsum
-            (fun r => mul_le_mul_of_nonneg_left (abs_fingerprintingScore_le V i (hproj r))
-              ENNReal.toReal_nonneg)
-            (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := (Fintype.card κ : ℝ))
-              fun r _ => by rw [abs_abs]; exact abs_fingerprintingScore_le V i (hproj r))
-            ((Probability.PMF.summable_toReal _).mul_right _)
-      _ = (Fintype.card κ : ℝ) := by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
+    Probability.PMF.tsum_toReal_mul_nonneg _ fun _ _ => abs_nonneg _
+  have hfC : ∀ V, f V ≤ (Fintype.card κ : ℝ) := fun V =>
+    Probability.PMF.tsum_toReal_mul_le_of_support _
+      (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := (Fintype.card κ : ℝ))
+        fun r _ => by rw [abs_abs]; exact abs_fingerprintingScore_le V i (hproj r))
+      fun r _ => abs_fingerprintingScore_le V i (hproj r)
   have houter : (∑ V, (fingerprintingCodePMF n κ V).toReal * f V) ^ 2 ≤
       ∑ V, (fingerprintingCodePMF n κ V).toReal * f V ^ 2 := by
     simpa only [tsum_fintype] using

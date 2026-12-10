@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.Reputation.RepeatedPD
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Analysis.SpecificLimits.Normed
@@ -443,9 +444,8 @@ theorem mdpContPayoff_bellman {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (
       (fun ps t => M.abs_expectedStagePayoff_le π t (h ++ [(s, ps.1)]) ps.2)]
     simp only [Fintype.sum_prod_type, mdpContPayoff, mul_sum, mul_assoc, c, u]
   change discountedPayoff δ (fun t => M.expectedStagePayoff π t h s) = _
-  rw [hcons, htail, expectedStagePayoff, mul_sum, mul_sum, ← sum_add_distrib]
-  refine sum_congr rfl fun p _ => ?_
-  ring
+  rw [hcons, htail]
+  sum_ring [expectedStagePayoff]
 
 /-- A policy `π` is **optimal (subgame-perfect)** against the stationary environment if no
 history-dependent policy `π'` strictly improves continuation payoff after any finite history `h`
@@ -480,9 +480,7 @@ private def bellmanVal (δ : ℝ) (s : S) (p : P) (a : A) (V : S → ℝ) : ℝ 
 
 private theorem bellmanVal_sub_same (δ : ℝ) (s : S) (p : P) (a : A) (V W : S → ℝ) :
     M.bellmanVal δ s p a V - M.bellmanVal δ s p a W =
-      δ * ∑ s' : S, M.nextDist s p a s' * (V s' - W s') := by
-  simp only [bellmanVal, mul_sub, sum_sub_distrib]
-  ring
+      δ * ∑ s' : S, M.nextDist s p a s' * (V s' - W s') := by sum_ring [bellmanVal]
 
 /-- **One-shot deviation principle** for finite-state stationary Markov repeated games:
 for `0 ≤ δ < 1`, a policy `π` is optimal against all history-dependent policies if and only if

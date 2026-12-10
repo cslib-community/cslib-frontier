@@ -359,17 +359,12 @@ theorem not_indistinguishableWithin_spdzOnline_fullCoalition {q m inCount outCou
     rw [hs inputs₁, hs inputs₂]⟩
   let target := C.program.trace (arithInterpretation (ZMod q)) (fun i => (inputs₁ i).secret)
     (mulLeftWire g)
-  have hg1 : spdzOnlineRealGame C (Finset.univ : Finset (Fin m)) alpha inputs₁
-      (fullCoalitionMaskDistinguisher C g target) n = PMF.pure true := by
-    simpa [spdzOnlineRealGame] using
-      (eval_fullCoalitionMaskDistinguisher C g target alpha inputs₁).trans (by simp [target])
-  have hg2 : spdzOnlineRealGame C (Finset.univ : Finset (Fin m)) alpha inputs₂
-      (fullCoalitionMaskDistinguisher C g target) n = PMF.pure false := by
-    simpa [spdzOnlineRealGame] using
-      (eval_fullCoalitionMaskDistinguisher C g target alpha inputs₂).trans
-        (by simp [target, hne.symm])
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD
-    (by rwa [hg1, hg2, Game.advantage_pure_of_ne Bool.false_ne_true.symm])
+  refine Game.IndistinguishableWithin.not_of_lt n res _ hD ?_
+  change ε n res < Game.advantage
+    (spdzOnlineRealGame C Finset.univ alpha inputs₁ (fullCoalitionMaskDistinguisher C g target) 0)
+    (spdzOnlineRealGame C Finset.univ alpha inputs₂ (fullCoalitionMaskDistinguisher C g target) 0)
+  simpa [eval_fullCoalitionMaskDistinguisher C g target alpha, target, hne.symm,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε
 
 /-- Deterministic zero-triple online execution (`triples _ = default`): models failing to randomize
 Beaver masks across an arithmetic circuit. -/
@@ -419,16 +414,9 @@ theorem not_indistinguishableWithin_detZeroTriple {q m inCount outCount : ℕ}
     have ha0 : (default : AuthTriple q m).a.secret = 0 :=
       Finset.sum_eq_zero fun _ _ => rfl
     rw [AuthShare.secret_sub, ha0, sub_zero]
-  have hg1 : detZeroTripleOnlineGame C I inputs₁
-      (detZeroTripleDistinguisher C I g (res₁.wireShares (mulLeftWire g)).secret) n =
-      PMF.pure true := by
-    simp [detZeroTripleOnlineGame, detZeroTripleDistinguisher, hmask inputs₁, res₁]
-  have hg2 : detZeroTripleOnlineGame C I inputs₂
-      (detZeroTripleDistinguisher C I g (res₁.wireShares (mulLeftWire g)).secret) n =
-      PMF.pure false := by
-    simp [detZeroTripleOnlineGame, detZeroTripleDistinguisher, hmask inputs₂, res₁, hne.symm]
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD
-    (by rwa [hg1, hg2, Game.advantage_pure_of_ne Bool.false_ne_true.symm])
+  refine Game.IndistinguishableWithin.not_of_lt n res _ hD ?_
+  simpa [detZeroTripleOnlineGame, detZeroTripleDistinguisher, hmask inputs₁, hmask inputs₂,
+    res₁, hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε
 
 end Attacks
 

@@ -105,23 +105,20 @@ private theorem bind_padOptionKernel_apply_toReal {m : ℕ}
   classical
   have hinv_nn : (0 : ℝ) ≤ (2 * m + 1 : ℝ)⁻¹ := by positivity
   have hrat_nn : (0 : ℝ) ≤ (2 * m : ℝ) / (2 * m + 1 : ℝ) := by positivity
-  rw [bind_apply_toReal]
   cases z with
   | none =>
+    rw [bind_apply_toReal]
     have hpt : ∀ x : Fin m × Bool,
         (p x).toReal * (padOptionKernel m x none).toReal = (p x).toReal * (2 * m + 1 : ℝ)⁻¹ :=
       fun x => by
         simp only [padOptionKernel, PMF.ofFintype_apply, ENNReal.toReal_ofReal hinv_nn]
     simp_rw [hpt, ← Finset.sum_mul, sum_toReal, one_mul]
   | some y =>
-    rw [Finset.sum_eq_single y]
-    · simp only [padOptionKernel, PMF.ofFintype_apply, ↓reduceIte,
-        ENNReal.toReal_ofReal hrat_nn]
-      ring
-    · intro x _ hxy
-      simp [padOptionKernel, PMF.ofFintype_apply, Ne.symm hxy]
-    · intro hy
-      exact absurd (Finset.mem_univ y) hy
+    rw [bind_apply_eq_of_unique p (a₀ := y) fun x _ hxy => by
+      simp [padOptionKernel, PMF.ofFintype_apply, Ne.symm hxy],
+      ENNReal.toReal_mul, padOptionKernel, PMF.ofFintype_apply]
+    simp only [↓reduceIte, ENNReal.toReal_ofReal hrat_nn]
+    ring
 
 private theorem uniformOfFintype_bind_padOptionKernel (m : ℕ) [NeZero m] :
     (uniformOfFintype (Fin m × Bool)).bind (padOptionKernel m) =

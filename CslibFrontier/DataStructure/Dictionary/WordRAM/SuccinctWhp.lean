@@ -1632,7 +1632,8 @@ theorem reachable_step_whp {c U V w n_max base : ℕ}
   let ν_cur : PMF (SeedWhp c U n_max × Data rWhp) :=
     τ_pref.map fun tr => (tr.current.seed, tr.current.data)
   have hseed_cur : ∀ θ, (ν_cur.map Prod.fst) θ ≤ C.seedSlack * C.seedLaw θ := fun θ => by
-    have heq : ν_cur.map Prod.fst = (τ_pref.map WhpSeqOutcome.current).map CoupledState.seed := by
+    have heq : ν_cur.map Prod.fst =
+        (τ_pref.map WhpSeqOutcome.current).map SeedCoupled.CoupledState.seed := by
       simp only [ν_cur, PMF.map_comp]; rfl
     exact heq ▸ hseed_pref θ
   have hrep_cur : ∀ p ∈ ν_cur.support,

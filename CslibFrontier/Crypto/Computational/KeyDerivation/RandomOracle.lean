@@ -21,6 +21,7 @@ import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformIndex
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
@@ -224,13 +225,11 @@ theorem guessAdvantage_le_one_sub_errorProb_maxPosteriorGuess [Fintype S] [Decid
           z.2}).toReal := by
   refine (NNReal.coe_le_coe.mpr (guessAdvantage_le_pure_maxPosteriorGuess sample info A)).trans ?_
   set joint : PMF (X × S) := sample.map fun s => (info s, s)
-  rw [guessAdvantage, Game.coe_succProbability, guessOutput_pure_apply_true]
-  have hadd := Probability.PMF.toOuterMeasure_toReal_add_compl joint
-    {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2}
-  rw [show {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2}ᶜ =
-    {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 ≠ z.2} from Set.ext fun _ => by simp]
-    at hadd
-  linarith
+  rw [guessAdvantage, Game.coe_succProbability, guessOutput_pure_apply_true,
+    show {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2} =
+      {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 ≠ z.2}ᶜ from
+        Set.ext fun _ => by simp,
+    Probability.PMF.toOuterMeasure_toReal_compl]
 
 /-- If every secret has probability at most `mass` and `info` takes values in a finite type `X`,
 every guessing adversary has advantage at most `|X| * mass`. -/

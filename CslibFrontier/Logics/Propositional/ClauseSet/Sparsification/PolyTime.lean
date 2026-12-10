@@ -164,20 +164,17 @@ theorem computableInPolyTime_choiceWith {P : Type} {encP : P ↪ List Bool} {θ 
       (encUnaryComparison encP) encBool) (k : ℕ) :
     ComputableInPolyTime (fun x : P × CNF V => choice (θ x.1) k x.2)
       (encProd encP (encCNFOver encV)) (encCandidate encV) := by
-  have := computableInPolyTime_heavyWith encV hθ
+  have _ := computableInPolyTime_heavyWith encV hθ
+  have _ := computableInPolyTime_candidates encV k
   have hc : ComputableInPolyTime
       (fun x : P × CNF V => (candidates k x.2).filter (heavy (θ x.1) x.2))
-      (encProd encP (encCNFOver encV)) (encList (encCandidate encV)) :=
-    filterWithInput ((computableInPolyTime_candidates encV k).comp (snd _ _)) (by polytime)
-  have hr : ComputableInPolyTime (fun x : ℕ × Clause V => rank k x) (encCandidate encV)
-      encUnary := by
-    polytime [rank]
+      (encProd encP (encCNFOver encV)) (encList (encCandidate encV)) := by polytime
   have hb : ComputableInPolyTime (fun x : P × CNF V =>
       (List.range ((k + 1) * (k + 1) + 1)).flatMap fun r =>
         ((candidates k x.2).filter (heavy (θ x.1) x.2)).filter fun c => rank k c == r)
       (encProd encP (encCNFOver encV)) (encList (encCandidate encV)) :=
     flatMapWithInput (const (encOut := encList encUnary) _)
-      (filterWithInput (hc.comp (fst _ _)) (by polytime))
+      (filterWithInput (hc.comp (fst _ _)) (by polytime [rank]))
   exact optionGetDWithInput ((head? (encCandidate encV)
     (encL := encList (encCandidate encV))).comp hb) (const (0, []))
 

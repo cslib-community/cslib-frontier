@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Exponent
 public import Cslib.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Flattening
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Analysis.SpecialFunctions.Log.Base

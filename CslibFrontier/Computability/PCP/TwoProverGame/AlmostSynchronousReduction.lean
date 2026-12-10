@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.SchmidtReduction
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronous
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 
@@ -85,10 +86,8 @@ private theorem sum_prob_same_le_sqrt_schmidtAgreement (S : QuantumStrategy X X 
     rw [schmidtAgreement_support]
     simp only [u, mul_pow, Real.sq_sqrt (hw _ _), Fintype.sum_prod_type, w, P]
   have hright : (∑ p, v p ^ 2) = N.schmidtAgreement (fun i => d i.val) := by
-    unfold Measurement.schmidtAgreement
-    simp only [v, mul_pow, Real.sq_sqrt (hw _ _), Fintype.sum_prod_type, w, mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun i _ => sum_comm
+    sum_ring [Measurement.schmidtAgreement, v, mul_pow, Real.sq_sqrt (hw _ _),
+      Fintype.sum_prod_type, w]
   have hright_le : N.schmidtAgreement (fun i => d i.val) ≤ 1 := by
     apply N.schmidtAgreement_le_one _ (fun i => hd i.val)
     rw [← sum_spectrum_support d d (fun _ h => h), htrace]

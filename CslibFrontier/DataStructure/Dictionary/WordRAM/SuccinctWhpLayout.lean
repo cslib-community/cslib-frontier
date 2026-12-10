@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -352,12 +353,9 @@ theorem two_mul_rIndepWhp_lt_qEpochWhp {c n_max : ℕ} (hth : whpThreshold c ≤
   have hce : cEff c + 4 ≤ slabScale n_max :=
     (cEff_add_four_le_bMinWhp c).trans hbmin
   have hL_ge : 6553600 ≤ slabScale n_max := (le_bMinWhp c).trans hbmin
-  calc 2 * sMaxWhp c n_max
-      = 2 * (cEff c + 4) * slabScale n_max := by unfold sMaxWhp; ring
-    _ ≤ (slabScale n_max * slabScale n_max) * slabScale n_max :=
-        Nat.mul_le_mul_right _ (by nlinarith)
-    _ = (slabScale n_max) ^ 3 := by ring
-    _ < (slabScale n_max) ^ 18 := Nat.pow_lt_pow_right (by omega) (by decide)
+  unfold sMaxWhp qEpochWhp
+  have : 2 * ((cEff c + 4) * slabScale n_max) ≤ slabScale n_max ^ 3 := by nat_log
+  nat_log
 
 theorem globalPtrBits_pos_of_large {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     0 < globalPtrBits n_max := by
@@ -382,8 +380,8 @@ theorem large_bounds_lt_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
   have hg_pos := globalPtrBits_pos_of_large hth
   have hb_ge : 10 ≤ bWhp n_max := by unfold bWhp; omega
   have hM_ge : 1024 ≤ numBucketsWhp n_max := by
-    calc 1024 = 2 ^ 10 := by decide
-      _ ≤ 2 ^ bWhp n_max := Nat.pow_le_pow_right (by decide) hb_ge
+    unfold numBucketsWhp
+    nat_log
   have h1024L12 : 1024 * (slabScale n_max) ^ 12 ≤ n_max :=
     (Nat.mul_le_mul_right _ hM_ge).trans hML12
   have hL12_pos : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (by omega)
@@ -395,17 +393,12 @@ theorem large_bounds_lt_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
       (Nat.sub_le _ _).trans (Nat.div_le_div_left hM_ge (by decide))
     have hcb : capBackWhp n_max ≤ (slabScale n_max) ^ 12 := by
       unfold capBackWhp
-      calc 2 * (slabScale n_max) ^ 11 ≤ slabScale n_max * (slabScale n_max) ^ 11 :=
-            Nat.mul_le_mul_right _ hL2
-        _ = (slabScale n_max) ^ 12 := by ring
+      nat_log
     unfold totalLocalCoordsWhp
     omega
   have hpow3 := two_pow_three_mul_bCharWhp_le hth
   have hbc_ge : 320 ≤ bCharWhp n_max := by have := bCharWhp_ge_mul_ell hth; omega
-  have hpow_bc_lt : 2 ^ bCharWhp n_max < n_max := by
-    calc 2 ^ bCharWhp n_max < 2 ^ (3 * bCharWhp n_max) :=
-          Nat.pow_lt_pow_right (by decide) (by omega)
-      _ ≤ n_max := hpow3
+  have hpow_bc_lt : 2 ^ bCharWhp n_max < n_max := by nat_log
   have hsMax_lt : sMaxWhp c n_max < n_max :=
     (sMaxWhp_le_pow_bChar hth).trans_lt hpow_bc_lt
   have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=

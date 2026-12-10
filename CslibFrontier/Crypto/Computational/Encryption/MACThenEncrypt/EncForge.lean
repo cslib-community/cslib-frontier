@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -319,27 +320,13 @@ theorem isQueryBounded_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
     (hq : ProbOracleComp.IsQueryBounded (adv n []) q) :
     ProbOracleComp.IsQueryBounded (mteToMACForger E M ptLen tagBound adv n x) q := by
   unfold mteToMACForger
-  have hke : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-      (ProbOracleComp.sample (E.keyGen (ptLen n))) 0 :=
-    ProbOracleComp.IsQueryBounded.sample _
-  have hhandler : ∀ ke req (s : Unit), ProbOracleComp.IsQueryBounded
-      ((mteToMACHandler E n (ptLen n) (tagBound n) ke req).run s) 1 := fun ke req s => by
-    unfold mteToMACHandler
-    dsimp only [StateT.run]
-    split_ifs
-    · have htag : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-          (List.take (tagBound n) <$> ProbOracleComp.query ((), req.2)) 1 :=
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-      change ProbOracleComp.IsQueryBounded _ (1 + 0)
-      refine htag.bind fun tag => ?_
-      have hs : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-          (ProbOracleComp.sample
-            (E.encrypt (ptLen n) ke (encProd encBits encBits (req.2, tag)))) 0 :=
-        ProbOracleComp.IsQueryBounded.sample _
-      simpa [Nat.zero_add] using hs.bind fun ct => OracleComp.IsCostBounded.pure (ct, ()) 0
-    · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
-  simpa [Nat.zero_add] using hke.bind fun ke =>
+  refine ProbOracleComp.isCostBounded_sample_bind fun ke =>
     (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsCostBounded.run_interpret (hhandler ke) hq ())
+      (ProbOracleComp.IsCostBounded.run_interpret (fun req s => ?_) hq ())
+  dsimp only [mteToMACHandler, StateT.run]
+  split_ifs
+  · exact ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun tag =>
+      ProbOracleComp.isCostBounded_sample_bind fun ct => OracleComp.IsCostBounded.pure (ct, ()) 0
+  · exact OracleComp.IsCostBounded.pure _ 1
 
 end Cslib.Crypto

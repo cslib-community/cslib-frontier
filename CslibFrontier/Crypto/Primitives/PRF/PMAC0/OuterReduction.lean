@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -234,14 +235,10 @@ theorem isQueryBounded_pmac0OuterReduction (p ℓ width digestWidth outWidth : �
     {A : OracleDistinguisher} {n Q : ℕ} {aux : List Bool}
     (hQ : (A n aux).IsQueryBounded Q) :
     (pmac0OuterReduction p ℓ width digestWidth outWidth A n aux).IsQueryBounded Q := by
-  unfold pmac0OuterReduction ProbOracleComp.IsQueryBounded
-  rw [OracleComp.isCostBounded_map_iff]
-  refine ProbOracleComp.IsCostBounded.run_interpret
-    (cost := fun _ => 1) (cost' := fun _ => 1) (fun req cache => ?_) hQ []
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun req cache => ?_) hQ []
   simp only [pmac0OuterHandler, StateT.run]
   split_ifs
-  · rw [← Nat.zero_add 1]
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun ⟨digest, cache'⟩ => ?_
+  · refine ProbOracleComp.isCostBounded_sample_bind fun ⟨digest, cache'⟩ => ?_
     simp only [Functor.map_map, OracleComp.isCostBounded_map_iff]
     exact ProbOracleComp.IsQueryBounded.query ((), digest)
   · exact OracleComp.IsCostBounded.pure _ 1

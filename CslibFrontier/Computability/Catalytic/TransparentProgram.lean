@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Abel
@@ -734,15 +735,7 @@ theorem reflAdjMat_pow_two_clog_lt {n : ℕ} (hn : 1 ≤ n) (adj : Fin n → Fin
     (u v : Fin n) :
     (reflAdjMat (R := ℕ) adj ^ (2 ^ Nat.clog 2 n)) u v < 2 ^ reachBitWidth n := by
   have hLpos : 1 ≤ 2 ^ Nat.clog 2 n := Nat.one_le_pow _ _ (by decide)
-  have hLle : 2 ^ Nat.clog 2 n ≤ 2 * n := by
-    rcases eq_or_ne n 1 with rfl | hne
-    · simp
-    · have hgt : 1 < n := by omega
-      have hpos : 0 < Nat.clog 2 n := Nat.clog_pos (by decide) hgt
-      have hlt : 2 ^ (Nat.clog 2 n - 1) < n := Nat.pow_pred_clog_lt_self 2 hgt
-      have hpow : 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hpos, pow_succ']
-      omega
+  have hLle : 2 ^ Nat.clog 2 n ≤ 2 * n := by nat_log
   have hnle : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
   calc (reflAdjMat (R := ℕ) adj ^ (2 ^ Nat.clog 2 n)) u v
       ≤ n ^ (2 ^ Nat.clog 2 n - 1) := reflAdjMat_pow_le adj _ hLpos u v

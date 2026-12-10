@@ -1968,10 +1968,8 @@ private theorem initEntries_both (keys : List ℕ) (hn : 0 < keys.length) :
       rw [Function.update_of_ne h₁]; dsimp only [d]; rw [hds]
       simp only [c, Op.eval, Function.update_of_ne h₂]
       exact hz.scalars r h₁ h₂
-    · update_simp [y, d, Op.eval, hda]
-      exact hz.src
-    · update_simp [y, d, Op.eval, hda]
-      exact hz.dst
+    · update_simp [y, d, Op.eval, hda] using hz.src
+    · update_simp [y, d, Op.eval, hda] using hz.dst
     · simp only [y, d, Op.eval, hda, Function.update_self, Direction.move, ka,
         dite_eq_left (show k + 1 < 3 * n by omega)]
       exact congrArg some (Fin.ext hik.symm)

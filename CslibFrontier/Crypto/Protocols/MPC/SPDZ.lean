@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Group.TransferInstance
 
@@ -524,23 +525,18 @@ theorem sum_checkResidual_eq_neg_mul {p n T : ℕ} {alpha : ZMod p}
   have h1 :
       (∑ i : Fin n, ∑ l : Fin T, (inp i).weights l * (inp i).macShares l) =
         alpha * ∑ l : Fin T, e l * ((shares l).secret + (shares l).delta) := by
-    simp_rw [hauth.weights_eq, hauth.macShares_eq]
+    have hvalid (l : Fin T) : ∑ i : Fin n, (shares l).macShares i =
+        alpha * ((shares l).secret + (shares l).delta) := hauth.valid_shares l
     rw [Finset.sum_comm]
-    calc (∑ l : Fin T, ∑ i : Fin n, e l * (shares l).macShares i)
-        = ∑ l : Fin T, e l * (shares l).macSum :=
-            Finset.sum_congr rfl fun l _ => (Finset.mul_sum ..).symm
-      _ = alpha * ∑ l : Fin T, e l * ((shares l).secret + (shares l).delta) :=
-            (Finset.sum_congr rfl fun l _ =>
-              (congrArg (e l * ·) (hauth.valid_shares l)).trans (mul_left_comm ..)).trans
-              (Finset.mul_sum ..).symm
+    simp_rw [hauth.weights_eq, hauth.macShares_eq, ← Finset.mul_sum, hvalid]
+    sum_ring
   have h2 : (∑ i : Fin n, (inp i).keyShare *
         ∑ l : Fin T, (inp i).weights l * (((inp i).opened l).value + ((inp i).opened l).delta)) =
       alpha * ∑ l : Fin T, e l * ((opened l).value + (shares l).delta) := by
     simp_rw [hauth.weights_eq, hauth.opened_eq, hauth.delta_eq, ← Finset.sum_mul,
       hauth.sum_keyShare]
   simp only [checkResidual, Finset.sum_sub_distrib, h1, h2, linearCombAddHom_apply]
-  rw [← mul_sub, ← Finset.sum_sub_distrib, neg_mul, ← mul_neg, ← Finset.sum_neg_distrib]
-  exact congrArg (alpha * ·) (Finset.sum_congr rfl fun l _ => by ring)
+  sum_ring
 
 /-- Honest completeness of `checkResidual`: when all opened values match the true secrets, the
 parties' residuals sum to `0`. -/

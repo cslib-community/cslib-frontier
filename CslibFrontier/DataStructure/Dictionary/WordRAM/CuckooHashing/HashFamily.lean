@@ -20,6 +20,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -256,13 +257,9 @@ theorem cuckooK_le_cuckooKBound_of_lt {c_exp n_max : ℕ}
     have hbase : 1 ≤ 24 * (2 * max c_exp 1) + 8 := by omega
     have hsq : 1 ≤ (24 * (2 * max c_exp 1) + 8) ^ 2 := Nat.one_le_pow 2 _ hbase
     omega
-  have hpow_ge_2 : 2 ≤ 2 ^ (2 * doubleTabMinB c_exp) := by
-    calc 2 = 2 ^ 1 := by ring
-      _ ≤ 2 ^ (2 * doubleTabMinB c_exp) := Nat.pow_le_pow_right (by decide) (by omega)
-  have hmax_le : max n_max 2 ≤ 2 ^ (2 * doubleTabMinB c_exp) := by
-    rw [← doubleTabThreshold_eq]
-    exact max_le (le_of_lt hlt) (by rw [doubleTabThreshold_eq]; exact hpow_ge_2)
-  wram_omega [Nat.clog_le_of_le_pow hmax_le]
+  have : Nat.clog 2 (max n_max 2) ≤ 2 * doubleTabMinB c_exp := by
+    rw [doubleTabThreshold_eq] at hlt; nat_log
+  wram_omega
 
 theorem singleHashSpace_le_provableSpace_cuckooKBound (c_exp n_max : ℕ) :
     singleHashSpace c_exp n_max ≤

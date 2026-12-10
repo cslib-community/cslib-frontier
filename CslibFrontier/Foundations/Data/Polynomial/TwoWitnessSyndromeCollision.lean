@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.HankelVandermonde
 public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.NormNum.Prime
@@ -504,10 +505,7 @@ theorem twoNP_syndrome_collision_equivocation_prime {p n₀ : ℕ} [Fact p.Prime
           = (∑ a ∈ H₁, (Lagrange.basis H₁ id a).eval α₁) *
               ∑ b ∈ H₂, (Lagrange.basis H₂ id b).eval α₂ *
                 (if b = 1 ∨ b = 4 then (1 : ZMod p) else -1) := by
-            rw [Finset.sum_mul]
-            refine Finset.sum_congr rfl fun a _ => ?_
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun b _ => by rw [hdiff0 a b]; ring
+            sum_ring [hdiff0]
       _ = α₂ ^ 2 - 5 * α₂ + 5 := by
             rw [sum_eval_lagrange_basis_eq_one ⟨a₀, ha₀⟩ α₁, lagrange_diff_eval_eq_quad hp α₂,
               one_mul]

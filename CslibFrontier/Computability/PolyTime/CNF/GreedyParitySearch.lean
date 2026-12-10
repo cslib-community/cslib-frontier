@@ -267,18 +267,14 @@ abbrev encTestPairs : List (ℕ × Bool) ↪ List Bool :=
       omega
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool => step q.1.1 q.1.2) encQ encState := by
-    have hmod2m : ComputableInPolyTime
-        (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool => q.1.2.1 % (2 * q.1.1)) encQ encNat :=
-      ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
-    have hd : ComputableInPolyTime
+    have _ := ComputableInPolyTime.binary_to_unary_bounded
+      (ComputableInPolyTime.binary_div' (by polytime : ComputableInPolyTime
         (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool =>
-          if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) encQ encNat := by
-      fun_prop
-    have hdigitIdx := ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_div' hd (.const 2)) (by fun_prop) fun q =>
-      hd_le q.1.1 q.1.2.1
-    have hbit := ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.binary_mod' hd (.const 2)) (.const 1)
+          if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) encQ encNat) (.const 2))
+      (by polytime) fun q => hd_le q.1.1 q.1.2.1
+    have _ : ComputableInPolyTime (fun q : (ℕ × (ℕ × List (ℕ × Bool))) × Bool =>
+        decide ((if q.1.1 = 0 then 0 else q.1.2.1 % (2 * q.1.1)) % 2 = 1)) encQ encBool :=
+      ComputableInPolyTime.decide_eq' (encB := encNat) (by polytime) (.const 1)
     polytime [step]
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBool) (encL := encBits) (encB := encState) (encP := encUnary)

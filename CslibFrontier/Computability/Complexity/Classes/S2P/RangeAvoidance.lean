@@ -11,13 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.GetD
 
@@ -1016,35 +1012,24 @@ theorem computableInPolyTime_inRangeViaG1 {γ π : Type} {encIn : γ ↪ List Bo
         inRangeStep (C p.1.1.1) p.1.1.2 p.1.2.1 p.1.2.2 p.2)
       (encProd encPar encBits) encBits := by
     let encS := encProd encPar encBits
-    unfold inRangeStep
-    have hggm := computableInPolyTime_ggmEval (encIn := encS) (encP := encP) (C := C)
+    have _ := computableInPolyTime_ggmEval (encIn := encS) (encP := encP) (C := C)
       (par := fun p : ((π × ℕ) × (List Bool × List Bool)) × List Bool => p.1.1.1)
       (N := fun p => p.1.1.2) (seed := fun p => p.1.2.1)
       (path := fun p => p.1.2.2 ++ (List.replicate (p.2.length + 1) false ++
         List.replicate (p.1.1.2 - 1 - p.2.length) true) ++
         (p.2 ++ [false] ++ List.replicate (p.1.1.2 - 1 - p.2.length) false))
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hC
-    have hbit : ComputableInPolyTime
-        (fun p : ((π × ℕ) × (List Bool × List Bool)) × List Bool =>
-          (ggmEval (C p.1.1.1) p.1.1.2 p.1.2.1
-            (p.1.2.2 ++ (List.replicate (p.2.length + 1) false ++
-              List.replicate (p.1.1.2 - 1 - p.2.length) true) ++
-              (p.2 ++ [false] ++ List.replicate (p.1.1.2 - 1 - p.2.length) false))).getD 0 false)
-        encS encBool := by fun_prop
-    have hsingle : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    exact ComputableInPolyTime.bitsAppend (by fun_prop) (hsingle.comp (by fun_prop))
+      (by polytime) (by polytime) (by polytime) (by polytime) hC
+    polytime [inRangeStep]
   have hloop : ComputableInPolyTime
       (fun a => (inRangeStep (C (par a)) (N a) (r₁ a) (y a))^[N a] []) encIn encBits := by
     refine ComputableInPolyTime.iterateWith (encPar := encPar) (encState := encBits)
       (par := fun a => ((par a, N a), (r₁ a, y a))) (count := N) (init := fun _ => [])
       (step := fun q p => inRangeStep (C q.1.1) q.1.2 q.2.1 q.2.2 p)
-      ((hpar.prod hN).prod (hr₁.prod hy)) hN (by fun_prop) hstep hN.polyBounded fun a i hi => ?_
+      (by polytime) hN (by polytime) hstep hN.polyBounded fun a i hi => ?_
     rw [encBits_apply, length_inRangeStep_iterate]
     exact hi
-  unfold inRangeViaG1
-  have hcl := computableInPolyTime_clampOut (encIn := encIn) hpar hN hloop hC
-  exact hcl.decide_eq' hy
+  have _ := computableInPolyTime_clampOut (encIn := encIn) hpar hN hloop hC
+  polytime [inRangeViaG1]
 
 /-- Polynomial-time computability of `lexFirstNonImage`, parametric in any polynomial-time map `C`.
 -/
@@ -1063,29 +1048,19 @@ theorem computableInPolyTime_lexFirstNonImage {γ π : Type} {encIn : γ ↪ Lis
         lexFirstStep (C p.1.1.1) p.1.1.2 p.1.2 p.2)
       (encProd encPar encBits) encBits := by
     let encS := encProd encPar encBits
-    unfold lexFirstStep
-    have hggm := computableInPolyTime_ggmEval (encIn := encS) (encP := encP) (C := C)
+    have _ := computableInPolyTime_ggmEval (encIn := encS) (encP := encP) (C := C)
       (par := fun p : ((π × ℕ) × List Bool) × List Bool => p.1.1.1)
       (N := fun p => p.1.1.2) (seed := fun p => p.1.2)
       (path := fun p => (List.replicate (p.2.length + 1) false ++
         List.replicate (2 * p.1.1.2 - 1 - p.2.length) true) ++
         (p.2 ++ [false] ++ List.replicate (2 * p.1.1.2 - 1 - p.2.length) false))
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hC
-    have hbit : ComputableInPolyTime
-        (fun p : ((π × ℕ) × List Bool) × List Bool =>
-          (ggmEval (C p.1.1.1) p.1.1.2 p.1.2
-            ((List.replicate (p.2.length + 1) false ++
-              List.replicate (2 * p.1.1.2 - 1 - p.2.length) true) ++
-              (p.2 ++ [false] ++ List.replicate (2 * p.1.1.2 - 1 - p.2.length) false))).getD 0
-            false) encS encBool := by fun_prop
-    have hsingle : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    exact ComputableInPolyTime.bitsAppend (by fun_prop) (hsingle.comp (by fun_prop))
+      (by polytime) (by polytime) (by polytime) (by polytime) hC
+    polytime [lexFirstStep]
   unfold lexFirstNonImage
   refine ComputableInPolyTime.iterateWith (encPar := encPar) (encState := encBits)
     (par := fun a => ((par a, N a), r₂ a)) (count := fun a => 2 * N a) (init := fun _ => [])
     (step := fun q acc => lexFirstStep (C q.1.1) q.1.2 q.2 acc)
-    ((hpar.prod hN).prod hr₂) (by fun_prop) (by fun_prop) hstep
+    (by polytime) (by polytime) (by polytime) hstep
     ((PolyBounded.const 2).mul hN.polyBounded) fun a i hi => ?_
   rw [encBits_apply, length_lexFirstStep_iterate]
   exact hi
@@ -1101,35 +1076,25 @@ theorem computableInPolyTime_leafBit1 {γ π : Type} {encIn : γ ↪ List Bool}
     (hC : ComputableInPolyTime (fun p : π × List Bool => C p.1 p.2)
       (encProd encP encBits) encBits) :
     ComputableInPolyTime (fun a => leafBit1 (C (par a)) (N a) (j a) (De a)) encIn encBool := by
-  have hcl := computableInPolyTime_clampOut (encIn := encIn) (encP := encP) (C := C)
-    hpar hN (by fun_prop : ComputableInPolyTime (fun a => (j a).drop (3 * N a)) encIn encBits) hC
-  have hev0 := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
+  have _ := computableInPolyTime_clampOut (encIn := encIn) (encP := encP) (C := C)
+    hpar hN (by polytime : ComputableInPolyTime (fun a => (j a).drop (3 * N a)) encIn encBits) hC
+  have _ := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
     hpar hN hDe
     (node := fun a =>
       let r := (((j a).drop (2 * N a)).take (N a)).count true
       (j a).take (2 * N a) ++
         (List.replicate (N a - (r - 1)) false ++ List.replicate (r - 1) true) ++
         ((j a).drop (3 * N a)).take (N a - r) ++ [false] ++ List.replicate (r - 1) false)
-    (by fun_prop) hC
-  have hev1 := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
+    (by polytime) hC
+  have _ := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
     hpar hN hDe
     (node := fun a =>
       let r := (((j a).drop (2 * N a)).take (N a)).count true
       (j a).take (2 * N a) ++
         (List.replicate (N a - (r - 1)) false ++ List.replicate (r - 1) true) ++
         ((j a).drop (3 * N a)).take (N a - r) ++ [true] ++ List.replicate (r - 1) false)
-    (by fun_prop) hC
-  have hb0 := ((ComputableInPolyTime.optionGetD encBits).comp
-    (hev0.prod (ComputableInPolyTime.const []))).bitsGetDWithInput (ComputableInPolyTime.const 0)
-    false
-  have hb1 := ((ComputableInPolyTime.optionGetD encBits).comp
-    (hev1.prod (ComputableInPolyTime.const []))).bitsGetDWithInput (ComputableInPolyTime.const 0)
-    false
-  have hval : ComputableInPolyTime (fun a => !validLeaf1 (N a) (j a)) encIn encBool := by
-    unfold validLeaf1; fun_prop
-  unfold leafBit1
-  exact ComputableInPolyTime.ite' hval (ComputableInPolyTime.const false)
-    (ComputableInPolyTime.ite' (by fun_prop) (hcl.decide_eq' (by fun_prop)) (hb0.bool_or' hb1))
+    (by polytime) hC
+  polytime [leafBit1, validLeaf1]
 
 /-- Polynomial-time computability of `leafBit2`, parametric in any polynomial-time map `C`. -/
 theorem computableInPolyTime_leafBit2 {γ π : Type} {encIn : γ ↪ List Bool}
@@ -1144,35 +1109,24 @@ theorem computableInPolyTime_leafBit2 {γ π : Type} {encIn : γ ↪ List Bool}
       (encProd encP encBits) encBits) :
     ComputableInPolyTime
       (fun a => leafBit2 (C (par a)) (N a) (r₁ a) (j a) (De a)) encIn encBool := by
-  have hinR := computableInPolyTime_inRangeViaG1 (encIn := encIn) (encP := encP) (C := C)
-    hpar hN hr₁ (by fun_prop : ComputableInPolyTime (fun a => (j a).drop (2 * N a)) encIn encBits)
+  have _ := computableInPolyTime_inRangeViaG1 (encIn := encIn) (encP := encP) (C := C)
+    hpar hN hr₁ (by polytime : ComputableInPolyTime (fun a => (j a).drop (2 * N a)) encIn encBits)
     hC
-  have hev0 := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
+  have _ := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
     hpar hN hDe
     (node := fun a =>
       let r := ((j a).take (2 * N a)).count true
       (List.replicate (2 * N a - (r - 1)) false ++ List.replicate (r - 1) true) ++
         ((j a).drop (2 * N a)).take (2 * N a - r) ++ [false] ++ List.replicate (r - 1) false)
-    (by fun_prop) hC
-  have hev1 := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
+    (by polytime) hC
+  have _ := computableInPolyTime_evalDesc (encIn := encIn) (encP := encP) (C := C)
     hpar hN hDe
     (node := fun a =>
       let r := ((j a).take (2 * N a)).count true
       (List.replicate (2 * N a - (r - 1)) false ++ List.replicate (r - 1) true) ++
         ((j a).drop (2 * N a)).take (2 * N a - r) ++ [true] ++ List.replicate (r - 1) false)
-    (by fun_prop) hC
-  have hb0 := ((ComputableInPolyTime.optionGetD encBits).comp
-    (hev0.prod (ComputableInPolyTime.const []))).bitsGetDWithInput (ComputableInPolyTime.const 0)
-    false
-  have hb1 := ((ComputableInPolyTime.optionGetD encBits).comp
-    (hev1.prod (ComputableInPolyTime.const []))).bitsGetDWithInput (ComputableInPolyTime.const 0)
-    false
-  have hval : ComputableInPolyTime (fun a => !validLeaf2 (N a) (j a)) encIn encBool := by
-    unfold validLeaf2; fun_prop
-  unfold leafBit2
-  exact ComputableInPolyTime.ite' hval (ComputableInPolyTime.const false)
-    (ComputableInPolyTime.ite' (by fun_prop) (ComputableInPolyTime.bool_not.comp hinR)
-      (hb0.bool_or' hb1))
+    (by polytime) hC
+  polytime [leafBit2, validLeaf2]
 
 /-- **Polynomial-time computability of `avoidSelectBits`**, parametric in any polynomial-time
 map `C : π → List Bool → List Bool`. -/
@@ -1187,24 +1141,8 @@ theorem computableInPolyTime_avoidSelectBits {γ π : Type} {encIn : γ ↪ List
       (encProd encP encBits) encBits) :
     ComputableInPolyTime (fun a => avoidSelectBits (C (par a)) (N a) (wY a) (wN a))
       encIn encBits := by
-  have hL : ComputableInPolyTime (fun a => descBitLen (N a) (4 * N a)) encIn encUnary := by
-    unfold descBitLen; fun_prop
-  have hDY1 : ComputableInPolyTime
-      (fun a => decodeDesc (N a) (4 * N a) ((wY a).take (descBitLen (N a) (4 * N a))))
-      encIn encHistreeDesc := by fun_prop
-  have hDY2 : ComputableInPolyTime
-      (fun a => decodeDesc (N a) (4 * N a) ((wY a).drop (descBitLen (N a) (4 * N a))))
-      encIn encHistreeDesc := by fun_prop
-  have hDN1 : ComputableInPolyTime
-      (fun a => decodeDesc (N a) (4 * N a) ((wN a).take (descBitLen (N a) (4 * N a))))
-      encIn encHistreeDesc := by fun_prop
-  have hDN2 : ComputableInPolyTime
-      (fun a => decodeDesc (N a) (4 * N a) ((wN a).drop (descBitLen (N a) (4 * N a))))
-      encIn encHistreeDesc := by fun_prop
-  have hC1 : ComputableInPolyTime (fun p : (π × ℕ) × List Bool => C p.1.1 p.2)
-      (encProd (encProd encP encUnary) encBits) encBits :=
-    hC.comp ((by fun_prop : ComputableInPolyTime (fun p : (π × ℕ) × List Bool => p.1.1)
-      (encProd (encProd encP encUnary) encBits) encP).prod (by fun_prop))
+  have _ : ComputableInPolyTime (fun a => descBitLen (N a) (4 * N a)) encIn encUnary := by
+    polytime [descBitLen]
   have hres1 : ComputableInPolyTime
       (fun p : (π × ℕ) × (List Bool × (List Bool × (List Bool × HistreeDesc))) =>
         res1 (C p.1.1) p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
@@ -1212,26 +1150,19 @@ theorem computableInPolyTime_avoidSelectBits {γ π : Type} {encIn : γ ↪ List
         (encProd encBits (encProd encBits (encProd encBits encHistreeDesc)))) encBool := by
     let encR1 := encProd (encProd encP encUnary)
       (encProd encBits (encProd encBits (encProd encBits encHistreeDesc)))
-    have htb := computableInPolyTime_leafBit1 (encIn := encR1) (encP := encP) (C := C)
+    have _ := computableInPolyTime_leafBit1 (encIn := encR1) (encP := encP) (C := C)
       (par := fun p : (π × ℕ) × (List Bool × (List Bool × (List Bool × HistreeDesc))) => p.1.1)
       (N := fun p => p.1.2) (j := fun p => p.2.1) (De := fun p => p.2.2.2.2)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hC
-    unfold res1 resolveBitLeaf
-    exact ComputableInPolyTime.ite' (by fun_prop) (ComputableInPolyTime.const false)
-      (ComputableInPolyTime.ite' (by fun_prop) (ComputableInPolyTime.const true) (by fun_prop))
+      (by polytime) (by polytime) (by polytime) (by polytime) hC
+    polytime [res1, resolveBitLeaf]
   let D1Fn : γ → HistreeDesc := fun a =>
     selectDesc (C (par a)) (N a) (4 * N a) (res1 (C (par a)) (N a))
       (decodeDesc (N a) (4 * N a) ((wY a).take (descBitLen (N a) (4 * N a))))
       (decodeDesc (N a) (4 * N a) ((wN a).take (descBitLen (N a) (4 * N a))))
-  have hD1 : ComputableInPolyTime D1Fn encIn encHistreeDesc :=
+  have _ : ComputableInPolyTime D1Fn encIn encHistreeDesc :=
     computableInPolyTime_selectDesc (encIn := encIn) (C := fun (q : π × ℕ) => C q.1)
       (resolveLeaf := fun (q : π × ℕ) => res1 (C q.1) q.2)
-      (hpar.prod hN) hN (by fun_prop) hDY1 hDN1 hC1 hres1
-  have hC2 : ComputableInPolyTime (fun p : ((π × ℕ) × List Bool) × List Bool => C p.1.1.1 p.2)
-      (encProd (encProd (encProd encP encUnary) encBits) encBits) encBits :=
-    hC.comp ((by fun_prop : ComputableInPolyTime
-      (fun p : ((π × ℕ) × List Bool) × List Bool => p.1.1.1)
-      (encProd (encProd (encProd encP encUnary) encBits) encBits) encP).prod (by fun_prop))
+      (hpar.prod hN) hN (by polytime) (by polytime) (by polytime) (by polytime) hres1
   have hres2 : ComputableInPolyTime
       (fun p : ((π × ℕ) × List Bool) × (List Bool × (List Bool × (List Bool × HistreeDesc))) =>
         res2 (C p.1.1.1) p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
@@ -1239,34 +1170,30 @@ theorem computableInPolyTime_avoidSelectBits {γ π : Type} {encIn : γ ↪ List
         (encProd encBits (encProd encBits (encProd encBits encHistreeDesc)))) encBool := by
     let encR2 := encProd (encProd (encProd encP encUnary) encBits)
       (encProd encBits (encProd encBits (encProd encBits encHistreeDesc)))
-    have htb := computableInPolyTime_leafBit2 (encIn := encR2) (encP := encP) (C := C)
+    have _ := computableInPolyTime_leafBit2 (encIn := encR2) (encP := encP) (C := C)
       (par := fun p : ((π × ℕ) × List Bool) ×
           (List Bool × (List Bool × (List Bool × HistreeDesc))) => p.1.1.1)
       (N := fun p => p.1.1.2) (r₁ := fun p => p.1.2) (j := fun p => p.2.1)
       (De := fun p => p.2.2.2.2)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hC
-    unfold res2 resolveBitLeaf
-    exact ComputableInPolyTime.ite' (by fun_prop) (ComputableInPolyTime.const false)
-      (ComputableInPolyTime.ite' (by fun_prop) (ComputableInPolyTime.const true) (by fun_prop))
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) hC
+    polytime [res2, resolveBitLeaf]
   let D2Fn : γ → HistreeDesc := fun a =>
     selectDesc (C (par a)) (N a) (4 * N a) (res2 (C (par a)) (N a) (D1Fn a).rootSeed)
       (decodeDesc (N a) (4 * N a) ((wY a).drop (descBitLen (N a) (4 * N a))))
       (decodeDesc (N a) (4 * N a) ((wN a).drop (descBitLen (N a) (4 * N a))))
-  have hD2 : ComputableInPolyTime D2Fn encIn encHistreeDesc :=
+  have _ : ComputableInPolyTime D2Fn encIn encHistreeDesc :=
     computableInPolyTime_selectDesc (encIn := encIn)
       (C := fun (q : (π × ℕ) × List Bool) => C q.1.1)
       (resolveLeaf := fun (q : (π × ℕ) × List Bool) => res2 (C q.1.1) q.1.2 q.2)
-      ((hpar.prod hN).prod (by fun_prop)) hN (by fun_prop) hDY2 hDN2 hC2 hres2
-  have hlex : ComputableInPolyTime
-      (fun a => lexFirstNonImage (C (par a)) (N a) (D2Fn a).rootSeed) encIn encBits :=
-    computableInPolyTime_lexFirstNonImage (encIn := encIn) hpar hN (by fun_prop) hC
-  exact ComputableInPolyTime.ite' (by fun_prop : ComputableInPolyTime
-      (fun a => (D1Fn a).isFailed) encIn encBool)
-    (by fun_prop : ComputableInPolyTime (fun a => (D1Fn a).vL ++ (D1Fn a).vR) encIn encBits)
-    (ComputableInPolyTime.ite' (by fun_prop : ComputableInPolyTime
-        (fun a => (D2Fn a).isFailed) encIn encBool)
-      (by fun_prop : ComputableInPolyTime (fun a => (D2Fn a).vL ++ (D2Fn a).vR) encIn encBits)
-      hlex)
+      ((hpar.prod hN).prod (by polytime)) hN (by polytime) (by polytime) (by polytime)
+      (by polytime) hres2
+  have _ := computableInPolyTime_lexFirstNonImage (encIn := encIn) hpar hN
+    (r₂ := fun a => (D2Fn a).rootSeed) (by polytime) hC
+  exact (by polytime : ComputableInPolyTime (fun a =>
+    if (D1Fn a).isFailed then (D1Fn a).vL ++ (D1Fn a).vR
+    else if (D2Fn a).isFailed then (D2Fn a).vL ++ (D2Fn a).vR
+    else lexFirstNonImage (C (par a)) (N a) (D2Fn a).rootSeed) encIn encBits).of_enc_eq fun _ => by
+      unfold avoidSelectBits avoidSelect; rfl
 
 /-- Single-valued `FS₂P` Range-Avoidance selector for multi-output De Morgan circuits
 (`CircuitCode` with `2 * N` output wires) [Li2024]. -/

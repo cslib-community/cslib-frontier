@@ -347,14 +347,12 @@ private theorem manacherBody_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs
     · rw [hzmem]
       ram_keep hx.input_holds
     · rw [hzmem]
-      update_simp
-      exact hx.hdr_eq
+      update_simp using hx.hdr_eq
     · rw [hzmem]
       by_cases hjc : j = x.regs regc
       · subst hjc
         simp
-      · update_simp
-        exact hx.rad_holds j (by omega)
+      · update_simp using hx.rad_holds j (by omega)
   wram_exec * [manacherBody, readAt, writeAt, hmirror_idx, hrad_m]
   · have hrad_c : radius xs (x.regs regc) = radius xs (2 * x.regs regC - x.regs regc) := by omega
     refine ⟨hinv (by wram_simp) (by wram_simp [Nat.le_of_lt hCc]) (by wram_simp [hx.R_eq])

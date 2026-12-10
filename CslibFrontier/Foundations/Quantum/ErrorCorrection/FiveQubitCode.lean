@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.QuantumSingleton
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.EastinKnill
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
@@ -373,11 +374,7 @@ private theorem liftOp_eq_sum_hermPauliN {n : ℕ} (S : Finset (Fin n))
             (∑ w : S → Fin 2, ∑ w' : S → Fin 2, subPauli S α w w' * A w' w) * subPauli S α u v =
         ∑ w : S → Fin 2, ∑ w' : S → Fin 2, A w' w *
           ∑ α : S → Fin 2 × Fin 2, subPauli S α w w' * subPauli S α u v := by
-      simp only [Finset.sum_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun w _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun w' _ => Finset.sum_congr rfl fun α _ => by ring
+      sum_ring
     rw [hswap]
     have hinner : ∀ w w' : S → Fin 2,
         ∑ α : S → Fin 2 × Fin 2, subPauli S α w w' * subPauli S α u v =

@@ -14,22 +14,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Tape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Window
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Interval counts in polynomial time
@@ -158,6 +149,15 @@ private theorem inputAt' {word : α → List Bool} {pos : α → ℕ}
 
 end Rules
 
+attribute [local fun_prop] localCfg_state localCfg_inputPos localCfg_workTapes
+  localCfg_workTapePos localCfg_track inputAt'
+
+@[local fun_prop]
+private theorem intBin_natCast_unary' {α : Type} {input : α ↪ List Bool} {f : α → ℕ}
+    (hf : ComputableInPolyTime f input encUnary) :
+    ComputableInPolyTime (fun a => (f a : ℤ)) input encIntBin :=
+  intBin_natCast_unary.comp hf
+
 /-! ### One coin step -/
 
 variable (machine : MultiTapePTM k Bool State)
@@ -180,47 +180,27 @@ private def applyAction (a : Action k Bool State) (p : (List Bool × LocalCfg k 
 private theorem computableInPolyTime_applyAction (a : Action k Bool State) :
     ComputableInPolyTime (applyAction (State := State) a)
       (encProd (encProd encBits encLocalCfg) encBool) encLocalCfg := by
-  have hcfg := (fst (encProd encBits (encLocalCfg (k := k) (State := State))) encBool).snd'
-  have hword := (fst (encProd encBits (encLocalCfg (k := k) (State := State))) encBool).fst'
-  have h1 : ComputableInPolyTime (fun p : (List Bool × LocalCfg k State) × Bool => p.1.1.length)
-      (encProd (encProd encBits encLocalCfg) encBool) encUnary := length_bits.comp hword
-  have h2 : ComputableInPolyTime (fun p : (List Bool × LocalCfg k State) × Bool => p.1.2.inputPos)
-      (encProd (encProd encBits encLocalCfg) encBool) encUnary := localCfg_inputPos.comp hcfg
-  have h3 := (MultiTapeTM.ComputableInPolyTime.moveInputPosNat a.inputTape).comp (h1.prod h2)
-  have h4 : ComputableInPolyTime
-      (fun p : (List Bool × LocalCfg k State) × Bool => fun h => (p.1.2.workTapes h).step
-        (a.workTapes h)) (encProd (encProd encBits encLocalCfg) encBool)
-        (encPi (encBiTape encBool)) :=
-    pi fun h => biTape_step (a.workTapes h) ((pi_apply _ h).comp (localCfg_workTapes.comp hcfg))
-  have h5 : ComputableInPolyTime
-      (fun p : (List Bool × LocalCfg k State) × Bool => fun h => p.1.2.workTapePos h +
-        ((a.workTapes h).2 : ℤ)) (encProd (encProd encBits encLocalCfg) encBool)
-        (encPi encIntBin) :=
-    pi fun h => intBin_add' ((pi_apply _ h).comp (localCfg_workTapePos.comp hcfg)) (const _)
-  have h6 : ComputableInPolyTime
-      (fun p : (List Bool × LocalCfg k State) × Bool => p.1.2.track.append a.output)
-      (encProd (encProd encBits encLocalCfg) encBool) (encFinite OutputSummary) :=
-    (of_finite fun t : OutputSummary => t.append a.output).comp (localCfg_track.comp hcfg)
-  exact localCfg_mk (const a.state) h3 h4 h5 h6
+  have hcfg : ComputableInPolyTime
+      (fun p : (List Bool × LocalCfg k State) × Bool => p.1.2)
+      (encProd (encProd encBits encLocalCfg) encBool) encLocalCfg := by polytime
+  have hpos : ComputableInPolyTime
+      (fun p : (List Bool × LocalCfg k State) × Bool => (p.1.1.length, p.1.2.inputPos))
+      (encProd (encProd encBits encLocalCfg) encBool) (encProd encUnary encUnary) := by polytime
+  exact localCfg_mk (const a.state)
+    ((MultiTapeTM.ComputableInPolyTime.moveInputPosNat a.inputTape).comp hpos)
+    (pi fun h => biTape_step (a.workTapes h) ((pi_apply _ h).comp (localCfg_workTapes.comp hcfg)))
+    (pi fun h => intBin_add' ((pi_apply _ h).comp (localCfg_workTapePos.comp hcfg)) (const _))
+    ((of_finite fun t : OutputSummary => t.append a.output).comp (localCfg_track.comp hcfg))
 
 /-- The key of a coin step is polynomial-time. -/
 private theorem computableInPolyTime_stepKey :
     ComputableInPolyTime (stepKey (k := k) (State := State))
       (encProd (encProd encBits encLocalCfg) encBool) (encFinite _) := by
-  have hcfg := (fst (encProd encBits (encLocalCfg (k := k) (State := State))) encBool).snd'
-  have hword := (fst (encProd encBits (encLocalCfg (k := k) (State := State))) encBool).fst'
-  have hbit := snd (encProd encBits (encLocalCfg (k := k) (State := State))) encBool
-  have hheads : ComputableInPolyTime
-      (fun p : (List Bool × LocalCfg k State) × Bool => fun h => (p.1.2.workTapes h).head)
-      (encProd (encProd encBits encLocalCfg) encBool) (encPi (encSilentOption encBool)) :=
-    pi fun h => (biTape_head encBool).comp ((pi_apply _ h).comp (localCfg_workTapes.comp hcfg))
-  have hheads' : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : (List Bool × LocalCfg k State) × Bool => fun h => (p.1.2.workTapes h).head)
       (encProd (encProd encBits encLocalCfg) encBool) (encFinite (Fin k → Option Bool)) :=
-    (of_finite id).comp hheads
-  have hsym := inputAt' hword (localCfg_inputPos.comp hcfg)
-  have hall := (localCfg_state.comp hcfg).prod (hsym.prod (hheads'.prod hbit))
-  exact (of_finite id).comp hall
+    (of_finite id).comp (pi fun h => (biTape_head encBool).comp (by polytime))
+  exact (of_finite id).comp (by polytime)
 
 /-- **One coin step is polynomial-time.** -/
 private theorem computableInPolyTime_localCoinStep :
@@ -357,20 +337,12 @@ theorem computableInPolyTime_localRun {α : Type} {enc : α ↪ List Bool}
     (hstart : ComputableInPolyTime start enc encLocalCfg) :
     ComputableInPolyTime (fun a => machine.localRun (input a) (coins a) (start a)) enc
       encLocalCfg := by
-  have hfst := fst (encProd enc (encLocalCfg (k := k) (State := State))) encBool
-  have hg : ComputableInPolyTime (fun p : (α × LocalCfg k State) × Bool =>
-      ((input p.1.1, p.1.2), p.2)) (encProd (encProd enc encLocalCfg) encBool)
-      (encProd (encProd encBits encLocalCfg) encBool) :=
-    ((hinput.comp hfst.fst').prod hfst.snd').prod (snd _ _)
-  have hstep : ComputableInPolyTime (fun p : (α × LocalCfg k State) × Bool =>
-      machine.localCoinStep (input p.1.1) p.1.2 p.2) (encProd (encProd enc encLocalCfg) encBool)
-      encLocalCfg := by
-    simpa only [Function.comp_def] using (computableInPolyTime_localCoinStep machine).comp hg
-  have h := foldlWithInput_of_bounded_growth (encA := encBool) (encL := encBits)
+  have _ := computableInPolyTime_localCoinStep machine
+  exact foldlWithInput_of_bounded_growth (encA := encBool) (encL := encBits)
     (list := coins) (step := fun a => machine.localCoinStep (input a))
-    hstart ⟨hcoins, hstep, inferInstance, inferInstance⟩ (growth := fun _ => stepGrowth k State)
+    hstart ⟨hcoins, by polytime, inferInstance, inferInstance⟩
+    (growth := fun _ => stepGrowth k State)
     ⟨.const _, fun a l bit _ => length_encLocalCfg_localCoinStep_le machine (input a) l bit⟩
-  exact h
 
 /-! ### Tapes of windows, reads and head coordinates -/
 
@@ -383,6 +355,7 @@ private theorem ofList_eq_foldl (l : List (Option Bool)) :
   rw [StackTape.ofList, List.foldl_reverse]
 
 /-- Loading a computed list of cells onto a stack tape. -/
+@[local fun_prop]
 private theorem stackTape_ofList {cells : α → List (Option Bool)}
     (hcells : ComputableInPolyTime cells input (encList (encSilentOption encBool))) :
     ComputableInPolyTime (fun a => StackTape.ofList (cells a)) input (encStackTape encBool) := by
@@ -409,22 +382,9 @@ private theorem biTape_ofCells {cells : α → List (Option Bool)} {pos : α →
     (hcells : ComputableInPolyTime cells input (encList (encSilentOption encBool)))
     (hpos : ComputableInPolyTime pos input encUnary) :
     ComputableInPolyTime (fun a => BiTape.ofCells (cells a) (pos a)) input (encBiTape encBool) := by
-  have hcells' := hcells.comp (fst input encUnary)
-  have hleft : ComputableInPolyTime
-      (fun a => (List.range (pos a)).map fun i => (cells a).getD (pos a - 1 - i) none) input
-      (encList (encSilentOption encBool)) :=
-    mapWithInput (unary_range' hpos) (listGetDWithInput hcells'
-      (unary_sub' (unary_sub' (hpos.comp (fst input encUnary)) (const 1)) (snd _ _)) none)
-  have hright : ComputableInPolyTime
-      (fun a => (List.range ((cells a).length - (pos a + 1))).map fun i =>
-        (cells a).getD (pos a + 1 + i) none) input (encList (encSilentOption encBool)) :=
-    mapWithInput (unary_range' (unary_sub' ((length_list _).comp hcells)
-      (unary_add' hpos (const 1))))
-      (listGetDWithInput hcells' (unary_add' (unary_add' (hpos.comp (fst input encUnary))
-        (const 1)) (snd _ _)) none)
-  have h := biTape_mk (listGetDWithInput hcells hpos none) (stackTape_ofList hleft)
-    (stackTape_ofList hright)
-  simpa only [BiTape.ofCells, drop_eq_map_range] using h
+  simpa only [BiTape.ofCells, drop_eq_map_range] using
+    biTape_mk (listGetDWithInput hcells hpos none)
+      (stackTape_ofList (by polytime)) (stackTape_ofList (by polytime))
 
 private theorem getD_none_eq_join (l : List (Option Bool)) (n : ℕ) :
     l.getD n none = l[n]?.join := by
@@ -447,26 +407,24 @@ private theorem read_eq (t : BiTape Bool) (z : ℤ) :
     simp [BiTape.read, StackTape.read_eq_getElem?]
 
 /-- **Reading a computed tape at a computed displacement.** -/
+@[local fun_prop]
 private theorem biTape_read {tape : α → BiTape Bool} {z : α → ℤ}
     (htape : ComputableInPolyTime tape input (encBiTape encBool))
     (hz : ComputableInPolyTime z input encIntBin) :
     ComputableInPolyTime (fun a => (tape a).read (z a)) input (encSilentOption encBool) := by
   simp only [read_eq]
-  refine ite_decide (by fun_prop) ((biTape_head _).comp htape)
-    (ite_decide (by fun_prop) ?_ ?_)
-  · exact listGetD_binary none ((stackTape_toList _).comp ((biTape_left _).comp htape))
-      (binary_sub' (by fun_prop) (const 1))
-  · exact listGetD_binary none ((stackTape_toList _).comp ((biTape_right _).comp htape))
-      (binary_sub' (by fun_prop) (const 1))
+  exact ite_decide (by polytime) ((biTape_head _).comp htape)
+    (ite_decide (by polytime)
+      (listGetD_binary none ((stackTape_toList _).comp ((biTape_left _).comp htape)) (by polytime))
+      (listGetD_binary none
+        ((stackTape_toList _).comp ((biTape_right _).comp htape)) (by polytime)))
 
 /-- The coordinate of a head of computed storage. -/
 private theorem localCfg_headCoord {l : α → LocalCfg k State}
     (hl : ComputableInPolyTime l input encLocalCfg) (head : Option (Fin k)) :
     ComputableInPolyTime (fun a => (l a).headCoord head) input encIntBin := by
   cases head with
-  | none =>
-    have := localCfg_inputPos.comp hl
-    fun_prop [LocalCfg.headCoord]
+  | none => polytime [LocalCfg.headCoord]
   | some h => exact (pi_apply _ h).comp (localCfg_workTapePos.comp hl)
 
 /-- The window cells of computed storage. -/
@@ -475,12 +433,7 @@ private theorem localCfg_windowCellsAt {b : α → ℕ} {j : α → ℤ} {l : α
     (hl : ComputableInPolyTime l input encLocalCfg) (h : Fin k) :
     ComputableInPolyTime (fun a => (l a).windowCellsAt (b a) (j a) h) input
       (encList (encSilentOption encBool)) := by
-  have hfst := fst input encUnary
-  have hwpos : ComputableInPolyTime (fun p : α × ℕ => (l p.1).workTapePos h)
-      (encProd input encUnary) encIntBin :=
-    (pi_apply _ h).comp (localCfg_workTapePos.comp (hl.comp hfst))
-  exact mapWithInput (unary_range' (unary_mul' (const 3) hb))
-    (biTape_read ((pi_apply _ h).comp (localCfg_workTapes.comp (hl.comp hfst))) (by fun_prop))
+  polytime [LocalCfg.windowCellsAt]
 
 /-- The stored input position of a coordinate. -/
 private theorem val_inputPosOfCoord (x : List Bool) (p : ℤ) :
@@ -510,7 +463,7 @@ private theorem inputPosOfCoord' {word : α → List Bool} {p : α → ℤ}
     (hp : ComputableInPolyTime p input encIntBin) :
     ComputableInPolyTime (fun a => (inputPosOfCoord (word a) (p a)).val) input encUnary := by
   simp only [val_inputPosOfCoord]
-  fun_prop
+  polytime
 
 end Window
 

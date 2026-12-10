@@ -576,35 +576,51 @@ private theorem dhkem_eq_key_of_mem_support_select {w : List Bool} {e : DHKEMSim
   · exact hpure h
   · exact hmap h
 
+/-- Query context for `simWordHandler`, bundling the Gap-CDH challenge instance, oracle operation,
+query word, and current query table (omitting the unused challenge-key word). -/
+private structure SimCall (F : DecodablePrimeOrderGroupFamily) where
+  /-- Gap-CDH challenge instance providing security parameter, group parameters, and `c⋆`. -/
+  input : GapCDHInput F.toPrimeOrderGroupFamily
+  /-- Oracle operation tag (`hash` or `decaps`). -/
+  op : DHKEMOp
+  /-- Encoded group-element argument of the oracle query. -/
+  arg : List Bool
+  /-- Recorded hash and decapsulation query entries so far. -/
+  table : List DHKEMSimEntry
+
+/-- Purely private right-nested `encProd` layout of `SimCall G`:
+`(input, (op, (arg, table)))` encoded with `encGapCDHInput`, `encFinEnum DHKEMOp`, `encBits`,
+and `encList encDHKEMSimEntry`. -/
+private enc_structure encSimCall (G : DecodablePrimeOrderGroupFamily) : SimCall G where
+  input : (encGapCDHInput G.toPrimeOrderGroupFamily), op : (encFinEnum DHKEMOp),
+  arg : encBits, table : (encList encDHKEMSimEntry)
+
 private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsOraclePPTOn
-      (encHandlerCall (encProd (encGapCDHInput F.toPrimeOrderGroupFamily) encBits)
-        (encFinEnum DHKEMOp) (encList encDHKEMSimEntry))
-      (encProd encBits (encList encDHKEMSimEntry))
-      (fun call => F.simWordHandler keyLen call.1.1.secParam
-        call.1.1.groupParameters call.1.1.leftPublic call.2.1 call.2.2) := by
-  let ECall := encHandlerCall (encProd (encGapCDHInput F.toPrimeOrderGroupFamily) encBits)
-    (encFinEnum DHKEMOp) (encList encDHKEMSimEntry)
-  have hhashLookup := isOraclePPTOn_simLookup (input := ECall)
-    (m := fun call => keyLen call.1.1.secParam) (elem := fun call => call.2.1.2)
-    (table := fun call => call.2.2) (select := fun call e => hashSelectWord call.2.1.2 e)
-    (by realize_ppt [ECall]) (by realize_ppt [ECall]) (by realize_ppt [ECall]) false
-    (by realize_ppt [ECall, hashSelectWord])
-    fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inl hv) ▸ Nat.le_add_left _ _
-  have hdecLookup := isOraclePPTOn_simLookup (input := ECall)
-    (m := fun call => keyLen call.1.1.secParam) (elem := fun call => call.2.1.2)
-    (table := fun call => call.2.2) (select := fun call e => decapsSelectWord call.2.1.2 e)
-    (by realize_ppt [ECall]) (by realize_ppt [ECall]) (by realize_ppt [ECall]) true
-    (by realize_ppt [ECall, decapsSelectWord])
-    fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inr hv) ▸ Nat.le_add_left _ _
-  refine IsOraclePPTOn.finite_cases (Operation := Unit) (input := ECall)
-    (tagEncoding := encFinEnum DHKEMOp) (tag := fun call => call.2.1.1)
+    IsOraclePPTOn (encSimCall F) (encProd encBits (encList encDHKEMSimEntry))
+      (fun call => F.simWordHandler keyLen call.input.secParam
+        call.input.groupParameters call.input.leftPublic (call.op, call.arg) call.table) := by
+  have hlookup (isDec : Bool)
+      (sel : List Bool → DHKEMSimEntry → WordOracleComp Unit (Option (List Bool)))
+      (hsel : IsOraclePPTOn (encProd (encSimCall F) encDHKEMSimEntry) (encSilentOption encBits)
+        (fun p => sel p.1.arg p.2))
+      (hval : ∀ w e v, some v ∈ OracleComp.support (sel w e) → v = e.key) :=
+    isOraclePPTOn_simLookup (input := encSimCall F)
+      (m := fun call => keyLen call.input.secParam) (elem := fun call => call.arg)
+      (table := fun call => call.table) (select := fun call e => sel call.arg e)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) isDec hsel
+      fun c e v hv => hval c.arg e v hv ▸ Nat.le_add_left _ _
+  have _ := hlookup false hashSelectWord (by realize_ppt [hashSelectWord])
+    fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inl hv)
+  have _ := hlookup true decapsSelectWord (by realize_ppt [decapsSelectWord])
+    fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inr hv)
+  refine IsOraclePPTOn.finite_cases (Operation := Unit) (input := encSimCall F)
+    (tagEncoding := encFinEnum DHKEMOp) (tag := fun call => call.op)
     (branch := fun choice call =>
-      F.simWordHandler keyLen call.1.1.secParam call.1.1.groupParameters call.1.1.leftPublic
-        (choice, call.2.1.2) call.2.2)
-    (by realize_ppt [ECall]) fun choice => ?_
-  cases choice <;> realize_ppt [ECall, simWordHandler]
+      F.simWordHandler keyLen call.input.secParam call.input.groupParameters call.input.leftPublic
+        (choice, call.arg) call.table)
+    (by realize_ppt) fun choice => ?_
+  cases choice <;> realize_ppt [simWordHandler]
 
 private theorem simLookupWord_step {keyLen : ℕ} {isDec : Bool}
     {select : DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))}
@@ -658,7 +674,13 @@ theorem isOraclePPTOn_dhKEMToGapCDHWord {keyLen : ℕ → ℕ}
         ⟨c.1.groupParameters, c.1.rightPublic, c.1.leftPublic, c.2⟩))
     (entryBound := fun c w => 2 * w.length + keyLen c.1.secParam + 6)
     (entryEncoding := encDHKEMSimEntry)
-    (by realize_ppt) (F.isOraclePPTOn_simWordHandler hkeyLen)
+    (by realize_ppt)
+    ((F.isOraclePPTOn_simWordHandler hkeyLen).preprocess
+      (prepare := fun (((g, _), (op, w), tab) :
+          (GapCDHInput F.toPrimeOrderGroupFamily × List Bool) ×
+            ((DHKEMOp × List Bool) × List DHKEMSimEntry)) =>
+        (⟨g, op, w, tab⟩ : SimCall F))
+      (by realize_ppt [encHandlerCall]))
     (initial := fun _ => ([] : List DHKEMSimEntry)) (by realize_ppt)
     (by growth_poly) fun c ⟨op, w⟩ table res hmem => by
       cases op with

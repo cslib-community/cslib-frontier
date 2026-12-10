@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroBatchIOP
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Prover-committed column-oracle Ligero evaluation IOP and BCS knowledge soundness
@@ -859,15 +860,9 @@ theorem eval_matrixToPoly {F : Type} [CommSemiring F] {m k : ℕ}
     (U : Matrix (Fin m) (Fin k) F) (z : F) :
     (matrixToPoly U).eval z =
       ligeroEval U (ligeroPolyRowWeights m k z) (ligeroPolyColWeights k z) := by
-  simp only [matrixToPoly, ligeroEval, ligeroRowComb, Matrix.vecMul, dotProduct,
+  sum_ring [matrixToPoly, ligeroEval, ligeroRowComb, Matrix.vecMul, dotProduct,
     ligeroPolyRowWeights, ligeroPolyColWeights, Polynomial.eval_finsetSum, Polynomial.eval_mul,
-    Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [pow_add, pow_mul]
-  ring
+    Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, pow_add, pow_mul]
 
 /-- **Tensor evaluation identity for `polyToMatrix`**: for every polynomial `p` of degree `< m * k`,
 `ligeroEval (polyToMatrix m k p) (ligeroPolyRowWeights m k z) (ligeroPolyColWeights k z) =

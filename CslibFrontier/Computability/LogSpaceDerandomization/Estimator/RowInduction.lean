@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -344,13 +345,11 @@ private theorem mult_error {Lγ : NNReal} (hγ : LipschitzWith Lγ fun t => HP.�
         _ ≤ Cb * (2 * (((2 : ℝ) ^ p.A)⁻¹ * allowance p.A M τ.rank τ.frame.a τ.frame.u)) :=
             mul_le_mul_of_nonneg_left hal hCb0
         _ = _ := by unfold payUnit; ring
-    calc _ = Lγ * ∑ i ∈ range n, (2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.stage) * ev i := by
-          rw [mul_sum, mul_sum, mul_sum]
-          exact sum_congr rfl fun i _ => by ring
+    calc _ = Lγ * ∑ i ∈ range n, (2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.stage) * ev i := by sum_ring
       _ ≤ Lγ * ∑ _i ∈ range n, 2 * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u :=
           mul_le_mul_of_nonneg_left (sum_le_sum hone) hLγ
       _ = Lγ * (2 * n) * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u := by
-          rw [sum_const, card_range, nsmul_eq_mul]; ring
+          sum_ring [card_range]
       _ ≤ _ := by
           have : (n : ℝ) ≤ HP.k := by exact_mod_cast hnk
           rw [← ha]

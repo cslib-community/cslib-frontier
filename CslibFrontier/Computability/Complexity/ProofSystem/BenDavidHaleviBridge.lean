@@ -28,8 +28,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -37,6 +35,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.IterateWhile
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Levin-Search Block-Infinitely-Often Core and Abstract Ben-David–Halevi Deduction Steps
@@ -332,22 +331,16 @@ private def fiberCheck (d : Universal.Desc) (c m : ℕ) : Bool :=
 
 private theorem isComputable_fiberCheck (d : Universal.Desc) (c : ℕ) :
     IsComputable (fiberCheck d c) encNat encBool := by
-  have hu : ComputableInPolyTime Ladner.word encUnary encBits := Ladner.computableInPolyTime_word
-  have hn : ComputableInPolyTime (fun m => Decoder.nat.decode (undelimit (Ladner.word m)))
-      encUnary encNat :=
-    Decoder.nat.computableInPolyTime.comp (ComputableInPolyTime.undelimit.comp hu)
-  have hw : ComputableInPolyTime
-      (fun m => encProd encNat encNat (c, Decoder.nat.decode (undelimit (Ladner.word m))))
-      encUnary encBits :=
-    encoding_comp ((ComputableInPolyTime.const (encOut := encNat) c).prod hn)
-  have ht :
-      ComputableInPolyTime (fun m => (dropDelimited (Ladner.word m)).length) encUnary encUnary :=
-    length_bits.comp (ComputableInPolyTime.dropDelimited.comp hu)
-  have hrun : ComputableInPolyTime
+  have _ := Ladner.computableInPolyTime_word
+  have _ := Decoder.nat.computableInPolyTime
+  have _ : ComputableInPolyTime
       (fun m => Universal.runBool d
         (encProd encNat encNat (c, Decoder.nat.decode (undelimit (Ladner.word m))))
         (dropDelimited (Ladner.word m)).length) encUnary (encOption encBool) :=
-    Universal.computableInPolyTime_runBool (.const d) hw ht
+    Universal.computableInPolyTime_runBool (.const d)
+      (encoding_comp (by polytime : ComputableInPolyTime
+        (fun m => (c, Decoder.nat.decode (undelimit (Ladner.word m))))
+        encUnary (encProd encNat encNat))) (by polytime)
   have hpoly : ComputableInPolyTime (fiberCheck d c) encUnary encBool := by
     have heq : fiberCheck d c = fun m =>
         !decide (Universal.runBool d
@@ -361,7 +354,7 @@ private theorem isComputable_fiberCheck (d : Universal.Desc) (c : ℕ) :
       | none => rfl
       | some b => cases b <;> rfl
     rw [heq]
-    exact bool_not.comp (decide_eq' hrun (.const (some false)))
+    polytime
   exact hpoly.isComputable.comp isComputable_natToUnary
 
 /-- The `c`-th `Π₁⁰` fiber description of a uniform `s : Sigma2Form`: returns the empty-table
@@ -622,27 +615,17 @@ theorem slowInverse_clockedGrowth {d : Universal.Desc} (htot : IsTotalGrowthDesc
 private theorem computableInPolyTime_haltsWithin (d : Universal.Desc) :
     ComputableInPolyTime (fun p : ℕ × ℕ => haltsWithin d p.1 p.2)
       (encProd encUnary encUnary) encBool := by
-  have hrun : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : ℕ × ℕ => Universal.runWord d (encNat p.1) p.2)
       (encProd encUnary encUnary) (encOption encBits) :=
     Universal.computableInPolyTime_runWord (.const d)
-      (encoding_comp (unary_to_binary.comp (fst encUnary encUnary)))
-      (snd encUnary encUnary)
-  have hsome : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × List Bool =>
-        decide (Decoder.nat.decode q.2 + q.1.1 + 1 ≤ q.1.2))
-      (encProd (encProd encUnary encUnary) encBits) encBool := by
-    have hq := id' (encIn := encProd (encProd encUnary encUnary) encBits)
-    have hdec : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => Decoder.nat.decode q.2)
-        (encProd (encProd encUnary encUnary) encBits) encNat :=
-      Decoder.nat.computableInPolyTime.comp hq.snd'
-    have hj : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => q.1.1)
-        (encProd (encProd encUnary encUnary) encBits) encNat :=
-      unary_to_binary.comp ((fst encUnary encUnary).comp hq.fst')
-    have hb : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => q.1.2)
-        (encProd (encProd encUnary encUnary) encBits) encNat :=
-      unary_to_binary.comp ((snd encUnary encUnary).comp hq.fst')
-    exact binary_le' (binary_add' (binary_add' hdec hj) (.const 1)) hb
+      (encoding_comp (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.1)
+        (encProd encUnary encUnary) encNat)) (by polytime)
+  have _ := Decoder.nat.computableInPolyTime
+  have _ : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => q.1.1)
+      (encProd (encProd encUnary encUnary) encBits) encNat := by polytime
+  have _ : ComputableInPolyTime (fun q : (ℕ × ℕ) × List Bool => q.1.2)
+      (encProd (encProd encUnary encUnary) encBits) encNat := by polytime
   have heq : (fun p : ℕ × ℕ => haltsWithin d p.1 p.2) =
       fun p => (Universal.runWord d (encNat p.1) p.2).elim false
         (fun o => decide (Decoder.nat.decode o + p.1 + 1 ≤ p.2)) := by
@@ -650,40 +633,20 @@ private theorem computableInPolyTime_haltsWithin (d : Universal.Desc) :
     unfold haltsWithin
     cases Universal.runWord d (encNat p.1) p.2 <;> rfl
   rw [heq]
-  exact hrun.optionElimWithInput (.const false) hsome
+  polytime
 
 private theorem computableInPolyTime_fitsClocked (d : Universal.Desc) :
     ComputableInPolyTime (fun p : ℕ × ℕ => fitsClocked d p.1 p.2)
       (encProd encUnary encUnary) encBool := by
-  let encIn := encProd encUnary encUnary
-  have hrange : ComputableInPolyTime (fun p : ℕ × ℕ => List.range (p.1 + 1))
-      encIn (encList encUnary) :=
-    range.comp (unary_add' (fst encUnary encUnary) (.const 1))
-  have htest : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × ℕ =>
-        decide (q.1.1 - q.2 + 1 ≤ q.1.2) && haltsWithin d q.2 (q.1.2 - (q.1.1 - q.2 + 1)))
-      (encProd encIn encUnary) encBool := by
-    have hq := id' (encIn := encProd encIn encUnary)
-    have hk := (fst encUnary encUnary).comp hq.fst'
-    have hn := (snd encUnary encUnary).comp hq.fst'
-    have hj := hq.snd'
-    have hdiff := unary_add' (unary_sub' hk hj) (.const 1)
-    have hle := unary_le' hdiff hn
-    have hrem := unary_sub' hn hdiff
-    have hhw := (computableInPolyTime_haltsWithin d).comp (hj.prod hrem)
-    exact bool_and' hle hhw
-  exact allWithInput hrange htest
+  have _ := computableInPolyTime_haltsWithin d
+  polytime [fitsClocked]
 
 /-- `slowInverse d` is computable in polynomial time with both input and output in unary `encUnary`
 (with no totality assumption on `d` needed for the polynomial-time certificate). -/
 theorem computableInPolyTime_slowInverse (d : Universal.Desc) :
     ComputableInPolyTime (slowInverse d) encUnary encUnary := by
-  unfold slowInverse
-  have htest : ComputableInPolyTime (fun q : ℕ × ℕ => fitsClocked d q.2 q.1)
-      (encProd encUnary encUnary) encBool :=
-    (computableInPolyTime_fitsClocked d).comp
-      ((snd encUnary encUnary).prod (fst encUnary encUnary))
-  exact countPWithInput range htest
+  have _ := computableInPolyTime_fitsClocked d
+  polytime [slowInverse]
 
 /-- `clockedGrowth d htot` is computable in unary `encUnary` (by linear search via
 `exists_partial_iterateWhile`). -/
@@ -694,18 +657,10 @@ theorem isComputable_clockedGrowth {d : Universal.Desc} (htot : IsTotalGrowthDes
   let step : Option (ℕ × ℕ) → Option (ℕ × ℕ) := fun s =>
     s.elim none fun p => if fitsClocked d p.1 p.2 then none else some (p.1, p.2 + 1)
   let fin : Option (ℕ × ℕ) → ℕ := fun s => s.elim 0 Prod.snd
-  have hinit : ComputableInPolyTime init encUnary encSt :=
-    (optionSome _).comp (id'.prod (.const 0))
-  have hstep : ComputableInPolyTime step encSt encSt := by
-    have hbody : ComputableInPolyTime
-        (fun p : ℕ × ℕ => if fitsClocked d p.1 p.2 then none else some (p.1, p.2 + 1))
-        (encProd encUnary encUnary) encSt :=
-      (computableInPolyTime_fitsClocked d).ite' (.const none)
-        ((optionSome _).comp
-          ((fst encUnary encUnary).prod (unary_add' (snd encUnary encUnary) (.const 1))))
-    exact id'.optionElimWithInput (.const none) (hbody.comp (snd encSt _))
-  have hfin : ComputableInPolyTime fin encSt encUnary :=
-    id'.optionElimWithInput (.const 0) ((snd encUnary encUnary).comp (snd encSt _))
+  have _ := computableInPolyTime_fitsClocked d
+  have hinit : ComputableInPolyTime init encUnary encSt := by polytime [init]
+  have hstep : ComputableInPolyTime step encSt encSt := by polytime [step]
+  have hfin : ComputableInPolyTime fin encSt encUnary := by polytime [fin]
   obtain ⟨k, State, hfinS, tm, c, deg, hterm, -⟩ :=
     exists_partial_iterateWhile hinit hstep hfin
   have hiter : ∀ (a n : ℕ), (∀ m < n, fitsClocked d a m = false) →
@@ -1098,9 +1053,9 @@ private theorem computableInPolyTime_ladnerWord_binary :
     funext j
     simp [Ladner.word, encNat_apply, List.dropLast_eq_take]
   rw [h]
-  have h1 : ComputableInPolyTime (fun j : ℕ => encNat (j + 1)) encNat encBits :=
-    encoding_comp (binary_add' id' (.const 1))
-  exact bitsTakeWithInput h1 (unary_sub' (length_bits.comp h1) (.const 1))
+  have _ : ComputableInPolyTime (fun j : ℕ => encNat (j + 1)) encNat encBits :=
+    encoding_comp (by polytime : ComputableInPolyTime (fun j : ℕ => j + 1) encNat encNat)
+  polytime
 
 /-- Uniform binary Boolean checker for Levin search on `SAT`: at `p = (c, n)`, decodes `n` into a
 pair `(φ, w)` via `Ladner.word` and checks that `SAT.verifier (φ, w)` implies stage
@@ -1128,25 +1083,23 @@ private theorem isComputable_levinSatCheck :
     have hid : (fun a : ℕ × ℕ => (((fun n => n) ∘ fun p : ℕ × ℕ => p.1) a,
         ((fun n => n) ∘ fun p : ℕ × ℕ => p.2) a)) = id := funext fun ⟨_, _⟩ => rfl
     rwa [hid] at hp
-  have hu : ComputableInPolyTime (fun p : ℕ × ℕ => Ladner.word p.2) encU encBits :=
-    Ladner.computableInPolyTime_word.comp (snd encUnary encUnary)
+  have _ := Ladner.computableInPolyTime_word
+  have _ := cnfDecoder.computableInPolyTime
+  have _ := SAT.computableInPolyTime_verifier
   have hφ : ComputableInPolyTime (fun p : ℕ × ℕ => cnfDecoder.decode (undelimit (Ladner.word p.2)))
-      encU encCNF :=
-    cnfDecoder.computableInPolyTime.comp (ComputableInPolyTime.undelimit.comp hu)
-  have hw : ComputableInPolyTime (fun p : ℕ × ℕ => dropDelimited (Ladner.word p.2)) encU encBits :=
-    ComputableInPolyTime.dropDelimited.comp hu
+      encU encCNF := by polytime
   have hver : ComputableInPolyTime
       (fun p : ℕ × ℕ => SAT.verifier (cnfDecoder.decode (undelimit (Ladner.word p.2)),
-        dropDelimited (Ladner.word p.2))) encU encBool :=
-    SAT.computableInPolyTime_verifier.comp (hφ.prod hw)
+        dropDelimited (Ladner.word p.2))) encU encBool := by polytime
+  have hlen1 : ComputableInPolyTime
+      (fun p : ℕ × ℕ => (encCNF (cnfDecoder.decode (undelimit (Ladner.word p.2)))).length + 1)
+      encU encNat := by polytime
   have hKbin : ComputableInPolyTime
       (fun p : ℕ × ℕ =>
         p.1 * ((encCNF (cnfDecoder.decode (undelimit (Ladner.word p.2)))).length + 1) ^ p.1)
       encU encNat :=
     binary_mul' (unary_to_binary.comp (fst encUnary encUnary))
-      (binary_pow'
-        (unary_to_binary.comp (unary_add' ((encoding_length encCNF).comp hφ) (.const 1)))
-        (fst encUnary encUnary))
+      (binary_pow' hlen1 (fst encUnary encUnary))
   have hK : IsComputable
       (fun p : ℕ × ℕ =>
         p.1 * ((encCNF (cnfDecoder.decode (undelimit (Ladner.word p.2)))).length + 1) ^ p.1)
@@ -1259,47 +1212,35 @@ private def satWitnessAtIndex (q : SatBlockParams × ℕ) : Bool :=
 private theorem computableInPolyTime_satWitnessAtIndex :
     ComputableInPolyTime satWitnessAtIndex (encProd encSatBlockParams encNat) encBool := by
   let encIn := encProd encSatBlockParams encNat
-  have hq := id' (encIn := encIn)
-  have hk : ComputableInPolyTime (fun q : SatBlockParams × ℕ => q.1.k) encIn encUnary :=
-    encSatBlockParams_k_polyTime hq.fst'
-  have hlo : ComputableInPolyTime (fun q : SatBlockParams × ℕ => q.1.lo) encIn encUnary :=
-    encSatBlockParams_lo_polyTime hq.fst'
-  have hhi : ComputableInPolyTime (fun q : SatBlockParams × ℕ => q.1.hi) encIn encUnary :=
-    encSatBlockParams_hi_polyTime hq.fst'
-  have hkMax : ComputableInPolyTime (fun q : SatBlockParams × ℕ => q.1.kMax) encIn encUnary :=
-    encSatBlockParams_kMax_polyTime hq.fst'
-  have hu : ComputableInPolyTime (fun q : SatBlockParams × ℕ => Ladner.word q.2) encIn encBits :=
-    computableInPolyTime_ladnerWord_binary.comp hq.snd'
-  have hφ : ComputableInPolyTime
-      (fun q : SatBlockParams × ℕ => cnfDecoder.decode (undelimit (Ladner.word q.2)))
-      encIn encCNF :=
-    cnfDecoder.computableInPolyTime.comp (ComputableInPolyTime.undelimit.comp hu)
-  have hw : ComputableInPolyTime
-      (fun q : SatBlockParams × ℕ => dropDelimited (Ladner.word q.2)) encIn encBits :=
-    ComputableInPolyTime.dropDelimited.comp hu
-  have hlen : ComputableInPolyTime
+  have _ := computableInPolyTime_ladnerWord_binary
+  have _ := cnfDecoder.computableInPolyTime
+  have _ := SAT.computableInPolyTime_verifier
+  have _ := Complexity.computableInPolyTime_levinStage SAT.computableInPolyTime_verifier
+  have hlen1 : ComputableInPolyTime
       (fun q : SatBlockParams × ℕ =>
-        (encCNF (cnfDecoder.decode (undelimit (Ladner.word q.2)))).length)
-      encIn encUnary :=
-    (encoding_length encCNF).comp hφ
-  have hpowBin : ComputableInPolyTime
-      (fun q : SatBlockParams × ℕ =>
-        q.1.k * ((encCNF (cnfDecoder.decode (undelimit (Ladner.word q.2)))).length + 1) ^ q.1.k)
-      encIn encNat :=
-    binary_mul' (unary_to_binary.comp hk)
-      (binary_pow' (unary_to_binary.comp (unary_add' hlen (.const 1))) hk)
-  have hbud : ComputableInPolyTime
+        (encCNF (cnfDecoder.decode (undelimit (Ladner.word q.2)))).length + 1) encIn encNat := by
+    polytime
+  have _ : ComputableInPolyTime
       (fun q : SatBlockParams × ℕ =>
         min q.1.kMax
           (q.1.k * ((encCNF (cnfDecoder.decode (undelimit (Ladner.word q.2)))).length + 1) ^ q.1.k))
       encIn encUnary :=
-    binary_min_unary' hkMax hpowBin
-  have hver := SAT.computableInPolyTime_verifier.comp (hφ.prod hw)
-  have hst := optionIsSome
-    ((Complexity.computableInPolyTime_levinStage SAT.computableInPolyTime_verifier).comp
-      (hφ.prod hbud))
-  exact bool_and' (bool_and' (bool_and' (unary_le' hlo hlen) (unary_le' hlen hhi)) hver)
-    (bool_not.comp hst)
+    binary_min_unary' (by polytime) (binary_mul' (by polytime) (binary_pow' hlen1 (by polytime)))
+  have _ : ComputableInPolyTime
+      (fun q : SatBlockParams × ℕ =>
+        !(SAT.levinStage (cnfDecoder.decode (undelimit (Ladner.word q.2)))
+          (min q.1.kMax (q.1.k *
+            ((encCNF (cnfDecoder.decode (undelimit (Ladner.word q.2)))).length + 1) ^
+              q.1.k))).isSome)
+      encIn encBool :=
+    bool_not.comp ((optionIsSome (Complexity.computableInPolyTime_levinStage
+      SAT.computableInPolyTime_verifier)).comp
+      (g := fun q : SatBlockParams × ℕ =>
+        (cnfDecoder.decode (undelimit (Ladner.word q.2)),
+          min q.1.kMax (q.1.k *
+            ((encCNF (cnfDecoder.decode (undelimit (Ladner.word q.2)))).length + 1) ^ q.1.k)))
+      (by polytime))
+  polytime [satWitnessAtIndex]
 
 /-- Explicit Boolean checker for `SAT` interval hardness at threshold `M` and block index `k`:
 returns `true` vacuously for `k < M`, and for `k ≥ M` scans all encoded pairs `(φ, w)` below
@@ -1319,9 +1260,7 @@ private theorem isComputable_satBlockHardCheck (d_H : Universal.Desc)
     (htot : IsTotalGrowthDesc d_H) (M : ℕ) :
     IsComputable (satBlockHardCheck d_H htot M) encNat encBool := by
   have hcount : ComputableInPolyTime (fun p : SatBlockParams => 2 ^ (3 * p.hi + 2))
-      encSatBlockParams encNat :=
-    binary_two_pow.comp (unary_add' (unary_mul' (.const 3) (encSatBlockParams_hi_polyTime id'))
-      (.const 2))
+      encSatBlockParams encNat := by polytime
   have hscan : IsComputable
       (fun p : SatBlockParams =>
         ((List.range (2 ^ (3 * p.hi + 2))).map fun i => satWitnessAtIndex (p, i)).any id)
@@ -1340,10 +1279,10 @@ private theorem isComputable_satBlockHardCheck (d_H : Universal.Desc)
       (fun k => k * (clockedGrowth d_H htot (clockedGrowth d_H htot k) + 1) ^ k)
       encUnary encNat := by
     have hp : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 * (q.2 + 1) ^ q.1)
-        (encProd encUnary encUnary) encNat :=
-      binary_mul' (unary_to_binary.comp (fst encUnary encUnary))
-        (binary_pow' (unary_to_binary.comp (unary_add' (snd encUnary encUnary) (.const 1)))
-          (fst encUnary encUnary))
+        (encProd encUnary encUnary) encNat := by
+      have _ : ComputableInPolyTime (fun q : ℕ × ℕ => q.2 + 1)
+          (encProd encUnary encUnary) encNat := by polytime
+      polytime
     exact hp.isComputable.comp ((isComputable_id encUnary).prod hhi)
   have hkMax : IsComputable
       (fun k => k * (clockedGrowth d_H htot (clockedGrowth d_H htot k) + 1) ^ k)
@@ -1811,25 +1750,23 @@ private theorem isComputable_circuitBlockHardCheck (d_H : Universal.Desc)
       (fun q : (ℕ × ℕ × ℕ) × ℕ =>
         decide (q.1.2.1 ≤ q.2) && !g (q.2, q.1.1 * (q.2 + 1) ^ q.1.1))
       (encProd encP encNat) encBool := by
-    have hq := id' (encIn := encProd encP encNat)
-    have hk := hq.fst'.fst'
-    have hlo := hq.fst'.snd'.fst'
-    have hn := hq.snd'
     have hle : IsComputable (fun q : (ℕ × ℕ × ℕ) × ℕ => decide (q.1.2.1 ≤ q.2))
         (encProd encP encNat) encBool :=
-      (binary_le' (unary_to_binary.comp hlo) hn).isComputable
+      (by have _ : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × ℕ => q.1.2.1)
+            (encProd encP encNat) encNat := by polytime
+          polytime : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × ℕ => decide (q.1.2.1 ≤ q.2))
+            (encProd encP encNat) encBool).isComputable
     have hthresh : ComputableInPolyTime
         (fun q : (ℕ × ℕ × ℕ) × ℕ => q.1.1 * (q.2 + 1) ^ q.1.1)
-        (encProd encP encNat) encNat :=
-      binary_mul' (unary_to_binary.comp hk) (binary_pow' (binary_add' hn (.const 1)) hk)
+        (encProd encP encNat) encNat := by polytime
     have hgq : IsComputable
         (fun q : (ℕ × ℕ × ℕ) × ℕ => !g (q.2, q.1.1 * (q.2 + 1) ^ q.1.1))
         (encProd encP encNat) encBool :=
       bool_not.isComputable.comp
-        (hg_comp.comp (hn.isComputable.prod (enc := encProd encNat encNat) hthresh.isComputable))
+        (hg_comp.comp ((snd encP encNat).isComputable.prod
+          (enc := encProd encNat encNat) hthresh.isComputable))
     exact bool_and.isComputable.comp (hle.prod (enc := encProd encBool encBool) hgq)
-  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.2 + 1) encP encNat :=
-    unary_to_binary.comp (unary_add' id'.snd'.snd' (.const 1))
+  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.2 + 1) encP encNat := by polytime
   have hscan : IsComputable
       (fun p : ℕ × ℕ × ℕ =>
         ((List.range (p.2.2 + 1)).map fun n =>
@@ -2355,18 +2292,13 @@ theorem hasBoundedRefutation_eq_true_iff {d_con : Pi1Form} {n : ℕ} :
 /-- `hasBoundedRefutation d_con` is computable in polynomial time on unary lengths `encUnary`. -/
 theorem computableInPolyTime_hasBoundedRefutation (d_con : Pi1Form) :
     ComputableInPolyTime (hasBoundedRefutation d_con) encUnary encBool := by
-  unfold hasBoundedRefutation
-  have hrun : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun q : ℕ × ℕ => Universal.runBool d_con (encNat q.2) q.1)
       (encProd encUnary encUnary) (encOption encBool) :=
     Universal.computableInPolyTime_runBool (.const d_con)
-      (encoding_comp (unary_to_binary.comp (snd encUnary encUnary)))
-      (fst encUnary encUnary)
-  have htest : ComputableInPolyTime
-      (fun q : ℕ × ℕ => decide (Universal.runBool d_con (encNat q.2) q.1 = some false))
-      (encProd encUnary encUnary) encBool :=
-    decide_eq' hrun (.const (some false))
-  exact anyWithInput range htest
+      (encoding_comp (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => q.2)
+        (encProd encUnary encUnary) encNat)) (by polytime)
+  polytime [hasBoundedRefutation]
 
 /-- Gödelian padded decider (after Hartmanis and Hopcroft 1976, unrefereed *SIGACT News* article,
 and Aaronson 2003, unrefereed survey column; locators not verified): runs `f x`, flipping the
@@ -2379,9 +2311,8 @@ answer whenever `d_con` outputs `[false]` within `|x|` steps on some input `m < 
 theorem computableInPolyTime_godelPaddedFun (d_con : Pi1Form) {f : List Bool → Bool}
     (hf : ComputableInPolyTime f encBits encBool) :
     ComputableInPolyTime (godelPaddedFun d_con f) encBits encBool := by
-  unfold godelPaddedFun
-  exact ((computableInPolyTime_hasBoundedRefutation d_con).comp length_bits).ite'
-    (bool_not.comp hf) hf
+  have _ := computableInPolyTime_hasBoundedRefutation d_con
+  polytime [godelPaddedFun]
 
 /-- For any set `A : Set (List Bool)`, Boolean function `f : List Bool → Bool` deciding `A`
 (`∀ x, x ∈ A ↔ f x = true`), and machine description `d_con : Pi1Form`, `godelPaddedFun d_con f`
@@ -2551,20 +2482,19 @@ private theorem isComputable_diagPolyCheck :
   have hdiag : IsComputable diagonal encBits encBool :=
     let ⟨_, h, _⟩ := computableInO_diagonal
     h.isComputable
-  have hc : ComputableInPolyTime (Prod.fst : ℕ × ℕ → ℕ) encU encUnary := fst encUnary encUnary
-  have hn : ComputableInPolyTime (Prod.snd : ℕ × ℕ → ℕ) encU encUnary := snd encUnary encUnary
-  have hm : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 - 1) encU encUnary :=
-    unary_sub' hn (.const 1)
-  have hx : ComputableInPolyTime (fun p : ℕ × ℕ => Ladner.word (p.2 - 1)) encU encBits :=
-    Ladner.computableInPolyTime_word.comp hm
+  have _ := Ladner.computableInPolyTime_word
+  have _ := Universal.descDecoder.computableInPolyTime
+  have hx : ComputableInPolyTime (fun p : ℕ × ℕ => Ladner.word (p.2 - 1)) encU encBits := by
+    polytime
   have hd : ComputableInPolyTime
-      (fun p : ℕ × ℕ => Universal.decodeDesc (undelimit (Ladner.word p.1))) encU Universal.eDesc :=
-    Universal.descDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.undelimit.comp (Ladner.computableInPolyTime_word.comp hc))
+      (fun p : ℕ × ℕ => Universal.decodeDesc (undelimit (Ladner.word p.1)))
+      encU Universal.eDesc := by
+    polytime
   have hbudBin : ComputableInPolyTime
-      (fun p : ℕ × ℕ => p.1 * ((Ladner.word (p.2 - 1)).length + 1) ^ p.1) encU encNat :=
-    binary_mul' (unary_to_binary.comp hc)
-      (binary_pow' (unary_to_binary.comp (unary_add' (length_bits.comp hx) (.const 1))) hc)
+      (fun p : ℕ × ℕ => p.1 * ((Ladner.word (p.2 - 1)).length + 1) ^ p.1) encU encNat := by
+    have _ : ComputableInPolyTime (fun p : ℕ × ℕ => (Ladner.word (p.2 - 1)).length + 1)
+        encU encNat := by polytime
+    polytime
   have hbud : IsComputable
       (fun p : ℕ × ℕ => p.1 * ((Ladner.word (p.2 - 1)).length + 1) ^ p.1) encU encUnary :=
     isComputable_natToUnary.comp hbudBin.isComputable
@@ -2576,9 +2506,7 @@ private theorem isComputable_diagPolyCheck :
     have hpolyRun : ComputableInPolyTime
         (fun r : Universal.Desc × List Bool × ℕ => Universal.runBool r.1 r.2.1 r.2.2)
         encRun (encOption encBool) :=
-      Universal.computableInPolyTime_runBool (fst Universal.eDesc _)
-        ((fst encBits encUnary).comp (snd Universal.eDesc _))
-        ((snd encBits encUnary).comp (snd Universal.eDesc _))
+      Universal.computableInPolyTime_runBool (by polytime) (by polytime) (by polytime)
     simpa only [Function.comp_def] using
       hpolyRun.isComputable.comp (hd.isComputable.prod (enc := encRun)
         (hx.isComputable.prod (enc := encProd encBits encUnary) hbud))
@@ -2592,11 +2520,12 @@ private theorem isComputable_diagPolyCheck :
           (Ladner.word (p.2 - 1)) (p.1 * ((Ladner.word (p.2 - 1)).length + 1) ^ p.1) =
           some (diagonal (Ladner.word (p.2 - 1))))) encU encBool := by
     simpa only [Function.comp_def] using
-      (decide_eq' (fst (encOption encBool) (encOption encBool))
-        (snd (encOption encBool) (encOption encBool))).isComputable.comp
+      (by polytime : ComputableInPolyTime (fun p : Option Bool × Option Bool => decide (p.1 = p.2))
+        (encProd (encOption encBool) (encOption encBool)) encBool).isComputable.comp
           (hrun.prod (enc := encProd (encOption encBool) (encOption encBool)) hrhs)
   have hzero : IsComputable (fun p : ℕ × ℕ => decide (p.2 = 0)) encU encBool :=
-    (decide_eq' hn (.const 0)).isComputable
+    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 = 0))
+      encU encBool).isComputable
   have hU : IsComputable diagPolyCheck encU encBool := by
     have heq : diagPolyCheck = fun p =>
         if decide (p.2 = 0) then true

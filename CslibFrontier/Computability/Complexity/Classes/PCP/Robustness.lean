@@ -356,16 +356,9 @@ theorem polyTime_repeatAll (hV : V.PolyTime enc) (k : ℕ) :
   have hwidth : ComputableInPolyTime (fun p : α × List Bool => V.repeatRowWidth p.1 p.2)
       (encProd enc encBits) encUnary := by polytime [repeatRowWidth]
   have hqueries : ComputableInPolyTime (V.repeatQueries k)
-      (encProd enc encBits) (encList encNat) :=
-    ComputableInPolyTime.flatMapWithInput (.const (encOut := encList encUnary) (List.range k))
-      (by polytime)
-  refine { coins := by polytime [repeatAll], queries := hqueries, verdict := ?_ }
-  simpa only [repeatAll] using ComputableInPolyTime.allWithInput
-    (test := fun (p : (α × List Bool) × List Bool) (i : ℕ) =>
-      V.verdict ((p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2),
-        (V.queries (p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2)).map
-          fun addr => p.2.getD ((V.repeatQueries k p.1).idxOf addr) false))
-    (.const (encOut := encList encUnary) (List.range k)) (by polytime)
+      (encProd enc encBits) (encList encNat) := by polytime [repeatQueries]
+  exact { coins := by polytime [repeatAll], queries := hqueries,
+          verdict := by polytime [repeatAll] }
 
 end PCPVerifier
 

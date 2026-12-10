@@ -276,14 +276,8 @@ private theorem pprfHybridWith_self {κ n : ℕ}
         simp [uniformOfFintype_apply, PMF.pure_apply]
       rw [huniq, PMF.pure_bind]
   | succ n ih =>
-    simp only [pprfHybridWith, ih (Fin.tail xStar)]
-    have hsplit :
-        uniformOfFintype (Fin (n + 1) → BitString κ) =
-          (uniformOfFintype (BitString κ)).bind fun sib =>
-            (uniformOfFintype (Fin n → BitString κ)).map fun cpTail =>
-              Fin.cons sib cpTail := by
-      relabel_uniform (Fin.consEquiv (fun _ : Fin (n + 1) => BitString κ))
-    simp only [pprfSimDist, hsplit, pmf_norm]
+    simp only [pprfHybridWith, ih (Fin.tail xStar), pprfSimDist, pmf_norm]
+    relabel_uniform (Fin.consEquiv _)
 
 private def splitChildrenEquiv (κ : ℕ) (b : Bool) :
     BitString (2 * κ) ≃ BitString κ × BitString κ :=

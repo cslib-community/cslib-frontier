@@ -14,6 +14,7 @@ public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
@@ -503,11 +504,7 @@ private theorem abs_eval_shadrin_majorant_le (d : ℕ) {k : ℕ} (hk : 1 ≤ k) 
         x * (derivative^[k' + 1] (Chebyshev.T ℝ d)).eval x =
       ∑ q ∈ f.support, (f q : ℝ) * (((k' + 1 : ℕ) : ℝ)⁻¹ * (x ^ 2 - 1) *
         (derivative (derivative q)).eval x + x * (derivative q).eval x) := by
-    rw [← hsum2, ← hsum1, eval_finsetSum, eval_finsetSum, Finset.mul_sum, Finset.mul_sum,
-      ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun q _ ↦ ?_
-    simp only [nsmul_eq_mul, eval_mul, eval_natCast]
-    ring
+    sum_ring [← hsum2, ← hsum1, eval_finsetSum, nsmul_eq_mul, eval_mul, eval_natCast]
   have hrhs : (derivative^[k' + 1] (Chebyshev.T ℝ d)).eval 1 =
       ∑ q ∈ f.support, (f q : ℝ) * (derivative q).eval 1 := by
     rw [← hsum1, eval_finsetSum]

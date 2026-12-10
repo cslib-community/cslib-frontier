@@ -158,10 +158,8 @@ theorem withinAllQueries_oneTimeForger (S : SignatureScheme)
   · subst hzero
     rw [Nat.zero_min]
     unfold oneTimeForger oneTimeForgerAt
-    refine ((ProbOracleComp.IsQueryBounded.sample (leafIndex depth n)).bind fun i => ?_).mono
-      (Nat.zero_add _).le
-    refine ((ProbOracleComp.IsQueryBounded.sample (plantKeys S depth n i vk)).bind
-      fun setup => ?_).mono (Nat.zero_add _).le
+    refine ProbOracleComp.isCostBounded_sample_bind fun i =>
+      ProbOracleComp.isCostBounded_sample_bind fun setup => ?_
     have hhandler : ∀ req (signed : List (ℕ × List Bool)),
         ((plantedHandler S H depth n setup.1 setup.2 i (bound n) req).run
           signed).IsQueryBounded 1 := by
@@ -173,9 +171,8 @@ theorem withinAllQueries_oneTimeForger (S : SignatureScheme)
       · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
           (ProbOracleComp.IsQueryBounded.sample _)).mono (Nat.zero_le 1)
       · exact .pure _ 1
-    have hrun := ProbOracleComp.IsCostBounded.run_interpret hhandler
-      (h (publicKey H setup.1 setup.2)) []
-    simpa only [Nat.zero_add] using (hrun.bind fun _ => .pure _ 0)
+    exact (ProbOracleComp.IsCostBounded.run_interpret hhandler
+      (h (publicKey H setup.1 setup.2)) []).bind_pure
   · rw [min_eq_right (Nat.one_le_iff_ne_zero.mpr hzero)]
     exact oneTimeForger_isQueryBounded_one S H depth bound adversary n vk
 
@@ -189,10 +186,8 @@ def collisionForgeAdv (m₀ m₁ : List Bool) : IndexedForger := fun _ _ => do
 
 /-- `collisionForgeAdv m₀ m₁` satisfies `Game.WithinAllQueries n 1`. -/
 theorem withinAllQueries_collisionForgeAdv (m₀ m₁ : List Bool) (n : ℕ) :
-    Game.WithinAllQueries n 1 (collisionForgeAdv m₀ m₁) := by
-  intro _
-  unfold collisionForgeAdv
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+    Game.WithinAllQueries n 1 (collisionForgeAdv m₀ m₁) := fun _ =>
+  (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 private theorem undelimit_publicKey (H : List Bool → List Bool → List Bool)
     (k : List Bool) (keys : List (List Bool × List Bool)) :
@@ -254,10 +249,8 @@ def oneQueryLeafZeroPkForger (m₀ m₁ : List Bool)
 theorem withinAllQueries_oneQueryLeafZeroPkForger (m₀ m₁ : List Bool)
     (otsOfVk : List Bool → List Bool → List Bool) (n : ℕ) :
     Game.WithinAllQueries n 1
-      (oneQueryLeafZeroPkForger m₀ m₁ otsOfVk) := by
-  intro _
-  unfold oneQueryLeafZeroPkForger
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+      (oneQueryLeafZeroPkForger m₀ m₁ otsOfVk) := fun _ =>
+  (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- Whenever `otsOfVk k vk` produces valid `S`-signatures on `H k m₁` for supported verification
 keys of `S`, `oneQueryLeafZeroPkForger` breaks `MerkleSignature.scheme` with probability `1`

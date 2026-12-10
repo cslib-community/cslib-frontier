@@ -15,6 +15,7 @@ public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
 /-!
@@ -374,25 +375,18 @@ theorem spectralGap_randomWalk (hG : G ≠ ⊥) :
   have hnt := support_degreeStationary_nontrivial hG
   have hmean (f : V → ℝ) :
       ∑ v, (degreeStationary G hG v).toReal * f v = (∑ v, f v * G.degree v) / G.totalVol := by
-    rw [sum_div]
-    refine sum_congr rfl fun v _ => ?_
-    rw [degreeStationary_toReal hG v]
-    ring
+    sum_ring [degreeStationary_toReal hG, div_eq_mul_inv]
   have hsq (f : V → ℝ) :
       ∑ v, (degreeStationary G hG v).toReal * f v ^ 2 =
         (∑ v, f v ^ 2 * G.degree v) / G.totalVol := by
-    rw [sum_div]
-    refine sum_congr rfl fun v _ => ?_
-    rw [degreeStationary_toReal hG v]
-    ring
+    sum_ring [degreeStationary_toReal hG, div_eq_mul_inv]
   have hdir (f : V → ℝ) :
       (randomWalk G).dirichletForm (degreeStationary G hG) f =
         dotProduct f (Matrix.mulVec (G.lapMatrix ℝ) f) / G.totalVol := by
     rw [dirichletForm_eq_sum, G.dotProduct_mulVec_lapMatrix, SimpleGraph.interedges,
       Rel.interedges, sum_filter, sum_product]
-    simp_rw [degreeStationary_mul_randomWalk_toReal hG, div_mul_eq_mul_div, ite_mul, one_mul,
-      zero_mul, ← sum_div]
-    ring
+    sum_ring [degreeStationary_mul_randomWalk_toReal hG, div_eq_mul_inv, ite_mul, one_mul,
+      zero_mul, ← sum_filter]
   have hray (f : V → ℝ) :
       (randomWalk G).dirichletForm (degreeStationary G hG) f /
           (∑ v, (degreeStationary G hG v).toReal * f v ^ 2) =

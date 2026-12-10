@@ -237,17 +237,13 @@ theorem lonelyRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ} {I : α × L
     (hI : ComputableInPolyTime I (encProd enc encBits) encBits) :
     lonelyRel n I ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1) &&
       (isLonelyPartner I x.1 x.2 == decide (x.2 = zeroVertex (n x.1))),
     ?_, fun a u => ?_⟩
-  · have hlen : ComputableInPolyTime (fun x : α × List Bool => decide (x.2.length = n x.1))
-        (encProd enc encBits) encBool :=
-      decide_eq' (by polytime : ComputableInPolyTime (fun x : α × List Bool => x.2.length)
-        (encProd enc encBits) encUnary) (by polytime)
-    have hzero : ComputableInPolyTime (fun x : α × List Bool => decide (x.2 = zeroVertex (n x.1)))
-        (encProd enc encBits) encBool := decide_eq' (snd enc encBits) (by polytime)
-    exact bool_and' hlen (ComputableInPolyTime.beq (by polytime) hzero)
+  · have _ : ComputableInPolyTime (fun x : α × List Bool => decide (x.2 = zeroVertex (n x.1)))
+        (encProd enc encBits) encBool := by polytime
+    polytime
   · simp [lonelyRel]
 
 /-- A uniform polynomial-time involution family on positive-dimensional cubes is in `TFNP`. -/

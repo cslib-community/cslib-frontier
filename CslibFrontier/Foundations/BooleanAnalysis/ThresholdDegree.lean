@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Group.Subgroup.Defs
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
@@ -567,13 +568,8 @@ theorem HasPureHighDegree.smul {d : ℕ} {ψ : (ι → Bool) → ℝ} (c : ℝ)
 theorem HasPureHighDegree.sum_signVal_mul_eq_neg_two_mul_bitVal {d : ℕ}
     {f : (ι → Bool) → Bool} {ψ : (ι → Bool) → ℝ} (hψ : HasPureHighDegree d ψ) :
     ∑ x, signVal (f x) * ψ x = -2 * ∑ x, bitVal ℝ (f x) * ψ x := by
-  have hpoint (x : ι → Bool) :
-      signVal (f x) * ψ x = ψ x - 2 * (bitVal ℝ (f x) * ψ x) := by
-    rw [signVal_eq_one_sub_two_mul_bitVal]
-    ring
-  simp_rw [hpoint]
-  rw [sum_sub_distrib, ← mul_sum, hψ.sum_eq_zero]
-  ring
+  rw [← zero_add (-2 * _), ← hψ.sum_eq_zero]
+  sum_ring [signVal_eq_one_sub_two_mul_bitVal]
 
 /-! #### Sign-degree dual certificates (`HasSignDual`) -/
 
@@ -765,8 +761,7 @@ theorem exists_hasSignDual_of_not_isPTF {d : ℕ} {f : (ι → Bool) → Bool} (
     geometric_hahn_banach_open hC_conv hC_open (lowDegree ℝ ι d).convex hdisj
   let ψ : (ι → Bool) → ℝ := fun x => -(L (Pi.single x 1))
   have hLsum (g : (ι → Bool) → ℝ) : ∑ x, ψ x * g x = -L g := by
-    rw [strongDual_apply_eq_sum L g, ← sum_neg_distrib]
-    exact sum_congr rfl fun x _ => by simp only [ψ]; ring
+    sum_ring [strongDual_apply_eq_sum L g, ψ]
   have hLzero (p : (ι → Bool) → ℝ) (hp : p ∈ lowDegree ℝ ι d) : L p = 0 := by
     have hneg := strongDual_eq_zero_of_forall_smul_le (-L) fun t => by
       change -L (t • p) ≤ -u
@@ -840,8 +835,7 @@ theorem HasApproxDual.exists_norm_one {ε : ℝ} {d : ℕ} {f : (ι → Bool) �
     rw [← mul_sum, inv_mul_cancel₀ hs.ne']
   refine ⟨ψ', ⟨h.pureHighDegree.smul s⁻¹, by linarith, ?_⟩, hnorm⟩
   have hcorr : ∑ x, bitVal ℝ (f x) * ψ' x = s⁻¹ * ∑ x, bitVal ℝ (f x) * ψ x := by
-    rw [mul_sum]
-    exact sum_congr rfl fun x _ => by dsimp only [ψ']; ring
+    sum_ring [ψ']
   rw [hnorm, mul_one, hcorr]
   have hgt := h.corr_gt
   calc ε = s⁻¹ * (ε * s) := by rw [mul_left_comm, inv_mul_cancel₀ hs.ne', mul_one]

@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Quantum.Register
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Finite-Dimensional Quantum Interactive Proof Verifiers and Prover Models
@@ -176,21 +177,15 @@ theorem unitaryEquiv_kronUnitary_prodState (U : unitaryGroup ι ℂ) (V : unitar
     unitaryEquiv (kronUnitary U V) (prodState u v) =
       prodState (unitaryEquiv U u) (unitaryEquiv V v) := by
   ext ⟨i, k⟩
-  simp only [unitaryEquiv_apply, kronUnitary_coe, prodState_apply, Matrix.mulVec, dotProduct,
-    Fintype.sum_prod_type, kroneckerMap_apply, sum_mul]
-  refine sum_congr rfl fun i' _ => ?_
-  rw [mul_sum]
-  refine sum_congr rfl fun k' _ => ?_
-  ring
+  sum_ring [unitaryEquiv_apply, kronUnitary_coe, prodState_apply, Matrix.mulVec, dotProduct,
+    Fintype.sum_prod_type, kroneckerMap_apply]
 
 theorem unitaryEquiv_pureState (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace ℂ ι) :
     pureState (unitaryEquiv U ψ) =
       (U : Matrix ι ι ℂ) * pureState ψ * (U : Matrix ι ι ℂ)ᴴ := by
   ext i j
-  simp only [pureState_apply, unitaryEquiv_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
-    conjTranspose_apply, star_sum, star_mul', sum_mul, mul_sum]
-  refine sum_congr rfl fun k _ => sum_congr rfl fun l _ => ?_
-  ring
+  sum_ring [pureState_apply, unitaryEquiv_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
+    conjTranspose_apply, star_sum, star_mul']
 
 omit [DecidableEq ι] [DecidableEq κ] in
 private theorem pureState_reindexVec (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι) :

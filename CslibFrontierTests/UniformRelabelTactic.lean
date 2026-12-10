@@ -100,9 +100,84 @@ example (n m : ℕ) (h : n = m) : n = m := by
   fail_if_success relabel_uniform (Equiv.refl Bool)
   fail_if_success relabel_uniform ← (Equiv.refl Bool)
   fail_if_success drop_uniform with x
+  fail_if_success drop_uniform ← with x
   exact h
 /-- error: relabel_uniform: no matching uniform draw equality for (Equiv.refl Bool) -/
 #guard_msgs in
 example (n m : ℕ) : n = m := by relabel_uniform ← (Equiv.refl Bool)
+
+-- `drop_uniform ← with x` peels an unused RHS bind when both sides start with `PMF.bind`,
+-- preserving `LHS = RHS` orientation on the peeled subgoal
+example {q : ℕ} [NeZero q] {γ : Type*} (k : ZMod q → PMF γ) (g : ZMod q → ZMod q → PMF γ)
+    (h : ∀ τ, (PMF.uniformOfFintype (ZMod q)).bind k = (PMF.uniformOfFintype (ZMod q)).bind (g τ)) :
+    (PMF.uniformOfFintype (ZMod q)).bind k =
+      ((PMF.uniformOfFintype (ZMod q)).bind fun τ =>
+        (PMF.uniformOfFintype (ZMod q)).bind (g τ)) := by
+  drop_uniform ← with τ
+  exact h τ
+
+-- Domain-guided elaboration: `_` placeholders, half-open `Equiv`, and unannotated lambdas
+example {α β γ : Type*} [Fintype α] [Nonempty α] [Fintype β] [Nonempty β]
+    [Fintype γ] [Nonempty γ] (f : (α × β) × γ → α) :
+    ((PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b =>
+      (PMF.uniformOfFintype γ).map fun c => f ((a, b), c)) =
+      (PMF.uniformOfFintype ((α × β) × γ)).map f := by
+  relabel_uniform (Equiv.prodAssoc _ _ _).symm
+
+example {α : Type*} [Fintype α] [Nonempty α] {n : ℕ} :
+    ((PMF.uniformOfFintype α).bind fun a =>
+      (PMF.uniformOfFintype (Fin n → α)).map fun f => Fin.cons a f) =
+      PMF.uniformOfFintype (Fin (n + 1) → α) := by
+  relabel_uniform (Fin.consEquiv _)
+
+example {q : ℕ} [NeZero q] (c : ZMod q) {γ : Type*} (f : ZMod q × ZMod q → γ) :
+    ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+      (PMF.uniformOfFintype (ZMod q)).map fun b => f (a + c, b)) =
+      (PMF.uniformOfFintype (ZMod q × ZMod q)).map fun p => f (p.1 + c, p.2) := by
+  relabel_uniform (Equiv.refl _)
+
+example {q : ℕ} [NeZero q] (i : Fin 2) (v : ZMod q) {γ : Type*} (k : (Fin 2 → ZMod q) → PMF γ) :
+    ((PMF.uniformOfFintype (Fin 2 → ZMod q)).bind fun f => k (f + Pi.single i v)) =
+      (PMF.uniformOfFintype (Fin 2 → ZMod q)).bind k := by
+  relabel_uniform (fun f => f + Pi.single i v)
+
+example {q : ℕ} [NeZero q] (β : ZMod q) {γ : Type*} (k : ZMod q → ZMod q → PMF γ) :
+    ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun b => k (a + b * β) b) =
+      ((PMF.uniformOfFintype (ZMod q)).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun b => k a b) := by
+  relabel_uniform (fun p => (p.1 + p.2 * β, p.2))
+
+example (p : Bool) {γ : Type*} (k : Bool → PMF γ) :
+    ((PMF.uniformOfFintype Bool).bind fun b => k (if !b then !p else p)) =
+      (PMF.uniformOfFintype Bool).bind k := by
+  relabel_uniform (fun b => if !b then !p else p)
+
+-- Unannotated numerical lambda defaulting to `Nat → Nat` on the untyped fast path falls through
+-- to goal-guided elaboration on `ZMod 5`
+example {γ : Type} (k : ZMod 5 → PMF γ) :
+    ((PMF.uniformOfFintype (ZMod 5)).bind fun x => k (x + 1)) =
+      (PMF.uniformOfFintype (ZMod 5)).bind k := by
+  relabel_uniform (fun x => x + 1)
+
+-- Outer metavariable safety under unannotated-lambda elaboration
+example {q : ℕ} [NeZero q] (c d : ZMod q) :
+    ∃ n : ℕ, PMF.uniformOfFintype (ZMod q) =
+        (PMF.uniformOfFintype (ZMod q)).map (fun y => -(c + y)) ∧
+      (PMF.uniformOfFintype (ZMod q)).map (fun y => c - y + d) =
+        PMF.uniformOfFintype (ZMod q) ∧ n = 7 := by
+  refine ⟨?n, ?h1, ?h2, ?h3⟩
+  case h1 => relabel_uniform (fun y => -(c + y))
+  case h2 => relabel_uniform (fun y => c - y + d)
+  case h3 => exact rfl
+
+-- `fail_if_success` recovery on invalid anonymous-constructor `Equiv` terms, and
+-- valid anonymous-constructor `Equiv` elaboration via `elabWithExpected?`
+example {q : ℕ} [NeZero q] (c : ZMod q) {γ : Type*} (k : ZMod q → PMF γ) :
+    ((PMF.uniformOfFintype (ZMod q)).bind fun x => k (x + c)) =
+      (PMF.uniformOfFintype (ZMod q)).bind k := by
+  fail_if_success relabel_uniform ⟨fun x => x⟩
+  relabel_uniform ⟨(· + c), (· - c), fun x => add_sub_cancel_right x c,
+    fun x => sub_add_cancel x c⟩
 
 end CslibFrontierTests.UniformRelabelTactic

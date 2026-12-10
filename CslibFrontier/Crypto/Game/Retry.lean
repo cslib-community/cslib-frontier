@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -119,12 +120,9 @@ theorem advantage_mixWith (ch : PMF Bool) (g1 g2 : Game) :
     simp only [coe_succProbability, mixWith, Probability.PMF.bind_apply_toReal, Fintype.univ_bool,
       Finset.mem_singleton, Bool.true_eq_false, not_false_eq_true, Finset.sum_insert,
       Finset.sum_singleton, ↓reduceIte, Bool.false_eq_true]
-  apply NNReal.eq
-  rw [NNReal.coe_mul, coe_advantage, coe_advantage, hmix,
-    show (ch true).toReal * (succProbability g1 : ℝ) + (ch false).toReal * succProbability g2 -
-        succProbability g1 = (ch false).toReal * (succProbability g2 - succProbability g1) by
-      linear_combination (succProbability g1 : ℝ) * hsum,
-    abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, ENNReal.coe_toNNReal_eq_toReal (ch false)]
+  refine advantage_eq_mul_of_sub_eq ?_
+  rw [hmix, ENNReal.coe_toNNReal_eq_toReal (ch false)]
+  linear_combination (succProbability g1 : ℝ) * hsum
 
 /-- **Repeated attempts.** If each attempt has the law of `μ` on success and succeeds through an
 independent coin `ch`, then after `k` attempts every continuation `f` separates the first success

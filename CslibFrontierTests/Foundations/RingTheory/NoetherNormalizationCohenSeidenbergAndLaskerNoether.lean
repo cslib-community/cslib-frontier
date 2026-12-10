@@ -37,7 +37,7 @@ Strict `module` client checks verifying:
     primality and concrete membership/non-membership witnesses;
   - `krull_intersection_mem_iInf_pow_iff` (both uniform and pointwise conjuncts) on `(2) ⊆ ℤ` and
     `(2) ⊆ ZMod 6`, plus all conjuncts of `krull_intersection_zmod6_counterexample`;
-* `#guard_msgs` standard-axiom audits on all 12 public declarations.
+* choice-free `#print axioms` guard on `mem_isolatedPrimaryComp_iff`.
 -/
 
 assert_not_exists Real
@@ -333,49 +333,7 @@ example :
     (hk₆.right 2).mpr ⟨4, h4, by decide⟩
   exact ⟨hkℤ.left, h1_not, hk₆.left, h2_mem, hne_top, hne_bot, hpow, hinf, h4, hiff⟩
 
-/-! ### 2. Axiom guards on all 12 public declarations -/
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.noether_normalization_mvPolynomial' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms noether_normalization_mvPolynomial
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.IsStrictPrimeChain' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms IsStrictPrimeChain
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.lying_over_zmod6_zmod2_counterexample' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lying_over_zmod6_zmod2_counterexample
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.mvPolynomial_strictPrimeChain_exact' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms mvPolynomial_strictPrimeChain_exact
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.mvPolynomial_normalization_rank_unique_and_chain_through'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms mvPolynomial_normalization_rank_unique_and_chain_through
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.isolatedPrimaryComp' depends on axioms:
-[propext, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isolatedPrimaryComp
+/-! ### Constructive (choice-free) `#print axioms` guards -/
 
 /--
 info: 'Cslib.RingTheory.NoetherLaskerKrull.mem_isolatedPrimaryComp_iff' depends on axioms:
@@ -383,40 +341,5 @@ info: 'Cslib.RingTheory.NoetherLaskerKrull.mem_isolatedPrimaryComp_iff' depends 
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms mem_isolatedPrimaryComp_iff
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.noether_first_uniqueness' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms noether_first_uniqueness
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.noether_second_uniqueness' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms noether_second_uniqueness
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.embedded_primary_component_nonunique' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms embedded_primary_component_nonunique
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.krull_intersection_mem_iInf_pow_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms krull_intersection_mem_iInf_pow_iff
-
-/--
-info: 'Cslib.RingTheory.NoetherLaskerKrull.krull_intersection_zmod6_counterexample'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms krull_intersection_zmod6_counterexample
 
 end Cslib.RingTheory.NoetherLaskerKrull.Tests

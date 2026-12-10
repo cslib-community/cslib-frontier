@@ -1115,8 +1115,7 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     (fun _ _ => hwf0.mem_fits _)
     (Q := fun _ t => t = ⟨ArrayCopy.copyPrefix s0.mem env.bufA.edgePair (ep + 2) e,
       s.frontier + sz⟩) rfl).wellFormed hwf0
-  let s1 := (Memory.spec 0).clientState s0 (Memory.copy env.bufA.edgePair (ep + 2) e)
-  obtain ⟨_, _, _, hs1_eq, hs1_wf⟩ := framedTriple_iff_realization.mp hc1
+  obtain ⟨_, s1, -, hs1_def, hc1_eq, -, hs1_eq, hs1_wf⟩ := hc1.exists_eq
   have hs1_mem : s1.mem = ArrayCopy.copyPrefix s0.mem env.bufA.edgePair (ep + 2) e :=
     congrArg Memory.State.mem hs1_eq
   have hs1_fr : s1.frontier = s.frontier + sz := congrArg Memory.State.frontier hs1_eq
@@ -1137,30 +1136,21 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     h2 hs1_wf he2 (by fits [hfit_fr]) (by region_omega) (by region_omega)
     (by region_omega) (by region_omega) (by left; omega) (by left; omega) (by left; omega)
     (fun k hk => by rw [hs1_below _ (by omega) (by omega)]; exact hpows k hk)
-  let s2 := (Memory.spec 0).clientState s1 (iterate dtWriteIntNodesStep
-    ⟨ep + 2 + e, env.bufB.allPairA, env.bufB.allPairB, env.bufC.powSkelArr, e.choose 2,
-      skelCode⟩ (2 ^ d - 1) 0)
-  obtain ⟨_, _, hs2_mod, hs2_fr, hs2_wf, hint_arr⟩ := framedTriple_iff_realization.mp hint_tri
+  obtain ⟨_, s2, -, hs2_def, hint_eq, hs2_mod, hs2_fr, hs2_wf, hint_arr⟩ := hint_tri.exists_eq
   have hs2_fr' : s2.frontier = s.frontier + sz := hs2_fr.trans hs1_fr
   have hs2_below : ∀ a < ep + 2 + e, s2.mem a = s1.mem a := fun a ha =>
     hs2_mod.mem_eq_of_not_mem (by wram_omega [hs1_fr]) (by simp only [Set.mem_Ico]; omega)
   let s3 : Memory.State := ⟨ArrayCopy.copyPrefix s2.mem env.bufB.leafAns
     (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d), s2.frontier⟩
-  have hc2 := (Memory.FramedTriple.copy (w := w) (s := s2) (src := env.bufB.leafAns)
-    (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega)
+  obtain ⟨_, _, -, -, hc2_eq, -, rfl, hwf3⟩ := ((Memory.FramedTriple.copy (w := w) (s := s2)
+    (src := env.bufB.leafAns) (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega)
     (by rw [hs2_fr']; omega) (by wram_omega [hs2_fr'])
-    (fun _ _ => hs2_wf.mem_fits _) (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf
+    (fun _ _ => hs2_wf.mem_fits _) (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf).exists_eq
   refine ⟨⟨h2, h2d_pos, hfit_fr, by wram_omega, by wram_omega, by wram_omega, by wram_omega,
-      hint_safe, by wram_omega [hs2_fr'], by wram_omega [hs2_fr']⟩, ?_⟩
+      hs1_def ▸ hint_safe, hs1_def ▸ hs2_def ▸ by wram_omega [hs2_fr'],
+      hs1_def ▸ hs2_def ▸ by wram_omega [hs2_fr']⟩, ?_⟩
   dsimp only [dtWriteFoundEntry]
-  refine (Memory.FramedTriple.allocBlockDirty_bind hfit_fr
-    (c := 2 * e + (5 * (2 ^ d - 1) + 2 * 2 ^ d) + 3) ?_).mono (by omega) fun _ _ => id
-  refine .write_bind_of_mem (by region_omega) hwf.frontier_fits (Set.mem_union_left _ rfl) ?_
-  refine .write_bind_of_mem (by region_omega) (by fits [hfit_fr]) (by region_omega) ?_
-  refine .write_bind_of_mem (by region_omega) (by fits [hfit_fr]) (by region_omega) ?_
-  refine .seq hc1 (by region_omega) <| .seq hint_tri (by region_omega) <|
-    hc2.weaken (by region_omega) fun _ _ ⟨ht, hwf3⟩ _ => ?_
-  subst ht
+  framed_triple [hwf.frontier_fits, hfit_fr]
   have hs3_before : ∀ a < ep + 2 + e + 2 * (2 ^ d - 1), s3.mem a = s2.mem a :=
     fun a ha => ArrayCopy.copyPrefix_outside (by omega)
   have hs3_below : ∀ a < ep + 2 + e, s3.mem a = s1.mem a := fun a ha =>

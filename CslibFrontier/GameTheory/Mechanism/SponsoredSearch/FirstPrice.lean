@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -1105,14 +1106,11 @@ private theorem interimCtrPoly_eq_abel {n : ℕ} (hn : 1 ≤ n) (μ : Fin k → 
     linarith
   rw [hpoly]
   calc ∑ r ∈ Finset.range n, slotCtr μ r * a r
-      = ∑ r ∈ Finset.range n, (slotCtr μ (n - 1) * a r +
-          ∑ m ∈ Finset.Ico r (n - 1), (slotCtr μ m - slotCtr μ (m + 1)) * a r) := by
-        refine Finset.sum_congr rfl fun r hr => ?_
-        rw [htele r (Finset.mem_range.mp hr), add_mul, Finset.sum_mul]
-    _ = slotCtr μ (n - 1) * (∑ r ∈ Finset.range n, a r) +
+      = slotCtr μ (n - 1) * (∑ r ∈ Finset.range n, a r) +
           ∑ r ∈ Finset.range n, ∑ m ∈ Finset.Ico r (n - 1),
             (slotCtr μ m - slotCtr μ (m + 1)) * a r := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum]
+        rw [Finset.sum_congr rfl fun r hr => congrArg (· * a r) (htele r (Finset.mem_range.mp hr))]
+        sum_ring
     _ = slotCtr μ (n - 1) +
           ∑ m ∈ Finset.range (n - 1), (slotCtr μ m - slotCtr μ (m + 1)) * bernsteinTail n m p := by
         have hsum_a : ∑ r ∈ Finset.range n, a r = 1 := by
@@ -1142,9 +1140,7 @@ private theorem interimCtrPoly_eq_abel {n : ℕ} (hn : 1 ≤ n) (μ : Fin k → 
             ext r; simp only [Finset.mem_filter, Finset.mem_range]; omega
           rw [Finset.sum_congr rfl hL, Finset.sum_comm]
           exact Finset.sum_congr rfl fun m hm => (hR m hm).symm
-        rw [hswap]
-        refine Finset.sum_congr rfl fun m _ => by
-          rw [← Finset.mul_sum]; rfl
+        sum_ring [hswap, bernsteinTail]
 
 theorem continuous_interimCtrPoly (μ : Fin k → ℝ) (n : ℕ) : Continuous (interimCtrPoly μ n) := by
   unfold interimCtrPoly

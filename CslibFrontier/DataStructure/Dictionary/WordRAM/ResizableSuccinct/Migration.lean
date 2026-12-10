@@ -69,6 +69,7 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.WordRAM.Resizable.Randomized
+open Cslib.DataStructure.SeedCoupled (StepOutcome SeqOutcome)
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.Dynamic
 open Cslib.DataStructure.Dictionary.FeistelQuotient
@@ -794,8 +795,8 @@ private def StepCert (U V w base : ℕ) (st : EpochState U) (ls : LatentSeed U) 
   let n' := (Dictionary.dom st'.dict).card
   let L_peak := base + stepExactPeakWords V w st.cap st.dict o
   let θ := ls.seedAt st.cap
-  ∃ (μ_out : PMF (StepROutcome (LatentSeed U) o.Result rResize)) (T_out : ℝ≥0∞),
-    ExecRCodeDist w c x (μ_out.map StepROutcome.data) T_out L_peak ∧
+  ∃ (μ_out : PMF (StepOutcome (LatentSeed U) o.Result (RData rResize))) (T_out : ℝ≥0∞),
+    ExecRCodeDist w c x (μ_out.map StepOutcome.data) T_out L_peak ∧
     (∀ q ∈ μ_out.support,
       EpochRep U V w base st' q.latent q.data ∧
       q.result = ((Dynamic.spec U V U).stepFn st.dict o).2 ∧
@@ -921,7 +922,7 @@ private theorem dispatchOp {cQ cI cD : RCode .exact rResize}
 
 /-- A deterministic remainder ending in the single outcome `q`. -/
 private theorem of_pure {c : RCode .exact rResize} {T : ℕ}
-    (q : StepROutcome (LatentSeed U) o.Result rResize)
+    (q : StepOutcome (LatentSeed U) o.Result (RData rResize))
     (hex : RDemonicExec w (base + stepExactPeakWords V w st.cap st.dict o) c x T (· = q.data))
     (hrep : EpochRep U V w base (st.step V o) q.latent q.data)
     (hres : q.result = ((Dynamic.spec U V U).stepFn st.dict o).2)
@@ -951,7 +952,7 @@ private theorem of_pure {c : RCode .exact rResize} {T : ℕ}
 
 /-- A deterministic remainder that leaves the dictionary empty. -/
 private theorem of_empty {c : RCode .exact rResize} {T : ℕ}
-    (q : StepROutcome (LatentSeed U) o.Result rResize)
+    (q : StepOutcome (LatentSeed U) o.Result (RData rResize))
     (hex : RDemonicExec w (base + stepExactPeakWords V w st.cap st.dict o) c x T (· = q.data))
     (hdict : (st.step V o).dict = Dictionary.empty U) (hcap : (st.step V o).cap = 0)
     (hinit : (st.step V o).initCount = 0) (hl : q.latent.cap = 0)
@@ -998,7 +999,7 @@ private theorem of_uniform {N_new : ℕ} {c : RCode .exact rResize}
   subst hcap
   let μ_u := PMF.uniformOfFintype (QuotHashSeed U (st.step V o).cap)
   let mkOut (θ' : QuotHashSeed U (st.step V o).cap) :
-      StepROutcome (LatentSeed U) o.Result rResize :=
+      StepOutcome (LatentSeed U) o.Result (RData rResize) :=
     ⟨⟨(st.step V o).cap, θ'⟩, zOf θ', ((Dynamic.spec U V U).stepFn st.dict o).2⟩
   refine ⟨μ_u.map mkOut, T, hex.congr_dist (by rw [PMF.map_comp]; rfl) le_rfl,
     fun q hq => ?_, fun _ => ?_, ?_⟩
@@ -1234,8 +1235,8 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
     let n' := (Dictionary.dom st'.dict).card
     let L_peak := base + stepExactPeakWords V w st.cap st.dict o
     let θ := ls.seedAt st.cap
-    ∃ (μ_out : PMF (StepROutcome (LatentSeed U) o.Result rResize)) (T_out : ℝ≥0∞),
-      ExecRCodeDist w resizableOpCode x (μ_out.map StepROutcome.data) T_out L_peak ∧
+    ∃ (μ_out : PMF (StepOutcome (LatentSeed U) o.Result (RData rResize))) (T_out : ℝ≥0∞),
+      ExecRCodeDist w resizableOpCode x (μ_out.map StepOutcome.data) T_out L_peak ∧
       (∀ q ∈ μ_out.support,
         EpochRep U V w base st' q.latent q.data ∧
         q.result = ((Dynamic.spec U V U).stepFn st.dict o).2 ∧
@@ -1493,8 +1494,8 @@ theorem epochAnchorInv_run {U V : ℕ} (hU_pos : 0 < U) {st : EpochState U}
   | cons o os ih =>
     exact ih (epochAnchorInv_step hU_pos hanc hvh.1) hvh.2
 
-/-- Distributional sequence invariant on `ν : PMF (SeqROutcome (LatentSeed U) Dynamic.Op.Result
-rResize)` after executing a prefix reaching `st : EpochState U` with canonical output trace
+/-- Distributional sequence invariant on `ν : PMF (SeqOutcome (LatentSeed U) Dynamic.Op.Result
+(RData rResize))` after executing a prefix reaching `st : EpochState U` with canonical output trace
 `out_pref` and initial caller memory `mem₀`:
 1. Every `t ∈ ν.support` satisfies `EpochRep U V w base st t.latent t.data`, `t.transcript =
    out_pref`, and `∀ addr < base, t.data.mem addr = mem₀ addr`;
@@ -1503,7 +1504,7 @@ rResize)` after executing a prefix reaching `st : EpochState U` with canonical o
 @[expose]
 def EpochSeqInv {U : ℕ} (V w base : ℕ) (st : EpochState U)
     (out_pref : List (Sigma (Dynamic.Op.Result (U := U)))) (mem₀ : ℕ → ℕ)
-    (ν : PMF (SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize)) : Prop :=
+    (ν : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize))) : Prop :=
   (∀ t ∈ ν.support,
     EpochRep U V w base st t.latent t.data ∧
     t.transcript = out_pref ∧
@@ -1522,7 +1523,7 @@ theorem resizableOpCode_step_expected_amortized {U V w base k_init : ℕ}
     (hP_code : P.code = resizableOpCode)
     {st : EpochState U} {out_pref : List (Sigma (Dynamic.Op.Result (U := U)))}
     {mem₀ : ℕ → ℕ}
-    {ν : PMF (SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize)}
+    {ν : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize))}
     (o : Dynamic.Op U)
     (hw2 : Fits w 2) (hU : Fits w U) (hV : V ≤ 2 ^ w)
     (hanc : EpochAnchorInv U (Dictionary.dom st.dict).card st.cap st.initCount)
@@ -1533,15 +1534,15 @@ theorem resizableOpCode_step_expected_amortized {U V w base k_init : ℕ}
     let st' := st.step V o
     let n' := (Dictionary.dom st'.dict).card
     let a := ((Dynamic.spec U V U).stepFn st.dict o).2
-    ∃ (μ_step : SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize →
-        PMF (StepROutcome (LatentSeed U) o.Result rResize))
-      (T_step : SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize → ℝ≥0∞),
+    ∃ (μ_step : SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize) →
+        PMF (StepOutcome (LatentSeed U) o.Result (RData rResize)))
+      (T_step : SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize) → ℝ≥0∞),
       (∀ t ∈ ν.support,
         t.data.Bounded w ∧
         (∀ i, P.input i = true → Fits w (resizableEncode o i)) ∧
         (P.prepare resizableEncode o t.data).Bounded w ∧
         ExecRCodeDist w P.code (P.prepare resizableEncode o t.data)
-          ((μ_step t).map StepROutcome.data) (T_step t)
+          ((μ_step t).map StepOutcome.data) (T_step t)
           (base + stepExactPeakWords V w st.cap st.dict o) ∧
         ∀ q ∈ (μ_step t).support,
           q.data.Bounded w ∧
@@ -1561,21 +1562,21 @@ theorem resizableOpCode_step_expected_amortized {U V w base k_init : ℕ}
   intro n st' n' a
   have hfit_in : ∀ i, P.input i = true → Fits w (resizableEncode o i) := by
     rw [hP_in]; exact fits_resizableEncode hw2 hU hV hval
-  have hprep_eq (t : SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize) :
+  have hprep_eq (t : SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)) :
       P.prepare resizableEncode o t.data =
         ⟨fun i => if resizableInput i then resizableEncode o i else t.data.regs i,
           t.data.mem, t.data.frontier⟩ := by
     unfold Cslib.DataStructure.WordRAM.Resizable.SubroutineCode.prepare
       Cslib.DataStructure.WordRAM.Resizable.SubroutineCode.prepareRegs
     rw [hP_in]
-  have hpt_all (t : SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize)
+  have hpt_all (t : SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize))
       (ht : t ∈ ν.support) := by
     have hrep_t := (hinv.1 t ht).1
     have hbdd_prep := P.prepare_bounded hrep_t.compacted_rep.bounded hfit_in
     simpa only [] using resizableOpCode_step_pointwise o hanc
       (hprep_eq t ▸ hrep_t.prepare (hprep_eq t ▸ hbdd_prep)) hval
       (hprep_eq t ▸ resizableArgMatch_prepare o t.data.regs) hfit_peak
-  have : Nonempty (PMF (StepROutcome (LatentSeed U) o.Result rResize)) :=
+  have : Nonempty (PMF (StepOutcome (LatentSeed U) o.Result (RData rResize))) :=
     ⟨PMF.pure ⟨LatentSeed.empty U, { regs := fun _ => 0, mem := fun _ => 0, frontier := 0 }, a⟩⟩
   choose! μ_step T_step hstep_spec using hpt_all
   refine ⟨μ_step, T_step, ?_, ⟨?_, ?_⟩, ?_⟩
@@ -1592,7 +1593,7 @@ theorem resizableOpCode_step_expected_amortized {U V w base k_init : ℕ}
     rw [PMF.mem_support_map_iff] at hq_map; obtain ⟨q, hq, rfl⟩ := hq_map
     obtain ⟨_, htr_t, hbel_t⟩ := hinv.1 t ht
     obtain ⟨hrep_q, hres_q, _, hbel_q⟩ := (hstep_spec t ht).2.1 q hq
-    exact ⟨hrep_q, by simp only [SeqROutcome.appendStep, htr_t, hres_q]; rfl,
+    exact ⟨hrep_q, by simp only [SeqOutcome.appendStep, htr_t, hres_q]; rfl,
       fun addr hlt => (hbel_q addr hlt).trans (hbel_t addr hlt)⟩
   · intro hn'_pos
     rw [PMF.map_bind]
@@ -1620,7 +1621,7 @@ theorem resizableOpCode_step_expected_amortized {U V w base k_init : ℕ}
     let prFn (θ₀ : QuotHashSeed U st.cap) : ℝ≥0∞ :=
       (probeExcess st.cap (qStage1 U st.cap θ₀.1) (polyStage2 U st.cap) θ₀.2
         (Dictionary.dom st.dict) (opKey o) : ℝ≥0∞)
-    have hpot_prep (t : SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize) :
+    have hpot_prep (t : SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)) :
         resizablePotential U w st.cap n st.initCount base (P.prepare resizableEncode o t.data) =
           resizablePotential U w st.cap n st.initCount base t.data := by
       simp only [resizablePotential, inEpochPotential, hprep_eq]
@@ -1653,7 +1654,7 @@ theorem resizableOpCode_steps_expected_amortized {U V w base k_init : ℕ}
     (hP_code : P.code = resizableOpCode)
     (prefOps remOps : List (Dynamic.Op U))
     {out_pref : List (Sigma (Dynamic.Op.Result (U := U)))} {mem₀ : ℕ → ℕ}
-    (ν : PMF (SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize))
+    (ν : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)))
     (hw2 : Fits w 2) (hU_pos : 0 < U) (hU : Fits w U) (hV : V ≤ 2 ^ w)
     (hvh : (Dynamic.spec U V U).ValidHistory
       (EpochState.run V (EpochState.empty U) prefOps).dict remOps)
@@ -1666,7 +1667,7 @@ theorem resizableOpCode_steps_expected_amortized {U V w base k_init : ℕ}
       out_pref mem₀ ν) :
     let st := EpochState.run V (EpochState.empty U) prefOps
     let st_fin := EpochState.run V st remOps
-    ∃ (ν_final : PMF (SeqROutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) rResize))
+    ∃ (ν_final : PMF (SeqOutcome (LatentSeed U) (Dynamic.Op.Result (U := U)) (RData rResize)))
       (T_ops : ℝ≥0∞),
       ExecSteps P ((Dynamic.spec U V U).toObliviousSequenceSpec (Dictionary.empty U))
         (LatentSeed U) w base (epochSpaceBound U V w) (epochPeakSpaceBound U V w)

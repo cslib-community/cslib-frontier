@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.InnerProductSpace.LinearMap
 import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Euclidean operator-norm bounds for real matrices
@@ -111,10 +110,7 @@ private theorem sum_abs_mul_sq_le_of_row_le {κ : Type*} [Fintype κ]
   rw [Fintype.sum_prod_type]
   calc ∑ x, ∑ y, (√(|A x y|) * |u.ofLp x|) ^ 2
       = ∑ x, u.ofLp x ^ 2 * ∑ y, |A x y| := by
-          refine sum_congr rfl fun x _ => ?_
-          rw [mul_sum]
-          refine sum_congr rfl fun y _ => ?_
-          rw [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs, mul_comm]
+          sum_ring [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs]
     _ ≤ ∑ x, u.ofLp x ^ 2 * R :=
           sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hrow x) (sq_nonneg _)
     _ = (∑ x, u.ofLp x ^ 2) * R := (sum_mul _ _ _).symm
@@ -140,12 +136,11 @@ theorem opNorm_toEuclideanCLM_le_sqrt {κ : Type*} [Fintype κ] [DecidableEq κ]
     (fun p => √(|A p.1 p.2|) * |u.ofLp p.1|) (fun p => √(|A p.1 p.2|) * |v.ofLp p.2|)
   have hterm : (∑ x, ∑ y, |A x y| * (|u.ofLp x| * |v.ofLp y|)) =
       ∑ p : κ × κ, (√(|A p.1 p.2|) * |u.ofLp p.1|) * (√(|A p.1 p.2|) * |v.ofLp p.2|) := by
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    calc |A x y| * (|u.ofLp x| * |v.ofLp y|)
-        = (√(|A x y|) * √(|A x y|)) * (|u.ofLp x| * |v.ofLp y|) := by
-            rw [Real.mul_self_sqrt (abs_nonneg _)]
-      _ = (√(|A x y|) * |u.ofLp x|) * (√(|A x y|) * |v.ofLp y|) := by ring
+    have hsqrt (x y : κ) :
+        (√(|A x y|) * |u.ofLp x|) * (√(|A x y|) * |v.ofLp y|) =
+          |A x y| * (|u.ofLp x| * |v.ofLp y|) := by
+      rw [mul_mul_mul_comm, Real.mul_self_sqrt (abs_nonneg _)]
+    sum_ring [Fintype.sum_prod_type, hsqrt]
   have hlhs : ∑ p : κ × κ, (√(|A p.1 p.2|) * |u.ofLp p.1|) ^ 2 ≤ R :=
     sum_abs_mul_sq_le_of_row_le A hR hrow hu
   have hrhs : ∑ p : κ × κ, (√(|A p.1 p.2|) * |v.ofLp p.2|) ^ 2 ≤ C := by
