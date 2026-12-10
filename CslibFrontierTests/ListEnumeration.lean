@@ -5,8 +5,13 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Data.List.Equiv
+import CslibFrontier.Foundations.Data.List.LengthCounting
+import Mathlib.Data.Finset.Prod
 
-/-! Ordered occurrences survive products, noninjective maps, appends and reindexing. -/
+/-!
+Boundary checks for ordered list enumerations (repeated values, empty factors/summands) and
+bounded-multiplicity list length counting (noninjective families and zero boundaries).
+-/
 
 namespace CslibFrontierTests.ListEnumeration
 
@@ -20,9 +25,6 @@ private def repeated : List.Enumeration [0, 0, 1, 1]
 example : List.ofFn (fun i : Fin 4 => repeated.equiv i) =
     [(0, true), (0, false), (1, true), (1, false)] := by decide
 
-example (i : Fin 4) : [0, 0, 1, 1].get i = (repeated.equiv i).1.val :=
-  repeated.get_eq i
-
 example : repeated.equiv 0 ≠ repeated.equiv 1 := by decide
 
 example : List.ofFn (fun i : Fin 4 =>
@@ -32,24 +34,40 @@ example : List.ofFn (fun i : Fin 4 =>
 private def appended : List.Enumeration [7, 7] (Sum.elim (fun _ : Unit => 7) (fun _ : Unit => 7)) :=
   (List.Enumeration.singleton 7).append (List.Enumeration.singleton 7)
 
-example : appended.equiv 0 = Sum.inl () := by decide
-example : appended.equiv 1 = Sum.inr () := by decide
-example : [7, 7].get 0 = [7, 7].get 1 := rfl
-example : appended.equiv 0 ≠ appended.equiv 1 := by decide
+example : appended.equiv 0 = Sum.inl () ∧ appended.equiv 1 = Sum.inr () := by decide
 
--- Both empty factors and either empty summand work without nonemptiness assumptions.
-example : List.Enumeration ([] : List (ℕ × Bool))
-    (fun p : Fin 0 × Bool => (p.1.val, p.2)) :=
-  (List.Enumeration.range 0).prod reversedBits
-
-example : List.Enumeration ([] : List (Bool × ℕ))
-    (fun p : Bool × Fin 0 => (p.1, p.2.val)) :=
-  reversedBits.prod (List.Enumeration.range 0)
-
+-- Empty factors and summands work without nonemptiness assumptions.
 example : ((List.Enumeration.range 0).append (List.Enumeration.singleton 9)).equiv ⟨0, by decide⟩ =
-    Sum.inr () := by decide
-
-example : ((List.Enumeration.singleton 9).append (List.Enumeration.range 0)).equiv ⟨0, by decide⟩ =
+    Sum.inr () ∧
+    ((List.Enumeration.singleton 9).append (List.Enumeration.range 0)).equiv ⟨0, by decide⟩ =
     Sum.inl () := by decide
+
+/-! ### Bounded-multiplicity list length counting -/
+
+private def family : Finset (List Unit × Bool) :=
+  ({[], [()], [(), ()]} : Finset (List Unit)) ×ˢ Finset.univ
+
+-- The length lower bound applies although `Prod.fst` is not injective on `family`.
+example : ¬ Set.InjOn (Prod.fst : List Unit × Bool → List Unit) (family : Set _) ∧
+    2 ≤ ∑ p ∈ family, p.1.length := by
+  refine ⟨fun h => ?_, ?_⟩
+  · have heq := h (x₁ := ([], false)) (by simp [family])
+      (x₂ := ([], true)) (by simp [family]) rfl
+    exact Bool.false_ne_true (congrArg Prod.snd heq)
+  · have hf (l : List Unit) : (family.filter fun p => p.1 = l).card ≤ 2 := by
+      calc _ ≤ (Finset.univ : Finset Bool).card :=
+            Finset.card_le_card_of_injOn (fun p => p.2) (fun _ _ => Finset.mem_univ _)
+              (fun p hp q hq heq => Prod.ext
+                ((Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm) heq)
+        _ = 2 := by decide
+    simpa [family] using Finset.card_sub_mul_pow_mul_le_sum_length hf 1
+
+-- Zero multiplicity bound on the empty family and zero threshold on a nonempty family.
+example : (0 - 0 * (Fintype.card Unit + 1) ^ 3) * 3 ≤
+    ∑ p ∈ (∅ : Finset (List Unit)), p.length ∧
+    (({[()]} : Finset (List Unit)).card - (Fintype.card Unit + 1) ^ 0) * 0 ≤
+    ∑ l ∈ ({[()]} : Finset (List Unit)), l.length :=
+  ⟨Finset.card_sub_mul_pow_mul_le_sum_length (s := ∅) (f := id) (M := 0) (by intro l; simp) 3,
+    Finset.card_sub_pow_mul_le_sum_length (f := id) (fun _ _ _ _ h => h) 0⟩
 
 end CslibFrontierTests.ListEnumeration

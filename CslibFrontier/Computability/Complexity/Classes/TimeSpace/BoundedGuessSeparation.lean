@@ -228,8 +228,11 @@ private theorem driver_space_le_sqrt_max (k s : ℕ) (Q : Type) (c₁ c₂ : ℕ
   have hNx : N ≤ x := le_max_left N t_n
   have htx : t_n ≤ x := le_max_right N t_n
   let y := max (N + 1) (c₁ * t_n + c₂)
-  have hy : y ≤ a * (x + 1) := by
-    apply max_le <;> dsimp only [a] <;> nlinarith
+  have hy : y ≤ a * (x + 1) := max_le
+    ((Nat.add_le_add_right hNx 1).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))
+    ((Nat.add_le_add_right (Nat.mul_le_mul_left c₁ htx) c₂).trans (by
+      simp only [a, Nat.mul_add, Nat.add_mul]
+      omega))
   have hsize : y.size ≤ (a.size + 2) * (Nat.log2 x + 1) := by
     have h1 := (Nat.size_le_size hy).trans (Nat.size_mul_le a (x + 1))
     have hsucc : (x + 1).size ≤ x.size + 1 := Nat.size_le.mpr <| by
@@ -238,33 +241,33 @@ private theorem driver_space_le_sqrt_max (k s : ℕ) (Q : Type) (c₁ c₂ : ℕ
       omega
     have hxsize : x.size ≤ Nat.log2 x + 1 := by
       simpa only [length_encNat_eq_size] using length_encNat_le_log2 (j := x) le_rfl
-    nlinarith
+    simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one]
+    omega
   have hround : (x + 1) * (Nat.log2 x + 1) ≤ 2 * (x * (Nat.log2 x + 1) + 1) := by
     rcases eq_or_ne x 0 with hx | hx
-    · rw [hx]; decide
-    · nlinarith [Nat.mul_le_mul_right (Nat.log2 x + 1) (show x + 1 ≤ 2 * x by omega)]
-  have hy_prod : y * y.size ≤ K * (x * (Nat.log2 x + 1) + 1) := by
-    have hmul := Nat.mul_le_mul hy hsize
-    have hscale := Nat.mul_le_mul_left (a * (a.size + 2)) hround
-    dsimp only [K]
-    nlinarith
+    · simp [hx]
+    · have := Nat.le_mul_of_pos_left (Nat.log2 x + 1) (Nat.pos_of_ne_zero hx)
+      rw [Nat.add_mul, one_mul]
+      omega
   have hsq : (Turing.MultiTapePTM.BlockComputation.Driver.space k
       (Turing.MultiTapePTM.BlockComputation.InitializedEvaluator.scheduleAllowance k s Q)
       Turing.MultiTapePTM.BlockComputation.BalancedParameters.parameters
-      N (c₁ * t_n + c₂)) ^ 2 ≤ (c * K) * (x * (Nat.log2 x + 1) + 1) := by
-    have h := (hc N (c₁ * t_n + c₂)).trans (Nat.mul_le_mul_left c hy_prod)
-    rwa [← Nat.mul_assoc] at h
-  have hsq2 : (Turing.MultiTapePTM.BlockComputation.Driver.space k
-      (Turing.MultiTapePTM.BlockComputation.InitializedEvaluator.scheduleAllowance k s Q)
-      Turing.MultiTapePTM.BlockComputation.BalancedParameters.parameters
       N (c₁ * t_n + c₂)) ^ 2 ≤
-      ((c * K + 1) * (Nat.sqrt (x * (Nat.log2 x + 1)) + 1)) ^ 2 := by
-    calc _ ≤ (c * K) * (x * (Nat.log2 x + 1) + 1) := hsq
+      ((c * K + 1) * (Nat.sqrt (x * (Nat.log2 x + 1)) + 1)) ^ 2 :=
+    calc _ ≤ c * (y * y.size) := hc N (c₁ * t_n + c₂)
+      _ ≤ c * (a * (x + 1) * ((a.size + 2) * (Nat.log2 x + 1))) :=
+        Nat.mul_le_mul_left c (Nat.mul_le_mul hy hsize)
+      _ = c * (a * (a.size + 2)) * ((x + 1) * (Nat.log2 x + 1)) := by ring
+      _ ≤ c * (a * (a.size + 2)) * (2 * (x * (Nat.log2 x + 1) + 1)) :=
+        Nat.mul_le_mul_left _ hround
+      _ = (c * K) * (x * (Nat.log2 x + 1) + 1) := by dsimp only [K]; ring
       _ ≤ (c * K + 1) ^ 2 * (Nat.sqrt (x * (Nat.log2 x + 1)) + 1) ^ 2 :=
-        Nat.mul_le_mul (by nlinarith) (by nlinarith [Nat.sqrt_le_add (x * (Nat.log2 x + 1))])
+        Nat.mul_le_mul ((Nat.le_succ _).trans (Nat.le_self_pow (by decide) _))
+          (Nat.succ_le_of_lt (by simpa only [sq] using Nat.lt_succ_sqrt _))
       _ = _ := by ring
-  have hlin := (Nat.pow_le_pow_iff_left (by decide : (2 : ℕ) ≠ 0)).mp hsq2
-  linarith
+  have hlin := (Nat.pow_le_pow_iff_left (by decide : (2 : ℕ) ≠ 0)).mp hsq
+  rw [Nat.mul_add, Nat.mul_one] at hlin
+  omega
 
 /-- Williams's square-root-space simulation for a verifier `V` clocked by the instance length
 `|enc p.1|` rather than the pair length `|encProd enc encBits p|`. -/
@@ -304,13 +307,19 @@ private theorem verifier_inSpace {α : Type} (enc : α ↪ List Bool) {t : ℕ �
     dsimp only at hcompute
     rw [hout] at hcompute
     refine ⟨hcompute, h.2.1, h.2.2.mono ?_⟩
-    have hsp := hC (encProd enc encBits p).length (t (enc p.1).length)
-    have hmul := Nat.mul_le_mul_left simFactor hsp
-    dsimp only at hmul ⊢
-    nlinarith
+    have hmul := Nat.mul_le_mul_left simFactor
+      (hC (encProd enc encBits p).length (t (enc p.1).length))
+    simp only [clock, Nat.mul_add, Nat.add_mul, Nat.one_mul, ← Nat.mul_assoc] at hmul ⊢
+    omega
   · dsimp only
     simp only [encBool_apply, List.length_singleton]
     exact Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+
+/-- Elementary upper bound `√(m · (⌊log₂ m⌋ + 1)) ≤ m + 1`. -/
+private theorem sqrt_mul_log2_succ_le (m : ℕ) : Nat.sqrt (m * (Nat.log2 m + 1)) ≤ m + 1 := by
+  have hlog : Nat.log2 m ≤ m := Nat.log2_eq_log_two ▸ Nat.log_le_self 2 m
+  simpa only [Nat.sqrt_eq] using
+    Nat.sqrt_le_sqrt (Nat.mul_le_mul (Nat.le_succ m) (Nat.add_le_add_right hlog 1))
 
 /-- On pairs of encoded length `m = 2 * n + 1 + k * gn`, `√(max m tn · (⌊log₂ (max m tn)⌋ + 1))`
 is bounded linearly by `gn + √(max n tn · (⌊log₂ (max n tn)⌋ + 1))`. -/
@@ -322,62 +331,44 @@ private theorem sqrt_max_pairLen_le (k n tn gn : ℕ) :
   set x := max m tn
   set u := max n tn
   by_cases htm : m ≤ tn
-  · have hxu : x = u := by
-      have hx : x = tn := max_eq_right htm
-      have hu : u = tn := max_eq_right (by dsimp only [m] at htm; omega)
-      omega
-    rw [hxu]
-    nlinarith
-  · have hxm : x = m := max_eq_left (by omega)
-    rw [hxm]
+  · rw [show x = u from (max_eq_right htm).trans (max_eq_right (by omega)).symm]
+    exact (Nat.le_add_left _ gn).trans
+      ((Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_right _ _))
+  · rw [show x = m from max_eq_left (by omega)]
     by_cases hg : k * gn ≤ 2 * n + 1
-    · have hm_le : m ≤ 4 * u + 2 := by
-        have : n ≤ u := le_max_left n tn
-        dsimp only [m]; omega
+    · have hnu : n ≤ u := le_max_left n tn
       rcases Nat.eq_zero_or_pos u with hu0 | hupos
-      · have hm2 : m ≤ 2 := by omega
-        have hlogm : Nat.log2 m ≤ 2 := by
-          rw [Nat.log2_eq_log_two]
-          exact (Nat.log_le_self 2 m).trans hm2
-        have hsq : m * (Nat.log2 m + 1) ≤ 5 * 5 := by nlinarith
-        have hsqrt := Nat.sqrt_le_sqrt hsq
-        rw [Nat.sqrt_eq] at hsqrt
+      · have := sqrt_mul_log2_succ_le m
         omega
       · have hm6 : m ≤ 6 * u := by omega
         have hlog6 : Nat.log2 m ≤ Nat.log2 u + 3 := by
           rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
           have hlt : m < 2 ^ (Nat.log 2 u + 4) := by
-            have hu_lt : u < 2 ^ (Nat.log 2 u + 1) := Nat.lt_pow_succ_log_self one_lt_two u
-            have hpow : 2 ^ (Nat.log 2 u + 4) = 8 * 2 ^ (Nat.log 2 u + 1) := by
-              rw [show Nat.log 2 u + 4 = (Nat.log 2 u + 1) + 3 by omega, pow_add]; ring
+            have := Nat.lt_pow_succ_log_self one_lt_two u
+            rw [show Nat.log 2 u + 4 = (Nat.log 2 u + 1) + 3 by omega, pow_add]
             omega
-          have hlog_lt := Nat.log_lt_of_lt_pow (by dsimp only [m]; omega) hlt
-          omega
-        have hprod : m * (Nat.log2 m + 1) ≤ 24 * (u * (Nat.log2 u + 1)) := by
+          exact Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by omega) hlt)
+        have hsqrt : Nat.sqrt (m * (Nat.log2 m + 1)) ≤
+            5 * (Nat.sqrt (u * (Nat.log2 u + 1)) + 1) := by
+          rw [← Nat.sqrt_eq (5 * _)]
+          refine Nat.sqrt_le_sqrt ?_
+          have hlt : u * (Nat.log2 u + 1) ≤ (Nat.sqrt (u * (Nat.log2 u + 1)) + 1) ^ 2 :=
+            Nat.le_of_lt (by simpa only [sq] using Nat.lt_succ_sqrt _)
           calc m * (Nat.log2 m + 1)
-              ≤ (6 * u) * (Nat.log2 u + 4) := Nat.mul_le_mul hm6 (by omega)
-            _ ≤ 24 * (u * (Nat.log2 u + 1)) := by nlinarith
-        have hsq : m * (Nat.log2 m + 1) ≤
-            (5 * (Nat.sqrt (u * (Nat.log2 u + 1)) + 1)) *
-              (5 * (Nat.sqrt (u * (Nat.log2 u + 1)) + 1)) := by
-          calc m * (Nat.log2 m + 1)
-              ≤ 24 * (u * (Nat.log2 u + 1)) := hprod
-            _ ≤ 25 * (Nat.sqrt (u * (Nat.log2 u + 1)) + 1) ^ 2 := by
-              have hlt : u * (Nat.log2 u + 1) < (Nat.sqrt (u * (Nat.log2 u + 1)) + 1) ^ 2 := by
-                simpa [sq] using Nat.lt_succ_sqrt (u * (Nat.log2 u + 1))
-              nlinarith
-            _ = (5 * (Nat.sqrt (u * (Nat.log2 u + 1)) + 1)) *
-                (5 * (Nat.sqrt (u * (Nat.log2 u + 1)) + 1)) := by ring
-        have hsqrt := Nat.sqrt_le_sqrt hsq
-        rw [Nat.sqrt_eq] at hsqrt
-        nlinarith
-    · have hm_le : m ≤ 2 * k * gn := by dsimp only [m]; nlinarith
-      have hlogm : Nat.log2 m ≤ m := by
-        rw [Nat.log2_eq_log_two]; exact Nat.log_le_self 2 m
-      have hsq : m * (Nat.log2 m + 1) ≤ (m + 1) * (m + 1) := by nlinarith
-      have hsqrt := Nat.sqrt_le_sqrt hsq
-      rw [Nat.sqrt_eq] at hsqrt
-      nlinarith
+              ≤ (6 * u) * (4 * (Nat.log2 u + 1)) := Nat.mul_le_mul hm6 (by omega)
+            _ = 24 * (u * (Nat.log2 u + 1)) := by ring
+            _ ≤ 25 * (Nat.sqrt (u * (Nat.log2 u + 1)) + 1) ^ 2 := by omega
+            _ = _ := by ring
+        have := Nat.mul_le_mul (show 5 ≤ 2 * k + 5 by omega)
+          (Nat.le_add_left (Nat.sqrt (u * (Nat.log2 u + 1))) gn)
+        omega
+    · have hsqrt := sqrt_mul_log2_succ_le m
+      have hm_le : m ≤ (2 * k) * gn := by
+        rw [Nat.mul_assoc]
+        omega
+      have := Nat.mul_le_mul (show 2 * k ≤ 2 * k + 5 by omega)
+        (Nat.le_add_right gn (Nat.sqrt (u * (Nat.log2 u + 1))))
+      omega
 
 /-- Guard an instance-clocked verifier by `w.length = k * g |enc a|` in context space
 `|encBits w| + collapseBudget t g |enc a|`. -/
@@ -409,17 +400,23 @@ private theorem guardedVerifier_inSpace {α : Type} (enc : α ↪ List Bool) (k 
     ⟨2 * k + 12, fun p => ?_⟩
   dsimp only
   have hlogp := log2_length_encProd_le encBits enc p
+  have hlog2 := hlog p.2
   by_cases h : p.1.length = k * g (enc p.2).length
   · have hpL : (encProd enc encBits (p.2, p.1)).length =
         2 * (enc p.2).length + 1 + k * g (enc p.2).length := by
       simp only [length_encProd, encBits_apply, h]
     have hsq := sqrt_max_pairLen_le k (enc p.2).length (t (enc p.2).length) (g (enc p.2).length)
+    have hmul := Nat.mul_le_mul_left (2 * k + 5)
+      (show g (enc p.2).length + Nat.sqrt (max (enc p.2).length (t (enc p.2).length) *
+          (Nat.log2 (max (enc p.2).length (t (enc p.2).length)) + 1)) ≤
+        (encBits p.1).length + collapseBudget t g (enc p.2).length + 1 by
+        dsimp only [collapseBudget]
+        omega)
     simp only [h, decide_true, ↓reduceIte, hpL]
-    dsimp only [collapseBudget] at *
-    nlinarith
-  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, add_zero]
-    dsimp only [collapseBudget] at *
-    nlinarith
+    rw [show 2 * k + 12 = (2 * k + 5) + 7 by omega, Nat.add_mul]
+    omega
+  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, add_zero, Nat.add_mul]
+    omega
 
 /-- Compute `2 ^ g |enc a|` in space `S a` when `g |enc a| ≤ S a`. -/
 private theorem two_pow_constructible_inSpace {α : Type} (enc : α ↪ List Bool)
@@ -823,12 +820,9 @@ theorem SigmaKTIMEGUESS_one_id_subset_DSPACE_id_of_eventually_le {g : ℕ → �
   have hB_sp : B ∈ DSPACE encBits (fun n => n) := by
     have hsub := SigmaKTIMEGUESS_subset_DSPACE encBits 1 hg'_sc hB_mem
     refine DSPACE_mono_of_le_mul_add (C := c₁ + c₂ + 2) (fun n => ?_) hsub
-    have hlog : Nat.log2 n ≤ n := by rw [Nat.log2_eq_log_two]; exact Nat.log_le_self 2 n
-    have hsq : n * (Nat.log2 n + 1) ≤ (n + 1) * (n + 1) := by nlinarith
-    have hsqrt := Nat.sqrt_le_sqrt hsq
-    rw [Nat.sqrt_eq] at hsqrt
-    simp only [id_eq, max_self, g']
-    nlinarith
+    have hsqrt := sqrt_mul_log2_succ_le n
+    simp only [id_eq, max_self, g', Nat.add_mul]
+    omega
   refine mem_DSPACE_id_of_eq_of_length_ge (N₀ := N₀) hB_sp fun x hx => ?_
   rw [hmem x]
   have hle : g' x.length ≤ g x.length := hN₀ x.length hx
@@ -866,12 +860,10 @@ theorem BPTIMERAND_id_subset_DSPACE_id_of_eventually_le {r : ℕ → ℕ}
     have hB_cb : B ∈ DSPACE encBits (collapseBudget id r') :=
       setOf_mem_DSPACE_of_computableInSpace hmaj fun _ => le_rfl
     refine DSPACE_mono_of_le_mul_add (C := c₁ + c₂ + 3) (fun n => ?_) hB_cb
-    have hlog : Nat.log2 n ≤ n := by rw [Nat.log2_eq_log_two]; exact Nat.log_le_self 2 n
-    have hsq : n * (Nat.log2 n + 1) ≤ (n + 1) * (n + 1) := by nlinarith
-    have hsqrt := Nat.sqrt_le_sqrt hsq
-    rw [Nat.sqrt_eq] at hsqrt
-    simp only [collapseBudget, id_eq, max_self, r']
-    nlinarith
+    have hlog : Nat.log2 n ≤ n := Nat.log2_eq_log_two ▸ Nat.log_le_self 2 n
+    have hsqrt := sqrt_mul_log2_succ_le n
+    simp only [collapseBudget, id_eq, max_self, r', Nat.add_mul]
+    omega
   refine mem_DSPACE_id_of_eq_of_length_ge (N₀ := N₀) hB_sp fun x hx => ?_
   have hle : r' x.length ≤ r x.length := hN₀ x.length hx
   have hcnt : acceptCount V x (r x.length) =
@@ -916,9 +908,22 @@ private theorem eventually_mul_sqrt_add_le_of_mul_add_le_sq {f g : ℕ → ℕ}
   filter_upwards [h (2 * c ^ 2)] with n hn
   refine (Nat.pow_le_pow_iff_left (by decide : (2 : ℕ) ≠ 0)).mp ?_
   have hsqrt : Nat.sqrt (f n) ^ 2 ≤ f n := by simpa only [sq] using Nat.sqrt_le (f n)
-  have hsq : (c * Nat.sqrt (f n) + c) ^ 2 ≤ 2 * c ^ 2 * Nat.sqrt (f n) ^ 2 + 2 * c ^ 2 := by
-    rcases le_total (c * Nat.sqrt (f n)) c with hle | hle <;> nlinarith
-  nlinarith [Nat.mul_le_mul_left (2 * c ^ 2) hsqrt]
+  have ha2 : (Nat.sqrt (f n) + 1) ^ 2 ≤ 2 * Nat.sqrt (f n) ^ 2 + 2 := by
+    set a := Nat.sqrt (f n)
+    have : 2 * a ≤ a ^ 2 + 1 := by
+      cases a with
+      | zero => decide
+      | succ k =>
+        rw [show (k + 1) ^ 2 = k * k + 2 * k + 1 by ring]
+        omega
+    rw [show (a + 1) ^ 2 = a ^ 2 + 2 * a + 1 by ring]
+    omega
+  calc (c * Nat.sqrt (f n) + c) ^ 2
+      = c ^ 2 * (Nat.sqrt (f n) + 1) ^ 2 := by ring
+    _ ≤ c ^ 2 * (2 * Nat.sqrt (f n) ^ 2 + 2) := Nat.mul_le_mul_left _ ha2
+    _ = 2 * c ^ 2 * Nat.sqrt (f n) ^ 2 + 2 * c ^ 2 := by ring
+    _ ≤ 2 * c ^ 2 * f n + 2 * c ^ 2 := Nat.add_le_add_right (Nat.mul_le_mul_left _ hsqrt) _
+    _ ≤ g n ^ 2 := hn
 
 /-- Combine two `o(s)` terms into one `o(s)` domination bound for their sum. -/
 private theorem eventually_add_two_dom {a b s : ℕ → ℕ}

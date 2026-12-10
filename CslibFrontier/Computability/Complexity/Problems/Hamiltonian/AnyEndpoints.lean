@@ -86,10 +86,10 @@ and that consecutive vertices pass the edge test `r` checks membership in the se
 such an ordering. -/
 private theorem isVerifier_anyVerifier {r : Graph → ℕ → ℕ → Bool} {R : Graph → ℕ → ℕ → Prop}
     (hr : ∀ G u v, r G u v = true ↔ R G u v) :
-    IsVerifier encGraph (Polynomial.X ^ 2)
+    ∀ a, a ∈ {G | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ G.vertices) ∧ p ≠ [] ∧
+      p.IsChain (R G)} ↔ ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
       (Graph.verifyOrdering (fun G => G.vertices) fun G p =>
-        decide (p ≠ []) && Graph.chainBool (r G) p)
-      {G | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ G.vertices) ∧ p ≠ [] ∧ p.IsChain (R G)} :=
+        decide (p ≠ []) && Graph.chainBool (r G) p) (a, w) = true :=
   Graph.isVerifier_verifyOrdering (P := fun G p => p ≠ [] ∧ p.IsChain (R G))
     Graph.length_vertices_le_encGraph fun G p => by
       simp only [Bool.and_eq_true, decide_eq_true_eq, Graph.chainBool_eq_true_iff (hr G)]
@@ -144,7 +144,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `DirHamPathAny.verifier` verifies `DirHamPathAny` with certificates of length `n ^ 2` for
 graphs of encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamPathAny :=
+theorem isVerifier : ∀ a, a ∈ DirHamPathAny ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true :=
   isVerifier_anyVerifier (R := fun G u v => (u, v) ∈ G.edges) Graph.arcBool_eq_true_iff
 
 /-- The `DirHamPathAny` verifier is polynomial-time. -/
@@ -409,7 +411,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `HamPathAny.verifier` verifies `HamPathAny` with certificates of length `n ^ 2` for graphs of
 encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamPathAny := fun G => by
+theorem isVerifier : ∀ a, a ∈ HamPathAny ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true := fun G => by
   rw [mem_HamPathAny_iff]
   exact isVerifier_anyVerifier (R := fun G => G.toSimpleGraph.Adj) Graph.adjBool_eq_true_iff G
 

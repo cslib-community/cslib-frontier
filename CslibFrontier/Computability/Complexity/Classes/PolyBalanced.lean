@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
 import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 
 /-!
@@ -208,5 +209,16 @@ theorem PolyBalanced.exists_exact_length {C : Set (Set (α × List Bool))} (hW :
   have h := bijOn_padWitness hp a
   simp only [Set.mem_image, Prod.exists, exists_and_right, exists_eq_right]
   exact ⟨fun ⟨v, hv⟩ => (h.surjOn hv).imp fun _ h => h.1, fun ⟨w, hw⟩ => ⟨_, h.mapsTo hw⟩⟩
+
+/-- Witnesses of length exactly `p (enc a).length` are polynomially balanced. -/
+theorem polyBalanced_of_length_eq (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length) :
+    PolyBalanced enc W :=
+  ⟨_, .polynomial_eval p, fun x hx => (hlen x hx).le⟩
+
+/-- When the witnesses of `W` have length exactly `p (enc a).length`, an instance is in the
+projection of `W` exactly when it has a witness of that length. -/
+theorem mem_image_fst_iff_of_length_eq (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length)
+    (a : α) : a ∈ Prod.fst '' W ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ W :=
+  ⟨by rintro ⟨⟨_, w⟩, hx, rfl⟩; exact ⟨w, hlen _ hx, hx⟩, fun ⟨w, _, hw⟩ => ⟨(a, w), hw, rfl⟩⟩
 
 end Cslib.Complexity

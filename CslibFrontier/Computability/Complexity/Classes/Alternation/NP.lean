@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Complexity.Reduction
 An alternating machine without universal states is a nondeterministic machine
 (`Turing.MultiTapeATM.accepts_iff_toNTM_accepts`). Guessing a certificate and verifying it is
 done by a finite fair-coin machine whose nondeterministic machine decides a problem in `NP` within
-polynomial time (`Cslib.Complexity.IsVerifier.exists_decidesInTime`); labelling all its states
+polynomial time (`Cslib.Complexity.exists_decidesInTime_of_verifier`); labelling all its states
 existential decides the problem as an alternating machine, so `NP ⊆ AP`
 (`Cslib.Complexity.NP_subset_AP`) [Chandra, Kozen and Stockmeyer][ChandraKozenStockmeyer1981].
 
@@ -45,7 +45,7 @@ existential, decides the problem within the same polynomial time bound. -/
 theorem NP_subset_AP : NP enc ⊆ AP enc := by
   intro A hA
   obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
-  obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ := hA.exists_decidesInTime hV
+  obtain ⟨k, State, hfinite, machine, c, d, hdecides, -⟩ := exists_decidesInTime_of_verifier hV hA
   refine ⟨_, .of_forall_le c d fun _ => le_rfl, k, State, hfinite, ⟨machine, fun _ => false⟩,
     fun a => ⟨(hdecides a).1, ?_⟩⟩
   rw [(hdecides a).2]

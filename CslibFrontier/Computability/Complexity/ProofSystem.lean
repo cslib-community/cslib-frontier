@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
@@ -36,7 +35,8 @@ polynomial bounds (`Cslib.Complexity.ProofSystem.PolynomiallyBounded.of_simulate
 A set with a polynomially bounded proof system is in `NP`, since a short proof is a certificate
 checked by computing the member it proves. Conversely, a nonempty set in `NP` whose encoding has a
 decoder has a polynomially bounded proof system: a proof is an encoded instance followed by a
-certificate the verifier accepts, and a proof the verifier rejects proves a fixed member
+witness for it in a polynomially balanced witness set in `P`, and any other word proves a fixed
+member
 (`Cslib.Complexity.ProofSystem.exists_polynomiallyBounded_iff_mem_NP`). Applied to a
 `coNP`-complete set, this is the theorem of Cook and Reckhow: `coNP ⊆ NP` exactly when that set has
 a polynomially bounded proof system. For the unsatisfiable formulas in conjunctive normal form,
@@ -44,9 +44,9 @@ which are `coNP`-complete by the Cook–Levin theorem, this reads: `NP = coNP` e
 propositional refutation system is polynomially bounded
 (`Cslib.Complexity.ProofSystem.NP_eq_coNP_iff_exists_polynomiallyBounded`).
 
-Proofs are words over `Bool`, as in [CookReckhow1979]. The verifier construction uses a total
-decoder: even a malformed word can decode to an instance with an accepted certificate. It proves
-that instance when the verifier and certificate-length checks pass, and a fixed member otherwise.
+Proofs are words over `Bool`, as in [CookReckhow1979]. The witness-set construction uses a total
+decoder: even a malformed word can decode to an instance with a witness. It proves that instance
+when the decoded pair is in the witness set, and a fixed member otherwise.
 
 ## Main definitions
 
@@ -54,7 +54,7 @@ that instance when the verifier and certificate-length checks pass, and a fixed 
 * `Cslib.Complexity.ProofSystem.PolynomiallyBounded`: polynomially bounded proof systems.
 * `Cslib.Complexity.ProofSystem.Simulates`, `Cslib.Complexity.ProofSystem.PSimulates`:
   simulation and p-simulation.
-* `Cslib.Complexity.ProofSystem.ofVerifier`: the proof system of a verifier.
+* `Cslib.Complexity.ProofSystem.ofWitnessSet`: the proof system of a witness set in `P`.
 
 ## Main results
 
@@ -204,89 +204,83 @@ theorem PolynomiallyBounded.mem_NP {P : ProofSystem enc L} (hP : P.PolynomiallyB
   exact mem_NP_of_check Decoder.bits hcheck (fun a π h => (of_decide_eq_true h : P π = a) ▸ P.mem π)
     fun a ha => (hp a ha).imp fun _ h => ⟨decide_eq_true h.1, h.2⟩
 
-section OfVerifier
+section OfWitnessSet
 
-variable {p : Polynomial ℕ} {V : α × List Bool → Bool}
+variable {W : Set (α × List Bool)}
 
-/-- The instance a word presents to a verifier: the decoding of its first frame. -/
+/-- The instance a word presents: the decoding of its first frame. -/
 def verifierInstance (D : Decoder enc) (π : List Bool) : α := D.decode (undelimit π)
 
-/-- Whether the verifier `V` accepts a word as an instance followed by a certificate of the
-prescribed length `p`. -/
-def verifierAccepts (D : Decoder enc) (p : Polynomial ℕ) (V : α × List Bool → Bool)
-    (π : List Bool) : Bool :=
-  V (verifierInstance D π, dropDelimited π) &&
-    decide ((dropDelimited π).length = p.eval (enc (verifierInstance D π)).length)
+theorem verifierInstance_delimit_append (D : Decoder enc) (a : α) (w : List Bool) :
+    verifierInstance D (delimit (enc a) ++ w) = a := by
+  rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
 
-/-- The **proof system of a verifier** `V` for `L`, with a default member `a₀`. Each word is
-decoded into an instance and a certificate using the total decoder `D`, `undelimit` and
-`dropDelimited`. It proves the decoded instance if `V` accepts and the certificate has the
-prescribed length; otherwise it proves `a₀`. A malformed frame can pass these checks. -/
-def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
-    (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
-  toFun π := if verifierAccepts D p V π then verifierInstance D π else a₀
-  computable := by
-    obtain ⟨_, _, hD⟩ := D.computable
-    have hi : ComputableInPolyTime (verifierInstance D) encBits enc :=
-      hD.computableInPolyTime.comp undelimit
-    have hlen : ComputableInPolyTime
-        (fun π => p.eval (enc (verifierInstance D π)).length) encBits encUnary :=
-      (unary_eval p).comp ((encoding_length enc).comp hi)
-    have hacc : ComputableInPolyTime (verifierAccepts D p V) encBits encBool :=
-      bool_and' (hV.comp (hi.prod dropDelimited))
-        (decide_eq' (length_bits.comp dropDelimited) hlen)
-    exact hacc.ite' hi (const a₀)
+open Classical in
+/-- Whether a word is an instance followed by a witness for it in `W`: the decoding of its first
+frame and the rest of the word form a pair in `W`. -/
+noncomputable def witnessAccepts (D : Decoder enc) (W : Set (α × List Bool)) (π : List Bool) :
+    Bool :=
+  decide ((verifierInstance D π, dropDelimited π) ∈ W)
+
+open Classical in
+theorem witnessAccepts_eq_true_iff (D : Decoder enc) (π : List Bool) :
+    witnessAccepts D W π = true ↔ (verifierInstance D π, dropDelimited π) ∈ W :=
+  decide_eq_true_iff
+
+theorem computableInPolyTime_witnessAccepts (D : Decoder enc) (hW : W ∈ P (encProd enc encBits)) :
+    ComputableInPolyTime (witnessAccepts D W) encBits encBool :=
+  (computableInPolyTime_decide_of_mem_P hW).comp
+    ((D.computableInPolyTime.comp undelimit).prod dropDelimited)
+
+/-- The **proof system of a witness set** `W` in `P` with projection `L`, with a default member
+`a₀`. Each word is decoded into an instance and a witness using the total decoder `D`,
+`undelimit` and `dropDelimited`. It proves the decoded instance if the pair is in `W`; otherwise
+it proves `a₀`. A malformed frame can pass this check. -/
+noncomputable def ofWitnessSet (D : Decoder enc) (hW : W ∈ P (encProd enc encBits))
+    (hWL : Prod.fst '' W = L) {a₀ : α} (ha₀ : a₀ ∈ L) : ProofSystem enc L where
+  toFun π := if witnessAccepts D W π then verifierInstance D π else a₀
+  computable := (computableInPolyTime_witnessAccepts D hW).ite'
+    (D.computableInPolyTime.comp undelimit) (const a₀)
   range_eq := by
     refine Set.Subset.antisymm ?_ fun a ha => ?_
     · rintro _ ⟨π, rfl⟩
       dsimp only
       split_ifs with h
-      · simp only [verifierAccepts, Bool.and_eq_true, decide_eq_true_eq] at h
-        exact (hVL _).2 ⟨_, h.2, h.1⟩
+      · exact hWL ▸ ⟨_, (witnessAccepts_eq_true_iff D π).1 h, rfl⟩
       · exact ha₀
-    · obtain ⟨w, hw, hVw⟩ := (hVL a).1 ha
-      refine ⟨delimit (enc a) ++ w, ?_⟩
-      have hi : verifierInstance D (delimit (enc a) ++ w) = a := by
-        rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
-      have hacc : verifierAccepts D p V (delimit (enc a) ++ w) = true := by
-        grind [verifierAccepts, dropDelimited_delimit_append, decide_true, Bool.and_self]
-      simp only [hacc, ↓reduceIte, hi]
+    · obtain ⟨⟨b, w⟩, hw, rfl⟩ := hWL ▸ ha
+      refine ⟨delimit (enc b) ++ w, ?_⟩
+      simp only [witnessAccepts, verifierInstance_delimit_append, dropDelimited_delimit_append, hw,
+        decide_true, ↓reduceIte]
 
-/-- A framed encoded instance followed by an accepted certificate of the prescribed length proves
-that instance. -/
-theorem ofVerifier_delimit_append (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
-    (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} {w : List Bool}
-    (hw : w.length = p.eval (enc a).length) (hVw : V (a, w) = true) :
-    ofVerifier D hV hVL ha₀ (delimit (enc a) ++ w) = a := by
-  have hi : verifierInstance D (delimit (enc a) ++ w) = a := by
-    rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
-  have hacc : verifierAccepts D p V (delimit (enc a) ++ w) = true := by
-    simp only [verifierAccepts, hi, dropDelimited_delimit_append, hVw, hw, decide_true,
-      Bool.and_self]
-  change (if verifierAccepts D p V _ then _ else _) = a
-  simp only [hacc, ↓reduceIte, hi]
+/-- A framed encoded instance followed by a witness for it proves that instance. -/
+theorem ofWitnessSet_delimit_append (D : Decoder enc) (hW : W ∈ P (encProd enc encBits))
+    (hWL : Prod.fst '' W = L) {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} {w : List Bool} (hw : (a, w) ∈ W) :
+    ofWitnessSet D hW hWL ha₀ (delimit (enc a) ++ w) = a := by
+  change (if witnessAccepts D W _ then _ else _) = a
+  simp only [witnessAccepts, verifierInstance_delimit_append, dropDelimited_delimit_append, hw,
+    decide_true, ↓reduceIte]
 
-/-- The proof system of a verifier is polynomially bounded: an instance `a` has a proof of length
-`2 * (enc a).length + 1 + p (enc a).length`. -/
-theorem polynomiallyBounded_ofVerifier (D : Decoder enc)
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
-    (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) :
-    (ofVerifier D hV hVL ha₀).PolynomiallyBounded := by
-  refine ⟨2 * .X + 1 + p, fun a ha => ?_⟩
-  obtain ⟨w, hw, hVw⟩ := (hVL a).1 ha
-  exact ⟨_, ofVerifier_delimit_append D hV hVL ha₀ hw hVw, by simp [length_delimit, hw]⟩
+/-- The proof system of a polynomially balanced witness set is polynomially bounded: an instance
+`a` with a witness `w` has the proof `delimit (enc a) ++ w`. -/
+theorem polynomiallyBounded_ofWitnessSet (D : Decoder enc) (hW : W ∈ P (encProd enc encBits))
+    (hWL : Prod.fst '' W = L) {a₀ : α} (ha₀ : a₀ ∈ L) (hbal : PolyBalanced enc W) :
+    (ofWitnessSet D hW hWL ha₀).PolynomiallyBounded := by
+  obtain ⟨q, hq⟩ := hbal.exists_polynomial
+  refine ⟨2 * .X + 1 + q, fun a ha => ?_⟩
+  obtain ⟨⟨_, w⟩, hw, rfl⟩ := hWL ▸ ha
+  refine ⟨_, ofWitnessSet_delimit_append D hW hWL ha₀ hw, ?_⟩
+  simpa [length_delimit] using hq _ hw
 
-end OfVerifier
+end OfWitnessSet
 
 /-- **A set is in `NP` exactly when it has a polynomially bounded proof system**
 [CookReckhow1979], for nonempty sets whose encoding has a decoder. -/
 theorem exists_polynomiallyBounded_iff_mem_NP (D : Decoder enc) (hL : L.Nonempty) :
     (∃ P : ProofSystem enc L, P.PolynomiallyBounded) ↔ L ∈ NP enc := by
-  refine ⟨fun ⟨_, hP⟩ => hP.mem_NP, fun h => ?_⟩
-  obtain ⟨p, V, hV, hVL⟩ := mem_NP.1 h
+  refine ⟨fun ⟨_, hP⟩ => hP.mem_NP, fun ⟨W, hbal, hW, hWL⟩ => ?_⟩
   obtain ⟨a₀, ha₀⟩ := hL
-  exact ⟨_, polynomiallyBounded_ofVerifier D hV hVL ha₀⟩
+  exact ⟨_, polynomiallyBounded_ofWitnessSet D hW hWL ha₀ hbal⟩
 
 /-! ### The theorem of Cook and Reckhow -/
 
