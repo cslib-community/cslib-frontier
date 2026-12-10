@@ -13,11 +13,16 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.List.GetD
+import Mathlib.Data.List.MinMax
 import Mathlib.Data.List.Sort
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
@@ -224,23 +229,6 @@ private def phi1DDP : ℕ → List ℕ
 def phi1DStar (t E : ℕ) : ℕ :=
   (phi1DDP t).getD E 0
 
-private theorem foldl_max_ge_init (xs : List ℕ) (init : ℕ) : init ≤ xs.foldl max init := by
-  induction xs generalizing init with
-  | nil => exact le_rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    exact le_trans (le_max_left init x) (ih (max init x))
-
-private theorem le_foldl_max_of_mem {xs : List ℕ} {init a : ℕ} (ha : a ∈ xs) :
-    a ≤ xs.foldl max init := by
-  induction xs generalizing init with
-  | nil => cases ha
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    rcases List.mem_cons.mp ha with rfl | hmem
-    · exact le_trans (le_max_right init a) (foldl_max_ge_init xs (max init a))
-    · exact ih hmem
-
 private theorem phi1DStar_step_ge {t e d : ℕ} (hd : d ≤ t) (hpos : 0 < phi1DStar t e) :
     step1D (phi1DStar t e) d ≤ phi1DStar (t + 1) (e + d) := by
   have he_lt : e < (phi1DDP t).length := by
@@ -263,7 +251,7 @@ private theorem phi1DStar_step_ge {t e d : ℕ} (hd : d ≤ t) (hpos : 0 < phi1D
       List.getElem?_range hed_lt, Option.map_some, Option.getD_some]
   change (phi1DDPStep t (phi1DDP t)).getD (e + d) 0 ≥ _
   rw [hget]
-  refine le_foldl_max_of_mem ?_
+  refine List.mem_le_foldl_max ?_
   refine List.mem_map.mpr ⟨d, List.mem_range.mpr (by omega), ?_⟩
   have hle : d ≤ e + d := Nat.le_add_left d e
   simp only [hle, ↓reduceIte, Nat.add_sub_cancel]
@@ -308,21 +296,6 @@ theorem TopoDAG.phiCap_le_phi1DStar {t : ℕ} (G : TopoDAG t) :
   rw [G.edgeCount_eq_sum_inDeg]
   exact le_trans G.phiCap_le_eval1D_inDegs (eval1D_le_phi1DStar G.inDeg G.inDeg_le)
 
-private theorem foldl_max_eq_init_or_mem (xs : List ℕ) (init : ℕ) :
-    xs.foldl max init = init ∨ xs.foldl max init ∈ xs := by
-  induction xs generalizing init with
-  | nil => exact Or.inl rfl
-  | cons x xs ihx =>
-    simp only [List.foldl_cons]
-    rcases ihx (max init x) with h | h
-    · rw [h]
-      rcases le_total init x with hle | hle
-      · rw [max_eq_right hle]
-        exact Or.inr (List.mem_cons_self ..)
-      · rw [max_eq_left hle]
-        exact Or.inl rfl
-    · exact Or.inr (List.mem_cons_of_mem x h)
-
 private theorem exists_degSeq_phi1DStar_of_pos {t E : ℕ} (hpos : 0 < phi1DStar t E) :
     ∃ d : Fin t → ℕ, (∀ i : Fin t, d i ≤ i.val) ∧ (∑ i : Fin t, d i = E) ∧
       eval1D 1 ((List.finRange t).map d) = phi1DStar t E := by
@@ -343,21 +316,22 @@ private theorem exists_degSeq_phi1DStar_of_pos {t E : ℕ} (hpos : 0 < phi1DStar
       unfold phi1DStar at hpos
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hge', Option.getD_none] at hpos
       omega
-    have hval : phi1DStar (t + 1) E =
-        ((List.range (t + 1)).map fun d' =>
-          if d' ≤ E then
-            match (phi1DDP t)[E - d']? with
-            | some s => if 0 < s then step1D s d' else 0
-            | none => 0
-          else 0).foldl max 0 := by
+    set cands : List ℕ := (List.range (t + 1)).map fun d' =>
+      if d' ≤ E then
+        match (phi1DDP t)[E - d']? with
+        | some s => if 0 < s then step1D s d' else 0
+        | none => 0
+      else 0
+    have hval : phi1DStar (t + 1) E = cands.foldl max 0 := by
       unfold phi1DStar
       rw [phi1DDP, phi1DDPStep, List.getD_eq_getElem?_getD, List.getElem?_map,
         List.getElem?_range hlt, Option.map_some, Option.getD_some]
-    rcases foldl_max_eq_init_or_mem _ 0 with h0 | hmem
-    · rw [← hval] at h0
-      omega
-    · rw [← hval] at hmem
-      obtain ⟨d', hd'_mem, hd'_eq⟩ := List.mem_map.mp hmem
+    have hmem_cons : phi1DStar (t + 1) E ∈ 0 :: cands := by
+      rw [hval]
+      exact List.max_mem (List.cons_ne_nil 0 cands)
+    rcases List.mem_cons.mp hmem_cons with h0 | hmem
+    · omega
+    · obtain ⟨d', hd'_mem, hd'_eq⟩ := List.mem_map.mp hmem
       have hd'_le_t : d' ≤ t := Nat.lt_succ_iff.mp (List.mem_range.mp hd'_mem)
       have hd'_le_E : d' ≤ E := by
         by_contra hnot
@@ -511,9 +485,6 @@ private theorem choose_two_eq_pred {k : ℕ} (hk : 1 ≤ k) :
   | zero => omega
   | succ s => exact choose_two_succ s
 
-private theorem two_pow_eq_mul_sub {k j : ℕ} (h : j ≤ k) : 2 ^ k = 2 ^ j * 2 ^ (k - j) := by
-  rw [← pow_add, Nat.add_sub_of_le h]
-
 theorem tStar_choose_sub {k r : ℕ} (hr : r ≤ k - 1) :
     tStar (Nat.choose k 2 - r) = 2 ^ k - 2 ^ r - k := by
   have hlt_sub : ∀ {m s : ℕ}, 2 ≤ m → s ≤ m - 2 →
@@ -541,7 +512,7 @@ theorem tStar_choose_sub {k r : ℕ} (hr : r ≤ k - 1) :
       have hstep := choose_two_eq_pred (by omega : 1 ≤ k)
       have hsub : Nat.choose k 2 - r = Nat.choose (k - 1) 2 - 0 := by omega
       rw [hsub, hlt_sub (by omega) (Nat.zero_le _), pow_zero, hr_eq]
-      have hpow := two_pow_eq_mul_sub (k := k) (j := 1) (by omega)
+      have hpow := (pow_mul_pow_sub (2 : ℕ) (by omega : 1 ≤ k)).symm
       rw [pow_one] at hpow
       omega
 
@@ -578,17 +549,17 @@ theorem tStar_strictMono : StrictMono tStar := by
       have hm1_eq : Nat.choose k 2 - 0 + 1 = Nat.choose (k + 1) 2 - (k - 1) := by omega
       rw [hm1_eq, tStar_choose_sub (by omega), pow_zero]
       have hp1 : 2 ^ (k + 1) = 4 * 2 ^ (k - 1) := by
-        have h1 := two_pow_eq_mul_sub (k := k + 1) (j := 2) (by omega)
+        have h1 := (pow_mul_pow_sub (2 : ℕ) (by omega : 2 ≤ k + 1)).symm
         rw [show k + 1 - 2 = k - 1 by omega] at h1
         exact h1
-      have hp2 := two_pow_eq_mul_sub (k := k) (j := 1) (by omega)
+      have hp2 := (pow_mul_pow_sub (2 : ℕ) (by omega : 1 ≤ k)).symm
       have hge := two_pow_ge_add_two hk_ge2
       have hp3 : 2 ≤ 2 ^ (k - 1) := by
         simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show 1 ≤ k - 1 by omega)
       omega
     · have hm1 : Nat.choose k 2 - r + 1 = Nat.choose k 2 - (r - 1) := by omega
       rw [hm1, tStar_choose_sub (by omega)]
-      have hp_r := two_pow_eq_mul_sub (k := r) (j := 1) (by omega)
+      have hp_r := (pow_mul_pow_sub (2 : ℕ) (by omega : 1 ≤ r)).symm
       have hp_k : 4 * 2 ^ r ≤ 2 ^ k := by
         have := Nat.pow_le_pow_right (by omega : 1 ≤ 2) (show r + 2 ≤ k by omega)
         rw [pow_add] at this
@@ -654,14 +625,6 @@ private theorem subcase_two_c {t₀ M : ℕ} (ht₀ : 2 ≤ t₀) (ds : List ℕ
       Nat.pow_le_pow_right (by omega : 1 ≤ 2) ht4
   have h2k := two_mul_le_two_pow ht4
   omega
-
-private theorem length_le_sum_of_one_le : ∀ (l : List ℕ), (∀ x ∈ l, 1 ≤ x) → l.length ≤ l.sum
-  | [], _ => le_rfl
-  | x :: xs, hl => by
-    have h1 := hl x (List.mem_cons_self ..)
-    have h2 := length_le_sum_of_one_le xs fun y hy => hl y (List.mem_cons_of_mem x hy)
-    simp only [List.length_cons, List.sum_cons]
-    omega
 
 /-- Shared Case-2 split for sorted lists with maximum degree `≤ t₀ - 2`: either a suffix of length
 `≥ 2` carries sum `≥ t₀ - 1` leaving a sorted prefix reaching `2 ^ (t₀ - 1)`, or `ds.sum ≤ t₀ - 2`.
@@ -760,7 +723,7 @@ private theorem sorted_split_or_small_sum {t₀ : ℕ} (ht₀ : 2 ≤ t₀) (ds 
         have hdl_len : suff.dropLast.length = a - 1 := by
           simp only [List.length_dropLast, hsuff_len]
         rw [← hdl_len]
-        exact length_le_sum_of_one_le _ fun x hx => hall_ge1 x (List.mem_of_mem_dropLast hx)
+        exact List.length_le_sum_of_one_le _ fun x hx => hall_ge1 x (List.mem_of_mem_dropLast hx)
       have hs_sum : suff.sum = suff.dropLast.sum + dt := by
         conv_lhs => rw [hsd]
         simp only [List.sum_append, List.sum_singleton]
@@ -937,21 +900,6 @@ private theorem mMaxBinSearch_spec (delta lo hi fuel : ℕ) (hlo : tStar lo ≤ 
         rw [heq]; omega
       · rw [pow_succ] at hfuel; omega
 
-private theorem choose_two_lt_pow_double (k : ℕ) : Nat.choose k 2 < 2 ^ (k * 2 + 4) := by
-  induction k with
-  | zero => decide
-  | succ k ih =>
-    have hstep : Nat.choose (k + 1) 2 = Nat.choose k 2 + k := by
-      simpa only [Nat.add_sub_cancel] using choose_two_eq_pred (k := k + 1) (by omega)
-    have hpow : 2 ^ ((k + 1) * 2 + 4) = 4 * 2 ^ (k * 2 + 4) := by
-      have heq : (k + 1) * 2 + 4 = (k * 2 + 4) + 2 := by ring
-      rw [heq, pow_add]; ring
-    have hk_le : k < 2 ^ (k * 2 + 4) := by
-      have h1 : k < 2 ^ k := Nat.lt_two_pow_self
-      have h2 : 2 ^ k ≤ 2 ^ (k * 2 + 4) := Nat.pow_le_pow_right (by omega) (by omega)
-      omega
-    omega
-
 /-- Exact characterization `tStar (mMax Δ) ≤ Δ < tStar (mMax Δ + 1)`. -/
 theorem mMax_spec (delta : ℕ) : tStar (mMax delta) ≤ delta ∧ delta < tStar (mMax delta + 1) := by
   unfold mMax
@@ -968,7 +916,8 @@ theorem mMax_spec (delta : ℕ) : tStar (mMax delta) ≤ delta ∧ delta < tStar
     have hhi : delta < tStar (Nat.choose k 2 + 1) :=
       lt_trans hhi_strict (tStar_strictMono (Nat.lt_succ_self _))
     exact mMaxBinSearch_spec delta 0 (Nat.choose k 2) (k * 2 + 4)
-      (by simp only [tStar_zero, Nat.zero_le]) hhi (choose_two_lt_pow_double k)
+      (by simp only [tStar_zero, Nat.zero_le]) hhi
+      ((Nat.choose_le_two_pow k 2).trans_lt (Nat.pow_lt_pow_right (by omega) (by omega)))
 
 /-- Uniqueness characterization of `mMax Δ`, convenient for fast symbolic certificates. -/
 theorem mMax_eq_of_bounds {delta m : ℕ} (hle : tStar m ≤ delta) (hlt : delta < tStar (m + 1)) :
@@ -1320,7 +1269,7 @@ theorem phiCap_lt_pow_of_delta_one {t₀ : ℕ} (ht₀ : 3 ≤ t₀) (G : TopoDA
         · have hprev_eq : G.inDeg prev = m + 3 := le_antisymm (G.inDeg_le prev) (by omega)
           have hpow2 : 2 ^ (m + 4) = 4 * 2 ^ (m + 2) := by
             simpa only [show (2 : ℕ) ^ 2 = 4 by decide, show m + 4 - 2 = m + 2 by omega] using
-              two_pow_eq_mul_sub (k := m + 4) (j := 2) (by omega)
+              (pow_mul_pow_sub (2 : ℕ) (by omega : 2 ≤ m + 4)).symm
           by_cases hlast0 : G.inDeg last = 0
           · have hcap' :=
               (G.restrictPrefix (m + 4) (by omega)).phiCap_le_three_mul_pow_of_edgeCount_lt
@@ -1343,7 +1292,7 @@ theorem phiCap_lt_pow_of_delta_one {t₀ : ℕ} (ht₀ : 3 ≤ t₀) (G : TopoDA
                 Nat.pow_le_pow_right (by omega) hlast_mid
               have hpow3 : 2 ^ (m + 4) = 8 * 2 ^ (m + 1) := by
                 simpa only [show (2 : ℕ) ^ 3 = 8 by decide, show m + 4 - 3 = m + 1 by omega] using
-                  two_pow_eq_mul_sub (k := m + 4) (j := 3) (by omega)
+                  (pow_mul_pow_sub (2 : ℕ) (by omega : 3 ≤ m + 4)).symm
               have hpos : 1 ≤ 2 ^ (m + 1) := Nat.one_le_two_pow
               omega
             · have hlast_eq : G.inDeg last = m + 2 := by omega
@@ -1381,7 +1330,7 @@ theorem edgeCount_ge_choose_of_delta_one {n size m t₀ : ℕ} (ht₀ : 3 ≤ t�
     · rcases TopoDAG.cast_phiCap_edgeCount heq_t₀ C.directNotDAG with ⟨hcap_eq, hedge_eq⟩
       have h2 := (heq_t₀ ▸ C.directNotDAG).phiCap_le_three_mul_pow_of_edgeCount_lt
         (by omega) (by omega)
-      have hpow := two_pow_eq_mul_sub (k := t₀) (j := 2) (by omega)
+      have hpow := (pow_mul_pow_sub (2 : ℕ) (by omega : 2 ≤ t₀)).symm
       have hpos : 1 ≤ 2 ^ (t₀ - 2) := Nat.one_le_two_pow
       omega
     · have heq_succ : C.notCount = t₀ + 1 := by omega
@@ -1812,17 +1761,7 @@ theorem edgeCount_ge_choose_of_t0_four_delta_two {n size m : ℕ} (C : NotCircui
     | _ + 40, hk => absurd hk (by omega)
   outputs := [⟨39, by decide⟩]
 
-private theorem list_append_singleton_getD_lt {prev : List Bool} {v : Bool} {k : ℕ}
-    (hk : k < prev.length) : (prev ++ [v]).getD k false = prev.getD k false := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left hk]
-
-private theorem list_append_singleton_getD_eq {prev : List Bool} {v : Bool} {k : ℕ}
-    (hk : prev.length = k) : (prev ++ [v]).getD k false = v := by
-  subst hk
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl, Nat.sub_self,
-    List.getElem?_cons_zero, Option.getD_some]
-
-/-- Generic linear-time bottom-up table builder over `0, ..., m - 1` (`m ≤ size`). -/
+/-- Generic bottom-up table builder over `0, ..., m - 1` (`m ≤ size`). -/
 private def gateTable {size : ℕ} (step : (m : ℕ) → m < size → List Bool → Bool) :
     (m : ℕ) → m ≤ size → List Bool
   | 0, _ => []
@@ -1846,13 +1785,13 @@ private theorem gateTable_spec {size : ℕ} (step : (m : ℕ) → m < size → L
     refine ⟨by simp only [gateTable, List.length_append, List.length_singleton, hlen], fun w => ?_⟩
     by_cases hw : w.val < m
     · have hlt : w.val < (gateTable step m (Nat.le_of_succ_le hm)).length := by omega
-      simpa only [gateTable, list_append_singleton_getD_lt hlt] using hget ⟨w.val, hw⟩
+      simpa only [gateTable, List.getD_append _ _ _ _ hlt] using hget ⟨w.val, hw⟩
     · have hwm : w.val = m := by omega
       have hfin : (⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩ : Fin size) = ⟨m, hm⟩ := Fin.ext hwm
-      rw [hfin, hwm, gateTable, list_append_singleton_getD_eq hlen]
+      rw [hfin, hwm, gateTable, List.getD_append_right _ _ _ _ (le_of_eq hlen), hlen, Nat.sub_self]
       exact hstep m hm _ hlen hget
 
-/-- Local linear-time wire evaluator used only to kernel-check `witnessSixFive` without exposing
+/-- Local bottom-up wire evaluator used only to kernel-check `witnessSixFive` without exposing
 `NotCircuit.evalWire`'s internal fuel helper. -/
 private def evalTable {n size : ℕ} (C : NotCircuit n size) (x : Fin n → Bool) :
     (m : ℕ) → m ≤ size → List Bool :=
@@ -1880,7 +1819,7 @@ private theorem evalTable_spec {n size : ℕ} (C : NotCircuit n size) (x : Fin n
       dsimp only
       rw [hget a]) m hm
 
-/-- Local linear-time monotone-reachability evaluator for `witnessSixFive_edgeCount`. -/
+/-- Local bottom-up monotone-reachability evaluator for `witnessSixFive_edgeCount`. -/
 private def reachTable {n size : ℕ} (C : NotCircuit n size) (p : Fin C.notCount) :
     (m : ℕ) → m ≤ size → List Bool :=
   gateTable fun m hm prev =>
