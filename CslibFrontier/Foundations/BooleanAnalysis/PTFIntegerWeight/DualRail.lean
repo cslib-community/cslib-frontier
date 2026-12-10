@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
+import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.TensorHadamard
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
@@ -35,8 +36,8 @@ in the `{0, 1}ⁿ` integer basis — for an explicit degree-`d` polynomial thres
 ## Proof overview
 
 1. **Tensor Sylvester–Hadamard matrix**: `H_M = Cslib.BitString.tensorHadamard ℤ d t` of
-   order `M = (2 ^ t) ^ d`, imported from `PTFIntegerWeight.Basic`, satisfies `|H_M a b| = 1` and
-   `H_M * H_M = M • I_M`.
+   order `M = (2 ^ t) ^ d`, imported from `PTFIntegerWeight.TensorHadamard`, satisfies
+   `|H_M a b| = 1` and `H_M * H_M = M • I_M`.
 2. **Explicit unimodular solver and dual certificate**: for the `(2M + 1) × (2M + 1)` cyclic-break
    matrix `A` (with cyclic shift via Mathlib's `finRotate`), we give an explicit integer
    right-inverse via `bidiagInv` (avoiding determinants altogether) and an explicit integer

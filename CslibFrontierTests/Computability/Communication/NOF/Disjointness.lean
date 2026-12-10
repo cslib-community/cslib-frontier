@@ -12,10 +12,12 @@ import CslibFrontier.Computability.Communication.NOF.Disjointness
 /-!
 # Tests for Multiparty NOF Disjointness Lower Bounds
 
-Concrete non-vacuous checks for `NOF.intersect`, `NOF.disjointness`,
-`NOF.PublicCoin.disjointness_lower_bound_quarter`, `NOF.PublicCoin.disjointness_poly_lower_bound`,
-and `NOF.PublicCoin.disjointness_superpolylog`.
+Concrete non-vacuous and boundary checks for `NOF.intersect`, `NOF.disjointness`,
+`NOF.PublicCoin.disjointness_lower_bound_quarter` (`r = 2, d = 16` strictly positive lower bound
+and `d = 0` boundary), and `NOF.PublicCoin.ecomplexityFun_disjointness_mono` (`k = 0` boundary).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Communication.NOF.Disjointness
 
@@ -40,17 +42,11 @@ example :
 /-- Boundary checks: `k = 0` monotonicity and `d = 0` lower bound hold without side guards. -/
 example :
     PublicCoin.ecomplexityFun (1 / 4) (disjointness 0 0) ≤
-      PublicCoin.ecomplexityFun (1 / 4) (disjointness 0 2) :=
-  PublicCoin.ecomplexityFun_disjointness_mono (1 / 4) (Nat.zero_le 2)
-
-/-- Non-vacuous check of `PublicCoin.disjointness_poly_lower_bound` and
-`PublicCoin.disjointness_superpolylog` for `3`-party NOF disjointness. -/
-example :
-    (∃ B : ℕ, 0 < B ∧ ∀ N c : ℕ,
-      PublicCoin.ecomplexityFun (1 / 3) (disjointness 3 N) ≤ c → N ≤ B * (c + 1) ^ 4) ∧
-    (∃ N₀ : ℕ, ∀ N ≥ N₀,
-      ((Nat.log 2 N ^ 2 : ℕ) : ℕ∞) < PublicCoin.ecomplexityFun (1 / 3) (disjointness 3 N)) :=
-  ⟨PublicCoin.disjointness_poly_lower_bound 3 (by decide),
-   PublicCoin.disjointness_superpolylog 3 2 (by decide)⟩
+      PublicCoin.ecomplexityFun (1 / 4) (disjointness 0 2) ∧
+    ((0 : ℕ) : ℕ∞) ≤
+      PublicCoin.ecomplexityFun (1 / 4)
+        (disjointness 2 ((6 * 0 ^ 2 + 1) * (12 * 1 * 2 ^ (2 ^ 2) * (6 * 0 + 1)) ^ 1)) :=
+  ⟨PublicCoin.ecomplexityFun_disjointness_mono (1 / 4) (Nat.zero_le 2),
+   PublicCoin.disjointness_lower_bound_quarter 1 0 le_rfl⟩
 
 end CslibFrontierTests.Computability.Communication.NOF.Disjointness

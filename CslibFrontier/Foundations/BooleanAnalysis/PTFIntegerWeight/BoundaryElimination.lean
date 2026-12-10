@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
+import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.TensorHadamard
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import Mathlib.Algebra.BigOperators.Field

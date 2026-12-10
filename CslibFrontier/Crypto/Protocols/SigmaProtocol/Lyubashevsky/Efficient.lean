@@ -8,29 +8,34 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PolyTime.Int.DotProduct
-public import CslibFrontier.Foundations.Data.ZMod.DotProduct
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.NativeExtract
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
-public import CslibFrontier.Crypto.Game.CloseTo.IntBox
-public import CslibFrontier.Computability.Probabilistic.IntBox
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ZMod
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
+public import CslibFrontier.Foundations.Data.List.DotProduct
+public import CslibFrontier.Languages.Probabilistic.IntBox
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.PolyTime.Int.DotProduct
+import CslibFrontier.Computability.Probabilistic.IntBox
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+import CslibFrontier.Crypto.Game.CloseTo.IntBox
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.ZMod.DotProduct
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
-# Efficiency certificates for Lyubashevsky identification
+# Efficiency certificates for Lyubashevsky identification and knowledge extraction
 
 `SigmaProtocol.lyubashevsky` (`CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky.lean`)
-defines
-Lyubashevsky's lattice identification protocol ([Lyubashevsky2009], [Lyubashevsky2012]) with
+defines Lyubashevsky's lattice identification protocol ([Lyubashevsky2009], [Lyubashevsky2012]) with
 Dilithium-style uniform-box rejection sampling ([DucasEtAl2018]) over `PMF`. In the strict
 polynomial-time Turing machine model with fair coins, sampling the integer box `[-B, B]^m` of
 odd cardinality `(2 B + 1)^m` is approximate rather than exact.
@@ -38,29 +43,36 @@ odd cardinality `(2 B + 1)^m` is approximate rather than exact.
 This module connects the strict-PPT integer-box samplers of
 `CslibFrontier/Languages/Probabilistic/IntBox.lean` (`sampleIntBoxList`, `sampleIntBoxVec`, with
 their certificates in `CslibFrontier/Computability/Probabilistic/IntBox.lean` and statistical
-distance bounds in `CslibFrontier/Crypto/Game/CloseTo/IntBox.lean`), together with the serialized
-extractor of `CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/NativeExtract.lean`, to
-uniform machine-backed efficiency certificates for `SigmaProtocol.lyubashevsky`. Statements,
-commitments and challenges use the residue and bit-string encodings `encZModMatrix`, `encZModVec`
-and `encBitString`.
+distance bounds in `CslibFrontier/Crypto/Game/CloseTo/IntBox.lean`) to uniform machine-backed
+efficiency certificates for `SigmaProtocol.lyubashevsky`:
 
-1. **Efficient special soundness** (`efficientSpecialSoundness_lyubashevsky`): connects
+1. **Uniform serialized extractor** (`lyubashevskyExtractList`, `lyubashevskyExtractWord`):
+   parses unary dimensions `(m, k)` and two challenge/optional-response rows, computes `z - z'`
+   and the signed reversed challenge difference `ĉ' - ĉ`, and agrees with `lyubashevskyExtract`
+   across all dimensions (`lyubashevskyExtractWord_eq_extract`).
+2. **Efficient special soundness** (`efficientSpecialSoundness_lyubashevsky`): connects
    `lyubashevskyExtractWord` to `SigmaProtocol.EfficientSpecialSoundness` over the indexed protocol
    family `lyubashevskyFamily`.
-2. **Efficient verification** (`efficientVerifier_lyubashevsky`): a uniform polynomial-time word
+3. **Efficient verification** (`efficientVerifier_lyubashevsky`): a uniform polynomial-time word
    verifier `lyubashevskyVerifyWord` checks inner-box membership `z ∈ [-(γ - β), γ - β]^m` and the
    linear relation `A z = w + T ĉ` modulo `q` (`EfficientVerifier`, from
    `CslibFrontier/Crypto/Protocols/SigmaProtocol/Efficient/Verifier.lean`).
-3. **Strict-PPT non-abort special HVZK simulator** (`NonAbortSimulator`,
+4. **Strict-PPT non-abort special HVZK simulator** (`NonAbortSimulator`,
    `EfficientNonAbortSpecialHVZK`, `lyubashevskySimulator`,
    `efficientNonAbortSpecialHVZK_lyubashevsky`): the typed simulator `lyubashevskySimulator`
    samples the integer box with fair bits and is within statistical distance
-   `m * ((2 * γ + 1) / 2 ^ width)` of `lyubashevskySimulate`. Its strict-PPT certificate is the
-   word program `lyubashevskySimulateWord` (with coin form `lyubashevskySimulateCoins`), which
-   computes it on encodings (`eval_lyubashevskySimulateWord`).
+   `m * ((2 * γ + 1) / 2 ^ width)` of `lyubashevskySimulate`.
+5. **Strict-PPT rewinding proof of knowledge** (`lyubashevskyKnowledgeExtractor`,
+   `isPPTOn_lyubashevskyKnowledgeExtractor`, `sq_sub_le_lyubashevskyExtractionGame`): draws two
+   uniform `k`-bit challenges and extracts a relaxed `[A | T]` SIS solution with
+   `ε ^ 2 - ε / 2 ^ k ≤ ε'`.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.SigmaProtocol.LyubashevskyExtractInput`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyExtractList`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyExtractWord`: runtime extractor input record
+  and uniform serialized extractor.
 * `Cslib.Crypto.Protocols.SigmaProtocol.NonAbortSimulator`,
   `Cslib.Crypto.Protocols.SigmaProtocol.NonAbortSimulator.IsPPT`,
   `Cslib.Crypto.Protocols.SigmaProtocol.EfficientNonAbortSpecialHVZK`: typed simulators that may
@@ -76,9 +88,14 @@ and `encBitString`.
   `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySimulator`,
   `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySimulateCoins`,
   `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySimulateWord`.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySampleChallenge`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyKnowledgeExtractor`: uniform `k`-bit challenge
+  sampler and rewinding knowledge extractor.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.SigmaProtocol.computableInPolyTime_lyubashevskyExtractWord`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyExtractWord_eq_extract`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.efficientSpecialSoundness_lyubashevsky`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.efficientVerifier_lyubashevsky`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.SimulatorRealizedBy.closeTo_acceptedTranscript`: a
@@ -89,9 +106,13 @@ and `encBitString`.
   `Cslib.Crypto.Protocols.SigmaProtocol.isPPT_lyubashevskySimulator`,
   `Cslib.Crypto.Protocols.SigmaProtocol.simulatorRealizedBy_lyubashevskySimulator`,
   `Cslib.Crypto.Protocols.SigmaProtocol.efficientNonAbortSpecialHVZK_lyubashevsky`.
+* `Cslib.Crypto.Protocols.SigmaProtocol.isPPTOn_lyubashevskySampleChallenge`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.isPPTOn_lyubashevskyKnowledgeExtractor`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.sq_sub_le_lyubashevskyExtractionGame`.
 
 ## References
 
+* [M. Bellare, O. Goldreich, *On Defining Proofs of Knowledge*][BellareGoldreich1992]
 * [V. Lyubashevsky, *Fiat-Shamir with Aborts: Applications to Lattice and Factoring-Based
   Signatures*][Lyubashevsky2009]
 * [V. Lyubashevsky, *Lattice Signatures without Trapdoors*][Lyubashevsky2012]
@@ -105,12 +126,200 @@ and `encBitString`.
 
 namespace Cslib.Crypto.Protocols.SigmaProtocol
 
+/-! ### Uniform serialized Lyubashevsky extractor -/
+
+section NativeExtract
+
+open Turing.MultiTapeTM
+
+/-- The runtime dimensions of the extractor. -/
+structure LyubashevskyExtractDims where
+  /-- The number of response coordinates. -/
+  m : ℕ
+  /-- The number of challenge bits. -/
+  k : ℕ
+
+/-- Both dimensions in unary, `m` framed first. -/
+enc_structure encLyubashevskyExtractDims : LyubashevskyExtractDims where
+  m : encUnary, k : encUnary
+
+/-- One conversation's raw challenge bits and optional response coordinates. -/
+structure LyubashevskyExtractRow where
+  /-- The challenge bits. -/
+  challenge : List Bool
+  /-- The response coordinates, or `none` for an aborted response. -/
+  response : Option (List ℤ)
+
+/-- The framed raw challenge bits, then the optional list of framed binary signed integers. -/
+enc_structure encLyubashevskyExtractRow : LyubashevskyExtractRow where
+  challenge : encBits, response : (encSilentOption (encList encIntBin))
+
+/-- The extractor input: runtime dimensions and two challenge/optional-response rows. -/
+structure LyubashevskyExtractInput where
+  /-- The runtime dimensions. -/
+  dims : LyubashevskyExtractDims
+  /-- The first conversation. -/
+  first : LyubashevskyExtractRow
+  /-- The second conversation. -/
+  second : LyubashevskyExtractRow
+
+/-- The framed unary dimensions, then the two rows with the first one framed. -/
+enc_structure encLyubashevskyExtractInput : LyubashevskyExtractInput where
+  dims : encLyubashevskyExtractDims, first : encLyubashevskyExtractRow,
+  second : encLyubashevskyExtractRow
+
+/-- Parse every input word with the existing framing conventions; malformed fields have total
+zero/default interpretations. -/
+def decodeLyubashevskyExtractInput (word : List Bool) : LyubashevskyExtractInput :=
+  let dimensions := undelimit word
+  let rows := dropDelimited word
+  let response (w : List Bool) : Option (List ℤ) :=
+    if w.isEmpty then none else some ((frames w.tail).map decodeIntBin)
+  let row (w : List Bool) : LyubashevskyExtractRow := ⟨undelimit w, response (dropDelimited w)⟩
+  ⟨⟨(undelimit dimensions).length, (dropDelimited dimensions).length⟩,
+    row (undelimit rows), row (dropDelimited rows)⟩
+
+private theorem extractInput_decoder :
+    ∃ D : Decoder encLyubashevskyExtractInput, D.decode = decodeLyubashevskyExtractInput := by
+  let row := Decoder.pair Decoder.bits (Decoder.option (Decoder.list Decoder.intBin))
+  let decoder := Decoder.pair (Decoder.pair Decoder.unary Decoder.unary) (Decoder.pair row row)
+  exact ⟨decoder.map (fun p => ⟨⟨p.1.1, p.1.2⟩, ⟨p.2.1.1, p.2.1.2⟩, ⟨p.2.2.1, p.2.2.2⟩⟩)
+    (fun r => ((r.dims.m, r.dims.k), ((r.first.challenge, r.first.response),
+      (r.second.challenge, r.second.response)))) (fun _ => rfl) (fun _ => rfl), rfl⟩
+
+/-- Parsing inverts the complete canonical input encoding. -/
+theorem decodeLyubashevskyExtractInput_enc (input : LyubashevskyExtractInput) :
+    decodeLyubashevskyExtractInput (encLyubashevskyExtractInput input) = input := by
+  obtain ⟨decoder, hdecoder⟩ := extractInput_decoder
+  rw [← hdecoder]
+  exact decoder.decode_enc input
+
+/-- The total input parser has a plain polynomial-time certificate, including malformed words. -/
+@[fun_prop]
+theorem computableInPolyTime_decodeLyubashevskyExtractInput :
+    ComputableInPolyTime decodeLyubashevskyExtractInput encBits encLyubashevskyExtractInput := by
+  obtain ⟨decoder, hdecoder⟩ := extractInput_decoder
+  rw [← hdecoder]
+  exact decoder.computableInPolyTime
+
+/-- Compute `z-z′` first, then the SIGNED challenge difference `c′-c`. The unary dimensions
+control both output segments; optional responses default to zero coordinatewise. -/
+def lyubashevskyExtractList (input : LyubashevskyExtractInput) : List ℤ :=
+  ((List.range input.dims.m).map fun i =>
+    (input.first.response.getD []).getD i 0 - (input.second.response.getD []).getD i 0) ++
+  ((List.range input.dims.k).map fun i =>
+    (if input.second.challenge.getD i false then (1 : ℤ) else 0) -
+      (if input.first.challenge.getD i false then (1 : ℤ) else 0))
+
+/-- Extraction always writes the two declared segments, even on malformed-length inputs. -/
+@[simp] theorem length_lyubashevskyExtractList (input : LyubashevskyExtractInput) :
+    (lyubashevskyExtractList input).length = input.dims.m + input.dims.k := by
+  simp [lyubashevskyExtractList]
+
+/-- One native extractor handles runtime dimensions and all binary integer magnitudes. -/
+@[fun_prop]
+theorem computableInPolyTime_lyubashevskyExtractList :
+    ComputableInPolyTime lyubashevskyExtractList encLyubashevskyExtractInput
+      (encList encIntBin) := by
+  -- The tidy calculus reads tuple components, so compute on the record's field tuple.
+  have htuple : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × ((List Bool × Option (List ℤ)) × (List Bool × Option (List ℤ))) =>
+        lyubashevskyExtractList ⟨⟨p.1.1, p.1.2⟩, ⟨p.2.1.1, p.2.1.2⟩, ⟨p.2.2.1, p.2.2.2⟩⟩)
+      (encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits (encSilentOption (encList encIntBin)))
+          (encProd encBits (encSilentOption (encList encIntBin)))))
+      (encList encIntBin) := by
+    unfold lyubashevskyExtractList
+    dsimp only
+    fun_prop
+  have hfields : ComputableInPolyTime
+      (fun r : LyubashevskyExtractInput => ((r.dims.m, r.dims.k),
+        ((r.first.challenge, r.first.response), (r.second.challenge, r.second.response))))
+      encLyubashevskyExtractInput
+      (encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits (encSilentOption (encList encIntBin)))
+          (encProd encBits (encSilentOption (encList encIntBin))))) :=
+    (.of_eq fun _ => rfl)
+  -- Elaborating the composite first avoids a costly higher-order unification with the goal.
+  exact (htuple.comp hfields :)
+
+private theorem getD_optional_ofFn {m : ℕ} (z : Option (Fin m → ℤ)) (i : Fin m) :
+    ((z.map List.ofFn).getD []).getD i.val 0 = (z.getD 0) i := by
+  cases z <;> simp [List.getD_eq_getElem?_getD]
+
+/-- Canonical typed vectors give exactly the ordered response difference and signed reversed
+challenge difference. This formula is independent of statement matrices and the modulus. -/
+theorem lyubashevskyExtractList_ofFn {m k : ℕ} (c : Fin k → Bool) (z : Option (Fin m → ℤ))
+    (c' : Fin k → Bool) (z' : Option (Fin m → ℤ)) :
+    lyubashevskyExtractList
+      ⟨⟨m, k⟩, ⟨List.ofFn c, z.map List.ofFn⟩, ⟨List.ofFn c', z'.map List.ofFn⟩⟩ =
+      List.ofFn (Fin.append (fun i => (z.getD 0) i - (z'.getD 0) i)
+        (fun i => (if c' i then (1 : ℤ) else 0) - (if c i then (1 : ℤ) else 0))) := by
+  rw [List.ofFn_fin_append]
+  unfold lyubashevskyExtractList
+  dsimp only
+  congr 1
+  · rw [List.map_range_eq_ofFn]
+    exact congrArg List.ofFn <| funext fun i => by rw [getD_optional_ofFn, getD_optional_ofFn]
+  · rw [List.map_range_eq_ofFn]
+    exact congrArg List.ofFn <| funext fun i => by simp [List.getD_eq_getElem?_getD]
+
+/-- The complete serialized program: parse, extract, and frame every signed output coordinate. -/
+def lyubashevskyExtractWord (word : List Bool) : List Bool :=
+  encList encIntBin (lyubashevskyExtractList (decodeLyubashevskyExtractInput word))
+
+/-- The complete extractor is one plain polynomial-time word function, not a separate machine
+for each fixed dimension. -/
+@[fun_prop]
+theorem computableInPolyTime_lyubashevskyExtractWord :
+    ComputableInPolyTime lyubashevskyExtractWord encBits encBits := by
+  exact (computableInPolyTime_lyubashevskyExtractList.comp
+    computableInPolyTime_decodeLyubashevskyExtractInput).encoding_comp
+
+/-- The word program exactly implements the integer-list extractor on canonical encoded data. -/
+theorem lyubashevskyExtractWord_enc (input : LyubashevskyExtractInput) :
+    lyubashevskyExtractWord (encLyubashevskyExtractInput input) =
+      encList encIntBin (lyubashevskyExtractList input) := by
+  rw [lyubashevskyExtractWord, decodeLyubashevskyExtractInput_enc]
+
+/-- Canonical vectors realize the actual typed extractor for every statement and commitment.
+The ignored statement dimensions and modulus do not need to be supplied to the word program. -/
+theorem lyubashevskyExtractList_eq_extract (n m k q : ℕ)
+    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
+    (w : Fin n → ZMod q) (c : BitString k) (z : Option (Fin m → ℤ))
+    (c' : BitString k) (z' : Option (Fin m → ℤ)) :
+    lyubashevskyExtractList
+      ⟨⟨m, k⟩, ⟨List.ofFn c, z.map List.ofFn⟩, ⟨List.ofFn c', z'.map List.ofFn⟩⟩ =
+      List.ofFn (fun i : Fin (m + k) =>
+        lyubashevskyExtract n m k q y w c z c' z' (finSumFinEquiv.symm i)) := by
+  rw [lyubashevskyExtractList_ofFn]
+  congr 1 with i : 1
+  cases i using Fin.addCases <;> simp [lyubashevskyExtract, lyubashevskyChallenge]
+
+/-- The complete word program agrees exactly with the named typed extractor, including absent
+responses and zero dimensions, without assuming acceptance of either conversation. -/
+theorem lyubashevskyExtractWord_eq_extract (n m k q : ℕ)
+    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
+    (w : Fin n → ZMod q) (c : BitString k) (z : Option (Fin m → ℤ))
+    (c' : BitString k) (z' : Option (Fin m → ℤ)) :
+    lyubashevskyExtractWord (encLyubashevskyExtractInput
+      ⟨⟨m, k⟩, ⟨List.ofFn c, z.map List.ofFn⟩, ⟨List.ofFn c', z'.map List.ofFn⟩⟩) =
+      encList encIntBin (List.ofFn (fun i : Fin (m + k) =>
+        lyubashevskyExtract n m k q y w c z c' z' (finSumFinEquiv.symm i))) := by
+  rw [lyubashevskyExtractWord_enc, lyubashevskyExtractList_eq_extract n m k q y w]
+
+end NativeExtract
+
+/-! ### Identification efficiency certificates -/
+
+section IdentificationEfficient
+
 open Mathlib.Tactic.Matrix
 
 open Probability Probability.PMF Interactive Turing.MultiTapeTM
 open scoped ENNReal _root_.Matrix
 
-/-! ### Non-abort simulator interfaces -/
+/-! #### Non-abort simulator interfaces -/
 
 variable {I : Type} {X Y T C Z : I → Type}
 
@@ -166,7 +375,7 @@ theorem SimulatorRealizedBy.closeTo_acceptedTranscript
   rw [← (hS i).acceptedTranscript_eq x y hxy c]
   exact h i y c
 
-/-! ### Word encodings for Lyubashevsky's identification family -/
+/-! #### Word encodings for Lyubashevsky's identification family -/
 
 /-- Runtime parameters for an indexed family of Lyubashevsky identification protocols:
 unary dimensions `(n, m, k)` and per-coordinate sampling bit width `width`, paired with binary
@@ -251,7 +460,7 @@ def encLyubashevskyExtracted (p : LyubashevskyParams) :
     (Fin p.m ⊕ Fin p.k → ℤ) ↪ List Bool :=
   encExtractedWitness p.m p.k
 
-/-! ### Part 1a: Efficient special soundness via `NativeExtract` -/
+/-! #### Part 1a: Efficient special soundness via the serialized extractor -/
 
 /-- Adapter feeding the `(m, k)` dimensions and encoded challenge/response pairs from an
 `ExtractorRealizedBy` input tuple into `lyubashevskyExtractWord`. -/
@@ -303,7 +512,7 @@ theorem efficientSpecialSoundness_lyubashevsky :
     computableInPolyTime_lyubashevskyExtractorAdapter,
     extractorRealizedBy_lyubashevskyExtractorAdapter⟩
 
-/-! ### Part 1b: Uniform polynomial-time verifier (`EfficientVerifier`) -/
+/-! #### Part 1b: Uniform polynomial-time verifier (`EfficientVerifier`) -/
 
 /-- Total polynomial-time decoder for framed lists of signed binary integers. -/
 def intListDecoder : Decoder (encList encIntBin) :=
@@ -502,7 +711,7 @@ theorem efficientVerifier_lyubashevsky :
   ⟨lyubashevskyVerifyWord, computableInPolyTime_lyubashevskyVerifyWord,
     verifierRealizedBy_lyubashevskyVerifyWord⟩
 
-/-! ### Part 2: Strict-PPT simulator (`lyubashevskySimulateCoins`, `lyubashevskySimulateWord`) -/
+/-! #### Part 2: Strict-PPT simulator (`lyubashevskySimulateCoins`, `lyubashevskySimulateWord`) -/
 
 /-- Compute the simulated commitment vector `w = (A z - T ĉ) mod q` as a list of `n` canonical
 integer representatives. -/
@@ -729,4 +938,66 @@ theorem efficientNonAbortSpecialHVZK_lyubashevsky (η : LyubashevskyParams → �
   realized := ⟨lyubashevskySimulator, isPPT_lyubashevskySimulator,
     simulatorRealizedBy_lyubashevskySimulator⟩
 
+end IdentificationEfficient
+
+/-! ### Proof of knowledge of relaxed SIS solutions -/
+
+section ProofOfKnowledge
+
+open Probability Turing.MultiTapeTM
+
+/-- Uniform `k`-bit challenges for `lyubashevskyFamily p`. -/
+noncomputable def lyubashevskySampleChallenge (p : LyubashevskyParams) :
+    ProbComp (BitString p.k) :=
+  ProbComp.uniform (BitString p.k)
+
+/-- One machine samples the encoded challenges of `lyubashevskySampleChallenge` from the encoded
+parameters, with `k` fair coins. -/
+theorem isPPTOn_lyubashevskySampleChallenge :
+    IsPPTOn encLyubashevskyParams encBits
+      fun p => lyubashevskyEncoding.challenge p <$> lyubashevskySampleChallenge p :=
+  ComputableInPolyTime.uniformBitString (k := LyubashevskyParams.k)
+    (by fun_prop)
+
+/-- The rewinding knowledge extractor for Lyubashevsky's protocol: run the prover `A` to its
+commitment, answer two uniform `k`-bit challenges from the same state, and apply
+`lyubashevskyExtractorAdapter` to the two conversations. -/
+noncomputable def lyubashevskyKnowledgeExtractor (A : MaliciousProver LyubashevskyParams) :
+    LyubashevskyParams × List Bool → ProbComp (List Bool) :=
+  knowledgeExtractor lyubashevskyEncoding lyubashevskySampleChallenge
+    lyubashevskyExtractorAdapter A
+
+/-- **Lyubashevsky's knowledge extractor is uniform strict PPT** whenever the prover is. -/
+theorem isPPTOn_lyubashevskyKnowledgeExtractor {A : MaliciousProver LyubashevskyParams}
+    (hA : A.IsPPT encLyubashevskyParams) :
+    IsPPTOn (encProd encLyubashevskyParams encBits) encBits
+      (lyubashevskyKnowledgeExtractor A) :=
+  isPPTOn_knowledgeExtractor isPPTOn_lyubashevskySampleChallenge
+    computableInPolyTime_lyubashevskyExtractorAdapter hA
+
+/-- **Lyubashevsky identification is a proof of knowledge of relaxed SIS solutions.** For the
+parameters `p` and on every statement `(A, T)`, if the prover `A` convinces the honest verifier
+with probability `ε`, the knowledge extractor outputs the encoding of a nonzero vector of infinity
+norm at most `max (2 (γ - β)) 1` in the kernel of `[A | T]` with probability `ε'` such that
+`ε ^ 2 - ε / 2 ^ k ≤ ε'`. -/
+theorem sq_sub_le_lyubashevskyExtractionGame (A : MaliciousProver LyubashevskyParams)
+    (p : LyubashevskyParams)
+    (y : Matrix (Fin p.n) (Fin p.m) (ZMod p.q) × Matrix (Fin p.n) (Fin p.k) (ZMod p.q)) :
+    (Game.succProbability (acceptanceGame lyubashevskyFamily lyubashevskyEncoding A p y
+        (PMF.uniformOfFintype (BitString p.k))) : ℝ) ^ 2 -
+      Game.succProbability (acceptanceGame lyubashevskyFamily lyubashevskyEncoding A p y
+        (PMF.uniformOfFintype (BitString p.k))) / 2 ^ p.k ≤
+      Game.succProbability (extractionGame lyubashevskyEncoding encLyubashevskyExtracted
+        (fun p u y => SIS.IsSolution (Matrix.fromCols y.1 y.2) (max (2 * (p.γ - p.β)) 1) u)
+        (lyubashevskyKnowledgeExtractor A) p y) := by
+  have h := sq_sub_le_extractionGame efficientSpecialSoundness_lyubashevsky.specialSoundness
+    extractorRealizedBy_lyubashevskyExtractorAdapter A p y
+    (sampleChallenge := lyubashevskySampleChallenge) (ProbComp.eval_uniform _)
+  simpa only [lyubashevskyKnowledgeExtractor, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using h
+
+end ProofOfKnowledge
+
 end Cslib.Crypto.Protocols.SigmaProtocol
+
+end
