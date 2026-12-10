@@ -42,8 +42,7 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
-  boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid
-  boundedBlockWordValid_blockCount_le)
+  boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid)
 open scoped NNReal
 
 namespace UHF
@@ -112,7 +111,7 @@ theorem succProbability_multiQueryGame_cbcMac_le
   have hCBC := advantage_cbcMac_le hlen (fun k => ℓ k + 1) batch
     (isQueryBounded_prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch n [])
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n
-      (fun _ hw => ⟨hn, (boundedBlockWordValid_spec.mp hw).1⟩))
+      (fun _ hw => (boundedBlockWordValid_spec.mp hw).1))
   refine hBatch.trans (add_le_add ?_ le_rfl)
   simpa only [cbcMacMultiQueryReduction, batch, Nat.cast_add, Nat.cast_one] using hCBC
 

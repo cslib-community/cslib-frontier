@@ -26,7 +26,9 @@ These are query preparation steps of [BonehShoup2023], v0.6, Theorems 7.3 and 7.
 (printed pp. 258–260). For a pair, the choice uses the first block after the shorter word.
 For a batch, it first searches for a globally absent block. If that search fails, an
 original refinement excludes at most one block per word, covering all blocks that could
-create a prefix relation.
+create a prefix relation. The equation
+`Cslib.Crypto.PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some`
+says that a successful first search supplies the chosen block.
 
 ## Main definitions
 
@@ -50,8 +52,8 @@ create a prefix relation.
   with unary width and a framed list of words.
 * `Cslib.Crypto.PRF.isPrefixFree_append_of_separatingBatchWordBlock_eq_some`: a returned
   delimiter gives a prefix-free extension even when it occurs in the original batch.
-* `separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some`: a successful first-stage
-  search returns its original block, exposing the equation to ordinary-import clients and tests.
+* `Cslib.Crypto.PRF.computableInPolyTime_separatingBatchWordBlock`: deterministic polynomial
+  time with unary width and a framed list of words.
 * `Cslib.Crypto.PRF.separatingBatchWordBlock_isSome`: there is a delimiter if the alphabet
   exceeds either the number of words or the total block count.
 -/

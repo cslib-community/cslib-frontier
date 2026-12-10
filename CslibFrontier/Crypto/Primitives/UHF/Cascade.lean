@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.Ad
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Crypto.Negligible.Dyadic
 
 /-!
@@ -65,16 +64,13 @@ private theorem prefixFree_cascade_extended
     (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
     (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).2)
 
-private theorem cascade_collision_extend_of_positive
+private theorem cascade_isBlockExtendableOn
     {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool} {family : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOver width id family)
     (hAligned : ∀ n word, valid n word = true → width n ∣ word.length) :
-    PRF.IsBlockExtendableOn width (PRF.positiveBlockDomain width valid)
-      (cascadeFamily width family) := by
-  intro key left right block hl hr _ heq
-  exact cascade_collision_extend hF.length_eq
-    (hAligned _ _ (PRF.positiveBlockDomain_spec hl).2)
-    (hAligned _ _ (PRF.positiveBlockDomain_spec hr).2) heq
+    PRF.IsBlockExtendableOn width valid (cascadeFamily width family) :=
+  fun _ _ _ _ hl hr _ heq =>
+    cascade_collision_extend hF.length_eq (hAligned _ _ hl) (hAligned _ _ hr) heq
 
 /-- The single-pair cascade case of [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260),
 via Theorem 7.3 (printed pp. 258–259). A secure base PRF maps whole bit blocks to `n`-bit keys.
@@ -102,7 +98,8 @@ theorem PseudorandomFunctionOver.isComputationalUHF_cascade
     (fun hw hb => PRF.boundedBlockWordValid_append
       (hAligned _ _ (PRF.positiveBlockDomain_spec hw).2)
       (hBlocks _ _ (PRF.positiveBlockDomain_spec hw).2) hb)
-    (cascade_collision_extend_of_positive hF hAligned) negligible_inv_two_pow
+    (cascade_isBlockExtendableOn hF (fun n word hw =>
+      hAligned n word (PRF.positiveBlockDomain_spec hw).2)) negligible_inv_two_pow
   apply Game.Indistinguishable.of_negligible_succProbability
   intro guess hGuess
   apply negligible_of_eventually_le (hSecure.negligible_succProbability guess hGuess)
@@ -137,23 +134,9 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
     Filter.Eventually.of_forall fun n =>
       PRF.boundedBlockWordValid_append (word := []) (Nat.dvd_zero _) (Nat.zero_le _)
         (List.length_replicate (a := false))
-  have hValidOfPositive {n word} (h : PRF.positiveBlockDomain width valid n word = true) :
-      valid n word = true :=
-    (PRF.positiveBlockDomain_spec h).2
-  have hPositiveAligned n word (h : PRF.positiveBlockDomain width valid n word = true) :
-      0 < width n ∧ width n ∣ word.length :=
-    ⟨(PRF.positiveBlockDomain_spec h).1, hAligned n word (hValidOfPositive h)⟩
-  have hSecure := UHF.isMultiQueryUHF_of_extendable_prefixFreePRF hPRF hIn
-    (PRF.computableInPolyTime_positiveBlockDomain hIn hValid)
-    hPositiveAligned
-    (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ _ (hValidOfPositive hw))
-      (hBlocks _ _ (hValidOfPositive hw)) hb) hProbe
-    (cascade_collision_extend_of_positive hF hAligned) hAlphabet negligible_inv_two_pow
-  apply Game.Indistinguishable.of_negligible_succProbability
-  intro guess hGuess
-  apply negligible_of_eventually_le (hSecure.negligible_succProbability guess hGuess)
-  filter_upwards [hWidth] with n hn
-  simp [UHF.multiQueryGame, PRF.positiveBlockDomain, hn]
+  exact UHF.isMultiQueryUHF_of_extendable_prefixFreePRF hPRF hIn hValid hAligned
+    (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ _ hw) (hBlocks _ _ hw) hb)
+    hProbe (cascade_isBlockExtendableOn hF hAligned) hAlphabet negligible_inv_two_pow
 
 namespace UHF
 
@@ -214,8 +197,7 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
     (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
     (fun _ h => (PRF.boundedBlockWordValid_spec.mp h).2) hLen hEval
     (isOraclePPT_prefixFreeBatchReduction hIn .id' (.const Q) hValid hGuess)
-    (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n
-      (fun word hw => ⟨hWidth, hAligned word hw⟩))
+    (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n hAligned)
     (isQueryBounded_prefixFreeBatchReduction width id (fun _ => Q) valid guessBatch n [])
   refine ⟨reduction, hppt, hqueries, hCollision.trans (add_le_add ?_ le_rfl)⟩
   simpa only [Nat.mul_comm (ℓ + 1) Q] using hCascade

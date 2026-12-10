@@ -40,8 +40,9 @@ The certificate uses the library's domain-relative prefix condition. Definition 
 the wrapper to that game requires showing that the extended messages fit the oracle domain.
 Theorem 7.3 provides this room by giving the PRF domain one extra block of capacity.
 
-For the direct multi-query reduction in Theorem 7.4, a bounded batch uses one block absent
-from all its messages. The wrapper queries each retained distinct message once after extension.
+For the direct multi-query reduction in Theorem 7.4, the wrapper chooses a common suffix block
+that makes the aligned messages prefix-free. It queries each retained distinct message once
+after extension.
 
 ## Main definitions
 
@@ -397,7 +398,7 @@ theorem nodup_prefixFreeBatchQueries (width count : ℕ) (valid : List Bool → 
 
 private theorem isPrefixFree_prefixFreeBatchQueries {width count : ℕ}
     {valid : List Bool → Bool} (guesses : List (List Bool))
-    (haligned : ∀ word, valid word = true → 0 < width ∧ width ∣ word.length) :
+    (haligned : ∀ word, valid word = true → width ∣ word.length) :
     InformationTheory.IsPrefixFree
       {word | word ∈ prefixFreeBatchQueries width count valid guesses} := by
   let messages := ((guesses.take count).filter valid).eraseDupsBy fun a b => decide (a = b)
@@ -414,7 +415,7 @@ private theorem isPrefixFree_prefixFreeBatchQueries {width count : ℕ}
     obtain ⟨u, hu, rfl⟩ := List.mem_map.mp (by simpa [hblock] using hx)
     obtain ⟨v, hv, rfl⟩ := List.mem_map.mp (by simpa [hblock] using hy)
     exact PRF.isPrefixFree_append_of_separatingBatchWordBlock_eq_some
-      (fun m hm => (haligned m (hvalid m hm)).2) hblock
+      (fun m hm => haligned m (hvalid m hm)) hblock
       _ ⟨u, hu, rfl⟩ _ ⟨v, hv, rfl⟩ hpre
 
 /-- Run the multi-query guesser on the public unary parameter, query the extended words, and
@@ -482,12 +483,12 @@ theorem isOraclePPT_prefixFreeBatchReduction {width outLen Q : ℕ → ℕ}
     (limit := fun p => outLen p.1.1) (by realize_ppt) (by realize_ppt)
   realize_ppt [prefixFreeBatchReduction]
 
-/-- On complete positive-width blocks, the batch wrapper is prefix-free for every oracle reply
+/-- On block-aligned words, the batch wrapper is prefix-free for every oracle reply
 width, independently of the cap it uses when reading replies. -/
 theorem isPrefixFreeOn_prefixFreeBatchReduction {width cap Q : ℕ → ℕ}
     {valid oracleValid : ℕ → List Bool → Bool}
     (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))) (n outLen : ℕ)
-    (haligned : ∀ word, valid n word = true → 0 < width n ∧ width n ∣ word.length) :
+    (haligned : ∀ word, valid n word = true → width n ∣ word.length) :
     IsPrefixFreeOn (oracleValid n) outLen (prefixFreeBatchReduction width cap Q valid
       guessBatch n []) := by
   intro oracle _ _ result hresult
@@ -497,7 +498,7 @@ theorem isPrefixFreeOn_prefixFreeBatchReduction {width cap Q : ℕ → ℕ}
   exact hne (isPrefixFree_prefixFreeBatchQueries (count := Q n) guesses haligned x hx y hy hpre)
 
 /-- The batch wrapper is a strict prefix-free oracle-PPT distinguisher when each valid
-message is a word of complete positive-width blocks. Prefix-freeness holds on every oracle
+message is block-aligned. Prefix-freeness holds on every oracle
 domain. To apply the bound of Theorem 7.4, the extended words also have to lie in the
 chosen PRF domain, which in the book permits one extra block. -/
 theorem isPrefixFreeOraclePPT_prefixFreeBatchReduction {width outLen Q : ℕ → ℕ}
@@ -507,7 +508,7 @@ theorem isPrefixFreeOraclePPT_prefixFreeBatchReduction {width outLen Q : ℕ →
     (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
-    (haligned : ∀ n word, valid n word = true → 0 < width n ∧ width n ∣ word.length)
+    (haligned : ∀ n word, valid n word = true → width n ∣ word.length)
     (hguess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch) :
     IsPrefixFreeOraclePPT oracleValid outLen (prefixFreeBatchReduction width outLen Q valid
       guessBatch) :=
@@ -749,7 +750,7 @@ reply alphabet sizes are negligible.
 
 The key has `n` uniform bits and the public input is the unary parameter. The word model uses
 polynomial-time unary block width and polynomial-time recognition of the smaller domain.
-Its words are whole positive-width blocks. One-block extensions lie in the PRF domain, which
+Valid words are block-aligned. One-block extensions lie in the PRF domain, which
 eventually contains the all-zero block, as it does in the source's domain of at most one extra
 block. Evaluation on that public block at a zero key recovers the reply width. The adversary's
 strict PPT certificate gives a polynomial query cap. The two games compare raw bit-list
@@ -760,7 +761,7 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
     (hPRF : PrefixFreePseudorandomFunctionOn oracleValid outLen family)
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
-    (haligned : ∀ n word, valid n word = true → 0 < width n ∧ width n ∣ word.length)
+    (haligned : ∀ n word, valid n word = true → width n ∣ word.length)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hProbe : ∀ᶠ n in Filter.atTop, oracleValid n (List.replicate (width n) false) = true)

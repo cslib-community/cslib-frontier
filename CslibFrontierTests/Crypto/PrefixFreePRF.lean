@@ -25,7 +25,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.UHF Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
   boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid
   computableInPolyTime_nonemptyBlockWordValid nonemptyBlockWordValid_spec
-  nonemptyBlockWordValid_append boundedBlockWordValid_blockCount_le)
+  nonemptyBlockWordValid_append)
 open scoped ENNReal NNReal
 
 private def properPrefixGuess : CollisionGuess (List Bool) :=
@@ -105,8 +105,17 @@ example : IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun _ => 3)) id
     (ComputableInPolyTime.const 4)
     (computableInPolyTime_nonemptyBlockWordValid ComputableInPolyTime.id'
       (ComputableInPolyTime.const 2))
-    (fun _ _ => aligned_of_cbcBlockValid)
+    (fun _ _ hw => (aligned_of_cbcBlockValid hw).2)
     (ComputableInPolyTime.const batchGuesses).isPPTOn
+
+/-- The width-zero batch certificate accepts the empty word as a valid input. -/
+example : IsPrefixFreeOraclePPT (boundedBlockWordValid (fun _ => 0) (fun _ => 2)) id
+    (prefixFreeBatchReduction (fun _ => 0) id (fun _ => 2)
+      (boundedBlockWordValid (fun _ => 0) (fun _ => 2)) (fun _ => pure [[], [true]])) :=
+  isPrefixFreeOraclePPT_prefixFreeBatchReduction (.const 0) .id' (.const 2)
+    (computableInPolyTime_boundedBlockWordValid (.const 0) (.const 2))
+    (fun _ _ hw => (boundedBlockWordValid_spec.mp hw).1)
+    (ComputableInPolyTime.const [[], [true]]).isPPTOn
 
 example :
     wordQueryRunDist id
@@ -223,7 +232,7 @@ example : IsOraclePPT encBool
   isOraclePPT_cbcMacMultiQueryReduction (.const 4) (.const 2)
     (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn
 
-/-- The concrete CBC bound applies at zero and at an exhausted alphabet budget (width three). -/
+/-- The concrete CBC bound applies at zero and at an exhausted alphabet budget (width one). -/
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) (n : ℕ) :
     let reduction := cbcMacMultiQueryReduction (fun _ => 4) (fun _ => 2) emptyWordBatch
     Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 4) d)

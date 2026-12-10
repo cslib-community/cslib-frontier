@@ -142,7 +142,7 @@ register_result "extendable-prefix-free-prf-multi-query-universality" where
     Cslib.Crypto.UHF.isQueryBounded_prefixFreeBatchReduction
   ]
   scope := "Uniform strict PPT adversaries, a uniform n-bit key, and public unary security \
-    parameter. Valid hash inputs are aligned raw bit lists within a polynomial block cap. \
+    parameter. Valid hash inputs are block-aligned raw bit lists. \
     The block width and hash-domain recognition are polynomial-time computable. \
     Each one-block extension is in the PRF domain, which eventually contains the all-zero \
     block used to compute the reply width by public evaluation. Both alphabet reciprocals \
@@ -161,13 +161,13 @@ register_result "nested-mac-word-prf" where
   ]
   theorems := [
     Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable,
-    Cslib.Crypto.PRF.advantage_nmac_le_of_delimiterRoom
+    Cslib.Crypto.PRF.advantage_nmac_le_of_freshBlockRoom
   ]
   scope := "Uniform strict oracle-PPT word tests. The base PRF has n-bit keys and outputs and \
     a block width at least n. The real game uses two independent uniform keys, with zeros \
     appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
     function on the same bounded whole-block domain, including the empty message. Both \
     return empty replies for malformed words. The pointwise companion to (6.20) retains \
-    the exact pair count. At positive width and block cap the alphabet exceeds the query cap. \
-    At width or cap zero only the empty word is valid, so no distinct valid messages collide. \
+    the exact pair count. At positive width it requires room for a fresh block. At width zero \
+    only the empty word is valid, so no distinct valid messages collide. \
     The certified inner wrapper may vary with n."
