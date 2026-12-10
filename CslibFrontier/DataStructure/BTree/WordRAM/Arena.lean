@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.DataStructure.BTree.Height
 public import CslibFrontier.DataStructure.BTree.Lookup
 public import Mathlib.Order.Interval.Finset.Nat
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -1209,9 +1208,7 @@ theorem memSplitRoot_spec {l base t oldRoot cnt : ℕ} {mem : ℕ → ℕ}
       hdisj_cz', hlt_med', hgt_med', hmem_iff'⟩ :=
     memCopyUpper_spec_frame (w := cnt + 1) (mem' := mem') ht hv_r hs_r hfull (hfresh le_rfl)
       (hfresh (by omega)) (by omega) fun v hv o ho => by
-        have hsep := nodeAddr_sep base t hv
-        have hb := base_lt_nodeAddr base t v o
-        simp (disch := omega) only [mem', memSplitRoot, Function.update_of_ne]
+        update_simp [mem', memSplitRoot, nodeAddr_sep base t hv, base_lt_nodeAddr base t v o]
   -- Fields of `cnt + 1` in `mem'`:
   have hb := base_lt_nodeAddr base t (cnt + 1) 0
   obtain ⟨hlf_r, hnk_r, hk0_r, hv0_r, hc0_r, hc1_r⟩ :
@@ -1253,7 +1250,7 @@ theorem memSplitRoot_spec {l base t oldRoot cnt : ℕ} {mem : ℕ → ℕ}
       · omega
       · exact (Finset.mem_range.mp (hrange hx')).trans (by omega)
   refine ⟨?_, ?_, hv_new, hs_new, hnk_r, hrange_new, ?_⟩
-  · simp (disch := omega) only [mem', memSplitRoot, Function.update_of_ne, Function.update_self]
+  · update_simp [mem', memSplitRoot]
   · simp only [mem', memSplitRoot, Function.update_self]
   · apply hs_new.isSortedAssoc.eq_of_forall_mem_iff hs_r.isSortedAssoc
     intro p

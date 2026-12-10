@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalPolynomialEvaluation
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ModularMatrixDeterminant
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Jacobian
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.MultiplicationMatrix
 import CslibFrontier.Tactic.PolyTime
 
 /-!

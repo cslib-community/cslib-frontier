@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsInequalities
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
@@ -234,11 +235,7 @@ private theorem prod_gfun_le {t : ℝ} (ht : 0 < t) (r : ℕ) :
     calc _ ≤ exp (Fb (t * r) / t) * exp ((Fb (t * (r + 1)) - Fb (t * r)) / t) :=
           mul_le_mul ih (gfun_le_exp ht r) (gfun_pos (mul_pos ht (by positivity))).le
             (exp_pos _).le
-      _ = exp (Fb (t * ↑(r + 1)) / t) := by
-          rw [← exp_add]
-          push_cast
-          congr 1
-          ring
+      _ = exp (Fb (t * ↑(r + 1)) / t) := by real_log
 
 /-! ### The bound on `[0, 2]` -/
 
@@ -262,10 +259,7 @@ private theorem negMulLog_le {v : ℝ} (hv : 0 ≤ v) :
 private theorem Fb_le {v : ℝ} (hv0 : 0 ≤ v) (hv2 : v ≤ 2) :
     -v ^ 2 + Fb v ≤ 4843 / 5000 - 5 / 6 * (v - 61 / 100) ^ 2 := by
   have h1 := negMulLog_le hv0
-  have h2 : Real.log 2 - Real.log (381 / 625) ≤ 11881 / 10000 := by
-    rw [← Real.log_div two_ne_zero (by norm_num),
-      show (2 : ℝ) / (381 / 625) = 1250 / 381 by norm_num]
-    exact log_div_le
+  have h2 : Real.log 2 - Real.log (381 / 625) ≤ 11881 / 10000 := by real_log [log_div_le]
   rw [Fb]
   nlinarith [mul_le_mul_of_nonneg_left h2 hv0,
     mul_nonneg (sq_nonneg (v - 6062 / 10000)) (sub_nonneg.2 hv2), sq_nonneg (v - 6062 / 10000)]
@@ -281,19 +275,10 @@ private theorem T_nonneg {t : ℝ} (ht : 0 < t) (r : ℕ) : 0 ≤ T t r :=
 private theorem T_le {t : ℝ} (ht : 0 < t) {r : ℕ} (hr : t * r ≤ 2) :
     T t r ≤ exp (4843 / 5000 / t) * exp (-(5 * t / 6) * (r - 61 / 100 / t) ^ 2) := by
   have key := Fb_le (mul_nonneg ht.le r.cast_nonneg) hr
-  calc T t r ≤ exp (-(t * r ^ 2)) * exp (Fb (t * r) / t) :=
-        mul_le_mul_of_nonneg_left (prod_gfun_le ht r) (exp_pos _).le
-    _ = exp ((-(t * r) ^ 2 + Fb (t * r)) / t) := by
-        rw [← exp_add]
-        congr 1
-        field_simp
-    _ ≤ exp ((4843 / 5000 - 5 / 6 * (t * r - 61 / 100) ^ 2) / t) :=
-        exp_le_exp.mpr (div_le_div_of_nonneg_right key ht.le)
-    _ = _ := by
-        rw [← exp_add]
-        congr 1
-        field_simp
-        ring
+  have hprod := prod_gfun_le ht r
+  have hpos : 0 < ∏ k ∈ range r, gfun (t * (k + 1)) :=
+    prod_pos fun _ _ => gfun_pos (mul_pos ht (by positivity))
+  real_log [T, hprod]
 
 /-! ### The tail -/
 
@@ -450,10 +435,7 @@ private theorem sum_T_le {t : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1) (N : ℕ) :
         _root_.add_le_add le_rfl (mul_le_mul_of_nonneg_right hgeom (exp_pos _).le)
     _ = _ := by ring
 
-private theorem exp_neg_pow (t : ℝ) (m : ℕ) : exp (-t) ^ m = exp (-(t * m)) := by
-  rw [← exp_natCast_mul]
-  congr 1
-  ring
+private theorem exp_neg_pow (t : ℝ) (m : ℕ) : exp (-t) ^ m = exp (-(t * m)) := by real_log
 
 /-- `B(n) ≤ e^(nt + ψ̄/t) (β + √(6π / (5t)))` for `0 < t ≤ 1`. -/
 private theorem basisCount_le {t : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1) (n : ℕ) :
@@ -470,17 +452,14 @@ private theorem basisCount_le {t : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1) (n : ℕ) 
     push_cast
     rfl
   rw [hT] at h
-  have hE : exp (-t) ^ n * exp (n * t) = 1 := by
-    rw [exp_neg_pow, ← exp_add, show -(t * n) + n * t = 0 by ring, exp_zero]
+  have hE : exp (-t) ^ n * exp (n * t) = 1 := by real_log
   calc (basisCount n : ℝ) = basisCount n * exp (-t) ^ n * exp (n * t) := by
         rw [mul_assoc, hE, mul_one]
     _ ≤ (∑ r ∈ range (n + 1), T t r) * exp (n * t) :=
         mul_le_mul_of_nonneg_right h (exp_pos _).le
     _ ≤ exp (4843 / 5000 / t) * (1707 / 707 + √(6 * π / (5 * t))) * exp (n * t) :=
         mul_le_mul_of_nonneg_right (sum_T_le ht0 ht1 _) (exp_pos _).le
-    _ = _ := by
-        rw [exp_add]
-        ring
+    _ = _ := by real_log
 
 end Andrews
 

@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
 import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Quotient
 
@@ -893,8 +894,7 @@ theorem two_le_quotSize {L : Language.{0, 0}} {v : Vocabulary L} {k q : ℕ} {M 
     have h12 := (hp.eq_iff i0 trivial i1 trivial).mp rfl
     have hi01 : i0 ≠ i1 := by
       intro h; have hv := congrArg Fin.val h; dsimp only [i0, i1] at hv; omega
-    simp only [u₂, u₁, Function.update_of_ne hi01, Function.update_self] at h12
-    exact hab h12
+    exact hab (by update_simp [u₂, u₁] using h12)
   have hlt1 := (rank u₁).isLt
   have hlt2 := (rank u₂).isLt
   have hval : (rank u₁).val ≠ (rank u₂).val := fun hv => hne (Fin.ext hv)
@@ -1177,8 +1177,7 @@ private theorem realize_reachFrom {L : Language.{0, 0}} {v : Vocabulary L} {k q 
       · have hilt : i.val < k - (t + 1) := by
           have : i.val ≠ idx.val := fun hv => hix (Fin.ext hv)
           dsimp only [idx] at this; omega
-        rw [Function.update_of_ne hix]
-        exact hu' i hilt
+        update_simp using hu' i hilt
 
 /-- Translate a `BoundedFormula` over `L` to a single-variable `PFP.Formula` over `quotLang v k`. -/
 private def transBForm {L : Language.{0, 0}} [L.IsRelational] (v : Vocabulary L) {k : ℕ}
@@ -1292,16 +1291,13 @@ private theorem realize_transBForm {L : Language.{0, 0}} [L.IsRelational] {v : V
             (Fin.snoc (fun j : Fin n => u ⟨m + j.val, by omega⟩) a) := by
       rw [realize_transBForm heqv ρ m env henv]
       have ha : (fun x => Function.update u slot a (env x)) = (fun x => u (env x)) :=
-        funext fun x => Function.update_of_ne
-          (Fin.ne_of_val_ne (by have := henv x; dsimp only [slot]; omega)) _ _
+        funext fun x => by dsimp only [slot]; update_simp [henv x]
       have hs : (fun j : Fin (n + 1) => Function.update u slot a
           ⟨m + j.val, by simp only [bFormDepth] at hmn; omega⟩) =
           Fin.snoc (fun j : Fin n => u ⟨m + j.val, by simp only [bFormDepth] at hmn; omega⟩) a :=
         funext fun j =>
           Fin.lastCases (by simp [slot]) (fun i => by
-            have hne : (⟨m + i.val, by simp only [bFormDepth] at hmn; omega⟩ : Fin k) ≠ slot :=
-              Fin.ne_of_val_ne (by have := i.isLt; dsimp only [slot]; omega)
-            simp [Function.update_of_ne hne]) j
+            dsimp only [slot]; simp only [Fin.snoc_castSucc, Fin.val_castSucc]; update_simp) j
       rw [ha, hs]
     constructor
     · intro h a
@@ -1443,8 +1439,8 @@ private theorem realize_transPFP_ex_step {L : Language.{0, 0}} {v : Vocabulary L
     cases x with
     | none => simp only [Option.elim_none, Function.update_self]
     | some y =>
-      have hne : env y ≠ ⟨m, hm⟩ := Fin.ne_of_val_ne (Nat.ne_of_lt (henv y))
-      simp only [Option.elim_some, Function.update_of_ne hne]
+      simp only [Option.elim_some]
+      update_simp [henv y]
   exact ⟨fun ⟨c, hc, h⟩ => by
       obtain ⟨a, rfl⟩ := (hmv c).mp hc
       exact ⟨a, (hbody a).mp h⟩,

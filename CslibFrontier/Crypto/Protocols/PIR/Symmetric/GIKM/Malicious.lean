@@ -40,9 +40,9 @@ that an honest user could have sent. This module formalizes that compiler on top
    (`isMaliciousDataPrivate_pirCDSCompiler`): on an honest query tuple for `i` the answers depend
    only on `x i`, and on any other tuple not on the database at all.
 4. **Instances.** Exponential-size truth-table instantiations of malicious-user two-server SPIR
-   from CGKS two-server PIR (`maliciousTwoServerSPIR`; honest two-server query tuples are exactly
-   the pairs adding up to a unit vector, `honestQuery_twoServer_iff`) and malicious-user
-   `t`-private SPIR from linear Shamir PIR (`maliciousShamirSPIR`).
+   from CGKS two-server PIR (`truthTableTwoServerSPIR`; honest two-server query tuples are
+   exactly the pairs adding up to a unit vector, `honestQuery_twoServer_iff`) and malicious-user
+   `t`-private SPIR from linear Shamir PIR (`truthTableShamirSPIR`).
 
 ## Main definitions
 
@@ -51,8 +51,8 @@ that an honest user could have sent. This module formalizes that compiler on top
   `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.truthTableCDS`.
 * `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.HonestQuery`,
   `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.pirCDSCompiler`.
-* `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.maliciousTwoServerSPIR`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.maliciousShamirSPIR`.
+* `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.truthTableTwoServerSPIR`,
+  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.truthTableShamirSPIR`.
 
 ## Main results
 
@@ -61,25 +61,26 @@ that an honest user could have sent. This module formalizes that compiler on top
   `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isMaliciousDataPrivate_pirCDSCompiler`,
   `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isHonestDataPrivate_pirCDSCompiler`.
 * `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.honestQuery_twoServer_iff`.
-* `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isCorrect_maliciousTwoServerSPIR`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isUserPrivate_maliciousTwoServerSPIR`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isMaliciousDataPrivate_maliciousTwoServerSPIR`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isCorrect_maliciousShamirSPIR`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isTPrivate_maliciousShamirSPIR`,
-  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isMaliciousDataPrivate_maliciousShamirSPIR`.
+* `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isCorrect_truthTableTwoServerSPIR`,
+  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isUserPrivate_truthTableTwoServerSPIR`,
+  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isMaliciousDataPrivate_truthTableTwoServerSPIR`,
+  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isCorrect_truthTableShamirSPIR`,
+  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isTPrivate_truthTableShamirSPIR`,
+  `Cslib.Crypto.Protocols.PIR.Symmetric.GIKM.isMaliciousDataPrivate_truthTableShamirSPIR`.
 
 ## Implementation notes
 
-* The CDS used in `maliciousTwoServerSPIR` and `maliciousShamirSPIR` is the generic truth-table
+* The CDS used in `truthTableTwoServerSPIR` and `truthTableShamirSPIR` is the generic truth-table
   CDS, whose randomness and messages are indexed by all `|S → Q|` input tuples (exponential answer
   size). [GertnerIshaiKushilevitzMalkin2000] use communication-efficient linear CDS schemes for the
   specific PIR query-validity predicates; correctness and malicious data privacy are formalized
-  here, not communication complexity bounds.
+  here, not communication complexity bounds (tracked in #13384, #5293).
 * The CDS predicate is the support of the honest query generator itself (`HonestQuery`), so the
   compiler needs no separate description of valid queries; for the two-server scheme it is
   characterized explicitly by `honestQuery_twoServer_iff`.
 * Internal theorem/section numbering of [GertnerIshaiKushilevitzMalkin2000] is omitted and
-  result registration is deferred because the full journal text was not inspected directly.
+  result registration is deferred because the full journal text was not inspected directly
+  (tracked in #13384).
 
 ## References
 
@@ -325,7 +326,7 @@ open Classical in
 `|Bool → ι → Bool|` query tuples, each server's answer has exponential size rather than GIKM's
 communication-efficient linear-CDS construction; this certifies correctness and malicious data
 privacy, not communication bounds. -/
-noncomputable def maliciousTwoServerSPIR :
+noncomputable def truthTableTwoServerSPIR :
     SPIRScheme ι Bool (Unit × (Bool → ι → Bool)) (ι → Bool) (Bool × ((Bool → ι → Bool) → Bool))
       ((Bool → Bool) × ((Bool → ι → Bool) → Bool → Bool)) :=
   pirCDSCompiler (PIR.twoServer ι) (twoServerLinearRecon ι)
@@ -333,17 +334,19 @@ noncomputable def maliciousTwoServerSPIR :
 
 variable {ι}
 
-/-- The malicious-user two-server scheme is correct. -/
-theorem isCorrect_maliciousTwoServerSPIR : (maliciousTwoServerSPIR ι).IsCorrect :=
+/-- The truth-table malicious-user two-server scheme is correct. -/
+theorem isCorrect_truthTableTwoServerSPIR :
+    (truthTableTwoServerSPIR ι).IsCorrect :=
   isCorrect_pirCDSCompiler _ _ PIR.isCorrect_twoServer
 
-/-- The malicious-user two-server scheme is user private. -/
-theorem isUserPrivate_maliciousTwoServerSPIR : (maliciousTwoServerSPIR ι).IsUserPrivate :=
+/-- The truth-table malicious-user two-server scheme is user private. -/
+theorem isUserPrivate_truthTableTwoServerSPIR :
+    (truthTableTwoServerSPIR ι).IsUserPrivate :=
   isTPrivate_pirCDSCompiler _ _ (PIR.IndexedScheme.isTPrivate_one_iff.mpr PIR.isPrivate_twoServer)
 
-/-- The malicious-user two-server scheme is data private against malicious users. -/
-theorem isMaliciousDataPrivate_maliciousTwoServerSPIR :
-    (maliciousTwoServerSPIR ι).IsMaliciousDataPrivate :=
+/-- The truth-table malicious-user two-server scheme is data private against malicious users. -/
+theorem isMaliciousDataPrivate_truthTableTwoServerSPIR :
+    (truthTableTwoServerSPIR ι).IsMaliciousDataPrivate :=
   isMaliciousDataPrivate_pirCDSCompiler _ _
 
 open Cslib.Crypto.Protocols.SecretSharing
@@ -357,7 +360,7 @@ open Classical in
 `truthTableCDS` indexes messages by all `|S → ι → F|` query tuples, each server's answer has
 exponential size rather than GIKM's communication-efficient linear-CDS construction; this certifies
 correctness and malicious data privacy, not communication bounds. -/
-noncomputable def maliciousShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
+noncomputable def truthTableShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
     SPIRScheme ι S (Unit × (S → ι → F)) (ι → F) (F × ((S → ι → F) → F))
       ((S → F) × ((S → ι → F) → S → F)) :=
   pirCDSCompiler (PIR.shamir ι params) (shamirLinearRecon ι params)
@@ -365,19 +368,19 @@ noncomputable def maliciousShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
 
 variable {ι}
 
-/-- The malicious-user Shamir scheme is correct. -/
-theorem isCorrect_maliciousShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
-    (maliciousShamirSPIR ι params s₀).IsCorrect :=
+/-- The truth-table malicious-user Shamir scheme is correct. -/
+theorem isCorrect_truthTableShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
+    (truthTableShamirSPIR ι params s₀).IsCorrect :=
   isCorrect_pirCDSCompiler _ _ (PIR.isCorrect_shamir params)
 
-/-- The malicious-user Shamir scheme is `t`-private for `t = params.threshold`. -/
-theorem isTPrivate_maliciousShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
-    (maliciousShamirSPIR ι params s₀).IsTPrivate params.threshold :=
+/-- The truth-table malicious-user Shamir scheme is `t`-private for `t = params.threshold`. -/
+theorem isTPrivate_truthTableShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
+    (truthTableShamirSPIR ι params s₀).IsTPrivate params.threshold :=
   isTPrivate_pirCDSCompiler _ _ (PIR.isTPrivate_shamir params)
 
-/-- The malicious-user Shamir scheme is data private against malicious users. -/
-theorem isMaliciousDataPrivate_maliciousShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
-    (maliciousShamirSPIR ι params s₀).IsMaliciousDataPrivate :=
+/-- The truth-table malicious-user Shamir scheme is data private against malicious users. -/
+theorem isMaliciousDataPrivate_truthTableShamirSPIR (params : Shamir.Params F S) (s₀ : S) :
+    (truthTableShamirSPIR ι params s₀).IsMaliciousDataPrivate :=
   isMaliciousDataPrivate_pirCDSCompiler _ _
 
 end Instances

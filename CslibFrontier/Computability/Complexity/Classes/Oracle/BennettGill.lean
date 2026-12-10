@@ -228,7 +228,7 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
     simp only [V, bennettGillVerifierProg, OracleComp.interpret_map, interpret_readBitsProgram,
       bennettGillVerifierReq, seedOf]
     rfl
-  refine ⟨Polynomial.X, V, hV_comp, IsVerifier.of_padding (fun z w hwl hVz => ?_)
+  refine mem_NPWithOracle.2 ⟨Polynomial.X, V, hV_comp, IsVerifier.of_padding (fun z w hwl hVz => ?_)
     fun z hz => ?_⟩
   · -- Soundness
     simp only [Polynomial.eval_X, encBits, Function.Embedding.refl_apply] at hwl
@@ -782,7 +782,7 @@ theorem ae_bennettGillLanguage_notMem_coNPWithOracle :
   refine MeasureTheory.measure_mono_null (fun ω hω => ?_)
     (MeasureTheory.measure_iUnion_null measure_coAgreeAll_eq_zero)
   simp only [Set.mem_ofPred_eq, not_not, mem_coNPWithOracle] at hω
-  obtain ⟨p, V, hVc, hV⟩ := hω
+  obtain ⟨p, V, hVc, hV⟩ := mem_NPWithOracle.1 hω
   obtain ⟨cand, hcand⟩ := ClockedOracleMachine.exists_interpret_accept_eq hVc
   refine Set.mem_iUnion.mpr ⟨(cand, p), fun n _ u => ?_⟩
   have hspec := hV (List.ofFn u)
