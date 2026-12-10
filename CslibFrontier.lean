@@ -12252,6 +12252,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.TraceExponent
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Constant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.WidthSpace
 public import CslibFrontier.Foundations.Analysis.ReverseHolder
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaProg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ClearShadowed
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleInterpretation
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hom

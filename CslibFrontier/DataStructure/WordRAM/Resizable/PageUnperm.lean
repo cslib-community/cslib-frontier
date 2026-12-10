@@ -290,6 +290,37 @@ def popBackSlot (u : PageUnpermState) (side : Bool) : PageUnpermState × List Ph
       if u.cleanPhase = 2 then u.cleanVp else min u.cleanVp (res.1.tailCount true),
       if u.cleanPhase = 2 then u.cleanOff else 0⟩, res.2))
 
+/-- Equation lemma for `PageUnpermState.appendSlot`. -/
+theorem appendSlot_def (u : PageUnpermState) (side : Bool) :
+    u.appendSlot side =
+      let wbRes := u.st.stepAppend side
+      if u.cleanPhase = 0 then
+        (⟨wbRes.1, 0, 0, 0⟩, wbRes.2)
+      else if u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0) then
+        let ph' := if wbRes.1.job = .idle then 2 else 1
+        (⟨wbRes.1, ph', min u.cleanVp (wbRes.1.fullPages true), 0⟩, wbRes.2)
+      else
+        (⟨u.st.rawAppend side, u.cleanPhase, u.cleanVp, u.cleanOff⟩, []) := by
+  unfold appendSlot slotOp
+  rfl
+
+/-- Equation lemma for `PageUnpermState.popBackSlot`. -/
+theorem popBackSlot_def (u : PageUnpermState) (side : Bool) :
+    u.popBackSlot side =
+      let wbRes := u.st.stepPopBack side
+      if u.cleanPhase = 0 then
+        (⟨wbRes.1, 0, 0, 0⟩, wbRes.2)
+      else if u.cleanPhase = 1 ∨ (u.cleanPhase = 2 ∧ u.cleanOff = 0) then
+        let ph' := if wbRes.1.job = .idle then 2 else 1
+        (⟨wbRes.1, ph', min u.cleanVp (wbRes.1.fullPages true), 0⟩, wbRes.2)
+      else
+        let res := u.st.rawPopBack side
+        (⟨res.1, u.cleanPhase,
+          if u.cleanPhase = 2 then u.cleanVp else min u.cleanVp (res.1.tailCount true),
+          if u.cleanPhase = 2 then u.cleanOff else 0⟩, res.2) := by
+  unfold popBackSlot slotOp
+  rfl
+
 /-! ## Drift-Slack Invariant and Bijection Bounds -/
 
 /-- State-local invariant parameterized by drift slack `slack ∈ [0, 24]` (`0` between operations,
