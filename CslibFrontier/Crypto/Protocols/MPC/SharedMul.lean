@@ -1061,7 +1061,8 @@ theorem perfectSemiHonestPrivate_multiPartyMul (m : ℕ) [NeZero m] :
   refine congrArg (PMF.map · (PMF.uniformOfFintype (OrderedPair m → Bool))) (funext fun r => ?_)
   dsimp only [Function.comp_apply, F, Equiv.coe_addRight]
   exact Prod.ext (funext fun i => by
-    dsimp only; rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property])
+    dsimp only
+    rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property])
     (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x) hsum).symm
 
 end Cslib.Crypto.Protocols.MPC

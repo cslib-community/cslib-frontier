@@ -485,9 +485,11 @@ theorem realizesBounded_allocTbFor :
     proj_nf at *
     first
       | (by_cases hpos : 0 < s.mem (L.hdrBase + 3)
-         · have hp := hpop hpos; stride_omega
+         · have hp := hpop hpos
+           stride_omega
          · contradiction)
-      | (have hn := hnew (by omega); stride_omega)
+      | (have hn := hnew (by omega)
+         stride_omega)
       | stride_omega
 
 private theorem rawAppend_common_facts_loc {bp : BlockPoolState} (hbal : bp.Balanced)

@@ -229,8 +229,13 @@ private theorem properInnerStep_realizes :
     dsimp -failIfUnchanged only [octWorkspace, wListBase, digitBase,
       ProperInnerArgs.n, ProperInnerArgs.m, ProperInnerArgs.u,
       ProperInnerArgs.du, ProperInnerArgs.j] at *
-    first | omega | (apply hw.of_le; first | omega |
-      (have := Nat.mul_le_mul_right d.1.1.1.1 (by omega : d.1.1.2 ≤ d.1.1.1.1); omega))
+    first
+      | omega
+      | (apply hw.of_le
+         first
+           | omega
+           | (have := Nat.mul_le_mul_right d.1.1.1.1 (by omega : d.1.1.2 ≤ d.1.1.1.1)
+              omega))
 
 theorem clientResult_properInnerStep_fst (d : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ))
     (s : Memory.State) :
@@ -373,9 +378,14 @@ private theorem termInnerStep_realizes :
     obtain ⟨hw, hj⟩ := h
     dsimp -failIfUnchanged only [octWorkspace, wListBase, digitBase, flipBase, keepBase,
       TermInnerArgs.n, TermInnerArgs.m, TermInnerArgs.v, TermInnerArgs.cv] at *
-    first | omega | (apply hw.of_le; first | omega |
-      (have := Nat.mul_le_mul_right d.1.1.1
-        (by omega : s.mem (3 + d.1.1.1 * d.1.1.1 + 3 * d.1.1.1 + d.2) ≤ d.1.1.1); omega))
+    first
+      | omega
+      | (apply hw.of_le
+         first
+           | omega
+           | (have := Nat.mul_le_mul_right d.1.1.1
+                (by omega : s.mem (3 + d.1.1.1 * d.1.1.1 + 3 * d.1.1.1 + d.2) ≤ d.1.1.1)
+              omega))
 
 theorem clientResult_termInnerStep (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (termInnerStep d) = d.2 + 1 := by

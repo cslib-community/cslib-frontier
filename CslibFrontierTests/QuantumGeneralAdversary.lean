@@ -60,7 +60,10 @@ example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √((1 : ℕ) * (1 : ℕ)) ≤ 2 
   have hL : ∀ p ∈ bitPair1, ∀ i, p.1 i ≠ p.2 i →
       #{q ∈ bitPair1 | q.1 i ≠ q.2 i ∧ q.1 = p.1} *
         #{q ∈ bitPair1 | q.1 i ≠ q.2 i ∧ q.2 = p.2} ≤ 1 := by
-    intro p hp i hne; rcases mem_singleton.1 hp with rfl; revert i hne; decide
+    intro p hp i hne
+    rcases mem_singleton.1 hp with rfl
+    revert i hne
+    decide
   let S := WeightScheme.ofUnweighted bitPair1 1 hL
   have hW : 0 < S.weightSum := by
     simp [S, WeightScheme.weightSum, WeightScheme.ofUnweighted, bitPair1]
@@ -68,22 +71,30 @@ example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √((1 : ℕ) * (1 : ℕ)) ≤ 2 
     (δ := 2 * √((0 : ℝ) * (1 - 0))) (mA := 1) (mB := 1)
     (fun p hp => norm_inner_le_two_mul_sqrt_of_measureProb (by rw [norm_run, norm_ψ₀])
       (by rw [norm_run, norm_ψ₀])
-      (by rcases mem_singleton.1 hp with rfl; rw [measureProb_readBit]; simp [bitVal])
-      (by rcases mem_singleton.1 hp with rfl; rw [measureProb_readBit]; simp [bitVal])
+      (by
+        rcases mem_singleton.1 hp with rfl
+        rw [measureProb_readBit]
+        simp [bitVal])
+      (by
+        rcases mem_singleton.1 hp with rfl
+        rw [measureProb_readBit]
+        simp [bitVal])
       (by norm_num))
     zero_le_one zero_le_one
     (fun x hx i => by
       obtain ⟨p, hp, rfl⟩ := mem_image.1 hx
       have hl := WeightScheme.ofUnweighted_loadFst_le hL p.1 i
       have hw : S.wtFst p.1 = 1 := by
-        rw [WeightScheme.ofUnweighted_wtFst]; rcases mem_singleton.1 hp with rfl
+        rw [WeightScheme.ofUnweighted_wtFst]
+        rcases mem_singleton.1 hp with rfl
         rw [bitPair1, filter_singleton, ite_eq_left rfl, card_singleton, Nat.cast_one]
       simpa [S, hw] using hl)
     (fun y hy i => by
       obtain ⟨p, hp, rfl⟩ := mem_image.1 hy
       have hl := WeightScheme.ofUnweighted_loadSnd_le hL p.2 i
       have hw : S.wtSnd p.2 = 1 := by
-        rw [WeightScheme.ofUnweighted_wtSnd]; rcases mem_singleton.1 hp with rfl
+        rw [WeightScheme.ofUnweighted_wtSnd]
+        rcases mem_singleton.1 hp with rfl
         rw [bitPair1, filter_singleton, ite_eq_left rfl, card_singleton, Nat.cast_one]
       simpa [S, hw] using hl)
   simpa only [Nat.cast_one, Real.sqrt_one, mul_one] using hbd

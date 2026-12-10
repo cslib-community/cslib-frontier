@@ -2256,7 +2256,8 @@ private theorem garner_crt_signed_reconstruct {k m : ℕ} {c : ℤ}
     have hδ_gt : 3 * R < δ.toNat := by
       have hyZ : (y : ℤ) < (M₁ : ℤ) := by exact_mod_cast ZMod.val_lt (c : ZMod M₁)
       have h3 : ((3 * R : ℕ) : ℤ) * (M₁ : ℤ) = 3 * ((R : ℤ) * (M₁ : ℤ)) := by
-        push_cast; ring
+        push_cast
+        ring
       have hloZ' : -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) < c := by
         linarith only [show -((R : ℤ) - 1) * (M₁ : ℤ) =
           -((R : ℤ) * (M₁ : ℤ)) + (M₁ : ℤ) by ring, hloZ]
@@ -3550,7 +3551,9 @@ theorem b2_mulBits_strictly_beats_karatsuba_asymptotically {ε : ℝ} (hε : 0 <
     have hw_half_sq : ((w : ℝ) ^ (1 / 2 : ℝ)) ^ (2 : ℕ) = (w : ℝ) := by
       rw [← Real.rpow_natCast ((w : ℝ) ^ (1 / 2 : ℝ)) 2, ← Real.rpow_mul hw_real_pos.le]
       norm_num
-    exact lt_of_pow_lt_pow_left₀ 2 (by positivity) (by rw [hw_half_sq]; exact hsq_r)
+    exact lt_of_pow_lt_pow_left₀ 2 (by positivity) (by
+      rw [hw_half_sq]
+      exact hsq_r)
   have hM_mul : (1200004 : ℝ) < ε * (M : ℝ) := by rwa [div_lt_iff₀ hε, mul_comm] at hM
   have hcomp_real : (complexity B2Interp (mulBits w) : ℝ) ≤
       1200004 * (w : ℝ) * ((L + 2 : ℕ) : ℝ) ^ 2 := by exact_mod_cast hcomp_nat
