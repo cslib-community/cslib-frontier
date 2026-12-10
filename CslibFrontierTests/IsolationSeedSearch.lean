@@ -5,6 +5,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 import CslibFrontier.Algorithms.Reachability.DoubleCounting.SeedSearch
+import CslibFrontier.Algorithms.Reachability.DoubleCounting.SeedSearch.OriginalRoots
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-! Ordered seeds, all-source checks, rejection and multiplicity, plus actual controller replay. -/
@@ -183,5 +184,23 @@ example : ∃ result, runSeedSearch replay (List.finRange 2) 0 = [some result] �
       rw [Relation.reflTransGen_iff_eq (fun _ => by simp [r])]
       decide
     exact Bool.eq_false_iff.mpr (fun h => hn (hans.mp h))
+
+
+section OriginalRoots
+
+open Cslib Cslib.Reachability.Hoza Cslib.LayeredDigraph.Subdivision
+
+private def origIndex : Vertex (Fin (0 + 1) × Fin 2) 1 ≃ Fin 4 :=
+  ((equivProd _ _).trans (finProdFinEquiv.prodCongr (Equiv.refl _))).trans finProdFinEquiv
+
+-- The original target is checked as a source, while its auxiliary subdivision slot is excluded.
+example : origIndex (root 1 (0, 1)) ∈ originalRootIDs origIndex ∧
+    origIndex ⟨(0, 1), 1⟩ ∉ originalRootIDs origIndex := by
+  refine ⟨(mem_originalRootIDs_iff origIndex _).mpr ⟨_, rfl⟩, fun hmem => ?_⟩
+  obtain ⟨_, hv⟩ := (mem_originalRootIDs_iff origIndex _).mp hmem
+  have hoff := congrArg Vertex.offset (origIndex.injective hv)
+  exact (by decide : (1 : Fin 2) ≠ 0) hoff
+
+end OriginalRoots
 
 end CslibFrontierTests.IsolationSeedSearch

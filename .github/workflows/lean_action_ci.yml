@@ -573,7 +573,7 @@ jobs:
       - name: "lake build"
         id: build
         if: github.event_name != 'merge_group'
-        run: lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
+        run: lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # A merge group builds the same targets with `--fail-fast`: after the first failed module
       # (an error, or a warning under `--wfail`), Lake lets running jobs finish but schedules no
       # new ones, and the step fails. Any failure ejects the group's entry, so building the rest
@@ -582,7 +582,7 @@ jobs:
       - name: "lake build (merge group, fail fast)"
         id: build-fail-fast
         if: github.event_name == 'merge_group'
-        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
+        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
       # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
@@ -650,6 +650,38 @@ jobs:
             record_incomplete "$(printf '\n**Incomplete advisory check:** `parallel_defs.py --theorems` exited with status %s.\n' "$thms_status")"
           fi
           exit "$status"
+      # Advisory only: Lean-native tactic adoption and proof-hygiene checks on added or modified
+      # lines in `CslibFrontier/`, appended to the same `lean-advisory-notices` artifact right
+      # before upload. See scripts/frontier_lint.py and scripts/FrontierLint.lean.
+      - name: "Tactic adoption and hygiene notice (advisory)"
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          SUMMARY_COPY="$RUNNER_TEMP/lean-advisory-notices.md"
+          record_incomplete() {
+            printf '%s\n' "$1" >> "$SUMMARY_COPY"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            printf '%s\n' "$1"
+          }
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          fetch_status=0
+          git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
+          if [ "$fetch_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n### Tactic adoption and hygiene notice (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); tactic adoption scan did not run.\n' "$BASE" "$fetch_status")"
+            exit "$fetch_status"
+          fi
+          lint_status=0
+          python3 -B scripts/frontier_lint.py tactics --base "$BASE" --github --summary-file "$SUMMARY_COPY" || lint_status=$?
+          if [ "$lint_status" -ne 0 ]; then
+            record_incomplete "$(printf '\n**Incomplete advisory check:** `frontier_lint.py tactics` exited with status %s.\n' "$lint_status")"
+            exit "$lint_status"
+          fi
       - name: Upload early Lean advisory notices
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -676,6 +708,7 @@ jobs:
           python3 -B -m unittest scripts/test_check_hardness_assumptions.py
           python3 -B -m unittest scripts/test_parallel_defs.py
           python3 -B -m unittest scripts/test_check_init_imports.py
+          python3 -B -m unittest scripts/test_frontier_lint.py
       # Source hygiene that needs the build outputs: each module's count of public statements that
       # mention tidy computability (#862) must equal its baseline; proofs may use it. See
       # scripts/check_tidy_surface.py.
@@ -1104,18 +1137,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_lengths.py --base "$BASE" --github
-      # Advisory only: pre-landing tactic adoption and proof-hygiene anti-patterns on added or
-      # modified lines in `CslibFrontier/`.
-      - name: "Tactic adoption and hygiene notice (advisory)"
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_tactic_adoption.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"

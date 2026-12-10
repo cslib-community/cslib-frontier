@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
-import CslibFrontier.Logics.SecondOrder.Encoding
+import CslibFrontier.Logics.FirstOrder.Ordered.String
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -109,63 +109,41 @@ section L
 
 open FirstOrder Cslib.Logic
 open Cslib.Logic.WordMSO (wordStructure WordRel)
-open Cslib.Logic.FO.Ordered (FullTupleInterpretation queryLanguage)
+open Cslib.Logic.FO.Ordered (FullTupleInterpretation queryLanguage stringLanguage stringBit1
+  stringVocabulary encodeString wellFormed_encodeString relMap_decode_encodeString)
 open Turing.MultiTapeTM
 
-/-- The vocabulary of bit strings: one unary relation, the positions holding `true`. -/
-private abbrev BitLanguage : FirstOrder.Language := ESO.varLanguage fun _ : Unit => 1
-
-/-- The relation symbol of `BitLanguage`. -/
-private noncomputable def bitRel : BitLanguage.Relations 1 := ⟨(), rfl⟩
-
-/-- The vocabulary of `BitLanguage`: a single table, of the relation `bitRel`. -/
-private def bitVocabulary : Vocabulary BitLanguage :=
-  ESO.varLanguage.vocabulary _ finOneEquiv
-
-/-- A bit string as a structure: its length, then its own bits as the table of `bitRel`. -/
-private def bitEncode (w : List Bool) : EncodedStructure := (w.length, [w])
-
-private theorem wellFormed_bitEncode (w : List Bool) : bitVocabulary.WellFormed (bitEncode w) :=
-  ⟨rfl, fun i => by
-    obtain ⟨i, hi⟩ := i
-    obtain rfl : i = 0 := by change i < 1 at hi; omega
-    exact (pow_one _).symm⟩
-
-private theorem relMap_decode_bitEncode (w : List Bool) (x : Fin 1 → Fin (bitEncode w).1) :
-    (bitVocabulary.decode (bitEncode w)).RelMap bitRel x ↔ w.getD (x 0) false = true := by
-  rw [Vocabulary.relMap_decode, tupleIndex_apply]
-  simp [Vocabulary.table, bitEncode, bitVocabulary, ESO.varLanguage.index_vocabulary, bitRel]
-
 /-- The positions holding `true`, as a formula of the ordered bit-string language. -/
-private noncomputable def bitAt {α : Type} (t : (language BitLanguage).Term α) :
-    (language BitLanguage).Formula α :=
-  Relations.formula₁ ((LHom.sumInl : BitLanguage →ᴸ language BitLanguage).onRelation bitRel) t
+private def bitAt {α : Type} (t : (language stringLanguage).Term α) :
+    (language stringLanguage).Formula α :=
+  Relations.formula₁
+    ((LHom.sumInl : stringLanguage →ᴸ language stringLanguage).onRelation stringBit1) t
 
 /-- The word structure of a bit string, interpreted in its bit-string structure on the same
 positions: strict order from the canonical weak order, and letters from the bits. -/
-private noncomputable def wordInterpretation :
-    FullTupleInterpretation BitLanguage (wordLanguage Bool) 1 where
+private def wordInterpretation :
+    FullTupleInterpretation stringLanguage (wordLanguage Bool) 1 where
   rel {r} R := match r, R with
-    | _, .lt => FO.Ordered.le BitLanguage (.var (0, 0)) (.var (1, 0)) ⊓
+    | _, .lt => FO.Ordered.le stringLanguage (.var (0, 0)) (.var (1, 0)) ⊓
         ∼((Term.var (0, 0)).equal (.var (1, 0)))
     | _, .letter true => bitAt (.var (0, 0))
     | _, .letter false => ∼(bitAt (.var (0, 0)))
 
 /-- A bit string of length at least two satisfies the pulled-back sentence exactly when its word
 structure satisfies the original one. -/
-private theorem bitEncode_mem_queryLanguage_iff (φ : (language (wordLanguage Bool)).Sentence)
+private theorem encodeString_mem_queryLanguage_iff (φ : (language (wordLanguage Bool)).Sentence)
     (w : List Bool) (hw : 2 ≤ w.length) :
-    bitEncode w ∈ queryLanguage bitVocabulary (wordInterpretation.onSentence φ) ↔
+    encodeString w ∈ queryLanguage stringVocabulary (wordInterpretation.onSentence φ) ↔
       φ.Realize (ofWord w hw) := by
-  let : Fact (2 ≤ (bitEncode w).1) := ⟨hw⟩
-  rw [FO.Ordered.mem_queryLanguage, and_iff_right (wellFormed_bitEncode w)]
-  let := bitVocabulary.decode (bitEncode w)
+  let : Fact (2 ≤ (encodeString w).1) := ⟨hw⟩
+  rw [FO.Ordered.mem_queryLanguage, and_iff_right (wellFormed_encodeString w)]
+  let := stringVocabulary.decode (encodeString w)
   rw [wordInterpretation.realize_onSentence Nat.one_pos]
-  have heq : (⟨(bitEncode w).1 ^ 1, FullTupleInterpretation.two_le_pow (k := 1) Nat.one_pos,
+  have heq : (⟨(encodeString w).1 ^ 1, FullTupleInterpretation.two_le_pow (k := 1) Nat.one_pos,
       wordInterpretation.inputStructure⟩ : FO.Ordered.Structure (wordLanguage Bool)) =
       ofWord w hw := by
     refine FO.Ordered.Structure.ext (pow_one _) fun R xs => ?_
-    have hval (i) : ((FO.Ordered.lexEquiv.symm (xs i) 0 : Fin (bitEncode w).1) : ℕ) = xs i := by
+    have hval (i) : ((FO.Ordered.lexEquiv.symm (xs i) 0 : Fin (encodeString w).1) : ℕ) = xs i := by
       rw [FO.Ordered.lexEquiv_symm_apply_val]
       have := (xs i).isLt
       simp only [Fin.rev_zero, Fin.val_last, Nat.pow_zero, Nat.div_one]
@@ -190,10 +168,8 @@ private theorem bitEncode_mem_queryLanguage_iff (φ : (language (wordLanguage Bo
           (fun p => FO.Ordered.lexEquiv.symm (xs p.1) p.2) ↔
             w[(Fin.cast (pow_one _) ∘ xs) 0] = true := by
         simp only [bitAt, Formula.realize_rel₁, LHom.map_onRelation, Term.realize_var]
-        rw [relMap_decode_bitEncode]
-        have hlt : (xs 0 : ℕ) < w.length := by simpa [bitEncode] using (xs 0).isLt
-        simp only [Matrix.cons_val_zero, hval, Function.comp_apply, List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem hlt, Option.getD_some]
+        rw [relMap_decode_encodeString]
+        simp only [Matrix.cons_val_zero, hval, Function.comp_apply]
         rfl
       cases b
       · simp only [wordInterpretation, Formula.realize_not, hbit, Bool.not_eq_true]
@@ -201,9 +177,9 @@ private theorem bitEncode_mem_queryLanguage_iff (φ : (language (wordLanguage Bo
       · exact hbit
   rw [← heq]
 
-private theorem computableInLogSpace_bitEncode {α : Type} (enc : α ↪ List Bool) :
-    ComputableInLogSpace (fun a => bitEncode (enc a)) enc encStructure := by
-  logspace [bitEncode]
+private theorem computableInLogSpace_encodeString {α : Type} (enc : α ↪ List Bool) :
+    ComputableInLogSpace (fun a => encodeString (enc a)) enc encStructure := by
+  logspace [encodeString]
 
 /-- A problem that agrees, on inputs encoded by words of length at least two, with the preimage
 of a problem in `L` under a logspace map is in `L`, provided the target has a member and a
@@ -243,19 +219,19 @@ relation, and checked there by the logarithmic-space model checker of ordered fi
 (`Cslib.Logic.FO.Ordered.queryLanguage_mem_L`, after [Immerman1999, Theorem 3.1]). -/
 theorem LH_subset_L {α : Type} {enc : α ↪ List Bool} : LH enc ⊆ L enc := by
   rintro A ⟨φ, hφ⟩
-  have hno (ψ) : ((0, []) : EncodedStructure) ∉ queryLanguage bitVocabulary ψ :=
+  have hno (ψ) : ((0, []) : EncodedStructure) ∉ queryLanguage stringVocabulary ψ :=
     FO.Ordered.notMem_queryLanguage_of_lt_two _ (by decide) ψ
-  by_cases hT : ∃ y, y ∈ queryLanguage bitVocabulary (wordInterpretation.onSentence φ)
+  by_cases hT : ∃ y, y ∈ queryLanguage stringVocabulary (wordInterpretation.onSentence φ)
   · obtain ⟨y, hy⟩ := hT
     exact mem_L_of_forall_two_le (FO.Ordered.queryLanguage_mem_L _ _)
-      (computableInLogSpace_bitEncode enc) hy (hno _)
-      fun a ha => (hφ a ha).trans (bitEncode_mem_queryLanguage_iff φ _ ha).symm
-  · have htop : bitEncode [false, false] ∈ queryLanguage bitVocabulary
+      (computableInLogSpace_encodeString enc) hy (hno _)
+      fun a ha => (hφ a ha).trans (encodeString_mem_queryLanguage_iff φ _ ha).symm
+  · have htop : encodeString [false, false] ∈ queryLanguage stringVocabulary
         (wordInterpretation.onSentence ⊤) :=
-      (bitEncode_mem_queryLanguage_iff ⊤ _ le_rfl).2 (Sentence.realize_top _)
+      (encodeString_mem_queryLanguage_iff ⊤ _ le_rfl).2 (Sentence.realize_top _)
     refine mem_L_of_forall_two_le (FO.Ordered.queryLanguage_mem_L _ _)
       (ComputableInLogSpace.const (0, [])) htop (hno _) fun a ha => ?_
-    exact iff_of_false (fun h => hT ⟨_, (bitEncode_mem_queryLanguage_iff φ _ ha).2
+    exact iff_of_false (fun h => hT ⟨_, (encodeString_mem_queryLanguage_iff φ _ ha).2
       ((hφ a ha).1 h)⟩) (hno _)
 
 end L

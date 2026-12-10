@@ -24,7 +24,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.PIRSymmetricGIKM
 
-open Cslib Cslib.Crypto.Protocols Cslib.Crypto.Protocols.PIR.Symmetric.GIKM
+open Cslib Cslib.Crypto.Protocols Cslib.Crypto.Protocols.MPC
+open Cslib.Crypto.Protocols.PIR.Symmetric.GIKM
 
 /-- Equality of the two parties' bits. -/
 private def bitEqPred (x : Fin 2 → Bool) : Prop :=
@@ -36,19 +37,26 @@ private instance : DecidablePred bitEqPred :=
 /-- The one-time-pad CDS for equality of two bits over `ZMod 2`: Alice sends `σ + z` or `z`, Bob
 sends `z` or `σ + z`, according to their bits. -/
 private noncomputable def bitEqCDS :
-    CDSScheme (Fin 2) Bool (Fin 1 → ZMod 2) (Fin 1 → ZMod 2) (Fin 1 → ZMod 2) bitEqPred where
-  srLaw := Probability.PMF.uniformOfFintype _
-  msg j b σ z := if (j = 0) = b then σ + z else z
-  decode x m := if x 0 then m 0 - m 1 else m 1 - m 0
-  correct x hx σ c _ := by
+    CDSScheme (Fin 2) (fun _ => Bool) (fun _ => Fin 1 → ZMod 2) (Fin 1 → ZMod 2)
+      (Fin 1 → ZMod 2) where
+  randDist := Probability.PMF.uniformOfFintype _
+  enc j b σ z := if (j = 0) = b then σ + z else z
+  dec x m := if x 0 then m 0 - m 1 else m 1 - m 0
+
+private theorem isCorrect_bitEqCDS : bitEqCDS.IsCorrect bitEqPred :=
+  CDSScheme.isCorrect_of_forall _ bitEqPred fun x hx σ c => by
     simp only [bitEqPred] at hx
-    cases h : x 0 <;> simp [← hx, h]
-  secure x hx σ₀ σ₁ := by
-    simp only [bitEqPred] at hx
-    relabel_uniform (Equiv.addLeft (if x 0 then σ₀ - σ₁ else 0)) with c
-    funext j
-    fin_cases j <;> cases h0 : x 0 <;> cases h1 : x 1 <;> simp_all
-    all_goals abel
+    cases h : x 0 <;> simp [CDSScheme.msg, bitEqCDS, ← hx, h]
+
+private theorem isPrivate_bitEqCDS : bitEqCDS.IsPrivate bitEqPred := by
+  intro x σ₀ σ₁ hx
+  simp only [bitEqPred] at hx
+  dsimp only [CDSScheme.msgDist, bitEqCDS, CDSScheme.msg]
+  relabel_uniform (Equiv.addLeft (if x 0 then σ₀ - σ₁ else 0)) with c
+  funext j
+  dsimp only [CDSScheme.msg]
+  fin_cases j <;> cases h0 : x 0 <;> cases h1 : x 1 <;> simp_all
+  all_goals abel
 
 /-- Direct evaluation check on `truthTableMsg` and `fixSum` over `ZMod 2`. -/
 example :
@@ -65,15 +73,15 @@ example :
 
 /-- The public `truthTableCDS` interface connects directly to `truthTableMsg` and summation. -/
 example (x : Fin 2 → Bool) (c : (Fin 2 → Bool) → Fin 2 → ZMod 2) (σ : ZMod 2) :
-    (truthTableCDS (G := ZMod 2) bitEqPred 0).decode x
-        (fun s => (truthTableCDS (G := ZMod 2) bitEqPred 0).msg s (x s) σ c) =
+    (truthTableCDS (G := ZMod 2) bitEqPred 0).dec x
+        (fun s => (truthTableCDS (G := ZMod 2) bitEqPred 0).enc s (x s) σ c) =
       ∑ s : Fin 2, truthTableMsg bitEqPred 0 s (x s) σ c x := by
-  rw [decode_truthTableCDS, msg_truthTableCDS]
+  rw [dec_truthTableCDS, enc_truthTableCDS]
 
-/-- Non-vacuity of `bitEqCDS`: `CDSScheme` is inhabited by a concrete two-party equality CDS. -/
-example : Nonempty (CDSScheme (Fin 2) Bool (Fin 1 → ZMod 2) (Fin 1 → ZMod 2) (Fin 1 → ZMod 2)
-    bitEqPred) :=
-  ⟨bitEqCDS⟩
+/-- Non-vacuity of `bitEqCDS`: `CDSScheme` is inhabited by a concrete correct and private
+two-party equality CDS. -/
+example : bitEqCDS.IsCorrect bitEqPred ∧ bitEqCDS.IsPrivate bitEqPred :=
+  ⟨isCorrect_bitEqCDS, isPrivate_bitEqCDS⟩
 
 /-- Shared-randomness impossibility bites on a genuine scheme: CGKS two-server PIR on `Fin 2` is
 correct and private, so with deterministic servers it leaks data to the honest user. -/
