@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -1947,11 +1948,7 @@ private theorem depth_gapLCircuit_le :
       (baseBitGateWf_gapLBaseBitGate M₁ M₂ b₁ b₂ c₁ c₂ n)
   set L := Nat.log 2 n + 1
   have hL : 1 ≤ L := Nat.succ_pos _
-  have hn2 : n + 2 ≤ 2 ^ (L + 1) := by
-    have hlt : n < 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two n
-    rw [pow_succ']
-    have hpos : 1 ≤ 2 ^ L := Nat.one_le_two_pow
-    omega
+  have hn2 : n + 2 ≤ 2 ^ (L + 1) := by nat_log
   have hV1_le : gapV1 (k₁ := k₁) (S₁ := S₁) b₁ c₁ n ≤ 2 ^ (E * (L + 1)) := by
     have hEq : gapV1 (k₁ := k₁) (S₁ := S₁) b₁ c₁ n = (n + 2) ^ E₁ := by
       simp only [gapV1, gapRadix1, vertexBound, radix, ← pow_mul, E₁]
@@ -1974,26 +1971,19 @@ private theorem depth_gapLCircuit_le :
     have h4 : 2 ^ (E * (L + 1) + 2) = 4 * 2 ^ (E * (L + 1)) := by ring
     dsimp only [gapVerts]; rw [h4]; omega
   have hT_le : gapHorizon d n + 1 < 2 ^ (d * (L + 1) + 4) := by
-    have h2n1 : 2 * (n + 1) ≤ 2 ^ (L + 1) := by
-      have hlt : n < 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two n
-      rw [pow_succ']; omega
+    have h2n1 : 2 * (n + 1) ≤ 2 ^ (L + 1) := by nat_log
     have hpow : (2 * (n + 1)) ^ d ≤ 2 ^ (d * (L + 1)) := by
       calc (2 * (n + 1)) ^ d ≤ (2 ^ (L + 1)) ^ d := Nat.pow_le_pow_left h2n1 d
         _ = 2 ^ ((L + 1) * d) := (pow_mul 2 (L + 1) d).symm
         _ = 2 ^ (d * (L + 1)) := by rw [Nat.mul_comm]
-    have hpos : 1 ≤ 2 ^ (d * (L + 1)) := Nat.one_le_two_pow
-    have h16 : 2 ^ (d * (L + 1) + 4) = 16 * 2 ^ (d * (L + 1)) := by ring
     dsimp only [gapHorizon, polyClock]
-    rw [h16]; omega
+    nat_log
   have hVW_lt :
       gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n * (gapHorizon d n + 1) <
         2 ^ (E * (L + 1) + 2 + d * (L + 1) + 4) := by
-    calc gapVerts (k₁ := k₁) (k₂ := k₂) (S₁ := S₁) (S₂ := S₂) b₁ b₂ c₁ c₂ n * (gapHorizon d n + 1)
-        ≤ 2 ^ (E * (L + 1) + 2) * (gapHorizon d n + 1) := Nat.mul_le_mul_right _ hV_le
-      _ < 2 ^ (E * (L + 1) + 2) * 2 ^ (d * (L + 1) + 4) :=
-          Nat.mul_lt_mul_of_pos_left hT_le (Nat.two_pow_pos _)
-      _ = 2 ^ (E * (L + 1) + 2 + d * (L + 1) + 4) :=
-          (pow_add 2 _ _).symm.trans (congrArg (2 ^ ·) (by ring))
+    have h1 := Nat.mul_le_mul_right (gapHorizon d n + 1) hV_le
+    have h2 := Nat.mul_lt_mul_of_pos_left hT_le (Nat.two_pow_pos (E * (L + 1) + 2))
+    nat_log
   have hszT : Nat.size (gapHorizon d n) ≤ P * L := by
     have h1 : Nat.size (gapHorizon d n) ≤ d * (L + 1) + 4 :=
       Nat.size_le.mpr (lt_trans (Nat.lt_succ_self _) hT_le)

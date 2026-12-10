@@ -8,26 +8,32 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CompressionPolyTime
+public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checked `ACC⁰` decoders for polynomial-time functions under `P ⊆ ACC⁰`
 
-If every language in `P` has polynomial-size `AC⁰[m]` circuits of depth `d`, then every
+If every language in `P` has `AC⁰[m]` circuits of depth `d` and quasi-polynomial size, then every
 function `F` computed in polynomial time on inputs `(x, i)`, with `|i| = a x`, has checked
 decoders (`Cslib.Circuits.Boolean.SymAnd.exists_checkedDecoders`): a
 `Cslib.Circuits.Boolean.SymAnd.CheckedACC0Decoders`, polynomial-time families of a depth-`(d + 5)`
 check circuit `C₁ (x, e)` and a depth-`(d + 2)` decoder `D (x, e)` on the `a x` bits of `i`, such
 that `D (x, e)` computes the bits of `F (x, i)` whenever `C₁ (x, e)` is unsatisfiable, and some `e`
-of polynomial length makes `C₁ (x, e)` unsatisfiable. This is the
-compression step of [Williams2014], Lemma 3.1, for decoders computed in polynomial time; the
-construction is in `CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compression`.
+of quasi-polynomial length makes `C₁ (x, e)` unsatisfiable. This is the
+compression step of [Williams2014], Lemma 3.1, for decoders computed in polynomial time, with the
+size of the circuits for `P` allowed to be quasi-polynomial; the construction is in
+`CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compression`.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.SymAnd.exists_checkedDecoders`: checked decoders for a polynomial-time
-  function, assuming `P ⊆ AC⁰[m]` at a constant depth.
+  function, assuming that every language in `P` has depth-`d` `AC⁰[m]` circuits of
+  quasi-polynomial size.
 
 ## References
 
@@ -44,17 +50,50 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Computabl
   Cslib.Circuits.Boolean Cslib.Complexity Cslib.Complexity.CookLevin Cslib.Logic.PL
   Compression
 
+/-- The certificate length for a guessed circuit on `delimit x` and `nG x` further inputs whose code
+has length at most `2 ^ (c (log₂ N + 1) ^ k)` on `N` inputs in all: it is computable in binary in
+polynomial time and quasi-polynomial in `|x|`. -/
+private theorem certificateLength_polyTime_and_le {nG : List Bool → ℕ}
+    (hnG : ComputableInPolyTime nG encBits encUnary) (c k : ℕ) :
+    ComputableInPolyTime
+        (fun x => 2 * 2 ^ (c * (Nat.log 2 ((2 * x.length + 1) + nG x) + 1) ^ k) + 1)
+        encBits encNat ∧
+      ∃ slack degree : ℕ, ∀ x : List Bool,
+        2 * 2 ^ (c * (Nat.log 2 ((2 * x.length + 1) + nG x) + 1) ^ k) + 1 ≤
+          2 ^ (slack * (Nat.log 2 x.length + 1) ^ degree) := by
+  let Q : ℕ → ℕ := fun N => 2 ^ (c * (Nat.log 2 N + 1) ^ k)
+  have hlenx : ComputableInPolyTime (fun x : List Bool => x.length) encBits encUnary := by
+    fun_prop
+  refine ⟨?_, ?_⟩
+  · have hlog := unary_log_two
+    have hpow := binary_two_pow
+    polytime
+  obtain ⟨cn, kn, hn_le⟩ := hnG.polyBounded_length.exists_le
+  have hQ : QuasipolynomiallyBounded Q := .of_le_two_pow_log_succ fun _ => le_rfl
+  have hbudget : QuasipolynomiallyBounded
+      fun n => 2 * Q ((2 * n + 1) + cn * (n + 1) ^ kn) + 1 :=
+    ((QuasipolynomiallyBounded.const 2).mul
+      (hQ.comp (.of_polynomiallyBounded (by fun_prop)))).add (.const 1)
+  obtain ⟨slack, degree, hle⟩ := hbudget.exists_le_two_pow_log_succ
+  refine ⟨slack, degree, fun x => le_trans ?_ (hle x.length)⟩
+  have h := hn_le x
+  simp only [encUnary_apply, List.length_replicate] at h
+  change nG x ≤ cn * (x.length + 1) ^ kn at h
+  dsimp only [Q]
+  gcongr
+
 /-- **Checked `ACC⁰` decoders for polynomial-time functions** ([Williams2014], Lemma 3.1, for
-decoders computed in polynomial time). If every language in `P` has polynomial-size `AC⁰[m]`
-circuits of depth `d`, then for every polynomial-time `F` and polynomial-time widths `a`, `J`,
+decoders computed in polynomial time). If every language in `P` has `AC⁰[m]` circuits of depth `d`
+and quasi-polynomial size, then for every polynomial-time `F` and polynomial-time widths `a`, `J`,
 there are checked decoders on `a x` inputs, with check circuits of depth `d + 5` and decoders of
 depth `d + 2`, such that `D (x, e)` computes the first `J x` bits of `F (x, i)` whenever
-`C₁ (x, e)` is unsatisfiable, and for every `x` some `e` of the certificate length, polynomial in
-`|x|`, makes `C₁ (x, e)` unsatisfiable. The assumption is used once, for the language of the run
-bits of a machine computing the bits of `F`, which is in `P` (`computableInPolyTime_runBit`). -/
+`C₁ (x, e)` is unsatisfiable, and for every `x` some `e` of the certificate length,
+quasi-polynomial in `|x|`, makes `C₁ (x, e)` unsatisfiable. The assumption is used once, for the
+language of the run bits of a machine computing the bits of `F`, which is in `P`
+(`computableInPolyTime_runBit`). -/
 theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
     (hP : ∀ L : Language Bool, (L : Set (List Bool)) ∈ P encBits → ∃ s : ℕ → ℕ,
-      PolynomiallyBounded s ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
+      QuasipolynomiallyBounded s ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
         C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
         C.depth ≤ d ∧ C.size ≤ s n)
     {a J : List Bool → ℕ} (ha : ComputableInPolyTime a encBits encUnary)
@@ -86,44 +125,42 @@ theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
   -- circuits for the run bits, a language in `P`, with `delimit x` hardwired
   let L : Language Bool := {w | runBit tm cT dT J W w = true}
   obtain ⟨s, hs, hC⟩ := hP L ⟨_, computableInPolyTime_runBit tm cT dT hJ hW, fun _ => Iff.rfl⟩
-  obtain ⟨cG, kG, hG⟩ := Unbounded.exists_hardwirePrefix_code_le hm hs hC
+  obtain ⟨c₀, hG⟩ := Unbounded.exists_hardwirePrefix_code_le hm hC
+  have hcodeQ : QuasipolynomiallyBounded fun N => c₀ * (N + s N + 1) ^ 3 :=
+    (QuasipolynomiallyBounded.const c₀).mul
+      ((((QuasipolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add hs).add
+        (.const 1)).pow 3)
+  obtain ⟨cG, kG, hcode⟩ := hcodeQ.exists_le_two_pow_log_succ
   -- the code-length budget of the guessed circuit
   let nG : List Bool → ℕ := fun x => J x + W x + a x
-  let ℓ : List Bool → ℕ := fun x => 2 * (cG * ((2 * x.length + 1) + nG x + 1) ^ kG) + 1
-  have hℓ : ComputableInPolyTime ℓ encBits encUnary := by
-    have hlen : ComputableInPolyTime (fun x : List Bool => x.length) encBits encUnary :=
-      length_bits
-    dsimp only [ℓ, nG]
+  let Q : ℕ → ℕ := fun N => 2 ^ (cG * (Nat.log 2 N + 1) ^ kG)
+  let ℓ : List Bool → ℕ := fun x => 2 * Q ((2 * x.length + 1) + nG x) + 1
+  have hnG : ComputableInPolyTime nG encBits encUnary := by
+    dsimp only [nG]
     fun_prop
-  obtain ⟨cℓ, kℓ, hℓ_le⟩ := hℓ.polyBounded_length.exists_le
-  refine ⟨{ certLength := ℓ, slack := cℓ + kℓ
+  obtain ⟨hℓ, cℓ, kℓ, hℓ_le⟩ := certificateLength_polyTime_and_le hnG cG kG
+  refine ⟨{ certLength := ℓ, slack := cℓ, degree := kℓ
             check := fun p => checkCircuit tm cT dT cI a J (d + 1) p.1 p.2
             decoder := fun p =>
               decoderCircuit (k := k) (State := State) cT dT cI a J (d + 1) p.1 p.2
             certLength_polyTime := hℓ
-            certLength_le := fun x => ?_
+            certLength_le := hℓ_le
             check_polyTime := computableInPolyTime_checkCircuit_code tm cT dT cI ha hJ (d + 1)
             decoder_polyTime :=
               computableInPolyTime_decoderCircuit_code k State cT dT cI ha hJ (d + 1) hout
             depth_check_le := fun p => ?_
             depth_decoder_le := fun p => ?_ },
     fun x e hx i j => eval_decoderCircuit_of_not_mem m hrun hI (d + 1) x e hx i j, fun x => ?_⟩
-  · have h := hℓ_le x
-    simp only [encUnary_apply, List.length_replicate] at h
-    refine h.trans ?_
-    have h1 : 1 ≤ (encBits x).length + 1 := by omega
-    calc cℓ * ((encBits x).length + 1) ^ kℓ
-        ≤ (cℓ + kℓ) * ((encBits x).length + 1) ^ (cℓ + kℓ) :=
-          Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right h1 (by omega))
-      _ = (cℓ + kℓ) * (x.length + 1) ^ (cℓ + kℓ) := rfl
   · exact (depth_checkCircuit_le _ _ _).trans (by omega)
   · exact (depth_decoderCircuit_le _ _ _).trans (by omega)
   · -- the guessed circuit: a circuit for the run bits with `delimit x` hardwired
     obtain ⟨G, hGeval, hGdepth, hGcode⟩ := hG (delimit x) (nG x)
+    replace hGcode := hGcode.trans (hcode ((delimit x).length + nG x))
     set u := Circuit.encCode Unbounded.encExtOp G.code
     have hfl : (delimit u).length ≤ ℓ x := by
       rw [length_delimit]
       rw [length_delimit] at hGcode
+      change u.length ≤ Q ((2 * x.length + 1) + nG x) at hGcode
       dsimp only [ℓ]
       omega
     refine ⟨delimit u ++ List.replicate (ℓ x - (delimit u).length) false, ?_, ?_⟩

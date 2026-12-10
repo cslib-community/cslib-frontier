@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -242,14 +243,11 @@ theorem P_eq_BPP_of_canonicalDerandomizer {G : List Bool → List Bool} {ℓ : �
   · -- correctness on every instance
     obtain ⟨hpB, hcB⟩ := hB x
     have hBℓ : c₁ * ((enc x).length + 1) ^ a₁ ≤ ℓ (seed x) := by
+      have h1 := he₁ (enc x).length
+      have h2 := hK (seed x) (by simp only [hseed_def]; omega)
       have hdiv : e₁ * (Nat.log 2 (enc x).length + 1) ≤ seed x / e :=
         (Nat.le_div_iff_mul_le he).2 (by simp only [hseed_def]; nlinarith)
-      calc c₁ * ((enc x).length + 1) ^ a₁
-          ≤ 2 ^ Nat.clog 2 (c₁ * ((enc x).length + 1) ^ a₁) := Nat.le_pow_clog one_lt_two _
-        _ ≤ 2 ^ (e₁ * (Nat.log 2 (enc x).length + 1)) :=
-          Nat.pow_le_pow_right two_pos (he₁ (enc x).length)
-        _ ≤ 2 ^ (seed x / e) := Nat.pow_le_pow_right two_pos hdiv
-        _ ≤ ℓ (seed x) := hK _ (by simp only [hseed_def]; omega)
+      exact (Nat.le_pow_clog one_lt_two _).trans (by nat_log)
     have hmℓ : p.eval (enc x).length ≤ ℓ (seed x) := hpB.trans hBℓ
     have hcirc : IsCircuitTest (ℓ (seed x) ^ 2) fun y : BitString (ℓ (seed x)) =>
         PMF.pure (V (x, (List.ofFn y).take (p.eval (enc x).length))) :=
