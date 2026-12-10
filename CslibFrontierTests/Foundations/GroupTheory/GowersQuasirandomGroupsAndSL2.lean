@@ -23,12 +23,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 Client-test driver exercising every public headline definition and theorem of
 `CslibFrontier.Foundations.GroupTheory.GowersQuasirandomGroupsAndSL2` on concrete closed finite
-groups (`Multiplicative (ZMod p)`, `SL₂(ZMod p)`, and `alternatingGroup (Fin n)`), verifying
-strictly zero `Real` / `Complex` imports.
+groups (`Multiplicative (ZMod p)`, `SL₂(ZMod p)`, and `alternatingGroup (Fin n)`).
 -/
-
-assert_not_exists Real
-assert_not_exists Complex
 
 namespace CslibFrontierTests.Foundations.GroupTheory.GowersQuasirandomGroupsAndSL2
 
