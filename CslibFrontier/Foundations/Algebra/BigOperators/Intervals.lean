@@ -17,6 +17,7 @@ import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Factorial.BigOperators
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -28,6 +29,8 @@ Telescoping and factorial-product identities over finite integer intervals `Fins
 
 * `Finset.sum_Ico_inv_sq_le`: telescoping Basel-tail bound
   `∑ k ∈ Ico a b, 1 / (k : ℝ) ^ 2 ≤ 1 / ((a : ℝ) - 1)` for `2 ≤ a`.
+* `Finset.sum_inv_sq_le_two`: Basel partial-sum bound `∑ d ∈ s, 1 / (d : ℝ) ^ 2 ≤ 2` for any
+  `s : Finset ℕ` of positive naturals.
 * `Finset.prod_Ico_sub_eq_factorial`: `∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r)!`.
 * `Finset.prod_abs_sub_range_eq_factorial`: integer-grid Lagrange denominator identity
   `∏ j ∈ (range m).erase r, |(r : ℝ) - j| = r! * (m - 1 - r)!` for `r < m`.
@@ -39,7 +42,8 @@ Telescoping and factorial-product identities over finite integer intervals `Fins
 
 ## Main results
 
-* `Finset.sum_Ico_inv_sq_le`: telescoping inverse-square tail bound over `Ico a b`.
+* `Finset.sum_Ico_inv_sq_le`, `Finset.sum_inv_sq_le_two`: telescoping inverse-square tail and
+  finite-set bounds.
 * `Finset.prod_Ico_sub_eq_factorial`, `Finset.prod_abs_sub_range_eq_factorial`,
   `Finset.prod_abs_sq_sub_Ico_eq_factorial`: factorial identities for integer-grid and
   quadratic-grid distance products.
@@ -73,6 +77,22 @@ theorem sum_Ico_inv_sq_le {a b : ℕ} (ha : 2 ≤ a) :
     linarith [sum_le_sum hterm]
   · rw [Ico_eq_empty_of_le hba.le, sum_empty]
     exact div_nonneg zero_le_one (by cast_linarith only [ha])
+
+/-- Basel partial-sum bound: for any finite set `s` of positive naturals,
+`∑ d ∈ s, 1 / (d : ℝ) ^ 2 ≤ 2`. -/
+theorem sum_inv_sq_le_two {s : Finset ℕ} (hs : ∀ d ∈ s, 1 ≤ d) :
+    ∑ d ∈ s, (1 : ℝ) / ((d : ℝ) ^ 2) ≤ 2 := by
+  set M := s.sup id + 1
+  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun d hd =>
+    mem_Ico.mpr ⟨hs d hd, Nat.lt_succ_of_le (Finset.le_sup (f := id) hd)⟩) fun _ _ _ =>
+      by positivity) ?_
+  by_cases hM : M ≤ 1
+  · rw [Ico_eq_empty (by omega), sum_empty]
+    norm_num
+  · rw [sum_eq_sum_Ico_succ_bot (by omega : 1 < M)]
+    have htail := Finset.sum_Ico_inv_sq_le (a := 2) (b := M) (le_refl 2)
+    norm_num at htail ⊢
+    linarith
 
 /-- Product of integer distances above `r` in `Ico (r + 1) m`:
 `∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r)!`. -/
