@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+import CslibFrontier.Crypto.Computational.CBCMAC
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.StopBitEncoding
 
 /-!
@@ -24,7 +25,7 @@ public section
 
 namespace CslibFrontierTests.Crypto.PrefixFreeEncoding
 
-open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability Turing.MultiTapeTM
 
 private def blk01 : BitString 2 := fun i => decide (i.val = 1)
 private def blk10 : BitString 2 := fun i => decide (i.val = 0)
@@ -37,13 +38,22 @@ example :
     ¬ (stopBitEncode [blk01] <+: stopBitEncode [blk01, blk10]) := by
   decide
 
-/-- A two-block payload gets stop bits `false` and `true`. The word domain rejects an incomplete
-block and the empty payload. -/
+/-- CBC-MAC with `n`-bit cipher blocks can use stop bits on `(n - 1)`-bit payload blocks. -/
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    PseudorandomFunctionOn (nonemptyBlockWordValid (fun n => n - 1) (fun _ => 2)) id
+      (fun key query => cbcMacFamily F key (stopBitEncodeWord (key.length - 1) query)) := by
+  have hCBC := hF.prefixFreePRF_cbcMac (ComputableInPolyTime.const 2)
+  exact hCBC.precompose_stopBitEncodeWord ComputableInPolyTime.id'
+
+/-- The word client marks complete blocks and rejects empty, incomplete and over-cap payloads.
+The encoded over-cap payload is also rejected by the target domain. -/
 example :
-    let valid := nonemptyBlockWordValid id (fun _ => 2) 2
+    let valid := nonemptyBlockWordValid (fun n => n - 1) (fun _ => 2) 3
+    let overCap := [false, true, true, false, false, true]
     valid [false, true, true, false] = true ∧
       stopBitEncodeWord 2 [false, true, true, false] = [false, true, false, true, false, true] ∧
-      valid [false, true, true] = false ∧ valid [] = false := by
+      valid [false, true, true] = false ∧ valid [] = false ∧ valid overCap = false ∧
+      nonemptyBlockWordValid id (fun _ => 2) 3 (stopBitEncodeWord 2 overCap) = false := by
   decide
 
 /-- Counterexample: `stopBitEncode` on unrestricted `List (BitString n)` fails

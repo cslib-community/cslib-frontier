@@ -105,35 +105,52 @@ theorem isPrefixFreeEncoding_stopBitEncodeWord (width : ℕ) :
         (BitString.toBlocks_injOn x.property.2 y.property.2 (congrArg Subtype.val h))
 
 /-- Word-model stop-bit specialization of deterministic precomposition, a step toward
-[BonehShoup2023], v0.6, Theorem 6.8 and §6.6.1 Method 2 (printed pp. 235–236). The library
-takes the security level as the payload width and uses one additional bit per block. A
-nonempty payload of complete blocks stays within the same block cap. Level zero has no valid
-payloads because zero-bit blocks cannot be distinguished by concatenation. The target's
-reply schedule is unchanged. Source verification of Theorem 6.8 is tracked in #5801. -/
+[BonehShoup2023], v0.6, Theorem 6.8 and §6.6.1 Method 2 (printed pp. 235–236). For a target
+block width `blockWidth n`, payload blocks have width `blockWidth n - 1`. The same block cap
+and reply schedule apply. The reduction checks nonempty alignment and delegates the cap
+check to the target oracle. At target widths zero and one the payload domain is empty.
+Source verification of Theorem 6.8 is tracked in #5801. -/
 theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_stopBitEncodeWord
-    {F : List Bool → List Bool → List Bool} {ℓ outLen : ℕ → ℕ}
-    (hF : PrefixFreePseudorandomFunctionOn (nonemptyBlockWordValid (fun n => n + 1) ℓ) outLen F)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
-    PseudorandomFunctionOn (nonemptyBlockWordValid id ℓ) outLen
-      (fun key query => F key (stopBitEncodeWord key.length query)) := by
-  refine hF.precompose_prefixFreeEncoding
-    (computableInPolyTime_nonemptyBlockWordValid ComputableInPolyTime.id' hℓ)
-    computableInPolyTime_stopBitEncodeWord ?_ ?_
+    {F : List Bool → List Bool → List Bool} {blockWidth ℓ outLen : ℕ → ℕ}
+    (hF : PrefixFreePseudorandomFunctionOn (nonemptyBlockWordValid blockWidth ℓ) outLen F)
+    (hwidth : ComputableInPolyTime blockWidth encUnary encUnary) :
+    PseudorandomFunctionOn (nonemptyBlockWordValid (fun n => blockWidth n - 1) ℓ) outLen
+      (fun key query => F key (stopBitEncodeWord (blockWidth key.length - 1) query)) := by
+  let guard (n : ℕ) (word : List Bool) :=
+    decide (0 < word.length ∧ word.length % (blockWidth n - 1) = 0)
+  have hpayload := hwidth.unary_sub' (ComputableInPolyTime.const 1)
+  have hargs := (hpayload.comp (ComputableInPolyTime.fst encUnary encBits)).prod
+    (ComputableInPolyTime.snd encUnary encBits)
+  have hencode := computableInPolyTime_stopBitEncodeWord.comp hargs
+  refine hF.precompose_prefixFreeEncoding_of_guard (guard := guard)
+    (encode := fun n => stopBitEncodeWord (blockWidth n - 1)) (by polytime [guard]) hencode ?_ ?_ ?_
   · intro n word hword
-    obtain ⟨hpos, halign, hbound⟩ := nonemptyBlockWordValid_spec.mp hword
-    change n ∣ word.length at halign
-    have hdiv := Nat.div_pos (Nat.le_of_dvd hpos halign) (Nat.pos_of_dvd_of_pos halign hpos)
-    have hcap : word.length / n ≤ ℓ n :=
-      Nat.div_le_of_le_mul (hbound.trans_eq (Nat.mul_comm _ _))
-    rw [nonemptyBlockWordValid_spec, length_stopBitEncodeWord]
-    exact ⟨Nat.mul_pos hdiv (Nat.succ_pos n), dvd_mul_left _ _, Nat.mul_le_mul_right _ hcap⟩
+    obtain ⟨hpos, halign, _⟩ := nonemptyBlockWordValid_spec.mp hword
+    exact decide_eq_true ⟨hpos, Nat.mod_eq_zero_of_dvd halign⟩
+  · intro n word hword
+    obtain ⟨hpos, hmod⟩ := of_decide_eq_true hword
+    have halign := Nat.dvd_of_mod_eq_zero hmod
+    have hpayloadPos := Nat.pos_of_dvd_of_pos halign hpos
+    have hwidthPos : 0 < blockWidth n := by omega
+    have hmarked : blockWidth n - 1 + 1 = blockWidth n := by omega
+    have hcount := Nat.div_pos (Nat.le_of_dvd hpos halign) hpayloadPos
+    apply Bool.eq_iff_iff.mpr
+    rw [nonemptyBlockWordValid_spec, nonemptyBlockWordValid_spec, length_stopBitEncodeWord, hmarked]
+    constructor
+    · rintro ⟨_, _, hcap⟩
+      exact ⟨hpos, halign, (Nat.div_mul_cancel halign).symm.trans_le
+        (Nat.mul_le_mul_right _ (Nat.le_of_mul_le_mul_right hcap hwidthPos))⟩
+    · rintro ⟨_, _, hcap⟩
+      have hle := Nat.div_le_of_le_mul (hcap.trans_eq (Nat.mul_comm _ _))
+      exact ⟨Nat.mul_pos hcount hwidthPos, dvd_mul_left _ _, Nat.mul_le_mul_right _ hle⟩
   · intro n
-    refine (isPrefixFreeEncoding_stopBitEncodeWord n).comp_injective
-      (e := fun w : {w : List Bool // nonemptyBlockWordValid id ℓ n w = true} =>
-        ⟨w.val, (nonemptyBlockWordValid_spec.mp w.property).1,
-          (nonemptyBlockWordValid_spec.mp w.property).2.1⟩) ?_
+    refine (isPrefixFreeEncoding_stopBitEncodeWord (blockWidth n - 1)).comp_injective
+      (e := fun w : {w : List Bool // guard n w = true} =>
+        ⟨w.val, (of_decide_eq_true w.property).1,
+          Nat.dvd_of_mod_eq_zero (of_decide_eq_true w.property).2⟩) ?_
     intro x y h
     apply Subtype.ext
-    exact congrArg (fun w : {w : List Bool // 0 < w.length ∧ n ∣ w.length} => w.val) h
+    exact congrArg (fun w : {w : List Bool // 0 < w.length ∧ (blockWidth n - 1) ∣ w.length} =>
+      w.val) h
 
 end Cslib.Crypto.PRF
