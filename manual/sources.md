@@ -467,6 +467,15 @@ Andris Ambainis.
 *Journal of Computer and System Sciences* 72(2), 220–238, 2006; preliminary version FOCS 2003; arXiv:quant-ph/0305028v4 (23 November 2004). https://arxiv.org/abs/quant-ph/0305028 . Read in arXiv:quant-ph/0305028v4 on 2026-11-11: Section 3.3 Definitions 1–3 (relation weights, `w'(x, y, i)`, and adversary bound), Section 4.1 Lemma 1 (the weighted adversary lower bound), Lemma 4 (`w'` formulation), and Section 4.3 Lemma 3 (`4`-bit base function with weight `w = 1` at Hamming distance `1` and `2/3` at Hamming distance `2`, `w' ∈ {1, 1/3, 4/3}`, and maximum load `wt/v = 2.5`).
 Journal pagination was checked through DBLP/search metadata and was not inspected directly.
 
+<a id="ambainisbalodisbelovsleesanthasmotrovs2017"></a>
+## ambainisbalodisbelovsleesanthasmotrovs2017
+
+Andris Ambainis, Kaspars Balodis, Aleksandrs Belovs, Troy Lee, Miklos Santha, and Juris Smotrovs.
+"Separations in Query Complexity Based on Pointer Functions."
+*Journal of the ACM* 64(5), 32:1–32:24, 2017 (bibliography key `AmbainisBalodisBelovsLeeSanthaSmotrovs2017`). https://doi.org/10.1145/3106234 ; preprint arXiv:1506.04719v3 https://arxiv.org/pdf/1506.04719.pdf . Checked firsthand on 2026-12-10 UTC against `arXiv:1506.04719v3` (SHA-256 `1b7803487ac696b1f8d81ee7bc26d55ed7a3c4ff4b78928faa269b71358fe66c`): Section 1.2 (pp. 3–5, footnote 3 on p. 3) for the Göös–Pitassi–Watson pointer-function separation between deterministic query complexity and unambiguous 1-certificate complexity.
+Journal pagination comes from `references.bib` and only the preprint PDF was inspected directly.
+Cited in [PointerFunction.lean](../CslibFrontier/Computability/QueryComplexity/PointerFunction.lean).
+
 <a id="ambainiskempesattath2012"></a>
 ## ambainiskempesattath2012
 
@@ -4160,6 +4169,15 @@ Mika Göös, Alexandros Hollender, Siddhartha Jain, Gilbert Maystre, William Pir
 `CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/PotentialLineCollapse.lean` implements Lemma 4 directly from `SOPL` and `PPAD` (`SOPL_inter_PPAD_subset_EOPL`, `EOPL_eq_SOPL_inter_PPAD`).
 `CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/SOPLCollapse.lean` implements Lemmas 1–3 directly on `PLS` and `PPADS` families over width `n₁(a) + 2(n₁(a) + n₂(a))` (`plsPpads_sink`, `mem_SOPL_of_localOpt_sinkOfLine`, `PLS_inter_PPADS_subset_SOPL`) and deduces Theorem 2 (`SOPL_eq_PLS_inter_PPADS`) and Theorem 1 (`EOPL_eq_PLS_inter_PPAD`).
 `UEOPL` and the query-model results of the paper are not formalized.
+
+<a id="goospitassiwatson2018"></a>
+## goospitassiwatson2018
+
+Mika Göös, Toniann Pitassi, and Thomas Watson.
+"Deterministic Communication vs. Partition Number."
+*SIAM Journal on Computing* 47(6), 2435–2450, 2018 (bibliography key `GoosPitassiWatson2018`). https://doi.org/10.1137/16M1059369 ; ECCC TR15-050 https://eccc.weizmann.ac.il/report/2015/050/ . Checked firsthand on 2026-12-10 UTC against ECCC TR15-050 (SHA-256 `ab57c3fb4fb3fe9932a04f9197300244903aca9085760d24679859b5b342489b`): Section 1.1 Theorem 5 (p. 3) and Section 2.1 (pp. 4–5) for the quadratic separation `Pdt(f) ≥ Ω̃(UPdt(f)^2)` between deterministic query complexity and unambiguous 1-certificate complexity via a grid pointer function.
+Journal pagination comes from `references.bib` and only the ECCC preprint PDF was inspected directly.
+Cited in [PointerFunction.lean](../CslibFrontier/Computability/QueryComplexity/PointerFunction.lean).
 
 <a id="gowersgreenmannerstao2025"></a>
 ## gowersgreenmannerstao2025
