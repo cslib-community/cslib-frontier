@@ -8,22 +8,23 @@ Authors: Samuel Schlesinger
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.DualComposition
 
-/-! # Dual-polynomial block composition and `Ω(√(m · n))` approximate degree of `AND_m ∘ OR_n` -/
+/-! # Dual-polynomial block composition and `Ω(√(m · n))` approximate degree lower bounds -/
 
 register_result "sherstov-bun-thaler-dual-composition-and-or" where
-  title := "Dual-polynomial block composition and tight Ω(√(m · n)) approximate degree of \
-    AND_m ∘ OR_n and Tribes"
+  title := "Dual-polynomial block composition and tight Ω(√(m · n)) approximate degree lower \
+    bounds for AND_m ∘ OR_n and Tribes"
   topic := "query complexity"
   sources := [
     { paper := Sherstov2013AndOr,
       theorem := "Theorems 1.1, 2.3, and 3.1; Fact 2.1",
       locator := "Theory of Computing 9(20), pp. 654, 656–657" },
     { paper := BunThaler2015,
-      theorem := "Theorems 1–2, Lemma 4, Section 3.2 (eqs. 12–17, Remark 6), Proposition 14",
-      locator := "arXiv:1302.6191v3, §2.1 p. 3, §3 pp. 4–7, §4.6 p. 15" },
+      theorem := "Theorem 1, Theorem 2 (lower bound), Lemma 4, Section 3.2 \
+        (eqs. 12–17, Remark 6), Proposition 14",
+      locator := "arXiv:1302.6191v3, §2.1 p. 3, §3 pp. 4–7, §4.6 pp. 15–16" },
     { paper := Spalek2008,
       theorem := "Theorem 1",
-      locator := "arXiv:0803.4516v1, §2.2 p. 2" }
+      locator := "arXiv:0803.4516v1, §2.2 pp. 2–3" }
   ]
   theorems := [
     Cslib.QueryComplexity.approxDegree_le_iff_isApproxByDegree,

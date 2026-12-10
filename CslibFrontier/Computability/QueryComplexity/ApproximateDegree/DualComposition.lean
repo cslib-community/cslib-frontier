@@ -27,11 +27,12 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Dual-Polynomial Block Composition and Optimal Approximate Degree of `AND_m ∘ OR_n` and `Tribes`
+# Dual-Polynomial Block Composition and Optimal Approximate Degree Lower Bounds for `AND_m ∘ OR_n`
 
 This module formalizes the dual-polynomial block-composition method of
 [Bun and Thaler, Section 3.2][BunThaler2015] (proving the tight `Ω(√(m · n))` lower bound of
-[Sherstov, Theorems 1.1 and 3.1][Sherstov2013AndOr] and [Bun and Thaler, Theorem 2][BunThaler2015]),
+[Sherstov, Theorems 1.1 and 3.1][Sherstov2013AndOr] and
+[Bun and Thaler, Theorem 2 (lower bound)][BunThaler2015]),
 together with an explicit closed-form symmetrized barycentric dual polynomial for `OR_n` and
 `AND_n` on the quadratic grid of [Bun and Thaler, Section 4.6, Proposition 14][BunThaler2015]
 (extending [Špalek, Section 3][Spalek2008]), directly over the canonical interfaces
@@ -243,46 +244,34 @@ private theorem sum_eq_zero_of_fourierCoeff_empty {n : ℕ} {ψ : BitString n �
   rw [fourierCoeff_empty, Fintype.expect_eq_sum_div_card] at h0
   exact (div_eq_zero_iff.mp h0).resolve_right (by positivity)
 
-/-- For any zero-sum function `f` partitioned into nonnegative and nonpositive parts by `p`, the
-total `ℓ¹` norm equals twice the `ℓ¹` mass on `{i | p i}`. -/
-private theorem sum_abs_eq_two_mul_sum_filter_of_sum_eq_zero {ι : Type*} [Fintype ι]
-    (p : ι → Prop) [DecidablePred p] {f : ι → ℝ} (hbal : ∑ i : ι, f i = 0)
-    (hpos : ∀ i, p i → 0 ≤ f i) (hneg : ∀ i, ¬ p i → f i ≤ 0) :
-    ∑ i : ι, |f i| = 2 * ∑ i ∈ univ.filter p, |f i| := by
-  have h1 := sum_filter_add_sum_filter_not (univ : Finset ι) p fun i => |f i|
-  have h2 := sum_filter_add_sum_filter_not (univ : Finset ι) p f
-  have hp : ∑ i ∈ univ.filter p, f i = ∑ i ∈ univ.filter p, |f i| :=
-    sum_congr rfl fun i hi => (abs_of_nonneg (hpos i (mem_filter.mp hi).2)).symm
-  have hn : ∑ i ∈ univ.filter (fun i => ¬ p i), f i =
-      -∑ i ∈ univ.filter (fun i => ¬ p i), |f i| := by
-    rw [← sum_neg_distrib]
-    exact sum_congr rfl fun i hi => by rw [abs_of_nonpos (hneg i (mem_filter.mp hi).2), neg_neg]
-  linarith
-
 /-- Every balanced `ℓ¹`-unit function (`∑ ψ = 0`, `∑ |ψ| = 1`) splits its `ℓ¹` mass equally
 (`1 / 2` and `1 / 2`) across the two sign-bit classes `{z | signBit (ψ z) = false}` and
 `{z | signBit (ψ z) = true}`, even when `ψ` has zero-weight points. -/
 private theorem sum_abs_filter_signBit_eq_half {n : ℕ} {ψ : BitString n → ℝ}
     (hl1 : ∑ z : BitString n, |ψ z| = 1) (hbal : ∑ z : BitString n, ψ z = 0) (b : Bool) :
     ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = b), |ψ z| = 1 / 2 := by
-  have hfalse :
-      ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = false), |ψ z| = 1 / 2 := by
-    have h := sum_abs_eq_two_mul_sum_filter_of_sum_eq_zero (fun z => signBit (ψ z) = false) hbal
-      (fun z hz => not_lt.mp (of_decide_eq_false (by simpa [signBit] using hz)))
-      (fun z hz => le_of_lt (of_decide_eq_true
-        (by cases h : signBit (ψ z) <;> simp_all [signBit])))
-    linarith
-  cases b
-  · exact hfalse
-  · have hsplit := sum_filter_add_sum_filter_not (univ : Finset (BitString n))
-      (fun z => signBit (ψ z) = false) (fun z => |ψ z|)
-    have hnot : univ.filter (fun z : BitString n => ¬ signBit (ψ z) = false) =
-        univ.filter (fun z : BitString n => signBit (ψ z) = true) := by
-      ext z
-      simp only [mem_filter, mem_univ, true_and]
-      cases signBit (ψ z) <;> decide
-    rw [hnot, hfalse, hl1] at hsplit
-    linarith
+  have hnot : univ.filter (fun z : BitString n => ¬ signBit (ψ z) = false) =
+      univ.filter (fun z : BitString n => signBit (ψ z) = true) := by
+    ext z
+    simp only [mem_filter, mem_univ, true_and]
+    cases signBit (ψ z) <;> decide
+  have h1 := sum_filter_add_sum_filter_not (univ : Finset (BitString n))
+    (fun z => signBit (ψ z) = false) (fun z => |ψ z|)
+  have h2 := sum_filter_add_sum_filter_not (univ : Finset (BitString n))
+    (fun z => signBit (ψ z) = false) ψ
+  rw [hnot, hl1] at h1
+  rw [hnot, hbal] at h2
+  have hp : ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = false), ψ z =
+      ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = false), |ψ z| :=
+    sum_congr rfl fun z hz =>
+      (abs_of_nonneg (not_lt.mp (of_decide_eq_false
+        (by simpa [signBit] using (mem_filter.mp hz).2)))).symm
+  have hn : ∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = true), ψ z =
+      -∑ z ∈ univ.filter (fun z : BitString n => signBit (ψ z) = true), |ψ z| := by
+    rw [← sum_neg_distrib]
+    exact sum_congr rfl fun z hz => by
+      rw [abs_of_neg (of_decide_eq_true (by simpa [signBit] using (mem_filter.mp hz).2)), neg_neg]
+  cases b <;> linarith
 
 /-- Negating every input bit and the output bit of a dual witness preserves `IsDualPoly`. -/
 theorem isDualPoly_neg_comp_not {n d : ℕ} {γ : ℝ} {f : BooleanFunction n} {ψ : BitString n → ℝ}
@@ -925,47 +914,6 @@ negating `orDualPoly` and flipping all input bits. -/
 noncomputable def andDualPoly (M d n : ℕ) (z : BitString n) : ℝ :=
   -orDualPoly M d n (fun i => !z i)
 
-/-- Exact sign and magnitude decomposition of `orDualRawWeight M d i`: sign is `(-1) ^ i.val` and
-denominator is `∏ j ≠ i, |orDualNode M i - orDualNode M j| > 0`. -/
-private theorem orDualRawWeight_eq_sign_div_abs {M d : ℕ} (hM : 2 ≤ M) (i : Fin (d + 2)) :
-    orDualRawWeight M d i =
-      (-1 : ℝ) ^ i.val /
-        ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| := by
-  have hmono : StrictMono (fun l : Fin (d + 2) => (orDualNode M l.val : ℝ)) := fun a b hab =>
-    Nat.cast_lt.mpr (orDualNode_strictMono hM hab)
-  have hprod :
-      ∏ j ∈ univ.erase i, ((orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)) =
-        (-1 : ℝ) ^ (d + 1 - i.val) *
-          ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| := by
-    have hpt (j : Fin (d + 2)) (hj : j ∈ univ.erase i) :
-        (orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ) =
-          (if i < j then (-1 : ℝ) else 1) *
-            |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| := by
-      rcases lt_or_gt_of_ne (mem_erase.mp hj).1 with hlt | hgt
-      · simp only [not_lt.mpr hlt.le, ↓reduceIte, one_mul]
-        exact (abs_of_pos (sub_pos.mpr (hmono hlt))).symm
-      · simp only [hgt, ↓reduceIte]
-        rw [abs_of_neg (sub_neg.mpr (hmono hgt))]
-        ring
-    rw [prod_congr rfl hpt, prod_mul_distrib]
-    congr 1
-    have hcard : #((univ.erase i).filter fun j : Fin (d + 2) => i < j) = d + 1 - i.val := by
-      have heq : (univ.erase i).filter (fun j : Fin (d + 2) => i < j) = Finset.Ioi i := by
-        ext j
-        simp only [mem_filter, mem_erase, mem_univ, and_true, mem_Ioi]
-        exact ⟨fun h => h.2, fun h => ⟨h.ne', h⟩⟩
-      rw [heq, Fin.card_Ioi]
-      omega
-    rw [← prod_filter, prod_const, hcard]
-  have hden_pos :
-      0 < ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| :=
-    prod_pos fun j hj => abs_pos.mpr (sub_ne_zero.mpr (hmono.injective.ne (mem_erase.mp hj).1.symm))
-  rw [orDualRawWeight, hprod,
-    show (-1 : ℝ) ^ (d + 1) = (-1 : ℝ) ^ (d + 1 - i.val) * (-1 : ℝ) ^ i.val by
-      rw [← pow_add, Nat.sub_add_cancel (Nat.lt_succ_iff.mp i.isLt)]]
-  have hne : (-1 : ℝ) ^ (d + 1 - i.val) ≠ 0 := pow_ne_zero _ (by norm_num)
-  field_simp [hne, hden_pos.ne']
-
 private theorem orDualNode_le_of_bound {M d n : ℕ} (hn : max 1 (M * d ^ 2) ≤ n)
     (i : Fin (d + 2)) : orDualNode M i.val ≤ n := by
   have h1 : 1 ≤ n := le_trans (le_max_left _ _) hn
@@ -978,111 +926,6 @@ private theorem orDualNode_le_of_bound {M d n : ℕ} (hn : max 1 (M * d ^ 2) ≤
     simp only [orDualNode]
     have hsq : (k + 1) ^ 2 ≤ d ^ 2 := Nat.pow_le_pow_left (by omega) 2
     nlinarith
-
-private theorem orDualNode_denom_pos {M d : ℕ} (hM : 2 ≤ M) (i : Fin (d + 2)) :
-    0 < ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| := by
-  have hinj : Function.Injective (fun l : Fin (d + 2) => (orDualNode M l.val : ℝ)) :=
-    fun a b h => Fin.ext ((orDualNode_strictMono hM).injective (Nat.cast_injective h))
-  exact prod_pos fun j hj => abs_pos.mpr (sub_ne_zero.mpr (hinj.ne (mem_erase.mp hj).1.symm))
-
-private theorem orDualRawWeight_zero_pos {M d : ℕ} (hM : 2 ≤ M) :
-    0 < orDualRawWeight M d 0 := by
-  rw [orDualRawWeight_eq_sign_div_abs hM 0]
-  simp only [Fin.val_zero, pow_zero]
-  exact div_pos zero_lt_one (orDualNode_denom_pos hM 0)
-
-private theorem sum_abs_orDualRawWeight_pos {M d : ℕ} (hM : 2 ≤ M) :
-    0 < ∑ l : Fin (d + 2), |orDualRawWeight M d l| :=
-  lt_of_lt_of_le (abs_pos.mpr (orDualRawWeight_zero_pos hM).ne')
-    (single_le_sum (f := fun l : Fin (d + 2) => |orDualRawWeight M d l|)
-      (fun _ _ => abs_nonneg _) (mem_univ (0 : Fin (d + 2))))
-
-/-- Univariate orthogonality of the barycentric weights `orDualWeight` to all polynomials of degree
-at most `d`, via Mathlib's `Lagrange.coeff_eq_sum`. -/
-private theorem orDualWeight_orth_poly {M d : ℕ} (hM : 2 ≤ M) {q : ℝ[X]} (hq : q.natDegree ≤ d) :
-    ∑ i : Fin (d + 2), orDualWeight M d i * q.eval (orDualNode M i.val : ℝ) = 0 := by
-  have hinj : Function.Injective (fun i : Fin (d + 2) => (orDualNode M i.val : ℝ)) :=
-    fun a b h => Fin.ext ((orDualNode_strictMono hM).injective (Nat.cast_injective h))
-  have hdeg : q.degree < ((univ : Finset (Fin (d + 2))).card : WithBot ℕ) := by
-    simp only [card_univ, Fintype.card_fin]
-    exact Polynomial.degree_le_natDegree.trans_lt
-      (WithBot.coe_lt_coe.mpr (by omega : q.natDegree < d + 2))
-  have hcoeff := Lagrange.coeff_eq_sum (s := (univ : Finset (Fin (d + 2))))
-    (v := fun i : Fin (d + 2) => (orDualNode M i.val : ℝ)) hinj.injOn hdeg
-  rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by simp; omega)] at hcoeff
-  have hsum_raw :
-      ∑ i : Fin (d + 2), orDualRawWeight M d i * q.eval (orDualNode M i.val : ℝ) = 0 := by
-    have hrew :
-        ∑ i : Fin (d + 2), orDualRawWeight M d i * q.eval (orDualNode M i.val : ℝ) =
-          (-1 : ℝ) ^ (d + 1) *
-            ∑ i : Fin (d + 2), q.eval (orDualNode M i.val : ℝ) /
-              ∏ j ∈ univ.erase i, ((orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)) := by
-      rw [mul_sum]
-      exact sum_congr rfl fun i _ => by rw [orDualRawWeight]; ring
-    rw [hrew, ← hcoeff, mul_zero]
-  rw [show ∑ i : Fin (d + 2), orDualWeight M d i * q.eval (orDualNode M i.val : ℝ) =
-        (∑ i : Fin (d + 2), orDualRawWeight M d i * q.eval (orDualNode M i.val : ℝ)) /
-          ∑ l : Fin (d + 2), |orDualRawWeight M d l| by
-      rw [sum_div]
-      exact sum_congr rfl fun i _ => by rw [orDualWeight]; ring,
-    hsum_raw, zero_div]
-
-private theorem card_weight_layer_eq_choose (n k : ℕ) :
-    (#(univ.filter fun z : BitString n => weight z = k) : ℝ) = (n.choose k : ℝ) := by
-  exact_mod_cast (card_filter_weight_eq (ι := Fin n) k).trans (by simp [Fintype.card_fin])
-
-/-- Inner product of `orDualPoly` with any function lifts to the weighted sum of its Hamming layer
-averages at `orDualNode M i`. -/
-private theorem sum_orDualPoly_mul_eq_layerAverage {M d n : ℕ} (f : BitString n → ℝ) :
-    ∑ z : BitString n, orDualPoly M d n z * f z =
-      ∑ i : Fin (d + 2), orDualWeight M d i * layerAverage f (orDualNode M i.val) := by
-  simp only [orDualPoly, sum_mul]
-  rw [sum_comm]
-  refine sum_congr rfl fun i _ => ?_
-  rw [layerAverage, expect_eq_sum_div_card, card_weight_layer_eq_choose]
-  have hlhs :
-      ∑ z : BitString n,
-          (if weight z = orDualNode M i.val then
-            orDualWeight M d i / (n.choose (orDualNode M i.val) : ℝ) else 0) * f z =
-        ∑ z ∈ univ.filter (fun z : BitString n => weight z = orDualNode M i.val),
-          (orDualWeight M d i / (n.choose (orDualNode M i.val) : ℝ)) * f z := by
-    rw [sum_filter]
-    exact sum_congr rfl fun z _ => by split_ifs <;> simp
-  rw [hlhs, ← mul_sum]
-  ring
-
-/-- `orDualPoly M d n` has exact `ℓ¹` norm `1` whenever `2 ≤ M` and `max 1 (M * d ^ 2) ≤ n`. -/
-private theorem sum_abs_orDualPoly_eq_one {M d n : ℕ} (hM : 2 ≤ M)
-    (hn : max 1 (M * d ^ 2) ≤ n) : ∑ z : BitString n, |orDualPoly M d n z| = 1 := by
-  have hpt (z : BitString n) :
-      |orDualPoly M d n z| = ∑ i : Fin (d + 2),
-        if weight z = orDualNode M i.val then
-          |orDualWeight M d i| / (n.choose (orDualNode M i.val) : ℝ) else 0 := by
-    unfold orDualPoly
-    by_cases hex : ∃ i : Fin (d + 2), weight z = orDualNode M i.val
-    · obtain ⟨i₀, hi₀⟩ := hex
-      have huniq {i} (hne : i ≠ i₀) : weight z ≠ orDualNode M i.val :=
-        fun h => hne (Fin.ext ((orDualNode_strictMono hM).injective (hi₀.symm.trans h).symm))
-      rw [sum_eq_single i₀ (fun _ _ h => by simp only [huniq h, ↓reduceIte]) (by simp),
-        sum_eq_single i₀ (fun _ _ h => by simp only [huniq h, ↓reduceIte]) (by simp)]
-      simp only [hi₀, ↓reduceIte, abs_div]
-      rw [abs_of_pos (a := (n.choose (orDualNode M i₀.val) : ℝ))
-        (Nat.cast_pos.mpr (Nat.choose_pos (orDualNode_le_of_bound hn i₀)))]
-    · push Not at hex
-      simp [hex]
-  simp_rw [hpt]
-  rw [sum_comm]
-  have hinner (i : Fin (d + 2)) :
-      ∑ z : BitString n,
-          (if weight z = orDualNode M i.val then
-            |orDualWeight M d i| / (n.choose (orDualNode M i.val) : ℝ) else 0) =
-        |orDualWeight M d i| := by
-    rw [← sum_filter, sum_const, nsmul_eq_mul, card_weight_layer_eq_choose]
-    exact mul_div_cancel₀ _ (Nat.cast_pos.mpr (Nat.choose_pos (orDualNode_le_of_bound hn i))).ne'
-  simp_rw [hinner]
-  have hl1_raw_pos := sum_abs_orDualRawWeight_pos (d := d) hM
-  simp only [orDualWeight, abs_div, abs_of_pos hl1_raw_pos, ← sum_div]
-  exact div_self hl1_raw_pos.ne'
 
 private theorem orDualNode_of_ge_two {M j : ℕ} (hj : 2 ≤ j) :
     orDualNode M j = M * (j - 1) ^ 2 := by
@@ -1122,30 +965,127 @@ private theorem image_val_sub_one_ge_two (d : ℕ) :
   · rintro ⟨hr1, hrd⟩
     exact ⟨⟨r + 1, by omega⟩, show 2 ≤ r + 1 by omega, Nat.add_sub_cancel r 1⟩
 
-/-- Exact node-`0` denominator on Bun–Thaler's `{0, 1} ∪ {M * k ^ 2}` grid:
-`∏_{j ≠ 0} |s_0 - s_j| = M ^ d * (d!) ^ 2`. -/
-private theorem orDualNode_denom_zero_eq (M d : ℕ) :
-    ∏ j ∈ univ.erase (0 : Fin (d + 2)),
-        |(orDualNode M (0 : Fin (d + 2)).val : ℝ) - (orDualNode M j.val : ℝ)| =
-      (M : ℝ) ^ d * (d.factorial : ℝ) ^ 2 := by
-  have h1_mem : (1 : Fin (d + 2)) ∈ univ.erase (0 : Fin (d + 2)) :=
+private theorem sum_fin_add_two {d : ℕ} (f : Fin (d + 2) → ℝ) :
+    ∑ i : Fin (d + 2), f i =
+      f 0 + f 1 + ∑ i ∈ univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val), f i := by
+  have h1 : (1 : Fin (d + 2)) ∈ univ.erase (0 : Fin (d + 2)) :=
     mem_erase.mpr ⟨Fin.ne_of_val_ne (by simp), mem_univ _⟩
-  rw [← Finset.mul_prod_erase _ _ h1_mem,
-    show |(orDualNode M (0 : Fin (d + 2)).val : ℝ) -
-      (orDualNode M (1 : Fin (d + 2)).val : ℝ)| = 1 by simp [orDualNode],
-    one_mul, ← fin_filter_ge_two_eq_erase_zero_one]
-  have hcongr :
-      ∏ j ∈ univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val),
-          |(orDualNode M (0 : Fin (d + 2)).val : ℝ) - (orDualNode M j.val : ℝ)| =
+  rw [← Finset.add_sum_erase _ _ (mem_univ (0 : Fin (d + 2))), ← Finset.add_sum_erase _ _ h1,
+    ← fin_filter_ge_two_eq_erase_zero_one, add_assoc]
+
+/-- Exact closed form for node-`0` raw barycentric weight on Bun–Thaler's
+`{0, 1} ∪ {M * k ^ 2}` grid: `orDualRawWeight M d 0 = 1 / (M ^ d * (d!) ^ 2)`. -/
+private theorem orDualRawWeight_zero_eq (M d : ℕ) :
+    orDualRawWeight M d 0 = 1 / ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2) := by
+  have h1 : (1 : Fin (d + 2)) ∈ univ.erase (0 : Fin (d + 2)) :=
+    mem_erase.mpr ⟨Fin.ne_of_val_ne (by simp), mem_univ _⟩
+  have hden : ∏ j ∈ univ.erase (0 : Fin (d + 2)),
+      ((orDualNode M (0 : Fin (d + 2)).val : ℝ) - (orDualNode M j.val : ℝ)) =
+      (-1 : ℝ) ^ (d + 1) * ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2) := by
+    simp_rw [Fin.val_zero, show orDualNode M 0 = 0 from rfl, Nat.cast_zero, zero_sub]
+    rw [Finset.prod_neg, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin,
+      show d + 2 - 1 = d + 1 by omega, ← Finset.mul_prod_erase _ _ h1,
+      show (orDualNode M (1 : Fin (d + 2)).val : ℝ) = 1 by simp [orDualNode],
+      one_mul, ← fin_filter_ge_two_eq_erase_zero_one]
+    have hcongr : ∏ j ∈ univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val), (orDualNode M j.val : ℝ) =
         ∏ j ∈ univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val),
           ((M : ℝ) * ((j.val - 1 : ℕ) : ℝ) ^ 2) :=
-    prod_congr rfl fun j hj => by
-      rw [Fin.val_zero, orDualNode, orDualNode_of_ge_two (mem_filter.mp hj).2]
-      simp only [Nat.cast_zero, zero_sub, abs_neg, Nat.cast_mul, Nat.cast_pow,
-        abs_of_nonneg (by positivity : (0 : ℝ) ≤ (M : ℝ) * ((j.val - 1 : ℕ) : ℝ) ^ 2)]
-  rw [hcongr, ← Finset.prod_image (f := fun r : ℕ => (M : ℝ) * (r : ℝ) ^ 2)
-      (injOn_val_sub_one_ge_two d), image_val_sub_one_ge_two, prod_mul_distrib, prod_const,
-    Nat.card_Ico, Nat.add_sub_cancel, prod_pow, ← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial]
+      prod_congr rfl fun j hj => by
+        rw [orDualNode_of_ge_two (mem_filter.mp hj).2]
+        push_cast
+        rfl
+    rw [hcongr, ← Finset.prod_image (f := fun r : ℕ => (M : ℝ) * (r : ℝ) ^ 2)
+        (injOn_val_sub_one_ge_two d), image_val_sub_one_ge_two, prod_mul_distrib, prod_const,
+      Nat.card_Ico, Nat.add_sub_cancel, prod_pow, ← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial]
+  rw [orDualRawWeight, hden, div_mul_eq_div_div, div_self (pow_ne_zero _ (by norm_num))]
+
+private theorem sum_abs_orDualRawWeight_pos {M d : ℕ} (hM : 2 ≤ M) :
+    0 < ∑ l : Fin (d + 2), |orDualRawWeight M d l| := by
+  have h0 : 0 < orDualRawWeight M d 0 := by
+    rw [orDualRawWeight_zero_eq]
+    have hMpos : (0 : ℝ) < M := by cast_linarith [hM]
+    positivity
+  exact lt_of_lt_of_le (abs_pos.mpr h0.ne')
+    (single_le_sum (f := fun l : Fin (d + 2) => |orDualRawWeight M d l|)
+      (fun _ _ => abs_nonneg _) (mem_univ (0 : Fin (d + 2))))
+
+/-- Univariate orthogonality of the raw barycentric weights `orDualRawWeight` to all polynomials of
+degree at most `d`, via Mathlib's `Lagrange.coeff_eq_sum`. -/
+private theorem orDualRawWeight_orth_poly {M d : ℕ} (hM : 2 ≤ M) {q : ℝ[X]} (hq : q.natDegree ≤ d) :
+    ∑ i : Fin (d + 2), orDualRawWeight M d i * q.eval (orDualNode M i.val : ℝ) = 0 := by
+  have hinj : Function.Injective (fun i : Fin (d + 2) => (orDualNode M i.val : ℝ)) :=
+    fun a b h => Fin.ext ((orDualNode_strictMono hM).injective (Nat.cast_injective h))
+  have hdeg : q.degree < ((univ : Finset (Fin (d + 2))).card : WithBot ℕ) := by
+    simp only [card_univ, Fintype.card_fin]
+    exact Polynomial.degree_le_natDegree.trans_lt
+      (WithBot.coe_lt_coe.mpr (by omega : q.natDegree < d + 2))
+  have hcoeff := Lagrange.coeff_eq_sum (s := (univ : Finset (Fin (d + 2))))
+    (v := fun i : Fin (d + 2) => (orDualNode M i.val : ℝ)) hinj.injOn hdeg
+  rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by simp; omega)] at hcoeff
+  have hrew :
+      ∑ i : Fin (d + 2), orDualRawWeight M d i * q.eval (orDualNode M i.val : ℝ) =
+        (-1 : ℝ) ^ (d + 1) *
+          ∑ i : Fin (d + 2), q.eval (orDualNode M i.val : ℝ) /
+            ∏ j ∈ univ.erase i, ((orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)) := by
+    rw [mul_sum]
+    exact sum_congr rfl fun i _ => by rw [orDualRawWeight]; ring
+  rw [hrew, ← hcoeff, mul_zero]
+
+private theorem card_weight_layer_eq_choose (n k : ℕ) :
+    (#(univ.filter fun z : BitString n => weight z = k) : ℝ) = (n.choose k : ℝ) := by
+  exact_mod_cast (card_filter_weight_eq (ι := Fin n) k).trans (by simp [Fintype.card_fin])
+
+/-- Inner product of `orDualPoly` with any function lifts to the weighted sum of its Hamming layer
+averages at `orDualNode M i`. -/
+private theorem sum_orDualPoly_mul_eq_layerAverage {M d n : ℕ} (f : BitString n → ℝ) :
+    ∑ z : BitString n, orDualPoly M d n z * f z =
+      ∑ i : Fin (d + 2), orDualWeight M d i * layerAverage f (orDualNode M i.val) := by
+  simp only [orDualPoly, sum_mul]
+  rw [sum_comm]
+  refine sum_congr rfl fun i _ => ?_
+  rw [layerAverage, expect_eq_sum_div_card, card_weight_layer_eq_choose]
+  have hlhs :
+      ∑ z : BitString n,
+          (if weight z = orDualNode M i.val then
+            orDualWeight M d i / (n.choose (orDualNode M i.val) : ℝ) else 0) * f z =
+        ∑ z ∈ univ.filter (fun z : BitString n => weight z = orDualNode M i.val),
+          (orDualWeight M d i / (n.choose (orDualNode M i.val) : ℝ)) * f z := by
+    rw [sum_filter]
+    exact sum_congr rfl fun z _ => by split_ifs <;> simp
+  rw [hlhs, ← mul_sum]
+  ring
+
+/-- `orDualPoly M d n` has exact `ℓ¹` norm `1` whenever `2 ≤ M` and `max 1 (M * d ^ 2) ≤ n`. -/
+private theorem sum_abs_orDualPoly_eq_one {M d n : ℕ} (hM : 2 ≤ M)
+    (hn : max 1 (M * d ^ 2) ≤ n) : ∑ z : BitString n, |orDualPoly M d n z| = 1 := by
+  have hch (i : Fin (d + 2)) : (0 : ℝ) < (n.choose (orDualNode M i.val) : ℝ) :=
+    Nat.cast_pos.mpr (Nat.choose_pos (orDualNode_le_of_bound hn i))
+  have hpt (z : BitString n) :
+      |orDualPoly M d n z| = ∑ i : Fin (d + 2),
+        if weight z = orDualNode M i.val then
+          |orDualWeight M d i| / (n.choose (orDualNode M i.val) : ℝ) else 0 := by
+    unfold orDualPoly
+    by_cases hex : ∃ i : Fin (d + 2), weight z = orDualNode M i.val
+    · obtain ⟨i₀, hi₀⟩ := hex
+      have huniq {i} (hne : i ≠ i₀) : weight z ≠ orDualNode M i.val :=
+        fun h => hne (Fin.ext ((orDualNode_strictMono hM).injective (hi₀.symm.trans h).symm))
+      rw [sum_eq_single i₀ (fun _ _ h => by simp only [huniq h, ↓reduceIte]) (by simp),
+        sum_eq_single i₀ (fun _ _ h => by simp only [huniq h, ↓reduceIte]) (by simp)]
+      simp only [hi₀, ↓reduceIte, abs_div, abs_of_pos (hch i₀)]
+    · push Not at hex
+      simp [hex]
+  simp_rw [hpt]
+  rw [sum_comm]
+  have hinner (i : Fin (d + 2)) :
+      ∑ z : BitString n, (if weight z = orDualNode M i.val then
+          |orDualWeight M d i| / (n.choose (orDualNode M i.val) : ℝ) else 0) =
+        |orDualWeight M d i| := by
+    rw [← sum_filter, sum_const, nsmul_eq_mul, card_weight_layer_eq_choose]
+    exact mul_div_cancel₀ _ (hch i).ne'
+  simp_rw [hinner]
+  have hl1 := sum_abs_orDualRawWeight_pos (d := d) hM
+  simp only [orDualWeight, abs_div, abs_of_pos hl1, ← sum_div]
+  exact div_self hl1.ne'
 
 /-- Exact denominator formula at node `i` with `2 ≤ i.val` (`k = i.val - 1 ∈ [1, d]`):
 `2 * ∏_{j ≠ i} |s_i - s_j| = (M * k ^ 2 - 1) * M ^ d * ((d - k)! * (d + k)!)`. -/
@@ -1160,55 +1100,42 @@ private theorem two_mul_orDualNode_denom_pos_idx_eq {M d : ℕ} (hM : 2 ≤ M) (
   have hkd : k ≤ d := by omega
   have h0val : (0 : Fin (d + 2)).val = 0 := rfl
   have h1val : (1 : Fin (d + 2)).val = 1 := by simp
-  have h0_mem : (0 : Fin (d + 2)) ∈ univ.erase i :=
-    mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega), mem_univ _⟩
-  have h1_mem : (1 : Fin (d + 2)) ∈ (univ.erase i).erase 0 :=
-    mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega),
-      mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega), mem_univ _⟩⟩
-  rw [← Finset.mul_prod_erase _ _ h0_mem, ← Finset.mul_prod_erase _ _ h1_mem]
-  have h0_fac : |(orDualNode M i.val : ℝ) - (orDualNode M (0 : Fin (d + 2)).val : ℝ)| =
-      (M : ℝ) * (k : ℝ) ^ 2 := by
-    rw [h0val, orDualNode, orDualNode_of_ge_two hi]
-    simp only [Nat.cast_zero, sub_zero, Nat.cast_mul, Nat.cast_pow]
-    exact abs_of_nonneg (by positivity)
-  have h1_fac : |(orDualNode M i.val : ℝ) - (orDualNode M (1 : Fin (d + 2)).val : ℝ)| =
-      (M : ℝ) * (k : ℝ) ^ 2 - 1 := by
-    have hge : (1 : ℝ) ≤ (M : ℝ) * (k : ℝ) ^ 2 := by exact_mod_cast (by nlinarith : 1 ≤ M * k ^ 2)
-    rw [h1val, orDualNode, orDualNode_of_ge_two hi]
-    simp only [Nat.cast_one, Nat.cast_mul, Nat.cast_pow]
-    exact abs_of_nonneg (by linarith)
-  have hset : ((univ.erase i).erase 0).erase 1 =
-      (univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val)).erase i := by
-    rw [fin_filter_ge_two_eq_erase_zero_one, erase_right_comm (a := i) (b := 0),
-      erase_right_comm (a := i) (b := 1)]
-  have himg :
-      ((univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val)).erase i).image (fun j => j.val - 1) =
-        (Finset.Ico 1 (d + 1)).erase k := by
-    rw [← sdiff_singleton_eq_erase, Finset.image_sdiff_of_injOn (injOn_val_sub_one_ge_two d)
-      (singleton_subset_iff.mpr (mem_filter.mpr ⟨mem_univ _, hi⟩)),
-      image_val_sub_one_ge_two, image_singleton, sdiff_singleton_eq_erase]
-  have hcongr :
-      ∏ j ∈ (univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val)).erase i,
-          |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| =
-        ∏ j ∈ (univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val)).erase i,
-          ((M : ℝ) * |(k : ℝ) ^ 2 - ((j.val - 1 : ℕ) : ℝ) ^ 2|) :=
-    prod_congr rfl fun j hj => by
+  let S := univ.filter (fun j : Fin (d + 2) => 2 ≤ j.val)
+  rw [← Finset.mul_prod_erase _ _
+      (mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega : (0 : Fin (d + 2)).val ≠ i.val), mem_univ _⟩),
+    ← Finset.mul_prod_erase _ _ (mem_erase.mpr ⟨Fin.ne_of_val_ne (by simp),
+      mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega : (1 : Fin (d + 2)).val ≠ i.val), mem_univ _⟩⟩),
+    show |(orDualNode M i.val : ℝ) - (orDualNode M (0 : Fin (d + 2)).val : ℝ)| =
+      (M : ℝ) * (k : ℝ) ^ 2 by
+      rw [h0val, orDualNode, orDualNode_of_ge_two hi, Nat.cast_zero, sub_zero, Nat.cast_mul,
+        Nat.cast_pow, abs_of_nonneg (by positivity)],
+    show |(orDualNode M i.val : ℝ) - (orDualNode M (1 : Fin (d + 2)).val : ℝ)| =
+      (M : ℝ) * (k : ℝ) ^ 2 - 1 by
+      have : (1 : ℝ) ≤ (M : ℝ) * (k : ℝ) ^ 2 := by exact_mod_cast (by nlinarith : 1 ≤ M * k ^ 2)
+      rw [h1val, orDualNode, orDualNode_of_ge_two hi, Nat.cast_one, Nat.cast_mul, Nat.cast_pow,
+        abs_of_nonneg (by linarith)],
+    show ((univ.erase i).erase 0).erase 1 = S.erase i by
+      rw [show S = (univ.erase (0 : Fin (d + 2))).erase 1 from
+          fin_filter_ge_two_eq_erase_zero_one d,
+        erase_right_comm (a := i) (b := 0), erase_right_comm (a := i) (b := 1)],
+    prod_congr rfl fun j hj => show |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| =
+        (M : ℝ) * |(k : ℝ) ^ 2 - ((j.val - 1 : ℕ) : ℝ) ^ 2| by
       rw [orDualNode_of_ge_two hi, orDualNode_of_ge_two (mem_filter.mp (mem_erase.mp hj).2).2]
       push_cast [k]
-      rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < M)]
-  rw [h0_fac, h1_fac, hset, hcongr,
+      rw [← mul_sub, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < M)],
     ← Finset.prod_image (f := fun r : ℕ => (M : ℝ) * |(k : ℝ) ^ 2 - (r : ℝ) ^ 2|)
-      ((injOn_val_sub_one_ge_two d).mono (erase_subset _ _)), himg, prod_mul_distrib, prod_const,
-    card_erase_of_mem (mem_Ico.mpr ⟨hk1, by omega⟩), Nat.card_Ico, Nat.add_sub_cancel]
-  calc 2 * ((M : ℝ) * (k : ℝ) ^ 2 * (((M : ℝ) * (k : ℝ) ^ 2 - 1) *
-          ((M : ℝ) ^ (d - 1) * ∏ r ∈ (Finset.Ico 1 (d + 1)).erase k, |(k : ℝ) ^ 2 - (r : ℝ) ^ 2|)))
-      = ((M : ℝ) * (k : ℝ) ^ 2 - 1) * ((M : ℝ) * (M : ℝ) ^ (d - 1)) *
-          (2 * (k : ℝ) ^ 2 *
-            ∏ r ∈ (Finset.Ico 1 (d + 1)).erase k, |(k : ℝ) ^ 2 - (r : ℝ) ^ 2|) := by ring
-    _ = ((M : ℝ) * (k : ℝ) ^ 2 - 1) * (M : ℝ) ^ d *
-          (((d - k).factorial : ℝ) * ((d + k).factorial : ℝ)) := by
-        rw [← pow_succ', show d - 1 + 1 = d by omega,
-          Finset.prod_abs_sq_sub_Ico_eq_factorial hk1 hkd]
+      ((injOn_val_sub_one_ge_two d).mono (erase_subset _ _)),
+    ← sdiff_singleton_eq_erase, Finset.image_sdiff_of_injOn (injOn_val_sub_one_ge_two d)
+      (singleton_subset_iff.mpr (mem_filter.mpr ⟨mem_univ _, hi⟩)),
+    image_val_sub_one_ge_two, image_singleton, sdiff_singleton_eq_erase,
+    prod_mul_distrib, prod_const, card_erase_of_mem (mem_Ico.mpr ⟨hk1, by omega⟩), Nat.card_Ico,
+    Nat.add_sub_cancel,
+    show 2 * ((M : ℝ) * (k : ℝ) ^ 2 * (((M : ℝ) * (k : ℝ) ^ 2 - 1) *
+        ((M : ℝ) ^ (d - 1) * ∏ r ∈ (Finset.Ico 1 (d + 1)).erase k, |(k : ℝ) ^ 2 - (r : ℝ) ^ 2|))) =
+      ((M : ℝ) * (k : ℝ) ^ 2 - 1) * ((M : ℝ) * (M : ℝ) ^ (d - 1)) *
+        (2 * (k : ℝ) ^ 2 *
+          ∏ r ∈ (Finset.Ico 1 (d + 1)).erase k, |(k : ℝ) ^ 2 - (r : ℝ) ^ 2|) by ring,
+    ← pow_succ', show d - 1 + 1 = d by omega, Finset.prod_abs_sq_sub_Ico_eq_factorial hk1 hkd]
 
 /-- Ratio bound on barycentric weights: for `2 ≤ M` and `2 ≤ i.val`,
 `|orDualRawWeight M d i| ≤ (2 / (M - 1)) * (1 / (i.val - 1) ^ 2) * orDualRawWeight M d 0`. -/
@@ -1217,46 +1144,31 @@ private theorem abs_orDualRawWeight_le_ratio {M d : ℕ} (hM : 2 ≤ M) (i : Fin
     |orDualRawWeight M d i| ≤
       ((2 : ℝ) / ((M : ℝ) - 1)) * (1 / ((i.val - 1 : ℕ) : ℝ) ^ 2) * orDualRawWeight M d 0 := by
   let k : ℕ := i.val - 1
-  have hk1 : 1 ≤ k := by omega
-  have hkd : k ≤ d := by omega
   have hM1_pos : (0 : ℝ) < (M : ℝ) - 1 := by cast_linarith [hM]
   have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hden_i := orDualNode_denom_pos (d := d) hM i
-  have hden_0 := orDualNode_denom_pos (d := d) hM 0
-  rw [orDualRawWeight_eq_sign_div_abs hM i, abs_div, abs_pow, abs_neg, abs_one, one_pow,
-    abs_of_pos hden_i, orDualRawWeight_eq_sign_div_abs hM 0]
-  simp only [Fin.val_zero, pow_zero]
-  simp only [Fin.val_zero] at hden_0
-  rw [div_le_iff₀ hden_i, ← mul_div_assoc, div_mul_eq_mul_div, le_div_iff₀ hden_0, one_mul,
-    show ∏ j ∈ univ.erase (0 : Fin (d + 2)),
-        |(orDualNode M 0 : ℝ) - (orDualNode M j.val : ℝ)| =
-      (M : ℝ) ^ d * (d.factorial : ℝ) ^ 2 by simpa using orDualNode_denom_zero_eq M d]
+  have hM_pos : (0 : ℝ) < (M : ℝ) := by positivity
   have hfac_le : (d.factorial : ℝ) ^ 2 ≤ ((d - k).factorial : ℝ) * ((d + k).factorial : ℝ) := by
     rw [sq]
-    exact_mod_cast Nat.factorial_sq_le_sub_mul_add hkd
+    exact_mod_cast Nat.factorial_sq_le_sub_mul_add (by omega : k ≤ d)
+  have hk1 : 1 ≤ k := by omega
   have hMk_le : ((M : ℝ) - 1) * (k : ℝ) ^ 2 ≤ (M : ℝ) * (k : ℝ) ^ 2 - 1 := by
-    have hk_sq : (1 : ℝ) ≤ (k : ℝ) ^ 2 := by exact_mod_cast (by nlinarith : 1 ≤ k ^ 2)
+    have : (1 : ℝ) ≤ (k : ℝ) ^ 2 := by exact_mod_cast (by nlinarith : 1 ≤ k ^ 2)
     linarith
-  have hmul : (((M : ℝ) - 1) * (k : ℝ) ^ 2) * ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2) ≤
+  have hden_le : (((M : ℝ) - 1) * (k : ℝ) ^ 2) * ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2) ≤
       2 * ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| := by
-    rw [two_mul_orDualNode_denom_pos_idx_eq (d := d) hM i hi]
-    calc (((M : ℝ) - 1) * (k : ℝ) ^ 2) * ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2)
-        ≤ ((M : ℝ) * (k : ℝ) ^ 2 - 1) * ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2) :=
-          mul_le_mul_of_nonneg_right hMk_le (by positivity)
-      _ ≤ ((M : ℝ) * (k : ℝ) ^ 2 - 1) *
-            ((M : ℝ) ^ d * (((d - k).factorial : ℝ) * ((d + k).factorial : ℝ))) :=
-          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hfac_le (by positivity))
-            (by linarith [mul_pos hM1_pos (sq_pos_of_pos hk_pos)])
-      _ = _ := by ring
-  have hscale : (0 : ℝ) < ((M : ℝ) - 1) * (k : ℝ) ^ 2 := mul_pos hM1_pos (sq_pos_of_pos hk_pos)
-  nlinarith [mul_le_mul_of_nonneg_left hmul (inv_nonneg.mpr hscale.le),
-    show (((M : ℝ) - 1) * (k : ℝ) ^ 2)⁻¹ * (2 * ∏ j ∈ univ.erase i,
-        |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)|) =
-      2 / ((M : ℝ) - 1) * (1 / ((i.val - 1 : ℕ) : ℝ) ^ 2) * 1 *
-        ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| by
+    rw [two_mul_orDualNode_denom_pos_idx_eq (d := d) hM i hi, mul_assoc ((M : ℝ) * (k : ℝ) ^ 2 - 1)]
+    exact mul_le_mul hMk_le (mul_le_mul_of_nonneg_left hfac_le (by positivity)) (by positivity)
+      (by linarith [mul_pos hM1_pos (sq_pos_of_pos hk_pos)])
+  rw [orDualRawWeight, abs_div, abs_pow, abs_neg, abs_one, one_pow, abs_prod,
+    orDualRawWeight_zero_eq,
+    show (1 : ℝ) / ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)| =
+      2 / (2 * ∏ j ∈ univ.erase i, |(orDualNode M i.val : ℝ) - (orDualNode M j.val : ℝ)|) by ring,
+    show (2 / ((M : ℝ) - 1)) * (1 / ((i.val - 1 : ℕ) : ℝ) ^ 2) *
+        (1 / ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2)) =
+      2 / ((((M : ℝ) - 1) * (k : ℝ) ^ 2) * ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2)) by
       dsimp only [k]
-      field_simp [hM1_pos.ne', hk_pos.ne'],
-    inv_mul_cancel_left₀ hscale.ne' ((M : ℝ) ^ d * (d.factorial : ℝ) ^ 2)]
+      field_simp]
+  exact div_le_div_of_nonneg_left (by norm_num) (by positivity) hden_le
 
 /-- `ℓ¹` mass concentration of `orDualRawWeight` at node `0`: for `2 ≤ M`,
 `∑ l, |orDualRawWeight M d l| ≤ 2 * ((M + 3) / (M - 1)) * orDualRawWeight M d 0`. -/
@@ -1264,54 +1176,35 @@ private theorem sum_abs_orDualRawWeight_le {M d : ℕ} (hM : 2 ≤ M) :
     ∑ l : Fin (d + 2), |orDualRawWeight M d l| ≤
       2 * (((M : ℝ) + 3) / ((M : ℝ) - 1)) * orDualRawWeight M d 0 := by
   have hM1_pos : (0 : ℝ) < (M : ℝ) - 1 := by cast_linarith [hM]
-  have hraw0_pos := orDualRawWeight_zero_pos (d := d) hM
-  have hl1_raw_pos := sum_abs_orDualRawWeight_pos (d := d) hM
-  have hsum_raw0 : ∑ i : Fin (d + 2), orDualRawWeight M d i = 0 := by
-    have h := orDualWeight_orth_poly (M := M) (d := d) hM (q := 1) (by simp)
-    simp only [eval_one, mul_one, orDualWeight, ← sum_div] at h
-    exact (div_eq_zero_iff.mp h).resolve_right hl1_raw_pos.ne'
+  have hraw0_pos : 0 < orDualRawWeight M d 0 := by
+    rw [orDualRawWeight_zero_eq]
+    have : (0 : ℝ) < M := by cast_linarith [hM]
+    positivity
   let S := univ.filter (fun i : Fin (d + 2) => 2 ≤ i.val)
-  let E := univ.filter (fun i : Fin (d + 2) => Even i.val)
-  have hsplit_l1 : ∑ i : Fin (d + 2), |orDualRawWeight M d i| =
-      2 * ∑ i ∈ E, |orDualRawWeight M d i| :=
-    sum_abs_eq_two_mul_sum_filter_of_sum_eq_zero (fun i : Fin (d + 2) => Even i.val) hsum_raw0
-      (fun i he => by
-        rw [orDualRawWeight_eq_sign_div_abs hM i, he.neg_one_pow]
-        exact div_nonneg zero_le_one (orDualNode_denom_pos hM i).le)
-      (fun i ho => by
-        rw [orDualRawWeight_eq_sign_div_abs hM i, (Nat.not_even_iff_odd.mp ho).neg_one_pow,
-          neg_div, neg_nonpos]
-        exact div_nonneg zero_le_one (orDualNode_denom_pos hM i).le)
-  have hsub : E.erase 0 ⊆ S := fun i hi => by
-    have hne : i.val ≠ 0 := by simpa using Fin.val_ne_of_ne (mem_erase.mp hi).1
-    rcases (mem_filter.mp (mem_erase.mp hi).2).2 with ⟨t, ht⟩
-    exact mem_filter.mpr ⟨mem_univ _, by omega⟩
+  have hw1 : |orDualRawWeight M d 1| ≤
+      orDualRawWeight M d 0 + ∑ i ∈ S, |orDualRawWeight M d i| := by
+    have h0 : ∑ i : Fin (d + 2), orDualRawWeight M d i = 0 := by
+      simpa using orDualRawWeight_orth_poly (M := M) (d := d) hM (q := 1) (by simp)
+    rw [show orDualRawWeight M d 1 = -(orDualRawWeight M d 0 + ∑ i ∈ S, orDualRawWeight M d i) by
+      linarith [sum_fin_add_two (orDualRawWeight M d)], abs_neg]
+    exact (abs_add_le _ _).trans (add_le_add (abs_of_pos hraw0_pos).le (abs_sum_le_sum_abs _ _))
   have hbasel : ∑ i ∈ S, (1 : ℝ) / ((i.val - 1 : ℕ) : ℝ) ^ 2 ≤ 2 := by
     rw [← Finset.sum_image (f := fun k : ℕ => (1 : ℝ) / (k : ℝ) ^ 2)
       (injOn_val_sub_one_ge_two d), image_val_sub_one_ge_two]
     exact Finset.sum_inv_sq_le_two fun k hk => (mem_Ico.mp hk).1
-  have heven_tail : ∑ i ∈ E.erase 0, |orDualRawWeight M d i| ≤
-      (4 / ((M : ℝ) - 1)) * orDualRawWeight M d 0 := by
-    calc _ ≤ ∑ i ∈ S, |orDualRawWeight M d i| :=
-          sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => abs_nonneg _
-      _ ≤ ∑ i ∈ S, ((2 : ℝ) / ((M : ℝ) - 1)) * (1 / ((i.val - 1 : ℕ) : ℝ) ^ 2) *
-            orDualRawWeight M d 0 :=
-          sum_le_sum fun i hi => abs_orDualRawWeight_le_ratio hM i (mem_filter.mp hi).2
-      _ = (2 / ((M : ℝ) - 1)) * orDualRawWeight M d 0 *
-            ∑ i ∈ S, (1 : ℝ) / ((i.val - 1 : ℕ) : ℝ) ^ 2 := by
-          rw [mul_sum]
-          exact sum_congr rfl fun i _ => by ring
-      _ ≤ (4 / ((M : ℝ) - 1)) * orDualRawWeight M d 0 :=
-          (mul_le_mul_of_nonneg_left hbasel
-            (by positivity : (0 : ℝ) ≤ (2 / ((M : ℝ) - 1)) * orDualRawWeight M d 0)).trans_eq
-            (by ring)
-  have hadd := Finset.add_sum_erase E (fun i => |orDualRawWeight M d i|)
-    (mem_filter.mpr ⟨mem_univ (0 : Fin (d + 2)), by simp⟩)
-  rw [hsplit_l1, ← hadd, abs_of_pos hraw0_pos]
+  have htail : ∑ i ∈ S, |orDualRawWeight M d i| ≤ (4 / ((M : ℝ) - 1)) * orDualRawWeight M d 0 := by
+    refine (sum_le_sum fun i hi => abs_orDualRawWeight_le_ratio hM i (mem_filter.mp hi).2).trans ?_
+    rw [show ∑ i ∈ S, ((2 : ℝ) / ((M : ℝ) - 1)) * (1 / ((i.val - 1 : ℕ) : ℝ) ^ 2) *
+          orDualRawWeight M d 0 = (2 / ((M : ℝ) - 1)) * orDualRawWeight M d 0 *
+          ∑ i ∈ S, (1 : ℝ) / ((i.val - 1 : ℕ) : ℝ) ^ 2 by
+        rw [mul_sum]
+        exact sum_congr rfl fun i _ => by ring]
+    exact (mul_le_mul_of_nonneg_left hbasel (by positivity)).trans_eq (by ring)
+  rw [sum_fin_add_two (fun l => |orDualRawWeight M d l|), abs_of_pos hraw0_pos]
   have hcoeff : 1 + 4 / ((M : ℝ) - 1) = ((M : ℝ) + 3) / ((M : ℝ) - 1) := by
     field_simp [hM1_pos.ne']
     ring
-  nlinarith [heven_tail, hcoeff]
+  nlinarith [hw1, htail, hcoeff]
 
 /-- **Explicit closed-form dual witness theorem for `OR_n = threshold n 1`**
 ([Bun and Thaler, Section 4.6, Proposition 14][BunThaler2015]; extending
@@ -1327,35 +1220,33 @@ theorem isDualPoly_orDualPoly {M d n : ℕ} (hM : 2 ≤ M) (hn : max 1 (M * d ^ 
     rw [fourierCoeff, Fintype.expect_eq_sum_div_card, sum_orDualPoly_mul_eq_layerAverage]
     obtain ⟨q, hq_deg, hq_avg⟩ :=
       exists_natDegree_le_eval_eq_layerAverage (lowDegree_mono hS (chi_mem_lowDegree (F := ℝ) S))
-    have hrew :
-        ∑ i : Fin (d + 2), orDualWeight M d i * layerAverage (chi ℝ S) (orDualNode M i.val) =
-          ∑ i : Fin (d + 2), orDualWeight M d i * q.eval (orDualNode M i.val : ℝ) :=
-      sum_congr rfl fun i _ => by
-        rw [hq_avg (orDualNode M i.val) (by simpa using orDualNode_le_of_bound hn i)]
-    rw [hrew, orDualWeight_orth_poly hM hq_deg, zero_div]
+    rw [show ∑ i : Fin (d + 2), orDualWeight M d i * layerAverage (chi ℝ S) (orDualNode M i.val) =
+        (∑ i : Fin (d + 2), orDualRawWeight M d i * q.eval (orDualNode M i.val : ℝ)) /
+          ∑ l : Fin (d + 2), |orDualRawWeight M d l| by
+        rw [sum_div]
+        exact sum_congr rfl fun i _ => by
+          rw [hq_avg (orDualNode M i.val) (by simpa using orDualNode_le_of_bound hn i),
+            orDualWeight]
+          ring,
+      orDualRawWeight_orth_poly hM hq_deg, zero_div, zero_div]
   refine ⟨horth, sum_abs_orDualPoly_eq_one hM hn, ?_⟩
-  have hbal := sum_eq_zero_of_fourierCoeff_empty (horth ∅ (Nat.zero_le d))
   have hval0 : orDualPoly M d n (fun _ => false) = orDualWeight M d 0 := by
     unfold orDualPoly
-    have hw0 : weight (fun _ : Fin n => false) = 0 := by simp [weight]
-    rw [Finset.sum_eq_single (0 : Fin (d + 2))]
-    · simp [hw0, orDualNode]
-    · intro i _ hne
+    rw [Finset.sum_eq_single (0 : Fin (d + 2)) (fun i _ hne => ite_eq_right_iff.mpr fun h => by
       have hpos : 0 < orDualNode M i.val := by
         simpa [orDualNode] using
           orDualNode_strictMono hM (Nat.pos_of_ne_zero (Fin.val_ne_of_ne hne))
-      exact ite_eq_right_iff.mpr fun h => by omega
-    · exact fun h => absurd (mem_univ _) h
-  rw [sum_mul_signVal_threshold_one_right hbal, hval0, orDualWeight, ← mul_div_assoc,
-    le_div_iff₀ hl1_raw_pos,
+      simp [weight] at h
+      omega) (by simp)]
+    simp [weight, orDualNode]
+  rw [sum_mul_signVal_threshold_one_right
+      (sum_eq_zero_of_fourierCoeff_empty (horth ∅ (Nat.zero_le d))),
+    hval0, orDualWeight, ← mul_div_assoc, le_div_iff₀ hl1_raw_pos,
     show 1 - 4 / ((M : ℝ) + 3) = ((M : ℝ) - 1) / ((M : ℝ) + 3) by
       field_simp [hMp3_pos.ne']
       ring]
-  calc (((M : ℝ) - 1) / ((M : ℝ) + 3)) * ∑ l : Fin (d + 2), |orDualRawWeight M d l|
-      ≤ (((M : ℝ) - 1) / ((M : ℝ) + 3)) *
-          (2 * (((M : ℝ) + 3) / ((M : ℝ) - 1)) * orDualRawWeight M d 0) :=
-        mul_le_mul_of_nonneg_left (sum_abs_orDualRawWeight_le hM) (by positivity)
-    _ = 2 * orDualRawWeight M d 0 := by field_simp [hM1_pos.ne', hMp3_pos.ne']
+  exact (mul_le_mul_of_nonneg_left (sum_abs_orDualRawWeight_le hM) (by positivity)).trans_eq
+    (by field_simp [hM1_pos.ne', hMp3_pos.ne'])
 
 /-- De Morgan identity expressing `AND_n = threshold n n` in terms of `OR_n = threshold n 1`. -/
 private theorem threshold_self_eq_not_threshold_one_right (n : ℕ) :
@@ -1512,7 +1403,7 @@ theorem mul_le_ten_mul_approxDegree_and_comp_sq {m n d : ℕ}
 
 /-- **Tight `Ω(√(m · n))` approximate-degree lower bound for `AND_m ∘ OR_n`**
 ([Sherstov, Theorems 1.1 and 3.1][Sherstov2013AndOr],
-[Bun and Thaler, Section 3, Theorem 2][BunThaler2015]):
+[Bun and Thaler, Section 3, Theorem 2 (lower bound)][BunThaler2015]):
 for all `m n : ℕ`, `m * n ≤ 200 * approxDegree (1 / 3) (AND_m ∘ OR_n) ^ 2`. -/
 theorem mul_le_two_hundred_mul_approxDegree_andOfOr_sq (m n : ℕ) :
     m * n ≤ 200 * approxDegree (1 / 3)
@@ -1552,7 +1443,7 @@ private theorem tribes_eq_not_andOfOr_not (w s : ℕ) :
 
 /-- **Tight `Ω(√(s · w))` approximate-degree lower bound for canonical `BitString.tribes w s`**
 ([Sherstov, Theorems 1.1 and 3.1][Sherstov2013AndOr],
-[Bun and Thaler, Section 3, Theorem 2][BunThaler2015]):
+[Bun and Thaler, Section 3, Theorem 2 (lower bound)][BunThaler2015]):
 for all `w s : ℕ`, `s * w ≤ 200 * approxDegree (1 / 3) (BitString.tribes w s) ^ 2`. -/
 theorem mul_le_two_hundred_mul_approxDegree_tribes_sq (w s : ℕ) :
     s * w ≤ 200 * approxDegree (1 / 3) (tribes w s) ^ 2 := by
