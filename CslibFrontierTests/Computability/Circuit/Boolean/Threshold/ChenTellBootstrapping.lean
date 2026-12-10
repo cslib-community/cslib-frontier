@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping
 
 /-!
-# Tests for Chen–Tell depth–wire bootstrapping
+# Tests for unweighted-threshold finite-group depth–wire bootstrapping
 
 Ordinary-`import` client checks exercising:
 
@@ -32,8 +32,8 @@ namespace CslibFrontierTests.Computability.Circuit.Boolean.Threshold.ChenTellBoo
 example : (Threshold.parityCircuit 4).totalFanIn ≤ 24 :=
   (Threshold.totalFanIn_parityCircuit_le 4).trans (by decide)
 
-/-- Concrete non-vacuous instantiation of Chen–Tell bootstrapping on `parity` at depth parameter
-`d = 2`: depth-`≤ 15` threshold circuits with `O(n ^ (4 / 3))` wires. -/
+/-- Concrete non-vacuous instantiation of unweighted-threshold bootstrapping on `parity` at depth
+parameter `d = 2`: depth-`≤ 15` unweighted threshold circuits with `O(n ^ (4 / 3))` wires. -/
 example :
     ∃ C : ℝ, 0 < C ∧ ∀ᶠ n in atTop,
       ∃ D : Circuit Threshold.signature n 1,
@@ -48,8 +48,8 @@ example :
   rw [hexp] at hDw
   simpa only [Nat.cast_ofNat] using hDw
 
-/-- Concrete non-vacuous instantiation of Chen–Tell bootstrapping on `parity` at depth parameter
-`d = 3`: depth-`≤ 21` threshold circuits with `O(n ^ (8 / 7))` wires. -/
+/-- Concrete non-vacuous instantiation of unweighted-threshold bootstrapping on `parity` at depth
+parameter `d = 3`: depth-`≤ 21` unweighted threshold circuits with `O(n ^ (8 / 7))` wires. -/
 example :
     ∃ C : ℝ, 0 < C ∧ ∀ᶠ n in atTop,
       ∃ D : Circuit Threshold.signature n 1,

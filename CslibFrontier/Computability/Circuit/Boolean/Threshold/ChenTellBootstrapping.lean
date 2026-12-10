@@ -23,16 +23,21 @@ import Mathlib.Tactic.Ring
 /-!
 # Depth–wire bootstrapping for finite-group word languages over unweighted threshold circuits
 
-This module formalizes an unweighted-threshold, 1-bit finite-group specialization of the geometric
-depth–wire bootstrapping framework of Chen and Tell [ChenTell2019] (sharpening the
-self-reducibility amplification of [AllenderKoucky2010]).
+This module formalizes the geometric depth–wire bootstrapping framework of Chen and Tell
+[ChenTell2019] (sharpening the self-reducibility amplification of [AllenderKoucky2010]) in the
+library's unweighted-threshold (`Threshold.signature` / `TC0Wires`) and 1-bit finite-group word
+language model (`groupWordLanguage enc`).
 
-This module **does not formalize** the full generality of [ChenTell2019] Theorem 19, Corollary 21,
-Theorem 2, or Corollary 3: specifically, (a) the bootstrapping core treats 1-bit identity-product
-languages `groupWordLanguage enc` over **finite groups** rather than the multi-bit functional word
-problem over general **finite monoids** (Theorem 19, Corollary 21), and (b) all circuit bounds are
-stated over **unweighted threshold gates plus negation** (`Threshold.signature`, matching
-`TC0Wires`) rather than arbitrary-weight linear threshold functions (LTFs).
+Model boundary: (a) the bootstrapping core treats 1-bit identity-product languages
+`groupWordLanguage enc` over finite groups (matching [ChenTell2019] Section 2.1 for `S₅` and
+finite groups); multi-bit functional word problems over general finite monoids (Theorem 19,
+Corollary 21) are out of scope; (b) circuits use unweighted threshold gates plus negation
+(`Threshold.signature`, matching `TC0Wires`) rather than arbitrary-weight linear threshold
+functions (LTFs). In `TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound`, an unweighted
+`Threshold.signature` wire lower bound is a weaker hypothesis than a weighted-LTF wire lower bound
+(via `WeightedThreshold.ofThreshold`), while the conclusion separates unweighted `TC0Wires ⊂ NC 1`;
+for the upper-bound bootstrapping theorems, the input hypothesis assumes unweighted
+`Threshold.signature` circuits and finite groups.
 
 1. **Finite-group word-language bootstrapping (`exists_depth_wire_tradeoff_groupWordLanguage`):**
    for any group `G` with an injective `w`-bit block encoding `enc : G ↪ BitString w` (`w ≥ 1`), if
@@ -66,15 +71,14 @@ stated over **unweighted threshold gates plus negation** (`Threshold.signature`,
 
 * `Cslib.Circuits.Boolean.exists_depth_wire_tradeoff_groupWordLanguage`: geometric depth–wire
   bootstrapping for any 1-bit finite-group word language `groupWordLanguage enc` over unweighted
-  `Threshold.signature` circuits (after [ChenTell2019]; not Theorem 19's multi-bit general finite
-  monoid / weighted-LTF statement).
+  `Threshold.signature` circuits ([ChenTell2019] Section 2.1 specialization).
 * `Cslib.Circuits.Boolean.exists_depth_wire_tradeoff_s5WordLanguage`: quantitative unweighted
   threshold bootstrapping for `s5WordLanguage`.
 * `Cslib.Circuits.Boolean.exists_depth_wire_tradeoff_s5WordLanguage_of_mem_TC0Wires`: class form
-  from `s5WordLanguage ∈ TC0Wires`.
+  from `s5WordLanguage ∈ TC0Wires` (unweighted-`TC0Wires` form of [ChenTell2019] Theorem 2).
 * `Cslib.Circuits.Boolean.TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound`: conditional
   separation `TC0Wires ⊂ NC 1` from `Ω(n ^ (1 + γ ^ (-D)))` unweighted `Threshold.signature` wire
-  lower bounds on `s5WordLanguage` at infinitely many depths `D` (unweighted counterpart of
+  lower bounds on `s5WordLanguage` at infinitely many depths `D` (unweighted-`TC0Wires` form of
   [ChenTell2019] Corollary 3).
 * `Cslib.Circuits.Boolean.Threshold.totalFanIn_parityCircuit_le`: `O(n ^ 2)` wire count bound for
   `Threshold.parityCircuit`.
@@ -1029,18 +1033,17 @@ private theorem geomBlockSize_ge_of_ge_Nmin {w k d M₀ n : ℕ} (hw : 1 ≤ w) 
 
 end GeometricSchedule
 
-/-! ### Main Chen–Tell bootstrapping theorems -/
+/-! ### Main unweighted-threshold finite-group bootstrapping theorems -/
 
 /-- **Unweighted-threshold finite-group depth–wire bootstrapping** (1-bit finite-group,
-unweighted-`Threshold.signature` specialization after [ChenTell2019] Theorem 19 / Section 2.1,
-sharpening [AllenderKoucky2010]; does not formalize [ChenTell2019] Theorem 19's multi-bit
-general finite-monoid word problem or arbitrary-weight LTF circuits): for any group `G` with an
-injective `w`-bit block encoding `enc : G ↪ BitString w` (`w ≥ 1`), if `groupWordLanguage enc`
-has depth-`d₀` unweighted threshold circuits with at most `C₀ * m ^ k` wires (`k ≥ 2`) at all
-sufficiently large input lengths `m`, then there is a constant `C > 0` (independent of `d` and `n`)
-such that for every `d ≥ 1` and all sufficiently large `n`, `(groupWordLanguage enc).slice n` is
-computed by an unweighted threshold circuit of depth at most `d * (d₀ + 2) + 2` and wire count at
-most `C * d * n ^ (1 + 1 / ((k / (k - 1)) ^ d - 1))`. -/
+unweighted-`Threshold.signature` form after [ChenTell2019] Section 2.1, sharpening
+[AllenderKoucky2010]; general finite monoids and weighted LTFs are out of scope): for any group
+`G` with an injective `w`-bit block encoding `enc : G ↪ BitString w` (`w ≥ 1`), if
+`groupWordLanguage enc` has depth-`d₀` unweighted threshold circuits with at most `C₀ * m ^ k`
+wires (`k ≥ 2`) at all sufficiently large input lengths `m`, then there is a constant `C > 0`
+(independent of `d` and `n`) such that for every `d ≥ 1` and all sufficiently large `n`,
+`(groupWordLanguage enc).slice n` is computed by an unweighted threshold circuit of depth at most
+`d * (d₀ + 2) + 2` and wire count at most `C * d * n ^ (1 + 1 / ((k / (k - 1)) ^ d - 1))`. -/
 theorem exists_depth_wire_tradeoff_groupWordLanguage {G : Type*} [Group G] {w : ℕ} (hw : 1 ≤ w)
     (enc : G ↪ BitString w) {k d₀ : ℕ} {C₀ : ℝ} (hk : 2 ≤ k)
     (hC : ∀ᶠ m in atTop, ∃ D : Circuit Threshold.signature m 1,
@@ -1108,11 +1111,11 @@ theorem exists_depth_wire_tradeoff_groupWordLanguage {G : Type*} [Group G] {w : 
   linarith only [hfull_R, hsum_R, h2w_le]
 
 /-- **Unweighted-threshold bootstrapping for `s5WordLanguage`** (unweighted `Threshold.signature`
-specialization after [ChenTell2019] Theorem 19 / Corollary 21 and [AllenderKoucky2010]; does not
-cover arbitrary-weight LTF circuits): if `s5WordLanguage` has depth-`d₀` unweighted threshold
-circuits with at most `C₀ * m ^ k` wires (`k ≥ 2`) at all sufficiently large input lengths `m`,
-then for every `d ≥ 1` it has unweighted threshold circuits of depth `≤ d * (d₀ + 2) + 2` and at
-most `C * d * n ^ (1 + 1 / ((k / (k - 1)) ^ d - 1))` wires at all sufficiently large lengths `n`. -/
+form after [ChenTell2019] Section 2.1 and [AllenderKoucky2010]; arbitrary-weight LTF circuits are
+out of scope): if `s5WordLanguage` has depth-`d₀` unweighted threshold circuits with at most
+`C₀ * m ^ k` wires (`k ≥ 2`) at all sufficiently large input lengths `m`, then for every `d ≥ 1`
+it has unweighted threshold circuits of depth `≤ d * (d₀ + 2) + 2` and at most
+`C * d * n ^ (1 + 1 / ((k / (k - 1)) ^ d - 1))` wires at all sufficiently large lengths `n`. -/
 theorem exists_depth_wire_tradeoff_s5WordLanguage
     {k d₀ : ℕ} {C₀ : ℝ} (hk : 2 ≤ k)
     (hC : ∀ᶠ m in atTop, ∃ D : Circuit Threshold.signature m 1,
@@ -1125,11 +1128,11 @@ theorem exists_depth_wire_tradeoff_s5WordLanguage
         (D.totalFanIn : ℝ) ≤ C * d * (n : ℝ) ^ (1 + 1 / (((k : ℝ) / (k - 1)) ^ d - 1)) :=
   exists_depth_wire_tradeoff_groupWordLanguage (by decide) encPermFive hk hC
 
-/-- **Unweighted-threshold bootstrapping for `s5WordLanguage`, `TC0Wires` class form** (unweighted
-`Threshold.signature` counterpart of [ChenTell2019] Theorem 2; does not cover arbitrary-weight
-LTF circuits): if `s5WordLanguage ∈ TC0Wires`, then there exist `β > 1`, `a : ℕ`, and `C > 0`
-such that for every `d ≥ 1` and all sufficiently large `n`, `s5WordLanguage.slice n` has unweighted
-threshold circuits of depth `≤ a * d + a` and wire count `≤ C * d * n ^ (1 + 1 / (β ^ d - 1))`. -/
+/-- **Unweighted-threshold bootstrapping for `s5WordLanguage`, `TC0Wires` class form**
+(unweighted-`TC0Wires` form of [ChenTell2019] Theorem 2; arbitrary-weight LTF circuits are out of
+scope): if `s5WordLanguage ∈ TC0Wires`, then there exist `β > 1`, `a : ℕ`, and `C > 0` such that
+for every `d ≥ 1` and all sufficiently large `n`, `s5WordLanguage.slice n` has unweighted threshold
+circuits of depth `≤ a * d + a` and wire count `≤ C * d * n ^ (1 + 1 / (β ^ d - 1))`. -/
 theorem exists_depth_wire_tradeoff_s5WordLanguage_of_mem_TC0Wires
     (h : s5WordLanguage ∈ TC0Wires) :
     ∃ (β : ℝ) (a : ℕ) (C : ℝ), 1 < β ∧ 0 < C ∧ ∀ d : ℕ, 1 ≤ d → ∀ᶠ n in atTop,
@@ -1189,57 +1192,45 @@ private theorem eventually_depth_exponent_dominates {β : ℝ} (hβ : 1 < β) (a
     tendsto_pow_atTop_atTop_of_one_lt hγ_gt1
   filter_upwards [htend.eventually_ge_atTop (2 * β ^ 2), eventually_ge_atTop (2 * a')] with
     D hγD hD2a
-  have hdiv_ge2 : 2 ≤ D / a' := by
-    rw [Nat.le_div_iff_mul_le ha'_ge1]
-    omega
+  have hdiv_ge2 : 2 ≤ D / a' := (Nat.le_div_iff_mul_le ha'_ge1).2 (by omega)
   set d : ℕ := D / a' - 1
-  have hd1 : 1 ≤ d := by omega
+  have hd_succ : d + 1 = D / a' := by omega
   have hda : a * d + a ≤ D := by
-    have hmul : a' * (D / a') ≤ D := Nat.mul_div_le D a'
-    have hd_succ : d + 1 = D / a' := by omega
     calc a * d + a = a * (d + 1) := by ring
-      _ ≤ a' * (d + 1) := Nat.mul_le_mul_right _ ha_le
-      _ = a' * (D / a') := by rw [hd_succ]
-      _ ≤ D := hmul
-  refine ⟨hd1, hda, ?_⟩
+      _ ≤ a' * (D / a') := hd_succ ▸ Nat.mul_le_mul_right _ ha_le
+      _ ≤ D := Nat.mul_div_le D a'
+  refine ⟨by omega, hda, ?_⟩
   have hD_lt : D < a' * (d + 2) := by
-    have hmod : D % a' < a' := Nat.mod_lt D ha'_ge1
-    have hdm : a' * (D / a') + D % a' = D := Nat.div_add_mod D a'
-    have hd_succ : D / a' = d + 1 := by omega
+    have hmod := Nat.mod_lt D ha'_ge1
+    have hdm := Nat.div_add_mod D a'
     nlinarith
   have hd_ge_div : (D : ℝ) / (a' : ℝ) - 2 ≤ (d : ℝ) := by
-    have hDR : (D : ℝ) ≤ (a' : ℝ) * ((d : ℝ) + 2) := by exact_mod_cast hD_lt.le
     rw [sub_le_iff_le_add, div_le_iff₀ ha'_pos]
-    linarith
-  have hγD_eq : γ ^ D = β ^ ((D : ℝ) / (2 * (a' : ℝ))) := by
-    rw [← Real.rpow_natCast γ D]
-    real_log [γ]
+    cast_nlinarith only [hD_lt]
   have hγD_pos : 0 < γ ^ D := pow_pos (zero_lt_one.trans hγ_gt1) D
   have hγD_ge1 : (1 : ℝ) ≤ γ ^ D := one_le_pow₀ hγ_gt1.le
-  have hβ2_ge1 : (1 : ℝ) ≤ β ^ 2 := one_le_pow₀ hβ.le
-  have hpow_le : β ^ ((D : ℝ) / (a' : ℝ) - 2) ≤ β ^ d := by
-    rw [← Real.rpow_natCast β d]
+  have hsq_le : (γ ^ D) ^ 2 / β ^ 2 ≤ β ^ d := by
+    have hsq_eq : (γ ^ D) ^ 2 / β ^ 2 = β ^ ((D : ℝ) / (a' : ℝ) - 2) := by
+      rw [← Real.rpow_natCast γ D]
+      real_log [γ]
+    rw [hsq_eq, ← Real.rpow_natCast β d]
     exact Real.rpow_le_rpow_of_exponent_le hβ.le hd_ge_div
-  have hsq_eq : (γ ^ D) ^ 2 / β ^ 2 = β ^ ((D : ℝ) / (a' : ℝ) - 2) := by
-    rw [hγD_eq]
-    real_log
   have hden_le : γ ^ D ≤ β ^ d - 1 := by
-    have hstep : β ^ 2 * (γ ^ D + 1) ≤ (γ ^ D) ^ 2 := by nlinarith
     have hdiv : γ ^ D + 1 ≤ (γ ^ D) ^ 2 / β ^ 2 := by
       rw [le_div_iff₀ (sq_pos_of_pos hβ_pos)]
-      linarith
-    linarith [hsq_eq, hpow_le]
-  have hγneg : γ ^ (-(D : ℝ)) = 1 / γ ^ D := by
-    rw [Real.rpow_neg (zero_lt_one.trans hγ_gt1).le, Real.rpow_natCast, one_div]
-  rw [hγneg]
+      nlinarith
+    linarith
+  rw [Real.rpow_neg (zero_lt_one.trans hγ_gt1).le, Real.rpow_natCast, ← one_div]
   exact one_div_le_one_div_of_le hγD_pos hden_le
 
 /-- **Unweighted-threshold `TC0Wires ⊂ NC 1` separation from depth-`D` wire lower bounds**
-(unweighted `Threshold.signature` counterpart of [ChenTell2019] ECCC TR18-199 Section 1.1.1,
-Corollary 3, p. 3; does not cover arbitrary-weight LTF circuits): if for every `γ > 1` there are
-infinitely many depths `D` (`∃ᶠ D in atTop`) at which infinitely many lengths force more than
-`C * n ^ (1 + γ ^ (-D))` wires in depth-`≤ D` unweighted `Threshold.signature` circuits for
-`s5WordLanguage` (for every constant `C`), then `TC0Wires ⊂ NC 1`. -/
+(unweighted-`TC0Wires` form of [ChenTell2019] ECCC TR18-199 Section 1.1.1, Corollary 3, p. 3; the
+unweighted `Threshold.signature` hypothesis is weaker than a weighted-LTF lower bound via
+`WeightedThreshold.ofThreshold`, while the conclusion separates unweighted `TC0Wires ⊂ NC 1`): if
+for every `γ > 1` there are infinitely many depths `D` (`∃ᶠ D in atTop`) at which infinitely many
+lengths force more than `C * n ^ (1 + γ ^ (-D))` wires in depth-`≤ D` unweighted
+`Threshold.signature` circuits for `s5WordLanguage` (for every constant `C`), then
+`TC0Wires ⊂ NC 1`. -/
 theorem TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound
     (hlb : ∀ γ : ℝ, 1 < γ → ∃ᶠ D in atTop, ∀ C : ℝ, ∃ᶠ n in atTop,
       ∀ E : Circuit Threshold.signature n 1,
@@ -1323,11 +1314,11 @@ private theorem exists_zModTwo_quad_threshold_circuit :
       nlinarith
     exact_mod_cast hw1
 
-/-- **Unconditional Chen–Tell wire bound for `parity`** (instantiating
+/-- **Unconditional unweighted-threshold wire bound for `parity`** (instantiating
 `exists_depth_wire_tradeoff_groupWordLanguage` on `Multiplicative (ZMod 2)` at `k = 2` via
 `Threshold.parityCircuit`): there is a constant `C > 0` such that for every `d ≥ 1` and all
-sufficiently large `n`, `parity n` is computed by a threshold circuit of depth `≤ 6 * d + 3` and
-at most `C * d * n ^ (1 + 1 / (2 ^ d - 1))` wires. -/
+sufficiently large `n`, `parity n` is computed by an unweighted threshold circuit of depth
+`≤ 6 * d + 3` and at most `C * d * n ^ (1 + 1 / (2 ^ d - 1))` wires. -/
 theorem Threshold.exists_parity_depth_wire_tradeoff :
     ∃ C : ℝ, 0 < C ∧ ∀ d : ℕ, 1 ≤ d → ∀ᶠ n in atTop,
       ∃ D : Circuit Threshold.signature n 1,
