@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.GameTheory.Mechanism.GreedyKnapsack
 import CslibFrontier.GameTheory.Mechanism.Knapsack
 import CslibFrontier.GameTheory.Mechanism.VCG
@@ -24,6 +27,8 @@ implementable, Myerson's payments for a continuous (linear) allocation rule, VCG
 two-agent public project, VCG on single-item outcomes as the Vickrey auction, knapsack feasibility,
 and nonvacuity of the existence theorems.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.MechanismDesign
 

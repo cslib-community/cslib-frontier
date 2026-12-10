@@ -4,6 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
 import CslibFrontier.Crypto.Computational.GoldreichLevin.WordListDecoder
@@ -12,6 +16,8 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.PPT
 
 /-! Decoder checks with imperfect and perfect predictors, overlapping masks, and boundary cases. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GoldreichLevin
 

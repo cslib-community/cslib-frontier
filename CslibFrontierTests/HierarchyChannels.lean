@@ -4,10 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.EnvironmentCode
 import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAccess
 import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.HierarchyChannels
+meta import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.HierarchyChannels
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -18,6 +22,8 @@ Evaluation checks exercise least-prime search at the zero-identifier boundary, a
 bound, and a prime lower bound. The formal examples use minimality and binary-length bounds and
 verify the retained channel interface with the new computable side.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.HierarchyChannels
 
@@ -31,11 +37,11 @@ open Finset Matrix Cslib.Probability
 
 -- A prime identifier bound above the power-of-two bound is selected exactly.
 example : stageModulus (fun _ => 17) 3 = 17 := by
-  apply le_antisymm (stageModulus_le_of_prime _ _ (by norm_num) (by norm_num))
+  apply le_antisymm (stageModulus_le_of_prime _ _ (by decide) (by norm_num))
   simpa using le_stageModulus (fun _ => 17) 3
 
 private theorem modulus_five : stageModulus (fun _ => 5) 2 = 5 := by
-  apply le_antisymm (stageModulus_le_of_prime _ _ (by norm_num) (by norm_num))
+  apply le_antisymm (stageModulus_le_of_prime _ _ (by decide) (by norm_num))
   simpa using le_stageModulus (fun _ => 5) 2
 
 -- The arithmetic side agrees with the nonintegral mathematical ratio ceil(5/4).

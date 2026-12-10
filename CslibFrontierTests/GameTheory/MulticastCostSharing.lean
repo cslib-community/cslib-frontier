@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
@@ -39,6 +40,8 @@ Checked examples and non-vacuity witnesses for
    - Injectivity of `pathBottomShare 3`, bottom-service characterization, and concrete `(4 : ℕ∞)`
      communication complexity lower bound.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.MulticastCostSharing
 
@@ -459,7 +462,7 @@ example :
   · rw [mem_pathMulticast_shMechanism_serviced_iff]
   · have h := le_ecomplexityFun_pathMulticast_shServiced (k := 3) (by omega)
     norm_num at h
-    exact h
+    simpa only [MulticastInstance.shMechanism_serviced] using h
 
 /-- Concrete disjoint vs. intersecting separation on `disjointnessMulticast 3 3`. -/
 example :

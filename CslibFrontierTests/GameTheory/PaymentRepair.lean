@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.GameTheory.Mechanism.PaymentRepair
 import CslibFrontier.GameTheory.Mechanism.SaksYu
 import Mathlib.Data.Fin.VecNotation
@@ -21,6 +24,8 @@ radius one. Its two-edge path gives the lower certificate, while payments `(-1, 
 The nine-type product has radius two even for arbitrary joint payments. A concrete allocation
 rule on the corresponding three valuation vectors exercises the existing mechanism interface.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.PaymentRepair
 

@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.Combinators
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Complexity
@@ -17,6 +20,8 @@ compared with a direct computation, and the per-seed theorem is instantiated at 
 `δ = 1`, which shows that its hypotheses are satisfiable.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.IJKWDecode
 
 open Cslib.Circuits.Boolean.DirectProduct Finset
@@ -28,17 +33,25 @@ private def notK (k : ℕ) (y : Fin k → Bool) : Fin k → Bool := fun j => !y 
 
 -- A trial with free position `1 ∉ {0}`: the tuple is `b₀ = (true, false)` on `{0}` and `x` at `1`.
 example : trialTuple {0} ![true, false] false ((1 : Fin 2), ![false, false]) = ![true, false] := by
-  decide
+  ext i
+  rw [trialTuple_eq]
+  fin_cases i <;> decide
 
 -- The perfect product accepts that trial, so the decoder outputs `not false = true`.
 example : dpDecode (notK 2) false {0} ![true, false] ![((1 : Fin 2), ![false, false])] false =
     true := by
-  decide
+  change dpDecode (notK 2) false {0} ![true, false]
+    (Fin.cons ((1 : Fin 2), ![false, false]) ![]) false = true
+  rw [dpDecode_cons, dpDecode_zero, accepts_eq]
+  simp [notK, trialTuple_eq]
 
 -- With no trial accepted (the only free position lies in `P`), the decoder outputs the default.
 example : dpDecode (notK 2) false {0, 1} ![true, false] ![((1 : Fin 2), ![false, false])] false =
     false := by
-  decide
+  change dpDecode (notK 2) false {0, 1} ![true, false]
+    (Fin.cons ((1 : Fin 2), ![false, false]) ![]) false = false
+  rw [dpDecode_cons, dpDecode_zero, accepts_eq]
+  simp
 
 /-! ### Counting trials -/
 
@@ -54,6 +67,7 @@ example : #{t : Trial Bool 2 | t.1 ∉ ({0} : Finset (Fin 2)) ∧
 
 example : #{t : Trial Bool 2 | t.1 ∉ ({0} : Finset (Fin 2)) ∧
       (trialTuple {0} ![true, false] true t) t.1 = true} = 4 := by
+  simp only [trialTuple_eq]
   decide
 
 /-! ### The per-seed theorem -/

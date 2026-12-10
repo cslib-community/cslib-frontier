@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCount
 import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCountRarity
 import CslibFrontier.Computability.LogSpaceDerandomization.HeavyCountTail
@@ -19,6 +22,8 @@ endpoint. The integrated examples use a separate event coordinate, correlated so
 masks, and nonzero signed fourth-moment errors. A noise counterexample records why the mean
 error must be independent of the environment after fixing the source and endpoint.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.HeavyCountRarity
 

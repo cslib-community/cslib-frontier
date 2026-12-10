@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
 import CslibFrontier.GameTheory.Congestion.PigouBound
 import Mathlib.Tactic.Linarith
@@ -24,6 +27,8 @@ Checked instances of the Pigou bound for nonatomic selfish routing:
   `pigouBound_le_ofReal_iff` hold for affine latencies: `4/3` bounds every game and no `β < 4/3`
   does.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.PigouBound
 

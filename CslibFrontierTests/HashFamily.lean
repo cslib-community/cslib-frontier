@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.DataStructure.HashFamily.Memory
 import CslibFrontier.Probability.BitString.LinearHash
 import CslibFrontier.Probability.BitString.SubsetSum
@@ -23,6 +26,8 @@ matrices and subset sums are Δ-universal; a constant family is not universal fo
 `1`; and the bounds are exact for a two-element family. Carter–Wegman polynomial evaluation is
 evaluated over `ZMod 5`, and multiply-shift on `4`-bit words, where its collision bound is attained.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.HashFamily
 
@@ -351,10 +356,10 @@ example {β : Type} (next : List (Sigma (HashFamily.Result (U := 2) (2 ^ 1))) ×
 
 /-- The operation list has at most two keys per epoch. -/
 theorem bounded : BoundedEpochKeys 2 ops := by
-  rw [BoundedEpochKeys]
+  rw [BoundedEpochKeys.eq_1]
   refine ⟨by decide, ?_⟩
-  change BoundedEpochKeys 2 [.eval 0, .eval 1]
-  rw [BoundedEpochKeys]
+  change BoundedEpochKeys 2 ([.eval 0, .eval 1] : List (HashFamily.Op 2))
+  rw [BoundedEpochKeys.eq_1]
   exact ⟨by decide, trivial⟩
 
 /-- The run from allocation meets the `kWiseSpec` contract on the operation list. -/

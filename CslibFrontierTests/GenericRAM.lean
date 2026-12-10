@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine, Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.GenericRAM.Algebraic
 import CslibFrontier.Computability.GenericRAM.Defs
 import CslibFrontier.Computability.GenericRAM.Signed
@@ -16,6 +19,8 @@ import Mathlib.Tactic.NormNum
 A nonnumeric instance exercises indirect memory and counted execution without a word width.
 A failed primitive test must fault rather than taking its false branch.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GenericRAM
 

@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.GenericRAM.Native.Nat
-public import CslibFrontier.Computability.WordRAM.Native
+import CslibFrontier.Computability.GenericRAM.Native.Nat
+import CslibFrontier.Computability.WordRAM.Native
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.VecNotation
 
@@ -19,7 +19,7 @@ Complete bundle nonvacuity, native computability without efficiency assumptions,
 composition and automation, and distinct fault paths in checked scalar/instruction semantics.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GenericRAMNative
 

@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Algorithms.Lean.GomoryHu.Construction
 import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
 import CslibFrontier.Algorithms.WordRAM.GomoryHu
@@ -17,6 +20,8 @@ every other pair, and the path `0 - 1 - 2 - 3` is a Gomory–Hu tree with sides 
 `{0, 1, 2}`. The star centred at `1` is a spanning tree that is not a Gomory–Hu tree, and the path
 is not a Gomory–Hu tree of a second graph with a heavy edge `02`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GomoryHu
 

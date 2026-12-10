@@ -118,7 +118,7 @@ theorem pdCode_threePlayerZeroSum_witness :
 
 end CslibFrontierTests.GameTheory.ThreePlayerZeroSum
 
-/-! ### Extreme point boundary witness (from `IrrationalNash`) -/
+/-! ### Extreme point boundary witness -/
 
 namespace CslibFrontierTests.GameTheory.IrrationalNash
 
@@ -171,7 +171,7 @@ theorem strictDominantGame_mem_extremePoints :
 
 end CslibFrontierTests.GameTheory.IrrationalNash
 
-/-! ### Matching pennies totally mixed Nash uniqueness (from `Semialgebraic`) -/
+/-! ### Matching pennies totally mixed Nash uniqueness -/
 
 namespace CslibFrontierTests.GameTheory.Semialgebraic
 

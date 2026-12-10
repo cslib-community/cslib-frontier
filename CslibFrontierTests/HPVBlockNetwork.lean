@@ -259,7 +259,7 @@ private def emitCoin : MultiTapePTM 0 Bool Unit where
 
 -- With two states, one work tape and blocks of two cells there are `3 * (2 ^ 2 * 3) = 36`
 -- control records. Letter `34` is the record of state `true`, both offsets `1` and output track
--- `accept` (compare `HPVExplicitBlockNetwork`), and letter `44` is the block holding `true` twice.
+-- `accept` (compare the explicit block network section above), and letter `44` holds `true` twice.
 example : decodeControlData (k := 1) finTwoEquiv.symm 2 34 =
     controlData (some true, (fun _ => 1 : Option (Fin 1) → ZMod 2), OutputSummary.accept) := by
   rw [show (34 : ℕ) = letterEquiv (k := 1) (b := 2) finTwoEquiv.symm

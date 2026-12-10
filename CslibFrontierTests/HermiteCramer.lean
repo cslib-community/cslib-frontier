@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Anton Kovsharov, Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Rational.Runtime.HermiteCramer
+meta import CslibFrontier.Computability.Circuit.Rational.Runtime.HermiteCramer
 import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 import Mathlib.Data.ZMod.Defs
 import Mathlib.Tactic.ComputeDegree
@@ -23,6 +27,8 @@ plain `ComputableInPolyTime` composition tests for:
   J = 3` scaled Taylor jets with `Ω = 6 > 1`, modular count recovery mod `2 ^ ℓ`, and `intBits`
   bit-length bounds).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.HermiteCramer
 
@@ -86,15 +92,18 @@ def testJetsSigned : List (List ℤ) :=
 
 /-- info: (-17, -17, 15, 1, -102, 19683, -2007666, 1, []) -/
 #guard_msgs in
-#eval (hermiteRecoverZero [1, 2] 3 6 testJetsPos,
-  hermiteRecoverZero [-1, 2] 3 6 testJetsSigned,
-  hermiteRecoverModPowTwo [1, 2] 3 5 6 testJetsPos,
-  detRows (hermiteRows [1, 2] 3),
-  detRows (cramerColZeroRows (hermiteRows [1, 2] 3) testJetsPos.flatten),
-  detRows (hermiteRows [-1, 2] 3),
-  detRows (cramerColZeroRows (hermiteRows [-1, 2] 3) testJetsSigned.flatten),
-  detRows (hermiteRows [1, 2] 0),
-  hermiteRows [] 3)
+#eval
+  let jetsPos : List (List ℤ) := [[-98, 7, 5], [-80, 39, 36]]
+  let jetsSigned : List (List ℤ) := [[-116, 39, -45], [-80, 39, 36]]
+  (hermiteRecoverZero [1, 2] 3 6 jetsPos,
+    hermiteRecoverZero [-1, 2] 3 6 jetsSigned,
+    hermiteRecoverModPowTwo [1, 2] 3 5 6 jetsPos,
+    detRows (hermiteRows [1, 2] 3),
+    detRows (cramerColZeroRows (hermiteRows [1, 2] 3) jetsPos.flatten),
+    detRows (hermiteRows [-1, 2] 3),
+    detRows (cramerColZeroRows (hermiteRows [-1, 2] 3) jetsSigned.flatten),
+    detRows (hermiteRows [1, 2] 0),
+    hermiteRows [] 3)
 
 example :
     hermiteRecoverZero [1, 2] 3 6 testJetsPos = -17 ∧
