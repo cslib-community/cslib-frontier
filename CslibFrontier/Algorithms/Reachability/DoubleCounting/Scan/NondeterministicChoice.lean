@@ -15,9 +15,9 @@ import CslibFrontier.Tactic.Space
 /-!
 # Nondeterministic stop or destination choice
 
-One choice at a destination boundary consumes the leading bit of
-`Cslib.DoubleCounting.Scan.Binary.destinations`. False stops. True reads one fixed-width
-vertex ID from the next nondeterministic bits, using the existing vertex reader's registers.
+One choice at a destination boundary consumes a leading continuation bit.
+False stops. True reads one fixed-width vertex ID from the next nondeterministic bits,
+using the existing vertex reader's registers.
 The query answer from the original input is ignored during this phase.
 
 ## Main results

@@ -60,7 +60,7 @@ example :
       decrypt 2 s (ct₁ + ct₂) = m₁ + m₂ ∧
       decrypt 2 s (mul 2 2 3 rlk ct₁ ct₂) = m₁ * m₂ := by
   intro s m₁ m₂ ct₁ ct₂ rlkA rlk
-  simp only [decrypt, ZMod.modulusSwitch, mul, tensorMul, tensorMulInt, roundScalePoly,
+  simp only [decrypt, ZMod.modulusSwitch, mul, BFV.tensorMul, tensorMulInt, roundScalePoly,
     ZMod.round_scale_eq_div (by decide : 0 < 32)]
   decide
 

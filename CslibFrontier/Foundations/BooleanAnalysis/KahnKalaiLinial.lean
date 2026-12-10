@@ -15,7 +15,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
-import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The Kahn–Kalai–Linial theorem and Talagrand's inequality
@@ -290,9 +290,7 @@ theorem exists_expect_sub_expect_sq_mul_log_card_div_le_influence [Nonempty ι]
     have hM : 144 / L ^ 2 * exp (-(L * log 9 / 4)) ≤ M :=
       (mul_le_mul hsq hpow (exp_pos _).le (by positivity)).trans (hj.trans hjM)
     have hkey := pow_three_le_mul_exp hL0.le
-    have hnL : n = exp L := (exp_log hn0).symm
-    have hsplit : exp (L - L * log 9 / 4) = n * exp (-(L * log 9 / 4)) := by
-      rw [hnL, ← exp_add]; ring_nf
+    have hsplit : exp (L - L * log 9 / 4) = n * exp (-(L * log 9 / 4)) := by real_log [L]
     rw [hsplit] at hkey
     -- `V L ≤ L = L³ / L² ≤ 576 n 9^{-L/4} / L² ≤ 4 n M`
     have : L ≤ 4 * n * (144 / L ^ 2 * exp (-(L * log 9 / 4))) := by
@@ -306,16 +304,11 @@ theorem exists_expect_sub_expect_sq_mul_log_card_div_le_influence [Nonempty ι]
 /-- `exp (-5 t) ≤ (9 / t²) 9^{-t}` for `t > 0`, since `log t ≤ t - 1` and `log 9 < 3`. -/
 private theorem exp_neg_five_mul_le_nine_div_sq_mul {t : ℝ} (ht : 0 < t) :
     exp (-(5 * t)) ≤ 9 / t ^ 2 * (1 / 9 : ℝ) ^ t := by
-  rw [← le_log_iff_exp_le (by positivity), log_mul (by positivity) (by positivity),
-    log_div (by norm_num) (by positivity), log_pow, log_rpow (by norm_num), one_div, log_inv]
-  have h9 : log 9 < 3 := by
-    have h3 := log_three_lt_d9
-    norm_num at h3
-    rw [show (9 : ℝ) = 3 ^ 2 by norm_num, log_pow]
-    cast_linarith
-  have h90 : 0 < log 9 := log_pos (by norm_num)
+  have h3 := log_three_lt_d9
+  have h9 : log 9 < 3 := by real_log
+  have h9t : t * log 9 ≤ 3 * t := by nlinarith
   have := log_le_sub_one_of_pos ht
-  cast_nlinarith
+  real_log
 
 /-- **A monotone function has a large degree-one coefficient** [O'Donnell][ODonnell2014],
 Exercise 9.33: a nonconstant monotone Boolean function read as signs `F` has a coordinate `i`
