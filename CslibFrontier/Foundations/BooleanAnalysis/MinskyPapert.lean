@@ -21,11 +21,11 @@ import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -646,17 +646,11 @@ theorem not_forall_isPTF_minskyPapertLang_of_littleO {D : ℕ → ℕ}
     exact (le_max_left N 1).trans (Nat.le_mul_of_pos_right m h4)
   have hlt_real := hN (m * (4 * m ^ 2)) hcube_ge
   have hrpow : ((m * (4 * m ^ 2) : ℕ) : ℝ) ^ ((1 : ℝ) / 3) ≤ 2 * (m : ℝ) := by
-    have hnonneg : (0 : ℝ) ≤ (m * (4 * m ^ 2) : ℕ) := Nat.cast_nonneg _
-    have h8 : ((m * (4 * m ^ 2) : ℕ) : ℝ) ≤ ((2 * (m : ℝ)) ^ (3 : ℕ)) := by
+    have hm0 : 0 < m := lt_of_lt_of_le Nat.zero_lt_one (le_max_right N 1)
+    have h8 : ((m * (4 * m ^ 2) : ℕ) : ℝ) ≤ (2 * (m : ℝ)) ^ (3 : ℕ) := by
       push_cast
-      have hm0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
       nlinarith [sq_nonneg (m : ℝ)]
-    calc ((m * (4 * m ^ 2) : ℕ) : ℝ) ^ ((1 : ℝ) / 3)
-        ≤ ((2 * (m : ℝ)) ^ (3 : ℕ)) ^ ((1 : ℝ) / 3) :=
-          Real.rpow_le_rpow hnonneg h8 (by norm_num)
-      _ = 2 * (m : ℝ) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-          norm_num
+    real_log [h8]
   have hDm_real : (D (m * (4 * m ^ 2)) : ℝ) < (m : ℝ) := by linarith
   have hDm : D (m * (4 * m ^ 2)) < m := by exact_mod_cast hDm_real
   exact not_forall_isPTF_minskyPapertLang ⟨m, hDm⟩

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordGame
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.Represents
 import CslibFrontier.Languages.Probabilistic.Norm
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
@@ -82,11 +83,19 @@ filters that agree on represented caches.
   `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.typedQuery`: native requests as typed queries.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.savedCoinAdversary`: the typed view of a
   coin-tape replay.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.hKeyEmb`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.cacheRep`: typed `H` requests and typed
+  random-oracle caches as words, shared with word-level bridges of other FO-style transforms.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.challengeWords`: the challenge words of the
+  saved-coin budget.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.savedCoinAdversary_fullQueryBounds`: the typed
   view makes polynomially many `G`, `H` and decapsulation queries.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.isPPTOn_challengeWords`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.mem_support_challengeWords`: the challenge words
+  are sampled in polynomial time and contain every honest challenge.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.WordPKE.IsEfficient.exists_typedAdversary`: the word games
   are the typed games, and the native reductions' IND-CPA advantages are the typed reductions'.
 
@@ -102,6 +111,8 @@ public section
 namespace Cslib.Crypto.Protocols.FujisakiOkamoto
 
 open Probability Turing.MultiTapeTM
+open Cslib.RandomOracle (Represents Represents.pure Represents.bind Represents.map_left
+  Represents.map_right Represents.congr_fun represents_zoomMemoize)
 open scoped NNReal
 
 namespace WordPKE
@@ -243,79 +254,6 @@ noncomputable def savedCoinAdversary {k : ℕ} {Control : Type}
         (encProd encUnary encBits (n, Encryption.encKEMChallenge (pk, List.ofFn key, ct.val)))
     else pure false
 
-/-! ### Represented executions -/
-
-section Represents
-
-variable {σ σ' α α' β β' : Type}
-
-/-- The typed stateful computation `x'` represents the word computation `x` under the state map
-`rep` and the reply map `f`: from every typed state, mapping the result and the final state of
-`x'` gives the run of `x` from the represented state. -/
-private def Represents (rep : σ' → σ) (f : α' → α) (x' : StateT σ' ProbComp α')
-    (x : StateT σ ProbComp α) : Prop :=
-  ∀ s, (ProbComp.eval (x'.run s)).map (fun p => (f p.1, rep p.2)) = ProbComp.eval (x.run (rep s))
-
-private theorem Represents.pure {rep : σ' → σ} {f : α' → α} (a : α') :
-    Represents rep f (pure a) (pure (f a)) := by
-  intro s
-  simp [ProbComp.eval_pure]
-
-private theorem Represents.bind {rep : σ' → σ} {f : α' → α} {g : β' → β}
-    {x' : StateT σ' ProbComp α'} {x : StateT σ ProbComp α}
-    {k' : α' → StateT σ' ProbComp β'} {k : α → StateT σ ProbComp β}
-    (hx : Represents rep f x' x) (hk : ∀ a, Represents rep g (k' a) (k (f a))) :
-    Represents rep g (x' >>= k') (x >>= k) := by
-  intro s
-  rw [StateT.run_bind, StateT.run_bind, ProbComp.eval_bind, ProbComp.eval_bind, PMF.map_bind,
-    ← hx s, PMF.bind_map]
-  exact congrArg (PMF.bind _) (funext fun p => hk p.1 p.2)
-
-private theorem Represents.map_left {rep : σ' → σ} {f : α' → α} {g : β' → α'}
-    {x' : StateT σ' ProbComp β'} {x : StateT σ ProbComp α}
-    (h : Represents rep (fun b => f (g b)) x' x) : Represents rep f (g <$> x') x := by
-  intro s
-  rw [StateT.run_map, ProbComp.eval_map, PMF.map_comp, ← h s]
-  rfl
-
-private theorem Represents.map_right {rep : σ' → σ} {f : α' → α} {g : α → β}
-    {x' : StateT σ' ProbComp α'} {x : StateT σ ProbComp α}
-    (h : Represents rep f x' x) : Represents rep (fun a => g (f a)) x' (g <$> x) := by
-  intro s
-  rw [StateT.run_map, ProbComp.eval_map, ← h s, PMF.map_comp]
-  rfl
-
-private theorem Represents.congr_fun {rep : σ' → σ} {f g : α' → α}
-    {x' : StateT σ' ProbComp α'} {x : StateT σ ProbComp α}
-    (h : Represents rep f x' x) (hfg : ∀ a, f a = g a) : Represents rep g x' x := by
-  have : f = g := funext hfg
-  exact this ▸ h
-
-/-- One lazy random-oracle call on related caches: a typed `memoize` call on a component cache
-represents the word call at the key's image, when the word sampler is the image of the typed
-one. -/
-private theorem represents_zoomMemoize {Key Key' V V' : Type} [DecidableEq Key]
-    [DecidableEq Key'] (rep : σ' → σ) (get' : σ' → List (Key × V))
-    (set' : σ' → List (Key × V) → σ') (get : σ → List (Key' × V'))
-    (set : σ → List (Key' × V') → σ) (keyMap : Key ↪ Key') (valueMap : V → V')
-    (hget : ∀ s, get (rep s) = (get' s).map fun e => (keyMap e.1, valueMap e.2))
-    (hset : ∀ s c, rep (set' s c) = set (rep s) (c.map fun e => (keyMap e.1, valueMap e.2)))
-    (d' : ProbComp V) (d : ProbComp V') (hd : (ProbComp.eval d').map valueMap = ProbComp.eval d)
-    (key : Key) :
-    Represents rep valueMap (RandomOracle.zoomStateT get' set' (memoize (fun _ => d') key))
-      (RandomOracle.zoomStateT get set (memoize (fun _ => d) (keyMap key))) := by
-  intro s
-  change (ProbComp.eval (RandomOracle.zoomStateT get' set' (memoize (fun _ => d') key) s)).map _ =
-    ProbComp.eval (RandomOracle.zoomStateT get set (memoize (fun _ => d) (keyMap key)) (rep s))
-  rw [RandomOracle.eval_zoomStateT_memoize, RandomOracle.eval_zoomStateT_memoize,
-    hget, ← memoize_map (m := PMF) keyMap valueMap (fun _ => ProbComp.eval d')
-      (fun _ => ProbComp.eval d) (fun _ => by rw [PMF.monad_map_eq_map, hd]) key (get' s),
-    PMF.monad_map_eq_map]
-  exact (PMF.map_map_eq_map _ fun _ => rfl).trans
-    (PMF.map_map_eq_map _ fun ⟨_, c⟩ => Prod.ext rfl (hset s c).symm).symm
-
-end Represents
-
 /-! ### Typed calls as word calls -/
 
 variable {P keyLen}
@@ -331,19 +269,17 @@ theorem toCiphertext_inj {n : ℕ} {c c' : List Bool} (h : c.length ≤ P.ctLen 
   refine ⟨fun heq => ?_, fun heq => heq ▸ rfl⟩
   rw [← toCiphertext_val h, ← toCiphertext_val h', heq]
 
-/-- Bit strings as words. -/
-private def ofFnEmb (k : ℕ) : BitString k ↪ List Bool := ⟨List.ofFn, List.ofFn_injective⟩
-
 /-- Typed `H` requests as word triples. -/
-private def hKeyEmb (P : WordPKE) (n : ℕ) :
+@[expose] def hKeyEmb (P : WordPKE) (n : ℕ) :
     Bool × BitString (P.msgLen n) × P.Ciphertext n ↪ Bool × List Bool × List Bool :=
-  (Function.Embedding.refl Bool).prodMap ((ofFnEmb _).prodMap (Function.Embedding.subtype _))
+  (Function.Embedding.refl Bool).prodMap
+    ((BitString.ofFnEmb _).prodMap (Function.Embedding.subtype _))
 
 /-- The typed random-oracle caches of the game at parameter `n` as word caches. -/
-private def cacheRep (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ)
+@[expose] def cacheRep (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ)
     (st : ROCache (BitString (P.msgLen n)) (BitString (P.coinLen n)) (P.Ciphertext n)
       (BitString (keyLen n))) : ROCache (List Bool) (List Bool) (List Bool) (List Bool) where
-  gCache := st.gCache.map fun e => (ofFnEmb _ e.1, List.ofFn e.2)
+  gCache := st.gCache.map fun e => (BitString.ofFnEmb _ e.1, List.ofFn e.2)
   hCache := st.hCache.map fun e => (hKeyEmb P n e.1, List.ofFn e.2)
 
 /-- The typed secret key of `FO-notbot` as a word secret key. -/
@@ -351,21 +287,17 @@ private def skRep (P : WordPKE) (n : ℕ) (dk : ImplicitSK (List Bool) (List Boo
     (BitString (P.msgLen n))) : ImplicitSK (List Bool) (List Bool) (List Bool) :=
   ⟨dk.sk, dk.pk, List.ofFn dk.fallback⟩
 
-/-- Uniform words are uniform bit strings read as words. -/
-private theorem uniformList_eq_map_ofFn (k : ℕ) :
-    BitString.uniformList k = (ProbComp.eval (ProbComp.uniform (BitString k))).map List.ofFn := by
-  rw [ProbComp.eval_uniform]
-  rfl
-
 private theorem represents_roHashG (n : ℕ) (m : BitString (P.msgLen n)) :
     Represents (cacheRep P keyLen n) List.ofFn
       (roHashG (CT := P.Ciphertext n) (K := BitString (keyLen n))
         (ProbComp.uniform (BitString (P.coinLen n))) m)
       (roHashG (CT := List Bool) (K := List Bool) (BitString.sampleList (P.coinLen n))
         (List.ofFn m)) :=
-  represents_zoomMemoize (cacheRep P keyLen n) ROCache.gCache (fun st c => { st with gCache := c })
-    ROCache.gCache (fun st c => { st with gCache := c }) (ofFnEmb _) List.ofFn (fun _ => rfl)
-    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, uniformList_eq_map_ofFn]) m
+  represents_zoomMemoize (instKey := instBEqOfDecidableEq) (instKey' := instBEqOfDecidableEq)
+    (cacheRep P keyLen n) ROCache.gCache (fun st c => { st with gCache := c }) ROCache.gCache
+    (fun st c => { st with gCache := c }) (BitString.ofFnEmb _) List.ofFn
+    (fun _ => rfl)
+    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn]) m
 
 private theorem represents_roHashH (n : ℕ) (x : Bool × BitString (P.msgLen n) × P.Ciphertext n) :
     Represents (cacheRep P keyLen n) List.ofFn
@@ -373,9 +305,10 @@ private theorem represents_roHashH (n : ℕ) (x : Bool × BitString (P.msgLen n)
         (ProbComp.uniform (BitString (keyLen n))) x)
       (roHashH (M := List Bool) (R := List Bool) (BitString.sampleList (keyLen n))
         (hKeyEmb P n x)) :=
-  represents_zoomMemoize (cacheRep P keyLen n) ROCache.hCache (fun st c => { st with hCache := c })
-    ROCache.hCache (fun st c => { st with hCache := c }) (hKeyEmb P n) List.ofFn (fun _ => rfl)
-    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, uniformList_eq_map_ofFn]) x
+  represents_zoomMemoize (instKey := instBEqOfDecidableEq) (instKey' := instBEqOfDecidableEq)
+    (cacheRep P keyLen n) ROCache.hCache (fun st c => { st with hCache := c }) ROCache.hCache
+    (fun st c => { st with hCache := c }) (hKeyEmb P n) List.ofFn (fun _ => rfl)
+    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn]) x
 
 private theorem roWordOracle_G (n : ℕ) (w : List Bool) :
     P.roWordOracle keyLen n (.G, w) =
@@ -698,7 +631,7 @@ private theorem represents_ccaWordOracle {n : ℕ}
 private def simRep (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ)
     (st : SimState (BitString (P.msgLen n)) (BitString (P.coinLen n)) (P.Ciphertext n)
       (BitString (keyLen n))) : SimState (List Bool) (List Bool) (List Bool) (List Bool) where
-  gCache := st.gCache.map fun e => (ofFnEmb _ e.1, List.ofFn e.2)
+  gCache := st.gCache.map fun e => (BitString.ofFnEmb _ e.1, List.ofFn e.2)
   hCache := st.hCache.map fun e => (hKeyEmb P n e.1, List.ofFn e.2)
   hqCache := st.hqCache.map fun e => (Function.Embedding.subtype _ e.1, List.ofFn e.2)
 
@@ -708,31 +641,34 @@ private theorem represents_simHashG (n : ℕ) (m : BitString (P.msgLen n)) :
         (ProbComp.uniform (BitString (P.coinLen n))) m)
       (simHashG (CT := List Bool) (K := List Bool) (BitString.sampleList (P.coinLen n))
         (List.ofFn m)) :=
-  represents_zoomMemoize (simRep P keyLen n) (fun st => st.gCache)
+  represents_zoomMemoize (instKey := instBEqOfDecidableEq) (instKey' := instBEqOfDecidableEq)
+    (simRep P keyLen n) (fun st => st.gCache)
     (fun st c => { st with gCache := c }) (fun st => st.gCache)
-    (fun st c => { st with gCache := c }) (ofFnEmb _) List.ofFn (fun _ => rfl)
-    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, uniformList_eq_map_ofFn]) m
+    (fun st c => { st with gCache := c }) (BitString.ofFnEmb _) List.ofFn (fun _ => rfl)
+    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn]) m
 
 private theorem represents_simHashHRaw (n : ℕ)
     (x : Bool × BitString (P.msgLen n) × P.Ciphertext n) :
     Represents (simRep P keyLen n) List.ofFn
       (simHashHRaw (R := BitString (P.coinLen n)) (ProbComp.uniform (BitString (keyLen n))) x)
       (simHashHRaw (R := List Bool) (BitString.sampleList (keyLen n)) (hKeyEmb P n x)) :=
-  represents_zoomMemoize (simRep P keyLen n) (fun st => st.hCache)
+  represents_zoomMemoize (instKey := instBEqOfDecidableEq) (instKey' := instBEqOfDecidableEq)
+    (simRep P keyLen n) (fun st => st.hCache)
     (fun st c => { st with hCache := c }) (fun st => st.hCache)
     (fun st c => { st with hCache := c }) (hKeyEmb P n) List.ofFn (fun _ => rfl)
-    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, uniformList_eq_map_ofFn]) x
+    (fun _ _ => rfl) _ _ (by rw [BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn]) x
 
 private theorem represents_simHashHq (n : ℕ) (c : P.Ciphertext n) :
     Represents (simRep P keyLen n) List.ofFn
       (simHashHq (M := BitString (P.msgLen n)) (R := BitString (P.coinLen n))
         (ProbComp.uniform (BitString (keyLen n))) c)
       (simHashHq (M := List Bool) (R := List Bool) (BitString.sampleList (keyLen n)) c.val) :=
-  represents_zoomMemoize (simRep P keyLen n) SimState.hqCache
+  represents_zoomMemoize (instKey := instBEqOfDecidableEq) (instKey' := instBEqOfDecidableEq)
+    (simRep P keyLen n) SimState.hqCache
     (fun st c' => { st with hqCache := c' }) SimState.hqCache
     (fun st c' => { st with hqCache := c' }) (Function.Embedding.subtype _) List.ofFn
     (fun _ => rfl) (fun _ _ => rfl) _ _
-    (by rw [BitString.eval_sampleList, uniformList_eq_map_ofFn]) c
+    (by rw [BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn]) c
 
 private theorem represents_simHashH {n : ℕ} (pk : List Bool)
     (hfit : ∀ m r, m.length = P.msgLen n → r.length = P.coinLen n →
@@ -829,7 +765,7 @@ private theorem simBotCheck_simRep {n : ℕ} {pk : List Bool}
   simp only [Scheme.simBotCheck, simRep, List.any_map]
   congr 1 with e : 1
   have hlook := @List.lookup_map_of_injective _ _ _ _ instBEqOfDecidableEq _ instBEqOfDecidableEq _
-    _ (ofFnEmb (P.msgLen n)).injective List.ofFn st.gCache e.1
+    _ (BitString.ofFnEmb (P.msgLen n)).injective List.ofFn st.gCache e.1
   simp only [Function.comp_apply, hlook]
   cases st.gCache.lookup e.1 with
   | none => rfl
@@ -871,7 +807,7 @@ private theorem run_runCoins_typedQuery {σ σ' : Type} (n : ℕ) (rep : σ' →
 uniform key of length `keyLen n` and an encryption of a uniform message, as the word
 `encKEMChallenge (pk, k, c)`. Every challenge of the word game and of the reduction's simulator
 lies in its support. -/
-private noncomputable def challengeWords (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ) :
+@[expose] noncomputable def challengeWords (P : WordPKE) (keyLen : ℕ → ℕ) (n : ℕ) :
     ProbComp (List Bool × Unit) := do
   let pk ← Prod.fst <$> P.keyGen n
   let m ← BitString.sampleList (P.msgLen n)
@@ -879,7 +815,7 @@ private noncomputable def challengeWords (P : WordPKE) (keyLen : ℕ → ℕ) (n
   let k ← BitString.sampleList (keyLen n)
   return (Encryption.encKEMChallenge (pk, k, c), ())
 
-private theorem isPPTOn_challengeWords (hP : P.IsEfficient)
+theorem isPPTOn_challengeWords (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsPPTOn encUnary (encProd encBits encUnit) (challengeWords P keyLen) := by
   have := hP.keyGen
@@ -888,7 +824,7 @@ private theorem isPPTOn_challengeWords (hP : P.IsEfficient)
   realize_ppt [challengeWords]
 
 /-- Every challenge word of the games is a challenge word of `challengeWords`. -/
-private theorem mem_support_challengeWords {n : ℕ} {pk sk : List Bool}
+theorem mem_support_challengeWords {n : ℕ} {pk sk : List Bool}
     (hkeys : (pk, sk) ∈ (ProbComp.eval (P.keyGen n)).support) (m : BitString (P.msgLen n))
     (r : BitString (P.coinLen n)) (k : BitString (keyLen n)) :
     (Encryption.encKEMChallenge (pk, List.ofFn k, P.encDet n pk (List.ofFn m) (List.ofFn r)),
@@ -997,7 +933,7 @@ private theorem eval_keyGenNotBot (n : ℕ) :
       (ProbComp.eval (P.finiteScheme keyLen n).keyGenNotBot).map
         fun x => (x.1, skRep P n x.2) := by
   simp only [keyGenNotBot, Scheme.keyGenNotBot, scheme, toExplicitCoin, finiteScheme, finitePKE,
-    BitString.eval_sampleList, uniformList_eq_map_ofFn, skRep, pmf_norm]
+    BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn, skRep, pmf_norm]
 
 private theorem eval_roHashG_nil {M R CT K : Type} [DecidableEq M] (d : ProbComp R) (m : M)
     (h : List ((Bool × M × CT) × K)) :
@@ -1025,7 +961,7 @@ private theorem eval_run_withRO_encaps {n : ℕ} {pk : List Bool}
             ⟨[(m, r)], [((false, m, (P.finitePKE n).encDet pk m r), k)]⟩) := by
   rw [withRO, ProbOracleComp.eval_run_interpret_eq_runWith]
   simp only [encaps, ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList,
-    uniformList_eq_map_ofFn, PMF.bind_map]
+    BitString.uniformList_eq_map_ofFn, PMF.bind_map]
   congr 1
   funext m
   have hG : ProbOracleComp.runWith
@@ -1034,8 +970,8 @@ private theorem eval_run_withRO_encaps {n : ℕ} {pk : List Bool}
         (List.ofFn r, { gCache := [(List.ofFn m, List.ofFn r)] }) := by
     simp only [queryG, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, roWordOracle_G,
       List.length_ofFn, ↓reduceIte]
-    rw [eval_roHashG_nil, BitString.eval_sampleList, uniformList_eq_map_ofFn, PMF.map_comp,
-      PMF.map_comp]
+    rw [eval_roHashG_nil, BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn,
+      PMF.map_comp, PMF.map_comp]
     congr 1
     funext r
     simp
@@ -1049,12 +985,12 @@ private theorem eval_run_withRO_encaps {n : ℕ} {pk : List Bool}
   simp only [queryH, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, roWordOracle_H,
     hx, ↓reduceIte, hQueryDecoder.decode_enc, ProbOracleComp.runWith_pure]
   change PMF.bind (PMF.map _ (ProbComp.eval (roHashH _ _ { gCache := _, hCache := [] }))) _ = _
-  rw [eval_roHashH_nil, BitString.eval_sampleList, uniformList_eq_map_ofFn, PMF.map_comp,
+  rw [eval_roHashH_nil, BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn, PMF.map_comp,
     PMF.map_comp, PMF.bind_map]
   congr 1
   funext k
   have hk : List.take (keyLen n) (List.ofFn k) = List.ofFn k := List.take_of_length_le (by simp)
-  simp [cacheRep, finitePKE, toCiphertext_val hc, hKeyEmb_apply, ofFnEmb, hk]
+  simp [cacheRep, finitePKE, toCiphertext_val hc, hKeyEmb_apply, BitString.ofFnEmb, hk]
 
 private theorem mem_support_finiteKeyGenNotBot {n : ℕ} {pk : List Bool}
     {dk : ImplicitSK (List Bool) (List Bool) (BitString (P.msgLen n))}
@@ -1104,7 +1040,7 @@ private theorem eval_romIndCcaExperimentWord_eq {n : ℕ} (hfit : P.CiphertextFi
   obtain ⟨sk, hkeys'⟩ := hkeys pk dk hx
   have hfit' := hfit n pk sk hkeys'
   rw [eval_run_withRO_encaps hfit']
-  simp only [BitString.eval_sampleList, uniformList_eq_map_ofFn,
+  simp only [BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn,
     ProbOracleComp.eval_run_interpret_eq_runWith, finiteScheme_pke, finiteScheme_sampleMsg,
     finiteScheme_sampleKey, finitePKE_sampleCoins, pmf_norm]
   have hite (x y : BitString (keyLen n)) :
@@ -1178,7 +1114,7 @@ private theorem lookup_simRep_isSome (n : ℕ)
       (BitString (keyLen n))) (m : BitString (P.msgLen n)) :
     ((simRep P keyLen n st).gCache.lookup (List.ofFn m)).isSome = (st.gCache.lookup m).isSome := by
   apply Bool.eq_iff_iff.mpr
-  simp [simRep, ofFnEmb, List.lookup_isSome_iff, List.ofFn_inj]
+  simp [simRep, BitString.ofFnEmb, List.lookup_isSome_iff, List.ofFn_inj]
 
 /-- **The reduction's game is the typed IND-CPA game** of the typed reduction of the saved-coin
 view, at a parameter where the adversary's saved coins replay it, for a word filter `test` and a
@@ -1209,7 +1145,7 @@ private theorem eval_gameOn_romFilterCpaReductionWord_eq {n : ℕ} (hfit : P.Cip
     simp [IsMessagePair]
   simp only [Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk, hvalid, Decoder.decode_enc,
     ↓reduceIte, encrypt, ExplicitCoinPKE.encrypt, simFilterWordHit, Scheme.simFilterHit,
-    BitString.eval_sampleList, uniformList_eq_map_ofFn, finiteScheme_sampleKey,
+    BitString.eval_sampleList, BitString.uniformList_eq_map_ofFn, finiteScheme_sampleKey,
     finiteScheme_sampleMsg, finitePKE_sampleCoins, ProbOracleComp.eval_run_interpret_eq_runWith,
     pmf_norm]
   have hsel (m₀ m₁ : BitString (P.msgLen n)) :

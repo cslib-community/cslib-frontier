@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
+public import CslibFrontier.Crypto.Computational.RLWE.Tensor
 
 /-!
 # BFV Homomorphic Multiplication, Unscaled Relinearization, and Automorphisms
@@ -17,15 +18,15 @@ Formalizes homomorphic multiplication, unscaled relinearization, and Galois auto
 key-switching for the Brakerski–Fan–Vercauteren (BFV) scale-invariant Ring-LWE FHE scheme over
 `Negacyclic (ZMod q) d`:
 
-1. **Quadratic ciphertexts and rounded integer tensor product** (`QuadCiphertext`, `roundScalePoly`,
+1. **Rounded integer tensor product** (`roundScalePoly`,
    `tensorMulInt`, `tensorMul`, `tensorNoiseBound`, `tensorMul_phase_and_noise_le`): lifts two
    `Ciphertext`s to `(-q/2, q/2]`, forms the integer tensor triple
    `(b₁ b₂, -(a₁ b₂ + a₂ b₁), a₁ a₂)`, rounds each component scaled by `t / q` via Mathlib's
    `round`, and proves the exact integer phase equation together with the closed-form
    Fan–Vercauteren `ℓ_∞` noise bound.
-2. **Unscaled relinearization and multiplication** (`IsKSK`, `relin`, `mul`,
-   `relin_phase_and_noise_le`, `mul_phase_and_noise_le`, `decrypt_mul`): applies
-   `Cslib.Crypto.RLWE.keySwitch` with an unscaled relinearization key for `s^2 → s` (no `t` factor
+2. **Unscaled relinearization and multiplication** (`mul`, `mul_phase_and_noise_le`,
+   `decrypt_mul`): applies the shared `Cslib.Crypto.RLWE.relin` to the rounded tensor with an
+   unscaled relinearization key for `s^2 → s` (no `t` factor
    on KSK errors, since BFV plaintexts sit in the MSBs `Δ • m`), adding at most
    `ℓ * d * (2^b - 1) * B_ksk` to the `ℓ_∞` noise.
 3. **Unscaled Galois automorphism key-switching** (`automorphKeySwitch_phase_and_noise_le`,
@@ -41,16 +42,13 @@ inspected for internal theorem or section locators.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.BFV.QuadCiphertext`, `Cslib.Crypto.RLWE.BFV.QuadCiphertext.map`,
-  `Cslib.Crypto.RLWE.BFV.QuadCiphertext.phase`: degree-2 ciphertext structure `(c0, c1, c2)`,
-  coefficientwise map, and quadratic phase `c0 + c1 * s + c2 * s ^ 2`.
 * `Cslib.Crypto.RLWE.BFV.roundScalePoly`, `Cslib.Crypto.RLWE.BFV.tensorMulInt`,
   `Cslib.Crypto.RLWE.BFV.tensorMul`: coefficientwise `round ((t : ℚ) / q * _)` scaling and BFV
   tensor multiplication.
 * `Cslib.Crypto.RLWE.BFV.tensorNoiseBound`: closed-form Fan–Vercauteren tensor-multiplication
   `ℓ_∞` noise bound.
-* `Cslib.Crypto.RLWE.BFV.IsKSK`, `Cslib.Crypto.RLWE.BFV.relin`, `Cslib.Crypto.RLWE.BFV.mul`:
-  unscaled BFV key-switching key predicate, relinearization, and full homomorphic multiplication.
+* `Cslib.Crypto.RLWE.BFV.mul`: full homomorphic multiplication (rounded tensor followed by the
+  shared `Cslib.Crypto.RLWE.relin`).
 
 ## Main results
 
@@ -62,8 +60,7 @@ inspected for internal theorem or section locators.
   `2 * ‖δ₀ + δ₁ s + δ₂ s^2‖_∞ ≤ q * (1 + d B_s + d^2 B_s^2)`.
 * `Cslib.Crypto.RLWE.BFV.tensorMul_phase_and_noise_le`: exact scaled integer tensor phase equation
   and closed-form rational `ℓ_∞` noise bound `tensorNoiseBound` for `tensorMul`.
-* `Cslib.Crypto.RLWE.BFV.relin_phase_and_noise_le`,
-  `Cslib.Crypto.RLWE.BFV.mul_phase_and_noise_le`, `Cslib.Crypto.RLWE.BFV.decrypt_mul`:
+* `Cslib.Crypto.RLWE.BFV.mul_phase_and_noise_le`, `Cslib.Crypto.RLWE.BFV.decrypt_mul`:
   relinearization and full multiplication phase, noise bound, and decryption correctness.
 * `Cslib.Crypto.RLWE.BFV.automorphKeySwitch_phase_and_noise_le`,
   `Cslib.Crypto.RLWE.BFV.decrypt_automorphKeySwitch`: unscaled Galois automorphism phase,
@@ -88,34 +85,6 @@ open Cslib Cslib.Crypto.RLWE
 open scoped Matrix
 
 /-! ### Quadratic Ciphertexts and Rounded Tensor Multiplication -/
-
-/-- A 3-component degree-2 BFV ciphertext `(c0, c1, c2)` over `Negacyclic R d` with quadratic phase
-`c0 + c1 * s + c2 * s ^ 2`. -/
-@[ext]
-structure QuadCiphertext (R : Type*) (d : ℕ) where
-  /-- Constant-degree component `c₀`. -/
-  c0 : Negacyclic R d
-  /-- Linear-degree component `c₁`. -/
-  c1 : Negacyclic R d
-  /-- Quadratic-degree component `c₂`. -/
-  c2 : Negacyclic R d
-
-namespace QuadCiphertext
-
-/-- Apply a ring homomorphism `f` componentwise to a degree-2 ciphertext. -/
-@[expose] def map {R S : Type*} [CommRing R] [CommRing S] {d : ℕ}
-    (f : Negacyclic R d →+* Negacyclic S d) (qct : QuadCiphertext R d) :
-    QuadCiphertext S d where
-  c0 := f qct.c0
-  c1 := f qct.c1
-  c2 := f qct.c2
-
-/-- Quadratic decryption phase `c0 + c1 * s + c2 * s ^ 2` under secret `s`. -/
-@[expose] def phase {R : Type*} [CommRing R] {d : ℕ} (s : Negacyclic R d)
-    (qct : QuadCiphertext R d) : Negacyclic R d :=
-  qct.c0 + qct.c1 * s + qct.c2 * s ^ 2
-
-end QuadCiphertext
 
 /-- Coefficientwise nearest-integer scaling `p ↦ round ((t : ℚ) / q * p)` on `Negacyclic ℤ d`,
 matching integer division `(2 * t * x + q) / (2 * q)` via `ZMod.round_scale_eq_div`. -/
@@ -454,40 +423,10 @@ theorem tensorMul_phase_and_noise_le {d t q B_s B₁ B₂ : ℕ} [NeZero t] [NeZ
 
 /-! ### Unscaled Relinearization, Multiplication, and Automorphism Key-Switching -/
 
-/-- Unscaled BFV key-switching key predicate: unlike BGV, BFV KSK errors carry no `t` factor
-(`(ksk.entries j).phase s = 2^(j * b) • s_in + castPoly (e_int j)`), because plaintexts sit in the
-MSBs (`Δ • m`) while noise sits in the LSBs. -/
-@[expose] def IsKSK {d q ℓ : ℕ} (b : ℕ) (s s_in : Negacyclic (ZMod q) d)
-    (ksk : KeySwitchKey d q ℓ) (e_int : Fin ℓ → Negacyclic ℤ d) : Prop :=
-  ∀ j : Fin ℓ, (ksk.entries j).phase s = (2 ^ (j.val * b) : ZMod q) • s_in + castPoly (e_int j)
-
-/-- BFV relinearization mapping a degree-2 ciphertext `(c0, c1, c2)` back to `Ciphertext d q` via
-`Cslib.Crypto.RLWE.keySwitch` using an unscaled relinearization key `rlk` for `s^2 → s`. -/
-@[expose] def relin {d q : ℕ} (b ℓ : ℕ) (rlk : KeySwitchKey d q ℓ)
-    (qct : QuadCiphertext (ZMod q) d) : Ciphertext d q :=
-  ⟨-qct.c1, qct.c0⟩ - keySwitch b ℓ rlk ⟨qct.c2, 0⟩
-
 /-- Full BFV homomorphic multiplication: `tensorMul` followed by `relin`. -/
 @[expose] def mul (t : ℕ) {d q : ℕ} (b ℓ : ℕ) (rlk : KeySwitchKey d q ℓ)
     (ct₁ ct₂ : Ciphertext d q) : Ciphertext d q :=
   relin b ℓ rlk (tensorMul t ct₁ ct₂)
-
-/-- Exact phase identity and sharp `ℓ_∞` noise bound `≤ ℓ * d * (2^b - 1) * B_ksk` for unscaled
-BFV relinearization via `Cslib.Crypto.RLWE.keySwitch`. -/
-theorem relin_phase_and_noise_le {d q : ℕ} [NeZero q] (b ℓ B_ksk : ℕ)
-    (hq : q ≤ 2 ^ (ℓ * b))
-    (s : Negacyclic (ZMod q) d) (rlk : KeySwitchKey d q ℓ)
-    (e_int : Fin ℓ → Negacyclic ℤ d) (hrlk : IsKSK b s (s ^ 2) rlk e_int)
-    (he : ∀ j i, |(e_int j).coeffs i| ≤ B_ksk) (qct : QuadCiphertext (ZMod q) d) :
-    let e_ks := polyDecomp b ℓ qct.c2 ⬝ᵥ e_int
-    (relin b ℓ rlk qct).phase s = qct.phase s + castPoly e_ks ∧
-      ∀ i : Fin d, |e_ks.coeffs i| ≤ (ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) := by
-  obtain ⟨hks_ph, hks_bd⟩ :=
-    phase_keySwitch_noise_le b ℓ B_ksk hq s (s ^ 2) rlk e_int hrlk he ⟨qct.c2, 0⟩
-  refine ⟨?_, fun i => by simpa only [Nat.cast_mul] using hks_bd i⟩
-  rw [relin, Ciphertext.phase_sub, hks_ph]
-  simp only [Ciphertext.phase, QuadCiphertext.phase]
-  ring
 
 /-- BFV multiplication + relinearization phase identity and closed-form noise bound: proves both
 the exact integer tensor equation `c.phase s = Δ • plainLift (m₁ * m₂) + v_tensor + q • k_prod`

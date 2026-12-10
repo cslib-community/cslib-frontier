@@ -78,7 +78,8 @@ private theorem realizesBounded_compDemoteReadGM :
     try rw [clientResult_readCompGMGenProg htop_lt] at *
     try rw [clientResult_readCompGMGenProg h0_lt] at *)
   all_goals try exact ⟨henv.compMetaEnv, by simp only [cpN_mk]; omega⟩
-  all_goals try {
+  all_goals try omega
+  all_goals {
     change Fits w _
     first
       | exact fits_const_of_offCompItems hfit_meta (by omega)
@@ -86,7 +87,6 @@ private theorem realizesBounded_compDemoteReadGM :
           (by stride_omega)
       | exact Fits.of_le henv.lt_pow_U (by stride_omega)
   }
-  all_goals omega
 
 private theorem realizesBounded_compDemoteReadItems :
     RealizesBounded .exact compDemoteReadItemsProg

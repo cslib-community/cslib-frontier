@@ -10,22 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 public import CslibFrontier.Logics.Propositional.CountingPrinciple
+public import CslibFrontier.Logics.Propositional.Frege.PHPSwitching
 public import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
-import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Finset.Sigma
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Option
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Finset.Prod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -37,18 +26,14 @@ unconditional exponential separation between bounded-depth `AC⁰`-Frege and ord
 `Frege` on the odd-set `MOD₂` Counting Principle `Count₂(2n + 1)`
 (`Cslib.Logic.PL.CNF.countTwo (2 * n + 1)`) [Ajtai1990], [BeameEtAl1996]:
 
-1. **Symmetric partial graph matchings and decision trees (`Cslib.Logic.PL.CountTwo`):**
-   - `PartialGraphMatching m`: partial fixed-point-free involutions on `Fin m`, with edge set
-     `edges`, free vertices `free`, edge count `size`, free-pair count `freePairs` on `2 * n + 1`
-     vertices (`free.card = 2 * freePairs + 1`), and extension family `extensions ρ ℓ`.
-   - `GraphMatchingTree m`: vertex-querying decision trees on partial graph matchings.
-   - **`Count₂` Switching Lemma (`exists_extension_canonTree_height_lt`):** Razborov's canonical
-     graph-matching decision tree `canonTree` and injective encoding/decoding over
-     `AuxStep r ℓ` (`card = 2 * r * (2 * ℓ + 1) ^ 2`), collapsing `< 2 ^ s` disjunctions of width
-     `≤ r` to height `< 2 * s` whenever `32 ≤ ℓ`, `2 * ℓ ≤ ρ₀.freePairs`, and
-     `128 * r * ℓ ^ 4 ≤ ρ₀.freePairs`.
+1. **`Count₂` Switching Lemma (`exists_extension_canonTree_height_lt`):**
+   - Instantiates the shared `PartialMatching` / `MatchingTree` / `canonTree` Razborov switching
+     engine (`CslibFrontier/Logics/Propositional/Frege/PHPSwitching.lean`) on the complete graph
+     `⊤ : SimpleGraph (Fin (2 * n + 1))` with free-neighbor degree bounds `d₁ = d₂ = 2 * ℓ` and
+     free-edge bound `M = ℓ * (2 * ℓ + 1)`, collapsing `< 2 ^ s` disjunctions of width `≤ r` to
+     height `< 2 * s` whenever `ℓ ≤ n - ρ₀.size` and `128 * r * ℓ ^ 4 ≤ n - ρ₀.size`.
 2. **Stretched-exponential bounded-depth `DMFrege` and `Frege` lower bounds:**
-   - Building a depth-`d` `GraphMatchingTree` `k`-evaluation bottom-up over the shared
+   - Building a depth-`d` `MatchingTree` `k`-evaluation bottom-up over the shared
      `Cslib.Logic.PL.Frege.TreeKEval` engine with stage budget `Frege.stageBound 256` proves
      `2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / 256) ≤ Frege.proofSize L` for every
      canonical `Frege.IsProof` refutation of `Count₂(2n + 1)` of alternation depth `≤ d` when
@@ -67,11 +52,6 @@ unconditional exponential separation between bounded-depth `AC⁰`-Frege and ord
 
 ## Main definitions
 
-* `Cslib.Logic.PL.CountTwo.PartialGraphMatching`,
-  `Cslib.Logic.PL.CountTwo.PartialGraphMatching.extensions`: partial graph matchings on `Fin m`
-  and their `ℓ`-free-pair extensions on `Fin (2 * n + 1)`.
-* `Cslib.Logic.PL.CountTwo.GraphMatchingTree`, `Cslib.Logic.PL.CountTwo.canonTree`: graph-matching
-  decision trees and canonical switching trees.
 * `Cslib.Logic.PL.CountTwo.DMFrege.countTwoHypotheses`: unbounded-fan-in De Morgan `Count₂`
   clauses.
 * `Cslib.Logic.PL.Frege.countTwoFregeSizeBound`: explicit polynomial symbol-size upper bound for
@@ -80,7 +60,7 @@ unconditional exponential separation between bounded-depth `AC⁰`-Frege and ord
 ## Main results
 
 * `Cslib.Logic.PL.CountTwo.exists_extension_canonTree_height_lt`: Ajtai / BIKPP `Count₂`
-  Switching Lemma.
+  Switching Lemma on `PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))`.
 * `Cslib.Logic.PL.CountTwo.DMFrege.two_pow_le_proofSize_of_countTwo_refutation`,
   `Cslib.Logic.PL.Frege.two_pow_le_symbolSize_of_countTwo_refutation`: unconditional
   `2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / 256)` lower bounds for bounded-depth `DMFrege` and Hilbert
@@ -103,2254 +83,152 @@ namespace Cslib.Logic.PL.CountTwo
 
 open Finset Cslib.Logic.PL Cslib.Logic.PL.PHP
 
-/-! ### Part 1: Partial fixed-point-free graph matchings -/
+/-! ### Part 1: Complete-graph `K_{2n+1}` instantiation and `Count₂` Switching Lemma -/
 
-/-- A partial fixed-point-free graph matching on `Fin m`: a symmetric partial involution with no
-fixed points. -/
-@[ext]
-structure PartialGraphMatching (m : ℕ) where
-  /-- Optional matched partner of each vertex. -/
-  toFun : Fin m → Option (Fin m)
-  /-- No vertex is matched to itself. -/
-  ne_self : ∀ {u v}, toFun u = some v → v ≠ u
-  /-- Matching is symmetric. -/
-  symm : ∀ {u v}, toFun u = some v → toFun v = some u
-
-namespace PartialGraphMatching
-
-variable {m n : ℕ}
-
-instance : DecidableEq (PartialGraphMatching m) :=
-  fun ρ σ => decidable_of_iff (ρ.toFun = σ.toFun)
-    ⟨fun h => PartialGraphMatching.ext h, congrArg toFun⟩
-
-instance : Fintype (PartialGraphMatching m) :=
-  Fintype.ofEquiv
-    {f : Fin m → Option (Fin m) //
-      (∀ u v, f u = some v → v ≠ u) ∧ (∀ u v, f u = some v → f v = some u)}
-    { toFun := fun ⟨f, hne, hsymm⟩ => ⟨f, fun h => hne _ _ h, fun h => hsymm _ _ h⟩
-      invFun := fun ρ => ⟨ρ.toFun, ⟨fun _ _ h => ρ.ne_self h, fun _ _ h => ρ.symm h⟩⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-
-/-- The empty partial graph matching. -/
-@[expose] def empty : PartialGraphMatching m where
-  toFun := fun _ => none
-  ne_self := fun h => by cases h
-  symm := fun h => by cases h
-
-@[simp] theorem empty_toFun (u : Fin m) : (empty : PartialGraphMatching m).toFun u = none := rfl
-
-/-- Matched vertices (domain). -/
-@[expose] def dom (ρ : PartialGraphMatching m) : Finset (Fin m) :=
-  Finset.univ.filter fun u => (ρ.toFun u).isSome
-
-/-- Unmatched (free) vertices. -/
-@[expose] def free (ρ : PartialGraphMatching m) : Finset (Fin m) :=
-  Finset.univ \ ρ.dom
-
-/-- Set of matched undirected edges `{e : CountEdge m | ρ.toFun e.fst = some e.snd}`. -/
-@[expose] def edges (ρ : PartialGraphMatching m) : Finset (CountEdge m) :=
-  Finset.univ.filter fun e => ρ.toFun e.fst = some e.snd
-
-/-- Number of matched undirected edges. -/
-@[expose] def size (ρ : PartialGraphMatching m) : ℕ :=
-  ρ.edges.card
-
-theorem mem_dom_iff {ρ : PartialGraphMatching m} {u : Fin m} :
-    u ∈ ρ.dom ↔ ∃ v, ρ.toFun u = some v := by
-  simp only [dom, mem_filter, mem_univ, true_and, Option.isSome_iff_exists]
-
-theorem mem_free_iff {ρ : PartialGraphMatching m} {u : Fin m} :
-    u ∈ ρ.free ↔ ρ.toFun u = none := by
-  simp only [free, mem_sdiff, mem_univ, true_and, mem_dom_iff, not_exists,
-    Option.eq_none_iff_forall_ne_some]
-
-theorem mem_edges_iff {ρ : PartialGraphMatching m} {e : CountEdge m} :
-    e ∈ ρ.edges ↔ ρ.toFun e.fst = some e.snd := by
-  simp only [edges, mem_filter, mem_univ, true_and]
-
-@[local simp] private theorem edges_empty : (empty : PartialGraphMatching m).edges = ∅ := by
-  ext e; simp [mem_edges_iff]
-
-@[simp] theorem size_empty : (empty : PartialGraphMatching m).size = 0 := by
-  simp [size]
-
-private theorem edges_endpoints_disjoint {ρ : PartialGraphMatching m} {e₁ e₂ : CountEdge m}
-    (h1 : ρ.toFun e₁.val.1 = some e₁.val.2) (h2 : ρ.toFun e₂.val.1 = some e₂.val.2)
-    (hne : e₁ ≠ e₂) :
-    e₁.val.1 ≠ e₂.val.1 ∧ e₁.val.1 ≠ e₂.val.2 ∧ e₁.val.2 ≠ e₂.val.1 ∧ e₁.val.2 ≠ e₂.val.2 :=
-  ⟨fun h => hne (Subtype.ext (Prod.ext h (Option.some.inj ((h ▸ h1).symm.trans h2)))),
-   fun h => by
-     have h12 : e₁.val.2 = e₂.val.1 := Option.some.inj ((h ▸ h1).symm.trans (ρ.symm h2))
-     exact absurd (h ▸ h12 ▸ e₁.property) (not_lt.mpr e₂.property.le),
-   fun h => by
-     have h12 : e₁.val.1 = e₂.val.2 := Option.some.inj ((h ▸ ρ.symm h1).symm.trans h2)
-     exact absurd (h ▸ h12 ▸ e₂.property) (not_lt.mpr e₁.property.le),
-   fun h => hne (Subtype.ext
-     (Prod.ext (Option.some.inj ((h ▸ ρ.symm h1).symm.trans (ρ.symm h2))) h))⟩
-
-/-- The matched vertices partition into the disjoint 2-element endpoint sets of `ρ.edges`, so
-`ρ.dom.card = 2 * ρ.size`. -/
-private theorem card_dom_eq_two_mul_size (ρ : PartialGraphMatching m) :
-    ρ.dom.card = 2 * ρ.size := by
-  have hunion : ρ.dom = ρ.edges.biUnion fun e => {e.val.1, e.val.2} := by
-    ext u
-    simp only [mem_dom_iff, mem_biUnion, mem_edges_iff, mem_insert, mem_singleton]
-    constructor
-    · rintro ⟨v, huv⟩
-      rcases lt_or_gt_of_ne (ρ.ne_self huv).symm with hlt | hgt
-      · exact ⟨⟨(u, v), hlt⟩, huv, Or.inl rfl⟩
-      · exact ⟨⟨(v, u), hgt⟩, ρ.symm huv, Or.inr rfl⟩
-    · rintro ⟨e, he, rfl | rfl⟩
-      · exact ⟨e.val.2, he⟩
-      · exact ⟨e.val.1, ρ.symm he⟩
-  have hdisj : Set.PairwiseDisjoint (ρ.edges : Set (CountEdge m))
-      fun e => ({e.val.1, e.val.2} : Finset (Fin m)) := by
-    intro e₁ he₁ e₂ he₂ hne
-    obtain ⟨h11, h12, h21, h22⟩ :=
-      edges_endpoints_disjoint (mem_edges_iff.mp he₁) (mem_edges_iff.mp he₂) hne
-    change Disjoint ({e₁.val.1, e₁.val.2} : Finset (Fin m)) {e₂.val.1, e₂.val.2}
-    rw [Finset.disjoint_left]
-    intro x hx1 hx2
-    simp only [mem_insert, mem_singleton] at hx1 hx2
-    rcases hx1 with rfl | rfl <;> rcases hx2 with h | h
-    · exact h11 h
-    · exact h12 h
-    · exact h21 h
-    · exact h22 h
-  rw [hunion, Finset.card_biUnion hdisj]
-  have h2 : ∑ e ∈ ρ.edges, ({e.val.1, e.val.2} : Finset (Fin m)).card = ∑ _e ∈ ρ.edges, 2 :=
-    Finset.sum_congr rfl fun e _ => Finset.card_pair e.property.ne
-  rw [h2, Finset.sum_const_nat (fun _ _ => rfl), mul_comm, size]
-
-private theorem card_free_add_two_mul_size (ρ : PartialGraphMatching m) :
-    ρ.free.card + 2 * ρ.size = m := by
-  have h := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ ρ.dom)
-  rw [Finset.card_univ, Fintype.card_fin, card_dom_eq_two_mul_size] at h
-  exact h
-
-/-- Number of remaining free vertex pairs on `2 * n + 1` vertices
-(`free.card = 2 * freePairs + 1`). -/
-@[expose] def freePairs (ρ : PartialGraphMatching (2 * n + 1)) : ℕ :=
-  n - ρ.size
-
-private theorem size_le_of_odd (ρ : PartialGraphMatching (2 * n + 1)) : ρ.size ≤ n := by
-  have := ρ.card_free_add_two_mul_size
+private theorem card_free_and_size_le {n : ℕ}
+    (ρ : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))) :
+    ρ.free.card = 2 * (n - ρ.size) + 1 ∧ ρ.size ≤ n := by
+  have h := ρ.card_free_add_two_mul_size
+  rw [Fintype.card_fin] at h
   omega
 
-private theorem freePairs_add_size (ρ : PartialGraphMatching (2 * n + 1)) :
-    ρ.freePairs + ρ.size = n := by
-  have := ρ.size_le_of_odd
-  dsimp only [freePairs]; omega
-
-private theorem card_free_eq_two_mul_freePairs_add_one (ρ : PartialGraphMatching (2 * n + 1)) :
-    ρ.free.card = 2 * ρ.freePairs + 1 := by
-  have h1 := ρ.card_free_add_two_mul_size
-  have h2 := ρ.freePairs_add_size
-  omega
-
-@[simp] theorem freePairs_empty : (empty : PartialGraphMatching (2 * n + 1)).freePairs = n := by
-  simp [freePairs]
-
-/-- Insert an undirected matched edge between two distinct free vertices `u ≠ v`. -/
-@[expose] def insertEdge (ρ : PartialGraphMatching m) (u v : Fin m) (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) : PartialGraphMatching m where
-  toFun := fun w => if w = u then some v else if w = v then some u else ρ.toFun w
-  ne_self := fun {a b} h => by
-    split_ifs at h with h1 h2
-    · subst h1; injection h with hb; subst hb; exact huv.symm
-    · subst h2; injection h with hb; subst hb; exact huv
-    · exact ρ.ne_self h
-  symm := fun {a b} h => by
-    split_ifs at h with h1 h2
-    · subst h1; injection h with hb; subst hb
-      simp only [huv.symm, ↓reduceIte]
-    · subst h2; injection h with hb; subst hb
-      simp only [↓reduceIte]
-    · have hb1 : b ≠ u := fun hEq => by subst hEq; have := ρ.symm h; rw [hu] at this; cases this
-      have hb2 : b ≠ v := fun hEq => by subst hEq; have := ρ.symm h; rw [hv] at this; cases this
-      simp only [hb1, hb2, ↓reduceIte]
-      exact ρ.symm h
-
-@[simp] theorem insertEdge_toFun_left (ρ : PartialGraphMatching m) {u v : Fin m} (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (ρ.insertEdge u v huv hu hv).toFun u = some v := by
-  simp [insertEdge]
-
-@[simp] theorem insertEdge_toFun_right (ρ : PartialGraphMatching m) {u v : Fin m} (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (ρ.insertEdge u v huv hu hv).toFun v = some u := by
-  simp [insertEdge, huv.symm]
-
-private theorem insertEdge_toFun_ne (ρ : PartialGraphMatching m) {u v w : Fin m} (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) (hwu : w ≠ u) (hwv : w ≠ v) :
-    (ρ.insertEdge u v huv hu hv).toFun w = ρ.toFun w := by
-  simp [insertEdge, hwu, hwv]
-
-private theorem edges_insertEdge (ρ : PartialGraphMatching m) {u v : Fin m} (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (ρ.insertEdge u v huv hu hv).edges = insert (countEdgeOfNe u v huv) ρ.edges := by
-  ext e
-  simp only [mem_edges_iff, mem_insert]
-  constructor
-  · intro he
-    by_cases h1 : e.fst = u
-    · rw [h1, insertEdge_toFun_left] at he
-      injection he with h2
-      left; symm; exact (countEdgeOfNe_eq_edge_iff huv e).mpr (Or.inl ⟨h1.symm, h2⟩)
-    · by_cases h2 : e.fst = v
-      · rw [h2, insertEdge_toFun_right] at he
-        injection he with h3
-        left; symm; exact (countEdgeOfNe_eq_edge_iff huv e).mpr (Or.inr ⟨h3, h2.symm⟩)
-      · rw [insertEdge_toFun_ne ρ huv hu hv h1 h2] at he
-        exact Or.inr he
-  · rintro (rfl | he)
-    · unfold countEdgeOfNe
-      split_ifs with hlt
-      · exact insertEdge_toFun_left ρ huv hu hv
-      · exact insertEdge_toFun_right ρ huv hu hv
-    · have h1 : e.fst ≠ u := fun hEq => by rw [hEq, hu] at he; cases he
-      have h2 : e.fst ≠ v := fun hEq => by rw [hEq, hv] at he; cases he
-      rw [insertEdge_toFun_ne ρ huv hu hv h1 h2]
-      exact he
-
-theorem size_insertEdge (ρ : PartialGraphMatching m) {u v : Fin m} (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (ρ.insertEdge u v huv hu hv).size = ρ.size + 1 := by
-  have hnot : countEdgeOfNe u v huv ∉ ρ.edges := by
-    rw [mem_edges_iff]; unfold countEdgeOfNe
-    split_ifs <;> simp [hu, hv]
-  rw [size, edges_insertEdge, Finset.card_insert_of_notMem hnot, size]
-
-theorem freePairs_insertEdge (ρ : PartialGraphMatching (2 * n + 1)) {u v : Fin (2 * n + 1)}
-    (huv : u ≠ v) (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (ρ.insertEdge u v huv hu hv).freePairs = ρ.freePairs - 1 := by
-  simp only [freePairs, size_insertEdge]
-  omega
-
-/-- Erase the edge incident to vertex `u` (if any). -/
-@[expose] def eraseEdge (ρ : PartialGraphMatching m) (u : Fin m) : PartialGraphMatching m where
-  toFun := fun w =>
-    match ρ.toFun u with
-    | none => ρ.toFun w
-    | some v => if w = u ∨ w = v then none else ρ.toFun w
-  ne_self := fun {a b} h => by
-    cases hu : ρ.toFun u with
-    | none => rw [hu] at h; dsimp only at h; exact ρ.ne_self h
-    | some v =>
-      rw [hu] at h; dsimp only at h
-      split_ifs at h
-      exact ρ.ne_self h
-  symm := fun {a b} h => by
-    cases hu : ρ.toFun u with
-    | none => rw [hu] at h; dsimp only at h ⊢; exact ρ.symm h
-    | some v =>
-      rw [hu] at h; dsimp only at h ⊢
-      split_ifs at h with ha
-      have hbu : b ≠ u := fun hEq => by
-        subst hEq
-        have := Option.some.inj ((ρ.symm h).symm.trans hu)
-        exact ha (Or.inr this)
-      have hbv : b ≠ v := fun hEq => by
-        subst hEq
-        have := Option.some.inj ((ρ.symm h).symm.trans (ρ.symm hu))
-        exact ha (Or.inl this)
-      simp only [hbu, hbv, or_self, ↓reduceIte]
-      exact ρ.symm h
-
-@[local simp] private theorem eraseEdge_toFun_self (ρ : PartialGraphMatching m) (u : Fin m) :
-    (ρ.eraseEdge u).toFun u = none := by
-  dsimp only [eraseEdge]
-  cases hu : ρ.toFun u with
-  | none => rfl
-  | some v => simp
-
-private theorem eraseEdge_toFun_partner (ρ : PartialGraphMatching m) {u v : Fin m}
-    (h : ρ.toFun u = some v) : (ρ.eraseEdge u).toFun v = none := by
-  simp [eraseEdge, h]
-
-private theorem eraseEdge_toFun_ne (ρ : PartialGraphMatching m) {u v w : Fin m}
-    (h : ρ.toFun u = some v) (hwu : w ≠ u) (hwv : w ≠ v) :
-    (ρ.eraseEdge u).toFun w = ρ.toFun w := by
-  simp [eraseEdge, h, hwu, hwv]
-
-private theorem eraseEdge_toFun_of_none (ρ : PartialGraphMatching m) {u : Fin m}
-    (h : ρ.toFun u = none) : ρ.eraseEdge u = ρ := by
-  ext w; simp [eraseEdge, h]
-
-private theorem insertEdge_eraseEdge (ρ : PartialGraphMatching m) {u v : Fin m}
-    (h : ρ.toFun u = some v) :
-    (ρ.eraseEdge u).insertEdge u v (ρ.ne_self h).symm (eraseEdge_toFun_self ρ u)
-      (eraseEdge_toFun_partner ρ h) = ρ := by
-  ext w
-  by_cases hwu : w = u
-  · subst hwu; simp [insertEdge, h]
-  · by_cases hwv : w = v
-    · subst hwv; simp [insertEdge, (ρ.ne_self h), ρ.symm h]
-    · rw [insertEdge_toFun_ne _ _ _ _ hwu hwv, eraseEdge_toFun_ne ρ h hwu hwv]
-
-theorem eraseEdge_insertEdge (ρ : PartialGraphMatching m) {u v : Fin m} (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (ρ.insertEdge u v huv hu hv).eraseEdge u = ρ := by
-  ext w
-  by_cases hwu : w = u
-  · subst hwu; rw [eraseEdge_toFun_self, hu]
-  · by_cases hwv : w = v
-    · subst hwv; rw [eraseEdge_toFun_partner _ (insertEdge_toFun_left ρ huv hu hv), hv]
-    · rw [eraseEdge_toFun_ne _ (insertEdge_toFun_left ρ huv hu hv) hwu hwv,
-        insertEdge_toFun_ne ρ huv hu hv hwu hwv]
-
-/-- Extension order: `σ` extends `ρ` if every edge matched in `ρ` is matched identically in `σ`. -/
-@[expose] def Extends (σ ρ : PartialGraphMatching m) : Prop :=
-  ∀ u v, ρ.toFun u = some v → σ.toFun u = some v
-
-instance (σ ρ : PartialGraphMatching m) : Decidable (σ.Extends ρ) :=
-  inferInstanceAs (Decidable (∀ u v, ρ.toFun u = some v → σ.toFun u = some v))
-
-theorem Extends.refl (ρ : PartialGraphMatching m) : ρ.Extends ρ := fun _ _ h => h
-
-theorem Extends.trans {a b c : PartialGraphMatching m} (h1 : a.Extends b) (h2 : b.Extends c) :
-    a.Extends c := fun u v h => h1 u v (h2 u v h)
-
-theorem extends_insertEdge {ρ : PartialGraphMatching m} {u v : Fin m} (huv : u ≠ v)
-    (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (ρ.insertEdge u v huv hu hv).Extends ρ := fun w z hw => by
-  have hwu : w ≠ u := fun hEq => by subst hEq; rw [hu] at hw; cases hw
-  have hwv : w ≠ v := fun hEq => by subst hEq; rw [hv] at hw; cases hw
-  rw [insertEdge_toFun_ne ρ huv hu hv hwu hwv]; exact hw
-
-private theorem Extends.edges_subset {σ ρ : PartialGraphMatching m} (h : σ.Extends ρ) :
-    ρ.edges ⊆ σ.edges := fun _ he => mem_edges_iff.mpr (h _ _ (mem_edges_iff.mp he))
-
-private theorem Extends.free_subset {σ ρ : PartialGraphMatching m} (h : σ.Extends ρ) :
-    σ.free ⊆ ρ.free := fun u hu => by
-  rw [mem_free_iff] at hu ⊢
-  cases hρ : ρ.toFun u with
-  | none => rfl
-  | some v => have := h u v hρ; rw [hu] at this; cases this
-
-private theorem Extends.toFun_eq_none {σ ρ : PartialGraphMatching m} (h : σ.Extends ρ)
-    {u : Fin m} (hu : σ.toFun u = none) : ρ.toFun u = none :=
-  mem_free_iff.mp (h.free_subset (mem_free_iff.mpr hu))
-
-private theorem Extends.toFun_eq_none_of_ne {π ρ : PartialGraphMatching m} (hExt : π.Extends ρ)
-    {u v : Fin m} (hπ : π.toFun u = some v) (hρ : ρ.toFun u ≠ some v) : ρ.toFun u = none := by
-  cases h : ρ.toFun u with
-  | none => rfl
-  | some w => exact absurd (Option.some.inj ((hExt u w h).symm.trans hπ) ▸ h) hρ
-
-private theorem Extends.freePairs_le {σ ρ : PartialGraphMatching (2 * n + 1)} (h : σ.Extends ρ) :
-    σ.freePairs ≤ ρ.freePairs := by
-  have := Finset.card_le_card h.edges_subset
-  dsimp only [freePairs, size] at *
-  omega
-
-private theorem Extends.eraseEdge_of_none {σ ρ : PartialGraphMatching m} (h : σ.Extends ρ)
-    {u : Fin m}
-    (hu : ρ.toFun u = none) : (σ.eraseEdge u).Extends ρ := by
-  intro w z hw
-  cases hσu : σ.toFun u with
-  | none => rw [eraseEdge_toFun_of_none σ hσu]; exact h w z hw
-  | some v =>
-    have hwu : w ≠ u := fun hEq => by subst hEq; rw [hu] at hw; cases hw
-    have hwv : w ≠ v := fun hEq => by
-      have h1 : σ.toFun v = some z := hEq ▸ h w z hw
-      have h2 : z = u := Option.some.inj (h1.symm.trans (σ.symm hσu))
-      subst h2
-      have hContra := ρ.symm hw
-      rw [hu] at hContra
-      cases hContra
-    rw [eraseEdge_toFun_ne σ hσu hwu hwv]
-    exact h w z hw
-
-private theorem Extends.of_insertEdge_eq {σ ρ : PartialGraphMatching m} (h : σ.Extends ρ)
-    {u v : Fin m}
-    (huv : u ≠ v) (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) (hσ : σ.toFun u = some v) :
-    σ.Extends (ρ.insertEdge u v huv hu hv) := by
-  intro w z hw
-  by_cases hwu : w = u
-  · subst hwu; rw [insertEdge_toFun_left] at hw; injection hw with hEq; subst hEq; exact hσ
-  · by_cases hwv : w = v
-    · subst hwv
-      rw [insertEdge_toFun_right] at hw
-      injection hw with hEq
-      subst hEq
-      exact σ.symm hσ
-    · rw [insertEdge_toFun_ne ρ huv hu hv hwu hwv] at hw; exact h w z hw
-
-private theorem Extends.insertEdge_mono {σ ρ : PartialGraphMatching m} (h : σ.Extends ρ)
-    {u v : Fin m}
-    (huv : u ≠ v) (huσ : σ.toFun u = none) (hvσ : σ.toFun v = none)
-    (huρ : ρ.toFun u = none) (hvρ : ρ.toFun v = none) :
-    (σ.insertEdge u v huv huσ hvσ).Extends (ρ.insertEdge u v huv huρ hvρ) :=
-  (extends_insertEdge huv huσ hvσ |>.trans h).of_insertEdge_eq huv huρ hvρ
-    (insertEdge_toFun_left σ huv huσ hvσ)
-
-/-- Pairwise consistency of two partial graph matchings: no vertex is matched to two different
-partners. -/
-@[expose] def Consistent (ρ π : PartialGraphMatching m) : Prop :=
-  ∀ u v w, ρ.toFun u = some v → π.toFun u = some w → v = w
-
-instance (ρ π : PartialGraphMatching m) : Decidable (ρ.Consistent π) :=
-  inferInstanceAs (Decidable (∀ u v w, ρ.toFun u = some v → π.toFun u = some w → v = w))
-
-private theorem Consistent.of_extends {τ ρ π : PartialGraphMatching m}
-    (h1 : τ.Extends ρ) (h2 : τ.Extends π) : ρ.Consistent π := fun u v w hρ hπ =>
-  Option.some.inj ((h1 u v hρ).symm.trans (h2 u w hπ))
-
-private theorem Consistent.symm {ρ π : PartialGraphMatching m} (h : ρ.Consistent π) :
-    π.Consistent ρ :=
-  fun u v w hπ hρ => (h u w v hρ hπ).symm
-
-private theorem Consistent.toFun_partner_none {ρ π : PartialGraphMatching m}
-    (hcons : ρ.Consistent π) {u v : Fin m} (hπ : π.toFun u = some v) (hu : ρ.toFun u = none) :
-    ρ.toFun v = none := by
-  cases h : ρ.toFun v with
-  | none => rfl
-  | some w =>
-    have hContra := ρ.symm (hcons v w u h (π.symm hπ) ▸ h)
-    rw [hu] at hContra
-    cases hContra
-
-/-- Relative matching `π \ ρ`: keeps edges of `π` whose endpoints are both unmatched in `ρ`. -/
-private def diffMatching (π ρ : PartialGraphMatching m) : PartialGraphMatching m where
-  toFun := fun u =>
-    match π.toFun u with
-    | some v => if ρ.toFun u = none ∧ ρ.toFun v = none then some v else none
-    | none => none
-  ne_self := fun {u v} h => by
-    cases hπ : π.toFun u with
-    | none => rw [hπ] at h; dsimp only at h; cases h
-    | some w =>
-      rw [hπ] at h; dsimp only at h
-      split_ifs at h
-      injection h with hv; subst hv; exact π.ne_self hπ
-  symm := fun {u v} h => by
-    cases hπ : π.toFun u with
-    | none => rw [hπ] at h; dsimp only at h; cases h
-    | some w =>
-      rw [hπ] at h; dsimp only at h ⊢
-      split_ifs at h with hfree
-      injection h with hv; subst hv
-      rw [π.symm hπ]
-      simp [hfree.1, hfree.2]
-
-private theorem diffMatching_toFun_eq_some_iff {π ρ : PartialGraphMatching m} {u v : Fin m} :
-    (diffMatching π ρ).toFun u = some v ↔
-      π.toFun u = some v ∧ ρ.toFun u = none ∧ ρ.toFun v = none := by
-  dsimp only [diffMatching]
-  cases hπ : π.toFun u with
-  | none => simp
-  | some w =>
-    dsimp only
-    split_ifs with hfree
-    · exact ⟨fun h => ⟨h, Option.some.inj h ▸ hfree⟩, fun ⟨h, _⟩ => h⟩
-    · exact ⟨(fun h => by cases h),
-        fun ⟨h, h1, h2⟩ => absurd ⟨h1, (Option.some.inj h).symm ▸ h2⟩ hfree⟩
-
-private theorem size_diffMatching_le {k : ℕ} {π ρ : PartialGraphMatching m}
-    (hExt : π.Extends ρ) (hsz : π.size ≤ ρ.size + k) : (diffMatching π ρ).size ≤ k := by
-  have hedg : (diffMatching π ρ).edges = π.edges \ ρ.edges := by
-    ext e
-    simp only [mem_edges_iff, mem_sdiff, diffMatching_toFun_eq_some_iff]
-    refine ⟨fun ⟨hπ, hu, _⟩ => ⟨hπ, fun hρ => by rw [hu] at hρ; cases hρ⟩, fun ⟨hπ, hρ⟩ => ?_⟩
-    have hu : ρ.toFun e.val.1 = none := hExt.toFun_eq_none_of_ne hπ hρ
-    exact ⟨hπ, hu, (Consistent.of_extends hExt (.refl π)).toFun_partner_none hπ hu⟩
-  rw [size, hedg, Finset.card_sdiff, Finset.inter_eq_left.mpr hExt.edges_subset]
-  unfold size at hsz
-  omega
-
-private theorem extends_of_extends_diffMatching {σ π ρ : PartialGraphMatching m}
-    (hσρ : σ.Extends ρ) (hπρ : π.Extends ρ) (hδ : σ.Extends (diffMatching π ρ)) :
-    σ.Extends π := by
-  intro u v hπ
-  cases hρu : ρ.toFun u with
-  | some w => exact hσρ u v (Option.some.inj ((hπρ u w hρu).symm.trans hπ) ▸ hρu)
-  | none =>
-    exact hδ u v (diffMatching_toFun_eq_some_iff.mpr
-      ⟨hπ, hρu, (Consistent.of_extends hπρ (.refl π)).toFun_partner_none hπ hρu⟩)
-
-private theorem extends_diffMatching_of_extends {σ π ρ : PartialGraphMatching m}
-    (hσπ : σ.Extends π) :
-    σ.Extends (diffMatching π ρ) := fun _ _ hδ =>
-  hσπ _ _ (diffMatching_toFun_eq_some_iff.mp hδ).1
-
-/-! ### Extension counting for `Count₂(2n + 1)` -/
-
-/-- Extensions of `ρ` on `2 * n + 1` vertices leaving `ℓ` free pairs (`2 * ℓ + 1` free vertices). -/
-@[expose] def extensions (ρ : PartialGraphMatching (2 * n + 1)) (ℓ : ℕ) :
-    Finset (PartialGraphMatching (2 * n + 1)) :=
-  Finset.univ.filter fun τ => τ.Extends ρ ∧ τ.freePairs = ℓ
-
-theorem mem_extensions_iff {ρ τ : PartialGraphMatching (2 * n + 1)} {ℓ : ℕ} :
-    τ ∈ ρ.extensions ℓ ↔ τ.Extends ρ ∧ τ.freePairs = ℓ := by
-  simp only [extensions, mem_filter, mem_univ, true_and]
-
-private theorem card_free_edges (S : Finset (Fin m)) :
-    2 * (Finset.univ.filter fun e : CountEdge m => e.val.1 ∈ S ∧ e.val.2 ∈ S).card =
-      S.card * (S.card - 1) := by
-  set E := Finset.univ.filter fun e : CountEdge m => e.val.1 ∈ S ∧ e.val.2 ∈ S
-  set P := (S ×ˢ S).filter fun p => p.1 ≠ p.2
-  have hP : P.card = S.card * (S.card - 1) := by
-    have hdiag : ((S ×ˢ S).filter fun p => p.1 = p.2).card = S.card := by
-      refine Finset.card_bij (fun p _ => p.1) (fun p hp => (mem_product.mp (mem_filter.mp hp).1).1)
-        (fun p₁ hp₁ p₂ hp₂ h => Prod.ext h
-          ((mem_filter.mp hp₁).2.symm.trans (h.trans (mem_filter.mp hp₂).2)))
-        (fun x hx => ⟨(x, x), mem_filter.mpr ⟨mem_product.mpr ⟨hx, hx⟩, rfl⟩, rfl⟩)
-    change ((S ×ˢ S).filter fun p => ¬p.1 = p.2).card = S.card * (S.card - 1)
-    rw [Finset.card_filter_not, Finset.card_product, hdiag, Nat.mul_sub_left_distrib, mul_one]
-  rw [← hP]
-  have hbij : (E ×ˢ (Finset.univ : Finset Bool)).card = P.card := by
-    refine Finset.card_bij
-      (fun (q : CountEdge m × Bool) _ => if q.2 then (q.1.val.1, q.1.val.2) else (q.1.val.2,
-          q.1.val.1))
-      ?_ ?_ ?_
-    · rintro ⟨e, b⟩ hq
-      have he := (mem_filter.mp (mem_product.mp hq).1).2
-      cases b <;> simp [P, he.1, he.2, e.property.ne, e.property.ne.symm]
-    · rintro ⟨e₁, b₁⟩ _ ⟨e₂, b₂⟩ _ hEq
-      cases b₁ <;> cases b₂ <;> dsimp only at hEq
-      · injection hEq with ha hb
-        exact Prod.ext (Subtype.ext (Prod.ext hb ha)) rfl
-      · injection hEq with ha hb
-        exact absurd (ha ▸ hb ▸ e₂.property) (not_lt.mpr e₁.property.le)
-      · injection hEq with ha hb
-        exact absurd (ha ▸ hb ▸ e₂.property) (not_lt.mpr e₁.property.le)
-      · injection hEq with ha hb
-        exact Prod.ext (Subtype.ext (Prod.ext ha hb)) rfl
-    · rintro ⟨u, v⟩ hp
-      obtain ⟨huvS, huv⟩ := mem_filter.mp hp
-      obtain ⟨huS, hvS⟩ := mem_product.mp huvS
-      rcases lt_or_gt_of_ne huv with hlt | hgt
-      · refine ⟨(⟨(u, v), hlt⟩, true),
-          mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ _, huS, hvS⟩, mem_univ _⟩, rfl⟩
-      · refine ⟨(⟨(v, u), hgt⟩, false),
-          mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ _, hvS, huS⟩, mem_univ _⟩, rfl⟩
-  rw [Finset.card_product, Finset.card_univ, Fintype.card_bool, mul_comm] at hbij
-  exact hbij
-
-/-- **Exact one-step extension counting identity for `Count₂(2n + 1)`**: if `ρ` has
-`r = ρ.freePairs` free pairs and `1 ≤ ℓ ≤ r`, then
-`#(extensions ρ (ℓ - 1)) * (r - ℓ + 1) = #(extensions ρ ℓ) * (ℓ * (2 * ℓ + 1))`. -/
-private theorem card_extensions_sub_one_mul {ρ : PartialGraphMatching (2 * n + 1)} {ℓ : ℕ}
-    (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ ρ.freePairs) :
-    (ρ.extensions (ℓ - 1)).card * (ρ.freePairs - ℓ + 1) =
-      (ρ.extensions ℓ).card * (ℓ * (2 * ℓ + 1)) := by
-  set lhsSet := (ρ.extensions (ℓ - 1)).sigma fun τ' => τ'.edges \ ρ.edges
-  set rhsSet := (ρ.extensions ℓ).sigma fun τ =>
-    Finset.univ.filter fun e : CountEdge (2 * n + 1) => e.val.1 ∈ τ.free ∧ e.val.2 ∈ τ.free
-  have hlhs : lhsSet.card = (ρ.extensions (ℓ - 1)).card * (ρ.freePairs - ℓ + 1) := by
-    rw [Finset.card_sigma]
-    have hcongr : ∑ τ' ∈ ρ.extensions (ℓ - 1), (τ'.edges \ ρ.edges).card =
-        ∑ _τ' ∈ ρ.extensions (ℓ - 1), (ρ.freePairs - ℓ + 1) := by
-      refine Finset.sum_congr rfl fun τ' hτ' => ?_
-      obtain ⟨hExt, hfp⟩ := mem_extensions_iff.mp hτ'
-      rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hExt.edges_subset]
-      have h1' := τ'.freePairs_add_size
-      have h2' := ρ.freePairs_add_size
-      dsimp only [size] at h1' h2'
-      omega
-    rw [hcongr, Finset.sum_const_nat (fun _ _ => rfl)]
-  have hrhs : rhsSet.card = (ρ.extensions ℓ).card * (ℓ * (2 * ℓ + 1)) := by
-    rw [Finset.card_sigma]
-    have hcongr : ∑ τ ∈ ρ.extensions ℓ,
-        (Finset.univ.filter fun e : CountEdge (2 * n + 1) =>
-            e.val.1 ∈ τ.free ∧ e.val.2 ∈ τ.free).card =
-        ∑ _τ ∈ ρ.extensions ℓ, (ℓ * (2 * ℓ + 1)) := by
-      refine Finset.sum_congr rfl fun τ hτ => ?_
-      have hfp := (mem_extensions_iff.mp hτ).2
-      have hcard := card_free_edges τ.free
-      rw [τ.card_free_eq_two_mul_freePairs_add_one, hfp] at hcard
-      have hmul : (2 * ℓ + 1) * (2 * ℓ + 1 - 1) = 2 * (ℓ * (2 * ℓ + 1)) := by
-        have : 2 * ℓ + 1 - 1 = 2 * ℓ := by omega
-        rw [this]; ring
-      omega
-    rw [hcongr, Finset.sum_const_nat (fun _ _ => rfl)]
-  rw [← hlhs, ← hrhs]
-  symm
-  refine Finset.card_bij
-    (fun p hp =>
-      let τ := p.1; let e := p.2
-      have hfe := (mem_filter.mp (mem_sigma.mp hp).2).2
-      ⟨τ.insertEdge e.val.1 e.val.2 e.property.ne (mem_free_iff.mp hfe.1) (mem_free_iff.mp hfe.2),
-          e⟩)
-    ?_ ?_ ?_
-  · rintro ⟨τ, e⟩ hp
-    obtain ⟨hτ, he⟩ := mem_sigma.mp hp
-    obtain ⟨hExt, hfp⟩ := mem_extensions_iff.mp hτ
-    obtain ⟨hu, hv⟩ := (mem_filter.mp he).2
-    have hu' := mem_free_iff.mp hu
-    have hv' := mem_free_iff.mp hv
-    refine mem_sigma.mpr
-      ⟨mem_extensions_iff.mpr ⟨(extends_insertEdge e.property.ne hu' hv').trans hExt, ?_⟩,
-        mem_sdiff.mpr ⟨?_, ?_⟩⟩
-    · rw [freePairs_insertEdge, hfp]
-    · rw [edges_insertEdge, countEdgeOfNe_edge]; exact mem_insert_self ..
-    · intro hρe
-      have := hExt _ _ (mem_edges_iff.mp hρe)
-      rw [hu'] at this; cases this
-  · rintro ⟨τ₁, e₁⟩ hp₁ ⟨τ₂, e₂⟩ hp₂ hEq
-    simp only [Sigma.mk.injEq] at hEq
-    obtain ⟨hτEq, heEq⟩ := hEq
-    have heEq' : e₁ = e₂ := eq_of_heq heEq
-    subst heEq'
-    have h1' := (mem_filter.mp (mem_sigma.mp hp₁).2).2
-    have h2' := (mem_filter.mp (mem_sigma.mp hp₂).2).2
-    have hEr := congrArg (fun σ => σ.eraseEdge e₁.val.1) hτEq
-    rw [eraseEdge_insertEdge, eraseEdge_insertEdge] at hEr
-    subst hEr; rfl
-  · rintro ⟨τ', e⟩ hp'
-    obtain ⟨hτ', he⟩ := mem_sigma.mp hp'
-    obtain ⟨hExt, hfp⟩ := mem_extensions_iff.mp hτ'
-    obtain ⟨heτ', heρ⟩ := mem_sdiff.mp he
-    have heFun : τ'.toFun e.val.1 = some e.val.2 := mem_edges_iff.mp heτ'
-    have hρu : ρ.toFun e.val.1 = none :=
-      hExt.toFun_eq_none_of_ne heFun (fun h => heρ (mem_edges_iff.mpr h))
-    have hfpE : (τ'.eraseEdge e.val.1).freePairs = ℓ := by
-      have hins := insertEdge_eraseEdge τ' heFun
-      have hsz : τ'.size = (τ'.eraseEdge e.val.1).size + 1 := by
-        conv_lhs => rw [← hins]
-        exact size_insertEdge _ _ _ _
-      have h1' := τ'.freePairs_add_size
-      have h2' := (τ'.eraseEdge e.val.1).freePairs_add_size
-      rw [hfp, hsz] at h1'
-      omega
-    refine ⟨⟨τ'.eraseEdge e.val.1, e⟩, mem_sigma.mpr ⟨mem_extensions_iff.mpr
-      ⟨hExt.eraseEdge_of_none hρu, hfpE⟩, mem_filter.mpr ⟨mem_univ _,
-        mem_free_iff.mpr (eraseEdge_toFun_self τ' e.val.1),
-        mem_free_iff.mpr (eraseEdge_toFun_partner τ' heFun)⟩⟩, ?_⟩
-    simp only [Sigma.mk.injEq, heq_eq_eq, and_true]
-    exact insertEdge_eraseEdge τ' heFun
-
-/-- `s`-step extension ratio bound for `Count₂(2n + 1)`. -/
-private theorem card_extensions_sub_mul_pow_le {ρ : PartialGraphMatching (2 * n + 1)} {ℓ s : ℕ}
-    (hs : s ≤ ℓ) (hℓ : ℓ ≤ ρ.freePairs) :
-    (ρ.extensions (ℓ - s)).card * (ρ.freePairs - ℓ + 1) ^ s ≤
-      (ρ.extensions ℓ).card * (ℓ * (2 * ℓ + 1)) ^ s := by
-  induction s with
-  | zero => simp
-  | succ s ih =>
-    have hstep := card_extensions_sub_one_mul (ρ := ρ) (ℓ := ℓ - s) (by omega) (by omega)
-    have hsub : ℓ - s - 1 = ℓ - (s + 1) := by omega
-    rw [hsub] at hstep
-    have h1 : ρ.freePairs - ℓ + 1 ≤ ρ.freePairs - (ℓ - s) + 1 := by omega
-    have h2 : (ℓ - s) * (2 * (ℓ - s) + 1) ≤ ℓ * (2 * ℓ + 1) :=
-      Nat.mul_le_mul (Nat.sub_le ℓ s) (by omega)
-    calc (ρ.extensions (ℓ - (s + 1))).card * (ρ.freePairs - ℓ + 1) ^ (s + 1)
-        = (ρ.extensions (ℓ - (s + 1))).card * (ρ.freePairs - ℓ + 1) *
-            (ρ.freePairs - ℓ + 1) ^ s := by rw [pow_succ']; ring
-      _ ≤ (ρ.extensions (ℓ - (s + 1))).card * (ρ.freePairs - (ℓ - s) + 1) *
-            (ρ.freePairs - ℓ + 1) ^ s :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h1)
-      _ = (ρ.extensions (ℓ - s)).card * ((ℓ - s) * (2 * (ℓ - s) + 1)) *
-            (ρ.freePairs - ℓ + 1) ^ s := by rw [hstep]
-      _ = (ρ.extensions (ℓ - s)).card * (ρ.freePairs - ℓ + 1) ^ s *
-            ((ℓ - s) * (2 * (ℓ - s) + 1)) := by ring
-      _ ≤ (ρ.extensions ℓ).card * (ℓ * (2 * ℓ + 1)) ^ s * (ℓ * (2 * ℓ + 1)) :=
-          Nat.mul_le_mul (ih (by omega)) h2
-      _ = (ρ.extensions ℓ).card * (ℓ * (2 * ℓ + 1)) ^ (s + 1) := by rw [pow_succ]; ring
-
-private theorem exists_free_ne (ρ : PartialGraphMatching (2 * n + 1))
-    (hfp : 1 ≤ ρ.freePairs) (v : Fin (2 * n + 1)) :
-    ∃ u, v ≠ u ∧ ρ.toFun u = none := by
+private theorem exists_free_ne {n : ℕ}
+    {ρ : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))}
+    (hsz : ρ.size < n) (v : Fin (2 * n + 1)) :
+    ∃ u, (⊤ : SimpleGraph (Fin (2 * n + 1))).Adj v u ∧ ρ.toFun u = none := by
   have hcard : 3 ≤ ρ.free.card := by
-    have := ρ.card_free_eq_two_mul_freePairs_add_one
+    have := (card_free_and_size_le ρ).1
     omega
-  have hpos : 0 < (ρ.free.erase v).card :=
-    Nat.lt_of_lt_of_le (by omega) (Finset.pred_card_le_card_erase (s := ρ.free) (a := v))
+  have hpos : 0 < (ρ.free.erase v).card := by
+    have := Finset.pred_card_le_card_erase (s := ρ.free) (a := v)
+    omega
   obtain ⟨u, hu⟩ := Finset.card_pos.mp hpos
-  exact ⟨u, (Finset.mem_erase.mp hu).1.symm, mem_free_iff.mp (Finset.mem_erase.mp hu).2⟩
+  obtain ⟨hne, hmem⟩ := Finset.mem_erase.mp hu
+  exact ⟨u, hne.symm, PartialMatching.mem_free_iff.mp hmem⟩
 
-/-- Nonemptiness of `ρ.extensions ℓ` whenever `ℓ ≤ ρ.freePairs`. -/
-private theorem extensions_nonempty (ρ : PartialGraphMatching (2 * n + 1)) {ℓ : ℕ}
-    (hℓ : ℓ ≤ ρ.freePairs) : (ρ.extensions ℓ).Nonempty := by
-  induction hd : ρ.freePairs - ℓ generalizing ρ with
-  | zero => exact ⟨ρ, mem_extensions_iff.mpr ⟨.refl ρ, by omega⟩⟩
-  | succ k ih =>
-    have hpos : 0 < ρ.free.card := by
-      have := ρ.card_free_eq_two_mul_freePairs_add_one
-      omega
-    obtain ⟨u, hu⟩ := Finset.card_pos.mp hpos
-    obtain ⟨v, huv, hv'⟩ := ρ.exists_free_ne (by omega) u
-    let ρ' := ρ.insertEdge u v huv (mem_free_iff.mp hu) hv'
-    have hfp' : ρ'.freePairs = ρ.freePairs - 1 := freePairs_insertEdge ..
-    obtain ⟨τ, hτ⟩ := ih ρ' (by omega) (by omega)
-    obtain ⟨hExt, hfpτ⟩ := mem_extensions_iff.mp hτ
-    exact ⟨τ, mem_extensions_iff.mpr
-      ⟨hExt.trans (extends_insertEdge huv (mem_free_iff.mp hu) hv'), hfpτ⟩⟩
+private theorem card_freeNeighbors_top_le {n ℓ : ℕ}
+    {ρ : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))}
+    (hfree : ρ.free.card = 2 * ℓ + 1) {v : Fin (2 * n + 1)} (hv : ρ.toFun v = none) :
+    (ρ.freeNeighbors v).card ≤ 2 * ℓ := by
+  have hsub : ρ.freeNeighbors v ⊆ ρ.free.erase v := fun u hu => by
+    obtain ⟨hadj, hnone⟩ := PartialMatching.mem_freeNeighbors_iff.mp hu
+    exact Finset.mem_erase.mpr ⟨hadj.ne', PartialMatching.mem_free_iff.mpr hnone⟩
+  simpa [Finset.card_erase_of_mem (PartialMatching.mem_free_iff.mpr hv), hfree] using
+    Finset.card_le_card hsub
 
-end PartialGraphMatching
+private theorem card_freeEdges_top {n ℓ : ℕ}
+    {ρ : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))}
+    (hfree : ρ.free.card = 2 * ℓ + 1) :
+    ρ.freeEdges.card = ℓ * (2 * ℓ + 1) := by
+  have hsplit : ρ.free.offDiag = ρ.freeEdges ∪ ρ.freeEdges.image Prod.swap := by
+    ext ⟨u, v⟩
+    simp only [mem_offDiag, mem_union, mem_image, Prod.exists, Prod.swap_prod_mk,
+      PartialMatching.mem_free_iff, PartialMatching.mem_freeEdges_iff, SimpleGraph.top_adj]
+    grind
+  have hdisj : Disjoint ρ.freeEdges (ρ.freeEdges.image Prod.swap) := by
+    rw [Finset.disjoint_left]
+    rintro ⟨u, v⟩ h₁ h₂
+    simp only [mem_image, Prod.exists, Prod.swap_prod_mk,
+      PartialMatching.mem_freeEdges_iff] at h₁ h₂
+    grind
+  have hcard := congrArg Finset.card hsplit
+  rw [Finset.offDiag_card, Finset.card_union_of_disjoint hdisj,
+    Finset.card_image_of_injective _ Prod.swap_injective, hfree] at hcard
+  have hmul : 2 * (ℓ * (2 * ℓ + 1)) + (2 * ℓ + 1) = (2 * ℓ + 1) * (2 * ℓ + 1) := by ring
+  omega
 
-/-! ### Part 2: Graph-matching decision trees (`GraphMatchingTree`) -/
-
-/-- A vertex-querying matching decision tree on `Fin m`: internal nodes query the matched partner
-of vertex `v`. -/
-inductive GraphMatchingTree (m : ℕ) where
-  /-- Leaf carrying a Boolean truth value. -/
-  | leaf (b : Bool)
-  | /-- Query vertex `v`, branching on all possible partners `u : Fin m`. -/
-    queryVertex (v : Fin m) (branch : Fin m → GraphMatchingTree m)
-
-namespace GraphMatchingTree
-
-variable {m n : ℕ}
-
-/-- Height (maximum query depth) of a graph-matching decision tree. -/
-@[expose] def height : GraphMatchingTree m → ℕ
-  | .leaf _ => 0
-  | .queryVertex _ f => 1 + Finset.univ.sup fun u => (f u).height
-
-@[simp] theorem height_leaf (b : Bool) : (leaf b : GraphMatchingTree m).height = 0 := rfl
-
-private theorem height_branch_le {v : Fin m} {f : Fin m → GraphMatchingTree m} (u : Fin m) :
-    (f u).height + 1 ≤ (queryVertex v f).height := by
-  rw [height, Nat.add_comm ((f u).height) 1]
-  exact Nat.add_le_add_left (Finset.le_sup (f := fun k => (f k).height) (mem_univ u)) 1
-
-/-- Negate every leaf value of a graph-matching decision tree. -/
-@[expose] def neg : GraphMatchingTree m → GraphMatchingTree m
-  | .leaf b => .leaf (!b)
-  | .queryVertex v f => .queryVertex v fun u => (f u).neg
-
-@[simp] theorem height_neg (T : GraphMatchingTree m) : T.neg.height = T.height := by
-  induction T with
-  | leaf _ => rfl
-  | queryVertex _ f ih =>
-    simp only [neg, height]
-    congr 1
-    exact Finset.sup_congr rfl fun u _ => ih u
-
-@[simp] theorem neg_neg (T : GraphMatchingTree m) : T.neg.neg = T := by
-  induction T with
-  | leaf b => simp [neg]
-  | queryVertex v f ih => simp [neg, funext ih]
-
-/-- All leaves `(π, b)` reached by evaluating `T` starting from partial graph matching `ρ`. -/
-@[expose] def leaves (ρ : PartialGraphMatching m) :
-    GraphMatchingTree m → List (PartialGraphMatching m × Bool)
-  | .leaf b => [(ρ, b)]
-  | .queryVertex v f =>
-    match hv : ρ.toFun v with
-    | some u => leaves ρ (f u)
-    | none =>
-      (List.finRange m).flatMap fun u =>
-        if h : v ≠ u ∧ ρ.toFun u = none then
-          leaves (ρ.insertEdge v u h.1 hv h.2) (f u)
-        else []
-
-@[simp] theorem leaves_leaf (ρ : PartialGraphMatching m) (b : Bool) :
-    leaves ρ (.leaf b) = [(ρ, b)] := rfl
-
-theorem leaves_queryVertex_matched {ρ : PartialGraphMatching m} {v u : Fin m}
-    {f : Fin m → GraphMatchingTree m} (h : ρ.toFun v = some u) :
-    leaves ρ (.queryVertex v f) = leaves ρ (f u) := by
-  conv_lhs => rw [leaves]
-  split
-  · rename_i u' hu'; rw [h] at hu'; injection hu' with hEq; subst hEq; rfl
-  · rename_i hnone; rw [h] at hnone; cases hnone
-
-theorem leaves_queryVertex_free {ρ : PartialGraphMatching m} {v : Fin m}
-    {f : Fin m → GraphMatchingTree m} (hv : ρ.toFun v = none) :
-    leaves ρ (.queryVertex v f) =
-      (List.finRange m).flatMap fun u =>
-        if h : v ≠ u ∧ ρ.toFun u = none then
-          leaves (ρ.insertEdge v u h.1 hv h.2) (f u)
-        else [] := by
-  conv_lhs => rw [leaves]
-  split
-  · rename_i u hu; rw [hv] at hu; cases hu
-  · rfl
-
-private theorem mem_leaves_queryVertex_free_iff {ρ π : PartialGraphMatching m} {v : Fin m}
-    {f : Fin m → GraphMatchingTree m} {b : Bool} (hv : ρ.toFun v = none) :
-    (π, b) ∈ leaves ρ (.queryVertex v f) ↔
-      ∃ u, ∃ h : v ≠ u ∧ ρ.toFun u = none,
-        (π, b) ∈ leaves (ρ.insertEdge v u h.1 hv h.2) (f u) := by
-  rw [leaves_queryVertex_free hv, List.mem_flatMap]
-  constructor
-  · rintro ⟨u, -, hu⟩
-    split_ifs at hu with h
-    · exact ⟨u, h, hu⟩
-    · cases hu
-  · rintro ⟨u, h, hu⟩
-    exact ⟨u, List.mem_finRange u, by simp [h, hu]⟩
-
-theorem leaves_neg (ρ : PartialGraphMatching m) (T : GraphMatchingTree m) :
-    leaves ρ T.neg = (leaves ρ T).map fun p => (p.1, !p.2) := by
-  induction T generalizing ρ with
-  | leaf b => rfl
-  | queryVertex v f ih =>
-    cases hv : ρ.toFun v with
-    | some u => rw [neg, leaves_queryVertex_matched hv, leaves_queryVertex_matched hv, ih u]
-    | none =>
-      rw [neg, leaves_queryVertex_free hv, leaves_queryVertex_free hv, List.map_flatMap]
-      refine List.flatMap_congr fun u _ => ?_
-      split_ifs with h
-      · exact ih u _
-      · rfl
-
-/-- Every leaf `(π, b)` of `T` above `ρ` extends `ρ` by at most `T.height` matched edges. -/
-private theorem extends_and_size_le_of_mem_leaves {ρ π : PartialGraphMatching m}
-    {T : GraphMatchingTree m}
-    {b : Bool} (hmem : (π, b) ∈ leaves ρ T) :
-    π.Extends ρ ∧ π.size ≤ ρ.size + T.height := by
-  induction T generalizing ρ with
-  | leaf b' =>
-    simp only [leaves_leaf, List.mem_singleton, Prod.mk.injEq] at hmem
-    obtain ⟨rfl, -⟩ := hmem
-    exact ⟨.refl π, Nat.le_add_right _ _⟩
-  | queryVertex v f ih =>
-    cases hv : ρ.toFun v with
-    | some u =>
-      obtain ⟨hext, hsz⟩ := ih u (leaves_queryVertex_matched hv ▸ hmem)
-      have hfu := height_branch_le (v := v) (f := f) u
-      exact ⟨hext, by omega⟩
-    | none =>
-      obtain ⟨u, h, humem⟩ := (mem_leaves_queryVertex_free_iff hv).mp hmem
-      obtain ⟨hext, hsz⟩ := ih u humem
-      have hfu := height_branch_le (v := v) (f := f) u
-      rw [PartialGraphMatching.size_insertEdge ρ h.1 hv h.2] at hsz
-      exact ⟨hext.trans (PartialGraphMatching.extends_insertEdge h.1 hv h.2), by omega⟩
-
-/-- Monotonicity of leaves under restriction. -/
-private theorem exists_mem_leaves_of_mem_leaves_of_extends {ρ σ π : PartialGraphMatching m}
-    {T : GraphMatchingTree m} {b : Bool} (hσρ : σ.Extends ρ) (hmem : (π, b) ∈ leaves σ T) :
-    ∃ π₀, (π₀, b) ∈ leaves ρ T ∧ π.Extends π₀ := by
-  induction T generalizing ρ σ with
-  | leaf b' =>
-    simp only [leaves_leaf, List.mem_singleton, Prod.mk.injEq] at hmem ⊢
-    obtain ⟨rfl, rfl⟩ := hmem
-    exact ⟨ρ, ⟨rfl, rfl⟩, hσρ⟩
-  | queryVertex v f ih =>
-    cases hρv : ρ.toFun v with
-    | some u =>
-      rw [leaves_queryVertex_matched (hσρ v u hρv)] at hmem
-      rw [leaves_queryVertex_matched hρv]
-      exact ih u hσρ hmem
-    | none =>
-      cases hσv : σ.toFun v with
-      | some u =>
-        rw [leaves_queryVertex_matched hσv] at hmem
-        have hvu : v ≠ u := (σ.ne_self hσv).symm
-        have hρu : ρ.toFun u = none :=
-          (PartialGraphMatching.Consistent.of_extends hσρ (.refl σ)).toFun_partner_none hσv hρv
-        obtain ⟨π₀, hπ₀, hext⟩ := ih u (hσρ.of_insertEdge_eq hvu hρv hρu hσv) hmem
-        exact ⟨π₀, (mem_leaves_queryVertex_free_iff hρv).mpr ⟨u, ⟨hvu, hρu⟩, hπ₀⟩, hext⟩
-      | none =>
-        obtain ⟨u, hσu, humem⟩ := (mem_leaves_queryVertex_free_iff hσv).mp hmem
-        have hρu : ρ.toFun u = none := hσρ.toFun_eq_none hσu.2
-        obtain ⟨π₀, hπ₀, hext⟩ := ih u (hσρ.insertEdge_mono hσu.1 hσv hσu.2 hρv hρu) humem
-        exact ⟨π₀, (mem_leaves_queryVertex_free_iff hρv).mpr ⟨u, ⟨hσu.1, hρu⟩, hπ₀⟩, hext⟩
-
-/-- Determinism of `GraphMatchingTree` below any leaf. -/
-private theorem leaves_of_extends_mem_leaves {ρ π τ : PartialGraphMatching m}
-    {T : GraphMatchingTree m}
-    {b : Bool} (hmem : (π, b) ∈ leaves ρ T) (hτπ : τ.Extends π) :
-    leaves τ T = [(τ, b)] := by
-  induction T generalizing ρ with
-  | leaf b' =>
-    simp only [leaves_leaf, List.mem_singleton, Prod.mk.injEq] at hmem ⊢
-    exact congrArg (fun x => [(τ, x)]) hmem.2.symm
-  | queryVertex v f ih =>
-    cases hρv : ρ.toFun v with
-    | some u =>
-      rw [leaves_queryVertex_matched hρv] at hmem
-      have hπρ := (extends_and_size_le_of_mem_leaves hmem).1
-      rw [leaves_queryVertex_matched (hτπ v u (hπρ v u hρv))]
-      exact ih u hmem
-    | none =>
-      obtain ⟨u, h, humem⟩ := (mem_leaves_queryVertex_free_iff hρv).mp hmem
-      have hπext := (extends_and_size_le_of_mem_leaves humem).1
-      have hτv : τ.toFun v = some u :=
-        hτπ v u (hπext v u (PartialGraphMatching.insertEdge_toFun_left ρ h.1 hρv h.2))
-      rw [leaves_queryVertex_matched hτv]
-      exact ih u humem
-
-/-- Nonemptiness of leaves on `2 * n + 1` vertices whenever `T.height ≤ ρ.freePairs`. -/
-private theorem exists_mem_leaves_of_height_le {ρ : PartialGraphMatching (2 * n + 1)}
-    {T : GraphMatchingTree (2 * n + 1)} (hh : T.height ≤ ρ.freePairs) :
-    ∃ π b, (π, b) ∈ leaves ρ T := by
-  induction T generalizing ρ with
-  | leaf b => exact ⟨ρ, b, by simp⟩
-  | queryVertex v f ih =>
-    cases hv : ρ.toFun v with
-    | some u =>
-      rw [leaves_queryVertex_matched hv]
-      have hfu := height_branch_le (v := v) (f := f) u
-      exact ih u (by omega)
-    | none =>
-      have hfp : 1 ≤ ρ.freePairs := by rw [height] at hh; omega
-      obtain ⟨u, hvu, hu'⟩ := ρ.exists_free_ne hfp v
-      have hfu : (f u).height ≤ (ρ.insertEdge v u hvu hv hu').freePairs := by
-        rw [PartialGraphMatching.freePairs_insertEdge]
-        have := height_branch_le (v := v) (f := f) u
+/-- **Ajtai / BIKPP `Count₂` Switching Lemma**: for a family `ℱ` of `< 2 ^ s` disjunctions of
+partial matchings of size `≤ r` on the complete graph `K_{2n+1}`, when `ℓ ≤ n - ρ₀.size` and
+`128 * r * ℓ ^ 4 ≤ n - ρ₀.size`, there exists `ρ ∈ ρ₀.extensions n ℓ` collapsing every
+`canonTree F ρ` to height `< 2 * s`. -/
+theorem exists_extension_canonTree_height_lt {n : ℕ}
+    {ρ₀ : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))} {ℓ s r : ℕ}
+    {ℱ : Finset (List (PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))))}
+    (hℱwidth : ∀ F ∈ ℱ, ∀ π ∈ F, π.size ≤ r) (hℱcard : ℱ.card < 2 ^ s)
+    (hℓ : ℓ ≤ n - ρ₀.size) (hparam : 128 * r * ℓ ^ 4 ≤ n - ρ₀.size) :
+    ∃ ρ ∈ ρ₀.extensions n ℓ, ∀ F ∈ ℱ, (canonTree F ρ).height < 2 * s := by
+  have hρ₀le : ρ₀.size ≤ n := (card_free_and_size_le ρ₀).2
+  have hℓn : ℓ ≤ n := by omega
+  have hne : (ρ₀.extensionsOfSize (n - ℓ)).Nonempty :=
+    PartialMatching.extensionsOfSize_nonempty (by omega) fun τ hτ => by
+      have hpos : 0 < τ.free.card := by
+        have := (card_free_and_size_le τ).1
         omega
-      obtain ⟨π, b, hmem⟩ := ih u hfu
-      exact ⟨π, b, (mem_leaves_queryVertex_free_iff hv).mpr ⟨u, ⟨hvu, hu'⟩, hmem⟩⟩
+      obtain ⟨u, hu⟩ := Finset.card_pos.mp hpos
+      obtain ⟨v, hadj, hv⟩ := exists_free_ne (by omega : τ.size < n) u
+      exact ⟨u, v, hadj, PartialMatching.mem_free_iff.mp hu, hv⟩
+  have hfreeOf : ∀ ρ ∈ ρ₀.extensionsOfSize (n - ℓ), ρ.free.card = 2 * ℓ + 1 := fun ρ hρ => by
+    have hsz := (PartialMatching.mem_extensionsOfSize_iff.mp hρ).2
+    have hf := (card_free_and_size_le ρ).1
+    omega
+  have hdeg : ∀ ρ ∈ ρ₀.extensionsOfSize (n - ℓ), ∀ e ∈ ρ.freeEdges,
+      (ρ.freeNeighbors e.1).card ≤ 2 * ℓ ∧ (ρ.freeNeighbors e.2).card ≤ 2 * ℓ := fun ρ hρ e he => by
+    obtain ⟨-, -, hu, hv⟩ := PartialMatching.mem_freeEdges_iff.mp he
+    exact ⟨card_freeNeighbors_top_le (hfreeOf ρ hρ) hu,
+      card_freeNeighbors_top_le (hfreeOf ρ hρ) hv⟩
+  have hM : ∀ ρ ∈ ρ₀.extensionsOfSize (n - ℓ), ρ.freeEdges.card ≤ ℓ * (2 * ℓ + 1) :=
+    fun ρ hρ => (card_freeEdges_top (hfreeOf ρ hρ)).le
+  have hbound : 4 * r * (2 * ℓ) * (2 * ℓ) * (ℓ * (2 * ℓ + 1)) ≤ n - ℓ - ρ₀.size + 1 := by
+    rcases Nat.eq_zero_or_pos r with rfl | hr
+    · simp
+    rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ1
+    · simp
+    have h64 : 4 * r * (2 * ℓ) * (2 * ℓ) * (ℓ * (2 * ℓ + 1)) ≤ 64 * r * ℓ ^ 4 := by
+      have h4 : 2 * ℓ + 1 ≤ 4 * ℓ := by omega
+      calc 4 * r * (2 * ℓ) * (2 * ℓ) * (ℓ * (2 * ℓ + 1))
+          = 16 * r * ℓ ^ 3 * (2 * ℓ + 1) := by ring
+        _ ≤ 16 * r * ℓ ^ 3 * (4 * ℓ) := Nat.mul_le_mul_left _ h4
+        _ = 64 * r * ℓ ^ 4 := by ring
+    have hℓ64 : ℓ ≤ 64 * r * ℓ ^ 4 :=
+      (le_self_pow₀ hℓ1 (by decide)).trans (Nat.le_mul_of_pos_left _ (by omega))
+    have h128 : 128 * r * ℓ ^ 4 = 2 * (64 * r * ℓ ^ 4) := by ring
+    omega
+  rw [ρ₀.extensions_eq_extensionsOfSize hℓn]
+  exact exists_extensionOfSize_canonTree_height_lt hℱwidth hℱcard hne hdeg hM hbound
 
 /-- Concrete `Frege.TreeSystem` instance for `Count₂(2n + 1)`. -/
 private def countTwoTreeSystem (n : ℕ) :
-    Frege.TreeSystem (PartialGraphMatching (2 * n + 1)) (GraphMatchingTree (2 * n + 1)) where
-  extendsRel := PartialGraphMatching.Extends
-  extends_refl := PartialGraphMatching.Extends.refl
-  extends_trans := PartialGraphMatching.Extends.trans
-  freeCount := PartialGraphMatching.freePairs
-  height := height
-  neg := neg
-  leaf := leaf
-  leaves := leaves
-  height_leaf := height_leaf
-  height_neg := height_neg
-  neg_neg := neg_neg
-  leaves_leaf := leaves_leaf
-  leaves_neg := leaves_neg
-  extends_and_free_sub_le := fun {ρ π T b} hmem => by
-    obtain ⟨hExt, hsz⟩ := extends_and_size_le_of_mem_leaves hmem
-    have h1 := ρ.freePairs_add_size
-    have h2 := π.freePairs_add_size
+    Frege.TreeSystem (PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1))))
+      (MatchingTree (Fin (2 * n + 1))) where
+  extendsRel := PartialMatching.Extends
+  extends_refl := PartialMatching.Extends.refl
+  extends_trans := PartialMatching.Extends.trans
+  freeCount := fun ρ => n - ρ.size
+  height := MatchingTree.height
+  neg := MatchingTree.neg
+  leaf := MatchingTree.leaf
+  leaves := MatchingTree.leaves
+  height_leaf := MatchingTree.height_leaf
+  height_neg := MatchingTree.height_neg
+  neg_neg := MatchingTree.neg_neg
+  leaves_leaf := MatchingTree.leaves_leaf
+  leaves_neg := MatchingTree.leaves_neg
+  extends_and_free_sub_le := fun {ρ π _ _} hmem => by
+    obtain ⟨hExt, hsz⟩ := MatchingTree.extends_and_size_le_of_mem_leaves hmem
+    have h1 := (card_free_and_size_le ρ).2
+    have h2 := (card_free_and_size_le π).2
     exact ⟨hExt, by omega⟩
-  exists_mem_leaves_of_height_le := exists_mem_leaves_of_height_le
-  leaves_of_extends_mem_leaves := leaves_of_extends_mem_leaves
-  exists_mem_leaves_of_mem_leaves_of_extends := exists_mem_leaves_of_mem_leaves_of_extends
-
-end GraphMatchingTree
-
-/-! ### Part 3: Ajtai / BIKPP `Count₂` Switching Lemma -/
-
-section Switching
-
-variable {n : ℕ}
-
-/-- Canonical duplicate-free list of matched edges of `π`. -/
-private def edgesOf (π : PartialGraphMatching (2 * n + 1)) : List (CountEdge (2 * n + 1)) :=
-  (List.finRange (2 * n + 1)).flatMap fun u =>
-    (List.finRange (2 * n + 1)).filterMap fun v =>
-      if h : u < v ∧ π.toFun u = some v then some ⟨(u, v), h.1⟩ else none
-
-private theorem mem_edgesOf_iff {π : PartialGraphMatching (2 * n + 1)}
-    {e : CountEdge (2 * n + 1)} : e ∈ edgesOf π ↔ π.toFun e.val.1 = some e.val.2 := by
-  simp only [edgesOf, List.mem_flatMap, List.mem_filterMap, List.mem_finRange, true_and]
-  constructor
-  · rintro ⟨u, v, hv⟩
-    split_ifs at hv with h
-    injection hv with he; subst he; exact h.2
-  · intro he
-    refine ⟨e.val.1, e.val.2, ?_⟩
-    have h : e.val.1 < e.val.2 ∧ π.toFun e.val.1 = some e.val.2 := ⟨e.property, he⟩
-    simp [h]
-
-private theorem nodup_edgesOf (π : PartialGraphMatching (2 * n + 1)) : (edgesOf π).Nodup := by
-  have hsub : ∀ u : Fin (2 * n + 1),
-      ((List.finRange (2 * n + 1)).filterMap fun v =>
-        if h : u < v ∧ π.toFun u = some v then
-          (some ⟨(u, v), h.1⟩ : Option (CountEdge (2 * n + 1)))
-        else none).Nodup := by
-    intro u
-    refine List.Nodup.filterMap (fun v₁ v₂ e h₁ h₂ => ?_) (List.nodup_finRange _)
-    split_ifs at h₁ with h1; swap; · simp at h₁
-    split_ifs at h₂ with h2; swap; · simp at h₂
-    simp only [Option.mem_def, Option.some.injEq] at h₁ h₂
-    exact congrArg (fun z : CountEdge (2 * n + 1) => z.val.2) (h₁.trans h₂.symm)
-  rw [edgesOf, List.nodup_flatMap]
-  refine ⟨fun u _ => hsub u, ?_⟩
-  refine (List.nodup_finRange (2 * n + 1)).pairwise_of_forall_ne fun u₁ _ u₂ _ hne e h₁ h₂ => ?_
-  simp only [List.mem_filterMap, List.mem_finRange, true_and] at h₁ h₂
-  obtain ⟨v₁, hv1⟩ := h₁; obtain ⟨v₂, hv2⟩ := h₂
-  split_ifs at hv1 with h1'; split_ifs at hv2 with h2'
-  injection hv1 with he1; injection hv2 with he2
-  exact hne (congrArg (fun z : CountEdge (2 * n + 1) => z.val.1) (he1.trans he2.symm))
-
-private theorem length_edgesOf (π : PartialGraphMatching (2 * n + 1)) :
-    (edgesOf π).length = π.size := by
-  rw [← List.toFinset_card_of_nodup (nodup_edgesOf π), PartialGraphMatching.size]
-  congr 1; ext e
-  simp only [List.mem_toFinset, mem_edgesOf_iff, PartialGraphMatching.mem_edges_iff]
-
-/-- Edges of `π` whose first endpoint is unmatched in `ρ`. -/
-private def unmatchedEdges (ρ π : PartialGraphMatching (2 * n + 1)) :
-    List (CountEdge (2 * n + 1)) :=
-  (edgesOf π).filter fun e => ρ.toFun e.val.1 == none
-
-private theorem mem_unmatchedEdges_iff {ρ π : PartialGraphMatching (2 * n + 1)}
-    {e : CountEdge (2 * n + 1)} :
-    e ∈ unmatchedEdges ρ π ↔ π.toFun e.val.1 = some e.val.2 ∧ ρ.toFun e.val.1 = none := by
-  simp only [unmatchedEdges, List.mem_filter, mem_edgesOf_iff, beq_iff_eq]
-
-private theorem unmatchedEdges_eq_nil_iff {ρ π : PartialGraphMatching (2 * n + 1)}
-    (hcons : ρ.Consistent π) : unmatchedEdges ρ π = [] ↔ ρ.Extends π := by
-  constructor
-  · intro hnil u v hπ
-    rcases lt_or_gt_of_ne (π.ne_self hπ).symm with hlt | hgt
-    · cases hρ : ρ.toFun u with
-      | none =>
-        have hmem : (⟨(u, v), hlt⟩ : CountEdge (2 * n + 1)) ∈ unmatchedEdges ρ π :=
-          mem_unmatchedEdges_iff.mpr ⟨hπ, hρ⟩
-        rw [hnil] at hmem; cases hmem
-      | some w => rw [hcons u w v hρ hπ]
-    · cases hρ : ρ.toFun v with
-      | none =>
-        have hmem : (⟨(v, u), hgt⟩ : CountEdge (2 * n + 1)) ∈ unmatchedEdges ρ π :=
-          mem_unmatchedEdges_iff.mpr ⟨π.symm hπ, hρ⟩
-        rw [hnil] at hmem; cases hmem
-      | some w =>
-        have hw := hcons v w u hρ (π.symm hπ)
-        exact ρ.symm (hw ▸ hρ)
-  · intro hext
-    rw [List.eq_nil_iff_forall_not_mem]
-    intro e hmem
-    obtain ⟨hπ, hρ⟩ := mem_unmatchedEdges_iff.mp hmem
-    have := hext _ _ hπ
-    rw [hρ] at this; cases this
-
-/-- Erase the edges incident to every vertex in `ws`. -/
-private def eraseVertices (ρ : PartialGraphMatching (2 * n + 1)) :
-    List (Fin (2 * n + 1)) → PartialGraphMatching (2 * n + 1)
-  | [] => ρ
-  | w :: ws => (eraseVertices ρ ws).eraseEdge w
-
-private theorem eraseVertices_toFun_of_mem {ρ : PartialGraphMatching (2 * n + 1)}
-    {ws : List (Fin (2 * n + 1))} {k : Fin (2 * n + 1)} (hk : k ∈ ws) :
-    (eraseVertices ρ ws).toFun k = none := by
-  induction ws with
-  | nil => cases hk
-  | cons w ws ih =>
-    rcases List.mem_cons.mp hk with rfl | htl
-    · exact PartialGraphMatching.eraseEdge_toFun_self _ _
-    · have hih := ih htl
-      dsimp only [eraseVertices, PartialGraphMatching.eraseEdge]
-      cases h : (eraseVertices ρ ws).toFun w with
-      | none => exact hih
-      | some v => dsimp only; split_ifs <;> [rfl; exact hih]
-
-private theorem eraseVertices_toFun_of_none {ρ : PartialGraphMatching (2 * n + 1)}
-    (ws : List (Fin (2 * n + 1))) {k : Fin (2 * n + 1)} (hk : ρ.toFun k = none) :
-    (eraseVertices ρ ws).toFun k = none := by
-  induction ws with
-  | nil => exact hk
-  | cons w ws ih =>
-    dsimp only [eraseVertices, PartialGraphMatching.eraseEdge]
-    cases h : (eraseVertices ρ ws).toFun w with
-    | none => exact ih
-    | some v => dsimp only; split_ifs <;> [rfl; exact ih]
-
-private theorem eraseVertices_extends {σ ρ : PartialGraphMatching (2 * n + 1)}
-    (h : σ.Extends ρ) {ws : List (Fin (2 * n + 1))} (hws : ∀ w ∈ ws, ρ.toFun w = none) :
-    (eraseVertices σ ws).Extends ρ := by
-  induction ws with
-  | nil => exact h
-  | cons w ws ih =>
-    exact (ih fun x hx => hws x (List.mem_cons_of_mem _ hx)).eraseEdge_of_none
-      (hws w List.mem_cons_self)
-
-private theorem eraseVertices_eq_base {σ ρ : PartialGraphMatching (2 * n + 1)}
-    (hExt : σ.Extends ρ) {ws : List (Fin (2 * n + 1))}
-    (hfree : ∀ w ∈ ws, ρ.toFun w = none)
-    (hdiff : ∀ k, σ.toFun k ≠ ρ.toFun k → k ∈ ws) :
-    eraseVertices σ ws = ρ := by
-  apply PartialGraphMatching.ext
-  funext k
-  by_cases hk : k ∈ ws
-  · rw [eraseVertices_toFun_of_mem hk, hfree k hk]
-  · have hEq : σ.toFun k = ρ.toFun k := by_contra fun hne => hk (hdiff k hne)
-    cases hρk : ρ.toFun k with
-    | none => exact eraseVertices_toFun_of_none ws (hEq.trans hρk)
-    | some v => exact eraseVertices_extends hExt hfree k v hρk
-
-/-- Batch-insert a list of edges into a partial graph matching (skipping any edge whose endpoints
-are not both free). -/
-private def insertAllEdges (ρ : PartialGraphMatching (2 * n + 1)) :
-    List (CountEdge (2 * n + 1)) → PartialGraphMatching (2 * n + 1)
-  | [] => ρ
-  | e :: es =>
-    let ρ' := insertAllEdges ρ es
-    if h : ρ'.toFun e.val.1 = none ∧ ρ'.toFun e.val.2 = none then
-      ρ'.insertEdge e.val.1 e.val.2 e.property.ne h.1 h.2
-    else ρ'
-
-/-- Pairwise vertex-disjoint list of edges whose endpoints are all free in `ρ`. -/
-private structure FreshEdges (ρ : PartialGraphMatching (2 * n + 1))
-    (es : List (CountEdge (2 * n + 1))) : Prop where
-  freeLeft : ∀ e ∈ es, ρ.toFun e.val.1 = none
-  freeRight : ∀ e ∈ es, ρ.toFun e.val.2 = none
-  disjoint : es.Pairwise fun e₁ e₂ =>
-    e₁.val.1 ≠ e₂.val.1 ∧ e₁.val.1 ≠ e₂.val.2 ∧ e₁.val.2 ≠ e₂.val.1 ∧ e₁.val.2 ≠ e₂.val.2
-
-private theorem FreshEdges.of_sublist {ρ : PartialGraphMatching (2 * n + 1)}
-    {es₁ es₂ : List (CountEdge (2 * n + 1))} (h : FreshEdges ρ es₂) (hsub : es₁.Sublist es₂) :
-    FreshEdges ρ es₁ where
-  freeLeft := fun e he => h.freeLeft e (hsub.subset he)
-  freeRight := fun e he => h.freeRight e (hsub.subset he)
-  disjoint := h.disjoint.sublist hsub
-
-private theorem FreshEdges.of_extends {ρ σ : PartialGraphMatching (2 * n + 1)}
-    {es : List (CountEdge (2 * n + 1))} (h : FreshEdges σ es) (hExt : σ.Extends ρ) :
-    FreshEdges ρ es where
-  freeLeft := fun e he => hExt.toFun_eq_none (h.freeLeft e he)
-  freeRight := fun e he => hExt.toFun_eq_none (h.freeRight e he)
-  disjoint := h.disjoint
-
-private theorem FreshEdges.ne_of_isSome {ρ : PartialGraphMatching (2 * n + 1)}
-    {es : List (CountEdge (2 * n + 1))} (hf : FreshEdges ρ es) {w a : Fin (2 * n + 1)}
-    (hw : ρ.toFun w = some a) : ∀ e ∈ es, w ≠ e.val.1 ∧ w ≠ e.val.2 := fun e he =>
-  ⟨(fun h => by have h0 := hf.freeLeft e he; rw [← h, hw] at h0; cases h0),
-   (fun h => by have h0 := hf.freeRight e he; rw [← h, hw] at h0; cases h0)⟩
-
-private theorem FreshEdges.of_unmatchedEdges {ρ π : PartialGraphMatching (2 * n + 1)}
-    (hcons : ρ.Consistent π) : FreshEdges ρ (unmatchedEdges ρ π) where
-  freeLeft := fun _ he => (mem_unmatchedEdges_iff.mp he).2
-  freeRight := fun _ he =>
-    let ⟨hπ, hρ1⟩ := mem_unmatchedEdges_iff.mp he
-    hcons.toFun_partner_none hπ hρ1
-  disjoint := ((nodup_edgesOf π).filter _).pairwise_of_forall_ne fun _ he₁ _ he₂ hne =>
-    PartialGraphMatching.edges_endpoints_disjoint
-      (mem_unmatchedEdges_iff.mp he₁).1 (mem_unmatchedEdges_iff.mp he₂).1 hne
-
-private theorem insertAllEdges_toFun_none {ρ : PartialGraphMatching (2 * n + 1)}
-    {es : List (CountEdge (2 * n + 1))} {w : Fin (2 * n + 1)}
-    (hwρ : ρ.toFun w = none) (hdisj : ∀ e ∈ es, w ≠ e.val.1 ∧ w ≠ e.val.2) :
-    (insertAllEdges ρ es).toFun w = none := by
-  induction es with
-  | nil => exact hwρ
-  | cons e es ih =>
-    have hih := ih fun e' he' => hdisj e' (List.mem_cons_of_mem _ he')
-    obtain ⟨hw1, hw2⟩ := hdisj e List.mem_cons_self
-    unfold insertAllEdges
-    dsimp only
-    split_ifs with h
-    · rw [PartialGraphMatching.insertEdge_toFun_ne _ _ _ _ hw1 hw2]; exact hih
-    · exact hih
-
-private theorem insertAllEdges_cons_free {ρ : PartialGraphMatching (2 * n + 1)}
-    {e : CountEdge (2 * n + 1)} {es : List (CountEdge (2 * n + 1))}
-    (hf : FreshEdges ρ (e :: es)) :
-    (insertAllEdges ρ es).toFun e.val.1 = none ∧ (insertAllEdges ρ es).toFun e.val.2 = none :=
-  have hpair := (List.pairwise_cons.mp hf.disjoint).1
-  ⟨insertAllEdges_toFun_none (hf.freeLeft e List.mem_cons_self) fun e' he' =>
-      ⟨(hpair e' he').1, (hpair e' he').2.1⟩,
-   insertAllEdges_toFun_none (hf.freeRight e List.mem_cons_self) fun e' he' =>
-      ⟨(hpair e' he').2.2.1, (hpair e' he').2.2.2⟩⟩
-
-private theorem insertAllEdges_cons_endpoint {ρ : PartialGraphMatching (2 * n + 1)}
-    {es : List (CountEdge (2 * n + 1))} {a b v : Fin (2 * n + 1)} {e : CountEdge (2 * n + 1)}
-    (haρ : ρ.toFun a = none) (hab : a ≠ b)
-    (he : (e.val.1 = a ∧ e.val.2 = b) ∨ (e.val.2 = a ∧ e.val.1 = b))
-    (hdisj : ∀ e' ∈ es, a ≠ e'.val.1 ∧ a ≠ e'.val.2) :
-    (some b = some v) ↔
-      ρ.toFun a = some v ∨
-        ∃ e' ∈ e :: es, (e'.val.1 = a ∧ e'.val.2 = v) ∨ (e'.val.2 = a ∧ e'.val.1 = v) := by
-  simp only [Option.some.injEq, haρ, reduceCtorEq, false_or, List.mem_cons, exists_eq_or_imp]
-  have hnone : ¬ ∃ e' ∈ es, (e'.val.1 = a ∧ e'.val.2 = v) ∨ (e'.val.2 = a ∧ e'.val.1 = v) := by
-    rintro ⟨e', he', ⟨h1, _⟩ | ⟨h1, _⟩⟩
-    · exact (hdisj e' he').1 h1.symm
-    · exact (hdisj e' he').2 h1.symm
-  simp only [hnone, or_false]
-  rcases he with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp [h1, h2, hab.symm]
-
-private theorem insertAllEdges_toFun_eq_some_iff {ρ : PartialGraphMatching (2 * n + 1)}
-    {es : List (CountEdge (2 * n + 1))} (hf : FreshEdges ρ es) {u v : Fin (2 * n + 1)} :
-    (insertAllEdges ρ es).toFun u = some v ↔
-      ρ.toFun u = some v ∨ ∃ e ∈ es, (e.val.1 = u ∧ e.val.2 = v) ∨ (e.val.2 = u ∧ e.val.1 = v) := by
-  induction es generalizing u v with
-  | nil => simp [insertAllEdges]
-  | cons e es ih =>
-    have hf' : FreshEdges ρ es := hf.of_sublist (List.sublist_cons_self e es)
-    have hpair := (List.pairwise_cons.mp hf.disjoint).1
-    obtain ⟨he1, he2⟩ := insertAllEdges_cons_free hf
-    rw [insertAllEdges]; simp only [he1, he2, and_self, ↓reduceDIte]
-    by_cases hu1 : u = e.val.1
-    · subst hu1
-      rw [PartialGraphMatching.insertEdge_toFun_left]
-      exact insertAllEdges_cons_endpoint (hf.freeLeft e List.mem_cons_self) e.property.ne
-        (Or.inl ⟨rfl, rfl⟩) fun e' he' => ⟨(hpair e' he').1, (hpair e' he').2.1⟩
-    · by_cases hu2 : u = e.val.2
-      · subst hu2
-        rw [PartialGraphMatching.insertEdge_toFun_right]
-        exact insertAllEdges_cons_endpoint (hf.freeRight e List.mem_cons_self) e.property.ne.symm
-          (Or.inr ⟨rfl, rfl⟩) fun e' he' => ⟨(hpair e' he').2.2.1, (hpair e' he').2.2.2⟩
-      · rw [PartialGraphMatching.insertEdge_toFun_ne _ _ _ _ hu1 hu2, ih hf']
-        refine ⟨fun h => h.elim Or.inl fun ⟨e', he', h'⟩ =>
-            Or.inr ⟨e', List.mem_cons_of_mem _ he', h'⟩, ?_⟩
-        rintro (hρ | ⟨e', he', h⟩)
-        · exact Or.inl hρ
-        · rcases List.mem_cons.mp he' with rfl | htl
-          · rcases h with ⟨h1, _⟩ | ⟨h1, _⟩
-            · exact absurd h1.symm hu1
-            · exact absurd h1.symm hu2
-          · exact Or.inr ⟨e', htl, h⟩
-
-private theorem insertAllEdges_extends {ρ : PartialGraphMatching (2 * n + 1)}
-    {es : List (CountEdge (2 * n + 1))} (hf : FreshEdges ρ es) :
-    (insertAllEdges ρ es).Extends ρ := fun _ _ h =>
-  (insertAllEdges_toFun_eq_some_iff hf).mpr (Or.inl h)
-
-private theorem insertAllEdges_freePairs {ρ : PartialGraphMatching (2 * n + 1)}
-    {es : List (CountEdge (2 * n + 1))} (hf : FreshEdges ρ es) :
-    (insertAllEdges ρ es).freePairs = ρ.freePairs - es.length := by
-  induction es with
-  | nil => simp [insertAllEdges]
-  | cons e es ih =>
-    have hf' : FreshEdges ρ es := hf.of_sublist (List.sublist_cons_self e es)
-    obtain ⟨he1, he2⟩ := insertAllEdges_cons_free hf
-    rw [insertAllEdges]
-    simp only [he1, he2, and_self, ↓reduceDIte, PartialGraphMatching.freePairs_insertEdge, ih hf',
-      List.length_cons]
-    omega
-
-private theorem insertAllEdges_insert_comm {ρ : PartialGraphMatching (2 * n + 1)}
-    {u v : Fin (2 * n + 1)} (huv : u ≠ v) (hu : ρ.toFun u = none) (hv : ρ.toFun v = none)
-    {future : List (CountEdge (2 * n + 1))}
-    (hfut : FreshEdges (ρ.insertEdge u v huv hu hv) future) :
-    ∃ (huτ : (insertAllEdges ρ future).toFun u = none)
-      (hvτ : (insertAllEdges ρ future).toFun v = none),
-      insertAllEdges (ρ.insertEdge u v huv hu hv) future =
-        (insertAllEdges ρ future).insertEdge u v huv huτ hvτ := by
-  have huτ : (insertAllEdges ρ future).toFun u = none :=
-    insertAllEdges_toFun_none hu (hfut.ne_of_isSome (PartialGraphMatching.insertEdge_toFun_left ..))
-  have hvτ : (insertAllEdges ρ future).toFun v = none :=
-    insertAllEdges_toFun_none hv
-      (hfut.ne_of_isSome (PartialGraphMatching.insertEdge_toFun_right ..))
-  have hfutρ := hfut.of_extends (PartialGraphMatching.extends_insertEdge huv hu hv)
-  refine ⟨huτ, hvτ, PartialGraphMatching.ext (funext fun x => ?_)⟩
-  by_cases hxu : x = u
-  · subst hxu
-    rw [PartialGraphMatching.insertEdge_toFun_left]
-    exact (insertAllEdges_toFun_eq_some_iff hfut).mpr
-      (Or.inl (PartialGraphMatching.insertEdge_toFun_left ρ huv hu hv))
-  · by_cases hxv : x = v
-    · subst hxv
-      rw [PartialGraphMatching.insertEdge_toFun_right]
-      exact (insertAllEdges_toFun_eq_some_iff hfut).mpr
-        (Or.inl (PartialGraphMatching.insertEdge_toFun_right ρ huv hu hv))
-    · rw [PartialGraphMatching.insertEdge_toFun_ne _ huv huτ hvτ hxu hxv]
-      have hiff : ∀ w, (insertAllEdges (ρ.insertEdge u v huv hu hv) future).toFun x = some w ↔
-          (insertAllEdges ρ future).toFun x = some w := fun w => by
-        rw [insertAllEdges_toFun_eq_some_iff hfut, insertAllEdges_toFun_eq_some_iff hfutρ,
-          PartialGraphMatching.insertEdge_toFun_ne ρ huv hu hv hxu hxv]
-      exact Option.ext fun w => by simp [hiff w]
-
-private theorem eraseVertices_insertAllEdges_append {ρ : PartialGraphMatching (2 * n + 1)}
-    {es₁ es₂ : List (CountEdge (2 * n + 1))} (hf : FreshEdges ρ (es₁ ++ es₂)) :
-    eraseVertices (insertAllEdges ρ (es₁ ++ es₂)) (es₁.flatMap fun e => [e.val.1, e.val.2]) =
-      insertAllEdges ρ es₂ := by
-  have hf2 : FreshEdges ρ es₂ := hf.of_sublist (List.sublist_append_right es₁ es₂)
-  have hExt : (insertAllEdges ρ (es₁ ++ es₂)).Extends (insertAllEdges ρ es₂) := fun u v h =>
-    (insertAllEdges_toFun_eq_some_iff hf).mpr <|
-      (insertAllEdges_toFun_eq_some_iff hf2).mp h |>.elim Or.inl fun ⟨e, he, h'⟩ =>
-        Or.inr ⟨e, List.mem_append_right _ he, h'⟩
-  have hfree : ∀ w ∈ es₁.flatMap fun e => [e.val.1, e.val.2],
-      (insertAllEdges ρ es₂).toFun w = none := by
-    intro w hw
-    obtain ⟨e, he, hw'⟩ := List.mem_flatMap.mp hw
-    have hpw := (List.pairwise_append.mp hf.disjoint).2.2 e he
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw'
-    rcases hw' with rfl | rfl
-    · exact insertAllEdges_toFun_none (hf.freeLeft e (List.mem_append_left _ he))
-        fun e' he' => ⟨(hpw e' he').1, (hpw e' he').2.1⟩
-    · exact insertAllEdges_toFun_none (hf.freeRight e (List.mem_append_left _ he))
-        fun e' he' => ⟨(hpw e' he').2.2.1, (hpw e' he').2.2.2⟩
-  refine eraseVertices_eq_base hExt hfree fun k hne => ?_
-  cases h1 : (insertAllEdges ρ (es₁ ++ es₂)).toFun k with
-  | none => exact absurd (h1.trans (hExt.toFun_eq_none h1).symm) hne
-  | some z =>
-    rcases (insertAllEdges_toFun_eq_some_iff hf).mp h1 with hρ | ⟨e, he, hend⟩
-    · exact absurd (h1.trans ((insertAllEdges_toFun_eq_some_iff hf2).mpr (Or.inl hρ)).symm) hne
-    · rcases List.mem_append.mp he with he1 | he2
-      · exact List.mem_flatMap.mpr ⟨e, he1, by rcases hend with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> simp⟩
-      · exact absurd (h1.trans
-          ((insertAllEdges_toFun_eq_some_iff hf2).mpr (Or.inr ⟨e, he2, hend⟩)).symm) hne
-
-/-- First partial graph matching in `F` consistent with `ρ`. -/
-private def firstConsistent (F : List (PartialGraphMatching (2 * n + 1)))
-    (ρ : PartialGraphMatching (2 * n + 1)) : Option (PartialGraphMatching (2 * n + 1)) :=
-  F.find? fun π => decide (ρ.Consistent π)
-
-private theorem firstConsistent_mem_and_consistent {F : List (PartialGraphMatching (2 * n + 1))}
-    {ρ π : PartialGraphMatching (2 * n + 1)} (h : firstConsistent F ρ = some π) :
-    π ∈ F ∧ ρ.Consistent π := by
-  unfold firstConsistent at h
-  exact ⟨List.mem_of_find?_eq_some h,
-    of_decide_eq_true (List.find?_some (p := fun π => decide (ρ.Consistent π)) h)⟩
-
-private theorem firstConsistent_none_iff {F : List (PartialGraphMatching (2 * n + 1))}
-    {ρ : PartialGraphMatching (2 * n + 1)} :
-    firstConsistent F ρ = none ↔ ∀ π ∈ F, ¬ ρ.Consistent π := by
-  simp only [firstConsistent, List.find?_eq_none, decide_eq_true_eq]
-
-private theorem firstConsistent_eq_of_extends {F : List (PartialGraphMatching (2 * n + 1))}
-    {ρ σ π : PartialGraphMatching (2 * n + 1)} (hfc : firstConsistent F ρ = some π)
-    (hExt : σ.Extends ρ) (hcons : σ.Consistent π) : firstConsistent F σ = some π := by
-  induction F with
-  | nil => simp [firstConsistent] at hfc
-  | cons a l ih =>
-    simp only [firstConsistent, List.find?_cons] at hfc ⊢
-    by_cases hρa : ρ.Consistent a
-    · simp only [decide_eq_true hρa] at hfc
-      injection hfc with ha; subst ha
-      simp [hcons]
-    · have hσa : ¬ σ.Consistent a := fun hc =>
-        hρa fun u v w hρ ha => hc u v w (hExt u v hρ) ha
-      simp only [decide_eq_false hρa, decide_eq_false hσa] at hfc ⊢
-      exact ih hfc
-
-/-- Query vertex `v` if it is currently free in `ρ`, then continue with `cont`. -/
-private def queryVertexIfFree (v : Fin (2 * n + 1))
-    (cont : PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1))
-    (ρ : PartialGraphMatching (2 * n + 1)) : GraphMatchingTree (2 * n + 1) :=
-  match hv : ρ.toFun v with
-  | some _ => cont ρ
-  | none =>
-    .queryVertex v fun v' =>
-      if h : v ≠ v' ∧ ρ.toFun v' = none then
-        cont (ρ.insertEdge v v' h.1 hv h.2)
-      else .leaf false
-
-private theorem queryVertexIfFree_matched {v u : Fin (2 * n + 1)}
-    {cont : PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)}
-    {ρ : PartialGraphMatching (2 * n + 1)} (h : ρ.toFun v = some u) :
-    queryVertexIfFree v cont ρ = cont ρ := by
-  unfold queryVertexIfFree
-  split
-  · rfl
-  · rename_i hnone; rw [h] at hnone; cases hnone
-
-private theorem queryVertexIfFree_free {v : Fin (2 * n + 1)}
-    {cont : PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)}
-    {ρ : PartialGraphMatching (2 * n + 1)} (hv : ρ.toFun v = none) :
-    queryVertexIfFree v cont ρ =
-      .queryVertex v fun v' =>
-        if h : v ≠ v' ∧ ρ.toFun v' = none then
-          cont (ρ.insertEdge v v' h.1 hv h.2)
-        else .leaf false := by
-  unfold queryVertexIfFree
-  split
-  · rename_i u hu; rw [hv] at hu; cases hu
-  · rfl
-
-/-- Query both endpoints of every edge in `es` sequentially, then invoke `cont` at the resulting
-extension. -/
-private def queryEdges : List (CountEdge (2 * n + 1)) →
-    (PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)) →
-    PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)
-  | [], cont, ρ => cont ρ
-  | e :: es, cont, ρ =>
-    queryVertexIfFree e.val.1 (queryVertexIfFree e.val.2 (queryEdges es cont)) ρ
-
-private def countTwoCanonTreeAux (F : List (PartialGraphMatching (2 * n + 1))) :
-    ℕ → PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)
-  | 0, _ => .leaf false
-  | fuel + 1, ρ =>
-    match firstConsistent F ρ with
-    | none => .leaf false
-    | some π =>
-      match unmatchedEdges ρ π with
-      | [] => .leaf true
-      | e :: es => queryEdges (e :: es) (countTwoCanonTreeAux F fuel) ρ
-
-/-- Canonical graph-matching decision tree for a disjunction `F` of partial graph matchings above
-base matching `ρ`. -/
-def canonTree (F : List (PartialGraphMatching (2 * n + 1)))
-    (ρ : PartialGraphMatching (2 * n + 1)) : GraphMatchingTree (2 * n + 1) :=
-  countTwoCanonTreeAux F (F.length + 1) ρ
-
-private theorem leaves_queryVertexIfFree_spec {v : Fin (2 * n + 1)}
-    {cont : PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)}
-    {ρ σ : PartialGraphMatching (2 * n + 1)} {b : Bool}
-    (hmem : (σ, b) ∈ GraphMatchingTree.leaves ρ (queryVertexIfFree v cont ρ)) :
-    ∃ ρ', ρ'.Extends ρ ∧ (σ, b) ∈ GraphMatchingTree.leaves ρ' (cont ρ') ∧
-      (ρ'.toFun v).isSome := by
-  cases hv : ρ.toFun v with
-  | some u =>
-    rw [queryVertexIfFree_matched hv] at hmem
-    exact ⟨ρ, .refl ρ, hmem, by simp [hv]⟩
-  | none =>
-    rw [queryVertexIfFree_free hv] at hmem
-    obtain ⟨v', h, hv'mem⟩ := (GraphMatchingTree.mem_leaves_queryVertex_free_iff hv).mp hmem
-    simp only [eq_true h, ↓reduceDIte] at hv'mem
-    exact ⟨ρ.insertEdge v v' h.1 hv h.2,
-      PartialGraphMatching.extends_insertEdge h.1 hv h.2, hv'mem,
-      by simp [PartialGraphMatching.insertEdge_toFun_left]⟩
-
-private theorem leaves_queryEdges_spec {es : List (CountEdge (2 * n + 1))}
-    {cont : PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)}
-    {ρ σ : PartialGraphMatching (2 * n + 1)} {b : Bool}
-    (hmem : (σ, b) ∈ GraphMatchingTree.leaves ρ (queryEdges es cont ρ)) :
-    ∃ ρ', ρ'.Extends ρ ∧ (σ, b) ∈ GraphMatchingTree.leaves ρ' (cont ρ') ∧
-      ∀ e ∈ es, (ρ'.toFun e.val.1).isSome ∧ (ρ'.toFun e.val.2).isSome := by
-  induction es generalizing ρ with
-  | nil => exact ⟨ρ, .refl ρ, hmem, fun _ h => by cases h⟩
-  | cons e es ih =>
-    rw [queryEdges] at hmem
-    obtain ⟨ρ₁, hExt1, hmem1, hmatched1⟩ := leaves_queryVertexIfFree_spec hmem
-    obtain ⟨ρ₂, hExt2, hmem2, hmatched2⟩ := leaves_queryVertexIfFree_spec hmem1
-    obtain ⟨ρ', hExt3, hcont, hall⟩ := ih hmem2
-    refine ⟨ρ', (hExt3.trans hExt2).trans hExt1, hcont, fun e' he' => ?_⟩
-    rcases List.mem_cons.mp he' with rfl | htl
-    · obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp hmatched1
-      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hmatched2
-      exact ⟨by simp [hExt3 _ _ (hExt2 _ _ hu)], by simp [hExt3 _ _ hv]⟩
-    · exact hall e' htl
-
-private theorem countTwoCanonTreeAux_leaf_spec {F : List (PartialGraphMatching (2 * n + 1))}
-    {fuel : ℕ} {ρ σ : PartialGraphMatching (2 * n + 1)} {b : Bool}
-    (hfuel : (F.filter fun π => decide (ρ.Consistent π)).length < fuel)
-    (hmem : (σ, b) ∈ GraphMatchingTree.leaves ρ (countTwoCanonTreeAux F fuel ρ)) :
-    (b = true → ∃ π ∈ F, σ.Extends π) ∧ (b = false → ∀ π ∈ F, ¬ σ.Consistent π) := by
-  induction fuel generalizing ρ with
-  | zero => omega
-  | succ fuel ih =>
-    unfold countTwoCanonTreeAux at hmem
-    cases hfc : firstConsistent F ρ with
-    | none =>
-      rw [hfc] at hmem; dsimp only at hmem
-      simp only [GraphMatchingTree.leaves_leaf, List.mem_singleton, Prod.mk.injEq] at hmem
-      obtain ⟨rfl, rfl⟩ := hmem
-      exact ⟨(fun h => by cases h), fun _ => firstConsistent_none_iff.mp hfc⟩
-    | some π =>
-      rw [hfc] at hmem; dsimp only at hmem
-      obtain ⟨hπF, hπcons⟩ := firstConsistent_mem_and_consistent hfc
-      cases hun : unmatchedEdges ρ π with
-      | nil =>
-        rw [hun] at hmem; dsimp only at hmem
-        simp only [GraphMatchingTree.leaves_leaf, List.mem_singleton, Prod.mk.injEq] at hmem
-        obtain ⟨rfl, rfl⟩ := hmem
-        exact ⟨fun _ => ⟨π, hπF, (unmatchedEdges_eq_nil_iff hπcons).mp hun⟩,
-          (fun h => by cases h)⟩
-      | cons e es =>
-        rw [hun] at hmem; dsimp only at hmem
-        obtain ⟨ρ', hExt, hcont, hall⟩ := leaves_queryEdges_spec hmem
-        by_cases hcons' : ρ'.Consistent π
-        · have hExtπ : ρ'.Extends π := by
-            rw [← unmatchedEdges_eq_nil_iff hcons', List.eq_nil_iff_forall_not_mem]
-            intro e' he'
-            obtain ⟨hπe', hρ'e'⟩ := mem_unmatchedEdges_iff.mp he'
-            have hmemUn : e' ∈ e :: es :=
-              hun ▸ mem_unmatchedEdges_iff.mpr ⟨hπe', hExt.toFun_eq_none hρ'e'⟩
-            have his := (hall e' hmemUn).1
-            rw [hρ'e'] at his; cases his
-          have hfc' : firstConsistent F ρ' = some π :=
-            firstConsistent_eq_of_extends hfc hExt hcons'
-          cases fuel with
-          | zero =>
-            have hpos : 0 < (F.filter fun τ => decide (ρ.Consistent τ)).length :=
-              List.length_pos_of_mem (List.mem_filter.mpr ⟨hπF, decide_eq_true hπcons⟩)
-            omega
-          | succ fuel' =>
-            unfold countTwoCanonTreeAux at hcont
-            rw [hfc'] at hcont; dsimp only at hcont
-            rw [(unmatchedEdges_eq_nil_iff hcons').mpr hExtπ] at hcont; dsimp only at hcont
-            simp only [GraphMatchingTree.leaves_leaf, List.mem_singleton, Prod.mk.injEq] at hcont
-            obtain ⟨rfl, rfl⟩ := hcont
-            exact ⟨fun _ => ⟨π, hπF, hExtπ⟩, (fun h => by cases h)⟩
-        · have hlt : (F.filter fun τ => decide (ρ'.Consistent τ)).length <
-              (F.filter fun τ => decide (ρ.Consistent τ)).length := by
-            obtain ⟨l₁, l₂, hF⟩ := List.append_of_mem hπF
-            have himp : ∀ l : List (PartialGraphMatching (2 * n + 1)),
-                (l.filter fun τ => decide (ρ'.Consistent τ)).length ≤
-                  (l.filter fun τ => decide (ρ.Consistent τ)).length := fun l => by
-              simp only [← List.countP_eq_length_filter]
-              exact List.countP_mono_left fun τ _ h =>
-                decide_eq_true fun u v w hρ hτ => of_decide_eq_true h u v w (hExt u v hρ) hτ
-            have h1 := himp l₁
-            have h2 := himp l₂
-            simp only [hF, List.filter_append, List.filter_cons, List.length_append,
-              decide_eq_true hπcons, decide_eq_false hcons', ↓reduceIte, Bool.false_eq_true,
-              List.length_cons]
-            omega
-          exact ih (by omega) hcont
-
-/-- Semantic soundness of `true`-leaves of `canonTree`. -/
-theorem canonTree_leaf_true_iff {F : List (PartialGraphMatching (2 * n + 1))}
-    {ρ σ : PartialGraphMatching (2 * n + 1)} {b : Bool}
-    (hmem : (σ, b) ∈ GraphMatchingTree.leaves ρ (canonTree F ρ)) :
-    b = true → ∃ π ∈ F, σ.Extends π :=
-  (countTwoCanonTreeAux_leaf_spec (Nat.lt_succ_of_le (List.length_filter_le ..)) hmem).1
-
-/-- Semantic soundness of `false`-leaves of `canonTree`. -/
-theorem canonTree_leaf_false_iff {F : List (PartialGraphMatching (2 * n + 1))}
-    {ρ σ : PartialGraphMatching (2 * n + 1)} {b : Bool}
-    (hmem : (σ, b) ∈ GraphMatchingTree.leaves ρ (canonTree F ρ)) :
-    b = false → ∀ π ∈ F, ¬ σ.Consistent π :=
-  (countTwoCanonTreeAux_leaf_spec (Nat.lt_succ_of_le (List.length_filter_le ..)) hmem).2
-
-/-! #### Razborov encoding & decoding for `Count₂` Switching Lemma -/
-
-private inductive QueryEdgesTrace :
-    List (CountEdge (2 * n + 1)) → PartialGraphMatching (2 * n + 1) →
-    PartialGraphMatching (2 * n + 1) → ℕ → Prop
-  | nil {ρ} : QueryEdgesTrace [] ρ ρ 0
-  | skipBoth {e es ρ ρ' h} :
-      (ρ.toFun e.val.1).isSome → (ρ.toFun e.val.2).isSome →
-      QueryEdgesTrace es ρ ρ' h → QueryEdgesTrace (e :: es) ρ ρ' h
-  | sndOnly {e es ρ ρ' h} :
-      (ρ.toFun e.val.1).isSome → (hv : ρ.toFun e.val.2 = none) →
-      (v' : Fin (2 * n + 1)) → (hne : e.val.2 ≠ v') → (hv' : ρ.toFun v' = none) →
-      QueryEdgesTrace es (ρ.insertEdge e.val.2 v' hne hv hv') ρ' h →
-      QueryEdgesTrace (e :: es) ρ ρ' (h + 1)
-  | fstOnly {e es ρ ρ' h} :
-      (hu : ρ.toFun e.val.1 = none) →
-      (u' : Fin (2 * n + 1)) → (hne : e.val.1 ≠ u') → (hu' : ρ.toFun u' = none) →
-      ((ρ.insertEdge e.val.1 u' hne hu hu').toFun e.val.2).isSome →
-      QueryEdgesTrace es (ρ.insertEdge e.val.1 u' hne hu hu') ρ' h →
-      QueryEdgesTrace (e :: es) ρ ρ' (h + 1)
-  | both {e es ρ ρ' h} :
-      (hu : ρ.toFun e.val.1 = none) →
-      (u' : Fin (2 * n + 1)) → (hne1 : e.val.1 ≠ u') → (hu' : ρ.toFun u' = none) →
-      (hv : (ρ.insertEdge e.val.1 u' hne1 hu hu').toFun e.val.2 = none) →
-      (v' : Fin (2 * n + 1)) → (hne2 : e.val.2 ≠ v') →
-      (hv' : (ρ.insertEdge e.val.1 u' hne1 hu hu').toFun v' = none) →
-      QueryEdgesTrace es
-        ((ρ.insertEdge e.val.1 u' hne1 hu hu').insertEdge e.val.2 v' hne2 hv hv') ρ' h →
-      QueryEdgesTrace (e :: es) ρ ρ' (h + 2)
-
-private theorem QueryEdgesTrace.extends {es : List (CountEdge (2 * n + 1))}
-    {ρ ρ' : PartialGraphMatching (2 * n + 1)} {h : ℕ} (tr : QueryEdgesTrace es ρ ρ' h) :
-    ρ'.Extends ρ := by
-  induction tr with
-  | nil => exact .refl _
-  | skipBoth _ _ _ ih => exact ih
-  | sndOnly _ hv v' hne hv' _ ih =>
-    exact ih.trans (PartialGraphMatching.extends_insertEdge hne hv hv')
-  | fstOnly hu u' hne hu' _ _ ih =>
-    exact ih.trans (PartialGraphMatching.extends_insertEdge hne hu hu')
-  | both hu u' hne1 hu' hv v' hne2 hv' _ ih =>
-    exact (ih.trans (PartialGraphMatching.extends_insertEdge hne2 hv hv')).trans
-      (PartialGraphMatching.extends_insertEdge hne1 hu hu')
-
-private theorem QueryEdgesTrace.height_le_two_mul {es : List (CountEdge (2 * n + 1))}
-    {ρ ρ' : PartialGraphMatching (2 * n + 1)} {h : ℕ} (tr : QueryEdgesTrace es ρ ρ' h) :
-    h ≤ 2 * es.length := by
-  induction tr <;> simp only [List.length_nil, List.length_cons] <;> omega
-
-private theorem QueryEdgesTrace.matched_all {es : List (CountEdge (2 * n + 1))}
-    {ρ ρ' : PartialGraphMatching (2 * n + 1)} {h : ℕ} (tr : QueryEdgesTrace es ρ ρ' h) :
-    ∀ e ∈ es, (ρ'.toFun e.val.1).isSome ∧ (ρ'.toFun e.val.2).isSome := by
-  induction tr with
-  | nil => intro _ hm; cases hm
-  | skipBoth hu hv rest ih =>
-    intro e' he'
-    rcases List.mem_cons.mp he' with rfl | htl
-    · obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hu
-      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hv
-      exact ⟨by simp [rest.extends _ _ ha], by simp [rest.extends _ _ hb]⟩
-    · exact ih e' htl
-  | sndOnly hu hv v' hne hv' rest ih =>
-    intro e' he'
-    rcases List.mem_cons.mp he' with rfl | htl
-    · obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hu
-      have hStep := PartialGraphMatching.extends_insertEdge hne hv hv'
-      exact ⟨by simp [rest.extends _ _ (hStep _ _ ha)],
-        by simp [rest.extends _ _ (PartialGraphMatching.insertEdge_toFun_left _ hne hv hv')]⟩
-    · exact ih e' htl
-  | fstOnly hu u' hne hu' hv rest ih =>
-    intro e' he'
-    rcases List.mem_cons.mp he' with rfl | htl
-    · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hv
-      exact ⟨by simp [rest.extends _ _ (PartialGraphMatching.insertEdge_toFun_left _ hne hu hu')],
-        by simp [rest.extends _ _ hb]⟩
-    · exact ih e' htl
-  | both hu u' hne1 hu' hv v' hne2 hv' rest ih =>
-    intro e' he'
-    rcases List.mem_cons.mp he' with rfl | htl
-    · have hStep2 := PartialGraphMatching.extends_insertEdge hne2 hv hv'
-      exact ⟨by simp [rest.extends _ _ (hStep2 _ _
-          (PartialGraphMatching.insertEdge_toFun_left _ hne1 hu hu'))],
-        by simp [rest.extends _ _ (PartialGraphMatching.insertEdge_toFun_left _ hne2 hv hv')]⟩
-    · exact ih e' htl
-
-private theorem QueryEdgesTrace.nil_eq {ρ ρ' : PartialGraphMatching (2 * n + 1)} {h : ℕ}
-    (tr : QueryEdgesTrace [] ρ ρ' h) : ρ' = ρ := by
-  cases tr; rfl
-
-private theorem exists_of_le_one_add_sup {α : Type*} [Fintype α] {f : α → ℕ} {k : ℕ}
-    (hk : 2 ≤ k) (hle : k ≤ 1 + Finset.univ.sup f) : ∃ a : α, k - 1 ≤ f a := by
-  obtain ⟨a, -, ha⟩ :=
-    (Finset.le_sup_iff (s := Finset.univ) (f := f) (by change 0 < k - 1; omega)).mp (by omega)
-  exact ⟨a, ha⟩
-
-private theorem exists_of_le_height_queryVertexIfFree {v : Fin (2 * n + 1)}
-    {cont : PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)}
-    {ρ : PartialGraphMatching (2 * n + 1)} {k : ℕ} (hk : 2 ≤ k)
-    (hle : k ≤ (queryVertexIfFree v cont ρ).height) :
-    ((ρ.toFun v).isSome ∧ k ≤ (cont ρ).height) ∨
-    ∃ (hv : ρ.toFun v = none) (v' : Fin (2 * n + 1)) (hne : v ≠ v') (hv' : ρ.toFun v' = none),
-      k - 1 ≤ (cont (ρ.insertEdge v v' hne hv hv')).height := by
-  rcases Option.eq_none_or_eq_some (ρ.toFun v) with hv | ⟨u, hv⟩
-  · rw [queryVertexIfFree_free hv, GraphMatchingTree.height] at hle
-    obtain ⟨v', hv'le⟩ := exists_of_le_one_add_sup hk hle
-    split_ifs at hv'le with h
-    · exact Or.inr ⟨hv, v', h.1, h.2, hv'le⟩
-    · simp only [GraphMatchingTree.height_leaf] at hv'le; omega
-  · rw [queryVertexIfFree_matched hv] at hle
-    exact Or.inl ⟨by simp [hv], hle⟩
-
-private theorem exists_queryEdgesTrace_of_height
-    {es : List (CountEdge (2 * n + 1))}
-    {cont : PartialGraphMatching (2 * n + 1) → GraphMatchingTree (2 * n + 1)}
-    {ρ : PartialGraphMatching (2 * n + 1)} {k : ℕ}
-    (hk : 2 * es.length < k) (hle : k ≤ (queryEdges es cont ρ).height) :
-    ∃ ρ' h, QueryEdgesTrace es ρ ρ' h ∧ k - h ≤ (cont ρ').height := by
-  induction es generalizing ρ k with
-  | nil => exact ⟨ρ, 0, .nil, by simpa [queryEdges] using hle⟩
-  | cons e es ih =>
-    simp only [List.length_cons] at hk
-    rw [queryEdges] at hle
-    rcases exists_of_le_height_queryVertexIfFree (by omega) hle with
-      ⟨hisu, h1⟩ | ⟨hu, u', hne1, hu', h1⟩
-    · rcases exists_of_le_height_queryVertexIfFree (by omega) h1 with
-        ⟨hisv, h2⟩ | ⟨hv, v', hne2, hv', h2⟩
-      · obtain ⟨ρ', h, tr, hcont⟩ := ih (by omega) h2
-        exact ⟨ρ', h, .skipBoth hisu hisv tr, hcont⟩
-      · obtain ⟨ρ', h', tr, hcont⟩ := ih (by omega) h2
-        exact ⟨ρ', h' + 1, .sndOnly hisu hv v' hne2 hv' tr, by omega⟩
-    · rcases exists_of_le_height_queryVertexIfFree (by omega) h1 with
-        ⟨hisv, h2⟩ | ⟨hv, v', hne2, hv', h2⟩
-      · obtain ⟨ρ', h', tr, hcont⟩ := ih (by omega) h2
-        exact ⟨ρ', h' + 1, .fstOnly hu u' hne1 hu' hisv tr, by omega⟩
-      · obtain ⟨ρ', h', tr, hcont⟩ := ih (by omega) (by omega : k - 2 ≤ _)
-        exact ⟨ρ', h' + 2, .both hu u' hne1 hu' hv v' hne2 hv' tr, by omega⟩
-
-/-- Multi-stage witness extracted from a high canonical graph-matching tree
-(`2 * need ≤ height`). -/
-private inductive BadWitness (F : List (PartialGraphMatching (2 * n + 1))) :
-    ℕ → PartialGraphMatching (2 * n + 1) → List (CountEdge (2 * n + 1)) → Prop
-  | last {need : ℕ} {ρ π : PartialGraphMatching (2 * n + 1)}
-      (hneed : 1 ≤ need)
-      (hfc : firstConsistent F ρ = some π)
-      (hlen : need ≤ (unmatchedEdges ρ π).length) :
-      BadWitness F need ρ ((unmatchedEdges ρ π).take need)
-  | step {need h : ℕ} {ρ ρ' π : PartialGraphMatching (2 * n + 1)}
-      {future : List (CountEdge (2 * n + 1))}
-      (hfc : firstConsistent F ρ = some π)
-      (hne : unmatchedEdges ρ π ≠ [])
-      (hlt : (unmatchedEdges ρ π).length < need)
-      (tr : QueryEdgesTrace (unmatchedEdges ρ π) ρ ρ' h)
-      (rest : BadWitness F (need - (unmatchedEdges ρ π).length) ρ' future) :
-      BadWitness F need ρ (unmatchedEdges ρ π ++ future)
-
-private theorem exists_badWitness {F : List (PartialGraphMatching (2 * n + 1))}
-    {fuel need : ℕ} {ρ : PartialGraphMatching (2 * n + 1)}
-    (hneed : 1 ≤ need) (hle : 2 * need ≤ (countTwoCanonTreeAux F fuel ρ).height) :
-    ∃ future, BadWitness F need ρ future := by
-  induction fuel generalizing need ρ with
-  | zero => simp only [countTwoCanonTreeAux, GraphMatchingTree.height_leaf] at hle; omega
-  | succ fuel ih =>
-    unfold countTwoCanonTreeAux at hle
-    cases hfc : firstConsistent F ρ with
-    | none =>
-      rw [hfc] at hle; dsimp only at hle
-      simp only [GraphMatchingTree.height_leaf] at hle; omega
-    | some π =>
-      rw [hfc] at hle; dsimp only at hle
-      cases hun : unmatchedEdges ρ π with
-      | nil =>
-        rw [hun] at hle; dsimp only at hle
-        simp only [GraphMatchingTree.height_leaf] at hle; omega
-      | cons e es =>
-        rw [hun] at hle; dsimp only at hle
-        have hne : unmatchedEdges ρ π ≠ [] := by rw [hun]; exact List.cons_ne_nil _ _
-        by_cases hlen : need ≤ (unmatchedEdges ρ π).length
-        · exact ⟨(unmatchedEdges ρ π).take need, .last hneed hfc hlen⟩
-        · push Not at hlen
-          rw [← hun] at hle
-          obtain ⟨ρ', h, tr, hcont⟩ :=
-            exists_queryEdgesTrace_of_height (k := 2 * need) (by omega) hle
-          have hhle := tr.height_le_two_mul
-          obtain ⟨future, hw⟩ := ih (need := need - (unmatchedEdges ρ π).length) (ρ := ρ')
-            (by omega) (by omega)
-          exact ⟨unmatchedEdges ρ π ++ future, .step hfc hne hlen tr hw⟩
-
-private theorem BadWitness.length_eq {F : List (PartialGraphMatching (2 * n + 1))}
-    {need : ℕ} {ρ : PartialGraphMatching (2 * n + 1)} {future : List (CountEdge (2 * n + 1))}
-    (w : BadWitness F need ρ future) : future.length = need := by
-  induction w with
-  | last _ _ hlen => simp [List.length_take, Nat.min_eq_left hlen]
-  | step _ _ hlt _ _ ih => simp [List.length_append, ih]; omega
-
-private theorem BadWitness.freshEdges {F : List (PartialGraphMatching (2 * n + 1))}
-    {need : ℕ} {ρ : PartialGraphMatching (2 * n + 1)} {future : List (CountEdge (2 * n + 1))}
-    (w : BadWitness F need ρ future) : FreshEdges ρ future := by
-  induction w with
-  | last _ hfc _ =>
-    exact (FreshEdges.of_unmatchedEdges (firstConsistent_mem_and_consistent hfc).2).of_sublist
-      (List.take_sublist ..)
-  | @step need h ρ ρ' π future hfc _ _ tr rest ih =>
-    have hps := FreshEdges.of_unmatchedEdges (firstConsistent_mem_and_consistent hfc).2
-    have hfutρ := ih.of_extends tr.extends
-    refine ⟨fun e he => (List.mem_append.mp he).elim (hps.freeLeft e) (hfutρ.freeLeft e),
-      fun e he => (List.mem_append.mp he).elim (hps.freeRight e) (hfutρ.freeRight e),
-      List.pairwise_append.mpr ⟨hps.disjoint, hfutρ.disjoint, fun e₁ he₁ e₂ he₂ => ?_⟩⟩
-    have hm1 := tr.matched_all e₁ he₁
-    have hf1 := ih.freeLeft e₂ he₂
-    have hf2 := ih.freeRight e₂ he₂
-    refine ⟨(fun h => by rw [h, hf1] at hm1; cases hm1.1),
-      (fun h => by rw [h, hf2] at hm1; cases hm1.1),
-      (fun h => by rw [h, hf1] at hm1; cases hm1.2),
-      (fun h => by rw [h, hf2] at hm1; cases hm1.2)⟩
-
-/-- Auxiliary record per edge step in the `Count₂` Razborov encoding
-(`card = 2 * r * (2 * ℓ + 1) ^ 2`). -/
-private structure AuxStep (r ℓ : ℕ) where
-  edgeIdx : Fin r
-  endOfStage : Bool
-  fstRank : Fin (2 * ℓ + 1)
-  sndRank : Fin (2 * ℓ + 1)
-
-private def auxStepEquiv (r ℓ : ℕ) :
-    AuxStep r ℓ ≃ Fin r × Bool × Fin (2 * ℓ + 1) × Fin (2 * ℓ + 1) where
-  toFun s := (s.edgeIdx, s.endOfStage, s.fstRank, s.sndRank)
-  invFun t := ⟨t.1, t.2.1, t.2.2.1, t.2.2.2⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private instance (r ℓ : ℕ) : Fintype (AuxStep r ℓ) :=
-  Fintype.ofEquiv _ (auxStepEquiv r ℓ).symm
-
-private theorem card_auxStep (r ℓ : ℕ) :
-    Fintype.card (AuxStep r ℓ) = 2 * r * (2 * ℓ + 1) ^ 2 := by
-  rw [Fintype.card_congr (auxStepEquiv r ℓ), Fintype.card_prod, Fintype.card_prod,
-    Fintype.card_prod, Fintype.card_fin, Fintype.card_bool, Fintype.card_fin]
-  ring
-
-private def findIdxOf {α : Type*} [DecidableEq α] (a : α) : List α → ℕ
-  | [] => 0
-  | x :: xs => if a = x then 0 else findIdxOf a xs + 1
-
-private theorem findIdxOf_lt {α : Type*} [DecidableEq α] {a : α} {l : List α} (h : a ∈ l) :
-    findIdxOf a l < l.length := by
-  induction l with
-  | nil => cases h
-  | cons x xs ih =>
-    unfold findIdxOf
-    by_cases hax : a = x
-    · simp [hax]
-    · simp only [hax, ↓reduceIte, List.length_cons]
-      exact Nat.succ_lt_succ (ih ((List.mem_cons.mp h).resolve_left hax))
-
-private theorem getElem?_findIdxOf {α : Type*} [DecidableEq α] {a : α} {l : List α} (h : a ∈ l) :
-    l[findIdxOf a l]? = some a := by
-  induction l with
-  | nil => cases h
-  | cons x xs ih =>
-    unfold findIdxOf
-    by_cases hax : a = x
-    · subst hax; simp
-    · simp only [hax, ↓reduceIte, List.getElem?_cons_succ]
-      exact ih ((List.mem_cons.mp h).resolve_left hax)
-
-private def splitStages {r ℓ : ℕ} : List (AuxStep r ℓ) → List (List (AuxStep r ℓ))
-  | [] => []
-  | s :: rest =>
-    if s.endOfStage then [s] :: splitStages rest
-    else
-      match splitStages rest with
-      | [] => [[s]]
-      | c :: cs => (s :: c) :: cs
-
-/-- Replay a single vertex query on top of `τ` using free-vertex rank `rk`. -/
-private def replayVertex {ℓ : ℕ} (v : Fin (2 * n + 1)) (rk : Fin (2 * ℓ + 1))
-    (τ : PartialGraphMatching (2 * n + 1)) (ins : List (Fin (2 * n + 1))) :
-    Option (PartialGraphMatching (2 * n + 1) × List (Fin (2 * n + 1))) :=
-  match hv : τ.toFun v with
-  | some _ => some (τ, ins)
-  | none =>
-    match (τ.free.sort (· ≤ ·))[rk.val]? with
-    | some v' =>
-      if h : v ≠ v' ∧ τ.toFun v' = none then
-        some (τ.insertEdge v v' h.1 hv h.2, v :: v' :: ins)
-      else none
-    | none => none
-
-private theorem replayVertex_matched {ℓ : ℕ} {v a : Fin (2 * n + 1)} {rk : Fin (2 * ℓ + 1)}
-    {τ : PartialGraphMatching (2 * n + 1)} {ins : List (Fin (2 * n + 1))}
-    (h : τ.toFun v = some a) : replayVertex v rk τ ins = some (τ, ins) := by
-  unfold replayVertex
-  split
-  · rfl
-  · rename_i hnone; rw [h] at hnone; cases hnone
-
-private theorem replayVertex_free {ℓ : ℕ} {v v' : Fin (2 * n + 1)} {rk : Fin (2 * ℓ + 1)}
-    {τ : PartialGraphMatching (2 * n + 1)} {ins : List (Fin (2 * n + 1))}
-    (hv : τ.toFun v = none) (hrk : (τ.free.sort (· ≤ ·))[rk.val]? = some v')
-    (hne : v ≠ v') (hv' : τ.toFun v' = none) :
-    replayVertex v rk τ ins = some (τ.insertEdge v v' hne hv hv', v :: v' :: ins) := by
-  unfold replayVertex
-  split
-  · rename_i u hu; rw [hv] at hu; cases hu
-  · simp only [hrk]
-    simp only [eq_true (And.intro hne hv'), ↓reduceDIte]
-
-/-- Replay one stage of `QueryEdgesTrace` on top of `τ = insertAllEdges ρ future`. -/
-private def replayStage {r ℓ : ℕ} :
-    List (AuxStep r ℓ) → List (CountEdge (2 * n + 1)) →
-    PartialGraphMatching (2 * n + 1) → List (Fin (2 * n + 1)) →
-    Option (PartialGraphMatching (2 * n + 1) × List (Fin (2 * n + 1)))
-  | [], [], τ, ins => some (τ, ins)
-  | st :: ss, e :: es, τ, ins =>
-    match replayVertex e.val.1 st.fstRank τ ins with
-    | none => none
-    | some (τ₁, ins₁) =>
-      match replayVertex e.val.2 st.sndRank τ₁ ins₁ with
-      | none => none
-      | some (τ₂, ins₂) => replayStage ss es τ₂ ins₂
-  | _, _, _, _ => none
-
-private def decodeChunks {r ℓ : ℕ} (F : List (PartialGraphMatching (2 * n + 1))) :
-    List (List (AuxStep r ℓ)) → PartialGraphMatching (2 * n + 1) →
-    List (Fin (2 * n + 1)) → Option (PartialGraphMatching (2 * n + 1))
-  | [], _, _ => none
-  | [ch], τ, ins =>
-    match firstConsistent F τ with
-    | none => none
-    | some π =>
-      match ch.mapM fun st => (edgesOf π)[st.edgeIdx.val]? with
-      | none => none
-      | some ps => some (eraseVertices (eraseVertices τ (ps.flatMap fun e => [e.val.1,
-          e.val.2])) ins)
-  | ch :: c₂ :: cs, τ, ins =>
-    match firstConsistent F τ with
-    | none => none
-    | some π =>
-      match ch.mapM fun st => (edgesOf π)[st.edgeIdx.val]? with
-      | none => none
-      | some ps =>
-        let τ₀ := eraseVertices τ (ps.flatMap fun e => [e.val.1, e.val.2])
-        match replayStage ch ps τ₀ ins with
-        | none => none
-        | some (τNext, insNext) => decodeChunks F (c₂ :: cs) τNext insNext
-
-private theorem decodeChunks_cons_of_ne_nil {r ℓ : ℕ}
-    (F : List (PartialGraphMatching (2 * n + 1)))
-    (ch : List (AuxStep r ℓ)) {rest : List (List (AuxStep r ℓ))} (hrest : rest ≠ [])
-    {τ τ' : PartialGraphMatching (2 * n + 1)} {π : PartialGraphMatching (2 * n + 1)}
-    {ps : List (CountEdge (2 * n + 1))} {ins ins' : List (Fin (2 * n + 1))}
-    (hfc : firstConsistent F τ = some π)
-    (hmap : (ch.mapM fun st => (edgesOf π)[st.edgeIdx.val]?) = some ps)
-    (hrep : replayStage ch ps (eraseVertices τ (ps.flatMap fun e => [e.val.1, e.val.2])) ins =
-      some (τ', ins')) :
-    decodeChunks F (ch :: rest) τ ins = decodeChunks F rest τ' ins' := by
-  cases rest with
-  | nil => exact absurd rfl hrest
-  | cons c cs => simp only [decodeChunks, hfc, hmap, hrep]
-
-private def decode {r ℓ s : ℕ} (F : List (PartialGraphMatching (2 * n + 1)))
-    (code : PartialGraphMatching (2 * n + 1) × (Fin s → AuxStep r ℓ)) :
-    Option (PartialGraphMatching (2 * n + 1)) :=
-  decodeChunks F (splitStages (List.ofFn code.2)) code.1 []
-
-private theorem exists_freeRank {ℓ : ℕ} {ρ : PartialGraphMatching (2 * n + 1)}
-    {future : List (CountEdge (2 * n + 1))} (hρℓ : ρ.freePairs ≤ ℓ)
-    (hfut : FreshEdges ρ future) {w : Fin (2 * n + 1)}
-    (hw : (insertAllEdges ρ future).toFun w = none) :
-    ∃ rk : Fin (2 * ℓ + 1), ((insertAllEdges ρ future).free.sort (· ≤ ·))[rk.val]? = some w := by
-  have hmem : w ∈ (insertAllEdges ρ future).free.sort (· ≤ ·) :=
-    (Finset.mem_sort _).mpr (PartialGraphMatching.mem_free_iff.mpr hw)
-  have hlen : ((insertAllEdges ρ future).free.sort (· ≤ ·)).length ≤ 2 * ℓ + 1 := by
-    rw [Finset.length_sort, PartialGraphMatching.card_free_eq_two_mul_freePairs_add_one,
-      insertAllEdges_freePairs hfut]
-    omega
-  exact ⟨⟨findIdxOf w _, (findIdxOf_lt hmem).trans_le hlen⟩, getElem?_findIdxOf hmem⟩
-
-private theorem encodeLastChunk {r ℓ : ℕ} {π : PartialGraphMatching (2 * n + 1)}
-    (hπ : π.size ≤ r) {ps : List (CountEdge (2 * n + 1))} (hne : ps ≠ [])
-    (hsub : ∀ e ∈ ps, π.toFun e.val.1 = some e.val.2) :
-    ∃ ch : List (AuxStep r ℓ),
-      ch.length = ps.length ∧ splitStages ch = [ch] ∧
-      (ch.mapM fun st => (edgesOf π)[st.edgeIdx.val]?) = some ps := by
-  let z : Fin (2 * ℓ + 1) := ⟨0, Nat.succ_pos _⟩
-  let mkStep (e : CountEdge (2 * n + 1)) (he : e ∈ ps) (isLast : Bool) : AuxStep r ℓ :=
-    have hmem : e ∈ edgesOf π := mem_edgesOf_iff.mpr (hsub e he)
-    ⟨⟨findIdxOf e (edgesOf π), (findIdxOf_lt hmem).trans_le (by rw [length_edgesOf]; exact hπ)⟩,
-      isLast, z, z⟩
-  induction ps with
-  | nil => exact absurd rfl hne
-  | cons e ps ih =>
-    have hmem : e ∈ edgesOf π := mem_edgesOf_iff.mpr (hsub e List.mem_cons_self)
-    cases ps with
-    | nil =>
-      refine ⟨[mkStep e List.mem_cons_self true], rfl, by simp [splitStages, mkStep],
-        by simp [mkStep, getElem?_findIdxOf hmem]⟩
-    | cons q qs =>
-      obtain ⟨ch, hlen, hsplit, hmap⟩ :=
-        ih (List.cons_ne_nil _ _) fun x hx => hsub x (List.mem_cons_of_mem _ hx)
-      refine ⟨mkStep e List.mem_cons_self false :: ch, by simp [hlen],
-        by simp [splitStages, mkStep, hsplit], by simp [mkStep, getElem?_findIdxOf hmem, hmap]⟩
-
-private theorem insertEdge_ins_spec {ρ : PartialGraphMatching (2 * n + 1)}
-    {u v : Fin (2 * n + 1)} (huv : u ≠ v) (hu : ρ.toFun u = none) (hv : ρ.toFun v = none) :
-    (∀ k ∈ [u, v], ρ.toFun k = none) ∧
-    (∀ k, (ρ.insertEdge u v huv hu hv).toFun k ≠ ρ.toFun k → k ∈ [u, v]) := by
-  refine ⟨fun k hk => ?_, fun k hne => ?_⟩
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl <;> assumption
-  · by_contra h
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-    exact hne (PartialGraphMatching.insertEdge_toFun_ne ρ huv hu hv h.1 h.2)
-
-private theorem ins_compose {ρ₁ ρ₂ ρ₃ : PartialGraphMatching (2 * n + 1)}
-    {ins₁ ins₂ : List (Fin (2 * n + 1))}
-    (hExt₁ : ρ₂.Extends ρ₁)
-    (hfree₁ : ∀ k ∈ ins₁, ρ₁.toFun k = none)
-    (hdiff₁ : ∀ k, ρ₂.toFun k ≠ ρ₁.toFun k → k ∈ ins₁)
-    (hfree₂ : ∀ k ∈ ins₂, ρ₂.toFun k = none)
-    (hdiff₂ : ∀ k, ρ₃.toFun k ≠ ρ₂.toFun k → k ∈ ins₂) :
-    (∀ k ∈ ins₂ ++ ins₁, ρ₁.toFun k = none) ∧
-    (∀ k, ρ₃.toFun k ≠ ρ₁.toFun k → k ∈ ins₂ ++ ins₁) := by
-  refine ⟨fun k hk => (List.mem_append.mp hk).elim
-    (fun h => hExt₁.toFun_eq_none (hfree₂ k h)) (hfree₁ k), fun k hne => ?_⟩
-  by_cases h : ρ₂.toFun k = ρ₁.toFun k
-  · exact List.mem_append_left _ (hdiff₂ k (h ▸ hne))
-  · exact List.mem_append_right _ (hdiff₁ k h)
-
-private theorem encodeStageChunk_cons {r ℓ : ℕ}
-    {π ρ ρNext ρ' : PartialGraphMatching (2 * n + 1)} (hπ : π.size ≤ r)
-    {e : CountEdge (2 * n + 1)} {ps future : List (CountEdge (2 * n + 1))} {h : ℕ}
-    (he : π.toFun e.val.1 = some e.val.2) (rk1 rk2 : Fin (2 * ℓ + 1))
-    (stepIns : List (Fin (2 * n + 1))) (hstepExt : ρNext.Extends ρ)
-    (hstepFree : ∀ k ∈ stepIns, ρ.toFun k = none)
-    (hstepDiff : ∀ k, ρNext.toFun k ≠ ρ.toFun k → k ∈ stepIns)
-    (hreplay : ∀ (isLast : Bool) (ss : List (AuxStep r ℓ)) (ins : List (Fin (2 * n + 1))),
-      replayStage (⟨⟨findIdxOf e (edgesOf π),
-        (findIdxOf_lt (mem_edgesOf_iff.mpr he)).trans_le (by rw [length_edgesOf]; exact hπ)⟩,
-        isLast, rk1, rk2⟩ :: ss) (e :: ps) (insertAllEdges ρ future) ins =
-        replayStage ss ps (insertAllEdges ρNext future) (stepIns ++ ins))
-    (hrest : QueryEdgesTrace ps ρNext ρ' h)
-    (ih : ps ≠ [] →
-      ∃ chunk : List (AuxStep r ℓ),
-        chunk.length = ps.length ∧
-        (∀ rest, splitStages (chunk ++ rest) = chunk :: splitStages rest) ∧
-        (chunk.mapM fun st => (edgesOf π)[st.edgeIdx.val]?) = some ps ∧
-        ∀ ins : List (Fin (2 * n + 1)),
-          ∃ insNew : List (Fin (2 * n + 1)),
-            replayStage chunk ps (insertAllEdges ρNext future) ins =
-              some (insertAllEdges ρ' future, insNew ++ ins) ∧
-            (∀ k ∈ insNew, ρNext.toFun k = none) ∧
-            (∀ k, ρ'.toFun k ≠ ρNext.toFun k → k ∈ insNew)) :
-    ∃ chunk : List (AuxStep r ℓ),
-      chunk.length = (e :: ps).length ∧
-      (∀ rest, splitStages (chunk ++ rest) = chunk :: splitStages rest) ∧
-      (chunk.mapM fun st => (edgesOf π)[st.edgeIdx.val]?) = some (e :: ps) ∧
-      ∀ ins : List (Fin (2 * n + 1)),
-        ∃ insNew : List (Fin (2 * n + 1)),
-          replayStage chunk (e :: ps) (insertAllEdges ρ future) ins =
-            some (insertAllEdges ρ' future, insNew ++ ins) ∧
-          (∀ k ∈ insNew, ρ.toFun k = none) ∧
-          (∀ k, ρ'.toFun k ≠ ρ.toFun k → k ∈ insNew) := by
-  have hmem : e ∈ edgesOf π := mem_edgesOf_iff.mpr he
-  have hidx : findIdxOf e (edgesOf π) < r :=
-    (findIdxOf_lt hmem).trans_le (by rw [length_edgesOf]; exact hπ)
-  cases ps with
-  | nil =>
-    have hEq := hrest.nil_eq; subst hEq
-    refine ⟨[⟨⟨findIdxOf e (edgesOf π), hidx⟩, true, rk1, rk2⟩], rfl,
-      fun rest => by simp [splitStages], by simp [getElem?_findIdxOf hmem], fun ins => ?_⟩
-    exact ⟨stepIns, by rw [hreplay]; rfl, hstepFree, hstepDiff⟩
-  | cons q qs =>
-    obtain ⟨ch, hlen, hsplit, hmap, hrep⟩ := ih (List.cons_ne_nil _ _)
-    refine ⟨⟨⟨findIdxOf e (edgesOf π), hidx⟩, false, rk1, rk2⟩ :: ch, by simp [hlen],
-      fun rest => by
-        conv_lhs => rw [List.cons_append]; unfold splitStages
-        simp only [Bool.false_eq_true, ↓reduceIte, hsplit rest],
-      by simp [getElem?_findIdxOf hmem, hmap], fun ins => ?_⟩
-    obtain ⟨insNew, hrepEq, hfree, hdiff⟩ := hrep (stepIns ++ ins)
-    obtain ⟨hfree', hdiff'⟩ := ins_compose hstepExt hstepFree hstepDiff hfree hdiff
-    exact ⟨insNew ++ stepIns, by rw [hreplay, hrepEq, List.append_assoc], hfree', hdiff'⟩
-
-private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching (2 * n + 1)}
-    (hπ : π.size ≤ r) (hρℓ : ρ.freePairs ≤ ℓ)
-    {ps future : List (CountEdge (2 * n + 1))} {h : ℕ}
-    (tr : QueryEdgesTrace ps ρ ρ' h) (hne : ps ≠ [])
-    (hsub : ∀ e ∈ ps, π.toFun e.val.1 = some e.val.2)
-    (hfut : FreshEdges ρ' future) :
-    ∃ chunk : List (AuxStep r ℓ),
-      chunk.length = ps.length ∧
-      (∀ rest, splitStages (chunk ++ rest) = chunk :: splitStages rest) ∧
-      (chunk.mapM fun st => (edgesOf π)[st.edgeIdx.val]?) = some ps ∧
-      ∀ ins : List (Fin (2 * n + 1)),
-        ∃ insNew : List (Fin (2 * n + 1)),
-          replayStage chunk ps (insertAllEdges ρ future) ins =
-            some (insertAllEdges ρ' future, insNew ++ ins) ∧
-          (∀ k ∈ insNew, ρ.toFun k = none) ∧
-          (∀ k, ρ'.toFun k ≠ ρ.toFun k → k ∈ insNew) := by
-  let z : Fin (2 * ℓ + 1) := ⟨0, Nat.succ_pos _⟩
-  induction tr with
-  | nil => exact absurd rfl hne
-  | @skipBoth e ps ρ ρ' h hu hv rest ih =>
-    have hfutρ := hfut.of_extends rest.extends
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hu
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hv
-    have haτ := insertAllEdges_extends hfutρ _ _ ha
-    have hbτ := insertAllEdges_extends hfutρ _ _ hb
-    exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) z z [] (.refl ρ)
-      (fun _ h => by cases h) (fun _ h => absurd rfl h)
-      (fun _ _ _ => by
-        rw [replayStage, replayVertex_matched haτ]
-        dsimp only
-        rw [replayVertex_matched hbτ]
-        rfl) rest
-      (fun hne' => ih hρℓ hne' (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
-  | @sndOnly e ps ρ ρ' h hu hv v' hne_v hv' rest ih =>
-    have hExt₁ := PartialGraphMatching.extends_insertEdge hne_v hv hv'
-    have hfut₁ := hfut.of_extends rest.extends
-    have hfutρ := hfut₁.of_extends hExt₁
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hu
-    have haτ := insertAllEdges_extends hfutρ _ _ ha
-    obtain ⟨hvτ, hv'τ, hcomm⟩ := insertAllEdges_insert_comm hne_v hv hv' hfut₁
-    obtain ⟨rk2, hrk2⟩ := exists_freeRank hρℓ hfutρ hv'τ
-    obtain ⟨hfree, hdiff⟩ := insertEdge_ins_spec hne_v hv hv'
-    exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) z rk2 [e.val.2, v'] hExt₁
-      hfree hdiff
-      (fun _ _ _ => by
-        rw [replayStage, replayVertex_matched haτ]
-        dsimp only
-        rw [replayVertex_free hvτ hrk2 hne_v hv'τ, ← hcomm]
-        rfl) rest
-      (fun hne' => ih (hExt₁.freePairs_le.trans hρℓ) hne'
-        (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
-  | @fstOnly e ps ρ ρ' h hu u' hne_u hu' hv rest ih =>
-    have hExt₁ := PartialGraphMatching.extends_insertEdge hne_u hu hu'
-    have hfut₁ := hfut.of_extends rest.extends
-    have hfutρ := hfut₁.of_extends hExt₁
-    obtain ⟨huτ, hu'τ, hcomm⟩ := insertAllEdges_insert_comm hne_u hu hu' hfut₁
-    obtain ⟨rk1, hrk1⟩ := exists_freeRank hρℓ hfutρ hu'τ
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hv
-    have hbτ :
-        ((insertAllEdges ρ future).insertEdge e.val.1 u' hne_u huτ hu'τ).toFun e.val.2 = some b :=
-      hcomm ▸ insertAllEdges_extends hfut₁ _ _ hb
-    obtain ⟨hfree, hdiff⟩ := insertEdge_ins_spec hne_u hu hu'
-    exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) rk1 z [e.val.1, u'] hExt₁
-      hfree hdiff
-      (fun _ _ _ => by
-        rw [replayStage, replayVertex_free huτ hrk1 hne_u hu'τ]
-        dsimp only
-        rw [replayVertex_matched hbτ, ← hcomm]
-        rfl) rest
-      (fun hne' => ih (hExt₁.freePairs_le.trans hρℓ) hne'
-        (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
-  | @both e ps ρ ρ' h hu u' hne1 hu' hv v' hne2 hv' rest ih =>
-    have hExt₁ := PartialGraphMatching.extends_insertEdge hne1 hu hu'
-    have hExt₂ := PartialGraphMatching.extends_insertEdge hne2 hv hv'
-    have hfut₂ := hfut.of_extends rest.extends
-    have hfut₁ := hfut₂.of_extends hExt₂
-    have hfutρ := hfut₁.of_extends hExt₁
-    obtain ⟨huτ, hu'τ, hcomm₁⟩ := insertAllEdges_insert_comm hne1 hu hu' hfut₁
-    obtain ⟨hvτ, hv'τ, hcomm₂⟩ := insertAllEdges_insert_comm hne2 hv hv' hfut₂
-    obtain ⟨rk1, hrk1⟩ := exists_freeRank hρℓ hfutρ hu'τ
-    obtain ⟨rk2, hrk2⟩ := exists_freeRank (hExt₁.freePairs_le.trans hρℓ) hfut₁ hv'τ
-    obtain ⟨hfree₁, hdiff₁⟩ := insertEdge_ins_spec hne1 hu hu'
-    obtain ⟨hfree₂, hdiff₂⟩ := insertEdge_ins_spec hne2 hv hv'
-    obtain ⟨hfree, hdiff⟩ := ins_compose hExt₁ hfree₁ hdiff₁ hfree₂ hdiff₂
-    exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) rk1 rk2 [e.val.2, v', e.val.1, u']
-      (hExt₂.trans hExt₁) hfree hdiff
-      (fun _ _ _ => by
-        rw [replayStage, replayVertex_free huτ hrk1 hne1 hu'τ]
-        dsimp only
-        rw [← hcomm₁, replayVertex_free hvτ hrk2 hne2 hv'τ]
-        dsimp only
-        rw [← hcomm₂]
-        rfl) rest
-      (fun hne' => ih ((hExt₂.trans hExt₁).freePairs_le.trans hρℓ) hne'
-        (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
-
-private theorem encodeBadWitness {r ℓ : ℕ} {F : List (PartialGraphMatching (2 * n + 1))}
-    (hF : ∀ π ∈ F, π.size ≤ r) {need : ℕ} {ρ : PartialGraphMatching (2 * n + 1)}
-    {future : List (CountEdge (2 * n + 1))} (hρℓ : ρ.freePairs ≤ ℓ)
-    (w : BadWitness F need ρ future) :
-    ∃ aux : List (AuxStep r ℓ),
-      aux.length = need ∧ splitStages aux ≠ [] ∧
-      ∀ (ρBase : PartialGraphMatching (2 * n + 1)) (ins : List (Fin (2 * n + 1))),
-        ρ.Extends ρBase →
-        (∀ k ∈ ins, ρBase.toFun k = none) →
-        (∀ k, ρ.toFun k ≠ ρBase.toFun k → k ∈ ins) →
-        decodeChunks F (splitStages aux) (insertAllEdges ρ future) ins = some ρBase := by
-  induction w with
-  | @last need ρ π hneed hfc hlen =>
-    obtain ⟨hπF, hπcons⟩ := firstConsistent_mem_and_consistent hfc
-    set ps := (unmatchedEdges ρ π).take need
-    have hfresh : FreshEdges ρ ps :=
-      (FreshEdges.of_unmatchedEdges hπcons).of_sublist (List.take_sublist need _)
-    have hpsSub : ∀ e ∈ ps, π.toFun e.val.1 = some e.val.2 := fun e he =>
-      (mem_unmatchedEdges_iff.mp (List.mem_of_mem_take he)).1
-    have hpsLen : ps.length = need := by simp [ps, List.length_take, Nat.min_eq_left hlen]
-    obtain ⟨ch, hchLen, hsplit, hmap⟩ :=
-      encodeLastChunk (ℓ := ℓ) (hF π hπF) (List.ne_nil_of_length_pos (by omega)) hpsSub
-    refine ⟨ch, hchLen.trans hpsLen, by rw [hsplit]; exact List.cons_ne_nil _ _,
-      fun ρBase ins hExtBase hinsFree hinsDiff => ?_⟩
-    have hconsτ : (insertAllEdges ρ ps).Consistent π := by
-      intro u v w h₁ h₂
-      rcases (insertAllEdges_toFun_eq_some_iff hfresh).mp h₁ with
-        hρ₁ | ⟨e, he, ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩⟩
-      · exact hπcons u v w hρ₁ h₂
-      · exact Option.some.inj ((hpsSub e he).symm.trans h₂)
-      · exact Option.some.inj ((π.symm (hpsSub e he)).symm.trans h₂)
-    have hfcτ : firstConsistent F (insertAllEdges ρ ps) = some π :=
-      firstConsistent_eq_of_extends hfc (insertAllEdges_extends hfresh) hconsτ
-    have herase : eraseVertices (insertAllEdges ρ ps) (ps.flatMap fun e => [e.val.1,
-        e.val.2]) = ρ := by
-      simpa [insertAllEdges] using
-        eraseVertices_insertAllEdges_append (ρ := ρ) (es₁ := ps) (es₂ := [])
-        (by simpa using hfresh)
-    rw [hsplit]
-    conv_lhs => unfold decodeChunks
-    simp only [hfcτ, hmap, herase]
-    exact congrArg some (eraseVertices_eq_base hExtBase hinsFree hinsDiff)
-  | @step need h ρ ρ' π future hfc hne hlt tr rest ih =>
-    obtain ⟨hπF, hπcons⟩ := firstConsistent_mem_and_consistent hfc
-    set ps := unmatchedEdges ρ π
-    obtain ⟨auxRest, hauxLen, hauxSplitNe, hdecRest⟩ := ih (tr.extends.freePairs_le.trans hρℓ)
-    have hpsSub : ∀ e ∈ ps, π.toFun e.val.1 = some e.val.2 := fun e he =>
-      (mem_unmatchedEdges_iff.mp he).1
-    obtain ⟨ch, hchLen, hsplitAll, hmap, hrep⟩ :=
-      encodeStageChunk (ℓ := ℓ) (hF π hπF) hρℓ tr hne hpsSub rest.freshEdges
-    have hsplit : splitStages (ch ++ auxRest) = ch :: splitStages auxRest := hsplitAll auxRest
-    refine ⟨ch ++ auxRest, by simp [hchLen, hauxLen]; omega,
-      by rw [hsplit]; exact List.cons_ne_nil _ _, fun ρBase ins hExtBase hinsFree hinsDiff => ?_⟩
-    have hbigFresh : FreshEdges ρ (ps ++ future) :=
-      (BadWitness.step hfc hne hlt tr rest).freshEdges
-    have hτExtπ : (insertAllEdges ρ (ps ++ future)).Extends π := by
-      intro u v hπ
-      rw [insertAllEdges_toFun_eq_some_iff hbigFresh]
-      cases hρu : ρ.toFun u with
-      | some w => exact Or.inl (congrArg some (hπcons u w v hρu hπ))
-      | none =>
-        rcases lt_or_gt_of_ne (π.ne_self hπ).symm with hlt' | hgt'
-        · exact Or.inr ⟨⟨(u, v), hlt'⟩, List.mem_append_left future
-            (mem_unmatchedEdges_iff.mpr ⟨hπ, hρu⟩), Or.inl ⟨rfl, rfl⟩⟩
-        · exact Or.inr ⟨⟨(v, u), hgt'⟩, List.mem_append_left future
-            (mem_unmatchedEdges_iff.mpr ⟨π.symm hπ, hπcons.toFun_partner_none hπ hρu⟩),
-            Or.inr ⟨rfl, rfl⟩⟩
-    have hfcτ : firstConsistent F (insertAllEdges ρ (ps ++ future)) = some π :=
-      firstConsistent_eq_of_extends hfc (insertAllEdges_extends hbigFresh)
-        (PartialGraphMatching.Consistent.of_extends (.refl _) hτExtπ)
-    obtain ⟨insNew, hrepEq, hnewFree, hnewDiff⟩ := hrep ins
-    rw [hsplit, decodeChunks_cons_of_ne_nil F ch hauxSplitNe hfcτ hmap
-      (by rw [eraseVertices_insertAllEdges_append hbigFresh, hrepEq])]
-    obtain ⟨hfree', hdiff'⟩ := ins_compose hExtBase hinsFree hinsDiff hnewFree hnewDiff
-    exact hdecRest ρBase (insNew ++ ins) (tr.extends.trans hExtBase) hfree' hdiff'
-
-/-- **`Count₂` Switching Lemma (counting form)**: for any disjunction `F` of partial graph matchings
-of size `≤ r`, the number of `ℓ`-free-pair extensions `ρ` of `ρ₀` whose canonical tree has height
-`≥ 2 * s` satisfies the Razborov switching bound. -/
-private theorem card_bad_canonTree_mul_pow_le {ρ₀ : PartialGraphMatching (2 * n + 1)} {ℓ s r : ℕ}
-    {F : List (PartialGraphMatching (2 * n + 1))}
-    (hF : ∀ π ∈ F, π.size ≤ r) (hs1 : 1 ≤ s) (hsℓ : s ≤ ℓ) (hℓ : ℓ ≤ ρ₀.freePairs) :
-    ((ρ₀.extensions ℓ).filter fun ρ => 2 * s ≤ (canonTree F ρ).height).card *
-        (ρ₀.freePairs - ℓ + 1) ^ s ≤
-      (ρ₀.extensions ℓ).card * (2 * r * ℓ * (2 * ℓ + 1) ^ 3) ^ s := by
-  set bad := (ρ₀.extensions ℓ).filter fun ρ => 2 * s ≤ (canonTree F ρ).height
-  have hinjCard : bad.card ≤ (ρ₀.extensions (ℓ - s)).card * (2 * r * (2 * ℓ + 1) ^ 2) ^ s := by
-    have hex : ∀ ρ : bad, ∃ code : (ρ₀.extensions (ℓ - s)) × (Fin s → AuxStep r ℓ),
-        decode F (code.1.val, code.2) = some ρ.val := fun ρ => by
-      obtain ⟨hρExt, hbad⟩ := Finset.mem_filter.mp ρ.property
-      obtain ⟨hExt₀, hfpρ⟩ := PartialGraphMatching.mem_extensions_iff.mp hρExt
-      obtain ⟨future, hw⟩ := exists_badWitness hs1 hbad
-      obtain ⟨aux, hauxLen, -, hdec⟩ := encodeBadWitness hF (le_of_eq hfpρ) hw
-      let f : Fin s → AuxStep r ℓ := fun k => aux[k.val]'(hauxLen ▸ k.isLt)
-      have hfList : List.ofFn f = aux :=
-        List.ext_getElem (by simp [hauxLen]) fun i hi _ => by simp [f]
-      have hfresh := hw.freshEdges
-      have hρStarMem : insertAllEdges ρ.val future ∈ ρ₀.extensions (ℓ - s) :=
-        PartialGraphMatching.mem_extensions_iff.mpr
-          ⟨(insertAllEdges_extends hfresh).trans hExt₀,
-            by rw [insertAllEdges_freePairs hfresh, hfpρ, hw.length_eq]⟩
-      refine ⟨(⟨insertAllEdges ρ.val future, hρStarMem⟩, f), ?_⟩
-      unfold decode
-      rw [hfList]
-      exact hdec ρ.val [] (.refl ρ.val) (fun _ h => by cases h) (fun _ h => absurd rfl h)
-    classical
-    choose enc henc using hex
-    have hle : bad.card ≤ Fintype.card ((ρ₀.extensions (ℓ - s)) × (Fin s → AuxStep r ℓ)) := by
-      rw [← Fintype.card_coe]
-      exact Fintype.card_le_of_injective enc fun x y h =>
-        Subtype.ext (Option.some.inj ((henc x).symm.trans (h ▸ henc y)))
-    rwa [Fintype.card_prod, Fintype.card_coe, Fintype.card_fun, card_auxStep, Fintype.card_fin]
-      at hle
-  have hratio := PartialGraphMatching.card_extensions_sub_mul_pow_le (ρ := ρ₀) hsℓ hℓ
-  calc bad.card * (ρ₀.freePairs - ℓ + 1) ^ s
-      ≤ (ρ₀.extensions (ℓ - s)).card * (2 * r * (2 * ℓ + 1) ^ 2) ^ s *
-          (ρ₀.freePairs - ℓ + 1) ^ s := Nat.mul_le_mul_right _ hinjCard
-    _ = (ρ₀.extensions (ℓ - s)).card * (ρ₀.freePairs - ℓ + 1) ^ s *
-          (2 * r * (2 * ℓ + 1) ^ 2) ^ s := by ring
-    _ ≤ (ρ₀.extensions ℓ).card * (ℓ * (2 * ℓ + 1)) ^ s * (2 * r * (2 * ℓ + 1) ^ 2) ^ s :=
-        Nat.mul_le_mul_right _ hratio
-    _ = (ρ₀.extensions ℓ).card * ((ℓ * (2 * ℓ + 1)) * (2 * r * (2 * ℓ + 1) ^ 2)) ^ s := by
-        rw [mul_assoc, ← mul_pow]
-    _ = (ρ₀.extensions ℓ).card * (2 * r * ℓ * (2 * ℓ + 1) ^ 3) ^ s := by congr 2; ring
-
-private theorem two_pow_mul_card_bad_le {ρ₀ : PartialGraphMatching (2 * n + 1)} {ℓ s r : ℕ}
-    {F : List (PartialGraphMatching (2 * n + 1))}
-    (hF : ∀ π ∈ F, π.size ≤ r) (hs1 : 1 ≤ s) (hsℓ : s ≤ ℓ) (hℓ32 : 32 ≤ ℓ)
-    (hℓhalf : 2 * ℓ ≤ ρ₀.freePairs) (hparam : 128 * r * ℓ ^ 4 ≤ ρ₀.freePairs) :
-    2 ^ s * ((ρ₀.extensions ℓ).filter fun ρ => 2 * s ≤ (canonTree F ρ).height).card ≤
-      (ρ₀.extensions ℓ).card := by
-  set bad := (ρ₀.extensions ℓ).filter fun ρ => 2 * s ≤ (canonTree F ρ).height
-  have hbase : 2 * (2 * r * ℓ * (2 * ℓ + 1) ^ 3) ≤ ρ₀.freePairs - ℓ + 1 := by
-    have hcube : (2 * ℓ + 1) ^ 3 ≤ 9 * ℓ ^ 3 := by
-      have hsq : 32 * ℓ ^ 2 ≤ ℓ ^ 3 := by
-        calc 32 * ℓ ^ 2 ≤ ℓ * ℓ ^ 2 := Nat.mul_le_mul_right _ hℓ32
-          _ = ℓ ^ 3 := by ring
-      nlinarith
-    have h36 : 2 * (2 * r * ℓ * (2 * ℓ + 1) ^ 3) ≤ 64 * r * ℓ ^ 4 := by
-      calc 2 * (2 * r * ℓ * (2 * ℓ + 1) ^ 3)
-          = 4 * r * ℓ * (2 * ℓ + 1) ^ 3 := by ring
-        _ ≤ 4 * r * ℓ * (9 * ℓ ^ 3) := Nat.mul_le_mul_left _ hcube
-        _ = 36 * r * ℓ ^ 4 := by ring
-        _ ≤ 64 * r * ℓ ^ 4 := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
-    have h128 : 128 * r * ℓ ^ 4 = 2 * (64 * r * ℓ ^ 4) := by ring
-    omega
-  have hmul : (2 ^ s * bad.card) * (ρ₀.freePairs - ℓ + 1) ^ s ≤
-      (ρ₀.extensions ℓ).card * (ρ₀.freePairs - ℓ + 1) ^ s :=
-    calc (2 ^ s * bad.card) * (ρ₀.freePairs - ℓ + 1) ^ s
-        = 2 ^ s * (bad.card * (ρ₀.freePairs - ℓ + 1) ^ s) := by ring
-      _ ≤ 2 ^ s * ((ρ₀.extensions ℓ).card * (2 * r * ℓ * (2 * ℓ + 1) ^ 3) ^ s) :=
-          Nat.mul_le_mul_left _ (card_bad_canonTree_mul_pow_le hF hs1 hsℓ (by omega))
-      _ = (ρ₀.extensions ℓ).card * (2 * (2 * r * ℓ * (2 * ℓ + 1) ^ 3)) ^ s := by
-          rw [← mul_assoc, mul_comm (2 ^ s), mul_assoc, ← mul_pow]
-      _ ≤ (ρ₀.extensions ℓ).card * (ρ₀.freePairs - ℓ + 1) ^ s :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hbase s)
-  exact Nat.le_of_mul_le_mul_right hmul (Nat.pow_pos (by omega))
-
-/-- **Ajtai / BIKPP `Count₂` Switching Lemma**: for a family `ℱ` of `< 2 ^ s` disjunctions of
-partial graph matchings of size `≤ r` on `2 * n + 1` vertices, when `32 ≤ ℓ`,
-`2 * ℓ ≤ ρ₀.freePairs`, and `128 * r * ℓ ^ 4 ≤ ρ₀.freePairs`, there exists `ρ ∈ ρ₀.extensions ℓ`
-collapsing every `canonTree F ρ` to height `< 2 * s`. -/
-theorem exists_extension_canonTree_height_lt {ρ₀ : PartialGraphMatching (2 * n + 1)} {ℓ s r : ℕ}
-    {ℱ : Finset (List (PartialGraphMatching (2 * n + 1)))}
-    (hℱwidth : ∀ F ∈ ℱ, ∀ π ∈ F, π.size ≤ r) (hℱcard : ℱ.card < 2 ^ s)
-    (hs1 : 1 ≤ s) (hsℓ : s ≤ ℓ) (hℓ32 : 32 ≤ ℓ)
-    (hℓhalf : 2 * ℓ ≤ ρ₀.freePairs) (hparam : 128 * r * ℓ ^ 4 ≤ ρ₀.freePairs) :
-    ∃ ρ ∈ ρ₀.extensions ℓ, ∀ F ∈ ℱ, (canonTree F ρ).height < 2 * s := by
-  by_contra hnone
-  push Not at hnone
-  have hcov : ρ₀.extensions ℓ ⊆ ℱ.biUnion fun F =>
-      (ρ₀.extensions ℓ).filter fun ρ => 2 * s ≤ (canonTree F ρ).height := fun ρ hρ => by
-    obtain ⟨F, hF, hge⟩ := hnone ρ hρ
-    exact Finset.mem_biUnion.mpr ⟨F, hF, Finset.mem_filter.mpr ⟨hρ, hge⟩⟩
-  have hsum := Finset.sum_le_card_nsmul ℱ
-    (fun F => 2 ^ s * ((ρ₀.extensions ℓ).filter fun ρ => 2 * s ≤ (canonTree F ρ).height).card)
-    (ρ₀.extensions ℓ).card
-    fun F hF => two_pow_mul_card_bad_le (hℱwidth F hF) hs1 hsℓ hℓ32 hℓhalf hparam
-  rw [← Finset.mul_sum, smul_eq_mul] at hsum
-  have hle := (Nat.mul_le_mul_left (2 ^ s)
-    ((Finset.card_le_card hcov).trans Finset.card_biUnion_le)).trans hsum
-  exact (Nat.le_of_mul_le_mul_right hle
-    (Finset.card_pos.mpr (PartialGraphMatching.extensions_nonempty ρ₀ (by omega)))).not_gt hℱcard
-
-end Switching
-
-/-! ### Part 4: `k`-evaluation and exponential bounded-depth `DMFrege` & `Frege` lower bounds -/
+  exists_mem_leaves_of_height_le := fun {ρ _} hht => by
+    have h1 := (card_free_and_size_le ρ).2
+    exact MatchingTree.exists_mem_leaves_of_height_le (N := n) (by omega)
+      fun _ hsz v _ => exists_free_ne hsz v
+  leaves_of_extends_mem_leaves := MatchingTree.leaves_of_extends_mem_leaves
+  exists_mem_leaves_of_mem_leaves_of_extends :=
+    MatchingTree.exists_mem_leaves_of_mem_leaves_of_extends
+
+/-! ### Part 2: `k`-evaluation and exponential bounded-depth `DMFrege` & `Frege` lower bounds -/
 
 section LowerBound
 
 private structure CountTwoKEval (n s : ℕ) (𝒮 : Finset (DMFormula (CountEdge (2 * n + 1))))
-    (j : ℕ) extends Frege.TreeKEval (GraphMatchingTree.countTwoTreeSystem n) s 𝒮 j where
+    (j : ℕ) extends Frege.TreeKEval (countTwoTreeSystem n) s 𝒮 j where
   treeLitTrue : ∀ e : CountEdge (2 * n + 1),
     tree (.lit e true) = .queryVertex e.val.1 fun u => .leaf (decide (u = e.val.2))
 
 private def baseTree (n : ℕ) :
-    DMFormula (CountEdge (2 * n + 1)) → GraphMatchingTree (2 * n + 1)
+    DMFormula (CountEdge (2 * n + 1)) → MatchingTree (Fin (2 * n + 1))
   | .lit e true => .queryVertex e.val.1 fun u => .leaf (decide (u = e.val.2))
-  | .lit e false => (GraphMatchingTree.queryVertex e.val.1 fun u =>
+  | .lit e false => (MatchingTree.queryVertex e.val.1 fun u =>
       .leaf (decide (u = e.val.2))).neg
   | .or _ => .leaf false
   | .and _ => .leaf true
@@ -2360,58 +238,63 @@ private theorem baseTree_neg (n : ℕ) (f : DMFormula (CountEdge (2 * n + 1))) :
   cases f with
   | lit e pos =>
     cases pos
-    · rw [DMFormula.neg_lit, Bool.not_false, baseTree, baseTree, GraphMatchingTree.neg_neg]
-    · rw [DMFormula.neg_lit]; rfl
-  | or fs => rw [DMFormula.neg_or]; rfl
-  | and fs => rw [DMFormula.neg_and]; rfl
+    · rw [DMFormula.neg_lit, Bool.not_false, baseTree, baseTree, MatchingTree.neg_neg]
+    · rw [DMFormula.neg_lit]
+      rfl
+  | or fs =>
+    rw [DMFormula.neg_or]
+    rfl
+  | and fs =>
+    rw [DMFormula.neg_and]
+    rfl
 
 private theorem height_baseTree_lit (n : ℕ) (e : CountEdge (2 * n + 1)) (pos : Bool) :
     (baseTree n (.lit e pos)).height = 1 := by
-  cases pos
-  · change
-      ((GraphMatchingTree.queryVertex e.val.1 fun u => .leaf (decide (u = e.val.2))).neg).height = 1
-    rw [GraphMatchingTree.height_neg, GraphMatchingTree.height]; simp
-  · change (GraphMatchingTree.queryVertex e.val.1 fun u => .leaf (decide (u = e.val.2))).height = 1
-    rw [GraphMatchingTree.height]; simp
+  cases pos <;> simp [baseTree]
 
 private def mkBaseCountTwoKEval (n s : ℕ) (hs : 1 ≤ s)
     (𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))) : CountTwoKEval n s 𝒮 0 where
-  ρ := PartialGraphMatching.empty
+  ρ := PartialMatching.empty
   tree := baseTree n
-  heightLt := fun f _ hdep => by
+  heightLt := fun f _ _ => by
     cases f with
-    | lit e pos => change (baseTree n (.lit e pos)).height < 2 * s; rw [height_baseTree_lit]; omega
-    | or fs => simp [GraphMatchingTree.countTwoTreeSystem, baseTree]; omega
-    | and fs => simp [GraphMatchingTree.countTwoTreeSystem, baseTree]; omega
+    | lit e pos =>
+      change (baseTree n (.lit e pos)).height < 2 * s
+      rw [height_baseTree_lit]
+      omega
+    | or _ | and _ =>
+      simp only [countTwoTreeSystem, baseTree, MatchingTree.height_leaf]
+      omega
   treeNeg := baseTree_neg n
   treeOrNil := rfl
   evalOrIff := fun f _ hdep fs hf τ _ b hleaf => by
     subst hf
     cases fs with
     | nil =>
-      simp only [GraphMatchingTree.countTwoTreeSystem, baseTree, GraphMatchingTree.leaves_leaf,
+      simp only [countTwoTreeSystem, baseTree, MatchingTree.leaves_leaf,
         List.singleton_inj, Prod.mk.injEq, true_and] at hleaf
-      subst hleaf; simp
-    | cons _ _ => rw [DMFormula.depth_or_cons] at hdep; omega
+      subst hleaf
+      simp
+    | cons _ _ =>
+      rw [DMFormula.depth_or_cons] at hdep
+      omega
   treeLitTrue := fun _ => rfl
 
-private theorem exists_stepExtension {n s j k : ℕ}
+private theorem stepCountTwoKEval {n s j k : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (hs : 1 ≤ s)
+    (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮)
     (hchild : ∀ fs, DMFormula.or fs ∈ 𝒮 → ∀ g ∈ fs, g ∈ 𝒮)
     (hcard : (𝒮.filter DMFormula.IsNonemptyOr).card < 2 ^ s)
-    (E : CountTwoKEval n s 𝒮 j) (hfree : Frege.stageBound 256 s (k + 1) ≤ E.ρ.freePairs) :
-    ∃ ρ' ∈ E.ρ.extensions (Frege.stageBound 256 s k),
-      ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 →
-        (canonTree (E.toTreeKEval.dnfOf PartialGraphMatching.diffMatching f.orChildren) ρ').height <
-          2 * s := by
+    (E : CountTwoKEval n s 𝒮 j) (hfree : Frege.stageBound 256 s (k + 1) ≤ n - E.ρ.size) :
+    ∃ E' : CountTwoKEval n s 𝒮 (j + 1), Frege.stageBound 256 s k ≤ n - E'.ρ.size := by
   set ℓ := Frege.stageBound 256 s k
   set Sstage := 𝒮.filter fun f => f.IsNonemptyOr ∧ f.depth = j + 1
-  set ℱ := Sstage.image fun f => E.toTreeKEval.dnfOf PartialGraphMatching.diffMatching f.orChildren
+  set ℱ := Sstage.image fun f => E.toTreeKEval.dnfOf PartialMatching.diff f.orChildren
   have hℱcard : ℱ.card < 2 ^ s :=
     Finset.card_image_le.trans_lt <|
-      (Finset.card_le_card fun f hf =>
-        Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hf).1, (Finset.mem_filter.mp hf).2.1⟩).trans_lt
-      hcard
+      (Finset.card_le_card fun f hf => by
+        obtain ⟨hfS, hor, -⟩ := Finset.mem_filter.mp hf
+        exact Finset.mem_filter.mpr ⟨hfS, hor⟩).trans_lt hcard
   have hℱwidth : ∀ F ∈ ℱ, ∀ δ ∈ F, δ.size ≤ 2 * s := by
     intro F hF δ hδ
     obtain ⟨f, hf, rfl⟩ := Finset.mem_image.mp hF
@@ -2420,49 +303,44 @@ private theorem exists_stepExtension {n s j k : ℕ}
     | lit _ _ | and _ => simp [DMFormula.IsNonemptyOr] at hor
     | or fs =>
       obtain ⟨g, hg, π, hleaf, rfl⟩ :=
-        (E.toTreeKEval.mem_dnfOf_iff PartialGraphMatching.diffMatching).mp hδ
+        (E.toTreeKEval.mem_dnfOf_iff PartialMatching.diff).mp hδ
       have hg' : g ∈ fs := hg
       have hht : (E.tree g).height < 2 * s :=
-        E.heightLt g (hchild fs hfS g hg') (by have := DMFormula.depth_lt_of_mem_or hg'; omega)
-      obtain ⟨hExt, hsz⟩ := GraphMatchingTree.extends_and_size_le_of_mem_leaves hleaf
-      exact PartialGraphMatching.size_diffMatching_le hExt (by omega)
+        E.heightLt g (hchild fs hfS g hg') (by
+          have := DMFormula.depth_lt_of_mem_or hg'
+          omega)
+      obtain ⟨hExt, hsz⟩ := MatchingTree.extends_and_size_le_of_mem_leaves hleaf
+      rw [PartialMatching.size_diff hExt]
+      omega
   have hℓ32 : 32 * s ≤ ℓ := Frege.thirtytwo_mul_le_stageBound (by omega) s k hs
-  have hparam : 128 * (2 * s) * ℓ ^ 4 ≤ E.ρ.freePairs :=
+  have hparam : 128 * (2 * s) * ℓ ^ 4 ≤ n - E.ρ.size :=
     (show 128 * (2 * s) * ℓ ^ 4 = Frege.stageBound 256 s (k + 1) by
-      unfold Frege.stageBound; ring).trans_le hfree
-  have hℓhalf : 2 * ℓ ≤ E.ρ.freePairs := by
-    have hpow : ℓ ≤ ℓ ^ 4 :=
-      (pow_one ℓ).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
+      unfold Frege.stageBound
+      ring).trans_le hfree
+  have hℓle : ℓ ≤ n - E.ρ.size := by
+    have hpow : ℓ ≤ ℓ ^ 4 := le_self_pow₀ (by omega) (by decide)
     nlinarith
   obtain ⟨ρ', hρ'mem, hgood⟩ :=
-    exists_extension_canonTree_height_lt hℱwidth hℱcard hs (by omega) (by omega) hℓhalf hparam
-  exact ⟨ρ', hρ'mem, fun f hfS hor hdep =>
-    hgood _ (Finset.mem_image.mpr ⟨f, Finset.mem_filter.mpr ⟨hfS, hor, hdep⟩, rfl⟩)⟩
-
-private theorem stepCountTwoKEval {n s j k : ℕ}
-    {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (hs : 1 ≤ s)
-    (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮)
-    (hchild : ∀ fs, DMFormula.or fs ∈ 𝒮 → ∀ g ∈ fs, g ∈ 𝒮)
-    (hcard : (𝒮.filter DMFormula.IsNonemptyOr).card < 2 ^ s)
-    (E : CountTwoKEval n s 𝒮 j) (hfree : Frege.stageBound 256 s (k + 1) ≤ E.ρ.freePairs) :
-    ∃ E' : CountTwoKEval n s 𝒮 (j + 1), Frege.stageBound 256 s k ≤ E'.ρ.freePairs := by
-  obtain ⟨ρ', hρ'mem, hgood⟩ := exists_stepExtension hs hchild hcard E hfree
-  obtain ⟨hρ'Ext, hρ'Free⟩ := PartialGraphMatching.mem_extensions_iff.mp hρ'mem
+    CountTwo.exists_extension_canonTree_height_lt hℱwidth hℱcard hℓle hparam
+  obtain ⟨hρ'Ext, hρ'Sz⟩ := PartialMatching.mem_extensions_iff.mp hρ'mem
   let E' := E.toTreeKEval.step hneg hρ'Ext
-    (fun fs => canonTree (E.toTreeKEval.dnfOf PartialGraphMatching.diffMatching fs) ρ') hgood
+    (fun fs => canonTree (E.toTreeKEval.dnfOf PartialMatching.diff fs) ρ')
+    (fun f hfS hor hdep =>
+      hgood _ (Finset.mem_image.mpr ⟨f, Finset.mem_filter.mpr ⟨hfS, hor, hdep⟩, rfl⟩))
     (fun fs τ hτρ' b hleaf => E.toTreeKEval.evalOrIff_of_dnfTree
-      (consistent := PartialGraphMatching.Consistent) hρ'Ext hτρ' hleaf
-      (fun h => canonTree_leaf_true_iff h rfl) (fun h => canonTree_leaf_false_iff h rfl)
-      (fun h1 h2 h3 => PartialGraphMatching.extends_of_extends_diffMatching h1 h2 h3)
-      (fun h1 h2 => PartialGraphMatching.Consistent.of_extends h1
-        (PartialGraphMatching.extends_diffMatching_of_extends h2)))
+      (consistent := PartialMatching.Consistent) hρ'Ext hτρ' hleaf
+      (fun h => (canonTree_leaf_true_iff h).mp rfl)
+      (fun h => (canonTree_leaf_false_iff h).mp rfl)
+      (fun h1 h2 h3 => PartialMatching.extends_of_extends_diff h1 h2 h3)
+      (fun h1 h2 => PartialMatching.Consistent.of_extends h1
+        (PartialMatching.extends_diff_of_extends h2)))
   refine ⟨{
     toTreeKEval := E'
     treeLitTrue := fun e => by
       rw [show E'.tree = E.toTreeKEval.stepTree _ from Frege.TreeKEval.step_tree ..]
       simp only [Frege.TreeKEval.stepTree, DMFormula.depth_lit, Nat.zero_ne_add_one, ↓reduceIte]
       exact E.treeLitTrue e
-  }, (show E'.ρ = ρ' from Frege.TreeKEval.step_ρ ..).symm ▸ hρ'Free.ge⟩
+  }, (show E'.ρ = ρ' from Frege.TreeKEval.step_ρ ..).symm ▸ (show ℓ ≤ n - ρ'.size by omega)⟩
 
 private theorem exists_countTwoKEval {n d s : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (hs : 1 ≤ s)
@@ -2470,9 +348,9 @@ private theorem exists_countTwoKEval {n d s : ℕ}
     (hchild : ∀ fs, DMFormula.or fs ∈ 𝒮 → ∀ g ∈ fs, g ∈ 𝒮)
     (hcard : (𝒮.filter DMFormula.IsNonemptyOr).card < 2 ^ s)
     (hn : Frege.stageBound 256 s d ≤ n) :
-    ∃ E : CountTwoKEval n s 𝒮 d, 32 * s ≤ E.ρ.freePairs := by
+    ∃ E : CountTwoKEval n s 𝒮 d, 32 * s ≤ n - E.ρ.size := by
   have haux : ∀ j, j ≤ d →
-      ∃ E : CountTwoKEval n s 𝒮 j, Frege.stageBound 256 s (d - j) ≤ E.ρ.freePairs := by
+      ∃ E : CountTwoKEval n s 𝒮 j, Frege.stageBound 256 s (d - j) ≤ n - E.ρ.size := by
     intro j hj
     induction j with
     | zero =>
@@ -2480,8 +358,7 @@ private theorem exists_countTwoKEval {n d s : ℕ}
       simpa [mkBaseCountTwoKEval] using hn
     | succ j ih =>
       obtain ⟨E, hEfree⟩ := ih (by omega)
-      have hsub : d - j = (d - (j + 1)) + 1 := by omega
-      rw [hsub] at hEfree
+      rw [show d - j = (d - (j + 1)) + 1 by omega] at hEfree
       exact stepCountTwoKEval hs hneg hchild hcard E hEfree
   obtain ⟨E, hE⟩ := haux d le_rfl
   rw [Nat.sub_self] at hE
@@ -2489,79 +366,77 @@ private theorem exists_countTwoKEval {n d s : ℕ}
 
 private theorem leaves_lit_true_eq_true {n s d : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (E : CountTwoKEval n s 𝒮 d)
-    {τ : PartialGraphMatching (2 * n + 1)} {u v : Fin (2 * n + 1)} (huv : u ≠ v)
-    (h : τ.toFun u = some v) :
-    GraphMatchingTree.leaves τ (E.tree (.lit (countEdgeOfNe u v huv) true)) = [(τ, true)] := by
+    {τ : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))}
+    {u v : Fin (2 * n + 1)} (huv : u ≠ v) (h : τ.toFun u = some v) :
+    MatchingTree.leaves τ (E.tree (.lit (countEdgeOfNe u v huv) true)) = [(τ, true)] := by
   rw [E.treeLitTrue]
   have he : τ.toFun (countEdgeOfNe u v huv).val.1 = some (countEdgeOfNe u v huv).val.2 := by
     unfold countEdgeOfNe
     split_ifs
     · exact h
     · exact τ.symm h
-  rw [GraphMatchingTree.leaves_queryVertex_matched he]
+  rw [MatchingTree.leaves_queryVertex_matched he]
   simp
 
 private theorem leaves_lit_false_eq_true {n s d : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (E : CountTwoKEval n s 𝒮 d)
-    {τ : PartialGraphMatching (2 * n + 1)} {e : CountEdge (2 * n + 1)} {w : Fin (2 * n + 1)}
+    {τ : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))}
+    {e : CountEdge (2 * n + 1)} {w : Fin (2 * n + 1)}
     (h : τ.toFun e.val.1 = some w) (hne : w ≠ e.val.2) :
-    GraphMatchingTree.leaves τ (E.tree (.lit e false)) = [(τ, true)] := by
+    MatchingTree.leaves τ (E.tree (.lit e false)) = [(τ, true)] := by
   have hlit : DMFormula.lit e false = (DMFormula.lit e true).neg := (DMFormula.neg_lit e true).symm
   rw [hlit, E.treeNeg]
-  change GraphMatchingTree.leaves τ (E.tree (.lit e true)).neg = [(τ, true)]
-  rw [GraphMatchingTree.leaves_neg, E.treeLitTrue,
-    GraphMatchingTree.leaves_queryVertex_matched h]
+  change MatchingTree.leaves τ (E.tree (.lit e true)).neg = [(τ, true)]
+  rw [MatchingTree.leaves_neg, E.treeLitTrue, MatchingTree.leaves_queryVertex_matched h]
   simp [hne]
 
-private theorem CountTwoKEval.extends_and_freePairs_of_mem_leaves {n s d : ℕ}
+private theorem CountTwoKEval.extends_and_free_of_mem_leaves {n s d : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (E : CountTwoKEval n s 𝒮 d)
-    (hfree : 32 * s ≤ E.ρ.freePairs) (hs : 1 ≤ s)
+    (hfree : 32 * s ≤ n - E.ρ.size) (hs : 1 ≤ s)
     {f : DMFormula (CountEdge (2 * n + 1))} (hfS : f ∈ 𝒮) (hfdep : f.depth ≤ d)
-    {π : PartialGraphMatching (2 * n + 1)} {b : Bool}
-    (hleaf : (π, b) ∈ GraphMatchingTree.leaves E.ρ (E.tree f)) :
-    π.Extends E.ρ ∧ 2 ≤ π.freePairs := by
-  obtain ⟨hπExt, hπsz⟩ := GraphMatchingTree.extends_and_size_le_of_mem_leaves hleaf
+    {π : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1)))} {b : Bool}
+    (hleaf : (π, b) ∈ MatchingTree.leaves E.ρ (E.tree f)) :
+    π.Extends E.ρ ∧ 2 ≤ n - π.size := by
+  obtain ⟨hπExt, hπsz⟩ := MatchingTree.extends_and_size_le_of_mem_leaves hleaf
   have hht : (E.tree f).height < 2 * s := E.heightLt f hfS hfdep
-  have h1 := E.ρ.freePairs_add_size
-  have h2 := π.freePairs_add_size
   exact ⟨hπExt, by omega⟩
 
 /-- Validity of `atLeastOneClause u` under any `CountTwoKEval` leaving `≥ 32 * s` free pairs. -/
 private theorem isValid_atLeastOneClause {n s d : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (E : CountTwoKEval n s 𝒮 d)
-    (hfree : 32 * s ≤ E.ρ.freePairs) (hs : 1 ≤ s)
+    (hfree : 32 * s ≤ n - E.ρ.size) (hs : 1 ≤ s)
     {f : DMFormula (CountEdge (2 * n + 1))} (hfS : f ∈ 𝒮) (hfdep : f.depth ≤ d)
     (u : Fin (2 * n + 1))
     (hdisj : ∀ (v : Fin (2 * n + 1)) (h : u ≠ v),
       DMFormula.lit (countEdgeOfNe u v h) true ∈ f.disjuncts) :
-    (GraphMatchingTree.countTwoTreeSystem n).IsValid E.ρ (E.tree f) := by
+    (countTwoTreeSystem n).IsValid E.ρ (E.tree f) := by
   intro π b hleaf
-  obtain ⟨hπExt, hπfree⟩ := E.extends_and_freePairs_of_mem_leaves hfree hs hfS hfdep hleaf
-  have hstep : ∃ (π' : PartialGraphMatching (2 * n + 1)) (v : Fin (2 * n + 1)) (huv : u ≠ v),
-      π'.Extends π ∧ π'.toFun u = some v := by
+  obtain ⟨hπExt, hπfree⟩ := E.extends_and_free_of_mem_leaves hfree hs hfS hfdep hleaf
+  have hstep : ∃ (π' : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1))))
+      (v : Fin (2 * n + 1)) (huv : u ≠ v), π'.Extends π ∧ π'.toFun u = some v := by
     cases hu : π.toFun u with
-    | some v => exact ⟨π, v, (π.ne_self hu).symm, .refl π, hu⟩
+    | some v => exact ⟨π, v, (π.adj hu).ne, .refl π, hu⟩
     | none =>
-      obtain ⟨v, huv, hv'⟩ := π.exists_free_ne (by omega) u
-      exact ⟨π.insertEdge u v huv hu hv', v, huv,
-        PartialGraphMatching.extends_insertEdge huv hu hv',
-        PartialGraphMatching.insertEdge_toFun_left π huv hu hv'⟩
+      obtain ⟨v, huv, hv'⟩ := exists_free_ne (by omega : π.size < n) u
+      exact ⟨π.insertEdge u v huv hu hv', v, huv.ne,
+        PartialMatching.extends_insertEdge huv hu hv',
+        PartialMatching.insertEdge_toFun_left π huv hu hv'⟩
   obtain ⟨π', v, huv, hExt', huvMatch⟩ := hstep
-  have hdet := GraphMatchingTree.leaves_of_extends_mem_leaves hleaf hExt'
+  have hdet := MatchingTree.leaves_of_extends_mem_leaves hleaf hExt'
   exact (E.toTreeKEval.eval_disjuncts_iff hfS hfdep (hExt'.trans hπExt) hdet).mpr
     ⟨.lit (countEdgeOfNe u v huv) true, hdisj v huv, leaves_lit_true_eq_true E huv huvMatch⟩
 
 /-- Validity of `atMostOneClause u v w` under any `CountTwoKEval` leaving `≥ 32 * s` free pairs. -/
 private theorem isValid_atMostOneClause {n s d : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (E : CountTwoKEval n s 𝒮 d)
-    (hfree : 32 * s ≤ E.ρ.freePairs) (hs : 1 ≤ s)
+    (hfree : 32 * s ≤ n - E.ρ.size) (hs : 1 ≤ s)
     {f : DMFormula (CountEdge (2 * n + 1))} (hfS : f ∈ 𝒮) (hfdep : f.depth ≤ d)
     {u v w : Fin (2 * n + 1)} (huv : u ≠ v) (huw : u ≠ w) (hvw : v ≠ w)
     (hdisj₁ : DMFormula.lit (countEdgeOfNe u v huv) false ∈ f.disjuncts)
     (hdisj₂ : DMFormula.lit (countEdgeOfNe u w huw) false ∈ f.disjuncts) :
-    (GraphMatchingTree.countTwoTreeSystem n).IsValid E.ρ (E.tree f) := by
+    (countTwoTreeSystem n).IsValid E.ρ (E.tree f) := by
   intro π b hleaf
-  obtain ⟨hπExt, hπfree⟩ := E.extends_and_freePairs_of_mem_leaves hfree hs hfS hfdep hleaf
+  obtain ⟨hπExt, hπfree⟩ := E.extends_and_free_of_mem_leaves hfree hs hfS hfdep hleaf
   have hclose : ∀ {x : Fin (2 * n + 1)} (hux : u ≠ x), π.toFun u ≠ some x →
       DMFormula.lit (countEdgeOfNe u x hux) false ∈ f.disjuncts → b = true := by
     intro x hux hne hdisj
@@ -2571,13 +446,14 @@ private theorem isValid_atMostOneClause {n s d : ℕ}
       split_ifs at hEq
       · exact hne hEq
       · exact hne (π.symm hEq)
-    have hkill : ∃ (π' : PartialGraphMatching (2 * n + 1)) (z : Fin (2 * n + 1)),
-        π'.Extends π ∧ π'.toFun e.val.1 = some z ∧ z ≠ e.val.2 := by
+    have hkill : ∃ (π' : PartialMatching (⊤ : SimpleGraph (Fin (2 * n + 1))))
+        (z : Fin (2 * n + 1)), π'.Extends π ∧ π'.toFun e.val.1 = some z ∧ z ≠ e.val.2 := by
       cases he1 : π.toFun e.val.1 with
       | some z => exact ⟨π, z, .refl π, he1, fun hEq => hnot (hEq ▸ he1)⟩
       | none =>
         have hcard : 5 ≤ π.free.card := by
-          have := π.card_free_eq_two_mul_freePairs_add_one; omega
+          have := (card_free_and_size_le π).1
+          omega
         have hpos : 0 < ((π.free.erase e.val.1).erase e.val.2).card := by
           have h1 := Finset.pred_card_le_card_erase (s := π.free) (a := e.val.1)
           have h2 := Finset.pred_card_le_card_erase (s := π.free.erase e.val.1) (a := e.val.2)
@@ -2585,12 +461,12 @@ private theorem isValid_atMostOneClause {n s d : ℕ}
         obtain ⟨z, hz⟩ := Finset.card_pos.mp hpos
         obtain ⟨hz2, hz'⟩ := Finset.mem_erase.mp hz
         obtain ⟨hz1, hzFree⟩ := Finset.mem_erase.mp hz'
-        have hzNone := PartialGraphMatching.mem_free_iff.mp hzFree
+        have hzNone := PartialMatching.mem_free_iff.mp hzFree
         exact ⟨π.insertEdge e.val.1 z hz1.symm he1 hzNone, z,
-          PartialGraphMatching.extends_insertEdge hz1.symm he1 hzNone,
-          PartialGraphMatching.insertEdge_toFun_left π hz1.symm he1 hzNone, hz2⟩
+          PartialMatching.extends_insertEdge hz1.symm he1 hzNone,
+          PartialMatching.insertEdge_toFun_left π hz1.symm he1 hzNone, hz2⟩
     obtain ⟨π', z, hExt', hz, hzne⟩ := hkill
-    have hdet := GraphMatchingTree.leaves_of_extends_mem_leaves hleaf hExt'
+    have hdet := MatchingTree.leaves_of_extends_mem_leaves hleaf hExt'
     exact (E.toTreeKEval.eval_disjuncts_iff hfS hfdep (hExt'.trans hπExt) hdet).mpr
       ⟨.lit e false, hdisj, leaves_lit_false_eq_true E hz hzne⟩
   by_cases hmatch : π.toFun u = some v
@@ -2639,7 +515,7 @@ theorem two_pow_le_proofSize_of_countTwo_refutation {n d : ℕ}
     (hdepth : ∀ f ∈ L, f.depth ≤ d) (hn : 256 ^ (2 * 4 ^ d) ≤ n) :
     2 ^ (Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ))) / 256) ≤ PHP.DMFrege.proofSize L := by
   obtain ⟨hs1, hbd⟩ := Frege.stageBound_le_of_floor (C := 256) (by omega) n d hn
-  refine Frege.two_pow_le_dmProofSize_of_treeKEval (S := GraphMatchingTree.countTwoTreeSystem n)
+  refine Frege.two_pow_le_dmProofSize_of_treeKEval (S := countTwoTreeSystem n)
     hproof href hdepth fun 𝒮 hnegS hchildS hdepS hcardS => ?_
   obtain ⟨E, hEfree⟩ := exists_countTwoKEval hs1 hnegS hchildS hcardS hbd
   refine ⟨E.toTreeKEval, hEfree, fun γ hγ hγS => ?_⟩
@@ -2679,7 +555,7 @@ theorem two_pow_le_symbolSize_of_countTwo_refutation {n d : ℕ}
     (hn : 256 ^ (2 * 4 ^ d) ≤ n) :
     2 ^ (Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ))) / 256) ≤ proofSize L := by
   obtain ⟨hs1, hbd⟩ := stageBound_le_of_floor (C := 256) (by omega) n d hn
-  refine two_pow_le_fregeProofSize_of_treeKEval (S := GraphMatchingTree.countTwoTreeSystem n)
+  refine two_pow_le_fregeProofSize_of_treeKEval (S := countTwoTreeSystem n)
     hproof href hdepth fun 𝒮 hnegS hchildS hdepS hcardS => ?_
   obtain ⟨E, hEfree⟩ := exists_countTwoKEval hs1 hnegS hchildS hcardS hbd
   refine ⟨E.toTreeKEval, hEfree, fun γ hγ hdmS => ?_⟩

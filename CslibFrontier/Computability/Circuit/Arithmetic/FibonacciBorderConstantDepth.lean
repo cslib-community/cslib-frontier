@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.BorderConstantDepthLowerBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.Word
-public import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRankUpper
 public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearize
 public import Mathlib.Data.Nat.Fib.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
+import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRankUpper
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
@@ -306,16 +306,21 @@ private theorem fib_convergent_bracket {t m s : ℕ} (ht : 1 ≤ t) (hs1 : 1 ≤
     have hstep : 1 / ((fibQ t (j + 1) : ℝ) * (fibQ t (j + 2) : ℝ)) <
         1 / ((fibQ t j : ℝ) * (fibQ t (j + 1) : ℝ)) := by
       apply one_div_lt_one_div_of_lt (mul_pos hqj hqj1)
-      nlinarith
-    have hd0 : 0 < 1 / ((fibQ t j : ℝ) * (fibQ t (j + 1) : ℝ)) := by positivity
-    have hd1 : 0 < 1 / ((fibQ t (j + 1) : ℝ) * (fibQ t (j + 2) : ℝ)) := by positivity
+      rw [mul_comm (fibQ t j : ℝ)]
+      exact mul_lt_mul_of_pos_left hqlt hqj1
+    have hd0 : 0 < 1 / ((fibQ t j : ℝ) * (fibQ t (j + 1) : ℝ)) :=
+      one_div_pos.mpr (mul_pos hqj hqj1)
+    have hd1 : 0 < 1 / ((fibQ t (j + 1) : ℝ) * (fibQ t (j + 2) : ℝ)) :=
+      one_div_pos.mpr (mul_pos hqj1 hqj2)
     rcases neg_one_pow_eq_or ℝ j with hpj | hpj
     · rw [hpj] at h1; rw [pow_succ, hpj, one_mul, neg_div] at h2
-      have hle : fibFrac t j ≤ fibFrac t (j + 1) := by linarith
-      rw [min_eq_left hle, max_eq_right hle]; constructor <;> linarith
+      have hle : fibFrac t j ≤ fibFrac t (j + 1) := by linarith only [h1, hd0]
+      rw [min_eq_left hle, max_eq_right hle]
+      exact ⟨by linarith only [h1, h2, hstep], by linarith only [h2, hd1]⟩
     · rw [hpj, neg_div] at h1; rw [pow_succ, hpj, neg_mul_neg, one_mul] at h2
-      have hle : fibFrac t (j + 1) ≤ fibFrac t j := by linarith
-      rw [min_eq_right hle, max_eq_left hle]; constructor <;> linarith
+      have hle : fibFrac t (j + 1) ≤ fibFrac t j := by linarith only [h1, hd0]
+      rw [min_eq_right hle, max_eq_left hle]
+      exact ⟨by linarith only [h2, hd1], by linarith only [h1, h2, hstep]⟩
   have hnested' : ∀ j d, 1 ≤ j →
       (min (fibFrac t j) (fibFrac t (j + 1)) ≤ fibFrac t (j + d) ∧
        fibFrac t (j + d) ≤ max (fibFrac t j) (fibFrac t (j + 1))) ∧
@@ -345,7 +350,7 @@ private theorem fib_convergent_bracket {t m s : ℕ} (ht : 1 ≤ t) (hs1 : 1 ≤
     simp only [fibFrac]
     field_simp [hqs1_pos.ne']
     have h1 : (fibQ t s : ℝ) * (fibP t (s + 1) : ℝ) - (fibQ t (s + 1) : ℝ) * (fibP t s : ℝ) =
-        (-1 : ℝ) ^ s := by linarith
+        (-1 : ℝ) ^ s := by rw [mul_comm (fibQ t s : ℝ)]; exact hdet
     rw [h1, hsq]
   have heval2 :
       1 / (2 * (fibQ t (s + 1) : ℝ)) <
@@ -384,17 +389,16 @@ private theorem fib_convergent_bracket {t m s : ℕ} (ht : 1 ≤ t) (hs1 : 1 ≤
       exact_mod_cast fibQ_lt_succ ht (by omega)
     have h12 : (fibQ t (k + 1 + 1) : ℝ) = (fibQ t (k + 2) : ℝ) := rfl
     have hq1_ge1 : (1 : ℝ) ≤ fibQ t (k + 1) := by exact_mod_cast fibQ_pos t (k + 1)
-    have hq1_lt_prod : (fibQ t (k + 1) : ℝ) < (fibQ t (k + 1) : ℝ) * (fibQ t (k + 2) : ℝ) := by
-      nlinarith
+    have hq1_lt_prod : (fibQ t (k + 1) : ℝ) < (fibQ t (k + 1) : ℝ) * (fibQ t (k + 2) : ℝ) :=
+      lt_mul_of_one_lt_right hq1_pos (by linarith only [hq1_ge1, hqlt])
     have htq_ge : (fibQ t (k + 1) : ℝ) * (fibQ t (k + 2) : ℝ) ≤
-        (t : ℝ) * (fibQ t (k + 1) : ℝ) * (fibQ t (k + 2) : ℝ) := by
-      have h1 : (fibQ t (k + 1) : ℝ) ≤ (t : ℝ) * (fibQ t (k + 1) : ℝ) := by nlinarith
-      nlinarith
+        (t : ℝ) * (fibQ t (k + 1) : ℝ) * (fibQ t (k + 2) : ℝ) :=
+      mul_le_mul_of_nonneg_right (le_mul_of_one_le_left hq1_pos.le htR) hq2_pos.le
     constructor
-    · rw [h12, div_lt_div_iff₀ (by positivity) hq3_pos, hq]
-      linarith
+    · rw [h12, div_lt_div_iff₀ (mul_pos two_pos hq2_pos) hq3_pos, hq]
+      linarith only [hq1_lt_prod, htq_ge]
     · rw [h12, div_le_div_iff₀ hq3_pos hq2_pos, hq]
-      linarith
+      linarith only [hq1_pos]
   have hm_mem := (hnested' (s + 1) (m - (s + 1)) (by omega)).1
   rw [Nat.add_sub_cancel' (by omega : s + 1 ≤ m)] at hm_mem
   have haffine : ∀ a b x : ℝ, min a b ≤ x → x ≤ max a b →
@@ -408,26 +412,32 @@ private theorem fib_convergent_bracket {t m s : ℕ} (ht : 1 ≤ t) (hs1 : 1 ≤
     rcases Nat.even_or_odd s with ⟨r, hr⟩ | ⟨r, hr⟩
     · have hp : (-1 : ℝ) ^ s = 1 := by rw [hr, ← two_mul, pow_mul]; norm_num
       simp only [hp, one_mul]
+      have hmono : ∀ u v, u ≤ v →
+          (fibQ t s : ℝ) * u - (fibP t s : ℝ) ≤ (fibQ t s : ℝ) * v - (fibP t s : ℝ) :=
+        fun _ _ huv => sub_le_sub_right (mul_le_mul_of_nonneg_left huv hqs_pos.le) _
       rcases le_total a b with hab | hab
       · rw [min_eq_left hab] at hlo; rw [max_eq_right hab] at hhi
-        exact ⟨le_trans (min_le_left _ _) (by nlinarith),
-          le_trans (by nlinarith) (le_max_right _ _)⟩
+        exact ⟨le_trans (min_le_left _ _) (hmono _ _ hlo),
+          le_trans (hmono _ _ hhi) (le_max_right _ _)⟩
       · rw [min_eq_right hab] at hlo; rw [max_eq_left hab] at hhi
-        exact ⟨le_trans (min_le_right _ _) (by nlinarith),
-          le_trans (by nlinarith) (le_max_left _ _)⟩
+        exact ⟨le_trans (min_le_right _ _) (hmono _ _ hlo),
+          le_trans (hmono _ _ hhi) (le_max_left _ _)⟩
     · have hp : (-1 : ℝ) ^ s = -1 := by rw [hr, pow_succ, pow_mul]; norm_num
       simp only [hp, neg_one_mul]
+      have hanti : ∀ u v, u ≤ v →
+          -((fibQ t s : ℝ) * v - (fibP t s : ℝ)) ≤ -((fibQ t s : ℝ) * u - (fibP t s : ℝ)) :=
+        fun _ _ huv => neg_le_neg (sub_le_sub_right (mul_le_mul_of_nonneg_left huv hqs_pos.le) _)
       rcases le_total a b with hab | hab
       · rw [min_eq_left hab] at hlo; rw [max_eq_right hab] at hhi
-        exact ⟨le_trans (min_le_right _ _) (by nlinarith),
-          le_trans (by nlinarith) (le_max_left _ _)⟩
+        exact ⟨le_trans (min_le_right _ _) (hanti _ _ hhi),
+          le_trans (hanti _ _ hlo) (le_max_left _ _)⟩
       · rw [min_eq_right hab] at hlo; rw [max_eq_left hab] at hhi
-        exact ⟨le_trans (min_le_left _ _) (by nlinarith),
-          le_trans (by nlinarith) (le_max_right _ _)⟩
+        exact ⟨le_trans (min_le_left _ _) (hanti _ _ hhi),
+          le_trans (hanti _ _ hlo) (le_max_right _ _)⟩
   have hres := haffine (fibFrac t (s + 1)) (fibFrac t (s + 2)) (fibFrac t m) hm_mem.1 hm_mem.2
   rw [heval1] at hres
-  have h1 : 1 / (2 * (fibQ t (s + 1) : ℝ)) < 1 / (fibQ t (s + 1) : ℝ) := by
-    apply one_div_lt_one_div_of_lt hqs1_pos; linarith
+  have h1 : 1 / (2 * (fibQ t (s + 1) : ℝ)) < 1 / (fibQ t (s + 1) : ℝ) :=
+    one_div_lt_one_div_of_lt hqs1_pos (by linarith only [hqs1_pos])
   exact ⟨lt_of_lt_of_le (lt_min h1 heval2.1) hres.1, le_trans hres.2 (max_le le_rfl heval2.2)⟩
 
 /-- **Universal multi-scale convergent imbalance**: for all `1 ≤ t`, `1 ≤ s < m`, and `a, b : ℕ`
@@ -444,7 +454,7 @@ theorem mul_fibQ_le_four_mul_abs_sub {t m s a b : ℕ} (ht : 1 ≤ t) (hs1 : 1 �
   set β : ℝ := fibFrac t m
   set γ : ℝ := (-1 : ℝ) ^ s * ((fibQ t s : ℝ) * β - (fibP t s : ℝ))
   obtain ⟨hγ_lo, hγ_hi⟩ := fib_convergent_bracket ht hs1 hsm
-  have hγ_pos : 0 < γ := lt_trans (by positivity) hγ_lo
+  have hγ_pos : 0 < γ := lt_trans (one_div_pos.mpr (mul_pos two_pos hqs1_pos)) hγ_lo
   set N : ℤ := (a : ℤ) * (fibP t s : ℤ) - (b : ℤ) * (fibQ t s : ℤ)
   have hsplit : (fibQ t s : ℝ) * ((a : ℝ) * β - (b : ℝ)) =
       (N : ℝ) + (-1 : ℝ) ^ s * (a : ℝ) * γ := by
@@ -477,20 +487,24 @@ theorem mul_fibQ_le_four_mul_abs_sub {t m s a b : ℕ} (ht : 1 ≤ t) (hs1 : 1 �
         have h1 : (a : ℤ) * (fibP t s : ℤ) = (b : ℤ) * (fibQ t s : ℤ) := sub_eq_zero.mp hN0
         exact_mod_cast h1
       have hdvd : fibQ t s ∣ a := by
-        have h1 : fibQ t s ∣ a * fibP t s := ⟨b, by linarith⟩
+        have h1 : fibQ t s ∣ a * fibP t s := ⟨b, by rw [heq_nat, Nat.mul_comm]⟩
         exact (coprime_fibP_fibQ t s).symm.dvd_of_dvd_mul_right h1
       obtain ⟨c, rfl⟩ := hdvd
       have hb_eq : b = c * fibP t s := by
-        have h1 : c * fibP t s * fibQ t s = b * fibQ t s := by linarith
+        have h1 : c * fibP t s * fibQ t s = b * fibQ t s := by
+          rw [← heq_nat]
+          ring
         exact (Nat.mul_right_cancel (fibQ_pos t s) h1).symm
       have h2aR' : ((fibQ t s * c : ℕ) : ℝ) + (b : ℝ) ≤ 2 * ((fibQ t s * c : ℕ) : ℝ) := by
         have hpq := fibP_le_fibQ t s
         have h1 : fibQ t s * c + b ≤ 2 * (fibQ t s * c) := by
-          rw [hb_eq]; nlinarith
+          rw [hb_eq, Nat.mul_comm c]
+          have := Nat.mul_le_mul_right c hpq
+          omega
         exact_mod_cast h1
       calc (((fibQ t s * c : ℕ) : ℝ) + (b : ℝ)) / (4 * (fibQ t (s + 1) : ℝ))
           ≤ (2 * ((fibQ t s * c : ℕ) : ℝ)) / (4 * (fibQ t (s + 1) : ℝ)) :=
-            div_le_div_of_nonneg_right h2aR' (by positivity)
+            div_le_div_of_nonneg_right h2aR' (mul_nonneg (by norm_num) hqs1_pos.le)
         _ = ((fibQ t s * c : ℕ) : ℝ) * (1 / (2 * (fibQ t (s + 1) : ℝ))) := by ring
         _ ≤ ((fibQ t s * c : ℕ) : ℝ) * γ :=
             mul_le_mul_of_nonneg_left hγ_lo.le (Nat.cast_nonneg _)
@@ -502,18 +516,18 @@ theorem mul_fibQ_le_four_mul_abs_sub {t m s a b : ℕ} (ht : 1 ≤ t) (hs1 : 1 �
               mul_le_mul_of_nonneg_left hγ_hi (Nat.cast_nonneg a)
           _ = (a : ℝ) / (fibQ t (s + 1) : ℝ) := by ring
           _ ≤ ((a : ℝ) + (b : ℝ)) / (fibQ t (s + 1) : ℝ) :=
-              div_le_div_of_nonneg_right (by linarith [Nat.cast_nonneg (α := ℝ) b]) hqs1_pos.le
+              div_le_div_of_nonneg_right (le_add_of_nonneg_right (Nat.cast_nonneg b)) hqs1_pos.le
           _ ≤ 1 / 2 := by
               rw [div_le_div_iff₀ hqs1_pos two_pos]
-              linarith
+              linarith only [hab2R]
       have hrev : |(N : ℝ)| - |(-1 : ℝ) ^ s * (a : ℝ) * γ| ≤
           |(N : ℝ) + (-1 : ℝ) ^ s * (a : ℝ) * γ| := by
         have := abs_sub_abs_le_abs_sub (N : ℝ) (-((-1 : ℝ) ^ s * (a : ℝ) * γ))
         simpa only [sub_neg_eq_add, abs_neg] using this
       have hhalf : ((a : ℝ) + (b : ℝ)) / (4 * (fibQ t (s + 1) : ℝ)) ≤ 1 / 2 := by
-        rw [div_le_div_iff₀ (by positivity) two_pos]
-        nlinarith [Nat.cast_nonneg (α := ℝ) a, Nat.cast_nonneg (α := ℝ) b]
-      linarith
+        rw [div_le_div_iff₀ (mul_pos (by norm_num) hqs1_pos) two_pos]
+        linarith only [hab2R, Nat.cast_nonneg (α := ℝ) a, Nat.cast_nonneg (α := ℝ) b]
+      linarith only [hN1, hterm, hrev, hhalf]
   have hmul_beta : |(a : ℝ) * (fibP t m : ℝ) - (b : ℝ) * (fibQ t m : ℝ)| =
       |(a : ℝ) * β - (b : ℝ)| * (fibQ t m : ℝ) := by
     conv_rhs => rw [← abs_of_pos hqm_pos]
@@ -524,8 +538,8 @@ theorem mul_fibQ_le_four_mul_abs_sub {t m s a b : ℕ} (ht : 1 ≤ t) (hs1 : 1 �
   rw [hmul_beta]
   have hcore' : ((a : ℝ) + (b : ℝ)) ≤
       4 * (fibQ t s : ℝ) * (fibQ t (s + 1) : ℝ) * |(a : ℝ) * β - (b : ℝ)| := by
-    have := (div_le_iff₀ (by positivity : (0 : ℝ) < 4 * (fibQ t (s + 1) : ℝ))).mp hcore
-    linarith
+    have h4 := (div_le_iff₀ (mul_pos (by norm_num : (0 : ℝ) < 4) hqs1_pos)).mp hcore
+    linarith only [h4]
   push_cast
   calc ((a : ℝ) + (b : ℝ)) * (fibQ t m : ℝ)
       ≤ (4 * (fibQ t s : ℝ) * (fibQ t (s + 1) : ℝ) * |(a : ℝ) * β - (b : ℝ)|) *
@@ -585,7 +599,7 @@ private theorem fibPhi_le_self {t δ : ℕ} {M : ℝ} (hδ : 1 ≤ δ) (hM : 0 �
     refine (min_le_right _ _).trans ?_
     have hq1 : (1 : ℝ) ≤ fibQ t (δ' + 1) := by exact_mod_cast fibQ_pos t (δ' + 1)
     have hq2 : (1 : ℝ) ≤ fibQ t (δ' + 2) := by exact_mod_cast fibQ_pos t (δ' + 2)
-    exact div_le_self hM (by nlinarith)
+    exact div_le_self hM (one_le_mul_of_one_le_of_one_le hq1 hq2)
 
 private theorem min_le_fibPhi {t δ : ℕ} (hδ : 2 ≤ δ) (M : ℝ) :
     min ((t : ℝ) / 2) (M / ((fibQ t (δ - 1) : ℝ) * (fibQ t δ : ℝ))) ≤ fibPhi t δ M := by
@@ -610,7 +624,9 @@ private theorem min_le_fibPhi {t δ : ℕ} (hδ : 2 ≤ δ) (M : ℝ) :
     have hqk1 : (0 : ℝ) < fibQ t (k + 1) := by exact_mod_cast fibQ_pos t (k + 1)
     rw [div_div, le_div_iff₀ (by positivity)]
     rw [hrec]
-    nlinarith
+    have h1 : (t : ℝ) / 2 * ((fibQ t k : ℝ) * (fibQ t (k + 1) : ℝ)) =
+        (t : ℝ) * (fibQ t k : ℝ) * (fibQ t (k + 1) : ℝ) / 2 := by ring
+    linarith only [h1, hqk]
 
 private theorem lt_two_mul_div_mul {k q : ℕ} (hq : 0 < q) (hk : q ≤ k) :
     k < 2 * (k / q * q) := by
@@ -645,7 +661,8 @@ private theorem relRank_le_two_rpow_fib_small {σ K : Type*} [Fintype σ] [Field
     have habs : (k : ℝ) / 4 ≤ |(fibStepWord t m k d i : ℝ)| := by
       rcases fibStepWord_eq_or t m k d i with h | h <;> rw [h]
       · rw [Int.cast_natCast, Nat.cast_mul, abs_of_nonneg (by positivity)]
-        nlinarith [Nat.cast_nonneg (α := ℝ) (k / fibQ t m)]
+        have := mul_le_mul_of_nonneg_left hqp (Nat.cast_nonneg (α := ℝ) (k / fibQ t m))
+        linarith only [hkrR, this]
       · rw [Int.cast_neg, Int.cast_natCast, Nat.cast_mul, abs_neg, abs_of_nonneg (by positivity)]
         linarith
     linarith
@@ -762,7 +779,9 @@ private theorem SPFormula.IsSetMultilinear.relRank_polynomial_le_fib
     · refine (relRank_le_two_rpow_fib_small ht hm1 hk hblk hU f).trans
         (Real.rpow_le_rpow_of_exponent_le one_le_two ?_)
       have hle := fibPhi_le_self (t := t) (δ := δ + 1) (by omega) (Nat.cast_nonneg U.card)
-      nlinarith [Nat.cast_nonneg (α := ℝ) k]
+      have := mul_le_mul_of_nonneg_left hle
+        (div_nonneg (Nat.cast_nonneg k) (by norm_num : (0 : ℝ) ≤ 16))
+      linarith only [this]
     · have hGp := fun j (_ : j ∈ (Finset.univ : Finset (Fin arity))) =>
         (hG j).isSetMultilinear_polynomial
       have hdisj := hT.set_pairwise (↑(Finset.univ : Finset (Fin arity)))
@@ -780,7 +799,9 @@ private theorem SPFormula.IsSetMultilinear.relRank_polynomial_le_fib
             fibPhi t δ ((T j).card : ℝ) := by
           obtain ⟨δ', rfl⟩ : ∃ δ', δ = δ' + 1 := Nat.exists_eq_succ_of_ne_zero (by omega)
           exact (min_le_left _ _).trans (fibPhi_mono hhalf)
-        nlinarith [Nat.cast_nonneg (α := ℝ) k]
+        have := mul_le_mul_of_nonneg_left hphi
+          (div_nonneg (Nat.cast_nonneg k) (by norm_num : (0 : ℝ) ≤ 16))
+        linarith only [this]
       · push Not at htype
         refine (relRank_prod_le_two_rpow _ _ Finset.univ T _ hdisj hGp
           ((k : ℝ) / (16 * (fibQ t δ : ℝ) * (fibQ t (δ + 1) : ℝ)))
@@ -797,7 +818,9 @@ private theorem SPFormula.IsSetMultilinear.relRank_polynomial_le_fib
             (k : ℝ) / 16 * (((Finset.univ.biUnion T).card : ℝ) /
               ((fibQ t δ : ℝ) * (fibQ t (δ + 1) : ℝ))) := by ring
         rw [hmul_eq]
-        nlinarith [Nat.cast_nonneg (α := ℝ) k]
+        have := mul_le_mul_of_nonneg_left hphi
+          (div_nonneg (Nat.cast_nonneg k) (by norm_num : (0 : ℝ) ≤ 16))
+        linarith only [this]
 
 /-- Lower bound on `fibPhi t m d` when `t = ⌊d ^ (1 / (F_{m+2} - 1)) / 2⌋` and
 `2 ^ (F_{m+2} - 1) ≤ d` (`m ≥ 2`). -/
@@ -856,7 +879,8 @@ private theorem fibPhi_lower_bound {m d : ℕ} (hm : 2 ≤ m)
     have hqp : (0 : ℝ) < (fibQ t (m - 1) : ℝ) * (fibQ t m : ℝ) := by
       exact mul_pos (by exact_mod_cast fibQ_pos t (m - 1)) (by exact_mod_cast fibQ_pos t m)
     rw [le_div_iff₀ hqp]
-    nlinarith [Nat.cast_nonneg (α := ℝ) t]
+    have := mul_nonneg (Nat.cast_nonneg (α := ℝ) t) hqp.le
+    linarith only [this, hq_prod_le_d]
   have hphi_ge : (t : ℝ) / 2 ≤ fibPhi t m (d : ℝ) :=
     (le_min le_rfl ht_half_le_div).trans (min_le_fibPhi hm (d : ℝ))
   have hrpow_lt : (d : ℝ) ^ (1 / (E : ℝ)) / 2 < (t : ℝ) + 1 := Nat.lt_floor_add_one _
@@ -987,7 +1011,9 @@ theorem SPFormula.IsSetMultilinear.two_rpow_fib_le_nodeCount_of_approximates_imm
     rw [hGn] at hup
     refine hup.trans (mul_le_mul_of_nonneg_left
       (Real.rpow_le_rpow_of_exponent_le one_le_two ?_) (Nat.cast_nonneg _))
-    nlinarith [Nat.cast_nonneg (α := ℝ) k]
+    have := mul_le_mul_of_nonneg_left hphi
+      (div_nonneg (Nat.cast_nonneg k) (by norm_num : (0 : ℝ) ≤ 16))
+    linarith only [this]
   exact two_rpow_le_of_relRank_wordPoly (by exact_mod_cast natAbs_sum_fibStepWord_le t Δ k d)
     (hlow.trans hup')
 
@@ -1176,7 +1202,7 @@ private theorem log_ge_three_of_log2_ge {w : ℕ} (hw : 64 ≤ Nat.log 2 w) :
       have he : Real.exp 1 ≤ 2.72 := by linarith [Real.exp_one_lt_d9]
       calc Real.exp 3 = Real.exp (1 + 1 + 1) := by norm_num
         _ = Real.exp 1 * Real.exp 1 * Real.exp 1 := by rw [Real.exp_add, Real.exp_add]
-        _ ≤ 2.72 * 2.72 * 2.72 := by nlinarith [Real.exp_pos 1]
+        _ ≤ 2.72 * 2.72 * 2.72 := by gcongr
         _ ≤ 21 := by norm_num
     rw [← Real.log_exp 3]
     exact Real.log_le_log (Real.exp_pos 3) (h1.trans hw_ge_21)
@@ -1191,7 +1217,7 @@ theorem smCost_le_two_pow_mul_log {d : ℕ} (hd : 1 ≤ d) :
     SPFormula.smCost d ≤ 2 ^ (8 * d * (Nat.log 2 (d + 1) + 1)) := by
   have hL : 1 ≤ Nat.log 2 (d + 1) + 1 := Nat.succ_pos _
   refine (SPFormula.smCost_le_two_pow (Nat.lt_pow_succ_log_self one_lt_two (d + 1)).le).trans ?_
-  exact Nat.pow_le_pow_right two_pos (by nlinarith)
+  exact Nat.pow_le_pow_right two_pos (by nlinarith only [hd, hL])
 
 /-- Core quantitative parameter reduction: given `w`, `n ≤ w`, `k = Nat.log 2 n`, and an
 unrestricted-pole border formula `F` approximating `imm K n d` for the optimal Fibonacci degree
@@ -1219,92 +1245,89 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
   obtain ⟨hlogw_ge, hloglog_ge⟩ := log_ge_three_of_log2_ge hw
   set X : ℝ := Real.log w / (131072 * (Δ : ℝ) * Real.log (Real.log w))
   have hΔR : (1 : ℝ) ≤ Δ := by exact_mod_cast hΔ
-  have hX_pos : 0 < X := by positivity
-  have hX_ge_512 : (512 : ℝ) ^ E' ≤ X := hX_ge
-  have hX_ge_1 : 1 ≤ X :=
-    (by norm_num : (1 : ℝ) ≤ 512 ^ 1).trans
-      ((pow_le_pow_right₀ (by norm_num) hE'_ge).trans hX_ge_512)
-  have hX_le_logw : X ≤ Real.log w := by
-    refine div_le_self (by linarith) ?_
-    nlinarith
+  have hΔ_pos : (0 : ℝ) < Δ := by linarith only [hΔR]
+  have hlogw_pos : 0 < Real.log w := by linarith only [hlogw_ge]
+  have hloglog_pos : 0 < Real.log (Real.log w) := by linarith only [hloglog_ge]
+  have hX_pos : 0 < X := div_pos hlogw_pos (mul_pos (mul_pos (by norm_num) hΔ_pos) hloglog_pos)
+  have hX_le_logw : X ≤ Real.log w := div_le_self hlogw_pos.le (by
+    have := one_le_mul_of_one_le_of_one_le hΔR hloglog_ge
+    linarith only [this])
+  have h512_nn : (0 : ℝ) ≤ 512 := by norm_num
   have hY_ge : (512 : ℝ) ^ E ≤ X ^ ((E : ℝ) / (E' : ℝ)) := by
     calc (512 : ℝ) ^ E = ((512 : ℝ) ^ E') ^ ((E : ℝ) / (E' : ℝ)) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
+          rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul h512_nn,
             mul_div_cancel₀ _ hE'_pos.ne']
-      _ ≤ X ^ ((E : ℝ) / (E' : ℝ)) := Real.rpow_le_rpow (by positivity) hX_ge_512 (by positivity)
-  have h2E_le_Y : ((2 ^ E : ℕ) : ℝ) ≤ X ^ ((E : ℝ) / (E' : ℝ)) := by
-    refine le_trans ?_ hY_ge
-    push_cast
-    exact pow_le_pow_left₀ (by norm_num) (by norm_num) E
-  have hd_ge_2E : 2 ^ E ≤ d := by
-    rw [hd_eq]; exact Nat.le_floor h2E_le_Y
+      _ ≤ X ^ ((E : ℝ) / (E' : ℝ)) :=
+          Real.rpow_le_rpow (pow_nonneg h512_nn _) hX_ge (div_nonneg hE_pos.le hE'_pos.le)
+  have h2E_le_Y : ((2 ^ E : ℕ) : ℝ) ≤ X ^ ((E : ℝ) / (E' : ℝ)) :=
+    (show ((2 ^ E : ℕ) : ℝ) ≤ (512 : ℝ) ^ E by
+      rw [Nat.cast_pow, Nat.cast_ofNat]
+      exact pow_le_pow_left₀ zero_le_two (by norm_num) E).trans hY_ge
+  have hd_ge_2E : 2 ^ E ≤ d := hd_eq ▸ Nat.le_floor h2E_le_Y
   have hd_ge_1 : 1 ≤ d := (Nat.one_le_pow _ _ two_pos).trans hd_ge_2E
-  have hd_le_Y : (d : ℝ) ≤ X ^ ((E : ℝ) / (E' : ℝ)) := by
-    rw [hd_eq]; exact Nat.floor_le (by positivity)
-  have hY_ge_2 : (2 : ℝ) ≤ X ^ ((E : ℝ) / (E' : ℝ)) :=
-    (by norm_num : (2 : ℝ) ≤ (2 : ℝ) ^ 1).trans
-      ((pow_le_pow_right₀ (by norm_num) (by omega : 1 ≤ E)).trans (by simpa using h2E_le_Y))
+  have hd_le_Y : (d : ℝ) ≤ X ^ ((E : ℝ) / (E' : ℝ)) :=
+    hd_eq ▸ Nat.floor_le (Real.rpow_nonneg hX_pos.le _)
   have hhalf_Y_le_d : X ^ ((E : ℝ) / (E' : ℝ)) / 2 ≤ (d : ℝ) := by
-    have hlt : X ^ ((E : ℝ) / (E' : ℝ)) < (d : ℝ) + 1 := by
-      rw [hd_eq]; exact Nat.lt_floor_add_one _
+    have hlt : X ^ ((E : ℝ) / (E' : ℝ)) < (d : ℝ) + 1 := hd_eq ▸ Nat.lt_floor_add_one _
     have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast hd_ge_1
-    linarith
+    linarith only [hlt, hd1]
   have hX_rpow_ge_512 : (512 : ℝ) ≤ X ^ (1 / (E' : ℝ)) := by
     calc (512 : ℝ) = ((512 : ℝ) ^ E') ^ (1 / (E' : ℝ)) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), mul_one_div_cancel hE'_pos.ne',
+          rw [← Real.rpow_natCast, ← Real.rpow_mul h512_nn, mul_one_div_cancel hE'_pos.ne',
             Real.rpow_one]
-      _ ≤ X ^ (1 / (E' : ℝ)) := Real.rpow_le_rpow (by positivity) hX_ge_512 (by positivity)
+      _ ≤ X ^ (1 / (E' : ℝ)) :=
+          Real.rpow_le_rpow (pow_nonneg h512_nn _) hX_ge (one_div_nonneg.mpr hE'_pos.le)
   have hd_rpow_ge : X ^ (1 / (E' : ℝ)) / 2 ≤ (d : ℝ) ^ (1 / (E : ℝ)) := by
-    have h2rpow : (2 : ℝ) ^ (1 / (E : ℝ)) ≤ 2 := by
-      calc (2 : ℝ) ^ (1 / (E : ℝ)) ≤ (2 : ℝ) ^ (1 : ℝ) :=
-            Real.rpow_le_rpow_of_exponent_le one_le_two (div_le_one_of_le₀ (by linarith) hE_pos.le)
-        _ = 2 := Real.rpow_one 2
+    have h2rpow : (2 : ℝ) ^ (1 / (E : ℝ)) ≤ 2 :=
+      (Real.rpow_le_rpow_of_exponent_le one_le_two
+        (div_le_one_of_le₀ (by exact_mod_cast (by omega : 1 ≤ E)) hE_pos.le)).trans_eq
+        (Real.rpow_one 2)
     calc X ^ (1 / (E' : ℝ)) / 2
         ≤ X ^ (1 / (E' : ℝ)) / (2 : ℝ) ^ (1 / (E : ℝ)) :=
-          div_le_div_of_nonneg_left (by positivity) (by positivity) h2rpow
+          div_le_div_of_nonneg_left (Real.rpow_nonneg hX_pos.le _)
+            (Real.rpow_pos_of_pos two_pos _) h2rpow
       _ = (X ^ ((E : ℝ) / (E' : ℝ)) / 2) ^ (1 / (E : ℝ)) := by
-          rw [Real.div_rpow (by positivity) zero_le_two, ← Real.rpow_mul hX_pos.le]
+          rw [Real.div_rpow (Real.rpow_nonneg hX_pos.le _) zero_le_two, ← Real.rpow_mul hX_pos.le]
           congr 2
-          field_simp [hE_pos.ne', hE'_pos.ne']
+          rw [mul_one_div, div_right_comm, div_self hE_pos.ne']
       _ ≤ (d : ℝ) ^ (1 / (E : ℝ)) :=
-          Real.rpow_le_rpow (by positivity) hhalf_Y_le_d (by positivity)
-  have hd_rpow_ge_256 : (256 : ℝ) ≤ (d : ℝ) ^ (1 / (E : ℝ)) := by linarith
-  -- Bound `d ≤ (Real.log w) ^ 2` and `Nat.log 2 (d + 1) + 1 ≤ 7 * Real.log (Real.log w)`.
+          Real.rpow_le_rpow (div_nonneg (Real.rpow_nonneg hX_pos.le _) zero_le_two)
+            hhalf_Y_le_d (one_div_nonneg.mpr hE_pos.le)
+  have hd_rpow_ge_256 : (256 : ℝ) ≤ (d : ℝ) ^ (1 / (E : ℝ)) := by
+    linarith only [hX_rpow_ge_512, hd_rpow_ge]
   have hfrac_le_2 : (E : ℝ) / (E' : ℝ) ≤ 2 := by
-    rw [div_le_iff₀ hE'_pos]; linarith [show (1 : ℝ) ≤ E' by exact_mod_cast hE'_ge]
-  have hd_le_logw_sq : (d : ℝ) ≤ (Real.log w) ^ 2 := by
-    calc (d : ℝ) ≤ X ^ ((E : ℝ) / (E' : ℝ)) := hd_le_Y
-      _ ≤ (Real.log w) ^ ((E : ℝ) / (E' : ℝ)) :=
-          Real.rpow_le_rpow hX_pos.le hX_le_logw (by positivity)
-      _ ≤ (Real.log w) ^ (2 : ℝ) :=
-          Real.rpow_le_rpow_of_exponent_le (by linarith) hfrac_le_2
-      _ = (Real.log w) ^ 2 := Real.rpow_two _
+    have hE'1 : (1 : ℝ) ≤ E' := by exact_mod_cast hE'_ge
+    rw [div_le_iff₀ hE'_pos]
+    linarith only [hEE', hE'1]
+  have hd_le_logw_sq : (d : ℝ) ≤ (Real.log w) ^ 2 :=
+    (hd_le_Y.trans (Real.rpow_le_rpow hX_pos.le hX_le_logw (div_nonneg hE_pos.le hE'_pos.le))).trans
+      ((Real.rpow_le_rpow_of_exponent_le (by linarith only [hlogw_ge]) hfrac_le_2).trans_eq
+        (Real.rpow_two _))
   have hlog2d : ((Nat.log 2 (d + 1) + 1 : ℕ) : ℝ) ≤ 7 * Real.log (Real.log w) := by
     have hpow : ((2 : ℝ) ^ Nat.log 2 (d + 1)) ≤ (Real.log w) ^ 3 := by
       have h1 : ((2 ^ Nat.log 2 (d + 1) : ℕ) : ℝ) ≤ (d + 1 : ℕ) := by
         exact_mod_cast Nat.pow_log_le_self 2 (Nat.succ_ne_zero d)
-      push_cast at h1
+      rw [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one] at h1
       calc (2 : ℝ) ^ Nat.log 2 (d + 1) ≤ (d : ℝ) + 1 := h1
-        _ ≤ (Real.log w) ^ 2 + 1 := by linarith
-        _ ≤ (Real.log w) ^ 3 := by nlinarith
-    have hlog := Real.log_le_log (by positivity) hpow
+        _ ≤ (Real.log w) ^ 2 + 1 := by linarith only [hd_le_logw_sq]
+        _ ≤ (Real.log w) ^ 3 := by nlinarith only [hlogw_ge]
+    have hlog := Real.log_le_log (pow_pos two_pos _) hpow
     rw [Real.log_pow, Real.log_pow, Nat.cast_ofNat] at hlog
-    have hlog2_gt : (1 : ℝ) / 2 < Real.log 2 := by linarith [Real.log_two_gt_d9]
+    have hlog2_gt : (1 : ℝ) / 2 < Real.log 2 := by linarith only [Real.log_two_gt_d9]
     have hnat : (Nat.log 2 (d + 1) : ℝ) ≤ 6 * Real.log (Real.log w) := by
-      nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.log 2 (d + 1))]
-    push_cast; linarith
-  -- Bound `d ^ (E' / E) ≤ X` and discharge both `fibQ ≤ k` and `smCost d ^ Δ ≤ 2^(k * R / 512)`.
+      nlinarith only [hlog, hlog2_gt, Nat.cast_nonneg (α := ℝ) (Nat.log 2 (d + 1))]
+    rw [Nat.cast_add, Nat.cast_one]
+    linarith only [hnat, hloglog_ge]
   set k := Nat.log 2 n
   have hk_ge_1 : 1 ≤ k := by
-    have h34 : (3 : ℝ) / 4 ≤ (k : ℝ) := by linarith
+    have h34 : (3 : ℝ) / 4 ≤ (k : ℝ) := by linarith only [hlogw_ge, hn_lo]
     by_contra hk0
-    have hk0' : k = 0 := by omega
-    rw [hk0', Nat.cast_zero] at h34
-    linarith
+    have : (k : ℝ) = 0 := by exact_mod_cast (show k = 0 by omega)
+    linarith only [h34, this]
   have hd_E'E : (d : ℝ) ^ ((E' : ℝ) / (E : ℝ)) ≤ X := by
     calc (d : ℝ) ^ ((E' : ℝ) / (E : ℝ))
         ≤ (X ^ ((E : ℝ) / (E' : ℝ))) ^ ((E' : ℝ) / (E : ℝ)) :=
-          Real.rpow_le_rpow (Nat.cast_nonneg d) hd_le_Y (by positivity)
+          Real.rpow_le_rpow (Nat.cast_nonneg d) hd_le_Y (div_nonneg hE'_pos.le hE_pos.le)
       _ = X ^ (((E : ℝ) / (E' : ℝ)) * ((E' : ℝ) / (E : ℝ))) :=
           (Real.rpow_mul hX_pos.le _ _).symm
       _ = X := by rw [div_mul_div_cancel₀ hE'_pos.ne', div_self hE_pos.ne', Real.rpow_one]
@@ -1318,10 +1341,11 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
       exact_mod_cast (by omega : Nat.fib (2 * Δ + 1) - 1 ≤ E')
     have hd1R : (1 : ℝ) ≤ d := by exact_mod_cast hd_ge_1
     have hX_le_k : X ≤ (k : ℝ) := by
-      have : X ≤ Real.log w / 4 := by
-        refine div_le_div_of_nonneg_left (by linarith) (by norm_num) ?_
-        nlinarith
-      linarith
+      have h1 : X ≤ Real.log w / 4 := by
+        refine div_le_div_of_nonneg_left hlogw_pos.le (by norm_num) ?_
+        have := one_le_mul_of_one_le_of_one_le hΔR hloglog_ge
+        linarith only [this]
+      linarith only [h1, hn_lo]
     exact (Real.rpow_le_rpow_of_exponent_le hd1R hF_le).trans (hd_E'E.trans hX_le_k)
   -- Check `smCost d ^ Δ ≤ 2 ^ (k * (d ^ (1 / E) / 512))`.
   have hsm_exp : (8 * Δ * d * (Nat.log 2 (d + 1) + 1) : ℝ) ≤
@@ -1333,25 +1357,28 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
       have hcalc : 4096 * (Δ : ℝ) * X * (7 * Real.log (Real.log w)) =
           7 / 32 * Real.log w := by
         simp only [X]
-        field_simp [(by linarith : (0 : ℝ) < Δ).ne',
-          (by linarith : (0 : ℝ) < Real.log (Real.log w)).ne']
+        field_simp [hΔ_pos.ne', hloglog_pos.ne']
         ring
       rw [hcalc]
-      linarith
+      linarith only [hlogw_pos, hn_lo]
     have hcoef : 4096 * (Δ : ℝ) * (d : ℝ) ^ ((E' : ℝ) / (E : ℝ)) *
         ((Nat.log 2 (d + 1) + 1 : ℕ) : ℝ) ≤ (k : ℝ) := by
       calc 4096 * (Δ : ℝ) * (d : ℝ) ^ ((E' : ℝ) / (E : ℝ)) * ((Nat.log 2 (d + 1) + 1 : ℕ) : ℝ)
           ≤ 4096 * (Δ : ℝ) * X * (7 * Real.log (Real.log w)) :=
-            mul_le_mul (mul_le_mul_of_nonneg_left hd_E'E (by positivity)) hlog2d
-              (by positivity) (by positivity)
+            mul_le_mul
+              (mul_le_mul_of_nonneg_left hd_E'E (mul_nonneg (by norm_num) hΔ_pos.le)) hlog2d
+              (Nat.cast_nonneg _)
+              (mul_nonneg (mul_nonneg (by norm_num) hΔ_pos.le) hX_pos.le)
         _ ≤ (k : ℝ) := hX_mul
     calc (8 * Δ * d * (Nat.log 2 (d + 1) + 1) : ℝ)
         = (4096 * (Δ : ℝ) * (d : ℝ) ^ ((E' : ℝ) / (E : ℝ)) *
             ((Nat.log 2 (d + 1) + 1 : ℕ) : ℝ)) * ((d : ℝ) ^ (1 / (E : ℝ)) / 512) := by
           conv_lhs => rw [hd_split]
-          push_cast; ring
+          rw [Nat.cast_add, Nat.cast_one]
+          ring
       _ ≤ (k : ℝ) * ((d : ℝ) ^ (1 / (E : ℝ)) / 512) :=
-          mul_le_mul_of_nonneg_right hcoef (by positivity)
+          mul_le_mul_of_nonneg_right hcoef
+            (div_nonneg (Real.rpow_nonneg (Nat.cast_nonneg d) _) (by norm_num))
   have hsm_le : ((SPFormula.smCost d ^ Δ : ℕ) : ℝ) ≤
       (2 : ℝ) ^ ((k : ℝ) * ((d : ℝ) ^ (1 / (E : ℝ)) / 512)) := by
     have hnat : SPFormula.smCost d ^ Δ ≤ 2 ^ (8 * Δ * d * (Nat.log 2 (d + 1) + 1)) := by
@@ -1370,7 +1397,8 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
   set R : ℝ := (d : ℝ) ^ (1 / (E : ℝ))
   have h2 : (2 : ℝ) ^ ((k : ℝ) * (2 * (R / 512) + R / 512)) ≤
       (2 : ℝ) ^ ((k : ℝ) * (R / 128 - 1 / 2)) :=
-    Real.rpow_le_rpow_of_exponent_le one_le_two (by nlinarith [Nat.cast_nonneg (α := ℝ) k])
+    Real.rpow_le_rpow_of_exponent_le one_le_two
+      (mul_le_mul_of_nonneg_left (by linarith only [hd_rpow_ge_256]) (Nat.cast_nonneg k))
   have h3 : (SPFormula.smCost d : ℝ) ^ Δ * (F.nodeCount : ℝ) ≤
       (2 : ℝ) ^ ((k : ℝ) * (R / 512)) * (F.nodeCount : ℝ) := by
     have hsm_le' : (SPFormula.smCost d : ℝ) ^ Δ ≤ (2 : ℝ) ^ ((k : ℝ) * (R / 512)) := by
@@ -1378,7 +1406,9 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
     exact mul_le_mul_of_nonneg_right hsm_le' (Nat.cast_nonneg _)
   have hsplit : (2 : ℝ) ^ ((k : ℝ) * (R / 512)) * (2 : ℝ) ^ ((k : ℝ) * (2 * (R / 512))) =
       (2 : ℝ) ^ ((k : ℝ) * (2 * (R / 512) + R / 512)) := by
-    rw [← Real.rpow_add two_pos]; ring_nf
+    rw [← Real.rpow_add two_pos]
+    congr 1
+    ring
   have h2pow : (2 : ℝ) ^ ((k : ℝ) * (2 * (R / 512))) ≤ F.nodeCount :=
     le_of_mul_le_mul_left (hsplit.trans_le (h2.trans (hmain.trans h3)))
       (Real.rpow_pos_of_pos two_pos _)
@@ -1390,11 +1420,14 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast NeZero.pos n
   calc (n : ℝ) ^ (X ^ (1 / (E' : ℝ)) / 1024)
       ≤ (n : ℝ) ^ (R / 512) :=
-        Real.rpow_le_rpow_of_exponent_le hn1 (by linarith)
+        Real.rpow_le_rpow_of_exponent_le hn1 (by linarith only [hd_rpow_ge])
     _ ≤ ((2 : ℝ) ^ (2 * (k : ℝ))) ^ (R / 512) :=
-        Real.rpow_le_rpow (Nat.cast_nonneg n) hn_le_2pow (by positivity)
+        Real.rpow_le_rpow (Nat.cast_nonneg n) hn_le_2pow
+          (div_nonneg (Real.rpow_nonneg (Nat.cast_nonneg d) _) (by norm_num))
     _ = (2 : ℝ) ^ ((k : ℝ) * (2 * (R / 512))) := by
-        rw [← Real.rpow_mul zero_le_two]; ring_nf
+        rw [← Real.rpow_mul zero_le_two]
+        congr 1
+        ring
     _ ≤ F.nodeCount := h2pow
 
 /-- Explicit threshold helper: for `w ≥ w₀(Δ)`, `64 ≤ Nat.log 2 w`,
@@ -1415,63 +1448,60 @@ private theorem exists_fib_quant_threshold {Δ : ℕ} (hΔ : 1 ≤ Δ) :
   have hw_pos : 0 < w := lt_of_lt_of_le (Nat.two_pow_pos _) hw
   have h2L : ((2 ^ Nat.log 2 w : ℕ) : ℝ) ≤ (w : ℝ) := by
     exact_mod_cast Nat.pow_log_le_self 2 hw_pos.ne'
-  have hlog2_gt : (1 : ℝ) / 2 < Real.log 2 := by linarith [Real.log_two_gt_d9]
+  have hlog2_gt : (1 : ℝ) / 2 < Real.log 2 := by linarith only [Real.log_two_gt_d9]
   have hlogw_ge : (Nat.log 2 w : ℝ) / 2 ≤ Real.log w := by
-    have h1 := Real.log_le_log (by positivity) h2L
+    have h1 := Real.log_le_log (by exact_mod_cast Nat.two_pow_pos (Nat.log 2 w)) h2L
     rw [Nat.cast_pow, Nat.cast_ofNat, Real.log_pow] at h1
-    nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.log 2 w)]
-  have hlogw_pos : 0 < Real.log w := by
-    have : (64 : ℝ) ≤ Nat.log 2 w := by exact_mod_cast hL64
-    linarith
+    nlinarith only [h1, hlog2_gt, Nat.cast_nonneg (α := ℝ) (Nat.log 2 w)]
+  have hL64R : (64 : ℝ) ≤ Nat.log 2 w := by exact_mod_cast hL64
+  have hlogw_pos : 0 < Real.log w := by linarith only [hlogw_ge, hL64R]
   have hlog_sqrt : Real.log (Real.log w) ≤ 2 * √(Real.log w) := by
     have hsq : Real.log w = (√(Real.log w)) ^ 2 := (Real.sq_sqrt hlogw_pos.le).symm
     have hspos : 0 < √(Real.log w) := Real.sqrt_pos.mpr hlogw_pos
     have h1 : Real.log (√(Real.log w)) ≤ √(Real.log w) - 1 := Real.log_le_sub_one_of_pos hspos
     calc Real.log (Real.log w) = Real.log ((√(Real.log w)) ^ 2) := by rw [← hsq]
       _ = 2 * Real.log (√(Real.log w)) := by rw [Real.log_pow]; ring
-      _ ≤ 2 * √(Real.log w) := by linarith
-  have hloglog_pos : 0 < Real.log (Real.log w) := by
-    have h1 : (32 : ℝ) ≤ Real.log w := by
-      have : (64 : ℝ) ≤ Nat.log 2 w := by exact_mod_cast hL64
-      linarith
-    exact Real.log_pos (by linarith)
+      _ ≤ 2 * √(Real.log w) := by linarith only [h1]
+  have hloglog_pos : 0 < Real.log (Real.log w) :=
+    Real.log_pos (by linarith only [hlogw_ge, hL64R])
+  have hΔpos : (0 : ℝ) < Δ := by exact_mod_cast hΔ
+  have h512_nn : (0 : ℝ) ≤ (512 : ℝ) ^ E' := pow_nonneg (by norm_num) _
   have hX_ge : (512 : ℝ) ^ E' ≤ Real.log w / (131072 * (Δ : ℝ) * Real.log (Real.log w)) := by
     have hB_le : (2 * 131072 * (Δ : ℝ) * (512 : ℝ) ^ E') ^ 2 ≤ Real.log w := by
       have h1 : (C : ℝ) ≤ (Nat.log 2 w : ℝ) / 2 := by
-        have hnat : 2 * C ≤ Nat.log 2 w := by omega
-        have hcast : ((2 * C : ℕ) : ℝ) ≤ (Nat.log 2 w : ℝ) := by exact_mod_cast hnat
+        have hcast : ((2 * C : ℕ) : ℝ) ≤ (Nat.log 2 w : ℝ) := by
+          exact_mod_cast (by omega : 2 * C ≤ Nat.log 2 w)
         rw [Nat.cast_mul, Nat.cast_ofNat] at hcast
-        linarith
+        linarith only [hcast]
       exact (Nat.le_ceil _).trans (h1.trans hlogw_ge)
     have hsqrt_ge : 2 * 131072 * (Δ : ℝ) * (512 : ℝ) ^ E' ≤ √(Real.log w) := by
-      rw [← Real.sqrt_sq (by positivity : (0 : ℝ) ≤ 2 * 131072 * (Δ : ℝ) * (512 : ℝ) ^ E')]
+      rw [← Real.sqrt_sq (mul_nonneg (mul_nonneg (by norm_num) hΔpos.le) h512_nn)]
       exact Real.sqrt_le_sqrt hB_le
-    rw [le_div_iff₀ (by positivity)]
+    rw [le_div_iff₀ (mul_pos (mul_pos (by norm_num) hΔpos) hloglog_pos)]
     have hsq : Real.log w = √(Real.log w) * √(Real.log w) := (Real.mul_self_sqrt hlogw_pos.le).symm
-    have hΔpos : (0 : ℝ) < Δ := by exact_mod_cast hΔ
     calc (512 : ℝ) ^ E' * (131072 * (Δ : ℝ) * Real.log (Real.log w))
         ≤ (512 : ℝ) ^ E' * (131072 * (Δ : ℝ) * (2 * √(Real.log w))) :=
-          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hlog_sqrt (by positivity))
-            (by positivity)
+          mul_le_mul_of_nonneg_left
+            (mul_le_mul_of_nonneg_left hlog_sqrt (mul_nonneg (by norm_num) hΔpos.le)) h512_nn
       _ = (2 * 131072 * (Δ : ℝ) * (512 : ℝ) ^ E') * √(Real.log w) := by ring
       _ ≤ √(Real.log w) * √(Real.log w) := mul_le_mul_of_nonneg_right hsqrt_ge (Real.sqrt_nonneg _)
       _ = Real.log w := hsq.symm
   have hlogw_sq : (Real.log w) ^ 2 ≤ (2 : ℝ) ^ (Nat.log 2 w / 2) := by
     have hw_lt : (w : ℝ) < (2 : ℝ) ^ (Nat.log 2 w + 1) := by
       exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two w
-    have hlog2_lt : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
+    have hlog2_lt : Real.log 2 < 1 := by linarith only [Real.log_two_lt_d9]
     have hlogw_le : Real.log w ≤ 2 * (Nat.log 2 w : ℝ) := by
-      have h1 := Real.log_le_log (by positivity) hw_lt.le
+      have h1 := Real.log_le_log (by exact_mod_cast hw_pos) hw_lt.le
       rw [Real.log_pow] at h1
-      have hL1 : (1 : ℝ) ≤ Nat.log 2 w := by exact_mod_cast (by omega : 1 ≤ Nat.log 2 w)
-      push_cast at h1; nlinarith
+      have hL1 : (1 : ℝ) ≤ Nat.log 2 w := by linarith only [hL64R]
+      rw [Nat.cast_add, Nat.cast_one] at h1; nlinarith only [h1, hlog2_lt, hL1]
     have hpow_nat : ∀ k, 32 ≤ k → 4 * (2 * k + 1) ^ 2 ≤ 2 ^ k := by
       intro k hk
       induction k, hk using Nat.le_induction with
       | base => norm_num
       | succ k hk ih =>
-        have hstep : (2 * (k + 1) + 1) ^ 2 ≤ 2 * (2 * k + 1) ^ 2 := by nlinarith
-        calc 4 * (2 * (k + 1) + 1) ^ 2 ≤ 2 * (4 * (2 * k + 1) ^ 2) := by linarith
+        have hstep : (2 * (k + 1) + 1) ^ 2 ≤ 2 * (2 * k + 1) ^ 2 := by nlinarith only [hk]
+        calc 4 * (2 * (k + 1) + 1) ^ 2 ≤ 2 * (4 * (2 * k + 1) ^ 2) := by omega
           _ ≤ 2 * 2 ^ k := Nat.mul_le_mul_left 2 ih
           _ = 2 ^ (k + 1) := by ring
     have hhalf : 32 ≤ Nat.log 2 w / 2 := by omega
@@ -1479,7 +1509,7 @@ private theorem exists_fib_quant_threshold {Δ : ℕ} (hΔ : 1 ≤ Δ) :
       have h2 : Nat.log 2 w ≤ 2 * (Nat.log 2 w / 2) + 1 := by omega
       exact (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left h2 2)).trans (hpow_nat _ hhalf)
     have h1R : 4 * (Nat.log 2 w : ℝ) ^ 2 ≤ (2 : ℝ) ^ (Nat.log 2 w / 2) := by exact_mod_cast h1
-    nlinarith [hlogw_pos]
+    nlinarith only [hlogw_pos, hlogw_le, h1R]
   exact ⟨hL64, hX_ge, hlogw_sq⟩
 
 /-- Helper: when `M = X ^ (E / E')`, `64 ≤ Nat.log 2 w`, and `(Real.log w) ^ 2 ≤ 2 ^ (L / 2)`,
@@ -1501,8 +1531,10 @@ private theorem floor_X_rpow_le_two_pow_half {w Δ : ℕ} (hΔ : 1 ≤ Δ) (hL64
     have : (E : ℝ) = (E' : ℝ) + 1 := by exact_mod_cast (by omega : E = E' + 1)
     have : (1 : ℝ) ≤ E' := by exact_mod_cast (by omega : 1 ≤ E')
     linarith
-  have hX_le : X ≤ Real.log w :=
-    div_le_self (by linarith) (by nlinarith [show (1 : ℝ) ≤ Δ by exact_mod_cast hΔ])
+  have hX_le : X ≤ Real.log w := by
+    refine div_le_self (by linarith) ?_
+    have := one_le_mul_of_one_le_of_one_le (show (1 : ℝ) ≤ Δ by exact_mod_cast hΔ) hloglog_ge
+    linarith only [this]
   have hX_pos : 0 ≤ X := by positivity
   have hdR : (Nat.floor (X ^ ((E : ℝ) / (E' : ℝ))) : ℝ) ≤ (2 : ℝ) ^ (Nat.log 2 w / 2) := by
     calc (Nat.floor (X ^ ((E : ℝ) / (E' : ℝ))) : ℝ)
@@ -1530,7 +1562,7 @@ private theorem log_div_four_le_natLog2 {m n : ℕ} (hL64 : 64 ≤ Nat.log 2 m)
   have hlognR : ((Nat.log 2 m / 2 : ℕ) : ℝ) ≤ (Nat.log 2 n : ℝ) := by exact_mod_cast hmn
   have hhalf_ge : (32 : ℝ) ≤ (Nat.log 2 m / 2 : ℕ) := by
     exact_mod_cast (by omega : 32 ≤ Nat.log 2 m / 2)
-  push_cast at h1; nlinarith
+  push_cast at h1; nlinarith only [h1, hlog2_lt, hL2, hlognR, hhalf_ge]
 
 /-- **Quantitative all-field unrestricted-pole border lower bound for square `IMM_{w,w}`**
 with explicit `log (log w)` denominator and Fibonacci exponent `1 / (Nat.fib (2 * Δ + 2) - 2)`

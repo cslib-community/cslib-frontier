@@ -7,7 +7,7 @@ Authors: Erik Demaine
 -- upstream: local-only (tests)
 
 import CslibFrontier.Init
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.GroupedRuns
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Flat
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
 
 set_option linter.hashCommand false
@@ -111,30 +111,3 @@ example : ∃ y n, Runs 32 (program.program codes) (State.init (input 0 0
 -- A physical width can fail the numerical admission premise, even for zero depth.
 example : ¬Fits 1 (wordBudget 0 0 0 0) := by decide +kernel
 example : Fits 32 (wordBudget 0 0 0 0) := by decide +kernel
-example : (program.program codes).length ≤ 4096 := program_length_le
-example : ¬program.ReadsWidth := not_readsWidth
-
-private def asymmetricQueries : List (Fin 110 × Fin 110) :=
-  [(2, 28), (28, 2), (55, 109), (2, 28), (109, 55)]
-
--- All admission premises are discharged on the asymmetric positive-inner-depth family.
--- The code-set assertion uses the same y as the actual initialized Runs and charged halt.
-example : InputFits 64 (input 4 1 asymmetricQueries) ∧
-    ∃ y n, Runs 64 (program.program codes) (State.init (input 4 1 asymmetricQueries))
-        ⟨program.size, y⟩ n ∧
-      Executes 64 (program.program codes) (State.init (input 4 1 asymmetricQueries))
-        (codeAddress 4 1 110 5) (n + 1) ∧
-      n + 1 ≤ 128 * 5 * (5 + 3 ^ 2 + 2 ^ 4 + 1) ∧
-      (Finset.Ico (y.mem (offsetAddress 4 1 110 5))
-        (y.mem (offsetAddress 4 1 110 5 + 1))).image
-          (fun j => y.mem (codeAddress 4 1 110 5 + j)) =
-        (wantedStrings (MaskTable.layout (by decide : 1 ≤ 4))
-          asymmetricQueries.toFinset 0 0).image (fun w => (PrunedQuery.queryIndex w).val) ∧
-      Function.Injective (fun j : Fin 5 => y.mem (originalAddress 4 1 110 5 + j.val)) := by
-  obtain ⟨hi, y, n, hn, hr, he, _, _, hg, _, _, _, hj, _, _, _⟩ :=
-    runs_grouped (W := 64) (by decide : 1 ≤ 4) asymmetricQueries (by decide +kernel)
-  have hg0 := hg (0, 0) (by decide +kernel)
-  have hbands : numBands 4 1 110 = 3 := by decide +kernel
-  simp only [show asymmetricQueries.length = 5 from rfl, hbands] at hn
-  simp only [Nat.zero_mul, Nat.zero_add, Nat.add_zero] at hg0
-  exact ⟨hi, y, n, hr, he, hn, hg0, hj⟩

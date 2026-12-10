@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.GCongr
@@ -733,17 +734,9 @@ theorem amplifyCommitment_exists {p q g η : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q
       have hlog_pow : Real.log (1 / g) < (m : ℝ) * Real.log (13 / 12) := by
         have hm0 : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.succ_pos _)
         nlinarith
-      have hpow_gt : 1 / g < (13 / 12 : ℝ) ^ m := by
-        rw [← Real.exp_log (div_pos one_pos hg),
-          ← Real.exp_log (by positivity : (0 : ℝ) < (13 / 12) ^ m), Real.log_pow]
-        exact Real.exp_lt_exp.mpr hlog_pow
-      have hmul : 1 < (13 / 12 : ℝ) ^ m * g := by
-        have := (div_lt_iff₀ hg).mp hpow_gt
-        linarith
       have h1lt : 1 < (13 / 12 : ℝ) ^ m * (1 - p - q) := by
-        calc
-          (1 : ℝ) < (13 / 12 : ℝ) ^ m * g := hmul
-          _ ≤ (13 / 12 : ℝ) ^ m * (1 - p - q) := by gcongr; linarith
+        have hpg : g ≤ 1 - p - q := by linarith
+        real_log [hlog_pow, hpg]
       linarith [hphase1.1, hphase1.2.1]
   let ops₁ := greedyPhase1 m (p, q)
   let pq₁ := comOpStepList ops₁ (p, q)

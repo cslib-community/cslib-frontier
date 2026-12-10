@@ -13,6 +13,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # AboveThreshold and the sparse vector technique with discrete Laplace noise
@@ -289,10 +290,7 @@ theorem aboveThreshold_discreteLaplace_toOuterMeasure_not_thresholdAccurate_le {
     (a := 4 * L / ε) (by positivity)
   have h₂ := he₂ ▸ discreteLaplace_toOuterMeasure_lt_abs_le (4 / ε) (by positivity)
     (a := 4 * L / ε) (by positivity)
-  have hexpL : Real.exp (-L) = β / (2 * (k + 1)) := by
-    rw [hL, neg_add, Real.exp_add, Real.exp_neg, Real.exp_neg, Real.exp_log hk,
-      Real.exp_log (by positivity)]
-    field_simp
+  have hexpL : Real.exp (-L) = β / (2 * (k + 1)) := by real_log [hL]
   have h2L : Real.exp (-(2 * L)) ≤ Real.exp (-L) := Real.exp_le_exp.mpr (by linarith)
   calc _ ≤ ENNReal.ofReal (2 * Real.exp (-(2 * L))) +
         (k : ℝ≥0∞) * ENNReal.ofReal (2 * Real.exp (-L)) := by gcongr

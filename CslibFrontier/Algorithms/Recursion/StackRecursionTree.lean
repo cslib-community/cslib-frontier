@@ -225,9 +225,9 @@ invariant of a derivation of the root. -/
 theorem value_of_run_eq_some {J : Type} {fuel : J → ℕ} {root : J → X} {a : J} {y y' : Y}
     {N H : ℕ} (he : R.Eval I (root a) y N H) (hrun : R.run fuel root a = some y') :
     I.value y' := by
-  obtain ⟨-, -, ⟨x, hr, -⟩ | ⟨z, hr, hz⟩⟩ := he.good_iterate (fuel a)
-  · simp [run, State.returned, hr] at hrun
-  · simp only [run, State.returned, hr] at hrun
+  obtain ⟨-, -, ⟨x, -, hr, -⟩ | ⟨z, -, hr, hz⟩⟩ := he.good_iterate (fuel a)
+  · simp [run, hr] at hrun
+  · simp only [run, hr] at hrun
     exact Option.some.inj hrun ▸ hz
 
 end Cslib.Algorithms.StackRecursion.Scheme
