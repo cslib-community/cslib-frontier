@@ -321,38 +321,30 @@ private theorem eval_alternation_eq_true_iff (q : Bool) (k M : ℕ) (f : List Bo
 
 /-! #### Polynomial-time certificate for capped evaluation -/
 
-/-- Pending-bit state `(hasFirst, firstBit)` for pairwise folding of a Boolean list. -/
-private structure PairFlag where
+/-- Accumulator `(hasFirst, firstBit, out)` for `stepPair`. -/
+private structure PairAcc where
   /-- Whether an unpaired first bit is waiting for its partner. -/
   hasFirst : Bool
   /-- Buffered first bit when `hasFirst = true`. -/
   firstBit : Bool
-
-/-- Encoding of `PairFlag` matching `encProd encBool encBool`. -/
-private enc_structure encPairFlag : PairFlag where
-  hasFirst : encBool, firstBit : encBool
-
-/-- Accumulator `(flag, out)` for `stepPair`. -/
-private structure PairAcc where
-  /-- Pending-bit flag and buffered first bit. -/
-  flag : PairFlag
   /-- Folded output bits accumulated so far. -/
   out : List Bool
 
-/-- Encoding of `PairAcc` matching `encProd (encProd encBool encBool) encBits`. -/
+/-- Purely private right-nested `encProd` layout of `PairAcc`:
+`(hasFirst, (firstBit, out))` encoded with `encBool`, `encBool`, `encBits`. -/
 private enc_structure encPairAcc : PairAcc where
-  flag : encPairFlag, out : encBits
+  hasFirst : encBool, firstBit : encBool, out : encBits
 
 private def stepPair (pol : Bool) (acc : PairAcc) (b : Bool) : PairAcc :=
-  if acc.flag.hasFirst then
-    ⟨⟨false, false⟩, acc.out ++ [if pol then acc.flag.firstBit || b else acc.flag.firstBit && b]⟩
+  if acc.hasFirst then
+    ⟨false, false, acc.out ++ [if pol then acc.firstBit || b else acc.firstBit && b]⟩
   else
-    ⟨⟨true, b⟩, acc.out⟩
+    ⟨true, b, acc.out⟩
 
 private theorem foldl_stepPair (pol : Bool) :
     ∀ (l : List Bool) (ys : List Bool),
-      ((l.foldl (stepPair pol) ⟨⟨false, false⟩, ys⟩).out = ys ++ foldPair pol l) ∧
-      (∀ x, (l.foldl (stepPair pol) ⟨⟨true, x⟩, ys⟩).out = ys ++ foldPair pol (x :: l))
+      ((l.foldl (stepPair pol) ⟨false, false, ys⟩).out = ys ++ foldPair pol l) ∧
+      (∀ x, (l.foldl (stepPair pol) ⟨true, x, ys⟩).out = ys ++ foldPair pol (x :: l))
   | [], ys => ⟨by simp only [List.foldl_nil, foldPair, List.append_nil],
       fun _ => by simp only [List.foldl_nil, foldPair, List.append_nil]⟩
   | b :: l, ys => by
@@ -371,15 +363,15 @@ private theorem computableInPolyTime_foldPair :
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encIn := encProd encBool encBits) (encP := encBool)
     (encB := encPairAcc) (encA := encBool) (encL := encBits)
-    (par := Prod.fst) (list := Prod.snd) (init := fun _ => (⟨⟨false, false⟩, []⟩ : PairAcc))
+    (par := Prod.fst) (list := Prod.snd) (init := fun _ => (⟨false, false, []⟩ : PairAcc))
     (step := stepPair) (.fst encBool encBits) (.snd encBool encBits)
-    (.const (⟨⟨false, false⟩, []⟩ : PairAcc))
+    (.const (⟨false, false, []⟩ : PairAcc))
     hstep (.const 1) fun _ state b _ => by
-      by_cases h : state.flag.hasFirst <;>
-        enc_len [stepPair, encPairAcc_apply, encPairFlag_apply, h, Bool.false_eq_true, ↓reduceIte]
+      by_cases h : state.hasFirst <;>
+        enc_len [stepPair, encPairAcc_apply, h, Bool.false_eq_true, ↓reduceIte]
   have heq : (fun p : Bool × List Bool => foldPair p.1 p.2) =
       PairAcc.out ∘ fun p : Bool × List Bool =>
-        p.2.foldl (stepPair p.1) ⟨⟨false, false⟩, []⟩ := by
+        p.2.foldl (stepPair p.1) ⟨false, false, []⟩ := by
     funext ⟨pol, l⟩
     simpa only [Function.comp_apply, List.nil_append] using (foldl_stepPair pol l []).1.symm
   exact heq ▸ encPairAcc_out_polyTime hfold
@@ -421,53 +413,57 @@ private theorem computableInPolyTime_initPol_true :
     (by fun_prop) (.const true) (by fun_prop) (.const 1)
     fun _ _ _ => by simp only [encBool_apply, List.length_singleton, le_rfl]
 
-/-- Level and paired code `(level, code)` indexing a polynomial-hierarchy language. -/
-private structure PhTag where
+/-- Query `(level, code, word)` for `phPresent`. -/
+private structure PhQuery where
   /-- Alternation level `k` (unary). -/
   level : ℕ
   /-- Paired degree/machine index `Nat.pair d i` (unary). -/
   code : ℕ
-
-/-- Encoding of `PhTag` matching `encProd encUnary encUnary`. -/
-private enc_structure encPhTag : PhTag where
-  level : encUnary, code : encUnary
-
-/-- Query `(tag, word)` for `phPresent`. -/
-private structure PhQuery where
-  /-- Alternation level and paired index. -/
-  tag : PhTag
   /-- Input bitstring `a`. -/
   word : List Bool
 
-/-- Encoding of `PhQuery` matching `encProd (encProd encUnary encUnary) encBits`. -/
+/-- Purely private right-nested `encProd` layout of `PhQuery`:
+`(level, (code, word))` encoded with `encUnary`, `encUnary`, `encBits`. -/
 private enc_structure encPhQuery : PhQuery where
-  tag : encPhTag, word : encBits
+  level : encUnary, code : encUnary, word : encBits
 
-/-- Clocked query `(query, clock)` before attaching the outer step cap. -/
+/-- Clocked query `(level, code, word, clock)` before attaching the outer step cap. -/
 private structure PhClocked where
-  /-- Underlying PH presentation query. -/
-  query : PhQuery
+  /-- Alternation level `k` (unary). -/
+  level : ℕ
+  /-- Paired degree/machine index `Nat.pair d i` (unary). -/
+  code : ℕ
+  /-- Input bitstring `a`. -/
+  word : List Bool
   /-- Witness block width `M` (unary). -/
   clock : ℕ
 
-/-- Encoding of `PhClocked` matching `encProd encPhQuery encUnary`. -/
+/-- Purely private right-nested `encProd` layout of `PhClocked`:
+`(level, (code, (word, clock)))` encoded with `encUnary`, `encUnary`, `encBits`, `encUnary`. -/
 private enc_structure encPhClocked : PhClocked where
-  query : encPhQuery, clock : encUnary
+  level : encUnary, code : encUnary, word : encBits, clock : encUnary
 
-/-- Capped evaluation input `(clocked, cap)` for `phEvalCap`. -/
+/-- Capped evaluation input `(level, code, word, clock, cap)` for `phEvalCap`. -/
 private structure CapInput where
-  /-- Clocked PH query. -/
-  clocked : PhClocked
+  /-- Alternation level `k` (unary). -/
+  level : ℕ
+  /-- Paired degree/machine index `Nat.pair d i` (unary). -/
+  code : ℕ
+  /-- Input bitstring `a`. -/
+  word : List Bool
+  /-- Witness block width `M` (unary). -/
+  clock : ℕ
   /-- Step cap `P₂` (unary). -/
   cap : ℕ
 
-/-- Encoding of `CapInput` matching
-`encProd (encProd (encProd (encProd encUnary encUnary) encBits) encUnary) encUnary`. -/
+/-- Purely private right-nested `encProd` layout of `CapInput`:
+`(level, (code, (word, (clock, cap))))` encoded with `encUnary`, `encUnary`, `encBits`,
+`encUnary`, `encUnary`. -/
 private enc_structure encCapInput : CapInput where
-  clocked : encPhClocked, cap : encUnary
+  level : encUnary, code : encUnary, word : encBits, clock : encUnary, cap : encUnary
 
 private def capWidth (s : CapInput) : ℕ :=
-  let km := s.clocked.query.tag.level * s.clocked.clock
+  let km := s.level * s.clock
   km - (km - Nat.log 2 s.cap)
 
 private theorem capWidth_le_log (s : CapInput) : capWidth s ≤ Nat.log 2 s.cap := by
@@ -491,10 +487,10 @@ private theorem two_pow_capWidth_budget (s : CapInput) :
     exact Nat.mul_le_mul (by omega) (by omega)
 
 private def phEvalCap (s : CapInput) : Bool :=
-  let k := s.clocked.query.tag.level
-  let i := s.clocked.query.tag.code.unpair.2
-  let a := s.clocked.query.word
-  let M := s.clocked.clock
+  let k := s.level
+  let i := s.code.unpair.2
+  let a := s.word
+  let M := s.clock
   let P₂ := s.cap
   let table := (Cslib.BitString.enumList (capWidth s)).map fun u =>
     UniformDiagonalization.pIndexedCap ((i, delimit a ++ u.reverse), P₂)
@@ -510,24 +506,22 @@ private theorem computableInPolyTime_phEvalCap :
   have _ := computableInPolyTime_initPol_true
   have hiter := ComputableInPolyTime.iterateWith
     (encIn := encCapInput) (encPar := encUnary) (encState := encBlockState)
-    (par := fun s => s.clocked.clock) (count := fun s => s.clocked.query.tag.level)
+    (par := fun s => s.clock) (count := fun s => s.level)
     (init := fun s =>
-      (⟨initPol true s.clocked.query.tag.level,
+      (⟨initPol true s.level,
         (Cslib.BitString.enumList (capWidth s)).map fun u =>
           UniformDiagonalization.pIndexedCap
-            ((s.clocked.query.tag.code.unpair.2,
-              delimit s.clocked.query.word ++ u.reverse), s.cap)⟩ : BlockState))
+            ((s.code.unpair.2, delimit s.word ++ u.reverse), s.cap)⟩ : BlockState))
     (step := stepBlock)
     (by polytime) (by polytime) (by polytime) computableInPolyTime_stepBlock
     (bound := fun s => 3 + ((encCapInput s).length + 1) * (2 * (encCapInput s).length + 1))
     (by growth_poly)
     fun s r _ => by
-      have hlen := length_iterate_stepBlock_le s.clocked.clock r
-        ⟨initPol true s.clocked.query.tag.level,
+      have hlen := length_iterate_stepBlock_le s.clock r
+        ⟨initPol true s.level,
           (Cslib.BitString.enumList (capWidth s)).map fun u =>
             UniformDiagonalization.pIndexedCap
-              ((s.clocked.query.tag.code.unpair.2,
-                delimit s.clocked.query.word ++ u.reverse), s.cap)⟩
+              ((s.code.unpair.2, delimit s.word ++ u.reverse), s.cap)⟩
       simp only [List.length_map, Cslib.BitString.length_enumList] at hlen
       have hbud := two_pow_capWidth_budget s
       have hpow : 2 ^ capWidth s ≤
@@ -541,64 +535,68 @@ private theorem computableInPolyTime_phEvalCap :
 
 open Classical in
 private noncomputable def phPresentStruct (p : PhQuery) : Bool :=
-  let k := p.tag.level
-  let d := p.tag.code.unpair.1
-  let i := p.tag.code.unpair.2
+  let k := p.level
+  let d := p.code.unpair.1
+  let i := p.code.unpair.2
   let a := p.word
   let M := Ladner.clock d a.length
   decide (Alternation true (List.replicate k M)
     fun w => UniformDiagonalization.pIndexed (i, delimit a ++ w) = true)
 
 open Classical in
-private noncomputable def phPresent (p : (ℕ × ℕ) × List Bool) : Bool :=
-  phPresentStruct ⟨⟨p.1.1, p.1.2⟩, p.2⟩
+private noncomputable def phPresent : (ℕ × ℕ) × List Bool → Bool
+  | ((k, m), a) => phPresentStruct ⟨k, m, a⟩
 
 private theorem isComputable_phPresent_struct :
     IsComputable phPresentStruct encPhQuery encBool := by
   have hclockArgs : ComputableInPolyTime
-      (fun p : PhQuery => (p.tag.code.unpair.1, p.word.length))
+      (fun p : PhQuery => (p.code.unpair.1, p.word.length))
       encPhQuery (encProd encUnary encUnary) := by fun_prop
   have hstage₁ :=
-    encPhClocked_mk_deg.isComputable.comp
+    (by fun_prop : ComputableInPolyTime
+      (fun (p, M) => (⟨p.level, p.code, p.word, M⟩ : PhClocked))
+      (encProd encPhQuery encUnary) encPhClocked).isComputable.comp
       ((isComputable_id encPhQuery).prod (enc := encProd encPhQuery encUnary)
         (Ladner.isComputable_clock.comp hclockArgs.isComputable))
   let exp₂ : PhClocked → ℕ := fun r =>
-    r.query.tag.level * r.clock +
-      (2 * r.query.word.length + 2 + r.query.tag.level * r.clock) * r.query.tag.code.unpair.2 + 1
+    r.level * r.clock +
+      (2 * r.word.length + 2 + r.level * r.clock) * r.code.unpair.2 + 1
   have hexp₂ : ComputableInPolyTime exp₂ encPhClocked encUnary := by
     unfold exp₂
     fun_prop
   obtain ⟨_, _, hpad₂, -⟩ := hexp₂.exists_computableInO_unary_two_pow
   have hstage₂ :=
-    encCapInput_mk_deg.isComputable.comp
+    (by fun_prop : ComputableInPolyTime
+      (fun (r, cap) => (⟨r.level, r.code, r.word, r.clock, cap⟩ : CapInput))
+      (encProd encPhClocked encUnary) encCapInput).isComputable.comp
       ((isComputable_id encPhClocked).prod (enc := encProd encPhClocked encUnary)
         hpad₂.isComputable)
   have htot := computableInPolyTime_phEvalCap.isComputable.comp (hstage₂.comp hstage₁)
   convert htot using 1
   funext p
-  let M := Ladner.clock p.tag.code.unpair.1 p.word.length
-  let E := exp₂ ⟨p, M⟩
-  let s : CapInput := ⟨⟨p, M⟩, 2 ^ E⟩
+  let M := Ladner.clock p.code.unpair.1 p.word.length
+  let E := exp₂ ⟨p.level, p.code, p.word, M⟩
+  let s : CapInput := ⟨p.level, p.code, p.word, M, 2 ^ E⟩
   change phPresentStruct p = phEvalCap s
   have hlog : Nat.log 2 (2 ^ E) = E := Nat.log_pow (by decide) E
-  have hcw : capWidth s = p.tag.level * M := by
+  have hcw : capWidth s = p.level * M := by
     simp only [capWidth, s, hlog, E, exp₂]
     omega
   have htable : ((Cslib.BitString.enumList (capWidth s)).map fun u =>
       UniformDiagonalization.pIndexedCap
-        ((p.tag.code.unpair.2, delimit p.word ++ u.reverse), 2 ^ E)) =
-      (Cslib.BitString.enumList (p.tag.level * M)).map fun u =>
-        UniformDiagonalization.pIndexed (p.tag.code.unpair.2, delimit p.word ++ u.reverse) := by
+        ((p.code.unpair.2, delimit p.word ++ u.reverse), 2 ^ E)) =
+      (Cslib.BitString.enumList (p.level * M)).map fun u =>
+        UniformDiagonalization.pIndexed (p.code.unpair.2, delimit p.word ++ u.reverse) := by
     rw [hcw]
     refine List.map_congr_left fun u hu => ?_
-    have hulen : u.length = p.tag.level * M := Cslib.BitString.mem_enumList.mp hu
+    have hulen : u.length = p.level * M := Cslib.BitString.mem_enumList.mp hu
     have hflen : (delimit p.word ++ u.reverse).length =
-        2 * p.word.length + 1 + p.tag.level * M := by
+        2 * p.word.length + 1 + p.level * M := by
       rw [List.length_append, length_delimit, List.length_reverse, hulen]
-    have hclk : Ladner.clock p.tag.code.unpair.2 (delimit p.word ++ u.reverse).length ≤ 2 ^ E := by
-      have hexp_le : ((delimit p.word ++ u.reverse).length + 1) * p.tag.code.unpair.2 ≤ E :=
+    have hclk : Ladner.clock p.code.unpair.2 (delimit p.word ++ u.reverse).length ≤ 2 ^ E := by
+      have hexp_le : ((delimit p.word ++ u.reverse).length + 1) * p.code.unpair.2 ≤ E :=
         (Nat.mul_le_mul_right _
-          (show _ ≤ 2 * p.word.length + 2 + p.tag.level * M by rw [hflen]; omega)).trans
+          (show _ ≤ 2 * p.word.length + 2 + p.level * M by rw [hflen]; omega)).trans
           (by simp only [E, exp₂]; omega)
       exact (Ladner.clock_le_two_pow _ _).trans
         (Nat.pow_le_pow_right (by decide) hexp_le)
@@ -606,14 +604,14 @@ private theorem isComputable_phPresent_struct :
   simp only [phEvalCap, s, htable, phPresentStruct, M]
   classical
   exact Bool.eq_iff_iff.mpr
-    (decide_eq_true_iff.trans (eval_alternation_eq_true_iff true p.tag.level M
-      (fun w => UniformDiagonalization.pIndexed (p.tag.code.unpair.2, delimit p.word ++ w))).symm)
+    (decide_eq_true_iff.trans (eval_alternation_eq_true_iff true p.level M
+      (fun w => UniformDiagonalization.pIndexed (p.code.unpair.2, delimit p.word ++ w))).symm)
 
 private theorem isComputable_phPresent :
     IsComputable phPresent (encProd (encProd encUnary encUnary) encBits) encBool :=
   isComputable_phPresent_struct.comp
     (by fun_prop : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List Bool => (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : PhQuery))
+      (fun ((k, m), a) => (⟨k, m, a⟩ : PhQuery))
       (encProd (encProd encUnary encUnary) encBits) encPhQuery).isComputable
 
 private theorem sigmaP_eq_range_phPresent (k : ℕ) :

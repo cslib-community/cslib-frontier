@@ -13,6 +13,7 @@ public import Mathlib.Probability.ProductMeasure
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.IsolatedVertices
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.PSeries
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -696,8 +697,7 @@ private theorem tendsto_div_nat_zero_of_eventually_le {k : ℕ → ℕ} {u : ℕ
 private theorem mul_rpow_one_sub_le_mul_p {n m : ℕ} {a c d p : ℝ} (hn : (0 : ℝ) < n)
     (ha : 0 ≤ a) (hm : (n : ℝ) / d ≤ (m : ℝ)) (hp : a / (n : ℝ) ^ c ≤ p) :
     (a / d) * (n : ℝ) ^ (1 - c) ≤ (m : ℝ) * p := by
-  have hrpow : (n : ℝ) * ((n : ℝ) ^ c)⁻¹ = (n : ℝ) ^ (1 - c) := by
-    rw [Real.rpow_sub hn, Real.rpow_one, div_eq_mul_inv]
+  have hrpow : (n : ℝ) * ((n : ℝ) ^ c)⁻¹ = (n : ℝ) ^ (1 - c) := by real_log
   calc (a / d) * (n : ℝ) ^ (1 - c) = ((n : ℝ) / d) * (a / (n : ℝ) ^ c) := by
         rw [div_eq_mul_inv, ← hrpow]; ring
     _ ≤ (m : ℝ) * p := mul_le_mul hm hp (by positivity) (Nat.cast_nonneg _)
@@ -774,13 +774,7 @@ private theorem eventually_badDegree_le_exp_neg {p : ℕ → I}
   rw [Fintype.card_fin] at hbd
   refine (measureReal_mono ?_ (measure_ne_top _ _)).trans (hbd.trans ?_)
   · rintro G ⟨A, hA, hbad⟩; exact ⟨A, Nat.ceil_le.2 hA, hbad⟩
-  · have h4eq : (4 : ℝ) ^ n = Real.exp ((n : ℝ) * (2 * Real.log 2)) := by
-      rw [show (4 : ℝ) = Real.exp (2 * Real.log 2) by
-        rw [show (2 : ℝ) * Real.log 2 = ((2 : ℕ) : ℝ) * Real.log 2 by norm_num,
-          Real.exp_natCast_mul, Real.exp_log (by norm_num)]; norm_num, ← Real.exp_natCast_mul]
-    rw [mul_assoc, h4eq, ← Real.exp_add]
-    refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) (by norm_num)
-    have hlog_mul : (2 * Real.log 2 + 1) * 24 ≤ η ^ 2 * κ * ε₀ * Real.log (n : ℝ) := by
+  · have hlog_mul : (2 * Real.log 2 + 1) * 24 ≤ η ^ 2 * κ * ε₀ * Real.log (n : ℝ) := by
       linarith [(div_le_iff₀ (by positivity : 0 < η ^ 2 * κ * ε₀)).1 hlogn]
     have hkp_a₀ : κ * Real.log (n : ℝ) * (ε₀ * (n : ℝ)) ≤ (k n : ℝ) * (a₀ : ℝ) * (p n : ℝ) := by
       have := mul_le_mul hkn_lo ha₀_ge (by positivity)
@@ -788,7 +782,7 @@ private theorem eventually_badDegree_le_exp_neg {p : ℕ → I}
       linarith
     have h1 := mul_le_mul_of_nonneg_left hlog_mul hn_pos.le
     have h2 := mul_le_mul_of_nonneg_left hkp_a₀ (sq_nonneg η)
-    linarith
+    real_log
 
 /-- Complementary w.h.p. form of `eventually_badDegree_le_exp_neg`. -/
 private theorem tendsto_goodDegree_one {p : ℕ → I}
@@ -980,8 +974,7 @@ private theorem ae_eventually_nonNeighborhood_quarter {p : ℕ → I} {c : ℝ}
     let δ : ℝ := (n : ℝ) ^ (-γ)
     let C : ℝ := ((n / 4 : ℕ) : ℝ) * (p n : ℝ)
     have hδ_pos : 0 < δ := Real.rpow_pos_of_pos hn_pos _
-    have hrpow : (n : ℝ) ^ (1 - c) * δ = (n : ℝ) ^ γ := by
-      dsimp only [δ]; rw [← Real.rpow_add hn_pos]; congr 1; dsimp only [γ]; ring
+    have hrpow : (n : ℝ) ^ (1 - c) * δ = (n : ℝ) ^ γ := by real_log [δ, γ]
     have hC_ge : (a / 8) * (n : ℝ) ^ (1 - c) ≤ C :=
       mul_rpow_one_sub_le_mul_p hn_pos ha.le (by cast_linarith [show n ≤ 8 * (n / 4) by omega]) hpn
     have hlog_cond :
@@ -991,18 +984,15 @@ private theorem ae_eventually_nonNeighborhood_quarter {p : ℕ → I} {c : ℝ}
         simpa only [div_one] using mul_rpow_one_sub_le_mul_p (d := 1) hn_pos ha.le (by simp) hpn
       have := mul_le_mul_of_nonneg_right hnp hδ_pos.le
       rw [mul_assoc, hrpow] at this; linarith
-    have hClog_cond : 3 * Real.log (Real.exp 1 / δ) ≤ C := by
-      rw [Real.log_div (Real.exp_pos 1).ne' hδ_pos.ne', Real.log_exp]
-      dsimp only [δ]; rw [Real.log_rpow hn_pos]; linarith
+    have hClog_cond : 3 * Real.log (Real.exp 1 / δ) ≤ C := by real_log [δ, hl1c, hC_ge]
     have hmain := binomialRandom_real_exists_large_nonNeighborhood_le (V := Fin n) hcard_pos (p n)
       hδ_pos (u := n / 4) le_rfl hlog_cond hClog_cond
     rw [Fintype.card_fin] at hmain
     refine hmain.trans ?_
-    rw [one_mul, one_mul, Real.exp_le_exp]
     have h1 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hC_ge hδ_pos.le) hn_pos.le
     have h2 := mul_le_mul_of_nonneg_right hcδ hn_pos.le
     rw [mul_assoc (a / 8), hrpow] at h1
-    linarith
+    real_log
   filter_upwards [ae_eventually_notMem_infinitePi_of_exp_neg B one_pos hbound] with G hG
   filter_upwards [hG] with n hn U hU
   by_contra! hge
@@ -1314,8 +1304,7 @@ theorem exists_game_adversarial_linear_mutant_beats_all_incumbent_neighbors :
     have hn0 : 0 < n := by omega
     rw [Real.norm_of_nonneg measureReal_nonneg]
     simp only [B_iso, hn0, ↓reduceDIte]
-    exact (hiso hn0).trans ((Real.exp_le_exp.2 (neg_le_neg hlog)).trans_eq <| by
-      simpa only [Nat.cast_ofNat, one_div] using Real.exp_neg_natCast_mul_log 2 (by positivity))
+    exact (hiso hn0).trans (by real_log [hlog])
   filter_upwards [hae_deg, hae_iso] with G hdeg h_iso ε' hε'
   classical
   let θ : ℝ := min (ε' / 2) ((1 - q') / 4)

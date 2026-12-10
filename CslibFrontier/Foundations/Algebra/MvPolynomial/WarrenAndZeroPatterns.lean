@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 public import Mathlib.Topology.Connected.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Foundations.AlgebraicGeometry.AlgebraicSard
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
@@ -25,16 +26,17 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Analysis.Calculus.Deriv.Add
+import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.Deriv.Slope
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.PathConnected
+import Mathlib.Analysis.LocallyConvex.WithSeminorms
 import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Data.Sym.Card
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.Matrix.Rank
@@ -43,11 +45,14 @@ import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Topology.Algebra.Module.LocallyConvex
 import Mathlib.Topology.Algebra.MvPolynomial
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Connected.Clopen
 import Mathlib.Topology.Connected.LocallyConnected
+import Mathlib.Topology.Connected.LocallyPathConnected
 import Mathlib.Topology.MetricSpace.HausdorffDistance
+import Mathlib.Topology.Order.Lattice
 import Mathlib.Topology.Separation.Regular
 
 /-!
@@ -63,10 +68,13 @@ strict sign-pattern upper bounds:
 * `MvPolynomial.card_components_mvPolyZero_le`: elementary real algebraic connected-component
   bound `≤ (2 * d + 1) ^ n` after Petrovskii–Oleinik–Milnor–Thom (*Proc. AMS* 1964), via
   Šura-Bura clopen separation and a coercive polynomial penalty reducing to
-  `card_commonZeros_diagMonic_le`.
+  `card_commonZeros_diagMonic_le` (using only pure polynomial-induction
+  `MvPolynomial.hasStrictFDerivAt_eval`, without Sard).
 * `MvPolynomial.card_strictSignPatterns_mvPoly_le` and
-  `MvPolynomial.card_strictSignPatterns_mvPoly_closed_le`: elementary zero-log real polynomial
-  strict sign-pattern bounds after H. E. Warren (*Trans. AMS* 1968).
+  `MvPolynomial.card_strictSignPatterns_mvPoly_closed_le`: zero-log real polynomial
+  strict sign-pattern bounds after H. E. Warren (*Trans. AMS* 1968), via regular constant shifts
+  (`MvPolynomial.exists_regular_shift`), finite-graph Mayer–Vietoris double-tube wall-splitting,
+  and `card_components_mvPolyZero_le`.
 
 ## Scope
 
@@ -271,92 +279,25 @@ theorem card_commonZeros_diagMonic_le {K : Type*} [Field K] {n D : ℕ} (hD : 1 
 private lemma card_boundedSum_le (n M : ℕ) :
     Fintype.card {α : Fin n → Fin (M + 1) // ∑ j : Fin n, (α j).val ≤ M} ≤ (n + M).choose n := by
   classical
-  let g : {α : Fin n → Fin (M + 1) // ∑ j : Fin n, (α j).val ≤ M} → Fin n → Fin (n + M) :=
-    fun α j =>
-      ⟨j.val + ∑ i : Fin n with i ≤ j, (α.val i).val, by
-        have hsum : (∑ i : Fin n with i ≤ j, (α.val i).val) ≤ ∑ i : Fin n, (α.val i).val :=
-          Finset.sum_le_sum_of_subset (Finset.subset_univ _)
-        have hj : j.val < n := j.isLt
-        have hα : (∑ i : Fin n, (α.val i).val) ≤ M := α.property
-        omega⟩
-  have hg_strict : ∀ α, StrictMono (g α) := by
-    intro α j₁ j₂ hlt
-    change (g α j₁).val < (g α j₂).val
-    simp only [g]
-    have hsub : (Finset.univ.filter fun i : Fin n => i ≤ j₁) ⊆
-        (Finset.univ.filter fun i : Fin n => i ≤ j₂) := by
-      intro i hi
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      exact le_trans hi (le_of_lt hlt)
-    have hsum :
-        (∑ i : Fin n with i ≤ j₁, (α.val i).val) ≤ ∑ i : Fin n with i ≤ j₂, (α.val i).val :=
-      Finset.sum_le_sum_of_subset hsub
-    have hj : j₁.val < j₂.val := hlt
-    omega
-  let Φ : {α : Fin n → Fin (M + 1) // ∑ j : Fin n, (α j).val ≤ M} →
-      {T : Finset (Fin (n + M)) //
-        T ∈ Finset.powersetCard n (Finset.univ : Finset (Fin (n + M)))} :=
+  let Φ : {α : Fin n → Fin (M + 1) // ∑ j : Fin n, (α j).val ≤ M} → Sym (Option (Fin n)) M :=
     fun α =>
-      ⟨Finset.univ.image (g α), by
-        rw [Finset.mem_powersetCard]
-        refine ⟨Finset.subset_univ _, ?_⟩
-        rw [Finset.card_image_of_injective _ (hg_strict α).injective, Finset.card_univ,
-          Fintype.card_fin]⟩
+      ⟨(∑ j : Fin n, Multiset.replicate (α.val j).val (some j)) +
+          Multiset.replicate (M - ∑ j : Fin n, (α.val j).val) none, by
+        simp only [Multiset.card_add, Multiset.card_sum, Multiset.card_replicate]
+        exact Nat.add_sub_of_le α.property⟩
   have hΦ_inj : Function.Injective Φ := by
     intro α β hEq
-    have himg : Finset.univ.image (g α) = Finset.univ.image (g β) := congrArg Subtype.val hEq
-    have hg_eq : g α = g β := by
-      have hrange : Set.range (g α) = Set.range (g β) := by
-        ext x
-        have := Finset.ext_iff.mp himg x
-        simpa [Finset.mem_image, Set.mem_range] using this
-      exact (StrictMono.range_inj_of_wellFoundedLT (hg_strict α) (hg_strict β)).mp hrange
-    have hpref : ∀ j : Fin n,
-        (∑ i : Fin n with i ≤ j, (α.val i).val) = ∑ i : Fin n with i ≤ j, (β.val i).val := by
-      intro j
-      have h := congrArg Fin.val (congrFun hg_eq j)
-      simp only [g] at h
-      omega
-    apply Subtype.ext
-    ext j
-    rcases Nat.eq_zero_or_pos j.val with hj0 | hjpos
-    · have hfilt : ∀ γ : Fin n → ℕ, (∑ i : Fin n with i ≤ j, γ i) = γ j := by
-        intro γ
-        refine Finset.sum_eq_single j ?_ ?_
-        · intro i hi hij
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-          have : i.val ≤ j.val := hi
-          exact absurd (Fin.ext (by omega)) hij
-        · intro hjmem
-          exact absurd (by simp) hjmem
-      have h := hpref j
-      rw [hfilt (fun i => (α.val i).val), hfilt (fun i => (β.val i).val)] at h
-      exact h
-    · let j' : Fin n := ⟨j.val - 1, by omega⟩
-      have hsplit : ∀ γ : Fin n → ℕ,
-          (∑ i : Fin n with i ≤ j, γ i) = (∑ i : Fin n with i ≤ j', γ i) + γ j := by
-        intro γ
-        have hset : (Finset.univ.filter fun i : Fin n => i ≤ j) =
-            insert j (Finset.univ.filter fun i : Fin n => i ≤ j') := by
-          ext i
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.le_def,
-            Fin.ext_iff, j']
-          omega
-        have hnot : j ∉ (Finset.univ.filter fun i : Fin n => i ≤ j') := by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_def, j']
-          omega
-        rw [hset, Finset.sum_insert hnot, add_comm]
-      have h1 := hpref j
-      have h2 := hpref j'
-      rw [hsplit (fun i => (α.val i).val), hsplit (fun i => (β.val i).val), h2] at h1
-      omega
+    have hval : (Φ α : Multiset (Option (Fin n))) = (Φ β : Multiset (Option (Fin n))) :=
+      congrArg Subtype.val hEq
+    refine Subtype.ext (funext fun j => Fin.ext ?_)
+    have hcnt := congrArg (Multiset.count (some j)) hval
+    simpa [Φ, Multiset.count_add, Multiset.count_sum', Multiset.count_replicate] using hcnt
   calc Fintype.card {α : Fin n → Fin (M + 1) // ∑ j : Fin n, (α j).val ≤ M}
-      ≤ Fintype.card
-          {T : Finset (Fin (n + M)) //
-            T ∈ Finset.powersetCard n (Finset.univ : Finset (Fin (n + M)))} :=
-        Fintype.card_le_of_injective Φ hΦ_inj
-    _ = #(Finset.powersetCard n (Finset.univ : Finset (Fin (n + M)))) := Fintype.card_coe _
-    _ = (n + M).choose n := by simp
+      ≤ Fintype.card (Sym (Option (Fin n)) M) := Fintype.card_le_of_injective Φ hΦ_inj
+    _ = (Fintype.card (Option (Fin n)) + M - 1).choose M := Sym.card_sym_eq_choose M
+    _ = (n + M).choose n := by
+        simp only [Fintype.card_option, Fintype.card_fin, add_right_comm, Nat.add_sub_cancel]
+        exact Nat.choose_symm_add.symm
 
 private lemma card_zeroPatterns_mvPoly_field_le {F : Type*} [Field F] {n m d : ℕ}
     (P : Fin m → MvPolynomial (Fin n) F) (hd : ∀ i, (P i).totalDegree ≤ d)
@@ -412,13 +353,8 @@ private lemma card_zeroPatterns_mvPoly_field_le {F : Type*} [Field F] {n m d : �
   have hg_mem : ∀ t : Fin L.length, g t ∈ V := by
     intro t
     refine hmem_V (g t) ?_
-    calc (∏ i ∈ Finset.univ \ L[t], P i).totalDegree
-        ≤ ∑ i ∈ Finset.univ \ L[t], (P i).totalDegree := totalDegree_finsetProd _ _
-      _ ≤ ∑ _i ∈ Finset.univ \ L[t], d := Finset.sum_le_sum fun i _ => hd i
-      _ = #(Finset.univ \ L[t]) * d := by simp
-      _ ≤ #(Finset.univ : Finset (Fin m)) * d :=
-          Nat.mul_le_mul_right d (Finset.card_le_card (Finset.subset_univ _))
-      _ = M := by simp [M]
+    exact (totalDegree_finsetProd_le_card_mul fun i _ => hd i).trans <|
+      (Nat.mul_le_mul_right d (Finset.card_le_card (Finset.subset_univ _))).trans (by simp [M])
   have hdiag : ∀ t : Fin L.length, eval (a t) (g t) ≠ 0 := by
     intro t
     rw [map_prod]
@@ -513,66 +449,18 @@ theorem card_zeroPatterns_mvPoly_le {K : Type*} [CommRing K] [IsDomain K] {n m d
 
 /-! ### Section 3: Elementary Petrovskii–Oleinik–Milnor–Thom component bound -/
 
+-- Note: Section 3 calls only the pure polynomial-induction lemma
+-- `MvPolynomial.hasStrictFDerivAt_eval` (not the algebraic Sard theorem), preserving the
+-- Sard-free proof of `card_components_mvPolyZero_le`.
 private lemma hasDerivAt_eval_add_smul {n : ℕ} (x v : Fin n → ℝ)
     (P : MvPolynomial (Fin n) ℝ) :
     HasDerivAt (fun t : ℝ => eval (x + t • v) P)
       (∑ j : Fin n, eval x (pderiv j P) * v j) 0 := by
-  induction P using MvPolynomial.induction_on with
-  | C a =>
-    have h0 : (∑ j : Fin n, eval x (pderiv j (C a)) * v j) = 0 := by
-      simp
-    have hfun : (fun t : ℝ => eval (x + t • v) (C a)) = fun _ => a := by
-      ext t; simp
-    rw [h0, hfun]
-    exact hasDerivAt_const (0 : ℝ) a
-  | add p q hp hq =>
-    have hsum : (∑ j : Fin n, eval x (pderiv j (p + q)) * v j) =
-        (∑ j : Fin n, eval x (pderiv j p) * v j) +
-        (∑ j : Fin n, eval x (pderiv j q) * v j) := by
-      sum_ring [map_add]
-    rw [hsum]
-    have hfun : (fun t : ℝ => eval (x + t • v) (p + q)) =
-        (fun t : ℝ => eval (x + t • v) p + eval (x + t • v) q) := by
-      ext t; exact map_add _ _ _
-    rw [hfun]
-    exact hp.add hq
-  | mul_X p k hp =>
-    have hxk : HasDerivAt (fun t : ℝ => x k + t * v k) (v k) 0 := by
-      have h1 : HasDerivAt (fun t : ℝ => t * v k) (v k) 0 := by
-        simpa using (hasDerivAt_id (0 : ℝ)).mul_const (v k)
-      exact h1.const_add (x k)
-    have hmul := hp.mul hxk
-    have hfun : (fun t : ℝ => eval (x + t • v) (p * X k)) =
-        (fun t : ℝ => eval (x + t • v) p * (x k + t * v k)) := by
-      ext t
-      simp [map_mul, eval_X, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    have hderiv :
-        (∑ j : Fin n, eval x (pderiv j p) * v j) * (x k + 0 * v k) +
-          eval (x + (0 : ℝ) • v) p * v k =
-        ∑ j : Fin n, eval x (pderiv j (p * X k)) * v j := by
-      simp only [zero_mul, add_zero, zero_smul, Finset.sum_mul]
-      have hsplit : (∑ j : Fin n, eval x (pderiv j (p * X k)) * v j) =
-          (∑ j : Fin n, eval x (pderiv j p) * v j * x k) +
-          (∑ j : Fin n, eval x p * (if j = k then 1 else 0) * v j) := by
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [pderiv_mul, map_add, map_mul, map_mul, eval_X, pderiv_X]
-        by_cases hjk : j = k
-        · subst hjk; simp only [Pi.single_eq_same, map_one, ite_true]; ring
-        · rw [Pi.single_eq_of_ne (Ne.symm hjk), map_zero, ite_eq_right hjk]
-          ring
-      rw [hsplit]
-      congr 1
-      have hsingle :
-          (∑ j : Fin n, eval x p * (if j = k then 1 else 0) * v j) = eval x p * v k := by
-        refine (Finset.sum_eq_single k ?_ ?_).trans (by simp)
-        · intro j _ hjk
-          simp [hjk]
-        · intro hk
-          exact absurd (Finset.mem_univ k) hk
-      exact hsingle.symm
-    rw [hfun, ← hderiv]
-    exact hmul
+  have hline : HasDerivAt (fun t : ℝ => x + t • v) v 0 := by
+    simpa using ((hasDerivAt_id (0 : ℝ)).smul_const v).const_add x
+  have hcomp := (hasStrictFDerivAt_eval P x).hasFDerivAt.comp_hasDerivAt_of_eq 0 hline (by simp)
+  simpa only [Function.comp_def, FunLike.coe_sum, Finset.sum_apply, FunLike.coe_smul,
+    Pi.smul_apply, ContinuousLinearMap.proj_apply, smul_eq_mul] using hcomp
 
 private lemma pderiv_sum_pow_even {n : ℕ} (p : ℕ) (j : Fin n) :
     pderiv j (∑ i : Fin n, (X i : MvPolynomial (Fin n) ℝ) ^ (2 * p)) =
@@ -1542,17 +1430,17 @@ private lemma mayerVietoris_compBound {X : Type*} [TopologicalSpace X] [LocallyC
   omega
 
 private lemma doubleTube_compBound {X : Type*} [TopologicalSpace X] [LocallyConnectedSpace X]
-    {U : Set X} (hU : IsOpen U) {h : X → ℝ} (hh : Continuous h) {τ ε : ℝ}
-    (hτ : 0 < τ) (hτε : τ < ε) {c0 cp cm : ℕ}
+    {U : Set X} (hU : IsOpen U) {h : X → ℝ} (hh : Continuous h) {τ εp εm : ℝ}
+    (hτ : 0 < τ) (hτεp : τ < εp) (hτεm : τ < εm) {c0 cp cm : ℕ}
     (hc0 : CompBound U c0)
-    (hcp : CompBound {x ∈ U | |h x - ε| < τ} cp)
-    (hcm : CompBound {x ∈ U | |-h x - ε| < τ} cm) :
-    CompBound {x ∈ U | ε - τ < |h x|} (c0 + cp + cm) := by
+    (hcp : CompBound {x ∈ U | |h x - εp| < τ} cp)
+    (hcm : CompBound {x ∈ U | |-h x - εm| < τ} cm) :
+    CompBound {x ∈ U | εp - τ < h x ∨ h x < -(εm - τ)} (c0 + cp + cm) := by
   classical
-  let Ap : Set X := {x ∈ U | ε - τ < h x}
-  let Bp : Set X := {x ∈ U | h x < ε + τ}
-  let Am : Set X := {x ∈ U | h x < -(ε - τ)}
-  let M : Set X := {x ∈ Bp | -(ε + τ) < h x}
+  let Ap : Set X := {x ∈ U | εp - τ < h x}
+  let Bp : Set X := {x ∈ U | h x < εp + τ}
+  let Am : Set X := {x ∈ U | h x < -(εm - τ)}
+  let M : Set X := {x ∈ Bp | -(εm + τ) < h x}
   have hAp_open : IsOpen Ap := hU.inter (isOpen_lt continuous_const hh)
   have hBp_open : IsOpen Bp := hU.inter (isOpen_lt hh continuous_const)
   have hAm_open : IsOpen Am := hU.inter (isOpen_lt hh continuous_const)
@@ -1561,10 +1449,10 @@ private lemma doubleTube_compBound {X : Type*} [TopologicalSpace X] [LocallyConn
     ext x; constructor
     · rintro (hx | hx) <;> exact hx.1
     · intro hxU
-      by_cases hgt : ε - τ < h x
+      by_cases hgt : εp - τ < h x
       · exact Or.inl ⟨hxU, hgt⟩
       · exact Or.inr ⟨hxU, by linarith⟩
-  have hAB_inter : Ap ∩ Bp = {x ∈ U | |h x - ε| < τ} := by
+  have hAB_inter : Ap ∩ Bp = {x ∈ U | |h x - εp| < τ} := by
     ext x
     simp only [Ap, Bp, Set.mem_inter_iff, Set.mem_ofPred_eq, abs_lt]
     constructor
@@ -1576,10 +1464,10 @@ private lemma doubleTube_compBound {X : Type*} [TopologicalSpace X] [LocallyConn
       · exact ⟨hxU, by linarith⟩
       · exact hxB
     · intro hxB
-      by_cases hlt : h x < -(ε - τ)
+      by_cases hlt : h x < -(εm - τ)
       · exact Or.inl ⟨hxB.1, hlt⟩
       · exact Or.inr ⟨hxB, by linarith⟩
-  have hAM_inter : Am ∩ M = {x ∈ U | |-h x - ε| < τ} := by
+  have hAM_inter : Am ∩ M = {x ∈ U | |-h x - εm| < τ} := by
     ext x
     simp only [Am, M, Bp, Set.mem_inter_iff, Set.mem_ofPred_eq, abs_lt]
     constructor
@@ -1615,8 +1503,8 @@ private lemma doubleTube_compBound {X : Type*} [TopologicalSpace X] [LocallyConn
       _ ≤ Fintype.card {e // e ∈ FBp} := Fintype.card_le_of_injective gMap hgMap_inj
       _ = #FBp := Fintype.card_coe FBp
   intro F hF
-  let Fp : Finset X := F.filter fun x => ε - τ < h x
-  let Fm : Finset X := F.filter fun x => h x < -(ε - τ)
+  let Fp : Finset X := F.filter fun x => εp - τ < h x
+  let Fm : Finset X := F.filter fun x => h x < -(εm - τ)
   have hF_split : #F = #Fp + #Fm := by
     have hunion : Fp ∪ Fm = F := by
       ext x
@@ -1624,10 +1512,9 @@ private lemma doubleTube_compBound {X : Type*} [TopologicalSpace X] [LocallyConn
       constructor
       · rintro (⟨hx, _⟩ | ⟨hx, _⟩) <;> exact hx
       · intro hx
-        have hgt : ε - τ < |h x| := (hF.1 x hx).2
-        rcases lt_abs.mp hgt with hpos | hneg
+        rcases (hF.1 x hx).2 with hpos | hneg
         · exact Or.inl ⟨hx, hpos⟩
-        · exact Or.inr ⟨hx, by linarith⟩
+        · exact Or.inr ⟨hx, hneg⟩
     have hdisj : Disjoint Fp Fm := by
       rw [Finset.disjoint_left]
       intro x hxp hxm
@@ -1639,16 +1526,16 @@ private lemma doubleTube_compBound {X : Type*} [TopologicalSpace X] [LocallyConn
     · simp only [Fp, Finset.mem_filter] at hx
       exact ⟨(hF.1 x hx.1).1, hx.2⟩
     · simp only [Fp, Finset.mem_filter] at ha hb
-      have hsub : Ap ⊆ {x ∈ U | ε - τ < |h x|} := fun z hz =>
-        ⟨hz.1, lt_of_lt_of_le hz.2 (le_abs_self (h z))⟩
+      have hsub : Ap ⊆ {x ∈ U | εp - τ < h x ∨ h x < -(εm - τ)} := fun z hz =>
+        ⟨hz.1, Or.inl hz.2⟩
       exact hF.2 a ha.1 b hb.1 hab (connectedComponentIn_mono a hsub hmem)
   have hFm_sep : CompSeparated Am Fm := by
     refine ⟨fun x hx => ?_, fun a ha b hb hab hmem => ?_⟩
     · simp only [Fm, Finset.mem_filter] at hx
       exact ⟨(hF.1 x hx.1).1, hx.2⟩
     · simp only [Fm, Finset.mem_filter] at ha hb
-      have hsub : Am ⊆ {x ∈ U | ε - τ < |h x|} := fun z hz =>
-        ⟨hz.1, lt_of_lt_of_le (by linarith [hz.2]) (neg_le_abs (h z))⟩
+      have hsub : Am ⊆ {x ∈ U | εp - τ < h x ∨ h x < -(εm - τ)} := fun z hz =>
+        ⟨hz.1, Or.inr hz.2⟩
       exact hF.2 a ha.1 b hb.1 hab (connectedComponentIn_mono a hsub hmem)
   have h1 := mayerVietoris_compBound hAp_open hBp_open (hAB_union.symm ▸ hc0)
     (hAB_inter.symm ▸ hcp) Fp FBp hFp_sep hFBp_sep
@@ -1658,1151 +1545,7 @@ private lemma doubleTube_compBound {X : Type*} [TopologicalSpace X] [LocallyConn
   simp only [Finset.card_empty, add_zero] at h2
   omega
 
-/-! ### Section 4B: Lipschitz box closure and codimension-1 grid avoidance -/
-
-private def Box {ι : Type*} (a b : ι → ℝ) : Set (ι → ℝ) :=
-  {u | ∀ i, a i ≤ u i ∧ u i ≤ b i}
-
-private def LipOn {ι : Type*} (B : Set (ι → ℝ)) (f : (ι → ℝ) → ℝ) (L : ℝ) : Prop :=
-  0 ≤ L ∧ ∀ u ∈ B, ∀ v ∈ B, ∀ δ : ℝ, 0 ≤ δ → (∀ i, |u i - v i| ≤ δ) → |f u - f v| ≤ L * δ
-
-private def BoundedLipOn {ι : Type*} (B : Set (ι → ℝ)) (f : (ι → ℝ) → ℝ) : Prop :=
-  (∃ M : ℝ, 0 ≤ M ∧ ∀ u ∈ B, |f u| ≤ M) ∧ ∃ L : ℝ, LipOn B f L
-
-private lemma boundedLipOn_const {ι : Type*} {B : Set (ι → ℝ)} (c : ℝ) :
-    BoundedLipOn B (fun _ => c) := by
-  refine ⟨⟨|c|, abs_nonneg c, fun _ _ => le_rfl⟩, 0, le_rfl, fun _ _ _ _ _ _ _ => ?_⟩
-  simp
-
-private lemma boundedLipOn_coord {ι : Type*} {a b : ι → ℝ} (i : ι) :
-    BoundedLipOn (Box a b) (fun u => u i) := by
-  refine ⟨⟨max |a i| |b i|, le_trans (abs_nonneg _) (le_max_left _ _), fun u hu => ?_⟩,
-    1, zero_le_one, fun u _ v _ δ _ hδ => ?_⟩
-  · have h1 := (hu i).1
-    have h2 := (hu i).2
-    rw [abs_le]
-    constructor
-    · linarith [neg_abs_le (a i), le_max_left |a i| |b i|]
-    · linarith [le_abs_self (b i), le_max_right |a i| |b i|]
-  · simpa using hδ i
-
-private lemma boundedLipOn_add {ι : Type*} {B : Set (ι → ℝ)} {f g : (ι → ℝ) → ℝ}
-    (hf : BoundedLipOn B f) (hg : BoundedLipOn B g) :
-    BoundedLipOn B (fun u => f u + g u) := by
-  rcases hf with ⟨⟨Mf, hMf, hbf⟩, Lf, hLf, hlipf⟩
-  rcases hg with ⟨⟨Mg, hMg, hbg⟩, Lg, hLg, hlipg⟩
-  refine ⟨⟨Mf + Mg, by linarith, fun u hu => ?_⟩,
-    Lf + Lg, by linarith, fun u hu v hv δ hδ huv => ?_⟩
-  · exact (abs_add_le (f u) (g u)).trans (add_le_add (hbf u hu) (hbg u hu))
-  · have hsub : (f u + g u) - (f v + g v) = (f u - f v) + (g u - g v) := by ring
-    rw [hsub]
-    calc |(f u - f v) + (g u - g v)| ≤ |f u - f v| + |g u - g v| := abs_add_le _ _
-      _ ≤ Lf * δ + Lg * δ := add_le_add (hlipf u hu v hv δ hδ huv) (hlipg u hu v hv δ hδ huv)
-      _ = (Lf + Lg) * δ := by ring
-
-private lemma boundedLipOn_neg {ι : Type*} {B : Set (ι → ℝ)} {f : (ι → ℝ) → ℝ}
-    (hf : BoundedLipOn B f) :
-    BoundedLipOn B (fun u => -f u) := by
-  rcases hf with ⟨⟨Mf, hMf, hbf⟩, Lf, hLf, hlipf⟩
-  refine ⟨⟨Mf, hMf, fun u hu => by simpa using hbf u hu⟩, Lf, hLf, fun u hu v hv δ hδ huv => ?_⟩
-  have hsub : -f u - -f v = -(f u - f v) := by ring
-  rw [hsub, abs_neg]
-  exact hlipf u hu v hv δ hδ huv
-
-private lemma boundedLipOn_sub {ι : Type*} {B : Set (ι → ℝ)} {f g : (ι → ℝ) → ℝ}
-    (hf : BoundedLipOn B f) (hg : BoundedLipOn B g) :
-    BoundedLipOn B (fun u => f u - g u) := by
-  simpa [sub_eq_add_neg] using boundedLipOn_add hf (boundedLipOn_neg hg)
-
-private lemma boundedLipOn_mul {ι : Type*} {B : Set (ι → ℝ)} {f g : (ι → ℝ) → ℝ}
-    (hf : BoundedLipOn B f) (hg : BoundedLipOn B g) :
-    BoundedLipOn B (fun u => f u * g u) := by
-  rcases hf with ⟨⟨Mf, hMf, hbf⟩, Lf, hLf, hlipf⟩
-  rcases hg with ⟨⟨Mg, hMg, hbg⟩, Lg, hLg, hlipg⟩
-  refine ⟨⟨Mf * Mg, mul_nonneg hMf hMg, fun u hu => ?_⟩,
-    Mf * Lg + Mg * Lf, by positivity, fun u hu v hv δ hδ huv => ?_⟩
-  · rw [abs_mul]
-    exact mul_le_mul (hbf u hu) (hbg u hu) (abs_nonneg _) hMf
-  · have hsplit : f u * g u - f v * g v = f u * (g u - g v) + (f u - f v) * g v := by ring
-    rw [hsplit]
-    calc |f u * (g u - g v) + (f u - f v) * g v|
-        ≤ |f u * (g u - g v)| + |(f u - f v) * g v| := abs_add_le _ _
-      _ = |f u| * |g u - g v| + |f u - f v| * |g v| := by rw [abs_mul, abs_mul]
-      _ ≤ Mf * (Lg * δ) + (Lf * δ) * Mg :=
-          add_le_add
-            (mul_le_mul (hbf u hu) (hlipg u hu v hv δ hδ huv) (abs_nonneg _) hMf)
-            (mul_le_mul (hlipf u hu v hv δ hδ huv) (hbg v hv) (abs_nonneg _) (mul_nonneg hLf hδ))
-      _ = (Mf * Lg + Mg * Lf) * δ := by ring
-
-private lemma boundedLipOn_sum {ι κ : Type*} {B : Set (ι → ℝ)}
-    (s : Finset κ) (f : κ → (ι → ℝ) → ℝ) (hf : ∀ k ∈ s, BoundedLipOn B (f k)) :
-    BoundedLipOn B (fun u => ∑ k ∈ s, f k u) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using boundedLipOn_const (0 : ℝ)
-  | @insert a s has ih =>
-    have hfun : (fun u => ∑ k ∈ insert a s, f k u) = fun u => f a u + ∑ k ∈ s, f k u := by
-      ext u; exact Finset.sum_insert has
-    rw [hfun]
-    exact boundedLipOn_add (hf a (Finset.mem_insert_self a s))
-      (ih fun k hk => hf k (Finset.mem_insert_of_mem hk))
-
-private lemma boundedLipOn_eval_mvPoly {ι : Type*} {n : ℕ} {B : Set (ι → ℝ)}
-    (g : Fin n → (ι → ℝ) → ℝ) (hg : ∀ j, BoundedLipOn B (g j))
-    (P : MvPolynomial (Fin n) ℝ) :
-    BoundedLipOn B (fun u => eval (fun j => g j u) P) := by
-  induction P using MvPolynomial.induction_on with
-  | C a =>
-    simpa [eval_C] using boundedLipOn_const (B := B) a
-  | add p q hp hq =>
-    have hfun : (fun u => eval (fun j => g j u) (p + q)) =
-        fun u => eval (fun j => g j u) p + eval (fun j => g j u) q := by
-      ext u; exact map_add _ _ _
-    rw [hfun]
-    exact boundedLipOn_add hp hq
-  | mul_X p k hp =>
-    have hfun : (fun u => eval (fun j => g j u) (p * X k)) =
-        fun u => eval (fun j => g j u) p * g k u := by
-      ext u; simp [map_mul, eval_X]
-    rw [hfun]
-    exact boundedLipOn_mul hp (hg k)
-
-private lemma boundedLipOn_sqrt_max {ι : Type*} {B : Set (ι → ℝ)} {f : (ι → ℝ) → ℝ}
-    {c : ℝ} (hc : 0 < c) (hf : BoundedLipOn B f) :
-    BoundedLipOn B (fun u => Real.sqrt (max c (f u))) := by
-  rcases hf with ⟨⟨Mf, hMf, hbf⟩, Lf, hLf, hlipf⟩
-  refine ⟨⟨Real.sqrt (c + Mf), Real.sqrt_nonneg _, fun u hu => ?_⟩,
-    Lf / (2 * Real.sqrt c), by positivity, fun u hu v hv δ hδ huv => ?_⟩
-  · rw [abs_of_nonneg (Real.sqrt_nonneg _)]
-    refine Real.sqrt_le_sqrt ?_
-    exact max_le (by linarith) (by linarith [le_abs_self (f u), hbf u hu])
-  · set a := max c (f u)
-    set b := max c (f v)
-    have ha : c ≤ a := le_max_left c (f u)
-    have hb : c ≤ b := le_max_left c (f v)
-    have hsq_pos : 0 < Real.sqrt a + Real.sqrt b := by
-      have : 0 < Real.sqrt c := Real.sqrt_pos.mpr hc
-      linarith [Real.sqrt_le_sqrt ha, Real.sqrt_le_sqrt hb]
-    have hdiff_sq : (Real.sqrt a - Real.sqrt b) * (Real.sqrt a + Real.sqrt b) = a - b := by
-      nlinarith [Real.mul_self_sqrt (le_trans (le_of_lt hc) ha),
-        Real.mul_self_sqrt (le_trans (le_of_lt hc) hb)]
-    have hab_le : |a - b| ≤ |f u - f v| := by
-      dsimp only [a, b]
-      rw [abs_le]
-      constructor
-      · have h1 : f v ≤ max c (f u) + |f u - f v| := by
-          linarith [le_max_right c (f u), neg_abs_le (f u - f v)]
-        have h2 : c ≤ max c (f u) + |f u - f v| := by
-          linarith [le_max_left c (f u), abs_nonneg (f u - f v)]
-        linarith [max_le h2 h1]
-      · have h1 : f u ≤ max c (f v) + |f u - f v| := by
-          linarith [le_max_right c (f v), le_abs_self (f u - f v)]
-        have h2 : c ≤ max c (f v) + |f u - f v| := by
-          linarith [le_max_left c (f v), abs_nonneg (f u - f v)]
-        linarith [max_le h2 h1]
-    have hdenom : 2 * Real.sqrt c ≤ Real.sqrt a + Real.sqrt b := by
-      linarith [Real.sqrt_le_sqrt ha, Real.sqrt_le_sqrt hb]
-    have hsqrt_eq : |Real.sqrt a - Real.sqrt b| = |a - b| / (Real.sqrt a + Real.sqrt b) := by
-      rw [eq_div_iff (ne_of_gt hsq_pos), ← abs_of_pos hsq_pos, ← abs_mul, hdiff_sq]
-    rw [hsqrt_eq]
-    calc |a - b| / (Real.sqrt a + Real.sqrt b)
-        ≤ |a - b| / (2 * Real.sqrt c) :=
-          div_le_div_of_nonneg_left (abs_nonneg _) (by positivity) hdenom
-      _ ≤ |f u - f v| / (2 * Real.sqrt c) :=
-          div_le_div_of_nonneg_right hab_le (by positivity)
-      _ ≤ (Lf * δ) / (2 * Real.sqrt c) :=
-          div_le_div_of_nonneg_right (hlipf u hu v hv δ hδ huv) (by positivity)
-      _ = Lf / (2 * Real.sqrt c) * δ := by ring
-
-private lemma grid_avoidance_codim1 {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (a b : ι → ℝ) (hab : ∀ i, a i ≤ b i)
-    (c w : κ → ℝ) (hw : ∀ q, 0 < w q)
-    (hcard : Fintype.card κ = Fintype.card ι + 1)
-    (Ψ : (ι → ℝ) → (κ → ℝ))
-    (hΨ : ∀ q : κ, ∃ L : ℝ, LipOn (Box a b) (fun u => Ψ u q) L) :
-    ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ Bad : Finset (κ → Fin K),
-      (∀ t ∈ Bad, ∃ u ∈ Box a b, ∀ q : κ, Ψ u q = c q + ((t q).val : ℝ) * w q / (K : ℝ)) →
-      #Bad ≤ C * K ^ Fintype.card ι := by
-  classical
-  have hκ_ne : (Finset.univ : Finset κ).Nonempty := by
-    rw [Finset.univ_nonempty_iff]
-    exact Fintype.card_pos_iff.mp (by omega)
-  let L : ℝ := ∑ q : κ, (hΨ q).choose
-  have hL_nonneg : 0 ≤ L := Finset.sum_nonneg fun q _ => (hΨ q).choose_spec.1
-  have hL_lip : ∀ q : κ, LipOn (Box a b) (fun u => Ψ u q) L := by
-    intro q
-    refine ⟨hL_nonneg, fun u hu v hv δ hδ huv => ?_⟩
-    have hq := (hΨ q).choose_spec.2 u hu v hv δ hδ huv
-    have hle : (hΨ q).choose ≤ L :=
-      Finset.single_le_sum (fun r _ => (hΨ r).choose_spec.1) (Finset.mem_univ q)
-    exact hq.trans (mul_le_mul_of_nonneg_right hle hδ)
-  let W : ℝ := 1 + ∑ i : ι, (b i - a i)
-  have hW_ge_one : 1 ≤ W := by
-    have : 0 ≤ ∑ i : ι, (b i - a i) := Finset.sum_nonneg fun i _ => sub_nonneg.mpr (hab i)
-    linarith
-  have hba_le : ∀ i : ι, b i - a i ≤ W := by
-    intro i
-    have hle : b i - a i ≤ ∑ j : ι, (b j - a j) :=
-      Finset.single_le_sum (fun j _ => sub_nonneg.mpr (hab j)) (Finset.mem_univ i)
-    linarith
-  let wmin : ℝ := Finset.univ.inf' hκ_ne w
-  have hwmin_pos : 0 < wmin := (Finset.lt_inf'_iff hκ_ne).mpr fun q _ => hw q
-  have hwmin_le : ∀ q : κ, wmin ≤ w q := fun q => Finset.inf'_le w (Finset.mem_univ q)
-  let C₀ : ℕ := Nat.ceil (2 * L * W / wmin) + 1
-  have hC₀_pos : 1 ≤ C₀ := Nat.succ_le_succ (Nat.zero_le _)
-  have hC₀_gt : 2 * L * W / wmin < (C₀ : ℝ) := by
-    have h1 : 2 * L * W / wmin ≤ (Nat.ceil (2 * L * W / wmin) : ℝ) := Nat.le_ceil _
-    have h2 : (C₀ : ℝ) = (Nat.ceil (2 * L * W / wmin) : ℝ) + 1 := by simp [C₀]
-    linarith
-  refine ⟨C₀ ^ Fintype.card ι, fun K hK Bad hBad => ?_⟩
-  let M : ℕ := C₀ * K
-  have hM_pos : 1 ≤ M := Nat.mul_pos hC₀_pos hK
-  let cell : (ι → ℝ) → (ι → Fin M) := fun u i =>
-    ⟨min (M - 1) (Nat.floor ((u i - a i) * (M : ℝ) / W)), by omega⟩
-  have hcell_close : ∀ u ∈ Box a b, ∀ v ∈ Box a b, cell u = cell v →
-      ∀ i : ι, |u i - v i| ≤ W / (M : ℝ) := by
-    intro u hu v hv hEq i
-    have hbounds : ∀ x ∈ Box a b,
-        ((cell x i).val : ℝ) ≤ (x i - a i) * (M : ℝ) / W ∧
-        (x i - a i) * (M : ℝ) / W ≤ ((cell x i).val : ℝ) + 1 := by
-      intro x hx
-      set y := (x i - a i) * (M : ℝ) / W with hy_def
-      have hy0 : 0 ≤ y := by
-        have : 0 ≤ x i - a i := sub_nonneg.mpr (hx i).1
-        positivity
-      have hyM : y ≤ (M : ℝ) := by
-        have hxW : x i - a i ≤ W := (sub_le_sub_right (hx i).2 (a i)).trans (hba_le i)
-        have hWpos : 0 < W := by linarith
-        rw [div_le_iff₀ hWpos]
-        have : (x i - a i) * (M : ℝ) ≤ W * (M : ℝ) :=
-          mul_le_mul_of_nonneg_right hxW (Nat.cast_nonneg M)
-        linarith
-      have hcell_val : (cell x i).val = min (M - 1) (Nat.floor y) := rfl
-      by_cases hfl : Nat.floor y < M
-      · have hmin_eq : (cell x i).val = Nat.floor y := hcell_val.trans (min_eq_right (by omega))
-        rw [hmin_eq]
-        exact ⟨Nat.floor_le hy0, le_of_lt (Nat.lt_floor_add_one y)⟩
-      · have hmin_eq : (cell x i).val = M - 1 := hcell_val.trans (min_eq_left (by omega))
-        rw [hmin_eq]
-        have hM1 : ((M - 1 : ℕ) : ℝ) + 1 = (M : ℝ) := by
-          rw [Nat.cast_sub hM_pos]; norm_num
-        have hfl_ge : (M : ℝ) ≤ y := by
-          have : M ≤ Nat.floor y := by omega
-          exact (Nat.cast_le.mpr this).trans (Nat.floor_le hy0)
-        constructor <;> linarith
-    have hu_b := hbounds u hu
-    have hv_b := hbounds v hv
-    have hci : (cell u i).val = (cell v i).val := congrArg Fin.val (congrFun hEq i)
-    rw [hci] at hu_b
-    have hdiff : |(u i - v i) * (M : ℝ) / W| ≤ 1 := by
-      have heq : (u i - v i) * (M : ℝ) / W =
-          (u i - a i) * (M : ℝ) / W - (v i - a i) * (M : ℝ) / W := by ring
-      rw [heq, abs_le]
-      constructor <;> linarith
-    have hMpos : (0 : ℝ) < (M : ℝ) := Nat.cast_pos.mpr hM_pos
-    have hWpos : 0 < W := by linarith
-    rw [abs_div, abs_mul, abs_of_pos hMpos, abs_of_pos hWpos, div_le_one hWpos] at hdiff
-    rw [le_div_iff₀ hMpos]
-    exact hdiff
-  let witness : {t // t ∈ Bad} → (ι → ℝ) := fun t => (hBad t.val t.property).choose
-  have hwit_box : ∀ t : {t // t ∈ Bad}, witness t ∈ Box a b :=
-    fun t => (hBad t.val t.property).choose_spec.1
-  have hwit_eq : ∀ t : {t // t ∈ Bad}, ∀ q : κ,
-      Ψ (witness t) q = c q + ((t.val q).val : ℝ) * w q / (K : ℝ) :=
-    fun t => (hBad t.val t.property).choose_spec.2
-  have hinj : Function.Injective fun t : {t // t ∈ Bad} => cell (witness t) := by
-    intro t₁ t₂ hEq
-    apply Subtype.ext
-    ext q
-    by_contra hne
-    have hclose := hcell_close _ (hwit_box t₁) _ (hwit_box t₂) hEq
-    have hlip := (hL_lip q).2 _ (hwit_box t₁) _ (hwit_box t₂) (W / (M : ℝ))
-      (by positivity) hclose
-    have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
-    have hC₀_rpos : (0 : ℝ) < (C₀ : ℝ) := Nat.cast_pos.mpr hC₀_pos
-    have hupper : |Ψ (witness t₁) q - Ψ (witness t₂) q| < w q / (K : ℝ) := by
-      have hLW : L * W / (C₀ : ℝ) < wmin / 2 := by
-        rw [div_lt_iff₀ hC₀_rpos]
-        have hmul := (div_lt_iff₀ hwmin_pos).mp hC₀_gt
-        linarith
-      have hMcast : (M : ℝ) = (C₀ : ℝ) * (K : ℝ) := by simp [M]
-      calc |Ψ (witness t₁) q - Ψ (witness t₂) q|
-          ≤ L * (W / (M : ℝ)) := hlip
-        _ = (L * W / (C₀ : ℝ)) / (K : ℝ) := by rw [hMcast]; ring
-        _ < (wmin / 2) / (K : ℝ) := div_lt_div_of_pos_right hLW hKpos
-        _ < wmin / (K : ℝ) := div_lt_div_of_pos_right (by linarith) hKpos
-        _ ≤ w q / (K : ℝ) := div_le_div_of_nonneg_right (hwmin_le q) (le_of_lt hKpos)
-    have hdiff : Ψ (witness t₁) q - Ψ (witness t₂) q =
-        (((t₁.val q).val : ℝ) - ((t₂.val q).val : ℝ)) * (w q / (K : ℝ)) := by
-      rw [hwit_eq t₁ q, hwit_eq t₂ q]; ring
-    have hge1 : (1 : ℝ) ≤ |((t₁.val q).val : ℝ) - ((t₂.val q).val : ℝ)| := by
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have : ((t₁.val q).val : ℝ) + 1 ≤ ((t₂.val q).val : ℝ) := by exact_mod_cast hlt
-        rw [abs_of_neg (by linarith)]; linarith
-      · have : ((t₂.val q).val : ℝ) + 1 ≤ ((t₁.val q).val : ℝ) := by exact_mod_cast hgt
-        rw [abs_of_pos (by linarith)]; linarith
-    have hlower : w q / (K : ℝ) ≤ |Ψ (witness t₁) q - Ψ (witness t₂) q| := by
-      rw [hdiff, abs_mul, abs_of_pos (div_pos (hw q) hKpos)]
-      calc w q / (K : ℝ) = 1 * (w q / (K : ℝ)) := (one_mul _).symm
-        _ ≤ |((t₁.val q).val : ℝ) - ((t₂.val q).val : ℝ)| * (w q / (K : ℝ)) :=
-          mul_le_mul_of_nonneg_right hge1 (le_of_lt (div_pos (hw q) hKpos))
-    linarith
-  calc #Bad = Fintype.card {t // t ∈ Bad} := (Fintype.card_coe Bad).symm
-    _ ≤ Fintype.card (ι → Fin M) := Fintype.card_le_of_injective _ hinj
-    _ = M ^ Fintype.card ι := by simp
-    _ = C₀ ^ Fintype.card ι * K ^ Fintype.card ι := by simp [M, mul_pow]
-
-private lemma lift_grid_avoidance {Iall : Type*} [Fintype Iall]
-    (J : Finset Iall) (hJ : 1 ≤ #J)
-    (BadJ : ({q // q ∈ J} → ℝ) → Prop)
-    (c w : Iall → ℝ)
-    (hbound : ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ BadSub : Finset ({q // q ∈ J} → Fin K),
-      (∀ tJ ∈ BadSub, BadJ fun q => c q.val + ((tJ q).val : ℝ) * w q.val / (K : ℝ)) →
-      #BadSub ≤ C * K ^ (#J - 1)) :
-    ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ BadAll : Finset (Iall → Fin K),
-      (∀ t ∈ BadAll, BadJ fun q => c q.val + ((t q.val).val : ℝ) * w q.val / (K : ℝ)) →
-      #BadAll ≤ C * K ^ (Fintype.card Iall - 1) := by
-  classical
-  obtain ⟨C, hC⟩ := hbound
-  refine ⟨C, fun K hK BadAll hBadAll => ?_⟩
-  let BadSub : Finset ({q // q ∈ J} → Fin K) := Finset.univ.filter fun tJ =>
-    BadJ fun q => c q.val + ((tJ q).val : ℝ) * w q.val / (K : ℝ)
-  let split : (Iall → Fin K) → ({q // q ∈ J} → Fin K) × ({q // q ∉ J} → Fin K) :=
-    fun t => (fun q => t q.val, fun q => t q.val)
-  have hsplit_inj : Function.Injective split := by
-    intro t₁ t₂ hEq
-    funext q
-    by_cases hq : q ∈ J
-    · exact congrFun (congrArg Prod.fst hEq) ⟨q, hq⟩
-    · exact congrFun (congrArg Prod.snd hEq) ⟨q, hq⟩
-  have hsub : BadAll.image split ⊆ BadSub ×ˢ (Finset.univ : Finset ({q // q ∉ J} → Fin K)) := by
-    intro p hp
-    rcases Finset.mem_image.mp hp with ⟨t, ht, rfl⟩
-    rw [Finset.mem_product]
-    refine ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hBadAll t ht⟩, Finset.mem_univ _⟩
-  have hcompl_card : Fintype.card {q // q ∉ J} = Fintype.card Iall - #J := by
-    have h := Fintype.card_subtype_compl (fun q : Iall => q ∈ J)
-    rw [Fintype.card_coe] at h
-    exact h
-  have hJ_le : #J ≤ Fintype.card Iall := Finset.card_le_univ J
-  have hexp : (#J - 1) + (Fintype.card Iall - #J) = Fintype.card Iall - 1 := by omega
-  have hSub_le : #BadSub ≤ C * K ^ (#J - 1) :=
-    hC K hK BadSub fun tJ htJ => (Finset.mem_filter.mp htJ).2
-  calc #BadAll = #(BadAll.image split) := (Finset.card_image_of_injective _ hsplit_inj).symm
-    _ ≤ #(BadSub ×ˢ (Finset.univ : Finset ({q // q ∉ J} → Fin K))) := Finset.card_le_card hsub
-    _ = #BadSub * K ^ Fintype.card {q // q ∉ J} := by simp
-    _ ≤ (C * K ^ (#J - 1)) * K ^ (Fintype.card Iall - #J) := by
-        rw [hcompl_card]
-        exact Nat.mul_le_mul_right _ hSub_le
-    _ = C * K ^ (Fintype.card Iall - 1) := by rw [mul_assoc, ← pow_add, hexp]
-
-/-! ### Section 4C: Parametric transversality via finite grid pigeonhole -/
-
-private def boolSgn (b : Bool) : ℝ := if b then 1 else -1
-
-private lemma boolSgn_mul_self (b : Bool) : boolSgn b * boolSgn b = 1 := by
-  cases b <;> simp [boolSgn]
-
-private lemma abs_boolSgn (b : Bool) : |boolSgn b| = 1 := by
-  cases b <;> simp [boolSgn]
-
-private lemma card_paramSubset {n m : ℕ} (S : Finset (Fin m)) :
-    #((S ×ˢ (Finset.univ : Finset (Fin n))).image
-        (Sum.inl : Fin m × Fin n → (Fin m × Fin n) ⊕ Fin m) ∪
-      S.image (Sum.inr : Fin m → (Fin m × Fin n) ⊕ Fin m)) = #S * n + #S := by
-  have hdisj : Disjoint
-      ((S ×ˢ (Finset.univ : Finset (Fin n))).image
-        (Sum.inl : Fin m × Fin n → (Fin m × Fin n) ⊕ Fin m))
-      (S.image (Sum.inr : Fin m → (Fin m × Fin n) ⊕ Fin m)) := by
-    rw [Finset.disjoint_left]
-    intro x hx1 hx2
-    rcases Finset.mem_image.mp hx1 with ⟨_, _, rfl⟩
-    rcases Finset.mem_image.mp hx2 with ⟨_, _, h⟩
-    exact Sum.inl_ne_inr h.symm
-  rw [Finset.card_union_of_disjoint hdisj,
-    Finset.card_image_of_injective _ Sum.inl_injective,
-    Finset.card_image_of_injective _ Sum.inr_injective]
-  simp
-
-private lemma exists_good_perturbation {n m : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m)
-    (P : Fin m → MvPolynomial (Fin n) ℝ)
-    {R δ ηA Gmax : ℝ} (hR : 1 ≤ R) (hδ : 0 < δ) (hηA : 0 < ηA) (hGmax0 : 0 ≤ Gmax) :
-    let Mμ : ℝ := (n : ℝ) * (Gmax + ηA) / (2 * Real.sqrt (R / (n : ℝ)))
-    ∃ (α : Fin m × Fin n → ℝ) (ε : Fin m → ℝ),
-      (∀ i j, |α (i, j)| ≤ ηA / 2) ∧
-      (∀ i, δ / 4 ≤ ε i ∧ ε i ≤ 3 * δ / 8) ∧
-      (∀ (S : Finset (Fin m)), #S = n + 1 → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
-        (∀ k, |x k| ≤ Real.sqrt R) →
-        ∃ r ∈ S, boolSgn (s r) * (eval x (P r) + ∑ j : Fin n, α (r, j) * x j) - ε r ≠ 0) ∧
-      (∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool)
-        (x : Fin n → ℝ) (lam : Fin m → ℝ),
-        (∀ k, |x k| ≤ Real.sqrt R) →
-        (∃ r ∈ S, |lam r| = 1) → (∀ r ∈ S, |lam r| ≤ 1) →
-        (∀ r ∈ S, boolSgn (s r) * (eval x (P r) + ∑ j : Fin n, α (r, j) * x j) - ε r = 0) →
-        ∃ j : Fin n,
-          ∑ r ∈ S, lam r * (boolSgn (s r) * (eval x (pderiv j (P r)) + α (r, j))) ≠ 0) ∧
-      (∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool)
-        (x : Fin n → ℝ) (lam : Fin m → ℝ) (μ : ℝ),
-        (∀ k, |x k| ≤ Real.sqrt R) → (∑ j : Fin n, x j ^ 2 = R) →
-        (∃ r ∈ S, |lam r| = 1) → (∀ r ∈ S, |lam r| ≤ 1) → |μ| ≤ Mμ →
-        (∀ r ∈ S, boolSgn (s r) * (eval x (P r) + ∑ j : Fin n, α (r, j) * x j) - ε r = 0) →
-        ∃ j : Fin n,
-          (∑ r ∈ S, lam r * (boolSgn (s r) * (eval x (pderiv j (P r)) + α (r, j)))) +
-            2 * μ * x j ≠ 0) := by
-  classical
-  intro Mμ
-  have hMμ_nonneg : 0 ≤ Mμ := by
-    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-    have hRn : 0 < R / (n : ℝ) := div_pos (by linarith) hn_pos
-    have hsq : 0 < Real.sqrt (R / (n : ℝ)) := Real.sqrt_pos.mpr hRn
-    exact div_nonneg (mul_nonneg (Nat.cast_nonneg n) (by linarith)) (by linarith)
-  let Iall := (Fin m × Fin n) ⊕ Fin m
-  let cAll : Iall → ℝ := fun q => match q with
-    | Sum.inl _ => -ηA / 2
-    | Sum.inr _ => δ / 4
-  let wAll : Iall → ℝ := fun q => match q with
-    | Sum.inl _ => ηA
-    | Sum.inr _ => δ / 8
-  have hwAll_pos : ∀ q : Iall, 0 < wAll q := by
-    rintro (_ | _) <;> dsimp only [wAll] <;> linarith
-  let gridPt : ∀ (K : ℕ), (Iall → Fin K) → (Iall → ℝ) := fun K t q =>
-    cAll q + ((t q).val : ℝ) * wAll q / (K : ℝ)
-  have hgrid_α : ∀ (K : ℕ), 1 ≤ K → ∀ (t : Iall → Fin K) (i : Fin m) (j : Fin n),
-      |gridPt K t (Sum.inl (i, j))| ≤ ηA / 2 := by
-    intro K hK t i j
-    have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
-    have ht0 : (0 : ℝ) ≤ ((t (Sum.inl (i, j))).val : ℝ) := Nat.cast_nonneg _
-    have htK : ((t (Sum.inl (i, j))).val : ℝ) ≤ (K : ℝ) :=
-      Nat.cast_le.mpr (le_of_lt (t (Sum.inl (i, j))).isLt)
-    have hfrac0 : 0 ≤ ((t (Sum.inl (i, j))).val : ℝ) * ηA / (K : ℝ) := by positivity
-    have hfrac1 : ((t (Sum.inl (i, j))).val : ℝ) * ηA / (K : ℝ) ≤ ηA := by
-      rw [div_le_iff₀ hKpos]
-      nlinarith
-    simp only [gridPt, cAll, wAll]
-    rw [abs_le]
-    constructor <;> linarith
-  have hgrid_ε : ∀ (K : ℕ), 1 ≤ K → ∀ (t : Iall → Fin K) (i : Fin m),
-      δ / 4 ≤ gridPt K t (Sum.inr i) ∧ gridPt K t (Sum.inr i) ≤ 3 * δ / 8 := by
-    intro K hK t i
-    have hKpos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr hK
-    have ht0 : (0 : ℝ) ≤ ((t (Sum.inr i)).val : ℝ) := Nat.cast_nonneg _
-    have htK : ((t (Sum.inr i)).val : ℝ) ≤ (K : ℝ) :=
-      Nat.cast_le.mpr (le_of_lt (t (Sum.inr i)).isLt)
-    have hfrac0 : 0 ≤ ((t (Sum.inr i)).val : ℝ) * (δ / 8) / (K : ℝ) := by positivity
-    have hfrac1 : ((t (Sum.inr i)).val : ℝ) * (δ / 8) / (K : ℝ) ≤ δ / 8 := by
-      rw [div_le_iff₀ hKpos]
-      nlinarith
-    simp only [gridPt, cAll, wAll]
-    constructor <;> linarith
-  let evalH : (Iall → ℝ) → Fin m → Bool → (Fin n → ℝ) → ℝ := fun p r b x =>
-    boolSgn b * (eval x (P r) + ∑ j : Fin n, p (Sum.inl (r, j)) * x j) - p (Sum.inr r)
-  let evalGradH : (Iall → ℝ) → Fin m → Bool → Fin n → (Fin n → ℝ) → ℝ := fun p r b j x =>
-    boolSgn b * (eval x (pderiv j (P r)) + p (Sum.inl (r, j)))
-  let Jof : Finset (Fin m) → Finset Iall := fun S =>
-    (S ×ˢ (Finset.univ : Finset (Fin n))).image Sum.inl ∪ S.image Sum.inr
-  -- Family (T1): `n + 1` simultaneous zeros.
-  let Idx1 := {S : Finset (Fin m) // #S = n + 1} × (Fin m → Bool)
-  let Bad1 : Idx1 → (Iall → ℝ) → Prop := fun idx p =>
-    (∀ i j, |p (Sum.inl (i, j))| ≤ ηA) ∧
-    ∃ x : Fin n → ℝ, (∀ k, |x k| ≤ Real.sqrt R) ∧
-      ∀ r ∈ idx.1.val, evalH p r (idx.2 r) x = 0
-  have hT1 : ∀ idx : Idx1, ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ B : Finset (Iall → Fin K),
-      (∀ t ∈ B, Bad1 idx (gridPt K t)) → #B ≤ C * K ^ (Fintype.card Iall - 1) := by
-    intro ⟨⟨S, hS⟩, s⟩
-    let J := Jof S
-    have hJcard : #J = #S * n + #S := card_paramSubset S
-    have hJpos : 1 ≤ #J := by omega
-    let ι := Fin n ⊕ ({r // r ∈ S} × Fin n)
-    have hcard_eq : Fintype.card {q // q ∈ J} = Fintype.card ι + 1 := by
-      rw [Fintype.card_coe, hJcard]
-      simp [ι, hS]
-      ring
-    let aBox : ι → ℝ := fun i => match i with
-      | Sum.inl _ => -Real.sqrt R
-      | Sum.inr _ => -ηA
-    let bBox : ι → ℝ := fun i => match i with
-      | Sum.inl _ => Real.sqrt R
-      | Sum.inr _ => ηA
-    have hab : ∀ i : ι, aBox i ≤ bBox i := by
-      rintro (j | ⟨r, j⟩) <;> dsimp only [aBox, bBox]
-      · linarith [Real.sqrt_nonneg R]
-      · linarith
-    have hmem_S_inl : ∀ (r : Fin m) (j : Fin n),
-        (Sum.inl (r, j) : Iall) ∈ J → r ∈ S := by
-      intro r j hmem
-      simp only [J, Jof, Finset.mem_union, Finset.mem_image, Finset.mem_product,
-        Finset.mem_univ, and_true] at hmem
-      rcases hmem with ⟨⟨r', j'⟩, hr', hEq⟩ | ⟨r', _, hEq⟩
-      · cases Sum.inl.inj hEq; exact hr'
-      · exact absurd hEq (Sum.inr_ne_inl)
-    have hmem_S_inr : ∀ (r : Fin m), (Sum.inr r : Iall) ∈ J → r ∈ S := by
-      intro r hmem
-      simp only [J, Jof, Finset.mem_union, Finset.mem_image] at hmem
-      rcases hmem with ⟨_, _, hEq⟩ | ⟨r', hr', hEq⟩
-      · exact absurd hEq (Sum.inl_ne_inr)
-      · cases Sum.inr.inj hEq; exact hr'
-    let Ψ : (ι → ℝ) → ({q // q ∈ J} → ℝ) := fun u q =>
-      match q.val with
-      | Sum.inl (r, j) =>
-          if hr : r ∈ S then u (Sum.inr (⟨r, hr⟩, j)) else 0
-      | Sum.inr r =>
-          if hr : r ∈ S then
-            boolSgn (s r) *
-              (eval (fun k => u (Sum.inl k)) (P r) +
-                ∑ j : Fin n, u (Sum.inr (⟨r, hr⟩, j)) * u (Sum.inl j))
-          else 0
-    have hΨ_lip : ∀ q : {q // q ∈ J}, ∃ L : ℝ, LipOn (Box aBox bBox) (fun u => Ψ u q) L := by
-      rintro ⟨qval, hq⟩
-      cases qval with
-      | inl rj =>
-        rcases rj with ⟨r, j⟩
-        have hrS : r ∈ S := hmem_S_inl r j hq
-        have hfun : (fun u => Ψ u ⟨Sum.inl (r, j), hq⟩) =
-            fun u => u (Sum.inr (⟨r, hrS⟩, j)) := by
-          ext u; simp [Ψ, hrS]
-        rw [hfun]
-        exact (boundedLipOn_coord _).2
-      | inr r =>
-        have hrS : r ∈ S := hmem_S_inr r hq
-        have hfun : (fun u => Ψ u ⟨Sum.inr r, hq⟩) = fun u =>
-            boolSgn (s r) *
-              (eval (fun k => u (Sum.inl k)) (P r) +
-                ∑ j : Fin n, u (Sum.inr (⟨r, hrS⟩, j)) * u (Sum.inl j)) := by
-          ext u; simp [Ψ, hrS]
-        rw [hfun]
-        refine (boundedLipOn_mul (boundedLipOn_const _) (boundedLipOn_add ?_ ?_)).2
-        · exact boundedLipOn_eval_mvPoly (fun k u => u (Sum.inl k))
-            (fun k => boundedLipOn_coord _) (P r)
-        · exact boundedLipOn_sum Finset.univ _ fun j _ =>
-            boundedLipOn_mul (boundedLipOn_coord _) (boundedLipOn_coord _)
-    let BadJ : ({q // q ∈ J} → ℝ) → Prop := fun pJ =>
-      ∃ u ∈ Box aBox bBox, ∀ q : {q // q ∈ J}, Ψ u q = pJ q
-    have hSub := grid_avoidance_codim1 aBox bBox hab (fun q : {q // q ∈ J} => cAll q.val)
-      (fun q : {q // q ∈ J} => wAll q.val) (fun q => hwAll_pos q.val) hcard_eq Ψ hΨ_lip
-    have hSub' : ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ BadSub : Finset ({q // q ∈ J} → Fin K),
-        (∀ tJ ∈ BadSub, BadJ fun q => cAll q.val + ((tJ q).val : ℝ) * wAll q.val / (K : ℝ)) →
-        #BadSub ≤ C * K ^ (#J - 1) := by
-      obtain ⟨C, hC⟩ := hSub
-      have hexp : Fintype.card ι = #J - 1 := by
-        rw [Fintype.card_coe] at hcard_eq; omega
-      exact ⟨C, fun K hK BadSub hBS => hexp ▸ hC K hK BadSub hBS⟩
-    obtain ⟨C, hC⟩ := lift_grid_avoidance J hJpos BadJ cAll wAll hSub'
-    refine ⟨C, fun K hK B hB => hC K hK B fun t ht => ?_⟩
-    obtain ⟨hα_b, x, hx_b, hx_zero⟩ := hB t ht
-    let u : ι → ℝ := fun i => match i with
-      | Sum.inl j => x j
-      | Sum.inr (r, j) => gridPt K t (Sum.inl (r.val, j))
-    refine ⟨u, ?_, ?_⟩
-    · rintro (j | ⟨r, j⟩)
-      · exact abs_le.mp (hx_b j)
-      · exact abs_le.mp (hα_b r.val j)
-    · rintro ⟨qval, hq⟩
-      cases qval with
-      | inl rj =>
-        rcases rj with ⟨r, j⟩
-        have hrS : r ∈ S := hmem_S_inl r j hq
-        simp [Ψ, hrS, u, gridPt]
-      | inr r =>
-        have hrS : r ∈ S := hmem_S_inr r hq
-        have hz := hx_zero r hrS
-        simp only [evalH] at hz
-        have hEq : boolSgn (s r) *
-            (eval x (P r) + ∑ j : Fin n, gridPt K t (Sum.inl (r, j)) * x j) =
-            gridPt K t (Sum.inr r) := by linarith
-        simpa [Ψ, hrS, u, gridPt] using hEq
-  -- Family (T2): interior critical dependence (`1 ≤ #S ≤ n`).
-  let Idx2 := {S : Finset (Fin m) // 1 ≤ #S ∧ #S ≤ n} × (Fin m → Bool) × Fin m
-  let Bad2 : Idx2 → (Iall → ℝ) → Prop := fun idx p =>
-    idx.2.2 ∈ idx.1.val ∧ (∀ i j, |p (Sum.inl (i, j))| ≤ ηA) ∧
-    ∃ (x : Fin n → ℝ) (lam : Fin m → ℝ),
-      (∀ k, |x k| ≤ Real.sqrt R) ∧ lam idx.2.2 = 1 ∧ (∀ r ∈ idx.1.val, |lam r| ≤ 1) ∧
-      (∀ r ∈ idx.1.val, evalH p r (idx.2.1 r) x = 0) ∧
-      (∀ j : Fin n, ∑ r ∈ idx.1.val, lam r * evalGradH p r (idx.2.1 r) j x = 0)
-  have hT2 : ∀ idx : Idx2, ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ B : Finset (Iall → Fin K),
-      (∀ t ∈ B, Bad2 idx (gridPt K t)) → #B ≤ C * K ^ (Fintype.card Iall - 1) := by
-    intro ⟨⟨S, hS1, hSn⟩, s, rstar⟩
-    by_cases hrstar : rstar ∈ S
-    · let S' : Finset (Fin m) := S.erase rstar
-      have hS'_card : #S' = #S - 1 := Finset.card_erase_of_mem hrstar
-      let J := Jof S
-      have hJcard : #J = #S * n + #S := card_paramSubset S
-      have hJpos : 1 ≤ #J := by omega
-      let ι := Fin n ⊕ {r // r ∈ S'} ⊕ ({r // r ∈ S'} × Fin n)
-      have hcard_eq : Fintype.card {q // q ∈ J} = Fintype.card ι + 1 := by
-        rw [Fintype.card_coe, hJcard]
-        simp only [ι, Fintype.card_sum, Fintype.card_fin, Fintype.card_prod, Fintype.card_coe,
-          hS'_card]
-        have h1 : #S = (#S - 1) + 1 := by omega
-        calc #S * n + #S = ((#S - 1) + 1) * n + ((#S - 1) + 1) := by rw [← h1]
-          _ = n + ((#S - 1) + (#S - 1) * n) + 1 := by ring
-      let aBox : ι → ℝ := fun i => match i with
-        | Sum.inl _ => -Real.sqrt R
-        | Sum.inr (Sum.inl _) => -1
-        | Sum.inr (Sum.inr _) => -ηA
-      let bBox : ι → ℝ := fun i => match i with
-        | Sum.inl _ => Real.sqrt R
-        | Sum.inr (Sum.inl _) => 1
-        | Sum.inr (Sum.inr _) => ηA
-      have hab : ∀ i : ι, aBox i ≤ bBox i := by
-        rintro (j | r | ⟨r, j⟩) <;> dsimp only [aBox, bBox]
-        · linarith [Real.sqrt_nonneg R]
-        · linarith
-        · linarith
-      let αRec : (ι → ℝ) → Fin m → Fin n → ℝ := fun u r j =>
-        if hr : r ∈ S' then u (Sum.inr (Sum.inr (⟨r, hr⟩, j)))
-        else
-          -(eval (fun k => u (Sum.inl k)) (pderiv j (P rstar))) -
-            boolSgn (s rstar) *
-              ∑ r' : {r // r ∈ S'},
-                u (Sum.inr (Sum.inl r')) * boolSgn (s r'.val) *
-                  (eval (fun k => u (Sum.inl k)) (pderiv j (P r'.val)) +
-                    u (Sum.inr (Sum.inr (r', j))))
-      have hαRec_lip : ∀ r j, BoundedLipOn (Box aBox bBox) (fun u => αRec u r j) := by
-        intro r j
-        by_cases hr : r ∈ S'
-        · have hfun : (fun u => αRec u r j) = fun u => u (Sum.inr (Sum.inr (⟨r, hr⟩, j))) := by
-            ext u; simp [αRec, hr]
-          rw [hfun]
-          exact boundedLipOn_coord _
-        · have hfun : (fun u => αRec u r j) = fun u =>
-              -(eval (fun k => u (Sum.inl k)) (pderiv j (P rstar))) -
-                boolSgn (s rstar) *
-                  ∑ r' : {r // r ∈ S'},
-                    u (Sum.inr (Sum.inl r')) * boolSgn (s r'.val) *
-                      (eval (fun k => u (Sum.inl k)) (pderiv j (P r'.val)) +
-                        u (Sum.inr (Sum.inr (r', j)))) := by
-            ext u; simp [αRec, hr]
-          rw [hfun]
-          refine boundedLipOn_sub (boundedLipOn_neg ?_)
-            (boundedLipOn_mul (boundedLipOn_const _)
-              (boundedLipOn_sum Finset.univ _ fun r' _ => ?_))
-          · exact boundedLipOn_eval_mvPoly (fun k u => u (Sum.inl k))
-              (fun k => boundedLipOn_coord _) _
-          · exact boundedLipOn_mul
-              (boundedLipOn_mul (boundedLipOn_coord _) (boundedLipOn_const _))
-              (boundedLipOn_add
-                (boundedLipOn_eval_mvPoly (fun k u => u (Sum.inl k))
-                  (fun k => boundedLipOn_coord _) _)
-                (boundedLipOn_coord _))
-      let Ψ : (ι → ℝ) → ({q // q ∈ J} → ℝ) := fun u q =>
-        match q.val with
-        | Sum.inl (r, j) => αRec u r j
-        | Sum.inr r =>
-            boolSgn (s r) *
-              (eval (fun k => u (Sum.inl k)) (P r) + ∑ j : Fin n, αRec u r j * u (Sum.inl j))
-      have hΨ_lip : ∀ q : {q // q ∈ J}, ∃ L : ℝ, LipOn (Box aBox bBox) (fun u => Ψ u q) L := by
-        intro q
-        cases hq : q.val with
-        | inl rj =>
-          rcases rj with ⟨r, j⟩
-          have hfun : (fun u => Ψ u q) = fun u => αRec u r j := by ext u; simp [Ψ, hq]
-          rw [hfun]; exact (hαRec_lip r j).2
-        | inr r =>
-          have hfun : (fun u => Ψ u q) = fun u =>
-              boolSgn (s r) *
-                (eval (fun k => u (Sum.inl k)) (P r) +
-                  ∑ j : Fin n, αRec u r j * u (Sum.inl j)) := by ext u; simp [Ψ, hq]
-          rw [hfun]
-          exact (boundedLipOn_mul (boundedLipOn_const _) (boundedLipOn_add
-            (boundedLipOn_eval_mvPoly (fun k u => u (Sum.inl k))
-              (fun k => boundedLipOn_coord _) _)
-            (boundedLipOn_sum Finset.univ _ fun j _ =>
-              boundedLipOn_mul (hαRec_lip r j) (boundedLipOn_coord _)))).2
-      let BadJ : ({q // q ∈ J} → ℝ) → Prop := fun pJ =>
-        ∃ u ∈ Box aBox bBox, ∀ q : {q // q ∈ J}, Ψ u q = pJ q
-      have hSub := grid_avoidance_codim1 aBox bBox hab (fun q : {q // q ∈ J} => cAll q.val)
-        (fun q : {q // q ∈ J} => wAll q.val) (fun q => hwAll_pos q.val) hcard_eq Ψ hΨ_lip
-      have hSub' : ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ BadSub : Finset ({q // q ∈ J} → Fin K),
-          (∀ tJ ∈ BadSub, BadJ fun q => cAll q.val + ((tJ q).val : ℝ) * wAll q.val / (K : ℝ)) →
-          #BadSub ≤ C * K ^ (#J - 1) := by
-        obtain ⟨C, hC⟩ := hSub
-        have hexp : Fintype.card ι = #J - 1 := by rw [Fintype.card_coe] at hcard_eq; omega
-        exact ⟨C, fun K hK BadSub hBS => hexp ▸ hC K hK BadSub hBS⟩
-      obtain ⟨C, hC⟩ := lift_grid_avoidance J hJpos BadJ cAll wAll hSub'
-      refine ⟨C, fun K hK B hB => hC K hK B fun t ht => ?_⟩
-      obtain ⟨_, hα_b, x, lam, hx_b, hlam_star, hlam_b, hx_zero, hgrad⟩ := hB t ht
-      let u : ι → ℝ := fun i => match i with
-        | Sum.inl j => x j
-        | Sum.inr (Sum.inl r) => lam r.val
-        | Sum.inr (Sum.inr (r, j)) => gridPt K t (Sum.inl (r.val, j))
-      have hα_eq : ∀ r ∈ S, ∀ j : Fin n, αRec u r j = gridPt K t (Sum.inl (r, j)) := by
-        intro r hr j
-        by_cases hr' : r ∈ S'
-        · simp [αRec, hr', u]
-        · have hreq : r = rstar := by
-            by_contra hne
-            exact hr' (Finset.mem_erase.mpr ⟨hne, hr⟩)
-          subst hreq
-          have hgj := hgrad j
-          rw [← Finset.add_sum_erase _ _ hrstar, hlam_star, one_mul] at hgj
-          simp only [evalGradH] at hgj
-          have hsum_eq :
-              (∑ r' : {r // r ∈ S'},
-                u (Sum.inr (Sum.inl r')) * boolSgn (s r'.val) *
-                  (eval (fun k => u (Sum.inl k)) (pderiv j (P r'.val)) +
-                    u (Sum.inr (Sum.inr (r', j))))) =
-              ∑ r' ∈ S', lam r' * (boolSgn (s r') *
-                (eval x (pderiv j (P r')) + gridPt K t (Sum.inl (r', j)))) := by
-            rw [← Finset.sum_coe_sort S']
-            sum_ring [u]
-          simp only [αRec, dite_eq_right hr', hsum_eq]
-          have hsgn := boolSgn_mul_self (s r)
-          have hmul := congrArg (fun z => boolSgn (s r) * z) hgj
-          rw [mul_add, mul_zero] at hmul
-          have hterm1 : boolSgn (s r) *
-              (boolSgn (s r) * (eval x (pderiv j (P r)) + gridPt K t (Sum.inl (r, j)))) =
-              eval x (pderiv j (P r)) + gridPt K t (Sum.inl (r, j)) := by
-            rw [← mul_assoc, hsgn, one_mul]
-          rw [hterm1] at hmul
-          have hux : (fun k => u (Sum.inl k)) = x := rfl
-          rw [hux]
-          linarith
-      refine ⟨u, ?_, fun q => ?_⟩
-      · rintro (j | r | ⟨r, j⟩)
-        · exact abs_le.mp (hx_b j)
-        · exact abs_le.mp (hlam_b r.val (Finset.mem_of_mem_erase r.property))
-        · exact abs_le.mp (hα_b r.val j)
-      · cases hq : q.val with
-        | inl rj =>
-          rcases rj with ⟨r, j⟩
-          have hrS : r ∈ S := by
-            have hmem := hq ▸ q.property
-            simp only [J, Jof, Finset.mem_union, Finset.mem_image, Finset.mem_product,
-              Finset.mem_univ, and_true] at hmem
-            rcases hmem with ⟨⟨r', j'⟩, hr', hEq⟩ | ⟨_, _, hEq⟩
-            · cases Sum.inl.inj hEq; exact hr'
-            · exact absurd hEq Sum.inr_ne_inl
-          simpa [Ψ, hq, gridPt] using hα_eq r hrS j
-        | inr r =>
-          have hrS : r ∈ S := by
-            have hmem := hq ▸ q.property
-            simp only [J, Jof, Finset.mem_union, Finset.mem_image] at hmem
-            rcases hmem with ⟨_, _, hEq⟩ | ⟨r', hr', hEq⟩
-            · exact absurd hEq Sum.inl_ne_inr
-            · cases Sum.inr.inj hEq; exact hr'
-          have hz := hx_zero r hrS
-          simp only [evalH] at hz
-          have hsum_α : (∑ j : Fin n, αRec u r j * u (Sum.inl j)) =
-              ∑ j : Fin n, gridPt K t (Sum.inl (r, j)) * x j :=
-            Finset.sum_congr rfl fun j _ => by rw [hα_eq r hrS j]
-          simp only [Ψ, hq, hsum_α]
-          have hux : (fun k => u (Sum.inl k)) = x := rfl
-          rw [hux]
-          simp only [gridPt] at hz ⊢
-          linarith
-    · refine ⟨0, fun K _ B hB => ?_⟩
-      have hBe : B = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun t ht => hrstar (hB t ht).1
-      simp [hBe]
-  -- Family (T3): boundary critical dependence (`1 ≤ #S ≤ n`).
-  let Idx3 := {S : Finset (Fin m) // 1 ≤ #S ∧ #S ≤ n} × (Fin m → Bool) × Fin m × Fin n × Bool
-  let Bad3 : Idx3 → (Iall → ℝ) → Prop := fun idx p =>
-    idx.2.2.1 ∈ idx.1.val ∧ (∀ i j, |p (Sum.inl (i, j))| ≤ ηA) ∧
-    ∃ (x : Fin n → ℝ) (lam : Fin m → ℝ) (μ : ℝ),
-      (∀ k, |x k| ≤ Real.sqrt R) ∧ (∑ j : Fin n, x j ^ 2 = R) ∧
-      Real.sqrt (R / (n : ℝ)) ≤ boolSgn idx.2.2.2.2 * x idx.2.2.2.1 ∧
-      lam idx.2.2.1 = 1 ∧ (∀ r ∈ idx.1.val, |lam r| ≤ 1) ∧ |μ| ≤ Mμ ∧
-      (∀ r ∈ idx.1.val, evalH p r (idx.2.1 r) x = 0) ∧
-      (∀ j : Fin n,
-        (∑ r ∈ idx.1.val, lam r * evalGradH p r (idx.2.1 r) j x) + 2 * μ * x j = 0)
-  have hT3 : ∀ idx : Idx3, ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ B : Finset (Iall → Fin K),
-      (∀ t ∈ B, Bad3 idx (gridPt K t)) → #B ≤ C * K ^ (Fintype.card Iall - 1) := by
-    intro ⟨⟨S, hS1, hSn⟩, s, rstar, jstar, β⟩
-    by_cases hrstar : rstar ∈ S
-    · let S' : Finset (Fin m) := S.erase rstar
-      let Jn : Finset (Fin n) := (Finset.univ : Finset (Fin n)).erase jstar
-      have hS'_card : #S' = #S - 1 := Finset.card_erase_of_mem hrstar
-      have hJn_card : #Jn = n - 1 := by
-        rw [Finset.card_erase_of_mem (Finset.mem_univ jstar), Finset.card_univ, Fintype.card_fin]
-      let J := Jof S
-      have hJcard : #J = #S * n + #S := card_paramSubset S
-      have hJpos : 1 ≤ #J := by omega
-      let ι := {j // j ∈ Jn} ⊕ {r // r ∈ S'} ⊕ Unit ⊕ ({r // r ∈ S'} × Fin n)
-      have hcard_eq : Fintype.card {q // q ∈ J} = Fintype.card ι + 1 := by
-        rw [Fintype.card_coe, hJcard]
-        simp only [ι, Fintype.card_sum, Fintype.card_unit, Fintype.card_prod, Fintype.card_fin,
-          Fintype.card_coe, hJn_card, hS'_card]
-        have h1 : #S = (#S - 1) + 1 := by omega
-        have h2 : n = (n - 1) + 1 := by omega
-        calc #S * n + #S = ((#S - 1) + 1) * n + ((#S - 1) + 1) := by rw [← h1]
-          _ = n + (#S - 1) + (#S - 1) * n + 1 := by ring
-          _ = ((n - 1) + 1) + (#S - 1) + (#S - 1) * n + 1 := by rw [← h2]
-          _ = (n - 1) + ((#S - 1) + (1 + (#S - 1) * n)) + 1 := by ring
-      let aBox : ι → ℝ := fun i => match i with
-        | Sum.inl _ => -Real.sqrt R
-        | Sum.inr (Sum.inl _) => -1
-        | Sum.inr (Sum.inr (Sum.inl _)) => -Mμ
-        | Sum.inr (Sum.inr (Sum.inr _)) => -ηA
-      let bBox : ι → ℝ := fun i => match i with
-        | Sum.inl _ => Real.sqrt R
-        | Sum.inr (Sum.inl _) => 1
-        | Sum.inr (Sum.inr (Sum.inl _)) => Mμ
-        | Sum.inr (Sum.inr (Sum.inr _)) => ηA
-      have hab : ∀ i : ι, aBox i ≤ bBox i := by
-        rintro (j | r | ⟨⟩ | ⟨r, j⟩) <;> dsimp only [aBox, bBox]
-        · linarith [Real.sqrt_nonneg R]
-        · linarith
-        · linarith
-        · linarith
-      let xRec : (ι → ℝ) → Fin n → ℝ := fun u j =>
-        if hj : j ∈ Jn then u (Sum.inl ⟨j, hj⟩)
-        else boolSgn β *
-          Real.sqrt (max (R / (n : ℝ)) (R - ∑ k : {k // k ∈ Jn}, u (Sum.inl k) * u (Sum.inl k)))
-      have hxRec_lip : ∀ j : Fin n, BoundedLipOn (Box aBox bBox) (fun u => xRec u j) := by
-        intro j
-        by_cases hj : j ∈ Jn
-        · have hfun : (fun u => xRec u j) = fun u => u (Sum.inl ⟨j, hj⟩) := by
-            ext u; simp [xRec, hj]
-          rw [hfun]; exact boundedLipOn_coord _
-        · have hfun : (fun u => xRec u j) = fun u =>
-              boolSgn β * Real.sqrt (max (R / (n : ℝ))
-                (R - ∑ k : {k // k ∈ Jn}, u (Sum.inl k) * u (Sum.inl k))) := by
-            ext u; simp [xRec, hj]
-          rw [hfun]
-          have hRn_pos : 0 < R / (n : ℝ) := div_pos (by linarith) (Nat.cast_pos.mpr hn)
-          refine boundedLipOn_mul (boundedLipOn_const _) (boundedLipOn_sqrt_max hRn_pos ?_)
-          exact boundedLipOn_sub (boundedLipOn_const R)
-            (boundedLipOn_sum Finset.univ _ fun k _ =>
-              boundedLipOn_mul (boundedLipOn_coord _) (boundedLipOn_coord _))
-      let αRec : (ι → ℝ) → Fin m → Fin n → ℝ := fun u r j =>
-        if hr : r ∈ S' then u (Sum.inr (Sum.inr (Sum.inr (⟨r, hr⟩, j))))
-        else
-          -(eval (xRec u) (pderiv j (P rstar))) -
-            boolSgn (s rstar) *
-              ((∑ r' : {r // r ∈ S'},
-                  u (Sum.inr (Sum.inl r')) * boolSgn (s r'.val) *
-                    (eval (xRec u) (pderiv j (P r'.val)) +
-                      u (Sum.inr (Sum.inr (Sum.inr (r', j)))))) +
-                2 * u (Sum.inr (Sum.inr (Sum.inl ()))) * xRec u j)
-      have hαRec_lip : ∀ r j, BoundedLipOn (Box aBox bBox) (fun u => αRec u r j) := by
-        intro r j
-        by_cases hr : r ∈ S'
-        · have hfun : (fun u => αRec u r j) =
-              fun u => u (Sum.inr (Sum.inr (Sum.inr (⟨r, hr⟩, j)))) := by
-            ext u; simp [αRec, hr]
-          rw [hfun]; exact boundedLipOn_coord _
-        · have hfun : (fun u => αRec u r j) = fun u =>
-              -(eval (xRec u) (pderiv j (P rstar))) -
-                boolSgn (s rstar) *
-                  ((∑ r' : {r // r ∈ S'},
-                      u (Sum.inr (Sum.inl r')) * boolSgn (s r'.val) *
-                        (eval (xRec u) (pderiv j (P r'.val)) +
-                          u (Sum.inr (Sum.inr (Sum.inr (r', j)))))) +
-                    2 * u (Sum.inr (Sum.inr (Sum.inl ()))) * xRec u j) := by
-            ext u; simp [αRec, hr]
-          rw [hfun]
-          refine boundedLipOn_sub (boundedLipOn_neg ?_)
-            (boundedLipOn_mul (boundedLipOn_const _) (boundedLipOn_add ?_ ?_))
-          · exact boundedLipOn_eval_mvPoly (fun k u => xRec u k) hxRec_lip _
-          · exact boundedLipOn_sum Finset.univ _ fun r' _ =>
-              boundedLipOn_mul
-                (boundedLipOn_mul (boundedLipOn_coord _) (boundedLipOn_const _))
-                (boundedLipOn_add
-                  (boundedLipOn_eval_mvPoly (fun k u => xRec u k) hxRec_lip _)
-                  (boundedLipOn_coord _))
-          · exact boundedLipOn_mul
-              (boundedLipOn_mul (boundedLipOn_const 2) (boundedLipOn_coord _))
-              (hxRec_lip j)
-      let Ψ : (ι → ℝ) → ({q // q ∈ J} → ℝ) := fun u q =>
-        match q.val with
-        | Sum.inl (r, j) => αRec u r j
-        | Sum.inr r =>
-            boolSgn (s r) *
-              (eval (xRec u) (P r) + ∑ j : Fin n, αRec u r j * xRec u j)
-      have hΨ_lip : ∀ q : {q // q ∈ J}, ∃ L : ℝ, LipOn (Box aBox bBox) (fun u => Ψ u q) L := by
-        intro q
-        cases hq : q.val with
-        | inl rj =>
-          rcases rj with ⟨r, j⟩
-          have hfun : (fun u => Ψ u q) = fun u => αRec u r j := by ext u; simp [Ψ, hq]
-          rw [hfun]; exact (hαRec_lip r j).2
-        | inr r =>
-          have hfun : (fun u => Ψ u q) = fun u =>
-              boolSgn (s r) *
-                (eval (xRec u) (P r) + ∑ j : Fin n, αRec u r j * xRec u j) := by
-            ext u; simp [Ψ, hq]
-          rw [hfun]
-          exact (boundedLipOn_mul (boundedLipOn_const _) (boundedLipOn_add
-            (boundedLipOn_eval_mvPoly (fun k u => xRec u k) hxRec_lip _)
-            (boundedLipOn_sum Finset.univ _ fun j _ =>
-              boundedLipOn_mul (hαRec_lip r j) (hxRec_lip j)))).2
-      let BadJ : ({q // q ∈ J} → ℝ) → Prop := fun pJ =>
-        ∃ u ∈ Box aBox bBox, ∀ q : {q // q ∈ J}, Ψ u q = pJ q
-      have hSub := grid_avoidance_codim1 aBox bBox hab (fun q : {q // q ∈ J} => cAll q.val)
-        (fun q : {q // q ∈ J} => wAll q.val) (fun q => hwAll_pos q.val) hcard_eq Ψ hΨ_lip
-      have hSub' : ∃ C : ℕ, ∀ K : ℕ, 1 ≤ K → ∀ BadSub : Finset ({q // q ∈ J} → Fin K),
-          (∀ tJ ∈ BadSub, BadJ fun q => cAll q.val + ((tJ q).val : ℝ) * wAll q.val / (K : ℝ)) →
-          #BadSub ≤ C * K ^ (#J - 1) := by
-        obtain ⟨C, hC⟩ := hSub
-        have hexp : Fintype.card ι = #J - 1 := by rw [Fintype.card_coe] at hcard_eq; omega
-        exact ⟨C, fun K hK BadSub hBS => hexp ▸ hC K hK BadSub hBS⟩
-      obtain ⟨C, hC⟩ := lift_grid_avoidance J hJpos BadJ cAll wAll hSub'
-      refine ⟨C, fun K hK B hB => hC K hK B fun t ht => ?_⟩
-      obtain ⟨_, hα_b, x, lam, μ, hx_b, hx_sq, hx_jstar, hlam_star, hlam_b, hμ_b,
-        hx_zero, hgrad⟩ := hB t ht
-      let u : ι → ℝ := fun i => match i with
-        | Sum.inl k => x k.val
-        | Sum.inr (Sum.inl r) => lam r.val
-        | Sum.inr (Sum.inr (Sum.inl _)) => μ
-        | Sum.inr (Sum.inr (Sum.inr (r, j))) => gridPt K t (Sum.inl (r.val, j))
-      have hxRec_eq : xRec u = x := by
-        funext j
-        by_cases hj : j ∈ Jn
-        · simp [xRec, hj, u]
-        · have hjeq : j = jstar := by
-            by_contra hne
-            exact hj (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ j⟩)
-          subst hjeq
-          have hsum_rest :
-              (∑ k : {k // k ∈ Jn}, u (Sum.inl k) * u (Sum.inl k)) = ∑ k ∈ Jn, x k ^ 2 := by
-            rw [← Finset.sum_coe_sort Jn]
-            refine Finset.sum_congr rfl fun k _ => by simp [u, sq]
-          have hrem_eq : R - ∑ k ∈ Jn, x k ^ 2 = x j ^ 2 := by
-            have := hx_sq
-            rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j)] at this
-            linarith
-          have hRn_nonneg : 0 ≤ R / (n : ℝ) := div_nonneg (by linarith) (Nat.cast_nonneg n)
-          have hxj_sq_ge : R / (n : ℝ) ≤ x j ^ 2 := by
-            have h1 : Real.sqrt (R / (n : ℝ)) * Real.sqrt (R / (n : ℝ)) ≤
-                (boolSgn β * x j) * (boolSgn β * x j) :=
-              mul_le_mul hx_jstar hx_jstar (Real.sqrt_nonneg _)
-                (le_trans (Real.sqrt_nonneg _) hx_jstar)
-            rw [Real.mul_self_sqrt hRn_nonneg] at h1
-            have h2 : (boolSgn β * x j) * (boolSgn β * x j) = x j ^ 2 := by
-              have hb := boolSgn_mul_self β
-              calc (boolSgn β * x j) * (boolSgn β * x j)
-                  = (boolSgn β * boolSgn β) * x j ^ 2 := by ring
-                _ = x j ^ 2 := by rw [hb, one_mul]
-            linarith
-          have hmax_eq : max (R / (n : ℝ)) (R - ∑ k ∈ Jn, x k ^ 2) = (boolSgn β * x j) ^ 2 := by
-            rw [hrem_eq, max_eq_right hxj_sq_ge]
-            have hb := boolSgn_mul_self β
-            calc x j ^ 2 = (boolSgn β * boolSgn β) * x j ^ 2 := by rw [hb, one_mul]
-              _ = (boolSgn β * x j) ^ 2 := by ring
-          simp only [xRec, dite_eq_right hj, hsum_rest, hmax_eq]
-          rw [Real.sqrt_sq (le_trans (Real.sqrt_nonneg _) hx_jstar), ← mul_assoc,
-            boolSgn_mul_self β, one_mul]
-      have hα_eq : ∀ r ∈ S, ∀ j : Fin n, αRec u r j = gridPt K t (Sum.inl (r, j)) := by
-        intro r hr j
-        by_cases hr' : r ∈ S'
-        · simp [αRec, hr', u]
-        · have hreq : r = rstar := by
-            by_contra hne
-            exact hr' (Finset.mem_erase.mpr ⟨hne, hr⟩)
-          subst hreq
-          have hgj := hgrad j
-          rw [← Finset.add_sum_erase _ _ hrstar, hlam_star, one_mul] at hgj
-          simp only [evalGradH] at hgj
-          have hsum_eq :
-              (∑ r' : {r // r ∈ S'},
-                u (Sum.inr (Sum.inl r')) * boolSgn (s r'.val) *
-                  (eval (xRec u) (pderiv j (P r'.val)) +
-                    u (Sum.inr (Sum.inr (Sum.inr (r', j)))))) =
-              ∑ r' ∈ S', lam r' * (boolSgn (s r') *
-                (eval x (pderiv j (P r')) + gridPt K t (Sum.inl (r', j)))) := by
-            rw [hxRec_eq, ← Finset.sum_coe_sort S']
-            sum_ring [u]
-          simp only [αRec, dite_eq_right hr', hsum_eq]
-          rw [hxRec_eq]
-          have hsgn := boolSgn_mul_self (s r)
-          have hmul := congrArg (fun z => boolSgn (s r) * z) hgj
-          rw [mul_add, mul_add, mul_zero] at hmul
-          have hterm1 : boolSgn (s r) *
-              (boolSgn (s r) * (eval x (pderiv j (P r)) + gridPt K t (Sum.inl (r, j)))) =
-              eval x (pderiv j (P r)) + gridPt K t (Sum.inl (r, j)) := by
-            rw [← mul_assoc, hsgn, one_mul]
-          rw [hterm1] at hmul
-          simp only [u]
-          linarith
-      refine ⟨u, ?_, fun q => ?_⟩
-      · rintro (k | r | ⟨⟩ | ⟨r, j⟩)
-        · exact abs_le.mp (hx_b k.val)
-        · exact abs_le.mp (hlam_b r.val (Finset.mem_of_mem_erase r.property))
-        · exact abs_le.mp hμ_b
-        · exact abs_le.mp (hα_b r.val j)
-      · cases hq : q.val with
-        | inl rj =>
-          rcases rj with ⟨r, j⟩
-          have hrS : r ∈ S := by
-            have hmem := hq ▸ q.property
-            simp only [J, Jof, Finset.mem_union, Finset.mem_image, Finset.mem_product,
-              Finset.mem_univ, and_true] at hmem
-            rcases hmem with ⟨⟨r', j'⟩, hr', hEq⟩ | ⟨_, _, hEq⟩
-            · cases Sum.inl.inj hEq; exact hr'
-            · exact absurd hEq Sum.inr_ne_inl
-          simpa [Ψ, hq, gridPt] using hα_eq r hrS j
-        | inr r =>
-          have hrS : r ∈ S := by
-            have hmem := hq ▸ q.property
-            simp only [J, Jof, Finset.mem_union, Finset.mem_image] at hmem
-            rcases hmem with ⟨_, _, hEq⟩ | ⟨r', hr', hEq⟩
-            · exact absurd hEq Sum.inl_ne_inr
-            · cases Sum.inr.inj hEq; exact hr'
-          have hz := hx_zero r hrS
-          simp only [evalH] at hz
-          have hsum_α : (∑ j : Fin n, αRec u r j * xRec u j) =
-              ∑ j : Fin n, gridPt K t (Sum.inl (r, j)) * x j :=
-            Finset.sum_congr rfl fun j _ => by rw [hα_eq r hrS j, hxRec_eq]
-          dsimp only [Ψ]
-          rw [hq]
-          dsimp only
-          rw [hsum_α, hxRec_eq]
-          simp only [gridPt] at hz ⊢
-          linarith
-    · refine ⟨0, fun K _ B hB => ?_⟩
-      have hBe : B = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun t ht => hrstar (hB t ht).1
-      simp [hBe]
-  -- Pigeonhole over the finite union of all bad grid points in `Iall → Fin K`.
-  let C1 : Idx1 → ℕ := fun idx => (hT1 idx).choose
-  let C2 : Idx2 → ℕ := fun idx => (hT2 idx).choose
-  let C3 : Idx3 → ℕ := fun idx => (hT3 idx).choose
-  let K : ℕ := 1 + (∑ idx : Idx1, C1 idx) + (∑ idx : Idx2, C2 idx) + (∑ idx : Idx3, C3 idx)
-  have hK : 1 ≤ K := by omega
-  let BadUnion : Finset (Iall → Fin K) :=
-    Finset.univ.filter fun t =>
-      (∃ idx : Idx1, Bad1 idx (gridPt K t)) ∨
-      (∃ idx : Idx2, Bad2 idx (gridPt K t)) ∨
-      (∃ idx : Idx3, Bad3 idx (gridPt K t))
-  have hBad_card : #BadUnion ≤ (K - 1) * K ^ (Fintype.card Iall - 1) := by
-    let U1 : Finset (Iall → Fin K) :=
-      Finset.univ.biUnion fun idx : Idx1 => Finset.univ.filter fun t => Bad1 idx (gridPt K t)
-    let U2 : Finset (Iall → Fin K) :=
-      Finset.univ.biUnion fun idx : Idx2 => Finset.univ.filter fun t => Bad2 idx (gridPt K t)
-    let U3 : Finset (Iall → Fin K) :=
-      Finset.univ.biUnion fun idx : Idx3 => Finset.univ.filter fun t => Bad3 idx (gridPt K t)
-    have hsub : BadUnion ⊆ U1 ∪ U2 ∪ U3 := by
-      intro t ht
-      rcases (Finset.mem_filter.mp ht).2 with ⟨idx, h⟩ | ⟨idx, h⟩ | ⟨idx, h⟩
-      · exact Finset.mem_union_left _ (Finset.mem_union_left _
-          (Finset.mem_biUnion.mpr ⟨idx, Finset.mem_univ _,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩⟩))
-      · exact Finset.mem_union_left _ (Finset.mem_union_right _
-          (Finset.mem_biUnion.mpr ⟨idx, Finset.mem_univ _,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩⟩))
-      · exact Finset.mem_union_right _
-          (Finset.mem_biUnion.mpr ⟨idx, Finset.mem_univ _,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩⟩)
-    have hU1 : #U1 ≤ (∑ idx : Idx1, C1 idx) * K ^ (Fintype.card Iall - 1) := by
-      calc #U1 ≤ ∑ idx : Idx1, #(Finset.univ.filter fun t : Iall → Fin K =>
-              Bad1 idx (gridPt K t)) := Finset.card_biUnion_le
-        _ ≤ ∑ idx : Idx1, C1 idx * K ^ (Fintype.card Iall - 1) :=
-            Finset.sum_le_sum fun idx _ => (hT1 idx).choose_spec K hK _ fun t ht =>
-              (Finset.mem_filter.mp ht).2
-        _ = (∑ idx : Idx1, C1 idx) * K ^ (Fintype.card Iall - 1) := (Finset.sum_mul ..).symm
-    have hU2 : #U2 ≤ (∑ idx : Idx2, C2 idx) * K ^ (Fintype.card Iall - 1) := by
-      calc #U2 ≤ ∑ idx : Idx2, #(Finset.univ.filter fun t : Iall → Fin K =>
-              Bad2 idx (gridPt K t)) := Finset.card_biUnion_le
-        _ ≤ ∑ idx : Idx2, C2 idx * K ^ (Fintype.card Iall - 1) :=
-            Finset.sum_le_sum fun idx _ => (hT2 idx).choose_spec K hK _ fun t ht =>
-              (Finset.mem_filter.mp ht).2
-        _ = (∑ idx : Idx2, C2 idx) * K ^ (Fintype.card Iall - 1) := (Finset.sum_mul ..).symm
-    have hU3 : #U3 ≤ (∑ idx : Idx3, C3 idx) * K ^ (Fintype.card Iall - 1) := by
-      calc #U3 ≤ ∑ idx : Idx3, #(Finset.univ.filter fun t : Iall → Fin K =>
-              Bad3 idx (gridPt K t)) := Finset.card_biUnion_le
-        _ ≤ ∑ idx : Idx3, C3 idx * K ^ (Fintype.card Iall - 1) :=
-            Finset.sum_le_sum fun idx _ => (hT3 idx).choose_spec K hK _ fun t ht =>
-              (Finset.mem_filter.mp ht).2
-        _ = (∑ idx : Idx3, C3 idx) * K ^ (Fintype.card Iall - 1) := (Finset.sum_mul ..).symm
-    have hKsub : K - 1 = (∑ idx : Idx1, C1 idx) + (∑ idx : Idx2, C2 idx) +
-        (∑ idx : Idx3, C3 idx) := by omega
-    calc #BadUnion ≤ #(U1 ∪ U2 ∪ U3) := Finset.card_le_card hsub
-      _ ≤ #(U1 ∪ U2) + #U3 := Finset.card_union_le _ _
-      _ ≤ #U1 + #U2 + #U3 := Nat.add_le_add_right (Finset.card_union_le _ _) _
-      _ ≤ (∑ idx : Idx1, C1 idx) * K ^ (Fintype.card Iall - 1) +
-          (∑ idx : Idx2, C2 idx) * K ^ (Fintype.card Iall - 1) +
-          (∑ idx : Idx3, C3 idx) * K ^ (Fintype.card Iall - 1) := by omega
-      _ = (K - 1) * K ^ (Fintype.card Iall - 1) := by rw [hKsub]; ring
-  have hIall_pos : 1 ≤ Fintype.card Iall := by
-    simp only [Iall, Fintype.card_sum, Fintype.card_prod, Fintype.card_fin]
-    omega
-  have hBad_lt : #BadUnion < #(Finset.univ : Finset (Iall → Fin K)) := by
-    rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
-    have hpow : K ^ Fintype.card Iall = K * K ^ (Fintype.card Iall - 1) := by
-      have hcard : Fintype.card Iall = (Fintype.card Iall - 1) + 1 := by omega
-      conv_lhs => rw [hcard, pow_succ']
-    rw [hpow]
-    have hpow_pos : 0 < K ^ (Fintype.card Iall - 1) := Nat.pow_pos (by omega)
-    have hlt : K - 1 < K := by omega
-    exact lt_of_le_of_lt hBad_card (Nat.mul_lt_mul_of_pos_right hlt hpow_pos)
-  obtain ⟨t, _, ht_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hBad_lt
-  have hnot1 : ∀ idx : Idx1, ¬ Bad1 idx (gridPt K t) := fun idx h =>
-    ht_not (Finset.mem_filter.mpr ⟨Finset.mem_univ t, Or.inl ⟨idx, h⟩⟩)
-  have hnot2 : ∀ idx : Idx2, ¬ Bad2 idx (gridPt K t) := fun idx h =>
-    ht_not (Finset.mem_filter.mpr ⟨Finset.mem_univ t, Or.inr (Or.inl ⟨idx, h⟩)⟩)
-  have hnot3 : ∀ idx : Idx3, ¬ Bad3 idx (gridPt K t) := fun idx h =>
-    ht_not (Finset.mem_filter.mpr ⟨Finset.mem_univ t, Or.inr (Or.inr ⟨idx, h⟩)⟩)
-  have hα_full : ∀ i j, |gridPt K t (Sum.inl (i, j))| ≤ ηA := fun i j => by
-    linarith [hgrid_α K hK t i j]
-  refine ⟨fun ij => gridPt K t (Sum.inl ij), fun i => gridPt K t (Sum.inr i),
-    hgrid_α K hK t, hgrid_ε K hK t, ?_, ?_, ?_⟩
-  · intro S hS s x hx
-    by_contra hall
-    push Not at hall
-    exact hnot1 (⟨S, hS⟩, s) ⟨hα_full, x, hx, hall⟩
-  · intro S hS1 hSn s x lam hx ⟨rstar, hrstar, hlam_abs⟩ hlam_b hx_zero
-    by_contra hall
-    push Not at hall
-    let c : ℝ := lam rstar
-    have hc_mul : c * c = 1 := by
-      rcases eq_or_eq_neg_of_abs_eq hlam_abs with h | h <;> simp [c, h]
-    let lam' : Fin m → ℝ := fun r => c * lam r
-    have hlam'_star : lam' rstar = 1 := hc_mul
-    have hlam'_b : ∀ r ∈ S, |lam' r| ≤ 1 := fun r hr => by
-      simp only [lam', c, abs_mul, hlam_abs, one_mul]; exact hlam_b r hr
-    have hgrad' : ∀ j : Fin n, ∑ r ∈ S, lam' r * evalGradH (gridPt K t) r (s r) j x = 0 := by
-      intro j
-      have : (∑ r ∈ S, lam' r * evalGradH (gridPt K t) r (s r) j x) =
-          c * ∑ r ∈ S, lam r * evalGradH (gridPt K t) r (s r) j x := by
-        sum_ring [lam']
-      rw [this, hall j, mul_zero]
-    exact hnot2 (⟨S, hS1, hSn⟩, s, rstar)
-      ⟨hrstar, hα_full, x, lam', hx, hlam'_star, hlam'_b, hx_zero, hgrad'⟩
-  · intro S hS1 hSn s x lam μ hx hx_sq ⟨rstar, hrstar, hlam_abs⟩ hlam_b hμ_b hx_zero
-    by_contra hall
-    push Not at hall
-    have hj_ex : ∃ jstar : Fin n, R / (n : ℝ) ≤ x jstar ^ 2 := by
-      by_contra hnone
-      push Not at hnone
-      have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-      have hne : (Finset.univ : Finset (Fin n)).Nonempty :=
-        Finset.univ_nonempty_iff.mpr (Fintype.card_pos_iff.mp (by rw [Fintype.card_fin]; omega))
-      have hlt : ∑ j : Fin n, x j ^ 2 < ∑ _j : Fin n, R / (n : ℝ) :=
-        Finset.sum_lt_sum_of_nonempty hne fun j _ => hnone j
-      have hsumR : (∑ _j : Fin n, R / (n : ℝ)) = R := by
-        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-        field_simp
-      linarith
-    obtain ⟨jstar, hjstar⟩ := hj_ex
-    let β : Bool := decide (0 ≤ x jstar)
-    have hβ_ge : Real.sqrt (R / (n : ℝ)) ≤ boolSgn β * x jstar := by
-      have h1 : Real.sqrt (R / (n : ℝ)) ≤ Real.sqrt (x jstar ^ 2) := Real.sqrt_le_sqrt hjstar
-      rw [Real.sqrt_sq_eq_abs] at h1
-      have h2 : boolSgn β * x jstar = |x jstar| := by
-        by_cases h0 : 0 ≤ x jstar
-        · simp [β, h0, boolSgn, abs_of_nonneg h0]
-        · push Not at h0
-          simp [β, not_le.mpr h0, boolSgn, abs_of_neg h0]
-      linarith
-    let c : ℝ := lam rstar
-    have hc_mul : c * c = 1 := by
-      rcases eq_or_eq_neg_of_abs_eq hlam_abs with h | h <;> simp [c, h]
-    let lam' : Fin m → ℝ := fun r => c * lam r
-    let μ' : ℝ := c * μ
-    have hlam'_star : lam' rstar = 1 := hc_mul
-    have hlam'_b : ∀ r ∈ S, |lam' r| ≤ 1 := fun r hr => by
-      simp only [lam', c, abs_mul, hlam_abs, one_mul]; exact hlam_b r hr
-    have hμ'_b : |μ'| ≤ Mμ := by
-      simp only [μ', c, abs_mul, hlam_abs, one_mul]; exact hμ_b
-    have hgrad' : ∀ j : Fin n,
-        (∑ r ∈ S, lam' r * evalGradH (gridPt K t) r (s r) j x) + 2 * μ' * x j = 0 := by
-      intro j
-      have : (∑ r ∈ S, lam' r * evalGradH (gridPt K t) r (s r) j x) + 2 * μ' * x j =
-          c * ((∑ r ∈ S, lam r * evalGradH (gridPt K t) r (s r) j x) + 2 * μ * x j) := by
-        sum_ring [lam', μ']
-      rw [this, hall j, mul_zero]
-    exact hnot3 (⟨S, hS1, hSn⟩, s, rstar, jstar, β)
-      ⟨hrstar, hα_full, x, lam', μ', hx, hx_sq, hβ_ge, hlam'_star, hlam'_b, hμ'_b, hx_zero, hgrad'⟩
-
-/-! ### Section 4D: Locally connected ball, linear surjectivity, and first-order descent -/
+/-! ### Section 4B: Locally connected ball, linear surjectivity, and first-order descent -/
 
 private lemma convex_closedBall_sq {n : ℕ} (R : ℝ) :
     Convex ℝ {x : Fin n → ℝ | ∑ j : Fin n, x j ^ 2 ≤ R} := by
@@ -2825,57 +1568,10 @@ private lemma convex_closedBall_sq {n : ℕ} (R : ℝ) :
     _ = R := by rw [← add_mul, hab, one_mul]
 
 private lemma locallyConnectedSpace_closedBall_sq {n : ℕ} (R : ℝ) :
-    LocallyConnectedSpace {x : Fin n → ℝ // ∑ j : Fin n, x j ^ 2 ≤ R} := by
-  let X : Set (Fin n → ℝ) := {x | ∑ j : Fin n, x j ^ 2 ≤ R}
-  rw [locallyConnectedSpace_iff_subsets_isOpen_isConnected]
-  intro x U hU
-  rw [nhds_induced, Filter.mem_comap] at hU
-  obtain ⟨O, hO_nhds, hO_sub⟩ := hU
-  obtain ⟨r, hr_pos, hr_sub⟩ := Metric.mem_nhds_iff.mp hO_nhds
-  let V : Set X := Subtype.val ⁻¹' Metric.ball x.val r
-  have hV_sub : V ⊆ U := (Set.preimage_mono hr_sub).trans hO_sub
-  have hV_open : IsOpen V := Metric.isOpen_ball.preimage continuous_subtypeVal
-  have hxV : x ∈ V := Metric.mem_ball_self hr_pos
-  have hball_conv : Convex ℝ (Metric.ball x.val r) := by
-    intro u hu v hv a b ha hb hab
-    rw [Metric.mem_ball] at hu hv ⊢
-    rw [dist_pi_lt_iff hr_pos] at hu hv ⊢
-    intro j
-    have hu' := hu j
-    have hv' := hv j
-    rw [Real.dist_eq] at hu' hv' ⊢
-    have heq : a * u j + b * v j - x.val j = a * (u j - x.val j) + b * (v j - x.val j) := by
-      have : x.val j = (a + b) * x.val j := by rw [hab, one_mul]
-      linarith
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    rw [heq]
-    calc |a * (u j - x.val j) + b * (v j - x.val j)|
-        ≤ |a * (u j - x.val j)| + |b * (v j - x.val j)| := abs_add_le _ _
-      _ = a * |u j - x.val j| + b * |v j - x.val j| := by
-          rw [abs_mul, abs_mul, abs_of_nonneg ha, abs_of_nonneg hb]
-      _ < a * r + b * r := by
-          by_cases ha0 : a = 0
-          · subst ha0
-            have hb1 : b = 1 := by linarith
-            subst hb1; linarith
-          · have ha_pos : 0 < a := lt_of_le_of_ne ha (Ne.symm ha0)
-            have h1 : a * |u j - x.val j| < a * r := mul_lt_mul_of_pos_left hu' ha_pos
-            have h2 : b * |v j - x.val j| ≤ b * r := mul_le_mul_of_nonneg_left (le_of_lt hv') hb
-            linarith
-      _ = r := by rw [← add_mul, hab, one_mul]
-  have hinter_conn : IsConnected (X ∩ Metric.ball x.val r) :=
-    ((convex_closedBall_sq R).inter hball_conv).isConnected
-      ⟨x.val, x.property, Metric.mem_ball_self hr_pos⟩
-  have hV_conn : IsConnected V := by
-    refine ⟨⟨x, hxV⟩, ?_⟩
-    have himg : Subtype.val '' V = X ∩ Metric.ball x.val r := by
-      ext z
-      constructor
-      · rintro ⟨y, hy, rfl⟩; exact ⟨y.property, hy⟩
-      · rintro ⟨hzX, hzb⟩; exact ⟨⟨z, hzX⟩, hzb, rfl⟩
-    exact (Topology.IsInducing.subtypeVal.isPreconnected_image).mp
-      (himg ▸ hinter_conn.isPreconnected)
-  exact ⟨V, hV_sub, hV_open, hxV, hV_conn⟩
+    LocallyConnectedSpace {x : Fin n → ℝ // ∑ j : Fin n, x j ^ 2 ≤ R} :=
+  letI : LocallyPathConnectedSpace {x : Fin n → ℝ // ∑ j : Fin n, x j ^ 2 ≤ R} :=
+    (convex_closedBall_sq R).locallyPathConnectedSpace
+  inferInstance
 
 private lemma exists_dot_eq_of_linearIndependent {n : ℕ} {ι : Type*} [Fintype ι]
     (w : ι → Fin n → ℝ)
@@ -3130,7 +1826,7 @@ private lemma exists_pos_lt_of_hasDerivAt_neg {f : ℝ → ℝ} {f' : ℝ}
     exact this
   linarith
 
-/-! ### Section 4E: Elementary zero-log Warren sign-pattern theorems -/
+/-! ### Section 4C: Zero-log Warren sign-pattern theorems -/
 
 private lemma pascal_warren_sum (β : ℕ → ℕ) (ℓ c : ℕ) :
     (∑ j ∈ Finset.range (ℓ + 1), 2 ^ j * ℓ.choose j * β (c + j)) +
@@ -3177,23 +1873,11 @@ private lemma continuous_maxAbsPoly {n m : ℕ} (hPoly : Fin m → Bool → MvPo
     (S : Finset (Fin m)) (s : Fin m → Bool) :
     Continuous (maxAbsPoly hPoly S s) := by
   by_cases hS : S.Nonempty
-  · have hfun : maxAbsPoly hPoly S s = fun x => S.sup' hS fun r => |eval x (hPoly r (s r))| := by
-      ext x; simp [maxAbsPoly, hS]
-    rw [hfun]
-    refine Finset.induction_on' S (by simp) ?_ hS
-    intro a T _ _ _ ih hT
-    by_cases hTe : T.Nonempty
-    · have heq : (fun x => (insert a T).sup' hT fun r => |eval x (hPoly r (s r))|) =
-          fun x => max |eval x (hPoly a (s a))|
-            (T.sup' hTe fun r => |eval x (hPoly r (s r))|) := by
-        ext x; exact Finset.sup'_insert hTe _
-      rw [heq]
-      exact (continuous_eval (hPoly a (s a))).abs.max (ih hTe)
-    · rw [Finset.not_nonempty_iff_eq_empty] at hTe
-      subst hTe
-      simpa using (continuous_eval (hPoly a (s a))).abs
-  · have hfun : maxAbsPoly hPoly S s = fun _ => 0 := by ext x; simp [maxAbsPoly, hS]
-    rw [hfun]; exact continuous_const
+  · rw [show maxAbsPoly hPoly S s = fun x => S.sup' hS fun r => |eval x (hPoly r (s r))| from
+      funext fun _ => dite_eq_left hS]
+    exact Continuous.finset_sup'_apply hS fun r _ => (continuous_eval (hPoly r (s r))).abs
+  · rw [show maxAbsPoly hPoly S s = fun _ => 0 from funext fun _ => dite_eq_right hS]
+    exact continuous_const
 
 private def critInt {n m : ℕ} (hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ)
     (X : Set (Fin n → ℝ)) (S : Finset (Fin m)) (s : Fin m → Bool) : Set (Fin n → ℝ) :=
@@ -3202,10 +1886,10 @@ private def critInt {n m : ℕ} (hPoly : Fin m → Bool → MvPolynomial (Fin n)
     ∀ j : Fin n, ∑ r ∈ S, lam r * eval x (pderiv j (hPoly r (s r))) = 0}
 
 private def critBdry {n m : ℕ} (hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ)
-    (X : Set (Fin n → ℝ)) (R Mμ : ℝ) (S : Finset (Fin m)) (s : Fin m → Bool) :
+    (X : Set (Fin n → ℝ)) (R : ℝ) (S : Finset (Fin m)) (s : Fin m → Bool) :
     Set (Fin n → ℝ) :=
   {x ∈ X | ∑ j : Fin n, x j ^ 2 = R ∧ ∃ lam : Fin m → ℝ, ∃ μ : ℝ,
-    |μ| ≤ Mμ ∧ (∃ r ∈ S, |lam r| = 1) ∧ (∀ r ∈ S, |lam r| ≤ 1) ∧
+    ((∃ r ∈ S, |lam r| = 1) ∨ |μ| = 1) ∧ (∀ r ∈ S, |lam r| ≤ 1) ∧ |μ| ≤ 1 ∧
     (∀ r ∉ S, lam r = 0) ∧
     ∀ j : Fin n, (∑ r ∈ S, lam r * eval x (pderiv j (hPoly r (s r)))) + 2 * μ * x j = 0}
 
@@ -3262,79 +1946,74 @@ private lemma isCompact_critInt {n m : ℕ} (hPoly : Fin m → Bool → MvPolyno
   exact hKpair_comp.image continuous_fst
 
 private lemma isCompact_critBdry {n m : ℕ} (hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ)
-    {X : Set (Fin n → ℝ)} (hX : IsCompact X) (R Mμ : ℝ) (S : Finset (Fin m)) (s : Fin m → Bool) :
-    IsCompact (critBdry hPoly X R Mμ S s) := by
+    {X : Set (Fin n → ℝ)} (hX : IsCompact X) (R : ℝ) (S : Finset (Fin m)) (s : Fin m → Bool) :
+    IsCompact (critBdry hPoly X R S s) := by
   let Qlam : Set (Fin m → ℝ) := Set.pi Set.univ fun _ : Fin m => Set.Icc (-1 : ℝ) 1
-  let Qμ : Set ℝ := Set.Icc (-Mμ) Mμ
+  let Qμ : Set ℝ := Set.Icc (-1 : ℝ) 1
   have hprod_comp : IsCompact (X ×ˢ (Qlam ×ˢ Qμ)) :=
     hX.prod ((isCompact_univ_pi fun _ => isCompact_Icc).prod isCompact_Icc)
   let Ktrip : Set ((Fin n → ℝ) × (Fin m → ℝ) × ℝ) :=
     {p ∈ X ×ˢ (Qlam ×ˢ Qμ) |
-      (∑ j : Fin n, p.1 j ^ 2 = R) ∧ (∃ r ∈ S, |p.2.1 r| = 1) ∧ (∀ r ∉ S, p.2.1 r = 0) ∧
+      (∑ j : Fin n, p.1 j ^ 2 = R) ∧ ((∃ r ∈ S, |p.2.1 r| = 1) ∨ |p.2.2| = 1) ∧
+      (∀ r ∉ S, p.2.1 r = 0) ∧
       ∀ j : Fin n,
         (∑ r ∈ S, p.2.1 r * eval p.1 (pderiv j (hPoly r (s r)))) + 2 * p.2.2 * p.1 j = 0}
   have hKtrip_closed : IsClosed Ktrip := by
-    have h1 : IsClosed (X ×ˢ (Qlam ×ˢ Qμ)) := hprod_comp.isClosed
     have h2 : IsClosed {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∑ j : Fin n, p.1 j ^ 2 = R} :=
       isClosed_eq (continuous_finsetSum Finset.univ fun j _ =>
         ((continuous_apply j).comp continuous_fst).pow 2) continuous_const
-    have h3 : IsClosed {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∃ r ∈ S, |p.2.1 r| = 1} := by
-      have : {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∃ r ∈ S, |p.2.1 r| = 1} =
-          ⋃ r ∈ S, {p | |p.2.1 r| = 1} := by ext p; simp
-      rw [this]
-      exact S.finite_toSet.isClosed_biUnion fun r _ =>
-        isClosed_eq ((continuous_apply r).comp (continuous_fst.comp continuous_snd)).abs
-          continuous_const
+    have h3 : IsClosed {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ |
+        (∃ r ∈ S, |p.2.1 r| = 1) ∨ |p.2.2| = 1} := by
+      have h3a : IsClosed {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∃ r ∈ S, |p.2.1 r| = 1} := by
+        rw [show {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∃ r ∈ S, |p.2.1 r| = 1} =
+            ⋃ r ∈ S, {p | |p.2.1 r| = 1} by ext p; simp]
+        exact S.finite_toSet.isClosed_biUnion fun r _ =>
+          isClosed_eq ((continuous_apply r).comp (continuous_fst.comp continuous_snd)).abs
+            continuous_const
+      exact h3a.union (isClosed_eq (continuous_snd.comp continuous_snd).abs continuous_const)
     have h4 : IsClosed {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∀ r ∉ S, p.2.1 r = 0} := by
-      have : {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∀ r ∉ S, p.2.1 r = 0} =
-          ⋂ r ∈ (Finset.univ \ S), {p | p.2.1 r = 0} := by ext p; simp
-      rw [this]
+      rw [show {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ | ∀ r ∉ S, p.2.1 r = 0} =
+          ⋂ r ∈ (Finset.univ \ S), {p | p.2.1 r = 0} by ext p; simp]
       exact isClosed_biInter fun r _ =>
         isClosed_eq ((continuous_apply r).comp (continuous_fst.comp continuous_snd))
           continuous_const
     have h5 : IsClosed {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ |
         ∀ j : Fin n, (∑ r ∈ S, p.2.1 r * eval p.1 (pderiv j (hPoly r (s r)))) +
           2 * p.2.2 * p.1 j = 0} := by
-      have : {p : (Fin n → ℝ) × (Fin m → ℝ) × ℝ |
-          ∀ j : Fin n, (∑ r ∈ S, p.2.1 r * eval p.1 (pderiv j (hPoly r (s r)))) +
-            2 * p.2.2 * p.1 j = 0} =
-          ⋂ j : Fin n, {p | (∑ r ∈ S, p.2.1 r * eval p.1 (pderiv j (hPoly r (s r)))) +
-            2 * p.2.2 * p.1 j = 0} := by ext p; simp
-      rw [this]
+      rw [Set.ofPred_forall]
       refine isClosed_iInter fun j => isClosed_eq ?_ continuous_const
-      refine (continuous_finsetSum S fun r _ => ?_).add ?_
-      · exact ((continuous_apply r).comp (continuous_fst.comp continuous_snd)).mul
-          ((continuous_eval (pderiv j (hPoly r (s r)))).comp continuous_fst)
-      · exact (continuous_const.mul (continuous_snd.comp continuous_snd)).mul
-          ((continuous_apply j).comp continuous_fst)
-    exact h1.inter (h2.inter (h3.inter (h4.inter h5)))
+      exact (continuous_finsetSum S fun r _ =>
+          ((continuous_apply r).comp (continuous_fst.comp continuous_snd)).mul
+            ((continuous_eval (pderiv j (hPoly r (s r)))).comp continuous_fst)).add
+        ((continuous_const.mul (continuous_snd.comp continuous_snd)).mul
+          ((continuous_apply j).comp continuous_fst))
+    exact hprod_comp.isClosed.inter (h2.inter (h3.inter (h4.inter h5)))
   have hKtrip_comp : IsCompact Ktrip :=
     hprod_comp.of_isClosed_subset hKtrip_closed fun _ hp => hp.1
-  have himg : Prod.fst '' Ktrip = critBdry hPoly X R Mμ S s := by
+  have himg : Prod.fst '' Ktrip = critBdry hPoly X R S s := by
     ext x
     constructor
-    · rintro ⟨⟨x', lam, μ⟩, ⟨⟨hxX, hlamQ, hμQ⟩, hsq, hr1, hnot, hgrad⟩, rfl⟩
-      exact ⟨hxX, hsq, lam, μ, abs_le.mpr hμQ, hr1,
-        fun r _ => abs_le.mpr (hlamQ r (Set.mem_univ r)), hnot, hgrad⟩
-    · rintro ⟨hxX, hsq, lam, μ, hμ_b, hr1, hlam_b, hnot, hgrad⟩
-      refine ⟨(x, lam, μ), ⟨⟨hxX, fun r _ => ?_, abs_le.mp hμ_b⟩, hsq, hr1, hnot, hgrad⟩, rfl⟩
-      change lam r ∈ Set.Icc (-1 : ℝ) 1
+    · rintro ⟨⟨x', lam, μ⟩, ⟨⟨hxX, hlamQ, hμQ⟩, hsq, hor1, hnot, hgrad⟩, rfl⟩
+      exact ⟨hxX, hsq, lam, μ, hor1,
+        fun r _ => abs_le.mpr (hlamQ r (Set.mem_univ r)), abs_le.mpr hμQ, hnot, hgrad⟩
+    · rintro ⟨hxX, hsq, lam, μ, hor1, hlam_b, hμ_b, hnot, hgrad⟩
+      refine ⟨(x, lam, μ), ⟨⟨hxX, fun r _ => ?_, abs_le.mp hμ_b⟩, hsq, hor1, hnot, hgrad⟩, rfl⟩
       by_cases hr : r ∈ S
       · exact abs_le.mp (hlam_b r hr)
-      · rw [hnot r hr]; norm_num
+      · change lam r ∈ Set.Icc (-1 : ℝ) 1; rw [hnot r hr]; norm_num
   rw [← himg]
   exact hKtrip_comp.image continuous_fst
 
 private lemma exists_good_tube_width {n m : ℕ}
     (hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ)
-    {R δ Mμ : ℝ} (hR : 1 ≤ R) (hδ : 0 < δ)
+    {R δ : ℝ} (hR : 1 ≤ R) (hδ : 0 < δ)
     (hT1 : ∀ (S : Finset (Fin m)), #S = n + 1 → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
       (∑ j : Fin n, x j ^ 2 ≤ R) → ∃ r ∈ S, eval x (hPoly r (s r)) ≠ 0)
     (hT2 : ∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
       x ∈ critInt hPoly {x | ∑ j : Fin n, x j ^ 2 ≤ R} S s →
       ∃ r ∈ S, eval x (hPoly r (s r)) ≠ 0)
     (hT3 : ∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
-      x ∈ critBdry hPoly {x | ∑ j : Fin n, x j ^ 2 ≤ R} R Mμ S s →
+      x ∈ critBdry hPoly {x | ∑ j : Fin n, x j ^ 2 ≤ R} R S s →
       ∃ r ∈ S, eval x (hPoly r (s r)) ≠ 0) :
     let X : Set (Fin n → ℝ) := {x | ∑ j : Fin n, x j ^ 2 ≤ R}
     ∃ τ : ℝ, 0 < τ ∧ τ < δ / 8 ∧
@@ -3342,7 +2021,7 @@ private lemma exists_good_tube_width {n m : ℕ}
         ∀ x ∈ X, τ ≤ maxAbsPoly hPoly S s x) ∧
       (∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ s : Fin m → Bool,
         (∀ x ∈ critInt hPoly X S s, τ ≤ maxAbsPoly hPoly S s x) ∧
-        (∀ x ∈ critBdry hPoly X R Mμ S s, τ ≤ maxAbsPoly hPoly S s x)) := by
+        (∀ x ∈ critBdry hPoly X R S s, τ ≤ maxAbsPoly hPoly S s x)) := by
   classical
   intro X
   have hX_compact : IsCompact X := by
@@ -3377,11 +2056,11 @@ private lemma exists_good_tube_width {n m : ℕ}
     exact lt_of_lt_of_le (abs_pos.mpr hrne)
       (Finset.le_sup' (fun r => |eval x (hPoly r (s r))|) hrS)
   have h3 : ∀ idx : {S : Finset (Fin m) // 1 ≤ #S ∧ #S ≤ n} × (Fin m → Bool),
-      ∃ t : ℝ, 0 < t ∧ ∀ x ∈ critBdry hPoly X R Mμ idx.1.val idx.2,
+      ∃ t : ℝ, 0 < t ∧ ∀ x ∈ critBdry hPoly X R idx.1.val idx.2,
         t ≤ maxAbsPoly hPoly idx.1.val idx.2 x := by
     rintro ⟨⟨S, hS1, hSn⟩, s⟩
-    refine hpos_on S s (critBdry hPoly X R Mμ S s)
-      (isCompact_critBdry hPoly hX_compact R Mμ S s) fun x hx => ?_
+    refine hpos_on S s (critBdry hPoly X R S s)
+      (isCompact_critBdry hPoly hX_compact R S s) fun x hx => ?_
     have hSne : S.Nonempty := Finset.card_pos.mp hS1
     obtain ⟨r, hrS, hrne⟩ := hT3 S hS1 hSn s x hx
     simp only [maxAbsPoly, dite_eq_left hSne]
@@ -3422,18 +2101,15 @@ private lemma exists_good_tube_width {n m : ℕ}
         (Finset.mem_image_of_mem _ (Finset.mem_univ _))))
     exact hle.trans ((h3 (⟨S, hS1, hSn⟩, s)).choose_spec.2 x hx)
 
-private lemma compBound_tube_base {n m d : ℕ} (hn : 1 ≤ n)
+private lemma compBound_tube_base {n m d : ℕ}
     (hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ)
     (hh_deg : ∀ r b, (hPoly r b).totalDegree ≤ d)
-    {R Gtot Mμ τ : ℝ} (hR : 1 ≤ R) (hGtot0 : 0 ≤ Gtot) (hτ_pos : 0 < τ)
-    (hMμ : (n : ℝ) * Gtot / (2 * Real.sqrt (R / (n : ℝ))) ≤ Mμ)
-    (hGrad_bound : ∀ r b j, ∀ x : Fin n → ℝ, (∑ k : Fin n, x k ^ 2 ≤ R) →
-      |eval x (pderiv j (hPoly r b))| ≤ Gtot)
+    {R τ : ℝ} (hR : 1 ≤ R) (hτ_pos : 0 < τ)
     (hτ1 : ∀ (S : Finset (Fin m)), #S = n + 1 → ∀ s : Fin m → Bool,
       ∀ x : Fin n → ℝ, (∑ j : Fin n, x j ^ 2 ≤ R) → τ ≤ maxAbsPoly hPoly S s x)
     (hτ23 : ∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ s : Fin m → Bool,
       (∀ x ∈ critInt hPoly {x | ∑ j : Fin n, x j ^ 2 ≤ R} S s, τ ≤ maxAbsPoly hPoly S s x) ∧
-      (∀ x ∈ critBdry hPoly {x | ∑ j : Fin n, x j ^ 2 ≤ R} R Mμ S s,
+      (∀ x ∈ critBdry hPoly {x | ∑ j : Fin n, x j ^ 2 ≤ R} R S s,
         τ ≤ maxAbsPoly hPoly S s x))
     (S : Finset (Fin m)) (s : Fin m → Bool) :
     let BX : Set (Fin n → ℝ) := {x | ∑ j : Fin n, x j ^ 2 ≤ R}
@@ -3534,7 +2210,7 @@ private lemma compBound_tube_base {n m d : ℕ} (hn : 1 ≤ n)
           have hc_pos : 0 < c := lt_of_le_of_ne hc_nonneg (Ne.symm hc_ne)
           have hnot_Cint : x0 ∉ critInt hPoly BX S s := fun hmem => by
             linarith [(hτ23 S hS1 hSn s).1 x0 hmem]
-          have hnot_Cbdry : x0 ∉ critBdry hPoly BX R Mμ S s := fun hmem => by
+          have hnot_Cbdry : x0 ∉ critBdry hPoly BX R S s := fun hmem => by
             linarith [(hτ23 S hS1 hSn s).2 x0 hmem]
           have hv_ex : ∃ v : Fin n → ℝ,
               (∀ r ∈ S, ∑ j : Fin n, eval x0 (pderiv j (hPoly r (s r))) * v j =
@@ -3553,120 +2229,56 @@ private lemma compBound_tube_base {n m d : ℕ} (hn : 1 ≤ n)
                 intro coeff hlin
                 by_contra hne
                 push Not at hne
-                by_cases hallS : ∀ r : {r // r ∈ S}, coeff (Sum.inl r) = 0
-                · have hmu_ne : coeff (Sum.inr ()) ≠ 0 := by
-                    rcases hne with ⟨r | ⟨⟩, h⟩
-                    · exact absurd (hallS r) h
-                    · exact h
-                  have hx0_zero : ∀ j : Fin n, x0 j = 0 := by
-                    intro j
-                    have hj := hlin j
-                    dsimp only [ιv] at hj
-                    rw [Fintype.sum_sum_type] at hj
-                    have hunit : (∑ a₂ : Unit, coeff (Sum.inr a₂) * w (Sum.inr a₂) j) =
-                        coeff (Sum.inr ()) * w (Sum.inr ()) j :=
-                      Fintype.sum_unique fun a₂ : Unit => coeff (Sum.inr a₂) * w (Sum.inr a₂) j
-                    rw [hunit] at hj
-                    simp only [w, hallS, zero_mul, Finset.sum_const_zero, zero_add] at hj
-                    have h2 : (2 * coeff (Sum.inr ())) * x0 j = 0 := by linarith
-                    exact (mul_eq_zero.mp h2).resolve_left (mul_ne_zero two_ne_zero hmu_ne)
-                  have hsum0 : ∑ j : Fin n, x0 j ^ 2 = 0 := by simp [hx0_zero]
-                  linarith
-                · push Not at hallS
-                  obtain ⟨r0, hr0⟩ := hallS
-                  let Lmax : ℝ := Finset.univ.sup' ⟨r0, Finset.mem_univ r0⟩
-                    fun r : {r // r ∈ S} => |coeff (Sum.inl r)|
-                  have hLmax_pos : 0 < Lmax :=
-                    lt_of_lt_of_le (abs_pos.mpr hr0)
-                      (Finset.le_sup' (fun r : {r // r ∈ S} => |coeff (Sum.inl r)|)
-                        (Finset.mem_univ r0))
-                  obtain ⟨r1, _, hr1_eq⟩ := Finset.exists_mem_eq_sup'
-                    (⟨r0, Finset.mem_univ r0⟩ : (Finset.univ : Finset {r // r ∈ S}).Nonempty)
-                    (fun r : {r // r ∈ S} => |coeff (Sum.inl r)|)
-                  let lam : Fin m → ℝ := fun r =>
-                    if hr : r ∈ S then coeff (Sum.inl ⟨r, hr⟩) / Lmax else 0
-                  let μ : ℝ := coeff (Sum.inr ()) / Lmax
-                  have hlam_r1 : |lam r1.val| = 1 := by
+                obtain ⟨a0, ha0⟩ := hne
+                let Lmax : ℝ := Finset.univ.sup' ⟨a0, Finset.mem_univ a0⟩ fun a : ιv => |coeff a|
+                have hLmax_pos : 0 < Lmax :=
+                  lt_of_lt_of_le (abs_pos.mpr ha0)
+                    (Finset.le_sup' (fun a : ιv => |coeff a|) (Finset.mem_univ a0))
+                obtain ⟨a1, _, ha1_eq⟩ := Finset.exists_mem_eq_sup'
+                  (⟨a0, Finset.mem_univ a0⟩ : (Finset.univ : Finset ιv).Nonempty)
+                  (fun a : ιv => |coeff a|)
+                let lam : Fin m → ℝ := fun r =>
+                  if hr : r ∈ S then coeff (Sum.inl ⟨r, hr⟩) / Lmax else 0
+                let μ : ℝ := coeff (Sum.inr ()) / Lmax
+                have hlam_le : ∀ r ∈ S, |lam r| ≤ 1 := fun r hr => by
+                  simp only [lam, dite_eq_left hr, abs_div, abs_of_pos hLmax_pos]
+                  rw [div_le_one hLmax_pos]
+                  exact Finset.le_sup' (fun a : ιv => |coeff a|)
+                    (Finset.mem_univ (Sum.inl ⟨r, hr⟩))
+                have hμ_le : |μ| ≤ 1 := by
+                  simp only [μ, abs_div, abs_of_pos hLmax_pos]
+                  rw [div_le_one hLmax_pos]
+                  exact Finset.le_sup' (fun a : ιv => |coeff a|) (Finset.mem_univ (Sum.inr ()))
+                have hor1 : (∃ r ∈ S, |lam r| = 1) ∨ |μ| = 1 := by
+                  rcases a1 with r1 | ⟨⟩
+                  · refine Or.inl ⟨r1.val, r1.property, ?_⟩
                     simp only [lam, dite_eq_left r1.property, abs_div, abs_of_pos hLmax_pos]
-                    rw [← hr1_eq, div_self (ne_of_gt hLmax_pos)]
-                  have hlam_le : ∀ r ∈ S, |lam r| ≤ 1 := fun r hr => by
-                    simp only [lam, dite_eq_left hr, abs_div, abs_of_pos hLmax_pos]
-                    rw [div_le_one hLmax_pos]
-                    exact Finset.le_sup' (fun r' : {r // r ∈ S} => |coeff (Sum.inl r')|)
-                      (Finset.mem_univ ⟨r, hr⟩)
-                  have hgrad0 : ∀ j : Fin n,
-                      (∑ r ∈ S, lam r * eval x0 (pderiv j (hPoly r (s r)))) +
-                        2 * μ * x0 j = 0 := by
-                    intro j
-                    have hj := hlin j
-                    dsimp only [ιv] at hj
-                    rw [Fintype.sum_sum_type] at hj
-                    have hunit : (∑ a₂ : Unit, coeff (Sum.inr a₂) * w (Sum.inr a₂) j) =
-                        coeff (Sum.inr ()) * w (Sum.inr ()) j :=
-                      Fintype.sum_unique fun a₂ : Unit => coeff (Sum.inr a₂) * w (Sum.inr a₂) j
-                    rw [hunit] at hj
-                    rw [← Finset.sum_coe_sort S]
-                    have hd (r : {r // r ∈ S}) : lam r.val = coeff (Sum.inl r) / Lmax :=
-                      dite_eq_left r.property
-                    have heq : (∑ r : {r // r ∈ S}, lam r.val *
-                          eval x0 (pderiv j (hPoly r.val (s r.val)))) + 2 * μ * x0 j =
-                        ((∑ r : {r // r ∈ S}, coeff (Sum.inl r) * w (Sum.inl r) j) +
-                          coeff (Sum.inr ()) * w (Sum.inr ()) j) * Lmax⁻¹ := by
-                      sum_ring [hd, μ, w, div_eq_mul_inv]
-                    rw [heq, hj, zero_mul]
-                  have hμ_le : |μ| ≤ Mμ := by
-                    have hj_ex : ∃ j0 : Fin n, R / (n : ℝ) ≤ x0 j0 ^ 2 := by
-                      by_contra hnone
-                      push Not at hnone
-                      have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-                      have hne_n : (Finset.univ : Finset (Fin n)).Nonempty :=
-                        Finset.univ_nonempty_iff.mpr
-                          (Fintype.card_pos_iff.mp (by rw [Fintype.card_fin]; omega))
-                      have hlt := Finset.sum_lt_sum_of_nonempty hne_n fun j _ => hnone j
-                      have hsumR : (∑ _j : Fin n, R / (n : ℝ)) = R := by
-                        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-                          nsmul_eq_mul]
-                        field_simp
-                      linarith
-                    obtain ⟨j0, hj0⟩ := hj_ex
-                    have hxj0_ge : Real.sqrt (R / (n : ℝ)) ≤ |x0 j0| := by
-                      rw [← Real.sqrt_sq_eq_abs]; exact Real.sqrt_le_sqrt hj0
-                    have h2μ : 2 * |μ| * |x0 j0| =
-                        |∑ r ∈ S, lam r * eval x0 (pderiv j0 (hPoly r (s r)))| := by
-                      have hg := hgrad0 j0
-                      have heq : 2 * μ * x0 j0 =
-                          -(∑ r ∈ S, lam r * eval x0 (pderiv j0 (hPoly r (s r)))) := by linarith
-                      have habs := congrArg abs heq
-                      rw [abs_neg, abs_mul, abs_mul, abs_of_pos two_pos] at habs
-                      exact habs
-                    have hsum_le : |∑ r ∈ S, lam r * eval x0 (pderiv j0 (hPoly r (s r)))| ≤
-                        (n : ℝ) * Gtot := by
-                      calc |∑ r ∈ S, lam r * eval x0 (pderiv j0 (hPoly r (s r)))|
-                          ≤ ∑ r ∈ S, |lam r * eval x0 (pderiv j0 (hPoly r (s r)))| :=
-                            Finset.abs_sum_le_sum_abs _ _
-                        _ ≤ ∑ _r ∈ S, Gtot := Finset.sum_le_sum fun r hr => by
-                            rw [abs_mul]
-                            calc |lam r| * |eval x0 (pderiv j0 (hPoly r (s r)))|
-                                ≤ 1 * Gtot :=
-                                  mul_le_mul (hlam_le r hr) (hGrad_bound r (s r) j0 x0 hx0_X)
-                                    (abs_nonneg _) zero_le_one
-                              _ = Gtot := one_mul _
-                        _ = (#S : ℝ) * Gtot := by simp
-                        _ ≤ (n : ℝ) * Gtot :=
-                            mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hSn) hGtot0
-                    have hsq_pos : 0 < 2 * Real.sqrt (R / (n : ℝ)) := by
-                      have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-                      have : 0 < R / (n : ℝ) := div_pos (by linarith) hn_pos
-                      linarith [Real.sqrt_pos.mpr this]
-                    have hmul : |μ| * (2 * Real.sqrt (R / (n : ℝ))) ≤ (n : ℝ) * Gtot := by
-                      calc |μ| * (2 * Real.sqrt (R / (n : ℝ)))
-                          = 2 * |μ| * Real.sqrt (R / (n : ℝ)) := by ring
-                        _ ≤ 2 * |μ| * |x0 j0| :=
-                            mul_le_mul_of_nonneg_left hxj0_ge (by positivity)
-                        _ ≤ (n : ℝ) * Gtot := h2μ ▸ hsum_le
-                    exact ((le_div_iff₀ hsq_pos).mpr hmul).trans hMμ
-                  exact hnot_Cbdry ⟨hx0_X, hbdry, lam, μ, hμ_le, ⟨r1.val, r1.property, hlam_r1⟩,
-                    hlam_le, fun r hr => dite_eq_right hr, hgrad0⟩
+                    rw [← ha1_eq, div_self (ne_of_gt hLmax_pos)]
+                  · refine Or.inr ?_
+                    simp only [μ, abs_div, abs_of_pos hLmax_pos]
+                    rw [← ha1_eq, div_self (ne_of_gt hLmax_pos)]
+                have hgrad0 : ∀ j : Fin n,
+                    (∑ r ∈ S, lam r * eval x0 (pderiv j (hPoly r (s r)))) +
+                      2 * μ * x0 j = 0 := by
+                  intro j
+                  have hj := hlin j
+                  dsimp only [ιv] at hj
+                  rw [Fintype.sum_sum_type] at hj
+                  have hunit : (∑ a₂ : Unit, coeff (Sum.inr a₂) * w (Sum.inr a₂) j) =
+                      coeff (Sum.inr ()) * w (Sum.inr ()) j :=
+                    Fintype.sum_unique fun a₂ : Unit => coeff (Sum.inr a₂) * w (Sum.inr a₂) j
+                  rw [hunit] at hj
+                  rw [← Finset.sum_coe_sort S]
+                  have hd (r : {r // r ∈ S}) : lam r.val = coeff (Sum.inl r) / Lmax :=
+                    dite_eq_left r.property
+                  have heq : (∑ r : {r // r ∈ S}, lam r.val *
+                        eval x0 (pderiv j (hPoly r.val (s r.val)))) + 2 * μ * x0 j =
+                      ((∑ r : {r // r ∈ S}, coeff (Sum.inl r) * w (Sum.inl r) j) +
+                        coeff (Sum.inr ()) * w (Sum.inr ()) j) * Lmax⁻¹ := by
+                    sum_ring [hd, μ, w, div_eq_mul_inv]
+                  rw [heq, hj, zero_mul]
+                exact hnot_Cbdry ⟨hx0_X, hbdry, lam, μ, hor1, hlam_le, hμ_le,
+                  fun r hr => dite_eq_right hr, hgrad0⟩
               obtain ⟨v, hv⟩ := exists_dot_eq_of_linearIndependent w hli rhs
               exact ⟨v, fun r hr => hv (Sum.inl ⟨r, hr⟩), fun _ => hv (Sum.inr ())⟩
             · let w : {r // r ∈ S} → Fin n → ℝ := fun r j =>
@@ -3938,43 +2550,48 @@ private lemma compBound_tube_base {n m d : ℕ} (hn : 1 ≤ n)
       simp [hFe]
 
 private lemma compBound_warren_pascal {n m d : ℕ}
-    (Ptilde : Fin m → MvPolynomial (Fin n) ℝ)
-    (ε : Fin m → ℝ) {R τ : ℝ} (hτ_pos : 0 < τ) (hτε : ∀ i, τ < ε i)
+    (P : Fin m → MvPolynomial (Fin n) ℝ)
+    (εp εm : Fin m → ℝ) {R τ : ℝ} (hτ_pos : 0 < τ)
+    (hτεp : ∀ i, τ < εp i) (hτεm : ∀ i, τ < εm i)
     (hbase : ∀ (S : Finset (Fin m)) (s : Fin m → Bool),
       let BX : Set (Fin n → ℝ) := {x | ∑ j : Fin n, x j ^ 2 ≤ R}
       let β : ℕ → ℕ := fun k =>
         if k = 0 then 1 else if k ≤ n then 2 * (2 * max d 2 + 1) ^ n else 0
-      CompBound ({x : BX | ∀ r ∈ S, |eval x.val (C (boolSgn (s r)) * Ptilde r - C (ε r))| < τ})
+      CompBound ({x : BX | ∀ r ∈ S,
+          |eval x.val (if s r then P r - C (εp r) else -P r - C (εm r))| < τ})
         (β #S)) :
     let BX : Set (Fin n → ℝ) := {x | ∑ j : Fin n, x j ^ 2 ≤ R}
-    CompBound ({x : BX | ∀ i : Fin m, ε i - τ < |eval x.val (Ptilde i)|})
+    CompBound ({x : BX | ∀ i : Fin m,
+        εp i - τ < eval x.val (P i) ∨ eval x.val (P i) < -(εm i - τ)})
       (1 + 2 * (2 * max d 2 + 1) ^ n * ∑ k ∈ Icc 1 (min n m), 2 ^ k * m.choose k) := by
   classical
   intro BX
   have : LocallyConnectedSpace BX := locallyConnectedSpace_closedBall_sq R
   let hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ := fun r b =>
-    C (boolSgn b) * Ptilde r - C (ε r)
+    if b then P r - C (εp r) else -P r - C (εm r)
   let β : ℕ → ℕ := fun k =>
     if k = 0 then 1 else if k ≤ n then 2 * (2 * max d 2 + 1) ^ n else 0
   let U : ℕ → Finset (Fin m) → (Fin m → Bool) → Set BX := fun ℓ S s =>
     {x : BX | (∀ r ∈ S, |eval x.val (hPoly r (s r))| < τ) ∧
-      ∀ i : Fin m, i.val < ℓ → ε i - τ < |eval x.val (Ptilde i)|}
+      ∀ i : Fin m, i.val < ℓ → εp i - τ < eval x.val (P i) ∨ eval x.val (P i) < -(εm i - τ)}
   have hU_open : ∀ ℓ S s, IsOpen (U ℓ S s) := by
     intro ℓ S s
     have h1 : IsOpen {x : BX | ∀ r ∈ S, |eval x.val (hPoly r (s r))| < τ} := by
-      have : {x : BX | ∀ r ∈ S, |eval x.val (hPoly r (s r))| < τ} =
-          ⋂ r ∈ S, {x : BX | |eval x.val (hPoly r (s r))| < τ} := by ext x; simp
-      rw [this]
+      rw [show {x : BX | ∀ r ∈ S, |eval x.val (hPoly r (s r))| < τ} =
+          ⋂ r ∈ S, {x : BX | |eval x.val (hPoly r (s r))| < τ} by ext x; simp]
       exact isOpen_biInter_finset fun r _ =>
         isOpen_lt ((continuous_eval (hPoly r (s r))).comp continuous_subtypeVal).abs
           continuous_const
-    have h2 : IsOpen {x : BX | ∀ i : Fin m, i.val < ℓ → ε i - τ < |eval x.val (Ptilde i)|} := by
-      have : {x : BX | ∀ i : Fin m, i.val < ℓ → ε i - τ < |eval x.val (Ptilde i)|} =
+    have h2 : IsOpen {x : BX | ∀ i : Fin m, i.val < ℓ →
+        εp i - τ < eval x.val (P i) ∨ eval x.val (P i) < -(εm i - τ)} := by
+      rw [show {x : BX | ∀ i : Fin m, i.val < ℓ →
+            εp i - τ < eval x.val (P i) ∨ eval x.val (P i) < -(εm i - τ)} =
           ⋂ i ∈ (Finset.univ.filter fun i : Fin m => i.val < ℓ),
-            {x : BX | ε i - τ < |eval x.val (Ptilde i)|} := by ext x; simp
-      rw [this]
+            ({x : BX | εp i - τ < eval x.val (P i)} ∪
+              {x : BX | eval x.val (P i) < -(εm i - τ)}) by ext x; simp]
       exact isOpen_biInter_finset fun i _ =>
-        isOpen_lt continuous_const ((continuous_eval (Ptilde i)).comp continuous_subtypeVal).abs
+        (isOpen_lt continuous_const ((continuous_eval (P i)).comp continuous_subtypeVal)).union
+          (isOpen_lt ((continuous_eval (P i)).comp continuous_subtypeVal) continuous_const)
     exact h1.inter h2
   have hU_bound : ∀ ℓ : ℕ, ℓ ≤ m → ∀ (S : Finset (Fin m)), (∀ i ∈ S, ℓ ≤ i.val) →
       ∀ s : Fin m → Bool,
@@ -4001,51 +2618,32 @@ private lemma compBound_warren_pascal {n m d : ℕ}
       have hSins_card : #(insert i0 S) = #S + 1 := Finset.card_insert_of_notMem hi0_not
       let sp : Fin m → Bool := Function.update s i0 true
       let sm : Fin m → Bool := Function.update s i0 false
-      have hcp_eq : {x ∈ U ℓ S s | |eval x.val (Ptilde i0) - ε i0| < τ} =
+      have hins_eq (b : Bool) :
+          {x ∈ U ℓ S s | |eval x.val (hPoly i0 b)| < τ} =
+            U ℓ (insert i0 S) (Function.update s i0 b) := by
+        ext x
+        simp only [U, Set.mem_ofPred_eq]
+        constructor
+        · rintro ⟨⟨hxS, hxlt⟩, hxi0⟩
+          refine ⟨fun r hr => ?_, hxlt⟩
+          rcases Finset.mem_insert.mp hr with rfl | hrS
+          · simpa only [Function.update_self] using hxi0
+          · rw [Function.update_of_ne (by rintro rfl; exact hi0_not hrS)]
+            exact hxS r hrS
+        · rintro ⟨hxins, hxlt⟩
+          refine ⟨⟨fun r hr => ?_, hxlt⟩, ?_⟩
+          · have := hxins r (Finset.mem_insert_of_mem hr)
+            rwa [Function.update_of_ne (by rintro rfl; exact hi0_not hr)] at this
+          · simpa only [Function.update_self] using hxins i0 (Finset.mem_insert_self i0 S)
+      have hcp_eq : {x ∈ U ℓ S s | |eval x.val (P i0) - εp i0| < τ} =
           U ℓ (insert i0 S) sp := by
-        ext x
-        simp only [U, Set.mem_ofPred_eq]
-        constructor
-        · rintro ⟨⟨hxS, hxlt⟩, hxi0⟩
-          refine ⟨fun r hr => ?_, hxlt⟩
-          rcases Finset.mem_insert.mp hr with rfl | hrS
-          · have hsp : sp i0 = true := Function.update_self i0 true s
-            simpa [hPoly, hsp, boolSgn] using hxi0
-          · have hne : r ≠ i0 := fun h => hi0_not (h ▸ hrS)
-            have hsp : sp r = s r := Function.update_of_ne hne true s
-            rw [hsp]; exact hxS r hrS
-        · rintro ⟨hxins, hxlt⟩
-          refine ⟨⟨fun r hr => ?_, hxlt⟩, ?_⟩
-          · have hne : r ≠ i0 := fun h => hi0_not (h ▸ hr)
-            have hsp : sp r = s r := Function.update_of_ne hne true s
-            have := hxins r (Finset.mem_insert_of_mem hr)
-            rwa [hsp] at this
-          · have hsp : sp i0 = true := Function.update_self i0 true s
-            have := hxins i0 (Finset.mem_insert_self i0 S)
-            simpa [hPoly, hsp, boolSgn] using this
-      have hcm_eq : {x ∈ U ℓ S s | |-eval x.val (Ptilde i0) - ε i0| < τ} =
+        simpa [hPoly, sp] using hins_eq true
+      have hcm_eq : {x ∈ U ℓ S s | |-eval x.val (P i0) - εm i0| < τ} =
           U ℓ (insert i0 S) sm := by
-        ext x
-        simp only [U, Set.mem_ofPred_eq]
-        constructor
-        · rintro ⟨⟨hxS, hxlt⟩, hxi0⟩
-          refine ⟨fun r hr => ?_, hxlt⟩
-          rcases Finset.mem_insert.mp hr with rfl | hrS
-          · have hsm : sm i0 = false := Function.update_self i0 false s
-            simpa [hPoly, hsm, boolSgn] using hxi0
-          · have hne : r ≠ i0 := fun h => hi0_not (h ▸ hrS)
-            have hsm : sm r = s r := Function.update_of_ne hne false s
-            rw [hsm]; exact hxS r hrS
-        · rintro ⟨hxins, hxlt⟩
-          refine ⟨⟨fun r hr => ?_, hxlt⟩, ?_⟩
-          · have hne : r ≠ i0 := fun h => hi0_not (h ▸ hr)
-            have hsm : sm r = s r := Function.update_of_ne hne false s
-            have := hxins r (Finset.mem_insert_of_mem hr)
-            rwa [hsm] at this
-          · have hsm : sm i0 = false := Function.update_self i0 false s
-            have := hxins i0 (Finset.mem_insert_self i0 S)
-            simpa [hPoly, hsm, boolSgn] using this
-      have hnext_eq : {x ∈ U ℓ S s | ε i0 - τ < |eval x.val (Ptilde i0)|} = U (ℓ + 1) S s := by
+        simpa [hPoly, sm] using hins_eq false
+      have hnext_eq : {x ∈ U ℓ S s |
+            εp i0 - τ < eval x.val (P i0) ∨ eval x.val (P i0) < -(εm i0 - τ)} =
+          U (ℓ + 1) S s := by
         ext x
         simp only [U, Set.mem_ofPred_eq]
         constructor
@@ -4059,7 +2657,7 @@ private lemma compBound_warren_pascal {n m d : ℕ}
           exact ⟨⟨hxS, fun i hi => hxlt i (Nat.lt_succ_of_lt hi)⟩,
             hxlt i0 (by simp [i0])⟩
       have hstep := doubleTube_compBound (hU_open ℓ S s)
-        ((continuous_eval (Ptilde i0)).comp continuous_subtypeVal) hτ_pos (hτε i0)
+        ((continuous_eval (P i0)).comp continuous_subtypeVal) hτ_pos (hτεp i0) (hτεm i0)
         (ih (Nat.le_of_succ_le hℓm) S hSge' s)
         (hcp_eq.symm ▸ (hSins_card ▸ ih (Nat.le_of_succ_le hℓm) (insert i0 S) hSins_ge sp))
         (hcm_eq.symm ▸ (hSins_card ▸ ih (Nat.le_of_succ_le hℓm) (insert i0 S) hSins_ge sm))
@@ -4075,7 +2673,7 @@ private lemma compBound_warren_pascal {n m d : ℕ}
       exact hsum_eq ▸ hstep
   have hraw := hU_bound m le_rfl ∅ (fun _ h => absurd h (Finset.notMem_empty _)) (fun _ => true)
   have hU_eq : U m ∅ (fun _ => true) =
-      {x : BX | ∀ i : Fin m, ε i - τ < |eval x.val (Ptilde i)|} := by
+      {x : BX | ∀ i : Fin m, εp i - τ < eval x.val (P i) ∨ eval x.val (P i) < -(εm i - τ)} := by
     ext x
     simp only [U, Set.mem_ofPred_eq]
     exact ⟨fun ⟨_, h2⟩ i => h2 i i.isLt, fun h => ⟨fun _ hr => absurd hr (Finset.notMem_empty _),
@@ -4109,9 +2707,11 @@ private lemma compBound_warren_pascal {n m d : ℕ}
     refine Finset.sum_congr rfl fun k _ => by ring
   simpa only [hU_eq, Finset.card_empty, hsum_eq] using hraw
 
-/-- **4. Elementary zero-log Warren real polynomial strict sign-pattern theorem**
-(*Trans. AMS* 1968), exact truncated binomial form for all `n, m, d ≥ 1`. -/
-theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ} (hn : 1 ≤ n) (hm : 1 ≤ m) (hd₁ : 1 ≤ d)
+/-- **4. Zero-log Warren real polynomial strict sign-pattern theorem**
+(*Trans. AMS* 1968), exact truncated binomial form for all `n, m, d ≥ 1`, proved via regular
+constant shifts (`MvPolynomial.exists_regular_shift`), double-tube Mayer–Vietoris induction, and
+`card_components_mvPolyZero_le`. -/
+theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ} (_hn : 1 ≤ n) (hm : 1 ≤ m) (_hd₁ : 1 ≤ d)
     (P : Fin m → MvPolynomial (Fin n) ℝ) (hd : ∀ i, (P i).totalDegree ≤ d)
     (𝒮 : Finset (Fin m → Bool))
     (h𝒮 : ∀ σ ∈ 𝒮, ∃ x : Fin n → ℝ, ∀ i : Fin m,
@@ -4135,7 +2735,7 @@ theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ} (hn : 1 ≤ n) (hm : 1 �
     · rw [Finset.lt_inf'_iff]; rintro ⟨σ, i⟩ _; exact abs_pos.mpr (haWit σ i).1
     · exact Finset.inf'_le fAbs (Finset.mem_univ (σ, i))
   obtain ⟨δ, hδ_pos, hδ_le⟩ := hδ_ex
-  have hR_ex : ∃ R : ℝ, 1 ≤ R ∧ ∀ σ : {σ // σ ∈ 𝒮}, ∑ j : Fin n, aWit σ j ^ 2 < R := by
+  have hR₀_ex : ∃ R₀ : ℝ, 1 ≤ R₀ ∧ ∀ σ : {σ // σ ∈ 𝒮}, ∑ j : Fin n, aWit σ j ^ 2 < R₀ := by
     refine ⟨1 + ∑ σ : {σ // σ ∈ 𝒮}, ∑ j : Fin n, aWit σ j ^ 2, ?_, fun σ => ?_⟩
     · have : 0 ≤ ∑ σ : {σ // σ ∈ 𝒮}, ∑ j : Fin n, aWit σ j ^ 2 :=
         Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
@@ -4144,208 +2744,192 @@ theorem card_strictSignPatterns_mvPoly_le {n m d : ℕ} (hn : 1 ≤ n) (hm : 1 �
         Finset.single_le_sum (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
           (Finset.mem_univ σ)
       linarith
-  obtain ⟨R, hR_ge_one, haWit_R⟩ := hR_ex
-  have hsqrtR_pos : 0 < Real.sqrt R := Real.sqrt_pos.mpr (by linarith)
-  have hηA_ex : ∃ ηA : ℝ, 0 < ηA ∧ (n : ℝ) * ((ηA / 2) * Real.sqrt R) = δ / 16 := by
-    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
-    refine ⟨δ / (8 * (n : ℝ) * Real.sqrt R), by positivity, ?_⟩
-    have hn_ne : (n : ℝ) ≠ 0 := ne_of_gt hn_pos
-    have hsr_ne : Real.sqrt R ≠ 0 := ne_of_gt hsqrtR_pos
-    field_simp; ring
-  obtain ⟨ηA, hηA_pos, hηA_eq⟩ := hηA_ex
-  have hGmax_ex : ∃ Gmax : ℝ, 0 ≤ Gmax ∧
-      ∀ i j, ∀ x : Fin n → ℝ, (∀ k, |x k| ≤ Real.sqrt R) →
-        |eval x (pderiv j (P i))| ≤ Gmax := by
-    let Qbox : Set (Fin n → ℝ) :=
-      Set.pi Set.univ fun _ : Fin n => Set.Icc (-Real.sqrt R) (Real.sqrt R)
-    have hQbox_comp : IsCompact Qbox := isCompact_univ_pi fun _ => isCompact_Icc
-    have hQbox_ne : Qbox.Nonempty := ⟨fun _ => 0, fun _ _ =>
-      ⟨by linarith [Real.sqrt_nonneg R], Real.sqrt_nonneg R⟩⟩
-    have hij_bound : ∀ ij : Fin m × Fin n, ∃ M : ℝ, 0 ≤ M ∧
-        ∀ x ∈ Qbox, |eval x (pderiv ij.2 (P ij.1))| ≤ M := by
-      intro ⟨i, j⟩
-      obtain ⟨x₀, hx₀, hmax⟩ := hQbox_comp.exists_isMaxOn hQbox_ne
-        (continuous_eval (pderiv j (P i))).abs.continuousOn
-      exact ⟨|eval x₀ (pderiv j (P i))|, abs_nonneg _, fun x hx => hmax hx⟩
-    refine ⟨∑ ij : Fin m × Fin n, (hij_bound ij).choose,
-      Finset.sum_nonneg fun ij _ => (hij_bound ij).choose_spec.1, fun i j x hx => ?_⟩
-    have hxQ : x ∈ Qbox := fun k _ => abs_le.mp (hx k)
-    have h1 := (hij_bound (i, j)).choose_spec.2 x hxQ
-    have h2 : (hij_bound (i, j)).choose ≤ ∑ ij : Fin m × Fin n, (hij_bound ij).choose :=
-      Finset.single_le_sum (fun ij _ => (hij_bound ij).choose_spec.1) (Finset.mem_univ (i, j))
-    linarith
-  obtain ⟨Gmax, hGmax0, hGmax⟩ := hGmax_ex
-  obtain ⟨α, ε, hα_b, hε_b, hT1, hT2, hT3⟩ :=
-    exists_good_perturbation hn hm P hR_ge_one hδ_pos hηA_pos hGmax0
-  set Mμ : ℝ := (n : ℝ) * (Gmax + ηA) / (2 * Real.sqrt (R / (n : ℝ)))
-  let Ptilde : Fin m → MvPolynomial (Fin n) ℝ := fun i =>
-    P i + ∑ j : Fin n, C (α (i, j)) * X j
-  have hPtilde_deg : ∀ i : Fin m, (Ptilde i).totalDegree ≤ d := by
-    intro i
-    refine (totalDegree_add _ _).trans (max_le (hd i) ?_)
-    refine totalDegree_finsetSum_le fun j _ => ?_
-    calc (C (α (i, j)) * (X j : MvPolynomial (Fin n) ℝ)).totalDegree
-        ≤ (C (α (i, j))).totalDegree + (X j : MvPolynomial (Fin n) ℝ).totalDegree :=
-          totalDegree_mul _ _
-      _ ≤ 0 + 1 := by simp [totalDegree_X]
-      _ ≤ d := by omega
+  obtain ⟨R₀, hR₀_ge_one, haWit_R₀⟩ := hR₀_ex
+  let ι := (Fin m × Bool) ⊕ Unit
+  let e : ι ≃ Fin (2 * m + 1) := Fintype.equivFinOfCardEq (by simp [ι]; ring)
+  let Q : Fin (2 * m + 1) → MvPolynomial (Fin n) ℝ := fun k =>
+    match e.symm k with
+    | .inl (r, true) => P r
+    | .inl (r, false) => -P r
+    | .inr () => ∑ j : Fin n, X j ^ 2
+  let aBox : Fin (2 * m + 1) → ℝ := fun k => match e.symm k with | .inl _ => δ / 4 | .inr () => R₀
+  let bBox : Fin (2 * m + 1) → ℝ := fun k =>
+    match e.symm k with | .inl _ => 3 * δ / 8 | .inr () => R₀ + 1
+  obtain ⟨shift, hshift_box, hreg⟩ := exists_regular_shift Q aBox bBox fun k => by
+    dsimp only [aBox, bBox]; cases e.symm k <;> linarith
+  let εp : Fin m → ℝ := fun r => shift (e (.inl (r, true)))
+  let εm : Fin m → ℝ := fun r => shift (e (.inl (r, false)))
+  let R : ℝ := shift (e (.inr ()))
+  have hεp_box : ∀ r : Fin m, δ / 4 < εp r ∧ εp r < 3 * δ / 8 := fun r => by
+    simpa only [εp, aBox, bBox, Equiv.symm_apply_apply] using hshift_box (e (.inl (r, true)))
+  have hεm_box : ∀ r : Fin m, δ / 4 < εm r ∧ εm r < 3 * δ / 8 := fun r => by
+    simpa only [εm, aBox, bBox, Equiv.symm_apply_apply] using hshift_box (e (.inl (r, false)))
+  have hR_box : R₀ < R ∧ R < R₀ + 1 := by
+    simpa only [R, aBox, bBox, Equiv.symm_apply_apply] using hshift_box (e (.inr ()))
+  have hR_ge_one : 1 ≤ R := by linarith [hR₀_ge_one, hR_box.1]
+  have haWit_R : ∀ σ : {σ // σ ∈ 𝒮}, ∑ j : Fin n, aWit σ j ^ 2 < R := fun σ =>
+    lt_trans (haWit_R₀ σ) hR_box.1
+  let Qshift : Fin (2 * m + 1) → MvPolynomial (Fin n) ℝ := fun k => Q k - C (shift k)
   let hPoly : Fin m → Bool → MvPolynomial (Fin n) ℝ := fun r b =>
-    C (boolSgn b) * Ptilde r - C (ε r)
+    if b then P r - C (εp r) else -P r - C (εm r)
+  have hQshift_inl : ∀ r b, Qshift (e (.inl (r, b))) = hPoly r b := fun r b => by
+    cases b <;> simp [Qshift, Q, hPoly, εp, εm]
+  have hQshift_inr : Qshift (e (.inr ())) = (∑ j : Fin n, X j ^ 2) - C R := by
+    simp [Qshift, Q, R]
+  have hpderiv_sph : ∀ j x, eval x (pderiv j (Qshift (e (.inr ())))) = 2 * x j := fun j x => by
+    rw [hQshift_inr, map_sub, pderiv_C, sub_zero]
+    have hpd := pderiv_sum_pow_even (n := n) 1 j
+    simp only [Nat.cast_one, mul_one, show 2 - 1 = 1 from rfl, pow_one] at hpd
+    rw [hpd, map_mul, eval_C, eval_X]
   have hhPoly_deg : ∀ r b, (hPoly r b).totalDegree ≤ d := fun r b => by
-    refine (totalDegree_sub _ _).trans (max_le ?_ (by simp))
-    exact (totalDegree_mul _ _).trans (by simp [hPtilde_deg r])
-  have heval_hPoly : ∀ r b x, eval x (hPoly r b) =
-      boolSgn b * (eval x (P r) + ∑ j : Fin n, α (r, j) * x j) - ε r := fun r b x => by
-    simp [hPoly, Ptilde, map_sub, map_mul, map_add, map_sum, eval_C, eval_X]
-  have hpderiv_hPoly : ∀ r b j x, eval x (pderiv j (hPoly r b)) =
-      boolSgn b * (eval x (pderiv j (P r)) + α (r, j)) := by
-    intro r b j x
-    have hpd : pderiv j (Ptilde r) = pderiv j (P r) + C (α (r, j)) := by
-      simp only [Ptilde, map_add, map_sum]
-      congr 1
-      refine (Finset.sum_eq_single j ?_ ?_).trans ?_
-      · intro k _ hkj; rw [pderiv_C_mul, pderiv_X_of_ne hkj, mul_zero]
-      · intro hj; exact absurd (Finset.mem_univ j) hj
-      · rw [pderiv_C_mul, pderiv_X_self, mul_one]
-    simp only [hPoly, map_sub, pderiv_C_mul, pderiv_C, sub_zero, hpd, map_mul, map_add, eval_C]
+    cases b
+    · exact (totalDegree_sub _ _).trans (max_le (by simpa using hd r) (by simp))
+    · exact (totalDegree_sub _ _).trans (max_le (hd r) (by simp))
   let BX : Set (Fin n → ℝ) := {x | ∑ j : Fin n, x j ^ 2 ≤ R}
-  have hx_abs_le : ∀ x : Fin n → ℝ, (∑ j : Fin n, x j ^ 2 ≤ R) → ∀ k : Fin n,
-      |x k| ≤ Real.sqrt R := by
-    intro x hx k
-    have hsq : x k ^ 2 ≤ R :=
-      (Finset.single_le_sum (fun j _ => sq_nonneg (x j)) (Finset.mem_univ k)).trans hx
-    rw [← Real.sqrt_sq_eq_abs]
-    exact Real.sqrt_le_sqrt hsq
-  have hT1' : ∀ (S : Finset (Fin m)), #S = n + 1 → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
+  let idxS (S : Finset (Fin m)) (s : Fin m → Bool) : Finset (Fin (2 * m + 1)) :=
+    S.image fun r => e (.inl (r, s r))
+  let wOf (lam : Fin m → ℝ) (μ : ℝ) (k : Fin (2 * m + 1)) : ℝ :=
+    match e.symm k with | .inl (r, _) => lam r | .inr () => μ
+  have hreg_ortho : ∀ (I : Finset (Fin (2 * m + 1))) (x : Fin n → ℝ) (w : Fin (2 * m + 1) → ℝ),
+      (∀ k ∈ I, eval x (Qshift k) = 0) →
+      (∀ j : Fin n, ∑ k ∈ I, w k * eval x (pderiv j (Qshift k)) = 0) →
+      ∀ k ∈ I, w k = 0 := by
+    intro I x w hzero hgrad
+    obtain ⟨v, hv⟩ := hreg I x hzero fun k => w k.val
+    have hsum : ∑ k ∈ I, w k ^ 2 = 0 := by
+      calc ∑ k ∈ I, w k ^ 2
+          = ∑ k ∈ I, w k * ∑ j : Fin n, eval x (pderiv j (Qshift k)) * v j :=
+            Finset.sum_congr rfl fun k hk => by
+              have hstep := congrFun hv ⟨k, hk⟩
+              rw [fderiv_tuple_apply (f := fun i : I => Qshift i.val)] at hstep
+              rw [hstep, sq]
+        _ = ∑ j : Fin n, (∑ k ∈ I, w k * eval x (pderiv j (Qshift k))) * v j := by
+            simp_rw [Finset.mul_sum, Finset.sum_mul, mul_assoc]
+            rw [Finset.sum_comm]
+        _ = 0 := Finset.sum_eq_zero fun j _ => by rw [hgrad j, zero_mul]
+    intro k hk
+    exact sq_eq_zero_iff.mp <| le_antisymm
+      ((Finset.single_le_sum (fun i _ => sq_nonneg (w i)) hk).trans_eq hsum) (sq_nonneg _)
+  have hT1 : ∀ (S : Finset (Fin m)), #S = n + 1 → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
       (∑ j : Fin n, x j ^ 2 ≤ R) → ∃ r ∈ S, eval x (hPoly r (s r)) ≠ 0 := by
-    intro S hS s x hx
-    obtain ⟨r, hr, hne⟩ := hT1 S hS s x (hx_abs_le x hx)
-    exact ⟨r, hr, by rwa [heval_hPoly]⟩
-  have hT2' : ∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
+    intro S hS s x _
+    by_contra hall
+    push Not at hall
+    have hzero : ∀ k ∈ idxS S s, eval x (Qshift k) = 0 := by
+      rintro _ hk
+      rcases Finset.mem_image.mp hk with ⟨r, hr, rfl⟩
+      rw [hQshift_inl]; exact hall r hr
+    have hle : Module.finrank ℝ (idxS S s → ℝ) ≤ Module.finrank ℝ (Fin n → ℝ) :=
+      LinearMap.finrank_le_finrank_of_surjective
+        (f := (fderiv ℝ (fun y : Fin n → ℝ => fun k : idxS S s => eval y (Qshift k)) x).toLinearMap)
+        (hreg (idxS S s) x hzero)
+    have hcard : #(idxS S s) = n + 1 := by
+      rw [Finset.card_image_of_injective S fun _ _ h =>
+        congrArg Prod.fst (Sum.inl.inj (e.injective h)), hS]
+    simp only [Module.finrank_pi, Fintype.card_coe, hcard, Fintype.card_fin] at hle
+    omega
+  have hT2 : ∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
       x ∈ critInt hPoly BX S s → ∃ r ∈ S, eval x (hPoly r (s r)) ≠ 0 := by
-    intro S hS1 hSn s x ⟨hxX, lam, hlam1, hlam_b, _, hgrad⟩
+    intro S _ _ s x ⟨_, lam, ⟨r0, hr0S, hr0⟩, _, _, hgrad⟩
     by_contra hall
     push Not at hall
-    have hzero : ∀ r ∈ S,
-        boolSgn (s r) * (eval x (P r) + ∑ j : Fin n, α (r, j) * x j) - ε r = 0 := fun r hr => by
-      rw [← heval_hPoly]; exact hall r hr
-    obtain ⟨j, hjne⟩ := hT2 S hS1 hSn s x lam (hx_abs_le x hxX) hlam1 hlam_b hzero
-    exact hjne (by simpa only [hpderiv_hPoly] using hgrad j)
-  have hT3' : ∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
-      x ∈ critBdry hPoly BX R Mμ S s → ∃ r ∈ S, eval x (hPoly r (s r)) ≠ 0 := by
-    intro S hS1 hSn s x ⟨hxX, hsq, lam, μ, hμ_b, hlam1, hlam_b, _, hgrad⟩
+    have hzero : ∀ k ∈ idxS S s, eval x (Qshift k) = 0 := by
+      rintro _ hk
+      rcases Finset.mem_image.mp hk with ⟨r, hr, rfl⟩
+      rw [hQshift_inl]; exact hall r hr
+    have hgradI : ∀ j : Fin n,
+        ∑ k ∈ idxS S s, wOf lam 0 k * eval x (pderiv j (Qshift k)) = 0 := fun j => by
+      rw [Finset.sum_image fun _ _ _ _ h => congrArg Prod.fst (Sum.inl.inj (e.injective h))]
+      simpa only [wOf, Equiv.symm_apply_apply, hQshift_inl] using hgrad j
+    have h0 := hreg_ortho (idxS S s) x (wOf lam 0) hzero hgradI
+      (e (.inl (r0, s r0))) (Finset.mem_image_of_mem _ hr0S)
+    simp only [wOf, Equiv.symm_apply_apply] at h0
+    rw [h0, abs_zero] at hr0
+    norm_num at hr0
+  have hT3 : ∀ (S : Finset (Fin m)), 1 ≤ #S → #S ≤ n → ∀ (s : Fin m → Bool) (x : Fin n → ℝ),
+      x ∈ critBdry hPoly BX R S s → ∃ r ∈ S, eval x (hPoly r (s r)) ≠ 0 := by
+    intro S _ _ s x ⟨_, hsq, lam, μ, hor1, _, _, _, hgrad⟩
     by_contra hall
     push Not at hall
-    have hzero : ∀ r ∈ S,
-        boolSgn (s r) * (eval x (P r) + ∑ j : Fin n, α (r, j) * x j) - ε r = 0 := fun r hr => by
-      rw [← heval_hPoly]; exact hall r hr
-    obtain ⟨j, hjne⟩ := hT3 S hS1 hSn s x lam μ (hx_abs_le x hxX) hsq hlam1 hlam_b hμ_b hzero
-    exact hjne (by simpa only [hpderiv_hPoly] using hgrad j)
-  obtain ⟨τ, hτ_pos, hτ_lt, hτ1, hτ23⟩ :=
-    exists_good_tube_width hPoly hR_ge_one hδ_pos hT1' hT2' hT3'
-  have hGrad_bound : ∀ r b j, ∀ x : Fin n → ℝ, (∑ k : Fin n, x k ^ 2 ≤ R) →
-      |eval x (pderiv j (hPoly r b))| ≤ Gmax + ηA := by
-    intro r b j x hx
-    rw [hpderiv_hPoly, abs_mul, abs_boolSgn, one_mul]
-    exact (abs_add_le _ _).trans
-      (add_le_add (hGmax r j x (hx_abs_le x hx)) (by linarith [hα_b r j]))
-  have hbase_all := fun S s =>
-    compBound_tube_base hn hPoly hhPoly_deg hR_ge_one (by linarith) hτ_pos le_rfl
-      hGrad_bound hτ1 hτ23 S s
-  have hUall_bound := compBound_warren_pascal (d := d) Ptilde ε (R := R) hτ_pos
-    (fun i => by linarith [(hε_b i).1]) hbase_all
-  let Uall : Set BX := {x : BX | ∀ i : Fin m, ε i - τ < |eval x.val (Ptilde i)|}
-  let aX : {σ // σ ∈ 𝒮} → BX := fun σ => ⟨aWit σ, le_of_lt (haWit_R σ)⟩
-  have haX_perturb : ∀ σ : {σ // σ ∈ 𝒮}, ∀ i : Fin m,
-      |∑ j : Fin n, α (i, j) * aWit σ j| ≤ δ / 16 := by
-    intro σ i
-    calc |∑ j : Fin n, α (i, j) * aWit σ j|
-        ≤ ∑ j : Fin n, |α (i, j) * aWit σ j| := Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _j : Fin n, (ηA / 2) * Real.sqrt R := Finset.sum_le_sum fun j _ => by
-          rw [abs_mul]
-          exact mul_le_mul (hα_b i j) (hx_abs_le (aWit σ) (le_of_lt (haWit_R σ)) j)
-            (abs_nonneg _) (by linarith)
-      _ = (n : ℝ) * ((ηA / 2) * Real.sqrt R) := by simp
-      _ = δ / 16 := hηA_eq
-  have haX_sign : ∀ σ : {σ // σ ∈ 𝒮}, ∀ i : Fin m,
-      (σ.val i = true → 0 < eval (aWit σ) (Ptilde i)) ∧
-      (σ.val i = false → eval (aWit σ) (Ptilde i) < 0) ∧
-      ε i - τ < |eval (aWit σ) (Ptilde i)| := by
-    intro σ i
-    have hP_eval : eval (aWit σ) (Ptilde i) =
-        eval (aWit σ) (P i) + ∑ j : Fin n, α (i, j) * aWit σ j := by
-      simp [Ptilde, map_add, map_sum, map_mul, eval_C, eval_X]
-    have hpert := abs_le.mp (haX_perturb σ i)
-    have hδi := hδ_le σ i
-    have hεi := (hε_b i).2
-    rw [hP_eval]
-    refine ⟨fun ht => ?_, fun hf => ?_, ?_⟩
-    · have hpos : 0 < eval (aWit σ) (P i) := (haWit σ i).2.mp ht
-      rw [abs_of_pos hpos] at hδi
-      linarith
-    · have hneg : eval (aWit σ) (P i) < 0 := by
-        rcases lt_or_gt_of_ne (haWit σ i).1 with h | h
-        · exact h
-        · exact absurd ((haWit σ i).2.mpr h) (by simp [hf])
-      rw [abs_of_neg hneg] at hδi
-      linarith
-    · have htri : |eval (aWit σ) (P i)| - |∑ j : Fin n, α (i, j) * aWit σ j| ≤
-          |eval (aWit σ) (P i) + ∑ j : Fin n, α (i, j) * aWit σ j| := by
-        have := abs_add_le (eval (aWit σ) (P i) + ∑ j : Fin n, α (i, j) * aWit σ j)
-          (-(∑ j : Fin n, α (i, j) * aWit σ j))
-        rw [add_neg_cancel_right, abs_neg] at this
+    have hsph_not : e (.inr ()) ∉ idxS S s := by simp [idxS]
+    have hzero : ∀ k ∈ insert (e (.inr ())) (idxS S s), eval x (Qshift k) = 0 := by
+      intro k hk
+      rcases Finset.mem_insert.mp hk with rfl | hkS
+      · simp only [hQshift_inr, map_sub, map_sum, map_pow, eval_X, eval_C]
         linarith
-      linarith [haX_perturb σ i]
+      · rcases Finset.mem_image.mp hkS with ⟨r, hr, rfl⟩
+        rw [hQshift_inl]; exact hall r hr
+    have hgradI : ∀ j : Fin n,
+        ∑ k ∈ insert (e (.inr ())) (idxS S s), wOf lam μ k * eval x (pderiv j (Qshift k)) = 0 :=
+      fun j => by
+        rw [Finset.sum_insert hsph_not,
+          Finset.sum_image fun _ _ _ _ h => congrArg Prod.fst (Sum.inl.inj (e.injective h)),
+          hpderiv_sph]
+        simp only [wOf, Equiv.symm_apply_apply, hQshift_inl]
+        linarith [hgrad j]
+    have h0 := hreg_ortho (insert (e (.inr ())) (idxS S s)) x (wOf lam μ) hzero hgradI
+    rcases hor1 with ⟨r0, hr0S, hr0⟩ | hμ1
+    · have hlr := h0 (e (.inl (r0, s r0)))
+        (Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ hr0S))
+      simp only [wOf, Equiv.symm_apply_apply] at hlr
+      rw [hlr, abs_zero] at hr0
+      norm_num at hr0
+    · have hμ0 := h0 (e (.inr ())) (Finset.mem_insert_self _ _)
+      simp only [wOf, Equiv.symm_apply_apply] at hμ0
+      rw [hμ0, abs_zero] at hμ1
+      norm_num at hμ1
+  obtain ⟨τ, hτ_pos, hτ_lt, hτ1, hτ23⟩ :=
+    exists_good_tube_width hPoly hR_ge_one hδ_pos hT1 hT2 hT3
+  have hbase_all := fun S s =>
+    compBound_tube_base hPoly hhPoly_deg hR_ge_one hτ_pos hτ1 hτ23 S s
+  have hUall_bound := compBound_warren_pascal (d := d) P εp εm (R := R) hτ_pos
+    (fun i => by linarith [(hεp_box i).1]) (fun i => by linarith [(hεm_box i).1]) hbase_all
+  let Uall : Set BX :=
+    {x : BX | ∀ i : Fin m, εp i - τ < eval x.val (P i) ∨ eval x.val (P i) < -(εm i - τ)}
+  let aX : {σ // σ ∈ 𝒮} → BX := fun σ => ⟨aWit σ, le_of_lt (haWit_R σ)⟩
+  have haX_sign : ∀ σ : {σ // σ ∈ 𝒮}, ∀ i : Fin m,
+      (σ.val i = true → 0 < eval (aWit σ) (P i)) ∧
+      (σ.val i = false → eval (aWit σ) (P i) < 0) ∧
+      (εp i - τ < eval (aWit σ) (P i) ∨ eval (aWit σ) (P i) < -(εm i - τ)) := by
+    intro σ i
+    have hδi := hδ_le σ i
+    have hεpi := (hεp_box i).2
+    have hεmi := (hεm_box i).2
+    refine ⟨fun ht => (haWit σ i).2.mp ht, fun hf => ?_, ?_⟩
+    · rcases lt_or_gt_of_ne (haWit σ i).1 with h | h
+      · exact h
+      · exact absurd ((haWit σ i).2.mpr h) (by simp [hf])
+    · rcases lt_or_gt_of_ne (haWit σ i).1 with hneg | hpos
+      · rw [abs_of_neg hneg] at hδi; exact Or.inr (by linarith)
+      · rw [abs_of_pos hpos] at hδi; exact Or.inl (by linarith)
   have haX_mem : ∀ σ : {σ // σ ∈ 𝒮}, aX σ ∈ Uall := fun σ i => (haX_sign σ i).2.2
   have haX_sep : ∀ σ₁ σ₂ : {σ // σ ∈ 𝒮}, σ₁ ≠ σ₂ →
       aX σ₂ ∉ connectedComponentIn Uall (aX σ₁) := by
     intro σ₁ σ₂ hne hconn
-    have hfun_ne : σ₁.val ≠ σ₂.val := fun h => hne (Subtype.ext h)
     have hi_ex : ∃ i : Fin m, σ₁.val i ≠ σ₂.val i := by
-      by_contra hall; push Not at hall; exact hfun_ne (funext hall)
+      by_contra hall; push Not at hall; exact hne (Subtype.ext (funext hall))
     obtain ⟨i, hi⟩ := hi_ex
-    let Opos : Set BX := {x : BX | 0 < eval x.val (Ptilde i)}
-    let Oneg : Set BX := {x : BX | eval x.val (Ptilde i) < 0}
+    let Opos : Set BX := {x : BX | 0 < eval x.val (P i)}
+    let Oneg : Set BX := {x : BX | eval x.val (P i) < 0}
     have hOpos_open : IsOpen Opos :=
-      isOpen_lt continuous_const ((continuous_eval (Ptilde i)).comp continuous_subtypeVal)
+      isOpen_lt continuous_const ((continuous_eval (P i)).comp continuous_subtypeVal)
     have hOneg_open : IsOpen Oneg :=
-      isOpen_lt ((continuous_eval (Ptilde i)).comp continuous_subtypeVal) continuous_const
+      isOpen_lt ((continuous_eval (P i)).comp continuous_subtypeVal) continuous_const
     have hcov : connectedComponentIn Uall (aX σ₁) ⊆ Opos ∪ Oneg := fun x hx => by
-      have hxU := connectedComponentIn_subset Uall (aX σ₁) hx
-      have hgt := hxU i
-      have hετ : 0 < ε i - τ := by linarith [(hε_b i).1]
-      have hne0 : eval x.val (Ptilde i) ≠ 0 := abs_pos.mp (lt_trans hετ hgt)
-      rcases lt_or_gt_of_ne hne0 with h | h
-      · exact Or.inr h
-      · exact Or.inl h
-    have hpc : IsPreconnected (connectedComponentIn Uall (aX σ₁)) :=
-      isPreconnected_connectedComponentIn
+      rcases connectedComponentIn_subset Uall (aX σ₁) hx i with hpos | hneg
+      · exact Or.inl (show 0 < eval x.val (P i) by linarith [(hεp_box i).1])
+      · exact Or.inr (show eval x.val (P i) < 0 by linarith [(hεm_box i).1])
     have h1_mem : aX σ₁ ∈ connectedComponentIn Uall (aX σ₁) := mem_connectedComponentIn (haX_mem σ₁)
-    cases hσ1 : σ₁.val i with
-    | true =>
-      have hσ2 : σ₂.val i = false := by
-        cases h : σ₂.val i
-        · rfl
-        · exact absurd (hσ1.trans h.symm) hi
-      have h1pos : aX σ₁ ∈ Opos := (haX_sign σ₁ i).1 hσ1
-      have h2neg : aX σ₂ ∈ Oneg := (haX_sign σ₂ i).2.1 hσ2
-      obtain ⟨z, _, hz1, hz2⟩ :=
-        hpc Opos Oneg hOpos_open hOneg_open hcov ⟨aX σ₁, h1_mem, h1pos⟩ ⟨aX σ₂, hconn, h2neg⟩
-      have hz1' : 0 < eval z.val (Ptilde i) := hz1
-      have hz2' : eval z.val (Ptilde i) < 0 := hz2
-      linarith
-    | false =>
-      have hσ2 : σ₂.val i = true := by
-        cases h : σ₂.val i
-        · exact absurd (hσ1.trans h.symm) hi
-        · rfl
-      have h1neg : aX σ₁ ∈ Oneg := (haX_sign σ₁ i).2.1 hσ1
-      have h2pos : aX σ₂ ∈ Opos := (haX_sign σ₂ i).1 hσ2
-      obtain ⟨z, _, hz1, hz2⟩ :=
-        hpc Opos Oneg hOpos_open hOneg_open hcov ⟨aX σ₂, hconn, h2pos⟩ ⟨aX σ₁, h1_mem, h1neg⟩
-      have hz1' : 0 < eval z.val (Ptilde i) := hz1
-      have hz2' : eval z.val (Ptilde i) < 0 := hz2
-      linarith
+    have hboth : (connectedComponentIn Uall (aX σ₁) ∩ Opos).Nonempty ∧
+        (connectedComponentIn Uall (aX σ₁) ∩ Oneg).Nonempty := by
+      cases h1 : σ₁.val i <;> cases h2 : σ₂.val i
+      · exact absurd (h1.trans h2.symm) hi
+      · exact ⟨⟨aX σ₂, hconn, (haX_sign σ₂ i).1 h2⟩, ⟨aX σ₁, h1_mem, (haX_sign σ₁ i).2.1 h1⟩⟩
+      · exact ⟨⟨aX σ₁, h1_mem, (haX_sign σ₁ i).1 h1⟩, ⟨aX σ₂, hconn, (haX_sign σ₂ i).2.1 h2⟩⟩
+      · exact absurd (h1.trans h2.symm) hi
+    obtain ⟨z, _, hz1, hz2⟩ := isPreconnected_connectedComponentIn Opos Oneg
+      hOpos_open hOneg_open hcov hboth.1 hboth.2
+    exact not_lt_of_gt (show 0 < eval z.val (P i) from hz1) hz2
   have haX_inj : Function.Injective aX := fun σ₁ σ₂ hEq => by
     by_contra hne
     exact haX_sep σ₁ σ₂ hne (hEq ▸ mem_connectedComponentIn (haX_mem σ₁))

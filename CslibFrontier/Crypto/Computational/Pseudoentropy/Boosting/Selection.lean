@@ -13,7 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Selection
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Computability.Probabilistic.Selection
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Empirical selection of a clipped-vote predictor
@@ -66,8 +66,7 @@ theorem isPPTOn_clippedTrial {α : Type} {input : α ↪ List Bool}
     (hnumerator : ComputableInPolyTime numerator input encUnary)
     (hsource : IsPPTOn input (encProd encBits encBool) source) :
     IsPPTOn input encBool (fun a => clippedTrial (precision a) (numerator a) (source a)) := by
-  unfold clippedTrial
-  ppt
+  realize_ppt [clippedTrial]
 
 attribute [program_certificate] isPPTOn_clippedTrial
 
@@ -103,8 +102,7 @@ theorem isPolyTime_predictionInverseTolerance {α : Type} {input : α ↪ List B
     {params : α → Parameters}
     (hparams : ComputableInPolyTime params input encoding) :
     ComputableInPolyTime (fun a => (params a).predictionInverseTolerance) input encUnary := by
-  unfold predictionInverseTolerance inverseRate denominator
-  fun_prop
+  realize_ppt [predictionInverseTolerance, inverseRate, denominator]
 
 /-- The slope grid is polynomial in the encoded parameter record. -/
 @[program_certificate]
@@ -112,8 +110,7 @@ theorem isPolyTime_predictionGridBound {α : Type} {input : α ↪ List Bool}
     {params : α → Parameters}
     (hparams : ComputableInPolyTime params input encoding) :
     ComputableInPolyTime (fun a => (params a).predictionGridBound) input encUnary := by
-  unfold predictionGridBound clock inverseRate denominator
-  fun_prop
+  realize_ppt [predictionGridBound, clock, inverseRate, denominator]
 
 theorem predictionInverseTolerance_pos (params : Parameters) :
     0 < params.predictionInverseTolerance := by

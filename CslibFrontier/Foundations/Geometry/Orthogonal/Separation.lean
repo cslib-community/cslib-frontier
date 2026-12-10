@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 
 /-!
 # Finite certificates for contacts of polygonal routes

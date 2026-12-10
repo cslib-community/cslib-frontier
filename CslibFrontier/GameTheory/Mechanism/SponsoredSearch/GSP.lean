@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Logic.Embedding.Set
@@ -176,8 +177,7 @@ private theorem le_gspPerClickPrice_update_of_forall_ne [Fintype ι] [DecidableE
     (mt Finset.mem_map.mp fun ⟨r, hr, hrx⟩ => hnot r (Finset.mem_Iic.mp hr) hrx)
     (by rw [Finset.card_map, Fin.card_Iic]) fun y hy => by
       obtain ⟨r, hr, rfl⟩ := Finset.mem_map.mp hy
-      rw [Function.update_of_ne (hnot r (Finset.mem_Iic.mp hr))]
-      exact hσ.antitone (Finset.mem_Iic.mp hr)
+      update_simp [hnot r (Finset.mem_Iic.mp hr)] using hσ.antitone (Finset.mem_Iic.mp hr)
 
 /-- **Moving down does not lower the price**: if bidder `x = σ t` of the GSP outcome `σ` of
 nonnegative bids `b` deviates to a bid `z ≥ 0` and lands in slot `s ≥ t` of a GSP outcome `σ'`,
@@ -196,8 +196,7 @@ private theorem gspPerClickPrice_le_update_of_le [Fintype ι] [DecidableEq ι] {
         (by rw [Finset.card_erase_of_mem hxmem, Finset.card_map, Fin.card_Iic]; dsimp [s1]; omega)
         fun y hy => by
           obtain ⟨r, hr, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy)
-          rw [Function.update_of_ne (Finset.ne_of_mem_erase hy)]
-          exact hσ.antitone (Finset.mem_Iic.mp hr)
+          update_simp [Finset.ne_of_mem_erase hy] using hσ.antitone (Finset.mem_Iic.mp hr)
   rw [show gspPerClickPrice b σ s = maxUnassignedValue b σ by
     simp only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte], maxUnassignedValue]
   by_cases hne : (Finset.univ \ Finset.univ.map σ).Nonempty
@@ -213,8 +212,7 @@ private theorem gspPerClickPrice_le_update_of_le [Fintype ι] [DecidableEq ι] {
     · rcases Finset.mem_insert.mp hy with rfl | hy'
       · rw [Function.update_of_ne hjx]
       · obtain ⟨r, -, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy')
-        rw [Function.update_of_ne (Finset.ne_of_mem_erase hy')]
-        exact hσ.unassigned_le r jstar hjrange
+        update_simp [Finset.ne_of_mem_erase hy'] using hσ.unassigned_le r jstar hjrange
   · rw [dite_eq_right hne]
     exact gspPerClickPrice_nonneg
       ((Function.forall_update_iff b fun _ y => 0 ≤ y).mpr ⟨hz, fun l _ => hb l⟩) σ' s

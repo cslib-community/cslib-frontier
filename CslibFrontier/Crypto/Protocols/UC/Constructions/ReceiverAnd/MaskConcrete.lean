@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
@@ -172,9 +172,7 @@ private theorem noRecvMask_net_step (κ : ℕ) (q : RoutedNetQ 2 (OTInput Bool) 
   erw [StateT.run_map]
   dsimp only [compose, hybridWrap, Machine.comp, routeNet, queryAdv, queryNet, StateT.run,
     StateT.lift]
-  erw [Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query, hq]
-  erw [ProbOracleComp.sample_pure, map_pure, pure_bind]
-  rfl
+  uc_norm [hq]
 
 private theorem noRecvMask_party1_step (κ : ℕ) (x : SFEInput Bool) (s : OTState Bool)
     {q : OTInput Bool} {f : Option (OTOutput Bool) → Option (SFEOutput Bool)}
@@ -191,13 +189,10 @@ private theorem noRecvMask_party1_step (κ : ℕ) (x : SFEInput Bool) (s : OTSta
   rw [corruptRouter_handle_inl_of_notMem _ _ h1n]
   dsimp only [compose, hybridWrap, Machine.comp, StateT.run]
   rw [hlocal]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, corruptRouter_handle_inl_of_notMem _ _ h1n]
+  uc_norm [corruptRouter_handle_inl_of_notMem _ _ h1n]
   dsimp only [IdealFunctionality.toProtocol, corruptRouter, StateT.run]
   have hfot' : (fot Bool).onInput 1 q s = pure (r', s') := hfot
-  rw [hfot']
-  simp only [PFunctor.FreeM.bind_eq_bind, pure_bind, PFunctor.FreeM.liftM_pure,
-    Machine.runFrom_pure]
-  rfl
+  uc_norm [hfot', PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.liftM_pure]
 
 /-- Against `compose inOTNoRecvMask (fot Bool).toProtocol` with the dummy adversary at `C = {0}`,
 `noRecvMaskSepEnv` returns `true` with probability `1`. -/
@@ -328,11 +323,8 @@ theorem eval_exec_noRecvMaskSepEnv_ideal
   dsimp only [Machine.link, noRecvMaskSepEnv]
   have hinit : M.init =
       (S κ {0}).init >>= fun sS => pure ((sS, ({} : SFEState 2 Bool)) : M.State) := rfl
-  rw [Machine.closeEval_bind, Machine.closeEval_sample, hinit]
-  erw [ProbComp.eval_bind, PMF.bind_bind]
+  uc_norm [hinit]
   refine (PMF.bind_congr_on_support _ _ _ fun sS _ => ?_).trans (PMF.bind_const _ _)
-  erw [ProbComp.eval_pure, PMF.pure_bind]
-  rw [Machine.closeEval_map]
   have h0 : receiverFalseInv ({} : SFEState 2 Bool) := Or.inr ⟨rfl, rfl⟩
   have h1n : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   have hparty1 : ∀ (x : SFEInput Bool) {r} {s s' : SFEState 2 Bool},
@@ -343,20 +335,18 @@ theorem eval_exec_noRecvMaskSepEnv_ideal
     dsimp only [IdealFunctionality.toProtocol]
     change (fun p => (p.1, (sS', p.2))) <$>
       ProbOracleComp.sample ((functionality.onInput 1 x).run s) = _
-    erw [hx, ProbOracleComp.sample_pure, map_pure]
-    rfl
-  erw [Machine.closeEval_runFrom_query_bind, PMF.map_bind]
+    erw [hx]
+    uc_norm
   refine (PMF.bind_congr_on_support _ _ _ fun x1 hx1 => ?_).trans (PMF.bind_const _ _)
   have hinv1 := receiverFalseInv_adv_step S κ _ sS {} h0 hx1
   obtain ⟨s1', hs1', hs1_val⟩ := (receiverFalseInv_party1_false x1.2.2 hinv1).1
-  erw [Machine.runFrom_query_bind_of_pure _ (hparty1 _ hs1' x1.2.1)]
-  erw [Machine.closeEval_runFrom_query_bind, PMF.map_bind]
+  erw [hparty1 _ hs1' x1.2.1]
+  uc_norm
   refine (PMF.bind_congr_on_support _ _ _ fun x2 hx2 => ?_).trans (PMF.bind_const _ _)
   have hinv2 := receiverFalseInv_adv_step S κ _ x1.2.1 _ (Or.inl hs1_val) hx2
   obtain ⟨r2, hr2, hr2_ne⟩ := (receiverFalseInv_party1_false x2.2.2 hinv2).2
-  erw [Machine.runFrom_query_bind_of_pure _ (hparty1 _ hr2 x2.2.1)]
-  rw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  simp [hr2_ne]
+  erw [hparty1 _ hr2 x2.2.1]
+  uc_norm [hr2_ne]
 
 /-- Exact concrete distinguishing advantage `1` separating `compose inOTNoRecvMask (fot Bool)` from
 `ReceiverAnd.functionality` against every simulator `S` in `4` deterministic queries. -/

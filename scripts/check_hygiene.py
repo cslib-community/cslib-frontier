@@ -3,8 +3,8 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test libraries
-   (CslibFrontierTests/, CslibFrontierKiCadTests/).
+2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
+   (CslibFrontierTests/).
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -57,7 +57,7 @@ Checks enforced by default (see AGENTS.md):
    headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
    import variants, comments, multiline imports, and guillemet-escaped identifiers). With the
    default selection, umbrella imports are checked across all maintained Lean source sets
-   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierKiCadTests`, `CslibFrontierResults`,
+   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierResults`,
    `guide`, `scripts`, `tools`, plus top-level root aggregates) while other hygiene checks keep
    their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
@@ -142,7 +142,6 @@ AGENTS_MAX_BYTES = 20 * 1024
 DEFAULT_TARGETS = (
     "CslibFrontier",
     "CslibFrontierTests",
-    "CslibFrontierKiCadTests",
 )
 # Additional maintained Lean source sets checked for umbrella Mathlib imports on default runs
 # while keeping the other hygiene checks scoped to `DEFAULT_TARGETS`.
@@ -682,6 +681,50 @@ def check_extra_umbrella_imports(root: pathlib.Path = ROOT) -> list[str]:
     return errors
 
 
+def _find_repo_root(
+    path: pathlib.Path, stop_at: pathlib.Path | None = None
+) -> pathlib.Path | None:
+    """Return the innermost enclosing checkout root for `path`, stopping before `stop_at.parent`."""
+    resolved = path.resolve()
+    start = resolved if resolved.is_dir() else resolved.parent
+    limit = stop_at.resolve() if stop_at is not None else None
+    for anc in (start, *start.parents):
+        if limit is not None and anc != limit and not anc.is_relative_to(limit):
+            break
+        if (anc / "references.bib").is_file() and (
+            (anc / "lakefile.toml").is_file() or (anc / "CslibFrontier").is_dir()
+        ):
+            return anc
+        if limit is not None and anc == limit:
+            break
+    return None
+
+
+def _resolve_rel_and_root(
+    path: pathlib.Path,
+    root: pathlib.Path,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    """Resolve `path` relative to its innermost checkout or `DEFAULT_TARGETS` root."""
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_root):
+        rel_to_root = resolved_path.relative_to(resolved_root)
+        if rel_to_root.parts and rel_to_root.parts[0] in DEFAULT_TARGETS:
+            return rel_to_root, resolved_root
+        nested_root = _find_repo_root(resolved_path, stop_at=resolved_root)
+        if nested_root is not None:
+            return resolved_path.relative_to(nested_root), nested_root
+        return rel_to_root, resolved_root
+    target_root = _find_repo_root(resolved_path)
+    if target_root is not None:
+        return resolved_path.relative_to(target_root), target_root
+    dir_parts = resolved_path.parts[:-1]
+    for idx in range(len(dir_parts) - 1, -1, -1):
+        if dir_parts[idx] in DEFAULT_TARGETS:
+            return pathlib.Path(*resolved_path.parts[idx:]), pathlib.Path(*resolved_path.parts[:idx])
+    return path, root
+
+
 def check_file(
     path: pathlib.Path,
     root: pathlib.Path = ROOT,
@@ -691,7 +734,7 @@ def check_file(
     heartbeat_caps: dict[str, int] | None = None,
     rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
-    rel = path.relative_to(root) if path.is_relative_to(root) else path
+    rel, root = _resolve_rel_and_root(path, root)
     raw = path.read_text(encoding="utf-8")
     code, syntax = masks(raw)
     raw_lines = raw.split("\n")
@@ -751,23 +794,16 @@ def check_file(
 def check_bibliography(text: str, rel: str = "references.bib") -> list[str]:
     """Keys are unique and entries sorted by key, compared case-insensitively."""
     errors: list[str] = []
-    entries: list[tuple[str, str, int]] = []
-    line = 1
-    prev = 0
-    for m in BIB_KEY_RE.finditer(text):
-        pos = m.start()
-        line += text.count("\n", prev, pos)
-        prev = pos
-        key = m.group(1)
-        entries.append((key, key.casefold(), line))
+    entries = [(m.group(1), m.group(1).casefold(), text.count("\n", 0, m.start()) + 1)
+               for m in BIB_KEY_RE.finditer(text)]
     seen: dict[str, int] = {}
-    for key, folded, lineno in entries:
+    for key, folded, line in entries:
         if folded in seen:
-            errors.append(f"{rel}:{lineno}: duplicate key `{key}` (first at line {seen[folded]})")
-        seen.setdefault(folded, lineno)
-    for (before, folded_before, _), (key, folded, lineno) in zip(entries, entries[1:]):
+            errors.append(f"{rel}:{line}: duplicate key `{key}` (first at line {seen[folded]})")
+        seen.setdefault(folded, line)
+    for (before, folded_before, _), (key, folded, line) in zip(entries, entries[1:]):
         if folded < folded_before:
-            errors.append(f"{rel}:{lineno}: entry `{key}` comes after `{before}`; keep entries "
+            errors.append(f"{rel}:{line}: entry `{key}` comes after `{before}`; keep entries "
                           "sorted by key")
     return errors
 
@@ -1011,8 +1047,25 @@ def main(
 ) -> int:
     args = parse_args(argv)
 
+    root = root.resolve()
     if args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
+        target_roots: set[pathlib.Path] = set()
+        for t in targets:
+            if t.is_relative_to(root):
+                rel_inside = t.relative_to(root)
+                if rel_inside.parts and rel_inside.parts[0] in DEFAULT_TARGETS:
+                    target_roots.add(root)
+                    continue
+                found = _find_repo_root(t, stop_at=root)
+            else:
+                found = _find_repo_root(t)
+            if found is None:
+                target_roots.clear()
+                break
+            target_roots.add(found)
+        if len(target_roots) == 1:
+            root = next(iter(target_roots))
     elif args.check_metadata:
         targets = []
     else:

@@ -90,7 +90,7 @@ private def rejectingGraph : ConstraintGraph Unit Unit Bool where
 -- Every labelling violates the single edge, so composition retains a strictly positive gap.
 example : 1 / 840 ≤ rejectingGraph.composeSelected.unsatVal := by
   have hvalue : rejectingGraph.unsatVal = 1 := by
-    simp [ConstraintGraph.unsatVal, ConstraintGraph.unsatFrac, ConstraintGraph.unsatEdges,
+    simp [ConstraintGraph.unsatVal_eq_iInf, ConstraintGraph.unsatFrac, ConstraintGraph.unsatEdges,
       ConstraintGraph.Satisfies, rejectingGraph]
   simpa only [hvalue] using rejectingGraph.le_unsatVal_composeSelected
 

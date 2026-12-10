@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicProg
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Core Chu–Liu/Edmonds phase programs and `Realizes` certificates (internal)
@@ -24,6 +25,10 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
+
+attribute [local wram_arith] wsSize frameParentBase frameMaskBase frameBEntryBase frameBExitBase
+  frameBase curAdjBase curCostBase nextAdjBase nextCostBase candPredBase candCostBase
+  curParentBase nextParentBase frameRepAddr
 
 -- 6. `bestEntryProg` and `bestExitProg` (with Edmonds §4 reduced exit costs)
 
@@ -140,10 +145,7 @@ private theorem bestEntryOuterStep_realizes :
     obtain ⟨_, _, hws, _, _⟩ := h
     first
     | assumption
-    | exact hws.of_le (by
-        dsimp only [wsSize, frameMaskBase, frameBEntryBase, frameBase, curAdjBase, curCostBase,
-          candPredBase, candCostBase]
-        nlinarith)
+    | exact hws.of_le (by stride_omega)
 
 /-- Populates `frameBEntryBase` at level `a.k` across all `u < a.n`. -/
 @[expose] public def bestEntryProg (a : LevelArgs) : Memory.Prog ℕ :=
@@ -278,10 +280,7 @@ private theorem bestExitOuterStep_realizes :
     obtain ⟨_, _, hws, _, _⟩ := h
     first
     | assumption
-    | exact hws.of_le (by
-        dsimp only [wsSize, frameParentBase, frameMaskBase, frameBExitBase, frameBase, curAdjBase,
-          curCostBase, candPredBase, candCostBase]
-        nlinarith)
+    | exact hws.of_le (by stride_omega)
 
 /-- Populates `frameBExitBase` at level `a.k` across all `col < a.n`. -/
 @[expose] public def bestExitProg (a : LevelArgs) : Memory.Prog ℕ :=
@@ -351,10 +350,7 @@ private theorem contractAdjCellProg_realizes :
   realize
   all_goals
     obtain ⟨hu, hcol, hk, hws⟩ := h
-    exact hws.of_le (by
-      dsimp only [wsSize, frameMaskBase, frameBEntryBase, frameBExitBase, frameBase, curAdjBase,
-        nextAdjBase]
-      nlinarith)
+    exact hws.of_le (by stride_omega)
 
 /-- Writes contracted signed cost `(u, col)` into `nextCostBase` using reduced exit costs. -/
 @[expose] public def contractCostCellProg (q : ContractRowArgs × ℕ) : Memory.Prog Unit := do
@@ -417,9 +413,7 @@ private theorem contractCostCellProg_realizes :
       try
         have hbe : s.mem (frameBEntryBase d.1.ws d.1.n d.1.k + d.1.u) < d.1.n := by assumption
         have := List.mul_add_lt_sq hu hbe
-      dsimp only [wsSize, frameParentBase, frameMaskBase, frameBEntryBase, frameBExitBase,
-        frameBase, curAdjBase, curCostBase, nextCostBase] at *
-      omega
+      stride_omega
 
 /-- Contracts one cell `(env.u, col)` in cost then adjacency order. -/
 @[expose] public def contractRowStep (q : ContractRowArgs × ℕ) : Memory.Prog ℕ := do
@@ -437,7 +431,7 @@ private theorem contractRowStep_realizes :
     first
     | exact ⟨hu, hcol, hk, hws, hadd⟩
     | exact ⟨hu, hcol, hk, hws⟩
-    | exact hws.of_le (by dsimp only [wsSize]; nlinarith)
+    | exact hws.of_le (by stride_omega)
 
 /-- Contracts row `a.u` across all columns into `nextAdjBase`/`nextCostBase`. -/
 @[expose] public def fillContractRowProg (a : ContractRowArgs) : Memory.Prog ℕ :=
@@ -524,9 +518,7 @@ private theorem contractTablesProg_realizes :
     obtain ⟨hws, _, _⟩ := h
     first
     | assumption
-    | exact hws.of_le (by
-        dsimp only [wsSize, curAdjBase, nextAdjBase]
-        nlinarith)
+    | exact hws.of_le (by stride_omega)
 
 -- 9. `expandLevelProg`
 
@@ -583,10 +575,7 @@ private theorem expandRowStep_realizes :
   realize
   all_goals
     obtain ⟨hv, hk, hws⟩ := h
-    exact hws.of_le (by
-      dsimp only [wsSize, frameMaskBase, frameParentBase, frameBEntryBase, frameBase,
-        curParentBase, nextParentBase]
-      nlinarith)
+    exact hws.of_le (by stride_omega)
 
 /-- Expands all `a.n` parent entries at level `a.k` into `nextParentBase`. -/
 @[expose] public def fillExpandRowProg (a : ExpandRowArgs) : Memory.Prog ℕ :=
@@ -629,10 +618,7 @@ private theorem expandLevelProg_realizes :
     obtain ⟨_, hws, hx0, hqx0, _, _⟩ := h
     first
     | assumption
-    | exact hws.of_le (by
-        dsimp only [wsSize, frameRepAddr, frameBExitBase, frameBase, curParentBase,
-          nextParentBase] at hx0 hqx0 ⊢
-        nlinarith)
+    | exact hws.of_le (by stride_omega)
 
 -- 10. `edmondsCoreProg`: forward contraction pass + backward expansion pass
 
@@ -704,9 +690,7 @@ private theorem contractRoundBodyProg_realizes :
     obtain ⟨_, hws, _, _, _, _, _, _⟩ := h
     first
     | assumption
-    | exact hws.of_le (by
-        dsimp only [wsSize, frameRepAddr, frameParentBase, frameMaskBase, frameBase]
-        nlinarith)
+    | exact hws.of_le (by stride_omega)
 
 /-- Executes one step of the forward contraction pass (noop once `st.status ≠ 0`). -/
 @[expose] public def forwardStep (q : CoreArgs × ForwardState) : Memory.Prog ForwardState := do
@@ -759,9 +743,7 @@ private theorem forwardStep_realizes :
     | exact ((hst0 ‹_›).2 ‹_›).1
     | exact ((hst0 ‹_›).2 ‹_›).2.1 ‹_›
     | exact ((hst0 ‹_›).2 ‹_›).2.2 ‹_›
-    | exact hws.of_le (by
-        dsimp only [wsSize, frameParentBase, frameBase, curParentBase]
-        nlinarith)
+    | exact hws.of_le (by stride_omega)
 
 /-- Runs up to `a.n` forward contraction rounds from an initialized workspace. -/
 @[expose] public def forwardProg (a : CoreArgs) : Memory.Prog ForwardState :=

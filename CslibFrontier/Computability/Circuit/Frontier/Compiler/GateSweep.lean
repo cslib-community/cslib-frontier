@@ -14,8 +14,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Un
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -341,12 +341,8 @@ private theorem logb_residual_nat {q K V m : ℕ} (hq : 1 < q) (hK : 0 < K) :
     Real.logb q ((K ^ 3 * (V + 1) * q ^ m : ℕ) : ℝ) =
       (m : ℝ) + 3 * Real.logb q K + Real.logb q ((V : ℝ) + 1) := by
   have hq_r : (1 : ℝ) < q := by exact_mod_cast hq
-  push_cast
-  rw [Real.logb_mul (by positivity) (by positivity),
-    Real.logb_mul (by positivity) (by positivity),
-    Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hq_r]
-  push_cast
-  ring
+  have hK_r : (0 : ℝ) < K := by exact_mod_cast hK
+  real_log [Real.logb, Real.log_pos hq_r]
 
 private theorem ncard_not_reach_le_logb {U : Type u} [Finite U] [Nontrivial U]
     {σ : Signature.{v}} {n m K : ℕ} {c : Circuit σ n m}
@@ -355,11 +351,7 @@ private theorem ncard_not_reach_le_logb {U : Type u} [Finite U] [Nontrivial U]
   have hq : (1 : ℝ) < Nat.card U := by exact_mod_cast Finite.one_lt_card
   have hpow : (Nat.card U : ℝ) ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard ≤ K := by
     exact_mod_cast hunread.le
-  calc ({i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard : ℝ)
-      = Real.logb (Nat.card U)
-          ((Nat.card U : ℝ) ^ {i : Fin n | ¬ Compiler.Reach c (.input i)}.ncard) :=
-        (Real.logb_self_pow (by linarith) hq.ne' _).symm
-    _ ≤ Real.logb (Nat.card U) K := Real.logb_le_logb_of_le hq (by positivity) hpow
+  real_log [Real.logb, hpow]
 
 /-- Unified asymptotic discretization engine bounding bucket, Efron–Stein concentration,
 `log_q K`, `log_q (|Node c| + 1)`, and additive degree/output constants by `η * n`. -/

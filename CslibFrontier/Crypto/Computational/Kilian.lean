@@ -12,11 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
@@ -308,27 +303,7 @@ enc_structure encKilianProverInput (enc : α ↪ List Bool) : KilianProverInput 
 
 section Efficiency
 
-variable {enc : α ↪ List Bool} {c : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-
-private theorem computableInPolyTime_kilianCheck
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    {k : γ → List Bool} {x : γ → α} {root ρ : γ → List Bool}
-    {answers : γ → List (MerkleOpening Bool)}
-    (hk : ComputableInPolyTime k encIn encBits)
-    (hx : ComputableInPolyTime x encIn enc)
-    (hroot : ComputableInPolyTime root encIn encBits)
-    (hρ : ComputableInPolyTime ρ encIn encBits)
-    (hanswers : ComputableInPolyTime answers encIn (encList encKilianOpening)) :
-    ComputableInPolyTime (fun g => kilianCheck H V (k g) (x g) (root g) (ρ g) (answers g))
-      encIn encBool := by
-  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
-  have _ := hV.queries
-  have _ := hV.verdict
-  have _ := computableInPolyTime_merkleVerify hH hlen
-  realize_ppt [kilianCheck, MerkleOpening.verify, kilianDepth, kilianPosition]
+variable {enc : α ↪ List Bool} {c : ℕ}
 
 /-- **The verifier's decision is efficient**: `kilianVerify` on the key, the statement, the root,
 the random strings and the response takes polynomial time, for a polynomial-time PCP verifier with
@@ -343,12 +318,11 @@ theorem computableInPolyTime_kilianVerify
     ComputableInPolyTime
       (fun v : KilianView α => kilianVerify H V v.key v.stmt v.root v.challenges v.response)
       (encKilianView enc) encBool := by
-  have _ := computableInPolyTime_kilianCheck hH hlen hV hcoins
-    (encIn := encProd (encKilianView enc) (encProd encBits (encList encKilianOpening)))
-    (k := fun p => p.1.key) (x := fun p => p.1.stmt) (root := fun p => p.1.root)
-    (ρ := fun p => p.2.1) (answers := fun p => p.2.2)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  realize_ppt [kilianVerify]
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have _ := hV.queries
+  have _ := hV.verdict
+  have _ := computableInPolyTime_merkleVerify hH hlen
+  realize_ppt [kilianVerify, kilianCheck, MerkleOpening.verify, kilianDepth, kilianPosition]
 
 /-- **Bounded-view machine runtime and space for `kilianVerify`**: given any polynomially bounded
 upper bound `inBound (param view)` on the encoded views in a subclass `P`, the machine computing

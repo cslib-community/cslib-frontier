@@ -268,7 +268,6 @@ private theorem extCode_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (x : Data 16
   let I (st : Data 16) : Prop :=
     st.regs regk ≤ L ∧ (st.regs go = 0 → st.regs regk = L) ∧ st.regs go ≤ 1 ∧ st.mem = x.mem
   let Φ (st : Data 16) : ℕ := 10 * (L - st.regs regk) + 11 * st.regs go
-  refine WP.exists_execWithin ?_
   wram_exec * [extCode]
   wram_loop_potential I potential Φ [hr.zero_eq]
   · intro v m ⟨hk_le, _, hgo_le, hmem⟩ hc_go
@@ -445,7 +444,6 @@ private theorem buildZNonempty_spec {w : ℕ} (s : List ℕ) (hs_pos : 0 < s.len
       (∀ a, (a < x.regs zBase ∨ x.regs zBase + s.length ≤ a) → y.mem a = x.mem a) := by
   let sb := x.regs sBase
   let zb := x.regs zBase
-  refine WP.exists_execWithin ?_
   wram_exec * [buildZNonempty]
   wram_loop_potential (ZInv s zb x.mem) potential (zPotential s.length) [hrx.len_eq]
   · refine ⟨by wram_simp, ?_, by wram_simp, by wram_simp [Nat.zero_le],
@@ -488,7 +486,6 @@ theorem zCode_exec {w : ℕ} (s : List ℕ) (hw : Fits w (2 * s.length + 1)) :
       Block.HoldsList 1 s y.mem := by
   have hs_init : Block.HoldsList 1 s (Data.init s : Data 16).mem :=
     (outputList_eq_iff.mp (outputList_init s)).2
-  refine WP.exists_execWithin ?_
   wram_exec * [zCode, Data.init_regs, Data.init_mem_zero]
   · have hs₁ : Block.HoldsList 1 s
         (Function.update (Data.init s : Data 16).mem (s.length + 1) s.length) := by
@@ -543,7 +540,6 @@ private theorem emptyMatchCode_spec {w : ℕ} (txt : List ℕ)
     s.mem outAddr = txt.length + 1 ∧
       (∀ i < j, s.mem (outAddr + 1 + i) = i) ∧
       Block.HoldsList 3 txt s.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [emptyMatchCode]
   wram_loop_count P limit (txt.length + 1) cost 4 [hout]
   · ram_keep htxt
@@ -698,7 +694,6 @@ theorem matchCode_exec {w : ℕ} (I : PatternTextInput)
       Block.HoldsList 3 I.pat y.mem ∧
       Block.HoldsList (3 + I.pat.length) I.txt y.mem := by
   obtain ⟨hm1, hm2, hall, hpat, htxt⟩ := I.init_blocks (r := 16)
-  refine WP.exists_execWithin ?_
   wram_exec * [matchCode, matchSetup, Data.init_regs, hm1, hm2]
   · wram_call (nonemptyMatchCode_spec I hc hw _
       ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,

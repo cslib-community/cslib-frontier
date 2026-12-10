@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWDesign
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Executable Bertrand-postulate prime finder for Nisan–Wigderson designs
@@ -91,22 +90,9 @@ theorem execDesignPrime_eq (m : ℕ) : execDesignPrime m = designPrime m := by
 @[fun_prop]
 theorem computableInPolyTime_execDesignPrime :
     ComputableInPolyTime execDesignPrime encUnary encUnary := by
-  unfold execDesignPrime
-  have hrange : ComputableInPolyTime (fun m : ℕ => List.range (2 * (m + 1) + 1))
-      encUnary (encList encUnary) := by fun_prop
-  have hpred : ComputableInPolyTime (fun q : ℕ × ℕ => decide (q.fst < q.snd) && decide q.snd.Prime)
-      (encProd encUnary encUnary) encBool := by
-    have heq : ∀ q : ℕ × ℕ,
-        (decide (q.fst < q.snd) && decide q.snd.Prime) =
-          (if decide (q.fst < q.snd) then decide q.snd.Prime else false) :=
-      fun q => by by_cases h : q.fst < q.snd <;> simp [h]
-    simp_rw [heq]
-    have hlt : ComputableInPolyTime (fun q : ℕ × ℕ => decide (q.fst < q.snd))
-        (encProd encUnary encUnary) encBool := by fun_prop
-    exact ComputableInPolyTime.ite hlt
-      (ComputableInPolyTime.unary_decide_prime.comp (ComputableInPolyTime.snd encUnary encUnary))
-      (ComputableInPolyTime.const (encOut := encBool) false)
-  exact (ComputableInPolyTime.findWithInput hrange hpred).optionGetDWithInput
-    (ComputableInPolyTime.const (encOut := encUnary) 0)
+  have _ : ComputableInPolyTime (fun q : ℕ × ℕ => decide q.2.Prime)
+      (encProd encUnary encUnary) encBool :=
+    ComputableInPolyTime.unary_decide_prime.comp (by polytime)
+  polytime [execDesignPrime]
 
 end Cslib.Circuits.Arithmetic

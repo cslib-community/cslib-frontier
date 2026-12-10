@@ -281,7 +281,6 @@ private theorem advanceCode_spec {w : ℕ} (pat : List ℕ) (pi : Array ℕ)
       y.regs regk = advance pat.toArray pi (x.regs regk) (x.regs regch) ∧
       y.regs regk ≤ x.regs regk + 1 ∧
       y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec * [advanceCode]
   wram_call (while_fallback_spec pat pi hdec (x.regs regk)) with y₁ T₁ ⟨hpot₁, hk₁_lt, hadv₁, hmem₁⟩
   wram_simp at hadv₁ hmem₁
@@ -318,7 +317,6 @@ private theorem buildPrefixNonempty_spec {w : ℕ} (pat : List ℕ) (hpos : 0 < 
       s.regs regk = borderLen pat (s.regs regidx) ∧
       (∀ j < s.regs regidx, s.mem (pib + j) = borderLen pat (j + 1)) ∧
       (∀ a, (a < pib ∨ pib + pat.length ≤ a) → s.mem a = x.mem a)
-  refine WP.exists_execWithin ?_
   wram_exec * [buildPrefixNonempty]
   wram_loop_potential I potential (prefixPotential pat.length) [hlen]
   · refine ⟨hpos, (borderLen_one pat).symm, fun j hj => ?_, fun a ha => by update_simp⟩
@@ -382,7 +380,6 @@ theorem prefixCode_exec {w : ℕ} (p : List ℕ) (hw : Fits w (2 * p.length + 1)
     (outputList_eq_iff.mp (outputList_init p)).2
   have hcp_len : (computePrefix p.toArray).toList.length = p.length := by
     rw [Array.length_toList, computePrefix_size, List.size_toArray]
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixCode, Data.init_regs, Data.init_mem_zero]
   · wram_call (buildPrefixNonempty_spec p hc _ ..) framed with v m ⟨hy_pi, hy_mem_fr⟩
     · wram_simp [outputList_eq_iff, hcp_len, Data.havoc_mem]
@@ -425,7 +422,6 @@ private theorem emptyPatCode_spec {w : ℕ} (txt : List ℕ) (hw : Fits w (2 * t
     s.mem (3 + txt.length) = txt.length + 1 ∧
       (∀ i < j, s.mem (4 + txt.length + i) = i) ∧
       Block.HoldsList 3 txt s.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [emptyPatCode]
   wram_loop_count P limit (txt.length + 1) cost 4
   · ram_keep htxt
@@ -651,7 +647,6 @@ theorem searchCode_exec {w : ℕ} (I : PatternTextInput)
   rcases I with ⟨pat, txt⟩
   obtain ⟨hm1, hm2, -, hpat, htxt⟩ := PatternTextInput.init_blocks ⟨pat, txt⟩ (r := 15)
   dsimp only at hw hpat htxt ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [searchCode, searchSetup, Data.init_regs, hm1, hm2]
   · wram_call (nonemptyPatCode_spec ⟨pat, txt⟩ hc hw _ ..) framed [hpat, htxt] with v m
       ⟨hout_list, hlen_le, hpat', htxt'⟩

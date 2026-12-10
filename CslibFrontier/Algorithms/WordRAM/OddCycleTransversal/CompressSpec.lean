@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.LeafSubroutines
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.MinSep
+import CslibFrontier.Computability.WordRAM.Realization.Backend
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
@@ -407,9 +408,9 @@ private theorem incOdomProg_spec {w n L : ℕ} {s : Memory.State} (hL : L ≤ n)
           rcases eq_or_ne i j with rfl | hne <;> update_simp
           exacts [Nat.zero_le 2, hle i hi])
       fun _ _ _ h _ => h.2
-    refine (Memory.FramedTriple.read_bind (c := 2 * L) (by have := hs.2; wram_omega) ?_).mono
-      (by omega) fun _ _ => id
-    exact Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ _ h _ => .pure h
+    obtain ⟨_, _, -, -, hloop_eq, -, hdig'⟩ := hloop.exists_eq
+    framed_triple
+    wram_omega [hs.2]
   refine (framedTriple_with_realization hbase).mono le_rfl fun r t ⟨hr, ht, hdig'⟩ => ?_
   obtain ⟨hdone_le, heq⟩ := incOdomProg_base3At n L s
   exact ⟨hdig', hr ▸ hdone_le, by rw [ht, hr]; exact heq⟩
@@ -514,13 +515,11 @@ private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Deci
                     (⟨u.mem (wListBase n + j.val), hinv.wSpec.entry_lt j.val j.isLt⟩ : Fin n) =
                       ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩)]
               exact Or.inr (by omega)⟩
-    · have hst2_1 : st.2 = 1 := by
-        have := hinv.found_le
-        omega
+    · have hst2_1 : st.2 = 1 := by wram_omega [hinv.found_le]
       rw [ite_eq_right hst2_0, hst2_1]
-      exact (Memory.FramedTriple.pure ⟨le_rfl, fun h => absurd h Nat.one_ne_zero,
-        fun _ => hinv.oct_of_found hst2_1, fun _ _ _ _ => Or.inl rfl⟩).mono
-        (Nat.zero_le _) fun _ _ => id
+      framed_triple
+      exact ⟨le_rfl, fun h => absurd h Nat.one_ne_zero,
+        fun _ => hinv.oct_of_found hst2_1, fun _ _ _ _ => Or.inl rfl⟩
   unfold guessStep
   dsimp only [GuessStepArgs.n, GuessStepArgs.L, GuessStepArgs.found]
   refine (Memory.FramedTriple.read_bind (c := 210 * (n + 1) ^ 4 + 3 * (n + 1)) (by wram_omega)
@@ -547,20 +546,13 @@ private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Deci
       fun hf1 => (hm_oct hf1).congr fun a _ ha2 => hodom_pre a (by wram_omega),
       fun T cT hTk hcT => (hm_comp T cT hTk hcT).imp_right fun hlt_tar => ?_⟩, ?_⟩
   · have htar_lt := base3At_lt (targetDigit hW T cT) (digitBase n) L
-    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl
-    · simp only [zero_mul, add_zero] at hodom
-      exact ⟨rfl, by omega⟩
-    · simp only [one_mul] at hodom
-      omega
+    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl <;>
+      simp only [zero_mul, one_mul, add_zero] at hodom
+    · exact ⟨rfl, by omega⟩
+    · omega
   · have hlt := base3At_lt u.mem (digitBase n) L
-    dsimp only [odomRank]
-    rw [ite_eq_left hg]
-    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl
-    · simp only [zero_mul, add_zero] at hodom
-      rw [ite_eq_left rfl]
-      omega
-    · rw [ite_eq_right Nat.one_ne_zero]
-      omega
+    rcases (by omega : done' = 0 ∨ done' = 1) with rfl | rfl <;>
+      simp [odomRank, hg] at hodom ⊢ <;> omega
 
 /-- Single-pass framed specification for `compressProg`: history admissibility,
 `215 * 3 ^ L * (n + 1) ^ 4` memory cost, region framing within `Set.Ici (sepBase n)`,
@@ -587,13 +579,11 @@ theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidable
   have hs1_pre : ∀ a < digitBase n, s1.mem a = s.mem a :=
     fun a ha => hm1.2 a (by have := hs.2; wram_omega) (by region_omega)
   have hbase3_s1 : base3At s1.mem (digitBase n) L = 0 := by
-    have h0 : ∀ j, j ≤ L → base3At s1.mem (digitBase n) j = 0 := fun j => by
-      induction j with
-      | zero => intro _; rfl
-      | succ j ih =>
-        intro hj
-        simp [base3At, hdig0 j hj, ih (Nat.le_of_succ_le hj)]
-    exact h0 L le_rfl
+    suffices ∀ j ≤ L, base3At s1.mem (digitBase n) j = 0 from this L le_rfl
+    intro j hj
+    induction j with
+    | zero => rfl
+    | succ j ih => simp [base3At, hdig0 j hj, ih (Nat.le_of_succ_le hj)]
   have hinv0 : OdomInv (w := w) (k := k) (m := m) G hW (0, 0) s1 :=
     ⟨hs1, fun a ha => hs1_pre a (by wram_omega),
       hW.congr fun a _ ha => hs1_pre a ha, fun j hj => by rw [hdig0 j hj]; decide,
@@ -609,18 +599,19 @@ theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidable
       rw [ite_eq_left hg] at hzero
       omega)
     (fun st u hinv hg =>
-      let ⟨hv, hc, hm, hinv', hr'⟩ :=
-        framedTriple_iff_realization.mp (guessStep_spec hG hW hcol01 hc₀_prop hinv hg)
-      ⟨trivial, hv, hc, hm, hinv', hr'⟩)
+      let hgs := guessStep_spec hG hW hcol01 hc₀_prop hinv hg
+      ⟨trivial, hgs.validHistory, (memoryCost_eq_totalCost w _ u).symm ▸ hgs.cost_le,
+        clientState_width w _ u ▸ hgs.modifies,
+        clientResult_width w _ u ▸ clientState_width w _ u ▸ hgs.post⟩)
     (3 ^ L) (0, 0) s1 hinv0 (by simp [odomRank, hbase3_s1])
-  refine Memory.FramedTriple.call (c₂ := 0)
-    ((framedTriple_iff_realization (S := Set.Ici (sepBase n))
-        (Q := fun st' t => OdomInv (w := w) (k := k) (m := m) G hW st' t ∧ st'.1 ≠ 0)).mpr
-      ⟨hv, hcost.trans (by simp [odomRank, hbase3_s1]), hmod, hinv_end, hstop⟩)
-    subset_rfl fun st' t ⟨hinv', hne0⟩ _ => .pure ⟨hinv'.found_le, hinv'.oct_of_found,
-      fun ⟨T, hToct, hTk⟩ => by
-        obtain ⟨cT, hcT⟩ := isOddCycleTransversal_iff_exists_bool.mp hToct
-        exact (hinv'.complete T cT hTk fun _ _ hadj hx hy => hcT hadj hx hy).resolve_right
-          fun ⟨hg0, _⟩ => hne0 hg0⟩
+  have hbw : Memory.FramedTriple w s1 _ (214 * (n + 1) ^ 4 * 3 ^ L) (Set.Ici (sepBase n))
+      fun st' t => st' = _ ∧ t = _ :=
+    framedTriple_iff_realization.mpr
+      ⟨hv, hcost.trans (by simp [odomRank, hbase3_s1]), hmod, rfl, rfl⟩
+  framed_triple
+  exact ⟨hinv_end.found_le, hinv_end.oct_of_found, fun ⟨T, hToct, hTk⟩ => by
+    obtain ⟨cT, hcT⟩ := isOddCycleTransversal_iff_exists_bool.mp hToct
+    exact (hinv_end.complete T cT hTk fun _ _ hadj hx hy => hcT hadj hx hy).resolve_right
+      fun ⟨hg0, _⟩ => hstop hg0⟩
 
 end Cslib.Algorithms.WordRAM.OddCycleTransversal

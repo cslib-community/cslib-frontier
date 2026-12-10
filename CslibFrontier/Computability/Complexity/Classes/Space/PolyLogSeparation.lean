@@ -33,6 +33,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
@@ -256,21 +257,63 @@ theorem ne_PolyL_of_logSpaceComplete {C : ∀ {α : Type}, (α ↪ List Bool) �
 @[expose] def circuitValueBits : Set (List Bool) :=
   encCircuitValue '' CircuitValue
 
-private abbrev encCVRaw :
-    (ℕ × (List (Op × List ℕ) × List ℕ)) × List Bool ↪ List Bool :=
-  encProd (encProd encUnary encCode) encBits
+/-- Transport a `PartialDecoder` across an encoding-preserving bijection. -/
+private def pdecMap {α β : Type} {enc : α ↪ List Bool} {enc' : β ↪ List Bool}
+    (D : PartialDecoder enc) (toFun : α → β) (invFun : β → α)
+    (right_inv : ∀ b, toFun (invFun b) = b) (hEnc : ∀ a, enc' (toFun a) = enc a) :
+    PartialDecoder enc' where
+  decode w := (D.decode w).map toFun
+  decode_eq_some_iff w b := by
+    simp only [Option.map_eq_some_iff, D.decode_eq_some_iff]
+    constructor
+    · rintro ⟨a, ha, rfl⟩; exact (hEnc a).trans ha
+    · intro hb
+      exact ⟨invFun b, (hEnc (invFun b)).symm.trans ((right_inv b).symm ▸ hb), right_inv b⟩
+  computable := D.computable.of_enc_eq fun w => by
+    cases D.decode w <;> simp [hEnc]
+
+/-- Decoded raw single-output De Morgan circuit `(numInputs, gates, outputs)`. -/
+private structure RawCircuit where
+  /-- Number of circuit inputs `n` (encoded in unary). -/
+  numInputs : ℕ
+  /-- List of raw gate specifications `(op, wires)`. -/
+  gates : List (Op × List ℕ)
+  /-- List of output wire indices. -/
+  outputs : List ℕ
+
+/-- Bit-for-bit encoding of `RawCircuit` matching `encProd encUnary encCode`: framed unary
+`numInputs`, framed `encList encGate` `gates`, then `encList encNat` `outputs`. -/
+private enc_structure encRawCircuit : RawCircuit where
+  numInputs : encUnary, gates : (encList encGate), outputs : (encList encNat)
+
+/-- Decoded raw Circuit Value Problem instance `(circuit, bits)`. -/
+private structure CVRaw where
+  /-- Decoded single-output circuit code and input arity. -/
+  circuit : RawCircuit
+  /-- Candidate input bitstring. -/
+  bits : List Bool
+
+/-- Bit-for-bit encoding of `CVRaw` matching `encProd (encProd encUnary encCode) encBits`: framed
+`encRawCircuit` `circuit`, then `encBits` `bits`. -/
+private enc_structure encCVRaw : CVRaw where
+  circuit : encRawCircuit, bits : encBits
 
 private def pdecCVRaw : PartialDecoder encCVRaw :=
-  PartialDecoder.pair
-    (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.unary) Boolean.partialDecoderCode)
-    (PartialDecoder.ofDecoder Decoder.bits)
+  pdecMap
+    (PartialDecoder.pair
+      (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.unary) Boolean.partialDecoderCode)
+      (PartialDecoder.ofDecoder Decoder.bits))
+    (fun ((n, (gs, outs)), bits) => ⟨⟨n, gs, outs⟩, bits⟩)
+    (fun r => ((r.circuit.numInputs, (r.circuit.gates, r.circuit.outputs)), r.bits))
+    (fun _ => rfl)
+    (fun ((_, (_, _)), _) => rfl)
 
 /-- Polynomial-time well-formedness check for a raw single-output De Morgan circuit code on `n`
 inputs. -/
 private def isValidCodeBool (n : ℕ) (code : List (Op × List ℕ) × List ℕ) : Bool :=
-  (code.1.zipIdx.all fun gi =>
-    decide (gi.1.2.length = signature.Arity gi.1.1) &&
-    gi.1.2.all fun w => decide (w < n + gi.2)) &&
+  (code.1.zipIdx.all fun ((op, wires), idx) =>
+    decide (wires.length = signature.Arity op) &&
+    wires.all fun w => decide (w < n + idx)) &&
   decide (code.2.length = 1) &&
   code.2.all fun o => decide (o < n + code.1.length)
 
@@ -281,27 +324,29 @@ private theorem isValidCodeBool_eq_true_iff (n : ℕ) (code : List (Op × List �
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
   refine ⟨fun ⟨⟨hgates, houtLen⟩, houtBnd⟩ =>
     ⟨Program.isCodeFrom_of_getElem fun j hj => ?_, houtLen, houtBnd⟩,
-    fun ⟨hcode, houtLen, houtBnd⟩ => ⟨⟨fun gi hgi => ?_, houtLen⟩, houtBnd⟩⟩
+    fun ⟨hcode, houtLen, houtBnd⟩ => ⟨⟨fun ((op, wires), idx) hgi => ?_, houtLen⟩, houtBnd⟩⟩
   · have hmem : (code.1[j], j) ∈ code.1.zipIdx := by
       have hj' : j < code.1.zipIdx.length := by simpa only [List.length_zipIdx] using hj
       exact (show code.1.zipIdx[j] = (code.1[j], j) by simp [List.getElem_zipIdx]) ▸
         List.getElem_mem hj'
     simpa only [Nat.add_zero] using hgates (code.1[j], j) hmem
-  · obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hgi
-    simp only [List.getElem_zipIdx, Nat.zero_add]
-    simpa only [Nat.add_zero] using hcode.getElem j (by simpa only [List.length_zipIdx] using hj)
+  · obtain ⟨j, hj, hEq⟩ := List.mem_iff_getElem.mp hgi
+    simp only [List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at hEq
+    obtain ⟨hgate, rfl⟩ := hEq
+    have hspec := hcode.getElem j (by simpa only [List.length_zipIdx] using hj)
+    simpa only [hgate, Nat.add_zero] using hspec
 
 private theorem computableInPolyTime_isValidCodeBool :
-    ComputableInPolyTime (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => isValidCodeBool p.1 p.2)
-      (encProd encUnary encCode) encBool := by
+    ComputableInPolyTime (fun c : RawCircuit => isValidCodeBool c.numInputs (c.gates, c.outputs))
+      encRawCircuit encBool := by
   open ComputableInPolyTime in
   have htest : ComputableInPolyTime (fun r : ℕ × ℕ => decide (r.2 < r.1))
       (encProd encNat encNat) encBool :=
     binary_lt' (snd encNat encNat) (fst encNat encNat)
   have hGateCheck : ComputableInPolyTime
-      (fun q : ℕ × ((Op × List ℕ) × ℕ) =>
-        decide (q.2.1.2.length = signature.Arity q.2.1.1) &&
-        q.2.1.2.all fun w => decide (w < q.1 + q.2.2))
+      (fun (n, ((op, wires), idx)) =>
+        decide (wires.length = signature.Arity op) &&
+        wires.all fun w => decide (w < n + idx))
       (encProd encUnary (encProd encGate encUnary)) encBool := by
     have hq1 := fst encUnary (encProd encGate encUnary)
     have hq2 := snd encUnary (encProd encGate encUnary)
@@ -309,20 +354,21 @@ private theorem computableInPolyTime_isValidCodeBool :
     have hlenEq := ((length_list encNat).comp hg.snd').decide_eq'
       ((of_finite (fun op : Op => signature.Arity op)).comp hg.fst')
     have hWires := allWith htest (unary_to_binary.comp (unary_add' hq1 hq2.snd')) hg.snd'
-    exact bool_and.comp (hlenEq.prod hWires)
-  have hp1 := fst encUnary encCode
-  have hp2 := snd encUnary encCode
-  have hGatesAll := allWith hGateCheck hp1 ((zipIdx encGate).comp hp2.fst')
-  have hOutLen := ((length_list encNat).comp hp2.snd').decide_eq' (const 1)
-  have hOutBnd := allWith htest
-    (unary_to_binary.comp (unary_add' hp1 ((length_list encGate).comp hp2.fst'))) hp2.snd'
+    exact (bool_and.comp (hlenEq.prod hWires)).of_enc_eq fun (_, ((_, _), _)) => rfl
+  have hn := encRawCircuit_numInputs_polyTime id'
+  have hgs := encRawCircuit_gates_polyTime id'
+  have houts := encRawCircuit_outputs_polyTime id'
+  have hGatesAll := allWith hGateCheck hn ((zipIdx encGate).comp hgs)
+  have hOutLen := ((length_list encNat).comp houts).decide_eq' (const 1)
+  have hOutBnd := allWith htest (unary_to_binary.comp (unary_add' hn ((length_list encGate).comp
+    hgs))) houts
   exact bool_and.comp ((bool_and.comp (hGatesAll.prod hOutLen)).prod hOutBnd)
 
 private def evalCVBits (w : List Bool) : Bool :=
   (pdecCVRaw.decode w).elim false fun r =>
-    decide (r.2.length = r.1.1) &&
-    isValidCodeBool r.1.1 r.1.2 &&
-    evalOutput r.2 r.1.2.1 (r.1.2.2.headD 0)
+    decide (r.bits.length = r.circuit.numInputs) &&
+    isValidCodeBool r.circuit.numInputs (r.circuit.gates, r.circuit.outputs) &&
+    evalOutput r.bits r.circuit.gates (r.circuit.outputs.headD 0)
 
 private theorem evalCVBits_eq_true_iff (w : List Bool) :
     evalCVBits w = true ↔ w ∈ circuitValueBits := by
@@ -330,11 +376,12 @@ private theorem evalCVBits_eq_true_iff (w : List Bool) :
   cases hdec : pdecCVRaw.decode w with
   | none =>
     simp only [Option.elim_none, Bool.false_eq_true, false_iff, Set.mem_image, not_exists, not_and]
-    exact fun x _ hx => (pdecCVRaw.decode_eq_none_iff w).mp hdec
-      ⟨((x.1, x.2.1.code), List.ofFn x.2.2), hx⟩
+    exact fun ⟨n, c, x⟩ _ hx => (pdecCVRaw.decode_eq_none_iff w).mp hdec
+      ⟨⟨⟨n, c.code.1, c.code.2⟩, List.ofFn x⟩, hx⟩
   | some r =>
-    obtain ⟨⟨n, code⟩, bits⟩ := r
-    have henc : encCVRaw ((n, code), bits) = w := (pdecCVRaw.decode_eq_some_iff w _).mp hdec
+    obtain ⟨⟨n, gs, outs⟩, bits⟩ := r
+    let code : List (Op × List ℕ) × List ℕ := (gs, outs)
+    have henc : encCVRaw ⟨⟨n, gs, outs⟩, bits⟩ = w := (pdecCVRaw.decode_eq_some_iff w _).mp hdec
     simp only [Option.elim_some, Bool.and_eq_true, decide_eq_true_eq, isValidCodeBool_eq_true_iff]
     constructor
     · rintro ⟨⟨hlen, hsome⟩, heval⟩
@@ -342,15 +389,16 @@ private theorem evalCVBits_eq_true_iff (w : List Bool) :
       have hcode : c.code = code := Circuit.code_of_ofCode_eq_some hc
       let x : BitString n := fun i => bits[i.val]'(by omega)
       have hx : List.ofFn x = bits := List.ext_getElem (by simp [hlen]) fun _ _ _ => by simp [x]
-      refine ⟨⟨n, c, x⟩, ?_, by rw [encCircuitValue_apply, hcode, hx]; exact henc⟩
-      rw [mem_CircuitValue, Circuit.eval_eq_evalOutput]
-      change evalOutput (List.ofFn x) c.code.1 (c.code.2.headD 0) = true
-      rwa [hx, hcode]
+      refine ⟨⟨n, c, x⟩, ?_, ?_⟩
+      · rw [mem_CircuitValue, Circuit.eval_eq_evalOutput]
+        change evalOutput (List.ofFn x) c.code.1 (c.code.2.headD 0) = true
+        rwa [hx, hcode]
+      · rw [encCircuitValue_apply, hcode, hx]; exact henc
     · rintro ⟨⟨n', c', x'⟩, hmem, hx⟩
       rw [encCircuitValue_apply] at hx
-      obtain ⟨hnc, hbits⟩ := Prod.mk.inj (encCVRaw.injective (henc.trans hx.symm))
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hnc
-      subst hbits
+      have hEq : (⟨⟨n, gs, outs⟩, bits⟩ : CVRaw) = ⟨⟨n', c'.code.1, c'.code.2⟩, List.ofFn x'⟩ :=
+        encCVRaw.injective (henc.trans hx.symm)
+      cases hEq
       rw [mem_CircuitValue, Circuit.eval_eq_evalOutput] at hmem
       exact ⟨⟨List.length_ofFn, by rw [Circuit.ofCode_code]; rfl⟩, hmem⟩
 
@@ -360,11 +408,13 @@ theorem circuitValueBits_mem_P : circuitValueBits ∈ P encBits := by
   open ComputableInPolyTime in
   refine ⟨evalCVBits, ?_, fun w => (evalCVBits_eq_true_iff w).symm⟩
   have hq2 := snd encBits encCVRaw
-  have hnc := hq2.fst'; have hbits := hq2.snd'; have hcode := hnc.snd'
-  have hlen := (length_bits.comp hbits).decide_eq' hnc.fst'
-  have hval := computableInPolyTime_isValidCodeBool.comp hnc
-  have heval := computableInPolyTime_evalOutput hbits hcode.fst'
-    ((headD (encA := encNat) (encL := encList encNat) 0).comp hcode.snd')
+  have hcirc := encCVRaw_circuit_polyTime hq2
+  have hbits := encCVRaw_bits_polyTime hq2
+  have hlen := (length_bits.comp hbits).decide_eq' (encRawCircuit_numInputs_polyTime hcirc)
+  have hval := computableInPolyTime_isValidCodeBool.comp hcirc
+  have heval := computableInPolyTime_evalOutput hbits (encRawCircuit_gates_polyTime hcirc)
+    ((headD (encA := encNat) (encL := encList encNat) 0).comp
+      (encRawCircuit_outputs_polyTime hcirc))
   exact pdecCVRaw.computable.optionElimWithInput (const false)
     (bool_and.comp ((bool_and.comp (hlen.prod hval)).prod heval))
 
@@ -433,15 +483,32 @@ private theorem computableInLogSpace_polynomial_eval (p : Polynomial ℕ) :
       (ComputableInLogSpace.unaryPowConst k .id)).congr_fun fun n => ?_
     simp only [Polynomial.eval_monomial, Nat.mul_comm]
 
-private abbrev encAltCV :
-    (List ℕ × (ℕ × (List (Op × List ℕ) × List ℕ))) × List Bool ↪ List Bool :=
-  encProd (encProd (encList encUnary) (encProd encUnary encCode)) encBits
+/-- Decoded raw `k`-alternating Partial-Input Circuit Satisfiability instance `(blockLens,
+circuit, prefixBits)`. -/
+private structure AltCVRaw where
+  /-- Unary quantifier block lengths `ns`. -/
+  blockLens : List ℕ
+  /-- Decoded single-output circuit code and input arity `N`. -/
+  circuit : RawCircuit
+  /-- Hardwired prefix bits `u`. -/
+  prefixBits : List Bool
+
+/-- Purely private flat encoding of `AltCVRaw`: framed `encList encUnary` `blockLens`, framed
+`encRawCircuit` `circuit`, then `encBits` `prefixBits`. -/
+private enc_structure encAltCV : AltCVRaw where
+  blockLens : (encList encUnary), circuit : encRawCircuit, prefixBits : encBits
 
 private def pdecAltCV : PartialDecoder encAltCV :=
-  PartialDecoder.pair
+  pdecMap
     (PartialDecoder.pair (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.unary))
-      (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.unary) Boolean.partialDecoderCode))
-    (PartialDecoder.ofDecoder Decoder.bits)
+      (PartialDecoder.pair
+        (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.unary) Boolean.partialDecoderCode)
+        (PartialDecoder.ofDecoder Decoder.bits)))
+    (fun (ns, ((n, (gs, outs)), u)) => ⟨ns, ⟨n, gs, outs⟩, u⟩)
+    (fun r => (r.blockLens, ((r.circuit.numInputs, (r.circuit.gates, r.circuit.outputs)),
+      r.prefixBits)))
+    (fun _ => rfl)
+    (fun (_, ((_, (_, _)), _)) => rfl)
 
 /-- Extract block `i` of length `ns[i]` from `ns.length` length-`L` blocks and concatenate. -/
 private def extractSlices (L : ℕ) (ns : List ℕ) (W : List Bool) : List Bool :=
@@ -547,7 +614,7 @@ private theorem computableInPolyTime_extractSlices :
 `LogSpaceComplete` for `SigmaP k`. -/
 private def altCircuitSATBits (k : ℕ) : Set (List Bool) :=
   {word | ∃ (ns : List ℕ) (N : ℕ) (code : List (Op × List ℕ) × List ℕ) (u : List Bool),
-    encAltCV ((ns, (N, code)), u) = word ∧
+    encAltCV ⟨ns, ⟨N, code.1, code.2⟩, u⟩ = word ∧
     ns.length = k ∧
     u.length + ns.sum = N ∧
     (Circuit.ofCode N 1 code : Option (Circuit signature N 1)).isSome ∧
@@ -555,21 +622,18 @@ private def altCircuitSATBits (k : ℕ) : Set (List Bool) :=
 
 private def altCircuitVerifier (k : ℕ) (x : List Bool × List Bool) : Bool :=
   (pdecAltCV.decode x.1).elim false fun r =>
-    let ns := r.1.1
-    let N := r.1.2.1
-    let code := r.1.2.2
-    let u := r.2
-    decide (ns.length = k) &&
-    decide (u.length + ns.sum = N) &&
-    isValidCodeBool N code &&
-    evalOutput (u ++ extractSlices x.1.length ns x.2) code.1 (code.2.headD 0)
+    decide (r.blockLens.length = k) &&
+    decide (r.prefixBits.length + r.blockLens.sum = r.circuit.numInputs) &&
+    isValidCodeBool r.circuit.numInputs (r.circuit.gates, r.circuit.outputs) &&
+    evalOutput (r.prefixBits ++ extractSlices x.1.length r.blockLens x.2)
+      r.circuit.gates (r.circuit.outputs.headD 0)
 
 private theorem length_mem_le_encAltCV {ns : List ℕ} {N : ℕ} {code : List (Op × List ℕ) × List ℕ}
     {u : List Bool} {m : ℕ} (hm : m ∈ ns) :
-    m ≤ (encAltCV ((ns, (N, code)), u)).length := by
+    m ≤ (encAltCV ⟨ns, ⟨N, code.1, code.2⟩, u⟩).length := by
   have h1 : m ≤ (encList encUnary ns).length := by
     simpa only [encUnary_apply, List.length_replicate] using length_le_encList_of_mem encUnary hm
-  simp only [encAltCV, length_encProd]
+  simp only [encAltCV_apply, encAltCVFields, length_encProd]
   omega
 
 private theorem computableInPolyTime_sum_unary :
@@ -598,26 +662,28 @@ private theorem computableInPolyTime_altCircuitVerifier (k : ℕ) :
     ComputableInPolyTime (altCircuitVerifier k) (encProd encBits encBits) encBool := by
   open ComputableInPolyTime in
   have hbody : ComputableInPolyTime
-      (fun q : (List Bool × List Bool) ×
-          ((List ℕ × (ℕ × (List (Op × List ℕ) × List ℕ))) × List Bool) =>
-        decide (q.2.1.1.length = k) &&
-        decide (q.2.2.length + q.2.1.1.sum = q.2.1.2.1) &&
-        isValidCodeBool q.2.1.2.1 q.2.1.2.2 &&
-        evalOutput (q.2.2 ++ extractSlices q.1.1.length q.2.1.1 q.1.2)
-          q.2.1.2.2.1 (q.2.1.2.2.2.headD 0))
+      (fun q : (List Bool × List Bool) × AltCVRaw =>
+        decide (q.2.blockLens.length = k) &&
+        decide (q.2.prefixBits.length + q.2.blockLens.sum = q.2.circuit.numInputs) &&
+        isValidCodeBool q.2.circuit.numInputs (q.2.circuit.gates, q.2.circuit.outputs) &&
+        evalOutput (q.2.prefixBits ++ extractSlices q.1.1.length q.2.blockLens q.1.2)
+          q.2.circuit.gates (q.2.circuit.outputs.headD 0))
       (encProd (encProd encBits encBits) encAltCV) encBool := by
     have hq1 := fst (encProd encBits encBits) encAltCV
     have hq2 := snd (encProd encBits encBits) encAltCV
-    have h21 := hq2.fst'; have hu := hq2.snd'
-    have hns := h21.fst'; have hNc := h21.snd'; have hcode := hNc.snd'
+    have hns := encAltCV_blockLens_polyTime hq2
+    have hcirc := encAltCV_circuit_polyTime hq2
+    have hu := encAltCV_prefixBits_polyTime hq2
     have hlenK := ((length_list encUnary).comp hns).decide_eq' (const k)
     have hsumEq := (unary_add' (length_bits.comp hu)
-      (computableInPolyTime_sum_unary.comp hns)).decide_eq' hNc.fst'
-    have hval := computableInPolyTime_isValidCodeBool.comp hNc
+      (computableInPolyTime_sum_unary.comp hns)).decide_eq' (encRawCircuit_numInputs_polyTime hcirc)
+    have hval := computableInPolyTime_isValidCodeBool.comp hcirc
     have hext := computableInPolyTime_extractSlices.comp
       (((length_bits.comp hq1.fst').prod hns).prod hq1.snd')
-    have houtW := (headD (encA := encNat) (encL := encList encNat) 0).comp hcode.snd'
-    have heval := computableInPolyTime_evalOutput (bitsAppend hu hext) hcode.fst' houtW
+    have houtW := (headD (encA := encNat) (encL := encList encNat) 0).comp
+      (encRawCircuit_outputs_polyTime hcirc)
+    have heval := computableInPolyTime_evalOutput (bitsAppend hu hext)
+      (encRawCircuit_gates_polyTime hcirc) houtW
     exact bool_and.comp
       ((bool_and.comp ((bool_and.comp (hlenK.prod hsumEq)).prod hval)).prod heval)
   exact (pdecAltCV.computable.comp (fst encBits encBits)).optionElimWithInput (const false) hbody
@@ -645,12 +711,13 @@ private theorem altCircuitSATBits_mem_SigmaP (k : ℕ) :
   | none =>
     have hnone := (pdecAltCV.decode_eq_none_iff word).mp hdec
     simp only [Set.mem_ofPred_eq, hdec, Option.elim_none]
-    exact ⟨fun ⟨ns, N, code, u, henc, _⟩ => (hnone ⟨((ns, (N, code)), u), henc⟩).elim,
+    exact ⟨fun ⟨ns, N, code, u, henc, _⟩ => (hnone ⟨⟨ns, ⟨N, code.1, code.2⟩, u⟩, henc⟩).elim,
       fun h => (hnot_false true _ ((alternation_congr fun _ =>
         eq_iff_iff.mp Bool.false_eq_true).mp h)).elim⟩
   | some r =>
-    obtain ⟨⟨ns, ⟨N, code⟩⟩, u⟩ := r
-    have henc : encAltCV ((ns, (N, code)), u) = word :=
+    obtain ⟨ns, ⟨N, gs, outs⟩, u⟩ := r
+    let code : List (Op × List ℕ) × List ℕ := (gs, outs)
+    have henc : encAltCV ⟨ns, ⟨N, gs, outs⟩, u⟩ = word :=
       (pdecAltCV.decode_eq_some_iff word _).mp hdec
     simp only [Set.mem_ofPred_eq, hdec, Option.elim_some]
     have hconst_and (b : Bool) (P : List Bool → Prop) :
@@ -663,18 +730,20 @@ private theorem altCircuitSATBits_mem_SigmaP (k : ℕ) :
     rw [(alternation_congr fun _ => eq_iff_iff.mp (Bool.and_eq_true _ _)).trans (hconst_and _ _)]
     simp only [Bool.and_eq_true, decide_eq_true_eq, isValidCodeBool_eq_true_iff]
     constructor
-    · rintro ⟨ns', N', code', u', henc', hlen, hsum, hvalid, halt⟩
-      obtain ⟨h1, rfl⟩ := Prod.mk.inj (encAltCV.injective (henc.trans henc'.symm))
-      obtain ⟨rfl, h2⟩ := Prod.mk.inj h1
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
+    · rintro ⟨ns', N', ⟨gs', outs'⟩, u', henc', hlen, hsum, hvalid, halt⟩
+      have hEq : (⟨ns, ⟨N, gs, outs⟩, u⟩ : AltCVRaw) = ⟨ns', ⟨N', gs', outs'⟩, u'⟩ :=
+        encAltCV.injective (henc.trans henc'.symm)
+      cases hEq
       refine ⟨⟨⟨hlen, hsum⟩, hvalid⟩, ?_⟩
       rw [← hlen]
-      exact (alternation_extractSlices (fun m hm => henc ▸ length_mem_le_encAltCV hm) true
-        (fun w => evalOutput (u ++ w) code.1 (code.2.headD 0) = true)).mpr halt
+      exact (alternation_extractSlices
+        (fun m hm => henc ▸ length_mem_le_encAltCV (code := (gs, outs)) hm) true
+        (fun w => evalOutput (u ++ w) gs (outs.headD 0) = true)).mpr halt
     · rintro ⟨⟨⟨hlen, hsum⟩, hvalid⟩, halt⟩
       refine ⟨ns, N, code, u, henc, hlen, hsum, hvalid, ?_⟩
       rw [← hlen] at halt
-      exact (alternation_extractSlices (fun m hm => henc ▸ length_mem_le_encAltCV hm) true
+      exact (alternation_extractSlices
+        (fun m hm => henc ▸ length_mem_le_encAltCV (code := code) hm) true
         (fun w => evalOutput (u ++ w) code.1 (code.2.headD 0) = true)).mp halt
 
 private theorem computableInLogSpace_map_poly {α : Type} {enc : α ↪ List Bool}
@@ -714,7 +783,7 @@ private theorem altCircuitSATBits_logSpaceHard (k : ℕ) :
   let circOf (a : α) : Σ n, Circuit signature n 1 :=
     ⟨NOf a, Tableau.circuit tm (NOf a) (CircuitValue.timeBound C d (NOf a))⟩
   let red (a : α) : List Bool :=
-    encAltCV ((nsOf a, (NOf a, (circOf a).2.code)), delimit (enc a))
+    encAltCV ⟨nsOf a, ⟨NOf a, (circOf a).2.code.1, (circOf a).2.code.2⟩, delimit (enc a)⟩
   have hns : ComputableInLogSpace nsOf enc (encList encUnary) :=
     computableInLogSpace_map_poly ps
   have hsum : ComputableInLogSpace (fun a : α => (nsOf a).sum) enc encUnary :=
@@ -726,9 +795,10 @@ private theorem altCircuitSATBits_logSpaceHard (k : ℕ) :
   have hcirc : ComputableInLogSpace circOf enc (encCircuit 1) :=
     (computableInLogSpace_tableauCircuit tm C d).comp hN
   have hredLog : ComputableInLogSpace red enc encBits := by
-    refine (ComputableInLogSpace.pair (ComputableInLogSpace.pair hns hcirc) hframe).congr
+    refine (ComputableInLogSpace.pair hns (ComputableInLogSpace.pair hcirc hframe)).congr
       fun a => ?_
-    simp only [red, encAltCV, encCircuit_apply, encProd_apply, circOf, encBits_apply]
+    simp only [red, encAltCV_apply, encAltCVFields, encRawCircuit_apply, encRawCircuitFields,
+      encCircuit_apply, encCode, encProd_apply, circOf, encBits_apply]
   have hlen_alt : ∀ (q : Bool) (ms : List ℕ) (P Q : List Bool → Prop),
       (∀ w, w.length = ms.sum → (P w ↔ Q w)) → (Alternation q ms P ↔ Alternation q ms Q) := by
     intro q ms P Q hPQ
@@ -766,10 +836,12 @@ private theorem altCircuitSATBits_logSpaceHard (k : ℕ) :
   · intro halt
     exact ⟨nsOf a, NOf a, (circOf a).2.code, delimit (enc a), rfl, by simp [nsOf, hpsLen], rfl,
       by rw [Circuit.ofCode_code]; rfl, (hlen_alt true (nsOf a) _ _ (hev_iff a)).mp halt⟩
-  · rintro ⟨ns', N', code', u', henc', -, -, -, halt⟩
-    obtain ⟨h1, rfl⟩ := Prod.mk.inj (encAltCV.injective henc')
-    obtain ⟨rfl, h2⟩ := Prod.mk.inj h1
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
+  · rintro ⟨ns', N', ⟨gs', outs'⟩, u', henc', -, -, -, halt⟩
+    have hEq :
+        (⟨ns', ⟨N', gs', outs'⟩, u'⟩ : AltCVRaw) =
+        ⟨nsOf a, ⟨NOf a, (circOf a).2.code.1, (circOf a).2.code.2⟩, delimit (enc a)⟩ :=
+      encAltCV.injective henc'
+    cases hEq
     exact (hlen_alt true (nsOf a) _ _ (hev_iff a)).mpr halt
 
 /-- **Unconditional non-equality `Σₖᵖ ≠ PolyL`** for every `k : ℕ`: `altCircuitSATBits k` is
@@ -1190,13 +1262,29 @@ private theorem depth_prefixCircuit_le {n : ℕ} (r : List Bool)
   (Circuit.depth_comp_le c (substituteCircuit (prefixInputs r n))).trans
     (Nat.add_le_add_left (depth_substituteCircuit_le _) _)
 
-/-- Well-formed inputs `(n, r, c.code.1)` for the logspace gate-rewriting query machine. -/
+/-- Raw payload `(numInputs, prefixBits, gates)` of a gate-rewriting query-machine input. -/
+private structure RewriteRaw where
+  /-- Number of remaining circuit inputs `n` (encoded in unary). -/
+  numInputs : ℕ
+  /-- Hardwired prefix bits `r`. -/
+  prefixBits : List Bool
+  /-- Gate list `c.code.1` to rewrite. -/
+  gates : List (Op × List ℕ)
+
+/-- Bit-for-bit encoding of `RewriteRaw` matching `encProd encUnary (encProd encBits (encList
+encGate))`: framed unary `numInputs`, framed `encBits` `prefixBits`, then `encList encGate`
+`gates`. -/
+private enc_structure encRewriteRaw : RewriteRaw logspace where
+  numInputs : encUnary, prefixBits : encBits, gates : (encList encGate)
+
+/-- Well-formed inputs `⟨n, r, c.code.1⟩` for the logspace gate-rewriting query machine. -/
 private abbrev RewriteInput :=
-  {p : ℕ × List Bool × List (Op × List ℕ) //
-    ∃ (N : ℕ) (c : Circuit signature N 1), p.2.2 = c.code.1 ∧ N = p.2.1.length + p.1}
+  {p : RewriteRaw //
+    ∃ (N : ℕ) (c : Circuit signature N 1),
+      p.gates = c.code.1 ∧ N = p.prefixBits.length + p.numInputs}
 
 private abbrev encRewriteInput : RewriteInput ↪ List Bool :=
-  (Function.Embedding.subtype _).trans (encProd encUnary (encProd encBits (encList encGate)))
+  (Function.Embedding.subtype _).trans encRewriteRaw
 
 /-- State of the streaming logspace query machine that rewrites every gate of `c.code.1` via
 `prefixWire r n` and emits `doubled (frame (encGate g'))` for each rewritten gate `g'`. -/
@@ -1476,7 +1564,7 @@ private theorem decode_encGate_of_valid {r : List Bool} {n : ℕ} {g : Op × Lis
     · cases hg
 
 private theorem length_encGate_le_of_rewriteInput (p : RewriteInput) {g : Op × List ℕ}
-    (hg : g ∈ p.val.2.2) :
+    (hg : g ∈ p.val.gates) :
     (encGate g).length ≤ 19 + 4 * Nat.log2 (encRewriteInput p).length ∧
     g.2.length = signature.Arity g.1 ∧
     ∀ w ∈ g.2, w < 2 * (encRewriteInput p).length := by
@@ -1488,9 +1576,11 @@ private theorem length_encGate_le_of_rewriteInput (p : RewriteInput) {g : Op × 
   have hop : (encOp line.op).length ≤ 4 := by
     cases line.op with | const b => cases b <;> decide | _ => decide
   have hlen_p : (encRewriteInput p).length =
-      2 * p.val.1 + 1 + (2 * p.val.2.1.length + 1 + (encList encGate p.val.2.2).length) := by
+      2 * p.val.numInputs + 1 +
+        (2 * p.val.prefixBits.length + 1 + (encList encGate p.val.gates).length) := by
     simp only [encRewriteInput, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
-      length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
+      encRewriteRaw_apply, encRewriteRawFields, length_encProd, encUnary_apply,
+      List.length_replicate, encBits_apply]
   have hN_le : N ≤ (encRewriteInput p).length := by omega
   have hs_le : c.size ≤ (encRewriteInput p).length := by
     have h1 := SizedListEncoding.length_le (encA := encGate) (encL := encList encGate) c.code.1
@@ -1580,47 +1670,52 @@ private theorem decoded_gate_wires_le {g : Op × List ℕ} {B : ℕ}
     exact ⟨ha, hb⟩
 
 private theorem rewriteInput_read_gate (p : RewriteInput) {pre suf : List (Op × List ℕ)}
-    {g : Op × List ℕ} (hsplit : p.val.2.2 = pre ++ g :: suf) (k : ℕ)
+    {g : Op × List ℕ} (hsplit : p.val.gates = pre ++ g :: suf) (k : ℕ)
     (hk : k < 2 * (encGate g).length + 1) :
-    (encRewriteInput p)[(2 * p.val.1 + 1) + (2 * p.val.2.1.length + 1) +
+    (encRewriteInput p)[(2 * p.val.numInputs + 1) + (2 * p.val.prefixBits.length + 1) +
       (encList encGate pre).length + k]? = (delimit (encGate g))[k]? := by
-  have hw_eq : encRewriteInput p = delimit (encUnary p.val.1) ++ delimit p.val.2.1 ++
+  have hw_eq : encRewriteInput p = delimit (encUnary p.val.numInputs) ++ delimit p.val.prefixBits ++
       (encList encGate pre ++ delimit (encGate g) ++ encList encGate suf) := by
     simp only [encRewriteInput, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
-      encProd_apply, encBits_apply, hsplit, encList_append, encList_cons, List.append_assoc]
-  have hlen_frN : (delimit (encUnary p.val.1)).length = 2 * p.val.1 + 1 := by
+      encRewriteRaw_apply, encRewriteRawFields, encProd_apply, encBits_apply, hsplit,
+      encList_append, encList_cons, List.append_assoc]
+  have hlen_frN : (delimit (encUnary p.val.numInputs)).length = 2 * p.val.numInputs + 1 := by
     simp only [length_delimit, encUnary_apply, List.length_replicate]
-  have hlen_frR : (delimit p.val.2.1).length = 2 * p.val.2.1.length + 1 := length_delimit _
-  have hge1 : (delimit (encUnary p.val.1)).length ≤
-      (2 * p.val.1 + 1) + (2 * p.val.2.1.length + 1) + (encList encGate pre).length + k := by
+  have hlen_frR : (delimit p.val.prefixBits).length = 2 * p.val.prefixBits.length + 1 :=
+    length_delimit _
+  have hge1 : (delimit (encUnary p.val.numInputs)).length ≤
+      (2 * p.val.numInputs + 1) + (2 * p.val.prefixBits.length + 1) +
+        (encList encGate pre).length + k := by
     omega
-  have hsub1 : (2 * p.val.1 + 1) + (2 * p.val.2.1.length + 1) + (encList encGate pre).length + k -
-      (delimit (encUnary p.val.1)).length =
-      (2 * p.val.2.1.length + 1) + (encList encGate pre).length + k := by omega
-  have hsub2 : (2 * p.val.2.1.length + 1) + (encList encGate pre).length + k -
-      (delimit p.val.2.1).length = (encList encGate pre).length + k := by omega
+  have hsub1 : (2 * p.val.numInputs + 1) + (2 * p.val.prefixBits.length + 1) +
+      (encList encGate pre).length + k - (delimit (encUnary p.val.numInputs)).length =
+      (2 * p.val.prefixBits.length + 1) + (encList encGate pre).length + k := by omega
+  have hsub2 : (2 * p.val.prefixBits.length + 1) + (encList encGate pre).length + k -
+      (delimit p.val.prefixBits).length = (encList encGate pre).length + k := by omega
   rw [hw_eq, List.append_assoc, List.append_assoc, List.getElem?_append_right hge1, hsub1,
     List.getElem?_append_right (by omega), hsub2, List.getElem?_append_right (by omega),
     Nat.add_sub_cancel_left, List.getElem?_append_left (by rw [length_delimit]; exact hk)]
 
 private theorem rewriteInput_prefixWireBit (p : RewriteInput) (i : ℕ) :
-    prefixWireBit p.val.2.1.length p.val.1 i
-      (((encRewriteInput p)[(2 * p.val.1 + 1) + 2 * i + 1]?).getD false) =
-      prefixWire p.val.2.1 p.val.1 i := by
-  have hw_eq : encRewriteInput p = delimit (encUnary p.val.1) ++ delimit p.val.2.1 ++
-      encList encGate p.val.2.2 := by
+    prefixWireBit p.val.prefixBits.length p.val.numInputs i
+      (((encRewriteInput p)[(2 * p.val.numInputs + 1) + 2 * i + 1]?).getD false) =
+      prefixWire p.val.prefixBits p.val.numInputs i := by
+  have hw_eq : encRewriteInput p = delimit (encUnary p.val.numInputs) ++ delimit p.val.prefixBits ++
+      encList encGate p.val.gates := by
     simp only [encRewriteInput, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
-      encProd_apply, encBits_apply, List.append_assoc]
-  have hlen_frN : (delimit (encUnary p.val.1)).length = 2 * p.val.1 + 1 := by
+      encRewriteRaw_apply, encRewriteRawFields, encProd_apply, encBits_apply, List.append_assoc]
+  have hlen_frN : (delimit (encUnary p.val.numInputs)).length = 2 * p.val.numInputs + 1 := by
     simp only [length_delimit, encUnary_apply, List.length_replicate]
-  have hlen_frR : (delimit p.val.2.1).length = 2 * p.val.2.1.length + 1 := length_delimit _
+  have hlen_frR : (delimit p.val.prefixBits).length = 2 * p.val.prefixBits.length + 1 :=
+    length_delimit _
   unfold prefixWireBit prefixWire
-  by_cases hi : i < p.val.2.1.length
+  by_cases hi : i < p.val.prefixBits.length
   · have hsub :
-        (2 * p.val.1 + 1) + 2 * i + 1 - (delimit (encUnary p.val.1)).length = 2 * i + 1 := by
+        (2 * p.val.numInputs + 1) + 2 * i + 1 - (delimit (encUnary p.val.numInputs)).length =
+          2 * i + 1 := by
       omega
-    have hbit : (((encRewriteInput p)[(2 * p.val.1 + 1) + 2 * i + 1]?).getD false) =
-        p.val.2.1.getD i false := by
+    have hbit : (((encRewriteInput p)[(2 * p.val.numInputs + 1) + 2 * i + 1]?).getD false) =
+        p.val.prefixBits.getD i false := by
       rw [hw_eq, List.append_assoc, List.getElem?_append_right (by omega), hsub,
         List.getElem?_append_left (by omega), getElem?_delimit_two_mul_add_one hi,
         List.getElem?_eq_getElem hi, Option.getD_some, List.getD_eq_getElem _ _ hi]
@@ -1630,12 +1725,12 @@ private theorem rewriteInput_prefixWireBit (p : RewriteInput) (i : ℕ) :
 /-- Scanning `frame (encGate g)` in `rewriteQueryMachine` takes `2 * (encGate g).length + 3` steps,
 emits `doubled (frame (encGate (g.1, g.2.map (prefixWire r n))))`, and preserves register bounds. -/
 private theorem rewriteQueryMachine_scan_gate (p : RewriteInput) {pre suf : List (Op × List ℕ)}
-    {g : Op × List ℕ} (hsplit : p.val.2.2 = pre ++ g :: suf) (opN w0Prev w1Prev : ℕ)
+    {g : Op × List ℕ} (hsplit : p.val.gates = pre ++ g :: suf) (opN w0Prev w1Prev : ℕ)
     (hopN : opN ≤ 4) (hw0Prev : w0Prev ≤ 4 * (encRewriteInput p).length + 4)
     (hw1Prev : w1Prev ≤ 4 * (encRewriteInput p).length + 4) :
     let w := encRewriteInput p
-    let n := p.val.1
-    let r := p.val.2.1
+    let n := p.val.numInputs
+    let r := p.val.prefixBits
     let offN := 2 * n + 1
     let pos0 := offN + (2 * r.length + 1) + (encList encGate pre).length
     let L := (encGate g).length
@@ -1661,25 +1756,24 @@ private theorem rewriteQueryMachine_scan_gate (p : RewriteInput) {pre suf : List
     length_encGate_le_of_rewriteInput p (g := g) (by rw [hsplit]; simp)
   have hw_len : w.length = offN + (2 * r.length + 1) + (encList encGate pre).length +
       (2 * L + 1) + (encList encGate suf).length := by
-    simp only [w, n, r, offN, L, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
-      encProd_apply, encBits_apply, hsplit, encList_append, encList_cons, List.length_append,
-      length_delimit, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [w, n, r, offN, L, encRewriteInput, Function.Embedding.trans_apply,
+      Function.Embedding.subtype_apply, encRewriteRaw_apply, encRewriteRawFields, hsplit,
+      encList_append, encList_cons]
   have hn_le : n ≤ w.length := by dsimp only [offN] at hw_len; omega
   have hpos_end : pos0 + 2 * L + 1 ≤ w.length := by dsimp only [pos0]; omega
   have hread_gate : ∀ k < 2 * L + 1, w[pos0 + k]? = (delimit (encGate g))[k]? :=
     rewriteInput_read_gate p hsplit
-  have hpw_read : ∀ i, prefixWireBit r.length n i ((w[offN + 2 * i + 1]?).getD false) =
-      prefixWire r n i := rewriteInput_prefixWireBit p
   have hscan := rewriteQueryMachine_scan_bits (w := w) (bits := encGate g)
     (n := n) (rLen := r.length) (offN := offN) (pos0 := pos0) (opN := opN)
     (w0 := w0Prev) (w1 := w1Prev) hread_gate
+  have hpw_read : ∀ i, prefixWireBit r.length n i ((w[offN + 2 * i + 1]?).getD false) =
+      prefixWire r n i := rewriteInput_prefixWireBit p
+  obtain ⟨hopEq, hmkEq⟩ := decode_encGate_of_valid (r := r) (n := n) hg_arity
+  set w0Raw := ofBits (undelimit (dropDelimited (encGate g)))
+  set w1Raw := ofBits (undelimit (dropDelimited (dropDelimited (encGate g))))
   have h2L : rewriteQueryMachine.runFrom w s0 (2 * L) =
       ⟨n, r.length, offN, pos0 + 2 * L, false, encGate g, 0, opN, w0Prev, w1Prev⟩ :=
     List.take_length (l := encGate g) ▸ (hscan L le_rfl).1
-  set w0Raw := ofBits (undelimit (dropDelimited (encGate g)))
-  set w1Raw := ofBits (undelimit (dropDelimited (dropDelimited (encGate g))))
-  obtain ⟨hopEq, hmkEq⟩ := decode_encGate_of_valid (r := r) (n := n) hg_arity
   have h2L1 : rewriteQueryMachine.runFrom w s0 (2 * L + 1) =
       ⟨n, r.length, offN, pos0 + 2 * L + 1, false, [], 1, g.1.toNat, w0Raw, w1Raw⟩ := by
     rw [QueryMachine.runFrom_succ, h2L, QueryMachine.step]
@@ -1702,9 +1796,7 @@ private theorem rewriteQueryMachine_scan_gate (p : RewriteInput) {pre suf : List
     simp [rewriteQueryMachine]
   obtain ⟨hw0_le, hw1_le⟩ : w0Raw ≤ 2 * w.length ∧ w1Raw ≤ 2 * w.length :=
     decoded_gate_wires_le hg_wires
-  have hpw_le : prefixWire r n w0Raw ≤ 4 * w.length + 4 := by
-    unfold prefixWire
-    split_ifs <;> omega
+  have hpw_le : prefixWire r n w0Raw ≤ 4 * w.length + 4 := by unfold prefixWire; split_ifs <;> omega
   have hop_le : g.1.toNat ≤ 4 := by
     cases g.1 with | const b => cases b <;> decide | _ => decide
   have hmode_pre (t : ℕ) (ht : t < 2 * L + 2) :
@@ -1718,8 +1810,7 @@ private theorem rewriteQueryMachine_scan_gate (p : RewriteInput) {pre suf : List
   · by_cases hlt : t < 2 * L + 2
     · have hm := hmode_pre t hlt
       exact decide_eq_false (by omega : (rewriteQueryMachine.runFrom w s0 t).mode ≠ 3)
-    · rw [show t = 2 * L + 2 by omega, h2L2]
-      rfl
+    · rw [show t = 2 * L + 2 by omega, h2L2]; rfl
   · rw [List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
       List.flatten_singleton, h2L2,
       List.flatten_eq_nil_iff.mpr fun l hl => by
@@ -1728,8 +1819,8 @@ private theorem rewriteQueryMachine_scan_gate (p : RewriteInput) {pre suf : List
         exact ite_eq_right (by omega : (rewriteQueryMachine.runFrom w s0 t).mode ≠ 2),
       List.nil_append]
     simp only [rewriteQueryMachine, QueryMachine.read, OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one,
-      ↓reduceIte, hpw_read]
-    rw [← hopEq, hmkEq]
+      ↓reduceIte]
+    rw [hpw_read, ← hopEq, hmkEq]
   · by_cases hlt : t ≤ 2 * L
     · rcases Nat.even_or_odd' t with ⟨j, rfl | rfl⟩
       · rw [(hscan j (by omega)).1]
@@ -1752,8 +1843,8 @@ private theorem rewriteQueryMachine_scan_gate (p : RewriteInput) {pre suf : List
         exact ⟨rfl, rfl, rfl, hpos_end, Nat.zero_le _, Nat.zero_le 2, hop_le, hpw_le, by omega⟩
 
 private def rewriteStart (p : RewriteInput) : RewriteState :=
-  ⟨p.val.1, p.val.2.1.length, 2 * p.val.1 + 1, 2 * p.val.1 + 1 + (2 * p.val.2.1.length + 1),
-    false, [], 0, 0, 0, 0⟩
+  ⟨p.val.numInputs, p.val.prefixBits.length, 2 * p.val.numInputs + 1,
+    2 * p.val.numInputs + 1 + (2 * p.val.prefixBits.length + 1), false, [], 0, 0, 0, 0⟩
 
 private def rewriteGateSteps (gs : List (Op × List ℕ)) : ℕ :=
   (gs.map fun g => 2 * (encGate g).length + 3).sum
@@ -1761,25 +1852,27 @@ private def rewriteGateSteps (gs : List (Op × List ℕ)) : ℕ :=
 private theorem rewriteStart_inSpace :
     ComputableInSpace rewriteStart encRewriteInput encRewriteState
       (fun p => Nat.log2 (encRewriteInput p).length + 1) := by
-  have hn_u : ComputableInLogSpace (fun p : RewriteInput => p.val.1) encRewriteInput encUnary :=
-    (ComputableInLogSpace.fst encUnary _).restrict _
-  have hr_bits : ComputableInLogSpace (fun p : RewriteInput => p.val.2.1) encRewriteInput encBits :=
-    ((ComputableInLogSpace.fst encBits (encList encGate)).comp
-      (ComputableInLogSpace.snd encUnary _)).restrict _
-  have hn_le (p : RewriteInput) : p.val.1 ≤ (encRewriteInput p).length := by
+  have hn_u : ComputableInLogSpace (fun p : RewriteInput => p.val.numInputs)
+      encRewriteInput encUnary :=
+    encRewriteRaw_numInputs_logSpace.restrict _
+  have hr_bits : ComputableInLogSpace (fun p : RewriteInput => p.val.prefixBits)
+      encRewriteInput encBits :=
+    encRewriteRaw_prefixBits_logSpace.restrict _
+  have hn_le (p : RewriteInput) : p.val.numInputs ≤ (encRewriteInput p).length := by
     simp only [encRewriteInput, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
-      length_encProd, encUnary_apply, List.length_replicate]
+      encRewriteRaw_apply, encRewriteRawFields, length_encProd, encUnary_apply,
+      List.length_replicate]
     omega
-  have hr_le (p : RewriteInput) : p.val.2.1.length ≤ (encRewriteInput p).length := by
+  have hr_le (p : RewriteInput) : p.val.prefixBits.length ≤ (encRewriteInput p).length := by
     simp only [encRewriteInput, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
-      length_encProd, encBits_apply]
+      encRewriteRaw_apply, encRewriteRawFields, length_encProd, encBits_apply]
     omega
-  have hn_sp : ComputableInSpace (fun p : RewriteInput => p.val.1) encRewriteInput encNat
+  have hn_sp : ComputableInSpace (fun p : RewriteInput => p.val.numInputs) encRewriteInput encNat
       (fun p => Nat.log2 (encRewriteInput p).length + 1) :=
     ((ComputableInLogSpace.unaryToBinary hn_u).inSpace_of_length_log ⟨1, fun p => by
       rw [one_mul]; exact length_encNat_le_log2 (hn_le p)⟩).mono_le fun _ => Nat.le_succ _
-  have hr_sp : ComputableInSpace (fun p : RewriteInput => p.val.2.1.length) encRewriteInput encNat
-      (fun p => Nat.log2 (encRewriteInput p).length + 1) :=
+  have hr_sp : ComputableInSpace (fun p : RewriteInput => p.val.prefixBits.length) encRewriteInput
+      encNat (fun p => Nat.log2 (encRewriteInput p).length + 1) :=
     ((ComputableInLogSpace.unaryToBinary
         (ComputableInLogSpace.bitsLength.comp hr_bits)).inSpace_of_length_log
       ⟨1, fun p => by rw [one_mul]; exact length_encNat_le_log2 (hr_le p)⟩).mono_le
@@ -1791,12 +1884,13 @@ private theorem rewriteStart_inSpace :
   exact encRewriteState_mk_budget hn_sp hr_sp hoffN hpos0 (budget_const false)
     (budget_const []) (budget_const 0) (budget_const 0) (budget_const 0) (budget_const 0)
 
-/-- Prefix invariant of `rewriteQueryMachine` across any gate-list prefix `pre` of `p.val.2.2`. -/
+/-- Prefix invariant of `rewriteQueryMachine` across any gate-list prefix `pre` of
+`p.val.gates`. -/
 private theorem rewriteQueryMachine_prefix_spec (p : RewriteInput) (pre suf : List (Op × List ℕ))
-    (hsplit : p.val.2.2 = pre ++ suf) :
+    (hsplit : p.val.gates = pre ++ suf) :
     let w := encRewriteInput p
-    let n := p.val.1
-    let r := p.val.2.1
+    let n := p.val.numInputs
+    let r := p.val.prefixBits
     let offN := 2 * n + 1
     let posEnd := offN + (2 * r.length + 1) + (encList encGate pre).length
     (∀ t < rewriteGateSteps pre,
@@ -1819,8 +1913,8 @@ private theorem rewriteQueryMachine_prefix_spec (p : RewriteInput) (pre suf : Li
   | nil =>
     have hpos_le : (rewriteStart p).pos ≤ (encRewriteInput p).length := by
       simp only [rewriteStart, encRewriteInput, Function.Embedding.trans_apply,
-        Function.Embedding.subtype_apply, length_encProd, encUnary_apply, List.length_replicate,
-        encBits_apply]
+        Function.Embedding.subtype_apply, encRewriteRaw_apply, encRewriteRawFields, length_encProd,
+        encUnary_apply, List.length_replicate, encBits_apply]
       omega
     refine ⟨fun _ h => absurd h (Nat.not_lt_zero _),
       ⟨0, 0, 0, by simp [rewriteGateSteps, rewriteStart], by decide, Nat.zero_le _, Nat.zero_le _⟩,
@@ -1829,15 +1923,15 @@ private theorem rewriteQueryMachine_prefix_spec (p : RewriteInput) (pre suf : Li
     exact ⟨rfl, rfl, rfl, hpos_le, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _,
       Nat.zero_le _⟩
   | append_singleton pre g ih =>
-    have hsplit' : p.val.2.2 = pre ++ (g :: suf) := by
+    have hsplit' : p.val.gates = pre ++ (g :: suf) := by
       simpa only [List.append_assoc, List.singleton_append] using hsplit
     obtain ⟨hpre_nh, ⟨opN, w0, w1, hpre_st, hopN, hw0, hw1⟩, hpre_em, hpre_bd⟩ :=
       ih (g :: suf) hsplit'
     obtain ⟨hg_nh, hg_st, hg_em, hg_bd⟩ :=
       rewriteQueryMachine_scan_gate p hsplit' opN w0 w1 hopN hw0 hw1
     set w := encRewriteInput p
-    set n := p.val.1
-    set r := p.val.2.1
+    set n := p.val.numInputs
+    set r := p.val.prefixBits
     set offN := 2 * n + 1
     set pos0 := offN + (2 * r.length + 1) + (encList encGate pre).length
     set L := (encGate g).length
@@ -1862,8 +1956,8 @@ private theorem rewriteQueryMachine_prefix_spec (p : RewriteInput) (pre suf : Li
     · rw [hgs_eq, QueryMachine.runFrom_add, hpre_st, hg_st]
       have hbd_end := hg_bd (2 * L + 3) le_rfl
       rw [hg_st] at hbd_end
-      exact ⟨_, _, _, by rw [hpos_eq], hbd_end.2.2.2.2.2.2.1, hbd_end.2.2.2.2.2.2.2.1,
-        hbd_end.2.2.2.2.2.2.2.2⟩
+      obtain ⟨-, -, -, -, -, -, h7, h8, h9⟩ := hbd_end
+      exact ⟨_, _, _, by rw [hpos_eq], h7, h8, h9⟩
     · rw [hgs_eq, List.range_add, List.map_append, List.flatten_append, hpre_em,
         List.map_append, List.flatten_append, List.map_singleton, List.flatten_singleton]
       apply congrArg (_ ++ ·)
@@ -1878,23 +1972,23 @@ private theorem rewriteQueryMachine_prefix_spec (p : RewriteInput) (pre suf : Li
       · exact hpre_bd t hlt
       · rw [show t = rewriteGateSteps pre + (t - rewriteGateSteps pre) by omega,
           QueryMachine.runFrom_add, hpre_st]
-        have hbd := hg_bd (t - rewriteGateSteps pre) (by omega)
-        exact ⟨hbd.1, hbd.2.1, hbd.2.2.1, hbd.2.2.2.1, hbd.2.2.2.2.1.trans hL_bd,
-          hbd.2.2.2.2.2.1, hbd.2.2.2.2.2.2.1, hbd.2.2.2.2.2.2.2.1, hbd.2.2.2.2.2.2.2.2⟩
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hg_bd (t - rewriteGateSteps pre) (by omega)
+        exact ⟨h1, h2, h3, h4, h5.trans hL_bd, h6, h7, h8, h9⟩
 
 private theorem length_encRewriteState_le (p : RewriteInput) (s : RewriteState)
-    (h1 : s.n = p.val.1) (h2 : s.rLen = p.val.2.1.length) (h3 : s.offN = 2 * p.val.1 + 1)
-    (h4 : s.pos ≤ (encRewriteInput p).length)
+    (h1 : s.n = p.val.numInputs) (h2 : s.rLen = p.val.prefixBits.length)
+    (h3 : s.offN = 2 * p.val.numInputs + 1) (h4 : s.pos ≤ (encRewriteInput p).length)
     (h5 : s.gateBuf.length ≤ 19 + 4 * Nat.log2 (encRewriteInput p).length)
     (h6 : s.mode ≤ 3) (h7 : s.opNat ≤ 4)
     (h8 : s.w0 ≤ 4 * (encRewriteInput p).length + 4)
     (h9 : s.w1 ≤ 4 * (encRewriteInput p).length + 4) :
     (encRewriteState s).length ≤ 120 * (Nat.log2 (encRewriteInput p).length + 1) := by
   set w := encRewriteInput p
-  have hplen : 2 * p.val.1 + 1 + (2 * p.val.2.1.length + 1) +
-      (encList encGate p.val.2.2).length = w.length := by
-    simp only [w, Function.Embedding.trans_apply, Function.Embedding.subtype_apply, length_encProd,
-      encUnary_apply, List.length_replicate, encBits_apply]
+  have hplen : 2 * p.val.numInputs + 1 + (2 * p.val.prefixBits.length + 1) +
+      (encList encGate p.val.gates).length = w.length := by
+    simp only [w, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
+      encRewriteRaw_apply, encRewriteRawFields, length_encProd, encUnary_apply,
+      List.length_replicate, encBits_apply]
     omega
   have h4w : (encNat (4 * w.length + 4)).length ≤ Nat.log2 w.length + 5 := by
     rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le,
@@ -1910,9 +2004,9 @@ private theorem length_encRewriteState_le (p : RewriteInput) (s : RewriteState)
     simp only [encRewriteState_apply, encRewriteStateFields, length_encProd, encBool_apply,
       List.length_singleton, encBits_apply]
   rw [hst_len, h1, h2, h3]
-  have e1 := length_encNat_le_log2 (by omega : p.val.1 ≤ w.length)
-  have e2 := length_encNat_le_log2 (by omega : p.val.2.1.length ≤ w.length)
-  have e3 := length_encNat_le_log2 (by omega : 2 * p.val.1 + 1 ≤ w.length)
+  have e1 := length_encNat_le_log2 (by omega : p.val.numInputs ≤ w.length)
+  have e2 := length_encNat_le_log2 (by omega : p.val.prefixBits.length ≤ w.length)
+  have e3 := length_encNat_le_log2 (by omega : 2 * p.val.numInputs + 1 ≤ w.length)
   have e4 := length_encNat_le_log2 h4
   have e6 : (encNat s.mode).length ≤ 2 := (length_encNat_mono h6).trans (by decide)
   have e7 : (encNat s.opNat).length ≤ 3 := (length_encNat_mono h7).trans (by decide)
@@ -1920,27 +2014,30 @@ private theorem length_encRewriteState_le (p : RewriteInput) (s : RewriteState)
   have e9 := (length_encNat_mono h9).trans h4w
   linarith only [e1, e2, e3, e4, h5, e6, e7, e8, e9]
 
-/-- The gate-rewriting body `((n, r, gates) ↦ (gates.map ...).flatten)` is computable in
+/-- The gate-rewriting body `(⟨n, r, gates⟩ ↦ (gates.map ...).flatten)` is computable in
 logarithmic space on `RewriteInput`. -/
 private theorem computableInLogSpace_rewriteGatesBody :
     ComputableInLogSpace
       (fun p : RewriteInput =>
-        (p.val.2.2.map fun g =>
-          doubled (delimit (encGate (g.1, g.2.map (prefixWire p.val.2.1 p.val.1))))).flatten)
+        (p.val.gates.map fun g =>
+          doubled (delimit (encGate
+            (g.1, g.2.map (prefixWire p.val.prefixBits p.val.numInputs))))).flatten)
       encRewriteInput encBits := by
-  let time (p : RewriteInput) : ℕ := rewriteGateSteps p.val.2.2 + 1
+  let time (p : RewriteInput) : ℕ := rewriteGateSteps p.val.gates + 1
   obtain ⟨hq, hn, he, hh, hf⟩ := rewriteQueryMachine_parts_inSpace
   have hpos_len (p : RewriteInput) :
-      2 * p.val.1 + 1 + (2 * p.val.2.1.length + 1) + (encList encGate p.val.2.2).length =
-        (encRewriteInput p).length := by
+      2 * p.val.numInputs + 1 + (2 * p.val.prefixBits.length + 1) +
+        (encList encGate p.val.gates).length = (encRewriteInput p).length := by
     simp only [encRewriteInput, Function.Embedding.trans_apply, Function.Embedding.subtype_apply,
-      length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
+      encRewriteRaw_apply, encRewriteRawFields, length_encProd, encUnary_apply,
+      List.length_replicate, encBits_apply]
     omega
   have hhalt (p : RewriteInput) :
       rewriteQueryMachine.halted
           (rewriteQueryMachine.runFrom (encRewriteInput p) (rewriteStart p) (time p)) = true := by
-    obtain ⟨-, ⟨_, _, _, hst, -⟩, -, -⟩ := rewriteQueryMachine_prefix_spec p p.val.2.2 [] (by simp)
-    rw [show time p = rewriteGateSteps p.val.2.2 + 1 from rfl, QueryMachine.runFrom_succ, hst,
+    obtain ⟨-, ⟨_, _, _, hst, -⟩, -, -⟩ :=
+      rewriteQueryMachine_prefix_spec p p.val.gates [] (by simp)
+    rw [show time p = rewriteGateSteps p.val.gates + 1 from rfl, QueryMachine.runFrom_succ, hst,
       QueryMachine.step]
     simp only [rewriteQueryMachine, QueryMachine.read,
       List.getElem?_eq_none (hpos_len p).ge, OfNat.zero_ne_ofNat, decide_false,
@@ -1949,20 +2046,21 @@ private theorem computableInLogSpace_rewriteGatesBody :
       rewriteQueryMachine.halted
         (rewriteQueryMachine.runFrom (encRewriteInput p) (rewriteStart p) t) = false := by
     obtain ⟨hnh, ⟨_, _, _, hst, -⟩, -, -⟩ :=
-      rewriteQueryMachine_prefix_spec p p.val.2.2 [] (by simp)
-    by_cases hlt : t < rewriteGateSteps p.val.2.2
+      rewriteQueryMachine_prefix_spec p p.val.gates [] (by simp)
+    by_cases hlt : t < rewriteGateSteps p.val.gates
     · exact hnh t hlt
-    · obtain rfl : t = rewriteGateSteps p.val.2.2 := by dsimp only [time] at ht; omega
+    · obtain rfl : t = rewriteGateSteps p.val.gates := by dsimp only [time] at ht; omega
       rw [hst]
       rfl
   have hout (p : RewriteInput) :
-      (p.val.2.2.map fun g =>
-        doubled (delimit (encGate (g.1, g.2.map (prefixWire p.val.2.1 p.val.1))))).flatten =
+      (p.val.gates.map fun g =>
+        doubled (delimit (encGate
+          (g.1, g.2.map (prefixWire p.val.prefixBits p.val.numInputs))))).flatten =
       rewriteQueryMachine.outputFrom (encRewriteInput p) (rewriteStart p) (time p) := by
     obtain ⟨-, ⟨_, _, _, hst, -⟩, hem, -⟩ :=
-      rewriteQueryMachine_prefix_spec p p.val.2.2 [] (by simp)
+      rewriteQueryMachine_prefix_spec p p.val.gates [] (by simp)
     rw [QueryMachine.outputFrom, QueryMachine.output_eq_of_not_halted _ _ (hpre p)]
-    change _ = ((List.range (rewriteGateSteps p.val.2.2 + 1)).map fun t =>
+    change _ = ((List.range (rewriteGateSteps p.val.gates + 1)).map fun t =>
       rewriteQueryMachine.emit (rewriteQueryMachine.runFrom (encRewriteInput p) (rewriteStart p) t,
         rewriteQueryMachine.read (encRewriteInput p)
           (rewriteQueryMachine.runFrom (encRewriteInput p) (rewriteStart p) t))).flatten ++ []
@@ -1975,11 +2073,11 @@ private theorem computableInLogSpace_rewriteGatesBody :
           c * (Nat.log2 (encRewriteInput p).length + 1) := by
     refine ⟨120, fun p t ht => ?_⟩
     obtain ⟨-, ⟨opN, w0, w1, hst, hopN, hw0, hw1⟩, -, hbd⟩ :=
-      rewriteQueryMachine_prefix_spec p p.val.2.2 [] (by simp)
-    by_cases hlt : t ≤ rewriteGateSteps p.val.2.2
+      rewriteQueryMachine_prefix_spec p p.val.gates [] (by simp)
+    by_cases hlt : t ≤ rewriteGateSteps p.val.gates
     · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hbd t hlt
       exact length_encRewriteState_le p _ h1 h2 h3 h4 h5 (by omega) h7 h8 h9
-    · obtain rfl : t = rewriteGateSteps p.val.2.2 + 1 := by dsimp only [time] at ht; omega
+    · obtain rfl : t = rewriteGateSteps p.val.gates + 1 := by dsimp only [time] at ht; omega
       rw [QueryMachine.runFrom_succ, hst, QueryMachine.step]
       simp only [rewriteQueryMachine, QueryMachine.read,
         List.getElem?_eq_none (hpos_len p).ge, OfNat.zero_ne_ofNat, decide_false,
@@ -1988,8 +2086,9 @@ private theorem computableInLogSpace_rewriteGatesBody :
         hopN hw0 hw1
   exact rewriteQueryMachine.computableInSpaceFrom (enc := encRewriteInput) (encOut := encBits)
     (encS := encRewriteState) (f := fun p : RewriteInput =>
-      (p.val.2.2.map fun g =>
-        doubled (delimit (encGate (g.1, g.2.map (prefixWire p.val.2.1 p.val.1))))).flatten)
+      (p.val.gates.map fun g =>
+        doubled (delimit (encGate
+          (g.1, g.2.map (prefixWire p.val.prefixBits p.val.numInputs))))).flatten)
     hq hn he hh hf time (fun p => Nat.log2 (encRewriteInput p).length + 1)
     rewriteStart_inSpace hhalt hpre hout (fun _ => le_rfl) hsize
 
@@ -2031,7 +2130,7 @@ private theorem encCircuit_prefixCircuit_eq (r : List Bool) (n : ℕ)
 
 private theorem prefixWireBit_tuple_inSpace :
     ComputableInSpace
-      (fun q : ℕ × ℕ × ℕ × Bool => prefixWireBit q.1 q.2.1 q.2.2.1 q.2.2.2)
+      (fun (rLen, n, i, b) => prefixWireBit rLen n i b)
       (encProd encNat (encProd encNat (encProd encNat encBool))) encNat
       (fun q => (encProd encNat (encProd encNat (encProd encNat encBool)) q).length) := by
   open ComputableInSpace in
@@ -2086,10 +2185,14 @@ private theorem computableInLogSpace_prefixOutWire
           A * (n + 1) ^ d := by
         simpa only [encUnary_apply, List.length_replicate] using hlenUN n
       have hbound : ((U ((r n).length + n)).outputs 0).toNat ≤ (2 * A) * (n + 1) ^ d := by
-        dsimp only at hNle hSle; rw [Nat.mul_assoc]; omega
+        dsimp only at hNle hSle
+        rw [Nat.mul_assoc]
+        omega
       have hstep := length_encNat_succ_le_mul_log2 hbound
       have hsz : Nat.size (2 * A + 1) ≤ Nat.size (A + 1) + 1 := by
-        rw [Nat.size_le, pow_succ']; have := Nat.lt_size_self (A + 1); omega
+        rw [Nat.size_le, pow_succ']
+        have := Nat.lt_size_self (A + 1)
+        omega
       exact (length_encNat_mono (Nat.le_succ _)).trans
         (hstep.trans (Nat.mul_le_mul_right _ (by dsimp only [K₂]; omega)))
     set M := Nat.log2 n + 1
@@ -2133,17 +2236,15 @@ private theorem computableInLogSpace_prefixCircuit_family
       ((ComputableInLogSpace.snd (encList encGate) (encList encNat)).comp hcode)
   have hrwIn : ComputableInLogSpace
       (fun n : ℕ =>
-        (⟨(n, r n, (U ((r n).length + n)).code.1),
+        (⟨⟨n, r n, (U ((r n).length + n)).code.1⟩,
           ⟨(r n).length + n, U ((r n).length + n), rfl, rfl⟩⟩ : RewriteInput))
       encUnary encRewriteInput :=
     (ComputableInLogSpace.pair (ComputableInLogSpace.id (encIn := encUnary))
       (ComputableInLogSpace.pair hr hgates)).congr (encOut := encRewriteInput)
       (g := fun n : ℕ =>
-        (⟨(n, r n, (U ((r n).length + n)).code.1),
+        (⟨⟨n, r n, (U ((r n).length + n)).code.1⟩,
           ⟨(r n).length + n, U ((r n).length + n), rfl, rfl⟩⟩ : RewriteInput))
-      fun n => by
-        simp only [encRewriteInput, Function.Embedding.trans_apply,
-          Function.Embedding.subtype_apply]
+      fun _ => rfl
   have hmid := computableInLogSpace_rewriteGatesBody.comp hrwIn
   have houtW_rew := computableInLogSpace_prefixOutWire hr hUN houtW
   have hp1 : ComputableInLogSpace (fun n : ℕ => delimit (encUnary n) ++ prefixHdrBits)

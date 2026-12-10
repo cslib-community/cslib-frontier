@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Foundations.Probability.BernsteinPi
-public import CslibFrontier.MachineLearning.OnlineLearning.BernsteinOnlineToBatch
+public import CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch
 public import CslibFrontier.Probability.Freedman
 import CslibFrontier.Probability.PMF.Coin
 
@@ -17,8 +17,8 @@ import CslibFrontier.Probability.PMF.Coin
 
 Exercises `CslibFrontier.Probability.BennettStep`, `CslibFrontier.Probability.Freedman`,
 `CslibFrontier.Foundations.Probability.BernsteinPi`, and
-`CslibFrontier.MachineLearning.OnlineLearning.BernsteinOnlineToBatch` on concrete instances and
-subtle model boundaries:
+`CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch` on concrete instances
+and subtle model boundaries:
 
 1. **Scalar Bennett–Bernstein checks**: `sq_div_two_mul_le_klFun_one_add` at `u = 3` and
    one-sided `exp_sub_one_sub_le_mul_sq` at `u = -5 ≤ 2` (`|u| > b`).

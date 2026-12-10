@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CNF.Parity
@@ -304,10 +305,8 @@ theorem CNF.length_mod3TseitinFormula_le {V E : Type*} [Fintype V] [DecidableEq 
     (CNF.mod3TseitinFormula ends χ).length ≤ Fintype.card E + Fintype.card V * 3 ^ k := by
   rw [CNF.mod3TseitinFormula, List.length_append, List.length_map, length_toList, card_univ]
   refine Nat.add_le_add_left ?_ _
-  rw [List.length_flatMap, ← card_univ, ← length_toList,
-    ← List.length_map (f := fun v => (vertexMod3Clauses ends v (χ v)).length), ← smul_eq_mul]
-  refine List.sum_le_length_nsmul _ _ fun m hm => ?_
-  obtain ⟨v, -, rfl⟩ := List.mem_map.1 hm
+  rw [List.length_flatMap, ← card_univ, ← length_toList]
+  refine List.sum_map_le_length_mul fun v _ => ?_
   rw [vertexMod3Clauses, List.length_map, length_toList]
   calc
     #(univ.filter fun b : Multigraph.incidence ends v → ZMod 3 =>

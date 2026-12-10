@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -199,28 +200,20 @@ open scoped PrimeOrderGroupFamily in
 /-- `dhToCDHAdversary` preserves polynomial-time efficiency. -/
 theorem isPPT_dhToCDHAdversary {adversary : KeyGuesser F.DHTranscript F.DHKey}
     (hA : adversary.IsPPT F.encDHTranscript F.encDHKey) :
-    (F.dhToCDHAdversary adversary).IsPPT := by
-  have hprep : ComputableInPolyTime
-      (fun x : F.CDHInput =>
-        (x.secParam, (⟨x.groupParameters, x.leftPublic, x.rightPublic⟩ : F.DHTranscript)))
-      F.encCDHInput (encProd encUnary F.encDHTranscript) := by
-    fun_prop
-  refine (IsPPTOn.preprocess hA hprep).congr fun x => ?_
-  simp only [dhToCDHAdversary, ProbComp.eval_map]
-  rfl
+    (F.dhToCDHAdversary adversary).IsPPT :=
+  IsPPTOn.preprocess hA (by realize_ppt : ComputableInPolyTime
+    (fun x : F.CDHInput =>
+      (x.secParam, (⟨x.groupParameters, x.leftPublic, x.rightPublic⟩ : F.DHTranscript)))
+    F.encCDHInput (encProd encUnary F.encDHTranscript))
 
 open scoped PrimeOrderGroupFamily in
 /-- `cdhToDHKeyGuesser` preserves polynomial-time efficiency. -/
 theorem isPPT_cdhToDHKeyGuesser {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
-    (F.cdhToDHKeyGuesser adversary).IsPPT F.encDHTranscript F.encDHKey := by
-  have hprep : ComputableInPolyTime
-      (fun input : ℕ × F.DHTranscript =>
-        (⟨input.1, input.2.groupParameters, input.2.aliceShare, input.2.bobShare⟩ : F.CDHInput))
-      (encProd encUnary F.encDHTranscript) F.encCDHInput := by
-    fun_prop
-  refine (IsPPTOn.preprocess hA hprep).congr fun input => ?_
-  simp only [cdhToDHKeyGuesser, ProbComp.eval_map]
-  rfl
+    (F.cdhToDHKeyGuesser adversary).IsPPT F.encDHTranscript F.encDHKey :=
+  IsPPTOn.preprocess hA (by realize_ppt : ComputableInPolyTime
+    (fun input : ℕ × F.DHTranscript =>
+      (⟨input.1, input.2.groupParameters, input.2.aliceShare, input.2.bobShare⟩ : F.CDHInput))
+    (encProd encUnary F.encDHTranscript) F.encCDHInput)
 
 /-- Ideal-sampling step toward [BonehShoup2023], Section 10.4.2, p. 408, not the cited result:
 `dhKeyExchange setup`, whose parties draw their exponents exactly uniformly on `ZMod q` at the

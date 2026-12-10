@@ -115,7 +115,7 @@ theorem DTIME_subset_DSPACE_sqrt_of_eventually_le {α : Type*} (enc : α ↪ Lis
 /-! ### Arithmetic and shift helpers -/
 
 /-- Eventual domination in `g ^ 2` implies eventual domination of `Nat.sqrt f` in `g`. -/
-private theorem eventually_mul_sqrt_add_le_of_mul_add_le_sq {f g : ℕ → ℕ}
+theorem eventually_mul_sqrt_add_le_of_mul_add_le_sq {f g : ℕ → ℕ}
     (h : ∀ c, ∀ᶠ n in atTop, c * f n + c ≤ g n ^ 2) :
     ∀ c, ∀ᶠ n in atTop, c * Nat.sqrt (f n) + c ≤ g n := by
   intro c
@@ -128,7 +128,7 @@ private theorem eventually_mul_sqrt_add_le_of_mul_add_le_sq {f g : ℕ → ℕ}
 
 /-- If `Nat.log2 n ≤ s n` holds eventually, adding `Nat.log2 N` preserves `SpaceConstructible`,
 preserves `DSPACE`, and ensures the logarithmic lower bound holds pointwise. -/
-private theorem exists_shift_of_eventually_log2_le {s : ℕ → ℕ} (hs : SpaceConstructible s)
+theorem exists_shift_of_eventually_log2_le {s : ℕ → ℕ} (hs : SpaceConstructible s)
     (hlog : ∀ᶠ n in atTop, Nat.log2 n ≤ s n) :
     ∃ c₀ : ℕ, SpaceConstructible (fun n => s n + c₀) ∧
       (∀ n, Nat.log2 n ≤ s n + c₀) ∧
@@ -219,7 +219,7 @@ theorem DTIME_ssubset_DSPACE_of_isLittleO {t s : ℕ → ℕ} (hs : SpaceConstru
 
 /-- Shared domination proof for `t n = ⌊(s n : ℝ) ^ α⌋₊` when `n ≤ s n` eventually and
 `α < 2`. -/
-private theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : ∀ᶠ n in atTop, n ≤ s n)
+theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : ∀ᶠ n in atTop, n ≤ s n)
     {α : ℝ} (hα : α < 2) :
     ∀ c, ∀ᶠ n in atTop,
       c * (max n ⌊(s n : ℝ) ^ α⌋₊ * (Nat.log2 (max n ⌊(s n : ℝ) ^ α⌋₊) + 1)) + c ≤
@@ -281,7 +281,7 @@ theorem DTIME_rpow_sub_ssubset_DSPACE {s : ℕ → ℕ} (hs : SpaceConstructible
 
 /-- Shared domination proof for `t n = s n ^ 2 / (Nat.log2 (s n) + 1) ^ 2` when `n ≤ s n`
 eventually. -/
-private theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
+theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
     (hn : ∀ᶠ n in atTop, n ≤ s n) :
     ∀ c, ∀ᶠ n in atTop,
       c * (max n (s n ^ 2 / (Nat.log2 (s n) + 1) ^ 2) *

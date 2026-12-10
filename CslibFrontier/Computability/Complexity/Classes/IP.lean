@@ -249,7 +249,8 @@ theorem acceptProb_npVerifier_const {p : Polynomial ℕ} {V : α × List Bool �
 soundness error `0`: a member is accepted against the prover sending a certificate, and no reply
 makes the verifier accept a non-member. -/
 theorem isInteractiveProof_npVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} {A : Set α}
-    (hA : IsVerifier enc p V A) : IsInteractiveProof (npVerifier enc p V) A 1 0 := by
+    (hA : ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) : IsInteractiveProof (npVerifier enc p V) A 1 0 := by
   refine ⟨fun a ha => ?_, fun a ha P => ?_⟩
   · obtain ⟨w, hw, hVw⟩ := (hA a).1 ha
     refine ⟨Prover.const w, ?_⟩
@@ -264,7 +265,8 @@ theorem isInteractiveProof_npVerifier {p : Polynomial ℕ} {V : α × List Bool 
 
 /-- **`NP ⊆ IP`**, with one message, completeness `1` and soundness error `0`. -/
 theorem NP_subset_IP (enc : α ↪ List Bool) : NP enc ⊆ IP enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   exact mem_IP_of (isOraclePPTOn_npVerifier (p := p) hV) (isInteractiveProof_npVerifier hA)
     (ENNReal.div_le_of_le_mul (by norm_num)) bot_le
 

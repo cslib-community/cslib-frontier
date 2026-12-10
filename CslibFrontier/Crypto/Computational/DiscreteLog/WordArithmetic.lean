@@ -8,18 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -144,8 +138,7 @@ theorem computableInPolyTime_negModNat {α : Type} {enc : α ↪ List Bool}
     {q a : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
     (ha : ComputableInPolyTime a enc encNat) :
     ComputableInPolyTime (fun x => negModNat (q x) (a x)) enc encNat := by
-  have hmod : ComputableInPolyTime (fun x => a x % q x) enc encNat := .binary_mod' ha hq
-  exact .binary_mod' (by polytime) hq
+  realize_ppt [negModNat]
 
 /-- `dotProductNat` is uniformly computable in polynomial time. -/
 @[fun_prop]
@@ -155,15 +148,13 @@ theorem computableInPolyTime_dotProductNat {α : Type} {enc : α ↪ List Bool}
     (hu : ComputableInPolyTime u enc (encList encNat))
     (hv : ComputableInPolyTime v enc (encList encNat)) :
     ComputableInPolyTime (fun a => dotProductNat (F.order (d a)) (u a) (v a)) enc encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encProd encNat encNat) (encL := encList (encProd encNat encNat))
     (encB := encNat) (encP := encNat)
     (par := fun a => F.order (d a)) (list := fun a => (u a).zip (v a)) (init := fun _ => 0)
-    (step := fun q acc p => (acc + p.1 * p.2) % q) hq (by fun_prop) (.const 0)
-    (ComputableInPolyTime.binary_mod' (by polytime) (by polytime))
-    (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
+    (step := fun q acc p => (acc + p.1 * p.2) % q) hq (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (growth := fun a => (encNat (F.order (d a))).length) hq.polyBounded_length ?_
   intro a state value _
   have hlt := Nat.mod_lt (state + value.1 * value.2) (F.prime_order (d a)).pos
   simp only [encNat_apply, Nat.size_eq_bits_len] at *
@@ -231,13 +222,13 @@ theorem computableInPolyTime_groupMsmWord_on {α : Type} {enc : α ↪ List Bool
     (hvalid : ∀ a, ∀ e ∈ elems a, e ∈ Set.range (F.encode (d a))) :
     ComputableInPolyTime (fun a => F.groupMsmWord (d a) (scalars a) (elems a)) enc encBits := by
   obtain ⟨c, k, hlen⟩ := F.exists_length_encode_le
-  have hfold := (ComputableInPolyTime.foldlWith_spec
+  exact (ComputableInPolyTime.foldlWith_spec
     (encA := encProd encNat encBits) (encL := encList (encProd encNat encBits))
     (encB := encBits) (encP := F.encDesc)
     (par := d) (list := fun a => (scalars a).zip (elems a))
     (init := fun a => F.encode (d a) 0)
     (step := fun d' acc p => F.add (d', acc, F.smul (d', p.1, p.2)))
-    hd (by fun_prop) (computableInPolyTime_encode_zero hd) (by fun_prop)
+    hd (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun a _ state => state ∈ Set.range (F.encode (d a)))
     (fun a => ⟨0, rfl⟩)
     (by
@@ -249,7 +240,6 @@ theorem computableInPolyTime_groupMsmWord_on {α : Type} {enc : α ↪ List Bool
       exact ⟨g + (s : ZMod (F.order (d a))) • x, by simp [F.smul_encode, F.add_encode]⟩)
     (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
     (by growth_poly)
-    (by rintro a _ _ _ ⟨g, rfl⟩; simpa using hlen (d a) g)).1
-  exact hfold.of_enc_eq fun _ => rfl
+    (fun a _ _ _ ⟨g, hg⟩ => by simpa [← hg] using hlen (d a) g)).1.of_enc_eq fun _ => rfl
 
 end Cslib.Crypto.PrimeOrderGroupFamily

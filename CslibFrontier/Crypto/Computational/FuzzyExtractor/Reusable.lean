@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -619,12 +620,10 @@ theorem isQueryBounded_commonMatrixStrongAttack
     (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q)))
     (A : Matrix (Fin m) (Fin (k + l)) (ZMod q)) (cStar : Fin m → ZMod q) :
-    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 := by
-  simpa [commonMatrixStrongAttack] using
-    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
-      (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 :=
+  (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
+    (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind_zero_right fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- Decoder-relative step for the Section 3.3 attack ([AponChoEldefrawyKatz2017], p. 10):
 relative to a caller-supplied decoder that fails with probability at most `δ` on error `0` over a

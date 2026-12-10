@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 /-!
@@ -1084,14 +1085,8 @@ variable {α β : Type*}
 /-- At word size `logWidth (D + d) n`, words hold numbers below `D (n + 1) ^ d`. -/
 theorem lt_two_pow_logWidth (D d n : ℕ) : D * (n + 1) ^ d < 2 ^ logWidth (D + d) n := by
   unfold logWidth
-  have hn : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by norm_num) n
-  have h1 : D < 2 ^ (D * (Nat.log 2 n + 1)) := Nat.lt_two_pow_self.trans_le
-    (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_right _ (by omega)))
-  have h2 : (n + 1) ^ d ≤ 2 ^ (d * (Nat.log 2 n + 1)) := by
-    rw [mul_comm, pow_mul]; exact Nat.pow_le_pow_left hn d
-  calc D * (n + 1) ^ d < 2 ^ (D * (Nat.log 2 n + 1)) * 2 ^ (d * (Nat.log 2 n + 1)) :=
-        Nat.mul_lt_mul_of_lt_of_le h1 h2 (by positivity)
-    _ = 2 ^ ((D + d) * (Nat.log 2 n + 1)) := by rw [← pow_add, add_mul]
+  have : D + (Nat.log 2 n + 1) * d ≤ (D + d) * (Nat.log 2 n + 1) := by nlinarith
+  nat_log
 
 /-- `simBound K m n (t n)` is polynomially bounded whenever `t` is. -/
 private theorem polynomiallyBounded_simBound (K m : ℕ) {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :

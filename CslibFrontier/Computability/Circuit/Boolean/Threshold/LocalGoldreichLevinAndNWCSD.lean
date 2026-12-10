@@ -92,6 +92,7 @@ to negation-free weighted depths such as `Circuit.depthWith Unbounded.andOrCost`
 * [N. Nisan, A. Wigderson, *Hardness vs Randomness*][NisanWigderson1994]
 * [L. Trevisan, *Extractors and Pseudorandom Generators*][Trevisan2001]
 * [R. Shaltiel, E. Viola, *Hardness Amplification Proofs Require Majority*][ShaltielViola2010]
+  (background motivation for using majority gates; this module does not formalize its lower bound)
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 * Constant-depth local Goldreich–Levin and Nisan–Wigderson reconstruction also follows the

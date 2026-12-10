@@ -19,7 +19,6 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -750,7 +749,7 @@ private theorem bdWeakQ_forward_wall {State : Type} {n : ℕ} (hne : 1 ≤ n)
       omega
   · have hd : clampInputMove bd dAct = 0 := by
       rw [hbd, clampInputMove]
-      cases isRight <;> cases ha : dAct <;> simp_all [dLeave]
+      cases isRight <;> cases dAct <;> first | exact absurd rfl hlv | rfl
     rw [hd]
     refine ⟨⟨fun _ => by decide, fun _ => by decide⟩, ?_⟩
     rw [moveInputPos_zero]
@@ -921,7 +920,7 @@ private theorem bdWeakQ_backward_wall {State : Type} {input : List Bool}
       omega
   · have hd : clampInputMove bd dAct = 0 := by
       rw [hbd, clampInputMove]
-      cases isRight <;> cases ha : dAct <;> simp_all [dLeave]
+      cases isRight <;> cases dAct <;> first | exact absurd rfl hlv | rfl
     rw [hd] at hwk ⊢
     have hnc0 : (pos.val = 0 → -(0 : SignType) ≠ .neg) ∧
         (pos.val = input.length + 1 → -(0 : SignType) ≠ .pos) :=
@@ -1221,7 +1220,6 @@ private inductive ScanId (K : ℕ) where
   | invRetFalseL (i : Fin K) (found : Option Bool)
   | invScanL (i : Fin K) (found : Option Bool)
   | invGoR (i : Fin K) (found : Option Bool)
-  deriving DecidableEq
 
 private noncomputable instance instFintypeScanId {K : ℕ} : Fintype (ScanId K) :=
   Fintype.ofEquiv
@@ -1913,7 +1911,9 @@ private theorem lmtTargetPre_scanExit {k : ℕ} {State : Type} [Fintype State]
   cases id with
   | extGoR i | extRetL i | extGoL i | cbGoL i _ | cbScanR i _ | cbRetFalseL i _
   | cbRetFalseR i _ | invRetTrue i _ | invRetFalseR i _ | invRetFalseL i _ | invScanL i _ =>
-    cases isTest <;> simp [scanExit, lmtTargetPre, hk]
+    cases isTest <;>
+      simp only [scanExit, lmtTargetPre, hk, Bool.not_false, Bool.not_true,
+        Bool.false_eq_true, ↓reduceIte]
   | extRetR i | cbRetTrue i _ =>
     dsimp only [scanExit]
     by_cases h : i.val + 1 < k + 1
@@ -3941,7 +3941,6 @@ private structure FencedCfg (K : ℕ) (State : Type) (input : List Bool) (S : �
   inPos : Fin (input.length + 2)
   tape : Fin K → Fin (2 * S + 1) → Option Bool
   head : Fin K → Fin (2 * S + 1)
-  deriving DecidableEq
 
 private noncomputable instance instFintypeFencedCfg {K : ℕ} {State : Type} [Fintype State]
     {input : List Bool} {S : ℕ} : Fintype (FencedCfg K State input S) :=
@@ -5680,7 +5679,8 @@ private theorem lmtTM_spec_nil {k : ℕ} {State : Type} [Fintype State]
   have hsp := MultiTapeNTM.RunPath.space_le_sum_card p hmem
   simp only [Finset.card_singleton, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     smul_eq_mul, mul_one] at hsp
-  have hbound : (k + 1) + (k + 1) ≤ 2 * (k + 1) * (2 * s + 5) := by nlinarith
+  have hbound : (k + 1) + (k + 1) ≤ 2 * (k + 1) * (2 * s + 5) :=
+    (two_mul (k + 1)).symm ▸ Nat.le_mul_of_pos_right _ (by omega)
   exact hsp.trans hbound
 
 /-- Iterative-deepening loop from fence `0` up to any fence `S ≤ S₀` (where no smaller fence

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -239,22 +240,19 @@ private theorem eventually_iterSqrtLog_pow_le (p : ℕ) {a : ℕ} {ε : ℝ}
       (le_div_iff₀ (Real.log_pos one_lt_two)).1 (by simpa [Real.logb] using Real.natLog_le_logb n 2)
     nlinarith [Real.one_sub_inv_le_log_of_pos (two_pos : (0 : ℝ) < 2),
       Nat.cast_nonneg (α := ℝ) (Nat.log 2 n)]
-  have hr : (iterSqrtLog p n : ℝ) ^ 2 ^ p ≤ 4 ^ 2 ^ p * ((Nat.log 2 n : ℝ) + 1) := by
-    exact_mod_cast iterSqrtLog_pow_le p n
-  have hr0 : (0 : ℝ) ≤ iterSqrtLog p n := Nat.cast_nonneg _
-  have hexp : ((2 ^ p : ℕ) : ℝ) * δ = (a : ℝ) := by rw [hδdef]; push_cast; field_simp
-  calc (iterSqrtLog p n : ℝ) ^ a = (iterSqrtLog p n : ℝ) ^ (((2 ^ p : ℕ) : ℝ) * δ) := by
-        rw [hexp, Real.rpow_natCast]
-    _ = ((iterSqrtLog p n : ℝ) ^ 2 ^ p) ^ δ := by
-        rw [Real.rpow_mul hr0, Real.rpow_natCast]
-    _ ≤ (K * Real.log n) ^ δ := by
-        refine Real.rpow_le_rpow (by positivity) (hr.trans ?_) hδ0
-        calc (4 : ℝ) ^ 2 ^ p * ((Nat.log 2 n : ℝ) + 1) ≤ 4 ^ 2 ^ p * (3 * Real.log n) := by gcongr
-          _ = K * Real.log n := by ring
-    _ = K ^ δ * Real.log n ^ δ := Real.mul_rpow (by positivity) hlog0.le
-    _ ≤ Real.log n ^ (ε - δ) * Real.log n ^ δ :=
-        mul_le_mul_of_nonneg_right hK (Real.rpow_nonneg hlog0.le _)
-    _ = Real.log n ^ ε := by rw [← Real.rpow_add hlog0]; congr 1; ring
+  have hr : (iterSqrtLog p n : ℝ) ^ 2 ^ p ≤ K * Real.log n :=
+    (by exact_mod_cast iterSqrtLog_pow_le p n : _ ≤ 4 ^ 2 ^ p * ((Nat.log 2 n : ℝ) + 1)).trans
+      (by nlinarith [pow_pos (by norm_num : (0 : ℝ) < 4) (2 ^ p)])
+  have hr0 : (0 : ℝ) < iterSqrtLog p n := Nat.cast_pos.mpr (one_le_iterSqrtLog p n)
+  have hK0 : 0 < K := by positivity
+  have hrδ : (iterSqrtLog p n : ℝ) ^ a ≤ (K * Real.log n) ^ δ := by
+    have hexp : ((2 ^ p : ℕ) : ℝ) * δ = (a : ℝ) := by
+      rw [hδdef]
+      push_cast
+      field_simp
+    rw [← Real.rpow_natCast, ← hexp, Real.rpow_mul hr0.le, Real.rpow_natCast]
+    exact Real.rpow_le_rpow (by positivity) hr hδ0
+  real_log [hrδ, hK]
 
 /-- **Deterministic time hierarchy below every power of the logarithm.** For every integer
 `a ≥ 1` and real `ε > 0`, if `g n ≥ n ^ a * (log n) ^ ε` for all large `n`, then
@@ -369,17 +367,14 @@ private theorem eventually_two_pow_log_div_le {q : ℕ} (hq : 1 ≤ q) {ε : ℝ
   filter_upwards [Cslib.eventually_mul_rpow_le_rpow hε ((2 : ℝ) ^ (1 / (q : ℝ))),
     eventually_ge_atTop 1] with n hT hn
   set x : ℝ := ((2 ^ (Nat.log 2 (n + 1) / q) : ℕ) : ℝ)
-  have hx0 : 0 ≤ x := Nat.cast_nonneg _
+  have hx0 : 0 < x := by positivity
+  have hn0 : (0 : ℝ) < n := by positivity
   have hxq : x ^ q ≤ 2 * n := by
     have : (Nat.log 2 (n + 1) / q) * q ≤ Nat.log 2 (n + 1) := Nat.div_mul_le_self _ _
     have h1 : (2 ^ (Nat.log 2 (n + 1) / q)) ^ q ≤ n + 1 := by nat_log
     dsimp only [x]
     exact_mod_cast h1.trans (by omega : n + 1 ≤ 2 * n)
-  calc x = (x ^ q) ^ (1 / (q : ℝ)) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hx0, mul_one_div_cancel hq0.ne', Real.rpow_one]
-    _ ≤ (2 * n) ^ (1 / (q : ℝ)) := Real.rpow_le_rpow (pow_nonneg hx0 _) hxq (by positivity)
-    _ = 2 ^ (1 / (q : ℝ)) * (n : ℝ) ^ (1 / (q : ℝ)) := Real.mul_rpow (by norm_num) (by positivity)
-    _ ≤ (n : ℝ) ^ ε := hT
+  real_log [hxq, hT]
 
 /-- **Deterministic exponential-time hierarchy below every power of `n`.** For every real
 `ε > 0`, if `g n ≥ 2 ^ n * n ^ ε` for all large `n`, then `DTIME (2 ^ n) ⊊ DTIME g`; at

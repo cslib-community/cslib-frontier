@@ -324,30 +324,6 @@ private def qrPost :
     (((ℕ × ℕ × ℕ) × Encryption.ChoiceOut Bool) × (Bool × List Bool)) × Bool → Bool :=
   fun ⟨⟨⟨_, _⟩, ⟨b₀, _⟩⟩, b⟩ => b ^^ b₀
 
-private theorem computableInPolyTime_qrPrepChoose :
-    ComputableInPolyTime qrPrepChoose encQRInput (encProd encUnary encBits) := by
-  unfold qrPrepChoose
-  fun_prop
-
-private theorem isPPTOn_qrGlue :
-    IsPPTOn (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits) qrGlue := by
-  have _ := isPPTOn_encrypt
-  realize_ppt [qrGlue]
-
-private theorem computableInPolyTime_qrPrepGuess :
-    ComputableInPolyTime qrPrepGuess
-      (encProd (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits))
-      encGuessInput := by
-  unfold qrPrepGuess
-  fun_prop
-
-private theorem computableInPolyTime_qrPost :
-    ComputableInPolyTime qrPost
-      (encProd (encProd (encProd encQRInput (encChoiceOut encBool)) (encProd encBool encBits))
-        encBool) encBool := by
-  unfold qrPost
-  fun_prop
-
 end ConcreteTiming
 
 /-- Explicit finite-control bound for `qrDistinguisher adversary`: fixed reduction overheads
@@ -359,9 +335,13 @@ theorem exists_withinControlProfile_qrDistinguisher :
         Encryption.WithinStageControl encBool n B adversary →
         WithinQRControl n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
           (qrDistinguisher adversary) := by
+  have _ := isPPTOn_encrypt
   obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ := Encryption.exists_twoStageWrapper_controlTime
-    computableInPolyTime_qrPrepChoose isPPTOn_qrGlue
-    computableInPolyTime_qrPrepGuess computableInPolyTime_qrPost
+    (encX := encQRInput) (encΓ := encProd encBool encBits) (encOut := encBool) (encMsg := encBool)
+    (prepChoose := qrPrepChoose) (glue := qrGlue)
+    (prepGuess := qrPrepGuess) (post := qrPost)
+    (by realize_ppt [qrPrepChoose]) (by realize_ppt [qrGlue])
+    (by realize_ppt [qrPrepGuess]) (by realize_ppt [qrPost])
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n adversary B hA =>
     (h n adversary B hA).congr fun x => ?_⟩
   simp only [qrDistinguisher, Encryption.keyDistinguisher, Encryption.keyDistinguisherOn,

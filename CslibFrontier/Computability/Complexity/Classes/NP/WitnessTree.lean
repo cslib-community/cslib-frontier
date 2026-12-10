@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -22,8 +22,9 @@ import CslibFrontier.Foundations.Data.List.Lex
 
 A **binary witness tree** (`Cslib.Complexity.WitnessTree`) for a problem `A : Set α` encoded by
 `enc` gives each instance `x` a polynomial-time unary witness length `len x` and a polynomial-time
-verifier `verify` such that `x ∈ A` iff some bit string of length `len x` is accepted. Every `NP`
-verifier `(p, V)` induces a binary witness tree (`Cslib.Complexity.WitnessTree.ofIsVerifier`).
+verifier `verify` such that `x ∈ A` iff some bit string of length `len x` is accepted. Every
+witness set in `P` whose witnesses have polynomial length `p (enc x).length` induces a binary
+witness tree (`Cslib.Complexity.WitnessTree.ofWitnessSet`).
 
 The binary prefixes of length at most `len x` form a depth-`len x` search tree ordered
 lexicographically (`false < true`). Two canonical derived sets live on `α × List Bool`:
@@ -50,7 +51,8 @@ Arvind–Köbler–Mundhenk's bounded truth-table theorem
 ## Main definitions
 
 * `Cslib.Complexity.WitnessTree`: polynomial-time fixed-length binary witness tree for a problem.
-* `Cslib.Complexity.WitnessTree.ofIsVerifier`: the witness tree of an `NP` verifier.
+* `Cslib.Complexity.WitnessTree.ofWitnessSet`: the witness tree of a witness set in `P` with
+  witnesses of polynomial length.
 * `Cslib.Complexity.WitnessTree.prefixSet`, `Cslib.Complexity.WitnessTree.leftSet`: prefix-extension
   and left sets.
 * `Cslib.Complexity.WitnessTree.pad`: padding a prefix with `false` to witness length.
@@ -112,31 +114,33 @@ theorem append_replicate_false_le_iff :
       List.cons_le_cons_iff']
     rw [append_replicate_false_le_iff (by simpa using h)]
 
-/-! ### Construction from an `NP` verifier -/
+/-! ### Construction from a witness set -/
 
 variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
-/-- Every `NP` verifier `(p, V)` induces a binary witness tree with witness length
-`p.eval (enc x).length`. -/
-def ofIsVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
-    (hA : IsVerifier enc p V A) : WitnessTree enc A where
+open Classical in
+/-- The witness tree of a witness set `W` in `P` with projection `A` whose witnesses have length
+exactly `p (enc x).length`: the witnesses of `x` in the tree are those in `W`. The normal form
+`mem_NP_iff_exists_length_eq` provides such a set for every problem in `NP`. -/
+noncomputable def ofWitnessSet {p : Polynomial ℕ} {W : Set (α × List Bool)}
+    (hW : W ∈ P (encProd enc encBits)) (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length)
+    (hA : Prod.fst '' W = A) : WitnessTree enc A where
   len x := p.eval (enc x).length
-  verify := V
+  verify x := decide (x ∈ W)
   len_polytime :=
     (ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc)
-  verify_polytime := hV
-  mem_iff := hA
+  verify_polytime := computableInPolyTime_decide_of_mem_P hW
+  mem_iff x := by simp only [← hA, mem_image_fst_iff_of_length_eq hlen, decide_eq_true_eq]
 
-@[simp] theorem ofIsVerifier_len {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
-    (hA : IsVerifier enc p V A) (x : α) :
-    (ofIsVerifier hV hA).len x = p.eval (enc x).length := by rfl
+variable {p : Polynomial ℕ} {W : Set (α × List Bool)} (hW : W ∈ P (encProd enc encBits))
+  (hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length) (hA : Prod.fst '' W = A)
 
-@[simp] theorem ofIsVerifier_verify {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
-    (hA : IsVerifier enc p V A) :
-    (ofIsVerifier hV hA).verify = V := by rfl
+@[simp] theorem ofWitnessSet_len (x : α) :
+    (ofWitnessSet hW hlen hA).len x = p.eval (enc x).length := by rfl
+
+@[simp] theorem ofWitnessSet_verify (x : α × List Bool) :
+    (ofWitnessSet hW hlen hA).verify x = true ↔ x ∈ W := by
+  simp [ofWitnessSet]
 
 /-! ### Prefix sets and left sets -/
 

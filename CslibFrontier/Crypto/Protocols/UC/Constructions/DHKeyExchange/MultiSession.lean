@@ -15,7 +15,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import
   CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Certificates
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -365,10 +365,8 @@ private theorem dhMultiTupleMachine_key_step (F : DecodablePrimeOrderGroupFamily
           let fl₁ := ((assocGet s.1 sid).getD {}).setStarted i
           pure (if fl₁.released (1 - i) then some (.inr x.1.key) else none,
             (assocSet s.1 sid fl₁, x.2)) := by
-    simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-      map_bind, map_pure, Equiv.prodAssoc_apply]
-    rfl
+    uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
+      Equiv.prodAssoc_apply]
   rw [hrun] at hmem
   obtain ⟨⟨v, sP'⟩, hv, hres⟩ := Machine.mem_support_closeEval_bind.mp hmem
   obtain ⟨hvValid, hsP'⟩ :=
@@ -414,10 +412,8 @@ private theorem dhMultiTupleMachine_leak_step (F : DecodablePrimeOrderGroupFamil
         (((SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d)).handle
           (sid, ())).run s.2) >>= fun x =>
             pure (.inr (.inr (.inr (some (x.1.share slot)))), (s.1, x.2)) := by
-      simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run, hst,
-        ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query,
-        Machine.runFrom_pure, map_bind, map_pure, Equiv.prodAssoc_apply]
-      rfl
+      uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run, hst, ↓reduceIte,
+        Equiv.prodAssoc_apply]
     rw [hrun] at hmem
     obtain ⟨⟨v, sP'⟩, hv, hres⟩ := Machine.mem_support_closeEval_bind.mp hmem
     obtain ⟨hvValid, hsP'⟩ :=
@@ -442,10 +438,8 @@ private theorem dhMultiTupleMachine_leak_step (F : DecodablePrimeOrderGroupFamil
         (SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d))).handle
         (.inr (.inr (.inr (.inr ⟨sid, .leak slot⟩))))).run s =
         pure (.inr (.inr (.inr none)), s) := by
-      simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run, hst,
-        Bool.false_eq_true, ↓reduceIte, Machine.runFrom_pure, map_pure,
-        Equiv.prodAssoc_apply]
-      rfl
+      uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run, hst,
+        Bool.false_eq_true, ↓reduceIte, Equiv.prodAssoc_apply]
     rw [hrun] at hmem
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)
     exact ⟨hs, hN3⟩
@@ -477,9 +471,8 @@ private theorem dhMultiTupleMachine_release_step (F : DecodablePrimeOrderGroupFa
         (if ((assocGet s.1 sid).getD {}).started slot then
           assocSet s.1 sid (((assocGet s.1 sid).getD {}).setReleased slot) else s.1,
           s.2)) := by
-    simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
-      Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-    rfl
+    uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
+      Equiv.prodAssoc_apply]
   rw [hrun] at hmem
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)
   exact ⟨hs, hN3⟩
@@ -528,9 +521,8 @@ private theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupF
         have hrun : (((dhMultiTupleOracle F SID d).comp (SSP.parFinLazy fun _ : SID =>
             dhUnitResource (triple κ d))).handle (.inl (i, ⟨sid, .params⟩))).run s =
             pure (some (.inl d), s) := by
-          simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
-            Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-          rfl
+          uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
+            Equiv.prodAssoc_apply]
         rw [hrun] at hmem
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)
         exact ⟨hs, hPd⟩
@@ -540,18 +532,16 @@ private theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupF
     · have hrun : (((dhMultiTupleOracle F SID d).comp (SSP.parFinLazy fun _ : SID =>
           dhUnitResource (triple κ d))).handle (.inr (.inl (i, req)))).run s =
           pure (.inl none, s) := by
-        simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
-          Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-        rfl
+        uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
+          Equiv.prodAssoc_apply]
       rw [hrun] at hmem
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)
       exact ⟨hs, hN0⟩
     · have hrun : (((dhMultiTupleOracle F SID d).comp (SSP.parFinLazy fun _ : SID =>
           dhUnitResource (triple κ d))).handle (.inr (.inr (.inl ())))).run s =
           pure (.inr (.inl (some d)), s) := by
-        simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
-          Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-        rfl
+        uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
+          Equiv.prodAssoc_apply]
       rw [hrun] at hmem
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)
       exact ⟨hs, hNd⟩
@@ -559,9 +549,8 @@ private theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupF
       · have hrun : (((dhMultiTupleOracle F SID d).comp (SSP.parFinLazy fun _ : SID =>
             dhUnitResource (triple κ d))).handle (.inr (.inr (.inr (.inl (j, req)))))).run s =
             pure (.inr (.inr (.inl none)), s) := by
-          simp only [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
-            Machine.runFrom_pure, map_pure, Equiv.prodAssoc_apply]
-          rfl
+          uc_norm [Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
+            Equiv.prodAssoc_apply]
         rw [hrun] at hmem
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hmem)
         exact ⟨hs, hN2⟩

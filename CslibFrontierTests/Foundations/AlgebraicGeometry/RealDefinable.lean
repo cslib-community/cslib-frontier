@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Edward Lockhart
 -/
 
 module
@@ -9,33 +9,19 @@ module
 
 import CslibFrontier.Foundations.AlgebraicGeometry.RealDefinableFacts
 import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Init
+import CslibFrontier.Foundations.AlgebraicGeometry.AlgebraicSard
 
 /-!
-# First-order real-definable sets, dimension, and `RealDefinableFacts`: checked witnesses
+# Real definable sets and algebraic Sard theorem tests
 
-Regression and boundary checks for:
-* `CslibFrontier/Foundations/AlgebraicGeometry/RealDefinable.lean`
-* `CslibFrontier/Foundations/AlgebraicGeometry/RealDefinableDim.lean`
-* `CslibFrontier/Foundations/AlgebraicGeometry/RealDefinableFacts.lean`
-
-Checks:
-* Degenerate/boundary types `PEmpty`, `Fin 0`, `∅`, and `r = 0` balls: verifying non-vacuity and
-  exact truth of `dimGE_zero_iff`, `dimLT_zero_iff`, `dimGE_card_iff`, `dimLT_card_iff`, and the
-  `PEmpty` specializations of `RealDefinableFacts.sard` and
-  `RealDefinableFacts.analytic_outside_dimLT`.
-* Concrete `Fin 1` and `Fin 2` witnesses: `IsSemialgebraic.isRealDefinable` on `(0, 1)`,
-  existential projection `(S1)` of the parabola `{(x, y) | y = x²}` onto `[0, ∞)`, `DimGE`/`DimLT`
-  on singletons, open intervals, open balls, and the parabola graph `{(x, y) | y = x²}` (showing
-  `DimGE _ 1` and `DimLT _ 2`).
-* Unconditional definability of `closure`, `interior`, `frontier`, `sSup_option`, `sInf_option`,
-  `setOf_dimGE_fiber`, and `criticalValues` (witnessed on `x ↦ x²` whose critical value is `0`).
-* Conditional derived helpers from `RealDefinableFacts` applied to concrete real-definable sets.
-* `#guard_msgs in #print axioms` verifying strictly `{propext, Classical.choice, Quot.sound}`.
+Consolidated tests and axiom audits for real semi-algebraic / definable sets and the algebraic
+Sard theorem.
 -/
 
--- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
 
+/-! ## First-order real-definable sets, dimension, and `RealDefinableFacts`: checked witnesses -/
 namespace CslibFrontierTests.Foundations.AlgebraicGeometry.RealDefinable
 
 open Cslib MvPolynomial
@@ -255,7 +241,8 @@ end TwoDimCurveAndDerivatives
 section AxiomChecks
 
 /--
-info: 'Cslib.IsSemialgebraic.isRealDefinable' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.IsSemialgebraic.isRealDefinable'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.IsSemialgebraic.isRealDefinable
@@ -279,7 +266,8 @@ info: 'Cslib.IsRealDefinable.sSup_option' depends on axioms: [propext, Classical
 #print axioms Cslib.IsRealDefinable.sSup_option
 
 /--
-info: 'Cslib.IsRealDefinableFunOn.criticalValues' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.IsRealDefinableFunOn.criticalValues'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.IsRealDefinableFunOn.criticalValues
@@ -291,25 +279,29 @@ info: 'Cslib.dimGE_card_iff' depends on axioms: [propext, Classical.choice, Quot
 #print axioms Cslib.dimGE_card_iff
 
 /--
-info: 'Cslib.IsRealDefinable.setOf_dimGE_fiber' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.IsRealDefinable.setOf_dimGE_fiber'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.IsRealDefinable.setOf_dimGE_fiber
 
 /--
-info: 'Cslib.RealDefinableFacts.dimLT_union' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.RealDefinableFacts.dimLT_union'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.RealDefinableFacts.dimLT_union
 
 /--
-info: 'Cslib.RealDefinableFacts.dimGE_image_of_injOn' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.RealDefinableFacts.dimGE_image_of_injOn'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.RealDefinableFacts.dimGE_image_of_injOn
 
 /--
-info: 'Cslib.RealDefinableFacts.exists_ball_finite_fiber_analytic_graphs' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.RealDefinableFacts.exists_ball_finite_fiber_analytic_graphs'
+  depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.RealDefinableFacts.exists_ball_finite_fiber_analytic_graphs
@@ -317,3 +309,70 @@ info: 'Cslib.RealDefinableFacts.exists_ball_finite_fiber_analytic_graphs' depend
 end AxiomChecks
 
 end CslibFrontierTests.Foundations.AlgebraicGeometry.RealDefinable
+
+/-! ## Tests for the algebraic Sard theorem for polynomial maps -/
+namespace CslibFrontierTests.Foundations.AlgebraicGeometry.AlgebraicSard
+
+open MvPolynomial
+
+-- Characteristic-zero algebraic Sard over ℚ for the fold map (x, y) ↦ (x, y ^ 2):
+-- the annihilating polynomial vanishes on every critical value (t, 0).
+example : ∃ H : MvPolynomial (Fin 2) ℚ, H ≠ 0 ∧ ∀ t : ℚ, eval ![t, 0] H = 0 := by
+  let f : Fin 2 → MvPolynomial (Fin 2) ℚ := ![X 0, X 1 ^ 2]
+  obtain ⟨H, hHne, hH⟩ := exists_nonzero_poly_vanishing_on_jacobianCriticalValues f
+  refine ⟨H, hHne, fun t => ?_⟩
+  have hcrit : ¬ Function.Surjective ((jacobianMatrix f).map (eval ![t, 0])).mulVec :=
+    fun hsurj => by
+      obtain ⟨v, hv⟩ := hsurj ![0, 1]
+      have h1 := congrFun hv 1
+      simp [jacobianMatrix, f, Matrix.mulVec, dotProduct, pderiv_X] at h1
+  have hval : (fun j : Fin 2 => eval ![t, 0] (f j)) = ![t, 0] := by
+    ext j; fin_cases j <;> simp [f]
+  simpa only [hval] using hH ![t, 0] hcrit
+
+-- Classical Sard empty-interior consequence over ℝ.
+example (f : Fin 2 → MvPolynomial (Fin 3) ℝ) : interior (criticalValues f) = ∅ :=
+  interior_criticalValues_eq_empty f
+
+-- Arbitrarily small regular shift of X₀² inside (-1, 1) avoids the critical value 0.
+example : ∃ δ : Fin 1 → ℝ, (∀ i, (-1 : ℝ) < δ i ∧ δ i < 1) ∧ δ 0 ≠ 0 ∧
+    IsRegularFamily fun i : Fin 1 => (![X 0 ^ 2] : Fin 1 → MvPolynomial (Fin 1) ℝ) i - C (δ i) := by
+  obtain ⟨δ, hbox, hreg⟩ := exists_regular_shift (![X 0 ^ 2] : Fin 1 → MvPolynomial (Fin 1) ℝ)
+    (fun _ => -1) (fun _ => 1) fun _ => by norm_num
+  refine ⟨δ, hbox, fun h0 => ?_, hreg⟩
+  obtain ⟨v, hv⟩ := hreg Finset.univ 0 (fun i _ => by fin_cases i; simp [h0]) (fun _ => 1)
+  have h1 := congrFun hv ⟨0, Finset.mem_univ 0⟩
+  rw [fderiv_tuple_apply (f := fun j : (Finset.univ : Finset (Fin 1)) =>
+    (![X 0 ^ 2] : Fin 1 → MvPolynomial (Fin 1) ℝ) j.val - C (δ j.val))] at h1
+  simp at h1
+
+/--
+info: 'MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues' depends on
+axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_nonzero_poly_vanishing_on_jacobianCriticalValues
+
+/--
+info: 'MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_nonzero_poly_vanishing_on_criticalValues
+
+/--
+info: 'MvPolynomial.interior_criticalValues_eq_empty' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms interior_criticalValues_eq_empty
+
+/--
+info: 'MvPolynomial.exists_regular_shift' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms exists_regular_shift
+
+end CslibFrontierTests.Foundations.AlgebraicGeometry.AlgebraicSard

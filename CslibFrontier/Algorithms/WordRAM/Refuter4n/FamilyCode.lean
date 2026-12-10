@@ -207,9 +207,9 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
       subst hmz
       obtain ⟨c₁, c₂⟩ := hI.pair (hk ▸ hj)
       have t₁ : x.mem (R + 2 * j) = (P.pairs.getD j (0, 0)).1 := by
-        rw [hR, ← c₁]; congr 1; simp only [Layout.pairAddr]; omega
+        rw [hR, ← c₁]; congr 1; wram_omega
       have t₂ : x.mem (R + 2 * j + 1) = (P.pairs.getD j (0, 0)).2 := by
-        rw [hR, ← c₂]; congr 1; simp only [Layout.pairAddr]; omega
+        rw [hR, ← c₂]; congr 1; wram_omega
       have hstep : fold (j + 1) = maskStep (fold j) (P.pairs.getD j (0, 0)) := by
         simp only [fold, List.take_add_one, List.foldl_append, List.getElem?_eq_getElem (hk ▸ hj),
           Option.toList_some, List.foldl_cons, List.foldl_nil, List.getD_eq_getElem _ _ (hk ▸ hj)]
@@ -503,12 +503,9 @@ private theorem exec_rowHead {w b N E n u paired : ℕ} {P : PackedState} (x : D
     rw [List.getD_eq_getElem _ _ (by rw [hP.gateRows_length]; exact huN)]
     exact List.getElem_mem _)
   generalize P.gateRows.getD u ⟨0, 0, 0⟩ = r at t₁ t₂ t₃ r₁ r₂ r₃ ⊢
-  have ht₁ : x.mem (b + (u + u + u + 5)) = r.tt := by
-    rw [← t₁]; congr 1; simp only [Layout.rowAddr]; omega
-  have ht₂ : x.mem (b + (u + u + u + 5) + 1) = r.left := by
-    rw [← t₂]; congr 1; simp only [Layout.rowAddr]; omega
-  have ht₃ : x.mem (b + (u + u + u + 5) + 1 + 1) = r.right := by
-    rw [← t₃]; congr 1; simp only [Layout.rowAddr]; omega
+  have ht₁ : x.mem (b + (u + u + u + 5)) = r.tt := by rw [← t₁]; congr 1; wram_omega
+  have ht₂ : x.mem (b + (u + u + u + 5) + 1) = r.left := by rw [← t₂]; congr 1; wram_omega
+  have ht₃ : x.mem (b + (u + u + u + 5) + 1 + 1) = r.right := by rw [← t₃]; congr 1; wram_omega
   have hg : x.mem (b + 2) = P.gates := hI.gates
   have hpar : x.mem b = P.params := hI.params
   have hgl : Fits w P.gates := hP.gates_lt.trans_le hNw
@@ -1052,7 +1049,7 @@ private theorem exec_auxCase {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
       (by fits) I₂
     refine ⟨y₃, (e₁.seq (ExecWithin.branch_pos (by rw [Cond.holds_eq, g₁, z₁, hg])
       (e₂.seq e₃))).mono (by omega), by rw [m₃]; exact I₂, fun c hc' => by
-        rw [m₃, f₂ c (by dsimp only [Layout.top]; omega), m₁], ?_,
+        rw [m₃, f₂ c (by wram_omega), m₁], ?_,
       by rw [p₃]; exact pivotMask_lt _ _, by rw [P₃]; exact Nat.two_pow_pos N, by regs_frame,
       by regs_frame, by regs_frame, by regs_frame⟩
     have hX₃ : y₃.regs SReg.fixed = (pFstMasks P).2 := by regs_frame

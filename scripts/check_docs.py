@@ -248,7 +248,7 @@ def check_project(project, label, generator_name, root_packages, toolchain):
     manifest = json.loads((ROOT / lockfile).read_text())
     packages = {p["name"].strip("«»"): p for p in manifest["packages"]}
     for package in root_packages:
-        locked = packages.get(package["name"].strip("«»"))
+        locked = packages.get(package["name"])
         require(locked is not None,
                 f"{label} lockfile omits {package['name']}; copy its entry from "
                 f"lake-manifest.json into {lockfile}")
@@ -662,19 +662,10 @@ def rewrite_external_dependency_links(docs, index, external_pages):
         if (docs / rel).is_file() or (docs.parent / "doc-data" / f"declaration-data-{module}.bmp").is_file():
             valid_local_pages.add(rel)
 
+    anchor_cache = {}
     local_anchors_by_page = {
         rel: set(legacy_local_anchors.get(rel, ())) for rel in valid_local_pages
     }
-    scanned_local_pages = set()
-
-    def ensure_local_page_anchors(rel):
-        if rel in scanned_local_pages:
-            return
-        page_path = docs / rel
-        if page_path.is_file():
-            local_anchors_by_page[rel].update(page_anchors(page_path))
-        scanned_local_pages.add(rel)
-
     for info in index.get("declarations", {}).values():
         doc_link = info.get("docLink", "")
         if not doc_link or doc_link.startswith(LOCAL_DECLARATION_PREFIXES):
@@ -687,7 +678,8 @@ def rewrite_external_dependency_links(docs, index, external_pages):
     preload_pages = set(valid_local_pages) if len(valid_local_pages) <= 200 else set()
     preload_pages |= (collect_guide_external_pages() & valid_local_pages)
     for rel in sorted(preload_pages):
-        ensure_local_page_anchors(rel)
+        if (docs / rel).is_file():
+            local_anchors_by_page[rel].update(page_anchors(docs / rel, anchor_cache))
 
     def recursor_parent_fragment(norm, fragment):
         """Link omitted generated recursors/eliminators to their indexed inductive/structure parent."""
@@ -794,7 +786,8 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 if not is_published_target(norm, fragment):
                     require(norm in valid_local_pages,
                             f"Broken dependency link in {rel_page}: {rel_target}")
-                    ensure_local_page_anchors(norm)
+                    if (docs / norm).is_file():
+                        local_anchors_by_page[norm].update(page_anchors(docs / norm, anchor_cache))
                     fragment = recursor_parent_fragment(norm, fragment)
                     anchor = unquote(fragment) if fragment else None
                     if fragment and (norm, anchor) not in KERNEL_RECURSOR_ANCHORS:
@@ -809,7 +802,7 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 norm = normalize_doc_relpath(rel_target)
                 if norm is None or not (
                     norm in external_pages
-                    or (is_external_doc_relpath(norm) and not is_published_doc_file(docs, norm))
+                    or (not is_published_doc_file(docs, norm) and is_external_doc_relpath(norm))
                 ):
                     return match.group(0)
             else:
@@ -817,12 +810,13 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 norm = resolve_relative_href(rel_page, path_part)
                 if norm is None or not (
                     norm in external_pages
-                    or (is_external_doc_relpath(norm) and not is_published_doc_file(docs, norm))
+                    or (not is_published_doc_file(docs, norm) and is_external_doc_relpath(norm))
                 ):
                     return match.group(0)
 
             if norm in valid_local_pages:
-                ensure_local_page_anchors(norm)
+                if (docs / norm).is_file():
+                    local_anchors_by_page[norm].update(page_anchors(docs / norm, anchor_cache))
                 fragment = recursor_parent_fragment(norm, fragment)
                 if fragment:
                     anchor = unquote(fragment)
@@ -1059,6 +1053,10 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=No
         )
     if "polyfill.min.js?features=es6" in updated:
         updated = ES6_POLYFILL_SCRIPT_RE.sub("", updated)
+    if "mathjax-config.js" in updated:
+        body_markup = strip_non_markup(updated)
+        if not any(delim in body_markup for delim in ("$", r"\(", r"\[", r"\begin{")):
+            updated = MATHJAX_SCRIPT_RE.sub("", updated)
     if "SITE_ROOT=" in updated:
         updated = SITE_ROOT_SCRIPT_RE.sub(r'const SITE_ROOT="\1";', updated)
     if "search.html';" in updated:
@@ -1070,13 +1068,8 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=No
         updated = SEARCH_ACTION_RE.sub(shorten_action, updated)
     updated = updated.replace('&#32;<button id="search_button"', ' <button id="search_button"')
 
-    body_markup = strip_non_markup(updated)
-    if "mathjax-config.js" in updated:
-        if not any(delim in body_markup for delim in ("$", r"\(", r"\[", r"\begin{")):
-            updated = MATHJAX_SCRIPT_RE.sub("", updated)
-
     page_dir = posixpath.dirname(rel_page)
-    shorten_urls = effective_page_dir(rel_page, body_markup) == page_dir
+    shorten_urls = effective_page_dir(rel_page, strip_non_markup(updated)) == page_dir
 
     def rewrite_tag(match):
         tag = match.group(1)

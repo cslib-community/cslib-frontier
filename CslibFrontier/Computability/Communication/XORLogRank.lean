@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
@@ -1667,14 +1668,7 @@ theorem ecomplexityFun_xor_le_sqrt_rank_log {ι : Type*} [Finite ι]
         _ = (3 / 2 : ℝ) * √(r : ℝ) := by
             rw [Real.sqrt_mul (by positivity), Real.sqrt_sq (by norm_num)]
     have hsqrt_r : √(r : ℝ) ≤ 2 * (Nat.sqrt r : ℝ) := sqrt_le_two_mul_natSqrt hr1
-    have hclog_le : Nat.clog 2 (s + 1) ≤ Nat.clog 2 (r + 1) + 1 := by
-      have hmono : Nat.clog 2 (s + 1) ≤ Nat.clog 2 (2 * (r + 1)) :=
-        Nat.clog_mono_right 2 (by omega)
-      have htwo : Nat.clog 2 (2 * (r + 1)) ≤ Nat.clog 2 (r + 1) + 1 := by
-        rw [Nat.clog_of_two_le (by norm_num) (by omega)]
-        have hrem : (2 * (r + 1) + 2 - 1) / 2 = r + 1 := by omega
-        rw [hrem]
-      exact hmono.trans htwo
+    have hclog_le : Nat.clog 2 (s + 1) ≤ Nat.clog 2 (r + 1) + 1 := by nat_log
     have hclog_r : (Nat.clog 2 (s + 1) : ℝ) ≤ (Nat.clog 2 (r + 1) + 1 : ℕ) := by
       exact_mod_cast hclog_le
     have hclog_nn : 0 ≤ (Nat.clog 2 (s + 1) : ℝ) := Nat.cast_nonneg _
@@ -1709,11 +1703,7 @@ theorem ecomplexityFun_xor_le_sqrt_rank_clog {ι : Type*} [Finite ι]
   have h1 := ecomplexityFun_xor_le_sqrt_rank_log f
   have hclog1 : 1 ≤ Nat.clog 2 r := Nat.clog_pos (by norm_num) (by omega)
   have hclog_le : Nat.clog 2 (r + 1) + 1 ≤ 3 * Nat.clog 2 r := by
-    have h2r : Nat.clog 2 (r + 1) ≤ Nat.clog 2 (2 * r) := Nat.clog_mono_right 2 (by omega)
-    have hstep : Nat.clog 2 (2 * r) ≤ Nat.clog 2 r + 1 := by
-      rw [Nat.clog_of_two_le (by norm_num) (by omega)]
-      have hrem : (2 * r + 2 - 1) / 2 = r := by omega
-      rw [hrem]
+    have : Nat.clog 2 (r + 1) ≤ Nat.clog 2 r + 1 := by nat_log
     omega
   have hnat : 60 * Nat.sqrt r * (Nat.clog 2 (r + 1) + 1) ≤ 180 * Nat.sqrt r * Nat.clog 2 r := by
     calc 60 * Nat.sqrt r * (Nat.clog 2 (r + 1) + 1)

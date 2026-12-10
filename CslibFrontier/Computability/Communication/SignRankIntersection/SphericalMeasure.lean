@@ -13,6 +13,7 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -842,8 +843,7 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
       congr 1
       refine setIntegral_congr_fun measurableSet_Ioi fun r _ => ?_
       have hexp : Real.exp (-t ^ 2 / 2) * Real.exp (-r ^ 2 / 2) =
-          Real.exp (-(t ^ 2 + r ^ 2) / 2) := by
-        rw [← Real.exp_add]; congr 1; ring
+          Real.exp (-(t ^ 2 + r ^ 2) / 2) := by real_log
       linear_combination (r ^ (2 * K + 1) * h (t / √(t ^ 2 + r ^ 2))) * hexp
     rw [hpull_pi]
     have hint_r_exp : IntegrableOn (fun r : ℝ => r ^ (2 * K + 1) * Real.exp (-r ^ 2 / 2))
@@ -871,8 +871,7 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
       rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos (pow_pos hr0 _),
         abs_of_pos (Real.exp_pos _)]
       have hexp : Real.exp (-(p.1 ^ 2 + p.2 ^ 2) / 2) =
-          Real.exp (-p.1 ^ 2 / 2) * Real.exp (-p.2 ^ 2 / 2) := by
-        rw [← Real.exp_add]; congr 1; ring
+          Real.exp (-p.1 ^ 2 / 2) * Real.exp (-p.2 ^ 2 / 2) := by real_log
       rw [hexp]
       have hCp := hC (p.1 / √(p.1 ^ 2 + p.2 ^ 2))
       have hnn : 0 ≤ p.2 ^ (2 * K + 1) * (Real.exp (-p.1 ^ 2 / 2) * Real.exp (-p.2 ^ 2 / 2)) := by
@@ -902,9 +901,7 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
         have hdiv := hd1.div hd3 (Real.sqrt_pos.mpr hpos).ne'
         refine hdiv.hasDerivWithinAt.congr_deriv ?_
         have hsq : √(1 - s ^ 2) ^ 2 = 1 - s ^ 2 := Real.sq_sqrt hpos.le
-        have h32 : (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) = ((1 - s ^ 2) * √(1 - s ^ 2))⁻¹ := by
-          rw [Real.rpow_neg hpos.le, show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num,
-            Real.rpow_add hpos, Real.rpow_one, Real.sqrt_eq_rpow]
+        have h32 : (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) = ((1 - s ^ 2) * √(1 - s ^ 2))⁻¹ := by real_log
         simp only [φ']
         rw [h32]
         have hsq_ne : √(1 - s ^ 2) ≠ 0 := (Real.sqrt_pos.mpr hpos).ne'
@@ -999,9 +996,7 @@ theorem integral_sphereMeasure_disintegrate_e0 (K : ℕ)
           rw [mul_pow, Real.sq_sqrt hpos.le]; field_simp [hpos.ne']
         have h2 : (√(1 - s ^ 2)) ^ (2 * K + 2) = (1 - s ^ 2) ^ (K + 1) := by
           rw [show 2 * K + 2 = 2 * (K + 1) by ring, pow_mul, Real.sq_sqrt hpos.le]
-        have h3 : (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) = ((1 - s ^ 2) * √(1 - s ^ 2))⁻¹ := by
-          rw [Real.rpow_neg hpos.le, show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num,
-            Real.rpow_add hpos, Real.rpow_one, Real.sqrt_eq_rpow]
+        have h3 : (1 - s ^ 2) ^ (-(3 / 2 : ℝ)) = ((1 - s ^ 2) * √(1 - s ^ 2))⁻¹ := by real_log
         rw [mul_pow, h2, h3, neg_div, h1, ← neg_div, pow_succ]
         field_simp [hpos.ne', hsqp.ne']
       rw [heq] at hsc

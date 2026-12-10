@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Infinitary
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.BinomialRandomGraph
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Order.Basic
@@ -462,14 +463,11 @@ private theorem forth_partialIsoOn_of_satisfies_extensionAxiom_lt {V W : Type*}
     · subst hri hqi
       simp only [Function.update_self, SimpleGraph.irrefl]
     · subst hri
-      simp only [Function.update_self, Function.update_of_ne hqi]
-      exact hj_adj q (Set.mem_of_mem_insert_of_ne hq hqi) hqi
+      update_simp using hj_adj q (Set.mem_of_mem_insert_of_ne hq hqi) hqi
     · subst hqi
-      simp only [Function.update_self, Function.update_of_ne hri]
-      exact (G.adj_comm _ _).trans <|
+      update_simp using (G.adj_comm _ _).trans <|
         (hj_adj r (Set.mem_of_mem_insert_of_ne hr hri) hri).trans (H.adj_comm _ _)
-    · simp only [Function.update_of_ne hri, Function.update_of_ne hqi]
-      exact (((partialIsoOn_graph_iff (G := G) (H := H)).1 h) r
+    · update_simp using (((partialIsoOn_graph_iff (G := G) (H := H)).1 h) r
         (Set.mem_of_mem_insert_of_ne hr hri) q (Set.mem_of_mem_insert_of_ne hq hqi)).2
 
 /-- **`< k`-extension axioms yield a `k`-pebble back-and-forth invariant on simple graphs**

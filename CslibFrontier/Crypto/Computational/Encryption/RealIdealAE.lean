@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
@@ -219,9 +220,8 @@ private theorem isCostBounded_cpaToAEAdversary (c : Bool → ℕ) (ctBound : ℕ
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
       (cpaToAEAdversary ctBound bit adversary n aux) Q := by
   dsimp only [cpaToAEAdversary]
-  refine (OracleComp.IsCostBounded.bind (n := Q) (m := 0) ?_ fun _ => .pure _ 0).mono (by omega)
-  refine ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => c false) (fun req _ => ?_)
-    hq ()
+  refine (ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => c false) (fun req _ => ?_)
+    hq ()).bind_pure
   dsimp only [cpaToAEHandler, StateT.run]
   by_cases hcond : ((undelimit req.2).length == n && (dropDelimited req.2).length == n) = true
   · simp only [hcond, ↓reduceIte]
@@ -392,11 +392,8 @@ private theorem isCostBounded_ciToAEAdversary (c : Bool → ℕ) (ctBound : ℕ 
     rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
     refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
     simp
-  · refine (OracleComp.IsCostBounded.bind (n := c true) (m := 0) ?_ fun _ => .pure _ 0).mono
-      (by omega)
-    rw [OracleComp.isCostBounded_map_iff]
-    refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun _ => .pure _ _⟩
-    simp
+  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.isCostBounded_query (fun req : Bool × List Bool => c req.1) _)).bind_pure
 
 /-- `ciToAEAdversary` makes at most `Qe` encryption queries when `adversary` makes at most `Qe`
 CI encryption queries. -/
@@ -575,10 +572,9 @@ private theorem isCostBounded_aeToCCAAdversary (c : Bool → ℕ) (ctBound : ℕ
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Bool × List Bool => c req.1)
       (aeToCCAAdversary ctBound decBound adversary n aux) Q := by
   dsimp only [aeToCCAAdversary]
-  refine (OracleComp.IsCostBounded.bind (n := Q) (m := 0) ?_ fun _ => .pure _ 0).mono (by omega)
-  refine ProbOracleComp.IsCostBounded.run_interpret
+  refine (ProbOracleComp.IsCostBounded.run_interpret
     (cost' := fun req : Bool × List Bool => c req.1)
-    (cost := fun req : Bool × List Bool => c req.1) (fun req _ => ?_) hq ()
+    (cost := fun req : Bool × List Bool => c req.1) (fun req _ => ?_) hq ()).bind_pure
   dsimp only [aeToCCAHandler, StateT.run]
   split_ifs with hdec
   all_goals

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
 public import CslibFrontier.Crypto.Protocols.UOV.Attacks
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -90,8 +91,9 @@ game nor a security reduction.
   binding block `G : Opening → Tail` (meaningful when fed an explicit reduction).
 * `anyInvalidReply`, `invalidReplyExperiment`: explicit event that an issuer oracle reply fails
   verification during an extracted run.
-* `clawReduction`, `gCollisionReduction`: explicit reductions from `AnonymousToken.ExtractedForger`
-  to `clawExperiment` and `gCollisionExperiment`.
+* `clawReduction`, `stepValidClaim`, `clawExecutionOfExtracted`, `gCollisionReduction`: explicit
+  reductions (and deterministic execution transform) from `AnonymousToken.ExtractedForger` to
+  `clawExperiment` and `gCollisionExperiment`.
 * `actCom`, `actTag`, `actEmbed`: affine-homomorphic VOLE-ACT-MQ commitment and tag encoders
   matching `UOV.structuredTarget`.
 * `NoteInRange`, `requestInRange`, `rangeBoundedAdversary`, `actMQConservationExperiment`:
@@ -243,7 +245,7 @@ end
 -/
 
 /-- Pure transcript transition filtering verified log entries with pairwise distinct `J`-targets. -/
-private def stepValidClaim [DecidableEq Target]
+@[expose] def stepValidClaim [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (pk : PK) (acc : List (ClawClaim M R Sig)) (entry : Payload Message R × Sig) :
     List (ClawClaim M R Sig) :=
@@ -380,14 +382,13 @@ theorem invalidReplyExperiment_eq_zero_of_correct
     {S : Signature.Scheme PK SK Target Sig} (hS : S.Correct)
     (target : Message → R → Target) (B : ExtractedForger PK Message R Sig) :
     Experiment.succProbability (invalidReplyExperiment S target B) = 0 := by
-  have hfalse : ProbComp.eval (invalidReplyExperiment S target B) = PMF.pure false := by
-    simp only [invalidReplyExperiment, ProbComp.eval_map]
-    apply PMF.map_eq_pure_iff.mpr
-    intro run hrun
-    supp_cases hrun [runExtracted] with ⟨keys, hkeys, res, hres, rfl⟩
-    simp only [anyInvalidReply, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
-    exact ProbOracleComp.forall_mem_runLog (fun p σ hσ => hS keys hkeys _ σ hσ) (B keys.1) hres
-  simp [Experiment.succProbability, Game.succProbability, hfalse]
+  rw [Experiment.succProbability, Game.succProbability_eq_zero_iff]
+  simp only [invalidReplyExperiment, ProbComp.eval_map]
+  apply PMF.map_eq_pure_iff.mpr
+  intro run hrun
+  supp_cases hrun [runExtracted] with ⟨keys, hkeys, res, hres, rfl⟩
+  simp only [anyInvalidReply, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
+  exact ProbOracleComp.forall_mem_runLog (fun p σ hσ => hS keys hkeys _ σ hσ) (B keys.1) hres
 
 /-- `rangeBoundedAdversary` preserves any `q`-query bound from the underlying adversary `A`. -/
 theorem rangeBoundedAdversary_queryBound {Nullifier Context Opening Commitment : Type}
@@ -506,7 +507,7 @@ theorem structuredTarget_collision {Message' : Type} [AddCommGroup Message]
 /-! ### Reduction proofs and extracted VOLE-ACT-MQ credit conservation -/
 
 /-- Transform an `ExtractedForger` execution into the corresponding `clawReduction` execution. -/
-private def clawExecutionOfExtracted [DecidableEq Target]
+@[expose] def clawExecutionOfExtracted [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (run : Execution PK Message R Sig) : ClawExecution PK M R Sig :=
   let logged := run.log.foldl (stepValidClaim S J embed run.publicKey) []
@@ -519,7 +520,10 @@ private def clawExecutionOfExtracted [DecidableEq Target]
       []
   ⟨run.publicKey, claims, run.log.map fun (p, sig) => ((embed p.message, p.opening), sig)⟩
 
-private theorem eval_runClaw_clawReduction_eq [DecidableEq Target]
+/-- Running `clawReduction S J embed B` inside `runClaw S J` has the exact `PMF` law of mapping
+`clawExecutionOfExtracted S J embed` over `runExtracted S target B` whenever
+`target m r = J (embed m) r`. -/
+theorem eval_runClaw_clawReduction_eq [DecidableEq Target]
     (S : Signature.Scheme PK SK Target Sig) (J : M → R → Target) (embed : Message → M)
     (target : Message → R → Target) (htarget : ∀ m r, target m r = J (embed m) r)
     (B : ExtractedForger PK Message R Sig) :
@@ -1252,9 +1256,8 @@ theorem clawExperiment_zeroOpeningClawAttack_succProbability_eq_one {K : Type} [
     Experiment.succProbability
         (clawExperiment S (UOV.structuredTarget F G)
           (zeroOpeningClawAttack scaleSig scalars μ)) = 1 := by
-  have hev := clawExperiment_zeroOpeningClawAttack_eq_pure_true S F G hF scaleSig scalars hlen
-    hnodup μ hμ hverify
-  simp [Experiment.succProbability, Game.succProbability, hev]
+  exact Game.succProbability_eq_one_iff.mpr
+    (clawExperiment_zeroOpeningClawAttack_eq_pure_true _ _ _ hF _ _ hlen hnodup _ hμ hverify)
 
 /-- Composed zero-opening scaling attack (`Sig = X`): when `S` is a correct homogeneous quadratic
 scheme and both `F 0 = 0` and `G 0 = 0`, `zeroOpeningClawAttack` breaks `clawExperiment` with

@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -97,8 +98,7 @@ private theorem sum_sum_diamLowerTerm [DecidableEq V] (G : SimpleGraph V) [Decid
       rw [← sum_erase_add _ _ (mem_univ u), ite_eq_left rfl, add_zero,
         sum_congr rfl fun v hv => ite_eq_right (ne_of_mem_erase hv).symm,
         sum_const, card_erase_of_mem (mem_univ u), card_univ, nsmul_eq_mul, mul_comm]
-    simp only [hinner, sum_const, card_univ, nsmul_eq_mul]
-    ring
+    sum_ring [hinner, card_univ]
   have hadj1 : (∑ u : V, ∑ v : V, if G.Adj u v then (1 : ℝ) else 0) =
       2 * (G.edgeSet.ncard : ℝ) := by
     simp only [← sum_filter, sum_const, nsmul_eq_mul, mul_one, ← G.neighborFinset_eq_filter,
@@ -536,10 +536,7 @@ theorem IsPureNash.socialCost_le_five_mul_of_isTree [DecidableEq V] {α : ℝ} (
         rw [sum_add_distrib, ← mul_sum] at h1
         have h2 : (∑ u : V, ∑ v ∈ univ.erase u, ((formedGraph s).dist v c : ℝ)) =
             ((Fintype.card V - 1 : ℕ) : ℝ) * ∑ v : V, ((formedGraph s).dist v c : ℝ) := by
-          simp only [sum_erase_eq_sub (mem_univ _), sum_sub_distrib, sum_const, card_univ,
-            nsmul_eq_mul]
-          rw [Nat.cast_sub hn.le, Nat.cast_one]
-          ring
+          sum_ring [sum_erase_eq_sub (mem_univ _), card_univ, Nat.cast_sub hn.le, Nat.cast_one]
         linarith
       have hm : (formedGraph s).edgeSet.ncard = Fintype.card V - 1 := by
         have := hT.card_edgeFinset
@@ -599,9 +596,7 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
           _ = d * (Fintype.card V - 1 : ℕ) := mul_comm _ _
       calc ∑ u : V, ∑ v : V, (H.dist u v : ℝ)
         _ ≤ ∑ _u : V, d * (Fintype.card V - 1 : ℕ) := sum_le_sum fun u _ => hinner u
-        _ = d * ((Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ)) := by
-            rw [sum_const, card_univ, nsmul_eq_mul]
-            ring
+        _ = d * ((Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ)) := by sum_ring [card_univ]
     have hlow_s' : α * (Fintype.card V - 1 : ℕ) +
         (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) ≤ socialCost α s' := by
       have hle := networkECost_formedGraph_le α s'

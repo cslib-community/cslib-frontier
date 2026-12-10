@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -196,22 +197,13 @@ theorem exists_rootSeed_DTIME_subset {ε : ℝ} (hε : 0 < ε) :
       rw [← sq]
       exact_mod_cast (sq_le_rpow he (r := ρ) (hd_def ▸ hρd)
         ((one_div (e : ℝ)).symm ▸ hεe.le)).trans (Nat.le_ceil _)
-    have hpow : (n + 1) ^ D ≤ 2 ^ (ρ * d * D) :=
-      calc (n + 1) ^ D ≤ ((ρ + 1) ^ d) ^ D := Nat.pow_le_pow_left hroot D
-        _ ≤ ((2 ^ ρ) ^ d) ^ D :=
-          Nat.pow_le_pow_left (Nat.pow_le_pow_left Nat.lt_two_pow_self d) D
-        _ = 2 ^ (ρ * d * D) := by rw [← pow_mul, ← pow_mul, ← Nat.mul_assoc]
+    have hρ2 : ρ + 1 ≤ 2 ^ ρ := Nat.lt_two_pow_self
+    have hpow : n + 1 ≤ 2 ^ (ρ * d) := hroot.trans (by nat_log)
     have hexp : D * ρ + ρ * d * D ≤ ρ * ρ := by
       have := Nat.mul_le_mul_right ρ hR
       nlinarith
-    calc C * 2 ^ (D * (ρ + K)) * (n + 1) ^ D
-        ≤ C * 2 ^ (D * (ρ + K)) * 2 ^ (ρ * d * D) :=
-          Nat.mul_le_mul_left _ hpow
-      _ = C * 2 ^ (D * K) * 2 ^ (D * ρ + ρ * d * D) := by
-          rw [mul_assoc, ← pow_add, mul_assoc C (2 ^ (D * K)), ← pow_add]
-          ring_nf
-      _ ≤ C * 2 ^ (D * K) * 2 ^ ⌈(n : ℝ) ^ ε⌉₊ :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (hexp.trans hsq))
+    rw [mul_assoc, mul_assoc, Nat.mul_add]
+    exact Nat.mul_le_mul_left C (by nat_log)
   exact (DTIME_mono_of_eventually_le hev).trans
     (DTIME_mono_of_le_mul_add (C := C * 2 ^ (D * K)) fun n => Nat.le_add_right _ _)
 
@@ -335,11 +327,9 @@ theorem BPP_subset_DTIME_two_pow_rpow_of_polyStretch_circuitSecurePRG
     have hk1 : 1 ≤ k := by omega
     have hnk : (enc x).length + 1 ≤ k ^ d :=
       (hroot _).trans (Nat.pow_le_pow_left (by simp only [hk, seed]; omega) d)
-    have hsize : c₁ * ((enc x).length + 1) ^ a₁ ≤ k ^ c :=
-      calc c₁ * ((enc x).length + 1) ^ a₁
-          ≤ k * (k ^ d) ^ a₁ := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hnk a₁)
-        _ = k ^ (d * a₁ + 1) := by rw [← pow_mul, pow_succ, mul_comm]
-        _ ≤ k ^ c := Nat.pow_le_pow_right hk1 (by omega)
+    have hsize : c₁ * ((enc x).length + 1) ^ a₁ ≤ k ^ c := by
+      have : c₁ ≤ k ^ 1 := (pow_one k).symm ▸ by omega
+      nat_log
     obtain ⟨hpB, hcB⟩ := hB x
     have hmℓ : p.eval (enc x).length ≤ ℓ k := by omega
     -- the test: the verifier on the instance and the first `p(|x|)` bits

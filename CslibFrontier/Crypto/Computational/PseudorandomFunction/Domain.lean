@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Product
 
@@ -84,6 +85,17 @@ theorem eval_prfRealGameOn_length_eq (inLen : ℕ → ℕ)
     ProbComp.eval (prfRealGameOn (fun m q => q.length == inLen m) family adversary n) =
       ProbComp.eval (prfRealGame inLen family adversary n) := by
   simp only [prfRealGameOn, prfRealGame, prfOracleOn, prfOracle, beq_iff_eq]
+
+/-- Real PRF games with the same family agree when their domain tests give the same answer
+on every reachable request. -/
+theorem eval_prfRealGameOn_congr {valid valid' : ℕ → List Bool → Bool}
+    {family : List Bool → List Bool → List Bool} {A : OracleDistinguisher} {n : ℕ}
+    (h : (A n []).QueriesSatisfy (fun q => valid n q.2 = valid' n q.2)) :
+    ProbComp.eval (prfRealGameOn valid family A n) =
+      ProbComp.eval (prfRealGameOn valid' family A n) := by
+  simp only [prfRealGameOn, ProbComp.eval_bind]
+  refine congrArg (PMF.bind _) (funext fun key => h.eval_run_congr fun q hq => ?_)
+  simp only [prfOracleOn, hq]
 
 /-- Ideal PRF games with the same reply schedule agree when their domain tests give the same
 answer on every reachable request. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.Pi
@@ -150,23 +151,17 @@ private theorem sum_discreteExpectedListError_ge_unseen {α β : Type*} [Decidab
           ∑ f : P,
             (if f.val z ∈ A (fun j => ((x j).val, f.val (x j))) z.val
               then (0 : ℝ) else 1) := by
-    unfold discreteExpectedListError
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [← Finset.mul_sum]; congr 1
-    have hrew : ∀ f : P, ∑ z ∈ W, p z *
+    have hrew (x : Fin m → W) (f : P) : ∑ z ∈ W, p z *
           (if cOf f z ∈ A (fun j => ((x j).val, cOf f (x j).val)) z then (0 : ℝ) else 1) =
         ∑ z : W, p z.val *
-          (if f.val z ∈ A (fun j => ((x j).val, f.val (x j))) z.val then (0 : ℝ) else 1) :=
-      fun f => by
-        rw [← Finset.sum_coe_sort W]
-        refine Finset.sum_congr rfl fun z _ => ?_
-        have hS : (fun j : Fin m => ((x j).val, cOf f (x j).val)) =
-            fun j => ((x j).val, f.val (x j)) :=
-          funext fun j => by rw [hcOf_eq f (x j)]
-        rw [hcOf_eq f z, hS]
-    simp_rw [hrew]; rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun z _ => (Finset.mul_sum _ _ _).symm
+          (if f.val z ∈ A (fun j => ((x j).val, f.val (x j))) z.val then (0 : ℝ) else 1) := by
+      rw [← Finset.sum_coe_sort W]
+      refine Finset.sum_congr rfl fun z _ => ?_
+      have hS : (fun j : Fin m => ((x j).val, cOf f (x j).val)) =
+          fun j => ((x j).val, f.val (x j)) :=
+        funext fun j => by rw [hcOf_eq f (x j)]
+      rw [hcOf_eq f z, hS]
+    sum_ring [discreteExpectedListError, hrew]
   rw [hrhs_eq]
   have h1 :
       ∑ x : Fin m → W, (∏ j : Fin m, p (x j).val) *

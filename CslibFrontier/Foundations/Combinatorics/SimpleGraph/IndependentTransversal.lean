@@ -42,6 +42,10 @@ soon as `s ≥ 2 e Δ`.
   This corollary is original to this library and is not a published average-degree theorem: by
   Markov's inequality more than half of every part has at most `2 M` neighbours, and Alon's
   theorem applies to those vertices.
+* `Cslib.Combinatorics.SimpleGraph.exists_independent_transversal_of_sum_cross_degree_le`: the
+  same for parts that may overlap, counting for every vertex its neighbours in the other parts
+  with multiplicity; the chosen vertices are pairwise non-adjacent but may repeat. Also original
+  to this library; it reduces to the previous corollary by tagging every vertex with its part.
 
 ## References
 
@@ -256,5 +260,56 @@ theorem exists_independent_transversal_of_sum_degree_le [DecidableEq α] [Decida
       (biUnion_mono fun j _ => hWV j))).trans (mem_filter.1 hv).2)
     (fun i => by cast_nlinarith [hW i, hcard i, Real.exp_one_lt_d9])
   exact ⟨f, fun i => hWV i (hf i), hadj⟩
+
+/-- **Independent transversals of overlapping parts under an average-degree condition.** The parts
+`V i` need not be disjoint; a vertex may lie in several parts. For every part, count for each of
+its vertices `v` the neighbours of `v` in every *other* part, with multiplicity (a neighbour lying
+in two other parts counts twice), and let the sum over the vertices of the part be at most `M`
+times its size. If every part is nonempty and has at least `22 M` elements, one vertex `f i ∈ V i`
+can be picked from every part so that `f i` and `f j` are not adjacent for `i ≠ j`.
+
+The choices `f i` may repeat: a vertex in two parts can be picked for both (for instance when both
+parts are the same singleton and `M = 0`). So `f` is a family of pairwise non-adjacent choices,
+and an independent transversal only of the tagged parts `{i} × V i` below. This is the selection
+of pairwise agreeing extensions in Claim 77 of Egidy, Glaßer and Pleyer.
+
+This form is original to this library. It is what the conflict-graph argument of Egidy, Glaßer
+and Pleyer needs, where degrees are bounded part by part. The proof applies
+`exists_independent_transversal_of_sum_degree_le` to the parts `{i} × V i` of
+`crossGraph G Prod.snd`, the graph that joins `(i, v)` and `(j, u)` when `i ≠ j` and `G.Adj v u`. -/
+theorem exists_independent_transversal_of_sum_cross_degree_le [DecidableEq ι]
+    [DecidableRel G.Adj] {M : ℕ} (hne : ∀ i, (V i).Nonempty)
+    (hdeg : ∀ i, ∑ v ∈ V i, ∑ j ∈ univ.erase i, #{u ∈ V j | G.Adj v u} ≤ M * #(V i))
+    (hcard : ∀ i, 22 * M ≤ #(V i)) :
+    ∃ f : ι → α, (∀ i, f i ∈ V i) ∧ Pairwise fun i j => ¬G.Adj (f i) (f j) := by
+  classical
+  -- Tag every vertex with its part: the parts `{i} × V i` are disjoint, and two tagged vertices
+  -- are adjacent when their parts differ and their vertices are adjacent in `G`.
+  let H := crossGraph (ι := ι) G (Prod.snd : ι × α → α)
+  let tag (i : ι) : α ↪ ι × α := ⟨(i, ·), fun _ _ h => (Prod.ext_iff.1 h).2⟩
+  let W (i : ι) : Finset (ι × α) := (V i).map (tag i)
+  have hW {i : ι} {a : ι × α} : a ∈ W i ↔ a.1 = i ∧ a.2 ∈ V i := by
+    simp only [W, mem_map, tag]
+    exact ⟨fun ⟨v, hv, h⟩ => h ▸ ⟨rfl, hv⟩, fun ⟨h1, h2⟩ => ⟨a.2, h2, by subst h1; rfl⟩⟩
+  -- The neighbours of `(i, v)` in the tagged parts are the tagged neighbours of `v` in the other
+  -- parts.
+  have hsub (i : ι) (v : α) : {b ∈ univ.biUnion W | H.Adj (i, v) b} ⊆
+      (univ.erase i).biUnion fun j => (V j).filter (G.Adj v) |>.map (tag j) := by
+    intro b hb
+    simp only [mem_filter, mem_biUnion, mem_univ, true_and] at hb
+    obtain ⟨⟨j, hj⟩, hij, hadj⟩ := hb
+    obtain ⟨rfl, hb2⟩ := hW.1 hj
+    simp only [mem_biUnion, mem_erase, mem_univ, and_true, mem_map, mem_filter]
+    exact ⟨b.1, Ne.symm hij, b.2, ⟨hb2, hadj⟩, rfl⟩
+  have hdegW (i : ι) : ∑ a ∈ W i, #{b ∈ univ.biUnion W | H.Adj a b} ≤ M * #(W i) := by
+    rw [sum_map, card_map]
+    refine le_trans (sum_le_sum fun v _ => (card_le_card (hsub i v)).trans card_biUnion_le) ?_
+    simpa only [card_map] using hdeg i
+  obtain ⟨f, hf, hind⟩ := exists_independent_transversal_of_sum_degree_le (G := H) (V := W)
+    (fun i j hij => disjoint_left.2 fun a hi hj => hij ((hW.1 hi).1.symm.trans (hW.1 hj).1))
+    (fun i => (hne i).map) hdegW (fun i => by simpa [W] using hcard i)
+  refine ⟨fun i => (f i).2, fun i => (hW.1 (hf i)).2, fun i j hij hadj => hind hij ⟨?_, hadj⟩⟩
+  rw [(hW.1 (hf i)).1, (hW.1 (hf j)).1]
+  exact hij
 
 end Cslib.Combinatorics.SimpleGraph
