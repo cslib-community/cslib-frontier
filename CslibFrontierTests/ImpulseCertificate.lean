@@ -66,7 +66,7 @@ example : scalarDecay.check (⟨[[-1]], [[1]], [[1]], [[1]]⟩ : RatLTI 1 1 1) =
   decide +kernel
 
 /-- Settling: for `‖v‖₂ ≤ 1`, `‖h t v‖₂ ≤ 1/10` for `t ≥ 5/2`, since
-`expLower 12 5 ≥ 100`, a certified lower bound for `exp 5`. -/
+`Real.expLower 12 5 ≥ 100`, a certified lower bound for `exp 5`. -/
 theorem scalar_settles : scalarDecay.impulseSettles 1 (1/100) (5/2) 12 = true := by
   decide +kernel
 
@@ -193,7 +193,7 @@ example {T : ℝ} (hT : 0 ≤ T) :
   have htr : rowsTrace 1 (rowsCongr 1 1 scalar.B [[1]]) = 1 := by decide +kernel
   simpa [htr, scalarDecay] using this
 
-/-- The numerical tail `∫_2^∞ h(t)² dt ≤ 1/100`, from `exp 4 ≥ expLower 12 4 > 50`; the
+/-- The numerical tail `∫_2^∞ h(t)² dt ≤ 1/100`, from `exp 4 ≥ Real.expLower 12 4 > 50`; the
 claim `1/200` is rejected. -/
 example : ∫ t in Ioi (2 : ℝ), ∑ i, ∑ j, scalar.toSystem.responseKernel t i j ^ 2 ≤ 1/100 := by
   have h : scalarDecay.tailBelow (rowsTrace 1 (rowsCongr 1 1 scalar.B scalarDecay.P)) (1/100) 2
@@ -230,12 +230,12 @@ theorem rc_decay : (⟨⟨1000, 1, 1, 1, 1000000⟩, [[1]], zero₁, zero₁, ze
 def rcDecay : DecayCert := ⟨⟨1000, 1, 1, 1, 1000000⟩, [[1]], zero₁, zero₁, zero₁, zero₁, zero₁⟩
 
 /-- The certified tail `∫_{3 ms}^∞ h² ≤ 5/4 s⁻¹`: with `τ = tr (Bᵀ P B) = 10⁶`, the check is
-`γ τ / (2 α) = 500 ≤ (5/4) expLower 14 6`, and `expLower 14 6 ≈ 401.96 ≤ exp 6`. -/
+`γ τ / (2 α) = 500 ≤ (5/4) Real.expLower 14 6`, and `Real.expLower 14 6 ≈ 401.96 ≤ exp 6`. -/
 theorem rc_tail : rcDecay.tailBelow (rowsTrace 1 (rowsCongr 1 1 rc.B rcDecay.P)) (5/4) (3/1000)
     14 = true := by
   decide +kernel
 
-/-- With one Taylor term fewer, `expLower 13 6 ≈ 399.87 < 400`, the same tail is rejected. -/
+/-- With one Taylor term fewer, `Real.expLower 13 6 ≈ 399.87 < 400`, the same tail is rejected. -/
 example : rcDecay.tailBelow (rowsTrace 1 (rowsCongr 1 1 rc.B rcDecay.P)) (5/4) (3/1000)
     13 = false := by
   decide +kernel

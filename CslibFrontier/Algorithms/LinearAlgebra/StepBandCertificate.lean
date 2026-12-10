@@ -47,7 +47,7 @@ output at `tₖ` then lies within `g rₖ` of `C (x∞ + cₖ)`.
 
 Between grid points the derivative of `y` is `C A z t = C exp (t A) (B v)`, so the decay
 certificate bounds it by `√(γ e^{-2 α tₖ} (B v)ᵀ P (B v)) ≤ sₖ` on `[tₖ, ∞)`; the check uses
-`expLower`, a rational lower bound for `e^{2 α tₖ}`. The row bounds must contain both endpoint
+`Real.expLower`, a rational lower bound for `e^{2 α tₖ}`. The row bounds must contain both endpoint
 enclosures widened by `sₖ h / 2`. After `t_N`, `|y t - C x∞| ≤ g ‖z t‖_P ≤ g (‖c_N‖_P + r_N)`,
 checked through squares.
 
@@ -565,7 +565,7 @@ structure StepBandCert where
   g : ℚ
   /-- The Taylor order `K`. -/
   order : ℕ
-  /-- The number of terms of `expLower` in the slope checks. -/
+  /-- The number of terms of `Real.expLower` in the slope checks. -/
   expTerms : ℕ
   /-- The data at the grid times, one per row of the band. -/
   points : List GridPoint
@@ -602,7 +602,7 @@ its check runs, so a failed check skips the arithmetic of the later ones. -/
     ⟨"the slope bound must be nonnegative", "0", "s", fun _ => ⟨0, q.s, false⟩⟩,
     ⟨"the slope bound must cover the slope bound of the decay certificate",
       "γ (B v)ᵀ P (B v)", "s² expLower (2 α t)", fun _ =>
-        ⟨c.slopeEnergy G v, q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t), false⟩⟩,
+        ⟨c.slopeEnergy G v, q.s ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * b.t), false⟩⟩,
     ⟨"the row's lower bound must fit the enclosure at the start of the step",
       "lo + s h / 2", "y(t) - g r", fun _ => ⟨b.lo + w (), y₁ () - c.g * q.r, false⟩⟩,
     ⟨"the row's lower bound must fit the enclosure at the end of the step",
@@ -624,7 +624,7 @@ theorem stepOk_iff (b b' : BandRow) (q q' : GridPoint) : c.stepOk G v o b b' q q
     0 < b'.t - b.t ∧ 0 ≤ q'.r - q.r ∧
     2 * (quadForm n c.decay.P (vecLin n 1 (-1) (taylor n G.A (b'.t - b.t) c.order q.c).1 q'.c) +
         quadForm n c.decay.P (taylor n G.A (b'.t - b.t) c.order q.c).2) ≤ (q'.r - q.r) ^ 2 ∧
-    0 ≤ q.s ∧ c.slopeEnergy G v ≤ q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t) ∧
+    0 ≤ q.s ∧ c.slopeEnergy G v ≤ q.s ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * b.t) ∧
     b.lo + q.s * (b'.t - b.t) / 2 ≤ c.yinf G o + outDev G o q.c - c.g * q.r ∧
     b.lo + q.s * (b'.t - b.t) / 2 ≤ c.yinf G o + outDev G o q'.c - c.g * q'.r ∧
     c.yinf G o + outDev G o q.c + c.g * q.r ≤ b.hi - q.s * (b'.t - b.t) / 2 ∧
@@ -784,7 +784,8 @@ private theorem hasDerivWithinAt_Yc {t : ℝ} (ht : 0 ≤ t) :
 omit hF in
 /-- The slope bound on `[t, ∞)`. -/
 private theorem abs_slope_le {t s : ℝ} {tq sq : ℚ} (htq : (tq : ℝ) = t) (ht : 0 ≤ t)
-    (hs : 0 ≤ sq) (hchk : c.slopeEnergy G v ≤ sq ^ 2 * expLower c.expTerms (2 * c.decay.α * tq))
+    (hs : 0 ≤ sq)
+    (hchk : c.slopeEnergy G v ≤ sq ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * tq))
     (hst : (sq : ℝ) = s) {σ : ℝ} (hσ : t ≤ σ) :
     |(G.toSystem.C *ᵥ (exp (σ • G.toSystem.A) *ᵥ (G.toSystem.B *ᵥ realOfList m v))) o| ≤ s := by
   subst htq hst
@@ -1252,7 +1253,7 @@ variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o :
   decide (0 < h) && decide (0 ≤ δ) && decide (0 < q.D) && decide (0 < q'.D) &&
     tayOkZ n z.A z.a z.P z.p c.order h q.c q.D q'.c q'.D δ &&
     decide (0 ≤ q.s) &&
-    decide (c.slopeEnergy G v ≤ q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t)) &&
+    decide (c.slopeEnergy G v ≤ q.s ^ 2 * Real.expLower c.expTerms (2 * c.decay.α * b.t)) &&
     decide (b.lo + w ≤ y₁ - c.g * q.r) && decide (b.lo + w ≤ y₂ - c.g * q'.r) &&
     decide (y₁ + c.g * q.r ≤ b.hi - w) && decide (y₂ + c.g * q'.r ≤ b.hi - w)
 
