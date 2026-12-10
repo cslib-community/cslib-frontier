@@ -44,8 +44,9 @@ and a worst-case memory cost bound of at most `12 * fuel` memory operations.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.splitPair_word_lt`: strict word
-  disjointness across distinct slot indices in the low and high streams.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.splitPair_word_lt`,
+  `pair_eq_of_writePair_outside`: strict word disjointness and cross-stream preservation laws
+  across low and high pair streams.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slideUpBatch`,
   `slideUpBatchProg_spec`: frontier-bounded realization and `Memory.FramedTriple` specification for
   `slideUpBatchProg`.
@@ -69,14 +70,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 /-! ## Section 1: Split 2-Slice `(q_bits, v_bits)` Pair Stream and Validity -/
-
-private theorem writePair_apply_of_outside {itemBase q_bits v_bits w d q v addr : ℕ} (mem : ℕ → ℕ)
-    (hout : addr < itemBase + wOffQ q_bits v_bits w d ∨
-      itemBase + wOffV q_bits v_bits w d + 1 < addr) :
-    writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
-  have hle : wOffQ q_bits v_bits w d ≤ wOffV q_bits v_bits w d := Nat.le_add_right _ _
-  unfold writePair writePairVal writePairQuot
-  rw [writeBitSlice_outside (by omega) (by omega), writeBitSlice_outside (by omega) (by omega)]
 
 /-- Strict split-pair word disjointness: whenever `0 < w`, `q_lo + v_lo ≤ q_hi + v_hi`,
 `A_lo + 2 ≤ A_hi`, and `idx < idx'`, every word accessed by slot `idx` at `(A_lo, q_lo, v_lo)`
@@ -142,7 +135,9 @@ private def slideDownPair (cfg : SplitPairCfg) (s_split : ℕ) (mem : ℕ → �
   let v := pairValAt cfg.baseHi cfg.qBitsHi cfg.vBitsHi cfg.w mem s_split
   writePair cfg.baseLo cfg.qBitsLo cfg.vBitsLo cfg.w mem s_split q v
 
-private theorem pair_eq_of_writePair_outside {b₁ q₁ v₁ b₂ q₂ v₂ w d₁ d₂ q v : ℕ} (mem : ℕ → ℕ)
+/-- Writing `(q, v)` to slot `d₂` at `(b₂, q₂, v₂)` preserves `(pairQuotAt, pairValAt)` at
+slot `d₁` of `(b₁, q₁, v₁)` whenever their accessed word intervals are disjoint. -/
+theorem pair_eq_of_writePair_outside {b₁ q₁ v₁ b₂ q₂ v₂ w d₁ d₂ q v : ℕ} (mem : ℕ → ℕ)
     (hdisj : b₁ + wOffV q₁ v₁ w d₁ + 1 < b₂ + wOffQ q₂ v₂ w d₂ ∨
       b₂ + wOffV q₂ v₂ w d₂ + 1 < b₁ + wOffQ q₁ v₁ w d₁) :
     (pairQuotAt b₁ q₁ v₁ w (writePair b₂ q₂ v₂ w mem d₂ q v) d₁,

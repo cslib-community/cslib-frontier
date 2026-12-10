@@ -25,6 +25,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -241,16 +242,11 @@ theorem oneWay_index_lower_bound_exp {ℓ b : ℕ} {η : ℝ} (hη0 : 0 ≤ η) 
           rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
             nsmul_eq_mul, hexp_eq]
           norm_cast
-  have h2pos : (0 : ℝ) < 2 ^ ℓ := by positivity
-  have hexp_pos : (0 : ℝ) < Real.exp (2 * η ^ 2 * ℓ) := Real.exp_pos _
-  have hcomb : 2 * η * 2 ^ ℓ ≤ 2 ^ b * (2 ^ ℓ * (Real.exp (2 * η ^ 2 * ℓ))⁻¹) := by
-    simpa only [Real.exp_neg] using hG_lo.trans hG_hi
-  have hcancel : 2 * η ≤ 2 ^ b * (Real.exp (2 * η ^ 2 * ℓ))⁻¹ := by
-    nlinarith
-  calc 2 * η * Real.exp (2 * η ^ 2 * ℓ)
-      ≤ (2 ^ b * (Real.exp (2 * η ^ 2 * ℓ))⁻¹) * Real.exp (2 * η ^ 2 * ℓ) :=
-        mul_le_mul_of_nonneg_right hcancel hexp_pos.le
-    _ = 2 ^ b := by field_simp
+  rcases hη0.eq_or_lt with rfl | hηpos
+  · simp only [mul_zero, zero_mul]
+    positivity
+  · have hG := hG_lo.trans hG_hi
+    real_log [hG]
 
 /-! ### Part 2: Jayram–Kumar–Sivakumar one-way Gap-Hamming Distance lower bound -/
 
@@ -781,11 +777,8 @@ private theorem jks_one_third_hoeffding_le {N r : ℕ} (h72 : 72 * (2 * r + 1) �
   have hexp_le : -2 * (N / (2 * Real.sqrt (2 * (2 * r + 1 : ℝ))) - Real.sqrt N) ^ 2 / N ≤ -8 := by
     rw [div_le_iff₀ hNR]
     linarith
-  have hinv : Real.exp (-8) ≤ 1 / 81 := by
-    rw [show (-8 : ℝ) = ((4 : ℕ) : ℝ) * (-2) by norm_num, Real.exp_natCast_mul]
-    exact (pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_two_le_one_third 4).trans_eq
-      (by norm_num)
-  exact (Real.exp_le_exp.2 hexp_le).trans hinv
+  have h3 := Real.exp_neg_two_le_one_third
+  real_log [h3]
 
 /-- **Jayram–Kumar–Sivakumar `Ω(N)` one-way Gap-Hamming Distance bound at error `1 / 3`**
 [JayramKumarSivakumar2008]: any public-coin one-way `b`-bit solver for `GHD_N` with gap `√N` and
@@ -811,23 +804,15 @@ theorem oneWay_gapHamming_lower_bound_one_third {N b : ℕ}
   have h2b : (2 : ℝ) ^ b ≤ Real.exp (b : ℝ) := Real.two_pow_le_exp b
   have hℓcast : (ℓ : ℝ) = 2 * (r : ℝ) + 1 := by
     simp only [ℓ, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
-  have hexp_all : Real.exp ((ℓ : ℝ) / 98) ≤ Real.exp ((b : ℝ) + 3) := by
+  have hℓ_le_R : (ℓ : ℝ) ≤ 98 * ((b : ℝ) + 3) := by
     have hsimp : 2 * (1 / 14 : ℝ) ^ 2 * (2 * (r : ℝ) + 1) = (ℓ : ℝ) / 98 := by
       rw [← hℓcast]
       ring
     have h1 : Real.exp ((ℓ : ℝ) / 98) ≤ 7 * (2 : ℝ) ^ b := by
       rw [hsimp] at hbound
       linarith
-    calc Real.exp ((ℓ : ℝ) / 98)
-        ≤ 7 * (2 : ℝ) ^ b := h1
-      _ ≤ Real.exp 3 * Real.exp (b : ℝ) :=
-          mul_le_mul h7le h2b (by positivity) (by positivity)
-      _ = Real.exp ((b : ℝ) + 3) := by
-          rw [← Real.exp_add]
-          ring_nf
-  have hℓ_le_R : (ℓ : ℝ) ≤ 98 * ((b : ℝ) + 3) := by
-    have := Real.exp_le_exp.1 hexp_all
-    linarith
+    have hexp : Real.exp ((ℓ : ℝ) / 98) ≤ Real.exp ((b : ℝ) + 3) := by real_log [h1, h7le, h2b]
+    linarith [Real.exp_le_exp.1 hexp]
   have hℓ_le : ℓ ≤ 98 * (b + 3) := by exact_mod_cast hℓ_le_R
   omega
 

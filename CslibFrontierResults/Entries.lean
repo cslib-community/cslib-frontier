@@ -7998,8 +7998,7 @@ register_result "cramer-shoup-ddh-cca" where
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup,
-    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup
+    Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup
   ]
   scope := "The scheme E_MCS of the exercise (v = β·g, w = β·u, e = β·h + m, \
     ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a decodable prime-order \
@@ -8030,7 +8029,7 @@ register_result "cramer-shoup-ddh-cca" where
     form without associated data (Definition 12.2, p. 468, ad = []); \
     indcca2InterleavedOn_cramerShoup is CCA security with adaptively interleaved challenge and \
     decryption queries (Attack Game 12.1 and Definition 12.1, pp. 467–468), without associated \
-    data; indcca2MultiOn_cramerShoup is its restriction to one batch of challenges. A decryption \
+    data. A decryption \
     query on a challenge ciphertext (with its associated data) is answered as a rejection, \
     where the source forbids it. The proof follows Theorem 12.9 for the hybrid scheme E_CS of \
     Section 12.5.3, which is not formalized. Asymptotic; no concrete bound is stated."
@@ -13068,7 +13067,7 @@ register_result "azuma-hoeffding-seq-process" where
     c k : ℝ), the library's one-step centered Hoeffding bound supplies Azuma's conditional [G] \
     factor with parameter c k / 2, and nonpositive supermartingale drift yields the s ≥ 0 moment \
     bound (with submartingale and martingale fixed-time tails derived from it). Covers all ε ≥ 0 \
-    (including ∑ k < n, c k ^ 2 = 0, where division by zero in ℝ gives exp 0 = 1); general \
+    with positive total squared step width 0 < ∑ k ∈ Finset.range n, c k ^ 2; general \
     measure-theoretic filtrations and predictable random step widths without a deterministic \
     envelope c k are not covered. Source check: outside-fleet agent scan check \
     (reviewer-codex-edemaine) of Azuma (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF \

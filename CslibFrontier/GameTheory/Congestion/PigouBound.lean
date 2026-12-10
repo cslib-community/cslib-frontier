@@ -37,10 +37,11 @@ topology and number of commodities. When `C` also contains the constant function
 networks show that no smaller bound holds ([Roughgarden2003], Theorem 4.2): the price of anarchy is
 independent of the network topology.
 
-For polynomials of degree at most `d` with nonnegative coefficients the Pigou bound is
+For polynomials of degree at most `d ≥ 1` with nonnegative coefficients the Pigou bound is
 `(1 - d (d+1)^{-(d+1)/d})⁻¹` ([Roughgarden2003], Proposition 5.1), attained by Pigou's network
-with latency `x ^ d`; `d = 1` gives the `4/3` theorem of Roughgarden and Tardos
-([RoughgardenTardos2002], Theorem 4.5).
+with latency `x ^ d`; constant latencies (`d = 0`) have Pigou bound `1`
+(`pigouBound_polynomialLatencies_zero`), and `d = 1` gives the `4/3` theorem of Roughgarden and
+Tardos ([RoughgardenTardos2002], Theorem 4.5).
 
 The model is `NonatomicCongestionGame`, whose Wardrop equilibria are defined by the shortest-path
 characterization. The sources also assume continuous latencies, which is needed only to match that
@@ -69,8 +70,10 @@ some `c ∈ C` is positive somewhere on `(0, ∞)` (then `α(C) ≥ 1`, `one_le_
   `Cslib.GameTheory.NonatomicCongestionGame.pigouBound_le_ofReal_iff` ([Roughgarden2003],
   Theorem 4.2): Pigou-like networks come arbitrarily close to `α(C)`, so `α(C)` is the exact
   worst-case price of anarchy.
-* `Cslib.GameTheory.pigouBound_polynomialLatencies` ([Roughgarden2003], Proposition 5.1): the Pigou
-  bound of polynomials of degree at most `d`.
+* `Cslib.GameTheory.pigouBound_polynomialLatencies_zero` and
+  `Cslib.GameTheory.pigouBound_polynomialLatencies` ([Roughgarden2003], Proposition 5.1): the Pigou
+  bound of polynomials of degree at most `d` (`1` for `d = 0`, and `(1 - d (d+1)^{-(d+1)/d})⁻¹` for
+  `d ≥ 1`).
 * `Cslib.GameTheory.NonatomicCongestionGame.IsWardrop.cost_le_of_mem_polynomialLatencies` and
   `Cslib.GameTheory.NonatomicCongestionGame.exists_cost_eq_mul_of_mem_polynomialLatencies`: the
   price of anarchy for polynomial latencies, attained by Pigou's `x ^ d` network.
@@ -222,28 +225,24 @@ theorem monotoneOn_of_mem_polynomialLatencies {d : ℕ} {c : ℝ → ℝ}
   exact Finset.sum_le_sum fun i _ =>
     mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hx hxy _) (ha i)
 
-/-- The parameter `t = (d + 1)^{-1/d}` maximizes `x (1 - x ^ d)` on `[0, 1]`: `t ∈ (0, 1]`,
-`t ^ d (d + 1) = 1` and `d (d + 1)^{-(d + 1)/d} = d t ^ (d + 1)`. -/
-private theorem pigouParam_spec (d : ℕ) :
+/-- The parameter `t = (d + 1)^{-1/d}` (for `d ≥ 1`) maximizes `x (1 - x ^ d)` on `[0, 1]`:
+`t ∈ (0, 1]`, `t ^ d (d + 1) = 1` and `d (d + 1)^{-(d + 1)/d} = d t ^ (d + 1)`. -/
+private theorem pigouParam_spec {d : ℕ} (hd : 1 ≤ d) :
     0 < ((d : ℝ) + 1) ^ (-(1 / (d : ℝ))) ∧ ((d : ℝ) + 1) ^ (-(1 / (d : ℝ))) ≤ 1 ∧
       (((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))) ^ d * ((d : ℝ) + 1) = 1 ∧
       (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) =
         d * (((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))) ^ (d + 1) := by
+  have hd0 : (0 : ℝ) < d := by exact_mod_cast hd
   refine ⟨by positivity, by real_log [show (0 : ℝ) ≤ 1 / d by positivity], ?_, ?_⟩
-  · rcases Nat.eq_zero_or_pos d with rfl | hd
-    · simp
-    · have : (0 : ℝ) < d := by exact_mod_cast hd
-      real_log
-  · rcases Nat.eq_zero_or_pos d with rfl | hd
-    · simp
-    · have : (0 : ℝ) < d := by exact_mod_cast hd
-      real_log
+  · real_log
+  · real_log
 
-/-- The key one-variable inequality for monomials: `x (r^d - x^d) ≤ d (d+1)^{-(d+1)/d} r^{d+1}`
-for `r, x ≥ 0`, with equality at `x = (d+1)^{-1/d} r`. -/
-private theorem mul_sub_pow_le (d : ℕ) {r x : ℝ} (hr : 0 ≤ r) (hx : 0 ≤ x) :
+/-- The key one-variable inequality for monomials of degree `d ≥ 1`:
+`x (r^d - x^d) ≤ d (d+1)^{-(d+1)/d} r^{d+1}` for `r, x ≥ 0`, with equality at
+`x = (d+1)^{-1/d} r`. -/
+private theorem mul_sub_pow_le {d : ℕ} (hd : 1 ≤ d) {r x : ℝ} (hr : 0 ≤ r) (hx : 0 ≤ x) :
     x * (r ^ d - x ^ d) ≤ (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ (d + 1) := by
-  obtain ⟨ht0, -, htd, hβ⟩ := pigouParam_spec d
+  obtain ⟨ht0, -, htd, hβ⟩ := pigouParam_spec hd
   set t := ((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))
   rw [hβ]
   have hy : 0 ≤ t * r := mul_nonneg ht0.le hr
@@ -257,8 +256,8 @@ private theorem mul_sub_pow_le (d : ℕ) {r x : ℝ} (hr : 0 ≤ r) (hx : 0 ≤ 
     _ ≤ (d : ℝ) * ((t * r) ^ d * (t * r)) := by linear_combination htan
     _ = (d : ℝ) * t ^ (d + 1) * r ^ (d + 1) := by rw [hy1]; ring
 
-/-- Lower-degree monomials obey the same bound as the top-degree one. -/
-private theorem mul_sub_pow_le_of_le {d i : ℕ} (hid : i ≤ d) {r x : ℝ} (hr : 0 ≤ r)
+/-- Lower-degree monomials obey the same bound as the top-degree one (`d ≥ 1`). -/
+private theorem mul_sub_pow_le_of_le {d i : ℕ} (hd : 1 ≤ d) (hid : i ≤ d) {r x : ℝ} (hr : 0 ≤ r)
     (hx : 0 ≤ x) :
     x * (r ^ i - x ^ i) ≤ (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ (i + 1) := by
   set β := (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d))
@@ -272,7 +271,7 @@ private theorem mul_sub_pow_le_of_le {d i : ℕ} (hid : i ≤ d) {r x : ℝ} (hr
     · simp
     · have hx0 : x = 0 := le_antisymm hxr hx
       simp [hx0]
-  · have key := mul_sub_pow_le d hr.le hx
+  · have key := mul_sub_pow_le hd hr.le hx
     have hk : 0 < r ^ (d - i) := pow_pos hr _
     have hrd : r ^ d = r ^ i * r ^ (d - i) := by rw [← pow_add, Nat.add_sub_cancel' hid]
     have hxd : x ^ d = x ^ i * x ^ (d - i) := by rw [← pow_add, Nat.add_sub_cancel' hid]
@@ -284,25 +283,25 @@ private theorem mul_sub_pow_le_of_le {d i : ℕ} (hid : i ≤ d) {r x : ℝ} (hr
     have hxi : 0 ≤ x * x ^ i := mul_nonneg hx (pow_nonneg hx _)
     nlinarith [mul_le_mul_of_nonneg_left hxk hxi]
 
-/-- Polynomial latencies of degree at most `d` satisfy
+/-- Polynomial latencies of degree at most `d ≥ 1` satisfy
 `x (c(r) - c(x)) ≤ d (d+1)^{-(d+1)/d} r c(r)` for `r, x ≥ 0`. -/
-private theorem mul_sub_le_of_mem_polynomialLatencies {d : ℕ} {c : ℝ → ℝ}
+private theorem mul_sub_le_of_mem_polynomialLatencies {d : ℕ} (hd : 1 ≤ d) {c : ℝ → ℝ}
     (hc : c ∈ polynomialLatencies d) {r x : ℝ} (hr : 0 ≤ r) (hx : 0 ≤ x) :
     x * (c r - c x) ≤ (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * (r * c r) := by
   obtain ⟨a, ha, hc⟩ := hc
   rw [hc, hc, ← Finset.sum_sub_distrib, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
-  have hi := mul_sub_pow_le_of_le (Nat.lt_succ_iff.1 i.isLt) hr hx
+  have hi := mul_sub_pow_le_of_le hd (Nat.lt_succ_iff.1 i.isLt) hr hx
   calc x * (a i * r ^ (i : ℕ) - a i * x ^ (i : ℕ)) = a i * (x * (r ^ (i : ℕ) - x ^ (i : ℕ))) := by
         ring
     _ ≤ a i * ((d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) * r ^ ((i : ℕ) + 1)) :=
         mul_le_mul_of_nonneg_left hi (ha i)
     _ = _ := by ring
 
-/-- `1 - d (d+1)^{-(d+1)/d} > 0`, so the polynomial Pigou bound is finite. -/
-theorem one_sub_pigouConst_pos (d : ℕ) :
+/-- For `d ≥ 1`, `1 - d (d+1)^{-(d+1)/d} > 0`, so the polynomial Pigou bound is finite. -/
+theorem one_sub_pigouConst_pos {d : ℕ} (hd : 1 ≤ d) :
     0 < 1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) := by
-  obtain ⟨ht0, ht1, htd, hβ⟩ := pigouParam_spec d
+  obtain ⟨ht0, ht1, htd, hβ⟩ := pigouParam_spec hd
   set t := ((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))
   rw [hβ]
   have h : (d : ℝ) * t ^ (d + 1) = t - t ^ (d + 1) := by
@@ -311,19 +310,28 @@ theorem one_sub_pigouConst_pos (d : ℕ) :
   have : 0 < t ^ (d + 1) := pow_pos ht0 _
   linarith
 
+/-- Constant latencies (`d = 0`) have Pigou bound `1`: selfish routing is optimal. -/
+theorem pigouBound_polynomialLatencies_zero : pigouBound (polynomialLatencies 0) = 1 := by
+  refine le_antisymm ?_
+    (one_le_pigouBound (const_mem_polynomialLatencies 1 zero_le_one) zero_le_one (by norm_num))
+  have h := pigouBound_le_ofReal_inv_one_sub (C := polynomialLatencies 0) (β := 0) (by norm_num)
+    (fun c hc x hx => nonneg_of_mem_polynomialLatencies hc hx)
+    (fun c ⟨a, _, hc⟩ r x _ _ => by simp [hc])
+  simpa using h
+
 /-- **The Pigou bound of polynomial latencies** ([Roughgarden2003], Proposition 5.1;
-[Roughgarden2013CS364A], Lecture #11, Table 1): for polynomials of degree at most `d` with
+[Roughgarden2013CS364A], Lecture #11, Table 1): for polynomials of degree at most `d ≥ 1` with
 nonnegative coefficients, `α = (1 - d (d+1)^{-(d+1)/d})⁻¹`. It is attained by Pigou's example with
 latency `x ^ d`, rate `1` and `(d + 1)^{-1/d}` units of traffic on the first link. -/
-theorem pigouBound_polynomialLatencies (d : ℕ) :
+theorem pigouBound_polynomialLatencies {d : ℕ} (hd : 1 ≤ d) :
     pigouBound (polynomialLatencies d) =
       ENNReal.ofReal (1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)))⁻¹ := by
-  obtain ⟨ht0, ht1, htd, hβ⟩ := pigouParam_spec d
+  obtain ⟨ht0, ht1, htd, hβ⟩ := pigouParam_spec hd
   set t := ((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))
-  have hpos := one_sub_pigouConst_pos d
+  have hpos := one_sub_pigouConst_pos hd
   refine le_antisymm (pigouBound_le_ofReal_inv_one_sub (by linarith)
     (fun c hc x hx => nonneg_of_mem_polynomialLatencies hc hx)
-    (fun c hc r x hr hx => mul_sub_le_of_mem_polynomialLatencies hc hr hx)) ?_
+    (fun c hc r x hr hx => mul_sub_le_of_mem_polynomialLatencies hd hc hr hx)) ?_
   refine le_of_eq_of_le ?_ (pigouRatio_le_pigouBound (pow_mem_polynomialLatencies d)
     zero_le_one ht0.le)
   have hden : t * t ^ d + (1 - t) * 1 = 1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) := by
@@ -344,7 +352,7 @@ private theorem pigouConst_one : (1 - ((1 : ℕ) : ℝ) * (((1 : ℕ) : ℝ) + 1
 /-- The Pigou bound of affine latencies with nonnegative coefficients is `4/3`. -/
 theorem pigouBound_polynomialLatencies_one :
     pigouBound (polynomialLatencies 1) = ENNReal.ofReal (4 / 3) := by
-  rw [pigouBound_polynomialLatencies, pigouConst_one]
+  rw [pigouBound_polynomialLatencies le_rfl, pigouConst_one]
 
 namespace NonatomicCongestionGame
 
@@ -384,19 +392,19 @@ theorem IsWardrop.cost_le_toReal_pigouBound_mul [DecidableEq K] [Finite E] {C : 
     (fun e _ _ hr hx => mul_le_toReal_pigouBound_mul htop (hC e) (h0 e) (hm e) hr hx) hg
 
 /-- **The price of anarchy of selfish routing with polynomial latencies**
-([Roughgarden2003], Proposition 5.1): if every latency is a polynomial of degree at most `d` with
-nonnegative coefficients, then every Wardrop equilibrium costs at most
+([Roughgarden2003], Proposition 5.1): if every latency is a polynomial of degree at most `d ≥ 1`
+with nonnegative coefficients, then every Wardrop equilibrium costs at most
 `(1 - d (d+1)^{-(d+1)/d})⁻¹` times every feasible flow. -/
 theorem IsWardrop.cost_le_of_mem_polynomialLatencies [DecidableEq K] [Finite E] {d : ℕ}
-    (hG : ∀ e, G.latency e ∈ polynomialLatencies d) {f g : P → ℝ} (hf : G.IsWardrop f)
+    (hd : 1 ≤ d) (hG : ∀ e, G.latency e ∈ polynomialLatencies d) {f g : P → ℝ} (hf : G.IsWardrop f)
     (hg : G.IsFeasible g) :
     G.cost f ≤ (1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)))⁻¹ * G.cost g := by
   have h := hf.cost_le_toReal_pigouBound_mul (C := polynomialLatencies d)
-    (by rw [pigouBound_polynomialLatencies]; exact ENNReal.ofReal_ne_top) hG
+    (by rw [pigouBound_polynomialLatencies hd]; exact ENNReal.ofReal_ne_top) hG
     (fun e _ hx => nonneg_of_mem_polynomialLatencies (hG e) hx)
     (fun e => monotoneOn_of_mem_polynomialLatencies (hG e)) hg
-  rwa [pigouBound_polynomialLatencies,
-    ENNReal.toReal_ofReal (inv_nonneg.2 (one_sub_pigouConst_pos d).le)] at h
+  rwa [pigouBound_polynomialLatencies hd,
+    ENNReal.toReal_ofReal (inv_nonneg.2 (one_sub_pigouConst_pos hd).le)] at h
 
 /-! ### Pigou-like networks and tightness -/
 
@@ -519,17 +527,17 @@ theorem pigouBound_le_ofReal_iff {C : Set (ℝ → ℝ)} (hC : ∀ c ∈ C, ∀ 
     exact absurd (h Unit (Fin 2) (Fin 2) G f g hG hf hg) (not_le.2 hlt')
 
 /-- **Pigou's example attains the polynomial bound** ([Roughgarden2003], Section 2.4 and
-Remark 5.2): with latency `x ^ d` on one link and `1` on the other, one unit of traffic has a
-Wardrop equilibrium of cost exactly `(1 - d (d+1)^{-(d+1)/d})⁻¹` times the cost of the feasible flow
-routing `(d + 1)^{-1/d}` units over the first link. -/
-theorem exists_cost_eq_mul_of_mem_polynomialLatencies (d : ℕ) :
+Remark 5.2): for `d ≥ 1`, with latency `x ^ d` on one link and `1` on the other, one unit of
+traffic has a Wardrop equilibrium of cost exactly `(1 - d (d+1)^{-(d+1)/d})⁻¹` times the cost of the
+feasible flow routing `(d + 1)^{-1/d}` units over the first link. -/
+theorem exists_cost_eq_mul_of_mem_polynomialLatencies {d : ℕ} (hd : 1 ≤ d) :
     ∃ (G : NonatomicCongestionGame Unit (Fin 2) (Fin 2)) (f g : Fin 2 → ℝ),
       (∀ e, G.latency e ∈ polynomialLatencies d) ∧ G.IsWardrop f ∧ G.IsFeasible g ∧
         0 < G.cost g ∧
         G.cost f = (1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)))⁻¹ * G.cost g := by
-  obtain ⟨ht0, ht1, htd, hβ⟩ := pigouParam_spec d
+  obtain ⟨ht0, ht1, htd, hβ⟩ := pigouParam_spec hd
   set t := ((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))
-  have hpos := one_sub_pigouConst_pos d
+  have hpos := one_sub_pigouConst_pos hd
   have hcost : (pigouNetwork (fun x : ℝ => x ^ d) 1).cost ![t, 1 - t] =
       1 - (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) := by
     rw [pigouNetwork_cost, hβ]
@@ -564,7 +572,7 @@ case `d = 1` of `IsWardrop.cost_le_of_mem_polynomialLatencies`. -/
 theorem IsWardrop.cost_le [DecidableEq K] [Finite E] (hG : G.HasAffineLatencies)
     {f g : P → ℝ} (hf : G.IsWardrop f) (hg : G.IsFeasible g) :
     G.cost f ≤ 4 / 3 * G.cost g := by
-  have h := hf.cost_le_of_mem_polynomialLatencies hG.latency_mem_polynomialLatencies hg
+  have h := hf.cost_le_of_mem_polynomialLatencies le_rfl hG.latency_mem_polynomialLatencies hg
   rwa [pigouConst_one] at h
 
 /-- **The bound `4/3` is attained** by Pigou's example ([RoughgardenTardos2002], Figure 3): there
@@ -574,7 +582,7 @@ theorem exists_cost_eq_four_thirds_mul :
     ∃ (G : NonatomicCongestionGame Unit (Fin 2) (Fin 2)) (f g : Fin 2 → ℝ),
       G.HasAffineLatencies ∧ G.IsWardrop f ∧ G.IsFeasible g ∧ 0 < G.cost g ∧
         G.cost f = 4 / 3 * G.cost g := by
-  obtain ⟨G, f, g, hG, hf, hg, hpos, heq⟩ := exists_cost_eq_mul_of_mem_polynomialLatencies 1
+  obtain ⟨G, f, g, hG, hf, hg, hpos, heq⟩ := exists_cost_eq_mul_of_mem_polynomialLatencies le_rfl
   rw [pigouConst_one] at heq
   refine ⟨G, f, g, ?_, hf, hg, hpos, heq⟩
   choose a ha hl using hG

@@ -29,6 +29,7 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Reindex
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -1192,22 +1193,11 @@ theorem searchToDecisionWord {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZM
 
 private theorem exp_mul_add_le (a b : ℝ) (hb : 4 ≤ b) :
     (a + 1) * (2 * Real.exp (-(a + b))) ≤ 2 / 5 := by
-  have ha1 : (a + 1) * Real.exp (-a) ≤ 1 := by
-    calc (a + 1) * Real.exp (-a) ≤ Real.exp a * Real.exp (-a) :=
-          mul_le_mul_of_nonneg_right (Real.add_one_le_exp a) (Real.exp_pos _).le
-      _ = 1 := by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
-  have hb4 : Real.exp (-b) ≤ 1 / 5 := by
-    have h5 : (5 : ℝ) ≤ Real.exp 4 := by linarith [Real.add_one_le_exp (4 : ℝ)]
-    calc Real.exp (-b) ≤ Real.exp (-4) := Real.exp_le_exp.mpr (by linarith)
-      _ = (Real.exp 4)⁻¹ := Real.exp_neg 4
-      _ ≤ 1 / 5 := by rw [one_div]; exact inv_anti₀ (by norm_num) h5
-  calc (a + 1) * (2 * Real.exp (-(a + b)))
-      = 2 * ((a + 1) * Real.exp (-a)) * Real.exp (-b) := by
-        rw [neg_add, Real.exp_add]; ring
-    _ ≤ 2 * 1 * (1 / 5) := by
-        refine mul_le_mul (mul_le_mul_of_nonneg_left ha1 (by norm_num)) hb4 (Real.exp_pos _).le
-          (by positivity)
-    _ = 2 / 5 := by norm_num
+  have h5 : (5 : ℝ) ≤ Real.exp 4 := by linarith [Real.add_one_le_exp (4 : ℝ)]
+  have ha := Real.add_one_le_exp a
+  rcases le_or_gt (a + 1) 0 with ha0 | ha0
+  · exact (mul_nonpos_of_nonpos_of_nonneg ha0 (by positivity)).trans (by norm_num)
+  · real_log [ha, h5]
 
 private theorem nat_tv_bound_le (N A q k : ℕ) :
     ((N * A : ℕ) : ℝ) * ((q : ℝ) / 2 ^ (q + N + A + k + 4)) ≤ 1 / 16 := by

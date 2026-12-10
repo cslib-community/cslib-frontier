@@ -177,7 +177,8 @@ private theorem eq_of_runFor_eq {k : ℕ} {State : Type} {tm : Turing.MultiTapeT
 `DistNP` reduces to the distributional bounded halting problem `(BH, U^BH)`. -/
 theorem distHard_problem : DistHard DistNP problem := by
   intro L hL
-  obtain ⟨⟨q, V, hVpoly, hVer⟩, num, den, hnum, hden, hden0, hcdf⟩ := mem_DistNP.mp hL
+  obtain ⟨hNP, num, den, hnum, hden, hden0, hcdf⟩ := mem_DistNP.mp hL
+  obtain ⟨q, V, hVpoly, hVer⟩ := mem_NP.1 hNP
   obtain ⟨T, s, hT, -, k, State, hfin, tm, htm⟩ := codeVerifier_polyTime hnum hden q hVpoly
   obtain ⟨c, hc⟩ : ∃ c : List Bool, ∀ w t,
       universalTMRunFor (delimit c ++ w) t = tm.runFor w t := by
