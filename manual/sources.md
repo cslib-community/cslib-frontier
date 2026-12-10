@@ -9678,6 +9678,14 @@ Alexander A. Sherstov.
 *SIAM Journal on Computing* 42(6), 2329–2374, 2013 (bibliography key `Sherstov2013Halfspaces`). https://doi.org/10.1137/100785260 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
 Cited at paper level in [TwoHalfspacesThresholdDegree.lean](../CslibFrontier/Foundations/BooleanAnalysis/TwoHalfspacesThresholdDegree.lean) for rational-approximation necessity, `MAJ_n ∧ MAJ_n = Θ(log n)`, and `Θ(min(√N, log W))` threshold-degree bounds for intersections of two halfspaces.
 
+<a id="sherstov2018breaking"></a>
+## sherstov2018breaking
+
+Alexander A. Sherstov.
+"Breaking the Minsky–Papert Barrier for Constant-Depth Circuits."
+*SIAM Journal on Computing* 47(5), 1809–1857, 2018 (bibliography key `Sherstov2018Breaking`). https://doi.org/10.1137/15M1015704 . Bibliographic metadata only (`references.bib`); the journal full text was not inspected locally in this pass, so only paper-level citations are used and no theorem locators are attributed here.
+Cited at paper level in [BreakingMinskyPapert.lean](../CslibFrontier/Foundations/BooleanAnalysis/BreakingMinskyPapert.lean) for one-sided approximate degree LP duality, Sherstov dual-pair hardness amplification, and the depth-3 `AC⁰` threshold-degree lower bound beating `Ω(n ^ (1 / 3))`.
+
 <a id="shi03"></a>
 ## shi03
 
