@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.BitString.List
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Oblivious symmetric alternation (`O₂P`)

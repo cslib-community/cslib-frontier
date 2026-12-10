@@ -19,8 +19,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.EncLen
@@ -270,30 +269,6 @@ private theorem SigmaP_two_encBits_subset_O2P_of_SAT (hSAT : SAT ∈ PPolyOn enc
 
 end BitStrings
 
-/-! ### Transfer from `encBits` to arbitrary encodings `enc` -/
-
-/-- Every problem in `Σ₂ enc` reduces in polynomial time (via `enc`) to a problem in
-`Σ₂ encBits` by clocked deterministic replay of its verifier machine. -/
-private theorem exists_SigmaP_two_encBits_of_mem {A : Set α} (hA : A ∈ SigmaP 2 enc) :
-    ∃ B : Set (List Bool), B ∈ SigmaP 2 encBits ∧ PolyTimeReducible enc encBits A B := by
-  obtain ⟨ps, V, hlen, hV, hA_spec⟩ := hA
-  obtain ⟨p₁, p₂, rfl⟩ := List.length_eq_two.1 hlen
-  obtain ⟨V_bits, hV_bits, hV_agree⟩ := ComputableInPolyTime.exists_pair_bool_extension hV
-  let B : Set (List Bool) :=
-    {w | ∃ u : List Bool, u.length = p₁.eval w.length ∧
-      ∀ v : List Bool, v.length = p₂.eval w.length → V_bits (w, u ++ v) = true}
-  have hB : B ∈ SigmaP 2 encBits := by
-    refine ⟨[p₁, p₂], V_bits, rfl, hV_bits, fun w => ?_⟩
-    simp only [B, Set.mem_ofPred_eq, List.map_cons, List.map_nil, alternation_true_cons,
-      alternation_false_cons, alternation_nil, List.append_nil, encBits_apply]
-  refine ⟨B, hB, enc, ComputableInPolyTime.of_eq fun _ => rfl, fun a => ?_⟩
-  rw [hA_spec a]
-  simp only [B, Set.mem_ofPred_eq, List.map_cons, List.map_nil, alternation_true_cons,
-    alternation_false_cons, alternation_nil, List.append_nil]
-  refine exists_congr fun u => and_congr_right fun _ => forall_congr' fun v =>
-    forall_congr' fun _ => ?_
-  rw [hV_agree]
-
 /-! ### Headline Chakaravarthy–Roy theorems -/
 
 /-- **Chakaravarthy–Roy collapse (`SAT ∈ P/poly ⇒ Σ₂ ⊆ O₂P`)** [ChakaravarthyRoy2006]:
@@ -301,8 +276,10 @@ if `SAT` has polynomial-size circuits, then `Σ₂ ⊆ O₂P` for every instance
 theorem SigmaP_two_subset_O2P_of_SAT (hSAT : SAT ∈ PPolyOn encCNF) (enc : α ↪ List Bool) :
     SigmaP 2 enc ⊆ O2P enc := by
   intro A hA
-  obtain ⟨B, hB, hred⟩ := exists_SigmaP_two_encBits_of_mem hA
-  exact hred.mem_O2P (SigmaP_two_encBits_subset_O2P_of_SAT hSAT hB)
+  obtain ⟨B, hB, hBA⟩ := exists_mem_SigmaP_encBits_preimage hA
+  exact PolyTimeReducible.mem_O2P
+    ⟨enc, ComputableInPolyTime.of_eq fun _ => rfl, fun a => (Set.ext_iff.mp hBA a).symm⟩
+    (SigmaP_two_encBits_subset_O2P_of_SAT hSAT hB)
 
 /-- **Chakaravarthy–Roy collapse (`SAT ∈ P/poly ⇒ PH = O₂P`)** [ChakaravarthyRoy2006]:
 if `SAT` has polynomial-size circuits, then `PH = O₂P` for every instance encoding `enc`. -/
