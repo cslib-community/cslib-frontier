@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Combinatorics.AffineDisperser.AffineSubspace
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.GCD.Basic
@@ -580,9 +581,8 @@ private theorem evalL_shoupLAdd {K L : Type*} [Field K] [Field L]
     [Algebra (ZMod 2) K] [Algebra K L] (ζ : K) (y : L) (q : ℕ)
     (a b : List (List Bool)) :
     evalL ζ y q (shoupLAdd q a b) = evalL ζ y q a + evalL ζ y q b := by
-  simp only [evalL, shoupLAdd, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [List.getD_map_range _ _ i.isLt, polyOfBits_polyAdd, map_add, map_add, add_mul]
+  sum_ring [evalL, shoupLAdd, List.getD_map_range _ _ (Fin.isLt _), polyOfBits_polyAdd, map_add,
+    add_mul]
 
 private theorem evalL_shoupLMul {K L : Type*} [Field K] [Field L]
     [Algebra (ZMod 2) K] [Algebra K L] {ζ : K} {y : L} {q : ℕ} (hq0 : 0 < q)
@@ -605,9 +605,7 @@ private theorem evalL_shoupLMul {K L : Type*} [Field K] [Field L]
   let T : ℕ → ℕ → L := fun i j =>
     algebraMap K L ((polyOfBits (polyMul (a.getD i []) (b.getD j []))).aeval ζ) * y ^ (i + j)
   have hprod : evalL ζ y q a * evalL ζ y q b = ∑ p : Fin q × Fin q, T p.1.val p.2.val := by
-    rw [evalL, evalL, Finset.sum_mul_sum, Fintype.sum_prod_type]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
-      simp only [T, polyOfBits_polyMul, map_mul, pow_add]; ring
+    sum_ring [evalL, Fintype.sum_prod_type, T, polyOfBits_polyMul, map_mul, pow_add]
   let e : Fin q × Fin q ≃ Fin q × Fin q :=
     ⟨fun p => (p.1, p.2 - p.1), fun p => (p.1, p.1 + p.2),
       fun p => by ext <;> simp, fun p => by ext <;> simp⟩
@@ -783,11 +781,7 @@ private theorem shoupMinPolyMatrix_mulVec_zero_iff {K L : Type*} [Field K] [Fiel
           rw [List.getD_eq_default _ _ (not_lt.mp (Finset.mem_range.not.mp hj)),
             bitEquiv_symm_false, mul_zero, zero_smul]
       · simp_rw [hbK]; exact (Fin.sum_univ_eq_sum_range _ m).symm
-    simp_rw [hterm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_smul, Finset.sum_comm]
-    exact congrArg (· • bL i) (Finset.sum_congr rfl fun j _ => (Finset.sum_smul ..).symm)
+    sum_ring [hterm, d, Algebra.smul_def, map_sum, map_mul]
   have hmul : ∀ idx : Fin (q * m),
       (rowsToZModMatrix (q * m) (q + 1) (shoupMinPolyMatrix q m pows) *ᵥ v) idx =
         d ⟨idx.val / m, Nat.div_lt_of_lt_mul (mul_comm q m ▸ idx.isLt)⟩

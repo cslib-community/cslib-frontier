@@ -7,9 +7,11 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Init
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
+import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Finsupp.Weight
 import Mathlib.LinearAlgebra.Basis.VectorSpace
@@ -33,18 +35,18 @@ three-factor product rank over two internal ABP layers with `0 < k ≤ ℓ < d`.
 
 * `Cslib.Circuits.Arithmetic.HasOneCutWidth`,
   `Cslib.Circuits.Arithmetic.oneCutComplexity`: degree-`k` restricted strength
-  (polynomial slice rank at `k = 1`).
+  (polynomial slice rank at `k = 1`), taking values in `ℕ∞` (`⊤` when infeasible).
 * `Cslib.Circuits.Arithmetic.HasTwoCutWidth`,
   `Cslib.Circuits.Arithmetic.twoCutComplexity`: two-cut coherence width across
-  degree cuts `(k, ℓ)`.
+  degree cuts `(k, ℓ)`, taking values in `ℕ∞` (`⊤` when infeasible).
 * `Cslib.Circuits.Arithmetic.oneCutEndpointSpan`,
   `Cslib.Circuits.Arithmetic.twoCutEndpointSpan`: endpoint-subspace spans
   `P · R_{d - k}` and `P · R_{ℓ - k} · Q`.
 * `Cslib.Circuits.Arithmetic.HomogeneousABP`,
   `Cslib.Circuits.Arithmetic.minABPWidth`: layered single-source/single-sink
-  homogeneous algebraic branching programs and their minimum internal width.
+  homogeneous algebraic branching programs and their minimum internal width in `ℕ∞`.
 * `Cslib.Circuits.Arithmetic.HasThreeFactorWidth`,
-  `Cslib.Circuits.Arithmetic.threeFactorProductRank`: three-factor product rank
+  `Cslib.Circuits.Arithmetic.threeFactorProductRank`: three-factor product rank in `ℕ∞`
   for a degree profile `(k, ℓ - k, d - ℓ)`.
 
 ## Main results
@@ -75,54 +77,78 @@ section CoreDefs
 
 variable {σ F : Type*} [CommSemiring F]
 
-/-- Existence of a degree-`(k, d - k)` one-cut decomposition of `f` of width `r`. -/
+/-- Existence of a degree-`(k, d - k)` one-cut decomposition of `f` of width `r` with `k ≤ d`. -/
 def HasOneCutWidth (k d : ℕ) (f : MvPolynomial σ F) (r : ℕ) : Prop :=
-  ∃ (p q : Fin r → MvPolynomial σ F),
-    (∀ i, (p i).IsHomogeneous k) ∧
-    (∀ i, (q i).IsHomogeneous (d - k)) ∧
-    f = ∑ i, p i * q i
+  k ≤ d ∧
+    ∃ (p q : Fin r → MvPolynomial σ F),
+      (∀ i, (p i).IsHomogeneous k) ∧
+      (∀ i, (q i).IsHomogeneous (d - k)) ∧
+      f = ∑ i, p i * q i
 
 /-- Characterization of `HasOneCutWidth`. -/
 theorem hasOneCutWidth_iff {k d r : ℕ} {f : MvPolynomial σ F} :
     HasOneCutWidth k d f r ↔
-      ∃ (p q : Fin r → MvPolynomial σ F),
-        (∀ i, (p i).IsHomogeneous k) ∧
-        (∀ i, (q i).IsHomogeneous (d - k)) ∧
-        f = ∑ i, p i * q i :=
+      k ≤ d ∧
+        ∃ (p q : Fin r → MvPolynomial σ F),
+          (∀ i, (p i).IsHomogeneous k) ∧
+          (∀ i, (q i).IsHomogeneous (d - k)) ∧
+          f = ∑ i, p i * q i :=
   Iff.rfl
 
-/-- The degree-`k` restricted strength `C_k(f)` (at `k = 1`, polynomial slice rank), defined as
-the least width `r` of a representation `f = ∑_{i=1}^r p_i q_i` with `p_i ∈ R_k` and
-`q_i ∈ R_{d - k}`. -/
-def oneCutComplexity (k d : ℕ) (f : MvPolynomial σ F) : ℕ :=
-  sInf {r : ℕ | HasOneCutWidth k d f r}
+/-- Any polynomial admitting a degree-`(k, d - k)` one-cut decomposition is homogeneous of
+degree `d`. -/
+theorem HasOneCutWidth.isHomogeneous {k d r : ℕ} {f : MvPolynomial σ F}
+    (h : HasOneCutWidth k d f r) : f.IsHomogeneous d := by
+  obtain ⟨hk, p, q, hp, hq, rfl⟩ := h
+  refine IsHomogeneous.sum _ _ d fun i _ ↦ ?_
+  simpa [Nat.add_sub_cancel' hk] using (hp i).mul (hq i)
 
-/-- Existence of a degree-`(k, l - k, d - l)` two-cut representation of `f` of width `r`. -/
+/-- The degree-`k` restricted strength `C_k(f)` (at `k = 1`, polynomial slice rank), defined in
+`ℕ∞` as the least width `r` of a representation `f = ∑_{i=1}^r p_i q_i` with `k ≤ d`,
+`p_i ∈ R_k`, and `q_i ∈ R_{d - k}`, or `⊤` if none exists. -/
+def oneCutComplexity (k d : ℕ) (f : MvPolynomial σ F) : ℕ∞ :=
+  ⨅ (r : ℕ) (_ : HasOneCutWidth k d f r), (r : ℕ∞)
+
+/-- Existence of a degree-`(k, l - k, d - l)` two-cut representation of `f` of width `r` with
+`k ≤ l ≤ d`. -/
 def HasTwoCutWidth (k l d : ℕ) (f : MvPolynomial σ F) (r : ℕ) : Prop :=
-  ∃ (p : Fin r → MvPolynomial σ F)
-    (m : Fin r → Fin r → MvPolynomial σ F)
-    (q : Fin r → MvPolynomial σ F),
-    (∀ i, (p i).IsHomogeneous k) ∧
-    (∀ i j, (m i j).IsHomogeneous (l - k)) ∧
-    (∀ j, (q j).IsHomogeneous (d - l)) ∧
-    f = ∑ i, ∑ j, p i * m i j * q j
+  k ≤ l ∧ l ≤ d ∧
+    ∃ (p : Fin r → MvPolynomial σ F)
+      (m : Fin r → Fin r → MvPolynomial σ F)
+      (q : Fin r → MvPolynomial σ F),
+      (∀ i, (p i).IsHomogeneous k) ∧
+      (∀ i j, (m i j).IsHomogeneous (l - k)) ∧
+      (∀ j, (q j).IsHomogeneous (d - l)) ∧
+      f = ∑ i, ∑ j, p i * m i j * q j
 
 /-- Characterization of `HasTwoCutWidth`. -/
 theorem hasTwoCutWidth_iff {k l d r : ℕ} {f : MvPolynomial σ F} :
     HasTwoCutWidth k l d f r ↔
-      ∃ (p : Fin r → MvPolynomial σ F)
-        (m : Fin r → Fin r → MvPolynomial σ F)
-        (q : Fin r → MvPolynomial σ F),
-        (∀ i, (p i).IsHomogeneous k) ∧
-        (∀ i j, (m i j).IsHomogeneous (l - k)) ∧
-        (∀ j, (q j).IsHomogeneous (d - l)) ∧
-        f = ∑ i, ∑ j, p i * m i j * q j :=
+      k ≤ l ∧ l ≤ d ∧
+        ∃ (p : Fin r → MvPolynomial σ F)
+          (m : Fin r → Fin r → MvPolynomial σ F)
+          (q : Fin r → MvPolynomial σ F),
+          (∀ i, (p i).IsHomogeneous k) ∧
+          (∀ i j, (m i j).IsHomogeneous (l - k)) ∧
+          (∀ j, (q j).IsHomogeneous (d - l)) ∧
+          f = ∑ i, ∑ j, p i * m i j * q j :=
   Iff.rfl
 
-/-- The two-cut coherence complexity `C_{k,ℓ}(f)`, defined as the least `r` for which
-`f = ∑_{i,j=1}^r p_i m_{ij} q_j` with `p_i ∈ R_k`, `m_{ij} ∈ R_{ℓ - k}`, and `q_j ∈ R_{d - ℓ}`. -/
-def twoCutComplexity (k l d : ℕ) (f : MvPolynomial σ F) : ℕ :=
-  sInf {r : ℕ | HasTwoCutWidth k l d f r}
+/-- Any polynomial admitting a degree-`(k, l - k, d - l)` two-cut representation is homogeneous of
+degree `d`. -/
+theorem HasTwoCutWidth.isHomogeneous {k l d r : ℕ} {f : MvPolynomial σ F}
+    (h : HasTwoCutWidth k l d f r) : f.IsHomogeneous d := by
+  obtain ⟨hkl, hld, p, m, q, hp, hm, hq, rfl⟩ := h
+  refine IsHomogeneous.sum _ _ d fun i _ ↦ IsHomogeneous.sum _ _ d fun j _ ↦ ?_
+  have hdeg : k + (l - k) + (d - l) = d := by omega
+  rw [← hdeg]
+  exact ((hp i).mul (hm i j)).mul (hq j)
+
+/-- The two-cut coherence complexity `C_{k,ℓ}(f)` in `ℕ∞`, defined as the least `r` for which
+`k ≤ ℓ ≤ d` and `f = ∑_{i,j=1}^r p_i m_{ij} q_j` with `p_i ∈ R_k`, `m_{ij} ∈ R_{ℓ - k}`, and
+`q_j ∈ R_{d - ℓ}`, or `⊤` if none exists. -/
+def twoCutComplexity (k l d : ℕ) (f : MvPolynomial σ F) : ℕ∞ :=
+  ⨅ (r : ℕ) (_ : HasTwoCutWidth k l d f r), (r : ℕ∞)
 
 /-- Every homogeneous polynomial of degree `d` admits a one-cut decomposition at any cut
 `k ≤ d`. -/
@@ -147,7 +173,7 @@ private lemma exists_hasOneCutWidth {k d : ℕ} {f : MvPolynomial σ F}
     monomial (hsplit (e.symm i).val (e.symm i).property).choose (f.coeff (e.symm i).val)
   let q : Fin f.support.card → MvPolynomial σ F := fun i ↦
     monomial (hsplit (e.symm i).val (e.symm i).property).choose_spec.choose 1
-  refine ⟨f.support.card, p, q, ?_, ?_, ?_⟩
+  refine ⟨f.support.card, hk, p, q, ?_, ?_, ?_⟩
   · intro i
     exact isHomogeneous_monomial (f.coeff (e.symm i).val)
       (hsplit (e.symm i).val (e.symm i).property).choose_spec.choose_spec.2.1
@@ -170,28 +196,21 @@ private lemma exists_hasTwoCutWidth {k l d : ℕ} {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
     ∃ r, HasTwoCutWidth k l d f r := by
   classical
-  obtain ⟨r, p, q', hp, hq', rfl⟩ := exists_hasOneCutWidth hf (hkl.trans hld)
+  obtain ⟨r, _, p, q', hp, hq', rfl⟩ := exists_hasOneCutWidth hf (hkl.trans hld)
   have hex : ∀ i : Fin r, ∃ s, HasOneCutWidth (l - k) (d - k) (q' i) s := fun i ↦
     exists_hasOneCutWidth (hq' i) (by omega)
-  let s : Fin r → ℕ := fun i ↦ (hex i).choose
-  let a : ∀ i : Fin r, Fin (s i) → MvPolynomial σ F := fun i ↦ (hex i).choose_spec.choose
-  let b : ∀ i : Fin r, Fin (s i) → MvPolynomial σ F :=
-    fun i ↦ (hex i).choose_spec.choose_spec.choose
-  have ha : ∀ i j, (a i j).IsHomogeneous (l - k) :=
-    fun i ↦ (hex i).choose_spec.choose_spec.choose_spec.1
+  choose s _ a b ha hb' hq'_eq using hex
   have hb : ∀ i j, (b i j).IsHomogeneous (d - l) := fun i j ↦ by
     have hdeg : d - k - (l - k) = d - l := by omega
     rw [← hdeg]
-    exact (hex i).choose_spec.choose_spec.choose_spec.2.1 j
-  have hq'_eq : ∀ i, q' i = ∑ j : Fin (s i), a i j * b i j :=
-    fun i ↦ (hex i).choose_spec.choose_spec.choose_spec.2.2
+    exact hb' i j
   let R := ∑ i : Fin r, s i
   let e : (Σ i : Fin r, Fin (s i)) ≃ Fin R := Fintype.equivFinOfCardEq (by simp [R])
   let P : Fin R → MvPolynomial σ F := fun t ↦ p (e.symm t).1
   let M : Fin R → Fin R → MvPolynomial σ F := fun t₁ t₂ ↦
     if t₁ = t₂ then a (e.symm t₁).1 (e.symm t₁).2 else 0
   let Q : Fin R → MvPolynomial σ F := fun t ↦ b (e.symm t).1 (e.symm t).2
-  refine ⟨R, P, M, Q, ?_, ?_, ?_, ?_⟩
+  refine ⟨R, hkl, hld, P, M, Q, ?_, ?_, ?_, ?_⟩
   · intro t; exact hp _
   · intro t₁ t₂
     simp only [M]
@@ -221,8 +240,8 @@ theorem HasOneCutWidth.mono {k d r₁ r₂ : ℕ} {f : MvPolynomial σ F}
     (h : HasOneCutWidth k d f r₁) (hle : r₁ ≤ r₂) :
     HasOneCutWidth k d f r₂ := by
   obtain ⟨c, rfl⟩ := Nat.exists_eq_add_of_le hle
-  obtain ⟨p, q, hp, hq, rfl⟩ := h
-  refine ⟨Fin.append p (fun _ ↦ 0), Fin.append q (fun _ ↦ 0), ?_, ?_, ?_⟩
+  obtain ⟨hk, p, q, hp, hq, rfl⟩ := h
+  refine ⟨hk, Fin.append p (fun _ ↦ 0), Fin.append q (fun _ ↦ 0), ?_, ?_, ?_⟩
   · intro i
     refine Fin.addCases (fun a ↦ ?_) (fun b ↦ ?_) i
     · simpa using hp a
@@ -239,12 +258,12 @@ theorem HasTwoCutWidth.mono {k l d r₁ r₂ : ℕ} {f : MvPolynomial σ F}
     (h : HasTwoCutWidth k l d f r₁) (hle : r₁ ≤ r₂) :
     HasTwoCutWidth k l d f r₂ := by
   obtain ⟨c, rfl⟩ := Nat.exists_eq_add_of_le hle
-  obtain ⟨p, m, q, hp, hm, hq, rfl⟩ := h
+  obtain ⟨hkl, hld, p, m, q, hp, hm, hq, rfl⟩ := h
   let p' : Fin (r₁ + c) → MvPolynomial σ F := Fin.append p (fun _ ↦ 0)
   let q' : Fin (r₁ + c) → MvPolynomial σ F := Fin.append q (fun _ ↦ 0)
   let m' : Fin (r₁ + c) → Fin (r₁ + c) → MvPolynomial σ F := fun i j ↦
     Fin.addCases (fun a ↦ Fin.addCases (fun b ↦ m a b) (fun _ ↦ 0) j) (fun _ ↦ 0) i
-  refine ⟨p', m', q', ?_, ?_, ?_, ?_⟩
+  refine ⟨hkl, hld, p', m', q', ?_, ?_, ?_, ?_⟩
   · intro i
     refine Fin.addCases (fun a ↦ ?_) (fun b ↦ ?_) i
     · simpa [p'] using hp a
@@ -271,61 +290,109 @@ theorem HasTwoCutWidth.mono {k l d r₁ r₂ : ℕ} {f : MvPolynomial σ F}
 /-- `HasOneCutWidth k d f r` implies `oneCutComplexity k d f ≤ r`. -/
 theorem oneCutComplexity_le {k d r : ℕ} {f : MvPolynomial σ F}
     (h : HasOneCutWidth k d f r) : oneCutComplexity k d f ≤ r :=
-  Nat.sInf_le h
+  iInf₂_le r h
 
-/-- A homogeneous polynomial attains its `oneCutComplexity`. -/
-theorem hasOneCutWidth_oneCutComplexity {k d : ℕ} {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) (hk : k ≤ d) :
-    HasOneCutWidth k d f (oneCutComplexity k d f) := by
-  have hne : {r : ℕ | HasOneCutWidth k d f r}.Nonempty := exists_hasOneCutWidth hf hk
-  exact Nat.sInf_mem hne
+/-- `n ≤ oneCutComplexity k d f` holds iff every one-cut decomposition of `f` has width at least
+`n`. -/
+theorem le_oneCutComplexity_iff {k d : ℕ} {f : MvPolynomial σ F} {n : ℕ∞} :
+    n ≤ oneCutComplexity k d f ↔ ∀ r, HasOneCutWidth k d f r → n ≤ r :=
+  le_iInf₂_iff
 
-/-- Characterization of `oneCutComplexity k d f ≤ r` for homogeneous `f`. -/
-theorem oneCutComplexity_le_iff {k d r : ℕ} {f : MvPolynomial σ F}
+/-- Characterization of `oneCutComplexity k d f ≤ r` for finite `r`. -/
+theorem oneCutComplexity_le_iff {k d r : ℕ} {f : MvPolynomial σ F} :
+    oneCutComplexity k d f ≤ r ↔ HasOneCutWidth k d f r := by
+  constructor
+  · intro h
+    rw [oneCutComplexity, ENat.iInf_le_natCast_iff] at h
+    obtain ⟨s, hs⟩ := h
+    rw [ENat.iInf_le_natCast_iff] at hs
+    obtain ⟨hw, hle⟩ := hs
+    exact hw.mono (ENat.natCast_le_natCast.mp hle)
+  · exact oneCutComplexity_le
+
+/-- `oneCutComplexity k d f` is finite iff `k ≤ d` and `f` is homogeneous of degree `d`. -/
+theorem oneCutComplexity_ne_top_iff {k d : ℕ} {f : MvPolynomial σ F} :
+    oneCutComplexity k d f ≠ ⊤ ↔ k ≤ d ∧ f.IsHomogeneous d := by
+  constructor
+  · intro h
+    obtain ⟨r, hr⟩ := ENat.ne_top_iff_exists.mp h
+    have hw : HasOneCutWidth k d f r := oneCutComplexity_le_iff.mp hr.symm.le
+    exact ⟨hw.1, hw.isHomogeneous⟩
+  · rintro ⟨hk, hf⟩
+    obtain ⟨r, hr⟩ := exists_hasOneCutWidth hf hk
+    exact ne_top_of_le_ne_top (ENat.natCast_ne_top r) (oneCutComplexity_le hr)
+
+/-- A homogeneous polynomial attains its `oneCutComplexity` at a finite width when `k ≤ d`. -/
+theorem exists_hasOneCutWidth_eq_oneCutComplexity {k d : ℕ} {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (hk : k ≤ d) :
-    oneCutComplexity k d f ≤ r ↔ HasOneCutWidth k d f r :=
-  ⟨fun h ↦ (hasOneCutWidth_oneCutComplexity hf hk).mono h, oneCutComplexity_le⟩
+    ∃ r : ℕ, HasOneCutWidth k d f r ∧ (r : ℕ∞) = oneCutComplexity k d f := by
+  obtain ⟨r, hr⟩ := ENat.ne_top_iff_exists.mp (oneCutComplexity_ne_top_iff.mpr ⟨hk, hf⟩)
+  exact ⟨r, oneCutComplexity_le_iff.mp hr.symm.le, hr⟩
 
 /-- `HasTwoCutWidth k l d f r` implies `twoCutComplexity k l d f ≤ r`. -/
 theorem twoCutComplexity_le {k l d r : ℕ} {f : MvPolynomial σ F}
     (h : HasTwoCutWidth k l d f r) : twoCutComplexity k l d f ≤ r :=
-  Nat.sInf_le h
+  iInf₂_le r h
 
-/-- A homogeneous polynomial attains its `twoCutComplexity`. -/
-theorem hasTwoCutWidth_twoCutComplexity {k l d : ℕ} {f : MvPolynomial σ F}
+/-- `n ≤ twoCutComplexity k l d f` holds iff every two-cut representation of `f` has width at
+least `n`. -/
+theorem le_twoCutComplexity_iff {k l d : ℕ} {f : MvPolynomial σ F} {n : ℕ∞} :
+    n ≤ twoCutComplexity k l d f ↔ ∀ r, HasTwoCutWidth k l d f r → n ≤ r :=
+  le_iInf₂_iff
+
+/-- Characterization of `twoCutComplexity k l d f ≤ r` for finite `r`. -/
+theorem twoCutComplexity_le_iff {k l d r : ℕ} {f : MvPolynomial σ F} :
+    twoCutComplexity k l d f ≤ r ↔ HasTwoCutWidth k l d f r := by
+  constructor
+  · intro h
+    rw [twoCutComplexity, ENat.iInf_le_natCast_iff] at h
+    obtain ⟨s, hs⟩ := h
+    rw [ENat.iInf_le_natCast_iff] at hs
+    obtain ⟨hw, hle⟩ := hs
+    exact hw.mono (ENat.natCast_le_natCast.mp hle)
+  · exact twoCutComplexity_le
+
+/-- `twoCutComplexity k l d f` is finite iff `k ≤ l ≤ d` and `f` is homogeneous of degree `d`. -/
+theorem twoCutComplexity_ne_top_iff {k l d : ℕ} {f : MvPolynomial σ F} :
+    twoCutComplexity k l d f ≠ ⊤ ↔ k ≤ l ∧ l ≤ d ∧ f.IsHomogeneous d := by
+  constructor
+  · intro h
+    obtain ⟨r, hr⟩ := ENat.ne_top_iff_exists.mp h
+    have hw : HasTwoCutWidth k l d f r := twoCutComplexity_le_iff.mp hr.symm.le
+    exact ⟨hw.1, hw.2.1, hw.isHomogeneous⟩
+  · rintro ⟨hkl, hld, hf⟩
+    obtain ⟨r, hr⟩ := exists_hasTwoCutWidth hf hkl hld
+    exact ne_top_of_le_ne_top (ENat.natCast_ne_top r) (twoCutComplexity_le hr)
+
+/-- A homogeneous polynomial attains its `twoCutComplexity` at a finite width when `k ≤ l ≤ d`. -/
+theorem exists_hasTwoCutWidth_eq_twoCutComplexity {k l d : ℕ} {f : MvPolynomial σ F}
     (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
-    HasTwoCutWidth k l d f (twoCutComplexity k l d f) := by
-  have hne : {r : ℕ | HasTwoCutWidth k l d f r}.Nonempty := exists_hasTwoCutWidth hf hkl hld
-  exact Nat.sInf_mem hne
+    ∃ r : ℕ, HasTwoCutWidth k l d f r ∧ (r : ℕ∞) = twoCutComplexity k l d f := by
+  obtain ⟨r, hr⟩ := ENat.ne_top_iff_exists.mp (twoCutComplexity_ne_top_iff.mpr ⟨hkl, hld, hf⟩)
+  exact ⟨r, twoCutComplexity_le_iff.mp hr.symm.le, hr⟩
 
-/-- Characterization of `twoCutComplexity k l d f ≤ r` for homogeneous `f`. -/
-theorem twoCutComplexity_le_iff {k l d r : ℕ} {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
-    twoCutComplexity k l d f ≤ r ↔ HasTwoCutWidth k l d f r :=
-  ⟨fun h ↦ (hasTwoCutWidth_twoCutComplexity hf hkl hld).mono h, twoCutComplexity_le⟩
-
-/-- The zero polynomial has one-cut complexity `0`. -/
+/-- The zero polynomial has one-cut complexity `0` at every valid cut `k ≤ d`. -/
 @[simp]
-theorem oneCutComplexity_zero (k d : ℕ) :
+theorem oneCutComplexity_zero {k d : ℕ} (hk : k ≤ d) :
     oneCutComplexity k d (0 : MvPolynomial σ F) = 0 :=
-  Nat.eq_zero_of_le_zero <| oneCutComplexity_le
-    ⟨Fin.elim0, Fin.elim0, fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩
+  le_antisymm (oneCutComplexity_le
+    ⟨hk, Fin.elim0, Fin.elim0, fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩) zero_le
 
-/-- The zero polynomial has two-cut complexity `0`. -/
+/-- The zero polynomial has two-cut complexity `0` at every valid cut `k ≤ l ≤ d`. -/
 @[simp]
-theorem twoCutComplexity_zero (k l d : ℕ) :
+theorem twoCutComplexity_zero {k l d : ℕ} (hkl : k ≤ l) (hld : l ≤ d) :
     twoCutComplexity k l d (0 : MvPolynomial σ F) = 0 :=
-  Nat.eq_zero_of_le_zero <| twoCutComplexity_le
-    ⟨Fin.elim0, fun i ↦ i.elim0, Fin.elim0, fun i ↦ i.elim0,
-      fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩
+  le_antisymm (twoCutComplexity_le
+    ⟨hkl, hld, Fin.elim0, fun i ↦ i.elim0, Fin.elim0, fun i ↦ i.elim0,
+      fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩) zero_le
 
 /-- Subadditivity of `HasOneCutWidth`. -/
 theorem HasOneCutWidth.add {k d r₁ r₂ : ℕ} {f g : MvPolynomial σ F}
     (hf : HasOneCutWidth k d f r₁) (hg : HasOneCutWidth k d g r₂) :
     HasOneCutWidth k d (f + g) (r₁ + r₂) := by
-  obtain ⟨p₁, q₁, hp₁, hq₁, rfl⟩ := hf
-  obtain ⟨p₂, q₂, hp₂, hq₂, rfl⟩ := hg
-  refine ⟨Fin.append p₁ p₂, Fin.append q₁ q₂, ?_, ?_, ?_⟩
+  obtain ⟨hk, p₁, q₁, hp₁, hq₁, rfl⟩ := hf
+  obtain ⟨_, p₂, q₂, hp₂, hq₂, rfl⟩ := hg
+  refine ⟨hk, Fin.append p₁ p₂, Fin.append q₁ q₂, ?_, ?_, ?_⟩
   · intro i
     refine Fin.addCases (fun a ↦ ?_) (fun b ↦ ?_) i
     · simpa using hp₁ a
@@ -337,20 +404,20 @@ theorem HasOneCutWidth.add {k d r₁ r₂ : ℕ} {f g : MvPolynomial σ F}
   · rw [Fin.sum_univ_add]
     simp
 
-/-- A single product `p * q` with `p ∈ R_k` and `q ∈ R_{d - k}` has one-cut width `1`. -/
-theorem hasOneCutWidth_mul {k d : ℕ} {p q : MvPolynomial σ F} (hp : p.IsHomogeneous k)
-    (hq : q.IsHomogeneous (d - k)) : HasOneCutWidth k d (p * q) 1 :=
-  ⟨fun _ ↦ p, fun _ ↦ q, fun _ ↦ hp, fun _ ↦ hq, by simp⟩
+/-- A single product `p * q` with `k ≤ d`, `p ∈ R_k`, and `q ∈ R_{d - k}` has one-cut width `1`. -/
+theorem hasOneCutWidth_mul {k d : ℕ} {p q : MvPolynomial σ F} (hk : k ≤ d)
+    (hp : p.IsHomogeneous k) (hq : q.IsHomogeneous (d - k)) : HasOneCutWidth k d (p * q) 1 :=
+  ⟨hk, fun _ ↦ p, fun _ ↦ q, fun _ ↦ hp, fun _ ↦ hq, by simp⟩
 
 /-- `HasOneCutWidth` is closed under finite sums, with the widths adding up. -/
 theorem HasOneCutWidth.sum {ι : Type*} {k d : ℕ} (s : Finset ι) {f : ι → MvPolynomial σ F}
-    {r : ι → ℕ} (h : ∀ i ∈ s, HasOneCutWidth k d (f i) (r i)) :
+    {r : ι → ℕ} (hk : k ≤ d) (h : ∀ i ∈ s, HasOneCutWidth k d (f i) (r i)) :
     HasOneCutWidth k d (∑ i ∈ s, f i) (∑ i ∈ s, r i) := by
   classical
   induction s using Finset.induction_on with
   | empty =>
     rw [Finset.sum_empty, Finset.sum_empty]
-    exact ⟨Fin.elim0, Fin.elim0, fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩
+    exact ⟨hk, Fin.elim0, Fin.elim0, fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩
   | insert a s ha ih =>
     rw [Finset.sum_insert ha, Finset.sum_insert ha]
     exact (h a (s.mem_insert_self a)).add (ih fun i hi ↦ h i (Finset.mem_insert_of_mem hi))
@@ -358,8 +425,8 @@ theorem HasOneCutWidth.sum {ι : Type*} {k d : ℕ} (s : Finset ι) {f : ι → 
 /-- Negation preserves `HasOneCutWidth`. -/
 theorem HasOneCutWidth.neg {R : Type*} [CommRing R] {k d r : ℕ} {f : MvPolynomial σ R}
     (hf : HasOneCutWidth k d f r) : HasOneCutWidth k d (-f) r := by
-  obtain ⟨p, q, hp, hq, rfl⟩ := hf
-  exact ⟨fun i ↦ -p i, q, fun i ↦ (hp i).neg, hq, by simp⟩
+  obtain ⟨hk, p, q, hp, hq, rfl⟩ := hf
+  exact ⟨hk, fun i ↦ -p i, q, fun i ↦ (hp i).neg, hq, by simp⟩
 
 /-- Subadditivity of `HasOneCutWidth` for differences. -/
 theorem HasOneCutWidth.sub {R : Type*} [CommRing R] {k d r₁ r₂ : ℕ} {f g : MvPolynomial σ R}
@@ -368,31 +435,34 @@ theorem HasOneCutWidth.sub {R : Type*} [CommRing R] {k d r₁ r₂ : ℕ} {f g :
   simpa [sub_eq_add_neg] using hf.add hg.neg
 
 /-- Subadditivity of `oneCutComplexity`. -/
-theorem oneCutComplexity_add_le {k d : ℕ} {f g : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) (hg : g.IsHomogeneous d) (hk : k ≤ d) :
-    oneCutComplexity k d (f + g) ≤ oneCutComplexity k d f + oneCutComplexity k d g :=
-  oneCutComplexity_le <|
-    (hasOneCutWidth_oneCutComplexity hf hk).add (hasOneCutWidth_oneCutComplexity hg hk)
+theorem oneCutComplexity_add_le (k d : ℕ) (f g : MvPolynomial σ F) :
+    oneCutComplexity k d (f + g) ≤ oneCutComplexity k d f + oneCutComplexity k d g := by
+  cases hf : oneCutComplexity k d f with
+  | top => simp
+  | coe r₁ =>
+    cases hg : oneCutComplexity k d g with
+    | top => simp
+    | coe r₂ =>
+      have h₁ : HasOneCutWidth k d f r₁ := oneCutComplexity_le_iff.mp hf.le
+      have h₂ : HasOneCutWidth k d g r₂ := oneCutComplexity_le_iff.mp hg.le
+      exact_mod_cast oneCutComplexity_le (h₁.add h₂)
 
 /-- Symmetry of one-cut width: `HasOneCutWidth k d f r ↔ HasOneCutWidth (d - k) d f r` when
 `k ≤ d`. -/
 theorem hasOneCutWidth_symm {k d r : ℕ} {f : MvPolynomial σ F} (hk : k ≤ d) :
     HasOneCutWidth k d f r ↔ HasOneCutWidth (d - k) d f r := by
-  constructor <;> rintro ⟨p, q, hp, hq, rfl⟩
-  · refine ⟨q, p, hq, fun i ↦ ?_, Finset.sum_congr rfl fun i _ ↦ mul_comm _ _⟩
+  constructor <;> rintro ⟨_, p, q, hp, hq, rfl⟩
+  · refine ⟨Nat.sub_le d k, q, p, hq, fun i ↦ ?_, Finset.sum_congr rfl fun i _ ↦ mul_comm _ _⟩
     rw [Nat.sub_sub_self hk]
     exact hp i
-  · refine ⟨q, p, fun i ↦ ?_, hp, Finset.sum_congr rfl fun i _ ↦ mul_comm _ _⟩
+  · refine ⟨hk, q, p, fun i ↦ ?_, hp, Finset.sum_congr rfl fun i _ ↦ mul_comm _ _⟩
     rw [Nat.sub_sub_self hk] at hq
     exact hq i
 
 /-- Symmetry of one-cut complexity: `C_k(f) = C_{d - k}(f)` when `k ≤ d`. -/
 theorem oneCutComplexity_symm {k d : ℕ} {f : MvPolynomial σ F} (hk : k ≤ d) :
     oneCutComplexity k d f = oneCutComplexity (d - k) d f := by
-  simp only [oneCutComplexity]
-  congr 1
-  ext r
-  exact hasOneCutWidth_symm hk
+  simp only [oneCutComplexity, hasOneCutWidth_symm hk]
 
 /-- For any finite variable set `σ`, every degree-`d` form (`1 ≤ d`) has slice rank at most
 `Fintype.card σ`. -/
@@ -409,7 +479,7 @@ private lemma hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial �
     subst hf0
     have hcard : Fintype.card σ = 0 := Fintype.card_eq_zero
     rw [hcard]
-    exact ⟨Fin.elim0, Fin.elim0, fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩
+    exact ⟨hd, Fin.elim0, Fin.elim0, fun i ↦ i.elim0, fun i ↦ i.elim0, by simp⟩
   · rw [not_isEmpty_iff] at hne
     have hpick : ∀ m ∈ f.support, ∃ i : σ, 1 ≤ m i := by
       intro m hm
@@ -438,7 +508,7 @@ private lemma hasOneCutWidth_one_card [Fintype σ] {d : ℕ} {f : MvPolynomial �
       rw [← hpm]
       simp only [pick, hmf, ↓reduceDIte]
       exact (hpick m hmf).choose_spec
-    refine ⟨p, q, ?_, ?_, ?_⟩
+    refine ⟨hd, p, q, ?_, ?_, ?_⟩
     · intro idx; exact isHomogeneous_X F (e.symm idx)
     · intro idx
       refine IsHomogeneous.sum _ _ (d - 1) fun m hm ↦ ?_
@@ -487,8 +557,8 @@ private lemma sum_fin_pad {M : Type*} [AddCommMonoid M] {r R : ℕ} (h : r ≤ R
   rw [h1, h2, add_zero]
 
 /-- Any rectangular three-block factorization of left width `rL` and right width `rR` yields a
-square two-cut representation of width `max rL rR`. -/
-theorem hasTwoCutWidth_of_rect {k l d rL rR : ℕ}
+square two-cut representation of width `max rL rR` when `k ≤ l ≤ d`. -/
+theorem hasTwoCutWidth_of_rect {k l d rL rR : ℕ} (hkl : k ≤ l) (hld : l ≤ d)
     (p : Fin rL → MvPolynomial σ F)
     (m : Fin rL → Fin rR → MvPolynomial σ F)
     (q : Fin rR → MvPolynomial σ F)
@@ -502,7 +572,7 @@ theorem hasTwoCutWidth_of_rect {k l d rL rR : ℕ}
   let q' : Fin R → MvPolynomial σ F := fun j ↦ if hj : j.val < rR then q ⟨j.val, hj⟩ else 0
   let m' : Fin R → Fin R → MvPolynomial σ F := fun i j ↦
     if hi : i.val < rL then if hj : j.val < rR then m ⟨i.val, hi⟩ ⟨j.val, hj⟩ else 0 else 0
-  refine ⟨p', m', q', ?_, ?_, ?_, ?_⟩
+  refine ⟨hkl, hld, p', m', q', ?_, ?_, ?_, ?_⟩
   · intro i; simp only [p']; split_ifs; exacts [hp _, isHomogeneous_zero σ F k]
   · intro i j
     simp only [m']
@@ -533,21 +603,22 @@ theorem hasTwoCutWidth_of_rect {k l d rL rR : ℕ}
     exact sum_fin_pad (le_max_left rL rR) (fun i ↦ ∑ j : Fin rR, p i * m i j * q j)
 
 /-- Local lower bound: `max(C_k(f), C_ℓ(f)) ≤ C_{k,ℓ}(f)`. -/
-theorem max_oneCutComplexity_le_twoCutComplexity {k l d : ℕ} {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
+theorem max_oneCutComplexity_le_twoCutComplexity (k l d : ℕ) (f : MvPolynomial σ F) :
     max (oneCutComplexity k d f) (oneCutComplexity l d f) ≤ twoCutComplexity k l d f := by
-  have hw := hasTwoCutWidth_twoCutComplexity hf hkl hld
+  refine le_twoCutComplexity_iff.mpr fun r hw ↦ ?_
   rw [hasTwoCutWidth_iff] at hw
-  obtain ⟨p, m, q, hp, hm, hq, hfeq⟩ := hw
+  obtain ⟨hkl, hld, p, m, q, hp, hm, hq, hfeq⟩ := hw
   refine max_le ?_ ?_
-  · refine oneCutComplexity_le (hasOneCutWidth_iff.mpr ⟨p, fun i ↦ ∑ j, m i j * q j, hp, ?_, ?_⟩)
+  · refine oneCutComplexity_le
+      (hasOneCutWidth_iff.mpr ⟨hkl.trans hld, p, fun i ↦ ∑ j, m i j * q j, hp, ?_, ?_⟩)
     · intro i
       refine IsHomogeneous.sum _ _ (d - k) fun j _ ↦ ?_
       have hdeg : l - k + (d - l) = d - k := by omega
       rw [← hdeg]
       exact (hm i j).mul (hq j)
     · refine hfeq.trans (by sum_ring)
-  · refine oneCutComplexity_le (hasOneCutWidth_iff.mpr ⟨fun j ↦ ∑ i, p i * m i j, q, ?_, hq, ?_⟩)
+  · refine oneCutComplexity_le
+      (hasOneCutWidth_iff.mpr ⟨hld, fun j ↦ ∑ i, p i * m i j, q, ?_, hq, ?_⟩)
     · intro j
       refine IsHomogeneous.sum _ _ l fun i _ ↦ ?_
       have hdeg : k + (l - k) = l := by omega
@@ -635,57 +706,61 @@ theorem exists_sum_basis_mul_of_mem_oneCutEndpointSpan {ι : Type*} [Fintype ι]
       fun i ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hq i).C_mul a, ?_⟩
     simp [Finset.smul_sum]
 
-/-- Existence of a one-cut decomposition of width `r` is equivalent to membership in `P · R_{d - k}`
-for some subspace `P ≤ R_k` of dimension at most `r`. -/
-theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPolynomial σ F} :
+/-- Every width-`r` one-cut decomposition of `f` yields a finite-dimensional subspace `P ≤ R_k`
+of dimension at most `r` with `f ∈ P · R_{d - k}` (without assuming `[Finite σ]`). -/
+theorem HasOneCutWidth.exists_subspace {k d r : ℕ} {f : MvPolynomial σ F}
+    (h : HasOneCutWidth k d f r) :
+    ∃ P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k),
+      Module.Finite F P ∧ Module.finrank F P ≤ r ∧ f ∈ oneCutEndpointSpan k d P := by
+  classical
+  obtain ⟨_, p, q, hp, hq, rfl⟩ := h
+  let P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k) :=
+    Submodule.span F (Set.range fun i : Fin r ↦ (⟨p i, hp i⟩ : homogeneousSubmodule σ F k))
+  refine ⟨P, Module.Finite.iff_fg.mpr (Submodule.fg_span (Set.finite_range _)), ?_, ?_⟩
+  · exact (finrank_span_le_card _).trans (by
+      rw [Set.toFinset_range]
+      exact Finset.card_image_le.trans (by simp))
+  · refine Submodule.sum_mem _ fun i _ ↦ Submodule.subset_span ?_
+    exact ⟨⟨p i, hp i⟩, Submodule.subset_span ⟨i, rfl⟩, ⟨q i, hq i⟩, rfl⟩
+
+/-- Existence of a one-cut decomposition of width `r` at a valid cut `k ≤ d` is equivalent to
+membership in `P · R_{d - k}` for some subspace `P ≤ R_k` of dimension at most `r`. -/
+theorem hasOneCutWidth_iff_exists_subspace [Finite σ] {k d r : ℕ} {f : MvPolynomial σ F}
+    (hk : k ≤ d) :
     HasOneCutWidth k d f r ↔
       ∃ P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k),
         Module.finrank F P ≤ r ∧ f ∈ oneCutEndpointSpan k d P := by
-  have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F k)
   constructor
   · intro h
-    rw [hasOneCutWidth_iff] at h
-    rcases h with ⟨p, q, hp, hq, rfl⟩
-    let P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k) :=
-      Submodule.span F (Set.range fun i : Fin r ↦ (⟨p i, hp i⟩ : homogeneousSubmodule σ F k))
-    refine ⟨P, ?_, ?_⟩
-    · classical
-      exact (finrank_span_le_card _).trans (by
-        rw [Set.toFinset_range]
-        exact Finset.card_image_le.trans (by simp))
-    · refine Submodule.sum_mem _ fun i _ ↦ Submodule.subset_span ?_
-      exact ⟨⟨p i, hp i⟩, Submodule.subset_span ⟨i, rfl⟩, ⟨q i, hq i⟩, rfl⟩
+    obtain ⟨P, _, hdim, hf⟩ := h.exists_subspace
+    exact ⟨P, hdim, hf⟩
   · rintro ⟨P, hdim, hf⟩
+    have := Module.Finite.iff_fg.mpr (MvPolynomial.homogeneousSubmodule_fg σ F k)
     have := Module.Finite.of_injective P.subtype Subtype.val_injective
     have := Module.Free.of_basis (Module.Basis.ofVectorSpace F P)
     let b := Module.finBasis F P
     obtain ⟨q, hq, rfl⟩ := exists_sum_basis_mul_of_mem_oneCutEndpointSpan b hf
-    exact HasOneCutWidth.mono ⟨_, q, fun i ↦ (b i).val.property, hq, rfl⟩ hdim
+    exact HasOneCutWidth.mono ⟨hk, _, q, fun i ↦ (b i).val.property, hq, rfl⟩ hdim
 
-/-- `C_k(f)` equals the minimum dimension of a subspace `P ≤ R_k` with `f ∈ P · R_{d - k}`. -/
+/-- `C_k(f)` equals the minimum dimension (in `ℕ∞`) of a subspace `P ≤ R_k` with
+`f ∈ P · R_{d - k}` when `k ≤ d`. -/
 theorem oneCutComplexity_eq_min_finrank_subspace [Finite σ] {k d : ℕ} {f : MvPolynomial σ F}
-    (hf : f.IsHomogeneous d) (hk : k ≤ d) :
+    (hk : k ≤ d) :
     oneCutComplexity k d f =
-      sInf {r : ℕ | ∃ P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k),
-        Module.finrank F P = r ∧ f ∈ oneCutEndpointSpan k d P} := by
+      ⨅ (P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k))
+        (_ : f ∈ oneCutEndpointSpan k d P), (Module.finrank F P : ℕ∞) := by
   apply le_antisymm
-  · refine le_csInf ?_ ?_
-    · obtain ⟨r, hr⟩ := exists_hasOneCutWidth hf hk
-      obtain ⟨P, _, hP⟩ := hasOneCutWidth_iff_exists_subspace.mp hr
-      exact ⟨Module.finrank F P, P, rfl, hP⟩
-    · rintro r ⟨P, rfl, hP⟩
-      exact oneCutComplexity_le (hasOneCutWidth_iff_exists_subspace.mpr ⟨P, le_rfl, hP⟩)
-  · obtain ⟨P, hdim, hP⟩ :=
-      hasOneCutWidth_iff_exists_subspace.mp (hasOneCutWidth_oneCutComplexity hf hk)
-    have hmem : Module.finrank F P ∈
-        {r : ℕ | ∃ P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k),
-          Module.finrank F P = r ∧ f ∈ oneCutEndpointSpan k d P} :=
-      ⟨P, rfl, hP⟩
-    exact (Nat.sInf_le hmem).trans hdim
+  · refine le_iInf₂ fun P hP ↦ ?_
+    exact oneCutComplexity_le ((hasOneCutWidth_iff_exists_subspace hk).mpr ⟨P, le_rfl, hP⟩)
+  · refine le_iInf₂ fun r hr ↦ ?_
+    obtain ⟨P, hdim, hP⟩ := (hasOneCutWidth_iff_exists_subspace hk).mp hr
+    exact iInf₂_le_of_le P hP (by exact_mod_cast hdim)
 
-/-- Existence of a two-cut representation of width `r` is equivalent to membership in
-`P · R_{l - k} · Q` for subspaces `P ≤ R_k` and `Q ≤ R_{d - l}` of dimension at most `r`. -/
-theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvPolynomial σ F} :
+/-- Existence of a two-cut representation of width `r` at valid cuts `k ≤ l ≤ d` is equivalent to
+membership in `P · R_{l - k} · Q` for subspaces `P ≤ R_k` and `Q ≤ R_{d - l}` of dimension at
+most `r`. -/
+theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvPolynomial σ F}
+    (hkl : k ≤ l) (hld : l ≤ d) :
     HasTwoCutWidth k l d f r ↔
       ∃ (P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k))
         (Q : Submodule F (MvPolynomial.homogeneousSubmodule σ F (d - l))),
@@ -696,7 +771,7 @@ theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvP
   constructor
   · intro h
     rw [hasTwoCutWidth_iff] at h
-    rcases h with ⟨p, m, q, hp, hm, hq, rfl⟩
+    rcases h with ⟨_, _, p, m, q, hp, hm, hq, rfl⟩
     let P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k) :=
       Submodule.span F (Set.range fun i : Fin r ↦ (⟨p i, hp i⟩ : homogeneousSubmodule σ F k))
     let Q : Submodule F (MvPolynomial.homogeneousSubmodule σ F (d - l)) :=
@@ -752,36 +827,29 @@ theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvP
           fun i j ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hm₁ i j).C_mul a, ?_⟩
         sum_ring [Algebra.smul_def]
     obtain ⟨m, hm, rfl⟩ := hrect
-    exact (hasTwoCutWidth_of_rect
+    exact (hasTwoCutWidth_of_rect hkl hld
       (fun i ↦ (bP i : homogeneousSubmodule σ F k).val) m
       (fun j ↦ (bQ j : homogeneousSubmodule σ F (d - l)).val)
       (fun i ↦ (bP i).val.property) hm (fun j ↦ (bQ j).val.property)).mono hdim
 
-/-- `C_{k,ℓ}(f)` equals the minimum of `max(dim P, dim Q)` over subspaces `P ≤ R_k` and
-`Q ≤ R_{d - ℓ}` with `f ∈ P · R_{ℓ - k} · Q`. -/
+/-- `C_{k,ℓ}(f)` equals the minimum (in `ℕ∞`) of `max(dim P, dim Q)` over subspaces `P ≤ R_k` and
+`Q ≤ R_{d - ℓ}` with `f ∈ P · R_{ℓ - k} · Q` when `k ≤ ℓ ≤ d`. -/
 theorem twoCutComplexity_eq_min_max_finrank_subspace [Finite σ] {k l d : ℕ}
-    {f : MvPolynomial σ F} (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
+    {f : MvPolynomial σ F} (hkl : k ≤ l) (hld : l ≤ d) :
     twoCutComplexity k l d f =
-      sInf {r : ℕ | ∃ (P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k))
-        (Q : Submodule F (MvPolynomial.homogeneousSubmodule σ F (d - l))),
-        max (Module.finrank F P) (Module.finrank F Q) = r ∧
-        f ∈ twoCutEndpointSpan k l d P Q} := by
+      ⨅ (P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k))
+        (Q : Submodule F (MvPolynomial.homogeneousSubmodule σ F (d - l)))
+        (_ : f ∈ twoCutEndpointSpan k l d P Q),
+        (max (Module.finrank F P) (Module.finrank F Q) : ℕ∞) := by
   apply le_antisymm
-  · refine le_csInf ?_ ?_
-    · obtain ⟨r, hr⟩ := exists_hasTwoCutWidth hf hkl hld
-      obtain ⟨P, Q, _, hPQ⟩ := hasTwoCutWidth_iff_exists_subspaces.mp hr
-      exact ⟨max (Module.finrank F P) (Module.finrank F Q), P, Q, rfl, hPQ⟩
-    · rintro r ⟨P, Q, rfl, hPQ⟩
-      exact twoCutComplexity_le (hasTwoCutWidth_iff_exists_subspaces.mpr ⟨P, Q, le_rfl, hPQ⟩)
-  · obtain ⟨P, Q, hdim, hPQ⟩ :=
-      hasTwoCutWidth_iff_exists_subspaces.mp (hasTwoCutWidth_twoCutComplexity hf hkl hld)
-    have hmem : max (Module.finrank F P) (Module.finrank F Q) ∈
-        {r : ℕ | ∃ (P : Submodule F (MvPolynomial.homogeneousSubmodule σ F k))
-          (Q : Submodule F (MvPolynomial.homogeneousSubmodule σ F (d - l))),
-          max (Module.finrank F P) (Module.finrank F Q) = r ∧
-          f ∈ twoCutEndpointSpan k l d P Q} :=
-      ⟨P, Q, rfl, hPQ⟩
-    exact (Nat.sInf_le hmem).trans hdim
+  · refine le_iInf fun P ↦ le_iInf₂ fun Q hPQ ↦ ?_
+    exact twoCutComplexity_le
+      ((hasTwoCutWidth_iff_exists_subspaces hkl hld).mpr ⟨P, Q, le_rfl, hPQ⟩)
+  · refine le_iInf₂ fun r hr ↦ ?_
+    obtain ⟨P, Q, hdim, hPQ⟩ := (hasTwoCutWidth_iff_exists_subspaces hkl hld).mp hr
+    exact (iInf_le _ P).trans (iInf₂_le_of_le Q hPQ
+      (max_le (ENat.natCast_le_natCast.mpr ((le_max_left _ _).trans hdim))
+        (ENat.natCast_le_natCast.mpr ((le_max_right _ _).trans hdim))))
 
 end EndpointSubspace
 
@@ -937,22 +1005,45 @@ theorem width_le_internalWidth {k : ℕ} (hk0 : 0 < k) (hkd : k < d) :
 
 end HomogeneousABP
 
-/-- Minimum internal width of a homogeneous degree-`d` ABP computing `f`. -/
+/-- Minimum internal width (in `ℕ∞`) of a homogeneous degree-`d` ABP computing `f`, or `⊤` if no
+homogeneous degree-`d` ABP computes `f`. -/
 def minABPWidth {F σ : Type*} [CommSemiring F] [Fintype σ] (d : ℕ)
-    (f : MvPolynomial σ F) : ℕ :=
-  sInf {w : ℕ | ∃ A : HomogeneousABP F σ d, A.polynomial = f ∧ A.internalWidth = w}
+    (f : MvPolynomial σ F) : ℕ∞ :=
+  ⨅ (A : HomogeneousABP F σ d) (_ : A.polynomial = f), (A.internalWidth : ℕ∞)
 
 /-- Any homogeneous degree-`d` ABP computing `f` upper-bounds `minABPWidth d f`. -/
 theorem minABPWidth_le {F σ : Type*} [CommSemiring F] [Fintype σ] {d : ℕ}
     {f : MvPolynomial σ F} (A : HomogeneousABP F σ d) (hA : A.polynomial = f) :
     minABPWidth d f ≤ A.internalWidth :=
-  Nat.sInf_le ⟨A, hA, rfl⟩
+  iInf₂_le A hA
+
+/-- `n ≤ minABPWidth d f` holds iff every homogeneous degree-`d` ABP computing `f` has internal
+width at least `n`. -/
+theorem le_minABPWidth_iff {F σ : Type*} [CommSemiring F] [Fintype σ] {d : ℕ}
+    {f : MvPolynomial σ F} {n : ℕ∞} :
+    n ≤ minABPWidth d f ↔ ∀ A : HomogeneousABP F σ d, A.polynomial = f → n ≤ A.internalWidth :=
+  le_iInf₂_iff
+
+/-- `minABPWidth d f` is finite iff some homogeneous degree-`d` ABP computes `f`. -/
+theorem minABPWidth_ne_top_iff {F σ : Type*} [CommSemiring F] [Fintype σ] {d : ℕ}
+    {f : MvPolynomial σ F} :
+    minABPWidth d f ≠ ⊤ ↔ ∃ A : HomogeneousABP F σ d, A.polynomial = f := by
+  constructor
+  · intro h
+    obtain ⟨w, hw⟩ := ENat.ne_top_iff_exists.mp h
+    have hle : minABPWidth d f ≤ w := hw.symm.le
+    rw [minABPWidth, ENat.iInf_le_natCast_iff] at hle
+    obtain ⟨A, hA⟩ := hle
+    rw [ENat.iInf_le_natCast_iff] at hA
+    exact ⟨A, hA.1⟩
+  · rintro ⟨A, hA⟩
+    exact ne_top_of_le_ne_top (ENat.natCast_ne_top A.internalWidth) (minABPWidth_le A hA)
 
 /-- Every homogeneous ABP `A` of degree `d` satisfies
 `C_{k,ℓ}(A.polynomial) ≤ max (A.width k) (A.width ℓ)` for `k ≤ ℓ ≤ d`. -/
 theorem twoCutComplexity_le_max_abp_layer_widths {F σ : Type*} [CommSemiring F] [Fintype σ]
     {k l d : ℕ} (hkl : k ≤ l) (hld : l ≤ d) (A : HomogeneousABP F σ d) :
-    twoCutComplexity k l d A.polynomial ≤ max (A.width k) (A.width l) := by
+    twoCutComplexity k l d A.polynomial ≤ (max (A.width k) (A.width l) : ℕ) := by
   have hk_add : k + (l - k) = l := by omega
   have hl_add : l + (d - l) = d := by omega
   let p : Fin (A.width k) → MvPolynomial σ F := fun u ↦
@@ -1013,74 +1104,83 @@ theorem twoCutComplexity_le_max_abp_layer_widths {F σ : Type*} [CommSemiring F]
     simp_rw [hsplit]
     sum_ring [p, q]
   rw [hpoly]
-  exact twoCutComplexity_le (hasTwoCutWidth_of_rect p m q hp hm hq)
+  exact twoCutComplexity_le (hasTwoCutWidth_of_rect hkl hld p m q hp hm hq)
 
 /-- Two-cut coherence width lower-bounds minimum homogeneous ABP width when `0 < k ≤ ℓ < d`. -/
 theorem twoCutComplexity_le_minABPWidth {F σ : Type*} [CommSemiring F] [Fintype σ]
-    {k l d : ℕ} (hk0 : 0 < k) (hkl : k ≤ l) (hld : l < d) {f : MvPolynomial σ F}
-    (hne : ∃ A : HomogeneousABP F σ d, A.polynomial = f) :
+    {k l d : ℕ} (hk0 : 0 < k) (hkl : k ≤ l) (hld : l < d) (f : MvPolynomial σ F) :
     twoCutComplexity k l d f ≤ minABPWidth d f := by
-  refine le_csInf ?_ ?_
-  · obtain ⟨A, hA⟩ := hne
-    exact ⟨A.internalWidth, A, hA, rfl⟩
-  · rintro w ⟨A, rfl, rfl⟩
-    exact (twoCutComplexity_le_max_abp_layer_widths hkl hld.le A).trans
-      (max_le (A.width_le_internalWidth hk0 (hkl.trans_lt hld))
-        (A.width_le_internalWidth (hk0.trans_le hkl) hld))
+  refine le_minABPWidth_iff.mpr fun A hA ↦ ?_
+  subst hA
+  refine (twoCutComplexity_le_max_abp_layer_widths hkl hld.le A).trans ?_
+  exact_mod_cast max_le (A.width_le_internalWidth hk0 (hkl.trans_lt hld))
+    (A.width_le_internalWidth (hk0.trans_le hkl) hld)
 
 /-- Existence of a three-factor product decomposition `f = ∑_{i=1}^s p_i m_i q_i` of degree
-profile `(k, l - k, d - l)`. -/
+profile `(k, l - k, d - l)` with `k ≤ l ≤ d`. -/
 def HasThreeFactorWidth {σ F : Type*} [CommSemiring F] (k l d : ℕ) (f : MvPolynomial σ F)
     (s : ℕ) : Prop :=
-  ∃ (p m q : Fin s → MvPolynomial σ F),
-    (∀ i, (p i).IsHomogeneous k) ∧
-    (∀ i, (m i).IsHomogeneous (l - k)) ∧
-    (∀ i, (q i).IsHomogeneous (d - l)) ∧
-    f = ∑ i, p i * m i * q i
+  k ≤ l ∧ l ≤ d ∧
+    ∃ (p m q : Fin s → MvPolynomial σ F),
+      (∀ i, (p i).IsHomogeneous k) ∧
+      (∀ i, (m i).IsHomogeneous (l - k)) ∧
+      (∀ i, (q i).IsHomogeneous (d - l)) ∧
+      f = ∑ i, p i * m i * q i
 
 /-- Characterization of `HasThreeFactorWidth`. -/
 theorem hasThreeFactorWidth_iff {σ F : Type*} [CommSemiring F] {k l d s : ℕ}
     {f : MvPolynomial σ F} :
     HasThreeFactorWidth k l d f s ↔
-      ∃ (p m q : Fin s → MvPolynomial σ F),
-        (∀ i, (p i).IsHomogeneous k) ∧
-        (∀ i, (m i).IsHomogeneous (l - k)) ∧
-        (∀ i, (q i).IsHomogeneous (d - l)) ∧
-        f = ∑ i, p i * m i * q i :=
+      k ≤ l ∧ l ≤ d ∧
+        ∃ (p m q : Fin s → MvPolynomial σ F),
+          (∀ i, (p i).IsHomogeneous k) ∧
+          (∀ i, (m i).IsHomogeneous (l - k)) ∧
+          (∀ i, (q i).IsHomogeneous (d - l)) ∧
+          f = ∑ i, p i * m i * q i :=
   Iff.rfl
 
-/-- The three-factor product rank for degree profile `(k, l - k, d - l)`. -/
+/-- The three-factor product rank in `ℕ∞` for degree profile `(k, l - k, d - l)`, or `⊤` if no
+three-factor decomposition exists. -/
 def threeFactorProductRank {σ F : Type*} [CommSemiring F] (k l d : ℕ)
-    (f : MvPolynomial σ F) : ℕ :=
-  sInf {s : ℕ | HasThreeFactorWidth k l d f s}
+    (f : MvPolynomial σ F) : ℕ∞ :=
+  ⨅ (s : ℕ) (_ : HasThreeFactorWidth k l d f s), (s : ℕ∞)
 
 /-- `HasThreeFactorWidth k l d f s` implies `threeFactorProductRank k l d f ≤ s`. -/
 theorem threeFactorProductRank_le {σ F : Type*} [CommSemiring F] {k l d s : ℕ}
     {f : MvPolynomial σ F} (h : HasThreeFactorWidth k l d f s) :
     threeFactorProductRank k l d f ≤ s :=
-  Nat.sInf_le h
+  iInf₂_le s h
+
+/-- `n ≤ threeFactorProductRank k l d f` holds iff every three-factor decomposition of `f` has
+width at least `n`. -/
+theorem le_threeFactorProductRank_iff {σ F : Type*} [CommSemiring F] {k l d : ℕ}
+    {f : MvPolynomial σ F} {n : ℕ∞} :
+    n ≤ threeFactorProductRank k l d f ↔ ∀ s, HasThreeFactorWidth k l d f s → n ≤ s :=
+  le_iInf₂_iff
 
 /-- A three-factor product decomposition of width `s` is a two-cut representation of width `s`
 with diagonal middle matrix. -/
 theorem HasThreeFactorWidth.hasTwoCutWidth {σ F : Type*} [CommSemiring F] {k l d s : ℕ}
     {f : MvPolynomial σ F} (h : HasThreeFactorWidth k l d f s) : HasTwoCutWidth k l d f s := by
   classical
-  obtain ⟨p, m, q, hp, hm, hq, rfl⟩ := h
-  refine ⟨p, fun i j ↦ if i = j then m i else 0, q, hp, fun i j ↦ ?_, hq, by simp⟩
+  obtain ⟨hkl, hld, p, m, q, hp, hm, hq, rfl⟩ := h
+  refine ⟨hkl, hld, p, fun i j ↦ if i = j then m i else 0, q, hp, fun i j ↦ ?_, hq, by simp⟩
   dsimp only
   split_ifs
   exacts [hm i, isHomogeneous_zero σ F (l - k)]
 
-/-- If `f = ∑ j, G j * Q j` where `G j` has a `(k, l - k)` one-cut decomposition of width `r j`
-and `Q j ∈ R_{d - l}`, then `f` has a three-factor decomposition of width `∑ j, r j`. -/
+/-- If `f = ∑ j, G j * Q j` where `k ≤ l ≤ d`, `G j` has a `(k, l - k)` one-cut decomposition of
+width `r j`, and `Q j ∈ R_{d - l}`, then `f` has a three-factor decomposition of width
+`∑ j, r j`. -/
 theorem HasThreeFactorWidth.sum_mul {σ F ι : Type*} [CommSemiring F] [Fintype ι] {k l d : ℕ}
+    (hkl : k ≤ l) (hld : l ≤ d)
     {G Q : ι → MvPolynomial σ F} {r : ι → ℕ} (hG : ∀ j, HasOneCutWidth k l (G j) (r j))
     (hQ : ∀ j, (Q j).IsHomogeneous (d - l)) :
     HasThreeFactorWidth k l d (∑ j, G j * Q j) (∑ j, r j) := by
   simp only [hasOneCutWidth_iff] at hG
-  choose p m hp hm hGeq using hG
+  choose _ p m hp hm hGeq using hG
   let e : Fin (∑ j, r j) ≃ Σ j, Fin (r j) := (Fintype.equivFinOfCardEq (by simp)).symm
-  refine ⟨fun x ↦ p (e x).1 (e x).2, fun x ↦ m (e x).1 (e x).2, fun x ↦ Q (e x).1,
+  refine ⟨hkl, hld, fun x ↦ p (e x).1 (e x).2, fun x ↦ m (e x).1 (e x).2, fun x ↦ Q (e x).1,
     fun _ ↦ hp _ _, fun _ ↦ hm _ _, fun _ ↦ hQ _, ?_⟩
   rw [Fintype.sum_equiv e _ (fun x ↦ p x.1 x.2 * m x.1 x.2 * Q x.1) fun _ ↦ rfl,
     Fintype.sum_sigma]
@@ -1089,27 +1189,44 @@ theorem HasThreeFactorWidth.sum_mul {σ F ι : Type*} [CommSemiring F] [Fintype 
 /-- Quadratic comparison between two-cut width and three-factor product rank:
 `C_{k,ℓ}(f) ≤ S_λ(f) ≤ C_{k,ℓ}(f)^2`. -/
 theorem twoCutComplexity_le_threeFactorProductRank_le_sq {σ F : Type*} [CommSemiring F]
-    {k l d : ℕ} {f : MvPolynomial σ F} (hf : f.IsHomogeneous d) (hkl : k ≤ l) (hld : l ≤ d) :
+    (k l d : ℕ) (f : MvPolynomial σ F) :
     twoCutComplexity k l d f ≤ threeFactorProductRank k l d f ∧
       threeFactorProductRank k l d f ≤ (twoCutComplexity k l d f) ^ 2 := by
   classical
-  set r := twoCutComplexity k l d f
-  have h : HasTwoCutWidth k l d f r := hasTwoCutWidth_twoCutComplexity hf hkl hld
-  rw [hasTwoCutWidth_iff] at h
-  obtain ⟨p, m, q, hp, hm, hq, hfeq⟩ := h
-  let e : Fin r × Fin r ≃ Fin (r ^ 2) := Fintype.equivFinOfCardEq (by simp [pow_two])
-  have hsq : HasThreeFactorWidth k l d f (r ^ 2) := by
-    refine ⟨fun t ↦ p (e.symm t).1, fun t ↦ m (e.symm t).1 (e.symm t).2,
-      fun t ↦ q (e.symm t).2, fun t ↦ hp _, fun t ↦ hm _ _, fun t ↦ hq _, ?_⟩
-    rw [hfeq]
-    calc
-      ∑ i : Fin r, ∑ j : Fin r, p i * m i j * q j
-        = ∑ x : Fin r × Fin r, p x.1 * m x.1 x.2 * q x.2 :=
-          (Fintype.sum_prod_type (fun x : Fin r × Fin r ↦ p x.1 * m x.1 x.2 * q x.2)).symm
-      _ = ∑ t : Fin (r ^ 2), p (e.symm t).1 * m (e.symm t).1 (e.symm t).2 * q (e.symm t).2 :=
-          (Fintype.sum_equiv e.symm _ _ fun _ ↦ rfl).symm
-  refine ⟨?_, threeFactorProductRank_le hsq⟩
-  exact le_csInf ⟨r ^ 2, hsq⟩ fun s hs ↦ twoCutComplexity_le hs.hasTwoCutWidth
+  refine ⟨le_threeFactorProductRank_iff.mpr fun s hs ↦ twoCutComplexity_le hs.hasTwoCutWidth, ?_⟩
+  cases hr : twoCutComplexity k l d f with
+  | top =>
+    simp [sq]
+  | coe r =>
+    have h : HasTwoCutWidth k l d f r := twoCutComplexity_le_iff.mp hr.le
+    rw [hasTwoCutWidth_iff] at h
+    obtain ⟨hkl, hld, p, m, q, hp, hm, hq, hfeq⟩ := h
+    let e : Fin r × Fin r ≃ Fin (r ^ 2) := Fintype.equivFinOfCardEq (by simp [pow_two])
+    have hsq : HasThreeFactorWidth k l d f (r ^ 2) := by
+      refine ⟨hkl, hld, fun t ↦ p (e.symm t).1, fun t ↦ m (e.symm t).1 (e.symm t).2,
+        fun t ↦ q (e.symm t).2, fun t ↦ hp _, fun t ↦ hm _ _, fun t ↦ hq _, ?_⟩
+      rw [hfeq]
+      calc
+        ∑ i : Fin r, ∑ j : Fin r, p i * m i j * q j
+          = ∑ x : Fin r × Fin r, p x.1 * m x.1 x.2 * q x.2 :=
+            (Fintype.sum_prod_type (fun x : Fin r × Fin r ↦ p x.1 * m x.1 x.2 * q x.2)).symm
+        _ = ∑ t : Fin (r ^ 2), p (e.symm t).1 * m (e.symm t).1 (e.symm t).2 * q (e.symm t).2 :=
+            (Fintype.sum_equiv e.symm _ _ fun _ ↦ rfl).symm
+    exact_mod_cast threeFactorProductRank_le hsq
+
+/-- `threeFactorProductRank k l d f` is finite iff `k ≤ l ≤ d` and `f` is homogeneous of
+degree `d`. -/
+theorem threeFactorProductRank_ne_top_iff {σ F : Type*} [CommSemiring F]
+    {k l d : ℕ} {f : MvPolynomial σ F} :
+    threeFactorProductRank k l d f ≠ ⊤ ↔ k ≤ l ∧ l ≤ d ∧ f.IsHomogeneous d := by
+  obtain ⟨h1, h2⟩ := twoCutComplexity_le_threeFactorProductRank_le_sq k l d f
+  rw [← twoCutComplexity_ne_top_iff]
+  constructor
+  · exact fun h ↦ ne_top_of_le_ne_top h h1
+  · intro h
+    refine ne_top_of_le_ne_top ?_ h2
+    rw [sq]
+    exact WithTop.mul_ne_top h h
 
 end ABPAndProductRank
 
