@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.PulseContamination
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -71,9 +72,9 @@ proves nothing: rejection is not evidence of instability or of a larger energy.
 
 ## Numerical times
 
-`Cslib.LinearAlgebra.expLower N x = ∑_{k < N} x ^ k / k!` is a rational lower bound for `exp x`
-when `x ≥ 0` (`Cslib.LinearAlgebra.expLower_le_exp`, from `Real.sum_le_exp_of_nonneg`). A
-settling check `γ β vmax² ≤ ε² expLower N (2 α T)` therefore certifies
+`Real.expLower N x = ∑_{k < N} x ^ k / k!` is a rational lower bound for `exp x`
+when `x ≥ 0` (`Real.expLower_le_exp`, from `Real.sum_le_exp_of_nonneg`). A
+settling check `γ β vmax² ≤ ε² Real.expLower N (2 α T)` therefore certifies
 `γ β vmax² exp (-2 α T) ≤ ε²` in exact rational arithmetic. The symbolic bounds hold without it.
 
 ## Main results
@@ -248,53 +249,19 @@ private theorem trace_toSystem {n m p : ℕ} (G : RatLTI n m p) (P : List (List 
       ((rowsTrace m (rowsCongr n m G.B P) : ℚ) : ℝ) :=
   trace_re_rowsCongr n m G.B P
 
-/-! ### Certified lower bounds for the exponential -/
+/-! ### Settling checks through `Real.expLower` -/
 
-/-- The Taylor partial sum `∑_{k < N} x ^ k / k!`, which the kernel evaluates exactly. For `x ≥ 0`
-it is a lower bound for `exp x` (`Cslib.LinearAlgebra.expLower_le_exp`), so a check
-`a ≤ b * expLower N x` certifies `a exp (-x) ≤ b` without trusting floating-point arithmetic. -/
-@[expose] def expLower (N : ℕ) (x : ℚ) : ℚ := ∑ k ∈ Finset.range N, x ^ k / k.factorial
-
-theorem expLower_le_exp (N : ℕ) {x : ℚ} (hx : 0 ≤ x) : (expLower N x : ℝ) ≤ Real.exp x := by
-  simpa [expLower] using Real.sum_le_exp_of_nonneg (x := (x : ℝ)) (by exact_mod_cast hx) N
-
-/-- Powers of the Taylor lower bound: `expLower N y ^ m ≤ exp (m y)` for `y ≥ 0`, so a large
-exponent `x ≥ m y` is bounded below through a small argument `y`. -/
-theorem expLower_pow_le_exp (N m : ℕ) {y : ℚ} (hy : 0 ≤ y) :
-    ((expLower N y ^ m : ℚ) : ℝ) ≤ Real.exp (m * y) := by
-  rw [Real.exp_natCast_mul, Rat.cast_pow]
-  have h0 : (0 : ℝ) ≤ (expLower N y : ℝ) := by
-    exact_mod_cast Finset.sum_nonneg fun k _ => by positivity
-  exact pow_le_pow_left₀ h0 (expLower_le_exp N hy) m
-
-/-- **A certified upper bound for the exponential**: `(expLower N y + y ^ N (N + 1) / (N! N)) ^ m`
-bounds `exp (m y)` from above for `0 ≤ y ≤ 1` and `N > 0` (`exp_le_expUpper`, from Mathlib's
-`Real.exp_bound'`), and the kernel evaluates it exactly. -/
-@[expose] def expUpper (N m : ℕ) (y : ℚ) : ℚ :=
-  (expLower N y + y ^ N * (N + 1) / (N.factorial * N)) ^ m
-
-theorem exp_le_expUpper {N : ℕ} (hN : 0 < N) (m : ℕ) {y : ℚ} (h0 : 0 ≤ y) (h1 : y ≤ 1) :
-    Real.exp (m * y) ≤ expUpper N m y := by
-  rw [Real.exp_natCast_mul]
-  have hb := Real.exp_bound' (x := (y : ℝ)) (by exact_mod_cast h0) (by exact_mod_cast h1) hN
-  have hc : (((expLower N y + y ^ N * (N + 1) / (N.factorial * N) : ℚ)) : ℝ) =
-      (∑ k ∈ Finset.range N, (y : ℝ) ^ k / k.factorial) +
-        (y : ℝ) ^ N * (N + 1) / (N.factorial * N) := by
-    simp [expLower]
-  rw [expUpper, Rat.cast_pow, hc]
-  exact pow_le_pow_left₀ (Real.exp_pos _).le hb m
-
-/-- From `a ≤ b * expLower N x` with `x ≥ 0` and `b ≥ 0`: `a * exp (-x) ≤ b`. -/
+/-- From `a ≤ b * Real.expLower N x` with `x ≥ 0` and `b ≥ 0`: `a * exp (-x) ≤ b`. -/
 private theorem mul_exp_neg_le {a b x : ℚ} {N : ℕ} (hx : 0 ≤ x) (hb : 0 ≤ b)
-    (h : a ≤ b * expLower N x) : (a : ℝ) * Real.exp (-x) ≤ b := by
+    (h : a ≤ b * Real.expLower N x) : (a : ℝ) * Real.exp (-x) ≤ b := by
   rw [Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos _)]
-  exact (by exact_mod_cast h : (a : ℝ) ≤ b * (expLower N x : ℝ)).trans
-    (mul_le_mul_of_nonneg_left (expLower_le_exp N hx) (by exact_mod_cast hb))
+  exact (by exact_mod_cast h : (a : ℝ) ≤ b * (Real.expLower N x : ℝ)).trans
+    (mul_le_mul_of_nonneg_left (Real.expLower_le_exp N hx) (by exact_mod_cast hb))
 
-/-- A settling check `K ≤ ε² expLower N (2 α T)` gives `X exp (-2 α t) ≤ ε²` for `0 ≤ X ≤ K` and
-`t ≥ T ≥ 0`. -/
+/-- A settling check `K ≤ ε² Real.expLower N (2 α T)` gives `X exp (-2 α t) ≤ ε²` for
+`0 ≤ X ≤ K` and `t ≥ T ≥ 0`. -/
 theorem mul_exp_le_of_settles {α T eps2 K : ℚ} {N : ℕ} (hα : 0 < α) (hT : 0 ≤ T)
-    (he : 0 ≤ eps2) (hs : K ≤ eps2 * expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
+    (he : 0 ≤ eps2) (hs : K ≤ eps2 * Real.expLower N (2 * α * T)) {X t : ℝ} (hX0 : 0 ≤ X)
     (hX : X ≤ K) (ht : T ≤ t) : X * Real.exp (-(2 * α) * t) ≤ eps2 := by
   have hmono : Real.exp (-(2 * (α : ℝ)) * t) ≤ Real.exp (-(2 * (α : ℝ)) * T) :=
     Real.exp_le_exp.2 (by nlinarith [(by exact_mod_cast hα : (0 : ℝ) < α)])
@@ -345,26 +312,26 @@ variable (k : DecayConstants)
 
 /-- Whether the constants `k` certify settling of the impulse response below `ε` after time `T`
 for inputs with `‖v‖₂² ≤ vmax2`: `T ≥ 0`, `vmax2 ≥ 0`, `eps2 = ε² > 0`, and
-`γ β vmax2 ≤ ε² expLower N (2 α T)`. It reads only the constants, so it means something only
+`γ β vmax2 ≤ ε² Real.expLower N (2 α T)`. It reads only the constants, so it means something only
 together with `DecayInequalities` for the same constants. -/
 @[expose] def impulseSettles (vmax2 eps2 T : ℚ) (N : ℕ) : Bool :=
   decide (0 ≤ T) && decide (0 ≤ vmax2) && decide (0 < eps2) &&
-    decide (k.γ * k.β * vmax2 ≤ eps2 * expLower N (2 * k.α * T))
+    decide (k.γ * k.β * vmax2 ≤ eps2 * Real.expLower N (2 * k.α * T))
 
 /-- Whether the constants `k` certify settling of the state below `ε` after time `T` for initial
 states with `‖x 0‖₂² ≤ r2`: `T ≥ 0`, `r2 ≥ 0`, `eps2 = ε² > 0`, and
-`(hi / lo) r2 ≤ ε² expLower N (2 α T)`. It reads only the constants, so it means something only
+`(hi / lo) r2 ≤ ε² Real.expLower N (2 α T)`. It reads only the constants, so it means something only
 together with `DecayInequalities` for the same constants. -/
 @[expose] def stateSettles (r2 eps2 T : ℚ) (N : ℕ) : Bool :=
   decide (0 ≤ T) && decide (0 ≤ r2) && decide (0 < eps2) &&
-    decide (k.hi / k.lo * r2 ≤ eps2 * expLower N (2 * k.α * T))
+    decide (k.hi / k.lo * r2 ≤ eps2 * Real.expLower N (2 * k.α * T))
 
 /-- Whether the constants `k` and the trace `τ = tr (Bᵀ P B)` certify the numerical energy tail
 `∫_T^∞ ‖h t‖_F² ≤ tail`: `T ≥ 0`, `tail ≥ 0` and
-`γ τ / (2 α) ≤ tail · expLower N (2 α T)`. -/
+`γ τ / (2 α) ≤ tail · Real.expLower N (2 α T)`. -/
 @[expose] def tailBelow (τ tail T : ℚ) (N : ℕ) : Bool :=
   decide (0 ≤ T) && decide (0 ≤ tail) &&
-    decide (k.γ * τ / (2 * k.α) ≤ tail * expLower N (2 * k.α * T))
+    decide (k.γ * τ / (2 * k.α) ≤ tail * Real.expLower N (2 * k.α * T))
 
 end DecayConstants
 
