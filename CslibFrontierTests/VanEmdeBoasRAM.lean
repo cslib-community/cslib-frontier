@@ -225,7 +225,8 @@ theorem sampleAdaptiveClient_run_initialized :
       dsimp only [spec, DataStructure.StateTransitionSpec.clientHistory,
         DataStructure.StateTransitionSpec.runClient,
         DataStructure.StateTransitionSpec.ValidHistory,
-        sampleAdaptiveClient, OrderedSet.least, OrderedSet.predecessor, OrderedSet.greatest]
+        sampleAdaptiveClient, OrderedSet.least, OrderedSet.successor, OrderedSet.predecessor,
+        OrderedSet.greatest]
       refine ⟨by decide, by decide, ?_, by decide, trivial, ?_, ?_, trivial⟩
       · change 0 < 2 ^ 8; decide
       · change (OrderedSet.least {2, 1, 3}).getD 0 < 2 ^ 8; decide

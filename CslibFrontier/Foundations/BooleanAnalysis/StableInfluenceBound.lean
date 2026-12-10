@@ -34,12 +34,7 @@ bounds `stableInfluence ρ i (fun x => signVal (f x))` by
 `influence i (fun x => signVal (f x)) ^ (2 / (1 + ρ))`, a real power. For a concrete rate, rewrite
 the exponent with `norm_num` (at `ρ = 1/3` it is `3/2`, Corollary 9.12); to reach the Fourier
 side, rewrite the stable influence with `BitString.stableInfluence_eq_sum` or, for the noise
-stability of the derivative, `BitString.stableInfluence_eq_noiseStability_derivative`. The checked
-clients in
-[CslibFrontierTests/BooleanAnalysisStableInfluenceBound.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisStableInfluenceBound.lean)
-evaluate both sides on the conjunction of two bits, where each coordinate has influence `1/2` and
-`ρ`-stable influence `(1 + ρ)/4`: the bound reads `1/3 ≤ (1/2) ^ (3/2)` at `ρ = 1/3` and is
-attained at `ρ = 0`.
+stability of the derivative, `BitString.stableInfluence_eq_noiseStability_derivative`.
 
 ## References
 

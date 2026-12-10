@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pu
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
+public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
 import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
@@ -1578,35 +1579,6 @@ private theorem realize_transPFP {L : Language.{0, 0}} [L.IsRelational] {v : Voc
 
 private def emptyDepth {r : ℕ} (b : Operator.RelVar [] r) : ℕ := nomatch b
 
-private def mapLHom {L L' : Language.{0, 0}} (f : L →ᴸ L') :
-    {Γ : List ℕ} → {α : Type} → PFP.Formula L Γ α → PFP.Formula L' Γ α
-  | _, _, .ofFO φ => .ofFO (f.onFormula φ)
-  | _, _, .rel r args => .rel r (fun i => f.onTerm (args i))
-  | _, _, .neg φ => .neg (mapLHom f φ)
-  | _, _, .conj φ ψ => .conj (mapLHom f φ) (mapLHom f ψ)
-  | _, _, .ex φ => .ex (mapLHom f φ)
-  | _, _, .op k body args =>
-    .op k (fun i => mapLHom f (body i)) (fun i => f.onTerm (args i))
-
-private theorem realize_mapLHom {L L' : Language.{0, 0}} (f : L →ᴸ L')
-    {M : Type} [L.Structure M] [L'.Structure M] [f.IsExpansionOn M]
-    {Γ : List ℕ} {α : Type} (φ : PFP.Formula L Γ α)
-    (ρ : Operator.RelEnv Γ M) (v : α → M) :
-    (mapLHom f φ).Realize PFP.interpretation ρ v ↔ φ.Realize PFP.interpretation ρ v := by
-  induction φ with
-  | ofFO φ => exact LHom.realize_onFormula f φ
-  | rel r args =>
-    simp only [mapLHom, Operator.Formula.realize_rel, LHom.realize_onTerm]
-  | neg _ ih => exact not_congr (ih ρ v)
-  | conj _ _ ih₁ ih₂ => exact and_congr (ih₁ ρ v) (ih₂ ρ v)
-  | ex _ ih => exact exists_congr fun _ => ih ρ _
-  | op k body args ih =>
-    simp only [mapLHom, Operator.Formula.Realize, LHom.realize_onTerm]
-    apply iff_of_eq
-    congr 1
-    funext i δ xs
-    exact propext (ih i (ScopedEnv.append δ ρ) (Sum.elim v xs))
-
 /-- Translate an unordered `FO(PFP)` sentence over `L` to an ordered `FO(PFP)` sentence over
 `Ordered.language (quotLang v k)` (with `k ≥ pfpDepth φ`). -/
 def translatePFPSentence {L : Language.{0, 0}} [L.IsRelational] (v : Vocabulary L) {k : ℕ}
@@ -1615,7 +1587,7 @@ def translatePFPSentence {L : Language.{0, 0}} [L.IsRelational] (v : Vocabulary 
   let inner : PFP.Formula (quotLang v k) [] Unit :=
     transPFP v 0 Empty.elim emptyDepth φ (by simpa only [Nat.zero_add] using hk)
   let core : PFP.Formula (quotLang v k) [] Empty := .ex (inner.relabel fun _ => none)
-  mapLHom LHom.sumInl core
+  core.mapLHom LHom.sumInl
 
 /-- Exact truth preservation of `translatePFPSentence` on the canonical ordered quotient structure
 `I_k(M)` for every finite nonempty `L`-structure `M` with quotient size `2 ≤ q`. -/
@@ -1632,7 +1604,7 @@ theorem realize_translatePFPSentence {L : Language.{0, 0}} [L.IsRelational] {v :
       φ.Realize (M := M) PFP.interpretation ScopedEnv.empty Empty.elim := by
   let _ := quotStructure v rank
   let _ : Fact (2 ≤ q) := ⟨hq⟩
-  rw [translatePFPSentence, realize_mapLHom]
+  rw [translatePFPSentence, Operator.Formula.realize_mapLHom]
   simp only [Operator.Formula.realize_ex, Operator.Formula.realize_relabel]
   have hpoint (u : Fin k → M) :
       (transPFP v 0 Empty.elim emptyDepth φ

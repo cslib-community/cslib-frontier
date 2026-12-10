@@ -175,17 +175,21 @@ computable in polynomial time relative to `A` verifies `L` with certificates of 
 `A`. -/
 theorem mem_NPWithOracle {L : Set α} :
     L ∈ NPWithOracle A enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧ IsVerifier enc p V L := by
+      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
+        ∀ a, a ∈ L ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true := by
   constructor
   · rintro ⟨W, hW, hWP, rfl⟩
     obtain ⟨p, W', ⟨f, hf, hfW⟩, hlen, hW', -⟩ :=
       hW.exists_exact_length (padWitnesses_mem_PWithOracle hWP)
-    exact ⟨p, f, hf, hW' ▸ IsVerifier.of_exact_length hlen hfW⟩
+    exact ⟨p, f, hf, fun a => by simp only [← hW', mem_image_fst_iff_of_length_eq hlen, hfW]⟩
   · rintro ⟨p, V, hV, hL⟩
-    exact ⟨{x | x.2.length = p.eval (enc x.1).length ∧ V x = true},
-      ⟨_, .polynomial_eval p, fun x hx => hx.1.le⟩,
+    let W : Set (α × List Bool) := {x | x.2.length = p.eval (enc x.1).length ∧ V x = true}
+    have hlen : ∀ x ∈ W, x.2.length = p.eval (enc x.1).length := fun _ hx => hx.1
+    refine ⟨W, polyBalanced_of_length_eq hlen,
       ⟨_, hV.map_with (g := fun x b => decide (x.2.length = p.eval (enc x.1).length) && b)
-        (by fun_prop), fun x => by simp⟩, isVerifier_iff_image_fst.1 hL⟩
+        (by fun_prop), fun x => by simp [W]⟩, Set.ext fun a => ?_⟩
+    rw [mem_image_fst_iff_of_length_eq hlen, hL]
+    simp [W]
 
 end PolyBalanced
 

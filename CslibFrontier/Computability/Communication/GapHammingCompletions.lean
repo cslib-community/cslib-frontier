@@ -2072,12 +2072,9 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
     (hw_half : 2 * g / (n : ℝ) + Real.sqrt (2 * Real.log (4 * α) / (n : ℝ)) ≤ 1 / 2)
     {f : BitString n → BitString n → Bool}
     (hf : ∀ x y, GapHammingRel n g x y (f x y)) :
-    1 / (4 * g / (n : ℝ) + 2 * Real.sqrt (2 * Real.log (4 * α) / (n : ℝ))) ≤
+    ENNReal.ofReal (1 / (4 * g / (n : ℝ) + 2 * Real.sqrt (2 * Real.log (4 * α) / (n : ℝ)))) ≤
       gamma2Approx α (signMatrix ℝ f) := by
-  have hsq : ∀ x y, signMatrix ℝ f x y ^ 2 = 1 := fun x y => by
-    simp only [signMatrix_apply]
-    split_ifs <;> norm_num
-  refine le_gamma2Approx (exists_isGamma2Approx_of_sq_eq_one hα hsq) fun B ⟨M, hM, hbd⟩ => ?_
+  refine le_gamma2Approx fun B ⟨M, hM, hbd⟩ => ENNReal.ofReal_le_ofReal ?_
   obtain ⟨h, hh_sym, hh_le_neg1, hh_ge_one, hh_bd, hL_le_B⟩ :=
     exists_radial_of_gamma2Approx_gapHamming hf hM hbd
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
@@ -2161,7 +2158,7 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
 theorem sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel {n : ℕ} (hn : 100 ≤ n)
     {f : BitString n → BitString n → Bool}
     (hf : ∀ x y, GapHammingRel n (Real.sqrt n) x y (f x y)) :
-    Real.sqrt (n : ℝ) / 10 ≤ gamma2Approx 3 (signMatrix ℝ f) := by
+    ENNReal.ofReal (Real.sqrt (n : ℝ) / 10) ≤ gamma2Approx 3 (signMatrix ℝ f) := by
   have hn1 : 1 ≤ n := by omega
   have hnr : (100 : ℝ) ≤ n := Nat.cast_le.mpr hn
   have hsqn_ge : (10 : ℝ) ≤ Real.sqrt (n : ℝ) := by
@@ -2211,12 +2208,15 @@ theorem sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel {n : ℕ} (hn : 100 
     have h1 : 0 ≤ 4 * Real.sqrt (n : ℝ) / (n : ℝ) := by positivity
     have h2 : 0 < 2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ)) := by positivity
     linarith
-  calc Real.sqrt (n : ℝ) / 10
-      = 1 / (10 / Real.sqrt (n : ℝ)) := by field_simp [hsqn_pos.ne']
-    _ ≤ 1 / (4 * Real.sqrt (n : ℝ) / (n : ℝ) +
-          2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ))) :=
-        one_div_le_one_div_of_le hden_pos hden_le
-    _ ≤ gamma2Approx 3 (signMatrix ℝ f) := hmain
+  have hle : Real.sqrt (n : ℝ) / 10 ≤
+      1 / (4 * Real.sqrt (n : ℝ) / (n : ℝ) +
+        2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ))) :=
+    calc Real.sqrt (n : ℝ) / 10
+        = 1 / (10 / Real.sqrt (n : ℝ)) := by field_simp [hsqn_pos.ne']
+      _ ≤ 1 / (4 * Real.sqrt (n : ℝ) / (n : ℝ) +
+            2 * Real.sqrt (2 * Real.log (4 * (3 : ℝ)) / (n : ℝ))) :=
+          one_div_le_one_div_of_le hden_pos hden_le
+  exact (ENNReal.ofReal_le_ofReal hle).trans hmain
 
 end GapHammingApproxNorm
 

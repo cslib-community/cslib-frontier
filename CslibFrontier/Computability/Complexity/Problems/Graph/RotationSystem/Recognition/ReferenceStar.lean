@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Angle
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.RayOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
 

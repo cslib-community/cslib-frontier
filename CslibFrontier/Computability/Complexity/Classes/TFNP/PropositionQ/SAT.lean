@@ -104,10 +104,10 @@ private theorem propositionQ_of_SAT {O : Set (List Bool)} (hO : O ∈ P encBits)
     (h : ∀ S ∈ P encCNF, S ⊆ SAT → ∃ g : CNF ℕ → List Bool,
       ComputableInPolyTime g encCNF encBits ∧ ∀ φ ∈ S, SAT.npRelation.IsWitness φ (g φ)) :
     PropositionQ O := by
-  intro p V hV hVu
+  refine propositionQ_iff_verifier.2 fun p V hV hVu => ?_
   let M : NPRelation encBits := ⟨p, V, hV.computableInPolyTime hO⟩
   obtain ⟨pad, inS, back, hpad, hinS, hback, hSAT, hmem, hwit⟩ :=
-    exists_padded (M := M) fun x => (hVu x).1 trivial
+    exists_padded (M := M) hVu
   obtain ⟨g, hg, hgS⟩ := h {ψ | inS ψ = true} ⟨inS, hinS, fun _ => Iff.rfl⟩ hSAT
   refine ⟨fun x => back (x, g (pad x)), ?_, fun x => hwit x _ (hgS _ (hmem x))⟩
   exact (hback.comp' (ComputableInPolyTime.id'.prod (hg.comp' hpad)))

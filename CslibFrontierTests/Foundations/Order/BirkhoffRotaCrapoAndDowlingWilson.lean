@@ -172,15 +172,30 @@ example : IncidenceAlgebra.mu ℤ (⊥ : Fin 3) (⊤ : Fin 3) = 0 := by
   fin_cases x <;> exact absurd (And.intro h1 h2) (by decide)
 
 open Classical in
-/-- Partition-lattice exact Möbius values `μ(Π_3) = 2` and `μ(Π_4) = -6` on `Setoid (Fin n)`. -/
+/-- Partition-lattice exact Möbius values `μ(Π_1) = 1`, `μ(Π_2) = -1`, `μ(Π_3) = 2`, and
+`μ(Π_4) = -6` on `Setoid (Fin n)`, including the minimal nonempty boundary `n = 1`. -/
 example :
+    (letI : Fintype (Setoid (Fin 1)) := Fintype.ofFinite _
+     letI : LocallyFiniteOrder (Setoid (Fin 1)) := Fintype.toLocallyFiniteOrder
+     IncidenceAlgebra.mu ℤ (⊥ : Setoid (Fin 1)) (⊤ : Setoid (Fin 1)) = 1) ∧
+    (letI : Fintype (Setoid (Fin 2)) := Fintype.ofFinite _
+     letI : LocallyFiniteOrder (Setoid (Fin 2)) := Fintype.toLocallyFiniteOrder
+     IncidenceAlgebra.mu ℤ (⊥ : Setoid (Fin 2)) (⊤ : Setoid (Fin 2)) = -1) ∧
     (letI : Fintype (Setoid (Fin 3)) := Fintype.ofFinite _
      letI : LocallyFiniteOrder (Setoid (Fin 3)) := Fintype.toLocallyFiniteOrder
      IncidenceAlgebra.mu ℤ (⊥ : Setoid (Fin 3)) (⊤ : Setoid (Fin 3)) = 2) ∧
     (letI : Fintype (Setoid (Fin 4)) := Fintype.ofFinite _
      letI : LocallyFiniteOrder (Setoid (Fin 4)) := Fintype.toLocallyFiniteOrder
      IncidenceAlgebra.mu ℤ (⊥ : Setoid (Fin 4)) (⊤ : Setoid (Fin 4)) = -6) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · let _ : Fintype (Setoid (Fin 1)) := Fintype.ofFinite _
+    let _ : LocallyFiniteOrder (Setoid (Fin 1)) := Fintype.toLocallyFiniteOrder
+    rw [mu_partitionLattice, Nat.card_eq_fintype_card, Fintype.card_fin]
+    rfl
+  · let _ : Fintype (Setoid (Fin 2)) := Fintype.ofFinite _
+    let _ : LocallyFiniteOrder (Setoid (Fin 2)) := Fintype.toLocallyFiniteOrder
+    rw [mu_partitionLattice, Nat.card_eq_fintype_card, Fintype.card_fin]
+    rfl
   · let _ : Fintype (Setoid (Fin 3)) := Fintype.ofFinite _
     let _ : LocallyFiniteOrder (Setoid (Fin 3)) := Fintype.toLocallyFiniteOrder
     rw [mu_partitionLattice, Nat.card_eq_fintype_card, Fintype.card_fin]
