@@ -222,12 +222,11 @@ theorem keAgreeGame_eq_pure_false (keyGen : ℕ → ProbComp (List Bool))
       (fun h₁ h₂ h => h₂ (h₁ h))
       (fun q₀ s₀ r₀ hr₀ => ?_) (cfg.env κ cfg.aux) (sA₀, sP₀) hres hsP₀).2.1
     rcases q₀ with ⟨i, ⟨⟩⟩ | q <;>
-      · uc_norm [fkeAgree, IdealFunctionality.toProtocol, StateT.run] at hr₀
-        erw [PMF.mem_support_pure_iff] at hr₀
-        cases hr₀
-        first
-        | exact fun h => keAgreeInv_input dom κ i h
-        | exact fun h => keAgreeInv_backdoor dom κ q h
+      simp only [fkeAgree, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
+        Machine.closeEval_pure] at hr₀ <;>
+      erw [PMF.mem_support_pure_iff] at hr₀ <;> cases hr₀
+    · exact fun h => keAgreeInv_input dom κ i h
+    · exact fun h => keAgreeInv_backdoor dom κ q h
   have hinit : ∀ (sP₀ : KeAgreeState),
       sP₀ ∈ ((fkeAgree keyGen dom).init κ C).eval.support → KeAgreeInv dom κ sP₀ := by
     intro sP₀ hsP₀

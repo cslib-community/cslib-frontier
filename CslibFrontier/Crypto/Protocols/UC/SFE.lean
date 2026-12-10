@@ -429,21 +429,16 @@ private theorem runFrom_submitSFEPrefix {n : ℕ} {In Out : Type}
     simp only [submitSFEPrefix, Nat.not_lt_zero, ↓reduceIte]
     rfl
   | k + 1, hk => by
+    dsimp only [submitSFEPrefix]
+    erw [Machine.runFrom_bind, runFrom_submitSFEPrefix f κ x k (Nat.le_of_succ_le hk), pure_bind,
+      Machine.runFrom_bind, Machine.runFrom_query]
     have hnone :
         ((if (⟨k, hk⟩ : Fin n).val < k then some (x ⟨k, hk⟩) else none) : Option In).isNone =
           true := by
       simp
-    have hstep :
-        ((corruptRouter ∅ ((fsfe f).toProtocol κ ∅)).handle
-            (.inl (⟨k, hk⟩, .input (x ⟨k, hk⟩)))).run
-          ({ inputs := fun i => if i.val < k then some (x i) else none } : SFEState n In) =
-        pure (none, { inputs := Function.update (fun i => if i.val < k then some (x i) else none)
-                        ⟨k, hk⟩ (some (x ⟨k, hk⟩)) }) := by
-      rw [corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty _)]
-      erw [fsfe_handle_inl_run]
-      simp only [SFEState.input, hnone, ↓reduceIte]
-      rfl
-    uc_norm [submitSFEPrefix, runFrom_submitSFEPrefix f κ x k (Nat.le_of_succ_le hk), hstep]
+    simp only [corruptRouter, IdealFunctionality.toProtocol, fsfe, SFEState.input,
+      SFEState.backdoor, Finset.notMem_empty, ↓reduceIte, StateT.run, hnone,
+      ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_pure]
     refine congrArg (fun fn => pure ((), ({ inputs := fn } : SFEState n In)))
       (funext fun j => ?_)
     by_cases hjk : j = ⟨k, hk⟩
@@ -463,34 +458,29 @@ theorem eval_exec_honestSFEEnv {n : ℕ} {In Out : Type} [DecidableEq Out]
     (κ : ℕ) (z : List Bool) :
     (exec (fsfe f).toProtocol (dummyAdversary n _ _) ∅ (honestSFEEnv f x target) κ z).eval =
       PMF.pure true := by
+  rw [exec_dummyAdversary]
+  simp only [Machine.run, Machine.link, honestSFEEnv, Machine.runFrom_bind, Machine.runFrom_query,
+    Machine.runFrom_pure, Machine.closeProgram_bind, Machine.closeProgram_map,
+    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
+  have hinit : (corruptRouter (∅ : Finset (Fin n)) ((fsfe f).toProtocol κ ∅)).init =
+      (pure ({} : SFEState n In) :
+        ProbComp (corruptRouter (∅ : Finset (Fin n)) ((fsfe f).toProtocol κ ∅)).State) := rfl
   have hinp : (fun i : Fin n => if i.val < n then some (x i) else none) =
       fun i => some (x i) := funext fun i => by simp [i.isLt]
   let sAll : SFEState n In := { inputs := fun i => some (x i) }
   have hall : sAll.allSubmitted = true := by simp [sAll, SFEState.allSubmitted]
   have heval : sAll.eval? f = some (f x) := by simp [sAll, SFEState.eval?]
-  have hinit : (corruptRouter (∅ : Finset (Fin n)) ((fsfe f).toProtocol κ ∅)).init =
-      pure ({} : SFEState n In) := rfl
-  have hdel : ((corruptRouter ∅ ((fsfe f).toProtocol κ ∅)).handle
-        (.inr (.inr (.deliver target)))).run sAll =
-      pure (.inr .ack, { sAll with delivered := Function.update sAll.delivered target true }) := by
-    rw [corruptRouter_handle_inr_inr]
-    erw [StateT.run_map, fsfe_handle_inr_run]
-    simp only [SFEState.backdoor, show sAll.allSubmitted = true from hall]
-    rfl
-  have hq : ((corruptRouter ∅ ((fsfe f).toProtocol κ ∅)).handle (.inl (target, .query))).run
-        { sAll with delivered := Function.update sAll.delivered target true } =
-      pure (some (.output (f x target)),
-        { sAll with delivered := Function.update sAll.delivered target true }) := by
-    rw [corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty _)]
-    erw [fsfe_handle_inl_run]
-    simp only [SFEState.input, SFEState.partyOutput, Function.update_self, ↓reduceIte,
-      show ({ sAll with delivered := Function.update sAll.delivered target true }).eval? f =
-        some (f x) from heval, Option.map_some]
-    rfl
-  dsimp only [sAll] at hdel hq
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  uc_norm [hinit, honestSFEEnv, runFrom_submitSFEPrefix f κ x n (le_refl n), hinp, hdel, hq,
-    decide_true]
+  erw [hinit, ProbOracleComp.sample_pure, Machine.closeProgram_pure, ProbComp.eval_pure,
+    PMF.pure_bind, runFrom_submitSFEPrefix f κ x n (le_refl n), Machine.closeProgram_pure,
+    ProbComp.eval_pure, PMF.pure_bind, hinp]
+  simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fsfe, SFEState.input,
+    SFEState.backdoor, Finset.notMem_empty, ↓reduceIte, StateT.run, Functor.map, StateT.map]
+  erw [show sAll.allSubmitted = true from hall]
+  simp only [Bool.not_false, Bool.and_self, ↓reduceIte, ProbOracleComp.sample_pure, pure_bind,
+    Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_bind, SFEState.partyOutput,
+    Function.update_self]
+  erw [heval]
+  simp only [Option.map_some, decide_true, PMF.pure_map]
 
 /-- **Abort correctness of `fsfe`:** when all parties submit `x` and the backdoor aborts before
 delivering to `target`, `target` observes `some .aborted` with probability `1`. -/
@@ -499,23 +489,20 @@ theorem eval_exec_abortSFEEnv {n : ℕ} {In Out : Type}
     (κ : ℕ) (z : List Bool) :
     (exec (fsfe f).toProtocol (dummyAdversary n _ _) ∅ (abortSFEEnv x target) κ z).eval =
       PMF.pure true := by
-  let sPre : SFEState n In := { inputs := fun i => if i.val < n then some (x i) else none }
+  rw [exec_dummyAdversary]
+  simp only [Machine.run, Machine.link, abortSFEEnv, Machine.runFrom_bind, Machine.runFrom_query,
+    Machine.runFrom_pure, Machine.closeProgram_bind, Machine.closeProgram_map,
+    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
   have hinit : (corruptRouter (∅ : Finset (Fin n)) ((fsfe f).toProtocol κ ∅)).init =
-      pure ({} : SFEState n In) := rfl
-  have hab : ((corruptRouter ∅ ((fsfe f).toProtocol κ ∅)).handle (.inr (.inr .abort))).run sPre =
-      pure (.inr .ack, { sPre with aborted := true }) := by
-    rw [corruptRouter_handle_inr_inr]
-    rfl
-  have hq : ((corruptRouter ∅ ((fsfe f).toProtocol κ ∅)).handle (.inl (target, .query))).run
-        { sPre with aborted := true } =
-      pure (some .aborted, { sPre with aborted := true }) := by
-    rw [corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty _)]
-    erw [fsfe_handle_inl_run]
-    simp only [SFEState.input, SFEState.partyOutput, sPre, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  dsimp only [sPre] at hab hq
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
-  uc_norm [hinit, abortSFEEnv, runFrom_submitSFEPrefix f κ x n (le_refl n), hab, hq]
+      (pure ({} : SFEState n In) :
+        ProbComp (corruptRouter (∅ : Finset (Fin n)) ((fsfe f).toProtocol κ ∅)).State) := rfl
+  erw [hinit, ProbOracleComp.sample_pure, Machine.closeProgram_pure, ProbComp.eval_pure,
+    PMF.pure_bind, runFrom_submitSFEPrefix f κ x n (le_refl n), Machine.closeProgram_pure,
+    ProbComp.eval_pure, PMF.pure_bind]
+  simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fsfe, SFEState.input,
+    SFEState.backdoor, Finset.notMem_empty, ↓reduceIte, StateT.run, Functor.map, StateT.map,
+    ProbOracleComp.sample_pure, pure_bind, Machine.closeProgram_pure, ProbComp.eval_pure,
+    PMF.pure_bind, SFEState.partyOutput, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
 
 /-! ### Honest-input privacy -/
 
@@ -1751,9 +1738,7 @@ private theorem otInSFE_step_subBackdoor {M : Type} (κ : ℕ) (C : Finset (Fin 
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   have hfotQ : ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr (.inr .query))).run
       (ot : (corruptRouter C ((fot M).toProtocol κ C)).State) =
-      pure (.inr (.status ot.status), ot) := by
-    rw [corruptRouter_handle_inr_inr]
-    rfl
+      pure (.inr (.status ot.status), ot) := rfl
   cases bq with
   | query =>
     refine ⟨.inr (.inr (.inr (.status sfe.status))), sfe, sim, ot,

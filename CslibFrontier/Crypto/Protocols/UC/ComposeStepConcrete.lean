@@ -221,8 +221,7 @@ theorem closeTo_closeEval_corruptRouter_party (C : Finset (Fin n))
     · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
       exact hInHonest hi x s
   · erw [closeEval_corruptRouter_inr_inl_notMem C P₁ hq,
-      closeEval_corruptRouter_inr_inl_notMem C P₂ hq]
-    uc_norm
+      closeEval_corruptRouter_inr_inl_notMem C P₂ hq, PMF.pure_map]
     exact (CloseTo.refl _).mono zero_le
   · exact closeTo_closeEval_corruptRouter_inr_inr C P₁ P₂ rep hNet q s
 
@@ -268,8 +267,8 @@ theorem corruptRouter_party_exact_indistinguishableWithin {Resource : Type*}
           closeEval_corruptRouter_inr_inl_mem C _ hi]
         uc_norm [maskCorruptProto, hi, ↓reduceIte, StateT.run]
       · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
-          closeEval_corruptRouter_inr_inl_notMem C _ hi]
-        uc_norm
+          closeEval_corruptRouter_inr_inl_notMem C _ hi, PMF.pure_map]
+        rfl
     · erw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr, ← hNet κ nq s]
       uc_norm
   dsimp only
@@ -415,8 +414,7 @@ theorem corruptRouter_net_exact_indistinguishableWithin {Resource : Type*}
           ← hInCorrupt κ hi x s]
         uc_norm
       · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
-          closeEval_corruptRouter_inr_inl_notMem C _ hi]
-        uc_norm
+          closeEval_corruptRouter_inr_inl_notMem C _ hi, PMF.pure_map]
     · erw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr, ← hNet κ nq s]
       uc_norm
   have heq : ((corruptRouter C (P₁ κ)).run (liftNet (D κ))).eval =
@@ -510,8 +508,8 @@ private theorem corruptHybrid_sub_exact_step (C : Finset (Fin n))
         closeEval_corruptHybrid_inr_inl_mem C M P₂ hi x]
       exact hmap (Sum.inl (β := NetR ⊕ NR)) (hrunWith (.inl (i, x)))
     · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
-        closeEval_corruptRouter_inr_inl_notMem C _ hi]
-      uc_norm
+        closeEval_corruptRouter_inr_inl_notMem C _ hi, PMF.pure_map]
+      rfl
   · erw [closeEval_corruptHybrid_inr_inr_inl C oq, closeEval_corruptHybrid_inr_inr_inl C oq]
     exact hmap (fun r => (Sum.inr (Sum.inl r) : RoutedNetR Out (NetR ⊕ NR))) (hrunWith (.inr oq))
   · erw [closeEval_corruptHybrid_inr_inr_inr C sq, closeEval_corruptHybrid_inr_inr_inr C sq,
@@ -566,8 +564,7 @@ theorem closeTo_closeEval_corruptHybrid_sub (C : Finset (Fin n))
       exact hwrap _root_.id (hrunWith (.inl (i, x)))
   · by_cases hni : i ∉ C
     · erw [closeEval_corruptRouter_inr_inl_notMem C _ hni,
-        closeEval_corruptRouter_inr_inl_notMem C _ hni]
-      uc_norm
+        closeEval_corruptRouter_inr_inl_notMem C _ hni, PMF.pure_map]
       exact (CloseTo.refl _).mono zero_le
     · rw [not_not] at hni
       erw [closeEval_corruptHybrid_inr_inl_mem C M P₁ hni x,
@@ -827,7 +824,7 @@ private theorem thresholdNetProto_runFrom_eq_zeroNetProto {k : ℕ}
   | pure a n => uc_norm
   | liftBind q cont n _ ih =>
     erw [Machine.runFrom_bind, Machine.runFrom_bind]
-    rcases q with i | (⟨p, inp⟩ | nq)
+    rcases q with i | q
     · erw [Machine.runFrom_query_inl, Machine.runFrom_query_inl]
       rw [bind_map_left, bind_map_left]
       erw [PFunctor.FreeM.map_bind, PFunctor.FreeM.map_bind]
@@ -835,18 +832,15 @@ private theorem thresholdNetProto_runFrom_eq_zeroNetProto {k : ℕ}
         dsimp only [Sum.elim_inl] at hs
         omega)
     · erw [Machine.runFrom_query, Machine.runFrom_query]
-      uc_norm [StateT.run]
-      exact ih none (s := s) (by
-        dsimp only [Sum.elim_inr] at hs
-        omega)
-    · have hf : decide (k ≤ s + 1) = false := decide_eq_false (by
-        dsimp only [Sum.elim_inr] at hs
-        omega)
-      erw [Machine.runFrom_query, Machine.runFrom_query]
-      uc_norm [StateT.run, hf]
-      exact ih false (s := s + 1) (by
-        dsimp only [Sum.elim_inr] at hs
-        omega)
+      dsimp only [Sum.elim_inr] at hs
+      rcases q with ⟨p, inp⟩ | nq
+      · dsimp only [StateT.run]
+        simp only [pure_bind]
+        exact ih none (s := s) (by omega)
+      · have hf : decide (k ≤ s + 1) = false := decide_eq_false (by omega)
+        dsimp only [StateT.run]
+        simp only [pure_bind, hf]
+        exact ih false (s := s + 1) (by omega)
 
 /-- **Sub-threshold `0`-error indistinguishability:** any caller making `m < k` external queries
 cannot distinguish `zeroNetProto` from `thresholdNetProto k` at all (`0` advantage). -/
