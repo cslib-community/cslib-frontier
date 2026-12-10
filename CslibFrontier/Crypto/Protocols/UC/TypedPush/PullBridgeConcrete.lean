@@ -7,10 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Rational
 
 /-!
@@ -20,31 +22,37 @@ This module equips the statically typed pull-to-push bridge
 (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`) with concrete non-asymptotic
 sampling-call budgets, arbitrary-fuel `CloseTo` truncation bounds, `{Resource : Type*}`-general
 `Game.IndistinguishableWithin` transfers (both partial-fuel and external-query), single-session
-`UC.compose` dummy-adversary transport, and exact parametric fuel-boundary and interior-fractional
-sharpness separations (toward `#11047`; original library infrastructure, no cited theorem).
+`UC.compose` dummy-adversary transport, and existential parametric fuel-boundary and
+interior-fractional sharpness separations (toward `#11047`; original library infrastructure, no
+cited theorem).
 
 ## Model and scope
 
-* **Exact fuel threshold (`ucPullBridgeFuel`):** `ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1`
+* **Exact fuel threshold (`ucPullBridgeFuel`):** `ucPullBridgeFuel bZ tA := 2 * bZ * (tA + 1) + 1`
   tracks the scheduler step budget of `eval_run_ucTypedPushSystem` for an environment making at
   most `bZ` external queries and an adversary making at most `tA` external queries per activation.
 * **Reachable-run sampling budgets:** `ucEnvComp` and `ucAdvComp` store arbitrary continuations in
-  their state types, so `TypedPush.isQueryBounded_run` cannot apply directly. Instead,
-  `isBounded_ucProtoComp` preserves protocol sampling budgets with zero overhead,
-  `isQueryBounded_ucEnvComp_handle` and `isQueryBounded_ucAdvComp_handle` bound one step and
-  preserve continuation budgets, and `isQueryBounded_run_ucTypedPushSystem` bounds the total
-  sampling calls of any `fuel`-step run.
+  their state types, so `TypedPush.isQueryBounded_run` cannot apply directly. Instead, via
+  `UC.isCostBounded_advance`, `UC.mem_support_advance_wait_isCostBounded`
+  (`CslibFrontier/Crypto/Protocols/UC/PullAdvance.lean`), and
+  `OracleComp.IsCostBounded.bind_on_support`
+  (`CslibFrontier/Languages/Probabilistic/QueryCount/Support.lean`), `isBounded_ucProtoComp`
+  preserves protocol sampling budgets with zero overhead, `isQueryBounded_ucEnvComp_handle` and
+  `isQueryBounded_ucAdvComp_handle` bound one step and preserve continuation budgets, and
+  `isQueryBounded_run_ucTypedPushSystem` bounds the total sampling calls of any `fuel`-step run.
 * **Arbitrary-fuel closeness and external-query transfers:** `closeTo_exec_ucTypedPushSystem_ucExec`
   bounds the total variation distance between `exec (ucTypedPushSystem ...)` at ANY `fuel : ℕ`
   and `UC.exec` by the timeout mass `(run ... fuel).eval none`. Lifting through
   `pullBridgeGame` and `pullBridgeTimeoutGame` yields `{Resource : Type*}`-general
   `Game.IndistinguishableWithin` transfers under partial fuel, under external-query bounds (where
-  private environment coins consume zero scheduler fuel), and across single-session `UC.compose`.
-* **Parametric and fractional sharpness:** For every `bZ tA : ℕ` and every `C : Finset (Fin 1)`,
-  `(bridgeEchoProto, bridgeNetLoopAdv tA, bridgeAdvLoopEnv bZ)` times out with probability `1`
-  at every `fuel < ucPullBridgeFuel bZ tA` (giving advantage `1`), while `bridgeBranchCoinEnv bZ p`
-  achieves exact interior advantage `= timeout = p` for every rational `0 ≤ p ≤ 1` at every
-  `1 ≤ fuel < ucPullBridgeFuel bZ tA` and `0` advantage at `ucPullBridgeFuel bZ tA`.
+  private environment coins consume zero scheduler fuel), and across single-session `UC.compose`
+  (extending `#13235`'s fixed-threshold `ucTypedPushGame` with external-query bounds, partial-fuel
+  `CloseTo`/timeout transfers, and `UC.compose` dummy-adversary transport).
+* **Parametric and fractional sharpness:** `pullBridgeFuel_sharp` witnesses exact `= 1` timeout
+  probability and distinguishing advantage at every `fuel < ucPullBridgeFuel bZ tA` for all
+  `bZ tA : ℕ` and `C : Finset (Fin 1)`, while `pullBridgeGame_branchCoin_sharp` witnesses exact
+  interior `advantage = timeout = p` for every rational `0 ≤ p ≤ 1` and
+  `1 ≤ fuel < ucPullBridgeFuel bZ tA` (using `UC.advance_sample_bind`).
 
 ## Main definitions
 
@@ -53,40 +61,26 @@ sharpness separations (toward `#11047`; original library infrastructure, no cite
 * `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeGame`,
   `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeTimeoutGame`: `Game` adapters for
   `ucTypedPushSystem` execution and timeout (`Option.isNone`) indexed by `UC.UCTest`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.bridgeEchoProto`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.bridgeNetLoopAdv`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.bridgeAdvLoopEnv`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.bridgeBranchCoinEnv`: parametric `(bZ, tA)` fuel-boundary
-  and rational fractional timeout witness components.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.ucPullBridgeFuel_mono`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_advance`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.isBounded_ucProtoComp`,
+* `Cslib.Crypto.Protocols.UC.TypedPush.isBounded_ucProtoComp`,
   `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_ucEnvComp_handle`,
   `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_ucAdvComp_handle`,
   `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_step_ucTypedPushSystem`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_ucTypedPushSystem`: concrete fuel
-  monotonicity, `UC.advance` sampling bound, component-level and single-step preservation, and
-  reachable-run sampling budget for `ucTypedPushSystem`.
+  `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_ucTypedPushSystem`: component-level and
+  single-step preservation, plus reachable-run sampling budget for `ucTypedPushSystem`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem_none_eq_zero`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.closeTo_exec_ucTypedPushSystem_ucExec`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.closeTo_exec_ucTypedPushSystem_of_ucExec`: zero timeout at
-  sufficient fuel and arbitrary-fuel `CloseTo` bridges to `UC.exec`.
+  `Cslib.Crypto.Protocols.UC.TypedPush.closeTo_exec_ucTypedPushSystem_ucExec`: zero timeout at
+  sufficient fuel and arbitrary-fuel `CloseTo` bridge to `UC.exec`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeGame_indistinguishableWithin_ucGame_of_timeout`,
   `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeGame_indistinguishableWithin_of_timeout`,
   `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeGame_indistinguishableWithin_of_extQueries`,
   `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeGame_compose_dummy_indistinguishableWithin`:
   `{Resource : Type*}`-general concrete `Game.IndistinguishableWithin` transfers across partial
   fuel, external-query bounds, and single-session `UC.compose`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.bridgeNetLoopAdv_isBounded`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.bridgeAdvLoopEnv_withinCalls`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_bridgeLoop_lt`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.advantage_pullBridge_loop_eq_one`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.bridgeBranchCoinEnv_extQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.succProbability_pullBridgeTimeout_branchCoin`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.advantage_pullBridge_branchCoin_eq`: parametric exact
+* `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeFuel_sharp`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.pullBridgeGame_branchCoin_sharp`: existential parametric
   `= 1` off-by-one fuel sharpness for all `(bZ, tA)` and exact `= p` interior timeout tightness
   composing directly with `Game.IndistinguishableWithin.not_of_lt`.
 -/
@@ -105,70 +99,6 @@ when the environment makes at most `bZ` external queries and each adversary acti
 most `tA` external queries. -/
 @[expose] def ucPullBridgeFuel (bZ tA : ℕ) : ℕ :=
   2 * bZ * (tA + 1) + 1
-
-/-- `ucPullBridgeFuel` is monotone in both the environment and adversary external-query bounds. -/
-theorem ucPullBridgeFuel_mono {bZ₁ bZ₂ tA₁ tA₂ : ℕ} (hb : bZ₁ ≤ bZ₂) (ht : tA₁ ≤ tA₂) :
-    ucPullBridgeFuel bZ₁ tA₁ ≤ ucPullBridgeFuel bZ₂ tA₂ := by
-  unfold ucPullBridgeFuel
-  nlinarith
-
-/-- Advancing a `t`-call-bounded `ProbOracleComp` consumes at most `t` internal sampling calls. -/
-theorem isQueryBounded_advance {ι : Type} {spec : ι → Type} {α : Type}
-    {prog : ProbOracleComp spec α} {t : ℕ} (h : OracleComp.IsQueryBounded prog t) :
-    (UC.advance prog).IsQueryBounded t := by
-  induction prog using OracleComp.induction generalizing t with
-  | pure a => exact OracleComp.IsCostBounded.pure _ t
-  | query_bind u cont ih =>
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-    rcases u with k | q
-    · rw [UC.advance_sample]
-      exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
-        (spec := unifSpec) k).bind fun a =>
-        ih a (show OracleComp.IsQueryBounded (cont a) (t - 1) from hcont a)).mono (by omega)
-    · rw [UC.advance_query]
-      exact OracleComp.IsCostBounded.pure _ t
-
-private theorem mem_support_advance_wait_bounded {ι : Type} {spec : ι → Type} {α : Type}
-    {prog : ProbOracleComp spec α} {t : ℕ} (h : OracleComp.IsQueryBounded prog t)
-    {q : ι} {cont : spec q → ProbOracleComp spec α}
-    (hmem : UC.CompStep.wait q cont ∈ (UC.advance prog).eval.support) :
-    ∀ r, OracleComp.IsQueryBounded (cont r) t := by
-  induction prog using OracleComp.induction generalizing t with
-  | pure a => simp [UC.advance_pure, ProbComp.eval_pure] at hmem
-  | query_bind u k ih =>
-    obtain ⟨_, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-    rcases u with m | q'
-    · rw [UC.advance_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-      rcases hmem with ⟨a, _, ha⟩
-      exact fun r => (ih a (show OracleComp.IsQueryBounded (k a) (t - 1) from hk a) ha r).mono
-        (Nat.sub_le t 1)
-    · rw [UC.advance_query, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
-      cases hmem
-      exact fun r => (show OracleComp.IsQueryBounded (cont r) (t - 1) from hk r).mono
-        (Nat.sub_le t 1)
-
-private theorem isQueryBounded_bind_of_mem_support {α β : Type} {p : ProbComp α}
-    {f : α → ProbComp β} {m n : ℕ} (hp : p.IsQueryBounded m)
-    (hf : ∀ a ∈ p.eval.support, (f a).IsQueryBounded n) :
-    (p >>= f).IsQueryBounded (m + n) := by
-  induction p using OracleComp.induction generalizing m with
-  | pure a =>
-    exact (hf a (by simp [ProbComp.eval_pure])).mono (Nat.le_add_left n m)
-  | query_bind k cont ih =>
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
-    have hmem_k : ∀ i : Fin (k + 1), i ∈ (ProbComp.unifFin k).eval.support := fun i => by
-      simp [PMF.mem_support_iff, ProbComp.eval_unifFin,
-        Cslib.Probability.PMF.uniformOfFintype_apply]
-    have hf' : ∀ i : Fin (k + 1), ∀ a ∈ (ProbComp.eval (cont i)).support,
-        (f a).IsQueryBounded n := by
-      intro i a ha
-      refine hf a ?_
-      change a ∈ (ProbComp.unifFin k >>= cont).eval.support
-      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
-      exact ⟨i, hmem_k i, ha⟩
-    change (ProbComp.unifFin k >>= fun i => cont i >>= f).IsQueryBounded (m + n)
-    exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) k).bind fun i =>
-      ih i (show OracleComp.IsQueryBounded (cont i) (m - 1) from hcont i) (hf' i)).mono (by omega)
 
 /-- Wrapping a `tP`-call-bounded protocol in `ucProtoComp` preserves the sampling budget `tP` with
 zero overhead for every static corruption set `C`. -/
@@ -218,7 +148,7 @@ theorem isQueryBounded_ucEnvComp_handle {n : ℕ} {In Out AdvQ AdvR : Type}
       (ucEnvAction <$> UC.advance prog).IsQueryBounded tZ ∧
         ∀ y ∈ (ucEnvAction <$> UC.advance prog).eval.support,
           ∀ q cont, y.2 = some ⟨q, cont⟩ → ∀ r, OracleComp.IsQueryBounded (cont r) tZ := by
-    refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_advance hp),
+    refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (UC.isCostBounded_advance hp),
       fun y hy q cont hcont => ?_⟩
     rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
     rcases hy with ⟨cs, hcs, rfl⟩
@@ -229,11 +159,13 @@ theorem isQueryBounded_ucEnvComp_handle {n : ℕ} {In Out AdvQ AdvR : Type}
       · simp only [ucEnvAction, Option.some.injEq, Sigma.mk.injEq] at hcont
         rcases hcont with ⟨rfl, hk⟩
         cases eq_of_heq hk
-        exact mem_support_advance_wait_bounded hp hcs
+        exact fun r => ((UC.mem_support_advance_wait_isCostBounded hp hcs).2 r).mono
+          (Nat.sub_le _ 1)
       · simp only [ucEnvAction, Option.some.injEq, Sigma.mk.injEq] at hcont
         rcases hcont with ⟨rfl, hk⟩
         cases eq_of_heq hk
-        exact mem_support_advance_wait_bounded hp hcs
+        exact fun r => ((UC.mem_support_advance_wait_isCostBounded hp hcs).2 r).mono
+          (Nat.sub_le _ 1)
   have h_pure :
       (pure (EnvOutcome.decide false, sE) :
         ProbComp (EnvOutcome (ucEnvSig n In Out AdvQ AdvR) ×
@@ -285,7 +217,7 @@ theorem isQueryBounded_ucAdvComp_handle {n : ℕ} {In Out NetQ NetR AdvQ AdvR : 
       (ucAdvAction (AdvQ := AdvQ) <$> UC.advance sub).IsQueryBounded tA ∧
         ∀ y ∈ (ucAdvAction (AdvQ := AdvQ) <$> UC.advance sub).eval.support,
           ∀ cont, y.2 = .waiting cont → ∀ rr, OracleComp.IsQueryBounded (cont rr) tA := by
-    refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_advance hsub),
+    refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (UC.isCostBounded_advance hsub),
       fun y hy cont hcont => ?_⟩
     rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
     rcases hy with ⟨cs, hcs, rfl⟩
@@ -296,7 +228,8 @@ theorem isQueryBounded_ucAdvComp_handle {n : ℕ} {In Out NetQ NetR AdvQ AdvR : 
     | wait rq k =>
       simp only [ucAdvAction, UCAdvState.waiting.injEq] at hcont
       subst hcont
-      exact mem_support_advance_wait_bounded hsub hcs
+      exact fun rr => ((UC.mem_support_advance_wait_isCostBounded hsub hcs).2 rr).mono
+        (Nat.sub_le _ 1)
   have h_pure :
       (pure (PushOutcome.yield, sA) :
         ProbComp (PushOutcome (ucAdvSig n In Out NetQ NetR AdvQ AdvR) ×
@@ -460,14 +393,14 @@ theorem isQueryBounded_run_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ Ad
       intro x hx
       rw [runFrom_succ]
       have hst := isQueryBounded_step_ucTypedPushSystem hπ hA hZ x hx
-      exact (isQueryBounded_bind_of_mem_support hst.1 fun y hy =>
-        ih y (hst.2 y hy)).mono (by rw [Nat.succ_mul, Nat.add_comm])
+      exact (hst.1.bind_on_support fun y hy =>
+        ih y (hst.2 y (by rwa [ProbComp.support_eval]))).mono (by rw [Nat.succ_mul, Nat.add_comm])
   refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-  exact isQueryBounded_bind_of_mem_support hinit fun st₀ hst₀ =>
+  exact hinit.bind_on_support fun st₀ hst₀ =>
     hiter fuel (SchedulerState.initial z, st₀)
       ⟨fun _ h => by
         cases h
-        rfl, hinit_reach st₀ hst₀⟩
+        rfl, hinit_reach st₀ (by rwa [ProbComp.support_eval])⟩
 
 end Budgets
 
@@ -559,29 +492,6 @@ theorem closeTo_exec_ucTypedPushSystem_ucExec {n : ℕ} {In Out NetQ NetR AdvQ A
   rw [Game.closeTo_iff_coe_advantage_le, ← ENNReal.ofReal_coe_nnreal]
   exact (ENNReal.ofReal_le_ofReal hadv).trans
     (ENNReal.ofReal_toReal (PMF.apply_ne_top _ none)).le
-
-/-- **Two-sided arbitrary-fuel `CloseTo` transfer:** if `UC.exec π A` and `UC.exec φ S` are
-`ε`-close, then their typed-push embeddings at arbitrary fuels `fuel₁`, `fuel₂` are close within
-`timeout₁ + ε + timeout₂`. -/
-theorem closeTo_exec_ucTypedPushSystem_of_ucExec {n : ℕ}
-    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
-    {π : UC.Protocol n In Out NetQ₁ NetR₁} {φ : UC.Protocol n In Out NetQ₂ NetR₂}
-    {A : UC.ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR}
-    {S : UC.ExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR}
-    {C : Finset (Fin n)} {Z : UC.Environment n In Out AdvQ AdvR}
-    {κ bZ tA tS : ℕ} {z : List Bool} {ε : ℝ≥0∞}
-    (hclose : CloseTo (UC.exec π A C Z κ z).eval (UC.exec φ S C Z κ z).eval ε)
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
-    (hS : ∀ q s, ProbOracleComp.IsQueryBounded (((S κ C).handle q).run s) tS)
-    (fuel₁ fuel₂ : ℕ) :
-    CloseTo
-      (exec (ucTypedPushSystem π A C Z κ) z fuel₁).eval
-      (exec (ucTypedPushSystem φ S C Z κ) z fuel₂).eval
-      ((run (ucTypedPushSystem π A C Z κ) z fuel₁).eval none + ε +
-        (run (ucTypedPushSystem φ S C Z κ) z fuel₂).eval none) :=
-  ((closeTo_exec_ucTypedPushSystem_ucExec π A C Z κ z fuel₁ hZ hA).trans hclose).trans
-    (closeTo_exec_ucTypedPushSystem_ucExec φ S C Z κ z fuel₂ hZ hS).symm
 
 /-- **Partial-fuel `{Resource : Type*}`-general pull-to-push transfer:** for arbitrary fuel
 schedules `fuel`, `pullBridgeGame π A fuel` is indistinguishable from `UC.ucGame π A` within any
@@ -732,9 +642,7 @@ private theorem repeatThen_isQueryBounded {ι : Type} {spec : ι → Type} {α :
     exact ((OracleComp.IsCostBounded.query (spec := probOracleSpec spec) (.inr q) :
       OracleComp.IsQueryBounded _ 1).bind fun _ => ih).mono (by omega)
 
-/-- One-party stateless protocol returning `some true` on party queries and negating network
-bits. -/
-@[expose] def bridgeEchoProto : UC.Protocol 1 Unit Bool Bool Bool :=
+private def bridgeEchoProto : UC.Protocol 1 Unit Bool Bool Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
@@ -742,9 +650,7 @@ bits. -/
         | .inl (_, ()) => pure (some true)
         | .inr b => pure (!b) }
 
-/-- Adversary making `tA` sequential `.inr false` network queries per activation and replying
-`true`. -/
-def bridgeNetLoopAdv (tA : ℕ) : UC.ExecAdversary 1 Unit Bool Bool Bool Unit Bool :=
+private def bridgeNetLoopAdv (tA : ℕ) : UC.ExecAdversary 1 Unit Bool Bool Bool Unit Bool :=
   fun _ _ =>
     { State := Unit
       init := pure ()
@@ -752,33 +658,25 @@ def bridgeNetLoopAdv (tA : ℕ) : UC.ExecAdversary 1 Unit Bool Bool Bool Unit Bo
         repeatThen (spec := UC.netSpec (UC.RoutedNetQ 1 Unit Bool) (UC.RoutedNetR Bool Bool))
           (.inr false) (true, ()) tA }
 
-/-- `bridgeNetLoopAdv tA` makes at most `tA` calls per activation and `0` at initialization. -/
-theorem bridgeNetLoopAdv_isBounded (tA κ : ℕ) (C : Finset (Fin 1)) :
+private theorem bridgeNetLoopAdv_isBounded (tA κ : ℕ) (C : Finset (Fin 1)) :
     (bridgeNetLoopAdv tA κ C).IsBounded tA :=
   ⟨OracleComp.IsCostBounded.pure () tA, fun () () =>
     repeatThen_isQueryBounded (spec := UC.netSpec (UC.RoutedNetQ 1 Unit Bool)
       (UC.RoutedNetR Bool Bool)) (.inr false) (true, ()) tA⟩
 
-/-- Environment making `bZ` sequential `.inr ()` adversary queries and outputting `true`. -/
-def bridgeAdvLoopEnv (bZ : ℕ) : UC.Environment 1 Unit Bool Unit Bool :=
+private def bridgeAdvLoopEnv (bZ : ℕ) : UC.Environment 1 Unit Bool Unit Bool :=
   fun _ _ => repeatThen (spec := UC.execSpec 1 Unit Bool Unit Bool) (.inr ()) true bZ
 
-/-- `bridgeAdvLoopEnv bZ` satisfies `UC.ucWithinCalls κ bZ` for every `C`, `z`, and `κ`. -/
-theorem bridgeAdvLoopEnv_withinCalls (bZ : ℕ) (C : Finset (Fin 1)) (z : List Bool) (κ : ℕ) :
+private theorem bridgeAdvLoopEnv_withinCalls (bZ : ℕ) (C : Finset (Fin 1)) (z : List Bool) (κ : ℕ) :
     UC.ucWithinCalls κ bZ ⟨C, bridgeAdvLoopEnv bZ, z⟩ :=
   repeatThen_isQueryBounded (spec := UC.execSpec 1 Unit Bool Unit Bool) (.inr ()) true bZ
 
-/-- Probabilistic branching environment sampling `b ← ProbComp.bernoulliRat p`: on `true` it runs
-`bridgeAdvLoopEnv bZ` (requiring `ucPullBridgeFuel bZ tA` scheduler steps), and on `false` it
-decides `false` in `1` step. -/
-def bridgeBranchCoinEnv (bZ : ℕ) (p : ℚ) : UC.Environment 1 Unit Bool Unit Bool :=
+private def bridgeBranchCoinEnv (bZ : ℕ) (p : ℚ) : UC.Environment 1 Unit Bool Unit Bool :=
   fun κ z =>
     ProbOracleComp.sample (ProbComp.bernoulliRat p) >>= fun b =>
       if b then bridgeAdvLoopEnv bZ κ z else pure false
 
-/-- `bridgeBranchCoinEnv bZ p` makes at most `bZ` external queries regardless of the private
-rational coin flip `ProbComp.bernoulliRat p`. -/
-theorem bridgeBranchCoinEnv_extQueryBounded (bZ : ℕ) (p : ℚ) (κ : ℕ) (z : List Bool) :
+private theorem bridgeBranchCoinEnv_extQueryBounded (bZ : ℕ) (p : ℚ) (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (bridgeBranchCoinEnv bZ p κ z) bZ := by
   have h1 := ProbOracleComp.IsQueryBounded.sample
     (spec := UC.execSpec 1 Unit Bool Unit Bool) (ProbComp.bernoulliRat p)
@@ -969,10 +867,7 @@ private theorem eval_init_bridgeSys (tA : ℕ) (C : Finset (Fin 1))
   refine congrArg (SystemState.mk (S := BridgeSys tA C Z κ) none) (funext fun j => ?_)
   cases j <;> rfl
 
-/-- **Parametric off-by-one timeout witness:** for EVERY `bZ tA : ℕ`, EVERY `C : Finset (Fin 1)`,
-and EVERY `fuel < ucPullBridgeFuel bZ tA`, the typed-push run of
-`(bridgeEchoProto, bridgeNetLoopAdv tA, bridgeAdvLoopEnv bZ)` times out with probability `1`. -/
-theorem eval_run_bridgeLoop_lt {bZ tA fuel : ℕ} (hfuel : fuel < ucPullBridgeFuel bZ tA)
+private theorem eval_run_bridgeLoop_lt {bZ tA fuel : ℕ} (hfuel : fuel < ucPullBridgeFuel bZ tA)
     (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
     (run (ucTypedPushSystem bridgeEchoProto (bridgeNetLoopAdv tA) C (bridgeAdvLoopEnv bZ) κ) z
       fuel).eval = PMF.pure none := by
@@ -1029,13 +924,8 @@ private theorem runFrom_bridgeEnv_pull (bZ tA : ℕ) (C : Finset (Fin 1)) (κ : 
     erw [hnet tA, map_pure, pure_bind]
     exact ih
 
-/-- **Parametric exact `= 1` fuel-boundary separation:** for EVERY `bZ tA : ℕ`, EVERY
-`C : Finset (Fin 1)`, and EVERY `fuel < ucPullBridgeFuel bZ tA`, the distinguishing advantage
-between `pullBridgeGame` at `fuel` and `UC.ucGame` on `(bridgeEchoProto, bridgeNetLoopAdv tA,
-bridgeAdvLoopEnv bZ)` is exactly `1`. Composes directly with
-`Game.IndistinguishableWithin.not_of_lt`. -/
-theorem advantage_pullBridge_loop_eq_one {bZ tA fuel : ℕ} (hfuel : fuel < ucPullBridgeFuel bZ tA)
-    (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
+private theorem advantage_pullBridge_loop_eq_one {bZ tA fuel : ℕ}
+    (hfuel : fuel < ucPullBridgeFuel bZ tA) (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
     Game.advantage
       (pullBridgeGame bridgeEchoProto (bridgeNetLoopAdv tA) (fun _ _ => fuel)
         ⟨C, bridgeAdvLoopEnv bZ, z⟩ κ)
@@ -1053,16 +943,29 @@ theorem advantage_pullBridge_loop_eq_one {bZ tA fuel : ℕ} (hfuel : fuel < ucPu
   rw [h1, h2, Game.advantage_pure_false_left, Game.succProbability, PMF.pure_apply_self]
   rfl
 
-private theorem advance_sample_bind_local {ι : Type} {spec : ι → Type} {α β : Type}
-    (coin : ProbComp β) (cont : β → ProbOracleComp spec α) :
-    UC.advance (ProbOracleComp.sample coin >>= cont) = coin >>= fun b => UC.advance (cont b) := by
-  induction coin using OracleComp.induction with
-  | pure b => rfl
-  | query_bind k f ih =>
-    change UC.advance (PFunctor.FreeM.bind (OracleComp.query (.inl k))
-        fun a => ProbOracleComp.sample (f a) >>= cont) = _
-    rw [UC.advance_sample]
-    exact bind_congr fun a => ih a
+/-- **Parametric off-by-one fuel-boundary sharpness:** for EVERY `bZ tA : ℕ`, there exist a
+`1`-party protocol `π`, adversary `A`, and environment `Z` satisfying `(A κ C).IsBounded tA` and
+`UC.ucWithinCalls κ bZ ⟨C, Z, z⟩` such that for every `C : Finset (Fin 1)`, `κ : ℕ`,
+`z : List Bool`, and `fuel < ucPullBridgeFuel bZ tA`, `ucTypedPushSystem` times out with
+probability `1` and `pullBridgeGame` separates from `UC.ucGame` with distinguishing advantage `1`
+(composing directly with `Game.IndistinguishableWithin.not_of_lt`). -/
+theorem pullBridgeFuel_sharp (bZ tA : ℕ) :
+    ∃ (π : UC.Protocol 1 Unit Bool Bool Bool)
+      (A : UC.ExecAdversary 1 Unit Bool Bool Bool Unit Bool)
+      (Z : UC.Environment 1 Unit Bool Unit Bool),
+      (∀ κ C, (A κ C).IsBounded tA) ∧
+      (∀ C κ z, UC.ucWithinCalls κ bZ ⟨C, Z, z⟩) ∧
+      ∀ (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) {fuel : ℕ},
+        fuel < ucPullBridgeFuel bZ tA →
+        (run (ucTypedPushSystem π A C Z κ) z fuel).eval = PMF.pure none ∧
+          Game.advantage
+            (pullBridgeGame π A (fun _ _ => fuel) ⟨C, Z, z⟩ κ)
+            (UC.ucGame π A ⟨C, Z, z⟩ κ) = 1 :=
+  ⟨bridgeEchoProto, bridgeNetLoopAdv tA, bridgeAdvLoopEnv bZ,
+    fun κ C => bridgeNetLoopAdv_isBounded tA κ C,
+    fun C κ z => bridgeAdvLoopEnv_withinCalls bZ C z κ,
+    fun C κ z {_} hfuel =>
+      ⟨eval_run_bridgeLoop_lt hfuel C κ z, advantage_pullBridge_loop_eq_one hfuel C κ z⟩⟩
 
 private theorem eval_run_bridgeBranchCoin_lt {bZ tA fuel : ℕ} (h1 : 1 ≤ fuel)
     (h2 : fuel < ucPullBridgeFuel bZ tA) (p : ℚ) (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
@@ -1086,7 +989,7 @@ private theorem eval_run_bridgeBranchCoin_lt {bZ tA fuel : ℕ} (h1 : 1 ≤ fuel
           else .done false)) := by
     change ucEnvAction <$> UC.advance (ProbOracleComp.sample (ProbComp.bernoulliRat p) >>=
         fun b => if b then bridgeAdvLoopEnv (b' + 1) κ z else pure false) = _
-    rw [advance_sample_bind_local, map_bind]
+    rw [UC.advance_sample_bind, map_bind]
     exact bind_congr fun b => by cases b <;> rfl
   change ((fun x => x.1.output) <$>
     ((BridgeSys tA C (bridgeBranchCoinEnv (b' + 1) p) κ).env.handle (.start z) none >>=
@@ -1114,10 +1017,7 @@ private theorem eval_run_bridgeBranchCoin_lt {bZ tA fuel : ℕ} (h1 : 1 ≤ fuel
         nlinarith)
     erw [h, ProbComp.eval_pure]
 
-/-- **Exact fractional timeout probability:** for every `1 ≤ fuel < ucPullBridgeFuel bZ tA`,
-`0 ≤ p ≤ 1`, and `C : Finset (Fin 1)`, the timeout probability of `pullBridgeTimeoutGame` on
-`bridgeBranchCoinEnv bZ p` is exactly `Real.toNNReal (p : ℝ)`. -/
-theorem succProbability_pullBridgeTimeout_branchCoin {bZ tA fuel : ℕ} (h1 : 1 ≤ fuel)
+private theorem succProbability_pullBridgeTimeout_branchCoin {bZ tA fuel : ℕ} (h1 : 1 ≤ fuel)
     (h2 : fuel < ucPullBridgeFuel bZ tA) {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
     Game.succProbability
@@ -1131,19 +1031,33 @@ theorem succProbability_pullBridgeTimeout_branchCoin {bZ tA fuel : ℕ} (h1 : 1 
   · intro b hb
     cases b <;> simp_all
 
-/-- **Exact interior fractional sharpness (`advantage = timeout = p`):** for every
-`1 ≤ fuel < ucPullBridgeFuel bZ tA`, `0 ≤ p ≤ 1`, and `C : Finset (Fin 1)`, the distinguishing
-advantage between `pullBridgeGame` at `fuel` and `UC.ucGame` on `bridgeBranchCoinEnv bZ p` equals
+/-- **Exact interior fractional timeout and advantage sharpness (`advantage = timeout = p`):** for
+every `bZ tA : ℕ` and rational `0 ≤ p ≤ 1`, there exist a `1`-party protocol `π`, adversary `A`,
+and environment `Z` satisfying `(A κ C).IsBounded tA` and `ProbOracleComp.IsQueryBounded (Z κ z) bZ`
+such that for every `C : Finset (Fin 1)`, `κ : ℕ`, `z : List Bool`, and
+`1 ≤ fuel < ucPullBridgeFuel bZ tA`, both the timeout probability of `pullBridgeTimeoutGame` and
+the distinguishing advantage between `pullBridgeGame` and `UC.ucGame` equal
 `Real.toNNReal (p : ℝ)`, matching `closeTo_exec_ucTypedPushSystem_ucExec` and
 `pullBridgeGame_indistinguishableWithin_ucGame_of_timeout` with equality. -/
-theorem advantage_pullBridge_branchCoin_eq {bZ tA fuel : ℕ} (h1 : 1 ≤ fuel)
-    (h2 : fuel < ucPullBridgeFuel bZ tA) {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) :
-    Game.advantage
-      (pullBridgeGame bridgeEchoProto (bridgeNetLoopAdv tA) (fun _ _ => fuel)
-        ⟨C, bridgeBranchCoinEnv bZ p, z⟩ κ)
-      (UC.ucGame bridgeEchoProto (bridgeNetLoopAdv tA) ⟨C, bridgeBranchCoinEnv bZ p, z⟩ κ) =
-        Real.toNNReal (p : ℝ) := by
+theorem pullBridgeGame_branchCoin_sharp {bZ tA : ℕ} {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
+    ∃ (π : UC.Protocol 1 Unit Bool Bool Bool)
+      (A : UC.ExecAdversary 1 Unit Bool Bool Bool Unit Bool)
+      (Z : UC.Environment 1 Unit Bool Unit Bool),
+      (∀ κ C, (A κ C).IsBounded tA) ∧
+      (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) bZ) ∧
+      ∀ (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool) {fuel : ℕ},
+        1 ≤ fuel → fuel < ucPullBridgeFuel bZ tA →
+        Game.succProbability
+            (pullBridgeTimeoutGame π A (fun _ _ => fuel) ⟨C, Z, z⟩ κ) =
+            Real.toNNReal (p : ℝ) ∧
+          Game.advantage
+            (pullBridgeGame π A (fun _ _ => fuel) ⟨C, Z, z⟩ κ)
+            (UC.ucGame π A ⟨C, Z, z⟩ κ) = Real.toNNReal (p : ℝ) := by
+  refine ⟨bridgeEchoProto, bridgeNetLoopAdv tA, bridgeBranchCoinEnv bZ p,
+    fun κ C => bridgeNetLoopAdv_isBounded tA κ C,
+    fun κ z => bridgeBranchCoinEnv_extQueryBounded bZ p κ z,
+    fun C κ z {fuel} h1 h2 =>
+      ⟨succProbability_pullBridgeTimeout_branchCoin h1 h2 hp0 hp1 C κ z, ?_⟩⟩
   have hpush : pullBridgeGame bridgeEchoProto (bridgeNetLoopAdv tA) (fun _ _ => fuel)
       ⟨C, bridgeBranchCoinEnv bZ p, z⟩ κ = PMF.pure false := by
     rw [pullBridgeGame, eval_exec, eval_run_bridgeBranchCoin_lt h1 h2 p C κ z, PMF.map_comp]
@@ -1153,8 +1067,8 @@ theorem advantage_pullBridge_branchCoin_eq {bZ tA fuel : ℕ} (h1 : 1 ≤ fuel)
     change (ProbComp.bernoulliRat p).eval.map
       (fun b => (if b then none else some false).getD false) = _
     rw [hconst, PMF.map_const]
-  have hpull : UC.ucGame bridgeEchoProto (bridgeNetLoopAdv tA) ⟨C, bridgeBranchCoinEnv bZ p, z⟩ κ =
-      (ProbComp.bernoulliRat p).eval := by
+  have hpull : UC.ucGame bridgeEchoProto (bridgeNetLoopAdv tA)
+      ⟨C, bridgeBranchCoinEnv bZ p, z⟩ κ = (ProbComp.bernoulliRat p).eval := by
     rw [UC.ucGame, UC.eval_exec_eq_bind_closeProgram]
     simp only [bridgeNetLoopAdv, bridgeEchoProto, ProbComp.eval_pure, PMF.pure_bind,
       bridgeBranchCoinEnv]
