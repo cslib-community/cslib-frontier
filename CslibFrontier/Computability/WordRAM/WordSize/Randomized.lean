@@ -745,7 +745,7 @@ private theorem multiRandCode_rename_firstTry_halted_le {r C a base S w₁ w₂ 
     (t_rem := oversampleFirstTrySteps (3 * C) a + (t_suf + t_rem))
   have hcm_z : z₁.comap f' = y.comap emb :=
     Data.ext (funext fun i => congrFun (congrArg Data.regs hz₁c) (emb i)) rfl
-  have h2 := oversampleCode_rename_firstTry_halted_le hf' hw₂ hp2.append_left hz₁b
+  have h2 := oversampleCode_rename_firstTry_halted_le hf' hw₂ hp2.append_left (hz₁b.comap f')
     (hcm_z.symm ▸ hbd_in) hE (t_rem := t_suf + t_rem)
   have hhin : value (radix w₂) (z₁.comap f') (oversampleIn (3 * C) a) = src.regs s :=
     hcm_z.symm ▸ hin_val
