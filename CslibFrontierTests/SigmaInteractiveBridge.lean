@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Interactive.AuxZK
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -100,6 +102,38 @@ theorem schnorrFamily_interactive_efficientHVZK_ideal :
     F.isPPTOn_schnorrSampleChallenge fun i => by
       simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
         ENNReal.coe_ofNat] using F.closeTo_schnorrSampleChallenge i
+
+/-- Schnorr's interactive reduction family (paired index `I = ℕ × F.Desc`, nonzero realization
+error `1 / 2 ^ i.1 + 1 / 2 ^ i.1`) directly instantiates `Interactive.Reduction.ComputationalHVZK`
+and `Interactive.Reduction.ComputationalAuxHVZK` over any group-parameter setup
+`fun n => (groupSetup n).map (n, ·)`. -/
+theorem schnorrFamily_interactive_computationalHVZK_ideal (groupSetup : ℕ → PMF F.Desc) :
+    ∃ program, Interactive.Reduction.ComputationalHVZK
+      (fun i => (F.schnorrFamily i).toInteractiveReduction
+        (schnorrCommit (F.generator i.2)))
+      (fun i u α => α • F.generator i.2 = u)
+      (F.schnorrEncoding.toInteractiveEncoding F.schnorrFamily)
+      (fun n => (groupSetup n).map (n, ·))
+      program := by
+  refine (schnorrFamily_interactive_efficientHVZK_ideal F).exists_computationalHVZK
+    ⟨fun n => 2 * ((1 : ℝ≥0) / 2 ^ n),
+      (negligible_inv_two_pow_of_le (fun _ => le_rfl)).const_mul 2, fun n i hi => ?_⟩
+  rw [PMF.support_map, Set.mem_image] at hi
+  rcases hi with ⟨_, _, rfl⟩
+  simp [two_mul]
+
+/-- Auxiliary-input lift of `schnorrFamily_interactive_computationalHVZK_ideal`. -/
+theorem schnorrFamily_interactive_computationalAuxHVZK_ideal
+    {AuxI : ℕ × F.Desc → Type} (encAux : ∀ i, AuxI i ↪ List Bool)
+    (groupSetup : ℕ → PMF F.Desc) :
+    ∃ program, Interactive.Reduction.ComputationalAuxHVZK
+      (fun i => (F.schnorrFamily i).toInteractiveReduction
+        (schnorrCommit (F.generator i.2)))
+      (fun i u α => α • F.generator i.2 = u)
+      (F.schnorrEncoding.toInteractiveEncoding F.schnorrFamily)
+      encAux (fun n => (groupSetup n).map (n, ·)) program := by
+  obtain ⟨program, hcomp⟩ := schnorrFamily_interactive_computationalHVZK_ideal F groupSetup
+  exact ⟨_, hcomp.computationalAuxHVZK encAux⟩
 
 end SchnorrFamily
 
