@@ -11,19 +11,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.AssociatedData
 public import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multiplicative Cramer–Shoup Encryption Scheme and Adaptive Projective-Hash Rejection
@@ -443,9 +439,7 @@ theorem computableInPolyTime_extractCramerShoupTuple :
 /-- `splitCramerShoupQuery` is computable in polynomial time. -/
 theorem computableInPolyTime_splitCramerShoupQuery (hasAD : Bool) :
     ComputableInPolyTime (splitCramerShoupQuery hasAD) encBits (encProd encBits encBits) := by
-  cases hasAD
-  · exact (ComputableInPolyTime.of_eq fun _ => rfl).prod (.const [])
-  · exact ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited
+  cases hasAD <;> realize_ppt [splitCramerShoupQuery]
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -582,15 +576,6 @@ theorem cramerShoupDecrypt_cramerShoupEncrypt
   simp only [cramerShoupDecrypt, ↓reduceIte, add_sub_cancel_left]
 
 /-! ### Word-level polynomial-time Cramer–Shoup operations -/
-
-/-- Encoded group negation `-x = (q - 1) • x` computed via `F.smul (d, F.order d - 1, z)`. -/
-def encodeGroupNeg (d : F.Desc) (z : List Bool) : List Bool :=
-  F.smul (d, F.order d - 1, z)
-
-@[simp]
-theorem encodeGroupNeg_encode (d : F.Desc) (x : F.Carrier d) :
-    F.encodeGroupNeg d (F.encode d x) = F.encode d (-x) := by
-  simp only [encodeGroupNeg, F.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul]
 
 /-- Word-level universal projective hash `f_{s,t}(v, w) = s • v + t • w`. -/
 def encodeProjHash (d : F.Desc) (s t : ℕ) (v w : List Bool) : List Bool :=

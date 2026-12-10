@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Power
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Field.GeomSum
 
@@ -288,12 +289,8 @@ private theorem sub_one_mul_sum_mul_sum_eq (H : ℕ) (b : ℝ) (x y : ℕ → �
       ∑ i ∈ range (H + 1), ∑ j ∈ range (H + 1),
         (1 - (q : ℝ)⁻¹) ^ (i + j + 1) / q * (b * x i * y j) := by
   have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne q)
-  rw [sum_mul_sum, mul_sum, mul_sum]
-  refine sum_congr rfl fun i _ ↦ ?_
-  rw [mul_sum, mul_sum]
-  refine sum_congr rfl fun j _ ↦ ?_
-  rw [pow_succ, pow_add]
-  field_simp
+  have h1 : 1 - (q : ℝ)⁻¹ = ((q : ℝ) - 1) / q := by field_simp
+  sum_ring [pow_succ, pow_add, h1]
 
 open Classical in
 /-- **The first moment** [Dinur, Lemma 5.1][Dinur2005]: for `2 H + 1 < T`, a uniformly random

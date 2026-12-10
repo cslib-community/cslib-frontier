@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -145,12 +144,14 @@ private theorem joinFillProg_spec {w : ℕ} (counting : Bool) (a : JoinFillArgs)
       hprod_eq ▸ hfit_cap.of_le
         (mem_dpInstTree_le counting cs vars (.join left right) _ (List.getElem_mem _))
     have hrp := Memory.FramedTriple.of_readOnly hv_rp hst_rp hr_rp hc_rp
-    obtain ⟨hv, hc, -, hr, hst⟩ := framedTriple_iff_realization.mp (show Memory.FramedTriple w t
+    obtain ⟨hv, hc, -, -, hr, hst⟩ :=
+      Memory.FramedTriple.realization_of_frontier_eq (show Memory.FramedTriple w t
         (joinFillStep (a, m)) (a.rBagLen * (a.lBagLen + 1) + 3) Set.univ
-        fun r t' => r = m + 1 ∧ t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
-      unfold joinFillStep
-      framed_walk
-      exact ⟨rfl, by rw [hprod_eq]⟩)
+        fun r t' => t'.frontier = t.frontier ∧ r = m + 1 ∧
+          t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
+        unfold joinFillStep
+        framed_walk
+        exact ⟨rfl, rfl, by rw [hprod_eq]⟩)
     exact ⟨hv, hst, hr, trivial, hc⟩
   exact framedTriple_iff_realization.mpr
     ⟨hv, hc, ⟨hfr.ge, fun x _ hx => hp.2.2 x (Nat.lt_of_not_ge hx)⟩, hfr, htbl⟩
@@ -264,16 +265,9 @@ theorem joinNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : JoinNodeArgs)
       (Set.Ico a.dCur (a.dCur + 4)) fun _ sEnd =>
         sEnd.frontier ≤ s.frontier + lTblLen ∧
         NodeDescAt F_lo counting a.q cs vars (.join left right) a.dCur sEnd := by
-    apply Memory.FramedTriple.drop_fresh
-    unfold joinNodeProg
-    refine Memory.FramedTriple.mono
-      (c := (lTblLen * ((bagList right).length * (lBagLen + 1) + 3) + 4) + 1 +
-        1 + 1 + 1 + 1 + 1 + 1 + 1)
-      ?_ (by omega) fun _ _ => id
-    framed_triple [hleft.bag_len, hleft.tbl_len, hright.bag_len, hfit_peak]
-    have hp₁ : PreservesBelow s.frontier s ⟨s.mem, s.frontier + lTblLen⟩ :=
-      preservesBelow_allocDirty s lTblLen
-    refine Memory.FramedTriple.call
+    let s₁ : Memory.State := ⟨s.mem, s.frontier + lTblLen⟩
+    have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s lTblLen
+    obtain ⟨_, s₂, -, -, hjf_eq, hmod_fill, hs₂_fr, htbl_fill⟩ :=
       (joinFillProg_spec (w := w) counting
         ⟨a.q, lBagPtr, lBagLen, s.mem (a.dLeft + 2), s.mem a.dRight, (bagList right).length,
           s.mem (a.dRight + 2), s.frontier, lTblLen⟩ hq
@@ -283,22 +277,24 @@ theorem joinNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : JoinNodeArgs)
         (hright.bag_holds.mono_frontier hp₁) rfl hright.bag_holds.1
         (hright.tbl_holds.mono_frontier hp₁)
         (by simpa only [length_dpInstTree] using hright.tbl_holds.1)
-        rfl le_rfl hfit_cap)
-      (by region_omega) fun _ s₂ ⟨hs₂_fr, htbl_fill⟩ hmod_fill => ?_
-    dsimp only at hs₂_fr
+        rfl le_rfl hfit_cap).exists_eq
+    dsimp only [s₁] at hs₂_fr
     have hlBag_s₂ : HoldsIn lBagPtr (bagList left) s₂ :=
       ⟨by have := hleft.bag_holds.1; omega,
         hleft.bag_holds.2.frame fun x _ hhi =>
-          hmod_fill.2 x (by have := hleft.bag_holds.1; dsimp only; omega)
+          hmod_fill.2 x (by have := hleft.bag_holds.1; dsimp only [s₁]; omega)
             (by have := hleft.bag_holds.1; region_omega)⟩
-    refine (writeDescProg_framed (w := w) ⟨a.dCur, lBagPtr, lBagLen, s.frontier, lTblLen⟩
-      (by dsimp only; omega) (by dsimp only; fits [hleft.bag_holds.1])
-      (by dsimp only; fits [hleft.bag_holds.1]) (by dsimp only; fits)
-      (by dsimp only [lTblLen, lBagLen]; fits)).weaken
-      (by region_omega) fun _ sEnd ⟨hfr_wd, hm0, hm1, hm2, hm3⟩ hmod_wd => ?_
+    obtain ⟨_, sEnd, -, -, hwd_eq, hmod_wd, hfr_wd, hm0, hm1, hm2, hm3⟩ :=
+      (writeDescProg_framed (w := w) (s := s₂) ⟨a.dCur, lBagPtr, lBagLen, s.frontier, lTblLen⟩
+        (by dsimp only [s₁]; omega) (by dsimp only; fits [hleft.bag_holds.1])
+        (by dsimp only; fits [hleft.bag_holds.1]) (by dsimp only; fits)
+        (by dsimp only [lTblLen, lBagLen]; fits)).exists_eq
     dsimp only at hfr_wd hm0 hm1 hm2 hm3
     have hframe_wd : FrameOutsideRange a.dCur (a.dCur + 4) s₂ sEnd :=
       ⟨hmod_wd.1, fun x hx hout => hmod_wd.2 x hx (by simp; omega)⟩
+    apply Memory.FramedTriple.drop_fresh
+    unfold joinNodeProg
+    framed_triple [hleft.bag_len, hleft.tbl_len, hright.bag_len, hfit_peak]
     exact ⟨by rw [hfr_wd, hs₂_fr], hdCur, hm0 ▸ hleft.bag_lo, hm1,
       hm0 ▸ hlBag_s₂.frame_outsideRange (.inr (le_trans hdCur hleft.bag_lo)) hframe_wd,
       hm2 ▸ hFlo, hm3, hm2 ▸ htbl_fill.frame_outsideRange (.inr (le_trans hdCur hFlo)) hframe_wd⟩

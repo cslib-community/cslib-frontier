@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalIteration
 import CslibFrontier.Algorithms.WordRAM.Quicksort.StackInvariant
+import CslibFrontier.Foundations.Data.List.SumBounds
 public import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Tactic.SuppCases
 
@@ -270,11 +271,8 @@ private def stackMass (S : List (ℕ × ℕ)) : ℕ := (S.map fun r => r.2 - r.1
 private noncomputable def stackPotential (S : List (ℕ × ℕ)) : ℝ :=
   (S.map fun r => 2 * subCost (r.2 - r.1)).sum
 
-private theorem stackPotential_nonneg (S : List (ℕ × ℕ)) : 0 ≤ stackPotential S := by
-  apply List.sum_nonneg
-  intro x hx
-  obtain ⟨r, _, rfl⟩ := List.mem_map.mp hx
-  exact mul_nonneg (by norm_num) (subCost_nonneg _)
+private theorem stackPotential_nonneg (S : List (ℕ × ℕ)) : 0 ≤ stackPotential S :=
+  List.sum_map_nonneg fun _ _ => mul_nonneg (by norm_num) (subCost_nonneg _)
 
 private theorem stackMass_children {S : List (ℕ × ℕ)} {a l r b : ℕ}
     (hal : a ≤ l) (hlr : l < r) (hrb : r ≤ b) :

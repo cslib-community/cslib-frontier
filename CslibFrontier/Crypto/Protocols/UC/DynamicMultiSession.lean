@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
-import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.PMFSwap
@@ -593,16 +593,14 @@ private theorem dyn_handle_swap {SID : Type} [DecidableEq SID] {n : ℕ}
       routeCorrupt_handle_inl, routeCorrupt_handle_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · rfl
-    · erw [runFrom_dynParLiftAdversary_liftDynParty, Functor.map_map, Functor.map_map,
-        Functor.map_map]
-      rfl
+    · erw [runFrom_dynParLiftAdversary_liftDynParty]
+      uc_norm
   · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
       Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
       routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · erw [Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty, Functor.map_map,
-        Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map]
-      rfl
+    · erw [Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty]
+      uc_norm
     · rfl
   · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
       Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
@@ -611,18 +609,16 @@ private theorem dyn_handle_swap {SID : Type} [DecidableEq SID] {n : ℕ}
         (OracleComp.interpret_map _ _ _),
       hybridWrapWith_handle_inr_inl (splitNet := DynNetQ.split) rfl sρ
         (OracleComp.interpret_map _ _ _),
-      Machine.runFrom_map, Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty,
-      Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map,
-      Functor.map_map, Functor.map_map]
-    rfl
+      Machine.runFrom_map, Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty]
+    uc_norm
   · erw [liftAdversary_handle_inr, dynHybridSimMachine_handle_sub, Machine.liftRightProgram_map,
       Machine.runFrom_map,
       runFrom_routeCorrupt_hybridWrapWith_liftNet_sub C (DynNetQ.sub sid) (fun q => (sid, q))
         (fun _ => rfl),
       routeCorrupt_handle_inr_inr, StateT.run_lift_map, Machine.runFrom_map, Machine.runFrom_map,
-      Machine.runFrom_query, Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map,
-      Functor.map_map, Functor.map_map]
-    rfl
+      Machine.runFrom_query]
+    dsimp only [dynParLiftAdversary, StateT.run]
+    uc_norm
 
 private theorem eval_exec_composeDyn_dynHybridSim_swapped {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -741,19 +737,13 @@ private theorem eval_run_dynParLiftAdversary_comp_eq_parFinLazy_lazyExec {SID : 
         MonadLift.monadLift]
       erw [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query,
         parFinLazy_handle_eq_lazyInit]
-      repeat erw [Functor.map_map]
-      repeat erw [Machine.closeProgram_map]
-      repeat erw [ProbComp.eval_map]
-      erw [PMF.map_comp]
+      uc_norm
       refine congrArg (PMF.map · _) (funext fun x => Prod.ext rfl ?_)
       exact (hrep_upd ((rep s).1 sid) x.2).trans (by rw [Function.update_eq_self]; rfl)
     · dsimp only [M, Machine.comp, dynParLiftAdversary, liftAdversary, Machine.liftRight,
         StateT.run]
       erw [Machine.runFrom_map, runFrom_dynSessionRouter_liftDynSessionNet]
-      repeat erw [Functor.map_map]
-      repeat erw [Machine.closeProgram_map]
-      repeat erw [ProbComp.eval_map]
-      erw [PMF.map_comp]
+      uc_norm
       refine congrArg (PMF.map · _) (funext fun ⟨⟨_, sS'⟩, sφ'⟩ =>
         Prod.ext rfl (hrep_upd sS' sφ'))
 
@@ -811,9 +801,8 @@ private theorem eval_run_lazy_eq_eager {ιE : Type} {E : ιE → Type} {τ σ α
           rw [Machine.runFrom_map_state M_lazy M_eager toLazy hsome, Functor.map_map]
           rfl
   change Machine.closeEval (M_lazy.link prog) = Machine.closeEval (M_eager.link prog)
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, hinitL, hinitE,
-    pmf_norm]
-  exact congrArg _ (funext fun s => hrun prog s)
+  uc_norm [Machine.link, hinitL, hinitE]
+  exact congrArg _ (funext fun s => by simpa only [Machine.closeEval_map] using hrun prog s)
 
 /-- Parallel `SSP.parFin` preserves distributional equivalence of component machines. -/
 private theorem eval_run_parFin_congr {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
@@ -885,9 +874,7 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
           rfl
         · dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, lazyInit,
             StateT.run]
-          erw [pure_bind, Machine.liftRightProgram_map, Machine.runFrom_map, Functor.map_map,
-            Functor.map_map]
-          rfl)
+          uc_norm)
       (fun q sφ => by
         rcases q with p | e
         · refine Or.inl ⟨((corruptRouter C (φ κ C)).handle (.inl p)).run sφ, ?_, fun t => ?_⟩
@@ -896,9 +883,7 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
         · refine Or.inr ?_
           dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, lazyInit,
             StateT.run]
-          simp only [Machine.runFrom_liftRightProgram_sample_bind, Machine.liftRightProgram_map,
-            Machine.runFrom_map, map_bind, Functor.map_map]
-          rfl) p
+          uc_norm) p
 
 /-- Hybrid telescoping bound for dynamic-SID sessions: for any `b`-query-bounded absorbed
 environment `absorbDynHybrid C ρ Z κ z`, the dummy-adversary distinguishing advantage between

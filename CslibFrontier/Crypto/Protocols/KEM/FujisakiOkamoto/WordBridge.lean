@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # The word-level FO games at one parameter, as the typed FO games
@@ -306,13 +307,12 @@ private theorem represents_zoomMemoize {Key Key' V V' : Type} [DecidableEq Key]
   intro s
   change (ProbComp.eval (RandomOracle.zoomStateT get' set' (memoize (fun _ => d') key) s)).map _ =
     ProbComp.eval (RandomOracle.zoomStateT get set (memoize (fun _ => d) (keyMap key)) (rep s))
-  rw [RandomOracle.eval_zoomStateT_memoize, RandomOracle.eval_zoomStateT_memoize, PMF.map_comp,
+  rw [RandomOracle.eval_zoomStateT_memoize, RandomOracle.eval_zoomStateT_memoize,
     hget, ← memoize_map (m := PMF) keyMap valueMap (fun _ => ProbComp.eval d')
       (fun _ => ProbComp.eval d) (fun _ => by rw [PMF.monad_map_eq_map, hd]) key (get' s),
-    PMF.monad_map_eq_map, PMF.map_comp]
-  congr 1
-  funext ⟨v, c⟩
-  exact Prod.ext rfl (hset s c)
+    PMF.monad_map_eq_map]
+  exact (PMF.map_map_eq_map _ fun _ => rfl).trans
+    (PMF.map_map_eq_map _ fun ⟨_, c⟩ => Prod.ext rfl (hset s c).symm).symm
 
 end Represents
 
@@ -941,11 +941,8 @@ private theorem exists_savedCoins (hP : P.IsEfficient)
   have hlen : (Encryption.encKEMChallenge (pk, List.ofFn key, ct.val)).length ≤
       keyC * (n + 1) ^ keyD := hkeys n _ hmem
   have hdecode (x : PMF (Bool × σ)) :
-      (x.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = x := by
-    rw [PMF.map_comp]
-    convert PMF.map_id x
-    funext p
-    exact Prod.ext (Decoder.bool.decode_enc _) rfl
+      (x.map (Prod.map encBool id)).map (Prod.map Decoder.bool.decode id) = x :=
+    PMF.map_map_eq_self x fun _ => Prod.ext (Decoder.bool.decode_enc _) rfl
   rw [← hdecode (ProbOracleComp.runWith _ _ _), ← ProbOracleComp.runWith_map, hrun n _ hlen,
     PMF.map_bind]
   simp only [savedCoinAdversary, BitString.eval_sampleList]

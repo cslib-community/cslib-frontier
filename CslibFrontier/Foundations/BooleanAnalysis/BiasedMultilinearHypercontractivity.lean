@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedGlobalHypercontractivity
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -692,11 +693,7 @@ private theorem prod_one_add_sq_expand {m : ℕ} (hm : 2 ≤ m) (z : Fin m → �
         (∑ r ∈ Icc 1 m, elemSym z r * t ^ r) * (∑ l ∈ Icc 1 m, elemSym z l * t ^ l) := by ring
   have hquad : (∑ r ∈ Icc 1 m, elemSym z r * t ^ r) * (∑ l ∈ Icc 1 m, elemSym z l * t ^ l) =
       ∑ r ∈ Icc 1 m, ∑ l ∈ Icc 1 m, t ^ (r + l) * elemSym z r * elemSym z l := by
-    rw [sum_mul]
-    refine sum_congr rfl fun r _ => ?_
-    rw [mul_sum]
-    refine sum_congr rfl fun l _ => ?_
-    rw [pow_add]; ring
+    sum_ring [pow_add]
   rw [hsq, hquad, hsplit2]; ring
 
 /-- 1D multilinear `2m`-norm inequality in unit form (`a_j = 1`). -/
@@ -726,8 +723,7 @@ private theorem one_dim_multilinear_unit {m : ℕ} (hm : 2 ≤ m) {p : ℝ} (hp 
         p * (2 * ∑ r ∈ Icc 2 m, biasedBasis p true ^ r * elemSym z r) =
         2 * ∑ r ∈ Icc 2 m,
           ((1 - p) * biasedBasis p false ^ r + p * biasedBasis p true ^ r) * elemSym z r := by
-      rw [← mul_assoc, ← mul_assoc, mul_sum, mul_sum, mul_sum, ← sum_add_distrib]
-      exact sum_congr rfl fun r _ => by ring
+      sum_ring
     have hq : (1 - p) * (∑ r ∈ Icc 1 m, ∑ l ∈ Icc 1 m,
           biasedBasis p false ^ (r + l) * elemSym z r * elemSym z l) +
         p * (∑ r ∈ Icc 1 m, ∑ l ∈ Icc 1 m,
@@ -735,10 +731,7 @@ private theorem one_dim_multilinear_unit {m : ℕ} (hm : 2 ≤ m) {p : ℝ} (hp 
         ∑ r ∈ Icc 1 m, ∑ l ∈ Icc 1 m,
           ((1 - p) * biasedBasis p false ^ (r + l) + p * biasedBasis p true ^ (r + l)) *
             elemSym z r * elemSym z l := by
-      rw [mul_sum, mul_sum, ← sum_add_distrib]
-      refine sum_congr rfl fun r _ => ?_
-      rw [mul_sum, mul_sum, ← sum_add_distrib]
-      exact sum_congr rfl fun l _ => by ring
+      sum_ring
     have h0 : (1 - p) * (1 + 2 * biasedBasis p false * elemSym z 1) +
         p * (1 + 2 * biasedBasis p true * elemSym z 1) = 1 := by
       calc _ = 1 + 2 * elemSym z 1 *
@@ -1203,7 +1196,7 @@ private theorem global_two_to_2m_peel_step {ι : Type*} [Fintype ι] [DecidableE
       = ((∏ i : ι, w (k + 1) (mult i)) * ∏ j : Fin k, biasedFourierCoeff p g (S' j) ^ 2) *
           ∑ T : Finset ι, (∏ i ∈ T, (w (k + 1) (mult i + 1) / w (k + 1) (mult i))) *
             biasedFourierCoeff p g T ^ 2 := by
-        rw [mul_sum]; refine sum_congr rfl fun T _ => ?_; rw [hprod_factor]; ring
+        sum_ring [hprod_factor]
     _ ≤ ((∏ i : ι, w (k + 1) (mult i)) * ∏ j : Fin k, biasedFourierCoeff p g (S' j) ^ 2) *
           (bernoulliAverage p (fun x => g x ^ 2) * (1 + θ) ^ U.card) :=
         mul_le_mul_of_nonneg_left hinner hprod_nn

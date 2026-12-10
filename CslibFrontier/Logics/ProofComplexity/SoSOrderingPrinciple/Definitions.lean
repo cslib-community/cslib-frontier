@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.OrderingPrinciple
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
@@ -211,8 +211,7 @@ theorem not_refutableInDegree_of_scaledFunctional {σ R : Type*} [CommRing R] [L
     Finset.sum_eq_zero fun i _ => hF _ (List.get_mem F i) _ (r.totalDegree_mul_le i),
     zero_add] at h
   have h2 : 0 ≤ (r.squares.map (L ∘ fun p => C p.1 * p.2 ^ 2)).sum :=
-    List.sum_nonneg fun x hx => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
+    List.sum_map_nonneg fun p hp => by
       rw [Function.comp_apply, C_mul', map_smul, smul_eq_mul]
       exact mul_nonneg (r.weight_nonneg p hp) (hsq _ (r.two_mul_totalDegree_le p hp))
   linarith
@@ -261,7 +260,7 @@ theorem not_refutable_of_scaledFunctional {σ R : Type*} [CommRing R] [LinearOrd
       hE _ (r.eqTerm_mem p hp) _ (r.totalDegree_eqTerm_le p hp)),
     zero_add] at h
   have h2 : 0 ≤ (r.summands.map fun t => L t.toPoly).sum :=
-    List.sum_nonneg <| List.forall_mem_map.2 fun t ht => by
+    List.sum_map_nonneg fun t ht => by
       rw [Summand.toPoly_def, mul_assoc, C_mul', map_smul, smul_eq_mul]
       exact mul_nonneg (r.weight_nonneg t ht)
         (hS t (hP t ht) (r.factors_subset t ht) (r.weight_nonneg t ht) (r.degree_le t ht))

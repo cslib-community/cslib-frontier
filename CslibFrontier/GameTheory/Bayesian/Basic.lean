@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -185,22 +186,15 @@ theorem abs_expectedPayoff_sub_le {ι : Type*} {T S : ι → Type*}
     obtain ⟨s₀, _⟩ := (K₁ t₀).support_nonempty
     exact (abs_nonneg _).trans (hB t₀ s₀)
   rw [expectedPayoff_eq, expectedPayoff_eq, ← Finset.sum_sub_distrib]
-  calc
-    |∑ t, ((G.prior t).toReal * ∑ s, (K₁ t s).toReal * G.payoff i t s -
-        (G.prior t).toReal * ∑ s, (K₂ t s).toReal * G.payoff i t s)|
-      ≤ ∑ t, |(G.prior t).toReal * ∑ s, (K₁ t s).toReal * G.payoff i t s -
-          (G.prior t).toReal * ∑ s, (K₂ t s).toReal * G.payoff i t s| :=
-        Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ t, (G.prior t).toReal * (2 * B * ε) := by
-        refine Finset.sum_le_sum fun t _ => ?_
-        rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        by_cases ht : t ∈ G.prior.support
-        · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          exact (PMF.abs_sum_mul_sub_le (K₁ t) (K₂ t) (G.payoff i t) (hB t)).trans
-            (mul_le_mul_of_nonneg_left (hdist t ht) (by linarith))
-        · have hzero : G.prior t = 0 := (PMF.apply_eq_zero_iff G.prior t).mpr ht
-          simp [hzero]
-    _ = 2 * B * ε := by rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
+  have hrew : (∑ t, ((G.prior t).toReal * ∑ s, (K₁ t s).toReal * G.payoff i t s -
+        (G.prior t).toReal * ∑ s, (K₂ t s).toReal * G.payoff i t s)) =
+      ∑ t, (G.prior t).toReal *
+        ((∑ s, (K₁ t s).toReal * G.payoff i t s) - ∑ s, (K₂ t s).toReal * G.payoff i t s) :=
+    Finset.sum_congr rfl fun t _ => (mul_sub ..).symm
+  rw [hrew]
+  exact PMF.abs_sum_toReal_mul_le_of_support G.prior fun t ht =>
+    (PMF.abs_sum_mul_sub_le (K₁ t) (K₂ t) (G.payoff i t) (hB t)).trans
+      (mul_le_mul_of_nonneg_left (hdist t ht) (by linarith))
 
 /-- Averaging a family of kernels `K a` over a finite distribution `μ` averages the expected
 payoff. -/
@@ -220,7 +214,6 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
     (hc : ∀ a, G.expectedPayoff (K a) i ≤ c) :
     G.expectedPayoff (fun t => μ.bind fun a => K a t) i ≤ c := by
   have hμ_sum := Cslib.Probability.PMF.summable_toReal μ
-  have hμ_tsum := Cslib.Probability.PMF.tsum_toReal μ
   have hterm_sum (t : ∀ j, T j) (s : ∀ j, S j) :
       Summable fun a : α => (μ a).toReal * ((K a t s).toReal * G.payoff i t s) := by
     refine Summable.of_norm_bounded (g := fun a => (μ a).toReal * |G.payoff i t s|)
@@ -272,12 +265,7 @@ theorem expectedPayoff_bind_le {ι α : Type*} {T S : ι → Type*}
     rw [hrewrite]
     exact summable_sum fun t _ => summable_sum fun s _ => (hterm_sum t s).mul_left _
   rw [htsum_eq]
-  calc
-    ∑' a : α, (μ a).toReal * G.expectedPayoff (K a) i
-      ≤ ∑' a : α, (μ a).toReal * c :=
-        hsum_pay.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left (hc a) ENNReal.toReal_nonneg)
-          (hμ_sum.mul_right c)
-    _ = c := by rw [tsum_mul_right, hμ_tsum, one_mul]
+  exact PMF.tsum_toReal_mul_le_of_support μ hsum_pay fun a _ => hc a
 
 end Game
 

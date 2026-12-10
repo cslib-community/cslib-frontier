@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Thin
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinEnvelopes
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Source-regime logarithmic width for actual queried products
@@ -40,19 +41,13 @@ public theorem thin_envelopes (m N Q A : ℕ) (hN : D m ^ 18 ≤ N) :
 /-- A fixed positive logarithmic-width coefficient suffices throughout the thin regime. -/
 public theorem thin_admissionWidth_le (m N Q A : ℕ) (hN : D m ^ 18 ≤ N) :
     admissionWidth (19 * m) m N Q A ≤ 128 * Nat.clog 2 (N + Q + A + 2) := by
-  let S := N + Q + A + 2
-  have hs : 1 < S := by dsimp only [S]; omega
-  have hl := Nat.clog_pos (by decide : 1 < (2 : ℕ)) hs
-  have hp := Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) S
-  have he := (thin_envelopes m N Q A hN).1
   have hpow : magnitudeBound (19 * m) A + wordBudget (19 * m) m N Q + 1 ≤
-      2 ^ (40 + 10 * Nat.clog 2 S) := by
-    calc _ ≤ 2 ^ 40 * S ^ 10 := he
-      _ ≤ 2 ^ 40 * (2 ^ Nat.clog 2 S) ^ 10 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hp 10)
-      _ = _ := by rw [pow_add, ← pow_mul, Nat.mul_comm (Nat.clog 2 S) 10]
-  have hc := (Nat.clog_le_iff_le_pow (by decide : 1 < (2 : ℕ))).mpr hpow
+      2 ^ (40 + 10 * Nat.clog 2 (N + Q + A + 2)) :=
+    (thin_envelopes m N Q A hN).1.trans (by nat_log)
+  have hc : Nat.clog 2 (magnitudeBound (19 * m) A + wordBudget (19 * m) m N Q + 1) ≤
+      40 + 10 * Nat.clog 2 (N + Q + A + 2) := by nat_log
+  have hl : 0 < Nat.clog 2 (N + Q + A + 2) := by nat_log
   unfold admissionWidth
-  dsimp only [S] at hc hl
   omega
 
 /-- Complete initialized native thin-product execution at a fixed positive logarithmic-width

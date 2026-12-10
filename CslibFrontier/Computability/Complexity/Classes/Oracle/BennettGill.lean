@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MonoidAlgebra.Cardinal
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -575,14 +576,7 @@ fraction of the partial oracles. -/
 private theorem mul_two_pow_le_of_lt {c N k t : ℕ} (ht : t < 2 ^ k)
     (h : c * 2 ^ (4 * (2 * k)) ≤ 2 ^ N * (2 ^ (2 * (2 * k)) + 2 ^ (3 * (2 * k)) * t)) :
     c * 2 ^ k ≤ 2 * 2 ^ N := by
-  have hrhs : 2 ^ (2 * (2 * k)) + 2 ^ (3 * (2 * k)) * t ≤ 2 * 2 ^ (7 * k) := by
-    have h1 : 2 ^ (2 * (2 * k)) ≤ 2 ^ (7 * k) := Nat.pow_le_pow_right (by omega) (by omega)
-    have h2 : 2 ^ (3 * (2 * k)) * t ≤ 2 ^ (7 * k) := by
-      calc 2 ^ (3 * (2 * k)) * t ≤ 2 ^ (6 * k) * 2 ^ k := by
-            rw [show 3 * (2 * k) = 6 * k by ring]
-            exact Nat.mul_le_mul_left _ ht.le
-        _ = 2 ^ (7 * k) := by rw [← Nat.pow_add, show 6 * k + k = 7 * k by omega]
-    omega
+  have hrhs : 2 ^ (2 * (2 * k)) + 2 ^ (3 * (2 * k)) * t ≤ 2 * 2 ^ (7 * k) := by nat_log
   refine Nat.le_of_mul_le_mul_right (c := 2 ^ (7 * k)) ?_ (Nat.two_pow_pos (7 * k))
   calc c * 2 ^ k * 2 ^ (7 * k) = c * 2 ^ (4 * (2 * k)) := by
         rw [mul_assoc, ← Nat.pow_add, show k + 7 * k = 4 * (2 * k) by omega]

@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Flatten
 
@@ -1652,8 +1653,7 @@ private theorem bttThresh_le_two_pow_of_le {k L : ℕ}
     bttThresh k (2 ^ (L / (2 * (k + 1)))) ≤ 2 ^ L := by
   have h1 := bttThresh_le_pow k (2 ^ (L / (2 * (k + 1))))
   rw [mul_pow, ← pow_mul] at h1
-  have hexp1 : (2 * (k + 1)) ^ k ≤ 2 ^ (L - L / 2) :=
-    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by norm_num) (by omega))
+  have hexp1 : (2 * (k + 1)) ^ k < 2 ^ ((2 * (k + 1)) ^ k) := Nat.lt_two_pow_self
   have hexp2 : (L / (2 * (k + 1))) * k ≤ L / 2 := by
     have hmul : 2 * (k + 1) * (L / (2 * (k + 1))) ≤ L := Nat.mul_div_le L (2 * (k + 1))
     have : 2 * ((L / (2 * (k + 1))) * k) ≤ L := by
@@ -1662,12 +1662,7 @@ private theorem bttThresh_le_two_pow_of_le {k L : ℕ}
         _ ≤ (2 * (k + 1)) * (L / (2 * (k + 1))) := Nat.mul_le_mul_right _ (by omega)
         _ ≤ L := hmul
     omega
-  calc bttThresh k (2 ^ (L / (2 * (k + 1))))
-      ≤ (2 * (k + 1)) ^ k * 2 ^ ((L / (2 * (k + 1))) * k) := h1
-    _ ≤ 2 ^ (L - L / 2) * 2 ^ (L / 2) :=
-        Nat.mul_le_mul hexp1 (Nat.pow_le_pow_right (by norm_num) hexp2)
-    _ = 2 ^ (L - L / 2 + L / 2) := (pow_add 2 _ _).symm
-    _ = 2 ^ L := by rw [Nat.sub_add_cancel (Nat.div_le_self L 2)]
+  exact h1.trans (by nat_log)
 
 private theorem diagStep_iterate_ids_subset (par : BTTParam) (initSt : BTTState) (m : ℕ)
     (h0 : (initSt.buckets.flatMap (List.map BTTEntry.id) ++ initSt.assigned.map Prod.fst) ⊆

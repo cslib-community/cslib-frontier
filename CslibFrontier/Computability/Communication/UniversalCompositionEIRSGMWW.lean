@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Communication.UniversalRelation
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Fintype.BigOperators
@@ -441,9 +442,7 @@ private theorem sum_tensor_neqBlockWeight_eq_zero {t n : ℕ}
         (∏ i : Fin t, neqBlockWeight n (T i)) *
           (∏ i : Fin t, chi ℝ (T i) (X i)) *
           (∏ i : Fin t, chi ℝ (T i) (Y i)) := by
-    rw [Finset.mul_sum (s := A), Finset.sum_mul]
-    refine Finset.sum_congr rfl fun X _ => ?_
-    rw [Finset.mul_sum]
+    sum_ring
   simp_rw [hT]
   rw [Finset.sum_comm]
   refine Finset.sum_eq_zero fun X hX => ?_
@@ -1065,8 +1064,7 @@ theorem mul_two_pow_pred_le_relTilingNumber_krwUniversalCompose {m n : ℕ} :
       _ ≤ _ := Finset.card_biUnion_le
   have htot : m * 2 ^ m * 2 ^ (m * n) ≤ P.size * (2 * (2 ^ m * 2 ^ ((m - 1) * n))) := by
     have hlhs : ∑ _u : BitString m, ∑ _i : Fin m, (2 ^ (m * n) : ℕ) = m * 2 ^ m * 2 ^ (m * n) := by
-      simp [Finset.sum_const]
-      ring
+      sum_ring [Fintype.card_fin, BitString.card]
     calc m * 2 ^ m * 2 ^ (m * n)
         = ∑ _u : BitString m, ∑ _i : Fin m, (2 ^ (m * n) : ℕ) := hlhs.symm
       _ ≤ ∑ r : Fin P.size, ∑ u : BitString m, ∑ i : Fin m, _ := hcov
@@ -1479,14 +1477,10 @@ private theorem two_pow_mul_cost_le_of_bit_bound {m n : ℕ}
           rw [Finset.sum_add_distrib, Nat.mul_add]
       _ ≤ C * (2 ^ n) ^ m + C * (2 ^ n) ^ m := Nat.add_le_add (hbit r false) (hbit r true)
       _ = 2 * C * (2 ^ n) ^ m := by ring
-  have hcardW : (Finset.univ : Finset (Fin m → BitString n)).card = (2 ^ n) ^ m := by
-    rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Fintype.card_fin]
   have htot : (2 ^ n) ^ m * (2 ^ n * cost A₀ B₀) ≤ (2 ^ n) ^ m * (2 * C * L) := by
     calc (2 ^ n) ^ m * (2 ^ n * cost A₀ B₀)
         = 2 ^ n * ∑ _W : Fin m → BitString n, cost A₀ B₀ := by
-            rw [Finset.sum_const, hcardW, smul_eq_mul]
-            ring
+          sum_ring [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
       _ ≤ 2 ^ n * ∑ W : Fin m → BitString n, ∑ r : Fin L,
             cost (A₀ ∩ {u | (u, W) ∈ alice r}) (B₀ ∩ {v | (v, W) ∈ bob r}) :=
           Nat.mul_le_mul_left _ (Finset.sum_le_sum fun W _ => hcover W)
@@ -1494,9 +1488,7 @@ private theorem two_pow_mul_cost_le_of_bit_bound {m n : ℕ}
             cost (A₀ ∩ {u | (u, W) ∈ alice r}) (B₀ ∩ {v | (v, W) ∈ bob r}) := by
           rw [Finset.sum_comm, Finset.mul_sum]
       _ ≤ ∑ _r : Fin L, 2 * C * (2 ^ n) ^ m := Finset.sum_le_sum fun r _ => hpiece r
-      _ = (2 ^ n) ^ m * (2 * C * L) := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-          ring
+      _ = (2 ^ n) ^ m * (2 * C * L) := by sum_ring [Fintype.card_fin]
   exact Nat.le_of_mul_le_mul_left htot (pow_pos Nat.one_le_two_pow m)
 
 /-- Averaging `relLeafCost` across all leaf rectangles of a protocol `p` and splitting each leaf on
