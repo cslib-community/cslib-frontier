@@ -27,7 +27,7 @@ The cut weight `Cslib.WeightedCut.cutWeight` and its submodularity and posimodul
 (`cutWeight_union_add_cutWeight_inter_le_of_nonneg`,
 `cutWeight_sdiff_add_cutWeight_sdiff_le_of_symm`) are shared with the natural-number theory.
 This module adds the minimum `s`–`t` cut weight over a linearly ordered field, where the
-natural-number `minCutBetween` (an `sInf` over `ℕ`) does not apply.
+natural-number `minCutBetween` (an `iInf` over `ℕ∞`) does not apply.
 
 ## Main definitions
 * `Cslib.WeightedCut.minRealCutBetween`: the minimum `s`–`t` cut weight, `0` when `s = t`.
