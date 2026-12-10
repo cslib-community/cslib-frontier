@@ -1480,6 +1480,67 @@ class QuickCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: RootTool.lean"):
             quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
 
+        # Mixed edit touching standalone `scripts/FrontierLint.lean` + library `Demo/Base.lean`
+        # still lints `Demo.Base` and `Demo.Middle`.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "frontier_lint"\nsrcDir = "scripts"\nroot = "FrontierLint"\n',
+        )
+        self.write("scripts/FrontierLint.lean", "def main : IO Unit := pure ()\n")
+        self.write("Demo/Base.lean", "def value : Nat := 99\n")
+        plan_mixed = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(plan_mixed.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
+
+        # Undeclared `scripts/Other.lean` alongside a declared `[[lean_exe]]` still raises FullCheck.
+        self.write("scripts/Other.lean", "def other : Nat := 1\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/Other.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # A `[[lean_exe]]` whose `srcDir` overlaps a `[[lean_lib]]` prefix (`Demo/Tool.lean`)
+        # is never lint-ignored.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "demo_tool"\nsrcDir = "Demo"\nroot = "Tool"\n',
+        )
+        self.write("Demo/Tool.lean", "def main : IO Unit := pure ()\n")
+        plan_overlap = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertIn("Demo.Tool", plan_overlap.targets)
+        self.assertEqual(plan_overlap.lint, {"Demo.Tool": ["Demo.Tool"]})
+
+        # A `[[lean_exe]]` listed in `defaultTargets` must NOT bypass `lake lint` when edited alone.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text().replace(
+                'defaultTargets = ["Demo"]',
+                'defaultTargets = ["Demo", "my_exe"]',
+            )
+            + '[[lean_exe]]\nname = "my_exe"\nsrcDir = "scripts"\nroot = "MyExe"\n',
+        )
+        self.write("scripts/MyExe.lean", "def main : IO Unit := pure ()\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("scripts/MyExe.lean", "def main : IO Unit := pure () -- edited\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/MyExe.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # Malformed `[[lean_lib]]` `globs` fails closed (returns empty standalone exe set).
+        self.assertEqual(
+            quick._standalone_lean_exe_paths(
+                'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\nglobs = ["bad!glob"]\n'
+                '[[lean_exe]]\nname = "t"\nsrcDir = "scripts"\nroot = "T"\n',
+                'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\n',
+            ),
+            frozenset(),
+        )
+
     def test_lint_only_blocks_bypass_on_nolints_modified_non_default_import_and_prefix_overlap(self):
         self._enable_batteries_linter()
         self.write(
