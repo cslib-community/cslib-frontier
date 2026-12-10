@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
 public import CslibFrontier.Foundations.Data.Polynomial.TruncatedAlgebra
--- `import all` only to unfold unexposed `truncHom` and `truncRingHom` in bridge proofs.
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncated
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
 
 /-!
 # Bridge between `Polynomial.Truncated` and `B_{P,ℓ}`
@@ -45,7 +42,7 @@ noncomputable section
 theorem truncHom_eq_mk (P ℓ : ℕ) (p : ℕ[X]) :
     truncHom P ℓ p =
       Polynomial.Truncated.mk ℓ (p.map (Nat.castRingHom (ZMod (2 ^ P)))) := by
-  rw [truncHom, RingHom.comp_apply, Polynomial.Truncated.mk_apply, Polynomial.coe_mapRingHom]
+  rw [truncHom_apply, Polynomial.Truncated.mk_apply]
 
 private noncomputable def adjoinRootCongr {R : Type*} [CommRing R] {f g : R[X]} (h : f = g) :
     AdjoinRoot f ≃+* AdjoinRoot g :=
@@ -81,7 +78,7 @@ theorem truncEquivTruncated_mk (P ℓ : ℕ) (p : ℤ[X]) :
     truncEquivTruncated P ℓ
         (Polynomial.Truncated.mk ℓ (p.map (Int.castRingHom (ZMod (2 ^ P))))) =
       truncRingHom P ℓ p := by
-  rw [truncEquivTruncated_mk_zmod, truncRingHom, RingHom.comp_apply, Polynomial.coe_mapRingHom]
+  rw [truncEquivTruncated_mk_zmod, truncRingHom_apply]
 
 end
 

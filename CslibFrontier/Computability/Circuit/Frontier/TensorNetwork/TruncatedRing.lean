@@ -89,6 +89,14 @@ theorem map_monicOf_truncFl :
 noncomputable def truncRingHom (P ℓ : ℕ) : ℤ[X] →+* Ring P (truncFl ℓ) :=
   (AdjoinRoot.mk _).comp (mapRingHom (Int.castRingHom (ZMod (2 ^ P))))
 
+/-- `truncRingHom P ℓ` maps an integer polynomial by reducing coefficients modulo `2 ^ P` and
+taking the `AdjoinRoot` class modulo `monicOf (truncFl ℓ)`. -/
+theorem truncRingHom_apply (p : ℤ[X]) :
+    truncRingHom P ℓ p =
+      AdjoinRoot.mk ((monicOf (truncFl ℓ)).map (Int.castRingHom (ZMod (2 ^ P))))
+        (p.map (Int.castRingHom (ZMod (2 ^ P)))) := by
+  rw [truncRingHom, RingHom.comp_apply, coe_mapRingHom]
+
 theorem truncRingHom_X : truncRingHom P ℓ X = AdjoinRoot.root _ := by
   simp [truncRingHom]
 
