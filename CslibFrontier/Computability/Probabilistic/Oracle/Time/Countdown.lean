@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Foundations.Data.List.WordsLe
 
 /-!
 # A countdown loop of queries at an explicit clock
@@ -60,17 +61,6 @@ bits of the reply, and update the state from the old state and the kept bits. -/
     ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, request s)
   pure (update (s, reply))
 
-/-- The largest value of `g` on a word of at most `n` bits. -/
-private noncomputable def replySup (n : ℕ) (g : List Bool → ℕ) : ℕ :=
-  ((Finset.range (n + 1)).biUnion fun k =>
-    (Finset.univ : Finset (Fin k → Bool)).image List.ofFn).sup g
-
-private theorem le_replySup {n : ℕ} (g : List Bool → ℕ) {r : List Bool} (h : r.length ≤ n) :
-    g r ≤ replySup n g := by
-  refine Finset.le_sup (f := g) ?_
-  refine Finset.mem_biUnion.2 ⟨r.length, Finset.mem_range.2 (by omega), ?_⟩
-  exact Finset.mem_image.2 ⟨r.get, Finset.mem_univ _, List.ofFn_get r⟩
-
 /-- One round as a clean phase: prepare the request, keep a framed copy of the state, query,
 and update. The update is charged at its largest cost over replies of at most `limit s` bits. -/
 private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
@@ -81,7 +71,8 @@ private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
       Tq Sq)
     (hupdate : ComputableInO update (encProd state encBits) state Tu Su) :
     ∃ c, Internal.Oracle.ComputesTidilyInTimeOn state state
-      (fun s => c * (Tq s + replySup (limit s) (fun r => Tu (s, r)) + (state s).length + 1))
+      (fun s => c * (Tq s + (List.wordsLe Bool (limit s)).sup (fun r => Tu (s, r)) +
+        (state s).length + 1))
       (countdownStep op request limit update) := by
   have hF := ComputableInO.delimit' (ComputableInO.of_eq (encIn := state)
     (encMid := encBits) (f := fun s : σ => state s) fun _ => rfl)
@@ -94,13 +85,13 @@ private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
       simpa using (runsWords_queryTakePTM op v.1 v.2 []).computesTidily_map⟩
   obtain ⟨c, h⟩ := tidy_map_with_retained (frame := state) (keep := id) (post := update)
     (read := fun s => Tq s + (state s).length) (Sp := Sq) (Sk := fun s => (state s).length)
-    (finish := fun s => replySup (limit s) (fun r => Tu (s, r))) hq
+    (finish := fun s => (List.wordsLe Bool (limit s)).sup (fun r => Tu (s, r))) hq
     (hrequest.mono 1 (fun s => by omega) (fun s => by omega))
     (hF.mono 1 (fun s => by omega) (fun s => by omega)) hupdate
     (fun s State oracle st z hz => by
       rw [ProbOracleComp.runWith_map] at hz
       obtain ⟨⟨b, t⟩, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
-      exact le_replySup (fun r => Tu (s, r)) (List.length_take_le _ _))
+      exact Finset.le_sup (f := fun r => Tu (s, r)) (List.mem_wordsLe.2 (List.length_take_le _ _)))
   have hprog : countdownStep op request limit update = fun s =>
       (fun b => update (id s, b)) <$> (List.take (limit s) <$>
         ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool)
@@ -113,7 +104,7 @@ private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
   simp only [encProd_apply, List.length_append, length_delimit, encBits_apply, encUnary_apply,
     List.length_replicate] at hlen
   nlinarith [Nat.zero_le (c * Tq s), Nat.zero_le (c * (state s).length),
-    Nat.zero_le (c * replySup (limit s) (fun r => Tu (s, r)))]
+    Nat.zero_le (c * (List.wordsLe Bool (limit s)).sup (fun r => Tu (s, r)))]
 
 /-- The counter's zero test as a clean phase: the word `[]` at `0`, `[true]` otherwise. -/
 private theorem countdownZero_tidy {σ Operation : Type} [DecidableEq Operation]
@@ -194,12 +185,9 @@ theorem exists_computesOracleInTimeAndQueriesOn_countdown
     (tRound := tRound)
     (fun s₀ i x hi hx => by
       have h0 := hround s₀ i x [] hi hx (Nat.zero_le _)
-      have hU : replySup (limit x) (fun r => Tu (x, r)) ≤ round s₀ :=
+      have hU : (List.wordsLe Bool (limit x)).sup (fun r => Tu (x, r)) ≤ round s₀ :=
         Finset.sup_le fun r hr => by
-          obtain ⟨k, hk, hr⟩ := Finset.mem_biUnion.1 hr
-          obtain ⟨f, -, rfl⟩ := Finset.mem_image.1 hr
-          have := hround s₀ i x (List.ofFn f) hi hx (by
-            simp only [List.length_ofFn]; exact Nat.lt_succ_iff.1 (Finset.mem_range.1 hk))
+          have := hround s₀ i x r hi hx (List.mem_wordsLe.1 hr)
           omega
       have hb := hbound s₀ i x hi hx
       dsimp only [tRound]
