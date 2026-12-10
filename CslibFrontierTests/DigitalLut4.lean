@@ -14,7 +14,7 @@ import CslibFrontier.Tactic.DecideParse
 
 /-! # Tests for four-input lookup tables in digital netlists
 
-The client is a dual-rail `XOR` as Yosys 0.71 maps it to the logic cells of an iCE40 FPGA
+The client is a dual-rail `XOR` as Yosys 0.62 maps it to the logic cells of an iCE40 FPGA
 (`synth_ice40`): two `SB_LUT4` cells, one per rail, each reading the four input rails
 `I0 = bf`, `I1 = bt`, `I2 = af`, `I3 = at`, with the truth tables `LUT_INIT` exactly as Yosys
 writes them (most significant bit first), and a flip-flop per rail. The Verilog was three

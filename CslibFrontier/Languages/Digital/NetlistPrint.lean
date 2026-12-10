@@ -179,9 +179,6 @@ private theorem isWord_cardWords {c : Card} (hc : c.Printable) : ∀ w ∈ cardW
       · exact isWord_of_name (h3.1 w hw)
       · exact isWord_of_name (isName_of_mem_params hw)
 
-private theorem lower_keyword_ne (op : Op) : lower (keyword op) ≠ "dff".toList := by
-  cases op <;> simp only [keyword] <;> decide
-
 private theorem initOf_initWord (v : BitVec 16) : initOf (initWord v) = some v := by
   have hlen : (initWord v).length = 16 := by simp [initWord]
   have hall : (initWord v).all (fun c => c == '0' || c == '1') = true :=
