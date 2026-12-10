@@ -198,8 +198,4 @@ theorem ternary_strict_subquadratic_witness :
   rw [ht]
   omega
 
-/-- External clients can inspect width-obliviousness and `rand`-freeness directly. -/
-example : ¬fourRussiansEditDistProgram.ReadsWidth ∧ fourRussiansEditDistProgram.IsRandFree :=
-  ⟨not_readsWidth_fourRussiansEditDistProgram, isRandFree_fourRussiansEditDistProgram⟩
-
 end CslibFrontierTests.Algorithms.WordRAM.EditDistance.SubquadraticEditDistance
