@@ -976,6 +976,7 @@ public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 public import CslibFrontier.Computability.Communication.Lifting.RatioWitness
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Point
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small
 public import CslibFrontier.Computability.MCSP.XorLocality
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
 public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbitJoin
