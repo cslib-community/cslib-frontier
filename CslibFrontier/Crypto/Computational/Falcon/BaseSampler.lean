@@ -156,18 +156,6 @@ theorem baseSamplerReverseCumulativeThreshold_lt_twoPow (i : Fin 18) :
 /-- The number of random bits consumed by the denotational Algorithm 12 sampler. -/
 @[expose] def baseSamplerRandomBits : ℕ := 72
 
-/-- The number of threshold comparisons in Algorithm 12's fixed full-table scan. -/
-@[expose] def baseSamplerThresholdComparisons : ℕ := 18
-
-/-- The number of conditional increments in Algorithm 12's fixed full-table scan. -/
-@[expose] def baseSamplerConditionalIncrements : ℕ := 18
-
-/-- The unframed threshold payload: 18 entries of 72 bits each. -/
-@[expose] def baseSamplerThresholdPayloadBits : ℕ := 18 * 72
-
-/-- The unframed threshold payload has 1296 bits. -/
-@[simp] theorem baseSampler_thresholdPayloadBits_eq : baseSamplerThresholdPayloadBits = 1296 := rfl
-
 /-- The number of RCDT thresholds strictly greater than `u`.
 
 This is the full fixed scan in Algorithm 12, lines 3--4. -/

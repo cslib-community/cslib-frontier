@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.Falcon.BaseSampler
+import CslibFrontier.Crypto.Computational.Falcon.BaseSampler
 
 /-!
 # Tests for Falcon v1.2 BaseSampler
@@ -17,13 +17,12 @@ evaluations, and the fixed source-level component counts of Algorithm 12's rever
 table. They do not claim the later `SamplerZ` rejection law or Falcon's Rényi discrepancy bound.
 -/
 
+-- This module checks the exported Falcon API and exports no test fixtures.
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.FalconBaseSampler
 
 open Cslib Cslib.Crypto.Falcon
-
-public section
 
 /-- Zero lies below every positive RCDT entry. -/
 example : baseSamplerFromWord 0 = (18 : BaseSamplerOutput) := by decide
@@ -59,13 +58,5 @@ example : ProbComp.eval baseSampler (0 : BaseSamplerOutput) =
 /-- The rarest output (`z = 18`) lies in the sampler's support. -/
 example : (18 : BaseSamplerOutput) ∈ (ProbComp.eval baseSampler).support := by
   simp
-
-/-- The source-level scan has fixed component counts and a 1296-bit threshold payload. -/
-example : baseSamplerRandomBits = 72 ∧
-    baseSamplerThresholdComparisons = 18 ∧
-    baseSamplerConditionalIncrements = 18 ∧
-    baseSamplerThresholdPayloadBits = 1296 := by decide
-
-end
 
 end CslibFrontierTests.Crypto.FalconBaseSampler
