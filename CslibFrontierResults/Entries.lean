@@ -357,7 +357,6 @@ import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 import CslibFrontier.Crypto.Protocols.PIR.Block
 import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
-import CslibFrontier.Crypto.Protocols.PIR.Indexed
 import CslibFrontier.Crypto.Protocols.PIR.Interactive
 import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
@@ -6010,10 +6009,10 @@ register_result "cgks-pir-coalition-lower-bound" where
         version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.Scheme.exists_injective_answers_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_communication_of_card_le,
     Cslib.Crypto.Protocols.PIR.HasTPrivateScheme.card_le_of_le
   ]
   scope := "One-round information-theoretic PIR over arbitrary payload types β (defaulting to \
@@ -6072,16 +6071,16 @@ register_result "cgks-pir-block-retrieval" where
       locator := "Section 4 (pp. 11–13 of the April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.Scheme.card_mul_le_communication,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication_of_card_le,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.card_mul_le_communication,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_one_iff,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.toBlock,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.toBlock,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.toBlock,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_le,
     Cslib.Crypto.Protocols.PIR.communication_toBlock_of_card_answer,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.mapAnswerHom,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsCorrect.sumChunks,
-    Cslib.Crypto.Protocols.PIR.Scheme.IsTPrivate.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.mapAnswerHom,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsCorrect.sumChunks,
+    Cslib.Crypto.Protocols.PIR.IndexedScheme.IsTPrivate.sumChunks,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasTPrivateBlockScheme_of_xorReconstruct,
     Cslib.Crypto.Protocols.PIR.hasBlockScheme_two_of_le,
@@ -6092,9 +6091,10 @@ register_result "cgks-pir-block-retrieval" where
     blocks with fixed-length binary encoding communication |S| * (⌈log₂ |Q|⌉ + ⌈log₂ |A|⌉) \
     (machine runtime in CGKS §2.4 is not modeled). Single-server (and full-coalition |S| ≤ t) \
     block retrieval requires at least n * ℓ bits (attained at k = 1 by PIR.download). \
-    Proposition 4 (Scheme.toBlock) lifts any scheme by repeating answers across block \
-    coordinates; Proposition 5 (Scheme.sumChunks) and its AddCommGroup homomorphism reduction \
-    (Scheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on Option ι into 1-bit \
+    Proposition 4 (IndexedScheme.toBlock) lifts any scheme by repeating answers across block \
+    coordinates; Proposition 5 (IndexedScheme.sumChunks) and its AddCommGroup homomorphism \
+    reduction (IndexedScheme.mapAnswerHom) compress m parallel XOR-reconstructed instances on \
+    Option ι into 1-bit \
     server answers, preserving t-privacy without finiteness assumptions on R or Q. Composing \
     them gives Corollary 6; specializing Proposition 4 to twoServer and cube (Fin 2) gives 4 * ℓ \
     bits with 2 servers for n ≤ ℓ (Corollary 7) and 8 * ℓ bits with 4 servers when n ≤ m² and \
@@ -6112,20 +6112,20 @@ register_result "cgks-pir-indexed-schemes" where
         April 21, 1998 journal version)" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_one_iff,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.isTPrivate_iff_tuple,
-    Cslib.Crypto.Protocols.PIR.IndexedScheme.exists_injective_answers_of_card_le,
     Cslib.Crypto.Protocols.PIR.IndexedScheme.card_le_indexedCommunication_of_card_le,
-    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le,
+    Cslib.Crypto.Protocols.PIR.HasTPrivateIndexedScheme.card_le_of_le
+  ]
+  corollaries := [
+    Cslib.Crypto.Protocols.PIR.indexedCommunication_const,
     Cslib.Crypto.Protocols.PIR.hasIndexedScheme_one_iff
   ]
   scope := "One-round PIR schemes with server-indexed query and answer alphabets Q, A : S → Type \
     and per-server fixed-length binary encoding cost ∑ s, (⌈log₂ |Q s|⌉ + ⌈log₂ |A s|⌉) \
     (execution-dependent variable-length codes within a single server and §2.4 machine runtime \
-    are not modeled). Embedding into uniform PIR.Scheme over Σ s, Q s and Σ s, A s \
-    (IndexedScheme.toSigmaScheme) transfers coalition-privacy equivalences and the full-coalition \
-    (|S| ≤ t) and single-server n-bit lower bounds without re-proving them."
+    are not modeled). PIR.IndexedScheme is the primary one-round scheme structure (with uniform \
+    PIR.Scheme as its constant-alphabet abbreviation), so the coalition-privacy equivalences and \
+    injective-answer lemma (registered in cgks-pir-coalition-lower-bound) apply directly and yield \
+    the full-coalition (|S| ≤ t) and single-server n-bit lower bounds."
 
 register_result "cgks-pir-general-covering" where
   title := "Chor–Goldreich–Kushilevitz–Sudan: unbalanced covering-code PIR (Theorem 1) and \

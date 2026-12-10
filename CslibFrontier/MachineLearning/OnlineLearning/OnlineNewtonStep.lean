@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.Filter.Extr
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
@@ -140,11 +141,8 @@ theorem IsExpConcaveOn.mono {E : Type*} [AddCommMonoid E] [Module ℝ E]
   have hr0 : 0 ≤ r := div_nonneg hα'.le hf.1.le
   have hr1 : r ≤ 1 := (div_le_one hf.1).mpr hle
   have hpow (z : E) : Real.exp (-α' * f z) = (Real.exp (-α * f z)) ^ r := by
-    rw [← Real.exp_mul]
-    congr 1
-    have hα0 := hf.1.ne'
-    dsimp only [r]
-    field_simp
+    have := hf.1
+    real_log [r]
   simp only [smul_eq_mul, hpow]
   have hconc := hf.2.2 hx hy ha hb hab
   simp only [smul_eq_mul] at hconc
@@ -185,10 +183,7 @@ theorem IsExpConcaveOn.quadratic_lower_bound {E : Type*} [NormedAddCommGroup E]
   simp only [neg_apply, smul_apply, InnerProductSpace.toDual_apply_apply, smul_eq_mul] at htan
   have hdiv : Real.exp (-(2 * β) * (f y - f x)) ≤ 1 - 2 * β * ⟪g, y - x⟫ := by
     have heq : Real.exp (-(2 * β) * (f y - f x)) =
-        Real.exp (-(2 * β) * f y) / Real.exp (-(2 * β) * f x) := by
-      rw [← Real.exp_sub]
-      congr 1
-      ring
+        Real.exp (-(2 * β) * f y) / Real.exp (-(2 * β) * f x) := by real_log
     rw [heq, div_le_iff₀ (Real.exp_pos _)]
     linarith
   have harg := Real.exp_le_exp.mp (hdiv.trans (one_sub_le_exp_neg_sub_sq_div_four hbound))
@@ -838,24 +833,9 @@ private theorem four_mul_one_add_log_le_five_mul_log {T : ℕ} (hT : 2 ≤ T) :
   have hratio : (96 / 33 : ℝ) ≤ ((T : ℝ) + 1) / (1 + (T : ℝ) / 64) := by
     rw [le_div_iff₀ h64]
     cast_linarith
-  have hexp4 : Real.exp 4 ≤ ((T : ℝ) + 1) ^ 5 / (1 + (T : ℝ) / 64) ^ 4 := by
-    calc Real.exp 4
-        = (Real.exp 1) ^ 4 := by
-          rw [← Real.exp_natCast_mul]
-          norm_num
-      _ ≤ (3 : ℝ) ^ 4 := by
-          gcongr
-          linarith [Real.exp_one_lt_d9]
-      _ ≤ 3 * (96 / 33 : ℝ) ^ 4 := by norm_num
-      _ ≤ ((T : ℝ) + 1) * (((T : ℝ) + 1) / (1 + (T : ℝ) / 64)) ^ 4 := by
-          gcongr
-          cast_linarith
-      _ = ((T : ℝ) + 1) ^ 5 / (1 + (T : ℝ) / 64) ^ 4 := by
-          rw [div_pow, ← mul_div_assoc, ← pow_succ']
-  have hlog := Real.log_le_log (Real.exp_pos 4) hexp4
-  rw [Real.log_exp, Real.log_div (pow_pos hT1 5).ne' (pow_pos h64 4).ne',
-    Real.log_pow, Real.log_pow] at hlog
-  cast_linarith
+  real_log [hratio, show Real.exp 1 ≤ 3 by linarith [Real.exp_one_lt_d9],
+    show (3 : ℝ) ≤ (T : ℝ) + 1 by cast_linarith,
+    show (3 : ℝ) ^ (4 : ℕ) ≤ 3 * (96 / 33 : ℝ) ^ (4 : ℕ) by norm_num]
 
 /-- **Logarithmic regret of Online Newton Step** [HazanAgarwalKale2007, Hazan2022]: for
 `α`-exp-concave differentiable losses on a nonempty closed convex set `K ⊆ EuclideanSpace ℝ (Fin d)`

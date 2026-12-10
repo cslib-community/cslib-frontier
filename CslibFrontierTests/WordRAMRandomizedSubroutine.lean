@@ -33,6 +33,7 @@ interface `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl`:
 namespace CslibFrontierTests.WordRAMRandomizedSubroutine
 
 open Cslib Cslib.WordRAM Cslib.DataStructure.WordRAM.Randomized
+open Cslib.DataStructure.SeedCoupled (CoupledState)
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply)
 open scoped ENNReal
 
@@ -540,7 +541,8 @@ noncomputable abbrev nondetCoinStateTransitionImpl (w base : ℕ) (hw : 1 ≤ w)
         · simp [x₂, Data.set, ← hb₁, coinSubroutineCode]
         · simp [x₂, Data.set]
   step_exec _ ν _ hseed hsupp := by
-    let μ_step : CoupledState (Fin 2) (Fin 2) 5 → PMF (CoupledState (Fin 2) (Fin 2) 5) := fun t =>
+    let μ_step : CoupledState (Fin 2) (Fin 2) (Data 5) →
+        PMF (CoupledState (Fin 2) (Fin 2) (Data 5)) := fun t =>
       (uniformOfFintype (Fin (t.data.regs 4 + 1))).map fun k =>
         ⟨t.seed, ⟨k.val % 2, Nat.mod_lt _ (by decide)⟩, t.data.set 3 k.val⟩
     refine ⟨μ_step, fun _ => 1, ?_, ?_, nofun, ?_⟩
@@ -579,7 +581,7 @@ theorem nondetCoinStateTransitionImpl_seq_amortized (w base : ℕ) (hw : 1 ≤ w
     (ops : List PUnit) {x₀ : Data 5}
     (hx₀ : x₀.Bounded w) (hfr : x₀.regs 1 = base) :
     let C := nondetCoinStateTransitionImpl w base hw
-    ∃ (ν₀ : PMF (C.Seed × Data 5)) (ν_final : PMF (CoupledState C.Seed (Fin 2) 5))
+    ∃ (ν₀ : PMF (C.Seed × Data 5)) (ν_final : PMF (CoupledState C.Seed (Fin 2) (Data 5)))
       (T_ops C_ops : ℝ≥0∞),
       ExecCodeDist w coinSubroutineCode.initFresh x₀ (ν₀.map Prod.snd) C.initTime ∧
       C.ExecSteps ops (ν₀.map fun p => ⟨p.1, 0, p.2⟩) ν_final T_ops C_ops ∧
@@ -598,14 +600,14 @@ theorem nondetCoinStateTransitionImpl_seq_amortized (w base : ℕ) (hw : 1 ≤ w
 /-- Relational caller framing across a randomized caller step over `nondetCoinSpec` via
 `frame_caller_dist` on `frameStateDist`. -/
 theorem nondetCoinStateTransitionImpl_caller_rand_frame (w base : ℕ) (hw : 1 ≤ w)
-    (ν : PMF (CoupledState (nondetCoinStateTransitionImpl w base hw).Seed (Fin 2) 6))
+    (ν : PMF (CoupledState (nondetCoinStateTransitionImpl w base hw).Seed (Fin 2) (Data 6)))
     (hseed : ∀ θ, (ν.map CoupledState.seed) θ ≤
       (nondetCoinStateTransitionImpl w base hw).seedSlack *
         (nondetCoinStateTransitionImpl w base hw).seedLaw θ)
     (hrep : ∀ t ∈ ν.support,
       (nondetCoinStateTransitionImpl w base hw).rep t.seed t.state (t.data.comap Fin.castSucc)) :
     let C := nondetCoinStateTransitionImpl w base hw
-    let μ_caller : CoupledState C.Seed (Fin 2) 6 → PMF (Data 6) := fun t =>
+    let μ_caller : CoupledState C.Seed (Fin 2) (Data 6) → PMF (Data 6) := fun t =>
       (uniformOfFintype (Fin 2)).map fun k => t.data.set 5 k.val
     (∀ θ, ((C.frameStateDist ν μ_caller).map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ) ∧
     (∀ q ∈ (C.frameStateDist ν μ_caller).support,
