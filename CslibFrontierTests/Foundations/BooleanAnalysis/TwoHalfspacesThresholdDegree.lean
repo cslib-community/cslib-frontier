@@ -18,8 +18,7 @@ Direct evaluation and non-vacuity checks for the definitions and parameter regim
 
 * direct evaluation of concrete 3-bit integer-weight halfspaces (`ltfEval && ltfEval` taking both
   `true` and `false`) together with satisfiability of the BRS / Newman weight hypothesis;
-* direct evaluation of `dyadicBlockHalfspace 2 1` taking both `true` and `false`, and
-  `twoHalfspacesFin 88 21 1` evaluating to `true` on the all-`false` input;
+* direct evaluation of `dyadicBlockHalfspace 2 1` taking both `true` and `false`;
 * explicit non-trivial regime witness at `(N = 252, W = 2 ^ 41, d = 2)` where both the lower bound
   `deg_± > 2` and the BRS upper bound `deg_± ≤ 180` lie strictly below `N = 252`.
 -/
@@ -32,7 +31,7 @@ namespace CslibFrontierTests.Foundations.BooleanAnalysis.TwoHalfspacesThresholdD
 open Cslib Cslib.BitString Cslib.Circuits.Boolean.WeightedThreshold Finset
 
 -- Concrete 3-bit two-halfspace intersection takes both `true` and `false` and satisfies the
--- integer-weight margin hypothesis of `hasRationalApprox_ltfEval` / `isPTF_and_ltfEval_min`.
+-- integer-weight margin hypothesis of `hasRationalApprox_ltfEval` / `isPTF_and_ltfEval`.
 example :
     let w1 : Fin 3 → ℤ := ![1, 2, -1]
     let w2 : Fin 3 → ℤ := ![-1, 1, 2]
@@ -40,21 +39,13 @@ example :
       ltfEval (fun i => (w2 i : ℝ)) (1 : ℤ) (fun _ => true)) = true) ∧
     ((ltfEval (fun i => (w1 i : ℝ)) (1 : ℤ) (fun _ => false) &&
       ltfEval (fun i => (w2 i : ℝ)) (1 : ℤ) (fun _ => false)) = false) ∧
-    HasRationalApprox 8 (2 / (3 : ℝ) ^ 2) (ltfEval (fun i => (w1 i : ℝ)) (1 : ℤ)) ∧
-    IsPTF 3 (fun x : Fin 3 → Bool =>
-      ltfEval (fun i => (w1 i : ℝ)) (1 : ℤ) x &&
-      ltfEval (fun i => (w2 i : ℝ)) (1 : ℤ) x) := by
+    HasRationalApprox 8 (2 / (3 : ℝ) ^ 2) (ltfEval (fun i => (w1 i : ℝ)) (1 : ℤ)) := by
   intro w1 w2
   have hm1 (x : Fin 3 → Bool) : |2 * (∑ i : Fin 3, w1 i * (x i).toNat - 1) + 1| ≤ 2 ^ 3 := by
     rw [Fin.sum_univ_three]
     simp only [w1, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two]
     cases x 0 <;> cases x 1 <;> cases x 2 <;> decide
-  have hm2 (x : Fin 3 → Bool) : |2 * (∑ i : Fin 3, w2 i * (x i).toNat - 1) + 1| ≤ 2 ^ 3 := by
-    rw [Fin.sum_univ_three]
-    simp only [w2, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two]
-    cases x 0 <;> cases x 1 <;> cases x 2 <;> decide
-  refine ⟨?_, ?_, hasRationalApprox_ltfEval w1 1 3 1 hm1,
-    by simpa [Fintype.card_fin] using isPTF_and_ltfEval_min w1 w2 1 1 3 hm1 hm2⟩
+  refine ⟨?_, ?_, hasRationalApprox_ltfEval w1 1 3 1 hm1⟩
   · simp only [ltfEval, Fin.sum_univ_three, w1, w2, Matrix.cons_val_zero, Matrix.cons_val_one,
       Matrix.cons_val_two, Bool.toNat_true, Nat.cast_one, mul_one, Int.cast_one, Int.cast_ofNat,
       Int.cast_neg]
@@ -63,13 +54,11 @@ example :
       Int.cast_one]
     norm_num
 
--- Direct evaluation: `dyadicBlockHalfspace 2 1` takes both `true` and `false`, and
--- `twoHalfspacesFin 88 21 1` takes `true` at the all-`false` input.
+-- Direct evaluation: `dyadicBlockHalfspace 2 1` takes both `true` and `false`.
 example :
     dyadicBlockHalfspace 2 1 (Sum.elim (fun _ => true) (fun _ => false)) = true ∧
-    dyadicBlockHalfspace 2 1 (Sum.elim (fun _ => false) (fun _ => true)) = false ∧
-    twoHalfspacesFin 88 21 1 (fun _ => false) = true := by
-  refine ⟨?_, ?_, ?_⟩
+    dyadicBlockHalfspace 2 1 (Sum.elim (fun _ => false) (fun _ => true)) = false := by
+  constructor
   · simp only [dyadicBlockHalfspace, ltfEval, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
       dyadicBlockWeights, Bool.toNat_true, Bool.toNat_false, Nat.cast_one, Nat.cast_zero, mul_one,
       mul_zero, Finset.sum_const_zero, add_zero, Fintype.sum_prod_type, Fin.sum_univ_two,
@@ -79,7 +68,6 @@ example :
       dyadicBlockWeights, Bool.toNat_true, Bool.toNat_false, Nat.cast_one, Nat.cast_zero, mul_one,
       mul_zero, Finset.sum_const_zero, zero_add, Int.cast_neg, Int.cast_pow, Int.cast_ofNat]
     norm_num
-  · simp [twoHalfspacesFin, ltfEval]
 
 -- Non-vacuity and strict non-triviality below `N` at `(N = 252, W = 2 ^ 41, d = 2)`:
 -- `2 < 4 * (41 + Nat.clog 2 7 + 1) = 180 < 252`.

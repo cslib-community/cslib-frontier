@@ -1022,36 +1022,26 @@ theorem abs_sum_rect_patternMatrix_le_of_pure_high_degree {n k d : ℕ} (hk : 1 
       ∑ x, ∑ y, (if x ∈ A then (1 : ℝ) else 0) * patternMatrix n k ψ x y *
           (if y ∈ B then 1 else 0) =
         ∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y := by
-    calc ∑ x, ∑ y, (if x ∈ A then (1 : ℝ) else 0) * patternMatrix n k ψ x y *
-            (if y ∈ B then 1 else 0)
-        = ∑ x, if x ∈ A then ∑ y, (if y ∈ B then patternMatrix n k ψ x y else 0) else 0 := by
-          refine Finset.sum_congr rfl fun x _ => ?_
-          by_cases hx : x ∈ A
-          · simp only [hx, ↓reduceIte, one_mul]
-            refine Finset.sum_congr rfl fun y _ => by split_ifs <;> simp
-          · simp [hx]
-      _ = ∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y := by
-          simp only [Finset.sum_ite_mem, Finset.univ_inter]
+    simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_ite_irrel, Finset.sum_const_zero]
   have hA_le : √(∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) ≤
       √((2 : ℝ) ^ (n * k)) := by
     refine Real.sqrt_le_sqrt ?_
-    have : ∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2 = (#A : ℝ) := by simp
-    rw [this]
-    have hcard : #A ≤ 2 ^ (n * k) := by
-      have h1 := card_le_univ A
-      simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h1
-      rwa [← pow_mul, mul_comm k n] at h1
+    have hsum : (∑ x : Fin n → Fin k → Bool, (if x ∈ A then (1 : ℝ) else 0) ^ 2) = (#A : ℝ) := by
+      simp
+    rw [hsum]
+    have hcard : #A ≤ 2 ^ (n * k) :=
+      (card_le_univ A).trans_eq (by simp [pow_mul'])
     exact_mod_cast hcard
   have hB_le : √(∑ y : (Fin n → Fin k) × (Fin n → Bool),
         (if y ∈ B then (1 : ℝ) else 0) ^ 2) ≤ √((2 * (k : ℝ)) ^ n) := by
     refine Real.sqrt_le_sqrt ?_
-    have : ∑ y : (Fin n → Fin k) × (Fin n → Bool),
-        (if y ∈ B then (1 : ℝ) else 0) ^ 2 = (#B : ℝ) := by simp
-    rw [this]
-    have hcard : #B ≤ (2 * k) ^ n := by
-      have h1 : #B ≤ k ^ n * 2 ^ n := by
-        simpa [Fintype.card_prod, Fintype.card_fun] using card_le_univ B
-      rwa [mul_comm, ← mul_pow] at h1
+    have hsum : (∑ y : (Fin n → Fin k) × (Fin n → Bool),
+        (if y ∈ B then (1 : ℝ) else 0) ^ 2) = (#B : ℝ) := by
+      simp
+    rw [hsum]
+    have hcard : #B ≤ (2 * k) ^ n :=
+      (card_le_univ B).trans_eq (by simp [Fintype.card_prod, mul_pow, mul_comm])
     exact_mod_cast hcard
   rw [hsum_AB] at hbil
   calc |∑ x ∈ A, ∑ y ∈ B, patternMatrix n k ψ x y|
@@ -1060,19 +1050,20 @@ theorem abs_sum_rect_patternMatrix_le_of_pure_high_degree {n k d : ℕ} (hk : 1 
           √(∑ y, (if y ∈ B then (1 : ℝ) else 0) ^ 2) := hbil
     _ ≤ (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
           ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d))) *
-          √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) := by
-        have h1 : √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * patternSpectralMax n k ψ ≤
-            √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) :=
-          mul_le_mul_of_nonneg_left hspec_max (Real.sqrt_nonneg _)
-        have h2 := mul_le_mul h1 hA_le (Real.sqrt_nonneg _) (by positivity)
-        exact mul_le_mul h2 hB_le (Real.sqrt_nonneg _) (by positivity)
-    _ = (√((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
-          √((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n)) *
-          ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by
-        rw [Real.sqrt_mul (by positivity)]
-        ring
+          √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) :=
+        mul_le_mul (mul_le_mul (mul_le_mul_of_nonneg_left hspec_max (Real.sqrt_nonneg _))
+          hA_le (Real.sqrt_nonneg _) (by positivity)) hB_le (Real.sqrt_nonneg _) (by positivity)
     _ = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) * ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by
-        rw [Real.mul_self_sqrt (by positivity)]
+        rw [Real.sqrt_mul (by positivity)]
+        calc √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n) *
+              ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) *
+              √((2 : ℝ) ^ (n * k)) * √((2 * (k : ℝ)) ^ n)
+            = (√((2 : ℝ) ^ (n * k)) * √((2 : ℝ) ^ (n * k))) *
+                (√((2 * (k : ℝ)) ^ n) * √((2 * (k : ℝ)) ^ n)) *
+                ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by ring
+          _ = ((2 : ℝ) ^ (n * k) * (2 * (k : ℝ)) ^ n) *
+                ((1 / (2 : ℝ) ^ n) / √((k : ℝ) ^ d)) := by
+                rw [Real.mul_self_sqrt (by positivity), Real.mul_self_sqrt (by positivity)]
     _ = (1 / √((k : ℝ) ^ d)) * ((2 : ℝ) ^ (n * k) * (k : ℝ) ^ n) := by
         rw [mul_pow]
         field_simp
@@ -1157,19 +1148,6 @@ theorem exists_discrepancy_patternFun_le_of_not_isPTF {N k d : ℕ} (hk : 1 ≤ 
   obtain ⟨ψ, horth, hl1, hsign⟩ := exists_signed_ptf_dual_of_not_isPTF hnot
   exact exists_discrepancy_patternFun_le_of_signed_dual hk horth hl1 hsign
 
-/-- Specializes `exists_discrepancy_patternFun_le_of_signed_dual` to `k = 4`, simplifying
-`√(4 ^ (d + 1))` to `2 ^ (d + 1)`. -/
-theorem exists_discrepancy_patternFun_four_le_of_signed_dual {n d : ℕ}
-    {f : (Fin n → Bool) → Bool} {ψ : (Fin n → Bool) → ℝ}
-    (horth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff ψ S = 0)
-    (hl1 : ∑ z, |ψ z| = 1) (hsign : ∀ z, 0 ≤ signVal (f z) * ψ z) :
-    ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
-      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1) := by
-  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_signed_dual (k := 4) (by omega)
-    horth hl1 hsign
-  rw [sqrt_four_pow] at hν
-  exact ⟨ν, hν⟩
-
 /-- Specializes `exists_discrepancy_patternFun_le_of_not_isPTF` to `k = 4`, simplifying
 `√(4 ^ (d + 1))` to `2 ^ (d + 1)`. -/
 theorem exists_discrepancy_patternFun_four_le_of_not_isPTF {n d : ℕ}
@@ -1179,48 +1157,6 @@ theorem exists_discrepancy_patternFun_four_le_of_not_isPTF {n d : ℕ}
   obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_not_isPTF (k := 4) (by omega) hnot
   rw [sqrt_four_pow] at hν
   exact ⟨ν, hν⟩
-
-/-- **`PP^{cc}` public-coin communication bound from `k = 4` discrepancy `≤ 1 / 2 ^ (d + 1)`**. -/
-theorem PublicCoin.two_mul_pow_le_of_discrepancy_patternFun_four {n d c : ℕ} {γ : ℝ}
-    {f : (Fin n → Bool) → Bool}
-    (hdisc : ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
-      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1))
-    {μ : PublicCoin (Fin n → Fin 4 → Bool) ((Fin n → Fin 4) × (Fin n → Bool)) Bool}
-    (hsol : μ.Solves (1 / 2 - γ) (fun x y b => patternFun n 4 f x y = b) Set.univ Set.univ)
-    (hc : μ.depth ≤ c) :
-    2 * γ * (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ c := by
-  obtain ⟨ν, hν⟩ := hdisc
-  have hbd := hsol.two_mul_le_two_pow_mul_discrepancy hc ν
-  have hle : 2 * γ ≤ (2 : ℝ) ^ c * (1 / (2 : ℝ) ^ (d + 1)) :=
-    hbd.trans (mul_le_mul_of_nonneg_left hν (by positivity))
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ (d + 1) := by positivity
-  rwa [mul_one_div, le_div_iff₀ hpos] at hle
-
-/-- **Bounded-error (`1 / 3`) public-coin communication lower bound `≥ d` from `k = 4` discrepancy
-`≤ 1 / 2 ^ (d + 1)`**. -/
-theorem PublicCoin.ecomplexityFun_patternFun_four_ge_of_discrepancy {n d : ℕ}
-    {f : (Fin n → Bool) → Bool}
-    (hdisc : ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
-      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1)) :
-    (d : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3) (patternFun n 4 f) := by
-  rw [PublicCoin.ecomplexityFun, PublicCoin.le_ecomplexity_iff]
-  intro μ hsol
-  by_cases hfin : μ.depth = ⊤
-  · simp [hfin]
-  · obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp hfin
-    rw [← hc, Nat.cast_le]
-    have hsol' : μ.Solves (1 / 2 - 1 / 6)
-        (fun x y b => patternFun n 4 f x y = b) Set.univ Set.univ :=
-      hsol.mono (by norm_num) subset_rfl subset_rfl
-    have hbound := PublicCoin.two_mul_pow_le_of_discrepancy_patternFun_four hdisc hsol' (by rw [hc])
-    have hnat : 2 ^ (d + 1) < 2 ^ (c + 2) := by
-      have hreal : (2 : ℝ) ^ (d + 1) ≤ 3 * (2 : ℝ) ^ c := by linarith
-      have h3 : 2 ^ (d + 1) ≤ 3 * 2 ^ c := by exact_mod_cast hreal
-      calc 2 ^ (d + 1) ≤ 3 * 2 ^ c := h3
-        _ < 4 * 2 ^ c := by have : 0 < 2 ^ c := Nat.two_pow_pos c; omega
-        _ = 2 ^ (c + 2) := by rw [pow_add]; ring
-    have hlt := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp hnat
-    omega
 
 /-- **Sherstov's pattern-matrix lifting theorem (dual-polynomial form, public-coin)**
 [Sherstov, Theorem 1.1 and Section 5][Sherstov2011PatternMatrix]: if `f : (Fin n → Bool) → Bool`

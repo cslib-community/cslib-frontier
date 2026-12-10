@@ -51,7 +51,10 @@ error `1 / 2 - γ` send `c` bits with `(2 γ)² 2 ^ n ≤ 4 ^ c`
 
 * `Cslib.Communication.one_div_discrepancy_le_tilingNumber`: the arbitrary tiling bound.
 * `Cslib.Communication.Protocol.two_mul_le_two_pow_mul_discrepancy`,
-  `Cslib.Communication.PublicCoin.two_mul_le_two_pow_mul_discrepancy`: the discrepancy bound.
+  `Cslib.Communication.PublicCoin.two_mul_le_two_pow_mul_discrepancy`,
+  `Cslib.Communication.PublicCoin.two_mul_pow_le_of_discrepancy_le_inv_two_pow`,
+  `Cslib.Communication.PublicCoin.le_ecomplexityFun_of_discrepancy_le_inv_two_pow`: the discrepancy
+  bound and its `2 ^ (-(d + 1))` specialization for `PP^{cc}` and bounded-error protocols.
 * `Cslib.Communication.discrepancy_dotProduct_sq_mul_two_pow_le`: the discrepancy of the inner
   product.
 * `Cslib.Communication.PublicCoin.le_two_mul_ecomplexityFun_dotProduct_add_three`,
@@ -240,6 +243,44 @@ theorem two_mul_le_two_pow_mul_discrepancy [Finite X] [Finite Y] {γ : ℝ} {c :
     2 * γ ≤ 2 ^ c * discrepancy ν f :=
   let ⟨_, hμ, hc⟩ := ecomplexity_le_iff.mp h
   hμ.two_mul_le_two_pow_mul_discrepancy hc ν
+
+/-- **`PP^{cc}` public-coin communication bound from discrepancy `≤ 1 / 2 ^ (d + 1)`**: if `f`
+has discrepancy at most `1 / 2 ^ (d + 1)` under some distribution, then every public-coin protocol
+of depth at most `c` computing `f` with error at most `1 / 2 - γ` satisfies
+`2 * γ * 2 ^ (d + 1) ≤ 2 ^ c`. -/
+theorem two_mul_pow_le_of_discrepancy_le_inv_two_pow [Finite X] [Finite Y] {d c : ℕ} {γ : ℝ}
+    {f : X → Y → Bool} (hdisc : ∃ ν : PMF (X × Y), discrepancy ν f ≤ 1 / (2 : ℝ) ^ (d + 1))
+    {μ : PublicCoin X Y Bool}
+    (hsol : μ.Solves (1 / 2 - γ) (fun x y b => f x y = b) Set.univ Set.univ)
+    (hc : μ.depth ≤ c) :
+    2 * γ * (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ c := by
+  obtain ⟨ν, hν⟩ := hdisc
+  have hle : 2 * γ ≤ (2 : ℝ) ^ c * (1 / (2 : ℝ) ^ (d + 1)) :=
+    (hsol.two_mul_le_two_pow_mul_discrepancy hc ν).trans
+      (mul_le_mul_of_nonneg_left hν (by positivity))
+  rwa [mul_one_div, le_div_iff₀ (by positivity)] at hle
+
+/-- **Bounded-error (`1 / 3`) public-coin communication lower bound `≥ d` from discrepancy
+`≤ 1 / 2 ^ (d + 1)`**. -/
+theorem le_ecomplexityFun_of_discrepancy_le_inv_two_pow [Finite X] [Finite Y] {d : ℕ}
+    {f : X → Y → Bool} (hdisc : ∃ ν : PMF (X × Y), discrepancy ν f ≤ 1 / (2 : ℝ) ^ (d + 1)) :
+    (d : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3) f := by
+  rw [PublicCoin.ecomplexityFun, PublicCoin.le_ecomplexity_iff]
+  intro μ hsol
+  by_cases hfin : μ.depth = ⊤
+  · simp [hfin]
+  · obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp hfin
+    rw [← hc, Nat.cast_le]
+    have hbound := two_mul_pow_le_of_discrepancy_le_inv_two_pow hdisc
+      (hsol.mono (ε' := 1 / 2 - 1 / 6) (by norm_num) subset_rfl subset_rfl) (by rw [hc])
+    have h3 : 2 ^ (d + 1) ≤ 3 * 2 ^ c := by
+      exact_mod_cast (show (2 : ℝ) ^ (d + 1) ≤ 3 * (2 : ℝ) ^ c by linarith)
+    have hnat : 2 ^ (d + 1) < 2 ^ (c + 2) :=
+      calc 2 ^ (d + 1) ≤ 3 * 2 ^ c := h3
+        _ < 4 * 2 ^ c := by have := Nat.two_pow_pos c; omega
+        _ = 2 ^ (c + 2) := by rw [pow_add]; ring
+    have hlt := (Nat.pow_lt_pow_iff_right one_lt_two).mp hnat
+    omega
 
 end PublicCoin
 
