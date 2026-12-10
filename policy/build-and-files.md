@@ -116,8 +116,9 @@ global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferr
 modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
-`CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
+`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. Only permanent regression tests
+and genuinely standalone boundary suites go in `CslibFrontierTests/`; the test library is built
+from a Lake glob, so there is no aggregator to update.
 Newly added test files under `CslibFrontierTests/` must use
 `module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
 metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
@@ -126,6 +127,27 @@ Any test that reads a committed file with `include_str` records the committed fi
 hash in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`), rather than adding
 library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test
 module's cache trace), so regenerating a fixture updates and rebuilds the test module.
+
+### What belongs in CslibFrontierTests
+
+Keep `CslibFrontierTests/` for tests that add independent value beyond library compilation:
+
+- **Permanent regression tests (keep in `CslibFrontierTests/`):**
+  - *Metaprogramming and automation:* tactics, macros, elaborators, custom commands
+    (`enc_structure`/`dec_structure`), and linters (`#guard_msgs`).
+  - *Executable semantics and bit-level stability:* concrete `decide` evaluations of executable
+    models (machines, circuits, netlists/KiCad), encoding-layout preservation equalities ("encoded
+    words unchanged"), and [`CslibFrontierTests/Axioms.lean`](../CslibFrontierTests/Axioms.lean).
+- **Boundary and non-vacuity witnesses (not one file per PR):** Do not create a new per-module
+  `CslibFrontierTests/<Module>.lean` for ordinary mathematics or CS formalizations. Discharge
+  non-vacuity through downstream library theorems or constructions, an inline `private` `example`
+  or `instance` in the defining library module, or—when a standalone test is genuinely needed for
+  a leaf definition's subtle boundary—an entry in an existing subsystem test file.
+- **Retiring subsumed witnesses:** Once downstream library theorems (such as constructions/upper
+  bounds, separations/lower bounds, or real library clients) establish non-vacuity and intended
+  meaning, witness-only examples may be deleted while retaining tactic/macro tests, bit-level
+  encoding checks, and executable `decide` evaluations.
+- **Never add:** `#check`-only tests, bare `rfl` restatements, or 1-to-1 theorem-mirror test files.
 
 ## File rules
 

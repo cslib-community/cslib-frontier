@@ -17,12 +17,17 @@ where it fails) is for the author and reviewers to judge; reviewers may ask for 
 definition could be vacuous or trivially satisfied. When a new problem set, game, predicate,
 construction or transcribed algorithm has subtle model boundaries—such as self-loops or parallel
 edges in a multigraph model, an asymmetric matrix where transpose conventions differ, or repeated
-and malformed oracle queries—include a concrete checked witness in the tests exercising that
-boundary so an off-by-one guard, transposed convention or unintended restriction fails elaboration.
+and malformed oracle queries—include a concrete checked witness exercising that boundary (as a
+library instance or theorem, an inline `private` example in the defining module, or an entry in an
+existing subsystem test file—not a new 1-to-1 per-module test file; see
+[What belongs in CslibFrontierTests](build-and-files.md#what-belongs-in-cslibfrontiertests)) so an
+off-by-one guard, transposed convention or unintended restriction fails elaboration.
 Likewise, for a new or changed admitted class bounding runtime, space or input length, include a
 checked witness showing it admits a non-trivial program or adversary appropriate to the declared
-model across parameters (not only a zero- or constant-time dummy), in a test only if the library
-has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
+model across parameters (not only a zero- or constant-time dummy), using an inline `private`
+example or existing subsystem test only if the library has none (#11067); once downstream library
+constructions, separations, or clients discharge non-vacuity, standalone witness-only examples may be
+retired. When the class's intended model includes input-reading behavior (unlike e.g. an
 empty-input query-only class), make that witness read its input across parameters. For a soundness,
 knowledge or security game parameterized by a statement, commitment or cheating predicate, check
 that the underlying relation admits both valid and invalid instances (so the cheating event is
