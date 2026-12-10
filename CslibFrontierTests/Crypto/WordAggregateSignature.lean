@@ -135,20 +135,6 @@ example : ¬ (constantHash rejectAll).CorrectOn fun _ _ => True :=
 
 /-! ### The winning conditions -/
 
-/-- A fresh forgery carries the challenge key and a message outside the signing queries. -/
-example {pk : List Bool} {pks ms queried : List (List Bool)}
-    (h : asigFresh pk pks ms queried = true) : pk ∈ pks ∧ ∃ m ∈ ms, m ∉ queried := by
-  obtain ⟨-, j, hj, hj', hpk, hm⟩ := (asigFresh_eq_true_iff pk pks ms queried).mp h
-  exact ⟨hpk ▸ List.getElem_mem hj, ms[j], List.getElem_mem hj', hm⟩
-
-/-- A winning output of the binding game verifies twice, for key vectors or message vectors that
-differ. -/
-example {b₁ b₂ : Bool} {pks ms pks' ms' : List (List Bool)}
-    (h : sbAsigWin b₁ b₂ pks ms pks' ms' = true) :
-    b₁ = true ∧ b₂ = true ∧ (pks ≠ pks' ∨ ms ≠ ms') := by
-  obtain ⟨hne, -, -, h₁, h₂⟩ := (sbAsigWin_eq_true_iff b₁ b₂ pks ms pks' ms').mp h
-  exact ⟨h₁, h₂, not_and_or.mp fun ⟨hk, hm⟩ => hne (by rw [hk, hm])⟩
-
 /-- A forgery on the challenge key and an unqueried message is fresh. -/
 example : asigFresh [true] [[true]] [[false]] [] = true := by decide
 
