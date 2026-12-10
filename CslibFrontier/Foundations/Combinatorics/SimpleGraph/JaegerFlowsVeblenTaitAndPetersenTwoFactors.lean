@@ -4164,27 +4164,19 @@ private theorem petersen_isMultiKEdgeConn_three : IsMultiKEdgeConn petersenSnark
     rw [← hSc_cut]
     exact petersen_cut_ge_three_of_le_five Sc (by omega) (by omega)
 
-private theorem petersen_spoke_ends : ∀ k : Fin 5,
-    petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = ⟨k.val, by omega⟩ ∧
-    petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = ⟨k.val + 5, by omega⟩ := by decide
+private theorem petersen_spoke_inc : ∀ (ring : Fin 2) (k a : Fin 5),
+    (petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = ⟨a.val + 5 * ring.val, by omega⟩ ∨
+      petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = ⟨a.val + 5 * ring.val, by omega⟩) ↔
+    k = a := by decide
 
-private theorem petersen_outer_adj_check : ∀ (a : Fin 5) (e' : Fin 15),
+private theorem petersen_ring_adj : ∀ (ring : Fin 2) (a : Fin 5) (e' : Fin 15),
     e' ≠ ⟨a.val + 5, by omega⟩ →
-    (petersenSnarkMulti.tail e' = ⟨a.val, by omega⟩ ∨
-      petersenSnarkMulti.head e' = ⟨a.val, by omega⟩) →
+    (petersenSnarkMulti.tail e' = ⟨a.val + 5 * ring.val, by omega⟩ ∨
+      petersenSnarkMulti.head e' = ⟨a.val + 5 * ring.val, by omega⟩) →
     ∃ k : Fin 5, k ≠ a ∧
-      ((a.val + 1) % 5 = k.val ∨ (k.val + 1) % 5 = a.val) ∧
-      (petersenSnarkMulti.tail e' = ⟨k.val, by omega⟩ ∨
-        petersenSnarkMulti.head e' = ⟨k.val, by omega⟩) := by decide
-
-private theorem petersen_inner_adj_check : ∀ (a : Fin 5) (e' : Fin 15),
-    e' ≠ ⟨a.val + 5, by omega⟩ →
-    (petersenSnarkMulti.tail e' = ⟨a.val + 5, by omega⟩ ∨
-      petersenSnarkMulti.head e' = ⟨a.val + 5, by omega⟩) →
-    ∃ k : Fin 5, k ≠ a ∧
-      ((a.val + 2) % 5 = k.val ∨ (k.val + 2) % 5 = a.val) ∧
-      (petersenSnarkMulti.tail e' = ⟨k.val + 5, by omega⟩ ∨
-        petersenSnarkMulti.head e' = ⟨k.val + 5, by omega⟩) := by decide
+      ((a.val + (ring.val + 1)) % 5 = k.val ∨ (k.val + (ring.val + 1)) % 5 = a.val) ∧
+      (petersenSnarkMulti.tail e' = ⟨k.val + 5 * ring.val, by omega⟩ ∨
+        petersenSnarkMulti.head e' = ⟨k.val + 5 * ring.val, by omega⟩) := by decide
 
 private theorem petersen_not_three_flow : ¬ HasNowhereZeroIntFlow petersenSnarkMulti 3 := by
   rintro ⟨φ, hK, hbd⟩
@@ -4209,9 +4201,8 @@ private theorem petersen_not_three_flow : ¬ HasNowhereZeroIntFlow petersenSnark
     have hKv := congrArg (Int.castRingHom (ZMod 3)) (hK' v)
     simp only [map_sum, Int.coe_castRingHom, hmod3, Finset.sum_const, nsmul_eq_mul, mul_one] at hKv
     have hd : (Finset.univ.filter fun e => G'.tail e = v).card +
-        (Finset.univ.filter fun e => G'.head e = v).card = 3 := by
-      have hfl := subDeg_flipEdgeOrient petersenSnarkMulti R Finset.univ v
-      exact hfl.trans (petersen_deg_three v)
+        (Finset.univ.filter fun e => G'.head e = v).card = 3 :=
+      (subDeg_flipEdgeOrient petersenSnarkMulti R Finset.univ v).trans (petersen_deg_three v)
     have hEq_mod : (Finset.univ.filter fun e => G'.tail e = v).card % 3 =
         (Finset.univ.filter fun e => G'.head e = v).card % 3 := by
       rw [← ZMod.val_natCast (n := 3), ← ZMod.val_natCast (n := 3), hKv]
@@ -4228,19 +4219,9 @@ private theorem petersen_not_three_flow : ¬ HasNowhereZeroIntFlow petersenSnark
         Finset.card_pos.mpr ⟨e, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩⟩
       rcases hsrc_or_sink (G'.head e) with ⟨_, h0⟩ | ⟨h0, _⟩ <;> [omega; exact fun h => by omega]
     by_cases he : e ∈ R
-    · have ht : G'.tail e = petersenSnarkMulti.head e := by
-        simp only [G', flipEdgeOrient, he, ↓reduceIte]
-      have hh : G'.head e = petersenSnarkMulti.tail e := by
-        simp only [G', flipEdgeOrient, he, ↓reduceIte]
-      rw [ht] at hgt
-      rw [hh] at hnh
+    · simp only [G', flipEdgeOrient, he, ↓reduceIte] at hgt hnh
       exact ⟨fun h => absurd h hnh, fun h => absurd hgt h⟩
-    · have ht : G'.tail e = petersenSnarkMulti.tail e := by
-        simp only [G', flipEdgeOrient, he, ↓reduceIte]
-      have hh : G'.head e = petersenSnarkMulti.head e := by
-        simp only [G', flipEdgeOrient, he, ↓reduceIte]
-      rw [ht] at hgt
-      rw [hh] at hnh
+    · simp only [G', flipEdgeOrient, he, ↓reduceIte] at hgt hnh
       exact ⟨fun _ => hnh, fun _ => hgt⟩
   have h01 : Q 0 ↔ ¬ Q 1 := hP 0
   have h12 : Q 1 ↔ ¬ Q 2 := hP 1
@@ -4268,16 +4249,10 @@ private theorem petersen_not_three_edge_colorable :
   rw [hL, hR, Finset.sum_empty] at hcut
   let s : Fin 5 → Fin 3 := fun i => col ⟨i.val + 5, by omega⟩
   have hsum5 : (∑ i : Fin 5, colorToV4 (s i)) = (0, 0) := by
-    rw [Prod.mk_zero_zero, ← hcut]
-    refine Finset.sum_bij (fun (i : Fin 5) _ => (⟨i.val + 5, by omega⟩ : Fin 15))
-      (fun i _ => by fin_cases i <;> decide)
-      (fun a _ b _ h => Fin.ext (by have := congrArg Fin.val h; dsimp only at this; omega))
-      (fun e he => by
-        simp only [Finset.mem_insert, Finset.mem_singleton] at he
-        have he_ge : 5 ≤ e.val ∧ e.val < 10 := by
-          rcases he with rfl | rfl | rfl | rfl | rfl <;> decide
-        exact ⟨⟨e.val - 5, by omega⟩, Finset.mem_univ _, Fin.ext (by dsimp only; omega)⟩)
-      (fun _ _ => rfl)
+    rw [Fin.sum_univ_five]
+    simp only [Finset.sum_insert, Finset.mem_insert, Finset.mem_singleton, Finset.sum_singleton,
+      Fin.reduceEq, or_self, not_false_eq_true, Prod.mk_zero_zero, add_assoc, s] at hcut ⊢
+    exact hcut
   let cnt (c : Fin 3) : ℕ := (Finset.univ.filter fun k : Fin 5 => s k = c).card
   have hcnt_sum : cnt 0 + cnt 1 + cnt 2 = 5 := by
     have h := Finset.sum_card_fiberwise_eq_card_filter (Finset.univ : Finset (Fin 5))
@@ -4312,82 +4287,42 @@ private theorem petersen_not_three_edge_colorable :
     change cnt c + (Finset.univ.filter fun k : Fin 5 => s k ≠ c).card = 5 at h
     omega
   rcases Finset.card_eq_two.mp hrem_card with ⟨i, j, hij, hrem_eq⟩
-  have hspoke_iff : ∀ k : Fin 5, s k ≠ c ↔ k = i ∨ k = j := by
-    intro k
+  have hspoke_iff : ∀ k : Fin 5, s k ≠ c ↔ k = i ∨ k = j := fun k => by
     have hmem : k ∈ (Finset.univ.filter fun k : Fin 5 => s k ≠ c) ↔
         k ∈ ({i, j} : Finset (Fin 5)) := by rw [hrem_eq]
     simpa only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
       Finset.mem_singleton] using hmem
-  have hex_color : ∀ v : Fin 10, ∃ e : Fin 15,
-      (petersenSnarkMulti.tail e = v ∨ petersenSnarkMulti.head e = v) ∧ col e = c := by
+  let inc (v : Fin 10) (e : Fin 15) : Prop :=
+    petersenSnarkMulti.tail e = v ∨ petersenSnarkMulti.head e = v
+  have hinc_card : ∀ v : Fin 10, (Finset.univ.filter (inc v)).card = 3 := by decide
+  have hex_color : ∀ v : Fin 10, ∃ e : Fin 15, inc v e ∧ col e = c := by
     intro v
-    let inc := Finset.univ.filter fun e : Fin 15 =>
-      petersenSnarkMulti.tail e = v ∨ petersenSnarkMulti.head e = v
-    have hcard : inc.card = 3 := by
-      have hdisj : Disjoint (Finset.univ.filter fun e => petersenSnarkMulti.tail e = v)
-          (Finset.univ.filter fun e => petersenSnarkMulti.head e = v) :=
-        Finset.disjoint_left.mpr fun e h1 h2 =>
-          petersen_loopless e ((Finset.mem_filter.mp h1).2.trans (Finset.mem_filter.mp h2).2.symm)
-      have hunion : inc = (Finset.univ.filter fun e => petersenSnarkMulti.tail e = v) ∪
-          (Finset.univ.filter fun e => petersenSnarkMulti.head e = v) := by
-        ext e
-        simp only [inc, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [hunion, Finset.card_union_of_disjoint hdisj]
-      exact petersen_deg_three v
-    have hinj : Set.InjOn col (inc : Set (Fin 15)) := fun e₁ h1 e₂ h2 hEq => by
-      by_contra hne
-      exact hcol e₁ e₂ hne (multiEdge_share_vertex (Finset.mem_filter.mp h1).2
-        (Finset.mem_filter.mp h2).2) hEq
-    have himg : inc.image col = Finset.univ :=
-      Finset.eq_univ_of_card _ (by rw [Finset.card_image_of_injOn hinj, hcard, Fintype.card_fin])
+    have hinj : Set.InjOn col ((Finset.univ.filter (inc v)) : Set (Fin 15)) :=
+      fun e₁ h1 e₂ h2 hEq => by_contra fun hne =>
+        hcol e₁ e₂ hne (multiEdge_share_vertex (Finset.mem_filter.mp h1).2
+          (Finset.mem_filter.mp h2).2) hEq
+    have himg : (Finset.univ.filter (inc v)).image col = Finset.univ :=
+      Finset.eq_univ_of_card _
+        (by rw [Finset.card_image_of_injOn hinj, hinc_card v, Fintype.card_fin])
     rcases Finset.mem_image.mp (himg.symm ▸ Finset.mem_univ c) with ⟨e, he, hce⟩
     exact ⟨e, (Finset.mem_filter.mp he).2, hce⟩
-  have hring_adj : ∀ (vert : Fin 5 → Fin 10) (step : ℕ),
-      (∀ k : Fin 5, petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = vert k ∨
-        petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = vert k) →
-      (∀ k a : Fin 5,
-        (petersenSnarkMulti.tail ⟨k.val + 5, by omega⟩ = vert a ∨
-          petersenSnarkMulti.head ⟨k.val + 5, by omega⟩ = vert a) → k = a) →
-      (∀ (a : Fin 5) (e' : Fin 15), e' ≠ ⟨a.val + 5, by omega⟩ →
-        (petersenSnarkMulti.tail e' = vert a ∨ petersenSnarkMulti.head e' = vert a) →
-        ∃ k : Fin 5, k ≠ a ∧
-          ((a.val + step) % 5 = k.val ∨ (k.val + step) % 5 = a.val) ∧
-          (petersenSnarkMulti.tail e' = vert k ∨ petersenSnarkMulti.head e' = vert k)) →
-      (i.val + step) % 5 = j.val ∨ (j.val + step) % 5 = i.val := by
-    intro vert step hsp_inc hsp_uniq hchk
-    rcases hex_color (vert i) with ⟨e, he_inc, he_col⟩
-    have he_ne_spoke : e ≠ ⟨i.val + 5, by omega⟩ := fun h => by
-      apply (hspoke_iff i).mpr (Or.inl rfl)
-      dsimp only [s]
-      rw [← h]
-      exact he_col
-    rcases hchk i e he_ne_spoke he_inc with ⟨k, hki, hadj, hk_inc⟩
+  have hring : ∀ ring : Fin 2,
+      (i.val + (ring.val + 1)) % 5 = j.val ∨ (j.val + (ring.val + 1)) % 5 = i.val := by
+    intro ring
+    rcases hex_color ⟨i.val + 5 * ring.val, by omega⟩ with ⟨e, he_inc, he_col⟩
+    have he_ne : e ≠ ⟨i.val + 5, by omega⟩ := fun h =>
+      (hspoke_iff i).mpr (Or.inl rfl) (by dsimp only [s]; rwa [← h])
+    rcases petersen_ring_adj ring i e he_ne he_inc with ⟨k, hki, hadj, hk_inc⟩
     have hsk_ne : s k ≠ c := fun hsk =>
-      hcol e ⟨k.val + 5, by omega⟩ (fun h => hki (hsp_uniq k i (h ▸ he_inc)))
-        (multiEdge_share_vertex hk_inc (hsp_inc k)) (he_col.trans hsk.symm)
+      hcol e ⟨k.val + 5, by omega⟩
+        (fun h => hki ((petersen_spoke_inc ring k i).mp (h ▸ he_inc)))
+        (multiEdge_share_vertex hk_inc ((petersen_spoke_inc ring k k).mpr rfl))
+        (he_col.trans hsk.symm)
     have hkj : k = j := ((hspoke_iff k).mp hsk_ne).resolve_left hki
     rwa [← hkj]
-  have houter_adj : (i.val + 1) % 5 = j.val ∨ (j.val + 1) % 5 = i.val :=
-    hring_adj (fun k => ⟨k.val, by omega⟩) 1
-      (fun k => Or.inl (petersen_spoke_ends k).1)
-      (fun k a h => by
-        rw [(petersen_spoke_ends k).1, (petersen_spoke_ends k).2] at h
-        rcases h with h1 | h2
-        · exact Fin.ext (by have := congrArg Fin.val h1; exact this)
-        · have := congrArg Fin.val h2; dsimp only at this; omega)
-      petersen_outer_adj_check
-  have hinner_adj : (i.val + 2) % 5 = j.val ∨ (j.val + 2) % 5 = i.val :=
-    hring_adj (fun k => ⟨k.val + 5, by omega⟩) 2
-      (fun k => Or.inr (petersen_spoke_ends k).2)
-      (fun k a h => by
-        rw [(petersen_spoke_ends k).1, (petersen_spoke_ends k).2] at h
-        rcases h with h1 | h2
-        · have := congrArg Fin.val h1; dsimp only at this; omega
-        · exact Fin.ext (by have := congrArg Fin.val h2; dsimp only at this; omega))
-      petersen_inner_adj_check
   exact (by decide : ∀ a b : Fin 5,
     ((a.val + 1) % 5 = b.val ∨ (b.val + 1) % 5 = a.val) →
-    ((a.val + 2) % 5 = b.val ∨ (b.val + 2) % 5 = a.val) → False) i j houter_adj hinner_adj
+    ((a.val + 2) % 5 = b.val ∨ (b.val + 2) % 5 = a.val) → False) i j (hring 0) (hring 1)
 
 /-- J. Petersen's snark (1898): loopless, cubic, `3`-edge-connected, bridgeless, admits no
 nowhere-zero `2`-, `3`-, or `4`-flow (and no `3`-edge-coloring), and admits an explicit `5`-flow. -/
