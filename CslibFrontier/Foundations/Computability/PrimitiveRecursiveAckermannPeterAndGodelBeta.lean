@@ -324,14 +324,6 @@ theorem ack_add_le (m n c : ℕ) : ack m (n + c) ≤ ack (m + c) n := by
     rw [show n + (c + 1) = (n + 1) + c by omega, show m + (c + 1) = (m + c) + 1 by omega]
     exact (ih m (n + 1)).trans (ack_succ_right_le_ack_succ_left (m + c) n)
 
-private theorem ack_iterate_strictMono (m r : ℕ) : StrictMono (ack m)^[r] := by
-  induction r with
-  | zero => exact strictMono_id
-  | succ r ih =>
-    intro a b hab
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-    exact ack_strictMono_right m (ih hab)
-
 private theorem ack_iterate_le_of_le_steps {m r₁ r₂ : ℕ} (hr : r₁ ≤ r₂) (n : ℕ) :
     (ack m)^[r₁] n ≤ (ack m)^[r₂] n := by
   induction hr with
@@ -444,7 +436,7 @@ theorem evalAckRowComp_le_iterate {m k : ℕ} (c : AckRowComp m k) :
     calc evalAckRowComp (.comp f gs) x
         ≤ (ack m)^[rf] (Finset.univ.sup fun i => evalAckRowComp (gs i) x) := hrf _
       _ ≤ (ack m)^[rf] ((ack m)^[rg] (Finset.univ.sup x)) :=
-          (ack_iterate_strictMono m rf).monotone hmax
+          ((ack_strictMono_right m).iterate rf).monotone hmax
       _ = (ack m)^[rf + rg] (Finset.univ.sup x) :=
           (Function.iterate_add_apply (ack m) rf rg _).symm
 
@@ -476,7 +468,7 @@ theorem evalAckRowComp_eventually_lt_ack_succ {m : ℕ} (hm : 1 ≤ m) (c : AckR
     omega
   calc evalAckRowComp c (fun _ => n)
       ≤ (ack m)^[r] n := hstep1
-    _ < (ack m)^[r] ((ack m)^[t] 1) := ack_iterate_strictMono m r hnt
+    _ < (ack m)^[r] ((ack m)^[t] 1) := (ack_strictMono_right m).iterate r hnt
     _ = (ack m)^[n + 1] 1 := by rw [← Function.iterate_add_apply, show r + t = n + 1 by omega]
     _ = ack (m + 1) n := (ack_succ_eq_iterate m n).symm
 
