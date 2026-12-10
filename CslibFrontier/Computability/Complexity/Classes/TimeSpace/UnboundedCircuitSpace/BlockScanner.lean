@@ -10,12 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.TreeReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.EncLen
@@ -165,30 +168,16 @@ private theorem QMRuns.loop2 {σ : Type*} {M : QueryMachine σ} {w : List Bool}
 private def bitsFold (acc pow2 : ℕ) (bits : List Bool) : ℕ × ℕ :=
   bits.foldl (fun p b => (if b then p.1 + p.2 else p.1, 2 * p.2)) (acc, pow2)
 
-/-- Value of a little-endian bit list. -/
-private def bitsVal (bits : List Bool) : ℕ :=
-  bits.foldr Nat.bit 0
-
-private theorem bitsVal_bits (v : ℕ) : bitsVal v.bits = v := by
-  induction v using Nat.binaryRec with
-  | zero => rfl
-  | bit b n ih =>
-    by_cases h : b = false ∧ n = 0
-    · rcases h with ⟨rfl, rfl⟩; rfl
-    · rw [Nat.bits_append_bit n b (fun hn => by cases b <;> simp_all)]
-      simp only [bitsVal, List.foldr_cons]
-      exact congrArg (Nat.bit b) ih
-
-private theorem bitsVal_take_le (bits : List Bool) (k : ℕ) :
-    bitsVal (bits.take k) ≤ bitsVal bits := by
+private theorem ofBits_take_le (bits : List Bool) (k : ℕ) :
+    ofBits (bits.take k) ≤ ofBits bits := by
   induction bits generalizing k with
-  | nil => simp [bitsVal]
+  | nil => simp [ofBits]
   | cons b rest ih =>
     cases k with
-    | zero => simp [bitsVal]
+    | zero => simp [ofBits]
     | succ k =>
       have h := ih k
-      simp only [List.take_succ_cons, bitsVal, List.foldr_cons] at h ⊢
+      simp only [List.take_succ_cons, ofBits, List.foldr_cons] at h ⊢
       cases b <;> simp only [Nat.bit_true, Nat.bit_false] <;> omega
 
 private theorem bitsFold_append (acc pow2 : ℕ) (l₁ l₂ : List Bool) :
@@ -196,28 +185,28 @@ private theorem bitsFold_append (acc pow2 : ℕ) (l₁ l₂ : List Bool) :
       bitsFold (bitsFold acc pow2 l₁).1 (bitsFold acc pow2 l₁).2 l₂ := by
   simp [bitsFold, List.foldl_append]
 
-private theorem bitsFold_eq_bitsVal (bits : List Bool) (acc pow2 : ℕ) :
-    bitsFold acc pow2 bits = (acc + pow2 * bitsVal bits, pow2 * 2 ^ bits.length) := by
+private theorem bitsFold_eq_ofBits (bits : List Bool) (acc pow2 : ℕ) :
+    bitsFold acc pow2 bits = (acc + pow2 * ofBits bits, pow2 * 2 ^ bits.length) := by
   induction bits generalizing acc pow2 with
-  | nil => simp [bitsFold, bitsVal]
+  | nil => simp [bitsFold, ofBits]
   | cons b rest ih =>
-    simp only [bitsFold, bitsVal, List.foldl_cons, List.foldr_cons, List.length_cons] at ih ⊢
+    simp only [bitsFold, ofBits, List.foldl_cons, List.foldr_cons, List.length_cons] at ih ⊢
     rw [ih]
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.bit_true, Nat.bit_false] <;>
       refine Prod.ext ?_ ?_ <;> ring
 
 private theorem bitsFold_natBits (v : ℕ) :
     bitsFold 0 1 v.bits = (v, 2 ^ v.bits.length) := by
-  rw [bitsFold_eq_bitsVal, Nat.zero_add, Nat.one_mul, Nat.one_mul, bitsVal_bits]
+  rw [bitsFold_eq_ofBits, Nat.zero_add, Nat.one_mul, Nat.one_mul, ofBits_bits]
 
 private theorem bitsFold_take_val_le {v L : ℕ} (hv : v ≤ L) (k : ℕ) :
     (bitsFold 0 1 (v.bits.take k)).1 ≤ L := by
-  rw [bitsFold_eq_bitsVal, Nat.zero_add, Nat.one_mul]
-  exact ((bitsVal_take_le v.bits k).trans_eq (bitsVal_bits v)).trans hv
+  rw [bitsFold_eq_ofBits, Nat.zero_add, Nat.one_mul]
+  exact ((ofBits_take_le v.bits k).trans_eq (ofBits_bits v)).trans hv
 
 private theorem bitsFold_take_pow2 {v k : ℕ} (hk : k ≤ v.bits.length) :
     (bitsFold 0 1 (v.bits.take k)).2 = 2 ^ k := by
-  rw [bitsFold_eq_bitsVal]
+  rw [bitsFold_eq_ofBits]
   simp [List.length_take_of_le hk]
 
 private theorem bitsFold_take_succ {v k : ℕ} (hk : k < v.bits.length) :
@@ -231,15 +220,7 @@ private theorem two_pow_bits_length_le (v : ℕ) : 2 ^ v.bits.length ≤ 2 * v +
   rcases Nat.eq_zero_or_pos v with rfl | hv
   · decide
   · rw [Nat.size_eq_bits_len v]
-    have hpos : 0 < v.size := Nat.size_pos.mpr hv
-    have hlo : 2 ^ (v.size - 1) ≤ v := by
-      by_contra hlt
-      push Not at hlt
-      have hle := Nat.size_le.mpr hlt
-      omega
-    have hpow : 2 ^ v.size = 2 * 2 ^ (v.size - 1) := by
-      conv_lhs => rw [show v.size = (v.size - 1) + 1 by omega, pow_succ']
-    omega
+    exact (two_pow_size_le_two_mul hv).trans (Nat.le_succ _)
 
 private theorem bitsFold_step_bounds {v L d : ℕ} (hv : v ≤ L) (hd : d < v.bits.length) :
     (bitsFold 0 1 (v.bits.take d)).1 ≤ L ∧
@@ -413,12 +394,14 @@ private theorem getElem?_inst_gate_frame {n : ℕ} (c : Circuit Unbounded.extSig
   have h1 := (getElem?_inst_gates c x hq).2
   rwa [hbit] at h1
 
-private theorem inst_length_bounds {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
+/-- Basic component length bounds relative to `encUnboundedXorCircuitValue`. -/
+theorem inst_length_bounds {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) :
     (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length ∧
     (encList (Circuit.encGate Unbounded.encExtOp) c.code.1).length ≤
       (encUnboundedXorCircuitValue ⟨n, c, x⟩).length ∧
-    c.size ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length := by
+    c.size ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length ∧
+    n ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length := by
   have hcirc_le : (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤
       (encUnboundedXorCircuitValue ⟨n, c, x⟩).length := by
     rw [inst_layout, length_delimit_append]; omega
@@ -428,7 +411,10 @@ private theorem inst_length_bounds {n : ℕ} (c : Circuit Unbounded.extSignature
   have hg_le : c.size ≤ (Unbounded.encExtCircuit 1 ⟨n, c⟩).length :=
     Circuit.size_le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
       Unbounded.encExtOp ⟨n, c⟩
-  exact ⟨hcirc_le, hencG_le.trans hcirc_le, hg_le.trans hcirc_le⟩
+  have hn_le : n ≤ (Unbounded.encExtCircuit 1 ⟨n, c⟩).length :=
+    Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
+      Unbounded.encExtOp ⟨n, c⟩
+  exact ⟨hcirc_le, hencG_le.trans hcirc_le, hg_le.trans hcirc_le, hn_le.trans hcirc_le⟩
 
 private theorem getElem?_inst_gates_end {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) :
@@ -619,10 +605,9 @@ private theorem headerQM_scan_circ_and_n {n : ℕ} (c : Circuit Unbounded.extSig
     let circLen := (Unbounded.encExtCircuit 1 ⟨n, c⟩).length
     ∃ T, QMRuns headerQM w encHeaderState B headerQM.init ⟨2, 0, n, 0, circLen, 0, 1⟩ T := by
   intro w B circLen
-  have hcirc_le : circLen ≤ w.length := (inst_length_bounds c inp).1
-  have hn_le : n ≤ w.length :=
-    (Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le
+  obtain ⟨hcirc_le, -, -, hn_le⟩ := inst_length_bounds c inp
+  change circLen ≤ w.length at hcirc_le
+  change n ≤ w.length at hn_le
   have hph0 : QMRuns headerQM w encHeaderState B
       ⟨0, 0, 0, 0, 0, 0, 1⟩ ⟨0, circLen, 0, 0, 0, 0, 1⟩ circLen :=
     QMRuns.loop (fun k => HeaderState.mk 0 k 0 0 0 0 1) circLen
@@ -677,11 +662,9 @@ private theorem headerQM_count_gates {n : ℕ} (c : Circuit Unbounded.extSignatu
       ⟨2, 0, n, 0, circLen, 0, 1⟩
       ⟨4, 2 * n + 2 * encGLen + 2, n, c.size, circLen, 0, 1⟩ T := by
   intro w B circLen encGLen
-  obtain ⟨hcirc_le, hencG_le, hg_le⟩ :
-      circLen ≤ w.length ∧ encGLen ≤ w.length ∧ c.size ≤ w.length := inst_length_bounds c inp
-  have hn_le : n ≤ w.length :=
-    (Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le
+  obtain ⟨hcirc_le, hencG_le, hg_le, hn_le⟩ :
+      circLen ≤ w.length ∧ encGLen ≤ w.length ∧ c.size ≤ w.length ∧ n ≤ w.length :=
+    inst_length_bounds c inp
   have hbase_le : 2 * n + 2 * encGLen + 2 ≤ circLen := by
     dsimp only [circLen, encGLen]
     rw [circ_layout, length_delimit_append, List.length_replicate, length_delimit_append]
@@ -771,11 +754,9 @@ private theorem headerQM_decode_outWire {n : ℕ} (c : Circuit Unbounded.extSign
       ⟨6, 2 * n + 2 * encGLen + 2 + 2 * (Nat.bits outW).length,
         n, c.size, circLen, outW, 2 ^ (Nat.bits outW).length⟩ T := by
   intro w B circLen encGLen outW
-  obtain ⟨hcirc_le, _, hg_le⟩ :
-      circLen ≤ w.length ∧ encGLen ≤ w.length ∧ c.size ≤ w.length := inst_length_bounds c inp
-  have hn_le : n ≤ w.length :=
-    (Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le
+  obtain ⟨hcirc_le, _, hg_le, hn_le⟩ :
+      circLen ≤ w.length ∧ encGLen ≤ w.length ∧ c.size ≤ w.length ∧ n ≤ w.length :=
+    inst_length_bounds c inp
   have hout_le : outW ≤ w.length := by
     have hlt : outW < n + c.size := (c.outputs 0).toNat_lt
     have hsum : n + c.size ≤ circLen := arity_add_size_le_circLen c
@@ -883,25 +864,13 @@ theorem length_encHeaderInfo_le (x : Σ n, Circuit Unbounded.extSignature n 1 ×
       16 * (Nat.log2 (encUnboundedXorCircuitValue x).length + 1) + 24 := by
   rcases x with ⟨n, c, inp⟩
   set L := (encUnboundedXorCircuitValue ⟨n, c, inp⟩).length
-  have hcirc_le : (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ L := by
-    dsimp only [L]; rw [inst_layout, length_delimit_append]; omega
-  have hn_le : n ≤ L :=
-    (Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le
-  have hg_le : c.size ≤ L :=
-    (Circuit.size_le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le
+  obtain ⟨hcirc_le, -, hg_le, hn_le⟩ := inst_length_bounds c inp
   have hout_le : (c.outputs 0).toNat ≤ L := by
     have hlt := (c.outputs 0).toNat_lt
     have hsum := arity_add_size_le_circLen c
     omega
-  have hsz : ∀ m ≤ L, (encNat m).length ≤ Nat.log2 L + 2 := by
-    intro m hm
-    rw [length_encNat_eq_size]
-    refine Nat.size_le.mpr ?_
-    have hlt := Nat.lt_log2_self (n := L)
-    rw [pow_succ']
-    omega
+  have hsz : ∀ m ≤ L, (encNat m).length ≤ Nat.log2 L + 2 := fun m hm =>
+    (length_encNat_le_log2 hm).trans (Nat.le_succ _)
   have h1 := hsz n hn_le
   have h2 := hsz c.size hg_le
   have h3 := hsz (c.outputs 0).toNat hout_le
@@ -1143,9 +1112,9 @@ private theorem blockEvalQM_skip_gates {n : ℕ} (c : Circuit Unbounded.extSigna
   intro w
   set B := blockEvalSpaceBound (encBlockEvalParams p).length p.b w.length
   set encG := encList (Circuit.encGate Unbounded.encExtOp) c.code.1
-  obtain ⟨_, hencG_le, hg_le⟩ :
+  obtain ⟨_, hencG_le, hg_le, _⟩ :
       (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length ∧
-        encG.length ≤ w.length ∧ c.size ≤ w.length := inst_length_bounds c x
+        encG.length ≤ w.length ∧ c.size ≤ w.length ∧ n ≤ w.length := inst_length_bounds c x
   have hcsize_eq : c.code.1.length = c.size := Circuit.length_code_fst c
   induction m with
   | zero =>
@@ -1231,7 +1200,7 @@ private theorem activeGate_bounds {n len b mask v : ℕ}
       delimit (List.replicate g₀.1.toNat true) ++ encList encNat g₀.2 ∧
     2 * g₀.1.toNat + 1 ≤ gLen := by
   subst hw hg₀ hpos₀ hgLen
-  obtain ⟨hcirc_le, hencG_le, hg_le⟩ := inst_length_bounds c x
+  obtain ⟨hcirc_le, hencG_le, hg_le, _⟩ := inst_length_bounds c x
   have hpow_le : 2 ^ len ≤ 2 ^ b := Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)
   obtain ⟨hsplit, hpos_end⟩ := encGate_split_pos_end c hv_lt
   obtain ⟨hlay, hop_len⟩ := encGate_extOp_layout c.code.1[v]
@@ -1785,7 +1754,7 @@ theorem blockEvalQM_runs {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (x :
           (fun u => p.k.testBit u) (fun u => p.k.testBit (p.r * p.m + u)) t := by
   intro w
   set B := blockEvalSpaceBound (encBlockEvalParams p).length p.b w.length
-  obtain ⟨_, hencG_le, hg_le⟩ := inst_length_bounds c x
+  obtain ⟨_, hencG_le, hg_le, _⟩ := inst_length_bounds c x
   change _ ≤ w.length at hencG_le
   change _ ≤ w.length at hg_le
   have hcsize_eq : c.code.1.length = c.size := Circuit.length_code_fst c

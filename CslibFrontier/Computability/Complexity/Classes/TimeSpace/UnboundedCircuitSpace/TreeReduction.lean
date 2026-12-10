@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
-public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import CslibFrontier.Computability.TreeEval.Ary.Basic
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
+import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
@@ -594,7 +594,7 @@ private theorem evalBlockGate_eq_evalGateRegion (n : ℕ)
   simp only [evalBlockGate, hv, ↓reduceDIte, evalGateRegion]
   set k := opKindOfNat gates[j * b + t].1.toNat
   set init := if i = 0 then opInit k else acc t
-  have aux : ∀ (l : List ℕ) (a : Bool),
+  have hfold : ∀ (l : List ℕ) (a : Bool),
       (∀ w ∈ l,
         (i = 0 ∧ w < n → x.getD w false = val w) ∧
         (0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b → V (w - (n + (i - 1) * b)) = val w) ∧
@@ -612,29 +612,33 @@ private theorem evalBlockGate_eq_evalGateRegion (n : ℕ)
           (i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t)) then opStep k cur (val w) else cur) a := by
     intro l
     induction l with
-    | nil => intro a _; rfl
+    | nil => intro _ _; rfl
     | cons w rest ih =>
       intro a h
-      have hw := h w List.mem_cons_self
-      have hrest := fun u hu => h u (List.mem_cons_of_mem w hu)
+      obtain ⟨h1, h2, h3⟩ := h w List.mem_cons_self
       simp only [List.foldl_cons]
-      have hite3 : ∀ {P₁ P₂ P₃ : Prop} [Decidable P₁] [Decidable P₂] [Decidable P₃]
-          {v₁ v₂ v₃ v d : Bool}, (P₁ → v₁ = v) → (P₂ → v₂ = v) → (P₃ → v₃ = v) →
-          (if P₁ then v₁ else if P₂ then v₂ else if P₃ then v₃ else d) =
-            (if decide (P₁ ∨ P₂ ∨ P₃) then v else d) := by
-        intro P₁ P₂ P₃ _ _ _ v₁ v₂ v₃ v d h₁ h₂ h₃
-        by_cases hp1 : P₁
-        · simp [hp1, h₁ hp1]
-        · by_cases hp2 : P₂
-          · simp [hp1, hp2, h₂ hp2]
-          · by_cases hp3 : P₃
-            · simp [hp1, hp2, hp3, h₃ hp3]
-            · simp [hp1, hp2, hp3]
-      rw [hite3 (fun h1 => congrArg (opStep k a) (hw.1 h1))
-        (fun h2 => congrArg (opStep k a) (hw.2.1 h2))
-        (fun h3 => congrArg (opStep k a) (hw.2.2 h3))]
-      exact ih _ hrest
-  exact aux gates[j * b + t].2 init hval
+      have hstep : (if i = 0 ∧ w < n then opStep k a (x.getD w false)
+          else if 0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b then
+            opStep k a (V (w - (n + (i - 1) * b)))
+          else if i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t then
+            opStep k a (out.getD (w - (n + j * b)) false)
+          else a) =
+          (if decide ((i = 0 ∧ w < n) ∨
+            (0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b) ∨
+            (i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t)) then opStep k a (val w) else a) := by
+        by_cases c1 : i = 0 ∧ w < n
+        · rw [ite_eq_left c1, ite_eq_left (decide_eq_true (Or.inl c1)), h1 c1]
+        · by_cases c2 : 0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b
+          · rw [ite_eq_right c1, ite_eq_left c2, ite_eq_left (decide_eq_true (Or.inr (Or.inl c2))),
+              h2 c2]
+          · by_cases c3 : i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t
+            · rw [ite_eq_right c1, ite_eq_right c2, ite_eq_left c3,
+                ite_eq_left (decide_eq_true (Or.inr (Or.inr c3))), h3 c3]
+            · rw [ite_eq_right c1, ite_eq_right c2, ite_eq_right c3,
+                ite_eq_right (by simp only [decide_eq_true_eq, not_or]; exact ⟨c1, c2, c3⟩)]
+      rw [hstep]
+      exact ih _ fun u hu => h u (List.mem_cons_of_mem w hu)
+  exact hfold gates[j * b + t].2 init hval
 
 /-- Unified prefix invariant for `evalBlockPrefix` at any level `i ≤ j`: folds either input wires
 (`i = 0`) or block `i - 1` (`0 < i`), and completes intra-block wires whenever `i = j`. -/
@@ -846,11 +850,12 @@ theorem eval_circuitSubtree_output {n : ℕ} (c : Circuit Unbounded.extSignature
 /-- Unpacking child `c ∈ Fin 2` from the packed `QueryGate` counter assignment `k` reads bit
 `c * r * m + t` of `k` directly, with no intermediate list materialization. -/
 theorem unpackBits_counterAssignment_eq_testBit {b r m : ℕ}
-    (hb : b ≤ r * m) (hm : 0 < m) (k : ℕ) (c : Fin 2) (t : Fin b) :
+    (hb : b ≤ r * m) (k : ℕ) (c : Fin 2) (t : Fin b) :
     unpackBits hb (blocksEquiv (fun q : Fin (2 * r) =>
         (⟨gridDigit (2 ^ m) k q, Nat.mod_lt _ (Nat.two_pow_pos m)⟩ : Fin (2 ^ m))) c) t =
       k.testBit (c.val * r * m + t.val) := by
   have ht_lt : t.val < r * m := t.isLt.trans_le hb
+  have hm : 0 < m := Nat.pos_of_ne_zero fun h0 => by simp [h0] at ht_lt
   have hdiv_lt : t.val / m < r := (Nat.div_lt_iff_lt_mul hm).mpr ht_lt
   have hmod_lt : t.val % m < m := Nat.mod_lt _ hm
   have hsymm : finProdFinEquiv.symm (Fin.castLE hb t) =

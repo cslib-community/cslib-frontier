@@ -69,8 +69,8 @@ unbounded-fan-in `{NOT, AND, OR, XOR}` circuit (`Unbounded.extSignature`,
     `UnboundedXorCircuitValue ∈ DSPACE encUnboundedXorCircuitValue (fun L => √(L · (⌊log₂ L⌋ + 1)))`
     bound.
   - `computableInSpace_eval_circuitValue` and `circuitValue_mem_DSPACE_sqrt`: fan-in-2 De Morgan
-    `CircuitValue` corollaries via logspace gate-remapping `mapDeMorganGatesQM` following
-    [Shalunov2025].
+    `CircuitValue` corollaries via logspace transducer gate remapping
+    (`Transducer.computableInLogSpace`) following [Shalunov2025].
 * **Scope**: block width (`BalancedParameters.blockWidth`), packed Cook–Mertz parameters
   (`RawController.Query`), and `QueryMachine` constants are formalization choices; this module
   handles `{NOT, AND, OR, XOR}` and De Morgan circuits (not arbitrary non-commutative unbounded
@@ -168,58 +168,21 @@ private theorem evalBlockGate_congr_fns (n : ℕ) (gates : List (Unbounded.ExtOp
   · simp only [evalBlockGate, hv, ↓reduceDIte]
     have hinit : (if i = 0 then opInit (opKindOfNat gates[j * b + t].1.toNat) else acc₁ t) =
         (if i = 0 then opInit (opKindOfNat gates[j * b + t].1.toNat) else acc₂ t) := by
-      by_cases hi : i = 0
-      · simp [hi]
-      · simp [hi, hacc t ht]
+      split_ifs <;> simp [hacc t ht]
     rw [hinit]
-    set k := opKindOfNat gates[j * b + t].1.toNat
-    have aux : ∀ (ws : List ℕ) (cur : Bool),
-        ws.foldl (fun c w =>
-          if i = 0 ∧ w < n then opStep k c (x.getD w false)
-          else if 0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b then
-            opStep k c (V₁ (w - (n + (i - 1) * b)))
-          else if i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t then
-            opStep k c (out.getD (w - (n + j * b)) false)
-          else c) cur =
-        ws.foldl (fun c w =>
-          if i = 0 ∧ w < n then opStep k c (x.getD w false)
-          else if 0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b then
-            opStep k c (V₂ (w - (n + (i - 1) * b)))
-          else if i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t then
-            opStep k c (out.getD (w - (n + j * b)) false)
-          else c) cur := by
-      intro ws
-      induction ws with
-      | nil => intro _; rfl
-      | cons w rest ih =>
-        intro cur
-        simp only [List.foldl_cons]
-        have hstep : (if i = 0 ∧ w < n then opStep k cur (x.getD w false)
-            else if 0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b then
-              opStep k cur (V₁ (w - (n + (i - 1) * b)))
-            else if i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t then
-              opStep k cur (out.getD (w - (n + j * b)) false)
-            else cur) =
-            (if i = 0 ∧ w < n then opStep k cur (x.getD w false)
-            else if 0 < i ∧ n + (i - 1) * b ≤ w ∧ w < n + i * b then
-              opStep k cur (V₂ (w - (n + (i - 1) * b)))
-            else if i = j ∧ n + j * b ≤ w ∧ w < n + j * b + t then
-              opStep k cur (out.getD (w - (n + j * b)) false)
-            else cur) := by
-          split_ifs with h1 h2
-          · rfl
-          · have hu : w - (n + (i - 1) * b) < b := by
-              have hmul : i * b = (i - 1) * b + b := by
-                cases i with
-                | zero => omega
-                | succ i' => simp [Nat.add_mul]
-              omega
-            rw [hV _ hu]
-          · rfl
-          · rfl
-        rw [hstep]
-        exact ih _
-    exact aux gates[j * b + t].2 _
+    congr 1
+    funext c w
+    split_ifs with h1 h2
+    · rfl
+    · have hu : w - (n + (i - 1) * b) < b := by
+        have hmul : i * b = (i - 1) * b + b := by
+          cases i with
+          | zero => omega
+          | succ i' => simp [Nat.add_mul]
+        omega
+      rw [hV _ hu]
+    · rfl
+    · rfl
   · simp only [evalBlockGate, hv, ↓reduceDIte]
 
 private theorem evalBlockPrefix_congr_fns (n : ℕ) (gates : List (Unbounded.ExtOp × List ℕ))
@@ -572,7 +535,7 @@ private theorem interpAnswer_inSpace :
 /-- One packed coordinate interpolation runs in bounded space and computes `gateExtension`. -/
 private theorem interpQM_runs_bounded {n p r m b j i : ℕ} [Fact p.Prime]
     (c : Circuit Unbounded.extSignature n 1) (x : BitString n)
-    (hb : b ≤ r * m) (hm : 0 < m)
+    (hb : b ≤ r * m)
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p))
     (xv : Fin 2 → Fin r → ZMod p) (chunk : Fin r) :
     let w := encUnboundedXorCircuitValue ⟨n, c, x⟩
@@ -624,10 +587,10 @@ private theorem interpQM_runs_bounded {n p r m b j i : ℕ} [Fact p.Prime]
         dsimp only [f, circuitGate]
         refine evalBlockStep_congr_fns n c.code.1 (List.ofFn x) b j i _ _ _ _ ?_ ?_
         · intro u hu
-          simp only [hu, ↓reduceDIte, unpackBits_counterAssignment_eq_testBit hb hm k 0 ⟨u, hu⟩,
+          simp only [hu, ↓reduceDIte, unpackBits_counterAssignment_eq_testBit hb k 0 ⟨u, hu⟩,
             Fin.val_zero, Nat.zero_mul, Nat.zero_add]
         · intro u hu
-          simp only [hu, ↓reduceDIte, unpackBits_counterAssignment_eq_testBit hb hm k 1 ⟨u, hu⟩,
+          simp only [hu, ↓reduceDIte, unpackBits_counterAssignment_eq_testBit hb k 1 ⟨u, hu⟩,
             Fin.val_one, Nat.one_mul]
       rw [maskChunk_eq_packBits hb hmask_lt hmask_tb chunk]
       dsimp only [tbl, QueryGate.gateTable]
@@ -808,7 +771,7 @@ private def gateVecCallerSpace (params : GateVecParams) : ℕ :=
 
 private theorem gateVecQM_runs_bounded {n p r m b j i : ℕ} [Fact p.Prime]
     (c : Circuit Unbounded.extSignature n 1) (x : BitString n)
-    (hb : b ≤ r * m) (hm : 0 < m)
+    (hb : b ≤ r * m)
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p))
     (xv : Fin 2 → Fin r → ZMod p) :
     let w := encUnboundedXorCircuitValue ⟨n, c, x⟩
@@ -833,7 +796,7 @@ private theorem gateVecQM_runs_bounded {n p r m b j i : ℕ} [Fact p.Prime]
   classical
   intro w circLen ctx0 ctxMax params maxPar maxP D B
   choose times scalars hpre hhalt hans hscalar hsize using fun ch : Fin r =>
-    interpQM_runs_bounded (j := j) (i := i) c x hb hm h hh xv ch
+    interpQM_runs_bounded (j := j) (i := i) c x hb h hh xv ch
   let vals : ℕ → ℕ := fun ch => if hch : ch < r then scalars ⟨ch, hch⟩ else 0
   let pref (k : ℕ) : GateVecCaller := (params, k, List.ofFn fun u : Fin k => vals u % p)
   have hpref_le (k : ℕ) (hk : k ≤ r) :
@@ -1386,13 +1349,6 @@ private theorem gate_supplier_space_le {n g circLen b m r p j i L S : ℕ} [Fact
   dsimp only [D, blockEvalSpaceBound, maxPar, ctxMax] at hqmax ⊢
   omega
 
-private theorem length_encNat_le_log2_add {m L k : ℕ} (hm : m < 2 ^ k * (L + 1)) :
-    (encNat m).length ≤ Nat.log2 L + 1 + k := by
-  rw [length_encNat_eq_size]
-  exact Nat.size_le.mpr <| calc m < 2 ^ k * (L + 1) := hm
-    _ ≤ 2 ^ k * 2 ^ (Nat.log2 L + 1) := Nat.mul_le_mul_left _ Nat.lt_log2_self
-    _ = 2 ^ (Nat.log2 L + 1 + k) := by rw [Nat.mul_comm, ← pow_add]
-
 /-- Direct input-wire branch of `topQM_runs_bounded`: reads input bit `(c.outputs 0).toNat` in one
 query step. -/
 private theorem topQM_runs_direct {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (x : BitString n)
@@ -1410,14 +1366,9 @@ private theorem topQM_runs_direct {n : ℕ} (c : Circuit Unbounded.extSignature 
           500000 * S := by
   intro w S
   set h := headerInfoOf ⟨n, c, x⟩
-  have hcirc_le : (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length := by
-    dsimp only [w]
-    rw [encUnboundedXorCircuitValue_apply, length_encProd]
-    dsimp only
-    omega
-  have hn_le : n ≤ w.length :=
-    (Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le
+  obtain ⟨hcirc_le, -, -, hn_le⟩ := inst_length_bounds c x
+  change (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length at hcirc_le
+  change n ≤ w.length at hn_le
   have hstart : startStateOfHeader h = .inl (2 * h.circLen + 1 + h.outWire, false, false) := by
     simp only [startStateOfHeader, h, headerInfoOf, hlt_n, ↓reduceIte]
   have hread : topQM.read w (.inl (2 * h.circLen + 1 + h.outWire, false, false)) =
@@ -1449,7 +1400,11 @@ private theorem topQM_runs_direct {n : ℕ} (c : Circuit Unbounded.extSignature 
         (by rw [List.length_ofFn]; exact hlt_n)]
     simp [h, headerInfoOf, List.getD_eq_getElem?_getD, hlt_n]
   · have hsz : (encNat (2 * h.circLen + 1 + h.outWire)).length ≤ Nat.log2 w.length + 4 :=
-      length_encNat_le_log2_add (k := 3) (by dsimp only [h, headerInfoOf]; omega)
+      length_encNat_le_of_lt_two_pow <| by
+        have hlt := Nat.lt_log2_self (n := w.length)
+        rw [show Nat.log2 w.length + 4 = (Nat.log2 w.length + 1) + 3 by omega, pow_add]
+        dsimp only [h, headerInfoOf]
+        omega
     rcases Nat.eq_zero_or_pos t with rfl | hpos
     · rw [QueryMachine.runFrom_zero, hstart]
       dsimp only [S]
@@ -1458,23 +1413,6 @@ private theorem topQM_runs_direct {n : ℕ} (c : Circuit Unbounded.extSignature 
       rw [hstep1]
       dsimp only [S]
       enc_len [encTopState, encDirectState]
-
-private theorem inst_basic_bounds {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
-    (x : BitString n) :
-    (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length ∧
-    n ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length ∧
-    c.size ≤ (encUnboundedXorCircuitValue ⟨n, c, x⟩).length := by
-  have hcirc_le :
-      (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤
-        (encUnboundedXorCircuitValue ⟨n, c, x⟩).length := by
-    rw [encUnboundedXorCircuitValue_apply, length_encProd]
-    dsimp only
-    omega
-  exact ⟨hcirc_le,
-    (Circuit.le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le,
-    (Circuit.size_le_length_encCircuit (σ := Unbounded.extSignature) (m := 1)
-      Unbounded.encExtOp ⟨n, c⟩).trans hcirc_le⟩
 
 private theorem balancedParams_enc_bounds {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n)
@@ -1489,7 +1427,7 @@ private theorem balancedParams_enc_bounds {n : ℕ} (c : Circuit Unbounded.extSi
     (encNat c.size).length ≤ Nat.log2 w.length + 4 ∧
     (encNat (Unbounded.encExtCircuit 1 ⟨n, c⟩).length).length ≤ Nat.log2 w.length + 4 := by
   subst hw hb hm hr
-  obtain ⟨hcirc_le, hn_le, hg_le⟩ := inst_basic_bounds c x
+  obtain ⟨hcirc_le, -, hg_le, hn_le⟩ := inst_length_bounds c x
   have hb_pos : 0 < BalancedParameters.blockWidth c.size := BalancedParameters.blockWidth_pos c.size
   have hr_le_b : chunkCount 2 (BalancedParameters.blockWidth c.size) ≤
       BalancedParameters.blockWidth c.size := chunkCount_le (by decide) hb_pos
@@ -1503,9 +1441,9 @@ private theorem balancedParams_enc_bounds {n : ℕ} (c : Circuit Unbounded.extSi
       BalancedParameters.blockWidth c.size + chunkWidth 2 (BalancedParameters.blockWidth c.size) :=
     chunkCount_mul_lt (by decide) hb_pos
   refine ⟨hr_le_b, hm_le, hrm_lt, ?_, ?_,
-    length_encNat_le_log2_add (k := 3) (by omega),
-    length_encNat_le_log2_add (k := 3) (by omega),
-    length_encNat_le_log2_add (k := 3) (by omega)⟩
+    (length_encNat_le_log2 hn_le).trans (by omega),
+    (length_encNat_le_log2 hg_le).trans (by omega),
+    (length_encNat_le_log2 hcirc_le).trans (by omega)⟩
   · rw [length_encNat_eq_size, Nat.size_pow]
   · rw [← pow_mul, length_encNat_eq_size, Nat.size_pow]
     nlinarith
@@ -1545,9 +1483,10 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
           (supplierStart (ctx, (p, 2, r), (0, (Iter.path stack).map Fin.val, [], 0))) t)).length ≤
             200000 * S := by
   intro w b m r p _ ctx Ttree hb_pos hb_rm encFn extFn S regs stack coeff target
-  obtain ⟨hcirc_le, hn_le, hg_le⟩ :
-      (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length ∧ n ≤ w.length ∧ c.size ≤ w.length :=
-    inst_basic_bounds c x
+  obtain ⟨hcirc_le, -, hg_le, hn_le⟩ := inst_length_bounds c x
+  change (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length at hcirc_le
+  change c.size ≤ w.length at hg_le
+  change n ≤ w.length at hn_le
   have hjOut_le : jOut ≤ w.length := hjOut_le_L
   set path := Iter.path stack
   have hnode := nodeAt_circuitSubtree n c.code.1 (List.ofFn x) b jOut path
@@ -1598,7 +1537,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
           have h5 : (encNat m).length ≤ m := length_encNat_le_self m
           have h6 : (encNat r).length ≤ b := (length_encNat_le_self r).trans hr_le_b
           have h7 : (encNat ji.1).length ≤ Nat.log2 w.length + 4 :=
-            length_encNat_le_log2_add (k := 3) (by omega)
+            (length_encNat_le_log2 (hji_le.trans hjOut_le)).trans (by omega)
           have h0 : (encNat 0).length = 0 := rfl
           dsimp only [S]
           enc_len [encBlockEvalParams_apply, bp]
@@ -1662,9 +1601,10 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
         ∀ t ≤ U, (encSupplierState (supplierQM.runFrom w
           (supplierStart (ctx, (p, 2, r), req)) t)).length ≤ 200000 * S := by
   intro w b m r p _ ctx Ttree hb_pos hb_rm encFn extFn S regs fr stack hguard req
-  obtain ⟨hcirc_le, hn_le, hg_le⟩ :
-      (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length ∧ n ≤ w.length ∧ c.size ≤ w.length :=
-    inst_basic_bounds c x
+  obtain ⟨hcirc_le, -, hg_le, hn_le⟩ := inst_length_bounds c x
+  change (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ w.length at hcirc_le
+  change c.size ≤ w.length at hg_le
+  change n ≤ w.length at hn_le
   have hjOut_le : jOut ≤ w.length := hjOut_le_L
   set path := Iter.path stack
   have hnode := nodeAt_circuitSubtree n c.code.1 (List.ofFn x) b jOut path
@@ -1684,9 +1624,8 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
       have hst_len : stack.length < jOut := by simpa [path] using hlt_p
       simp [supplierStart, req, ctx, path, one_ne_zero, List.length_map, hst_len, hnorm_pt, gpar,
         QueryGate.gateParams, ctx0, ji]
-    have hm_pos : 0 < m := chunkWidth_pos (by decide) hb_pos
     obtain ⟨U, values, hUpre, hUhalt, hUans, hUvals, hUbd⟩ :=
-      gateVecQM_runs_bounded (j := ji.1) (i := ji.2) c x hb_rm hm_pos
+      gateVecQM_runs_bounded (j := ji.1) (i := ji.2) c x hb_rm
         (alphabetEmbedding (by decide) hb_pos) (fun _ => rfl) xv
     refine ⟨U, fun t ht => by rw [hst, supplierQM_runFrom_gate]; exact hUpre t ht,
       by rw [hst, supplierQM_runFrom_gate]; exact hUhalt, ?_, fun t ht => ?_⟩
@@ -1712,8 +1651,8 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
         (b := b) (m := m) (r := r) (p := p) (j := ji.1) (i := ji.2) (L := w.length) (S := S) xv
         (by dsimp only [S]; omega) (by dsimp only [S]; omega)
         hn_enc hg_enc hcirc_enc
-        (length_encNat_le_log2_add (k := 3) (by omega))
-        (length_encNat_le_log2_add (k := 3) (by omega))
+        ((length_encNat_le_log2 (hji1.trans hjOut_le)).trans (by omega))
+        ((length_encNat_le_log2 (hji2.trans hjOut_le)).trans (by omega))
         hm_le hr_le_b (fieldModulus_size_le (by decide) hb_pos)
         (chunkCount_mul_framed_fieldModulus_size_le (by decide) hb_pos 2) halph_len hlim_le
       change (encGateVecState (gateVecQM.runFrom w (gateVecInitial gpar) t)).length + 2 ≤
@@ -1758,7 +1697,7 @@ private theorem evalContext_enc_le {n jOut outBitIdx : ℕ}
     balancedParams_enc_bounds c x (w := w) (b := b) (m := m) (r := r)
   have hjOut_le : jOut ≤ w.length := hjOut_le_L
   have h4 : (encNat jOut).length ≤ Nat.log2 w.length + 4 :=
-    length_encNat_le_log2_add (k := 3) (by omega)
+    (length_encNat_le_log2 hjOut_le).trans (by omega)
   have h5 : (encNat outBitIdx).length ≤ b := by
     rw [length_encNat_eq_size]
     exact Nat.size_le.mpr (houtBit_lt.trans Nat.lt_two_pow_self)
@@ -1869,9 +1808,8 @@ private theorem topQM_runs_bounded (inst : Σ n, Circuit Unbounded.extSignature 
     set g := c.size
     set S := BalancedParameters.blockWidth g + Nat.log2 L + 1
     set h := headerInfoOf ⟨n, c, x⟩
-    obtain ⟨_, _, hg_le⟩ :
-        (Unbounded.encExtCircuit 1 ⟨n, c⟩).length ≤ L ∧ n ≤ L ∧ c.size ≤ L :=
-      inst_basic_bounds c x
+    obtain ⟨-, -, hg_le, -⟩ := inst_length_bounds c x
+    change c.size ≤ L at hg_le
     set gOut := (c.outputs 0).toNat - n
     have hout_eq : (c.outputs 0).toNat = n + gOut := by omega
     set b := BalancedParameters.blockWidth g
@@ -2060,435 +1998,231 @@ theorem unboundedXorCircuitValue_mem_DSPACE_sqrt :
 
 Following [Shalunov2025]. -/
 
-private structure MapGateState where
-  phase : ℕ
-  pos : ℕ
-  cnt : ℕ
+private inductive ParseOpQ where
+  | expectT (j : Fin 5)
+  | afterT (j : Fin 5)
+  | inBlock1 (j : Fin 5)
+  | inBlock2 (j : Fin 5)
+  | copyPair
+  | copyBit
 
-private enc_structure encMapGateState : MapGateState where
-  phase : encNat, pos : encNat, cnt : encNat
+private instance : Finite ParseOpQ :=
+  Finite.of_injective
+    (fun q => match q with
+      | .expectT j => (0, j)
+      | .afterT j => (1, j)
+      | .inBlock1 j => (2, j)
+      | .inBlock2 j => (3, j)
+      | .copyPair => (4, 0)
+      | .copyBit => (5, 0) : ParseOpQ → Fin 6 × Fin 5)
+    (by rintro (j | j | j | j | _ | _) (k | k | k | k | _ | _) h <;> simp_all)
 
-/-- Unary code image of `deMorganToUnboundedXor` on `Boolean.Op.toNat ∈ {0,1,2,3,4}`:
-`const false (0) ↦ or 0 (2)`, `const true (1) ↦ and 0 (1)`, `not (2) ↦ not (0)`,
-`and (3) ↦ and 2 (7)`, `or (4) ↦ or 2 (8)`. -/
-private def mappedOpNat (k : ℕ) : ℕ :=
-  if k = 0 then 2 else if k = 1 then 1 else if k = 2 then 0 else if k = 3 then 7 else 8
+private def midOpBits : Boolean.Op → List Bool
+  | .const false => [false, false]
+  | .const true => [false, true]
+  | .not => [true, false]
+  | .and => [true, true, true, true, true, false]
+  | .or => [true, true, true, true, true, true]
 
-private def mappedOpBits (k : ℕ) : List Bool :=
-  (List.replicate (mappedOpNat k) [true, true, true, true]).flatten ++ [true, false]
+private def parseOpStep : ParseOpQ → Bool → ParseOpQ × List Bool
+  | .expectT j, _ => (.afterT j, [])
+  | .afterT j, false =>
+    (.copyPair, if j = 0 then [false, false] else if j = 1 then [false, true]
+      else if j = 2 then [true, false] else if j = 3 then [false] else [])
+  | .afterT j, true =>
+    (.inBlock1 j, if j = 2 then [true, true] else if j = 3 then [true] else [])
+  | .inBlock1 j, _ => (.inBlock2 j, if j = 2 then [true, true] else [])
+  | .inBlock2 j, _ =>
+    (.expectT ⟨(j.val + 1) % 5, Nat.mod_lt _ (by decide)⟩, if j = 2 then [true] else [])
+  | .copyPair, true => (.copyBit, [true])
+  | .copyPair, false => (.expectT 0, [false])
+  | .copyBit, b => (.copyPair, [b])
 
-private def mapDeMorganGatesQM : QueryMachine MapGateState where
-  init := ⟨0, 0, 0⟩
-  query s := if s.phase = 1 then s.pos + 1 else s.pos
-  next p :=
-    let s := p.1
-    if s.phase = 0 then
-      match p.2 with
-      | none => ⟨4, s.pos, 0⟩
-      | some _ => ⟨1, s.pos, 0⟩
-    else if s.phase = 1 then
-      if p.2.getD false then ⟨1, s.pos + 4, s.cnt + 1⟩ else ⟨2, s.pos + 2, 0⟩
-    else if s.phase = 2 then
-      if p.2.getD false then ⟨3, s.pos + 1, 0⟩ else ⟨0, s.pos + 1, 0⟩
-    else if s.phase = 3 then ⟨2, s.pos + 1, 0⟩
-    else s
-  emit p :=
-    let s := p.1
-    if s.phase = 1 then
-      if p.2.getD false then [] else mappedOpBits s.cnt
-    else if s.phase = 2 then
-      if p.2.getD false then [true] else [false]
-    else if s.phase = 3 then [p.2.getD false]
-    else []
-  halted s := decide (s.phase = 4)
-  finish _ := []
+/-- Transducer 1: parses each doubly-framed unary De Morgan opcode in `encList Boolean.encGate`
+into its compact prefix code `midOpBits` while copying the framed wire list verbatim. -/
+private def parseOpT : Transducer Bool ParseOpQ where
+  q₀ := .expectT 0
+  step := parseOpStep
+  final _ := []
+  length_step_le q b := by
+    cases q with
+    | copyPair => cases b <;> decide
+    | copyBit => cases b <;> decide
+    | expectT j => cases b <;> fin_cases j <;> decide
+    | afterT j => cases b <;> fin_cases j <;> decide
+    | inBlock1 j => cases b <;> fin_cases j <;> decide
+    | inBlock2 j => cases b <;> fin_cases j <;> decide
+  length_final_le _ := by decide
 
-private theorem mappedOpBits_inSpace :
-    ComputableInSpace mappedOpBits encNat encBits fun k => (encNat k).length := by
-  have h : ComputableInSpace
-      (fun k : ℕ =>
-        if k = 0 then mappedOpBits 0
-        else if k = 1 then mappedOpBits 1
-        else if k = 2 then mappedOpBits 2
-        else if k = 3 then mappedOpBits 3
-        else mappedOpBits 4)
-      encNat encBits fun k => (encNat k).length := by space
-  refine h.of_enc_eq fun k => ?_
-  by_cases h0 : k = 0 <;> by_cases h1 : k = 1 <;> by_cases h2 : k = 2 <;> by_cases h3 : k = 3 <;>
-    simp [mappedOpBits, mappedOpNat, h0, h1, h2, h3]
+private def decodeOpStep : Fin 9 → Bool → Fin 9 × List Bool
+  | ⟨0, _⟩, false => (1, [true])
+  | ⟨0, _⟩, true => (2, [])
+  | ⟨1, _⟩, false => (7, [true, false])
+  | ⟨1, _⟩, true => (7, [false])
+  | ⟨2, _⟩, false => (7, [false])
+  | ⟨2, _⟩, true => (3, [true, true])
+  | ⟨3, _⟩, _ => (4, [true, true])
+  | ⟨4, _⟩, _ => (5, [true, true])
+  | ⟨5, _⟩, _ => (6, [true])
+  | ⟨6, _⟩, false => (7, [false])
+  | ⟨6, _⟩, true => (7, [true, false])
+  | ⟨7, _⟩, true => (8, [true])
+  | ⟨7, _⟩, false => (0, [false])
+  | ⟨8, _⟩, b => (7, [b])
 
-attribute [local fun_prop] mappedOpBits_inSpace
+/-- Transducer 2: expands each `midOpBits op` into
+`List.replicate (deMorganToUnboundedXor op).toNat true ++ [false]`
+while copying the framed wire list verbatim. -/
+private def decodeOpT : Transducer Bool (Fin 9) where
+  q₀ := 0
+  step := decodeOpStep
+  final _ := []
+  length_step_le q b := by fin_cases q <;> cases b <;> decide
+  length_final_le _ := by decide
 
-private theorem frame_frame_encUnary (k : ℕ) (rest : List Bool) :
-    delimit (delimit (encUnary k) ++ rest) =
-      (List.replicate k [true, true, true, true]).flatten ++ [true, false] ++ delimit rest := by
-  induction k with
+private def expandUnaryStep (endBits : List Bool) : Fin 3 → Bool → Fin 3 × List Bool
+  | ⟨0, _⟩, true => (0, [true, true])
+  | ⟨0, _⟩, false => (1, endBits)
+  | ⟨1, _⟩, true => (2, [true])
+  | ⟨1, _⟩, false => (0, [false])
+  | ⟨2, _⟩, b => (1, [b])
+
+/-- Transducer 3/4: doubles the leading `true` run of each gate, replaces its `false` terminator
+with `endBits`, and copies the framed wire list verbatim. -/
+private def expandUnaryT (endBits : List Bool) (hend : endBits.length ≤ 2) :
+    Transducer Bool (Fin 3) where
+  q₀ := 0
+  step := expandUnaryStep endBits
+  final _ := []
+  length_step_le q b := by
+    fin_cases q <;> cases b <;> simp [expandUnaryStep, hend]
+  length_final_le _ := by decide
+
+private theorem parseOpT_step : parseOpT.step = parseOpStep := rfl
+
+private theorem decodeOpT_step : decodeOpT.step = decodeOpStep := rfl
+
+private theorem expandUnaryT_step (endBits : List Bool) (hend : endBits.length ≤ 2) :
+    (expandUnaryT endBits hend).step = expandUnaryStep endBits := rfl
+
+private theorem parseOpT_run_copy (bs tail : List Bool) :
+    parseOpT.run .copyPair (delimit bs ++ tail) = delimit bs ++ parseOpT.run (.expectT 0) tail := by
+  induction bs with
+  | nil => simp [delimit_nil, parseOpT_step, parseOpStep]
+  | cons b rest ih => simp [delimit_cons, parseOpT_step, parseOpStep, ih]
+
+private theorem decodeOpT_run_copy (bs tail : List Bool) :
+    decodeOpT.run 7 (delimit bs ++ tail) = delimit bs ++ decodeOpT.run 0 tail := by
+  induction bs with
+  | nil => simp [delimit_nil, decodeOpT_step, decodeOpStep]
+  | cons b rest ih => simp [delimit_cons, decodeOpT_step, decodeOpStep, ih]
+
+private theorem expandUnaryT_run_copy (endBits : List Bool) (hend : endBits.length ≤ 2)
+    (bs tail : List Bool) :
+    (expandUnaryT endBits hend).run 1 (delimit bs ++ tail) =
+      delimit bs ++ (expandUnaryT endBits hend).run 0 tail := by
+  induction bs with
+  | nil => simp [delimit_nil, expandUnaryT_step, expandUnaryStep]
+  | cons b rest ih => simp [delimit_cons, expandUnaryT_step, expandUnaryStep, ih]
+
+private theorem expandUnaryT_run_gate (endBits : List Bool) (hend : endBits.length ≤ 2)
+    (m : ℕ) (rest tail : List Bool) :
+    (expandUnaryT endBits hend).run 0 (List.replicate m true ++ [false] ++ delimit rest ++ tail) =
+      List.replicate (2 * m) true ++ endBits ++
+        delimit rest ++ (expandUnaryT endBits hend).run 0 tail := by
+  induction m with
+  | zero =>
+    simp [expandUnaryT_step, expandUnaryStep, expandUnaryT_run_copy, List.append_assoc]
+  | succ m ih =>
+    simp only [List.replicate_succ, List.cons_append, Transducer.run_cons, expandUnaryT_step,
+      expandUnaryStep, ih]
+    rw [show 2 * (m + 1) = 2 * m + 1 + 1 by omega, List.replicate_succ, List.replicate_succ]
+    simp only [List.cons_append, List.nil_append, List.append_assoc]
+
+private theorem delimit_delimit_encUnary (m : ℕ) (rest : List Bool) :
+    delimit (delimit (encUnary m) ++ rest) =
+      List.replicate (4 * m) true ++ [true, false] ++ delimit rest := by
+  induction m with
   | zero => simp [encUnary_apply, delimit_nil, delimit_cons]
-  | succ k ih =>
-    simp only [encUnary_apply] at ih ⊢
-    simp only [List.replicate_succ, delimit_cons, List.cons_append, List.flatten_cons,
-      List.append_assoc, List.nil_append, ih]
-
-/-- Compositional run record with emitted bits and workspace invariant for `mapDeMorganGatesQM`. -/
-private structure MapGateRuns (w : List Bool) (s₁ s₂ : MapGateState) (e : List Bool) (T : ℕ) :
-    Prop where
-  run_eq : mapDeMorganGatesQM.runFrom w s₁ T = s₂
-  not_halted : ∀ t < T, mapDeMorganGatesQM.halted (mapDeMorganGatesQM.runFrom w s₁ t) = false
-  emitted : ((List.range T).map fun t => mapDeMorganGatesQM.emit
-    (mapDeMorganGatesQM.runFrom w s₁ t,
-      mapDeMorganGatesQM.read w (mapDeMorganGatesQM.runFrom w s₁ t))).flatten = e
-  inv : ∀ t ≤ T, (mapDeMorganGatesQM.runFrom w s₁ t).phase ≤ 4 ∧
-    (mapDeMorganGatesQM.runFrom w s₁ t).pos ≤ w.length ∧
-    (mapDeMorganGatesQM.runFrom w s₁ t).cnt ≤ 4
-
-private theorem mapGateInv_mk {w : List Bool} {ph pos cnt : ℕ}
-    (h1 : ph ≤ 4) (h2 : pos ≤ w.length) (h3 : cnt ≤ 4) :
-    (⟨ph, pos, cnt⟩ : MapGateState).phase ≤ 4 ∧
-    (⟨ph, pos, cnt⟩ : MapGateState).pos ≤ w.length ∧
-    (⟨ph, pos, cnt⟩ : MapGateState).cnt ≤ 4 :=
-  ⟨h1, h2, h3⟩
-
-private theorem MapGateRuns.refl {w : List Bool} {s : MapGateState}
-    (h : s.phase ≤ 4 ∧ s.pos ≤ w.length ∧ s.cnt ≤ 4) : MapGateRuns w s s [] 0 where
-  run_eq := rfl
-  not_halted := fun _ h => nomatch h
-  emitted := rfl
-  inv := fun t ht => by
-    obtain rfl : t = 0 := by omega
-    exact h
-
-private theorem MapGateRuns.step {w : List Bool} {s s' : MapGateState} {e : List Bool}
-    (hnh : mapDeMorganGatesQM.halted s = false)
-    (hnxt : mapDeMorganGatesQM.next (s, mapDeMorganGatesQM.read w s) = s')
-    (hem : mapDeMorganGatesQM.emit (s, mapDeMorganGatesQM.read w s) = e)
-    (h1 : s.phase ≤ 4 ∧ s.pos ≤ w.length ∧ s.cnt ≤ 4)
-    (h2 : s'.phase ≤ 4 ∧ s'.pos ≤ w.length ∧ s'.cnt ≤ 4) : MapGateRuns w s s' e 1 where
-  run_eq := by
-    rw [QueryMachine.runFrom_succ, QueryMachine.runFrom_zero, QueryMachine.step, hnh, hnxt]
-    rfl
-  not_halted := fun t ht => by
-    obtain rfl : t = 0 := by omega
-    exact hnh
-  emitted := by simp [hem]
-  inv := fun t ht => by
-    rcases Nat.eq_zero_or_pos t with rfl | hpos
-    · exact h1
-    · obtain rfl : t = 1 := by omega
-      rw [QueryMachine.runFrom_succ, QueryMachine.runFrom_zero, QueryMachine.step, hnh, hnxt]
-      exact h2
-
-private theorem MapGateRuns.trans {w : List Bool} {s₁ s₂ s₃ : MapGateState} {e₁ e₂ : List Bool}
-    {T₁ T₂ : ℕ} (h₁ : MapGateRuns w s₁ s₂ e₁ T₁) (h₂ : MapGateRuns w s₂ s₃ e₂ T₂) :
-    MapGateRuns w s₁ s₃ (e₁ ++ e₂) (T₁ + T₂) where
-  run_eq := by rw [QueryMachine.runFrom_add, h₁.run_eq, h₂.run_eq]
-  not_halted := fun t ht => by
-    by_cases hlt : t < T₁
-    · exact h₁.not_halted t hlt
-    · rw [show t = T₁ + (t - T₁) by omega, QueryMachine.runFrom_add, h₁.run_eq]
-      exact h₂.not_halted (t - T₁) (by omega)
-  emitted := by
-    rw [List.range_add, List.map_append, List.flatten_append, h₁.emitted, List.map_map]
-    congr 1
-    rw [← h₂.emitted]
-    congr 1
-    refine List.map_congr_left fun t _ => ?_
-    simp only [Function.comp_apply, QueryMachine.runFrom_add, h₁.run_eq]
-  inv := fun t ht => by
-    by_cases hle : t ≤ T₁
-    · exact h₁.inv t hle
-    · rw [show t = T₁ + (t - T₁) by omega, QueryMachine.runFrom_add, h₁.run_eq]
-      exact h₂.inv (t - T₁) (by omega)
-
-private theorem mapDeMorganGatesQM_next_inSpace :
-    ComputableInSpace mapDeMorganGatesQM.next
-      (QueryMachine.encStateRead encMapGateState) encMapGateState
-      fun p => (QueryMachine.encStateRead encMapGateState p).length := by
-  space [mapDeMorganGatesQM]
-
-private theorem mapDeMorganGatesQM_emit_inSpace :
-    ComputableInSpace mapDeMorganGatesQM.emit
-      (QueryMachine.encStateRead encMapGateState) encBits
-      fun p => (QueryMachine.encStateRead encMapGateState p).length := by
-  have hbit : ComputableInSpace (fun p : MapGateState × Option Bool => [p.2.getD false])
-      (QueryMachine.encStateRead encMapGateState) encBits
-      fun p => (QueryMachine.encStateRead encMapGateState p).length := by
-    exact (budget_optionGetD false (snd encMapGateState (encOption encBool))).of_enc_eq fun _ => rfl
-  space [mapDeMorganGatesQM]
-
-/-- Phases 2–3 of `mapDeMorganGatesQM`: copy a delimited bit list verbatim into output. -/
-private theorem mapDeMorganGatesQM_copy_delimit (w bs : List Bool) (p0 : ℕ)
-    (hb : ∀ u < (delimit bs).length, w[p0 + u]? = (delimit bs)[u]?)
-    (hp0 : p0 + (delimit bs).length ≤ w.length) :
-    ∃ T, MapGateRuns w ⟨2, p0, 0⟩ ⟨0, p0 + (delimit bs).length, 0⟩ (delimit bs) T := by
-  induction bs generalizing p0 with
-  | nil =>
-    have hr : mapDeMorganGatesQM.read w ⟨2, p0, 0⟩ = some false := by
-      change w[p0]? = some false
-      simpa using hb 0 (by simp)
-    exact ⟨1, MapGateRuns.step rfl (by rw [hr]; rfl) (by rw [hr]; rfl)
-      (mapGateInv_mk (by omega) (by simp at hp0; omega) (by omega))
-      (mapGateInv_mk (by omega) hp0 (by omega))⟩
-  | cons b bs ih =>
-    have hlen_f : (delimit (b :: bs)).length = 2 + (delimit bs).length := by
-      enc_len [delimit_cons]
-    have hr2 : mapDeMorganGatesQM.read w ⟨2, p0, 0⟩ = some true := by
-      change w[p0]? = some true
-      simpa [delimit_cons] using hb 0 (by omega)
-    have hr3 : mapDeMorganGatesQM.read w ⟨3, p0 + 1, 0⟩ = some b := by
-      change w[p0 + 1]? = some b
-      simpa [delimit_cons] using hb 1 (by rw [length_delimit]; simp)
-    have hs2 := MapGateRuns.step (w := w) (s := ⟨2, p0, 0⟩) (s' := ⟨3, p0 + 1, 0⟩) (e := [true])
-      rfl (by rw [hr2]; rfl) (by rw [hr2]; rfl)
-      (mapGateInv_mk (by omega) (by omega) (by omega))
-      (mapGateInv_mk (by omega) (by omega) (by omega))
-    have hs3 := MapGateRuns.step (w := w) (s := ⟨3, p0 + 1, 0⟩) (s' := ⟨2, p0 + 2, 0⟩) (e := [b])
-      rfl (by rw [hr3]; rfl) (by rw [hr3]; rfl)
-      (mapGateInv_mk (by omega) (by omega) (by omega))
-      (mapGateInv_mk (by omega) (by omega) (by omega))
-    obtain ⟨T', hT'⟩ := ih (p0 + 2) (fun u hu => by
-      have h := hb (u + 2) (by omega)
-      rw [show p0 + (u + 2) = p0 + 2 + u by omega] at h
-      simpa [delimit_cons] using h) (by omega)
-    rw [show p0 + 2 + (delimit bs).length = p0 + (delimit (b :: bs)).length by omega] at hT'
-    exact ⟨1 + 1 + T', by simpa [delimit_cons] using (hs2.trans hs3).trans hT'⟩
-
-/-- Phases 0→1→2 of `mapDeMorganGatesQM`: count the `k` doubly-framed unary opcode bits and emit
-`mappedOpBits k`. -/
-private theorem mapDeMorganGatesQM_scan_op (w : List Bool) (pos0 k : ℕ)
-    (hk : k ≤ 4) (hpos_end : pos0 + (4 * k + 2) ≤ w.length)
-    (hbit : ∀ u < 4 * k + 2,
-      w[pos0 + u]? = ((List.replicate k [true, true, true, true]).flatten ++ [true, false])[u]?) :
-    ∃ T, MapGateRuns w ⟨0, pos0, 0⟩ ⟨2, pos0 + 4 * k + 2, 0⟩ (mappedOpBits k) T := by
-  have hrep :
-      (List.replicate k [true, true, true, true]).flatten = List.replicate (4 * k) true := by
-    generalize k = m
-    induction m with
-    | zero => rfl
-    | succ m ihm =>
-      rw [List.replicate_succ, List.flatten_cons, ihm, show 4 * (m + 1) = 4 + 4 * m by omega,
-        List.replicate_add]
-      rfl
-  have hrep_len : (List.replicate k [true, true, true, true]).flatten.length = 4 * k := by
-    rw [hrep, List.length_replicate]
-  have hr0 : mapDeMorganGatesQM.read w ⟨0, pos0, 0⟩ = some true := by
-    change w[pos0]? = some true
-    have h0 := hbit 0 (by omega)
-    rw [Nat.add_zero, hrep] at h0
-    rcases Nat.eq_zero_or_pos k with hk0 | hkpos
-    · rw [hk0] at h0
-      simpa using h0
-    · rw [show 4 * k = (4 * k - 1) + 1 by omega, List.replicate_succ] at h0
-      simpa using h0
-  have hs0 := MapGateRuns.step (w := w) (s := ⟨0, pos0, 0⟩) (s' := ⟨1, pos0, 0⟩) (e := [])
-    rfl (by rw [hr0]; rfl) (by rw [hr0]; rfl)
-    (mapGateInv_mk (by omega) (by omega) (by omega))
-    (mapGateInv_mk (by omega) (by omega) (by omega))
-  have hread1 (j : ℕ) (hj : j ≤ k) :
-      mapDeMorganGatesQM.read w ⟨1, pos0 + 4 * j, j⟩ =
-        (List.replicate (4 * k) true ++ [true, false])[4 * j + 1]? := by
-    change w[pos0 + 4 * j + 1]? = _
-    have h1 := hbit (4 * j + 1) (by omega)
-    rwa [show pos0 + (4 * j + 1) = pos0 + 4 * j + 1 by omega, hrep] at h1
-  have hph1 : ∀ j ≤ k, ∃ T, MapGateRuns w ⟨1, pos0, 0⟩ ⟨1, pos0 + 4 * j, j⟩ [] T := by
-    intro j hj
-    induction j with
-    | zero => exact ⟨0, MapGateRuns.refl (mapGateInv_mk (by omega) (by omega) (by omega))⟩
-    | succ j ihj =>
-      obtain ⟨Tj, hTj⟩ := ihj (by omega)
-      have hr1 : mapDeMorganGatesQM.read w ⟨1, pos0 + 4 * j, j⟩ = some true := by
-        rw [hread1 j (by omega), List.getElem?_append_left (by simp; omega),
-          List.getElem?_replicate, ite_eq_left (by omega)]
-      have hst1 := MapGateRuns.step (w := w) (s := ⟨1, pos0 + 4 * j, j⟩)
-        (s' := ⟨1, pos0 + 4 * (j + 1), j + 1⟩) (e := []) rfl
-        (by
-          rw [hr1]
-          simp [mapDeMorganGatesQM]
-          omega)
-        (by
-          rw [hr1]
-          rfl)
-        (mapGateInv_mk (by omega) (by omega) (by omega))
-        (mapGateInv_mk (by omega) (by omega) (by omega))
-      exact ⟨Tj + 1, by simpa using hTj.trans hst1⟩
-  obtain ⟨Tc, hTc⟩ := hph1 k le_rfl
-  have hr1_end : mapDeMorganGatesQM.read w ⟨1, pos0 + 4 * k, k⟩ = some false := by
-    rw [hread1 k le_rfl, List.getElem?_append_right (by simp), List.length_replicate,
-      show 4 * k + 1 - 4 * k = 1 by omega]
-    rfl
-  have hs1_end := MapGateRuns.step (w := w) (s := ⟨1, pos0 + 4 * k, k⟩)
-    (s' := ⟨2, pos0 + 4 * k + 2, 0⟩) (e := mappedOpBits k) rfl
-    (by
-      rw [hr1_end]
-      rfl)
-    (by
-      rw [hr1_end]
-      rfl)
-    (mapGateInv_mk (by omega) (by omega) (by omega))
-    (mapGateInv_mk (by omega) (by omega) (by omega))
-  exact ⟨_, by simpa only [List.nil_append] using (hs0.trans hTc).trans hs1_end⟩
-
-/-- Single-gate translation step for `mapDeMorganGatesQM`: re-encodes `g` at offset `pos0`. -/
-private theorem mapDeMorganGatesQM_one_gate (gs₁ gs₂ : List (Boolean.Op × List ℕ))
-    (g : Boolean.Op × List ℕ) :
-    let w := encList Boolean.encGate (gs₁ ++ g :: gs₂)
-    let pos0 := (encList Boolean.encGate gs₁).length
-    ∃ T, MapGateRuns w ⟨0, pos0, 0⟩ ⟨0, pos0 + (delimit (Boolean.encGate g)).length, 0⟩
-      (delimit (Circuit.encGate Unbounded.encExtOp (deMorganToUnboundedXor g.1, g.2))) T := by
-  intro w pos0
-  set k := g.1.toNat
-  have hk4 : k ≤ 4 := by
-    dsimp only [k]
-    cases g.1 with
-    | const b => cases b <;> decide
-    | not => decide
-    | and => decide
-    | or => decide
-  set rest := encList encNat g.2
-  have hw_split : w = encList Boolean.encGate gs₁ ++
-      (delimit (Boolean.encGate g) ++ encList Boolean.encGate gs₂) := by
-    dsimp only [w]
-    rw [encList_append, encList_cons]
-  have hg_layout : delimit (Boolean.encGate g) =
-      (List.replicate k [true, true, true, true]).flatten ++ [true, false] ++ delimit rest :=
-    frame_frame_encUnary k rest
-  have hlen_pref :
-      ((List.replicate k [true, true, true, true]).flatten ++ [true, false]).length =
-        4 * k + 2 := by
-    rw [List.length_append]
-    have hrep : (List.replicate k [true, true, true, true]).flatten.length = 4 * k := by
-      generalize k = m
-      induction m with
-      | zero => rfl
-      | succ m ihm =>
-        rw [List.replicate_succ, List.flatten_cons, List.length_append, ihm]
-        change 4 + 4 * m = 4 * (m + 1)
-        omega
-    rw [hrep]
-    rfl
-  have hpos_end : pos0 + (4 * k + 2 + (delimit rest).length) ≤ w.length := by
-    rw [hw_split, List.length_append, List.length_append, hg_layout, List.length_append, hlen_pref]
-    dsimp only [pos0]
-    omega
-  have hbit : ∀ u < (delimit (Boolean.encGate g)).length,
-      w[pos0 + u]? = (delimit (Boolean.encGate g))[u]? := fun u hu => by
-    rw [hw_split, List.getElem?_append_right (by dsimp only [pos0]; omega)]
-    rw [show pos0 + u - (encList Boolean.encGate gs₁).length = u by dsimp only [pos0]; omega,
-      List.getElem?_append_left hu]
-  obtain ⟨Top, hTop⟩ := mapDeMorganGatesQM_scan_op w pos0 k hk4 (by omega) fun u hu => by
-    rw [hbit u (by rw [hg_layout, List.length_append, hlen_pref]; omega), hg_layout,
-      List.getElem?_append_left (by omega)]
-  obtain ⟨Tr, hTr⟩ := mapDeMorganGatesQM_copy_delimit w rest (pos0 + 4 * k + 2) (fun u hu => by
-    have h1 := hbit (4 * k + 2 + u) (by rw [hg_layout, List.length_append, hlen_pref]; omega)
-    rw [show pos0 + (4 * k + 2 + u) = pos0 + 4 * k + 2 + u by omega] at h1
-    rw [h1, hg_layout, List.getElem?_append_right (by rw [hlen_pref]; omega), hlen_pref,
-      Nat.add_sub_cancel_left]) (by omega)
-  have hpos_next : pos0 + 4 * k + 2 + (delimit rest).length =
-      pos0 + (delimit (Boolean.encGate g)).length := by
-    rw [hg_layout, List.length_append, hlen_pref]
-    omega
-  rw [hpos_next] at hTr
-  have hmap_op : (deMorganToUnboundedXor g.1).toNat = mappedOpNat k := by
-    dsimp only [k]
-    rcases g.1 with (_ | _) | _ | _ | _ <;> rfl
-  have hall := hTop.trans hTr
-  have hem : mappedOpBits k ++ delimit rest =
-      delimit (Circuit.encGate Unbounded.encExtOp (deMorganToUnboundedXor g.1, g.2)) := by
-    simp only [Circuit.encGate, encProd_apply, Unbounded.encExtOp,
-      Function.Embedding.coeFn_mk, hmap_op]
-    rw [frame_frame_encUnary, mappedOpBits]
-  rw [hem] at hall
-  exact ⟨_, hall⟩
+  | succ m ih =>
+    rw [show 4 * (m + 1) = 4 * m + 1 + 1 + 1 + 1 by omega]
+    simp only [encUnary_apply, List.replicate_succ, delimit_cons, List.cons_append,
+      List.append_assoc] at ih ⊢
+    exact congrArg (true :: true :: true :: true :: ·) ih
 
 private theorem computableInLogSpace_mapDeMorganGates :
     ComputableInLogSpace
       (fun gs : List (Boolean.Op × List ℕ) =>
         gs.map fun g => (deMorganToUnboundedXor g.1, g.2))
       (encList Boolean.encGate) (encList (Circuit.encGate Unbounded.encExtOp)) := by
-  have hq : ComputableInSpace mapDeMorganGatesQM.query encMapGateState encNat
-      fun s => (encMapGateState s).length := by space [mapDeMorganGatesQM]
-  have hh : ComputableInSpace mapDeMorganGatesQM.halted encMapGateState encBool
-      fun s => (encMapGateState s).length := by space [mapDeMorganGatesQM]
-  have hf : ComputableInSpace mapDeMorganGatesQM.finish encMapGateState encBits
-      fun s => (encMapGateState s).length := budget_const []
-  have hrun_all : ∀ gs : List (Boolean.Op × List ℕ),
-      ∃ T, MapGateRuns (encList Boolean.encGate gs) ⟨0, 0, 0⟩
-        ⟨4, (encList Boolean.encGate gs).length, 0⟩
-        (encList (Circuit.encGate Unbounded.encExtOp)
-          (gs.map fun g => (deMorganToUnboundedXor g.1, g.2))) T := by
-    intro gs
-    set w := encList Boolean.encGate gs
-    have hprefix : ∀ gs₁ gs₂, gs = gs₁ ++ gs₂ →
-        ∃ T, MapGateRuns w ⟨0, 0, 0⟩ ⟨0, (encList Boolean.encGate gs₁).length, 0⟩
-          (encList (Circuit.encGate Unbounded.encExtOp)
-            (gs₁.map fun g => (deMorganToUnboundedXor g.1, g.2))) T := by
-      intro gs₁
-      induction gs₁ using List.reverseRecOn with
-      | nil =>
-        intro _ _
-        exact ⟨0, MapGateRuns.refl (mapGateInv_mk (by omega) (Nat.zero_le _) (by omega))⟩
-      | append_singleton gs₁ g ih =>
-        intro gs₂ hgs
-        obtain ⟨T₁, hT₁⟩ := ih (g :: gs₂) (by simpa [List.append_assoc] using hgs)
-        obtain ⟨T₂, hT₂⟩ := mapDeMorganGatesQM_one_gate gs₁ gs₂ g
-        have hw_eq : encList Boolean.encGate (gs₁ ++ g :: gs₂) = w := by
-          dsimp only [w]
-          rw [hgs, List.append_assoc, List.singleton_append]
-        rw [hw_eq] at hT₂
-        have hcomb := hT₁.trans hT₂
-        have hlen_next : (encList Boolean.encGate gs₁).length + (delimit (Boolean.encGate g)).length
-            = (encList Boolean.encGate (gs₁ ++ [g])).length := by
-          rw [encList_append, encList_cons, encList_nil, List.append_nil, List.length_append]
-        have hout_next :
-            encList (Circuit.encGate Unbounded.encExtOp)
-              (gs₁.map fun g => (deMorganToUnboundedXor g.1, g.2)) ++
-              delimit (Circuit.encGate Unbounded.encExtOp (deMorganToUnboundedXor g.1, g.2)) =
-            encList (Circuit.encGate Unbounded.encExtOp)
-              ((gs₁ ++ [g]).map fun g => (deMorganToUnboundedXor g.1, g.2)) := by
-          rw [List.map_append, List.map_singleton, encList_append, encList_cons, encList_nil,
-            List.append_nil]
-        rw [hlen_next, hout_next] at hcomb
-        exact ⟨_, hcomb⟩
-    obtain ⟨T₁, hT₁⟩ := hprefix gs [] (by simp)
-    have hr_end : mapDeMorganGatesQM.read w ⟨0, w.length, 0⟩ = none := by
-      change w[w.length]? = none
-      exact List.getElem?_eq_none le_rfl
-    have hfin := MapGateRuns.step (w := w) (s := ⟨0, w.length, 0⟩) (s' := ⟨4, w.length, 0⟩)
-      (e := [])
-      rfl (by rw [hr_end]; rfl) (by rw [hr_end]; rfl)
-      (mapGateInv_mk (by omega) le_rfl (by omega))
-      (mapGateInv_mk (by omega) le_rfl (by omega))
-    exact ⟨T₁ + 1, by simpa using hT₁.trans hfin⟩
-  choose time hrun using hrun_all
-  refine mapDeMorganGatesQM.computableInLogSpace hq mapDeMorganGatesQM_next_inSpace
-    mapDeMorganGatesQM_emit_inSpace hh hf time
-    (fun gs => by
-      change mapDeMorganGatesQM.halted (mapDeMorganGatesQM.runFrom _ ⟨0, 0, 0⟩ (time gs)) = true
-      rw [(hrun gs).run_eq]
-      rfl)
-    (fun gs t ht => (hrun gs).not_halted t ht)
-    (fun gs => by
-      rw [QueryMachine.output_eq_of_not_halted _ _ ((hrun gs).not_halted)]
-      have hfin_nil : mapDeMorganGatesQM.finish
-          (mapDeMorganGatesQM.run (encList Boolean.encGate gs) (time gs)) = [] := rfl
-      rw [hfin_nil, List.append_nil]
-      exact (hrun gs).emitted.symm)
-    ⟨32, fun gs t ht => by
-      obtain ⟨h1, h2, h3⟩ := (hrun gs).inv t ht
-      change (mapDeMorganGatesQM.run (encList Boolean.encGate gs) t).phase ≤ 4 at h1
-      change (mapDeMorganGatesQM.run (encList Boolean.encGate gs) t).pos ≤
-        (encList Boolean.encGate gs).length at h2
-      change (mapDeMorganGatesQM.run (encList Boolean.encGate gs) t).cnt ≤ 4 at h3
-      have he1 :
-          (encNat (mapDeMorganGatesQM.run (encList Boolean.encGate gs) t).phase).length ≤ 3 := by
-        rw [length_encNat_eq_size]
-        exact Nat.size_le.mpr (by omega)
-      have he2 : (encNat (mapDeMorganGatesQM.run (encList Boolean.encGate gs) t).pos).length ≤
-          Nat.log2 (encList Boolean.encGate gs).length + 1 := length_encNat_le_log2 h2
-      have he3 :
-          (encNat (mapDeMorganGatesQM.run (encList Boolean.encGate gs) t).cnt).length ≤ 3 := by
-        rw [length_encNat_eq_size]
-        exact Nat.size_le.mpr (by omega)
-      enc_len [encMapGateState_apply]⟩
+  let t3 := expandUnaryT [false] (by decide)
+  let t4 := expandUnaryT [true, false] (by decide)
+  have h1 : ComputableInLogSpace (parseOpT.run parseOpT.q₀) encBits encBits :=
+    parseOpT.computableInLogSpace fun _ => rfl
+  have h2 : ComputableInLogSpace (decodeOpT.run decodeOpT.q₀) encBits encBits :=
+    decodeOpT.computableInLogSpace fun _ => rfl
+  have h3 : ComputableInLogSpace (t3.run t3.q₀) encBits encBits :=
+    t3.computableInLogSpace fun _ => rfl
+  have h4 : ComputableInLogSpace (t4.run t4.q₀) encBits encBits :=
+    t4.computableInLogSpace fun _ => rfl
+  have hrun1 (gs : List (Boolean.Op × List ℕ)) :
+      parseOpT.run (.expectT 0) (encList Boolean.encGate gs) =
+        gs.flatMap fun g => midOpBits g.1 ++ delimit (encList encNat g.2) := by
+    induction gs with
+    | nil => rfl
+    | cons g rest ih =>
+      rcases g with ⟨op, wires⟩
+      rw [encList_cons, List.flatMap_cons, ← ih]
+      change parseOpT.run (.expectT 0)
+        (delimit (delimit (encUnary op.toNat) ++ encList encNat wires) ++ _) = _
+      rcases op with (_ | _) | _ | _ | _ <;>
+        simp [Boolean.Op.toNat, encUnary_apply, delimit_cons, delimit_nil, parseOpT_step,
+          parseOpStep, midOpBits, parseOpT_run_copy]
+  have hrun2 (gs : List (Boolean.Op × List ℕ)) :
+      decodeOpT.run 0 (gs.flatMap fun g => midOpBits g.1 ++ delimit (encList encNat g.2)) =
+        gs.flatMap fun g => List.replicate (deMorganToUnboundedXor g.1).toNat true ++ [false] ++
+          delimit (encList encNat g.2) := by
+    induction gs with
+    | nil => rfl
+    | cons g rest ih =>
+      rcases g with ⟨op, wires⟩
+      rw [List.flatMap_cons, List.flatMap_cons, List.append_assoc, ← ih]
+      rcases op with (_ | _) | _ | _ | _ <;>
+        (simp only [midOpBits, List.cons_append, List.nil_append, Transducer.run_cons,
+          decodeOpT_step, decodeOpStep, decodeOpT_run_copy, List.append_assoc]; rfl)
+  have hrun3 (gs : List (Boolean.Op × List ℕ)) :
+      t3.run 0 (gs.flatMap fun g => List.replicate (deMorganToUnboundedXor g.1).toNat true ++
+          [false] ++ delimit (encList encNat g.2)) =
+        gs.flatMap fun g => List.replicate (2 * (deMorganToUnboundedXor g.1).toNat) true ++
+          [false] ++ delimit (encList encNat g.2) := by
+    induction gs with
+    | nil => rfl
+    | cons g rest ih =>
+      rw [List.flatMap_cons, List.flatMap_cons, ← ih]
+      exact expandUnaryT_run_gate [false] (by decide)
+        (deMorganToUnboundedXor g.1).toNat (encList encNat g.2) _
+  have hrun4 (gs : List (Boolean.Op × List ℕ)) :
+      t4.run 0 (gs.flatMap fun g => List.replicate (2 * (deMorganToUnboundedXor g.1).toNat) true ++
+          [false] ++ delimit (encList encNat g.2)) =
+        encList (Circuit.encGate Unbounded.encExtOp)
+          (gs.map fun g => (deMorganToUnboundedXor g.1, g.2)) := by
+    induction gs with
+    | nil => rfl
+    | cons g rest ih =>
+      rw [List.flatMap_cons, List.map_cons, encList_cons, ← ih,
+        expandUnaryT_run_gate [true, false] (by decide)
+          (2 * (deMorganToUnboundedXor g.1).toNat) (encList encNat g.2) _,
+        show 2 * (2 * (deMorganToUnboundedXor g.1).toNat) =
+          4 * (deMorganToUnboundedXor g.1).toNat by omega]
+      change _ = delimit (delimit (encUnary (deMorganToUnboundedXor g.1).toNat) ++
+        encList encNat g.2) ++ _
+      rw [delimit_delimit_encUnary]
+  have hcomp := (((h4.comp h3).comp h2).comp h1).comp
+    (ComputableInLogSpace.of_eq (encIn := encList Boolean.encGate) (encMid := encBits) fun _ => rfl)
+  refine hcomp.congr fun gs => ?_
+  change encList (Circuit.encGate Unbounded.encExtOp) _ =
+    t4.run 0 (t3.run 0 (decodeOpT.run 0 (parseOpT.run (.expectT 0) (encList Boolean.encGate gs))))
+  rw [hrun1, hrun2, hrun3, hrun4]
 
 private theorem computableInLogSpace_embedDeMorganInstance :
     ComputableInLogSpace embedDeMorganInstance encCircuitValue encUnboundedXorCircuitValue := by

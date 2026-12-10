@@ -10,24 +10,22 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
+public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WilliamsSeparation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
-import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Unconditional `DSPACE(n)` lower bounds against uniform `{NOT, AND, OR, XOR}` circuits
@@ -68,12 +66,11 @@ every `ε > 0`, witnessed explicitly by `{x | spaceDiagonal (fun n => 4 * n) x =
   `DSPACE encBits`.
 * **Unconditional `DSPACE` separations & explicit diagonal witness**:
   `SpaceUniformUnboundedXorSize_ssubset_DSPACE`,
+  `setOf_spaceDiagonal_notMem_SpaceUniformUnboundedXorSize`,
   `SpaceUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id`,
   `SpaceUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id`,
-  `LUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id`,
-  `LUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id`, and
-  `setOf_spaceDiagonal_id_notMem_SpaceUniformUnboundedXorSize_sq_div_log2_sq` (and its
-  `rpow_sub` / `L`-uniform variants), combining the simulation with
+  `LUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id`, and
+  `LUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id`, combining the simulation with
   `Cslib.Complexity.DSPACE_ssubset_DSPACE` and `Cslib.Complexity.spaceDiagonal`.
 * **Scope**: uniformity is explicit full-circuit generation in space `O(u n)`
   (`encUnary n ↦ Unbounded.encExtCircuit 1 ⟨n, C n⟩`) rather than `DLOGTIME` direct-connection
@@ -103,8 +100,8 @@ every `ε > 0`, witnessed explicitly by `{x | spaceDiagonal (fun n => 4 * n) x =
 * `LUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id`,
   `LUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id`:
   `L`-uniform linear-space circuit lower bounds.
-* `setOf_spaceDiagonal_id_notMem_SpaceUniformUnboundedXorSize_sq_div_log2_sq`:
-  explicit diagonal separating language in `DSPACE(n)`.
+* `setOf_spaceDiagonal_notMem_SpaceUniformUnboundedXorSize`:
+  explicit diagonal separating language witness in `DSPACE(S)`.
 
 ## References
 
@@ -142,13 +139,12 @@ class to `∅`, so non-membership asserts the genuine infinitely-often lower bou
     ∀ᶠ n in atTop, (C n).size ≤ s n}
 
 /-- **`L`-uniform unbounded-fan-in `{NOT, AND, OR, XOR}` circuits of eventual gate count `s`**:
-languages decided by a logspace-uniform (`ComputableInLogSpace`) family of single-output
-unbounded-fan-in `{NOT, AND, OR, XOR}` circuits satisfying `∀ᶠ n in atTop, (C n).size ≤ s n`. -/
+languages decided by a logspace-uniform (`Circuit.IsLogspaceUniform Unbounded.encExtOp`) family
+of single-output unbounded-fan-in `{NOT, AND, OR, XOR}` circuits satisfying
+`∀ᶠ n in atTop, (C n).size ≤ s n`. -/
 @[expose] def LUniformUnboundedXorSize (s : ℕ → ℕ) : Set (Language Bool) :=
   {L | ∃ (C : ∀ n, Circuit Unbounded.extSignature n 1),
-    ComputableInLogSpace
-      (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.extSignature n 1))
-      encUnary (Unbounded.encExtCircuit 1) ∧
+    Circuit.IsLogspaceUniform Unbounded.encExtOp C ∧
     (∀ n, (C n).Computes (Unbounded.extInterpretation (modGate 2)) (single (L.slice n))) ∧
     ∀ᶠ n in atTop, (C n).size ≤ s n}
 
@@ -159,14 +155,15 @@ theorem LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize (s : ℕ �
   refine ⟨C, c, 0, t, hgen.mono (fun _ => le_rfl) fun n => ?_, hC, hsize⟩
   simp only [encUnary_apply, List.length_replicate, Nat.add_zero, le_rfl]
 
-/-- `SpaceUniformUnboundedXorSize` is monotone in both the uniformity space and gate count. -/
+/-- `SpaceUniformUnboundedXorSize` is monotone in both the uniformity space and eventual gate
+count. -/
 theorem SpaceUniformUnboundedXorSize_mono {u₁ u₂ s₁ s₂ : ℕ → ℕ}
-    (hu : ∀ n, u₁ n ≤ u₂ n) (hs : ∀ n, s₁ n ≤ s₂ n) :
+    (hu : ∀ n, u₁ n ≤ u₂ n) (hs : ∀ᶠ n in atTop, s₁ n ≤ s₂ n) :
     SpaceUniformUnboundedXorSize u₁ s₁ ⊆ SpaceUniformUnboundedXorSize u₂ s₂ := by
   rintro L ⟨C, c₁, c₂, t, hgen, hC, hsize⟩
   exact ⟨C, c₁, c₂, t,
     hgen.mono (fun _ => le_rfl) fun n => Nat.add_le_add_right (Nat.mul_le_mul_left c₁ (hu n)) c₂,
-    hC, hsize.mono fun n hn => hn.trans (hs n)⟩
+    hC, hsize.and hs |>.mono fun _ ⟨h1, h2⟩ => h1.trans h2⟩
 
 /-! ### 2. Space-bounded simulation of uniform `{NOT, AND, OR, XOR}` circuits -/
 
@@ -420,14 +417,8 @@ private theorem eventually_combined_dom {u s S : ℕ → ℕ}
     ∀ c, ∀ᶠ n in atTop,
       c * (u n + Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + Nat.log2 n + 1) + c ≤ S n := by
   intro c
-  filter_upwards [hu (4 * c + 1), hs (2 * (4 * c + 1) ^ 2), hlog (4 * c + 1)] with n h1 h2 h3
-  have hsqrt : (4 * c + 1) * Nat.sqrt (s n * (Nat.log2 (s n) + 1)) + (4 * c + 1) ≤ S n := by
-    refine (Nat.pow_le_pow_iff_left (by decide : (2 : ℕ) ≠ 0)).mp ?_
-    have hsq : Nat.sqrt (s n * (Nat.log2 (s n) + 1)) ^ 2 ≤ s n * (Nat.log2 (s n) + 1) := by
-      simpa only [sq] using Nat.sqrt_le _
-    have hmul := Nat.mul_le_mul_left (2 * (4 * c + 1) ^ 2) hsq
-    rcases le_total ((4 * c + 1) * Nat.sqrt (s n * (Nat.log2 (s n) + 1))) (4 * c + 1) with
-      hle | hle <;> nlinarith
+  filter_upwards [hu (4 * c + 1), eventually_mul_sqrt_add_le_of_mul_add_le_sq hs (4 * c + 1),
+    hlog (4 * c + 1)] with n h1 h2 h3
   nlinarith
 
 /-- **General space-constructible uniform `{NOT, AND, OR, XOR}` circuit lower bound**:
@@ -440,19 +431,8 @@ theorem SpaceUniformUnboundedXorSize_ssubset_DSPACE {u s S : ℕ → ℕ}
     (hlog : ∀ c, ∀ᶠ n in atTop, c * Nat.log2 n + c ≤ S n)
     (hs : ∀ c, ∀ᶠ n in atTop, c * (s n * (Nat.log2 (s n) + 1)) + c ≤ S n ^ 2) :
     SpaceUniformUnboundedXorSize u s ⊂ DSPACE encBits S := by
-  obtain ⟨N, hN⟩ := eventually_atTop.mp (hlog 1)
-  have hS' : SpaceConstructible (fun n => S n + Nat.log2 N) :=
-    hS.add (spaceConstructible_const (Nat.log2 N))
-  have hlog' : ∀ n, Nat.log2 n ≤ S n + Nat.log2 N := fun n => by
-    rcases le_or_gt N n with hn | hn
-    · have := hN n hn; omega
-    · rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-      exact (Nat.log_mono_right hn.le).trans (Nat.le_add_left _ _)
-  have hEq : DSPACE encBits (fun n => S n + Nat.log2 N) = DSPACE encBits S :=
-    Set.Subset.antisymm
-      (DSPACE_mono_of_le_mul_add (C := 1 + Nat.log2 N) fun n => by
-        nlinarith [Nat.zero_le (S n * Nat.log2 N)])
-      (DSPACE_mono fun n => Nat.le_add_right _ _)
+  obtain ⟨c₀, hS', hlog', hEq⟩ :=
+    exists_shift_of_eventually_log2_le hS ((hlog 1).mono fun _ h => by omega)
   exact (SpaceUniformUnboundedXorSize_subset_DSPACE u s).trans_ssubset
     (lt_of_lt_of_eq (DSPACE_ssubset_DSPACE hS' hlog' fun c =>
       (eventually_combined_dom hu hlog hs c).mono fun _ h => h.trans (Nat.le_add_right _ _)) hEq)
@@ -478,80 +458,27 @@ private theorem eventually_log2_o_id : ∀ c, ∀ᶠ n in atTop, c * Nat.log2 n 
   simp only [add_zero, pow_one, Real.rpow_one, ← Nat.log2_eq_log_two] at hn
   cast_nlinarith
 
+private theorem mul_log2_le_of_le {a b : ℕ} (h : a ≤ b) :
+    a * (Nat.log2 a + 1) ≤ b * (Nat.log2 b + 1) :=
+  Nat.mul_le_mul h (Nat.add_le_add_right
+    (by simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right h) 1)
+
 private theorem eventually_sq_div_log2_sq_dom_id :
     ∀ c, ∀ᶠ n in atTop,
       c * ((n ^ 2 / (Nat.log2 n + 1) ^ 2) *
-        (Nat.log2 (n ^ 2 / (Nat.log2 n + 1) ^ 2) + 1)) + c ≤ n ^ 2 := by
-  have hlog2 : ∀ k : ℕ, ∀ᶠ n in atTop, k ≤ Nat.log2 n := fun k =>
-    (Nat.eventually_le_log k one_lt_two).mono fun _ => by simp only [Nat.log2_eq_log_two, imp_self]
-  have hsq_vs_log : ∀ᶠ n in atTop, (Nat.log2 n + 1) ^ 2 ≤ n :=
-    (Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 1 2 one_pos one_pos).mono
-      fun n h' => by
-        simp only [add_zero, one_mul, Real.rpow_one, ← Nat.log2_eq_log_two] at h'
-        exact_mod_cast h'
-  intro c
-  filter_upwards [hlog2 (8 * c + 8), hsq_vs_log, eventually_ge_atTop (4 * c + 4)]
-    with n hL hL2 hnmin
-  set L := Nat.log2 n + 1
-  set t := n ^ 2 / L ^ 2 with ht
-  have hLpos : 0 < L := Nat.succ_pos _
-  have hL_ge : 8 * c + 9 ≤ L := by omega
-  have ht_le_sq : t ≤ n ^ 2 := Nat.div_le_self _ _
-  have hlogt : Nat.log2 t + 1 ≤ 2 * L := by
-    have := Nat.log2_le_two_mul_log2_add_one (by omega) ht_le_sq
-    dsimp only [L]; omega
-  have ht_log : t * (Nat.log2 t + 1) ≤ 2 * (n ^ 2 / L) := by
-    have ht_mul_L : t * L ≤ n ^ 2 / L := by
-      rw [ht, sq L, ← Nat.div_div_eq_div_mul]
-      exact Nat.div_mul_le_self _ L
-    linarith [Nat.mul_le_mul_left t hlogt]
-  have hc_mul : (c + 1) * (2 * (n ^ 2 / L)) ≤ n ^ 2 := by
-    linarith [Nat.mul_le_mul_right (n ^ 2 / L) (show 2 * (c + 1) ≤ L by omega),
-      Nat.mul_div_le (n ^ 2) L]
-  have hsdiv : c ≤ n ^ 2 / L := (Nat.le_div_iff_mul_le hLpos).mpr
-    ((Nat.mul_le_mul_right _ (by omega)).trans
-      ((sq L).symm.trans_le (hL2.trans (Nat.le_self_pow (by decide) _))))
-  nlinarith [Nat.mul_le_mul_left c ht_log]
+        (Nat.log2 (n ^ 2 / (Nat.log2 n + 1) ^ 2) + 1)) + c ≤ n ^ 2 := fun c =>
+  (eventually_sq_div_log2_sq_mul_log2_le_sq (s := id) (Eventually.of_forall fun _ => le_rfl) c).mono
+    fun _ hn =>
+      (Nat.add_le_add_right (Nat.mul_le_mul_left c (mul_log2_le_of_le (le_max_right _ _))) c).trans
+        hn
 
 private theorem eventually_rpow_sub_dom_id {ε : ℝ} (hε : 0 < ε) :
     ∀ c : ℕ, ∀ᶠ n : ℕ in atTop,
-      c * (⌊(n : ℝ) ^ (2 - ε)⌋₊ * (Nat.log2 ⌊(n : ℝ) ^ (2 - ε)⌋₊ + 1)) + c ≤ n ^ 2 := by
-  let α : ℝ := max 1 (2 - ε)
-  have hα2 : α < 2 := max_lt (by norm_num) (by linarith)
-  have hδ : 0 < 2 - α := sub_pos.mpr hα2
-  intro c
-  let K : ℝ := (4 * c + 2 : ℕ)
-  have hK : 0 < K := by positivity
-  have hlog_rpowK := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) one_lt_two 0 2 1 hK hδ
-  filter_upwards [eventually_ge_atTop (4 * c + 2), hlog_rpowK] with n hn hKbd
-  have hKbd' : K * ((Nat.log 2 n : ℝ) + 2) ≤ (n : ℝ) ^ (2 - α) := by
-    simpa only [add_zero, pow_one, Nat.cast_ofNat] using hKbd
-  have hnR1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
-  have hnR0 : (0 : ℝ) < n := by positivity
-  set m := ⌊(n : ℝ) ^ (2 - ε)⌋₊ with hm
-  have hm_le_rpow : (m : ℝ) ≤ (n : ℝ) ^ α :=
-    (Nat.floor_le (Real.rpow_nonneg hnR0.le _)).trans
-      (Real.rpow_le_rpow_of_exponent_le hnR1 (le_max_right 1 (2 - ε)))
-  have hm_le_sq : m ≤ n ^ 2 := by
-    exact_mod_cast (hm_le_rpow.trans (Real.rpow_le_rpow_of_exponent_le hnR1 hα2.le)).trans_eq
-      (Real.rpow_two _)
-  have hlogR : ((Nat.log2 m : ℝ) + 1) ≤ 2 * ((Nat.log 2 n : ℝ) + 2) := by
-    have hlog_sq := Nat.log2_le_two_mul_log2_add_one (by omega) hm_le_sq
-    simp only [Nat.log2_eq_log_two] at hlog_sq ⊢
-    exact_mod_cast (by omega : Nat.log 2 m + 1 ≤ 2 * (Nat.log 2 n + 2))
-  have hnat_bd : 2 * c * (m * (Nat.log2 m + 1)) ≤ n ^ 2 := by
-    have hK_le : (2 : ℝ) * (2 * (c : ℝ)) ≤ K := by dsimp only [K]; cast_linarith
-    rw [← @Nat.cast_le ℝ]
-    push_cast
-    calc (2 : ℝ) * c * ((m : ℝ) * ((Nat.log2 m : ℝ) + 1))
-        ≤ 2 * c * ((n : ℝ) ^ α * (2 * ((Nat.log 2 n : ℝ) + 2))) := by gcongr
-      _ = (n : ℝ) ^ α * ((2 * (2 * (c : ℝ))) * ((Nat.log 2 n : ℝ) + 2)) := by ring
-      _ ≤ (n : ℝ) ^ α * (K * ((Nat.log 2 n : ℝ) + 2)) := by gcongr
-      _ ≤ (n : ℝ) ^ α * (n : ℝ) ^ (2 - α) := by gcongr
-      _ = (n : ℝ) ^ 2 := by rw [← Real.rpow_add hnR0, add_sub_cancel, Real.rpow_two]
-  rcases Nat.eq_zero_or_pos (m * (Nat.log2 m + 1)) with hz | hpos
-  · rw [hz, Nat.mul_zero, Nat.zero_add]; nlinarith
-  · nlinarith
+      c * (⌊(n : ℝ) ^ (2 - ε)⌋₊ * (Nat.log2 ⌊(n : ℝ) ^ (2 - ε)⌋₊ + 1)) + c ≤ n ^ 2 := fun c =>
+  (eventually_rpow_lt_two_mul_log2_le_sq (s := id) (Eventually.of_forall fun _ => le_rfl)
+    (sub_lt_self 2 hε) c).mono fun _ hn =>
+      (Nat.add_le_add_right (Nat.mul_le_mul_left c (mul_log2_le_of_le (le_max_right _ _))) c).trans
+        hn
 
 /-! ### 4. Headline `DSPACE(n)` uniform `{NOT, AND, OR, XOR}` circuit lower bounds -/
 
@@ -593,32 +520,5 @@ theorem LUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id {ε : ℝ} (hε : 0 
   (LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize _).trans_ssubset
     (SpaceUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id
       (fun c => (eventually_log2_o_id (2 * c)).mono fun _ hn => by nlinarith) hε)
-
-/-- **Explicit separating language in `DSPACE(n)`** (`setOf_spaceDiagonal_id_mem_DSPACE`):
-`{x | spaceDiagonal (fun n => 4 * n) x = true}` is outside
-`SpaceUniformUnboundedXorSize u (fun n => n ^ 2 / (Nat.log2 n + 1) ^ 2)` for every `u = o(n)`. -/
-theorem setOf_spaceDiagonal_id_notMem_SpaceUniformUnboundedXorSize_sq_div_log2_sq {u : ℕ → ℕ}
-    (hu : ∀ c, ∀ᶠ n in atTop, c * u n + c ≤ n) :
-    {x | spaceDiagonal (fun n => 4 * n) x = true} ∉
-      SpaceUniformUnboundedXorSize u (fun n => n ^ 2 / (Nat.log2 n + 1) ^ 2) :=
-  setOf_spaceDiagonal_notMem_SpaceUniformUnboundedXorSize Nat.log2_le_self hu eventually_log2_o_id
-    eventually_sq_div_log2_sq_dom_id
-
-/-- **Explicit separating language in `DSPACE(n)`** at `⌊n ^ (2 - ε)⌋₊` gates (`∀ ε > 0`). -/
-theorem setOf_spaceDiagonal_id_notMem_SpaceUniformUnboundedXorSize_rpow_sub {u : ℕ → ℕ}
-    (hu : ∀ c, ∀ᶠ n in atTop, c * u n + c ≤ n) {ε : ℝ} (hε : 0 < ε) :
-    {x | spaceDiagonal (fun n => 4 * n) x = true} ∉
-      SpaceUniformUnboundedXorSize u (fun n => ⌊(n : ℝ) ^ (2 - ε)⌋₊) :=
-  setOf_spaceDiagonal_notMem_SpaceUniformUnboundedXorSize Nat.log2_le_self hu eventually_log2_o_id
-    (eventually_rpow_sub_dom_id hε)
-
-/-- **Explicit separating language in `DSPACE(n)`** for `L`-uniform `{NOT, AND, OR, XOR}` circuits
-of size `n² / (⌊log₂ n⌋ + 1)²`. -/
-theorem setOf_spaceDiagonal_id_notMem_LUniformUnboundedXorSize_sq_div_log2_sq :
-    {x | spaceDiagonal (fun n => 4 * n) x = true} ∉
-      LUniformUnboundedXorSize (fun n => n ^ 2 / (Nat.log2 n + 1) ^ 2) :=
-  fun h => setOf_spaceDiagonal_id_notMem_SpaceUniformUnboundedXorSize_sq_div_log2_sq
-    (fun c => (eventually_log2_o_id (2 * c)).mono fun _ hn => by nlinarith)
-    (LUniformUnboundedXorSize_subset_SpaceUniformUnboundedXorSize _ h)
 
 end Cslib.Complexity.UnboundedCircuitSpace
