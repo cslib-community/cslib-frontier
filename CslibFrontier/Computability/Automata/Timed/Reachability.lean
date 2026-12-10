@@ -8,21 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Reachability.WorklistBFS
 public import CslibFrontier.Computability.Automata.Timed.Region
-public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.List.Nodup
+import Mathlib.Data.Fintype.Prod
 
 /-! # Finite region automaton and decidability of reachability
 
 This module constructs the finite Alur–Dill region automaton (`TimedAutomaton.regionLTS`) for
-any timed safety automaton with finite clocks and locations, proves exact reachability
-equivalence with the concrete continuous-time transition system
+any timed safety automaton with finite clocks and locations, proves exact finite-run location
+reachability equivalence with the concrete continuous-time transition system
 (`reachableLoc_iff_regionReachable`), and implements a computable worklist reachability decision
-procedure (`TimedAutomaton.decideReachable`) yielding a computable `Decidable` instance for
-location reachability, following [AlurDill1994] (Theorem 4.17) and [Alur1999] (Section 3).
+procedure (`TimedAutomaton.decideReachable`) via `Cslib.Reachability.worklistBFS`. This gives a
+computable `Decidable` instance for finite-run location reachability, following the finite region
+construction of [AlurDill1994] (Section 4) and [Alur1999] (Section 3) (without Büchi acceptance,
+non-Zeno progress conditions, or PSPACE complexity bounds).
 
 ## Main definitions
 
@@ -31,14 +32,17 @@ location reachability, following [AlurDill1994] (Theorem 4.17) and [Alur1999] (S
 - `TimedAutomaton.regionLTS`: the finite-state region transition system as a `Cslib.LTS`.
 - `TimedAutomaton.RegionReachable`: location reachability in the finite region automaton.
 - `TimedAutomaton.regionNext`: computable successor list in the region graph.
-- `TimedAutomaton.bfsFuel`: computable layer-by-layer BFS over a finite state space.
+- `TimedAutomaton.regionConfigBound`: closed-form upper bound on
+  `Fintype.card (RegionConfig Loc M)`.
 - `TimedAutomaton.decideReachable`: computable worklist BFS reachability decider.
 
 ## Main results
 
 - `TimedAutomaton.boundedBy_maxConst`: `A.maxConst` bounds every invariant and guard of `A`.
-- `TimedAutomaton.reachableLoc_iff_regionReachable`: location reachability in `A` is equivalent
-  to reachability in the finite region automaton `A.regionLTS M` ([AlurDill1994], Theorem 4.17).
+- `TimedAutomaton.reachableLoc_iff_regionReachable`: finite-run location reachability in `A`
+  is equivalent to reachability in the finite region automaton `A.regionLTS M`.
+- `TimedAutomaton.card_regionConfig_le`:
+  `Fintype.card (RegionConfig Loc M) ≤ regionConfigBound Loc M`.
 - `TimedAutomaton.decideReachable_eq_true_iff`:
   `A.decideReachable target = true ↔ A.ReachableLoc target`.
 - `TimedAutomaton.instDecidableReachableLoc`: computable `Decidable (A.ReachableLoc target)`
@@ -246,8 +250,8 @@ theorem regionLTS_complete [Fintype Clock] [DecidableEq Clock]
         · exact (RegionState.satConstraint_ofVal_iff cmid.val (hM.1 cmid.loc)).mpr hinv₂
       exact ⟨.action a :: w_tail, LTS.MTr.stepL htr_r hm_tail⟩
 
-/-- Location reachability in a timed automaton coincides with location reachability in its finite
-region automaton, following [AlurDill1994] (Theorem 4.17) and [Alur1999] (Section 3). -/
+/-- Finite-run location reachability in a timed automaton coincides with location reachability in
+its finite region automaton ([AlurDill1994], Section 4; [Alur1999], Section 3). -/
 theorem reachableLoc_iff_regionReachable [Fintype Clock] [DecidableEq Clock]
     (A : TimedAutomaton Loc Act Clock) {M : Clock → ℕ} (hM : A.BoundedBy M) (target : Loc) :
     A.ReachableLoc target ↔ A.RegionReachable M target := by
@@ -332,133 +336,6 @@ theorem mem_regionNext_iff [Fintype Clock] [DecidableEq Loc] [DecidableEq Clock]
       rcases htr with ⟨_, _, _, _, _, hinv₁, _, _, _⟩
       exact hinv hinv₁
 
-/-- Computable layer-by-layer BFS over `List` states with structural recursion on `fuel`.
-Stops immediately once `frontier` becomes empty, visiting only reachable states. -/
-@[expose] def bfsFuel {V : Type*} [DecidableEq V]
-    (step : V → List V) : ℕ → List V → List V → List V
-  | 0, visited, _ => visited
-  | _ + 1, visited, [] => visited
-  | n + 1, visited, frontier =>
-    let next := ((frontier.flatMap step).filter fun v => !decide (v ∈ visited)).dedup
-    bfsFuel step n (visited ++ next) next
-
-private theorem bfsFuel_subset_reachable {V : Type*} [DecidableEq V]
-    (step : V → List V) (starts : List V) :
-    ∀ (fuel : ℕ) (visited frontier : List V),
-      (∀ u ∈ visited, ∃ s ∈ starts, Relation.ReflTransGen (fun a b => b ∈ step a) s u) →
-      (∀ u ∈ frontier, ∃ s ∈ starts, Relation.ReflTransGen (fun a b => b ∈ step a) s u) →
-      ∀ t ∈ bfsFuel step fuel visited frontier,
-        ∃ s ∈ starts, Relation.ReflTransGen (fun a b => b ∈ step a) s t
-  | 0, _, _, hvis, _, t, ht => hvis t ht
-  | _ + 1, _, [], hvis, _, t, ht => hvis t ht
-  | n + 1, visited, u :: rest, hvis, hfr, t, ht => by
-    dsimp only [bfsFuel] at ht
-    have hnext : ∀ v ∈ (((u :: rest).flatMap step).filter fun v => !decide (v ∈ visited)).dedup,
-        ∃ s ∈ starts, Relation.ReflTransGen (fun a b => b ∈ step a) s v := by
-      intro v hv
-      rw [List.mem_dedup, List.mem_filter, List.mem_flatMap] at hv
-      obtain ⟨⟨x, hx, hstep⟩, _⟩ := hv
-      obtain ⟨s, hs, hpath⟩ := hfr x hx
-      exact ⟨s, hs, Relation.ReflTransGen.tail hpath hstep⟩
-    refine bfsFuel_subset_reachable step starts n _ _ (fun x hx => ?_) hnext t ht
-    rcases List.mem_append.mp hx with h | h
-    · exact hvis x h
-    · exact hnext x h
-
-private theorem subset_bfsFuel {V : Type*} [DecidableEq V]
-    (step : V → List V) :
-    ∀ (fuel : ℕ) (visited frontier : List V) {x : V},
-      x ∈ visited → x ∈ bfsFuel step fuel visited frontier
-  | 0, _, _, _, hx => hx
-  | _ + 1, _, [], _, hx => hx
-  | n + 1, visited, _ :: _, _, hx =>
-    subset_bfsFuel step n (visited ++ _) _ (List.mem_append_left _ hx)
-
-private theorem bfsFuel_nil {V : Type*} [DecidableEq V]
-    (step : V → List V) (fuel : ℕ) (visited : List V) :
-    bfsFuel step fuel visited [] = visited := by
-  cases fuel <;> rfl
-
-private theorem bfsFuel_closed {V : Type*} [Fintype V] [DecidableEq V]
-    (step : V → List V) :
-    ∀ (fuel : ℕ) (visited frontier : List V),
-      visited.Nodup →
-      Fintype.card V ≤ fuel + visited.length →
-      (∀ u ∈ visited, u ∉ frontier → ∀ v ∈ step u, v ∈ visited) →
-      ∀ u ∈ bfsFuel step fuel visited frontier,
-        ∀ v ∈ step u, v ∈ bfsFuel step fuel visited frontier
-  | 0, visited, _, hnd, hcard, _, _, _, v, _ => by
-    dsimp only [bfsFuel]
-    have hlen : Fintype.card V ≤ visited.toFinset.card := by
-      rw [List.toFinset_card_of_nodup hnd]
-      omega
-    have huniv : visited.toFinset = Finset.univ :=
-      Finset.eq_univ_of_card visited.toFinset (le_antisymm (Finset.card_le_univ _) hlen)
-    exact List.mem_toFinset.mp (huniv ▸ Finset.mem_univ v)
-  | _ + 1, visited, [], _, _, hclosed, u, hu, v, hv =>
-    hclosed u hu (by simp) v hv
-  | n + 1, visited, a :: rest, hnd, hcard, hclosed, u, hu, v, hv => by
-    dsimp only [bfsFuel] at hu ⊢
-    set next := (((a :: rest).flatMap step).filter fun w => !decide (w ∈ visited)).dedup
-    have hdisj : ∀ w ∈ next, w ∉ visited := by
-      intro w hw
-      have hw' : w ∈ ((a :: rest).flatMap step).filter fun w => !decide (w ∈ visited) :=
-        List.mem_dedup.mp hw
-      have hfilt := (List.mem_filter.mp hw').2
-      simpa using hfilt
-    have hnd_next : next.Nodup := List.nodup_dedup _
-    have hnd' : (visited ++ next).Nodup :=
-      List.nodup_append.mpr ⟨hnd, hnd_next, fun x hx y hy heq => hdisj y hy (heq ▸ hx)⟩
-    have hclosed' : ∀ x ∈ visited ++ next, x ∉ next → ∀ y ∈ step x, y ∈ visited ++ next := by
-      intro x hx hx_not y hy
-      have hx_vis : x ∈ visited := by
-        rcases List.mem_append.mp hx with h | h
-        · exact h
-        · exact absurd h hx_not
-      by_cases hx_fr : x ∈ a :: rest
-      · by_cases hy_vis : y ∈ visited
-        · exact List.mem_append_left _ hy_vis
-        · refine List.mem_append_right _ ?_
-          rw [List.mem_dedup, List.mem_filter, List.mem_flatMap]
-          exact ⟨⟨x, hx_fr, hy⟩, by simp [hy_vis]⟩
-      · exact List.mem_append_left _ (hclosed x hx_vis hx_fr y hy)
-    cases hne : next with
-    | nil =>
-      rw [hne, List.append_nil, bfsFuel_nil] at hu
-      rw [List.append_nil, bfsFuel_nil]
-      have hclosed_all : ∀ x ∈ visited, ∀ y ∈ step x, y ∈ visited := by
-        intro x hx y hy
-        have := hclosed' x (by simp [hx]) (by simp [hne]) y hy
-        simpa [hne] using this
-      exact hclosed_all u hu v hv
-    | cons b bs =>
-      have hlen_next : 1 ≤ next.length := by rw [hne]; simp
-      have hcard' : Fintype.card V ≤ n + (visited ++ next).length := by
-        rw [List.length_append]
-        omega
-      rw [← hne]
-      exact bfsFuel_closed step n (visited ++ next) next hnd' hcard' hclosed' u hu v hv
-
-private theorem mem_bfsFuel_iff {V : Type*} [Fintype V] [DecidableEq V]
-    (step : V → List V) (starts : List V) {fuel : ℕ}
-    (hfuel : Fintype.card V ≤ fuel) (t : V) :
-    t ∈ bfsFuel step fuel starts.dedup starts.dedup ↔
-      ∃ s ∈ starts, Relation.ReflTransGen (fun a b => b ∈ step a) s t := by
-  constructor
-  · intro ht
-    exact bfsFuel_subset_reachable step starts fuel starts.dedup starts.dedup
-      (fun u hu => ⟨u, List.mem_dedup.mp hu, Relation.ReflTransGen.refl⟩)
-      (fun u hu => ⟨u, List.mem_dedup.mp hu, Relation.ReflTransGen.refl⟩) t ht
-  · rintro ⟨s, hs, hpath⟩
-    have hstarts : s ∈ bfsFuel step fuel starts.dedup starts.dedup :=
-      subset_bfsFuel step fuel starts.dedup starts.dedup (List.mem_dedup.mpr hs)
-    have hclosed := bfsFuel_closed step fuel starts.dedup starts.dedup
-      (List.nodup_dedup _) (le_trans hfuel (Nat.le_add_right _ _))
-      (fun u hu hnot => absurd hu hnot)
-    induction hpath with
-    | refl => exact hstarts
-    | tail _ hstep ih => exact hclosed _ ih _ hstep
-
 private theorem regionLTS_mTr_iff_reflTransGen [Fintype Clock] [DecidableEq Loc] [DecidableEq Clock]
     (A : TimedAutomaton Loc Act Clock) (M : Clock → ℕ)
     (rc₁ rc₂ : RegionConfig Loc M) :
@@ -484,7 +361,8 @@ private theorem regionLTS_mTr_iff_reflTransGen [Fintype Clock] [DecidableEq Loc]
   Fintype.card Loc * (∏ c : Clock, (M c + 2)) *
     2 ^ Fintype.card Clock * 2 ^ (Fintype.card Clock * Fintype.card Clock)
 
-private theorem card_regionConfig_le [Fintype Loc] [Fintype Clock] [DecidableEq Clock]
+/-- The cardinality of `RegionConfig Loc M` is at most `regionConfigBound Loc M`. -/
+theorem card_regionConfig_le [Fintype Loc] [Fintype Clock] [DecidableEq Clock]
     (M : Clock → ℕ) :
     Fintype.card (RegionConfig Loc M) ≤ regionConfigBound Loc M := by
   have h1 : Fintype.card (RegionConfig Loc M) =
@@ -499,8 +377,9 @@ private theorem card_regionConfig_le [Fintype Loc] [Fintype Clock] [DecidableEq 
   rw [h1, h2, regionConfigBound]
   exact le_of_eq (by ring)
 
-/-- Computable decision procedure for location reachability in a finite timed safety automaton,
-exploring reachable states of the Alur–Dill region automaton via layer-by-layer BFS. -/
+/-- Computable decision procedure for finite-run location reachability in a finite timed safety
+automaton, exploring reachable states of the Alur–Dill region automaton via
+`Cslib.Reachability.worklistBFS`. -/
 @[expose] def decideReachable [Fintype Loc] [DecidableEq Loc] [Fintype Clock] [DecidableEq Clock]
     (A : TimedAutomaton Loc Act Clock) (target : Loc) : Bool :=
   let M := A.maxConst
@@ -508,11 +387,11 @@ exploring reachable states of the Alur–Dill region automaton via layer-by-laye
     if (RegionState.zero M).satConstraint (A.inv ℓ₀) then
       some ⟨ℓ₀, RegionState.zero M⟩
     else none).dedup
-  (bfsFuel (A.regionNext M) (regionConfigBound Loc M) starts starts).any fun rc =>
-    decide (rc.loc = target)
+  (Cslib.Reachability.worklistBFS (A.regionNext M) (regionConfigBound Loc M) starts starts).any
+    fun rc => decide (rc.loc = target)
 
-/-- Soundness and completeness of `decideReachable` against continuous-time location reachability,
-establishing decidability of timed automaton reachability ([AlurDill1994], Theorem 4.17). -/
+/-- Soundness and completeness of `decideReachable` against continuous-time finite-run location
+reachability ([AlurDill1994], Section 4; [Alur1999], Section 3). -/
 theorem decideReachable_eq_true_iff [Fintype Loc] [DecidableEq Loc]
     [Fintype Clock] [DecidableEq Clock]
     (A : TimedAutomaton Loc Act Clock) (target : Loc) :
@@ -520,7 +399,8 @@ theorem decideReachable_eq_true_iff [Fintype Loc] [DecidableEq Loc]
   rw [A.reachableLoc_iff_regionReachable A.boundedBy_maxConst target]
   unfold decideReachable RegionReachable
   simp only [List.any_eq_true, decide_eq_true_eq,
-    mem_bfsFuel_iff _ _ (card_regionConfig_le A.maxConst), List.mem_filterMap]
+    Cslib.Reachability.mem_worklistBFS_iff _ _ (card_regionConfig_le A.maxConst),
+    List.mem_filterMap]
   constructor
   · rintro ⟨⟨ℓ, r⟩, ⟨s, ⟨ℓ₀, hinit, hsome⟩, hpath⟩, rfl⟩
     split_ifs at hsome with hsat

@@ -22,7 +22,10 @@ Client checks under module encapsulation exercising `TimedAutomaton`, `RegionSta
 3. Unsatisfiable initial location invariant (`x ≥ 1` at initial location blocks even the initial
    location itself).
 4. Invariant-free Alur–Dill automaton (`inv _ := .tt`) with reset and delayed transition.
-5. Continuous equality invariant (`x = 0`) blocking delay past `0` to reach `x ≥ 1`.
+5. Non-downward-closed interval invariant (`1 ≤ x ∧ x ≤ 2`) checking both lower-bound entry
+   blocking (`x = 0`) and upper-bound delay blocking (`x > 2`).
+6. `ConfigRegionEquiv` bisimulation sanity check and standalone `Cslib.Reachability.worklistBFS`
+   multi-source check.
 -/
 
 set_option linter.privateModule false
@@ -97,21 +100,29 @@ private def invariantFreeTA : TimedAutomaton (Fin 3) Unit (Fin 1) where
 
 example : invariantFreeTA.ReachableLoc 2 := by decide
 
-/-! ### 5. Continuous invariant blocks delaying past a lower-bounded invariant boundary -/
+/-! ### 5. Non-downward-closed interval invariant (`1 ≤ x ∧ x ≤ 2`) -/
 
-private def nonMonotoneInvTA : TimedAutomaton (Fin 2) Unit (Fin 1) where
+private def nonMonotoneInvTA : TimedAutomaton (Fin 5) Unit (Fin 1) where
   init := [0]
   inv
-    | 0 => .atom 0 .eq 0
+    | 1 => .and (.atom 0 .ge 1) (.atom 0 .le 2)
+    | 4 => .and (.atom 0 .ge 1) (.atom 0 .le 2)
     | _ => .tt
   edges :=
-    [ { src := 0, act := (), guard := .atom 0 .ge 1, resets := ∅, dst := 1 } ]
+    [ { src := 0, act := (), guard := .atom 0 .eq 1, resets := ∅, dst := 1 }
+    , { src := 1, act := (), guard := .atom 0 .eq 2, resets := ∅, dst := 2 }
+    , { src := 1, act := (), guard := .atom 0 .gt 2, resets := ∅, dst := 3 }
+    , { src := 0, act := (), guard := .atom 0 .eq 0, resets := ∅, dst := 4 } ]
 
-example : nonMonotoneInvTA.ReachableLoc 0 := by decide
+example : nonMonotoneInvTA.ReachableLoc 1 := by decide
 
-example : ¬ nonMonotoneInvTA.ReachableLoc 1 := by decide
+example : nonMonotoneInvTA.ReachableLoc 2 := by decide
 
-/-! ### 6. Time-abstract bisimulation client check -/
+example : ¬ nonMonotoneInvTA.ReachableLoc 3 := by decide
+
+example : ¬ nonMonotoneInvTA.ReachableLoc 4 := by decide
+
+/-! ### 6. Time-abstract bisimulation and worklist BFS client checks -/
 
 example :
     Cslib.LTS.IsBisimulation
@@ -119,5 +130,10 @@ example :
       fractionalOrderTA.toAbstractLTS
       (ConfigRegionEquiv fractionalOrderTA.maxConst) :=
   fractionalOrderTA.configRegionEquiv_isBisimulation fractionalOrderTA.boundedBy_maxConst
+
+example :
+    2 ∈ Cslib.Reachability.worklistBFS
+      (fun n : Fin 3 => if n = 0 then [1] else if n = 1 then [2] else []) 3 [0] [0] := by
+  decide
 
 end CslibFrontierTests.Computability.Automata.Timed

@@ -10,27 +10,30 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.Timed.Basic
 public import Cslib.Foundations.Semantics.LTS.Bisimulation
-public import Mathlib.Algebra.Order.Floor.Semiring
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Fintype.Prod
-public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Logic.Relation
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Data.Finset.Max
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Linarith
 
 /-! # Alur–Dill clock regions and time-abstract bisimulation
 
-This module formalizes the clock region equivalence of [AlurDill1994] (Definition 4.3, Lemma 4.4)
-for diagonal-free timed safety automata with natural-number clock ceilings `M : Clock → ℕ`.
+This module formalizes Alur–Dill clock-region equivalence (`RegionEquiv`) and time-abstract
+bisimulation for diagonal-free timed safety automata with natural-number clock ceilings
+`M : Clock → ℕ` and arbitrary continuously-checked location invariants, extending the
+invariant-free clock-region equivalence of [AlurDill1994] (Definition 4.3, Section 4) to timed
+safety automata following [Alur1999] (Section 3).
 
 Two clock valuations `v` and `w` are region-equivalent (`RegionEquiv M v w`) when:
 1. For every clock `c`, either both exceed `M c` or both are at most `M c` with the same integer
-   part `⌊v c⌋₊ = ⌊w c⌋₊`.
+   part `⌊(v c : ℝ)⌋₊ = ⌊(w c : ℝ)⌋₊`.
 2. For every active clock (`v c ≤ M c`), `v c` is an integer iff `w c` is an integer.
 3. For every pair of active clocks `c₁, c₂`, their fractional parts have the same weak order
-   `fract (v c₁) ≤ fract (v c₂) ↔ fract (w c₁) ≤ fract (w c₂)`.
+   `Int.fract (v c₁ : ℝ) ≤ Int.fract (v c₂ : ℝ) ↔ Int.fract (w c₁ : ℝ) ≤ Int.fract (w c₂ : ℝ)`.
 
 We pair `RegionEquiv` with a computable finite representation `RegionState M` (recording the
 capped integer part, zero-fraction flag, and fractional preorder matrix), prove
@@ -40,7 +43,6 @@ immediate time successor (`RegionState.timeSucc`).
 
 ## Main definitions
 
-- `Timed.floor`, `Timed.fract`: integer and fractional parts of nonnegative real clock values.
 - `RegionEquiv`: the Alur–Dill clock-region equivalence relation.
 - `ConfigRegionEquiv`: location-preserving region equivalence on configurations.
 - `RegionState`: computable finite representation of clock regions, with `Fintype` and
@@ -71,125 +73,92 @@ public section
 
 namespace Cslib.Automata
 
-namespace Timed
-
-/-- The integer part `⌊x⌋₊` of a nonnegative real clock value. -/
-noncomputable def floor (x : NNReal) : ℕ := ⌊(x : ℝ)⌋₊
-
-/-- The fractional part `x - ⌊x⌋₊ ∈ [0, 1)` of a nonnegative real clock value, in `ℝ`. -/
-noncomputable def fract (x : NNReal) : ℝ := (x : ℝ) - (floor x : ℝ)
-
-theorem floor_le (x : NNReal) : (floor x : ℝ) ≤ (x : ℝ) :=
-  Nat.floor_le x.coe_nonneg
-
-theorem lt_floor_add_one (x : NNReal) : (x : ℝ) < (floor x : ℝ) + 1 :=
-  Nat.lt_floor_add_one (x : ℝ)
-
-theorem fract_nonneg (x : NNReal) : 0 ≤ fract x :=
-  sub_nonneg.mpr (floor_le x)
-
-theorem fract_lt_one (x : NNReal) : fract x < 1 := by
-  unfold fract
-  linarith [lt_floor_add_one x]
-
-theorem floor_add_fract (x : NNReal) : (floor x : ℝ) + fract x = (x : ℝ) := by
-  unfold fract
-  ring
-
-theorem fract_eq_zero_iff (x : NNReal) : fract x = 0 ↔ (x : ℝ) = (floor x : ℝ) :=
-  sub_eq_zero
-
-@[simp]
-theorem floor_zero : floor 0 = 0 := by
-  simp [floor]
-
-@[simp]
-theorem fract_zero : fract 0 = 0 := by
-  simp [fract]
-
-@[simp]
-theorem floor_natCast (k : ℕ) : floor (k : NNReal) = k := by
-  simp [floor]
-
-@[simp]
-theorem fract_natCast (k : ℕ) : fract (k : NNReal) = 0 := by
-  simp [fract]
-
-theorem floor_le_of_le_natCast {x : NNReal} {k : ℕ} (h : x ≤ (k : NNReal)) : floor x ≤ k := by
-  have h1 := Nat.floor_mono (NNReal.coe_le_coe.mpr h)
-  simpa [floor] using h1
-
-theorem lt_natCast_iff_floor_lt (x : NNReal) (k : ℕ) : x < (k : NNReal) ↔ floor x < k := by
-  rw [← NNReal.coe_lt_coe, NNReal.coe_natCast, floor, Nat.floor_lt x.coe_nonneg]
-
-theorem natCast_le_iff_le_floor (x : NNReal) (k : ℕ) : (k : NNReal) ≤ x ↔ k ≤ floor x := by
-  rw [← NNReal.coe_le_coe, NNReal.coe_natCast, floor, Nat.le_floor_iff x.coe_nonneg]
-
-theorem eq_natCast_iff (x : NNReal) (k : ℕ) :
-    x = (k : NNReal) ↔ floor x = k ∧ fract x = 0 := by
-  constructor
-  · rintro rfl
-    exact ⟨floor_natCast k, fract_natCast k⟩
-  · rintro ⟨hf, hz⟩
-    rw [← NNReal.coe_inj, NNReal.coe_natCast, (fract_eq_zero_iff x).mp hz, hf]
-
-theorem le_natCast_iff (x : NNReal) (k : ℕ) :
-    x ≤ (k : NNReal) ↔ floor x < k ∨ (floor x = k ∧ fract x = 0) := by
-  rw [le_iff_lt_or_eq, lt_natCast_iff_floor_lt, eq_natCast_iff]
-
-theorem natCast_lt_iff (x : NNReal) (k : ℕ) :
-    (k : NNReal) < x ↔ k < floor x ∨ (floor x = k ∧ fract x ≠ 0) := by
-  constructor
-  · intro h
-    have hle : k ≤ floor x := (natCast_le_iff_le_floor x k).mp h.le
-    rcases lt_or_eq_of_le hle with hlt | rfl
-    · exact Or.inl hlt
-    · refine Or.inr ⟨rfl, fun hz => ?_⟩
-      have heq : x = (floor x : NNReal) := (eq_natCast_iff x (floor x)).mpr ⟨rfl, hz⟩
-      exact h.ne' heq
-  · rintro (hlt | ⟨rfl, hnz⟩)
-    · rw [← NNReal.coe_lt_coe, NNReal.coe_natCast]
-      cast_linarith [floor_le x]
-    · have hpos : 0 < fract x := lt_of_le_of_ne (fract_nonneg x) (Ne.symm hnz)
-      rw [← NNReal.coe_lt_coe, NNReal.coe_natCast]
-      linarith [floor_add_fract x]
-
-theorem floor_add_of_fract_add_lt_one {x d : NNReal} (h : fract x + (d : ℝ) < 1) :
-    floor (x + d) = floor x := by
-  rw [floor, Nat.floor_eq_iff (NNReal.coe_nonneg _)]
-  have hx := floor_add_fract x
-  have hfn := fract_nonneg x
-  have hdn : (0 : ℝ) ≤ d := d.coe_nonneg
-  constructor <;> cast_linarith
-
-theorem fract_add_of_fract_add_lt_one {x d : NNReal} (h : fract x + (d : ℝ) < 1) :
-    fract (x + d) = fract x + (d : ℝ) := by
-  unfold fract
-  rw [floor_add_of_fract_add_lt_one h, NNReal.coe_add]
-  ring
-
-theorem floor_add_of_one_le_fract_add {x d : NNReal}
-    (h1 : 1 ≤ fract x + (d : ℝ)) (h2 : fract x + (d : ℝ) < 2) :
-    floor (x + d) = floor x + 1 := by
-  rw [floor, Nat.floor_eq_iff (NNReal.coe_nonneg _)]
-  have hx := floor_add_fract x
-  constructor <;> cast_linarith
-
-theorem fract_add_of_one_le_fract_add {x d : NNReal}
-    (h1 : 1 ≤ fract x + (d : ℝ)) (h2 : fract x + (d : ℝ) < 2) :
-    fract (x + d) = fract x + (d : ℝ) - 1 := by
-  unfold fract
-  rw [floor_add_of_one_le_fract_add h1 h2, NNReal.coe_add]
+private theorem floor_add_fract (x : NNReal) :
+    (⌊(x : ℝ)⌋₊ : ℝ) + Int.fract (x : ℝ) = (x : ℝ) := by
+  rw [Int.fract, ← Int.natCast_floor_eq_floor x.coe_nonneg]
   push_cast
   ring
 
-theorem floor_mono : Monotone floor := by
-  intro x y h
-  exact Nat.floor_mono (NNReal.coe_le_coe.mpr h)
+private theorem floor_le_of_le_natCast {x : NNReal} {k : ℕ} (h : x ≤ (k : NNReal)) :
+    ⌊(x : ℝ)⌋₊ ≤ k := by
+  simpa using Nat.floor_mono (NNReal.coe_le_coe.mpr h)
 
-end Timed
+private theorem lt_natCast_iff_floor_lt (x : NNReal) (k : ℕ) :
+    x < (k : NNReal) ↔ ⌊(x : ℝ)⌋₊ < k := by
+  rw [← NNReal.coe_lt_coe, NNReal.coe_natCast, Nat.floor_lt x.coe_nonneg]
 
-open Timed
+private theorem natCast_le_iff_le_floor (x : NNReal) (k : ℕ) :
+    (k : NNReal) ≤ x ↔ k ≤ ⌊(x : ℝ)⌋₊ := by
+  rw [← NNReal.coe_le_coe, NNReal.coe_natCast, Nat.le_floor_iff x.coe_nonneg]
+
+private theorem eq_natCast_iff (x : NNReal) (k : ℕ) :
+    x = (k : NNReal) ↔ ⌊(x : ℝ)⌋₊ = k ∧ Int.fract (x : ℝ) = 0 := by
+  constructor
+  · rintro rfl
+    simp
+  · rintro ⟨hf, hz⟩
+    have hx := floor_add_fract x
+    rw [hf, hz, add_zero] at hx
+    exact NNReal.coe_injective (by simpa using hx.symm)
+
+private theorem le_natCast_iff (x : NNReal) (k : ℕ) :
+    x ≤ (k : NNReal) ↔ ⌊(x : ℝ)⌋₊ < k ∨ (⌊(x : ℝ)⌋₊ = k ∧ Int.fract (x : ℝ) = 0) := by
+  rw [le_iff_lt_or_eq, lt_natCast_iff_floor_lt, eq_natCast_iff]
+
+private theorem natCast_lt_iff (x : NNReal) (k : ℕ) :
+    (k : NNReal) < x ↔ k < ⌊(x : ℝ)⌋₊ ∨ (⌊(x : ℝ)⌋₊ = k ∧ Int.fract (x : ℝ) ≠ 0) := by
+  constructor
+  · intro h
+    have hle : k ≤ ⌊(x : ℝ)⌋₊ := (natCast_le_iff_le_floor x k).mp h.le
+    rcases lt_or_eq_of_le hle with hlt | rfl
+    · exact Or.inl hlt
+    · refine Or.inr ⟨rfl, fun hz => ?_⟩
+      exact h.ne' ((eq_natCast_iff x ⌊(x : ℝ)⌋₊).mpr ⟨rfl, hz⟩)
+  · rintro (hlt | ⟨rfl, hnz⟩)
+    · rw [← NNReal.coe_lt_coe, NNReal.coe_natCast]
+      cast_linarith [Nat.floor_le x.coe_nonneg]
+    · have hpos : 0 < Int.fract (x : ℝ) :=
+        lt_of_le_of_ne (Int.fract_nonneg (x : ℝ)) (Ne.symm hnz)
+      rw [← NNReal.coe_lt_coe, NNReal.coe_natCast]
+      linarith [floor_add_fract x]
+
+private theorem floor_add_of_fract_add_lt_one {x d : NNReal}
+    (h : Int.fract (x : ℝ) + (d : ℝ) < 1) :
+    ⌊((x + d : NNReal) : ℝ)⌋₊ = ⌊(x : ℝ)⌋₊ := by
+  rw [Nat.floor_eq_iff (NNReal.coe_nonneg _), NNReal.coe_add]
+  have hx := floor_add_fract x
+  have hfn := Int.fract_nonneg (x : ℝ)
+  have hdn : (0 : ℝ) ≤ d := d.coe_nonneg
+  constructor <;> cast_linarith
+
+private theorem fract_add_of_fract_add_lt_one {x d : NNReal}
+    (h : Int.fract (x : ℝ) + (d : ℝ) < 1) :
+    Int.fract ((x + d : NNReal) : ℝ) = Int.fract (x : ℝ) + (d : ℝ) := by
+  have h1 : Int.fract ((x + d : NNReal) : ℝ) =
+      ((x + d : NNReal) : ℝ) - (⌊((x + d : NNReal) : ℝ)⌋₊ : ℝ) := by
+    rw [Int.fract, ← Int.natCast_floor_eq_floor (NNReal.coe_nonneg _)]
+    simp
+  have hx := floor_add_fract x
+  rw [h1, floor_add_of_fract_add_lt_one h, NNReal.coe_add]
+  linarith
+
+private theorem floor_add_of_one_le_fract_add {x d : NNReal}
+    (h1 : 1 ≤ Int.fract (x : ℝ) + (d : ℝ)) (h2 : Int.fract (x : ℝ) + (d : ℝ) < 2) :
+    ⌊((x + d : NNReal) : ℝ)⌋₊ = ⌊(x : ℝ)⌋₊ + 1 := by
+  rw [Nat.floor_eq_iff (NNReal.coe_nonneg _), NNReal.coe_add]
+  have hx := floor_add_fract x
+  constructor <;> cast_linarith
+
+private theorem fract_add_of_one_le_fract_add {x d : NNReal}
+    (h1 : 1 ≤ Int.fract (x : ℝ) + (d : ℝ)) (h2 : Int.fract (x : ℝ) + (d : ℝ) < 2) :
+    Int.fract ((x + d : NNReal) : ℝ) = Int.fract (x : ℝ) + (d : ℝ) - 1 := by
+  have h3 : Int.fract ((x + d : NNReal) : ℝ) =
+      ((x + d : NNReal) : ℝ) - (⌊((x + d : NNReal) : ℝ)⌋₊ : ℝ) := by
+    rw [Int.fract, ← Int.natCast_floor_eq_floor (NNReal.coe_nonneg _)]
+    simp
+  have hx := floor_add_fract x
+  rw [h3, floor_add_of_one_le_fract_add h1 h2, NNReal.coe_add]
+  cast_linarith
 
 /-- Alur–Dill clock-region equivalence with respect to clock ceilings `M : Clock → ℕ`,
 following [AlurDill1994] (Definition 4.3). -/
@@ -198,12 +167,14 @@ structure RegionEquiv {Clock : Type*} (M : Clock → ℕ) (v w : Valuation Clock
   the same integer part. -/
   int_eq : ∀ c,
     ((M c : NNReal) < v c ∧ (M c : NNReal) < w c) ∨
-      (v c ≤ (M c : NNReal) ∧ w c ≤ (M c : NNReal) ∧ floor (v c) = floor (w c))
+      (v c ≤ (M c : NNReal) ∧ w c ≤ (M c : NNReal) ∧ ⌊(v c : ℝ)⌋₊ = ⌊(w c : ℝ)⌋₊)
   /-- Active clocks agree on having zero fractional part. -/
-  zero_iff : ∀ c, v c ≤ (M c : NNReal) → (fract (v c) = 0 ↔ fract (w c) = 0)
+  zero_iff : ∀ c, v c ≤ (M c : NNReal) →
+    (Int.fract (v c : ℝ) = 0 ↔ Int.fract (w c : ℝ) = 0)
   /-- Pairs of active clocks agree on the weak ordering of their fractional parts. -/
   frac_le_iff : ∀ c₁ c₂, v c₁ ≤ (M c₁ : NNReal) → v c₂ ≤ (M c₂ : NNReal) →
-    (fract (v c₁) ≤ fract (v c₂) ↔ fract (w c₁) ≤ fract (w c₂))
+    (Int.fract (v c₁ : ℝ) ≤ Int.fract (v c₂ : ℝ) ↔
+      Int.fract (w c₁ : ℝ) ≤ Int.fract (w c₂ : ℝ))
 
 namespace RegionEquiv
 
@@ -301,10 +272,11 @@ theorem reset [DecidableEq Clock] {v w : Valuation Clock} (h : RegionEquiv M v w
   frac_le_iff c₁ c₂ hv₁ hv₂ := by
     by_cases h₁ : c₁ ∈ R <;> by_cases h₂ : c₂ ∈ R
     · simp [Valuation.reset_apply, h₁, h₂]
-    · simp [Valuation.reset_apply, h₁, h₂, fract_nonneg]
-    · simp only [Valuation.reset_apply, h₁, h₂, ↓reduceIte, fract_zero] at hv₁ ⊢
-      have hle_zero : ∀ x : NNReal, fract x ≤ 0 ↔ fract x = 0 :=
-        fun x => ⟨fun hle => le_antisymm hle (fract_nonneg x), fun heq => heq.le⟩
+    · simp [Valuation.reset_apply, h₁, h₂, Int.fract_nonneg]
+    · simp only [Valuation.reset_apply, h₁, h₂, ↓reduceIte, NNReal.coe_zero,
+        Int.fract_zero] at hv₁ ⊢
+      have hle_zero : ∀ x : NNReal, Int.fract (x : ℝ) ≤ 0 ↔ Int.fract (x : ℝ) = 0 :=
+        fun x => ⟨fun hle => le_antisymm hle (Int.fract_nonneg (x : ℝ)), fun heq => heq.le⟩
       rw [hle_zero, hle_zero]
       exact h.zero_iff c₁ hv₁
     · simp only [Valuation.reset_apply, h₁, h₂, ↓reduceIte] at hv₁ hv₂ ⊢
@@ -357,15 +329,16 @@ instance [Fintype Clock] : DecidableEq (RegionState M) :=
 noncomputable def ofVal (M : Clock → ℕ) (v : Valuation Clock) : RegionState M where
   intPart c :=
     if h : v c ≤ (M c : NNReal) then
-      ⟨floor (v c), Nat.lt_succ_of_le (Nat.le_succ_of_le (floor_le_of_le_natCast h))⟩
+      ⟨⌊(v c : ℝ)⌋₊, Nat.lt_succ_of_le (Nat.le_succ_of_le (floor_le_of_le_natCast h))⟩
     else
       ⟨M c + 1, Nat.lt_succ_self _⟩
   isZero c :=
     letI := Classical.propDecidable
-    decide (v c ≤ (M c : NNReal) ∧ fract (v c) = 0)
+    decide (v c ≤ (M c : NNReal) ∧ Int.fract (v c : ℝ) = 0)
   fracLe c₁ c₂ :=
     letI := Classical.propDecidable
-    decide (v c₁ ≤ (M c₁ : NNReal) ∧ v c₂ ≤ (M c₂ : NNReal) ∧ fract (v c₁) ≤ fract (v c₂))
+    decide (v c₁ ≤ (M c₁ : NNReal) ∧ v c₂ ≤ (M c₂ : NNReal) ∧
+      Int.fract (v c₁ : ℝ) ≤ Int.fract (v c₂ : ℝ))
 
 theorem ofVal_intPart_le_iff (v : Valuation Clock) (c : Clock) :
     ((ofVal M v).intPart c).val ≤ M c ↔ v c ≤ (M c : NNReal) := by
@@ -375,7 +348,7 @@ theorem ofVal_intPart_le_iff (v : Valuation Clock) (c : Clock) :
   · simp [h]
 
 theorem ofVal_intPart_eq_floor {v : Valuation Clock} {c : Clock} (h : v c ≤ (M c : NNReal)) :
-    ((ofVal M v).intPart c).val = floor (v c) := by
+    ((ofVal M v).intPart c).val = ⌊(v c : ℝ)⌋₊ := by
   simp [ofVal, h]
 
 theorem ofVal_intPart_eq_top {v : Valuation Clock} {c : Clock} (h : (M c : NNReal) < v c) :
@@ -384,13 +357,14 @@ theorem ofVal_intPart_eq_top {v : Valuation Clock} {c : Clock} (h : (M c : NNRea
   simp [ofVal, hnl]
 
 theorem ofVal_isZero_eq_true_iff (v : Valuation Clock) (c : Clock) :
-    (ofVal M v).isZero c = true ↔ v c ≤ (M c : NNReal) ∧ fract (v c) = 0 := by
+    (ofVal M v).isZero c = true ↔ v c ≤ (M c : NNReal) ∧ Int.fract (v c : ℝ) = 0 := by
   classical
   simp [ofVal]
 
 theorem ofVal_fracLe_eq_true_iff (v : Valuation Clock) (c₁ c₂ : Clock) :
     (ofVal M v).fracLe c₁ c₂ = true ↔
-      v c₁ ≤ (M c₁ : NNReal) ∧ v c₂ ≤ (M c₂ : NNReal) ∧ fract (v c₁) ≤ fract (v c₂) := by
+      v c₁ ≤ (M c₁ : NNReal) ∧ v c₂ ≤ (M c₂ : NNReal) ∧
+        Int.fract (v c₁ : ℝ) ≤ Int.fract (v c₂ : ℝ) := by
   classical
   simp [ofVal]
 
@@ -404,7 +378,7 @@ theorem ofVal_eq_iff (v w : Valuation Clock) :
       · have hw : w c ≤ (M c : NNReal) := by
           rw [← ofVal_intPart_le_iff (M := M), ← heq, ofVal_intPart_le_iff]
           exact hv
-        have hfl : floor (v c) = floor (w c) := by
+        have hfl : ⌊(v c : ℝ)⌋₊ = ⌊(w c : ℝ)⌋₊ := by
           have := congrArg (fun r => (r.intPart c).val) heq
           rwa [ofVal_intPart_eq_floor hv, ofVal_intPart_eq_floor hw] at this
         exact Or.inr ⟨hv, hw, hfl⟩
@@ -486,11 +460,11 @@ theorem satConstraint_ofVal_iff (v : Valuation Clock) {φ : ClockConstraint Cloc
     have hk : k ≤ M c := hφ
     have hkn : (k : NNReal) ≤ (M c : NNReal) := Nat.cast_le.mpr hk
     by_cases hv : v c ≤ (M c : NNReal)
-    · have hip : ((ofVal M v).intPart c).val = floor (v c) := ofVal_intPart_eq_floor hv
-      have hz : (ofVal M v).isZero c = true ↔ fract (v c) = 0 := by
+    · have hip : ((ofVal M v).intPart c).val = ⌊(v c : ℝ)⌋₊ := ofVal_intPart_eq_floor hv
+      have hz : (ofVal M v).isZero c = true ↔ Int.fract (v c : ℝ) = 0 := by
         rw [ofVal_isZero_eq_true_iff]
         exact ⟨fun h => h.2, fun h => ⟨hv, h⟩⟩
-      have hzf : (ofVal M v).isZero c = false ↔ fract (v c) ≠ 0 := by
+      have hzf : (ofVal M v).isZero c = false ↔ Int.fract (v c : ℝ) ≠ 0 := by
         rw [← Bool.not_eq_true, hz]
       cases op with
       | lt => simp [satConstraint, satOp, hip, ClockOp.eval, lt_natCast_iff_floor_lt]
@@ -555,10 +529,10 @@ theorem ofVal_reset [DecidableEq Clock] (v : Valuation Clock) (R : Finset Clock)
     rw [ofVal_fracLe_eq_true_iff]
     by_cases h₁ : c ∈ R <;> by_cases h₂ : c₂ ∈ R
     · simp [reset, Valuation.reset_apply, h₁, h₂]
-    · simp [reset, Valuation.reset_apply, h₁, h₂, ofVal_intPart_le_iff, fract_nonneg]
-    · simp only [reset, Valuation.reset_apply, h₁, h₂, ↓reduceIte, zero_le, fract_zero, true_and,
-        ofVal_isZero_eq_true_iff]
-      exact ⟨fun ⟨hle, hfz⟩ => ⟨hle, le_antisymm hfz (fract_nonneg _)⟩,
+    · simp [reset, Valuation.reset_apply, h₁, h₂, ofVal_intPart_le_iff, Int.fract_nonneg]
+    · simp only [reset, Valuation.reset_apply, h₁, h₂, ↓reduceIte, zero_le, NNReal.coe_zero,
+        Int.fract_zero, true_and, ofVal_isZero_eq_true_iff]
+      exact ⟨fun ⟨hle, hfz⟩ => ⟨hle, le_antisymm hfz (Int.fract_nonneg _)⟩,
         fun ⟨hle, hz⟩ => ⟨hle, hz.le⟩⟩
     · simp [reset, Valuation.reset_apply, h₁, h₂, ofVal_fracLe_eq_true_iff]
 
@@ -588,9 +562,7 @@ theorem ofVal_reset [DecidableEq Clock] (v : Valuation Clock) (R : Finset Clock)
       fracLe := fun c₁ c₂ =>
         decide ((r.intPart c₁).val < M c₁) &&
         decide ((r.intPart c₂).val < M c₂) &&
-        if r.isZero c₁ then true
-        else if r.isZero c₂ then false
-        else r.fracLe c₁ c₂ }
+        r.fracLe c₁ c₂ }
   else
     { intPart := fun c =>
         if r.isMaxActive c then
@@ -611,13 +583,14 @@ private theorem ofVal_isActive_iff (v : Valuation Clock) (c : Clock) :
   simp [isActive, ofVal_intPart_le_iff]
 
 private theorem ofVal_hasZero_iff [Fintype Clock] (v : Valuation Clock) :
-    (ofVal M v).hasZero = true ↔ ∃ c : Clock, v c ≤ (M c : NNReal) ∧ fract (v c) = 0 := by
+    (ofVal M v).hasZero = true ↔ ∃ c : Clock, v c ≤ (M c : NNReal) ∧ Int.fract (v c : ℝ) = 0 := by
   simp only [hasZero, decide_eq_true_eq, ofVal_isActive_iff, ofVal_isZero_eq_true_iff]
   exact ⟨fun ⟨c, h1, _, h2⟩ => ⟨c, h1, h2⟩, fun ⟨c, h1, h2⟩ => ⟨c, h1, h1, h2⟩⟩
 
 private theorem ofVal_isMaxActive_iff [Fintype Clock] (v : Valuation Clock) (c : Clock) :
     (ofVal M v).isMaxActive c = true ↔
-      v c ≤ (M c : NNReal) ∧ ∀ c' : Clock, v c' ≤ (M c' : NNReal) → fract (v c') ≤ fract (v c) := by
+      v c ≤ (M c : NNReal) ∧
+        ∀ c' : Clock, v c' ≤ (M c' : NNReal) → Int.fract (v c' : ℝ) ≤ Int.fract (v c : ℝ) := by
   simp only [isMaxActive, Bool.and_eq_true, decide_eq_true_eq, ofVal_isActive_iff,
     ofVal_fracLe_eq_true_iff]
   exact ⟨fun ⟨hc, hall⟩ => ⟨hc, fun c' hc' => (hall c' hc').2.2⟩,
@@ -628,27 +601,31 @@ positive-fraction clocks strictly below their next integer lands directly in `ti
 private theorem ofVal_delay_eq_timeSucc_of_hasZero [Fintype Clock]
     {v : Valuation Clock} (hz : (ofVal M v).hasZero = true)
     {t : NNReal} (ht_pos : 0 < (t : ℝ)) (ht_lt : (t : ℝ) < 1)
-    (ht_small : ∀ c : Clock, v c ≤ (M c : NNReal) → 0 < fract (v c) → fract (v c) + (t : ℝ) < 1) :
+    (ht_small : ∀ c : Clock, v c ≤ (M c : NNReal) →
+      0 < Int.fract (v c : ℝ) → Int.fract (v c : ℝ) + (t : ℝ) < 1) :
     ofVal M (v.delay t) = (ofVal M v).timeSucc := by
-  have hsmall_all : ∀ c : Clock, v c ≤ (M c : NNReal) → fract (v c) + (t : ℝ) < 1 := by
+  have hsmall_all : ∀ c : Clock, v c ≤ (M c : NNReal) → Int.fract (v c : ℝ) + (t : ℝ) < 1 := by
     intro c hc
-    rcases eq_or_lt_of_le (fract_nonneg (v c)) with h0 | hpos
+    rcases eq_or_lt_of_le (Int.fract_nonneg (v c : ℝ)) with h0 | hpos
     · rw [← h0, zero_add]; exact ht_lt
     · exact ht_small c hc hpos
-  have hfl_eq : ∀ c : Clock, v c ≤ (M c : NNReal) → floor (v c + t) = floor (v c) :=
+  have hfl_eq : ∀ c : Clock, v c ≤ (M c : NNReal) →
+      ⌊((v c + t : NNReal) : ℝ)⌋₊ = ⌊(v c : ℝ)⌋₊ :=
     fun c hc => floor_add_of_fract_add_lt_one (hsmall_all c hc)
-  have hfr_eq : ∀ c : Clock, v c ≤ (M c : NNReal) → fract (v c + t) = fract (v c) + (t : ℝ) :=
+  have hfr_eq : ∀ c : Clock, v c ≤ (M c : NNReal) →
+      Int.fract ((v c + t : NNReal) : ℝ) = Int.fract (v c : ℝ) + (t : ℝ) :=
     fun c hc => fract_add_of_fract_add_lt_one (hsmall_all c hc)
   have hstay_iff : ∀ c : Clock, v c + t ≤ (M c : NNReal) ↔
-      v c ≤ (M c : NNReal) ∧ floor (v c) < M c := by
+      v c ≤ (M c : NNReal) ∧ ⌊(v c : ℝ)⌋₊ < M c := by
     intro c
     constructor
     · intro hle
-      have hvc : v c ≤ (M c : NNReal) := le_trans (le_self_add) hle
+      have hvc : v c ≤ (M c : NNReal) := le_trans le_self_add hle
       refine ⟨hvc, ?_⟩
       have hfl := hfl_eq c hvc
       have hfr := hfr_eq c hvc
-      have hfr_pos : 0 < fract (v c + t) := by linarith [fract_nonneg (v c)]
+      have hfr_pos : 0 < Int.fract ((v c + t : NNReal) : ℝ) := by
+        linarith [Int.fract_nonneg (v c : ℝ)]
       rcases (le_natCast_iff (v c + t) (M c)).mp hle with hlt | ⟨_, h0⟩
       · rwa [hfl] at hlt
       · linarith
@@ -656,7 +633,7 @@ private theorem ofVal_delay_eq_timeSucc_of_hasZero [Fintype Clock]
       rw [le_natCast_iff, hfl_eq c hvc]
       exact Or.inl hflt
   have hlt_iff : ∀ c : Clock, ((ofVal M v).intPart c).val < M c ↔
-      v c ≤ (M c : NNReal) ∧ floor (v c) < M c := by
+      v c ≤ (M c : NNReal) ∧ ⌊(v c : ℝ)⌋₊ < M c := by
     intro c
     by_cases hc : v c ≤ (M c : NNReal)
     · simp [ofVal_intPart_eq_floor hc, hc]
@@ -673,8 +650,8 @@ private theorem ofVal_delay_eq_timeSucc_of_hasZero [Fintype Clock]
         hfl_eq c₁ hvc]
     · rw [ofVal_intPart_eq_top (lt_of_not_ge hstay)]
       by_cases hvc : v c₁ ≤ (M c₁ : NNReal)
-      · have hnotlt : ¬ floor (v c₁) < M c₁ := fun hlt => hstay ((hstay_iff c₁).mpr ⟨hvc, hlt⟩)
-        have hfeq : floor (v c₁) = M c₁ :=
+      · have hnotlt : ¬ ⌊(v c₁ : ℝ)⌋₊ < M c₁ := fun hlt => hstay ((hstay_iff c₁).mpr ⟨hvc, hlt⟩)
+        have hfeq : ⌊(v c₁ : ℝ)⌋₊ = M c₁ :=
           le_antisymm (floor_le_of_le_natCast hvc) (not_lt.mp hnotlt)
         simp [ofVal_intPart_eq_floor hvc, hfeq]
       · have htop := ofVal_intPart_eq_top (lt_of_not_ge hvc)
@@ -684,51 +661,28 @@ private theorem ofVal_delay_eq_timeSucc_of_hasZero [Fintype Clock]
     rintro ⟨hstay, hfz⟩
     obtain ⟨hvc, _⟩ := (hstay_iff c₁).mp hstay
     have hfr := hfr_eq c₁ hvc
-    have hfn := fract_nonneg (v c₁)
+    have hfn := Int.fract_nonneg (v c₁ : ℝ)
     simp only [Valuation.delay_apply] at hfz
     linarith
   · simp only [timeSucc, hz, ↓reduceIte]
     refine Bool.eq_iff_iff.mpr ?_
     rw [ofVal_fracLe_eq_true_iff]
-    simp only [Valuation.delay_apply, Bool.and_eq_true, decide_eq_true_eq, hstay_iff, hlt_iff]
+    simp only [Valuation.delay_apply, Bool.and_eq_true, decide_eq_true_eq, hstay_iff, hlt_iff,
+      ofVal_fracLe_eq_true_iff]
     constructor
     · rintro ⟨⟨hvc₁, hlt₁⟩, ⟨hvc₂, hlt₂⟩, hfrle⟩
-      refine ⟨⟨⟨hvc₁, hlt₁⟩, ⟨hvc₂, hlt₂⟩⟩, ?_⟩
-      rw [hfr_eq c₁ hvc₁, hfr_eq c₂ hvc₂] at hfrle
-      by_cases hz₁ : (ofVal M v).isZero c₁ = true
-      · simp [hz₁]
-      · have hz₁f : (ofVal M v).isZero c₁ = false := Bool.eq_false_iff.mpr hz₁
-        simp only [hz₁f, Bool.false_eq_true, ↓reduceIte]
-        by_cases hz₂ : (ofVal M v).isZero c₂ = true
-        · have hfz₂ : fract (v c₂) = 0 := ((ofVal_isZero_eq_true_iff v c₂).mp hz₂).2
-          have hnz₁ : fract (v c₁) ≠ 0 := fun h0 =>
-            hz₁ ((ofVal_isZero_eq_true_iff v c₁).mpr ⟨hvc₁, h0⟩)
-          have hpos₁ : 0 < fract (v c₁) := lt_of_le_of_ne (fract_nonneg _) (Ne.symm hnz₁)
-          linarith
-        · have hz₂f : (ofVal M v).isZero c₂ = false := Bool.eq_false_iff.mpr hz₂
-          simp only [hz₂f, Bool.false_eq_true, ↓reduceIte, ofVal_fracLe_eq_true_iff]
-          exact ⟨hvc₁, hvc₂, by linarith⟩
-    · rintro ⟨⟨⟨hvc₁, hlt₁⟩, ⟨hvc₂, hlt₂⟩⟩, hcond⟩
+      rw [hfr_eq c₁ hvc₁, hfr_eq c₂ hvc₂, add_le_add_iff_right] at hfrle
+      exact ⟨⟨⟨hvc₁, hlt₁⟩, ⟨hvc₂, hlt₂⟩⟩, hvc₁, hvc₂, hfrle⟩
+    · rintro ⟨⟨⟨hvc₁, hlt₁⟩, ⟨hvc₂, hlt₂⟩⟩, _, _, hfrle⟩
       refine ⟨⟨hvc₁, hlt₁⟩, ⟨hvc₂, hlt₂⟩, ?_⟩
       rw [hfr_eq c₁ hvc₁, hfr_eq c₂ hvc₂]
-      by_cases hz₁ : (ofVal M v).isZero c₁ = true
-      · have hfz₁ : fract (v c₁) = 0 := ((ofVal_isZero_eq_true_iff v c₁).mp hz₁).2
-        linarith [fract_nonneg (v c₂)]
-      · have hz₁f : (ofVal M v).isZero c₁ = false := Bool.eq_false_iff.mpr hz₁
-        simp only [hz₁f, Bool.false_eq_true, ↓reduceIte] at hcond
-        by_cases hz₂ : (ofVal M v).isZero c₂ = true
-        · simp [hz₂] at hcond
-        · have hz₂f : (ofVal M v).isZero c₂ = false := Bool.eq_false_iff.mpr hz₂
-          simp only [hz₂f, Bool.false_eq_true, ↓reduceIte, ofVal_fracLe_eq_true_iff] at hcond
-          linarith [hcond.2.2]
+      exact add_le_add_left hfrle _
 
-/-- Helper: when `hasZero` is false (an open region), any delay `t` strictly smaller than
-`1 - fract (v c)` for every active clock `c` stays in the same region `ofVal M v`. -/
 private theorem fract_pos_of_not_hasZero [Fintype Clock]
     {v : Valuation Clock} (hnz : (ofVal M v).hasZero = false)
     {c : Clock} (hc : v c ≤ (M c : NNReal)) :
-    0 < fract (v c) := by
-  refine lt_of_le_of_ne (fract_nonneg _) fun h0 => ?_
+    0 < Int.fract (v c : ℝ) := by
+  refine lt_of_le_of_ne (Int.fract_nonneg _) fun h0 => ?_
   have hz : (ofVal M v).hasZero = true :=
     (ofVal_hasZero_iff (M := M) v).mpr ⟨c, hc, h0.symm⟩
   rw [hnz] at hz
@@ -737,10 +691,29 @@ private theorem fract_pos_of_not_hasZero [Fintype Clock]
 private theorem floor_lt_of_not_hasZero [Fintype Clock]
     {v : Valuation Clock} (hnz : (ofVal M v).hasZero = false)
     {c : Clock} (hc : v c ≤ (M c : NNReal)) :
-    floor (v c) < M c := by
+    ⌊(v c : ℝ)⌋₊ < M c := by
   rcases (le_natCast_iff (v c) (M c)).mp hc with hlt | ⟨_, h0⟩
   · exact hlt
   · linarith [fract_pos_of_not_hasZero hnz hc]
+
+private theorem active_add_iff_of_not_hasZero [Fintype Clock]
+    {v : Valuation Clock} (hnz : (ofVal M v).hasZero = false) {δ : NNReal}
+    (hδ_le : ∀ c : Clock, v c ≤ (M c : NNReal) → Int.fract (v c : ℝ) + (δ : ℝ) ≤ 1)
+    (c : Clock) :
+    v c + δ ≤ (M c : NNReal) ↔ v c ≤ (M c : NNReal) := by
+  constructor
+  · exact fun h => le_trans le_self_add h
+  · intro hc
+    have hlt := floor_lt_of_not_hasZero hnz hc
+    rcases lt_or_eq_of_le (hδ_le c hc) with hlt' | heq
+    · rw [le_natCast_iff, floor_add_of_fract_add_lt_one hlt']
+      exact Or.inl hlt
+    · have h2 : Int.fract (v c : ℝ) + (δ : ℝ) < 2 := by linarith [Int.fract_lt_one (v c : ℝ)]
+      rw [le_natCast_iff, floor_add_of_one_le_fract_add heq.ge h2,
+        fract_add_of_one_le_fract_add heq.ge h2]
+      rcases lt_or_eq_of_le (Nat.succ_le_of_lt hlt) with hlt'' | heq'
+      · exact Or.inl hlt''
+      · exact Or.inr ⟨heq', by linarith⟩
 
 private theorem ofVal_delay_eq_of_no_active
     {v : Valuation Clock} (hno_act : ∀ c : Clock, ¬ v c ≤ (M c : NNReal)) (d : NNReal) :
@@ -753,29 +726,18 @@ private theorem ofVal_delay_eq_of_no_active
 
 private theorem ofVal_delay_eq_self_of_not_hasZero [Fintype Clock]
     {v : Valuation Clock} (hnz : (ofVal M v).hasZero = false)
-    {t : NNReal} (ht : ∀ c : Clock, v c ≤ (M c : NNReal) → fract (v c) + (t : ℝ) < 1) :
+    {t : NNReal} (ht : ∀ c : Clock, v c ≤ (M c : NNReal) → Int.fract (v c : ℝ) + (t : ℝ) < 1) :
     ofVal M (v.delay t) = ofVal M v := by
-  have hpos_act : ∀ c : Clock, v c ≤ (M c : NNReal) → 0 < fract (v c) :=
-    fun _ hc => fract_pos_of_not_hasZero hnz hc
-  have hlt_act : ∀ c : Clock, v c ≤ (M c : NNReal) → floor (v c) < M c :=
-    fun _ hc => floor_lt_of_not_hasZero hnz hc
-  have hact_iff : ∀ c : Clock, v c + t ≤ (M c : NNReal) ↔ v c ≤ (M c : NNReal) := by
-    intro c
-    constructor
-    · exact fun h => le_trans le_self_add h
-    · intro hc
-      rw [le_natCast_iff, floor_add_of_fract_add_lt_one (ht c hc)]
-      exact Or.inl (hlt_act c hc)
+  have hact_iff := active_add_iff_of_not_hasZero hnz fun c hc => (ht c hc).le
   rw [ofVal_eq_iff]
   refine ⟨fun c => ?_, fun c hc => ?_, fun c₁ c₂ hc₁ hc₂ => ?_⟩
   · by_cases hc : v c ≤ (M c : NNReal)
-    · have hc' : v c + t ≤ (M c : NNReal) := (hact_iff c).mpr hc
-      exact Or.inr ⟨hc', hc, floor_add_of_fract_add_lt_one (ht c hc)⟩
+    · exact Or.inr ⟨(hact_iff c).mpr hc, hc, floor_add_of_fract_add_lt_one (ht c hc)⟩
     · have hc' : ¬ v c + t ≤ (M c : NNReal) := fun h => hc ((hact_iff c).mp h)
       exact Or.inl ⟨lt_of_not_ge hc', lt_of_not_ge hc⟩
   · have hc₀ : v c ≤ (M c : NNReal) := (hact_iff c).mp hc
     have hfr := fract_add_of_fract_add_lt_one (ht c hc₀)
-    have hpos := hpos_act c hc₀
+    have hpos := fract_pos_of_not_hasZero hnz hc₀
     have htn : (0 : ℝ) ≤ t := t.coe_nonneg
     simp only [Valuation.delay_apply]
     constructor <;> intro h <;> linarith
@@ -788,133 +750,98 @@ private theorem ofVal_delay_eq_self_of_not_hasZero [Fintype Clock]
 /-- Helper: when `hasZero` is false and `δ = 1 - m` where `m` is the maximum fractional part of
 all active clocks, `v.delay δ` lands in `timeSucc (ofVal M v)`. -/
 private theorem ofVal_delay_eq_timeSucc_of_not_hasZero [Fintype Clock]
-    {v : Valuation Clock} (hnz : (ofVal M v).hasZero = false)
-    {δ : NNReal} (hδ_pos : 0 < (δ : ℝ)) (hδ_lt : (δ : ℝ) < 1)
-    (hδ_le : ∀ c : Clock, v c ≤ (M c : NNReal) → fract (v c) + (δ : ℝ) ≤ 1)
+    {v : Valuation Clock} (hnz : (ofVal M v).hasZero = false) {δ : NNReal}
+    (hδ_le : ∀ c : Clock, v c ≤ (M c : NNReal) → Int.fract (v c : ℝ) + (δ : ℝ) ≤ 1)
     (hδ_max : ∀ c : Clock, v c ≤ (M c : NNReal) →
-      (fract (v c) + (δ : ℝ) = 1 ↔ (ofVal M v).isMaxActive c = true)) :
+      (Int.fract (v c : ℝ) + (δ : ℝ) = 1 ↔ (ofVal M v).isMaxActive c = true)) :
     ofVal M (v.delay δ) = (ofVal M v).timeSucc := by
-  have hpos_act : ∀ c : Clock, v c ≤ (M c : NNReal) → 0 < fract (v c) :=
-    fun _ hc => fract_pos_of_not_hasZero hnz hc
-  have hlt_act : ∀ c : Clock, v c ≤ (M c : NNReal) → floor (v c) < M c :=
-    fun _ hc => floor_lt_of_not_hasZero hnz hc
-  have hact_iff : ∀ c : Clock, v c + δ ≤ (M c : NNReal) ↔ v c ≤ (M c : NNReal) := by
-    intro c
-    constructor
-    · exact fun h => le_trans le_self_add h
-    · intro hc
-      have hle := hδ_le c hc
-      rcases lt_or_eq_of_le hle with hlt | heq
-      · rw [le_natCast_iff, floor_add_of_fract_add_lt_one hlt]
-        exact Or.inl (hlt_act c hc)
-      · have h2 : fract (v c) + (δ : ℝ) < 2 := by linarith
-        rw [le_natCast_iff, floor_add_of_one_le_fract_add heq.ge h2,
-          fract_add_of_one_le_fract_add heq.ge h2]
-        have hle' : floor (v c) + 1 ≤ M c := hlt_act c hc
-        rcases lt_or_eq_of_le hle' with hlt' | heq'
-        · exact Or.inl hlt'
-        · exact Or.inr ⟨heq', by linarith⟩
+  have hact_iff := active_add_iff_of_not_hasZero hnz hδ_le
+  have hfr : ∀ c : Clock, v c ≤ (M c : NNReal) →
+      Int.fract ((v c + δ : NNReal) : ℝ) =
+        if (ofVal M v).isMaxActive c then 0 else Int.fract (v c : ℝ) + (δ : ℝ) := by
+    intro c hc
+    by_cases hm : (ofVal M v).isMaxActive c = true
+    · have heq := (hδ_max c hc).mpr hm
+      have h2 : Int.fract (v c : ℝ) + (δ : ℝ) < 2 := by linarith
+      simp only [hm, ↓reduceIte, fract_add_of_one_le_fract_add heq.ge h2]
+      linarith
+    · have hlt := lt_of_le_of_ne (hδ_le c hc) fun h => hm ((hδ_max c hc).mp h)
+      have hmf : (ofVal M v).isMaxActive c = false := Bool.eq_false_iff.mpr hm
+      simp only [hmf, Bool.false_eq_true, ↓reduceIte, fract_add_of_fract_add_lt_one hlt]
   ext c₁ c₂
   · simp only [timeSucc, hnz, Bool.false_eq_true, ↓reduceIte]
     by_cases hc : v c₁ ≤ (M c₁ : NNReal)
-    · have hc' : v c₁ + δ ≤ (M c₁ : NNReal) := (hact_iff c₁).mpr hc
-      rw [ofVal_intPart_eq_floor hc', Valuation.delay_apply]
+    · rw [ofVal_intPart_eq_floor ((hact_iff c₁).mpr hc), Valuation.delay_apply]
       by_cases hm : (ofVal M v).isMaxActive c₁ = true
-      · have heq : fract (v c₁) + (δ : ℝ) = 1 := (hδ_max c₁ hc).mpr hm
+      · have heq := (hδ_max c₁ hc).mpr hm
         have hfl := floor_add_of_one_le_fract_add heq.ge (by linarith)
-        have hlt := hlt_act c₁ hc
-        simp only [hm, ↓reduceIte, ofVal_intPart_eq_floor hc, hfl]
-        omega
-      · have hne : fract (v c₁) + (δ : ℝ) ≠ 1 := fun h => hm ((hδ_max c₁ hc).mp h)
-        have hlt : fract (v c₁) + (δ : ℝ) < 1 := lt_of_le_of_ne (hδ_le c₁ hc) hne
+        have hlt := floor_lt_of_not_hasZero hnz hc
+        simp only [hm, ↓reduceIte, ofVal_intPart_eq_floor hc, hfl]; omega
+      · have hlt := lt_of_le_of_ne (hδ_le c₁ hc) fun h => hm ((hδ_max c₁ hc).mp h)
         have hmf : (ofVal M v).isMaxActive c₁ = false := Bool.eq_false_iff.mpr hm
         simp only [hmf, Bool.false_eq_true, ↓reduceIte, ofVal_intPart_eq_floor hc,
           floor_add_of_fract_add_lt_one hlt]
-    · have hc' : ¬ v c₁ + δ ≤ (M c₁ : NNReal) := fun h => hc ((hact_iff c₁).mp h)
-      have hnm : (ofVal M v).isMaxActive c₁ = false := by
+    · have hnm : (ofVal M v).isMaxActive c₁ = false := by
         rw [Bool.eq_false_iff, ne_eq, ofVal_isMaxActive_iff]
         exact fun h => hc h.1
       simp only [hnm, Bool.false_eq_true, ↓reduceIte]
-      rw [ofVal_intPart_eq_top (lt_of_not_ge hc'), ofVal_intPart_eq_top (lt_of_not_ge hc)]
+      rw [ofVal_intPart_eq_top (lt_of_not_ge (fun h => hc ((hact_iff c₁).mp h))),
+        ofVal_intPart_eq_top (lt_of_not_ge hc)]
   · simp only [timeSucc, hnz, Bool.false_eq_true, ↓reduceIte]
     refine Bool.eq_iff_iff.mpr ?_
     rw [ofVal_isZero_eq_true_iff]
     simp only [Valuation.delay_apply, hact_iff]
-    constructor
-    · rintro ⟨hc, hfz⟩
-      refine (hδ_max c₁ hc).mp ?_
-      rcases lt_or_eq_of_le (hδ_le c₁ hc) with hlt | heq
-      · rw [fract_add_of_fract_add_lt_one hlt] at hfz
-        linarith [hpos_act c₁ hc]
-      · exact heq
-    · intro hm
-      have hc : v c₁ ≤ (M c₁ : NNReal) := ((ofVal_isMaxActive_iff v c₁).mp hm).1
-      have heq : fract (v c₁) + (δ : ℝ) = 1 := (hδ_max c₁ hc).mpr hm
-      refine ⟨hc, ?_⟩
-      rw [fract_add_of_one_le_fract_add heq.ge (by linarith)]
-      linarith
+    by_cases hc : v c₁ ≤ (M c₁ : NNReal)
+    · rw [hfr c₁ hc]
+      by_cases hm : (ofVal M v).isMaxActive c₁ = true
+      · simp [hc, hm]
+      · have hpos := fract_pos_of_not_hasZero hnz hc
+        have hdn : (0 : ℝ) ≤ δ := δ.coe_nonneg
+        simp only [hm, Bool.false_eq_true, ↓reduceIte, hc, true_and, iff_false]
+        linarith
+    · exact iff_of_false (fun h => hc h.1) fun hm => hc ((ofVal_isMaxActive_iff v c₁).mp hm).1
   · simp only [timeSucc, hnz, Bool.false_eq_true, ↓reduceIte]
     refine Bool.eq_iff_iff.mpr ?_
     rw [ofVal_fracLe_eq_true_iff]
     simp only [Valuation.delay_apply, hact_iff, Bool.and_eq_true, ofVal_isActive_iff]
-    constructor
-    · rintro ⟨hc₁, hc₂, hfrle⟩
-      refine ⟨⟨hc₁, hc₂⟩, ?_⟩
-      by_cases hm₁ : (ofVal M v).isMaxActive c₁ = true
-      · simp [hm₁]
-      · have hm₁f : (ofVal M v).isMaxActive c₁ = false := Bool.eq_false_iff.mpr hm₁
-        simp only [hm₁f, Bool.false_eq_true, ↓reduceIte]
-        have hlt₁ : fract (v c₁) + (δ : ℝ) < 1 :=
-          lt_of_le_of_ne (hδ_le c₁ hc₁) (fun h => hm₁ ((hδ_max c₁ hc₁).mp h))
-        rw [fract_add_of_fract_add_lt_one hlt₁] at hfrle
+    by_cases hc₁ : v c₁ ≤ (M c₁ : NNReal) <;> by_cases hc₂ : v c₂ ≤ (M c₂ : NNReal)
+    · rw [hfr c₁ hc₁, hfr c₂ hc₂]
+      by_cases hm₁ : (ofVal M v).isMaxActive c₁ = true <;>
         by_cases hm₂ : (ofVal M v).isMaxActive c₂ = true
-        · have heq₂ : fract (v c₂) + (δ : ℝ) = 1 := (hδ_max c₂ hc₂).mpr hm₂
-          rw [fract_add_of_one_le_fract_add heq₂.ge (by linarith)] at hfrle
-          linarith [hpos_act c₁ hc₁]
-        · have hm₂f : (ofVal M v).isMaxActive c₂ = false := Bool.eq_false_iff.mpr hm₂
-          simp only [hm₂f, Bool.false_eq_true, ↓reduceIte, ofVal_fracLe_eq_true_iff]
-          have hlt₂ : fract (v c₂) + (δ : ℝ) < 1 :=
-            lt_of_le_of_ne (hδ_le c₂ hc₂) (fun h => hm₂ ((hδ_max c₂ hc₂).mp h))
-          rw [fract_add_of_fract_add_lt_one hlt₂] at hfrle
-          exact ⟨hc₁, hc₂, by linarith⟩
-    · rintro ⟨⟨hc₁, hc₂⟩, hcond⟩
-      refine ⟨hc₁, hc₂, ?_⟩
-      by_cases hm₁ : (ofVal M v).isMaxActive c₁ = true
-      · have heq₁ : fract (v c₁) + (δ : ℝ) = 1 := (hδ_max c₁ hc₁).mpr hm₁
-        rw [fract_add_of_one_le_fract_add heq₁.ge (by linarith)]
-        have := fract_nonneg (v c₂ + δ)
-        linarith
-      · have hm₁f : (ofVal M v).isMaxActive c₁ = false := Bool.eq_false_iff.mpr hm₁
-        simp only [hm₁f, Bool.false_eq_true, ↓reduceIte] at hcond
-        by_cases hm₂ : (ofVal M v).isMaxActive c₂ = true
-        · simp [hm₂] at hcond
-        · have hm₂f : (ofVal M v).isMaxActive c₂ = false := Bool.eq_false_iff.mpr hm₂
-          simp only [hm₂f, Bool.false_eq_true, ↓reduceIte, ofVal_fracLe_eq_true_iff] at hcond
-          have hlt₁ : fract (v c₁) + (δ : ℝ) < 1 :=
-            lt_of_le_of_ne (hδ_le c₁ hc₁) (fun h => hm₁ ((hδ_max c₁ hc₁).mp h))
-          have hlt₂ : fract (v c₂) + (δ : ℝ) < 1 :=
-            lt_of_le_of_ne (hδ_le c₂ hc₂) (fun h => hm₂ ((hδ_max c₂ hc₂).mp h))
-          rw [fract_add_of_fract_add_lt_one hlt₁, fract_add_of_fract_add_lt_one hlt₂]
-          linarith [hcond.2.2]
+      · simp [hc₁, hc₂, hm₁, hm₂]
+      · simp [hc₁, hc₂, hm₁, hm₂, Int.fract_nonneg (v c₂ : ℝ), δ.coe_nonneg, add_nonneg]
+      · have hpos := fract_pos_of_not_hasZero hnz hc₁
+        have hdn : (0 : ℝ) ≤ δ := δ.coe_nonneg
+        simp only [hc₁, hc₂, hm₁, hm₂, Bool.false_eq_true, ↓reduceIte, true_and]
+        exact iff_of_false (fun h => by linarith) fun h => by cases h
+      · simp only [hc₁, hc₂, hm₁, hm₂, Bool.false_eq_true, ↓reduceIte, true_and,
+          ofVal_fracLe_eq_true_iff]
+        exact ⟨fun h => by linarith, fun h => by linarith⟩
+    · simp [hc₁, hc₂]
+    · simp [hc₁, hc₂]
+    · simp [hc₁, hc₂]
 
 /-- Every clock valuation admits a concrete delay `δ` landing in `(ofVal M v).timeSucc` such that
 every intermediate instant `t ≤ δ` lies in either `ofVal M v` or `(ofVal M v).timeSucc`. -/
 private theorem exists_small_delay_of_hasZero [Finite Clock] (v : Valuation Clock) :
     ∃ δ : NNReal, 0 < (δ : ℝ) ∧ (δ : ℝ) < 1 ∧
-      ∀ c : Clock, v c ≤ (M c : NNReal) → 0 < fract (v c) → fract (v c) + (δ : ℝ) < 1 := by
+      ∀ c : Clock, v c ≤ (M c : NNReal) →
+        0 < Int.fract (v c : ℝ) → Int.fract (v c : ℝ) + (δ : ℝ) < 1 := by
   classical
   let := Fintype.ofFinite Clock
-  let S : Finset Clock := Finset.univ.filter (fun c => v c ≤ (M c : NNReal) ∧ 0 < fract (v c))
+  let S : Finset Clock :=
+    Finset.univ.filter (fun c => v c ≤ (M c : NNReal) ∧ 0 < Int.fract (v c : ℝ))
   by_cases hS : S.Nonempty
-  · let m : ℝ := S.sup' hS (fun c => fract (v c))
-    have hm_lt : m < 1 := (Finset.sup'_lt_iff hS).mpr (fun c _ => fract_lt_one (v c))
+  · let m : ℝ := S.sup' hS (fun c => Int.fract (v c : ℝ))
+    have hm_lt : m < 1 := (Finset.sup'_lt_iff hS).mpr (fun c _ => Int.fract_lt_one _)
     have hm_nn : 0 ≤ m := by
       obtain ⟨c, hc⟩ := hS
-      exact le_trans (fract_nonneg (v c)) (Finset.le_sup' (fun c => fract (v c)) hc)
+      exact le_trans (Int.fract_nonneg _) (Finset.le_sup' (fun c => Int.fract (v c : ℝ)) hc)
     let δ : NNReal := ⟨(1 - m) / 2, by linarith⟩
     have hδcoe : (δ : ℝ) = (1 - m) / 2 := rfl
     refine ⟨δ, by rw [hδcoe]; linarith, by rw [hδcoe]; linarith, fun c hc hpos => ?_⟩
-    have hle : fract (v c) ≤ m := Finset.le_sup' (fun c => fract (v c)) (by simp [S, hc, hpos])
+    have hle : Int.fract (v c : ℝ) ≤ m :=
+      Finset.le_sup' (fun c => Int.fract (v c : ℝ)) (by simp [S, hc, hpos])
     rw [hδcoe]
     linarith
   · have hSe : S = ∅ := Finset.not_nonempty_iff_eq_empty.mp hS
@@ -931,45 +858,46 @@ private theorem exists_step_delay_of_not_hasZero [Fintype Clock]
     ∃ δ : NNReal, 0 < (δ : ℝ) ∧
       ofVal M (v.delay δ) = (ofVal M v).timeSucc ∧
       (∀ t : NNReal, t < δ → ofVal M (v.delay t) = ofVal M v) ∧
-      ∃ c₀ : Clock, v c₀ ≤ (M c₀ : NNReal) ∧ 0 < fract (v c₀) ∧
-        floor (v c₀ + δ) = floor (v c₀) + 1 := by
+      ∃ c₀ : Clock, v c₀ ≤ (M c₀ : NNReal) ∧ 0 < Int.fract (v c₀ : ℝ) ∧
+        ⌊((v c₀ + δ : NNReal) : ℝ)⌋₊ = ⌊(v c₀ : ℝ)⌋₊ + 1 := by
   classical
-  let S : Finset Clock := Finset.univ.filter (fun c => v c ≤ (M c : NNReal) ∧ 0 < fract (v c))
+  let S : Finset Clock :=
+    Finset.univ.filter (fun c => v c ≤ (M c : NNReal) ∧ 0 < Int.fract (v c : ℝ))
   by_cases hS : S.Nonempty
   · right
-    let m : ℝ := S.sup' hS (fun c => fract (v c))
-    have hm_lt : m < 1 := (Finset.sup'_lt_iff hS).mpr (fun c _ => fract_lt_one (v c))
+    let m : ℝ := S.sup' hS (fun c => Int.fract (v c : ℝ))
+    have hm_lt : m < 1 := (Finset.sup'_lt_iff hS).mpr (fun c _ => Int.fract_lt_one _)
     have hm_pos : 0 < m := by
       obtain ⟨c, hc⟩ := hS
-      have hc' : v c ≤ (M c : NNReal) ∧ 0 < fract (v c) := by simpa [S] using hc
-      exact lt_of_lt_of_le hc'.2 (Finset.le_sup' (fun c => fract (v c)) hc)
+      have hc' : v c ≤ (M c : NNReal) ∧ 0 < Int.fract (v c : ℝ) := by simpa [S] using hc
+      exact lt_of_lt_of_le hc'.2 (Finset.le_sup' (fun c => Int.fract (v c : ℝ)) hc)
     let δ : NNReal := ⟨1 - m, by linarith⟩
     have hδcoe : (δ : ℝ) = 1 - m := rfl
     have hδ_pos : 0 < (δ : ℝ) := by rw [hδcoe]; linarith
-    have hδ_lt : (δ : ℝ) < 1 := by rw [hδcoe]; linarith
-    have hle_m : ∀ c : Clock, v c ≤ (M c : NNReal) → fract (v c) ≤ m := fun c hc =>
-      Finset.le_sup' (fun c => fract (v c)) (by simp [S, hc, fract_pos_of_not_hasZero hnz hc])
-    have hδ_le : ∀ c : Clock, v c ≤ (M c : NNReal) → fract (v c) + (δ : ℝ) ≤ 1 := by
+    have hle_m : ∀ c : Clock, v c ≤ (M c : NNReal) → Int.fract (v c : ℝ) ≤ m := fun c hc =>
+      Finset.le_sup' (fun c => Int.fract (v c : ℝ))
+        (by simp [S, hc, fract_pos_of_not_hasZero hnz hc])
+    have hδ_le : ∀ c : Clock, v c ≤ (M c : NNReal) → Int.fract (v c : ℝ) + (δ : ℝ) ≤ 1 := by
       intro c hc; have := hle_m c hc; linarith
     have hδ_max : ∀ c : Clock, v c ≤ (M c : NNReal) →
-        (fract (v c) + (δ : ℝ) = 1 ↔ (ofVal M v).isMaxActive c = true) := by
+        (Int.fract (v c : ℝ) + (δ : ℝ) = 1 ↔ (ofVal M v).isMaxActive c = true) := by
       intro c hc
       rw [ofVal_isMaxActive_iff]
       constructor
       · intro heq
-        have hcm : fract (v c) = m := by linarith
+        have hcm : Int.fract (v c : ℝ) = m := by linarith
         exact ⟨hc, fun c' hc' => hcm ▸ hle_m c' hc'⟩
       · rintro ⟨_, hall⟩
-        have hge : m ≤ fract (v c) :=
-          (Finset.sup'_le_iff hS (f := fun c => fract (v c))).mpr fun c' hc' => by
-            have hc'' : v c' ≤ (M c' : NNReal) ∧ 0 < fract (v c') := by simpa [S] using hc'
+        have hge : m ≤ Int.fract (v c : ℝ) :=
+          (Finset.sup'_le_iff hS (f := fun c => Int.fract (v c : ℝ))).mpr fun c' hc' => by
+            have hc'' : v c' ≤ (M c' : NNReal) ∧ 0 < Int.fract (v c' : ℝ) := by simpa [S] using hc'
             exact hall c' hc''.1
         have := hle_m c hc
         linarith
-    obtain ⟨c₀, hc₀S, hc₀m⟩ := Finset.exists_mem_eq_sup' hS (fun c => fract (v c))
-    have hc₀' : v c₀ ≤ (M c₀ : NNReal) ∧ 0 < fract (v c₀) := by simpa [S] using hc₀S
-    have hc₀_eq : fract (v c₀) + (δ : ℝ) = 1 := by rw [← hc₀m, hδcoe]; ring
-    refine ⟨δ, hδ_pos, ofVal_delay_eq_timeSucc_of_not_hasZero hnz hδ_pos hδ_lt hδ_le hδ_max,
+    obtain ⟨c₀, hc₀S, hc₀m⟩ := Finset.exists_mem_eq_sup' hS (fun c => Int.fract (v c : ℝ))
+    have hc₀' : v c₀ ≤ (M c₀ : NNReal) ∧ 0 < Int.fract (v c₀ : ℝ) := by simpa [S] using hc₀S
+    have hc₀_eq : Int.fract (v c₀ : ℝ) + (δ : ℝ) = 1 := by rw [← hc₀m, hδcoe]; ring
+    refine ⟨δ, hδ_pos, ofVal_delay_eq_timeSucc_of_not_hasZero hnz hδ_le hδ_max,
       fun t ht => ofVal_delay_eq_self_of_not_hasZero hnz fun c hc => ?_,
       c₀, hc₀'.1, hc₀'.2, floor_add_of_one_le_fract_add hc₀_eq.ge (by linarith)⟩
     have htr : (t : ℝ) < (δ : ℝ) := NNReal.coe_lt_coe.mpr ht
@@ -991,7 +919,7 @@ theorem exists_delay_timeSucc [Fintype Clock] (v : Valuation Clock) :
   by_cases hz : (ofVal M v).hasZero = true
   · obtain ⟨δ, hδ_pos, hδ_lt, hδ_small⟩ := exists_small_delay_of_hasZero (M := M) v
     have hsmall : ∀ t : NNReal, t ≤ δ → ∀ c : Clock,
-        v c ≤ (M c : NNReal) → 0 < fract (v c) → fract (v c) + (t : ℝ) < 1 :=
+        v c ≤ (M c : NNReal) → 0 < Int.fract (v c : ℝ) → Int.fract (v c : ℝ) + (t : ℝ) < 1 :=
       fun t ht c hc hp => lt_of_le_of_lt (add_le_add le_rfl (NNReal.coe_le_coe.mpr ht))
         (hδ_small c hc hp)
     refine ⟨δ, ofVal_delay_eq_timeSucc_of_hasZero hz hδ_pos hδ_lt (hsmall δ le_rfl),
@@ -1039,7 +967,7 @@ values strictly exceeding `m`. -/
 private noncomputable def clockSlot (m : ℕ) (x : NNReal) : ℕ :=
   letI := Classical.propDecidable
   if x ≤ (m : NNReal) then
-    2 * floor x + if fract x = 0 then 0 else 1
+    2 * ⌊(x : ℝ)⌋₊ + if Int.fract (x : ℝ) = 0 then 0 else 1
   else
     2 * m + 1
 
@@ -1056,11 +984,11 @@ private theorem clockSlot_le (m : ℕ) (x : NNReal) : clockSlot m x ≤ 2 * m + 
 private theorem clockSlot_mono (m : ℕ) : Monotone (clockSlot m) := by
   classical
   intro x y hxy
-  unfold clockSlot
   by_cases hx : x ≤ (m : NNReal)
   · by_cases hy : y ≤ (m : NNReal)
-    · simp only [hx, hy, ↓reduceIte]
-      have hfl : floor x ≤ floor y := floor_mono hxy
+    · unfold clockSlot
+      simp only [hx, hy, ↓reduceIte]
+      have hfl : ⌊(x : ℝ)⌋₊ ≤ ⌊(y : ℝ)⌋₊ := Nat.floor_mono (NNReal.coe_le_coe.mpr hxy)
       rcases lt_or_eq_of_le hfl with hlt | heq
       · split_ifs <;> omega
       · rw [heq]
@@ -1068,39 +996,40 @@ private theorem clockSlot_mono (m : ℕ) : Monotone (clockSlot m) := by
         · exact le_rfl
         · omega
         · exfalso
+          have hpos : 0 < Int.fract (x : ℝ) :=
+            lt_of_le_of_ne (Int.fract_nonneg _) (Ne.symm hzx)
+          have hxyr : (x : ℝ) ≤ (y : ℝ) := NNReal.coe_le_coe.mpr hxy
           have hxfr := floor_add_fract x
           have hyfr := floor_add_fract y
-          have hxyr : (x : ℝ) ≤ (y : ℝ) := NNReal.coe_le_coe.mpr hxy
-          have hpos : 0 < fract x := lt_of_le_of_ne (fract_nonneg x) (Ne.symm hzx)
           rw [heq] at hxfr
           linarith
         · exact le_rfl
-    · simp only [hx, hy, ↓reduceIte]
-      have := clockSlot_le m x
-      unfold clockSlot at this
-      simp only [hx, ↓reduceIte] at this
-      exact this
+    · have hle := clockSlot_le m x
+      unfold clockSlot at hle ⊢
+      simpa [hx, hy] using hle
   · have hy : ¬ y ≤ (m : NNReal) := fun h => hx (le_trans hxy h)
+    unfold clockSlot
     simp [hx, hy]
 
 private theorem clockSlot_lt_of_zero_add_pos {m : ℕ} {x t : NNReal}
-    (hx : x ≤ (m : NNReal)) (hz : fract x = 0) (ht : 0 < (t : ℝ)) :
+    (hx : x ≤ (m : NNReal)) (hz : Int.fract (x : ℝ) = 0) (ht : 0 < (t : ℝ)) :
     clockSlot m x < clockSlot m (x + t) := by
   classical
   unfold clockSlot
   simp only [hx, hz, ↓reduceIte, add_zero]
   by_cases hxt : x + t ≤ (m : NNReal)
   · simp only [hxt, ↓reduceIte]
-    have hfl : floor x ≤ floor (x + t) := floor_mono le_self_add
+    have hfl : ⌊(x : ℝ)⌋₊ ≤ ⌊((x + t : NNReal) : ℝ)⌋₊ :=
+      Nat.floor_mono (NNReal.coe_le_coe.mpr le_self_add)
     rcases lt_or_eq_of_le hfl with hlt | heq
     · split_ifs <;> omega
-    · have hnz : fract (x + t) ≠ 0 := by
+    · have hnz : Int.fract ((x + t : NNReal) : ℝ) ≠ 0 := by
         intro h0
         have hx1 := floor_add_fract x
         have hx2 := floor_add_fract (x + t)
         rw [hz, add_zero] at hx1
         rw [h0, add_zero, ← heq] at hx2
-        have : ((x + t : NNReal) : ℝ) = (x : ℝ) + (t : ℝ) := NNReal.coe_add x t
+        have hcoe : ((x + t : NNReal) : ℝ) = (x : ℝ) + (t : ℝ) := NNReal.coe_add x t
         linarith
       simp only [hnz, ↓reduceIte, ← heq]
       omega
@@ -1109,11 +1038,12 @@ private theorem clockSlot_lt_of_zero_add_pos {m : ℕ} {x t : NNReal}
     omega
 
 private theorem clockSlot_lt_of_floor_succ {m : ℕ} {x δ : NNReal}
-    (hx : x ≤ (m : NNReal)) (hpos : 0 < fract x) (hfl : floor (x + δ) = floor x + 1) :
+    (hx : x ≤ (m : NNReal)) (hpos : 0 < Int.fract (x : ℝ))
+    (hfl : ⌊((x + δ : NNReal) : ℝ)⌋₊ = ⌊(x : ℝ)⌋₊ + 1) :
     clockSlot m x < clockSlot m (x + δ) := by
   classical
   unfold clockSlot
-  have hnz : fract x ≠ 0 := hpos.ne'
+  have hnz : Int.fract (x : ℝ) ≠ 0 := hpos.ne'
   simp only [hx, hnz, ↓reduceIte]
   by_cases hxd : x + δ ≤ (m : NNReal)
   · simp only [hxd, ↓reduceIte, hfl]
@@ -1150,37 +1080,16 @@ theorem delay_to_timeSucc_chain [Fintype Clock]
         r₂ = r₁.timeSucc ∧ r₁.satConstraint φ = true ∧ r₂.satConstraint φ = true)
       (ofVal M v) (ofVal M (v.delay d)) := by
   classical
-  suffices ∀ n : ℕ, ∀ v : Valuation Clock, remainingSlots M v ≤ n →
+  suffices ∀ (n : ℕ) (v : Valuation Clock), remainingSlots M v = n →
       ∀ d : NNReal, (∀ t : NNReal, t ≤ d → φ.sat (v.delay t)) →
       Relation.ReflTransGen
         (fun r₁ r₂ : RegionState M =>
           r₂ = r₁.timeSucc ∧ r₁.satConstraint φ = true ∧ r₂.satConstraint φ = true)
         (ofVal M v) (ofVal M (v.delay d)) from
-    this (remainingSlots M v) v le_rfl d hinv
+    this (remainingSlots M v) v rfl d hinv
   intro n
-  induction n with
-  | zero =>
-    intro v hrem d hinv
-    have hmax : ∀ c : Clock, clockSlot (M c) (v c) = 2 * M c + 1 := by
-      intro c
-      have hsum0 : ∑ c' : Clock, (2 * M c' + 1 - clockSlot (M c') (v c')) = 0 :=
-        Nat.eq_zero_of_le_zero hrem
-      have hc0 : 2 * M c + 1 - clockSlot (M c) (v c) = 0 :=
-        (Finset.sum_eq_zero_iff.mp hsum0) c (Finset.mem_univ c)
-      have hle := clockSlot_le (M c) (v c)
-      omega
-    have hno_act : ∀ c : Clock, ¬ v c ≤ (M c : NNReal) := by
-      intro c hc
-      have hslot := hmax c
-      unfold clockSlot at hslot
-      simp only [hc, ↓reduceIte] at hslot
-      rcases (le_natCast_iff (v c) (M c)).mp hc with hlt | ⟨_, h0⟩
-      · split_ifs at hslot <;> omega
-      · simp only [h0, ↓reduceIte] at hslot
-        have := floor_le_of_le_natCast hc
-        omega
-    rw [ofVal_delay_eq_of_no_active hno_act d]
-  | succ n ih =>
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
     intro v hrem d hinv
     rcases eq_or_lt_of_le (zero_le (a := d)) with rfl | hd_pos
     · rw [Valuation.delay_zero]
@@ -1197,13 +1106,14 @@ theorem delay_to_timeSucc_chain [Fintype Clock]
         have hsat1 : (ofVal M (v.delay t₁)).satConstraint φ = true := by
           rw [satConstraint_ofVal_iff _ hφ]
           exact hinv t₁ ht₁_le_d
-        have hrem_lt : remainingSlots M (v.delay t₁) < remainingSlots M v :=
+        have hrem_lt : remainingSlots M (v.delay t₁) < n := hrem ▸
           remainingSlots_lt_of_exists_lt (fun c => clockSlot_mono (M c) le_self_add) hslot_lt
-        have htail := ih (v.delay t₁) (by omega) (d - t₁) fun t ht => by
-          rw [Valuation.delay_add]
-          exact hinv (t₁ + t) (by
-            have hle : t₁ + t ≤ t₁ + (d - t₁) := add_le_add le_rfl ht
-            rwa [add_tsub_cancel_of_le ht₁_le_d] at hle)
+        have htail := ih (remainingSlots M (v.delay t₁)) hrem_lt (v.delay t₁) rfl (d - t₁)
+          fun t ht => by
+            rw [Valuation.delay_add]
+            exact hinv (t₁ + t) (by
+              have hle : t₁ + t ≤ t₁ + (d - t₁) := add_le_add le_rfl ht
+              rwa [add_tsub_cancel_of_le ht₁_le_d] at hle)
         rw [Valuation.delay_add, add_tsub_cancel_of_le ht₁_le_d] at htail
         exact Relation.ReflTransGen.head ⟨hstep_eq, hsat0, hstep_eq ▸ hsat1⟩ htail
       by_cases hz : (ofVal M v).hasZero = true
@@ -1286,9 +1196,9 @@ theorem regionEquiv_delay_sim [Finite Clock] [DecidableEq Clock]
   obtain ⟨d', htr', hof'⟩ := A.lift_timeSucc_chain hM hchain w hof hinv_w
   exact ⟨d', htr', (RegionState.ofVal_eq_iff _ _).mp hof'.symm⟩
 
-/-- Alur–Dill region equivalence (`ConfigRegionEquiv M`) is a `Cslib.LTS` time-abstract
-bisimulation on `A.toAbstractLTS`, following [AlurDill1994] (Lemma 4.4) and [Alur1999]
-(Section 3). -/
+/-- Time-abstract bisimulation for `ConfigRegionEquiv M` on `A.toAbstractLTS` under arbitrary
+continuously-checked location invariants, extending the invariant-free clock-region equivalence of
+[AlurDill1994] (Section 4) to timed safety automata as in [Alur1999] (Section 3). -/
 theorem configRegionEquiv_isBisimulation [Finite Clock] [DecidableEq Clock]
     (A : TimedAutomaton Loc Act Clock) {M : Clock → ℕ} (hM : A.BoundedBy M) :
     LTS.IsBisimulation A.toAbstractLTS A.toAbstractLTS (ConfigRegionEquiv M) := by

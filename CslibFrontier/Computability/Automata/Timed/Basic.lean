@@ -15,11 +15,13 @@ public import Mathlib.Basic.NNReal.Basic
 /-! # Timed automata
 
 A timed safety automaton consists of a set of control locations, a finite set of real-valued
-clocks, location invariants, initial locations, and discrete edges carrying an action label,
-a diagonal-free clock guard over natural-number constants, and a finite set of clocks to reset.
-This follows the timed safety automaton formulation of [Alur1999] (Section 2), which subsumes the
-invariant-free timed automata of [AlurDill1994] (Section 3.2) when every location invariant is
-`ClockConstraint.tt`.
+clocks, arbitrary continuously-checked location invariants, initial locations, and discrete edges
+carrying an action label, a guard, and a finite set of clocks to reset. Guards and invariants are
+positive conjunctions of diagonal-free comparisons (`<`, `≤`, `=`, `≥`, `>`) against
+natural-number constants (no negation or rational constants). This follows the timed safety
+automaton formulation of [Alur1999] (Section 2), and setting every location invariant to
+`ClockConstraint.tt` recovers the finite-run invariant-free transition semantics of [AlurDill1994]
+(Section 3.2), without Büchi acceptance or non-Zeno progress conditions.
 
 Clock valuations map each clock to a nonnegative real (`NNReal`). The concrete operational
 semantics is given as a `Cslib.LTS` (`TimedAutomaton.toLTS`) whose transitions are either
@@ -134,8 +136,9 @@ namespace ClockOp
 
 end ClockOp
 
-/-- Diagonal-free clock constraints built as conjunctions of atomic comparisons `c ⋈ k` with
-`k : ℕ`, as in [AlurDill1994] (Section 3.1) and [Alur1999] (Section 2). -/
+/-- Positive diagonal-free clock constraints built as conjunctions of atomic comparisons `c ⋈ k`
+with `k : ℕ` (a positive natural-number fragment of [AlurDill1994], Section 3.1, and [Alur1999],
+Section 2, without negation or rational constants). -/
 inductive ClockConstraint (Clock : Type*) where
   /-- The trivially true constraint. -/
   | tt
@@ -248,11 +251,6 @@ inductive AbstractLabel (Act : Type*) where
   | action (a : Act)
   deriving DecidableEq, Repr
 
-/-- Erase concrete delay durations from a `StepLabel`. -/
-@[expose] def StepLabel.toAbstract : StepLabel Act → AbstractLabel Act
-  | .delay _ => .delay
-  | .action a => .action a
-
 /-- A timed automaton is bounded by clock ceilings `M` if every location invariant and every edge
 guard is bounded by `M`. -/
 @[expose] def BoundedBy (A : TimedAutomaton Loc Act Clock) (M : Clock → ℕ) : Prop :=
@@ -295,7 +293,7 @@ durations into a single `AbstractLabel.delay` label. -/
 @[expose] def ReachableConfig [DecidableEq Clock]
     (A : TimedAutomaton Loc Act Clock) (c : Config Loc Clock) : Prop :=
   ∃ ℓ₀ ∈ A.init, (A.inv ℓ₀).sat Valuation.zero ∧
-    ∃ w, A.toLTS.MTr ⟨ℓ₀, Valuation.zero⟩ w c
+    A.toLTS.CanReach ⟨ℓ₀, Valuation.zero⟩ c
 
 /-- A control location `target` is reachable if some configuration at `target` is reachable. -/
 @[expose] def ReachableLoc [DecidableEq Clock]
@@ -344,14 +342,9 @@ theorem toLTS_tr_inv_dst [DecidableEq Clock] {A : TimedAutomaton Loc Act Clock}
 /-- Every reachable configuration satisfies its location invariant. -/
 theorem reachableConfig_inv [DecidableEq Clock] {A : TimedAutomaton Loc Act Clock}
     {c : Config Loc Clock} (h : A.ReachableConfig c) : (A.inv c.loc).sat c.val := by
-  have hpres : ∀ {c₀ c' : Config Loc Clock} {w},
-      A.toLTS.MTr c₀ w c' → (A.inv c₀.loc).sat c₀.val → (A.inv c'.loc).sat c'.val := by
-    intro c₀ c' w hm
-    induction hm with
-    | refl => exact id
-    | stepL htr _ ih => exact fun _ => ih (toLTS_tr_inv_dst htr)
   rcases h with ⟨ℓ₀, _, hinv₀, w, hm⟩
-  exact hpres hm hinv₀
+  exact LTS.mtrInv_of_trInv (p := fun s => (A.inv s.loc).sat s.val)
+    (fun _ _ _ htr _ => toLTS_tr_inv_dst htr) _ _ _ hm hinv₀
 
 /-- Every initial location whose invariant holds at the zero valuation is reachable. -/
 theorem reachableLoc_init [DecidableEq Clock] {A : TimedAutomaton Loc Act Clock} {ℓ₀ : Loc}
