@@ -5360,7 +5360,6 @@ public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingZero
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
-public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.LowDegreeTest
 public import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 public import CslibFrontier.DataStructure.DisjointSet.Tarjan
 public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
@@ -5888,6 +5887,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.MultiKey
 public import CslibFrontier.Foundations.Data.Set.Card
 public import CslibFrontier.Foundations.Data.StackTape
 public import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+public import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.EdgeToEdge
 public import CslibFrontier.DataStructure.StateTransition.Amortized
