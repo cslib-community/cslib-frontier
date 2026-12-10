@@ -21,13 +21,13 @@ public section
 
 namespace CslibFrontierTests.RealWPluckHarnikRazParams
 
-open Cslib.Circuits.Monotone.RealWPluck
+open Cslib.Circuits.Monotone.RealWPluck Cslib.Combinatorics.BernoulliSubset
 
 /-- Concrete consequence of `prop_hr_parameters_sound` and `hrEll_spec` at `k = 2, ℓ = 10`:
 the NO-input hitting probability is at most `2⁻²⁰`, two-step growth satisfies
 `hrN 2 12 < 16 * hrN 2 10`, and the interior point `hrN 2 10 + 1` still maps to `hrEll = 10`. -/
 example :
-    bernoulliProb ((1 : ℝ) / 4)
+    bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol 2 10) × Fin (hrQ 2 10)) =>
           ∃ P : Fin (hrD 2 10) → Fin (hrQ 2 10), hrGraph 2 10 P ⊆ Y) ≤
         (2 : ℝ) ^ (-(20 : ℤ)) ∧

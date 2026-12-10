@@ -11,13 +11,11 @@ public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.ENNReal.Real
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # The Pigou bound for nonatomic selfish routing
@@ -231,24 +229,15 @@ private theorem pigouParam_spec (d : ℕ) :
       (((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))) ^ d * ((d : ℝ) + 1) = 1 ∧
       (d : ℝ) * ((d : ℝ) + 1) ^ (-((d + 1 : ℝ) / d)) =
         d * (((d : ℝ) + 1) ^ (-(1 / (d : ℝ)))) ^ (d + 1) := by
-  have hs : (1 : ℝ) ≤ d + 1 := by linarith [(Nat.cast_nonneg d : (0 : ℝ) ≤ d)]
-  have hs0 : (0 : ℝ) ≤ d + 1 := by linarith
-  refine ⟨Real.rpow_pos_of_pos (by linarith) _,
-    Real.rpow_le_one_of_one_le_of_nonpos hs (by
-      rw [neg_nonpos]; exact div_nonneg zero_le_one (Nat.cast_nonneg d)), ?_, ?_⟩
+  refine ⟨by positivity, by real_log [show (0 : ℝ) ≤ 1 / d by positivity], ?_, ?_⟩
   · rcases Nat.eq_zero_or_pos d with rfl | hd
     · simp
-    · have hd' : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hd.ne'
-      rw [← Real.rpow_natCast, ← Real.rpow_mul hs0,
-        show -(1 / (d : ℝ)) * d = -1 by field_simp, Real.rpow_neg_one,
-        inv_mul_cancel₀ (by linarith)]
+    · have : (0 : ℝ) < d := by exact_mod_cast hd
+      real_log
   · rcases Nat.eq_zero_or_pos d with rfl | hd
     · simp
-    · have hd' : (d : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hd.ne'
-      rw [← Real.rpow_natCast, ← Real.rpow_mul hs0]
-      congr 2
-      push_cast
-      field_simp
+    · have : (0 : ℝ) < d := by exact_mod_cast hd
+      real_log
 
 /-- The key one-variable inequality for monomials: `x (r^d - x^d) ≤ d (d+1)^{-(d+1)/d} r^{d+1}`
 for `r, x ≥ 0`, with equality at `x = (d+1)^{-1/d} r`. -/

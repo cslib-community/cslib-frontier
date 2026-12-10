@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Automata.Omega.BuchiHierarchyAndClosure
+public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
@@ -23,8 +23,8 @@ import Mathlib.Data.Fintype.BigOperators
 /-!
 # Linear Temporal Logic (`LTL`), Vardi–Wolper Büchi Compilation, and Wolper Separation
 
-Strictly zero-`Real`, zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`), and
-`100%` computable formalization of Pnueli's (1977) Linear Temporal Logic over infinite traces:
+Zero-`Complex` (`assert_not_exists Complex`), computable formalization of Pnueli's (1977)
+Linear Temporal Logic over infinite traces (`ωSequence`), built on `NA.GenBuchi` and `NA.Buchi`:
 
 1. **Syntax, Semantics & Fischer–Ladner Closure:** `LTL.Formula AP` with derived connectives `top`,
    `or`, `imp`, `iff`, `eventually`, `always`, `release`, trace semantics `Models`, and
@@ -39,14 +39,13 @@ Strictly zero-`Real`, zero-`Complex` (`assert_not_exists Real`, `assert_not_exis
    `puncturedWord p n` (`n ≥ φ.size`), and Wolper separation of `evenPosTrue p`.
 -/
 
-assert_not_exists Real
 assert_not_exists Complex
 
 public section
 
 namespace Cslib.Logic.LTL
 
-open Finset Cslib.Automata.Omega
+open Filter Finset Cslib.Automata Cslib.Automata.ωAcceptor
 
 /-! ### Part 1: LTL syntax, derived modalities, trace semantics, and Fischer–Ladner closure -/
 
@@ -108,8 +107,9 @@ namespace Formula
   | .and φ ψ => φ.isNextFree && ψ.isNextFree
   | .until φ ψ => φ.isNextFree && ψ.isNextFree
 
-/-- Exact trace satisfaction `w, i ⊨ φ` over an infinite valuation trace `w : ℕ → AP → Bool`. -/
-@[expose] def Models {AP : Type*} (w : OmegaWord (AP → Bool)) : ℕ → Formula AP → Prop
+/-- Exact trace satisfaction `w, i ⊨ φ` over an infinite valuation trace
+`w : ωSequence (AP → Bool)`. -/
+@[expose] def Models {AP : Type*} (w : ωSequence (AP → Bool)) : ℕ → Formula AP → Prop
   | i, .atom p => w i p = true
   | _, .bot => False
   | i, .neg φ => ¬ φ.Models w i
@@ -118,18 +118,18 @@ namespace Formula
   | i, .until φ ψ => ∃ j ≥ i, ψ.Models w j ∧ ∀ k : ℕ, i ≤ k → k < j → φ.Models w k
 
 /-- ω-language `{w | w, 0 ⊨ φ}` defined by `φ`. -/
-@[expose] def omegaLang {AP : Type*} (φ : Formula AP) : OmegaLang (AP → Bool) :=
+@[expose] def omegaLang {AP : Type*} (φ : Formula AP) : ωLanguage (AP → Bool) :=
   {w | φ.Models w 0}
 
 /-- `φ` is ω-satisfiable if some infinite trace satisfies `φ` at position `0`. -/
-@[expose] def Satisfiable {AP : Type*} (φ : Formula AP) : Prop := φ.omegaLang.Nonempty
+@[expose] def Satisfiable {AP : Type*} (φ : Formula AP) : Prop := φ.omegaLang.toSet.Nonempty
 
 /-- `φ` is ω-valid if every infinite trace satisfies `φ` at position `0`. -/
 @[expose] def Valid {AP : Type*} (φ : Formula AP) : Prop :=
-  ∀ w : OmegaWord (AP → Bool), φ.Models w 0
+  ∀ w : ωSequence (AP → Bool), φ.Models w 0
 
 /-- Exact semantics of the derived temporal modalities `F`, `G`, `R`, and one-step `U` unfolding. -/
-theorem models_derived_and_until_unfold {AP : Type*} (w : OmegaWord (AP → Bool)) (i : ℕ)
+theorem models_derived_and_until_unfold {AP : Type*} (w : ωSequence (AP → Bool)) (i : ℕ)
     (φ ψ : Formula AP) :
     (φ.eventually.Models w i ↔ ∃ j ≥ i, φ.Models w j) ∧
     (φ.always.Models w i ↔ ∀ j ≥ i, φ.Models w j) ∧
@@ -365,34 +365,30 @@ abbrev LTLBuchiState {AP : Type*} [DecidableEq AP] (φ : Formula AP) : Type :=
 
 /-- Vardi–Wolper generalized Büchi automaton accepting `φ.omegaLang`. -/
 @[expose] def ltlToGenBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP) :
-    GenBuchiAutomaton (HintAtom φ)
-      (Fin φ.untilList.length) (AP → Bool) where
-  init := {B | isElementary φ B = true ∧ hintEval φ B φ = true}
-  step B σ := {B' | isElementary φ B = true ∧ matchesLabel φ B σ = true ∧
-    isElementary φ B' = true ∧ stepConsistent φ B B' = true}
+    NA.GenBuchi (HintAtom φ) (Fin φ.untilList.length) (AP → Bool) where
+  Tr B σ B' := isElementary φ B = true ∧ matchesLabel φ B σ = true ∧
+    isElementary φ B' = true ∧ stepConsistent φ B B' = true
+  start := {B | isElementary φ B = true ∧ hintEval φ B φ = true}
   accept j := {B | untilAcceptBool φ j B = true}
 
-instance instDecidableInitLtlToGenBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP) :
-    DecidablePred (· ∈ (ltlToGenBuchi φ).init) := fun B =>
-  decidable_of_iff (isElementary φ B = true ∧ hintEval φ B φ = true)
-    (by simp only [ltlToGenBuchi, Set.mem_ofPred_eq])
+instance instDecidableMemStartLtlToGenBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP) :
+    DecidablePred (· ∈ (ltlToGenBuchi φ).start) := fun B =>
+  inferInstanceAs (Decidable (isElementary φ B = true ∧ hintEval φ B φ = true))
 
-instance instDecidableStepLtlToGenBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP)
-    (B : HintAtom φ) (σ : AP → Bool) :
-    DecidablePred (· ∈ (ltlToGenBuchi φ).step B σ) := fun B' =>
-  decidable_of_iff (isElementary φ B = true ∧ matchesLabel φ B σ = true ∧
-    isElementary φ B' = true ∧ stepConsistent φ B B' = true)
-    (by simp only [ltlToGenBuchi, Set.mem_ofPred_eq])
+instance instDecidableTrLtlToGenBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP)
+    (B : HintAtom φ) (σ : AP → Bool) (B' : HintAtom φ) :
+    Decidable ((ltlToGenBuchi φ).Tr B σ B') :=
+  inferInstanceAs (Decidable (isElementary φ B = true ∧ matchesLabel φ B σ = true ∧
+    isElementary φ B' = true ∧ stepConsistent φ B B' = true))
 
-instance instDecidableAcceptLtlToGenBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP)
+instance instDecidableMemAcceptLtlToGenBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP)
     (j : Fin φ.untilList.length) :
     DecidablePred (· ∈ (ltlToGenBuchi φ).accept j) := fun B =>
-  decidable_of_iff (untilAcceptBool φ j B = true)
-    (by simp only [ltlToGenBuchi, Set.mem_ofPred_eq])
+  inferInstanceAs (Decidable (untilAcceptBool φ j B = true))
 
 /-- Vardi–Wolper (1986) Büchi automaton compiled from `φ : Formula AP`. -/
 abbrev ltlToBuchi {AP : Type*} [DecidableEq AP] (φ : Formula AP) :
-    BuchiAutomaton (LTLBuchiState φ) (AP → Bool) :=
+    NA.Buchi (LTLBuchiState φ) (AP → Bool) :=
   (ltlToGenBuchi φ).toBuchi
 
 private theorem hintEval_getElem {AP : Type*} [DecidableEq AP] (φ : Formula AP) (B : HintAtom φ)
@@ -417,9 +413,9 @@ private theorem exists_idx_of_mem_subformulaList {AP : Type*} [DecidableEq AP]
   exact ⟨⟨k, hk⟩, hget⟩
 
 private theorem ltlToGenBuchi_truth {AP : Type*} [DecidableEq AP] (φ : Formula AP)
-    {w : OmegaWord (AP → Bool)} {r : ℕ → HintAtom φ}
-    (hstep : ∀ k, r (k + 1) ∈ (ltlToGenBuchi φ).step (r k) (w k))
-    (hinf : ∀ j : Fin φ.untilList.length, VisitsInf r ((ltlToGenBuchi φ).accept j)) :
+    {w : ωSequence (AP → Bool)} {r : ωSequence (HintAtom φ)}
+    (hstep : (ltlToGenBuchi φ).OmegaExecution r w)
+    (hinf : ∀ j : Fin φ.untilList.length, ∃ᶠ k in atTop, r k ∈ (ltlToGenBuchi φ).accept j) :
     ∀ θ ∈ φ.subformulaList, ∀ k : ℕ, hintEval φ (r k) θ = true ↔ θ.Models w k := by
   intro θ
   induction θ with
@@ -514,7 +510,7 @@ private theorem ltlToGenBuchi_truth {AP : Type*} [DecidableEq AP] (φ : Formula 
         List.mem_filter.mpr ⟨hθ, rfl⟩
       obtain ⟨idx, hidx_lt, hidx_eq⟩ := List.getElem_of_mem hmemU
       let jFin : Fin φ.untilList.length := ⟨idx, hidx_lt⟩
-      obtain ⟨m, hmk, hacc⟩ := hinf jFin k
+      obtain ⟨m, hmk, hacc⟩ := frequently_atTop.mp (hinf jFin) k
       simp only [ltlToGenBuchi, Set.mem_ofPred_eq, untilAcceptBool] at hacc
       have hidx_fin : φ.untilList[jFin] = Formula.until ψ χ := hidx_eq
       have hacc' : hintEval φ (r m) (.until ψ χ) = false ∨ hintEval φ (r m) χ = true := by
@@ -572,16 +568,16 @@ private theorem ltlToGenBuchi_truth {AP : Type*} [DecidableEq AP] (φ : Formula 
 /-- Vardi–Wolper theorem (1986): `ltlToBuchi φ` accepts `φ.omegaLang` with at most
 `(φ.size + 1) * 2 ^ φ.size` states (hence at most `(φ.size + 2) * 2 ^ (2 * φ.size)`). -/
 theorem ltlToBuchi_omegaLang_and_card {AP : Type*} [DecidableEq AP] (φ : Formula AP) :
-    (ltlToBuchi φ).omegaLang = φ.omegaLang ∧
-    (∀ w : OmegaWord (AP → Bool), φ.Models w 0 ↔ w ∈ (ltlToBuchi φ).omegaLang) ∧
+    language (ltlToBuchi φ) = φ.omegaLang ∧
+    (∀ w : ωSequence (AP → Bool), φ.Models w 0 ↔ w ∈ language (ltlToBuchi φ)) ∧
     Fintype.card (LTLBuchiState φ) ≤ (φ.size + 1) * 2 ^ φ.size ∧
     Fintype.card (LTLBuchiState φ) ≤ (φ.size + 2) * 2 ^ (2 * φ.size) := by
   classical
-  have hlang : (ltlToBuchi φ).omegaLang = φ.omegaLang := by
-    rw [ltlToBuchi, GenBuchiAutomaton.toBuchi_omegaLang]
+  have hlang : language (ltlToBuchi φ) = φ.omegaLang := by
+    rw [ltlToBuchi, NA.GenBuchi.toBuchi_language_eq]
     ext w
     constructor
-    · rintro ⟨r, h0, hstep, hinf⟩
+    · rintro ⟨r, ⟨h0, hstep⟩, hinf⟩
       exact (ltlToGenBuchi_truth φ hstep hinf φ (Formula.mem_subformulaList_self φ) 0).mp h0.2
     · intro hmod
       let r : ℕ → HintAtom φ := fun k i => decide (φ.subformulaList[i].Models w k)
@@ -685,8 +681,9 @@ theorem ltlToBuchi_omegaLang_and_card {AP : Type*} [DecidableEq AP] (φ : Formul
           rw [hri, ← Bool.decide_and, ← Bool.decide_or]
           exact beq_iff_eq.mpr (decide_eq_decide.mpr hu)
         | atom _ | bot | neg _ | and _ _ => rfl
-      refine ⟨r, ⟨helem 0, ?_⟩, fun k => ⟨helem k, hmatch k, helem (k + 1), hsc k⟩, fun j N => ?_⟩
-      · rw [heval 0 φ (Formula.mem_subformulaList_self φ)]
+      refine ⟨⟨r⟩, ⟨⟨helem 0, ?_⟩, fun k => ⟨helem k, hmatch k, helem (k + 1), hsc k⟩⟩,
+        fun j => frequently_atTop.mpr fun N => ?_⟩
+      · rw [ωSequence.get_fun, heval 0 φ (Formula.mem_subformulaList_self φ)]
         exact decide_eq_true hmod
       · have hj_mem : φ.untilList[j] ∈ φ.subformulaList :=
           (List.mem_filter.mp (List.getElem_mem j.isLt)).1
@@ -699,15 +696,15 @@ theorem ltlToBuchi_omegaLang_and_card {AP : Type*} [DecidableEq AP] (φ : Formul
           by_cases hU : (ψ.until χ).Models w N
           · obtain ⟨m, hmN, hχm, _⟩ := hU
             refine ⟨m, hmN, ?_⟩
-            simp only [ltlToGenBuchi, Set.mem_ofPred_eq, untilAcceptBool, hu]
+            simp only [ltlToGenBuchi, ωSequence.get_fun, Set.mem_ofPred_eq, untilAcceptBool, hu]
             rw [heval m χ hχ, decide_eq_true hχm, Bool.or_true]
           · refine ⟨N, le_rfl, ?_⟩
-            simp only [ltlToGenBuchi, Set.mem_ofPred_eq, untilAcceptBool, hu]
+            simp only [ltlToGenBuchi, ωSequence.get_fun, Set.mem_ofPred_eq, untilAcceptBool, hu]
             rw [heval N (.until ψ χ) (hu ▸ hj_mem), decide_eq_false hU, Bool.not_false,
               Bool.true_or]
         | atom _ | bot | neg _ | and _ _ | next _ =>
           refine ⟨N, le_rfl, ?_⟩
-          simp only [ltlToGenBuchi, Set.mem_ofPred_eq, untilAcceptBool, hu]
+          simp only [ltlToGenBuchi, ωSequence.get_fun, Set.mem_ofPred_eq, untilAcceptBool, hu]
   have hcard1 : Fintype.card (LTLBuchiState φ) ≤ (φ.size + 1) * 2 ^ φ.size := by
     have hfl := Formula.card_flClosure_le φ
     have hsub_len : φ.subformulaList.length ≤ φ.size := hfl.2.2.1
@@ -724,30 +721,27 @@ theorem ltlToBuchi_omegaLang_and_card {AP : Type*} [DecidableEq AP] (φ : Formul
 /-! ### Part 3: Sistla–Clarke small-lasso satisfiability and finite Kripke model checking -/
 
 /-- Sistla–Clarke (1985) small lasso theorem: `φ` is ω-satisfiable iff satisfied by a lasso
-`u ++ v^ω` with `|u| ≤ (φ.size + 1) * 2 ^ φ.size` and `1 ≤ |v| ≤ (φ.size + 1) * 2 ^ φ.size`. -/
+`u ++ω v^ω` with `|u| ≤ (φ.size + 1) * 2 ^ φ.size` and `1 ≤ |v| ≤ (φ.size + 1) * 2 ^ φ.size`. -/
 theorem satisfiable_iff_small_lasso {AP : Type*} (φ : Formula AP) :
     φ.Satisfiable ↔
       ∃ (u v : List (AP → Bool)) (hv : v ≠ []),
         u.length ≤ (φ.size + 1) * 2 ^ φ.size ∧
         v.length ≤ (φ.size + 1) * 2 ^ φ.size ∧
         u.length + v.length ≤ (φ.size + 2) * 2 ^ (2 * φ.size + 1) ∧
-        φ.Models (lassoWord u v hv) 0 := by
+        φ.Models (u ++ω ωSequence.cycle v hv) 0 := by
   classical
   have hvw := ltlToBuchi_omegaLang_and_card φ
   constructor
   · intro hsat
-    have hne : (ltlToBuchi φ).omegaLang.Nonempty := hvw.1.symm ▸ hsat
+    have hne : (language (ltlToBuchi φ)).toSet.Nonempty := hvw.1.symm ▸ hsat
     obtain ⟨u, v, hv, hulen, hvlen, hmem⟩ :=
-      (ltlToBuchi φ).nonempty_iff_bounded_lasso.mp hne
-    have hbound : 1 ≤ (φ.size + 1) * 2 ^ φ.size :=
-      Nat.mul_pos (Nat.succ_pos _) (Nat.pow_pos (by omega))
-    have hu_le : u.length ≤ (φ.size + 1) * 2 ^ φ.size := le_trans hulen hvw.2.2.1
-    have hv_le : v.length ≤ (φ.size + 1) * 2 ^ φ.size :=
-      le_trans hvlen (max_le hvw.2.2.1 hbound)
+      (NA.Buchi.nonempty_iff_bounded_lasso (ltlToBuchi φ)).mp hne
+    have hu_le : u.length ≤ (φ.size + 1) * 2 ^ φ.size := le_trans (le_of_lt hulen) hvw.2.2.1
+    have hv_le : v.length ≤ (φ.size + 1) * 2 ^ φ.size := le_trans hvlen hvw.2.2.1
     have hsum_le : u.length + v.length ≤ (φ.size + 2) * 2 ^ (2 * φ.size + 1) := by nat_log
     exact ⟨u, v, hv, hu_le, hv_le, hsum_le, (hvw.2.1 _).mpr hmem⟩
   · rintro ⟨u, v, hv, _, _, _, hmod⟩
-    exact ⟨lassoWord u v hv, hmod⟩
+    exact ⟨u ++ω ωSequence.cycle v hv, hmod⟩
 
 /-- Computable `LTL` satisfiability decision procedure over a finite proposition set `AP`. -/
 @[expose] def decideLTLSat {AP : Type*} [Fintype AP] [DecidableEq AP] (φ : Formula AP) : Bool :=
@@ -763,7 +757,7 @@ theorem decideLTLSat_and_Valid_iff {AP : Type*} [Fintype AP] [DecidableEq AP] (�
     (decideLTLValid φ = true ↔ φ.Valid) := by
   have hsat : ∀ ψ : Formula AP, decideLTLSat ψ = true ↔ ψ.Satisfiable := by
     intro ψ
-    rw [decideLTLSat, BuchiAutomaton.decideNonempty_eq_true_iff,
+    rw [decideLTLSat, NA.Buchi.decideNonempty_eq_true_iff,
       (ltlToBuchi_omegaLang_and_card ψ).1]
     rfl
   refine ⟨hsat φ, ?_⟩
@@ -788,34 +782,32 @@ structure KripkeStructure (S AP : Type*) where
 @[expose] def KripkeStructure.ModelsForall {S AP : Type*} (K : KripkeStructure S AP)
     (φ : Formula AP) : Prop :=
   ∀ π : ℕ → S, π 0 ∈ K.init → (∀ i : ℕ, π (i + 1) ∈ K.step (π i)) →
-    φ.Models (fun i => K.label (π i)) 0
+    φ.Models ⟨fun i => K.label (π i)⟩ 0
 
 /-- Synchronous counterexample product NBA `K × ltlToBuchi (¬ φ)` over alphabet `Unit`. -/
 @[expose] def KripkeStructure.counterexampleNBA {S AP : Type*} [DecidableEq AP]
     (K : KripkeStructure S AP) (φ : Formula AP) :
-    BuchiAutomaton (S × LTLBuchiState (.neg φ)) Unit where
-  init := {p | p.1 ∈ K.init ∧ p.2 ∈ (ltlToBuchi (.neg φ)).init}
-  step p _ := {p' | p'.1 ∈ K.step p.1 ∧ p'.2 ∈ (ltlToBuchi (.neg φ)).step p.2 (K.label p.1)}
+    NA.Buchi (S × LTLBuchiState (.neg φ)) Unit where
+  Tr p _ p' := p'.1 ∈ K.step p.1 ∧ (ltlToBuchi (.neg φ)).Tr p.2 (K.label p.1) p'.2
+  start := {p | p.1 ∈ K.init ∧ p.2 ∈ (ltlToBuchi (.neg φ)).start}
   accept := {p | p.2 ∈ (ltlToBuchi (.neg φ)).accept}
 
-instance KripkeStructure.instDecidableInitCounterexampleNBA {S AP : Type*} [DecidableEq AP]
+instance KripkeStructure.instDecidableMemStartCounterexampleNBA {S AP : Type*} [DecidableEq AP]
     (K : KripkeStructure S AP) [DecidablePred (· ∈ K.init)] (φ : Formula AP) :
-    DecidablePred (· ∈ (K.counterexampleNBA φ).init) := fun p =>
-  decidable_of_iff (p.1 ∈ K.init ∧ p.2 ∈ (ltlToBuchi (.neg φ)).init)
-    (by simp only [counterexampleNBA, Set.mem_ofPred_eq])
+    DecidablePred (· ∈ (K.counterexampleNBA φ).start) := fun p =>
+  inferInstanceAs (Decidable (p.1 ∈ K.init ∧ p.2 ∈ (ltlToBuchi (.neg φ)).start))
 
-instance KripkeStructure.instDecidableStepCounterexampleNBA {S AP : Type*} [DecidableEq AP]
+instance KripkeStructure.instDecidableTrCounterexampleNBA {S AP : Type*} [DecidableEq AP]
     (K : KripkeStructure S AP) [∀ s, DecidablePred (· ∈ K.step s)] (φ : Formula AP)
-    (p : S × LTLBuchiState (.neg φ)) (u : Unit) :
-    DecidablePred (· ∈ (K.counterexampleNBA φ).step p u) := fun p' =>
-  decidable_of_iff (p'.1 ∈ K.step p.1 ∧ p'.2 ∈ (ltlToBuchi (.neg φ)).step p.2 (K.label p.1))
-    (by simp only [counterexampleNBA, Set.mem_ofPred_eq])
+    (p : S × LTLBuchiState (.neg φ)) (u : Unit) (p' : S × LTLBuchiState (.neg φ)) :
+    Decidable ((K.counterexampleNBA φ).Tr p u p') :=
+  inferInstanceAs (Decidable (p'.1 ∈ K.step p.1 ∧
+    (ltlToBuchi (.neg φ)).Tr p.2 (K.label p.1) p'.2))
 
-instance KripkeStructure.instDecidableAcceptCounterexampleNBA {S AP : Type*} [DecidableEq AP]
+instance KripkeStructure.instDecidableMemAcceptCounterexampleNBA {S AP : Type*} [DecidableEq AP]
     (K : KripkeStructure S AP) (φ : Formula AP) :
     DecidablePred (· ∈ (K.counterexampleNBA φ).accept) := fun p =>
-  decidable_of_iff (p.2 ∈ (ltlToBuchi (.neg φ)).accept)
-    (by simp only [counterexampleNBA, Set.mem_ofPred_eq])
+  inferInstanceAs (Decidable (p.2 ∈ (ltlToBuchi (.neg φ)).accept))
 
 /-- Computable finite Kripke model checker (works over any `[DecidableEq AP]`). -/
 @[expose] def KripkeStructure.decideModels {S AP : Type*} [Fintype S] [DecidableEq S]
@@ -829,20 +821,20 @@ theorem KripkeStructure.decideModels_eq_true_iff {S AP : Type*} [Fintype S] [Dec
     [∀ s, DecidablePred (· ∈ K.step s)] (φ : Formula AP) :
     K.decideModels φ = true ↔ K.ModelsForall φ := by
   simp only [decideModels, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
-    BuchiAutomaton.decideNonempty_eq_true_iff]
-  have hce : (K.counterexampleNBA φ).omegaLang.Nonempty ↔
+    NA.Buchi.decideNonempty_eq_true_iff]
+  have hce : (language (K.counterexampleNBA φ)).toSet.Nonempty ↔
       ∃ π : ℕ → S, π 0 ∈ K.init ∧ (∀ i : ℕ, π (i + 1) ∈ K.step (π i)) ∧
-        ¬ φ.Models (fun i => K.label (π i)) 0 := by
+        ¬ φ.Models ⟨fun i => K.label (π i)⟩ 0 := by
     constructor
     · rintro ⟨_, R, ⟨h0, hstep⟩, hinf⟩
-      simp only [counterexampleNBA, Set.mem_ofPred_eq] at h0 hstep
       refine ⟨fun i => (R i).1, h0.1, fun i => (hstep i).1, ?_⟩
-      exact ((ltlToBuchi_omegaLang_and_card (.neg φ)).2.1 (fun i => K.label (R i).1)).mpr
-        ⟨fun i => (R i).2, ⟨h0.2, fun i => (hstep i).2⟩, hinf⟩
+      exact ((ltlToBuchi_omegaLang_and_card (.neg φ)).2.1 ⟨fun i => K.label (R i).1⟩).mpr
+        ⟨R.map Prod.snd, ⟨h0.2, fun i => (hstep i).2⟩, hinf⟩
     · rintro ⟨π, h0, hstep, hnot⟩
       obtain ⟨r, ⟨hr0, hrstep⟩, hrinf⟩ :=
-        ((ltlToBuchi_omegaLang_and_card (.neg φ)).2.1 (fun i => K.label (π i))).mp hnot
-      exact ⟨fun _ => (), fun i => (π i, r i), ⟨⟨h0, hr0⟩, fun i => ⟨hstep i, hrstep i⟩⟩, hrinf⟩
+        ((ltlToBuchi_omegaLang_and_card (.neg φ)).2.1 ⟨fun i => K.label (π i)⟩).mp hnot
+      exact ⟨ωSequence.const (), ⟨fun i => (π i, r i)⟩,
+        ⟨⟨h0, hr0⟩, fun i => ⟨hstep i, hrstep i⟩⟩, hrinf⟩
   rw [hce]
   constructor
   · intro hnot π h0 hstep
@@ -854,7 +846,7 @@ theorem KripkeStructure.decideModels_eq_true_iff {S AP : Type*} [Fintype S] [Dec
 /-! ### Part 4: `X`-free stuttering invariance and Wolper's (1983) expressiveness hierarchy -/
 
 /-- Symmetric block-matching stuttering equivalence between infinite traces `w₁` and `w₂`. -/
-@[expose] def StutterEquiv {AP : Type*} (w₁ w₂ : OmegaWord (AP → Bool)) : Prop :=
+@[expose] def StutterEquiv {AP : Type*} (w₁ w₂ : ωSequence (AP → Bool)) : Prop :=
   ∃ g₁ g₂ : ℕ → ℕ, StrictMono g₁ ∧ StrictMono g₂ ∧ g₁ 0 = 0 ∧ g₂ 0 = 0 ∧
     ∀ (m k₁ k₂ : ℕ), g₁ m ≤ k₁ → k₁ < g₁ (m + 1) → g₂ m ≤ k₂ → k₂ < g₂ (m + 1) → w₁ k₁ = w₂ k₂
 
@@ -880,7 +872,7 @@ private theorem strictMono_block_of_zero {g : ℕ → ℕ} (hg : StrictMono g) (
     exact ⟨m + 1, not_lt.mp hnot, hm⟩
 
 private theorem models_until_of_stutter_blocks {AP : Type*}
-    {w₁ w₂ : OmegaWord (AP → Bool)} {g₁ g₂ : ℕ → ℕ}
+    {w₁ w₂ : ωSequence (AP → Bool)} {g₁ g₂ : ℕ → ℕ}
     (hg₁ : StrictMono g₁) (hg₂ : StrictMono g₂) (hg₁0 : g₁ 0 = 0) (hg₂0 : g₂ 0 = 0)
     {ψ χ : Formula AP}
     (ihψ : ∀ m k₁ k₂, g₁ m ≤ k₁ → k₁ < g₁ (m + 1) → g₂ m ≤ k₂ → k₂ < g₂ (m + 1) →
@@ -925,7 +917,7 @@ private theorem models_until_of_stutter_blocks {AP : Type*}
 
 /-- Lamport (1983) / Peled–Wilke stuttering invariance of `X`-free `LTL` formulas. -/
 theorem Formula.models_iff_of_stutterEquiv {AP : Type*} {φ : Formula AP}
-    (hX : φ.isNextFree = true) {w₁ w₂ : OmegaWord (AP → Bool)} (hst : StutterEquiv w₁ w₂) :
+    (hX : φ.isNextFree = true) {w₁ w₂ : ωSequence (AP → Bool)} (hst : StutterEquiv w₁ w₂) :
     φ.Models w₁ 0 ↔ φ.Models w₂ 0 := by
   obtain ⟨g₁, g₂, hg₁, hg₂, hg₁0, hg₂0, hmatch⟩ := hst
   have hmain : ∀ (θ : Formula AP), θ.isNextFree = true →
@@ -969,7 +961,7 @@ theorem Formula.models_iff_of_stutterEquiv {AP : Type*} {φ : Formula AP}
 
 /-- Strictly alternating trace language separating `LTL \ {X} ⊊ LTL`. -/
 theorem strictlyAlternating_separates_nextFree {AP : Type*} (p : AP) :
-    let alt : OmegaLang (AP → Bool) := {w | ∀ k : ℕ, w k p = decide (k % 2 = 0)}
+    let alt : ωLanguage (AP → Bool) := ⟨{w | ∀ k : ℕ, w k p = decide (k % 2 = 0)}⟩
     (Formula.and (.atom p) (.always (.iff (.atom p) (.neg (.next (.atom p)))))).omegaLang = alt ∧
     ¬ ∃ φ : Formula AP, φ.isNextFree = true ∧ φ.omegaLang = alt := by
   classical
@@ -1011,8 +1003,8 @@ theorem strictlyAlternating_separates_nextFree {AP : Type*} (p : AP) :
         simp only [decide_eq_false hk, decide_eq_true hk1, Bool.false_eq_true, ne_eq,
           not_true_eq_false]
   · rintro ⟨φ, hX, hlang⟩
-    let w₁ : OmegaWord (AP → Bool) := fun k q => decide (q = p ∧ k % 2 = 0)
-    let w₂ : OmegaWord (AP → Bool) := fun k q => decide (q = p ∧ k % 3 ≠ 2)
+    let w₁ : ωSequence (AP → Bool) := ⟨fun k q => decide (q = p ∧ k % 2 = 0)⟩
+    let w₂ : ωSequence (AP → Bool) := ⟨fun k q => decide (q = p ∧ k % 3 ≠ 2)⟩
     have hst : StutterEquiv w₁ w₂ := by
       refine ⟨id, fun m => m + (m + 1) / 2, strictMono_id, ?_, rfl, rfl,
         fun m k₁ k₂ h1a h1b h2a h2b => ?_⟩
@@ -1023,7 +1015,7 @@ theorem strictlyAlternating_separates_nextFree {AP : Type*} (p : AP) :
         have hk₁ : k₁ = m := by dsimp only [id] at h1a h1b; omega
         subst hk₁
         dsimp only at h2a h2b
-        simp only [w₁, w₂]
+        simp only [w₁, w₂, ωSequence.get_fun]
         congr 1
         apply propext
         constructor
@@ -1033,27 +1025,27 @@ theorem strictlyAlternating_separates_nextFree {AP : Type*} (p : AP) :
           exact ⟨rfl, by omega⟩
     have hw₁_in : w₁ ∈ alt := by
       intro k
-      simp only [w₁, true_and]
+      simp only [w₁, ωSequence.get_fun, true_and]
     have hw₁_mod : φ.Models w₁ 0 := by
       have : w₁ ∈ φ.omegaLang := hlang.symm ▸ hw₁_in
       exact this
     have hw₂_mod : φ.Models w₂ 0 := (Formula.models_iff_of_stutterEquiv hX hst).mp hw₁_mod
     have hw₂_in : w₂ ∈ alt := hlang ▸ hw₂_mod
     have h1 := hw₂_in 1
-    simp only [w₂] at h1
+    simp only [w₂, ωSequence.get_fun] at h1
     exact Bool.false_ne_true h1.symm
 
 /-- Punctured trace `p^n · (¬ p) · p^ω` witnessing aperiodic threshold stabilization of `LTL`. -/
 @[expose] def puncturedWord {AP : Type*} [DecidableEq AP] (p : AP) (n : ℕ) :
-    OmegaWord (AP → Bool) :=
-  fun k q => decide (q = p ∧ k ≠ n)
+    ωSequence (AP → Bool) :=
+  ⟨fun k q => decide (q = p ∧ k ≠ n)⟩
 
-private theorem models_shift {AP : Type*} (φ : Formula AP) (w : OmegaWord (AP → Bool)) :
-    ∀ i j : ℕ, φ.Models w (i + j) ↔ φ.Models (fun k => w (k + i)) j := by
+private theorem models_shift {AP : Type*} (φ : Formula AP) (w : ωSequence (AP → Bool)) :
+    ∀ i j : ℕ, φ.Models w (i + j) ↔ φ.Models (w.drop i) j := by
   induction φ with
   | atom p =>
     intro i j
-    simp only [Formula.Models, Nat.add_comm i j]
+    simp only [Formula.Models, ωSequence.get_drop]
   | bot =>
     intro _ _
     exact Iff.rfl
@@ -1081,9 +1073,10 @@ private theorem models_shift {AP : Type*} (φ : Formula AP) (w : OmegaWord (AP �
       exact heq ▸ (ih₁ i (k - i)).mpr (hψ (k - i) (by omega) (by omega))
 
 private theorem puncturedWord_shift_one {AP : Type*} [DecidableEq AP] (p : AP) (n : ℕ) :
-    (fun k => puncturedWord p (n + 1) (k + 1)) = puncturedWord p n := by
-  funext k q
-  simp only [puncturedWord, ne_eq, Nat.add_right_cancel_iff]
+    (puncturedWord p (n + 1)).drop 1 = puncturedWord p n := by
+  ext k q
+  simp only [ωSequence.get_drop, puncturedWord, ωSequence.get_fun, ne_eq, Nat.add_comm 1 k,
+    Nat.add_right_cancel_iff]
 
 /-- Non-counting threshold stabilization: `puncturedWord p n` and `puncturedWord p (n + 1)`
 agree on every `φ : Formula AP` once `φ.size ≤ n`. -/
@@ -1095,7 +1088,7 @@ theorem models_puncturedWord_iff {AP : Type*} [DecidableEq AP] (p : AP) (φ : Fo
     simp only [Formula.size] at hn
     have h0n : (0 : ℕ) ≠ n := by omega
     have h0n1 : (0 : ℕ) ≠ n + 1 := by omega
-    simp only [Formula.Models, puncturedWord, decide_eq_true_eq]
+    simp only [Formula.Models, puncturedWord, ωSequence.get_fun, decide_eq_true_eq]
     exact ⟨fun h => ⟨h.1, h0n1⟩, fun h => ⟨h.1, h0n⟩⟩
   | bot => exact Iff.rfl
   | neg ψ ih =>
@@ -1109,7 +1102,7 @@ theorem models_puncturedWord_iff {AP : Type*} [DecidableEq AP] (p : AP) (φ : Fo
     have hn_pos : 1 ≤ n := by have := Formula.size_pos ψ; omega
     have h1 : ψ.Models (puncturedWord p n) 1 ↔ ψ.Models (puncturedWord p (n - 1)) 0 := by
       have hsh := models_shift ψ (puncturedWord p n) 1 0
-      have hpw : (fun k => puncturedWord p n (k + 1)) = puncturedWord p (n - 1) := by
+      have hpw : (puncturedWord p n).drop 1 = puncturedWord p (n - 1) := by
         have heq : n = (n - 1) + 1 := by omega
         conv_lhs => rw [heq]
         exact puncturedWord_shift_one p (n - 1)
@@ -1141,22 +1134,22 @@ theorem models_puncturedWord_iff {AP : Type*} [DecidableEq AP] (p : AP) (φ : Fo
       · exact hu
 
 /-- Wolper's (1983) even-position language `{w | ∀ k, w (2 * k) p = true}` (`(p · Σ)^ω`). -/
-@[expose] def evenPosTrue {AP : Type*} (p : AP) : OmegaLang (AP → Bool) :=
-  {w | ∀ k : ℕ, w (2 * k) p = true}
+@[expose] def evenPosTrue {AP : Type*} (p : AP) : ωLanguage (AP → Bool) :=
+  ⟨{w | ∀ k : ℕ, w (2 * k) p = true}⟩
 
 /-- Two-state NBA accepting `evenPosTrue p`. -/
-@[expose] def evenPosNBA {AP : Type*} (p : AP) : BuchiAutomaton Bool (AP → Bool) where
-  init := {q | q = true}
-  step q σ := {q' | if q = true then σ p = true ∧ q' = false else q' = true}
+@[expose] def evenPosNBA {AP : Type*} (p : AP) : NA.Buchi Bool (AP → Bool) where
+  Tr q σ q' := if q = true then σ p = true ∧ q' = false else q' = true
+  start := {q | q = true}
   accept := {q | q = true}
 
 /-- Wolper's (1983) strict expressiveness separation `LTL ⊊ ω-Regular (NBA)`. -/
 theorem wolper_evenPosTrue_not_ltl_definable {AP : Type*} (p : AP) :
-    (evenPosNBA p).omegaLang = evenPosTrue p ∧
-    IsOmegaRegular (evenPosTrue p) ∧
+    language (evenPosNBA p) = evenPosTrue p ∧
+    (evenPosTrue p).IsRegular ∧
     ¬ ∃ φ : Formula AP, φ.omegaLang = evenPosTrue p := by
   classical
-  have heq : (evenPosNBA p).omegaLang = evenPosTrue p := by
+  have heq : language (evenPosNBA p) = evenPosTrue p := by
     ext w
     constructor
     · rintro ⟨r, ⟨h0, hstep⟩, _⟩ k
@@ -1166,7 +1159,7 @@ theorem wolper_evenPosTrue_not_ltl_definable {AP : Type*} (p : AP) :
         | zero => exact h0
         | succ t ih =>
           have hs := hstep t
-          simp only [evenPosNBA, Set.mem_ofPred_eq, ih] at hs
+          simp only [evenPosNBA, ih] at hs
           by_cases ht : t % 2 = 0
           · have ht1 : ¬ (t + 1) % 2 = 0 := by omega
             simp only [decide_eq_true ht, ↓reduceIte] at hs
@@ -1176,11 +1169,12 @@ theorem wolper_evenPosTrue_not_ltl_definable {AP : Type*} (p : AP) :
             rw [hs, decide_eq_true ht1]
       have hs := hstep (2 * k)
       have hmod : (2 * k) % 2 = 0 := by omega
-      simp only [evenPosNBA, Set.mem_ofPred_eq, hr (2 * k), decide_eq_true hmod, ↓reduceIte] at hs
+      simp only [evenPosNBA, hr (2 * k), decide_eq_true hmod, ↓reduceIte] at hs
       exact hs.1
     · intro heven
-      refine ⟨fun t => decide (t % 2 = 0), ⟨rfl, fun t => ?_⟩, fun N => ?_⟩
-      · simp only [evenPosNBA, Set.mem_ofPred_eq]
+      refine ⟨⟨fun t => decide (t % 2 = 0)⟩, ⟨rfl, fun t => ?_⟩,
+        frequently_atTop.mpr fun N => ?_⟩
+      · simp only [evenPosNBA, ωSequence.get_fun]
         by_cases ht : t % 2 = 0
         · have ht1 : ¬ (t + 1) % 2 = 0 := by omega
           simp only [decide_eq_true ht, decide_eq_false ht1, ↓reduceIte, and_true]
@@ -1191,13 +1185,13 @@ theorem wolper_evenPosTrue_not_ltl_definable {AP : Type*} (p : AP) :
           simp only [decide_eq_false ht, decide_eq_true ht1, Bool.false_eq_true, ↓reduceIte]
       · refine ⟨2 * N, by omega, ?_⟩
         have hmod : (2 * N) % 2 = 0 := by omega
-        simp only [evenPosNBA, Set.mem_ofPred_eq, decide_eq_true hmod]
+        simp only [evenPosNBA, ωSequence.get_fun, Set.mem_ofPred_eq, decide_eq_true hmod]
   refine ⟨heq, ⟨Bool, inferInstance, evenPosNBA p, heq⟩, ?_⟩
   rintro ⟨φ, hφ⟩
   have h1 : puncturedWord p (2 * φ.size + 1) ∈ evenPosTrue p := by
     intro k
     have hne : 2 * k ≠ 2 * φ.size + 1 := by omega
-    simp only [puncturedWord, decide_eq_true_eq]
+    simp only [puncturedWord, ωSequence.get_fun, decide_eq_true_eq]
     exact ⟨trivial, hne⟩
   have h2 : φ.Models (puncturedWord p (2 * φ.size + 1)) 0 := by
     rw [← hφ] at h1
@@ -1208,7 +1202,7 @@ theorem wolper_evenPosTrue_not_ltl_definable {AP : Type*} (p : AP) :
     rw [← hφ]
     exact h3
   have h5 := h4 φ.size
-  simp only [puncturedWord, ne_eq, not_true_eq_false, and_false, decide_false,
+  simp only [puncturedWord, ωSequence.get_fun, ne_eq, not_true_eq_false, and_false, decide_false,
     Bool.false_eq_true] at h5
 
 end Cslib.Logic.LTL

@@ -30,7 +30,7 @@ Exercises every public definition and theorem of
    `friSmoothBatchGoodStep`,
    `friSmoothBatchGoodStep_nil_iff`, `friSmoothBatchGoodStep_cons`, `friSmoothBatchIOP_rbrSound`
    (initialization on
-   nonvacuous `badStmt257 ∉ params257Bin.batchProximityLang 2 2`, preservation on good transitions,
+   nonvacuous `badStmt257 ∉ params257.batchProximityLang 2 2`, preservation on good transitions,
    and terminal rejection), marginal challenge laws
    (`uniformOfFintype_friBatchChal_map_batchCoeffs`, `uniformOfFintype_friBatchChal_map_toFRIChal`,
    `toOuterMeasure_uniform_friBatchChal_batchCoeffs`,
@@ -183,33 +183,25 @@ section Unique257
 
 open CslibFrontierTests.Crypto.FRI
 
-/-- Binary 2-to-1 `FRISmoothParams` fixture matching `CslibFrontierTests.Crypto.FRI.params257`
-(`d = 3, m = 2, kFinal = 1, q = 6, g = 1, ω = 4`). -/
-@[expose] public def params257Bin : FRISmoothParams (ZMod 257) :=
-  FRISmoothParams.binary (d := 3) (m := 2) (kFinal := 1) (q := 6) (g := 1) (ω := 4)
-    (hm := by omega) (hkPos := by omega) (hkLe := by omega)
-    (hg := one_ne_zero) (h2 := by decide)
-    (hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) (by decide))
-
 /-- Nonvacuous false `3`-word (`t = 2`) statement over `ZMod 257` reusing the shared `honestWord`
 and `farWord` fixtures from `CslibFrontierTests.Crypto.FRI`. -/
-@[expose] public def badStmt257 : FRIBatchStmt (ZMod 257) params257Bin.d 2 where
+@[expose] public def badStmt257 : FRIBatchStmt (ZMod 257) params257.d 2 where
   base := honestWord
   terms := ![0, farWord]
 
-public theorem badStmt257_not_mem : badStmt257 ∉ params257Bin.batchProximityLang 2 2 := by
+public theorem badStmt257_not_mem : badStmt257 ∉ params257.batchProximityLang 2 2 := by
   rintro ⟨D', hcard, _, _, v, hv, hagree⟩
   have hle : D'.card ≤ 4 := card_agree_farWord_le_four (hv 1) fun s hs => (hagree s hs).2 1
   change 2 ^ 3 - 2 ≤ D'.card at hcard
   omega
 
 /-- Nonvacuous false `1`-word (`t = 0`) statement over `ZMod 257` (`base = farWord`). -/
-@[expose] public def badStmt257Zero : FRIBatchStmt (ZMod 257) params257Bin.d 0 where
+@[expose] public def badStmt257Zero : FRIBatchStmt (ZMod 257) params257.d 0 where
   base := farWord
   terms := Fin.elim0
 
-public theorem badStmt257Zero_not_mem : badStmt257Zero ∉ params257Bin.batchProximityLang 0 2 :=
-  (mem_friBatchProximityLang_zero_iff params257Bin.initialCode 2 badStmt257Zero).not.mpr
+public theorem badStmt257Zero_not_mem : badStmt257Zero ∉ params257.batchProximityLang 0 2 :=
+  (mem_friBatchProximityLang_zero_iff params257.initialCode 2 badStmt257Zero).not.mpr
     farWord_not_mem_proximityLang
 
 -- Direct checks on `friBatchTailTranscript`, `friSmoothBatchDoomed`, `friSmoothBatchGoodStep`, and
@@ -225,35 +217,35 @@ example (π : OracleTable 3 (ZMod 257)) (c : FRIBatchChal (ZMod 257) 3 6 2) :
   ⟨friBatchTailTranscript_nil, friBatchTailTranscript_cons π c [],
     friBatchTailTranscript_append [(π, c)] [(π, c)], length_friBatchTailTranscript [(π, c)]⟩
 
-example : friSmoothBatchDoomed params257Bin 2 5 badStmt257 [] :=
-  (friSmoothBatchDoomed_nil_iff_not_mem_batchProximityLang params257Bin 2 badStmt257
+example : friSmoothBatchDoomed params257 2 5 badStmt257 [] :=
+  (friSmoothBatchDoomed_nil_iff_not_mem_batchProximityLang params257 2 badStmt257
     (by decide)).mpr
     badStmt257_not_mem
 
-example (π : OracleTable params257Bin.d (ZMod 257))
-    (c : FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2) :
-    (friSmoothBatchGoodStep params257Bin 2 5 badStmt257 [] π c ↔
-      ∀ c' ∈ params257Bin.initialCode,
-        (Finset.univ.filter fun s : Fin (2 ^ params257Bin.d) =>
+example (π : OracleTable params257.d (ZMod 257))
+    (c : FRIBatchChal (ZMod 257) params257.d params257.q 2) :
+    (friSmoothBatchGoodStep params257 2 5 badStmt257 [] π c ↔
+      ∀ c' ∈ params257.initialCode,
+        (Finset.univ.filter fun s : Fin (2 ^ params257.d) =>
           badStmt257.eval c.batchCoeffs s = c' s).card ≤ 5) ∧
-    (friSmoothBatchGoodStep params257Bin 2 5 badStmt257 [(π, c)] π c ↔
-      friSmoothGoodStep params257Bin 5 (badStmt257.eval c.batchCoeffs) [] π c.toFRIChal) :=
-  ⟨friSmoothBatchGoodStep_nil_iff params257Bin 2 5 badStmt257 π c,
-    friSmoothBatchGoodStep_cons params257Bin 2 5 badStmt257 π c [] π c⟩
+    (friSmoothBatchGoodStep params257 2 5 badStmt257 [(π, c)] π c ↔
+      friSmoothGoodStep params257 5 (badStmt257.eval c.batchCoeffs) [] π c.toFRIChal) :=
+  ⟨friSmoothBatchGoodStep_nil_iff params257 2 5 badStmt257 π c,
+    friSmoothBatchGoodStep_cons params257 2 5 badStmt257 π c [] π c⟩
 
 example :
-    friSmoothBatchDoomed params257Bin 2 5 badStmt257 [] ∧
+    friSmoothBatchDoomed params257 2 5 badStmt257 [] ∧
     (∀ pref π c,
-      friSmoothBatchDoomed params257Bin 2 5 badStmt257 pref →
-      friSmoothBatchGoodStep params257Bin 2 5 badStmt257 pref π c →
-      friSmoothBatchDoomed params257Bin 2 5 badStmt257 (pref ++ [(π, c)])) ∧
+      friSmoothBatchDoomed params257 2 5 badStmt257 pref →
+      friSmoothBatchGoodStep params257 2 5 badStmt257 pref π c →
+      friSmoothBatchDoomed params257 2 5 badStmt257 (pref ++ [(π, c)])) ∧
     (∀ oracles chals,
-      friSmoothBatchDoomed params257Bin 2 5 badStmt257
+      friSmoothBatchDoomed params257 2 5 badStmt257
         (List.ofFn fun j : Fin 4 => (oracles j, chals j)) →
-      iopVerify (friSmoothBatchIOP params257Bin 2) badStmt257 chals oracles = false) :=
-  ⟨(friSmoothBatchIOP_rbrSound params257Bin 2 2).init_doomed badStmt257 badStmt257_not_mem,
-    (friSmoothBatchIOP_rbrSound params257Bin 2 2).step_doomed badStmt257,
-    (friSmoothBatchIOP_rbrSound params257Bin 2 2).reject_of_doomed badStmt257⟩
+      iopVerify (friSmoothBatchIOP params257 2) badStmt257 chals oracles = false) :=
+  ⟨(friSmoothBatchIOP_rbrSound params257 2 2).init_doomed badStmt257 badStmt257_not_mem,
+    (friSmoothBatchIOP_rbrSound params257 2 2).step_doomed badStmt257,
+    (friSmoothBatchIOP_rbrSound params257 2 2).reject_of_doomed badStmt257⟩
 
 -- Direct checks on marginal challenge projections and 1-line tail escape lifts.
 example (S₀ : Set (Fin 2 → ZMod 257)) (S₁ : Set (FRIChal (ZMod 257) 3 6)) :
@@ -272,65 +264,65 @@ example (S₀ : Set (Fin 2 → ZMod 257)) (S₁ : Set (FRIChal (ZMod 257) 3 6)) 
     toOuterMeasure_uniform_friBatchChal_batchCoeffs S₀,
     toOuterMeasure_uniform_friBatchChal_toFRIChal S₁⟩
 
-example (π₀ π₁ π₂ π₃ : OracleTable params257Bin.d (ZMod 257))
-    (c₀ c₁ c₂ : FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)
-    (hd₁ : friSmoothBatchDoomed params257Bin 2 (2 ^ params257Bin.d - 2 - 1) badStmt257 [(π₀, c₀)])
-    (hd₃ : friSmoothBatchDoomed params257Bin 2 (2 ^ params257Bin.d - 2 - 1) badStmt257
+example (π₀ π₁ π₂ π₃ : OracleTable params257.d (ZMod 257))
+    (c₀ c₁ c₂ : FRIBatchChal (ZMod 257) params257.d params257.q 2)
+    (hd₁ : friSmoothBatchDoomed params257 2 (2 ^ params257.d - 2 - 1) badStmt257 [(π₀, c₀)])
+    (hd₃ : friSmoothBatchDoomed params257 2 (2 ^ params257.d - 2 - 1) badStmt257
       [(π₀, c₀), (π₁, c₁), (π₂, c₂)]) :
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)).toOuterMeasure
-        {c | ¬ friSmoothBatchGoodStep params257Bin 2 (2 ^ params257Bin.d - 2 - 1) badStmt257
+    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257.d params257.q 2)).toOuterMeasure
+        {c | ¬ friSmoothBatchGoodStep params257 2 (2 ^ params257.d - 2 - 1) badStmt257
           [(π₀, c₀)] π₁ c} =
-      (PMF.uniformOfFintype (FRIChal (ZMod 257) params257Bin.d params257Bin.q)).toOuterMeasure
-        {c' | ¬ friSmoothGoodStep params257Bin (2 ^ params257Bin.d - 2 - 1)
+      (PMF.uniformOfFintype (FRIChal (ZMod 257) params257.d params257.q)).toOuterMeasure
+        {c' | ¬ friSmoothGoodStep params257 (2 ^ params257.d - 2 - 1)
           (badStmt257.eval c₀.batchCoeffs)
           [] π₁ c'} ∧
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)).toOuterMeasure
-        {c | ¬ friSmoothBatchGoodStep params257Bin 2 (2 ^ params257Bin.d - 2 - 1) badStmt257
+    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257.d params257.q 2)).toOuterMeasure
+        {c | ¬ friSmoothBatchGoodStep params257 2 (2 ^ params257.d - 2 - 1) badStmt257
           [(π₀, c₀)] π₁ c} ≤
       (4 : ℝ≥0∞) / 257 ∧
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)).toOuterMeasure
-        {c | ¬ friSmoothBatchGoodStep params257Bin 2 (2 ^ params257Bin.d - 2 - 1) badStmt257
+    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257.d params257.q 2)).toOuterMeasure
+        {c | ¬ friSmoothBatchGoodStep params257 2 (2 ^ params257.d - 2 - 1) badStmt257
           [(π₀, c₀), (π₁, c₁), (π₂, c₂)] π₃ c} ≤
       ((5 : ℝ≥0∞) / 8) ^ 6 := by
-  refine ⟨toOuterMeasure_not_friSmoothBatchGoodStep_cons params257Bin 2 (2 ^ params257Bin.d - 2 - 1)
+  refine ⟨toOuterMeasure_not_friSmoothBatchGoodStep_cons params257 2 (2 ^ params257.d - 2 - 1)
     badStmt257 π₀ c₀ [] π₁, ?_, ?_⟩
-  · refine (friSmoothBatchCommitRound_escape_le_of_weightedCurveGap params257Bin 2
-      (weightedCurveGapBound_of_unique params257Bin (e := 2) (by decide))
-      badStmt257 [(π₀, c₀)] (by simp) (by simp [params257Bin]) π₁ hd₁).trans_eq ?_
-    simp only [params257Bin, FRISmoothParams.binary_firstStepLog, ZMod.card]
+  · refine (friSmoothBatchCommitRound_escape_le_of_weightedCurveGap params257 2
+      (weightedCurveGapBound_of_unique params257 (e := 2) (by decide))
+      badStmt257 [(π₀, c₀)] (by simp) (by simp [params257]) π₁ hd₁).trans_eq ?_
+    simp only [params257, FRISmoothParams.binary_firstStepLog, ZMod.card]
     norm_num
-  · refine (friSmoothBatchQueryRound_escape_le params257Bin 2 (2 ^ params257Bin.d - 2 - 1)
+  · refine (friSmoothBatchQueryRound_escape_le params257 2 (2 ^ params257.d - 2 - 1)
       badStmt257
       [(π₀, c₀), (π₁, c₁), (π₂, c₂)] rfl π₃ hd₃).trans_eq ?_
-    simp only [params257Bin]
+    simp only [params257]
     norm_num
 
 -- Unique-decoding `SmoothBatchRound0GapBound` & `SmoothBatchRound0Escape` upper bounds
 -- (`≤ 8 / 257` for both
 -- `t = 2` and `t = 0`), exact zero round-`0` escape probability at `t = 0`, plus `.mono`,
 -- `friBatchRound0Escape_of_gapBound`, and `friSmoothBatchRound0_escape_le_of_escape`.
-theorem round0Gap257_t2 : SmoothBatchRound0GapBound params257Bin 2 2 8 :=
-  smoothBatchRound0GapBound_of_unique params257Bin 2 (by decide)
+theorem round0Gap257_t2 : SmoothBatchRound0GapBound params257 2 2 8 :=
+  smoothBatchRound0GapBound_of_unique params257 2 (by decide)
 
-theorem round0Escape257_t2 : SmoothBatchRound0Escape params257Bin 2 2 ((8 : ℝ≥0∞) / 257) := by
-  simpa only [params257Bin, ZMod.card, Nat.cast_ofNat, (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8)] using
-    smoothBatchRound0Escape_of_unique params257Bin 2 (e := 2) (by decide)
+theorem round0Escape257_t2 : SmoothBatchRound0Escape params257 2 2 ((8 : ℝ≥0∞) / 257) := by
+  simpa only [params257, ZMod.card, Nat.cast_ofNat, (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8)] using
+    smoothBatchRound0Escape_of_unique params257 2 (e := 2) (by decide)
 
-theorem round0Escape257_t0 : SmoothBatchRound0Escape params257Bin 0 2 ((8 : ℝ≥0∞) / 257) := by
-  simpa only [params257Bin, ZMod.card, Nat.cast_ofNat, (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8)] using
-    smoothBatchRound0Escape_of_unique params257Bin 0 (e := 2) (by decide)
+theorem round0Escape257_t0 : SmoothBatchRound0Escape params257 0 2 ((8 : ℝ≥0∞) / 257) := by
+  simpa only [params257, ZMod.card, Nat.cast_ofNat, (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8)] using
+    smoothBatchRound0Escape_of_unique params257 0 (e := 2) (by decide)
 
 /-- At batch size `t = 0`, `badStmt257Zero.eval c.batchCoeffs = farWord` is independent of the
 challenge, so the round-`0` escape event is empty and its probability is `0` (`8 / 257` in
 `round0Escape257_t0` is a `t`-uniform upper bound). -/
-theorem round0Escape257_t0_eq_zero (π : OracleTable params257Bin.d (ZMod 257)) :
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 0)).toOuterMeasure
-      {c | ¬ friSmoothBatchGoodStep params257Bin 0 (2 ^ params257Bin.d - 2 - 1) badStmt257Zero
+theorem round0Escape257_t0_eq_zero (π : OracleTable params257.d (ZMod 257)) :
+    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257.d params257.q 0)).toOuterMeasure
+      {c | ¬ friSmoothBatchGoodStep params257 0 (2 ^ params257.d - 2 - 1) badStmt257Zero
         [] π c} =
     0 := by
   have hempty :
-      {c : FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 0 |
-        ¬ friSmoothBatchGoodStep params257Bin 0 (2 ^ params257Bin.d - 2 - 1) badStmt257Zero
+      {c : FRIBatchChal (ZMod 257) params257.d params257.q 0 |
+        ¬ friSmoothBatchGoodStep params257 0 (2 ^ params257.d - 2 - 1) badStmt257Zero
           [] π c} =
       ∅ := by
     ext c
@@ -338,37 +330,37 @@ theorem round0Escape257_t0_eq_zero (π : OracleTable params257Bin.d (ZMod 257)) 
       friSmoothBatchGoodStep_nil_iff, FRIBatchStmt.eval_zero]
     intro c' hc'
     refine (card_agree_farWord_le_four hc' fun s hs => ?_).trans (by decide)
-    let s' : Fin (2 ^ params257Bin.d) := s
-    have hs' : s' ∈ Finset.univ.filter fun t : Fin (2 ^ params257Bin.d) =>
+    let s' : Fin (2 ^ params257.d) := s
+    have hs' : s' ∈ Finset.univ.filter fun t : Fin (2 ^ params257.d) =>
         badStmt257Zero.base t = c' t := hs
     rw [Finset.mem_filter] at hs'
     exact hs'.2
   rw [hempty]
   exact MeasureTheory.OuterMeasure.empty _
 
-example (π : OracleTable params257Bin.d (ZMod 257)) :
-    SmoothBatchRound0GapBound params257Bin 2 2 9 ∧
-    SmoothBatchRound0Escape params257Bin 2 2 ((9 : ℝ≥0∞) / 257) ∧
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)).toOuterMeasure
-      {c | ¬ friSmoothBatchGoodStep params257Bin 2 (2 ^ params257Bin.d - 2 - 1) badStmt257 [] π c} ≤
+example (π : OracleTable params257.d (ZMod 257)) :
+    SmoothBatchRound0GapBound params257 2 2 9 ∧
+    SmoothBatchRound0Escape params257 2 2 ((9 : ℝ≥0∞) / 257) ∧
+    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257.d params257.q 2)).toOuterMeasure
+      {c | ¬ friSmoothBatchGoodStep params257 2 (2 ^ params257.d - 2 - 1) badStmt257 [] π c} ≤
         (8 : ℝ≥0∞) / 257 ∧
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 0)).toOuterMeasure
-      {c | ¬ friSmoothBatchGoodStep params257Bin 0 (2 ^ params257Bin.d - 2 - 1) badStmt257Zero
+    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257.d params257.q 0)).toOuterMeasure
+      {c | ¬ friSmoothBatchGoodStep params257 0 (2 ^ params257.d - 2 - 1) badStmt257Zero
         [] π c} ≤
         (8 : ℝ≥0∞) / 257 := by
   refine ⟨round0Gap257_t2.mono (by omega),
     round0Escape257_t2.mono (ENNReal.div_le_div_right (by norm_num) 257), ?_,
-    friSmoothBatchRound0_escape_le_of_escape params257Bin 0 round0Escape257_t0
+    friSmoothBatchRound0_escape_le_of_escape params257 0 round0Escape257_t0
       badStmt257Zero_not_mem π⟩
-  refine (friSmoothBatchRound0_escape_le_of_escape params257Bin 2
-    (friBatchRound0Escape_of_gapBound params257Bin.initialCode round0Gap257_t2)
+  refine (friSmoothBatchRound0_escape_le_of_escape params257 2
+    (friBatchRound0Escape_of_gapBound params257.initialCode round0Gap257_t2)
     badStmt257_not_mem π).trans_eq ?_
   simp only [ZMod.card, Nat.cast_ofNat]
 
 -- Uniform RBR error & escape for batched FRI over `ZMod 257`.
 private theorem friBatch257_rbrError_eq :
-    friSmoothBatchRBRError params257Bin ((8 : ℝ≥0∞) / 257) 2
-      (2 ^ params257Bin.d - 2 ^ (params257Bin.d - params257Bin.firstStepLog)) =
+    friSmoothBatchRBRError params257 ((8 : ℝ≥0∞) / 257) 2
+      (2 ^ params257.d - 2 ^ (params257.d - params257.firstStepLog)) =
       (15625 : ℝ≥0∞) / 262144 := by
   have h1_nn : (4 / 257 : ℝ≥0) ≤ 15625 / 262144 := by
     rw [← NNReal.coe_le_coe]; push_cast; norm_num
@@ -389,28 +381,28 @@ private theorem friBatch257_rbrError_eq :
       ENNReal.coe_div (by norm_num : (262144 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat] using
       congrArg ENNReal.ofNNReal hnn
   have hcard : (Fintype.card (ZMod 257) : ℝ≥0∞) = 257 := by simp only [ZMod.card, Nat.cast_ofNat]
-  simp only [friSmoothBatchRBRError, friSmoothRBRError, params257Bin,
+  simp only [friSmoothBatchRBRError, friSmoothRBRError, params257,
     FRISmoothParams.binary_firstStepLog, hcard,
     (by norm_num : ((2 ^ 3 - 2 ^ (3 - 1) : ℕ) : ℝ≥0∞) = 4),
     (by norm_num : ((2 ^ 3 - 2 - 1 : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8), hpow, max_eq_right h1, max_eq_right h2]
 
 theorem friBatch257_rbrEscape :
-    ∀ stmt ∉ params257Bin.batchProximityLang 2 2, ∀ pref π,
-      friSmoothBatchDoomed params257Bin 2 5 stmt pref →
+    ∀ stmt ∉ params257.batchProximityLang 2 2, ∀ pref π,
+      friSmoothBatchDoomed params257 2 5 stmt pref →
       (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) 3 6 2)).toOuterMeasure
-        {c | ¬ friSmoothBatchGoodStep params257Bin 2 5 stmt pref π c} ≤
+        {c | ¬ friSmoothBatchGoodStep params257 2 5 stmt pref π c} ≤
       (15625 : ℝ≥0∞) / 262144 := by
   intro stmt hnot pref π hdoomed
   rw [← friBatch257_rbrError_eq]
-  exact friSmoothBatchRBREscape_of_escape params257Bin 2 round0Escape257_t2
-    (weightedCurveGapBound_of_unique params257Bin (e := 2) (by decide)) stmt hnot pref π hdoomed
+  exact friSmoothBatchRBREscape_of_escape params257 2 round0Escape257_t2
+    (weightedCurveGapBound_of_unique params257 (e := 2) (by decide)) stmt hnot pref π hdoomed
 
 private theorem card_friBatchChal257 :
-    (Fintype.card (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2) : ℝ≥0∞) =
+    (Fintype.card (FRIBatchChal (ZMod 257) params257.d params257.q 2) : ℝ≥0∞) =
       4449787707392 := by
   rw [card_friBatchChal, ZMod.card]
-  norm_num [params257Bin]
+  norm_num [params257]
 
 /-- **End-to-end adaptive two-channel batched BCS-FRI ROM soundness (`< 1 / 3`)** over `ZMod 257`
 via `friSmoothBatchBCS_romSoundness_bound_of_escape` (`t_FS = 1, Q_MT = 500, σ = 32`). -/
@@ -420,13 +412,13 @@ theorem friBatch257_romSoundness_lt_one_third
       (FRIBatchStmt (ZMod 257) 3 2 × BCSProof 4 (ZMod 257)))
     (hFS : IsCostBounded bcsFSCost P 1)
     (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-        (params257Bin.batchProximityLang 2 2) P) 500) :
-    bcsSoundnessGame (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-      (params257Bin.batchProximityLang 2 2) P 32 true < 1 / 3 := by
+      (bcsSoundnessProg (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+        (params257.batchProximityLang 2 2) P) 500) :
+    bcsSoundnessGame (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+      (params257.batchProximityLang 2 2) P 32 true < 1 / 3 := by
   refine lt_of_le_of_lt
-    (friSmoothBatchBCS_romSoundness_bound_of_escape params257Bin 2 round0Escape257_t2
-      (weightedCurveGapBound_of_unique params257Bin (e := 2) (by decide))
+    (friSmoothBatchBCS_romSoundness_bound_of_escape params257 2 round0Escape257_t2
+      (weightedCurveGapBound_of_unique params257 (e := 2) (by decide))
       (leftInverse_decZMod_encZMod 257) 32 hFS hMT) ?_
   rw [friBatch257_rbrError_eq, card_friBatchChal257]
   have hnn :
@@ -439,20 +431,20 @@ theorem friBatch257_romSoundness_lt_one_third
     ENNReal.coe_div (by norm_num : (4449787707392 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (4294967296 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (3 : ℝ≥0) ≠ 0)] at hcast
-  simpa only [params257Bin,
+  simpa only [params257,
     (by norm_num : ((1 + (2 + 2) : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : ((500 : ℕ) : ℝ≥0∞) = 500),
     (by norm_num : ((3 * 500 + (2 + 2) * (1 + (2 + 2)) : ℕ) : ℝ≥0∞) = 1520),
     (by norm_num : (2 : ℝ≥0∞) ^ 32 = 4294967296)] using hcast
 
 example :
-    bcsSoundnessGame (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-      (params257Bin.batchProximityLang 2 2) (mkBatchCheater params257Bin badStmt257) 32 true <
+    bcsSoundnessGame (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+      (params257.batchProximityLang 2 2) (mkBatchCheater params257 badStmt257) 32 true <
       1 / 3 :=
-  friBatch257_romSoundness_lt_one_third (mkBatchCheater params257Bin badStmt257)
-    (isCostBounded_FS_mkBatchCheater params257Bin badStmt257)
-    (isCostBounded_soundnessProg_mkBatchCheater params257Bin (encZMod (p := 257)) 2 badStmt257
-      (by decide : 1 + params257Bin.proofOracleQueries * (params257Bin.d + 1) ≤ 500))
+  friBatch257_romSoundness_lt_one_third (mkBatchCheater params257 badStmt257)
+    (isCostBounded_FS_mkBatchCheater params257 badStmt257)
+    (isCostBounded_soundnessProg_mkBatchCheater params257 (encZMod (p := 257)) 2 badStmt257
+      (by decide : 1 + params257.proofOracleQueries * (params257.d + 1) ≤ 500))
 
 /-- **End-to-end prover/verifier-split batched BCS-FRI ROM soundness (`< 1 / 3`)** over `ZMod 257`
 via `friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape` (`t_MT = 1, t_FS = 1,
@@ -465,12 +457,12 @@ theorem friBatch257_prover_verifier_lt_one_third
     (hMT : IsCostBounded bcsMTCost P 1)
     (hFS : IsCostBounded bcsFSCost P 1)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 3) :
-    bcsSoundnessGame (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-      (params257Bin.batchProximityLang 2 2) P 24 true < 1 / 3 := by
+    bcsSoundnessGame (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+      (params257.batchProximityLang 2 2) P 24 true < 1 / 3 := by
   refine lt_of_le_of_lt
-    (friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape params257Bin 2
+    (friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_escape params257 2
       round0Escape257_t2
-      (weightedCurveGapBound_of_unique params257Bin (e := 2) (by decide))
+      (weightedCurveGapBound_of_unique params257 (e := 2) (by decide))
       (leftInverse_decZMod_encZMod 257) 24 hMT hFS hops) ?_
   rw [friBatch257_rbrError_eq, card_friBatchChal257]
   have hnn :
@@ -483,7 +475,7 @@ theorem friBatch257_prover_verifier_lt_one_third
     ENNReal.coe_div (by norm_num : (4449787707392 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (16777216 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (3 : ℝ≥0) ≠ 0)] at hcast
-  simpa only [params257Bin, FRISmoothParams.binary_proofOracleQueries,
+  simpa only [params257, FRISmoothParams.binary_proofOracleQueries,
     (by norm_num : ((1 + (2 + 2) : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : ((1 + (1 + 6 * (3 * 2 + 2)) * (3 + 1) : ℕ) : ℝ≥0∞) = 197),
     (by norm_num :
@@ -491,13 +483,13 @@ theorem friBatch257_prover_verifier_lt_one_third
     (by norm_num : (2 : ℝ≥0∞) ^ 24 = 16777216)] using hcast
 
 example :
-    bcsSoundnessGame (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-      (params257Bin.batchProximityLang 2 2) (mkBatchCheater params257Bin badStmt257) 24 true <
+    bcsSoundnessGame (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+      (params257.batchProximityLang 2 2) (mkBatchCheater params257 badStmt257) 24 true <
       1 / 3 :=
-  friBatch257_prover_verifier_lt_one_third (mkBatchCheater params257Bin badStmt257)
-    (isCostBounded_MT_mkBatchCheater params257Bin badStmt257)
-    (isCostBounded_FS_mkBatchCheater params257Bin badStmt257)
-    (mkBatchCheater_openings_le params257Bin badStmt257)
+  friBatch257_prover_verifier_lt_one_third (mkBatchCheater params257 badStmt257)
+    (isCostBounded_MT_mkBatchCheater params257 badStmt257)
+    (isCostBounded_FS_mkBatchCheater params257 badStmt257)
+    (mkBatchCheater_openings_le params257 badStmt257)
 
 end Unique257
 
