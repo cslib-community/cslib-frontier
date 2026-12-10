@@ -13,6 +13,8 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.MeasureTheory.Measure.WithDensity
+import CslibFrontier.Probability.Distinguishing.IndependentNoise
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Probability.Distinguishing.MeasuredFloor
 
 /-!
@@ -59,14 +61,22 @@ The model is one-dimensional per sample: the noise of the `d` samples of a trace
 across samples (white), not a correlated multivariate law as in the Gaussian file. A shift of a
 multivariate log-concave density is not bounded by its largest value alone.
 
+## Main definitions
+
+* `Cslib.Probability.IsLogConcave`: log-concave densities.
+* `Cslib.Probability.spreadAccept`: the spread test, with `Cslib.Probability.mem_spreadAccept`
+  and `Cslib.Probability.measurableSet_spreadAccept`.
+
 ## Main results
 
+* `Cslib.Probability.abs_measureReal_sub_le_of_measurableSet`: an advantage bound on measurable
+  events holds for every event.
 * `Cslib.Probability.abs_measureReal_withDensity_comp_sub_le`: shifting a unimodal density `f ≤ M`.
 * `Cslib.Probability.abs_measureReal_pi_sub_le`: total variation is subadditive over products.
-* `Cslib.Probability.IsLogConcave`, `Cslib.Probability.IsLogConcave.quasiconcaveOn`.
+* `Cslib.Probability.IsLogConcave.quasiconcaveOn`: log-concave densities are unimodal.
 * `Cslib.Probability.measureReal_lt_abs_sub_le`: log-concave tails at the rate `f x₀`.
 * `Cslib.Probability.measureReal_le_card_le`: the Chernoff bound for a count of events.
-* `Cslib.Probability.spreadAccept`, `Cslib.Probability.measureReal_spreadAccept_le`: the test.
+* `Cslib.Probability.measureReal_spreadAccept_le`: peaked noise rarely passes the test.
 * `Cslib.Probability.abs_measureReal_spreadAccept_prod_sub_le`: the advantage bound.
 -/
 
@@ -97,6 +107,17 @@ private theorem withDensity_sub_univ {f : ℝ → ℝ≥0} (h1 : ∫⁻ x, (f x 
     IsProbabilityMeasure (volume.withDensity fun x => (f (x - s) : ℝ≥0∞)) :=
   ⟨by rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ,
     lintegral_sub_right_eq_self (fun x => (f x : ℝ≥0∞)) s, h1]⟩
+
+/-! ### Events need not be measurable -/
+
+/-- **Advantage bounds extend to every event.** If every measurable event separates the finite
+measures `μ` and `ν` by at most `c`, so does every event (the identity kernel in
+`Cslib.Probability.abs_measureReal_comp_sub_le`). -/
+theorem abs_measureReal_sub_le_of_measurableSet {Ω : Type*} [MeasurableSpace Ω]
+    {μ ν : Measure Ω} [IsFiniteMeasure μ] [IsFiniteMeasure ν] {c : ℝ}
+    (h : ∀ B, MeasurableSet B → |μ.real B - ν.real B| ≤ c) (A : Set Ω) :
+    |μ.real A - ν.real A| ≤ c := by
+  simpa [Measure.id_comp] using abs_measureReal_comp_sub_le ProbabilityTheory.Kernel.id h A
 
 /-! ### Shifts of a unimodal density -/
 
@@ -163,12 +184,10 @@ private theorem withDensity_le_withDensity_sub_add {f : ℝ → ℝ≥0}
     _ ≤ ν (A ∩ T) + M * ENNReal.ofReal a + ν (A \ T) := add_le_add hin hoff'
     _ = ν A + M * ENNReal.ofReal a := by rw [← measure_inter_add_sdiff A hT]; ring
 
-/-- **Shifting a unimodal density.** If the density `f ≤ M` is quasi-concave (unimodal), the
-laws of `s₀ + X` and `s₁ + X`, with `X` of density `f`, differ by at most `M |s₀ - s₁|` on every
-event. Noise uniform on an interval of length `1 / M` attains the bound. -/
-theorem abs_measureReal_withDensity_comp_sub_le {f : ℝ → ℝ≥0} (hf : QuasiconcaveOn ℝ univ f)
-    {M : ℝ≥0} (hM : ∀ x, f x ≤ M) (h1 : ∫⁻ x, (f x : ℝ≥0∞) = 1) (s₀ s₁ : ℝ) {A : Set ℝ}
-    (hA : MeasurableSet A) :
+/-- Shifting a unimodal density, for a measurable event. -/
+private theorem abs_measureReal_withDensity_comp_sub_le_of_measurableSet {f : ℝ → ℝ≥0}
+    (hf : QuasiconcaveOn ℝ univ f) {M : ℝ≥0} (hM : ∀ x, f x ≤ M) (h1 : ∫⁻ x, (f x : ℝ≥0∞) = 1)
+    (s₀ s₁ : ℝ) {A : Set ℝ} (hA : MeasurableSet A) :
     |(volume.withDensity fun x => (f (x - s₀) : ℝ≥0∞)).real A -
         (volume.withDensity fun x => (f (x - s₁) : ℝ≥0∞)).real A| ≤ M * |s₀ - s₁| := by
   wlog h : s₀ ≤ s₁ generalizing s₀ s₁
@@ -189,20 +208,28 @@ theorem abs_measureReal_withDensity_comp_sub_le {f : ℝ → ℝ≥0} (hf : Quas
       (volume.withDensity fun x => (f (x - s₁) : ℝ≥0∞)).real B + M * (s₁ - s₀) := fun B hB => by
     have := withDensity_le_withDensity_sub_add hgq (fun x => hM _) hg1 (sub_nonneg.2 h) hB
     rw [← he, ← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_mul (NNReal.coe_nonneg M)] at this
-    rw [measureReal_def, measureReal_def]
-    calc _ ≤ ((volume.withDensity fun x => (f (x - s₁) : ℝ≥0∞)) B +
-          ENNReal.ofReal (M * (s₁ - s₀))).toReal := ENNReal.toReal_mono (by finiteness) this
-      _ = _ := by rw [ENNReal.toReal_add (measure_ne_top _ _) ENNReal.ofReal_ne_top,
-          ENNReal.toReal_ofReal (mul_nonneg M.coe_nonneg (sub_nonneg.2 h))]
+    have hMs : 0 ≤ (M : ℝ) * (s₁ - s₀) := mul_nonneg M.coe_nonneg (sub_nonneg.2 h)
+    ennreal_to_real using this
   rw [abs_sub_comm s₀, abs_of_nonneg (sub_nonneg.2 h), abs_sub_le_iff]
   have hc := key Aᶜ hA.compl
   rw [probReal_compl_eq_one_sub hA, probReal_compl_eq_one_sub hA] at hc
   exact ⟨by linarith [key A hA], by linarith⟩
 
-/-- **Total variation is subadditive over independent coordinates.** If the coordinate laws
-`μ i` and `ν i` differ by at most `ε i` on every event, the product laws differ by at most
-`Σ ε i` on every event. -/
-theorem abs_measureReal_pi_sub_le : ∀ {n : ℕ} {α : Fin n → Type*} [∀ i, MeasurableSpace (α i)]
+/-- **Shifting a unimodal density.** If the density `f ≤ M` is quasi-concave (unimodal), the
+laws of `s₀ + X` and `s₁ + X`, with `X` of density `f`, differ by at most `M |s₀ - s₁|` on every
+event. Noise uniform on an interval of length `1 / M` attains the bound. -/
+theorem abs_measureReal_withDensity_comp_sub_le {f : ℝ → ℝ≥0} (hf : QuasiconcaveOn ℝ univ f)
+    {M : ℝ≥0} (hM : ∀ x, f x ≤ M) (h1 : ∫⁻ x, (f x : ℝ≥0∞) = 1) (s₀ s₁ : ℝ) (A : Set ℝ) :
+    |(volume.withDensity fun x => (f (x - s₀) : ℝ≥0∞)).real A -
+        (volume.withDensity fun x => (f (x - s₁) : ℝ≥0∞)).real A| ≤ M * |s₀ - s₁| := by
+  have := withDensity_sub_univ h1 s₀
+  have := withDensity_sub_univ h1 s₁
+  exact abs_measureReal_sub_le_of_measurableSet
+    (fun _ hB => abs_measureReal_withDensity_comp_sub_le_of_measurableSet hf hM h1 s₀ s₁ hB) A
+
+/-- Total variation is subadditive over independent coordinates, for a measurable event. -/
+private theorem abs_measureReal_pi_sub_le_of_measurableSet : ∀ {n : ℕ} {α : Fin n → Type*}
+    [∀ i, MeasurableSpace (α i)]
     (μ ν : ∀ i, Measure (α i)) [∀ i, IsProbabilityMeasure (μ i)]
     [∀ i, IsProbabilityMeasure (ν i)] {ε : Fin n → ℝ},
     (∀ i A, MeasurableSet A → |(μ i).real A - (ν i).real A| ≤ ε i) →
@@ -220,21 +247,32 @@ theorem abs_measureReal_pi_sub_le : ∀ {n : ℕ} {α : Fin n → Type*} [∀ i,
     rw [measureReal_def, measureReal_def, ← hμ, ← hν]
     -- Change the first coordinate, then the others.
     have h₀ : |((μ 0).prod P).real (e.symm ⁻¹' A) - ((ν 0).prod P).real (e.symm ⁻¹' A)| ≤ ε 0 := by
-      have hs := hB.preimage measurable_swap
       rw [← Measure.prod_swap (μ := P), ← Measure.prod_swap (μ := P), map_measureReal_apply
         measurable_swap hB, map_measureReal_apply measurable_swap hB]
-      have := abs_measureReal_prod_inter_sub_le P (μ 0) (ν 0) MeasurableSet.univ hs (hε 0)
+      have := abs_measureReal_prod_inter_sub_le P (μ 0) (ν 0) univ
+        (Prod.swap ⁻¹' (e.symm ⁻¹' A)) (hε 0)
       rw [univ_prod_univ, inter_univ, probReal_univ, one_mul] at this
       exact this.trans (min_le_left _ _)
     have h₁ : |((ν 0).prod P).real (e.symm ⁻¹' A) - ((ν 0).prod Q).real (e.symm ⁻¹' A)| ≤
         ∑ j : Fin n, ε j.succ := by
-      have := abs_measureReal_prod_inter_sub_le (ν 0) P Q MeasurableSet.univ hB
-        fun B hB' => abs_measureReal_pi_sub_le (fun j => μ (Fin.succAbove 0 j))
+      have := abs_measureReal_prod_inter_sub_le (ν 0) P Q univ (e.symm ⁻¹' A)
+        fun B hB' => abs_measureReal_pi_sub_le_of_measurableSet (fun j => μ (Fin.succAbove 0 j))
           (fun j => ν (Fin.succAbove 0 j)) (fun j => hε _) hB'
       rw [univ_prod_univ, inter_univ, probReal_univ, one_mul] at this
       simpa using this.trans (min_le_left _ _)
     rw [Fin.sum_univ_succ, ← measureReal_def, ← measureReal_def]
     exact (abs_sub_le _ _ _).trans (add_le_add h₀ h₁)
+
+/-- **Total variation is subadditive over independent coordinates.** If the coordinate laws
+`μ i` and `ν i` differ by at most `ε i` on every measurable event, the product laws differ by at
+most `Σ ε i` on every event. -/
+theorem abs_measureReal_pi_sub_le {n : ℕ} {α : Fin n → Type*} [∀ i, MeasurableSpace (α i)]
+    (μ ν : ∀ i, Measure (α i)) [∀ i, IsProbabilityMeasure (μ i)]
+    [∀ i, IsProbabilityMeasure (ν i)] {ε : Fin n → ℝ}
+    (hε : ∀ i A, MeasurableSet A → |(μ i).real A - (ν i).real A| ≤ ε i) (A : Set (∀ i, α i)) :
+    |(Measure.pi μ).real A - (Measure.pi ν).real A| ≤ ∑ i, ε i :=
+  abs_measureReal_sub_le_of_measurableSet
+    (fun _ hB => abs_measureReal_pi_sub_le_of_measurableSet μ ν hε hB) A
 
 /-! ### Log-concave densities -/
 
@@ -390,12 +428,10 @@ theorem measureReal_lt_abs_sub_le {f : ℝ → ℝ≥0} (hf : IsLogConcave f)
 
 /-! ### The spread test -/
 
-/-- **Chernoff bound for a count of events.** Among `m` independent samples of `ρ`, at least `k`
-fall in an event of probability at most `p` with probability at most `(1 + (r - 1) p)^m / r^k`,
-for every `r ≥ 1`. Markov's inequality for `r ^ (count)`, whose mean is `(1 + (r - 1) ρ(E))^m`. -/
-theorem measureReal_le_card_le {Ω : Type*} [MeasurableSpace Ω] (ρ : Measure Ω)
-    [IsProbabilityMeasure ρ] {E : Set Ω} [DecidablePred (· ∈ E)] (hE : MeasurableSet E)
-    (m k : ℕ) {p r : ℝ} (hp : ρ.real E ≤ p) (hr : 1 ≤ r) :
+/-- The Chernoff bound for a count of events, for a measurable event. -/
+private theorem measureReal_le_card_le_of_measurableSet {Ω : Type*} [MeasurableSpace Ω]
+    (ρ : Measure Ω) [IsProbabilityMeasure ρ] {E : Set Ω} [DecidablePred (· ∈ E)]
+    (hE : MeasurableSet E) (m k : ℕ) {p r : ℝ} (hp : ρ.real E ≤ p) (hr : 1 ≤ r) :
     (Measure.pi fun _ : Fin m => ρ).real {x | k ≤ #{i | x i ∈ E}} ≤
       (1 + (r - 1) * p) ^ m / r ^ k := by
   set φ : Ω → ℝ := fun y => 1 + E.indicator (fun _ => r - 1) y
@@ -422,10 +458,33 @@ theorem measureReal_le_card_le {Ω : Type*} [MeasurableSpace Ω] (ρ : Measure �
         pow_le_pow_left₀ (add_nonneg zero_le_one (mul_nonneg (sub_nonneg.2 hr) measureReal_nonneg))
           (add_le_add_right (mul_le_mul_of_nonneg_left hp (sub_nonneg.2 hr)) 1) m
 
+/-- **Chernoff bound for a count of events.** Among `m` independent samples of `ρ`, at least `k`
+fall in an event of probability at most `p` with probability at most `(1 + (r - 1) p)^m / r^k`,
+for every `r ≥ 1`. Markov's inequality for `r ^ (count)`, whose mean is `(1 + (r - 1) ρ(E))^m`. -/
+theorem measureReal_le_card_le {Ω : Type*} [MeasurableSpace Ω] (ρ : Measure Ω)
+    [IsProbabilityMeasure ρ] (E : Set Ω) [DecidablePred (· ∈ E)] (m k : ℕ) {p r : ℝ}
+    (hp : ρ.real E ≤ p) (hr : 1 ≤ r) :
+    (Measure.pi fun _ : Fin m => ρ).real {x | k ≤ #{i | x i ∈ E}} ≤
+      (1 + (r - 1) * p) ^ m / r ^ k := by
+  classical
+  -- Pass to a measurable hull of `E`: it has the same probability and contains more samples.
+  have hsub : {x : Fin m → Ω | k ≤ #{i | x i ∈ E}} ⊆
+      {x | k ≤ #{i | x i ∈ toMeasurable ρ E}} := fun x hx =>
+    (show k ≤ #{i | x i ∈ E} from hx).trans (Finset.card_le_card
+      (Finset.monotone_filter_right _ fun _ _ h => subset_toMeasurable ρ E h))
+  refine (measureReal_mono hsub).trans
+    (measureReal_le_card_le_of_measurableSet ρ (measurableSet_toMeasurable ρ E) m k ?_ hr)
+  rwa [measureReal_def, measure_toMeasurable, ← measureReal_def]
+
 /-- **The spread test.** Accept `m` pairs `(x_i, x'_i)` of noise-only samples when at least `k`
 pairs are more than `w` apart. -/
 def spreadAccept (m k : ℕ) (w : ℝ) : Set (Fin m → ℝ × ℝ) :=
   {x | k ≤ #{i | w < |(x i).1 - (x i).2|}}
+
+/-- Membership in the spread test. -/
+theorem mem_spreadAccept {m k : ℕ} {w : ℝ} {x : Fin m → ℝ × ℝ} :
+    x ∈ spreadAccept m k w ↔ k ≤ #{i | w < |(x i).1 - (x i).2|} :=
+  Iff.rfl
 
 /-- The spread test is a measurable set of records. -/
 theorem measurableSet_spreadAccept (m k : ℕ) (w : ℝ) : MeasurableSet (spreadAccept m k w) := by
@@ -454,8 +513,7 @@ theorem measureReal_spreadAccept_le {f : ℝ → ℝ≥0} (hf : IsLogConcave f)
   have hνD : ν.real D ≤ ((1 + M * t) ^ n)⁻¹ :=
     (measureReal_lt_abs_sub_le hf h1 x₀ ht n).trans (inv_anti₀ (by positivity)
       (pow_le_pow_left₀ (by positivity) (by gcongr) n))
-  refine measureReal_le_card_le _ (E := {z : ℝ × ℝ | w < |z.1 - z.2|})
-    (measurableSet_lt measurable_const (by fun_prop)) m k ?_ hr
+  refine measureReal_le_card_le _ {z : ℝ × ℝ | w < |z.1 - z.2|} m k ?_ hr
   calc (ν.prod ν).real {z : ℝ × ℝ | w < |z.1 - z.2|} ≤
         (ν.prod ν).real (D ×ˢ univ ∪ univ ×ˢ D) := by
         refine measureReal_mono fun z hz => ?_
@@ -471,14 +529,6 @@ theorem measureReal_spreadAccept_le {f : ℝ → ℝ≥0} (hf : IsLogConcave f)
     _ = 2 * ν.real D := by rw [measureReal_prod_prod, measureReal_prod_prod]; simp; ring
     _ ≤ 2 / (1 + M * t) ^ n := by rw [div_eq_mul_inv]; gcongr
 
-private theorem abs_measureReal_sub_le_one {α : Type*} [MeasurableSpace α] (μ ν : Measure α)
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] (A : Set α) :
-    |μ.real A - ν.real A| ≤ 1 := by
-  rw [abs_sub_le_iff]
-  constructor <;> linarith [measureReal_le_one (μ := μ) (s := A),
-    measureReal_le_one (μ := ν) (s := A), measureReal_nonneg (μ := μ) (s := A),
-    measureReal_nonneg (μ := ν) (s := A)]
-
 /-- **A measured floor for log-concave noise bounds the advantage.** Before the attack, `m`
 pairs of noise-only samples are independent with a log-concave density `f`, independent of the
 secret and of the attack traces, and the `N` attack traces are released only if the spread test
@@ -493,7 +543,7 @@ theorem abs_measureReal_spreadAccept_prod_sub_le {m k N d n : ℕ} {f : ℝ → 
     (hstat : ∀ j l x, (f' j l x : ℝ≥0∞) ≤ ⨆ y, (f y : ℝ≥0∞))
     {M t w r a : ℝ} (hM : 0 ≤ M) (ht : 0 ≤ t) (htw : 2 * n * t ≤ w) (hr : 1 ≤ r)
     {s₀ s₁ : Fin N → Fin d → ℝ} (hs : ∀ j, ∑ l, |s₀ j l - s₁ j l| ≤ a)
-    {B : Set ((Fin m → ℝ × ℝ) × (Fin N → Fin d → ℝ))} (hB : MeasurableSet B) :
+    (B : Set ((Fin m → ℝ × ℝ) × (Fin N → Fin d → ℝ))) :
     |((Measure.pi fun _ : Fin m => (volume.withDensity fun x => (f x : ℝ≥0∞)).prod
             (volume.withDensity fun x => (f x : ℝ≥0∞))).prod
           (Measure.pi fun j => Measure.pi fun l =>
@@ -511,7 +561,6 @@ theorem abs_measureReal_spreadAccept_prod_sub_le {m k N d n : ℕ} {f : ℝ → 
       IsProbabilityMeasure (volume.withDensity fun x => (f' j l (x - s j l) : ℝ≥0∞)) :=
     fun s j l => withDensity_sub_univ (h1' j l) _
   set τ := Measure.pi fun _ : Fin m => ν.prod ν
-  have hAcc := measurableSet_spreadAccept m k w
   have hle1 : τ.real (spreadAccept m k w) ≤ 1 := measureReal_le_one
   by_cases hgood : ∀ x, (f x : ℝ) ≤ M
   · have hf'M : ∀ j l x, f' j l x ≤ M.toNNReal := fun j l x => by
@@ -523,22 +572,26 @@ theorem abs_measureReal_spreadAccept_prod_sub_le {m k N d n : ℕ} {f : ℝ → 
       · simp [hN]
       · exact mul_nonneg (Nat.cast_nonneg _)
           ((Finset.sum_nonneg fun _ _ => abs_nonneg _).trans (hs ⟨0, hN⟩))
-    refine (abs_measureReal_prod_inter_sub_le τ _ _ hAcc hB (ε := N * a * M) fun A hA => ?_).trans
+    refine (abs_measureReal_prod_inter_sub_le τ _ _ _ B (ε := N * a * M) fun A _ => ?_).trans
       (le_max_of_le_left ((mul_le_of_le_one_left (le_min (mul_nonneg hNa hM) zero_le_one)
         hle1).trans (min_le_left _ _)))
-    refine (abs_measureReal_pi_sub_le _ _ (ε := fun _ => a * M) (fun j A' hA' => ?_) hA).trans
+    refine (abs_measureReal_pi_sub_le _ _ (ε := fun _ => a * M) (fun j A' _ => ?_) A).trans
       (by simp [mul_assoc])
     refine (abs_measureReal_pi_sub_le _ _ (ε := fun l => M * |s₀ j l - s₁ j l|)
-      (fun l A'' hA'' => ?_) hA').trans ?_
+      (fun l A'' _ => ?_) A').trans ?_
     · have := abs_measureReal_withDensity_comp_sub_le (hf' j l) (hf'M j l) (h1' j l) (s₀ j l)
-        (s₁ j l) hA''
+        (s₁ j l) A''
       rwa [Real.coe_toNNReal _ hM] at this
     · rw [← Finset.mul_sum, mul_comm]; exact mul_le_mul_of_nonneg_right (hs j) hM
   · push Not at hgood
     obtain ⟨x₀, hx₀⟩ := hgood
-    refine (abs_measureReal_prod_inter_sub_le τ _ _ hAcc hB (ε := 1) fun A _ =>
-      abs_measureReal_sub_le_one _ _ A).trans ?_
-    rw [min_self, mul_one]
-    exact le_max_of_le_right (measureReal_spreadAccept_le hf h1 hx₀.le hM ht htw hr m k)
+    -- Both released probabilities lie in `[0, τ(Acc)]`, and `τ(Acc) ≤ β`.
+    have hle : ∀ (μ : Measure (Fin N → Fin d → ℝ)) [IsProbabilityMeasure μ],
+        (τ.prod μ).real (B ∩ spreadAccept m k w ×ˢ univ) ≤ τ.real (spreadAccept m k w) :=
+      fun μ _ => (measureReal_mono inter_subset_right).trans_eq
+        (by rw [measureReal_prod_prod, probReal_univ, mul_one])
+    exact le_max_of_le_right ((abs_sub_le_of_nonneg_of_le measureReal_nonneg (hle _)
+      measureReal_nonneg (hle _)).trans
+        (measureReal_spreadAccept_le hf h1 hx₀.le hM ht htw hr m k))
 
 end Cslib.Probability
