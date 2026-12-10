@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Program
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.ThinProduct
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinWidth
 import CslibFrontier.Computability.WordRAM.Admission

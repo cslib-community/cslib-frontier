@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Program
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Input
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Exec
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Groups
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc

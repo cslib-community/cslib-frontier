@@ -25,7 +25,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.UHF Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
   boundedBlockWordValid_spec computableInPolyTime_boundedBlockWordValid
   computableInPolyTime_nonemptyBlockWordValid nonemptyBlockWordValid_spec
-  nonemptyBlockWordValid_append boundedBlockWordValid_blockCount_le)
+  nonemptyBlockWordValid_append)
 open scoped ENNReal NNReal
 
 private def properPrefixGuess : CollisionGuess (List Bool) :=
@@ -105,8 +105,17 @@ example : IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun _ => 3)) id
     (ComputableInPolyTime.const 4)
     (computableInPolyTime_nonemptyBlockWordValid ComputableInPolyTime.id'
       (ComputableInPolyTime.const 2))
-    (fun _ _ => aligned_of_cbcBlockValid)
+    (fun _ _ hw => (aligned_of_cbcBlockValid hw).2)
     (ComputableInPolyTime.const batchGuesses).isPPTOn
+
+/-- The width-zero batch certificate accepts the empty word as a valid input. -/
+example : IsPrefixFreeOraclePPT (boundedBlockWordValid (fun _ => 0) (fun _ => 2)) id
+    (prefixFreeBatchReduction (fun _ => 0) id (fun _ => 2)
+      (boundedBlockWordValid (fun _ => 0) (fun _ => 2)) (fun _ => pure [[], [true]])) :=
+  isPrefixFreeOraclePPT_prefixFreeBatchReduction (.const 0) .id' (.const 2)
+    (computableInPolyTime_boundedBlockWordValid (.const 0) (.const 2))
+    (fun _ _ hw => (boundedBlockWordValid_spec.mp hw).1)
+    (ComputableInPolyTime.const [[], [true]]).isPPTOn
 
 example :
     wordQueryRunDist id
@@ -119,6 +128,9 @@ example :
       [[false, false, true, false], [false, true, true, false]] := by
     unfold prefixFreeBatchQueries
     dsimp only
+    rw [PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some
+      (block := [true, false])]
+    · decide
     rw [PRF.freshBatchWordBlock_eq_map_freshBatchBlock]
     decide
   simp only [prefixFreeBatchReduction, wordQueryRunDist_sample_bind, ProbComp.eval_pure,
@@ -133,28 +145,27 @@ example : InformationTheory.IsPrefixFree
     rw [PRF.freshBatchWordBlock_eq_map_freshBatchBlock]
     decide)
 
-/-- The combined bound applies to the CBC domain with a proper-prefix pair and extra block. -/
+/-- The combined bound applies when a proper-prefix batch uses every width-two block. -/
 example (family : List Bool → List Bool → List Bool) :
     let guessBatch : ℕ × ℕ → ProbComp (List (List Bool)) :=
-      fun _ => pure [[false, false, false], [false, false, false, true, false, false]]
+      fun _ => pure [[false, false], [false, false, true, false, false, true, true, true]]
     let wrapper := prefixFreeBatchReduction id id (fun _ => 2)
-      (nonemptyBlockWordValid id (fun _ => 2))
+      (nonemptyBlockWordValid id (fun _ => 4))
       guessBatch
-    Game.succProbability (multiQueryGame pure (fun _ d => nonemptyBlockWordValid id (fun _ => 2) d)
-      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guessBatch 3) ≤
+    Game.succProbability (multiQueryGame pure (fun _ d => nonemptyBlockWordValid id (fun _ => 4) d)
+      (fun _ d (key : BitString d) => cbcMacFamily family (List.ofFn key)) guessBatch 2) ≤
     Game.advantage
-      (ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 3)) (cbcMacFamily family)
-        wrapper 3))
-      (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 3)) id wrapper 3)) +
-      (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 3 := by
+      (ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 5)) (cbcMacFamily family)
+        wrapper 2))
+      (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 5)) id wrapper 2)) +
+      (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 2 := by
   dsimp only
   refine succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (cbcMacFamily family) _ 3 2 ?_ ?_ (by decide) cbcBlockValid_append (cbcMacFamily_extend family)
+    (cbcMacFamily family) _ 2 ?_ (by decide) cbcBlockValid_append (cbcMacFamily_extend family)
   · intro guesses hguesses
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hguesses
     subst guesses
     decide
-  · exact fun _ hw => boundedBlockWordValid_blockCount_le (Bool.and_eq_true_iff.mp hw).2
 
 /-- The ideal bound allows repeated and malformed guesses before batch preparation. -/
 example :
@@ -221,7 +232,7 @@ example : IsOraclePPT encBool
   isOraclePPT_cbcMacMultiQueryReduction (.const 4) (.const 2)
     (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn
 
-/-- The concrete CBC bound applies at zero and at an exhausted alphabet budget (width three). -/
+/-- The concrete CBC bound applies at zero and at an exhausted alphabet budget (width one). -/
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) (n : ℕ) :
     let reduction := cbcMacMultiQueryReduction (fun _ => 4) (fun _ => 2) emptyWordBatch
     Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 4) d)
@@ -247,30 +258,33 @@ example : boundedBlockWordValid id (fun _ => 2) 3 [] = true ∧
         some [true, false, false] := by
       rw [PRF.freshBatchWordBlock_eq_map_freshBatchBlock]
       decide
-    change (if (PRF.freshBatchWordBlock 3 [[], [false, false, false]]).isSome then
+    change (if (PRF.separatingBatchWordBlock 3 [[], [false, false, false]]).isSome then
       [[], [false, false, false]].map (fun w => w ++
-        (PRF.freshBatchWordBlock 3 [[], [false, false, false]]).getD []) else []).length = 2
-    rw [hFresh]
+        (PRF.separatingBatchWordBlock 3 [[], [false, false, false]]).getD []) else []).length = 2
+    rw [PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some hFresh]
     rfl
 
--- The cascade bound accepts the empty message and its one-block extension in the same batch.
+/-- At width two, the cascade bound admits two guesses under a four-block cap.
+The longer guess uses all four alphabet symbols. -/
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :
+    let messages := [[], [false, false, false, true, true, false, true, true]]
+    let guessBatch : ℕ × ℕ → ProbComp (List (List Bool)) := fun _ => pure messages
     ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
-      (reduction 3 []).IsQueryBounded 2 ∧
-      Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 2) d)
-        (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) emptyWordBatch 3) ≤
-      (6 : ℕ) * Game.advantage (ProbComp.eval (prfRealGame id family reduction 3))
-        (ProbComp.eval (prfIdealGame id id reduction 3)) + (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 3 := by
-  refine succProbability_multiQueryGame_cascade_le_pointwise emptyWordBatch 3 2 2
+      (reduction 2 []).IsQueryBounded 2 ∧
+      Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 4) d)
+        (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) guessBatch 2) ≤
+      (10 : ℕ) * Game.advantage (ProbComp.eval (prfRealGame id family reduction 2))
+        (ProbComp.eval (prfIdealGame id id reduction 2)) + (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 2 := by
+  intro messages guessBatch
+  refine succProbability_multiQueryGame_cascade_le_pointwise guessBatch 2 4 2
     ComputableInPolyTime.id' (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id'
-      (.const 2))
-    hF.length_eq hF.polyTime
-    (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn
+      (.const 4))
+    hF.length_eq hF.polyTime (ComputableInPolyTime.const messages).isPPTOn
     (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).1)
-      (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).2)
+    (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).2)
     (by decide) ?_
   intro guesses hGuesses
-  simp only [emptyWordBatch, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hGuesses
+  simp only [guessBatch, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hGuesses
   subst guesses
   decide
 

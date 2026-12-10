@@ -1,16 +1,30 @@
 /-
-Copyright (c) 2026 OpenAI. All rights reserved.
+Copyright (c) 2026 Erik Demaine, OpenAI. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI
+Authors: Erik Demaine, OpenAI
 -/
 
--- upstream: candidate
+module
+-- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentPermutation
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Darts
+import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Genus
 
-/-! Ordinary generic incidence-coordinate import without polygon/primal definitions. -/
+/-! Ordinary generic incidence-coordinate, argument-permutation, and planar-genus import-isolation
+checks (no polygon/primal or poly-time gadget compiler imports). -/
+
+set_option linter.privateModule false
 
 assert_not_exists Cslib.Complexity.CSP.polygonGraph
+
+/-- info: Unknown identifier `Cslib.Complexity.CSP.polygonGraph` -/
+#guard_msgs in
+#check_failure Cslib.Complexity.CSP.polygonGraph
+
+/-- info: Unknown identifier `Cslib.Complexity.CSP.computableInPolyTime_replaceGadgets` -/
+#guard_msgs in
+#check_failure Cslib.Complexity.CSP.computableInPolyTime_replaceGadgets
 
 namespace CslibFrontierTests.CSPIncidenceDarts
 
