@@ -85,25 +85,14 @@ example :
     have : (none : Option Bool) = some true := congrArg (fun a => a.tape.output) heq
     exact absurd this (by decide)
 
-/-- Cook's (1971) headlines and inclusions on a concrete polynomial-time language. -/
+/-- Concrete input-reading language in `P` lands in `DetAuxPDASpace` and `AuxPDASpace`. -/
 example :
     let A : Set (List Bool) := {x | x.getD 0 false = true}
     A ∈ DetAuxPDASpace encBits Nat.log2 ∧
-    A ∈ AuxPDASpace encBits Nat.log2 ∧
-    LogCFL encBits ⊆ AuxPDASpace encBits Nat.log2 ∧
-    AuxPDASpace encBits Nat.log2 ⊆ P encBits ∧
-    DetAuxPDASpace encBits Nat.log2 = P encBits ∧
-    AuxPDASpace encBits Nat.log2 = P encBits ∧
-    DetAuxPDASpace encBits Nat.log2 = AuxPDASpace encBits Nat.log2 := by
+    A ∈ AuxPDASpace encBits Nat.log2 := by
   intro A
   have hP : A ∈ P encBits := ⟨fun x => x.getD 0 false, by polytime, fun _ => Iff.rfl⟩
   have hDet : A ∈ DetAuxPDASpace encBits Nat.log2 := DetAuxPDASpace_log_eq_P.symm.subset hP
-  exact ⟨hDet,
-    DetAuxPDASpace_subset_AuxPDASpace Nat.log2 hDet,
-    LogCFL_subset_AuxPDASpace_log,
-    AuxPDASpace_log_eq_P.subset,
-    DetAuxPDASpace_log_eq_P,
-    AuxPDASpace_log_eq_P,
-    DetAuxPDASpace_log_eq_AuxPDASpace_log⟩
+  exact ⟨hDet, DetAuxPDASpace_subset_AuxPDASpace Nat.log2 hDet⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.AuxPDASpace

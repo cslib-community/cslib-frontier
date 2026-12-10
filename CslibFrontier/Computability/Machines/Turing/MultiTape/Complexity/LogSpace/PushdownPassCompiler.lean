@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Foundations.Data.Fin.Embedding
-import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -28,6 +27,18 @@ on an extra finite mode/top-of-stack parameter `t : ι` into a shared `(m + 4)`-
 
 This module factors out the common raw subroutine compilation, uniform tape embedding, per-pass
 streaming transformation, and initializer / pass / finalizer space-and-time certificates.
+
+## Main definitions
+
+* `Turing.QueryMachine.PassMachineSpec`: `ι`-indexed family of pass-based pushdown query-machine
+  callbacks with linear-space transition certificates and a space-`S` start state.
+* `Turing.QueryMachine.CompiledPassTMs`: compiled initializer, mode-indexed pass, and finalizer
+  multi-tape Turing machines sharing one `(m + 4)`-tape bank with `TransformsTapes` bounds.
+
+## Main results
+
+* `Turing.QueryMachine.compile_pushdownPassTMs`: compiles any `PassMachineSpec` over a finite mode
+  type `ι` into `CompiledPassTMs` with explicit space and time certificates.
 -/
 
 public section

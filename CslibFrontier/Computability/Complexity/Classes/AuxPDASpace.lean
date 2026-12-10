@@ -11,25 +11,19 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 public import CslibFrontier.Computability.Complexity.Classes.P
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.LocalValueGame
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
 import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.MultiPass
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import CslibFrontier.Foundations.Data.Fin.Embedding
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -688,164 +682,24 @@ private theorem cookStep_shift_bound {B a bl : ℕ} (ch : Bool) (hbl_pos : 0 < b
   have hch : ch.toNat ≤ 1 := by cases ch <;> decide
   omega
 
-private theorem cookStep_preserves_dispatch {w : List Bool} {st : CookGameState}
-    (hinv : CookInv (k := k) (StackSym := StackSym) (State := State) c w.length st)
-    (hp : st.phase = .dispatch) (ch : Bool) :
-    CookInv (k := k) (StackSym := StackSym) (State := State) c w.length
-      ((cookMachine M c).step w st ch) ∧
+private theorem cookInv_shift_acc1 {n : ℕ} {st : CookGameState}
+    (hinv : CookInv (k := k) (StackSym := StackSym) (State := State) c n st)
+    (hp : st.phase = .guessAcc ∨ st.phase = .guessU' ∨ st.phase = .guessM)
+    (hbl0 : st.bitsLeft ≠ 0) (ch : Bool) :
+    let st' : CookGameState :=
+      { st with acc1 := 2 * st.acc1 + ch.toNat, bitsLeft := st.bitsLeft - 1 }
+    CookInv (k := k) (StackSym := StackSym) (State := State) c n st' ∧
     (cookHalted st = false →
-      cookRank (k := k) (StackSym := StackSym) (State := State) c ((cookMachine M c).step w st ch) <
+      cookRank (k := k) (StackSym := StackSym) (State := State) c st' <
         cookRank (k := k) (StackSym := StackSym) (State := State) c st) := by
-  have hlive : cookHalted st = false := by simp [cookHalted, hp]
-  have hstep : (cookMachine M c).step w st ch =
-      cookNext M c (st, w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?,
-        ch) := by
-    simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-      cookMachine, hlive, Bool.false_eq_true, ↓reduceIte]
-  rw [hstep]
-  dsimp only [cookNext]
-  rw [hp, hinv.1]
-  dsimp only
-  by_cases hstay : st.u = st.v ∨
-      staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) st.u st.v
-        (w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?.getD false) = true
-  · simp only [hstay, ↓reduceIte]
-    simpa [hinv.1] using cookInv_mk_done c hinv true
-  · simp only [hstay, ↓reduceIte]
-    by_cases hr0 : st.r = 0
-    · simp only [hr0, ↓reduceIte]
-      simpa [hinv.1, hr0] using cookInv_mk_done c hinv false
-    · simp only [hr0, ↓reduceIte]
-      have hinv' := hinv
-      obtain ⟨hn, hr, hu, hv, -, -, -, -, -, -⟩ := hinv'
-      set B := Nat.size (cookS (k := k) (StackSym := StackSym) (State := State) c w.length)
-      have hrank_step : ∀ (ph : CookGamePhase) (sb : Bool),
-          (ph = .guessU' ∨ ph = .guessM) →
-          CookInv (k := k) (StackSym := StackSym) (State := State) c w.length
-            { n := w.length, r := st.r - 1, u := st.u, v := st.v, acc1 := 0, acc2 := 0,
-              bitsLeft := B, phase := ph, savedBit := sb } ∧
-          (cookHalted st = false →
-            cookRank (k := k) (StackSym := StackSym) (State := State) c
-              { n := w.length, r := st.r - 1, u := st.u, v := st.v, acc1 := 0, acc2 := 0,
-                bitsLeft := B, phase := ph, savedBit := sb } <
-            cookRank (k := k) (StackSym := StackSym) (State := State) c st) := by
-        intro ph sb hph
-        refine ⟨⟨rfl, (Nat.sub_le _ _).trans hr, hu, hv, le_rfl, Nat.two_pow_pos _,
-          Nat.two_pow_pos _, (fun _ => by simp),
-          (fun h => by rcases hph with rfl | rfl <;> cases h),
-          (fun h => by rcases hph with rfl | rfl <;> cases h)⟩, fun _ => ?_⟩
-        have hr_eq : st.r = (st.r - 1) + 1 := by omega
-        have hmul : ((st.r - 1) + 1) * (2 * B + 5) = (st.r - 1) * (2 * B + 5) + (2 * B + 5) := by
-          ring
-        rcases hph with rfl | rfl
-        · simp only [cookRank, hp, hn]
-          conv_rhs => rw [hr_eq]
-          dsimp only [B] at hmul ⊢
-          omega
-        · simp only [cookRank, hp, hn]
-          conv_rhs => rw [hr_eq]
-          dsimp only [B] at hmul ⊢
-          omega
-      cases ch
-      · simp only [Bool.not_false, ↓reduceIte]
-        exact hrank_step .guessU' _ (Or.inl rfl)
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        exact hrank_step .guessM false (Or.inr rfl)
-
-private theorem cookStep_preserves_guess {w : List Bool} {st : CookGameState}
-    (hinv : CookInv (k := k) (StackSym := StackSym) (State := State) c w.length st)
-    (hp : st.phase = .guessAcc ∨ st.phase = .guessU' ∨ st.phase = .guessV' ∨ st.phase = .guessM)
-    (ch : Bool) :
-    CookInv (k := k) (StackSym := StackSym) (State := State) c w.length
-      ((cookMachine M c).step w st ch) ∧
-    (cookHalted st = false →
-      cookRank (k := k) (StackSym := StackSym) (State := State) c ((cookMachine M c).step w st ch) <
-        cookRank (k := k) (StackSym := StackSym) (State := State) c st) := by
-  have hinv' := hinv
-  obtain ⟨hn, hr, hu, hv, hbl, ha1B, ha2B, ha1g, ha2g, -⟩ := hinv'
-  have hlive : cookHalted st = false := by
-    rcases hp with h | h | h | h <;> simp [cookHalted, h]
-  have hstep : (cookMachine M c).step w st ch =
-      cookNext M c (st, w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?,
-        ch) := by
-    simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-      cookMachine, hlive, Bool.false_eq_true, ↓reduceIte]
-  rw [hstep]
-  dsimp only [cookNext]
-  rcases hp with hp | hp | hp | hp
-  · rw [hp, hn]
-    dsimp only
-    by_cases hbl0 : st.bitsLeft = 0
-    · simp only [hbl0, ↓reduceIte]
-      by_cases hcond : st.acc1 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length ∧
-          acceptSurfBool (k := k) (StackSym := StackSym) (State' := Option State)
-            w.length (c * (Nat.log2 w.length + 1)) st.acc1 = true
-      · simp only [hcond, and_self, ↓reduceIte]
-        refine ⟨cookInv_mk_dispatch c le_rfl (startSurfID_lt _ _ _) hcond.1, fun _ => ?_⟩
-        simp only [cookRank, hp, hbl0, hn]
-        omega
-      · simp only [hcond, ↓reduceIte]
-        simpa [hn, hbl0] using cookInv_mk_done c hinv false
-    · simp only [hbl0, ↓reduceIte]
-      have h1 := cookStep_shift_bound ch (by omega) hbl (ha1g (Or.inl hp))
-      refine ⟨⟨rfl, hr, hu, hv, (Nat.sub_le _ _).trans hbl,
-        h1.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)), ha2B,
-        (fun _ => h1), (fun h => by cases h), (fun h => by cases h)⟩, fun _ => ?_⟩
-      simp only [cookRank, hp, hn]
-      omega
-  · rw [hp, hn]
-    dsimp only
-    by_cases hbl0 : st.bitsLeft = 0
-    · simp only [hbl0, ↓reduceIte]
-      refine ⟨⟨rfl, hr, hu, hv, le_rfl, ha1B, Nat.two_pow_pos _,
-        (fun h => by rcases h with h | h | h <;> cases h),
-        (fun _ => by simp), (fun h => by cases h)⟩, fun _ => ?_⟩
-      simp only [cookRank, hp, hbl0, hn]
-      omega
-    · simp only [hbl0, ↓reduceIte]
-      have h1 := cookStep_shift_bound ch (by omega) hbl (ha1g (Or.inr (Or.inl hp)))
-      refine ⟨⟨rfl, hr, hu, hv, (Nat.sub_le _ _).trans hbl,
-        h1.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)), ha2B,
-        (fun _ => h1), (fun h => by cases h), (fun h => by cases h)⟩, fun _ => ?_⟩
-      simp only [cookRank, hp, hn]
-      omega
-  · rw [hp, hn]
-    dsimp only
-    by_cases hbl0 : st.bitsLeft = 0
-    · simp only [hbl0, ↓reduceIte]
-      refine ⟨⟨rfl, hr, hu, hv, Nat.zero_le _, ha1B, ha2B,
-        (fun h => by rcases h with h | h | h <;> cases h),
-        (fun h => by cases h), (fun h => by cases h)⟩, fun _ => ?_⟩
-      simp only [cookRank, hp, hbl0, hn]
-      omega
-    · simp only [hbl0, ↓reduceIte]
-      have h2 := cookStep_shift_bound ch (by omega) hbl (ha2g hp)
-      refine ⟨⟨rfl, hr, hu, hv, (Nat.sub_le _ _).trans hbl, ha1B,
-        h2.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)),
-        (fun h => by rcases h with h | h | h <;> cases h),
-        (fun _ => h2), (fun h => by cases h)⟩, fun _ => ?_⟩
-      simp only [cookRank, hp, hn]
-      omega
-  · rw [hp, hn]
-    dsimp only
-    by_cases hbl0 : st.bitsLeft = 0
-    · simp only [hbl0, ↓reduceIte]
-      by_cases hlt : st.acc1 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length
-      · simp only [hlt, ↓reduceIte]
-        refine ⟨⟨rfl, hr, hu, hv, Nat.zero_le _, ha1B, ha2B,
-          (fun h => by rcases h with h | h | h <;> cases h),
-          (fun h => by cases h), (fun _ => hlt)⟩, fun _ => ?_⟩
-        simp only [cookRank, hp, hbl0, hn]
-        omega
-      · simp only [hlt, ↓reduceIte]
-        simpa [hn, hbl0] using cookInv_mk_done c hinv false
-    · simp only [hbl0, ↓reduceIte]
-      have h1 := cookStep_shift_bound ch (by omega) hbl (ha1g (Or.inr (Or.inr hp)))
-      refine ⟨⟨rfl, hr, hu, hv, (Nat.sub_le _ _).trans hbl,
-        h1.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)), ha2B,
-        (fun _ => h1), (fun h => by cases h), (fun h => by cases h)⟩, fun _ => ?_⟩
-      simp only [cookRank, hp, hn]
-      omega
+  obtain ⟨hn, hr, hu, hv, hbl, _, ha2B, ha1g, -, -⟩ := hinv
+  have h1 := cookStep_shift_bound ch (by omega) hbl (ha1g hp)
+  refine ⟨⟨hn, hr, hu, hv, (Nat.sub_le _ _).trans hbl,
+    h1.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)), ha2B,
+    (fun _ => h1),
+    (fun h => by rcases hp with h' | h' | h' <;> simp [h'] at h),
+    (fun h => by rcases hp with h' | h' | h' <;> simp [h'] at h)⟩, fun _ => ?_⟩
+  rcases hp with h | h | h <;> (simp only [cookRank, h, hn]; omega)
 
 private theorem cookStep_preserves {w : List Bool} {st : CookGameState}
     (hinv : CookInv (k := k) (StackSym := StackSym) (State := State) c w.length st) (ch : Bool) :
@@ -855,56 +709,148 @@ private theorem cookStep_preserves {w : List Bool} {st : CookGameState}
       cookRank (k := k) (StackSym := StackSym) (State := State) c ((cookMachine M c).step w st ch) <
         cookRank (k := k) (StackSym := StackSym) (State := State) c st) := by
   have hinv' := hinv
-  obtain ⟨hn, hr, hu, hv, -, -, -, -, -, hsp⟩ := hinv'
-  have hstep_eq (hlive : cookHalted st = false) :
-      (cookMachine M c).step w st ch =
-        cookNext M c (st, w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?,
-          ch) := by
-    simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
-      cookMachine, hlive, Bool.false_eq_true, ↓reduceIte]
-  cases hp : st.phase with
-  | done ans =>
-    have hhh : cookHalted st = true := by simp [cookHalted, hp]
-    have hst_eq : (cookMachine M c).step w st ch = st := by
-      simp [NondeterministicQueryMachine.step, cookMachine, hhh]
-    rw [hst_eq]
-    exact ⟨hinv, fun h => by rw [hhh] at h; cases h⟩
-  | guessAcc => exact cookStep_preserves_guess M c hinv (Or.inl hp) ch
-  | dispatch => exact cookStep_preserves_dispatch M c hinv hp ch
-  | guessU' => exact cookStep_preserves_guess M c hinv (Or.inr (Or.inl hp)) ch
-  | guessV' => exact cookStep_preserves_guess M c hinv (Or.inr (Or.inr (Or.inl hp))) ch
-  | guessM => exact cookStep_preserves_guess M c hinv (Or.inr (Or.inr (Or.inr hp))) ch
-  | checkPP =>
-    rw [hstep_eq (by simp [cookHalted, hp])]
+  obtain ⟨hn, hr, hu, hv, hbl, ha1B, ha2B, _, ha2g, hsp⟩ := hinv'
+  by_cases hdone : cookHalted st = true
+  · rw [show (cookMachine M c).step w st ch = st by
+      simp [NondeterministicQueryMachine.step, cookMachine, hdone]]
+    exact ⟨hinv, fun h => by rw [hdone] at h; cases h⟩
+  · have hlive : cookHalted st = false := Bool.eq_false_iff.2 hdone
+    rw [show (cookMachine M c).step w st ch =
+        cookNext M c
+          (st, w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?, ch) by
+      simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
+        cookMachine, hlive, Bool.false_eq_true, ↓reduceIte]]
     dsimp only [cookNext]
-    rw [hp, hn]
-    dsimp only
-    by_cases hcond : st.acc1 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length ∧
-        st.acc2 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length ∧
-        pushPopSurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1))
-          st.u st.acc1 st.acc2 st.v st.savedBit
-          (w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?.getD false) = true
-    · simp only [hcond, and_self, ↓reduceIte]
-      refine ⟨cookInv_mk_dispatch c hr hcond.1 hcond.2.1, fun _ => ?_⟩
-      simp only [cookRank, hp, hn]
-      omega
-    · simp only [hcond, ↓reduceIte]
-      simpa [hn] using cookInv_mk_done c hinv false
-  | splitTrans =>
-    rw [hstep_eq (by simp [cookHalted, hp])]
-    dsimp only [cookNext]
-    rw [hp, hn]
-    dsimp only
-    have hm := hsp hp
-    cases ch
-    · simp only [Bool.not_false, ↓reduceIte]
-      refine ⟨cookInv_mk_dispatch c hr hu hm, fun _ => ?_⟩
-      simp only [cookRank, hp, hn]
-      omega
-    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨cookInv_mk_dispatch c hr hm hv, fun _ => ?_⟩
-      simp only [cookRank, hp, hn]
-      omega
+    cases hp : st.phase with
+    | done _ => simp [cookHalted, hp] at hlive
+    | dispatch =>
+      rw [hn]
+      dsimp only
+      by_cases hstay : st.u = st.v ∨
+          staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) st.u st.v
+            (w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?.getD false) = true
+      · simp only [hstay, ↓reduceIte]
+        simpa [hn] using cookInv_mk_done c hinv true
+      · simp only [hstay, ↓reduceIte]
+        by_cases hr0 : st.r = 0
+        · simp only [hr0, ↓reduceIte]
+          simpa [hn, hr0] using cookInv_mk_done c hinv false
+        · simp only [hr0, ↓reduceIte]
+          set B := Nat.size (cookS (k := k) (StackSym := StackSym) (State := State) c w.length)
+          have hstep_ph (ph : CookGamePhase) (sb : Bool) (hph : ph = .guessU' ∨ ph = .guessM) :
+              let st' : CookGameState :=
+                { n := w.length, r := st.r - 1, u := st.u, v := st.v, acc1 := 0, acc2 := 0,
+                  bitsLeft := B, phase := ph, savedBit := sb }
+              CookInv (k := k) (StackSym := StackSym) (State := State) c w.length st' ∧
+              (cookHalted st = false →
+                cookRank (k := k) (StackSym := StackSym) (State := State) c st' <
+                  cookRank (k := k) (StackSym := StackSym) (State := State) c st) := by
+            refine ⟨⟨rfl, (Nat.sub_le _ _).trans hr, hu, hv, le_rfl, Nat.two_pow_pos _,
+              Nat.two_pow_pos _, (fun _ => by simp),
+              (fun h => by rcases hph with rfl | rfl <;> cases h),
+              (fun h => by rcases hph with rfl | rfl <;> cases h)⟩, fun _ => ?_⟩
+            have hr_eq : st.r = (st.r - 1) + 1 := by omega
+            have hmul : ((st.r - 1) + 1) * (2 * B + 5) = (st.r - 1) * (2 * B + 5) + (2 * B + 5) :=
+              by ring
+            dsimp only [B] at hmul
+            rcases hph with rfl | rfl <;>
+            · simp only [cookRank, hp, hn]
+              conv_rhs => rw [hr_eq]
+              dsimp only [B]
+              omega
+          cases ch
+          · simpa only [Bool.not_false, ↓reduceIte] using hstep_ph .guessU' _ (Or.inl rfl)
+          · simpa only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] using
+              hstep_ph .guessM false (Or.inr rfl)
+    | guessAcc =>
+      rw [hn]
+      dsimp only
+      by_cases hbl0 : st.bitsLeft = 0
+      · simp only [hbl0, ↓reduceIte]
+        by_cases hcond :
+            st.acc1 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length ∧
+            acceptSurfBool (k := k) (StackSym := StackSym) (State' := Option State)
+              w.length (c * (Nat.log2 w.length + 1)) st.acc1 = true
+        · simp only [hcond, and_self, ↓reduceIte]
+          refine ⟨cookInv_mk_dispatch c le_rfl (startSurfID_lt _ _ _) hcond.1, fun _ => ?_⟩
+          simp only [cookRank, hp, hbl0, hn]
+          omega
+        · simp only [hcond, ↓reduceIte]
+          simpa [hn, hbl0] using cookInv_mk_done c hinv false
+      · simpa only [hbl0, ↓reduceIte, hn, hp] using cookInv_shift_acc1 c hinv (Or.inl hp) hbl0 ch
+    | guessU' =>
+      rw [hn]
+      dsimp only
+      by_cases hbl0 : st.bitsLeft = 0
+      · simp only [hbl0, ↓reduceIte]
+        refine ⟨⟨rfl, hr, hu, hv, le_rfl, ha1B, Nat.two_pow_pos _,
+            (fun h => by rcases h with h | h | h <;> cases h),
+            (fun _ => by simp), (fun h => by cases h)⟩, fun _ => ?_⟩
+        simp only [cookRank, hp, hbl0, hn]
+        omega
+      · simpa only [hbl0, ↓reduceIte, hn, hp] using
+          cookInv_shift_acc1 c hinv (Or.inr (Or.inl hp)) hbl0 ch
+    | guessV' =>
+      rw [hn]
+      dsimp only
+      by_cases hbl0 : st.bitsLeft = 0
+      · simp only [hbl0, ↓reduceIte]
+        refine ⟨⟨rfl, hr, hu, hv, Nat.zero_le _, ha1B, ha2B,
+            (fun h => by rcases h with h | h | h <;> cases h),
+            (fun h => by cases h), (fun h => by cases h)⟩, fun _ => ?_⟩
+        simp only [cookRank, hp, hbl0, hn]
+        omega
+      · simp only [hbl0, ↓reduceIte]
+        have h2 := cookStep_shift_bound ch (by omega) hbl (ha2g hp)
+        refine ⟨⟨rfl, hr, hu, hv, (Nat.sub_le _ _).trans hbl, ha1B,
+            h2.trans_le (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)),
+            (fun h => by rcases h with h | h | h <;> cases h),
+            (fun _ => h2), (fun h => by cases h)⟩, fun _ => ?_⟩
+        simp only [cookRank, hp, hn]
+        omega
+    | guessM =>
+      rw [hn]
+      dsimp only
+      by_cases hbl0 : st.bitsLeft = 0
+      · simp only [hbl0, ↓reduceIte]
+        by_cases hlt : st.acc1 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length
+        · simp only [hlt, ↓reduceIte]
+          refine ⟨⟨rfl, hr, hu, hv, Nat.zero_le _, ha1B, ha2B,
+              (fun h => by rcases h with h | h | h <;> cases h),
+              (fun h => by cases h), (fun _ => hlt)⟩, fun _ => ?_⟩
+          simp only [cookRank, hp, hbl0, hn]
+          omega
+        · simp only [hlt, ↓reduceIte]
+          simpa [hn, hbl0] using cookInv_mk_done c hinv false
+      · simpa only [hbl0, ↓reduceIte, hn, hp] using
+          cookInv_shift_acc1 c hinv (Or.inr (Or.inr hp)) hbl0 ch
+    | checkPP =>
+      rw [hn]
+      dsimp only
+      by_cases hcond : st.acc1 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length ∧
+          st.acc2 < cookS (k := k) (StackSym := StackSym) (State := State) c w.length ∧
+          pushPopSurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1))
+            st.u st.acc1 st.acc2 st.v st.savedBit
+            (w[cookQuery (k := k) (StackSym := StackSym) (State := State) c st]?.getD false) = true
+      · simp only [hcond, and_self, ↓reduceIte]
+        refine ⟨cookInv_mk_dispatch c hr hcond.1 hcond.2.1, fun _ => ?_⟩
+        simp only [cookRank, hp, hn]
+        omega
+      · simp only [hcond, ↓reduceIte]
+        simpa [hn] using cookInv_mk_done c hinv false
+    | splitTrans =>
+      rw [hn]
+      dsimp only
+      have hm := hsp hp
+      cases ch
+      · simp only [Bool.not_false, ↓reduceIte]
+        refine ⟨cookInv_mk_dispatch c hr hu hm, fun _ => ?_⟩
+        simp only [cookRank, hp, hn]
+        omega
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        refine ⟨cookInv_mk_dispatch c hr hm hv, fun _ => ?_⟩
+        simp only [cookRank, hp, hn]
+        omega
 
 private theorem cookReplay_inv_and_rank {w : List Bool} (choices : List Bool) (st : CookGameState)
     (hinv : CookInv (k := k) (StackSym := StackSym) (State := State) c w.length st) :
@@ -1749,6 +1695,27 @@ private theorem detPdaRun_check_twoStep {input : List Bool} (ws : Fin k → List
   rw [← hi]
   fin_cases i <;> exact detPdaCfgAt_workTapePos_mem C ws out _ (by decide) j
 
+private theorem detPdaCfgAt_workTapeSymbols_C {input : List Bool} (ws : Fin k → List Bool)
+    (out : List Bool) (q : DetPdaState SI SP SF) (pos : ℤ) (hpos : 0 ≤ pos) (op : DetPdaOp)
+    (hC : ws C = detFlagWord op) :
+    (detPdaCfgAt (input := input) C ws out q pos).workTapeSymbols C =
+      (detFlagWord op)[pos.toNat]? := by
+  cases pos with
+  | ofNat n => simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
+  | negSucc _ => omega
+
+private theorem detPdaStep_check0 {input : List Bool} (ws : Fin k → List Bool) (out : List Bool)
+    (op : DetPdaOp) (hC : ws C = detFlagWord op) (b0 : Bool) (h0 : (detFlagWord op)[0]? = some b0)
+    (st : List (Option Bool)) :
+    (detPdaMachine I P F C).Step
+      ⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩
+      ⟨detPdaCfgAt (input := input) C ws out (.check1 b0) 1, st⟩ := by
+  simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
+    detPdaCfgAt_workTapeSymbols_C (input := input) C ws out .check0 0 le_rfl op hC,
+    Int.toNat_zero, h0, AuxPDA.Action.apply?_eq_some_iff]
+  exact ⟨_, rfl, st, rfl,
+    AuxPDA.Cfg.ext (detPdaMove_apply_cfgAt C ws out .check0 (.check1 b0) 0 .pos .stay).symm rfl⟩
+
 private theorem detPdaRun_check_pushBit {input : List Bool} (ws : Fin k → List Bool)
     (out : List Bool) (st : List (Option Bool)) (op : DetPdaOp) (hC : ws C = detFlagWord op)
     (b : Bool) (h0 : (detFlagWord op)[0]? = some true)
@@ -1757,35 +1724,22 @@ private theorem detPdaRun_check_pushBit {input : List Bool} (ws : Fin k → List
       p.head = ⟨wordsCfg input (some .check0) ws out, st⟩ ∧
       p.last = ⟨wordsCfg input (some .dispatch) ws out, some b :: st⟩ ∧
       ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window 2 := by
-  have hsym0 (q : DetPdaState SI SP SF) :
-      (detPdaCfgAt (input := input) C ws out q 0).workTapeSymbols C = (detFlagWord op)[0]? := by
-    simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
-  have hsym1 (q : DetPdaState SI SP SF) :
-      (detPdaCfgAt (input := input) C ws out q 1).workTapeSymbols C = (detFlagWord op)[1]? := by
-    simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
-  have hsym2 (q : DetPdaState SI SP SF) :
-      (detPdaCfgAt (input := input) C ws out q 2).workTapeSymbols C = (detFlagWord op)[2]? := by
-    simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
-  have hs1 : (detPdaMachine I P F C).Step
-      ⟨detPdaCfgAt (input := input) C ws out .check0 0, st⟩
-      ⟨detPdaCfgAt (input := input) C ws out (.check1 true) 1, st⟩ := by
-    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, hsym0 .check0, h0,
-      AuxPDA.Action.apply?_eq_some_iff]
-    exact ⟨_, rfl, st, rfl,
-      AuxPDA.Cfg.ext (detPdaMove_apply_cfgAt C ws out .check0 (.check1 true) 0 .pos .stay).symm rfl⟩
+  have hs1 := detPdaStep_check0 (input := input) I P F C ws out op hC true h0 st
   have hs2 : (detPdaMachine I P F C).Step
       ⟨detPdaCfgAt (input := input) C ws out (.check1 true) 1, st⟩
       ⟨detPdaCfgAt (input := input) C ws out .check2 2, st⟩ := by
-    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, hsym1 (.check1 true), h1,
-      AuxPDA.Action.apply?_eq_some_iff]
+    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
+      detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 true) 1 (by decide) op hC,
+      Int.toNat_one, h1, AuxPDA.Action.apply?_eq_some_iff]
     exact ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext
       (by simpa using (detPdaMove_apply_cfgAt C ws out (.check1 true) .check2 1 .pos .stay).symm)
       rfl⟩
   have hs3 : (detPdaMachine I P F C).Step
       ⟨detPdaCfgAt (input := input) C ws out .check2 2, st⟩
       ⟨detPdaCfgAt (input := input) C ws out .back1 1, some b :: st⟩ := by
-    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, hsym2 .check2, h2,
-      AuxPDA.Action.apply?_eq_some_iff]
+    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
+      detPdaCfgAt_workTapeSymbols_C (input := input) C ws out .check2 2 (by decide) op hC,
+      show (2 : ℤ).toNat = 2 by rfl, h2, AuxPDA.Action.apply?_eq_some_iff]
     exact ⟨_, rfl, some b :: st, rfl, AuxPDA.Cfg.ext
       (by simpa using
         (detPdaMove_apply_cfgAt C ws out .check2 .back1 2 .neg (.push (some b))).symm) rfl⟩
@@ -1814,20 +1768,6 @@ private theorem detPdaRun_check {input : List Bool} (ws : Fin k → List Bool) (
       p.last = (if op = .halt then ⟨wordsCfg input (some (.finish F.q₀)) ws out, st⟩
         else ⟨wordsCfg input (some .dispatch) ws out, detPdaApply op st⟩) ∧
       ∀ c ∈ p, ∀ i, c.tapes.workTapePos i ∈ window 2 := by
-  have hsym0 (q : DetPdaState SI SP SF) :
-      (detPdaCfgAt (input := input) C ws out q 0).workTapeSymbols C = (detFlagWord op)[0]? := by
-    simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
-  have hsym1 (q : DetPdaState SI SP SF) :
-      (detPdaCfgAt (input := input) C ws out q 1).workTapeSymbols C = (detFlagWord op)[1]? := by
-    simp [Cfg.workTapeSymbols, detPdaCfgAt, wordsCfg, tapeOfList, hC]
-  have hs_check0 (b0 : Bool) (h0 : (detFlagWord op)[0]? = some b0) (st' : List (Option Bool)) :
-      (detPdaMachine I P F C).Step
-        ⟨detPdaCfgAt (input := input) C ws out .check0 0, st'⟩
-        ⟨detPdaCfgAt (input := input) C ws out (.check1 b0) 1, st'⟩ := by
-    simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, hsym0 .check0, h0,
-      AuxPDA.Action.apply?_eq_some_iff]
-    exact ⟨_, rfl, st', rfl,
-      AuxPDA.Cfg.ext (detPdaMove_apply_cfgAt C ws out .check0 (.check1 b0) 0 .pos .stay).symm rfl⟩
   cases op with
   | halt =>
     have hs : (detPdaMachine I P F C).Step ⟨wordsCfg input (some .check0) ws out, st⟩
@@ -1835,45 +1775,47 @@ private theorem detPdaRun_check {input : List Bool} (ws : Fin k → List Bool) (
       have hsym0' :
           (wordsCfg input (some (.check0 : DetPdaState SI SP SF)) ws out).workTapeSymbols C =
             none := by
-        rw [← detPdaCfgAt_zero C, hsym0 .check0]
+        rw [← detPdaCfgAt_zero C,
+          detPdaCfgAt_workTapeSymbols_C (input := input) C ws out .check0 0 le_rfl .halt hC]
         rfl
       have hst0 : (wordsCfg input (some (.check0 : DetPdaState SI SP SF)) ws out).state =
           some .check0 := rfl
       simp only [AuxPDA.Step, detPdaMachine, hst0, hsym0', AuxPDA.Action.apply?_eq_some_iff]
-      refine ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext ?_ rfl⟩
-      tm_step []
+      exact ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext (by tm_step []) rfl⟩
     refine ⟨⟨1, fun i => if i = 0 then ⟨wordsCfg input (some .check0) ws out, st⟩
         else ⟨wordsCfg input (some (.finish F.q₀)) ws out, st⟩, fun i => by fin_cases i; exact hs⟩,
-      rfl, rfl, fun c ⟨i, hi⟩ j => ?_⟩
-    rw [← hi]
-    fin_cases i <;> simp [wordsCfg, mem_window]
+      rfl, rfl, fun c ⟨i, hi⟩ j => by rw [← hi]; fin_cases i <;> simp [wordsCfg, mem_window]⟩
   | stay =>
     simpa [detPdaApply] using detPdaRun_check_twoStep I P F C ws out st st false
-      (hs_check0 false rfl st) (by
-        simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, hsym1 (.check1 false),
-          detFlagWord, AuxPDA.Action.apply?_eq_some_iff]
+      (detPdaStep_check0 (input := input) I P F C ws out .stay hC false rfl st) (by
+        simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
+          detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 false) 1 (by decide)
+            .stay hC,
+          Int.toNat_one, detFlagWord, AuxPDA.Action.apply?_eq_some_iff]
         exact ⟨_, rfl, st, rfl, AuxPDA.Cfg.ext
           (by simpa using
-            (detPdaMove_apply_cfgAt C ws out (.check1 false) .dispatch 1 .neg .stay).symm)
-          rfl⟩)
+            (detPdaMove_apply_cfgAt C ws out (.check1 false) .dispatch 1 .neg .stay).symm) rfl⟩)
   | pop =>
     cases st with
     | nil => exact absurd rfl (hpop rfl)
     | cons sym tail =>
       simpa [detPdaApply] using detPdaRun_check_twoStep I P F C ws out (sym :: tail) tail false
-        (hs_check0 false rfl (sym :: tail)) (by
-          simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, hsym1 (.check1 false),
-            detFlagWord, AuxPDA.Cfg.topSym, List.head?_cons, Option.isSome_some, ↓reduceIte,
-            AuxPDA.Action.apply?_eq_some_iff]
+        (detPdaStep_check0 (input := input) I P F C ws out .pop hC false rfl (sym :: tail)) (by
+          simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
+            detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 false) 1 (by decide)
+              .pop hC,
+            Int.toNat_one, detFlagWord, AuxPDA.Cfg.topSym, List.head?_cons, Option.isSome_some,
+            ↓reduceIte, AuxPDA.Action.apply?_eq_some_iff]
           exact ⟨_, rfl, tail, rfl, AuxPDA.Cfg.ext
             (by simpa using
-              (detPdaMove_apply_cfgAt C ws out (.check1 false) .dispatch 1 .neg .pop).symm)
-            rfl⟩)
+              (detPdaMove_apply_cfgAt C ws out (.check1 false) .dispatch 1 .neg .pop).symm) rfl⟩)
   | pushDelim =>
     simpa [detPdaApply] using detPdaRun_check_twoStep I P F C ws out st (none :: st) true
-      (hs_check0 true rfl st) (by
-        simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state, hsym1 (.check1 true),
-          detFlagWord, AuxPDA.Action.apply?_eq_some_iff]
+      (detPdaStep_check0 (input := input) I P F C ws out .pushDelim hC true rfl st) (by
+        simp only [AuxPDA.Step, detPdaMachine, detPdaCfgAt_state,
+          detPdaCfgAt_workTapeSymbols_C (input := input) C ws out (.check1 true) 1 (by decide)
+            .pushDelim hC,
+          Int.toNat_one, detFlagWord, AuxPDA.Action.apply?_eq_some_iff]
         exact ⟨_, rfl, none :: st, rfl, AuxPDA.Cfg.ext
           (by simpa using
             (detPdaMove_apply_cfgAt C ws out (.check1 true) .dispatch 1 .neg (.push none)).symm)
@@ -2340,45 +2282,6 @@ section TableauDFS
 variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
   (tm : MultiTapeTM k Bool State)
 
-private noncomputable def dfsLocalGate (lc : LocalClaim) : Op × List ℕ :=
-  gateCode tm lc.length lc.steps (lc.wire - lc.length)
-
-private noncomputable def dfsLocalOutcome (lc : LocalClaim) (r : Option Bool) : Option Bool :=
-  outcomeOf (decide (lc.wire < lc.length), r.getD false, (dfsLocalGate tm lc).1, lc.value)
-
-private noncomputable def dfsLocalStepClaim (lc : LocalClaim) (b : Bool) : LocalClaim :=
-  ⟨lc.length, lc.steps,
-    if b then (dfsLocalGate tm lc).2.reverse.headD 0 else (dfsLocalGate tm lc).2.headD 0,
-    if (dfsLocalGate tm lc).1 = .not then !lc.value else lc.value⟩
-
-private noncomputable def dfsLocalNext :
-    (LocalClaim × Option Bool) × Option Bool × Bool → LocalClaim × Option Bool
-  | ((lc, _), r, b) =>
-    match dfsLocalOutcome tm lc r with
-    | some v => (lc, some v)
-    | none => (dfsLocalStepClaim tm lc b, none)
-
-private noncomputable def dfsLocalUniversal (s : LocalClaim × Option Bool) : Bool :=
-  playerOf ((dfsLocalGate tm s.1).1, s.1.value)
-
-private theorem dfsLocalOutcome_eq (x : List Bool) (T w : ℕ) (v : Bool) :
-    dfsLocalOutcome tm ⟨x.length, T, w, v⟩ x[w]? = Claim.outcome tm ⟨x, T, w, v⟩ := by
-  rw [outcome_eq_outcomeOf, List.headD_eq_head?_getD, List.head?_drop]
-  simp only [dfsLocalOutcome, dfsLocalGate, Claim.gate_eq]
-
-private theorem dfsLocalStepClaim_eq (x : List Bool) (T w : ℕ) (v b : Bool) :
-    dfsLocalStepClaim tm ⟨x.length, T, w, v⟩ b =
-      ⟨x.length, T, (Claim.next tm ⟨x, T, w, v⟩ b).wire,
-        (Claim.next tm ⟨x, T, w, v⟩ b).value⟩ := by
-  rw [Claim.next_eq]
-  simp only [dfsLocalStepClaim, dfsLocalGate, Claim.gate_eq]
-  rfl
-
-private theorem dfsLocalUniversal_eq (x : List Bool) (T w : ℕ) (v : Bool) (o : Option Bool) :
-    dfsLocalUniversal tm (⟨x.length, T, w, v⟩, o) = Claim.player tm ⟨x, T, w, v⟩ := by
-  rw [player_eq_playerOf]
-  simp only [dfsLocalUniversal, dfsLocalGate, Claim.gate_eq]
-
 private def DfsWin (x : List Bool) (T w : ℕ) (v : Bool) (o : Option Bool) : Prop :=
   match o with
   | some r => r = true
@@ -2388,7 +2291,8 @@ private def DfsWin (x : List Bool) (T w : ℕ) (v : Bool) (o : Option Bool) : Pr
 private theorem dfsLocalNext_spec {x : List Bool} {T w : ℕ} {v : Bool}
     (hw : w < x.length + numGates k State T) (b : Bool) :
     ∃ w' v' o', w' < x.length + numGates k State T ∧
-      dfsLocalNext tm ((⟨x.length, T, w, v⟩, none), x[w]?, b) = (⟨x.length, T, w', v'⟩, o') ∧
+      (localMachine tm ⟨0, 0, 0, false⟩).next ((⟨x.length, T, w, v⟩, none), x[w]?, b) =
+        (⟨x.length, T, w', v'⟩, o') ∧
       (o' = none → w' < w) ∧
       (DfsWin tm x T w' v' o' ↔
         match Claim.outcome tm ⟨x, T, w, v⟩ with
@@ -2397,19 +2301,17 @@ private theorem dfsLocalNext_spec {x : List Bool} {T w : ℕ} {v : Bool}
             (position tm (encLocal x) (Claim.next tm ⟨x, T, w, v⟩ b))) := by
   cases ho : Claim.outcome tm ⟨x, T, w, v⟩ with
   | some r =>
-    refine ⟨w, v, some r, hw, ?_, nofun, Iff.rfl⟩
-    simp [dfsLocalNext, dfsLocalOutcome_eq, ho]
+    exact ⟨w, v, some r, hw, localMachine_next_of_outcome_some ⟨0, 0, 0, false⟩ ho b,
+      nofun, Iff.rfl⟩
   | none =>
     have hlt : (Claim.next tm ⟨x, T, w, v⟩ b).wire < w := next_lt ho hw b
     refine ⟨(Claim.next tm ⟨x, T, w, v⟩ b).wire, (Claim.next tm ⟨x, T, w, v⟩ b).value, none,
-      hlt.trans hw, ?_, fun _ => hlt, ?_⟩
-    · simp [dfsLocalNext, dfsLocalOutcome_eq, ho, dfsLocalStepClaim_eq]
-    · have hcn : Claim.next tm ⟨x, T, w, v⟩ b =
-          ⟨x, T, (Claim.next tm ⟨x, T, w, v⟩ b).wire,
-            (Claim.next tm ⟨x, T, w, v⟩ b).value⟩ :=
-        Claim.ext (by rw [Claim.next_eq]) (by rw [Claim.next_eq]) rfl rfl
-      simp only [DfsWin]
-      rw [← hcn]
+      hlt.trans hw, localMachine_next_of_outcome_none ⟨0, 0, 0, false⟩ ho b, fun _ => hlt, ?_⟩
+    have hcn : Claim.next tm ⟨x, T, w, v⟩ b =
+        ⟨x, T, (Claim.next tm ⟨x, T, w, v⟩ b).wire, (Claim.next tm ⟨x, T, w, v⟩ b).value⟩ :=
+      Claim.ext (by rw [Claim.next_eq]) (by rw [Claim.next_eq]) rfl rfl
+    simp only [DfsWin]
+    rw [← hcn]
 
 private def dfsQuery (st : DfsState) : ℕ :=
   match st.mode with
@@ -2425,7 +2327,8 @@ private noncomputable def dfsNext (p : DfsState × Option Bool × Option (Option
     match st.o with
     | some r => { st with ret := r, mode := .retMode, op := .stay }
     | none =>
-      let nxt := dfsLocalNext tm ((⟨st.n, st.T, st.w, st.v⟩, none), bIn, false)
+      let nxt := (localMachine tm ⟨0, 0, 0, false⟩).next
+        ((⟨st.n, st.T, st.w, st.v⟩, none), bIn, false)
       { st with
         w := nxt.1.wire
         v := nxt.1.value
@@ -2482,7 +2385,8 @@ private noncomputable def dfsNext (p : DfsState × Option Bool × Option (Option
     | none => { st with op := .halt }
   | .afterPop =>
     if !st.tag1 then
-      let nxt := dfsLocalNext tm ((⟨st.n, st.T, st.w, st.v⟩, none), bIn, true)
+      let nxt := (localMachine tm ⟨0, 0, 0, false⟩).next
+        ((⟨st.n, st.T, st.w, st.v⟩, none), bIn, true)
       { st with
         w := nxt.1.wire
         v := nxt.1.value
@@ -2494,7 +2398,7 @@ private noncomputable def dfsNext (p : DfsState × Option Bool × Option (Option
         mode := .pushBits
         op := .pushDelim }
     else
-      let u := dfsLocalUniversal tm (⟨st.n, st.T, st.w, st.v⟩, none)
+      let u := (localMachine tm ⟨0, 0, 0, false⟩).universal (⟨st.n, st.T, st.w, st.v⟩, none)
       let r' := if u then (st.tag0 && st.ret) else (st.tag0 || st.ret)
       { st with ret := r', mode := .retMode, op := .stay }
 
@@ -2920,7 +2824,7 @@ private theorem dfs_eval_correct {x : List Bool} {T : ℕ} :
         ih w1 v1 o1 hrk1 hw1 0 (Nat.zero_lt_of_lt hw) v ans0 true ans0 .pushTrue (by decide)
           (some true :: some ans0 :: some v :: wireBits w ++ none :: st)
       have htr_1 := dfsTrace_trans tm htr_d1 (dfsTrace_call_child tm hw hw1 hw1' hsw1' st htr_c1)
-      set u := dfsLocalUniversal tm (⟨x.length, T, w, v⟩, none)
+      set u := (localMachine tm ⟨0, 0, 0, false⟩).universal (⟨x.length, T, w, v⟩, none)
       set ans := if u then (ans0 && ans1) else (ans0 || ans1)
       have htr_comb : DfsTrace tm x T
           (⟨x.length, T, w, v, none, 0, v, ans0, true, ans1, .afterPop, .pop⟩, st)
@@ -2938,7 +2842,9 @@ private theorem dfs_eval_correct {x : List Bool} {T : ℕ} :
         cases u <;> simp [hans0, hans1, hwin0, hwin1]
       | none =>
         rw [ho] at hwin0 hwin1
-        have hu : u = Claim.player tm ⟨x, T, w, v⟩ := dfsLocalUniversal_eq tm x T w v none
+        have hu : u = Claim.player tm ⟨x, T, w, v⟩ := by
+          simpa only [Claim.toLocal_mk] using
+            localMachine_universal_toLocal (tm := tm) ⟨0, 0, 0, false⟩ ⟨x, T, w, v⟩ none
         simp only [DfsWin, wins_position_nonterminal ho, ← hu, Bool.forall_bool, Bool.exists_bool,
           ans]
         cases u <;> simp [hans0, hans1, hwin0, hwin1]
@@ -2971,66 +2877,20 @@ private theorem dfsStart_inSpace (enc : α ↪ List Bool) (D : ℕ) :
   have := outWire_inSpace (k := k) (State := State) hT hn
   space [dfsStart]
 
-@[local fun_prop]
-private theorem dfsLocalGate_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
-    {f : γ → LocalClaim} (hf : ComputableInSpace f encIn encLocalClaim Bs) :
-    ComputableInSpace (fun g => dfsLocalGate tm (f g)) encIn encGate Bs :=
-  gateCode_inSpace tm (by space) (by space) (by space)
-
-private theorem dfsLocalStepClaim_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
-    {f : γ → LocalClaim} (hf : ComputableInSpace f encIn encLocalClaim Bs) (b : Bool) :
-    ComputableInSpace (fun g => dfsLocalStepClaim tm (f g) b) encIn encLocalClaim Bs := by
-  have := budget_finite (encB := encProd encOp encBool) (encC := encBool)
-    (fun p : Op × Bool => if p.1 = .not then !p.2 else p.2) (by space : ComputableInSpace
-      (fun g => ((dfsLocalGate tm (f g)).1, (f g).value)) encIn (encProd encOp encBool) Bs)
-  cases b
-  · have := budget_headD 0 (by space : ComputableInSpace (fun g => (dfsLocalGate tm (f g)).2)
-        encIn (encList encNat) Bs)
-    simp only [dfsLocalStepClaim, Bool.false_eq_true, ↓reduceIte]; space
-  · have := budget_headD 0 (budget_comp_linear (listReverse encNat) (by space :
-        ComputableInSpace (fun g => (dfsLocalGate tm (f g)).2) encIn (encList encNat) Bs))
-    simp only [dfsLocalStepClaim, ↓reduceIte]; space
-
-private theorem dfsLocalUniversal_inSpace :
-    ComputableInSpace (dfsLocalUniversal tm) encLocalState encBool
-      fun s => (encLocalState s).length := by
-  unfold dfsLocalUniversal
-  exact budget_finite (encB := encProd encOp encBool) (fun q : Op × Bool => playerOf q) (by space)
-
-private theorem dfsLocalNext_inSpace :
-    ComputableInSpace (dfsLocalNext tm)
-      (encProd encLocalState (encProd (encSilentOption encBool) encBool)) encLocalState
-      fun p => (encProd encLocalState (encProd (encSilentOption encBool) encBool) p).length := by
-  let E := encProd encLocalState (encProd (encSilentOption encBool) encBool)
-  have hlc : ComputableInSpace (fun p : (LocalClaim × Option Bool) × Option Bool × Bool => p.1.1)
-      E encLocalClaim fun p => (E p).length := by space
-  have := dfsLocalStepClaim_budget (tm := tm) hlc true
-  have := dfsLocalStepClaim_budget (tm := tm) hlc false
-  have hout : ComputableInSpace (fun p : (LocalClaim × Option Bool) × Option Bool × Bool =>
-      dfsLocalOutcome tm p.1.1 p.2.1) E (encSilentOption encBool) fun p => (E p).length := by
-    dsimp only [dfsLocalOutcome]
-    exact budget_finite (encB := encProd encBool (encProd encBool (encProd encOp encBool)))
-      (encC := encSilentOption encBool) outcomeOf (by space)
-  refine (by space : ComputableInSpace (fun p : (LocalClaim × Option Bool) × Option Bool × Bool =>
-      if (dfsLocalOutcome tm p.1.1 p.2.1).isSome then (p.1.1, dfsLocalOutcome tm p.1.1 p.2.1)
-      else (if p.2.2 then dfsLocalStepClaim tm p.1.1 true else dfsLocalStepClaim tm p.1.1 false,
-        none)) E encLocalState fun p => (E p).length).of_enc_eq fun ⟨⟨lc, _⟩, r, b⟩ => by
-    cases b <;> cases h : dfsLocalOutcome tm lc r <;> simp [dfsLocalNext, h]
-
 private theorem dfsNext_inSpace (top : Option (Option Bool)) :
     ComputableInSpace (fun p : DfsState × Option Bool => (dfsMachine tm).next (p.1, p.2, top))
       (encProd encDfsState (encSilentOption encBool)) encDfsState
       fun p => (encProd encDfsState (encSilentOption encBool) p).length := by
   let E := encProd encDfsState (encSilentOption encBool)
-  have := budget_comp_linear (dfsLocalNext_inSpace (tm := tm))
+  have := budget_comp_linear (localNext_inSpace (tm := tm) (lc₀ := ⟨0, 0, 0, false⟩))
     (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
       ((⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none), p.2, false))
       E (encProd encLocalState (encProd (encSilentOption encBool) encBool)) fun p => (E p).length)
-  have := budget_comp_linear (dfsLocalNext_inSpace (tm := tm))
+  have := budget_comp_linear (localNext_inSpace (tm := tm) (lc₀ := ⟨0, 0, 0, false⟩))
     (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
       ((⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none), p.2, true))
       E (encProd encLocalState (encProd (encSilentOption encBool) encBool)) fun p => (E p).length)
-  have := budget_comp_linear (dfsLocalUniversal_inSpace (tm := tm))
+  have := budget_comp_linear (localUniversal_inSpace (tm := tm) (lc₀ := ⟨0, 0, 0, false⟩))
     (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
       (⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none)) E encLocalState fun p => (E p).length)
   refine (budget_cases_finite (encIn := E) .descend
@@ -3042,7 +2902,8 @@ private theorem dfsNext_inSpace (top : Option (Option Bool)) :
     refine (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
       if p.1.o.isSome then { p.1 with ret := p.1.o.getD false, mode := .retMode, op := .stay }
       else
-        let nxt := dfsLocalNext tm ((⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none), p.2, false)
+        let nxt := (localMachine tm ⟨0, 0, 0, false⟩).next
+          ((⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none), p.2, false)
         { p.1 with
           w := nxt.1.wire, v := nxt.1.value, o := nxt.2, savedW := p.1.w, savedV := p.1.v,
           tag0 := false, tag1 := false, mode := .pushBits, op := .pushDelim })
