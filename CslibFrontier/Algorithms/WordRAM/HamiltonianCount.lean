@@ -13,8 +13,9 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -223,33 +224,7 @@ private theorem totalWalkCount_le {n : ℕ} (adj : Fin n → Fin n → Bool) (S 
       _ = (m + 1) ^ (m + 1) := by rw [← pow_succ']
       _ ≤ (m + 2) ^ (m + 1) := Nat.pow_le_pow_left (by omega) _
 
-/-! ## Pure subset-prefix and inclusion–exclusion lemmas -/
-
-private def PrefixSet (I : Instance) (mask k : ℕ) : Finset (Fin I.n) :=
-  Finset.univ.filter fun i => i.val < k ∧ mask.testBit i.val = true
-
-private theorem prefixSet_zero (I : Instance) (mask : ℕ) : PrefixSet I mask 0 = ∅ := by
-  simp [PrefixSet]
-
-private theorem prefixSet_full (I : Instance) (mask : ℕ) :
-    PrefixSet I mask I.n = maskSet I.n mask := by
-  ext i
-  simp [PrefixSet, maskSet]
-
-private theorem prefixSet_succ (I : Instance) (mask : ℕ) {k : ℕ} (hk : k < I.n) :
-    PrefixSet I mask (k + 1) =
-      if mask.testBit k then insert ⟨k, hk⟩ (PrefixSet I mask k) else PrefixSet I mask k := by
-  ext j
-  by_cases hj : j = ⟨k, hk⟩
-  · subst hj
-    split_ifs <;> simp_all [PrefixSet]
-  · have hjk : j.val ≠ k := fun h => hj (Fin.ext h)
-    have : j.val ≤ k ↔ j.val < k := by omega
-    split_ifs <;> simp [PrefixSet, this, hj]
-
-private theorem notMem_prefixSet (I : Instance) (mask : ℕ) {k : ℕ} (hk : k < I.n) :
-    (⟨k, hk⟩ : Fin I.n) ∉ PrefixSet I mask k := by
-  simp [PrefixSet]
+/-! ## Pure inclusion–exclusion lemmas -/
 
 private def evenPart (I : Instance) (m : ℕ) : ℕ :=
   ∑ j ∈ Finset.range m,
@@ -395,10 +370,12 @@ abbrev countRegs : ℕ := 20
 abbrev decideRegs : ℕ := 20
 
 /-- Constant factor in `computesInTime_program`. -/
-@[expose] def countTimeFactor : ℕ := 72
+abbrev countTimeFactor : ℕ := 72
 
 /-- Constant factor in `computesInTime_decideProgram`. -/
-@[expose] def decideTimeFactor : ℕ := 72
+abbrev decideTimeFactor : ℕ := 72
+
+attribute [local wram_arith] countTimeFactor decideTimeFactor
 
 private abbrev rZero : Fin countRegs := 0
 private abbrev rOne : Fin countRegs := 1
@@ -645,48 +622,48 @@ private theorem exec_initCur {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
       VecAt (I.n * I.n + 2) (walkCountFrom I.adj (maskSet I.n mask) 0) z.mem := by
   have hlay := fits_layout hfit
   have hpow := fits_two_pow hfit
+  let bitInd : Fin I.n → ℕ := fun i => if mask.testBit i.val then 1 else 0
   wram_exec * [initCurCode, initCurInit]
   wram_loop_count
     (fun k y => AdjIntact I y.mem ∧ y.regs rBit = 2 ^ k ∧
-      y.regs rPar = (PrefixSet I mask k).card % 2 ∧
+      y.regs rPar = finPrefSum bitInd k % 2 ∧
       ∀ u : Fin I.n, u.val < k →
         y.mem (I.n * I.n + 2 + u.val) = if mask.testBit u.val then 1 else 0)
-    limit I.n cost 8 [Nat.pow_zero, prefixSet_zero, Finset.card_empty]
+    limit I.n cost 8 [Nat.pow_zero, finPrefSum_zero]
   · intro k hk v m hidx ⟨hadj_k, hbit, hpar, hcur⟩
     have hpow2 : 2 ^ k + 2 ^ k = 2 ^ (k + 1) := by ring
     have hpow_fit : Fits w (2 ^ (k + 1)) := hpow.of_le (Nat.pow_le_pow_right two_pos hk)
     have hbit_fit : Fits w (2 ^ k) := hpow.of_le (Nat.pow_le_pow_right two_pos hk.le)
-    have hps := prefixSet_succ I mask hk
-    have hnm := notMem_prefixSet I mask hk
+    have hps := finPrefSum_succ bitInd hk
+    have hupd : ∀ b : ℕ, (b = if mask.testBit k then 1 else 0) →
+        AdjIntact I (Function.update m (I.n * I.n + 2 + k) b) ∧
+        ∀ u : Fin I.n, u.val < k + 1 →
+          Function.update m (I.n * I.n + 2 + k) b (I.n * I.n + 2 + u.val) =
+            if mask.testBit u.val then 1 else 0 := fun b hb =>
+      ⟨hadj_k.update_of_ge (by omega), fun u hu => by
+        rcases Nat.lt_succ_iff_lt_or_eq.1 hu with hlt | heq
+        · rw [Function.update_of_ne (by omega)]
+          exact hcur u hlt
+        · rw [heq, Function.update_self, hb]⟩
     rcases Bool.eq_false_or_eq_true (mask.testBit k) with htb | htb
     · have hand : mask &&& 2 ^ k = 2 ^ k := by simp [Nat.and_two_pow, htb]
       have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+      have ⟨hadj', hcur'⟩ := hupd 1 (by simp [htb])
       wram_exec * [initCurStep, hidx, hbit, hpar, hand, hpos, hpow2]
-      refine ⟨by wram_simp, ?_, by wram_simp, ?_, fun u hu => ?_⟩
-      · wram_simp [Data.write_mem]
-        exact hadj_k.update_of_ge (by omega)
-      · wram_simp [hps, htb, Finset.card_insert_of_notMem hnm]
-        omega
-      · wram_simp [Data.write_mem]
-        rcases Nat.lt_succ_iff_lt_or_eq.1 hu with hlt | heq
-        · rw [Function.update_of_ne (by omega)]
-          exact hcur u hlt
-        · rw [heq, Function.update_self, htb]
-          rfl
+      refine ⟨by wram_simp, by wram_simp [Data.write_mem, hadj'], by wram_simp, ?_,
+        fun u hu => by wram_simp [Data.write_mem]; exact hcur' u hu⟩
+      wram_simp [hps, bitInd, htb]
+      omega
     · have hand : mask &&& 2 ^ k = 0 := by simp [Nat.and_two_pow, htb]
+      have ⟨hadj', hcur'⟩ := hupd 0 (by simp [htb])
       wram_exec * [initCurStep, hidx, hbit, hpar, hand, hpow2]
-      refine ⟨by wram_simp, ?_, by wram_simp, by wram_simp [hps, htb, hpar, Bool.false_eq_true],
-        fun u hu => ?_⟩
-      · wram_simp [Data.write_mem]
-        exact hadj_k.update_of_ge (by omega)
-      · wram_simp [Data.write_mem]
-        rcases Nat.lt_succ_iff_lt_or_eq.1 hu with hlt | heq
-        · rw [Function.update_of_ne (by omega)]
-          exact hcur u hlt
-        · rw [heq, Function.update_self, htb]
-          rfl
+      exact ⟨by wram_simp, by wram_simp [Data.write_mem, hadj'], by wram_simp,
+        by wram_simp [hps, bitInd, htb, hpar, Bool.false_eq_true],
+        fun u hu => by wram_simp [Data.write_mem]; exact hcur' u hu⟩
   · intro v m _ ⟨hadj_n, _, hpar_n, hcur_n⟩
-    refine ⟨by omega, hadj_n, by rw [hpar_n, prefixSet_full], fun u => ?_⟩
+    have hcard : finPrefSum bitInd I.n = (maskSet I.n mask).card := by
+      simp [finPrefSum_eq_sum, bitInd, maskSet]
+    refine ⟨by omega, hadj_n, by rw [hpar_n, hcard], fun u => ?_⟩
     simp only [walkCountFrom, mem_maskSet]
     exact hcur_n u u.isLt
 
@@ -988,8 +965,7 @@ private theorem exec_countCode {w : ℕ} (I : Instance) (hfit : I.FitsWidth w) :
       have hmain : 1 + (2 ^ I.n * (58 * I.n ^ 3 + 16 + 2) + 2) + (4 * I.n + 12) + 2 + 3 + 4 ≤
           72 * ((I.n ^ 3 + 1) * 2 ^ I.n) := by
         nlinarith
-      unfold countTimeFactor
-      omega
+      wram_omega
 
 private theorem exec_decideCode {w : ℕ} (I : Instance) (hfit : I.FitsWidth w) :
     ∃ z, ExecWithin w decideCode (.init I.encode) z
@@ -997,23 +973,18 @@ private theorem exec_decideCode {w : ℕ} (I : Instance) (hfit : I.FitsWidth w) 
       z.regs rAcc = if (hamPaths I.adj).Nonempty then 1 else 0 := by
   have hlay := fits_layout hfit
   have h1_fit : Fits w 1 := by fits
+  have hpos_t : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
   refine WP.exists_execWithin ?_
   unfold decideCode
   wram_call (exec_countCode I hfit) with z ⟨hz0, hzacc⟩
   by_cases hne : (hamPaths I.adj).Nonempty
   · have hpos : 0 < #(hamPaths I.adj) := Finset.card_pos.2 hne
     wram_exec * [decidePostCode, hz0, hzacc, hpos]
-    refine ⟨?_, by wram_simp [hne]⟩
-    have hpos_t : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
-    unfold countTimeFactor decideTimeFactor
-    omega
+    exact ⟨by wram_omega, by wram_simp [hne]⟩
   · have hzero : #(hamPaths I.adj) = 0 :=
       Finset.card_eq_zero.2 (Finset.not_nonempty_iff_eq_empty.1 hne)
     wram_exec * [decidePostCode, hz0, hzacc, hzero]
-    refine ⟨?_, by wram_simp [hne]⟩
-    have hpos_t : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
-    unfold countTimeFactor decideTimeFactor
-    omega
+    exact ⟨by wram_omega, by wram_simp [hne]⟩
 
 /-! ## Public running-time theorems -/
 
@@ -1030,8 +1001,7 @@ theorem computesInTime_program :
     fun I w hfit _ => (exec_countCode I hfit).imp fun _ ⟨he, _, ha⟩ => ⟨he, ha⟩).mono
     (fun I _ => by
       have hpos : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
-      unfold countTimeFactor
-      omega)
+      wram_omega)
     (fun _ _ h => h)
 
 /-- Standard-basis `Program.ComputesInTime` certificate for `decideProgram`: decides
@@ -1048,8 +1018,7 @@ theorem computesInTime_decideProgram :
     fun I w hfit _ => exec_decideCode I hfit).mono
     (fun I _ => by
       have hpos : 1 ≤ (I.n ^ 3 + 1) * 2 ^ I.n := Nat.mul_pos (by omega) Nat.one_le_two_pow
-      unfold decideTimeFactor
-      omega)
+      wram_omega)
     (fun _ _ h => h)
 
 end Cslib.Algorithms.WordRAM.HamiltonianCount
