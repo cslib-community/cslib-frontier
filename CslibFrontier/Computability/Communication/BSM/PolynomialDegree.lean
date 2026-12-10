@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -483,11 +484,7 @@ theorem div_logb_le_polyBSMDeg_equality (F : Type*) [Field F]
   rw [div_le_iff₀ hlog_pos]
   have hpowR : (2 : ℝ) ^ n ≤ ((m : ℝ) + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool))) := by
     exact_mod_cast hpow
-  have hlog_le : Real.logb 2 ((2 : ℝ) ^ n) ≤
-      Real.logb 2 (((m : ℝ) + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool)))) :=
-    Real.logb_le_logb_of_le (by norm_num) (by positivity) hpowR
-  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one] at hlog_le
-  exact hlog_le
+  real_log [hpowR, Real.logb]
 
 end LowerBound
 
@@ -538,19 +535,15 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
       have hle2 : (⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1 ≤ (n : ℝ) ^ (2 * C) := by
         have hnC_ge2 : (2 : ℝ) ≤ (n : ℝ) ^ C := by cast_linarith
         have hsq : (n : ℝ) ^ C + 1 ≤ (n : ℝ) ^ C * (n : ℝ) ^ C := by nlinarith
-        have hpow : (n : ℝ) ^ (2 * C) = (n : ℝ) ^ C * (n : ℝ) ^ C := by
-          rw [two_mul, Real.rpow_add hn_pos]
+        have hpow : (n : ℝ) ^ (2 * C) = (n : ℝ) ^ C * (n : ℝ) ^ C := by real_log
         linarith
-      have hlog1 : Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1) ≤ Real.logb 2 ((n : ℝ) ^ (2 * C)) :=
-        Real.logb_le_logb_of_le (by norm_num) (by positivity) hle2
-      rw [Real.logb_rpow_eq_mul_logb_of_pos hn_pos] at hlog1
-      exact hlog1
+      real_log [hle2, Real.logb]
     have hlog_lb : ((C - 1) / 2) * Real.logb 2 (n : ℝ) ≤
         Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) / (n : ℝ)) := by
       have hfl_ge : (n : ℝ) ^ C - 1 < (⌊(n : ℝ) ^ C⌋₊ : ℝ) := Nat.sub_one_lt_floor _
       have hhalf : (n : ℝ) ^ ((C - 1) / 2) ≤ (⌊(n : ℝ) ^ C⌋₊ : ℝ) / (n : ℝ) := by
         have h1 : (n : ℝ) ^ ((C - 1) / 2) * (n : ℝ) ^ ((C - 1) / 2) = (n : ℝ) ^ (C - 1) := by
-          rw [← Real.rpow_add hn_pos]; congr 1; ring
+          real_log
         have h2 : (2 : ℝ) ≤ (n : ℝ) ^ ((C - 1) / 2) := by
           nlinarith [Real.rpow_nonneg hn_pos.le ((C - 1) / 2)]
         have h3 : (n : ℝ) ^ ((C - 1) / 2) ≤ (1 / 2) * (n : ℝ) ^ (C - 1) := by nlinarith

@@ -34,7 +34,7 @@ tree reads one new coordinate at a time, and a free coordinate can be answered i
 
 Hence **an arbitrary function of shallow decision trees is shallow under such a restriction**
 [Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam, Lemma 56, p. 70:35]
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020]: for `T` trees of depth at most `k` and a
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020]: for `T` trees of depth at most `k > 0` and a
 `k (s + 1)`-wise independent restriction leaving each variable free with probability at most
 `1 / (T k²)`, any function of their outputs has decision tree complexity above `s` under the
 restriction with probability at most `(2 e² / (k (s + 1))) ^ (s + 1)`
@@ -376,11 +376,11 @@ omit [Fintype ι] [DecidableEq ι] in
 /-- **An arbitrary function of shallow decision trees is shallow under a random restriction of
 bounded independence** [Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam, Lemma 56, p. 70:35]
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020]. Let `D` be `T` decision trees of depth at most
-`k` and `O` any function of their outputs. If the coordinates of a random restriction are
+`k > 0` and `O` any function of their outputs. If the coordinates of a random restriction are
 `k (s + 1)`-wise independent and each is free with probability at most `1 / (T k²)` (stated as a
-product, which is no condition when `T k = 0`), then `O ∘ D` has decision tree complexity above `s`
+product, which is no condition when `T = 0`), then `O ∘ D` has decision tree complexity above `s`
 under the restriction with probability at most `(2 e² / (k (s + 1))) ^ (s + 1)`. -/
-theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ}
+theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ} (hk : 0 < k)
     (hμ : PMF.IsKWiseIndependentCoords (k * (s + 1)) μ) (D : Fin T → DecisionTree ι β)
     (hD : ∀ j, (D j).depth ≤ k) (O : (Fin T → β) → γ)
     (hfree : ∀ i, (μ.toOuterMeasure {ρ | ρ i = none}).toReal * ((T : ℝ) * k ^ 2) ≤ 1) :
@@ -389,22 +389,15 @@ theorem toReal_toOuterMeasure_lt_complexity_comp_fill_le [Finite ι] {T s : ℕ}
       (2 * Real.exp 1 ^ 2 / (k * (s + 1))) ^ (s + 1) := by
   classical
   have := Fintype.ofFinite ι
-  rcases Nat.eq_zero_or_pos (T * k) with h0 | h0
+  rcases Nat.eq_zero_or_pos T with rfl | hT
   · have hconst (ρ : PartialAssignment ι) :
-        complexity (fun x => O fun j => (D j).eval (ρ.fill x)) = 0 := by
-      refine complexity_eq_zero_iff.2 fun x y => congrArg O (funext fun j => ?_)
-      rcases Nat.mul_eq_zero.1 h0 with rfl | rfl
-      · exact j.elim0
-      · cases h : D j with
-        | leaf b => rfl
-        | node i t₀ t₁ => simpa [h] using hD j
+        complexity (fun x => O fun j => (D j).eval (ρ.fill x)) = 0 :=
+      complexity_eq_zero_iff.2 fun _ _ => congrArg O (funext fun j => j.elim0)
     have hempty : {ρ : PartialAssignment ι | s < complexity fun x => O fun j =>
         (D j).eval (ρ.fill x)} = ∅ :=
       Set.eq_empty_of_forall_notMem fun ρ h => by simp [hconst ρ] at h
     rw [hempty, MeasureTheory.measure_empty, ENNReal.toReal_zero]
     positivity
-  have hT : 0 < T := Nat.pos_of_mul_pos_right h0
-  have hk : 0 < k := Nat.pos_of_mul_pos_left h0
   have hTk : (0 : ℝ) < T * k ^ 2 := mul_pos (Nat.cast_pos.2 hT) (pow_pos (Nat.cast_pos.2 hk) 2)
   set m := min T (s + 1) with hm
   -- the trees of `U` run one after another

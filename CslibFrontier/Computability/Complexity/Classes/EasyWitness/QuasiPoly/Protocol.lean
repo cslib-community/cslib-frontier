@@ -291,13 +291,12 @@ open Protocol
 
 /-- **An intermediate step toward [MurrayWilliams2018], Theorem 3.1**, with [Santhanam2009]. This
 is not the unconditional theorem: it assumes that `K` is `Structured` (the properties of the
-language of their Theorem 2.2 that the proof uses; discharging this for the anchored language is
-tracked in #889) and it fixes the quasi-polynomial parameters. For a structured language `K` and
-every exponent `κ` there are a `QPMA` protocol `M` and a length map `s₂` with
-`n ≤ s₂ n ≤ 2 ^ (log₂ n + 1) ^ k`, such that for every constant `C` and all large `n`, the slice of
-the language of `M` at length `n` needs more than `2 ^ (C (log₂ n + 1) ^ κ)` gates, or its slice at
-length `s₂ n` needs more than `2 ^ (C (log₂ (s₂ n) + 1) ^ κ)` gates. The case `κ = 1` is a bound
-above every polynomial.
+language of their Theorem 2.2 that the proof uses; `exists_structured` gives such a language) and
+it fixes the quasi-polynomial parameters. For a structured language `K` and every exponent `κ`
+there are a `QPMA` protocol `M` and a length map `s₂` with `n ≤ s₂ n ≤ 2 ^ (log₂ n + 1) ^ k`, such
+that for every constant `C` and all large `n`, the slice of the language of `M` at length `n` needs
+more than `2 ^ (C (log₂ n + 1) ^ κ)` gates, or its slice at length `s₂ n` needs more than
+`2 ^ (C (log₂ (s₂ n) + 1) ^ κ)` gates. The case `κ = 1` is a bound above every polynomial.
 
 The parameters are those of `Cslib.Complexity.EasyWitness.QuasiPoly.Protocol` at the padding
 exponent `κ + 2` (`s₁ = gateBound (κ + 2) c`, `s₂ = advBound (κ + 2) c`, with `c` from the

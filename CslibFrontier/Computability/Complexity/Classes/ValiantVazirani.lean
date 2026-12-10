@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -98,7 +99,7 @@ theorem RP_subset_RPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
 string is a certificate. -/
 theorem RPWithOracle_subset_NPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     RPWithOracle A enc ⊆ NPWithOracle A enc := fun _ ⟨p, V, hV, h⟩ =>
-  ⟨p, V, hV, h.isVerifier⟩
+  mem_NPWithOracle.2 ⟨p, V, hV, h.isVerifier⟩
 
 open Classical in
 /-- The problems decided with one-sided error by a single polynomial-time oracle algorithm

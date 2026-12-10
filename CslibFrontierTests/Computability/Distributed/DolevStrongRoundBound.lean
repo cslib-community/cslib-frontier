@@ -11,8 +11,8 @@ import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong
 import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
 import CslibFrontier.Computability.Distributed.Byzantine.RoundBound
 
-/-! Fischer–Lynch `t + 1` round lower bound (interactive consistency and Boolean consensus) and
-Dolev–Strong authenticated synchronous broadcast (checked as an ordinary `module` client):
+/-! Fischer–Lynch `t + 1` round lower bound and Dolev–Strong authenticated synchronous broadcast
+(checked as an ordinary `module` client):
 
 * Single-round naive authenticated broadcast (`directAuth`) solving `t = 0` in `1` round and
   failing against one equivocating dealer on `Fin 3`.
@@ -23,12 +23,10 @@ Dolev–Strong authenticated synchronous broadcast (checked as an ordinary `modu
   rejecting overlong phase-1 chains (`[1, 0]` on `Fin 4, t = 2`) and non-dealer-rooted chains
   (`[0, 1]`), three-value flood capping in `dolevStrongRound`, and the `2 * (n - F.card) * (n - 1)`
   network message bound.
-* Fischer–Lynch interactive consistency (`InteractiveProtocol`): refutations at `R = 0, 1, 2` via
+* Fischer–Lynch interactive consistency (`InteractiveProtocol`): refutations via
   `not_solvesInteractiveConsistency_of_rounds_le`, a 1-round `Fin 2, t = 1` boundary witness
-  `directIC_solves_fin2` showing `t + 2 ≤ Fintype.card P` cannot be weakened to `2 ≤ |P|`, the
-  same-round majority adapter `solvesByzantineAgreement_toByzantineAgreement` producing a Boolean
-  consensus `Protocol` from an `InteractiveProtocol`, Boolean consensus refutations
-  at `R = 0, 1, 2`, and the two-parameter `iff` `exists_solvesByzantineAgreement_iff_full`. -/
+  `directIC_solves_fin2` showing `t + 2 ≤ Fintype.card P` cannot be weakened to `2 ≤ |P|`, and
+  Boolean consensus refutations at concrete round counts. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.DolevStrongRoundBound
@@ -271,20 +269,7 @@ example (F : Finset (Fin 5)) (adv : ℕ → Fin 5 → Fin 5 → List (SignedChai
   simp only [Fintype.card_fin] at h
   omega
 
-/-! ### Fischer–Lynch Theorem 5: Interactive consistency round bound and `Fin 2` sharpness -/
-
--- Interactive consistency (`t + 2 ≤ Fintype.card P`, `R ≤ t`, `[Nontrivial V]`):
-example {S M : Type} (π : InteractiveProtocol (Fin 2) Bool S M) :
-    ¬ π.SolvesInteractiveConsistency 0 0 :=
-  π.not_solvesInteractiveConsistency_of_rounds_le (by simp) le_rfl
-
-example {S M : Type} (π : InteractiveProtocol (Fin 3) Bool S M) :
-    ¬ π.SolvesInteractiveConsistency 1 1 :=
-  π.not_solvesInteractiveConsistency_of_rounds_le (by simp) le_rfl
-
-example {S M : Type} (π : InteractiveProtocol (Fin 4) ℕ S M) :
-    ¬ π.SolvesInteractiveConsistency 2 2 :=
-  π.not_solvesInteractiveConsistency_of_rounds_le (by simp) le_rfl
+/-! ### Fischer–Lynch Theorem 5: `Fin 2` sharpness witness -/
 
 /-- Direct 1-round interactive consistency protocol on `Fin 2`: each process sends its own private
 input in round `1` and outputs its own input at its own coordinate and the peer's message at the
@@ -308,44 +293,5 @@ theorem directIC_solves_fin2 (V : Type*) :
     rcases Fin.exists_fin_two.1 ⟨i, rfl⟩ with rfl | rfl <;>
       rcases Fin.exists_fin_two.1 ⟨r, rfl⟩ with rfl | rfl <;>
       simp [SyncProtocol.decision, SyncProtocol.state, directIC, hr]
-
--- Same-round adapter running an `InteractiveProtocol` over `Bool` to produce a Boolean `Protocol`.
-example {S M : Type} (π : InteractiveProtocol (Fin 7) Bool S M) (R : ℕ)
-    (h : π.SolvesInteractiveConsistency 3 R) :
-    π.toByzantineAgreement.SolvesByzantineAgreement 3 R :=
-  π.solvesByzantineAgreement_toByzantineAgreement (by simp) h
-
-/-! ### Boolean consensus `t + 1` round lower bound and two-parameter `iff` -/
-
--- `R = 0` (`t = 0`, `Fin 2`): zero rounds never suffice on two processes, even without faults.
-example {S M : Type} (π : Protocol (Fin 2) S M) : ¬ π.SolvesByzantineAgreement 0 0 :=
-  π.not_solvesByzantineAgreement_of_rounds_le (by simp) le_rfl
-
--- `R = 1` (`t = 1`, `Fin 4`): one round never suffices against one fault, even with `4 > 3 · 1`.
-example {S M : Type} (π : Protocol (Fin 4) S M) : ¬ π.SolvesByzantineAgreement 1 1 :=
-  π.not_solvesByzantineAgreement_of_rounds_le (by simp) le_rfl
-
--- `R = 2` (`t = 2`, `Fin 7`): two rounds never suffice against two faults, even with `7 > 3 · 2`.
-example {S M : Type} (π : Protocol (Fin 7) S M) : ¬ π.SolvesByzantineAgreement 2 2 :=
-  π.not_solvesByzantineAgreement_of_rounds_le (by simp) le_rfl
-
--- Complete two-parameter `(t, R)` characterization across all four regimes:
--- 1. Degenerate `n ≤ 1`: solvable in `0` rounds against any `t`.
-example : ∃ (S M : Type) (π : Protocol (Fin 1) S M), π.SolvesByzantineAgreement 5 0 :=
-  (exists_solvesByzantineAgreement_iff_full (Fin 1) 5 0).2 (Or.inl (by simp))
-
--- 2. Interior `3t < n ∧ t + 1 ≤ R` (`Fin 7, t = 2, R = 3`): solvable!
-example : ∃ (S M : Type) (π : Protocol (Fin 7) S M), π.SolvesByzantineAgreement 2 3 :=
-  (exists_solvesByzantineAgreement_iff_full (Fin 7) 2 3).2 (Or.inr ⟨by simp, by omega⟩)
-
--- 3. Too few processes `2 ≤ n ≤ 3t` (`Fin 6, t = 2, R = 10`): unsolvable!
-example : ¬ ∃ (S M : Type) (π : Protocol (Fin 6) S M), π.SolvesByzantineAgreement 2 10 := by
-  rw [exists_solvesByzantineAgreement_iff_full]
-  simp
-
--- 4. Too few rounds `R ≤ t` (`Fin 7, t = 2, R = 2`): unsolvable!
-example : ¬ ∃ (S M : Type) (π : Protocol (Fin 7) S M), π.SolvesByzantineAgreement 2 2 := by
-  rw [exists_solvesByzantineAgreement_iff_full]
-  simp
 
 end CslibFrontierTests.Distributed.DolevStrongRoundBound

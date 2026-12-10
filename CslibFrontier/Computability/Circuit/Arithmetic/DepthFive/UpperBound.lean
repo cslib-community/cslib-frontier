@@ -39,7 +39,8 @@ coefficient of the middle sums. The circuit has `r * n ^ (t + 1)` lower product 
 ## Main results
 
 * `Cslib.Circuits.DepthFive.exists_circuit_imm_of_le_mul`: the circuit for any block length.
-* `Cslib.Circuits.DepthFive.exists_circuit_size_le_rpow`: size at most `n ^ (√n + 4)`.
+* `Cslib.Circuits.DepthFive.exists_circuit_size_le_rpow`: inner-layer gate count (`Circuit.size`)
+  at most `n ^ (√n + 4)`.
 
 ## References
 
@@ -146,8 +147,10 @@ private theorem count_le {n : ℕ} (hn : 2 ≤ n) :
     _ = n ^ (s + 4) := by ring
 
 /-- **Homogeneous depth-five upper bound for `IMM`.** Over every commutative semiring and for
-every `n ≥ 2`, some syntactically homogeneous `ΣΠΣΠΣ` circuit computing `IMM_{n,n}` has size at
-most `n ^ (√n + 4)`. -/
+every `n ≥ 2`, some syntactically homogeneous `ΣΠΣΠΣ` circuit computing `IMM_{n,n}` has
+`d.size ≤ n ^ (√n + 4)`, where `Circuit.size` (`c.lower + c.middle + c.upper`) counts only the
+three inner layers (lower product, middle sum, and upper product gates), excluding variable
+leaves, bottom sum gates, and the output gate. -/
 theorem exists_circuit_size_le_rpow (K : Type*) [CommSemiring K] {n : ℕ} [NeZero n]
     (hn : 2 ≤ n) :
     ∃ d : Circuit K (Fin n × Fin n × Fin n),

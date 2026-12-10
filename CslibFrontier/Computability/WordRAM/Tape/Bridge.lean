@@ -49,8 +49,8 @@ This module connects `Cslib.WordRAM.Tape` to the repository's two single-memory 
   `Cslib.WordRAM.Tape.compileFlat`: fixed-stride flat word-RAM translation into `flatSig`.
 * `Cslib.WordRAM.Tape.singleResizableSig`, `Cslib.WordRAM.Tape.ofRData`,
   `Cslib.WordRAM.Tape.toRData`, `Cslib.WordRAM.Tape.liftResizableOp`,
-  `Cslib.WordRAM.Tape.liftRCode`, `Cslib.WordRAM.Resizable.RCode.IsRandFree`: single-tape resizable
-  signature, state conversions, program translation, and syntactic `rand`-freedom predicate.
+  `Cslib.WordRAM.Tape.liftRCode`: single-tape resizable signature, state conversions, and program
+  translation.
 
 ## Main results
 
@@ -497,31 +497,6 @@ theorem executes_iff_demonicHalts {w v b outVal : ℕ} {p : WordRAM.Program B r}
   | .rand dst src => .rand dst src
   | .grow dst => .grow dst () rfl
   | .shrink => .op (.shrink () rfl)
-
-end Tape
-
-namespace Resizable
-
-/-- Whether a structured `RCode` contains no `rand` instruction. -/
-@[expose] def RCode.IsRandFree : RCode B r → Prop
-  | .rand _ _ => False
-  | .seq c₁ c₂ | .branch _ c₁ c₂ => c₁.IsRandFree ∧ c₂.IsRandFree
-  | .loop _ body | .loopUntil _ body => body.IsRandFree
-  | .skip | .op _ | .grow _ | .shrink => True
-
-/-- Decidability of `RCode.IsRandFree`. -/
-instance (c : RCode B r) : Decidable c.IsRandFree :=
-  go c
-where
-  go : (x : RCode B r) → Decidable x.IsRandFree
-    | .rand _ _ => isFalse id
-    | .seq c₁ c₂ | .branch _ c₁ c₂ => @instDecidableAnd _ _ (go c₁) (go c₂)
-    | .loop _ body | .loopUntil _ body => go body
-    | .skip | .op _ | .grow _ | .shrink => isTrue trivial
-
-end Resizable
-
-namespace Tape
 
 /-- Translating a structured resizable program preserves its compiled instruction count. -/
 @[simp]

@@ -174,7 +174,8 @@ theorem propositionQ_iff_SAT_translate {O : Set (List Bool)} (hO : O ∈ P encBi
     (encCNF (φ' y) = undelimit y ∧ R.IsWitness (φ' y) (dropDelimited y) →
       SAT.verifier (φ' y, w) = true)
   have hT : T ∈ TFNPWithOracle O encBits := by
-    refine ⟨⟨⟨Polynomial.X, fun y w h => by simpa [h.1] using Encoding.length_undelimit_le y⟩,
+    refine ⟨mem_FNPWithOracle.2
+        ⟨⟨Polynomial.X, fun y w h => by simpa [h.1] using Encoding.length_undelimit_le y⟩,
       fun yw => decide (yw.2.length = (undelimit yw.1).length) &&
         (!(decide (encCNF (φ' yw.1) = undelimit yw.1) &&
           decide ((dropDelimited yw.1).length = R.certLength.eval (encCNF (φ' yw.1)).length) &&

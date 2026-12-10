@@ -29,10 +29,10 @@ import CslibFrontier.Tactic.SuppCases
 # The Hash-and-Sign Paradigm from Collision-Resistant Hashing
 
 This module formalizes the single-public-key **hash-and-sign** paradigm ([KatzLindell2020],
-Section 13.3, Construction 13.3 and Theorem 13.4, pp. 467–468), which upgrades a fixed-length
-`SignatureScheme` signing `n`-bit digests at security parameter `n` to an unrestricted
-`WordSignatureScheme` signing arbitrary bit strings `msg : List Bool` using a collision-resistant
-hash family `H`.
+Section 13.3, Construction 13.3 and Theorem 13.4, pp. 467–468; locator not verified), which
+upgrades a fixed-length `SignatureScheme` signing `n`-bit digests at security parameter `n` to an
+unrestricted `WordSignatureScheme` signing arbitrary bit strings `msg : List Bool` using a
+collision-resistant hash family `H`.
 
 At security parameter `n`:
 * `HashAndSign.keyGen S n` runs `(pk₀, sk₀) ← S.keyGen n`, samples a single hash key
@@ -50,9 +50,9 @@ public key so that signatures carry no hash-key overhead (`sign` returns a raw `
 Following `CollisionResistant` and `HashFamily`, hash keys and digests both have length `n` with
 uniform key sampling, specializing Construction 13.3 to digest length `ℓ(n) = n` and uniform `Gen`.
 
-For the security reduction ([KatzLindell2020], Theorem 13.4, p. 468), any execution of an
-`EUFCMA` forger producing a fresh valid forgery `(m*, σ*)` against `HashAndSign.scheme` splits
-pointwise into two cases:
+For the security reduction ([KatzLindell2020], Theorem 13.4, p. 468; locator not verified), any
+execution of an `EUFCMA` forger producing a fresh valid forgery `(m*, σ*)` against
+`HashAndSign.scheme` splits pointwise into two cases:
 1. If some queried message `m ∈ queried` satisfies `H s m = H s m*`, then `m ≠ m*` (since
    `m* ∉ queried`), so `HashAndSign.collisionFinder` extracts a hash collision `(m*, m)` under the
    challenge key `s`.
@@ -75,7 +75,7 @@ collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide un
 
 * `Cslib.Crypto.HashAndSign.keyGen`, `Cslib.Crypto.HashAndSign.sign`,
   `Cslib.Crypto.HashAndSign.verify`, `Cslib.Crypto.HashAndSign.scheme`: Construction 13.3 of
-  [KatzLindell2020] packaged as a `WordSignatureScheme`.
+  [KatzLindell2020] (locator not verified) packaged as a `WordSignatureScheme`.
 * `Cslib.Crypto.HashAndSign.collisionFinder`: collision-finding reduction from an `EUFCMA` forger.
 * `Cslib.Crypto.HashAndSign.baseForger`: underlying fixed-length signature reduction from an
   `EUFCMA` forger.
@@ -84,7 +84,8 @@ collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide un
 
 * `Cslib.Crypto.HashAndSign.succProbability_eufCmaGame_le`: forging against `HashAndSign.scheme`
   succeeds at most as often as forging against `S` plus finding a collision in `H`.
-* `Cslib.Crypto.SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign`: Theorem 13.4 of [KatzLindell2020].
+* `Cslib.Crypto.SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign`: Theorem 13.4 of [KatzLindell2020]
+  (locator not verified).
 * `Cslib.Crypto.SignatureScheme.EUFCMA.wordEUFCMA_of_hashFamily`: specialization to a bundled
   `HashFamily`.
 * `Cslib.Crypto.SignatureScheme.EUFCMA.wordEUFCMA_merkleDamgard`: specialization to a
@@ -97,7 +98,7 @@ collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide un
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 13.3 (Construction 13.3 and Theorem 13.4, pp. 467–468).
+  Section 13.3 (Construction 13.3 and Theorem 13.4, pp. 467–468; locator not verified).
 -/
 
 @[expose] public section
@@ -111,13 +112,13 @@ namespace HashAndSign
 
 variable (S : SignatureScheme) (H : List Bool → List Bool → List Bool)
 
-/-! ### Construction 13.3: Single-Key Hash-and-Sign Scheme -/
+/-! ### Construction 13.3 (locator not verified): Single-Key Hash-and-Sign Scheme -/
 
 /-- Total polynomial-time decoder for a paired key `encProd encBits encBits (key₀, s)`. -/
 def keyDecoder : Decoder (encProd encBits encBits) :=
   Decoder.bits.pair Decoder.bits
 
-/-- Key generation for Construction 13.3 ([KatzLindell2020], p. 468): sample
+/-- Key generation for Construction 13.3 ([KatzLindell2020], p. 468; locator not verified): sample
 `(pk₀, sk₀) ← S.keyGen n` and a single `n`-bit hash key `s ← {0, 1}^n`, returning `⟨pk₀, s⟩` and
 `⟨sk₀, s⟩`. -/
 noncomputable def keyGen (n : ℕ) : ProbComp (List Bool × List Bool) := do
@@ -125,14 +126,14 @@ noncomputable def keyGen (n : ℕ) : ProbComp (List Bool × List Bool) := do
   let s ← BitString.sampleList n
   return (encProd encBits encBits (keys.1, s), encProd encBits encBits (keys.2, s))
 
-/-- Signing for Construction 13.3 ([KatzLindell2020], p. 468): decode `(sk₀, s)` from `sk` and sign
-the digest `H s msg` under `sk₀`. -/
+/-- Signing for Construction 13.3 ([KatzLindell2020], p. 468; locator not verified): decode
+`(sk₀, s)` from `sk` and sign the digest `H s msg` under `sk₀`. -/
 def sign (sk msg : List Bool) : ProbComp (List Bool) :=
   let (sk₀, s) := keyDecoder.decode sk
   S.sign sk₀ (H s msg)
 
-/-- Verification for Construction 13.3 ([KatzLindell2020], p. 468): decode `(pk₀, s)` from `pk` and
-verify `sig` on the digest `H s msg` under `pk₀`. -/
+/-- Verification for Construction 13.3 ([KatzLindell2020], p. 468; locator not verified): decode
+`(pk₀, s)` from `pk` and verify `sig` on the digest `H s msg` under `pk₀`. -/
 def verify (pk msg sig : List Bool) : Bool :=
   let (pk₀, s) := keyDecoder.decode pk
   S.verify pk₀ (H s msg) sig
@@ -157,9 +158,9 @@ theorem mem_support_keyGen {n : ℕ} {keys : List Bool × List Bool}
   supp_cases hkeys [keyGen, BitString.eval_sampleList] with ⟨keys₀, hkeys₀, s, hs, rfl⟩
   exact ⟨keys₀, hkeys₀, s, BitString.length_of_mem_support_uniformList hs, rfl⟩
 
-/-- Correctness of Construction 13.3: for any length-preserving hash family (`|H s msg| = |s|`),
-every signature produced by `HashAndSign.sign` under a honestly generated key pair verifies for any
-arbitrary-length message `msg : List Bool`. -/
+/-- Correctness of Construction 13.3 ([KatzLindell2020]; locator not verified): for any
+length-preserving hash family (`|H s msg| = |s|`), every signature produced by `HashAndSign.sign`
+under a honestly generated key pair verifies for any arbitrary-length message `msg : List Bool`. -/
 theorem verify_sign (hlen : ∀ s msg, (H s msg).length = s.length) (n : ℕ)
     (pk sk : List Bool) (hkeys : (pk, sk) ∈ (ProbComp.eval (keyGen S n)).support)
     (msg sig : List Bool) (hsig : sig ∈ (ProbComp.eval (sign S H sk msg)).support) :
@@ -192,9 +193,9 @@ theorem computableInPolyTime_verify
   have := S.verify_polyTime
   realize_ppt [verify]
 
-/-- **Construction 13.3** ([KatzLindell2020], Section 13.3, p. 468): the single-public-key
-hash-and-sign `WordSignatureScheme` built from a fixed-length `SignatureScheme` `S` and a
-length-preserving hash family `H`. -/
+/-- **Construction 13.3** ([KatzLindell2020], Section 13.3, p. 468; locator not verified): the
+single-public-key hash-and-sign `WordSignatureScheme` built from a fixed-length `SignatureScheme`
+`S` and a length-preserving hash family `H`. -/
 noncomputable def scheme
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -207,7 +208,7 @@ noncomputable def scheme
   sign_ppt := isPPTOn_sign S H hH
   verify_polyTime := computableInPolyTime_verify S H hH
 
-/-! ### Theorem 13.4: Reductions to Collision Finding and Fixed-Length Forgery -/
+/-! ### Theorem 13.4 (locator not verified): Reductions to Collision Finding and Forgery -/
 
 /-- Extract a colliding message pair `(m*, m)` from the output `((m*, σ*), queried)` of a
 signing-oracle execution by selecting the first queried message `m ∈ queried` with
@@ -243,10 +244,10 @@ theorem isCollision_collisionOf_of_isSome {n : ℕ} {s mStar sig : List Bool}
   simp only [collisionOf, hm, Option.getD_some]
   exact isCollision_eq_true_iff.mpr ⟨rfl, rfl, hne, hcoll.symm⟩
 
-/-- **Collision-finding reduction** ([KatzLindell2020], Theorem 13.4, Case 1): given challenge
-parameter `n` and hash key `s`, generate `(pk₀, sk₀) ← S.keyGen n`, simulate the `HashAndSign`
-signing oracle directly using `sk₀` and `s`, and extract a colliding message pair via
-`collisionOf`. -/
+/-- **Collision-finding reduction** ([KatzLindell2020], Theorem 13.4, Case 1; locator not
+verified): given challenge parameter `n` and hash key `s`, generate `(pk₀, sk₀) ← S.keyGen n`,
+simulate the `HashAndSign` signing oracle directly using `sk₀` and `s`, and extract a colliding
+message pair via `collisionOf`. -/
 noncomputable def collisionFinder
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -280,10 +281,10 @@ def hashSigningHandler (s : List Bool) (bound : ℕ)
   let sig ← List.take bound <$> ProbOracleComp.query ((), H s request.2)
   return (sig, ())
 
-/-- **Underlying signature reduction** ([KatzLindell2020], Theorem 13.4, Case 2): given `n` and
-base public key `pk₀`, sample a uniform `n`-bit hash key `s`, run `adversary n ⟨pk₀, s⟩` by
-forwarding hashed signing queries `H s msg` through `hashSigningHandler`, and output the hashed
-forgery `(H s m*, σ*)`. -/
+/-- **Underlying signature reduction** ([KatzLindell2020], Theorem 13.4, Case 2; locator not
+verified): given `n` and base public key `pk₀`, sample a uniform `n`-bit hash key `s`, run
+`adversary n ⟨pk₀, s⟩` by forwarding hashed signing queries `H s msg` through `hashSigningHandler`,
+and output the hashed forgery `(H s m*, σ*)`. -/
 noncomputable def baseForger (bound : ℕ → ℕ) (adversary : Forger) : Forger := fun n pk₀ => do
   let s ← ProbOracleComp.sample (BitString.sampleList n)
   let ((mStar, sig), _) ← (OracleComp.interpret
@@ -416,11 +417,11 @@ theorem eval_run_hashSigningHandler
   rw [← hsim, PMF.map_comp]
   rfl
 
-/-- **Pointwise reduction inequality for Theorem 13.4** ([KatzLindell2020], p. 468): whenever
-`bound n` upper-bounds the bit-length of valid `S`-signatures at parameter `n`, the `EUFCMA`
-forging probability of `adversary` against `HashAndSign.scheme S H hH hlen` is at most the sum of
-the `EUFCMA` forging probability of `baseForger H bound adversary` against `S` and the collision-
-finding probability of `collisionFinder S H hH hlen adversary` against `H`. -/
+/-- **Pointwise reduction inequality for Theorem 13.4** ([KatzLindell2020], p. 468; locator not
+verified): whenever `bound n` upper-bounds the bit-length of valid `S`-signatures at parameter `n`,
+the `EUFCMA` forging probability of `adversary` against `HashAndSign.scheme S H hH hlen` is at most
+the sum of the `EUFCMA` forging probability of `baseForger H bound adversary` against `S` and the
+collision-finding probability of `collisionFinder S H hH hlen adversary` against `H`. -/
 theorem succProbability_eufCmaGame_le
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -533,9 +534,9 @@ theorem succProbability_eufCmaGame_fixedCollisionForger
     simp [hne, hver]
   simp [Game.succProbability, heval]
 
-/-- **Key-independent collisions break Construction 13.3**: if two distinct messages `m₀ ≠ m₁`
-collide under every hash key `s`, then `(scheme S H hH hlen)` is not `EUFCMA` secure for any
-underlying `SignatureScheme` `S`. -/
+/-- **Key-independent collisions break Construction 13.3** ([KatzLindell2020]; locator not
+verified): if two distinct messages `m₀ ≠ m₁` collide under every hash key `s`, then
+`(scheme S H hH hlen)` is not `EUFCMA` secure for any underlying `SignatureScheme` `S`. -/
 theorem not_eufCMA_scheme_of_collision
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -553,12 +554,13 @@ end HashAndSign
 
 open HashAndSign
 
-/-! ### Main EUF-CMA Theorems ([KatzLindell2020], Theorem 13.4) -/
+/-! ### Main EUF-CMA Theorems ([KatzLindell2020], Theorem 13.4; locator not verified) -/
 
-/-- **Theorem 13.4** ([KatzLindell2020], Section 13.3, p. 468): if `S` is an `EUFCMA`-secure
-fixed-length `SignatureScheme` and `H` is a polynomial-time length-preserving collision-resistant
-hash family, then the single-public-key hash-and-sign scheme `HashAndSign.scheme S H hH hlen` is an
-`EUFCMA`-secure `WordSignatureScheme` on arbitrary-length bit strings. -/
+/-- **Theorem 13.4** ([KatzLindell2020], Section 13.3, p. 468; locator not verified): if `S` is an
+`EUFCMA`-secure fixed-length `SignatureScheme` and `H` is a polynomial-time length-preserving
+collision-resistant hash family, then the single-public-key hash-and-sign scheme
+`HashAndSign.scheme S H hH hlen` is an `EUFCMA`-secure `WordSignatureScheme` on arbitrary-length
+bit strings. -/
 theorem SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign
     {S : SignatureScheme} (hS : S.EUFCMA) {H : List Bool → List Bool → List Bool}
     (hcr : CollisionResistant H)
@@ -576,18 +578,18 @@ theorem SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign
   negligible using succProbability_eufCmaGame_le S H hH hlen hbound_le adversary
 
 /-- **Theorem 13.4** specialized to a bundled `HashFamily` ([KatzLindell2020], Section 13.3,
-p. 468). -/
+p. 468; locator not verified). -/
 theorem SignatureScheme.EUFCMA.wordEUFCMA_of_hashFamily
     {S : SignatureScheme} (hS : S.EUFCMA) {H : List Bool → List Bool → List Bool}
     (hH : HashFamily H) :
     (scheme S H hH.polyTime hH.length_eq).EUFCMA :=
   hS.wordEUFCMA_hashAndSign hH.collisionResistant hH.polyTime hH.length_eq
 
-/-- **Merkle–Damgård + Hash-and-Sign** ([KatzLindell2020], Sections 6.2 and 13.3): an
-`EUFCMA`-secure fixed-length `SignatureScheme` together with a collision-resistant `2 n → n`
-`CompressionFamily` yields an `EUFCMA`-secure `WordSignatureScheme` on arbitrary-length messages via
-`merkleDamgard` and `HashAndSign.scheme`. `merkleDamgard` puts one message bit in each block; it is
-not textbook length-strengthened Merkle–Damgård. -/
+/-- **Merkle–Damgård + Hash-and-Sign** ([KatzLindell2020], Sections 6.2 and 13.3; locator not
+verified): an `EUFCMA`-secure fixed-length `SignatureScheme` together with a collision-resistant
+`2 n → n` `CompressionFamily` yields an `EUFCMA`-secure `WordSignatureScheme` on arbitrary-length
+messages via `merkleDamgard` and `HashAndSign.scheme`. `merkleDamgard` puts one message bit in each
+block; it is not textbook length-strengthened Merkle–Damgård. -/
 theorem SignatureScheme.EUFCMA.wordEUFCMA_merkleDamgard
     {S : SignatureScheme} (hS : S.EUFCMA) {h : List Bool → List Bool → List Bool}
     (hh : CompressionFamily h) :

@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.Table
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -230,12 +231,7 @@ private theorem length_encBareissState_le_of_inv {T : IntTable} {c : ℕ} {st : 
     have h1 := size_stageEntryBound_le T.numRows T.numCols B
     have h2 : (min T.numRows T.numCols + 1).size ≤ T.numRows + 1 :=
       (Nat.size_le_self _).trans (Nat.add_le_add_right (Nat.min_le_left _ _) 1)
-    have h3 : (B + 1).size ≤ B.size + 1 := by
-      refine Nat.size_le.mpr ?_
-      have hlt : B < 2 ^ B.size := Nat.lt_size_self B
-      have hpow : 1 ≤ 2 ^ B.size := Nat.one_le_two_pow
-      rw [Nat.pow_succ]
-      omega
+    have h3 : (B + 1).size ≤ B.size + 1 := by nat_log
     have h4 : min T.numRows T.numCols + 1 ≤ T.numRows + 1 :=
       Nat.add_le_add_right (Nat.min_le_left _ _) 1
     calc S.size
@@ -352,18 +348,12 @@ theorem rowDenomProd_computableInPolyTime :
       rw [encList_append, List.length_append, encList_cons, encList_nil,
         List.append_nil, length_delimit]
     rw [hlen]
-    have hpow : 2 ^ ((encList encRat consumed).length + (encRat value).length) ≤
-        2 ^ ((encList encRat consumed).length + (2 * (encRat value).length + 1)) :=
-      Nat.pow_le_pow_right (by omega) (by omega)
-    exact (Nat.mul_le_mul hinv hval).trans (by rw [← Nat.pow_add]; exact hpow)
+    nat_log
   · have hpre_len : (encList encRat consumed).length ≤ (encList encRat row).length := by
       obtain ⟨rest, rfl⟩ := hpre
       simp only [encList_append, List.length_append, Nat.le_add_right]
-    have hlt : state < 2 ^ ((encList encRat row).length + 1) :=
-      (hinv.trans (Nat.pow_le_pow_right (by omega) hpre_len)).trans_lt
-        (Nat.pow_lt_pow_right (by omega) (Nat.lt_succ_self _))
-    have hsize : state.size ≤ (encList encRat row).length + 1 := Nat.size_le.mpr hlt
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using hsize
+    rw [encNat_apply, Nat.size_eq_bits_len]
+    nat_log
 
 @[local fun_prop]
 private theorem rowDenomProd_poly {α : Type} {encIn : α ↪ List Bool} {r : α → List ℚ}

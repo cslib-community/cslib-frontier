@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Program
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Properties
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Frame
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Header
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Properties
+import CslibFrontier.Computability.WordRAM.CodeSize
+import CslibFrontier.Computability.WordRAM.FlatEndpoint
 
 /-!
 # Fixed banks and native code properties of the assembled solver
@@ -47,11 +47,16 @@ theorem parameters_preserves (j : Fin 640) (hj : j.val < 144 ∨ 160 ≤ j.val) 
 
 /-- The assembled program cannot inspect physical width. -/
 theorem program_not_readsWidth : ¬program.ReadsWidth := by
-  have hp : ¬parameters.ReadsWidth := by decide +kernel
+  have hp : ¬parameters.ReadsWidth := by
+    rw [parameters, Code.readsWidth_rename]
+    exact Code.not_readsWidth_of_program DyadicParameters.program_fixed.2
+  have hc : ¬CountPrime.program.ReadsWidth :=
+    (not_or.1 (Code.not_readsWidth_of_program CountPrime.program_fixed.2)).2
   have hs : ¬selectPrime.ReadsWidth := by
-    simpa only [selectPrime, Code.readsWidth_rename] using
-      PrimeSelection.not_readsWidth (show ¬CountPrime.program.ReadsWidth by decide +kernel)
-  have hb : ¬(ThreeSum.Host.Slow.program.rename slowBank).ReadsWidth := by decide +kernel
+    simpa only [selectPrime, Code.readsWidth_rename] using PrimeSelection.not_readsWidth hc
+  have hb : ¬(ThreeSum.Host.Slow.program.rename slowBank).ReadsWidth := by
+    rw [Code.readsWidth_rename]
+    exact ThreeSum.Host.Slow.callee.not_readsWidth
   simpa only [program, fast, solve, slow, save, selectArguments, slowArguments, restore,
     Code.ReadsWidth, CallableFixedPrime.program_not_readsWidth, hp, hs, hb,
     Op.ReadsWidth, false_or, or_false, Op.bin] using (show ¬False by decide)
@@ -63,23 +68,33 @@ theorem program_fixed : (program.program Reg.result).length ≤ 434000 ∧
   have hp := DyadicParameters.program_fixed.1
   have hs := CountPrime.program_fixed.1
   have hc := CallableFixedPrime.program_fixed.1
-  simp only [Code.program, List.length_append, Code.length_assemble,
-    List.length_singleton] at hp hs hc ⊢
-  have hle : CountPrime.program.size ≤ CountPrime.entryProgram.size :=
-    show _ ≤ CountPrime.input.size + CountPrime.program.size by omega
+  rw [Code.length_program] at hp hs hc ⊢
+  have hle : CountPrime.program.size ≤ CountPrime.entryProgram.size := by
+    rw [show CountPrime.entryProgram = .seq CountPrime.input CountPrime.program from rfl,
+      Code.size_seq]
+    exact Nat.le_add_left _ _
   have hslow : ThreeSum.Host.Slow.program.size ≤ 128 := by decide +kernel
   have htotal : program.size = save.size +
       (parameters.size + ((slow.size + fast.size + 2) + restore.size)) := by
-    dsimp only [program, Code.size, Program.Code.size]
-  have hfast : fast.size = 8 + (selectPrime.size + (1 + CallableFixedPrime.program.size)) := by
-    dsimp only [fast, solve, selectArguments, Code.size, Program.Code.size]
-  have hsmall : slow.size = 6 + (ThreeSum.Host.Slow.program.size + 1) := by
-    change 6 + ((ThreeSum.Host.Slow.program.rename slowBank).size + 1) = _
-    rw [Code.size_rename]
+    rw [show program = .seq save (.seq parameters
+      (.seq (.branch (.lt CallableFixedPrime.Reg.prime (parameterBank DyadicParameters.Reg.fast))
+        fast slow) restore)) from rfl,
+      Code.size_seq, Code.size_seq, Code.size_seq, Code.size_branch]
+  have hfast : fast.size =
+      selectArguments.size + (selectPrime.size + (1 + CallableFixedPrime.program.size)) := by
+    rw [show fast = .seq selectArguments (.seq selectPrime solve) from rfl,
+      show solve = .seq (.op (.copy CallableFixedPrime.Reg.prime
+        (selectorBank PrimeSelection.Reg.best))) CallableFixedPrime.program from rfl,
+      Code.size_seq, Code.size_seq, Code.size_seq, Code.size_op]
+  have hsmall : slow.size = slowArguments.size + (ThreeSum.Host.Slow.program.size + 1) := by
+    rw [show slow = .seq slowArguments (.seq (ThreeSum.Host.Slow.program.rename slowBank)
+      (.op (.copy CallableFixedPrime.Reg.found Reg.result))) from rfl,
+      Code.size_seq, Code.size_seq, Code.size_rename, Code.size_op]
   have hselect : selectPrime.size = CountPrime.program.size + 50 := by
     simpa only [selectPrime, Code.size_rename] using PrimeSelection.program_size CountPrime.program
   have hparam : parameters.size = DyadicParameters.program.size := Code.size_rename _ _
   rw [htotal, hfast, hsmall, hparam, hselect, show save.size = 8 from rfl,
+    show selectArguments.size = 8 from rfl, show slowArguments.size = 6 from rfl,
     show restore.size = 7 from rfl]
   omega
 
