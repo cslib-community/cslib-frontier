@@ -477,15 +477,16 @@ private theorem computableInPolyTime_commitQuery {α : Type} {enc : α ↪ List 
 /-- Certify a straight-line program of the simulator step by step. -/
 local macro "low_steps" : tactic => `(tactic|
   repeat' first
-    | (refine low_pure ?_; fun_prop)
-    | (refine low_sample_bind (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
+    | (with_reducible refine low_pure ?_; fun_prop)
+    | (with_reducible refine low_cond ?_ ?_ ?_; fun_prop)
+    | (with_reducible refine low_ite ?_ ?_ ?_; fun_prop)
+    | (with_reducible refine low_sample_bind (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_
        fun_prop; fun_prop)
-    | (refine low_query_then ?_ ?_ ?_; fun_prop; fun_prop)
-    | (refine low_query_then ?_ (computableInPolyTime_commitQuery ?_) ?_; fun_prop; fun_prop)
-    | (refine low_query_bind ?_ ?_ fun r => ?_; fun_prop; fun_prop
-       rcases r with (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;> dsimp only)
-    | (refine low_cond ?_ ?_ ?_; fun_prop)
-    | (refine low_ite ?_ ?_ ?_; fun_prop))
+    | (with_reducible refine low_query_then ?_ ?_ ?_; fun_prop; fun_prop)
+    | (with_reducible refine low_query_then ?_ (computableInPolyTime_commitQuery ?_) ?_
+       fun_prop; fun_prop)
+    | (with_reducible refine low_query_bind ?_ ?_ fun r => ?_; fun_prop; fun_prop
+       rcases r with (_ | _ | (_ | _)) | (_ | _ | (_ | _)) <;> dsimp only))
 
 /-- One activation on forced shapes is a certified straight-line program. -/
 private abbrev LowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq : QShape)

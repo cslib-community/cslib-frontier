@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Potential
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationLocality
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.First
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
