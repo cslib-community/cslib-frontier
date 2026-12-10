@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage
 import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets
 import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin
 import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart
-import CslibFrontier.Foundations.Combinatorics.FiniteField.MultiplicityKakeyaMerger
 import CslibFrontier.Foundations.Combinatorics.GaussianMatchingCover
 import CslibFrontier.Foundations.Data.Code.Krawtchouk
 import CslibFrontier.Foundations.Data.Code.MRRW
@@ -259,30 +258,6 @@ register_result "shephard-stanley-zonotope-ehrhart-reciprocity-pick" where
     |(t * Z(V)°) ∩ Z^d| = (-1)^(rank V) L_Z(-t) for all t >= 1, unimodular specialization, and \
     2D Pick's theorem for full-rank integer zonogons and arbitrary nondegenerate lattice \
     triangles."
-
-register_result "dkss-lagrange-curve-merger-and-extractors" where
-  title := "DKSS Lagrange curve-tube incidence, somewhere-source merger, and extractor composition"
-  topic := "pseudorandomness and derandomization"
-  sources := [
-    { paper := DvirKoppartySarafSudan2013, theorem := unverified, locator := unverified },
-    { paper := HILL1999, theorem := unverified, locator := unverified },
-    { paper := Vadhan2012, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.Combinatorics.FiniteField.curveTubeIncidenceBound_of_le,
-    Cslib.Combinatorics.FiniteField.isSource_curveMerger,
-    Cslib.Combinatorics.FiniteField.dist_curveMergerTwoUniversal_le
-  ]
-  corollaries := [
-    Cslib.Combinatorics.FiniteField.toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor,
-    Cslib.Combinatorics.FiniteField.exists_seedMajority_eq_of_curveMergerExtractor
-  ]
-  review := .recorded
-  scope := "Over a finite field F using the multiplicity method from \
-    Kakeya.MultiplicityMethod, proves heavy-tube incidence bounds for degree-(Lambda - 1) \
-    Lagrange curves, deduces an exact-min-entropy somewhere-k-source curve merger into \
-    PMF.IsSource (with zero log2(1 - eps) loss), composes with strong extractors and \
-    two-universal hashing, and bounds weak-source seed-majority simulation error."
 
 register_result "strong-extractor-read-once-width-lower-bound" where
   title := "Read-once branching-program width lower bound for strong extractors"
