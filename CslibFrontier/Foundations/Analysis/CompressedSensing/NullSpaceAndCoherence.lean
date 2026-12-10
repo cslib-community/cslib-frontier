@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Basic.ENNReal.Inv
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
@@ -57,10 +58,11 @@ compressed sensing on `Fin N → ℝ`:
 * `Cslib.CompressedSensing.HasNullSpaceProperty`, `Cslib.CompressedSensing.HasL1RobustNSP`,
   `Cslib.CompressedSensing.HasRobustNSP`, `Cslib.CompressedSensing.HasRIP`: exact/robust
   null-space properties and the Restricted Isometry Property.
-* `Cslib.CompressedSensing.mutualCoherence`, `Cslib.CompressedSensing.OMPState`,
-  `Cslib.CompressedSensing.ompStep`, `Cslib.CompressedSensing.ompRun`,
-  `Cslib.CompressedSensing.simplexSensingMatrix`: mutual coherence, OMP specification, and the
-  regular-simplex equiangular tight frame.
+* `Cslib.CompressedSensing.HasNonzeroCols`, `Cslib.CompressedSensing.mutualCoherence`,
+  `Cslib.CompressedSensing.OMPState`, `Cslib.CompressedSensing.ompStep`,
+  `Cslib.CompressedSensing.ompRun`, `Cslib.CompressedSensing.simplexSensingMatrix`: nonzero-column
+  predicate, `ℝ≥0∞`-valued mutual coherence, OMP specification, and the regular-simplex equiangular
+  tight frame.
 
 ## Main results
 
@@ -101,7 +103,7 @@ public section
 namespace Cslib.CompressedSensing
 
 open Finset
-open scoped BigOperators
+open scoped BigOperators ENNReal
 
 /-! ### 1. Finite-dimensional norms, sparsity, best `s`-term error, and shell inequalities -/
 
@@ -1000,19 +1002,32 @@ theorem HasRobustNSP.noisy_recovery_l2 {m N s : ℕ} {A : Matrix (Fin m) (Fin N)
 @[expose] def HasUnitCols {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) : Prop :=
   ∀ j : Fin N, ∑ i : Fin m, A i j ^ 2 = 1
 
+/-- Predicate that every column of `A` has positive Euclidean norm (no zero columns). -/
+@[expose] def HasNonzeroCols {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) : Prop :=
+  ∀ j : Fin N, 0 < ∑ i : Fin m, A i j ^ 2
+
+/-- Every unit-column matrix has nonzero columns. -/
+theorem HasUnitCols.hasNonzeroCols {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
+    (hunit : HasUnitCols A) : HasNonzeroCols A :=
+  fun j => by rw [hunit j]; exact zero_lt_one
+
 /-- Inner product `⟨a_j, a_k⟩ = ∑ i, A i j * A i k` of columns `j` and `k`. -/
 @[expose] noncomputable def colInner {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
     (j k : Fin N) : ℝ :=
   ∑ i : Fin m, A i j * A i k
 
-/-- Normalized **mutual coherence** `μ(A)` (`0` when `N ≤ 1`) ([DonohoElad2003],
-[FoucartRauhut2013]). -/
-@[expose] noncomputable def mutualCoherence {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) : ℝ :=
-  if h : (Finset.univ : Finset (Fin N)).offDiag.Nonempty then
-    (Finset.univ : Finset (Fin N)).offDiag.sup' h fun p =>
-      |colInner A p.1 p.2| /
-        (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2))
-  else 0
+open scoped Classical in
+/-- Normalized **mutual coherence** `μ(A) ∈ ℝ≥0∞` ([DonohoElad2003], [FoucartRauhut2013]).
+When every column of `A` is nonzero (`HasNonzeroCols A`), returns
+`sup_{j ≠ k} |⟨a_j, a_k⟩| / (‖a_j‖₂ ‖a_k‖₂) ∈ [0, 1]` (with value `0` when `N ≤ 1`);
+when `A` has any zero column, returns `⊤` rather than collapsing `0 / 0` to `0`. -/
+@[expose] noncomputable def mutualCoherence {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) : ℝ≥0∞ :=
+  if HasNonzeroCols A then
+    (Finset.univ : Finset (Fin N)).offDiag.sup fun p =>
+      ENNReal.ofReal
+        (|colInner A p.1 p.2| /
+          (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2)))
+  else ⊤
 
 /-- The diagonal column inner product `colInner A j j` equals the sum of squared entries in
 column `j`. -/
@@ -1028,44 +1043,68 @@ private lemma colInner_comm {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j k : 
 `mutualCoherence A`. -/
 theorem abs_colInner_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) {j k : Fin N} (hjk : j ≠ k) :
-    |colInner A j k| ≤ mutualCoherence A := by
+    ENNReal.ofReal |colInner A j k| ≤ mutualCoherence A := by
+  classical
   have hmem : (j, k) ∈ (Finset.univ : Finset (Fin N)).offDiag :=
     Finset.mem_offDiag.mpr ⟨Finset.mem_univ j, Finset.mem_univ k, hjk⟩
-  have hne : (Finset.univ : Finset (Fin N)).offDiag.Nonempty := ⟨(j, k), hmem⟩
-  simp only [mutualCoherence, hne, ↓reduceDIte]
-  have hle := Finset.le_sup' (fun p : Fin N × Fin N =>
-    |colInner A p.1 p.2| /
-      (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2))) hmem
+  simp only [mutualCoherence, hunit.hasNonzeroCols, ↓reduceIte]
+  have hle := Finset.le_sup (f := fun p : Fin N × Fin N =>
+    ENNReal.ofReal (|colInner A p.1 p.2| /
+      (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2)))) hmem
   have hj : colInner A j j = 1 := by rw [colInner_self_eq_sum_sq, hunit j]
   have hk : colInner A k k = 1 := by rw [colInner_self_eq_sum_sq, hunit k]
   simpa only [hj, hk, Real.sqrt_one, mul_one, div_one] using hle
 
-/-- Mutual coherence is always nonnegative. -/
-theorem mutualCoherence_nonneg {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) :
-    0 ≤ mutualCoherence A := by
+/-- Mutual coherence is at most `1` if and only if every column of `A` is nonzero. -/
+theorem mutualCoherence_le_one_iff {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) :
+    mutualCoherence A ≤ 1 ↔ HasNonzeroCols A := by
+  classical
   unfold mutualCoherence
-  split_ifs with h
-  · obtain ⟨p, hp⟩ := h
-    have hnn : 0 ≤ |colInner A p.1 p.2| /
-        (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2)) :=
-      div_nonneg (abs_nonneg _) (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
-    exact hnn.trans (Finset.le_sup' (f := fun q : Fin N × Fin N =>
-      |colInner A q.1 q.2| /
-        (Real.sqrt (colInner A q.1 q.1) * Real.sqrt (colInner A q.2 q.2))) hp)
-  · exact le_rfl
+  split_ifs with hcols
+  · refine ⟨fun _ => hcols, fun _ => Finset.sup_le fun p _ => ?_⟩
+    rw [← ENNReal.ofReal_one]
+    refine ENNReal.ofReal_le_ofReal ?_
+    have hden : 0 < Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2) :=
+      mul_pos (Real.sqrt_pos.mpr (by rw [colInner_self_eq_sum_sq]; exact hcols p.1))
+        (Real.sqrt_pos.mpr (by rw [colInner_self_eq_sum_sq]; exact hcols p.2))
+    rw [div_le_one hden, colInner_self_eq_sum_sq, colInner_self_eq_sum_sq]
+    exact abs_sum_mul_le_sqrt Finset.univ (fun i => A i p.1) (fun i => A i p.2)
+  · exact ⟨fun h => absurd (le_antisymm h le_top) ENNReal.one_ne_top.symm,
+      fun h => absurd h hcols⟩
 
-/-- Mutual coherence is always at most `1`. -/
-theorem mutualCoherence_le_one {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) :
-    mutualCoherence A ≤ 1 := by
-  unfold mutualCoherence
-  split_ifs with h
-  · refine Finset.sup'_le h _ fun p _ => ?_
-    have hcs : |colInner A p.1 p.2| ≤
-        Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2) := by
-      rw [colInner_self_eq_sum_sq, colInner_self_eq_sum_sq]
-      exact abs_sum_mul_le_sqrt Finset.univ (fun i => A i p.1) (fun i => A i p.2)
-    exact div_le_one_of_le₀ hcs (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
-  · exact zero_le_one
+/-- Mutual coherence equals `⊤` if and only if `A` has a zero column. -/
+theorem mutualCoherence_eq_top_iff {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) :
+    mutualCoherence A = ⊤ ↔ ¬ HasNonzeroCols A := by
+  classical
+  refine ⟨fun htop hcols => ?_, fun hnot => by simp only [mutualCoherence, hnot, ↓reduceIte]⟩
+  have hle : mutualCoherence A ≤ 1 := (mutualCoherence_le_one_iff A).mpr hcols
+  rw [htop] at hle
+  exact ENNReal.one_ne_top (le_antisymm hle le_top).symm
+
+private lemma mutualCoherence_ne_top_of_unit {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
+    (hunit : HasUnitCols A) : mutualCoherence A ≠ ⊤ :=
+  (mutualCoherence_eq_top_iff A).not.mpr (not_not.mpr hunit.hasNonzeroCols)
+
+private lemma abs_colInner_le_toReal_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
+    (hunit : HasUnitCols A) {j k : Fin N} (hjk : j ≠ k) :
+    |colInner A j k| ≤ (mutualCoherence A).toReal :=
+  (ENNReal.ofReal_le_iff_le_toReal (mutualCoherence_ne_top_of_unit hunit)).mp
+    (abs_colInner_le_mutualCoherence hunit hjk)
+
+private lemma two_mul_toReal_mutualCoherence_lt {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
+    (hunit : HasUnitCols A)
+    (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A) :
+    2 * (s : ℝ) * (mutualCoherence A).toReal < 1 + (mutualCoherence A).toReal := by
+  have hne : mutualCoherence A ≠ ⊤ := mutualCoherence_ne_top_of_unit hunit
+  have h1 : ENNReal.ofReal (2 * (s : ℝ) * (mutualCoherence A).toReal) =
+      2 * (s : ℝ≥0∞) * mutualCoherence A := by
+    rw [ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by norm_num),
+      ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast, ENNReal.ofReal_toReal hne]
+  have h2 : ENNReal.ofReal (1 + (mutualCoherence A).toReal) = 1 + mutualCoherence A := by
+    rw [ENNReal.ofReal_add zero_le_one ENNReal.toReal_nonneg, ENNReal.ofReal_one,
+      ENNReal.ofReal_toReal hne]
+  rw [← h1, ← h2] at hμ
+  exact (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mp hμ
 
 private lemma l2NormSq_mulVec_eq_sum_colInner {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
     (x : Fin N → ℝ) :
@@ -1123,31 +1162,32 @@ private lemma sum_erase_add_sq_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → 
 for every `s ≥ 1`. -/
 theorem hasRIP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) (hs : 1 ≤ s) :
-    HasRIP A s (((s : ℝ) - 1) * mutualCoherence A) := by
-  have hμ : 0 ≤ mutualCoherence A := mutualCoherence_nonneg A
+    HasRIP A s (((s : ℝ) - 1) * (mutualCoherence A).toReal) := by
+  set μ := (mutualCoherence A).toReal
+  have hμ : 0 ≤ μ := ENNReal.toReal_nonneg
   have hs1 : (0 : ℝ) ≤ (s : ℝ) - 1 := by cast_linarith
   refine ⟨mul_nonneg hs1 hμ, fun x ⟨S, hS, h0⟩ => ?_⟩
   obtain ⟨hSnorm, hexp⟩ := l2NormSq_mulVec_sub_self_eq_offDiag hunit h0
   have hoff : |l2NormSq (A.mulVec x) - l2NormSq x| ≤
-      ((s : ℝ) - 1) * mutualCoherence A * l2NormSq x := by
+      ((s : ℝ) - 1) * μ * l2NormSq x := by
     rw [hexp]
     by_cases hSne : S.Nonempty
     · have h1 : |∑ j ∈ S, ∑ k ∈ S.erase j, colInner A j k * (x j * x k)| ≤
-          ∑ j ∈ S, ∑ k ∈ S.erase j, mutualCoherence A * ((x j ^ 2 + x k ^ 2) / 2) := by
+          ∑ j ∈ S, ∑ k ∈ S.erase j, μ * ((x j ^ 2 + x k ^ 2) / 2) := by
         refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
         refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k hk => ?_)
         rw [abs_mul, abs_mul]
-        have hcol := abs_colInner_le_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm
+        have hcol := abs_colInner_le_toReal_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm
         have ham : |x j| * |x k| ≤ (x j ^ 2 + x k ^ 2) / 2 := by
           nlinarith [sq_nonneg (|x j| - |x k|), sq_abs (x j), sq_abs (x k)]
         calc |colInner A j k| * (|x j| * |x k|)
-            ≤ mutualCoherence A * (|x j| * |x k|) :=
+            ≤ μ * (|x j| * |x k|) :=
               mul_le_mul_of_nonneg_right hcol (mul_nonneg (abs_nonneg _) (abs_nonneg _))
-          _ ≤ mutualCoherence A * ((x j ^ 2 + x k ^ 2) / 2) := mul_le_mul_of_nonneg_left ham hμ
-      have h2 : ∑ j ∈ S, ∑ k ∈ S.erase j, mutualCoherence A * ((x j ^ 2 + x k ^ 2) / 2) =
-          ((S.card : ℝ) - 1) * mutualCoherence A * l2NormSq x := by
-        have hfact : ∑ j ∈ S, ∑ k ∈ S.erase j, mutualCoherence A * ((x j ^ 2 + x k ^ 2) / 2) =
-            (mutualCoherence A / 2) * ∑ j ∈ S, ∑ k ∈ S.erase j, (x j ^ 2 + x k ^ 2) := by
+          _ ≤ μ * ((x j ^ 2 + x k ^ 2) / 2) := mul_le_mul_of_nonneg_left ham hμ
+      have h2 : ∑ j ∈ S, ∑ k ∈ S.erase j, μ * ((x j ^ 2 + x k ^ 2) / 2) =
+          ((S.card : ℝ) - 1) * μ * l2NormSq x := by
+        have hfact : ∑ j ∈ S, ∑ k ∈ S.erase j, μ * ((x j ^ 2 + x k ^ 2) / 2) =
+            (μ / 2) * ∑ j ∈ S, ∑ k ∈ S.erase j, (x j ^ 2 + x k ^ 2) := by
           sum_ring
         rw [hfact, sum_erase_add_sq_eq S x hSnorm]; ring
       have hcard_le : (S.card : ℝ) - 1 ≤ (s : ℝ) - 1 := by cast_linarith
@@ -1167,8 +1207,9 @@ private lemma colInner_mulVec {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : 
 
 private lemma abs_entry_le_of_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) (v : Fin N → ℝ) (j : Fin N) :
-    (1 + mutualCoherence A) * |v j| ≤ l2Norm (A.mulVec v) + mutualCoherence A * l1Norm v := by
-  set μ := mutualCoherence A
+    (1 + (mutualCoherence A).toReal) * |v j| ≤
+      l2Norm (A.mulVec v) + (mutualCoherence A).toReal * l1Norm v := by
+  set μ := (mutualCoherence A).toReal
   have hid : v j = (∑ i : Fin m, A i j * A.mulVec v i) -
       ∑ k ∈ Finset.univ.erase j, colInner A j k * v k := by
     have h := colInner_mulVec A j v
@@ -1186,7 +1227,8 @@ private lemma abs_entry_le_of_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (F
       refine Finset.sum_le_sum fun k hk => ?_
       rw [abs_mul]
       exact mul_le_mul_of_nonneg_right
-        (abs_colInner_le_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm) (abs_nonneg _)
+        (abs_colInner_le_toReal_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm)
+        (abs_nonneg _)
     rw [← Finset.mul_sum] at hle
     have herase : |v j| + ∑ k ∈ Finset.univ.erase j, |v k| = l1Norm v :=
       Finset.add_sum_erase Finset.univ (fun k => |v k|) (Finset.mem_univ j)
@@ -1200,12 +1242,16 @@ private lemma abs_entry_le_of_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (F
 /-- **Donoho–Elad / Gribonval–Nielsen coherence-to-robust-NSP theorem** ([DonohoElad2003],
 [GribonvalNielsen2003], [FoucartRauhut2013]). -/
 theorem hasL1RobustNSP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
-    (hunit : HasUnitCols A) (hμ : 2 * (s : ℝ) * mutualCoherence A < 1 + mutualCoherence A) :
+    (hunit : HasUnitCols A)
+    (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A) :
     HasL1RobustNSP A s
-      ((s : ℝ) * mutualCoherence A / (1 + mutualCoherence A - (s : ℝ) * mutualCoherence A))
-      ((s : ℝ) / (1 + mutualCoherence A - (s : ℝ) * mutualCoherence A)) := by
-  set μ := mutualCoherence A
-  have hμ0 : 0 ≤ μ := mutualCoherence_nonneg A
+      ((s : ℝ) * (mutualCoherence A).toReal /
+        (1 + (mutualCoherence A).toReal - (s : ℝ) * (mutualCoherence A).toReal))
+      ((s : ℝ) /
+        (1 + (mutualCoherence A).toReal - (s : ℝ) * (mutualCoherence A).toReal)) := by
+  set μ := (mutualCoherence A).toReal
+  have hμR : 2 * (s : ℝ) * μ < 1 + μ := two_mul_toReal_mutualCoherence_lt hunit hμ
+  have hμ0 : 0 ≤ μ := ENNReal.toReal_nonneg
   have hs0 : (0 : ℝ) ≤ s := Nat.cast_nonneg s
   have hD : 0 < 1 + μ - (s : ℝ) * μ := by nlinarith
   refine ⟨div_nonneg (mul_nonneg hs0 hμ0) hD.le, (div_lt_one hD).mpr (by linarith),
@@ -1238,7 +1284,8 @@ theorem hasL1RobustNSP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin
 /-- Unique exact Basis Pursuit recovery of all `s`-sparse vectors under `2 s μ(A) < 1 + μ(A)`
 ([DonohoElad2003], [GribonvalNielsen2003]). -/
 theorem basisPursuit_unique_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
-    (hunit : HasUnitCols A) (hμ : 2 * (s : ℝ) * mutualCoherence A < 1 + mutualCoherence A)
+    (hunit : HasUnitCols A)
+    (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A)
     {x xHat : Fin N → ℝ} (hx : IsSparse s x) (hsol : IsBasisPursuitSol A (A.mulVec x) xHat) :
     xHat = x :=
   ((hasNullSpaceProperty_iff_basisPursuit_unique A).mp
@@ -1374,13 +1421,14 @@ noncomputable def ompRun {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
 private lemma omp_corr_bounds {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ} (hunit : HasUnitCols A)
     {T : Finset (Fin N)} {u : Fin N → ℝ} (hu_supp : ∀ j, j ∉ T → u j = 0)
     {jMax : Fin N} (hjMaxT : jMax ∈ T) (hjMax : ∀ j ∈ T, |u j| ≤ |u jMax|) :
-    (1 - ((T.card : ℝ) - 1) * mutualCoherence A) * |u jMax| ≤
+    (1 - ((T.card : ℝ) - 1) * (mutualCoherence A).toReal) * |u jMax| ≤
         |∑ i : Fin m, A i jMax * A.mulVec u i| ∧
       ∀ j : Fin N, j ∉ T →
-        |∑ i : Fin m, A i j * A.mulVec u i| ≤ (T.card : ℝ) * mutualCoherence A * |u jMax| := by
-  set μ := mutualCoherence A
+        |∑ i : Fin m, A i j * A.mulVec u i| ≤
+          (T.card : ℝ) * (mutualCoherence A).toReal * |u jMax| := by
+  set μ := (mutualCoherence A).toReal
   set M := |u jMax|
-  have hμ0 : 0 ≤ μ := mutualCoherence_nonneg A
+  have hμ0 : 0 ≤ μ := ENNReal.toReal_nonneg
   have hcorr_eq : ∀ j : Fin N,
       ∑ i : Fin m, A i j * A.mulVec u i = ∑ k ∈ T, colInner A j k * u k := fun j => by
     rw [colInner_mulVec, ← Finset.sum_subset (Finset.subset_univ T)]
@@ -1393,7 +1441,8 @@ private lemma omp_corr_bounds {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ} (huni
       calc ∑ k ∈ T.erase jMax, |colInner A jMax k * u k|
           ≤ ∑ _k ∈ T.erase jMax, μ * M := Finset.sum_le_sum fun k hk => by
             rw [abs_mul]
-            exact mul_le_mul (abs_colInner_le_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm)
+            exact mul_le_mul
+              (abs_colInner_le_toReal_mutualCoherence hunit (Finset.mem_erase.mp hk).1.symm)
               (hjMax k (Finset.mem_of_mem_erase hk)) (abs_nonneg _) hμ0
         _ = ((T.erase jMax).card : ℝ) * (μ * M) := by simp only [Finset.sum_const, nsmul_eq_mul]
         _ = ((T.card : ℝ) - 1) * μ * M := by
@@ -1409,13 +1458,13 @@ private lemma omp_corr_bounds {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ} (huni
     calc ∑ k ∈ T, |colInner A j k * u k|
         ≤ ∑ _k ∈ T, μ * M := Finset.sum_le_sum fun k hk => by
           rw [abs_mul]
-          exact mul_le_mul (abs_colInner_le_mutualCoherence hunit (fun h => hj (h ▸ hk)))
+          exact mul_le_mul (abs_colInner_le_toReal_mutualCoherence hunit (fun h => hj (h ▸ hk)))
             (hjMax k hk) (abs_nonneg _) hμ0
       _ = (T.card : ℝ) * μ * M := by simp only [Finset.sum_const, nsmul_eq_mul]; ring
 
 private lemma omp_step_selects_new_in_support {m N s : ℕ} (hN : 0 < N)
     {A : Matrix (Fin m) (Fin N) ℝ} (hunit : HasUnitCols A)
-    (hμ : 2 * (s : ℝ) * mutualCoherence A < 1 + mutualCoherence A)
+    (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A)
     {x : Fin N → ℝ} {T : Finset (Fin N)} (hTcard : T.card ≤ s) (hT0 : ∀ j, j ∉ T → x j = 0)
     {st : OMPState N} (hsub : st.support ⊆ T) (hsupp : ∀ j, j ∉ st.support → st.estimate j = 0)
     (hnorm : ∀ j ∈ st.support, ∑ i : Fin m, A i j * (A.mulVec x i - A.mulVec st.estimate i) = 0)
@@ -1444,16 +1493,20 @@ private lemma omp_step_selects_new_in_support {m N s : ℕ} (hN : 0 < N)
     exact hr (by rw [← hAu, hu0, Matrix.mulVec_zero])
   obtain ⟨hlow, hhigh⟩ := omp_corr_bounds hunit hu_supp hjMaxT hjMax
   rw [hAu] at hlow hhigh
-  have hTμ : (T.card : ℝ) * mutualCoherence A < 1 - ((T.card : ℝ) - 1) * mutualCoherence A := by
-    have hμ0 := mutualCoherence_nonneg A
-    have h1 : (T.card : ℝ) * mutualCoherence A ≤ (s : ℝ) * mutualCoherence A :=
+  have hμR : 2 * (s : ℝ) * (mutualCoherence A).toReal < 1 + (mutualCoherence A).toReal :=
+    two_mul_toReal_mutualCoherence_lt hunit hμ
+  have hTμ : (T.card : ℝ) * (mutualCoherence A).toReal <
+      1 - ((T.card : ℝ) - 1) * (mutualCoherence A).toReal := by
+    have hμ0 : 0 ≤ (mutualCoherence A).toReal := ENNReal.toReal_nonneg
+    have h1 : (T.card : ℝ) * (mutualCoherence A).toReal ≤ (s : ℝ) * (mutualCoherence A).toReal :=
       mul_le_mul_of_nonneg_right (by exact_mod_cast hTcard) hμ0
     linarith
   set jStar := (exists_max_col_corr hN A r).choose
   have hjStar_max := (exists_max_col_corr hN A r).choose_spec
   have hjStar_pos : 0 < |∑ i : Fin m, A i jStar * r i| := by
-    have h1 : 0 < (1 - ((T.card : ℝ) - 1) * mutualCoherence A) * |u jMax| :=
-      mul_pos (by nlinarith [Nat.cast_nonneg (α := ℝ) T.card, mutualCoherence_nonneg A]) hMpos
+    have h1 : 0 < (1 - ((T.card : ℝ) - 1) * (mutualCoherence A).toReal) * |u jMax| :=
+      mul_pos (by nlinarith [Nat.cast_nonneg (α := ℝ) T.card,
+        (ENNReal.toReal_nonneg : 0 ≤ (mutualCoherence A).toReal)]) hMpos
     linarith [hjStar_max jMax]
   refine ⟨by by_contra hnot; nlinarith [hhigh jStar hnot, hjStar_max jMax], fun hmem => ?_⟩
   have hpos' : 0 < |∑ i : Fin m, A i jStar * (y i - A.mulVec st.estimate i)| := by
@@ -1481,7 +1534,8 @@ private lemma mulVec_eq_of_normalEq_on_support {m N : ℕ} (A : Matrix (Fin m) (
 
 /-- **Tropp (2004) exact OMP recovery theorem** under `2 * s * μ(A) < 1 + μ(A)` ([Tropp2004]). -/
 theorem ompRun_exact_recovery {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
-    (hunit : HasUnitCols A) (hμ : 2 * (s : ℝ) * mutualCoherence A < 1 + mutualCoherence A)
+    (hunit : HasUnitCols A)
+    (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A)
     {x : Fin N → ℝ} (hx : IsSparse s x) :
     ompRun A (A.mulVec x) s = x := by
   rcases Nat.eq_zero_or_pos N with rfl | hN
@@ -1705,28 +1759,37 @@ private lemma colInner_simplexSensingMatrix {s : ℕ} (hs : 1 ≤ s) (j₁ j₂ 
   split_ifs <;> (push_cast; field_simp [hs_pos.ne', h2s1_pos.ne'])
 
 private lemma mutualCoherence_simplexSensingMatrix {s : ℕ} (hs : 1 ≤ s) :
-    mutualCoherence (simplexSensingMatrix s) = 1 / (2 * (s : ℝ) - 1) := by
+    mutualCoherence (simplexSensingMatrix s) = (1 : ℝ≥0∞) / ((2 * s - 1 : ℕ) : ℝ≥0∞) := by
+  classical
   set A := simplexSensingMatrix s
   have h2s1_pos : (0 : ℝ) < 2 * (s : ℝ) - 1 := by cast_linarith
+  have hunit : HasUnitCols A := fun j => by
+    rw [← colInner_self_eq_sum_sq, colInner_simplexSensingMatrix hs, ite_eq_left rfl]
   have hne : (Finset.univ : Finset (Fin (2 * s))).offDiag.Nonempty :=
     ⟨(⟨0, by omega⟩, ⟨1, by omega⟩), Finset.mem_offDiag.mpr
       ⟨Finset.mem_univ _, Finset.mem_univ _, by intro h; cases h⟩⟩
+  have hval_eq : ENNReal.ofReal (1 / (2 * (s : ℝ) - 1)) =
+      (1 : ℝ≥0∞) / ((2 * s - 1 : ℕ) : ℝ≥0∞) := by
+    have hnat : ((2 * s - 1 : ℕ) : ℝ) = 2 * (s : ℝ) - 1 := by
+      rw [Nat.cast_sub (by omega : 1 ≤ 2 * s), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+    rw [← hnat, ENNReal.ofReal_div_of_pos (by rw [hnat]; exact h2s1_pos), ENNReal.ofReal_one,
+      ENNReal.ofReal_natCast]
   have hoff_val : ∀ p : Fin (2 * s) × Fin (2 * s), p.1 ≠ p.2 →
-      |colInner A p.1 p.2| /
-        (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2)) =
-        1 / (2 * (s : ℝ) - 1) := fun p hne_p => by
+      ENNReal.ofReal (|colInner A p.1 p.2| /
+        (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2))) =
+        (1 : ℝ≥0∞) / ((2 * s - 1 : ℕ) : ℝ≥0∞) := fun p hne_p => by
     rw [colInner_simplexSensingMatrix hs p.1 p.2, ite_eq_right hne_p,
       colInner_simplexSensingMatrix hs p.1 p.1, ite_eq_left rfl,
       colInner_simplexSensingMatrix hs p.2 p.2, ite_eq_left rfl,
       Real.sqrt_one, mul_one, div_one, abs_neg,
-      abs_of_pos (div_pos zero_lt_one h2s1_pos)]
-  simp only [mutualCoherence, hne, ↓reduceDIte]
-  refine le_antisymm (Finset.sup'_le hne _ fun p hp =>
+      abs_of_pos (div_pos zero_lt_one h2s1_pos), hval_eq]
+  simp only [mutualCoherence, hunit.hasNonzeroCols, ↓reduceIte]
+  refine le_antisymm (Finset.sup_le fun p hp =>
       (hoff_val p (Finset.mem_offDiag.mp hp).2.2).le) ?_
   obtain ⟨p, hp⟩ := hne
-  have hle := Finset.le_sup' (f := fun q : Fin (2 * s) × Fin (2 * s) =>
-    |colInner A q.1 q.2| /
-      (Real.sqrt (colInner A q.1 q.1) * Real.sqrt (colInner A q.2 q.2))) hp
+  have hle := Finset.le_sup (f := fun q : Fin (2 * s) × Fin (2 * s) =>
+    ENNReal.ofReal (|colInner A q.1 q.2| /
+      (Real.sqrt (colInner A q.1 q.1) * Real.sqrt (colInner A q.2 q.2)))) hp
   rwa [hoff_val p (Finset.mem_offDiag.mp hp).2.2] at hle
 
 private lemma l2NormSq_mulVec_simplexSensingMatrix {s : ℕ} (hs : 1 ≤ s) (v : Fin (2 * s) → ℝ) :
@@ -1874,8 +1937,8 @@ private lemma simplexSensingMatrix_bp_min {s : ℕ} (hs : 1 ≤ s)
 theorem simplexSensingMatrix_sharp_failure {s : ℕ} (hs : 1 ≤ s) :
     let A := simplexSensingMatrix s
     HasUnitCols A ∧
-      mutualCoherence A = 1 / (2 * (s : ℝ) - 1) ∧
-      2 * (s : ℝ) = 1 + (mutualCoherence A)⁻¹ ∧
+      mutualCoherence A = (1 : ℝ≥0∞) / ((2 * s - 1 : ℕ) : ℝ≥0∞) ∧
+      2 * (s : ℝ≥0∞) = 1 + (mutualCoherence A)⁻¹ ∧
       ¬ HasNullSpaceProperty A s ∧
       ∃ x z : Fin (2 * s) → ℝ,
         IsSparse s x ∧ IsSparse s z ∧ x ≠ z ∧
@@ -1891,8 +1954,12 @@ theorem simplexSensingMatrix_sharp_failure {s : ℕ} (hs : 1 ≤ s) :
   have hunit : HasUnitCols A := fun j => by
     rw [← colInner_self_eq_sum_sq, colInner_simplexSensingMatrix hs, ite_eq_left rfl]
   have hμ_eq := mutualCoherence_simplexSensingMatrix hs
-  have hthresh : 2 * (s : ℝ) = 1 + (mutualCoherence A)⁻¹ := by
-    rw [hμ_eq, one_div, inv_inv]; ring
+  have hthresh : 2 * (s : ℝ≥0∞) = 1 + (mutualCoherence A)⁻¹ := by
+    rw [hμ_eq, one_div, inv_inv]
+    have hnat : 2 * s = 1 + (2 * s - 1) := by omega
+    have hcast : ((2 * s : ℕ) : ℝ≥0∞) = ((1 + (2 * s - 1) : ℕ) : ℝ≥0∞) :=
+      congrArg Nat.cast hnat
+    simpa only [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one] using hcast
   let T : Finset (Fin (2 * s)) := Finset.univ.filter fun j => j.val < s
   have hTcard : T.card = s := by
     have hbij : T = (Finset.univ : Finset (Fin s)).map
