@@ -5760,7 +5760,7 @@ See [TreeNash.lean](../CslibFrontier/GameTheory/Graphical/TreeNash.lean) and its
 
 Theorem 7.6 (p. 168) states that the exact algorithm returns a Nash equilibrium and tables representing all Nash equilibria in exponential time.
 The binary-action Lean construction proves the exact finite representation of downstream tables by closed rectangles and of the root table by closed intervals, with at most `8 ^ n` entries per table.
-It characterizes all equilibria by table membership with local best-response witnesses.
+It characterizes the root interval table as the exact set of root equilibrium probabilities, each downstream rectangular table as the exact set of upstream subtree-equilibrium edge pairs, and bidirectional edge-table membership as exact extension to a global mixed Nash equilibrium.
 Its noncomputable upstream selection satisfies exact Nash, with rational coordinates for rational payoffs.
 See [ExactTreeNash.lean](../CslibFrontier/GameTheory/Graphical/ExactTreeNash.lean) and its [witnesses](../CslibFrontierTests/GameTheory/ExactTreeNash.lean).
 Executable finite realizations for the two-pass Nash results and the machine running-time claims of Theorems 7.5 and 7.6 remain open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).

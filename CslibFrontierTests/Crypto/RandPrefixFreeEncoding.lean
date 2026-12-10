@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 import CslibFrontier.Crypto.Computational.CMAC
+import CslibFrontier.Crypto.Computational.CMAC.Cascade
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Last
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import Mathlib.Probability.ProbabilityMassFunction.Basic
@@ -26,9 +28,25 @@ set_option linter.privateModule false
 
 namespace Cslib.Tests.RandPrefixFreeEncoding
 
-open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal
 
+/-- The cascade key and reply width can be one bit smaller than the input block width.
+The real game still samples two masks of the input block width. -/
+example {F : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOver (fun n => n + 1) id F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (randomizedPrecompositionRealGame
+        (fun i => BitString.sampleList ((i + 1) + (i + 1)))
+        (boundedBitWordValid (fun i => i + 1) (fun _ => 2)) (fun i => cmacRpfWord (i + 1))
+        (cascadeFamily (fun i => i + 1) F) A n))
+      (fun A n => ProbComp.eval
+        (prfIdealGameOn (boundedBitWordValid (fun i => i + 1) (fun _ => 2)) id A n))
+      (IsOraclePPT (Operation := Unit) encBool) :=
+  PseudorandomFunctionOver.cascade_cmacRpfWord_indistinguishable hF
+    (ComputableInPolyTime.id'.unary_add' (ComputableInPolyTime.const 1))
+    (ComputableInPolyTime.const 2)
+    (negligible_inv_two_pow_comp_of_le fun n => Nat.le_succ n)
 /-! ### Concrete values -/
 
 /-- With masks `01` and `10`, a full block uses the first mask and an empty message uses the

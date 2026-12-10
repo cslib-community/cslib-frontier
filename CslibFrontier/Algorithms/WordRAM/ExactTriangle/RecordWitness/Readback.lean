@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QueryValues
 public import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationLocality
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readback
 
 /-!
