@@ -1065,6 +1065,7 @@ public import CslibFrontier.Crypto.Protocols.LogUp.Concrete
 public import CslibFrontier.Foundations.Data.Fin.Prod
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpNegSqTable
 public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower
 public import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Multiplication
@@ -6171,6 +6172,7 @@ public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Foundations.Data.Finset.CardCover
+public import CslibFrontier.Probability.Distinguishing.MeasuredDither
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Law
@@ -6333,6 +6335,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColor
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.BoundedDepth
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindow
 public import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+public import CslibFrontier.Probability.Divergence.FisherDitherCert
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Program
 public import CslibFrontier.MachineLearning.PACLearning.DoubleSample
@@ -7392,6 +7395,7 @@ public import CslibFrontier.Crypto.Computational.OkamotoUchiyama
 public import CslibFrontier.DataStructure.KServer.LowerBound
 public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible
+public import CslibFrontier.Probability.Distinguishing.CovarianceFloor
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedStage
 public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal
 public import CslibFrontier.GameTheory.ResourceAllocation.DivisibleVCG
@@ -10615,6 +10619,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorInitiali
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineNondeterministicExponentialTime
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Arithmetic
+public import CslibFrontier.Probability.Distinguishing.IndependentNoise
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
 public import CslibFrontier.Probability.Extractor.Trevisan
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.WordProblem
@@ -12011,6 +12016,7 @@ public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Basic
 public import CslibFrontier.Foundations.Logic.ChurchRosserLambdaCalculusSKICombinatorsAndTaitSTLC
 public import CslibFrontier.Computability.WordRAM.Tape.Call
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.RoleSums
+public import CslibFrontier.Probability.Distinguishing.MeasuredFloor
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingLower
@@ -14153,6 +14159,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Input
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition
 public import CslibFrontier.Languages.Probabilistic.QueryCount.DomPartial
 public import CslibFrontier.GameTheory.Mechanism.Domains
+public import CslibFrontier.Probability.Divergence.FisherBrown
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.RequestSharp
 public import CslibFrontier.Computability.Distributed.VectorClock.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
