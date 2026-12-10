@@ -13,7 +13,6 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Flip
 import Mathlib.Data.Pi.Interval
 import Mathlib.Order.Interval.Finset.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -422,15 +421,12 @@ theorem relDistMonotone_le_card_mul_violatedEdgeFraction (f : (ι → Bool) → 
     rw [relDistMonotone, violatedEdgeFraction, mul_div_assoc', mul_div_mul_left _ _ hn.ne']
     gcongr
 
-/-- **An `ε`-far function has at least an `ε / n` fraction of violated edges**
-[Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. For `n = 0` both sides are `0`. -/
-theorem div_card_le_violatedEdgeFraction {f : (ι → Bool) → Bool} {ε : ℝ}
+/-- **An `ε`-far function on a nonempty coordinate type `ι` has at least an `ε / n` fraction of
+violated edges** [Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. -/
+theorem div_card_le_violatedEdgeFraction [Nonempty ι] {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε : ε ≤ relDistMonotone f) : ε / Fintype.card ι ≤ violatedEdgeFraction f := by
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · rw [Fintype.card_eq_zero, Nat.cast_zero, div_zero]
-    exact violatedEdgeFraction_nonneg f
-  · have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
-    rw [div_le_iff₀ hn, mul_comm]
-    exact hε.trans (relDistMonotone_le_card_mul_violatedEdgeFraction f)
+  have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
+  rw [div_le_iff₀ hn, mul_comm]
+  exact hε.trans (relDistMonotone_le_card_mul_violatedEdgeFraction f)
 
 end Cslib.BitString
