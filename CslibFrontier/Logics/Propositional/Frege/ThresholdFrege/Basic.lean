@@ -14,7 +14,6 @@ public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 import CslibFrontier.Logics.Propositional.Frege.BoundedDepthPHP
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1324,7 +1323,9 @@ private theorem subSize_occ_step_le {n r t₀ : ℕ} (hr : r < n + 1) (ht₀ : t
   have := subSize_or_occRowFrom_le n r (Nat.le_of_lt hr) (t₀ + 1)
   have := subSize_or_occRowFrom_le n (r + 1) hr (t₀ + 1)
   have hsq : (n + 1) ^ 2 = n * n + 2 * n + 1 := by ring
-  nlinarith
+  have hmul : n * (n + 2) = n * n + 2 * n := by ring
+  have hnn : n ≤ n * n := Nat.le_mul_self n
+  omega
 
 /-- From hole clauses, derive `¬occ(r, j) ∨ ¬p_{r, j}` in depth `≤ 2` and size `O(r)`. -/
 private theorem derive_not_occ_of_pLit {n r : ℕ} (hr : r < n + 1) (j : Fin n)
@@ -1527,7 +1528,9 @@ private theorem subSize_atLeast_occRowFrom_le (n r : ℕ) (hr : r ≤ n + 1) (t 
   rw [subSize_atLeast_eq_or]
   have hsub := subSize_or_occRowFrom_le n r hr t
   have hsq : (n + 1) ^ 2 = n * n + 2 * n + 1 := by ring
-  nlinarith
+  have hmul : n * (n + 2) = n * n + 2 * n := by ring
+  have hnn : n ≤ n * n := Nat.le_mul_self n
+  omega
 
 private theorem derive_empty_atLeast_refl (n K : ℕ) (st : DepthProof (phpHypotheses n) 3) :
     ∃ st' : DepthProof (phpHypotheses n) 3,
@@ -1634,7 +1637,9 @@ private theorem derive_suffix_mono {n r : ℕ} (hr : r < n + 1)
     | zero =>
       intro _
       obtain ⟨s1, e1, h1⟩ := derive_empty_atLeast_refl n (n + 1) st
-      refine ⟨s1, e1.mono (by dsimp only [B]; nlinarith), fun t ht1 ht2 k hk => ?_⟩
+      refine ⟨s1, e1.mono ?_, fun t ht1 ht2 k hk => ?_⟩
+      · have hB : 6 ≤ 120 * B := by dsimp only [B]; omega
+        simpa only [Nat.zero_add, Nat.one_mul, Nat.mul_comm] using Nat.mul_le_mul_left (n + 1) hB
       have htn : t = n := by omega
       subst htn
       rw [occRowFrom_eq_nil, occRowFrom_eq_nil]
@@ -1872,6 +1877,14 @@ private theorem derive_shift_row {n r t₀ K : ℕ} (hr : r < n + 1) (ht₀ : t�
       · exact eFin.mem (hB k hlt)
       · rw [ha_eq, hb_eq]; exact hmFin
 
+private theorem subSize_or_single_atLeast_occRowFrom_le (n r : ℕ) (hr : r ≤ n + 1) (m : ℕ) :
+    (TCFormula.or [.atLeast m (occRowFrom n r hr 0)]).subSize ≤ 3 * (n + 1) ^ 2 + 10 := by
+  rw [subSize_or_cons, subSize_or_nil, subSize_atLeast_eq_or]
+  have := subSize_or_occRowFrom_le n r hr 0
+  have hsq : (n + 1) ^ 2 = n * n + 2 * n + 1 := by ring
+  have hmul : n * (n + 2) = n * n + 2 * n := by ring
+  omega
+
 /-- Inductive step `I(r) ⊢ I(r + 1)` for pigeon `r < n + 1`:
 builds the shifted table
 `H(r, t, k) := ¬Th_k(occRowFrom r t) ∨ Th_{k+1}(occRowFrom (r + 1) t) ∨ pigeonPrefix r t`
@@ -1905,7 +1918,11 @@ private theorem derive_level_step {n r : ℕ} (hr : r < n + 1)
     | zero =>
       intro _
       obtain ⟨s1, e1', h1'⟩ := derive_shift_base_row hr (n + 1) st3 List.mem_cons_self
-      refine ⟨s1, e1'.mono (by dsimp only [B]; nlinarith), fun t ht1 ht2 k hk => ?_⟩
+      refine ⟨s1, e1'.mono (by
+        have hsq : (n + 1) ^ 2 = n * n + 2 * n + 1 := by ring
+        simpa only [Nat.zero_add, Nat.one_mul] using
+          Nat.mul_le_mul_left (n + 1) (show n + 5 ≤ 240 * B by dsimp only [B]; omega)),
+        fun t ht1 ht2 k hk => ?_⟩
       rcases show t = n by omega with rfl
       rw [occRowFrom_eq_nil, occRowFrom_eq_nil]
       exact h1' k (Nat.lt_succ_of_le hk)
@@ -1935,13 +1952,13 @@ private theorem derive_level_step {n r : ℕ} (hr : r < n + 1)
   refine ⟨st5, (((e1.trans e2).trans e3).trans e4 |>.trans e5).mono ?_, hm5⟩
   have hsz_pig : pigCl.subSize ≤ n + 1 := subSize_or_pigeonPrefix_le n ⟨r, hr⟩ n
   have hsz_a := subSize_atLeast_occRowFrom_le n r (Nat.le_of_lt hr) 0 r
-  have hsz_b : (TCFormula.or [.atLeast (r + 1) (occRowFrom n (r + 1) hr 0)]).subSize ≤ B := by
-    rw [subSize_or_cons, subSize_or_nil, subSize_atLeast_eq_or]
-    have := subSize_or_occRowFrom_le n (r + 1) hr 0
-    have hsq : (n + 1) ^ 2 = n * n + 2 * n + 1 := by ring
-    dsimp only [B]; nlinarith
-  dsimp only [B] at hsz_a hsz_b ⊢
-  nlinarith
+  have hsz_b := subSize_or_single_atLeast_occRowFrom_le n (r + 1) hr (r + 1)
+  have hsq : (n + 1) ^ 2 = n * n + 2 * n + 1 := by ring
+  have hprod : (n + 1) * (n + 1) * (120 * B) + (n + 1) * (n + 1) * (240 * B) =
+      3 * (n + 1) * (n + 1) * (120 * B) := by ring
+  have h22 : n * (22 * n + 80) = 22 * (n * n) + 80 * n := by ring
+  dsimp only [B] at hsz_a hsz_b hprod ⊢
+  omega
 
 private theorem derive_atLeast_nil_neg_all (n K : ℕ) (st : DepthProof (phpHypotheses n) 3) :
     ∃ st' : DepthProof (phpHypotheses n) 3,
@@ -2045,7 +2062,9 @@ private theorem derive_top_contradiction (n : ℕ) (st : DepthProof (phpHypothes
     | zero =>
       intro _
       obtain ⟨s1, e1, h1⟩ := derive_atLeast_nil_neg_all n (n + 2) st
-      refine ⟨s1, e1.mono (by dsimp only [B]; nlinarith), fun k hk1 hk2 => ?_⟩
+      refine ⟨s1, e1.mono ?_, fun k hk1 hk2 => ?_⟩
+      · have hB : 2 ≤ 24 * B := by dsimp only [B]; omega
+        simpa only [Nat.zero_add, Nat.one_mul, Nat.mul_comm] using Nat.mul_le_mul_left (n + 2) hB
       simp only [Nat.sub_zero, occRowFrom_eq_nil]
       exact h1 k hk1 (Nat.lt_succ_of_le hk2)
     | succ len ih =>
@@ -2104,11 +2123,7 @@ theorem pigeonhole_refutableInDepthAndSize (n : ℕ) :
   refine ⟨st4.lines, st4.proof, hm4, st4.depth_le, ?_⟩
   have htot := (((e1.trans e2).trans e3).trans e4).size_le
   have hsz0 : proofSize st0.lines = 0 := rfl
-  have hsz_i0 : (TCFormula.or [.atLeast 0 (occRowFrom n 0 (Nat.zero_le _) 0)]).subSize ≤ B := by
-    rw [subSize_or_cons, subSize_or_nil, subSize_atLeast_eq_or]
-    have := subSize_or_occRowFrom_le n 0 (Nat.zero_le _) 0
-    have hsq : (n + 1) ^ 2 = n * n + 2 * n + 1 := by ring
-    dsimp only [B]; nlinarith
+  have hsz_i0 := subSize_or_single_atLeast_occRowFrom_le n 0 (Nat.zero_le _) 0
   have hsz_top := subSize_atLeast_occRowFrom_le n (n + 1) le_rfl 0 (n + 1)
   have hsz_nil : (TCFormula.or ([] : List (TCFormula (Fin (n + 1) × Fin n)))).subSize = 1 :=
     subSize_or_nil

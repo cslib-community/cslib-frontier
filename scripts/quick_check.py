@@ -19,10 +19,10 @@ import tomllib
 
 try:
     from check_progress import run_logged
-    from ci.select_checks import prose_path
+    from ci.select_checks import is_subtree_agents_md, prose_path
 except ModuleNotFoundError:
     from scripts.check_progress import run_logged
-    from scripts.ci.select_checks import prose_path
+    from scripts.ci.select_checks import is_subtree_agents_md, prose_path
 
 
 class FullCheck(Exception):
@@ -87,6 +87,7 @@ class Plan:
     restore_files: list[str] = field(default_factory=list)  # affected source paths, not target names
     restore_built: list[str] = field(default_factory=list)  # built aggregates and executable helpers
     deferred: list[str] = field(default_factory=list)  # global test targets left to full CI
+    post_build_checks: list[tuple[str, list[str]]] = field(default_factory=list)  # (label, command)
 
 
 @dataclass
@@ -649,7 +650,7 @@ def lint_unaffected_path(path: str) -> bool:
     if path.lower().endswith(".lean"):
         return False
     return path.startswith((
-        ".github/", "scripts/", "manual/", "roadmap/", "policy/", "results/", "docbuild/",
+        ".github/", "scripts/", "manual/", "roadmap/", "policy/", "results/", "review/", "docbuild/",
     ))
 
 
@@ -769,22 +770,25 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                and path not in lint_ignored and path not in changed_inputs]
     hygiene = sorted(path for status, path in changes
                      if status != "D" and path.startswith(HYGIENE_ROOTS))
-    metadata = any(p in {"references.bib", "ROADMAP.md"} or p.startswith("roadmap/") for p in prose)
+    metadata = any(p in {"references.bib", "ROADMAP.md", "AGENTS.md"} or p.startswith("roadmap/")
+                   or is_subtree_agents_md(p) for p in prose)
     if hygiene or metadata:
         label = "source hygiene and bibliography/roadmap checks" if metadata else "source hygiene (changed files)"
         checks.insert(0, (label,
                           [sys.executable, "-B", "scripts/check_hygiene.py", "--check-simp",
                            *(["--check-metadata"] if metadata else []), "--", *hygiene]))
+    post_build_checks: list[tuple[str, list[str]]] = []
     if hygiene:
         # CI's changed-file lints that read only sources: a section-level `@[expose]` with no
-        # definition, new tests that only restate signatures, and newly orphaned private
-        # declarations or unused single-tactic imports. The module-doc name lint reads
-        # whole-library build outputs, so it stays in the full check.
+        # definition and new tests that only restate signatures. The module-doc name lint reads
+        # whole-library build outputs, so it stays in the full check; dead-code analysis reads
+        # compiled `.olean`/`.ilean` outputs of the changed files, so it runs after the build.
         checks.insert(1, ("changed-file source lints (doc-name lint skipped)",
                           [sys.executable, "-B", "scripts/check_changed_files.py", "--base", base,
                            "--source-only"]))
-        checks.insert(2, ("dead code (changed files)",
-                          [sys.executable, "-B", "scripts/check_dead_code.py", "--base", base]))
+        post_build_checks.append(("dead code (changed files)",
+                                  [sys.executable, "-B", "scripts/frontier_lint.py", "dead-code",
+                                   "--base", base]))
     if any(path.startswith(RATCHET_ROOT) for _, path in changes):
         for label, command in RATCHETS:
             ratchet = (label, [base if part == "{base}" else part for part in command])
@@ -921,7 +925,8 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                        | {exe.path for exe in selected_executables}),
                 sorted({modules[module] for module in aggregate_checks}
                        | {exe.source.relative_to(root.resolve()).as_posix()
-                          for exe in selected_executables}), sorted(deferred))
+                          for exe in selected_executables}), sorted(deferred),
+                post_build_checks)
 
 
 def run_check(root: Path, command: list[str], label: str, *, progress: bool = False,
@@ -1068,6 +1073,10 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     status = run_lint(root, plan)
     if status:
         return status
+    for label, command in plan.post_build_checks:
+        status = run_check(root, command, label)
+        if status:
+            return status
     return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
 
 
