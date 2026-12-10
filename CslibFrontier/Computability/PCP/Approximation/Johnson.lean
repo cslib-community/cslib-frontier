@@ -18,11 +18,12 @@ Johnson's algorithm (`Cslib.Logic.PL.johnson`) on formulas over variables number
 numbers, encoded as for `Cslib.Complexity.SAT`, is polynomial-time
 (`Cslib.Complexity.computableInPolyTime_johnson_encCNF`); its output is the list of variables it
 sets to `true`. Hence one polynomial-time algorithm satisfies, on every formula whose clauses
-have at least `k` distinct literals, at least the proportion `1 - 2 ^ -k` of the clauses, and at
-least `1 - 2 ^ -k` times the largest proportion an assignment satisfies, `1 - unsatVal`
+have at least `k` distinct literals, at least the `1 - 2 ^ -k` integer clause bound, and on every
+nonempty formula (`φ ≠ []`), at least the proportion `1 - 2 ^ -k` of the clauses and at least
+`1 - 2 ^ -k` times the largest proportion an assignment satisfies, `1 - unsatVal`
 (`Cslib.Complexity.exists_polyTime_maxSAT_approx`) [Johnson1974]
 [Williamson and Shmoys, Sections 5.1–5.2][WilliamsonShmoys2011]. For MAX-E3SAT with three
-distinct variables per clause this is a `7 / 8`-approximation
+distinct variables per clause this is a `7 / 8`-approximation on nonempty formulas
 (`Cslib.Complexity.exists_polyTime_maxExactThreeSAT_approx`), the constructive counterpart of
 `Cslib.Logic.PL.CNF.IsExactThreeDistinct.unsatVal_le_one_eighth`. Håstad showed that `7 / 8` is
 optimal unless `P = NP` [Hastad2001]; that hardness result is not formalized here.

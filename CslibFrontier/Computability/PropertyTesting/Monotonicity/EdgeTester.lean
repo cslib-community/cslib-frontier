@@ -43,9 +43,10 @@ probability at most `(1 - ε / n) ^ k` (`BitString.acceptProb_repeatAll_edgeTest
 `Θ(n / ε)` trials, and nothing is claimed here about fewer.
 
 `ε`-far means `ε ≤ relDistMonotone f`: every monotone function differs from `f` on at least
-`ε 2 ^ n` points. Completeness needs `ι` nonempty: the cube of dimension `0` has no edges, and the
-acceptance probability over an empty set of random strings is `0` by convention. These are query
-bounds in the decision-tree model; no running time is claimed.
+`ε 2 ^ n` points. Completeness and the per-trial / `k`-trial soundness bounds
+(`acceptProb_edgeTest_le`, `acceptProb_repeatAll_edgeTest_le`) require `ι` nonempty: the cube of
+dimension `0` has no edges, and the acceptance probability over an empty set of random strings is
+`0` by convention. These are query bounds in the decision-tree model; no running time is claimed.
 
 ## Main definitions
 

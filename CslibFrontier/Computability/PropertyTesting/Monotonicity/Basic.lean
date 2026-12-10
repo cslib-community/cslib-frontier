@@ -54,7 +54,10 @@ has at least an `ε / n` fraction of violated edges
 (`BitString.div_card_le_violatedEdgeFraction`). The tester itself is in
 `CslibFrontier.Computability.PropertyTesting.Monotonicity.EdgeTester`.
 
-The results are stated for any finite index type `ι`, in particular for `Fin n`.
+The unnormalized combinatorial results are stated for any finite index type `ι` (in particular
+`Fin n`); the normalized violated-edge fraction bounds
+`BitString.relDistMonotone_le_card_mul_violatedEdgeFraction` and
+`BitString.div_card_le_violatedEdgeFraction` require `[Nonempty ι]`.
 
 ## Main definitions
 
@@ -408,18 +411,15 @@ theorem violatedEdgeFraction_nonneg (f : (ι → Bool) → Bool) : 0 ≤ violate
   exact div_nonneg (mul_nonneg zero_le_two (sum_nonneg fun _ _ => Nat.cast_nonneg _))
     (mul_nonneg (Nat.cast_nonneg _) (pow_nonneg zero_le_two _))
 
-/-- **The relative distance to monotone is at most `n` times the fraction of violated edges**
-[Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. -/
-theorem relDistMonotone_le_card_mul_violatedEdgeFraction (f : (ι → Bool) → Bool) :
+/-- **The relative distance to monotone is at most `n` times the fraction of violated edges** on a
+nonempty coordinate type `ι` [Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. -/
+theorem relDistMonotone_le_card_mul_violatedEdgeFraction [Nonempty ι] (f : (ι → Bool) → Bool) :
     relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · rw [relDistMonotone_of_monotone (Subsingleton.monotone f), Fintype.card_eq_zero,
-      Nat.cast_zero, zero_mul]
-  · have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
-    have hd : (distMonotone f : ℝ) ≤ 2 * ∑ i, (#(violatedEdges f i) : ℝ) := by
-      exact_mod_cast distMonotone_le_two_mul_sum f
-    rw [relDistMonotone, violatedEdgeFraction, mul_div_assoc', mul_div_mul_left _ _ hn.ne']
-    gcongr
+  have hn : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
+  have hd : (distMonotone f : ℝ) ≤ 2 * ∑ i, (#(violatedEdges f i) : ℝ) := by
+    exact_mod_cast distMonotone_le_two_mul_sum f
+  rw [relDistMonotone, violatedEdgeFraction, mul_div_assoc', mul_div_mul_left _ _ hn.ne']
+  gcongr
 
 /-- **An `ε`-far function on a nonempty coordinate type `ι` has at least an `ε / n` fraction of
 violated edges** [Roughgarden, proof of Theorem 8.2][Roughgarden2015CC]. -/
