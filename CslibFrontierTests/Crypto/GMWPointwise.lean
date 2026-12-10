@@ -4,11 +4,25 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.GMW.Simulator
+module
+-- upstream: local-only (tests)
+
+-- Narrow `import all` solely to verify that the private `enc_structure` encoding
+-- `encViewRedInput` (on private structure `ViewRedInput`) in `Crypto.Computational.GMW.Simulator`
+-- matches the former nested `encProd` layout bit-for-bit.
+import all CslibFrontier.Crypto.Computational.GMW.Simulator
 import CslibFrontier.Tactic.PPT
 
-/-! Concrete model clients for the pointwise GMW reduction. These checks assert no security
-property of a toy generator. The formula and witness reuse the zero-knowledge test instance. -/
+/-!
+# GMW Pointwise Execution and Simulator Encoding Tests
+
+Consolidated GMW pointwise tests (including `encProverCoins` and `encTwoRoundState` `rfl`
+checks) and private `enc_structure` layout checks for `GMW.Simulator`.
+-/
+
+set_option linter.privateModule false
+
+section
 
 namespace CslibFrontierTests.Crypto.GMWPointwise
 
@@ -20,7 +34,7 @@ def satFormula : CNF ℕ := [[(0, true), (1, false)]]
 theorem satFormula_verified : ThreeSAT.verifier (satFormula, [true, false]) = true := by
   decide
 
-/-! The record encodings keep the encoded words of the tuples they replaced. -/
+/- The record encodings keep the encoded words of the tuples they replaced. -/
 
 example (coins : GMW.ProverCoins) :
     GMW.encProverCoins coins = encProd encBits (encList encBits) (coins.bits, coins.seeds) := rfl
@@ -173,3 +187,20 @@ theorem empty_viewAdvantage_le (n : ℕ) (z : List Bool) :
   simpa only [viewAdvantage, id_eq, hreduce, Game.advantage_self, mul_zero, add_zero] using hbound
 
 end CslibFrontierTests.Crypto.GMWPointwise
+
+end
+
+section
+
+namespace Cslib.Crypto.GMW
+
+open Turing.MultiTapeTM
+
+example {α γ : Type} (enc : α ↪ List Bool) (encAux : γ ↪ List Bool)
+    (n : ℕ) (a : α) (w : List Bool) (aux : γ) :
+    encViewRedInput α γ enc encAux ⟨n, a, w, aux⟩ =
+      encProd encUnary (encProd enc (encProd encBits encAux)) (n, (a, (w, aux))) := rfl
+
+end Cslib.Crypto.GMW
+
+end

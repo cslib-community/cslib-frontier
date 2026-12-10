@@ -8,6 +8,7 @@ module
 
 import CslibFrontier.Probability.MarkovChain.RandomWalk
 import CslibFrontier.Probability.MarkovChain.RotationMap
+import CslibFrontier.Probability.MarkovChain.RotationSmoothing
 import CslibFrontier.Probability.MarkovChain.Spectral
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 
@@ -37,32 +38,7 @@ open Cslib Cslib.RotationMap Cslib.Probability Cslib.Probability.PMF
 open Cslib.Probability.MarkovChain Finset
 open scoped BigOperators ENNReal Cslib.Probability.PMF
 
-/-! ### 1. Source-form client checks (LPW Theorems 12.4 & 12.5, `(12.13)`) -/
-
-example {S : Type*} [Fintype S] {P : MarkovChain S} {π : PMF S}
-    (hrev : P.IsReversible π) {π_min : ℝ} (hpos : 0 < π_min)
-    (hmin : ∀ x, π_min ≤ (π x).toReal) (hgap : 0 < P.absSpectralGap π)
-    {ε : ℝ} (hε : 0 < ε) :
-    P.mixingTime π ε ≤
-      (⌈(P.absSpectralGap π)⁻¹ *
-        ((1 / 2) * Real.log (1 / π_min) + Real.log (1 / (2 * ε)))⌉₊ : ℕ) ∧
-    P.mixingTime π ε ≤ (⌈(P.absSpectralGap π)⁻¹ * Real.log (1 / (ε * π_min))⌉₊ : ℕ) :=
-  ⟨hrev.mixingTime_le_of_absSpectralGap_pos hpos hmin hgap hε,
-    hrev.mixingTime_le_ceil_mul_log hpos hmin hgap hε⟩
-
-example {S : Type*} [Fintype S] [Nontrivial S] {P : MarkovChain S} {π : PMF S}
-    (hrev : P.IsReversible π) (hπ : ∀ x, π x ≠ 0) (hgap : 0 < P.absSpectralGap π)
-    {ε : ℝ} (hε : 0 < ε) {t : ℕ} (ht : P.mixingTime π ε ≤ t) :
-    ((P.absSpectralGap π)⁻¹ - 1) * Real.log (1 / (2 * ε)) ≤ t :=
-  hrev.inv_absSpectralGap_sub_one_mul_log_le_mixingTime hπ hgap hε ht
-
-example {S : Type*} [Fintype S] {P : MarkovChain S} {π : PMF S}
-    (hrev : P.IsReversible π) (hπ : ∀ z, π z ≠ 0) (x y : S) (t : ℕ) :
-    |((P ^ t) x y).toReal / (π y).toReal - 1| ≤
-      P.spectralContraction π ^ t / Real.sqrt ((π x).toReal * (π y).toReal) :=
-  hrev.abs_toReal_div_sub_one_le hπ x y t
-
-/-! ### 2. `Subsingleton` boundary -/
+/-! ### 1. `Subsingleton` boundary -/
 
 example (P : MarkovChain Unit) (π : PMF Unit) :
     P.spectralContraction π = 0 ∧ P.spectralGap π = 0 := by
@@ -363,5 +339,23 @@ example :
     (by norm_num : (0 : ℝ) < 1 / 4)).trans_eq ?_
   congr 2
   norm_num
+
+/-! ### 6. Padded Cesàro rotation smoothing on `Bool` -/
+
+example : ∃ R : RotationMap Bool (Fin 17), ∀ (f : Bool → ℝ), (∀ v, 0 ≤ f v) →
+    (f false + f true) / 2 ≤ 2 * R.walk f false := by
+  let G : RotationMap Bool Unit :=
+    { rot p := (!p.1, p.2)
+      rot_involutive := by rintro ⟨v, d⟩; cases v <;> rfl }
+  have hswap (f : Bool → ℝ) (v : Bool) : G.walk f v = f (!v) := by
+    simp [RotationMap.walk_apply, RotationMap.neighbor, G]
+  have havg (f : Bool → ℝ) :
+      (𝔼 h : Fin 2, (G.lazy.walk ^ (h.val + 1)) f false) = (f false + f true) / 2 := by
+    rw [Fintype.expect_eq_sum_div_card, Fin.sum_univ_two]
+    change (G.lazy.walk f false + G.lazy.walk (G.lazy.walk f) false) / 2 = _
+    simp only [RotationMap.walk_lazy_apply, hswap, Bool.not_false, Bool.not_true]
+    ring
+  obtain ⟨R, hR⟩ := G.exists_padded_lazy_cesaro (T := Fin 17) (t := 2) (by decide) (by decide)
+  exact ⟨R, fun f hf => (havg f).symm.trans_le (hR f hf false)⟩
 
 end CslibFrontierTests.MarkovChainSpectral

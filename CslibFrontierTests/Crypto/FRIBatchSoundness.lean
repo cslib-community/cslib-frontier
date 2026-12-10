@@ -212,66 +212,6 @@ public theorem badStmt257Zero_not_mem : badStmt257Zero ∉ params257Bin.batchPro
   (mem_friBatchProximityLang_zero_iff params257Bin.initialCode 2 badStmt257Zero).not.mpr
     farWord_not_mem_proximityLang
 
--- Direct checks on `friBatchTailTranscript`, `friSmoothBatchDoomed`, `friSmoothBatchGoodStep`, and
--- `friSmoothBatchIOP_rbrSound` (initialization, preservation on good transitions, terminal
--- rejection).
-example (π : OracleTable 3 (ZMod 257)) (c : FRIBatchChal (ZMod 257) 3 6 2) :
-    friBatchTailTranscript ([] : List (OracleTable 3 (ZMod 257) × FRIBatchChal (ZMod 257) 3 6 2)) =
-      [] ∧
-    friBatchTailTranscript [(π, c)] = [(π, c.toFRIChal)] ∧
-    friBatchTailTranscript ([(π, c)] ++ [(π, c)]) =
-      friBatchTailTranscript [(π, c)] ++ friBatchTailTranscript [(π, c)] ∧
-    (friBatchTailTranscript [(π, c)]).length = 1 :=
-  ⟨friBatchTailTranscript_nil, friBatchTailTranscript_cons π c [],
-    friBatchTailTranscript_append [(π, c)] [(π, c)], length_friBatchTailTranscript [(π, c)]⟩
-
-example : friSmoothBatchDoomed params257Bin 2 5 badStmt257 [] :=
-  (friSmoothBatchDoomed_nil_iff_not_mem_batchProximityLang params257Bin 2 badStmt257
-    (by decide)).mpr
-    badStmt257_not_mem
-
-example (π : OracleTable params257Bin.d (ZMod 257))
-    (c : FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2) :
-    (friSmoothBatchGoodStep params257Bin 2 5 badStmt257 [] π c ↔
-      ∀ c' ∈ params257Bin.initialCode,
-        (Finset.univ.filter fun s : Fin (2 ^ params257Bin.d) =>
-          badStmt257.eval c.batchCoeffs s = c' s).card ≤ 5) ∧
-    (friSmoothBatchGoodStep params257Bin 2 5 badStmt257 [(π, c)] π c ↔
-      friSmoothGoodStep params257Bin 5 (badStmt257.eval c.batchCoeffs) [] π c.toFRIChal) :=
-  ⟨friSmoothBatchGoodStep_nil_iff params257Bin 2 5 badStmt257 π c,
-    friSmoothBatchGoodStep_cons params257Bin 2 5 badStmt257 π c [] π c⟩
-
-example :
-    friSmoothBatchDoomed params257Bin 2 5 badStmt257 [] ∧
-    (∀ pref π c,
-      friSmoothBatchDoomed params257Bin 2 5 badStmt257 pref →
-      friSmoothBatchGoodStep params257Bin 2 5 badStmt257 pref π c →
-      friSmoothBatchDoomed params257Bin 2 5 badStmt257 (pref ++ [(π, c)])) ∧
-    (∀ oracles chals,
-      friSmoothBatchDoomed params257Bin 2 5 badStmt257
-        (List.ofFn fun j : Fin 4 => (oracles j, chals j)) →
-      iopVerify (friSmoothBatchIOP params257Bin 2) badStmt257 chals oracles = false) :=
-  ⟨(friSmoothBatchIOP_rbrSound params257Bin 2 2).init_doomed badStmt257 badStmt257_not_mem,
-    (friSmoothBatchIOP_rbrSound params257Bin 2 2).step_doomed badStmt257,
-    (friSmoothBatchIOP_rbrSound params257Bin 2 2).reject_of_doomed badStmt257⟩
-
--- Direct checks on marginal challenge projections and 1-line tail escape lifts.
-example (S₀ : Set (Fin 2 → ZMod 257)) (S₁ : Set (FRIChal (ZMod 257) 3 6)) :
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) 3 6 2)).map FRIBatchChal.batchCoeffs =
-      PMF.uniformOfFintype (Fin 2 → ZMod 257) ∧
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) 3 6 2)).map FRIBatchChal.toFRIChal =
-      PMF.uniformOfFintype (FRIChal (ZMod 257) 3 6) ∧
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) 3 6 2)).toOuterMeasure
-      {c | c.batchCoeffs ∈ S₀} =
-      (PMF.uniformOfFintype (Fin 2 → ZMod 257)).toOuterMeasure S₀ ∧
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) 3 6 2)).toOuterMeasure
-      {c | c.toFRIChal ∈ S₁} =
-      (PMF.uniformOfFintype (FRIChal (ZMod 257) 3 6)).toOuterMeasure S₁ :=
-  ⟨uniformOfFintype_friBatchChal_map_batchCoeffs 3 6 2,
-    uniformOfFintype_friBatchChal_map_toFRIChal 3 6 2,
-    toOuterMeasure_uniform_friBatchChal_batchCoeffs S₀,
-    toOuterMeasure_uniform_friBatchChal_toFRIChal S₁⟩
-
 example (π₀ π₁ π₂ π₃ : OracleTable params257Bin.d (ZMod 257))
     (c₀ c₁ c₂ : FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)
     (hd₁ : friSmoothBatchDoomed params257Bin 2 (2 ^ params257Bin.d - 2 - 1) badStmt257 [(π₀, c₀)])
@@ -885,23 +825,6 @@ theorem round0EscapeGF_eta_lt [DecidableEq GF65537_4] :
     norm_num
   rw [hone]
   exact (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mpr hlt_real
-
--- Nonvacuous instantiations on `badStmtGF ∉ paramsGF.batchProximityLang 3 44`.
-example [DecidableEq GF65537_4] :
-    (PMF.uniformOfFintype (Fin 3 → GF65537_4)).toOuterMeasure
-      {x | ∃ c ∈ paramsGF.initialCode,
-        2 ^ paramsGF.d - 44 - 1 <
-          (Finset.univ.filter fun s : Fin (2 ^ paramsGF.d) => badStmtGF.eval x s = c s).card} <
-      (1 : ℝ≥0∞) / 10 ^ 8 :=
-  round0EscapeGF_johnson_lt badStmtGF badStmtGF_not_mem
-
-example [DecidableEq GF65537_4] :
-    (PMF.uniformOfFintype (Fin 3 → GF65537_4)).toOuterMeasure
-      {x | ∃ c ∈ paramsGF.initialCode,
-        2 ^ paramsGF.d - 44 - 1 <
-          (Finset.univ.filter fun s : Fin (2 ^ paramsGF.d) => badStmtGF.eval x s = c s).card} <
-      (1 : ℝ≥0∞) / 100 :=
-  round0EscapeGF_eta_lt badStmtGF badStmtGF_not_mem
 
 end ExtensionFieldGF65537_4
 

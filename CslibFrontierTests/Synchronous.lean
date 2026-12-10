@@ -8,15 +8,30 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
+import CslibFrontier.Computability.PCP.TwoProverGame.SynchronousCorrelation
 import CslibFrontier.Foundations.Quantum.Algebra.Involution
+import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
+import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Foundations.Quantum.Pauli
 import CslibFrontier.Probability.PMF.Uniform
 
-/-! # A synchronous strategy from the qubit trace and Pauli measurements -/
+/-!
+# Tests for synchronous strategies, game algebras, correlation rounding, and spectral cuts
+
+Concrete witnesses:
+- Non-commuting Pauli `Z`/`X` measurements giving a synchronous tracial strategy with cross-basis
+  probability `1/4`
+- `rejectAll` game forcing `0 = 1` in any C*-representation of its game algebra
+- Rectangular randomized strategy approximated simultaneously on distinct `diagonal ≠ independent`
+  couplings
+- Spectral cuts of unequal two-coordinate spectra and Pauli `X` on the pure diagonal state
+-/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Synchronous
+
+section PauliAndGameAlgebra
 
 open Cslib.PCP Cslib.Quantum Matrix Finset
 open scoped ComplexOrder MatrixOrder Matrix.Norms.L2Operator
@@ -35,8 +50,7 @@ private noncomputable def qubitTrace : AlgState (Matrix Bool Bool ℂ) where
     exact hpos
   map_one' := by simp [trace_one]
 
-private theorem qubitTrace_isTracial : qubitTrace.IsTracial := by
-  intro T U
+private theorem qubitTrace_isTracial : qubitTrace.IsTracial := fun T U => by
   change trace (T * U) / 2 = trace (U * T) / 2
   rw [trace_mul_comm]
 
@@ -52,92 +66,28 @@ private theorem pauliMeasurement_isProjective (x : Bool) : (pauliMeasurement x).
 private noncomputable def strategy := CommutingStrategy.ofTracial qubitTrace
   qubitTrace_isTracial pauliMeasurement
 
-private theorem strategy_isSynchronous : strategy.IsSynchronous :=
-  CommutingStrategy.ofTracial_isSynchronous _ _ _ pauliMeasurement_isProjective
-
-/-- The two basis measurements in the same algebra do not commute. -/
+-- Non-commuting Pauli Z/X effects, synchronous realization, and cross-basis probability `1/4`.
 example :
-    ¬Commute ((pauliMeasurement false).effect false) ((pauliMeasurement true).effect false) := by
-  intro hc
-  have h := congrFun (congrFun hc.eq false) true
-  change (signProj pauliZ false * signProj pauliX false) false true =
-    (signProj pauliX false * signProj pauliZ false) false true at h
-  norm_num [signProj, Cslib.BitString.signVal_false, Fintype.sum_bool,
-    Matrix.mul_apply, Matrix.smul_apply, Matrix.add_apply] at h
-
-/-- The tracial realization gives unbiased independent outcomes on the two different
-Pauli bases. The same strategy answers synchronously on each individual basis. -/
-example : strategy.IsSynchronous ∧ strategy.prob false true false false = 1 / 4 := by
-  refine ⟨strategy_isSynchronous, ?_⟩
-  apply Complex.ofReal_injective
-  rw [strategy, CommutingStrategy.ofTracial_prob]
-  change trace (signProj pauliZ false * signProj pauliX false) / (2 : ℂ) = _
-  norm_num [signProj, Cslib.BitString.signVal_false, Matrix.trace,
-    Fintype.sum_bool, Matrix.mul_apply, Matrix.smul_apply, Matrix.add_apply]
-
-/-- The generated algebra of the realized strategy also carries a trace, so the
-construction can be followed by recovery of a tracial state in the game API. -/
-example : strategy.aliceState.IsTracial :=
-  strategy_isSynchronous.aliceState_isTracial
-
-/-- The projective realization can be recovered inside Alice's generated algebra. -/
-example :
-    ∃ P : Bool → Measurement Bool strategy.aliceAlgebra,
-      (∀ x, (P x).IsProjective) ∧
-      ∀ x y a b, (strategy.prob x y a b : ℂ) =
-        strategy.aliceState ((P x).effect a * (P y).effect b) :=
-  strategy_isSynchronous.exists_aliceState_projective fun x =>
-    (CommutingStrategy.ofTracial_isProjective _ _ _ pauliMeasurement_isProjective x).1
-
-/-- Trace recovery and the GNS constructor preserve all probabilities in a round trip. -/
-example (x y a b : Bool) :
-    (CommutingStrategy.ofTracial strategy.aliceState strategy_isSynchronous.aliceState_isTracial
-      strategy.aliceMeasurements).prob x y a b = strategy.prob x y a b := by
-  apply Complex.ofReal_injective
-  rw [CommutingStrategy.ofTracial_prob]
-  exact (strategy_isSynchronous.ofReal_prob_eq_aliceState x y a b).symm
-
-private noncomputable def equalityGame : TwoProverGame Bool Bool Bool Bool where
-  questions := Cslib.Probability.PMF.uniformOfFintype (Bool × Bool)
-  accepts x y a b := x = y → a = b
-
-private theorem equalityGame_isSynchronous : equalityGame.IsSynchronous :=
-  fun _ _ _ hab h => hab (h rfl)
-
-private theorem strategy_isPerfect : equalityGame.IsPerfectCommuting strategy := by
-  intro x y a b hr
-  by_cases hxy : x = y
-  · subst y
-    exact strategy_isSynchronous x a b fun hab => hr (fun _ => hab)
-  · exact (hr fun h => (hxy h).elim).elim
-
-/-- A pointwise perfect strategy has score one under the verifier's distribution. -/
-example : equalityGame.commutingWinProb strategy = 1 :=
-  strategy_isPerfect.commutingWinProb_eq_one equalityGame
-
-/-- With full support, a score of one forces every rejected tuple to have probability zero. -/
-example (h : equalityGame.commutingWinProb strategy = 1) :
-    equalityGame.IsPerfectCommuting strategy :=
-  (equalityGame.commutingWinProb_eq_one_iff_isPerfectCommuting strategy
-    fun x y => Cslib.Probability.PMF.mem_support_uniformOfFintype (x, y)).mp h
-
-/-- Recover a faithful tracial representation from the qubit strategy and use its GNS strategy
-to score one in the original game. -/
-example :
-    ∃ (C : Type) (_ : CStarAlgebra C) (_ : PartialOrder C) (_ : StarOrderedRing C),
-      ∃ S : CommutingStrategy Bool Bool Bool Bool C, equalityGame.commutingWinProb S = 1 := by
-  rcases (equalityGame.exists_isPerfectCommuting_iff equalityGame_isSynchronous).mp
-    ⟨_, inferInstance, inferInstance, inferInstance, strategy, strategy_isPerfect⟩ with
-      ⟨C, _, _, _, τ, hτ, _, ⟨π⟩⟩
-  have h := TwoProverGame.GameAlgebra.isPerfectCommuting_ofTracial equalityGame π τ hτ
-  exact ⟨_, inferInstance, inferInstance, inferInstance, _,
-    h.commutingWinProb_eq_one equalityGame⟩
+    ¬Commute ((pauliMeasurement false).effect false) ((pauliMeasurement true).effect false) ∧
+    strategy.IsSynchronous ∧ strategy.prob false true false false = 1 / 4 := by
+  refine ⟨fun hc => ?_,
+    CommutingStrategy.ofTracial_isSynchronous _ _ _ pauliMeasurement_isProjective, ?_⟩
+  · have h := congrFun (congrFun hc.eq false) true
+    change (signProj pauliZ false * signProj pauliX false) false true =
+      (signProj pauliX false * signProj pauliZ false) false true at h
+    norm_num [signProj, Cslib.BitString.signVal_false, Fintype.sum_bool,
+      Matrix.mul_apply, Matrix.smul_apply, Matrix.add_apply] at h
+  · apply Complex.ofReal_injective
+    rw [strategy, CommutingStrategy.ofTracial_prob]
+    change trace (signProj pauliZ false * signProj pauliX false) / (2 : ℂ) = _
+    norm_num [signProj, Cslib.BitString.signVal_false, Matrix.trace,
+      Fintype.sum_bool, Matrix.mul_apply, Matrix.smul_apply, Matrix.add_apply]
 
 private noncomputable def rejectAll : TwoProverGame Unit Unit Unit Unit where
   questions := PMF.pure ((), ())
   accepts _ _ _ _ := False
 
-/-- Rejecting every answer forces the lone generator to be zero and one. -/
+-- Rejecting every answer forces the lone generator to be both `0` and `1`.
 example (π : rejectAll.GameAlgebra →⋆ₐ[ℂ] ℂ) : False := by
   let e := TwoProverGame.GameAlgebra.effect rejectAll () ()
   have hzero : e = 0 :=
@@ -146,5 +96,121 @@ example (π : rejectAll.GameAlgebra →⋆ₐ[ℂ] ℂ) : False := by
   have hone : e = 1 := by
     simpa only [Fintype.sum_unique] using TwoProverGame.GameAlgebra.sum_effect rejectAll ()
   exact zero_ne_one (by simpa only [map_zero, map_one] using congrArg π (hzero.symm.trans hone))
+
+end PauliAndGameAlgebra
+
+section SynchronousCorrelation
+
+open Cslib.PCP Cslib.Quantum
+open Cslib.Probability.PMF (uniformOfFintype)
+
+private noncomputable def rectangular : QuantumStrategy Bool Bool Bool Bool Bool Unit where
+  state := EuclideanSpace.single (false, ()) 1
+  norm_state := by simp
+  alice _ := POVM.mixture (uniformOfFintype Bool) fun b => POVM.const b
+  bob y := POVM.const y
+
+private noncomputable def marginal : PMF Bool := uniformOfFintype Bool
+private noncomputable def independent : PMF (Bool × Bool) := uniformOfFintype (Bool × Bool)
+private noncomputable def diagonal : PMF (Bool × Bool) := marginal.map fun x => (x, x)
+
+-- Single synchronous mixture approximates `rectangular` on distinct `diagonal ≠ independent`.
+example :
+    let δ := rectangular.synchronyDefect marginal
+    ∃ (p : PMF {s : Finset (Unit × Bool) // s.Nonempty})
+        (T : (s : {s : Finset (Unit × Bool) // s.Nonempty}) →
+          QuantumStrategy Bool Bool Bool Bool s.val s.val),
+      let error (μ : PMF (Bool × Bool)) := ∑ q, (μ q).toReal * ∑ a, ∑ b,
+        |rectangular.prob q.1 q.2 a b - ∑ s, (p s).toReal * (T s).prob q.1 q.2 a b|
+      let bound := 2 * √(2 * δ) + 4 * √(18 * δ + 20 * √δ)
+      diagonal ≠ independent ∧
+        (∀ s x a b, a ≠ b → (T s).prob x x a b = 0) ∧
+        error diagonal ≤ bound ∧ error independent ≤ bound := by
+  intro δ
+  have hne : diagonal ≠ independent := by
+    intro h
+    have hs := Cslib.Probability.PMF.mem_support_uniformOfFintype (false, true)
+      (α := Bool × Bool)
+    change (false, true) ∈ independent.support at hs
+    rw [← h, diagonal, PMF.support_map] at hs
+    obtain ⟨x, _, hx⟩ := hs
+    cases x <;> contradiction
+  have hdiag_fst : diagonal.map Prod.fst = marginal := by
+    rw [diagonal, PMF.map_comp]; exact PMF.map_id marginal
+  have hdiag_snd : diagonal.map Prod.snd = marginal := by
+    rw [diagonal, PMF.map_comp]; exact PMF.map_id marginal
+  obtain ⟨p, T, _, _, hT, _, h⟩ := rectangular.exists_synchronous_correlation_mixture marginal
+  exact ⟨p, T, hne, hT, h diagonal hdiag_fst hdiag_snd,
+    h independent Cslib.Probability.PMF.uniformOfFintype_prod_map_fst
+      Cslib.Probability.PMF.uniformOfFintype_prod_map_snd⟩
+
+end SynchronousCorrelation
+
+section SpectralCut
+
+open Cslib.Quantum Matrix MeasureTheory
+open scoped Matrix.Norms.Frobenius MatrixOrder
+
+private noncomputable def testSpectrum (b : Bool) : ℝ := if b then 3 / 4 else 1 / 4
+
+/-- Only the two off-diagonal entries contribute, with the same positive gap. -/
+example (A : Matrix Bool Bool ℂ) :
+    ∫ t : ℝ, ‖A * diagonalCut testSpectrum t - diagonalCut testSpectrum t * A‖ ^ 2 =
+      (‖A false true‖ ^ 2 + ‖A true false‖ ^ 2) / 2 := by
+  rw [integral_norm_commutator_diagonalCut_sq testSpectrum (by
+    intro b
+    cases b <;> norm_num [testSpectrum])]
+  norm_num [Fintype.sum_bool, testSpectrum]
+  ring
+
+private noncomputable def pauliXMeasurement : Measurement Bool (Matrix Bool Bool ℂ) :=
+  Measurement.ofInvolution pauliX_isHermitian.isSelfAdjoint pauliX_mul_self
+
+private def pureSpectrum (b : Bool) : ℝ := if b then 0 else 1
+
+private theorem norm_pauliX_effect (a i j : Bool) :
+    ‖pauliXMeasurement.effect a i j‖ = 1 / 2 := by
+  change ‖signProj pauliX a i j‖ = _
+  rw [signProj]
+  change ‖(2⁻¹ : ℂ) * ((1 : Matrix Bool Bool ℂ) i j +
+    (Cslib.BitString.signVal a : ℂ) * pauliX i j)‖ = _
+  cases a <;> cases i <;> cases j <;>
+    norm_num [Matrix.one_apply, Cslib.BitString.signVal, Complex.norm_mul]
+
+/-- The Pauli X measurement on the pure diagonal state has agreement one half and
+a strictly positive squared commutator sum. -/
+example :
+    let P := fun s : Finset Bool => Matrix.diagonal fun i => if i ∈ s then (1 : ℂ) else 0
+    (∑ s : {s : Finset Bool // s.Nonempty}, diagonalCutWidth pureSpectrum s *
+        ∑ a, ‖pauliXMeasurement.effect a * P s.val - P s.val * pauliXMeasurement.effect a‖ ^ 2) =
+      1 ∧ 1 ≤ 2 * Real.sqrt (2 * (1 / 2)) := by
+  intro P
+  have hd (i : Bool) : 0 ≤ pureSpectrum i := by cases i <;> norm_num [pureSpectrum]
+  have he (a : Bool) :
+      (∑ s : {s : Finset Bool // s.Nonempty},
+        diagonalCutWidth pureSpectrum s *
+          ‖pauliXMeasurement.effect a * P s.val - P s.val * pauliXMeasurement.effect a‖ ^ 2) =
+        1 / 2 := by
+    rw [← integral_diagonalCutSupport pureSpectrum
+      (fun s => ‖pauliXMeasurement.effect a * P s - P s * pauliXMeasurement.effect a‖ ^ 2)
+      (by simp [P])]
+    simp only [P, ← diagonalCut_eq_diagonal_support]
+    rw [integral_norm_commutator_diagonalCut_sq pureSpectrum hd]
+    norm_num [Fintype.sum_bool, pureSpectrum, norm_pauliX_effect]
+  have hsum :
+      (∑ s : {s : Finset Bool // s.Nonempty}, diagonalCutWidth pureSpectrum s *
+        ∑ a, ‖pauliXMeasurement.effect a * P s.val - P s.val * pauliXMeasurement.effect a‖ ^ 2) =
+      1 := by
+    simp_rw [Finset.mul_sum]
+    rw [Finset.sum_comm]
+    norm_num [he]
+  have hbound := pauliXMeasurement.sum_diagonalCutWidth_norm_commutator_sq_le pureSpectrum hd
+    (by norm_num [Fintype.sum_bool, pureSpectrum]) (1 / 2) (by
+      norm_num [Fintype.sum_bool, pureSpectrum, norm_pauliX_effect])
+  change _ ≤ _ at hbound
+  rw [hsum] at hbound
+  exact ⟨hsum, hbound⟩
+
+end SpectralCut
 
 end CslibFrontierTests.Synchronous

@@ -4,101 +4,108 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Sperner
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.SpernerHardness
+import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 import Mathlib.Tactic.IntervalCases
 
-/-! Sperner's lemma on concrete colourings, a colouring violating the boundary condition, and
-concrete instances of circuit `2D-SPERNER`. -/
+/-!
+# Tests for Sperner's lemma (2D grid, Kuhn hypergrid) and `2D-SPERNER`
+
+Boundary witnesses, `encSperner2D` wire-layout guard, door paths, boundary-condition
+counterexamples, and Kuhn triangulation panchromatic counts across dimensions `0` to `3`.
+-/
 
 namespace CslibFrontierTests.Sperner
+
+section Grid2DAndCircuit
 
 open Cslib Cslib.Sperner Cslib.Sperner.GridTriangle Cslib.Circuits.Boolean Cslib.Complexity
   Turing.MultiTapeTM
 
-/-! ### Sperner's lemma on a `3 × 3` grid -/
-
-/-- A Sperner colouring of the `3 × 3` grid with seven trichromatic triangles. -/
 private def c3 (p : ℕ × ℕ) : Fin 3 :=
   if p = (1, 1) then 0 else if p = (1, 2) ∨ p = (2, 1) then 1 else if p = (2, 2) then 2
   else boundaryColor p
 
-private theorem c3_isSpernerColoring : IsSpernerColoring 3 c3 := by
-  intro x y hx hy
-  interval_cases x <;> interval_cases y <;> decide
-
-example : 0 < ((triangles 3 3).filter (Trichromatic c3)).card :=
-  (c3_isSpernerColoring.odd_card_trichromatic (by decide)).pos
-
--- The parity count is exact: more than one trichromatic triangle can occur.
-example : ((triangles 3 3).filter (Trichromatic c3)).card = 7 := by decide
-
-example : ∃ t, InGrid 3 3 t ∧ Trichromatic c3 t :=
-  c3_isSpernerColoring.exists_trichromatic (by decide)
-
--- Here `start` is itself trichromatic: it is a sink, and the door path from it is trivial.
-example : Trichromatic c3 start ∧ next c3 3 3 start = start := by decide
-
-/-- A Sperner colouring of the `2 × 2` grid whose door path from `start` has length two. -/
 private def c2 (p : ℕ × ℕ) : Fin 3 := if p = (1, 1) then 1 else boundaryColor p
 
-example : next c2 2 2 start = ⟨true, 0, 0⟩ ∧ next c2 2 2 ⟨true, 0, 0⟩ = ⟨false, 1, 0⟩ ∧
-    prev c2 2 2 ⟨false, 1, 0⟩ = ⟨true, 0, 0⟩ ∧ next c2 2 2 ⟨false, 1, 0⟩ = ⟨false, 1, 0⟩ := by
-  decide
-
-example : ¬Trichromatic c2 start ∧ Trichromatic c2 ⟨false, 1, 0⟩ := by decide
-
-/-! ### The boundary condition is needed -/
-
-/-- A colouring of the `2 × 2` grid using all three colours, without a trichromatic triangle. -/
 private def stripes (p : ℕ × ℕ) : Fin 3 := if p.2 = 0 then 2 else if p.2 = 1 then 1 else 0
 
-example : ¬IsSpernerColoring 2 stripes := fun h => absurd (h 2 1 le_rfl (by decide) (.inr
-  (.inr (.inl rfl)))) (by decide)
-
-example : ((triangles 2 2).filter (Trichromatic stripes)).card = 0 := by decide
-
-/-! ### Circuit `2D-SPERNER` -/
-
-/-- The circuit code copying its first input bit, the low bit of `x`. -/
 private def firstBit : CircuitCode := ([], [0])
+private def caseTwo : CircuitCode := ([(.not, [0])], [2, 2, 0])
 
--- `encSperner2D` preserves the encoded words of `encProd encUnary encCode`.
+-- Wire-layout preservation: `encSperner2D` matches `encProd encUnary encCode`.
 example (inst : Sperner2DInstance) :
     encSperner2D inst = encProd encUnary encCode (inst.gridExp, inst.circuit) := rfl
 
-/-- On the `1 × 1` grid every point is a boundary point, and `start` is trichromatic. -/
-example : Sperner2D { gridExp := 0, circuit := firstBit } [false] := by decide
+-- 2D Sperner counts, door paths, `stripes` counterexample, and circuit `2D-SPERNER` checks.
+example :
+    ((triangles 3 3).filter (Trichromatic c3)).card = 7 ∧
+    Trichromatic c3 start ∧ next c3 3 3 start = start ∧
+    next c2 2 2 start = ⟨true, 0, 0⟩ ∧ next c2 2 2 ⟨true, 0, 0⟩ = ⟨false, 1, 0⟩ ∧
+    prev c2 2 2 ⟨false, 1, 0⟩ = ⟨true, 0, 0⟩ ∧ next c2 2 2 ⟨false, 1, 0⟩ = ⟨false, 1, 0⟩ ∧
+    ¬Trichromatic c2 start ∧ Trichromatic c2 ⟨false, 1, 0⟩ ∧
+    ((triangles 2 2).filter (Trichromatic stripes)).card = 0 ∧
+    Sperner2D { gridExp := 0, circuit := firstBit } [false] ∧
+    Sperner2D ⟨1, firstBit⟩ [false, true, false] ∧
+    ¬Sperner2D ⟨1, firstBit⟩ [false, false, false] ∧
+    Sperner2D.succ (⟨1, firstBit⟩, [false, false, false]) = [true, false, false] ∧
+    Sperner2D.succ (⟨1, firstBit⟩, [true, false, false]) = [false, true, false] ∧
+    Sperner2D.color ⟨1, caseTwo⟩ (1, 1) = 2 ∧
+    Sperner2D ⟨1, caseTwo⟩ [true, false, true] ∧
+    ¬Sperner2D ⟨1, caseTwo⟩ [false, true, false] ∧
+    ¬Sperner2D ⟨1, firstBit⟩ [true, true] := by
+  decide
 
-/-- On the `2 × 2` grid the circuit colours the centre `(1, 1)` with colour `1`, giving the
-colouring `c2`: the code `[false, true, false]` of `⟨false, 1, 0⟩` is a solution and `start` is
-not. -/
-example : Sperner2D ⟨1, firstBit⟩ [false, true, false] := by decide
+example : ¬IsSpernerColoring 2 stripes := fun h =>
+  absurd (h 2 1 le_rfl (by decide) (.inr (.inr (.inl rfl)))) (by decide)
 
-example : ¬Sperner2D ⟨1, firstBit⟩ [false, false, false] := by decide
+-- Concrete 1-bit `endOfLineRel` and 0-bit `EndOfLine` checks.
+example :
+    endOfLineRel (fun _ : Bool => 1) (fun _ => [false]) (fun _ => [true]) false [true] ∧
+    ¬endOfLineRel (fun _ : Bool => 1) (fun _ => [false]) (fun _ => [true]) false [false] ∧
+    EndOfLine (0, ([], []), ([], [])) [] := by
+  unfold EndOfLine endOfLineRel hasIn hasOut zeroVertex
+  decide
 
--- The successor circuit follows the door path of `c2` on codes.
-example : Sperner2D.succ (⟨1, firstBit⟩, [false, false, false]) = [true, false, false] ∧
-    Sperner2D.succ (⟨1, firstBit⟩, [true, false, false]) = [false, true, false] := by decide
+end Grid2DAndCircuit
 
-/-- The circuit code with outputs `¬x₀, ¬x₀, x₀` (gate `2` negates input wire `0`). At the centre
-`(1, 1)` of the `2 × 2` grid its outputs are `false, false, true`, which is Case `2` of the case
-encoding `Δ₁⁺, Δ₁⁻, Δ₂⁺, Δ₂⁻` and decodes to colour `2`. -/
-private def caseTwo : CircuitCode := ([(.not, [0])], [2, 2, 0])
+section KuhnHypergrid
 
-example : Sperner2D.color ⟨1, caseTwo⟩ (1, 1) = 2 := by decide
+open Cslib Cslib.Sperner Cslib.Sperner.KuhnSimplex Finset
 
--- The unique trichromatic triangle is then `⟨true, 0, 1⟩`, with code `[true, false, true]`.
-example : Sperner2D ⟨1, caseTwo⟩ [true, false, true] := by decide
+private def c1 (p : Fin 1 → ℕ) : Fin 2 := if p 0 % 2 = 0 then 1 else 0
 
-example : ¬Sperner2D ⟨1, caseTwo⟩ [false, true, false] := by decide
+private def cg (p : Fin 2 → ℕ) : Fin 3 :=
+  if p 0 = 0 ∧ p 1 = 1 then 2 else hypergridBoundaryColor p
 
--- Words of the wrong length are not solutions.
-example : ¬Sperner2D ⟨1, firstBit⟩ [true, true] := by decide
+-- Kuhn simplex counts, facet adjacency, dims 0..3 panchromatic counts, and constant counterexample.
+example :
+    #(kuhnSimplices 2 ![3, 3]) = 18 ∧
+    #(kuhnSimplices 3 ![1, 1, 1]) = 6 ∧
+    across (⟨![0, 0], 1⟩ : KuhnSimplex 2) 1 = ⟨![0, 0], Equiv.swap 0 1⟩ ∧
+    across (across (⟨![0, 0], 1⟩ : KuhnSimplex 2) 1) (mate 1) = ⟨![0, 0], 1⟩ ∧
+    (across (⟨![1, 0], 1⟩ : KuhnSimplex 2) 0).base = ![0, 0] ∧
+    #{s ∈ kuhnSimplices 1 ![3] | IsPanchromatic c1 s} = 3 ∧
+    #{s ∈ kuhnSimplices 2 ![3, 3] | IsPanchromatic (fun p => c3 (p 0, p 1)) s} = 7 ∧
+    #{s ∈ kuhnSimplices 2 ![2, 2] | IsPanchromatic cg s} = 1 ∧
+    #{s ∈ kuhnSimplices 2 ![2, 2] | IsPanchromatic (fun _ => (0 : Fin 3)) s} = 0 ∧
+    #{s ∈ kuhnSimplices 0 ![] | IsPanchromatic (fun _ => (0 : Fin 1)) s} = 1 ∧
+    #{s ∈ kuhnSimplices 3 ![2, 2, 2] | IsPanchromatic hypergridBoundaryColor s} = 1 := by
+  decide
 
-example : searchDomain Sperner2D = Set.univ :=
-  isTotalSearch_iff_searchDomain_eq_univ.1 Sperner2D_mem_TFNP.2
+-- Separating `IsHypergridSperner` from `IsValidColoring`, and boundary-condition necessity.
+example : IsHypergridSperner ![2, 2] cg ∧ ¬IsValidColoring ![2, 2] cg ∧
+    ¬IsHypergridSperner ![2, 2] (fun _ => (0 : Fin 3)) := by
+  refine ⟨?_, fun h => ?_, fun h =>
+    absurd ((h ![0, 0] (by intro i; fin_cases i <;> decide) 0).1 rfl) (by decide)⟩
+  · intro p hp i
+    obtain ⟨a, b, rfl⟩ : ∃ a b, p = ![a, b] := ⟨p 0, p 1, by ext j; fin_cases j <;> rfl⟩
+    have ha := hp 0; have hb := hp 1
+    simp only [Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one] at ha hb
+    interval_cases a <;> interval_cases b <;> fin_cases i <;> decide
+  · have := h ![0, 1] (by intro i; fin_cases i <;> decide) ⟨0, .inl rfl⟩
+    revert this; decide
 
-example : Sperner2D ∈ PPA encSperner2D :=
-  Sperner2D_searchReducible_EndOfLine.mem_PPA Sperner2D_mem_TFNP.1 EndOfLine_mem_PPA
+end KuhnHypergrid
 
 end CslibFrontierTests.Sperner

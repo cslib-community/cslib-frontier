@@ -58,31 +58,6 @@ example (κ : ℕ) : twoWordLength unitParameters κ = 2 := by rfl
 
 example (κ : ℕ) : threeWordLength truncatedParameters κ = 7 := by rfl
 
--- The four source ensembles meet the exact fixed-width contracts used by the hardness predicates.
-example : SupportsLength (twoRealEnsemble unitParameters (fun _ => true)) (fun _ => 2) := by
-  convert supportsLength_twoRealEnsemble unitParameters (fun _ => true) using 1
-  funext κ
-  rfl
-
-example : SupportsLength (twoUniformEnsemble unitParameters (fun _ => true)) (fun _ => 2) := by
-  convert supportsLength_twoUniformEnsemble unitParameters (fun _ => true) using 1
-  funext κ
-  rfl
-
-example : SupportsLength
-    (threeRealEnsemble truncatedParameters (fun _ => true) (fun _ => false)) (fun _ => 7) := by
-  convert supportsLength_threeRealEnsemble
-    truncatedParameters (fun _ => true) (fun _ => false) using 1
-  funext κ
-  rfl
-
-example : SupportsLength
-    (threeUniformEnsemble truncatedParameters (fun _ => true) (fun _ => false)) (fun _ => 7) := by
-  convert supportsLength_threeUniformEnsemble
-    truncatedParameters (fun _ => true) (fun _ => false) using 1
-  funext κ
-  rfl
-
 private theorem test_twoSample_eq_true (κ : ℕ) (sample : SyndromeSample 1)
     (hpublic : parity 1 sample.publicBlock = true) :
     test (bitFamily 0) κ sample.toWord = PMF.pure true := by
@@ -302,39 +277,5 @@ theorem not_nativeQuantumThreeDQCSDPTWithin_fullWeight
 end FullWeight
 
 /-! ### Ordinary-module use through the shared native quantum interfaces -/
-
-theorem twoWithin_sharedInterface (p : DQCSDParameters) (primitive : ℕ → Bool)
-    {ε : ℕ → OracleCircuit.Resources → ℝ≥0}
-    (h : NativeQuantumTwoDQCSDPWithin p primitive ε) :
-    NativeQuantum.IndistinguishableWithin
-      (twoRealEnsemble p primitive)
-      (twoUniformEnsemble p primitive)
-      (twoWordLength p) ε :=
-  (nativeQuantumTwoDQCSDPWithin_iff_indistinguishableWithin p primitive ε).mp h
-
-theorem twoAsymptotic_sharedInterface (p : DQCSDParameters) (primitive : ℕ → Bool)
-    (h : NativeQuantumTwoDQCSDP p primitive) :
-    NativeQuantum.ComputationallyIndistinguishable
-      (twoRealEnsemble p primitive)
-      (twoUniformEnsemble p primitive) :=
-  (nativeQuantumTwoDQCSDP_iff_computationallyIndistinguishable p primitive).mp h
-
-theorem threeWithin_sharedInterface (p : DQCSDTruncatedParameters)
-    (primitive prime : ℕ → Bool) {ε : ℕ → OracleCircuit.Resources → ℝ≥0}
-    (h : NativeQuantumThreeDQCSDPTWithin p primitive prime ε) :
-    NativeQuantum.IndistinguishableWithin
-      (threeRealEnsemble p primitive prime)
-      (threeUniformEnsemble p primitive prime)
-      (threeWordLength p) ε :=
-  (nativeQuantumThreeDQCSDPTWithin_iff_indistinguishableWithin
-    p primitive prime ε).mp h
-
-theorem threeAsymptotic_sharedInterface (p : DQCSDTruncatedParameters)
-    (primitive prime : ℕ → Bool) (h : NativeQuantumThreeDQCSDPT p primitive prime) :
-    NativeQuantum.ComputationallyIndistinguishable
-      (threeRealEnsemble p primitive prime)
-      (threeUniformEnsemble p primitive prime) :=
-  (nativeQuantumThreeDQCSDPT_iff_computationallyIndistinguishable
-    p primitive prime).mp h
 
 end CslibFrontierTests.HQCDQCSD

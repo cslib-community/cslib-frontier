@@ -1,24 +1,143 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Michael Amir, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Michael Amir, Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test suite)
+-- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.OneTimeSignature.ContainmentFree
+import Mathlib.Tactic.FinCases
 import CslibFrontier.Crypto.Computational.OneTimeSignature.DominationFree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import Mathlib.Data.Nat.Log
+import CslibFrontier.Crypto.Primitives.HORS
+import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.ZMod.Basic
 
-/-! Checked positive clients, parameter-table checks, and counterexamples for
-`Cslib.Crypto.OneTimeSignature.DominationFree`,
-`Cslib.Crypto.OneTimeSignature.winternitzDigits`,
-`Cslib.Crypto.OneTimeSignature.winternitzDigitList_polyTime`, and
-`Cslib.Crypto.OneTimeSignature.winternitzDigits_one_eq_one_iff_mem_optSet`. -/
+/-!
+# Containment-Free, Domination-Free, and HORS Few-Time Signature Tests
+
+Consolidated concrete encoding and signature tests for containment-free, domination-free,
+and HORS schemes.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Crypto.Merged.ContainmentFree
 
 -- This regression module checks ordinary imports and exports no test fixtures.
-set_option linter.privateModule false
+
+open Cslib.BitString
+open Cslib.Crypto.OneTimeSignature
+
+section ContainmentFreeTests
+
+/-- `P_opt` with the book's `w = 1 + ⌈log₂ v⌉` satisfies `v < 2 ^ w` and is containment free for
+every `v`. -/
+example (v : ℕ) : ContainmentFree (optSet v (1 + Nat.clog 2 v)) :=
+  optSet_containmentFree <| by
+    rw [Nat.add_comm]
+    exact (Nat.le_pow_clog (by decide) v).trans_lt
+      (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
+
+/-- Concrete `P_opt` instance on the 8-bit message `01001100` from Figure 14.2 (p. 589). Because
+`optWord` appends the 4-bit checksum `5 = 0101` LSB-first rather than MSB-first as drawn there, the
+checksum indices are `{8, 10}` (`0`-indexed) rather than `{9, 11}`. -/
+example :
+    optSet 8 4 ![false, true, false, false, true, true, false, false] = {1, 4, 5, 8, 10} := by
+  let m : Cslib.BitString 8 := ![false, true, false, false, true, true, false, false]
+  have hcast : ∀ i : Fin 8, Fin.castAdd 4 i ∈ optSet 8 4 m ↔
+      Fin.castAdd 4 i ∈ ({1, 4, 5, 8, 10} : Finset (Fin 12)) := by
+    intro i
+    rw [mem_optSet_castAdd]
+    fin_cases i <;> decide
+  have hnat : ∀ j : Fin 4, Fin.natAdd 8 j ∈ optSet 8 4 m ↔
+      Fin.natAdd 8 j ∈ ({1, 4, 5, 8, 10} : Finset (Fin 12)) := by
+    intro j
+    rw [mem_optSet_natAdd]
+    fin_cases j <;> decide
+  ext k
+  exact Fin.addCases hcast hnat k
+
+/-- Sperner's upper bound is tight (`6 = 4.choose 2 < 7`): 6 messages fit, 7 cannot. -/
+example : ∃ P : Fin 6 → Finset (Fin 4), ContainmentFree P :=
+  exists_containmentFree_of_card_le (M := Fin 6) (n := 4) (by decide)
+
+example : ¬ ∃ P : Fin 7 → Finset (Fin 4), ContainmentFree P :=
+  fun ⟨P, hP⟩ => absurd (card_le_choose_half_of_containmentFree hP) (by decide)
+
+/-- Fixed-size `horsSet` on 2-bit messages into 2-element subsets of `Fin 4`
+(`2 ^ 2 ≤ 4.choose 2`), checking all four subsets, constant cardinality, and containment
+freeness. -/
+example : horsSet 4 2 (v := 2) ![false, false] = {2, 3} := by decide
+example : horsSet 4 2 (v := 2) ![false, true] = {1, 3} := by decide
+example : horsSet 4 2 (v := 2) ![true, false] = {1, 2} := by decide
+example : horsSet 4 2 (v := 2) ![true, true] = {0, 3} := by decide
+
+example (m : Cslib.BitString 2) : (horsSet 4 2 m).card = 2 :=
+  card_horsSet (v := 2) (by decide) m
+
+example : ContainmentFree (horsSet 4 2 (v := 2)) :=
+  horsSet_containmentFree (by decide)
+
+/-- Dropping `2 ^ v ≤ n.choose ℓ` breaks the constant-cardinality property of `horsSet` as well as
+containment freeness (`2 ^ 2 > 2.choose 1`). -/
+example : (horsSet 2 1 (v := 2) ![true, true]).card ≠ 1 := by decide
+
+/-- Dropping `hinj` from `containmentFree_of_injective_of_card_eq` fails even with
+constant size. -/
+example : ¬ ContainmentFree (fun _ : Fin 2 => (Finset.univ : Finset (Fin 1))) := by
+  intro h
+  exact h (by decide : (0 : Fin 2) ≠ 1) (by decide)
+
+/-- Dropping constant cardinality from `containmentFree_of_injective_of_card_eq` fails even if
+injective. -/
+example :
+    ¬ ContainmentFree (fun m : Fin 2 => if m = 0 then (∅ : Finset (Fin 1)) else Finset.univ) := by
+  intro h
+  exact h (by decide : (0 : Fin 2) ≠ 1) (by decide)
+
+/-- `optSet_containmentFree` fails when `¬ v < 2 ^ w` (`v = 2`, `w = 1`: `count false` wraps
+mod `2`). -/
+example : ¬ ContainmentFree (optSet 2 1) := by
+  intro h
+  have hne : (![false, false] : Cslib.BitString 2) ≠ ![true, false] := by
+    intro heq
+    have := congrFun heq 0
+    simp at this
+  apply h hne
+  intro x hx
+  fin_cases x
+  · change Fin.castAdd 1 (0 : Fin 2) ∈ optSet 2 1 ![true, false]
+    change Fin.castAdd 1 (0 : Fin 2) ∈ optSet 2 1 ![false, false] at hx
+    rw [mem_optSet_castAdd] at hx
+    simp at hx
+  · change Fin.castAdd 1 (1 : Fin 2) ∈ optSet 2 1 ![true, false]
+    change Fin.castAdd 1 (1 : Fin 2) ∈ optSet 2 1 ![false, false] at hx
+    rw [mem_optSet_castAdd] at hx
+    simp at hx
+  · change Fin.natAdd 2 (0 : Fin 1) ∈ optSet 2 1 ![true, false]
+    rw [mem_optSet_natAdd]
+    decide
+
+/-- `horsSet_containmentFree` fails when `¬ 2 ^ v ≤ n.choose ℓ` (`n = 2`, `ℓ = 1`, `v = 2`). -/
+example : ¬ ContainmentFree (horsSet 2 1 (v := 2)) := by
+  intro h
+  have hne : (![true, false] : Cslib.BitString 2) ≠ ![true, true] := by
+    intro heq
+    have := congrFun heq 1
+    simp at this
+  exact h hne (by decide)
+
+end ContainmentFreeTests
+
+end CslibFrontierTests.Crypto.Merged.ContainmentFree
+
+section
+
+-- This regression module checks ordinary imports and exports no test fixtures.
 
 namespace CslibFrontierTests.Crypto.DominationFree
 
@@ -168,3 +287,85 @@ example {v w : ℕ} (hv : v < 2 ^ w) : ContainmentFree (optSet v w) := by
     exact Nat.zero_le _
 
 end CslibFrontierTests.Crypto.DominationFree
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.HORS
+
+open Cslib.Crypto.HORS
+
+
+/-- Injective affine map `x ↦ 2 * x + 1` on `ZMod 11`. -/
+def fAff (x : ZMod 11) : ZMod 11 := 2 * x + 1
+
+/-- Non-injective squaring map `x ↦ x ^ 2` on `ZMod 11`. -/
+def fSq (x : ZMod 11) : ZMod 11 := x ^ 2
+
+/-- Sample `8`-slot secret key over `ZMod 11`. -/
+def sk8 : Fin 8 → ZMod 11 := fun i => (i.val : ZMod 11) + 1
+
+/-- Subset selector for `t = 8, k = 2` over four test messages `Fin 4`: messages `0` and `1`
+reveal `{0, 1, 2, 3}`, message `2` lies inside `{0, 1, 2, 3}`, and message `3` touches `4`. -/
+def H8 : Fin 4 → Fin 2 → Fin 8
+  | 0 => ![0, 1]
+  | 1 => ![2, 3]
+  | 2 => ![1, 2]
+  | 3 => ![2, 4]
+
+/-- Executable `decide` tests on `t = 8, k = 2, r = 2`: completeness, revealed-set cardinality `4`,
+successful subset-covering forgery on `2`, uncovered rejection on `3`, and tampered rejection. -/
+example :
+    verify fAff (pkGen fAff sk8) H8 0 (sign sk8 H8 0) ∧
+      verify fAff (pkGen fAff sk8) H8 1 (sign sk8 H8 1) ∧
+      revealedIndices H8 ![0, 1] = ({0, 1, 2, 3} : Finset (Fin 8)) ∧
+      (revealedIndices H8 ![0, 1]).card = 4 ∧
+      forgeOfSubset H8 ![0, 1] ![sign sk8 H8 0, sign sk8 H8 1] 2 = some ![sk8 1, sk8 2] ∧
+      verify fAff (pkGen fAff sk8) H8 2 ![sk8 1, sk8 2] ∧
+      forgeOfSubset H8 ![0, 1] ![sign sk8 H8 0, sign sk8 H8 1] 3 = none ∧
+      ¬ verify fAff (pkGen fAff sk8) H8 0 ![0, sk8 1] := by
+  decide
+
+/-- Exhausted-budget selector for `t = 4, k = 2`: `msgs = ![0, 1]` covers all of `Fin 4`. -/
+def H4Exhaust : Fin 3 → Fin 2 → Fin 4
+  | 0 => ![0, 1]
+  | 1 => ![2, 3]
+  | 2 => ![3, 0]
+
+/-- Budget-exhaustion boundary (`r * k = 4 = t`): `revealedIndices` covers `Finset.univ` and
+`forgeOfSubset` forges message `2` cleanly. -/
+theorem budget_exhausted_trivial_forgery :
+    revealedIndices H4Exhaust ![0, 1] = Finset.univ ∧
+      verify fAff (pkGen fAff ![1, 2, 3, 4]) H4Exhaust 2 ![4, 1] ∧
+      forgeOfSubset H4Exhaust ![0, 1]
+          ![sign ![1, 2, 3, 4] H4Exhaust 0, sign ![1, 2, 3, 4] H4Exhaust 1] 2 =
+        some ![4, 1] := by
+  decide
+
+/-- Non-injective `fSq x = x ^ 2` boundary: `![(-1 : ZMod 11), -2]` differs from `sign sk8 H8 0`
+(`![1, 2]`), yet passes verification against `pkGen fSq sk8`. -/
+example :
+    (![(-1 : ZMod 11), -2] : Fin 2 → ZMod 11) ≠ sign sk8 H8 0 ∧
+      verify fSq (pkGen fSq sk8) H8 0 ![(-1 : ZMod 11), -2] := by
+  decide
+
+/-- Injectivity converse witness on `(fAff, sk8, H8)`: under `pkGen fAff sk8` injectivity, no valid
+signature on uncovered message `3` can be formed solely from revealed keys
+`sk8 '' revealedIndices H8 ![0, 1]`. -/
+theorem zmod11_injective_pk_subset :
+    ¬ ∃ σ : Fin 2 → ZMod 11,
+      verify fAff (pkGen fAff sk8) H8 3 σ ∧
+        ∀ i : Fin 2, ∃ idx ∈ revealedIndices H8 ![0, 1], σ i = sk8 idx := by
+  have hfin : ∀ a b : Fin 8, pkGen fAff sk8 a = pkGen fAff sk8 b → a.val = b.val := by
+    decide
+  have hpk : Function.Injective (pkGen fAff sk8) := fun a b hab => Fin.ext (hfin a b hab)
+  rintro ⟨σ, hver, hrev⟩
+  have hcov := subset_of_verify_of_injective_pk hpk hver hrev 1
+  revert hcov
+  decide
+
+
+end CslibFrontierTests.Crypto.HORS
+
+end

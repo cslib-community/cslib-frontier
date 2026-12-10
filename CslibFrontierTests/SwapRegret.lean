@@ -4,52 +4,45 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.MachineLearning.OnlineLearning.SwapReduction
 import CslibFrontier.MachineLearning.OnlineLearning.SwapRegret
-import Mathlib.Analysis.Complex.ExponentialBounds
 
-/-! Checks for swap regret: a play sequence with zero external regret but positive swap regret,
-a concrete stationary vector, the Blum–Mansour learner against zero losses, external regret as
-the constant-swap special case, and the conditions of the tuned swap-regret bound. -/
+/-!
+# Tests for swap regret and the black-box external-to-swap reduction
+
+Concrete separations and boundary checks:
+- Zero external regret with positive swap regret (`3`)
+- Unique stationary vector of a 2-state Markov chain (`1/3, 2/3`)
+- Zero-loss uniform behavior for `blumMansourProb` and `swapMasterProb`
+- Non-MW causality (`randGreedyProb`) and degenerate `T = 0`, `T = 1` capped, and `N = 1` regimes
+-/
 
 namespace CslibFrontierTests.SwapRegret
 
 open Finset Matrix Real Cslib.MachineLearning.OnlineLearning.Experts
 
-/-! ### Swap regret is stronger than external regret -/
-
-/-- The loss vectors `(1, 0, 2)`, `(2, 1, 0)` and `(0, 2, 1)` in rounds `0`, `1` and `2`. -/
-noncomputable def sepLoss (t : ℕ) : Fin 3 → ℝ :=
+private noncomputable def sepLoss (t : ℕ) : Fin 3 → ℝ :=
   if t = 0 then ![1, 0, 2] else if t = 1 then ![2, 1, 0] else ![0, 2, 1]
 
-/-- The learner plays action `t` in round `t`. -/
-noncomputable def sepPlay (t : ℕ) : Fin 3 → ℝ :=
+private noncomputable def sepPlay (t : ℕ) : Fin 3 → ℝ :=
   if t = 0 then ![1, 0, 0] else if t = 1 then ![0, 1, 0] else ![0, 0, 1]
 
-/-- Every action has total loss `3`, the learner's total loss: zero external regret. -/
+-- Zero external regret across all actions `k : Fin 3`, yet swap regret `3` under cyclic swap.
 example (k : Fin 3) :
-    ∑ t ∈ range 3, ∑ i, sepPlay t i * sepLoss t i ≤ ∑ t ∈ range 3, sepLoss t k := by
-  fin_cases k <;> norm_num [sepPlay, sepLoss, sum_range_succ, Fin.sum_univ_three]
+    (∑ t ∈ range 3, ∑ i, sepPlay t i * sepLoss t i ≤ ∑ t ∈ range 3, sepLoss t k) ∧
+    (∑ t ∈ range 3, ∑ i, sepPlay t i * sepLoss t i =
+      ∑ t ∈ range 3, ∑ i, sepPlay t i * sepLoss t (![1, 2, 0] i) + 3) := by
+  refine ⟨by fin_cases k <;> norm_num [sepPlay, sepLoss, sum_range_succ, Fin.sum_univ_three],
+    by norm_num [sepPlay, sepLoss, sum_range_succ, Fin.sum_univ_three]⟩
 
-/-- Swapping `0 ↦ 1`, `1 ↦ 2`, `2 ↦ 0` would have lost nothing: swap regret `3`. -/
-example :
-    ∑ t ∈ range 3, ∑ i, sepPlay t i * sepLoss t i =
-      ∑ t ∈ range 3, ∑ i, sepPlay t i * sepLoss t (![1, 2, 0] i) + 3 := by
-  norm_num [sepPlay, sepLoss, sum_range_succ, Fin.sum_univ_three]
+-- Unique stationary distribution `(1/3, 2/3)` of `chain`.
+private noncomputable def chain : Matrix (Fin 2) (Fin 2) ℝ := !![1 / 2, 1 / 2; 1 / 4, 3 / 4]
 
-/-! ### Stationary vectors -/
-
-/-- The Markov chain with rows `(1 / 2, 1 / 2)` and `(1 / 4, 3 / 4)`. -/
-noncomputable def chain : Matrix (Fin 2) (Fin 2) ℝ := !![1 / 2, 1 / 2; 1 / 4, 3 / 4]
-
-/-- Its only stationary distribution is `(1 / 3, 2 / 3)`, so that is the chosen one. -/
 example : stationaryVec chain 0 = 1 / 3 := by
   have hM : chain ∈ rowStochastic ℝ (Fin 2) := by
     rw [mem_rowStochastic_iff_sum]
-    constructor
-    · intro i j
-      fin_cases i <;> fin_cases j <;> norm_num [chain]
-    · intro i
-      fin_cases i <;> norm_num [chain, Fin.sum_univ_two]
+    exact ⟨fun i j => by fin_cases i <;> fin_cases j <;> norm_num [chain],
+      fun i => by fin_cases i <;> norm_num [chain, Fin.sum_univ_two]⟩
   have h1 := sum_stationaryVec hM
   have h2 := congrFun (stationaryVec_vecMul hM) 0
   generalize stationaryVec chain = p at h1 h2 ⊢
@@ -57,10 +50,7 @@ example : stationaryVec chain 0 = 1 / 3 := by
   simp [vecMul_apply_eq_sum, Fin.sum_univ_two, chain] at h2
   linarith
 
-/-! ### The Blum–Mansour learner -/
-
-/-- Against zero losses every copy plays the uniform distribution, whose only stationary vector
-is uniform: the learner plays the uniform distribution. -/
+-- Against zero losses, both `blumMansourProb` and `swapMasterProb` play uniform `1 / N`.
 example {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι] (η : ℝ) (t : ℕ) (i : ι) :
     blumMansourProb η (fun _ _ => 0) t i = 1 / Fintype.card ι := by
   have h := congrFun (blumMansourProb_vecMul η (fun _ (_ : ι) => 0) t) i
@@ -70,27 +60,46 @@ example {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι] (η : ℝ) (t :
     sum_const, card_univ, nsmul_eq_mul, mul_one, ← sum_mul, h1, one_mul] at h
   exact h.symm
 
-/-- A constant swapping function recovers an external-regret bound. -/
-example {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι] {η : ℝ} (hη : 0 < η) (hη' : η ≤ 1)
-    {T : ℕ} (ℓ : ℕ → ι → ℝ) (hℓ : ∀ s < T, ∀ i, |ℓ s i| ≤ 1) (k : ι) :
-    ∑ t ∈ range T, ∑ i, blumMansourProb η ℓ t i * ℓ t i ≤
-      ∑ t ∈ range T, ℓ t k + (η * T + Fintype.card ι * log (Fintype.card ι) / η) := by
-  have h := blumMansour_swap_regret_le hη hη' hℓ fun _ => k
-  simp only [← sum_mul, sum_blumMansourProb, one_mul] at h
-  exact h
+example {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι] (t : ℕ) (i : ι) :
+    swapMasterProb (fun _ => prob (mwFactor (1 / 2))) (fun _ _ => 0) t i =
+      1 / Fintype.card ι := by
+  have hA : ∀ _j : ι, IsOnlineAlgorithm (prob (mwFactor (1 / 2)) : (ℕ → ι → ℝ) → ℕ → ι → ℝ) :=
+    fun _ => isOnlineAlgorithm_prob (φ := mwFactor (1 / 2)) fun x hx => by
+      rw [mwFactor_apply]
+      linarith [hx.2]
+  have h0 : ∀ s < t, ∀ k : ι, (0 : ℝ) ∈ Set.Icc (0 : ℝ) 1 := fun _ _ _ => ⟨le_rfl, zero_le_one⟩
+  have hvec := congrFun (swapMasterProb_vecMul hA h0) i
+  have hsum := (isOnlineAlgorithm_swapMasterProb hA).sum_eq_one h0
+  simp only [vecMul_apply_eq_sum, swapMasterMatrix_apply, prob, potential, weight,
+    swapMasterLoss_apply, mul_zero, mwFactor_apply, sub_zero, prod_const_one, sum_const,
+    card_univ, nsmul_eq_mul, mul_one, ← sum_mul, hsum, one_mul] at hvec
+  exact hvec.symm
 
-/-- With two experts, `T = 2` rounds already satisfy `T ≥ n ln n`, the condition of the tuned
-bound. -/
-example (ℓ : ℕ → Bool → ℝ) (hℓ : ∀ s < 2, ∀ i, |ℓ s i| ≤ 1) (δ : Bool → Bool) :
-    ∑ t ∈ range 2, ∑ i, blumMansourProb
-        √(Fintype.card Bool * log (Fintype.card Bool) / (2 : ℕ)) ℓ t i * ℓ t i ≤
-      ∑ t ∈ range 2, ∑ i, blumMansourProb
-          √(Fintype.card Bool * log (Fintype.card Bool) / (2 : ℕ)) ℓ t i * ℓ t (δ i) +
-        2 * √((2 : ℕ) * (Fintype.card Bool * log (Fintype.card Bool))) :=
-  blumMansour_swap_regret_le_sqrt (by simp only [Fintype.card_bool, le_refl])
-    (by
-      have := log_two_lt_d9
-      simp only [Fintype.card_bool, Nat.cast_ofNat]
-      linarith) hℓ δ
+-- Causality on non-MW learner `randGreedyProb`.
+example (ℓ : ℕ → Fin 2 → ℝ) (hℓ : ∀ s < 2, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
+    swapMasterProb (fun _ => randGreedyProb (ι := Fin 2)) ℓ 2 =
+      swapMasterProb (fun _ => randGreedyProb (ι := Fin 2))
+        (fun s i => if s < 2 then ℓ s i else 99) 2 :=
+  (isOnlineAlgorithm_swapMasterProb (A := fun _ => randGreedyProb (ι := Fin 2))
+    (fun _ => isOnlineAlgorithm_randGreedyProb)).congr hℓ fun s hs => by
+      funext i
+      simp only [hs, ↓reduceIte]
+
+-- Capped `T = 1`, degenerate `T = 0`, and single-action `N = 1` boundaries.
+example (ℓ₃ : ℕ → Fin 3 → ℝ) (hℓ₃ : ∀ s < 1, ∀ i, ℓ₃ s i ∈ Set.Icc (0 : ℝ) 1)
+    (ℓ₁ : ℕ → Unit → ℝ) (hℓ₁ : ∀ s < 5, ∀ i, ℓ₁ s i ∈ Set.Icc (0 : ℝ) 1) :
+    (let η := min √((Fintype.card (Fin 3) : ℝ) * log (Fintype.card (Fin 3)) / (1 : ℕ)) (1 / 2);
+      modRegret Set.univ (swapMasterProb (fun _ => prob (mwFactor η)) ℓ₃) ℓ₃ 1 ≤
+        2 * √((1 : ℕ) * (Fintype.card (Fin 3) * log (Fintype.card (Fin 3))))) ∧
+    (let η := min √((Fintype.card (Fin 3) : ℝ) * log (Fintype.card (Fin 3)) / (0 : ℕ)) (1 / 2);
+      modRegret Set.univ (swapMasterProb (fun _ => prob (mwFactor η)) ℓ₃) ℓ₃ 0 ≤ 0) ∧
+    (let η := min √((Fintype.card Unit : ℝ) * log (Fintype.card Unit) / (5 : ℕ)) (1 / 2);
+      modRegret Set.univ (swapMasterProb (fun _ => prob (mwFactor η)) ℓ₁) ℓ₁ 5 ≤ 0) := by
+  refine ⟨swapMasterMW_swap_regret_le_sqrt hℓ₃, ?_, ?_⟩
+  · simpa only [Nat.cast_zero, zero_mul, sqrt_zero, mul_zero] using
+      swapMasterMW_swap_regret_le_sqrt (ℓ := ℓ₃) (T := 0)
+        (fun s hs => absurd hs (Nat.not_lt_zero s))
+  · simpa only [Fintype.card_unit, Nat.cast_one, log_one, mul_zero, sqrt_zero] using
+      swapMasterMW_swap_regret_le_sqrt hℓ₁
 
 end CslibFrontierTests.SwapRegret

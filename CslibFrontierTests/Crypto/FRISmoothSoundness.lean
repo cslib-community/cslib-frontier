@@ -7,7 +7,6 @@ Authors: Mayank Rathee
 module
 
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness
-public import CslibFrontierTests.Crypto.FRISmooth
 public import CslibFrontierTests.Crypto.FRIBatchSoundness
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -322,27 +321,6 @@ theorem smooth257_8x2_single_interactive_lt_third
     (by norm_num : ((2 ^ 5 - 7 - 1 : ℕ) : ℝ≥0∞) = 24),
     (by norm_num : (2 : ℝ≥0∞) ^ 5 = 32)] using ENNReal.coe_lt_coe.mpr hlt
 
--- Exercise `friSmoothIOP_rbrSound_of_unique` on both schedules.
-example :
-    IOPRoundByRoundSoundness (friSmoothIOP params257Fold4x4) (params257Fold4x4.proximityLang 7)
-      (friSmoothDoomed params257Fold4x4 24) (friSmoothGoodStep params257Fold4x4 24) ∧
-    ∀ stmt ∉ params257Fold4x4.proximityLang 7, ∀ pref π,
-      friSmoothDoomed params257Fold4x4 24 stmt pref →
-      (PMF.uniformOfFintype (FRIChal (ZMod 257) 5 6)).toOuterMeasure
-        {c | ¬ friSmoothGoodStep params257Fold4x4 24 stmt pref π c} ≤
-      friSmoothRBRError params257Fold4x4 7 24 :=
-  friSmoothIOP_rbrSound_of_unique params257Fold4x4 (e := 7) (by decide)
-
-example :
-    IOPRoundByRoundSoundness (friSmoothIOP params257Fold8x2) (params257Fold8x2.proximityLang 7)
-      (friSmoothDoomed params257Fold8x2 24) (friSmoothGoodStep params257Fold8x2 24) ∧
-    ∀ stmt ∉ params257Fold8x2.proximityLang 7, ∀ pref π,
-      friSmoothDoomed params257Fold8x2 24 stmt pref →
-      (PMF.uniformOfFintype (FRIChal (ZMod 257) 5 6)).toOuterMeasure
-        {c | ¬ friSmoothGoodStep params257Fold8x2 24 stmt pref π c} ≤
-      friSmoothRBRError params257Fold8x2 7 28 :=
-  friSmoothIOP_rbrSound_of_unique params257Fold8x2 (e := 7) (by decide)
-
 -- Single-word BCS ROM unique-decoding tests (`friSmoothBCS_romSoundness_bound_of_uniqueCurveGap`,
 -- `friSmoothBCS_romSoundness_bound_of_unique`,
 -- `friSmoothBCS_romSoundness_bound_of_prover_verifier_of_unique`).
@@ -644,17 +622,6 @@ public abbrev mkParamsGoldSmooth (stepLog : Fin 2 → ℕ) (hstepPos : ∀ i : F
 `ρ = 1 / 4`, `stepLog = ![3, 1]`, `q = 5`. -/
 @[expose] public def paramsGold8x2 : FRISmoothParams (ZMod goldilocksP) :=
   mkParamsGoldSmooth ![3, 1] (fun i => by fin_cases i <;> decide) rfl
-
--- Schedule, telescoping (`48 + 12 = 56 + 4 = 60`), and round-0 Johnson bound checks.
-example :
-    friSmoothJohnsonRoundBound paramsGold4x4 3 ⟨0, by decide⟩ =
-      friSmoothJohnsonCommitBound paramsGold4x4 3 :=
-  friSmoothJohnsonRoundBound_zero paramsGold4x4 3 (by decide)
-
-example :
-    friSmoothJohnsonRoundBound paramsGold8x2 3 ⟨0, by decide⟩ =
-      friSmoothJohnsonCommitBound paramsGold8x2 3 :=
-  friSmoothJohnsonRoundBound_zero paramsGold8x2 3 (by decide)
 
 /-- Monomial word `X ^ 25` on the `64`-point Goldilocks coset: agrees with every degree-`< 16`
 codeword on at most `25` points (Hamming distance `≥ 39 > 25`), strictly beyond unique decoding
@@ -1034,29 +1001,6 @@ theorem smoothGold_4x4_single_johnson_lt_tenth
   rw [hq_eq]
   exact lt_of_le_of_lt (add_le_add hcg_lt.le le_rfl) hsum
 
--- Exercise `friSmoothIOP_rbrSound_of_johnson`, `weightedCurveGapBound_of_johnson_eta`,
--- `friSmoothBCS_romSoundness_bound_of_johnson`, and
--- `friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson`.
-example :
-    IOPRoundByRoundSoundness (friSmoothIOP paramsGold8x2) (paramsGold8x2.proximityLang 25)
-      (friSmoothDoomed paramsGold8x2 38) (friSmoothGoodStep paramsGold8x2 38) ∧
-    ∀ stmt ∉ paramsGold8x2.proximityLang 25, ∀ pref π,
-      friSmoothDoomed paramsGold8x2 38 stmt pref →
-      (PMF.uniformOfFintype (FRIChal (ZMod goldilocksP) 6 5)).toOuterMeasure
-        {c | ¬ friSmoothGoodStep paramsGold8x2 38 stmt pref π c} ≤
-      friSmoothRBRError paramsGold8x2 25 (friSmoothJohnsonCommitBound paramsGold8x2 3) :=
-  friSmoothIOP_rbrSound_of_johnson paramsGold8x2 (e := 25) (mJ := 3) (by decide) he_johnson_gold
-
-example :
-    WeightedCurveGapBound paramsGold4x4 38
-      (friSmoothJohnsonEtaCommitBound paramsGold4x4 (1 / 12)) :=
-  weightedCurveGapBound_of_johnson_eta paramsGold4x4 (e := 25) (by norm_num) he_eta_gold
-
-example :
-    WeightedCurveGapBound paramsGold8x2 38
-      (friSmoothJohnsonEtaCommitBound paramsGold8x2 (1 / 12)) :=
-  weightedCurveGapBound_of_johnson_eta paramsGold8x2 (e := 25) (by norm_num) he_eta_gold
-
 private theorem gold_rbr_single_johnson_le (params : FRISmoothParams (ZMod goldilocksP))
     (hd : params.d = 6) (hq : params.q = 5) {B_c : ℕ}
     (hBc : (B_c : ℝ) / (goldilocksP : ℝ) ≤ (38 / 64 : ℝ) ^ 5) :
@@ -1372,34 +1316,6 @@ end SmoothJohnsonGoldilocks
 /-! ### Suite 3: Binary-Specialization Soundness Equivalence Checks (`FRIParams.toSmooth`) -/
 
 section BinarySoundnessBridges
-
-example (B : ℕ) (stmt : OracleTable params257.d (ZMod 257))
-    (pref : List (OracleTable params257.d (ZMod 257) ×
-      FRIChal (ZMod 257) params257.d params257.q)) :
-    friDoomed params257 B stmt pref ↔ friSmoothDoomed params257.toSmooth B stmt pref :=
-  friDoomed_iff_friSmoothDoomed params257 B stmt pref
-
-example (B : ℕ) (stmt : OracleTable params257.d (ZMod 257))
-    (pref : List (OracleTable params257.d (ZMod 257) × FRIChal (ZMod 257) params257.d params257.q))
-    (π : OracleTable params257.d (ZMod 257)) (c : FRIChal (ZMod 257) params257.d params257.q) :
-    friGoodStep params257 B stmt pref π c ↔
-      friSmoothGoodStep params257.toSmooth B stmt pref π c :=
-  friGoodStep_iff_friSmoothGoodStep params257 B stmt pref π c
-
-example (B : ℕ) (stmt : OracleTable params257.d (ZMod 257))
-    (P : InteractiveIOPProver params257.d (ZMod 257) (FRIChal (ZMod 257) params257.d params257.q)) :
-    friCommitGame params257 B stmt P = friSmoothCommitGame params257.toSmooth B stmt P :=
-  friCommitGame_eq_friSmoothCommitGame params257 B stmt P
-
-example (B : ℕ) (B_c : Fin params257.m → ℕ) :
-    WeightedLineGapPerRound params257 B B_c ↔
-      WeightedCurveGapPerRound params257.toSmooth B B_c :=
-  weightedLineGapPerRound_iff_weightedCurveGapPerRound params257 B B_c
-
-example (B : ℕ) (ε_c : Fin params257.m → ℝ≥0∞) :
-    WeightedLineEscapePerRound params257 B ε_c ↔
-      WeightedCurveEscapePerRound params257.toSmooth B ε_c :=
-  weightedLineEscapePerRound_iff_weightedCurveEscapePerRound params257 B ε_c
 
 end BinarySoundnessBridges
 

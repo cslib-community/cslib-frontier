@@ -1,38 +1,36 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann, Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.Threshold.DKG
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Protocols.Threshold.DKG.GJKR
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman.Asymptotic
+import CslibFrontier.Crypto.Computational.FROST.Scheme
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Tactic.PolyTime
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Distributed Key Generation: Concrete Boundary and Negative-Witness Tests
+# Distributed Key Generation, Feldman VSS, and Word-Level FROST Scheme Tests
 
-Concrete verified boundary tests and malicious-dealer refutations exercising
-`Cslib.Crypto.Protocols.Threshold.DKG`:
-
-* **2-of-3 `Π_sdkg` over `ZMod 7` (`g = 1`, `h = 3`):** zero-shift vs. nonzero-shift
-  `tamperPhase2Zero` boundary on `Pedersen.verifyShare` / `Feldman.verifyShare`, discrete-log
-  trapdoor collision `(s, s') = (3, 0)` (using `h = 3 • g`) passing Phase 1 while failing
-  Phase 2, and under-sized `L = ∅` failure for `interpCoeffCommit`.
-* **`threshold = 0` (1-of-2) boundary over `ZMod 5`:** executable Phase-1 / Phase-2 checks and
-  tampering at degree `0`, plus `interpCoeffCommit` at `L = ∅`.
-* **3-of-4 degree-2 boundary over `ZMod 11`:** under-sized `L' = {3}` failure at the quadratic
-  coefficient `k = 2`.
-* **Concrete distinguishers and `PerfectlySecure` refutations:** explicit `JointOutcome` evaluations
-  for `keyConsistencyDistinguisher` and `disagreementDistinguisher`, and advantage-`1`
-  refutations of `PerfectlySecure` under unchecked Phase-2 tampering
-  (`not_perfectlySecure_uncheckedTamper`) and dealer equivocation
-  (`not_perfectlySecure_equivocating`).
-* **Complaint-based disqualification:** a dealer that tampers with its Phase-2 constant
-  commitment is not qualified (`tamperPhase2Zero_notMem_qualified`), and the non-rushing,
-  disqualify-on-complaint 2-of-3 `Π_sdkg` step over `ZMod 7` satisfies `PerfectlySecure` via
-  `sdkgNonRushingDisqual_perfectlySecure`.
+Consolidated concrete tests for DKG, GJKR, asymptotic Feldman VSS, and the word-level
+FROST threshold Schnorr scheme.
 -/
+
+set_option linter.privateModule false
+
+section
+
+section
 
 namespace CslibFrontierTests.DKG
 
@@ -46,7 +44,7 @@ private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
-/-! ### Malicious-dealer negative witnesses (test-only protocol variants) -/
+/- ### Malicious-dealer negative witnesses (test-only protocol variants) -/
 
 section NegativeWitnesses
 
@@ -311,7 +309,7 @@ theorem not_perfectlySecure_equivocating [Fintype F] [DecidableEq Party]
 
 end NegativeWitnesses
 
-/-! ### 2-of-3 boundary checks over `ZMod 7` -/
+/- ### 2-of-3 boundary checks over `ZMod 7` -/
 
 private def params3 : Params (ZMod 7) (Fin 3) where
   threshold := 1
@@ -382,7 +380,7 @@ theorem sdkg_zmod7_interpCoeffCommit_undersized_boundary :
     decide
   exact ⟨hempty, by rw [hempty]; decide⟩
 
-/-! ### `threshold = 0` (1-of-2) boundary over `ZMod 5` -/
+/- ### `threshold = 0` (1-of-2) boundary over `ZMod 5` -/
 
 private def params2 : Params (ZMod 5) (Fin 2) where
   threshold := 0
@@ -421,7 +419,7 @@ theorem sdkg_zmod5_threshold_zero_boundary :
   · have hne : Finset.insertNone (∅ : Finset (Fin 2)) = {none} := by decide
     simp [interpCoeffCommit, hne, Lagrange.basis]
 
-/-! ### Under-sized degree-2 boundary over `ZMod 11` -/
+/- ### Under-sized degree-2 boundary over `ZMod 11` -/
 
 private def params4 : Params (ZMod 11) (Fin 4) where
   threshold := 2
@@ -468,7 +466,7 @@ theorem sdkg_zmod11_interpCoeffCommit_undersized_boundary :
     rw [hc0, hc3, zero_smul, zero_smul, add_zero]
   exact ⟨hunder, by rw [hunder]; decide⟩
 
-/-! ### Concrete distinguisher evaluation witnesses over `ZMod 7` -/
+/- ### Concrete distinguisher evaluation witnesses over `ZMod 7` -/
 
 /-- Concrete `JointOutcome` evaluation over `ZMod 7` for `keyConsistencyDistinguisher` and
 `disagreementDistinguisher` on honest, tampered, and equivocated outcomes. -/
@@ -500,7 +498,7 @@ theorem sdkg_zmod7_distinguisher_witnesses :
   · simp only [disagreementDistinguisher, ne_eq, ↓reduceIte]
     congr 1
 
-/-! ### Complaint-based disqualification -/
+/- ### Complaint-based disqualification -/
 
 section Complaints
 
@@ -531,3 +529,515 @@ example :
   sdkgNonRushingDisqual_perfectlySecure params3 one_ne_zero 3 (by decide)
 
 end CslibFrontierTests.DKG
+
+end
+
+namespace CslibFrontierTests.Crypto.Merged.GJKR
+
+open Cslib Cslib.Crypto Cslib.Probability
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold.DKG
+open Cslib.Crypto.Protocols.Threshold.DKG.GJKR
+open scoped ENNReal
+
+/-- Balanced predicate on `ZMod 4` (`P x = decide (x.val < 2)`): rushing bias reaches `3/4`
+instead of `1/2`, the distribution is non-uniform, and the 3-dealer Joint-Feldman attack equals
+`rushingBiasKeyDist`. -/
+example :
+    let P : ZMod 4 → Bool := fun x => decide (x.val < 2)
+    ((rushingBiasKeyDist (ZMod 4) (1 : ZMod 4) P).toOuterMeasure {y | P y = true}).toReal =
+        3 / 4 ∧
+      ((PMF.uniformOfFintype (ZMod 4)).toOuterMeasure {y | P y = true}).toReal = 1 / 2 ∧
+      rushingBiasKeyDist (ZMod 4) (1 : ZMod 4) P ≠ PMF.uniformOfFintype (ZMod 4) ∧
+      (PMF.uniformOfFintype (Fin 3 → ZMod 4)).map (fun z =>
+          let A0 := fun i => z i • (1 : ZMod 4)
+          jointPublicKey A0 (if P (jointPublicKey A0 Finset.univ) = true then Finset.univ
+            else Finset.univ.erase (0 : Fin 3))) =
+        rushingBiasKeyDist (ZMod 4) (1 : ZMod 4) P := by
+  intro P
+  have hg : Function.Surjective fun a : ZMod 4 => a • (1 : ZMod 4) := fun a => ⟨a, by simp⟩
+  have hbal : 2 * (Finset.univ.filter fun y : ZMod 4 => P y = true).card =
+      Fintype.card (ZMod 4) := by decide
+  have hpos : 0 < (Finset.univ.filter fun y : ZMod 4 => P y = true).card := by decide
+  have hlt : (Finset.univ.filter fun y : ZMod 4 => P y = true).card <
+      Fintype.card (ZMod 4) := by decide
+  have hH : (Finset.univ.erase (0 : Fin 3)).Nonempty := ⟨1, by decide⟩
+  have ⟨h1, h2⟩ := rushingBias_balanced (1 : ZMod 4) hg P hbal
+  exact ⟨h1, h2, rushingBiasKeyDist_ne_uniform (1 : ZMod 4) hg P hpos hlt,
+    rushingJointPublicKeyDist_eq (1 : ZMod 4) hg P 0 hH⟩
+
+/-- Non-injective surjective action (`F = ZMod 4`, `G = ZMod 2`, `g = 1`): `rushingBias_balanced`
+still yields `3/4` vs `1/2` without bijectivity. -/
+example :
+    letI : Module (ZMod 4) (ZMod 2) :=
+      Module.compHom (ZMod 2) (ZMod.castHom (show 2 ∣ 4 by decide) (ZMod 2))
+    let P : ZMod 2 → Bool := fun x => decide (x = 0)
+    ¬ Function.Injective (fun a : ZMod 4 => a • (1 : ZMod 2)) ∧
+      ((rushingBiasKeyDist (ZMod 4) (1 : ZMod 2) P).toOuterMeasure {y | P y = true}).toReal =
+        3 / 4 ∧
+      ((PMF.uniformOfFintype (ZMod 2)).toOuterMeasure {y | P y = true}).toReal = 1 / 2 := by
+  let _ : Module (ZMod 4) (ZMod 2) :=
+    Module.compHom (ZMod 2) (ZMod.castHom (show 2 ∣ 4 by decide) (ZMod 2))
+  let P : ZMod 2 → Bool := fun x => decide (x = 0)
+  have hnotinj : ¬ Function.Injective fun a : ZMod 4 => a • (1 : ZMod 2) := fun hinj => by
+    have h02 : (0 : ZMod 4) • (1 : ZMod 2) = (2 : ZMod 4) • (1 : ZMod 2) := by decide
+    exact absurd (hinj h02) (by decide)
+  have hsurj : Function.Surjective fun a : ZMod 4 => a • (1 : ZMod 2) := fun y => by
+    fin_cases y
+    · exact ⟨0, by dsimp; rw [zero_smul]; rfl⟩
+    · exact ⟨1, by dsimp; rw [one_smul]; rfl⟩
+  have hbal : 2 * (Finset.univ.filter fun y : ZMod 2 => P y = true).card =
+      Fintype.card (ZMod 2) := by decide
+  exact ⟨hnotinj, rushingBias_balanced (1 : ZMod 2) hsurj P hbal⟩
+
+/-- Odd-order near-balanced predicate on `ZMod 11` (`P x = decide (x.val < 5)`): rushing bias
+reaches `10 * 34 / (4 * 121) = 85 / 121` instead of `5 / 11`. -/
+example :
+    let P : ZMod 11 → Bool := fun x => decide (x.val < 5)
+    ((rushingBiasKeyDist (ZMod 11) (1 : ZMod 11) P).toOuterMeasure {y | P y = true}).toReal =
+        85 / 121 ∧
+      ((PMF.uniformOfFintype (ZMod 11)).toOuterMeasure {y | P y = true}).toReal = 5 / 11 := by
+  intro P
+  have hg : Function.Surjective fun a : ZMod 11 => a • (1 : ZMod 11) := fun a => ⟨a, by simp⟩
+  have hbal : 2 * (Finset.univ.filter fun y : ZMod 11 => P y = true).card + 1 =
+      Fintype.card (ZMod 11) := by decide
+  have ⟨h1, h2⟩ := rushingBias_balanced_odd (1 : ZMod 11) hg P hbal
+  have hcard : (Fintype.card (ZMod 11) : ℝ) = 11 := by norm_num
+  rw [hcard] at h1 h2
+  exact ⟨by linarith, by linarith⟩
+
+/-- Boundary check: a constant predicate (`Finset.dens = 1`) exhibits zero rushing bias. -/
+example :
+    ((rushingBiasKeyDist (ZMod 5) (1 : ZMod 5) (fun _ => true)).toOuterMeasure
+        {_y | true = true}).toReal -
+      ((PMF.uniformOfFintype (ZMod 5)).toOuterMeasure {_y | true = true}).toReal = 0 := by
+  have hg : Function.Surjective fun a : ZMod 5 => a • (1 : ZMod 5) := fun a => ⟨a, by simp⟩
+  rw [rushingBias_sub_uniform (1 : ZMod 5) hg (fun _ => true)]
+  have hd : ((Finset.univ.filter fun _ : ZMod 5 => true = true).dens : ℝ) = 1 := by
+    simp [Finset.dens]
+  rw [hd]
+  norm_num
+
+private def d23 : schnorrGroups.Desc := ⟨(23, 11, 2), {
+  prime_modulus := by decide
+  prime_order := by decide
+  one_lt_generator := by decide
+  generator_lt := by decide
+  generator_pow := by decide
+}⟩
+
+private def params11 : Shamir.Params (ZMod (schnorrGroups.order d23)) (Fin 5) :=
+  ({ threshold := 2
+     threshold_lt_card := by decide
+     point := fun i => ((i.val + 1 : ℕ) : ZMod 11)
+     point_injective := by
+       intro i j hij
+       fin_cases i <;> fin_cases j <;> first | rfl | exact absurd hij (by decide)
+     point_nonzero := by
+       intro i
+       fin_cases i <;> decide } : Shamir.Params (ZMod 11) (Fin 5))
+
+/-- Non-vacuity witness for the abstracted Phase-1 rushing `New-DKG` step on `schnorrGroups`
+(`p = 23`, `q = 11`, `g = 2`, `h = 3 • g`, `Party = Fin 5`, threshold `t = 2`, corrupt coalition
+`I = {0, 1}`, honest dealer `i₀ = 2`) with a genuinely input-reading rushing adversary `adv`: it
+inspects honest dealer `2`'s Phase-1 share for party `0`, dropping corrupt dealer `0` from `QUAL`
+iff that share is `0` and setting `out.secret 0` to that share value (verified non-constant on
+actual `phase1View` outputs from distinct `DealerCoins`). Exercises
+`newDKGPhase1_jointSecret_uniform_of_keepsHonest`,
+`newDKGPhase1_publicKey_uniform_of_keepsHonest`,
+`newDKGPhase1_realViewKeyDist_eq_simulated_of_keepsHonest`, and
+`newDKGPhase1_viewDist_eq_simDist_of_keepsHonest`. -/
+example :
+    ∃ (d : schnorrGroups.Desc),
+      letI : Fintype (schnorrGroups.Carrier d) :=
+        Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective d)
+      ∃ (params : Shamir.Params (ZMod (schnorrGroups.order d)) (Fin 5))
+        (h : schnorrGroups.Carrier d)
+        (I : Finset (Fin 5))
+        (i₀ : Fin 5)
+        (adv : Adversary params (schnorrGroups.Carrier d) I),
+        h ≠ 0 ∧
+        KeepsHonest adv ∧
+        (∃ ω₁ ω₂ : Fin 5 → DealerCoins params,
+          adv (phase1View params (schnorrGroups.generator d) h I ω₁) ≠
+            adv (phase1View params (schnorrGroups.generator d) h I ω₂)) ∧
+        jointSecretDist params (schnorrGroups.generator d) h I adv =
+          PMF.uniformOfFintype (ZMod (schnorrGroups.order d)) ∧
+        publicKeyDist params (schnorrGroups.generator d) h I adv =
+          PMF.uniformOfFintype (schnorrGroups.Carrier d) ∧
+        realViewKeyDist params (schnorrGroups.generator d) h I adv =
+          ((PMF.uniformOfFintype (schnorrGroups.Carrier d)).bind fun y =>
+            (simViewDist params (schnorrGroups.generator d) h I I i₀ adv y).map (·, y)) ∧
+        ∀ v y, realViewKeyDist params (schnorrGroups.generator d) h I adv (v, y) =
+          (Fintype.card (schnorrGroups.Carrier d) : ℝ≥0∞)⁻¹ *
+            simViewDist params (schnorrGroups.generator d) h I I i₀ adv y v := by
+  let _ : Fintype (schnorrGroups.Carrier d23) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective d23)
+  let h : schnorrGroups.Carrier d23 :=
+    (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
+  have h3 : (3 : ZMod (schnorrGroups.order d23)) ≠ 0 := by change (3 : ZMod 11) ≠ 0; decide
+  have hh : h ≠ 0 := fun h0 =>
+    h3 (schnorrGroups.smul_generator_injective d23 (by simpa [h] using h0))
+  let I : Finset (Fin 5) := {0, 1}
+  have hI : I.card = params11.threshold := by change ({0, 1} : Finset (Fin 5)).card = 2; decide
+  have h0I : (0 : Fin 5) ∈ I := by decide
+  have h2H : (2 : Fin 5) ∈ (Finset.univ \ I : Finset (Fin 5)) := by decide
+  have hi₀ : (2 : Fin 5) ∉ I := by decide
+  let outOf : Phase1View params11 (schnorrGroups.Carrier d23) I →
+      Phase1Outcome (ZMod (schnorrGroups.order d23)) (Fin 5) params11.threshold := fun v =>
+    let s20 := ((v ⟨2, h2H⟩).shares ⟨0, h0I⟩).value
+    { qual := if s20 = 0 then Finset.univ.erase 0 else Finset.univ
+      secret := fun i => if i = 0 then s20 else 0
+      tail := 0 }
+  let adv : Adversary params11 (schnorrGroups.Carrier d23) I := fun v => PMF.pure (outOf v)
+  have hadv : KeepsHonest adv := fun v out hout => by
+    simp only [adv, PMF.mem_support_pure_iff] at hout
+    rw [hout]
+    dsimp only [outOf]
+    split_ifs
+    · intro i hi
+      refine Finset.mem_erase.mpr ⟨fun h0 => ?_, Finset.mem_univ i⟩
+      exact (Finset.mem_sdiff.mp hi).2 (h0 ▸ h0I)
+    · exact Finset.subset_univ _
+  have hnonconst : ∃ ω₁ ω₂,
+      adv (phase1View params11 (schnorrGroups.generator d23) h I ω₁) ≠
+        adv (phase1View params11 (schnorrGroups.generator d23) h I ω₂) := by
+    let ω₁ : Fin 5 → DealerCoins params11 := fun _ => ⟨0, 0, 0, 0⟩
+    let ω₂ : Fin 5 → DealerCoins params11 := fun _ => ⟨1, 0, 0, 0⟩
+    refine ⟨ω₁, ω₂, fun heq => ?_⟩
+    have hout : outOf (phase1View params11 (schnorrGroups.generator d23) h I ω₁) ∈
+        (adv (phase1View params11 (schnorrGroups.generator d23) h I ω₂)).support :=
+      heq ▸ by simp [adv]
+    simp only [adv, PMF.mem_support_pure_iff] at hout
+    have hq := congrArg Phase1Outcome.qual hout
+    have h10 : (1 : ZMod (schnorrGroups.order d23)) ≠ 0 := by change (1 : ZMod 11) ≠ 0; decide
+    simp only [outOf, phase1View, ω₁, ω₂, Shamir.share, Shamir.Polynomial.sharingPolynomial,
+      Shamir.Polynomial.tailPolynomial, map_zero, ZeroMemClass.coe_zero, Polynomial.eval_C,
+      Polynomial.eval_zero, mul_zero, add_zero, ↓reduceIte, h10] at hq
+    have hmem : (0 : Fin 5) ∈ Finset.univ.erase (0 : Fin 5) :=
+      hq.symm ▸ Finset.mem_univ (0 : Fin 5)
+    exact (Finset.mem_erase.mp hmem).1 rfl
+  have hsurj := schnorrGroups.smul_generator_surjective d23
+  exact ⟨d23, params11, h, I, 2, adv, hh, hadv, hnonconst,
+    newDKGPhase1_jointSecret_uniform_of_keepsHonest params11 (schnorrGroups.generator d23) h hI.le
+      ⟨3, h3, rfl⟩ adv hadv,
+    newDKGPhase1_publicKey_uniform_of_keepsHonest params11 (schnorrGroups.generator d23) h hsurj
+      hI.le ⟨3, h3, rfl⟩ adv hadv,
+    newDKGPhase1_realViewKeyDist_eq_simulated_of_keepsHonest params11 (schnorrGroups.generator d23)
+      h hsurj ⟨3, h3, rfl⟩ Finset.Subset.rfl hI hi₀ adv hadv,
+    newDKGPhase1_viewDist_eq_simDist_of_keepsHonest params11 (schnorrGroups.generator d23) h
+      hsurj ⟨3, h3, rfl⟩ Finset.Subset.rfl hI hi₀ adv hadv⟩
+
+end CslibFrontierTests.Crypto.Merged.GJKR
+
+namespace CslibFrontierTests.Crypto.Merged.FeldmanAsymptotic
+
+open scoped ENNReal NNReal
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.SecretSharing.Shamir.Feldman
+
+private def schnorr23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2),
+    { prime_modulus := by decide
+      prime_order := by decide
+      one_lt_generator := by decide
+      generator_lt := by decide
+      generator_pow := by decide }⟩
+
+/-- Unconditional non-vacuity witness on `schnorrGroups` (`p = 23, q = 11, g = 2`, threshold `2`,
+coalition `[1, 2]`, secret `7`), including `isPPTOn_simViewWord`,
+`closeTo_realWordViewDist_simViewWord`, `isPPTOn_recoveryToDLWord`, and
+`succProbability_secretRecoveryGame_le`. -/
+example :
+    schnorrGroups.order schnorr23 = 11 ∧
+    ComputableInPolyTime (fun _ : schnorrGroups.Desc => 2) schnorrGroups.encDesc encUnary ∧
+    ComputableInPolyTime (fun _ : schnorrGroups.Desc => ([1, 2] : List ℕ))
+      schnorrGroups.encDesc (encList encNat) ∧
+    (∀ d' ∈ (PMF.pure schnorr23 : PMF schnorrGroups.Desc).support,
+      ([1, 2] : List ℕ).length ≤ 2 ∧
+        ∀ x ∈ ([1, 2] : List ℕ), (x : ZMod (schnorrGroups.order d')) ≠ 0) ∧
+    ((1 : ZMod (schnorrGroups.order schnorr23)) ≠ 2) ∧
+    IsPPTOn schnorrGroups.encDiscreteLogInput encWordView (fun inp =>
+      simViewWord schnorrGroups (fun _ => 2) (fun _ => [1, 2]) inp.1 inp.2.1 inp.2.2) ∧
+    (∀ n, CloseTo (realWordViewDist schnorrGroups schnorr23 2 [1, 2] 7)
+      (ProbComp.eval (simViewWord schnorrGroups (fun _ => 2) (fun _ => [1, 2]) n schnorr23
+        (schnorrGroups.encode schnorr23 ((7 : ZMod (schnorrGroups.order schnorr23)) •
+          schnorrGroups.generator schnorr23))))
+      ((2 : ℝ≥0∞)⁻¹ ^ n)) ∧
+    IsPPTOn schnorrGroups.encDiscreteLogInput encBits (fun inp =>
+      recoveryToDLWord schnorrGroups (fun _ => 2) (fun _ => [1, 2])
+        (fun _ _ => pure (7 : ℕ).bits) inp.1 inp.2) ∧
+    (∀ n, Game.succProbability (secretRecoveryGame schnorrGroups (fun _ => PMF.pure schnorr23)
+        (fun _ => 2) (fun _ => [1, 2]) (fun _ _ => pure (7 : ℕ).bits) n) ≤
+      Game.succProbability (schnorrGroups.discreteLogGame (fun _ => PMF.pure schnorr23)
+        (recoveryToDLWord schnorrGroups (fun _ => 2) (fun _ => [1, 2])
+          (fun _ _ => pure (7 : ℕ).bits)) n) + (2 : ℝ≥0)⁻¹ ^ n) := by
+  have hvalid : ∀ d' ∈ (PMF.pure schnorr23 : PMF schnorrGroups.Desc).support,
+      ([1, 2] : List ℕ).length ≤ 2 ∧
+        ∀ x ∈ ([1, 2] : List ℕ), (x : ZMod (schnorrGroups.order d')) ≠ 0 := by
+    intro d' hd'
+    rw [PMF.support_pure, Set.mem_singleton_iff] at hd'
+    subst hd'
+    refine ⟨by decide, fun x hx => ?_⟩
+    change (x : ZMod 11) ≠ 0
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl <;> decide
+  have hA : IsPPTOn (encAdvInput schnorrGroups) encBits
+      (fun _ => (pure (7 : ℕ).bits : ProbComp (List Bool))) :=
+    (ComputableInPolyTime.const (7 : ℕ).bits).isPPTOn
+  refine ⟨rfl, .const 2, .const _, hvalid, ?_, ?_, fun n => ?_, ?_, fun n => ?_⟩
+  · change (1 : ZMod 11) ≠ 2
+    decide
+  · exact isPPTOn_simViewWord schnorrGroups (threshold := fun _ => 2)
+      (coalition := fun _ => [1, 2]) (.const 2) (.const _)
+  · exact closeTo_realWordViewDist_simViewWord schnorrGroups (fun _ => 2) (fun _ => [1, 2]) n
+      schnorr23 (by decide) (hvalid schnorr23 (by simp)).2 7
+  · exact isPPTOn_recoveryToDLWord schnorrGroups (.const 2) (.const _) hA
+  · exact succProbability_secretRecoveryGame_le schnorrGroups (fun _ => PMF.pure schnorr23)
+      (fun _ => 2) (fun _ => [1, 2]) (fun _ _ => pure (7 : ℕ).bits) n hvalid
+
+/-- Typed-to-word view faithfulness witness (`realWordView_eq_commit_share`) on `schnorr23`. -/
+example :
+    ∃ (params : Shamir.Params (ZMod (schnorrGroups.order schnorr23)) (Fin 3)),
+      params.threshold = 2 ∧
+      ∀ (s : ZMod (schnorrGroups.order schnorr23)) (r : Shamir.Randomness params),
+        realWordView schnorrGroups schnorr23 params.threshold [1, 2] s r =
+          { commitments := List.ofFn fun j =>
+              schnorrGroups.encode schnorr23
+                (commit params (schnorrGroups.generator schnorr23) r s j)
+            shares := ([0, 1] : List (Fin 3)).map fun i =>
+              { node := (params.point i).val, value := (Shamir.share params r s i).val } } := by
+  let params11 : Shamir.Params (ZMod 11) (Fin 3) := {
+    threshold := 2
+    threshold_lt_card := by decide
+    point := fun i => ((i.val + 1 : ℕ) : ZMod 11)
+    point_injective := by
+      intro i j hij
+      fin_cases i <;> fin_cases j <;> first | rfl | exact absurd hij (by decide)
+    point_nonzero := by
+      intro i
+      fin_cases i <;> decide
+  }
+  have hpts : ([0, 1] : List (Fin 3)).map (fun i => (params11.point i).val) = [1, 2] := by decide
+  refine ⟨params11, rfl, fun s r => ?_⟩
+  rw [← hpts]
+  exact realWordView_eq_commit_share schnorrGroups schnorr23 params11 [0, 1] s r
+
+/-- Negative coalition-size boundary: for threshold `2`, a coalition of size `3 > 2` (`[1, 2, 3]`)
+linearly recovers every secret `s` via Lagrange combination `3·y₁ - 3·y₂ + y₃ = s` for all tail
+randomness `r`, so the precondition `xs.length ≤ threshold d` is necessary. -/
+example (s : ZMod (schnorrGroups.order schnorr23))
+    (r : Fin 2 → ZMod (schnorrGroups.order schnorr23)) :
+    let sh := (realWordView schnorrGroups schnorr23 2 [1, 2, 3] s r).shares
+    3 * ((sh.getD 0 ⟨0, 0⟩).value : ZMod (schnorrGroups.order schnorr23)) -
+      3 * ((sh.getD 1 ⟨0, 0⟩).value : ZMod (schnorrGroups.order schnorr23)) +
+      ((sh.getD 2 ⟨0, 0⟩).value : ZMod (schnorrGroups.order schnorr23)) = s := by
+  simp only [realWordView, List.map_cons, List.map_nil, List.getD_cons_zero, List.getD_cons_succ,
+    ZMod.natCast_zmod_val, Fin.sum_univ_succ, Finset.univ_unique, Fin.default_eq_zero,
+    Finset.sum_singleton, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ, Nat.cast_ofNat,
+    pow_zero, mul_one]
+  ring
+
+/-- Negative zero-node boundary: node `x = 0` directly exposes the secret `s` in `realWordView`
+for any tail randomness `r`, so the nonzero-node precondition `∀ x ∈ xs, (x : ZMod q) ≠ 0` is
+necessary. -/
+example (s : ZMod (schnorrGroups.order schnorr23))
+    (r : Fin 2 → ZMod (schnorrGroups.order schnorr23)) :
+    (realWordView schnorrGroups schnorr23 2 [0] s r).shares = [{ node := 0, value := s.val }] := by
+  simp [realWordView, Fin.sum_univ_succ]
+
+end CslibFrontierTests.Crypto.Merged.FeldmanAsymptotic
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.FROSTScheme
+
+open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
+open Cslib.Crypto.Protocols.FROST Turing.MultiTapeTM Probability
+
+/- ### Wire codecs -/
+
+example :
+    ComputableInPolyTime (fun p : List Bool × List Bool =>
+        (decFROSTSignReq.decode p.1, decFROSTCommitWord.decode p.2))
+      (encProd encBits encBits) (encProd encFROSTSignReq encFROSTCommitWord) := by
+  have h1 := decFROSTSignReq.computableInPolyTime
+  have h2 := decFROSTCommitWord.computableInPolyTime
+  polytime
+
+/- ### Executable checks on Shamir evaluation, quorum validation, and `SchnorrGroup.isElem` -/
+
+private def d23 : schnorrGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+
+example :
+    ((frostLagrangeWeight 11 [0, 2] 0 * Polynomial.evalCoeffListMod 11 1 [5, 3] +
+      frostLagrangeWeight 11 [0, 2] 2 * Polynomial.evalCoeffListMod 11 3 [5, 3] : ℕ) :
+        ZMod 11) = 5 := by
+  have hnodes : (([0, 2].map (· + 1)).map (Nat.cast : ℕ → ZMod 11)).Nodup :=
+    shamirNodes_nodup_zmod (q := 11) (by decide)
+      (fun j hj => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hj; omega)
+  have hdeg : (Polynomial.ofCoeffList ([5, 3].map (Nat.cast : ℕ → ZMod 11))).degree <
+      ([0, 2].map (· + 1)).length := by
+    have hnat : (Polynomial.ofCoeffList ([5, 3].map (Nat.cast : ℕ → ZMod 11))).natDegree ≤ 1 := by
+      simpa using Polynomial.natDegree_ofCoeffList_le ([5, 3].map (Nat.cast : ℕ → ZMod 11))
+    exact lt_of_le_of_lt Polynomial.degree_le_natDegree
+      (WithBot.coe_lt_coe.mpr (by simpa using hnat))
+  have : Fact (11 : ℕ).Prime := ⟨by norm_num⟩
+  have heval := eval_eq_sum_lagrangeWeightNat_mul_eval (q := 11) hnodes hdeg 0
+  simp only [Nat.cast_zero, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
+    frostLagrangeWeight, Nat.cast_add, Nat.cast_mul, Nat.reduceAdd] at heval ⊢
+  rw [Polynomial.natCast_evalCoeffListMod, Polynomial.natCast_evalCoeffListMod]
+  simp only [List.map_cons, List.map_nil]
+  rw [← heval, Polynomial.ofCoeffList_eq_C_headD_add_X_mul_tail]
+  simp
+
+example : frostQuorumValid 3 2 [0, 2] = true := by decide
+example : frostQuorumValid 3 2 [0, 1, 2] = true := by decide
+example : frostQuorumValid 3 2 [1, 1] = false := by decide
+example : frostQuorumValid 3 2 [0, 3] = false := by decide
+example : frostQuorumValid 3 2 [0] = false := by decide
+example : frostQuorumValid 3 2 [] = false := by decide
+
+example : frostLookupCommit [(1, ⟨[true], [false]⟩)] 1 = ⟨[true], [false]⟩ := by decide
+example : frostLookupCommit [(1, ⟨[true], [false]⟩)] 0 = ⟨[], []⟩ := by decide
+
+-- Order-11 subgroup mod 23: `2` and `4` lie in the subgroup; `5` (unit order 22) and `[]` fail.
+example :
+    schnorrGroups.frostCorruptCommitsValid SchnorrGroup.isElem d23 [1] [0, 1]
+      [(1, ⟨(2 : ℕ).bits, (4 : ℕ).bits⟩)] = true := by
+  decide
+example :
+    schnorrGroups.frostCorruptCommitsValid SchnorrGroup.isElem d23 [1] [0, 1]
+      [(1, ⟨(2 : ℕ).bits, (5 : ℕ).bits⟩)] = false := by
+  decide
+example :
+    schnorrGroups.frostCorruptCommitsValid SchnorrGroup.isElem d23 [1] [0, 1]
+      [(1, ⟨[], (2 : ℕ).bits⟩)] = false := by
+  decide
+example :
+    schnorrGroups.frostCorruptCommitsValid SchnorrGroup.isElem d23 [1] [0, 1] [] = false := by
+  decide
+
+/- ### Word-algebraic bridges and negative share rejection -/
+
+private theorem wrong_partial_rejected (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (dN eN rho lam share c : ℕ) :
+    let vk := (share : ZMod (F.order d)) • F.generator d
+    let badZ := partialSign (⟨dN, eN⟩ : NoncePair (F.order d)) rho lam share c + 1
+    F.frostVerifyShareWord d (F.frostCommitPair d dN eN) rho lam c
+      (F.encode d vk) badZ.val.bits = false := by
+  intro vk badZ
+  rw [frostCommitPair_encode, Bool.eq_false_iff]
+  intro h
+  have hvs := (F.frostVerifyShareWord_encode_iff d
+    (commitNonces (F.generator d) (⟨dN, eN⟩ : NoncePair (F.order d))) rho lam c vk badZ).mp h
+  have hhon := verifyShare_partialSign (F.generator d)
+    (⟨dN, eN⟩ : NoncePair (F.order d)) rho lam share c
+  have heq : badZ • F.generator d =
+      partialSign (⟨dN, eN⟩ : NoncePair (F.order d)) rho lam share c • F.generator d :=
+    hvs.trans hhon.symm
+  have hbad : badZ = partialSign (⟨dN, eN⟩ : NoncePair (F.order d)) rho lam share c + 1 := rfl
+  rw [hbad, add_smul, one_smul] at heq
+  set lhs := partialSign (⟨dN, eN⟩ : NoncePair (F.order d)) rho lam share c • F.generator d
+  have hzero : F.generator d = 0 := calc
+    F.generator d = -lhs + (lhs + F.generator d) := (neg_add_cancel_left _ _).symm
+    _ = -lhs + lhs := by rw [heq]
+    _ = 0 := neg_add_cancel _
+  exact (F.generator_ne_zero d) hzero
+
+example (dN eN rho lam share c : ℕ) :
+    let vk := (share : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
+    let badZ := partialSign (⟨dN, eN⟩ : NoncePair (schnorrGroups.order d23)) rho lam share c + 1
+    schnorrGroups.frostVerifyShareWord d23
+      (schnorrGroups.frostCommitPair d23 dN eN) rho lam c
+      (schnorrGroups.encode d23 vk) badZ.val.bits = false :=
+  wrong_partial_rejected schnorrGroups d23 dN eN rho lam share c
+
+/- ### Efficiency certificates (`@[fun_prop]`, `IsOraclePPTOn`) and completeness -/
+
+example {α : Type} {enc : α ↪ List Bool}
+    {n : α → ℕ} {d : α → schnorrGroups.Desc} {parties threshold width : α → ℕ}
+    {pk : α → List Bool} {corrupt shares : α → List ℕ} {reqWord : α → List Bool}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hd : ComputableInPolyTime d enc schnorrGroups.encDesc)
+    (hp : ComputableInPolyTime parties enc encUnary)
+    (ht : ComputableInPolyTime threshold enc encUnary)
+    (hw : ComputableInPolyTime width enc encUnary)
+    (hpk : ComputableInPolyTime pk enc encBits)
+    (hcorr : ComputableInPolyTime corrupt enc (encList encNat))
+    (hsh : ComputableInPolyTime shares enc (encList encNat))
+    (hreq : ComputableInPolyTime reqWord enc encBits) :
+    IsOraclePPTOn enc encBits (fun a =>
+      schnorrGroups.frostSignSession schnorrDecodableGroups.isElem (n a) (d a)
+        (parties a) (threshold a) (width a) (pk a) (corrupt a) (shares a) (reqWord a)) :=
+  schnorrGroups.isOraclePPTOn_frostSignSession
+    schnorrDecodableGroups.computableInPolyTime_isElem schnorrDecodableGroups.isElem_eq_true_iff
+    hn hd hp ht hw hpk hcorr hsh hreq
+
+example {α : Type} {enc : α ↪ List Bool}
+    {d : α → schnorrGroups.Desc} {parties threshold : α → ℕ}
+    {quorum corrupt shares : α → List ℕ}
+    {pk msg : α → List Bool} {cc : α → List (ℕ × FROSTCommitWord)}
+    {hn : α → List (ℕ × ℕ × ℕ)} {rhoNats : α → List ℕ} {cNat dN eN : α → ℕ}
+    (hd : ComputableInPolyTime d enc schnorrGroups.encDesc)
+    (hp : ComputableInPolyTime parties enc encUnary)
+    (ht : ComputableInPolyTime threshold enc encUnary)
+    (hq : ComputableInPolyTime quorum enc (encList encNat))
+    (hcorr : ComputableInPolyTime corrupt enc (encList encNat))
+    (hsh : ComputableInPolyTime shares enc (encList encNat))
+    (hpk : ComputableInPolyTime pk enc encBits) (hmsg : ComputableInPolyTime msg enc encBits)
+    (hcc : ComputableInPolyTime cc enc encFROSTCommitMap)
+    (hhn : ComputableInPolyTime hn enc (encList (encProd encNat (encProd encNat encNat))))
+    (hrho : ComputableInPolyTime rhoNats enc (encList encNat))
+    (hc : ComputableInPolyTime cNat enc encNat) (hdn : ComputableInPolyTime dN enc encNat)
+    (hen : ComputableInPolyTime eN enc encNat) :
+    ComputableInPolyTime (fun a => frostQuorumValid (parties a) (threshold a) (quorum a))
+      enc encBool ∧
+    ComputableInPolyTime (fun a => frostLagrangeWeight (schnorrGroups.order (d a)) (quorum a) 0)
+      enc encNat ∧
+    ComputableInPolyTime (fun a => schnorrGroups.frostCommitPair (d a) (dN a) (eN a))
+      enc encFROSTCommitWord ∧
+    ComputableInPolyTime (fun a =>
+        schnorrGroups.frostBindPayload (d a) (pk a) 0 (msg a) (cc a)) enc encBits ∧
+    ComputableInPolyTime (fun a =>
+        schnorrGroups.frostSessionReplies (d a) (quorum a) (corrupt a) (shares a)
+          (schnorrGroups.frostSessionCommitsB (d a) (quorum a) (corrupt a) (cc a) (hn a))
+          (hn a) (rhoNats a) (cNat a)) enc (encList encFROSTShareReply) ∧
+    ComputableInPolyTime (fun a =>
+        schnorrGroups.frostCorruptCommitsValid schnorrDecodableGroups.isElem (d a) (corrupt a)
+          (quorum a) (cc a)) enc encBool := by
+  have helem := schnorrDecodableGroups.computableInPolyTime_isElem
+  refine ⟨by polytime, by polytime, by polytime, by polytime, by polytime, by polytime⟩
+
+private theorem d23_honest_completeness_nonvacuous (n width : ℕ) (msg : List Bool)
+    (store : List (List Bool × BitString width)) :
+    ∃ (pk : List Bool) (vks : List (List Bool)) (shares : List ℕ)
+      (replies : List FROSTShareReply) (R : schnorrGroups.Carrier d23) (c : BitString width)
+      (store' : List (List Bool × BitString width)),
+      (pk, vks, shares) ∈ (ProbComp.eval (schnorrGroups.frostKeyGen n d23 3 2)).support ∧
+      store'.lookup (schnorrGroups.frostSigPayload d23 (schnorrGroups.encode d23 R) pk msg) =
+        some c ∧
+      ProbOracleComp.runWith (frostLazyROM width)
+          (schnorrGroups.frostVerifyWord d23 width pk msg
+            (schnorrGroups.frostAggregateWord d23 (schnorrGroups.encode d23 R)
+              (replies.map FROSTShareReply.response))) store' =
+        PMF.pure (true, store') := by
+  obtain ⟨⟨pk, vks, shares⟩, hkey⟩ :=
+    (ProbComp.eval (schnorrGroups.frostKeyGen n d23 3 2)).support_nonempty
+  obtain ⟨⟨repliesWord, store'⟩, hsig⟩ :=
+    (ProbOracleComp.runWith (frostLazyROM width)
+      (schnorrGroups.frostSignSession schnorrDecodableGroups.isElem n d23 3 2 width
+        pk [] shares (encFROSTSignReq ⟨[0, 2], msg, []⟩)) store).support_nonempty
+  obtain ⟨replies, R, c, -, hlook, -, hver⟩ :=
+    schnorrGroups.frost_honest_completeness schnorrDecodableGroups.isElem_eq_true_iff
+      n d23 3 2 width (by decide) (by decide : 3 < schnorrGroups.order d23)
+      hkey (by decide : frostQuorumValid 3 2 [0, 2] = true) msg hsig
+  exact ⟨pk, vks, shares, replies, R, c, store', hkey, hlook, hver⟩
+
+end CslibFrontierTests.Crypto.FROSTScheme
+
+end

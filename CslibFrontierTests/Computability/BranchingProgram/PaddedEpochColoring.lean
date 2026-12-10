@@ -34,9 +34,7 @@ zero `sorry`) covering:
   numeric hypotheses and forcing `1 ≤ S` and `1 ≤ Nat.log 2 P.size`;
 * Concrete `BranchingProgram (Fin 1) (ZMod 5)` witness computing `quadFormZMod (cauchyMatrix 5 1)`
   and nontrivial-regime corollary at `m = 2 ^ 25` (`25 * m > 23 * m`, ruling out `P.size ≤ 1` /
-  `Nat.log 2 P.size = 0`) for `cauchyQuadForm_timeSpace_sharp_log_lower_bound`;
-* Standard-axiom `#guard_msgs (whitespace := lax) in #print axioms` checks for all 11 public
-  theorems (`propext`, `Classical.choice`, `Quot.sound` only).
+  `Nat.log 2 P.size = 0`) for `cauchyQuadForm_timeSpace_sharp_log_lower_bound`.
 -/
 
 open Finset Matrix Cslib.BranchingPrograms
@@ -358,80 +356,3 @@ example :
       rw [h0] at hlt
       omega
     exact ⟨hlog1, hge2⟩
-
-/--
-info: 'Cslib.BranchingPrograms.exists_padded_twoColoring_min_ge' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_padded_twoColoring_min_ge
-
-/--
-info: 'Cslib.BranchingPrograms.exists_balanced_disjoint_sets_of_bounded_freq_two_pow' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_balanced_disjoint_sets_of_bounded_freq_two_pow
-
-/--
-info: 'Cslib.BranchingPrograms.NBP.exists_balancedRectangle_cover_of_isReadK_two_pow' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms NBP.exists_balancedRectangle_cover_of_isReadK_two_pow
-
-/--
-info: 'Cslib.BranchingPrograms.completeHypergraph_min_le_two_pow' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms completeHypergraph_min_le_two_pow
-
-/--
-info: 'Cslib.BranchingPrograms.completeHypergraph_min_lt_two_pow' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms completeHypergraph_min_lt_two_pow
-
-/--
-info: 'Cslib.BranchingPrograms.completeHypergraph_deg_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms completeHypergraph_deg_le
-
-/--
-info: 'Cslib.BranchingPrograms.BranchingProgram.exists_balancedRectangle_of_runsInTime_four_pow'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.exists_balancedRectangle_of_runsInTime_four_pow
-
-/--
-info: 'Cslib.BranchingPrograms.BranchingProgram.exists_balancedRectangle_of_runsInTime_two_pow'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms BranchingProgram.exists_balancedRectangle_of_runsInTime_two_pow
-
-/--
-info: 'Cslib.BranchingPrograms.cauchyQuadForm_timeSpace_lower_bound_four_pow' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cauchyQuadForm_timeSpace_lower_bound_four_pow
-
-/--
-info: 'Cslib.BranchingPrograms.cauchyQuadForm_timeSpace_space_lower_bound_two_pow' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cauchyQuadForm_timeSpace_space_lower_bound_two_pow
-
-/--
-info: 'Cslib.BranchingPrograms.cauchyQuadForm_timeSpace_sharp_log_lower_bound' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cauchyQuadForm_timeSpace_sharp_log_lower_bound

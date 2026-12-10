@@ -13,35 +13,11 @@ import CslibFrontier.Languages.Electrical.PencilTransferFunction
 import CslibFrontier.Tactic.DecideParse
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Languages.Electrical.NetlistPrint
+import CslibFrontier.Languages.Electrical.NetlistEdit
+import CslibFrontier.Languages.Electrical.NetlistDecomposition
 
-/-! # Tests for netlist text and the end-to-end circuit checker
-
-Every certificate below was produced by an untrusted exact generator and is checked by the
-kernel (`decide +kernel`), together with the reading of the text. A reading is checked with
-`decide_parse`, which reports the reader's message if the text is rejected
-(`CslibFrontierTests.DecideParse`).
-
-* **RC low-pass filter** (`rcText`): the text, with node names of the form a schematic editor
-  writes, is read as the explicit netlist `rcParsed`; the certificate is accepted end to end, so
-  for zero input every trajectory of the circuit described by the text converges exponentially
-  to its operating point, and its zero-state response at the probe `v(/out)` to the input port
-  of `V1` is `∫₀ᵗ 1000 e^{-1000 (t - s)} u s ds`: the impulse response `h t = 1000 e^{-1000 t}` of
-  `R = 1 kΩ`, `C = 1 µF`, with no direct feedthrough. On the closed right half-plane its
-  transfer function is `H (s E - F)⁻¹ G` of the modified nodal equations, so every accepted
-  certificate gives the same one (`Cslib.Electrical.Text.NetlistCert.transferFunction_eq`).
-* **RLC low-pass filter** (`lpText`): `R = 1 kΩ`, `L = 10 mH`, `C = 100 nF`, with node names of
-  that form and two probes (the capacitor voltage and the inductor current),
-  accepted end to end.
-* **The grammar's boundaries**: comments, blank lines, trailing blanks and `\r\n` line ends are
-  accepted; the first line is the title whatever it contains; a missing `.end`, a `.end` with
-  more words and any nonblank line after `.end` are rejected, as are values such as `1.e2`,
-  `1.` and `.5`, names with `~` or `//`, end-of-line comments and ngspice's own `.probe` syntax.
-* **Rejections**: altered netlists (another resistance, another node, a removed line) and a
-  corrupted certificate are not accepted, and unsupported constructs are rejected by the reader
-  with a message: other elements (a diode, a subcircuit), directives (`.include`, `.model`),
-  continuation lines, ground written as `gnd`, names that differ only in case, a unit after a
-  value, a non-constant source and an input port of gain other than `1`.
--/
+/-! # Tests for netlist text, printing, editing, subcircuits, and decomposition -/
 
 set_option linter.privateModule false
 
@@ -379,3 +355,368 @@ example : (["1.e2", "1.", ".5", "1e", "1e+", "1mil", "1a", "1kOhm", "1..5", ""].
   decide +kernel
 
 end CslibFrontierTests.NetlistText
+
+namespace CslibFrontierTests.NetlistPrint
+
+open Cslib.Electrical Cslib.Electrical.Text CslibFrontierTests.NetlistText
+
+theorem rcParsed_isPrintable : rcParsed.isPrintable = true := by decide +kernel
+
+/-- The printed text of the RC filter. -/
+example : print rcParsed = ".title netlist
+V1 /in 0 dc 0 ac
+R1 /in /out 1000
+C1 /out 0 1e-6
+.probe v /out 0
+.end
+" := by decide +kernel
+
+/-- The round trip by evaluation. -/
+example : parse (print rcParsed) = .ok rcParsed := by
+  decide_parse
+
+theorem rcPrint_check : checkText (print rcParsed) rcCert = true := by decide +kernel
+
+/-- **The guarantee for the RC netlist itself**, from its printed text. -/
+example : rcCert.Guarantee rcParsed :=
+  guarantee_of_checkText_print rcParsed_isPrintable rcPrint_check
+
+/-! ### Values -/
+
+example : decExp 1000000000 = some 9 := by decide +kernel
+example : decExp (2 ^ 64) = some 64 ∧ decExp (10 ^ 30) = some 30 ∧
+    decExp (2 ^ 100 * 5 ^ 3) = some 100 ∧ decExp 3 = none ∧ decExp (10 ^ 9 * 7) = none := by
+  decide +kernel
+
+/-- A nanofarad value is written as `1e-9` and read back. -/
+example : printValue (1 / 1000000000) = "1e-9".toList := by decide +kernel
+example : value? (printValue (1 / 1000000000)) = some (1 / 1000000000) :=
+  value?_printValue (by decide +kernel)
+
+/-- The RC filter with `C = 1 nF`, printed and read back. -/
+abbrev rcNano : ParsedNetlist := { rcParsed with netlist := { rcParsed.netlist with
+    branches := [⟨1, 0, .voltageSource 0 (some 0)⟩, ⟨1, 2, .resistor 1000⟩,
+      ⟨2, 0, .capacitor (1/1000000000)⟩] } }
+
+theorem rcNano_isPrintable : rcNano.isPrintable = true := by decide +kernel
+
+example : print rcNano = ".title netlist
+V1 /in 0 dc 0 ac
+R1 /in /out 1000
+C1 /out 0 1e-9
+.probe v /out 0
+.end
+" := by decide +kernel
+
+example : parse (print rcNano) = .ok rcNano := by
+  decide_parse
+
+/-! ### Outside the normal form -/
+
+/-- Not printable: node `2` appears before node `1`. -/
+example : ({ rcParsed with netlist := { rcParsed.netlist with
+    branches := [⟨2, 0, .voltageSource 0 (some 0)⟩, ⟨2, 1, .resistor 1000⟩,
+      ⟨1, 0, .capacitor (1/1000000)⟩] } } : ParsedNetlist).isPrintable = false := by
+  decide +kernel
+
+/-- Not printable: `1/3` has no decimal expansion. -/
+example : ({ rcParsed with netlist := { rcParsed.netlist with
+    branches := [⟨1, 0, .voltageSource 0 (some 0)⟩, ⟨1, 2, .resistor (1/3)⟩,
+      ⟨2, 0, .capacitor (1/1000000)⟩] } } : ParsedNetlist).isPrintable = false := by
+  decide +kernel
+
+/-- Not printable: the resistor is named `C2`. -/
+example : ({ rcParsed with branchNames := ["V1".toList, "C2".toList, "C1".toList] } :
+    ParsedNetlist).isPrintable = false := by
+  decide +kernel
+
+end CslibFrontierTests.NetlistPrint
+
+namespace CslibFrontierTests.NetlistEdit
+
+open Cslib.Electrical Cslib.Electrical.Text CslibFrontierTests.NetlistText
+
+/-! ### Opening and shorting -/
+
+example : (Edit.open "C1".toList).text rcParsed = ".title netlist
+V1 /in 0 dc 0 ac
+R1 /in /out 1000
+.probe v /out 0
+.end
+" := by decide +kernel
+
+/-- The netlist read from the RC filter with `C1` open. -/
+abbrev rcOpen : ParsedNetlist where
+  netlist := { nodes := 2, inputs := 1
+               branches := [⟨1, 0, .voltageSource 0 (some 0)⟩, ⟨1, 2, .resistor 1000⟩] }
+  probes := [.voltage 2 0]
+  nodeNames := ["/in".toList, "/out".toList]
+  branchNames := ["V1".toList, "R1".toList]
+
+theorem rcOpen_parse : parse ((Edit.open "C1".toList).text rcParsed) = .ok rcOpen :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+/-- The lines of the netlist read from the edited text are the edited lines. -/
+example : toCards rcOpen = (Edit.open "C1".toList).apply (toCards rcParsed) :=
+  (Edit.toCards_of_parse_text (by decide +kernel) rcOpen_parse).1
+
+example : (Edit.short "R1".toList).text rcParsed = ".title netlist
+V1 /in 0 dc 0 ac
+C1 /in 0 1e-6
+.probe v /in 0
+.end
+" := by decide +kernel
+
+/-- Shorting a branch to the ground renames its other terminal to `0`. -/
+example : (Edit.short "C1".toList).text rcParsed = ".title netlist
+V1 /in 0 dc 0 ac
+R1 /in 0 1000
+.probe v 0 0
+.end
+" := by decide +kernel
+
+/-! ### Changing a value -/
+
+/-- `R1 = 2 kΩ`. -/
+def rc2k : Edit := .setValue "R1".toList 2000
+
+example : rc2k.text rcParsed = ".title netlist
+V1 /in 0 dc 0 ac
+R1 /in /out 2000
+C1 /out 0 1e-6
+.probe v /out 0
+.end
+" := by decide +kernel
+
+/-- The certificate of the RC filter with `R1 = 2 kΩ` (from an untrusted generator). -/
+def rc2kCert : NetlistCert where
+  dec := {
+    k := 1
+    r := 4
+    T := [[(4, 1)], [(0, 1)], [(1, 1)], [(3, 1)], [(2, 1)]]
+    Tᵢ := [[(1, 1)], [(2, 1)], [(4, 1)], [(3, 1)], [(0, 1)]]
+    U := [[(4, 1)], [(0, 1)], [(1, 1)], [(3, 1)], [(2, 1)]]
+    Uᵢ := [[(1, 1)], [(2, 1)], [(4, 1)], [(3, 1)], [(0, 1)]]
+    LE := [[(0, 1)]]
+    UE := [[(0, (1/1000000 : ℚ))]]
+    LF := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)]]
+    UF := [[(0, (-1)), (2, (-1))], [(1, (-1)), (2, 1)], [(2, (-2000)), (3, 1)], [(3, (-1))]]
+    K := [[(0, (-1/2000 : ℚ))], [(0, (1/2000 : ℚ))], [(0, (1/2000 : ℚ))], []]
+    A := [[-500]] }
+  real := { W := [[(0, (1/2000 : ℚ))], [(0, (-1/2000 : ℚ))], [(0, (-1/2000 : ℚ))], [(0, (-1))]]
+            B := [[(0, 500)]] }
+  z₀ := [0, 0, 0, 0, 0]
+  P := [[(8589935/8589934592 : ℚ)]]
+  lyap := ⟨⟨[[1]], [(8589935/8589934592 : ℚ)]⟩,
+    ⟨[[1]], [(1073741875/1073741824 : ℚ)]⟩⟩
+
+/-- The certificate is accepted against the edited text. -/
+theorem rc2k_check : checkText (rc2k.text rcParsed) rc2kCert = true := by decide +kernel
+
+/-- The edited circuit has the guarantee of `checkText`. -/
+example : ∃ P, parse (rc2k.text rcParsed) = .ok P ∧ rc2kCert.Guarantee P :=
+  exists_parse_of_checkText rc2k_check
+
+/-- The original certificate is rejected against the edited text (the time constant changed). -/
+example : checkText (rc2k.text rcParsed) rcCert = false := by decide +kernel
+
+/-- `R1 = -1 Ω`: the text is read, but the netlist is not well formed. -/
+abbrev rcNeg : ParsedNetlist where
+  netlist := { nodes := 2, inputs := 1
+               branches := [⟨1, 0, .voltageSource 0 (some 0)⟩, ⟨1, 2, .resistor (-1)⟩,
+                 ⟨2, 0, .capacitor (1 / 1000000)⟩] }
+  probes := [.voltage 2 0]
+  nodeNames := ["/in".toList, "/out".toList]
+  branchNames := ["V1".toList, "R1".toList, "C1".toList]
+
+theorem rcNeg_parse : parse ((Edit.setValue "R1".toList (-1)).text rcParsed) = .ok rcNeg :=
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
+
+/-- **`checkText` rejects the edited text with every certificate.** -/
+example (cert : NetlistCert) :
+    checkText ((Edit.setValue "R1".toList (-1)).text rcParsed) cert = false :=
+  checkText_eq_false_of_check rcNeg_parse (by decide +kernel) cert
+
+/-! ### Replacing an element line and bypassing a stage -/
+
+example : (Edit.replace "C1".toList (.element "L1".toList ["/out".toList, ['0']] (1 / 1000)
+    false)).text rcParsed = ".title netlist
+V1 /in 0 dc 0 ac
+R1 /in /out 1000
+L1 /out 0 1e-3
+.probe v /out 0
+.end
+" := by decide +kernel
+
+/-- Bypassing the stage `R1`, `C1` wires `/out` to `/in`. -/
+example : (Edit.bypass ["R1".toList, "C1".toList] "/in".toList "/out".toList).text rcParsed =
+    ".title netlist
+V1 /in 0 dc 0 ac
+.probe v /in 0
+.end
+" := by decide +kernel
+
+/-! ### Names -/
+
+example : (Edit.open "C1".toList).Names (toCards rcParsed) = true := by decide +kernel
+example : (Edit.open "C9".toList).Names (toCards rcParsed) = false := by decide +kernel
+
+end CslibFrontierTests.NetlistEdit
+
+namespace CslibFrontierTests.NetlistDecomposition
+
+open Cslib.Electrical Cslib.Electrical.Text CslibFrontierTests.NetlistText
+
+/-! ### RC low-pass filter -/
+
+/-- The source and resistor of the RC filter, on the nodes `/in` and `/out`, with terminal
+`/out`. -/
+def rcSource : DecompositionPart where
+  netlist := { nodes := 2, inputs := 1
+               branches := [⟨1, 0, .voltageSource 0 (some 0)⟩, ⟨1, 2, .resistor 1000⟩] }
+  terminals := [2]
+  nodeMap := [1, 2]
+  inputMap := [0]
+  branchMap := [0, 1]
+
+/-- The capacitor of the RC filter, on the node `/out`, which is its terminal. -/
+def rcLoad : DecompositionPart where
+  netlist := { nodes := 1, inputs := 0, branches := [⟨1, 0, .capacitor (1/1000000)⟩] }
+  terminals := [1]
+  nodeMap := [2]
+  inputMap := []
+  branchMap := [2]
+
+/-- A decomposition of the RC filter, with the probe `v(/out)` read in the capacitor's part. -/
+def rcDec : Decomposition where
+  parts := [rcSource, rcLoad]
+  probes := [⟨1, .voltage 1 0⟩]
+
+/-- The decomposition is accepted for the netlist read from `rcText`. -/
+theorem rcDec_check : rcDec.check rcParsed = true := by decide +kernel
+
+/-- The decomposition is accepted for the netlist read from `rcText`, through the reading
+`rcText_parse`. -/
+example : (parse rcText).toOption.map (rcDec.check ·) = some true := by
+  rw [rcText_parse]
+  exact congrArg some rcDec_check
+
+/-- The trajectories of the RC filter are the joins of its two parts. -/
+example (u : ℝ → Fin 1 → ℝ) (Φ : ℝ → Fin 2 → ℝ) (I : ℝ → Fin 3 → ℝ) (s : Set ℝ) :
+    rcParsed.netlist.IsTrajectoryOn u Φ I s ↔
+      IsJoinOn rcDec.part 2 u Φ (rcDec.restrictPot Φ) (rcDec.restrictCur I) s :=
+  Decomposition.isTrajectoryOn_iff_isJoinOn rcDec_check
+
+/-- The probe may equally be read in the first part, where `/out` is local node `2`. -/
+example : ({ rcDec with probes := [⟨0, .voltage 2 0⟩] } : Decomposition).check rcParsed = true := by
+  decide +kernel
+
+/-! ### RLC low-pass filter -/
+
+/-- The inductor and capacitor of the RLC filter, on `Net-_R1-Pad2_` and `/out`, with terminal
+`Net-_R1-Pad2_`. -/
+def lpLoad : DecompositionPart where
+  netlist := { nodes := 2, inputs := 0
+               branches := [⟨1, 2, .inductor (1/100)⟩, ⟨2, 0, .capacitor (1/10000000)⟩] }
+  terminals := [1]
+  nodeMap := [2, 3]
+  inputMap := []
+  branchMap := [2, 3]
+
+/-- A decomposition of the RLC filter: the source and resistor form the same part `rcSource` as in
+the RC filter, on `/in` and `Net-_R1-Pad2_` with terminal `Net-_R1-Pad2_`. Both probes (`v(/out)`
+and the current of `L1`) are read in the second part. -/
+def lpDec : Decomposition where
+  parts := [rcSource, lpLoad]
+  probes := [⟨1, .voltage 2 0⟩, ⟨1, .current 0⟩]
+
+/-- The decomposition is accepted for the netlist read from `lpText`. -/
+theorem lpDec_check : (parse lpText).toOption.map (lpDec.check ·) = some true := by decide +kernel
+
+/-! ### Rejections, with their messages -/
+
+/-- A missing branch: the capacitor is left out. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [rcSource, { rcLoad with
+        netlist := { rcLoad.netlist with branches := [] }, branchMap := [] }] } =
+    some "missing branch C1" := by decide +kernel
+
+/-- A duplicated branch: the source appears twice in the first part. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [{ rcSource with
+        netlist := { rcSource.netlist with branches := rcSource.netlist.branches ++
+          [⟨1, 0, .voltageSource 0 (some 0)⟩] }, branchMap := [0, 1, 0] }, rcLoad] } =
+    some "duplicated branch V1" := by decide +kernel
+
+/-- A non-injective node map. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [{ rcSource with nodeMap := [1, 1] }, rcLoad] } =
+    some "part 0: node map is not injective" := by decide +kernel
+
+/-- An undeclared shared node: `/out` is used by both parts but is not a terminal of the
+first. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [{ rcSource with terminals := [] }, rcLoad] } =
+    some "shared node /out is not a terminal of part 0" := by decide +kernel
+
+/-- A non-terminal node used by two parts: `/out` is a terminal of neither. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [{ rcSource with terminals := [] }, { rcLoad with terminals := [] }] } =
+    some "non-terminal node used by two parts: /out" := by decide +kernel
+
+/-- A local branch that refers to a missing local node: the capacitor's ground terminal `0`
+becomes `2`, beyond the part's single node. Without the well-formedness check of the part, the
+renaming would send `2` to the ground and the branch would be accepted. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [rcSource, { rcLoad with
+        netlist := { rcLoad.netlist with branches := [⟨1, 2, .capacitor (1/1000000)⟩] } }] } =
+    some "part 1: a branch refers to a missing local node or input, or has a \
+      nonpositive value" := by
+  decide +kernel
+
+/-- An input map that sends the source's port beyond the inputs of the netlist. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [{ rcSource with inputMap := [1] }, rcLoad] } =
+    some "part 0: input map sends a port out of range" := by decide +kernel
+
+/-- A probe assigned to a part that does not contain it: `v(/out)` is not the current of the
+capacitor. -/
+example : Decomposition.validate rcParsed { rcDec with probes := [⟨1, .current 0⟩] } =
+    some "probe 0 is not in part 1" := by decide +kernel
+
+/-- A current probe on a branch that its part does not have: the capacitor's part has one branch,
+and the renaming alone would read branch `5` as the global branch `0`, the probe of `N`. -/
+example : Decomposition.validate { rcParsed with probes := [.current 0] }
+    { rcDec with probes := [⟨1, .current 5⟩] } = some "probe 0 is not in part 1" := by
+  decide +kernel
+
+/-! ### Scaling: one growing part -/
+
+/-- An RC ladder of `n` sections: a source on node `1`, and for each section `k` a resistor from
+node `k + 1` to node `k + 2` and a capacitor from node `k + 2` to the ground. Names are left
+empty: they are used only in messages. -/
+def ladder (n : ℕ) : ParsedNetlist where
+  netlist := { nodes := n + 1, inputs := 1
+               branches := ⟨1, 0, .voltageSource 0 (some 0)⟩ :: (List.range n).flatMap fun k =>
+                 [⟨k + 1, k + 2, .resistor 1000⟩, ⟨k + 2, 0, .capacitor 1⟩] }
+  probes := [.voltage (n + 1) 0]
+  nodeNames := []
+  branchNames := []
+
+/-- The whole ladder as a single part, with every node a terminal, listed in decreasing order. -/
+def ladderPart (n : ℕ) : DecompositionPart where
+  netlist := (ladder n).netlist
+  terminals := (List.range (n + 1)).reverse.map (· + 1)
+  nodeMap := (List.range (n + 1)).map (· + 1)
+  inputMap := [0]
+  branchMap := List.range (2 * n + 1)
+
+/-- The decomposition of the ladder into its single part. -/
+def ladderDec (n : ℕ) : Decomposition where
+  parts := [ladderPart n]
+  probes := [⟨0, .voltage (n + 1) 0⟩]
+
+/-- A ladder of `200` sections (`401` branches, `201` nodes and terminals) in one part. -/
+example : (ladderDec 200).check (ladder 200) = true := by decide +kernel
+
+end CslibFrontierTests.NetlistDecomposition

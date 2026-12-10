@@ -11,6 +11,9 @@ public import CslibFrontier.Computability.BranchingProgram.ExtractorLearningLowe
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.BranchingProgram.ReadOnceExtractorLowerBound
+import CslibFrontier.Probability.Extractor.LeftoverHash
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for Second-Moment Extractor and Parity-Learning Lower Bounds
@@ -336,3 +339,76 @@ theorem witness_readOnceProgram_parityLearning_all_regimes :
       (readOnceProgram_parityLearning_lower_bound P100 g100 hlt)
 
 end CslibFrontierTests.Computability.BranchingProgram.ExtractorLearningLowerBound
+
+end
+
+namespace CslibFrontierTests.Computability.BranchingProgram.ReadOnceExtractorLowerBound
+
+open Cslib Cslib.BitString Cslib.BranchingPrograms Cslib.Probability Cslib.Probability.PMF
+
+private theorem isStrongExtractor_innerProd (N : ℕ) :
+    IsStrongExtractor
+      (fun (x : BitString N) (s : BitString N) =>
+        BitString.LinearHash.hash (fun _ : Fin 1 => s) x 0)
+      (3 : ℝ) ((1 / 2 : ℝ) / 2) := by
+  have hraw : IsStrongExtractor
+      (fun (x : BitString N) (rows : Fin 1 → BitString N) => BitString.LinearHash.hash rows x)
+      (3 : ℝ) ((1 / 2 : ℝ) / 2) := by
+    refine BitString.LinearHash.isStrongExtractor N 1 (δ := 1 / 2) (by norm_num) ?_
+    have hlog : Real.logb 2 (1 / 2 : ℝ)⁻¹ = 1 := by
+      rw [show (1 / 2 : ℝ)⁻¹ = 2 by norm_num, Real.logb_self_eq_one (by norm_num)]
+    rw [hlog]
+    norm_num
+  intro src hsrc
+  let eS : (Fin 1 → BitString N) ≃ BitString N := Equiv.funUnique (Fin 1) (BitString N)
+  let eO : BitString 1 ≃ Bool := Equiv.funUnique (Fin 1) Bool
+  let e : ((Fin 1 → BitString N) × BitString 1) ≃ (BitString N × Bool) :=
+    Equiv.prodCongr eS eO
+  have hm := dist_map_le
+    (src.bind fun x => (PMF.uniformOfFintype (Fin 1 → BitString N)).map fun rows =>
+      (rows, BitString.LinearHash.hash rows x))
+    (PMF.uniformOfFintype ((Fin 1 → BitString N) × BitString 1)) e
+  have heq_lhs :
+      ((src.bind fun x => (PMF.uniformOfFintype (Fin 1 → BitString N)).map fun rows =>
+        (rows, BitString.LinearHash.hash rows x)).map e) =
+      (src.bind fun x => (PMF.uniformOfFintype (BitString N)).map fun s =>
+        (s, BitString.LinearHash.hash (fun _ : Fin 1 => s) x 0)) := by
+    rw [PMF.map_bind]
+    congr 1
+    funext x
+    rw [PMF.map_comp, ← uniformOfFintype_map_equiv eS, PMF.map_comp]
+    refine congrArg (fun f => (PMF.uniformOfFintype (Fin 1 → BitString N)).map f)
+      (funext fun rows => ?_)
+    simp only [Function.comp_apply, e, eS, eO, Equiv.prodCongr_apply, Equiv.funUnique_apply,
+      Prod.map_apply]
+    have hrows : (fun _ : Fin 1 => rows default) = rows := funext fun i => by fin_cases i; rfl
+    rw [hrows]
+    rfl
+  rw [heq_lhs, uniformOfFintype_map_equiv] at hm
+  exact hm.trans (hraw src hsrc)
+
+/-- Explicit read-once branching program of length `4 + 4` storing `x : BitString 4` in its first
+`4` steps and accumulating `∑ j, x j * s j` over `GF(2)` in its final `4` steps. -/
+private def innerProdROP4 : ReadOnceProgram (4 + 4) (BitString 4 × Bool) Bool where
+  start := (fun _ => false, false)
+  step i st b :=
+    if h : i.val < 4 then
+      (Function.update st.1 ⟨i.val, h⟩ b, st.2)
+    else
+      (st.1, st.2 ^^ (st.1 ⟨i.val - 4, by omega⟩ && b))
+  accept st := st.2
+
+private theorem eval_innerProdROP4 (x s : BitString 4) :
+    innerProdROP4.eval (Fin.append x s) = BitString.LinearHash.hash (fun _ : Fin 1 => s) x 0 := by
+  revert x s
+  decide
+
+/-- Unconditional concrete instantiation of `rpow_lt_card_state_of_isStrongExtractor_readOnce` on
+`innerProdROP4` (with zero hypotheses). -/
+example : (2 : ℝ) < Fintype.card (BitString 4 × Bool) := by
+  have hlb := rpow_lt_card_state_of_isStrongExtractor_readOnce _
+    (isStrongExtractor_innerProd 4) (by norm_num) innerProdROP4 eval_innerProdROP4
+  have h2 : (2 : ℝ) ^ (((4 : ℕ) : ℝ) - 3) = 2 := by norm_num
+  rwa [h2] at hlb
+
+end CslibFrontierTests.Computability.BranchingProgram.ReadOnceExtractorLowerBound

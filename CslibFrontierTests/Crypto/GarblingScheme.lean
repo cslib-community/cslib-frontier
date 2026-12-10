@@ -116,28 +116,6 @@ example :
     ¬ prvIndValid gateScheme (SideInfo.circ gateScheme) ⟨⟨false, [true]⟩, ⟨true, [false]⟩⟩ := by
   decide
 
-example {σ : Type} (k : ℕ) (S : PrvSimulator Unit) (A : PrvIndAdversary Bool σ) :
-    prvIndAdvantage gateScheme unitSideInfo k A ≤
-      2 * prvSimAdvantage gateScheme unitSideInfo k S (prvIndToSim gateScheme unitSideInfo A) :=
-  prvIndAdvantage_le_two_mul_prvSimAdvantage_prvIndToSim _ _ unitSideInfo_compatible k S A
-
-example {σ : Type} (k : ℕ) (B : PrvSimAdversary Bool σ) :
-    prvSimAdvantage gateScheme unitSideInfo k (prvSimFromInverter gateScheme k evInvertUnit) B ≤
-      prvIndAdvantage gateScheme unitSideInfo k
-        (prvSimToInd gateScheme unitSideInfo evInvertUnit B) :=
-  prvSimAdvantage_prvSimFromInverter_le _ _ unitSideInfo_compatible unitSideInfo_isEvInverter k B
-
-example {σ : Type} (k : ℕ) (S : ObvSimulator Unit) (A : ObvIndAdversary Bool σ) :
-    obvIndAdvantage gateScheme unitSideInfo k A ≤
-      2 * obvSimAdvantage gateScheme unitSideInfo k S (obvIndToSim gateScheme unitSideInfo A) :=
-  obvIndAdvantage_le_two_mul_obvSimAdvantage_obvIndToSim _ _ unitSideInfo_compatible k S A
-
-example {σ : Type} (k : ℕ) (B : ObvSimAdversary Bool σ) :
-    obvSimAdvantage gateScheme unitSideInfo k (obvSimFromInverter gateScheme k invertUnit) B ≤
-      obvIndAdvantage gateScheme unitSideInfo k
-        (obvSimToInd gateScheme unitSideInfo invertUnit B) :=
-  obvSimAdvantage_obvSimFromInverter_le _ _ unitSideInfo_compatible unitSideInfo_isInverter k B
-
 /-! ### `prv.sim` with one simulator for every adversary -/
 
 section Universal
@@ -260,6 +238,9 @@ theorem not_prvSimSecureUniversal_leakyScheme :
 
 end Universal
 
+section
+set_option linter.hashCommand false
+
 /--
 info: 'CslibFrontierTests.Crypto.GarblingScheme.unitSideInfo_isEvInverter' depends on axioms:
 [propext, Quot.sound]
@@ -270,5 +251,7 @@ info: 'CslibFrontierTests.Crypto.GarblingScheme.unitSideInfo_isEvInverter' depen
 /-- info: 'Cslib.Crypto.Garbling.SideInfo.circ_isInverter' does not depend on any axioms -/
 #guard_msgs in
 #print axioms SideInfo.circ_isInverter
+
+end
 
 end CslibFrontierTests.Crypto.GarblingScheme

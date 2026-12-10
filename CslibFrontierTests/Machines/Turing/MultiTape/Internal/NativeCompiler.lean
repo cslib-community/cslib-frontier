@@ -5,158 +5,197 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.IntBinary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Replicate
 
-/-! # Checked named native compiler construction -/
+/-! # Checked boundary clients for the named native compiler primitives -/
 
 set_option linter.privateModule false
 
-public section
-
-open Turing.MultiTapeTM Turing.MultiTapeTM.Internal Turing.MultiTapeTM.Universal
-
 namespace CslibFrontierTests.Internal.NativeCompilerWitness
 
-/-- A nonconstant direct compiler pipeline: preserve the input bit and attach a true tag. -/
-private def tagged :
-    NativeCompiler (fun b : Bool => (b, true)) encBool (encProd encBool encBool) :=
-  (NativeCompiler.identity encBool).pair (NativeCompiler.const encBool encBool true)
+open Turing.MultiTapeTM Turing.MultiTapeTM.Universal Turing.MultiTapeTM.Internal
+  Turing.MultiTapeTM.Internal.NativeCompiler
 
-/-- Exercise direct composition after the pair constructor. -/
-private def pipeline :
-    NativeCompiler (fun b : Bool => (b, true)) encBool (encProd encBool encBool) :=
-  (NativeCompiler.identity (encProd encBool encBool)).comp tagged
-
-/-- Decode the first frame using the total malformed-input convention, then frame that raw result.
-The composition therefore exercises an input outside the image of `encDelimited encBits`. -/
 private def malformedReframe : NativeCompiler (fun word => delimit (undelimit word))
     encBits encBits :=
   (NativeCompiler.encodeFrame encBits).comp NativeCompiler.undelimitDecoder
 
--- State labels are composed constructively along with the machine terms.
-example : (NativeCompiler.identity encBool).stateEncoding =
-    NativeCompiler.sumStateEncoding NativeCompiler.unitStateEncoding
-      NativeCompiler.rewindStateEncoding :=
-  rfl
-
-example : (NativeCompiler.const encBool encBool true).stateEncoding = Fin.valEmbedding :=
-  rfl
-
-example : (NativeCompiler.encodeFrame encBool).stateEncoding =
-    NativeCompiler.sumStateEncoding
-      (NativeCompiler.prodStateEncoding NativeCompiler.unitStateEncoding
-        (NativeCompiler.prodStateEncoding
-          (NativeCompiler.optionStateEncoding Turing.MultiTapeTM.Universal.eBit)
-          Turing.MultiTapeTM.Universal.eBit))
-      NativeCompiler.rewindStateEncoding :=
-  rfl
-
-example : tagged.stateEncoding =
-    NativeCompiler.sumStateEncoding
-      (((NativeCompiler.encodeFrame encBool).comp
-        (NativeCompiler.identity encBool)).stateEncoding)
-      (NativeCompiler.const encBool encBool true).stateEncoding :=
-  rfl
-
-example : pipeline.stateEncoding =
-    NativeCompiler.sumStateEncoding
-      (NativeCompiler.sumStateEncoding tagged.stateEncoding
-        NativeCompiler.rewindWorkStateEncoding)
-      (NativeCompiler.sumStateEncoding
-        (NativeCompiler.sumStateEncoding NativeCompiler.markWorkStateEncoding
-          (NativeCompiler.sumStateEncoding
-            (NativeCompiler.identity (encProd encBool encBool)).stateEncoding
-            NativeCompiler.markWorkStateEncoding))
-        (NativeCompiler.sumStateEncoding NativeCompiler.unitStateEncoding
-          NativeCompiler.rewindWorkStateEncoding)) :=
-  rfl
-
--- The resource constants of the construction kernel remain visible definitionally.
-example (b : Bool) :
-    (NativeCompiler.identity encBool).time b = 2 * (encBool b).length + 4 ∧
-    (NativeCompiler.identity encBool).workspace b = 0 ∧
-    (NativeCompiler.const encBool encBool true).time b = (encBool true).length + 1 ∧
-    (NativeCompiler.const encBool encBool true).workspace b = 0 ∧
-    (NativeCompiler.encodeFrame encBool).time b = 4 * (encBool b).length + 8 ∧
-    (NativeCompiler.encodeFrame encBool).workspace b = 0 :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-example (b : Bool) : tagged.time b =
-    ((NativeCompiler.encodeFrame encBool).comp
-        (NativeCompiler.identity encBool)).time b +
-      (NativeCompiler.const encBool encBool true).time b :=
-  rfl
-
-example (b : Bool) : tagged.workspace b =
-    ((NativeCompiler.encodeFrame encBool).comp
-        (NativeCompiler.identity encBool)).workspace b +
-      (NativeCompiler.const encBool encBool true).workspace b +
-      2 * max
-        ((NativeCompiler.encodeFrame encBool).comp
-          (NativeCompiler.identity encBool)).tapeCount
-        (NativeCompiler.const encBool encBool true).tapeCount :=
-  rfl
-
-example (b : Bool) : pipeline.time b =
-    tagged.time b +
-      (NativeCompiler.identity (encProd encBool encBool)).time (b, true) +
-      4 * (encProd encBool encBool (b, true)).length + 9 :=
-  rfl
-
-example (b : Bool) : pipeline.workspace b =
-    tagged.workspace b +
-      (NativeCompiler.identity (encProd encBool encBool)).workspace (b, true) +
-      5 * (encProd encBool encBool (b, true)).length +
-      (6 * max tagged.tapeCount
-        (NativeCompiler.identity (encProd encBool encBool)).tapeCount + 20) :=
-  rfl
-
-/-- The constructive description records every transition of a nontrivial composed compiler. -/
-example (state : pipeline.State) (input : Option Bool)
-    (work : Fin pipeline.tapeCount → Option Bool) :
-    pipeline.description.Holds (pipeline.table.toTM.map pipeline.stateEncoding eBit)
-      (pipeline.stateEncoding state) (input.map eBit) (Option.map eBit ∘ work) :=
-  pipeline.description_holds state input work
-
-example (b : Bool) : pipeline.inputBits b = (encBool b).length :=
-  rfl
-
-example (b : Bool) :
-    pipeline.outputBits b = (encProd encBool encBool (b, true)).length :=
-  rfl
-
--- The emitted pair coordinate includes both the framing of the dynamic bit and the fixed tag.
-example (b : Bool) : pipeline.outputBits b =
-    2 * (encBool b).length + 1 + (encBool true).length := by
-  change (encProd encBool encBool (b, true)).length = _
-  exact length_encProd _ _ (b, true)
-
--- Both branches compute, and the checked pipeline is genuinely nonconstant.
-example : pipeline.table.toTM.ComputesTidilyInTimeAndSpace
-    (encBool false) (encProd encBool encBool (false, true))
-    (pipeline.time false) (pipeline.workspace false) :=
-  pipeline.computes false
-
-example : pipeline.table.toTM.ComputesTidilyInTimeAndSpace
-    (encBool true) (encProd encBool encBool (true, true))
-    (pipeline.time true) (pipeline.workspace true) :=
-  pipeline.computes true
-
-example : delimit (undelimit [true]) = [false] := by
-  decide
+example : delimit (undelimit [true]) = [false] := by decide
 
 example : malformedReframe.table.toTM.ComputesTidilyInTimeAndSpace [true] [false]
     (malformedReframe.time [true]) (malformedReframe.workspace [true]) := by
   simpa [undelimit, delimit] using malformedReframe.computes [true]
 
--- The forward comparison keeps the existing plain calculus as the public consumer interface.
-example : ComputableInTimeAndSpace (fun b : Bool => (b, true)) encBool
-    (encProd encBool encBool) pipeline.time pipeline.workspace :=
-  pipeline.computableInTimeAndSpace
-
 example : encProd encBool encBool (false, true) ≠ encProd encBool encBool (true, true) := by
+  decide
+
+/-! ## Codec boundaries -/
+
+example :
+    (optionSome encUnary).outputBits 3 = 4 ∧
+      (sumInl encUnary encBool).outputBits 3 = 4 ∧
+      (sumInr encUnary encBool).outputBits true = 2 ∧
+      (framedValue encUnary).outputBits 3 = 7 ∧
+      (undelimitValue encUnary).outputBits 3 = 3 := by
+  decide
+
+example :
+    isEmpty.outputBits [] = 1 ∧ isEmpty.outputBits [true] = 1 ∧
+      unaryIsZero.outputBits 0 = 1 ∧ unaryPred.outputBits 0 = 0 ∧
+      unaryPred.outputBits 3 = 2 ∧
+      boolToTest.outputBits false = 0 ∧ boolToTest.outputBits true = 1 ∧
+      (optionIsSomeBool encUnary).outputBits none = 1 ∧
+      (optionIsSomeBool encUnary).outputBits (some 3) = 1 ∧
+      (optionIsSomeTest encUnary).outputBits none = 0 ∧
+      (optionIsSomeTest encUnary).outputBits (some 3) = 1 ∧
+      unaryIsZeroTest.outputBits 0 = 1 ∧ unaryIsZeroTest.outputBits 1 = 0 := by
+  decide
+
+-- Dangling final marker is discarded rather than becoming an additional empty frame.
+example :
+    (frames [true, false, true]).map List.length = [1] ∧
+      unaryListDecoder.outputBits [true, false, true] = 3 := by
+  have hframes : frames [true, false, true] = [[false]] := by
+    rw [frames_of_ne_nil (by decide)]
+    simp [frames_nil]
+  constructor
+  · rw [hframes]
+    rfl
+  · simp only [NativeCompiler.outputBits, hframes, List.map_cons, List.map_nil, encList_cons,
+      encList_nil, encUnary_apply, length_delimit, List.length_append, List.length_replicate,
+      List.length_cons, List.length_nil]
+
+/-! ## Comparison, equality, Nat, IntBinary, Replicate, Sum, List, FirstMatch -/
+
+example :
+    unaryLtBool.outputBits (0, 0) = 1 ∧ unaryLtBool.outputBits (0, 1) = 1 ∧
+      unaryLtTest.outputBits (0, 0) = 0 ∧ unaryLtTest.outputBits (0, 1) = 1 ∧
+      unaryLtTest.outputBits (3, 2) = 0 ∧
+      (wordEqBool encUnary).outputBits (2, 2) = 1 ∧
+      (wordEqBool encUnary).outputBits (2, 3) = 1 ∧
+      (wordEqTest encUnary).outputBits (2, 2) = 1 ∧
+      (wordEqTest encUnary).outputBits (2, 3) = 0 := by
+  decide
+
+example :
+    natSucc.outputBits 0 = 1 ∧ natSucc.outputBits 3 = 3 ∧
+      natPred.outputBits 0 = 0 ∧ natPred.outputBits 4 = 2 ∧
+      natIsZeroBool.outputBits 0 = 1 ∧ natIsZeroBool.outputBits 1 = 1 ∧
+      natIsZeroTest.outputBits 0 = 1 ∧ natIsZeroTest.outputBits 1 = 0 ∧
+      unaryTrueListCompiler.outputBits 0 = 0 ∧ unaryTrueListCompiler.outputBits 3 = 9 ∧
+      (replicateUnaryCompiler encUnary).outputBits (4, 0) = 0 ∧
+      (replicateUnaryCompiler encUnary).outputBits (4, 2) = 18 := by
+  decide
+
+-- Long borrow without leading zero and underflow to empty word.
+example :
+    natSub.table.toTM.ComputesInTimeAndSpace (encProd encNat encNat (65536, 1))
+      (List.replicate 16 true) (natSub.time (65536, 1)) (natSub.workspace (65536, 1)) ∧
+    natSub.table.toTM.ComputesInTimeAndSpace (encProd encNat encNat (1, 65536))
+      [] (natSub.time (1, 65536)) (natSub.workspace (1, 65536)) := by
+  have h (p : ℕ × ℕ) := natSub.computesInTimeAndSpace p
+  have e₁ : encNat (65536 - 1) = List.replicate 16 true := by decide +kernel
+  have e₂ : encNat (1 - 65536) = [] := by decide +kernel
+  exact ⟨e₁ ▸ h (65536, 1), e₂ ▸ h (1, 65536)⟩
+
+example :
+    (sumTag encUnary encBool).outputBits (Sum.inl 3) = 1 ∧
+      (sumTag encUnary encBool).outputBits (Sum.inr true) = 1 ∧
+      (sumLeftD 5 encUnary encBool).outputBits (Sum.inl 3) = 3 ∧
+      (sumLeftD 5 encUnary encBool).outputBits (Sum.inr true) = 5 ∧
+      (sumRightD false encUnary encBool).outputBits (Sum.inl 3) = 1 ∧
+      (sumRightD false encUnary encBool).outputBits (Sum.inr true) = 1 ∧
+      (optionGetD 9 encUnary).outputBits none = 9 ∧
+      (optionGetD 9 encUnary).outputBits (some 3) = 3 ∧
+      (listHeadD 9 encUnary).outputBits [] = 9 ∧
+      (listHeadD 9 encUnary).outputBits [3, 4] = 3 ∧
+      (listGetDUnary 9 encUnary).outputBits ([3, 4], 1) = 4 ∧
+      (listGetDUnary 9 encUnary).outputBits ([3, 4], 2) = 9 := by
+  decide
+
+example :
+    (listConsCompiler encUnary).outputBits (3, [1, 2]) = 15 ∧
+      (listTailCompiler encUnary).outputBits [3, 1, 2] = 8 ∧
+      (listTailCompiler encUnary).outputBits [] = 0 ∧
+      (listAppendCompiler encUnary).outputBits ([1], [2]) = 8 ∧
+      (optionToListCompiler encUnary).outputBits (some 2) = 5 ∧
+      (optionToListCompiler encUnary).outputBits none = 0 ∧
+      (listGet?NatCompiler encUnary).outputBits ([], 0) = 0 ∧
+      (listGet?NatCompiler encUnary).outputBits ([3, 4], 0) = 4 ∧
+      (listGet?NatCompiler encUnary).outputBits ([3, 4], 2) = 0 ∧
+      (listGetDNatCompiler 9 encUnary).outputBits ([], 0) = 9 ∧
+      (listGetDNatCompiler 9 encUnary).outputBits ([3, 4], 0) = 3 ∧
+      (listGetDNatCompiler 9 encUnary).outputBits ([3, 4], 2) = 9 ∧
+      (listMapCompiler encUnary encUnary unaryPred).outputBits [3, 0, 2] = 9 ∧
+      listZipWithLeft 0 Prod.fst [1, 2] [3] = [1, 2] ∧
+      (listZipWithLeftCompiler 0 encUnary encUnary encUnary
+        (NativeCompiler.first encUnary encUnary)).outputBits ([1, 2], [3]) = 8 ∧
+      (listReplaceUnaryCompiler encUnary).outputBits ([1, 2, 3], 1, 4) = 19 ∧
+      (listReplaceUnaryCompiler encUnary).outputBits ([1, 2, 3], 3, 4) = 15 := by
+  decide
+
+example :
+    firstMatch (([] : List (ℕ × ℕ)), 1) = none ∧
+      firstMatch ([(1, 7), (2, 8), (1, 9)], 1) = some 7 ∧
+      firstMatch ([(1, 7), (2, 8), (1, 9)], 3) = none ∧
+      (firstMatchCompiler encUnary encUnary).outputBits ([], 1) = 0 ∧
+      (firstMatchCompiler encUnary encUnary).outputBits ([(1, 7), (2, 8), (1, 9)], 1) = 8 ∧
+      (firstMatchCompiler encUnary encUnary).outputBits ([(1, 7)], 3) = 0 := by
+  decide
+
+/-! ## Universal and deterministic step boundaries -/
+
+example :
+    intUnaryPayloadCompiler.outputBits (4 : ℤ) = 4 ∧
+      intUnaryPayloadCompiler.outputBits (-3 : ℤ) = 2 ∧
+      intUnaryNonnegativeTest.outputBits (4 : ℤ) = 1 ∧
+      intUnaryNonnegativeTest.outputBits (-3 : ℤ) = 0 ∧
+      intSucc.outputBits (-1 : ℤ) = 1 ∧ intPred.outputBits (0 : ℤ) = 1 ∧
+      tapeRead.outputBits ⟨0, [], []⟩ = 0 ∧
+      tapeRead.outputBits ⟨0, [], [some 4]⟩ = 5 ∧
+      reads.outputBits [⟨0, [], [some 1]⟩, ⟨0, [], []⟩] = 6 ∧
+      inputSymbol.outputBits ([5, 2], 0) = 0 ∧
+      inputSymbol.outputBits ([5, 2], 1) = 6 ∧
+      inputSymbol.outputBits ([5, 2], 3) = 0 ∧
+      moveInput.outputBits (3, none, .zero) = 2 ∧
+      moveInput.outputBits (3, none, .neg) = 2 ∧
+      moveInput.outputBits (0, none, .pos) = 1 ∧
+      moveInput.outputBits (3, some 7, .pos) = 3 ∧
+      moveInput.outputBits (3, none, .pos) = 2 := by
+  decide
+
+example :
+    let tape : Tape := ⟨0, [], [some 1]⟩
+    tapeApply.outputBits (tape, some (some 4), .zero) =
+        (eTape (tape.write (some 4))).length ∧
+      applyTapes.outputBits ([tape], []) = (encList eTape [tape]).length := by
+  decide
+
+example :
+    let description : Desc := ⟨0, 0, []⟩
+    let halted : SCfg := ⟨none, 1, []⟩
+    let active : SCfg := ⟨some 0, 1, []⟩
+    (Universal.stepWith description halted none).1.state = none ∧
+      (Universal.stepWith description halted none).1.inputPos = 1 ∧
+      (Universal.stepWith description halted none).2 = none ∧
+      (Universal.stepWith description active none).1.state = none := by
+  decide
+
+example :
+    let cfg : SCfg := ⟨some 0, 1, []⟩
+    let key : Key := ⟨0, none, []⟩
+    let firstAction : Act := ⟨0, [], some 3, some 1⟩
+    let secondAction : Act := ⟨0, [], some 4, some 2⟩
+    let description : Desc := ⟨0, 0, [(key, firstAction), (key, secondAction)]⟩
+    (Universal.stepWith description cfg none).1.state = some 1 ∧
+      (Universal.stepWith description cfg none).1.inputPos = 1 ∧
+      (Universal.stepWith description cfg none).2 = some 3 ∧
+      stepWithCompiler.outputBits (description, cfg, none) =
+        (encProd eCfg eSym (Universal.stepWith description cfg none)).length := by
   decide
 
 end CslibFrontierTests.Internal.NativeCompilerWitness

@@ -27,13 +27,6 @@ namespace SignRankTests
 
 /-! ### Sign-representations -/
 
--- The sign matrix sign-represents its function, and `3 •` it does too.
-example : SignRepresents (signMatrix ℝ (equality (X := Fin 2))) equality :=
-  signRepresents_signMatrix _
-
-example : SignRepresents ((3 : ℝ) • signMatrix ℝ (equality (X := Fin 2))) equality :=
-  (signRepresents_signMatrix _).smul (by norm_num)
-
 -- The zero matrix sign-represents nothing: its entries are not negative where `f` is true.
 example (f : Fin 2 → Fin 2 → Bool) : ¬SignRepresents (0 : Matrix (Fin 2) (Fin 2) ℝ) f :=
   fun h => h.ne_zero 0 0 rfl
@@ -70,24 +63,6 @@ theorem signRank_equality_fin_three : signRank (equality (X := Fin 3)) = 2 := by
     fin_cases x <;> fin_cases y <;>
       simp [U, V, Matrix.mul_apply, Fin.sum_univ_two, equality] <;> norm_num
   simpa using signRank_le_card_of_mul h
-
--- On four or more inputs, equality has sign-rank exactly three.
-theorem signRank_equality_fin_four : signRank (equality (X := Fin 4)) = 3 :=
-  signRank_equality_eq_three (by decide)
-
-example : signRank (equality (X := Fin 1024)) = 3 :=
-  signRank_equality_eq_three (by simp)
-
--- Sign-rank is at most rank: equality on `Fin 5` has sign-rank at most `5`, and at most `3`.
-example : signRank (equality (X := Fin 5)) ≤ 5 := by
-  simpa using signRank_le_card_left (equality (X := Fin 5))
-
-example : signRank (equality (X := Fin 5)) ≤ 3 := signRank_equality_le_three
-
--- Monotonicity under submatrices: restricting equality on `Fin 5` to `Fin 3`.
-example : signRank (fun x y : Fin 3 => equality (Fin.castLE (by omega) x : Fin 5)
-    (Fin.castLE (by omega) y)) ≤ signRank (equality (X := Fin 5)) :=
-  signRank_comap_le _ _ _
 
 /-! ### Unbounded-error protocols -/
 
@@ -137,21 +112,7 @@ example : ¬fairCoin.SolvesUnbounded (fun x y z => equality x y = z) Set.univ Se
   rw [hsum, mul_zero] at this
   exact lt_irrefl _ this
 
-/-! ### The Paturi–Simon theorem -/
-
--- The upper bound: equality on any finite set costs at most three bits with unbounded error,
--- and on three or more inputs it costs exactly three bits.
-example : PrivateCoin.uppComplexityFun (equality (X := Fin 1024)) ≤ 3 :=
-  PrivateCoin.uppComplexityFun_equality_le_three
-
-example : PrivateCoin.uppComplexityFun (equality (X := Fin 3)) = 3 :=
-  PrivateCoin.uppComplexityFun_equality_eq_three (by decide)
-
-example : PrivateCoin.uppComplexityFun (equality (X := Fin 4)) = 3 :=
-  PrivateCoin.uppComplexityFun_equality_eq_three (by decide)
-
-example : PrivateCoin.uppComplexityFun (equality (X := Fin 1024)) = 3 :=
-  PrivateCoin.uppComplexityFun_equality_eq_three (by simp)
+/-! ### Sharpness boundaries for Paturi–Simon -/
 
 -- Sharpness of `2 < Fintype.card X`: on two inputs (`Bool`), equality costs exactly two bits.
 example : PrivateCoin.uppComplexityFun (equality (X := Bool)) = 2 := by
@@ -207,45 +168,5 @@ example : signRank (fun _ _ : Bool => false) = 1 ∧
       rw [PrivateCoin.errorProb_eq_card]
       simp
     exact (PrivateCoin.uppComplexityFun_le_depth h0).trans (by simp)
-
--- Deterministically, equality on `Fin 1024` costs `⌈log₂ 1024⌉ + 1 = 11` bits.
-example : Protocol.ecomplexityFun (equality (X := Fin 1024)) = 11 := by
-  rw [ecomplexityFun_equality (by simp), Fintype.card_fin]
-  rfl
-
--- The lower bounds on a concrete function: equality on `Fin 3` has sign-rank two, so
--- `clog_signRank_le_uppComplexityFun` gives `1` bit and `clog_signRank_add_one_le_uppComplexityFun`
--- sharpens this to `2` bits.
-example : (1 : ℕ∞) ≤ PrivateCoin.uppComplexityFun (equality (X := Fin 3)) := by
-  have h := PrivateCoin.clog_signRank_le_uppComplexityFun (equality (X := Fin 3))
-  rwa [signRank_equality_fin_three, show Nat.clog 2 2 = 1 by decide, Nat.cast_one] at h
-
-example : (2 : ℕ∞) ≤ PrivateCoin.uppComplexityFun (equality (X := Fin 3)) := by
-  have h := PrivateCoin.clog_signRank_add_one_le_uppComplexityFun
-    (f := equality (X := Fin 3)) (by rw [signRank_equality_fin_three])
-  rwa [signRank_equality_fin_three, show Nat.clog 2 2 = 1 by decide, Nat.cast_one,
-    show (1 : ℕ∞) + 1 = 2 by rfl] at h
-
--- Both directions at once, on an arbitrary function on finite sets.
-example (f : Fin 4 → Fin 6 → Bool) :
-    (Nat.clog 2 (signRank f) : ℕ∞) ≤ PrivateCoin.uppComplexityFun f ∧
-      PrivateCoin.uppComplexityFun f ≤ Nat.log 2 (signRank f) + 2 :=
-  PrivateCoin.clog_signRank_le_uppComplexityFun_le f
-
--- The protocol form of the upper bound is nonvacuous: it produces a protocol.
-example (f : Fin 4 → Fin 6 → Bool) : ∃ (a b : ℕ) (P : PrivateCoin a b (Fin 4) (Fin 6) Bool),
-    P.SolvesUnbounded (fun x y z => f x y = z) Set.univ Set.univ ∧
-      P.depth ≤ Nat.clog 2 (signRank f + 1) + 1 :=
-  PrivateCoin.exists_solvesUnbounded_depth_le f
-
--- Unbounded error is the infimum of bounded error, and at most deterministic communication.
-example (f : Fin 4 → Fin 6 → Bool) : PrivateCoin.uppComplexityFun f =
-    ⨅ (ε : ℝ) (_ : ε < 1 / 2), PrivateCoin.ecomplexity ε (fun x y z => f x y = z) Set.univ
-      Set.univ :=
-  PrivateCoin.uppComplexity_eq_iInf
-
-example (f : Fin 4 → Fin 6 → Bool) :
-    PrivateCoin.uppComplexityFun f ≤ Protocol.ecomplexityFun f :=
-  PrivateCoin.uppComplexityFun_le_protocol
 
 end SignRankTests

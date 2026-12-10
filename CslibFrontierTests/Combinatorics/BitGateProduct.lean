@@ -10,9 +10,29 @@ module
 import CslibFrontier.Foundations.Combinatorics.BitGateProduct
 import Mathlib.Data.Fin.VecNotation
 
-/-! Checked clients for products of single-target bit gates and the V-shaped decomposition. -/
+/-! Checked clients for single-target bit gates, products of bit gates, and V-shaped
+decompositions. -/
 
 set_option linter.privateModule false
+
+namespace CslibFrontierTests.Combinatorics.BitGate
+
+open Cslib
+
+/-- Flipping bit `0` of a two-bit word changes only that bit. -/
+example : flipBit (0 : Fin 2) ![0, 1] = ![1, 1] := by decide
+
+/-- Flipping a bit is the gate with the constant control `1`. -/
+example (i : Fin 2) : IsBitGate i (flipBit i) := ⟨fun _ => 1, fun _ => rfl, rfl⟩
+
+/-- The control must ignore the target bit: the gate on bit `0` controlled by bit `0` is not an
+involution. -/
+example (w : Fin 2 → ZMod 2) (hw : w = ![1, 0]) :
+    bitGate 0 (fun v => v 0) (bitGate 0 (fun v => v 0) w) ≠ w := by
+  subst hw
+  decide
+
+end CslibFrontierTests.Combinatorics.BitGate
 
 namespace CslibFrontierTests.Combinatorics.BitGateProduct
 

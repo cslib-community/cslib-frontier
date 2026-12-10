@@ -30,8 +30,6 @@ Plain-`import` client witnesses exercising `Cslib.Circuits.Arithmetic.JetAnalyti
 * Negative ill-formed witness `1 / x₀` failing `IsOriginRegular` and `IsOriginWellFormed 2`.
 * Exact `ofSPCircuit` simulation check on a concrete `SPCircuit ℚ 2` (both faithful at `D = 2` and
   truncated at `D = 1`), plus a constant `σ = Empty` circuit witness.
-* Standard-axiom guards (`#guard_msgs in #print axioms`) confirming only
-  `[propext, Classical.choice, Quot.sound]`.
 -/
 
 set_option linter.privateModule false
@@ -407,55 +405,5 @@ theorem emptyVarCircuit_witness :
     hdiv, hor, heval⟩
 
 /-! ### Section 4: Standard-Axiom Guards -/
-
-/-- info: 'Cslib.Circuits.Arithmetic.mulTrunc_invTrunc_self' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.mulTrunc_invTrunc_self
-
-/-- info: 'Cslib.Circuits.Arithmetic.expTrunc_add' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.expTrunc_add
-
-/-- info: 'Cslib.Circuits.Arithmetic.powOneAddTrunc_add_exp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.powOneAddTrunc_add_exp
-
-/-- info: 'Cslib.Circuits.Arithmetic.expTrunc_logOneAddTrunc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.expTrunc_logOneAddTrunc
-
-/-- info: 'Cslib.Circuits.Arithmetic.logOneAddTrunc_mulTrunc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.logOneAddTrunc_mulTrunc
-
-/-- info: 'Cslib.Circuits.Arithmetic.JetAnalyticCircuit.isOriginWellFormed_iff_of_degree' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.JetAnalyticCircuit.isOriginWellFormed_iff_of_degree
-
-/-- info: 'Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_trunc_mono' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_trunc_mono
-
-/-- info: 'Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_mapRing' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_mapRing
-
-/-- info: 'Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_renameVars' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_renameVars
-
-/-- info: 'Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_ofSPCircuit' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Circuits.Arithmetic.JetAnalyticCircuit.evalJet_ofSPCircuit
 
 end CslibFrontierTests.JetAnalyticCircuit

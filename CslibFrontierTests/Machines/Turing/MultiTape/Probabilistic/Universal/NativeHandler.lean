@@ -202,4 +202,103 @@ example (oracle : Fin 0 × List Bool → StateT Unit PMF (List Bool)) :
   simp [localHandlerOracle, falseHandler, Cslib.StateT.map_apply, PMF.bind_const, ICfg.receive]
   rfl
 
+/-! ## Retained first-order initialization, channel, step, and table-lookup boundaries -/
+
+example :
+    Channel.read ⟨[], [4], -1⟩ = none ∧
+      Channel.read ⟨[], [4], 0⟩ = some 4 ∧
+      Channel.read ⟨[], [4], 1⟩ = none := by
+  decide
+
+example :
+    let cfg : ICfg := ⟨some (some 0), 1, [], [], [⟨[7], [], 0⟩]⟩
+    let inRange : Fin 2 := ⟨0, by decide⟩
+    let outOfRange : Fin 2 := ⟨1, by decide⟩
+    ((cfg.receive inRange 1 [3]).channels.getD 0 .blank).query = [] ∧
+      ((cfg.receive inRange 1 [3]).channels.getD 0 .blank).answer = [3] ∧
+      ((cfg.receive inRange 1 [3]).channels.getD 0 .blank).answerPos = 0 ∧
+      ((cfg.receive outOfRange 1 [3]).channels.getD 0 .blank).query = [7] ∧
+      (ICfg.receiveCompiler 2).outputBits (cfg, inRange, 1, [3]) =
+        (eICfg (cfg.receive inRange 1 [3])).length := by
+  decide
+
+example :
+    let valid : Desc := ⟨2, 3, 1, 1, []⟩
+    let invalid : Desc := ⟨2, 3, 1, 3, []⟩
+    let zero : Desc := ⟨0, 0, 0, 0, []⟩
+    (ICfg.init valid).control = some (some 1) ∧
+      (ICfg.init invalid).control = some none ∧
+      (ICfg.init valid).workTapes.length = 2 ∧
+      (ICfg.init valid).channels.length = 1 ∧
+      (ICfg.init zero).control = some none ∧
+      (ICfg.init zero).workTapes.length = 0 ∧
+      (ICfg.init zero).channels.length = 0 ∧
+      ICfg.initCompiler.outputBits zero = (eICfg (ICfg.init zero)).length := by
+  decide
+
+example :
+    let tape := Turing.MultiTapeTM.Universal.Tape.blank
+    let channel := Channel.blank
+    let cfg : ICfg := ⟨some (some 0), 1, [tape], [], [channel]⟩
+    let shortOrdinary : Turing.MultiTapeTM.Universal.Act := ⟨0, [], none, some 0⟩
+    let extraOrdinary : Turing.MultiTapeTM.Universal.Act :=
+      ⟨0, [(some (some 1), 0), (some (some 2), 0)], none, some 0⟩
+    (cfg.step [] 1 shortOrdinary [] []).workTapes.length = 1 ∧
+      ((cfg.step [] 1 shortOrdinary [] []).workTapes.getD 0 .blank).head = 0 ∧
+      (cfg.step [] 1 shortOrdinary [] []).channels.length = 1 ∧
+      ((cfg.step [] 1 shortOrdinary [] []).channels.getD 0 .blank).query = [] ∧
+      (cfg.step [] 1 extraOrdinary [some 3, some 4] [0, .pos]).workTapes.length = 1 ∧
+      (cfg.step [] 1 extraOrdinary [some 3, some 4] [0, .pos]).channels.length = 1 := by
+  decide
+
+example :
+    let halted : ICfg := ⟨none, 1, [], [], []⟩
+    let trap : ICfg := ⟨some none, 1, [], [], []⟩
+    let active : ICfg := ⟨some (some 0), 1, [], [], []⟩
+    let d : Desc := ⟨0, 1, 0, 0, []⟩
+    let zero : Desc := ⟨0, 0, 0, 0, []⟩
+    (match halted.commandAt 0 d [] false with
+      | .local next => next.control = none ∧ next.inputPos = 1
+      | .query .. => False) ∧
+    (match trap.commandAt 0 d [] false with
+      | .local next => next.control = none
+      | .query .. => False) ∧
+    (match active.commandAt 0 d [] false with
+      | .local next => next.control = none
+      | .query .. => False) ∧
+    (match (ICfg.init zero).commandAt 0 zero [] false with
+      | .local next => next.control = none
+      | .query .. => False) := by
+  simp [ICfg.commandAt, ICfg.init, ICfg.halt]
+
+example :
+    let cfg : ICfg := ⟨some (some 0), 1, [], [], [⟨[7], [], 0⟩]⟩
+    let d : Desc := ⟨0, 2, 1, 0, []⟩
+    (match cfg.command 1 d [] (.query 1 1) with
+      | .local next => next.control = none
+      | .query .. => False) ∧
+    (match cfg.command 1 d [] (.query 0 2) with
+      | .local next => next.control = none
+      | .query .. => False) ∧
+    (match cfg.command 1 d [] (.query 0 1) with
+      | .query operation request next _ =>
+          operation.val = 0 ∧ request = [7] ∧ next = 1
+      | .local _ => False) := by
+  norm_num [ICfg.command, ICfg.halt]
+
+example :
+    let cfg : ICfg := ⟨some (some 0), 1, [], [], [⟨[7], [], 0⟩]⟩
+    let action : Act := .query 0 1
+    let branches : Branches := ⟨action, .query 0 0⟩
+    let key := cfg.key [] 0
+    let d : Desc := ⟨0, 2, 1, 0, [(key, branches)]⟩
+    (match cfg.commandAt 1 d [] false with
+      | .query operation request next _ =>
+          operation.val = 0 ∧ request = [7] ∧ next = 1
+      | .local _ => False) ∧
+      (ICfg.commandAtCompiler 1).outputBits (d, [], cfg, false) =
+        (eCommand 1 (cfg.commandAt 1 d [] false)).length := by
+  norm_num [ICfg.commandAt, ICfg.command, ICfg.key]
+  rfl
+
 end CslibFrontierTests.Machines.Turing.MultiTape.Probabilistic.Universal.NativeHandler

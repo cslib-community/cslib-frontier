@@ -5,9 +5,16 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
+import CslibFrontier.Foundations.Data.Polynomial.TaperedHermite
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic.FinCases
+
+set_option linter.privateModule false
 
 /-!
 # The value of a polynomial at any point from its values at the nodes: checked instances
@@ -22,8 +29,6 @@ An ordinary `module` client of `CslibFrontier.Foundations.Data.Polynomial.Lagran
 * Over `ZMod 7`, the weights of the nodes `1, 2` at `5` are `4` and `4`, and the module form holds
   in `ZMod 7 × ZMod 7`.
 -/
-
-public section
 
 namespace CslibFrontierTests.LagrangeEval
 
@@ -112,3 +117,127 @@ example : (C 3 * X + C 2 : (ZMod 7)[X]).eval 5 • ((1, 3) : ZMod 7 × ZMod 7) =
   decide
 
 end CslibFrontierTests.LagrangeEval
+
+/-! ## Consolidated tests from `Data/Polynomial/RingLagrange.lean` -/
+
+/-! Tests for Lagrange interpolation over a commutative ring. -/
+
+namespace CslibFrontierTests.RingLagrange
+
+open Polynomial Lagrange
+
+/-! ### Interpolation over `ZMod 8`, which is not a domain -/
+
+/-- The nodes `0` and `1` of `ZMod 8` differ by a unit. -/
+theorem pairwise_isUnit :
+    ((Finset.univ : Finset (Fin 2)) : Set (Fin 2)).Pairwise
+      fun i j => IsUnit ((![0, 1] : Fin 2 → ZMod 8) i - ![0, 1] j) := by
+  intro i _ j _ hij
+  fin_cases i <;> fin_cases j
+  · exact absurd rfl hij
+  · simp
+  · simp
+  · exact absurd rfl hij
+
+/-- The interpolant of the values `3, 5` at `0, 1` takes those values. -/
+example : (ringInterpolate Finset.univ (![0, 1] : Fin 2 → ZMod 8) ![3, 5]).eval 0 = 3 ∧
+    (ringInterpolate Finset.univ (![0, 1] : Fin 2 → ZMod 8) ![3, 5]).eval 1 = 5 :=
+  ⟨eval_ringInterpolate_at_node (i := 0) pairwise_isUnit _ (Finset.mem_univ (0 : Fin 2)),
+    eval_ringInterpolate_at_node (i := 1) pairwise_isUnit _ (Finset.mem_univ (1 : Fin 2))⟩
+
+/-- A linear polynomial over `ZMod 8` is the interpolant of its values at `0` and `1`. -/
+example : (C 3 + C 2 * X : (ZMod 8)[X]) =
+    ringInterpolate Finset.univ (![0, 1] : Fin 2 → ZMod 8)
+      (fun i => (C 3 + C 2 * X : (ZMod 8)[X]).eval (![0, 1] i)) :=
+  eq_ringInterpolate pairwise_isUnit ((degree_add_le _ _).trans_lt (max_lt
+    (degree_C_le.trans_lt (by decide)) ((degree_C_mul_X_le _).trans_lt (by decide))))
+
+/-! ### Unit differences are needed -/
+
+/-- Over `ZMod 4`, the nodes `0` and `2` differ by the non-unit `2`, and the nonzero polynomial
+`2 X` of degree below two vanishes at both: uniqueness fails without unit differences. -/
+example : (C 2 * X : (ZMod 4)[X]).eval 0 = 0 ∧ (C 2 * X : (ZMod 4)[X]).eval 2 = 0 ∧
+    (C 2 * X : (ZMod 4)[X]) ≠ 0 := by
+  refine ⟨by simp, by simp only [eval_mul, eval_C, eval_X]; decide, fun h => ?_⟩
+  have := congrArg (·.coeff 1) h
+  simp only [coeff_C_mul, coeff_X_one, mul_one, coeff_zero] at this
+  exact absurd this (by decide)
+
+end CslibFrontierTests.RingLagrange
+
+/-! ## Consolidated tests from `Data/Polynomial/TaperedHermite.lean` -/
+
+-- Regression tests intentionally export no declarations.
+
+/-! Tests for the two-adic size of tapered Hermite basis values on the dyadic grid. -/
+
+namespace CslibFrontierTests.TaperedHermite
+
+open Finset Polynomial
+
+/-! ### Valuations on the grid `[-4, 4)`
+
+The nonzero points `-4, -3, -2, -1, 1, 2, 3` have 2-adic valuations `2, 0, 1, 0, 0, 1, 0`: the
+valuation `j ≤ 2` occurs `2 ^ (2 - j)` times. -/
+
+example : ∑ q ∈ (Ico (-(2 : ℤ) ^ 2) (2 ^ 2)).erase 0, (padicValInt 2 q : ℤ) = 4 := by
+  rw [sum_Ico_erase_zero_padicValInt_two 2 fun j => (j : ℤ)]
+  decide
+
+example : ∑ q ∈ (Ico (-(2 : ℤ) ^ 2) (2 ^ 2)).erase 0, ((padicValInt 2 q : ℤ) - 1) ^ 2 = 5 := by
+  rw [sum_Ico_erase_zero_padicValInt_two 2 fun j => ((j : ℤ) - 1) ^ 2]
+  decide
+
+/-! ### A tapered basis value
+
+On `[-4, 4)`, give a node of valuation `j` the multiplicity `2 - j` (the taper `h = 1`, `u = 2`).
+For the node `t = 1`,
+`E_1(0) = (3/4) ^ 2 (2/3) (1/2) ^ 2 (2) (3/2) ^ 2 = 27 / 64`, from the factors
+`-q / (1 - q)` at `q = -3, -2, -1, 2, 3` (the node `-4` has multiplicity `0`). So
+`v₂ (E_1(0)) = -6`, which the closed form gives as `2 ^ 1 * 1 * (1 - 2) + 2 ^ 0 * 2 * (0 - 2)`. -/
+
+private theorem padicValInt_two_neg_four : padicValInt 2 (-4) = 2 := by
+  rw [padicValInt, Int.natAbs_neg, show Int.natAbs 4 = 2 ^ 2 from rfl, Nat.multiplicity_prime_pow]
+
+private theorem padicValInt_two_two : padicValInt 2 2 = 1 :=
+  padicValInt.self (by norm_num)
+
+private theorem padicValInt_two_neg_two : padicValInt 2 (-2) = 1 := by
+  rw [padicValInt, Int.natAbs_neg]
+  exact padicValInt_two_two
+
+private theorem padicValInt_two_odd {z : ℤ} (hz : ¬(2 : ℤ) ∣ z) : padicValInt 2 z = 0 :=
+  padicValInt.eq_zero_of_not_dvd (p := 2) (by exact_mod_cast hz)
+
+/-- The basis value, computed directly from the product. -/
+example : (hermiteBasis ((Ico (-(2 : ℤ) ^ 2) (2 ^ 2)).erase 0) (fun q : ℤ => (q : ℚ))
+    (fun q => 2 - padicValInt 2 q) 1).eval 0 = 27 / 64 := by
+  rw [eval_hermiteBasis, show ((Ico (-(2 : ℤ) ^ 2) (2 ^ 2)).erase 0).erase 1 =
+    {-4, -3, -2, -1, 2, 3} by decide]
+  rw [prod_insert (by decide), prod_insert (by decide), prod_insert (by decide),
+    prod_insert (by decide), prod_insert (by decide), prod_singleton, padicValInt_two_neg_four,
+    padicValInt_two_neg_two, padicValInt_two_two, padicValInt_two_odd (z := -3) (by decide),
+    padicValInt_two_odd (z := -1) (by decide), padicValInt_two_odd (z := 3) (by decide)]
+  norm_num [Ring.inverse_eq_inv]
+
+example : padicValRat 2 (27 / 64) = -6 := by
+  rw [padicValRat.div (by norm_num) (by norm_num), show (27 : ℚ) = ((27 : ℕ) : ℚ) by norm_num,
+    show (64 : ℚ) = ((2 ^ 6 : ℕ) : ℚ) by norm_num, padicValRat.of_nat, padicValRat.of_nat,
+    multiplicity_eq_zero_of_not_dvd (by decide), Nat.multiplicity_prime_pow]
+  norm_num
+
+/-- The closed form of (D.10) gives the same valuation. -/
+example : padicValRat 2 ((hermiteBasis ((Ico (-(2 : ℤ) ^ 2) (2 ^ 2)).erase 0)
+    (fun q : ℤ => (q : ℚ)) (fun q => 2 - padicValInt 2 q) 1).eval 0) = -6 := by
+  rw [padicValRat_eval_zero_hermiteBasis_dyadic (fun j => 2 - j) (by decide) one_ne_zero,
+    padicValInt.one]
+  decide
+
+/-- The bound (D.10) for the taper `h = 1`, `u = 2`: `-6 * 1 * 2 ^ 2 ≤ v₂ (E_1(0)) = -6`. -/
+example : -(6 * (1 : ℤ) * 2 ^ 2) ≤
+    padicValRat 2 ((hermiteBasis ((Ico (-(2 : ℤ) ^ 2) (2 ^ 2)).erase 0)
+      (fun q : ℤ => (q : ℚ)) (fun q => 1 * (2 - padicValInt 2 q)) 1).eval 0) := by
+  have := neg_le_padicValRat_eval_zero_hermiteBasis_taper (a := 2) 2 1 (by decide) one_ne_zero
+  rwa [padicValInt.one] at this
+
+end CslibFrontierTests.TaperedHermite

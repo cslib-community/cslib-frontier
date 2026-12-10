@@ -1,36 +1,26 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test suite)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.HashChainAuth
-public import Mathlib.Data.ZMod.Basic
-public import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Protocols.HashChainAuth
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Computational.HashChainAuth
 
 /-!
-# Tests for Lamport Hash-Chain (S/KEY) and TESLA Broadcast Authentication
+# Hash-Chain Authentication and Forgery-Game Tests
 
-Concrete `decide` checks and boundary witnesses for `Cslib.Crypto.Protocols.HashChainAuth`:
-
-1. **S/KEY execution & chain-limit boundary (`hStep11`):**
-   `initState`, `authenticateSeq` walking `5` tokens to `⟨0, 5, 5⟩`, `verifySkip`,
-   `authenticateSeq_step_le_limit`, and rejection of valid preimages once `step` reaches `limit`.
-2. **Anti-replay vs injective and non-injective cycle counterexamples (`hStep11`, `hCycle7`):**
-   `ChainAcyclic hStep11 0 9` blocks replay via `not_verifySkip_replay`; conversely, bijective
-   `hStep11` (`10`-cycle) permits skip replay at `skip = 10` (`n = 15`), while non-injective
-   `hCycle7` (`0 → 1 → 2 → 3 → 1`) stays acyclic up to `n = 3` yet allows anchor and spent-token
-   replay.
-3. **Seed-sampled `ProbComp` reduction to `inversionExperiment` (`ZMod 11`):**
-   concrete coin-flipping seed sampler and adversary witnessing
-   `probComp_verifySkip_le_inversionExperiment` at exact success probability `(2 : ℝ≥0∞)⁻¹`.
-4. **TESLA concrete checks, non-MAC collision branch (`hCycle7`), and late-packet boundary:**
-   honest authentication, second-preimage collision without MAC forgery (`hCycle7`), injective-chain
-   key binding (`hStep11`), and late-packet rejection contrasted with post-disclosure bypass.
+Consolidated concrete hash-chain authentication and forgery-game boundary tests.
 -/
+
+set_option linter.privateModule false
+
+section
 
 namespace CslibFrontierTests.Crypto.Protocols.HashChainAuth
 
@@ -38,36 +28,35 @@ open Cslib
 open Cslib.Crypto.Protocols.HashChainAuth
 open scoped ENNReal
 
-public section
 
 /-- Bijective `10`-cycle transition `x ↦ 2 * x + 1` on `ZMod 11` (`0 → 1 → 3 → 7 → 4 → 9 → 8 → 6
 → 2 → 5 → 0`). -/
-@[expose] def hStep11 (x : ZMod 11) : ZMod 11 :=
+def hStep11 (x : ZMod 11) : ZMod 11 :=
   2 * x + 1
 
 /-- Non-injective transition on `ZMod 7` with prefix `0 → 1 → 2 → 3` and cycle `3 → 1`. -/
-@[expose] def hCycle7 (x : ZMod 7) : ZMod 7 :=
+def hCycle7 (x : ZMod 7) : ZMod 7 :=
   if x = 3 then 1 else x + 1
 
 /-- Concrete MAC over `ZMod 11`. -/
-@[expose] def mac11 (k m : ZMod 11) : ZMod 11 :=
+def mac11 (k m : ZMod 11) : ZMod 11 :=
   k * m + 3
 
 /-- Concrete MAC over `ZMod 7`. -/
-@[expose] def mac7 (k m : ZMod 7) : ZMod 7 :=
+def mac7 (k m : ZMod 7) : ZMod 7 :=
   2 * k + m
 
 /-- TESLA key-disclosure schedule `i ↦ 10 * i`. -/
-@[expose] def discloseSch (i : ℕ) : ℕ :=
+def discloseSch (i : ℕ) : ℕ :=
   10 * i
 
 /-- Uniform 2-seed sampler over `ZMod 11` (`0` or `6`). -/
-@[expose] noncomputable def seedSample11 : ProbComp (ZMod 11) :=
+noncomputable def seedSample11 : ProbComp (ZMod 11) :=
   (fun b : Fin 2 => if b.val = 0 then (0 : ZMod 11) else 6) <$> ProbComp.unifFin 1
 
 /-- Concrete skip adversary accepting when `st.current = otp hStep11 0 5 0` and returning `(0, 0)`
 otherwise. -/
-@[expose] def skipAdv11 (st : VerifierState (ZMod 11)) : ProbComp (ℕ × ZMod 11) :=
+def skipAdv11 (st : VerifierState (ZMod 11)) : ProbComp (ℕ × ZMod 11) :=
   pure (if st.current = otp hStep11 0 5 0 then (3, otp hStep11 0 5 3) else (0, 0))
 
 /-- Concrete S/KEY sequential execution (`authenticateSeq`), step invariant, and chain-exhaustion
@@ -200,6 +189,106 @@ theorem tesla_concrete_boundaries :
     ⟨by decide, by decide, by decide, by decide, hcol⟩,
     by decide, by decide⟩
 
-end
 
 end CslibFrontierTests.Crypto.Protocols.HashChainAuth
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.HashChainAuthSecurity
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.HashChainAuth Cslib.Probability
+open Turing.MultiTapeTM
+open scoped NNReal
+
+/- ### Zero-depth, replay, collapse, and concrete reduction checks -/
+
+private def fixedStepForger (step : ℕ) : HashChainForger :=
+  fun _ _ => return (step, [])
+
+private def replayQueryForger (step : ℕ) : HashChainForger := fun _ _ => do
+  let v ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), encUnary step)
+  return (step, v)
+
+private def stepAheadForger (qStep claimStep : ℕ) : HashChainForger := fun _ _ => do
+  let v ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), encUnary qStep)
+  return (claimStep, v)
+
+private def falseForger (step : ℕ) : HashChainForger :=
+  fun _ _ => return (step, [false])
+
+/-- At depth `0`, even a valid-looking output cannot pass `verifySkip` (`0 < skip ≤ 0`). -/
+example :
+    Game.succProbability (ProbComp.eval
+      (hashChainAuthGame id (fun _ => 0) (fixedStepForger 1) 1)) = 0 := by
+  simp [hashChainAuthGame, fixedStepForger, initState, ProbOracleComp.runLogWith,
+    ProbOracleComp.runState_pure, StateT.run_pure, verifySkip, Game.succProbability]
+
+/-- Querying step `2` and replaying the revealed token for step `2` fails freshness (`= 0`). -/
+example :
+    Game.succProbability (ProbComp.eval
+      (hashChainAuthGame id (fun _ => 3) (replayQueryForger 2) 1)) = 0 := by
+  simp [hashChainAuthGame, replayQueryForger, initState, hashChainOracle, hashChainFresh,
+    hashChainRequestStep, ProbOracleComp.runLogWith, ProbOracleComp.runState_query,
+    ProbOracleComp.logOracle_run, verifySkip, otp, Game.succProbability, Decoder.unary]
+
+/-- Querying step `1` on `id` and claiming unrevealed step `2` succeeds with probability `1`. -/
+example :
+    Game.succProbability (ProbComp.eval
+      (hashChainAuthGame id (fun _ => 3) (stepAheadForger 1 2) 1)) = 1 := by
+  simp [hashChainAuthGame, stepAheadForger, initState, hashChainOracle, hashChainFresh,
+    hashChainRequestStep, ProbOracleComp.runLogWith, ProbOracleComp.runState_query,
+    ProbOracleComp.logOracle_run, verifySkip, otp, Game.succProbability, Decoder.unary]
+
+/-- On a collapsing non-permutation `f w = [false]`, returning `[false]` wins at depth `3` with
+probability `1` without any oracle queries. -/
+example :
+    Game.succProbability (ProbComp.eval
+      (hashChainAuthGame (fun _ : List Bool => [false]) (fun _ => 3) (falseForger 2) 1)) = 1 := by
+  simp [hashChainAuthGame, falseForger, initState, hashChainFresh,
+    ProbOracleComp.runLogWith, ProbOracleComp.runState_pure, StateT.run_pure,
+    verifySkip, otp, Game.succProbability]
+
+/-- In `hashChainStateGame`, returning the exact `st.current` token for `f = id` at `s = 1`,
+`d = 3`, `skip = 2` passes `verifySkip` (`1 + 2 ≤ 3`) with probability `1`. -/
+example :
+    Game.succProbability (ProbComp.eval
+      (hashChainStateGame id (fun _ => 3) (fun _ => 1) (fun _ st => return (2, st.current)) 1)) =
+      1 := by
+  simp [hashChainStateGame, verifySkip, otp, Game.succProbability]
+
+/-- On `f = id` at `n = 1` and `d = 2`, the dyadic reduction hits `g ∈ {0, 1}` out of
+`dyadicSize 2 = 4` slots and recovers `x` on `anchor = c`, giving inversion probability `1 / 2`. -/
+example :
+    Game.succProbability (ProbComp.eval
+      (inversionGame id (hashChainInverter id (fun _ => 2) (fun _ anchor => return (2, anchor)))
+        1)) = 1 / 2 := by
+  have hdy : dyadicSize 2 = 4 := by decide
+  have hsum (g : Fin (dyadicSize 2) → ENNReal) :
+      (∑ a : Fin (dyadicSize 2), g a) = ∑ i : Fin 4, g (Fin.cast hdy.symm i) :=
+    Fintype.sum_equiv (finCongr hdy) g (fun i => g (Fin.cast hdy.symm i)) fun _ => rfl
+  simp only [inversionGame, inversionExperiment, hashChainInverter, ProbComp.eval_bind,
+    ProbComp.eval_sampleDyadicIndex, BitString.eval_sampleList, BitString.uniformList_succ,
+    BitString.uniformList_zero, PMF.bind_map, PMF.bind_bind, PMF.pure_bind,
+    ProbComp.eval_pure, Game.succProbability, PMF.bind_apply, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, tsum_fintype, Fintype.sum_bool, Function.comp_apply,
+    ProbOracleComp.runState_pure, StateT.run_pure]
+  rw [hsum, hsum]
+  suffices hsum_val :
+      (2⁻¹ * (4⁻¹ + 4⁻¹) + 2⁻¹ * (4⁻¹ + 4⁻¹) : ENNReal).toNNReal = 1 / 2 by
+    simpa [Fin.sum_univ_four, Fintype.card_fin, hdy] using hsum_val
+  have h2 : (2 : ENNReal) = ((2 : ℝ≥0) : ENNReal) := rfl
+  have h4 : (4 : ENNReal) = ((4 : ℝ≥0) : ENNReal) := rfl
+  have hval : (2⁻¹ * (4⁻¹ + 4⁻¹) + 2⁻¹ * (4⁻¹ + 4⁻¹) : ENNReal) = ((1 / 2 : ℝ≥0) : ENNReal) := by
+    rw [h2, h4]
+    simp only [← ENNReal.coe_inv (by norm_num : (4 : ℝ≥0) ≠ 0),
+      ← ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0),
+      ← ENNReal.coe_add, ← ENNReal.coe_mul]
+    congr 1
+    norm_num
+  rw [hval, ENNReal.toNNReal_coe]
+
+end CslibFrontierTests.Crypto.HashChainAuthSecurity
+
+end

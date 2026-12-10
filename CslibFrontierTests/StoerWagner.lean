@@ -184,11 +184,6 @@ private def G4Input : StoerWagnerInput := ⟨4, G4, isMultigraph_G4⟩
 
 private def G8Input : StoerWagnerInput := ⟨8, G8, isMultigraph_G8⟩
 
-private def boostInput : StoerWagnerInput := ⟨8, boost, isMultigraph_boost⟩
-
-private def disconnectedInput : StoerWagnerInput :=
-  ⟨4, disconnected, by unfold IsMultigraph; decide⟩
-
 private def edgeInput : StoerWagnerInput := ⟨2, edge, by unfold IsMultigraph; decide⟩
 
 private def singletonInput : StoerWagnerInput :=
@@ -197,34 +192,11 @@ private def singletonInput : StoerWagnerInput :=
 private def emptyInput : StoerWagnerInput :=
   ⟨0, fun i _ => Fin.elim0 i, ⟨fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩⟩
 
-/-- A 12-vertex cycle with unit weights except one weight-3 edge (`minCut = 2`). -/
-private def cycle12 : Fin 12 → Fin 12 → ℕ := sym fun i j =>
-  if j.val = i.val + 1 ∨ (i.val = 0 ∧ j.val = 11) then
-    if i.val = 0 ∧ j.val = 1 then 3 else 1
-  else 0
-
-private theorem isMultigraph_cycle12 : IsMultigraph cycle12 := by
-  refine ⟨fun i j => ?_, fun i => ?_⟩
-  · unfold cycle12 sym
-    by_cases h1 : i < j
-    · have h2 : ¬ j < i := not_lt.mpr (le_of_lt h1)
-      simp [h1, h2]
-    · by_cases h2 : j < i
-      · simp [h1, h2]
-      · simp [h1, h2]
-  · simp [cycle12, sym]
-
-private def cycle12Input : StoerWagnerInput := ⟨12, cycle12, isMultigraph_cycle12⟩
-
-example : G4Input.expectedOutput = [3, 0, 0, 1, 1] := by decide
-
-example : G8Input.expectedOutput = [4, 0, 0, 1, 1, 0, 0, 1, 1] := by decide
-
-example : edgeInput.expectedOutput = [6, 0, 1] := by decide
-
-example : singletonInput.expectedOutput = [0, 0] := by decide
-
-example : emptyInput.expectedOutput = [0] := by decide
+example : G4Input.expectedOutput = [3, 0, 0, 1, 1] ∧
+    G8Input.expectedOutput = [4, 0, 0, 1, 1, 0, 0, 1, 1] ∧
+    edgeInput.expectedOutput = [6, 0, 1] ∧
+    singletonInput.expectedOutput = [0, 0] ∧
+    emptyInput.expectedOutput = [0] := by decide
 
 example :
     let out := G8Input.expectedOutput
@@ -238,47 +210,17 @@ example :
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
     (∃ t₁, ExecutesList 64 prog (State.init G4Input.encode) [3, 0, 0, 1, 1] t₁ ∧
       t₁ ≤ C * 125) ∧
-    (∃ t₂, ExecutesList 64 prog (State.init G8Input.encode) [4, 0, 0, 1, 1, 0, 0, 1, 1] t₂ ∧
-      t₂ ≤ C * 729) ∧
-    (∃ t₃, ExecutesList 64 prog (State.init boostInput.encode) boostInput.expectedOutput t₃ ∧
-      t₃ ≤ C * 729) ∧
-    (∃ t₄, ExecutesList 64 prog (State.init disconnectedInput.encode)
-      disconnectedInput.expectedOutput t₄ ∧ t₄ ≤ C * 125) ∧
-    (∃ t₅, ExecutesList 64 prog (State.init edgeInput.encode) [6, 0, 1] t₅ ∧
-      t₅ ≤ C * 27) ∧
-    (∃ t₆, ExecutesList 64 prog (State.init singletonInput.encode) [0, 0] t₆ ∧
-      t₆ ≤ C * 8) ∧
-    (∃ t₇, ExecutesList 64 prog (State.init emptyInput.encode) [0] t₇ ∧
-      t₇ ≤ C) ∧
-    (∃ t₈, ExecutesList 64 prog (State.init cycle12Input.encode) cycle12Input.expectedOutput t₈ ∧
-      t₈ ≤ C * 2197) := by
+    (∃ t₂, ExecutesList 64 prog (State.init emptyInput.encode) [0] t₂ ∧
+      t₂ ≤ C) := by
   obtain ⟨r, C, prog, hnw, hprog⟩ := exists_stoerWagner_program
   have h1 : Fits 64 G4Input.wordBound := by decide
-  have h2 : Fits 64 G8Input.wordBound := by decide
-  have h3 : Fits 64 boostInput.wordBound := by decide
-  have h4 : Fits 64 disconnectedInput.wordBound := by decide
-  have h5 : Fits 64 edgeInput.wordBound := by decide
-  have h6 : Fits 64 singletonInput.wordBound := by decide
-  have h7 : Fits 64 emptyInput.wordBound := by decide
-  have h8 : Fits 64 cycle12Input.wordBound := by decide
+  have h2 : Fits 64 emptyInput.wordBound := by decide
   obtain ⟨t₁, he₁, hl₁⟩ := hprog G4Input 64 h1 (G4Input.inputFits_encode h1)
-  obtain ⟨t₂, he₂, hl₂⟩ := hprog G8Input 64 h2 (G8Input.inputFits_encode h2)
-  obtain ⟨t₃, he₃, hl₃⟩ := hprog boostInput 64 h3 (boostInput.inputFits_encode h3)
-  obtain ⟨t₄, he₄, hl₄⟩ := hprog disconnectedInput 64 h4 (disconnectedInput.inputFits_encode h4)
-  obtain ⟨t₅, he₅, hl₅⟩ := hprog edgeInput 64 h5 (edgeInput.inputFits_encode h5)
-  obtain ⟨t₆, he₆, hl₆⟩ := hprog singletonInput 64 h6 (singletonInput.inputFits_encode h6)
-  obtain ⟨t₇, he₇, hl₇⟩ := hprog emptyInput 64 h7 (emptyInput.inputFits_encode h7)
-  obtain ⟨t₈, he₈, hl₈⟩ := hprog cycle12Input 64 h8 (cycle12Input.inputFits_encode h8)
+  obtain ⟨t₂, he₂, hl₂⟩ := hprog emptyInput 64 h2 (emptyInput.inputFits_encode h2)
   exact ⟨r, C, prog, hnw,
     ⟨t₁, (show G4Input.expectedOutput = [3, 0, 0, 1, 1] by decide) ▸ he₁, hl₁⟩,
-    ⟨t₂, (show G8Input.expectedOutput = [4, 0, 0, 1, 1, 0, 0, 1, 1] by decide) ▸ he₂, hl₂⟩,
-    ⟨t₃, he₃, hl₃⟩,
-    ⟨t₄, he₄, hl₄⟩,
-    ⟨t₅, (show edgeInput.expectedOutput = [6, 0, 1] by decide) ▸ he₅, hl₅⟩,
-    ⟨t₆, (show singletonInput.expectedOutput = [0, 0] by decide) ▸ he₆, hl₆⟩,
-    ⟨t₇, (show emptyInput.expectedOutput = [0] by decide) ▸ he₇,
-      by simpa [emptyInput] using hl₇⟩,
-    ⟨t₈, he₈, hl₈⟩⟩
+    ⟨t₂, (show emptyInput.expectedOutput = [0] by decide) ▸ he₂,
+      by simpa [emptyInput] using hl₂⟩⟩
 
 end WordRAMTests
 

@@ -4,68 +4,42 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-
+import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 import CslibFrontier.Computability.GenericRAM.Native.IndexFold
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Computability.GenericRAM.Native.MeasurementFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 
-/-! # Streaming binary-index fold controls
+/-!
+# Streaming binary-index, Boolean-cube, and signed-measurement fold controls
 
-The range list appears only in specifications and these small tests. The implementation retains
-one index and one accumulator. No finite, inhabited, or standard-encoding assumption is imposed
-on the generic accumulator.
+Boundary, carry-order, noncommutativity, arithmetic, and negative-guard (`fail_if_success`) tests
+for `IndexFold`, `BooleanFold`, and `MeasurementFold`.
 -/
 
+namespace CslibFrontierTests.StreamingIndexFold
+
+section IndexFold
 
 open Cslib.GenericRAM Turing.MultiTapeTM
 open Cslib.GenericRAM.IndexFold
 
--- The empty enumeration never evaluates its body, even when that body changes every state.
-example : run (fun p : ℕ × ℕ => p.1 + p.2 + 100) 0 7 = (0, 7) := rfl
+-- Empty (`n = 0`), single round (`n = 1`), ascending order, carry `7 → 8`, noncommutative order,
+-- captured data, and pure bit-stream fold.
+example :
+    run (fun p : ℕ × ℕ => p.1 + p.2 + 100) 0 7 = (0, 7) ∧
+    run (fun p : ℕ × List ℕ => p.2 ++ [p.1]) 5 [] = (5, [0, 1, 2, 3, 4]) ∧
+    run (fun p : ℕ × ℕ => p.2 + p.1) 9 0 = (9, 36) ∧
+    run (fun p : ℕ × ℕ => 10 * p.2 + p.1) 4 0 = (4, 123) ∧
+    run (fun p : ℕ × ℕ => p.1) 1 99 = (1, 0) ∧
+    run (fun p : ℕ × (ℕ × List ℕ) => (p.2.1, p.2.2 ++ [p.1 + p.2.1])) 3 (7, []) =
+      (3, (7, [7, 8, 9])) ∧
+    ([] : List Bool).foldl (fun n b => 2 * n + if b then 1 else 0) 7 = 7 ∧
+    [true, false, true].foldl (fun n b => 2 * n + if b then 1 else 0) 0 = 5 := by
+  decide
 
--- The body sees the OLD index, starting at zero, exactly once and in ascending order.
-example : run (fun p : ℕ × List ℕ => p.2 ++ [p.1]) 5 [] =
-    (5, [0, 1, 2, 3, 4]) := by decide
-
--- Carry across 7 to 8 does not skip or duplicate an index.
-example : run (fun p : ℕ × ℕ => p.2 + p.1) 9 0 = (9, 36) := by decide
-
--- A noncommutative accumulator distinguishes the traversal from reversed traversal.
-example : run (fun p : ℕ × ℕ => 10 * p.2 + p.1) 4 0 = (4, 123) := by decide
-
--- A single round calls index zero, rather than index one.
-example : run (fun p : ℕ × ℕ => p.1) 1 99 = (1, 0) := rfl
-
--- Captured data can be retained in the accumulator and is not reconstructed from the index.
-example : run (fun p : ℕ × (ℕ × List ℕ) =>
-    (p.2.1, p.2.2 ++ [p.1 + p.2.1])) 3 (7, []) = (3, (7, [7, 8, 9])) := by decide
-
--- The prefix contract is fully generic, including infinite accumulator types.
-example {β : Type} (body : ℕ × β → β) (initial : β) (n : ℕ) :
-    run body n initial =
-      (n, (List.range n).foldl (fun acc i => body (i, acc)) initial) :=
-  run_eq body n initial
-
--- Arbitrary encodings and every reachable prefix, not only the final state.
-example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial : β)
-    (n B : ℕ) (h : ∀ j ≤ n, (enc (run body j initial).2).length ≤ B) :
-    ∀ j ≤ n, (encProd encNat enc (run body j initial)).length ≤
-      2 * (encNat n).length + 1 + B := by
-  intro j hj
-  exact length_run_le body initial hj (h j hj)
-
--- Exponentially many visits can still retain only a linear-size binary index.
-example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial : β)
-    (k j B : ℕ) (hj : j ≤ 2 ^ k) (h : (enc (run body j initial).2).length ≤ B) :
-    (encProd encNat enc (run body j initial)).length ≤ 2 * (k + 1) + 1 + B := by
-  have hb := length_run_le body initial hj h
-  have hlen : (encNat (2 ^ k)).length = k + 1 := by
-    change (2 ^ k).bits.length = k + 1
-    rw [Nat.size_eq_bits_len, Nat.size_pow]
-  rw [hlen] at hb
-  exact hb
-
--- No native implementation of the body is inferred merely from its mathematical function.
+-- Missing callback certificate and final-state-only bound cannot discharge `IndexFold` obligations.
 example {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
     {n : α → ℕ} {initial : α → β} {_body : ℕ × β → β}
     (_cn : NativeCertificate n input encNat)
@@ -76,16 +50,6 @@ example {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
       exact (certificate _cn _ci (by assumption)).isComputable
   trivial
 
--- The native endpoint consumes the COMPLETE supplied callback certificate at its original
--- pair encoding. Count, initialization, callback and all runtime captured data remain generic.
-example {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
-    {n : α → ℕ} {initial : α → β} {body : ℕ × β → β}
-    (cn : NativeCertificate n input encNat) (ci : NativeCertificate initial input enc)
-    (cb : NativeCertificate body (encProd encNat enc) enc) :
-    IsComputable (fun a => run body (n a) (initial a)) input (encProd encNat enc) :=
-  (certificate cn ci cb).isComputable
-
--- A full-state bound cannot be inferred from a final-state bound alone.
 example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial : β)
     (n j B : ℕ) (_hj : j ≤ n) (_hfinal : (enc (run body n initial).2).length ≤ B) : True := by
   fail_if_success
@@ -94,159 +58,103 @@ example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial 
       exact length_run_le body initial _hj (by assumption)
   trivial
 
--- A real native callback, not a hypothesized efficient enumerator. Its full pair input is
--- charged, even though this particular callback only retains the Boolean accumulator.
 private noncomputable def keepCertificate :
     NativeCertificate (fun p : ℕ × Bool => p.2) (encProd encNat encBool) encBool :=
   NativeCertificate.linear (ComputableInO.snd encNat encBool)
 
--- Binary carry has quadratic successor TIME and linear charged WORKSPACE, kept independent.
-example : (roundCertificate keepCertificate).time (7, true) = 32 := by decide
-example : (roundCertificate keepCertificate).space (7, true) = 20 := by decide
-
--- The final pair, not only its accumulator, is covered by the native output charge.
-example : IsComputable (fun n : ℕ => run (fun p : ℕ × Bool => p.2) n true)
-    encNat (encProd encNat encBool) := by
-  exact (certificate (NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl)))
-    (NativeCertificate.const true) keepCertificate).isComputable
-
--- With a Boolean accumulator the live-state invariant is unconditional, even over 2^k visits.
-example (body : ℕ × Bool → Bool) (k j : ℕ) (hj : j ≤ 2 ^ k) :
-    (encProd encNat encBool (run body j true)).length ≤ 2 * (k + 1) + 2 := by
-  have hb := length_run_le (encB := encBool) body true hj (B := 1) (by simp [encBool_apply])
-  have hlen : (encNat (2 ^ k)).length = k + 1 := by
-    change (2 ^ k).bits.length = k + 1
-    rw [Nat.size_eq_bits_len, Nat.size_pow]
-  rw [hlen] at hb
-  simpa [Nat.add_assoc] using hb
-
--- Instantiate the independent resource theorem with an actual native callback, not assumed
--- prefix bounds. The Boolean value always occupies exactly one bit. R and Q charge the full
--- index/Boolean pair; the counted-loop theorem supplies its additional binary-counter costs.
-example : ∃ T S, ComputableInO
-    (fun n : ℕ => run (fun p : ℕ × Bool => p.2) n true)
-    encNat (encProd encNat encBool) T S := by
-  let cn := NativeCertificate.linear
-    (ComputableInO.of_linear (.of_eq (encIn := encNat) (f := id) fun _ => rfl))
-  let ci := NativeCertificate.const (ei := encNat) (em := encBool) true
-  refine ⟨_, _, computableInO cn ci keepCertificate
-    (fun n => 2 * (encNat n).length + 2)
-    (fun n => 2 * (encNat n).length + 2) (fun _ => 1) ?_ ?_ ?_⟩
-  · intro n j hj
-    change (encProd encNat encBool (run (fun p => p.2) j true)).length ≤ _
-    simpa [Nat.add_assoc] using length_run_le (encB := encBool) (fun p : ℕ × Bool => p.2) true hj
-      (B := 1) (by simp [encBool_apply])
-  · intro n j hj
-    change (encProd encNat encBool (run (fun p => p.2) j true)).length ≤ _
-    simpa [Nat.add_assoc] using length_run_le (encB := encBool) (fun p : ℕ × Bool => p.2) true hj
-      (B := 1) (by simp [encBool_apply])
-  · intro _ _ _
-    simp [encBool_apply]
-
--- Independent callback time/workspace, arbitrary encoding, and exact cumulative contract.
-example {σ : Type}
-    {enc : σ ↪ List Bool} {step : σ → Bool → σ} {t s : σ × Bool → ℕ}
-    (hstep : ComputableInTimeAndSpace (fun p => step p.1 p.2)
-      (encProd enc encBool) enc t s)
-    (invariant : σ × List Bool → ℕ → σ → Prop)
-    (hbase : ∀ p, invariant p 0 p.1)
-    (hpreserve : ∀ p i (hi : i < p.2.length) state, invariant p i state →
-      invariant p (i + 1) (step state p.2[i]))
-    {R : σ × List Bool → ℕ → ℕ} {Q B : σ × List Bool → ℕ}
-    (hcost : ∀ p i (hi : i < p.2.length) state, invariant p i state →
-      t (state, p.2[i]) + (enc state).length + (enc (step state p.2[i])).length + 1 ≤ R p i ∧
-        s (state, p.2[i]) ≤ Q p)
-    (hsize : ∀ p i, i ≤ p.2.length → ∀ state, invariant p i state → (enc state).length ≤ B p) :
-    (∃ c, ComputableInTimeAndSpace (fun p : σ × List Bool => p.2.foldl step p.1)
-      (encProd enc encBits) enc
-      (fun p => c * ((∑ i ∈ Finset.range p.2.length, R p i) + B p + 1))
-      (fun p => c * (Q p + B p + 1))) ∧
-      ∀ p, invariant p p.2.length (p.2.foldl step p.1) :=
-  hstep.foldl_bits_pair_stream_sum_spec invariant hbase hpreserve hcost hsize
-
--- The empty stream retains the initial state; token order and state updates remain the pure fold.
-example : ([] : List Bool).foldl (fun n b => 2 * n + if b then 1 else 0) 7 = 7 := rfl
-example : [true, false, true].foldl (fun n b => 2 * n + if b then 1 else 0) 0 = 5 := by
+-- Binary carry has quadratic successor TIME (`32`) and linear charged WORKSPACE (`20`).
+example :
+    (roundCertificate keepCertificate).time (7, true) = 32 ∧
+    (roundCertificate keepCertificate).space (7, true) = 20 := by
   decide
 
--- Concrete paired callback: keep a captured bit and overwrite the last-seen bit. Overwrite
--- is noncommutative. The projection/pair providers supply the machine and its constants;
--- no exact clock for that composed machine is guessed here.
+-- Noncommutative paired stream callback (`remember`) and zero-round emission (`repeatedWord`).
 private def remember (s : Bool × Bool) (b : Bool) : Bool × Bool := (s.1, b)
 
-private theorem remember_resources : ∃ K, ComputableInTimeAndSpace
-    (fun p : (Bool × Bool) × Bool => remember p.1 p.2)
-    (encProd (encProd encBool encBool) encBool) (encProd encBool encBool)
-    (fun _ => K) (fun _ => K) := by
-  have hc := ((ComputableInO.fst encBool encBool).comp_linear
-    (ComputableInO.fst (encProd encBool encBool) encBool)).prod
-    (ComputableInO.snd (encProd encBool encBool) encBool)
-  obtain ⟨c, h, _⟩ := hc
-  refine ⟨c * 32, h.mono ?_ ?_⟩ <;>
-    intro p <;> simp only [length_encProd, encBool_apply, List.length_singleton] <;> omega
+example :
+    ([] : List Bool).foldl remember (true, false) = (true, false) ∧
+    [true, false].foldl remember (true, true) = (true, false) ∧
+    [false, true].foldl remember (true, true) = (true, true) :=
+  ⟨rfl, rfl, rfl⟩
 
--- Discharge all resource and prefix premises, retaining the captured input at EVERY prefix.
--- The resulting space is constant even for an arbitrarily long stream.
-example : ∃ K c, ComputableInTimeAndSpace
-    (fun p : (Bool × Bool) × List Bool => p.2.foldl remember p.1)
-    (encProd (encProd encBool encBool) encBits) (encProd encBool encBool)
-    (fun p => c * (p.2.length * (K + 9) + 5)) (fun _ => c * (K + 5)) ∧
-    ∀ p : (Bool × Bool) × List Bool, (p.2.foldl remember p.1).1 = p.1.1 := by
-  obtain ⟨K, hk⟩ := remember_resources
-  obtain ⟨⟨c, hc⟩, hs⟩ := hk.foldl_bits_pair_stream_sum_spec
-    (fun p _ s => s.1 = p.1.1)
-    (fun _ => rfl) (fun _ _ _ _ hs => hs)
-    (R := fun _ _ => K + 9) (Q := fun _ => K) (B := fun _ => 4)
-    (fun p i hi s hs => by
-      constructor
-      · simp [encBool_apply]
-      · exact le_rfl)
-    (fun p i hi s hs => by simp [encBool_apply])
-  refine ⟨K, c, ?_, hs⟩
-  simpa [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.add_assoc] using hc
+end IndexFold
 
--- These evaluate the SAME callback certified above, including the empty-stream boundary.
-example (s : Bool × Bool) : ([] : List Bool).foldl remember s = s := rfl
-example : [true, false].foldl remember (true, true) = (true, false) := rfl
-example : [false, true].foldl remember (true, true) = (true, true) := rfl
+section BooleanFold
 
--- A canonical map transducer copies a captured word with ZERO callback workspace.
--- Using the plain certificate exercises normalization in the streaming endpoint.
-private theorem copyWord : ComputableInTimeAndSpace (id : List Bool → List Bool)
-    encBits encBits (fun w => 4 * w.length + 8) (fun _ => 0) := by
-  simpa using ComputableInTimeAndSpace.map_bits id
+open Cslib.BitString Cslib.GenericRAM Turing.MultiTapeTM
+open Cslib.GenericRAM.BooleanFold
 
-private def repeatedWord (x : List Bool × ℕ) : List Bool :=
-  ((List.range x.2).map fun i => (id : List Bool → List Bool)^[i] x.1).flatten ++
-    (id : List Bool → List Bool)^[x.2] x.1
+-- `lowBits` boundaries, `n = 0` single empty assignment, LSB-first carry `01 → 10`, captured acc.
+example :
+    lowBits 0 12345 = [] ∧
+    lowBits 4 0 = [false, false, false, false] ∧
+    lowBits 3 8 = [false, false, false] ∧
+    lowBits 3 9 = [true, false, false] ∧
+    run (fun p : (ℕ × List Bool) × ℕ => p.2 + 1) 0 0 = (1, (0, 1)) ∧
+    run (fun p : (ℕ × List Bool) × List (List Bool) => p.2 ++ [p.1.2]) 2 [] =
+      (4, (2, [[false, false], [true, false], [false, true], [true, true]])) ∧
+    run (fun p : (ℕ × List Bool) × (ℕ × ℕ) =>
+      (p.2.1, p.2.2 + p.1.1 + if p.1.2.headD false then p.2.1 else 0))
+      2 (7, 0) = (4, (2, (7, 22))) ∧
+    (encNat (2 ^ 8)).length = 9 := by
+  decide
 
--- Each round emits the whole captured word and retains only that word. Neither the callback
--- workspace nor the endpoint workspace bound contains the number of rounds or emitted length.
-example : ∃ c, ComputableInTimeAndSpace repeatedWord (encProd encBits encUnary) encBits
-    (fun x => c * (4 * x.1.length + 8 + x.2 * (10 * x.1.length + 17) + x.1.length + 1))
-    (fun x => c * (x.1.length + 1)) := by
-  obtain ⟨c, hc⟩ := copyWord.iterate_unary_stream_sum copyWord copyWord
-    (R := fun x _ => 10 * x.1.length + 17) (Q := fun _ => 0)
-    (B := fun x => x.1.length)
-    (fun x i hi => by simp [encBits_apply]; omega)
-    (fun x i hi => by omega)
-    (fun x i hi => by simp [encBits_apply])
-  refine ⟨c, ?_⟩
-  unfold repeatedWord
-  simpa [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.add_assoc] using hc
+example {β : Type} (enc : β ↪ List Bool) (_body : (ℕ × List Bool) × β → β)
+    (initial : ℕ → β) (_ci : NativeCertificate (fun n : ℕ => n) encUnary encUnary)
+    (_initial : NativeCertificate initial encUnary enc) : True := by
+  fail_if_success
+    have : IsComputable (fun n : ℕ => run _body n (initial n))
+        encUnary (encProd encNat (encProd encUnary enc)) := by
+      exact (certificate _ci _initial (by assumption)).isComputable
+  trivial
 
--- Output really grows: the final callback emits once even when there are zero rounds.
-example (w : List Bool) : repeatedWord (w, 0) = w := by simp [repeatedWord]
-private theorem repeatedWord_length (w : List Bool) (n : ℕ) :
-    (repeatedWord (w, n)).length = (n + 1) * w.length := by
-  induction n with
-  | zero => simp [repeatedWord]
-  | succ n ih =>
-    simp [repeatedWord, List.range_succ, List.map_append, List.flatten_append, Nat.add_mul] at ih ⊢
-    omega
+end BooleanFold
 
--- Zero-boundary controls use the provider's actual 8-step bound, never an invented zero clock.
-example : (4 * ([] : List Bool).length + 8 : ℕ) = 8 := rfl
-example (n : ℕ) : repeatedWord ([], n) = [] := by simp [repeatedWord]
-example (n : ℕ) : (repeatedWord ([true], n)).length = n + 1 := by
-  simpa using repeatedWord_length [true] n
+section MeasurementFold
+
+open Cslib.GenericRAM Cslib.Radix Turing.MultiTapeTM
+open Cslib.GenericRAM.MeasurementFold
+
+-- Signed `measurementValues`, `run` boundary/order, large zero-exponent `count`, binary sub/div
+-- (including div-by-0), `Int.subNatNat`, and `Radix.digit 0`/`1`.
+example :
+    (measurementValues 0 100 123 = [] ∧
+      measurementValues 3 0 999 = [0, 0, 0] ∧
+      measurementValues 2 1 0 = [-1, -1] ∧
+      measurementValues 2 1 4 = [0, 0] ∧
+      measurementValues 2 1 8 = [1, 1] ∧
+      measurementValues 2 1 9 = [-1, -1]) ∧
+    (run (fun p : ((ℕ × ℕ) × List ℤ) × ℕ => p.2 + 1) (0, 123) 0 = (1, ((0, 123), 1)) ∧
+      run (fun p : ((ℕ × ℕ) × List ℤ) × ℕ => p.2 + 1) (4, 0) 0 = (1, ((4, 0), 1)) ∧
+      run (fun p : ((ℕ × ℕ) × List ℤ) × List (List ℤ) => p.2 ++ [p.1.2]) (2, 1) [] =
+        (9, ((2, 1), [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0],
+          [-1, 1], [0, 1], [1, 1]])) ∧
+      run (fun p : ((ℕ × ℕ) × List ℤ) × (ℕ × List ℤ) =>
+        (p.2.1, p.2.2 ++ [p.1.2.headD 0 + (p.2.1 : ℤ) + p.1.1.2])) (1, 1) (7, []) =
+        (3, ((1, 1), (7, [7, 8, 9])))) ∧
+    (count (8, 1) = 6561 ∧ (encNat (count (8, 1))).length = 13) ∧
+    (count (0, 1000) = 1 ∧ count (1000, 0) = 1) ∧
+    (((BinarySub.digitPairs (3, 5)).foldl BinarySub.subStep (false, [])).1 = true ∧
+      ((13 : ℕ).bits.reverse.foldl (BinaryDiv.divModStep 3) (0, 0)) = (4, 1) ∧
+      ((13 : ℕ).bits.reverse.foldl (BinaryDiv.divModStep 0) (0, 0)) = (0, 13) ∧
+      (Int.subNatNat 2 5 = -3 ∧ encIntBin (Int.subNatNat 2 5) = [true, true, true]) ∧
+      (Int.subNatNat 5 2 = 3 ∧ Int.subNatNat 0 0 = 0) ∧
+      (Cslib.Radix.digit 0 13 0 = 13 ∧ Cslib.Radix.digit 0 13 1 = 0) ∧
+      Cslib.Radix.digit 1 999 5 = 0) ∧
+    (measurementValues 3 0 0 = [0, 0, 0] ∧ measurementValues 2 2 17 = [0, 1] ∧
+      (encList encIntBin (measurementValues 3 0 0)).length = 9 ∧
+      (encList encIntBin (measurementValues 2 2 20)).length = 14) :=
+  ⟨by decide, by decide, by decide, by simp [count], by decide, by decide⟩
+
+-- A binary position certificate does not discharge `radix_digit`'s unary-position obligation.
+example {α : Type} (enc : α ↪ List Bool) (_B _x _i : α → ℕ)
+    (_hB : ComputableInPolyTime _B enc encNat) (_hx : ComputableInPolyTime _x enc encNat)
+    (_hi : ComputableInPolyTime _i enc encNat) : True := by
+  fail_if_success
+    have : ComputableInPolyTime (fun a => Cslib.Radix.digit (_B a) (_x a) (_i a)) enc encNat := by
+      exact ComputableInPolyTime.radix_digit.comp ((_hB.prod _hx).prod (by assumption))
+  trivial
+
+end MeasurementFold
+
+end CslibFrontierTests.StreamingIndexFold

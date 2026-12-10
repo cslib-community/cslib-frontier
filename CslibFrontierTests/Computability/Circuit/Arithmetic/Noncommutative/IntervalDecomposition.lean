@@ -1,23 +1,24 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth, Swarat Chaudhuri. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Karn Seth, Swarat Chaudhuri
 -/
 
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.DetPermLowerBound
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.HigmanTrick
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.IntervalDecomposition
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.Algebra.FreeAlgebra
 import Mathlib.Data.Rat.Defs
+import Mathlib.LinearAlgebra.Matrix.Notation
+import Mathlib.Tactic.FinCases
 
 /-!
-# Tests for Noncommutative Interval Decomposition and Permanent/Determinant Projections
-
-Concrete witnesses for `BalancedInterval` counts (including the tight `d = 6` bound and the
-sharp `d = 5` counterexample showing why `d = 4 ∨ 6 ≤ d` is required), `noncommPermanent` and
-`cayleyDeterminant` circuits at `N = 2` (including `ZMod 2` and the `N = 0, m = 0` boundary),
-and `exists_interval_decomposition_of_circuit`.
+# Tests for Noncommutative Interval Decomposition, Formula Lower Bounds, and Higman's Trick
 -/
 
 set_option linter.privateModule false
@@ -212,3 +213,152 @@ example :
   rw [hfin, Finset.sum_empty]
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.IntervalDecomposition
+
+namespace CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.DetPermLowerBound
+
+open Cslib.Circuits Cslib.Circuits.Arithmetic Cslib.BranchingPrograms FreeAlgebra
+
+/-- Concrete `n = 1` sharpness: the single-variable formula `.input 0` computes
+`noncommPermanent ℚ 1` and meets `2 ^ 1 = F.leafSize + 1 = F.size + 2`. -/
+theorem test_perm1_formula_sharp :
+    let F : Formula (arithSignature ℚ) (1 * 1) := .input 0
+    F.noncommPolynomial = noncommPermanent ℚ 1 ∧
+      F.leafSize = 1 ∧ F.size = 0 ∧ 2 ^ 1 ≤ F.leafSize + 1 := by
+  intro F
+  have hpoly : F.noncommPolynomial = noncommPermanent ℚ 1 := by
+    rw [Formula.noncommPolynomial_input, noncommPermanent]
+    have huniv : (Finset.univ : Finset (Equiv.Perm (Fin 1))) = {1} := by decide
+    rw [huniv, Finset.sum_singleton]
+    simp [FreeMonoid.ofFn, permWord, finProdFinEquiv]
+  exact ⟨hpoly, rfl, rfl,
+    F.two_pow_le_leafSize_add_one_of_weaklyEquivalent (hpoly ▸ WeaklyEquivalent.refl _)⟩
+
+/-- Concrete `n = 2` formula `(x₀ * x₃) + (x₁ * x₂)` computing `noncommPermanent ℚ 2`, paired with
+free-constants compilation to a general ABP of size `4 ≤ s ≤ 5`. -/
+theorem test_perm2_formula_and_compilation :
+    ∃ (F : Formula (arithSignature ℚ) (2 * 2)) (s : ℕ)
+      (P : LabelledBP (NoncommAffineForm ℚ (Fin (2 * 2))) s),
+      F.noncommPolynomial = noncommPermanent ℚ 2 ∧
+      P.value NoncommAffineForm.value = noncommPermanent ℚ 2 ∧
+      4 ≤ s ∧ s ≤ 5 := by
+  let F : Formula (arithSignature ℚ) (2 * 2) :=
+    .gate₂ .add rfl
+      (.gate₂ .mul rfl (.input 0) (.input 3))
+      (.gate₂ .mul rfl (.input 1) (.input 2))
+  have hF : F.noncommPolynomial = noncommPermanent ℚ 2 := by
+    have hL : F.noncommPolynomial = ι ℚ 0 * ι ℚ 3 + ι ℚ 1 * ι ℚ 2 := by
+      simp [F, Formula.gate₂]
+    have hR : noncommPermanent ℚ 2 = ι ℚ 0 * ι ℚ 3 + ι ℚ 1 * ι ℚ 2 := by
+      rw [noncommPermanent]
+      have huniv : (Finset.univ : Finset (Equiv.Perm (Fin 2))) = {1, Equiv.swap 0 1} := by decide
+      rw [huniv, Finset.sum_pair (by decide)]
+      simp [FreeMonoid.ofFn, permWord, List.ofFn_succ, finProdFinEquiv]
+    rw [hL, hR]
+  have hleaf : F.leafSize = 4 := by decide
+  obtain ⟨s, P, hP, _, hle⟩ := F.exists_labelledBP_of_leafSize
+  rw [hF] at hP
+  have hlb := LabelledBP.two_pow_le_of_weaklyEquivalent P (hP ▸ WeaklyEquivalent.refl _)
+  exact ⟨F, s, P, hF, hP, hlb, by omega⟩
+
+end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.DetPermLowerBound
+
+namespace CslibFrontierTests.HigmanTrick
+
+open Cslib.Circuits Cslib.Circuits.Arithmetic.Noncommutative.Higman
+
+/-- The variable `xᵢ`. -/
+abbrev var (i : Fin 3) : Formula (arithSignature ℤ) 3 := .input i
+
+/-- The sum `F + G`. -/
+abbrev addF (F G : Formula (arithSignature ℤ) 3) : Formula (arithSignature ℤ) 3 :=
+  .gate (σ := arithSignature ℤ) .add ![F, G]
+
+/-- The product `F * G`. -/
+abbrev mulF (F G : Formula (arithSignature ℤ) 3) : Formula (arithSignature ℤ) 3 :=
+  .gate (σ := arithSignature ℤ) .mul ![F, G]
+
+/-- The constant `c`. -/
+abbrev constF (c : ℤ) : Formula (arithSignature ℤ) 3 :=
+  .gate (σ := arithSignature ℤ) (.const c) Fin.elim0
+
+/-- The worked example `[[1, x₀], [x₁, x₂ + x₀ x₁]]`. -/
+abbrev example2 : Matrix (Fin 2) (Fin 2) (Formula (arithSignature ℤ) 3) :=
+  !![constF 1, var 0; var 1, addF (var 2) (mulF (var 0) (var 1))]
+
+/-- Three non-commuting `2 × 2` integer matrices (`e₁₂ * e₂₁ ≠ e₂₁ * e₁₂`). -/
+abbrev noncommMatPoint : Fin 3 → Matrix (Fin 2) (Fin 2) ℤ :=
+  ![!![0, 1; 0, 0], !![0, 0; 1, 0], !![1, 0; 0, 0]]
+
+/-- The worked example has exactly one multiplication gate. -/
+theorem test_mulCount_example : mulCount example2 = 1 := by
+  simp [mulCount, Fin.sum_univ_two, ArithOp.mulCost]
+
+/-- The effective Higman's trick on the worked example: a single integer pencil `(A₀, A)` works
+uniformly for both the free algebra `FreeAlgebra ℤ (Fin 3)` and non-commuting `2 × 2` integer
+matrices. -/
+theorem test_higman_example :
+    ∃ (A₀ : Matrix (Fin (2 + mulCount example2)) (Fin (2 + mulCount example2)) ℤ)
+      (A : Fin 3 → Matrix (Fin (2 + mulCount example2)) (Fin (2 + mulCount example2)) ℤ),
+      (∀ e f, |A₀ e f| ≤ ((5 * max 1 1 : ℕ) : ℤ)) ∧
+      (∀ i e f, |A i e f| ≤ ((5 * max 1 1 : ℕ) : ℤ)) ∧
+      (∃ (P Q : Matrix (Fin (2 + mulCount example2)) (Fin (2 + mulCount example2))
+          (FreeAlgebra ℤ (Fin 3))),
+        IsUnit P ∧ IsUnit Q ∧
+        ∀ e f, (P * higmanPad (example2.map (evalZ (FreeAlgebra.ι ℤ))) (mulCount example2) * Q)
+            e f =
+          algebraMap ℤ _ (A₀ e f) + ∑ i, algebraMap ℤ _ (A i e f) * FreeAlgebra.ι ℤ i) ∧
+      (∃ (P Q : Matrix (Fin (2 + mulCount example2)) (Fin (2 + mulCount example2))
+          (Matrix (Fin 2) (Fin 2) ℤ)),
+        IsUnit P ∧ IsUnit Q ∧
+        ∀ e f, (P * higmanPad (example2.map (evalZ noncommMatPoint)) (mulCount example2) * Q)
+            e f =
+          algebraMap ℤ _ (A₀ e f) +
+            ∑ i, algebraMap ℤ _ (A i e f) * noncommMatPoint i) := by
+  obtain ⟨A₀, A, hA₀, hA, huniv⟩ :=
+    exists_higman_linearization.{0} example2 (s := 5) (M := 1)
+      (fun i j => by fin_cases i <;> fin_cases j <;> simp [Fin.sum_univ_two])
+      (fun i j => by fin_cases i <;> fin_cases j <;> simp [maxAbsConst, Fin.univ_succ])
+  exact ⟨A₀, A, hA₀, hA, huniv (FreeAlgebra.ι ℤ), huniv noncommMatPoint⟩
+
+/-- `x₀ + x₀` evaluates to `2 x₀`, witnessing coefficient growth beyond input constants. -/
+theorem test_add_self_coefficient_two :
+    evalZ (FreeAlgebra.ι ℤ) (addF (var 0) (var 0)) = 2 * FreeAlgebra.ι ℤ (0 : Fin 3) := by
+  simp [evalZ, two_mul]
+
+/-- Concrete witness instantiating `Formula.exists_linear_of_cost_eq_zero` on `x₀ + x₀ + 3`. -/
+theorem test_exists_linear_of_cost_eq_zero :
+    let F := addF (addF (var 0) (var 0)) (constF 3)
+    ∃ c₀ : ℤ, ∃ v : Fin 3 → ℤ,
+      (∀ {R : Type} [Ring R] (x : Fin 3 → R),
+        evalZ x F = algebraMap ℤ R c₀ + ∑ i, algebraMap ℤ R (v i) * x i) ∧
+      |c₀| ≤ (F.size * maxAbsConst F : ℕ) ∧ ∀ i, |v i| ≤ (F.leafSize : ℕ) := by
+  intro F
+  exact Formula.exists_linear_of_cost_eq_zero.{0} F
+    (by simp [F, Fin.sum_univ_two, ArithOp.mulCost])
+
+/-- Concrete witness instantiating `Formula.exists_eval_eq_add_mul` on `x₂ + x₀ * x₁`. -/
+theorem test_exists_eval_eq_add_mul :
+    let F := addF (var 2) (mulF (var 0) (var 1))
+    ∃ a b c : Formula (arithSignature ℤ) 3,
+      a.cost ArithOp.mulCost + b.cost ArithOp.mulCost + c.cost ArithOp.mulCost + 1 =
+        F.cost ArithOp.mulCost ∧
+      (∀ {R : Type} [Ring R] (x : Fin 3 → R),
+        evalZ x F = evalZ x a + evalZ x b * evalZ x c) := by
+  intro F
+  obtain ⟨a, b, c, hc, hev, _⟩ := Formula.exists_eval_eq_add_mul.{0} F
+    (by simp [F, Fin.sum_univ_two, ArithOp.mulCost])
+  exact ⟨a, b, c, hc, hev⟩
+
+/-- Boundary witness at `r = 0, s = 0, M = 0` confirming no `1 ≤ s` side condition is needed. -/
+theorem test_higman_empty_matrix :
+    let Φ : Matrix (Fin 0) (Fin 2) (Formula (arithSignature ℤ) 3) := Matrix.of fun i => i.elim0
+    ∃ (A₀ : Matrix (Fin (0 + mulCount Φ)) (Fin (2 + mulCount Φ)) ℤ)
+      (A : Fin 3 → Matrix (Fin (0 + mulCount Φ)) (Fin (2 + mulCount Φ)) ℤ),
+      (∀ e f, |A₀ e f| ≤ ((0 * max 0 1 : ℕ) : ℤ)) ∧
+      (∀ i e f, |A i e f| ≤ ((0 * max 0 1 : ℕ) : ℤ)) := by
+  intro Φ
+  obtain ⟨A₀, A, hA₀, hA, _⟩ :=
+    exists_higman_linearization.{0} Φ (s := 0) (M := 0) (fun i => i.elim0) (fun i => i.elim0)
+  exact ⟨A₀, A, hA₀, hA⟩
+
+end CslibFrontierTests.HigmanTrick

@@ -10,13 +10,21 @@ module
 -- Narrow `import all` solely to verify the `encProd` layouts of the private `enc_structure`
 -- encodings in `UC.Constructions.DHKeyExchange.SimStep`.
 import all CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
+-- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance of the private
+-- `IndexedSignature.Double` `DoubleHandlerIn` `enc_structure` migration without exposing private
+-- declarations.
+import all CslibFrontier.Crypto.Computational.IndexedSignature.Double
 
 /-!
-# Encoding layout tests for `UC.Constructions.DHKeyExchange.SimStep`
+# Private `enc_structure` Word-Preservation Tests (DHKeyExchange.SimStep, IndexedSignature.Double)
 
-Checked equalities confirming the `encProd` layouts of all five private `enc_structure` encodings
-in `CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep`.
+Consolidated `rfl` encoding-preservation checks for private `enc_structure` definitions in
+`UC.Constructions.DHKeyExchange.SimStep` and `IndexedSignature.Double`.
 -/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Crypto.Merged.DHKeyExchangeSimStepEnc
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
 
@@ -50,3 +58,21 @@ example (F : DecodablePrimeOrderGroupFamily) (secParam : ℕ) (d : F.Desc) (prev
     encResolveExpsIn F ⟨secParam, d, prev⟩ =
       encProd encUnary (encProd F.encDesc (encSilentOption encDhExps)) (secParam, d, prev) :=
   rfl
+
+end CslibFrontierTests.Crypto.Merged.DHKeyExchangeSimStepEnc
+
+section
+
+namespace CslibFrontierTests.Crypto.IndexedSignatureDoubleHandlerIn
+
+open Cslib.Crypto Cslib.Crypto.IndexedSignatureScheme Cslib.Probability Turing.MultiTapeTM
+
+-- `encDoubleHandlerIn` agrees bit-for-bit with the former `encHandlerCall` tuple encoding.
+example (x : DoubleHandlerIn) :
+    encDoubleHandlerIn x =
+      encHandlerCall encDoubleCaller (encFinEnum Unit) (encList (encProd encUnary encBits))
+        (x.caller, x.request, x.log) := rfl
+
+end CslibFrontierTests.Crypto.IndexedSignatureDoubleHandlerIn
+
+end

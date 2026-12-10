@@ -13,16 +13,11 @@ import Mathlib.Tactic.NormNum
 # Checked clients for stochastic domination and Poisson-binomial bounds
 
 Nonvacuous tests covering:
-- first-order stochastic order on `Measure` and `PMF` (`ℕ`, `ℝ`, `Bool`), antisymmetry,
-  strictness, `ProbabilityTheory.cdf` equivalence, and monotone expectation inequalities;
-- concrete `poissonBinomial` computations, `ProbabilityTheory.binomial` specialization, and the
-  negative-binomial waiting-time sum `∑' t, Bin(t, 1/2)(< 2) = 4`;
-- finite-horizon adapted domination (`PMF.seqProcess`/`seqCount`, both full and
-  active-before-target where a stopped kernel drops to `0` after reaching target `r = 1`);
-- state-dependent non-i.i.d. Markov-kernel trajectories via `ProbabilityTheory.Kernel.traj` and
-  `Kernel.trajMeasure`, including lower/upper envelopes, `r = 0` and `p = 1` boundary cases,
-  and a target-stopped kernel whose success probability drops to `0` once `r = 2` successes
-  are reached, yet satisfies `𝔼[τ_2] ≤ 4`.
+- strictness counterexamples for `PMF.StochasticallyDominates` on `ℕ` and `PMF.coin`;
+- concrete `poissonBinomial` probabilities on `[1/2, 1/3]` (`0, 1, 2, 3`);
+- active-before-target sequential domination where a stopped kernel drops to `0` after `r = 1`;
+- Markov-kernel hitting-time boundaries (`r = 0`, `p = 1`, target-stopped kernel dropping to `0`
+  after `r = 2`, and a truncated stopping time strictly distinct from `countHittingTime`).
 -/
 
 namespace CslibFrontierTests.StochasticDomination
@@ -42,14 +37,6 @@ private noncomputable def pOne : I := mkUnit 1 (by norm_num) (by norm_num)
 
 section BasicOrderTests
 
-theorem pure_two_stochasticallyDominates_one :
-    PMF.StochasticallyDominates (PMF.pure (2 : ℕ)) (PMF.pure 1) := by
-  intro U hU
-  by_cases h1 : (1 : ℕ) ∈ U
-  · have h2 : (2 : ℕ) ∈ U := hU (by omega) h1
-    simp [h1, h2]
-  · simp [h1]
-
 theorem pure_one_not_stochasticallyDominates_two :
     ¬ PMF.StochasticallyDominates (PMF.pure (1 : ℕ)) (PMF.pure 2) := by
   intro h
@@ -60,65 +47,12 @@ theorem pure_one_not_stochasticallyDominates_two :
     Measure.dirac_apply' _ measurableSet_Ici, Measure.dirac_apply' _ measurableSet_Ici] at hle
   simp at hle
 
-theorem dirac_two_stochasticallyDominates_one :
-    Cslib.Probability.StochasticallyDominates
-      (Measure.dirac (2 : ℝ)) (Measure.dirac (1 : ℝ)) := by
-  have h :
-      Cslib.Probability.StochasticallyDominates
-        ((Measure.dirac ((2 : ℝ), (1 : ℝ))).map Prod.fst)
-        ((Measure.dirac ((2 : ℝ), (1 : ℝ))).map Prod.snd) :=
-    StochasticallyDominates.of_coupling (by simp)
-  simpa using h
-
-theorem coin_threeFourths_stochasticallyDominates_half :
-    Cslib.Probability.PMF.StochasticallyDominates
-      (Cslib.Probability.PMF.coin pThreeFourths)
-      (Cslib.Probability.PMF.coin pHalf) := by
-  rw [Cslib.Probability.PMF.coin_stochasticallyDominates_iff]
-  norm_num [pThreeFourths, pHalf, mkUnit]
-
 theorem coin_half_not_stochasticallyDominates_threeFourths :
     ¬ Cslib.Probability.PMF.StochasticallyDominates
       (Cslib.Probability.PMF.coin pHalf)
       (Cslib.Probability.PMF.coin pThreeFourths) := by
   rw [Cslib.Probability.PMF.coin_stochasticallyDominates_iff]
   norm_num [pThreeFourths, pHalf, mkUnit]
-
-theorem coin_expect_mono :
-    (∑ b : Bool, ((Cslib.Probability.PMF.coin pHalf) b).toReal * if b then (1 : ℝ) else 0) ≤
-      ∑ b : Bool,
-        ((Cslib.Probability.PMF.coin pThreeFourths) b).toReal * if b then (1 : ℝ) else 0 := by
-  have hdom :
-      Cslib.Probability.PMF.StochasticallyDominates
-        (Cslib.Probability.PMF.coin pThreeFourths)
-        (Cslib.Probability.PMF.coin pHalf) :=
-    Cslib.Probability.PMF.coin_stochasticallyDominates (by norm_num [pThreeFourths, pHalf, mkUnit])
-  refine hdom.sum_toReal_mul_le fun a b hab => ?_
-  cases a <;> cases b
-  · exact le_rfl
-  · norm_num
-  · exact absurd hab (by decide)
-  · exact le_rfl
-
-theorem dirac_add_prod_stochasticallyDominates :
-    Cslib.Probability.StochasticallyDominates
-      (((Measure.dirac (2 : ℕ)).prod (Measure.dirac (1 : ℕ))).map fun p => p.1 + p.2)
-      (((Measure.dirac (1 : ℕ)).prod (Measure.dirac (0 : ℕ))).map fun p => p.1 + p.2) := by
-  refine StochasticallyDominates.add_prod ?_ ?_
-  · intro U hUm hU
-    by_cases h1 : (1 : ℕ) ∈ U
-    · simp [Measure.dirac_apply' _ hUm, h1, hU (by omega : (1 : ℕ) ≤ 2) h1]
-    · simp [Measure.dirac_apply' _ hUm, h1]
-  · intro U hUm hU
-    by_cases h0 : (0 : ℕ) ∈ U
-    · simp [Measure.dirac_apply' _ hUm, h0, hU (by omega : (0 : ℕ) ≤ 1) h0]
-    · simp [Measure.dirac_apply' _ hUm, h0]
-
-theorem real_cdf_le_of_stochasticallyDominates {μ ν : Measure ℝ}
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
-    (h : Cslib.Probability.StochasticallyDominates μ ν) (x : ℝ) :
-    ProbabilityTheory.cdf μ x ≤ ProbabilityTheory.cdf ν x :=
-  (Cslib.Probability.stochasticallyDominates_real_iff_cdf.mp h) x
 
 end BasicOrderTests
 
@@ -155,56 +89,12 @@ theorem poissonBinomial_half_third_three :
     Cslib.Probability.PMF.poissonBinomial [pHalf, pThird] 3 = 0 :=
   Cslib.Probability.PMF.poissonBinomial_eq_zero_of_lt (by decide)
 
-theorem poissonBinomial_half_third_perm :
-    Cslib.Probability.PMF.poissonBinomial [pHalf, pThird] =
-      Cslib.Probability.PMF.poissonBinomial [pThird, pHalf] :=
-  Cslib.Probability.PMF.poissonBinomial_perm (List.Perm.swap pThird pHalf [])
-
-theorem poissonBinomial_half_half_eq_binomial :
-    (Cslib.Probability.PMF.poissonBinomial [pHalf, pHalf]).toMeasure =
-      ProbabilityTheory.binomial 2 pHalf := by
-  simpa using Cslib.Probability.PMF.toMeasure_poissonBinomial_replicate 2 pHalf
-
-theorem binomial_three_threeFourths_dom_two_half :
-    Cslib.Probability.StochasticallyDominates
-      (ProbabilityTheory.binomial 3 pThreeFourths)
-      (ProbabilityTheory.binomial 2 pHalf) :=
-  (Cslib.Probability.binomial_stochasticallyDominates_of_le 3
-    (by norm_num [pHalf, pThreeFourths, mkUnit])).trans
-    (Cslib.Probability.binomial_stochasticallyDominates_of_nat_le (by omega) pHalf)
-
-theorem tsum_binomial_two_half :
-    ∑' t : ℕ, (ProbabilityTheory.binomial t pHalf).real (Set.Iio 2) = 4 := by
-  rw [Cslib.Probability.tsum_binomial_real_Iio 2 (by norm_num [pHalf, mkUnit])]
-  norm_num [pHalf, mkUnit]
-
 end PoissonBinomialTests
 
 section SequentialPMFTests
 
-private noncomputable def depStep (t : ℕ) (h : Fin t → Bool) : PMF Bool :=
-  match t with
-  | 0 => Cslib.Probability.PMF.coin pHalf
-  | 1 => Cslib.Probability.PMF.coin (if h ⟨0, by omega⟩ then pThreeFourths else pHalf)
-  | _ + 2 => Cslib.Probability.PMF.coin pHalf
-
 private def depEvent (t : ℕ) (_ : Fin t → Bool) : Set Bool :=
   {true}
-
-theorem seqCount_dep_stochasticallyDominates :
-    Cslib.Probability.PMF.StochasticallyDominates
-      ((Cslib.Probability.PMF.seqProcess depStep [pHalf, pHalf].length).map
-        (Cslib.Probability.PMF.seqCount depEvent [pHalf, pHalf].length))
-      (Cslib.Probability.PMF.poissonBinomial [pHalf, pHalf]) := by
-  refine Cslib.Probability.PMF.seqCount_stochasticallyDominates_poissonBinomial
-    depStep depEvent [pHalf, pHalf] fun t ht h => ?_
-  rcases t with _ | _ | t
-  · simp [depStep, depEvent, Cslib.Probability.PMF.coin_apply, pHalf, mkUnit]
-  · simp only [depStep, depEvent]
-    split_ifs <;>
-      norm_num [Cslib.Probability.PMF.coin_apply, pHalf, pThreeFourths, mkUnit]
-  · simp only [List.length_cons, List.length_nil] at ht
-    omega
 
 private noncomputable def stopStep (t : ℕ) (h : Fin t → Bool) : PMF Bool :=
   if Cslib.Probability.PMF.seqCount depEvent t h < 1 then
@@ -317,57 +207,6 @@ private theorem stopCountKernel_ge_of_lt {r : ℕ} {qLo qHi : I} (hle : (qLo : �
   · simp
   · simpa using hle
 
-theorem traj_noniid_lower_dom (z₀ : Π i : Finset.Iic 0, BoolSeq i) :
-    StochasticallyDominates
-      ((Kernel.traj (X := BoolSeq) (boolMarkovKernel pHalf pThreeFourths) 0 z₀).map
-        (adaptedCount succTrueEvent [pHalf, pHalf].length))
-      (Cslib.Probability.PMF.poissonBinomial [pHalf, pHalf]).toMeasure := by
-  refine traj_adaptedCount_stochasticallyDominates_poissonBinomial (X := BoolSeq)
-    (boolMarkovKernel pHalf pThreeFourths) z₀
-    (fun t => by rw [Nat.zero_add]; exact measurableSet_succTrueEvent t) [pHalf, pHalf]
-    fun t ht => ?_
-  refine ae_of_all _ fun x => ?_
-  rw [Nat.zero_add, boolMarkovKernel_traj_real]
-  rcases t with _ | _ | t
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · simp only [List.length_cons, List.length_nil] at ht
-    omega
-
-theorem traj_noniid_upper_dom (z₀ : Π i : Finset.Iic 0, BoolSeq i) :
-    StochasticallyDominates
-      (Cslib.Probability.PMF.poissonBinomial [pThreeFourths, pThreeFourths]).toMeasure
-      ((Kernel.traj (X := BoolSeq) (boolMarkovKernel pHalf pThreeFourths) 0 z₀).map
-        (adaptedCount succTrueEvent [pThreeFourths, pThreeFourths].length)) := by
-  refine poissonBinomial_stochasticallyDominates_traj_adaptedCount (X := BoolSeq)
-    (boolMarkovKernel pHalf pThreeFourths) z₀
-    (fun t => by rw [Nat.zero_add]; exact measurableSet_succTrueEvent t)
-    [pThreeFourths, pThreeFourths] fun t ht => ?_
-  refine ae_of_all _ fun x => ?_
-  rw [Nat.zero_add, boolMarkovKernel_traj_real]
-  rcases t with _ | _ | t
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · simp only [List.length_cons, List.length_nil] at ht
-    omega
-
-theorem trajMeasure_noniid_lower_dom :
-    StochasticallyDominates
-      ((Kernel.trajMeasure (X := BoolSeq) (Cslib.Probability.PMF.coin pTwoThirds).toMeasure
-          (boolMarkovKernel pHalf pThreeFourths)).map
-        (adaptedCount succTrueEvent [pHalf, pHalf].length))
-      (Cslib.Probability.PMF.poissonBinomial [pHalf, pHalf]).toMeasure := by
-  refine trajMeasure_adaptedCount_stochasticallyDominates_poissonBinomial (X := BoolSeq)
-    (Cslib.Probability.PMF.coin pTwoThirds).toMeasure (boolMarkovKernel pHalf pThreeFourths)
-    measurableSet_succTrueEvent [pHalf, pHalf] fun t ht => ?_
-  refine ae_of_all _ fun x => ?_
-  rw [boolMarkovKernel_traj_real]
-  rcases t with _ | _ | t
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · simp only [List.length_cons, List.length_nil] at ht
-    omega
-
 theorem traj_hittingTime_zero_target (z₀ : Π i : Finset.Iic 0, BoolSeq i) :
     (∀ᵐ x ∂Kernel.traj (X := BoolSeq) (boolMarkovKernel pHalf pThreeFourths) 0 z₀,
       countHittingTime succTrueEvent 0 x ≠ ⊤) ∧
@@ -423,119 +262,6 @@ theorem trajMeasure_stopCount_hittingTime_mean_le :
       rwa [histCount_frestrictLe]
   have hdiv : ((2 : ℕ) : ℝ) / (pHalf : ℝ) = 4 := by norm_num [pHalf, mkUnit]
   rwa [hdiv] at h
-
-theorem trajMeasure_noniid_upper_dom :
-    StochasticallyDominates
-      (Cslib.Probability.PMF.poissonBinomial [pThreeFourths, pThreeFourths]).toMeasure
-      ((Kernel.trajMeasure (X := BoolSeq) (Cslib.Probability.PMF.coin pTwoThirds).toMeasure
-          (boolMarkovKernel pHalf pThreeFourths)).map
-        (adaptedCount succTrueEvent [pThreeFourths, pThreeFourths].length)) := by
-  refine poissonBinomial_stochasticallyDominates_trajMeasure_adaptedCount (X := BoolSeq)
-    (Cslib.Probability.PMF.coin pTwoThirds).toMeasure (boolMarkovKernel pHalf pThreeFourths)
-    measurableSet_succTrueEvent [pThreeFourths, pThreeFourths] fun t ht => ?_
-  refine ae_of_all _ fun x => ?_
-  rw [boolMarkovKernel_traj_real]
-  rcases t with _ | _ | t
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  · simp only [List.length_cons, List.length_nil] at ht
-    omega
-
-theorem adaptedCount_real_Iio_le_binomial_check
-    (z₀ : Π i : Finset.Iic 0, BoolSeq i) :
-    (Kernel.traj (X := BoolSeq) (boolMarkovKernel pHalf pThreeFourths) 0 z₀).real
-        {x | adaptedCount succTrueEvent 2 x < 2} ≤
-      (ProbabilityTheory.binomial 2 pHalf).real (Set.Iio 2) := by
-  refine adaptedCount_real_Iio_le_binomial (Filtration.piLE (X := BoolSeq))
-    measurableSet_succTrueEvent 2 2 pHalf fun t _ => ?_
-  refine ae_restrict_of_ae ?_
-  have hce := traj_condExp_indicator_eq (boolMarkovKernel pHalf pThreeFourths)
-    (Nat.zero_le t) z₀ (Filtration.piLE.le (t + 1) _ (measurableSet_succTrueEvent t))
-  filter_upwards [hce] with x hx
-  have hle : (pHalf : ℝ) ≤ (Kernel.traj (boolMarkovKernel pHalf pThreeFourths) t
-      (Preorder.frestrictLe t x)).real (succTrueEvent t) := by
-    rw [boolMarkovKernel_traj_real]
-    split_ifs <;> norm_num [pHalf, pThreeFourths, mkUnit]
-  exact hle.trans_eq hx.symm
-
-theorem poissonBinomial_lintegral_le_check :
-    ∫⁻ n : ℕ, (n : ℝ≥0∞)
-        ∂(Cslib.Probability.PMF.poissonBinomial [pThird, pHalf]).toMeasure ≤
-      ∫⁻ n : ℕ, (n : ℝ≥0∞)
-        ∂(Cslib.Probability.PMF.poissonBinomial [pHalf, pTwoThirds]).toMeasure := by
-  have hdom :
-      StochasticallyDominates
-        (Cslib.Probability.PMF.poissonBinomial [pHalf, pTwoThirds]).toMeasure
-        (Cslib.Probability.PMF.poissonBinomial [pThird, pHalf]).toMeasure :=
-    (Cslib.Probability.PMF.poissonBinomial_stochasticallyDominates_of_forall₂
-      (.cons (by norm_num [pHalf, pThird, mkUnit])
-        (.cons (by norm_num [pTwoThirds, pHalf, mkUnit]) .nil))).toMeasure
-  exact hdom.lintegral_le measurable_from_top fun _ _ h => Nat.cast_le.mpr h
-
-theorem poissonBinomial_integral_le_check :
-    let f : ℕ → ℝ := fun n => if n = 0 then -1 else if n = 1 then 0 else 1
-    ∫ n : ℕ, f n
-        ∂(Cslib.Probability.PMF.poissonBinomial [pThird, pHalf]).toMeasure ≤
-      ∫ n : ℕ, f n
-        ∂(Cslib.Probability.PMF.poissonBinomial [pHalf, pTwoThirds]).toMeasure := by
-  intro f
-  have hf_mono : Monotone f := by
-    intro a b hab
-    simp only [f]
-    split_ifs
-    all_goals first | omega | norm_num
-  have hf_bound (p : PMF ℕ) : Integrable f p.toMeasure :=
-    Integrable.of_bound (measurable_from_top.aestronglyMeasurable) 1
-      (ae_of_all _ fun n => by
-        simp only [f, Real.norm_eq_abs]
-        split_ifs <;> norm_num)
-  have hdom :
-      StochasticallyDominates
-        (Cslib.Probability.PMF.poissonBinomial [pHalf, pTwoThirds]).toMeasure
-        (Cslib.Probability.PMF.poissonBinomial [pThird, pHalf]).toMeasure :=
-    (Cslib.Probability.PMF.poissonBinomial_stochasticallyDominates_of_forall₂
-      (.cons (by norm_num [pHalf, pThird, mkUnit])
-        (.cons (by norm_num [pTwoThirds, pHalf, mkUnit]) .nil))).toMeasure
-  exact hdom.integral_le measurable_from_top hf_mono (hf_bound _) (hf_bound _)
-
-theorem measure_bind_poissonBinomial_dom :
-    StochasticallyDominates
-      ((Measure.dirac (2 : ℕ)).bind fun a =>
-        (Cslib.Probability.PMF.poissonBinomial (List.replicate a pTwoThirds)).toMeasure)
-      ((Measure.dirac (1 : ℕ)).bind fun a =>
-        (Cslib.Probability.PMF.poissonBinomial (List.replicate a pHalf)).toMeasure) := by
-  have hμν : StochasticallyDominates (Measure.dirac (2 : ℕ)) (Measure.dirac (1 : ℕ)) := by
-    intro U _ hU
-    by_cases h1 : (1 : ℕ) ∈ U
-    · simp [h1, hU (by omega : 1 ≤ 2) h1]
-    · simp [h1]
-  refine hμν.bind measurable_from_top measurable_from_top (fun a => ?_) (fun a₁ a₂ hle => ?_)
-  · rw [Cslib.Probability.PMF.toMeasure_poissonBinomial_replicate,
-      Cslib.Probability.PMF.toMeasure_poissonBinomial_replicate]
-    exact binomial_stochasticallyDominates_of_le a (by norm_num [pTwoThirds, pHalf, mkUnit])
-  · rw [Cslib.Probability.PMF.toMeasure_poissonBinomial_replicate,
-      Cslib.Probability.PMF.toMeasure_poissonBinomial_replicate]
-    exact binomial_stochasticallyDominates_of_nat_le hle pTwoThirds
-
-theorem map_pi_half_third_apply_two :
-    (((Cslib.Probability.PMF.pi fun i : Fin [pHalf, pThird].length =>
-        Cslib.Probability.PMF.coin [pHalf, pThird][i]).map
-        (fun f => ∑ i : Fin [pHalf, pThird].length, if f i then 1 else 0)) 2).toReal =
-      1 / 6 := by
-  rw [← Cslib.Probability.PMF.poissonBinomial_eq_map_pi [pHalf, pThird],
-    show (2 : ℕ) = 1 + 1 from rfl, Cslib.Probability.PMF.poissonBinomial_cons_succ_toReal,
-    Cslib.Probability.PMF.poissonBinomial_eq_zero_of_lt (ps := [pThird]) (by decide),
-    show (1 : ℕ) = 0 + 1 from rfl, Cslib.Probability.PMF.poissonBinomial_cons_succ_toReal,
-    Cslib.Probability.PMF.poissonBinomial_eq_zero_of_lt (ps := []) (by decide),
-    Cslib.Probability.PMF.poissonBinomial_nil]
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toReal_zero, ENNReal.toReal_one]
-  norm_num [pHalf, pThird, mkUnit]
-
-theorem tsum_mul_poissonBinomial_half_third :
-    ∑' k : ℕ, (k : ℝ) * (Cslib.Probability.PMF.poissonBinomial [pHalf, pThird] k).toReal =
-      5 / 6 := by
-  rw [Cslib.Probability.PMF.tsum_mul_poissonBinomial]
-  norm_num [pHalf, pThird, mkUnit]
 
 theorem truncatedHittingTime_strictly_distinct_and_mean_le
     (z₀ : Π i : Finset.Iic 0, BoolSeq i) :

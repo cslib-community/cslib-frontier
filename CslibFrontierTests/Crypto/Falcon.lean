@@ -5,26 +5,28 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.Falcon.VerificationFrontend
+import CslibFrontier.Crypto.Computational.Falcon.VerificationFrontend
+import CslibFrontier.Crypto.Computational.Falcon.BerExp
+import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
+
+meta import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 
 /-!
-# Tests for Falcon v1.2 verification
+# Falcon Signature and BerExp Sampler Tests
 
-These tests use the ordinary public import and exercise both sides of the squared-norm acceptance
-boundary on a one-coefficient toy ring. The accepting example also applies the signing-relation
-correctness theorem rather than merely evaluating the verifier. Frontend tests cover the NIST
-signed-message layout, canonical and malformed compressed encodings, Algorithm 3 rejection, the
-connection to algebraic verification, and compact decoder/hash fixtures derived from
-`falcon512-KAT.rsp`, `count = 0`.
+Consolidated tests for Falcon lattice parameters/arithmetic, BerExp, and lazy-byte BerExp.
 -/
+
+set_option linter.privateModule false
+
+section
 
 namespace CslibFrontierTests.Crypto.Falcon
 
 open Cslib.Crypto.Falcon
 
-public section
 
 abbrev toyParams : VerificationParams where
   n := 1
@@ -60,7 +62,7 @@ example : verify toyParams h c s₂ = true :=
 `9`, above the configured bound `5`. -/
 example : verify toyParams h c longS₂ = false := by decide
 
-/-! ### Encoded verification frontend -/
+/- ### Encoded verification frontend -/
 
 abbrev frontendParams : VerificationParams where
   n := 2
@@ -125,6 +127,116 @@ encoded frontend reaches the algebraic verifier and accepts at the bound. -/
 example : verifyNistWithXof frontendParams frontendXof frontendH frontendSignedMessage = true := by
   decide
 
-end
 
 end CslibFrontierTests.Crypto.Falcon
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.FalconBerExp
+
+open Cslib Cslib.Crypto.Falcon
+
+
+private abbrev zeroThreshold : BerExpThreshold := ⟨0, by norm_num⟩
+private abbrev oneThreshold : BerExpThreshold := ⟨1, by norm_num⟩
+private abbrev halfThreshold : BerExpThreshold := ⟨2 ^ 63, by norm_num⟩
+private abbrev maxThreshold : BerExpThreshold := ⟨2 ^ 64 - 1, by norm_num⟩
+
+/-- The strict comparison accepts zero below threshold one, but rejects equality and every sample
+at threshold zero. -/
+example : berExpThresholdAccepts oneThreshold zeroThreshold.val = true ∧
+    berExpThresholdAccepts oneThreshold oneThreshold.val = false ∧
+    berExpThresholdAccepts zeroThreshold zeroThreshold.val = false := by decide
+
+/-- Threshold zero has zero acceptance mass. -/
+example : (ProbComp.eval (berExpThresholdCoin zeroThreshold) true).toReal = 0 := by
+  rw [eval_berExpThresholdCoin_true_toReal]
+  norm_num
+
+/-- Threshold one accepts exactly one of the `2^64` uniform words. -/
+example : (ProbComp.eval (berExpThresholdCoin oneThreshold) true).toReal =
+    1 / (2 ^ 64 : ℝ) := by
+  rw [eval_berExpThresholdCoin_true_toReal]
+  norm_num
+
+/-- The midpoint threshold is an exact fair coin. -/
+example : (ProbComp.eval (berExpThresholdCoin halfThreshold) true).toReal = 1 / 2 := by
+  rw [eval_berExpThresholdCoin_true_toReal]
+  norm_num
+
+/-- The maximal 64-bit threshold rejects exactly the single equal word. -/
+example : (ProbComp.eval (berExpThresholdCoin maxThreshold) false).toReal =
+    1 / (2 ^ 64 : ℝ) := by
+  rw [eval_berExpThresholdCoin_false_toReal]
+  norm_num
+
+
+end CslibFrontierTests.Crypto.FalconBerExp
+
+end
+
+section
+
+-- This module checks the exported Falcon API and exports no test fixtures.
+
+
+namespace CslibFrontierTests.Crypto.FalconBerExpLazy
+
+open Cslib Cslib.Crypto Cslib.Crypto.Falcon Probability
+
+set_option linter.hashCommand false
+
+#guard (berExpLazyTrace [16, 32] [15, 255]).accepted
+#guard (berExpLazyTrace [16, 32] [15, 255]).bytesRead == 1
+
+#guard !(berExpLazyTrace [16, 32] [17, 0]).accepted
+#guard (berExpLazyTrace [16, 32] [17, 0]).bytesRead == 1
+
+#guard (berExpLazyTrace [16, 32] [16, 31]).accepted
+#guard (berExpLazyTrace [16, 32] [16, 31]).bytesRead == 2
+
+#guard (berExpLazyTrace [1, 2, 3, 4, 5, 6, 7, 8]
+  [1, 2, 3, 4, 5, 6, 7, 7]).accepted
+#guard (berExpLazyTrace [1, 2, 3, 4, 5, 6, 7, 8]
+  [1, 2, 3, 4, 5, 6, 7, 7]).bytesRead == 8
+
+#guard !(berExpLazyTrace [1, 2, 3, 4, 5, 6, 7, 8]
+  [1, 2, 3, 4, 5, 6, 7, 8]).accepted
+#guard (berExpLazyTrace [1, 2, 3, 4, 5, 6, 7, 8]
+  [1, 2, 3, 4, 5, 6, 7, 8]).bytesRead == 8
+
+#guard (berExpLazyTrace [16, 32] [16, 31]).resources ==
+  { byteDrawCount := 2, byteSubtractionCount := 2, byteComparisonCount := 2,
+    randomBits := 16, oracleQueries := 0, handlerCalls := 0 }
+
+private abbrev threshold256 : BerExpThreshold := ⟨256, by norm_num⟩
+private abbrev sample255 : BerExpThreshold := ⟨255, by norm_num⟩
+
+example : (berExpLazyTrace (natToFixedBytesBE 8 threshold256.val).toList
+    (natToFixedBytesBE 8 sample255.val).toList).accepted = true := by
+  rw [berExpLazyTrace64_accepted]
+  decide
+
+example : ((ProbComp.eval (berExpLazyCoin threshold256)).map
+    (fun result => decide (1 < result.bytesRead))) true = (1 : ENNReal) / 2 ^ 8 := by
+  exact eval_berExpLazyCoin_bytesRead_gt_one threshold256
+
+example : ((ProbComp.eval (berExpLazyCoin threshold256)).map
+    BerExpLazyResult.accepted) true = (256 : ENNReal) / 2 ^ 64 := by
+  exact eval_berExpLazyCoin_accepted_true threshold256
+
+example {result : BerExpLazyResult}
+    (hresult : result ∈ (ProbComp.eval (berExpLazyCoin threshold256)).support) :
+    result.resources.byteDrawCount = result.bytesRead ∧
+      result.resources.byteSubtractionCount = result.bytesRead ∧
+      result.resources.byteComparisonCount = result.bytesRead ∧
+      result.resources.randomBits = 8 * result.bytesRead ∧
+      result.resources.oracleQueries = 0 ∧
+      result.resources.handlerCalls = 0 :=
+  mem_support_berExpLazyCoin_resources hresult
+
+end CslibFrontierTests.Crypto.FalconBerExpLazy
+
+end

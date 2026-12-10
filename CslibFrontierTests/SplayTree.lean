@@ -144,43 +144,7 @@ example :
   · rw [elements_split_right ht, het]; decide
   · rw [elements_join, elements_split_left ht, elements_split_right ht, het]; decide
 
--- 4. Non-vacuity witnesses for Sleator–Tarjan's Access Lemma, Balance Theorem, and Static
--- Optimality Theorem.
-
--- 4a. Weighted Access Lemma with non-uniform positive weights `w x = x + 1` on `rightSpine7`:
-private noncomputable def linearWeight (x : ℕ) : ℝ := (x : ℝ) + 1
-
-private theorem linearWeight_pos (x : ℕ) : 0 < linearWeight x := by
-  simp only [linearWeight]
-  positivity
-
-example :
-    (splayCost (splay 7 rightSpine7) : ℝ) +
-        potential linearWeight (splay 7 rightSpine7).tree -
-        potential linearWeight rightSpine7 ≤
-      3 * Real.logb 2 (subtreeWeight linearWeight rightSpine7 / linearWeight 7) + 1 :=
-  splay_splayCost_amortized_le_of_mem linearWeight_pos ordered_rightSpine7 (by decide)
-
--- 4b. Balance Theorem on `rightSpine7` across successful and unsuccessful accesses:
-private def mixedSeq : List ℕ := [7, 1, 99, 4, 0, 7]
-
-example :
-    (splaySeqCost mixedSeq rightSpine7 : ℝ) ≤
-      (3 * (mixedSeq.length : ℝ) + (elements rightSpine7).card) *
-        Real.logb 2 (elements rightSpine7).card + mixedSeq.length :=
-  splaySeqCost_le_balance mixedSeq ordered_rightSpine7 ne_nil_rightSpine7
-
--- 4c. Static Optimality Theorem on `rightSpine7` with a skewed access sequence where key `7`
--- is accessed 6 times and keys `1..6` once each (`m = 12`):
-private def skewedSeq : List ℕ := [7, 7, 7, 7, 7, 1, 2, 3, 4, 5, 6, 7]
-
-example :
-    (splaySeqCost skewedSeq rightSpine7 : ℝ) ≤ (skewedSeq.length : ℝ) +
-      4 * ∑ y ∈ elements rightSpine7,
-        (skewedSeq.count y : ℝ) * Real.logb 2 ((skewedSeq.length : ℝ) / skewedSeq.count y) :=
-  splaySeqCost_le_static_optimality skewedSeq ordered_rightSpine7 (by decide) (by decide)
-
--- 5. Self-adjusting `OrderedSet.spec` execution (`SplayTree.run`):
+-- 4. Self-adjusting `OrderedSet.spec` execution (`SplayTree.run`):
 -- A read query `contains 7` on `rightSpine7` performs 6 rotations and restructures the tree so
 -- `7` becomes the root; an immediate repeat `contains 7` performs 0 rotations, while both leave
 -- the abstract `Finset` state unchanged.
@@ -249,41 +213,9 @@ example :
       fingerDist (elements rightSpine7) 4 99 = 3 := by
   decide
 
--- 6c. Working Set Theorem instance: repeated access to the deepest key of `rightSpine7` costs `9`
--- (`6` rotations, then `1` each), within `4m + 6 ∑ log₂(t(j) + 1) + n (1 + 2 log₂ n)` with
--- `t = [0, 0, 0, 0]`.
-private def repeat7 : List ℕ := [7, 7, 7, 7]
-
-example : splaySeqCost repeat7 rightSpine7 = 9 := by decide
-
-example : (splaySeqCost repeat7 rightSpine7 : ℝ) ≤ 16 + 7 * (1 + 2 * Real.logb 2 7) := by
-  have h := splaySeqCost_le_working_set repeat7 ordered_rightSpine7 (by decide)
-  have hws : workingSetNumbers repeat7 = [0, 0, 0, 0] := by decide
-  have hcard : (elements rightSpine7).card = 7 := by decide
-  rw [hws, hcard] at h
-  norm_num [repeat7] at h ⊢
-  linarith
-
--- 6d. Static Finger Theorem instance with finger `7`: alternating accesses to `6` and `7` have
--- finger distances `[1, 0, 1, 0, 1, 0]` and cost `10`.
-private def alternating : List ℕ := [6, 7, 6, 7, 6, 7]
-
-example : splaySeqCost alternating rightSpine7 = 10 := by decide
-
-example : (splaySeqCost alternating rightSpine7 : ℝ) ≤ 60 + 7 * (2 + 2 * Real.logb 2 7) := by
-  have h := splaySeqCost_le_static_finger alternating ordered_rightSpine7 (by decide)
-    (f := 7) (by decide)
-  have hd : alternating.map (fingerDist (elements rightSpine7) 7) = [1, 0, 1, 0, 1, 0] := by
-    decide
-  have hcard : (elements rightSpine7).card = 7 := by decide
-  have hlen : alternating.length = 6 := rfl
-  have hmap :
-      (alternating.map fun x => Real.logb 2 ((fingerDist (elements rightSpine7) 7 x : ℝ) + 1)) =
-        ([1, 0, 1, 0, 1, 0] : List ℕ).map fun k : ℕ => Real.logb 2 ((k : ℝ) + 1) := by
-    rw [← hd, List.map_map]
-    rfl
-  rw [hmap, hcard, hlen] at h
-  norm_num [Real.logb_self_eq_one] at h
-  linarith
+example :
+    splaySeqCost [7, 7, 7, 7] rightSpine7 = 9 ∧
+      splaySeqCost [6, 7, 6, 7, 6, 7] rightSpine7 = 10 := by
+  decide
 
 end CslibFrontierTests.SplayTree

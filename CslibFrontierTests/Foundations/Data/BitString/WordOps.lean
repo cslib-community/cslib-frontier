@@ -1,13 +1,18 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Aviv Bar Natan, Anton Kovsharov. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Aviv Bar Natan, Anton Kovsharov
 -/
 
 module
--- upstream: local-only (tests of CslibFrontier.Foundations.Data.BitString.WordOps)
+-- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.Data.BitString.FunctionTables
+import CslibFrontier.Foundations.Data.BitString.Pad10Star
+import CslibFrontier.Foundations.Data.BitString.Support
 import CslibFrontier.Foundations.Data.BitString.WordOps
+
+set_option linter.privateModule false
 
 /-!
 # Concrete boundary-witness tests for `Cslib.BitString.WordOps`
@@ -18,8 +23,6 @@ via concrete `w = 4` and `w = 8` witnesses and boundary separations (XOR vs. mod
 out-of-range zero-padding in `sliceBits`, necessity of `lo₂ + len₂ ≤ len₁` in
 `sliceBits_sliceBits`, coordinatewise vs. numeric order, and truncation weight drop).
 -/
-
-set_option linter.privateModule false
 
 namespace CslibFrontierTests.BitString.WordOps
 
@@ -127,3 +130,131 @@ example :
     decide
 
 end CslibFrontierTests.BitString.WordOps
+
+/-! ## Consolidated tests from `Data/BitString/FunctionTables.lean` -/
+
+/-! # Tests for `Cslib.BitString.decodeTables` -/
+
+namespace CslibFrontierTests.BitString.FunctionTables
+
+open Cslib Cslib.BitString Finset
+
+-- 1. Block layout: with blocks of width 2, the table of the second function starts at bit 2.
+example : decodeTables 2 (fun _ : Fin 2 => 1) [false, true, true, false] 1 ![false] = true := by
+  rw [decodeTables_apply]
+  decide
+
+example : decodeTables 2 (fun _ : Fin 2 => 1) [false, true, true, false] 1 ![true] = false := by
+  rw [decodeTables_apply]
+  decide
+
+-- 2. Missing bits read `false`: a one-bit list leaves the second table all `false`.
+example (y : BitString 2) : decodeTables 4 (fun _ : Fin 2 => 2) [true] 1 y = false := by
+  rw [decodeTables_apply]
+  revert y
+  decide
+
+-- 3. Uniformity: one family of a single 1-input function is decoded from exactly two of the
+-- `2 ^ 3` strings, since bit 2 is never read.
+example : #{r : Fin 3 → Bool | decodeTables 2 (fun _ => 1) (List.ofFn r) ∈
+    ({fun _ _ => true} : Finset ((v : Fin 1) → BooleanFunction 1))} = 2 := by
+  have h := card_filter_decodeTables_mem_mul (n := 1) (B := 2) (p := 3) (ℓ := fun _ => 1)
+    (by decide) (by decide) {fun _ _ => true}
+  simp only [Finset.card_singleton, Finset.univ_unique, Finset.sum_singleton] at h
+  omega
+
+-- 4. The counting form a randomized reduction uses: if at most a third of the families are bad,
+-- at most a third of the random strings decode to a bad family.
+example {n B p : ℕ} {ℓ : Fin n → ℕ} (hℓ : ∀ v, 2 ^ ℓ v ≤ B) (hp : n * B ≤ p)
+    (S : Finset ((v : Fin n) → BooleanFunction (ℓ v)))
+    (hS : 3 * #S ≤ Fintype.card ((v : Fin n) → BooleanFunction (ℓ v))) :
+    3 * #{r : Fin p → Bool | decodeTables B ℓ (List.ofFn r) ∈ S} ≤ 2 ^ p := by
+  simpa using mul_card_filter_decodeTables_mem_le (b := 1) hℓ hp (by simpa using hS)
+
+end CslibFrontierTests.BitString.FunctionTables
+
+/-! ## Consolidated tests from `Data/BitString/Pad10Star.lean` -/
+
+/-! # Tests for `Cslib.BitString.pad10star` and `Cslib.BitString.toBlocks` -/
+
+namespace CslibFrontierTests.BitString.Pad10Star
+
+open Cslib Cslib.BitString
+
+-- 1. Padding: a `1`, then zeros up to the next multiple of the block length; a list of whole
+-- blocks gets one more block.
+example : pad10star 3 [true] = [true, true, false] := rfl
+
+example : pad10star 2 [false, true] = [false, true, true, false] := rfl
+
+example : (pad10star 3 [false, true, true, false]).length = 6 := length_pad10star (by decide) _
+
+-- 2. Cutting drops an incomplete last block, and there are no blocks of width `0`.
+example : toBlocks 2 [true, false, false, true, true] = [![true, false], ![false, true]] := by
+  decide
+
+example (l : List Bool) : toBlocks 0 l = [] := List.eq_nil_of_length_eq_zero (by simp)
+
+-- 3. Block `k` of the padded list, read from the list itself: there are `L.length / r + 1`
+-- blocks, and the zeros of the padding are the default of `getD`.
+example {r : ℕ} (hr : 0 < r) (L : List Bool) (k : ℕ) :
+    (toBlocks r (pad10star r L))[k]? =
+      if k < L.length / r + 1 then some fun i : Fin r => (L ++ [true]).getD (k * r + i) false
+      else none := by
+  simp only [getElem?_toBlocks, length_pad10star_div hr, getD_pad10star]
+
+-- 4. The padded list is the concatenation of its blocks, and it determines the list.
+example {r : ℕ} (hr : 0 < r) (L : List Bool) :
+    (toBlocks r (pad10star r L)).flatMap List.ofFn = pad10star r L :=
+  flatMap_ofFn_toBlocks (dvd_length_pad10star hr L)
+
+example : toBlocks 2 (pad10star 2 [true]) ≠ toBlocks 2 (pad10star 2 [true, true]) :=
+  fun h => by simpa using toBlocks_pad10star_injective (by decide) h
+
+end CslibFrontierTests.BitString.Pad10Star
+
+/-! ## Consolidated tests from `Data/BitString/Support.lean` -/
+
+/-! # Unit tests for `Cslib.BitString.supportOfList` and `Cslib.BitString.indicatorList` -/
+
+namespace CslibFrontierTests.BitString.Support
+
+open Cslib.BitString
+
+-- 1. Empty, exact-length, padded-short, and truncated-long words, plus `mem_supportOfList`.
+example : supportOfList 0 [true, false] = ∅ ∧
+    supportOfList 4 [true, false, true, false] = ({0, 2} : Finset (Fin 4)) ∧
+    supportOfList 4 [true] = ({0} : Finset (Fin 4)) ∧
+    supportOfList 2 [false, true, true, true] = ({1} : Finset (Fin 2)) ∧
+    ((⟨2, by decide⟩ : Fin 4) ∈ supportOfList 4 [true, false, true, false]) ∧
+    ((⟨1, by decide⟩ : Fin 4) ∉ supportOfList 4 [true, false, true, false]) :=
+  ⟨by decide, by decide, by decide, by decide, mem_supportOfList.mpr rfl,
+    mt mem_supportOfList.mp (by decide)⟩
+
+-- 2. Round-trips `supportOfList_ofFn_decide` and `ofFn_decide_mem_supportOfList` + length control.
+example :
+    supportOfList 4 (List.ofFn fun i : Fin 4 => decide (i ∈ ({1, 3} : Finset (Fin 4)))) = {1, 3} ∧
+    (List.ofFn fun i : Fin 3 => decide (i ∈ supportOfList 3 [false, true, true])) =
+      [false, true, true] ∧
+    (List.ofFn fun i : Fin 2 => decide (i ∈ supportOfList 2 [true])) ≠ [true] :=
+  ⟨supportOfList_ofFn_decide {1, 3}, ofFn_decide_mem_supportOfList rfl, by decide⟩
+
+-- 3. `supportOfList_injective_of_length` and `card_supportOfList_of_length` + length controls.
+example {w : List Bool} (hw : w.length = 3)
+    (h : supportOfList 3 w = supportOfList 3 [true, false, true]) :
+    w = [true, false, true] ∧ (supportOfList 3 w).card = 2 ∧
+      (supportOfList 2 [true] = supportOfList 2 [true, false] ∧ [true] ≠ [true, false]) ∧
+      (supportOfList 2 [true, true, true]).card ≠ [true, true, true].count true :=
+  ⟨supportOfList_injective_of_length hw rfl h,
+    by rw [card_supportOfList_of_length hw, supportOfList_injective_of_length hw rfl h]; rfl,
+    by decide, by decide⟩
+
+-- 4. `indicatorList` inverts `supportOfList`, counts the subset, and sets bits on `insert`.
+example : indicatorList ({1, 3} : Finset (Fin 4)) = [false, true, false, true] ∧
+    supportOfList 4 (indicatorList ({1, 3} : Finset (Fin 4))) = {1, 3} ∧
+    (indicatorList ({1, 3} : Finset (Fin 4))).count true = 2 ∧
+    indicatorList (insert 0 ({1, 3} : Finset (Fin 4))) = [true, true, false, true] :=
+  ⟨by decide, supportOfList_indicatorList _, count_true_indicatorList _,
+    by rw [indicatorList_insert]; decide⟩
+
+end CslibFrontierTests.BitString.Support

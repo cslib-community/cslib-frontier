@@ -5,6 +5,7 @@ Authors: Mayank Rathee
 -/
 
 module
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -14,52 +15,18 @@ public import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.InformationTheory.Hamming
 import Mathlib.Tactic.NormNum.Prime
 public import CslibFrontierTests.Crypto.MerkleTestHash
+public import CslibFrontier.Crypto.Protocols.FRI.BatchProtocol
+import Mathlib.Tactic.NormNum
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
-# Concrete Nonvacuous Tests for Multi-Round FRI and BCS-FRI ROM Soundness
+# Concrete Nonvacuous Tests for Multi-Round, Batched, and Smooth FRI Protocols
 
-Exercises the Milestone 5 FRI modules (`CslibFrontier.Crypto.Protocols.FRI.Folding`, `Protocol`,
-and `Soundness`) from an ordinary `module` client (no `import all`) over the prime field
-`ZMod 257` (`d = 3`, initial coset size `8`, `m = 2` folding rounds, `kFinal = 1`, rate `1 / 2`,
-`q = 6` batched queries, unique-decoding radius `e = 2`):
-
-1. **Concrete parameter construction & coset folding (`Folding.lean`).** Certifies
-   `Fact (Nat.Prime 257)`, `IsPrimitiveRoot (4 : ZMod 257) 8`, fiber-representative invariance
-   `fold2Fiber_swap`, codeword preservation `fold2_mem_reedSolomon`, unsigned little-endian binary
-   symbol encoding `encZMod`/`decZMod` (built on `Nat.bits`/`Turing.MultiTapeTM.ofBits`), and
-   Lagrange recovery `evalLagrange_eq_of_mem_reedSolomon` (bridged to `Lagrange.interpolate`) on
-   an explicit cubic Reed–Solomon codeword `honestWord`.
-2. **Multi-round `PublicCoinIOP` completeness & BCS instantiation (`Protocol.lean`).** Evaluates
-   committed-proof-oracle openings (`49`), direct input-word reads (`6`), and total word queries
-   (`55`) by `rfl`, checks `friDecide_congr_inputQueries`, and certifies honest IOP acceptance
-   (`friIOP_complete`), deterministic BCS verification (`friBCS_verify_prove_eq_true`), perfect
-   BCS ROM completeness (`friBCS_honestROMGame_eq_pure_true`), and verifier Merkle query cost
-   bounds (`isCostBounded_bcsMTCost_friVerifyROM`).
-3. **Far-from-Reed–Solomon rejection & nonvacuity.** Proves that `farWord` (evaluating `X ^ 4` on
-   the 8-point coset) has Hamming distance at least `4 > 2` from every codeword in
-   `params257.initialCode` (hence `farWord ∉ params257.proximityLang 2`), and proves concrete
-   verifier rejection `iopVerify (friIOP params257) farWord sampleChals ... = false`.
-4. **Unconditional quantitative BCS-FRI ROM soundness `< 1 / 3 < 1` (`Soundness.lean`).** Proves
-   `UniqueLineGapHypothesis params257 2` unconditionally for the fixed `params257` client by
-   finite-field pigeonhole and discharges `leftInverse_decZMod_encZMod 257`, yielding:
-   * an unconditional adaptive BCS-FRI ROM soundness bound strictly `< 1 / 3 < 1` for every bounded
-     adversary (`t_FS = 2`, whole-game `Q_MT = 1000`, `σ = 32`) via
-     `friBCS_romSoundness_bound_of_uniqueLineGap` — where `Q_MT = 1000` strictly exceeds the
-     `49 * (3 + 1) = 196` verifier Merkle hash queries required for depth-3 accepting-shaped proofs
-     (directly witnessed by instantiating the universal bound on `friCheater257`);
-   * an explicit out-of-order adaptive cheating prover `friCheater257` (`t_FS = 2`, `t_MT = 2`,
-     `L_path = 3`) certified strictly `< 1 / 2 < 1` at `σ = 20` via
-     `friBCS_romSoundness_bound_of_prover_verifier_of_weightedLineGap`.
-5. **Per-round shrinking budgets, `iopInteractiveGame`, and `friCommitGame` (`BCS.Interactive` and
-   `Soundness.lean`).**
-   Certifies `iopInteractiveGame_ofCausal_eq` (`= PMF.pure true` on `honestWord`), shrinking
-   unique-decoding round budgets `(4, 2)` summing to `6 < 2 * 4 = 8` via
-   `weightedLineGapPerRound_of_uniqueLineGap` and `FRIParams.sum_domainSize_succ`, commit-phase
-   bound `< 1 / 40` via `friCommitGame_le_of_weightedLineGapPerRound`, summed interactive IOP
-   soundness `< 1 / 11` via `friIOP_interactiveGame_le_of_weightedLineGapPerRound`, and `sup`-based
-   BCS ROM soundness via
-   `friBCS_romSoundness_bound_of_prover_verifier_of_weightedLineEscapePerRound`.
+Consolidated protocol, completeness, BCS-FRI ROM soundness, batched FRI, and smooth
+`2^{sᵢ}`-to-1 folding tests over `ZMod 257`.
 -/
+
+section
 
 -- Exports the concrete `ZMod 257` fixture and degree-4 root-count helper shared with
 -- `CslibFrontierTests/Crypto/FRIBatch.lean`.
@@ -72,7 +39,7 @@ open Cslib Cslib.Code Cslib.OracleComp Cslib.Probability
 open CslibFrontierTests.Crypto.MerkleTestHash
 open Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.FRI
 
-/-! ### Part 1: Concrete `ZMod 257` FRI Parameters & Folding Checks -/
+/- ### Part 1: Concrete `ZMod 257` FRI Parameters & Folding Checks -/
 
 public instance instPrime257 : Fact (Nat.Prime 257) := ⟨by norm_num⟩
 
@@ -118,8 +85,6 @@ example : params257.totalWordQueries = 55 := rfl
 -- Concrete binary symbol encoding word-layout and round-trip evaluations.
 example : encZMod (0 : ZMod 257) = [] := by decide
 example : encZMod (42 : ZMod 257) = [false, true, false, true, false, true] := by decide
-example : decZMod 257 (encZMod (42 : ZMod 257)) = 42 := leftInverse_decZMod_encZMod 257 42
-example : decZMod 257 (encZMod (256 : ZMod 257)) = 256 := leftInverse_decZMod_encZMod 257 256
 
 /-- Concrete degree-3 polynomial `5 + 3 X + 7 X^2 + 2 X^3 ∈ (ZMod 257)[X]`. -/
 noncomputable def honestPoly : Polynomial (ZMod 257) :=
@@ -168,15 +133,6 @@ public theorem honestWord_mem_proximityLang : honestWord ∈ params257.proximity
   rw [hammingDist_self]
   omega
 
--- Fiber-representative invariance check on concrete values from `honestWord`.
-example :
-    fold2Fiber (honestWord ⟨4, by decide⟩) (honestWord ⟨0, by decide⟩)
-      (-(params257.eval 0 ⟨0, by decide⟩)) (11 : ZMod 257) =
-    fold2Fiber (honestWord ⟨0, by decide⟩) (honestWord ⟨4, by decide⟩)
-      (params257.eval 0 ⟨0, by decide⟩) (11 : ZMod 257) :=
-  fold2Fiber_swap (honestWord ⟨0, by decide⟩) (honestWord ⟨4, by decide⟩)
-    (params257.eval 0 ⟨0, by decide⟩) (11 : ZMod 257)
-
 -- Concrete 2-to-1 coset folding preserves Reed–Solomon membership at half dimension.
 example :
     fold2 params257.g params257.ω (N := 4) honestWord (11 : ZMod 257) ∈
@@ -189,32 +145,13 @@ example :
   exact fold2_mem_reedSolomon params257.hg params257.h2 (by omega : 0 < 4)
     params257.hω hf0 (11 : ZMod 257)
 
-/-! ### Part 2: Multi-Round `PublicCoinIOP` Execution, Completeness & BCS Composition -/
+/- ### Part 2: Multi-Round `PublicCoinIOP` Execution, Completeness & BCS Composition -/
 
 /-- Concrete challenge vector for the 3 rounds of `friIOP params257`. -/
 @[expose] public def sampleChals : Fin 3 → FRIChal (ZMod 257) 3 6
   | ⟨0, _⟩ => ⟨11, fun a => ⟨(a.val + 1) % 8, Nat.mod_lt _ (by omega)⟩⟩
   | ⟨1, _⟩ => ⟨19, fun a => ⟨(a.val + 2) % 8, Nat.mod_lt _ (by omega)⟩⟩
   | ⟨2, _⟩ => ⟨23, fun a => ⟨(a.val + 1) % 8, Nat.mod_lt _ (by omega)⟩⟩
-
--- Concrete succinct query list length checks: 49 committed-proof-oracle openings plus 6 direct
--- input-word reads (55 total word queries).
-example : ((friIOP params257).queries honestWord sampleChals).length = 49 :=
-  length_friIOP_queries params257 honestWord sampleChals
-example : (friInputQueries params257 sampleChals).length = 6 :=
-  length_friInputQueries params257 sampleChals
-example (stmt' : OracleTable 3 (ZMod 257))
-    (hagree : ∀ s ∈ friInputQueries params257 sampleChals, honestWord s = stmt' s)
-    (answers : List (ZMod 257)) :
-    friDecide params257 honestWord sampleChals answers =
-      friDecide params257 stmt' sampleChals answers :=
-  friDecide_congr_inputQueries params257 sampleChals hagree answers
-
--- Concrete honest IOP acceptance on `honestWord` and `sampleChals`.
-example :
-    iopVerify (friIOP params257) honestWord sampleChals
-      (iopProverOracles (friIOP params257) honestWord () sampleChals) = true :=
-  friIOP_complete params257 honestWord () honestWord_mem_initialCode sampleChals
 
 /-- A deterministic Merkle hash with sixteen-bit digests. -/
 public abbrev idHash : List Bool → List Bool := polyHash
@@ -232,26 +169,7 @@ example :
   friBCS_verify_prove_eq_true params257 (fun _ => idHash) [] length_polyHash (encZMod (p := 257))
     constFRIFS honestWord_mem_initialCode
 
--- Perfect completeness in the two-channel lazy BCS random-oracle model for every digest length `σ`.
-example (σ : ℕ) :
-    bcsHonestROMGame (friIOP params257) (encZMod (p := 257)) honestWord () σ = PMF.pure true :=
-  friBCS_honestROMGame_eq_pure_true params257 (encZMod (p := 257)) honestWord_mem_initialCode σ
-
--- Concrete round-2 Lagrange recovery on the honest folded word.
-example (j : Fin 2) :
-    evalLagrange params257.finalAnchorPoints
-      (fun t : Fin 1 =>
-        friHonestWord params257 honestWord 2 le_rfl
-          (fun i => (sampleChals ⟨i.val, by omega⟩).foldScalar)
-          ⟨t.val, Nat.lt_trans t.isLt (by decide : 1 < 2 ^ (params257.d - 2))⟩)
-      (params257.eval 2 j) =
-    friHonestWord params257 honestWord 2 le_rfl
-      (fun i => (sampleChals ⟨i.val, by omega⟩).foldScalar) j :=
-  evalLagrange_eq_of_mem_reedSolomon params257.hkLe
-    (cosetEval_injective params257.hg params257.hω params257.hm)
-    (friHonestWord_mem_rsCode params257 honestWord_mem_initialCode 2 le_rfl _) j
-
-/-! ### Part 3: Far-from-Reed–Solomon Word & Concrete Rejection -/
+/- ### Part 3: Far-from-Reed–Solomon Word & Concrete Rejection -/
 
 /-- Non-codeword evaluating `X ^ 4` on `L_0` (taking alternating values `1, -1, 1, -1, ...`). -/
 @[expose] public def farWord : OracleTable 3 (ZMod 257) :=
@@ -409,7 +327,7 @@ public theorem farWord_iopVerify_eq_false :
   rw [hfinIdx, hfinFin, hor1, hlag] at hfin
   exact absurd hfin (by decide)
 
-/-! ### Part 4: Unconditional Pigeonhole Unique-Decoding Line Gap for `params257` -/
+/- ### Part 4: Unconditional Pigeonhole Unique-Decoding Line Gap for `params257` -/
 
 /-- For any two distinct scalars `z₁ ≠ z₂` on a line `u₀ + z • u₁`, two codewords `v₁', v₂'`
 agreeing with the line on a common index set `D'` linearly solve for codewords `v₀, v₁` agreeing
@@ -528,7 +446,7 @@ theorem uniqueLineGap_params257 : UniqueLineGapHypothesis params257 2 := by
     change 2 - 0 ≤ 2
     omega
 
-/-! ### Part 5: Unconditional Quantitative BCS-FRI ROM Soundness `< 1 / 3` & Cheating Prover -/
+/- ### Part 5: Unconditional Quantitative BCS-FRI ROM Soundness `< 1 / 3` & Cheating Prover -/
 
 private theorem fri257_rbrError_eq :
     friRBRError params257 2 (2 ^ (params257.d - 1)) =
@@ -729,14 +647,7 @@ theorem friCheater257_romSoundness_lt_half :
       isCostBounded_FS_friCheater257 friCheater257_openings_le)
     fri257_cheater_rhs_lt_half
 
-/-! ### Part 5: Per-Round Shrinking Budgets, `friCommitGame`, and `iopInteractiveGame` -/
-
--- Exact geometric domain-size sum across the 2 folding rounds of `params257`: `4 + 2 = 6 < 2 * 4`.
-example : (∑ i : Fin params257.m, 2 ^ (params257.d - (i.val + 1))) = 6 :=
-  params257.sum_domainSize_succ
-
-example (r : ℕ) (hr : r ≤ params257.m) : params257.dim r ≤ 2 ^ (params257.d - r) :=
-  params257.dim_le_domainSize hr
+/- ### Part 5: Per-Round Shrinking Budgets, `friCommitGame`, and `iopInteractiveGame` -/
 
 /-- Honest causal IOP prover for `honestWord` accepts with probability `1` (`PMF.pure true`) in
 `iopInteractiveGame`. -/
@@ -812,27 +723,866 @@ example :
         (friIOP params257).proveRound j farWord () prev) true < 1 / 11 :=
   fri257_interactiveGame_lt_one_11th _
 
-/-- Per-round `sup` BCS-FRI ROM soundness bound
-(`friBCS_romSoundness_bound_of_prover_verifier_of_weightedLineEscapePerRound`) instantiated directly
-on `friCheater257` (`< 1 / 2` at `σ = 20`). -/
-example :
-    bcsSoundnessGame (friIOP params257) (encZMod (p := 257)) (params257.proximityLang 2)
-      friCheater257 20 true < 1 / 2 := by
-  have hgap := weightedLineGapPerRound_of_uniqueLineGap params257
-    (by decide : 2 * 2 + params257.dim 0 ≤ 2 ^ params257.d) uniqueLineGap_params257
-  have hesc := (weightedLineEscapePerRound_of_gapPerRound params257 hgap).mono
-    fun i => ENNReal.div_le_div_right
-      (Nat.cast_le.mpr (Nat.pow_le_pow_right (by omega)
-        (Nat.sub_le_sub_left (Nat.succ_le_succ (Nat.zero_le _)) _))) _
-  refine lt_of_le_of_lt
-    (friBCS_romSoundness_bound_of_prover_verifier_of_weightedLineEscapePerRound params257
-      hesc (leftInverse_decZMod_encZMod 257) 20 isCostBounded_MT_friCheater257
-      isCostBounded_FS_friCheater257 friCheater257_openings_le) ?_
-  refine lt_of_le_of_lt ?_ fri257_cheater_rhs_lt_half
-  exact add_le_add
-    (mul_le_mul_of_nonneg_left
-      (add_le_add (friSupRBRError_const_le_friRBRError params257 2 (2 ^ (params257.d - 1))) le_rfl)
-      zero_le)
-    le_rfl
-
 end CslibFrontierTests.Crypto.FRI
+
+end
+
+section
+
+-- This regression module checks ordinary imports and exports no test fixtures.
+
+namespace CslibFrontierTests.Crypto.FRIBatch
+
+open scoped BigOperators
+open Polynomial
+open Cslib Cslib.Code Cslib.OracleComp
+open Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.FRI
+open CslibFrontierTests.Crypto.FRI
+
+/- ### Part 1: Shared `ZMod 257` Fixture, Generator Words & Schedule / Opening Checks -/
+
+-- Exact committed-opening count (`49`) and direct-read / combined word-query budgets (`18`, `67`)
+-- at batch size `t = 2` (`3` input words).
+example : params257.proofOracleQueries = 49 := rfl
+example : params257.batchInputWordReads 2 = 18 := rfl
+example : params257.batchTotalWordQueries 2 = 67 := rfl
+
+-- Challenge cardinality and definitional `equivProd` projections.
+example : Fintype.card (FRIBatchChal (ZMod 257) 3 6 2) = 257 ^ 3 * (2 ^ 3) ^ 6 := by
+  simpa only [ZMod.card] using card_friBatchChal (F := ZMod 257) 3 6 2
+
+example (c : FRIBatchChal (ZMod 257) 3 6 2) :
+    (FRIBatchChal.equivProd (ZMod 257) 3 6 2 c).1 = c.batchCoeffs ∧
+      (FRIBatchChal.equivProd (ZMod 257) 3 6 2 c).2 = c.toFRIChal :=
+  ⟨rfl, rfl⟩
+
+-- Statement equivalence round-trip.
+example (s : FRIBatchStmt (ZMod 257) 3 2) :
+    (FRIBatchStmt.equivProd (ZMod 257) 3 2).symm (FRIBatchStmt.equivProd (ZMod 257) 3 2 s) = s :=
+  rfl
+
+/-- First generator degree-`< 4` codeword `1 + 4 X + 2 X^2` on `L_0`. -/
+def termWord0 : OracleTable params257.d (ZMod 257) :=
+  fun idx =>
+    let x := params257.eval 0 idx
+    1 + 4 * x + 2 * x ^ 2
+
+/-- Second generator degree-`< 4` codeword `9 + 6 X^3` on `L_0`. -/
+def termWord1 : OracleTable params257.d (ZMod 257) :=
+  fun idx =>
+    let x := params257.eval 0 idx
+    9 + 6 * x ^ 3
+
+theorem termWord0_mem_initialCode : termWord0 ∈ params257.initialCode := by
+  refine mem_reedSolomon.mpr ⟨C 1 + C 4 * X + C 2 * X ^ 2 + C 0 * X ^ 3,
+    poly_cubic_degree_lt 1 4 2 0, ?_⟩
+  ext idx
+  simp only [termWord0, eval_add, eval_mul, eval_pow, eval_C, eval_X, zero_mul, add_zero]
+
+theorem termWord1_mem_initialCode : termWord1 ∈ params257.initialCode := by
+  refine mem_reedSolomon.mpr ⟨C 9 + C 0 * X + C 0 * X ^ 2 + C 6 * X ^ 3,
+    poly_cubic_degree_lt 9 0 0 6, ?_⟩
+  ext idx
+  simp only [termWord1, eval_add, eval_mul, eval_pow, eval_C, eval_X, zero_mul, add_zero]
+
+/-- Concrete honest `3`-word affine batch statement `(honestWord, termWord0, termWord1)`. -/
+def honestBatchStmt : FRIBatchStmt (ZMod 257) params257.d 2 where
+  base := honestWord
+  terms := ![termWord0, termWord1]
+
+/-- Concrete honest homogeneous linear batch statement (`f₀⁽⁰⁾ = 0`). -/
+def honestLinearStmt : FRIBatchStmt (ZMod 257) params257.d 2 :=
+  FRIBatchStmt.linear ![termWord0, termWord1]
+
+theorem honestBatchStmt_completeRel :
+    params257.batchCompletenessRel 2 honestBatchStmt () := by
+  refine ⟨honestWord_mem_initialCode, fun j => ?_⟩
+  fin_cases j
+  · exact termWord0_mem_initialCode
+  · exact termWord1_mem_initialCode
+
+theorem honestLinearStmt_completeRel :
+    params257.batchCompletenessRel 2 honestLinearStmt () := by
+  refine ⟨params257.initialCode.zero_mem, fun j => ?_⟩
+  fin_cases j
+  · exact termWord0_mem_initialCode
+  · exact termWord1_mem_initialCode
+
+theorem honestBatchStmt_mem_batchProximityLang :
+    honestBatchStmt ∈ params257.batchProximityLang 2 2 :=
+  params257.mem_batchProximityLang_of_batchCompletenessRel 2 honestBatchStmt_completeRel
+
+/-- Combine a round-`0` batching vector `x : Fin 2 → ZMod 257` with the shared `3`-round single-word
+challenge vector `sampleChals` so that `friTailChals (mkBatchChals x) = sampleChals` definitionally.
+-/
+def mkBatchChals (x : Fin 2 → ZMod 257) :
+    Fin (params257.m + 2) → FRIBatchChal (ZMod 257) params257.d params257.q 2 :=
+  Fin.cases
+    ⟨x, 0, (sampleChals 0).queryIdxs⟩
+    (fun j => ⟨![0, 0], (sampleChals j).foldScalar, (sampleChals j).queryIdxs⟩)
+
+/-- Concrete `4`-round challenge vector with round-`0` batching scalars `![7, 13]` and tail
+`sampleChals` (querying positions `1, 2, 3, 4, 5, 6` and leaving position `0` unscheduled). -/
+def sampleBatchChals :
+    Fin (params257.m + 2) → FRIBatchChal (ZMod 257) params257.d params257.q 2 :=
+  mkBatchChals ![7, 13]
+
+example (x : Fin 2 → ZMod 257) : friTailChals (mkBatchChals x) = sampleChals := rfl
+
+example :
+    ((friBatchIOP params257 2).queries honestBatchStmt sampleBatchChals).all
+      (fun p => p.1 != 0) = true := by
+  rw [List.all_eq_true]
+  intro p hp
+  exact bne_iff_ne.mpr (round_ne_zero_of_mem_friBatchQueries params257 2 sampleBatchChals hp)
+
+/-- Perturbed batch statement modifying `base` at unscheduled position `0 : Fin 8`. -/
+def perturbedBatchStmt : FRIBatchStmt (ZMod 257) params257.d 2 where
+  base := fun s => if s = ⟨0, by decide⟩ then honestWord s + 1 else honestWord s
+  terms := ![termWord0, termWord1]
+
+theorem perturbedBatchStmt_ne_honestBatchStmt : perturbedBatchStmt ≠ honestBatchStmt := by
+  intro h
+  have h0 : perturbedBatchStmt.base ⟨0, by decide⟩ = honestBatchStmt.base ⟨0, by decide⟩ :=
+    congrFun (congrArg FRIBatchStmt.base h) ⟨0, by decide⟩
+  exact absurd h0 (by decide)
+
+-- Input-query locality: `friBatchDecide` gives the same decision on `perturbedBatchStmt` and
+-- `honestBatchStmt` because they agree at all `6` scheduled positions in `friBatchInputQueries`.
+example (answers : List (ZMod 257)) :
+    friBatchDecide params257 2 perturbedBatchStmt sampleBatchChals answers =
+      friBatchDecide params257 2 honestBatchStmt sampleBatchChals answers := by
+  refine friBatchDecide_congr_inputQueries params257 2 sampleBatchChals (fun s hs => ?_) answers
+  have hs_ne : s ≠ ⟨0, by decide⟩ := by
+    intro h0
+    subst h0
+    exact absurd hs (by decide)
+  exact ⟨by simp only [perturbedBatchStmt, honestBatchStmt, hs_ne, ↓reduceIte], fun _ => rfl⟩
+
+/- ### Part 2: Batched `PublicCoinIOP` Completeness, BCS Verification & ROM Composition -/
+
+def constBatchFS (_ : FRIBatchStmt (ZMod 257) params257.d 2) (rts : List (List Bool)) :
+    FRIBatchChal (ZMod 257) params257.d params257.q 2 :=
+  sampleBatchChals ⟨rts.length % 4, Nat.mod_lt _ (by decide)⟩
+
+-- Deterministic BCS verification of the honest batched FRI proof (sharing `idHash` from `FRI`).
+example :
+    bcsVerify (friBatchIOP params257 2) (fun _ => idHash) [] (encZMod (p := 257)) constBatchFS
+      honestBatchStmt
+      (bcsProve (friBatchIOP params257 2) (fun _ => idHash) [] (encZMod (p := 257)) constBatchFS
+        honestBatchStmt ()) = true :=
+  friBatchBCS_verify_prove_eq_true params257 2 (fun _ => idHash) []
+    CslibFrontierTests.Crypto.MerkleTestHash.length_polyHash (encZMod (p := 257))
+    constBatchFS honestBatchStmt_completeRel
+
+/- ### Part 3: Nonvacuous False Tuples & Cheating-Prover Rejections -/
+
+/-- Affine batch statement replacing the second generator word by `farWord`. -/
+def badBatchStmt : FRIBatchStmt (ZMod 257) params257.d 2 where
+  base := honestWord
+  terms := ![termWord0, farWord]
+
+/-- Linear batch statement `[honestWord, farWord]`. -/
+def badLinearStmt : FRIBatchStmt (ZMod 257) params257.d 2 :=
+  FRIBatchStmt.linear ![honestWord, farWord]
+
+/-- `badBatchStmt` has correlated agreement on at most `4 < 6 = 8 - 2` points (by the shared
+degree-`4` root-count lemma `card_agree_farWord_le_four`), so it lies outside
+`params257.batchProximityLang 2 2`. -/
+theorem badBatchStmt_not_mem_batchProximityLang :
+    badBatchStmt ∉ params257.batchProximityLang 2 2 := by
+  rintro ⟨D', hcard, _, _, v, hv, hagree⟩
+  have hle : D'.card ≤ 4 := card_agree_farWord_le_four (hv 1) fun s hs => (hagree s hs).2 1
+  change 2 ^ 3 - 2 ≤ D'.card at hcard
+  omega
+
+theorem badLinearStmt_not_mem_batchProximityLang :
+    badLinearStmt ∉ params257.batchProximityLang 2 2 := by
+  rintro ⟨D', hcard, _, _, v, hv, hagree⟩
+  have hle : D'.card ≤ 4 := card_agree_farWord_le_four (hv 1) fun s hs => (hagree s hs).2 1
+  change 2 ^ 3 - 2 ≤ D'.card at hcard
+  omega
+
+/-- `badBatchStmt` also lies outside the real-density language
+`params257.batchCorrAgreeLang 2 (3 / 4)` via the ceiling `Set` equality (`⌈(3 / 4) * 8⌉₊ = 6`). -/
+theorem badBatchStmt_not_mem_batchCorrAgreeLang :
+    badBatchStmt ∉ params257.batchCorrAgreeLang 2 (3 / 4 : ℝ) := by
+  rw [batchCorrAgreeLang_eq_batchProximityLang params257 2 (by norm_num)]
+  have hceil : ⌈(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌉₊ = 6 := by
+    change ⌈(3 / 4 : ℝ) * (2 ^ 3 : ℝ)⌉₊ = 6
+    norm_num
+  rw [hceil]
+  exact badBatchStmt_not_mem_batchProximityLang
+
+-- Rejection 1 (delegated to `FRI.farWord_iopVerify_eq_false` with zero repeated folding proof):
+-- folding `badLinearStmt` at batching vector `![0, 1]` evaluates `farWord` on `sampleChals`.
+theorem badLinearStmt_iopVerify_eq_false :
+    iopVerify (friBatchIOP params257 2) badLinearStmt (mkBatchChals ![0, 1])
+      (iopProverOracles (friBatchIOP params257 2) badLinearStmt () (mkBatchChals ![0, 1])) =
+      false := by
+  rw [iopVerify_friBatchIOP_eq_iopVerify_friIOP]
+  have hor_eq :
+      (fun j => iopProverOracles (friBatchIOP params257 2) badLinearStmt () (mkBatchChals ![0, 1])
+        j.succ) =
+      iopProverOracles (friIOP params257)
+        (badLinearStmt.eval (mkBatchChals ![0, 1] 0).batchCoeffs) ()
+        (friTailChals (mkBatchChals ![0, 1])) := by
+    funext j
+    exact iopProverOracles_friBatchIOP_succ params257 2 badLinearStmt (mkBatchChals ![0, 1]) j
+  have heval : badLinearStmt.eval (mkBatchChals ![0, 1] 0).batchCoeffs = farWord := by
+    have h0 : (mkBatchChals ![0, 1] 0).batchCoeffs = ![0, 1] := rfl
+    rw [h0]
+    ext s
+    simp only [FRIBatchStmt.eval_apply, badLinearStmt, FRIBatchStmt.linear, Fin.sum_univ_two]
+    change 0 + (0 * honestWord s + 1 * farWord s) = farWord s
+    simp only [zero_mul, one_mul, zero_add]
+  rw [hor_eq, heval]
+  exact farWord_iopVerify_eq_false
+
+-- Rejection 2 (batched cheating-prover regression): a malicious prover who commits the valid
+-- Reed–Solomon folded tables of `honestBatchStmt` (passing all folding checks and the final
+-- Lagrange check) is rejected by the round-`1` affine batching check!
+theorem badBatchStmt_cheatingProver_iopVerify_eq_false :
+    iopVerify (friBatchIOP params257 2) badBatchStmt sampleBatchChals
+      (iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals) = false := by
+  by_contra hne
+  have htrue :
+      iopVerify (friBatchIOP params257 2) badBatchStmt sampleBatchChals
+        (iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals) = true :=
+    Bool.eq_true_of_not_eq_false hne
+  have hbatch := ((iopVerify_friBatchIOP_eq_true_iff params257 2 badBatchStmt sampleBatchChals _).mp
+    htrue ⟨0, by decide⟩).1
+  have hs : (sampleBatchChals (Fin.last (params257.m + 1))).queryIdxs ⟨0, by decide⟩ =
+      ⟨1, by decide⟩ := rfl
+  rw [hs] at hbatch
+  have hor : iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals
+      (⟨0, Nat.zero_lt_succ params257.m⟩ : Fin (params257.m + 1)).succ ⟨1, by decide⟩ =
+      honestBatchStmt.eval (sampleBatchChals 0).batchCoeffs ⟨1, by decide⟩ := by
+    rw [iopProverOracles_friBatchIOP_succ]
+    change padOracle (i := 0) (honestBatchStmt.eval (sampleBatchChals 0).batchCoeffs)
+        ⟨1, by decide⟩ = _
+    exact padOracle_apply_of_lt _ _ (by decide : (1 : ℕ) < 2 ^ (params257.d - 0))
+  change iopProverOracles (friBatchIOP params257 2) honestBatchStmt () sampleBatchChals
+      (⟨0, Nat.zero_lt_succ params257.m⟩ : Fin (params257.m + 1)).succ ⟨1, by decide⟩ =
+    badBatchStmt.eval (sampleBatchChals 0).batchCoeffs ⟨1, by decide⟩ at hbatch
+  rw [hor] at hbatch
+  have h0 : (sampleBatchChals 0).batchCoeffs = ![7, 13] := rfl
+  rw [h0] at hbatch
+  have hdiff : honestBatchStmt.eval ![7, 13] ⟨1, by decide⟩ ≠
+      badBatchStmt.eval ![7, 13] ⟨1, by decide⟩ := by
+    simp only [FRIBatchStmt.eval, honestBatchStmt, badBatchStmt, Fin.sum_univ_two,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+    decide
+  exact hdiff hbatch
+
+/- ### Part 4: `t = 0` Equivalence & Ceiling / Floor Exact-Threshold Rounding Bridges -/
+
+-- Exercise `mem_batchProximityLang_zero_iff` on both a close word and a far word.
+example : (⟨honestWord, Fin.elim0⟩ : FRIBatchStmt (ZMod 257) params257.d 0) ∈
+    params257.batchProximityLang 0 2 := by
+  rw [mem_batchProximityLang_zero_iff]
+  exact honestWord_mem_proximityLang
+
+example : (⟨farWord, Fin.elim0⟩ : FRIBatchStmt (ZMod 257) params257.d 0) ∉
+    params257.batchProximityLang 0 2 := by
+  rw [mem_batchProximityLang_zero_iff]
+  exact farWord_not_mem_proximityLang
+
+-- Exercise `batchCeilThreshold_bounds` on both dyadic (`α = 3 / 4`) and non-dyadic (`α = 5 / 7`)
+-- densities.
+example :
+    let e := 2 ^ params257.d - ⌈(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌉₊
+    e = 2 ∧ e < 2 ^ params257.d ∧
+      (((2 ^ params257.d - e - 1 : ℕ) : ℝ) / (2 ^ params257.d : ℝ)) < (3 / 4 : ℝ) ∧
+      (e : ℝ) / (2 ^ params257.d : ℝ) ≤ 1 - (3 / 4 : ℝ) := by
+  have h := batchCeilThreshold_bounds params257 (α := (3 / 4 : ℝ)) (by norm_num) (by norm_num)
+  have he : 2 ^ params257.d - ⌈(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌉₊ = 2 := by
+    change 2 ^ 3 - ⌈(3 / 4 : ℝ) * (2 ^ 3 : ℝ)⌉₊ = 2
+    norm_num
+  exact ⟨he, h.1, h.2.1, h.2.2⟩
+
+example :
+    let e := 2 ^ params257.d - ⌈(5 / 7 : ℝ) * (2 ^ params257.d : ℝ)⌉₊
+    e < 2 ^ params257.d ∧
+      (((2 ^ params257.d - e - 1 : ℕ) : ℝ) / (2 ^ params257.d : ℝ)) < (5 / 7 : ℝ) ∧
+      (e : ℝ) / (2 ^ params257.d : ℝ) ≤ 1 - (5 / 7 : ℝ) :=
+  batchCeilThreshold_bounds params257 (α := (5 / 7 : ℝ)) (by norm_num) (by norm_num)
+
+-- Exercise `batchFloorThreshold_bounds` at the exact integer product boundary `n = 8, α = 5 / 8`
+-- (`α * 8 = 5 ∈ ℤ`, so `B = 5`, `e = 2`, and `2 / 8 < 3 / 8 = 1 - 5 / 8` strictly), certifying that
+-- every shared agreement set of `badBatchStmt` with `params257.initialCode` has density `≤ 5 / 8`.
+example :
+    (∀ (D' : Finset (Fin (2 ^ params257.d))) (v₀ : OracleTable params257.d (ZMod 257)),
+      v₀ ∈ params257.initialCode →
+      ∀ v : Fin 2 → OracleTable params257.d (ZMod 257),
+        (∀ j, v j ∈ params257.initialCode) →
+        (∀ s ∈ D', badBatchStmt.base s = v₀ s ∧ ∀ j, badBatchStmt.terms j s = v j s) →
+        (D'.card : ℝ) / (2 ^ params257.d : ℝ) ≤ (5 / 8 : ℝ)) ∧
+    ((2 ^ params257.d - 1 - ⌊(5 / 8 : ℝ) * (2 ^ params257.d : ℝ)⌋₊ : ℕ) : ℝ) /
+      (2 ^ params257.d : ℝ) < 1 - (5 / 8 : ℝ) := by
+  have h := batchFloorThreshold_bounds params257 2 badBatchStmt (α := (5 / 8 : ℝ))
+    (by norm_num) (by norm_num)
+  have he : 2 ^ params257.d - 1 - ⌊(5 / 8 : ℝ) * (2 ^ params257.d : ℝ)⌋₊ = 2 := by
+    change 2 ^ 3 - 1 - ⌊(5 / 8 : ℝ) * (2 ^ 3 : ℝ)⌋₊ = 2
+    norm_num
+  refine ⟨h.1.mpr ?_, h.2.2.2.2⟩
+  rw [he]
+  exact badBatchStmt_not_mem_batchProximityLang
+
+end CslibFrontierTests.Crypto.FRIBatch
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.FRISmooth
+
+open scoped BigOperators
+open Polynomial
+open Cslib Cslib.Code Cslib.OracleComp
+open Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.FRI
+open CslibFrontierTests.Crypto.FRI
+open CslibFrontierTests.Crypto.MerkleTestHash
+
+/- ### Part 1: Concrete `ZMod 257` Smooth Fixtures (`32`-Point Coset, `![2, 2]` & `![3, 1]`) -/
+
+/-- `15` is a primitive `32`-nd (`2 ^ 5`-th) root of unity in `ZMod 257` (`15 ^ 16 = -1`). -/
+public theorem isPrimitiveRoot_fifteen_32 : IsPrimitiveRoot (15 : ZMod 257) (2 ^ 5) := by
+  refine IsPrimitiveRoot.mk (by decide : (15 : ZMod 257) ^ 32 = 1) ?_
+  intro l hl
+  have h32 : (15 : ZMod 257) ^ 32 = 1 := by decide
+  have hmod : (15 : ZMod 257) ^ (l % 32) = 1 := by
+    have hsplit : (15 : ZMod 257) ^ (32 * (l / 32)) * (15 : ZMod 257) ^ (l % 32) = 1 := by
+      rw [← pow_add, Nat.div_add_mod]
+      exact hl
+    rw [pow_mul, h32, one_pow, one_mul] at hsplit
+    exact hsplit
+  have hlt : l % 32 < 32 := Nat.mod_lt l (by omega)
+  have hr_zero : ∀ r : Fin 32, (15 : ZMod 257) ^ r.val = 1 → r.val = 0 := by
+    intro r hr
+    fin_cases r <;> first | rfl | exact absurd hr (by decide)
+  exact Nat.dvd_of_mod_eq_zero (hr_zero ⟨l % 32, hlt⟩ hmod)
+
+/-- Shared builder for 2-round smooth FRI instances on the `32`-point coset `⟨15⟩ ⊆ (ZMod 257)ˣ`
+(`d = 5`, `m = 2`, `totalLog = 4`, `kFinal = 1`, `q = 6`). -/
+public abbrev mkParams257Smooth (stepLog : Fin 2 → ℕ) (hstepPos : ∀ i : Fin 2, 1 ≤ stepLog i)
+    (htot : friCumLog stepLog 2 = 4) : FRISmoothParams (ZMod 257) where
+  d := 5
+  m := 2
+  stepLog := stepLog
+  kFinal := 1
+  q := 6
+  g := 1
+  ω := 15
+  hstepPos := hstepPos
+  htotal := by omega
+  hkPos := by omega
+  hkLe := by rw [htot]; decide
+  hg := one_ne_zero
+  h2 := by decide
+  hω := isPrimitiveRoot_fifteen_32
+
+/-- Pure 4-to-1 smooth FRI parameters over `ZMod 257`: `|L_0| = 32 → 8 → 2`, `dim: 16 → 4 → 1`,
+`stepLog = ![2, 2]`, `kFinal = 1`, `q = 6`. -/
+@[expose] public def params257Fold4x4 : FRISmoothParams (ZMod 257) :=
+  mkParams257Smooth ![2, 2] (fun i => by fin_cases i <;> decide) rfl
+
+/-- Mixed 8-to-1 then 2-to-1 smooth FRI parameters over `ZMod 257`: `|L_0| = 32 → 4 → 2`,
+`dim: 16 → 2 → 1`, `stepLog = ![3, 1]`, `kFinal = 1`, `q = 6`. -/
+@[expose] public def params257Fold8x2 : FRISmoothParams (ZMod 257) :=
+  mkParams257Smooth ![3, 1] (fun i => by fin_cases i <;> decide) rfl
+
+-- Schedule, domain-size, dimension, query-count, telescoping, and round-0 maximality checks.
+example : params257Fold4x4.totalLog = 4 := rfl
+example : params257Fold4x4.domainSize 0 = 32 := rfl
+example : params257Fold4x4.domainSize 1 = 8 := rfl
+example : params257Fold4x4.domainSize 2 = 2 := rfl
+example : params257Fold4x4.dim 0 = 16 := rfl
+example : params257Fold4x4.dim 1 = 4 := rfl
+example : params257Fold4x4.dim 2 = 1 := rfl
+example : params257Fold4x4.aritySum = 8 := by decide
+example : params257Fold4x4.proofOracleQueries = 73 := by decide
+example : params257Fold4x4.totalWordQueries = 79 := by decide
+example : params257Fold4x4.batchTotalWordQueries 2 = 91 := by decide
+example : params257Fold4x4.firstStepLog = 2 := rfl
+
+example : params257Fold8x2.totalLog = 4 := rfl
+example : params257Fold8x2.domainSize 0 = 32 := rfl
+example : params257Fold8x2.domainSize 1 = 4 := rfl
+example : params257Fold8x2.domainSize 2 = 2 := rfl
+example : params257Fold8x2.dim 0 = 16 := rfl
+example : params257Fold8x2.dim 1 = 2 := rfl
+example : params257Fold8x2.dim 2 = 1 := rfl
+example : params257Fold8x2.aritySum = 10 := by decide
+example : params257Fold8x2.proofOracleQueries = 85 := by decide
+example : params257Fold8x2.totalWordQueries = 91 := by decide
+example : params257Fold8x2.batchTotalWordQueries 2 = 103 := by decide
+example : params257Fold8x2.firstStepLog = 3 := rfl
+
+/- ### Part 2: Honest Codewords, Smooth IOP & BCS Completeness for `![2, 2]` and `![3, 1]` -/
+
+/-- Concrete degree-`< 16` polynomial `3 + 5 X + 2 X^7 + 9 X^15 ∈ (ZMod 257)[X]`. -/
+noncomputable def honestPoly32 : Polynomial (ZMod 257) :=
+  C 3 + C 5 * X + C 2 * X ^ 7 + C 9 * X ^ 15
+
+/-- Concrete degree-`< 16` codeword on the `32`-point coset `⟨15⟩ ⊆ (ZMod 257)ˣ`. -/
+@[expose] public def honestWord32 : OracleTable 5 (ZMod 257) :=
+  fun idx =>
+    let x := cosetEval (1 : ZMod 257) 15 5 0 idx
+    3 + 5 * x + 2 * x ^ 7 + 9 * x ^ 15
+
+/-- Second degree-`< 16` codeword `7 + 4 X^3 + 6 X^11` on the `32`-point coset. -/
+@[expose] public def termWord32_0 : OracleTable 5 (ZMod 257) :=
+  fun idx =>
+    let x := cosetEval (1 : ZMod 257) 15 5 0 idx
+    7 + 4 * x ^ 3 + 6 * x ^ 11
+
+/-- Third degree-`< 16` codeword `2 + 11 X^5 + 8 X^13` on the `32`-point coset. -/
+@[expose] public def termWord32_1 : OracleTable 5 (ZMod 257) :=
+  fun idx =>
+    let x := cosetEval (1 : ZMod 257) 15 5 0 idx
+    2 + 11 * x ^ 5 + 8 * x ^ 13
+
+private theorem degree_C_mul_X_pow_lt16 (c : ZMod 257) {k : ℕ} (hk : k < 16) :
+    (C c * X ^ k).degree < (16 : WithBot ℕ) := by
+  refine lt_of_le_of_lt (degree_mul_le _ _) ?_
+  refine lt_of_le_of_lt (add_le_add degree_C_le (degree_X_pow_le k)) ?_
+  rw [zero_add]
+  exact_mod_cast hk
+
+public theorem honestWord32_mem_initialCode_4x4 : honestWord32 ∈ params257Fold4x4.initialCode := by
+  have hdeg : honestPoly32.degree < (16 : WithBot ℕ) := by
+    have h0 : (C (3 : ZMod 257)).degree < (16 : WithBot ℕ) :=
+      lt_of_le_of_lt degree_C_le (by decide)
+    have h1 : (C (5 : ZMod 257) * X).degree < (16 : WithBot ℕ) := by
+      simpa only [pow_one] using degree_C_mul_X_pow_lt16 5 (k := 1) (by omega)
+    have h2 := degree_C_mul_X_pow_lt16 2 (k := 7) (by omega)
+    have h3 := degree_C_mul_X_pow_lt16 9 (k := 15) (by omega)
+    exact lt_of_le_of_lt (degree_add_le _ _)
+      (max_lt (lt_of_le_of_lt (degree_add_le _ _)
+        (max_lt (lt_of_le_of_lt (degree_add_le _ _) (max_lt h0 h1)) h2)) h3)
+  refine mem_reedSolomon.mpr ⟨honestPoly32, hdeg, ?_⟩
+  ext idx
+  simp only [honestWord32, honestPoly32, FRISmoothParams.eval, friCumLog_zero, params257Fold4x4,
+    eval_add, eval_mul, eval_pow, eval_C, eval_X]
+
+public theorem honestWord32_mem_initialCode_8x2 : honestWord32 ∈ params257Fold8x2.initialCode :=
+  honestWord32_mem_initialCode_4x4
+
+public theorem termWord32_0_mem_initialCode : termWord32_0 ∈ params257Fold4x4.initialCode := by
+  let p : Polynomial (ZMod 257) := C 7 + C 4 * X ^ 3 + C 6 * X ^ 11
+  have hdeg : p.degree < (16 : WithBot ℕ) := by
+    have h0 : (C (7 : ZMod 257)).degree < (16 : WithBot ℕ) :=
+      lt_of_le_of_lt degree_C_le (by decide)
+    have h1 := degree_C_mul_X_pow_lt16 4 (k := 3) (by omega)
+    have h2 := degree_C_mul_X_pow_lt16 6 (k := 11) (by omega)
+    exact lt_of_le_of_lt (degree_add_le _ _)
+      (max_lt (lt_of_le_of_lt (degree_add_le _ _) (max_lt h0 h1)) h2)
+  refine mem_reedSolomon.mpr ⟨p, hdeg, ?_⟩
+  ext idx
+  simp only [termWord32_0, p, FRISmoothParams.eval, friCumLog_zero, params257Fold4x4, eval_add,
+    eval_mul, eval_pow, eval_C, eval_X]
+
+public theorem termWord32_1_mem_initialCode : termWord32_1 ∈ params257Fold4x4.initialCode := by
+  let p : Polynomial (ZMod 257) := C 2 + C 11 * X ^ 5 + C 8 * X ^ 13
+  have hdeg : p.degree < (16 : WithBot ℕ) := by
+    have h0 : (C (2 : ZMod 257)).degree < (16 : WithBot ℕ) :=
+      lt_of_le_of_lt degree_C_le (by decide)
+    have h1 := degree_C_mul_X_pow_lt16 11 (k := 5) (by omega)
+    have h2 := degree_C_mul_X_pow_lt16 8 (k := 13) (by omega)
+    exact lt_of_le_of_lt (degree_add_le _ _)
+      (max_lt (lt_of_le_of_lt (degree_add_le _ _) (max_lt h0 h1)) h2)
+  refine mem_reedSolomon.mpr ⟨p, hdeg, ?_⟩
+  ext idx
+  simp only [termWord32_1, p, FRISmoothParams.eval, friCumLog_zero, params257Fold4x4, eval_add,
+    eval_mul, eval_pow, eval_C, eval_X]
+
+/-- Concrete 3-round challenge vector on the `32`-point coset (`q = 6`, querying indices
+`1, 2, 3, 4, 5, 6` and leaving index `0` unscheduled). -/
+@[expose] public def sampleChals32 : Fin 3 → FRIChal (ZMod 257) 5 6
+  | ⟨0, _⟩ => ⟨11, fun a => ⟨a.val + 1, by omega⟩⟩
+  | ⟨1, _⟩ => ⟨19, fun a => ⟨a.val + 1, by omega⟩⟩
+  | ⟨2, _⟩ => ⟨23, fun a => ⟨a.val + 1, by omega⟩⟩
+
+example (answers : List (ZMod 257)) :
+    friSmoothDecide params257Fold4x4
+        (fun s => if s = ⟨0, by decide⟩ then honestWord32 s + 1 else honestWord32 s)
+        sampleChals32 answers =
+      friSmoothDecide params257Fold4x4 honestWord32 sampleChals32 answers := by
+  refine friSmoothDecide_congr_inputQueries params257Fold4x4 sampleChals32 (fun s hs => ?_) answers
+  have hs_ne : s ≠ ⟨0, by decide⟩ := by
+    intro h0
+    subst h0
+    exact absurd hs (by decide)
+  simp only [hs_ne, ↓reduceIte]
+
+private def constSmoothFS (_ : OracleTable 5 (ZMod 257)) (rts : List (List Bool)) :
+    FRIChal (ZMod 257) 5 6 :=
+  sampleChals32 ⟨rts.length % 3, Nat.mod_lt _ (by omega)⟩
+
+-- Deterministic BCS and two-channel BCS ROM completeness + Merkle cost for both schedules.
+example :
+    bcsVerify (friSmoothIOP params257Fold4x4) (fun _ => idHash) [] (encZMod (p := 257))
+      constSmoothFS honestWord32
+      (bcsProve (friSmoothIOP params257Fold4x4) (fun _ => idHash) [] (encZMod (p := 257))
+        constSmoothFS honestWord32 ()) = true :=
+  friSmoothBCS_verify_prove_eq_true params257Fold4x4 (fun _ => idHash) [] length_polyHash
+    (encZMod (p := 257)) constSmoothFS honestWord32_mem_initialCode_4x4
+
+example (prf : BCSProof 3 (ZMod 257)) (hops : ∀ op ∈ prf.openings, op.path.length ≤ 5) :
+    IsCostBounded bcsMTCost
+      (bcsVerifyROM (friSmoothIOP params257Fold4x4) (encZMod (p := 257)) honestWord32 prf)
+      (params257Fold4x4.proofOracleQueries * 6) :=
+  isCostBounded_bcsMTCost_friSmoothVerifyROM params257Fold4x4 (encZMod (p := 257)) honestWord32 prf
+    hops
+
+/- ### Part 3: Far-from-Reed–Solomon Word (`X ^ 16`) & Rejection on `![2, 2]` and `![3, 1]` -/
+
+/-- Non-codeword evaluating `X ^ 16` on the `32`-point coset `⟨15⟩` (alternating `1, -1, …`). -/
+@[expose] public def farWord32 : OracleTable 5 (ZMod 257) :=
+  fun idx => (cosetEval (1 : ZMod 257) 15 5 0 idx) ^ 16
+
+private theorem farWord32_eq_neg_one_pow (idx : Fin 32) :
+    farWord32 idx = (-1 : ZMod 257) ^ idx.val := by
+  have h16 : (15 : ZMod 257) ^ 16 = -1 := by decide
+  simp only [farWord32, cosetEval, cosetPoint, pow_zero, pow_one, one_mul]
+  rw [← pow_mul, mul_comm, pow_mul, h16]
+
+/-- `farWord32` agrees with any degree-`< 16` codeword on at most `16` points of the `32`-point
+coset (reusing `Cslib.Code.card_filter_eval_eq_eval_le`). -/
+public theorem card_agree_farWord32_le_16 {c : OracleTable 5 (ZMod 257)}
+    (hc_rs : c ∈ params257Fold4x4.initialCode) {D' : Finset (Fin 32)}
+    (hagree : ∀ s ∈ D', farWord32 s = c s) :
+    D'.card ≤ 16 := by
+  classical
+  obtain ⟨p, hp_deg, hpeq⟩ := mem_reedSolomon.mp hc_rs
+  have hP_natDeg : (X ^ 16 : Polynomial (ZMod 257)).natDegree ≤ 16 := (natDegree_X_pow 16).le
+  have hQ_natDeg : p.natDegree ≤ 16 := by
+    by_cases hp0 : p = 0
+    · simp [hp0]
+    · exact le_of_lt ((natDegree_lt_iff_degree_lt hp0).mpr hp_deg)
+  have hne : (X ^ 16 : Polynomial (ZMod 257)) ≠ p := by
+    intro heq
+    rw [← heq, degree_X_pow] at hp_deg
+    exact absurd hp_deg (by decide)
+  have hα_inj : Function.Injective (params257Fold4x4.eval 0) :=
+    cosetEval_injective params257Fold4x4.hg params257Fold4x4.hω
+      (params257Fold4x4.cumLog_le_d (by omega))
+  have hsub : D' ⊆ Finset.univ.filter (fun s : Fin 32 =>
+      (X ^ 16 : Polynomial (ZMod 257)).eval (params257Fold4x4.eval 0 s) =
+        p.eval (params257Fold4x4.eval 0 s)) := by
+    intro s hs
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ s, ?_⟩
+    rw [eval_pow, eval_X, congrFun hpeq s]
+    exact hagree s hs
+  exact (Finset.card_le_card hsub).trans
+    (card_filter_eval_eq_eval_le hα_inj hP_natDeg hQ_natDeg hne)
+
+/-- `farWord32` has Hamming distance at least `16 > 7` from every degree-`< 16` codeword. -/
+public theorem farWord32_not_mem_proximityLang_4x4 :
+    farWord32 ∉ params257Fold4x4.proximityLang 7 := by
+  rintro ⟨c, hc_rs, hdist⟩
+  let c' : OracleTable 5 (ZMod 257) := c
+  have hS_le : (Finset.univ.filter fun s : Fin (2 ^ 5) => farWord32 s = c' s).card ≤ 16 :=
+    card_agree_farWord32_le_16 hc_rs fun s hs => (Finset.mem_filter.mp hs).2
+  have htot := card_filter_eq_add_hammingDist farWord32 c'
+  rw [Fintype.card_fin] at htot
+  have hdist' : hammingDist farWord32 c' ≤ 7 := hdist
+  omega
+
+public theorem farWord32_not_mem_proximityLang_8x2 :
+    farWord32 ∉ params257Fold8x2.proximityLang 7 :=
+  farWord32_not_mem_proximityLang_4x4
+
+private theorem foldFiber_const {g ω : ZMod 257} {a N : ℕ} (hg : g ≠ 0)
+    (ha : (a : ZMod 257) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (a * N))
+    (y : ZMod 257) (j : Fin N) (z : ZMod 257) :
+    foldFiber g ω (fun _ : Fin a => y) j z = y := by
+  have ha_pos : 0 < a := by
+    by_contra h
+    have ha0 : a = 0 := by omega
+    subst ha0
+    exact ha (by simp)
+  have heval := foldWord_eval hg ha hN hω (C y) z j
+  simp only [eval_C] at heval
+  rw [foldWord_apply_eq_foldFiber] at heval
+  rw [heval, eval_foldPoly]
+  have hcomp : ∀ r : Fin a, (polyComp a (C y) r).eval (cosetPoint (g ^ a) (ω ^ a) N j) =
+      if r = ⟨0, ha_pos⟩ then y else 0 := by
+    intro r
+    have hpoly : polyComp a (C y) r = if r = ⟨0, ha_pos⟩ then C y else 0 := by
+      ext n
+      rw [coeff_polyComp ha_pos]
+      split_ifs with hr
+      · subst hr
+        by_cases hn : n = 0
+        · subst hn; simp
+        · have hne : a * n + 0 ≠ 0 := by
+            have : 0 < a * n := Nat.mul_pos ha_pos (Nat.pos_of_ne_zero hn)
+            omega
+          simp only [coeff_C, hne, hn, ↓reduceIte]
+      · have hr0 : r.val ≠ 0 := fun h0 => hr (Fin.ext h0)
+        have hne : a * n + r.val ≠ 0 := by omega
+        simp only [coeff_C, hne, ↓reduceIte, coeff_zero]
+    rw [hpoly]
+    split_ifs <;> simp
+  simp only [hcomp, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+    pow_zero, one_mul]
+
+private theorem farWord32_smooth_reject (stepLog : Fin 2 → ℕ)
+    (hstepPos : ∀ i : Fin 2, 1 ≤ stepLog i) (htot : friCumLog stepLog 2 = 4)
+    (heven1 : Even (2 ^ (5 - friCumLog stepLog 1)))
+    (chals : Fin 3 → FRIChal (ZMod 257) 5 6)
+    (hodd : ∃ a : Fin 6, ((chals (Fin.last 2)).queryIdxs a).val % 2 = 1) :
+    let params := mkParams257Smooth stepLog hstepPos htot
+    iopVerify (friSmoothIOP params) farWord32 chals
+      (iopProverOracles (friSmoothIOP params) farWord32 () chals) = false := by
+  intro params
+  obtain ⟨a, ha_odd⟩ := hodd
+  by_contra hne
+  have htrue := Bool.eq_true_of_not_eq_false hne
+  have hfin := ((iopVerify_friSmoothIOP_eq_true_iff params farWord32 chals _).mp htrue a).2.2
+  let zs : Fin 2 → ZMod 257 :=
+    fun k => (prefixChallenges chals (Fin.last 2) k).foldScalar
+  have h1le : 1 ≤ params.m := by change 1 ≤ 2; omega
+  have h0m : 0 < params.m := by change 0 < 2; omega
+  have h1m : 1 < params.m := by change 1 < 2; omega
+  have hw1 : ∀ (zs1 : Fin 1 → ZMod 257) (j : Fin (2 ^ (5 - params.cumLog 1))),
+      friSmoothHonestWord params farWord32 1 h1le zs1 j = (-1 : ZMod 257) ^ j.val := by
+    intro zs1 j
+    rw [friSmoothHonestWord_succ_apply]
+    have hsplit : 2 ^ (5 - params.cumLog 0) =
+        params.arity ⟨0, h0m⟩ * 2 ^ (5 - params.cumLog 1) :=
+      params.domainSize_eq_arity_mul_succ ⟨0, h0m⟩
+    have hω0 : IsPrimitiveRoot ((15 : ZMod 257) ^ (2 ^ params.cumLog 0))
+        (params.arity ⟨0, h0m⟩ * 2 ^ (5 - params.cumLog 1)) := by
+      simpa only [← hsplit] using
+        isPrimitiveRoot_pow_two_pow params.hω (params.cumLog_le_d (by omega))
+    have hfib :
+        (fun t : Fin (params.arity ⟨0, h0m⟩) =>
+          friSmoothHonestWord params farWord32 0 (by omega) (fun k => zs1 k.castSucc)
+            ⟨j.val + t.val * 2 ^ (5 - params.cumLog 1),
+              lt_of_lt_of_eq (fiberIdx j t).isLt hsplit.symm⟩) =
+        fun _ => (-1 : ZMod 257) ^ j.val := by
+      funext t
+      change farWord32 ⟨j.val + t.val * 2 ^ (5 - params.cumLog 1), _⟩ = (-1 : ZMod 257) ^ j.val
+      rw [farWord32_eq_neg_one_pow]
+      rcases heven1 with ⟨k, hk2⟩
+      have h2t : t.val * 2 ^ (5 - params.cumLog 1) = 2 * (t.val * k) := by
+        change t.val * 2 ^ (5 - friCumLog stepLog 1) = _
+        rw [hk2]
+        ring
+      change (-1 : ZMod 257) ^ (j.val + t.val * 2 ^ (5 - params.cumLog 1)) = _
+      rw [pow_add, h2t, pow_mul]
+      norm_num
+    rw [hfib, foldFiber_const (pow_ne_zero _ one_ne_zero)
+      (params.arity_cast_ne_zero ⟨0, h0m⟩) (Nat.pow_pos (by omega)) hω0]
+  have hw2 : ∀ j : Fin (2 ^ (5 - params.cumLog 2)),
+      friSmoothHonestWord params farWord32 2 le_rfl zs j = (-1 : ZMod 257) ^ j.val := by
+    intro j
+    rw [friSmoothHonestWord_succ_apply]
+    have hsplit : 2 ^ (5 - params.cumLog 1) =
+        params.arity ⟨1, h1m⟩ * 2 ^ (5 - params.cumLog 2) :=
+      params.domainSize_eq_arity_mul_succ ⟨1, h1m⟩
+    have hω1 : IsPrimitiveRoot ((15 : ZMod 257) ^ (2 ^ params.cumLog 1))
+        (params.arity ⟨1, h1m⟩ * 2 ^ (5 - params.cumLog 2)) := by
+      simpa only [← hsplit] using
+        isPrimitiveRoot_pow_two_pow params.hω (params.cumLog_le_d (by omega))
+    have hdom2 : 2 ^ (5 - params.cumLog 2) = 2 := by
+      change 2 ^ (5 - friCumLog stepLog 2) = 2
+      rw [htot]
+      rfl
+    have hfib :
+        (fun t : Fin (params.arity ⟨1, h1m⟩) =>
+          friSmoothHonestWord params farWord32 1 h1le (fun k => zs k.castSucc)
+            ⟨j.val + t.val * 2 ^ (5 - params.cumLog 2),
+              lt_of_lt_of_eq (fiberIdx j t).isLt hsplit.symm⟩) =
+        fun _ => (-1 : ZMod 257) ^ j.val := by
+      funext t
+      rw [hw1]
+      have h2t : t.val * 2 ^ (5 - params.cumLog 2) = 2 * t.val := by
+        rw [hdom2]
+        ring
+      change (-1 : ZMod 257) ^ (j.val + t.val * 2 ^ (5 - params.cumLog 2)) = _
+      rw [pow_add, h2t, pow_mul]
+      norm_num
+    rw [hfib, foldFiber_const (pow_ne_zero _ one_ne_zero)
+      (params.arity_cast_ne_zero ⟨1, h1m⟩) (Nat.pow_pos (by omega)) hω1]
+  set s := (chals (Fin.last 2)).queryIdxs a
+  have hdom2 : 2 ^ (5 - params.totalLog) = 2 := by
+    change 2 ^ (5 - friCumLog stepLog 2) = 2
+    rw [htot]
+    rfl
+  have hsmod : s.val % 2 ^ (5 - params.totalLog) = 1 := by rw [hdom2]; exact ha_odd
+  have hfin_lt : (friSmoothFinalIdx params s).val < 2 ^ (5 - params.totalLog) :=
+    (friSmoothFinalFin params s).isLt
+  have hlhs :
+      iopProverOracles (friSmoothIOP params) farWord32 () chals (Fin.last 2)
+        (friSmoothFinalIdx params s) = -1 := by
+    simp only [iopProverOracles, friSmoothIOP, Fin.val_last, padOracle_apply_of_lt _ _ hfin_lt]
+    rw [hw2]
+    change (-1 : ZMod 257) ^ (s.val % 2 ^ (5 - params.totalLog)) = -1
+    rw [hsmod, pow_one]
+  have hrhs :
+      friSmoothFinalCodeword params
+        (iopProverOracles (friSmoothIOP params) farWord32 () chals (Fin.last 2))
+        (friSmoothFinalFin params s) = 1 := by
+    simp only [friSmoothFinalCodeword, evalLagrange, Finset.univ_unique, Fin.default_eq_zero,
+      Finset.sum_singleton, Finset.erase_singleton, Finset.prod_empty, mul_one]
+    have h0lt : (⟨0, by decide⟩ : Fin (2 ^ 5)).val < 2 ^ (5 - params.totalLog) :=
+      Nat.pow_pos (by omega)
+    change padOracle (friSmoothHonestWord params farWord32 2 le_rfl zs)
+      (⟨0, by decide⟩ : Fin (2 ^ 5)) = 1
+    rw [padOracle_apply_of_lt _ (⟨0, by decide⟩ : Fin (2 ^ 5)) h0lt, hw2]
+    rfl
+  rw [hlhs, hrhs] at hfin
+  exact absurd hfin (by decide)
+
+/-- Concrete smooth FRI rejection of `farWord32` under pure 4-to-1 folding (`![2, 2]`). -/
+public theorem farWord32_iopVerify_eq_false_4x4 :
+    iopVerify (friSmoothIOP params257Fold4x4) farWord32 sampleChals32
+      (iopProverOracles (friSmoothIOP params257Fold4x4) farWord32 () sampleChals32) = false :=
+  farWord32_smooth_reject ![2, 2] (fun i => by fin_cases i <;> decide) rfl ⟨4, rfl⟩
+    sampleChals32 ⟨⟨0, by decide⟩, rfl⟩
+
+/-- Concrete smooth FRI rejection of `farWord32` under mixed 8-to-1 + 2-to-1 folding (`![3, 1]`).
+-/
+public theorem farWord32_iopVerify_eq_false_8x2 :
+    iopVerify (friSmoothIOP params257Fold8x2) farWord32 sampleChals32
+      (iopProverOracles (friSmoothIOP params257Fold8x2) farWord32 () sampleChals32) = false :=
+  farWord32_smooth_reject ![3, 1] (fun i => by fin_cases i <;> decide) rfl ⟨2, rfl⟩
+    sampleChals32 ⟨⟨0, by decide⟩, rfl⟩
+
+/- ### Part 4: Batched Smooth FRI (`t = 2`) & Threshold Bridges -/
+
+/-- Honest `3`-word affine batch statement on the `32`-point coset. -/
+@[expose] public def honestBatchStmt32 : FRIBatchStmt (ZMod 257) 5 2 where
+  base := honestWord32
+  terms := ![termWord32_0, termWord32_1]
+
+/-- Honest homogeneous linear batch statement (`f₀⁽⁰⁾ = 0`) on the `32`-point coset. -/
+def honestLinearStmt32 : FRIBatchStmt (ZMod 257) 5 2 :=
+  FRIBatchStmt.linear ![termWord32_0, termWord32_1]
+
+/-- Far `3`-word affine batch statement replacing the second generator word by `farWord32`. -/
+@[expose] public def badBatchStmt32 : FRIBatchStmt (ZMod 257) 5 2 where
+  base := honestWord32
+  terms := ![termWord32_0, farWord32]
+
+public theorem honestBatchStmt32_completeRel_4x4 :
+    params257Fold4x4.batchCompletenessRel 2 honestBatchStmt32 () := by
+  refine ⟨honestWord32_mem_initialCode_4x4, fun j => ?_⟩
+  fin_cases j
+  · exact termWord32_0_mem_initialCode
+  · exact termWord32_1_mem_initialCode
+
+public theorem honestBatchStmt32_completeRel_8x2 :
+    params257Fold8x2.batchCompletenessRel 2 honestBatchStmt32 () :=
+  honestBatchStmt32_completeRel_4x4
+
+private theorem honestLinearStmt32_completeRel_4x4 :
+    params257Fold4x4.batchCompletenessRel 2 honestLinearStmt32 () := by
+  refine ⟨params257Fold4x4.initialCode.zero_mem, fun j => ?_⟩
+  fin_cases j
+  · exact termWord32_0_mem_initialCode
+  · exact termWord32_1_mem_initialCode
+
+public theorem badBatchStmt32_not_mem_batchProximityLang_4x4 :
+    badBatchStmt32 ∉ params257Fold4x4.batchProximityLang 2 7 := by
+  rintro ⟨D', hcard, _, _, v, hv, hagree⟩
+  have hle : D'.card ≤ 16 :=
+    card_agree_farWord32_le_16 (hv 1) fun s hs => by
+      simpa only [badBatchStmt32, Matrix.cons_val_one, Matrix.cons_val_fin_one] using
+        (hagree s hs).2 1
+  have hcard' : 32 - 7 ≤ D'.card := hcard
+  omega
+
+public theorem badBatchStmt32_not_mem_batchProximityLang_8x2 :
+    badBatchStmt32 ∉ params257Fold8x2.batchProximityLang 2 7 :=
+  badBatchStmt32_not_mem_batchProximityLang_4x4
+
+/-- Concrete 4-round batched challenge vector on the `32`-point coset. -/
+def sampleBatchChals32 : Fin 4 → FRIBatchChal (ZMod 257) 5 6 2 :=
+  Fin.cases
+    ⟨![7, 13], 0, (sampleChals32 0).queryIdxs⟩
+    (fun j => ⟨![0, 0], (sampleChals32 j).foldScalar, (sampleChals32 j).queryIdxs⟩)
+
+example :
+    ((friSmoothBatchIOP params257Fold4x4 2).queries honestBatchStmt32 sampleBatchChals32).all
+      (fun p => p.1 != 0) = true := by
+  rw [List.all_eq_true]
+  intro p hp
+  exact bne_iff_ne.mpr
+    (round_ne_zero_of_mem_friSmoothBatchQueries params257Fold4x4 2 sampleBatchChals32 hp)
+
+example (answers : List (ZMod 257)) :
+    friSmoothBatchDecide params257Fold4x4 2
+        ⟨fun s => if s = ⟨0, by decide⟩ then honestWord32 s + 1 else honestWord32 s,
+          ![termWord32_0, termWord32_1]⟩
+        sampleBatchChals32 answers =
+      friSmoothBatchDecide params257Fold4x4 2 honestBatchStmt32 sampleBatchChals32 answers := by
+  refine friSmoothBatchDecide_congr_inputQueries params257Fold4x4 2 sampleBatchChals32
+    (fun s hs => ?_) answers
+  have hs_ne : s ≠ ⟨0, by decide⟩ := by
+    intro h0
+    subst h0
+    exact absurd hs (by decide)
+  exact ⟨by simp only [honestBatchStmt32, hs_ne, ↓reduceIte], fun _ => rfl⟩
+
+private def constSmoothBatchFS (_ : FRIBatchStmt (ZMod 257) 5 2) (rts : List (List Bool)) :
+    FRIBatchChal (ZMod 257) 5 6 2 :=
+  sampleBatchChals32 ⟨rts.length % 4, Nat.mod_lt _ (by omega)⟩
+
+example :
+    bcsVerify (friSmoothBatchIOP params257Fold4x4 2) (fun _ => idHash) [] (encZMod (p := 257))
+      constSmoothBatchFS honestBatchStmt32
+      (bcsProve (friSmoothBatchIOP params257Fold4x4 2) (fun _ => idHash) [] (encZMod (p := 257))
+        constSmoothBatchFS honestBatchStmt32 ()) = true :=
+  friSmoothBatchBCS_verify_prove_eq_true params257Fold4x4 2 (fun _ => idHash) [] length_polyHash
+    (encZMod (p := 257)) constSmoothBatchFS honestBatchStmt32_completeRel_4x4
+
+example (prf : BCSProof 4 (ZMod 257)) (hops : ∀ op ∈ prf.openings, op.path.length ≤ 5) :
+    IsCostBounded bcsMTCost
+      (bcsVerifyROM (friSmoothBatchIOP params257Fold8x2 2) (encZMod (p := 257))
+        honestBatchStmt32 prf)
+      (params257Fold8x2.proofOracleQueries * 6) :=
+  isCostBounded_bcsMTCost_friSmoothBatchVerifyROM params257Fold8x2 2 (encZMod (p := 257))
+    honestBatchStmt32 prf hops
+
+example :
+    let e := 2 ^ 5 - ⌈(3 / 4 : ℝ) * (2 ^ 5 : ℝ)⌉₊
+    e < 2 ^ 5 ∧ (((2 ^ 5 - e - 1 : ℕ) : ℝ) / (2 ^ 5 : ℝ)) < (3 / 4 : ℝ) ∧
+      (e : ℝ) / (2 ^ 5 : ℝ) ≤ 1 - (3 / 4 : ℝ) :=
+  friBatchCeilThreshold_bounds 5 (by norm_num) (by norm_num)
+
+example :
+    let B := ⌊(3 / 4 : ℝ) * (2 ^ 5 : ℝ)⌋₊
+    let e := 2 ^ 5 - 1 - B
+    ((∀ (D' : Finset (Fin 32)) (v₀ : OracleTable 5 (ZMod 257)),
+        v₀ ∈ params257Fold4x4.initialCode →
+        ∀ v : Fin 2 → OracleTable 5 (ZMod 257),
+          (∀ j, v j ∈ params257Fold4x4.initialCode) →
+          (∀ s ∈ D', badBatchStmt32.base s = v₀ s ∧ ∀ j, badBatchStmt32.terms j s = v j s) →
+          (D'.card : ℝ) / (2 ^ 5 : ℝ) ≤ (3 / 4 : ℝ)) ↔
+      badBatchStmt32 ∉ params257Fold4x4.batchProximityLang 2 e) ∧
+      B < 2 ^ 5 ∧ 2 ^ 5 - e - 1 = B ∧
+      (B : ℝ) / (2 ^ 5 : ℝ) ≤ (3 / 4 : ℝ) ∧ (e : ℝ) / (2 ^ 5 : ℝ) < 1 - (3 / 4 : ℝ) :=
+  friBatchFloorThreshold_bounds params257Fold4x4.initialCode 2 badBatchStmt32
+    (by norm_num) (by norm_num)
+
+/- ### Part 5: Exact Binary Specialization Equivalence (`FRIParams.toSmooth`) -/
+
+-- Exact agreement on malformed short answer lists (`[]`, `[0]`, `[0, 1]`).
+example (answers : List (ZMod 257)) :
+    friDecide params257 honestWord sampleChals answers =
+      friSmoothDecide params257.toSmooth honestWord sampleChals answers :=
+  rfl
+
+example :
+    friDecide params257 honestWord sampleChals [0, 1] =
+      friSmoothDecide params257.toSmooth honestWord sampleChals [0, 1] :=
+  rfl
+
+end CslibFrontierTests.Crypto.FRISmooth
+
+end

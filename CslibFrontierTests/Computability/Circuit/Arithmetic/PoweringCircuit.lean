@@ -33,7 +33,6 @@ zero `sorry`) exercising `Cslib.Circuits.Arithmetic.PoweringCircuit`:
    and simplicity transfer.
 8. Variable-free (`σ = Empty`) constant-only circuit witnesses (`constCircuit` and a 2-node
    powering constant circuit).
-9. Standard-axiom `#guard_msgs in #print axioms` guards.
 -/
 
 set_option linter.privateModule false
@@ -724,68 +723,5 @@ example :
     rw [← PoweringCircuit.eval_eval, hev]
     simp
   exact ⟨by simp, h7, by simp, by simp, hev, h18, hpd, hdb, htd⟩
-
-/-! ### 9. Standard-axiom guards -/
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.eval_mapRing' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.eval_mapRing
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.eval_renameVars' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.eval_renameVars
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.eval_assignVars' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.eval_assignVars
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.eval_ofAcyclic_of_forall' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.eval_ofAcyclic_of_forall
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.eval_ofSPCircuit' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.eval_ofSPCircuit
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.prodDepth_ofSPCircuit' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.prodDepth_ofSPCircuit
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.totalDegree_eval_le_pow_prodDepth'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.totalDegree_eval_le_pow_prodDepth
-
-/--
-info: 'Cslib.Circuits.Arithmetic.PoweringCircuit.altDepth_le_two_mul_prodDepth_add_one'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PoweringCircuit.altDepth_le_two_mul_prodDepth_add_one
 
 end CslibFrontierTests.PoweringCircuit

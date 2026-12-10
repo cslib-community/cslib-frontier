@@ -5,38 +5,24 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.GUOAccumulator
 import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
+import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
-# The accumulator from a group of unknown order: checked instances
+# GUO Accumulator and Strong-RSA Security Tests
 
-Checks for `CslibFrontier/Crypto/Computational/GUOAccumulator.lean`, modulo `N = 35` with base
-`g = 2` and the elements `0`, `1`, `2` hashed to `3`, `5`, `7`:
-
-* The commitment to `{0, 1}` is `2 ^ 15 ≡ 8`, with membership proofs `32` and `8`; inserting `2`
-  gives `8 ^ 7 ≡ 22`. Alice's non-membership proof for `2` is `(b, γ) = (2, -6)`, and it verifies;
-  her attempt for the member `0` does not.
-* Alice computes the commitment to `{0, 1}` from the list `[0, 1]`; for `[0, 0]` the product along
-  the list differs from the commitment to `{0}`, which is why duplicates are erased first.
-* For the commitment `22` to all three elements, the membership proofs of `0` and `1` are `18` and
-  `22`; Shamir's trick combines them into `23 = 2 ^ 7`, the aggregate proof, and `23 ^ 5 ≡ 18`
-  splits it again.
-* The hypotheses are needed: aggregation fails against a commitment that is not a unit, Alice's
-  non-membership proof fails for a base that is not a unit and for a hash that divides `E`, and
-  composite hashes can be distinct without being coprime. Without the unit check on `c`, the
-  values `(c, a, b, γ) = (0, 0, 0, -1)` would pass both checks.
-* `guoForgeryRoot` turns a membership and a non-membership proof for one element into a root of
-  `g`, for `γ = 0` and for `γ < 0`.
-* The polynomial-time certificates apply to inputs read from `encNat` and `encIntBin`, and Alice's
-  coefficient is certified both as the natural number `-γ` and as the integer `γ`. The list
-  certificates apply where Alice reads `(N, g)` and a list of words, and supply `E` to the
-  certificate of Alice's non-membership proof.
+Consolidated concrete accumulator checks and Strong-RSA security counterexamples.
 -/
 
--- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
+
+section
+
+-- This regression module checks ordinary imports and exports no test fixtures.
 
 namespace CslibFrontierTests.Crypto.GUOAccumulator
 
@@ -48,7 +34,7 @@ def testH : ℕ → ℕ
   | 1 => 5
   | _ => 7
 
-/-! ### Commitment, membership proofs and the update -/
+/- ### Commitment, membership proofs and the update -/
 
 example : guoExponent testH {0, 1} = 15 := by decide
 
@@ -70,7 +56,7 @@ example : guoCommit 35 2 testH (insert 2 {0, 1}) = powMod 35 (guoCommit 35 2 tes
 
 example : powMod 35 8 7 = 22 ∧ guoCommit 35 2 testH {0, 1, 2} = 22 := by decide
 
-/-! ### The commitment from a list -/
+/- ### The commitment from a list -/
 
 /-- Alice computes the commitment to `{0, 1}` from the list `[0, 1]` as `2 ^ (3 * 5) ≡ 8`; for a
 list without duplicates the exponents agree by `List.prod_toFinset`. -/
@@ -84,7 +70,7 @@ example : powMod 35 2 ([0, 1].map testH).prod = 8 := by decide
 example : guoCommit 35 2 testH [0, 0].toFinset = 8 ∧ powMod 35 2 ([0, 0].map testH).prod = 22 := by
   decide
 
-/-! ### Non-membership proofs -/
+/- ### Non-membership proofs -/
 
 /-- Alice's proof for `2`: `-γ = 6`, the inverse of `-15 ≡ 6` modulo `7`, and
 `β = (6 * 15 + 1) / 7 = 13`, so `b = 2 ^ 13 ≡ 2`. -/
@@ -109,7 +95,7 @@ example : guoVerifyNonMem 35 2 8 3 (guoNonMemWitness 35 2 3 15)
   unfold guoNonMemWitness guoNonMemCoeff BinaryGcd.modInv
   decide
 
-/-! ### Aggregation -/
+/- ### Aggregation -/
 
 /-- The membership proofs of `0` and `1` against the commitment `22` to `{0, 1, 2}`. -/
 example : guoSubsetWitness 35 2 testH {0, 1, 2} {0} = 18 ∧
@@ -135,7 +121,7 @@ example : guoVerifySubset 35 (guoCommit 35 2 testH {0, 1, 2}) (guoExponent testH
 example : powMod 35 23 5 = 18 ∧ guoVerifySubset 35 22 3 (powMod 35 23 5) = true :=
   ⟨by decide, guoVerifySubset_split (f := 5) (by decide)⟩
 
-/-! ### The hypotheses are needed -/
+/- ### The hypotheses are needed -/
 
 /-- Aggregation needs a unit commitment: modulo `6`, `2` passes Bob's check against `c = 2`, which
 is not a unit, with the exponents `3` and `5`, but Shamir's trick returns `4`, which fails with
@@ -181,7 +167,7 @@ so `guoVerifyNonMem` rejects it. -/
 example : guoVerifySubset 35 0 3 0 = true ∧ (powMod 35 0 3 == 2 * powMod 35 0 1 % 35) = true ∧
     guoVerifyNonMem 35 2 0 3 0 (-1) = false := by decide
 
-/-! ### The root from a membership and a non-membership proof -/
+/- ### The root from a membership and a non-membership proof -/
 
 /-- Modulo `15` with `g = 2` and the hash `3`, `a = 2` is a membership proof against `c = 8`, and
 `(b, γ) = (8, 0)` a non-membership proof, since `8 ^ 3 ≡ 2`. The root is `8`. -/
@@ -202,7 +188,7 @@ example : guoVerifySubset 35 33 5 3 = true ∧ guoVerifyNonMem 35 32 33 5 6 (-1)
 example : powMod 35 (guoForgeryRoot 35 3 6 (-1)) 5 = 32 % 35 :=
   powMod_guoForgeryRoot (c := 33) (by decide) (by decide)
 
-/-! ### Polynomial time -/
+/- ### Polynomial time -/
 
 /-- `computableInPolyTime_guoVerifySubset` on all four inputs, read as nested pairs on `encNat`. -/
 example : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × ℕ => guoVerifySubset p.1 p.2.1 p.2.2.1 p.2.2.2)
@@ -257,3 +243,51 @@ example (H : List Bool → ℕ) (hH : ComputableInPolyTime H encBits encNat) :
     (computableInPolyTime_guoExponent_toFinset (by fun_prop) hH)
 
 end CslibFrontierTests.Crypto.GUOAccumulator
+
+end
+
+section
+
+-- This regression module checks ordinary imports and exports no test fixtures.
+
+namespace CslibFrontierTests.Crypto.GUOAccumulatorSecurity
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+
+/- ### A forgery when the order is known -/
+
+example : GUOForgery.isValid (fun _ => 3) ⟨15, 2⟩ ⟨8, [], 2, 8, 0⟩ = true := by decide
+
+/-- The constant forgery `(c, x, a, (b, γ)) = (8, [], 2, (8, 0))` wins with probability `1` at
+`(N, g) = (15, 2)` with `H = 3`. -/
+theorem guoAccumulatorGame_const (n : ℕ) :
+    guoAccumulatorGame (fun _ => PMF.pure ⟨15, 2⟩) (fun _ => 3)
+      (fun _ _ => pure ⟨8, [], 2, 8, 0⟩) n = PMF.pure true := by
+  have h : GUOForgery.isValid (fun _ => 3) ⟨15, 2⟩ ⟨8, [], 2, 8, 0⟩ = true := by decide
+  simp [guoAccumulatorGame, h]
+
+/-- The security theorem, applied to the constant forger above, shows that the strong RSA
+assumption does not hold for the constant setup `(15, 2)`. -/
+example : ¬ StrongRSA fun _ => PMF.pure ⟨15, 2⟩ := by
+  intro hS
+  have hA : GUOForger.IsPPT fun _ _ => pure ⟨8, [], 2, 8, 0⟩ :=
+    (ComputableInPolyTime.const _).isPPTOn
+  have hneg := hS.negligible_guoAccumulatorGame (H := fun _ => 3) (by simp)
+    (ComputableInPolyTime.const _) hA
+  simp only [guoAccumulatorGame_const] at hneg
+  exact not_negligible_const (by simp [Game.succProbability]) hneg
+
+/- ### `H x ≠ 1` is needed -/
+
+/-- With `H = 1`, the forgery `(c, x, a, (b, γ)) = (1, [], 1, (2, 0))` wins with probability `1` at
+`(N, g) = (4, 2)`, where the strong RSA assumption holds (`strongRSA_const_four_two` in
+`CslibFrontierTests/Crypto/StrongRSA.lean`). -/
+example (n : ℕ) :
+    guoAccumulatorGame (fun _ => PMF.pure ⟨4, 2⟩) (fun _ => 1)
+      (fun _ _ => pure ⟨1, [], 1, 2, 0⟩) n = PMF.pure true := by
+  have h : GUOForgery.isValid (fun _ => 1) ⟨4, 2⟩ ⟨1, [], 1, 2, 0⟩ = true := by decide
+  simp [guoAccumulatorGame, h]
+
+end CslibFrontierTests.Crypto.GUOAccumulatorSecurity
+
+end

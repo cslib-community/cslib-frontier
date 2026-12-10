@@ -4,15 +4,22 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.MCSP.NP
+import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
+import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
+import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
+import CslibFrontier.Computability.Circuit.Boolean.Tseitin
 import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue
+import CslibFrontier.Computability.MCSP.NP
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Probabilistic.Sampling.F4
 
 /-!
-# Tests for circuits as data
+# Tests for circuits as data, code checking, prefix substitution, and Tseitin encoding
 
-Concrete codes, decoding boundaries, evaluation, certificates, the circuit value problem, circuit
-satisfiability, the circuit of a formula and MCSP, with axiom checks for the headline results.
+Concrete codes, decoding boundaries, evaluation, certificates, CircuitValue, CircuitSAT, MCSP,
+generic binary-arity code checking, prefix-hardwiring, and Tseitin CNF satisfiability, plus the
+restricted-axiom guard for `Circuit.ofCode_code`.
 -/
 
 namespace Cslib.Complexity.Tests.CircuitCode
@@ -148,3 +155,123 @@ info: 'Cslib.Circuits.Circuit.ofCode_code' depends on axioms: [propext, Quot.sou
 #print axioms Cslib.Circuits.Circuit.ofCode_code
 
 end Cslib.Complexity.Tests.CircuitCode
+
+namespace CslibFrontierTests.CircuitCodeCheck
+
+open Cslib Cslib.Circuits Turing.MultiTapeTM
+
+private abbrev F := QuadraticAlgebra (ZMod 2) 1 1
+
+-- A varying number of repeated multiplication gates remains valid.
+example (k : ℕ) : codeCheck (arithSignature F) 1
+    (List.replicate k (.mul, [0, 0])) = true := by
+  apply codeCheck_eq_true_iff.mpr
+  apply Program.isCodeFrom_of_getElem
+  intro j hj
+  simp [arithSignature]
+
+example : codeCheck (arithSignature F) 1
+    [(.mul, [0, 0]), (.add, [1, 0]), (.const 1, []), (.mul, [2, 3])] = true := by decide
+example : codeCheck (arithSignature F) 1 [(.mul, [0])] = false := by decide
+example : codeCheck (arithSignature F) 1 [(.mul, [0, 0, 0])] = false := by decide
+example : codeCheck (arithSignature F) 1 [(.add, [1, 0])] = false := by decide
+example : codeCheck (arithSignature F) 1 [(.add, [2 ^ 100, 0])] = false := by decide
+example : codeCheck (arithSignature F) 0 [(.const 1, [])] = true := by decide
+
+-- Every canonical typed program passes the same generic checker.
+example {σ : Signature} {n k : ℕ} (p : Program σ n k) :
+    codeCheck σ n p.code = true := by
+  apply codeCheck_eq_true_iff.mpr
+  rw [← Program.isSome_ofCode_iff, Program.ofCode_code]
+  rfl
+
+-- Operators can themselves be binary arities: no finite carrier or unary-arity assumption.
+private abbrev variableArity : Signature where
+  Op := ℕ
+  Arity := id
+
+example : codeCheck variableArity 0 [(2 ^ 100, [])] = false := by decide
+example : codeCheck variableArity 1 [(3, [0, 0, 0])] = true := by decide
+example : codeCheck variableArity 1 [(2, [0, 0, 0])] = false := by decide
+example : codeCheck variableArity 1 [(2, [0])] = false := by decide
+example : codeCheck variableArity 1 [(0, []), (2, [0, 1])] = true := by decide
+
+end CslibFrontierTests.CircuitCodeCheck
+
+namespace CslibFrontierTests.CodeSubstitution
+
+open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
+
+private def exampleCode : List (Op × List ℕ) × List ℕ :=
+  ([(.and, [0, 2]), (.or, [3, 1])], [4, 0, 2, 4])
+
+private def exampleCircuit : Circuit signature 3 4 :=
+  (Circuit.ofCode 3 4 exampleCode).get (by decide +kernel)
+
+example : exampleCircuit.code = exampleCode := by decide +kernel
+
+example : prefixCode [true, false] 1 exampleCode =
+    ([(.const false, []), (.const true, []), (.and, [2, 0]), (.or, [3, 1])],
+      [4, 2, 0, 4]) := by decide +kernel
+
+example : (prefixCircuit (n := 1) [true, false] exampleCircuit).size = 4 := by decide +kernel
+
+example : List.ofFn
+    ((prefixCircuit (n := 1) [true, false] exampleCircuit).eval interpretation ![false]) =
+    [false, true, false, false] := by decide +kernel
+
+example : List.ofFn
+    ((prefixCircuit (n := 1) [true, false] exampleCircuit).eval interpretation ![true]) =
+    [true, true, true, true] := by decide +kernel
+
+example (x : Fin 1 → Bool) :
+    (prefixCode [true, false] 1 exampleCircuit.code).2.map
+        (evalOutput (List.ofFn x) (prefixCode [true, false] 1 exampleCircuit.code).1) =
+      List.ofFn
+        ((prefixCircuit (n := 1) [true, false] exampleCircuit).eval interpretation x) := by
+  rw [evalOutputs_prefixCode, eval_prefixCircuit]
+
+example : prefixCode [false, true] 0 ([], [0, 1, 0]) =
+    ([(.const false, []), (.const true, [])], [0, 1, 0]) := by decide +kernel
+
+-- Input counts use binary encodings; the certificate does not enumerate all input wires.
+example : ComputableInPolyTime
+    (fun p : (List Bool × ℕ) × (List (Op × List ℕ) × List ℕ) => prefixCode p.1.1 p.1.2 p.2)
+    (encProd (encProd encBits encNat) encCode) encCode := by fun_prop
+
+end CslibFrontierTests.CodeSubstitution
+
+namespace CslibFrontierTests.CircuitTseitin
+
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Logic.PL
+
+/-- `x₀ ∧ ¬x₁`: the negation at wire `2`, the conjunction at wire `3`. -/
+private def gates : List (Op × List ℕ) := [(.not, [1]), (.and, [0, 2])]
+
+private theorem isCodeFrom_gates : Program.IsCodeFrom signature 2 0 gates := by decide
+
+example : (tseitinSatCNF [false] 2 gates 3).length = 8 := by
+  rw [length_tseitinSatCNF]; rfl
+
+-- With the output fixed to `true`, the formula is satisfiable: the input `[true, false]`.
+example : (tseitinSatCNF [] 2 gates 3).Satisfiable :=
+  (satisfiable_tseitinSatCNF_iff isCodeFrom_gates (by simp) (by decide)).2
+    ⟨[true, false], rfl, List.nil_prefix, by decide⟩
+
+-- Fixing the first input to `false` leaves no satisfying input, so no satisfying assignment.
+example : ¬ (tseitinSatCNF [false] 2 gates 3).Satisfiable := by
+  rw [satisfiable_tseitinSatCNF_iff isCodeFrom_gates (by simp) (by decide)]
+  rintro ⟨y, hy, ⟨r, rfl⟩, hout⟩
+  rcases r with _ | ⟨b, _ | ⟨_, _⟩⟩ <;> simp at hy
+  cases b <;> revert hout <;> decide
+
+-- The assignment that evaluates the gates on `[true, false]` satisfies the Tseitin formula.
+example : (tseitinCNF 2 gates).eval (fun w => [true, false, true, true].getD w false) = true := by
+  decide
+
+-- An assignment that is not consistent with the negation gate does not.
+example :
+    (tseitinCNF 2 gates).eval (fun w => [true, false, false, false].getD w false) = false := by
+  decide
+
+end CslibFrontierTests.CircuitTseitin

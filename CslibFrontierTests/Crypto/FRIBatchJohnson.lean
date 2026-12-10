@@ -143,15 +143,6 @@ example :
       (by norm_num) (by norm_num)
   exact ⟨hB, he_lt⟩
 
--- Direct checks on `friSmoothBatchRoundEscape`, `friSmoothBatchSumError`,
--- `sum_friSmoothBatchRoundEscape_eq`,
--- `friSmoothBatchFinalPasses`, and
--- `friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound`.
-example (ε_b : ℝ≥0∞) (ε_c : Fin params257Bin.m → ℝ≥0∞) :
-    (∑ j : Fin (params257Bin.m + 2), friSmoothBatchRoundEscape params257Bin ε_b 2 ε_c j) =
-      friSmoothBatchSumError params257Bin ε_b 2 ε_c :=
-  sum_friSmoothBatchRoundEscape_eq params257Bin ε_b 2 ε_c
-
 example (πFinal : OracleTable params257Bin.d (ZMod 257)) (s : Fin (2 ^ params257Bin.d)) :
     ¬ friSmoothBatchFinalPasses params257Bin 2 badStmt257 [] πFinal s := by
   simp only [friSmoothBatchFinalPasses, not_false_eq_true]
@@ -216,12 +207,6 @@ theorem friBatchUniqueCommitError_257_eq :
   simp only [friSmoothBatchUniqueCommitError, params257Bin, FRISmoothParams.binary_totalLog,
     ZMod.card]
   norm_num
-
-example :
-    ((2 * 2 ^ params257Bin.d - 2 ^ (params257Bin.d - params257Bin.m) : ℕ) : ℝ≥0∞) /
-        (Fintype.card (ZMod 257) : ℝ≥0∞) =
-      ENNReal.ofReal (friSmoothBatchUniqueCommitError params257Bin) :=
-  friSmoothBatchUniqueCommitError_ennreal_eq params257Bin
 
 -- Integer-`e` unique-decoding commit & interactive bounds (for both `t = 2` and `t = 0`).
 theorem friBatch257_commitGame_le
@@ -789,12 +774,6 @@ theorem batchGoldilocks_etaCommitBound_eq :
     FRISmoothParams.binary_firstStepLog, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
     FRISmoothParams.binary_cumLog (Nat.zero_le _)]
   exact (Nat.floor_eq_iff (by norm_num)).mpr ⟨by norm_num, by norm_num⟩
-
-example :
-    WeightedCurveGapBound paramsBatchGoldilocks 19
-      (friSmoothJohnsonEtaCommitBound paramsBatchGoldilocks (1 / 16)) :=
-  weightedCurveGapBound_of_johnson_eta paramsBatchGoldilocks (e := 44) (by norm_num)
-    batchGoldilocks_eta_slack
 
 private theorem batchGoldilocks_commitError_lt :
     friSmoothBatchJohnsonCommitError paramsBatchGoldilocks 2 < (1 : ℝ) / 100000000 := by

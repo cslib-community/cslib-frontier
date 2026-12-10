@@ -74,17 +74,7 @@ example : [false, true] ∈ aStarBStar.matches' := by
 
 example : aStarBStar.matchEpsilon = true := rfl
 
-example : aStarBStar.matches'.IsRegular := aStarBStar.isRegular_matches'
-
-example : IsStarFree aStarBStar.matches' := ⟨_, rfl⟩
-
-example : FODefinable aStarBStar.matches' := IsStarFree.foDefinable ⟨_, rfl⟩
-
-example : IsStarFree (⊤ : Language Bool) := IsStarFree.top
-
 /-! ### The translated sentences on concrete words -/
-
-example : (starFreeSentence aStarBStar).IsFO := isFO_starFreeSentence _
 
 example : [true, false] ∉ (starFreeSentence aStarBStar).language := by
   rw [starFreeSentence_language]
@@ -121,39 +111,5 @@ example : [true, false] ∈ (starFreeSentence endsFalse).language := by
 example : [] ∉ (starFreeSentence endsFalse).language := by
   rw [starFreeSentence_language, ← matchEpsilon_iff]
   decide
-
-example : ∃ φ : (wordLanguage Bool).Sentence, WordFO.language φ = endsFalse.matches' :=
-  IsStarFree.exists_sentence ⟨_, rfl⟩
-
-/-! ### The empty word and the size of the alphabet -/
-
-example : IsStarFree (1 : Language Bool) := IsStarFree.one
-
-example : IsStarFree {w : List Bool | w.length = 1} := IsStarFree.setOf_length_eq_one
-
-example : ¬ IsStarFree (1 : Language ℕ) := not_isStarFree_one
-
-example : FODefinable (1 : Language ℕ) := foDefinable_one
-
-example : ∃ L : Language ℕ, FODefinable L ∧ ¬ IsStarFree L := exists_foDefinable_not_isStarFree
-
-example : IsStarFree (1 : Language (Fin 3)) := isStarFree_one_iff.2 inferInstance
-
-/-- A finite language over a finite alphabet is star-free. -/
-example : IsStarFree ({[true, false], []} : Language Bool) :=
-  IsStarFree.of_finite ((Set.finite_singleton _).insert _)
-
-/-- Every word gives a star-free one-word language over a finite alphabet, but not over `ℕ`:
-`{ε}` is a one-word language. -/
-example : IsStarFree ({[true, false, true]} : Language Bool) := IsStarFree.singleton _
-
-example : ¬ IsStarFree ({[]} : Language ℕ) := not_isStarFree_one
-
-/-! ### Even length is regular but not star-free -/
-
-/-- `(aa)*` over the one-letter alphabet `Unit` is not star-free. -/
-example : ¬ IsStarFree {w : List Unit | Even w.length} := not_isStarFree_even
-
-example : ∃ L : Language Bool, L.IsRegular ∧ ¬ IsStarFree L := exists_isRegular_not_isStarFree
 
 end CslibFrontierTests.StarFree

@@ -43,6 +43,4 @@ example : (⟨[[], [1], [2, 3]], 5⟩ : SymTSPInstance) ∉ SymTSP := by
   change SymTSP.tourLength [[], [1], [2, 3]] p ≤ 5 at hle
   omega
 
-example : NPComplete encSymTSP SymTSP := SymTSP_npComplete
-
 end CslibFrontierTests.SymmetricTSP

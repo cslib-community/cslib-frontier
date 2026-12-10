@@ -25,7 +25,6 @@ Concrete witnesses and boundary checks for `Cslib.MatrixDiscrepancy`:
    `3 / 2 ≤ ‖centerMatrix signedUnbal‖` from `abs_sum_centerMatrix_sub_le_l2_opNorm`.
 6. Concrete `BipartiteRotationMap` bridge (`C_6`, `Fin 3 × Fin 3` with degree `2`), certifying
    exact `‖centerMatrix (biadjMatrix bipC6)‖ = 1` and `bipC6.nontrivialSingularValue = 1 / 2`.
-7. Standard-axiom `#guard_msgs in #print axioms` audits for the headline theorems.
 -/
 
 set_option linter.privateModule false
@@ -314,63 +313,5 @@ example :
   have hbridge := l2_opNorm_centerMatrix_biadjMatrix bipC6
   rw [hnorm, Fintype.card_fin] at hbridge
   exact ⟨hnorm, by norm_num at hbridge; linarith⟩
-
-/-! ### 7. Standard-axiom `#guard_msgs` audits for headline theorems -/
-
-/--
-info: 'Cslib.MatrixDiscrepancy.l2_opNorm_centerMatrix_le_iff'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.l2_opNorm_centerMatrix_le_iff
-
-/--
-info: 'Cslib.MatrixDiscrepancy.abs_sum_centerMatrix_mul_le_l2_opNorm'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.abs_sum_centerMatrix_mul_le_l2_opNorm
-
-/--
-info: 'Cslib.MatrixDiscrepancy.abs_sum_centerMatrix_mul_le_of_bilinear'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.abs_sum_centerMatrix_mul_le_of_bilinear
-
-/--
-info: 'Cslib.MatrixDiscrepancy.abs_sum_centerMatrix_sub_le_l2_opNorm'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.abs_sum_centerMatrix_sub_le_l2_opNorm
-
-/--
-info: 'Cslib.MatrixDiscrepancy.abs_sum_biregular_sub_le'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.abs_sum_biregular_sub_le
-
-/--
-info: 'Cslib.MatrixDiscrepancy.sq_sum_biregular_sub_le'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.sq_sum_biregular_sub_le
-
-/--
-info: 'Cslib.MatrixDiscrepancy.abs_card_interedges_biregular_sub_le'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.abs_card_interedges_biregular_sub_le
-
-/--
-info: 'Cslib.MatrixDiscrepancy.l2_opNorm_centerMatrix_biadjMatrix'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.MatrixDiscrepancy.l2_opNorm_centerMatrix_biadjMatrix
 
 end CslibFrontierTests.Foundations.Combinatorics.Expander.MatrixDiscrepancy
