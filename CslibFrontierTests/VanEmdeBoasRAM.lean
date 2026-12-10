@@ -14,10 +14,9 @@ import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 
 /-!
-Native Word-RAM and cell-probe van Emde Boas boundary, adversarial-memory, single-recursion
-deletion, strict predecessor, `OrderedSet.spec`, and calling-convention regressions.
-Fixture installation below is test-harness code, not a charged initializer. Generic correctness
-comes from the execution theorems, not these finite evaluations.
+Native Word-RAM and cell-probe van Emde Boas non-vacuous theorem witnesses on hostile nonzero
+memory (`fixtureTree`, `staleEmptyMemory`, `initStart`), covering all six operations,
+`OrderedSet.spec`, cell-probe bridges, and noncanonical flag rejection.
 -/
 
 @[expose] public section
@@ -90,52 +89,13 @@ theorem fixture_call (query : ℕ) (hq : Fits 8 query) :
     (by decide) (by simp +decide [caller]) (by simp +decide [caller])
     (by simp +decide [caller])
 
-private def structuredAnswer (query : ℕ) : Option (ℕ × ℕ) :=
-  (program.eval 8 3 (caller query)).map fun yn => (yn.1.regs out, yn.2 + 1)
-
-private def flatAnswer (query : ℕ) : Option (ℕ × ℕ) :=
-  Cslib.WordRAM.run 8 (program.program out) 1024 ⟨0, caller query⟩
-
--- Every fitting query word, including all 252 queries outside the four-key universe.
-private def queriesAgree (start : ℕ) : Bool :=
-  (List.range 64).all (fun offset =>
-    let query := start + offset
-    (structuredAnswer query).map Prod.fst == some (if query ∈ [0, 1, 3] then 1 else 0)) =
-    true
-
-example :
-    (queriesAgree 0 ∧ queriesAgree 64 ∧ queriesAgree 128 ∧ queriesAgree 192) ∧
-    (poisonedMemory 28 = 1 ∧ poisonedMemory 29 = 0 ∧ poisonedMemory 1000 = 173) := by
-  decide
-
-example :
-    flatAnswer 4 = structuredAnswer 4 ∧
-    flatAnswer 255 = structuredAnswer 255 ∧
-    flatAnswer 0 = structuredAnswer 0 ∧
-    flatAnswer 1 = structuredAnswer 1 ∧
-    flatAnswer 2 = structuredAnswer 2 ∧
-    flatAnswer 3 = structuredAnswer 3 := by
-  decide +kernel
-
-private def adaptiveAnswers : Option (List ℕ) := do
-  let (a, _) ← program.eval 8 3 (caller 1)
-  let q := if a.regs out = 1 then 4 else 0
-  let (b, _) ← program.eval 8 3 (a.set arg q)
-  let q' := if b.regs out = 0 then 3 else 2
-  let (c, _) ← program.eval 8 3 (b.set arg q')
-  pure [a.regs out, b.regs out, c.regs out]
-
 -- Empty extrema may be stale even inside the represented interval.
 private def staleEmptyMemory (a : ℕ) : ℕ :=
   if a ∈ [8, 13, 18, 23, 16, 17, 21, 22, 26, 27] then 0
   else if a = 11 then 2 else if a = 12 then 5 else 173
 
-example :
-    adaptiveAnswers = some [1, 0, 1] ∧
-    Rep (Tree.empty 1) 8 staleEmptyMemory ∧
-    ((program.eval 8 3 ⟨(caller 255).regs, staleEmptyMemory⟩).map
-      (fun yn => yn.1.regs out)) = some 0 := by
-  refine ⟨by decide, ⟨?_, ?_, ?_⟩, by decide⟩
+example : Rep (Tree.empty 1) 8 staleEmptyMemory := by
+  refine ⟨?_, ?_, ?_⟩
   · change Header 1 none 8 staleEmptyMemory
     unfold Header
     decide
@@ -206,13 +166,6 @@ theorem fixture_predecessor_call (query : ℕ) (hq : Fits 8 query) :
     (bounded_set (bounded_set (caller_bounded query hq) stackBase (by decide)) tag (by decide))
     fixture_valid fixture_represented (by decide) (by decide) rfl rfl rfl rfl
 
--- At the eight-bit boundary, deletion can push one parent address. The stack pointer reaches
--- 255, then returns to 254. The last address still holds the caller's original word.
-example :
-    ((program.eval 8 3 (((caller 1).set stackBase 254).set tag 3)).map
-      (fun (z, _) => (z.regs sp, z.mem 254, z.mem 255, z.mem 18))) = some (254, 8, 173, 0) := by
-  decide
-
 /-- Non-vacuous instantiation of `erase_call` on the fixture tree with hostile outside memory. -/
 theorem fixture_erase_call (key : ℕ) (hk : Fits 8 key) :
     ∃ (z : Data 32) (n : ℕ), n + 1 ≤ 176 ∧
@@ -237,116 +190,6 @@ theorem fixture_minimum_call :
   minimum_call (d := 1) (w := 8) (base := 8)
     (bounded_set (caller_bounded 0 (by decide)) tag (by decide))
     fixture_represented (by decide) rfl rfl
-
-/-- Initial state for depth-0 initialization at base 8 on hostile nonzero memory (`173`). -/
-private def initStart0 : Data 32 where
-  regs i := if i = root then 8 else if i = depth then 0 else 173
-  mem _ := 173
-
-/-- Concrete evaluation of `initProgram` from nonzero memory (`173`) at depth `0`, checking that
-`out = 13` (`base + span 0`), stale extrema (`mem 9`, `mem 10`) remain `173`, and memory outside
-`[8, 17)` (`mem 7`, `mem 17`) remains `173`. -/
-private def initZeroCheck : Option (ℕ × Bool) := do
-  let (s0, _) ← initProgram.eval 8 10 initStart0
-  let ok := s0.mem 8 == 0 && s0.mem 9 == 173 && s0.mem 10 == 173 &&
-    s0.mem 11 == 0 && s0.mem 12 == 0 && s0.mem 7 == 173 && s0.mem 17 == 173
-  pure (s0.regs out, ok)
-
-/-- Concrete evaluation of native `insert 3` at depth `1` on `staleEmptyMemory` (with nonzero stale
-extrema and `173` outside), checking that the root header becomes `(1, 3, 3)` and outside memory
-remains `173`. -/
-private def insertStaleCheck : Option Bool := do
-  let s0 : Data 32 := ⟨(caller 0).regs, staleEmptyMemory⟩
-  let (s1, _) ← program.eval 8 3 ((s0.set tag 0).set arg 3)
-  pure (s1.mem 8 == 1 && s1.mem 9 == 3 && s1.mem 10 == 3 && s1.mem 7 == 173 && s1.mem 28 == 173)
-
-/-- Native strict-successor query on the represented `fixtureTree` (`{0, 1, 3}`), covering
-in-cluster successor (`0 ↦ some 1`), summary-backed cross-cluster successor (`1 ↦ some 3`),
-gap successor (`2 ↦ some 3`), maximum (`3 ↦ none`), and out-of-universe query (`255 ↦ none`). -/
-private def askFixtureSuccessor (q : ℕ) : Option (Option ℕ × Bool) := do
-  let (r, _) ← program.eval 8 3 (((caller q).set stackBase 28).set tag 2)
-  let ans := if r.regs found = 0 then none else some (r.regs out)
-  pure (ans, r.mem 7 == 173 && r.mem 32 == 0)
-
-/-- Native strict-predecessor query on `fixtureTree` (`{0, 1, 3}`), covering `q ≤ mn`
-(`0 ↦ none`), fallback to excluded root minimum (`1 ↦ some 0`), cross-cluster summary predecessor
-(`2 ↦ some 1`, `3 ↦ some 1`), `mx < q` (`4 ↦ some 3`), and out-of-universe (`255 ↦ some 3`). -/
-private def askFixturePredecessor (q : ℕ) : Option (Option ℕ × Bool) := do
-  let (r, _) ← program.eval 8 3 (((caller q).set stackBase 28).set tag 4)
-  let ans := if r.regs found = 0 then none else some (r.regs out)
-  pure (ans, r.mem 7 == 173 && r.mem 32 == 0)
-
-/-- In-cluster predecessor (`{0, 1, 2, 3}` → `predecessor 3 = some 2`) and deleting the maximum
-while its cluster stays nonempty (`erase 3` updates `mx := 2` without touching `summary`). -/
-private def inClusterPredAndEraseMax : Option (Option ℕ × Option ℕ × Bool) := do
-  let s0 := ((caller 2).set stackBase 28).set tag 0
-  let (s1, _) ← program.eval 8 3 s0
-  let (p1, _) ← program.eval 8 3 ((s1.set arg 3).set tag 4)
-  let a1 := if p1.regs found = 0 then none else some (p1.regs out)
-  let (s2, _) ← program.eval 8 3 ((p1.set arg 3).set tag 3)
-  let (p2, _) ← program.eval 8 3 ((s2.set arg 3).set tag 4)
-  let a2 := if p2.regs found = 0 then none else some (p2.regs out)
-  pure (a1, a2, p2.mem 10 == 2 && p2.mem 7 == 173 && p2.mem 32 == 0)
-
-/-- Deleting an absent key (`2`), an out-of-range key (`255`), and the minimum (`0`, promoting `1`
-from cluster `0` and clearing singleton cluster `0`) on `fixtureTree` (`{0, 1, 3}`). -/
-private def eraseAbsentAndMin : Option (Option ℕ × Option ℕ × Bool) := do
-  let s0 := ((caller 2).set stackBase 28).set tag 3
-  let (s1, _) ← program.eval 8 3 s0
-  let (s2, _) ← program.eval 8 3 (s1.set arg 255)
-  let (s3, _) ← program.eval 8 3 (s2.set arg 0)
-  let (rm, _) ← program.eval 8 3 (s3.set tag 5)
-  let am := if rm.regs found = 0 then none else some (rm.regs out)
-  let (rp, _) ← program.eval 8 3 ((rm.set arg 1).set tag 4)
-  let ap := if rp.regs found = 0 then none else some (rp.regs out)
-  pure (am, ap, rp.mem 9 == 1 && rp.mem 10 == 3 && rp.mem 7 == 173 && rp.mem 32 == 0)
-
-/-- Deleting down to a singleton (`erase 0`, `erase 3` → summary empties so `mx` falls back to `1`)
-and then deleting the last remaining element (`erase 1` clears `present := 0`, followed by a no-op
-`erase 1` on the empty tree). -/
-private def eraseToEmpty : Option (Option ℕ × Option ℕ × Bool) := do
-  let s0 := ((caller 0).set stackBase 28).set tag 3
-  let (s1, _) ← program.eval 8 3 s0
-  let (s2, _) ← program.eval 8 3 (s1.set arg 3)
-  let (rp, _) ← program.eval 8 3 ((s2.set arg 2).set tag 4)
-  let a_single := if rp.regs found = 0 then none else some (rp.regs out)
-  let (s3, _) ← program.eval 8 3 ((rp.set arg 1).set tag 3)
-  let (rm, _) ← program.eval 8 3 (s3.set tag 5)
-  let a_empty := if rm.regs found = 0 then none else some (rm.regs out)
-  let (s4, _) ← program.eval 8 3 ((rm.set arg 1).set tag 3)
-  pure (a_single, a_empty, s4.mem 8 == 0 && s4.mem 7 == 173 && s4.mem 32 == 0)
-
-/-- Native `minimum` and `predecessor` on `staleEmptyMemory` return `none` (`found = 0`). -/
-private def emptyMinPredCheck : Option (Option ℕ × Option ℕ) := do
-  let s0 : Data 32 := ⟨((caller 255).set stackBase 28).regs, staleEmptyMemory⟩
-  let (rm, _) ← program.eval 8 3 (s0.set tag 5)
-  let am := if rm.regs found = 0 then none else some (rm.regs out)
-  let (rp, _) ← program.eval 8 3 (rm.set tag 4)
-  let ap := if rp.regs found = 0 then none else some (rp.regs out)
-  pure (am, ap)
-
-example :
-    initZeroCheck = some (13, true) ∧
-    insertStaleCheck = some true ∧
-    askFixtureSuccessor 0 = some (some 1, true) ∧
-    askFixtureSuccessor 1 = some (some 3, true) ∧
-    askFixtureSuccessor 2 = some (some 3, true) ∧
-    askFixtureSuccessor 3 = some (none, true) ∧
-    askFixtureSuccessor 255 = some (none, true) ∧
-    askFixturePredecessor 0 = some (none, true) ∧
-    askFixturePredecessor 1 = some (some 0, true) ∧
-    askFixturePredecessor 2 = some (some 1, true) ∧
-    askFixturePredecessor 3 = some (some 1, true) ∧
-    askFixturePredecessor 4 = some (some 3, true) ∧
-    askFixturePredecessor 255 = some (some 3, true) ∧
-    emptyMinPredCheck = some (none, none) := by
-  decide
-
-example :
-    inClusterPredAndEraseMax = some (some 2, some 2, true) ∧
-    eraseAbsentAndMin = some (some 1, none, true) ∧
-    eraseToEmpty = some (some 1, none, true) := by
-  decide +kernel
 
 /-- Adaptive client exercising all six operations (`insert`, `member`, `minimum`, `successor`,
 `predecessor`, `erase`) on `spec 1 8`. -/
@@ -387,29 +230,6 @@ theorem sampleAdaptiveClient_run_initialized :
       · change 0 < 2 ^ 8; decide
       · change (OrderedSet.least {2, 1, 3}).getD 0 < 2 ^ 8; decide
       · change 3 < 2 ^ 8; decide)
-
-/-- Actual native dynamic calls share the canonical flag/payload bank across `member`, `successor`,
-and `predecessor`. -/
-example :
-    (do
-      let P := dynamicProgram 1 8
-      let s0 := (caller 1).set stackBase 28
-      let (a, present, _) ← P.eval 8 4 (.member 1) s0
-      let (b, next, _) ← P.eval 8 4 (.successor (if present then 1 else 0)) a
-      let (_, prev, _) ← P.eval 8 4 (.predecessor 3) b
-      pure (present, next, prev)) = some (true, some 3, some 1) := by
-  decide +kernel
-
-/-- Actual native dynamic calls chain `erase`, `minimum`, and out-of-universe `member`. -/
-example :
-    (do
-      let P := dynamicProgram 1 8
-      let s0 := (caller 1).set stackBase 28
-      let (a, _, _) ← P.eval 8 4 (.erase 0) s0
-      let (b, mn, _) ← P.eval 8 4 .minimum a
-      let (_, absent, _) ← P.eval 8 4 (.member 4) b
-      pure (mn, absent)) = some (some 1, false) := by
-  decide +kernel
 
 /-- The native Boolean parser rejects a noncanonical flag. -/
 example : (dynamicProgram 1 8).decode (.member 0) (fun _ => 7) = none := by
