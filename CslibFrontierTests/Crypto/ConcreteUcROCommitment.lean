@@ -243,8 +243,9 @@ private theorem roCommit_composeDyn_bounds_test :
       roDynForward (fun _ => 1) roDynForward_isBounded
       (fun κ _ test => ucWithinCalls κ 0 test) (fun _ _ => 0) (fun _ _ _ h => h)).mono
       fun _ _ => ?_, ?_⟩
-  · unfold roCommitConcreteDummyError dynSessionHopBound dynSessionUnitBound ucAbsorbBound
-    rw [Nat.choose_two_right, max_eq_right (by rw [← NNReal.coe_le_coe]; push_cast; norm_num),
+  · unfold roCommitConcreteDummyError
+    rw [show ucAbsorbBound 0 1 = 2 by decide, show dynSessionHopBound 2 7 0 3 = 104 by decide,
+      Nat.choose_two_right, max_eq_right (by rw [← NNReal.coe_le_coe]; push_cast; norm_num),
       ← NNReal.coe_le_coe]
     push_cast
     norm_num
@@ -253,9 +254,11 @@ private theorem roCommit_composeDyn_bounds_test :
         (tagForwardAdv_isBounded _ _ _ _)
         (fun κ _ test => ucWithinCalls κ 0 test) (fun _ _ => 0) (fun _ _ _ h => h)).mono
         fun _ _ => ?_
-    unfold roCommitConcreteDummyError dynSessionHopBound dynSessionUnitBound ucAbsorbBound
+    unfold roCommitConcreteDummyError
     dsimp only
-    rw [Nat.choose_two_right, max_eq_right (by rw [← NNReal.coe_le_coe]; push_cast; norm_num),
+    rw [show ucAbsorbBound 0 1 = 2 by decide, show ucAbsorbBound 2 1 = 8 by decide,
+      show dynSessionHopBound 8 7 0 3 = 908 by decide,
+      Nat.choose_two_right, max_eq_right (by rw [← NNReal.coe_le_coe]; push_cast; norm_num),
       ← NNReal.coe_le_coe]
     push_cast
     norm_num
