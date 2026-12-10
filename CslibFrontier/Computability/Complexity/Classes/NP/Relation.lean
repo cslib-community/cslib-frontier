@@ -17,13 +17,12 @@ class `PC` [Goldreich, Definition 2.3][Goldreich2008]. Here it is presented, lik
 (`Cslib.Complexity.NP`), by a certificate-length polynomial `p` and a verifier `V` computable in
 polynomial time: `w` is a witness for `a` when `w` has length exactly `p (enc a).length` and
 `V (a, w)` holds (`Cslib.Complexity.NPRelation.IsWitness`). Exact certificate lengths are the
-convention of `Cslib.Complexity.IsVerifier`; Goldreich only bounds the length of a solution.
+convention of `Cslib.Complexity.mem_NP`; Goldreich only bounds the length of a solution.
 
-An NP relation is a problem in `NP` together with a chosen verifier: its language, the instances
-that have a witness, satisfies `IsVerifier` by definition
-(`Cslib.Complexity.NPRelation.isVerifier_language`), and every problem in `NP` is the language of
-some NP relation (`Cslib.Complexity.mem_NP_iff_exists_npRelation`). Witness-preserving (Levin)
-reductions are defined between NP relations in
+An NP relation is a problem in `NP` together with a chosen verifier: its language is the set of
+instances that have a witness (`Cslib.Complexity.NPRelation.language_mem_NP`), and every problem in
+`NP` is the language of some NP relation (`Cslib.Complexity.mem_NP_iff_exists_npRelation`).
+Witness-preserving (Levin) reductions are defined between NP relations in
 `CslibFrontier.Computability.Complexity.Reduction.Levin`.
 
 ## Main definitions
@@ -34,7 +33,6 @@ reductions are defined between NP relations in
 
 ## Main results
 
-* `Cslib.Complexity.NPRelation.isVerifier_language`: the verifier verifies the language.
 * `Cslib.Complexity.NPRelation.language_mem_NP`: the language is in `NP`.
 * `Cslib.Complexity.mem_NP_iff_exists_npRelation`: the problems in `NP` are exactly the languages
   of NP relations.
@@ -95,18 +93,17 @@ def language : Set α := {a | ∃ w, R.IsWitness a w}
 
 theorem mem_language {a : α} : a ∈ R.language ↔ ∃ w, R.IsWitness a w := Iff.rfl
 
-/-- The verifier of an NP relation verifies its language. -/
-theorem isVerifier_language : IsVerifier enc R.certLength R.verifier R.language := fun _ =>
-  Iff.rfl
-
-/-- If the verifier of an NP relation verifies `A`, then `A` is its language. -/
-theorem language_eq_of_isVerifier {A : Set α}
-    (h : IsVerifier enc R.certLength R.verifier A) : R.language = A :=
+/-- If `A` consists of the instances with a certificate of the prescribed length accepted by the
+verifier of an NP relation, then `A` is its language. -/
+theorem language_eq_of_forall_mem_iff {A : Set α}
+    (h : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = R.certLength.eval (enc a).length ∧ R.verifier (a, w) = true) :
+    R.language = A :=
   Set.ext fun a => (h a).symm
 
 /-- The language of an NP relation is in `NP`. -/
 theorem language_mem_NP : R.language ∈ NP enc := mem_NP.2
-  ⟨R.certLength, R.verifier, R.computableInPolyTime_verifier, R.isVerifier_language⟩
+  ⟨R.certLength, R.verifier, R.computableInPolyTime_verifier, fun _ => Iff.rfl⟩
 
 end NPRelation
 
@@ -114,7 +111,7 @@ end NPRelation
 theorem mem_NP_iff_exists_npRelation {enc : α ↪ List Bool} {A : Set α} :
     A ∈ NP enc ↔ ∃ R : NPRelation enc, R.language = A :=
   ⟨fun h => let ⟨p, V, hV, hA⟩ := mem_NP.1 h
-    ⟨⟨p, V, hV⟩, NPRelation.language_eq_of_isVerifier _ hA⟩,
+    ⟨⟨p, V, hV⟩, NPRelation.language_eq_of_forall_mem_iff _ hA⟩,
     fun ⟨R, hR⟩ => hR ▸ R.language_mem_NP⟩
 
 end Cslib.Complexity

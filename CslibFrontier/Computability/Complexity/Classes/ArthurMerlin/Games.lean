@@ -206,7 +206,8 @@ theorem isAMGameVerifier_arthur_iff {enc : α ↪ List Bool} {p : Polynomial ℕ
 /-- A single-move Merlin (prover) game verifier is an `NP` verifier. -/
 theorem isAMGameVerifier_merlin_iff {enc : α ↪ List Bool} {q : Polynomial ℕ}
     {V : α × List Bool → Bool} {A : Set α} :
-    IsAMGameVerifier enc [(.prover, q)] V A ↔ IsVerifier enc q V A := by
+    IsAMGameVerifier enc [(.prover, q)] V A ↔ (∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = q.eval (enc a).length ∧ V (a, w) = true) := by
   refine forall_congr' fun a => ?_
   simp only [evalShape, List.map_cons, List.map_nil, evalNat_prover, evalNat_nil, List.append_nil,
     sup_toNat_eq, verifierBits_prover, verifierBits_nil, pow_zero, mul_one]

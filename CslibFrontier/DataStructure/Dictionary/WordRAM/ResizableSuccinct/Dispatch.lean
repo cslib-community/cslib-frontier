@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Fits
-import Mathlib.Tactic.Ring
 
 /-!
 # In-Epoch Operational Dispatcher on the Resizable Word RAM
@@ -96,6 +95,8 @@ open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 open scoped BigOperators ENNReal
+
+attribute [local irreducible] searchBucketProg
 
 
 /-! ## Section 1: Native `RCode .exact rEpoch` Operational Dispatchers -/
@@ -283,7 +284,7 @@ private theorem EpochRegs.regs_cpCnt {U V w N n base : ℕ} {x : RData rEpoch}
 
 private theorem factor_mul_const_mul (k a : ℕ) :
     inEpochFactor * (k * a) = (k * inEpochFactor) * a := by
-  ring
+  rw [Nat.mul_left_comm, Nat.mul_assoc]
 
 private theorem fits_four_add_compactedItemWords {U V w N m base : ℕ}
     (hm : 0 < m) (hfit : Fits w (base + compactedEpochWords U V w N m)) :
@@ -1410,8 +1411,10 @@ theorem inEpochOpCode_expected_amortized {U V w N n n_init base : ℕ}
             ((12 * inEpochFactor : ℝ≥0∞) * 5 + (inEpochBaseCharge : ℝ≥0∞)) := by
           gcongr
       _ = (∑' θ, μ θ * (inEpochPotential U w N base (xOf θ) : ℝ≥0∞)) + inEpochCharge := by
-          unfold inEpochCharge
-          push_cast
-          ring
+          have h60 : (12 * inEpochFactor : ℝ≥0∞) * 5 = (60 : ℝ≥0∞) * inEpochFactor := by
+            rw [mul_right_comm]
+            exact congrArg (· * (inEpochFactor : ℝ≥0∞)) (by norm_cast)
+          rw [inEpochCharge, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, h60,
+            add_comm (60 * (inEpochFactor : ℝ≥0∞))]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
