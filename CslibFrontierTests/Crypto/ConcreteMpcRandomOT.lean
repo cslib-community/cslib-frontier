@@ -18,7 +18,7 @@ import Mathlib.Data.ZMod.Basic
 /-!
 # Concrete Security, Query-Cost, and Tightness Tests for `MPC.RandomOTConcrete`
 
-Ordinary-import `module` test client (`0` user exports) exercising all `25` public declarations
+Ordinary-import `module` test client (`0` user exports) exercising all `24` public declarations
 of `CslibFrontier.Crypto.Protocols.MPC.RandomOTConcrete`:
 
 1. **Query-cost bounds on `randomOTWorld` (`isCostBounded_randomOTWorld`,
@@ -26,10 +26,9 @@ of `CslibFrontier.Crypto.Protocols.MPC.RandomOTConcrete`:
    cost over `Fin 2` / `ZMod 3`, tight `2`-vs-`1` query threshold (even at `k = 0`), and
    `1 + 2 * 2 = 5` closed budget for a 2-query, 1-coin client.
 2. **Distribution equivalence (`randomOTDist_map_split_eq`, `randomOTReparam`,
-   `eval_randomOTReparam`, `randomOTWorld_closeTo_reparam`,
-   `randomOTWorld_indistinguishableWithin_reparam`):** checks `0`-error `CloseTo` and
+   `eval_randomOTReparam`, `randomOTWorld_indistinguishableWithin_reparam`):** checks `0`-error
    `Game.IndistinguishableWithin` linking `randomOTWorld`, `randomOTReparam`, and `randomOTDist`
-   at `(k = 2, R = ZMod 3)` and `(k = 1, R = Bool)`.
+   at `(k = 2, R = ZMod 3)`.
 3. **Unpredictability & tightness (`k = 1, R = Bool`, `k = 2, R = ZMod 3`, `k = 0`, `R = PUnit`):**
    checks all four guessing games under both `randomOTDist` and `randomOTWorld`, realistic
    `0`-query deterministic admissibility, sharp `< ε` impossibility refutations (`1 / 3 < 1 / 2`,
@@ -106,18 +105,18 @@ private theorem isQueryBounded_run_twoQueryClient :
       hq1.bind fun _ => hq1.bind fun _ => .pure _ 0).mono (by omega)
   simpa using isQueryBounded_run_randomOTWorld hcoin hq
 
-/-! ### 2. Distribution equivalence (`CloseTo` and `Game.IndistinguishableWithin`) -/
+/-! ### 2. Distribution equivalence (`Game.IndistinguishableWithin`) -/
 
-private theorem randomOTWorld_zmod3_closeTo_and_indist :
-    CloseTo (ProbComp.eval (randomOTWorld 2 (ZMod 3) () fun _ => ()))
-      (ProbComp.eval (randomOTReparam 2 (ZMod 3))) 0 ∧
+private theorem randomOTWorld_zmod3_eq_and_indist :
+    ProbComp.eval (randomOTWorld 2 (ZMod 3) () fun _ => ()) =
+      ProbComp.eval (randomOTReparam 2 (ZMod 3)) ∧
     Game.IndistinguishableWithin
       (randomOTAnswerGame (fun _ => 2) (fun _ => ZMod 3)
         fun _ => ProbComp.eval (randomOTWorld 2 (ZMod 3) () fun _ => ()))
       (randomOTAnswerGame (fun _ => 2) (fun _ => ZMod 3)
         fun _ => randomOTDist 2 (ZMod 3))
       (trueWithin _) (fun _ _ => 0) := by
-  refine ⟨randomOTWorld_closeTo_reparam 2 (ZMod 3) () _, ?_⟩
+  refine ⟨by rw [eval_randomOTWorld, eval_randomOTReparam], ?_⟩
   have hreparam := randomOTWorld_indistinguishableWithin_reparam
     (fun _ => 2) (fun _ => ZMod 3) (fun _ => ()) (fun _ _ => ()) (trueWithin _)
   simpa only [eval_randomOTReparam] using hreparam

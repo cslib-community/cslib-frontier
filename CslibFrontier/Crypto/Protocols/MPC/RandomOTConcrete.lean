@@ -7,14 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 -- `import all` only to unfold unexposed `randomOTWorld` for query-cost proofs.
 import all CslibFrontier.Crypto.Protocols.MPC.RandomOT
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -26,9 +23,8 @@ import CslibFrontier.Probability.PMF.UniformPoint
 
 This module equips the shared `k`-parallel 1-out-of-2 ideal Random Oblivious Transfer module
 (`CslibFrontier/Crypto/Protocols/MPC/RandomOT.lean`) with concrete sampling-cost characterizations,
-reparameterization equivalence bounds (`StatisticalDistance.CloseTo` `= 0` and
-`Game.IndistinguishableWithin` `= 0`), exact `Game.SuccWithin` unpredictability bounds, and
-non-vacuity tightness refutations:
+reparameterization equivalence bounds (`Game.IndistinguishableWithin` `= 0`), exact
+`Game.SuccWithin` unpredictability bounds, and non-vacuity tightness refutations:
 
 1. **Query-cost characterization of `randomOTWorld`:**
    `isCostBounded_randomOTWorld` charges the two uniform draws `(Fin k → Bool → R)` and
@@ -38,9 +34,8 @@ non-vacuity tightness refutations:
 2. **Distribution equivalence and view independence:**
    `randomOTDist_map_split_eq` identifies the joint law of receiver views and unselected sender pads
    with `PMF.uniformOfFintype`, `randomOTReparam` / `eval_randomOTReparam` packages the
-   independent-pad sampler, and `randomOTWorld_closeTo_reparam` /
-   `randomOTWorld_indistinguishableWithin_reparam` lift `eval_randomOTWorld` and
-   `randomOTDist_eq_reparam` to `CloseTo … 0` and `0`-error `Game.IndistinguishableWithin`.
+   independent-pad sampler, and `randomOTWorld_indistinguishableWithin_reparam` lifts
+   `eval_randomOTWorld` and `randomOTDist_eq_reparam` to `0`-error `Game.IndistinguishableWithin`.
 3. **Unpredictability (`Game.SuccWithin`) and tightness:**
    - Receiver choice-bit guessing against `ans 0`: exact `(2 ^ k n : ℝ≥0)⁻¹`
      (`randomOTChoiceGuess_succWithin`) and `(2 : ℝ≥0)⁻¹` per transfer
@@ -73,7 +68,6 @@ All declarations are original library infrastructure for `MPC.RandomOT` (`#11047
   threshold characterizations for `randomOTWorld`.
 * `Cslib.Crypto.Protocols.MPC.randomOTDist_map_split_eq`,
   `Cslib.Crypto.Protocols.MPC.eval_randomOTReparam`,
-  `Cslib.Crypto.Protocols.MPC.randomOTWorld_closeTo_reparam`,
   `Cslib.Crypto.Protocols.MPC.randomOTWorld_indistinguishableWithin_reparam`: exact distribution
   and `0`-error indistinguishability equivalences.
 * `Cslib.Crypto.Protocols.MPC.randomOTChoiceGuess_succWithin`,
@@ -193,7 +187,7 @@ theorem randomOTDist_map_split_eq (k : ℕ) (R : Type) [Fintype R] [Nonempty R] 
 
 /-- Reparameterized Random-OT sampler drawing the receiver's view `(b, rb)` uniformly and drawing
 the sender's unselected pads `rnot` independently. -/
-noncomputable def randomOTReparam (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
+@[expose] noncomputable def randomOTReparam (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     ProbComp ((i : Fin 2) → (randomOTSpec k R).Answer () i) := do
   let rb ← ProbComp.uniform ((Fin k → Bool) × (Fin k → R))
   let rnot ← ProbComp.uniform (Fin k → R)
@@ -204,15 +198,6 @@ theorem eval_randomOTReparam (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     ProbComp.eval (randomOTReparam k R) = randomOTDist k R := by
   rw [randomOTDist_eq_reparam]
   simp only [randomOTReparam, pmf_norm, bind_pure_comp, ProbComp.eval_uniform]
-
-/-- `randomOTWorld k R` is at statistical distance `0` (`CloseTo … 0`) from the independent-pad
-sampler `randomOTReparam k R`. -/
-theorem randomOTWorld_closeTo_reparam (k : ℕ) (R : Type) [Fintype R] [Nonempty R]
-    (op : (randomOTSpec k R).Op)
-    (q : (s : Fin ((randomOTSpec k R).arity op)) → (randomOTSpec k R).Query op s) :
-    CloseTo (ProbComp.eval (randomOTWorld k R op q)) (ProbComp.eval (randomOTReparam k R)) 0 := by
-  rw [eval_randomOTWorld, eval_randomOTReparam]
-  exact CloseTo.refl _
 
 /-- Distinguishing game feeding an `n`-indexed Random-OT output tuple sampled from `src n` to a
 Boolean distinguisher `D n`. -/
@@ -238,8 +223,8 @@ theorem randomOTWorld_indistinguishableWithin_reparam {Resource : Type*}
       (randomOTAnswerGame k R fun n => ProbComp.eval (randomOTReparam (k n) (R n)))
       Within (fun _ _ => 0) := by
   intro n _ D _
-  exact Game.advantage_bind_le_of_closeTo
-    (randomOTWorld_closeTo_reparam (k n) (R n) (op n) (q n)) (fun ans => ProbComp.eval (D n ans))
+  dsimp only [randomOTAnswerGame]
+  rw [eval_randomOTWorld, eval_randomOTReparam, Game.advantage_self]
 
 /-! ### 3. Unpredictability games and concrete `Game.SuccWithin` bounds -/
 
