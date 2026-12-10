@@ -219,7 +219,9 @@ private theorem unextractedROMBridge_succProbability_le
     (outPred : Keys → Out → Log → Bool) (romGame extGame : Experiment)
     (hrom : ProbComp.eval romGame = keyDist.bind fun keys =>
       (ProbComp.eval (((prog keys).runState (verifyGatedHandlerProg (comLen := comLen)
-          (Seed := Seed) (IV := IV) expand chalToIdx (toStmtK keys) toProof checkRel onReject
+          (Seed := Seed) (IV := IV) (Resp := fun _ : Req => Resp) expand chalToIdx
+          (fun req _ => some (toStmtK keys req, toProof req)) checkRel
+          (fun _ log => pure (onReject, log)) (fun _ => onReject)
           (onAcceptReal keys))).run (([], []), projLog extLog₀))).map
         fun (out, (_, log)) => outPred keys out log)
     (hext : ProbComp.eval extGame = keyDist.bind fun keys =>
@@ -356,7 +358,9 @@ two-channel ROM. -/
   let keys ← S.keyGen
   let ⟨output, _, signedMessages⟩ ←
     ((A keys.1).runState (verifyGatedHandlerProg (comLen := comLen) (Seed := Seed) (IV := IV)
-      expand chalToIdx ROMTokenRequest.stmt ROMTokenRequest.proof checkRel none
+      (Resp := ROMTokenSignSpec Message Target d comLen rowLen Seed IV PreMsg Sig)
+      expand chalToIdx (fun req _ => some (req.stmt, req.proof)) checkRel
+      (fun _ msgs => pure (none, msgs)) (fun _ => none)
       (romTokenAcceptReal S keys))).run (([], []), [])
   pure { publicKey := keys.1, output := output, signedMessages := signedMessages }
 
@@ -895,8 +899,11 @@ oracle and lazy two-channel ROM. -/
   let keys ← S.keyGen
   let ⟨targetCtx, _, acceptedQueries⟩ ← ((A keys.1).runState
     (verifyGatedHandlerProg (comLen := comLen) (Seed := Seed) (IV := IV)
-      expand chalToIdx (fun req => ⟨keys.1, req.query⟩) ROMConservationRequest.proof
-      checkRel none (romConsAcceptReal tag S keys))).run (([], []), [])
+      (Resp := ROMConservationIssuerSpec Nullifier Context Commitment d comLen rowLen Seed IV
+        PreMsg Sig)
+      expand chalToIdx (fun req _ => some (⟨keys.1, req.query⟩, req.proof)) checkRel
+      (fun _ acc => pure (none, acc)) (fun _ => none)
+      (romConsAcceptReal tag S keys))).run (([], []), [])
   pure { publicKey := keys.1, targetCtx := targetCtx, acceptedQueries := acceptedQueries }
 
 /-- Unextracted ROM credit-conservation experiment, original to this library (client `query`
@@ -1100,8 +1107,9 @@ theorem unextractedConservationExperiment_succProbability_le_extracted {d sdLen 
     (fun keys _ req log => by
       simp only [ProbOracleComp.logOracle, Conservation.extractedIssuerOracle,
         acceptRequest_toExtractedRequest_eq, romConsAcceptExt]
-      split_ifs <;> simp [pmf_norm, romConservationToPublicQuery_toExtractedRequest]
-      rfl)
+      split_ifs <;>
+        simp [pmf_norm, romConservationToPublicQuery_toExtractedRequest,
+          Function.comp_def, default])
     (ProbComp.eval S.keyGen) [] (fun keys => A keys.1)
     (fun keys => hm keys.1) (fun keys => hleaf keys.1) (fun keys => hfs keys.1)
     (fun _ ctx accepted => decide (romIssuedAmount accepted ctx + romGrantedRefund accepted ctx <

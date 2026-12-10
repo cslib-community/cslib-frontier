@@ -412,21 +412,7 @@ private theorem runWith_romDraftOracleProg_liftRight {α : Type}
         (OracleComp.liftRight (spec₁ := unifSpec) (OracleComp.liftRight prog)) (roSt, srv) =
       ((OracleComp.interpret voleithMemoize prog).run roSt).map fun (a, roSt') =>
         (a, (roSt', srv)) := by
-  have hev :
-      (fun q st => ProbComp.eval
-          (romDraftOracleProg (id : BitString 2 → BitString 2) id (actTag refundEmbedFin4)
-            actSelfSig actOnePolicy trivCheckRel 16 ((), ()) q st)) =
-        verifyGatedHandler (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
-          (Resp := romDraftReply ((Fin 4 → ℤ) × Unit))
-          (id : BitString 2 → BitString 2) id (romDraftGate 16 ()) trivCheckRel
-          (romDraftBypass actOnePolicy) romDraftReject
-          (fun _ req _ _ => romDraftAcceptReal (actTag refundEmbedFin4) actSelfSig actOnePolicy 16
-            ((), ()) req) :=
-    funext fun q => funext fun st =>
-      statefulVerifyGatedHandlerProg_eval (id : BitString 2 → BitString 2) id
-        (romDraftGate 16 ()) trivCheckRel (romDraftBypass actOnePolicy) romDraftReject
-        (romDraftAcceptReal (actTag refundEmbedFin4) actSelfSig actOnePolicy 16 ((), ())) q st
-  rw [hev]
+  simp only [romDraftOracleProg, verifyGatedHandlerProg_eval]
   exact runWith_verifyGatedHandler_liftRight (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
     (Resp := romDraftReply ((Fin 4 → ℤ) × Unit))
     (id : BitString 2 → BitString 2) id (romDraftGate 16 ()) trivCheckRel
@@ -492,7 +478,7 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hagree
-    simp only [romDraftOracleProg, statefulVerifyGatedHandlerProg, romDraftGate, romDraftBypass,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
       actOnePolicy, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
       PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
     obtain ⟨_, rfl, rfl⟩ := hagree
@@ -512,7 +498,7 @@ example :
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hissue
     have hpreI : ((1 : ℕ) ≤ 10 ∧ (10 : ℕ) < 16) := by decide
-    simp only [romDraftOracleProg, statefulVerifyGatedHandlerProg, romDraftGate,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
       romDraftAcceptReal, List.nil_append, List.getElem?_cons_zero, List.mem_nil_iff,
       not_false_eq_true, hpreI, true_and] at hissue
     simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
@@ -546,7 +532,7 @@ example :
       OracleComp.run_interpret_query] at hspend
     have hlt4 : (4 : ℕ) < 16 := by decide
     have hlt1 : (1 : ℕ) < 16 := by decide
-    simp only [romDraftOracleProg, statefulVerifyGatedHandlerProg, romDraftGate,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
       romDraftAcceptReal, romHasSpentNullifier, List.any_cons, List.any_nil, Bool.or_false, hlt4,
       decide_true, Bool.not_false, Bool.true_and] at hspend
     simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
@@ -621,7 +607,7 @@ example :
       OracleComp.run_interpret_query] at hspend
     have hlt5 : (5 : ℕ) < 16 := by decide
     have hlt1 : (1 : ℕ) < 16 := by decide
-    simp only [romDraftOracleProg, statefulVerifyGatedHandlerProg, romDraftGate,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate,
       romDraftAcceptReal, romHasSpentNullifier, List.any_nil, hlt5, decide_true, Bool.not_false,
       Bool.true_and] at hspend
     simp only [↓reduceIte, ProbComp.eval_bind, ProbOracleComp.eval_runState,
@@ -687,7 +673,7 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hagree
-    simp only [romDraftOracleProg, statefulVerifyGatedHandlerProg, romDraftGate, romDraftBypass,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
       actOnePolicy, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
       PMF.mem_support_pure_iff, Prod.mk.injEq] at hagree
     obtain ⟨_, rfl, rfl⟩ := hagree
@@ -702,7 +688,7 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hissue
-    simp only [romDraftOracleProg, statefulVerifyGatedHandlerProg, romDraftGate, romDraftBypass,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
       List.nil_append, List.getElem?_cons_zero, List.mem_nil_iff, not_false_eq_true, true_and,
       show ¬ ((1 : ℕ) ≤ 16 ∧ (16 : ℕ) < 16) from by decide] at hissue
     simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
@@ -736,7 +722,7 @@ example :
     rw [liftDraftQuery, ProbOracleComp.runWith, OracleComp.runWith_sumHandler_liftRight,
       OracleComp.runWith_eq_run_interpret, OracleComp.liftLeft_query,
       OracleComp.run_interpret_query] at hspend
-    simp only [romDraftOracleProg, statefulVerifyGatedHandlerProg, romDraftGate, romDraftBypass,
+    simp only [romDraftOracleProg, verifyGatedHandlerProg, romDraftGate, romDraftBypass,
       show ¬ (16 : ℕ) < 16 from by decide, decide_false, Bool.false_and,
       Bool.false_eq_true] at hspend
     simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
