@@ -123,7 +123,7 @@ theorem PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
     ((PRF.isComputationalUHF_hashThenPRFWordHash_iff hDigest).mpr hRaw) hF
 
 /-- A conditional word-model step toward (6.18) of [BonehShoup2023], v0.6, §6.5, printed p. 231.
-At positive width and block cap, the alphabet must exceed the query cap.
+At positive width and block cap, the alphabet must be at least as large as the query cap.
 The inner wrapper appends a common delimiter, and the first PRF's experiments accept nonempty
 queries through the enlarged cap. At width or cap zero no distinct valid messages can collide.
 The birthday term uses the exact unordered pair count.
@@ -138,7 +138,7 @@ theorem PRF.advantage_encrypted_le_of_delimiterRoom
     (hOuter : ∀ key msg, msg.length = inLen key.length → (F key msg).length = outLen key.length)
     (hExtend : PRF.IsBlockExtendableOn width (PRF.boundedBlockWordValid width ℓ) PF)
     (A : OracleDistinguisher) (Q : ℕ) (hQ : (A n []).IsQueryBounded Q)
-    (hRoom : 0 < width n → 0 < ℓ n → Q < 2 ^ width n) :
+    (hRoom : 0 < width n → 0 < ℓ n → Q ≤ 2 ^ width n) :
     let valid := PRF.boundedBlockWordValid width ℓ
     let extended := PRF.nonemptyBlockWordValid width (fun k => ℓ k + 1)
     let outer := PRF.hashThenPRFWordReduction id outLen valid (fun _ => PF) A

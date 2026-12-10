@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Bounds
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
 import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
