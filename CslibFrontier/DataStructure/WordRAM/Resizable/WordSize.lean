@@ -11,13 +11,18 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
 public import CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable
 public import CslibFrontier.DataStructure.WordRAM.WordSize
-public import CslibFrontier.DataStructure.WordRAM.WordSizeRand
+public import CslibFrontier.DataStructure.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.ObliviousSequence
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pullback
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -25,31 +30,44 @@ import CslibFrontier.Tactic.SuppCases
 
 Bidirectional word-size adjustment wrappers for data structures on the word-granular **Resizable
 Word RAM** (`Cslib.WordRAM.Resizable`), mapping source word width `w₁` to any target width `w₂`
-with `2 ≤ w₂` and `w₁ ≤ C * w₂` while tightly packing every logical prefix `[0, S)` into
-`packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words starting at `base`
-(zero trailing slack words beyond ceiling division) and preserving caller memory `[0, base)`.
+with `2 ≤ w₂`, `w₁ ≤ C * w₂`, and `Fits w₂ w₁` (`w₁ < 2 ^ w₂`) while tightly packing every logical
+prefix `[0, S)` into `packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words
+starting at `base` (zero trailing slack words beyond ceiling division) and preserving caller memory
+`[0, base)`.
 
 1. **Deterministic subroutines and state-transition implementations (`adjustRSubroutineCode`,
-   `adjustRStateTransition`):** wraps rand-free `Resizable.SubroutineCode (wordBasis isExact) r_ds`
+   `adjustRStateTransition`, `adjustAndReduceRStateTransition`,
+   `adjustAndReduceRStateTransitionBaseZero`):** wraps rand-free
+   `Resizable.SubroutineCode (wordBasis isExact) r_ds`
    and `Resizable.StateTransitionImpl` (starting at `srcBase = 0`) using `compileRCode` onto
    `rBidirRegs r_ds C = bidirRegs r_ds C + 3` registers over `Basis.exact` (compose with
    `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`). Persistent multi-limb state,
    `base`, `w₁`, and the logical frontier stay in the dedicated multi-limb slots, caller-facing
    single-word initialization parameters, inputs, and outputs reuse the upper `r_ds` bidirectional
-   lanes, and non-kept registers are zeroed after unpacking `outRegs` so demonic `.grow` residue
-   never violates the unique post-state contract `RDemonicExec ... (· = y)`. Per-step dilation
-   depends on `C` and `rMaxConstBits`, and per-call overhead depends on `r_ds`, `C`,
-   `inRegs.length`, and `outRegs.length` (plus `Nat.log 2 base` and `Nat.log 2 w₁` in `initCode`).
+   lanes (carrying values fitting in `min w₁ w₂` bits), and non-kept registers are zeroed after
+   unpacking `outRegs` so demonic `.grow` residue never violates the unique post-state contract
+   `RDemonicExec ... (· = y)`. Per-step dilation depends on `C` and `rMaxConstBits`, and per-call
+   overhead depends on `r_ds`, `C`, `inRegs.length`, and `outRegs.length` (plus `Nat.log 2 base`
+   and `Nat.log 2 w₁` in `initCode`). Composing with `reduceResizableStateTransition` or
+   `reduceResizableStateTransitionBaseZero` yields
+   `resPhysRegs k_init inRegs.length outRegs.length` physical registers with a single persistent
+   register `resBase` and space bounds shifted by `+ (rBidirRegs r_ds C + 1)`.
 2. **Randomized adaptive-adversary flat-program lifting (`adjustRRandStateTransition_seq_program`,
    `adjustRObliviousSequence_seq_program`):** raw adversary-independent `ExecRCodeDist` cannot hold
    in general for `compileRCodeRand` across `.grow` because newly grown adversary-chosen words can
    survive in dead scratch registers. Instead, this module lifts multi-operation executions of
-   `Resizable.Randomized.StateTransitionImpl` and `Resizable.Randomized.ObliviousSequenceImpl`
-   directly to the compiled flat `RProgram`s produced by `compileRCodeRand isExact C a` under
-   arbitrary adaptive growth adversaries, preserving exact limiting halting probabilities modulo
+   `Resizable.Randomized.StateTransitionImpl` and `Resizable.Randomized.ObliviousSequenceImpl` to
+   the compiled flat `RProgram`s produced by `compileRCodeRand isExact C a` under arbitrary
+   adaptive growth adversaries, preserving exact limiting halting probabilities modulo
    `rBidirHaltedFiber`, caller memory `[0, base)`, tight resting and peak frontiers
    `base + packedWords S w₁ w₂`, seed-marginal bounds, `S.Contract ops`, and width-uniform expected
-   step dilation (with factors depending on `C`, `a`, `r_ds`, and `rMaxConstBits`).
+   step dilation (with factors depending on `C`, `a`, `r_ds`, and `rMaxConstBits`). Unlike the
+   deterministic wrapper in item 1, these flat-program lifting theorems do not prepend a compiled
+   initialization prefix or compile single-word lane packing/unpacking: the caller supplies a
+   pre-encoded multi-limb initial state `tgt₀` satisfying `RMultiRel` (for example via
+   `rInitMultiData`, which requires `Fits w₂ w₁`), each operation injects inputs via the uncharged
+   mathematical multi-limb overwrite `rPrepareMulti`, and outputs are decoded via the uncharged
+   multi-limb map `rRandDecode` rather than from caller lanes or `halt out` return values.
 
 ## Main definitions
 
@@ -61,12 +79,17 @@ with `2 ≤ w₂` and `w₁ ≤ C * w₂` while tightly packing every logical pr
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustRStateTransition`: deterministic
   bidirectional word-size wrapper for `Resizable.SubroutineCode` and
   `Resizable.StateTransitionImpl`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustAndReduceRStateTransition`,
+  `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero`:
+  combined deterministic word-size adjustment and register-count reduction corollaries.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.rRandStepFactor`,
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.rRandBodyOverhead`,
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.FiberExecRProgramDist`,
+  `Cslib.DataStructure.WordRAM.Resizable.WordSize.haltedDataPMF`,
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.FiberStateSteps`,
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.FiberOblivSteps`: adaptive-adversary flat
-  `RProgram` execution predicates modulo `rBidirHaltedFiber`.
+  `RProgram` execution predicates and limiting halted-state distribution modulo
+  `rBidirHaltedFiber`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.rInitMultiData`,
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.rPrepareMulti`,
   `Cslib.DataStructure.WordRAM.Resizable.WordSize.rRandDecode`: multi-limb state initialization,
@@ -78,6 +101,14 @@ with `2 ≤ w₂` and `w₁ ≤ C * w₂` while tightly packing every logical pr
   backing words under `PackedMem`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.rInitMultiData_rel`: initial `RMultiRel` witness
   for `rInitMultiData`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.haltedDataPMF_apply`,
+  `Cslib.DataStructure.WordRAM.Resizable.WordSize.haltedDataPMF_spec`,
+  `Cslib.DataStructure.WordRAM.Resizable.WordSize.haltedDataPMF_cast`: point-mass formula,
+  decoded pushforward and support invariants, and distribution-cast invariance for `haltedDataPMF`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.not_fiberExecRProgramDist_halt`,
+  `Cslib.DataStructure.WordRAM.Resizable.WordSize.not_fiberStateSteps_halt`,
+  `Cslib.DataStructure.WordRAM.Resizable.WordSize.not_fiberOblivSteps_halt`: soundness checks
+  rejecting trivial one-instruction `[.halt out]` stubs.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.adjustRRandStateTransition_seq_program`:
   end-to-end adaptive-adversary flat-`RProgram` sequence lifting for
   `Resizable.Randomized.StateTransitionImpl`.
@@ -93,8 +124,14 @@ open scoped ENNReal
 namespace Cslib.DataStructure.WordRAM.Resizable.WordSize
 
 open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Multiword Cslib.WordRAM.Resizable
+open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode)
+open Cslib.WordRAM.RegisterReduce (exactAdditiveSimExact arity_le_two_exact)
+open Cslib.WordRAM.Resizable.RegisterReduce (RDemonicExecAbove)
 open Cslib.DataStructure Cslib.DataStructure.WordRAM.WordSize
 open Cslib.DataStructure.WordRAM.Resizable Cslib.DataStructure.SeedCoupled
+open Cslib.Probability.PMF (pmfPullback pmfPullback_map_fst pmfPullback_map_snd
+  pmfPullback_support map_congr_on_support bind_congr_on_support tsum_mul_affine
+  tsum_mul_le_of_support)
 
 universe u v z
 
@@ -136,23 +173,6 @@ private theorem rBidirMultiMap_size (r cap : ℕ) :
   split_ifs
   · omega
   · rfl
-
-private theorem two_pow_le_radix_three_mul {w₁ w₂ cap : ℕ} (hw₂ : 2 ≤ w₂)
-    (hcap : w₁ ≤ cap * w₂) : 2 ^ w₁ ≤ radix w₂ ^ (3 * cap) := by
-  dsimp only [radix]
-  rw [← Nat.pow_mul]
-  have hw : w₂ ≤ 3 * (w₂ / 2) := by omega
-  exact Nat.pow_le_pow_right (by omega) (by nlinarith)
-
-private theorem packedMem_zero_prefix (base w₁ w₂ : ℕ) (src mem : ℕ → ℕ) :
-    PackedMem base 0 w₁ w₂ src mem where
-  read_eq _ hi := absurd hi (Nat.not_lt_zero _)
-  mem_lt _ hlo hhi := by
-    rw [packedWords_zero] at hhi
-    omega
-  trailing _ _ hhi := by
-    rw [packedWords_zero] at hhi
-    omega
 
 /-- Two `PackedMem` representations of the same active slice agree word-for-word on
 `[base, base + packedWords S w₁ w₂)`. -/
@@ -260,7 +280,7 @@ private theorem rMultiRel_frame_low {r cap base w₁ w₂ : ℕ} {src : RData r}
   rw [rData_comap_castAdd] at hd
   refine ⟨hrel.src_bounded, hz'b.comap _, ?_, hfr.trans hrel.frontier_eq, ?_⟩
   · rw [rData_comap_castAdd]
-    exact multiRel_frame_low hd (hz'b.1.comap _) hlow hmem
+    exact multiRel_frame_ge hd (hz'b.1.comap _) hlow hmem
   · simpa only [RData.comap, Function.comp_apply, rBidirMultiMap_size, hsz] using hrel.size_eq
 
 private theorem rMultiRel_congr_mem {r cap base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {src : RData r}
@@ -294,8 +314,7 @@ abbrev rDetStepFactor (C w₁ w₂ maxBits : ℕ) : ℕ :=
 /-- Per-call runtime-dispatch, lane I/O, and canonical register-clearing overhead of
 `adjustRSubroutineCode`. -/
 abbrev rDetBodyOverhead (r C w₁ w₂ k_in k_out : ℕ) : ℕ :=
-  (if w₁ ≤ w₂ then r * (13 * (3 * C) + 25) + 3 else 2) +
-    ioOverhead (3 * C) k_in k_out + rBidirRegs r C
+  detBodyOverhead r C w₁ w₂ + ioOverhead (3 * C) k_in k_out + rBidirRegs r C
 
 /-- Instruction count of the initialization setup prefix writing `base`, `w₁`, logical frontier `0`,
 and packed `initParams`. -/
@@ -304,8 +323,7 @@ abbrev rDetInitPrefixSteps (r C k_init base w₁ : ℕ) : ℕ :=
 
 /-- Additive initialization instruction overhead of `adjustRSubroutineCode`. -/
 abbrev rDetInitOverhead (r C k_init base w₁ w₂ : ℕ) : ℕ :=
-  rDetInitPrefixSteps r C k_init base w₁ +
-    (if w₁ ≤ w₂ then r * (13 * (3 * C) + 25) + 3 else 2) + rBidirRegs r C
+  rDetInitPrefixSteps r C k_init base w₁ + detBodyOverhead r C w₁ w₂ + rBidirRegs r C
 
 private def liftBidirR {r C : ℕ} (c : Code .exact (bidirRegs r C)) :
     RCode .exact (rBidirRegs r C) :=
@@ -320,40 +338,12 @@ private theorem liftBidirR_exec {r C w₂ L_peak T : ℕ} {c : Code .exact (bidi
   RDemonicExec.of_execWithin_regOnly hL (isRegOnlyCode_rename _ _ hc)
     (hx.rename (Fin.castAdd_injective (bidirRegs r C) 3))
 
-private theorem evalResizable_fr {B : Basis} {r w : ℕ} {o : Op B r} {x y : RData r}
-    (h : evalResizable w o x = some y) : y.frontier = x.frontier := by
-  cases o with
-  | const d v =>
-    simp only [evalResizable, RData.put] at h
-    split_ifs at h
-    cases h
-    rfl
-  | copy d s =>
-    simp only [evalResizable] at h
-    cases h
-    rfl
-  | alu f d args =>
-    simp only [evalResizable, Bind.bind, Option.bind] at h
-    cases hi : B.interp w f (x.regs ∘ args) with
-    | none => rw [hi] at h; cases h
-    | some v =>
-      rw [hi] at h
-      simp only [RData.put] at h
-      split_ifs at h
-      cases h
-      rfl
-  | load d a | store a s =>
-    simp only [evalResizable] at h
-    split_ifs at h
-    cases h
-    rfl
-
 private theorem rdemonicExec_post_frontier_le {B : Basis} {r w L_peak T : ℕ} {c : RCode B r}
     {x : RData r} {P : RData r → Prop} (h : RDemonicExec w L_peak c x T P) :
     RDemonicExec w L_peak c x T fun y => P y ∧ y.frontier ≤ L_peak := by
   induction h with
   | skip hL hp => exact .skip hL ⟨hp, hL⟩
-  | op hL he hp => exact .op hL he ⟨hp, (evalResizable_fr he).le.trans hL⟩
+  | op hL he hp => exact .op hL he ⟨hp, (evalResizable_frontier_eq he).le.trans hL⟩
   | grow hL hf hp => exact .grow hL hf fun m hm => ⟨hp m hm, hL⟩
   | shrink hL hk hp => exact .shrink hL hk ⟨hp, Nat.le_trans (Nat.sub_le _ _) hL⟩
   | rand hL hf hp => exact .rand hL hf fun v hv => ⟨hp v hv, hL⟩
@@ -365,26 +355,6 @@ private theorem rdemonicExec_post_frontier_le {B : Basis} {r w L_peak T : ℕ} {
   | loopUntil_exit hL hc hp => exact .loopUntil_exit hL hc ⟨hp, hL⟩
   | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb fun y ⟨hy, _⟩ => ihl y hy
   | mono _ hT hPQ ih => exact .mono ih hT fun y ⟨hp, hf⟩ => ⟨hPQ y hp, hf⟩
-
-private def clearRegsR {n : ℕ} : List (Fin n) → RCode .exact n
-  | [] => .skip
-  | q :: qs => .seq (clearRegsR qs) (.op (.const q 0))
-
-private theorem clearRegsR_exec {n w₂ L_peak : ℕ} (qs : List (Fin n)) (x : RData n)
-    (hL : x.frontier ≤ L_peak) :
-    RDemonicExec w₂ L_peak (clearRegsR qs) x qs.length
-      (· = ⟨fun q => if q ∈ qs then 0 else x.regs q, x.mem, x.frontier⟩) := by
-  induction qs with
-  | nil => exact .skip hL rfl
-  | cons q qs ih =>
-    refine (ih.seq_eq (RDemonicExec.const hL (fits_zero w₂))).mono (by simp) fun z hz => ?_
-    subst hz
-    simp only [RData.set, RData.mk.injEq, and_true]
-    funext i
-    by_cases hi : i = q
-    · subst hi
-      simp
-    · simp [hi]
 
 private def isKeptR (r C : ℕ) (outRegs : List (Fin r)) (q : Fin (rBidirRegs r C)) : Bool :=
   decide (q.val < r * (3 * C) + 2 ∨ q.val = bidirRegs r C ∨ ∃ i ∈ outRegs, rLane r C i = q)
@@ -420,62 +390,6 @@ private def canonicalRData (r C base w₁ w₂ : ℕ) (outRegs : List (Fin r))
     else 0
   frontier := base + packedWords src.frontier w₁ w₂
 
-private theorem packMemPrefix_spec (base S w₁ w₂ : ℕ) (hw₂ : 2 ≤ w₂)
-    {srcMem bgMem : ℕ → ℕ} (hsrc : ∀ i < S, Fits w₁ (srcMem i))
-    (hbg : ∀ a < base, Fits w₂ (bgMem a)) :
-    PackedMem base S w₁ w₂ (fun i => if i < S then srcMem i else 0)
-        (packMemPrefix base S w₁ w₂ srcMem (fun a => if a < base then bgMem a else 0) S) ∧
-      ∀ a < base,
-        packMemPrefix base S w₁ w₂ srcMem (fun a => if a < base then bgMem a else 0) S a =
-          bgMem a := by
-  let bg := fun a => if a < base then bgMem a else 0
-  have hbg_all : ∀ a, Fits w₂ (bg a) := fun a => by
-    dsimp only [bg]
-    split_ifs with ha
-    · exact hbg a ha
-    · exact fits_zero w₂
-  have haux : ∀ k ≤ S,
-      PackedMem base S w₁ w₂ (fun i => if i < k then srcMem i else 0)
-          (packMemPrefix base S w₁ w₂ srcMem bg k) ∧
-        (∀ a, Fits w₂ (packMemPrefix base S w₁ w₂ srcMem bg k a)) ∧
-        ∀ a < base, packMemPrefix base S w₁ w₂ srcMem bg k a = bgMem a := fun k => by
-    induction k with
-    | zero =>
-      intro _
-      refine ⟨⟨fun i _ => Nat.eq_of_testBit_eq fun b => by
-          by_cases hb : b < w₁
-          · simp [testBit_readWord, hb, readBit_eq_testBit (by omega : 0 < w₂), packMemPrefix, bg]
-          · simp [testBit_readWord, hb],
-        fun a hlo hhi => ?_, fun bit _ hhi => ?_⟩,
-        fun a => by
-          dsimp [packMemPrefix]
-          split_ifs
-          · exact fits_zero w₂
-          · exact hbg_all a,
-        fun a ha => by simp [packMemPrefix, bg, ha]⟩
-      · simp [packMemPrefix, bg, Nat.not_lt.mpr hlo]
-      · rw [readBit_eq_testBit (by omega)]
-        simp [packMemPrefix, bg]
-    | succ k ih =>
-      intro hk
-      obtain ⟨hp, hb, hpre⟩ := ih (by omega)
-      have hupd : Function.update (fun i => if i < k then srcMem i else 0) k (srcMem k) =
-          fun i => if i < k + 1 then srcMem i else 0 := funext fun i => by
-        by_cases hik : i = k
-        · subst hik
-          simp
-        · rw [Function.update_of_ne hik]
-          split_ifs
-          · rfl
-          · omega
-          · omega
-          · rfl
-      refine ⟨hupd ▸ hp.write (by omega) hk (hsrc k hk),
-        fun a => writeWord_lt_two_pow (by omega) k (srcMem k) (hb a),
-        fun a ha => (writeWord_outside (by omega) _ hk _ (Or.inl ha)).trans (hpre a ha)⟩
-  obtain ⟨hp, _, hpre⟩ := haux S le_rfl
-  exact ⟨hp, hpre⟩
-
 private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fin r)}
     {bgMem : ℕ → ℕ} {src : RData r} {y : RData (rBidirRegs r C)} (hw₂ : 2 ≤ w₂)
     (hyb : y.Bounded w₂)
@@ -486,9 +400,12 @@ private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fi
     y = canonicalRData r C base w₁ w₂ outRegs (fun a => if a < base then bgMem a else 0) src := by
   have hd := hrel.data_rel
   rw [rData_comap_castAdd] at hd
-  have hbg_fit : ∀ a < base, Fits w₂ (bgMem a) := fun a ha => hbg a ha ▸ hyb.mem_fits a
-  obtain ⟨hpm, hpre⟩ := packMemPrefix_spec base src.frontier w₁ w₂ hw₂
-    (fun i _ => hrel.src_bounded.mem_fits i) hbg_fit
+  have hbg_fit : ∀ a, Fits w₂ (if a < base then bgMem a else 0) := fun a => by
+    split_ifs with ha
+    · exact hbg a ha ▸ hyb.mem_fits a
+    · exact fits_zero w₂
+  obtain ⟨hpm, _, hpre⟩ := packMemPrefix_spec (by omega)
+    (fun i _ => hrel.src_bounded.mem_fits i) hbg_fit src.frontier le_rfl
   cases y with
   | mk yregs ymem yfr =>
     have hfr : yfr = base + packedWords src.frontier w₁ w₂ := hrel.frontier_eq
@@ -508,14 +425,11 @@ private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fi
           dsimp [multiLimb, i, k]
           rw [Nat.mul_comm]
           exact Nat.div_add_mod _ _
-        have hget := getElem_eq_div_mod_of_ofDigits (β := radix w₂)
-          (ds := (multiLimbList r (3 * C) i).map (fun j => yregs (Fin.castAdd 3 (Fin.castAdd r j))))
-          (k := k.val) (fun x hx => by
-            obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hx
-            exact hd.limbs_bounded i j hj) (by simp [multiLimbList])
+        have hget := (Nat.ofDigits_ofFn_div_mod (B := radix w₂)
+          (fun m : Fin (3 * C) => yregs (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * C) i m))))
+          (fun m => hd.limbs_bounded i _ (List.mem_ofFn.mpr ⟨m, rfl⟩)) k).symm
         have hreg := hd.reg_eq i
-        simp only [value, multiLimbList, List.map_ofFn] at hreg hget
-        simp only [List.getElem_ofFn, k] at hget
+        simp only [value, multiLimbList, List.map_ofFn] at hreg
         dsimp only [Data.comap, Function.comp_def, RData.toData] at hreg hget
         simp only [h1, ↓reduceDIte]
         conv_lhs => rw [← hq_eq]
@@ -568,7 +482,7 @@ private theorem eq_canonicalRData {r C base w₁ w₂ : ℕ} {outRegs : List (Fi
       by_cases hlt : a < base + packedWords src.frontier w₁ w₂
       · simp only [hlt, ↓reduceIte]
         by_cases hlo : a < base
-        · exact (hbg a hlo).trans (hpre a hlo).symm
+        · exact (hbg a hlo).trans (by simpa [hlo] using (hpre a (Or.inl hlo)).symm)
         · have hpm' : PackedMem base src.frontier w₁ w₂ src.mem _ :=
             ⟨fun i hi => by simpa [hi] using hpm.read_eq i hi, hpm.mem_lt, hpm.trailing⟩
           exact packedMem_unique (by omega) hd.packed hpm' (by omega) hlt
@@ -581,31 +495,6 @@ private def rLoadConst (r C : ℕ) (dst : Fin (bidirRegs r C)) (v : ℕ) :
     match i with
     | 0 => dst
     | 1 => subCurReg r (3 * C))
-
-private theorem rdemonicExec_exists {B : Basis} {r w L_peak T : ℕ} {c : RCode B r}
-    {x : RData r} {P : RData r → Prop} (h : RDemonicExec w L_peak c x T P) : ∃ y, P y := by
-  induction h with
-  | skip _ hp => exact ⟨_, hp⟩
-  | op _ _ hp => exact ⟨_, hp⟩
-  | grow _ _ hp => exact ⟨_, hp _ (demonicGrow_advGrowMem w (fun _ => 0) _ 1 _)⟩
-  | shrink _ _ hp => exact ⟨_, hp⟩
-  | rand _ _ hp => exact ⟨_, hp 0 (Nat.zero_le _)⟩
-  | seq _ _ ih₁ ih₂ =>
-    obtain ⟨y, hy⟩ := ih₁
-    exact ih₂ y hy
-  | branch_pos _ _ ih => exact ih
-  | branch_neg _ _ ih => exact ih
-  | loop_exit _ _ hp => exact ⟨_, hp⟩
-  | loop_iter _ _ _ ihb ihl =>
-    obtain ⟨y, hy⟩ := ihb
-    exact ihl y hy
-  | loopUntil_exit _ _ hp => exact ⟨_, hp⟩
-  | loopUntil_iter _ _ _ ihb ihl =>
-    obtain ⟨y, hy⟩ := ihb
-    exact ihl y hy
-  | mono _ _ hPQ ih =>
-    obtain ⟨y, hy⟩ := ih
-    exact ⟨y, hPQ y hy⟩
 
 private theorem rData_bounded_extend {r C w₂ : ℕ} {x : RData (rBidirRegs r C)}
     {z : Data (bidirRegs r C)} (hx : x.Bounded w₂) (hz : z.Bounded w₂) (hm : z.mem = x.mem) :
@@ -691,9 +580,8 @@ private theorem rLoadConst_exec {r C w₂ L_peak : ℕ} {dst : Fin (bidirRegs r 
 
 private def rInitPrefixCode (r C k_init base w₁ : ℕ) (initParams : Fin k_init → Fin r) :
     RCode .exact (rBidirRegs r C) :=
-  .seq (liftBidirR (clearPrefixCode (bidirRegs r C) (r * (3 * C)) (by
-    dsimp [bidirRegs, multiRegs]
-    omega))) <|
+  .seq (liftBidirR (clearCode (List.ofFn (Fin.castLE (show r * (3 * C) ≤ bidirRegs r C by
+    dsimp [bidirRegs, multiRegs]; omega))))) <|
   .seq (rLoadConst r C (Fin.castAdd r (multiBaseReg r (3 * C))) base) <|
   .seq (rLoadConst r C (Fin.castAdd r (multiWidthReg r (3 * C))) w₁) <|
   .seq (.op (.const (rSizeReg r C) 0)) <|
@@ -712,73 +600,69 @@ private theorem rInitPrefixCode_exec {r C k_init base w₁ w₂ L_peak : ℕ}
       RMultiRel r (3 * C) base w₁ w₂ src₀ (u.comap (rBidirMultiMap r C)) ∧
       src₀.frontier = 0 ∧ ∀ j, src₀.regs (initParams j) = params j := by
   have hinj := Fin.castAdd_injective (bidirRegs r C) 3
-  obtain ⟨z₁, h1, hm₁, hclr₁, hkp₁⟩ := clearPrefixCode_exec (w₂ := w₂) (r * (3 * C))
-    (by dsimp [bidirRegs, multiRegs]; omega) (x₀.toData.comap (Fin.castAdd 3))
+  have hcle : r * (3 * C) ≤ bidirRegs r C := by
+    dsimp [bidirRegs, multiRegs]
+    omega
+  let clearDs : List (Fin (bidirRegs r C)) := List.ofFn (Fin.castLE hcle)
+  obtain ⟨z₁, h1, hclr₁, hm₁, hkp₁⟩ := exec_clearCode (w := w₂) clearDs
+    (x₀.toData.comap (Fin.castAdd 3))
   let u₁ : RData (rBidirRegs r C) := ⟨(z₁.extend (Fin.castAdd 3) x₀.toData).regs, z₁.mem, base⟩
   have hu₁_bdd : u₁.Bounded w₂ := by
     simpa [u₁, hfr₀] using rData_bounded_extend hx₀ (h1.bounded (hx₀.1.comap _)) hm₁
   have he1 : RDemonicExec (B := .exact) w₂ L_peak
-      (liftBidirR (clearPrefixCode (bidirRegs r C) (r * (3 * C))
-        (by dsimp [bidirRegs, multiRegs]; omega))) x₀ (r * (3 * C)) (· = u₁) := by
-    simpa [u₁, hfr₀] using liftBidirR_exec (hfr₀ ▸ hL) (clearPrefixCode_isRegOnlyCode ..) h1
+      (liftBidirR (clearCode clearDs)) x₀ (r * (3 * C)) (· = u₁) := by
+    simpa [u₁, hfr₀, clearDs] using liftBidirR_exec (hfr₀ ▸ hL) (isRegOnly_clearCode _) h1
   obtain ⟨u₂, he2, hu₂_bdd, hb₂, hm₂, hf₂, hr₂⟩ := rLoadConst_exec
     (dst := Fin.castAdd r (multiBaseReg r (3 * C))) base (by fin_index) hbase hu₁_bdd hL
-  have hL₂ : u₂.frontier ≤ L_peak := by rw [hf₂]; exact hL
   obtain ⟨u₃, he3, hu₃_bdd, hw₃, hm₃, hf₃, hr₃⟩ := rLoadConst_exec
-    (dst := Fin.castAdd r (multiWidthReg r (3 * C))) w₁ (by fin_index) hw₁_fit hu₂_bdd hL₂
-  have hL₃ : u₃.frontier ≤ L_peak := by rw [hf₃]; exact hL₂
+    (dst := Fin.castAdd r (multiWidthReg r (3 * C))) w₁ (by fin_index) hw₁_fit hu₂_bdd
+    (hf₂.trans_le hL)
   let u₄ := u₃.set (rSizeReg r C) 0
-  have he4 : RDemonicExec (B := .exact) w₂ L_peak (.op (.const (rSizeReg r C) 0)) u₃ 1 (· = u₄) :=
-    RDemonicExec.const hL₃ (fits_zero w₂)
+  have he4 := RDemonicExec.const (B := .exact) (d := rSizeReg r C) ((hf₃.trans hf₂).trans_le hL)
+    (fits_zero w₂)
   have hu₄_bdd : u₄.Bounded w₂ := hu₃_bdd.set (fits_zero w₂)
-  have hu₁_lt : ∀ j : Fin (bidirRegs r C), j.val < r * (3 * C) →
-      u₁.regs (Fin.castAdd 3 j) = 0 := fun j hj =>
-    (hinj.extend_apply z₁.regs x₀.regs j).trans (hclr₁ j hj)
-  have hu₁_ge : ∀ j : Fin (bidirRegs r C), r * (3 * C) ≤ j.val →
-      u₁.regs (Fin.castAdd 3 j) = x₀.regs (Fin.castAdd 3 j) := fun j hj =>
-    (hinj.extend_apply z₁.regs x₀.regs j).trans (hkp₁ j hj)
-  have hu₄_low : ∀ j : Fin (multiRegs r (3 * C)), j.val < r * (3 * C) →
-      u₄.regs (Fin.castAdd 3 (Fin.castAdd r j)) = 0 := fun j hj => by
-    dsimp only [u₄, RData.set]
-    rw [Function.update_of_ne (by fin_index [rSizeReg, bidirRegs]),
-      hr₃ _ (by fin_index) (by fin_index),
-      hr₂ _ (by fin_index) (by fin_index)]
-    exact hu₁_lt (Fin.castAdd r j) hj
-  have hne_sz : ∀ j : Fin (multiRegs r (3 * C)),
-      Fin.castAdd 3 (Fin.castAdd r j) ≠ rSizeReg r C := fun j h => by
-    have hv := congrArg Fin.val h
-    dsimp [rSizeReg, bidirRegs] at hv
-    omega
+  have hu₄_low (j : Fin (multiRegs r (3 * C))) (hj : j.val < r * (3 * C)) :
+      u₄.regs (Fin.castAdd 3 (Fin.castAdd r j)) = 0 := by
+    rw [show u₄.regs _ = u₁.regs (Fin.castAdd 3 (Fin.castAdd r j)) by
+      dsimp only [u₄, RData.set]
+      rw [Function.update_of_ne (by fin_index [rSizeReg, bidirRegs]),
+        hr₃ _ (by fin_index) (by fin_index), hr₂ _ (by fin_index) (by fin_index)]]
+    exact (hinj.extend_apply z₁.regs x₀.regs (Fin.castAdd r j)).trans
+      (hclr₁ _ (List.mem_ofFn.mpr ⟨⟨j.val, hj⟩, Fin.ext rfl⟩))
   have hrel₄ : MultiRel r (3 * C) base 0 w₁ w₂ ⟨fun _ => 0, fun _ => 0⟩
       ((u₄.toData.comap (Fin.castAdd 3)).comap (Fin.castAdd r)) := by
     refine ⟨(hu₄_bdd.1.comap _).comap _, fun _ => fits_zero w₁, ?_, ?_, fun i j hj => ?_,
-      fun i => value_eq_zero_of_forall fun j hj => ?_, packedMem_zero_prefix ..⟩
+      fun i => value_eq_zero_of_forall fun j hj => by
+        obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
+        exact hu₄_low _ (multiLimb_lt r (3 * C) i k),
+      packedMem_zero (by omega) fun _ h1 h2 => by
+        simp [packedWords_zero] at h2
+        omega⟩
     · dsimp only [Data.comap_regs, RData.toData_regs, u₄, RData.set]
-      rw [Function.update_of_ne (hne_sz _), hr₃ _ (by fin_index) (by fin_index)]
+      rw [Function.update_of_ne (by fin_index [rSizeReg, bidirRegs, multiRegs]),
+        hr₃ _ (by fin_index) (by fin_index)]
       exact hb₂
     · dsimp only [Data.comap_regs, RData.toData_regs, u₄, RData.set]
-      rw [Function.update_of_ne (hne_sz _)]
+      rw [Function.update_of_ne (by fin_index [rSizeReg, bidirRegs, multiRegs])]
       exact hw₃
     · obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-      change u₄.regs (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * C) i k))) < radix w₂
-      rw [hu₄_low (multiLimb r (3 * C) i k) (multiLimb_lt r (3 * C) i k)]
+      rw [show (u₄.toData.comap _ |>.comap _).regs _ = 0 from
+        hu₄_low _ (multiLimb_lt r (3 * C) i k)]
       exact Nat.zero_lt_of_lt (one_lt_radix hw₂)
-    · obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-      exact hu₄_low _ (multiLimb_lt r (3 * C) i k)
-  have hu₄_par : ∀ j : Fin k_init, u₄.regs (rLane r C (initParams j)) = params j := fun j => by
-    have hne : ∀ m : Fin (multiRegs r (3 * C)),
-        rLane r C (initParams j) ≠ Fin.castAdd 3 (Fin.castAdd r m) := fun m h => by
-      have hv := congrArg Fin.val h
-      dsimp [rLane, lane] at hv
-      omega
+  have hu₄_par (j : Fin k_init) : u₄.regs (rLane r C (initParams j)) = params j := by
     dsimp only [u₄, RData.set]
-    rw [Function.update_of_ne (by fin_index [rLane, lane, rSizeReg, bidirRegs]),
-      hr₃ _ (hne _) (hne _), hr₂ _ (hne _) (hne _),
-      hu₁_ge (lane r (3 * C) (initParams j)) (by dsimp [lane, multiRegs]; omega)]
-    exact hpar j
+    rw [Function.update_of_ne (by fin_index [rLane, lane, rSizeReg, bidirRegs, multiRegs]),
+      hr₃ _ (by fin_index [rLane, lane, multiRegs, multiScratchCount])
+        (by fin_index [rLane, lane, multiRegs, multiScratchCount]),
+      hr₂ _ (by fin_index [rLane, lane, multiRegs, multiScratchCount])
+        (by fin_index [rLane, lane, multiRegs, multiScratchCount])]
+    exact (hinj.extend_apply z₁.regs x₀.regs (lane r (3 * C) (initParams j))).trans
+      ((hkp₁ _ fun hm => by
+        obtain ⟨k, hk⟩ := List.mem_ofFn.mp hm
+        exact absurd k.isLt (by fin_index [lane, multiRegs])).trans (hpar j))
   obtain ⟨z₅, h5, hz₅b, hm₅, _, hr₅⟩ := packSelectedRegs_exec hw₂
-    (two_pow_le_radix_three_mul hw₂ hC) (List.ofFn initParams) (hu₄_bdd.1.comap _) hrel₄
-    fun i hi => by
+    (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)) (List.ofFn initParams)
+    (hu₄_bdd.1.comap _) hrel₄ fun i hi => by
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hi
       simpa only [Data.comap_regs, RData.toData_regs, hu₄_par j] using hparams_w₁ j
   have huf : u₄.frontier = base := hf₃.trans hf₂
@@ -786,13 +670,13 @@ private theorem rInitPrefixCode_exec {r C k_init base w₁ w₂ L_peak : ℕ}
   let srcD := updateFromLanes r (3 * C) (List.ofFn initParams)
     (u₄.toData.comap (Fin.castAdd 3)).regs ⟨fun _ => 0, fun _ => 0⟩
   let src₀ : RData r := ⟨srcD.regs, fun _ => 0, 0⟩
-  have h5r := liftBidirR_exec (show u₄.frontier ≤ L_peak from hL₃)
-    (packSelectedRegs_isRegOnlyCode r (3 * C) (List.ofFn initParams)) h5
-  have hsteps : RDemonicExec w₂ L_peak (rInitPrefixCode r C k_init base w₁ initParams) x₀
-      (rDetInitPrefixSteps r C k_init base w₁) (· = u) :=
-    (he1.seq_eq (he2.seq_eq (he3.seq_eq (he4.seq_eq (by
-      simpa [u, huf, List.length_ofFn] using h5r))))).mono
-      (by dsimp [rDetInitPrefixSteps]; omega) fun _ h => h
+  have hsteps := (he1.seq_eq (he2.seq_eq (he3.seq_eq (he4.seq_eq (by
+    simpa [u, huf, List.length_ofFn] using liftBidirR_exec (show u₄.frontier ≤ L_peak from
+      huf.trans_le hL)
+      (packSelectedRegs_isRegOnlyCode r (3 * C) (List.ofFn initParams)) h5))))).mono
+    (T₂ := rDetInitPrefixSteps r C k_init base w₁) (by
+      dsimp [rDetInitPrefixSteps]
+      omega) fun _ h => h
   have hsrc₀_bdd : src₀.Bounded w₁ := ⟨⟨fun i => by
     dsimp [src₀, srcD, updateFromLanes]
     split_ifs with hi
@@ -801,9 +685,8 @@ private theorem rInitPrefixCode_exec {r C k_init base w₁ w₂ L_peak : ℕ}
     · exact fits_zero w₁, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩
   obtain ⟨hub, hrel_u⟩ := rMultiRel_of_extend hsrc₀_bdd hu₄_bdd hz₅b hm₅ hr₅
     (by rw [huf, packedWords_zero, Nat.add_zero]) rfl (by simp [u₄, src₀])
-  refine ⟨u, src₀, hsteps, by simpa [u, huf] using hub, hm₅.trans (hm₃.trans (hm₂.trans hm₁)), rfl,
-    by simpa [u, huf] using hrel_u, rfl, fun j => ?_⟩
-  simp [src₀, srcD, updateFromLanes, hu₄_par j]
+  exact ⟨u, src₀, hsteps, by simpa [u, huf] using hub, hm₅.trans (hm₃.trans (hm₂.trans hm₁)), rfl,
+    by simpa [u, huf] using hrel_u, rfl, fun j => by simp [src₀, srcD, updateFromLanes, hu₄_par j]⟩
 
 /-- Compiled initialization routine for `adjustRSubroutineCode`. -/
 def rInitCode (isExact : Bool) (C k_init base w₁ : ℕ) {r : ℕ}
@@ -811,7 +694,7 @@ def rInitCode (isExact : Bool) (C k_init base w₁ : ℕ) {r : ℕ}
     RCode .exact (rBidirRegs r C) :=
   .seq (rInitPrefixCode r C k_init base w₁ initParams) <|
   .seq (compileRCode isExact C initCode) <|
-  clearRegsR (nonKeptRegsR r C [])
+  RCode.ofCode (clearCode (nonKeptRegsR r C []))
 
 /-- Compiled operation body wrapper for `adjustRSubroutineCode`. -/
 def wrapRBidirBody (isExact : Bool) (C : ℕ) {r : ℕ} (inRegs outRegs : List (Fin r))
@@ -819,7 +702,7 @@ def wrapRBidirBody (isExact : Bool) (C : ℕ) {r : ℕ} (inRegs outRegs : List (
   .seq (liftBidirR (packSelectedRegs r (3 * C) inRegs)) <|
   .seq (compileRCode isExact C c) <|
   .seq (liftBidirR (unpackSelectedRegs r (3 * C) outRegs)) <|
-  clearRegsR (nonKeptRegsR r C outRegs)
+  RCode.ofCode (clearCode (nonKeptRegsR r C outRegs))
 
 /-- Input-register mask over `rBidirRegs r C` marking caller-facing `rLane` argument slots. -/
 @[expose] def rLaneInput (r C : ℕ) (input : Fin r → Bool) (q : Fin (rBidirRegs r C)) : Bool :=
@@ -860,39 +743,37 @@ private theorem clearNonKept_exec {r C base w₁ w₂ L_peak : ℕ} (outRegs : L
     (hbg : ∀ a < base, v.mem a = bgMem a)
     (hout : ∀ i ∈ outRegs, v.regs (rLane r C i) = min (src.regs i) (2 ^ w₂ - 1)) :
     let yCan := canonicalRData r C base w₁ w₂ outRegs (fun a => if a < base then bgMem a else 0) src
-    RDemonicExec w₂ L_peak (clearRegsR (nonKeptRegsR r C outRegs)) v (rBidirRegs r C) fun z =>
+    RDemonicExec w₂ L_peak (RCode.ofCode (clearCode (nonKeptRegsR r C outRegs))) v
+      (rBidirRegs r C) fun z =>
       z = yCan ∧ z.Bounded w₂ ∧
         RMultiRel r (3 * C) base w₁ w₂ src (z.comap (rBidirMultiMap r C)) ∧
         (∀ i ∈ outRegs, z.regs (rLane r C i) = min (src.regs i) (2 ^ w₂ - 1)) ∧
         ∀ a < base, z.mem a = bgMem a := by
-  let z : RData (rBidirRegs r C) :=
-    ⟨fun q => if q ∈ nonKeptRegsR r C outRegs then 0 else v.regs q, v.mem, v.frontier⟩
-  refine (clearRegsR_exec (nonKeptRegsR r C outRegs) v hvfr).mono
+  let qs := nonKeptRegsR r C outRegs
+  obtain ⟨zD, hzD, hz0, hzm, hzf⟩ := exec_clearCode (w := w₂) qs v.toData
+  let z : RData (rBidirRegs r C) := ⟨zD.regs, zD.mem, v.frontier⟩
+  refine (RDemonicExec.of_execWithin_regOnly hvfr (isRegOnly_clearCode qs) hzD).mono
     (length_nonKeptRegsR_le r C outRegs) fun z' hz => ?_
   rw [hz]
   have hzb : z.Bounded w₂ := ⟨⟨fun q => by
-    dsimp [z]
-    split_ifs
-    · exact fits_zero w₂
-    · exact hvb.regs_fits q, hvb.1.2⟩, hvb.2.1, hvb.2.2⟩
+    by_cases hq : q ∈ qs
+    · change Fits w₂ (zD.regs q); rw [hz0 q hq]; exact fits_zero w₂
+    · change Fits w₂ (zD.regs q); rw [hzf q hq]; exact hvb.regs_fits q,
+    hzm ▸ hvb.1.2⟩, hvb.2.1, fun a ha => by change zD.mem a = 0; rw [hzm]; exact hvb.2.2 a ha⟩
   have hzr : RMultiRel r (3 * C) base w₁ w₂ src (z.comap (rBidirMultiMap r C)) := by
-    refine rMultiRel_frame_low hvr hzb (fun j hj => ?_) (by simp [z, mem_nonKeptRegsR_iff, isKeptR])
-      rfl rfl
-    have hk : isKeptR r C outRegs (Fin.castAdd 3 (Fin.castAdd r j)) = true :=
-      decide_eq_true (Or.inl hj)
-    simp [z, mem_nonKeptRegsR_iff, hk]
+    refine rMultiRel_frame_low hvr hzb (fun j hj => hzf _ (by
+        simp [qs, mem_nonKeptRegsR_iff, isKeptR, hj]))
+      (hzf _ (by simp [qs, mem_nonKeptRegsR_iff, isKeptR])) rfl hzm
   have hzout : ∀ i ∈ outRegs, z.regs (rLane r C i) = min (src.regs i) (2 ^ w₂ - 1) :=
-    fun i hi => by
+    fun i hi => (hzf _ (by
       have hk : isKeptR r C outRegs (rLane r C i) = true :=
         decide_eq_true (Or.inr (Or.inr ⟨i, hi, rfl⟩))
-      simpa [z, mem_nonKeptRegsR_iff, hk] using hout i hi
-  exact ⟨eq_canonicalRData hw₂ hzb hzr hbg hzout fun q hq => by
-      dsimp only [z]
-      exact ite_eq_left_iff.mpr fun hn => absurd ((mem_nonKeptRegsR_iff ..).mpr hq) hn,
-    hzb, hzr, hzout, hbg⟩
+      simp [qs, mem_nonKeptRegsR_iff, hk])).trans (hout i hi)
+  exact ⟨eq_canonicalRData hw₂ hzb hzr (fun a ha => (congrFun hzm a).trans (hbg a ha)) hzout
+      fun q hq => hz0 q ((mem_nonKeptRegsR_iff ..).mpr hq),
+    hzb, hzr, hzout, fun a ha => (congrFun hzm a).trans (hbg a ha)⟩
 
-/-- Bounded-frontier simulation of `initCode` for `adjustRStateTransition`. -/
-theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
+private theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
@@ -912,7 +793,7 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
       rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.potential (rDecode r_ds C base w₁ w₂ y) ≤
         rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.initPotential ∧
       ∀ addr < base, y.mem addr = x₀.mem addr := by
-  have hbase : Fits w₂ base := hfit₀.of_le (Nat.le_add_right _ _)
+  have hbase : Fits w₂ base := by fits
   obtain ⟨u, src₀, hpre, hub, hmu, _, hru, hsfr₀, hspar₀⟩ :=
     rInitPrefixCode_exec P.initParams params hw₂ hC hw₁_fit hbase hparams_w₁ hx₀ hfr₀
       (Nat.le_add_right _ _) hpar
@@ -937,13 +818,12 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
         fun _ h => nomatch h)).mono (by
       dsimp only [T, rDetStepFactor, rDetInitOverhead, rDetInitPrefixSteps]
       split_ifs <;> omega) fun _ h => h
-  obtain ⟨z, hz, hzb, hzr, _, hzm⟩ := rdemonicExec_exists hstrong
+  obtain ⟨z, ⟨hz, hzb, hzr, _, hzm⟩, _⟩ := hstrong.exists_post_frontier_le
   have hdec := rDecode_eq hzr
   exact ⟨z, hstrong.mono le_rfl fun _ h => h.1.trans hz.symm, ⟨hzb, hdec ▸ hzr, hdec ▸ hyRep⟩,
     hdec ▸ Nat.mul_le_mul_left _ hyPot, hzm⟩
 
-/-- Bounded-frontier simulation of `code` for `adjustRStateTransition`. -/
-theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
+private theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
@@ -1003,7 +883,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     have h := hr.2.1.data_rel
     rwa [rData_comap_castAdd] at h
   obtain ⟨pD, hpD, hpDb, hpDm, _, hpDr⟩ := packSelectedRegs_exec hw₂
-    (two_pow_le_radix_three_mul hw₂ hC) inRegs (hr.1.1.comap _) hdata hfit_in
+    (two_pow_le_radix_pow (width_le_three_mul_half hw₂ hC)) inRegs (hr.1.1.comap _) hdata hfit_in
   let u : RData (rBidirRegs r_ds C) :=
     ⟨(pD.extend (Fin.castAdd 3) z.toData).regs, pD.mem, z.frontier⟩
   obtain ⟨hub, hru⟩ := rMultiRel_of_extend hxIn_bdd hr.1 hpDb hpDm hpDr hr.2.1.frontier_eq rfl
@@ -1044,7 +924,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
       (by
         dsimp only [n', rDetStepFactor, rDetBodyOverhead, ioOverhead]
         split_ifs <;> omega) fun _ h => h
-  obtain ⟨y, hy, hyb, hyr, hyout, hym⟩ := rdemonicExec_exists hstrong
+  obtain ⟨y, ⟨hy, hyb, hyr, hyout, hym⟩, _⟩ := hstrong.exists_post_frontier_le
   have hdec_y := rDecode_eq hyr
   have hF := Nat.mul_le_mul_left (rDetStepFactor C w₁ w₂ (rMaxConstBits P.code)) hpot
   simp only [Nat.mul_add] at hF
@@ -1055,9 +935,8 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
   rw [hdec_y, ← hxIn_pot]
   omega
 
-/-- Congruence helper for `rDecode` under register changes confined to `rLaneInput` slots. -/
-theorem rDecode_congr_of_input {r C base w₁ w₂ : ℕ} {input : Fin r → Bool}
-    {z z' : RData (rBidirRegs r C)} (hw₂ : 2 ≤ w₂)
+private theorem rDecode_congr_of_input {r C base w₁ w₂ : ℕ} {input : Fin r → Bool}
+    {z z' : RData (rBidirRegs r C)} (hw₂ : 0 < w₂)
     (hrel : RMultiRel r (3 * C) base w₁ w₂ (rDecode r C base w₁ w₂ z)
       (z.comap (rBidirMultiMap r C)))
     (hreg : ∀ q, rLaneInput r C input q = false → z'.regs q = z.regs q)
@@ -1077,23 +956,22 @@ theorem rDecode_congr_of_input {r C base w₁ w₂ : ℕ} {input : Fin r → Boo
   have hsz := hreg (rSizeReg r C) (by simp [rLaneInput])
   have hmem' : ∀ a, base ≤ a → a < base + packedWords (rDecode r C base w₁ w₂ z).frontier w₁ w₂ →
       z'.mem a = z.mem a := fun a hlo hhi => hmem a hlo (hrel.frontier_eq ▸ hhi)
-  exact ⟨rDecode_congr (by omega) hlow hsz hmem', hlow, hsz, hmem'⟩
+  exact ⟨rDecode_congr hw₂ hlow hsz hmem', hlow, hsz, hmem'⟩
 
-/-- `rBidirRep` is preserved under register edits restricted to `rLaneInput` slots and memory edits
-outside `[base, z.frontier)`. -/
-theorem rBidirRep_supported {State : Type u} {r C base w₁ w₂ : ℕ} {input : Fin r → Bool}
-    {rep : State → RData r → Prop} {s : State} {z z' : RData (rBidirRegs r C)} (hw₂ : 2 ≤ w₂)
+private theorem rBidirRep_supported {State : Type u} {r C base w₁ w₂ : ℕ} {input : Fin r → Bool}
+    {rep : State → RData r → Prop} {s : State} {z z' : RData (rBidirRegs r C)} (hw₂ : 0 < w₂)
     (hreg : ∀ q, rLaneInput r C input q = false → z'.regs q = z.regs q)
     (hfr : z'.frontier = z.frontier)
     (hmem : ∀ a, base ≤ a → a < z.frontier → z'.mem a = z.mem a)
     (hb' : z'.Bounded w₂) (hr : rBidirRep base w₁ w₂ rep s z) :
     rBidirRep base w₁ w₂ rep s z' ∧ rDecode r C base w₁ w₂ z' = rDecode r C base w₁ w₂ z := by
   have ⟨hd, hlow, hsz, hmem'⟩ := rDecode_congr_of_input hw₂ hr.2.1 hreg hmem
-  exact ⟨⟨hb', hd ▸ rMultiRel_congr_mem (by omega) hr.2.1 hb' hlow hsz hfr hmem', hd ▸ hr.2.2⟩, hd⟩
+  exact ⟨⟨hb', hd ▸ rMultiRel_congr_mem hw₂ hr.2.1 hb' hlow hsz hfr hmem', hd ▸ hr.2.2⟩, hd⟩
 
 /-- Bidirectionally lift a deterministic Resizable Word RAM `StateTransitionImpl` (starting at
-`srcBase = 0`) from width `w₁` to any `w₂` satisfying `2 ≤ w₂` and `w₁ ≤ C * w₂`, achieving tight
-packed resting and peak frontiers `base + packedWords S w₁ w₂` over `Basis.exact`. -/
+`srcBase = 0`) from width `w₁` to any `w₂` satisfying `2 ≤ w₂`, `w₁ ≤ C * w₂`, and `Fits w₂ w₁`,
+achieving tight packed resting and peak frontiers `base + packedWords S w₁ w₂` over `Basis.exact`
+for single-word lane arguments and decoded outputs fitting in `min w₁ w₂` bits. -/
 @[expose] def adjustRStateTransition {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -1136,10 +1014,11 @@ packed resting and peak frontiers `base + packedWords S w₁ w₂` over `Basis.e
     refine ⟨hr.2.1.frontier_eq ▸ Nat.le_add_right _ _,
       hr.2.1.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base,
       hd.base_eq⟩
-  rep_supported hreg hfr hmem hb' hr := (rBidirRep_supported hw₂ hreg hfr hmem hb' hr).1
-  potential_supported hreg _ hmem hr :=
-    congrArg (fun d => rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.potential d)
-      (rDecode_congr_of_input hw₂ hr.2.1 hreg hmem).1
+  rep_supported hreg hfr hmem hb' hr := by
+    exact (rBidirRep_supported (by omega) hreg hfr hmem hb' hr).1
+  potential_supported hreg _ hmem hr := by
+    exact congrArg (fun d => rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * cert.potential d)
+      (rDecode_congr_of_input (by omega) hr.2.1 hreg hmem).1
   arguments_fit o hv q hq := by
     dsimp only [adjustRSubroutineCode, rLaneInput, rLaneEncode] at hq ⊢
     split_ifs at hq ⊢ with hlt
@@ -1149,10 +1028,109 @@ packed resting and peak frontiers `base + packedWords S w₁ w₂` over `Basis.e
     convert laneEncode_matches cert.encode_matches o (regs ∘ Fin.castAdd 3) using 1
     funext q
     simp [rLaneInput, rLaneEncode, q.isLt]
-  init_exec hx₀ hfr₀ hpar hfit₀ := rDetInit_exec cert hrf_init hw₂ hC hw₁_fit hparams_w₁ hfit₀_w₁
-    hx₀ hfr₀ hpar hfit₀
-  step_exec o hr hv harg hfit := rDetStep_exec cert inRegs outRegs hrf_code hw₂ hC hin_cov hin_only
-    hout_cov hout_fit_w₂ hpeak_w₁ o hr hv harg hfit
+  init_exec hx₀ hfr₀ hpar hfit₀ := by
+    exact rDetInit_exec cert hrf_init hw₂ hC hw₁_fit hparams_w₁ hfit₀_w₁ hx₀ hfr₀ hpar hfit₀
+  step_exec o hr hv harg hfit := by
+    exact rDetStep_exec cert inRegs outRegs hrf_code hw₂ hC hin_cov hin_only hout_cov hout_fit_w₂
+      hpeak_w₁ o hr hv harg hfit
+
+/-- Compose `adjustRStateTransition` with `Resizable.reduceResizableStateTransition` (`2 ≤ w₂`,
+`w₁ ≤ C * w₂`, `Fits w₂ w₁`), yielding
+`resPhysRegs k_init (inRegs.map (rLane r_ds C)).length (outRegs.map (rLane r_ds C)).length`
+physical registers (`1` persistent register `resBase`) with resting and peak frontiers shifted by
+`+ (rBidirRegs r_ds C + 1)`. Forwards `reduceResizableStateTransition`'s `RDemonicExecAbove w₂ base`
+obligations at arbitrary `base`; see `adjustAndReduceRStateTransitionBaseZero` for the
+unconditional `base = 0` specialization. -/
+abbrev adjustAndReduceRStateTransition {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
+    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
+    (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
+    (hrf_init : P.initCode.IsRandFree) (hrf_code : P.code.IsRandFree)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁)
+    (hparams_w₁ : ∀ j, Fits w₁ (params j))
+    (hfit₀_w₁ : Fits w₁ (cert.spaceBound s₀))
+    (hpeak_w₁ : ∀ {s} (o), D.valid s o → Fits w₁ (cert.peakSpaceBound s o))
+    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+    (hin_only : ∀ i ∈ inRegs, P.input i = true)
+    (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (cert.encode o i))
+    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
+      cert.decode o r₁ = cert.decode o r₂)
+    (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o → cert.argMatch o x.regs →
+      RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
+      ∀ i ∈ outRegs, Fits w₂ (y.regs i))
+    (hinit_above :
+      let C' := adjustRStateTransition (base := base) cert inRegs outRegs hrf_init hrf_code hw₂ hC
+        hw₁_fit hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
+      ∀ {x₀ : RData (rBidirRegs r_ds C)},
+        x₀.Bounded w₂ → x₀.frontier = base →
+        (∀ j, x₀.regs (rLane r_ds C (P.initParams j)) = params j) →
+        Fits w₂ (base + C'.spaceBound s₀) →
+        ∃ y : RData (rBidirRegs r_ds C),
+          RDemonicExecAbove w₂ base (base + C'.spaceBound s₀)
+            (adjustRSubroutineCode isExact C base w₁ P inRegs outRegs).initCode x₀ C'.initTime
+            (· = y) ∧
+          C'.rep s₀ y ∧ C'.potential y ≤ C'.initPotential ∧
+          (∀ addr < base, y.mem addr = x₀.mem addr))
+    (hstep_above :
+      let C' := adjustRStateTransition (base := base) cert inRegs outRegs hrf_init hrf_code hw₂ hC
+        hw₁_fit hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
+      ∀ {s : D.State} {x : RData (rBidirRegs r_ds C)} (o : D.Op),
+        C'.rep s x → D.valid s o → C'.argMatch o x.regs → Fits w₂ (base + C'.peakSpaceBound s o) →
+        ∃ (y : RData (rBidirRegs r_ds C)) (s' : D.State) (a : D.Result o) (n : ℕ),
+          RDemonicExecAbove w₂ base (base + C'.peakSpaceBound s o)
+            (adjustRSubroutineCode isExact C base w₁ P inRegs outRegs).code x n (· = y) ∧
+          D.step s o s' a ∧ C'.decode o y.regs = some a ∧ C'.rep s' y ∧
+          (∀ addr < base, y.mem addr = x.mem addr) ∧
+          n + C'.potential y ≤ C'.charge s o + C'.potential x) :=
+  Cslib.DataStructure.WordRAM.Resizable.RegisterReduce.reduceResizableStateTransition
+    exactAdditiveSimExact arity_le_two_exact
+    (adjustRStateTransition (base := base) cert inRegs outRegs hrf_init hrf_code hw₂ hC hw₁_fit
+      hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂)
+    (inRegs.map (rLane r_ds C)) (outRegs.map (rLane r_ds C))
+    (hin_nd.map (rLaneEmb r_ds C).injective)
+    (fun o rv hrv => laneArgMatch_of_inRegs cert.encode_matches hin_cov o (rv ∘ Fin.castAdd 3)
+      fun i hi => (hrv (rLane r_ds C i) (List.mem_map_of_mem hi)).trans (by
+        simp [adjustRStateTransition, rLaneEncode, rLane, laneEncode]))
+    (fun _ hv => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hv
+      simpa [adjustRSubroutineCode, rLaneInput, rLane, laneInput] using hin_only i hi)
+    (fun o r₁ r₂ h => congrArg (cert.decode o) (funext fun i => by
+      split_ifs with hi
+      · exact h (rLane r_ds C i) (List.mem_map_of_mem hi)
+      · rfl))
+    hinit_above hstep_above
+
+/-- Zero-overhead `base = 0` specialization of `adjustAndReduceRStateTransition` composing
+`adjustRStateTransition` with `Resizable.RegisterReduce.reduceResizableStateTransitionBaseZero`,
+requiring no `RDemonicExecAbove` proofs. -/
+abbrev adjustAndReduceRStateTransitionBaseZero {isExact : Bool} {C r_ds k_init w₁ w₂ : ℕ}
+    {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
+    (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
+    (hrf_init : P.initCode.IsRandFree) (hrf_code : P.code.IsRandFree)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁)
+    (hparams_w₁ : ∀ j, Fits w₁ (params j))
+    (hfit₀_w₁ : Fits w₁ (cert.spaceBound s₀))
+    (hpeak_w₁ : ∀ {s} (o), D.valid s o → Fits w₁ (cert.peakSpaceBound s o))
+    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+    (hin_only : ∀ i ∈ inRegs, P.input i = true)
+    (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (cert.encode o i))
+    (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
+      cert.decode o r₁ = cert.decode o r₂)
+    (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o → cert.argMatch o x.regs →
+      RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
+      ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :=
+  let C' := adjustRStateTransition (base := 0) cert inRegs outRegs hrf_init hrf_code hw₂ hC hw₁_fit
+    hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
+  adjustAndReduceRStateTransition (base := 0) cert inRegs outRegs hin_nd hrf_init hrf_code hw₂ hC
+    hw₁_fit hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
+    (fun hx₀ hfr hpar hfit => let ⟨y, he, hr, hp, hc⟩ := C'.init_exec hx₀ hfr hpar hfit
+      ⟨y, .of_base_zero he, hr, hp, hc⟩)
+    (fun o hr hv ha hfit =>
+      let ⟨y, s', a, n, he, hs, hd, hr', hc, hp⟩ := C'.step_exec o hr hv ha hfit
+      ⟨y, s', a, n, .of_base_zero he, hs, hd, hr', hc, hp⟩)
 
 /-! ## Section 2: Randomized Resizable Adaptive-Adversary Flat-Program Lifting -/
 
@@ -1168,8 +1146,8 @@ abbrev rRandBodyOverhead (r C a w₁ w₂ : ℕ) : ℕ :=
 abbrev rRandDecode (r C a base w₁ w₂ : ℕ) (z : RData (rRandBidirRegs r C a)) : RData r :=
   rDecode r (oversampleCap C a) base w₁ w₂ z
 
-/-- Canonical initial empty-frontier target state encoding `initParams ↦ params` in multi-limb
-form above background memory `bgMem` on `[0, base)`. -/
+/-- Canonical initial empty-frontier target state encoding the full logical register file
+`srcRegs : Fin r → ℕ` in multi-limb form above background memory `bgMem` on `[0, base)`. -/
 @[expose] def rInitMultiData {r : ℕ} (C a base w₁ w₂ : ℕ)
     (srcRegs : Fin r → ℕ) (bgMem : ℕ → ℕ := fun _ => 0) : RData (rRandBidirRegs r C a) where
   regs q :=
@@ -1194,12 +1172,9 @@ theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r
       ∀ addr < base, tgt₀.mem addr = bgMem addr := by
   let cap := oversampleCap C a
   let d := 3 * cap
-  have hd_pos : 0 < d := by dsimp [d, cap, oversampleCap]; omega
   have hrad : 0 < radix w₂ := Nat.zero_lt_of_lt (one_lt_radix hw₂)
-  have hcap : 2 ^ w₁ ≤ radix w₂ ^ d := two_pow_le_radix_three_mul hw₂ (by
-    dsimp [cap, oversampleCap]
-    calc w₁ ≤ C * w₂ := hC
-      _ ≤ (2 * C + a + 1) * w₂ := Nat.mul_le_mul_right w₂ (by omega))
+  have hcap : 2 ^ w₁ ≤ radix w₂ ^ d :=
+    two_pow_le_radix_pow (width_le_three_mul_half hw₂ (cap_mul_le (a := a) hC))
   have hrb : ∀ q, Fits w₂ ((rInitMultiData C a base w₁ w₂ srcRegs bgMem).regs q) := fun q => by
     dsimp only [rInitMultiData]
     split_ifs
@@ -1222,14 +1197,8 @@ theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r
       (rInitMultiData C a base w₁ w₂ srcRegs bgMem).regs
           (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * oversampleCap C a) i k))) =
         (srcRegs i / radix w₂ ^ k.val) % radix w₂ := fun i k => by
-    have hlt := multiLimb_lt r d i k
-    have hdiv : (i.val * d + k.val) / d = i.val := by
-      have hk : k.val < d := k.isLt
-      rw [Nat.mul_comm i.val d, Nat.mul_add_div hd_pos, Nat.div_eq_of_lt hk, Nat.add_zero]
-    have hmod : (i.val * d + k.val) % d = k.val := by
-      have hk : k.val < d := k.isLt
-      rw [Nat.mul_comm i.val d, Nat.mul_add_mod, Nat.mod_eq_of_lt hk]
-    simp [rInitMultiData, multiLimb, d, cap, hlt, hdiv, hmod]
+    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
+    simp [rInitMultiData, multiLimb, multiLimb_lt r d i k, d, cap, hdiv, hmod]
   refine ⟨htb, ⟨⟨⟨hsrc, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩, htb.comap _, ?_,
     by simp [rInitMultiData, packedWords_zero], by
       have : bidirRegs r cap ≠ r * d ∧ bidirRegs r cap ≠ r * d + 1 ∧ ¬bidirRegs r cap < r * d := by
@@ -1243,11 +1212,13 @@ theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r
       obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
       simpa only [Data.comap_regs, Function.comp_apply, RData.toData_regs, hdig i k]
         using Nat.mod_lt _ hrad, fun i => by
+      obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn (lt_of_lt_of_le (hsrc i) hcap)
       simp only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs,
         RData.toData_regs, hdig]
-      exact (ofDigits_div_mod hrad (3 * oversampleCap C a) (srcRegs i)).trans
-        (Nat.mod_eq_of_lt (lt_of_lt_of_le (hsrc i) hcap)),
-    packedMem_zero_prefix ..⟩
+      rw [show (fun k : Fin (3 * oversampleCap C a) => srcRegs i / radix w₂ ^ k.val % radix w₂) = cs
+        from funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k]
+      exact hval,
+    packedMem_zero (by omega) fun _ h1 h2 => absurd h2 (by simp [packedWords_zero]; omega)⟩
 
 /-- Uncharged mathematical operation-input replacement overwriting the `3 * oversampleCap C a`
 limbs of every `input i = true` source register with the canonical `radix w₂` digits of
@@ -1277,12 +1248,9 @@ private theorem rPrepareMulti_rel {O : Type*} {B : Basis} {r k_init C a base w�
         (tgt'.comap (rBidirMultiMap r (oversampleCap C a))) := by
   let cap := oversampleCap C a
   let d := 3 * cap
-  have hd_pos : 0 < d := by dsimp [d, cap, oversampleCap]; omega
   have hrad : 0 < radix w₂ := Nat.zero_lt_of_lt (one_lt_radix hw₂)
-  have hcap : 2 ^ w₁ ≤ radix w₂ ^ d := two_pow_le_radix_three_mul hw₂ (by
-    dsimp [cap, oversampleCap]
-    calc w₁ ≤ C * w₂ := hC
-      _ ≤ (2 * C + a + 1) * w₂ := Nat.mul_le_mul_right w₂ (by omega))
+  have hcap : 2 ^ w₁ ≤ radix w₂ ^ d :=
+    two_pow_le_radix_pow (width_le_three_mul_half hw₂ (cap_mul_le (a := a) hC))
   have htb' : (rPrepareMulti C a w₂ P.input encode o tgt).Bounded w₂ :=
     ⟨⟨fun q => by
       dsimp [rPrepareMulti]
@@ -1297,14 +1265,8 @@ private theorem rPrepareMulti_rel {O : Type*} {B : Basis} {r k_init C a base w�
         if P.input i = true then (encode o i / radix w₂ ^ k.val) % radix w₂
         else tgt.regs (Fin.castAdd 3 (Fin.castAdd r (multiLimb r (3 * oversampleCap C a) i k))) :=
     fun i k => by
-      have hlt := multiLimb_lt r d i k
-      have hdiv : (i.val * d + k.val) / d = i.val := by
-        have hk : k.val < d := k.isLt
-        rw [Nat.mul_comm i.val d, Nat.mul_add_div hd_pos, Nat.div_eq_of_lt hk, Nat.add_zero]
-      have hmod : (i.val * d + k.val) % d = k.val := by
-        have hk : k.val < d := k.isLt
-        rw [Nat.mul_comm i.val d, Nat.mul_add_mod, Nat.mod_eq_of_lt hk]
-      simp [rPrepareMulti, multiLimb, d, cap, hlt, hdiv, hmod]
+      have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
+      simp [rPrepareMulti, multiLimb, multiLimb_lt r d i k, d, cap, hdiv, hmod]
   have hd := hrel.data_rel
   rw [rData_comap_castAdd] at hd
   refine ⟨htb', P.prepare_bounded hrel.src_bounded hfit, htb'.comap _, ?_, hrel.frontier_eq, ?_⟩
@@ -1322,10 +1284,11 @@ private theorem rPrepareMulti_rel {O : Type*} {B : Basis} {r k_init C a base w�
       · simp only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs,
           RData.toData_regs, SubroutineCode.prepare, SubroutineCode.prepareRegs]
         simp only [hi, ↓reduceIte]
+        obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn (lt_of_lt_of_le (hfit i hi) hcap)
         refine (congrArg (Nat.ofDigits (radix w₂)) (congrArg List.ofFn (funext fun x => ?_))).trans
-          ((ofDigits_div_mod hrad (3 * oversampleCap C a) (encode o i)).trans
-            (Nat.mod_eq_of_lt (lt_of_lt_of_le (hfit i hi) hcap)))
-        exact (hdig i x).trans (ite_eq_left_iff.mpr fun hn => absurd hi hn)
+          hval
+        exact (hdig i x).trans ((ite_eq_left_iff.mpr fun hn => absurd hi hn).trans
+          (hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs x))
       · have heq : P.prepareRegs encode o src.regs i = src.regs i := by
           simp [SubroutineCode.prepareRegs, hi]
         have hreg := hd.reg_eq i
@@ -1586,8 +1549,28 @@ noncomputable def haltedDataPMF {B : Basis} {r C a base w₁ w₂ : ℕ}
       ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2),
     (haltedPair_mass_eq_one hfib adv).1⟩
 
+/-- Point-mass formula for `haltedDataPMF`: the mass at physical state `d` sums the limiting
+halting probability over all halted return values `v : ℕ`. -/
+theorem haltedDataPMF_apply {B : Basis} {r C a base w₁ w₂ : ℕ}
+    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
+    {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ}
+    (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
+    (adv : RAdv (rRandBidirRegs r C a)) (d : RData (rRandBidirRegs r C a)) :
+    haltedDataPMF hfib adv d =
+      ∑' v : ℕ, ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted v d) := by
+  classical
+  let p0 : PMF (ℕ × RData (rRandBidirRegs r C a)) :=
+    ⟨fun q => ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2),
+      (haltedPair_mass_eq_one hfib adv).1⟩
+  change (p0.map Prod.snd) d = _
+  rw [PMF.map_apply, tsum_prod']
+  exact tsum_congr fun v => tsum_ite_eq' d fun b => p0 (v, b)
+
 open scoped Classical in
-private theorem haltedDataPMF_spec {B : Basis} {r C a base w₁ w₂ : ℕ}
+/-- Decoding `haltedDataPMF hfib adv` via `rRandDecode` recovers the target logical distribution
+`μ`, and every supported physical state is `w₂`-bounded, satisfies `RMultiRel`, and preserves caller
+prefix memory `[0, base)`. -/
+theorem haltedDataPMF_spec {B : Basis} {r C a base w₁ w₂ : ℕ}
     {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
     {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ} (htb : tgt.Bounded w₂)
     (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
@@ -1625,14 +1608,44 @@ private theorem fiber_cast_dist {B : Basis} {r C a base w₁ w₂ : ℕ}
     FiberExecRProgramDist C a base w₁ w₂ p tgt μ₂ T S_peak :=
   h ▸ hf
 
-private theorem haltedDataPMF_cast {B : Basis} {r C a base w₁ w₂ : ℕ}
+/-- Proof-irrelevance cast equation for `haltedDataPMF` along an equality of target distributions.
+-/
+theorem haltedDataPMF_cast {B : Basis} {r C a base w₁ w₂ : ℕ}
     {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
     {μ₁ μ₂ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ} (h : μ₁ = μ₂)
     (hf : FiberExecRProgramDist C a base w₁ w₂ p tgt μ₁ T S_peak)
     (adv : RAdv (rRandBidirRegs r C a)) :
-    haltedDataPMF (fiber_cast_dist h hf) adv = haltedDataPMF hf adv := by
+    haltedDataPMF (h ▸ hf) adv = haltedDataPMF hf adv := by
   subst h
   rfl
+
+/-- **Soundness check (`not_fiberExecRProgramDist_halt`):** a trivial one-instruction `[.halt out]`
+stub cannot satisfy `FiberExecRProgramDist` when `μ.support` contains a logical state distinct from
+`rRandDecode r C a base w₁ w₂ tgt`. -/
+theorem not_fiberExecRProgramDist_halt {B : Basis} {r C a base w₁ w₂ S_peak : ℕ}
+    {out : Fin (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
+    {μ : PMF (RData r)} {T : ℝ≥0∞} {y : RData r} (hy : y ∈ μ.support)
+    (hne : rRandDecode r C a base w₁ w₂ tgt ≠ y) :
+    ¬FiberExecRProgramDist (B := B) C a base w₁ w₂ [.halt out] tgt μ T S_peak := by
+  intro hfib
+  have hzero := hfib.2.2.2.2 (fun _ _ _ => 0) y
+  have hsup : (⨆ t : ℕ, (evalRandDemonic (B := B) w₂ (fun _ _ _ => 0) [.halt out] t
+      ⟨0, tgt⟩).toOuterMeasure (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y)) = 0 := by
+    refine ENNReal.iSup_eq_zero.mpr fun t => ?_
+    cases t with
+    | zero =>
+      simp only [evalRandDemonic, runRandResizable, ProbComp.eval_pure,
+        PMF.toOuterMeasure_pure_apply, ite_eq_right_iff, one_ne_zero, imp_false]
+      rintro ⟨_, _, h, _⟩
+      cases h
+    | succ =>
+      rw [evalRandDemonic, runRandResizable_succ, stepRandResizable_halt (s := ⟨0, tgt⟩) rfl,
+        pure_bind, runRandResizable_halted, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply]
+      simp only [ite_eq_right_iff, one_ne_zero, imp_false]
+      rintro ⟨_, _, heq, hrel, _⟩
+      injection heq with _ hd
+      exact hne ((congrArg (rRandDecode r C a base w₁ w₂) hd).trans (rDecode_eq hrel))
+  exact (PMF.mem_support_iff _ _).mp hy (hzero.symm.trans hsup)
 
 private theorem compileRCodeRand_fiber {isExact : Bool} {r C a base w₁ w₂ S_peak : ℕ}
     {c : RCode (wordBasis isExact) r} {src : RData r} {tgt : RData (rRandBidirRegs r C a)}
@@ -1668,28 +1681,90 @@ private theorem pullbackHalted {B : Basis} {α β : Type*} {r C a base w₁ w₂
           ((getData b).comap (rBidirMultiMap r (oversampleCap C a))) ∧
         ∀ addr < base, (getData b).mem addr = tgt.mem addr := by
   obtain ⟨hdmap, hdsupp⟩ := haltedDataPMF_spec htb hfib adv
-  let pb := pmfPullback μ_s (haltedDataPMF hfib adv) proj (rRandDecode r C a base w₁ w₂) hdmap
+  let pb := pmfPullback μ_s (haltedDataPMF hfib adv) proj (rRandDecode r C a base w₁ w₂)
   refine ⟨pb.map fun q => mk q.1 q.2, ?_, ?_, fun b hb => ?_⟩
   · rw [PMF.map_comp, ← pmfPullback_map_fst μ_s (haltedDataPMF hfib adv) proj
       (rRandDecode r C a base w₁ w₂) hdmap]
-    exact pmfMap_congr_on pb fun q hq => hdec q.1 q.2 (pmfPullback_support hdmap hq).2.2
+    exact map_congr_on_support pb _ _ fun q hq => hdec q.1 q.2 (pmfPullback_support hdmap hq).2.2
   · simpa [PMF.map_comp, Function.comp_def, hdata] using pmfPullback_map_snd μ_s
-      (haltedDataPMF hfib adv) proj (rRandDecode r C a base w₁ w₂) hdmap
+      (haltedDataPMF hfib adv) proj (rRandDecode r C a base w₁ w₂)
   · obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hb
     rw [hdata]
     exact hdsupp q.2 (pmfPullback_support hdmap hq).2.1
+
+private theorem liftFiberStep {isExact : Bool} {α β γ δ O : Type*}
+    {r_ds k_init C a base w₁ w₂ : ℕ} {P : SubroutineCode (wordBasis isExact) r_ds k_init}
+    (encode : O → Fin r_ds → ℕ) (o : O) (out : Fin (rRandBidirRegs r_ds C a))
+    (advOp : RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a))
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (getIn : α → RData (rRandBidirRegs r_ds C a)) (decIn : α → β)
+    (getOut : γ → RData (rRandBidirRegs r_ds C a)) (proj : δ → RData r_ds)
+    (mk : δ → RData (rRandBidirRegs r_ds C a) → γ) (decOut : γ → δ)
+    (hdecOut : ∀ x d, proj x = rRandDecode r_ds C a base w₁ w₂ d → decOut (mk x d) = x)
+    (hdataOut : ∀ x d, getOut (mk x d) = d)
+    (hprojDec : ∀ q, rRandDecode r_ds C a base w₁ w₂ (getOut q) = proj (decOut q))
+    (peak : α → ℕ) {ν_t : PMF α} {μ_s : β → PMF δ} {T_st : β → ℝ≥0∞}
+    (hvalid : ∀ t ∈ ν_t.support,
+      let tgt := getIn t
+      tgt.Bounded w₂ ∧
+      RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ tgt)
+        (tgt.comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
+      (∀ i, P.input i = true → Fits w₁ (encode o i)) ∧
+      Fits w₂ (base + packedWords (peak t) w₁ w₂) ∧
+      ExecRCodeDist w₁ P.code (P.prepare encode o (rRandDecode r_ds C a base w₁ w₂ tgt))
+        ((μ_s (decIn t)).map proj) (T_st (decIn t)) (peak t)) :
+    let opProg := (compileRCodeRand isExact C a P.code).program out
+    let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
+    let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
+    ∃ μ_t : α → PMF γ, ∀ t ∈ ν_t.support,
+      let tgtIn := rPrepareMulti C a w₂ P.input encode o (getIn t)
+      (μ_t t).map decOut = μ_s (decIn t) ∧
+      ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
+          ((μ_t t).map (rRandDecode r_ds C a base w₁ w₂ ∘ getOut))
+          (F * T_st (decIn t) + ov) (peak t),
+        (μ_t t).map getOut = haltedDataPMF hfib (advOp tgtIn) ∧
+        ∀ q ∈ (μ_t t).support, (getOut q).Bounded w₂ ∧
+          RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂
+            (rRandDecode r_ds C a base w₁ w₂ (getOut q))
+            ((getOut q).comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
+          ∀ addr < base, (getOut q).mem addr = (getIn t).mem addr := by
+  classical
+  have hone : ∀ t ∈ ν_t.support,
+      let tgtIn := rPrepareMulti C a w₂ P.input encode o (getIn t)
+      ∃ μ : PMF γ, μ.map decOut = μ_s (decIn t) ∧
+        ∃ hfib : FiberExecRProgramDist C a base w₁ w₂
+            ((compileRCodeRand isExact C a P.code).program out)
+            tgtIn (μ.map (rRandDecode r_ds C a base w₁ w₂ ∘ getOut))
+            ((rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞) * T_st (decIn t) +
+              (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)) (peak t),
+          μ.map getOut = haltedDataPMF hfib (advOp tgtIn) ∧
+          ∀ q ∈ μ.support, (getOut q).Bounded w₂ ∧
+            RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂
+              (rRandDecode r_ds C a base w₁ w₂ (getOut q))
+              ((getOut q).comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
+            ∀ addr < base, (getOut q).mem addr = (getIn t).mem addr := fun t ht => by
+    obtain ⟨htb, hrel, harg, hpf, hex⟩ := hvalid t ht
+    have hprep := rPrepareMulti_rel P hw₂ hC htb hrel harg
+    have hfib := compileRCodeRand_fiber (isExact := isExact) (C := C) (a := a) (base := base)
+      (S_peak := peak t) hw₂ hC hpf out hprep.1 hprep.2 hex
+    obtain ⟨μ, hmd, hmdata, hmsupp⟩ := pullbackHalted proj mk decOut getOut hdecOut hdataOut hprep.1
+      hfib (advOp (rPrepareMulti C a w₂ P.input encode o (getIn t)))
+    have hmu_eq : μ.map (rRandDecode r_ds C a base w₁ w₂ ∘ getOut) = (μ_s (decIn t)).map proj := by
+      rw [← hmd, PMF.map_comp]
+      exact congrArg μ.map (funext hprojDec)
+    exact ⟨μ, hmd, fiber_cast_dist hmu_eq.symm hfib,
+      hmdata.trans (haltedDataPMF_cast hmu_eq.symm hfib _).symm, hmsupp⟩
+  refine ⟨fun t => if ht : t ∈ ν_t.support then (hone t ht).choose
+    else (μ_s (decIn t)).map fun q => mk q (getIn t), fun t ht => ?_⟩
+  simpa only [ht, ↓reduceDIte] using (hone t ht).choose_spec
 
 private theorem tsum_affine_cons {α β : Type*} (ν_t : PMF α) (ν : PMF β) (dec : α → β)
     (hmap : ν_t.map dec = ν) (T_st : β → ℝ≥0∞) (F ov T_r : ℝ≥0∞) (len : ℕ) :
     (∑' t, ν_t t * (F * T_st (dec t) + ov)) + (F * T_r + (len : ℝ≥0∞) * ov) =
       F * ((∑' t, ν t * T_st t) + T_r) + ((len + 1 : ℕ) : ℝ≥0∞) * ov := by
-  have h1 : (∑' t, ν t * T_st t) = ∑' t, ν_t t * T_st (dec t) := by
-    rw [← hmap, Cslib.Probability.PMF.tsum_map_mul]
-  simp_rw [mul_add, tsum_add, ← mul_assoc]
-  have h2 : (∑' t, ν_t t * F * T_st (dec t)) = F * ∑' t, ν_t t * T_st (dec t) := by
-    rw [← ENNReal.tsum_mul_left]
-    exact tsum_congr fun t => by ring
-  rw [h1, h2, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, Nat.cast_succ, add_mul, one_mul]
+  rw [tsum_mul_affine ν_t (fun t => T_st (dec t)) F ov,
+    ← Cslib.Probability.PMF.tsum_map_mul ν_t dec T_st, hmap, Nat.cast_succ, add_mul, one_mul,
+    mul_add]
   ac_rfl
 
 /-- Multi-operation adaptive-adversary flat-`RProgram` execution relation lifting
@@ -1728,8 +1803,41 @@ inductive FiberStateSteps {B B_src : Basis} {r_ds k_init C a w₁ : ℕ} (base w
         ((∑' t, ν t * T_step t) + T_rest)
         ((∑' t, ν t * (cert.charge t.state o : ℝ≥0∞)) + C_rest)
 
-/-- `FiberStateSteps` preserves caller prefix memory `[0, base)`. -/
-theorem FiberStateSteps.caller_mem {B B_src : Basis} {r_ds k_init C a w₁ base w₂ : ℕ}
+/-- **Soundness check (`not_fiberStateSteps_halt`):** `[.halt out]` cannot satisfy
+`FiberStateSteps` on `o :: ops` whenever some `t ∈ ν.support` has no valid post-outcome represented
+by the prepared state `rPrepareMulti C a w₂ P.input cert.encode o t.data`. -/
+theorem not_fiberStateSteps_halt {B B_src : Basis} {r_ds k_init C a w₁ base w₂ : ℕ}
+    {P : SubroutineCode B_src r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
+    {params : Fin k_init → ℕ} {s₀ : D.State}
+    (cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀)
+    (out : Fin (rRandBidirRegs r_ds C a))
+    {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
+    {idx : ℕ} {o : D.Op} {ops : List D.Op}
+    {ν ν_final : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))}
+    {T_ops C_ops : ℝ≥0∞}
+    {t : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))} (ht : t ∈ ν.support)
+    (hbad :
+      let srcIn := rRandDecode r_ds C a base w₁ w₂
+        (rPrepareMulti C a w₂ P.input cert.encode o t.data)
+      ∀ θ' s' res, D.step t.state o s' res → ¬(cert.decode o srcIn.regs = some res ∧
+        cert.rep θ' s' srcIn)) :
+    ¬FiberStateSteps (B := B) base w₂ cert [.halt out] advOp idx (o :: ops) ν ν_final T_ops
+      C_ops := by
+  intro h
+  cases h with
+  | @cons _ _ _ _ _ μ_step _ _ _ hstep _ =>
+    obtain ⟨hfib, _, hq_all⟩ := hstep t ht
+    obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
+    obtain ⟨res, hst, hdec, hrep, _⟩ := hq_all q hq
+    by_cases hdeq : rRandDecode r_ds C a base w₁ w₂
+        (rPrepareMulti C a w₂ P.input cert.encode o t.data) =
+        rRandDecode r_ds C a base w₁ w₂ q.data
+    · rw [hdeq] at hbad
+      exact hbad q.seed q.state res hst ⟨hdec, hrep⟩
+    · exact not_fiberExecRProgramDist_halt
+        ((PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩) hdeq hfib
+
+private theorem FiberStateSteps.caller_mem {B B_src : Basis} {r_ds k_init C a w₁ base w₂ : ℕ}
     {P : SubroutineCode B_src r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     {cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀}
@@ -1786,45 +1894,19 @@ private theorem lift_fiberStateSteps {isExact : Bool} {r_ds k_init C a base w₁
     simpa using FiberStateSteps.nil (base := base) (w₂ := w₂) (cert := cert) (opProg := opProg)
       (advOp := advOp) idx ν_t
   | @cons o os ν ν_sf μ_s T_st T_r C_r hst _ ih =>
-    have hone : ∀ t : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)),
-        t ∈ ν_t.support →
-        ∃ (μ_t : PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)))),
-          μ_t.map decCS = μ_s (decCS t) ∧
-          let tgtIn := rPrepareMulti C a w₂ P.input cert.encode o t.data
-          ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
-              ((μ_s (decCS t)).map CoupledState.data) (F * T_st (decCS t) + ov)
-              (cert.peakSpaceBound t.state o),
-            μ_t.map CoupledState.data = haltedDataPMF hfib (advOp idx tgtIn) ∧
-            ∀ q ∈ μ_t.support, q.data.Bounded w₂ ∧
-              RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂
-                (rRandDecode r_ds C a base w₁ w₂ q.data)
-                (q.data.comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
-              ∀ addr < base, q.data.mem addr = t.data.mem addr := fun t ht => by
-      obtain ⟨htb, hrel, hv, hpf⟩ := hsupp t ht
-      have hts : decCS t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
-      have hprep := rPrepareMulti_rel P hw₂ hC htb hrel (cert.arguments_fit o hv.1)
-      have hfib := compileRCodeRand_fiber (isExact := isExact) (C := C) (a := a) (base := base)
-        (S_peak := cert.peakSpaceBound t.state o) hw₂ hC hpf.1 out hprep.1 hprep.2
-        (by simpa [Resizable.Randomized.StateTransitionImpl.prepare] using (hst (decCS t) hts).1)
-      let adv := advOp idx (rPrepareMulti C a w₂ P.input cert.encode o t.data)
-      obtain ⟨μ, hmd, hmdata, hmsupp⟩ := pullbackHalted CoupledState.data
-        (fun x d => ⟨x.seed, x.state, d⟩) decCS CoupledState.data
-        (fun ⟨_, _, _⟩ _ h => by simpa [decCS] using h.symm) (fun _ _ => rfl) hprep.1 hfib adv
-      exact ⟨μ, hmd, hfib, hmdata, hmsupp⟩
-    let μ_t : CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a)) →
-        PMF (CoupledState cert.Seed D.State (RData (rRandBidirRegs r_ds C a))) :=
-      fun t => if ht : t ∈ ν_t.support then (hone t ht).choose else PMF.pure t
+    obtain ⟨μ_t, hμ⟩ := liftFiberStep cert.encode o out (advOp idx) hw₂ hC
+      CoupledState.data decCS CoupledState.data CoupledState.data
+      (fun x d => ⟨x.seed, x.state, d⟩) decCS
+      (fun ⟨_, _, _⟩ _ h => by simpa [decCS] using h.symm) (fun _ _ => rfl) (fun _ => rfl)
+      (fun t => cert.peakSpaceBound t.state o) (ν_t := ν_t) (μ_s := μ_s) (T_st := T_st)
+      fun t ht => by
+        obtain ⟨htb, hrel, hv, hpf⟩ := hsupp t ht
+        have hts : decCS t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
+        exact ⟨htb, hrel, cert.arguments_fit o hv.1, hpf.1,
+          by simpa [Resizable.Randomized.StateTransitionImpl.prepare] using (hst (decCS t) hts).1⟩
     have hbind : (ν_t.bind μ_t).map decCS = ν.bind μ_s := by
       rw [← hmap, PMF.map_bind, PMF.bind_map]
-      ext x
-      simp only [PMF.bind_apply]
-      refine tsum_congr fun t => ?_
-      by_cases ht : t ∈ ν_t.support
-      · simp only [μ_t, ht, ↓reduceDIte, (hone t ht).choose_spec.1]
-        rfl
-      · rw [PMF.mem_support_iff] at ht
-        push Not at ht
-        simp [ht]
+      exact bind_congr_on_support ν_t _ _ fun t ht => (hμ t ht).1
     have hnext_supp : ∀ q ∈ (ν_t.bind μ_t).support, q.data.Bounded w₂ ∧
         RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ q.data)
           (q.data.comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
@@ -1832,35 +1914,21 @@ private theorem lift_fiberStateSteps {isExact : Bool} {r_ds k_init C a base w₁
           (fun s o => packedWords (cert.peakSpaceBound s o) w₁ w₂) q.state os := by
       intro q hq
       supp_cases hq with ⟨t, ht, hqt⟩
-      have hspec := (hone t ht).choose_spec
-      simp only [μ_t, ht, ↓reduceDIte] at hqt
-      obtain ⟨hqb, hqr, _⟩ := hspec.2.choose_spec.2 q hqt
-      have hts : decCS t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
+      obtain ⟨hmd, _, _, hqdata⟩ := hμ t ht
+      obtain ⟨hqb, hqr, _⟩ := hqdata q hqt
+      have hts : decCS t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
       have hqs : decCS q ∈ (μ_s (decCS t)).support :=
-        hspec.1 ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨q, hqt, rfl⟩
+        hmd ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hqt, rfl⟩
       obtain ⟨_, hst_d, _⟩ := (hst (decCS t) hts).2 (decCS q) hqs
       exact ⟨hqb, hqr, (hsupp t ht).2.2.1.2 _ _ hst_d, (hsupp t ht).2.2.2.2 _ _ hst_d⟩
     obtain ⟨ν_tf, hrest, hfmap, hfsupp⟩ := ih (idx + 1) hbind hnext_supp
     have hcons := FiberStateSteps.cons (base := base) (w₂ := w₂) (cert := cert) (opProg := opProg)
-      (advOp := advOp)
-      (T_step := fun t => F * T_st (decCS t) + ov) (fun t ht => by
-        have hspec := (hone t ht).choose_spec
-        obtain ⟨hfib, hdm, hqdata⟩ := hspec.2
-        have hts : decCS t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
-        have hmu_eq : (μ_t t).map (rRandDecode r_ds C a base w₁ w₂ ∘ CoupledState.data) =
-            (μ_s (decCS t)).map CoupledState.data := by
-          have h1 : (μ_t t).map decCS = μ_s (decCS t) := by
-            rw [show μ_t t = (hone t ht).choose from by simp only [μ_t, ht, ↓reduceDIte]]
-            exact hspec.1
-          rw [← h1, PMF.map_comp]
-          rfl
-        refine ⟨fiber_cast_dist hmu_eq.symm hfib, ?_, fun q hq => ?_⟩
-        · rw [haltedDataPMF_cast hmu_eq.symm hfib]
-          rw [show μ_t t = (hone t ht).choose from by simp only [μ_t, ht, ↓reduceDIte]]
-          exact hdm
-        simp only [μ_t, ht, ↓reduceDIte] at hq
+      (advOp := advOp) (T_step := fun t => F * T_st (decCS t) + ov) (fun t ht => by
+        obtain ⟨hmd, hfib, hdm, hqdata⟩ := hμ t ht
+        have hts : decCS t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
+        refine ⟨hfib, hdm, fun q hq => ?_⟩
         have hqs : decCS q ∈ (μ_s (decCS t)).support :=
-          hspec.1 ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩
+          hmd ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩
         obtain ⟨res, hst_d, hdec, hrep', _⟩ := (hst (decCS t) hts).2 (decCS q) hqs
         exact ⟨res, hst_d, hdec, hrep', (hqdata q hq).2.2⟩) hrest
     have hT_eq := tsum_affine_cons ν_t ν decCS hmap T_st F ov T_r os.length
@@ -1871,9 +1939,14 @@ private theorem lift_fiberStateSteps {isExact : Bool} {r_ds k_init C a base w₁
     exact ⟨ν_tf, hT_eq ▸ hC_eq ▸ hcons, hfmap, hfsupp⟩
 
 /-- End-to-end adaptive-adversary flat-`RProgram` sequence lifting for
-`Resizable.Randomized.StateTransitionImpl` (starting at `srcBase = 0`) modulo `rBidirHaltedFiber`,
-preserving tight resting and peak frontiers `base + packedWords S w₁ w₂`, caller prefix `[0, base)`,
-single-state seed-marginal bounds, and expected amortized step dilation. -/
+`Resizable.Randomized.StateTransitionImpl` (starting at `srcBase = 0`) modulo `rBidirHaltedFiber`
+(`2 ≤ w₂`, `w₁ ≤ C * w₂`, with `Fits w₂ w₁` needed to satisfy `RMultiRel` on `tgt₀`), preserving
+tight resting and peak frontiers `base + packedWords S w₁ w₂`, caller prefix `[0, base)`,
+single-state seed-marginal bounds, separate initialization cost `T_init'` (inside `hfib₀`), and
+operation-sequence expected amortized dilation. Unlike deterministic `adjustRStateTransition`, there
+is no compiled initialization prefix or single-word lane packing/unpacking: callers pass a
+pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs enter each step via the uncharged
+overwrite `rPrepareMulti`, and outputs are decoded via the uncharged map `rRandDecode`. -/
 theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -1917,10 +1990,10 @@ theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a
         base ≤ q.data.frontier ∧
         q.data.frontier ≤ base + packedWords (cert.spaceBound q.state) w₁ w₂ ∧
         ∀ addr < base, q.data.mem addr = tgt₀.mem addr) ∧
-      T_init' + T_ops' +
+      T_ops' +
           F_op * ∑' q, ν_final q * (cert.potential q.seed (rRandDecode r_ds C a base w₁ w₂ q.data) :
             ℝ≥0∞) ≤
-        T_init' + F_op * ((cert.initPotential : ℝ≥0∞) + C_ops) + (ops.length : ℝ≥0∞) * ov_op := by
+        F_op * ((cert.initPotential : ℝ≥0∞) + C_ops) + (ops.length : ℝ≥0∞) * ov_op := by
   obtain ⟨ν₀_s, he_init, hseed₀_s, hsupp₀_all⟩ := cert.init_exec hrel₀.src_bounded hsfr₀ hpar₀
     (by simpa using hfit₀_w₁)
   obtain ⟨ν_sf, T_ops, C_ops, hsteps, hseed, hrep_f, hamort⟩ := cert.steps_expected_amortized ops
@@ -1987,16 +2060,7 @@ theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a
     have hinit_pot : (∑' t, (ν₀_s.map fun p => (⟨p.1, s₀, p.2⟩ : CoupledState _ _ _)) t *
         (cert.potential t.seed t.data : ℝ≥0∞)) ≤ (cert.initPotential : ℝ≥0∞) := by
       rw [Cslib.Probability.PMF.tsum_map_mul]
-      calc (∑' p, ν₀_s p * (cert.potential p.1 p.2 : ℝ≥0∞))
-          ≤ ∑' p, ν₀_s p * (cert.initPotential : ℝ≥0∞) := by
-            refine tsum_le_tsum fun p => ?_
-            by_cases hp : p ∈ ν₀_s.support
-            · gcongr
-              exact (hsupp₀_all p hp).2.1
-            · rw [PMF.mem_support_iff] at hp
-              push Not at hp
-              simp [hp]
-        _ = (cert.initPotential : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      exact tsum_mul_le_of_support ν₀_s fun p hp => Nat.cast_le.mpr (hsupp₀_all p hp).2.1
     have hbase_le : T_ops + ∑' q, ν_sf q * (cert.potential q.seed q.data : ℝ≥0∞) ≤
         (cert.initPotential : ℝ≥0∞) + C_ops :=
       calc T_ops + ∑' q, ν_sf q * (cert.potential q.seed q.data : ℝ≥0∞)
@@ -2005,15 +2069,13 @@ theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a
         _ ≤ C_ops + (cert.initPotential : ℝ≥0∞) := by gcongr
         _ = (cert.initPotential : ℝ≥0∞) + C_ops := add_comm _ _
     rw [hpot_eq]
-    let T_init' := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.initCode) : ℝ≥0∞) * cert.initTime +
-      (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-    calc T_init' + (F_op * T_ops + (ops.length : ℝ≥0∞) * ov_op) +
+    calc (F_op * T_ops + (ops.length : ℝ≥0∞) * ov_op) +
             F_op * ∑' q, ν_sf q * (cert.potential q.seed q.data : ℝ≥0∞)
-        = T_init' + F_op * (T_ops + ∑' q, ν_sf q * (cert.potential q.seed q.data : ℝ≥0∞)) +
+        = F_op * (T_ops + ∑' q, ν_sf q * (cert.potential q.seed q.data : ℝ≥0∞)) +
             (ops.length : ℝ≥0∞) * ov_op := by
           rw [mul_add]
           ac_rfl
-      _ ≤ T_init' + F_op * ((cert.initPotential : ℝ≥0∞) + C_ops) + (ops.length : ℝ≥0∞) * ov_op := by
+      _ ≤ F_op * ((cert.initPotential : ℝ≥0∞) + C_ops) + (ops.length : ℝ≥0∞) * ov_op := by
           gcongr
 
 /-- Multi-operation adaptive-adversary flat-`RProgram` execution relation lifting
@@ -2055,6 +2117,60 @@ inductive FiberOblivSteps {B B_src : Basis} {r_ds k_init C a : ℕ} (base w₁ w
         T_rest →
       FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg advOp
         idx prefOps (o :: ops) ν ν_final ((∑' t, ν t * T_step t) + T_rest)
+
+/-- **Soundness check (`not_fiberOblivSteps_halt`):** `[.halt out]` cannot satisfy
+`FiberOblivSteps` on `o :: ops` whenever some `t ∈ ν.support` has no decoded observation from the
+prepared state `rPrepareMulti C a w₂ P.input encode o t.data`. -/
+theorem not_fiberOblivSteps_halt {B B_src : Basis} {r_ds k_init C a : ℕ} {base w₁ w₂ : ℕ}
+    {P : SubroutineCode B_src r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    (out : Fin (rRandBidirRegs r_ds C a))
+    {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
+    {idx : ℕ} {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))}
+    {T_ops : ℝ≥0∞}
+    {t : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))} (ht : t ∈ ν.support)
+    (hbad :
+      let srcIn := rRandDecode r_ds C a base w₁ w₂
+        (rPrepareMulti C a w₂ P.input encode o t.data)
+      ∀ res, decode o srcIn.regs = some res → False) :
+    ¬FiberOblivSteps (B := B) base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode
+      [.halt out] advOp idx prefOps (o :: ops) ν ν_final T_ops := by
+  intro h
+  cases h with
+  | @cons _ _ _ _ _ _ μ_step _ _ hstep _ =>
+    obtain ⟨hfib, _, hq_all⟩ := hstep t ht
+    obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
+    obtain ⟨_, _, _, hdec, _⟩ := hq_all q hq
+    by_cases hdeq : rRandDecode r_ds C a base w₁ w₂
+        (rPrepareMulti C a w₂ P.input encode o t.data) =
+        rRandDecode r_ds C a base w₁ w₂ q.data
+    · rw [hdeq] at hbad
+      exact hbad q.result hdec
+    · exact not_fiberExecRProgramDist_halt
+        ((PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩) hdeq hfib
+
+private theorem FiberOblivSteps.caller_mem {B B_src : Basis} {r_ds k_init C a base w₁ w₂ : ℕ}
+    {P : SubroutineCode B_src r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    {opProg : RProgram B (rRandBidirRegs r_ds C a)}
+    {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
+    {bg : ℕ → ℕ} {idx : ℕ} {pref rem : List S.Op}
+    {ν₁ ν₂ : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))} {T₁ : ℝ≥0∞}
+    (h : FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg advOp
+      idx pref rem ν₁ ν₂ T₁)
+    (h₀ : ∀ t ∈ ν₁.support, ∀ addr < base, t.data.mem addr = bg addr) :
+    ∀ t ∈ ν₂.support, ∀ addr < base, t.data.mem addr = bg addr := by
+  induction h with
+  | nil _ _ _ => exact h₀
+  | cons hs _ ih =>
+    refine ih fun t ht => ?_
+    supp_cases ht with ⟨u, hu, ⟨s, hs', rfl⟩⟩
+    exact fun addr ha => ((hs u hu).2.2 s hs').2.2.2.2 addr ha |>.trans (h₀ u hu addr ha)
 
 private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
@@ -2102,90 +2218,51 @@ private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁
     let decSt : StepOutcome Latent (S.Result o) (RData (rRandBidirRegs r_ds C a)) →
         StepOutcome Latent (S.Result o) (RData r_ds) :=
       fun q => ⟨q.latent, rRandDecode r_ds C a base w₁ w₂ q.data, q.result⟩
-    have hone : ∀ t, t ∈ ν_t.support →
-        ∃ (μ_t : PMF (StepOutcome Latent (S.Result o) (RData (rRandBidirRegs r_ds C a)))),
-          μ_t.map decSt = μ_s (decSO t) ∧
-          let tgtIn := rPrepareMulti C a w₂ P.input encode o t.data
-          ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
-              ((μ_s (decSO t)).map StepOutcome.data) (F * T_st (decSO t) + ov)
-              (peakSpaceBound pref o),
-            μ_t.map StepOutcome.data = haltedDataPMF hfib (advOp idx tgtIn) ∧
-            ∀ q ∈ μ_t.support, q.data.Bounded w₂ ∧
-              RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂
-                (rRandDecode r_ds C a base w₁ w₂ q.data)
-                (q.data.comap (rBidirMultiMap r_ds (oversampleCap C a))) ∧
-              ∀ addr < base, q.data.mem addr = t.data.mem addr := fun t ht => by
-      obtain ⟨htb, hrel⟩ := hsupp t ht
-      have hts : decSO t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
-      have hprep := rPrepareMulti_rel P hw₂ hC htb hrel (hst (decSO t) hts).2.1
-      have hfib := compileRCodeRand_fiber (isExact := isExact) (C := C) (a := a) (base := base)
-        (S_peak := peakSpaceBound pref o) hw₂ hC hpeak_w₂.1 out hprep.1 hprep.2
-        (by simpa using (hst (decSO t) hts).2.2.2.1)
-      let adv := advOp idx (rPrepareMulti C a w₂ P.input encode o t.data)
-      obtain ⟨μ, hmd, hmdata, hmsupp⟩ := pullbackHalted StepOutcome.data
-        (fun x d => ⟨x.latent, d, x.result⟩) decSt StepOutcome.data
-        (fun ⟨_, _, _⟩ _ h => by simpa [decSt] using h.symm) (fun _ _ => rfl) hprep.1 hfib adv
-      exact ⟨μ, hmd, hfib, hmdata, hmsupp⟩
-    let μ_t : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)) →
-        PMF (StepOutcome Latent (S.Result o) (RData (rRandBidirRegs r_ds C a))) :=
-      fun t => if ht : t ∈ ν_t.support then (hone t ht).choose else
-        (μ_s (decSO t)).map fun q => ⟨q.latent, t.data, q.result⟩
+    obtain ⟨μ_t, hμ⟩ := liftFiberStep encode o out (advOp idx) hw₂ hC
+      SeqOutcome.data decSO StepOutcome.data StepOutcome.data
+      (fun x d => ⟨x.latent, d, x.result⟩) decSt
+      (fun ⟨_, _, _⟩ _ h => by simpa [decSt] using h.symm) (fun _ _ => rfl) (fun _ => rfl)
+      (fun _ => peakSpaceBound pref o) (ν_t := ν_t) (μ_s := μ_s) (T_st := T_st)
+      fun t ht => by
+        obtain ⟨htb, hrel⟩ := hsupp t ht
+        have hts : decSO t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
+        exact ⟨htb, hrel, (hst (decSO t) hts).2.1, hpeak_w₂.1,
+          by simpa using (hst (decSO t) hts).2.2.2.1⟩
     have hbind : (ν_t.bind fun t => (μ_t t).map (t.appendStep o)).map decSO =
         ν.bind fun t => (μ_s t).map (t.appendStep o) := by
       rw [← hmap, PMF.map_bind, PMF.bind_map]
-      ext x
-      simp only [PMF.bind_apply]
-      refine tsum_congr fun t => ?_
-      by_cases ht : t ∈ ν_t.support
-      · have hcomm : ((μ_t t).map (t.appendStep o)).map decSO =
-            (μ_s (decSO t)).map ((decSO t).appendStep o) := by
-          have h1 : (μ_t t).map decSt = μ_s (decSO t) := by
-            rw [show μ_t t = (hone t ht).choose from by simp only [μ_t, ht, ↓reduceDIte]]
-            exact (hone t ht).choose_spec.1
-          rw [← h1, PMF.map_comp, PMF.map_comp]
-          rfl
-        rw [hcomm]
+      exact bind_congr_on_support ν_t _ _ fun t ht => by
+        dsimp only [Function.comp_apply]
+        rw [← (hμ t ht).1, PMF.map_comp, PMF.map_comp]
         rfl
-      · rw [PMF.mem_support_iff] at ht
-        push Not at ht
-        simp [ht]
     obtain ⟨ν_tf, hrest, hfmap, hfsupp⟩ := ih (idx + 1) hbind (fun q hq => by
-      supp_cases hq with ⟨t, ht, hqt⟩
-      obtain ⟨s, hs, rfl⟩ := hqt
-      simp only [μ_t, ht, ↓reduceDIte] at hs
-      have hqd := (hone t ht).choose_spec.2.choose_spec.2 s hs
+      supp_cases hq with ⟨t, ht, ⟨s, hs, rfl⟩⟩
+      have hqd := (hμ t ht).2.choose_spec.2 s hs
       exact ⟨hqd.1, hqd.2.1⟩) hpeak_w₂.2
     have hcons := FiberOblivSteps.cons (base := base) (w₁ := w₁) (w₂ := w₂)
       (T_step := fun t => F * T_st (decSO t) + ov) (fun t ht => by
-      have hspec := (hone t ht).choose_spec
-      obtain ⟨hfib, hdm, hqd⟩ := hspec.2
-      have hts : decSO t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
-      have hmu_eq : (μ_t t).map (rRandDecode r_ds C a base w₁ w₂ ∘ StepOutcome.data) =
-          (μ_s (decSO t)).map StepOutcome.data := by
-        have h1 : (μ_t t).map decSt = μ_s (decSO t) := by
-          rw [show μ_t t = (hone t ht).choose from by simp only [μ_t, ht, ↓reduceDIte]]
-          exact hspec.1
-        rw [← h1, PMF.map_comp]
-        rfl
-      refine ⟨fiber_cast_dist hmu_eq.symm hfib, ?_, fun q hq => ?_⟩
-      · rw [haltedDataPMF_cast hmu_eq.symm hfib]
-        rw [show μ_t t = (hone t ht).choose from by simp only [μ_t, ht, ↓reduceDIte]]
-        exact hdm
-      simp only [μ_t, ht, ↓reduceDIte] at hq
-      have hqs : decSt q ∈ (μ_s (decSO t)).support :=
-        hspec.1 ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩
-      obtain ⟨_, ⟨_, hfr, _⟩, hdec, _⟩ := (hst (decSO t) hts).2.2.2.2 (decSt q) hqs
-      obtain ⟨hqb, hqr, hcm⟩ := hqd q hq
-      exact ⟨hqb, hqr.frontier_eq ▸ Nat.le_add_right _ _,
-        hqr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base,
-        hdec, hcm⟩) hrest
-    have hT_eq := tsum_affine_cons ν_t ν decSO hmap T_st F ov T_r os.length
-    exact ⟨ν_tf, hT_eq ▸ hcons, hfmap, hfsupp⟩
+        obtain ⟨hmd, hfib, hdm, hqd⟩ := hμ t ht
+        have hts : decSO t ∈ ν.support := hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
+        refine ⟨hfib, hdm, fun q hq => ?_⟩
+        have hqs : decSt q ∈ (μ_s (decSO t)).support :=
+          hmd ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩
+        obtain ⟨_, ⟨_, hfr, _⟩, hdec, _⟩ := (hst (decSO t) hts).2.2.2.2 (decSt q) hqs
+        obtain ⟨hqb, hqr, hcm⟩ := hqd q hq
+        exact ⟨hqb, hqr.frontier_eq ▸ Nat.le_add_right _ _,
+          hqr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base,
+          hdec, hcm⟩) hrest
+    exact ⟨ν_tf, (tsum_affine_cons ν_t ν decSO hmap T_st F ov T_r os.length) ▸ hcons, hfmap, hfsupp⟩
 
 /-- End-to-end adaptive-adversary flat-`RProgram` sequence lifting for
-`Resizable.Randomized.ObliviousSequenceImpl` (starting at `srcBase = 0`) modulo
-`rBidirHaltedFiber`, preserving `S.Contract ops` verbatim alongside tight resting/peak frontiers
-`base + packedWords S w₁ w₂`, caller prefix `[0, base)`, and expected step dilation. -/
+`Resizable.Randomized.ObliviousSequenceImpl` (starting at `srcBase = 0`) modulo `rBidirHaltedFiber`
+(`2 ≤ w₂`, `w₁ ≤ C * w₂`, with `Fits w₂ w₁` needed to satisfy `RMultiRel` on `tgt₀`), preserving
+`S.Contract ops` verbatim alongside tight resting/peak frontiers `base + packedWords S w₁ w₂` (both
+post-initialization and post-sequence), caller prefix `[0, base)`, separate initialization cost
+`T_init'` (inside `hfib₀`), and operation-sequence expected step dilation. Unlike deterministic
+`adjustRStateTransition`, there is no compiled initialization prefix or single-word lane
+packing/unpacking: callers pass a pre-encoded multi-limb `tgt₀` satisfying `RMultiRel`, inputs
+enter each step via the uncharged overwrite `rPrepareMulti`, and outputs are decoded via the
+uncharged map `rRandDecode`. -/
 theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
     {S : DataStructure.ObliviousSequenceSpec.{u, v}} {params : Fin k_init → ℕ}
@@ -2218,6 +2295,8 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
         (cert.spaceBound [])),
       ν₀.map LatentState.data = haltedDataPMF hfib₀ advInit ∧
       (∀ t ∈ ν₀.support, t.data.Bounded w₂ ∧
+        base ≤ t.data.frontier ∧
+        t.data.frontier ≤ base + packedWords (cert.spaceBound []) w₁ w₂ ∧
         ∀ addr < base, t.data.mem addr = tgt₀.mem addr) ∧
       FiberOblivSteps base w₁ w₂ P S cert.Latent cert.spaceBound cert.peakSpaceBound cert.encode
         cert.decode opProg advOp 0 [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops' ∧
@@ -2226,8 +2305,8 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
         t.data.frontier ≤ base + packedWords (cert.spaceBound ops) w₁ w₂ ∧
         ∀ addr < base, t.data.mem addr = tgt₀.mem addr) ∧
       S.Contract ops (ν_final.map SeqOutcome.transcript) ∧
-      T_init' + T_ops' ≤
-        T_init' + F_op * ((cert.initPotential : ℝ≥0∞) + (cert.totalCharge ops : ℝ≥0∞)) +
+      T_ops' ≤
+        F_op * ((cert.initPotential : ℝ≥0∞) + (cert.totalCharge ops : ℝ≥0∞)) +
           (ops.length : ℝ≥0∞) * ov_op := by
   obtain ⟨ν₀_s, he_init, hinv₀, _⟩ := cert.init_exec hrel₀.src_bounded hsfr₀ hpar₀
     (by simpa using hfit₀_w₁)
@@ -2256,24 +2335,9 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
   have hfr_src := hsteps.frontier_le fun t ht => by
     obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
     exact cert.frontier_le hinv₀ u hu
-  have hcaller_f : ∀ t ∈ ν_final.support, ∀ addr < base, t.data.mem addr = tgt₀.mem addr := by
-    have haux : ∀ {idx pref rem ν₁ ν₂ T₁}, FiberOblivSteps base w₁ w₂ P S cert.Latent
-        cert.spaceBound
-        cert.peakSpaceBound cert.encode cert.decode
-        ((compileRCodeRand isExact C a P.code).program out) advOp idx pref rem ν₁ ν₂ T₁ →
-        (∀ t ∈ ν₁.support, ∀ addr < base, t.data.mem addr = tgt₀.mem addr) →
-        ∀ t ∈ ν₂.support, ∀ addr < base, t.data.mem addr = tgt₀.mem addr := by
-      intro idx pref rem ν₁ ν₂ T₁ h h₀
-      induction h with
-      | nil _ _ _ => exact h₀
-      | cons hs _ ih =>
-        refine ih fun t ht => ?_
-        supp_cases ht with ⟨u, hu, hut⟩
-        obtain ⟨s, hs', rfl⟩ := hut
-        exact fun addr ha => ((hs u hu).2.2 s hs').2.2.2.2 addr ha |>.trans (h₀ u hu addr ha)
-    exact haux hsteps_t fun t ht => by
-      obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
-      exact (hν₀_supp u hu).2.2
+  have hcaller_f := hsteps_t.caller_mem fun t ht => by
+    obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+    exact (hν₀_supp u hu).2.2
   have htr : ν_final.map SeqOutcome.transcript = ν_sf.map SeqOutcome.transcript := by
     rw [← hfmap, PMF.map_comp]
     rfl
@@ -2282,8 +2346,14 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
   refine ⟨ν₀, ν_final, F_op * T_ops + (ops.length : ℝ≥0∞) * ov_op,
     fiber_cast_dist hν₀_dec.symm hfib₀,
     hν₀_snd.trans (haltedDataPMF_cast hν₀_dec.symm hfib₀ _).symm,
-    fun t ht => ⟨(hν₀_supp t ht).1, (hν₀_supp t ht).2.2⟩, hsteps_t,
-    fun t ht => ?_, htr ▸ hcontract, ?_⟩
+    fun t ht => ?_, hsteps_t,
+    fun t ht => ?_, htr ▸ hcontract, by
+      gcongr; simpa [Resizable.Randomized.ObliviousSequenceImpl.totalCharge] using hcost⟩
+  · obtain ⟨hb, hr, hm⟩ := hν₀_supp t ht
+    have hfr := (cert.frontier_le hinv₀ _
+      (hν₀_fst ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩)).2.1
+    exact ⟨hb, hr.frontier_eq ▸ Nat.le_add_right _ _,
+      hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base, hm⟩
   · obtain ⟨hb, hr⟩ := hfsupp t ht
     have hts : (⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data, t.transcript⟩ :
         SeqOutcome _ _ _) ∈ ν_sf.support := hfmap ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
@@ -2291,8 +2361,5 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
     exact ⟨hb, hr.frontier_eq ▸ Nat.le_add_right _ _,
       hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (by simpa using hfr) le_rfl) base,
       hcaller_f t ht⟩
-  · rw [← add_assoc]
-    gcongr
-    exact hcost
 
 end Cslib.DataStructure.WordRAM.Resizable.WordSize

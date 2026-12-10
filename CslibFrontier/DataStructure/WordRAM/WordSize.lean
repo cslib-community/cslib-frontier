@@ -13,8 +13,10 @@ public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.RegisterReduce
 
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
+import CslibFrontier.Computability.WordRAM.WordSize.Randomized
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -22,12 +24,13 @@ import CslibFrontier.Tactic.WramOmega
 
 This file lifts the deterministic bidirectional word-size compiler in
 `CslibFrontier.Computability.WordRAM.WordSize.Compile` (`wordBasis isExact` → `Basis.exact`,
-valid across both growing `w₁ ≤ w₂` and shrinking `w₂ < w₁ ≤ C * w₂` for `2 ≤ w₂`) to fixed-memory
+valid across both growing `w₁ ≤ w₂` and shrinking `w₂ < w₁ ≤ C * w₂` for `2 ≤ w₂` and
+`Fits w₂ w₁`, i.e., `w₁ < 2 ^ w₂`) to fixed-memory
 Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words tightly into
 `packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` contiguous `w₂`-bit words:
 
 1. **Shared single-word lane bridge (`lane`, `packSelectedRegs`, `unpackSelectedRegs`,
-   `loadConstToLimb`, `fixedAllocSpan`, `fixedInitPrefix`, `setFrontierFromBase`):** Reuses the
+   `fixedAllocSpan`, `fixedInitPrefix`, `setFrontierFromBase`):** Reuses the
    upper `r` registers `Fin.natAdd (multiRegs r d) i` of `multiRegs r d + r` as caller-facing
    single-word I/O and initialization-parameter lanes, leaving the multi-limb logical registers,
    base register, and logical-width register in the persistent prefix `[0, r * d + 2)`. Inputs and
@@ -37,7 +40,10 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 2. **Standalone `DynamicProgram` and `DynamicCertificate` (`adjustDynamicProgram`,
    `dynamicProgramToStandard`, `initBidirData`, `adjustDynamicCertificate`,
    `adjustDynamicCertificate_amortized`, `adjustDynamicCertificate_bound`):** Keeps register count
-   `bidirRegs r C`, packs source memory prefix `[0, S)` into `[base, base + packedWords S w₁ w₂)`,
+   `bidirRegs r C`, packs source memory prefix `[0, S)` into `[base, base + packedWords S w₁ w₂)`
+   given a caller-supplied `ExecBoundedExact w₁ S` access-bound premise `haccess` and `Fits w₂`
+   bounds on lane inputs and outputs (`Fits w₂ w₁` is explicit in `initBidirData_multiRel` and
+   `initBidirData_rep`, and implicit via `MultiRel` in `bidirDynamicRep`),
    and lifts native amortized and worst-case instruction bounds with step factor
    `detStepFactor C w₁ w₂ (maxConstBits P.code)` (constant for fixed `C` and `maxConstBits P.code`)
    plus per-call dispatch and lane-conversion overhead `detBodyOverhead r C w₁ w₂ +
@@ -45,9 +51,11 @@ Word-RAM data-structure interfaces while packing `S` logical `w₁`-bit words ti
 3. **Fixed-memory deterministic `SubroutineCode` and `StateTransitionImpl` (`adjustSubroutineCode`,
    `adjustStateTransition`):** Reports tight capacity `packedWords (cert.space + srcBase) w₁ w₂`
    (definitionally `packedWords cert.space w₁ w₂` when `srcBase = 0`, zero trailing slack words
-   beyond ceiling division), initializes `w₁` once inside `initSetup` so the runtime calling
-   convention adds no width-parameter register, and keeps `code` independent of `w₁`, `w₂`,
-   `srcBase`, `base`, and `space`.
+   beyond ceiling division) given `Fits w₂ w₁`, caller-supplied `ExecBoundedExact w₁ (cert.space +
+   srcBase)` access bounds `hsetup_acc` and `hstep_acc`, and `Fits w₂` lane input/output bounds.
+   Initializes `w₁` once inside `initSetup` so the runtime calling convention adds no
+   width-parameter register, and keeps `code` independent of `w₁`, `w₂`, `srcBase`, `base`, and
+   `space`.
 4. **Combined word-size and register-count reduction (`liftSubroutineLayout`, `fixedAllocSpanPhys`,
    `adjustAndReduceDynamicCertificate`, `adjustAndReduceStateTransition`):** Composes directly with
    `Cslib.DataStructure.WordRAM.RegisterReduce.reduceDynamicCertificate` (yielding
@@ -91,6 +99,7 @@ namespace Cslib.DataStructure.WordRAM.WordSize
 open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.RegisterReduce
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr value_eq_zero_of_forall one_lt_radix
   radix_fits)
+open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode)
 open Cslib.WordRAM.Multiword.Schoolbook (registers)
 open Cslib.DataStructure Cslib.DataStructure.WordRAM
 open Cslib.DataStructure.WordRAM.RegisterReduce (InitParamsCompat SubroutineLayout
@@ -126,8 +135,7 @@ abbrev detStepFactor (C w₁ w₂ maxBits : ℕ) : ℕ :=
 abbrev detBodyOverhead (r C w₁ w₂ : ℕ) : ℕ :=
   if w₁ ≤ w₂ then r * (13 * (3 * C) + 25) + 3 else 2
 
-/-- Deterministic step dilation is always at least `1`. -/
-theorem one_le_detStepFactor (C w₁ w₂ maxBits : ℕ) : 1 ≤ detStepFactor C w₁ w₂ maxBits := by
+private theorem one_le_detStepFactor (C w₁ w₂ maxBits : ℕ) : 1 ≤ detStepFactor C w₁ w₂ maxBits := by
   simp only [detStepFactor, singleStepFactor, multiStepFactor]
   split_ifs
   · omega
@@ -176,34 +184,6 @@ theorem fixedDecode_eq {r d base S w₁ w₂ : ℕ} {src : Data r} {z : Data (mu
     · exact hrel.packed.read_eq i hi
     · exact (htail i (Nat.not_lt.mp hi)).symm
 
-/-- Word-boundedness of `fixedDecode` from `MultiRel`. -/
-theorem fixedDecode_bounded {r d base S w₁ w₂ : ℕ} {src : Data r} {z : Data (multiRegs r d + r)}
-    (hrel : MultiRel r d base S w₁ w₂ src (z.comap (Fin.castAdd r))) :
-    (fixedDecode r d base S w₁ w₂ z).Bounded w₁ := by
-  refine ⟨fun i => by simpa only [fixedDecode, hrel.reg_eq i] using hrel.src_regs_lt i, fun a => ?_⟩
-  dsimp only [fixedDecode]
-  split_ifs
-  · exact readWord_lt base w₁ w₂ z.mem a
-  · exact fits_zero w₁
-
-/-- `MultiRel` is preserved when registers in `[0, r * d + 2)` and memory are unchanged. -/
-theorem multiRel_frame_low {r d base S w₁ w₂ : ℕ} {src : Data r} {x y : Data (multiRegs r d)}
-    (hrel : MultiRel r d base S w₁ w₂ src x) (hyb : y.Bounded w₂)
-    (hregs : ∀ j : Fin (multiRegs r d), j.val < r * d + 2 → y.regs j = x.regs j)
-    (hmem : y.mem = x.mem) : MultiRel r d base S w₁ w₂ src y where
-  tgt_bounded := hyb
-  src_regs_lt := hrel.src_regs_lt
-  base_eq := (hregs _ (by simp)).trans hrel.base_eq
-  width_eq := (hregs _ (by simp)).trans hrel.width_eq
-  limbs_bounded i j hj := by
-    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-    rw [hregs _ (Nat.lt_trans (multiLimb_lt r d i k) (by omega))]
-    exact hrel.limbs_bounded i _ hj
-  reg_eq i := (value_congr fun j hj => by
-    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-    exact hregs _ (Nat.lt_trans (multiLimb_lt r d i k) (by omega))).trans (hrel.reg_eq i)
-  packed := hmem ▸ hrel.packed
-
 /-- Combine upper access bound `base + packedWords S w₁ w₂` and lower-prefix preservation `< base`
 into `Modifies` on the tight packed block footprint. -/
 theorem modifies_packed {base S w₁ w₂ : ℕ} {m₁ m₂ : ℕ → ℕ}
@@ -215,43 +195,17 @@ theorem modifies_packed {base S w₁ w₂ : ℕ} {m₁ m₂ : ℕ → ℕ}
   · exact hlo a h
   · exact hhi a (by omega)
 
-/-- Every packed prefix length fits in `w₂` once `S` fits in `w₁` and the packed end fits in `w₂`.
--/
-theorem fits_src_of_packed {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (hSw₁ : Fits w₁ S)
+private theorem fits_src_of_packed {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (hSw₁ : Fits w₁ S)
     (hfit : Fits w₂ (base + packedWords S w₁ w₂)) : Fits w₂ S := by
   rcases le_or_gt w₁ w₂ with hle | hgt
   · exact hSw₁.mono hle
   · exact hfit.of_le ((le_packedWords_of_le hw₂ hgt.le).trans (Nat.le_add_left _ _))
 
-/-- Reconstruct `v % β ^ d` from its `d` little-endian quotient/remainder digits in base `β`. -/
-theorem ofDigits_div_mod {β : ℕ} (hβ : 0 < β) :
-    ∀ (d v : ℕ), Nat.ofDigits β (List.ofFn fun k : Fin d => (v / β ^ k.val) % β) = v % β ^ d
-  | 0, _ => by simp [Nat.mod_one]
-  | d + 1, v => by
-    simp only [List.ofFn_succ, Fin.val_zero, pow_zero, Nat.div_one, Nat.ofDigits_cons,
-      Fin.val_succ, pow_succ', ← Nat.div_div_eq_div_mul, ofDigits_div_mod hβ d (v / β)]
-    rw [Nat.mod_mul]
-
-/-- Extract digit `k` from a `β`-bounded little-endian digit list. -/
-theorem getElem_eq_div_mod_of_ofDigits {β : ℕ} :
-    ∀ {ds : List ℕ}, (∀ x ∈ ds, x < β) → ∀ {k : ℕ} (hk : k < ds.length),
-      ds[k] = (Nat.ofDigits β ds / β ^ k) % β
-  | [], _, _, hk => by cases hk
-  | a :: tl, hbd, 0, _ => by
-    have ha : a < β := hbd a List.mem_cons_self
-    simp [Nat.ofDigits_cons, Nat.mul_comm β, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt ha]
-  | a :: tl, hbd, k + 1, hk => by
-    have ha : a < β := hbd a List.mem_cons_self
-    have hβ : 0 < β := Nat.zero_lt_of_lt ha
-    rw [List.getElem_cons_succ, getElem_eq_div_mod_of_ofDigits
-      (fun x hx => hbd x (List.mem_cons_of_mem _ hx)) (Nat.lt_of_succ_lt_succ hk)]
-    simp [Nat.ofDigits_cons, pow_succ', ← Nat.div_div_eq_div_mul,
-      Nat.add_mul_div_left _ _ hβ, Nat.div_eq_of_lt ha]
-
-private theorem value_of_map_eq {r₁ r₂ β : ℕ} {x₁ : Data r₁} {x₂ : Data r₂}
-    {ds₁ : List (Fin r₁)} {ds₂ : List (Fin r₂)} (h : ds₁.map x₁.regs = ds₂.map x₂.regs) :
-    value β x₁ ds₁ = value β x₂ ds₂ :=
-  congrArg (Nat.ofDigits β) h
+/-- Recover the logical register index and limb offset encoded by `multiLimb r d i k`. -/
+theorem multiLimb_div_mod (r d : ℕ) (i : Fin r) (k : Fin d) :
+    (multiLimb r d i k).val / d = i.val ∧ (multiLimb r d i k).val % d = k.val := by
+  dsimp only [multiLimb]
+  stride_omega
 
 private def splitScratchToLimb (r d : ℕ) (dst : Fin r) : Code .exact (multiRegs r d) :=
   .seq ((splitWordCode d).rename (scratchEmbed r d (d + 5) (by omega)))
@@ -274,7 +228,7 @@ private theorem splitScratchToLimb_exec {r d base S w₁ w₂ v : ℕ} (hw₂ : 
     (by simpa [fS, scratchEmbed, splitWordIn] using hrel.tgt_bounded.1 _)
   have h1 := hz.rename hfS
   let u := z.extend fS x
-  have hrel_u : MultiRel r d base S w₁ w₂ src u := multiRel_frame_low hrel
+  have hrel_u : MultiRel r d base S w₁ w₂ src u := multiRel_frame_ge hrel
     (h1.bounded hrel.tgt_bounded) (fun j hj => Function.extend_apply' _ _ _ fun ⟨_, hm⟩ => by
       fin_index [fS, multiScratch]) hzm
   have hmap : (List.ofFn (scratchSlice r d 5 d (by omega))).map u.regs =
@@ -286,7 +240,8 @@ private theorem splitScratchToLimb_exec {r d base S w₁ w₂ v : ℕ} (hw₂ : 
         (Fin.ext (by dsimp [fS, scratchEmbed, scratchSlice, multiScratch]; omega))).trans
         (hfS.extend_apply z.regs x.regs ⟨5 + m, by omega⟩)
   have hv_eq : value (radix w₂) u (List.ofFn (scratchSlice r d 5 d (by omega))) = v := by
-    rw [value_of_map_eq hmap, hzval]
+    simp only [value] at hzval ⊢
+    rw [hmap, hzval]
     simpa [fS, scratchEmbed, splitWordIn, hx4] using Nat.mod_eq_of_lt (lt_of_lt_of_le hv₁ hcap)
   obtain ⟨y, hy, hry, hym⟩ := copyFromScratch_exec (w₁ := w₁) (L := 0) (by omega : 5 + d ≤ _)
     hrel_u dst hv₁ (bounded_of_map_eq hmap hzb) hv_eq
@@ -330,7 +285,7 @@ theorem packSelectedRegs_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       simpa [u₁, hul i] using ExecWithin.copy (B := .exact) (w := w₂) (x := u)
         (d := slot4) (s := lane r d i)
     have hru₁ : MultiRel r d base S w₁ w₂ (updateFromLanes r d rest x.regs src)
-        (u₁.comap (Fin.castAdd r)) := multiRel_frame_low hru ((hc.bounded hub).comap _)
+        (u₁.comap (Fin.castAdd r)) := multiRel_frame_ge hru ((hc.bounded hub).comap _)
       (fun j hj => Function.update_of_ne (by fin_index [slot4, multiScratch]) _ _) rfl
     obtain ⟨v, hv, hrv, hvm⟩ := splitScratchToLimb_exec hw₂ hcap hru₁ i (by simp [u₁, slot4])
       (hfit i List.mem_cons_self)
@@ -398,7 +353,8 @@ private theorem unpackOneLane_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w
   have hu₂_5 : u₂.regs (Fin.castAdd r (multiScratch r d ⟨5, by wram_omega⟩)) =
       min (src.regs i) (2 ^ w₂ - 1) := by
     have h := hfA.extend_apply z.regs u₁.regs (assembleOut d)
-    rwa [hzout, value_of_map_eq hma, hru.reg_eq i] at h
+    exact (h.trans hzout).trans (congrArg (min · (2 ^ w₂ - 1))
+      ((congrArg (Nat.ofDigits (radix w₂)) hma).trans (hru.reg_eq i)))
   let y := u₂.set (lane r d i) (min (src.regs i) (2 ^ w₂ - 1))
   have hcp : ExecWithin (B := .exact) w₂
       (.op (.copy (lane r d i) (Fin.castAdd r (multiScratch r d ⟨5, by wram_omega⟩)))) u₂ y 1 := by
@@ -416,7 +372,7 @@ private theorem unpackOneLane_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w
       Data.extend_regs_of_eq hinj _ _ j _ rfl, hvfr j (.inl (by omega))]
     rfl
   refine ⟨y, hall, hall.bounded hub, hzm.trans hvm,
-    multiRel_frame_low hru ((hall.bounded hub).comap _) hlow (hzm.trans hvm), by simp [y],
+    multiRel_frame_ge hru ((hall.bounded hub).comap _) hlow (hzm.trans hvm), by simp [y],
     fun j hne => ?_⟩
   simp only [y, Data.set_regs,
     Function.update_of_ne (by fin_index [lane] : lane r d j ≠ lane r d i)]
@@ -580,16 +536,6 @@ theorem fixedRep_supported {State : Type u} {r d base S w₁ w₂ : ℕ} (hw₂ 
     hd ▸ hm.packed.congr hw₂ fun a hlo hhi =>
       (hmem a (by simp only [Block.mem_footprint, Block.Owns]; omega)).symm⟩, hd ▸ hr.2.2⟩
 
-theorem fixedPotential_supported {State : Type u} {r d base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂)
-    {input : Fin r → Bool} (scale : ℕ) {potential : Data r → ℕ}
-    {z z' : Data (multiRegs r d + r)}
-    (hreg : ∀ q, laneInput r d input q = false → z'.regs q = z.regs q)
-    (hmem : ∀ a ∈ (Block.mk base (packedWords S w₁ w₂)).footprint, z'.mem a = z.mem a)
-    (_ : State) :
-    scale * potential (fixedDecode r d base S w₁ w₂ z') =
-      scale * potential (fixedDecode r d base S w₁ w₂ z) := by
-  rw [fixedDecode_congr hw₂ hreg hmem]
-
 /-- Persistent base-address register for fixed-memory adjusted subroutines. -/
 abbrev subBaseReg (r d : ℕ) : Fin (multiRegs r d + r) := Fin.castAdd r (multiBaseReg r d)
 
@@ -609,8 +555,7 @@ abbrev subZeroReg (r d : ℕ) : Fin (multiRegs r d + r) :=
 abbrev subOneReg (r d : ℕ) : Fin (multiRegs r d + r) :=
   Fin.castAdd r (multiScratch r d ⟨3, by wram_omega⟩)
 
-/-- Scratch temporary register used by `fixedAllocSpan` and `setFrontierFromBase`. -/
-abbrev subSpanTmp (r d : ℕ) : Fin (multiRegs r d + r) :=
+private abbrev subSpanTmp (r d : ℕ) : Fin (multiRegs r d + r) :=
   Fin.castAdd r (multiScratch r d ⟨4, by wram_omega⟩)
 
 theorem subClear_nodup (r d : ℕ) :
@@ -666,38 +611,7 @@ abbrev detSetupOverhead (r C k_init w₁ w₂ srcBase space : ℕ) : ℕ :=
   initPrefixSteps r (3 * C) k_init w₁ srcBase space + detBodyOverhead r C w₁ w₂ +
     setFrontierSteps (packedWords (space + srcBase) w₁ w₂)
 
-/-- Clear registers `0, …, k - 1` inside `Fin n` to `0`. -/
-def clearPrefixCode (n : ℕ) : (k : ℕ) → k ≤ n → Code .exact n
-  | 0, _ => .skip
-  | k + 1, hk => .seq (clearPrefixCode n k (by omega)) (.op (.const ⟨k, hk⟩ 0))
-
-/-- `clearPrefixCode` performs only register instructions. -/
-theorem clearPrefixCode_isRegOnlyCode (n k : ℕ) (hk : k ≤ n) :
-    IsRegOnlyCode (clearPrefixCode n k hk) := by
-  induction k with
-  | zero => trivial
-  | succ k ih => exact ⟨ih _, trivial⟩
-
-/-- `clearPrefixCode n k hk` zeroes every register `< k` in `k` steps, preserving memory and all
-registers `≥ k`. -/
-theorem clearPrefixCode_exec {n w₂ : ℕ} (k : ℕ) (hk : k ≤ n) (x : Data n) :
-    ∃ y, ExecWithin w₂ (clearPrefixCode n k hk) x y k ∧ y.mem = x.mem ∧
-      (∀ i : Fin n, i.val < k → y.regs i = 0) ∧
-      (∀ i : Fin n, k ≤ i.val → y.regs i = x.regs i) := by
-  induction k with
-  | zero => exact ⟨x, Cslib.Program.ExecWithin.skip, rfl, fun _ h => by omega, fun _ _ => rfl⟩
-  | succ k ih =>
-    obtain ⟨u, hu, hum, huz, hup⟩ := ih (by omega)
-    refine ⟨u.set ⟨k, hk⟩ 0, hu.seq (ExecWithin.const (fits_zero w₂)), hum, fun i hi => ?_,
-      fun i hi => ?_⟩
-    · rcases eq_or_lt_of_le (Nat.le_of_lt_succ hi) with h | h
-      · have hieq : i = ⟨k, hk⟩ := Fin.ext h
-        simp [hieq]
-      · exact (Function.update_of_ne (by fin_index) _ _).trans (huz i h)
-    · exact (Function.update_of_ne (by fin_index) _ _).trans (hup i (by omega))
-
-/-- Write a word-fitting constant `v` into the `d` little-endian limbs of logical register `dst`. -/
-def loadConstToLimb (r d : ℕ) (dst : Fin r) (v : ℕ) : Code .exact (multiRegs r d + r) :=
+private def loadConstToLimb (r d : ℕ) (dst : Fin r) (v : ℕ) : Code .exact (multiRegs r d + r) :=
   .seq (loadWordConstCode (subSpanTmp r d) (subFrontierReg r d) v)
     ((splitScratchToLimb r d dst).rename (Fin.castAdd r))
 
@@ -715,7 +629,7 @@ private theorem loadConstToLimb_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤
       MultiRel r d base S w₁ w₂ (src.set dst v) (y.comap (Fin.castAdd r)) := by
   obtain ⟨u, hu, hu4, hum, hufr⟩ := loadWordConstCode_exec (dst := subSpanTmp r d)
     (tmp := subFrontierReg r d) (by fin_index [subSpanTmp, subFrontierReg, multiScratch]) v hv₂ x
-  have hru : MultiRel r d base S w₁ w₂ src (u.comap (Fin.castAdd r)) := multiRel_frame_low hrel
+  have hru : MultiRel r d base S w₁ w₂ src (u.comap (Fin.castAdd r)) := multiRel_frame_ge hrel
     ((hu.bounded hxb).comap _) (fun j hj => hufr _
       (by fin_index [subSpanTmp, multiScratch]) (by fin_index [subFrontierReg, multiScratch])) hum
   obtain ⟨z, hz, hrz, hzm⟩ := splitScratchToLimb_exec hw₂ hcap hru dst hu4 hv₁
@@ -738,8 +652,7 @@ private theorem addConstFrom_exec {n w₂ base c : ℕ} {dst src tmp scratch : F
       y.mem = x.mem ∧ y.regs dst = base + c ∧
       ∀ q, q ∉ [dst, tmp, scratch] → y.regs q = x.regs q := by
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
-  obtain ⟨u, hu, hutmp, hum, hufr⟩ := loadWordConstCode_exec hnd.2.2.1 c
-    (hfit.of_le (Nat.le_add_left _ _)) x
+  obtain ⟨u, hu, hutmp, hum, hufr⟩ := loadWordConstCode_exec (w := w₂) hnd.2.2.1 c (by fits) x
   have husrc : u.regs src = base := (hufr src hnd.2.1.1 hnd.2.1.2).trans hsrc
   let y := u.set dst (base + c)
   have hev := eval_addOp exactAdditiveSimExact dst src tmp u (by rw [husrc, hutmp]; exact hfit)
@@ -859,7 +772,7 @@ theorem setFrontierFromBase_exec {r d base S w₁ w₂ packedSpace : ℕ}
       fin_index [subBaseReg, subFrontierReg, subSpanTmp, subCurReg, multiBaseReg, multiScratch]
   obtain ⟨y, hy, hm, hfr, hrest⟩ := addConstFrom_exec hnd hfit hrel.base_eq
   refine ⟨y, hy, hy.bounded hxb, hm, hfr,
-    multiRel_frame_low hrel ((hy.bounded hxb).comap _) (fun j hj => hrest _ ?_) hm⟩
+    multiRel_frame_ge hrel ((hy.bounded hxb).comap _) (fun j hj => hrest _ ?_) hm⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
   refine ⟨?_, ?_, ?_⟩ <;> fin_index [subFrontierReg, subSpanTmp, subCurReg, multiScratch]
 
@@ -867,7 +780,7 @@ theorem setFrontierFromBase_exec {r d base S w₁ w₂ packedSpace : ℕ}
 `srcBase` and `srcBase + space` into `baseReg` and `frontierReg`, and packing `initParams`. -/
 def fixedInitPrefix (r d k_init w₁ srcBase space : ℕ) (baseReg frontierReg : Fin r)
     (initParams : Fin k_init → Fin r) : Code .exact (multiRegs r d + r) :=
-  .seq (clearPrefixCode (multiRegs r d + r) (r * d) (by wram_omega)) <|
+  .seq (clearCode (List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega)))) <|
   .seq (loadWordConstCode (Fin.castAdd r (multiWidthReg r d)) (subCurReg r d) w₁) <|
   .seq (loadConstToLimb r d baseReg srcBase) <|
   .seq (loadConstToLimb r d frontierReg (srcBase + space)) <|
@@ -877,7 +790,7 @@ def fixedInitPrefix (r d k_init w₁ srcBase space : ℕ) (baseReg frontierReg :
 theorem fixedInitPrefix_isRegOnlyCode (r d k_init w₁ srcBase space : ℕ)
     (baseReg frontierReg : Fin r) (initParams : Fin k_init → Fin r) :
     IsRegOnlyCode (fixedInitPrefix r d k_init w₁ srcBase space baseReg frontierReg initParams) :=
-  ⟨clearPrefixCode_isRegOnlyCode _ _ _, loadWordConstCode_isRegOnlyCode _ _ w₁,
+  ⟨isRegOnly_clearCode _, loadWordConstCode_isRegOnlyCode _ _ w₁,
     loadConstToLimb_isRegOnlyCode r d baseReg srcBase,
     loadConstToLimb_isRegOnlyCode r d frontierReg (srcBase + space),
     packSelectedRegs_isRegOnlyCode r d _⟩
@@ -902,9 +815,17 @@ theorem fixedInitPrefix_exec {B : Basis} {r d k_init base srcBase space w₁ w�
       xVirt.regs P.frontierReg = srcBase + space ∧ (∀ j, xVirt.regs (P.initParams j) = params j) ∧
       xVirt.mem = fun _ => 0 := by
   have hS_fit_w₂ := fits_src_of_packed (by omega) hS_fit_w₁ hfit_end
-  have hsb₁ : Fits w₁ srcBase := hS_fit_w₁.of_le (by omega)
-  have hsb₂ : Fits w₂ srcBase := hS_fit_w₂.of_le (by omega)
-  obtain ⟨u₁, h1, hm₁, hz₁, hp₁⟩ := clearPrefixCode_exec (w₂ := w₂) (r * d) (by wram_omega) x₂
+  have hsb₁ : Fits w₁ srcBase := by fits
+  have hsb₂ : Fits w₂ srcBase := by fits
+  let clearDs : List (Fin (multiRegs r d + r)) :=
+    List.ofFn (Fin.castLE (show r * d ≤ multiRegs r d + r by wram_omega))
+  obtain ⟨u₁, h1, hz₁, hm₁, hp₁⟩ := exec_clearCode (w := w₂) clearDs x₂
+  have hz₁_lt : ∀ i : Fin (multiRegs r d + r), i.val < r * d → u₁.regs i = 0 := fun i hi =>
+    hz₁ i (List.mem_ofFn.mpr ⟨⟨i.val, hi⟩, Fin.ext rfl⟩)
+  have hp₁_ge : ∀ i : Fin (multiRegs r d + r), r * d ≤ i.val → u₁.regs i = x₂.regs i := fun i hi =>
+    hp₁ i fun hm => by
+      obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hm
+      exact absurd k.isLt (Nat.not_lt.mpr hi)
   obtain ⟨u₂, h2, hw₂_eq, hm₂, hfr₂⟩ := loadWordConstCode_exec
     (dst := Fin.castAdd r (multiWidthReg r d)) (tmp := subCurReg r d)
     (by fin_index [multiWidthReg, subCurReg, multiScratch]) w₁ hw₁_fit u₁
@@ -915,11 +836,11 @@ theorem fixedInitPrefix_exec {B : Basis} {r d k_init base srcBase space w₁ w�
       obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
       have hlt := multiLimb_lt r d i k
       exact (hfr₂ _ (by fin_index [multiWidthReg]) (by fin_index [subCurReg, multiScratch])).trans
-        (hz₁ _ (by simpa using hlt))
+        (hz₁_lt _ (by simpa using hlt))
     refine ⟨(h2.bounded (h1.bounded hx₂)).comap _, fun _ => fits_zero w₁,
       (hfr₂ _ (by fin_index [subBaseReg, multiBaseReg, multiWidthReg])
         (by fin_index [subBaseReg, multiBaseReg, subCurReg, multiScratch])).trans
-        ((hp₁ _ (by simp [multiBaseReg])).trans hb₂),
+        ((hp₁_ge _ (by simp [multiBaseReg])).trans hb₂),
       hw₂_eq, fun i j hj => by simpa [hlimb_z i j hj] using Nat.zero_lt_of_lt (one_lt_radix hw₂),
       fun i => value_eq_zero_of_forall fun j hj => hlimb_z i j hj,
       packedMem_zero (by omega) fun a hlo hhi =>
@@ -933,7 +854,7 @@ theorem fixedInitPrefix_exec {B : Basis} {r d k_init base srcBase space w₁ w�
     (hl₄ _).trans ((hl₃ _).trans ((hfr₂ _
       (by fin_index [lane, multiWidthReg, multiRegs, multiScratchCount])
       (by fin_index [lane, subCurReg, multiScratch, multiRegs, multiScratchCount])).trans
-      ((hp₁ _ (by dsimp [lane]; wram_omega)).trans (hpar₂ j))))
+      ((hp₁_ge _ (by dsimp [lane]; wram_omega)).trans (hpar₂ j))))
   obtain ⟨u, h5, hbu, hmu, _, hru⟩ := packSelectedRegs_exec hw₂ hcap (List.ofFn P.initParams) hb₄
     hr₄ fun i hi => by
       obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hi
@@ -942,7 +863,7 @@ theorem fixedInitPrefix_exec {B : Basis} {r d k_init base srcBase space w₁ w�
   have hsteps : ExecWithin w₂ (fixedInitPrefix r d k_init w₁ srcBase space P.baseReg P.frontierReg
       P.initParams) x₂ u (initPrefixSteps r d k_init w₁ srcBase space) :=
     (h1.seq (h2.seq (h3.seq (h4.seq h5)))).mono (by
-      simp only [initPrefixSteps, List.length_ofFn]
+      simp only [clearDs, initPrefixSteps, List.length_ofFn]
       omega)
   refine ⟨u, _, hsteps, hbu, hmu.trans (hm₄.trans (hm₃.trans (hm₂.trans hm₁))), hru,
     ⟨fun i => ?_, fun _ => fits_zero w₁⟩, ?_, ?_, fun j => ?_, rfl⟩
@@ -1000,6 +921,70 @@ theorem fixedInitPrefix_exec {B : Basis} {r d k_init base srcBase space w₁ w�
   out_ne_base p hp := by
     obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
     exact L.out_ne_base q hq
+
+/-- Every active source input covered by `inPairs` lies in `inPairs.map Prod.snd`. -/
+theorem laneInput_cov_map {r_ds r_phys : ℕ} {input : Fin r_ds → Bool}
+    {inPairs : List (Fin r_phys × Fin r_ds)}
+    (hin_cov : ∀ i, input i = true → ∃ p ∈ inPairs, p.2 = i) :
+    ∀ i, input i = true → i ∈ inPairs.map Prod.snd := fun i hi =>
+  let ⟨_, hp, hpe⟩ := hin_cov i hi; hpe ▸ List.mem_map_of_mem hp
+
+/-- Every source register appearing in `inPairs.map Prod.snd` is flagged as an input. -/
+theorem laneInput_only_map {r_ds r_phys : ℕ} {input : Fin r_ds → Bool}
+    {inPairs : List (Fin r_phys × Fin r_ds)} (hin_only : ∀ p ∈ inPairs, input p.2 = true) :
+    ∀ i ∈ inPairs.map Prod.snd, input i = true := fun _ hi =>
+  let ⟨p, hp, hpe⟩ := List.mem_map.mp hi; hpe ▸ hin_only p hp
+
+/-- Recover `laneArgMatch` once every lane listed in `inRegs` carries `laneEncode`. -/
+theorem laneArgMatch_of_inRegs {O : Type*} {r_ds d w₁ : ℕ} {input : Fin r_ds → Bool}
+    {encode : O → Fin r_ds → ℕ} {argMatch : O → (Fin r_ds → ℕ) → Prop}
+    (henc : ∀ o (regs : Fin r_ds → ℕ), argMatch o (fun i => if input i then encode o i else regs i))
+    {inRegs : List (Fin r_ds)} (hin_cov : ∀ i, input i = true → i ∈ inRegs)
+    (o : O) (rv : Fin (multiRegs r_ds d + r_ds) → ℕ)
+    (hrv : ∀ i ∈ inRegs, rv (lane r_ds d i) = laneEncode r_ds d encode o (lane r_ds d i)) :
+    laneArgMatch r_ds d w₁ input encode argMatch o rv := by
+  have hi_eq : ∀ i, input i = true → rv (lane r_ds d i) = encode o i := fun i hi =>
+    (hrv i (hin_cov i hi)).trans (laneEncode_lane r_ds d encode o i)
+  refine ⟨fun r' hr' => ?_, fun i hi => Or.inr (hi_eq i hi)⟩
+  exact (show r' = fun i => if input i then encode o i else r' i from
+    funext fun i => by cases hi : input i <;> simp [hi, hr', hi_eq]) ▸ henc o r'
+
+/-- Recover `laneArgMatch` when the lifted input pairs of a `SubroutineLayout` carry `laneEncode`.
+-/
+theorem laneArgMatch_of_inPairs {O : Type*} {r_ds d r_phys w₁ : ℕ} {input : Fin r_ds → Bool}
+    {encode : O → Fin r_ds → ℕ} {argMatch : O → (Fin r_ds → ℕ) → Prop}
+    (henc : ∀ o (regs : Fin r_ds → ℕ), argMatch o (fun i => if input i then encode o i else regs i))
+    {inPairs : List (Fin r_phys × Fin r_ds)}
+    (hin_cov : ∀ i, input i = true → ∃ p ∈ inPairs, p.2 = i)
+    (o : O) (rv : Fin (multiRegs r_ds d + r_ds) → ℕ)
+    (hrv : ∀ p ∈ inPairs.map (fun p => (p.1, lane r_ds d p.2)),
+      rv p.2 = laneEncode r_ds d encode o p.2) :
+    laneArgMatch r_ds d w₁ input encode argMatch o rv :=
+  laneArgMatch_of_inRegs henc (laneInput_cov_map hin_cov) o rv fun _ hi =>
+    let ⟨p, hp, hpe⟩ := List.mem_map.mp hi
+    hpe ▸ hrv (p.1, lane r_ds d p.2) (List.mem_map_of_mem hp)
+
+/-- Lifted input pairs of a `SubroutineLayout` target only `laneInput`-enabled registers. -/
+theorem laneInput_lift_only {r_ds d r_phys : ℕ} {input : Fin r_ds → Bool}
+    {inPairs : List (Fin r_phys × Fin r_ds)} (hin_only : ∀ p ∈ inPairs, input p.2 = true) :
+    ∀ p ∈ inPairs.map (fun p => (p.1, lane r_ds d p.2)), laneInput r_ds d input p.2 = true := by
+  intro _ hp
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+  simpa only [laneInput_lane] using hin_only q hq
+
+/-- `laneDecode` indexed by `outPairs.map Prod.fst` depends only on the lifted output lanes. -/
+theorem laneDecode_congr_outPairs {O : Type*} {Result : O → Type*} {r_ds d r_phys : ℕ}
+    {outPairs : List (Fin r_ds × Fin r_phys)}
+    (decode : (o : O) → (Fin r_ds → ℕ) → Option (Result o)) (o : O)
+    {r₁ r₂ : Fin (multiRegs r_ds d + r_ds) → ℕ}
+    (h : ∀ p ∈ outPairs.map (fun p => (lane r_ds d p.1, p.2)), r₁ p.1 = r₂ p.1) :
+    laneDecode r_ds d (outPairs.map Prod.fst) decode o r₁ =
+      laneDecode r_ds d (outPairs.map Prod.fst) decode o r₂ := by
+  refine congrArg (decode o) (funext fun i => ?_)
+  split_ifs with hi
+  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hi
+    exact h (lane r_ds d p.1, p.2) (List.mem_map_of_mem hp)
+  · rfl
 
 /-! ## §2. Deterministic body wrapper, `DynamicProgram`, and `DynamicCertificate` -/
 
@@ -1074,6 +1059,32 @@ zeroing any unused bits in that span and preserving `bgMem` outside it. -/
   | 0 => fun a => if base ≤ a ∧ a < base + packedWords S w₁ w₂ then 0 else bgMem a
   | k + 1 => writeWord base w₁ w₂ (packMemPrefix base S w₁ w₂ srcMem bgMem k) k (srcMem k)
 
+/-- Packing the first `k ≤ S` `w₁`-bit words of `srcMem` yields a valid `PackedMem` image zeroed
+on `[k, S)`, keeps all `w₂`-bit memory words bounded, and preserves `bgMem` outside
+`[base, base + packedWords S w₁ w₂)`. -/
+theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem bgMem : ℕ → ℕ}
+    (hsrc : ∀ i < S, Fits w₁ (srcMem i)) (hbg : ∀ a, Fits w₂ (bgMem a)) :
+    ∀ k ≤ S,
+      PackedMem base S w₁ w₂ (fun i => if i < k then srcMem i else 0)
+          (packMemPrefix base S w₁ w₂ srcMem bgMem k) ∧
+        (∀ a, Fits w₂ (packMemPrefix base S w₁ w₂ srcMem bgMem k a)) ∧
+        (∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a →
+          packMemPrefix base S w₁ w₂ srcMem bgMem k a = bgMem a)
+  | 0, _ =>
+    ⟨packedMem_zero hw₂ fun a h1 h2 => by simp [packMemPrefix, h1, h2],
+      fun a => by dsimp only [packMemPrefix]; split_ifs; exacts [fits_zero w₂, hbg a],
+      fun a ha => by dsimp only [packMemPrefix]; rw [ite_eq_right_iff]; intro h; omega⟩
+  | k + 1, hk => by
+    obtain ⟨hp, hb, hout⟩ := packMemPrefix_spec (base := base) hw₂ hsrc hbg k (by omega)
+    have hupd : Function.update (fun i => if i < k then srcMem i else 0) k (srcMem k) =
+        fun i => if i < k + 1 then srcMem i else 0 := funext fun i => by
+      by_cases hik : i = k
+      · subst hik; simp
+      · rw [Function.update_of_ne hik]; split_ifs <;> first | rfl | omega
+    exact ⟨hupd ▸ hp.write hw₂ hk (hsrc k hk),
+      fun a => writeWord_lt_two_pow hw₂ k (srcMem k) (hb a),
+      fun a ha => (writeWord_outside hw₂ _ hk _ ha).trans (hout a ha)⟩
+
 /-- Build a canonical initial `Data (multiRegs r d + r)` representing `x₀ : Data r` on active
 prefix `[0, S)` at target base `base` and logical width `w₁`, preserving `bgMem` outside
 `[base, base + packedWords S w₁ w₂)`. -/
@@ -1097,43 +1108,7 @@ theorem initBidirData_multiRel {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     let z₀ := initBidirData r d base S w₁ w₂ x₀ bgMem
     z₀.Bounded w₂ ∧ MultiRel r d base S w₁ w₂ x₀ (z₀.comap (Fin.castAdd r)) ∧
       ∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → z₀.mem a = bgMem a := by
-  have hmem : ∀ k ≤ S,
-      PackedMem base S w₁ w₂ (fun i => if i < k then x₀.mem i else 0)
-        (packMemPrefix base S w₁ w₂ x₀.mem bgMem k) ∧
-      (∀ a, Fits w₂ (packMemPrefix base S w₁ w₂ x₀.mem bgMem k a)) ∧
-      (∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a →
-        packMemPrefix base S w₁ w₂ x₀.mem bgMem k a = bgMem a) := by
-    intro k hk
-    induction k with
-    | zero =>
-      refine ⟨packedMem_zero (by omega) (fun a h1 h2 => by simp [packMemPrefix, h1, h2]),
-        fun a => by
-          dsimp [packMemPrefix]
-          split_ifs
-          · exact fits_zero w₂
-          · exact hbg a,
-        fun a ha => by
-          dsimp [packMemPrefix]
-          rw [ite_eq_right_iff]
-          intro h
-          omega⟩
-    | succ k ih =>
-      obtain ⟨hp, hb, hout⟩ := ih (by omega)
-      have hupd : Function.update (fun i => if i < k then x₀.mem i else 0) k (x₀.mem k) =
-          fun i => if i < k + 1 then x₀.mem i else 0 := funext fun i => by
-        by_cases hik : i = k
-        · subst hik
-          simp
-        · rw [Function.update_of_ne hik]
-          split_ifs
-          · rfl
-          · omega
-          · omega
-          · rfl
-      exact ⟨hupd ▸ hp.write (by omega) hk (hx₀.2 k),
-        fun a => writeWord_lt_two_pow (by omega) k (x₀.mem k) (hb a),
-        fun a ha => (writeWord_outside (by omega) _ hk _ ha).trans (hout a ha)⟩
-  obtain ⟨hp, hmb, hout⟩ := hmem S le_rfl
+  obtain ⟨hp, hmb, hout⟩ := packMemPrefix_spec (by omega) (fun i _ => hx₀.2 i) hbg S le_rfl
   have hrad : 0 < radix w₂ := Nat.zero_lt_of_lt (one_lt_radix hw₂)
   have hrb : ∀ q, Fits w₂ ((initBidirData r d base S w₁ w₂ x₀ bgMem).regs q) := fun q => by
     dsimp only [initBidirData]
@@ -1145,22 +1120,16 @@ theorem initBidirData_multiRel {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
   have hdig : ∀ (i : Fin r) (k : Fin d),
       (initBidirData r d base S w₁ w₂ x₀ bgMem).regs (Fin.castAdd r (multiLimb r d i k)) =
         (x₀.regs i / radix w₂ ^ k.val) % radix w₂ := fun i k => by
-    have hd : 0 < d := Nat.zero_lt_of_lt k.isLt
-    have hlt := multiLimb_lt r d i k
-    have hdiv : (i.val * d + k.val) / d = i.val := by
-      rw [Nat.add_comm, Nat.mul_comm, Nat.add_mul_div_left _ _ hd, Nat.div_eq_of_lt k.isLt,
-        Nat.zero_add]
-    have hmod : (i.val * d + k.val) % d = k.val := by
-      rw [Nat.add_comm, Nat.mul_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt k.isLt]
-    simp [initBidirData, multiLimb, hlt, hdiv, hmod]
+    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
+    simp [initBidirData, multiLimb, multiLimb_lt r d i k, hdiv, hmod]
   refine ⟨⟨hrb, hmb⟩, ⟨⟨fun _ => hrb _, hmb⟩, hx₀.1, by simp [initBidirData, multiBaseReg],
     by simp [initBidirData, multiWidthReg], fun i j hj => by
       obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
       simpa only [Data.comap_regs, hdig i k] using Nat.mod_lt _ hrad,
     fun i => by
+      obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn (lt_of_lt_of_le (hx₀.1 i) hcap)
       simp only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs, hdig]
-      exact (ofDigits_div_mod hrad d (x₀.regs i)).trans
-        (Nat.mod_eq_of_lt (lt_of_lt_of_le (hx₀.1 i) hcap)),
+      simpa only [funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k] using hval,
     ⟨fun i hi => by
       simpa only [initBidirData, Data.comap_mem, hi, ↓reduceIte] using hp.read_eq i hi,
       hp.mem_lt, hp.trailing⟩⟩, hout⟩
@@ -1199,18 +1168,23 @@ private theorem resultType_decode_congr {f : ResultType} {b₁ b₂ : ℕ → �
       h t (by omega) (by simp only [ResultType.words]; omega)
     simp only [ResultType.decode, ha, hb]
 
-private theorem dynamicStep_exec {D : StateTransitionSpec.{u, 0, 0}} {r C base S w₁ w₂ : ℕ}
-    {P : DynamicProgram D r} (cert : DynamicCertificate P w₁)
-    (inRegs outRegs : List (Fin r)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
-    (hin_only : ∀ i ∈ inRegs, P.input i = true)
-    (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i))
-    (hout_cov : ∀ o t, t < (P.resultType o).words → P.resultBank t ∈ outRegs)
-    (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i))
-    (haccess : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ExecBoundedExact w₁ S P.code (P.prepare o x) y n)
+section DynamicCert
+
+variable {D : StateTransitionSpec.{u, 0, 0}} {r C base S w₁ w₂ : ℕ} {P : DynamicProgram D r}
+  (cert : DynamicCertificate P w₁) (inRegs outRegs : List (Fin r))
+  (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
+  (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
+  (hin_only : ∀ i ∈ inRegs, P.input i = true)
+  (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i))
+  (hout_cov : ∀ o t, t < (P.resultType o).words → P.resultBank t ∈ outRegs)
+  (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
+    Exec w₁ P.code (P.prepare o x) y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i))
+  (haccess : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
+    Exec w₁ P.code (P.prepare o x) y n → ExecBoundedExact w₁ S P.code (P.prepare o x) y n)
+
+include cert inRegs outRegs hw₂ hC hfit hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂ haccess
+
+private theorem dynamicStep_exec
     {s : D.State} {z : Data (bidirRegs r C)} {x y : Data r} {n : ℕ} (o : D.Op)
     (hzb : z.Bounded w₂) (hx : cert.rep s x)
     (hrel : MultiRel r (3 * C) base S w₁ w₂ x (z.comap (Fin.castAdd r))) (hv : D.valid s o)
@@ -1226,7 +1200,7 @@ private theorem dynamicStep_exec {D : StateTransitionSpec.{u, 0, 0}} {r C base S
   have hpb : (P'.prepare o z).Bounded w₂ := P'.prepare_bounded hzb fun _ hq =>
     laneEncode_fit (hin_fit_w₂ o hv) hq
   have hprel : MultiRel r (3 * C) base S w₁ w₂ x ((P'.prepare o z).comap (Fin.castAdd r)) :=
-    multiRel_frame_low hrel (hpb.comap _)
+    multiRel_frame_ge hrel (hpb.comap _)
       (fun j _ => P'.prepare_regs_of_not_input (laneInput_castAdd r (3 * C) P.input j) o z) rfl
   have hprep_eq : updateFromLanes r (3 * C) inRegs (P'.prepare o z).regs x = P.prepare o x := by
     rw [updateFromLanes_eq_prepare hin_cov hin_only]
@@ -1252,20 +1226,11 @@ private theorem dynamicStep_exec {D : StateTransitionSpec.{u, 0, 0}} {r C base S
   exact (congrArg (Option.map _) hcongr).trans hdec
 
 /-- Lift a standalone `DynamicCertificate P w₁` bidirectionally to width `w₂` (`2 ≤ w₂`,
-`w₁ ≤ C * w₂`) over `bidirRegs r C` registers, packing `[0, S)` into
-`[base, base + packedWords S w₁ w₂)`. -/
-@[expose] def adjustDynamicCertificate {D : StateTransitionSpec.{u, 0, 0}} {r C base S w₁ w₂ : ℕ}
-    {P : DynamicProgram D r} (cert : DynamicCertificate P w₁)
-    (inRegs outRegs : List (Fin r)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
-    (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
-    (hin_only : ∀ i ∈ inRegs, P.input i = true)
-    (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i))
-    (hout_cov : ∀ o t, t < (P.resultType o).words → P.resultBank t ∈ outRegs)
-    (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i))
-    (haccess : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ExecBoundedExact w₁ S P.code (P.prepare o x) y n) :
+`w₁ ≤ C * w₂`; `Fits w₂ w₁` is required to construct an initial `bidirDynamicRep` via
+`initBidirData_rep`) over `bidirRegs r C` registers, packing `[0, S)` into
+`[base, base + packedWords S w₁ w₂)` given the caller-supplied `ExecBoundedExact w₁ S` access
+bound `haccess` and `Fits w₂` bounds on single-word lane inputs and outputs. -/
+@[expose] def adjustDynamicCertificate :
     DynamicCertificate
       (dynamicProgramToStandard (adjustDynamicProgram false C P inRegs outRegs)) w₂ where
   rep := bidirDynamicRep C base S w₁ w₂ cert.rep
@@ -1278,19 +1243,13 @@ private theorem dynamicStep_exec {D : StateTransitionSpec.{u, 0, 0}} {r C base S
       hfit hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂ haccess o hzb hx hrel hv hex hdec
     exact ⟨z', s', a, n', hrun.toExec, hstep, hdec', hz'b, y, hrep', hz'rel⟩
 
+section Bounds
+
+variable {cert} {inRegs outRegs} {hw₂} {hC} {hfit} {hin_cov} {hin_only} {hin_fit_w₂} {hout_cov}
+  {hout_fit_w₂} {haccess}
+
 /-- Transport a native `DataStructure.Amortized` bound through `adjustDynamicCertificate`. -/
-theorem adjustDynamicCertificate_amortized {D : StateTransitionSpec.{u, 0, 0}}
-    {r C base S w₁ w₂ : ℕ} {P : DynamicProgram D r} {cert : DynamicCertificate P w₁}
-    {inRegs outRegs : List (Fin r)} {hw₂ : 2 ≤ w₂} {hC : w₁ ≤ C * w₂}
-    {hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂}
-    {hin_cov : ∀ i, P.input i = true → i ∈ inRegs}
-    {hin_only : ∀ i ∈ inRegs, P.input i = true}
-    {hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i)}
-    {hout_cov : ∀ o t, t < (P.resultType o).words → P.resultBank t ∈ outRegs}
-    {hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i)}
-    {haccess : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ExecBoundedExact w₁ S P.code (P.prepare o x) y n}
+theorem adjustDynamicCertificate_amortized
     {potential : D.State → Data r → ℕ} {charge : D.State → D.Op → ℕ}
     (hpot_sup : ∀ s x₁ x₂, x₁.regs = x₂.regs → (∀ a < S, x₁.mem a = x₂.mem a) →
       potential s x₁ = potential s x₂)
@@ -1327,18 +1286,7 @@ theorem adjustDynamicCertificate_amortized {D : StateTransitionSpec.{u, 0, 0}}
     nlinarith
 
 /-- Transport a worst-case native `DataStructure.Bound` through `adjustDynamicCertificate`. -/
-theorem adjustDynamicCertificate_bound {D : StateTransitionSpec.{u, 0, 0}}
-    {r C base S w₁ w₂ : ℕ} {P : DynamicProgram D r} {cert : DynamicCertificate P w₁}
-    {inRegs outRegs : List (Fin r)} {hw₂ : 2 ≤ w₂} {hC : w₁ ≤ C * w₂}
-    {hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂}
-    {hin_cov : ∀ i, P.input i = true → i ∈ inRegs}
-    {hin_only : ∀ i ∈ inRegs, P.input i = true}
-    {hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i)}
-    {hout_cov : ∀ o t, t < (P.resultType o).words → P.resultBank t ∈ outRegs}
-    {hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i)}
-    {haccess : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ExecBoundedExact w₁ S P.code (P.prepare o x) y n}
+theorem adjustDynamicCertificate_bound
     {charge : D.State → D.Op → ℕ}
     (Bnd : DataStructure.Bound cert.impl DynamicProgram.OperationTrace.instructions charge) :
     DataStructure.Bound
@@ -1357,21 +1305,14 @@ theorem adjustDynamicCertificate_bound {D : StateTransitionSpec.{u, 0, 0}}
   obtain ⟨_, _, _, hle⟩ := hA.step hr hv he
   simpa using hle
 
+end Bounds
+
 /-- Compose bidirectional word-size adjustment with `RegisterReduce.reduceDynamicCertificate`,
-yielding `physRegs inRegs.length outRegs.length = max 3 (1 + max k_in k_out)` physical registers
-with a single persistent register `physBase`. -/
-abbrev adjustAndReduceDynamicCertificate {D : StateTransitionSpec.{u, 0, 0}}
-    {r C base S w₁ w₂ : ℕ} {P : DynamicProgram D r} (cert : DynamicCertificate P w₁)
-    (subWidth : Bool) (inRegs outRegs : List (Fin r))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
-    (hin_only : ∀ i ∈ inRegs, P.input i = true)
-    (hin_fit_w₂ : ∀ {s} (o), D.valid s o → ∀ i, P.input i = true → Fits w₂ (P.encode o i))
-    (hout_cov : ∀ o t, t < (P.resultType o).words → P.resultBank t ∈ outRegs)
-    (hout_fit_w₂ : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ∀ i ∈ outRegs, Fits w₂ (y.regs i))
-    (haccess : ∀ {s x} (o) {y n}, cert.rep s x → D.valid s o →
-      Exec w₁ P.code (P.prepare o x) y n → ExecBoundedExact w₁ S P.code (P.prepare o x) y n)
+requiring the same `ExecBoundedExact w₁ S` access bound `haccess` and `Fits w₂` lane bounds
+(`2 ≤ w₂`, `w₁ ≤ C * w₂`, with `Fits w₂ w₁` needed to initialize `bidirDynamicRep`), yielding
+`physRegs inRegs.length outRegs.length = max 3 (1 + max k_in k_out)` physical registers with a
+single persistent register `physBase`. -/
+abbrev adjustAndReduceDynamicCertificate (subWidth : Bool)
     (hlay : FitsLayout (bidirRegs r C) (targetWidth subWidth w₂) base 1 (bidirRegs r C + 1)
       (base + packedWords S w₁ w₂)) :=
   reduceDynamicCertificate
@@ -1396,6 +1337,8 @@ abbrev adjustAndReduceDynamicCertificate {D : StateTransitionSpec.{u, 0, 0}}
         hin_only hin_fit_w₂ hout_cov hout_fit_w₂ haccess o hzb hx hrel hv hex hdec
       obtain ⟨rfl, rfl⟩ := hex'.unique hrun.toExec
       exact hrun)
+
+end DynamicCert
 
 /-! ## §3. Fixed-memory deterministic `SubroutineCode` and `StateTransitionImpl` -/
 
@@ -1428,8 +1371,7 @@ registers over `Basis.exact`, packing `[0, space + srcBase)` tightly into
   input := laneInput r_ds (3 * C) P.input
   output := lane r_ds (3 * C) P.output
 
-/-- Bounded-access simulation of `initSetup` for `adjustStateTransition`. -/
-theorem detSub_setup_execBounded {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
+private theorem detSub_setup_execBounded {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : StateTransitionImpl P D w₁ srcBase params s₀)
@@ -1488,8 +1430,7 @@ theorem detSub_setup_execBounded {isExact : Bool} {C r_ds k_init base srcBase w�
       (fun a ha => (congrFun hzm a).trans ((hmv a ha).trans (congrFun hum a)))
       (fun a ha => hex.mem_eq_of_ge ha)⟩
 
-/-- Bounded-access simulation of `code` for `adjustStateTransition`. -/
-theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
+private theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : StateTransitionImpl P D w₁ srcBase params s₀)
@@ -1541,15 +1482,15 @@ theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base srcBase w�
   refine ⟨z', s', a, n', hrun, hstep,
     (laneDecode_eq hout_cov hz'out (hout_fit_w₂ o hxIn_rep hv hxIn_arg hex)).trans hdec,
     ⟨hz'b, hdec_y ▸ hz'rel, hdec_y ▸ hrep'⟩, hmod', ?_⟩
-  have hF := Nat.mul_le_mul_left (detStepFactor C w₁ w₂ (maxConstBits P.code)) hpot
-  simp only [Nat.mul_add] at hF
   rw [hdec_y, ← hxIn_pot]
-  omega
+  nlinarith [one_le_detStepFactor C w₁ w₂ (maxConstBits P.code)]
 
 /-- Lift a fixed-memory deterministic `StateTransitionImpl` bidirectionally from `w₁` to `w₂`
-(`2 ≤ w₂`, `w₁ ≤ C * w₂`) over `Basis.exact`, with tight packed capacity
+(`2 ≤ w₂`, `w₁ ≤ C * w₂`, `Fits w₂ w₁`) over `Basis.exact`, with tight packed capacity
 `packedWords (cert.space + srcBase) w₁ w₂` (definitionally `packedWords cert.space w₁ w₂` when
-`srcBase = 0`). Use `.toStandard` to lift to `Basis.standard`. -/
+`srcBase = 0`), given caller-supplied `ExecBoundedExact w₁ (cert.space + srcBase)` access bounds
+`hsetup_acc` and `hstep_acc` and `Fits w₂` bounds on single-word lane inputs and outputs. Use
+`.toStandard` to lift to `Basis.standard`. -/
 @[expose] def adjustStateTransition {isExact : Bool} {C r_ds k_init base srcBase w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
@@ -1591,23 +1532,27 @@ theorem detSub_step_execBounded {isExact : Bool} {C r_ds k_init base srcBase w�
   arguments_fit o hv _ hq := laneEncode_fit (hin_fit_w₂ o hv) hq
   encode_matches := laneEncode_matches cert.encode_matches
   rep_supported := fixedRep_supported (by omega)
-  potential_supported {s _ _} hreg hmem _ := fixedPotential_supported (by omega) _ hreg hmem s
+  potential_supported hreg hmem _ :=
+    congrArg (fun d => detStepFactor C w₁ w₂ (maxConstBits P.code) * cert.potential d)
+      (fixedDecode_congr (by omega) hreg hmem)
   clear_nodup := subClear_nodup r_ds (3 * C)
   params_not_clear := subParams_not_clear P.initParams
   incCur_eval := subIncCur_eval
   span_exec _ hfr hpar := fixedAllocSpan_exec P.initParams hfit_end hfr hpar
-  setup_exec hx₂ hb₂ _ hpar₂ hz₂ :=
-    let ⟨zOut, he, hfr, hrep, hpot, hmod⟩ := detSub_setup_execBounded cert inRegs outRegs hw₂ hC
+  setup_exec hx₂ hb₂ _ hpar₂ hz₂ := by
+    obtain ⟨zOut, he, hfr, hrep, hpot, hmod⟩ := detSub_setup_execBounded cert inRegs outRegs hw₂ hC
       hw₁_fit hS_fit_w₁ hfit_end hparams_w₁ hcompat hsetup_acc hx₂ hb₂ hpar₂ hz₂
-    ⟨zOut, he.toExecWithin, hfr, hrep, hpot, hmod⟩
-  step_exec o hr hv harg :=
-    let ⟨z', s', a, n', he, hstep, hdec, hrep, hmod, hpot⟩ := detSub_step_execBounded cert inRegs
+    exact ⟨zOut, he.toExecWithin, hfr, hrep, hpot, hmod⟩
+  step_exec o hr hv harg := by
+    obtain ⟨z', s', a, n', he, hstep, hdec, hrep, hmod, hpot⟩ := detSub_step_execBounded cert inRegs
       outRegs hw₂ hC hfit_end.le hin_cov hin_only hout_cov hout_fit_w₂ hstep_acc o hr hv harg
-    ⟨z', s', a, n', he.toExec, hstep, hdec, hrep, hmod, hpot⟩
+    exact ⟨z', s', a, n', he.toExec, hstep, hdec, hrep, hmod, hpot⟩
 
 /-- Compose bidirectional word-size adjustment with `RegisterReduce.reduceStateTransitionBlock` on a
-source-indexed `SubroutineLayout r_ds k_init r_phys`, collapsing persistent register state to the
-single register `L.pBase` at target capacity
+source-indexed `SubroutineLayout r_ds k_init r_phys` (`2 ≤ w₂`, `w₁ ≤ C * w₂`, `Fits w₂ w₁`,
+requiring the same `ExecBoundedExact w₁ (cert.space + srcBase)` access bounds and `Fits w₂` lane
+bounds as `adjustStateTransition`), collapsing persistent register state to the single register
+`L.pBase` at target capacity
 `packedWords (cert.space + srcBase) w₁ w₂ + (bidirRegs r_ds C + 1)`. -/
 abbrev adjustAndReduceStateTransition {isExact : Bool}
     {C r_ds k_init r_phys base srcBase w₁ w₂ : ℕ}
@@ -1637,11 +1582,9 @@ abbrev adjustAndReduceStateTransition {isExact : Bool}
   let inRegs := L.inPairs.map Prod.snd
   let outRegs := L.outPairs.map Prod.fst
   let packed := packedWords (cert.space + srcBase) w₁ w₂
-  let hfit_end : Fits w₂ (base + packed) := hfit_total.of_le (by omega)
-  let hin_cov' : ∀ i, P.input i = true → i ∈ inRegs := fun i hi =>
-    let ⟨p, hp, hpe⟩ := hin_cov i hi; hpe ▸ List.mem_map_of_mem hp
-  let hin_only' : ∀ i ∈ inRegs, P.input i = true := fun _ hi =>
-    let ⟨p, hp, hpe⟩ := List.mem_map.mp hi; hpe ▸ hin_only p hp
+  let hfit_end : Fits w₂ (base + packed) := by fits
+  let hin_cov' := laneInput_cov_map hin_cov
+  let hin_only' := laneInput_only_map hin_only
   let hout_cov' : ∀ o (r₁ r₂ : Fin r_ds → ℕ), (∀ i ∈ outRegs, r₁ i = r₂ i) →
       cert.decode o r₁ = cert.decode o r₂ := fun o _ _ h =>
     hout_cov o _ _ fun p hp => h p.1 (List.mem_map_of_mem hp)
@@ -1654,20 +1597,9 @@ abbrev adjustAndReduceStateTransition {isExact : Bool}
     (adjustStateTransition cert inRegs outRegs hw₂ hC hw₁_fit hS_fit_w₁ hfit_end hparams_w₁ hcompat
       hin_cov' hin_only' hin_fit_w₂ hout_cov' hout_fit' hsetup_acc hstep_acc)
     (liftSubroutineLayout (3 * C) L) (fixedAllocSpanPhys (liftSubroutineLayout (3 * C) L) packed)
-    (fun o rv hrv =>
-      have hi_eq : ∀ i, P.input i = true → rv (lane r_ds (3 * C) i) = cert.encode o i := fun i hi =>
-        let ⟨p, hp, hpe⟩ := hin_cov i hi
-        hpe ▸ (hrv (p.1, lane r_ds (3 * C) p.2) (List.mem_map_of_mem hp)).trans
-          (by simp [adjustStateTransition])
-      ⟨fun r' hr' => (show r' = fun i => if P.input i then cert.encode o i else r' i from
-          funext fun i => by cases hi : P.input i <;> simp [hi, hr', hi_eq]) ▸
-          cert.encode_matches o r',
-        fun i hi => Or.inr (hi_eq i hi)⟩)
-    (fun _ hp => let ⟨q, hq, hqe⟩ := List.mem_map.mp hp
-      by simpa [← hqe, adjustSubroutineCode] using hin_only q hq)
-    (fun o _ _ h => hout_cov o _ _ fun p hp => by
-      have hm : p.1 ∈ outRegs := List.mem_map_of_mem hp
-      simpa [hm] using h (lane r_ds (3 * C) p.1, p.2) (List.mem_map_of_mem hp))
+    (laneArgMatch_of_inPairs cert.encode_matches hin_cov)
+    (laneInput_lift_only hin_only)
+    (fun o _ _ h => laneDecode_congr_outPairs cert.decode o h)
     (subInitParamsCompat hcompat rfl rfl rfl)
     hfit_total
     (fun _ hfr hpar => fixedAllocSpanPhys_exec (liftSubroutineLayout (3 * C) L) hfit_end hpar_base
