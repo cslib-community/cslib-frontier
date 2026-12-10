@@ -54,7 +54,6 @@ in `CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small`.
 
 ## Main definitions
 
-* `Cslib.Complexity.Ramsey.cliqueEdges`: all edges of `K_N` inside a vertex subset `S`.
 * `Cslib.Complexity.Ramsey.graphOfColoring`, `Cslib.Complexity.Ramsey.coloringOfGraph`:
   computable correspondence between `Edge N → Bool` and `SimpleGraph (Fin N)`.
 * `Cslib.Complexity.Ramsey.RamseyWitness`, `Cslib.Complexity.Ramsey.RamseyWitness.toClause`:
@@ -93,18 +92,6 @@ private theorem exists_endpoints {N : ℕ} (e : Edge N) :
   | _ u v =>
     have hne : u ≠ v := Sym2.mk_isDiag_iff.not.mp hnd
     exact ⟨u, v, hne, rfl⟩
-
-/-- All edges of `K_N` with both endpoints inside `S`. -/
-@[expose] def cliqueEdges {N : ℕ} (S : Finset (Fin N)) : Finset (Edge N) :=
-  Finset.univ.filter fun e => e.val.toFinset ⊆ S
-
-@[simp] theorem mem_cliqueEdges {N : ℕ} {S : Finset (Fin N)} {e : Edge N} :
-    e ∈ cliqueEdges S ↔ e.val.toFinset ⊆ S := by
-  simp [cliqueEdges]
-
-theorem edge_mem_cliqueEdges {N : ℕ} {S : Finset (Fin N)} {u v : Fin N} (h : u ≠ v) :
-    edge h ∈ cliqueEdges S ↔ u ∈ S ∧ v ∈ S := by
-  simp [mem_cliqueEdges, toFinset_edge, Finset.insert_subset_iff]
 
 /-- Simple graph on `Fin N` whose edges are the pairs colored `true` (red). Unlike
 `Cslib.BitString.Graph.graph`, this takes a direct `Edge N → Bool` coloring without going through
