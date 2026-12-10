@@ -172,18 +172,18 @@ most half of the vertices, which bounds the second eigenvalue by Cheeger's inequ
 walk operator positive semidefinite, so that the second eigenvalue is `λ(G)`. Compare the lazy
 graph, whose walk is positive semidefinite by construction
 (`spectralExpansion_lazy_le_of_mul_card_le_card_interedges_compl`). -/
-theorem spectralExpansion_le_of_preconnected
+theorem spectralExpansion_le_of_preconnected [Nonempty V] [Nonempty D]
     (hloop : ∀ v, Fintype.card D ≤ 2 * G.edgeCount v v)
     (hconn : G.toSimpleGraph.Preconnected) :
     G.spectralExpansion ≤ 1 - 1 / (2 * Fintype.card V ^ 2 * Fintype.card D ^ 2) := by
   rcases subsingleton_or_nontrivial V with hV | hV
   · rw [G.spectralExpansion_eq_zero_of_subsingleton, sub_nonneg]
-    rcases Nat.eq_zero_or_pos (2 * Fintype.card V ^ 2 * Fintype.card D ^ 2) with h | h
-    · rw [← Nat.cast_ofNat, ← Nat.cast_pow, ← Nat.cast_pow, ← Nat.cast_mul, ← Nat.cast_mul, h,
-        Nat.cast_zero, div_zero]
-      exact zero_le_one
-    · rw [div_le_one (by exact_mod_cast h)]
-      exact_mod_cast h
+    have h : 0 < 2 * Fintype.card V ^ 2 * Fintype.card D ^ 2 := by
+      have hV' := Fintype.card_pos (α := V)
+      have hD' := Fintype.card_pos (α := D)
+      positivity
+    rw [div_le_one (by exact_mod_cast h)]
+    exact_mod_cast h
   have hN : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   rw [G.spectralExpansion_eq_secondEigenvalue_of_nonneg (G.expect_mul_walk_nonneg hloop),
     secondEigenvalue_le_iff]
@@ -298,20 +298,19 @@ private theorem expect_sq_le_mul_sub_expect_walk_sq (hloop : ∀ v, ∃ i, G.nei
 
 /-- On a connected graph with a self-loop at every vertex, one step of the walk multiplies the
 second moment of a function of expectation zero by at most `1 - 1 / (|D| |V|³)`. -/
-private theorem expect_walk_sq_le_one_sub_mul (hloop : ∀ v, ∃ i, G.neighbor v i = v)
+private theorem expect_walk_sq_le_one_sub_mul [Nonempty V] (hloop : ∀ v, ∃ i, G.neighbor v i = v)
     (hconn : G.toSimpleGraph.Preconnected) {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
     𝔼 v, G.walk f v ^ 2 ≤
       (1 - 1 / (Fintype.card D * Fintype.card V ^ 3)) * 𝔼 v, f v ^ 2 := by
+  obtain ⟨v₀⟩ := ‹Nonempty V›
+  have : Nonempty D := ⟨(hloop v₀).choose⟩
   have h := G.expect_sq_le_mul_sub_expect_walk_sq hloop hconn hf
-  have h0 : 0 ≤ 𝔼 v, f v ^ 2 := expect_nonneg fun v _ ↦ sq_nonneg _
-  set N : ℝ := Fintype.card D * Fintype.card V ^ 3
-  rcases (show (0 : ℝ) ≤ N by positivity).eq_or_lt with hN | hN
-  · rw [← hN, zero_mul] at h
-    rw [← hN, div_zero, sub_zero, one_mul]
-    have := G.expect_walk_sq_le f
-    linarith [expect_nonneg (s := univ) fun v (_ : v ∈ univ) ↦ sq_nonneg (G.walk f v)]
-  · rw [sub_mul, one_div_mul_eq_div, le_sub_iff_add_le, ← le_sub_iff_add_le', div_le_iff₀ hN]
-    linarith
+  have hN : (0 : ℝ) < Fintype.card D * Fintype.card V ^ 3 := by
+    have hV : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
+    have hD : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
+    positivity
+  rw [sub_mul, one_div_mul_eq_div, le_sub_iff_add_le, ← le_sub_iff_add_le', div_le_iff₀ hN]
+  linarith
 
 /-- **A connected graph with self-loops has a spectral gap**, squared form: if `G` is connected and
 has a self-loop at every vertex, then `λ(G)² ≤ 1 - 1 / (|D| |V|³)`. This is the bound the proof of
@@ -319,14 +318,12 @@ has a self-loop at every vertex, then `λ(G)² ≤ 1 - 1 / (|D| |V|³)`. This is
 constant that the draft's argument gives; Lemma 7.28 itself is
 `Cslib.RotationMap.spectralExpansion_le_one_sub_of_preconnected_of_loop`. Unlike
 `spectralExpansion_le_of_preconnected`, one self-loop per vertex suffices. -/
-theorem spectralExpansion_sq_le_one_sub_of_preconnected_of_loop
+theorem spectralExpansion_sq_le_one_sub_of_preconnected_of_loop [Nonempty V]
     (hloop : ∀ v, ∃ i, G.neighbor v i = v) (hconn : G.toSimpleGraph.Preconnected) :
     G.spectralExpansion ^ 2 ≤ 1 - 1 / (Fintype.card D * Fintype.card V ^ 3) := by
+  obtain ⟨v₀⟩ := ‹Nonempty V›
+  have : Nonempty D := ⟨(hloop v₀).choose⟩
   have h1 : 0 ≤ 1 - 1 / (Fintype.card D * Fintype.card V ^ 3 : ℝ) := by
-    rcases isEmpty_or_nonempty V with hV | hV
-    · simp
-    obtain ⟨v₀⟩ := id hV
-    have : Nonempty D := ⟨(hloop v₀).choose⟩
     rw [sub_nonneg]
     exact div_le_one_of_le₀ (one_le_mul_of_one_le_of_one_le (Nat.one_le_cast.2 Fintype.card_pos)
       (one_le_pow₀ (Nat.one_le_cast.2 Fintype.card_pos))) (by positivity)
@@ -343,13 +340,10 @@ graph on `n` vertices with a self-loop at every vertex has `λ(G) ≤ 1 - 1 / (8
 regular multigraph given by its rotation map, `d = |D|`, `n = |V|`, and `λ(G)` is the absolute
 spectral expansion, as in the draft. The squared form
 `spectralExpansion_sq_le_one_sub_of_preconnected_of_loop` is stronger. -/
-theorem spectralExpansion_le_one_sub_of_preconnected_of_loop
+theorem spectralExpansion_le_one_sub_of_preconnected_of_loop [Nonempty V]
     (hloop : ∀ v, ∃ i, G.neighbor v i = v) (hconn : G.toSimpleGraph.Preconnected) :
     G.spectralExpansion ≤ 1 - 1 / (8 * Fintype.card D * Fintype.card V ^ 3) := by
-  rcases isEmpty_or_nonempty V with hV | hV
-  · rw [G.spectralExpansion_eq_zero_of_subsingleton]
-    simp
-  obtain ⟨v₀⟩ := id hV
+  obtain ⟨v₀⟩ := ‹Nonempty V›
   have : Nonempty D := ⟨(hloop v₀).choose⟩
   have h := G.spectralExpansion_sq_le_one_sub_of_preconnected_of_loop hloop hconn
   set N : ℝ := Fintype.card D * Fintype.card V ^ 3 with hNdef
@@ -513,6 +507,7 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
     rw [← walk_pow, walk_apply, Fintype.expect_eq_sum_div_card, sum_boole, Fintype.card_fun,
       Fintype.card_fin, hd, Nat.cast_pow]
   -- the spectral gap of the component gives `λ ^ T ≤ n⁻⁵`
+  have : Nonempty _ := ⟨s'⟩
   have hgap := C.spectralExpansion_sq_le_one_sub_of_preconnected_of_loop
     (fun v ↦ ⟨(hloop v).choose, Subtype.ext (hloop v).choose_spec⟩)
     (G.preconnected_componentGraph s)
