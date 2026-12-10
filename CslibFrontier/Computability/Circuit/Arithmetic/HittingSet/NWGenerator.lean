@@ -7,7 +7,8 @@ Authors: Aviv Bar Natan, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
+public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
+import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest

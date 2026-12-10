@@ -7,11 +7,13 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWGenerator
 public import CslibFrontier.Computability.Circuit.Arithmetic.RootFormula
+public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
+public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearLowerBound
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
+import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
 import Mathlib.NumberTheory.Bertrand
 
 /-!

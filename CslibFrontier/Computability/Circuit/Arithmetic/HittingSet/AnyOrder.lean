@@ -7,9 +7,10 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMultilinear
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingShiftSet
+import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMultilinear
 
 /-!
 # Hitting sets for any-order ROABPs (multilinear and bounded individual degree)
