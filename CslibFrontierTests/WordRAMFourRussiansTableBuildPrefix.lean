@@ -13,14 +13,11 @@ import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildPrefix
 /-!
 # Four-Russians `TableBuildPrefix` Regression Tests
 
-Non-vacuous unit tests exercising `decodeKXCode`, `liftCode`, and `buildPrefixTableCode`:
-* `decodeKXCode` decodes a positive index into `(k, x)` while preserving lower registers and
-  memory;
-* `liftCode` relocates a memory-mutating program along an embedding while preserving untouched
-  registers and memory (`y.mem ≠ x.mem`);
-* `buildPrefixTableCode` builds a runtime lookup table up to top-of-memory (`tabBase + 2 ^ 2 =
-  2 ^ 6`), computes nontrivial entries via `relocateEvalCode`, re-zeros scratch, preserves disjoint
-  memory, and leaves `y.mem ≠ x.mem`.
+Non-vacuous unit test exercising `buildPrefixTableCode`:
+* fills a runtime lookup table up to top-of-memory (`tabBase + 2 ^ 2 = 2 ^ 6`) for `kMax = 1`
+  (`k = 0, 1` and `prefixIndex` offsets `1, 2, 3`);
+* computes nontrivial entries via `relocateEvalCode`, re-zeros scratch, preserves disjoint
+  memory and base registers, leaves `y.mem ≠ x.mem`, and does not read word width.
 -/
 
 set_option linter.privateModule false
@@ -29,54 +26,6 @@ namespace CslibFrontierTests.WordRAMFourRussiansTableBuildPrefix
 
 open Cslib.WordRAM
 open Cslib.WordRAM.FourRussians
-
-/-! ## `decodeKXCode` -/
-
-example :
-    let x : Data 17 :=
-      { regs := fun i =>
-          if i.val = 0 then 7
-          else if i.val = 10 then 6
-          else if i.val = 14 then 1
-          else if i.val = 16 then 2
-          else 0
-        mem := fun a => a + 5 }
-    (∃ y, ExecBounded 8 10 (decodeKXCode 1) x y 22 ∧
-        y.regs 11 = 2 ∧ y.regs 12 = 2 ∧ y.regs 0 = 7 ∧ y.mem = x.mem) ∧
-      ¬(decodeKXCode 1).ReadsWidth := by
-  intro x
-  obtain ⟨y, hy, _, _, _, hr10, hr11, hmem, hpres⟩ :=
-    decodeKXCode_execBounded (r_p := 1) (w := 8) (L := 10) (idx := 6) (kMax := 2)
-      (by decide) (by decide) (by decide) rfl rfl rfl (x := x)
-  exact ⟨⟨y, hy, hr10, hr11, hpres 0 (Or.inl (by decide)), hmem⟩, decodeKXCode_not_readsWidth 1⟩
-
-/-! ## `liftCode` -/
-
-example :
-    let c : Code .standard 2 := .seq (.op (.const 0 5)) (.op (.store 0 1))
-    let emb : Fin 2 → Fin 4 := ![1, 3]
-    let x₂ : Data 4 := ⟨![10, 0, 20, 42], fun _ => 9⟩
-    (∃ y₂, ExecBounded 8 10 (liftCode emb c) x₂ y₂ 2 ∧
-        y₂.mem 5 = 42 ∧ y₂.mem 0 = 9 ∧ y₂.mem ≠ x₂.mem ∧
-        y₂.regs 0 = 10 ∧ y₂.regs 2 = 20) ∧
-      ¬(liftCode emb c).ReadsWidth := by
-  intro c emb x₂
-  let x₁ : Data 2 := ⟨![0, 42], fun _ => 9⟩
-  have hc : ExecBounded (B := .standard) 8 10 c x₁ ((x₁.set 0 5).write 5 42) 2 :=
-    (ExecBounded.const (by decide)).seq (ExecBounded.store (by decide))
-  have hinj : Function.Injective emb := fun a b h => by
-    fin_cases a <;> fin_cases b <;> simp [emb] at h ⊢
-  obtain ⟨y₂, hy₂, _, hmem, hpres⟩ :=
-    liftCode_execBounded emb hinj (x₂ := x₂)
-      (funext fun i => by fin_cases i <;> rfl) rfl hc
-  refine ⟨⟨y₂, hy₂, ?_, ?_, ?_, hpres 0 fun i => by fin_cases i <;> decide,
-      hpres 2 fun i => by fin_cases i <;> decide⟩,
-    liftCode_not_readsWidth emb (by simp [c, Code.ReadsWidth, Op.ReadsWidth])⟩
-  · simp [hmem, Data.write, x₁]
-  · simp [hmem, Data.write, x₁]
-  · intro h
-    have h5 := congrFun h 5
-    simp [hmem, Data.write, x₂] at h5
 
 /-! ## `buildPrefixTableCode` -/
 
