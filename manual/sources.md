@@ -7744,6 +7744,7 @@ The paper does not write the sum over `d`, which is eq. (3.6) of [andrews2021](#
 
 Jakob Nordström.
 *New Wine into Old Wineskins: A Survey of Some Pebbling Classics with Supplemental Results*, manuscript version of 25 March 2015. https://www.jakobnordstrom.se/docs/publications/PebblingSurveyTMP.pdf . Definition 1.1 (black pebble game), Proposition 2.5 (sliding), Theorem 4.1 (complete binary trees), Definition 4.5 and Theorem 4.8 (pyramids) were checked.
+Checked firsthand on 2026-12-10 UTC against `PebblingSurveyTMP.pdf` (SHA-256 `9fe79725c1a3222c5276f4014d87ed2ec00e99f5ea113c7bc4c97cde8d561b04`, bibliography key `Nordstrom2015Survey`): Section 7, p. 51 (Theorem 7.1 states the `[GT78]` black-white pebbling lower bound, the immediately following paragraph credits `[PTC77]` for the corresponding black-pebbling lower bound on the same family, and Definition 7.2 and Proposition 7.3 appear on p. 51; Figure 15 is on p. 52), cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="np01"></a>
 ## np01
@@ -8558,6 +8559,15 @@ Vern Paulsen.
 Cambridge Studies in Advanced Mathematics 78, Cambridge University Press, 2002 (bibliography key `Paulsen2002`). https://doi.org/10.1017/CBO9780511546631 . Bibliographic metadata only; the book text was not inspected firsthand in this pass, so internal proposition and theorem locators remain unverified.
 Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for matrix amplifications, completely bounded norms, and the transpose-map amplification bound.
 
+<a id="paultarjanceloni1977"></a>
+## paultarjanceloni1977
+
+Wolfgang J. Paul, Robert Endre Tarjan, and James R. Celoni.
+"Space bounds for a game on graphs."
+*Mathematical Systems Theory* 10(1), 239–251, 1977 (bibliography key `PaulTarjanCeloni1977`). https://doi.org/10.1007/BF01683275 . Bibliographic metadata checked via Crossref DOI; the paywalled journal article was not inspected directly in this pass, so no internal theorem or page locators are attributed here.
+The `Ω(N / log N)` black-pebbling lower bound on bounded-in-degree DAGs is verified firsthand in [savage1998](#savage1998) (Chapter 10, Section 10.8, Lemma 10.8.3 and Theorem 10.8.1, pp. 484–488) and [nordstrom15](#nordstrom15) (Section 7, p. 51 remark on `[PTC77]`).
+Cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
+
 <a id="pedersen1991"></a>
 ## pedersen1991
 
@@ -8656,6 +8666,15 @@ Giovanni Pighizzini.
 "Nondeterministic One-Tape Off-Line Turing Machines and Their Time CslibFrontier." arXiv:0905.1271v1 [cs.FL], 2009. https://arxiv.org/abs/0905.1271v1 . The v1 text was read for §1, Theorem 1 (§3: crossing sequences of bounded length imply regularity, stated for nondeterministic machines under the weak measure), and the opening of §4 with Theorem 3 (attribution of the deterministic `n log n` bound to Trakhtenbrot, Hartmanis and Kobayashi).
 The arXiv record says the paper was to appear in the *Journal of Automata, Languages and Combinatorics*; secondary indexes place it in volume 14 (2009), pp. 107–124.
 The journal version was not inspected.
+
+<a id="pinsker1973"></a>
+## pinsker1973
+
+Mark S. Pinsker.
+"On the complexity of a concentrator."
+*7th International Teletraffic Congress*, Stockholm, 318/1–318/4, 1973 (bibliography key `Pinsker1973`).
+The 1973 proceedings text was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited as historical background for probabilistic linear-size concentrators in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="pisier1978"></a>
 ## pisier1978
@@ -9285,6 +9304,14 @@ Mark A. Satterthwaite.
 "Strategy-Proofness and Arrow's Conditions: Existence and Correspondence Theorems for Voting Procedures and Social Welfare Functions."
 *Journal of Economic Theory* 10(2), 187–217, 1975. https://doi.org/10.1016/0022-0531(75)90050-2 . Bibliographic data from secondary search summaries on 2026-11-08 UTC; the paper was not inspected.
 Cited, with [Gibbard](#gibbard73), for the Gibbard–Satterthwaite theorem; no theorem number is claimed.
+
+<a id="savage1998"></a>
+## savage1998
+
+John E. Savage.
+*Models of Computation: Exploring the Power of Computing*.
+Addison-Wesley, 1998 (bibliography key `Savage1998`); author-hosted Chapter 10 PDF: https://cs.brown.edu/people/jsavage/book/pdfs/ModelsOfComputation_Chapter10.pdf . Checked firsthand on 2026-12-10 UTC against `ModelsOfComputation_Chapter10.pdf` (SHA-256 `2203ef4b2a5b34f47d38dda762ae26b602b7dcd2334aaba23ae4a45b20811645`): Section 10.7 (p. 482, definition of `G(n, d)`) and Section 10.8 ("Lower Bound on Space for General Graphs", pp. 484–488), including Definition 10.8.1 (`n`-superconcentrator, pp. 484–485), Lemma 10.8.1 (Valiant linear-size in-degree-2 superconcentrators, p. 485), Lemma 10.8.3 (recursive interval-placement induction on `H(k)` with constants `c₁ = 14/256, c₂ = 3/256, c₃ = 34/256, c₄ = 1/256`, pp. 486–488), and Theorem 10.8.1 (`S_min(G(n)) ≥ c₅ n / log n`, p. 488).
+Cited in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="savage71"></a>
 ## savage71
@@ -10296,6 +10323,14 @@ Salil P. Vadhan.
 *Pseudorandomness*.
 *Foundations and Trends in Theoretical Computer Science* 7(1–3), 1–336, 2012 (bibliography key `Vadhan2012`). https://doi.org/10.1561/0400000010 ; author-hosted published PDF: https://people.seas.harvard.edu/~salil/pseudorandomness/pseudorandomness-published-Dec12.pdf . Checked firsthand against the author-hosted PDF (SHA-256 `bf2ce542208824ebf39ce132aae2d26a3b90bc04d3496a4ec05361f27e62118c`) on 2026-12-07 UTC: §7.2 Theorem 7.19 (printed p. 232 / PDF p. 235, Nisan–Wigderson PRG from a design and hard Boolean function), Definition 7.21 and Construction 7.23 (printed pp. 233–234 / PDF pp. 236–237, explicit polynomial-evaluation design over a finite field `𝔽_q`), and Theorems 7.62–7.63 (printed p. 259 / PDF p. 262, worst-case hardness to PRGs).
 Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/PolyDesignNW.lean) for the explicit polynomial-evaluation Nisan–Wigderson design and polynomial-time NW generator.
+
+<a id="valiant1976"></a>
+## valiant1976
+
+Leslie G. Valiant.
+"Graph-theoretic properties in computational complexity."
+*Journal of Computer and System Sciences* 13(3), 278–285, 1976 (bibliography key `Valiant1976`). https://doi.org/10.1016/S0022-0000(76)80041-4 . Bibliographic metadata checked via Crossref DOI; the paywalled journal article was not inspected directly in this pass and no internal theorem or page locators are attributed here.
+Cited as historical background for linear-size superconcentrators in [PaulTarjanCeloni.lean](../CslibFrontier/Computability/Pebbling/PaulTarjanCeloni.lean).
 
 <a id="valiant2008"></a>
 ## valiant2008

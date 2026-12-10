@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFreePair
 import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
@@ -17,17 +18,19 @@ set_option linter.privateModule false
 # Concrete and Boundary Tests for Prefix-Free Encodings and Prefix-Free PRF Wrappers
 
 Consolidates concrete evaluation, boundary witnesses, and the choice-free axiom check for
-`PrefixFreeEncoding`, `PrefixFreePair`, and `PrefixFreePRF`:
+`PrefixFreeEncoding`, `PrefixFreePair`, `PrefixFreePRF`, and guarded `Precomposition`:
 1. `stopBitEncode` concrete evaluation, empty-list counterexample, `separatingBlock` /
    `freshBatchBlock` (including exhaustion `none`), and choice-free `#print axioms`.
 2. Word-level `separatingWordBlock` and `freshBatchWordBlock` evaluations.
 3. Concrete `wordQueryRunDist` runs for `prefixFreeCollisionReduction` (proper-prefix pair and
    repeated guess) and `prefixFreeBatchReduction` (dedup/filter and `prefixFreeBatchQueries`).
+4. Guarded precomposition (`precompose_prefixFreeEncoding_of_guard`) with a permissive forwarding
+   guard on a singleton valid domain, plus the empty-word identity counterexample.
 -/
 
 namespace CslibFrontierTests.Crypto.PrefixFreeEncoding
 
-open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Crypto.UHF Cslib.Probability
+open Cslib Cslib.Crypto Cslib.Crypto.PRF Cslib.Crypto.UHF Cslib.Probability Turing.MultiTapeTM
 
 private def blk01 : BitString 2 := fun i => decide (i.val = 1)
 private def blk10 : BitString 2 := fun i => decide (i.val = 0)
@@ -114,5 +117,29 @@ info: 'Cslib.Crypto.PRF.isPrefixFreeEncoding_stopBitEncode' depends on axioms: [
 -/
 #guard_msgs in
 #print axioms isPrefixFreeEncoding_stopBitEncode
+
+private def acceptsSingleBit (_ : ℕ) (q : List Bool) : Bool := decide (q = [false])
+
+/-- The forwarding guard accepts every request. The identity encoding needs to be prefix-free
+only on the singleton valid domain. In particular the guard also forwards the empty word. -/
+example {F : List Bool → List Bool → List Bool}
+    (hF : PrefixFreePseudorandomFunctionOn acceptsSingleBit id F) :
+    PseudorandomFunctionOn acceptsSingleBit id F := by
+  refine hF.precompose_prefixFreeEncoding_of_guard (guard := fun _ _ => true)
+    (encode := fun _ => id) (ComputableInPolyTime.const true)
+    (ComputableInPolyTime.snd encUnary encBits) (fun _ _ _ => rfl) (fun _ _ _ => rfl) ?_
+  intro n
+  refine IsPrefixFreeEncoding.iff_forall_prefix.mpr ⟨?_, ?_⟩
+  · intro q
+    have h : q.val = [false] := of_decide_eq_true q.property
+    simp [h]
+  · intro q r _
+    exact Subtype.ext ((of_decide_eq_true q.property : q.val = [false]).trans
+      (of_decide_eq_true r.property : r.val = [false]).symm)
+
+/-- The identity encoding fails prefix-freeness on the forwarding domain. -/
+example :
+    ¬ IsPrefixFreeEncoding (fun q : {_q : List Bool // true = true} => q.val) :=
+  fun h => h.ne_nil ⟨[], rfl⟩ rfl
 
 end CslibFrontierTests.Crypto.PrefixFreeEncoding
