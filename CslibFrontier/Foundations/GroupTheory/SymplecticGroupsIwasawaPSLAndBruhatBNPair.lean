@@ -25,7 +25,6 @@ import Mathlib.LinearAlgebra.SymplecticGroup
 import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Positivity.Finset
 import Mathlib.Tactic.TypeStar
 
 /-!
@@ -79,7 +78,7 @@ reuse `Mathlib.LinearAlgebra.Matrix.ProjectiveSpecialLinearGroup`,
 * `darboux_alternating_normal_form`: Darboux's alternating-matrix normal form over every field `K`.
 * `sympMatGroup_eq_closure_transvec`: symplectic transvection generation and nonzero-vector
   transitivity.
-* `isSympMatrix_det_eq_one`: every symplectic matrix over a field has determinant `1`.
+* `isSympMatrix_det_eq_one`: every symplectic matrix over a commutative ring has determinant `1`.
 * `mem_center_sympMatGroup_iff`: exact center `{±1}` of `Sp_{2m}(K)` for `1 ≤ m`.
 * `sympMatGroup_card`: Dickson's exact finite-field order formula for `Sp_{2m}(F)`.
 * `sympMatGroup_two_zmod2_card_and_derived`: order `720`, non-simplicity, and derived subgroup
@@ -188,14 +187,23 @@ private lemma matrix_eq_smul_one_of_scale {n : ℕ} {K : Type u} [Field K] (hn :
 private def darbouxEquiv (m : ℕ) : Fin m ⊕ Fin m ≃ Fin (2 * m) :=
   finSumFinEquiv.trans (finCongr (Nat.two_mul m).symm)
 
+private lemma darbouxEquiv_inl {m : ℕ} (i : Fin m) :
+    darbouxEquiv m (Sum.inl i) = ⟨i.val, by omega⟩ :=
+  Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_left,
+    finCongr_apply, Fin.val_cast, Fin.val_castAdd])
+
+private lemma darbouxEquiv_inr {m : ℕ} (i : Fin m) :
+    darbouxEquiv m (Sum.inr i) = ⟨m + i.val, by omega⟩ :=
+  Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_right,
+    finCongr_apply, Fin.val_cast, Fin.val_natAdd])
+
 private lemma darbouxSympForm_submatrix (m : ℕ) (K : Type u) [CommRing K] :
     (darbouxSympForm m K).submatrix (darbouxEquiv m) (darbouxEquiv m) = -Matrix.J (Fin m) K := by
   ext (i | i) (j | j) <;>
-    simp only [Matrix.submatrix_apply, darbouxSympForm, Matrix.of_apply, darbouxEquiv,
-      Equiv.trans_apply, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right,
-      finCongr_apply, Fin.val_cast, Fin.val_castAdd, Fin.val_natAdd, Matrix.neg_apply,
-      Matrix.J, Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁,
-      Matrix.fromBlocks_apply₂₂, Matrix.zero_apply, Matrix.one_apply, neg_neg, neg_zero]
+    simp only [Matrix.submatrix_apply, darbouxSympForm, Matrix.of_apply, darbouxEquiv_inl,
+      darbouxEquiv_inr, Matrix.neg_apply, Matrix.J, Matrix.fromBlocks_apply₁₁,
+      Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂,
+      Matrix.zero_apply, Matrix.one_apply, neg_neg, neg_zero]
   · have h1 : i.val + m ≠ j.val := by omega
     have h2 : j.val + m ≠ i.val := by omega
     simp only [h1, h2, ↓reduceIte]
@@ -224,7 +232,9 @@ private lemma isSympMatrix_iff_mem_symplecticGroup {m : ℕ} {K : Type u} [CommR
     ← Matrix.transpose_submatrix, darbouxSympForm_submatrix, Matrix.mul_neg, Matrix.neg_mul,
     neg_inj]
 
-private lemma isSympMatrix_det_eq_one_commRing {m : ℕ} {K : Type u} [CommRing K]
+/-- Cartan–Liouville determinant theorem: every symplectic matrix over a commutative ring has
+`det = 1`. -/
+theorem isSympMatrix_det_eq_one {m : ℕ} {K : Type u} [CommRing K]
     {M : Matrix (Fin (2 * m)) (Fin (2 * m)) K} (hM : IsSympMatrix M) :
     M.det = 1 := by
   rw [← Matrix.det_submatrix_equiv_self (darbouxEquiv m)]
@@ -369,28 +379,16 @@ def SympMatGroup (m : ℕ) (K : Type u) [CommRing K] :
   inv_mem' {a} ha := by
     change IsSympMatrix (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val
     rw [isSympMatrix_iff_mem_symplecticGroup]
-    have haS := (isSympMatrix_iff_mem_symplecticGroup a.val).mp ha
+    let g : Matrix.symplecticGroup (Fin m) K :=
+      ⟨a.val.submatrix (darbouxEquiv m) (darbouxEquiv m),
+        (isSympMatrix_iff_mem_symplecticGroup a.val).mp ha⟩
     have hmul : (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val.submatrix
-        (darbouxEquiv m) (darbouxEquiv m) *
-        a.val.submatrix (darbouxEquiv m) (darbouxEquiv m) = 1 := by
+        (darbouxEquiv m) (darbouxEquiv m) * g.val = 1 := by
       rw [Matrix.submatrix_mul_equiv]
       change (a⁻¹ * a).val.submatrix (darbouxEquiv m) (darbouxEquiv m) = 1
       rw [inv_mul_cancel, Units.val_one, Matrix.submatrix_one_equiv]
-    have heq : (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val.submatrix
-        (darbouxEquiv m) (darbouxEquiv m) =
-        ((⟨a.val.submatrix (darbouxEquiv m) (darbouxEquiv m), haS⟩ :
-          Matrix.symplecticGroup (Fin m) K)⁻¹ : Matrix.symplecticGroup (Fin m) K).val := by
-      have hrinv : a.val.submatrix (darbouxEquiv m) (darbouxEquiv m) *
-          ((⟨a.val.submatrix (darbouxEquiv m) (darbouxEquiv m), haS⟩ :
-            Matrix.symplecticGroup (Fin m) K)⁻¹ : Matrix.symplecticGroup (Fin m) K).val = 1 :=
-        congrArg Subtype.val (mul_inv_cancel (⟨_, haS⟩ : Matrix.symplecticGroup (Fin m) K))
-      calc
-        _ = _ * 1 := (Matrix.mul_one _).symm
-        _ = _ * (a.val.submatrix (darbouxEquiv m) (darbouxEquiv m) * _) := by rw [hrinv]
-        _ = (_ * a.val.submatrix (darbouxEquiv m) (darbouxEquiv m)) * _ := by rw [Matrix.mul_assoc]
-        _ = _ := by rw [hmul, Matrix.one_mul]
-    rw [heq]
-    exact Subtype.property _
+    rw [left_inv_eq_right_inv hmul (congrArg Subtype.val (mul_inv_cancel g))]
+    exact g⁻¹.property
 
 private lemma sympMatrix_inv_mul_self {m : ℕ} {K : Type u} [CommRing K]
     {M : Matrix (Fin (2 * m)) (Fin (2 * m)) K} (hM : IsSympMatrix M) :
@@ -509,10 +507,6 @@ private lemma sympTransvecMat_isSymp {m : ℕ} {K : Type u} [CommRing K]
   rw [hRJR, hRJ]
   abel
 
-private lemma sympTransvecMat_det {m : ℕ} {K : Type u} [CommRing K]
-    (u : Fin (2 * m) → K) (c : K) : (sympTransvecMat u c).det = 1 :=
-  isSympMatrix_det_eq_one_commRing (sympTransvecMat_isSymp u c)
-
 /-- Computable symplectic transvection `τ_{u, c} : SympMatGroup m K`. -/
 def sympTransvec {m : ℕ} {K : Type u} [CommRing K]
     (u : Fin (2 * m) → K) (c : K) : SympMatGroup m K :=
@@ -541,7 +535,7 @@ theorem darbouxSympForm_and_sympTransvec_basic (m : ℕ) (K : Type u) [CommRing 
         g * sympTransvec u c * g⁻¹ = sympTransvec (g.val.val *ᵥ u) c) := by
   refine ⟨fun _ => Iff.rfl, darbouxSympForm_isAlternating m K, darbouxSympForm_mul_self m K,
     darbouxSympForm_det m K, fun _ _ => rfl, fun u x c => sympTransvecMat_mulVec u x c,
-    fun u c => sympTransvecMat_det u c, ?_, ?_⟩
+    fun u c => isSympMatrix_det_eq_one (sympTransvecMat_isSymp u c), ?_, ?_⟩
   · intro u c d
     apply Subtype.ext
     apply Units.ext
@@ -1945,12 +1939,6 @@ theorem sympMatGroup_eq_closure_transvec (m : ℕ) (K : Type u) [Field K] :
   obtain ⟨t, _, htv⟩ := transvec_closure_trans_nonzero hu hv
   exact ⟨t, htv⟩
 
-/-- Cartan–Liouville determinant theorem: every symplectic matrix over any field has `det = 1`. -/
-theorem isSympMatrix_det_eq_one {m : ℕ} {K : Type u} [Field K]
-    {M : Matrix (Fin (2 * m)) (Fin (2 * m)) K} (hM : IsSympMatrix M) :
-    M.det = 1 :=
-  isSympMatrix_det_eq_one_commRing hM
-
 private lemma symp_eq_one_or_neg_one_of_scale {m : ℕ} {K : Type u} [Field K] (hm : 1 ≤ m)
     (g : SympMatGroup m K)
     (hscale : ∀ u : Fin (2 * m) → K, u ≠ 0 → ∃ c : K, g.val.val *ᵥ u = c • u) :
@@ -2571,14 +2559,16 @@ abbrev ProjSp (m : ℕ) (K : Type u) [CommRing K] : Type u :=
   SympMatGroup m K ⧸ Subgroup.center (SympMatGroup m K)
 
 /-- K. Iwasawa's primitive-action simplicity criterion (1941), delegated to Mathlib's
-`MulAction.IwasawaStructure.isSimpleGroup`. -/
+`MulAction.IwasawaStructure.isSimpleGroup`. As in Mathlib's criterion, `A` need only be an abelian
+subgroup normalized by `MulAction.stabilizer G x₀` whose conjugates generate `G` (inclusion
+`A ≤ MulAction.stabilizer G x₀` is not required). -/
 theorem iwasawa_primitive_simplicity {G : Type u} {Ω : Type v} [Group G] [MulAction G Ω]
     (hfaith : ∀ g : G, (∀ x : Ω, g • x = x) → g = 1)
     (x₀ : Ω) (htrans : ∀ x : Ω, ∃ g : G, g • x₀ = x)
     (hmax : MulAction.stabilizer G x₀ ≠ ⊤ ∧
       ∀ H : Subgroup G, MulAction.stabilizer G x₀ < H → H = ⊤)
     (hperf : ⁅(⊤ : Subgroup G), (⊤ : Subgroup G)⁆ = ⊤)
-    (A : Subgroup G) (_hAS : A ≤ MulAction.stabilizer G x₀)
+    (A : Subgroup G)
     (hAnorm : ∀ s ∈ MulAction.stabilizer G x₀, ∀ a ∈ A, s * a * s⁻¹ ∈ A)
     (hAab : ∀ a ∈ A, ∀ b ∈ A, a * b = b * a)
     (hAgen : Subgroup.closure {y : G | ∃ g : G, ∃ a ∈ A, y = g * a * g⁻¹} = ⊤) :
@@ -2972,12 +2962,8 @@ private lemma sympTransvec_e0_eq_siegel {m : ℕ} {K : Type u} [CommRing K] (hm 
   apply Subtype.ext
   apply Units.ext
   apply (Matrix.reindex (darbouxEquiv m).symm (darbouxEquiv m).symm).injective
-  have he0 : darbouxEquiv m (Sum.inl ⟨0, hm⟩) = ⟨0, by omega⟩ :=
-    Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_left,
-      finCongr_apply, Fin.val_cast, Fin.val_castAdd])
-  have hf0 : darbouxEquiv m (Sum.inr ⟨0, hm⟩) = ⟨m, by omega⟩ :=
-    Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_right,
-      finCongr_apply, Fin.val_cast, Fin.val_natAdd, add_zero])
+  have he0 : darbouxEquiv m (Sum.inl ⟨0, hm⟩) = ⟨0, by omega⟩ := darbouxEquiv_inl ⟨0, hm⟩
+  have hf0 : darbouxEquiv m (Sum.inr ⟨0, hm⟩) = ⟨m, by omega⟩ := darbouxEquiv_inr ⟨0, hm⟩
   have hJe0 : darbouxSympForm m K *ᵥ Pi.single (⟨0, by omega⟩ : Fin (2 * m)) (1 : K) =
       -Pi.single ⟨m, by omega⟩ 1 := by
     funext b
@@ -3656,15 +3642,9 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
               inv_val := by rw [Matrix.transvection_mul_transvection_same i1 i0 h10,
                 neg_add_cancel, Matrix.transvection_zero] }
           let bD : ProjSp m K := QuotientGroup.mk (sympBlockDiag A)
-          have he0_eq : darbouxEquiv m (Sum.inl i0) = ⟨0, by omega⟩ :=
-            Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_left,
-              finCongr_apply, Fin.val_cast, Fin.val_castAdd, i0])
-          have he1_eq : darbouxEquiv m (Sum.inl i1) = ⟨1, by omega⟩ :=
-            Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_left,
-              finCongr_apply, Fin.val_cast, Fin.val_castAdd, i1])
-          have hf0_eq : darbouxEquiv m (Sum.inr i0) = ⟨m, by omega⟩ :=
-            Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_right,
-              finCongr_apply, Fin.val_cast, Fin.val_natAdd, i0, add_zero])
+          have he0_eq : darbouxEquiv m (Sum.inl i0) = ⟨0, by omega⟩ := darbouxEquiv_inl i0
+          have he1_eq : darbouxEquiv m (Sum.inl i1) = ⟨1, by omega⟩ := darbouxEquiv_inl i1
+          have hf0_eq : darbouxEquiv m (Sum.inr i0) = ⟨m, by omega⟩ := darbouxEquiv_inr i0
           have hbD_f0 : (sympBlockDiag A).val.val *ᵥ f0 = f0 := by
             funext k
             obtain ⟨x, rfl⟩ := (darbouxEquiv m).surjective k
@@ -3799,14 +3779,6 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
           rw [← hadd e0 c (-c), add_neg_cancel]
           apply Subtype.ext; apply Units.ext; exact sympTransvecMat_zero e0 }
     let A : Subgroup (ProjSp m K) := A_Sp.map π
-    have hAS : A ≤ MulAction.stabilizer (ProjSp m K) x₀ := by
-      rintro _ ⟨_, ⟨c, rfl⟩, rfl⟩
-      rw [MulAction.mem_stabilizer_iff]
-      change (QuotientGroup.mk (sympTransvec e0 c) : ProjSp m K) • x₀ = x₀
-      rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
-      exact ⟨1, by
-        change (1 : K) • e0 = sympTransvecMat e0 c *ᵥ e0
-        rw [sympTransvecMat_mulVec, sympFormPair_self, mul_zero, zero_smul, add_zero, one_smul]⟩
     have hAnorm : ∀ s ∈ MulAction.stabilizer (ProjSp m K) x₀, ∀ a ∈ A, s * a * s⁻¹ ∈ A := by
       rintro s hs _ ⟨_, ⟨c, rfl⟩, rfl⟩
       obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective s
@@ -3857,7 +3829,7 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
       · exact Subgroup.one_mem _
       · intro x y _ _ hx hy; rw [QuotientGroup.mk_mul]; exact Subgroup.mul_mem _ hx hy
       · intro x _ hx; rw [QuotientGroup.mk_inv]; exact Subgroup.inv_mem _ hx
-    exact iwasawa_primitive_simplicity hfaith x₀ htrans hmax hperf_PSp A hAS hAnorm hAab hAgen
+    exact iwasawa_primitive_simplicity hfaith x₀ htrans hmax hperf_PSp A hAnorm hAab hAgen
   refine ⟨⟨fun hS => by by_contra hneg; exact (hbad_imp hneg).left hS, hgood_imp⟩,
     ⟨fun hP => by by_contra hneg; exact (hbad_imp hneg).right hP,
       fun hcond => sympMatGroup_perfect_of_cond hm hcond⟩⟩

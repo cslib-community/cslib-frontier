@@ -118,7 +118,6 @@ example :
   have ht : IsSympMatrix (sympTransvecMat (m := 1) (K := ZMod 3) ![1, 0] 2) := by
     rw [← hbas3.right.right.right.right.left ![1, 0] 2]
     exact (hbas3.left _).mp (sympTransvec (m := 1) (K := ZMod 3) ![1, 0] 2).property
-  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
   exact ⟨hgen.left, hgen.right _ _ hu hv, isSympMatrix_det_eq_one hJ, isSympMatrix_det_eq_one ht⟩
 
 example :
@@ -441,7 +440,7 @@ example : IsSimpleGroup (alternatingGroup (Fin 5)) := by
       rintro _ ⟨g, a, ha, rfl⟩
       exact (inferInstance : D.Normal).conj_mem a (hAv a ha) g
     exact eq_top_iff.mpr (le_trans (le_of_eq hAgen.symm) hsub)
-  exact iwasawa_primitive_simplicity hfaith x₀ htrans hmax hperf A hAS hAnorm hAab hAgen
+  exact iwasawa_primitive_simplicity hfaith x₀ htrans hmax hperf A hAnorm hAab hAgen
 
 example :
     IsSimpleGroup (ProjSL 3 (ZMod 2)) ∧
