@@ -190,16 +190,12 @@ private theorem pairOf_canonical (N : Netlist) (n a : ℕ) :
       simp only [Bool.or_eq_true, beq_iff_eq] at h3
       omega
 
-/-- **The WDDL check is sound**: if it accepts a netlist, the netlist with its canonical pairs is
-a WDDL netlist. -/
-theorem Netlist.isWDDL_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
-    N.canonicalDualRail.isWDDL = true := by
+/-- A netlist that passes the check is well formed and positive. -/
+private theorem Netlist.wellFormed_isPositive_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
+    N.WellFormed = true ∧ N.isPositive = true := by
   simp only [wddlCheck, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨hin, hnext⟩, hregs⟩, hgates⟩ := h
-  obtain ⟨hrl, hr⟩ := allPairs_spec N.next hregs
+  obtain ⟨⟨⟨-, hnext⟩, -⟩, hgates⟩ := h
   obtain ⟨hgl, hg⟩ := gatesCheck_spec 0 N.gates hgates
-  have hs : N.signalCount = N.inputs + N.next.length + N.gates.length := rfl
-  have hreg : N.regs = N.next.length := rfl
   -- every gate passes `gateOK` at its own signal
   have hok (j : ℕ) (hj : j < N.gates.length) :
       gateOK (N.inputs + N.regs + j) N.gates[j] = true := by
@@ -221,6 +217,19 @@ theorem Netlist.isWDDL_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
     have := hok j hj
     simp only [gateOK, Bool.and_eq_true] at this
     exact this.2
+  exact ⟨hwf, hpos⟩
+
+/-- **The WDDL check is sound**: if it accepts a netlist, the netlist with its canonical pairs is
+a WDDL netlist. -/
+theorem Netlist.isWDDL_of_wddlCheck {N : Netlist} (h : N.wddlCheck = true) :
+    N.canonicalDualRail.isWDDL = true := by
+  obtain ⟨hwf, hpos⟩ := Netlist.wellFormed_isPositive_of_wddlCheck h
+  simp only [wddlCheck, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨hin, hnext⟩, hregs⟩, hgates⟩ := h
+  obtain ⟨hrl, hr⟩ := allPairs_spec N.next hregs
+  obtain ⟨hgl, hg⟩ := gatesCheck_spec 0 N.gates hgates
+  have hs : N.signalCount = N.inputs + N.next.length + N.gates.length := rfl
+  have hreg : N.regs = N.next.length := rfl
   have hrails := rails_canonical N (N.signalCount / 2)
   simp only [canonicalDualRail, DualRailNetlist.isWDDL, hwf, hpos, Bool.true_and,
     Bool.and_eq_true, List.all_eq_true]
