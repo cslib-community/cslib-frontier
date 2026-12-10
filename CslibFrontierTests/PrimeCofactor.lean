@@ -204,6 +204,14 @@ example {δ : ℝ} (hδ : 0 < δ) :
   refine ⟨C, hC, fun L hL => ?_⟩
   exact h 2 L (by decide) (by simpa using hL)
 
+example {δ : ℝ} (hδ : 0 < δ) :
+    ∃ C : ℝ, 0 < C ∧ ∀ M : ℕ, 2 ≤ M →
+      let L := ⌈C * (Nat.log2 M : ℝ) ^ 2⌉₊
+      ∀ Q ∈ [closedPrimes 3 L, closedPrimes L (2 * L)],
+        Q.Nonempty ∧ ∀ a b : ℕ, a ≤ M → b ≤ M → a ≠ b →
+          ((Q.filter fun p => Nat.ModEq p a b).card : ℝ) / Q.card ≤ δ :=
+  exists_ceil_closedPrimes_collision_bound hδ
+
 end CslibFrontierTests.PrimeCollisionWindow
 
 namespace CslibFrontierTests.PrimeFieldProducts

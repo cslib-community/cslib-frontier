@@ -211,6 +211,23 @@ example : ∃ f : List (List Bool) → Option (List Bool),
       rw [ZeroOnePermanent.acceptCount_verifier, zeroOnePermanent_eq_card] at hpos
       norm_num at hpos
 
+-- The faithful 6.36(b) endpoint includes all three certificates for the same relation.
+example : searchRel ∈ FNP encBoolTable ∧
+    SharpPMetricComplete encBoolTable (searchCount searchRel) :=
+  ⟨exercise_6_36b.1.1, exercise_6_36b.2.1⟩
+
+-- Exercise 6.22(a): total domain is explicit, and completeness is metric.
+example : ∃ R : List (List Bool) → List Bool → Prop, R ∈ FNP encBoolTable ∧
+    searchDomain R = Set.univ ∧ SharpPMetricComplete encBoolTable (searchCount R) := by
+  obtain ⟨R, hR, htotal, hcomplete⟩ := exists_mem_FPSearch_sharpPMetricComplete
+  exact ⟨R, hR.1, isTotalSearch_iff_searchDomain_eq_univ.mp htotal, hcomplete⟩
+
+-- Exercise 6.22(b) applies to arbitrary PC relations, not only complete counts.
+example {α : Type} {enc : α ↪ List Bool} {R : α → List Bool → Prop} (hR : R ∈ FNP enc) :
+    ∃ S : α → List Bool → Prop, S ∈ FPSearch enc ∧ IsTotalSearch S ∧
+      ∀ a, searchCount S a = searchCount R a + 1 :=
+  exists_mem_FPSearch_searchCount_add_one hR
+
 end CslibFrontierTests.PermanentSearch
 
 namespace CslibFrontierTests.PermanentThreeSAT
