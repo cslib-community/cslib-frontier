@@ -20,6 +20,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Normed.Module.FiniteDimension
@@ -28,7 +29,6 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Group.Pointwise
 
 /-!
@@ -313,10 +313,7 @@ private theorem sum_sq_patternMatrix_mul_eq {n k : ℕ} (φ : (Fin n → Bool) �
       refine Finset.sum_congr rfl fun S _ => ?_
       rw [chi_patternProj]
       ring
-    simp_rw [hexp]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun S _ => ?_
-    rw [← Finset.sum_mul, ← Finset.mul_sum]
+    sum_ring [hexp]
   have hinner (V : Fin n → Fin k) :
       ∑ w : Fin n → Bool,
           (∑ x : Fin n → Fin k → Bool, patternMatrix n k φ x (V, w) * p x) ^ 2 =
@@ -338,11 +335,7 @@ private theorem sum_sq_patternMatrix_mul_eq {n k : ℕ} (φ : (Fin n → Bool) �
     rw [hcard, div_eq_iff (by positivity)] at hparseval
     linarith
   rw [Fintype.sum_prod_type]
-  simp_rw [hinner, ← Finset.mul_sum]
-  congr 1
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun S _ => ?_
-  simp_rw [mul_pow, ← Finset.mul_sum]
+  sum_ring [hinner]
 
 /-- Grouping the Fourier energy over `(S, V)` by distinct characters `T : Finset (Fin n × Fin k)`
 on `Fin n × Fin k → Bool`. -/
@@ -407,26 +400,7 @@ private theorem sum_sq_patternMatrix_mul_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fi
         · simp
         · intro T _ hT; simp [Ne.symm hT]
         · intro h; exact (h (mem_univ _)).elim
-      simp_rw [hre]
-      rw [Finset.sum_comm]
-      have hswap2 :
-          ∑ V : Fin n → Fin k, ∑ S : Finset (Fin n), ∑ T : Finset (Fin n × Fin k),
-              (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 =
-          ∑ T : Finset (Fin n × Fin k), ∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
-              (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 := by
-        calc _ = ∑ V : Fin n → Fin k, ∑ T : Finset (Fin n × Fin k), ∑ S : Finset (Fin n),
-                (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                  ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 :=
-              Finset.sum_congr rfl fun V _ => Finset.sum_comm
-          _ = ∑ T : Finset (Fin n × Fin k), ∑ V : Fin n → Fin k, ∑ S : Finset (Fin n),
-                (if graphOf S V = T then fourierCoeff φ S ^ 2 else 0) *
-                  ((2 : ℝ) ^ (n * k) * fourierCoeff p' T) ^ 2 := Finset.sum_comm
-          _ = _ := Finset.sum_congr rfl fun T _ => Finset.sum_comm
-      rw [hswap2]
-      refine Finset.sum_congr rfl fun T _ => ?_
-      simp_rw [← Finset.sum_mul]
+      sum_ring [hre]
     rw [hfiber]
     have hcoeff_le (T : Finset (Fin n × Fin k)) :
         ∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,
@@ -479,8 +453,7 @@ private theorem sum_sq_patternMatrix_mul_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fi
           Finset.sum_le_sum fun T _ => mul_le_mul_of_nonneg_right (hcoeff_le T) (sq_nonneg _)
       _ = (k : ℝ) ^ n * B * ((2 : ℝ) ^ (n * k)) ^ 2 *
             ∑ T : Finset (Fin n × Fin k), fourierCoeff p' T ^ 2 := by
-          simp_rw [mul_pow, ← Finset.mul_sum]
-          ring
+          sum_ring
   calc (2 : ℝ) ^ n * ∑ S : Finset (Fin n), fourierCoeff φ S ^ 2 *
           ∑ V : Fin n → Fin k,
             (∑ x : Fin n → Fin k → Bool, p x * chi ℝ (graphOf S V) (Function.uncurry x)) ^ 2
@@ -530,10 +503,7 @@ theorem abs_sum_mul_patternMatrix_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n →
     (fun y => |∑ x, patternMatrix n k φ x y * p x|) (fun y => |q y|)
   have hrew : ∑ x, ∑ y, p x * patternMatrix n k φ x y * q y =
       ∑ y, (∑ x, patternMatrix n k φ x y * p x) * q y := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun x _ => by ring
+    sum_ring
   have hstep1 : |∑ x, ∑ y, p x * patternMatrix n k φ x y * q y| ≤
       √(∑ y, (∑ x, patternMatrix n k φ x y * p x) ^ 2) * √(∑ y, q y ^ 2) := by
     rw [hrew]
@@ -584,9 +554,7 @@ theorem l2_opNorm_patternMatrix_eq {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → B
     change |∑ x, ∑ y, (M *ᵥ v.ofLp) x * M x y * v.ofLp y| ≤
       lam * s * √(∑ y, v.ofLp y ^ 2) at hbil
     have heq : ∑ x, ∑ y, (M *ᵥ v.ofLp) x * M x y * v.ofLp y = ∑ x, (M *ᵥ v.ofLp) x ^ 2 := by
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [sq, mulVec, dotProduct, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun y _ => by ring
+      sum_ring [mulVec, dotProduct]
     rw [heq, abs_of_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _)] at hbil
     rcases (Real.sqrt_nonneg (∑ x, (M *ᵥ v.ofLp) x ^ 2)).eq_or_lt with h0 | hpos
     · change 0 = s at h0
@@ -666,11 +634,7 @@ theorem l2_opNorm_patternMatrix_eq {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → B
         · intro h; exact (h (mem_univ S)).elim
       have hbil := Matrix.abs_sum_mul_le_l2_opNorm M p q
       have hsum_eq : ∑ x, ∑ y, p x * M x y * q y = ∑ y, q y ^ 2 := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun y _ => ?_
-        rw [sq, ← Finset.sum_mul]
-        congr 1
-        refine Finset.sum_congr rfl fun x _ => mul_comm _ _
+        sum_ring [q]
       rw [hsum_eq, abs_of_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _), hp_sq] at hbil
       by_cases hφ : fourierCoeff φ S = 0
       · simp [hφ]

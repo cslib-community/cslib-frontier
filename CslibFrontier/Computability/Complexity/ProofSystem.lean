@@ -283,7 +283,8 @@ end OfVerifier
 [CookReckhow1979], for nonempty sets whose encoding has a decoder. -/
 theorem exists_polynomiallyBounded_iff_mem_NP (D : Decoder enc) (hL : L.Nonempty) :
     (∃ P : ProofSystem enc L, P.PolynomiallyBounded) ↔ L ∈ NP enc := by
-  refine ⟨fun ⟨_, hP⟩ => hP.mem_NP, fun ⟨p, V, hV, hVL⟩ => ?_⟩
+  refine ⟨fun ⟨_, hP⟩ => hP.mem_NP, fun h => ?_⟩
+  obtain ⟨p, V, hV, hVL⟩ := mem_NP.1 h
   obtain ⟨a₀, ha₀⟩ := hL
   exact ⟨_, polynomiallyBounded_ofVerifier D hV hVL ha₀⟩
 

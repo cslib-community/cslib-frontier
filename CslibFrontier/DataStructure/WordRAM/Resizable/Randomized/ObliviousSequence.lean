@@ -28,9 +28,10 @@ trajectory-dependent resting (`spaceBound : List S.Op → ℕ`) and peak
 ## Main definitions
 
 * `Randomized.ObliviousPeakFits`: trajectory-relative peak-frontier admissibility along `ops`.
-* `Randomized.ExecSteps`, `Randomized.ExecProgramSteps`: structured (`ExecRCodeDist`) and compiled
-  flat-program (`ExecRProgramDist`) multi-operation oblivious execution relations (over the shared
-  `SeedCoupled.LatentState`, `SeedCoupled.StepOutcome`, and `SeedCoupled.SeqOutcome` records).
+* `Randomized.ExecStepsBy`, `Randomized.ExecSteps`, `Randomized.ExecProgramSteps`: parameterized and
+  `ExecRCodeDist`-specialized structured plus compiled flat-program (`ExecRProgramDist`)
+  multi-operation oblivious execution relations (over the shared `SeedCoupled.LatentState`,
+  `SeedCoupled.StepOutcome`, and `SeedCoupled.SeqOutcome` records).
 * `Randomized.ObliviousSequenceImpl`: Resizable Word RAM implementation certificate for
   `S : ObliviousSequenceSpec`.
 * `Randomized.StateTransitionImpl.toObliviousSequenceImpl`,
@@ -102,12 +103,10 @@ theorem obliviousPeakFits_cons {Op : Type u} (w base : ℕ)
 
 /-! ## Multi-operation distributional execution (`ExecSteps` and `ExecProgramSteps`) -/
 
-/-- Multi-operation structured distributional execution across remaining operations `remOps` after
-prefix `prefOps`: at each operation `o`, `P.code` executes under `ExecRCodeDist` within peak
-frontier `base + peakSpaceBound prefOps o`, establishes resting frontier
-`base ≤ q.data.frontier ≤ base + spaceBound (prefOps ++ [o])` and `q.data.regs P.baseReg = base`,
-decodes `q.result`, preserves caller memory `[0, base)`, and appends `⟨o, q.result⟩`. -/
-inductive ExecSteps {B : Basis} {r_ds k_init : ℕ}
+/-- Parameterized multi-operation structured distributional execution across remaining operations
+`remOps` after prefix `prefOps`, with per-operation execution judgment `step`. -/
+inductive ExecStepsBy {B : Basis} {r_ds k_init : ℕ}
+    (step : RCode B r_ds → RData r_ds → PMF (RData r_ds) → ℝ≥0∞ → ℕ → Prop)
     (P : SubroutineCode B r_ds k_init)
     (S : DataStructure.ObliviousSequenceSpec.{u, v})
     (Latent : Type z) (w base : ℕ)
@@ -118,7 +117,7 @@ inductive ExecSteps {B : Basis} {r_ds k_init : ℕ}
     List S.Op → List S.Op → PMF (SeqOutcome Latent S.Result (RData r_ds)) →
       PMF (SeqOutcome Latent S.Result (RData r_ds)) → ℝ≥0∞ → Prop where
   | nil (prefOps : List S.Op) (ν : PMF (SeqOutcome Latent S.Result (RData r_ds))) :
-      ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps [] ν ν 0
+      ExecStepsBy step P S Latent w base spaceBound peakSpaceBound encode decode prefOps [] ν ν 0
   | cons {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
       {ν ν_final : PMF (SeqOutcome Latent S.Result (RData r_ds))}
       {μ_step : SeqOutcome Latent S.Result (RData r_ds) →
@@ -128,7 +127,7 @@ inductive ExecSteps {B : Basis} {r_ds k_init : ℕ}
         t.data.Bounded w ∧
         (∀ i, P.input i = true → Fits w (encode o i)) ∧
         (P.prepare encode o t.data).Bounded w ∧
-        ExecRCodeDist w P.code (P.prepare encode o t.data)
+        step P.code (P.prepare encode o t.data)
           ((μ_step t).map StepOutcome.data) (T_step t) (base + peakSpaceBound prefOps o) ∧
         ∀ q ∈ (μ_step t).support,
           q.data.Bounded w ∧
@@ -137,10 +136,91 @@ inductive ExecSteps {B : Basis} {r_ds k_init : ℕ}
             q.data.regs P.baseReg = base) ∧
           decode o q.data.regs = some q.result ∧
           (∀ addr < base, q.data.mem addr = t.data.mem addr)) →
-      ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode (prefOps ++ [o]) ops
+      ExecStepsBy step P S Latent w base spaceBound peakSpaceBound encode decode
+        (prefOps ++ [o]) ops
         (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final T_rest →
-      ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps (o :: ops)
+      ExecStepsBy step P S Latent w base spaceBound peakSpaceBound encode decode prefOps (o :: ops)
         ν ν_final ((∑' t, ν t * T_step t) + T_rest)
+
+/-- Lift an `ExecStepsBy` derivation along a pointwise implication between step predicates. -/
+theorem ExecStepsBy.mono_step {B : Basis} {r_ds k_init : ℕ}
+    {step₁ step₂ : RCode B r_ds → RData r_ds → PMF (RData r_ds) → ℝ≥0∞ → ℕ → Prop}
+    {P : SubroutineCode B r_ds k_init}
+    {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base : ℕ}
+    {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    {prefOps remOps : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (RData r_ds))} {T_ops : ℝ≥0∞}
+    (h : ExecStepsBy step₁ P S Latent w base spaceBound peakSpaceBound encode decode prefOps remOps
+      ν ν_final T_ops)
+    (himp : ∀ {c x μ T L}, step₁ c x μ T L → step₂ c x μ T L) :
+    ExecStepsBy step₂ P S Latent w base spaceBound peakSpaceBound encode decode prefOps remOps
+      ν ν_final T_ops := by
+  induction h with
+  | nil p ν => exact .nil p ν
+  | cons hs _ ih =>
+    exact .cons (fun t ht => let ⟨a, b, c, d, e⟩ := hs t ht; ⟨a, b, c, himp d, e⟩) ih
+
+/-- Multi-operation structured distributional execution across remaining operations `remOps` after
+prefix `prefOps`, instantiating `ExecStepsBy` with `ExecRCodeDist w`. -/
+abbrev ExecSteps {B : Basis} {r_ds k_init : ℕ}
+    (P : SubroutineCode B r_ds k_init)
+    (S : DataStructure.ObliviousSequenceSpec.{u, v})
+    (Latent : Type z) (w base : ℕ)
+    (spaceBound : List S.Op → ℕ)
+    (peakSpaceBound : List S.Op → S.Op → ℕ)
+    (encode : S.Op → Fin r_ds → ℕ)
+    (decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)) :
+    List S.Op → List S.Op → PMF (SeqOutcome Latent S.Result (RData r_ds)) →
+      PMF (SeqOutcome Latent S.Result (RData r_ds)) → ℝ≥0∞ → Prop :=
+  ExecStepsBy (ExecRCodeDist w) P S Latent w base spaceBound peakSpaceBound encode decode
+
+/-- Alias for `ExecStepsBy.nil` specialized to `ExecSteps`. -/
+theorem ExecSteps.nil {B : Basis} {r_ds k_init : ℕ}
+    {P : SubroutineCode B r_ds k_init}
+    {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base : ℕ}
+    {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    (prefOps : List S.Op) (ν : PMF (SeqOutcome Latent S.Result (RData r_ds))) :
+    ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps [] ν ν 0 :=
+  ExecStepsBy.nil prefOps ν
+
+/-- Alias for `ExecStepsBy.cons` specialized to `ExecSteps`. -/
+theorem ExecSteps.cons {B : Basis} {r_ds k_init : ℕ}
+    {P : SubroutineCode B r_ds k_init}
+    {S : DataStructure.ObliviousSequenceSpec.{u, v}}
+    {Latent : Type z} {w base : ℕ}
+    {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
+    {encode : S.Op → Fin r_ds → ℕ}
+    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
+    {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
+    {ν ν_final : PMF (SeqOutcome Latent S.Result (RData r_ds))}
+    {μ_step : SeqOutcome Latent S.Result (RData r_ds) →
+      PMF (StepOutcome Latent (S.Result o) (RData r_ds))}
+    {T_step : SeqOutcome Latent S.Result (RData r_ds) → ℝ≥0∞} {T_rest : ℝ≥0∞}
+    (hstep : ∀ t ∈ ν.support,
+      t.data.Bounded w ∧
+      (∀ i, P.input i = true → Fits w (encode o i)) ∧
+      (P.prepare encode o t.data).Bounded w ∧
+      ExecRCodeDist w P.code (P.prepare encode o t.data)
+        ((μ_step t).map StepOutcome.data) (T_step t) (base + peakSpaceBound prefOps o) ∧
+      ∀ q ∈ (μ_step t).support,
+        q.data.Bounded w ∧
+        (base ≤ q.data.frontier ∧
+          q.data.frontier ≤ base + spaceBound (prefOps ++ [o]) ∧
+          q.data.regs P.baseReg = base) ∧
+        decode o q.data.regs = some q.result ∧
+        (∀ addr < base, q.data.mem addr = t.data.mem addr))
+    (hrest : ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode
+      (prefOps ++ [o]) ops
+      (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final T_rest) :
+    ExecSteps P S Latent w base spaceBound peakSpaceBound encode decode prefOps (o :: ops)
+      ν ν_final ((∑' t, ν t * T_step t) + T_rest) :=
+  ExecStepsBy.cons hstep hrest
 
 /-- `ExecSteps` preserves `RData.Bounded w` across all support states. -/
 theorem ExecSteps.bounded {B : Basis} {r_ds k_init : ℕ}

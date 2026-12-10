@@ -450,10 +450,11 @@ theorem isVerifier :
 /-- **Multi-output MCSP is in `NP`** [IlangoLoffOliveira2020, Definition 1]: over the constant-free
 basis of fan-in-two AND and OR and NOT, for the encoding `encInstance`. -/
 theorem mem_NP : MultiMCSP Boolean.DeMorgan.interpretation ∈ NP encInstance :=
-  ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Complexity.mem_NP.2 ⟨certPolynomial, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- The library variant over cslib's basis with constants is in `NP`. -/
 theorem mem_NP_boolean : MultiMCSP interpretation ∈ NP encInstance :=
-  ⟨certPolynomial, booleanVerifier, computableInPolyTime_booleanVerifier, isVerifier_boolean⟩
+  Complexity.mem_NP.2
+    ⟨certPolynomial, booleanVerifier, computableInPolyTime_booleanVerifier, isVerifier_boolean⟩
 
 end Cslib.MultiMCSP

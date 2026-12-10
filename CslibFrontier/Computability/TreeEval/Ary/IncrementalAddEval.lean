@@ -1141,36 +1141,11 @@ theorem cleanIncSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
     let k := Nat.clog 2 (m + 1)
     0 < k ∧ d * r * (s - 1) < m ∧ m ≤ 2 ^ k - 1 ∧
       cleanIncSpaceBound d m k H < (d + 1) * r * k := by
-  dsimp only
-  set m := d * r * (s - 1) + 1
-  set k := Nat.clog 2 (m + 1)
   have hdr_mul : (d + 1) * r ≤ 2 * (d * r) := by nlinarith
-  have hdr : 2 ≤ d * r := by omega
-  have hds : d * r ≤ d * r * (s - 1) := by
-    simpa only [mul_one] using Nat.mul_le_mul_left (d * r) (by omega : 1 ≤ s - 1)
-  have hm_ge : 3 ≤ m := by omega
-  obtain ⟨hk_pos, hm_pow, _⟩ := clog_unit_nodes_bounds (m := m) (by omega)
-  change 0 < k at hk_pos
-  change m ≤ 2 ^ k - 1 at hm_pow
-  have hk2 : 2 ≤ k := by
-    by_contra hlt
-    have hpow : 2 ^ k ≤ 2 ^ 1 := Nat.pow_le_pow_right (by decide) (by omega)
-    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
-    omega
-  have hmsize : m.size ≤ k := Nat.size_le.mpr (by
-    have hclog : m + 1 ≤ 2 ^ k := Nat.le_pow_clog (b := 2) (by decide) (m + 1)
-    omega)
-  refine ⟨hk_pos, by omega, hm_pow, ?_⟩
-  unfold cleanIncSpaceBound minFrameBits
-  have hm_term : 8 * H * m.size ≤ 8 * H * k := Nat.mul_le_mul_left (8 * H) hmsize
-  set Δ := H * (2 * d.size + 3) + 3
-  have hΔ_mul : 2 * Δ ≤ Δ * k := by
-    calc 2 * Δ = Δ * 2 := Nat.mul_comm 2 Δ
-      _ ≤ Δ * k := Nat.mul_le_mul_left Δ hk2
-  have hbank : (8 * H + 1 + Δ) * k ≤ (d + 1) * r * k :=
-    Nat.mul_le_mul_right k (by dsimp only [Δ]; linarith)
-  dsimp only [Δ] at hΔ_mul hbank
-  nlinarith
+  exact cleanSpaceBound_lt_catalyticBankBits H 2 (H * (2 * d.size + 3) + 3)
+    (bound := fun m k => cleanIncSpaceBound d m k H) hs
+    (by change 2 ≤ d * r + 1; omega) (by linarith) fun m k => by
+      unfold cleanIncSpaceBound minFrameBits; nlinarith
 
 end CleanEncoding
 

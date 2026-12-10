@@ -160,14 +160,11 @@ private def defillStep (d : Fin 3 → ℕ) : Memory.Prog ℕ := do
   else
     Memory.read (d 1 + 12 * d 2 + 8)
 
-private theorem realizes_defillPickChild_history : Realizes .exact
+private theorem realizes_defillPickChild : Realizes .exact
     defillPickChild (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (defillPickChild d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [defillPickChild] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
@@ -175,19 +172,11 @@ private theorem realizes_defillPickChild_history : Realizes .exact
       Memory.write, Memory.step_read, Memory.valid]
     fits
 
-private theorem realizes_defillPickChild : Realizes .exact
-    defillPickChild (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_defillPickChild_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
-
-private theorem realizes_defillSplice_history : Realizes .exact
+private theorem realizes_defillSplice : Realizes .exact
     defillSplice (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (defillSplice d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [defillSplice] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
@@ -195,51 +184,30 @@ private theorem realizes_defillSplice_history : Realizes .exact
       Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
   all_goals fits
 
-private theorem realizes_defillSplice : Realizes .exact
-    defillSplice (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_defillSplice_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
-
-private theorem realizes_defillFinish_history : Realizes .exact
+private theorem realizes_defillFinish : Realizes .exact
     defillFinish (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (defillFinish d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [defillFinish] at hv
     simp_all only [ite_true, and_self, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid]
     fits
 
-private theorem realizes_defillFinish : Realizes .exact
-    defillFinish (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_defillFinish_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
-
-private theorem realizes_defillStep_history : Realizes .exact
+/-- `defillStep` is uniformly realized over `Fits w 16` once source memory admissibility holds. -/
+private theorem realizes_defillStep : Realizes .exact
     defillStep (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (defillStep d)))
-    (fun _ _ => 0) := by
-  realize [realizes_defillPickChild, realizes_defillSplice, realizes_defillFinish]
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize [realizes_defillPickChild, realizes_defillSplice, realizes_defillFinish] with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     first
-    | exact h16
+    | exact h
     | (dsimp only [defillStep] at hv
        simp_all only [StateTransitionSpec.clientHistory,
          StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
          StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid]
        fits)
-
-/-- `defillStep` is uniformly realized over `Fits w 16` once source memory admissibility holds. -/
-private theorem realizes_defillStep : Realizes .exact
-    defillStep (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_defillStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Refill node `rootIdx` (`d = ![itemBase, nodeBase, rootIdx, fuel]`) along its smallest-`ckey`
 child chain up to `targetSize`, clearing `rootIdx.parent := 0` before ascending back to `0`. -/
@@ -257,26 +225,18 @@ def defillSafe (w : ℕ) (d : Fin 4 → ℕ) (s : Memory.State) : Prop :=
       (fun w _ _ => Fits w 16)
       w () (d 3) (d 2) ⟨Function.update s.mem (d 1 + 12 * d 2 + 8) 0, s.frontier⟩
 
-private theorem realizes_defill_history : Realizes .exact
-    defill (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => defillSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (defill d)))
-    (fun _ _ => 0) := by
+/-- `defill` is uniformly realized on `defillSafe`. -/
+theorem realizes_defill : Realizes .exact
+    defill (.refl _) (WordEncoding.encode (α := Unit)) defillSafe (fun _ _ => 0) := by
   unfold defill
-  realize [realizes_defillStep]
+  realize [realizes_defillStep] with hv
   all_goals
-    obtain ⟨hs, hv⟩ := h
     simp only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
       Memory.valid] at hv
     first
     | fits [hv.1.1]
-    | exact fun _ => hs.2
-
-/-- `defill` is uniformly realized on `defillSafe`. -/
-theorem realizes_defill : Realizes .exact
-    defill (.refl _) (WordEncoding.encode (α := Unit)) defillSafe (fun _ _ => 0) :=
-  realizes_defill_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+    | exact fun _ => h.2
 
 /-- Single suffix-min update step on root `cur` (`d = ![nodeBase, cur]`), returning
 `cur.prevRoot`. -/
@@ -294,25 +254,16 @@ private def updateSuffixMinStep (d : Fin 2 → ℕ) : Memory.Prog ℕ := do
       Memory.write (d 0 + 12 * d 1 + 11) sm
   Memory.read (d 0 + 12 * d 1 + 9)
 
-private theorem realizes_updateSuffixMinStep_history : Realizes .exact
+private theorem realizes_updateSuffixMinStep : Realizes .exact
     updateSuffixMinStep (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (updateSuffixMinStep d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [updateSuffixMinStep] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid]
     fits
-
-private theorem realizes_updateSuffixMinStep : Realizes .exact
-    updateSuffixMinStep (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_updateSuffixMinStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Propagate suffix-min pointers from `startIdx` up `prevRoot` links (`d = ![nodeBase, startIdx,
 fuel]`). -/
@@ -356,24 +307,16 @@ private def shInsertInit (d : Fin 6 → ℕ) : Memory.Prog Unit := do
   Memory.write (d 1 + 12 * d 3 + 10) 0
   Memory.write (d 1 + 12 * d 3 + 11) (d 3)
 
-private theorem realizes_shInsertInit_history : Realizes .exact
+private theorem realizes_shInsertInit : Realizes .exact
     shInsertInit (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (shInsertInit d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [shInsertInit] at hv
     simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.write, Memory.step_write, Memory.valid]
   all_goals fits
-
-private theorem realizes_shInsertInit : Realizes .exact
-    shInsertInit (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_shInsertInit_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Write all 12 fields of a fresh combined node (`d = ![nodeBase, z, y, p, rank, target]`). -/
 private def combineWriteParent (d : Fin 6 → ℕ) : Memory.Prog Unit := do
@@ -390,25 +333,16 @@ private def combineWriteParent (d : Fin 6 → ℕ) : Memory.Prog Unit := do
   Memory.write (d 0 + 12 * d 3 + 10) 0
   Memory.write (d 0 + 12 * d 3 + 11) 0
 
-private theorem realizes_combineWriteParent_history : Realizes .exact
+private theorem realizes_combineWriteParent : Realizes .exact
     combineWriteParent (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (combineWriteParent d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [combineWriteParent] at hv
     simp_all only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.runClient_lift, StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.write, Memory.step_write, Memory.valid]
   all_goals fits
-
-private theorem realizes_combineWriteParent : Realizes .exact
-    combineWriteParent (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_combineWriteParent_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Initialize parent node `p` combining `z` and `y` (`d = ![nodeBase, z, y, p, zRank,
 zTarget, rankThreshold]`). -/
@@ -442,16 +376,13 @@ private theorem validHistory_combineInitParent {w : ℕ} {d : Fin 7 → ℕ} {s 
   · have ⟨h4, _⟩ := validHistory_combineWriteParent hv
     exact ⟨h4, fun _ hm => absurd hm hmod⟩
 
-private theorem realizes_combineInitParent_history : Realizes .exact
+private theorem realizes_combineInitParent : Realizes .exact
     combineInitParent (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w 16 ∧ Fits w (d 6) ∧
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (combineInitParent d)))
-    (fun _ _ => 0) := by
+    (fun w d _ => Fits w 16 ∧ Fits w (d 6)) (fun _ _ => 0) := by
   unfold combineInitParent
-  realize [realizes_combineWriteParent]
+  realize [realizes_combineWriteParent] with hv
   all_goals
-    obtain ⟨h16, h6, hv⟩ := h
+    obtain ⟨h16, h6⟩ := h
     have ⟨h4, h5⟩ := validHistory_combineInitParent hv
     first
     | exact h4
@@ -459,11 +390,6 @@ private theorem realizes_combineInitParent_history : Realizes .exact
     | exact h5 (by assumption) (by assumption)
     | omega
     | fits
-
-private theorem realizes_combineInitParent : Realizes .exact
-    combineInitParent (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d _ => Fits w 16 ∧ Fits w (d 6)) (fun _ _ => 0) :=
-  realizes_combineInitParent_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h.1, h.2, hv⟩)
 
 /-- Unlink `firstRoot` from the front of the root list (`d = ![nodeBase, firstRoot]`), returning
 the new `firstRoot` (`nextRoot`). -/
@@ -475,24 +401,16 @@ private def combinePopFront (d : Fin 2 → ℕ) : Memory.Prog ℕ := do
     pure ()
   pure nxt
 
-private theorem realizes_combinePopFront_history : Realizes .exact
+private theorem realizes_combinePopFront : Realizes .exact
     combinePopFront (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (combinePopFront d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [combinePopFront] at hv
     simp_all only [ne_eq, not_false_eq_true, ite_true, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid]
   all_goals fits
-
-private theorem realizes_combinePopFront : Realizes .exact
-    combinePopFront (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_combinePopFront_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Prepare combined parent node `nodeCount + 1` before calling `defill` (`d = ![itemBase,
 nodeBase, z, firstRoot, nodeCount, fuel, rankThreshold]`), returning `nextFirst`. -/
@@ -503,14 +421,12 @@ private def combinePreInit (d : Fin 7 → ℕ) : Memory.Prog ℕ := do
   combineInitParent ![d 1, d 2, d 3, d 4 + 1, zRank, zTgt, d 6]
   pure nextFirst
 
-private theorem realizes_combinePreInit_history : Realizes .exact
+private theorem realizes_combinePreInit : Realizes .exact
     combinePreInit (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d s => Fits w 16 ∧ Fits w (d 4 + 1) ∧ Fits w (d 6) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (combinePreInit d)))
-    (fun _ _ => 0) := by
-  realize [realizes_combinePopFront, realizes_combineInitParent]
+    (fun w d _ => Fits w 16 ∧ Fits w (d 4 + 1) ∧ Fits w (d 6)) (fun _ _ => 0) := by
+  realize [realizes_combinePopFront, realizes_combineInitParent] with hv
   all_goals
-    obtain ⟨h16, hp, h6, hv⟩ := h
+    obtain ⟨h16, hp, h6⟩ := h
     first
     | exact h16
     | exact h6
@@ -520,11 +436,6 @@ private theorem realizes_combinePreInit_history : Realizes .exact
          StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
          Memory.step_read, Memory.valid]
        fits)
-
-private theorem realizes_combinePreInit : Realizes .exact
-    combinePreInit (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d _ => Fits w 16 ∧ Fits w (d 4 + 1) ∧ Fits w (d 6)) (fun _ _ => 0) :=
-  realizes_combinePreInit_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h.1, h.2.1, h.2.2, hv⟩)
 
 /-- Combine `z` and `firstRoot` into `nodeCount + 1` and run `defill` (`d = ![itemBase, nodeBase,
 z, firstRoot, nodeCount, fuel, rankThreshold]`), returning `(newNode, nextFirst)`. -/
@@ -607,31 +518,21 @@ private def combineStepSafe (w : ℕ)
       combineOneSafe w ![combineItemBase d, combineNodeBase d, combineZ d,
         combineFirstRoot d, combineNodeCount d, combineFuel d, combineRankThreshold d] s)
 
-private theorem realizes_combineStep_history : Realizes .exact
+private theorem realizes_combineStep : Realizes .exact
     combineStep (appendWords (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
-    (fun w d s => combineStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (combineStep d)))
-    (fun _ _ => 0) := by
+    combineStepSafe (fun _ _ => 0) := by
   unfold combineStep
-  realize [realizes_combineOne]
+  realize [realizes_combineOne] with hv
   all_goals
-    obtain ⟨hs, hv⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ite_false, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.step_read, Memory.valid]
     first
-    | exact hs.2 (by assumption) (by assumption)
-    | fits [hs.1]
-
-private theorem realizes_combineStep : Realizes .exact
-    combineStep (appendWords (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ)))
-    (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
-    combineStepSafe (fun _ _ => 0) :=
-  realizes_combineStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+    | exact h.2 (by assumption) (by assumption)
+    | fits [h.1]
 
 /-- Link root `z` onto the front of `firstRoot` and update `z.suffixMin` (`d = ![nodeBase, z,
 firstRoot]`). -/
@@ -652,26 +553,17 @@ private def shInsertLinkRoot (d : Fin 3 → ℕ) : Memory.Prog Unit := do
     else
       Memory.write (d 0 + 12 * d 1 + 11) sm
 
-private theorem realizes_shInsertLinkRoot_history : Realizes .exact
+private theorem realizes_shInsertLinkRoot : Realizes .exact
     shInsertLinkRoot (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (shInsertLinkRoot d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [shInsertLinkRoot] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.runClient_lift,
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
   all_goals fits
-
-private theorem realizes_shInsertLinkRoot : Realizes .exact
-    shInsertLinkRoot (.refl _) (WordEncoding.encode (α := Unit))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_shInsertLinkRoot_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Flat-parameter `shInsert` (`d = ![itemBase, nodeBase, firstRoot, itemCount, nodeCount, val,
 origKey, fuel, rankThreshold]`), returning `(newFirstRoot, newItemCount, newNodeCount)`. -/
@@ -754,25 +646,18 @@ private def extractPopItem (d : Fin 3 → ℕ) : Memory.Prog (ℕ × ℕ) := do
   Memory.write (d 1 + 12 * d 2 + 3) (xSz - 1)
   pure (val, popKey)
 
-private theorem realizes_extractPopItem_history : Realizes .exact
+private theorem realizes_extractPopItem : Realizes .exact
     extractPopItem (.refl _) (WordEncoding.encode (α := ℕ × ℕ))
-    (fun w d s => Fits w 16 ∧ 1 ≤ s.mem (d 1 + 12 * d 2 + 3) ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (extractPopItem d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w d s => Fits w 16 ∧ 1 ≤ s.mem (d 1 + 12 * d 2 + 3)) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hsz, hv⟩ := h
+    obtain ⟨h16, hsz⟩ := h
     dsimp only [extractPopItem] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
   all_goals first | omega | fits
-
-private theorem realizes_extractPopItem : Realizes .exact
-    extractPopItem (.refl _) (WordEncoding.encode (α := ℕ × ℕ))
-    (fun w d s => Fits w 16 ∧ 1 ≤ s.mem (d 1 + 12 * d 2 + 3)) (fun _ _ => 0) :=
-  realizes_extractPopItem_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h.1, h.2, hv⟩)
 
 /-- Unlink root `x` from the doubly-linked root list (`d = ![nodeBase, firstRoot, x]`),
 returning `(newFirstRoot, xPrevRoot)`. -/
@@ -789,25 +674,17 @@ private def unlinkLinks (d : Fin 3 → ℕ) : Memory.Prog (ℕ × ℕ) := do
   else
     pure (q, 0)
 
-private theorem realizes_unlinkLinks_history : Realizes .exact
+private theorem realizes_unlinkLinks : Realizes .exact
     unlinkLinks (.refl _) (WordEncoding.encode (α := ℕ × ℕ))
-    (fun w d s => Fits w 16 ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (unlinkLinks d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w _ _ => Fits w 16) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, hv⟩ := h
     dsimp only [unlinkLinks] at hv
     simp_all only [ne_eq, not_false_eq_true, not_true_eq_false, ite_true, ite_false,
       StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
   all_goals fits
-
-private theorem realizes_unlinkLinks : Realizes .exact
-    unlinkLinks (.refl _) (WordEncoding.encode (α := ℕ × ℕ))
-    (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
-  realizes_unlinkLinks_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Unlink leaf root `x` and propagate suffix-min updates (`d = ![nodeBase, firstRoot, x, fuel]`),
 returning the new `firstRoot`. -/
@@ -863,27 +740,19 @@ private def extractFixupSafe (w : ℕ) (d : Fin 5 → ℕ) (s : Memory.State) : 
       updateSuffixMinSafe w ![d 1, d 3, d 4]
         ((Memory.spec 0).clientState s (defill ![d 0, d 1, d 3, d 4])))
 
-private theorem realizes_extractFixup_history : Realizes .exact
+private theorem realizes_extractFixup : Realizes .exact
     extractFixup (.refl _) (WordEncoding.encode (α := ℕ))
-    (fun w d s => extractFixupSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (extractFixup d)))
-    (fun _ _ => 0) := by
+    extractFixupSafe (fun _ _ => 0) := by
   unfold extractFixup
-  realize [realizes_extractUnlinkLeaf, realizes_defill, realizes_updateSuffixMinUp]
+  realize [realizes_extractUnlinkLeaf, realizes_defill, realizes_updateSuffixMinUp] with hv
   all_goals
-    obtain ⟨hs, hv⟩ := h
-    obtain ⟨h16, h2sz, hs1, hs2⟩ := hs
+    obtain ⟨h16, h2sz, hs1, hs2⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [and_self, true_and, and_false, false_and, not_false_eq_true,
       not_true_eq_false, true_implies, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.step_read, Memory.valid]
   all_goals fits
-
-private theorem realizes_extractFixup : Realizes .exact
-    extractFixup (.refl _) (WordEncoding.encode (α := ℕ))
-    extractFixupSafe (fun _ _ => 0) :=
-  realizes_extractFixup_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Flat-parameter `shExtractMin` (`d = ![itemBase, nodeBase, firstRoot, fuel]`), returning
 `(newFirstRoot, found, val, popKey)`. -/
@@ -905,16 +774,13 @@ private def shExtractMinRawSafe (w : ℕ) (d : Fin 4 → ℕ) (s : Memory.State)
       extractFixupSafe w ![d 0, d 1, d 2, x, d 3]
         ((Memory.spec 0).clientState s (extractPopItem ![d 0, d 1, x])))
 
-private theorem realizes_shExtractMinRaw_history : Realizes .exact
+private theorem realizes_shExtractMinRaw : Realizes .exact
     shExtractMinRaw (.refl _) (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
-    (fun w d s => shExtractMinRawSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (shExtractMinRaw d)))
-    (fun _ _ => 0) := by
+    shExtractMinRawSafe (fun _ _ => 0) := by
   unfold shExtractMinRaw
-  realize [realizes_extractPopItem, realizes_extractFixup]
+  realize [realizes_extractPopItem, realizes_extractFixup] with hv
   all_goals
-    obtain ⟨hs, hv⟩ := h
-    obtain ⟨h16, hs2⟩ := hs
+    obtain ⟨h16, hs2⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ite_false, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
@@ -923,11 +789,6 @@ private theorem realizes_shExtractMinRaw_history : Realizes .exact
     | exact (hs2 (by assumption)).1
     | exact (hs2 (by assumption)).2
     | fits
-
-private theorem realizes_shExtractMinRaw : Realizes .exact
-    shExtractMinRaw (.refl _) (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
-    shExtractMinRawSafe (fun _ _ => 0) :=
-  realizes_shExtractMinRaw_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Result returned by `shExtractMin`: updated handle, found flag (`1` iff non-empty),
 extracted item payload `val`, and extracted corrupted key `key`. -/
@@ -1002,30 +863,20 @@ private def collectItemsStep (d : (ℕ × ℕ × ℕ) × (ℕ × ℕ)) : Memory.
   else
     pure (nxt, collectCurOut d)
 
-private theorem realizes_collectItemsStep_history : Realizes .exact
+private theorem realizes_collectItemsStep : Realizes .exact
     collectItemsStep (appendWords (WordEncoding.encode (α := ℕ × ℕ × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ × ℕ))
-    (fun w d s => Fits w 16 ∧ Fits w (collectCurOut d + 1) ∧
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (collectItemsStep d)))
-    (fun _ _ => 0) := by
-  realize
+    (fun w d _ => Fits w 16 ∧ Fits w (collectCurOut d + 1)) (fun _ _ => 0) := by
+  realize with hv
   all_goals
-    obtain ⟨h16, ho, hv⟩ := h
+    obtain ⟨h16, ho⟩ := h
     dsimp only [collectItemsStep] at hv
     simp_all only [ite_true, StateTransitionSpec.clientHistory,
       StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
       Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
   all_goals fits
-
-private theorem realizes_collectItemsStep : Realizes .exact
-    collectItemsStep (appendWords (WordEncoding.encode (α := ℕ × ℕ × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ)))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    (fun w d _ => Fits w 16 ∧ Fits w (collectCurOut d + 1)) (fun _ _ => 0) :=
-  realizes_collectItemsStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h.1, h.2, hv⟩)
 
 /-- Scan the linked item list starting at `head` (`d = ![itemBase, ck, outBase, head, curOut,
 fuel]`), appending corrupted payload values `val` to `outBase[curOut..]`. -/
@@ -1087,19 +938,15 @@ private def collectNodeStepSafe (w : ℕ)
         collectNodeOutBase d, s.mem (collectNodeBase d + 12 * collectNodeIdx d + 4),
         collectNodeOutCount d, collectNodeFuel d] s)
 
-private theorem realizes_collectNodeStep_history : Realizes .exact
+private theorem realizes_collectNodeStep : Realizes .exact
     collectNodeStep (appendWords (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ)))
     (WordEncoding.encode (α := ℕ × ℕ))
-    (fun w d s => collectNodeStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (collectNodeStep d)))
-    (fun _ _ => 0) := by
+    collectNodeStepSafe (fun _ _ => 0) := by
   unfold collectNodeStep
-  realize [realizes_collectItems]
+  realize [realizes_collectItems] with hv
   all_goals
-    obtain ⟨hs, hv⟩ := h
-    obtain ⟨h16, ho, hs2⟩ := hs
+    obtain ⟨h16, ho, hs2⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
@@ -1107,13 +954,6 @@ private theorem realizes_collectNodeStep_history : Realizes .exact
   all_goals first
     | exact hs2 (by assumption)
     | fits
-
-private theorem realizes_collectNodeStep : Realizes .exact
-    collectNodeStep (appendWords (WordEncoding.encode (α := ℕ × ℕ × ℕ × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ)))
-    (WordEncoding.encode (α := ℕ × ℕ))
-    collectNodeStepSafe (fun _ _ => 0) :=
-  realizes_collectNodeStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
 
 /-- Flat-parameter `shCollectCorrupted` (`d = ![itemBase, nodeBase, nodeStart, nodeCount, outBase,
 outCount, fuel]`), scanning nodes `(nodeStart, nodeCount]` and returning the new `outCount`. -/

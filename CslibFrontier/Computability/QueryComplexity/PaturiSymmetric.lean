@@ -335,19 +335,6 @@ private theorem arccos_grid_sep {n Γ a b : ℕ} (hΓ : 1 ≤ Γ) (hΓn : 16 * �
   rw [div_mul_cancel₀ _ (ne_of_gt hnpos)] at hmul
   linarith only [hmul]
 
-private theorem sum_inv_sq_le_two {s : Finset ℕ} (hs : ∀ d ∈ s, 1 ≤ d) :
-    ∑ d ∈ s, (1 : ℝ) / ((d : ℝ) ^ 2) ≤ 2 := by
-  set M := s.sup id + 1
-  refine le_trans (sum_le_sum_of_subset_of_nonneg (fun d hd =>
-    mem_Ico.mpr ⟨hs d hd, Nat.lt_succ_of_le (Finset.le_sup (f := id) hd)⟩) fun _ _ _ =>
-      by positivity) ?_
-  by_cases hM : M ≤ 1
-  · rw [Ico_eq_empty (by omega), sum_empty]; norm_num
-  · rw [sum_eq_sum_Ico_succ_bot (by omega : 1 < M)]
-    have htail := Finset.sum_Ico_inv_sq_le (a := 2) (b := M) (le_refl 2)
-    norm_num at htail ⊢
-    linarith
-
 private theorem fejerKernel_grid_diff_le {n Γ r a b j : ℕ} (hΓ : 1 ≤ Γ) (hΓn : 16 * Γ ≤ n)
     (hr : 1 ≤ r) (hab : a < b) (hbΓ : b ≤ Γ) (hbj : b ≤ j) :
     fejerKernel r (gridAngle n j - gridAngle n a) ≤
