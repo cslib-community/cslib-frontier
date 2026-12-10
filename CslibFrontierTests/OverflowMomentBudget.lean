@@ -3,19 +3,25 @@ Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowBudget
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for correlated moment budgets and actual overflow tails
+# Tests for correlated overflow moment budgets and dyadic noise decay
 
-The active source, both noise arrays and the overflow event share one Boolean draw.
-At normalization `N = 1`, `u = 1/2`, the individual budgets are attained, so the
-weighted fourth-moment estimate is sharp. Values outside the retained source can be negative.
-An actual compression run then yields the strict tail comparison `21^4 ≤ 49^4`.
+Checks sharp fourth-moment Minkowski budgets, actual signed-increment compression runs, and
+uniform dyadic propagation/decay budgets (including a slower-decay counterexample).
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.OverflowMomentBudget
 
@@ -26,6 +32,10 @@ private def active (σ : Bool) (_ : Fin 1) : Prop := σ = true
 
 private instance (σ : Bool) (x : Fin 1) : Decidable (active σ x) :=
   inferInstanceAs (Decidable (σ = true))
+
+private def initial : State (Fin 1) := { defaultValue := 0, row := 0 }
+
+section MomentBudget
 
 private def signal (i σ : Bool) (_ : Fin 1) : ℝ :=
   if σ then if i then 2 else 1 else -100
@@ -40,7 +50,6 @@ private theorem signal_moment (i : Bool) :
   rw [Fintype.expect_bool]
   cases i <;> norm_num [active, signal, budget]
 
--- The common draw gives no independence, and the weighted Minkowski budget is attained.
 example : vertexNormPow 4 1 (1 / 2) active
     (fun σ x => ∑ i : Bool, weight i * signal i σ x) = 28561 := by
   unfold vertexNormPow
@@ -57,14 +66,13 @@ example : vertexNormPow 4 1 (1 / 2) active
   norm_num [weight, budget, Fintype.sum_bool] at h ⊢
   exact h
 
--- Scalars of either sign factor out with absolute value.
 example : vertexNormPow 4 1 (1 / 2) active (fun σ x => -3 * signal false σ x) = 81 := by
   rw [vertexNormPow_const_mul, signal_moment]
   norm_num [budget]
 
--- The positive-moment sum theorem includes empty index sets and zero normalization.
 example : vertexNormPow 4 1 (1 / 2) active
-    (fun σ x => ∑ i ∈ (∅ : Finset Bool), signal i σ x) = 0 := by
+    (fun σ x => ∑ i ∈ (∅ : Finset Bool), signal i σ x) = 0 ∧
+    vertexNormPow 4 1 1 (fun (_ : Empty) (_ : Fin 1) => True) (fun σ _ => nomatch σ) = 0 := by
   simp [vertexNormPow]
 
 example : vertexNormPow 1 0 1 active
@@ -75,74 +83,150 @@ example : vertexNormPow 1 0 1 active
     (by intros; simp [vertexNormPow])
   simpa using h
 
-example : vertexNormPow 4 1 1 (fun (_ : Empty) (_ : Fin 1) => True)
-    (fun σ _ => nomatch σ) = 0 := by
-  simp [vertexNormPow]
-
-private def initial : State (Fin 1) := { defaultValue := 0, row := 0 }
-
-private def increments (σ : Bool) (i : ℕ) (_ : Fin 1) : Fin 2 → ℝ :=
+private def increments1 (σ : Bool) (i : ℕ) (_ : Fin 1) : Fin 2 → ℝ :=
   if σ = true ∧ i = 1 then ![4, -2] else 0
 
 private def noiseBudget (i : ℕ) : ℝ := if i = 0 then 4 else 3
 
-private def noise (i : ℕ) (σ : Bool) (_ : Fin 1) : ℝ :=
+private def noise1 (i : ℕ) (σ : Bool) (_ : Fin 1) : ℝ :=
   if σ then noiseBudget i else -100
 
-private theorem first_overflow :
+private theorem first_overflow1 :
     IsFirstOverflow univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
-      (increments true) initial 1 := by
+      (increments1 true) initial 1 := by
   constructor
   · intro i hi
     have hi0 : i = 0 := by omega
     subst i
-    norm_num [stepThreshold, inputRow, iterate, initial, increments,
+    norm_num [stepThreshold, inputRow, iterate, initial, increments1,
       threshold, kthLargest, entrySize, Fin.univ_succ, filter_insert, filter_singleton]
-  · norm_num [stepThreshold, inputRow, iterate, advance, initial, increments,
+  · norm_num [stepThreshold, inputRow, iterate, advance, initial, increments1,
       newDefault, threshold, kthLargest, entrySize, update, updateEntry, radius, defaultEntry,
       Fin.univ_succ, filter_insert, filter_singleton]
 
-private theorem selected_tail :
+private theorem selected_tail1 :
     firstOverflowNoiseTail univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
-      (increments true) initial 2 (fun _ => 7) (fun i => noise i true 0) = 21 := by
+      (increments1 true) initial 2 (fun _ => 7) (fun i => noise1 i true 0) = 21 := by
   have hevent (j : ℕ) :
       IsFirstOverflow univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
-        (increments true) initial j ↔ j = 1 :=
-    ⟨fun hj => hj.unique first_overflow, fun h => h ▸ first_overflow⟩
+        (increments1 true) initial j ↔ j = 1 :=
+    ⟨fun hj => hj.unique first_overflow1, fun h => h ▸ first_overflow1⟩
   unfold firstOverflowNoiseTail
   simp only [hevent]
-  norm_num [sum_range_succ, noise, noiseBudget, Finset.sum_Ico_succ_top]
+  norm_num [sum_range_succ, noise1, noiseBudget, Finset.sum_Ico_succ_top]
 
-private theorem noise_moment (i : ℕ) :
-    vertexNormPow 4 1 (1 / 2) active (noise i) = noiseBudget i ^ 4 := by
+private theorem noise1_moment (i : ℕ) :
+    vertexNormPow 4 1 (1 / 2) active (noise1 i) = noiseBudget i ^ 4 := by
   unfold vertexNormPow
   rw [Fintype.expect_bool]
-  by_cases hi : i = 0 <;> norm_num [active, noise, noiseBudget, hi]
+  by_cases hi : i = 0 <;> norm_num [active, noise1, noiseBudget, hi]
 
--- This consumes the budget theorem for the actual signed-increment compression run.
 example : vertexNormPow 4 1 (1 / 2) active
     (fun σ _ => firstOverflowNoiseTail univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
-      (increments σ) initial 2 (fun _ => 7) (fun i => noise i σ 0)) ≤ 5764801 := by
+      (increments1 σ) initial 2 (fun _ => 7) (fun i => noise1 i σ 0)) ≤ 5764801 := by
   have h := vertexNormPow_firstOverflowNoiseTail_le_pow_sum
     (fun (_ : Bool) (_ : Fin 1) => (univ : Finset (Fin 1)))
-    (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun σ _ => increments σ)
+    (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun σ _ => increments1 σ)
     (fun _ _ => initial) 2 (by decide : 4 ≠ 0) (N := 1) (u := 1 / 2) (by norm_num)
-    active (fun _ => 7) noiseBudget noise
+    active (fun _ => 7) noiseBudget noise1
     (by intros; norm_num)
     (by intro i _; simp only [noiseBudget]; split_ifs <;> norm_num)
     (by intro i _ σ x hx; change σ = true at hx; subst σ
-        simp only [noise, ↓reduceIte, noiseBudget]; split_ifs <;> norm_num)
-    (fun i _ => (noise_moment i).le)
+        simp only [noise1, ↓reduceIte, noiseBudget]; split_ifs <;> norm_num)
+    (fun i _ => (noise1_moment i).le)
   norm_num [sum_range_succ, noiseBudget] at h
-  simpa [noise] using h
+  simpa [noise1] using h
 
 example : vertexNormPow 4 1 (1 / 2) active
     (fun σ _ => firstOverflowNoiseTail univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
-      (increments σ) initial 2 (fun _ => 7) (fun i => noise i σ 0)) = 194481 := by
+      (increments1 σ) initial 2 (fun _ => 7) (fun i => noise1 i σ 0)) = 194481 := by
   unfold vertexNormPow
   rw [Fintype.expect_bool]
   dsimp only
-  rw [selected_tail]
+  rw [selected_tail1]
   norm_num [active]
+
+end MomentBudget
+
+section NoiseDecay
+
+example (m : ℕ) :
+    ∑ i ∈ range m, (28 : ℝ) ^ (m - i) * (1 / 64) ^ dyadicSlack m i ≤ 7 / 9 := by
+  have h := sum_propagation_mul_dyadic_decay_le (C := 28) (q := 1 / 64)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) m
+  norm_num at h ⊢
+  exact h
+
+example : ∑ i ∈ range 2, (28 : ℝ) ^ (2 - i) * (1 / 64) ^ dyadicSlack 2 i = 161 / 256 := by
+  norm_num [sum_range_succ, dyadicSlack]
+
+-- Decay one half is too slow to absorb even one factor of 28.
+example : 1 < ∑ i ∈ range 1, (28 : ℝ) ^ (1 - i) * (1 / 2) ^ dyadicSlack 1 i := by
+  norm_num [sum_range_succ, dyadicSlack]
+
+private def increments0 (σ : Bool) (i : ℕ) (_ : Fin 1) : Fin 2 → ℝ :=
+  if σ = true ∧ i = 0 then ![4, -2] else 0
+
+private noncomputable def noise0 (i : ℕ) (σ : Bool) (_ : Fin 1) : ℝ :=
+  if σ then (1 / 64) ^ dyadicSlack 2 i else -100
+
+private theorem first_overflow0 :
+    IsFirstOverflow univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (increments0 true) initial 0 := by
+  constructor
+  · intro i hi; omega
+  · norm_num [stepThreshold, inputRow, initial, increments0,
+      threshold, kthLargest, entrySize, Fin.univ_succ, filter_insert, filter_singleton]
+
+private theorem selected_tail0 :
+    firstOverflowNoiseTail {0} (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (increments0 true) initial 2 (fun i => 28 ^ (2 - i)) (fun i => noise0 i true 0) =
+        161 / 256 := by
+  have hevent (j : ℕ) :
+      IsFirstOverflow univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (increments0 true) initial j ↔ j = 0 :=
+    ⟨fun hj => hj.unique first_overflow0, fun h => h ▸ first_overflow0⟩
+  rw [show ({0} : Finset (Fin 1)) = univ by decide]
+  unfold firstOverflowNoiseTail
+  simp only [hevent]
+  norm_num [sum_range_succ, noise0, dyadicSlack, sum_Ico_succ_top]
+
+private theorem noise0_moment (i : ℕ) :
+    vertexNormPow 4 1 (1 / 2) active (noise0 i) =
+      ((1 / 64 : ℝ) ^ dyadicSlack 2 i) ^ 4 := by
+  unfold vertexNormPow
+  rw [Fintype.expect_bool]
+  norm_num [active, noise0, abs_of_nonneg (pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 64) _)]
+  ring
+
+example : vertexNormPow 4 1 (1 / 2) active
+    (fun σ _ => firstOverflowNoiseTail univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (increments0 σ) initial 2 (fun i => 28 ^ (2 - i)) (fun i => noise0 i σ 0)) =
+        (161 / 256 : ℝ) ^ 4 := by
+  unfold vertexNormPow
+  rw [Fintype.expect_bool]
+  norm_num [active, selected_tail0]
+
+example : vertexNormPow 4 1 (1 / 2) active
+    (fun σ _ => firstOverflowNoiseTail univ (fun _ => 1) (fun _ => 1) (fun _ => 1)
+      (increments0 σ) initial 2 (fun i => 28 ^ (2 - i)) (fun i => noise0 i σ 0)) ≤
+        (7 / 9 : ℝ) ^ 4 := by
+  have h := vertexNormPow_firstOverflowNoiseTail_le_dyadic_budget
+    (fun (_ : Bool) (_ : Fin 1) => (univ : Finset (Fin 1)))
+    (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun σ _ => increments0 σ)
+    (fun _ _ => initial) 2 (by decide : 4 ≠ 0) (N := 1) (u := 1 / 2) (by norm_num)
+    active (C := 28) (q := 1 / 64) (ε := 1)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) noise0
+    (by
+      intro i _ σ x hx
+      have hs : σ = true := hx
+      subst σ
+      change 0 ≤ (1 / 64 : ℝ) ^ dyadicSlack 2 i
+      positivity)
+    (fun i _ => by simpa using (noise0_moment i).le)
+  norm_num at h ⊢
+  exact h
+
+end NoiseDecay
 
 end CslibFrontierTests.OverflowMomentBudget
