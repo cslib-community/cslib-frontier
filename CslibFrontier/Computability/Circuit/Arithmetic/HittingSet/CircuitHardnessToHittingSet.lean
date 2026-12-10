@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWGenera
 public import CslibFrontier.Computability.Circuit.Arithmetic.RootCircuit
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -235,9 +236,8 @@ private theorem kiSeed_lt (ε : ℝ) (s : ℕ) : (kiSeed ε s : ℝ) < (s : ℝ)
 private theorem kiSeed_le {ε : ℝ} {s : ℕ} (hs : 1 ≤ s) : kiSeed ε s ≤ s := by
   refine Nat.ceil_le.2 ?_
   have hs' : (1 : ℝ) ≤ s := by exact_mod_cast hs
-  calc (s : ℝ) ^ (min ε 1 / 5) ≤ (s : ℝ) ^ (1 : ℝ) :=
-        Real.rpow_le_rpow_of_exponent_le hs' (by linarith [min_le_right ε 1])
-    _ = s := Real.rpow_one _
+  have hmin : min ε 1 ≤ 1 := min_le_right ε 1
+  real_log
 
 private theorem tendsto_kiSeed {ε : ℝ} (hε : 0 < ε) : Tendsto (kiSeed ε) atTop atTop := by
   refine tendsto_atTop.2 fun b => ?_
@@ -279,12 +279,8 @@ private theorem pow_le_kiSeed_pow {ε : ℝ} (hε : 0 < ε) (A : ℕ) {s : ℕ} 
     rw [div_le_iff₀ hδ] at this
     linarith
   have key : (s : ℝ) ^ (A : ℕ) ≤ (kiSeed ε s : ℝ) ^ ⌈(A : ℝ) / δ⌉₊ := by
-    calc (s : ℝ) ^ (A : ℕ) = (s : ℝ) ^ (A : ℝ) := (Real.rpow_natCast _ A).symm
-      _ ≤ (s : ℝ) ^ (δ * ⌈(A : ℝ) / δ⌉₊) := Real.rpow_le_rpow_of_exponent_le hs' hC
-      _ = ((s : ℝ) ^ δ) ^ ⌈(A : ℝ) / δ⌉₊ := by
-          rw [Real.rpow_mul (by positivity), Real.rpow_natCast]
-      _ ≤ (kiSeed ε s : ℝ) ^ ⌈(A : ℝ) / δ⌉₊ :=
-          pow_le_pow_left₀ (by positivity) (rpow_le_kiSeed ε s) _
+    have hki : (0 : ℝ) < kiSeed ε s := lt_of_lt_of_le (by positivity) (rpow_le_kiSeed ε s)
+    real_log [δ, hC, rpow_le_kiSeed ε s]
   exact_mod_cast key
 
 private theorem card_designUniverse_sq_le (m : ℕ) :
@@ -311,19 +307,15 @@ private theorem grid_exp_le {ε : ℝ} (hε : 0 < ε) {s : ℕ} (hs2 : 2 ≤ s)
       nlinarith
     simp only [x]
     exact_mod_cast this
-  have hlogy : Real.log ((s * m + 1 : ℕ) : ℝ) ≤ 3 * Real.log x := by
-    calc Real.log ((s * m + 1 : ℕ) : ℝ) ≤ Real.log (x ^ 3) := Real.log_le_log (by positivity) hy
-      _ = 3 * Real.log x := by rw [Real.log_pow]; norm_num
+  have hlogy : Real.log ((s * m + 1 : ℕ) : ℝ) ≤ 3 * Real.log x := by real_log [hy]
   have hN : ((4 * (m + 1) ^ 4 : ℕ) : ℝ) ≤ 324 * u ^ 4 := by
     have : (m : ℝ) + 1 ≤ 3 * u := by linarith [kiSeed_lt ε s]
     calc ((4 * (m + 1) ^ 4 : ℕ) : ℝ) = 4 * ((m : ℝ) + 1) ^ 4 := by push_cast; rfl
       _ ≤ 4 * (3 * u) ^ 4 := by gcongr
       _ = 324 * u ^ 4 := by ring
   have hu5 : u ^ 5 ≤ x ^ ε := by
-    calc u ^ 5 = u ^ ((5 : ℕ) : ℝ) := (Real.rpow_natCast u 5).symm
-      _ = x ^ (δ * 5) := by rw [Real.rpow_mul (by positivity), ← hudef]; norm_num
-      _ ≤ x ^ ε := Real.rpow_le_rpow_of_exponent_le hx1 (by
-          simp only [δ]; linarith [min_le_left ε 1])
+    have hmin : min ε 1 ≤ ε := min_le_left ε 1
+    real_log [u, δ]
   have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hl0 : 0 ≤ Real.log ((s * m + 1 : ℕ) : ℝ) :=
     Real.log_nonneg (by exact_mod_cast Nat.le_add_left 1 (s * m))
@@ -343,12 +335,7 @@ private theorem eventually_grid_le {ε : ℝ} (hε : 0 < ε) :
       (Real.eventually_log_le_mul_rpow (kiDelta_pos hε)
         (by have := Real.log_pos one_lt_two; positivity : (0 : ℝ) < Real.log 2 / 1000)),
     eventually_ge_atTop 2] with s hlogx hs2
-  calc ((s * kiSeed ε s + 1 : ℕ) : ℝ) ^ (4 * (kiSeed ε s + 1) ^ 4)
-      = Real.exp (((4 * (kiSeed ε s + 1) ^ 4 : ℕ) : ℝ) *
-          Real.log ((s * kiSeed ε s + 1 : ℕ) : ℝ)) := by
-        rw [← Real.log_pow, Real.exp_log (by positivity)]
-    _ ≤ Real.exp (Real.log 2 * (s : ℝ) ^ ε) := Real.exp_le_exp.2 (grid_exp_le hε hs2 hlogx)
-    _ = 2 ^ ((s : ℝ) ^ ε) := by rw [Real.rpow_def_of_pos two_pos]
+  real_log [grid_exp_le hε hs2 hlogx]
 
 private theorem isHittingSet_and_card_kiHittingSet {K : Type u} [Field K] [CharZero K]
     {ε : ℝ} (hε : 0 < ε) {s : ℕ} (hs8 : 8 ≤ s)
@@ -375,14 +362,8 @@ private theorem isHittingSet_and_card_kiHittingSet {K : Type u} [Field K] [CharZ
 private theorem rpow_add_one_le {a r : ℝ} (ha1 : 1 ≤ a) (hr2 : 2 ≤ r) :
     a ^ r + 1 ≤ (a + 1) ^ r := by
   have ha0 : 0 < a := by linarith
-  have hq1 : 1 ≤ (a + 1) / a := by rw [le_div_iff₀ ha0]; linarith
-  have hpow := Real.rpow_le_rpow_of_exponent_le hq1 hr2
-  rw [Real.rpow_two, Real.div_rpow (by positivity) ha0.le] at hpow
-  have hmul : a ^ r * (((a + 1) / a) ^ 2) ≤ (a + 1) ^ r := by
-    rwa [le_div_iff₀ (by positivity : 0 < a ^ r), mul_comm] at hpow
-  have ha2_le : a ^ 2 ≤ a ^ r := by
-    rw [← Real.rpow_two]
-    exact Real.rpow_le_rpow_of_exponent_le ha1 hr2
+  have hmul : a ^ r * (((a + 1) / a) ^ 2) ≤ (a + 1) ^ r := by real_log [show a ≤ a + 1 by linarith]
+  have ha2_le : a ^ 2 ≤ a ^ r := by real_log
   have hident : a ^ r * (((a + 1) / a) ^ 2) = a ^ r + (a ^ r / a ^ 2) * (2 * a + 1) := by
     field_simp [ha0.ne']
     ring
@@ -421,22 +402,18 @@ private theorem exists_kiSeed_eq {ε : ℝ} (hε : 0 < ε) {S₁ m : ℕ} (hm2 :
       have hm1 : kiSeed ε S₁ ≤ m - 1 := by omega
       exact (rpow_le_kiSeed ε S₁).trans (by simp only [a]; exact_mod_cast hm1)
     have hS_le_ar : (S₁ : ℝ) ≤ a ^ r := by
-      calc (S₁ : ℝ) = ((S₁ : ℝ) ^ δ) ^ r := by
-            rw [← Real.rpow_mul (by positivity), mul_inv_cancel₀ hδ.ne', Real.rpow_one]
-        _ ≤ a ^ r := Real.rpow_le_rpow (by positivity) hS_le_a (by positivity)
+      rcases Nat.eq_zero_or_pos S₁ with rfl | hS1
+      · simp only [Nat.cast_zero]; positivity
+      · real_log [r, hS_le_a]
     have hlt : (S₁ : ℝ) < (s : ℝ) := hS_le_ar.trans_lt hs_gt
     exact le_of_lt (by exact_mod_cast hlt)
   · rw [kiSeed, Nat.ceil_eq_iff (by omega)]
+    have hs_pos : (0 : ℝ) < s := by positivity
     constructor
-    · calc ((m - 1 : ℕ) : ℝ) = a := rfl
-        _ = (a ^ r) ^ δ := by
-            rw [← Real.rpow_mul ha0.le, inv_mul_cancel₀ hδ.ne', Real.rpow_one]
-        _ < (s : ℝ) ^ δ := Real.rpow_lt_rpow (by positivity) hs_gt hδ
-    · calc (s : ℝ) ^ δ ≤ ((a + 1) ^ r) ^ δ :=
-            Real.rpow_le_rpow (by positivity) hs_le hδ.le
-        _ = a + 1 := by
-            rw [← Real.rpow_mul (by positivity), inv_mul_cancel₀ hδ.ne', Real.rpow_one]
-        _ = (m : ℝ) := ham
+    · change a < (s : ℝ) ^ δ
+      real_log [r, hs_gt]
+    · rw [← ham]
+      real_log [r, δ, hs_le]
 
 /-! ### Main Kabanets–Impagliazzo permanent-to-hitting-set theorems -/
 

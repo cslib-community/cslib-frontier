@@ -26,11 +26,9 @@ import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlmanWilliams
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Morgenstern's `Ω(N log N)` Linear-Circuit Bound and the Walsh–Hadamard Rigidity Dichotomy
@@ -559,12 +557,7 @@ private theorem mul_logb_le_of_isHadamard_of_norm_det_le {K : Type*} [RCLike K] 
     rw [Fintype.card_fin] at hnd
     rw [← hnd]
     exact pow_le_pow_left₀ (norm_nonneg _) hdet 2
-  rw [← pow_mul] at hsq
-  have hlog := Real.logb_le_logb_of_le one_lt_two (by positivity) hsq
-  rw [← Real.rpow_natCast (n : ℝ) n, Real.logb_rpow_eq_mul_logb_of_pos hnR_pos,
-    ← Real.rpow_natCast B (s * 2), Real.logb_rpow_eq_mul_logb_of_pos hB_pos, Nat.cast_mul,
-    Nat.cast_ofNat] at hlog
-  linarith [show (s : ℝ) * 2 * Real.logb 2 B = 2 * Real.logb 2 B * (s : ℝ) by ring]
+  real_log [Real.logb, hsq]
 
 /-- **Morgenstern's `Ω(n log n)` bound for Hadamard matrices (`innerSize`, `1 / 2 ≤ M`):**
 over `ℝ` or `ℂ` (`[RCLike K]`), every arbitrary-depth fan-in-2 circuit

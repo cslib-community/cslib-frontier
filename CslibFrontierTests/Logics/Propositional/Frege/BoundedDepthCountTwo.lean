@@ -15,9 +15,10 @@ import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 Exercises the public interface of `CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo`
 from a strict `module` client (ordinary `import`, no `import all`):
 
-* Concrete `PartialGraphMatching` insertion, erasure, extension, and `extensions` membership on
-  `Fin 3` (`n = 1`).
-* Concrete `GraphMatchingTree` height, negation involution, and leaf evaluation on `Fin 3`.
+* Concrete `PartialMatching (⊤ : SimpleGraph (Fin 3))` insertion, erasure, extension, and
+  `extensions` membership, plus `MatchingTree` negation involution and leaf evaluation on `Fin 3`.
+* Non-vacuous instantiation of `CountTwo.exists_extension_canonTree_height_lt` at `n = 128`,
+  `r = 1, ℓ = 1, s = 1`.
 * Concrete 1-line `DMFrege` refutation of `Count₂(1)` via `DMFrege.countTwoHypotheses 0`.
 * Concrete instantiation of the `d = 0` stretched-exponential lower bounds at `n = 256 ^ 2`
   (`2 ≤ proofSize L`), the polynomial `Frege` upper bound on `Count₂(3)`, and the depth-`2`
@@ -29,40 +30,52 @@ namespace CslibFrontierTests.Logics.Propositional.Frege.BoundedDepthCountTwo
 open Cslib Cslib.Logic.PL Cslib.Logic.PL.CountTwo
 
 example :
-    let ρ₀ : PartialGraphMatching (2 * 1 + 1) := .empty
-    let ρ₁ := ρ₀.insertEdge 0 1 (by decide) rfl rfl
-    ρ₀.freePairs = 1 ∧ ρ₁.size = 1 ∧ ρ₁.freePairs = 0 ∧
-      ρ₁.Extends ρ₀ ∧ ρ₁.eraseEdge 0 = ρ₀ := by
-  refine ⟨PartialGraphMatching.freePairs_empty, ?_, ?_, ?_, ?_⟩
-  · simpa using PartialGraphMatching.size_insertEdge
-      (PartialGraphMatching.empty : PartialGraphMatching (2 * 1 + 1))
-      (u := 0) (v := 1) (by decide) rfl rfl
-  · simpa using PartialGraphMatching.freePairs_insertEdge
-      (PartialGraphMatching.empty : PartialGraphMatching (2 * 1 + 1))
-      (u := 0) (v := 1) (by decide) rfl rfl
-  · exact PartialGraphMatching.extends_insertEdge (by decide) rfl rfl
-  · exact PartialGraphMatching.eraseEdge_insertEdge _ (by decide) rfl rfl
+    let ρ₀ : PHP.PartialMatching (⊤ : SimpleGraph (Fin (2 * 1 + 1))) := .empty
+    let ρ₁ := ρ₀.insertEdge 0 1 (by decide)
+      (PHP.PartialMatching.empty_toFun _) (PHP.PartialMatching.empty_toFun _)
+    ρ₁.size = 1 ∧ ρ₁.Extends ρ₀ ∧ ρ₁.eraseEdge 0 = ρ₀ ∧
+      ρ₁ ∈ ρ₀.extensions 1 0 ∧ ρ₀ ∈ ρ₀.extensions 1 1 := by
+  intro ρ₀ ρ₁
+  have hsz : ρ₁.size = 1 := by
+    rw [show ρ₁ = ρ₀.insertEdge 0 1 (by decide)
+      (PHP.PartialMatching.empty_toFun _) (PHP.PartialMatching.empty_toFun _) from rfl,
+      PHP.PartialMatching.size_insertEdge]
+    simp [ρ₀]
+  have hExt : ρ₁.Extends ρ₀ :=
+    PHP.PartialMatching.extends_insertEdge (by decide)
+      (PHP.PartialMatching.empty_toFun _) (PHP.PartialMatching.empty_toFun _)
+  refine ⟨hsz, hExt, PHP.PartialMatching.eraseEdge_insertEdge _ (by decide) _ _,
+    PHP.PartialMatching.mem_extensions_iff.mpr ⟨hExt, by omega⟩,
+    PHP.PartialMatching.mem_extensions_iff.mpr ⟨.refl _, by simp [ρ₀]⟩⟩
 
 example :
-    let ρ₀ : PartialGraphMatching (2 * 1 + 1) := .empty
-    let ρ₁ := ρ₀.insertEdge 0 1 (by decide) rfl rfl
-    ρ₁ ∈ ρ₀.extensions 0 ∧ ρ₀ ∈ ρ₀.extensions 1 := by
-  refine ⟨PartialGraphMatching.mem_extensions_iff.mpr ⟨?_, ?_⟩,
-    PartialGraphMatching.mem_extensions_iff.mpr ⟨.refl _, PartialGraphMatching.freePairs_empty⟩⟩
-  · exact PartialGraphMatching.extends_insertEdge (by decide) rfl rfl
-  · simpa using PartialGraphMatching.freePairs_insertEdge
-      (PartialGraphMatching.empty : PartialGraphMatching (2 * 1 + 1))
-      (u := 0) (v := 1) (by decide) rfl rfl
-
-example :
-    let T : GraphMatchingTree 3 := .queryVertex 0 fun u => .leaf (decide (u = 1))
-    let ρ₁ := (PartialGraphMatching.empty : PartialGraphMatching 3).insertEdge
-      0 1 (by decide) rfl rfl
-    T.neg.neg = T ∧ GraphMatchingTree.leaves ρ₁ T = [(ρ₁, true)] := by
-  refine ⟨GraphMatchingTree.neg_neg _, ?_⟩
-  rw [GraphMatchingTree.leaves_queryVertex_matched
-    (PartialGraphMatching.insertEdge_toFun_left _ (by decide) rfl rfl)]
+    let T : PHP.MatchingTree (Fin 3) := .queryVertex 0 fun u => .leaf (decide (u = 1))
+    let ρ₁ := (PHP.PartialMatching.empty : PHP.PartialMatching (⊤ : SimpleGraph (Fin 3))).insertEdge
+      0 1 (by decide) (PHP.PartialMatching.empty_toFun _) (PHP.PartialMatching.empty_toFun _)
+    T.neg.neg = T ∧ PHP.MatchingTree.leaves ρ₁ T = [(ρ₁, true)] := by
+  refine ⟨PHP.MatchingTree.neg_neg _, ?_⟩
+  rw [PHP.MatchingTree.leaves_queryVertex_matched
+    (PHP.PartialMatching.insertEdge_toFun_left _ (by decide) _ _)]
   simp
+
+example :
+    let ρ₀ : PHP.PartialMatching (⊤ : SimpleGraph (Fin (2 * 128 + 1))) := .empty
+    let e01 := ρ₀.insertEdge 0 1 (by decide)
+      (PHP.PartialMatching.empty_toFun _) (PHP.PartialMatching.empty_toFun _)
+    ∃ ρ ∈ ρ₀.extensions 128 1, (PHP.canonTree [e01] ρ).height < 2 := by
+  intro ρ₀ e01
+  have hF : ∀ F ∈ ({[e01]} : Finset _), ∀ π ∈ F, π.size ≤ 1 := by
+    intro F hF π hπ
+    simp only [Finset.mem_singleton] at hF
+    subst hF
+    simp only [List.mem_singleton] at hπ
+    subst hπ
+    dsimp only [e01]
+    rw [PHP.PartialMatching.size_insertEdge]
+    simp [ρ₀]
+  obtain ⟨ρ, hρ, hlt⟩ := CountTwo.exists_extension_canonTree_height_lt
+    (ρ₀ := ρ₀) (ℓ := 1) (s := 1) (r := 1) hF (by simp) (by simp [ρ₀]) (by simp [ρ₀])
+  exact ⟨ρ, hρ, hlt [e01] (Finset.mem_singleton_self _)⟩
 
 example :
     ∃ L : List (PHP.DMFormula (CountEdge 1)),

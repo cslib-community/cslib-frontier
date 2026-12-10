@@ -30,7 +30,6 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure
 open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
-open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.DataStructure.Dictionary.WordRAM.RadixFreeTree
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 

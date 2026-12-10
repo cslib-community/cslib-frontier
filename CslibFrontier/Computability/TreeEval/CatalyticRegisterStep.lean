@@ -995,17 +995,6 @@ theorem runSignSteps_root_eq {K : Type*} [Field K] {d b r m H : ℕ}
       ⟨compressedProc α e E T (signCoeff K neg) t S, [], .ret⟩ :=
   runSignSteps_call_eq hd hm α e E T.nodeAt T [] (fun _ => rfl) S neg t
 
-private theorem length_lt_of_ary_nodeAt_gate {d b H : ℕ} (T : Ary.Tree d b H)
-    {P : List (Fin d)} {f : Ary.Gate d b} (hf : T.nodeAt P = .gate f) : P.length < H := by
-  induction T generalizing P with
-  | leaf v => cases P <;> simp only [Ary.Tree.nodeAt, reduceCtorEq] at hf
-  | node g ch ih =>
-    cases P with
-    | nil => exact Nat.succ_pos _
-    | cons j P' =>
-      simp only [Ary.Tree.nodeAt_node_cons, List.length_cons] at hf ⊢
-      exact Nat.succ_lt_succ (ih j hf)
-
 /-- One step of `signStep` preserves the stack-depth bound `q.stack.length ≤ H`. -/
 theorem stack_length_signStep_le {K : Type*} [Field K] {d b r m H : ℕ}
     (hd : 0 < d) (hm : 0 < m) (α : Fin m ↪ Kˣ)
@@ -1025,7 +1014,7 @@ theorem stack_length_signStep_le {K : Type*} [Field K] {d b r m H : ℕ}
       exact hq
     | gate f =>
       have hlt : st.length < H :=
-        length_signPath st ▸ length_lt_of_ary_nodeAt_gate T hread
+        length_signPath st ▸ T.length_lt_of_nodeAt_gate hread
       simp only [signStep, hread, beginSignRound, List.length_cons]
       omega
   | ret =>

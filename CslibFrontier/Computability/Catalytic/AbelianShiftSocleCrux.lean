@@ -19,9 +19,10 @@ import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.Quotient.Basic
 
 /-!
-# Frobenius–Nakayama Catalytic Shift-Recovery Duality and Filtered Socle Ceiling
-Proves Frobenius–Nakayama duality (`finrank_recoverableSubspace_eq_cotangentDim`) and Theorem D
-(`finrank_recoverableSubspace_le_frobNakayamaSperner`) from `hSylow`, `hDrop`, `hTwo`, `hSperner`.
+# Frobenius–Nakayama Catalytic Shift-Recovery Duality
+
+Proves Frobenius–Nakayama catalytic socle duality (`finrank_recoverableSubspace_eq_cotangentDim`):
+`finrank_F V_G(id, σ) = dim_F (N / m·N)` for any finite abelian group `G`.
 -/
 
 @[expose] public section
@@ -50,9 +51,6 @@ noncomputable def cotangentDim {G M : Type*} [AddCommGroup G] [AddCommGroup M]
     (N : Submodule (AddMonoidAlgebra F G) M) : ℕ :=
   Module.finrank F ((N.restrictScalars F) ⧸
     ((augIdeal F G • N).restrictScalars F).comap (N.restrictScalars F).subtype)
-/-- Coordinate projection `F[G]^{k+1} → F[G]^k` dropping the last coordinate. -/
-noncomputable abbrev dropLast (G : Type*) [AddCommGroup G] (k : ℕ) :=
-  LinearMap.funLeft (AddMonoidAlgebra F G) (AddMonoidAlgebra F G) (Fin.castSucc : Fin k → _)
 /-- **Frobenius–Nakayama catalytic socle duality:** `finrank_F V_G(id, σ) = dim_F (N / m·N)`. -/
 theorem finrank_recoverableSubspace_eq_cotangentDim {G S : Type*} [AddCommGroup G] [Finite G]
     {T : ℕ} (σ : Fin T → S → G) :
@@ -110,33 +108,6 @@ theorem finrank_recoverableSubspace_eq_cotangentDim {G S : Type*} [AddCommGroup 
   have hq := Submodule.finrank_quotient_add_finrank (M₀.comap NF.subtype)
   rw [(Submodule.comapSubtypeEquivOfLe hle).finrank_eq] at hq
   change cotangentDim F (shiftMod F σ) + _ = _ at hq; omega
-/-- **Theorem D (Frobenius–Nakayama–Sperner Ceiling):** over `G ≃+ P × Q` (`2 ≤ T`),
-`finrank_F V_G(B, σ) ≤ 1 + r + (T - 2) * M` from `hSylow`, `hDrop`, `hTwo`, and `hSperner`. -/
-theorem finrank_recoverableSubspace_le_frobNakayamaSperner {G P Q S : Type*} [AddCommGroup G]
-    [AddCommGroup P] [Finite P] [AddCommGroup Q] [Finite S] (e : G ≃+ P × Q) {T r M : ℕ}
-    (hT : 2 ≤ T) (B : Fin T → (G ≃+ G)) (σ : Fin T → S → G)
-    (hSylow : recoverableSubspace F B σ ≤
-      recoverableSubspace F (fun _ => AddEquiv.refl P) (fun j v => (e ((B j).symm (σ j v))).1))
-    (hDrop : ∀ k (N : Submodule (AddMonoidAlgebra F P) (Fin (k + 1) → AddMonoidAlgebra F P)),
-      cotangentDim F N ≤ cotangentDim F (N.map (dropLast F P k)) +
-        cotangentDim F ((N ⊓ LinearMap.ker (dropLast F P k)).map (LinearMap.proj (Fin.last k))))
-    (hTwo : ∀ σ₂ : Fin 2 → S → P,
-      Module.finrank F (recoverableSubspace F (fun _ => AddEquiv.refl P) σ₂) ≤ 1 + r)
-    (hSperner : ∀ J : Ideal (AddMonoidAlgebra F P), cotangentDim F J ≤ M) :
-    Module.finrank F (recoverableSubspace F B σ) ≤ 1 + r + (T - 2) * M :=
-  (finrank_mono hSylow).trans <| (finrank_recoverableSubspace_eq_cotangentDim F _).trans_le
-    (Nat.le_induction (motive := fun k _ => ∀ τ : Fin k → S → P,
-      cotangentDim F (shiftMod F τ) ≤ 1 + r + (k - 2) * M) (fun τ => by
-        rw [← finrank_recoverableSubspace_eq_cotangentDim F τ]; simpa using hTwo τ)
-      (fun k hk ih τ => by
-        have hd := hDrop k (shiftMod F τ)
-        rw [show (shiftMod F τ).map (dropLast F P k) = shiftMod F (fun i => τ i.castSucc) by
-          simp only [dropLast, shiftMod, Submodule.map_span, ← Set.range_comp]; rfl] at hd
-        have h1 := ih (fun i => τ i.castSucc)
-        have h2 := hSperner ((shiftMod F τ ⊓ LinearMap.ker (dropLast F P k)).map
-          (LinearMap.proj (Fin.last k)))
-        have : (k + 1 - 2) * M = (k - 2) * M + M := by rw [← Nat.succ_mul]; congr 1; omega
-        omega) T hT _)
 #guard_msgs in
 example : cotangentDim (ZMod 2) (shiftMod (ZMod 2)
     (fun (j v : Fin 2) => ((j.val * v.val : ℕ) : ZMod 2))) = 2 := by

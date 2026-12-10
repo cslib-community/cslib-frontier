@@ -15,9 +15,9 @@ public import CslibFrontier.Computability.TreeEval.Reader.Arith
 # Tree Evaluation instances of all sizes
 
 `Cslib.TreeEval.Instance` collects the instances of all value lengths and heights, and
-`Cslib.TreeEval.encInstance` encodes them injectively by `Cslib.TreeEval.Tree.encode`: the header
-determines the value length and the height, and the body determines the tree, as the table of a
-gate determines the gate.
+`Cslib.TreeEval.encInstance` encodes them injectively by `Cslib.TreeEval.Ary.Tree.encode`: the
+header determines the value length and the height, and the body determines the tree, as the table
+of a gate determines the gate.
 
 ## Main definitions
 
@@ -46,48 +46,49 @@ structure Instance where
   /-- The height. -/
   height : ℕ
   /-- The tree. -/
-  tree : Tree ell height
+  tree : Ary.Tree 2 ell height
 
 open Reader in
 /-- The table of a gate determines the gate. -/
-theorem table_injective {ℓ : ℕ} {f g : Gate ℓ}
+theorem table_injective {ℓ : ℕ} {f g : Ary.Gate 2 ℓ}
     (h : table f = table g) : f = g := by
-  funext a b i
-  let k := cubeEquiv ℓ (Sum.elim a b)
-  have hk : Sum.elim (lowBits ℓ k) (highBits ℓ k) = Sum.elim a b := by
+  funext v i
+  let k := cubeEquiv ℓ (Sum.elim (v 0) (v 1))
+  have hk : Sum.elim (lowBits ℓ k) (highBits ℓ k) = Sum.elim (v 0) (v 1) := by
     rw [← cubeEquiv_symm_apply, Equiv.symm_apply_apply]
-  have ha : lowBits ℓ k = a := funext fun j => congrFun hk (Sum.inl j)
-  have hb : highBits ℓ k = b := funext fun j => congrFun hk (Sum.inr j)
+  have ha : lowBits ℓ k = v 0 := funext fun j => congrFun hk (Sum.inl j)
+  have hb : highBits ℓ k = v 1 := funext fun j => congrFun hk (Sum.inr j)
+  have hv : ![v 0, v 1] = v := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
   have hlt : (k : ℕ) * ℓ + i < tableLength ℓ := by
     have h4 : (k : ℕ) < 4 ^ ℓ := by rw [four_pow_eq]; exact k.isLt
     rw [tableLength]
     nlinarith [i.isLt]
   have := congrArg (fun l : List Bool => l[(k : ℕ) * ℓ + i]?) h
   simp only [table, List.getElem?_ofFn, hlt, dite_true, Option.some.injEq,
-    tableBit_mul_add, ha, hb] at this
+    tableBit_mul_add, ha, hb, hv] at this
   exact this
 
-namespace Tree
+namespace Ary.Tree
 
 /-- The body determines the tree. -/
-theorem body_injective {ℓ : ℕ} : ∀ {h : ℕ} {T T' : Tree ℓ h}, T.body = T'.body → T = T'
+theorem body_injective {ℓ : ℕ} : ∀ {h : ℕ} {T T' : Tree 2 ℓ h}, T.body = T'.body → T = T'
   | _, .leaf v, .leaf v', hb => by
     simp only [body] at hb
     rw [List.ofFn_injective hb]
-  | _, .node f l r, .node f' l' r', hb => by
+  | _, .node f c, .node f' c', hb => by
     simp only [body, List.append_assoc] at hb
     obtain ⟨h₁, hb⟩ := List.append_inj hb (by simp)
     obtain ⟨h₂, h₃⟩ := List.append_inj hb (by simp)
-    rw [table_injective h₁, body_injective h₂, body_injective h₃]
+    rw [table_injective h₁, funext (Fin.forall_fin_two.mpr ⟨body_injective h₂, body_injective h₃⟩)]
 
-end Tree
+end Ary.Tree
 
 /-- Encoding a Tree Evaluation instance into a bit string is injective. -/
 theorem encode_injective {I J : Instance} (h : I.tree.encode = J.tree.encode) : I = J := by
   obtain ⟨ℓ, H, T⟩ := I
   obtain ⟨ℓ', H', T'⟩ := J
-  obtain ⟨rfl, rfl, hb⟩ := Tree.header_append_inj h
-  cases Tree.body_injective hb; rfl
+  obtain ⟨rfl, rfl, hb⟩ := Ary.Tree.header_append_inj h
+  cases Ary.Tree.body_injective hb; rfl
 
 /-- **The encoding of instances.** -/
 def encInstance : Instance ↪ List Bool := ⟨fun I => I.tree.encode, fun _ _ => encode_injective⟩

@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native controller routines for inductive counting
@@ -51,6 +50,7 @@ theorem stateData_budget {s : α → State}
   hs.of_enc_eq fun _ => rfl
 
 /-- Reading the finite instruction label as its fixed natural code. -/
+@[local fun_prop]
 theorem phaseCode_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => phaseCode (s a).phase) enc encNat S :=
@@ -63,12 +63,14 @@ theorem registers_budget {s : α → State}
   (stateData_budget hs).snd'.fst'
 
 /-- Reading the predicate flag. -/
+@[local fun_prop]
 theorem hit_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).hit) enc encBool S :=
   (stateData_budget hs).snd'.snd'.fst'
 
 /-- Reading the final-scan flag. -/
+@[local fun_prop]
 theorem finalScan_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).finalScan) enc encBool S :=
@@ -123,94 +125,109 @@ theorem state_budget {s : α → State}
     (hbits : ComputableInSpace (fun a => (s a).bits) enc encNat S)
     (hhit : ComputableInSpace (fun a => (s a).hit) enc encBool S)
     (hfinal : ComputableInSpace (fun a => (s a).finalScan) enc encBool S) :
-    ComputableInSpace s enc encState S := by
-  have hregs := budget_cons hround (budget_cons hcount (budget_cons htarget
-    (budget_cons hnext (budget_cons hcandidate (budget_cons hselected
-    (budget_cons hremaining (budget_cons hcurrent (budget_cons hguess
-    (budget_cons hbits (budget_const []))))))))))
-  exact (budget_prod hp (budget_prod hregs (budget_prod hhit hfinal))).of_enc_eq fun _ => rfl
+    ComputableInSpace s enc encState S :=
+  (show ComputableInSpace (fun a => stateData (s a)) enc
+      (encProd encNat (encProd (encList encNat) (encProd encBool encBool))) S by
+    space [stateData, registers]).of_enc_eq fun _ => rfl
+
+@[local fun_prop]
+private theorem mkState_budget {p : Phase}
+    {r0 r1 r2 r3 r4 r5 r6 r7 r8 r9 : α → ℕ} {ht fs : α → Bool}
+    (h0 : ComputableInSpace r0 enc encNat S) (h1 : ComputableInSpace r1 enc encNat S)
+    (h2 : ComputableInSpace r2 enc encNat S) (h3 : ComputableInSpace r3 enc encNat S)
+    (h4 : ComputableInSpace r4 enc encNat S) (h5 : ComputableInSpace r5 enc encNat S)
+    (h6 : ComputableInSpace r6 enc encNat S) (h7 : ComputableInSpace r7 enc encNat S)
+    (h8 : ComputableInSpace r8 enc encNat S) (h9 : ComputableInSpace r9 enc encNat S)
+    (hht : ComputableInSpace ht enc encBool S) (hfs : ComputableInSpace fs enc encBool S) :
+    ComputableInSpace (fun a => State.mk p (r0 a) (r1 a) (r2 a) (r3 a) (r4 a) (r5 a)
+      (r6 a) (r7 a) (r8 a) (r9 a) (ht a) (fs a)) enc encState S :=
+  state_budget (budget_const (phaseCode p)) h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 hht hfs
 
 /-- Reading the `round` register preserves the common budget. -/
+@[local fun_prop]
 theorem round_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).round) enc encNat S :=
   (register_budget hs 0).of_enc_eq fun _ => rfl
 
 /-- Reading the `count` register preserves the common budget. -/
+@[local fun_prop]
 theorem count_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).count) enc encNat S :=
   (register_budget hs 1).of_enc_eq fun _ => rfl
 
 /-- Reading the `target` register preserves the common budget. -/
+@[local fun_prop]
 theorem target_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).target) enc encNat S :=
   (register_budget hs 2).of_enc_eq fun _ => rfl
 
 /-- Reading the `nextCount` register preserves the common budget. -/
+@[local fun_prop]
 theorem nextCount_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).nextCount) enc encNat S :=
   (register_budget hs 3).of_enc_eq fun _ => rfl
 
 /-- Reading the `candidate` register preserves the common budget. -/
+@[local fun_prop]
 theorem candidate_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).candidate) enc encNat S :=
   (register_budget hs 4).of_enc_eq fun _ => rfl
 
 /-- Reading the `selected` register preserves the common budget. -/
+@[local fun_prop]
 theorem selected_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).selected) enc encNat S :=
   (register_budget hs 5).of_enc_eq fun _ => rfl
 
 /-- Reading the `remaining` register preserves the common budget. -/
+@[local fun_prop]
 theorem remaining_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).remaining) enc encNat S :=
   (register_budget hs 6).of_enc_eq fun _ => rfl
 
 /-- Reading the `current` register preserves the common budget. -/
+@[local fun_prop]
 theorem current_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).current) enc encNat S :=
   (register_budget hs 7).of_enc_eq fun _ => rfl
 
 /-- Reading the `guess` register preserves the common budget. -/
+@[local fun_prop]
 theorem guess_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).guess) enc encNat S :=
   (register_budget hs 8).of_enc_eq fun _ => rfl
 
 /-- Reading the `bits` register preserves the common budget. -/
+@[local fun_prop]
 theorem bits_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => (s a).bits) enc encNat S :=
   (register_budget hs 9).of_enc_eq fun _ => rfl
 
-private theorem iteProp_budget {c : α → Prop} [DecidablePred c] {β : Type}
-    {encB : β ↪ List Bool} {f g : α → β}
-    (hc : ComputableInSpace (fun a => decide (c a)) enc encBool S)
-    (hf : ComputableInSpace f enc encB S)
-    (hg : ComputableInSpace g enc encB S) :
-    ComputableInSpace (fun a => if c a then f a else g a) enc encB S := by
-  exact (budget_ite hc hf hg).of_enc_eq fun a => by simp
-
+@[local fun_prop]
 private theorem natBEq_budget {f g : α → ℕ}
     (hf : ComputableInSpace f enc encNat S)
     (hg : ComputableInSpace g enc encNat S) :
     ComputableInSpace (fun a => f a == g a) enc encBool S :=
-  (budget_natEq hf hg).of_enc_eq fun a => by
-    congr 1
+  (budget_natEq hf hg).of_enc_eq fun _ => by congr 1
 
+@[local fun_prop]
 private theorem toNat_budget {f : α → Bool}
     (hf : ComputableInSpace f enc encBool S) :
     ComputableInSpace (fun a => (f a).toNat) enc encNat S :=
   budget_finite Bool.toNat hf
 
 /-- Halt detection reads only the finite phase. -/
+@[local fun_prop]
 theorem halted_budget {s : α → State}
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => halted (s a)) enc encBool S := by
@@ -226,14 +243,16 @@ theorem accepting_budget {s : α → State}
 variable {N width source : α → ℕ} {s : α → State} {answer choice : α → Bool}
 
 /-- The complete register bound, with unary width, uses linear space on all inputs. -/
+@[local fun_prop]
 theorem registerBound_budget (hN : ComputableInSpace N enc encNat S)
     (hw : ComputableInSpace width enc encUnary S) :
-    ComputableInSpace (fun a => registerBound (N a) (width a)) enc encNat S :=
-  budget_natAdd (budget_natAdd (budget_natAdd hN
-    (budget_comp_linear twoPowUnary hw)) (budget_unaryToNat hw))
-    (budget_const 2)
+    ComputableInSpace (fun a => registerBound (N a) (width a)) enc encNat S := by
+  have _ := twoPowUnary
+  have _ := budget_unaryToNat hw
+  space [registerBound]
 
 /-- A native certificate for the underlying local instruction, with no validity assumption. -/
+@[local fun_prop]
 theorem instruction_budget (hN : ComputableInSpace N enc encNat S)
     (hw : ComputableInSpace width enc encNat S)
     (hsource : ComputableInSpace source enc encNat S)
@@ -243,196 +262,60 @@ theorem instruction_budget (hN : ComputableInSpace N enc encNat S)
     ComputableInSpace
       (fun a => instruction (N a) (width a) (source a) (s a) (answer a) (choice a))
       enc encState S := by
-  have h_round := round_budget hs
-  have h_count := count_budget hs
-  have h_target := target_budget hs
-  have h_nextCount := nextCount_budget hs
-  have h_candidate := candidate_budget hs
-  have h_selected := selected_budget hs
-  have h_remaining := remaining_budget hs
-  have h_current := current_budget hs
-  have h_guess := guess_budget hs
-  have h_bits := bits_budget hs
-  have h_hit := hit_budget hs
-  have h_finalScan := finalScan_budget hs
-  have hguessStep := budget_natAdd (budget_natMul (budget_const 2) h_guess)
-    (toNat_budget hchoice)
-  have hhitStep := budget_boolOr (budget_boolOr h_hit hanswer)
-    (budget_boolAnd (budget_boolNot h_finalScan) (natBEq_budget h_candidate h_target))
   have hbranches (p : Phase) : ComputableInSpace
       (fun a => instruction (N a) (width a) (source a)
         { s a with phase := p } (answer a) (choice a)) enc encState S := by
-    cases p with
-    | round =>
-      exact (iteProp_budget (budget_natLt (budget_natSucc h_round) hN)
-        (state_budget (budget_const 1)
-          h_round h_count (budget_const 0) (budget_const 0) h_candidate h_selected
-            h_remaining h_current h_guess h_bits h_hit (budget_const false))
-        (state_budget (budget_const 2)
-          h_round h_count h_target h_nextCount (budget_const 0) (budget_const 0)
-            h_remaining h_current h_guess h_bits (budget_const false) (budget_const true)))
-    | target =>
-      exact (iteProp_budget (budget_natLt h_target hN)
-        (state_budget (budget_const 2)
-          h_round h_count h_target h_nextCount (budget_const 0) (budget_const 0)
-            h_remaining h_current h_guess h_bits (budget_const false) h_finalScan)
-        (state_budget (budget_const 0)
-          (budget_natSucc h_round) h_nextCount h_target h_nextCount h_candidate h_selected
-            h_remaining h_current h_guess h_bits h_hit h_finalScan))
-    | candidate =>
-      exact (iteProp_budget (budget_natLt h_candidate hN)
-        (budget_ite hchoice
-        (state_budget (budget_const 3)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_round hsource h_guess
-            h_bits h_hit h_finalScan)
-        (state_budget (budget_const 2)
-          h_round h_count h_target h_nextCount (budget_natSucc h_candidate) h_selected h_remaining
-            h_current h_guess h_bits h_hit h_finalScan))
-        (state_budget (budget_const 7)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_remaining h_current
-            h_guess h_bits h_hit h_finalScan))
-    | walk =>
-      exact (iteProp_budget (budget_natIsZero h_remaining)
-        (iteProp_budget (budget_natEq h_current h_candidate)
-        (state_budget (budget_const 6)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_remaining h_current
-            h_guess h_bits h_hit h_finalScan)
-        (budget_const reject))
-        (state_budget (budget_const 4)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_remaining h_current
-            (budget_const 0) hw h_hit h_finalScan))
-    | guess =>
-      exact (iteProp_budget (budget_natIsZero h_bits)
-        (iteProp_budget (budget_natLt h_guess hN)
-        (state_budget (budget_const 5)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_remaining h_current
-            h_guess h_bits h_hit h_finalScan)
-        (budget_const reject))
-        (state_budget (budget_const 4)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_remaining h_current
-          hguessStep (budget_natPred h_bits) h_hit h_finalScan))
-    | edge =>
-      exact (budget_ite (budget_boolOr (natBEq_budget h_current h_guess) hanswer)
-        (state_budget (budget_const 3)
-          h_round h_count h_target h_nextCount h_candidate h_selected (budget_natPred h_remaining)
-            h_guess h_guess h_bits h_hit h_finalScan)
-        (budget_const reject))
-    | observe =>
-      exact (state_budget (budget_const 2)
-          h_round h_count h_target h_nextCount (budget_natSucc h_candidate)
-          (budget_natSucc h_selected) h_remaining h_current h_guess h_bits
-          hhitStep h_finalScan)
-    | done =>
-      exact (iteProp_budget (budget_natEq h_selected h_count)
-        (budget_ite h_finalScan
-        (budget_ite h_hit
-        (budget_const reject)
-        (budget_const accept))
-        (state_budget (budget_const 1)
-          h_round h_count (budget_natSucc h_target)
-            (budget_natAdd h_nextCount (toNat_budget h_hit)) h_candidate h_selected h_remaining
-            h_current h_guess h_bits h_hit h_finalScan))
-        (budget_const reject))
-    | accept =>
-      exact (state_budget (budget_const 8)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_remaining h_current
-            h_guess h_bits h_hit h_finalScan)
-    | reject =>
-      exact (state_budget (budget_const 9)
-          h_round h_count h_target h_nextCount h_candidate h_selected h_remaining h_current
-            h_guess h_bits h_hit h_finalScan)
+    cases p
+    all_goals
+      dsimp only [instruction]
+      space
   refine (phaseCases_budget hs _ hbranches).of_enc_eq fun a => ?_
   cases s a
   rfl
 
 /-- The candidate cost is a fixed arithmetic expression in the supplied parameters. -/
+@[local fun_prop]
 theorem candidateCost_budget (hN : ComputableInSpace N enc encNat S)
     (hw : ComputableInSpace width enc encNat S) :
-    ComputableInSpace (fun a => candidateCost (N a) (width a)) enc encNat S :=
-  budget_natAdd (budget_natMul hN (budget_natAdd hw (budget_const 3))) (budget_const 4)
+    ComputableInSpace (fun a => candidateCost (N a) (width a)) enc encNat S := by
+  space [candidateCost]
 
 /-- The target cost uses a fixed number of binary arithmetic operations. -/
+@[local fun_prop]
 theorem targetCost_budget (hN : ComputableInSpace N enc encNat S)
     (hw : ComputableInSpace width enc encNat S) :
-    ComputableInSpace (fun a => targetCost (N a) (width a)) enc encNat S :=
-  budget_natAdd (budget_natMul (budget_natSucc hN) (candidateCost_budget hN hw))
-    (budget_const 6)
+    ComputableInSpace (fun a => targetCost (N a) (width a)) enc encNat S := by
+  space [targetCost]
 
 /-- The round cost uses a fixed number of binary arithmetic operations. -/
+@[local fun_prop]
 theorem roundCost_budget (hN : ComputableInSpace N enc encNat S)
     (hw : ComputableInSpace width enc encNat S) :
-    ComputableInSpace (fun a => roundCost (N a) (width a)) enc encNat S :=
-  budget_natAdd (budget_natMul (budget_natSucc hN) (targetCost_budget hN hw))
-    (budget_const 2)
+    ComputableInSpace (fun a => roundCost (N a) (width a)) enc encNat S := by
+  space [roundCost]
 
 /-- The full progress measure is computed in the common budget on arbitrary states. -/
+@[local fun_prop]
 theorem rank_budget (hN : ComputableInSpace N enc encNat S)
     (hw : ComputableInSpace width enc encNat S)
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => rank (N a) (width a) (s a)) enc encNat S := by
-  have hc := candidateCost_budget hN hw
-  have ht := targetCost_budget hN hw
-  have hr := roundCost_budget hN hw
-  have h_round := round_budget hs
-  have h_target := target_budget hs
-  have h_candidate := candidate_budget hs
-  have h_remaining := remaining_budget hs
-  have h_bits := bits_budget hs
-  have h_finalScan := finalScan_budget hs
   have hbranches (p : Phase) : ComputableInSpace
       (fun a => rank (N a) (width a) { s a with phase := p }) enc encNat S := by
-    have hb := budget_ite h_finalScan (budget_const (encB := encNat) 0)
-      (budget_natAdd
-        (budget_natMul (budget_natPred (budget_natSub hN h_round)) hr)
-        (budget_natMul (budget_natPred (budget_natSub hN h_target)) ht))
-    have hu := budget_natMul (budget_natPred (budget_natSub hN h_candidate)) hc
-    have hw3 := budget_natAdd hw (budget_const 3)
-    cases p with
-    | round =>
-      exact budget_natAdd (budget_natMul (budget_natSub hN h_round) hr) (budget_const 1)
-    | target =>
-      exact budget_natAdd (budget_natAdd
-        (budget_natMul (budget_natPred (budget_natSub hN h_round)) hr)
-        (budget_natMul (budget_natSub hN h_target) ht)) (budget_const 2)
-    | candidate =>
-      exact budget_natAdd (budget_natAdd hb
-        (budget_natMul (budget_natSub hN h_candidate) hc)) (budget_const 4)
-    | walk =>
-      exact budget_natAdd (budget_natAdd (budget_natAdd hb hu)
-        (budget_natMul h_remaining hw3)) (budget_const 6)
-    | guess =>
-      exact budget_natAdd (budget_natAdd (budget_natAdd (budget_natAdd hb hu)
-        (budget_natMul (budget_natPred h_remaining) hw3)) h_bits) (budget_const 8)
-    | edge =>
-      exact budget_natAdd (budget_natAdd (budget_natAdd hb hu)
-        (budget_natMul (budget_natPred h_remaining) hw3)) (budget_const 7)
-    | observe => exact budget_natAdd (budget_natAdd hb hu) (budget_const 5)
-    | done => exact budget_natAdd hb (budget_const 3)
-    | accept => exact budget_const 0
-    | reject => exact budget_const 0
+    cases p
+    all_goals space [rank]
   refine (phaseCases_budget hs _ hbranches).of_enc_eq fun a => ?_
   cases s a
   rfl
 
 /-- All ten storage checks are executable within the budget, including on malformed states. -/
+@[local fun_prop]
 theorem bounded_budget (hN : ComputableInSpace N enc encNat S)
     (hw : ComputableInSpace width enc encUnary S)
     (hs : ComputableInSpace s enc encState S) :
     ComputableInSpace (fun a => decide (Bounded (N a) (width a) (s a)))
       enc encBool S := by
-  have hB := registerBound_budget hN hw
-  have h := budget_boolAnd (budget_natLt (round_budget hs) hB)
-    (budget_boolAnd (budget_natLt (count_budget hs) hB)
-    (budget_boolAnd (budget_natLt (target_budget hs) hB)
-    (budget_boolAnd (budget_natLt (nextCount_budget hs) hB)
-    (budget_boolAnd (budget_natLt (candidate_budget hs) hB)
-    (budget_boolAnd (budget_natLt (selected_budget hs) hB)
-    (budget_boolAnd (budget_natLt (remaining_budget hs) hB)
-    (budget_boolAnd (budget_natLt (current_budget hs) hB)
-    (budget_boolAnd (budget_natLt (guess_budget hs) hB)
-    (budget_natLt (bits_budget hs) hB)))))))))
-  exact h.of_enc_eq fun a => by
-    congr 1
+  space [Bounded]
 
 /-- One checked controller step: this certificate includes both the complete storage test and
 the comparison of the old and new ranks. Width is unary, so the bound remains linear on all
@@ -446,26 +329,14 @@ theorem advance_budget (hN : ComputableInSpace N enc encNat S)
     ComputableInSpace
       (fun a => advance (N a) (width a) (source a) (s a) (answer a) (choice a))
       enc encState S := by
-  have hw' := budget_unaryToNat hw
-  have hi := instruction_budget hN hw' hsource hs hanswer hchoice
-  have hb := bounded_budget hN hw hi
-  have hr := budget_natLt (rank_budget hN hw' hi) (rank_budget hN hw' hs)
-  have hcheck := (budget_boolAnd hb hr).of_enc_eq (encC := encBool)
-    (g := fun a => decide (Bounded (N a) (width a)
-      (instruction (N a) (width a) (source a) (s a) (answer a) (choice a)) ∧
-      rank (N a) (width a)
-        (instruction (N a) (width a) (source a) (s a) (answer a) (choice a)) <
-      rank (N a) (width a) (s a))) (fun a => by
-        congr 1)
-  exact (budget_ite (halted_budget hs) hs
-    (iteProp_budget hcheck hi (budget_const reject))).of_enc_eq fun _ => rfl
+  have _ := budget_unaryToNat hw
+  space [advance]
 
 /-- Initializing the controller includes its source-range check. -/
 theorem initial_budget (hN : ComputableInSpace N enc encNat S)
     (hsource : ComputableInSpace source enc encNat S) :
     ComputableInSpace (fun a => initial (N a) (source a)) enc encState S := by
-  exact iteProp_budget (budget_natLt hsource hN) (budget_const ({} : State))
-    (budget_const reject)
+  space [initial]
 
 /-- Tagged binary data for one edge or bad-vertex request. -/
 def queryData : Query → Bool × ℕ × ℕ
@@ -488,20 +359,17 @@ theorem query_budget (hs : ComputableInSpace s enc encState S) :
   have hedge {u v : α → ℕ} (hu : ComputableInSpace u enc encNat S)
       (hv : ComputableInSpace v enc encNat S) :
       ComputableInSpace (fun a => Query.edge (u a) (v a)) enc encQuery S :=
-    (budget_prod (budget_const false) (budget_prod hu hv)).of_enc_eq fun _ => rfl
-  have hbad := (budget_prod (budget_const true)
-    (budget_prod (candidate_budget hs) (budget_const (encB := encNat) 0))).of_enc_eq
-    (g := fun a => Query.bad (s a).candidate) (encC := encQuery) (fun _ => rfl)
-  have hsome {q : α → Query} (hq : ComputableInSpace q enc encQuery S) :
-      ComputableInSpace (fun a => some (q a)) enc (encSilentOption encQuery) S :=
-    budget_comp_linear
-      (of_inO (ComputableInDegree.optionSome (enc₁ := encQuery)).inO_one) hq
+    (show ComputableInSpace (fun a => (false, u a, v a)) enc
+        (encProd encBool (encProd encNat encNat)) S by space).of_enc_eq fun _ => rfl
+  have hbad : ComputableInSpace (fun a => Query.bad (s a).candidate) enc encQuery S :=
+    (show ComputableInSpace (fun a => (true, (s a).candidate, 0)) enc
+        (encProd encBool (encProd encNat encNat)) S by space).of_enc_eq fun _ => rfl
   have hbranches (p : Phase) : ComputableInSpace
       (fun a => query { s a with phase := p }) enc (encSilentOption encQuery) S := by
-    cases p <;> dsimp only [query] <;> try exact budget_const none
-    · exact hsome (hedge (current_budget hs) (guess_budget hs))
-    · exact hsome (budget_ite (finalScan_budget hs) hbad
-        (hedge (candidate_budget hs) (target_budget hs)))
+    have _ := hedge (current_budget hs) (guess_budget hs)
+    have _ := hedge (candidate_budget hs) (target_budget hs)
+    cases p
+    all_goals space [query]
   refine (phaseCases_budget hs _ hbranches).of_enc_eq fun a => ?_
   cases s a
   rfl
@@ -516,11 +384,6 @@ theorem advance_inSpace :
       (fun a : ℕ × ℕ × ℕ × State × Bool × Bool =>
         advance a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2)
       encAdvanceInput encState fun a => (encAdvanceInput a).length := by
-  have hN := fst encNat
-    (encProd encUnary (encProd encNat (encProd encState (encProd encBool encBool))))
-  have hrest := snd encNat
-    (encProd encUnary (encProd encNat (encProd encState (encProd encBool encBool))))
-  exact advance_budget hN hrest.fst' hrest.snd'.fst' hrest.snd'.snd'.fst'
-    hrest.snd'.snd'.snd'.fst' hrest.snd'.snd'.snd'.snd'
+  exact advance_budget (by space) (by space) (by space) (by space) (by space) (by space)
 
 end Turing.InductiveCounting

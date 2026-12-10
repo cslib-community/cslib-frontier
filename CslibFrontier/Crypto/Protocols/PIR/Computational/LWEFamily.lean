@@ -12,10 +12,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWE
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -286,36 +283,7 @@ theorem computableInPolyTime_answer_lweBlockFamily {n w s : ℕ → ℕ} (η B :
       (by realize_ppt) (by realize_ppt)
   have hG : ComputableInPolyTime
       (fun ⟨κ, dbs, q⟩ => lweAnswerWord (n κ) (s κ) (w κ) (dbs.map ofBits) q) E encBits := by
-    unfold lweAnswerWord
-    apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-    apply ComputableInPolyTime.flatMapToBitsWithInput (by realize_ppt)
-    let E2 := encProd (encProd E encUnary) encUnary
-    have hget : ComputableInPolyTime
-        (fun (((⟨κ, dbs, _⟩, a), _), k) => (dbs.map ofBits).getD (a * s κ + k) 0)
-        (encProd E2 encUnary) encNat :=
-      (ComputableInPolyTime.listGetD (encA := encNat) 0).comp
-        ((hvals.comp (by realize_ppt)).prod (by realize_ppt))
-    have hmat : ComputableInPolyTime
-        (fun (((⟨κ, _, q⟩, _), col), k) => Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col)
-        (encProd E2 encUnary) encNat :=
-      ComputableInPolyTime.matrixBinaryEntry (by realize_ppt) (by realize_ppt) (by realize_ppt)
-        (by realize_ppt) (by realize_ppt)
-    have hterm : ComputableInPolyTime
-        (fun (((⟨κ, dbs, q⟩, a), col), k) =>
-          (dbs.map ofBits).getD (a * s κ + k) 0 *
-            Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col) (encProd E2 encUnary) encNat := by
-      realize_ppt
-    have hrange : ComputableInPolyTime (fun ((⟨κ, _, _⟩, _), _) => List.range (s κ))
-        E2 (encList encUnary) := by realize_ppt
-    have hsum : ComputableInPolyTime
-        (fun ((⟨κ, dbs, q⟩, a), col) =>
-          ((List.range (s κ)).map fun k => (dbs.map ofBits).getD (a * s κ + k) 0 *
-            Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col).sum) E2 encNat :=
-      ComputableInPolyTime.binary_sum.comp
-        (ComputableInPolyTime.mapWithInput (f := fun ((⟨κ, dbs, q⟩, a), col) k =>
-          (dbs.map ofBits).getD (a * s κ + k) 0 *
-            Cslib.Matrix.binaryEntry (n κ + 1) (w κ) q k col) hrange hterm)
-    exact ComputableInPolyTime.bitsLow (by realize_ppt) (by realize_ppt)
+    realize_ppt [lweAnswerWord]
   convert hG.comp' hview using 1
   funext ⟨κ, x, q⟩
   dsimp only
@@ -371,25 +339,15 @@ theorem computableInPolyTime_reconstruct_lweBlockFamily {n w s B : ℕ → ℕ} 
       fun x => (Nat.div_lt_of_lt_mul (by simpa [sq] using x.2.1.isLt)).le
   have hview' : ComputableInPolyTime
       (fun (x : Σ κ, Fin (s κ ^ 2) × List Bool × List Bool) => (x.1, x.2.1.val / s x.1, x.2.2))
-      S E' :=
-    ((by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool => p.1)
-      E encUnary).comp hview).prod (hrow.prod
-      ((by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool => p.2.2)
-        E (encProd encBits encBits)).comp hview))
-  have hres : ComputableInPolyTime
-      (fun ⟨κ, row, sk, ans⟩ => LWE.secretProductResidue (n κ) (w κ) row sk ans) E' encNat :=
-    LWE.computableInPolyTime_secretProductResidue (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have hdec : ComputableInPolyTime
-      (fun ⟨κ, row, sk, ans⟩ => lweDecodeBlock (w κ) (B κ)
-        (LWE.secretProductResidue (n κ) (w κ) row sk ans)) E' encNat := by
-    realize_ppt
-  have hbit : ComputableInPolyTime (fun (p : ℕ × ℕ) => decide (p.1 / 2 ^ p.2 % 2 = 1))
-      (encProd encNat encUnary) encBool := by
-    realize_ppt
+      S E' := by
+    have _ : ComputableInPolyTime (fun x : Σ κ, Fin (s κ ^ 2) × List Bool × List Bool => x.2.2)
+        S (encProd encBits encBits) :=
+      (by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × List Bool => p.2.2)
+        E (encProd encBits encBits)).comp hview
+    realize_ppt [E']
   have hword : ComputableInPolyTime
-      (fun ⟨κ, row, sk, ans⟩ => lweReconstructWord (n κ) (w κ) (B κ) row sk ans) E' encBits :=
-    (ComputableInPolyTime.mapWith hbit hdec (by realize_ppt)).encoding_comp
+      (fun ⟨κ, row, sk, ans⟩ => lweReconstructWord (n κ) (w κ) (B κ) row sk ans) E' encBits := by
+    realize_ppt [lweReconstructWord]
   convert hword.comp' hview' using 1
   funext ⟨κ, i, sk, ans⟩
   exact reconstruct_lweBlockFamily_eq n w η s B κ i sk ans
