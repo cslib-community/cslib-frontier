@@ -11518,6 +11518,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeR
 public import CslibFrontier.DataStructure.Dictionary.KickTree.QuotientPerm
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Prog
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Sperner
+public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.TensorHadamard
 public import CslibFrontier.Computability.Circuit.Rational.Executable
 public import CslibFrontier.Probability.PMF.BindFailure
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch
