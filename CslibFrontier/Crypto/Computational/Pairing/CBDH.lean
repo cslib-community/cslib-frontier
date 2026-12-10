@@ -15,8 +15,6 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
@@ -282,8 +280,18 @@ with `gT = P.GT.generator d` (matching `e(g₀, g₁)` by `P.pair_generator d`).
 
 /-- The Computational Bilinear Diffie–Hellman assumption for a pairing group family `P` and setup
 law `setup` (computational counterpart of `DecisionBDH`, [BonehShoup2023], Attack Game 15.8 and
-Definition 15.12, pp. 649–650; cf. [BonehFranklin2003]): every uniform strict PPT
-CBDH adversary wins `cbdhGame` with negligible probability. -/
+Definition 15.12, pp. 649–650; asymmetric generalization of [BonehFranklin2003], Section 3.1,
+pp. 8–9 of the author full version `bfibe.pdf`): every uniform strict PPT CBDH adversary wins
+`cbdhGame` with negligible probability.
+
+Material differences from the textbook sources: `setup : ℕ → PMF P.G₀.Desc` is an arbitrary
+distribution rather than an efficient parameter generator `G(1^k)`; the game uses the generators
+supplied by the sampled descriptor in place of [BonehFranklin2003]'s separate random draw of
+`P ∈ G₁*`; exponents `α, β, γ : ZMod q` are drawn uniformly including `0` (matching
+[BonehShoup2023] Attack Game 15.8, versus `ℤ_q*` in [BonehFranklin2003]); the pairing
+`(G₀, G₁, GT)` is asymmetric with challenge `(α • g₀, α • g₁, β • g₀, γ • g₁)` (specializing to
+[BonehFranklin2003]'s symmetric form when `P.G₁ = P.G₀.self`); and adversaries output typed target
+elements in `P.GT.Carrier d` (matching `PrimeOrderGroupFamily.CDH` and `CoCDH`). -/
 @[expose] def CBDH (setup : ℕ → PMF P.G₀.Desc) : Prop :=
   ∀ adversary : P.CBDHAdversary, adversary.IsPPT →
     Negligible fun n => Game.succProbability (P.cbdhGame setup adversary n)

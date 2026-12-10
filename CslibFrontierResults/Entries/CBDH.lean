@@ -13,7 +13,7 @@ import CslibFrontier.Crypto.Computational.Pairing.CBDH
 -/
 
 register_result "cbdh-hardness-reductions" where
-  title := "Computational Bilinear Diffie–Hellman reductions to DBDH, Co-CDH, CDH, and DLog"
+  title := "Computational Bilinear Diffie–Hellman reductions between DBDH and Co-CDH, CDH, and DLog"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023,

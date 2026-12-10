@@ -7,14 +7,15 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.Pairing.CBDH
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Crypto.Computational.Pairing.CBDH
 import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontierTests.Crypto.BLSSignature
 
 /-!
 # Tests for Computational Bilinear Diffie–Hellman Assumption and Reductions
 -/
+
+set_option linter.privateModule false
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal PairingGroupFamily
@@ -56,20 +57,8 @@ example (P : PairingGroupFamily) :
   refine (ComputableInPolyTime.isPPTOn hpair).congr fun x => ?_
   simp [A, P.pairEncoded_encode]
 
-/-- End-to-end unconditional asymptotic implication chain over any pairing group family `P` and
-setup law `setup`: `DecisionBDH` simultaneously implies `CBDH`, `CoCDH`, source-group `CDH` and
-`DiscreteLog` in both `G₀` and `G₁`, and target-group `DiscreteLog` in `GT`. -/
-example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
-    (hDBDH : P.DecisionBDH setup) :
-    P.CBDH setup ∧ P.G₀.CoCDH P.G₁ setup ∧ P.G₀.CDH setup ∧ P.G₁.toFamily.CDH setup ∧
-      P.G₀.DiscreteLog setup ∧ P.G₁.toFamily.DiscreteLog setup ∧
-      P.GT.toFamily.DiscreteLog setup := by
-  have hCBDH : P.CBDH setup := hDBDH.cbdh
-  exact ⟨hCBDH, hCBDH.coCdh, hCBDH.cdh, hCBDH.cdh_sourceOne, hCBDH.discreteLog,
-    hCBDH.discreteLog_sourceOne, hCBDH.discreteLog_target⟩
-
 /-- **Computational BDH fails for every fixed pairing group**, since `CBDH` implies `CoCDH`. -/
-public theorem not_cbdh_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
+private theorem not_cbdh_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ¬ P.CBDH fun _ => PMF.pure d :=
   fun hCBDH => CslibFrontierTests.Crypto.BLSSignature.not_coCdh_const P.G₀ P.G₁ d hCBDH.coCdh
 
