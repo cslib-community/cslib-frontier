@@ -7410,6 +7410,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.App
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalParameterEvaluation
 public import CslibFrontier.Computability.MCSP.AdaptiveWitnesses
 public import CslibFrontier.Computability.Circuit.Quantum.Teleportation
+public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.KayalLowerBound
 public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGaloisSolvabilityKummerAndArtinSchreier
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
@@ -13657,6 +13658,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.AffineContro
 public import CslibFrontier.Computability.Complexity.Classes.GameShape
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 public import CslibFrontier.GameTheory.PredictionMarket.BayesianNetworkMarket
+public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.DepthFourBound
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
 public import CslibFrontier.Foundations.BooleanAnalysis.GrobnerShattering
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ParameterBounds
@@ -14006,6 +14008,7 @@ public import CslibFrontier.Foundations.GroupTheory.Calibration.Affine
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Parameters
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.BEST
+public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Basic
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BestEntryExitSpec
 public import CslibFrontier.Foundations.Data.Code.HammingCode
