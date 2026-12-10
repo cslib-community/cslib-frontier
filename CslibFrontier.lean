@@ -7928,7 +7928,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
-public import CslibFrontier.Languages.Probabilistic.Oracle.LimitQueries
 public import CslibFrontier.Probability.BitString.AffineHash.Overlap
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.CliqueLocality
 public import CslibFrontier.Crypto.Primitives.Hash.BlockCipherCompression
