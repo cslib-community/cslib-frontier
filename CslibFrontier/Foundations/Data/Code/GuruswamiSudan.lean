@@ -35,7 +35,7 @@ bivariate Hasse derivatives (`Polynomial.Bivariate.hasseDerivBiv`), characterist
 multiplicity-`m` vanishing (`Polynomial.Bivariate.VanishesToOrder`), `(1, d)`-weighted degree
 (`Polynomial.Bivariate.weightedDegree`), and primitive/square-free/irreducible factor refinement —
 lives in `CslibFrontier.Foundations.Algebra.Polynomial.Bivariate`. The bounded-monomial linear
-system and least-`Y`-degree elimination machinery
+system and `noncomputable` least-`Y`-degree interpolant specification machinery
 (`Cslib.Code.Sudan.exists_weightedDegreeLE_eq_zero`, `Cslib.Code.Sudan.minDegPoly`) are shared with
 `CslibFrontier.Foundations.Data.Code.SudanInterpolant`.
 
@@ -67,7 +67,7 @@ For Reed–Solomon codes of dimension `k ≥ 2`, the `noncomputable` decoder spe
 (`Cslib.Code.exists_guruswamiSudan_of_eps`). As in `Cslib.Code.sudan`, both the interpolant
 (`Cslib.Code.Sudan.minDegPoly`) and root extraction in `F[X][Y]` (`Polynomial.roots`) are
 `noncomputable` mathematical specifications; neither an executable interpolation or root-finding
-algorithm nor a running-time bound is formalized here.
+algorithm nor a running-time bound is formalized here (tracked in #13700).
 
 ## Main definitions
 
@@ -76,13 +76,14 @@ algorithm nor a running-time bound is formalized here.
   arbitrary multiplicity profiles `mult : ι → ℕ`.
 * `Cslib.Code.GuruswamiSudan.IsInterpolant`: uniform multiplicity-`m` interpolants, specializing
   `IsWeightedInterpolant` to `fun _ => m`.
-* `Cslib.Code.GuruswamiSudan.shiftEntry`: shifted-coefficient matrix entries for linear elimination.
+* `Cslib.Code.GuruswamiSudan.shiftEntry`: shifted-coefficient matrix entries for the interpolation
+  linear system.
 * `Cslib.Code.GuruswamiSudan.weightedInterpolant`, `Cslib.Code.GuruswamiSudan.interpolant`:
   `noncomputable` least-`Y`-degree weighted and uniform interpolant specifications via
-  `Sudan.minDegPoly` (no executable algorithm or running-time bound).
+  `Sudan.minDegPoly` (executable interpolation and running-time bounds are open in #13700).
 * `Cslib.Code.guruswamiSudan`: `noncomputable` mathematical specification of the Guruswami–Sudan
-  list decoder for Reed–Solomon codes, via `GuruswamiSudan.interpolant` and `Polynomial.roots` (no
-  executable root-finding algorithm or running-time bound).
+  list decoder for Reed–Solomon codes, via `GuruswamiSudan.interpolant` and `Polynomial.roots`
+  (executable root finding and running-time bounds are open in #13700).
 
 ## Main results
 
@@ -387,37 +388,39 @@ theorem IsInterpolant.mem_roots (hα : Function.Injective α) (hQ : IsInterpolan
 /-! ### Noncomputable least-`Y`-degree multiplicity interpolant specification -/
 
 /-- **`noncomputable` weighted-multiplicity interpolant specification of least `Y`-degree**,
-defined via `Sudan.minDegPoly` (no executable algorithm or running-time bound). -/
+defined via `Sudan.minDegPoly` (executable interpolation and running-time bounds are open in
+#13700). -/
 noncomputable def weightedInterpolant (α w : ι → F) (mult : ι → ℕ) (d D : ℕ) : F[X][Y] :=
   Sudan.minDegPoly (shiftEntry α w mult) d D
 
 /-- **`noncomputable` uniform multiplicity-`m` interpolant specification of least `Y`-degree**,
-specializing `weightedInterpolant` to the constant multiplicity profile `fun _ => m` (no executable
-algorithm or running-time bound). -/
+specializing `weightedInterpolant` to the constant multiplicity profile `fun _ => m` (executable
+interpolation and running-time bounds are open in #13700). -/
 noncomputable abbrev interpolant (α w : ι → F) (m d D : ℕ) : F[X][Y] :=
   weightedInterpolant α w (fun _ => m) d D
 
-/-- The elimination interpolant always has `(1, d)`-weighted degree at most `D`. -/
+/-- The `noncomputable` interpolant specification always has `(1, d)`-weighted degree at most
+`D`. -/
 theorem weightedDegreeLE_weightedInterpolant (α w : ι → F) (mult : ι → ℕ) (d D : ℕ) :
     Sudan.WeightedDegreeLE d D (weightedInterpolant α w mult d D) :=
   Sudan.weightedDegreeLE_minDegPoly _ _ _
 
-/-- The elimination interpolant always has `Y`-degree at most `D` (for all `d`, including
-`d = 0`). -/
+/-- The `noncomputable` interpolant specification always has `Y`-degree at most `D` (for all `d`,
+including `d = 0`). -/
 theorem natDegree_weightedInterpolant_le_bound (α w : ι → F) (mult : ι → ℕ) (d D : ℕ) :
     (weightedInterpolant α w mult d D).natDegree ≤ D :=
   Sudan.natDegree_minDegPoly_le_bound _ _ _
 
-/-- The elimination interpolant always vanishes to order `mult i` at each `(α i, w i)` (including
-when no nonzero interpolant exists and it evaluates to `0`). -/
+/-- The `noncomputable` interpolant specification always vanishes to order `mult i` at each
+`(α i, w i)` (including when no nonzero interpolant exists and it evaluates to `0`). -/
 theorem vanishesToOrder_weightedInterpolant (α w : ι → F) (mult : ι → ℕ) (d D : ℕ) (i : ι) :
     VanishesToOrder (mult i) (α i) (w i) (weightedInterpolant α w mult d D) :=
   fun r s hrs => Sudan.apply_minDegPoly_eq_zero (shiftEntry α w mult) (shiftCoeff α w mult)
     (shiftCoeff_bivariateOf α w mult) d D ⟨i, ⟨(r, s), mem_multPairs.2 hrs⟩⟩
 
-/-- **The elimination interpolant is a weighted-multiplicity interpolant.** For `d ≥ 1` and
-strictly more monomials of `(1, d)`-weighted degree at most `D` than multiplicity constraints,
-`weightedInterpolant α w mult d D` satisfies `IsWeightedInterpolant α w mult d D`. -/
+/-- **The `noncomputable` interpolant specification is a weighted-multiplicity interpolant.** For
+`d ≥ 1` and strictly more monomials of `(1, d)`-weighted degree at most `D` than multiplicity
+constraints, `weightedInterpolant α w mult d D` satisfies `IsWeightedInterpolant α w mult d D`. -/
 theorem isWeightedInterpolant_weightedInterpolant (α w : ι → F) {mult : ι → ℕ} {d D : ℕ}
     (hd : 1 ≤ d) (hn : ∑ i : ι, mult i * (mult i + 1) / 2 < #(Sudan.monomials d D)) :
     IsWeightedInterpolant α w mult d D (weightedInterpolant α w mult d D) := by
@@ -428,9 +431,9 @@ theorem isWeightedInterpolant_weightedInterpolant (α w : ι → F) {mult : ι �
       fun row => hQ₀.vanishes row.1 _ _ (mem_multPairs.1 row.2.property)⟩
   exact ⟨h0, hwd, fun i r s hrs => hvan ⟨i, ⟨(r, s), mem_multPairs.2 hrs⟩⟩⟩
 
-/-- **The elimination interpolant has least `Y`-degree** among all weighted-multiplicity
-interpolants (and in particular, for `mult = fun _ => m`, among all uniform multiplicity-`m`
-interpolants). -/
+/-- **The `noncomputable` interpolant specification has least `Y`-degree** among all
+weighted-multiplicity interpolants (and in particular, for `mult = fun _ => m`, among all uniform
+multiplicity-`m` interpolants). -/
 theorem natDegree_weightedInterpolant_le (α w : ι → F) {mult : ι → ℕ} {d D : ℕ} (hd : 1 ≤ d)
     {Q : F[X][Y]} (hQ : IsWeightedInterpolant α w mult d D Q) :
     (weightedInterpolant α w mult d D).natDegree ≤ Q.natDegree :=
@@ -438,9 +441,9 @@ theorem natDegree_weightedInterpolant_le (α w : ι → F) {mult : ι → ℕ} {
     (shiftCoeff_bivariateOf α w mult) hd hQ.ne_zero hQ.weightedDegree_le
     fun row => hQ.vanishes row.1 _ _ (mem_multPairs.1 row.2.property)
 
-/-- **The uniform elimination interpolant is a multiplicity-`m` interpolant.** For `d ≥ 1` and
-strictly more monomials of `(1, d)`-weighted degree at most `D` than multiplicity-`m` constraints,
-`interpolant α w m d D` satisfies `IsInterpolant α w m d D`. -/
+/-- **The uniform `noncomputable` interpolant specification is a multiplicity-`m` interpolant.** For
+`d ≥ 1` and strictly more monomials of `(1, d)`-weighted degree at most `D` than multiplicity-`m`
+constraints, `interpolant α w m d D` satisfies `IsInterpolant α w m d D`. -/
 theorem isInterpolant_interpolant (α w : ι → F) {m d D : ℕ} (hd : 1 ≤ d)
     (hn : Fintype.card ι * (m * (m + 1) / 2) < #(Sudan.monomials d D)) :
     IsInterpolant α w m d D (interpolant α w m d D) :=
@@ -465,8 +468,8 @@ of dimension `k`, multiplicity `m`, and `(1, k - 1)`-weighted degree bound `D`: 
 `F[X]` (via `Polynomial.roots`) of the `noncomputable` least-`Y`-degree multiplicity-`m` interpolant
 specification `GuruswamiSudan.interpolant α w m (k - 1) D` (defined via `Sudan.minDegPoly`) that
 have degree less than `k` and satisfy `D < m * #{i | P.eval (α i) = w i}`. This is a mathematical
-specification only, with no executable interpolation or root-finding algorithm and no running-time
-bound. -/
+specification only; executable interpolation, root finding, and running-time bounds are open in
+#13700. -/
 noncomputable def guruswamiSudan (α w : ι → F) (m k D : ℕ) : Finset F[X] :=
   {P ∈ (GuruswamiSudan.interpolant α w m (k - 1) D).roots.toFinset |
     P.degree < k ∧ D < m * #{i | P.eval (α i) = w i}}
@@ -479,7 +482,8 @@ theorem degree_lt_and_lt_mul_card_of_mem_guruswamiSudan (h : P ∈ guruswamiSuda
     P.degree < k ∧ D < m * #{i | P.eval (α i) = w i} :=
   (mem_filter.1 h).2
 
-/-- The list size of `guruswamiSudan` is at most the `Y`-degree of the elimination interpolant. -/
+/-- The list size of `guruswamiSudan` is at most the `Y`-degree of the `noncomputable` interpolant
+specification. -/
 theorem card_guruswamiSudan_le_natDegree :
     #(guruswamiSudan α w m k D) ≤ (GuruswamiSudan.interpolant α w m (k - 1) D).natDegree :=
   (card_filter_le _ _).trans (Polynomial.card_roots_toFinset_le _)
@@ -509,9 +513,12 @@ theorem mem_guruswamiSudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
     nat_degree
   exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
 
-/-- **Guruswami–Sudan list decoding** [GuruswamiSudan1999], [GuruswamiRudraSudan2019,
-Lemmas 12.2.10–11 (pp. 256–257)] under the closed-form condition
-`|ι| * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)`. -/
+/-- **Algebraic correctness of the Guruswami–Sudan list-decoding specification** (algebraic step of
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Lemmas 12.2.10–11 (pp. 256–257)]; executable root
+finding and running-time bounds are open in #13700). Under the closed-form condition
+`|ι| * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)`, the `noncomputable` specification
+`guruswamiSudan α w m k D` lists exactly the polynomials of degree less than `k` with
+`D < m * #{i | P.eval (α i) = w i}`. -/
 theorem mem_guruswamiSudan_iff_of_lt (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : Fintype.card ι * (k - 1) * m * (m + 1) < (D + 1) * (D + 2)) :
     P ∈ guruswamiSudan α w m k D ↔ P.degree < k ∧ D < m * #{i | P.eval (α i) = w i} :=
@@ -555,8 +562,8 @@ theorem guruswamiSudan_johnson_ineq {n d t : ℕ} (ht : n * d < t ^ 2) :
   linarith
 
 /-- **Algebraic list decoding up to the exact integer Johnson radius** (algebraic step of
-[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; no executable
-root-finding algorithm or running-time bound). With distinct points `α`, `k ≥ 2`, and
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; executable root
+finding and running-time bounds are open in #13700). With distinct points `α`, `k ≥ 2`, and
 `n * (k - 1) < (n - e) ^ 2` (equivalently `e < n - √(n * (k - 1))`), choosing
 `m = n * (k - 1) / ((n - e) ^ 2 - n * (k - 1)) + 1` and `D = m * (n - e) - 1`, the `noncomputable`
 specification `guruswamiSudan α w m k D` lists exactly the polynomials of degree less than `k` whose
@@ -588,8 +595,8 @@ theorem mem_guruswamiSudan_johnson_iff (hα : Function.Injective α) (hk : 2 ≤
     omega
 
 /-- **Asymptotic / real Johnson-bound algebraic corollary** (algebraic step of
-[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; no executable
-root-finding algorithm or running-time bound). For any nonempty set of `n` distinct evaluation
+[GuruswamiSudan1999], [GuruswamiRudraSudan2019, Theorem 12.2.12 (pp. 257–259)]; executable root
+finding and running-time bounds are open in #13700). For any nonempty set of `n` distinct evaluation
 points `α`, dimension `2 ≤ k ≤ n`, and any `ε > 0`, there exist multiplicity `m` (bounded by
 `⌊1 / (2 * ε)⌋₊ + 1`, independent of `n` and `k`) and weighted degree `D < m * n` such that for
 every received word `w`, the `noncomputable` specification `guruswamiSudan α w m k D` recovers every

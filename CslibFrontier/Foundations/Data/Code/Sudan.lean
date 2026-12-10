@@ -46,14 +46,14 @@ goes beyond half the minimum distance when the rate `k / n` is small: asymptotic
 This module proves algebraic correctness and list-size bounds for a `noncomputable` mathematical
 specification of Sudan's decoder only: `Cslib.Code.sudan` combines the `noncomputable` interpolant
 specification `Cslib.Code.Sudan.interpolant` (via `Cslib.Code.Sudan.minDegPoly`) with
-noncomputable root extraction (`Polynomial.roots`). Neither an executable interpolation or
-root-finding algorithm nor a running-time bound is formalized here.
+noncomputable root extraction (`Polynomial.roots`). Executable interpolation, root finding, and
+running-time bounds are open in #13700.
 
 ## Main definitions
 
 * `Cslib.Code.sudan`: `noncomputable` mathematical specification of Sudan's list decoder, built
-  from `Cslib.Code.Sudan.interpolant` (`Sudan.minDegPoly`) and `Polynomial.roots` (no executable
-  root-finding algorithm or running-time bound).
+  from `Cslib.Code.Sudan.interpolant` (`Sudan.minDegPoly`) and `Polynomial.roots` (executable root
+  finding and running-time bounds are open in #13700).
 
 ## Main results
 
@@ -92,8 +92,8 @@ weighted degree `D` with evaluation points `α`: the roots `P` (via `Polynomial.
 `noncomputable` least-`Y`-degree Sudan interpolant specification `Sudan.interpolant α w (k - 1) D`
 (defined via `Sudan.minDegPoly`) for the received word `w`, as a polynomial in `Y`, that have
 degree less than `k` and agree with `w` at more than `D` points. Completeness (`mem_sudan_iff`)
-assumes `k ≥ 2` so that the weight `k - 1` is positive; no executable root-finding algorithm or
-running-time bound is formalized. -/
+assumes `k ≥ 2` so that the weight `k - 1` is positive; executable root finding and running-time
+bounds are open in #13700. -/
 noncomputable def sudan (α w : ι → F) (k D : ℕ) : Finset F[X] :=
   {P ∈ (Sudan.interpolant α w (k - 1) D).roots.toFinset |
     P.degree < k ∧ D < #{i | P.eval (α i) = w i}}
@@ -128,8 +128,8 @@ theorem mem_sudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
 distinct points, `k ≥ 2` and `2 * (k - 1) * n < (D + 1) * (D + 2)`, the `noncomputable`
 specification `sudan` lists exactly the polynomials of degree less than `k` that agree with the
 received word at more than `D` points; by `card_sudan_mul_le` there are at most `D / (k - 1)` of
-them. This proves algebraic correctness only, without an executable root-finding algorithm or
-running-time bound. -/
+them. This proves algebraic correctness only; executable root finding and running-time bounds are
+open in #13700. -/
 theorem mem_sudan_iff_of_lt (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : 2 * (k - 1) * Fintype.card ι < (D + 1) * (D + 2)) :
     P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by
