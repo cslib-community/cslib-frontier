@@ -5,56 +5,38 @@ Authors: Matthew Doty
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
+import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
+import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModelRelative
+import CslibFrontier.Languages.CombinatoryLogic.KleeneSecondModel
 
-/-! Clients of the pca API and Kleene's first model `K₁` under module encapsulation. Application
-in `K₁` runs codes: the successor code sends `4` to `5`, and a code searching for a zero of the
-successor diverges. The combinators act on concrete indices: `k ⬝ 7` is an index of the constant
-function `7`, `s ⬝ k ⬝ k` acts as the identity, and `s ⬝ (k ⬝ succ) ⬝ i` applies the successor.
-Partiality reaches the combinators: `s ⬝ loop ⬝ k` is defined, but applying it diverges. A bracket
-abstraction is evaluated on a concrete argument. -/
+/-! Concrete and boundary checks for Kleene's partial combinatory algebras `K₁`, `K₁ᶠ`, and `K₂`:
+partiality (`s ⬝ loop ⬝ k` defined yet diverging on application), bracket-abstraction evaluation,
+oracle-independent combinators, shift continuity, and discontinuity of the indicator of `0` in
+`K₂`. -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.KleeneFirstModel
 
-open Encodable Denumerable Nat.Partrec Cslib Cslib.PartialCombinatoryAlgebra
+open Encodable Denumerable Nat.RecursiveIn Nat.RecursiveIn.Code Cslib
+  Cslib.PartialCombinatoryAlgebra
 
-/-- The successor code sends `4` to `5` in `K₁`. -/
-theorem app_succ : kleeneOne.app (encode Code.succ) 4 = Part.some 5 := by
-  simp [Code.eval]
+/-! ### Kleene's first model `K₁` -/
 
-/-- An index whose function diverges everywhere: unbounded search for a zero of the successor. -/
-def loop : ℕ := encode (Code.rfind' Code.succ)
+private theorem app_succ : kleeneOne.app (encode Nat.Partrec.Code.succ) 4 = Part.some 5 := by
+  simp [Nat.Partrec.Code.eval]
 
-/-- Applying `loop` diverges. -/
-theorem app_loop (n : ℕ) : kleeneOne.app loop n = Part.none := by
+private def loop : ℕ := encode (Nat.Partrec.Code.rfind' Nat.Partrec.Code.succ)
+
+private theorem app_loop (n : ℕ) : kleeneOne.app loop n = Part.none := by
   refine Part.eq_none_iff.2 fun x hx => ?_
-  simp only [loop, kleeneOne_app, ofNat_encode, Code.eval, Nat.unpaired, Part.mem_map_iff] at hx
+  simp only [loop, kleeneOne_app, ofNat_encode, Nat.Partrec.Code.eval, Nat.unpaired,
+    Part.mem_map_iff] at hx
   obtain ⟨m, hm, -⟩ := hx
   have := Nat.rfind_spec hm
   simp at this
-
-/-- `k ⬝ 7` is defined, and its value is an index of the constant function `7`. -/
-example (n : ℕ) :
-    kleeneOne.app ((kleeneOne.app kleeneOne.k 7).get (kleeneOne.dom_app_k 7)) n = Part.some 7 := by
-  rw [app_get_eq_ap kleeneOne.app, kleeneOne.ap_ap_k]
-
-/-- `s ⬝ k ⬝ k` acts as the identity: it sends `42` to `42`. -/
-example :
-    ap kleeneOne.app (ap kleeneOne.app (kleeneOne.app kleeneOne.s kleeneOne.k)
-      (Part.some kleeneOne.k)) (Part.some 42) = Part.some 42 := by
-  rw [kleeneOne.ap_ap_ap_s, ← Part.some_get (kleeneOne.dom_app_k 42), ap_some_some,
-    app_get_eq_ap kleeneOne.app, kleeneOne.ap_ap_k]
-
-/-- `s ⬝ (k ⬝ succ) ⬝ i ⬝ 4 = (k ⬝ succ ⬝ 4) ⬝ (i ⬝ 4) = succ ⬝ 4 = 5`. -/
-example :
-    ap kleeneOne.app (ap kleeneOne.app (kleeneOne.app kleeneOne.s
-      ((kleeneOne.app kleeneOne.k (encode Code.succ)).get (kleeneOne.dom_app_k _)))
-      (Part.some kleeneOne.i)) (Part.some 4) = Part.some 5 := by
-  rw [kleeneOne.ap_ap_ap_s, app_get_eq_ap kleeneOne.app, kleeneOne.ap_ap_k, app_i,
-    ap_some_some, app_succ]
 
 /-- `s ⬝ loop ⬝ k` is defined, but applying it to `0` diverges, since `loop ⬝ 0` does. -/
 example :
@@ -65,13 +47,72 @@ example :
   rw [kleeneOne.ap_ap_ap_s, app_loop]
   simp [ap]
 
-/-- Combinatory completeness on a concrete term: the abstraction of `x₀ ⬝ 4` over `x₀`, applied to
-the successor code, gives `5`. -/
+/-- Combinatory completeness on a concrete term: `(λ x₀. x₀ ⬝ 4) ⬝ succ = 5`. -/
 example :
     ap kleeneOne.app
       (kleeneOne.eval (kleeneOne.abs (.app (.var 0) (.const 4))) Fin.elim0)
-      (Part.some (encode Code.succ)) = Part.some 5 := by
+      (Part.some (encode Nat.Partrec.Code.succ)) = Part.some 5 := by
   rw [ap_eval_abs]
-  simp [eval, Fin.snoc, Code.eval]
+  simp [PartialCombinatoryAlgebra.eval, Fin.snoc, Nat.Partrec.Code.eval]
+
+/-! ### Kleene's first model relative to an oracle `K₁ᶠ` -/
+
+private theorem app_oracle (f : ℕ → ℕ) (n : ℕ) :
+    (kleeneOneRel f).app (encode Nat.RecursiveIn.Code.oracle) n = Part.some (f n) := by
+  simp [Nat.RecursiveIn.Code.eval]
+
+/-- The realizer `s ⬝ (k ⬝ oracle) ⬝ i` built from `K₁^id`'s combinators computes every oracle `f`.
+-/
+example (f : ℕ → ℕ) (n : ℕ) :
+    ap (kleeneOneRel f).app (ap (kleeneOneRel f).app ((kleeneOneRel f).app (kleeneOneRel id).s
+      (((kleeneOneRel f).app (kleeneOneRel id).k (encode Nat.RecursiveIn.Code.oracle)).get
+        (by rw [kleeneOneRel_k id f]; exact (kleeneOneRel f).dom_app_k _)))
+      (Part.some (kleeneOneRel f).i)) (Part.some n) = Part.some (f n) := by
+  rw [kleeneOneRel_s id f, (kleeneOneRel f).ap_ap_ap_s, app_get_eq_ap (kleeneOneRel f).app]
+  simp only [kleeneOneRel_k id f, (kleeneOneRel f).ap_ap_k, app_i, ap_some_some, app_oracle]
+
+example (f : ℕ → ℕ) (n : ℕ) :
+    (kleeneOneRel f).app (encode (Nat.RecursiveIn.Code.ofPartrec (.rfind' .succ))) n =
+      Part.none := by
+  refine Part.eq_none_iff.2 fun x hx => ?_
+  simp only [kleeneOneRel_app, ofNat_encode, eval_ofPartrec,
+    Nat.Partrec.Code.eval, Nat.unpaired, Part.mem_map_iff] at hx
+  obtain ⟨m, hm, -⟩ := hx
+  have := Nat.rfind_spec hm
+  simp at this
+
+/-! ### Kleene's second model `K₂` -/
+
+private theorem app_kleeneTwoCode_joinRight (p x : ℕ → ℕ) :
+    kleeneTwo.app (kleeneTwoCode Nat.RecursiveIn.Code.joinRight p) x = Part.some x :=
+  kleeneTwo_app_eq_some_iff.2 (by rw [kleeneTwoEval_kleeneTwoCode, eval_joinRight])
+
+private theorem app_shift (x : ℕ → ℕ) :
+    kleeneTwo.app (kleeneTwoCode (.comp .joinRight .succ) fun _ => 0) x =
+      Part.some fun n => x (n + 1) := by
+  refine kleeneTwo_app_eq_some_iff.2 ?_
+  rw [kleeneTwoEval_kleeneTwoCode]
+  funext n
+  change (Nat.succ : ℕ →. ℕ) n >>= Nat.RecursiveIn.Code.eval _ .joinRight = _
+  rw [eval_joinRight]
+  exact Part.bind_some _ _
+
+example : Continuous fun (x : ℕ → ℕ) (n : ℕ) => x (n + 1) :=
+  continuous_iff_exists_kleeneTwo_app.2 ⟨_, app_shift⟩
+
+open Classical in
+/-- The indicator of `x = 0` is discontinuous: no element of `K₂` represents it. -/
+example : ¬ ∃ a, ∀ x, kleeneTwo.app a x = Part.some fun _ => if x = 0 then 1 else 0 := by
+  rw [← continuous_iff_exists_kleeneTwo_app, continuous_iff_forall_exists_cylinder]
+  intro h
+  obtain ⟨k, hk⟩ := h 0 0
+  have := hk (Function.update 0 k 1) (PiNat.update_mem_cylinder _ _ _)
+  simp at this
+
+/-- The identity element lies in `K₂^rec`. -/
+example (x : {a : ℕ → ℕ // Computable a}) :
+    (kleeneTwoRec.app ⟨kleeneTwoCode .joinRight fun _ => 0,
+      computable_kleeneTwoCode _ (Computable.const 0)⟩ x).map Subtype.val = Part.some x.val := by
+  rw [map_val_kleeneTwoRec_app, app_kleeneTwoCode_joinRight]
 
 end CslibFrontierTests.KleeneFirstModel

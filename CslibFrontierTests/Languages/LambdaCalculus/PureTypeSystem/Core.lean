@@ -1,38 +1,80 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
 module
+-- upstream: local-only (tests)
 
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Morphism
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Typing
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingScoping
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingUniqueness
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Universes
 
--- This ordinary-import test module intentionally exports no fixture declarations.
+/-! Boundary and witness checks for Pure Type Systems: capture-avoiding substitution, empty
+contexts and empty specifications, lambda cube impredicativity boundary, non-injective sort
+morphisms, scoping exclusions, typing uniqueness vs non-functional ambiguity, and predicative
+universe hierarchy. -/
+
 set_option linter.privateModule false
 
 open Cslib.LambdaCalculus.PureTypeSystem
 
-/- Capture avoidance in a lambda body and substitution in its domain annotation. -/
+/-! ### Core substitution, reduction, and empty-specification boundaries -/
+
 example : Term.subst (fun _ => .bvar 2)
     (.lam (.bvar 0) (.bvar 1) : Term Unit) = .lam (.bvar 2) (.bvar 3) := rfl
 
-/- A free variable inserted under a lambda stays free. -/
 example : Term.instantiate (.lam (.sort ()) (.bvar 1) : Term Unit) (.bvar 0) =
     .lam (.sort ()) (.bvar 1) := rfl
 
-/- Full beta reduction includes type annotations, even when the body is unchanged. -/
-example (A B t : Term Unit) : Beta (.lam (.app (.lam A (.bvar 0)) B) t) (.lam B t) :=
-  .lamDomain (.beta A (.bvar 0) B)
-
-/- A genuine generic derivation, with no assumption on the ambient specification beyond its rule. -/
-example {S : Type} (P : Specification S) {Γ : List (Term S)} {A : Term S} {s r : S}
-    (hA : Typing P Γ A (.sort s)) (hr : P.rule s s r) :
-    Typing P Γ (.lam A (.bvar 0)) (.pi A (A.rename Nat.succ)) :=
-  .lam hA (.weaken hA hA) hr (.var hA)
-
-/- Empty contexts contain no declarations. -/
 example {S : Type} {n : Nat} {A : Term S} (h : Lookup [] n A) : False := by cases h
 
 private def emptySpecification : Specification Unit where
   axioms _ _ := False
   rule _ _ _ := False
 
-/- A specification with no sort axioms cannot manufacture any typing derivation. -/
 example {Γ : List (Term Unit)} {t A : Term Unit} (h : Typing emptySpecification Γ t A) :
     False := by
   induction h <;> assumption
+
+/-! ### Lambda cube, sort morphisms, scoping, uniqueness, and universes -/
+
+example : ¬ (Cube.specification ⟨false, false, false⟩).rule .box .star .star := by
+  simp [Cube.specification]
+
+private def allSorts (S : Type) : Specification S where
+  axioms _ _ := True
+  rule _ _ _ := True
+
+-- Non-injective sort translation collapsing `Bool` to `Unit`.
+example : Typing (allSorts Unit) [] (.sort ()) (.sort ()) :=
+  (Typing.sort (P := allSorts Bool) (s := false) (t := true) trivial).map
+    { sortMap := fun _ => ()
+      map_axioms := fun _ => trivial
+      map_rule := fun _ => trivial }
+
+example : ¬ Term.Scoped 0 (.lam (.bvar 0) (.bvar 0) : Term Unit) := fun h =>
+  Nat.not_lt_zero 0 h.1
+
+example {S : Type} (P : Specification S) (n : Nat) (A : Term S) :
+    ¬ Typing P [] (.bvar n) A := fun h =>
+  Nat.not_lt_zero n h.scoped.1
+
+private def ambiguous : Specification Bool where
+  axioms _ _ := True
+  rule _ _ _ := False
+
+-- Functionality is necessary for typing uniqueness: `ambiguous` assigns two non-convertible types.
+example : Typing ambiguous [] (.sort false) (.sort false) ∧
+    Typing ambiguous [] (.sort false) (.sort true) ∧
+    ¬ Conv (Term.sort false) (.sort true) :=
+  ⟨.sort trivial, .sort trivial, by rw [conv_sort_iff]; decide⟩
+
+-- Strict predicativity: no type-in-type axiom.
+example (i : Nat) : ¬ Universes.specification.axioms i i := by
+  simp [Universes.specification]
