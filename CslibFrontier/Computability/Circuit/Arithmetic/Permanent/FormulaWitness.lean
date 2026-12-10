@@ -7,6 +7,7 @@ module
 
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Formula
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
@@ -24,6 +25,8 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1996,20 +1999,23 @@ private theorem booleanSum_fDegreeK {n s k : ℕ} (p : Program (arithSignature K
         (Classical.choose (exists_encodeTree_of_isValid hk h)).val p w
       else 0 := fun e => fEval_fDegreeK_eq p w hk e
   simp_rw [hterm]
-  rw [← Finset.sum_filter_of_ne (p := IsValidTreeAssign hk) fun e _ hne =>
-    by_contra fun h => hne (dite_eq_right h)]
+  rw [Finset.sum_dite, Finset.sum_const_zero, add_zero]
   symm
-  refine Finset.sum_bij (fun T _ => encodeTree T)
-    (fun T _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, isValidTreeAssign_encodeTree hk T⟩)
-    (fun _ _ _ _ h => encodeTree_injective h)
-    (fun e he => by
-      have hv := (Finset.mem_filter.mp he).2
-      exact ⟨Classical.choose (exists_encodeTree_of_isValid hk hv), Finset.mem_univ _,
-        Classical.choose_spec (exists_encodeTree_of_isValid hk hv)⟩)
+  refine Finset.sum_bij (fun T _ => (⟨encodeTree T,
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, isValidTreeAssign_encodeTree hk T⟩⟩ :
+        {e // e ∈ Finset.univ.filter (IsValidTreeAssign hk)}))
+    (fun _ _ => Finset.mem_attach _ _)
+    (fun _ _ _ _ h => encodeTree_injective (congrArg Subtype.val h))
+    (fun e _ => by
+      have hv := (Finset.mem_filter.mp e.property).2
+      refine ⟨Classical.choose (exists_encodeTree_of_isValid hk hv), Finset.mem_univ _, ?_⟩
+      exact Subtype.ext (Classical.choose_spec (exists_encodeTree_of_isValid hk hv)))
     (fun T _ => by
       have hv := isValidTreeAssign_encodeTree hk T
-      rw [dite_eq_left hv,
-        encodeTree_injective (Classical.choose_spec (exists_encodeTree_of_isValid hk hv))])
+      have hEq : Classical.choose (exists_encodeTree_of_isValid hk hv) = T :=
+        encodeTree_injective (Classical.choose_spec (exists_encodeTree_of_isValid hk hv))
+      dsimp only
+      rw [hEq])
 
 private theorem size_fAct_le {n s k : ℕ} (I : NonUnitInt k) :
     (fAct (K := K) (n := n) (s := s) I).size ≤ 1 + s := by
@@ -2029,8 +2035,7 @@ private theorem size_fValidTree_v1_le {n s k : ℕ} :
       have h1 := size_fAtMostOne_le (B := 0)
         (fun g : Fin s => fBoolVar (K := K) (n := n) (.inr (I, g))) (fun _ => le_rfl)
       simp only [Fintype.card_fin] at h1
-      have : 6 * (s * s) = 6 * s * s := by ring
-      omega).trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (card_nonUnitInt_le k)) 1)
+      nlinarith).trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (card_nonUnitInt_le k)) 1)
   have h24 : (k + 1) ^ 2 ≤ (k + 1) ^ 4 := Nat.pow_le_pow_right (by omega) (by norm_num)
   have hA : (k + 1) ^ 4 ≤ (k + 1) ^ 4 * (s + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos s)
   have hs6 : 6 * s * s ≤ 6 * (s + 1) ^ 2 * (n + 1) := by
@@ -2167,9 +2172,7 @@ private theorem size_splitWt_le {n s k : ℕ} (p : Program (arithSignature K) n 
   have h34s : (k + 1) ^ 3 ≤ (k + 1) ^ 4 * (s + 1) :=
     h34.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos s))
   have hs12 : s * (6 * s + 6 * n + 5) ≤ 12 * (s + 1) ^ 2 * (n + 1) := by
-    have ha : 6 * s + 6 * n + 5 ≤ 12 * (s + 1) * (n + 1) := by
-      have : 12 * (s + 1) * (n + 1) = 12 * (s * n) + 12 * s + 12 * n + 12 := by ring
-      omega
+    have ha : 6 * s + 6 * n + 5 ≤ 12 * (s + 1) * (n + 1) := by nlinarith
     calc s * (6 * s + 6 * n + 5) ≤ (s + 1) * (12 * (s + 1) * (n + 1)) := by
           gcongr
           exact Nat.le_succ s
@@ -2205,10 +2208,7 @@ private theorem size_fDegreeK_le {n s k : ℕ} (p : Program (arithSignature K) n
           · exact Nat.le_mul_of_pos_right _ (Nat.succ_pos s)
           · exact Nat.succ_pos n
       _ = (k + 1) ^ 4 * (s + 1) ^ 2 * (n + 1) := by ring
-  have hsY : s ≤ (k + 1) ^ 4 * (s + 1) :=
-    (Nat.le_succ s).trans (Nat.le_mul_of_pos_left _ h1p)
-  simp only [Nat.mul_assoc] at hv hsp hYX ⊢
-  omega
+  nlinarith
 
 /-! ### Part 6: Padding Boolean sums across `k = 0..d` and full `VNP` formula witness -/
 

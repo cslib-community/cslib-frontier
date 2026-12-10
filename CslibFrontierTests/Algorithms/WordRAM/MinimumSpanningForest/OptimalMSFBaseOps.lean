@@ -346,26 +346,27 @@ example :
     decide
   rw [hl1, hl3]
 
--- Concrete non-vacuity and execution witness for `liftPipelineProg`.
+-- Concrete non-vacuity and execution witness for `liftPipelineProg` (2-edge swap gather `[1, 0]`).
 example :
-    let msfSrc : List (IndexedEdge 4) := [⟨0, 1, 5, 0⟩]
-    let remSrc : List (IndexedEdge 3) := [⟨0, 1, 10, 4⟩]
+    let msfSrc : List (IndexedEdge 4) := [⟨0, 1, 5, 1⟩, ⟨1, 2, 7, 0⟩]
+    let remSrc : List (IndexedEdge 3) := [⟨0, 1, 10, 4⟩, ⟨1, 2, 20, 8⟩]
     let lift : Fin 3 → Fin 5 := ![1, 3, 4]
-    let words := encodeIndexedEdges msfSrc ++ List.replicate 4 0 ++
-      encodeIndexedEdges remSrc ++ encodeLifts lift ++ List.replicate 4 0
+    let words := encodeIndexedEdges msfSrc ++ List.replicate 8 0 ++
+      encodeIndexedEdges remSrc ++ encodeLifts lift ++ List.replicate 8 0
     let s₁ := (Memory.spec 0).clientState ⟨fun _ => 0, 0⟩ (initFromWordsProg words)
-    let arg : CopyStride4Args × LiftEdgesArgs := (⟨0, 4, 0, 1⟩, ⟨8, 12, 15, 0, 1⟩)
+    let arg : CopyStride4Args × LiftEdgesArgs := (⟨0, 8, 0, 2⟩, ⟨16, 24, 27, 0, 2⟩)
     let outBase := (Memory.spec 0).clientResult s₁ (liftPipelineProg arg)
     let s₂ := (Memory.spec 0).clientState s₁ (liftPipelineProg arg)
     liftPipelinePre 32 arg s₁ ∧
-    outBase = 19 ∧ s₂.frontier = 23 ∧
-    HoldsIndexedEdges outBase ([⟨1, 3, 10, 4⟩] : List (IndexedEdge 5)) s₂.mem := by
-  let msfSrc : List (IndexedEdge 4) := [⟨0, 1, 5, 0⟩]
-  let remSrc : List (IndexedEdge 3) := [⟨0, 1, 10, 4⟩]
+    outBase = 35 ∧ s₂.frontier = 43 ∧
+    HoldsIndexedEdges outBase
+      ([⟨3, 4, 20, 8⟩, ⟨1, 3, 10, 4⟩] : List (IndexedEdge 5)) s₂.mem := by
+  let msfSrc : List (IndexedEdge 4) := [⟨0, 1, 5, 1⟩, ⟨1, 2, 7, 0⟩]
+  let remSrc : List (IndexedEdge 3) := [⟨0, 1, 10, 4⟩, ⟨1, 2, 20, 8⟩]
   let lift : Fin 3 → Fin 5 := ![1, 3, 4]
-  let words := encodeIndexedEdges msfSrc ++ List.replicate 4 0 ++
-    encodeIndexedEdges remSrc ++ encodeLifts lift ++ List.replicate 4 0
-  have hlenW : words.length = 19 := rfl
+  let words := encodeIndexedEdges msfSrc ++ List.replicate 8 0 ++
+    encodeIndexedEdges remSrc ++ encodeLifts lift ++ List.replicate 8 0
+  have hlenW : words.length = 35 := rfl
   have hinit := framedTriple_iff_realization.mp
     (initFromWordsProg_spec (w := 32) (words := words) wf_empty_32
       (fits32_of_lt (by dsimp only; omega))
@@ -375,65 +376,61 @@ example :
   rw [hb1] at hbl1
   dsimp only at hbl1
   set s₁ := (Memory.spec 0).clientState ⟨fun _ => 0, 0⟩ (initFromWordsProg words)
-  have hfr1' : s₁.frontier = 19 := hfr1.trans hlenW
+  have hfr1' : s₁.frontier = 35 := hfr1.trans hlenW
   have hmsf : HoldsIndexedEdges 0 msfSrc s₁.mem := holdsIndexedEdges_of_initTail msfSrc
-    (List.replicate 4 0 ++ encodeIndexedEdges remSrc ++ encodeLifts lift ++ List.replicate 4 0)
+    (List.replicate 8 0 ++ encodeIndexedEdges remSrc ++ encodeLifts lift ++ List.replicate 8 0)
     (by simpa [words, List.append_assoc] using hbl1)
   have hg := holdsList_get hbl1
-  have hrem : HoldsIndexedEdges 8 remSrc s₁.mem := fun i hi => by
-    rcases i with _ | k
-    · exact ⟨
-        by simpa [words, msfSrc, remSrc, encodeIndexedEdges, encodeLifts] using hg 8 (by decide),
-        by simpa [words, msfSrc, remSrc, encodeIndexedEdges, encodeLifts] using hg 9 (by decide),
-        by simpa [words, msfSrc, remSrc, encodeIndexedEdges, encodeLifts] using hg 10 (by decide),
-        by simpa [words, msfSrc, remSrc, encodeIndexedEdges, encodeLifts] using hg 11 (by decide)⟩
+  have hrem : HoldsIndexedEdges 16 remSrc s₁.mem := fun i hi => by
+    rcases i with _ | _ | k
+    · exact ⟨hg 16 (by decide), hg 17 (by decide), hg 18 (by decide), hg 19 (by decide)⟩
+    · exact ⟨hg 20 (by decide), hg 21 (by decide), hg 22 (by decide), hg 23 (by decide)⟩
     · simp [remSrc] at hi
-  have hlift : ∀ k : Fin 3, s₁.mem (12 + k.val) = (lift k).val := fun k => by
+  have hlift : ∀ k : Fin 3, s₁.mem (24 + k.val) = (lift k).val := fun k => by
     fin_cases k
-    · simpa [words, msfSrc, remSrc, encodeIndexedEdges, encodeLifts, lift] using hg 12 (by decide)
-    · simpa [words, msfSrc, remSrc, encodeIndexedEdges, encodeLifts, lift] using hg 13 (by decide)
-    · simpa [words, msfSrc, remSrc, encodeIndexedEdges, encodeLifts, lift] using hg 14 (by decide)
-  have hlenM : msfSrc.length = 1 := rfl
-  have hlenR : remSrc.length = 1 := rfl
+    · exact hg 24 (by decide)
+    · exact hg 25 (by decide)
+    · exact hg 26 (by decide)
+  have hlenM : msfSrc.length = 2 := rfl
+  have hlenR : remSrc.length = 2 := rfl
   have hc := framedTriple_iff_realization.mp
-    (copyStride4Prog_spec (w := 32) (srcBase := 0) (dstBase := 4) (dstOff := 0) (srcEs := msfSrc)
+    (copyStride4Prog_spec (w := 32) (srcBase := 0) (dstBase := 8) (dstOff := 0) (srcEs := msfSrc)
       (s := s₁) hwf1 hmsf (by omega) (by omega) (Or.inl (by omega)))
   rw [hlenM] at hc
   obtain ⟨_, _, hmodC, _, hfrC, hwfC, hcopyC⟩ := hc
-  set sC := (Memory.spec 0).clientState s₁ (copyStride4Prog ⟨0, 4, 0, 1⟩)
-  have hfrC' : sC.frontier = 19 := by rw [hfrC, hfr1']
-  have hremC : HoldsIndexedEdges 8 remSrc sC.mem := hrem.congr fun a _ ha2 =>
+  set sC := (Memory.spec 0).clientState s₁ (copyStride4Prog ⟨0, 8, 0, 2⟩)
+  have hfrC' : sC.frontier = 35 := by rw [hfrC, hfr1']
+  have hremC : HoldsIndexedEdges 16 remSrc sC.mem := hrem.congr fun a _ ha2 =>
     hmodC.mem_eq_of_not_mem (by omega) (fun hm => by simp [Set.mem_Ico] at hm; omega)
-  have hliftC : ∀ k : Fin 3, sC.mem (12 + k.val) = (lift k).val := fun k =>
+  have hliftC : ∀ k : Fin 3, sC.mem (24 + k.val) = (lift k).val := fun k =>
     (hmodC.mem_eq_of_not_mem (by omega)
       (fun hm => by simp [Set.mem_Ico] at hm; omega)).trans (hlift k)
   have hl := framedTriple_iff_realization.mp
-    (liftEdgesProg_spec (w := 32) (srcBase := 8) (liftBase := 12) (dstBase := 15) (dstOff := 0)
+    (liftEdgesProg_spec (w := 32) (srcBase := 16) (liftBase := 24) (dstBase := 27) (dstOff := 0)
       (C := remSrc) (lift := lift) (s := sC) (fits32_of_lt (by decide)) hwfC hremC
       (by omega) hliftC (by omega) (by omega) (Or.inl (by omega)) (Or.inl (by decide)))
   rw [hlenR] at hl
   obtain ⟨_, _, hmodL, _, hfrL, hwfL, hremL⟩ := hl
-  set sL := (Memory.spec 0).clientState sC (liftEdgesProg ⟨8, 12, 15, 0, 1⟩)
-  have hfrL' : sL.frontier = 19 := by rw [hfrL, hfrC']
-  have hmsfL : HoldsIndexedEdges 4 msfSrc sL.mem := hcopyC.congr fun a _ ha2 =>
+  set sL := (Memory.spec 0).clientState sC (liftEdgesProg ⟨16, 24, 27, 0, 2⟩)
+  have hfrL' : sL.frontier = 35 := by rw [hfrL, hfrC']
+  have hmsfL : HoldsIndexedEdges 8 msfSrc sL.mem := hcopyC.congr fun a _ ha2 =>
     hmodL.mem_eq_of_not_mem (by omega) (fun hm => by simp [Set.mem_Ico] at hm; omega)
   let remLifted : List (IndexedEdge 5) :=
     remSrc.map fun x => ⟨lift x.u, lift x.v, x.weight, x.id⟩
   have hids : ∀ e ∈ msfSrc, e.id < remLifted.length := fun e he => by
     simp only [msfSrc, List.mem_cons, List.not_mem_nil, or_false] at he
-    subst he
-    decide
+    rcases he with rfl | rfl <;> decide
   have hh := framedTriple_iff_realization.mp
-    (liftHRemProg_spec (w := 32) (hRemBase := 15) (msfBase := 4) (H_rem := remLifted)
+    (liftHRemProg_spec (w := 32) (hRemBase := 27) (msfBase := 8) (H_rem := remLifted)
       (H_msf := msfSrc) (s := sL) (fits32_of_lt (by decide)) hwfL
       (by simpa [remLifted] using hremL) (by simp only [remLifted, List.length_map]; omega) hmsfL
       (by omega) hids (fits32_of_lt (by omega)))
   rw [hlenM] at hh
   obtain ⟨_, _, _, hout, hfr2, _, hgath⟩ := hh
-  have hpre : liftPipelinePre 32 (⟨0, 4, 0, 1⟩, ⟨8, 12, 15, 0, 1⟩) s₁ := by
-    change copyStride4ProgSafe 32 ⟨0, 4, 0, 1⟩ s₁ ∧
-      liftEdgesProgSafe 32 ⟨8, 12, 15, 0, 1⟩ sC ∧
-      liftHRemProgSafe 32 ⟨15, 4, 1⟩ sL
+  have hpre : liftPipelinePre 32 (⟨0, 8, 0, 2⟩, ⟨16, 24, 27, 0, 2⟩) s₁ := by
+    change copyStride4ProgSafe 32 ⟨0, 8, 0, 2⟩ s₁ ∧
+      liftEdgesProgSafe 32 ⟨16, 24, 27, 0, 2⟩ sC ∧
+      liftHRemProgSafe 32 ⟨27, 8, 2⟩ sL
     dsimp only [copyStride4ProgSafe, liftEdgesProgSafe, liftHRemProgSafe]
     refine ⟨⟨fits32_of_lt (by decide), by omega, by omega⟩,
       ⟨fits32_of_lt (by decide), by omega, Or.inl (by decide), fun k hk => ?_, by omega⟩,
@@ -449,25 +446,32 @@ example :
       simp [remLifted, remSrc] at hlt
       omega
   have hres_eq : (Memory.spec 0).clientResult s₁
-      (liftPipelineProg (⟨0, 4, 0, 1⟩, ⟨8, 12, 15, 0, 1⟩)) =
-      (Memory.spec 0).clientResult sL (liftHRemProg ⟨15, 4, 1⟩) := by
+      (liftPipelineProg (⟨0, 8, 0, 2⟩, ⟨16, 24, 27, 0, 2⟩)) =
+      (Memory.spec 0).clientResult sL (liftHRemProg ⟨27, 8, 2⟩) := by
     unfold liftPipelineProg
     rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind]
   have hst_eq : (Memory.spec 0).clientState s₁
-      (liftPipelineProg (⟨0, 4, 0, 1⟩, ⟨8, 12, 15, 0, 1⟩)) =
-      (Memory.spec 0).clientState sL (liftHRemProg ⟨15, 4, 1⟩) := by
+      (liftPipelineProg (⟨0, 8, 0, 2⟩, ⟨16, 24, 27, 0, 2⟩)) =
+      (Memory.spec 0).clientState sL (liftHRemProg ⟨27, 8, 2⟩) := by
     unfold liftPipelineProg
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind]
   refine ⟨hpre, by rw [hres_eq, hout, hfrL'], by rw [hst_eq, hfr2, hfrL'], fun i hi => ?_⟩
   rw [hres_eq, hst_eq]
-  rcases i with _ | k
+  rcases i with _ | _ | k
   · have h0 := hgath 0 (by simp [msfSrc])
     have hv0 : (msfSrc.pmap (fun e he => remLifted[e.id]'(hids e he)) (fun _ he => he))[0]'(by
-        simp [msfSrc]) = ⟨1, 3, 10, 4⟩ := by
+        simp [msfSrc]) = ⟨3, 4, 20, 8⟩ := by
       simp only [remLifted, remSrc, msfSrc, List.getElem_pmap]
       rfl
     rw [hv0] at h0
     exact h0
+  · have h1 := hgath 1 (by simp [msfSrc])
+    have hv1 : (msfSrc.pmap (fun e he => remLifted[e.id]'(hids e he)) (fun _ he => he))[1]'(by
+        simp [msfSrc]) = ⟨1, 3, 10, 4⟩ := by
+      simp only [remLifted, remSrc, msfSrc, List.getElem_pmap]
+      rfl
+    rw [hv1] at h1
+    exact h1
   · simp at hi
 
 end CslibFrontierTests.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSFBaseOps

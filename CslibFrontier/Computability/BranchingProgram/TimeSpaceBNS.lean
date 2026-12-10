@@ -1202,21 +1202,7 @@ private theorem labeledGIPSlice_ofList_eq (w : List Bool) :
 decidable in deterministic polynomial time. -/
 theorem labeledGIPLang_mem_P : (labeledGIPLang : Set (List Bool)) ∈ Complexity.P encBits := by
   refine Complexity.ofSlices_mem_P ?_
-  have heq : (fun w : List Bool => labeledGIPSlice w.length (BitString.ofList w.length w)) =
-      fun w : List Bool =>
-        let half := w.length / 2
-        let bw := labeledGIPBitWidth w.length
-        let k := labeledGIPReadSlot w half
-        let m := labeledGIPReadSlot w (half + bw)
-        if decide (1 ≤ half) && decide (1 ≤ k) &&
-            decide (half + 2 * bw + k * m * bw ≤ w.length) then
-          ((List.range m).map fun r =>
-            (List.range k).all fun j =>
-              w.getD (labeledGIPReadSlot w (half + 2 * bw + (j * m + r) * bw) % half) false).foldl
-                bne false
-        else false :=
-    funext labeledGIPSlice_ofList_eq
-  rw [heq]
+  simp_rw [labeledGIPSlice_ofList_eq]
   have hbw : ComputableInPolyTime (fun w : List Bool => labeledGIPBitWidth w.length)
       encBits encUnary := by
     have _ : ComputableInPolyTime (fun w : List Bool => Nat.clog 2 (w.length / 2 + 1))
@@ -1238,37 +1224,31 @@ theorem labeledGIPLang_mem_P : (labeledGIPLang : Set (List Bool)) ∈ Complexity
       encBits encUnary := hreadSlot.comp (ComputableInPolyTime.id'.prod (by polytime))
   have hw : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.1.1)
       (encProd (encProd encBits encUnary) encUnary) encBits := .fst' (.fst' .id')
-  have hstart : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      q.1.1.length / 2 + 2 * labeledGIPBitWidth q.1.1.length +
-        (q.2 * labeledGIPReadSlot q.1.1 (q.1.1.length / 2 + labeledGIPBitWidth q.1.1.length) +
-          q.1.2) * labeledGIPBitWidth q.1.1.length)
+  let slotOff (w : List Bool) (r j : ℕ) : ℕ :=
+    w.length / 2 + 2 * labeledGIPBitWidth w.length +
+      (j * labeledGIPReadSlot w (w.length / 2 + labeledGIPBitWidth w.length) + r) *
+        labeledGIPBitWidth w.length
+  have hstart : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => slotOff q.1.1 q.1.2 q.2)
       (encProd (encProd encBits encUnary) encUnary) encUnary := by
     have _ := hbw.comp hw
     have _ := hm.comp hw
     have _ := hhalf.comp hw
-    polytime
-  have hget : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      q.1.1.getD (labeledGIPReadSlot q.1.1 (q.1.1.length / 2 + 2 * labeledGIPBitWidth q.1.1.length +
-        (q.2 * labeledGIPReadSlot q.1.1 (q.1.1.length / 2 + labeledGIPBitWidth q.1.1.length) +
-          q.1.2) * labeledGIPBitWidth q.1.1.length) % (q.1.1.length / 2)) false)
+    polytime [slotOff]
+  have hget : ComputableInPolyTime
+      (fun q : (List Bool × ℕ) × ℕ =>
+        q.1.1.getD (labeledGIPReadSlot q.1.1 (slotOff q.1.1 q.1.2 q.2) % (q.1.1.length / 2)) false)
       (encProd (encProd encBits encUnary) encUnary) encBool :=
     ComputableInPolyTime.bitsGetDWithInput hw
       (ComputableInPolyTime.unary_mod' (hreadSlot.comp (hw.prod hstart)) (hhalf.comp hw))
       false
-  have hall : ComputableInPolyTime (fun p : List Bool × ℕ =>
-      (List.range (labeledGIPReadSlot p.1 (p.1.length / 2))).all fun j =>
-        p.1.getD (labeledGIPReadSlot p.1 (p.1.length / 2 + 2 * labeledGIPBitWidth p.1.length +
-          (j * labeledGIPReadSlot p.1 (p.1.length / 2 + labeledGIPBitWidth p.1.length) + p.2) *
-            labeledGIPBitWidth p.1.length) % (p.1.length / 2)) false)
+  let rowBit (w : List Bool) (r : ℕ) : Bool :=
+    (List.range (labeledGIPReadSlot w (w.length / 2))).all fun j =>
+      w.getD (labeledGIPReadSlot w (slotOff w r j) % (w.length / 2)) false
+  have hall : ComputableInPolyTime (fun p : List Bool × ℕ => rowBit p.1 p.2)
       (encProd encBits encUnary) encBool :=
     ComputableInPolyTime.allWithInput (ComputableInPolyTime.range.comp (hk.comp (.fst' .id'))) hget
   have hbody := ComputableInPolyTime.bitsFoldlWithInput bne
-    (ComputableInPolyTime.mapToBitsWithInput
-      (f := fun w r =>
-        (List.range (labeledGIPReadSlot w (w.length / 2))).all fun j =>
-          w.getD (labeledGIPReadSlot w (w.length / 2 + 2 * labeledGIPBitWidth w.length +
-            (j * labeledGIPReadSlot w (w.length / 2 + labeledGIPBitWidth w.length) + r) *
-              labeledGIPBitWidth w.length) % (w.length / 2)) false)
+    (ComputableInPolyTime.mapToBitsWithInput (f := rowBit)
       (ComputableInPolyTime.range.comp hm) hall)
     (.const false)
   exact ComputableInPolyTime.ite (by polytime) hbody (.const false)

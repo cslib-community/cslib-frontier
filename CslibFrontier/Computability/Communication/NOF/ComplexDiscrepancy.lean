@@ -556,7 +556,6 @@ private theorem sum_cons_bool_pair_eq {R : Type*} [CommRing R] {m : ℕ}
     ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
   exact sum_congr rfl fun y _ => hpt x y
 
-/-- Explicit 2×2 Hadamard/phase-rotation bilinear bound for `k = 2` on `BitString m`. -/
 private theorem two_term_cs {a b c d U V : ℝ}
     (hU : 0 ≤ U) (hV : 0 ≤ V)
     (ha : a ^ 2 + c ^ 2 = 2 * U ^ 2) (hb : b ^ 2 + d ^ 2 = 2 * V ^ 2) :
@@ -567,6 +566,7 @@ private theorem two_term_cs {a b c d U V : ℝ}
   rw [ha, hb] at hid
   linarith [sq_nonneg (a * d - c * b), show 2 * U ^ 2 * (2 * V ^ 2) = (2 * U * V) ^ 2 by ring]
 
+/-- Explicit 2×2 Hadamard/phase-rotation bilinear bound for `k = 2` on `BitString m`. -/
 private theorem norm_sum_phaseProductTensor_two_le (m : ℕ) (θ : Fin m → ℝ)
     (hθ : ∀ t, |θ t| ≤ Real.pi) (u v : BitString m → ℂ) :
     ‖∑ x : BitString m, ∑ y : BitString m,

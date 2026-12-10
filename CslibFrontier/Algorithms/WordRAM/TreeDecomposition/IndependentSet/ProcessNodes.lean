@@ -230,25 +230,24 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
   let jFin : Fin (inst.numNodes + 1) := ⟨k + 1, by omega⟩
   let pFin := inst.parFin jFin
   have hp_idx : k + 1 < inst.parents.length := by rw [inst.parents_len]; omega
-  obtain ⟨hp_lt, hp_read⟩ : pFin.val < k + 1 ∧
-      t.mem (3 + inst.numVerts + inst.numVerts * inst.numVerts + (k + 1)) = pFin.val := by
-    dsimp only [pFin, MWISInstance.parFin, jFin]
+  obtain ⟨hp_lt, hp_read⟩ : pFin.val < k + 1 ∧ t.mem (a.parPtr + (k + 1)) = pFin.val := by
+    dsimp only [pFin, MWISInstance.parFin, jFin, a]
     rw [dite_eq_left (by omega), hlay.par_holds.get (k + 1) hp_idx]
     exact ⟨inst.parents_lt ⟨k + 1, hp_idx⟩ (Nat.le_add_left 1 k), rfl⟩
-  have hdesc_lo := hlay.desc_lo
-  have hdesc_hi := hlay.desc_hi
-  have hpFin_lt := pFin.isLt
+  have ⟨hdesc_lo, hdesc_hi, hpFin_lt⟩ := And.intro hlay.desc_lo (And.intro hlay.desc_hi pFin.isLt)
   obtain ⟨hj_len_m, hj_pow_m, hj_blo, hj_bag⟩ := hlay.bags_holds jFin
   rw [show jFin.val = k + 1 from rfl] at hj_len_m hj_pow_m hj_blo
   obtain ⟨hj_tlen, hj_tlo, hj_tbl⟩ := hlay.tbl_holds jFin
   obtain ⟨hp_len_m, hp_pow_m, hp_blo, hp_bag⟩ := hlay.bags_holds pFin
   obtain ⟨hp_tlen, hp_tlo, hp_tbl⟩ := hlay.tbl_holds pFin
+  set bagJ := inst.bagAt jFin
+  set bagP := inst.bagAt pFin
+  set dJ := descBase + 4 * (k + 1)
+  set dP := descBase + 4 * pFin.val
   have hj_len_le := inst.bagAt_length_le jFin
   have hp_len_le := inst.bagAt_length_le pFin
-  have hj_pow_le : 2 ^ (inst.bagAt jFin).length ≤ 2 ^ inst.maxBagLen :=
-    Nat.pow_le_pow_right (by decide) hj_len_le
-  have hp_pow_le : 2 ^ (inst.bagAt pFin).length ≤ 2 ^ inst.maxBagLen :=
-    Nat.pow_le_pow_right (by decide) hp_len_le
+  have hj_pow_le : 2 ^ bagJ.length ≤ _ := Nat.pow_le_pow_right (by decide) hj_len_le
+  have hp_pow_le : 2 ^ bagP.length ≤ _ := Nat.pow_le_pow_right (by decide) hp_len_le
   have hsucc (X : ℕ) : (inst.numNodes - (k + 1)) * X + X = (inst.numNodes - k) * X := by
     rw [show inst.numNodes - k = inst.numNodes - (k + 1) + 1 by omega, Nat.succ_mul]
   have hfit_fr : Fits w (t.frontier + 2 ^ inst.maxBagLen) := hfit_peak.of_le <| by
@@ -256,7 +255,7 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
     have := Nat.mul_le_mul_right (2 ^ inst.maxBagLen) (Nat.sub_le inst.numNodes k)
     omega
   -- Allocation of the `2 ^ |bag p|`-word scratch array `best` at the old frontier.
-  let tblPLen := 2 ^ (inst.bagAt pFin).length
+  let tblPLen := 2 ^ bagP.length
   let t_a := (Memory.spec 0).clientState t (Memory.alloc tblPLen)
   have hp_a : PreservesBelow t.frontier t t_a := preservesBelow_alloc t tblPLen
   have hbest_init : HoldsIn t.frontier (List.replicate tblPLen 0) t_a :=
@@ -273,28 +272,23 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
     rw [Nat.mul_assoc]
     dsimp only [capO, capB, jFin] at h1 h2 ⊢
     omega
-  have hcand_le (mask : ℕ) (_ : mask < 2 ^ (inst.bagAt jFin).length) :
-      forgetWeight inst.wt (inst.bagAt pFin) (inst.bagAt jFin) mask +
-        (tblList jFin).getD mask 0 ≤ capB :=
+  have hcand_le (mask : ℕ) (_ : mask < 2 ^ bagJ.length) :
+      forgetWeight inst.wt bagP bagJ mask + (tblList jFin).getD mask 0 ≤ capB :=
     Nat.add_le_add
-      ((forgetWeight_le_foldl_max inst.weights (inst.bagAt pFin) (inst.bagAt jFin) mask
+      ((forgetWeight_le_foldl_max inst.weights bagP bagJ mask
         (inst.weights_len ▸ inst.bagAt_mem_lt jFin)).trans
           (Nat.mul_le_mul_right inst.maxWeight hj_len_le))
       (List.getD_le_of_forall_le (fun _ hx => List.mem_le_foldl_max hx) mask)
   -- Child pass: `best` accumulates the forget-maximised child table.
   have hjB_a := hj_bag.mono_frontier hp_a
-  have hjB_end : t.mem (descBase + 4 * (k + 1)) + (inst.bagAt jFin).length ≤ t.frontier := by
-    omega
   have hjT_a := hj_tbl.mono_frontier hp_a
-  have hjT_end : t.mem (descBase + 4 * (k + 1) + 2) + 2 ^ (inst.bagAt jFin).length ≤
-      t.frontier := by simpa only [hj_tlen] using hj_tbl.1
   have hpB_a := hp_bag.mono_frontier hp_a
-  have hpB_end : t.mem (descBase + 4 * pFin.val) + (inst.bagAt pFin).length ≤ t.frontier := by
-    omega
-  let cpArgs : ChildPassArgs :=
-    ⟨inst.numVerts, 3 + inst.numVerts, 3, t.mem (descBase + 4 * (k + 1)),
-      (inst.bagAt jFin).length, t.mem (descBase + 4 * (k + 1) + 2), 2 ^ (inst.bagAt jFin).length,
-      t.mem (descBase + 4 * pFin.val), (inst.bagAt pFin).length, t.frontier⟩
+  have hjB_end : t.mem dJ + bagJ.length ≤ t.frontier := by omega
+  have hjT_end : t.mem (dJ + 2) + 2 ^ bagJ.length ≤ t.frontier := by
+    simpa only [hj_tlen] using hj_tbl.1
+  have hpB_end : t.mem dP + bagP.length ≤ t.frontier := by omega
+  let cpArgs : ChildPassArgs := ⟨inst.numVerts, 3 + inst.numVerts, 3, t.mem dJ, bagJ.length,
+    t.mem (dJ + 2), 2 ^ bagJ.length, t.mem dP, bagP.length, t.frontier⟩
   have hlay_a := hlay.mono_frontier hp_a
   have hinit_le : ∀ x ∈ List.replicate tblPLen 0, x ≤ capB :=
     fun _ hx => List.eq_of_mem_replicate hx ▸ Nat.zero_le _
@@ -307,35 +301,28 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
       List.length_replicate hinit_le hcand_le hfit_capB
   let t_c := (Memory.spec 0).clientState t_a (childPassProg cpArgs)
   have hp_ac := hp_a.trans hp_cp
-  let bestL := childPassList inst.adj inst.wt (inst.bagAt jFin) (inst.bagAt pFin)
-    (tblList jFin) (List.replicate tblPLen 0) (2 ^ (inst.bagAt jFin).length)
+  let bestL := childPassList inst.adj inst.wt bagJ bagP (tblList jFin)
+    (List.replicate tblPLen 0) (2 ^ bagJ.length)
   have hbestL_le : ∀ x ∈ bestL, x ≤ capB := mem_childPassList_le hinit_le hcand_le
-  have hbestL_len : bestL.length = tblPLen := by
-    rw [length_childPassList, List.length_replicate]
+  have hbestL_len : bestL.length = tblPLen := (length_childPassList ..).trans List.length_replicate
   -- Parent pass: fold `best` into the parent table in place.
   have hjB_c := hj_bag.mono_frontier hp_ac
   have hpB_c := hp_bag.mono_frontier hp_ac
   have hpT_c := hp_tbl.mono_frontier hp_ac
-  have hpT_end : t.mem (descBase + 4 * pFin.val + 2) + tblPLen ≤ t.frontier := by
-    simpa only [hp_tlen] using hp_tbl.1
-  have hjB_tP : t.mem (descBase + 4 * (k + 1)) + (inst.bagAt jFin).length ≤
-      t.mem (descBase + 4 * pFin.val + 2) := by omega
-  have hpB_tP : t.mem (descBase + 4 * pFin.val) + (inst.bagAt pFin).length ≤
-      t.mem (descBase + 4 * pFin.val + 2) := by omega
+  have hpT_end : t.mem (dP + 2) + tblPLen ≤ t.frontier := by simpa only [hp_tlen] using hp_tbl.1
+  have hjB_tP : t.mem dJ + bagJ.length ≤ t.mem (dP + 2) := by omega
+  have hpB_tP : t.mem dP + bagP.length ≤ t.mem (dP + 2) := by omega
   let ppArgs : ParentPassArgs :=
-    ⟨t.mem (descBase + 4 * (k + 1)), (inst.bagAt jFin).length,
-      t.mem (descBase + 4 * pFin.val), (inst.bagAt pFin).length,
-      t.mem (descBase + 4 * pFin.val + 2), tblPLen, t.frontier⟩
+    ⟨t.mem dJ, bagJ.length, t.mem dP, bagP.length, t.mem (dP + 2), tblPLen, t.frontier⟩
   obtain ⟨hv_pp, hfr_pp, hout_pp, hpfx_pp, hc_pp⟩ := parentPassProg_spec (w := w) ppArgs
     (capO := capO) (s := t_c) hjB_c rfl hjB_tP hpB_c rfl hpB_tP hpT_c hp_tlen rfl
     hpT_end hbest_cp hbestL_len (fun _ hx => List.mem_le_foldl_max hx) hbestL_le hfit_sum
   let t_p := (Memory.spec 0).clientState t_c (parentPassProg ppArgs)
-  have hp_mem_c : t_c.mem (descBase + 4 * pFin.val + 2) = t.mem (descBase + 4 * pFin.val + 2) :=
-    hp_ac.2.2 _ (by omega)
+  have hp_mem_c : t_c.mem (dP + 2) = t.mem (dP + 2) := hp_ac.2.2 _ (by omega)
   have hlay_p : NodeLayout inst descBase (nextTables inst tblList jFin) t_p :=
     (show NodeLayout inst descBase tblList t_c from hlay.mono_frontier hp_ac).update_table pFin _
       (by rw [length_parentPassPrefix, hp_tlen]) hfr_pp
-      (by simpa only [hp_mem_c] using hout_pp) (by simpa only [hp_mem_c] using hpfx_pp)
+      (by simpa only [dP, hp_mem_c] using hout_pp) (by simpa only [dP, hp_mem_c] using hpfx_pp)
   have hpfx_next : prefixMaxSum (nextTables inst tblList jFin) k ≤
       (inst.numNodes - k) * (inst.maxBagLen * inst.maxWeight) :=
     (prefixMaxSum_update_le tblList hk pFin hp_lt _ <| (List.foldl_max_le (Nat.zero_le _)
@@ -347,10 +334,9 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
     (hc_cp.trans (Nat.mul_le_mul_right _ hj_pow_le))
     (hc_pp.trans (Nat.mul_le_mul_right _ hp_pow_le))
   have hfit_best : Fits w (t.frontier + tblPLen) := hfit_fr.of_le (Nat.add_le_add_left hp_pow_le _)
-  have hpar_lt : 3 + inst.numVerts + inst.numVerts * inst.numVerts + (k + 1) < t.frontier := by
-    omega
-  have hdJ3_lt : descBase + 4 * (k + 1) + 3 < t.frontier := by omega
-  have hdP3_lt : descBase + 4 * pFin.val + 3 < t.frontier := by omega
+  have hpar_lt : a.parPtr + (k + 1) < t.frontier := by dsimp only [a]; omega
+  have hdJ3_lt : dJ + 3 < t.frontier := by omega
+  have hdP3_lt : dP + 3 < t.frontier := by omega
   have hft : Memory.FramedTriple w t (processNodeStep (a, k + 1))
       ((memoryCost (childPassProg cpArgs) t_a + (memoryCost (parentPassProg ppArgs) t_c + 0)) +
         (tblPLen + 1) + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
@@ -379,8 +365,8 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
     have ⟨hdJ0, hdJ1, hdJ2, hdJ3⟩ := fits_quad hfit_tfr hdJ3_lt.le
     have ⟨hdP0, hdP1, hdP2, hdP3⟩ := fits_quad hfit_tfr hdP3_lt.le
     exact ⟨hfit_tfr.of_le hpar_lt.le, hdJ0, hdJ1, hdJ2, hdJ3, hdP0, hdP1, hdP2, hdP3,
-      ⟨hfit_2, inst.numVerts, inst.adjMatrix, inst.weights, inst.bagAt jFin, inst.bagAt pFin,
-        tblList jFin, List.replicate tblPLen 0, capB, inst.adjMatrix_len, inst.weights_len, rfl,
+      ⟨hfit_2, inst.numVerts, inst.adjMatrix, inst.weights, bagJ, bagP, tblList jFin,
+        List.replicate tblPLen 0, capB, inst.adjMatrix_len, inst.weights_len, rfl,
         hlay_a.adj_holds, hlay.adj_holds.1, hlay_a.wt_holds, hlay.wt_holds.1,
         hjB_a, rfl, hjB_end, inst.bagAt_mem_lt jFin, hjT_a, hj_tlen, hjT_end,
         hpB_a, rfl, hpB_end, hbest_init, List.length_replicate,
@@ -388,11 +374,10 @@ private theorem processNodeStep_full {w : ℕ} (inst : MWISInstance) (descBase :
         hfit_tfr.of_le (inst.adjMatrix_len ▸ hlay.adj_holds.1),
         hfit_tfr.of_le (inst.weights_len ▸ hlay.wt_holds.1), hfit_tfr.of_le hjB_end,
         hfit_tfr.of_le hjT_end, hfit_tfr.of_le hpB_end, hfit_pow, hfit_best, hfit_capB⟩,
-      ⟨hfit_2, inst.bagAt jFin, inst.bagAt pFin, tblList pFin, bestL, capO, capB,
-        hjB_c, rfl, hjB_tP, hpB_c, rfl, hpB_tP, hpT_c, hp_tlen, rfl, hpT_end,
-        hbest_cp, hbestL_len, le_rfl, List.foldl_max_le (Nat.zero_le _) hbestL_le,
-        hfit_tfr.of_le hjB_end, hfit_tfr.of_le hpB_end, hfit_tfr.of_le hpT_end,
-        hfit_pow, hfit_best, hfit_sum⟩,
+      ⟨hfit_2, bagJ, bagP, tblList pFin, bestL, capO, capB, hjB_c, rfl, hjB_tP, hpB_c, rfl, hpB_tP,
+        hpT_c, hp_tlen, rfl, hpT_end, hbest_cp, hbestL_len, le_rfl,
+        List.foldl_max_le (Nat.zero_le _) hbestL_le, hfit_tfr.of_le hjB_end,
+        hfit_tfr.of_le hpB_end, hfit_tfr.of_le hpT_end, hfit_pow, hfit_best, hfit_sum⟩,
       Nat.le_add_left 1 k⟩
 
 /-- Layout preservation, telescoping table-entry bound, agreement with `tablesInst`, and cost bound

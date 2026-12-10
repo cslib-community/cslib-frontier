@@ -56,10 +56,11 @@ of the state matrix, with one weight per mode block, at the decay rate `α = 50 
 
 ## Kernel cost
 
-`decide +kernel`, one thread (`LEAN_NUM_THREADS=1`, Lean profiler, on a loaded host): the
-nominal band `pllStep_check` 12–27 s, `boxLoStep_check` 7 s, `boxHiStep_check` 10 s, every other
-check under 0.1 s; about 45 s of type checking for the file. A step costs little (`n = 3`); most
-of the nominal grid's 90 steps are short ones around the peak, where the band must stay below
+`decide +kernel` over integer-scaled Taylor steps (`StepBandCert.rowsOkZ`): the 87-row (86-step)
+nominal band `pllStep_check` is checked in 6 `stepsOkZ` chunks (14 steps each plus the 16-step
+tail), `boxLoStep_check` checks 12 rows (11 steps, `expTerms = 1`), and `boxHiStep_check` checks
+13 rows (12 steps), bringing total file elaboration to ~14 s. A step costs little (`n = 3`); most
+of the nominal grid's 86 steps are short ones around the peak, where the band must stay below
 `1.3`.
 
 `StepBand.settles` also asks the row whose interval ends at `Ts` to be within the tolerance, so
@@ -415,9 +416,6 @@ def pllStepCert : StepBandCert where
   expTerms := 24
   points := pllStepPts.map StepBandCert.GridPointZ.toGridPoint
 
-
-
-/-- **The band `pllStepBand` is accepted** for the unit step of `pllLTI` at its probe `fv`. -/
 private def stepsOkZ (c : StepBandCert) {n m p : ℕ} (G : RatLTI n m p) (v : List ℚ) (o : Fin p)
     (z : StepBandCert.IntData) : ℕ → List BandRow → List StepBandCert.GridPointZ → Bool
   | 0, _, _ => true
@@ -480,6 +478,7 @@ private theorem pllStep_steps6 :
       (pllStepPts.drop 70) = true := by
   decide +kernel
 
+/-- **The band `pllStepBand` is accepted** for the unit step of `pllLTI` at its probe `fv`. -/
 theorem pllStep_check : pllStepCert.check pllLTI [1] 0 pllStepBand = true :=
   check_of_rowsOkZ rfl (by decide +kernel)
     (rowsOkZ_of_stepsOkZ _ _ _ _ _ 14 _ _ pllStep_steps1 (by simpa using (rowsOkZ_of_stepsOkZ _ _
@@ -677,13 +676,11 @@ def boxLoStepCert : StepBandCert where
   expTerms := 1
   points := boxLoStepPts.map StepBandCert.GridPointZ.toGridPoint
 
-
-
-/-- **The band `boxLoStepBand` is accepted** for the unit step of the closed loop at `κ = 0.6`,
-and it settles within `10⁻⁴` of `1` from `500 µs` on. -/
 private theorem boxLoStep_rows : boxLoStepCert.rowsOkZ (boxAt (3 / 5)) [1] 0 boxLoStepZ
     boxLoStepBand.rows boxLoStepPts = true := by decide +kernel
 
+/-- **The band `boxLoStepBand` is accepted** for the unit step of the closed loop at `κ = 0.6`,
+and it settles within `10⁻⁴` of `1` from `500 µs` on. -/
 theorem boxLoStep_check :
     boxLoStepCert.check (boxAt (3 / 5)) [1] 0 boxLoStepBand = true ∧
       boxLoStepBand.settles 1 (1 / 10000) (1 / 2000) = true :=
@@ -791,13 +788,11 @@ def boxHiStepCert : StepBandCert where
   expTerms := 24
   points := boxHiStepPts.map StepBandCert.GridPointZ.toGridPoint
 
-
-
-/-- **The band `boxHiStepBand` is accepted** for the unit step of the closed loop at `κ = 1.4`,
-and it settles within `10⁻⁴` of `1` from `300 µs` on. -/
 private theorem boxHiStep_rows : boxHiStepCert.rowsOkZ (boxAt (7 / 5)) [1] 0 boxHiStepZ
     boxHiStepBand.rows boxHiStepPts = true := by decide +kernel
 
+/-- **The band `boxHiStepBand` is accepted** for the unit step of the closed loop at `κ = 1.4`,
+and it settles within `10⁻⁴` of `1` from `300 µs` on. -/
 theorem boxHiStep_check :
     boxHiStepCert.check (boxAt (7 / 5)) [1] 0 boxHiStepBand = true ∧
       boxHiStepBand.settles 1 (1 / 10000) (3 / 10000) = true :=
