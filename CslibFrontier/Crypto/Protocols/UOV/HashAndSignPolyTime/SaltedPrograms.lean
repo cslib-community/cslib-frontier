@@ -8,24 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
--- Uses private `Basic.lean` helpers (`toBoundedTyped`, `computableInPolyTime_wordCheck_comp`).
-import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
-import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -34,134 +20,19 @@ import CslibFrontier.Tactic.SuppCases
 # Salted ROM hash-and-sign word reductions and uniform PPT certificates
 
 Defines `saltedPSDistinguisherWord` and `saltedInverterWord` together with their
-uniform strict `IsOraclePPT` / `IsPPTOn` efficiency certificates and typed adapter.
+uniform strict `IsOraclePPT` / `IsPPTOn` efficiency certificates.
 -/
 
 public section
 
 namespace Cslib.Crypto.UOV.HashAndSign
 
-open Probability OracleComp Protocols Turing.MultiTapeTM Cslib.Crypto.AnonymousToken
+open Probability OracleComp Protocols Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 attribute [local fun_prop] computableInPolyTime_wordCheck_comp
 
 /-! ### Section 2A: Salted ROM EUF-CMA word reductions and certificates -/
-
-/-- Stateful bad-query simulator translating word-level salted `ForgerSpec` queries to typed
-salted `ForgerSpec` queries while locally sampling malformed random-oracle queries. -/
-private noncomputable def saltedBadHandler (sys : WordTrapdoorPreimageSystem)
-    (saltLen : ℕ → ℕ) (n bound : ℕ) :
-    (q : List Bool ⊕ List Bool) →
-      StateT (List (List Bool × BitString (sys.targetLen n)))
-        (ProbOracleComp
-          (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-            (BitString (saltLen n) × Option (BoundedWord bound)) (BitString (sys.targetLen n))))
-        (ROMSignature.ForgerSpec (List Bool) (List Bool) (List Bool)
-          (BitString (sys.targetLen n)) q) :=
-  fun q badCache =>
-    match q with
-    | Sum.inl m => do
-      let rx ← ProbOracleComp.query
-        (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-          (BitString (saltLen n) × Option (BoundedWord bound))
-          (BitString (sys.targetLen n))) (Sum.inl m)
-      pure (encProd encBits (encSilentOption encBits)
-        (encBitString (saltLen n) rx.1, rx.2.map Subtype.val), badCache)
-    | Sum.inr w =>
-      match parseSaltedQuery? (saltLen n) w with
-      | some mr => do
-        let y ← ProbOracleComp.query
-          (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-            (BitString (saltLen n) × Option (BoundedWord bound))
-            (BitString (sys.targetLen n))) (Sum.inr mr)
-        pure (y, badCache)
-      | none =>
-        match badCache.lookup w with
-        | some y => pure (y, badCache)
-        | none => do
-          let y ← ProbOracleComp.sample
-            (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-              (BitString (saltLen n) × Option (BoundedWord bound))
-              (BitString (sys.targetLen n)))
-            (ProbComp.uniform (BitString (sys.targetLen n)))
-          pure (y, (w, y) :: badCache)
-
-/-- Typed salted output decoder mapping a forged word `(mStar, sigWord)` to
-`(mStar, rStar, xOpt)`. -/
-private noncomputable def wordSaltedDecodeSig (sLen bound : ℕ)
-    (msig : List Bool × List Bool) :
-    List Bool × (BitString sLen × Option (BoundedWord bound)) :=
-  let d := decodeSaltedSig sLen msig.2
-  (msig.1, d.1, clipPreimageWord bound d.2)
-
-/-- Typed-domain adapter mapping a saved-coin word forger `A` against `wordSaltedScheme` to a
-probabilistic `ForgerSpec` adversary against `saltedScheme (toBoundedTyped sys n bound)
-(BitString (saltLen n))`, routing well-formed hash queries to the external RO and simulating
-malformed hash queries locally via lazy sampling. -/
-private noncomputable def wordSaltedProbForgerToTyped (sys : WordTrapdoorPreimageSystem)
-    (saltLen : ℕ → ℕ) (n bound : ℕ)
-    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString (sys.targetLen n)))
-    (coinSampler : ProbComp A.Coins) :
-    List Bool → ProbOracleComp
-      (ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
-        (BitString (saltLen n) × Option (BoundedWord bound)) (BitString (sys.targetLen n)))
-      (List Bool × (BitString (saltLen n) × Option (BoundedWord bound))) :=
-  fun pk => do
-    let coins ← ProbOracleComp.sample coinSampler
-    let res ← StateT.run (OracleComp.interpret (saltedBadHandler sys saltLen n bound)
-      (A.forge pk coins)) []
-    pure (wordSaltedDecodeSig (saltLen n) bound res.1)
-
-
-private theorem wordSaltedProbForgerToTyped_callBounded (sys : WordTrapdoorPreimageSystem)
-    (saltLen : ℕ → ℕ) (n bound : ℕ)
-    (A : ROMSignature.Forger (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString (sys.targetLen n)))
-    (coinSampler : ProbComp A.Coins) {q_S q_H : ℕ}
-    (hA : A.CallBounded q_S q_H) :
-    ProbForgerCallBounded (wordSaltedProbForgerToTyped sys saltLen n bound A coinSampler)
-      q_S (dyadicSize q_H - 1) := by
-  have hle : q_H ≤ dyadicSize q_H - 1 := by
-    have := lt_dyadicSize q_H
-    omega
-  intro pk
-  have hrun (b : ℕ) (costW : List Bool ⊕ List Bool → ℕ)
-      (costS : List Bool ⊕ (List Bool × BitString (saltLen n)) → ℕ)
-      (hcb : ∀ coins, OracleComp.IsCostBounded costW (A.forge pk coins) b)
-      (hinl : ∀ m, costS (Sum.inl m) ≤ costW (Sum.inl m))
-      (hinr : ∀ w mr, parseSaltedQuery? (saltLen n) w = some mr →
-        costS (Sum.inr mr) ≤ costW (Sum.inr w)) :
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) costS)
-        (wordSaltedProbForgerToTyped sys saltLen n bound A coinSampler pk) b := by
-    dsimp only [wordSaltedProbForgerToTyped]
-    simpa only [Nat.zero_add, Nat.add_zero, ProbOracleComp.sample_eq_liftLeft] using
-      (OracleComp.IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) coinSampler).bind
-        fun coins =>
-          (OracleComp.IsCostBounded.run_interpret (fun q st => by
-            cases q with
-            | inl m =>
-              exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl m))).bind
-                fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simpa using hinl m)
-            | inr w =>
-              dsimp only [saltedBadHandler, StateT.run]
-              cases hq : parseSaltedQuery? (saltLen n) w with
-              | some mr =>
-                exact ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inr mr))).bind
-                  fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by simpa using hinr w mr hq)
-              | none =>
-                cases st.lookup w with
-                | some _ => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-                | none =>
-                  simpa only [ProbOracleComp.sample_eq_liftLeft] using
-                    ((OracleComp.IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl)
-                      _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _))
-            (hcb coins) []).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  exact ⟨hrun q_S ROMSignature.signingCost ROMSignature.signingCost
-      (fun coins => (hA pk coins).1) (fun _ => le_rfl) (fun _ _ _ => le_rfl),
-    (hrun q_H ROMSignature.hashCost ROMSignature.hashCost
-      (fun coins => (hA pk coins).2) (fun _ => le_rfl) (fun _ _ _ => le_rfl)).mono hle⟩
 
 /-- Replay output plus `(cache, signed)` state returned by `saltedPSDistinguisherWord`. -/
 abbrev SaltedPSReplayOut :=
