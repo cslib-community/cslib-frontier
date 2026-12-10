@@ -11866,6 +11866,7 @@ public import CslibFrontier.Probability.EventCount
 public import CslibFrontier.Foundations.Data.BitString.List.Vote
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.GameTheory.Strategic.PotentialCharacterization
+public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevOddErrors
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Residue
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedOccurrence
