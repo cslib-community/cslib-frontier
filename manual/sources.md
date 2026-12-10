@@ -3508,7 +3508,7 @@ In `Reference_Implementation/falcon512/falcon512int/shake.c`, `i_shake256_inject
 The SHAKE256 client checks `count = 0`'s exact 40-byte salt followed by its 33-byte message against the first 20 output bytes; these finite fixtures are not a full key/signature KAT verification, a complete Gaussian sampler, a native resource certificate or a claim about the still-developing FIPS 206 standard.
 Algorithm 13 supplies `ApproxExp`'s thirteen 64-bit coefficients, twelve Horner rounds and final 63-bit fixed-point scaling; the specification also states the intermediate `2^63` and 126-bit product bounds.
 The archive's `Reference_Implementation/falcon512/falcon512int/fpr.c::fpr_expm_p63`, lines 514--598, uses the same coefficients and implements sub-unit multiplication by doubling the scaled input and keeping the high 64 product bits.
-`CslibFrontier.Crypto.Falcon.approxExpFixedPoint` follows the published rounded-input recurrence and proves its no-underflow and strict Horner-product bounds.
+`Cslib.Crypto.Falcon.approxExpFixedPoint` (in [ApproxExp.lean](../CslibFrontier/Crypto/Computational/Falcon/ApproxExp.lean)) follows the published rounded-input recurrence and proves its no-underflow and strict Horner-product bounds.
 Its instrumented run links the evaluator structurally to the source ledger of thirteen multiply/shifts and twelve subtractions, with zero random-bit, oracle-query and handler-call coordinates; these counts are not a native cost model.
 The module does not cover floating-point conversion.
 Its separate final-scaling bound permits equality at `2^126` for `x = 0`, `ccs = 1`; the module does not claim the reference implementation's endpoint representability or the comment's empirical `2^-50` error observation.
