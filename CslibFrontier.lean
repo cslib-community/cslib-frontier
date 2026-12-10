@@ -10432,6 +10432,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 public import CslibFrontier.Probability.MarkovChain.PaddedWalk
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP.UpperBounds
 public import CslibFrontier.Crypto.Protocols.BCS.ROM
+public import CslibFrontier.Crypto.Game.UniformGuess
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothEscape
 public import CslibFrontier.Probability.PairwiseIndependentHash.ValidatedWords
