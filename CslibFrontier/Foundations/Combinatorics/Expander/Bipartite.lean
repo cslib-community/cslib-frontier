@@ -11,6 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.Prod
 
 /-!
 # Vertex expansion of bipartite graphs
@@ -37,12 +41,17 @@ degrees are at most `c`, then `(2 α - c) |S| ≤ |U(S)|` for `|S| ≤ k`. For a
 * `Cslib.Bipartite.neighbors`, `Cslib.Bipartite.uniqueNeighbors`: neighbours and unique neighbours.
 * `Cslib.Bipartite.IsLeftBounded`, `Cslib.Bipartite.IsBiregular`: degree conditions.
 * `Cslib.Bipartite.IsVertexExpander`: vertex expansion of small left sets.
+* `Cslib.Bipartite.badMaps`: degree-`deg` bipartite maps sending some `s`-subset of `Fin L` into
+  some `t`-subset of `Fin R`.
 
 ## Main results
 
 * `Cslib.Bipartite.two_mul_card_neighbors_le`: `2 |N(S)| ≤ |U(S)| + c |S|`.
 * `Cslib.Bipartite.IsVertexExpander.le_card_uniqueNeighbors`: the unique-neighbour lemma.
 * `Cslib.Bipartite.IsBiregular.card_mul_eq`: `n c = m d` for a `(c, d)`-biregular graph.
+* `Cslib.Bipartite.card_badMaps_le`: union bound `#(badMaps L R deg s t) ≤ L.choose s * R.choose t *
+  (t ^ (deg * s) * R ^ (deg * (L - s)))` for probabilistic existence of bipartite expanders and
+  concentrators.
 
 ## References
 
@@ -168,5 +177,87 @@ theorem IsVertexExpander.le_card_uniqueNeighbors {c k : ℕ} {α : ℝ} (hG : Is
 theorem IsBiregular.card_mul_eq [Fintype ι] {c d : ℕ} (hG : IsBiregular G c d) :
     Fintype.card ι * c = Fintype.card κ * d :=
   card_mul_eq_card_mul G (fun i _ => hG.1 i) fun j _ => hG.2 j
+
+end Cslib.Bipartite
+
+end
+
+public section
+
+namespace Cslib.Bipartite
+
+open Finset
+
+private noncomputable def mapsInto (L R deg : ℕ) (S : Finset (Fin L)) (T : Finset (Fin R)) :
+    Finset (Fin L → Fin deg → Fin R) :=
+  open Classical in
+  univ.filter fun f => ∀ u ∈ S, ∀ j : Fin deg, f u j ∈ T
+
+private theorem card_mapsInto {L R deg : ℕ} (S : Finset (Fin L)) (T : Finset (Fin R)) :
+    #(mapsInto L R deg S T) = #T ^ (deg * #S) * R ^ (deg * (L - #S)) := by
+  classical
+  let eqv : { f // f ∈ mapsInto L R deg S T } ≃
+      ((∀ _ : { u // u ∈ S }, Fin deg → { v // v ∈ T }) ×
+        (∀ _ : { u // u ∉ S }, Fin deg → Fin R)) :=
+    { toFun := fun ⟨f, hf⟩ =>
+        (fun u j => ⟨f u.val j, (mem_filter.1 hf).2 u.val u.property j⟩,
+          fun u j => f u.val j)
+      invFun := fun p =>
+        ⟨fun u j => if h : u ∈ S then (p.1 ⟨u, h⟩ j).val else p.2 ⟨u, h⟩ j,
+          mem_filter.2 ⟨mem_univ _, fun u hu j => by
+            simp only [hu, ↓reduceDIte]
+            exact (p.1 ⟨u, hu⟩ j).property⟩⟩
+      left_inv := fun ⟨f, _⟩ => by
+        ext u j
+        by_cases hu : u ∈ S <;> simp [hu]
+      right_inv := fun ⟨p₁, p₂⟩ => by
+        ext u j <;> simp [u.property] }
+  have hcard := Fintype.card_congr eqv
+  rw [Fintype.card_coe (mapsInto L R deg S T)] at hcard
+  rw [hcard, Fintype.card_prod]
+  simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype]
+  have hflt {n : ℕ} (A : Finset (Fin n)) : (univ.filter fun u : Fin n => u ∈ A) = A := by
+    ext u
+    simp only [mem_filter, mem_univ, true_and]
+  have hcompl : #(univ.filter fun u : Fin L => u ∉ S) = L - #S := by
+    have := card_filter_add_card_filter_not (s := univ) (p := fun u : Fin L => u ∈ S)
+    simp only [card_univ, Fintype.card_fin, hflt S] at this
+    omega
+  rw [hcompl, hflt S, hflt T, ← pow_mul, ← pow_mul]
+
+/-- The set of degree-`deg` bipartite maps `Fin L → Fin deg → Fin R` sending every neighbour of
+some `s`-element subset of `Fin L` into some `t`-element subset of `Fin R`. -/
+noncomputable def badMaps (L R deg s t : ℕ) : Finset (Fin L → Fin deg → Fin R) :=
+  open Classical in
+  (univ.powersetCard s ×ˢ univ.powersetCard t).biUnion fun p => mapsInto L R deg p.1 p.2
+
+theorem mem_badMaps {L R deg s t : ℕ} {f : Fin L → Fin deg → Fin R} :
+    f ∈ badMaps L R deg s t ↔
+      ∃ S : Finset (Fin L), #S = s ∧ ∃ T : Finset (Fin R), #T = t ∧
+        ∀ u ∈ S, ∀ j : Fin deg, f u j ∈ T := by
+  classical
+  simp only [badMaps, mapsInto, mem_biUnion, mem_product, mem_powersetCard, subset_univ,
+    true_and, mem_filter, mem_univ, Prod.exists]
+  exact ⟨fun ⟨S, T, ⟨hS, hT⟩, hf⟩ => ⟨S, hS, T, hT, hf⟩,
+    fun ⟨S, hS, T, hT, hf⟩ => ⟨S, T, ⟨hS, hT⟩, hf⟩⟩
+
+/-- Union bound on the number of degree-`deg` bipartite maps collapsing some `s`-subset of `Fin L`
+into some `t`-subset of `Fin R`. -/
+theorem card_badMaps_le (L R deg s t : ℕ) :
+    #(badMaps L R deg s t) ≤ L.choose s * R.choose t * (t ^ (deg * s) * R ^ (deg * (L - s))) := by
+  classical
+  calc #(badMaps L R deg s t)
+      ≤ ∑ p ∈ univ.powersetCard s ×ˢ univ.powersetCard t, #(mapsInto L R deg p.1 p.2) :=
+        card_biUnion_le
+    _ = ∑ _p ∈ univ.powersetCard s ×ˢ univ.powersetCard t,
+          t ^ (deg * s) * R ^ (deg * (L - s)) := by
+        refine sum_congr rfl fun p hp => ?_
+        obtain ⟨hp1, hp2⟩ := mem_product.1 hp
+        rw [card_mapsInto p.1 p.2, (mem_powersetCard.1 hp1).2, (mem_powersetCard.1 hp2).2]
+    _ = #(univ.powersetCard s ×ˢ univ.powersetCard t) * (t ^ (deg * s) * R ^ (deg * (L - s))) := by
+        rw [sum_const, smul_eq_mul]
+    _ = L.choose s * R.choose t * (t ^ (deg * s) * R ^ (deg * (L - s))) := by
+        rw [card_product, card_powersetCard, card_powersetCard, card_univ, card_univ,
+          Fintype.card_fin, Fintype.card_fin]
 
 end Cslib.Bipartite

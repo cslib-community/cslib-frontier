@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -219,24 +220,20 @@ theorem IsDeterministicAttack.failureProb_eq {dev : Dev} {pred : Secret → Bool
 
 theorem IsDeterministicAttack.failureProb_eq_one {dev : Dev} {pred : Secret → Bool}
     (h : M.IsDeterministicAttack dev pred) {w : Secret} (hw : pred w = true) :
-    M.failureProb dev w = 1 := by
-  rw [h.failureProb_eq, hw]
-  simp
+    M.failureProb dev w = 1 :=
+  Game.succProbability_eq_one_iff.mpr (hw ▸ h w)
 
 theorem IsDeterministicAttack.failureProb_eq_zero {dev : Dev} {pred : Secret → Bool}
     (h : M.IsDeterministicAttack dev pred) {w : Secret} (hw : pred w = false) :
-    M.failureProb dev w = 0 := by
-  rw [h.failureProb_eq, hw]
-  simp
+    M.failureProb dev w = 0 :=
+  Game.succProbability_eq_zero_iff.mpr (hw ▸ h w)
 
 /-- A deterministic selective failure attack achieves maximum distinguishing advantage `1` between
 any two secrets `w₀, w₁` on which `pred` differs (`pred w₀ ≠ pred w₁`). -/
 theorem IsDeterministicAttack.advantage_eq_one {dev : Dev} {pred : Secret → Bool}
     (h : M.IsDeterministicAttack dev pred) {w₀ w₁ : Secret} (hne : pred w₀ ≠ pred w₁) :
     M.advantage dev w₀ w₁ = 1 := by
-  rw [advantage, h w₀, h w₁]
-  cases hp₀ : pred w₀ <;> cases hp₁ : pred w₁ <;>
-    first | exact (hne (hp₀.trans hp₁.symm)).elim | simp [Game.succProbability]
+  rw [advantage, h w₀, h w₁, Game.advantage_pure_of_ne hne]
 
 /-- Any deterministic selective failure attack for a non-constant predicate `pred` refutes
 `IsSelectiveFailureFree`. -/

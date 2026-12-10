@@ -773,7 +773,7 @@ distances within `[1 - ε, 1 + ε]` satisfies
 `Real.log n / (12 * 10 ^ 6 * ε ^ 2) ≤ (k : ℝ)`, matching the `24 / ε ^ 2 * Real.log n` upper bound
 in `exists_linearMap_forall_norm_sq_mem_Icc` up to a universal constant factor. -/
 theorem exists_points_le_dim_log_of_forall_norm_sq_mem_Icc
-    {n : ℕ} {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 24)
+    {n : ℕ} {ε : ℝ} (hε1 : ε ≤ 1 / 24)
     (hεn : (n : ℝ) ^ (-(1 / 3 : ℝ)) ≤ ε)
     (hn : Real.exp 72 ≤ (n : ℝ)) :
     ∃ p : Fin n → EuclideanSpace ℝ (Fin n),
@@ -782,6 +782,7 @@ theorem exists_points_le_dim_log_of_forall_norm_sq_mem_Icc
           Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)) →
         Real.log (n : ℝ) / (12 * 10 ^ 6 * ε ^ 2) ≤ (k : ℝ) := by
   have hn_pos : (0 : ℝ) < n := lt_of_lt_of_le (Real.exp_pos 72) hn
+  have hε0 : 0 < ε := lt_of_lt_of_le (Real.rpow_pos_of_pos hn_pos _) hεn
   have hlogn_ge : (72 : ℝ) ≤ Real.log n := by real_log [hn]
   have hrpow_third : (n : ℝ) ^ (1 / 3 : ℝ) ≤ ε ^ 2 * (n : ℝ) := by real_log [hεn]
   have hn₁ : Real.exp 24 ≤ ε ^ 2 * (n : ℝ) := by real_log [hrpow_third]

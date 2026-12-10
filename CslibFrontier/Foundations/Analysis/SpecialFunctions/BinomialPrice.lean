@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Finset.Max
 
@@ -60,11 +61,9 @@ theorem binomialPrice_bounds {r : ℝ} (hr : 0 < r) (t : ℝ) {n : ℕ} (hn : 0 
     mul_pos (Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_of_lt_succ (mem_range.mp hp))))
       (by positivity)
   have hv {p} (hp : p ∈ S) : r * Real.log (w p) = v p := by
-    have hc : 0 < n.choose p := Nat.choose_pos (Nat.le_of_lt_succ (mem_range.mp hp))
-    rw [show w p = _ from rfl, Real.log_mul (by positivity) (by positivity), Real.log_pow,
-      Real.log_exp]
-    dsimp only [v]
-    field_simp
+    have hc : (0 : ℝ) < n.choose p :=
+      Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_of_lt_succ (mem_range.mp hp)))
+    real_log [w, v]
   have htotal : ∑ p ∈ S, w p = (1 + Real.exp (t / r)) ^ n := by
     simp [S, w, add_comm 1 (Real.exp _), add_pow, mul_comm]
   have hlogsum : r * Real.log (∑ p ∈ S, w p) = (n : ℝ) * Real.transportCost r t := by

@@ -5,23 +5,25 @@ Authors: Samuel Schlesinger, Erik Demaine
 -/
 
 module
--- upstream: local-only (SAT-to-ETR translation regression tests)
+-- upstream: local-only (tests)
 
 -- `import all`: exercises the private SAT-to-ETR translation (`coordinate`, `cnfFormula`,
 -- `variableWord`, `cnfTokens`, `encList_cnfTokens`) directly without exporting the reduction
 -- from `ExistsReal`.
 import all CslibFrontier.Computability.Complexity.Classes.ExistsReal
+import CslibFrontier.Computability.Complexity.Problems.RealArithmetic
+import CslibFrontier.Logics.RealArithmetic.FormulaEquation
 
 /-!
-# SAT-to-ETR translation regression witnesses
+# Existential theory of the reals translation and formula-to-equation tests
 
-Checked witnesses exercising occurrence renumbering, polarity handling, token-stream encoding,
-validity, and ETR membership/non-membership on concrete CNF instances with large binary variable
-labels (`2 ^ 80`).
+Consolidated regression witnesses for SAT-to-ETR translation and real-arithmetic formula equations.
 -/
 
 set_option linter.privateModule false
 
+/-! ## SAT-to-ETR translation regression witnesses -/
+namespace Section_ExistsRealTranslation
 namespace CslibFrontierTests.ExistsRealTranslation
 
 open Cslib.Complexity Cslib.Logic.PL Cslib.Logic.RealArithmetic Turing.MultiTapeTM
@@ -84,3 +86,40 @@ example :
   exact ⟨fun _ => 1, Or.inr (Or.inl one_ne_zero), Or.inl one_ne_zero, id⟩
 
 end CslibFrontierTests.ExistsRealTranslation
+end Section_ExistsRealTranslation
+
+/-! ## Real zeros for a mixed Boolean formula and rejection of malformed input. -/
+namespace Section_FormulaEquation
+namespace CslibFrontierTests.FormulaEquation
+
+open Cslib.Logic.RealArithmetic Cslib.Complexity
+
+private def mixed : Formula 1 :=
+  .and (.not (.ltZero (.var 0))) (.or (.eqZero (.const 1)) (.ltZero (.const (-1))))
+
+example : ∃ y, (formulaWordEquation true (encFormula 1 mixed)).eval y = 0 := by
+  have hmem : encFormula 1 mixed ∈ ETR := (encFormula_mem_ETR _).mpr
+    ⟨fun _ => 0, by simp [mixed, Formula.solutionSet, Term.eval]⟩
+  obtain ⟨x, hx⟩ := (mem_ETR_iff_ofWord _).mp hmem
+  obtain ⟨y, _, hy⟩ := (formulaWordEquation_eval_zero_iff true _ x).mpr hx
+  exact ⟨y, hy⟩
+
+private theorem empty_formula_word_invalid : validFormulaWord [] ≠ true := by
+  intro hvalid
+  obtain ⟨p, hp⟩ := validFormulaWord_eq_true_iff.mp hvalid
+  cases p <;> simp [encFormula_apply, encFormula_tokens] at hp
+
+example : ¬ ∃ y, (formulaWordEquation true []).eval y = 0 := by
+  rintro ⟨y, hy⟩
+  have h := (formulaWordEquation_eval_zero_iff true [] _).mp ⟨y, rfl, hy⟩
+  rw [Formula.ofWord_of_not_valid empty_formula_word_invalid, Formula.solutionSet] at h
+  exact h
+
+example : ∃ y, (formulaWordEquation false []).eval y = 0 := by
+  have h : Fin.elim0 ∉ (Formula.ofWord []).solutionSet := by
+    simp [Formula.ofWord_of_not_valid empty_formula_word_invalid, Formula.solutionSet]
+  obtain ⟨y, _, hy⟩ := (formulaWordEquation_eval_zero_iff false [] Fin.elim0).mpr h
+  exact ⟨y, hy⟩
+
+end CslibFrontierTests.FormulaEquation
+end Section_FormulaEquation

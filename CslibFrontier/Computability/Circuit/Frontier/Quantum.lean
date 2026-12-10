@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BijectiveSubmatrixR
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Frontier lower bounds for quantum circuits
@@ -454,9 +455,7 @@ private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
   have hlt : (2 : ℝ) ^ (-γ_sq * n +
       ((hardMatrix n + (hardMatrix n)ᵀ).cutRank {i | leaf i ∈ P} : ℝ)) <
       (2 : ℝ) ^ (2 + c_edge * ((net.G.edgeCut P).ncard : ℝ)) := by
-    rw [Real.rpow_add two_pos, Real.rpow_add two_pos, Real.rpow_natCast,
-      show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num]
-    exact (mul_lt_mul_of_pos_right hgt (by positivity)).trans_le (hcut_le P)
+    real_log [hgt, hcut_le P]
   cast_linarith [(Real.rpow_lt_rpow_left_iff one_lt_two).mp hlt]
 
 /-! #### 1. `BQP` single-qubit measurement correlation decay (`1.893993 n` / `1.75 n`) -/
@@ -487,9 +486,7 @@ theorem eventually_abs_quantumCorrelation_hardForm_le_of_layoutBound {d : ℕ} (
       rw [Real.rpow_mul two_pos.le, show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num, Real.rpow_natCast]
       exact net.sq_quantumCorrelation_mul_le x₀ (hardMatrix n) P)
     net.cycleRank_leafIn_le
-  have hrhs_sq : (2 : ℝ) ^ (-γ_sq * n) = ((2 : ℝ) ^ (-(γ_sq / 2) * n)) ^ 2 := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le]
-    ring_nf
+  have hrhs_sq : (2 : ℝ) ^ (-γ_sq * n) = ((2 : ℝ) ^ (-(γ_sq / 2) * n)) ^ 2 := by real_log
   exact (sq_le_sq.mp (hsq.trans_eq hrhs_sq)).trans_eq (abs_of_pos (by positivity))
 
 /-- **Median-switched `BQP` correlation decay (`1.893993 n`).** Below
@@ -531,9 +528,7 @@ theorem eventually_lt_twoQubitCount_bqp_hardForm_switched {ε : ℝ} (hε : 0 < 
   obtain ⟨γ, hγ, hev⟩ := eventually_abs_quantumCorrelation_hardForm_le_switched hε
   filter_upwards [hev, eventually_const_le_mul 2 hγ] with n hn h2 N e q_out x₀ C hbond hbqp
   by_contra! hsize
-  have hlt : (2 : ℝ) ^ (-γ * n) < 1 / 3 :=
-    (Real.rpow_le_rpow_of_exponent_le (z := (-2 : ℝ)) one_lt_two.le (by linarith)).trans_lt
-      (by norm_num)
+  have hlt : (2 : ℝ) ^ (-γ * n) < 1 / 3 := by real_log [h2, show (3 : ℝ) < 4 by norm_num]
   have hub := hn N e q_out x₀ C hbond hsize
   have hpt (y : Fin n → Bool) :
       (1 / 3 : ℝ) ≤ (if y ∈ {x | hardForm n x} then (1 : ℝ) else -1) *

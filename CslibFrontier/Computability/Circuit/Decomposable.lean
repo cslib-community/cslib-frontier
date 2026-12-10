@@ -56,7 +56,8 @@ child (`DecomposableDAG.exists_isCover_size`, `DecomposableDAG.coverNumber_accep
 covering `accepted` by at most `max 1 size` balanced rectangles. When every union is binary and its
 scope is the union of its children's scopes (as in `Cslib.Circuits.NNF`), at most one child of a
 large union is small, giving a cover by at most `|N|` balanced rectangles
-(`DecomposableDAG.exists_isCover_card`, `DecomposableDAG.coverNumber_accepted_le_card`)
+(`DecomposableDAG.exists_isCover_card`, `DecomposableDAG.coverNumber_accepted_le_card`), which are
+pairwise disjoint when the DAG is deterministic (`DecomposableDAG.exists_disjoint_isCover_card`)
 [BovaCapelliMengelSlivovsky2016].
 
 **Threshold counting.** For a smooth decomposable DAG whose accepted set is `K`-rectangle-free with
@@ -91,8 +92,10 @@ exponentially large.
 * `Cslib.Circuits.DecomposableDAG.exists_isCover_size`,
   `Cslib.Circuits.DecomposableDAG.coverNumber_accepted_le_size`,
   `Cslib.Circuits.DecomposableDAG.exists_isCover_card`,
+  `Cslib.Circuits.DecomposableDAG.exists_disjoint_isCover_card`,
   `Cslib.Circuits.DecomposableDAG.coverNumber_accepted_le_card`: multi-partition balanced
-  rectangle covers for unsmoothed decomposable DAGs over arbitrary alphabets.
+  rectangle covers (and pairwise-disjoint partitions under `IsDeterministic`) for unsmoothed
+  decomposable DAGs over arbitrary alphabets.
 * `Cslib.Circuits.DecomposableDAG.ncard_accepted_le_of_smallSides`,
   `Cslib.Circuits.DecomposableDAG.ncard_accepted_le`: threshold counting for smooth DAGs.
 * `Cslib.Circuits.DecomposableDAG.ncard_accepted_le_size`: threshold counting, charging
@@ -547,27 +550,9 @@ end Size
 
 section MultiPartitionCover
 
-open Cslib.Communication.MultiPartition
+open Function Cslib.Communication.MultiPartition
 
-variable {P}
-
-/-- The inputs accepted by `c` whose part outside `X` comes from an input for which `v` occurs. -/
-private def certRect (P : DecomposableDAG ι U N) (v c : N) (X : Finset ι) : Set (ι → U) :=
-  {z | z ∈ P.accepts c ∧ ∃ y, P.Occurs y v ∧ ∀ i ∉ X, z i = y i}
-
-private theorem piecewise_mem_certRect [DecidableEq ι] {v c : N} {X : Finset ι}
-    (hcX : P.scope c ⊆ ↑X) {x z : ι → U} (hx : x ∈ certRect P v c X)
-    (hz : z ∈ certRect P v c X) : X.piecewise x z ∈ certRect P v c X := by
-  obtain ⟨-, y, hy, hzy⟩ := hz
-  exact ⟨(P.accepts_congr fun i hi => Finset.piecewise_eq_of_mem _ _ _ (hcX hi)).mpr hx.1,
-    y, hy, fun i hi => (Finset.piecewise_eq_of_notMem _ _ _ hi).trans (hzy i hi)⟩
-
-private theorem certRect_subset {v c : N} {X : Finset ι} (hXv : (X : Set ι) ⊆ P.scope v)
-    (hcv : P.accepts c ⊆ P.accepts v) : certRect P v c X ⊆ P.accepted := by
-  rintro z ⟨hzc, y, hy, hzy⟩
-  exact hy.mem_accepted (hcv hzc) fun i hi => hzy i fun hiX => hi (hXv hiX)
-
-variable [Fintype ι]
+variable {P} [Fintype ι]
 
 /-- The scope of a node as a `Finset`, using a single fixed classical instance so all lemmas share
 one `Fintype` instance. -/
@@ -575,10 +560,8 @@ private noncomputable def scopeFinset (P : DecomposableDAG ι U N) (v : N) : Fin
   open Classical in (P.scope v).toFinset
 
 private theorem mem_scopeFinset {v : N} {i : ι} : i ∈ P.scopeFinset v ↔ i ∈ P.scope v := by
-  classical simp [scopeFinset]
-
-private theorem coe_scopeFinset (v : N) : (P.scopeFinset v : Set ι) = P.scope v := by
-  ext i; exact P.mem_scopeFinset
+  classical
+  simp [scopeFinset]
 
 private theorem scopeFinset_subset_of_union {v : N} {c : Finset N} (hg : P.gate v = .union c)
     {u : N} (hu : u ∈ c) : P.scopeFinset u ⊆ P.scopeFinset v := fun _ hi =>
@@ -589,61 +572,160 @@ private theorem scopeFinset_product {v l r : N} (hg : P.gate v = .product l r) [
   ext i
   simp only [Finset.mem_union, P.mem_scopeFinset, P.scope_product v l r hg, mem_union]
 
-private theorem isBalancedRectangle_occurs_of_isBalanced [DecidableEq ι] {v : N}
-    (hbal : IsBalanced (P.scopeFinset v)) : IsBalancedRectangle {z | P.Occurs z v} := by
-  refine isBalancedRectangle_of_piecewise_mem hbal fun z₁ hz₁ z₂ hz₂ => ?_
-  have hacc : (P.scopeFinset v).piecewise z₁ z₂ ∈ P.accepts v :=
-    (P.accepts_congr fun i hi =>
-      Finset.piecewise_eq_of_mem _ _ _ (P.mem_scopeFinset.mpr hi)).mpr hz₁.accepts
-  exact hz₂.subst hacc fun i hi =>
-    Finset.piecewise_eq_of_notMem _ _ _ fun h => hi (P.mem_scopeFinset.mp h)
-
-private theorem isBalancedRectangle_occurs_of_leaf [DecidableEq ι] (hn : 2 ≤ Fintype.card ι)
-    {v : N} (hg : P.gate v = .leaf) (hbig : Fintype.card ι ≤ 3 * (P.scopeFinset v).card) :
-    IsBalancedRectangle {z | P.Occurs z v} := by
-  obtain ⟨X, -, hXv, hXb⟩ := exists_isBalanced hn (Finset.empty_subset (P.scopeFinset v))
-    (by simp) hbig
-  refine isBalancedRectangle_of_piecewise_mem hXb fun z₁ hz₁ z₂ hz₂ => ?_
-  have heq : X.piecewise z₁ z₂ = z₂ := funext fun i => by
-    by_cases hi : i ∈ X
-    · rw [Finset.piecewise_eq_of_mem _ _ _ hi]
-      exact congrFun (P.values_subsingleton v hg hz₁.accepts hz₂.accepts)
-        ⟨i, P.mem_scopeFinset.mp (hXv hi)⟩
-    · exact Finset.piecewise_eq_of_notMem _ _ _ hi
-  rwa [heq]
-
-/-- Whether a node's own occurring set `{z | P.Occurs z v}` is a balanced rectangle: either its
-scope is balanced, or it is a leaf whose scope has more than `2n / 3` coordinates. -/
+/-- Whether a node's own heavy-descent fiber is a balanced rectangle: either its scope is balanced,
+or it is a leaf whose scope has more than `2n / 3` coordinates. -/
 private def IsOwnStop [DecidableEq ι] (P : DecomposableDAG ι U N) (v : N) : Prop :=
   IsBalanced (P.scopeFinset v) ∨
     (P.gate v = .leaf ∧ 2 * Fintype.card ι < 3 * (P.scopeFinset v).card)
-
-private theorem isBalancedRectangle_occurs_of_isOwnStop [DecidableEq ι]
-    (hn : 2 ≤ Fintype.card ι) {v : N} (hv : P.IsOwnStop v) :
-    IsBalancedRectangle {z | P.Occurs z v} :=
-  hv.elim P.isBalancedRectangle_occurs_of_isBalanced fun ⟨hg, hbig⟩ =>
-    P.isBalancedRectangle_occurs_of_leaf hn hg (by omega)
 
 /-- The heavier child of a product gate, chosen deterministically by scope cardinality. -/
 private noncomputable def heavyChild (P : DecomposableDAG ι U N) (l r : N) : N :=
   if (P.scopeFinset r).card ≤ (P.scopeFinset l).card then l else r
 
-/-- **Balanced descent step.** Walking down an accepting certificate for `x` from a non-leaf node
+/-- One step of the heavy-child descent from a node with more than `2n / 3` coordinates: to
+`heavyChild l r` at a product, or to an accepting child with at least `n / 3` coordinates at a
+union. -/
+private inductive HeavyStep (P : DecomposableDAG ι U N) (x : ι → U) : N → N → Prop
+  | product {v l r : N} : 2 * Fintype.card ι < 3 * (P.scopeFinset v).card →
+      P.gate v = .product l r → HeavyStep P x v (P.heavyChild l r)
+  | union {v u : N} {cs : Finset N} : 2 * Fintype.card ι < 3 * (P.scopeFinset v).card →
+      P.gate v = .union cs → u ∈ cs → x ∈ P.accepts u →
+      Fintype.card ι ≤ 3 * (P.scopeFinset u).card → HeavyStep P x v u
+
+/-- A node `v` is reached from `P.root` by the heavy-child descent on an accepted input `x`. -/
+private def HeavyOccurs (P : DecomposableDAG ι U N) (x : ι → U) (v : N) : Prop :=
+  x ∈ P.accepted ∧ Relation.ReflTransGen (P.HeavyStep x) P.root v
+
+private theorem HeavyOccurs.accepts {x : ι → U} {v : N} (h : P.HeavyOccurs x v) :
+    x ∈ P.accepts v := by
+  obtain ⟨hx, hp⟩ := h
+  induction hp with
+  | refl => exact hx
+  | @tail u _ _ hs ih =>
+    cases hs with
+    | product _ hg =>
+      have hlr := (P.values_product u _ _ hg x).mp ih
+      dsimp only [heavyChild]
+      split_ifs
+      · exact hlr.1
+      · exact hlr.2
+    | union _ _ _ hw _ => exact hw
+
+private theorem HeavyOccurs.subst {x : ι → U} {v : N} (h : P.HeavyOccurs x v) {y : ι → U}
+    (hy : y ∈ P.accepts v) (hout : EqOn y x (P.scope v)ᶜ) : P.HeavyOccurs y v := by
+  obtain ⟨hx, hp⟩ := h
+  induction hp with
+  | refl => exact ⟨hy, .refl⟩
+  | @tail u w hpu hs ih =>
+    cases hs with
+    | @product l r hbig hg =>
+      have hlr := (P.values_product u l r hg x).mp (HeavyOccurs.accepts ⟨hx, hpu⟩)
+      have hdisj := P.disjoint_product u l r hg
+      have hsc := P.scope_product u l r hg
+      have hyu : y ∈ P.accepts u ∧ EqOn y x (P.scope u)ᶜ := by
+        dsimp only [heavyChild] at hy hout
+        split_ifs at hy hout
+        · exact ⟨(P.values_product u l r hg y).mpr
+              ⟨hy, (P.accepts_congr (hout.mono hdisj.subset_compl_left)).mpr hlr.2⟩,
+            hout.mono (compl_subset_compl.mpr (hsc ▸ subset_union_left))⟩
+        · exact ⟨(P.values_product u l r hg y).mpr
+              ⟨(P.accepts_congr (hout.mono hdisj.subset_compl_right)).mpr hlr.1, hy⟩,
+            hout.mono (compl_subset_compl.mpr (hsc ▸ subset_union_right))⟩
+      have hiu := ih hyu.1 hyu.2
+      exact ⟨hiu.1, hiu.2.tail (.product hbig hg)⟩
+    | union hbig hg hw _ hge =>
+      have hiu := ih ((P.values_union u _ hg y).mpr ⟨w, hw, hy⟩)
+        (hout.mono (compl_subset_compl.mpr (P.scope_union u _ hg w hw)))
+      exact ⟨hiu.1, hiu.2.tail (.union hbig hg hw hy hge)⟩
+
+omit [Fintype ι] in
+private theorem IsDeterministic.eq_of_mem_accepts (hdet : P.IsDeterministic)
+    {v : N} {cs : Finset N} (hg : P.gate v = .union cs) {u₁ u₂ : N}
+    (h₁ : u₁ ∈ cs) (h₂ : u₂ ∈ cs) {x : ι → U}
+    (hx₁ : x ∈ P.accepts u₁) (hx₂ : x ∈ P.accepts u₂) : u₁ = u₂ := by
+  by_contra hne
+  exact (hdet v cs hg u₁ h₁ u₂ h₂ hne).notMem_of_mem_left hx₁ hx₂
+
+private theorem HeavyStep.unique (hdet : P.IsDeterministic) {x : ι → U} {u v₁ v₂ : N}
+    (h₁ : P.HeavyStep x u v₁) (h₂ : P.HeavyStep x u v₂) : v₁ = v₂ := by
+  cases h₁ with
+  | product _ hg₁ =>
+    cases h₂ with
+    | product _ hg₂ =>
+      cases hg₁.symm.trans hg₂
+      rfl
+    | union _ hg₂ => cases hg₁.symm.trans hg₂
+  | union _ hg₁ hm₁ hx₁ _ =>
+    cases h₂ with
+    | product _ hg₂ => cases hg₁.symm.trans hg₂
+    | union _ hg₂ hm₂ hx₂ _ =>
+      cases hg₁.symm.trans hg₂
+      exact hdet.eq_of_mem_accepts hg₁ hm₁ hm₂ hx₁ hx₂
+
+private theorem HeavyOccurs.eq_of_not_step (hdet : P.IsDeterministic) {x : ι → U}
+    {v₁ v₂ : N} (h₁ : P.HeavyOccurs x v₁) (h₂ : P.HeavyOccurs x v₂)
+    (ht₁ : ∀ w, ¬ P.HeavyStep x v₁ w) (ht₂ : ∀ w, ¬ P.HeavyStep x v₂ w) : v₁ = v₂ := by
+  obtain ⟨-, hp₁⟩ := h₁
+  obtain ⟨-, hp₂⟩ := h₂
+  generalize P.root = u at hp₁ hp₂
+  induction hp₁ using Relation.ReflTransGen.head_induction_on with
+  | refl => exact hp₂.cases_head.elim id fun ⟨w, hs, _⟩ => (ht₁ w hs).elim
+  | head hs₁ _ ih =>
+    exact hp₂.cases_head.elim (fun h => (ht₂ _ (h ▸ hs₁)).elim)
+      fun ⟨_, hs₂, hp₂'⟩ => ih (hs₁.unique hdet hs₂ ▸ hp₂')
+
+private theorem isBalancedRectangle_heavyOccurs_of_isOwnStop [DecidableEq ι]
+    (hn : 2 ≤ Fintype.card ι) {v : N} (hv : P.IsOwnStop v) :
+    IsBalancedRectangle {z | P.HeavyOccurs z v} := by
+  rcases hv with hbal | ⟨hg, hbig⟩
+  · refine isBalancedRectangle_of_piecewise_mem hbal fun z₁ hz₁ z₂ hz₂ => ?_
+    have hacc : (P.scopeFinset v).piecewise z₁ z₂ ∈ P.accepts v :=
+      (P.accepts_congr fun i hi =>
+        Finset.piecewise_eq_of_mem _ _ _ (P.mem_scopeFinset.mpr hi)).mpr hz₁.accepts
+    exact hz₂.subst hacc fun i hi =>
+      Finset.piecewise_eq_of_notMem _ _ _ fun h => hi (P.mem_scopeFinset.mp h)
+  · obtain ⟨X, -, hXv, hXb⟩ := exists_isBalanced hn (Finset.empty_subset (P.scopeFinset v))
+      (by simp) (by omega)
+    refine isBalancedRectangle_of_piecewise_mem hXb fun z₁ hz₁ z₂ hz₂ => ?_
+    have heq : X.piecewise z₁ z₂ = z₂ := funext fun i => by
+      by_cases hi : i ∈ X
+      · rw [Finset.piecewise_eq_of_mem _ _ _ hi]
+        exact congrFun (P.values_subsingleton v hg hz₁.accepts hz₂.accepts)
+          ⟨i, P.mem_scopeFinset.mp (hXv hi)⟩
+      · exact Finset.piecewise_eq_of_notMem _ _ _ hi
+    rwa [heq]
+
+private theorem isBalancedRectangle_heavyOccurs_union_small [DecidableEq ι]
+    (hn : 2 ≤ Fintype.card ι) {w c : N} {cs : Finset N} (hg : P.gate w = .union cs) (hc : c ∈ cs)
+    (hw : 2 * Fintype.card ι < 3 * (P.scopeFinset w).card)
+    (hsmall : 3 * (P.scopeFinset c).card < Fintype.card ι) :
+    IsBalancedRectangle {z | P.HeavyOccurs z w ∧ z ∈ P.accepts c} := by
+  obtain ⟨X, hcX, hXw, hXb⟩ :=
+    exists_isBalanced hn (P.scopeFinset_subset_of_union hg hc) (by omega) (by omega)
+  refine isBalancedRectangle_of_piecewise_mem hXb fun z₁ hz₁ z₂ hz₂ => ?_
+  have hzc : X.piecewise z₁ z₂ ∈ P.accepts c :=
+    (P.accepts_congr fun i hi =>
+      Finset.piecewise_eq_of_mem _ _ _ (hcX (P.mem_scopeFinset.mpr hi))).mpr hz₁.2
+  exact ⟨hz₂.1.subst ((P.values_union w cs hg _).mpr ⟨c, hc, hzc⟩) fun i hi =>
+    Finset.piecewise_eq_of_notMem _ _ _ fun hiX =>
+      hi (P.mem_scopeFinset.mp (hXw hiX)), hzc⟩
+
+/-- **Balanced descent step.** Walking down the heavy-child descent for `x` from a non-leaf node
 `u` with more than `2n / 3` coordinates in its scope—always to the heavier child at a product and
 to an accepting child at a union—must encounter either:
-1. a product node whose heavier child is an `IsOwnStop` occurring for `x`;
-2. a union node with `> 2n / 3` coordinates and a child that is an `IsOwnStop` occurring for `x`;
-3. a union node with `> 2n / 3` coordinates occurring for `x` and an accepting child with `< n / 3`
-   coordinates. -/
+1. a product node whose heavier child is an `IsOwnStop` reached by `HeavyOccurs`;
+2. a union node with `> 2n / 3` coordinates and an `IsOwnStop` child reached by `HeavyOccurs`;
+3. a union node with `> 2n / 3` coordinates reached by `HeavyOccurs` and an accepting child with
+   `< n / 3` coordinates. -/
 private theorem exists_balancedStep [DecidableEq ι] {x : ι → U} :
-    ∀ u : N, P.Occurs x u → 2 * Fintype.card ι < 3 * (P.scopeFinset u).card →
+    ∀ u : N, P.HeavyOccurs x u → 2 * Fintype.card ι < 3 * (P.scopeFinset u).card →
       P.gate u ≠ .leaf →
-      (∃ w l r, P.gate w = .product l r ∧ P.Occurs x (P.heavyChild l r) ∧
+      (∃ w l r, P.gate w = .product l r ∧ P.HeavyOccurs x (P.heavyChild l r) ∧
           P.IsOwnStop (P.heavyChild l r)) ∨
       (∃ w cs c, P.gate w = .union cs ∧ c ∈ cs ∧ 2 * Fintype.card ι < 3 * (P.scopeFinset w).card ∧
-          P.Occurs x c ∧ P.IsOwnStop c) ∨
+          P.HeavyOccurs x c ∧ P.IsOwnStop c) ∨
       (∃ w cs c, P.gate w = .union cs ∧ c ∈ cs ∧ 2 * Fintype.card ι < 3 * (P.scopeFinset w).card ∧
-          P.Occurs x w ∧ x ∈ P.accepts c ∧ 3 * (P.scopeFinset c).card < Fintype.card ι) := by
+          P.HeavyOccurs x w ∧ x ∈ P.accepts c ∧ 3 * (P.scopeFinset c).card < Fintype.card ι) := by
   set n := Fintype.card ι
   intro u
   induction u using (_root_.measure P.rank).wf.induction with
@@ -655,23 +737,24 @@ private theorem exists_balancedStep [DecidableEq ι] {x : ι → U} :
       have hcard : (P.scopeFinset u).card ≤ (P.scopeFinset l).card + (P.scopeFinset r).card :=
         P.scopeFinset_product hg ▸ Finset.card_union_le _ _
       set c := P.heavyChild l r with hc_def
-      have hsub : P.rank c < P.rank u ∧ P.Occurs x c ∧
-          (P.scopeFinset u).card ≤ 2 * (P.scopeFinset c).card := by
+      have hxc : P.HeavyOccurs x c := ⟨hu.1, hu.2.tail (.product hlarge hg)⟩
+      have hsub : P.rank c < P.rank u ∧ (P.scopeFinset u).card ≤ 2 * (P.scopeFinset c).card := by
         dsimp only [c, heavyChild]
         split_ifs with hlr
-        · exact ⟨(P.rank_product u l r hg).1, .left hu hg, by omega⟩
-        · exact ⟨(P.rank_product u l r hg).2, .right hu hg, by omega⟩
+        · exact ⟨(P.rank_product u l r hg).1, by omega⟩
+        · exact ⟨(P.rank_product u l r hg).2, by omega⟩
       by_cases hbig : 2 * n < 3 * (P.scopeFinset c).card
       · by_cases hleaf : P.gate c = .leaf
-        · exact .inl ⟨u, l, r, hg, hsub.2.1, .inr ⟨hleaf, hbig⟩⟩
-        · exact ih c hsub.1 hsub.2.1 hbig hleaf
-      · exact .inl ⟨u, l, r, hg, hsub.2.1,
+        · exact .inl ⟨u, l, r, hg, hxc, .inr ⟨hleaf, hbig⟩⟩
+        · exact ih c hsub.1 hxc hbig hleaf
+      · exact .inl ⟨u, l, r, hg, hxc,
           .inl (isBalanced_iff.mpr ⟨by rw [← hc_def]; omega, by rw [← hc_def]; omega⟩)⟩
     | union cs =>
       obtain ⟨c, hc, hxc⟩ := (P.values_union u cs hg x).mp hu.accepts
-      have hxo : P.Occurs x c := .union hu hg hc hxc
       by_cases hlow : 3 * (P.scopeFinset c).card < n
       · exact .inr (.inr ⟨u, cs, c, hg, hc, hlarge, hu, hxc, hlow⟩)
+      have hxo : P.HeavyOccurs x c :=
+        ⟨hu.1, hu.2.tail (.union hlarge hg hc hxc (not_lt.mp hlow))⟩
       by_cases hbig : 2 * n < 3 * (P.scopeFinset c).card
       · by_cases hleaf : P.gate c = .leaf
         · exact .inr (.inl ⟨u, cs, c, hg, hc, hlarge, hxo, .inr ⟨hleaf, hbig⟩⟩)
@@ -687,13 +770,6 @@ private theorem isBalancedRectangle_accepted_of_root_small [DecidableEq ι]
   refine isBalancedRectangle_of_piecewise_mem hXb fun x hx z _ => ?_
   exact (P.accepts_congr fun i hi =>
     Finset.piecewise_eq_of_mem _ _ _ (hX (P.mem_scopeFinset.mpr hi))).mpr hx
-
-private theorem exists_isBalanced_of_small_child [DecidableEq ι] (hn : 2 ≤ Fintype.card ι)
-    {w c : N} {cs : Finset N} (hg : P.gate w = .union cs) (hc : c ∈ cs)
-    (hw : 2 * Fintype.card ι < 3 * (P.scopeFinset w).card)
-    (hsmall : 3 * (P.scopeFinset c).card < Fintype.card ι) :
-    ∃ X, P.scopeFinset c ⊆ X ∧ X ⊆ P.scopeFinset w ∧ IsBalanced X :=
-  exists_isBalanced hn (P.scopeFinset_subset_of_union hg hc) (by omega) (by omega)
 
 /-- **BCMS multi-partition cover by size.** Over `n ≥ 2` coordinates and an arbitrary alphabet `U`,
 any (not necessarily smooth or deterministic) decomposable DAG admits a cover of its accepted set
@@ -721,10 +797,10 @@ theorem exists_isCover_size [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι
   · exact single (hemp ▸ isBalancedRectangle_empty hX₀)
   by_cases hsmall : 3 * (P.scopeFinset P.root).card < n
   · exact single (P.isBalancedRectangle_accepted_of_root_small hn hsmall)
-  have hroot_eq : {z | P.Occurs z P.root} = P.accepted :=
-    subset_antisymm (fun _ hz => hz.mem_accepted_self) fun _ hz => .root hz
+  have hroot_eq : {z | P.HeavyOccurs z P.root} = P.accepted :=
+    subset_antisymm (fun _ hz => hz.1) fun _ hz => ⟨hz, .refl⟩
   by_cases hown : P.IsOwnStop P.root
-  · exact single (hroot_eq ▸ P.isBalancedRectangle_occurs_of_isOwnStop hn hown)
+  · exact single (hroot_eq ▸ P.isBalancedRectangle_heavyOccurs_of_isOwnStop hn hown)
   -- Otherwise `P.root` is a union or product with `> 2n / 3` coordinates, so `1 ≤ P.size`.
   have hbig_root : 2 * n < 3 * (P.scopeFinset P.root).card := by
     by_contra hle
@@ -767,50 +843,43 @@ theorem exists_isCover_size [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι
   have hcard_sum : Fintype.card (UnionEdge ⊕ ProdNode) = max 1 P.size := by
     rw [Fintype.card_sum, hcard_union, hcard_prod, ← size, Nat.max_eq_right hsize_pos]
   let slotRect : UnionEdge ⊕ ProdNode → Set (ι → U)
-    | .inl ⟨w, ⟨c, hc⟩⟩ =>
-      if hw : 2 * n < 3 * (P.scopeFinset w).card then
-        if hs : 3 * (P.scopeFinset c).card < n then
-          let hX := P.exists_isBalanced_of_small_child hn hc.choose_spec.1 hc.choose_spec.2 hw hs
-          certRect P w c hX.choose
-        else if P.IsOwnStop c then {z | P.Occurs z c}
+    | .inl ⟨w, ⟨c, _⟩⟩ =>
+      if 2 * n < 3 * (P.scopeFinset w).card then
+        if 3 * (P.scopeFinset c).card < n then {z | P.HeavyOccurs z w ∧ z ∈ P.accepts c}
+        else if P.IsOwnStop c then {z | P.HeavyOccurs z c}
         else ∅
       else ∅
     | .inr ⟨w, hw⟩ =>
       let c := P.heavyChild hw.choose hw.choose_spec.choose
-      if P.IsOwnStop c then {z | P.Occurs z c} else ∅
+      if P.IsOwnStop c then {z | P.HeavyOccurs z c} else ∅
   have hbal : ∀ s, IsBalancedRectangle (slotRect s) := by
     rintro (⟨w, ⟨c, hc⟩⟩ | ⟨w, hw⟩)
     · dsimp only [slotRect]
       split_ifs with h1 h2 h3
-      · let hX := P.exists_isBalanced_of_small_child hn hc.choose_spec.1 hc.choose_spec.2 h1 h2
-        exact isBalancedRectangle_of_piecewise_mem hX.choose_spec.2.2 fun _ hx _ hz =>
-          P.piecewise_mem_certRect (P.coe_scopeFinset c ▸ Finset.coe_subset.mpr hX.choose_spec.1)
-            hx hz
-      · exact P.isBalancedRectangle_occurs_of_isOwnStop hn h3
+      · exact P.isBalancedRectangle_heavyOccurs_union_small hn
+          hc.choose_spec.1 hc.choose_spec.2 h1 h2
+      · exact P.isBalancedRectangle_heavyOccurs_of_isOwnStop hn h3
       · exact isBalancedRectangle_empty hX₀
       · exact isBalancedRectangle_empty hX₀
     · dsimp only [slotRect]
       split_ifs with h1
-      · exact P.isBalancedRectangle_occurs_of_isOwnStop hn h1
+      · exact P.isBalancedRectangle_heavyOccurs_of_isOwnStop hn h1
       · exact isBalancedRectangle_empty hX₀
   have hsub : ∀ s, slotRect s ⊆ P.accepted := by
-    rintro (⟨w, ⟨c, hc⟩⟩ | ⟨w, hw⟩)
+    rintro (⟨w, ⟨c, _⟩⟩ | ⟨w, hw⟩)
     · dsimp only [slotRect]
-      split_ifs with h1 h2 h3
-      · let hX := P.exists_isBalanced_of_small_child hn hc.choose_spec.1 hc.choose_spec.2 h1 h2
-        exact P.certRect_subset (P.coe_scopeFinset w ▸ Finset.coe_subset.mpr hX.choose_spec.2.1)
-          fun z hz => (P.values_union w hc.choose hc.choose_spec.1 z).mpr
-            ⟨c, hc.choose_spec.2, hz⟩
-      · exact fun _ hz => hz.mem_accepted_self
+      split_ifs
+      · exact fun _ hz => hz.1.1
+      · exact fun _ hz => hz.1
       · exact empty_subset _
       · exact empty_subset _
     · dsimp only [slotRect]
       split_ifs
-      · exact fun _ hz => hz.mem_accepted_self
+      · exact fun _ hz => hz.1
       · exact empty_subset _
   have hcov : ⋃ s, slotRect s = P.accepted := by
     refine subset_antisymm (iUnion_subset hsub) fun x hx => mem_iUnion.mpr ?_
-    rcases P.exists_balancedStep P.root (.root hx) hbig_root hne_root with
+    rcases P.exists_balancedStep P.root ⟨hx, .refl⟩ hbig_root hne_root with
       ⟨w, l, r, hg, hxc, hstop⟩ | ⟨w, cs, c, hg, hc, hbig, hxc, hstop⟩ |
       ⟨w, cs, c, hg, hc, hbig, hxw, hxc, hlow⟩
     · refine ⟨.inr ⟨w, l, r, hg⟩, ?_⟩
@@ -830,12 +899,12 @@ theorem exists_isCover_size [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι
         rcases hstop with hb | ⟨-, hb⟩
         · have := isBalanced_iff.mp hb; omega
         · omega
-      rw [dite_eq_left hbig, dite_eq_right hnotlow, ite_eq_left hstop]
+      rw [ite_eq_left hbig, ite_eq_right hnotlow, ite_eq_left hstop]
       exact hxc
     · refine ⟨.inl ⟨w, c, cs, hg, hc⟩, ?_⟩
       dsimp only [slotRect]
-      rw [dite_eq_left hbig, dite_eq_left hlow]
-      exact ⟨hxc, x, hxw, fun _ _ => rfl⟩
+      rw [ite_eq_left hbig, ite_eq_left hlow]
+      exact ⟨hxw, hxc⟩
   let e : Fin (max 1 P.size) ≃ UnionEdge ⊕ ProdNode :=
     (Equiv.cast (congrArg Fin hcard_sum.symm)).trans (Fintype.equivFin _).symm
   exact ⟨fun i => slotRect (e i), fun i => hbal (e i), (e.iSup_comp (g := slotRect)).trans hcov⟩
@@ -847,6 +916,98 @@ theorem coverNumber_accepted_le_size [DecidableEq ι] [Fintype N] (P : Decomposa
     (hn : 2 ≤ Fintype.card ι) : coverNumber P.accepted ≤ max 1 P.size :=
   (P.exists_isCover_size hn).elim fun _ hR => hR.coverNumber_le
 
+/-- At most one child of a large binary union whose scope is the union of its children's scopes has
+fewer than `n / 3` coordinates. -/
+private theorem eq_of_small_union_children
+    (hbin : ∀ v c, P.gate v = .union c → c.card ≤ 2 ∧ P.scope v = ⋃ u ∈ c, P.scope u)
+    {w : N} {cs : Finset N} (hg : P.gate w = .union cs)
+    (hw : 2 * Fintype.card ι < 3 * (P.scopeFinset w).card)
+    {c₁ c₂ : N} (hc₁ : c₁ ∈ cs) (hc₂ : c₂ ∈ cs)
+    (h₁ : 3 * (P.scopeFinset c₁).card < Fintype.card ι)
+    (h₂ : 3 * (P.scopeFinset c₂).card < Fintype.card ι) : c₁ = c₂ := by
+  classical
+  by_contra hne
+  have hcs_eq : ({c₁, c₂} : Finset N) = cs :=
+    Finset.eq_of_subset_of_card_le
+      (Finset.insert_subset_iff.mpr ⟨hc₁, Finset.singleton_subset_iff.mpr hc₂⟩)
+      ((hbin w cs hg).1.trans_eq (Finset.card_pair hne).symm)
+  have hscope : P.scopeFinset w ⊆ P.scopeFinset c₁ ∪ P.scopeFinset c₂ := fun i hi => by
+    have hiw := P.mem_scopeFinset.mp hi
+    rw [(hbin w cs hg).2, ← hcs_eq] at hiw
+    simpa [P.mem_scopeFinset] using hiw
+  finset_card
+
+/-- The balanced rectangle assigned to each node `v` by the heavy-child descent. -/
+private noncomputable def nodeRect [DecidableEq ι] (P : DecomposableDAG ι U N) (v : N) :
+    Set (ι → U) :=
+  open Classical in
+  if 3 * (P.scopeFinset P.root).card < Fintype.card ι then
+    if v = P.root then P.accepted else ∅
+  else if P.IsOwnStop v then {z | P.HeavyOccurs z v}
+  else if h : ∃ cs c, P.gate v = .union cs ∧ c ∈ cs ∧
+      2 * Fintype.card ι < 3 * (P.scopeFinset v).card ∧
+      3 * (P.scopeFinset c).card < Fintype.card ι then
+    {z | P.HeavyOccurs z v ∧ z ∈ P.accepts h.choose_spec.choose}
+  else ∅
+
+private theorem isCover_nodeRect [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι U N)
+    (hn : 2 ≤ Fintype.card ι)
+    (hbin : ∀ v c, P.gate v = .union c → c.card ≤ 2 ∧ P.scope v = ⋃ u ∈ c, P.scope u) :
+    IsCover P.accepted (fun i => P.nodeRect ((Fintype.equivFin N).symm i)) := by
+  classical
+  obtain ⟨X₀, -, -, hX₀⟩ := exists_isBalanced hn (Finset.empty_subset Finset.univ)
+    (by simp) (by
+      rw [Finset.card_univ]
+      omega)
+  refine ⟨fun i => ?_, ((Fintype.equivFin N).symm.iSup_comp (g := P.nodeRect)).trans
+    (subset_antisymm (iUnion_subset fun v => ?_) fun x hx => mem_iUnion.mpr ?_)⟩
+  · dsimp only [nodeRect]
+    split_ifs with hroot _ h1 h2
+    · exact P.isBalancedRectangle_accepted_of_root_small hn hroot
+    · exact isBalancedRectangle_empty hX₀
+    · exact P.isBalancedRectangle_heavyOccurs_of_isOwnStop hn h1
+    · obtain ⟨hg, hc, hw, hs⟩ := h2.choose_spec.choose_spec
+      exact P.isBalancedRectangle_heavyOccurs_union_small hn hg hc hw hs
+    · exact isBalancedRectangle_empty hX₀
+  · dsimp only [nodeRect]
+    split_ifs
+    · exact Subset.rfl
+    · exact empty_subset _
+    · exact fun _ hz => hz.1
+    · exact fun _ hz => hz.1.1
+    · exact empty_subset _
+  · by_cases hroot : 3 * (P.scopeFinset P.root).card < Fintype.card ι
+    · exact ⟨P.root, by simpa [nodeRect, hroot] using hx⟩
+    have hmem_own : ∀ {v}, P.IsOwnStop v → P.HeavyOccurs x v → x ∈ P.nodeRect v := by
+      intro v hv hxv
+      rwa [nodeRect, ite_eq_right hroot, ite_eq_left hv]
+    by_cases hown : P.IsOwnStop P.root
+    · exact ⟨P.root, hmem_own hown ⟨hx, .refl⟩⟩
+    have hbig : 2 * Fintype.card ι < 3 * (P.scopeFinset P.root).card := by
+      by_contra hle
+      exact hown (.inl (isBalanced_iff.mpr ⟨by omega, by omega⟩))
+    have hne : P.gate P.root ≠ .leaf := fun h => hown (.inr ⟨h, hbig⟩)
+    rcases P.exists_balancedStep P.root ⟨hx, .refl⟩ hbig hne with
+      ⟨_, l, r, _, hxc, hstop⟩ | ⟨_, _, c, _, _, _, hxc, hstop⟩ |
+      ⟨w, cs, c, hg, hc, hw, hxw, hxc, hlow⟩
+    · exact ⟨P.heavyChild l r, hmem_own hstop hxc⟩
+    · exact ⟨c, hmem_own hstop hxc⟩
+    · refine ⟨w, ?_⟩
+      have hnotstop : ¬P.IsOwnStop w := by
+        rintro (hb | ⟨hl, -⟩)
+        · have := isBalanced_iff.mp hb
+          omega
+        · exact nomatch hg.symm.trans hl
+      have hex : ∃ cs' c', P.gate w = .union cs' ∧ c' ∈ cs' ∧
+          2 * Fintype.card ι < 3 * (P.scopeFinset w).card ∧
+          3 * (P.scopeFinset c').card < Fintype.card ι := ⟨cs, c, hg, hc, hw, hlow⟩
+      have hcs' : hex.choose = cs := Gate.union.inj (hex.choose_spec.choose_spec.1.symm.trans hg)
+      have hc' : hex.choose_spec.choose = c :=
+        P.eq_of_small_union_children hbin hg hw (hcs' ▸ hex.choose_spec.choose_spec.2.1) hc
+          hex.choose_spec.choose_spec.2.2.2 hlow
+      rw [nodeRect, ite_eq_right hroot, ite_eq_right hnotstop, dite_eq_left hex]
+      exact ⟨hxw, hc' ▸ hxc⟩
+
 /-- **BCMS multi-partition cover by node count** for decomposable DAGs with binary unions whose
 scope is the union of their children's scopes (such as `Cslib.Circuits.NNF`): over `n ≥ 2`
 coordinates and an arbitrary alphabet `U`, `P.accepted` is covered by `Fintype.card N` balanced
@@ -854,99 +1015,46 @@ rectangles [BovaCapelliMengelSlivovsky2016]. -/
 theorem exists_isCover_card [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι U N)
     (hn : 2 ≤ Fintype.card ι)
     (hbin : ∀ v c, P.gate v = .union c → c.card ≤ 2 ∧ P.scope v = ⋃ u ∈ c, P.scope u) :
-    ∃ R : Fin (Fintype.card N) → Set (ι → U), IsCover P.accepted R := by
-  classical
-  set n := Fintype.card ι
-  obtain ⟨X₀, -, -, hX₀⟩ := exists_isBalanced hn (Finset.empty_subset Finset.univ)
-    (by simp) (by simp; omega)
-  -- At most one child of a large binary union has fewer than `n / 3` coordinates.
-  have huniq : ∀ w cs, P.gate w = .union cs → 2 * n < 3 * (P.scopeFinset w).card →
-      ∀ c₁ ∈ cs, ∀ c₂ ∈ cs, 3 * (P.scopeFinset c₁).card < n → 3 * (P.scopeFinset c₂).card < n →
-      c₁ = c₂ := by
-    intro w cs hg hw c₁ hc₁ c₂ hc₂ h₁ h₂
-    by_contra hne
-    have hpair : ({c₁, c₂} : Finset N) ⊆ cs :=
-      Finset.insert_subset_iff.mpr ⟨hc₁, Finset.singleton_subset_iff.mpr hc₂⟩
-    have hcs_eq : ({c₁, c₂} : Finset N) = cs :=
-      Finset.eq_of_subset_of_card_le hpair (by
-        rw [Finset.card_pair hne]; exact (hbin w cs hg).1)
-    have hscope : P.scopeFinset w ⊆ P.scopeFinset c₁ ∪ P.scopeFinset c₂ := fun i hi => by
-      have hiw := P.mem_scopeFinset.mp hi
-      rw [(hbin w cs hg).2, ← hcs_eq] at hiw
-      obtain ⟨u, hu, hiu⟩ := mem_iUnion₂.mp hiw
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hu
-      rcases hu with rfl | rfl
-      · exact Finset.mem_union_left _ (P.mem_scopeFinset.mpr hiu)
-      · exact Finset.mem_union_right _ (P.mem_scopeFinset.mpr hiu)
-    finset_card
-  -- Construct one balanced rectangle per node.
-  have hnode : ∃ R : N → Set (ι → U), (∀ v, IsBalancedRectangle (R v)) ∧ ⋃ v, R v = P.accepted := by
-    by_cases hroot : 3 * (P.scopeFinset P.root).card < n
-    · refine ⟨fun v => if v = P.root then P.accepted else ∅, fun v => ?_,
-        subset_antisymm (iUnion_subset fun v => by split_ifs <;> simp) fun x hx =>
-          mem_iUnion.mpr ⟨P.root, by simpa using hx⟩⟩
-      dsimp only
-      split_ifs
-      · exact P.isBalancedRectangle_accepted_of_root_small hn hroot
-      · exact isBalancedRectangle_empty hX₀
-    let nodeRect (v : N) : Set (ι → U) :=
-      if P.IsOwnStop v then {z | P.Occurs z v}
-      else if h : ∃ cs c, P.gate v = .union cs ∧ c ∈ cs ∧
-          2 * n < 3 * (P.scopeFinset v).card ∧ 3 * (P.scopeFinset c).card < n then
-        let hX := P.exists_isBalanced_of_small_child hn h.choose_spec.choose_spec.1
-          h.choose_spec.choose_spec.2.1 h.choose_spec.choose_spec.2.2.1
-          h.choose_spec.choose_spec.2.2.2
-        certRect P v h.choose_spec.choose hX.choose
-      else ∅
-    refine ⟨nodeRect, fun v => ?_, subset_antisymm (iUnion_subset fun v => ?_) fun x hx => ?_⟩
-    · dsimp only [nodeRect]
-      split_ifs with h1 h2
-      · exact P.isBalancedRectangle_occurs_of_isOwnStop hn h1
-      · let hX := P.exists_isBalanced_of_small_child hn h2.choose_spec.choose_spec.1
-          h2.choose_spec.choose_spec.2.1 h2.choose_spec.choose_spec.2.2.1
-          h2.choose_spec.choose_spec.2.2.2
-        exact isBalancedRectangle_of_piecewise_mem hX.choose_spec.2.2 fun _ hx _ hz =>
-          P.piecewise_mem_certRect (P.coe_scopeFinset _ ▸ Finset.coe_subset.mpr hX.choose_spec.1)
-            hx hz
-      · exact isBalancedRectangle_empty hX₀
-    · dsimp only [nodeRect]
-      split_ifs with h1 h2
-      · exact fun _ hz => hz.mem_accepted_self
-      · let hX := P.exists_isBalanced_of_small_child hn h2.choose_spec.choose_spec.1
-          h2.choose_spec.choose_spec.2.1 h2.choose_spec.choose_spec.2.2.1
-          h2.choose_spec.choose_spec.2.2.2
-        exact P.certRect_subset (P.coe_scopeFinset v ▸ Finset.coe_subset.mpr hX.choose_spec.2.1)
-          fun z hz => (P.values_union v h2.choose h2.choose_spec.choose_spec.1 z).mpr
-            ⟨h2.choose_spec.choose, h2.choose_spec.choose_spec.2.1, hz⟩
-      · exact empty_subset _
-    · refine mem_iUnion.mpr ?_
-      by_cases hown : P.IsOwnStop P.root
-      · exact ⟨P.root, by simp only [nodeRect, ite_eq_left hown]; exact .root hx⟩
-      have hbig : 2 * n < 3 * (P.scopeFinset P.root).card := by
-        by_contra hle; exact hown (.inl (isBalanced_iff.mpr ⟨by omega, by omega⟩))
-      have hne : P.gate P.root ≠ .leaf := fun h => hown (.inr ⟨h, hbig⟩)
-      rcases P.exists_balancedStep P.root (.root hx) hbig hne with
-        ⟨_, l, r, _, hxc, hstop⟩ | ⟨_, _, c, _, _, _, hxc, hstop⟩ |
-        ⟨w, cs, c, hg, hc, hw, hxw, hxc, hlow⟩
-      · exact ⟨P.heavyChild l r, by simp only [nodeRect, ite_eq_left hstop]; exact hxc⟩
-      · exact ⟨c, by simp only [nodeRect, ite_eq_left hstop]; exact hxc⟩
-      · refine ⟨w, ?_⟩
-        have hnotstop : ¬P.IsOwnStop w := by
-          rintro (hb | ⟨hl, -⟩)
-          · have := isBalanced_iff.mp hb; omega
-          · rw [hg] at hl; cases hl
-        have hex : ∃ cs' c', P.gate w = .union cs' ∧ c' ∈ cs' ∧
-            2 * n < 3 * (P.scopeFinset w).card ∧ 3 * (P.scopeFinset c').card < n :=
-          ⟨cs, c, hg, hc, hw, hlow⟩
-        have hcs' : hex.choose = cs := Gate.union.inj (hex.choose_spec.choose_spec.1.symm.trans hg)
-        have hc' : hex.choose_spec.choose = c :=
-          huniq w cs hg hw hex.choose_spec.choose (hcs' ▸ hex.choose_spec.choose_spec.2.1) c hc
-            hex.choose_spec.choose_spec.2.2.2 hlow
-        simp only [nodeRect, ite_eq_right hnotstop, dite_eq_left hex]
-        exact ⟨hc' ▸ hxc, x, hxw, fun _ _ => rfl⟩
-  obtain ⟨R, hR, hU⟩ := hnode
-  exact ⟨fun i => R ((Fintype.equivFin N).symm i), fun i => hR _,
-    ((Fintype.equivFin N).symm.iSup_comp (g := R)).trans hU⟩
+    ∃ R : Fin (Fintype.card N) → Set (ι → U), IsCover P.accepted R :=
+  ⟨_, P.isCover_nodeRect hn hbin⟩
+
+/-- Disjoint multi-partition cover by node count for deterministic decomposable DAGs with binary
+unions whose scope is the union of their children's scopes (such as `d-DNNF`s): over `n ≥ 2`
+coordinates and an arbitrary alphabet `U`, `P.accepted` is partitioned into `Fintype.card N`
+pairwise-disjoint balanced rectangles (following [BovaCapelliMengelSlivovsky2016]). -/
+theorem exists_disjoint_isCover_card [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι U N)
+    (hdet : P.IsDeterministic) (hn : 2 ≤ Fintype.card ι)
+    (hbin : ∀ v c, P.gate v = .union c → c.card ≤ 2 ∧ P.scope v = ⋃ u ∈ c, P.scope u) :
+    ∃ R : Fin (Fintype.card N) → Set (ι → U),
+      IsCover P.accepted R ∧ Pairwise (Disjoint on R) := by
+  refine ⟨_, P.isCover_nodeRect hn hbin, fun i j hij => ?_⟩
+  have hterm : ∀ {v x}, x ∈ P.nodeRect v → P.HeavyOccurs x v ∧ ∀ w, ¬ P.HeavyStep x v w := by
+    intro v x hx
+    unfold nodeRect at hx
+    split_ifs at hx with hroot hv h1 h2
+    · subst hv
+      exact ⟨⟨hx, .refl⟩, fun _ hs => by cases hs <;> omega⟩
+    · exact hx.elim
+    · refine ⟨hx, fun _ hs => ?_⟩
+      rcases h1 with hb | ⟨hl, -⟩
+      · have := isBalanced_iff.mp hb
+        cases hs <;> omega
+      · cases hs with
+        | product _ hg | union _ hg => exact nomatch hl.symm.trans hg
+    · obtain ⟨hg, hc, -, hlow⟩ := h2.choose_spec.choose_spec
+      refine ⟨hx.1, fun _ hs => ?_⟩
+      cases hs with
+      | product _ hg' => exact nomatch hg.symm.trans hg'
+      | union _ hg' hw hxw hge =>
+        cases hg.symm.trans hg'
+        have heq := hdet.eq_of_mem_accepts hg hc hw hx.2 hxw
+        subst heq
+        omega
+    · exact hx.elim
+  refine Set.disjoint_left.mpr fun x hxi hxj => hij ((Fintype.equivFin N).symm.injective ?_)
+  obtain ⟨ho₁, ht₁⟩ := hterm hxi
+  obtain ⟨ho₂, ht₂⟩ := hterm hxj
+  exact ho₁.eq_of_not_step hdet ho₂ ht₁ ht₂
 
 /-- **BCMS cover-number bound by node count** for binary-union decomposable DAGs over `n ≥ 2`
 coordinates and an arbitrary alphabet `U` [BovaCapelliMengelSlivovsky2016]. -/

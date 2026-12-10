@@ -14,6 +14,7 @@ public import Mathlib.Analysis.RCLike.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -554,8 +555,7 @@ private theorem sum_dyadic_upper_kernel_le (K_scales M : ℕ) (U : ℕ → ℝ) 
         (if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) * U j else 0)
       = (∑ k ∈ Finset.range K_scales,
           if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) else 0) * U j := by
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
+          sum_ring [ite_mul, zero_mul]
     _ ≤ 2 * U j := by
           refine mul_le_mul_of_nonneg_right ?_ (hU j)
           rw [← Finset.sum_filter]
@@ -586,8 +586,7 @@ private theorem sum_dyadic_lower_kernel_le (K_scales M : ℕ) (U : ℕ → ℝ) 
         (if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) * U j else 0)
       = (∑ k ∈ Finset.range K_scales,
           if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) else 0) * U j := by
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
+          sum_ring [ite_mul, zero_mul]
     _ ≤ 1 * U j := by
           refine mul_le_mul_of_nonneg_right ?_ (hU j)
           rw [← Finset.sum_filter]

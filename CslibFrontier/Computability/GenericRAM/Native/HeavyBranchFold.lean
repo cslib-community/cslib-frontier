@@ -15,14 +15,10 @@ public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Card
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.Range
@@ -707,20 +703,11 @@ theorem computableInPolyTime_heavyVarList :
       (fun (((n, b₀), sys) : (ℕ × ℕ) × List (List (List ℕ))) => heavyVarList n b₀ sys)
       (encProd (encProd encUnary encNat) encSparseSystem)
       (encList encNat) := by
-  let encSys := encList (encList (encList encNat))
-  have hrange : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => List.range p.1.1)
-      (encProd (encProd encUnary encNat) encSys) (encList encNat) :=
-    (ComputableInPolyTime.range.comp ((ComputableInPolyTime.fst _ _).fst'))
-      |>.reencodeList .unary_to_binary
-  have hpred : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × List (List (List ℕ))) × ℕ => decide (q.1.1.2 < varDegree q.2 q.1.2))
-      (encProd (encProd (encProd encUnary encNat) encSys) encNat) encBool :=
-    ComputableInPolyTime.binary_lt' ((ComputableInPolyTime.fst _ _).fst'.snd')
-      (ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_varDegree.comp
-        ((ComputableInPolyTime.snd _ _).prod ((ComputableInPolyTime.fst _ _).snd'))))
-  exact ComputableInPolyTime.filterWithInput (test := fun x v => decide (x.1.2 < varDegree v x.2))
-    hrange hpred
+  have _ := computableInPolyTime_varDegree
+  refine ComputableInPolyTime.filterWithInput
+    (test := fun (x : (ℕ × ℕ) × List (List (List ℕ))) v => decide (x.1.2 < varDegree v x.2))
+    ((ComputableInPolyTime.range.comp (by polytime)).reencodeList .unary_to_binary)
+    (ComputableInPolyTime.binary_lt' (by polytime) (by polytime))
 
 @[fun_prop] theorem computableInPolyTime_heavyVarList_comp {α : Type} {encIn : α ↪ List Bool}
     {fn fb : α → ℕ} {fsys : α → List (List (List ℕ))}
@@ -733,10 +720,7 @@ theorem computableInPolyTime_heavyVarList :
 theorem computableInPolyTime_relabelFreeVar :
     ComputableInPolyTime (fun p : List ℕ × ℕ => relabelFreeVar p.1 p.2)
       (encProd (encList encNat) encNat) encNat := by
-  have hfil : ComputableInPolyTime (fun p : List ℕ × ℕ => (p.1.filter (· < p.2)).length)
-      (encProd (encList encNat) encNat) encUnary := by fun_prop
-  exact ComputableInPolyTime.binary_sub'
-    (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.unary_to_binary.comp hfil)
+  polytime [relabelFreeVar]
 
 @[fun_prop] theorem computableInPolyTime_relabelFreeVar_comp {α : Type} {encIn : α ↪ List Bool}
     {S : α → List ℕ} {v : α → ℕ} (hS : ComputableInPolyTime S encIn (encList encNat))
@@ -748,11 +732,7 @@ theorem computableInPolyTime_relabelFreeVar :
 theorem computableInPolyTime_relabelEquation :
     ComputableInPolyTime (fun p : List ℕ × List (List ℕ) => relabelEquation p.1 p.2)
       (encProd (encList encNat) encSparseEquation) encSparseEquation := by
-  unfold relabelEquation
-  apply ComputableInPolyTime.mapWithInput (by fun_prop)
-  apply ComputableInPolyTime.mapWithInput (by fun_prop)
-  exact computableInPolyTime_relabelFreeVar.comp
-    ((ComputableInPolyTime.fst _ _).fst'.fst'.prod (ComputableInPolyTime.snd _ _))
+  polytime [relabelEquation]
 
 @[fun_prop] theorem computableInPolyTime_relabelEquation_comp {α : Type} {encIn : α ↪ List Bool}
     {S : α → List ℕ} {eq : α → List (List ℕ)} (hS : ComputableInPolyTime S encIn (encList encNat))
@@ -767,14 +747,8 @@ theorem computableInPolyTime_substituteEquation :
         substituteEquation S vals eq)
       (encProd (encList encNat) (encProd encBits encSparseEquation))
       encSparseEquation := by
-  let encEq := encList (encList encNat)
-  have hraw : ComputableInPolyTime
-      (fun p : List ℕ × (List Bool × List (List ℕ)) =>
-        ((p.2.2.filter fun m => !m.any fun v => decide (v ∈ p.1) && !p.2.1.getD (p.1.idxOf v) false)
-          |>.map fun m => m.filter fun v => decide (v ∉ p.1)))
-      (encProd (encList encNat) (encProd encBits encEq)) encEq := by fun_prop
-  simpa only [Function.comp_def, substituteEquation] using
-    computableInPolyTime_reduceEquation.comp hraw
+  have _ := computableInPolyTime_reduceEquation
+  polytime [substituteEquation]
 
 @[fun_prop] theorem computableInPolyTime_substituteEquation_comp {α : Type} {encIn : α ↪ List Bool}
     {S : α → List ℕ} {vals : α → List Bool} {eq : α → List (List ℕ)}
@@ -793,42 +767,26 @@ theorem computableInPolyTime_prepareBranch :
       (encProd encUnary (encProd (encList encNat)
         (encProd encBits encSparseSystem))) encBranchOutcome := by
   let P := ℕ × List ℕ × List Bool × List (List (List ℕ))
-  let encEq := encList (encList encNat); let encSys := encList encEq
-  let encOptSys := encSilentOption encSys; let encInner := encProd encUnary encOptSys
+  let encOptSys := encSilentOption encSparseSystem
+  let encInner := encProd encUnary encOptSys
   let encOut := encSilentOption encInner
-  let encIn := encProd encUnary (encProd (encList encNat) (encProd encBits encSys))
+  let encIn := encProd encUnary (encProd (encList encNat) (encProd encBits encSparseSystem))
   let nz (p : P) := (p.2.2.2.map (substituteEquation p.2.1 p.2.2.1)).filter fun eq => !eq.isEmpty
-  have hnonZero : ComputableInPolyTime nz encIn encSys :=
-    ComputableInPolyTime.filterWithInput
-      (ComputableInPolyTime.mapWithInput (by fun_prop)
-        (computableInPolyTime_substituteEquation.comp
-          ((ComputableInPolyTime.fst _ _).snd'.fst'.prod
-            ((ComputableInPolyTime.fst _ _).snd'.snd'.fst'.prod
-              (ComputableInPolyTime.snd _ _))))) (by fun_prop)
+  have hnonZero : ComputableInPolyTime nz encIn encSparseSystem := by polytime [nz]
   have hrelMap : ComputableInPolyTime (fun p : P => (nz p).map (relabelEquation p.2.1))
-      encIn encSys :=
-    ComputableInPolyTime.mapWithInput hnonZero
-      (computableInPolyTime_relabelEquation.comp
-        ((ComputableInPolyTime.fst _ _).snd'.fst'.prod (ComputableInPolyTime.snd _ _)))
-  have hn' : ComputableInPolyTime (fun p : P => p.1 - p.2.1.length) encIn encUnary := by
-    fun_prop
-  have hc1 := ComputableInPolyTime.decide_mem hnonZero (ComputableInPolyTime.const [[]])
-  have hc2 := (by fun_prop : ComputableInPolyTime (List.isEmpty (α := List (List ℕ))) encSys
-    encBool).comp hnonZero
-  have hb1 := (ComputableInPolyTime.optionSome encInner).comp
-    (hn'.prod (ComputableInPolyTime.const (encOut := encOptSys) none))
-  have hb2 := (ComputableInPolyTime.optionSome encInner).comp
-    (hn'.prod ((ComputableInPolyTime.optionSome encSys).comp hrelMap))
-  have hopt :=
-    hc1.ite' (ComputableInPolyTime.const (encOut := encOut) none) (hc2.ite' hb1 hb2)
-  have hfun (p : P) :
-      (if decide ([[]] ∈ nz p) then none
-        else if (nz p).isEmpty then some (p.1 - p.2.1.length, none)
-        else some (p.1 - p.2.1.length, some ((nz p).map (relabelEquation p.2.1)))) =
-        (prepareBranch p.1 p.2.1 p.2.2.1 p.2.2.2).toOption := by
-    dsimp only [nz, prepareBranch, BranchOutcome.toOption]; split_ifs <;> rfl
-  exact hopt.of_enc_eq fun p => (encBranchOutcome_eq _).trans
-    (congrArg encOut (by rw [← hfun p]; rfl))
+      encIn encSparseSystem := by polytime
+  have hn' : ComputableInPolyTime (fun p : P => p.1 - p.2.1.length) encIn encUnary := by polytime
+  have hc2 : ComputableInPolyTime (fun p : P => (nz p).isEmpty) encIn encBool := by polytime
+  have hopt := (ComputableInPolyTime.decide_mem hnonZero (.const [[]])).ite'
+    (.const (encOut := encOut) none)
+    (hc2.ite' ((ComputableInPolyTime.optionSome encInner).comp
+        (hn'.prod (.const (encOut := encOptSys) none)))
+      ((ComputableInPolyTime.optionSome encInner).comp
+        (hn'.prod ((ComputableInPolyTime.optionSome encSparseSystem).comp hrelMap))))
+  exact hopt.of_enc_eq fun ⟨n, S, vals, sys⟩ =>
+    (encBranchOutcome_eq _).trans <| congrArg encOut <| by
+      dsimp only [nz, prepareBranch, BranchOutcome.toOption]
+      split_ifs <;> rfl
 
 @[fun_prop] theorem computableInPolyTime_prepareBranch_comp {α : Type} {encIn : α ↪ List Bool}
     {n : α → ℕ} {S : α → List ℕ} {vals : α → List Bool} {sys : α → List (List (List ℕ))}

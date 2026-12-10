@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Copy
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandParameters
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandProgram
 
 /-!
 # Caller scalars from actual native parameters

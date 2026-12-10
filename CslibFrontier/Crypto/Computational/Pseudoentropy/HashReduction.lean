@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.UniformNat
 import Mathlib.Logic.Equiv.Fin.Basic
 
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The matrix-hash prediction-to-inversion bound
@@ -284,15 +285,8 @@ theorem matrixPrediction_correlation_le {n count : ℕ} [NeZero count] {Image : 
                   (LinearHash.hash (rows ∘ Fin.castLE (Nat.succ_le_of_lt i.isLt)) y)) y - 1) := by
       dsimp only [joint, source]
       rw [conditionalSnd_uniform_map, sum_map_mul]
-      simp only [correlation, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun rows _ => Finset.sum_congr rfl fun y _ =>
-        (mul_left_comm _ _ _).trans (congrArg (_ * ·)
-          ((mul_left_comm _ _ _).trans (congrArg (_ * ·) (congrArg (· * _)
-            (congrArg (fun inst => (@PMF.uniformOfFintype { y // f y = f x } inst _ y).toReal)
-              (Subsingleton.elim _ _))))))
+      sum_ring [correlation, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+        Fintype.card_eq_nat_card]
     have hlog : Real.logb 2 (Nat.card {y // f y = f x}) <
         (Nat.log 2 (Nat.card {y // f y = f x}) : ℝ) + 1 := by
       simpa only [← Nat.cast_ofNat (R := ℝ) (n := 2), Real.natFloor_logb_natCast] using

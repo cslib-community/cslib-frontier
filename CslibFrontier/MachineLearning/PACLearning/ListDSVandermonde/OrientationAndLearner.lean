@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
-import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.CapacitatedSubgraph
+import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.HypergraphExcess
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Constructions
 
@@ -22,7 +22,8 @@ import Mathlib.Topology.Constructions
 # Deterministic `L`-List One-Inclusion Orientations and Optimal Learners
 
 Combines the sharp `L`-list one-inclusion hypergraph excess bound (`listOneInclusionExcess_le`),
-the capacitated bipartite subgraph theorem (`exists_capacitated_subgraph`), and Tychonoff
+the capacitated bipartite subgraph theorem
+(`Cslib.Algorithms.Lean.MaxFlow.exists_capacitated_subgraph_iff`), and Tychonoff
 compactness on `V → Finset W` to resolve the multiclass and `L`-list one-inclusion hypergraph
 orientation conjecture ([DanielyShalevShwartz2014]; [BrukhimCarmonDinurMoranYehudayoff2022];
 Charikar and Pabst 2023) over arbitrary (possibly uncountable) domains and label spaces.
@@ -111,20 +112,18 @@ private theorem expectedError_le_of_leaveOneOut_le {α β : Type*} [DecidableEq 
   have hm1_pos : (0 : ℝ) < (m : ℝ) + 1 := by positivity
   rw [le_div_iff₀ hm1_pos]
   calc discreteExpectedListError D p A c * ((m : ℝ) + 1)
-      = ∑ _k : Fin (m + 1), discreteExpectedListError D p A c := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm]
-          push_cast; rfl
-    _ = ∑ k : Fin (m + 1), ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) *
+      = ∑ k : Fin (m + 1), ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) *
           (if c (x k).val ∈ A (fun j : Fin m =>
               ((x (k.succAbove j)).val, c (x (k.succAbove j)).val)) (x k).val
-           then (0 : ℝ) else 1) := Finset.sum_congr rfl fun k _ => (hexch k).symm
+           then (0 : ℝ) else 1) := by
+          have hm1 : (Fintype.card (Fin (m + 1)) : ℝ) = (m : ℝ) + 1 := by simp
+          simp_rw [hexch]
+          sum_ring [hm1]
     _ = ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) *
           ∑ k : Fin (m + 1),
             (if c (x k).val ∈ A (fun j : Fin m =>
                 ((x (k.succAbove j)).val, c (x (k.succAbove j)).val)) (x k).val
-             then (0 : ℝ) else 1) := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun x _ => (Finset.mul_sum _ _ _).symm
+             then (0 : ℝ) else 1) := by sum_ring
     _ ≤ ∑ x : Fin (m + 1) → D, (∏ i : Fin (m + 1), p (x i).val) * (d : ℝ) := by
           refine Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left ?_
             (Finset.prod_nonneg fun i _ => hp0 (x i).val (x i).property)
@@ -224,8 +223,9 @@ theorem exists_finite_listOneInclusionOrientation {ι β : Type*} [Fintype ι] [
   let E := Σ i : ι, (C.image (dropCoord i))
   let G : Finset (E × C) := Finset.univ.filter fun p => dropCoord p.1.1 p.2.val = p.1.2.val
   let r : C → ℕ := fun _ => Fintype.card ι - d
-  obtain ⟨M, hMG, hMdegE, hMdegV⟩ := exists_capacitated_subgraph (E := E) (V := C) G L r
-    fun U => orientation_hall_condition hL C hC U
+  obtain ⟨M, hMG, hMdegE, hMdegV⟩ :=
+    (Cslib.Algorithms.Lean.MaxFlow.exists_capacitated_subgraph_iff G (fun _ => L) r).mpr
+      fun U => orientation_hall_condition hL C hC U
   let ϕ : (i : ι) → (({j : ι // j ≠ i} → β) → Finset β) := fun i u =>
     if h : u ∈ C.image (dropCoord i) then
       (M.filter fun p => p.1 = ⟨i, ⟨u, h⟩⟩).image fun p => p.2.val i

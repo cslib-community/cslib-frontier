@@ -8,16 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-public import CslibFrontier.Computability.Circuit.Boolean.Substitution
+public import CslibFrontier.Computability.Complexity.Classes.HardTable
 public import CslibFrontier.Computability.Complexity.Classes.NP.Image
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Complexity.Classes.HardTable.Sigma3
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Computability.Circuit.Boolean.Shannon
@@ -58,7 +58,6 @@ not say which of the two languages witnesses the theorem.
 ## Main definitions
 
 * `Cslib.Complexity.Kannan.language`: a language in `Σ₃` without circuits of size `O(n ^ k)`.
-* `Cslib.Complexity.Kannan.verifier`: its `Σ₃` verifier.
 
 ## Main results
 
@@ -148,30 +147,12 @@ def IsHard (k n : ℕ) (T : List Bool) : Prop :=
   T.length = 2 ^ arity k n ∧
     threshold k n < complexity interpretation (single (MCSP.tableFunction (arity k n) T))
 
-/-- `T` is the first hard truth table in lexicographic order: the hard table that is least as a
-binary number, most significant bit first. -/
-def IsFirstHard (k n : ℕ) (T : List Bool) : Prop :=
-  IsHard k n T ∧ ∀ T', IsHard k n T' → BitString.binaryValue T ≤ BitString.binaryValue T'
-
 /-- **Kannan's language**: the words `x` whose first `arity k x.length` bits, as an input of the
 first hard truth table, give `true`. The slices at the lengths without hard truth tables are
 empty. -/
 def language (k : ℕ) : Language Bool :=
-  {x | ∃ T, IsFirstHard k x.length T ∧ MCSP.tableValue T (x.take (arity k x.length)) = true}
-
-theorem IsFirstHard.unique {k n : ℕ} {T₁ T₂ : List Bool} (h₁ : IsFirstHard k n T₁)
-    (h₂ : IsFirstHard k n T₂) : T₁ = T₂ :=
-  BitString.binaryValue_injective_of_length_eq (h₁.1.1.trans h₂.1.1.symm)
-    ((h₁.2 _ h₂.1).antisymm (h₂.2 _ h₁.1))
-
-/-- If some truth table is hard, there is a first one. -/
-theorem exists_isFirstHard {k n : ℕ} (h : ∃ T, IsHard k n T) : ∃ T, IsFirstHard k n T := by
-  classical
-  have hex : ∃ v, ∃ T, IsHard k n T ∧ BitString.binaryValue T = v :=
-    let ⟨T, hT⟩ := h
-    ⟨_, T, hT, rfl⟩
-  obtain ⟨T, hT, hv⟩ := Nat.find_spec hex
-  exact ⟨T, hT, fun T' hT' => hv ▸ Nat.find_min' hex ⟨T', hT', rfl⟩⟩
+  {x | ∃ T, IsFirstHardTable (IsHard k x.length) T ∧
+    MCSP.tableValue T (x.take (arity k x.length)) = true}
 
 /-- **Shannon's counting argument**: hard truth tables exist at all large lengths. -/
 theorem eventually_exists_isHard (k : ℕ) : ∀ᶠ n in atTop, ∃ T, IsHard k n T := by
@@ -187,33 +168,20 @@ theorem eventually_exists_isHard (k : ℕ) : ∀ᶠ n in atTop, ∃ T, IsHard k 
 
 /-! ### The circuit lower bound -/
 
-/-- The slice of Kannan's language is the function of the first hard truth table on the first
-`arity k n` bits. -/
-private theorem slice_language {k n : ℕ} {T : List Bool} (hT : IsFirstHard k n T)
-    (x : Fin n → Bool) :
-    (language k).slice n x = MCSP.tableValue T ((List.ofFn x).take (arity k n)) := by
-  rw [Bool.eq_iff_iff, Language.slice_eq_true_iff]
-  change (∃ T', IsFirstHard k (List.ofFn x).length T' ∧ _) ↔ _
-  simp only [List.length_ofFn]
-  exact ⟨fun ⟨T', hT', h⟩ => hT.unique hT' ▸ h, fun h => ⟨T, hT, h⟩⟩
-
 /-- The slices of Kannan's language need more than `threshold k n - 2` gates where a hard truth
 table exists on at most `n` inputs. -/
-private theorem threshold_lt_complexity_slice {k n : ℕ} {T : List Bool} (hT : IsFirstHard k n T)
-    (hm : arity k n ≤ n) :
-    threshold k n < complexity interpretation (single ((language k).slice n)) + 2 := by
-  refine hT.1.2.trans_le (le_of_eq_of_le ?_
-    (complexity_substitute_le (padInputs (arity k n) n) ((language k).slice n)))
-  congr 2 with y : 1
-  rw [slice_language hT, take_ofFn_substitute_padInputs hm]
-  rfl
+private theorem threshold_lt_complexity_slice {k n : ℕ} {T : List Bool}
+    (hT : IsFirstHardTable (IsHard k n) T) (hm : arity k n ≤ n) :
+    threshold k n < complexity interpretation (single ((language k).slice n)) + 2 :=
+  hT.1.2.trans_le (complexity_tableFunction_le_slice_firstHardTable
+    (m := arity k) (fun _ => Iff.rfl) (fun _ h => h.1) hT hm)
 
 /-- **Kannan's language has no circuits of size `O(n ^ k)`.** -/
 theorem language_notMem_SIZE (k c : ℕ) : language k ∉ SIZE fun n => c * (n + 1) ^ k := by
   intro hL
   obtain ⟨n, ⟨T, hT⟩, hm, hc⟩ := ((eventually_exists_isHard k).and
     ((eventually_arity_le k).and (eventually_ge_atTop (c + 2)))).exists
-  obtain ⟨T, hT⟩ := exists_isFirstHard ⟨T, hT⟩
+  obtain ⟨T, hT⟩ := exists_isFirstHardTable ⟨T, hT⟩
   have hlt := threshold_lt_complexity_slice hT hm
   have hle := hL n
   have hpow : (c + 3) * (n + 1) ^ k ≤ threshold k n := by
@@ -227,7 +195,7 @@ gates for every large `n`. -/
 theorem eventually_lt_complexity_slice (k : ℕ) :
     ∀ᶠ n in atTop, (n + 1) ^ k < complexity interpretation (single ((language k).slice n)) := by
   filter_upwards [eventually_exists_isHard k, eventually_arity_le k] with n hT hm
-  obtain ⟨T, hT⟩ := exists_isFirstHard hT
+  obtain ⟨T, hT⟩ := exists_isFirstHardTable hT
   have hlt := threshold_lt_complexity_slice hT hm
   have hpos : 1 ≤ (n + 1) ^ k := Nat.one_le_pow _ _ (by omega)
   have hn : 4 ≤ n + 1 := by
@@ -244,7 +212,7 @@ theorem eventually_lt_complexity_slice (k : ℕ) :
 def tableBound (k n : ℕ) : ℕ := 2 ^ (k + 3) * (n + 1) ^ (k + 3)
 
 /-- The length of the blocks holding circuits. -/
-def certBound (k n : ℕ) : ℕ := certLength ((k + 3) * (n + 1)) ((n + 1) ^ (k + 1))
+private def certBound (k n : ℕ) : ℕ := certLength ((k + 3) * (n + 1)) ((n + 1) ^ (k + 1))
 
 private theorem certLength_le_certBound (k n : ℕ) :
     certLength (arity k n) (MCSP.budget (arity k n) (threshold k n)) ≤ certBound k n := by
@@ -253,66 +221,12 @@ private theorem certLength_le_certBound (k n : ℕ) :
   unfold certBound certLength
   gcongr
 
-/-- The truth table in the first bits of a block. -/
-def table (k n : ℕ) (w : List Bool) : List Bool := w.take (2 ^ arity k n)
-
-/-- **The `Σ₃` verifier for Kannan's language.** On `(x, w₁ ++ w₂ ++ w₃)`, where `w₁` has
-`tableBound` bits and `w₂` has `tableBound + certBound` bits, it reads a truth table `T` from
-`w₁`, a truth table `T'` and a circuit certificate `c` from `w₂` and a circuit certificate `c'`
-from `w₃`, as `MCSP.tableVerifier` reads them with the threshold `threshold k x.length`. It
-accepts when `c` is not a circuit within the threshold for `T`, `c'` is one for `T'` if `T'` comes
-before `T`, and `T` gives `true` on the first `arity` bits of `x`. -/
-def verifier (k : ℕ) (p : List Bool × List Bool) : Bool :=
-  (!MCSP.tableVerifier ((table k p.1.length p.2, threshold k p.1.length),
-      p.2.drop (2 * tableBound k p.1.length)) &&
-    (!decide (BitString.binaryValue (table k p.1.length (p.2.drop (tableBound k p.1.length))) <
-        BitString.binaryValue (table k p.1.length p.2)) ||
-      MCSP.tableVerifier ((table k p.1.length (p.2.drop (tableBound k p.1.length)),
-        threshold k p.1.length),
-        p.2.drop (2 * tableBound k p.1.length + certBound k p.1.length)))) &&
-    MCSP.tableValue (table k p.1.length p.2) (p.1.take (arity k p.1.length))
-
-private theorem verifier_append {k : ℕ} (x : List Bool) {w₁ w₂ : List Bool}
-    (h₁ : w₁.length = tableBound k x.length)
-    (h₂ : w₂.length = tableBound k x.length + certBound k x.length) (w₃ : List Bool) :
-    verifier k (x, w₁ ++ (w₂ ++ w₃)) =
-      ((!MCSP.tableVerifier ((table k x.length w₁, threshold k x.length),
-          w₂.drop (tableBound k x.length) ++ w₃) &&
-        (!decide (BitString.binaryValue (table k x.length w₂) <
-            BitString.binaryValue (table k x.length w₁)) ||
-          MCSP.tableVerifier ((table k x.length w₂, threshold k x.length), w₃))) &&
-        MCSP.tableValue (table k x.length w₁) (x.take (arity k x.length))) := by
-  have hM := two_pow_arity_le k x.length
-  have hw₁ : table k x.length (w₁ ++ (w₂ ++ w₃)) = table k x.length w₁ :=
-    List.take_append_of_le_length (by rw [h₁]; exact hM)
-  have hw₂ : table k x.length ((w₁ ++ (w₂ ++ w₃)).drop (tableBound k x.length)) =
-      table k x.length w₂ := by
-    rw [← h₁, List.drop_left]
-    exact List.take_append_of_le_length (by rw [h₂]; exact hM.trans (Nat.le_add_right _ _))
-  have hc : (w₁ ++ (w₂ ++ w₃)).drop (2 * tableBound k x.length) =
-      w₂.drop (tableBound k x.length) ++ w₃ := by
-    rw [Nat.two_mul, ← List.drop_drop, ← h₁, List.drop_left, h₁,
-      List.drop_append_of_le_length (by rw [h₂]; exact Nat.le_add_right _ _)]
-  have hc' : (w₁ ++ (w₂ ++ w₃)).drop (2 * tableBound k x.length + certBound k x.length) = w₃ := by
-    rw [← List.append_assoc]
-    exact List.drop_left' (by rw [List.length_append, h₁, h₂]; ring)
-  simp only [verifier, hw₁, hw₂, hc, hc']
-
-private theorem length_table {k n : ℕ} {w : List Bool} (hw : 2 ^ arity k n ≤ w.length) :
-    (table k n w).length = 2 ^ arity k n := by
-  rw [table, List.length_take, Nat.min_eq_left hw]
-
-private theorem table_append {k n : ℕ} {T : List Bool} (hT : T.length = 2 ^ arity k n)
-    (w : List Bool) :
-    table k n (T ++ w) = T := by
-  rw [table, ← hT, List.take_left]
-
 /-- The polynomial `tableBound`. -/
 noncomputable def tablePoly (k : ℕ) : Polynomial ℕ :=
   Polynomial.C (2 ^ (k + 3)) * (Polynomial.X + 1) ^ (k + 3)
 
 /-- The polynomial `certBound`. -/
-noncomputable def certPoly (k : ℕ) : Polynomial ℕ :=
+private noncomputable def certPoly (k : ℕ) : Polynomial ℕ :=
   (Polynomial.X + 1) ^ (k + 1) + (Polynomial.C (k + 3) * (Polynomial.X + 1) +
     (Polynomial.X + 1) ^ (k + 1)) + (Polynomial.X + 1) ^ (k + 1) *
       (3 + 2 * (Polynomial.C (k + 3) * (Polynomial.X + 1) + (Polynomial.X + 1) ^ (k + 1)))
@@ -320,114 +234,42 @@ noncomputable def certPoly (k : ℕ) : Polynomial ℕ :=
 @[simp] theorem eval_tablePoly (k n : ℕ) : (tablePoly k).eval n = tableBound k n := by
   simp [tablePoly, tableBound]
 
-@[simp] theorem eval_certPoly (k n : ℕ) : (certPoly k).eval n = certBound k n := by
+private theorem eval_certPoly (k n : ℕ) : (certPoly k).eval n = certBound k n := by
   simp [certPoly, certBound, certLength]
-
-/-- The verifier verifies Kannan's language through three alternating blocks of certificates. -/
-private theorem isAlternatingVerifier_verifier (k : ℕ) :
-    IsAlternatingVerifier encBits true [tablePoly k, tablePoly k + certPoly k, certPoly k]
-      (verifier k) (language k) := by
-  intro x
-  simp only [List.map_cons, List.map_nil, encBits_apply, Polynomial.eval_add, eval_tablePoly,
-    eval_certPoly, alternation_true_cons, alternation_false_cons, alternation_nil, List.append_nil]
-  have hM : 2 ^ arity k x.length ≤ tableBound k x.length := two_pow_arity_le k x.length
-  constructor
-  · rintro ⟨T, hT, hval⟩
-    refine ⟨T ++ List.replicate (tableBound k x.length - 2 ^ arity k x.length) false,
-      by simp [hT.1.1]; omega, fun w₂ h₂ => ?_⟩
-    have hT' : (table k x.length w₂).length = 2 ^ arity k x.length :=
-      length_table (by rw [h₂]; exact hM.trans (Nat.le_add_right _ _))
-    -- a certificate for the earlier table `T'`, if it comes before `T`
-    obtain ⟨w₃, h₃, hw₃⟩ : ∃ w₃ : List Bool, w₃.length = certBound k x.length ∧
-        (BitString.binaryValue (table k x.length w₂) < BitString.binaryValue T →
-          MCSP.tableVerifier ((table k x.length w₂, threshold k x.length), w₃) = true) := by
-      by_cases hlt : BitString.binaryValue (table k x.length w₂) < BitString.binaryValue T
-      · have heasy : complexity interpretation (single (MCSP.tableFunction (arity k x.length)
-            (table k x.length w₂))) ≤ threshold k x.length :=
-          not_lt.1 fun h => absurd (hT.2 _ ⟨hT', h⟩) (not_le.2 hlt)
-        obtain ⟨u, hu, hV⟩ := MCSP.exists_tableVerifier_append hT' heasy
-        refine ⟨u ++ List.replicate (certBound k x.length - u.length) false, ?_, fun _ => hV _⟩
-        have := certLength_le_certBound k x.length
-        simp only [List.length_append, List.length_replicate]
-        omega
-      · exact ⟨List.replicate (certBound k x.length) false, by simp, fun h => absurd h hlt⟩
-    refine ⟨w₃, h₃, ?_⟩
-    rw [verifier_append x (by simp [hT.1.1]; omega) h₂, table_append hT.1.1]
-    simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, decide_eq_false_iff_not,
-      not_lt]
-    refine ⟨⟨?_, ?_⟩, hval⟩
-    · cases hc : MCSP.tableVerifier ((T, threshold k x.length),
-        w₂.drop (tableBound k x.length) ++ w₃)
-      · rfl
-      · exact absurd (MCSP.complexity_le_of_tableVerifier hT.1.1 hc) (not_le.2 hT.1.2)
-    · by_cases hlt : BitString.binaryValue (table k x.length w₂) < BitString.binaryValue T
-      · exact Or.inr (hw₃ hlt)
-      · exact Or.inl (not_lt.1 hlt)
-  · rintro ⟨w₁, h₁, h⟩
-    have hT : (table k x.length w₁).length = 2 ^ arity k x.length :=
-      length_table (by rw [h₁]; exact hM)
-    -- the verifier's answer on a second block
-    have key (w₂ : List Bool) (h₂ : w₂.length = tableBound k x.length + certBound k x.length) :
-        ∃ w₃ : List Bool, w₃.length = certBound k x.length ∧
-          MCSP.tableVerifier ((table k x.length w₁, threshold k x.length),
-            w₂.drop (tableBound k x.length) ++ w₃) = false ∧
-          (BitString.binaryValue (table k x.length w₂) <
-              BitString.binaryValue (table k x.length w₁) →
-            MCSP.tableVerifier ((table k x.length w₂, threshold k x.length), w₃) = true) ∧
-          MCSP.tableValue (table k x.length w₁) (x.take (arity k x.length)) = true := by
-      obtain ⟨w₃, h₃, hV⟩ := h w₂ h₂
-      rw [verifier_append x h₁ h₂] at hV
-      simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, decide_eq_false_iff_not,
-        not_lt] at hV
-      exact ⟨w₃, h₃, hV.1.1, fun hlt => hV.1.2.resolve_left (not_le.2 hlt), hV.2⟩
-    have hpad (u : List Bool) (hu : u.length ≤ tableBound k x.length + certBound k x.length) :
-        (u ++ List.replicate (tableBound k x.length + certBound k x.length - u.length)
-          false).length =
-          tableBound k x.length + certBound k x.length := by
-      simp only [List.length_append, List.length_replicate]
-      omega
-    refine ⟨table k x.length w₁, ⟨⟨hT, ?_⟩, fun T' hT' => ?_⟩, ?_⟩
-    · -- no circuit within the threshold computes the table
-      by_contra hle
-      obtain ⟨u, hu, hV⟩ := MCSP.exists_tableVerifier_append hT (not_lt.1 hle)
-      have hlen : (List.replicate (tableBound k x.length) false ++ u).length ≤
-          tableBound k x.length + certBound k x.length := by
-        have := certLength_le_certBound k x.length
-        simp only [List.length_append, List.length_replicate]
-        omega
-      obtain ⟨w₃, -, hw, -⟩ := key _ (hpad _ hlen)
-      rw [List.append_assoc, List.drop_left' (by simp), List.append_assoc, hV] at hw
-      exact Bool.noConfusion hw
-    · -- every earlier table has a circuit within the threshold
-      by_contra hlt
-      have hlen : T'.length ≤ tableBound k x.length + certBound k x.length := by
-        rw [hT'.1]
-        exact hM.trans (Nat.le_add_right _ _)
-      obtain ⟨w₃, -, -, hw, -⟩ := key _ (hpad _ hlen)
-      rw [table_append hT'.1] at hw
-      exact absurd (MCSP.complexity_le_of_tableVerifier hT'.1 (hw (not_le.1 hlt)))
-        (not_le.2 hT'.2)
-    · obtain ⟨w₃, -, -, -, hw⟩ := key _ (hpad [] (Nat.zero_le _))
-      exact hw
-
-/-! ### Polynomial time -/
-
-open ComputableInPolyTime in
-/-- The verifier for Kannan's language is polynomial-time. -/
-private theorem computableInPolyTime_verifier (k : ℕ) :
-    ComputableInPolyTime (verifier k) (encProd encBits encBits) encBool := by
-  have _ : ComputableInPolyTime (fun p : List Bool × List Bool => 2 ^ arity k p.1.length)
-      (encProd encBits encBits) encUnary :=
-    binary_to_unary_bounded (by polytime [arity]) (by polytime)
-      fun _ => two_pow_arity_le k _
-  have _ := MCSP.computableInPolyTime_tableVerifier
-  polytime [verifier, table, arity, tableBound, certBound, certLength, threshold]
 
 /-- **Kannan's language is in `Σ₃`.** -/
 theorem language_mem_SigmaP_three (k : ℕ) :
-    (language k : Set (List Bool)) ∈ SigmaP 3 encBits :=
-  ⟨_, verifier k, rfl, computableInPolyTime_verifier k,
-    isAlternatingVerifier_verifier k⟩
+    (language k : Set (List Bool)) ∈ SigmaP 3 encBits := by
+  open ComputableInPolyTime in
+  exact firstHardSigma3_mem_SigmaP_three
+    (enc := encBits)
+    (chk := fun _ => true)
+    (tableLen := fun x => 2 ^ arity k x.length)
+    (tablePoly := tablePoly k) (certPoly := certPoly k)
+    (proj := fun x => x.take (arity k x.length))
+    (refuter := fun x T c => MCSP.tableVerifier ((T, threshold k x.length), c))
+    (Hard := fun x T => IsHard k x.length T)
+    (fun x => by simp [language, IsFirstHardTable])
+    (const true)
+    (binary_to_unary_bounded (by polytime [arity]) (by polytime) fun x =>
+      two_pow_arity_le k x.length)
+    (by polytime [arity])
+    (fun hT hc =>
+      MCSP.computableInPolyTime_tableVerifier.comp'
+        ((hT.prod (by polytime [threshold])).prod hc))
+    (fun x _ => by
+      simpa [encBits_apply, eval_tablePoly, tableBound] using two_pow_arity_le k x.length)
+    (fun _ _ _ h => h.1)
+    (fun _ _ _ _ hlen hV hH =>
+      absurd (MCSP.complexity_le_of_tableVerifier hlen hV) (not_le.2 hH.2))
+    (fun x T _ hlen hnot => by
+      have heasy : complexity interpretation
+          (single (MCSP.tableFunction (arity k x.length) T)) ≤ threshold k x.length :=
+        not_lt.1 fun h => hnot ⟨hlen, h⟩
+      obtain ⟨u, hu, hV⟩ := MCSP.exists_tableVerifier_append hlen heasy
+      refine ⟨u, ?_, hV⟩
+      rw [encBits_apply, eval_certPoly]
+      exact hu.trans_le (certLength_le_certBound k x.length))
 
 /-- **Kannan's language is in `PSPACE`**, since `Σ₃ ⊆ PSPACE`. -/
 theorem language_mem_PSPACE (k : ℕ) : (language k : Set (List Bool)) ∈ PSPACE encBits :=

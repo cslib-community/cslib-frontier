@@ -13,6 +13,7 @@ public import Mathlib.Data.List.Chain
 public import Mathlib.Order.Monotone.Basic
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Data.List.Sort
@@ -134,19 +135,13 @@ theorem ChangesAtMost.pi [Preorder α] {ι : Type*} [Fintype ι] {β : ι → Ty
     ChangesAtMost (fun a i => f i a) (∑ i, T i) := by
   classical
   intro z hz S hS
-  have hsub : S ⊆ Finset.univ.biUnion fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1)) :=
-    fun k hk => by
-      obtain ⟨i, hi⟩ : ∃ i, f i (z k) ≠ f i (z (k + 1)) := by
-        by_contra! hno
-        exact hS k hk (funext hno)
-      exact Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr ⟨hk, hi⟩⟩
-  calc S.card
-      ≤ (Finset.univ.biUnion fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1))).card :=
-        Finset.card_le_card hsub
-    _ ≤ ∑ i : ι, (S.filter fun k => f i (z k) ≠ f i (z (k + 1))).card :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ i : ι, T i :=
-        Finset.sum_le_sum fun i _ => hf i z hz _ fun _ hk => (Finset.mem_filter.mp hk).2
+  refine Finset.card_le_sum_of_forall_exists
+    (fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1))) (fun k hk => ?_)
+    fun i _ => hf i z hz _ fun _ hk => (Finset.mem_filter.mp hk).2
+  obtain ⟨i, hi⟩ : ∃ i, f i (z k) ≠ f i (z (k + 1)) := by
+    by_contra! hno
+    exact hS k hk (funext hno)
+  exact ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr ⟨hk, hi⟩⟩
 
 /-- A tuple of functions indexed by a finite set changes at most the sum of the individual
 change bounds. -/

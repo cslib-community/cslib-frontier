@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 import CslibFrontier.Crypto.Protocols.Threshold.DKG
 import CslibFrontier.Crypto.Protocols.ThresholdPRF
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 
@@ -387,11 +388,9 @@ private theorem isCostBounded_simOracleMorphism (J : Finset Party) (hIJ : I ⊆ 
     rcases im with ⟨i, m⟩
     simp only [simOracleMorphism]
     split_ifs with hi
-    · exact ((IsCostBounded.query (spec := S) (.inr m)).bind fun _ =>
-        IsCostBounded.pure _ 0).mono (by omega)
-    · exact ((IsCostBounded.query (spec := S) (.inl m)).bind fun _ =>
-        (IsCostBounded.query (spec := S) (.inr m)).bind fun _ =>
-          IsCostBounded.pure _ 0).mono (by omega)
+    · exact (IsCostBounded.query (spec := S) (.inr m)).bind_pure.mono (by omega)
+    · exact (IsCostBounded.query (spec := S) (.inl m)).bind fun _ =>
+        (IsCostBounded.query (spec := S) (.inr m)).bind_pure
   | inr x =>
     exact IsCostBounded.query (spec := S) (.inr x)
 

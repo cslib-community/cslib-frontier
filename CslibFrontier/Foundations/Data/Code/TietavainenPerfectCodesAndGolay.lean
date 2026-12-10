@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.Krawtchouk
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Field.Rat
 public import Mathlib.Algebra.Module.Submodule.Defs
@@ -93,9 +94,8 @@ or `native_decide`) of:
   `Real`-free Hamming weight and distance on `Fin n → α`.
 * `Cslib.Code.TietavainenGolay.IsPerfectCode`, `Cslib.Code.TietavainenGolay.IsSteinerSystem`:
   unrestricted `e`-perfect codes on `Fin n → α` and Steiner systems `S(t, k, v)`.
-* `Cslib.Code.TietavainenGolay.chooseRatPoly`, `Cslib.Code.TietavainenGolay.krawtchoukPoly`,
-  `Cslib.Code.TietavainenGolay.lloydPoly`: falling-factorial, `q`-ary Krawtchouk, and Lloyd
-  polynomials in `ℚ[X]`.
+* `Cslib.Code.TietavainenGolay.lloydPoly`: Lloyd polynomial in `ℚ[X]`, defined as a partial sum
+  of `Polynomial.krawtchoukPoly`.
 * `Cslib.Code.TietavainenGolay.extCyclicHamming8`, `Cslib.Code.TietavainenGolay.extBinaryGolay24`:
   extended cyclic `[8, 4, 4]_2` Hamming codes and Turyn's extended binary Golay `[24, 12, 8]_2`
   code.
@@ -470,21 +470,9 @@ private lemma card_mul_choose_of_isSteinerSystem {t k v : ℕ} {ℬ : Finset (Fi
       _ = ℬ.card * k.choose t := by rw [Finset.sum_const, smul_eq_mul]
   exact h2.symm.trans h1
 
-/-- Falling-factorial polynomial `∏_{i < r} (P - i) / r!` over `ℚ`. -/
-@[expose] noncomputable def chooseRatPoly (P : Polynomial ℚ) (r : ℕ) : Polynomial ℚ :=
-  Polynomial.C ((r.factorial : ℚ)⁻¹) *
-    ∏ i ∈ range r, (P - Polynomial.C (i : ℚ))
-
-/-- Exact `q`-ary Krawtchouk polynomial `K_k(X; n, q) ∈ ℚ[X]`. -/
-@[expose] noncomputable def krawtchoukPoly (q n k : ℕ) : Polynomial ℚ :=
-  ∑ j ∈ range (k + 1),
-    Polynomial.C ((-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (k - j)) *
-      chooseRatPoly Polynomial.X j *
-      chooseRatPoly (Polynomial.C (n : ℚ) - Polynomial.X) (k - j)
-
 /-- Lloyd's polynomial `Ψ_e(X; n, q) = ∑_{j=0}^e K_j(X; n, q) ∈ ℚ[X]`. -/
 @[expose] noncomputable def lloydPoly (q n e : ℕ) : Polynomial ℚ :=
-  ∑ j ∈ range (e + 1), krawtchoukPoly q n j
+  ∑ j ∈ range (e + 1), Polynomial.krawtchoukPoly ℚ (q : ℚ) n j
 
 /-! ### Explicit Binary Golay `[24,12,8]_2` & Ternary Golay `[12,6,6]_3` Codes -/
 
@@ -2556,309 +2544,21 @@ private lemma poly_eval_sum {ι : Type*} (s : Finset ι) (f : ι → Polynomial 
   | empty => simp
   | @insert a s ha ih => rw [Finset.sum_insert ha, Finset.sum_insert ha, Polynomial.eval_add, ih]
 
-private lemma chooseRatPoly_zero (P : Polynomial ℚ) : chooseRatPoly P 0 = 1 := by
-  simp [chooseRatPoly]
-
-private lemma chooseRatPoly_succ (P : Polynomial ℚ) (r : ℕ) :
-    chooseRatPoly P (r + 1) =
-      Polynomial.C ((r + 1 : ℚ)⁻¹) * chooseRatPoly P r * (P - Polynomial.C (r : ℚ)) := by
-  unfold chooseRatPoly
-  rw [Finset.prod_range_succ, Nat.factorial_succ]
-  push_cast
-  rw [mul_inv, map_mul]
-  ring
-
-private lemma chooseRatPoly_comp (P Q : Polynomial ℚ) (r : ℕ) :
-    (chooseRatPoly P r).comp Q = chooseRatPoly (P.comp Q) r := by
-  unfold chooseRatPoly
-  rw [Polynomial.mul_comp, Polynomial.C_comp, Polynomial.prod_comp]
-  congr 1
-  refine Finset.prod_congr rfl fun i _ => ?_
-  rw [Polynomial.sub_comp, Polynomial.C_comp]
-
-private lemma chooseRatPoly_eval_nat (m r : ℕ) :
-    (chooseRatPoly Polynomial.X r).eval (m : ℚ) = (m.choose r : ℚ) := by
-  induction r with
-  | zero => simp [chooseRatPoly_zero]
-  | succ r ih =>
-    rw [chooseRatPoly_succ, Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_C,
-      ih, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
-    have hmul : ((m.choose (r + 1) : ℚ)) * ((r + 1 : ℚ)) =
-        (m.choose r : ℚ) * ((m : ℚ) - (r : ℚ)) := by
-      by_cases hrm : r ≤ m
-      · have hnat : m.choose (r + 1) * (r + 1) = m.choose r * (m - r) := by
-          have := Nat.choose_succ_right_eq m r
-          linarith
-        have hq : ((m.choose (r + 1) * (r + 1) : ℕ) : ℚ) =
-            ((m.choose r * (m - r) : ℕ) : ℚ) := congr_arg Nat.cast hnat
-        push_cast [Nat.cast_sub hrm] at hq
-        exact hq
-      · have h1 : m.choose (r + 1) = 0 := Nat.choose_eq_zero_of_lt (by omega)
-        have h2 : m.choose r = 0 := Nat.choose_eq_zero_of_lt (by omega)
-        simp [h1, h2]
-    have hne : (r + 1 : ℚ) ≠ 0 := by positivity
-    field_simp [hne]
-    linarith
-
-private lemma chooseRatPoly_add_one (P : Polynomial ℚ) (r : ℕ) :
-    chooseRatPoly (P + 1) (r + 1) = chooseRatPoly P (r + 1) + chooseRatPoly P r := by
-  unfold chooseRatPoly
-  have hprod : ∏ i ∈ range (r + 1), (P + 1 - Polynomial.C (i : ℚ)) =
-      (P + 1) * ∏ i ∈ range r, (P - Polynomial.C (i : ℚ)) := by
-    rw [Finset.prod_range_succ']
-    simp only [Nat.cast_zero, map_zero, sub_zero, mul_comm]
-    congr 1
-    refine Finset.prod_congr rfl fun i _ => ?_
-    push_cast
-    rw [map_add, map_one]
-    ring
-  rw [hprod, Finset.prod_range_succ]
-  have hsplit : P + 1 = (P - Polynomial.C (r : ℚ)) + Polynomial.C ((r + 1 : ℚ)) := by
-    rw [map_add, map_one]; ring
-  rw [hsplit]
-  have hfac : ((r + 1).factorial : ℚ)⁻¹ * (r + 1 : ℚ) = (r.factorial : ℚ)⁻¹ := by
-    rw [Nat.factorial_succ]
-    push_cast
-    have hr1 : (r + 1 : ℚ) ≠ 0 := by positivity
-    have hrf : (r.factorial : ℚ) ≠ 0 := by positivity
-    field_simp [hr1, hrf]
-  calc
-    Polynomial.C (((r + 1).factorial : ℚ)⁻¹) *
-        (((P - Polynomial.C (r : ℚ)) + Polynomial.C (r + 1 : ℚ)) *
-          ∏ i ∈ range r, (P - Polynomial.C (i : ℚ)))
-        = Polynomial.C (((r + 1).factorial : ℚ)⁻¹) *
-            ((∏ i ∈ range r, (P - Polynomial.C (i : ℚ))) * (P - Polynomial.C (r : ℚ))) +
-          Polynomial.C (((r + 1).factorial : ℚ)⁻¹ * (r + 1 : ℚ)) *
-            ∏ i ∈ range r, (P - Polynomial.C (i : ℚ)) := by
-          rw [map_mul]; ring
-    _ = Polynomial.C (((r + 1).factorial : ℚ)⁻¹) *
-            ((∏ i ∈ range r, (P - Polynomial.C (i : ℚ))) * (P - Polynomial.C (r : ℚ))) +
-          Polynomial.C ((r.factorial : ℚ)⁻¹) *
-            ∏ i ∈ range r, (P - Polynomial.C (i : ℚ)) := by rw [hfac]
-
-private lemma chooseRatPoly_linear_natDegree_le (a b : ℚ) (r : ℕ) :
-    (chooseRatPoly (Polynomial.C a + Polynomial.C b * Polynomial.X) r).natDegree ≤ r := by
-  induction r with
-  | zero => simp [chooseRatPoly_zero]
-  | succ r ih =>
-    rw [chooseRatPoly_succ]
-    have h1 : (Polynomial.C ((r + 1 : ℚ)⁻¹) *
-        chooseRatPoly (Polynomial.C a + Polynomial.C b * Polynomial.X) r).natDegree ≤ r :=
-      (Polynomial.natDegree_C_mul_le _ _).trans ih
-    have h2 : (Polynomial.C a + Polynomial.C b * Polynomial.X - Polynomial.C (r : ℚ)).natDegree ≤
-        1 := by
-      have hsub : Polynomial.C a + Polynomial.C b * Polynomial.X - Polynomial.C (r : ℚ) =
-          Polynomial.C (a - r) + Polynomial.C b * Polynomial.X := by rw [map_sub]; ring
-      rw [hsub]
-      exact (Polynomial.natDegree_add_le _ _).trans
-        (max_le (by rw [Polynomial.natDegree_C]; exact Nat.zero_le 1)
-          ((Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le))
-    exact (Polynomial.natDegree_mul_le).trans (Nat.add_le_add h1 h2)
-
-private lemma coeff_mul_of_natDegree_le_aux (P Q : Polynomial ℚ) {m n : ℕ}
-    (hP : P.natDegree ≤ m) (hQ : Q.natDegree ≤ n) :
-    (P * Q).coeff (m + n) = P.coeff m * Q.coeff n := by
-  rw [Polynomial.coeff_mul, Finset.sum_eq_single (m, n)]
-  · rintro ⟨a, b⟩ hab hne
-    have hsum : a + b = m + n := Finset.mem_antidiagonal.mp hab
-    by_cases ha : m < a
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hP ha), zero_mul]
-    · have hb : n < b := by
-        by_contra hnb
-        apply hne
-        ext <;> dsimp <;> omega
-      rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hQ hb), mul_zero]
-  · intro h; exact absurd (Finset.mem_antidiagonal.mpr rfl : (m, n) ∈ Finset.antidiagonal (m + n)) h
-
-private lemma chooseRatPoly_linear_coeff_top (a b : ℚ) (r : ℕ) :
-    (chooseRatPoly (Polynomial.C a + Polynomial.C b * Polynomial.X) r).coeff r =
-      b ^ r * (r.factorial : ℚ)⁻¹ := by
-  induction r with
-  | zero => simp [chooseRatPoly_zero]
-  | succ r ih =>
-    rw [chooseRatPoly_succ]
-    have h1 : (Polynomial.C ((r + 1 : ℚ)⁻¹) *
-        chooseRatPoly (Polynomial.C a + Polynomial.C b * Polynomial.X) r).natDegree ≤ r :=
-      (Polynomial.natDegree_C_mul_le _ _).trans (chooseRatPoly_linear_natDegree_le a b r)
-    have hlin : Polynomial.C a + Polynomial.C b * Polynomial.X - Polynomial.C (r : ℚ) =
-        Polynomial.C (a - r) + Polynomial.C b * Polynomial.X := by rw [map_sub]; ring
-    have h2 : (Polynomial.C a + Polynomial.C b * Polynomial.X - Polynomial.C (r : ℚ)).natDegree ≤
-        1 := by
-      rw [hlin]
-      exact (Polynomial.natDegree_add_le _ _).trans
-        (max_le (by rw [Polynomial.natDegree_C]; exact Nat.zero_le 1)
-          ((Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le))
-    rw [coeff_mul_of_natDegree_le_aux _ _ h1 h2, Polynomial.coeff_C_mul, ih, hlin]
-    simp only [Polynomial.coeff_add, Polynomial.coeff_C_succ, zero_add,
-      Polynomial.coeff_C_mul, Polynomial.coeff_X_one, mul_one]
-    rw [Nat.factorial_succ, pow_succ]
-    push_cast
-    rw [mul_inv]
-    ring
-
-private lemma krawtchoukPoly_zero (q n : ℕ) : krawtchoukPoly q n 0 = 1 := by
-  simp [krawtchoukPoly, chooseRatPoly_zero]
-
-private lemma krawtchoukPoly_natDegree_le (q n k : ℕ) :
-    (krawtchoukPoly q n k).natDegree ≤ k := by
-  unfold krawtchoukPoly
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun j hj => ?_
-  have hjk : j ≤ k := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
-  have h1 : (Polynomial.C ((-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (k - j)) *
-      chooseRatPoly Polynomial.X j).natDegree ≤ j := by
-    have hX : Polynomial.X = Polynomial.C (0 : ℚ) + Polynomial.C (1 : ℚ) * Polynomial.X := by
-      simp
-    rw [hX]
-    exact (Polynomial.natDegree_C_mul_le _ _).trans (chooseRatPoly_linear_natDegree_le 0 1 j)
-  have h2 : (chooseRatPoly (Polynomial.C (n : ℚ) - Polynomial.X) (k - j)).natDegree ≤ k - j := by
-    have hsub : Polynomial.C (n : ℚ) - Polynomial.X =
-        Polynomial.C (n : ℚ) + Polynomial.C (-1 : ℚ) * Polynomial.X := by simp [sub_eq_add_neg]
-    rw [hsub]
-    exact chooseRatPoly_linear_natDegree_le n (-1) (k - j)
-  calc
-    (Polynomial.C ((-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (k - j)) * chooseRatPoly Polynomial.X j *
-        chooseRatPoly (Polynomial.C (n : ℚ) - Polynomial.X) (k - j)).natDegree
-        ≤ j + (k - j) := (Polynomial.natDegree_mul_le).trans (Nat.add_le_add h1 h2)
-    _ = k := Nat.add_sub_cancel' hjk
-
-private lemma krawtchoukPoly_coeff_top (q n k : ℕ) :
-    (krawtchoukPoly q n k).coeff k = (-(q : ℚ)) ^ k * (k.factorial : ℚ)⁻¹ := by
-  unfold krawtchoukPoly
-  rw [poly_coeff_sum]
-  have hterm : ∀ j ∈ range (k + 1),
-      (Polynomial.C ((-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (k - j)) * chooseRatPoly Polynomial.X j *
-        chooseRatPoly (Polynomial.C (n : ℚ) - Polynomial.X) (k - j)).coeff k =
-      (-1 : ℚ) ^ k * (k.factorial : ℚ)⁻¹ *
-        ((k.choose j : ℚ) * ((q : ℚ) - 1) ^ (k - j)) := by
-    intro j hj
-    have hjk : j ≤ k := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
-    have hX : Polynomial.X = Polynomial.C (0 : ℚ) + Polynomial.C (1 : ℚ) * Polynomial.X := by
-      simp
-    have hsub : Polynomial.C (n : ℚ) - Polynomial.X =
-        Polynomial.C (n : ℚ) + Polynomial.C (-1 : ℚ) * Polynomial.X := by simp [sub_eq_add_neg]
-    have h1 : (Polynomial.C ((-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (k - j)) *
-        chooseRatPoly Polynomial.X j).natDegree ≤ j := by
-      rw [hX]
-      exact (Polynomial.natDegree_C_mul_le _ _).trans (chooseRatPoly_linear_natDegree_le 0 1 j)
-    have h2 : (chooseRatPoly (Polynomial.C (n : ℚ) - Polynomial.X) (k - j)).natDegree ≤ k - j := by
-      rw [hsub]
-      exact chooseRatPoly_linear_natDegree_le n (-1) (k - j)
-    have hjk_eq : j + (k - j) = k := Nat.add_sub_cancel' hjk
-    have hcm := coeff_mul_of_natDegree_le_aux _ _ h1 h2
-    rw [hjk_eq] at hcm
-    rw [hcm, Polynomial.coeff_C_mul]
-    rw [hsub, chooseRatPoly_linear_coeff_top n (-1) (k - j), hX,
-      chooseRatPoly_linear_coeff_top 0 1 j]
-    have hch : (k.choose j : ℚ) * (j.factorial : ℚ) * ((k - j).factorial : ℚ) =
-        (k.factorial : ℚ) := by
-      have hnat := Nat.choose_mul_factorial_mul_factorial hjk
-      exact_mod_cast hnat
-    have hjf : (j.factorial : ℚ) ≠ 0 := by positivity
-    have hkjf : ((k - j).factorial : ℚ) ≠ 0 := by positivity
-    have hkf : (k.factorial : ℚ) ≠ 0 := by positivity
-    have hpow : (-1 : ℚ) ^ j * (-1 : ℚ) ^ (k - j) = (-1 : ℚ) ^ k := by
-      rw [← pow_add, hjk_eq]
-    have hinv : (j.factorial : ℚ)⁻¹ * ((k - j).factorial : ℚ)⁻¹ =
-        (k.factorial : ℚ)⁻¹ * (k.choose j : ℚ) := by
-      field_simp [hjf, hkjf, hkf]
-      linarith [hch]
-    calc
-      (-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (k - j) * (1 ^ j * (j.factorial : ℚ)⁻¹) *
-          ((-1 : ℚ) ^ (k - j) * ((k - j).factorial : ℚ)⁻¹)
-          = ((-1 : ℚ) ^ j * (-1 : ℚ) ^ (k - j)) * ((q : ℚ) - 1) ^ (k - j) *
-            ((j.factorial : ℚ)⁻¹ * ((k - j).factorial : ℚ)⁻¹) := by ring
-      _ = (-1 : ℚ) ^ k * ((q : ℚ) - 1) ^ (k - j) *
-            ((k.factorial : ℚ)⁻¹ * (k.choose j : ℚ)) := by rw [hpow, hinv]
-      _ = (-1 : ℚ) ^ k * (k.factorial : ℚ)⁻¹ *
-            ((k.choose j : ℚ) * ((q : ℚ) - 1) ^ (k - j)) := by ring
-  rw [Finset.sum_congr rfl hterm, ← Finset.mul_sum]
-  have hbin : ∑ j ∈ range (k + 1), (k.choose j : ℚ) * ((q : ℚ) - 1) ^ (k - j) =
-      (q : ℚ) ^ k := by
-    have h := add_pow (1 : ℚ) ((q : ℚ) - 1) k
-    have h1q : (1 : ℚ) + ((q : ℚ) - 1) = (q : ℚ) := by ring
-    rw [h1q] at h
-    rw [h]
-    refine Finset.sum_congr rfl fun j _ => by ring
-  rw [hbin]
-  calc (-1 : ℚ) ^ k * (k.factorial : ℚ)⁻¹ * (q : ℚ) ^ k
-      = ((-1 : ℚ) * (q : ℚ)) ^ k * (k.factorial : ℚ)⁻¹ := by rw [mul_pow]; ring
-    _ = (-(q : ℚ)) ^ k * (k.factorial : ℚ)⁻¹ := by ring
-
-private lemma krawtchoukPoly_natDegree {q : ℕ} (hq : 1 ≤ q) (n k : ℕ) :
-    (krawtchoukPoly q n k).natDegree = k := by
-  apply le_antisymm (krawtchoukPoly_natDegree_le q n k)
-  apply Polynomial.le_natDegree_of_ne_zero
-  rw [krawtchoukPoly_coeff_top]
-  have hq0 : (q : ℚ) ≠ 0 := by positivity
-  have hkf : (k.factorial : ℚ) ≠ 0 := by positivity
-  exact mul_ne_zero (pow_ne_zero k (neg_ne_zero.mpr hq0)) (inv_ne_zero hkf)
-
-private lemma krawtchoukPoly_succ_sub (q m k : ℕ) :
-    krawtchoukPoly q (m + 1) (k + 1) =
-      (krawtchoukPoly q m (k + 1)).comp (Polynomial.X - 1) -
-      (krawtchoukPoly q m k).comp (Polynomial.X - 1) := by
-  have hcomp_eq : ∀ r : ℕ, (krawtchoukPoly q m r).comp (Polynomial.X - 1) =
-      ∑ j ∈ range (r + 1),
-        Polynomial.C ((-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (r - j)) *
-          chooseRatPoly (Polynomial.X - 1) j *
-          chooseRatPoly (Polynomial.C ((m + 1 : ℕ) : ℚ) - Polynomial.X) (r - j) := by
-    intro r
-    unfold krawtchoukPoly
-    rw [Polynomial.sum_comp]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Polynomial.mul_comp, Polynomial.mul_comp, Polynomial.C_comp,
-      chooseRatPoly_comp, chooseRatPoly_comp, Polynomial.X_comp,
-      Polynomial.sub_comp, Polynomial.C_comp, Polynomial.X_comp]
-    congr 2
-    push_cast
-    rw [map_add, map_one]
-    ring
-  rw [hcomp_eq (k + 1), hcomp_eq k]
-  unfold krawtchoukPoly
-  conv_lhs => rw [Finset.sum_range_succ']
-  conv_rhs => rw [Finset.sum_range_succ']
-  have hsplit :
-      ∑ x ∈ range (k + 1),
-        Polynomial.C ((-1 : ℚ) ^ (x + 1) * ((q : ℚ) - 1) ^ (k + 1 - (x + 1))) *
-          chooseRatPoly Polynomial.X (x + 1) *
-          chooseRatPoly (Polynomial.C ((m + 1 : ℕ) : ℚ) - Polynomial.X) (k + 1 - (x + 1)) =
-      (∑ x ∈ range (k + 1),
-        Polynomial.C ((-1 : ℚ) ^ (x + 1) * ((q : ℚ) - 1) ^ (k + 1 - (x + 1))) *
-          chooseRatPoly (Polynomial.X - 1) (x + 1) *
-          chooseRatPoly (Polynomial.C ((m + 1 : ℕ) : ℚ) - Polynomial.X) (k + 1 - (x + 1))) -
-      (∑ x ∈ range (k + 1),
-        Polynomial.C ((-1 : ℚ) ^ x * ((q : ℚ) - 1) ^ (k - x)) *
-          chooseRatPoly (Polynomial.X - 1) x *
-          chooseRatPoly (Polynomial.C ((m + 1 : ℕ) : ℚ) - Polynomial.X) (k - x)) := by
-    rw [← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have hX : (Polynomial.X : Polynomial ℚ) = (Polynomial.X - 1) + 1 := by ring
-    have hadd : chooseRatPoly Polynomial.X (x + 1) =
-        chooseRatPoly (Polynomial.X - 1) (x + 1) + chooseRatPoly (Polynomial.X - 1) x := by
-      conv_lhs => rw [hX]
-      exact chooseRatPoly_add_one (Polynomial.X - 1) x
-    rw [hadd]
-    have hsub1 : k + 1 - (x + 1) = k - x := by omega
-    rw [hsub1, pow_succ]
-    simp only [map_mul, map_neg, map_one]
-    ring
-  rw [hsplit]
-  simp only [chooseRatPoly_zero]
-  ring
-
 private lemma lloydPoly_eq_krawtchouk_comp (q m e : ℕ) :
-    lloydPoly q (m + 1) e = (krawtchoukPoly q m e).comp (Polynomial.X - 1) := by
+    lloydPoly q (m + 1) e =
+      (Polynomial.krawtchoukPoly ℚ (q : ℚ) m e).comp (Polynomial.X - 1) := by
   induction e with
-  | zero => simp [lloydPoly, krawtchoukPoly_zero]
+  | zero => simp [lloydPoly]
   | succ e ih =>
     unfold lloydPoly at ih ⊢
-    rw [Finset.sum_range_succ, ih, krawtchoukPoly_succ_sub]
+    rw [Finset.sum_range_succ, ih, Polynomial.krawtchoukPoly_succ_sub]
     ring
 
 private lemma lloydPoly_natDegree {q : ℕ} (hq : 1 ≤ q) (m e : ℕ) :
     (lloydPoly q (m + 1) e).natDegree = e := by
+  have hq0 : (q : ℚ) ≠ 0 := by positivity
   rw [lloydPoly_eq_krawtchouk_comp, Polynomial.natDegree_comp,
-    krawtchoukPoly_natDegree hq m e]
+    Polynomial.natDegree_krawtchoukPoly hq0 m e]
   have h1 : (Polynomial.X - 1 : Polynomial ℚ).natDegree = 1 := by
     change (Polynomial.X - Polynomial.C (1 : ℚ)).natDegree = 1
     exact Polynomial.natDegree_X_sub_C 1
@@ -2866,182 +2566,26 @@ private lemma lloydPoly_natDegree {q : ℕ} (hq : 1 ≤ q) (m e : ℕ) :
 
 private lemma lloydPoly_leadingCoeff {q : ℕ} (hq : 1 ≤ q) (m e : ℕ) :
     (lloydPoly q (m + 1) e).leadingCoeff = (-(q : ℚ)) ^ e * (e.factorial : ℚ)⁻¹ := by
+  have hq0 : (q : ℚ) ≠ 0 := by positivity
   rw [lloydPoly_eq_krawtchouk_comp, Polynomial.leadingCoeff_comp]
   · have hmon : (Polynomial.X - 1 : Polynomial ℚ).leadingCoeff = 1 :=
       Polynomial.monic_X_sub_C 1
-    rw [hmon, one_pow, mul_one, Polynomial.leadingCoeff,
-      krawtchoukPoly_natDegree hq m e, krawtchoukPoly_coeff_top]
+    rw [hmon, one_pow, mul_one, Polynomial.leadingCoeff_krawtchoukPoly hq0 m e,
+      div_eq_mul_inv]
   · change (Polynomial.X - Polynomial.C (1 : ℚ)).natDegree ≠ 0
-    rw [Polynomial.natDegree_X_sub_C]; norm_num
-
-private lemma krawtchoukPoly_eval_nat (q n k w : ℕ) (hw : w ≤ n) :
-    (krawtchoukPoly q n k).eval (w : ℚ) =
-      ∑ j ∈ range (k + 1),
-        (-1 : ℚ) ^ j * ((q : ℚ) - 1) ^ (k - j) *
-          (w.choose j : ℚ) * ((n - w).choose (k - j) : ℚ) := by
-  unfold krawtchoukPoly
-  rw [poly_eval_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_C,
-    chooseRatPoly_eval_nat w j]
-  have hsub : (chooseRatPoly (Polynomial.C (n : ℚ) - Polynomial.X) (k - j)).eval (w : ℚ) =
-      ((n - w).choose (k - j) : ℚ) := by
-    have hcomp : chooseRatPoly (Polynomial.C (n : ℚ) - Polynomial.X) (k - j) =
-        (chooseRatPoly Polynomial.X (k - j)).comp (Polynomial.C (n : ℚ) - Polynomial.X) := by
-      rw [chooseRatPoly_comp, Polynomial.X_comp]
-    rw [hcomp, Polynomial.eval_comp, Polynomial.eval_sub, Polynomial.eval_C, Polynomial.eval_X,
-      ← Nat.cast_sub hw, chooseRatPoly_eval_nat]
-  rw [hsub]
-
-private lemma krawtchoukPoly_eval_zero (q n k : ℕ) :
-    (krawtchoukPoly q n k).eval 0 = (n.choose k : ℚ) * ((q : ℚ) - 1) ^ k := by
-  have h := krawtchoukPoly_eval_nat q n k 0 (Nat.zero_le n)
-  rw [Nat.cast_zero] at h
-  rw [h, Finset.sum_eq_single 0]
-  · simp [mul_comm]
-  · intro j _ hne
-    have h0 : (0 : ℕ).choose j = 0 := Nat.choose_eq_zero_of_lt (Nat.pos_of_ne_zero hne)
-    simp [h0]
-  · intro h0; exact absurd (Finset.mem_range.mpr (Nat.zero_lt_succ k)) h0
+    rw [Polynomial.natDegree_X_sub_C]
+    norm_num
 
 private lemma lloydPoly_eval_zero (q n e : ℕ) :
     (lloydPoly q n e).eval 0 = ∑ j ∈ range (e + 1), (n.choose j : ℚ) * ((q : ℚ) - 1) ^ j := by
   unfold lloydPoly
   rw [poly_eval_sum]
-  exact Finset.sum_congr rfl fun j _ => krawtchoukPoly_eval_zero q n j
+  exact Finset.sum_congr rfl fun j _ => Polynomial.eval_krawtchoukPoly_zero (q : ℚ) n j
 
 private lemma lloydPoly_eval_one (q m e : ℕ) :
     (lloydPoly q (m + 1) e).eval 1 = (m.choose e : ℚ) * ((q : ℚ) - 1) ^ e := by
   rw [lloydPoly_eq_krawtchouk_comp, Polynomial.eval_comp, Polynomial.eval_sub,
-    Polynomial.eval_X, Polynomial.eval_one, sub_self, krawtchoukPoly_eval_zero]
-
-private lemma krawtchoukPoly_genfun (q n w : ℕ) (hw : w ≤ n) (A B : Polynomial ℚ) :
-    ∑ k ∈ range (n + 1),
-        Polynomial.C ((krawtchoukPoly q n k).eval (w : ℚ)) * A ^ (n - k) * B ^ k =
-      (A + Polynomial.C ((q : ℚ) - 1) * B) ^ (n - w) * (A - B) ^ w := by
-  have h1 : (A + Polynomial.C ((q : ℚ) - 1) * B) ^ (n - w) =
-      ∑ a ∈ range (n - w + 1),
-        Polynomial.C (((n - w).choose a : ℚ) * ((q : ℚ) - 1) ^ a) *
-          A ^ (n - w - a) * B ^ a := by
-    rw [add_comm A, add_pow]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [mul_pow, map_mul, map_pow, map_natCast]
-    ring
-  have h2 : (A - B) ^ w =
-      ∑ b ∈ range (w + 1),
-        Polynomial.C ((-1 : ℚ) ^ b * (w.choose b : ℚ)) * A ^ (w - b) * B ^ b := by
-    rw [sub_eq_add_neg, add_comm A, add_pow]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    have hneg : (-B) ^ b = Polynomial.C ((-1 : ℚ) ^ b) * B ^ b := by
-      rw [show -B = Polynomial.C (-1 : ℚ) * B by simp, mul_pow, map_pow]
-    rw [hneg, map_mul, map_natCast]
-    ring
-  rw [h1, h2, Finset.sum_mul_sum]
-  let P := range (n - w + 1) ×ˢ range (w + 1)
-  have hmaps : ∀ p ∈ P, p.fst + p.snd ∈ range (n + 1) := by
-    rintro ⟨a, b⟩ hp
-    rcases Finset.mem_product.mp hp with ⟨ha, hb⟩
-    have ha' := Nat.le_of_lt_succ (Finset.mem_range.mp ha)
-    have hb' := Nat.le_of_lt_succ (Finset.mem_range.mp hb)
-    exact Finset.mem_range.mpr (by omega)
-  symm
-  rw [← Finset.sum_product']
-  rw [← Finset.sum_fiberwise_of_maps_to (s := P) (t := range (n + 1)) hmaps]
-  refine Finset.sum_congr rfl fun k hk => ?_
-  have hkn : k ≤ n := Nat.le_of_lt_succ (Finset.mem_range.mp hk)
-  rw [krawtchoukPoly_eval_nat q n k w hw, map_sum, Finset.sum_mul, Finset.sum_mul]
-  let good : Finset ℕ := (range (k + 1)).filter fun b => b ≤ w ∧ k - b ≤ n - w
-  have hdrop : ∑ b ∈ range (k + 1),
-      Polynomial.C ((-1 : ℚ) ^ b * ((q : ℚ) - 1) ^ (k - b) *
-        (w.choose b : ℚ) * ((n - w).choose (k - b) : ℚ)) * A ^ (n - k) * B ^ k =
-      ∑ b ∈ good,
-        Polynomial.C ((-1 : ℚ) ^ b * ((q : ℚ) - 1) ^ (k - b) *
-          (w.choose b : ℚ) * ((n - w).choose (k - b) : ℚ)) * A ^ (n - k) * B ^ k := by
-    symm
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun b hb hnot => ?_
-    simp only [good, mem_filter, hb, true_and, not_and_or, not_le] at hnot
-    rcases hnot with hbw | hkb
-    · simp [Nat.choose_eq_zero_of_lt hbw]
-    · simp [Nat.choose_eq_zero_of_lt hkb]
-  rw [hdrop]
-  refine Finset.sum_bij (fun p _ => p.snd) ?_ ?_ ?_ ?_
-  · rintro ⟨a, b⟩ hp
-    rcases Finset.mem_filter.mp hp with ⟨hpP, hsum⟩
-    rcases Finset.mem_product.mp hpP with ⟨ha, hb⟩
-    have ha' := Nat.le_of_lt_succ (Finset.mem_range.mp ha)
-    have hb' := Nat.le_of_lt_succ (Finset.mem_range.mp hb)
-    exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), hb', by omega⟩
-  · rintro ⟨a₁, b₁⟩ hp₁ ⟨a₂, b₂⟩ hp₂ heq
-    have hs₁ := (Finset.mem_filter.mp hp₁).right
-    have hs₂ := (Finset.mem_filter.mp hp₂).right
-    dsimp at hs₁ hs₂ heq
-    ext <;> dsimp <;> omega
-  · intro b hb
-    rcases Finset.mem_filter.mp hb with ⟨hbk, hbw, hkb⟩
-    have hbk' := Nat.le_of_lt_succ (Finset.mem_range.mp hbk)
-    refine ⟨(k - b, b), Finset.mem_filter.mpr ⟨Finset.mem_product.mpr
-      ⟨Finset.mem_range.mpr (by omega), Finset.mem_range.mpr (by omega)⟩, by dsimp; omega⟩, rfl⟩
-  · rintro ⟨a, b⟩ hp
-    rcases Finset.mem_filter.mp hp with ⟨hpP, hsum⟩
-    rcases Finset.mem_product.mp hpP with ⟨ha, hb⟩
-    have ha' := Nat.le_of_lt_succ (Finset.mem_range.mp ha)
-    have hb' := Nat.le_of_lt_succ (Finset.mem_range.mp hb)
-    dsimp at hsum ⊢
-    have hak : a = k - b := by omega
-    have hexpA : (n - w - a) + (w - b) = n - k := by omega
-    have hexpB : a + b = k := hsum
-    subst hak
-    calc
-      Polynomial.C (((n - w).choose (k - b) : ℚ) * ((q : ℚ) - 1) ^ (k - b)) *
-          A ^ (n - w - (k - b)) * B ^ (k - b) *
-          (Polynomial.C ((-1 : ℚ) ^ b * (w.choose b : ℚ)) * A ^ (w - b) * B ^ b)
-          = Polynomial.C (((-1 : ℚ) ^ b * ((q : ℚ) - 1) ^ (k - b) *
-              (w.choose b : ℚ) * ((n - w).choose (k - b) : ℚ))) *
-            (A ^ (n - w - (k - b)) * A ^ (w - b)) * (B ^ (k - b) * B ^ b) := by
-            simp only [map_mul]; ring
-      _ = Polynomial.C ((-1 : ℚ) ^ b * ((q : ℚ) - 1) ^ (k - b) *
-              (w.choose b : ℚ) * ((n - w).choose (k - b) : ℚ)) *
-            A ^ (n - k) * B ^ k := by
-            rw [← pow_add, ← pow_add, hexpA, hexpB]
-
-private lemma krawtchoukPoly_genfun_X (q n w : ℕ) (hw : w ≤ n) :
-    ∑ k ∈ range (n + 1), Polynomial.C ((krawtchoukPoly q n k).eval (w : ℚ)) * Polynomial.X ^ k =
-      (1 + Polynomial.C ((q : ℚ) - 1) * Polynomial.X) ^ (n - w) * (1 - Polynomial.X) ^ w := by
-  simpa using krawtchoukPoly_genfun q n w hw 1 Polynomial.X
-
-private lemma krawtchoukPoly_orth (q n j d : ℕ) (hj : j ≤ n) (hd : d ≤ n) :
-    ∑ k ∈ range (n + 1),
-        (krawtchoukPoly q n j).eval (k : ℚ) * (krawtchoukPoly q n k).eval (d : ℚ) =
-      if j = d then (q : ℚ) ^ n else 0 := by
-  let A : Polynomial ℚ := 1 + Polynomial.C ((q : ℚ) - 1) * Polynomial.X
-  let B : Polynomial ℚ := 1 - Polynomial.X
-  have hAB1 : A + Polynomial.C ((q : ℚ) - 1) * B = Polynomial.C (q : ℚ) := by
-    simp only [A, B, map_sub, map_one]; ring
-  have hAB2 : A - B = Polynomial.C (q : ℚ) * Polynomial.X := by
-    simp only [A, B, map_sub, map_one]; ring
-  have hgf := krawtchoukPoly_genfun q n d hd A B
-  rw [hAB1, hAB2, mul_pow, ← mul_assoc, ← pow_add, Nat.sub_add_cancel hd, ← map_pow] at hgf
-  have hcoeff := congr_arg (fun P : Polynomial ℚ => P.coeff j) hgf
-  rw [poly_coeff_sum, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow] at hcoeff
-  have hlhs :
-      ∑ k ∈ range (n + 1),
-        (Polynomial.C ((krawtchoukPoly q n k).eval (d : ℚ)) * A ^ (n - k) * B ^ k).coeff j =
-      ∑ k ∈ range (n + 1),
-        (krawtchoukPoly q n j).eval (k : ℚ) * (krawtchoukPoly q n k).eval (d : ℚ) := by
-    refine Finset.sum_congr rfl fun k hk => ?_
-    have hkn : k ≤ n := Nat.le_of_lt_succ (Finset.mem_range.mp hk)
-    rw [mul_assoc, Polynomial.coeff_C_mul]
-    have hABk : A ^ (n - k) * B ^ k =
-        ∑ r ∈ range (n + 1),
-          Polynomial.C ((krawtchoukPoly q n r).eval (k : ℚ)) * Polynomial.X ^ r :=
-      (krawtchoukPoly_genfun_X q n k hkn).symm
-    rw [hABk, poly_coeff_sum, Finset.sum_eq_single j]
-    · rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_self, mul_one, mul_comm]
-    · intro r _ hrne
-      simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, Ne.symm hrne, ite_false, mul_zero]
-    · intro hnot; exact absurd (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) hnot
-  rw [hlhs] at hcoeff
-  simpa [mul_ite, mul_one, mul_zero] using hcoeff
+    Polynomial.eval_X, Polynomial.eval_one, sub_self, Polynomial.eval_krawtchoukPoly_zero]
 
 private lemma poly_prod_X_sub_C_dvd {S : Finset ℚ} {P : Polynomial ℚ}
     (hroots : ∀ r ∈ S, P.eval r = 0) :
@@ -3094,86 +2638,6 @@ private lemma poly_eq_C_leadingCoeff_mul_prod {S : Finset ℚ} {P : Polynomial �
     rw [Polynomial.leadingCoeff_mul, hmon.left.leadingCoeff, one_mul,
       Polynomial.leadingCoeff_C]
   conv_lhs => rw [hQ, hQc, ← hlc, mul_comm]
-
-private lemma card_powersetCard_filter_inter {n : ℕ} (T : Finset (Fin n)) (j r : ℕ) (hr : r ≤ j) :
-    ((univ : Finset (Fin n)).powersetCard j |>.filter fun Δ => (T ∩ Δ).card = r).card =
-      T.card.choose r * (n - T.card).choose (j - r) := by
-  let L := ((univ : Finset (Fin n)).powersetCard j).filter fun Δ => (T ∩ Δ).card = r
-  let R := (T.powersetCard r) ×ˢ ((univ \ T).powersetCard (j - r))
-  have hbij : L.card = R.card := by
-    refine Finset.card_bij (fun Δ _ => (T ∩ Δ, Δ \ T)) ?_ ?_ ?_
-    · intro Δ hΔ
-      rcases Finset.mem_filter.mp hΔ with ⟨hΔp, hΔr⟩
-      have hΔj : Δ.card = j := (Finset.mem_powersetCard.mp hΔp).right
-      refine Finset.mem_product.mpr ⟨Finset.mem_powersetCard.mpr ⟨Finset.inter_subset_left, hΔr⟩,
-        Finset.mem_powersetCard.mpr ⟨?_, ?_⟩⟩
-      · intro i hi
-        exact Finset.mem_sdiff.mpr ⟨mem_univ i, (Finset.mem_sdiff.mp hi).right⟩
-      · dsimp only
-        have hsplit := Finset.card_sdiff_add_card_inter Δ T
-        rw [Finset.inter_comm Δ T, hΔr, hΔj] at hsplit
-        omega
-    · intro Δ₁ _ Δ₂ _ heq
-      have h1 : T ∩ Δ₁ = T ∩ Δ₂ := congr_arg Prod.fst heq
-      have h2 : Δ₁ \ T = Δ₂ \ T := congr_arg Prod.snd heq
-      ext i
-      by_cases hiT : i ∈ T
-      · have := Finset.ext_iff.mp h1 i
-        simpa [hiT] using this
-      · have := Finset.ext_iff.mp h2 i
-        simpa [hiT] using this
-    · rintro ⟨A, B⟩ hAB
-      rcases Finset.mem_product.mp hAB with ⟨hA, hB⟩
-      rcases Finset.mem_powersetCard.mp hA with ⟨hAT, hAr⟩
-      rcases Finset.mem_powersetCard.mp hB with ⟨hBT, hBjr⟩
-      have hdisj : Disjoint A B := by
-        rw [Finset.disjoint_left]
-        intro i hiA hiB
-        exact (Finset.mem_sdiff.mp (hBT hiB)).right (hAT hiA)
-      have hTA : T ∩ (A ∪ B) = A := by
-        ext i
-        simp only [mem_inter, mem_union]
-        constructor
-        · rintro ⟨hiT, hiA | hiB⟩
-          · exact hiA
-          · exact absurd hiT (Finset.mem_sdiff.mp (hBT hiB)).right
-        · intro hiA
-          exact ⟨hAT hiA, Or.inl hiA⟩
-      have hTB : (A ∪ B) \ T = B := by
-        ext i
-        simp only [mem_sdiff, mem_union]
-        constructor
-        · rintro ⟨hiA | hiB, hiT⟩
-          · exact absurd (hAT hiA) hiT
-          · exact hiB
-        · intro hiB
-          exact ⟨Or.inr hiB, (Finset.mem_sdiff.mp (hBT hiB)).right⟩
-      refine ⟨A ∪ B, Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr ⟨subset_univ _, ?_⟩, ?_⟩,
-        Prod.ext hTA hTB⟩
-      · rw [Finset.card_union_of_disjoint hdisj, hAr, hBjr]
-        omega
-      · rw [hTA, hAr]
-  rw [hbij, Finset.card_product, Finset.card_powersetCard, Finset.card_powersetCard,
-    Finset.card_sdiff_of_subset (subset_univ T), Finset.card_univ, Fintype.card_fin]
-
-private lemma sum_powersetCard_of_inter {n : ℕ} (T : Finset (Fin n)) (j : ℕ) (g : ℕ → ℚ) :
-    ∑ Δ ∈ (univ : Finset (Fin n)).powersetCard j, g (T ∩ Δ).card =
-      ∑ r ∈ range (j + 1),
-        (T.card.choose r : ℚ) * ((n - T.card).choose (j - r) : ℚ) * g r := by
-  have hmaps : ∀ Δ ∈ (univ : Finset (Fin n)).powersetCard j, (T ∩ Δ).card ∈ range (j + 1) := by
-    intro Δ hΔ
-    have hΔj : Δ.card = j := (Finset.mem_powersetCard.mp hΔ).right
-    exact Finset.mem_range.mpr (Nat.lt_succ_of_le
-      ((Finset.card_le_card Finset.inter_subset_right).trans hΔj.le))
-  rw [← Finset.sum_fiberwise_of_maps_to hmaps]
-  refine Finset.sum_congr rfl fun r hr => ?_
-  have hrj : r ≤ j := Nat.le_of_lt_succ (Finset.mem_range.mp hr)
-  have hconst : ∑ Δ ∈ ((univ : Finset (Fin n)).powersetCard j).filter
-      (fun Δ => (T ∩ Δ).card = r), g (T ∩ Δ).card =
-      (((univ : Finset (Fin n)).powersetCard j).filter fun Δ => (T ∩ Δ).card = r).card • g r := by
-    rw [Finset.sum_congr rfl fun Δ hΔ => by rw [(Finset.mem_filter.mp hΔ).right],
-      Finset.sum_const]
-  rw [hconst, nsmul_eq_mul, card_powersetCard_filter_inter T j r hrj, Nat.cast_mul]
 
 private def charKer {α : Type u} [Fintype α] [DecidableEq α] {n : ℕ}
     (z : Fin n → α) (T : Finset (Fin n)) (f : T → α) : ℚ :=
@@ -3235,7 +2699,8 @@ private lemma sum_charKer_univ {α : Type u} [Fintype α] [DecidableEq α] {n : 
 private lemma sum_charKer_sphere {α : Type u} [Fintype α] [DecidableEq α] {n : ℕ}
     (c : Fin n → α) (T : Finset (Fin n)) (f : T → α) (j : ℕ) :
     ∑ z ∈ univ.filter (fun z : Fin n → α => codeWordDist z c = j), charKer z T f =
-      (krawtchoukPoly (Fintype.card α) n j).eval (T.card : ℚ) * charKer c T f := by
+      (Polynomial.krawtchoukPoly ℚ (Fintype.card α : ℚ) n j).eval (T.card : ℚ) *
+        charKer c T f := by
   rw [sphere_eq_biUnion_fibers c j, Finset.sum_biUnion (pairwiseDisjoint_filter_eq _ _ _)]
   have hfiber : ∀ Δ ∈ (univ : Finset (Fin n)).powersetCard j,
       ∑ z ∈ (univ.filter fun z : Fin n → α => (univ.filter fun i => z i ≠ c i) = Δ),
@@ -3323,11 +2788,8 @@ private lemma sum_charKer_sphere {α : Type u} [Fintype α] [DecidableEq α] {n 
             charKer c T f := by rw [hfac1, hfac2]
   rw [Finset.sum_congr rfl hfiber, ← Finset.sum_mul]
   congr 1
-  rw [sum_powersetCard_of_inter T j
-    (fun r => (-1 : ℚ) ^ r * ((Fintype.card α : ℚ) - 1) ^ (j - r))]
-  rw [krawtchoukPoly_eval_nat (Fintype.card α) n j T.card
-    (by simpa using Finset.card_le_univ T)]
-  refine Finset.sum_congr rfl fun r _ => by ring
+  simpa only [Fintype.card_fin] using
+    Polynomial.sum_powersetCard_eq_eval_krawtchoukPoly (Fintype.card α : ℚ) T j
 
 private lemma sum_charKer_gram_single {α : Type u} [Fintype α] [DecidableEq α] (a b : α) :
     ∑ x : α, (if x = a then (Fintype.card α : ℚ) - 1 else -1) *
@@ -3392,7 +2854,8 @@ private lemma sum_charKer_gram {α : Type u} [Fintype α] [DecidableEq α] {n : 
     ∑ T ∈ (univ : Finset (Fin n)).powersetCard k,
         ∑ f : T → α, charKer z T f * charKer c T f =
       (Fintype.card α : ℚ) ^ k *
-        (krawtchoukPoly (Fintype.card α) n k).eval (codeWordDist z c : ℚ) := by
+        (Polynomial.krawtchoukPoly ℚ (Fintype.card α : ℚ) n k).eval
+          (codeWordDist z c : ℚ) := by
   let D : Finset (Fin n) := univ.filter fun i => z i ≠ c i
   have hinner : ∀ T ∈ (univ : Finset (Fin n)).powersetCard k,
       ∑ f : T → α, charKer z T f * charKer c T f =
@@ -3432,58 +2895,9 @@ private lemma sum_charKer_gram {α : Type u} [Fintype α] [DecidableEq α] {n : 
     refine Finset.sum_congr rfl fun T _ => by ring
   rw [hpull]
   congr 1
-  rw [sum_powersetCard_of_inter D k
-    (fun r => (-1 : ℚ) ^ r * ((Fintype.card α : ℚ) - 1) ^ (k - r))]
-  rw [krawtchoukPoly_eval_nat (Fintype.card α) n k (codeWordDist z c)
-    (codeWordDist_le_length z c)]
-  have hDc : D.card = codeWordDist z c := rfl
-  rw [hDc]
-  refine Finset.sum_congr rfl fun r _ => by ring
-
-private lemma poly_eq_sum_krawtchouk {q : ℕ} (hq : 1 ≤ q) (n d : ℕ) :
-    ∀ g : Polynomial ℚ, g.natDegree ≤ d →
-      ∃ lam : ℕ → ℚ, g = ∑ j ∈ range (d + 1), Polynomial.C (lam j) * krawtchoukPoly q n j := by
-  induction d with
-  | zero =>
-    intro g hg
-    refine ⟨fun _ => g.coeff 0, ?_⟩
-    rw [Finset.sum_range_one, krawtchoukPoly_zero, mul_one]
-    exact Polynomial.eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hg)
-  | succ d ih =>
-    intro g hg
-    let lc : ℚ := (krawtchoukPoly q n (d + 1)).coeff (d + 1)
-    have hlc_ne : lc ≠ 0 := by
-      simp only [lc, krawtchoukPoly_coeff_top]
-      have hq0 : (q : ℚ) ≠ 0 := by positivity
-      have hfac : ((d + 1).factorial : ℚ) ≠ 0 := by positivity
-      exact mul_ne_zero (pow_ne_zero _ (neg_ne_zero.mpr hq0)) (inv_ne_zero hfac)
-    let ctop : ℚ := g.coeff (d + 1) * lc⁻¹
-    let g' : Polynomial ℚ := g - Polynomial.C ctop * krawtchoukPoly q n (d + 1)
-    have hg'_deg : g'.natDegree ≤ d := by
-      apply Polynomial.natDegree_le_iff_coeff_eq_zero.mpr
-      intro m hm
-      simp only [g', Polynomial.coeff_sub, Polynomial.coeff_C_mul]
-      by_cases hmd : m = d + 1
-      · subst hmd
-        simp only [ctop, lc]
-        rw [mul_assoc, inv_mul_cancel₀ hlc_ne, mul_one, sub_self]
-      · have hgt : d + 1 < m := by omega
-        rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hg hgt),
-          Polynomial.coeff_eq_zero_of_natDegree_lt
-            (lt_of_le_of_lt (krawtchoukPoly_natDegree_le q n (d + 1)) hgt),
-          mul_zero, sub_zero]
-    obtain ⟨lam', hlam'⟩ := ih g' hg'_deg
-    refine ⟨fun j => if j = d + 1 then ctop else lam' j, ?_⟩
-    rw [Finset.sum_range_succ]
-    simp only [ite_true]
-    have hsum_eq : ∑ j ∈ range (d + 1),
-        Polynomial.C (if j = d + 1 then ctop else lam' j) * krawtchoukPoly q n j = g' := by
-      rw [hlam']
-      refine Finset.sum_congr rfl fun j hj => ?_
-      have hne : j ≠ d + 1 := Nat.ne_of_lt (Finset.mem_range.mp hj)
-      simp [hne]
-    rw [hsum_eq]
-    simp only [g', sub_add_cancel]
+  rw [show codeWordDist z c = D.card from rfl]
+  simpa only [Fintype.card_fin] using
+    Polynomial.sum_powersetCard_eq_eval_krawtchoukPoly (Fintype.card α : ℚ) D k
 
 /-- General `q`-ary nonlinear Lloyd's theorem (Lloyd 1957; Lenstra 1972): for every finite
 alphabet `α` of size `q ≥ 2`, every `1 ≤ e ≤ n`, and every `e`-perfect code `C`, Lloyd's polynomial
@@ -3618,12 +3032,14 @@ theorem lloyd_theorem {α : Type u} [Fintype α] [DecidableEq α] {n e : ℕ}
         unfold g
         rw [Finset.prod_image (fun a _ b _ h => Nat.cast_injective h)]
       rw [hg_eq, (poly_monic_prod_X_sub_C _).right, hS_inj]
-    obtain ⟨lam, hlam⟩ := poly_eq_sum_krawtchouk hq1 (m + 1) S.card g hg_deg
+    obtain ⟨lam, hlam⟩ :=
+      Polynomial.exists_coeffs_eq_sum_krawtchoukPoly hq_ne (m + 1) S.card g hg_deg
     let A : ℕ → ℚ := fun k =>
       (q : ℚ)⁻¹ ^ k * ∑ T ∈ (univ : Finset (Fin (m + 1))).powersetCard k,
         ∑ f : T → α, charKer z T f * ∑ c ∈ C, charKer c T f
     have hA_eq : ∀ k : ℕ,
-        A k = ∑ c ∈ C, (krawtchoukPoly q (m + 1) k).eval (codeWordDist z c : ℚ) := by
+        A k = ∑ c ∈ C,
+          (Polynomial.krawtchoukPoly ℚ (q : ℚ) (m + 1) k).eval (codeWordDist z c : ℚ) := by
       intro k
       simp only [A]
       have hswap : ∑ T ∈ (univ : Finset (Fin (m + 1))).powersetCard k,
@@ -3649,19 +3065,18 @@ theorem lloyd_theorem {α : Type u} [Fintype α] [DecidableEq α] {n e : ℕ}
       rw [hsum0, mul_zero]
     have hA0 : A 0 = (C.card : ℚ) := by
       rw [hA_eq 0]
-      simp [krawtchoukPoly_zero]
+      simp [Polynomial.krawtchoukPoly_zero]
     have hinv : ∀ j ≤ S.card,
-        ∑ k ∈ range (m + 2), (krawtchoukPoly q (m + 1) j).eval (k : ℚ) * A k = 0 := by
+        ∑ k ∈ range (m + 2),
+          (Polynomial.krawtchoukPoly ℚ (q : ℚ) (m + 1) j).eval (k : ℚ) * A k = 0 := by
       intro j hj
-      have hj_le : j ≤ m + 1 := by omega
       simp_rw [hA_eq, Finset.mul_sum]
       rw [Finset.sum_comm]
       have hterm : ∀ c ∈ C,
-          ∑ k ∈ range (m + 2), (krawtchoukPoly q (m + 1) j).eval (k : ℚ) *
-            (krawtchoukPoly q (m + 1) k).eval (codeWordDist z c : ℚ) = 0 := by
+          ∑ k ∈ range (m + 2), (Polynomial.krawtchoukPoly ℚ (q : ℚ) (m + 1) j).eval (k : ℚ) *
+            (Polynomial.krawtchoukPoly ℚ (q : ℚ) (m + 1) k).eval (codeWordDist z c : ℚ) = 0 := by
         intro c hcC
-        rw [krawtchoukPoly_orth q (m + 1) j (codeWordDist z c) hj_le
-          (codeWordDist_le_length z c)]
+        rw [Polynomial.krawtchoukPoly_orth (q : ℚ) j (codeWordDist_le_length z c)]
         have hne : j ≠ codeWordDist z c := by
           intro heq
           have hmem : c ∈ C.filter fun c => codeWordDist z c = j :=
@@ -3673,7 +3088,8 @@ theorem lloyd_theorem {α : Type u} [Fintype α] [DecidableEq α] {n e : ℕ}
       exact Finset.sum_eq_zero hterm
     have htot0 : ∑ k ∈ range (m + 2), g.eval (k : ℚ) * A k = 0 := by
       have hg_eval : ∀ k : ℕ, g.eval (k : ℚ) =
-          ∑ j ∈ range (S.card + 1), lam j * (krawtchoukPoly q (m + 1) j).eval (k : ℚ) := by
+          ∑ j ∈ range (S.card + 1),
+            lam j * (Polynomial.krawtchoukPoly ℚ (q : ℚ) (m + 1) j).eval (k : ℚ) := by
         intro k
         conv_lhs => rw [hlam]
         rw [poly_eval_sum]
@@ -3683,8 +3099,9 @@ theorem lloyd_theorem {α : Type u} [Fintype α] [DecidableEq α] {n e : ℕ}
       refine Finset.sum_eq_zero fun j hj => ?_
       have hj_le : j ≤ S.card := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
       rw [show (∑ k ∈ range (m + 2),
-          lam j * (krawtchoukPoly q (m + 1) j).eval (k : ℚ) * A k) =
-          lam j * ∑ k ∈ range (m + 2), (krawtchoukPoly q (m + 1) j).eval (k : ℚ) * A k by
+          lam j * (Polynomial.krawtchoukPoly ℚ (q : ℚ) (m + 1) j).eval (k : ℚ) * A k) =
+          lam j * ∑ k ∈ range (m + 2),
+            (Polynomial.krawtchoukPoly ℚ (q : ℚ) (m + 1) j).eval (k : ℚ) * A k by
         rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun k _ => by ring]
       rw [hinv j hj_le, mul_zero]
     have htot_eq : ∑ k ∈ range (m + 2), g.eval (k : ℚ) * A k = g.eval 0 * (C.card : ℚ) := by
@@ -4250,316 +3667,9 @@ private lemma primePow_e_eq_one_classification {α : Type u} [Fintype α] [Decid
 
 /-! ### Piece D3: 3-term Krawtchouk recurrence, Vieta sum & variance, and `p`-adic valuations -/
 
-private lemma krawtchoukPoly_three_term_zero (q m : ℕ) :
-    krawtchoukPoly q m 1 =
-      Polynomial.C ((m : ℚ) * ((q : ℚ) - 1)) - Polynomial.C (q : ℚ) * Polynomial.X := by
-  unfold krawtchoukPoly
-  rw [Finset.sum_range_succ, Finset.sum_range_one]
-  simp only [pow_zero, Nat.sub_zero, one_mul, pow_one, Nat.sub_self, chooseRatPoly_zero,
-    chooseRatPoly_succ, Nat.cast_zero, map_zero, sub_zero, zero_add, inv_one, map_one,
-    mul_one, one_mul, map_neg]
-  rw [map_mul, map_sub, map_one]
-  ring
-
-private noncomputable def kTerm (q m k r : ℕ) : Polynomial ℚ :=
-  Polynomial.C ((-1 : ℚ) ^ r * ((q : ℚ) - 1) ^ (k - r)) *
-    chooseRatPoly Polynomial.X r *
-    chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r)
-
-private lemma krawtchoukPoly_eq_sum_kTerm (q m k : ℕ) :
-    krawtchoukPoly q m k = ∑ r ∈ range (k + 1), kTerm q m k r := rfl
-
-private lemma chooseRatPoly_mul_succ (P : Polynomial ℚ) (r : ℕ) :
-    Polynomial.C ((r + 1 : ℚ)) * chooseRatPoly P (r + 1) =
-      chooseRatPoly P r * (P - Polynomial.C (r : ℚ)) := by
-  rw [chooseRatPoly_succ, ← mul_assoc, ← mul_assoc, ← map_mul]
-  have hne : (r + 1 : ℚ) ≠ 0 := by positivity
-  rw [mul_inv_cancel₀ hne, map_one, one_mul]
-
-private lemma krawtchoukPoly_three_term (q m j : ℕ) :
-    Polynomial.C ((j + 2 : ℚ)) * krawtchoukPoly q m (j + 2) =
-      (Polynomial.C (((m : ℚ) - (j + 1 : ℚ)) * ((q : ℚ) - 1) + (j + 1 : ℚ)) -
-        Polynomial.C (q : ℚ) * Polynomial.X) * krawtchoukPoly q m (j + 1) -
-      Polynomial.C (((q : ℚ) - 1) * ((m : ℚ) - (j : ℚ))) * krawtchoukPoly q m j := by
-  let k := j + 1
-  have hterm_id : ∀ r ∈ range (k + 1),
-      (Polynomial.C (((m : ℚ) - (k : ℚ)) * ((q : ℚ) - 1) + (k : ℚ)) -
-        Polynomial.C (q : ℚ) * Polynomial.X) * kTerm q m k r =
-      Polynomial.C ((k + 1 - r : ℕ) : ℚ) * kTerm q m (k + 1) r +
-      Polynomial.C ((r + 1 : ℕ) : ℚ) * kTerm q m (k + 1) (r + 1) +
-      (if r < k then
-        Polynomial.C ((q : ℚ) - 1) *
-          (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (r : ℚ))) *
-          kTerm q m j r
-      else 0) +
-      (if 1 ≤ r then
-        Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C ((r - 1 : ℕ) : ℚ)) *
-          kTerm q m j (r - 1)
-      else 0) := by
-    intro r hr
-    have hrk : r ≤ k := Nat.le_of_lt_succ (Finset.mem_range.mp hr)
-    have hlin :
-        Polynomial.C (((m : ℚ) - (k : ℚ)) * ((q : ℚ) - 1) + (k : ℚ)) -
-          Polynomial.C (q : ℚ) * Polynomial.X =
-        Polynomial.C ((q : ℚ) - 1) *
-            ((Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((k - r : ℕ) : ℚ)) -
-          (Polynomial.X - Polynomial.C (r : ℚ)) +
-          Polynomial.C ((k - r : ℕ) : ℚ) -
-          Polynomial.C (((q : ℚ) - 1) * (r : ℚ)) := by
-      have hsub : ((k - r : ℕ) : ℚ) = (k : ℚ) - (r : ℚ) := Nat.cast_sub hrk
-      rw [hsub]
-      simp only [map_mul, map_sub, map_add, map_one]
-      ring
-    have hT1 : Polynomial.C ((q : ℚ) - 1) *
-        ((Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((k - r : ℕ) : ℚ)) *
-        kTerm q m k r =
-        Polynomial.C ((k + 1 - r : ℕ) : ℚ) * kTerm q m (k + 1) r := by
-      unfold kTerm
-      have hsub1 : k + 1 - r = (k - r) + 1 := by omega
-      rw [hsub1, pow_succ]
-      have hch := chooseRatPoly_mul_succ (Polynomial.C (m : ℚ) - Polynomial.X) (k - r)
-      calc
-        Polynomial.C ((q : ℚ) - 1) *
-            ((Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((k - r : ℕ) : ℚ)) *
-            (Polynomial.C ((-1 : ℚ) ^ r * ((q : ℚ) - 1) ^ (k - r)) *
-              chooseRatPoly Polynomial.X r *
-              chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r))
-            = Polynomial.C ((-1 : ℚ) ^ r * (((q : ℚ) - 1) ^ (k - r) * ((q : ℚ) - 1))) *
-              chooseRatPoly Polynomial.X r *
-              (chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r) *
-                ((Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((k - r : ℕ) : ℚ))) := by
-              simp only [map_mul]; ring
-        _ = Polynomial.C ((-1 : ℚ) ^ r * (((q : ℚ) - 1) ^ (k - r) * ((q : ℚ) - 1))) *
-              chooseRatPoly Polynomial.X r *
-              (Polynomial.C (((k - r : ℕ) : ℚ) + 1) *
-                chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r + 1)) := by
-              rw [← hch]
-        _ = Polynomial.C ((k - r + 1 : ℕ) : ℚ) *
-              (Polynomial.C ((-1 : ℚ) ^ r * (((q : ℚ) - 1) ^ (k - r) * ((q : ℚ) - 1))) *
-                chooseRatPoly Polynomial.X r *
-                chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r + 1)) := by
-              push_cast; ring
-    have hT2 : -(Polynomial.X - Polynomial.C (r : ℚ)) * kTerm q m k r =
-        Polynomial.C ((r + 1 : ℕ) : ℚ) * kTerm q m (k + 1) (r + 1) := by
-      unfold kTerm
-      have hsub1 : k + 1 - (r + 1) = k - r := by omega
-      rw [hsub1, pow_succ]
-      have hch := chooseRatPoly_mul_succ Polynomial.X r
-      calc
-        -(Polynomial.X - Polynomial.C (r : ℚ)) *
-            (Polynomial.C ((-1 : ℚ) ^ r * ((q : ℚ) - 1) ^ (k - r)) *
-              chooseRatPoly Polynomial.X r *
-              chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r))
-            = Polynomial.C ((-1 : ℚ) ^ r * (-1) * ((q : ℚ) - 1) ^ (k - r)) *
-              (chooseRatPoly Polynomial.X r * (Polynomial.X - Polynomial.C (r : ℚ))) *
-              chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r) := by
-              simp only [map_mul, map_neg, map_one]; ring
-        _ = Polynomial.C ((-1 : ℚ) ^ r * (-1) * ((q : ℚ) - 1) ^ (k - r)) *
-              (Polynomial.C ((r : ℚ) + 1) * chooseRatPoly Polynomial.X (r + 1)) *
-              chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r) := by
-              rw [← hch]
-        _ = Polynomial.C ((r + 1 : ℕ) : ℚ) *
-              (Polynomial.C ((-1 : ℚ) ^ r * (-1) * ((q : ℚ) - 1) ^ (k - r)) *
-                chooseRatPoly Polynomial.X (r + 1) *
-                chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (k - r)) := by
-              push_cast; ring
-    have hT3 : Polynomial.C ((k - r : ℕ) : ℚ) * kTerm q m k r =
-        if r < k then
-          Polynomial.C ((q : ℚ) - 1) *
-            (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (r : ℚ))) *
-            kTerm q m j r
-        else 0 := by
-      by_cases hlt : r < k
-      · simp only [hlt, ite_true]
-        unfold kTerm
-        have hsub1 : k - r = (j - r) + 1 := by omega
-        rw [hsub1, pow_succ]
-        have hch := chooseRatPoly_mul_succ (Polynomial.C (m : ℚ) - Polynomial.X) (j - r)
-        have hmid : (Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((j - r : ℕ) : ℚ) =
-            Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (r : ℚ)) := by
-          have hjr : ((j - r : ℕ) : ℚ) = (j : ℚ) - (r : ℚ) := Nat.cast_sub (by omega)
-          rw [hjr]
-          simp only [k, Nat.cast_add, Nat.cast_one, map_sub, map_add, map_one]
-          ring
-        calc
-          Polynomial.C ((j - r + 1 : ℕ) : ℚ) *
-              (Polynomial.C ((-1 : ℚ) ^ r * (((q : ℚ) - 1) ^ (j - r) * ((q : ℚ) - 1))) *
-                chooseRatPoly Polynomial.X r *
-                chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r + 1))
-              = Polynomial.C ((q : ℚ) - 1) *
-                (Polynomial.C ((-1 : ℚ) ^ r * ((q : ℚ) - 1) ^ (j - r)) *
-                  chooseRatPoly Polynomial.X r *
-                  (Polynomial.C (((j - r : ℕ) : ℚ) + 1) *
-                    chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r + 1))) := by
-                push_cast; simp only [map_mul]; ring
-          _ = Polynomial.C ((q : ℚ) - 1) *
-                (Polynomial.C ((-1 : ℚ) ^ r * ((q : ℚ) - 1) ^ (j - r)) *
-                  chooseRatPoly Polynomial.X r *
-                  (chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r) *
-                    ((Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((j - r : ℕ) : ℚ)))) := by
-                rw [hch]
-          _ = Polynomial.C ((q : ℚ) - 1) *
-                (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (r : ℚ))) *
-                (Polynomial.C ((-1 : ℚ) ^ r * ((q : ℚ) - 1) ^ (j - r)) *
-                  chooseRatPoly Polynomial.X r *
-                  chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r)) := by
-                rw [hmid]; ring
-      · have heq : r = k := by omega
-        simp [heq]
-    have hT4 : -Polynomial.C (((q : ℚ) - 1) * (r : ℚ)) * kTerm q m k r =
-        if 1 ≤ r then
-          Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C ((r - 1 : ℕ) : ℚ)) *
-            kTerm q m j (r - 1)
-        else 0 := by
-      by_cases h1 : 1 ≤ r
-      · simp only [h1, ite_true]
-        unfold kTerm
-        obtain ⟨r', rfl⟩ : ∃ r', r = r' + 1 := ⟨r - 1, by omega⟩
-        have hsub1 : k - (r' + 1) = j - r' := by omega
-        have hsub2 : r' + 1 - 1 = r' := by omega
-        rw [hsub1, hsub2, pow_succ]
-        have hch := chooseRatPoly_mul_succ Polynomial.X r'
-        calc
-          -Polynomial.C (((q : ℚ) - 1) * ((r' + 1 : ℕ) : ℚ)) *
-              (Polynomial.C ((-1 : ℚ) ^ r' * (-1) * ((q : ℚ) - 1) ^ (j - r')) *
-                chooseRatPoly Polynomial.X (r' + 1) *
-                chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r'))
-              = Polynomial.C ((q : ℚ) - 1) *
-                (Polynomial.C ((-1 : ℚ) ^ r' * ((q : ℚ) - 1) ^ (j - r')) *
-                  (Polynomial.C ((r' : ℚ) + 1) * chooseRatPoly Polynomial.X (r' + 1)) *
-                  chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r')) := by
-                push_cast; simp only [map_mul, map_neg, map_one]; ring
-          _ = Polynomial.C ((q : ℚ) - 1) *
-                (Polynomial.C ((-1 : ℚ) ^ r' * ((q : ℚ) - 1) ^ (j - r')) *
-                  (chooseRatPoly Polynomial.X r' * (Polynomial.X - Polynomial.C (r' : ℚ))) *
-                  chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r')) := by
-                rw [hch]
-          _ = Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C (r' : ℚ)) *
-                (Polynomial.C ((-1 : ℚ) ^ r' * ((q : ℚ) - 1) ^ (j - r')) *
-                  chooseRatPoly Polynomial.X r' *
-                  chooseRatPoly (Polynomial.C (m : ℚ) - Polynomial.X) (j - r')) := by ring
-      · have hr0 : r = 0 := by omega
-        simp [hr0]
-    rw [hlin]
-    calc
-      (Polynomial.C ((q : ℚ) - 1) *
-            ((Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((k - r : ℕ) : ℚ)) -
-          (Polynomial.X - Polynomial.C (r : ℚ)) + Polynomial.C ((k - r : ℕ) : ℚ) -
-          Polynomial.C (((q : ℚ) - 1) * (r : ℚ))) * kTerm q m k r
-          = Polynomial.C ((q : ℚ) - 1) *
-              ((Polynomial.C (m : ℚ) - Polynomial.X) - Polynomial.C ((k - r : ℕ) : ℚ)) *
-              kTerm q m k r +
-            (-(Polynomial.X - Polynomial.C (r : ℚ)) * kTerm q m k r) +
-            Polynomial.C ((k - r : ℕ) : ℚ) * kTerm q m k r +
-            (-Polynomial.C (((q : ℚ) - 1) * (r : ℚ)) * kTerm q m k r) := by ring
-      _ = _ := by rw [hT1, hT2, hT3, hT4]
-  have hsum :
-      (Polynomial.C (((m : ℚ) - (k : ℚ)) * ((q : ℚ) - 1) + (k : ℚ)) -
-        Polynomial.C (q : ℚ) * Polynomial.X) * krawtchoukPoly q m k =
-      Polynomial.C ((k + 1 : ℚ)) * krawtchoukPoly q m (k + 1) +
-      Polynomial.C (((q : ℚ) - 1) * ((m : ℚ) - (j : ℚ))) * krawtchoukPoly q m j := by
-    rw [krawtchoukPoly_eq_sum_kTerm q m k, Finset.mul_sum, Finset.sum_congr rfl hterm_id]
-    simp_rw [Finset.sum_add_distrib]
-    have hA :
-        (∑ r ∈ range (k + 1), Polynomial.C ((k + 1 - r : ℕ) : ℚ) * kTerm q m (k + 1) r) +
-        (∑ r ∈ range (k + 1), Polynomial.C ((r + 1 : ℕ) : ℚ) * kTerm q m (k + 1) (r + 1)) =
-        Polynomial.C ((k + 1 : ℚ)) * krawtchoukPoly q m (k + 1) := by
-      rw [krawtchoukPoly_eq_sum_kTerm, Finset.mul_sum]
-      have h1 : ∑ r ∈ range (k + 2), Polynomial.C ((k + 1 - r : ℕ) : ℚ) * kTerm q m (k + 1) r =
-          ∑ r ∈ range (k + 1), Polynomial.C ((k + 1 - r : ℕ) : ℚ) * kTerm q m (k + 1) r := by
-        rw [Finset.sum_range_succ]; simp
-      have h2 : ∑ r ∈ range (k + 2), Polynomial.C (r : ℚ) * kTerm q m (k + 1) r =
-          ∑ r ∈ range (k + 1), Polynomial.C ((r + 1 : ℕ) : ℚ) * kTerm q m (k + 1) (r + 1) := by
-        rw [Finset.sum_range_succ']; simp
-      rw [← h1, ← h2, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun r hr => ?_
-      have hrle : r ≤ k + 1 := Nat.le_of_lt_succ (Finset.mem_range.mp hr)
-      rw [← add_mul, ← map_add, Nat.cast_sub hrle]
-      congr 2; push_cast; ring
-    have hB :
-        (∑ r ∈ range (k + 1),
-          if r < k then
-            Polynomial.C ((q : ℚ) - 1) *
-              (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (r : ℚ))) *
-              kTerm q m j r
-          else 0) +
-        (∑ r ∈ range (k + 1),
-          if 1 ≤ r then
-            Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C ((r - 1 : ℕ) : ℚ)) *
-              kTerm q m j (r - 1)
-          else 0) =
-        Polynomial.C (((q : ℚ) - 1) * ((m : ℚ) - (j : ℚ))) * krawtchoukPoly q m j := by
-      have h3 : (∑ r ∈ range (k + 1),
-          if r < k then
-            Polynomial.C ((q : ℚ) - 1) *
-              (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (r : ℚ))) *
-              kTerm q m j r
-          else 0) =
-          ∑ r ∈ range (j + 1),
-            Polynomial.C ((q : ℚ) - 1) *
-              (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (r : ℚ))) *
-              kTerm q m j r := by
-        rw [Finset.sum_range_succ]
-        simp only [lt_self_iff_false, ite_false, add_zero]
-        refine Finset.sum_congr rfl fun r hr => ?_
-        have hlt : r < k := Finset.mem_range.mp hr
-        simp only [hlt, ite_true]
-      have h4 : (∑ r ∈ range (k + 1),
-          if 1 ≤ r then
-            Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C ((r - 1 : ℕ) : ℚ)) *
-              kTerm q m j (r - 1)
-          else 0) =
-          ∑ r ∈ range (j + 1),
-            Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C (r : ℚ)) *
-              kTerm q m j r := by
-        rw [Finset.sum_range_succ']
-        have h0 : ¬ (1 : ℕ) ≤ 0 := by omega
-        simp only [h0, ite_false, add_zero, Nat.succ_le_succ_iff, Nat.zero_le, ite_true,
-          Nat.add_sub_cancel]
-        rfl
-      rw [h3, h4, ← Finset.sum_add_distrib, krawtchoukPoly_eq_sum_kTerm, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun r _ => ?_
-      have hmk : (m : ℚ) - (k : ℚ) + 1 = (m : ℚ) - (j : ℚ) := by
-        simp only [k, Nat.cast_add, Nat.cast_one]; ring
-      rw [hmk, map_mul]
-      ring
-    calc
-      (∑ x ∈ range (k + 1), Polynomial.C ((k + 1 - x : ℕ) : ℚ) * kTerm q m (k + 1) x) +
-          (∑ x ∈ range (k + 1), Polynomial.C ((x + 1 : ℕ) : ℚ) * kTerm q m (k + 1) (x + 1)) +
-          (∑ x ∈ range (k + 1),
-            if x < k then
-              Polynomial.C ((q : ℚ) - 1) *
-                (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (x : ℚ))) *
-                kTerm q m j x
-            else 0) +
-          (∑ x ∈ range (k + 1),
-            if 1 ≤ x then
-              Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C ((x - 1 : ℕ) : ℚ)) *
-                kTerm q m j (x - 1)
-            else 0)
-          = ((∑ x ∈ range (k + 1), Polynomial.C ((k + 1 - x : ℕ) : ℚ) * kTerm q m (k + 1) x) +
-              (∑ x ∈ range (k + 1), Polynomial.C ((x + 1 : ℕ) : ℚ) * kTerm q m (k + 1) (x + 1))) +
-            ((∑ x ∈ range (k + 1),
-              if x < k then
-                Polynomial.C ((q : ℚ) - 1) *
-                  (Polynomial.C ((m : ℚ) - (k : ℚ) + 1) - (Polynomial.X - Polynomial.C (x : ℚ))) *
-                  kTerm q m j x
-              else 0) +
-            (∑ x ∈ range (k + 1),
-              if 1 ≤ x then
-                Polynomial.C ((q : ℚ) - 1) * (Polynomial.X - Polynomial.C ((x - 1 : ℕ) : ℚ)) *
-                  kTerm q m j (x - 1)
-              else 0)) := by ring
-      _ = Polynomial.C ((k + 1 : ℚ)) * krawtchoukPoly q m (k + 1) +
-          Polynomial.C (((q : ℚ) - 1) * ((m : ℚ) - (j : ℚ))) * krawtchoukPoly q m j := by
-          rw [hA, hB]
-  have hk2 : ((k : ℚ) + 1) = ((j : ℚ) + 2) := by simp only [k, Nat.cast_add, Nat.cast_one]; ring
-  have hk1 : (k : ℚ) = (j : ℚ) + 1 := by simp only [k, Nat.cast_add, Nat.cast_one]
-  rw [hk2, hk1] at hsum
-  exact eq_sub_of_add_eq hsum.symm
-
 private noncomputable def monicKraw (q m j : ℕ) : Polynomial ℚ :=
-  Polynomial.C ((-1 : ℚ) ^ j * (j.factorial : ℚ) * ((q : ℚ) ^ j)⁻¹) * krawtchoukPoly q m j
+  Polynomial.C ((-1 : ℚ) ^ j * (j.factorial : ℚ) * ((q : ℚ) ^ j)⁻¹) *
+    Polynomial.krawtchoukPoly ℚ (q : ℚ) m j
 
 private def muK (q m k : ℕ) : ℚ :=
   (((m : ℚ) - (k : ℚ)) * ((q : ℚ) - 1) + (k : ℚ)) / (q : ℚ)
@@ -4568,12 +3678,12 @@ private def betaK (q m k : ℕ) : ℚ :=
   (k : ℚ) * ((m : ℚ) - (k : ℚ) + 1) * ((q : ℚ) - 1) / ((q : ℚ) ^ 2)
 
 private lemma monicKraw_zero (q m : ℕ) : monicKraw q m 0 = 1 := by
-  simp [monicKraw, krawtchoukPoly_zero]
+  simp [monicKraw]
 
 private lemma monicKraw_one {q : ℕ} (hq : 1 ≤ q) (m : ℕ) :
     monicKraw q m 1 = Polynomial.X - Polynomial.C (muK q m 0) := by
   unfold monicKraw muK
-  rw [krawtchoukPoly_three_term_zero]
+  rw [Polynomial.krawtchoukPoly_one]
   have hq0 : (q : ℚ) ≠ 0 := by positivity
   simp only [pow_one, Nat.factorial_one, Nat.cast_one, mul_one, Nat.cast_zero, sub_zero, add_zero,
     div_eq_mul_inv]
@@ -4589,7 +3699,7 @@ private lemma monicKraw_three_term {q : ℕ} (hq : 1 ≤ q) (m j : ℕ) :
       (Polynomial.X - Polynomial.C (muK q m (j + 1))) * monicKraw q m (j + 1) -
       Polynomial.C (betaK q m (j + 1)) * monicKraw q m j := by
   have hq0 : (q : ℚ) ≠ 0 := by positivity
-  have hrec := krawtchoukPoly_three_term q m j
+  have hrec := Polynomial.krawtchoukPoly_three_term (q : ℚ) m j
   unfold monicKraw muK betaK
   have hfac2 : ((j + 2).factorial : ℚ) = ((j + 2 : ℚ)) * ((j + 1).factorial : ℚ) := by
     rw [Nat.factorial_succ]; push_cast; ring
@@ -4597,9 +3707,9 @@ private lemma monicKraw_three_term {q : ℕ} (hq : 1 ≤ q) (m j : ℕ) :
     rw [Nat.factorial_succ]; push_cast; ring
   have hL :
       Polynomial.C ((-1 : ℚ) ^ (j + 2) * ((j + 2).factorial : ℚ) * ((q : ℚ) ^ (j + 2))⁻¹) *
-        krawtchoukPoly q m (j + 2) =
+        Polynomial.krawtchoukPoly ℚ (q : ℚ) m (j + 2) =
       Polynomial.C ((-1 : ℚ) ^ (j + 2) * ((j + 1).factorial : ℚ) * ((q : ℚ) ^ (j + 2))⁻¹) *
-        (Polynomial.C ((j + 2 : ℚ)) * krawtchoukPoly q m (j + 2)) := by
+        (Polynomial.C ((j + 2 : ℚ)) * Polynomial.krawtchoukPoly ℚ (q : ℚ) m (j + 2)) := by
     rw [← mul_assoc, ← map_mul, hfac2]; congr 2; ring
   rw [hL, hrec, mul_sub]
   congr 1
@@ -4634,8 +3744,8 @@ private lemma monicKraw_natDegree_and_coeff {q : ℕ} (hq : 1 ≤ q) (m j : ℕ)
     mul_ne_zero (mul_ne_zero (pow_ne_zero j (by norm_num)) hfac)
       (inv_ne_zero (pow_ne_zero j hq0))
   refine ⟨?_, ?_⟩
-  · rw [Polynomial.natDegree_C_mul hc_ne, krawtchoukPoly_natDegree hq m j]
-  · rw [Polynomial.coeff_C_mul, krawtchoukPoly_coeff_top]
+  · rw [Polynomial.natDegree_C_mul hc_ne, Polynomial.natDegree_krawtchoukPoly hq0 m j]
+  · rw [Polynomial.coeff_C_mul, Polynomial.coeff_krawtchoukPoly_self, div_eq_mul_inv]
     calc
       (-1 : ℚ) ^ j * (j.factorial : ℚ) * ((q : ℚ) ^ j)⁻¹ * ((-(q : ℚ)) ^ j * (j.factorial : ℚ)⁻¹)
           = ((-1 : ℚ) * -(q : ℚ)) ^ j * ((q : ℚ) ^ j)⁻¹ *
@@ -6378,17 +5488,18 @@ private lemma binary_lloyd_roots_symm {n e : ℕ} (he : 1 ≤ e) (hen : e ≤ n)
   exact_mod_cast hq_eq
 
 private lemma binary_krawtchouk_diff_eq {m y e : ℕ} (hy1 : 1 ≤ y) (hym : y + 1 ≤ m) (hem : e ≤ m) :
-    ((m - y : ℕ) : ℚ) * (krawtchoukPoly 2 m e).eval ((y + 1 : ℕ) : ℚ) +
-      (y : ℚ) * (krawtchoukPoly 2 m e).eval ((y - 1 : ℕ) : ℚ) =
-      ((m : ℚ) - 2 * (e : ℚ)) * (krawtchoukPoly 2 m e).eval (y : ℚ) := by
+    ((m - y : ℕ) : ℚ) * (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((y + 1 : ℕ) : ℚ) +
+      (y : ℚ) * (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((y - 1 : ℕ) : ℚ) =
+      ((m : ℚ) - 2 * (e : ℚ)) * (Polynomial.krawtchoukPoly ℚ 2 m e).eval (y : ℚ) := by
   let G : ℕ → Polynomial ℚ := fun w => (1 + Polynomial.X) ^ (m - w) * (1 - Polynomial.X) ^ w
-  have hG_coeff : ∀ w ≤ m, (G w).coeff e = (krawtchoukPoly 2 m e).eval (w : ℚ) := by
+  have hG_coeff : ∀ w ≤ m,
+      (G w).coeff e = (Polynomial.krawtchoukPoly ℚ 2 m e).eval (w : ℚ) := by
     intro w hw
-    have hgf := krawtchoukPoly_genfun_X 2 m w hw
+    have hgf := Polynomial.krawtchoukPoly_genfun (2 : ℚ) hw
     have hG_eq : G w = ∑ k ∈ range (m + 1),
-        Polynomial.C ((krawtchoukPoly 2 m k).eval (w : ℚ)) * Polynomial.X ^ k := by
+        Polynomial.C ((Polynomial.krawtchoukPoly ℚ 2 m k).eval (w : ℚ)) * Polynomial.X ^ k := by
       rw [hgf]
-      simp only [G, Nat.cast_ofNat, show (2 : ℚ) - 1 = 1 by norm_num, map_one, one_mul]
+      simp only [G, show (2 : ℚ) - 1 = 1 by norm_num, map_one, one_mul]
     rw [hG_eq, poly_coeff_sum, Finset.sum_eq_single e]
     · rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_self, mul_one]
     · intro k _ hne
@@ -6677,15 +5788,16 @@ private lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e 
     6 * e + 5 ≤ n := by
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   have hm_ge : 2 * e + 1 ≤ m := by omega
-  have hKe_root : ∀ i : Fin e, (krawtchoukPoly 2 m e).eval (((x i - 1 : ℕ) : ℚ)) = 0 := by
+  have hKe_root : ∀ i : Fin e,
+      (Polynomial.krawtchoukPoly ℚ 2 m e).eval (((x i - 1 : ℕ) : ℚ)) = 0 := by
     intro i
     have h0 := hx_root i
     rw [lloydPoly_eq_krawtchouk_comp, Polynomial.eval_comp, Polynomial.eval_sub,
-      Polynomial.eval_X, Polynomial.eval_one] at h0
+      Polynomial.eval_X, Polynomial.eval_one, Nat.cast_ofNat] at h0
     rw [Nat.cast_sub (hx_rng i).left, Nat.cast_one]
     exact h0
-  have hKe_zero_ne : (krawtchoukPoly 2 m e).eval 0 ≠ 0 := by
-    rw [krawtchoukPoly_eval_zero]
+  have hKe_zero_ne : (Polynomial.krawtchoukPoly ℚ 2 m e).eval 0 ≠ 0 := by
+    rw [Polynomial.eval_krawtchoukPoly_zero]
     have hpos : 0 < m.choose e := Nat.choose_pos (by omega)
     positivity
   have hy_ge1 : ∀ i : Fin e, 1 ≤ x i - 1 := by
@@ -6702,8 +5814,8 @@ private lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e 
     have hi_le := (fin_strictMono_ends (by omega) hx_mono i).right
     omega
   have hno_gap1 : ∀ a : ℕ, a + 1 ≤ m →
-      (krawtchoukPoly 2 m e).eval (a : ℚ) = 0 →
-      (krawtchoukPoly 2 m e).eval ((a + 1 : ℕ) : ℚ) = 0 → False := by
+      (Polynomial.krawtchoukPoly ℚ 2 m e).eval (a : ℚ) = 0 →
+      (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 1 : ℕ) : ℚ) = 0 → False := by
     intro a
     induction a with
     | zero =>
@@ -6716,12 +5828,12 @@ private lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e 
         (by omega) ham (by omega)
       rw [h1, h2, mul_zero, zero_add, mul_zero] at hde
       have ha1_ne : ((a + 1 : ℕ) : ℚ) ≠ 0 := by positivity
-      have h0 : (krawtchoukPoly 2 m e).eval (a : ℚ) = 0 := by
+      have h0 : (Polynomial.krawtchoukPoly ℚ 2 m e).eval (a : ℚ) = 0 := by
         simpa using (mul_eq_zero.mp hde).resolve_left ha1_ne
       exact ih (by omega) h0 h1
   have hno_gap2 : ∀ a : ℕ, a + 2 ≤ m →
-      (krawtchoukPoly 2 m e).eval (a : ℚ) = 0 →
-      (krawtchoukPoly 2 m e).eval ((a + 2 : ℕ) : ℚ) = 0 → False := by
+      (Polynomial.krawtchoukPoly ℚ 2 m e).eval (a : ℚ) = 0 →
+      (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 2 : ℕ) : ℚ) = 0 → False := by
     intro a ham h0 h2
     have hde := binary_krawtchouk_diff_eq (m := m) (y := a + 1) (e := e)
       (by omega) (by omega) (by omega)
@@ -6730,12 +5842,12 @@ private lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e 
     have hm2e : ((m : ℚ) - 2 * (e : ℚ)) ≠ 0 := by
       have : (2 * e : ℚ) < (m : ℚ) := by exact_mod_cast (show 2 * e < m by omega)
       linarith
-    have h1 : (krawtchoukPoly 2 m e).eval ((a + 1 : ℕ) : ℚ) = 0 :=
+    have h1 : (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 1 : ℕ) : ℚ) = 0 :=
       (mul_eq_zero.mp hde.symm).resolve_left hm2e
     exact hno_gap1 a (by omega) h0 h1
   have hgap3_quad : ∀ a : ℕ, a + 3 ≤ m →
-      (krawtchoukPoly 2 m e).eval (a : ℚ) = 0 →
-      (krawtchoukPoly 2 m e).eval ((a + 3 : ℕ) : ℚ) = 0 →
+      (Polynomial.krawtchoukPoly ℚ 2 m e).eval (a : ℚ) = 0 →
+      (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 3 : ℕ) : ℚ) = 0 →
       (m - (a + 1)) * (a + 2) = (m - 2 * e) ^ 2 := by
     intro a ham h0 h3
     have hd1 := binary_krawtchouk_diff_eq (m := m) (y := a + 1) (e := e)
@@ -6745,17 +5857,17 @@ private lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e 
     rw [show a + 1 - 1 = a by omega, show a + 1 + 1 = a + 2 by omega, h0, mul_zero, add_zero] at hd1
     rw [show a + 2 + 1 = a + 3 by omega, show a + 2 - 1 = a + 1 by omega, h3, mul_zero,
       zero_add] at hd2
-    have hne1 : (krawtchoukPoly 2 m e).eval ((a + 1 : ℕ) : ℚ) ≠ 0 :=
+    have hne1 : (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 1 : ℕ) : ℚ) ≠ 0 :=
       fun h => hno_gap1 a (by omega) h0 h
-    have hne2 : (krawtchoukPoly 2 m e).eval ((a + 2 : ℕ) : ℚ) ≠ 0 :=
+    have hne2 : (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 2 : ℕ) : ℚ) ≠ 0 :=
       fun h => hno_gap1 (a + 2) ham h h3
     have hprod_eq :
         (((m - (a + 1) : ℕ) : ℚ) * ((a + 2 : ℕ) : ℚ)) *
-          ((krawtchoukPoly 2 m e).eval ((a + 1 : ℕ) : ℚ) *
-            (krawtchoukPoly 2 m e).eval ((a + 2 : ℕ) : ℚ)) =
+          ((Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 1 : ℕ) : ℚ) *
+            (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 2 : ℕ) : ℚ)) =
         (((m : ℚ) - 2 * (e : ℚ)) ^ 2) *
-          ((krawtchoukPoly 2 m e).eval ((a + 1 : ℕ) : ℚ) *
-            (krawtchoukPoly 2 m e).eval ((a + 2 : ℕ) : ℚ)) := by
+          ((Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 1 : ℕ) : ℚ) *
+            (Polynomial.krawtchoukPoly ℚ 2 m e).eval ((a + 2 : ℕ) : ℚ)) := by
       have hm12 := congr_arg₂ (· * ·) hd1 hd2
       linarith [hm12]
     have hq_eq : ((m - (a + 1) : ℕ) : ℚ) * ((a + 2 : ℕ) : ℚ) = ((m : ℚ) - 2 * (e : ℚ)) ^ 2 :=

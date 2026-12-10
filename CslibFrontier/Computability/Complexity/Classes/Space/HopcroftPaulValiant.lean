@@ -46,8 +46,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -1270,9 +1270,8 @@ theorem hpvHorizon_add_one_sq_le_div_log2 (T : ℕ) :
       have : 1 ≤ 2 ^ m := Nat.one_le_two_pow
       omega
     have hpow : 2 ^ (2 * m) ≤ 4 * b := by
-      calc
-        2 ^ (2 * m) ≤ 2 ^ (2 * T.size / 3 + 2) := Nat.pow_le_pow_right (by decide) h2m
-        _ = 4 * b := by simp only [b, hpvBlockWidth_eq, pow_add]; ring
+      rw [show b = 2 ^ (2 * T.size / 3) from hpvBlockWidth_eq T]
+      nat_log
     calc
       (hpvHorizon T + 1) ^ 2 ≤ (2 * 2 ^ m) ^ 2 := Nat.pow_le_pow_left h1 2
       _ = 4 * 2 ^ (2 * m) := by ring
@@ -2195,11 +2194,8 @@ private theorem diffIndex_lt_of_ne {u v : List Bool} (huv : u ≠ v) (hlen : u.l
 private theorem pow_size_le_of_lt_pow {k q σ : ℕ} (hσ : σ < 3 ^ ((k + 1) * q)) :
     (encNat σ).length ≤ 2 * (k + 1) * q := by
   have hlt4 : 3 ^ ((k + 1) * q) ≤ 2 ^ (2 * (k + 1) * q) := by
-    calc
-      3 ^ ((k + 1) * q) ≤ 4 ^ ((k + 1) * q) := Nat.pow_le_pow_left (by decide) _
-      _ = (2 ^ 2) ^ ((k + 1) * q) := rfl
-      _ = 2 ^ (2 * ((k + 1) * q)) := by rw [← pow_mul]
-      _ = 2 ^ (2 * (k + 1) * q) := by ring_nf
+    have : 2 * ((k + 1) * q) = 2 * (k + 1) * q := by ring
+    nat_log
   have hlt2 : σ < 2 ^ (2 * (k + 1) * q) := lt_of_lt_of_le hσ hlt4
   rw [length_encNat_eq_size, Nat.size_le]
   exact hlt2

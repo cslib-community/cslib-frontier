@@ -106,15 +106,6 @@ theorem noisyHead_mem_BPP : {x : List Bool | x.headD false = true} ∈ BPP encBi
   ⟨Polynomial.C 2, noisyHeadVerifier, noisyHeadVerifier_polyTime,
     noisyHeadVerifier_decides⟩
 
-theorem noisyHead_mem_SigmaP_two : {x : List Bool | x.headD false = true} ∈ SigmaP 2 encBits :=
-  BPP_subset_SigmaP_two noisyHead_mem_BPP
-
-theorem noisyHead_mem_PiP_two : {x : List Bool | x.headD false = true} ∈ PiP 2 encBits :=
-  BPP_subset_PiP_two noisyHead_mem_BPP
-
-theorem noisyHead_mem_PH : {x : List Bool | x.headD false = true} ∈ PH encBits :=
-  BPP_subset_PH noisyHead_mem_BPP
-
 -- Direct `fun_prop` synthesis on the Sipser-Lautemann matrix verifier for `noisyHeadVerifier`.
 example : ComputableInPolyTime
     (verifier encBits (Polynomial.C 2) noisyHeadVerifier)

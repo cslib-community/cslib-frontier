@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
@@ -235,28 +235,26 @@ private abbrev DtInnerEnv := (DoubleTabEvalParams × ℕ) × (ℕ × ℕ)
 
 private abbrev DtOuterEnv := (DoubleTabEvalParams × ℕ) × ((ℕ × ℕ) × ℕ)
 
-private def dtInnerStepProg : DtInnerEnv × ((ℕ × ℕ) × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
-  | (((dp, j), (twoPowB, maskB)), ((i, curZ), accY)) => do
+private def dtInnerBodyProg : (DtInnerEnv × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+  | ((((dp, j), (twoPowB, maskB)), i), (curZ, accY)) => do
     let ch ← pure (curZ &&& maskB)
     let entryIdx ← pure ((j * dp.c + i) * twoPowB + ch)
     let bitPos ← pure (dp.seedBitOff + entryIdx * dp.b)
     let t1 ← readBitsAtGenProg ⟨dp.streamBase, bitPos, dp.b, dp.w⟩
-    pure ((i + 1, curZ >>> dp.b), accY ^^^ t1)
+    pure (curZ >>> dp.b, accY ^^^ t1)
 
-private def DtInnerPre (w : ℕ) : DtInnerEnv × ((ℕ × ℕ) × ℕ) → Memory.State → Prop
-  | (((dp, j), (twoPowB, maskB)), ((i, _curZ), accY)), s =>
+private def DtInnerPre (w : ℕ) : (DtInnerEnv × ℕ) × (ℕ × ℕ) → Memory.State → Prop
+  | ((((dp, j), (twoPowB, maskB)), i), (_curZ, accY)), s =>
     EvalDoubleTabPre w (dp, 0) s ∧
     0 < dp.outBits ∧ twoPowB = 2 ^ dp.b ∧ maskB = 2 ^ dp.b - 1 ∧
     j < dp.d ∧ i < dp.c ∧ accY < 2 ^ dp.b
 
-private theorem realizes_dtInnerStep :
-    Realizes .exact dtInnerStepProg
-      (WordEncoding.encode (α := DtInnerEnv × ((ℕ × ℕ) × ℕ)))
-      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
+private theorem realizes_dtInnerBody :
+    Realizes .exact dtInnerBodyProg WordEncoding.encode WordEncoding.encode
       DtInnerPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen]
   all_goals (
-    rcases d with ⟨⟨⟨dp, j⟩, ⟨twoPowB, maskB⟩⟩, ⟨⟨i, curZ⟩, accY⟩⟩
+    rcases d with ⟨⟨⟨⟨dp, j⟩, ⟨twoPowB, maskB⟩⟩, i⟩, ⟨curZ, accY⟩⟩
     obtain ⟨⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩,
       hM_pos, htp_eq, hmb_eq, hj, hi, hacc⟩ := h
     subst hw_eq htp_eq hmb_eq
@@ -275,41 +273,26 @@ private theorem realizes_dtInnerStep :
        exact (Nat.xor_lt_two_pow hacc (readBitsAt_lt _ _ _ _ _)).trans_le
          (Nat.pow_le_pow_right two_pos hb_lt.le))
 
-private def dtInnerLoopProg : (DtInnerEnv × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
-  | ((env, st₀), fuel) => iterate dtInnerStepProg env fuel st₀
-
-private theorem realizes_dtInnerLoop :
-    Realizes .exact dtInnerLoopProg
-      (WordEncoding.encode (α := (DtInnerEnv × ((ℕ × ℕ) × ℕ)) × ℕ))
-      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-      (fun w ((env, st₀), fuel) s =>
-        iterationSafe dtInnerStepProg DtInnerPre w env fuel st₀ s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := DtInnerEnv))
-    (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) realizes_dtInnerStep fun _ _ => by
-      prog_cost [dtInnerStepProg, memoryCost_readBitsAtGenProg]
-
 private theorem dtInnerLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams}
     {j : Fin dp.d} {z : Fin U} {s₀ : Memory.State}
-    {safe : ℕ → DtInnerEnv × ((ℕ × ℕ) × ℕ) → Memory.State → Prop}
+    {safe : ℕ → (DtInnerEnv × ℕ) × (ℕ × ℕ) → Memory.State → Prop}
     (hw_eq : dp.w = w) (hw : 0 < w) (hM_pos : 0 < dp.outBits)
     (hbd : dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b +
       dp.d * 2 ^ dp.b * dp.outBits ≤ totalBits)
     (hfr : dp.streamBase + packedWords totalBits 1 w ≤ s₀.frontier)
     (hsafe : ∀ i < dp.c, ∀ curZ accY, accY < 2 ^ dp.b →
-      safe w (((dp, j.val), (2 ^ dp.b, 2 ^ dp.b - 1)), ((i, curZ), accY)) s₀) :
+      safe w ((((dp, j.val), (2 ^ dp.b, 2 ^ dp.b - 1)), i), (curZ, accY)) s₀) :
     let T₁ := (extractDoubleTabSeed dp.streamBase dp.seedBitOff dp.c dp.d dp.b dp.outBits w
       s₀.mem).1
     let env := ((dp, j.val), (2 ^ dp.b, 2 ^ dp.b - 1))
-    iterationSafe dtInnerStepProg safe w env dp.c ((0, z.val), 0) s₀ ∧
-    Memory.FramedTriple w s₀ (dtInnerLoopProg ((env, ((0, z.val), 0)), dp.c)) (2 * dp.c) ∅
+    forRangeFoldSafe dtInnerBodyProg safe w env dp.c (z.val, 0) s₀ ∧
+    Memory.FramedTriple w s₀ (forRangeFoldProg dtInnerBodyProg env dp.c (z.val, 0)) (2 * dp.c) ∅
       fun r t => r.2 = (simpleTabTuple T₁ (charDigits dp.c dp.b z) j).val ∧ t = s₀ := by
   intro T₁ env
   let f : Fin dp.c → Fin (2 ^ dp.b) := fun i => T₁ i j (charDigits dp.c dp.b z i)
-  refine Memory.FramedTriple.iterate
+  refine forRangeFoldProg_framed (body := dtInnerBodyProg) (bodySafe := safe)
     (fun k st t =>
-      ∃ hk : k ≤ dp.c,
-        st = ((k, z.val >>> (k * dp.b)), (finXorPrefix f k hk).val) ∧ t = s₀)
+      ∃ hk : k ≤ dp.c, st = (z.val >>> (k * dp.b), (finXorPrefix f k hk).val) ∧ t = s₀)
     ⟨Nat.zero_le _, by simp [val_finXorPrefix_zero], rfl⟩
     (fun k hk st t ⟨_, hst, ht⟩ _ => by
       subst hst ht
@@ -321,11 +304,11 @@ private theorem dtInnerLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams
           (topEntry_lt hk j.isLt ch.isLt)).trans_le hbd
       have hR := readBitsAtGenProg_framedTriple (a := ⟨dp.streamBase, bp, dp.b, dp.w⟩)
         hw_eq hw hbp_lt hfr
-      unfold dtInnerStepProg
+      unfold dtInnerBodyProg
       simp only [pure_bind]
       refine (hR.call (c₂ := 0) subset_rfl fun r₁ t₁ hr₁ _ => ?_).mono (by omega) fun _ _ h => h
       rw [hr₁.1, hr₁.2]
-      refine Memory.FramedTriple.pure ⟨hk, Prod.ext (Prod.ext rfl ?_) ?_, rfl⟩
+      refine Memory.FramedTriple.pure ⟨hk, Prod.ext ?_ ?_, rfl⟩
       · rw [Nat.add_mul, Nat.one_mul, Nat.shiftRight_add]
       · rw [val_finXorPrefix_succ f hk]
         rfl)
@@ -333,29 +316,30 @@ private theorem dtInnerLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams
       rw [hr]
       rfl, ht⟩)
 
-private def dtOuterStepProg : DtOuterEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
-  | (((dp, zVal), ((twoPowB, maskB), botBitOff)), (j, accOut)) => do
-    let innerRes ← dtInnerLoopProg ((((dp, j), (twoPowB, maskB)), ((0, zVal), 0)), dp.c)
+private def dtOuterBodyProg : (DtOuterEnv × ℕ) × ℕ → Memory.Prog ℕ
+  | ((((dp, zVal), ((twoPowB, maskB), botBitOff)), j), accOut) => do
+    let innerRes ← forRangeFoldProg dtInnerBodyProg ((dp, j), (twoPowB, maskB)) dp.c (zVal, 0)
     let botIdx ← pure (j * twoPowB + innerRes.2)
     let botPos ← pure (botBitOff + botIdx * dp.outBits)
     let t2 ← readBitsAtGenProg ⟨dp.streamBase, botPos, dp.outBits, dp.w⟩
-    pure (j + 1, accOut ^^^ t2)
+    pure (accOut ^^^ t2)
 
-private def DtOuterPre (w : ℕ) : DtOuterEnv × (ℕ × ℕ) → Memory.State → Prop
-  | (((dp, _zVal), ((twoPowB, maskB), botBitOff)), (j, accOut)), s =>
+private def DtOuterPre (w : ℕ) : (DtOuterEnv × ℕ) × ℕ → Memory.State → Prop
+  | ((((dp, _zVal), ((twoPowB, maskB), botBitOff)), j), accOut), s =>
     EvalDoubleTabPre w (dp, 0) s ∧
     0 < dp.outBits ∧ twoPowB = 2 ^ dp.b ∧ maskB = 2 ^ dp.b - 1 ∧
     botBitOff = dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b ∧
     j < dp.d ∧ accOut < 2 ^ dp.outBits
 
-private theorem realizes_dtOuterStep :
-    Realizes .exact dtOuterStepProg
-      (WordEncoding.encode (α := DtOuterEnv × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ × ℕ))
+private theorem realizes_dtOuterBody :
+    Realizes .exact dtOuterBodyProg WordEncoding.encode WordEncoding.encode
       DtOuterPre (fun _ _ => 0) := by
-  realize [realizes_dtInnerLoop, realizes_readBitsAtGen]
+  have hInner := realizes_forRangeFoldProg realizes_dtInnerBody fun _ _ => by
+    prog_cost [dtInnerBodyProg, memoryCost_readBitsAtGenProg]
+  unfold dtOuterBodyProg
+  realize [hInner, realizes_readBitsAtGen]
   all_goals (
-    rcases d with ⟨⟨⟨dp, zVal⟩, ⟨⟨twoPowB, maskB⟩, botBitOff⟩⟩, ⟨j, accOut⟩⟩
+    rcases d with ⟨⟨⟨⟨dp, zVal⟩, ⟨⟨twoPowB, maskB⟩, botBitOff⟩⟩, j⟩, accOut⟩
     obtain ⟨hpre, hM_pos, htp_eq, hmb_eq, hbo_eq, hj, hacc⟩ := h
     have hpre' := hpre
     obtain ⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩ := hpre
@@ -368,7 +352,7 @@ private theorem realizes_dtOuterStep :
       (fun _ hi _ _ haccY => ⟨hpre', hM_pos, rfl, rfl, hj, hi, haccY⟩)
     obtain ⟨_, _, _, hr_in, hs_in⟩ := framedTriple_iff_realization.mp hft_in
     have hy_lt : ((Memory.spec 0).clientResult s
-        (dtInnerLoopProg ((((dp, j), (2 ^ dp.b, 2 ^ dp.b - 1)), ((0, zVal), 0)), dp.c))).2 <
+        (forRangeFoldProg dtInnerBodyProg ((dp, j), (2 ^ dp.b, 2 ^ dp.b - 1)) dp.c (zVal, 0))).2 <
         2 ^ dp.b := by
       rw [hr_in]
       exact (simpleTabTuple _ _ _).isLt
@@ -385,45 +369,31 @@ private theorem realizes_dtOuterStep :
        exact (Nat.xor_lt_two_pow hacc (readBitsAt_lt _ _ _ _ _)).trans_le
          (Nat.pow_le_pow_right two_pos hM_le))
 
-private def dtOuterLoopProg : (DtOuterEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((env, st₀), fuel) => iterate dtOuterStepProg env fuel st₀
-
-private theorem realizes_dtOuterLoop :
-    Realizes .exact dtOuterLoopProg
-      (WordEncoding.encode (α := (DtOuterEnv × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
-      (fun w ((env, st₀), fuel) s =>
-        iterationSafe dtOuterStepProg DtOuterPre w env fuel st₀ s)
-      (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := DtOuterEnv))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizes_dtOuterStep fun _ _ => by
-      prog_cost [dtOuterStepProg, memoryCost_readBitsAtGenProg]
-
 private theorem dtOuterLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams}
     {z : Fin U} {s₀ : Memory.State}
-    {safe : ℕ → DtOuterEnv × (ℕ × ℕ) → Memory.State → Prop}
+    {safe : ℕ → (DtOuterEnv × ℕ) × ℕ → Memory.State → Prop}
     (hw_eq : dp.w = w) (hw : 0 < w) (hM_pos : 0 < dp.outBits)
     (hbd : dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b +
       dp.d * 2 ^ dp.b * dp.outBits ≤ totalBits)
     (hfr : dp.streamBase + packedWords totalBits 1 w ≤ s₀.frontier)
     (hsafe : ∀ j < dp.d, ∀ accOut, accOut < 2 ^ dp.outBits →
-      safe w (((dp, z.val), ((2 ^ dp.b, 2 ^ dp.b - 1),
-        dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b)), (j, accOut)) s₀) :
+      safe w ((((dp, z.val), ((2 ^ dp.b, 2 ^ dp.b - 1),
+        dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b)), j), accOut) s₀) :
     let θ := extractDoubleTabSeed dp.streamBase dp.seedBitOff dp.c dp.d dp.b dp.outBits w s₀.mem
     let env := ((dp, z.val), ((2 ^ dp.b, 2 ^ dp.b - 1),
       dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b))
-    iterationSafe dtOuterStepProg safe w env dp.d (0, 0) s₀ ∧
-    Memory.FramedTriple w s₀ (dtOuterLoopProg ((env, (0, 0)), dp.d)) ((2 * dp.c + 2) * dp.d) ∅
-      fun r t => r.2 = (doubleTabHash dp.c dp.d dp.b U dp.outBits θ.1 θ.2 z).val ∧ t = s₀ := by
+    forRangeFoldSafe dtOuterBodyProg safe w env dp.d 0 s₀ ∧
+    Memory.FramedTriple w s₀ (forRangeFoldProg dtOuterBodyProg env dp.d 0) ((2 * dp.c + 2) * dp.d) ∅
+      fun r t => r = (doubleTabHash dp.c dp.d dp.b U dp.outBits θ.1 θ.2 z).val ∧ t = s₀ := by
   intro θ env
   let g : Fin dp.d → Fin (2 ^ dp.outBits) :=
     fun j => θ.2 j (simpleTabTuple θ.1 (charDigits dp.c dp.b z) j)
-  refine Memory.FramedTriple.iterate
-    (fun k st t =>
-      ∃ hk : k ≤ dp.d, st = (k, (finXorPrefix g k hk).val) ∧ t = s₀)
+  refine forRangeFoldProg_framed (body := dtOuterBodyProg) (bodySafe := safe)
+    (fun k acc t =>
+      ∃ hk : k ≤ dp.d, acc = (finXorPrefix g k hk).val ∧ t = s₀)
     ⟨Nat.zero_le _, by simp [val_finXorPrefix_zero], rfl⟩
-    (fun j hj st t ⟨_, hst, ht⟩ _ => by
-      subst hst ht
+    (fun j hj acc t ⟨_, hacc, ht⟩ _ => by
+      subst hacc ht
       refine ⟨hsafe j hj _ (finXorPrefix g j hj.le).isLt, ?_⟩
       have hIn := (dtInnerLoop_core (z := z) (j := ⟨j, hj⟩) (safe := fun _ _ _ => True)
         hw_eq hw hM_pos hbd hfr (fun _ _ _ _ _ => trivial)).2
@@ -434,13 +404,13 @@ private theorem dtOuterLoop_core {w totalBits U : ℕ} {dp : DoubleTabEvalParams
         (botBitPos_lt hM_pos (botEntry_lt hj (simpleTabTuple _ _ _).isLt)).trans_le hbd
       have hR := readBitsAtGenProg_framedTriple (a := ⟨dp.streamBase, botPos, dp.outBits, dp.w⟩)
         hw_eq hw hbot_lt hfr
-      unfold dtOuterStepProg
+      unfold dtOuterBodyProg
       simp only [pure_bind]
       refine (hIn.call (c₂ := 2) subset_rfl fun r₁ t₁ hr₁ _ => ?_).mono (by omega) fun _ _ h => h
       rw [hr₁.1, hr₁.2]
       refine (hR.call (c₂ := 0) subset_rfl fun r₂ t₂ hr₂ _ => ?_).mono (by omega) fun _ _ h => h
       rw [hr₂.1, hr₂.2]
-      refine Memory.FramedTriple.pure ⟨hj, Prod.ext rfl ?_, rfl⟩
+      refine Memory.FramedTriple.pure ⟨hj, ?_, rfl⟩
       rw [val_finXorPrefix_succ g hj]
       rfl)
     (fun r t ⟨_, hr, ht⟩ _ => ⟨by
@@ -456,8 +426,7 @@ def evalDoubleTabGenProg : DoubleTabEvalParams × ℕ → Memory.Prog ℕ
       let maskB ← pure (twoPowB - 1)
       let topEntries ← pure (dp.c * dp.d * twoPowB)
       let botBitOff ← pure (dp.seedBitOff + topEntries * dp.b)
-      let out ← dtOuterLoopProg ((((dp, zVal), ((twoPowB, maskB), botBitOff)), (0, 0)), dp.d)
-      pure out.2
+      forRangeFoldProg dtOuterBodyProg ((dp, zVal), ((twoPowB, maskB), botBitOff)) dp.d 0
     else
       pure 0
 
@@ -480,10 +449,8 @@ theorem evalDoubleTabGenProg_framedTriple {w totalBits U : ℕ} {dp : DoubleTabE
   split_ifs with hM_pos
   · have hsh : 1 <<< dp.b = 2 ^ dp.b := by rw [Nat.shiftLeft_eq, one_mul]
     simp only [pure_bind, hsh]
-    have hOut := (dtOuterLoop_core (z := z) (safe := fun _ _ _ => True)
+    exact (dtOuterLoop_core (z := z) (safe := fun _ _ _ => True)
       hw_eq hw hM_pos hbd hfr (fun _ _ _ _ => trivial)).2
-    refine (hOut.call (c₂ := 0) subset_rfl fun r t hr _ => ?_).mono (by omega) fun _ _ h => h
-    exact Memory.FramedTriple.pure hr
   · have hM0 : dp.outBits = 0 := by omega
     refine (Memory.FramedTriple.pure (w := w) (s := s₀) (S := ∅) ⟨?_, rfl⟩).mono (Nat.zero_le _)
       fun _ _ h => h
@@ -498,7 +465,10 @@ theorem realizes_evalDoubleTabGen :
       (WordEncoding.encode (α := DoubleTabEvalParams × ℕ))
       (WordEncoding.encode (α := ℕ))
       EvalDoubleTabPre (fun _ _ => 0) := by
-  realize [realizes_dtOuterLoop]
+  have hOuter := realizes_forRangeFoldProg realizes_dtOuterBody fun _ _ => by
+    prog_cost [dtOuterBodyProg, memoryCost_readBitsAtGenProg]
+  unfold evalDoubleTabGenProg
+  realize [hOuter]
   all_goals (
     rcases d with ⟨dp, zVal⟩
     dsimp only

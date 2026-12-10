@@ -16,13 +16,10 @@ import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Bennett and Bernstein one-step moment-generating function bounds
@@ -235,11 +232,7 @@ rational tail `exp (-ε² / (2 (v + b ε / 3)))` (`b > 0, v > 0, ε ≥ 0`). -/
 theorem exp_neg_klFun_le_exp_bernstein {b v ε : ℝ} (hb : 0 < b) (hv : 0 < v) (hε : 0 ≤ ε) :
     Real.exp (-(v / b ^ 2) * klFun (1 + b * ε / v)) ≤
       Real.exp (-ε ^ 2 / (2 * (v + b * ε / 3))) := by
-  have hEq : (v / b ^ 2) * ((b * ε / v) ^ 2 / (2 * (1 + (b * ε / v) / 3))) =
-      ε ^ 2 / (2 * (v + b * ε / 3)) := by field_simp
-  rw [Real.exp_le_exp, neg_div, neg_mul, ← hEq]
-  exact neg_le_neg (mul_le_mul_of_nonneg_left
-    (sq_div_two_mul_le_klFun_one_add (by positivity)) (by positivity))
+  real_log [sq_div_two_mul_le_klFun_one_add (by positivity : 0 ≤ b * ε / v)]
 
 /-- Quadratic Bernstein tail inversion: for `v, b ≥ 0`, `δ ∈ (0, 1)`, and `0 < v ∨ 0 < b`, setting
 `ε = √(2 v log (1 / δ)) + 2 b log (1 / δ) / 3` gives `exp (-ε² / (2 (v + b ε / 3))) ≤ δ`. -/
@@ -258,9 +251,7 @@ theorem exp_bernstein_le_of_sqrt_add {v b δ : ℝ} (hv : 0 ≤ v) (hb : 0 ≤ b
     dsimp only [ε]
     nlinarith [Real.sq_sqrt (show 0 ≤ 2 * v * L by positivity),
       show 0 ≤ b * L * Real.sqrt (2 * v * L) by positivity])
-  refine ⟨hε_pos, (Real.exp_le_exp.mpr hdiv).trans_eq ?_⟩
-  dsimp only [L]
-  rw [one_div, Real.log_inv, neg_neg, Real.exp_log hδ]
+  refine ⟨hε_pos, by real_log [L, hdiv]⟩
 
 end Cslib.Probability
 
@@ -324,8 +315,7 @@ theorem measure_ge_le_bennett_of_mgf_le {Ω : Type*} {mΩ : MeasurableSpace Ω} 
         measure_ge_le_exp_mul_mgf ε hs (integrable_exp_mul_of_le s B hs hX hB)
     _ ≤ Real.exp (-s * ε) * Real.exp ((v / b ^ 2) * (Real.exp (s * b) - 1 - s * b)) :=
         mul_le_mul_of_nonneg_left (hmgf s hs) (Real.exp_pos _).le
-    _ = Real.exp ((v / b ^ 2) * (Real.exp (s * b) - 1 - s * b) - s * ε) := by
-        rw [← Real.exp_add]; congr 1; ring
+    _ = Real.exp ((v / b ^ 2) * (Real.exp (s * b) - 1 - s * b) - s * ε) := by real_log
     _ = Real.exp (-(v / b ^ 2) * klFun (1 + b * ε / v)) := congrArg Real.exp hexp
 
 end ProbabilityTheory

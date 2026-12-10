@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Foundations.Combinatorics.FiniteCover
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Probability.BitString.LinearHash.Collisions
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Cslib.Computability.Circuit.Boolean.Synthesis
@@ -208,9 +209,7 @@ private theorem synthesis_table {B : Type*} [Fintype B] (pattern : B → Finset 
   refine (hall.trans (hrows.mono Set.subset_union_right
     (Set.singleton_subset_singleton.mpr (funext fun x => by simp [rowValue, test, bank, table]))
     le_rfl)).mono Set.Subset.rfl Set.Subset.rfl (le_of_eq ?_)
-  simp only [sum_add_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin, smul_eq_mul]
-  ring
+  sum_ring [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
 
 end Table
 

@@ -24,17 +24,7 @@ ROLLING_PREFIXES = ("docgen-db-v1-", "codebase-viz-v1-", "lean-stats-v1-")
 
 
 def _rolling_sort_key(entry: dict):
-    created_at = entry["created_at"]
-    if not isinstance(created_at, str):
-        raise TypeError(f"created_at must be a string, got {type(created_at).__name__}")
-    return timestamp(created_at), int(entry["id"])
-
-
-def _size_bytes(entry: dict) -> float:
-    size = entry.get("size_in_bytes")
-    if isinstance(size, (int, float)) and not isinstance(size, bool):
-        return size
-    return 0
+    return timestamp(entry["created_at"]), int(entry["id"])
 
 
 def select_superseded_rolling(entries: list[dict]) -> tuple[list[dict], list[str]]:
@@ -42,12 +32,8 @@ def select_superseded_rolling(entries: list[dict]) -> tuple[list[dict], list[str
     stale: list[dict] = []
     warnings: list[str] = []
     for prefix in ROLLING_PREFIXES:
-        matches = [
-            entry for entry in entries
-            if entry.get("ref") == REF
-            and isinstance(entry.get("key"), str)
-            and entry["key"].startswith(prefix)
-        ]
+        matches = [entry for entry in entries
+                   if entry.get("ref") == REF and entry.get("key", "").startswith(prefix)]
         if len(matches) <= 1:
             continue
         try:
@@ -70,21 +56,14 @@ def main() -> int:
     caches = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/caches"
     # List `main`'s cache entries once, deduplicating by id across pages; filter by ref again.
     seen: dict[int, dict] = {}
-    try:
-        for entry in gh(f"{caches}?ref={REF}&per_page=100", items=".actions_caches[]"):
-            if isinstance(entry, dict) and entry.get("ref") == REF:
-                seen[entry["id"]] = entry
-    except Error as error:
-        print(f"::warning::could not list Actions caches: {reason(error)}")
-        return 1
+    for entry in gh(f"{caches}?ref={REF}&per_page=100", items=".actions_caches[]"):
+        if entry.get("ref") == REF:
+            seen[entry["id"]] = entry
     entries = list(seen.values())
 
     status = 0
     to_delete: list[dict] = []
-    lake_entries = [
-        entry for entry in entries
-        if isinstance(entry.get("key"), str) and entry["key"].startswith(PREFIX)
-    ]
+    lake_entries = [entry for entry in entries if entry["key"].startswith(PREFIX)]
     required = snapshot or packages
     if all(entry["key"] != required for entry in lake_entries):
         print(f"::warning::{required} is not in the Actions cache; no {PREFIX} entries deleted")
@@ -102,11 +81,10 @@ def main() -> int:
         key = entry["key"]
         try:
             gh(f"{caches}/{entry['id']}", method="DELETE")
+            print(f"Deleted {key} ({entry.get('size_in_bytes', 0) / 2 ** 20:.0f} MiB)")
         except Error as error:
             status = 1
             print(f"::warning::could not delete {key}: {reason(error)}")
-        else:
-            print(f"Deleted {key} ({_size_bytes(entry) / 2 ** 20:.0f} MiB)")
     return status
 
 

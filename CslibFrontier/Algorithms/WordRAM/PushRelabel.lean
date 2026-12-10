@@ -844,14 +844,14 @@ private theorem CAMem.update_cur {inst : Instance} {s : CAState inst.toNetwork} 
     (h : CAMem inst s m) (u : Fin inst.n) {k : ℕ} (hk : k ≤ inst.n) :
     CAMem inst ⟨s.pr, Function.update s.cur u ((List.finRange inst.n).drop k)⟩
       (Function.update m (cBase inst.n + u.val) k) :=
-  { hflow := fun a b => by update_simp; exact h.hflow a b
-    hexcess := fun v hv => by update_simp; exact h.hexcess v hv
-    hheight := fun v => by update_simp; exact h.hheight v
+  { hflow := fun a b => by update_simp using h.hflow a b
+    hexcess := fun v hv => by update_simp using h.hexcess v hv
+    hheight := fun v => by update_simp using h.hheight v
     hcur := fun v => by
       by_cases hvu : v = u
       · subst hvu; exact ⟨k, hk, by update_simp, by update_simp⟩
       · obtain ⟨j, hj, hjm, hdrop⟩ := h.hcur v
-        exact ⟨j, hj, by update_simp; exact hjm, by update_simp; exact hdrop⟩ }
+        exact ⟨j, hj, by update_simp using hjm, by update_simp using hdrop⟩ }
 
 private theorem caMem_unique {inst : Instance} {s₁ s₂ : CAState inst.toNetwork} {m : ℕ → ℕ}
     (h₁ : CAMem inst s₁ m) (h₂ : CAMem inst s₂ m) : s₁ = s₂ := by
@@ -922,7 +922,6 @@ private theorem setupCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wor
   have hm1 := inst.init_mem_n (r := 32)
   have hm2 := inst.init_mem_s (r := 32)
   have hm3 := inst.init_mem_t (r := 32)
-  refine WP.exists_execWithin ?_
   wram_exec * [setupCode, Data.init_regs, hm1, hm2, hm3]
   · have hst : inst.s = inst.t := Fin.ext hc
     constructor <;> first | (intro _ _; rfl) | (wram_simp [hst]; wram_omega) | wram_simp [hst]
@@ -943,10 +942,7 @@ private theorem zeroOutCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
       Network.Flow.zero]
   set m₁ := Function.update (Function.update x.mem (outAddr inst.n)
       (inst.n + inst.n * inst.n + 1)) (outAddr inst.n + 1) 0
-  refine WP.exists_execWithin ?_
-  unfold zeroOutCode
-  refine WP.seq (WP.seq ?_)
-  wram_exec * [zeroOutPfx]
+  wram_exec * [zeroOutCode, zeroOutPfx]
   refine WP.of_fillConst (m := m₁) (b := outAddr inst.n + 2)
     (k := inst.n + inst.n * inst.n) (val := 0)
     rfl (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp *)
@@ -962,7 +958,7 @@ private theorem zeroOutCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
   wram_simp *
   refine outputList_eq_answerWords inst _
     (by rw [hno (by omega)]; update_simp; omega)
-    (by rw [hno (by omega)]; update_simp; exact hval0.symm)
+    (by rw [hno (by omega)]; update_simp using hval0.symm)
     (fun v => (hyes (lt_add_of_lt_of_nonneg v.isLt (Nat.zero_le _))).trans (by simp [hout_def]))
     fun u v => ?_
   rw [Nat.add_assoc (outAddr inst.n + 2),
@@ -976,10 +972,7 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
   have hfa := fits_addrBound hw
   have h2mc := fits_two_maxCap hw
   have hsn_le : inst.s.val * inst.n ≤ inst.n * inst.n := Nat.mul_le_mul_right _ inst.s.isLt.le
-  refine WP.exists_execWithin ?_
-  unfold initNonTermCode
-  refine WP.seq (WP.seq ?_)
-  wram_exec * [initPrefix1]
+  wram_exec * [initNonTermCode, initPrefix1]
   refine WP.of_fillConst (m := x.mem) (b := fBase inst.n)
     (k := inst.n * inst.n + 3 * inst.n) (val := 0)
     rfl (by wram_simp *) (by wram_simp *; omega) (by wram_simp *) (by wram_simp *)
@@ -988,12 +981,10 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
   set m₀ := Function.update
     (fill x.mem (fBase inst.n) (inst.n * inst.n + 3 * inst.n) 0) (hBase inst.n + inst.s.val) inst.n
   have hm₀_low : ∀ a < fBase inst.n, m₀ a = x.mem a := fun a ha => by
-    update_simp
-    exact fill_of_not_owns fun h => absurd h.1 (not_le.mpr ha)
+    update_simp using fill_of_not_owns fun h => absurd h.1 (not_le.mpr ha)
   have hm₀_zero : ∀ a, fBase inst.n ≤ a → a < oBase inst.n → a ≠ hBase inst.n + inst.s.val →
       m₀ a = 0 := fun a h1 h2 hne => by
-    update_simp
-    exact fill_of_owns (by simp only [Block.Owns]; wram_omega)
+    update_simp using fill_of_owns (by simp only [Block.Owns]; wram_omega)
   let P1 (k : ℕ) (z : Data 32) : Prop :=
     (∀ a, a < fBase inst.n ∨ hBase inst.n ≤ a → z.mem a = m₀ a) ∧
     (∀ u v : Fin inst.n, z.mem (fBase inst.n + (u.val * inst.n + v.val)) =
@@ -1032,14 +1023,14 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
         · simp [hu]
     wram_exec * [saturateBody, hidx, hcap_mem]
     · wram_simp [P1, Data.set_mem, Data.write_mem]
-      refine ⟨fun a ha => by update_simp; exact hframe a ha,
+      refine ⟨fun a ha => by update_simp using hframe a ha,
         hflow_step, fun v hvs => by
           update_simp
           simpa [le_iff_lt_or_eq, show v.val ≠ k from fun h => hvs (Fin.ext (h.trans hc))] using
             hex v hvs⟩
     · wram_simp [P1, Data.set_mem, Data.write_mem]
-      refine ⟨fun a ha => by update_simp; exact hframe a ha,
-        fun u v => by update_simp; exact hflow_step u v,
+      refine ⟨fun a ha => by update_simp using hframe a ha,
+        fun u v => by update_simp using hflow_step u v,
         fun v hvs => by
           by_cases hvk : v.val = k
           · simp [show v = vk from Fin.ext hvk, vk]
@@ -1136,7 +1127,6 @@ private theorem relabelCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
     (∀ v : Fin inst.n, v.val < k → 0 < s.pr.flow.resCap u v → z.regs rMinH ≤ h v) ∧
     (z.regs rMinH = 2 * inst.n ∨
       ∃ v : Fin inst.n, v.val < k ∧ 0 < s.pr.flow.resCap u v ∧ z.regs rMinH = h v)
-  refine WP.exists_execWithin ?_
   wram_exec * [relabelCode]
   wram_loop_count P limit inst.n cost 19
   · intro k hk v₁ m₁ hidx ⟨hmem, hle, hwit⟩
@@ -1187,8 +1177,8 @@ private theorem relabelCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
     wram_simp [Data.set_mem, Data.write_mem, ← hnew_ht]
     have hca_h : CAMem inst ⟨s.pr.apply (.relabel u), s.cur⟩
         (Function.update x.mem (hBase inst.n + u.val) ((s.pr.apply (.relabel u)).height u)) :=
-      { hflow := fun a b => by update_simp; exact hxca.hflow a b
-        hexcess := fun v hv => by update_simp; exact hxca.hexcess v hv
+      { hflow := fun a b => by update_simp using hxca.hflow a b
+        hexcess := fun v hv => by update_simp using hxca.hexcess v hv
         hheight := fun v => by
           by_cases hvu : v = u
           · subst hvu; update_simp
@@ -1197,7 +1187,7 @@ private theorem relabelCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
             exact (Preflow.relabel_of_ne _ _ hvu).symm
         hcur := fun v => by
           obtain ⟨j, hj, hjm, hdrop⟩ := hxca.hcur v
-          exact ⟨j, hj, by update_simp; exact hjm, hdrop⟩ }
+          exact ⟨j, hj, by update_simp using hjm, hdrop⟩ }
     exact ⟨hca_h.update_cur u (Nat.zero_le _), fun a ha1 ha2 => by update_simp⟩
 
 private theorem admissibleCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBound)
@@ -1215,7 +1205,6 @@ private theorem admissibleCode_spec (inst : Instance) {w : ℕ} (hw : Fits w ins
   have hv_le : s.pr.height v ≤ 2 * inst.n - 1 := (hs.prInv.height_le v).trans (by simp)
   obtain ⟨hf_rem, hf_rc⟩ := fits_resCap hw s.pr.flow u v
   have hrc_eq : inst.cap u v - s.pr.flow u v + s.pr.flow v u = s.pr.flow.resCap u v := rfl
-  refine WP.exists_execWithin ?_
   wram_exec * [admissibleCode, resCapCode, admissibleTail, hx.cap_eq u v,
     hxca.hflow u v, hxca.hflow v u, hxca.hheight v, s.pr.flow.le_cap u v, hrc_eq]
   · rename_i hrc; exact ⟨rfl, by wram_simp, by simp [hrc, hc]⟩
@@ -1259,8 +1248,7 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
       Function.update x.mem (fBase inst.n + (v.val * inst.n + u.val))
         ((s.pr.flow.push u v).toFun v u) (fBase inst.n + (u.val * inst.n + v.val)) =
         s.pr.flow u v := by
-    update_simp
-    exact hxca.hflow u v
+    update_simp using hxca.hflow u v
   set m₁ := Function.update (Function.update (Function.update x.mem
       (fBase inst.n + (v.val * inst.n + u.val)) (s.pr.flow.push u v v u))
       (fBase inst.n + (u.val * inst.n + v.val)) (s.pr.flow.push u v u v))
@@ -1336,7 +1324,6 @@ private theorem advanceCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.w
     ∃ y, ExecWithin w advanceCode x y 3 ∧ CAMem inst s' y.mem ∧ y.regs rCur = k + 1 ∧
       (∀ a, a ≠ cBase inst.n + u.val → y.mem a = x.mem a) := by
   have hfa := fits_addrBound hw
-  refine WP.exists_execWithin ?_
   wram_exec * [advanceCode]
   exact ⟨hxca.update_cur u hk, by wram_simp, fun a ha => Data.write_mem_of_ne ha _⟩
 
@@ -1388,7 +1375,6 @@ private theorem dischargeCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst
       y.regs rRel = (if bRel then 1 else 0) ∧
       (discharge (defaultAdj inst.n) id u s).ca = d₀.ca ∧
       (bRel || (discharge (defaultAdj inst.n) id u s).relabeled) = d₀.relabeled
-  refine WP.exists_execWithin ?_
   wram_exec * [dischargeCode, dischargeInit, hxca.hexcess u hus, hxca.hheight u, hkm₀]
   wram_loop_potential I' potential (dischargePot inst u) [hx.hzero]
   · exact ⟨s₀, k₀, false, hs₀, hxca, rfl, rfl, hk₀, rfl, hdrop₀, rfl, rfl, by simp [d₀]⟩
@@ -1512,7 +1498,6 @@ private theorem shiftOrderCode_spec (inst : Instance) {w : ℕ} (hw : Fits w ins
       y.mem (oBase inst.n + j) = (ord[j]'hj).val) ∧
     (∀ (j : ℕ) (hj : j < ord'.length), y.regs rIdx < j →
       y.mem (oBase inst.n + j) = (ord'[j]'hj).val)
-  refine WP.exists_execWithin ?_
   wram_exec * [shiftOrderCode, hxord.hrPos]
   wram_loop_invariant P measure (fun y => y.regs rIdx) cost 6 [hx.hzero]
   · exact ⟨le_rfl, fun j hj _ => hxord.hmem j hj,
@@ -1723,7 +1708,6 @@ private theorem cutAndOutputCode_spec (inst : Instance) {w : ℕ} (hw : Fits w i
     y.mem = x.mem ∧ y.regs rCur < inst.n ∧ y.regs rCur < y.regs rMinH ∧ y.regs rMinH ≤ inst.n ∧
     (y.regs rMinH < inst.n → EmptyLevel (y.regs rMinH)) ∧
     (∀ j, y.regs rCur < j → j < y.regs rMinH → ¬ EmptyLevel j)
-  refine WP.exists_execWithin ?_
   wram_exec * [cutAndOutputCode, cutPfx, hxca.hexcess inst.t hst.symm, ← hflow_val]
   wram_loop_invariant GInv measure (fun y => y.regs rCur) cost (8 * inst.n + 8) [hx.hzero]
   · exact ⟨by omega, by omega, le_rfl, fun _ _ _ => by omega⟩
@@ -1837,7 +1821,6 @@ private theorem solver_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wordBo
   have hsub : 720 * inst.n ^ 3 + 40 - 1 = 720 * inst.n ^ 3 + 39 := by omega
   refine WP.exists_execWithin ?_
   unfold solver
-  refine WP.seq ?_
   wram_call (setupCode_spec inst hw) with y₁ hy₁_ctx
   wram_exec *
   · have hst : inst.s = inst.t := Fin.ext hc

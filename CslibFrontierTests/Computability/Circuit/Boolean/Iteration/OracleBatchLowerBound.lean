@@ -67,12 +67,27 @@ theorem finite_lower_bound_witness :
       (by omega) (by omega) (by omega) (by omega)
       (fun _ => Fin.elim0) (fun _ B => invPerm2Tree B) invPerm2Tree_correct
 
-/-- Finite single-batch compression bound instantiated on `invPerm2Tree`. -/
-theorem finite_single_batch_witness :
-    Real.logb 2 ((1 : ℕ).factorial : ℝ) - (1 : ℝ) * (1 + (Nat.clog 2 1 : ℝ)) ≤ (0 : ℝ) + 1 := by
-  simpa only [Nat.cast_zero, Nat.cast_one] using
-    oracle_batch_inversion_finite_lower_bound_single_batch (N := 2) (k := 1) (S := 0) (Q := 1)
-      (by omega) (fun _ => Fin.elim0) (fun _ B => invPerm2Tree B) invPerm2Tree_correct
+/-- Non-vacuity witness for `oracle_batch_inversion_finite_lower_bound` with strictly positive
+left-hand side: at `N = 11, k = 1, r = 10, Q = 0`, `log₂(10!) - 10 > 11`, forcing `11 ≤ S`. -/
+theorem finite_lower_bound_nontrivial_advice {S : ℕ}
+    (advice : Equiv.Perm (Fin 11) → BitString S)
+    (alg : BitString S → (Fin 1 ↪ Fin 11) → QueryTree 11 (Fin 1 → Fin 11) 0)
+    (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j)) :
+    11 ≤ S := by
+  have h := oracle_batch_inversion_finite_lower_bound (N := 11) (k := 1) (r := 10) (S := S) (Q := 0)
+    (by omega) (by omega) (by omega) (by omega) advice alg halg
+  have hfac : ((2 : ℝ) ^ (21 : ℕ)) < ((10 : ℕ).factorial : ℝ) := by
+    have : (2 : ℕ) ^ 21 < Nat.factorial 10 := by decide
+    exact_mod_cast this
+  have hlog : (21 : ℝ) < Real.logb 2 ((10 : ℕ).factorial : ℝ) := by
+    have hlt := Real.logb_lt_logb (by norm_num : (1 : ℝ) < 2) (by norm_num) hfac
+    rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one] at hlt
+    exact hlt
+  have hclog : Nat.clog 2 1 = 0 := by decide
+  simp only [Nat.cast_zero, zero_div, zero_mul, sub_zero, hclog,
+    add_zero, mul_one, Nat.cast_ofNat] at h
+  have hS : (10 : ℝ) < (S : ℝ) := by linarith
+  exact_mod_cast hS
 
 /-- Factorial-minus-one iteration recovers the inverse on `Fin 3` and `BitString 2`. -/
 theorem iterate_factorial_sub_one_witness :

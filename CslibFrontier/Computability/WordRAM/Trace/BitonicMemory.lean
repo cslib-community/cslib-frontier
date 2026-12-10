@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Flat
 public import CslibFrontier.Computability.WordRAM.Trace.SortedMemory
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -158,13 +159,9 @@ def paddedRows (ts : List Probe) (m : ℕ → ℕ) :
 one row for an empty trace. -/
 theorem padded_row_bound (ts : List Probe) :
     2 ^ Nat.clog 2 ts.length ≤ 2 * max 1 ts.length := by
-  cases h : Nat.clog 2 ts.length with
-  | zero => simp; omega
-  | succ t =>
-    have ht : t < Nat.clog 2 ts.length := by omega
-    have hp := (Nat.lt_clog_iff_pow_lt (b := 2) (by decide)).mp ht
-    rw [pow_succ, Nat.mul_comm]
-    exact Nat.mul_le_mul_left _ (hp.le.trans (le_max_right _ _))
+  by_cases h : ts.length = 0
+  · simp [h]
+  · nat_log
 
 /-- Enumerating the input rows introduces exactly the fixed padding. -/
 theorem ofFn_paddedRows (ts : List Probe) (m : ℕ → ℕ) :

@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -188,14 +189,7 @@ private theorem exists_span_mod_sup_mul {F R : Type*} [CommRing F] [CommRing R] 
       algebraMap F R (Fin.append c₁ c₂ k) * Fin.append f (fun k => v * e k) k =
       (∑ k : Fin q, algebraMap F R (c₁ k) * f k) +
         v * ∑ k : Fin p, algebraMap F R (c₂ k) * e k := by
-    rw [Fin.sum_univ_add]
-    congr 1
-    · refine sum_congr rfl fun k _ => ?_
-      simp [Fin.append_left]
-    · rw [Finset.mul_sum]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [Fin.append_right]
-      ring
+    sum_ring [Fin.sum_univ_add, Fin.append_left, Fin.append_right]
   have hsub : r - ∑ k : Fin (q + p),
       algebraMap F R (Fin.append c₁ c₂ k) * Fin.append f (fun k => v * e k) k =
       (j₁ + v * j₂) + (u * v) * w := by

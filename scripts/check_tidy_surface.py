@@ -56,8 +56,6 @@ def load_allowlist(path: Path) -> set[str]:
 
 
 def _module_path(module: str) -> str:
-    if module == "CslibFrontier":
-        return "CslibFrontier.lean"
     return "CslibFrontier/" + module.removeprefix("CslibFrontier.").replace(".", "/") + ".lean"
 
 
@@ -86,7 +84,7 @@ def tidy_statements(lib: lo.Library, allowlist: set[str]) -> dict[str, list[Stat
             continue
         const = lib.constants[name]
         mentions = sorted(set(const["tidy"]) | set(const.get("tb", ())))
-        path = _module_path(decl["module"])
+        path = "CslibFrontier/" + decl["path"]
         if mentions and path not in allowlist:
             found[path].append((name, decl["range"][0] if decl["range"] else 0, mentions))
             counted_owners.add(name)
@@ -108,7 +106,7 @@ def tidy_statements(lib: lo.Library, allowlist: set[str]) -> dict[str, list[Stat
             continue
         const = lib.constants[name]
         mentions = sorted(set(const["tidy"]) | set(const.get("tb", ())))
-        path = _module_path(decl["module"])
+        path = "CslibFrontier/" + decl["path"]
         if mentions and path not in allowlist:
             found[path].append((name, decl["range"][0] if decl["range"] else 0, mentions))
 

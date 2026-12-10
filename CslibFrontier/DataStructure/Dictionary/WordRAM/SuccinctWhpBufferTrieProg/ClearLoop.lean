@@ -332,10 +332,8 @@ private theorem bufClearOneRt_pop {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (Nat.sub_le_of_le_add (hna.trans (Nat.le_succ _)))
     (Nat.zero_le _) (fun _ _ _ _ => rfl) (fun v hv1 hv' => ?_)
     (fun v hv' => ?_) (fun j hj => absurd hj (Nat.not_lt_zero _))
-  · update_simp
-    exact hpar v hv1 (Nat.lt_of_lt_of_le hv' (Nat.sub_le _ _))
-  · update_simp
-    exact hlf v (Nat.lt_of_lt_of_le hv' (Nat.sub_le _ _))
+  · update_simp using hpar v hv1 (Nat.lt_of_lt_of_le hv' (Nat.sub_le _ _))
+  · update_simp using hlf v (Nat.lt_of_lt_of_le hv' (Nat.sub_le _ _))
 
 private theorem bufClearOneRt_root {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (hv : rt.Valid rt.w) (hrep : rt.MemRep tr s.mem) (hgt : ¬ 1 < tr.nodeAlloc) :
@@ -370,8 +368,7 @@ private theorem bufClearOneRt_root {rt : BufRt} {tr : BufTrie} {s : Memory.State
     (fun j hj => absurd hj (Nat.not_lt_zero _))
   obtain rfl : v = 0 := Nat.lt_one_iff.mp hv'
   simp only [Nat.mul_zero, Nat.zero_add]
-  update_simp
-  exact ⟨rfl, fun h => absurd rfl h⟩
+  update_simp using ⟨rfl, fun h => absurd rfl h⟩
 
 private theorem bufClearOneRtProg_spec {w : ℕ} {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (hv : rt.Valid w) (hrep : rt.MemRep tr s.mem) (hclr : ClearableBufTrie tr) :

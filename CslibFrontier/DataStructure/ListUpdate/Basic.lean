@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Online.Basic
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.List.Basic
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -89,10 +90,8 @@ theorem isArrangement_univ_toList [Fintype α] : IsArrangement (Finset.univ : Fi
 
 /-- An arrangement lists each element of `α` exactly once. -/
 theorem IsArrangement.length_eq [Fintype α] {l : List α}
-    (hl : IsArrangement l) : l.length = Fintype.card α := by
-  classical
-  rw [← List.toFinset_card_of_nodup hl.1, ← Finset.card_univ,
-    Finset.eq_univ_iff_forall.2 fun x => List.mem_toFinset.2 (hl.2 x)]
+    (hl : IsArrangement l) : l.length = Fintype.card α :=
+  hl.1.length_eq_card_of_forall_mem hl.2
 
 /-- The reversal of an arrangement is an arrangement. -/
 theorem IsArrangement.reverse {l : List α} (hl : IsArrangement l) : IsArrangement l.reverse :=

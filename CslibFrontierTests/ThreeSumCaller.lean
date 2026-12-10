@@ -4,7 +4,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.ExecuteAt
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 import Mathlib.Tactic.IntervalCases
 

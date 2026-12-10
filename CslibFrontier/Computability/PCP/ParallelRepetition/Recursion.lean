@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 
@@ -100,9 +101,7 @@ theorem le_pow_of_step {b : ℝ} (hb : 0 < b) (hvb : v ≤ b) (hp0 : p 0 = 1)
     · simpa using (le_of_step_zero hp0 (by omega) hstep).trans hvb
     have hnm : (0 : ℝ) < n - m := sub_pos.2 (Nat.cast_lt.2 hmn)
     -- `ln (1 / p_m) ≤ (m + 1) ln (1 / b)`.
-    have hlog : Real.log (1 / p m) ≤ (m + 1) * Real.log (1 / b) := by
-      simpa only [one_div, Real.log_inv, Real.log_pow, Nat.cast_add, Nat.cast_one, mul_neg,
-        neg_le_neg_iff] using Real.log_le_log (pow_pos hb _) hsmall
+    have hlog : Real.log (1 / p m) ≤ (m + 1) * Real.log (1 / b) := by real_log [hsmall]
     have herr : C * Real.sqrt ((m * L + Real.log (1 / p m)) / (n - m)) ≤ b - v :=
       calc C * Real.sqrt ((m * L + Real.log (1 / p m)) / (n - m))
           ≤ |C| * Real.sqrt ((m * L + (m + 1) * Real.log (1 / b)) / (n - m)) :=
@@ -188,12 +187,7 @@ theorem le_two_mul_rpow_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : 1 ≤ C) (h
   have hx : x = a * (n / L) := by simp only [x, a]; field_simp
   have hfloor := le_pow_floor_of_step hv hv1 hC hL hp0 hnn hmono hstep
   -- Round the number of steps down at the cost of a factor `2`.
-  have hround : b ^ ⌊x⌋₊ ≤ 2 * b ^ x := by
-    rw [← Real.rpow_natCast]
-    refine (Real.rpow_le_rpow_of_exponent_ge hb0 hb1
-      (by linarith only [Nat.lt_floor_add_one x] : x - 1 ≤ ⌊x⌋₊)).trans ?_
-    rw [Real.rpow_sub_one hb0.ne', div_le_iff₀ hb0, mul_comm 2, mul_assoc]
-    exact le_mul_of_one_le_right (Real.rpow_nonneg hb0.le x) (by linarith only [hbhalf])
+  have hround : b ^ ⌊x⌋₊ ≤ 2 * b ^ x := by real_log [hbhalf, hb1, Nat.lt_floor_add_one x]
   -- Bernoulli's inequality for the exponent `a ∈ [0, 1]`.
   have hbern : b ^ a ≤ 1 - (1 - v) ^ 3 / (26 * C ^ 2) := by
     have h := rpow_one_add_le_one_add_mul_self (s := -((1 - v) / 2)) (by linarith only [hv]) ha0 ha1
@@ -313,12 +307,7 @@ theorem le_rpow_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC0 : 0 ≤ C) (hC : C �
       (by positivity : 0 ≤ u ^ 2 / 1200) (by linarith only [hu2])
     rw [← sub_eq_add_neg, ← hb] at h
     exact h.trans_eq (by ring)
-  calc p n ≤ p M := hanti hMn
-    _ ≤ b ^ M := hpM
-    _ = b ^ (M : ℝ) := (Real.rpow_natCast b M).symm
-    _ ≤ b ^ (u ^ 2 / 1200 * t) := Real.rpow_le_rpow_of_exponent_ge hb0 hb1.le hMx
-    _ = (b ^ (u ^ 2 / 1200)) ^ t := Real.rpow_mul hb0.le _ _
-    _ ≤ (1 - u ^ 3 / 6000) ^ t := Real.rpow_le_rpow (Real.rpow_nonneg hb0.le _) hbern ht0
+  exact (hanti hMn).trans (hpM.trans (by real_log [hb1.le, hMx, hbern]))
 
 /-- **Exponential bound for the answer-size-independent (`L = 0`) recursion**:
 if `p_0 = 1`, `p` is nonnegative and nonincreasing, `v ∈ [0, 1]`, `C ≤ 20`, and every step
@@ -365,12 +354,7 @@ theorem le_exp_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : C ≤ 20)
     have hpm_gt : Real.exp (-(u ^ 2 * (n : ℝ) / 3200)) < p m :=
       hdone.trans_le (hanti hm.le)
     have hpm_pos : 0 < p m := (Real.exp_pos _).trans hpm_gt
-    have hlog_lt : Real.log (1 / p m) ≤ u ^ 2 * (n : ℝ) / 3200 := by
-      rw [one_div, Real.log_inv]
-      have h1 : -(u ^ 2 * (n : ℝ) / 3200) < Real.log (p m) := by
-        rw [← Real.log_exp (-(u ^ 2 * (n : ℝ) / 3200))]
-        exact Real.log_lt_log (Real.exp_pos _) hpm_gt
-      linarith only [h1]
+    have hlog_lt : Real.log (1 / p m) ≤ u ^ 2 * (n : ℝ) / 3200 := by real_log [hpm_gt]
     have hden : (n : ℝ) / 2 ≤ (n : ℝ) - (m : ℝ) := by cast_linarith [show 2 * m ≤ n by omega]
     have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
     have hfrac : Real.log (1 / p m) / ((n : ℝ) - (m : ℝ)) ≤ u ^ 2 / 1600 := by

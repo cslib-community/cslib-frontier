@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.Linear
 public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Matrix.Mul
-import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Foundations.Data.Code.GriesmerBound
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.Algebra.Ring.GeomSum
@@ -18,7 +18,6 @@ import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.Dimension.Free
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
 /-!
@@ -111,64 +110,19 @@ theorem coe_residualLinear {ι R M : Type*} [Semiring R] [AddCommMonoid M] [Modu
       puncture (C : Set (ι → M)) Subtype.val :=
   coe_punctureLinear C Subtype.val
 
-private theorem card_zero_subtype_add_hammingNorm {ι M : Type*} [Fintype ι] [Zero M]
-    [DecidableEq M] (c : ι → M) :
-    Fintype.card {i : ι // c i = 0} + hammingNorm c = Fintype.card ι := by
-  classical
-  rw [Fintype.card_subtype]
-  exact card_filter_add_card_filter_not (fun i : ι => c i = 0)
-
-private theorem sum_hammingNorm_sub_smul {ι F : Type*} [Fintype ι] [Field F] [Fintype F]
-    [DecidableEq F] (x c : ι → F) :
-    ∑ a : F, hammingNorm (x - a • c) =
-      Fintype.card F * hammingNorm (x ∘ (Subtype.val : {i : ι // c i = 0} → ι)) +
-        (Fintype.card F - 1) * hammingNorm c := by
-  classical
-  have hnorm (a : F) :
-      hammingNorm (x - a • c) = ∑ i : ι, if x i - a * c i ≠ 0 then 1 else 0 := by
-    simp only [hammingNorm, card_filter, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-  simp_rw [hnorm]
-  rw [sum_comm, ← sum_filter_add_sum_filter_not univ (fun i : ι => c i = 0)]
-  congr 1
-  · have hzero :
-        ∑ i ∈ univ.filter (fun i : ι => c i = 0),
-            ∑ a : F, (if x i - a * c i ≠ 0 then 1 else 0) =
-          ∑ i ∈ univ.filter (fun i : ι => c i = 0),
-            Fintype.card F * (if x i ≠ 0 then 1 else 0) := by
-      refine sum_congr rfl fun i hi => ?_
-      simp only [(mem_filter.1 hi).2, mul_zero, sub_zero, sum_const, card_univ, smul_eq_mul]
-    rw [hzero, ← mul_sum]
-    congr 1
-    rw [← card_filter, hammingNorm]
-    refine (card_bij (fun (j : {i : ι // c i = 0}) _ => j.val)
-      (fun j hj => mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, j.property⟩, (mem_filter.1 hj).2⟩)
-      (fun _ _ _ _ h => Subtype.ext h) fun i hi => ⟨⟨i, (mem_filter.1 (mem_filter.1 hi).1).2⟩,
-        mem_filter.2 ⟨mem_univ _, (mem_filter.1 hi).2⟩, rfl⟩).symm
-  · have hsupp :
-        ∑ i ∈ univ.filter (fun i : ι => c i ≠ 0),
-            ∑ a : F, (if x i - a * c i ≠ 0 then 1 else 0) =
-          ∑ _i ∈ univ.filter (fun i : ι => c i ≠ 0), (Fintype.card F - 1) := by
-      refine sum_congr rfl fun i hi => ?_
-      have hfilt : (univ.filter fun a : F => x i - a * c i ≠ 0) = univ.erase (x i / c i) := by
-        ext a
-        simp only [mem_filter, mem_univ, true_and, mem_erase, and_true, ne_eq, sub_eq_zero,
-          eq_div_iff (mem_filter.1 hi).2]
-        exact not_congr eq_comm
-      rw [← card_filter, hfilt, card_erase_of_mem (mem_univ _), card_univ]
-    rw [hsupp, sum_const, smul_eq_mul, mul_comm]
-    rfl
-
 private theorem card_mul_le_of_forall_sub_smul_ne_zero {ι F : Type*} [Fintype ι] [Field F]
     [Fintype F] [DecidableEq F] {C : Submodule F (ι → F)} {x c : ι → F} (hx : x ∈ C) (hc : c ∈ C)
     {d : ℕ} (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) (hne : ∀ a : F, x - a • c ≠ 0) :
     Fintype.card F * d ≤
       Fintype.card F * hammingNorm (x ∘ (Subtype.val : {i : ι // c i = 0} → ι)) +
-        (Fintype.card F - 1) * hammingNorm c := by
-  rw [← sum_hammingNorm_sub_smul]
+        (Fintype.card F - 1) * hammingNorm c :=
   calc Fintype.card F * d = ∑ _a : F, d := by rw [sum_const, card_univ, smul_eq_mul]
     _ ≤ ∑ a : F, hammingNorm (x - a • c) := sum_le_sum fun a _ =>
         Nat.cast_le.1 ((le_minDist_iff_hammingNorm C).1 hd (x - a • c)
           (C.sub_mem hx (C.smul_mem a hc)) (hne a))
+    _ = Fintype.card F * hammingNorm (x ∘ (Subtype.val : {i : ι // c i = 0} → ι)) +
+          (Fintype.card F - 1) * hammingNorm c := by
+        simpa only [hammingNorm, Function.comp_apply] using sum_card_filter_ne_zero_sub_smul x c
 
 /-- **Minimum distance of a residual code**: if `C` has minimum distance at least `d` over a finite
 field `F` of size `q = |F|` and `c ∈ C`, then
@@ -218,60 +172,14 @@ theorem finrank_residualLinear_add_one {ι F : Type*} [Fintype ι] [Field F] [Fi
 
 /-! ### The Griesmer bound -/
 
-private theorem sum_ceilDiv_pow_le_card_of_finrank {F : Type*} [Field F] [Fintype F]
-    [DecidableEq F] :
-    ∀ (k : ℕ) {ι : Type*} [Fintype ι] (C : Submodule F (ι → F)),
-      Module.finrank F C = k → ∀ {d : ℕ}, (d : ℕ∞) ≤ minDist (C : Set (ι → F)) →
-        ∑ i ∈ range k, d ⌈/⌉ Fintype.card F ^ i ≤ Fintype.card ι
-  | 0, _, _, _, _, _, _ => by simp
-  | k + 1, ι, _, C, hk, d, hd => by
-    rcases Nat.eq_zero_or_pos d with rfl | hd_pos
-    · simp
-    have hC_ne : C ≠ ⊥ := fun hbot => by rw [hbot, finrank_bot] at hk; omega
-    obtain ⟨v, hv, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hC_ne
-    obtain ⟨x, hx, y, hy, hxy, hmin⟩ :=
-      exists_hammingDist_eq_minDist (C := (C : Set (ι → F))) ⟨v, hv, 0, C.zero_mem, hv0⟩
-    let c : ι → F := -x + y
-    have hc : c ∈ C := C.add_mem (C.neg_mem hx) hy
-    have hc0 : c ≠ 0 := fun h0 => hxy (neg_add_eq_zero.1 h0)
-    set d₀ := hammingNorm c
-    have hd₀_eq : (d₀ : ℕ∞) = minDist (C : Set (ι → F)) := by
-      simpa only [c, d₀, ← hammingDist_eq_hammingNorm] using hmin
-    have hd_le_d₀ : d ≤ d₀ := Nat.cast_le.1 (hd.trans_eq hd₀_eq.symm)
-    have hd₀_pos : 0 < d₀ := lt_of_lt_of_le hd_pos hd_le_d₀
-    have hq_pos : 0 < Fintype.card F := Fintype.card_pos
-    have hq_gt : 1 < Fintype.card F := Fintype.one_lt_card
-    have hw : (Fintype.card F - 1) * d₀ < Fintype.card F * d₀ :=
-      Nat.mul_lt_mul_of_pos_right (by omega) hd₀_pos
-    have hfinrank_res : Module.finrank F (residualLinear C c) = k := by
-      have := finrank_residualLinear_add_one hc hc0 hd₀_eq.le hw
-      omega
-    have hsub_eq : Fintype.card F * d₀ - (Fintype.card F - 1) * hammingNorm c = d₀ := by
-      change Fintype.card F * d₀ - (Fintype.card F - 1) * d₀ = d₀
-      zify [Nat.le_of_lt hq_gt, hw.le]
-      ring
-    have hmin_res :
-        ((d ⌈/⌉ Fintype.card F : ℕ) : ℕ∞) ≤
-          minDist (residualLinear C c : Set ({i : ι // c i = 0} → F)) := by
-      have hres := le_minDist_residualLinear hc hd₀_eq.le
-      rw [hsub_eq] at hres
-      exact (Nat.cast_le.2 ((gc_mul_ceilDiv hq_pos).monotone_l hd_le_d₀)).trans hres
-    have hih := sum_ceilDiv_pow_le_card_of_finrank k (residualLinear C c) hfinrank_res hmin_res
-    have htower :
-        ∑ i ∈ range k, d ⌈/⌉ Fintype.card F ^ (i + 1) =
-          ∑ i ∈ range k, (d ⌈/⌉ Fintype.card F) ⌈/⌉ Fintype.card F ^ i :=
-      sum_congr rfl fun i _ => by rw [Nat.ceilDiv_ceilDiv hq_pos (pow_pos hq_pos i), pow_succ']
-    have hcard_zero := card_zero_subtype_add_hammingNorm c
-    rw [sum_range_succ', pow_zero, ceilDiv_one, htower]
-    omega
-
 /-- **The Griesmer bound** (Griesmer 1960; Solomon and Stiffler 1965; [MacWilliamsSloane1977]):
 for any linear code `C` of length `n = |ι|` and minimum distance at least `d` over a finite field
 `F` of size `q = |F|`, `∑_{i < dim_F C} d ⌈/⌉ q ^ i ≤ n`. -/
 theorem sum_ceilDiv_pow_le_card {ι F : Type*} [Fintype ι] [Field F] [Fintype F] [DecidableEq F]
     (C : Submodule F (ι → F)) {d : ℕ} (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) :
     ∑ i ∈ range (Module.finrank F C), d ⌈/⌉ Fintype.card F ^ i ≤ Fintype.card ι :=
-  sum_ceilDiv_pow_le_card_of_finrank (Module.finrank F C) C rfl hd
+  sum_ceilDiv_pow_le_card_of_forall_card_ne_zero C fun x hx hx0 =>
+    Nat.cast_le.1 ((le_minDist_iff_hammingNorm C).1 hd x hx hx0)
 
 /-- For `1 ≤ d`, `1 ≤ k`, and `1 ≤ q`, the Griesmer sum `∑_{i < k} d ⌈/⌉ q ^ i` is at least
 `d + (k - 1)`, showing that `sum_ceilDiv_pow_le_card` refines the linear Singleton bound

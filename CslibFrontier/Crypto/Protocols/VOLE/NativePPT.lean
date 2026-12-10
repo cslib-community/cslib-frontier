@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Native
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -85,11 +84,12 @@ variable {F α : Type} [CommRing F] [Finite F]
 
 omit [Finite F] in
 /-- Weight normalization runs in polynomial time in the unary count and actual list length. -/
+@[local fun_prop]
 theorem computableInPolyTime_weights {count : α → ℕ} {r : α → List F}
     (hcount : ComputableInPolyTime count input encUnary)
     (hr : ComputableInPolyTime r input (encList eF)) :
     ComputableInPolyTime (fun a => weights (count a) (r a)) input (encList eF) := by
-  fun_prop [weights]
+  realize_ppt [weights]
 
 /-- List summation has fixed-size scalar accumulators. -/
 private theorem polyTime_sum
@@ -103,6 +103,8 @@ private theorem polyTime_sum
   change ComputableInPolyTime (fun xs : List F => xs.sum) (encList eF) eF
   simpa only [List.sum_eq_foldl] using h
 
+attribute [local fun_prop] ComputableInPolyTime.listGetD_binary
+
 /-- All lookups are polynomial in their binary index's encoded length, including indices beyond
 the actual lists. Only the semantic bridge imposes valid gate indices. -/
 theorem computableInPolyTime_checkValue
@@ -112,27 +114,9 @@ theorem computableInPolyTime_checkValue
     ComputableInPolyTime (fun p : Input × Share F × List F × List F =>
       checkValue p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encInput (encProd (encShare eF) (encProd (encList eF) (encList eF)))) eF := by
-  let e := encProd encInput (encProd (encShare eF) (encProd (encList eF) (encList eF)))
-  have _ : ComputableInPolyTime (fun p : ℕ × List F => weights p.1 p.2)
-      (encProd encUnary (encList eF)) (encList eF) :=
-    computableInPolyTime_weights (.fst _ _) (.snd _ _)
   have _ := polyTime_sum hadd
-  have hlookup (index : ((Input × Share F × List F × List F) × (Gate × F)) → ℕ)
-      (hi : ComputableInPolyTime index (encProd e (encProd encGate eF)) encNat) :
-      ComputableInPolyTime (fun p => p.1.2.1.tags.getD (index p) 0 +
-        p.1.2.2.1.getD (index p) 0 * p.1.2.1.key)
-        (encProd e (encProd encGate eF)) eF := by
-    have _ := ComputableInPolyTime.listGetD_binary (encA := eF) 0
-      (l := fun p : (Input × Share F × List F × List F) × (Gate × F) => p.1.2.1.tags)
-      (by realize_ppt [e]) hi
-    have _ := ComputableInPolyTime.listGetD_binary (encA := eF) 0
-      (l := fun p : (Input × Share F × List F × List F) × (Gate × F) => p.1.2.2.1)
-      (by realize_ppt [e]) hi
-    realize_ppt [e]
-  have _ := hlookup (fun p => p.2.1.left) (by realize_ppt)
-  have _ := hlookup (fun p => p.2.1.right) (by realize_ppt)
-  have _ := hlookup (fun p => p.2.1.output) (by realize_ppt)
-  realize_ppt [checkValue]
+  simp only [checkValue]
+  realize_ppt
 
 variable {I First State Result : Type}
 
@@ -167,9 +151,6 @@ theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First St
       (fun p : I × Share F × State => receiver.terminal p.1 p.2.1 p.2.2)) :
     IsPPTOn eInput (encView eF eResult) (simulate sample receiver layout first) := by
   have _ := computableInPolyTime_checkValue hadd hsub hmul
-  have _ : ComputableInPolyTime (fun p : ℕ × List F => weights p.1 p.2)
-      (encProd encUnary (encList eF)) (encList eF) :=
-    computableInPolyTime_weights (.fst _ _) (.snd _ _)
   realize_ppt [simulate]
 
 end Cslib.Crypto.Protocols.VOLE.Native

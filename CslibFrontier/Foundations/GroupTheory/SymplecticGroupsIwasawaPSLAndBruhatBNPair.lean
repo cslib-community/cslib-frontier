@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
@@ -5879,22 +5880,13 @@ private def IsTitsMinLen {G : Type u} [Group G] {B N : Subgroup G}
     Prop :=
   HasTitsWordLen S k w ∧ ∀ j < k, ¬ HasTitsWordLen S j w
 
-private lemma nat_exists_min (P : ℕ → Prop) (h : ∃ n, P n) :
-    ∃ m, P m ∧ ∀ j < m, ¬ P j := by
-  obtain ⟨n, hn⟩ := h
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    by_cases hlt : ∃ j < n, P j
-    · obtain ⟨j, hjn, hj⟩ := hlt; exact ih j hjn hj
-    · exact ⟨n, hn, fun j hjn hj => hlt ⟨j, hjn, hj⟩⟩
-
 private lemma exists_titsMinLen {G : Type u} [Group G] {B N : Subgroup G}
     [(B.subgroupOf N).Normal] {S : Set (TitsWeylGroup B N)}
     (hBN : IsTitsBNPair B N S) (w : TitsWeylGroup B N) :
     ∃ k : ℕ, IsTitsMinLen S k w := by
   have hw : w ∈ Subgroup.closure S := by rw [hBN.closure_eq_top]; trivial
   obtain ⟨l, hl, rfl⟩ := exists_list_of_mem_closure_invol (fun s hs => tits_s_inv hBN hs) hw
-  exact nat_exists_min (fun k => HasTitsWordLen S k l.prod) ⟨l.length, l, rfl, hl, rfl⟩
+  exact Nat.exists_least (P := fun k => HasTitsWordLen S k l.prod) ⟨l.length, l, rfl, hl, rfl⟩
 
 private lemma titsMinLen_unique {G : Type u} [Group G] {B N : Subgroup G}
     [(B.subgroupOf N).Normal] {S : Set (TitsWeylGroup B N)} {k₁ k₂ : ℕ} {w : TitsWeylGroup B N}
@@ -5927,9 +5919,9 @@ theorem titsBNPair_bruhat_existsUnique {G : Type u} [Group G] {B N : Subgroup G}
   suffices hdisj : ∀ k : ℕ, ∀ u v : TitsWeylGroup B N,
       HasTitsWordLen S k u → (∀ j < k, ¬ HasTitsWordLen S j u ∧ ¬ HasTitsWordLen S j v) →
       (∃ x : G, x ∈ bruhatDoubleCoset B N u ∧ x ∈ bruhatDoubleCoset B N v) → u = v by
-    have hex_min := nat_exists_min (fun k => HasTitsWordLen S k w₁ ∨ HasTitsWordLen S k w₀)
-      (by obtain ⟨k, hk, _⟩ := exists_titsMinLen hBN w₁; exact ⟨k, Or.inl hk⟩)
-    obtain ⟨k, hk_or, hk_min⟩ := hex_min
+    obtain ⟨k₀, hk₀, _⟩ := exists_titsMinLen hBN w₁
+    obtain ⟨k, hk_or, hk_min⟩ := Nat.exists_least
+      (P := fun k => HasTitsWordLen S k w₁ ∨ HasTitsWordLen S k w₀) ⟨k₀, Or.inl hk₀⟩
     have hno : ∀ j < k, ¬ HasTitsWordLen S j w₁ ∧ ¬ HasTitsWordLen S j w₀ := fun j hj =>
       not_or.mp (hk_min j hj)
     rcases hk_or with hk1 | hk0
@@ -5993,10 +5985,8 @@ theorem titsBNPair_bruhat_existsUnique {G : Type u} [Group G] {B N : Subgroup G}
       have hdisj_lt : ∀ z : TitsWeylGroup B N, nt.val ∈ bruhatDoubleCoset B N z →
           t.prod = z := by
         intro z hz
-        obtain ⟨m, hm_or, hm_min⟩ := nat_exists_min
-          (fun m => HasTitsWordLen S m t.prod ∨ HasTitsWordLen S m z) ⟨t.length, Or.inl ht_len⟩
-        have hm_le : m ≤ t.length := by
-          by_contra hgt; exact hm_min t.length (by omega) (Or.inl ht_len)
+        obtain ⟨m, hm_le, hm_or, hm_min⟩ := Nat.exists_least_le
+          (P := fun m => HasTitsWordLen S m t.prod ∨ HasTitsWordLen S m z) (Or.inl ht_len)
         have hno : ∀ j < m, ¬ HasTitsWordLen S j t.prod ∧ ¬ HasTitsWordLen S j z := fun j hj =>
           not_or.mp (hm_min j hj)
         rcases hm_or with hm1 | hm2
@@ -6293,7 +6283,7 @@ private lemma tits_mem_J_of_mem_closure {G : Type u} [Group G] {B N : Subgroup G
   have hinvJ : ∀ t ∈ TJ, t⁻¹ = t := by rintro _ ⟨t, _, rfl⟩; exact tits_s_inv hBN t.property
   obtain ⟨l₀, hl₀, hl₀p⟩ := exists_list_of_mem_closure_invol hinvJ hs
   obtain ⟨r, ⟨l, hlen, hlTJ, hlprod⟩, hr_min⟩ :=
-    nat_exists_min (fun r => ∃ l : List (TitsWeylGroup B N),
+    Nat.exists_least (P := fun r => ∃ l : List (TitsWeylGroup B N),
       l.length = r ∧ (∀ t ∈ l, t ∈ TJ) ∧ l.prod = s.val) ⟨l₀.length, l₀, rfl, hl₀, hl₀p⟩
   have hred : ∀ m ≤ l.length,
       IsTitsMinLen S m (l.drop (l.length - m)).prod := by

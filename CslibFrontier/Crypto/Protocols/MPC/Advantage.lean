@@ -75,20 +75,20 @@ computational indistinguishability). -/
     ((proto.realJoint W I x).bind fun r => ProbComp.eval (D r))
 
 /-- Setup-averaged semi-honest advantage for a descriptor-indexed protocol family `P` and coalition
-simulator family `S` against a descriptor-indexed distinguisher `D`. -/
+simulator family `S` against a descriptor-indexed distinguisher `D` (allowing `spec`, `In`,
+`Coins`, `Out`, and `f` to depend on `d : Desc`). -/
 @[expose] noncomputable def setupSemiHonestAdvantage {Desc : Type*} {m : ℕ}
     {spec : Desc → MultiOracleSpec} {sc : (d : Desc) → Schedule m (spec d)}
-    {In : Fin m → Type} {Coins : Desc → Fin m → Type} {Out : Fin m → Type}
-    (setup : PMF Desc)
-    (P : (d : Desc) → Protocol m (spec d) (sc d) In (Coins d) Out)
-    (W : (d : Desc) → MultiOracleWorld (spec d)) (f : Functionality m In Out)
-    (I : Finset (Fin m))
-    (S : (d : Desc) → CoalitionSimulator (sc d) In (Coins d) Out I)
-    (x : Desc → (i : Fin m) → In i)
-    (D : (d : Desc) → ((i : I) → PartyView In (Coins d) (sc d) i) ×
-      ((i : Fin m) → Out i) → ProbComp Bool) : ℝ≥0 :=
+    {In Coins Out : Desc → Fin m → Type} (setup : PMF Desc)
+    (P : (d : Desc) → Protocol m (spec d) (sc d) (In d) (Coins d) (Out d))
+    (W : (d : Desc) → MultiOracleWorld (spec d))
+    (f : (d : Desc) → Functionality m (In d) (Out d)) (I : Finset (Fin m))
+    (S : (d : Desc) → CoalitionSimulator (sc d) (In d) (Coins d) (Out d) I)
+    (x : (d : Desc) → (i : Fin m) → In d i)
+    (D : (d : Desc) → ((i : I) → PartyView (In d) (Coins d) (sc d) i) ×
+      ((i : Fin m) → Out d i) → ProbComp Bool) : ℝ≥0 :=
   Game.advantage
-    (setup.bind fun d => (ProbComp.eval (idealJoint f I (S d) (x d))).bind fun r =>
+    (setup.bind fun d => (ProbComp.eval (idealJoint (f d) I (S d) (x d))).bind fun r =>
       ProbComp.eval (D d r))
     (setup.bind fun d => ((P d).realJoint (W d) I (x d)).bind fun r => ProbComp.eval (D d r))
 

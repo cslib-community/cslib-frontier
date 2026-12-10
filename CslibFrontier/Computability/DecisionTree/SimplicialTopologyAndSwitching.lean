@@ -18,6 +18,8 @@ import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Choose.Central
@@ -515,10 +517,10 @@ theorem boundaryMatrix_mul_succ_eq_zero (K : Type*) [Field K] [LinearOrder ι]
       boundarySign_insert hxρ]
     rw [show boundarySign K ρ.val τ₂ = (-1 : K) ^ (ρ.val.filter fun u => u < y).card from
       boundarySign_insert hyρ]
-    rw [show boundarySign K τ₁ σ.val = (-1 : K) ^ (τ₁.filter fun u => u < y).card from by
-      rw [hσ_eq1]; exact boundarySign_insert hyτ₁]
-    rw [show boundarySign K τ₂ σ.val = (-1 : K) ^ (τ₂.filter fun u => u < x).card from by
-      rw [hσ_eq2]; exact boundarySign_insert hxτ₂]
+    rw [show boundarySign K τ₁ σ.val = (-1 : K) ^ (τ₁.filter fun u => u < y).card from
+      hσ_eq1 ▸ boundarySign_insert hyτ₁]
+    rw [show boundarySign K τ₂ σ.val = (-1 : K) ^ (τ₂.filter fun u => u < x).card from
+      hσ_eq2 ▸ boundarySign_insert hxτ₂]
     have hfilt1 : (τ₁.filter fun u => u < y) = insert x (ρ.val.filter fun u => u < y) := by
       ext u
       simp only [τ₁, Finset.mem_filter, Finset.mem_insert]
@@ -729,8 +731,10 @@ theorem reducedBetti_eq_of_isFreeFacePair (K : Type*) [Field K] [LinearOrder ι]
       exact ⟨hη, hcard⟩
     · rintro ⟨hη, hcard⟩
       refine ⟨⟨?_, ?_, hη⟩, hcard⟩
-      · intro h; subst h; omega
-      · intro h; subst h; omega
+      · rintro rfl
+        omega
+      · rintro rfl
+        omega
   have hkFaces_m1 : Δ'.kFaces (m + 1) = (Δ.kFaces (m + 1)).erase σ := by
     ext η
     simp only [kFaces, hfaces, Finset.mem_filter, Finset.mem_erase]
@@ -739,7 +743,8 @@ theorem reducedBetti_eq_of_isFreeFacePair (K : Type*) [Field K] [LinearOrder ι]
       exact ⟨h1, hη, hcard⟩
     · rintro ⟨h1, hη, hcard⟩
       refine ⟨⟨h1, ?_, hη⟩, hcard⟩
-      intro h; subst h; omega
+      rintro rfl
+      omega
   have hkFaces_m2 : Δ'.kFaces (m + 2) = (Δ.kFaces (m + 2)).erase τ := by
     ext η
     simp only [kFaces, hfaces, Finset.mem_filter, Finset.mem_erase]
@@ -748,7 +753,22 @@ theorem reducedBetti_eq_of_isFreeFacePair (K : Type*) [Field K] [LinearOrder ι]
       exact ⟨h2, hη, hcard⟩
     · rintro ⟨h2, hη, hcard⟩
       refine ⟨⟨?_, h2, hη⟩, hcard⟩
-      intro h; subst h; omega
+      rintro rfl
+      omega
+  let mkEraseEquiv (j : ℕ) (a : Finset ι) (ha : a ∈ Δ.kFaces j)
+      (heq : Δ'.kFaces j = (Δ.kFaces j).erase a) :
+      Δ'.kFaces j ≃ {x : Δ.kFaces j // x ≠ ⟨a, ha⟩} :=
+    { toFun := fun x =>
+        have hx : x.val ∈ (Δ.kFaces j).erase a := heq ▸ x.property
+        ⟨⟨x.val, Finset.mem_of_mem_erase hx⟩,
+          fun h => (Finset.mem_erase.1 hx).1 (congrArg Subtype.val h)⟩
+      invFun := fun y =>
+        ⟨y.val.val, by
+          rw [heq]
+          exact Finset.mem_erase.2
+            ⟨fun h => y.property (Subtype.ext h), y.val.property⟩⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
   -- Rank change for `∂_{m+2}`: row `τ` is all-zero.
   have hrank_m2 : (Δ'.boundaryMatrix K (m + 2)).rank = (Δ.boundaryMatrix K (m + 2)).rank := by
     let τsub : Δ.kFaces (m + 2) := ⟨τ, hτk⟩
@@ -766,25 +786,13 @@ theorem reducedBetti_eq_of_isFreeFacePair (K : Type*) [Field K] [LinearOrder ι]
     have hreidx : (Δ'.boundaryMatrix K (m + 2)).rank =
         ((Δ.boundaryMatrix K (m + 2)).submatrix
           (Subtype.val : {r : Δ.kFaces (m + 2) // r ≠ τsub} → Δ.kFaces (m + 2)) id).rank := by
-      let er : Δ'.kFaces (m + 2) ≃ {r : Δ.kFaces (m + 2) // r ≠ τsub} :=
-        { toFun := fun x =>
-            have hx : x.val ∈ (Δ.kFaces (m + 2)).erase τ := by
-              rw [← hkFaces_m2]; exact x.property
-            ⟨⟨x.val, Finset.mem_of_mem_erase hx⟩,
-              fun heq => (Finset.mem_erase.1 hx).1 (congrArg Subtype.val heq)⟩
-          invFun := fun y =>
-            ⟨y.val.val, by
-              rw [hkFaces_m2]
-              exact Finset.mem_erase.2
-                ⟨fun heq => y.property (Subtype.ext heq), y.val.property⟩⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
+      let er := mkEraseEquiv (m + 2) τ hτk hkFaces_m2
       let ec : Δ'.kFaces (m + 3) ≃ Δ.kFaces (m + 3) :=
         Equiv.subtypeEquivRight fun _ => by rw [hkFaces_other (m + 3) (by omega) (by omega)]
       have heq : ((Δ.boundaryMatrix K (m + 2)).submatrix
           (Subtype.val : {r : Δ.kFaces (m + 2) // r ≠ τsub} → Δ.kFaces (m + 2)) id).submatrix
-          er ec = Δ'.boundaryMatrix K (m + 2) := by
-        ext r c; rfl
+          er ec = Δ'.boundaryMatrix K (m + 2) :=
+        Matrix.ext fun _ _ => rfl
       rw [← heq, Matrix.rank_submatrix]
     rw [hreidx, rank_submatrix_erase_zero_row _ τsub hrow0]
   -- Rank change for `∂_{m+1}`: row `σ` has singleton pivot at column `τ`.
@@ -801,44 +809,21 @@ theorem reducedBetti_eq_of_isFreeFacePair (K : Type*) [Field K] [LinearOrder ι]
       intro hsub
       have hcmem : c.val ∈ Δ.faces := (Finset.mem_filter.1 c.property).1
       have hccard : c.val.card = m + 2 := (Finset.mem_filter.1 c.property).2
-      have hσc : σ ⊂ c.val := Finset.ssubset_iff_subset_ne.2 ⟨hsub, fun h => by
-        rw [← h] at hccard; omega⟩
+      have hσc : σ ⊂ c.val := Finset.ssubset_iff_subset_ne.2 ⟨hsub, by
+        rintro rfl
+        omega⟩
       exact hne (Subtype.ext (huniq c.val hcmem hσc))
     have hreidx : (Δ'.boundaryMatrix K (m + 1)).rank =
         ((Δ.boundaryMatrix K (m + 1)).submatrix
           (Subtype.val : {r : Δ.kFaces (m + 1) // r ≠ σsub} → Δ.kFaces (m + 1))
           (Subtype.val : {c : Δ.kFaces (m + 2) // c ≠ τsub} → Δ.kFaces (m + 2))).rank := by
-      let er : Δ'.kFaces (m + 1) ≃ {r : Δ.kFaces (m + 1) // r ≠ σsub} :=
-        { toFun := fun x =>
-            have hx : x.val ∈ (Δ.kFaces (m + 1)).erase σ := by
-              rw [← hkFaces_m1]; exact x.property
-            ⟨⟨x.val, Finset.mem_of_mem_erase hx⟩,
-              fun heq => (Finset.mem_erase.1 hx).1 (congrArg Subtype.val heq)⟩
-          invFun := fun y =>
-            ⟨y.val.val, by
-              rw [hkFaces_m1]
-              exact Finset.mem_erase.2
-                ⟨fun heq => y.property (Subtype.ext heq), y.val.property⟩⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-      let ec : Δ'.kFaces (m + 2) ≃ {c : Δ.kFaces (m + 2) // c ≠ τsub} :=
-        { toFun := fun x =>
-            have hx : x.val ∈ (Δ.kFaces (m + 2)).erase τ := by
-              rw [← hkFaces_m2]; exact x.property
-            ⟨⟨x.val, Finset.mem_of_mem_erase hx⟩,
-              fun heq => (Finset.mem_erase.1 hx).1 (congrArg Subtype.val heq)⟩
-          invFun := fun y =>
-            ⟨y.val.val, by
-              rw [hkFaces_m2]
-              exact Finset.mem_erase.2
-                ⟨fun heq => y.property (Subtype.ext heq), y.val.property⟩⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
+      let er := mkEraseEquiv (m + 1) σ hσk hkFaces_m1
+      let ec := mkEraseEquiv (m + 2) τ hτk hkFaces_m2
       have heq : ((Δ.boundaryMatrix K (m + 1)).submatrix
           (Subtype.val : {r : Δ.kFaces (m + 1) // r ≠ σsub} → Δ.kFaces (m + 1))
           (Subtype.val : {c : Δ.kFaces (m + 2) // c ≠ τsub} → Δ.kFaces (m + 2))).submatrix
-          er ec = Δ'.boundaryMatrix K (m + 1) := by
-        ext r c; rfl
+          er ec = Δ'.boundaryMatrix K (m + 1) :=
+        Matrix.ext fun _ _ => rfl
       rw [← heq, Matrix.rank_submatrix]
     rw [hreidx]
     exact rank_submatrix_erase_pivot_row_col _ σsub τsub hpivot hrow
@@ -879,21 +864,9 @@ theorem reducedBetti_eq_of_isFreeFacePair (K : Type*) [Field K] [LinearOrder ι]
     have hreidx : (Δ'.boundaryMatrix K m).rank = A'.rank := by
       let er : Δ'.kFaces m ≃ Δ.kFaces m :=
         Equiv.subtypeEquivRight fun _ => by rw [hkFaces_other m (by omega) (by omega)]
-      let ec : Δ'.kFaces (m + 1) ≃ {c : Δ.kFaces (m + 1) // c ≠ σsub} :=
-        { toFun := fun x =>
-            have hx : x.val ∈ (Δ.kFaces (m + 1)).erase σ := by
-              rw [← hkFaces_m1]; exact x.property
-            ⟨⟨x.val, Finset.mem_of_mem_erase hx⟩,
-              fun heq => (Finset.mem_erase.1 hx).1 (congrArg Subtype.val heq)⟩
-          invFun := fun y =>
-            ⟨y.val.val, by
-              rw [hkFaces_m1]
-              exact Finset.mem_erase.2
-                ⟨fun heq => y.property (Subtype.ext heq), y.val.property⟩⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-      have heq : A'.submatrix er ec = Δ'.boundaryMatrix K m := by
-        ext r c; rfl
+      let ec := mkEraseEquiv (m + 1) σ hσk hkFaces_m1
+      have heq : A'.submatrix er ec = Δ'.boundaryMatrix K m :=
+        Matrix.ext fun _ _ => rfl
       rw [← heq, Matrix.rank_submatrix]
     rw [hreidx, rank_submatrix_erase_dep_col A σsub hdep]
   -- Assemble `reducedBetti` for all `k`.
@@ -921,11 +894,11 @@ theorem reducedBetti_eq_of_isFreeFacePair (K : Type*) [Field K] [LinearOrder ι]
     · have hc1 : Δ'.kFaces (k + 1) = Δ.kFaces (k + 1) := hkFaces_other (k + 1) (by omega) (by omega)
       have hrk : (Δ'.boundaryMatrix K k).rank = (Δ.boundaryMatrix K k).rank := by
         by_cases hkm2 : k = m + 2
-        · subst hkm2; exact hrank_m2
+        · exact hkm2 ▸ hrank_m2
         · exact rank_boundaryMatrix_congr (hkFaces_other k (by omega) (by omega)) hc1
       have hrk1 : (Δ'.boundaryMatrix K (k + 1)).rank = (Δ.boundaryMatrix K (k + 1)).rank := by
         by_cases hkm0 : k + 1 = m
-        · rw [hkm0]; exact hrank_m
+        · exact hkm0 ▸ hrank_m
         · exact rank_boundaryMatrix_congr hc1 (hkFaces_other (k + 2) (by omega) (by omega))
       rw [congrArg Finset.card hc1, hrk, hrk1]
 
@@ -966,7 +939,8 @@ theorem WhiteheadCollapsible.reducedBetti_eq_zero (K : Type*) [Field K] [LinearO
     let V : AbstractSimplicialComplex ι := ⟨{∅, {v₀}}, Finset.mem_insert_self ∅ {{v₀}},
       fun {σ τ} hτ hστ => by
         rcases Finset.mem_insert.1 hτ with rfl | hτ'
-        · rw [Finset.subset_empty.1 hστ]; exact Finset.mem_insert_self ∅ _
+        · rw [Finset.subset_empty.1 hστ]
+          exact Finset.mem_insert_self ∅ _
         · rw [Finset.mem_singleton.1 hτ'] at hστ
           rcases Finset.subset_singleton_iff.1 hστ with rfl | rfl
           · exact Finset.mem_insert_self ∅ _
@@ -979,7 +953,8 @@ theorem WhiteheadCollapsible.reducedBetti_eq_zero (K : Type*) [Field K] [LinearO
         simp only [kFaces, V, Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton]
         constructor
         · rintro ⟨rfl | rfl, hcard⟩
-          · simp only [Finset.card_empty] at hcard; omega
+          · simp only [Finset.card_empty] at hcard
+            omega
           · rfl
         · rintro rfl
           exact ⟨Or.inr rfl, Finset.card_singleton v₀⟩
@@ -989,20 +964,13 @@ theorem WhiteheadCollapsible.reducedBetti_eq_zero (K : Type*) [Field K] [LinearO
         constructor
         · rintro ⟨rfl | rfl, hcard⟩
           · rfl
-          · simp only [Finset.card_singleton] at hcard; omega
+          · simp only [Finset.card_singleton] at hcard
+            omega
         · rintro rfl
           exact ⟨Or.inl rfl, Finset.card_empty⟩
       have hrank0 : 1 ≤ (V.boundaryMatrix K 0).rank := by
         let r0 : V.kFaces 0 := ⟨∅, hk0.symm ▸ Finset.mem_singleton_self ∅⟩
         let c0 : V.kFaces 1 := ⟨{v₀}, hk1.symm ▸ Finset.mem_singleton_self {v₀}⟩
-        have hnz : V.boundaryMatrix K 0 ≠ 0 := by
-          intro h0
-          have hentry := congrFun (congrFun h0 r0) c0
-          simp only [Matrix.zero_apply, boundaryMatrix, Matrix.of_apply, r0, c0] at hentry
-          have hne : boundarySign K (∅ : Finset ι) {v₀} ≠ 0 :=
-            boundarySign_ne_zero_of_sdiff_card_one (Finset.empty_subset {v₀})
-              (by simp only [Finset.sdiff_empty, Finset.card_singleton])
-          exact hne hentry
         by_contra hlt
         have hr0 : (V.boundaryMatrix K 0).rank = 0 := by omega
         rw [← Matrix.finrank_span_range_col] at hr0
@@ -1028,8 +996,10 @@ theorem WhiteheadCollapsible.reducedBetti_eq_zero (K : Type*) [Field K] [LinearO
         simp only [kFaces, V, Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton,
           Finset.notMem_empty, iff_false, not_and]
         rintro (rfl | rfl)
-        · simp only [Finset.card_empty]; omega
-        · simp only [Finset.card_singleton]; omega
+        · simp only [Finset.card_empty]
+          omega
+        · simp only [Finset.card_singleton]
+          omega
       change (V.kFaces (k + 2)).card - (V.boundaryMatrix K (k + 1)).rank -
         (V.boundaryMatrix K (k + 2)).rank = 0
       rw [congrArg Finset.card hke, Finset.card_empty]
@@ -1056,9 +1026,9 @@ theorem reducedBetti_map {ι' : Type*} [DecidableEq ι'] [LinearOrder ι'] [Line
     simp only [kFaces, map, Finset.mem_filter, Finset.mem_map, Function.Embedding.coeFn_mk]
     constructor
     · rintro ⟨⟨σ, hσ, rfl⟩, hcard⟩
-      exact ⟨σ, ⟨hσ, by rw [Finset.card_map] at hcard; exact hcard⟩, rfl⟩
+      exact ⟨σ, ⟨hσ, Finset.card_map f.toEmbedding ▸ hcard⟩, rfl⟩
     · rintro ⟨σ, ⟨hσ, hcard⟩, rfl⟩
-      exact ⟨⟨σ, hσ, rfl⟩, by rw [Finset.card_map]; exact hcard⟩
+      exact ⟨⟨σ, hσ, rfl⟩, (Finset.card_map f.toEmbedding).trans hcard⟩
   have hrank : ∀ m : ℕ, ((Δ.map f.toEmbedding).boundaryMatrix K m).rank =
       (Δ.boundaryMatrix K m).rank := by
     intro m
@@ -1071,8 +1041,8 @@ theorem reducedBetti_map {ι' : Type*} [DecidableEq ι'] [LinearOrder ι'] [Line
           Subtype.ext (Finset.map_injective f.toEmbedding (congrArg Subtype.val h)),
         fun τ => ?_⟩
       have hτ : τ.val ∈ (Δ.kFaces j).map
-          ⟨Finset.map f.toEmbedding, Finset.map_injective f.toEmbedding⟩ := by
-        rw [← hkFaces j]; exact τ.property
+          ⟨Finset.map f.toEmbedding, Finset.map_injective f.toEmbedding⟩ :=
+        hkFaces j ▸ τ.property
       obtain ⟨σ, hσ, hσeq⟩ := Finset.mem_map.1 hτ
       exact ⟨⟨σ, hσ⟩, Subtype.ext hσeq⟩
     let em (j : ℕ) : Δ.kFaces j ≃ (Δ.map f.toEmbedding).kFaces j :=
@@ -1141,10 +1111,11 @@ theorem reducedEulerChar_sub_one_dvd_of_pGroup_transitive [Fintype ι] {p : ℕ}
     Finset.card_image_of_injective σ (MulAction.injective g)
   let evenFaces : Finset (Finset ι) := Δ.faces.filter fun σ => Even σ.card
   let oddFaces : Finset (Finset ι) := Δ.faces.filter fun σ => ¬ Even σ.card
-  let _ : MulAction P evenFaces :=
+  let mkAction (q : ℕ → Prop) [DecidablePred q] :
+      MulAction P (Δ.faces.filter fun σ => q σ.card) :=
     { smul := fun g σ => ⟨σ.val.image (g • ·), Finset.mem_filter.2
         ⟨hinv g σ.val (Finset.mem_filter.1 σ.property).1,
-          by rw [hcard_smul]; exact (Finset.mem_filter.1 σ.property).2⟩⟩
+          (hcard_smul g σ.val).symm ▸ (Finset.mem_filter.1 σ.property).2⟩⟩
       one_smul := fun σ => Subtype.ext <| by
         ext x
         change x ∈ σ.val.image ((1 : P) • ·) ↔ x ∈ σ.val
@@ -1155,20 +1126,8 @@ theorem reducedEulerChar_sub_one_dvd_of_pGroup_transitive [Fintype ι] {p : ℕ}
         simp only [Finset.mem_image, mul_smul]
         exact ⟨fun ⟨a, ha, hga⟩ => ⟨h • a, ⟨a, ha, rfl⟩, hga⟩,
           fun ⟨b, ⟨a, ha, hab⟩, hgb⟩ => ⟨a, ha, by rw [hab, hgb]⟩⟩ }
-  let _ : MulAction P oddFaces :=
-    { smul := fun g σ => ⟨σ.val.image (g • ·), Finset.mem_filter.2
-        ⟨hinv g σ.val (Finset.mem_filter.1 σ.property).1,
-          by rw [hcard_smul]; exact (Finset.mem_filter.1 σ.property).2⟩⟩
-      one_smul := fun σ => Subtype.ext <| by
-        ext x
-        change x ∈ σ.val.image ((1 : P) • ·) ↔ x ∈ σ.val
-        simp only [Finset.mem_image, one_smul, exists_eq_right]
-      mul_smul := fun g h σ => Subtype.ext <| by
-        ext x
-        change x ∈ σ.val.image ((g * h) • ·) ↔ x ∈ (σ.val.image (h • ·)).image (g • ·)
-        simp only [Finset.mem_image, mul_smul]
-        exact ⟨fun ⟨a, ha, hga⟩ => ⟨h • a, ⟨a, ha, rfl⟩, hga⟩,
-          fun ⟨b, ⟨a, ha, hab⟩, hgb⟩ => ⟨a, ha, by rw [hab, hgb]⟩⟩ }
+  let _ : MulAction P evenFaces := mkAction Even
+  let _ : MulAction P oddFaces := mkAction (fun n => ¬ Even n)
   have hfix_empty : ∀ σ ∈ Δ.faces, (∀ g : P, σ.image (g • ·) = σ) → σ = ∅ := by
     intro σ hσ hfix
     by_contra hne
@@ -1181,8 +1140,7 @@ theorem reducedEulerChar_sub_one_dvd_of_pGroup_transitive [Fintype ι] {p : ℕ}
       exact Finset.mem_image.2 ⟨a, ha, rfl⟩
     exact hnontriv (huniv ▸ hσ)
   have heven_fix : Nat.card (MulAction.fixedPoints P evenFaces) = 1 := by
-    let e0 : evenFaces := ⟨∅, Finset.mem_filter.2 ⟨Δ.empty_mem, by
-      rw [Finset.card_empty]; exact ⟨0, rfl⟩⟩⟩
+    let e0 : evenFaces := ⟨∅, Finset.mem_filter.2 ⟨Δ.empty_mem, Finset.card_empty ▸ ⟨0, rfl⟩⟩⟩
     have huniq : MulAction.fixedPoints P evenFaces = {e0} := by
       ext x
       simp only [MulAction.mem_fixedPoints, Set.mem_singleton_iff]
@@ -1225,7 +1183,9 @@ theorem reducedEulerChar_sub_one_dvd_of_pGroup_transitive [Fintype ι] {p : ℕ}
           = ∑ _σ ∈ oddFaces, (-1 : ℤ) :=
             Finset.sum_congr rfl fun σ hσ =>
               (Nat.not_even_iff_odd.1 (Finset.mem_filter.1 hσ).2).neg_one_pow
-        _ = -(oddFaces.card : ℤ) := by rw [Finset.sum_const, nsmul_eq_mul]; ring
+        _ = -(oddFaces.card : ℤ) := by
+            rw [Finset.sum_const, nsmul_eq_mul]
+            ring
     change (∑ σ ∈ evenFaces, (-1 : ℤ) ^ σ.card) + (∑ σ ∈ oddFaces, (-1 : ℤ) ^ σ.card) = _
     rw [h1, h2]
     ring
@@ -1300,7 +1260,8 @@ private theorem wedge_rank_0 (K : Type*) [Field K] :
     let c0 : Fin 1 → wedgeCircleSphereComplex.kFaces 1 := fun _ => ⟨{0}, by decide⟩
     have hsub : (wedgeCircleSphereComplex.boundaryMatrix K 0).submatrix r0 c0 = 1 := by
       ext i j
-      fin_cases i; fin_cases j
+      fin_cases i
+      fin_cases j
       simp only [Matrix.submatrix_apply, boundaryMatrix, Matrix.of_apply,
         Matrix.one_apply_eq, r0, c0]
       rw [show ({0} : Finset (Fin 6)) = insert (0 : Fin 6) ∅ from rfl,
@@ -1373,198 +1334,56 @@ private theorem wedge_rank_2 (K : Type*) [Field K] :
     have hsub : (wedgeCircleSphereComplex.boundaryMatrix K 2).submatrix r c = 1 := by
       ext i j
       fin_cases i <;> fin_cases j <;>
-        simp only [Matrix.submatrix_apply, boundaryMatrix, Matrix.of_apply, r, c]
-      · rw [Matrix.one_apply_eq,
-          boundarySign_insert (by decide : (0 : Fin 6) ∉ ({3, 4} : Finset (Fin 6)))]
-        have hf : (({3, 4} : Finset (Fin 6)).filter fun u => u < 0) = ∅ := by decide
-        rw [hf, Finset.card_empty, pow_zero]
-      · rw [Matrix.one_apply_ne (by decide)]
-        exact boundarySign_eq_zero_of_not_subset (by decide)
-      · rw [Matrix.one_apply_ne (by decide)]
-        exact boundarySign_eq_zero_of_not_subset (by decide)
-      · rw [Matrix.one_apply_ne (by decide)]
-        exact boundarySign_eq_zero_of_not_subset (by decide)
-      · rw [Matrix.one_apply_eq,
-          boundarySign_insert (by decide : (0 : Fin 6) ∉ ({3, 5} : Finset (Fin 6)))]
-        have hf : (({3, 5} : Finset (Fin 6)).filter fun u => u < 0) = ∅ := by decide
-        rw [hf, Finset.card_empty, pow_zero]
-      · rw [Matrix.one_apply_ne (by decide)]
-        exact boundarySign_eq_zero_of_not_subset (by decide)
-      · rw [Matrix.one_apply_ne (by decide)]
-        exact boundarySign_eq_zero_of_not_subset (by decide)
-      · rw [Matrix.one_apply_ne (by decide)]
-        exact boundarySign_eq_zero_of_not_subset (by decide)
-      · rw [Matrix.one_apply_eq,
-          boundarySign_insert (by decide : (0 : Fin 6) ∉ ({4, 5} : Finset (Fin 6)))]
-        have hf : (({4, 5} : Finset (Fin 6)).filter fun u => u < 0) = ∅ := by decide
-        rw [hf, Finset.card_empty, pow_zero]
+        simp only [Matrix.submatrix_apply, boundaryMatrix, Matrix.of_apply, r, c] <;>
+        first
+        | (rw [Matrix.one_apply_ne (by decide)]
+           exact boundarySign_eq_zero_of_not_subset (by decide))
+        | (rw [Matrix.one_apply_eq, boundarySign_insert (by decide),
+             Finset.filter_eq_empty_iff.2 (fun u _ => Fin.not_lt_zero u),
+             Finset.card_empty, pow_zero])
     have h3 : ((wedgeCircleSphereComplex.boundaryMatrix K 2).submatrix r c).rank = 3 := by
       rw [hsub, Matrix.rank_one, Fintype.card_fin]
     exact h3.symm.le.trans (Matrix.rank_submatrix_le _ r c)
-  -- Upper bound `rank(∂₂) ≤ 3` via the explicit 2-cycle of the hollow tetrahedron `∂Δ³_{0,3,4,5}`.
+  -- Upper bound `rank(∂₂) ≤ 3` via the explicit 2-cycle `∂₃({0, 3, 4, 5})`.
   have hle : (wedgeCircleSphereComplex.boundaryMatrix K 2).rank ≤ 3 := by
-    let f0 : wedgeCircleSphereComplex.kFaces 3 := ⟨{3, 4, 5}, by decide⟩
-    let f1 : wedgeCircleSphereComplex.kFaces 3 := ⟨{0, 4, 5}, by decide⟩
-    let f2 : wedgeCircleSphereComplex.kFaces 3 := ⟨{0, 3, 5}, by decide⟩
-    let f3 : wedgeCircleSphereComplex.kFaces 3 := ⟨{0, 3, 4}, by decide⟩
-    let v : wedgeCircleSphereComplex.kFaces 3 → K := fun σ =>
-      if σ = f0 then 1 else if σ = f1 then -1 else if σ = f2 then 1 else -1
+    let τ₀ : Finset (Fin 6) := {0, 3, 4, 5}
+    have hτ₀_card : τ₀.card = 4 := by decide
+    let Δplus : AbstractSimplicialComplex (Fin 6) :=
+      { faces := insert τ₀ wedgeCircleSphereComplex.faces
+        empty_mem := Finset.mem_insert_of_mem wedgeCircleSphereComplex.empty_mem
+        down_closed := fun {σ τ} hτ hστ => by
+          rcases Finset.mem_insert.1 hτ with rfl | hτ'
+          · by_cases hEq : σ = τ₀
+            · exact hEq ▸ Finset.mem_insert_self _ _
+            · refine Finset.mem_insert_of_mem (Finset.mem_filter.2
+                ⟨Finset.mem_powerset.2 (Finset.subset_univ _), Or.inr ⟨hστ, ?_⟩⟩)
+              have hlt := Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hστ, hEq⟩)
+              omega
+          · exact Finset.mem_insert_of_mem (wedgeCircleSphereComplex.down_closed hτ' hστ) }
+    have hk2 : Δplus.kFaces 2 = wedgeCircleSphereComplex.kFaces 2 := by
+      simp only [kFaces, Δplus, Finset.filter_insert, hτ₀_card, show (4 : ℕ) ≠ 2 by decide,
+        ↓reduceIte]
+    have hk3_eq : Δplus.kFaces 3 = wedgeCircleSphereComplex.kFaces 3 := by
+      simp only [kFaces, Δplus, Finset.filter_insert, hτ₀_card, show (4 : ℕ) ≠ 3 by decide,
+        ↓reduceIte]
+    have hτ₀_mem : τ₀ ∈ Δplus.kFaces 4 :=
+      Finset.mem_filter.2 ⟨Finset.mem_insert_self _ _, hτ₀_card⟩
+    let v : wedgeCircleSphereComplex.kFaces 3 → K := fun σ => boundarySign K σ.val τ₀
     have hv_ne : v ≠ 0 := by
       intro h0
-      have hv0 := congrFun h0 f0
-      simp only [v, ↓reduceIte, Pi.zero_apply, one_ne_zero] at hv0
+      have hv0 := congrFun h0 ⟨{3, 4, 5}, by decide⟩
+      exact boundarySign_ne_zero_of_sdiff_card_one (by decide) (by decide) hv0
     have hv_ker : (wedgeCircleSphereComplex.boundaryMatrix K 2).mulVecLin v = 0 := by
+      have hmul0 := Δplus.boundaryMatrix_mul_succ_eq_zero K 2
       ext e
-      change ∑ σ : wedgeCircleSphereComplex.kFaces 3,
-        boundarySign K e.val σ.val * v σ = 0
-      have huniv : (Finset.univ : Finset (wedgeCircleSphereComplex.kFaces 3)) =
-          {f0, f1, f2, f3} := by decide
-      rw [huniv]
-      have h01 : f0 ≠ f1 := by decide
-      have h02 : f0 ≠ f2 := by decide
-      have h03 : f0 ≠ f3 := by decide
-      have h12 : f1 ≠ f2 := by decide
-      have h13 : f1 ≠ f3 := by decide
-      have h23 : f2 ≠ f3 := by decide
-      have hm0 : f0 ∉ ({f1, f2, f3} : Finset (wedgeCircleSphereComplex.kFaces 3)) := by decide
-      have hm1 : f1 ∉ ({f2, f3} : Finset (wedgeCircleSphereComplex.kFaces 3)) := by decide
-      have hm2 : f2 ∉ ({f3} : Finset (wedgeCircleSphereComplex.kFaces 3)) := by decide
-      rw [Finset.sum_insert hm0, Finset.sum_insert hm1, Finset.sum_insert hm2, Finset.sum_singleton]
-      have hv0 : v f0 = 1 := by simp only [v, ↓reduceIte]
-      have hv1 : v f1 = -1 := by simp only [v, h01.symm, ↓reduceIte]
-      have hv2 : v f2 = 1 := by simp only [v, h02.symm, h12.symm, ↓reduceIte]
-      have hv3 : v f3 = -1 := by simp only [v, h03.symm, h13.symm, h23.symm, ↓reduceIte]
-      rw [hv0, hv1, hv2, hv3]
-      -- Case-split over all 9 edges of `wedgeCircleSphereComplex`.
-      have he_all : ∀ s ∈ wedgeCircleSphereComplex.kFaces 2,
-          s = {0, 1} ∨ s = {0, 2} ∨ s = {1, 2} ∨
-          s = {0, 3} ∨ s = {0, 4} ∨ s = {0, 5} ∨
-          s = {3, 4} ∨ s = {3, 5} ∨ s = {4, 5} := by decide
-      have he_cases := he_all e.val e.property
-      rcases he_cases with h | h | h | h | h | h | h | h | h <;> rw [h]
-      · have h0 : boundarySign K ({0, 1} : Finset (Fin 6)) f0.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h1 : boundarySign K ({0, 1} : Finset (Fin 6)) f1.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h2 : boundarySign K ({0, 1} : Finset (Fin 6)) f2.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h3 : boundarySign K ({0, 1} : Finset (Fin 6)) f3.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        rw [h0, h1, h2, h3]; ring
-      · have h0 : boundarySign K ({0, 2} : Finset (Fin 6)) f0.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h1 : boundarySign K ({0, 2} : Finset (Fin 6)) f1.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h2 : boundarySign K ({0, 2} : Finset (Fin 6)) f2.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h3 : boundarySign K ({0, 2} : Finset (Fin 6)) f3.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        rw [h0, h1, h2, h3]; ring
-      · have h0 : boundarySign K ({1, 2} : Finset (Fin 6)) f0.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h1 : boundarySign K ({1, 2} : Finset (Fin 6)) f1.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h2 : boundarySign K ({1, 2} : Finset (Fin 6)) f2.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h3 : boundarySign K ({1, 2} : Finset (Fin 6)) f3.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        rw [h0, h1, h2, h3]; ring
-      · -- `{0, 3}` lies in `f2` (sign `+1`) and `f3` (sign `+1`).
-        have h0 : boundarySign K ({0, 3} : Finset (Fin 6)) f0.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h1 : boundarySign K ({0, 3} : Finset (Fin 6)) f1.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h2 : boundarySign K ({0, 3} : Finset (Fin 6)) f2.val = 1 := by
-          have heq : f2.val = insert (5 : Fin 6) {0, 3} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({0, 3} : Finset (Fin 6)).filter fun u => u < 5).card = 2 := by decide
-          rw [hf]; norm_num
-        have h3 : boundarySign K ({0, 3} : Finset (Fin 6)) f3.val = 1 := by
-          have heq : f3.val = insert (4 : Fin 6) {0, 3} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({0, 3} : Finset (Fin 6)).filter fun u => u < 4).card = 2 := by decide
-          rw [hf]; norm_num
-        rw [h0, h1, h2, h3]; ring
-      · -- `{0, 4}` lies in `f1` (sign `+1`) and `f3` (sign `-1`).
-        have h0 : boundarySign K ({0, 4} : Finset (Fin 6)) f0.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h1 : boundarySign K ({0, 4} : Finset (Fin 6)) f1.val = 1 := by
-          have heq : f1.val = insert (5 : Fin 6) {0, 4} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({0, 4} : Finset (Fin 6)).filter fun u => u < 5).card = 2 := by decide
-          rw [hf]; norm_num
-        have h2 : boundarySign K ({0, 4} : Finset (Fin 6)) f2.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h3 : boundarySign K ({0, 4} : Finset (Fin 6)) f3.val = -1 := by
-          have heq : f3.val = insert (3 : Fin 6) {0, 4} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({0, 4} : Finset (Fin 6)).filter fun u => u < 3).card = 1 := by decide
-          rw [hf]; norm_num
-        rw [h0, h1, h2, h3]; ring
-      · -- `{0, 5}` lies in `f1` (sign `-1`) and `f2` (sign `-1`).
-        have h0 : boundarySign K ({0, 5} : Finset (Fin 6)) f0.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h1 : boundarySign K ({0, 5} : Finset (Fin 6)) f1.val = -1 := by
-          have heq : f1.val = insert (4 : Fin 6) {0, 5} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({0, 5} : Finset (Fin 6)).filter fun u => u < 4).card = 1 := by decide
-          rw [hf]; norm_num
-        have h2 : boundarySign K ({0, 5} : Finset (Fin 6)) f2.val = -1 := by
-          have heq : f2.val = insert (3 : Fin 6) {0, 5} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({0, 5} : Finset (Fin 6)).filter fun u => u < 3).card = 1 := by decide
-          rw [hf]; norm_num
-        have h3 : boundarySign K ({0, 5} : Finset (Fin 6)) f3.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        rw [h0, h1, h2, h3]; ring
-      · -- `{3, 4}` lies in `f0` (sign `+1`) and `f3` (sign `+1`).
-        have h0 : boundarySign K ({3, 4} : Finset (Fin 6)) f0.val = 1 := by
-          have heq : f0.val = insert (5 : Fin 6) {3, 4} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({3, 4} : Finset (Fin 6)).filter fun u => u < 5).card = 2 := by decide
-          rw [hf]; norm_num
-        have h1 : boundarySign K ({3, 4} : Finset (Fin 6)) f1.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h2 : boundarySign K ({3, 4} : Finset (Fin 6)) f2.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h3 : boundarySign K ({3, 4} : Finset (Fin 6)) f3.val = 1 := by
-          have heq : f3.val = insert (0 : Fin 6) {3, 4} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({3, 4} : Finset (Fin 6)).filter fun u => u < 0).card = 0 := by decide
-          rw [hf]; norm_num
-        rw [h0, h1, h2, h3]; ring
-      · -- `{3, 5}` lies in `f0` (sign `-1`) and `f2` (sign `+1`).
-        have h0 : boundarySign K ({3, 5} : Finset (Fin 6)) f0.val = -1 := by
-          have heq : f0.val = insert (4 : Fin 6) {3, 5} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({3, 5} : Finset (Fin 6)).filter fun u => u < 4).card = 1 := by decide
-          rw [hf]; norm_num
-        have h1 : boundarySign K ({3, 5} : Finset (Fin 6)) f1.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h2 : boundarySign K ({3, 5} : Finset (Fin 6)) f2.val = 1 := by
-          have heq : f2.val = insert (0 : Fin 6) {3, 5} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({3, 5} : Finset (Fin 6)).filter fun u => u < 0).card = 0 := by decide
-          rw [hf]; norm_num
-        have h3 : boundarySign K ({3, 5} : Finset (Fin 6)) f3.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        rw [h0, h1, h2, h3]; ring
-      · -- `{4, 5}` lies in `f0` (sign `+1`) and `f1` (sign `+1`).
-        have h0 : boundarySign K ({4, 5} : Finset (Fin 6)) f0.val = 1 := by
-          have heq : f0.val = insert (3 : Fin 6) {4, 5} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({4, 5} : Finset (Fin 6)).filter fun u => u < 3).card = 0 := by decide
-          rw [hf]; norm_num
-        have h1 : boundarySign K ({4, 5} : Finset (Fin 6)) f1.val = 1 := by
-          have heq : f1.val = insert (0 : Fin 6) {4, 5} := by decide
-          rw [heq, boundarySign_insert (by decide)]
-          have hf : (({4, 5} : Finset (Fin 6)).filter fun u => u < 0).card = 0 := by decide
-          rw [hf]; norm_num
-        have h2 : boundarySign K ({4, 5} : Finset (Fin 6)) f2.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        have h3 : boundarySign K ({4, 5} : Finset (Fin 6)) f3.val = 0 :=
-          boundarySign_eq_zero_of_not_subset (by decide)
-        rw [h0, h1, h2, h3]; ring
+      have hEntry := congrFun (congrFun hmul0 ⟨e.val, hk2.superset e.property⟩) ⟨τ₀, hτ₀_mem⟩
+      simp only [Matrix.mul_apply, Matrix.zero_apply, boundaryMatrix, Matrix.of_apply] at hEntry
+      change ∑ σ : wedgeCircleSphereComplex.kFaces 3, boundarySign K e.val σ.val * v σ = 0
+      rw [← hEntry]
+      refine Finset.sum_nbij' (fun σ => ⟨σ.val, hk3_eq.superset σ.property⟩)
+        (fun σ => ⟨σ.val, hk3_eq.subset σ.property⟩)
+        (fun _ _ => Finset.mem_univ _) (fun _ _ => Finset.mem_univ _)
+        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
     have hker_pos : 1 ≤ Module.finrank K
         (LinearMap.ker (wedgeCircleSphereComplex.boundaryMatrix K 2).mulVecLin) := by
       have hspan_le : Submodule.span K ({v} : Set (wedgeCircleSphereComplex.kFaces 3 → K)) ≤
@@ -1575,9 +1394,7 @@ private theorem wedge_rank_2 (K : Type*) [Field K] :
         change (wedgeCircleSphereComplex.boundaryMatrix K 2).mulVecLin u = 0
         rw [hu]
         exact hv_ker
-      have h1 : Module.finrank K (Submodule.span K ({v} : Set _)) = 1 :=
-        finrank_span_singleton hv_ne
-      exact h1.symm.le.trans (Submodule.finrank_mono hspan_le)
+      exact (finrank_span_singleton hv_ne).symm.le.trans (Submodule.finrank_mono hspan_le)
     have hrn := LinearMap.finrank_range_add_finrank_ker
       (wedgeCircleSphereComplex.boundaryMatrix K 2).mulVecLin
     rw [Matrix.finrank_range_mulVecLin, Module.finrank_fintype_fun_eq_card, Fintype.card_coe,
@@ -1616,46 +1433,32 @@ theorem wedgeCircleSphereComplex_reducedBetti_two (K : Type*) [Field K] :
 /-- `wedgeCircleSphereComplex` is not Whitehead-collapsible (despite `χ̃ = 0`). -/
 theorem not_whiteheadCollapsible_wedgeCircleSphereComplex :
     ¬ wedgeCircleSphereComplex.WhiteheadCollapsible :=
-  not_whiteheadCollapsible_of_reducedBetti_pos ℚ
-    (by rw [wedgeCircleSphereComplex_reducedBetti_one ℚ]; norm_num)
+  not_whiteheadCollapsible_of_reducedBetti_pos ℚ <| by
+    rw [wedgeCircleSphereComplex_reducedBetti_one ℚ]
+    norm_num
 
 /-! ### Simplicial evasiveness: non-collapsibility implies full decision-tree complexity -/
+
+private theorem whiteheadCollapsible_of_faces_eq_pair {Δ : AbstractSimplicialComplex ι} {v : ι}
+    (h : Δ.faces = {∅, {v}}) : Δ.WhiteheadCollapsible := by
+  convert WhiteheadCollapsible.vertex v
 
 private theorem whiteheadCollapsible_map {ι' : Type*} [DecidableEq ι']
     (f : ι' ↪ ι) {Δ : AbstractSimplicialComplex ι'} (h : Δ.WhiteheadCollapsible) :
     (Δ.map f).WhiteheadCollapsible := by
   induction h with
   | vertex v₀ =>
-    have hfaces : (AbstractSimplicialComplex.map f
-        ⟨{∅, {v₀}}, Finset.mem_insert_self ∅ {{v₀}}, fun {σ τ} hτ hστ => by
-          rcases Finset.mem_insert.1 hτ with rfl | hτ'
-          · rw [Finset.subset_empty.1 hστ]; exact Finset.mem_insert_self ∅ _
-          · rw [Finset.mem_singleton.1 hτ'] at hστ
-            rcases Finset.subset_singleton_iff.1 hστ with rfl | rfl
-            · exact Finset.mem_insert_self ∅ _
-            · exact Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩).faces =
-        {∅, {f v₀}} := by
-      ext η
-      simp only [map, Finset.mem_map, Finset.mem_insert, Finset.mem_singleton,
-        Function.Embedding.coeFn_mk]
-      constructor
-      · rintro ⟨σ, rfl | rfl, rfl⟩
-        · exact Or.inl (Finset.map_empty f)
-        · exact Or.inr (Finset.map_singleton f v₀)
-      · rintro (rfl | rfl)
-        · exact ⟨∅, Or.inl rfl, Finset.map_empty f⟩
-        · exact ⟨{v₀}, Or.inr rfl, Finset.map_singleton f v₀⟩
-    have heq : AbstractSimplicialComplex.map f _ =
-        ⟨{∅, {f v₀}}, Finset.mem_insert_self ∅ {{f v₀}}, fun {σ τ} hτ hστ => by
-          rcases Finset.mem_insert.1 hτ with rfl | hτ'
-          · rw [Finset.subset_empty.1 hστ]; exact Finset.mem_insert_self ∅ _
-          · rw [Finset.mem_singleton.1 hτ'] at hστ
-            rcases Finset.subset_singleton_iff.1 hστ with rfl | rfl
-            · exact Finset.mem_insert_self ∅ _
-            · exact Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩ :=
-      AbstractSimplicialComplex.ext hfaces
-    rw [heq]
-    exact WhiteheadCollapsible.vertex (f v₀)
+    refine whiteheadCollapsible_of_faces_eq_pair (v := f v₀) ?_
+    ext η
+    simp only [map, Finset.mem_map, Finset.mem_insert, Finset.mem_singleton,
+      Function.Embedding.coeFn_mk]
+    constructor
+    · rintro ⟨σ, rfl | rfl, rfl⟩
+      · exact Or.inl (Finset.map_empty f)
+      · exact Or.inr (Finset.map_singleton f v₀)
+    · rintro (rfl | rfl)
+      · exact ⟨∅, Or.inl rfl, Finset.map_empty f⟩
+      · exact ⟨{v₀}, Or.inr rfl, Finset.map_singleton f v₀⟩
   | @collapse Δ Δ' σ τ hpair hfaces _ ih =>
     obtain ⟨hσmem, hτmem, hσne, hστ, hdiff1, huniq⟩ := hpair
     refine WhiteheadCollapsible.collapse (σ := σ.map f) (τ := τ.map f) ?_ ?_ ih
@@ -1764,47 +1567,35 @@ private theorem whiteheadCollapsible_of_cone (v : ι) :
               rw [Finset.erase_insert hvα, Finset.erase_insert hvσ] at h1
               exact h1
             exact hα1.1 hαeq
-      have hσin_er : σ ∈ Δ.faces.erase τ := Finset.mem_erase.2 ⟨hστ.ne, hσmem⟩
       have hcard' : Δ'.faces.card < n := by
-        have h1 : Δ'.faces.card + 1 = (Δ.faces.erase τ).card := Finset.card_erase_add_one hσin_er
-        have h2 : (Δ.faces.erase τ).card + 1 = Δ.faces.card := Finset.card_erase_add_one hτmem
-        omega
+        change ((Δ.faces.erase τ).erase σ).card < n
+        finset_card
       exact WhiteheadCollapsible.collapse hpair rfl (ih Δ'.faces.card hcard' Δ' rfl hcone')
     · -- Only `∅` and `{v}` can lie in `Δ.faces`.
-      have hfaces : Δ.faces = {∅, {v}} := by
-        ext η
-        simp only [Finset.mem_insert, Finset.mem_singleton]
-        constructor
-        · intro hη
-          by_cases hvη : v ∈ η
-          · let η' := η.erase v
-            have hη'mem : η' ∈ Δ.faces := Δ.down_closed hη (Finset.erase_subset v η)
-            have hη'emp : η' = ∅ := by
-              by_contra hne'
-              exact hne ⟨η', Finset.mem_filter.2
-                ⟨hη'mem, Finset.notMem_erase v η, Finset.ne_empty_iff_nonempty.1 hne'⟩⟩
-            have hηv : η = {v} := by
-              rw [← Finset.insert_erase hvη]
-              change insert v η' = {v}
-              rw [hη'emp]
-              rfl
-            exact Or.inr hηv
-          · by_contra hnot
-            push Not at hnot
-            exact hne ⟨η, Finset.mem_filter.2 ⟨hη, hvη, hnot.1⟩⟩
-        · rintro (rfl | rfl)
-          · exact Δ.empty_mem
-          · exact hcone ∅ Δ.empty_mem
-      have heq : Δ = ⟨{∅, {v}}, Finset.mem_insert_self ∅ {{v}}, fun {σ τ} hτ hστ => by
-          rcases Finset.mem_insert.1 hτ with rfl | hτ'
-          · rw [Finset.subset_empty.1 hστ]; exact Finset.mem_insert_self ∅ _
-          · rw [Finset.mem_singleton.1 hτ'] at hστ
-            rcases Finset.subset_singleton_iff.1 hστ with rfl | rfl
-            · exact Finset.mem_insert_self ∅ _
-            · exact Finset.mem_insert_of_mem (Finset.mem_singleton_self _)⟩ :=
-        AbstractSimplicialComplex.ext hfaces
-      rw [heq]
-      exact WhiteheadCollapsible.vertex v
+      refine whiteheadCollapsible_of_faces_eq_pair (v := v) ?_
+      ext η
+      simp only [Finset.mem_insert, Finset.mem_singleton]
+      constructor
+      · intro hη
+        by_cases hvη : v ∈ η
+        · let η' := η.erase v
+          have hη'mem : η' ∈ Δ.faces := Δ.down_closed hη (Finset.erase_subset v η)
+          have hη'emp : η' = ∅ := by
+            by_contra hne'
+            exact hne ⟨η', Finset.mem_filter.2
+              ⟨hη'mem, Finset.notMem_erase v η, Finset.ne_empty_iff_nonempty.1 hne'⟩⟩
+          have hηv : η = {v} := by
+            rw [← Finset.insert_erase hvη]
+            change insert v η' = {v}
+            rw [hη'emp]
+            rfl
+          exact Or.inr hηv
+        · by_contra hnot
+          push Not at hnot
+          exact hne ⟨η, Finset.mem_filter.2 ⟨hη, hvη, hnot.1⟩⟩
+      · rintro (rfl | rfl)
+        · exact Δ.empty_mem
+        · exact hcone ∅ Δ.empty_mem
 
 /-- Cone-gluing collapse lemma (Kahn, Saks, and Sturtevant, 1984, Prop. 2.1): if `D` is a complex
 avoiding `v` and `L` is a collapsible subcomplex of `D`, then `D ∪ (v * L)` collapses onto `D`. -/
@@ -1833,15 +1624,15 @@ private theorem whiteheadCollapsible_union_cone_of_collapsible
       simp only [Finset.mem_image, Finset.mem_insert, Finset.mem_singleton]
       constructor
       · rintro ⟨σ, rfl | rfl, rfl⟩
-        · exact Or.inl (by rw [Finset.map_empty]; rfl)
+        · exact Or.inl (congrArg (insert v) (Finset.map_empty _))
         · exact Or.inr (by simp only [Finset.map_singleton, Function.Embedding.coeFn_mk])
       · rintro (rfl | rfl)
-        · exact ⟨∅, Or.inl rfl, by rw [Finset.map_empty]; rfl⟩
+        · exact ⟨∅, Or.inl rfl, congrArg (insert v) (Finset.map_empty _)⟩
         · exact ⟨{w}, Or.inr rfl, by simp only [Finset.map_singleton, Function.Embedding.coeFn_mk]⟩
     have hv_ne_w : v ≠ w.val := w.property.symm
     have hpair : Δ.IsFreeFacePair {v} {v, w.val} := by
       refine ⟨?_, ?_, Finset.singleton_nonempty v, ?_, ?_, ?_⟩
-      · rw [hΔfaces']; exact Finset.mem_union_right _ (Finset.mem_insert_self {v} _)
+      · exact hΔfaces' ▸ Finset.mem_union_right _ (Finset.mem_insert_self {v} _)
       · rw [hΔfaces']
         exact Finset.mem_union_right _ (Finset.mem_insert_of_mem (Finset.mem_singleton_self _))
       · refine Finset.ssubset_iff_subset_ne.2 ⟨?_, ?_⟩
@@ -1882,18 +1673,20 @@ private theorem whiteheadCollapsible_union_cone_of_collapsible
     obtain ⟨hσL, hτL, hσne, hστ, hdiff1, huniqL⟩ := hpairL
     let σ' := insert v (σ.map emb)
     let τ' := insert v (τ.map emb)
+    have hcone_inj {a b : Finset {i : ι // i ≠ v}}
+        (heq : insert v (a.map emb) = insert v (b.map emb)) : a = b := by
+      have h := congrArg (fun s => Finset.erase s v) heq
+      rw [Finset.erase_insert (hv_not_map a), Finset.erase_insert (hv_not_map b)] at h
+      exact Finset.map_injective emb h
     have hpairΔ : Δ.IsFreeFacePair σ' τ' := by
       refine ⟨?_, ?_, Finset.insert_nonempty v _, ?_, ?_, ?_⟩
       · rw [hΔfaces]
         exact Finset.mem_union_right _ (Finset.mem_image.2 ⟨σ, hσL, rfl⟩)
       · rw [hΔfaces]
         exact Finset.mem_union_right _ (Finset.mem_image.2 ⟨τ, hτL, rfl⟩)
-      · refine Finset.ssubset_iff_subset_ne.2
-          ⟨Finset.insert_subset_insert v (Finset.map_subset_map.2 hστ.subset), ?_⟩
-        intro heq
-        have h1 := congrArg (fun s => Finset.erase s v) heq
-        rw [Finset.erase_insert (hv_not_map σ), Finset.erase_insert (hv_not_map τ)] at h1
-        exact hστ.ne (Finset.map_injective emb h1)
+      · exact Finset.ssubset_iff_subset_ne.2
+          ⟨Finset.insert_subset_insert v (Finset.map_subset_map.2 hστ.subset),
+            fun heq => hστ.ne (hcone_inj heq)⟩
       · have hsdiff : τ' \ σ' = (τ \ σ).map emb := by
           ext x
           simp only [τ', σ', Finset.mem_sdiff, Finset.mem_insert, Finset.mem_map]
@@ -1970,20 +1763,11 @@ private theorem whiteheadCollapsible_union_cone_of_collapsible
       · rintro (hDη | ⟨α, ⟨h1, h2, hαL⟩, rfl⟩)
         · refine ⟨fun h => hDv η hDη (h ▸ Finset.mem_insert_self v _),
             fun h => hDv η hDη (h ▸ Finset.mem_insert_self v _), Or.inl hDη⟩
-        · refine ⟨?_, ?_, Or.inr ⟨α, hαL, rfl⟩⟩
-          · intro heq
-            have h := congrArg (fun s => Finset.erase s v) heq
-            rw [Finset.erase_insert (hv_not_map α), Finset.erase_insert (hv_not_map σ)] at h
-            exact h1 (Finset.map_injective emb h)
-          · intro heq
-            have h := congrArg (fun s => Finset.erase s v) heq
-            rw [Finset.erase_insert (hv_not_map α), Finset.erase_insert (hv_not_map τ)] at h
-            exact h2 (Finset.map_injective emb h)
+        · exact ⟨fun heq => h1 (hcone_inj heq), fun heq => h2 (hcone_inj heq),
+            Or.inr ⟨α, hαL, rfl⟩⟩
       · rintro ⟨h1, h2, hDη | ⟨α, hαL, rfl⟩⟩
         · exact Or.inl hDη
-        · refine Or.inr ⟨α, ⟨?_, ?_, hαL⟩, rfl⟩
-          · intro heq; subst heq; exact h1 rfl
-          · intro heq; subst heq; exact h2 rfl
+        · exact Or.inr ⟨α, ⟨fun heq => h1 (heq ▸ rfl), fun heq => h2 (heq ▸ rfl), hαL⟩, rfl⟩
     exact WhiteheadCollapsible.collapse hpairΔ hΔ'faces (ih hL'sub Δ' rfl)
 
 /-- Restrict a decision tree on `ι` to `{i : ι // i ≠ v}` by fixing coordinate `v` to `b`. -/
@@ -2097,103 +1881,95 @@ private theorem whiteheadCollapsible_of_forall_queries_ne_univ :
           rw [Fintype.card_subtype_compl, Fintype.card_subtype_eq, hcard]
           omega
         have _ : Nonempty ι' := Fintype.card_pos_iff.1 (by omega)
-        -- Deletion subcomplex `del_v(Δ)` on `ι'`.
-        let del : AbstractSimplicialComplex ι' :=
-          { faces := Finset.univ.powerset.filter fun A => A.map emb ∈ Δ.faces
+        let faceMap (b : Bool) (A : Finset ι') : Finset ι :=
+          if b then insert v (A.map emb) else A.map emb
+        let branchComplex (b : Bool) (h0 : faceMap b ∅ ∈ Δ.faces) : AbstractSimplicialComplex ι' :=
+          { faces := Finset.univ.powerset.filter fun A => faceMap b A ∈ Δ.faces
             empty_mem := by
-              simp only [Finset.mem_filter, Finset.mem_powerset, Finset.empty_subset,
-                Finset.map_empty, true_and]
-              exact Δ.empty_mem
+              simp only [Finset.mem_filter, Finset.mem_powerset, Finset.empty_subset, true_and]
+              exact h0
             down_closed := fun {A B} hB hAB => by
               simp only [Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ, true_and]
                 at hB ⊢
-              exact Δ.down_closed hB (Finset.map_subset_map.2 hAB) }
-        have hsupp_ext_false : ∀ y : ι' → Bool,
-            BitString.supportEquiv (extendBit v false y) = (BitString.supportEquiv y).map emb := by
-          intro y
-          ext i
-          simp only [BitString.mem_supportEquiv, extendBit, Finset.mem_map, emb,
-            Function.Embedding.coeFn_mk]
-          by_cases h : i = v
-          · simp only [h, ↓reduceDIte]
-            constructor
-            · intro hf; exact absurd hf Bool.false_ne_true
-            · rintro ⟨u, _, hu⟩; exact absurd hu u.property
-          · simp only [h, ↓reduceDIte]
-            constructor
-            · intro hy; exact ⟨⟨i, h⟩, hy, rfl⟩
-            · rintro ⟨u, hu, rfl⟩; exact hu
-        have ht0_comp : (restrictTreeAt v false t₀).Computes del.outsideIndicator := by
-          intro y
-          rw [eval_restrictTreeAt]
-          have hnode := ht (extendBit v false y)
-          simp only [Cslib.DecisionTree.eval_node, extendBit, ↓reduceDIte, Bool.cond_false] at hnode
-          rw [hnode]
-          unfold outsideIndicator
-          rw [hsupp_ext_false y]
-          simp only [del, Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ, true_and]
-        have ht0_noall : ∀ y : ι' → Bool, (restrictTreeAt v false t₀).queries y ≠ Finset.univ := by
-          intro y hall
-          apply hnoall (extendBit v false y)
-          ext i
-          simp only [Finset.mem_univ, iff_true, Cslib.DecisionTree.queries_node, extendBit,
-            ↓reduceDIte, Bool.cond_false, Finset.mem_insert]
-          by_cases hiv : i = v
-          · exact Or.inl hiv
-          · refine Or.inr (queries_restrictTreeAt_subset v false t₀ y ⟨i, hiv⟩ ?_)
-            rw [hall]
-            exact Finset.mem_univ _
-        have hdel_col : del.WhiteheadCollapsible :=
-          ih del hcard' (restrictTreeAt v false t₀) ht0_comp ht0_noall
-        by_cases hvface : ({v} : Finset ι) ∈ Δ.faces
-        · -- Link subcomplex `lk_v(Δ)` on `ι'`.
-          let lk : AbstractSimplicialComplex ι' :=
-            { faces := Finset.univ.powerset.filter fun A => insert v (A.map emb) ∈ Δ.faces
-              empty_mem := by
-                simp only [Finset.mem_filter, Finset.mem_powerset, Finset.empty_subset,
-                  Finset.map_empty, true_and]
-                exact hvface
-              down_closed := fun {A B} hB hAB => by
-                simp only [Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ, true_and]
-                  at hB ⊢
-                exact Δ.down_closed hB
+              cases b
+              · exact Δ.down_closed hB (Finset.map_subset_map.2 hAB)
+              · exact Δ.down_closed hB
                   (Finset.insert_subset_insert v (Finset.map_subset_map.2 hAB)) }
-          have hsupp_ext_true : ∀ y : ι' → Bool,
-              BitString.supportEquiv (extendBit v true y) =
-                insert v ((BitString.supportEquiv y).map emb) := by
-            intro y
-            ext i
-            simp only [BitString.mem_supportEquiv, extendBit, Finset.mem_insert,
-              Finset.mem_map, emb, Function.Embedding.coeFn_mk]
-            by_cases h : i = v
-            · simp only [h, ↓reduceDIte, true_or]
-            · simp only [h, ↓reduceDIte, false_or]
-              constructor
-              · intro hy; exact ⟨⟨i, h⟩, hy, rfl⟩
-              · rintro ⟨u, hu, rfl⟩; exact hu
-          have ht1_comp : (restrictTreeAt v true t₁).Computes lk.outsideIndicator := by
-            intro y
-            rw [eval_restrictTreeAt]
-            have hnode := ht (extendBit v true y)
-            simp only [Cslib.DecisionTree.eval_node, extendBit, ↓reduceDIte,
-              Bool.cond_true] at hnode
+        have hsupp_ext (b : Bool) (y : ι' → Bool) :
+            BitString.supportEquiv (extendBit v b y) = faceMap b (BitString.supportEquiv y) := by
+          ext i
+          simp only [BitString.mem_supportEquiv, extendBit, faceMap, emb]
+          by_cases h : i = v
+          · cases b
+            · simp only [h, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, Finset.mem_map,
+                BitString.mem_supportEquiv, Function.Embedding.coeFn_mk, false_iff, not_exists,
+                not_and]
+              exact fun x _ => x.property
+            · simp [h]
+          · cases b <;>
+              simp only [h, ↓reduceDIte, ↓reduceIte, Bool.false_eq_true, Finset.mem_insert,
+                false_or, Finset.mem_map, BitString.mem_supportEquiv,
+                Function.Embedding.coeFn_mk] <;>
+            exact ⟨fun hy => ⟨⟨i, h⟩, hy, rfl⟩,
+              fun ⟨a, ha, hai⟩ => by rwa [show (⟨i, h⟩ : ι') = a from Subtype.ext hai.symm]⟩
+        have hbranch_col (b : Bool) (h0 : faceMap b ∅ ∈ Δ.faces) :
+            (branchComplex b h0).WhiteheadCollapsible := by
+          let tb := cond b t₁ t₀
+          have htb_eval (x : ι → Bool) :
+              tb.eval x = bif b then t₁.eval x else t₀.eval x := by
+            cases b <;> rfl
+          have htb_q (x : ι → Bool) :
+              tb.queries x = bif b then t₁.queries x else t₀.queries x := by
+            cases b <;> rfl
+          refine ih (branchComplex b h0) hcard' (restrictTreeAt v b tb) ?_ ?_
+          · intro y
+            rw [eval_restrictTreeAt, htb_eval]
+            have hnode := ht (extendBit v b y)
+            simp only [Cslib.DecisionTree.eval_node, extendBit, ↓reduceDIte] at hnode
             rw [hnode]
             unfold outsideIndicator
-            rw [hsupp_ext_true y]
-            simp only [lk, Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ, true_and]
-          have ht1_noall : ∀ y : ι' → Bool, (restrictTreeAt v true t₁).queries y ≠ Finset.univ := by
-            intro y hall
-            apply hnoall (extendBit v true y)
+            rw [hsupp_ext b y]
+            simp only [branchComplex, Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ,
+              true_and]
+          · intro y hall
+            apply hnoall (extendBit v b y)
             ext i
             simp only [Finset.mem_univ, iff_true, Cslib.DecisionTree.queries_node, extendBit,
-              ↓reduceDIte, Bool.cond_true, Finset.mem_insert]
+              ↓reduceDIte, Finset.mem_insert, ← htb_q]
             by_cases hiv : i = v
             · exact Or.inl hiv
-            · refine Or.inr (queries_restrictTreeAt_subset v true t₁ y ⟨i, hiv⟩ ?_)
+            · refine Or.inr (queries_restrictTreeAt_subset v b tb y ⟨i, hiv⟩ ?_)
               rw [hall]
               exact Finset.mem_univ _
-          have hlk_col : lk.WhiteheadCollapsible :=
-            ih lk hcard' (restrictTreeAt v true t₁) ht1_comp ht1_noall
+        have hfilt_not (σ : Finset ι) (hvσ : v ∉ σ) :
+            (Finset.univ.filter fun u : ι' => u.val ∈ σ).map emb = σ := by
+          ext x
+          simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, emb,
+            Function.Embedding.coeFn_mk]
+          exact ⟨fun ⟨_, hu, hux⟩ => hux ▸ hu, fun hx => ⟨⟨x, fun h => hvσ (h ▸ hx)⟩, hx, rfl⟩⟩
+        have hfilt_mem (σ : Finset ι) (hvσ : v ∈ σ) :
+            insert v ((Finset.univ.filter fun u : ι' => u.val ∈ σ).map emb) = σ := by
+          ext x
+          simp only [Finset.mem_insert, Finset.mem_map, Finset.mem_filter, Finset.mem_univ,
+            true_and, emb, Function.Embedding.coeFn_mk]
+          constructor
+          · rintro (rfl | ⟨_, hu, rfl⟩)
+            · exact hvσ
+            · exact hu
+          · intro hx
+            by_cases hxv : x = v
+            · exact Or.inl hxv
+            · exact Or.inr ⟨⟨x, hxv⟩, hx, rfl⟩
+        have hdel0 : faceMap false ∅ ∈ Δ.faces := by
+          simpa only [faceMap, Bool.false_eq_true, ↓reduceIte, Finset.map_empty] using Δ.empty_mem
+        let del := branchComplex false hdel0
+        have hdel_col : del.WhiteheadCollapsible := hbranch_col false hdel0
+        by_cases hvface : ({v} : Finset ι) ∈ Δ.faces
+        · have hlk0 : faceMap true ∅ ∈ Δ.faces := by
+            rw [show faceMap true ∅ = {v} by simp [faceMap]]
+            exact hvface
+          let lk := branchComplex true hlk0
+          have hlk_col : lk.WhiteheadCollapsible := hbranch_col true hlk0
           have hDv : ∀ σ ∈ (del.map emb).faces, v ∉ σ := by
             intro σ hσ hvσ
             obtain ⟨A, _, rfl⟩ := Finset.mem_map.1 hσ
@@ -2214,57 +1990,15 @@ private theorem whiteheadCollapsible_of_forall_queries_ne_univ :
             constructor
             · intro hσ
               by_cases hvσ : v ∈ σ
-              · refine Or.inr ⟨Finset.univ.filter (fun u : ι' => u.val ∈ σ), ?_, ?_⟩
-                · simp only [lk, Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ,
-                    true_and]
-                  have heq : insert v
-                      ((Finset.univ.filter fun u : ι' => u.val ∈ σ).map emb) = σ := by
-                    ext x
-                    simp only [Finset.mem_insert, Finset.mem_map, Finset.mem_filter,
-                      Finset.mem_univ, true_and, emb, Function.Embedding.coeFn_mk]
-                    constructor
-                    · rintro (rfl | ⟨u, hu, rfl⟩)
-                      · exact hvσ
-                      · exact hu
-                    · intro hx
-                      by_cases hxv : x = v
-                      · exact Or.inl hxv
-                      · exact Or.inr ⟨⟨x, hxv⟩, hx, rfl⟩
-                  rw [heq]
-                  exact hσ
-                · ext x
-                  simp only [Finset.mem_insert, Finset.mem_map, Finset.mem_filter,
-                    Finset.mem_univ, true_and, emb, Function.Embedding.coeFn_mk]
-                  constructor
-                  · rintro (rfl | ⟨u, hu, rfl⟩)
-                    · exact hvσ
-                    · exact hu
-                  · intro hx
-                    by_cases hxv : x = v
-                    · exact Or.inl hxv
-                    · exact Or.inr ⟨⟨x, hxv⟩, hx, rfl⟩
-              · refine Or.inl ⟨Finset.univ.filter (fun u : ι' => u.val ∈ σ), ?_, ?_⟩
-                · simp only [del, Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ,
-                    true_and]
-                  have heq : (Finset.univ.filter fun u : ι' => u.val ∈ σ).map emb = σ := by
-                    ext x
-                    simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, emb,
-                      Function.Embedding.coeFn_mk]
-                    constructor
-                    · rintro ⟨u, hu, rfl⟩; exact hu
-                    · intro hx
-                      have hxv : x ≠ v := fun h => hvσ (h ▸ hx)
-                      exact ⟨⟨x, hxv⟩, hx, rfl⟩
-                  rw [heq]
-                  exact hσ
-                · ext x
-                  simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, emb,
-                    Function.Embedding.coeFn_mk]
-                  constructor
-                  · rintro ⟨u, hu, rfl⟩; exact hu
-                  · intro hx
-                    have hxv : x ≠ v := fun h => hvσ (h ▸ hx)
-                    exact ⟨⟨x, hxv⟩, hx, rfl⟩
+              · refine Or.inr ⟨Finset.univ.filter (fun u : ι' => u.val ∈ σ), ?_, hfilt_mem σ hvσ⟩
+                simp only [lk, branchComplex, faceMap, ↓reduceIte, Finset.mem_filter,
+                  Finset.mem_powerset, Finset.subset_univ, true_and, hfilt_mem σ hvσ]
+                exact hσ
+              · refine Or.inl ⟨Finset.univ.filter (fun u : ι' => u.val ∈ σ), ?_, hfilt_not σ hvσ⟩
+                simp only [del, branchComplex, faceMap, Bool.false_eq_true, ↓reduceIte,
+                  Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ, true_and,
+                  hfilt_not σ hvσ]
+                exact hσ
             · rintro (⟨A, hA, rfl⟩ | ⟨A, hA, rfl⟩)
               · exact (Finset.mem_filter.1 hA).2
               · exact (Finset.mem_filter.1 hA).2
@@ -2279,28 +2013,11 @@ private theorem whiteheadCollapsible_of_forall_queries_ne_univ :
             · intro hσ
               have hvσ : v ∉ σ := fun hv =>
                 hvface (Δ.down_closed hσ (Finset.singleton_subset_iff.2 hv))
-              refine ⟨Finset.univ.filter (fun u : ι' => u.val ∈ σ), ?_, ?_⟩
-              · simp only [del, Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ,
-                  true_and]
-                have heq : (Finset.univ.filter fun u : ι' => u.val ∈ σ).map emb = σ := by
-                  ext x
-                  simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, emb,
-                    Function.Embedding.coeFn_mk]
-                  constructor
-                  · rintro ⟨u, hu, rfl⟩; exact hu
-                  · intro hx
-                    have hxv : x ≠ v := fun h => hvσ (h ▸ hx)
-                    exact ⟨⟨x, hxv⟩, hx, rfl⟩
-                rw [heq]
-                exact hσ
-              · ext x
-                simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, emb,
-                  Function.Embedding.coeFn_mk]
-                constructor
-                · rintro ⟨u, hu, rfl⟩; exact hu
-                · intro hx
-                  have hxv : x ≠ v := fun h => hvσ (h ▸ hx)
-                  exact ⟨⟨x, hxv⟩, hx, rfl⟩
+              refine ⟨Finset.univ.filter (fun u : ι' => u.val ∈ σ), ?_, hfilt_not σ hvσ⟩
+              simp only [del, branchComplex, faceMap, Bool.false_eq_true, ↓reduceIte,
+                Finset.mem_filter, Finset.mem_powerset, Finset.subset_univ, true_and,
+                hfilt_not σ hvσ]
+              exact hσ
             · rintro ⟨A, hA, rfl⟩
               exact (Finset.mem_filter.1 hA).2
           rw [hΔeq]
@@ -2675,10 +2392,12 @@ def wedgeJoinSkeleton (m r : ℕ) : AbstractSimplicialComplex (Fin (6 + m)) wher
   empty_mem := by
     simp only [Finset.mem_filter, Finset.mem_powerset, Finset.empty_subset, true_and]
     have hL : leftProjection (m := m) ∅ = ∅ := by
-      ext i; simp only [leftProjection, Finset.mem_filter, Finset.mem_univ, true_and,
+      ext i
+      simp only [leftProjection, Finset.mem_filter, Finset.mem_univ, true_and,
         Finset.notMem_empty]
     have hR : rightProjection (m := m) ∅ = ∅ := by
-      ext j; simp only [rightProjection, Finset.mem_filter, Finset.mem_univ, true_and,
+      ext j
+      simp only [rightProjection, Finset.mem_filter, Finset.mem_univ, true_and,
         Finset.notMem_empty]
     rw [hL, hR, Finset.card_empty]
     exact ⟨wedgeCircleSphereComplex.empty_mem, Nat.zero_le r⟩
@@ -2705,9 +2424,7 @@ theorem wedgeJoinSkeleton_reducedEulerChar (m r : ℕ) :
     refine Finset.disjoint_left.2 fun x hxA hxB => ?_
     obtain ⟨i, _, rfl⟩ := Finset.mem_map.1 hxA
     obtain ⟨j, _, hj⟩ := Finset.mem_map.1 hxB
-    have hval := congrArg Fin.val hj
-    simp only [Fin.castAddEmb_apply, Fin.natAddEmb_apply, Fin.val_castAdd, Fin.val_natAdd] at hval
-    omega
+    fin_index [Fin.castAddEmb_apply, Fin.natAddEmb_apply]
   have hleft_comb : ∀ A B, leftProjection (combine (A, B)) = A := by
     intro A B
     ext i
@@ -2716,9 +2433,7 @@ theorem wedgeJoinSkeleton_reducedEulerChar (m r : ℕ) :
     constructor
     · rintro (⟨i', hi', hEq⟩ | ⟨j, _, hEq⟩)
       · exact (Fin.castAdd_injective 6 m hEq) ▸ hi'
-      · have hval := congrArg Fin.val hEq
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-        omega
+      · fin_index
     · intro hi
       exact Or.inl ⟨i, hi, rfl⟩
   have hright_comb : ∀ A B, rightProjection (combine (A, B)) = B := by
@@ -2728,9 +2443,7 @@ theorem wedgeJoinSkeleton_reducedEulerChar (m r : ℕ) :
       Finset.mem_union, Finset.mem_map, Fin.castAddEmb_apply, Fin.natAddEmb_apply]
     constructor
     · rintro (⟨i, _, hEq⟩ | ⟨j', hj', hEq⟩)
-      · have hval := congrArg Fin.val hEq
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-        omega
+      · fin_index
       · exact (Fin.natAdd_injective m 6 hEq) ▸ hj'
     · intro hj
       exact Or.inr ⟨j, hj, rfl⟩
@@ -2746,15 +2459,12 @@ theorem wedgeJoinSkeleton_reducedEulerChar (m r : ℕ) :
       · exact hj
     · intro hx
       by_cases h6 : x.val < 6
-      · refine Or.inl ⟨⟨x.val, h6⟩, ?_, ?_⟩
-        · have heq : Fin.castAdd m ⟨x.val, h6⟩ = x := Fin.ext rfl
-          rwa [heq]
-        · exact Fin.ext rfl
-      · refine Or.inr ⟨⟨x.val - 6, by omega⟩, ?_, ?_⟩
-        · have heq : Fin.natAdd 6 ⟨x.val - 6, by omega⟩ = x :=
-            Fin.ext (by simp only [Fin.val_natAdd]; omega)
-          rwa [heq]
-        · exact Fin.ext (by simp only [Fin.val_natAdd]; omega)
+      · refine Or.inl ⟨⟨x.val, h6⟩, ?_, Fin.ext rfl⟩
+        have heq : Fin.castAdd m ⟨x.val, h6⟩ = x := Fin.ext rfl
+        rwa [heq]
+      · refine Or.inr ⟨⟨x.val - 6, by omega⟩, ?_, by fin_index⟩
+        have heq : Fin.natAdd 6 ⟨x.val - 6, by omega⟩ = x := by fin_index
+        rwa [heq]
   unfold reducedEulerChar
   have hbij : ∑ σ ∈ (wedgeJoinSkeleton m r).faces, (-1 : ℤ) ^ σ.card =
       ∑ p ∈ wedgeCircleSphereComplex.faces ×ˢ skel,
@@ -2803,34 +2513,31 @@ theorem wedgeJoinSkeleton_outsideIndicator_not_symmetric (m r : ℕ) :
     (BitString.supportEquiv x).card = (BitString.supportEquiv y).card ∧
       (wedgeJoinSkeleton m r).outsideIndicator x ≠ (wedgeJoinSkeleton m r).outsideIndicator y := by
   intro x y
-  have hx_supp :
-      BitString.supportEquiv x = ({0, 1, 2} : Finset (Fin 6)).map (Fin.castAddEmb m) := by
+  have hsupp (a b c : Fin 6) :
+      BitString.supportEquiv
+          (fun i : Fin (6 + m) => decide (i.val ∈ ({a.val, b.val, c.val} : Finset ℕ))) =
+        ({a, b, c} : Finset (Fin 6)).map (Fin.castAddEmb m) := by
     ext i
-    simp only [BitString.mem_supportEquiv, x, decide_eq_true_eq,
+    simp only [BitString.mem_supportEquiv, decide_eq_true_eq,
       Finset.mem_insert, Finset.mem_singleton, Finset.mem_map, Fin.castAddEmb_apply]
     constructor
     · rintro (h | h | h)
-      · exact ⟨0, Or.inl rfl, Fin.ext h.symm⟩
-      · exact ⟨1, Or.inr (Or.inl rfl), Fin.ext h.symm⟩
-      · exact ⟨2, Or.inr (Or.inr rfl), Fin.ext h.symm⟩
+      · exact ⟨a, Or.inl rfl, Fin.ext h.symm⟩
+      · exact ⟨b, Or.inr (Or.inl rfl), Fin.ext h.symm⟩
+      · exact ⟨c, Or.inr (Or.inr rfl), Fin.ext h.symm⟩
     · rintro ⟨u, rfl | rfl | rfl, rfl⟩
       · exact Or.inl rfl
       · exact Or.inr (Or.inl rfl)
       · exact Or.inr (Or.inr rfl)
-  have hy_supp :
-      BitString.supportEquiv y = ({0, 3, 4} : Finset (Fin 6)).map (Fin.castAddEmb m) := by
+  have hleft (A : Finset (Fin 6)) : leftProjection (A.map (Fin.castAddEmb m)) = A := by
     ext i
-    simp only [BitString.mem_supportEquiv, y, decide_eq_true_eq,
-      Finset.mem_insert, Finset.mem_singleton, Finset.mem_map, Fin.castAddEmb_apply]
-    constructor
-    · rintro (h | h | h)
-      · exact ⟨0, Or.inl rfl, Fin.ext h.symm⟩
-      · exact ⟨3, Or.inr (Or.inl rfl), Fin.ext h.symm⟩
-      · exact ⟨4, Or.inr (Or.inr rfl), Fin.ext h.symm⟩
-    · rintro ⟨u, rfl | rfl | rfl, rfl⟩
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inl rfl)
-      · exact Or.inr (Or.inr rfl)
+    simp only [leftProjection, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
+      Fin.castAddEmb_apply]
+    exact ⟨fun ⟨_, hu, heq⟩ => Fin.castAdd_injective 6 m heq ▸ hu, fun hi => ⟨i, hi, rfl⟩⟩
+  have hx_supp : BitString.supportEquiv x = ({0, 1, 2} : Finset (Fin 6)).map (Fin.castAddEmb m) :=
+    hsupp 0 1 2
+  have hy_supp : BitString.supportEquiv y = ({0, 3, 4} : Finset (Fin 6)).map (Fin.castAddEmb m) :=
+    hsupp 0 3 4
   refine ⟨?_, ?_⟩
   · rw [hx_supp, hy_supp, Finset.card_map, Finset.card_map]
     decide
@@ -2840,33 +2547,19 @@ theorem wedgeJoinSkeleton_outsideIndicator_not_symmetric (m r : ℕ) :
         (wedgeJoinSkeleton m r).faces := by
       intro hmem
       have hL := (Finset.mem_filter.1 hmem).2.1
-      have hLeq : leftProjection (({0, 1, 2} : Finset (Fin 6)).map (Fin.castAddEmb m)) =
-          {0, 1, 2} := by
-        ext i
-        simp only [leftProjection, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-          Fin.castAddEmb_apply]
-        exact ⟨fun ⟨u, hu, heq⟩ => Fin.castAdd_injective 6 m heq ▸ hu, fun hi => ⟨i, hi, rfl⟩⟩
-      rw [hLeq] at hL
+      rw [hleft] at hL
       exact absurd hL (by decide)
     have hy_in : ({0, 3, 4} : Finset (Fin 6)).map (Fin.castAddEmb m) ∈
         (wedgeJoinSkeleton m r).faces := by
       refine Finset.mem_filter.2 ⟨Finset.mem_powerset.2 (Finset.subset_univ _), ?_, ?_⟩
-      · have hLeq : leftProjection (({0, 3, 4} : Finset (Fin 6)).map (Fin.castAddEmb m)) =
-            {0, 3, 4} := by
-          ext i
-          simp only [leftProjection, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-            Fin.castAddEmb_apply]
-          exact ⟨fun ⟨u, hu, heq⟩ => Fin.castAdd_injective 6 m heq ▸ hu, fun hi => ⟨i, hi, rfl⟩⟩
-        rw [hLeq]
+      · rw [hleft]
         decide
       · have hReq : rightProjection (({0, 3, 4} : Finset (Fin 6)).map (Fin.castAddEmb m)) = ∅ := by
           ext j
           simp only [rightProjection, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
             Fin.castAddEmb_apply, Finset.notMem_empty, iff_false]
           rintro ⟨u, _, heq⟩
-          have hval := congrArg Fin.val heq
-          simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-          omega
+          fin_index
         rw [hReq, Finset.card_empty]
         exact Nat.zero_le r
     simp only [hx_not, not_false_eq_true, decide_true, hy_in, not_true_eq_false, decide_false,
@@ -2940,9 +2633,7 @@ theorem wedgeJoinSkeleton_hasLinkPersistenceCount {m r ℓ s : ℕ}
         simp only [leftProjection, hTeq, Finset.mem_filter, Finset.mem_univ, true_and,
           Finset.mem_map, Fin.natAddEmb_apply, Finset.notMem_empty, iff_false]
         rintro ⟨j, _, heq⟩
-        have hval := congrArg Fin.val heq
-        simp only [Fin.val_natAdd, Fin.val_castAdd] at hval
-        omega
+        fin_index
       rw [hL]
       exact wedgeCircleSphereComplex.empty_mem
     · have hR : rightProjection T = A := by
@@ -2956,15 +2647,13 @@ theorem wedgeJoinSkeleton_hasLinkPersistenceCount {m r ℓ s : ℕ}
     intro i
     simp only [W, Finset.mem_compl, hTUFeq, Finset.mem_map, Fin.natAddEmb_apply]
     rintro ⟨j, _, heq⟩
-    have hval := congrArg Fin.val heq
-    simp only [Fin.val_natAdd, Fin.val_castAdd] at hval
-    omega
-  refine ⟨hTFdisj, hcompl, hTmem, W, Finset.Subset.refl W, by change s ≤ (T ∪ F)ᶜ.card; omega, ?_⟩
+    fin_index
+  refine ⟨hTFdisj, hcompl, hTmem, W, Finset.Subset.refl W, hcompl.symm ▸ hsℓ, ?_⟩
   -- Embed `wedgeCircleSphereComplex` order-preservingly into `W`, identifying `Δ.linkInduced T W`.
   let embW : Fin 6 ↪o {x : Fin (6 + m) // x ∈ W} :=
     { toFun := fun i => ⟨Fin.castAdd m i, hcast_mem_W i⟩
       inj' := fun i j h => Fin.castAdd_injective 6 m (congrArg Subtype.val h)
-      map_rel_iff' := by intro i j; rfl }
+      map_rel_iff' := Iff.rfl }
   have hlink_eq : Δ.linkInduced T W hTmem = wedgeCircleSphereComplex.map embW.toEmbedding := by
     apply AbstractSimplicialComplex.ext
     ext B
@@ -2981,7 +2670,7 @@ theorem wedgeJoinSkeleton_hasLinkPersistenceCount {m r ℓ s : ℕ}
         have hxnotT : x.val ∉ T := fun hxT =>
           (Finset.mem_compl.1 hxW) (Finset.mem_union_left F hxT)
         let j₀ : Fin m := ⟨x.val.val - 6, by omega⟩
-        have hj₀eq : Fin.natAdd 6 j₀ = x.val := Fin.ext (by simp only [j₀, Fin.val_natAdd]; omega)
+        have hj₀eq : Fin.natAdd 6 j₀ = x.val := by fin_index [j₀]
         have hj₀_notA : j₀ ∉ A := by
           intro hj₀A
           exact hxnotT (hTeq.symm ▸ Finset.mem_map.2 ⟨j₀, hj₀A, hj₀eq⟩)
@@ -2993,9 +2682,7 @@ theorem wedgeJoinSkeleton_hasLinkPersistenceCount {m r ℓ s : ℕ}
           rcases Finset.mem_insert.1 hj with rfl | hjA
           · exact Or.inr ⟨x, hxB, hj₀eq.symm⟩
           · exact Or.inl (hTeq.symm ▸ Finset.mem_map.2 ⟨j, hjA, rfl⟩)
-        have hcard_lt := Finset.card_le_card hAsubR
-        rw [Finset.card_insert_of_notMem hj₀_notA, hAcard] at hcard_lt
-        omega
+        finset_card
       let B₀ : Finset (Fin 6) :=
         leftProjection (T ∪ B.map ⟨Subtype.val, Subtype.val_injective⟩)
       refine ⟨B₀, hL, ?_⟩
@@ -3007,9 +2694,7 @@ theorem wedgeJoinSkeleton_hasLinkPersistenceCount {m r ℓ s : ℕ}
         · exfalso
           rw [hTeq] at hiT
           obtain ⟨j, _, hj⟩ := Finset.mem_map.1 hiT
-          have hval := congrArg Fin.val hj
-          simp only [Fin.natAddEmb_apply, Fin.val_natAdd, Fin.val_castAdd] at hval
-          omega
+          fin_index [Fin.natAddEmb_apply]
         · have hyx : y = ⟨Fin.castAdd m i, hcast_mem_W i⟩ := Subtype.ext hyi
           change ⟨Fin.castAdd m i, hcast_mem_W i⟩ ∈ B
           rwa [← hyx]
@@ -3025,9 +2710,7 @@ theorem wedgeJoinSkeleton_hasLinkPersistenceCount {m r ℓ s : ℕ}
           Finset.mem_map, hTeq, Fin.natAddEmb_apply, embW, Function.Embedding.coeFn_mk]
         constructor
         · rintro (⟨j, _, heq⟩ | ⟨y, ⟨i', hi', rfl⟩, heq⟩)
-          · have hval := congrArg Fin.val heq
-            simp only [Fin.val_natAdd, Fin.val_castAdd] at hval
-            omega
+          · fin_index
           · exact Fin.castAdd_injective 6 m heq ▸ hi'
         · intro hi
           exact Or.inr ⟨⟨Fin.castAdd m i, hcast_mem_W i⟩, ⟨i, hi, rfl⟩, rfl⟩
@@ -3039,10 +2722,8 @@ theorem wedgeJoinSkeleton_hasLinkPersistenceCount {m r ℓ s : ℕ}
         constructor
         · rintro (⟨j', hj', heq⟩ | ⟨y, ⟨i', _, rfl⟩, heq⟩)
           · exact Fin.natAdd_injective m 6 heq ▸ hj'
-          · have hval := congrArg Fin.val heq
-            change i'.val = 6 + j.val at hval
-            have := i'.isLt
-            omega
+          · change Fin.castAdd m i' = Fin.natAdd 6 j at heq
+            fin_index
         · intro hj
           exact Or.inl ⟨j, hj, rfl⟩
       rw [hL, hR, hAcard]
@@ -3088,33 +2769,28 @@ private theorem two_pow_le_succ_mul_choose_half (t : ℕ) :
     _ = (t + 1) * t.choose (t / 2) := by
         rw [Finset.sum_const, Finset.card_range, smul_eq_mul]
 
-/-- Unbounded-fan-in `AC⁰` circuit size lower bound `2 ^ s ≤ (6 + m + 1) ^ 7 * C.size` on the
-asymmetric, zero-Euler-characteristic complex `wedgeJoinSkeleton m r` with `(m, s, d)`-tuned
-threshold `r = (6 + m - (6 + m) / (16 * s + 1) ^ d) / 2` (valid for all `d`, including `d = 0`).
-
-This is a per-`(m, s, d)` depth-`≤ d` circuit lower bound rather than a single `(s, d)`-independent
-family across all depths; for the fixed `(s, d)`-independent family `wedgeJoinSkeleton m (m / 2)`
-at all depths `d ≥ 1`, see `ac0_size_lower_bound_wedgeJoinSkeleton_half`. -/
-theorem ac0_size_lower_bound_wedgeJoinSkeleton {m s d : ℕ}
+private theorem ac0_size_lower_bound_wedgeJoinSkeleton_aux {m r s d c : ℕ}
     (hs : 6 ≤ s) (hn : s * (16 * s + 1) ^ d ≤ 6 + m)
+    (hchoose : (6 + m - (6 + m) / (16 * s + 1) ^ d).choose
+        ((6 + m - (6 + m) / (16 * s + 1) ^ d) / 2) ≤
+      c * (6 + m - (6 + m) / (16 * s + 1) ^ d).choose r)
     {C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.Unbounded.signature (6 + m) 1}
     (hC : C.Computes Cslib.Circuits.Boolean.Unbounded.interpretation
-      (Cslib.Circuits.single
-        (wedgeJoinSkeleton m ((6 + m - (6 + m) / (16 * s + 1) ^ d) / 2)).outsideIndicator))
+      (Cslib.Circuits.single (wedgeJoinSkeleton m r).outsideIndicator))
     (hd : C.depth ≤ d) :
-    2 ^ s ≤ (6 + m + 1) ^ 7 * C.size := by
+    2 ^ s ≤ c * (6 + m + 1) ^ 7 * C.size := by
   let n := 6 + m
   let ℓ := n / (16 * s + 1) ^ d
   have hsℓ : s ≤ ℓ := Nat.le_div_pow_of_mul_pow_le (by omega) le_rfl hn
   have hℓn : ℓ ≤ n := Nat.div_le_self n _
   have hpers := wedgeJoinSkeleton_hasLinkPersistenceCount
-    (m := m) (r := (n - ℓ) / 2) (ℓ := ℓ) (s := s) hs hsℓ hℓn
+    (m := m) (r := r) (ℓ := ℓ) (s := s) hs hsℓ hℓn
   have hlb := ac0_size_lower_bound_of_hasLinkPersistenceCount hC hd (by omega) hn hpers
-  let M := m.choose (ℓ - 6) * (n - ℓ).choose ((n - ℓ) / 2)
+  let M := m.choose (ℓ - 6) * (n - ℓ).choose r
   let Ntot := n.choose ℓ * 2 ^ (n - ℓ)
   have hNpos : 0 < Ntot :=
     Nat.mul_pos (Nat.choose_pos hℓn) (pow_pos (by norm_num) (n - ℓ))
-  have hratio : Ntot ≤ (n + 1) ^ 7 * M := by
+  have hratio : Ntot ≤ c * (n + 1) ^ 7 * M := by
     have hc1 : n.choose ℓ ≤ n ^ 6 * m.choose (ℓ - 6) := by
       have h := choose_le_pow_mul_choose_sub 6 (n := n) (ℓ := ℓ) (by omega) hℓn
       simpa only [n, Nat.add_sub_cancel_left] using h
@@ -3130,18 +2806,40 @@ theorem ac0_size_lower_bound_wedgeJoinSkeleton {m s d : ℕ}
         = n.choose ℓ * 2 ^ (n - ℓ) := rfl
       _ ≤ (n ^ 6 * m.choose (ℓ - 6)) * ((n - ℓ + 1) * (n - ℓ).choose ((n - ℓ) / 2)) :=
           Nat.mul_le_mul hc1 hc2
-      _ = (n ^ 6 * (n - ℓ + 1)) * M := by ring
-      _ ≤ (n + 1) ^ 7 * M := Nat.mul_le_mul_right M hpow
-  refine Nat.le_of_mul_le_mul_right (?_ : 2 ^ s * Ntot ≤ (n + 1) ^ 7 * C.size * Ntot) hNpos
+      _ ≤ (n ^ 6 * m.choose (ℓ - 6)) * ((n - ℓ + 1) * (c * (n - ℓ).choose r)) :=
+          Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hchoose)
+      _ = c * (n ^ 6 * (n - ℓ + 1)) * M := by ring
+      _ ≤ c * (n + 1) ^ 7 * M := Nat.mul_le_mul_right M (Nat.mul_le_mul_left c hpow)
+  refine Nat.le_of_mul_le_mul_right (?_ : 2 ^ s * Ntot ≤ c * (n + 1) ^ 7 * C.size * Ntot) hNpos
   calc 2 ^ s * Ntot
-      ≤ 2 ^ s * ((n + 1) ^ 7 * M) := Nat.mul_le_mul_left _ hratio
-    _ = (n + 1) ^ 7 * (2 ^ s * M) := by ring
-    _ ≤ (n + 1) ^ 7 * (C.size * Ntot) := Nat.mul_le_mul_left _ hlb
-    _ = (n + 1) ^ 7 * C.size * Ntot := by ring
+      ≤ 2 ^ s * (c * (n + 1) ^ 7 * M) := Nat.mul_le_mul_left _ hratio
+    _ = c * (n + 1) ^ 7 * (2 ^ s * M) := by ring
+    _ ≤ c * (n + 1) ^ 7 * (C.size * Ntot) := Nat.mul_le_mul_left _ hlb
+    _ = c * (n + 1) ^ 7 * C.size * Ntot := by ring
+
+/-- Unbounded-fan-in `AC⁰` circuit size lower bound `2 ^ s ≤ (6 + m + 1) ^ 7 * C.size` on the
+asymmetric, zero-Euler-characteristic complex `wedgeJoinSkeleton m r` with `(m, s, d)`-tuned
+threshold `r = (6 + m - (6 + m) / (16 * s + 1) ^ d) / 2` (valid for all `d`, including `d = 0`).
+
+This is a per-`(m, s, d)` depth-`≤ d` circuit lower bound rather than a single `(s, d)`-independent
+family across all depths; for the fixed `(s, d)`-independent family `wedgeJoinSkeleton m (m / 2)`
+at all depths `d ≥ 1`, see `ac0_size_lower_bound_wedgeJoinSkeleton_half`. -/
+theorem ac0_size_lower_bound_wedgeJoinSkeleton {m s d : ℕ}
+    (hs : 6 ≤ s) (hn : s * (16 * s + 1) ^ d ≤ 6 + m)
+    {C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.Unbounded.signature (6 + m) 1}
+    (hC : C.Computes Cslib.Circuits.Boolean.Unbounded.interpretation
+      (Cslib.Circuits.single
+        (wedgeJoinSkeleton m ((6 + m - (6 + m) / (16 * s + 1) ^ d) / 2)).outsideIndicator))
+    (hd : C.depth ≤ d) :
+    2 ^ s ≤ (6 + m + 1) ^ 7 * C.size := by
+  simpa only [one_mul] using
+    ac0_size_lower_bound_wedgeJoinSkeleton_aux (c := 1) hs hn (by rw [one_mul]) hC hd
 
 private theorem pow_le_sub_pow_add_mul (x y : ℕ) (hy : y ≤ x) :
     ∀ k : ℕ, x ^ (k + 1) ≤ (x - y) ^ (k + 1) + (k + 1) * y * x ^ k
-  | 0 => by simp only [Nat.zero_add, pow_one, pow_zero, one_mul, mul_one]; omega
+  | 0 => by
+    simp only [Nat.zero_add, pow_one, pow_zero, one_mul, mul_one]
+    omega
   | k + 1 => by
     have ih := pow_le_sub_pow_add_mul x y hy k
     have hsplit : x = (x - y) + y := (Nat.sub_add_cancel hy).symm
@@ -3281,28 +2979,28 @@ private theorem exists_max_switching_param {m s d : ℕ}
             ≤ 8 * s' + 2 * s' := by omega
           _ = 10 * s' := by ring
           _ ≤ (12 * s') * s' := Nat.mul_le_mul_right s' (by omega)
-      have hsq : 4 * (s' + 1) ^ 2 + 6 ≤ s' * (16 * s' + 1) := by
-        calc 4 * (s' + 1) ^ 2 + 6
+      have hsq : 2 * (s' + 1) ^ 2 * 2 + 6 ≤ s' * (16 * s' + 1) := by
+        calc 2 * (s' + 1) ^ 2 * 2 + 6
             = 4 * s' * s' + (8 * s' + 10) := by ring
           _ ≤ 4 * s' * s' + 12 * s' * s' := Nat.add_le_add_left h1 _
           _ = 16 * s' * s' := by ring
-          _ ≤ s' * (16 * s' + 1) := by
-              have : s' * (16 * s' + 1) = 16 * s' * s' + s' := by ring
-              omega
-      have hsq' : 2 * (s' + 1) ^ 2 * 2 + 6 ≤ s' * (16 * s' + 1) := by omega
-      simpa only [Nat.zero_add, pow_one, q] using hsq'
+          _ ≤ 16 * s' * s' + s' := Nat.le_add_right _ _
+          _ = s' * (16 * s' + 1) := by ring
+      simpa only [Nat.zero_add, pow_one, q] using hsq
     | succ k ih =>
       calc 2 * (s' + 1) ^ 2 * 2 ^ (k + 2) + 6
           ≤ 2 * (2 * (s' + 1) ^ 2 * 2 ^ (k + 1) + 6) := by
             have : 2 * (s' + 1) ^ 2 * 2 ^ (k + 2) = 2 * (2 * (s' + 1) ^ 2 * 2 ^ (k + 1)) := by
-              rw [pow_succ]; ring
+              rw [pow_succ]
+              ring
             omega
         _ ≤ 2 * (s' * q ^ (k + 1)) := Nat.mul_le_mul_left 2 ih
         _ ≤ q * (s' * q ^ (k + 1)) := Nat.mul_le_mul_right _ (by omega)
-        _ = s' * q ^ (k + 2) := by rw [pow_succ]; ring
-  have hbase : 2 * (s' + 1) ^ 2 * 2 ^ d + 6 ≤ s' * q ^ d := by
-    have hd_eq : d - 1 + 1 = d := Nat.sub_add_cancel hd1
-    simpa only [hd_eq] using hbase_all (d - 1)
+        _ = s' * q ^ (k + 2) := by
+            rw [pow_succ]
+            ring
+  have hbase : 2 * (s' + 1) ^ 2 * 2 ^ d + 6 ≤ s' * q ^ d :=
+    Nat.sub_add_cancel hd1 ▸ hbase_all (d - 1)
   have hfinal : 2 * ℓ ^ 2 + 6 ≤ n := by
     calc 2 * ℓ ^ 2 + 6
         ≤ 2 * ((s' + 1) ^ 2 * 2 ^ d) + 6 := Nat.add_le_add_right (Nat.mul_le_mul_left 2 hℓsq) 6
@@ -3327,49 +3025,11 @@ theorem ac0_size_lower_bound_wedgeJoinSkeleton_half {m s d : ℕ}
     (hd : C.depth ≤ d) :
     2 ^ s ≤ 2 * (6 + m + 1) ^ 7 * C.size := by
   obtain ⟨s', hss', hs'_le, h2ℓ⟩ := exists_max_switching_param hs hd1 hn
-  let n := 6 + m
-  let ℓ := n / (16 * s' + 1) ^ d
   have hs'6 : 6 ≤ s' := hs.trans hss'
-  have hs'ℓ : s' ≤ ℓ := Nat.le_div_pow_of_mul_pow_le (by omega) le_rfl hs'_le
-  have hℓn : ℓ ≤ n := Nat.div_le_self n _
-  have hpers := wedgeJoinSkeleton_hasLinkPersistenceCount
-    (m := m) (r := m / 2) (ℓ := ℓ) (s := s') hs'6 hs'ℓ hℓn
-  have hlb := ac0_size_lower_bound_of_hasLinkPersistenceCount hC hd (by omega) hs'_le hpers
-  let M := m.choose (ℓ - 6) * (n - ℓ).choose (m / 2)
-  let Ntot := n.choose ℓ * 2 ^ (n - ℓ)
-  have hNpos : 0 < Ntot :=
-    Nat.mul_pos (Nat.choose_pos hℓn) (pow_pos (by norm_num) (n - ℓ))
-  have hratio : Ntot ≤ 2 * (n + 1) ^ 7 * M := by
-    have hc1 : n.choose ℓ ≤ n ^ 6 * m.choose (ℓ - 6) := by
-      have h := choose_le_pow_mul_choose_sub 6 (n := n) (ℓ := ℓ) (by omega) hℓn
-      simpa only [n, Nat.add_sub_cancel_left] using h
-    have hc2 : 2 ^ (n - ℓ) ≤ (n - ℓ + 1) * (n - ℓ).choose ((n - ℓ) / 2) :=
-      two_pow_le_succ_mul_choose_half (n - ℓ)
-    have hc3 : (n - ℓ).choose ((n - ℓ) / 2) ≤ 2 * (n - ℓ).choose (m / 2) :=
-      choose_half_le_two_mul_choose_half_right (by omega) h2ℓ
-    have hpow : n ^ 6 * (n - ℓ + 1) ≤ (n + 1) ^ 7 := by
-      have h1 : n ^ 6 ≤ (n + 1) ^ 6 := Nat.pow_le_pow_left (Nat.le_succ n) 6
-      have h2 : n - ℓ + 1 ≤ n + 1 := by omega
-      calc n ^ 6 * (n - ℓ + 1)
-          ≤ (n + 1) ^ 6 * (n + 1) := Nat.mul_le_mul h1 h2
-        _ = (n + 1) ^ 7 := by ring
-    calc Ntot
-        = n.choose ℓ * 2 ^ (n - ℓ) := rfl
-      _ ≤ (n ^ 6 * m.choose (ℓ - 6)) * ((n - ℓ + 1) * (n - ℓ).choose ((n - ℓ) / 2)) :=
-          Nat.mul_le_mul hc1 hc2
-      _ ≤ (n ^ 6 * m.choose (ℓ - 6)) * ((n - ℓ + 1) * (2 * (n - ℓ).choose (m / 2))) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hc3)
-      _ = 2 * (n ^ 6 * (n - ℓ + 1)) * M := by ring
-      _ ≤ 2 * (n + 1) ^ 7 * M :=
-          Nat.mul_le_mul_right M (Nat.mul_le_mul_left 2 hpow)
-  have hmain : 2 ^ s' ≤ 2 * (n + 1) ^ 7 * C.size := by
-    refine Nat.le_of_mul_le_mul_right
-      (?_ : 2 ^ s' * Ntot ≤ 2 * (n + 1) ^ 7 * C.size * Ntot) hNpos
-    calc 2 ^ s' * Ntot
-        ≤ 2 ^ s' * (2 * (n + 1) ^ 7 * M) := Nat.mul_le_mul_left _ hratio
-      _ = 2 * (n + 1) ^ 7 * (2 ^ s' * M) := by ring
-      _ ≤ 2 * (n + 1) ^ 7 * (C.size * Ntot) := Nat.mul_le_mul_left _ hlb
-      _ = 2 * (n + 1) ^ 7 * C.size * Ntot := by ring
+  have hs'ℓ : s' ≤ (6 + m) / (16 * s' + 1) ^ d :=
+    Nat.le_div_pow_of_mul_pow_le (by omega) le_rfl hs'_le
+  have hmain := ac0_size_lower_bound_wedgeJoinSkeleton_aux (c := 2) hs'6 hs'_le
+    (choose_half_le_two_mul_choose_half_right (by omega) h2ℓ) hC hd
   exact (Nat.pow_le_pow_right (by omega) hss').trans hmain
 
 end AbstractSimplicialComplex

@@ -809,7 +809,7 @@ theorem gamma2Norm_le_sqrt_rank {X Y : Type*} [Finite X] [Finite Y]
 theorem marginComplexity_le_sqrt_rank {X Y : Type*} [Finite X] [Finite Y]
     (f : X → Y → Bool) :
     marginComplexity f ≤ √((signMatrix ℝ f).rank : ℝ) :=
-  (marginComplexity_le_gamma2Norm_signMatrix (exists_hasFactorNorm _)).trans
+  marginComplexity_le_gamma2Norm_signMatrix.trans
     (gamma2Norm_le_sqrt_rank (signMatrix ℝ f) fun x y => by
       simp only [signMatrix_apply]
       cases f x y <;> norm_num)

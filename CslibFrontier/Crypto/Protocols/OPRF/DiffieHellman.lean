@@ -42,7 +42,9 @@ sender that adds `d v` to its response.
   `Cslib.Crypto.uniformOfFintype_bind_smul_add`. Interactive protocol executions, `F′(k, x)`,
   random-oracle games for `H` and `H'`, that `F′` is a PRF under CDH (Exercise 11.3, p. 458),
   that a wrong output in `OPRF2` is uniform in `Y` when `H'` is a random oracle, and receiver
-  security under one-more Diffie–Hellman (pp. 455–456) are not formalized here.
+  security under one-more Diffie–Hellman (pp. 455–456) are not formalized here (deliberate
+  algebraic model boundary; interactive ROM security reductions are tracked in #640, #5293, and
+  #4088).
 * **Invertible blinding exponents without primality.** Because `ρ` is typed in `(ZMod q)ˣ`,
   correctness (`maskedUnblind_smul_maskedBlind_add`, `maskedUnblind_smul_maskedBlind`), the general
   invariance `uniformOfFintype_bind_units_smul_smul`, the `OPRF2` message law

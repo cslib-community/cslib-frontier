@@ -7,24 +7,12 @@ Authors: vvauted
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-public import CslibFrontier.Computability.WordRAM.Realization.While
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
--- `import all` reads `Program`'s `shInsertInit`/`combine*`/`shInsertRaw`/`shInsertLinkRoot`
--- (and `shInsert` body), plus `Model`'s `InPoolRaw` and `suffixMinTree_spec` lemmas,
--- and `Defill`'s private `defill_forest_spec`.
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
+public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
+import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Insertion Specification for Word-RAM Soft Heaps
@@ -217,7 +205,7 @@ private theorem combinePreInit_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase
   have hlive (t) (ht : t ∈ z :: y :: rest) : nc₀ < t.rootId ∧ t.rootId ≤ nc :=
     hinv.nodeIds_range _ (mem_forestNodeIds ht t.rootId_mem_nodeIds)
   have hnd := (map_rootId_sublist_forestNodeIds (y :: rest)).nodup
-    (list_nodup_append_disj hinv.nodeIds_nodup).2.1
+    (List.nodup_append.mp hinv.nodeIds_nodup).2.1
   have ⟨_, _, _, _, _⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ :=
     ⟨hinv.nc_roots_le, hinv.ic_lt, hinv.pool_cap, hinv.nc_max, hinv.node_pool_lt⟩
   obtain ⟨hz_lo, -, hz_lt⟩ := hroot List.mem_cons_self
@@ -272,6 +260,12 @@ private theorem combinePreInit_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase
             Nat.ne_of_lt (Nat.lt_succ_of_le (hlive t (.tail _ (.tail _ ht))).2) heq)
           hrest₁⟩)
 
+private theorem targetSize_le_two_pow (rt r : ℕ) : targetSize rt r ≤ 2 ^ r := by
+  by_cases hr : r ≤ rt
+  · exact (targetSize_le_threshold hr).symm ▸ Nat.one_le_two_pow
+  · simp only [targetSize, hr, ↓reduceIte]
+    exact Nat.pow_le_pow_right (by decide) (by omega)
+
 private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
     {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
     {newIt : SHItem} {z y : SHTree} {rest : List SHTree} {nc cont fuel : ℕ}
@@ -287,7 +281,8 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
       (nc + 1, rest.head?.elim 0 SHTree.rootId) ∧
     let s' := (Memory.spec 0).clientState s (combineOne d)
     s'.frontier = s.frontier ∧
-    (∀ a, s'.mem a ≠ s.mem a → InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a) ∧
+    (∀ a, s'.mem a ≠ s.mem a →
+      InSHPool ic₀ nc₀ maxItems maxNodes ⟨itemBase, nodeBase, 0, 0, 0, 0⟩ a) ∧
     ∃ z' created',
       z'.rootId = nc + 1 ∧
       z'.rank = z.rank + 1 ∧
@@ -432,6 +427,7 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
   refine ⟨hfr_def.trans hfr_pre, fun a ha => ?_, z', created', hz'_root, hz'_rk, hinv', ?_⟩
   · by_cases h21 : s₂.mem a = s₁.mem a
     · obtain ⟨id', j', hP, hj', rfl⟩ := hmem_pre a (h21 ▸ ha)
+      dsimp only [InSHPool]
       exact .inr ⟨by omega, by omega⟩
     · exact hframe_def a h21
   · have hp_phi : p.phi rt = z.phi rt + y.phi rt + 30 := by
@@ -456,7 +452,8 @@ private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase no
     let res := (Memory.spec 0).clientResult s (combineStep d)
     let s' := (Memory.spec 0).clientState s (combineStep d)
     s'.frontier = s.frontier ∧
-    (∀ a, s'.mem a ≠ s.mem a → InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a) ∧
+    (∀ a, s'.mem a ≠ s.mem a →
+      InSHPool ic₀ nc₀ maxItems maxNodes ⟨itemBase, nodeBase, 0, 0, 0, 0⟩ a) ∧
     ∃ z' remRoots' nc' cont' created',
       res = (z'.rootId, remRoots'.head?.elim 0 SHTree.rootId, nc', cont') ∧
       nc ≤ nc' ∧
@@ -480,13 +477,14 @@ private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase no
     obtain ⟨hv_one, hsafe_one, hres_one, hfr_one, hmem_one, z', created', hz'_rt, hz'_rk, hinv',
       hcost_one⟩ := combineOne_spec hinv hrk_eq hfuel_ge hf_fit
     have hone_ft := FramedTriple.of_realization
-      (S := {a | InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a}) hv_one hfr_one hmem_one
+      (S := {a | InSHPool ic₀ nc₀ maxItems maxNodes ⟨itemBase, nodeBase, 0, 0, 0, 0⟩ a})
+      hv_one hfr_one hmem_one
     rw [hres_one] at hone_ft
     obtain ⟨hv, hm, -, hres, hs_eq⟩ := framedTriple_iff_realization.mp (show
         Memory.FramedTriple w s
           (combineStep ((itemBase, nodeBase, rt, fuel), (z.rootId, y.rootId, nc, cont)))
           (memoryCost (combineOne ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) s + 2)
-          {a | InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a} fun r t =>
+          {a | InSHPool ic₀ nc₀ maxItems maxNodes ⟨itemBase, nodeBase, 0, 0, 0, 0⟩ a} fun r t =>
             r = (nc + 1, rest.head?.elim 0 SHTree.rootId, nc + 1, 1) ∧
             t = (Memory.spec 0).clientState s
               (combineOne ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) by
@@ -554,7 +552,8 @@ private theorem combine_while_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase 
     let res := (Memory.spec 0).clientResult s (boundedWhile guard combineStep d kFuel a0)
     let s' := (Memory.spec 0).clientState s (boundedWhile guard combineStep d kFuel a0)
     s'.frontier = s.frontier ∧
-    (∀ a, s'.mem a ≠ s.mem a → InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a) ∧
+    (∀ a, s'.mem a ≠ s.mem a →
+      InSHPool ic₀ nc₀ maxItems maxNodes ⟨itemBase, nodeBase, 0, 0, 0, 0⟩ a) ∧
     ∃ z' remRoots' nc' created',
       res = (z'.rootId, remRoots'.head?.elim 0 SHTree.rootId, nc', 0) ∧
       nc ≤ nc' ∧
@@ -574,7 +573,7 @@ private theorem combine_while_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase 
             origEntries newIt x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2 t)
       (fun x => x.2.1.length + if x.2.2.2.1 = 0 then 0 else 1)
       (fun x => totalPhi rt (x.1 :: x.2.1) + if x.2.2.2.1 = 0 then 0 else 2)
-      {a | InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a}
+      {a | InSHPool ic₀ nc₀ maxItems maxNodes ⟨itemBase, nodeBase, 0, 0, 0, 0⟩ a}
       (fun x _ _ ⟨ha, _⟩ h0 hg => by
         subst ha
         split_ifs at h0 with h
@@ -791,15 +790,9 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
     have hft_init := FramedTriple.univ_of_realization hv_init hm_init rfl hs₁
     have hft_bw := FramedTriple.univ_of_realization hv_bw le_rfl hres_bw hs₂
     have hft_lk := FramedTriple.univ_of_realization hv_lk hm_lk rfl hs₃
-    unfold shInsert shInsertRaw
-    simp +decide only [shInsertVal, shInsertOrigKey, shInsertFuel, shInsertResItemCount,
-      shInsertResNodeCount, combineStateCont, combineStateFirstRoot, combineStateNodeCount,
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, bind_assoc, pure_bind]
+    rw [shInsert_eq]
     framed_triple)
-  refine ⟨hv_sh, ?_, ?_⟩
-  · dsimp only [shInsertSafe, shInsertRawSafe, combineStateCont]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    exact ⟨h16, hi_fit, hn_fit, hs₁ ▸ hsafe_bw⟩
+  refine ⟨hv_sh, (shInsertSafe_iff ..).mpr ⟨h16, hi_fit, hn_fit, hs₁ ▸ hsafe_bw⟩, ?_⟩
   dsimp only
   rw [hsh_res, hsh_state]
   refine ⟨rfl, rfl, rfl, Nat.lt_of_lt_of_le (Nat.lt_succ_self _) hnc_end, rfl,

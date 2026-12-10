@@ -15,12 +15,12 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.ValidProg
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Ring
 
@@ -328,13 +328,11 @@ private def countBody (x : (RadixSortEnv × ℕ) × ℕ) : Memory.Prog Unit := d
   let c ← readPackedGenProg (((e.cntBase, 0), (e.cntBits, e.w)), b)
   writePackedGenProg ((((e.cntBase, 0), (e.cntBits, e.w)), b), c + 1)
 
-private def prefixStepProg (x : RadixSortEnv × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
-  let e := x.1
-  let b := x.2.1
-  let acc := x.2.2
+private def prefixBody (x : (RadixSortEnv × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((e, b), acc) := x
   let c ← readPackedGenProg (((e.cntBase, 0), (e.cntBits, e.w)), b)
   writePackedGenProg ((((e.cntBase, 0), (e.cntBits, e.w)), b), acc)
-  pure (b + 1, acc + c)
+  pure (acc + c)
 
 private def scatterBody (x : (RadixSortEnv × ℕ) × ℕ) : Memory.Prog Unit := do
   let ((e, sh), i) := x
@@ -353,7 +351,7 @@ private def scatterBody (x : (RadixSortEnv × ℕ) × ℕ) : Memory.Prog Unit :=
 private def countingPassAuxProg (e : RadixSortEnv) (sh : ℕ) : Memory.Prog Unit := do
   fillConstProg e.cntBase 0 e.cntWords
   forRangeProg countBody (e, sh) e.len
-  let _ ← iterate prefixStepProg e (1 <<< e.radBits) (0, 0)
+  let _ ← forRangeFoldProg prefixBody e (1 <<< e.radBits) 0
   forRangeProg scatterBody (e, sh) e.len
 
 /-- One counting-sort pass of `e.radBits` bits at bit offset `shift`, copying from primary arrays
@@ -373,21 +371,18 @@ def radixSortEvenProg (e : RadixSortEnv) (hp : ℕ) : Memory.Prog Unit := do
   let _ ← iterate radixPairStepProg e hp 0
   pure ()
 
-private def hasAdjDupStepProg (x : KeyArrayEnv × (ℕ × ℕ × ℕ)) : Memory.Prog (ℕ × ℕ × ℕ) := do
-  let e := x.1
-  let idx := x.2.1
-  let prev := x.2.2.1
-  let dup := x.2.2.2
-  let cur ← readPackedGenProg (((e.keysBase, 0), (e.keyBits, e.w)), idx)
+private def hasAdjDupBody (x : (KeyArrayEnv × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
+  let ((e, i), (prev, dup)) := x
+  let cur ← readPackedGenProg (((e.keysBase, 0), (e.keyBits, e.w)), i + 1)
   let dup' := if prev = cur then 1 else dup
-  pure (idx + 1, cur, dup')
+  pure (cur, dup')
 
 /-- Return `1` if any adjacent keys in `e` are equal, and `0` otherwise. -/
 def hasAdjDupProg (e : KeyArrayEnv) : Memory.Prog ℕ :=
   if e.len ≤ 1 then pure 0
   else do
     let prev0 ← readPackedGenProg (((e.keysBase, 0), (e.keyBits, e.w)), 0)
-    let (_, _, dup) ← iterate hasAdjDupStepProg e (e.len - 1) (1, prev0, 0)
+    let (_, dup) ← forRangeFoldProg hasAdjDupBody e (e.len - 1) (prev0, 0)
     pure dup
 
 /-! ## Radix Sort Verification -/
@@ -427,6 +422,33 @@ private theorem RadixSortValid.disj_pairs {w : ℕ} {e : RadixSortEnv} {s : Memo
   obtain ⟨⟨h12, h13, h14, h15⟩, ⟨h23, h24, h25⟩, ⟨h34, h35⟩, h45⟩ := h
   exact ⟨h12, h13, h14, h15, h23, h24, h25, h34, h35, h45⟩
 
+private theorem RadixSortValid.disj_ico {w : ℕ} {e : RadixSortEnv} {s : Memory.State}
+    (hv : RadixSortValid w e s) :
+    Disjoint (Set.Ico e.tmpKeysBase (e.tmpKeysBase + packedWords e.len e.keyBits w))
+      (Set.Ico e.cntBase (e.cntBase + packedWords (2 ^ e.radBits) e.cntBits w)) ∧
+    (0 < e.valBits →
+      Disjoint (Set.Ico e.tmpKeysBase (e.tmpKeysBase + packedWords e.len e.keyBits w))
+        (Set.Ico e.tmpValsBase (e.tmpValsBase + packedWords e.len e.valBits w)) ∧
+      Disjoint (Set.Ico e.tmpValsBase (e.tmpValsBase + packedWords e.len e.valBits w))
+        (Set.Ico e.cntBase (e.cntBase + packedWords (2 ^ e.radBits) e.cntBits w)) ∧
+      Disjoint (Set.Ico e.valsBase (e.valsBase + packedWords e.len e.valBits w))
+        (Set.Ico e.tmpKeysBase (e.tmpKeysBase + packedWords e.len e.keyBits w)) ∧
+      Disjoint (Set.Ico e.valsBase (e.valsBase + packedWords e.len e.valBits w))
+        (Set.Ico e.cntBase (e.cntBase + packedWords (2 ^ e.radBits) e.cntBits w))) := by
+  have hdj := hv.disj_pairs
+  have hw := hv.w_eq
+  have hcw := hv.cntWords_eq
+  refine ⟨by simpa only [RadixSortEnv.tmpKeysReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hw, hcw]
+      using hdj.2.2.2.2.2.2.1, fun hvB => ?_⟩
+  refine ⟨by simpa only [RadixSortEnv.tmpKeysReg, RadixSortEnv.tmpValsReg, RadixSortEnv.reg, hvB,
+      ↓reduceIte, hw] using hdj.2.2.2.2.2.1,
+    by simpa only [RadixSortEnv.tmpValsReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hvB, ↓reduceIte,
+      hw, hcw] using hdj.2.2.2.2.2.2.2.2.2,
+    by simpa only [RadixSortEnv.valsReg, RadixSortEnv.tmpKeysReg, RadixSortEnv.reg, hvB, ↓reduceIte,
+      hw] using hdj.2.2.2.2.1.symm,
+    by simpa only [RadixSortEnv.valsReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hvB, ↓reduceIte,
+      hw, hcw] using hdj.2.2.2.2.2.2.2.2.1⟩
+
 private theorem RadixSortValid.bounds {w : ℕ} {e : RadixSortEnv} {s : Memory.State}
     (hv : RadixSortValid w e s) :
     e.keysBase + packedWords e.len e.keyBits w ≤ s.frontier ∧
@@ -437,13 +459,20 @@ private theorem RadixSortValid.bounds {w : ℕ} {e : RadixSortEnv} {s : Memory.S
   have hw := hv.w_eq
   have hreg (b k : ℕ) (hsub : e.reg b k ⊆ e.workReg) :
       b + packedWords e.len k w ≤ s.frontier :=
-    packedWords_add_le_of_subset (fun _ hm => hsub (by simpa [RadixSortEnv.reg, hw] using hm))
+    packedWords_add_le_of_subset (fun _ hm => hsub (by simpa only [RadixSortEnv.reg, hw] using hm))
       hv.work_lt
-  refine ⟨hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.keysReg, h]),
-    hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.tmpKeysReg, h]),
-    fun hvB => hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.valsReg, hvB, h]),
-    fun hvB =>
-      hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.tmpValsReg, hvB, h]),
+  refine ⟨hreg _ _ (fun _ h => by
+      simp only [RadixSortEnv.workReg, RadixSortEnv.keysReg, Set.mem_union]
+      exact Or.inl (Or.inl (Or.inl (Or.inl h)))),
+    hreg _ _ (fun _ h => by
+      simp only [RadixSortEnv.workReg, RadixSortEnv.tmpKeysReg, Set.mem_union]
+      exact Or.inl (Or.inl (Or.inl (Or.inr h)))),
+    fun hvB => hreg _ _ (fun _ h => by
+      simp only [RadixSortEnv.workReg, RadixSortEnv.valsReg, hvB, ↓reduceIte, Set.mem_union]
+      exact Or.inl (Or.inl (Or.inr h))),
+    fun hvB => hreg _ _ (fun _ h => by
+      simp only [RadixSortEnv.workReg, RadixSortEnv.tmpValsReg, hvB, ↓reduceIte, Set.mem_union]
+      exact Or.inl (Or.inr h)),
     ico_add_le_of_subset (hv.cntWords_eq ▸ by simp [packedWords]) (fun _ h => Or.inr h) hv.work_lt⟩
 
 private theorem RadixSortValid.of_frontier {w : ℕ} {e : RadixSortEnv} {s t : Memory.State}
@@ -479,10 +508,8 @@ private def countStepSafe (w : ℕ) (x : (RadixSortEnv × ℕ) × ℕ) (s : Memo
     readPacked e.cntBase e.cntBits w s.mem
       ((readPacked e.keysBase e.keyBits w s.mem i >>> sh) &&& ((1 <<< e.radBits) - 1)) < e.len
 
-private def prefixStepSafe (w : ℕ) (x : RadixSortEnv × (ℕ × ℕ)) (s : Memory.State) : Prop :=
-  let e := x.1
-  let b := x.2.1
-  let acc := x.2.2
+private def prefixStepSafe (w : ℕ) (x : (RadixSortEnv × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  let ((e, b), acc) := x
   RadixSortValid w e s ∧ b < 2 ^ e.radBits ∧
     acc + readPacked e.cntBase e.cntBits w s.mem b ≤ e.len
 
@@ -608,25 +635,23 @@ private theorem countingPass_prefix_spec {w : ℕ} {e : RadixSortEnv} {s : Memor
     (hwf : Memory.WellFormed w s) (hv : RadixSortValid w e s)
     {cnt0 : ℕ → ℕ} (hsum_le : ∑ u ∈ Finset.range (2 ^ e.radBits), cnt0 u ≤ e.len)
     (hcnt0 : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w s.mem b = cnt0 b) :
-    iterationSafe prefixStepProg prefixStepSafe w e (2 ^ e.radBits) (0, 0) s ∧
-    Memory.FramedTriple w s (iterate prefixStepProg e (2 ^ e.radBits) (0, 0))
+    forRangeFoldSafe prefixBody prefixStepSafe w e (2 ^ e.radBits) 0 s ∧
+    Memory.FramedTriple w s (forRangeFoldProg prefixBody e (2 ^ e.radBits) 0)
       (6 * 2 ^ e.radBits) e.cntReg fun _ t =>
         t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
         ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
           ∑ u ∈ Finset.range b, cnt0 u := by
   have hbd := hv.bounds
   have hw := hv.w_eq
-  let inv (k : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop :=
-    st.1 = k ∧ st.2 = ∑ u ∈ Finset.range k, cnt0 u ∧
+  let inv (k acc : ℕ) (t : Memory.State) : Prop :=
+    acc = ∑ u ∈ Finset.range k, cnt0 u ∧
     t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
     (∀ b < k, readPacked e.cntBase e.cntBits w t.mem b = ∑ u ∈ Finset.range b, cnt0 u) ∧
     (∀ b, k ≤ b → b < 2 ^ e.radBits → readPacked e.cntBase e.cntBits w t.mem b = cnt0 b)
-  refine Memory.FramedTriple.iterate (safe := prefixStepSafe) inv
-    ⟨rfl, rfl, rfl, hwf, fun _ h => absurd h (Nat.not_lt_zero _), fun b _ hb => hcnt0 b hb⟩
-    (fun k hk ⟨b, acc⟩ t ⟨hb_eq, hacc_eq, htfr, hwt, hpref, hrest⟩ _ => ?_)
-    fun _ t ⟨_, _, htfr, hwt, hpref, _⟩ _ => ⟨htfr, hwt, hpref⟩
-  dsimp only at hb_eq hacc_eq
-  subst b
+  refine forRangeFoldProg_framed (body := prefixBody) (bodySafe := prefixStepSafe) inv
+    ⟨rfl, rfl, hwf, fun _ h => absurd h (Nat.not_lt_zero _), fun b _ hb => hcnt0 b hb⟩
+    (fun k hk acc t ⟨hacc_eq, htfr, hwt, hpref, hrest⟩ _ => ?_)
+    fun _ t ⟨_, htfr, hwt, hpref, _⟩ _ => ⟨htfr, hwt, hpref⟩
   have hck : readPacked e.cntBase e.cntBits w t.mem k = cnt0 k := hrest k le_rfl hk
   have hsum_k1 : ∑ u ∈ Finset.range (k + 1), cnt0 u ≤ e.len :=
     (Finset.sum_le_sum_of_subset (Finset.range_mono hk)).trans hsum_le
@@ -643,11 +668,11 @@ private theorem countingPass_prefix_spec {w : ℕ} {e : RadixSortEnv} {s : Memor
     (hv.cntWords_eq ▸ fun a ha => by simpa [RadixSortEnv.cntReg] using ha)
   refine ⟨⟨hv.of_frontier htfr, hk,
     by simpa [hck, hacc_eq, Finset.sum_range_succ] using hsum_k1⟩, ?_⟩
-  dsimp only [prefixStepProg]
+  dsimp only [prefixBody]
   rw [hw]
   framed_triple
   simp only [Nat.add_zero] at *
-  refine ⟨rfl, by rw [hacc_eq, hck, Finset.sum_range_succ], htfr,
+  refine ⟨by rw [hacc_eq, hck, Finset.sum_range_succ], htfr,
     ⟨hwt.frontier_fits, writePacked_lt_two_pow hv.cntBits_le hwt.mem_fits _ _⟩,
     fun j hj => ?_, fun j hkj hjR => ?_⟩
   · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
@@ -768,7 +793,7 @@ private theorem scatterStep_noVal_spec {w sh k pos : ℕ} {e : RadixSortEnv} {t 
               (readPacked e.tmpKeysBase e.keyBits w t.mem j,
                readPacked e.tmpValsBase e.valBits w t.mem j)) := by
   intro b₀
-  have hdj := hv.disj_pairs
+  have hdisj_kc := hv.disj_ico.1
   have hw := hv.w_eq
   have hb₀ : b₀ < 2 ^ e.radBits := Nat.mod_lt _ (Nat.two_pow_pos _)
   let t1 : Memory.State := ⟨writePacked e.cntBase e.cntBits w t.mem b₀ (pos + 1), t.frontier⟩
@@ -781,9 +806,7 @@ private theorem scatterStep_noVal_spec {w sh k pos : ℕ} {e : RadixSortEnv} {t 
     (Memory.FramedTriple.pure ?_)).mono (by omega) fun _ _ h => h
   refine ⟨rfl, ⟨hwt.frontier_fits, writePacked_lt_two_pow hv.keyBits_le hwt1.mem_fits _ _⟩,
     fun b hb => ?_, fun j hj => ?_⟩
-  · rw [readPacked_writePacked_ico_disjoint hv.w_pos hb hpos (by
-      simpa [RadixSortEnv.cntReg, RadixSortEnv.tmpKeysReg, RadixSortEnv.reg, hw, hv.cntWords_eq]
-        using hdj.2.2.2.2.2.2.1.symm)]
+  · rw [readPacked_writePacked_ico_disjoint hv.w_pos hb hpos hdisj_kc.symm]
     by_cases heqb : b = b₀
     · subst heqb
       rw [ite_eq_left rfl, readPacked_writePacked_self _ _ _ _ _ (lt_of_le_of_lt hpos hv.len_lt)]
@@ -796,9 +819,7 @@ private theorem scatterStep_noVal_spec {w sh k pos : ℕ} {e : RadixSortEnv} {t 
       exact Prod.ext rfl hv_eq.symm
     · rw [ite_eq_right heqj, readPacked_writePacked_of_ne hv.w_pos _ heqj]
       dsimp only [t1]
-      rw [readPacked_writePacked_ico_disjoint hv.w_pos hj hb₀ (by
-        simpa [RadixSortEnv.tmpKeysReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hw,
-          hv.cntWords_eq] using hdj.2.2.2.2.2.2.1)]
+      rw [readPacked_writePacked_ico_disjoint hv.w_pos hj hb₀ hdisj_kc]
 
 private theorem scatterStep_withVal_mem {w sh k pos : ℕ} {e : RadixSortEnv} {t : Memory.State}
     (hpos : pos < e.len) (hv : RadixSortValid w e t) (hvB : 0 < e.valBits)
@@ -817,34 +838,18 @@ private theorem scatterStep_withVal_mem {w sh k pos : ℕ} {e : RadixSortEnv} {t
         (readPacked e.tmpKeysBase e.keyBits w t.mem j,
          readPacked e.tmpValsBase e.valBits w t.mem j)) := by
   intro b₀ m1 m2 m3
-  have hdj := hv.disj_pairs
-  have hw := hv.w_eq
+  obtain ⟨hdisj_kc, hvDisj⟩ := hv.disj_ico
+  obtain ⟨hdisj_v, hdisj_vc, -, -⟩ := hvDisj hvB
   have hb₀ : b₀ < 2 ^ e.radBits := Nat.mod_lt _ (Nat.two_pow_pos _)
   refine ⟨fun b hb => ?_, fun j hj => ?_⟩
   · dsimp only [m3, m2, m1]
-    rw [readPacked_writePacked_ico_disjoint hv.w_pos hb hpos
-      (by simpa [RadixSortEnv.cntReg, RadixSortEnv.tmpValsReg, RadixSortEnv.reg, hvB, hw,
-        hv.cntWords_eq] using hdj.2.2.2.2.2.2.2.2.2.symm),
-      readPacked_writePacked_ico_disjoint hv.w_pos hb hpos
-      (by simpa [RadixSortEnv.cntReg, RadixSortEnv.tmpKeysReg, RadixSortEnv.reg, hw,
-        hv.cntWords_eq] using hdj.2.2.2.2.2.2.1.symm)]
+    rw [readPacked_writePacked_ico_disjoint hv.w_pos hb hpos hdisj_vc.symm,
+      readPacked_writePacked_ico_disjoint hv.w_pos hb hpos hdisj_kc.symm]
     by_cases heqb : b = b₀
     · subst heqb
       rw [ite_eq_left rfl, readPacked_writePacked_self _ _ _ _ _ (lt_of_le_of_lt hpos hv.len_lt)]
     · rw [ite_eq_right heqb, readPacked_writePacked_of_ne hv.w_pos _ heqb]
   · dsimp only [m3, m2, m1]
-    have hdisj_v : Disjoint (Set.Ico e.tmpKeysBase (e.tmpKeysBase + packedWords e.len e.keyBits w))
-        (Set.Ico e.tmpValsBase (e.tmpValsBase + packedWords e.len e.valBits w)) := by
-      simpa [RadixSortEnv.tmpKeysReg, RadixSortEnv.tmpValsReg, RadixSortEnv.reg, hvB, hw] using
-        hdj.2.2.2.2.2.1
-    have hdisj_kc : Disjoint (Set.Ico e.tmpKeysBase (e.tmpKeysBase + packedWords e.len e.keyBits w))
-        (Set.Ico e.cntBase (e.cntBase + packedWords (2 ^ e.radBits) e.cntBits w)) := by
-      simpa [RadixSortEnv.tmpKeysReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hw,
-        hv.cntWords_eq] using hdj.2.2.2.2.2.2.1
-    have hdisj_vc : Disjoint (Set.Ico e.tmpValsBase (e.tmpValsBase + packedWords e.len e.valBits w))
-        (Set.Ico e.cntBase (e.cntBase + packedWords (2 ^ e.radBits) e.cntBits w)) := by
-      simpa [RadixSortEnv.tmpValsReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hvB, hw,
-        hv.cntWords_eq] using hdj.2.2.2.2.2.2.2.2.2
     rw [readPacked_writePacked_ico_disjoint hv.w_pos hj hpos hdisj_v]
     by_cases heqj : j = pos
     · subst heqj
@@ -878,6 +883,7 @@ private theorem scatterStep_withVal_spec {w sh k pos : ℕ} {e : RadixSortEnv} {
   intro b₀
   have hbd := hv.bounds
   have hw := hv.w_eq
+  obtain ⟨-, -, hdisj_vk, hdisj_vcn⟩ := hv.disj_ico.2 hvB
   have hb₀ : b₀ < 2 ^ e.radBits := Nat.mod_lt _ (Nat.two_pow_pos _)
   let t1 : Memory.State := ⟨writePacked e.cntBase e.cntBits w t.mem b₀ (pos + 1), t.frontier⟩
   let t2 : Memory.State := ⟨writePacked e.tmpKeysBase e.keyBits w t1.mem pos kv.1, t.frontier⟩
@@ -888,17 +894,13 @@ private theorem scatterStep_withVal_spec {w sh k pos : ℕ} {e : RadixSortEnv} {
   have hv_spec := framedTriple_readPacked0 hv.w_pos hk (hbd.2.2.1 hvB)
     (base := e.valsBase) (k := e.valBits) (s := t2)
   have hvc : readPacked e.valsBase e.valBits w t2.mem k = kv.2 := by
-    rw [readPacked_writePacked_ico_disjoint hv.w_pos hk hpos (by
-      simpa [RadixSortEnv.valsReg, RadixSortEnv.tmpKeysReg, RadixSortEnv.reg, hvB, hw]
-        using hv.disj_pairs.2.2.2.2.1.symm),
-      readPacked_writePacked_ico_disjoint hv.w_pos hk hb₀ (by
-        simpa [RadixSortEnv.valsReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hvB, hw,
-          hv.cntWords_eq] using hv.disj_pairs.2.2.2.2.2.2.2.2.1), hv_eq]
+    rw [readPacked_writePacked_ico_disjoint hv.w_pos hk hpos hdisj_vk,
+      readPacked_writePacked_ico_disjoint hv.w_pos hk hb₀ hdisj_vcn, hv_eq]
   have hwtv_spec := framedTriple_writePacked0 (S := e.tmpKeysReg ∪ e.tmpValsReg ∪ e.cntReg)
     (s := t2) (N := e.len) (idx := pos) (val := kv.2) hv.w_pos hv.valBits_le hpos hwt2
     (hbd.2.2.2.1 hvB)
     (fun a ha => Or.inl (Or.inr
-      (by simpa [RadixSortEnv.tmpValsReg, RadixSortEnv.reg, hvB, hw] using ha)))
+      (by simpa only [RadixSortEnv.tmpValsReg, RadixSortEnv.reg, hvB, ↓reduceIte, hw] using ha)))
   unfold scatterBody
   simp only [hvB, ↓reduceIte]
   rw [hw]
@@ -912,6 +914,7 @@ private theorem scatterStep_withVal_spec {w sh k pos : ℕ} {e : RadixSortEnv} {
   refine hwtv_spec.mono le_rfl fun () t₃' ⟨_, ht₃'⟩ => ?_
   rw [ht₃']
   have hmem := scatterStep_withVal_mem hpos hv hvB hk_eq hv_eq hcnt_b
+  dsimp only [t2, t1]
   exact ⟨rfl, ⟨hwt.frontier_fits, writePacked_lt_two_pow hv.valBits_le hwt2.mem_fits _ _⟩,
     hmem.1, hmem.2⟩
 
@@ -1000,22 +1003,30 @@ private theorem scatter_inv_out {w sh k : ℕ} {e : RadixSortEnv} {t t' : Memory
     omega
   rw [hout' _ hpref_le]
   by_cases heqb : b = b₀
-  · have hget := List.getElem_of_eq (show ((xs.take (k + 1)).filter fun x =>
-        decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)) =
-        ((xs.take k).filter fun x => decide (d x.1 = b₀)) ++ [xs[k]] from by
-      simpa [heqb, d] using htake_succ) hj
+  · have htake_b : ((xs.take (k + 1)).filter fun x => decide (d x.1 = b)) =
+        ((xs.take k).filter fun x => decide (d x.1 = b)) ++ [xs[k]] := heqb ▸ htake_succ
+    have hget := List.getElem_of_eq htake_b hj
     rw [hget]
-    by_cases heqj : j = ((xs.take k).filter fun x => decide (d x.1 = b₀)).length
-    · simp [heqb, heqj, pref, bucket, d, b₀]
-    · have hj' : j < ((xs.take k).filter fun x => decide (d x.1 = b₀)).length :=
-        Nat.lt_of_le_of_ne (Nat.le_of_lt_succ (by simpa [heqb, d, htake_succ] using hj)) heqj
-      simp only [heqb, pref, bucket, d, hout b₀ hb₀ j hj', List.getElem_append_left hj']
-      simp [heqj, d, b₀]
+    by_cases heqj : j = ((xs.take k).filter fun x => decide (d x.1 = b)).length
+    · simp only [heqb, heqj, pref, bucket, d, b₀, ite_true, List.getElem_append_right le_rfl,
+        Nat.sub_self, List.getElem_singleton]
+    · have hj' : j < ((xs.take k).filter fun x => decide (d x.1 = b)).length := by
+        dsimp only [d] at hj heqj ⊢
+        simp only [htake_b, d, List.length_append, List.length_singleton] at hj
+        omega
+      have hne_pos : pref b + j ≠ pref b₀ +
+          ((xs.take k).filter fun x => decide (d x.1 = b₀)).length := by
+        rw [← heqb]
+        omega
+      dsimp only [pref, bucket, d, b₀] at hne_pos ⊢
+      rw [ite_eq_right hne_pos, hout b hb j hj', List.getElem_append_left hj']
   · have htake_eq : ((xs.take (k + 1)).filter fun x => decide (d x.1 = b)) =
         ((xs.take k).filter fun x => decide (d x.1 = b)) := by
       rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some,
         List.filter_append]
-      simp [d, show xs[k].1 / 2 ^ sh % 2 ^ e.radBits ≠ b from Ne.symm heqb]
+      have hne_d : xs[k].1 / 2 ^ sh % 2 ^ e.radBits ≠ b := Ne.symm heqb
+      simp only [List.filter_cons, d, decide_eq_false hne_d, Bool.false_eq_true,
+        ↓reduceIte, List.filter_nil, List.append_nil]
     have hj' : j < ((xs.take k).filter fun x => decide (d x.1 = b)).length := by
       simpa only [d, ← htake_eq] using hj
     have hne : pref b + j ≠ pos := by
@@ -1105,7 +1116,8 @@ private theorem countingPass_scatter_step {w sh k : ℕ} {e : RadixSortEnv}
   have hk_eq : readPacked e.keysBase e.keyBits w t.mem k = (xs[k]'(by omega)).1 := by
     simp only [xs, extractPairs, List.getElem_map, List.getElem_range]
     exact readPacked_congr hv.w_pos
-      (fun a ha => hk_in a (by simpa [RadixSortEnv.keysReg, RadixSortEnv.reg, hw] using ha)) hk
+      (fun a ha => hk_in a (by simpa only [RadixSortEnv.keysReg, RadixSortEnv.reg, hw,
+        Set.mem_Ico] using ha)) hk
   let b₀ := d (xs[k]'(by omega)).1
   have hb₀ : b₀ < 2 ^ e.radBits := Nat.mod_lt _ (Nat.two_pow_pos _)
   let pos := pref b₀ + ((xs.take k).filter fun x => decide (d x.1 = b₀)).length
@@ -1135,7 +1147,8 @@ private theorem countingPass_scatter_step {w sh k : ℕ} {e : RadixSortEnv}
   · have hv_eq : readPacked e.valsBase e.valBits w t.mem k = (xs[k]'(by omega)).2 := by
       simp only [xs, extractPairs, List.getElem_map, List.getElem_range]
       exact readPacked_congr hv.w_pos (fun a ha => hv_in a
-        (by simpa [RadixSortEnv.valsReg, RadixSortEnv.reg, hvB, hw] using ha)) hk
+        (by simpa only [RadixSortEnv.valsReg, RadixSortEnv.reg, hvB, ↓reduceIte, hw,
+          Set.mem_Ico] using ha)) hk
     exact (scatterStep_withVal_spec hk hpos_lt hwt (hv.of_frontier htfr) hvB hk_eq hv_eq
       (hcnt b₀ hb₀)).mono le_rfl fun () _ ⟨ht'fr, hwt', hcnt', hout'⟩ =>
         ⟨ht'fr.trans htfr, hwt', scatter_inv_cnt hk hxs_len hcnt hcnt',
@@ -1213,9 +1226,9 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
     {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀) :
     (let s₁ := (Memory.spec 0).clientState s₀ (fillConstProg e.cntBase 0 e.cntWords)
      let s₂ := (Memory.spec 0).clientState s₁ (forRangeProg countBody (e, sh) e.len)
-     let s₃ := (Memory.spec 0).clientState s₂ (iterate prefixStepProg e (1 <<< e.radBits) (0, 0))
+     let s₃ := (Memory.spec 0).clientState s₂ (forRangeFoldProg prefixBody e (1 <<< e.radBits) 0)
      forRangeSafe countBody countStepSafe w (e, sh) e.len s₁ ∧
-     iterationSafe prefixStepProg prefixStepSafe w e (1 <<< e.radBits) (0, 0) s₂ ∧
+     forRangeFoldSafe prefixBody prefixStepSafe w e (1 <<< e.radBits) 0 s₂ ∧
      forRangeSafe scatterBody scatterStepSafe w (e, sh) e.len s₃) ∧
     Memory.FramedTriple w s₀ (countingPassAuxProg e sh)
       (e.cntWords + 6 * 2 ^ e.radBits + 26 * e.len) (e.passReg 0) fun _ t =>
@@ -1239,9 +1252,10 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
   have hxs₁ : extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₁.mem =
       extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem :=
     extractPairs_congr
-      (fun a ha => hkeys₁ a (by simpa [RadixSortEnv.keysReg, RadixSortEnv.reg, hv.w_eq] using ha))
-      (fun hvB a ha =>
-        hvals₁ a (by simpa [RadixSortEnv.valsReg, RadixSortEnv.reg, hvB, hv.w_eq] using ha))
+      (fun a ha =>
+        hkeys₁ a (by simpa only [RadixSortEnv.keysReg, RadixSortEnv.reg, hv.w_eq] using ha))
+      (fun hvB a ha => hvals₁ a
+        (by simpa only [RadixSortEnv.valsReg, RadixSortEnv.reg, hvB, ↓reduceIte, hv.w_eq] using ha))
       hv.w_pos
   obtain ⟨hsafe_cnt, hcnt_spec⟩ := countingPass_count_spec (sh := sh) hwf₁ hhv₁ hzero_cnt
   obtain ⟨r₂, s₂, hr₂, hs₂, hcnt_eq, hmod₂, hfr₂, hwf₂, hcnt_val₂⟩ :=
@@ -1316,12 +1330,11 @@ private theorem countBody_cost_pos (x : (RadixSortEnv × ℕ) × ℕ) (s : Memor
     memoryCost_writePackedProg]
   omega
 
-private theorem prefixStepProg_cost_pos (x : RadixSortEnv × (ℕ × ℕ)) (s : Memory.State) :
-    1 ≤ memoryCost (prefixStepProg x) s := by
-  unfold prefixStepProg
+private theorem prefixBody_cost (x : (RadixSortEnv × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (prefixBody x) s = 6 := by
+  unfold prefixBody
   simp only [readPackedGenProg, writePackedGenProg, memoryCost_bind', memoryCost_readPackedProg,
-    memoryCost_writePackedProg]
-  omega
+    memoryCost_writePackedProg, memoryCost_pure]
 
 private theorem scatterBody_cost_pos (x : (RadixSortEnv × ℕ) × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (scatterBody x) s := by
@@ -1335,12 +1348,14 @@ private theorem countingPassAuxProg_cost_pos (e : RadixSortEnv) (sh : ℕ) (s : 
   have hpow : 0 < 1 <<< e.radBits := by
     rw [Nat.one_shiftLeft]
     exact Nat.two_pow_pos _
-  obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero hpow.ne'
-  have := prefixStepProg_cost_pos (e, (0, 0))
+  have hpref := memoryCost_forRangeFoldProg_eq (body := prefixBody) (env := e) (c := 6)
+    (fun k acc t => prefixBody_cost ((e, k), acc) t) (1 <<< e.radBits) 0
     ((Memory.spec 0).clientState
       ((Memory.spec 0).clientState s (fillConstProg e.cntBase 0 e.cntWords))
       (forRangeProg countBody (e, sh) e.len))
-  prog_cost [countingPassAuxProg, hm, iterate]
+  unfold countingPassAuxProg
+  simp only [memoryCost_bind', hpref]
+  omega
 
 private theorem countingPassProg_cost_pos (e : RadixSortEnv) (rev sh : ℕ) (s : Memory.State) :
     1 ≤ memoryCost (countingPassProg e rev sh) s := by
@@ -1383,21 +1398,19 @@ private theorem realizes_countBody :
         hmem.frontier_fits.of_le (hv.cntWords_eq ▸ hv.bounds.2.2.2.2)⟩
     | exact Nat.one_le_two_pow.trans_eq (Nat.one_shiftLeft e.radBits).symm
 
-private theorem realizes_prefixStepProg :
-    Realizes .exact prefixStepProg WordEncoding.encode WordEncoding.encode prefixStepSafe
+private theorem realizes_prefixBody :
+    Realizes .exact prefixBody WordEncoding.encode WordEncoding.encode prefixStepSafe
       (fun _ _ => 0) := by
-  unfold prefixStepProg
+  unfold prefixBody
   realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals
-    rcases d with ⟨e, b, acc⟩
+    rcases d with ⟨⟨e, b⟩, acc⟩
     obtain ⟨hv, hb, hacc⟩ := h
     have hw := hv.w_eq
     have hbd := hv.bounds
     have hfit_len : Fits w e.len := hv.len_lt.trans_le (Nat.pow_le_pow_right two_pos hv.cntBits_le)
-    have hfit_r : Fits w (2 ^ e.radBits) := Nat.pow_lt_pow_right Nat.one_lt_two hv.radBits_lt
     simp only [readPackedGenProg, clientResult_readPackedProg, Nat.add_zero] at *
     first
-    | fits
     | exact hfit_len.of_le (by simpa [hw] using hacc)
     | exact ⟨2 ^ e.radBits, hw.symm, hv.w_pos, hv.cntBits_le, hb,
         hmem.frontier_fits.of_le (hv.cntWords_eq ▸ hbd.2.2.2.2)⟩
@@ -1430,10 +1443,12 @@ private theorem realizes_countingPassAuxProg :
     Realizes .exact (fun (e, sh) => countingPassAuxProg e sh)
       WordEncoding.encode WordEncoding.encode
       (fun w (e, sh) s => RadixSortValid w e s ∧ Fits w sh) (fun _ _ => 0) := by
-  have hp_pos := prefixStepProg_cost_pos
+  have hpref := realizes_forRangeFoldProg realizes_prefixBody fun x s => by
+    rw [prefixBody_cost]
+    omega
   unfold countingPassAuxProg
   realize [realizes_fillConstProg, realizes_forRangeProg realizes_countBody countBody_cost_pos,
-    realizes_prefixStepProg, realizes_forRangeProg realizes_scatterBody scatterBody_cost_pos]
+    hpref, realizes_forRangeProg realizes_scatterBody scatterBody_cost_pos]
   all_goals
     rcases d with ⟨e, sh⟩
     dsimp only at *
@@ -1443,8 +1458,7 @@ private theorem realizes_countingPassAuxProg :
   · exact (countingPassAuxProg_spec hmem hv).1.1
   · rw [Nat.one_shiftLeft]
     exact Nat.pow_lt_pow_right Nat.one_lt_two hv.radBits_lt
-  · exact iterationSafe_imp (countingPassAuxProg_spec hmem hv).1.2.1
-      (fun _ => rfl) (fun _ _ hs => hs)
+  · exact (countingPassAuxProg_spec hmem hv).1.2.1
   · exact (countingPassAuxProg_spec hmem hv).1.2.2
 
 /-- Exact-basis uniform realization of `countingPassProg`. -/
@@ -1477,11 +1491,12 @@ private theorem radixSortEven_loop_spec {w hp : ℕ} {e : RadixSortEnv} {s₀ : 
       radixSortPasses e.radBits (2 * p) xs
   have hsub0 : e.passReg 0 ⊆ e.workReg := by
     intro a ha
-    simp [RadixSortEnv.passReg, RadixSortEnv.workReg] at ha ⊢
+    simp only [RadixSortEnv.passReg, RadixSortEnv.workReg, ite_true, Set.mem_union] at ha ⊢
     tauto
   have hsub1 : e.passReg 1 ⊆ e.workReg := by
     intro a ha
-    simp [RadixSortEnv.passReg, RadixSortEnv.workReg] at ha ⊢
+    simp only [RadixSortEnv.passReg, RadixSortEnv.workReg, show (1 = 0) ↔ False by decide,
+      ite_false, Set.mem_union] at ha ⊢
     tauto
   rw [show 2 * hp * pC = (2 * pC) * hp by ring]
   refine Memory.FramedTriple.iterate (c := 2 * pC) (a₀ := 0)
@@ -1492,11 +1507,9 @@ private theorem radixSortEven_loop_spec {w hp : ℕ} {e : RadixSortEnv} {s₀ : 
     fun _ t ⟨_, htfr, hwt, hext⟩ _ => ⟨htfr, hwt, hext⟩
   · subst sh
     have hhv : RadixSortValid w e t := hv.of_frontier htfr
-    have hle_sh2 : 2 * p * e.radBits + e.radBits + e.radBits ≤ 2 * hp * e.radBits := by
-      have h1 : 1 ≤ hp := Nat.zero_lt_of_lt hp_lt
-      rw [show 2 * hp * e.radBits = 2 * (hp - 1 + 1) * e.radBits by rw [Nat.sub_add_cancel h1]]
-      have : p ≤ hp - 1 := by omega
-      nlinarith
+    have hle_sh2 : 2 * p * e.radBits + e.radBits + e.radBits ≤ 2 * hp * e.radBits :=
+      (show 2 * p * e.radBits + e.radBits + e.radBits = (2 * p + 2) * e.radBits by ring) ▸
+        Nat.mul_le_mul_right e.radBits (by omega)
     have hp0 := countingPassProg_framedTriple hwt hhv (rev := 0) (sh := 2 * p * e.radBits)
     obtain ⟨r₁, t₁, _, _, hp0_eq, _, ⟨ht₁fr, hwt₁⟩, hext₁⟩ :=
       Memory.FramedTriple.exists_eq hp0
@@ -1610,37 +1623,36 @@ private theorem pairwise_le_nodup_iff_adj_ne {xs : List ℕ} (hpair : xs.Pairwis
 private theorem hasAdjDup_loop_spec {w : ℕ} {e : KeyArrayEnv} {s₀ : Memory.State}
     (hv : KeyArrayValid w e s₀) (hlen : 1 < e.len) :
     let ks := (List.range e.len).map (readPacked e.keysBase e.keyBits w s₀.mem)
-    let st₀ := (1, readPacked e.keysBase e.keyBits w s₀.mem 0, 0)
-    iterationSafe hasAdjDupStepProg
-      (fun w (e, (idx, _, _)) s => KeyArrayValid w e s ∧ idx < e.len) w e (e.len - 1) st₀ s₀ ∧
-    Memory.FramedTriple w s₀ (iterate hasAdjDupStepProg e (e.len - 1) st₀) (2 * (e.len - 1)) ∅
-      fun res t => t = s₀ ∧ res.2.2 ≤ 1 ∧
-        (res.2.2 = 0 ↔ ∀ j (hj : j + 1 < ks.length), ks[j] ≠ ks[j + 1]) := by
+    let st₀ := (readPacked e.keysBase e.keyBits w s₀.mem 0, 0)
+    forRangeFoldSafe hasAdjDupBody
+      (fun w ((e, i), _) s => KeyArrayValid w e s ∧ i + 1 < e.len) w e (e.len - 1) st₀ s₀ ∧
+    Memory.FramedTriple w s₀ (forRangeFoldProg hasAdjDupBody e (e.len - 1) st₀) (2 * (e.len - 1)) ∅
+      fun res t => t = s₀ ∧ res.2 ≤ 1 ∧
+        (res.2 = 0 ↔ ∀ j (hj : j + 1 < ks.length), ks[j] ≠ ks[j + 1]) := by
   intro ks st₀
   obtain ⟨hw, hw_pos, hkb, hfit_len, hfr⟩ := hv
-  let inv (k : ℕ) (st : ℕ × ℕ × ℕ) (t : Memory.State) : Prop :=
-    t = s₀ ∧ st.1 = k + 1 ∧ st.2.1 = readPacked e.keysBase e.keyBits w s₀.mem k ∧
-    st.2.2 ≤ 1 ∧
-    (st.2.2 = 0 ↔ ∀ j, j < k → ∀ (hj : j + 1 < ks.length), ks[j]'(by omega) ≠ ks[j + 1]'hj)
-  refine Memory.FramedTriple.iterate
-    (safe := fun w (e, (idx, _, _)) s => KeyArrayValid w e s ∧ idx < e.len) inv
-    ⟨rfl, rfl, rfl, Nat.zero_le 1, by simp [st₀]⟩
-    (fun k hk ⟨idx, prev, dup⟩ t ⟨ht, hidx, hprev, hdup, hadj⟩ _ => ?_)
-    fun ⟨_, _, dup⟩ t ⟨ht, _, _, hdup, hadj⟩ _ =>
+  let inv (k : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop :=
+    t = s₀ ∧ st.1 = readPacked e.keysBase e.keyBits w s₀.mem k ∧ st.2 ≤ 1 ∧
+    (st.2 = 0 ↔ ∀ j, j < k → ∀ (hj : j + 1 < ks.length), ks[j]'(by omega) ≠ ks[j + 1]'hj)
+  refine forRangeFoldProg_framed (body := hasAdjDupBody)
+    (bodySafe := fun w ((e, i), _) s => KeyArrayValid w e s ∧ i + 1 < e.len) inv
+    ⟨rfl, rfl, Nat.zero_le 1, by simp [st₀]⟩
+    (fun k hk ⟨prev, dup⟩ t ⟨ht, hprev, hdup, hadj⟩ _ => ?_)
+    fun ⟨_, dup⟩ t ⟨ht, _, hdup, hadj⟩ _ =>
       ⟨ht, hdup, by
         rw [hadj]
         refine ⟨fun h j hj => h j (Nat.lt_sub_of_add_lt (by simpa [ks] using hj)) hj,
           fun h j _ hj => h j hj⟩⟩
-  dsimp only at hidx hprev hdup hadj
-  subst t idx prev
+  dsimp only at hprev hdup hadj
+  subst t prev
   have hcur_spec := framedTriple_readPackedGen (base := e.keysBase) (offset := 0) (k := e.keyBits)
     (N := e.len) (idx := k + 1) hw_pos (by omega) (by omega)
   refine ⟨⟨⟨hw, hw_pos, hkb, hfit_len, hfr⟩, by omega⟩, ?_⟩
-  unfold hasAdjDupStepProg
+  unfold hasAdjDupBody
   dsimp only
   rw [hw]
   framed_triple
-  refine ⟨rfl, rfl, rfl, by
+  refine ⟨rfl, rfl, by
     dsimp only
     split_ifs <;> omega, ?_⟩
   split_ifs with heq
@@ -1686,32 +1698,32 @@ theorem hasAdjDupProg_framedTriple {w : ℕ} {s₀ : Memory.State} {e : KeyArray
       fun prev0 t ⟨hprev0, ht⟩ _ => ?_).mono (by omega) fun _ t h => h
     subst hprev0 ht
     exact hloop.call subset_rfl fun res t ⟨ht, hdup, hadj⟩ _ =>
-      Memory.FramedTriple.pure (a := res.2.2)
+      Memory.FramedTriple.pure (a := res.2)
         ⟨ht, hdup, hadj, fun hp => hadj.trans (pairwise_le_nodup_iff_adj_ne hp).symm⟩
 
-private theorem realizes_hasAdjDupStepProg :
-    Realizes .exact hasAdjDupStepProg WordEncoding.encode WordEncoding.encode
-      (fun w (e, (idx, _, _)) s => KeyArrayValid w e s ∧ idx < e.len) (fun _ _ => 0) := by
-  unfold hasAdjDupStepProg
+private theorem realizes_hasAdjDupBody :
+    Realizes .exact hasAdjDupBody WordEncoding.encode WordEncoding.encode
+      (fun w ((e, i), _) s => KeyArrayValid w e s ∧ i + 1 < e.len) (fun _ _ => 0) := by
+  unfold hasAdjDupBody
   realize [realizes_readPackedGen]
   all_goals
-    rcases d with ⟨e, idx, prev, dup⟩
-    obtain ⟨⟨hw, hw_pos, hkb, hfit_len, hfr⟩, hidx⟩ := h
+    rcases d with ⟨⟨e, i⟩, prev, dup⟩
+    obtain ⟨⟨hw, hw_pos, hkb, hfit_len, hfr⟩, hi⟩ := h
     simp only [readPackedGenProg, clientResult_readPackedProg, Nat.add_zero] at *
     first
     | fits
-    | exact ⟨e.len, hw.symm, hw_pos, hkb, hidx, hmem.frontier_fits.of_le hfr⟩
+    | exact ⟨e.len, hw.symm, hw_pos, hkb, hi, hmem.frontier_fits.of_le hfr⟩
 
 /-- Exact-basis uniform realization of `hasAdjDupProg`. -/
 theorem realizes_hasAdjDupProg :
     Realizes .exact hasAdjDupProg WordEncoding.encode WordEncoding.encode KeyArrayValid
       (fun _ _ => 0) := by
-  have hadj_pos : ∀ x s, 1 ≤ memoryCost (hasAdjDupStepProg x) s := fun x s => by
-    unfold hasAdjDupStepProg
+  have hloop := realizes_forRangeFoldProg realizes_hasAdjDupBody fun x s => by
+    unfold hasAdjDupBody
     simp only [readPackedGenProg, memoryCost_bind', memoryCost_readPackedProg]
     omega
   unfold hasAdjDupProg
-  realize [realizes_hasAdjDupStepProg, realizes_readPackedGen]
+  realize [hloop, realizes_readPackedGen]
   all_goals
     obtain ⟨hw, hw_pos, hkb, hfit_len, hfr⟩ := h
     have h1_fits : Fits w 1 := Nat.one_lt_two_pow_iff.mpr hw_pos.ne'
@@ -1721,9 +1733,6 @@ theorem realizes_hasAdjDupProg :
     | exact hc.le
     | exact ⟨d.len, hw.symm, hw_pos, hkb, by omega, hmem.frontier_fits.of_le hfr⟩
     | rw [hw]
-      have hcs0 : (Memory.spec 0).clientState s (readPackedProg d.keysBase 0 d.keyBits w 0) = s :=
-        rfl
-      rw [hcs0]
       exact (hasAdjDup_loop_spec (w := w) ⟨hw, hw_pos, hkb, hfit_len, hfr⟩ (by omega)).1
 
 end Cslib.DataStructure.Dictionary.WordRAM
