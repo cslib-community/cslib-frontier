@@ -12,10 +12,11 @@ import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Crypto.Protocols.UC.Machine.SimulateGlobal
 import Lean.Elab.Command
 
 /-! Classical clients can use computational UC, ideal OT, composition, global setup and the
-machine simulation lemmas (`UC.Machine.Simulate`) independently of the
+machine simulation lemmas (`UC.Machine.Simulate`, `UC.Machine.SimulateGlobal`) independently of the
 quantum UC execution (`CslibFrontier.Crypto.Protocols.UC.Quantum`) and of the quantum device and
 density-matrix modules it builds on. -/
 

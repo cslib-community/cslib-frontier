@@ -15,24 +15,35 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 /-!
 # The classical combinators, with lending
 
-The combinators route calls of a quantum machine and pass the caller's lent wires on to the
-destination port.
+Each combinator of the classical UC execution has the same formula on quantum machines, with the
+wires lent to a port that passes through re-lent to the port it reaches.
+
+* `QMachine.liftRight`, as `Machine.liftRight` of `CslibFrontier.Crypto.Protocols.UC.Linking`.
+* `QMachine.shareRight`, `QMachine.passRight`, `QMachine.gLiftAdversary`, as `shareRight`,
+  `passRight` and `gLiftAdversary` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`.
+* `QMachine.routeCorrupt`, `QMachine.hybridWrap`, as `routeCorrupt` and `hybridWrap` of
+  `CslibFrontier.Crypto.Protocols.UC.Composition`.
+
+On a classical machine (`QMachine.ofMachine`), a combinator is the classical one
+(`QMachine.liftRight_ofMachine`, `QMachine.routeCorrupt_ofMachine`).
 
 ## Main definitions
 
-* `QMachine.liftRight` adds a port that passes through the machine, as in `Machine.liftRight`.
-* `QMachine.routeCorrupt` routes party calls according to a static corruption set.
-* `QMachine.hybridWrap` routes subroutine calls and exposes the subroutine's network port.
+* `QMachine.liftRight`, `QMachine.shareRight`, `QMachine.passRight`, `QMachine.routeCorrupt`,
+  `QMachine.hybridWrap`, `QMachine.gLiftAdversary`.
 
 ## Main results
 
-* `QMachine.liftRight_ofMachine`, `QMachine.routeCorrupt_ofMachine`: lifting and corruption
-  routing agree with their classical counterparts on classical machines.
+* `QMachine.liftRight_ofMachine`, `QMachine.routeCorrupt_ofMachine`: on classical machines, the
+  combinators are the classical ones.
+* `QMachine.liftRight_handle_inl`, `QMachine.routeCorrupt_handle_inl_of_notMem`,
+  `QMachine.gLiftAdversary_handle_adv` and their siblings: the combinators, call by call.
 * `QMachine.routeCorrupt_comp`: routing a composition routes its outer machine.
 * `QMachine.liftRight_comp`: lifting a composition lifts both machines.
 * `QMachine.isBounded_liftRight`, `QMachine.isBounded_routeCorrupt`,
-  `QMachine.isBounded_hybridWrap`: lifting or wrapping adds at most one call per activation,
-  and corruption routing preserves the budget.
+  `QMachine.isBounded_hybridWrap`, `QMachine.isBounded_gLiftAdversary`,
+  `QMachine.isBounded_shareRight`, `QMachine.isBounded_passRight`: budgets, with the overheads of
+  the classical twins.
 -/
 
 public section
@@ -44,7 +55,7 @@ open Cslib.Quantum
 variable {O : Type} {ιI ιE ιL ιR : Type} {LI : ιI → Type} {I : ιI → Type} {LE : ιE → Type}
   {E : ιE → Type} {LR : ιR → Type} {R : ιR → Type}
 
-/-! ### Lifting past a port -/
+/-! ### Linking and sharing ports -/
 
 /-- Send the imports `R` to the right summand of `L ⊕ₒ R`, keeping their lending. -/
 @[expose] def liftImports (LL : ιL → Type) (L : ιL → Type) {V : Type} :
@@ -67,6 +78,30 @@ namespace QMachine
         (.inr ⟨.inl p, Function.Embedding.inr⟩))
     | .inr q => fun s => ProbOracleComp.simulate (liftImports LL L) ((M.handle q).run s)
 
+/-- `shareRight` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`: the imports are also exported,
+re-lent. -/
+@[expose] def shareRight (M : QMachine O LI I LE E) :
+    QMachine O LI I (Sum.elim LE LI) (E ⊕ₒ I) where
+  State := M.State
+  init := M.init
+  handle
+    | .inl e => M.handle e
+    | .inr i => StateT.lift (ProbOracleComp.query (spec := QPorts (O ⊕ LI i) LI I)
+        (.inr ⟨i, Function.Embedding.inr⟩))
+
+/-- `passRight` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`: the shared right-hand import `R`
+is also exported, re-lent, without being intercepted. -/
+@[expose] def passRight {LL : ιL → Type} {L : ιL → Type}
+    (M : QMachine O (Sum.elim LL LR) (L ⊕ₒ R) LE E) :
+    QMachine O (Sum.elim LL LR) (L ⊕ₒ R) (Sum.elim LE LR) (E ⊕ₒ R) where
+  State := M.State
+  init := M.init
+  handle
+    | .inl e => M.handle e
+    | .inr i => StateT.lift (ProbOracleComp.query
+        (spec := QPorts (O ⊕ LR i) (Sum.elim LL LR) (L ⊕ₒ R))
+        (.inr ⟨.inr i, Function.Embedding.inr⟩))
+
 @[simp] theorem liftRight_handle_inl (LL : ιL → Type) (L : ιL → Type) (M : QMachine O LR R LE E)
     (p : ιL) (s : (M.liftRight LL L).State) :
     ((M.liftRight LL L).handle (.inl p)).run s = (fun a => (a, s)) <$> ProbOracleComp.query
@@ -79,6 +114,17 @@ namespace QMachine
     ((M.liftRight LL L).handle (.inr q)).run s =
       ProbOracleComp.simulate (liftImports LL L) ((M.handle q).run s) :=
   rfl
+
+@[simp] theorem shareRight_handle_inl (M : QMachine O LI I LE E) (q : ιE) :
+    M.shareRight.handle (.inl q) = M.handle q :=
+  rfl
+
+@[simp] theorem shareRight_handle_inr (M : QMachine O LI I LE E) (i : ιI)
+    (s : M.shareRight.State) :
+    (M.shareRight.handle (.inr i)).run s = (fun a => (a, s)) <$>
+      ProbOracleComp.query (spec := QPorts (O ⊕ Sum.elim LE LI (.inr i)) LI I)
+        (.inr ⟨i, Function.Embedding.inr⟩) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
 
 end QMachine
 
@@ -201,6 +247,110 @@ the hybrid protocol's own, re-lent. -/
 
 end UC
 
+/-! ### Global setups -/
+
+section Global
+
+variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {ιG : Type} {LG : ιG → Type}
+  {GSpec : ιG → Type} {V : Type} {LP : Fin n × In → Type} {LN : NetQ → Type} {LAdv : AdvQ → Type}
+
+/-- `liftNetWithG` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`, for the imports of an
+adversary: the network port goes to the protocol's network port, the global port stays direct, both
+keeping their lending. -/
+@[expose] def liftNetImportsWithG :
+    (q : QOp V ⊕ (Σ j : NetQ ⊕ ιG, Sum.elim LN LG j ↪ V)) →
+      ProbOracleComp
+        (QPorts V (Sum.elim (Sum.elim LP LN) LG) (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
+        ((QPorts V (Sum.elim LN LG) (netSpec NetQ NetR ⊕ₒ GSpec)) q)
+  | .inl op => ProbOracleComp.query
+      (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inl op)
+  | .inr ⟨.inl nq, e⟩ => ProbOracleComp.query
+      (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inr ⟨.inl (.inr nq), e⟩)
+  | .inr ⟨.inr g, e⟩ => ProbOracleComp.query
+      (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inr ⟨.inr g, e⟩)
+
+/-- `gLiftAdversary` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`: the party port and the
+global port pass by the adversary, re-lent. -/
+@[expose] def QMachine.gLiftAdversary
+    (A : QMachine O (Sum.elim LN LG) (netSpec NetQ NetR ⊕ₒ GSpec) LAdv (netSpec AdvQ AdvR)) :
+    QMachine O (Sum.elim (Sum.elim LP LN) LG) (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)
+      (Sum.elim (Sum.elim LP LAdv) LG) (execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) where
+  State := A.State
+  init := A.init
+  handle
+    | .inl (.inl p) => StateT.lift (ProbOracleComp.query
+        (spec := QPorts (O ⊕ LP p) (Sum.elim (Sum.elim LP LN) LG)
+          (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
+        (.inr ⟨.inl (.inl p), Function.Embedding.inr⟩))
+    | .inl (.inr q) => fun s =>
+        ProbOracleComp.simulate (liftNetImportsWithG (LP := LP) (In := In) (Out := Out) (n := n))
+          ((A.handle q).run s)
+    | .inr g => StateT.lift (ProbOracleComp.query
+        (spec := QPorts (O ⊕ LG g) (Sum.elim (Sum.elim LP LN) LG)
+          (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
+        (.inr ⟨.inr g, Function.Embedding.inr⟩))
+
+@[simp] theorem liftNetImportsWithG_inl (op : QOp V) :
+    liftNetImportsWithG (n := n) (In := In) (Out := Out) (LP := LP) (LN := LN) (LG := LG)
+        (NetR := NetR) (GSpec := GSpec) (.inl op) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inl op) :=
+  rfl
+
+@[simp] theorem liftNetImportsWithG_net (nq : NetQ) (e : LN nq ↪ V) :
+    liftNetImportsWithG (n := n) (In := In) (Out := Out) (LP := LP) (LG := LG) (NetR := NetR)
+        (GSpec := GSpec) (.inr ⟨.inl nq, e⟩) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inr ⟨.inl (.inr nq), e⟩) :=
+  rfl
+
+@[simp] theorem liftNetImportsWithG_setup (g : ιG) (e : LG g ↪ V) :
+    liftNetImportsWithG (n := n) (In := In) (Out := Out) (LP := LP) (LN := LN) (NetR := NetR)
+        (GSpec := GSpec) (.inr ⟨.inr g, e⟩) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inr ⟨.inr g, e⟩) :=
+  rfl
+
+namespace QMachine
+
+variable (A : QMachine O (Sum.elim LN LG) (netSpec NetQ NetR ⊕ₒ GSpec) LAdv (netSpec AdvQ AdvR))
+
+/-- A party call passes by the adversary, re-lent. -/
+@[simp] theorem gLiftAdversary_handle_party (p : Fin n × In)
+    (s : (A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).State) :
+    ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).handle (.inl (.inl p))).run s =
+      (fun a => (a, s)) <$> ProbOracleComp.query
+        (spec := QPorts (O ⊕ Sum.elim (Sum.elim LP LAdv) LG (.inl (.inl p)))
+          (Sum.elim (Sum.elim LP LN) LG) (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
+        (.inr ⟨.inl (.inl p), Function.Embedding.inr⟩) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+
+/-- An adversary activation runs the adversary, its network calls going to the protocol's network
+port and its calls of the setup to the setup. -/
+@[simp] theorem gLiftAdversary_handle_adv (q : AdvQ)
+    (s : (A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).State) :
+    ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).handle (.inl (.inr q))).run s =
+      ProbOracleComp.simulate (liftNetImportsWithG (LP := LP) (In := In) (Out := Out) (n := n))
+        ((A.handle q).run s) :=
+  rfl
+
+/-- A call of the setup passes by the adversary, re-lent. -/
+@[simp] theorem gLiftAdversary_handle_setup (g : ιG)
+    (s : (A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).State) :
+    ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).handle (.inr g)).run s =
+      (fun a => (a, s)) <$> ProbOracleComp.query
+        (spec := QPorts (O ⊕ Sum.elim (Sum.elim LP LAdv) LG (.inr g))
+          (Sum.elim (Sum.elim LP LN) LG) (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
+        (.inr ⟨.inr g, Function.Embedding.inr⟩) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+
+end QMachine
+
+end Global
+
 /-! ### Classical machines -/
 
 namespace QMachine
@@ -288,7 +438,7 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
   exact congrArg (QMachine.mk (M.comp P).State (M.comp P).init) (funext fun q => funext (key q))
 
 /-- Renaming the wires commutes with sending the imports to the right summand. -/
-private theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
+theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
     (g : V ↪ V') (p : ProbOracleComp (QPorts V LR R) β) :
     ProbOracleComp.simulate (wireMap g) (ProbOracleComp.simulate (liftImports LL L) p) =
       ProbOracleComp.simulate (liftImports LL L) (ProbOracleComp.simulate (wireMap g) p) := by
@@ -299,7 +449,7 @@ private theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Ty
 
 /-- The lifted inner machine below an outer activation is the inner machine below it, with the
 imports sent to the right summand. -/
-private theorem liftRight_below_runFrom (LL : ιL → Type) (L : ιL → Type) {OA OP ιJ : Type}
+theorem liftRight_below_runFrom (LL : ιL → Type) (L : ιL → Type) {OA OP ιJ : Type}
     {LJ : ιJ → Type} {J : ιJ → Type} (P : QMachine OP LR R LJ J) {Lw V β : Type}
     (ρ : (OA ⊕ OP) ⊕ Lw ↪ V) (X : ProbOracleComp (QPorts (OA ⊕ Lw) LJ J) β) (s : P.State) :
     ((P.liftRight LL L).below OA ρ).runFrom (ProbOracleComp.simulate (liftImports LL L) X) s =
@@ -330,8 +480,11 @@ end QMachine
 
 /-! ### Budgets
 
-Every private sample and every port call contributes to the budget. A forwarded call costs one
-call, and replacing each import by a single call preserves the bound
+The budgets of the combinators, with the overheads of their classical twins
+(`Machine.isBounded_liftRight`, `isBounded_routeCorrupt`, `isBounded_hybridWrap` and the budgets of
+`gLiftAdversary`, `shareRight` and `passRight` in `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`).
+As there, every call counts, private samples included: a port that passes through, re-lent, is one
+call, and a substitution of the imports by single calls keeps the budget
 (`isQueryBounded_simulate_withSamples`). -/
 
 section Budgets
@@ -361,13 +514,31 @@ theorem isBounded_liftRight (LL : ιL → Type) (L : ιL → Type) {M : QMachine
     (h : M.IsBounded t) : (M.liftRight LL L).IsBounded (t + 1) := by
   refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
   cases q with
-  | inl p =>
-    exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
+  | inl p => exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
   | inr q =>
     rw [liftRight_handle_inr]
     exact (isQueryBounded_simulate_withSamples (fun q => by
       rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _)
       (h.2 q s)).mono (Nat.le_succ t)
+
+/-- `shareRight` keeps a budget of at least one call, as its classical twin: a call of the shared
+import passes through as one call. -/
+theorem isBounded_shareRight {M : QMachine O LI I LE E} {t : ℕ} (h : M.IsBounded (t + 1)) :
+    M.shareRight.IsBounded (t + 1) := by
+  refine ⟨h.1, fun q s => ?_⟩
+  cases q with
+  | inl e => exact h.2 e s
+  | inr i => exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
+
+/-- `passRight` keeps a budget of at least one call, as its classical twin: a call of the passed
+import passes through as one call. -/
+theorem isBounded_passRight {LL : ιL → Type} {L : ιL → Type}
+    {M : QMachine O (Sum.elim LL LR) (L ⊕ₒ R) LE E} {t : ℕ} (h : M.IsBounded (t + 1)) :
+    M.passRight.IsBounded (t + 1) := by
+  refine ⟨h.1, fun q s => ?_⟩
+  cases q with
+  | inl e => exact h.2 e s
+  | inr i => exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
 
 end QMachine
 
@@ -413,6 +584,29 @@ theorem QMachine.isBounded_hybridWrap
   · exact (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s).mono (Nat.le_add_left 1 t)
 
 end UC
+
+section Global
+
+variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {ιG : Type} {LG : ιG → Type}
+  {GSpec : ιG → Type} {LP : Fin n × In → Type} {LN : NetQ → Type} {LAdv : AdvQ → Type}
+
+/-- Lifting an adversary with budget `t` past the party port and the global port gives budget
+`t + 1`, as the budget of the classical `gLiftAdversary`: those ports pass through, re-lent, as one
+call each. -/
+theorem QMachine.isBounded_gLiftAdversary
+    {A : QMachine O (Sum.elim LN LG) (netSpec NetQ NetR ⊕ₒ GSpec) LAdv (netSpec AdvQ AdvR)} {t : ℕ}
+    (h : A.IsBounded t) :
+    (A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).IsBounded (t + 1) := by
+  refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
+  rcases q with ⟨p | q⟩ | g
+  · exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
+  · rw [QMachine.gLiftAdversary_handle_adv]
+    exact (isQueryBounded_simulate_withSamples (fun q => by
+      rcases q with op | ⟨nq | g, e⟩ <;> exact OracleComp.IsCostBounded.query _)
+      (h.2 q s)).mono (Nat.le_succ t)
+  · exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (Nat.le_add_left 1 t)
+
+end Global
 
 end Budgets
 
