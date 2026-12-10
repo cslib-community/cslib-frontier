@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.Run
 public import CslibFrontier.Foundations.Data.List.StairRefinement
-public import CslibFrontier.Foundations.Data.List.WordsLe
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.List.ReduceOption
 
 /-!

@@ -16,9 +16,9 @@ import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Tactic.Positivity
 
 /-!
 # Network projections, Theorem E.6, and the flat-case rate

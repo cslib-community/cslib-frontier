@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunSum
-import Mathlib.Algebra.MvPolynomial.Monad
 import Mathlib.Tactic.DeriveFintype
 
 /-!

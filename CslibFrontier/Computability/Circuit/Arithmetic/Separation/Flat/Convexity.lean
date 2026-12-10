@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 import Mathlib.Analysis.Normed.Affine.AddTorsor
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 /-!
 # Cube geometry, network endpoints, and unit-exponent convexity in the flat case

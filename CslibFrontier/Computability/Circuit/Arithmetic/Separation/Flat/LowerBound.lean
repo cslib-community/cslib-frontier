@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 /-!
 # Balanced products and the first flat-case lower bound: Lemma E.4 and Proposition E.5

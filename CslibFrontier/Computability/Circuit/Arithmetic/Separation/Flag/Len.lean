@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.Normed.Group.Seminorm
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.LinearAlgebra.Matrix.Kronecker
+public import Mathlib.Data.Matrix.Basic
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
@@ -217,19 +217,20 @@ theorem inc_mul_diag (e : μ × κ ↪ ι) (T : Finset (μ × κ)) :
 
 /-- The blow-up of a matrix along an embedding. -/
 def blow (e : μ × κ ↪ ι) (N : Matrix μ μ F2) : Matrix ι ι F2 :=
-  inc e * (Matrix.kroneckerMap (· * ·) N (1 : Matrix κ κ F2)) * (inc e)ᵀ
+  inc e * (Matrix.of fun (i j : μ × κ) => N i.1 j.1 * (1 : Matrix κ κ F2) i.2 j.2) * (inc e)ᵀ
 
 omit [DecidableEq μ] [Fintype ι] in
 theorem blow_add (e : μ × κ ↪ ι) (M N : Matrix μ μ F2) :
     blow e (M + N) = blow e M + blow e N := by
-  unfold blow
-  rw [Matrix.add_kronecker, Matrix.mul_add, Matrix.add_mul]
+  have h (P) : blow e P = inc e * Matrix.kroneckerMap (· * ·) P 1 * (inc e)ᵀ := rfl
+  rw [h, h, h, Matrix.add_kronecker, Matrix.mul_add, Matrix.add_mul]
 
 omit [DecidableEq μ] in
 theorem blow_mul (e : μ × κ ↪ ι) (M N : Matrix μ μ F2) :
     blow e (M * N) = blow e M * blow e N := by
   classical
-  simp only [blow, Matrix.mul_assoc]
+  have h (P) : blow e P = inc e * Matrix.kroneckerMap (· * ·) P 1 * (inc e)ᵀ := rfl
+  simp only [h, Matrix.mul_assoc]
   rw [← Matrix.mul_assoc (inc e)ᵀ (inc e), inc_t_mul, Matrix.one_mul,
     ← Matrix.mul_assoc (Matrix.kroneckerMap _ M 1), ← Matrix.mul_kronecker_mul, Matrix.mul_one]
 
@@ -240,7 +241,7 @@ theorem blow_dg (e : μ × κ ↪ ι) (T : Finset μ) :
   rw [← inc_mul_diag]
   congr 2
   ext ⟨a, c⟩ ⟨b, d⟩
-  simp only [Matrix.kroneckerMap_apply, dg, Matrix.diagonal_apply, Matrix.one_apply,
+  simp only [dg, Matrix.diagonal_apply, Matrix.one_apply,
     Finset.mem_product, Finset.mem_univ, and_true, Prod.mk.injEq]
   by_cases h1 : a = b <;> by_cases h2 : c = d <;> simp [h1, h2]
 
