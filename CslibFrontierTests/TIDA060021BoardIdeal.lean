@@ -118,7 +118,7 @@ theorem idealText_parse : parse idealText = .ok idealParsed := by
   decide_parse
 
 /-- The certificate of `idealText`. -/
-@[expose] public def idealCert : NetlistCert where
+def idealCert : NetlistCert where
   dec := {
     k := 10
     r := 41
@@ -528,7 +528,7 @@ theorem ideal_guarantee : idealCert.Guarantee idealParsed :=
   guarantee_of_checkText_of_parse idealText_parse idealText_check
 
 /-- The checked realization of `idealText` as a rational model. -/
-@[expose] public def idealLTI : RatLTI 10 1 1 where
+public def idealLTI : RatLTI 10 1 1 where
   A := idealCert.dec.A
   B := [[0], [0], [0], [0], [0], [0], [(25000000000/2781 : ℚ)], [0], [0], [0]]
   C := [[0, 0, 0, (38924968750/4473350843 : ℚ), 0, (1722343750/4473350843 : ℚ), 0,
@@ -547,7 +547,7 @@ theorem ideal_rows :
   decide +kernel
 
 /-- **The checked realization of `idealText` is the rational model `idealLTI`.** -/
-public theorem ideal_realization :
+theorem ideal_realization :
     idealParsed.netlist.sparseRealization idealCert.dec idealCert.real
       idealParsed.probes = idealLTI.toSystem := by
   simp only [Netlist.sparseRealization, RatLTI.toSystem,
@@ -575,7 +575,7 @@ the source
 `V1` to the voltage at J3 it is `num s / χ s` with the rational coefficient lists `idealNum` and
 `idealChi` (`χ` is the characteristic polynomial of the realization), at every `s` with
 `χ s ≠ 0`. -/
-public theorem ideal_transferFunction {s : ℂ} (hs : aeval s (ofCoeffList idealChi) ≠ 0) :
+theorem ideal_transferFunction {s : ℂ} (hs : aeval s (ofCoeffList idealChi) ≠ 0) :
     (idealParsed.netlist.sparseRealization idealCert.dec idealCert.real
         idealParsed.probes).transferFunction s 0 0 =
       aeval s (ofCoeffList idealNum) / aeval s (ofCoeffList idealChi) := by
@@ -594,7 +594,7 @@ public theorem ideal_dc_check : idealLTI.dcCheck = true ∧ idealLTI.dcGain =
 /-- The gain `‖H (2π f i)‖` of the flattened board (ideal source at J4, `50 Ω` load) at the
 frequency `f` in hertz,
 for the checked realization of `idealText`. -/
-@[expose] public noncomputable def idealGain (f : ℝ) : ℝ :=
+public noncomputable def idealGain (f : ℝ) : ℝ :=
   ‖hzGain (idealParsed.netlist.sparseRealization idealCert.dec idealCert.real
     idealParsed.probes) 0 f‖
 
@@ -606,7 +606,7 @@ public theorem idealGain_eq (f : ℝ) : idealGain f = ‖hzGain idealLTI.toSyste
 /-- **The DC gain of the flattened board** (ideal source at J4, `50 Ω` load): `H 0 =
 3136718746876250000661500/62768880008968458271647 ≈ 49.9725`
 (`33.9746 dB`), exactly. -/
-public theorem ideal_dcGain :
+theorem ideal_dcGain :
     hzGain (idealParsed.netlist.sparseRealization idealCert.dec idealCert.real
       idealParsed.probes) 0 0 = 3136718746876250000661500/62768880008968458271647 := by
   rw [ideal_realization]
@@ -652,7 +652,7 @@ the exact frequency
 `f₁ = 6534320 / (2π) Hz ≈ 1.03997 MHz` the gain is at least `29/10 dB` below the DC gain.
 This is a violation witness (#8991, `RatLTI.pointOk`) for the reading "within `1 dB` of the DC
 gain on `[0, 1.04 MHz]`". -/
-public theorem ideal_droop :
+theorem ideal_droop :
     6534320 / (2 * π) ≤ 1040000 ∧
       idealGain (6534320 / (2 * π)) ≤ (10 : ℝ) ^ (((-(29/10) : ℚ) : ℝ) / 20) * idealGain 0 := by
   refine ⟨witness_le_1040000, ?_⟩
@@ -677,7 +677,7 @@ J4, `50 Ω` load), relative to the DC gain: at the exact frequency
 `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
 `‖H 0‖ / 100`. This is a violation witness (#8991, `RatLTI.pointOk`) for
 `‖H (2π f i)‖ ≤ ‖H 0‖ / 100` on `[4.53 MHz, ∞)`. -/
-public theorem ideal_stopband_violation :
+theorem ideal_stopband_violation :
     4530000 ≤ 28462896 / (2 * π) ∧ idealGain 0 / 100 < idealGain (28462896 / (2 * π)) := by
   refine ⟨le_stop_witness, ?_⟩
   rw [idealGain_zero, idealGain_eq]

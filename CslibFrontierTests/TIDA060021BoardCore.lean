@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Matthew Doty. All rights reserved.
+Copyright (c) 2026 Matthew Doty, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Matthew Doty, Samuel Schlesinger
 -/
@@ -57,7 +57,7 @@ public theorem db_le_norm_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j
 
 /-- At a rational frequency `ω` (rad/s) accepted by `RatLTI.pointOk`, the squared gain at
 `f = ω / (2π)` Hz is the exact rational `sqGainAt`. -/
-public theorem sq_norm_hzGain_of_pointOk {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true) :
+private theorem sq_norm_hzGain_of_pointOk {B : FreqBand} {ω : ℚ} (h : G.pointOk B ω = true) :
     ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ ^ 2 = G.sqGainAt 0 j ω := by
   have h2 : (2 * π * ((ω : ℝ) / (2 * π)) : ℝ) = ω := by field_simp
   rw [hzGain, h2]
@@ -136,7 +136,7 @@ private theorem rootFreeIcc_of_rootFreeOn_zero_none {Q : List ℚ}
 
 /-- If `rootFreeOn Q 0 none = true`, then `rootFreeOn Q a hi = true` on every nonnegative band
 with `0 ≤ a` and `∀ b ∈ hi, a ≤ b`. -/
-public theorem rootFreeOn_of_rootFreeOn_zero_none {Q : List ℚ}
+private theorem rootFreeOn_of_rootFreeOn_zero_none {Q : List ℚ}
     (h0 : rootFreeOn Q 0 none = true) {a : ℚ} (ha : 0 ≤ a)
     {hi : Option ℚ} (hhi : ∀ b ∈ hi, a ≤ b) :
     rootFreeOn Q a hi = true := by

@@ -578,7 +578,7 @@ the source
 `V1` to the voltage at J3 it is `num s / χ s` with the rational coefficient lists `boardNum` and
 `boardChi` (`χ` is the characteristic polynomial of the realization), at every `s` with
 `χ s ≠ 0`. -/
-public theorem board_transferFunction {s : ℂ} (hs : aeval s (ofCoeffList boardChi) ≠ 0) :
+theorem board_transferFunction {s : ℂ} (hs : aeval s (ofCoeffList boardChi) ≠ 0) :
     (boardParsed.netlist.sparseRealization boardCert.dec boardCert.real
         boardParsed.probes).transferFunction s 0 0 =
       aeval s (ofCoeffList boardNum) / aeval s (ofCoeffList boardChi) := by
@@ -597,7 +597,7 @@ public theorem board_dc_check : boardLTI.dcCheck = true ∧ boardLTI.dcGain =
 /-- The gain `‖H (2π f i)‖` of the flattened board (`50 Ω` generator, `50 Ω` load) at the
 frequency `f` in hertz,
 for the checked realization of `boardText`. -/
-@[expose] public noncomputable def boardGain (f : ℝ) : ℝ :=
+public noncomputable def boardGain (f : ℝ) : ℝ :=
   ‖hzGain (boardParsed.netlist.sparseRealization boardCert.dec boardCert.real
     boardParsed.probes) 0 f‖
 
@@ -609,7 +609,7 @@ public theorem boardGain_eq (f : ℝ) : boardGain f = ‖hzGain boardLTI.toSyste
 /-- **The DC gain of the flattened board** (`50 Ω` generator, `50 Ω` load): `H 0 =
 3136718746876250000661500/70386309429300261843147 ≈ 44.5643`
 (`32.9797 dB`), exactly. -/
-public theorem board_dcGain :
+theorem board_dcGain :
     hzGain (boardParsed.netlist.sparseRealization boardCert.dec boardCert.real
       boardParsed.probes) 0 0 = 3136718746876250000661500/70386309429300261843147 := by
   rw [board_realization]
@@ -655,7 +655,7 @@ the exact frequency
 `f₁ = 6534320 / (2π) Hz ≈ 1.03997 MHz` the gain is at least `23/10 dB` below the DC gain.
 This is a violation witness (#8991, `RatLTI.pointOk`) for the reading "within `1 dB` of the DC
 gain on `[0, 1.04 MHz]`". -/
-public theorem board_droop :
+theorem board_droop :
     6534320 / (2 * π) ≤ 1040000 ∧
       boardGain (6534320 / (2 * π)) ≤ (10 : ℝ) ^ (((-(23/10) : ℚ) : ℝ) / 20) * boardGain 0 := by
   refine ⟨witness_le_1040000, ?_⟩
@@ -679,7 +679,7 @@ public theorem board_stop_check :
 `f₀ = 28462896 / (2π) Hz ≈ 4.530010 MHz ≥ 4.53 MHz` the gain is more than
 `‖H 0‖ / 100`. This is a violation witness (#8991, `RatLTI.pointOk`) for
 `‖H (2π f i)‖ ≤ ‖H 0‖ / 100` on `[4.53 MHz, ∞)`. -/
-public theorem board_stopband_violation :
+theorem board_stopband_violation :
     4530000 ≤ 28462896 / (2 * π) ∧ boardGain 0 / 100 < boardGain (28462896 / (2 * π)) := by
   refine ⟨le_stop_witness, ?_⟩
   rw [boardGain_zero, boardGain_eq]

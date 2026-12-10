@@ -215,11 +215,13 @@ theorem board_flat {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 720000) :
     (List.all_eq_true.1 board_levels.2.1) (by norm_num)
     (exists_mem_of_coversTo boardBands_cover.2.2.1 (by simpa using h₀) (by simpa using h₁))
 
-/-- **All the kernel checks on `boardLTI`, in one evaluation**, so that its resolvent is computed
-once: the resolvent check with the characteristic polynomial and numerator, the DC gain, the
-gain checks of every band of `boardBands`, the passband witness point `ω₁ = 1040000 · 6.283 rad/s`
-with its squared gain at most `10 ^ (-23/10 / 10) ‖H 0‖²`, and the stopband witness point
-`ω₀ = 4530000 · 6.2832 rad/s` with its squared gain above `(‖H 0‖ / 100)²`. -/
+/-- **All the kernel checks on `boardLTI`**, assembled from the separately checked pieces in
+`TIDA060021BoardNominal` (where the 10-state resolvent is computed once in `board_resolvent_dc`)
+and `TIDA060021BoardNominalBands1`–`3`: the resolvent check with the characteristic polynomial and
+numerator, the DC gain, the gain checks of every band of `boardBands`, the passband witness point
+`ω₁ = 1040000 · 6.283 rad/s` with its squared gain at most `10 ^ (-23/10 / 10) ‖H 0‖²`, and the
+stopband witness point `ω₀ = 4530000 · 6.2832 rad/s` with its squared gain above
+`(‖H 0‖ / 100)²`. -/
 theorem board_checks :
     (boardLTI.resolventOk = true ∧ boardLTI.charCoeffs = boardChi ∧
       boardLTI.numCoeffs 0 0 = boardNum) ∧
@@ -359,11 +361,13 @@ theorem ideal_flat {f : ℝ} (h₀ : 0 ≤ f) (h₁ : f ≤ 590000) :
     (List.all_eq_true.1 ideal_levels.2.1) (by norm_num)
     (exists_mem_of_coversTo idealBands_cover.2.2.1 (by simpa using h₀) (by simpa using h₁))
 
-/-- **All the kernel checks on `idealLTI`, in one evaluation**, so that its resolvent is computed
-once: the resolvent check with the characteristic polynomial and numerator, the DC gain, the
-gain checks of every band of `idealBands`, the passband witness point `ω₁ = 1040000 · 6.283 rad/s`
-with its squared gain at most `10 ^ (-29/10 / 10) ‖H 0‖²`, and the stopband witness point
-`ω₀ = 4530000 · 6.2832 rad/s` with its squared gain above `(‖H 0‖ / 100)²` and `(500 / 999)²`. -/
+/-- **All the kernel checks on `idealLTI`**, assembled from the separately checked pieces in
+`TIDA060021BoardIdeal` (where the 10-state resolvent is computed once in `ideal_resolvent_dc`)
+and `TIDA060021BoardIdealBands1`–`3`: the resolvent check with the characteristic polynomial and
+numerator, the DC gain, the gain checks of every band of `idealBands`, the passband witness point
+`ω₁ = 1040000 · 6.283 rad/s` with its squared gain at most `10 ^ (-29/10 / 10) ‖H 0‖²`, and the
+stopband witness point `ω₀ = 4530000 · 6.2832 rad/s` with its squared gain above
+`(‖H 0‖ / 100)²` and `(500 / 999)²`. -/
 theorem ideal_checks :
     (idealLTI.resolventOk = true ∧ idealLTI.charCoeffs = idealChi ∧
       idealLTI.numCoeffs 0 0 = idealNum) ∧
