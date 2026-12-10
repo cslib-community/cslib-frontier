@@ -12955,7 +12955,6 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
-public import CslibFrontier.Foundations.Data.List.OfFnReindex
 public import CslibFrontier.Probability.PMF.MultiplyHigh
 public import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Words
