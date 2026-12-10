@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Compression
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.Tactic.Linarith
 
 /-!
 # The layout hypothesis in every degree, from spanning trees
@@ -99,12 +99,9 @@ theorem exists_width_le_of_card_add_one_eq [Finite V] [Finite E] {d : ℕ}
     have two : 1 < Nat.card c.blocks := by omega
     -- The cuts of the blocks add up to `2 |E_B| < 2 |B|`: some block has at most one edge
     -- leaving it.
-    obtain ⟨B, -, hB⟩ : ∃ B ∈ (Finset.univ : Finset c.blocks),
-        (G.edgeCut {v | v ∈ B.val}).ncard < 2 := by
-      refine Finset.exists_lt_of_sum_lt ?_
-      rw [c.sum_ncard_edgeCut, Finset.sum_const, Finset.card_univ, smul_eq_mul,
-        ← Nat.card_eq_fintype_card]
-      omega
+    obtain ⟨B, -, hB⟩ := Finset.exists_lt_of_sum_lt_card_mul (s := (Finset.univ : Finset c.blocks))
+      (f := fun B => (G.edgeCut {v | v ∈ B.val}).ncard) (c := 2) <| by
+        rw [c.sum_ncard_edgeCut, Finset.card_univ, Nat.cast_id, ← Nat.card_eq_fintype_card]; omega
     -- But saturation leaves at least three edges leaving every block.
     have := (hc.three_le_ncard_incidenceSet_quotient hG two B).trans_eq
       (c.ncard_incidenceSet_quotient B)

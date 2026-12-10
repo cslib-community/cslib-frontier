@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.NatCodec
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.DominatingSet
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Dominating sets
@@ -388,16 +386,11 @@ private theorem exists_cover_of_mem_DominatingSet {G : Graph} {k : ℕ}
     exacts [hedge _ (mem_properEdges.2 ⟨he, hu, hv, hne⟩),
       (hedge _ (mem_properEdges.2 ⟨he, hv, hu, hne.symm⟩)).symm]
   · -- The pendant `3` is dominated by itself or by the hub, so `D` loses a vertex.
-    have hD' : ((D.erase 1).erase 3).card + 1 ≤ D.card := by
-      rcases hD 3 (mem_dominationGraph_fst.2 (Or.inr (Or.inl rfl))) with h3D | ⟨s, hs, hadj⟩
-      · have := Finset.card_erase_add_one (Finset.mem_erase.2 ⟨(by decide : (3 : ℕ) ≠ 1), h3D⟩)
-        have := Finset.card_erase_le (s := D) (a := 1)
-        omega
-      · obtain rfl := eq_one_of_adj_three hadj
-        have := Finset.card_erase_add_one hs
-        have := Finset.card_erase_le (s := D.erase 1) (a := 3)
-        omega
-    exact (Finset.card_filter_le _ _).trans (Finset.card_image_le.trans (by omega))
+    have hS : S.card ≤ ((D.erase 1).erase 3).card :=
+      (Finset.card_filter_le _ _).trans Finset.card_image_le
+    rcases hD 3 (mem_dominationGraph_fst.2 (Or.inr (Or.inl rfl))) with h3D | ⟨s, hs, hadj⟩
+    · finset_card
+    · obtain rfl := eq_one_of_adj_three hadj; finset_card
 
 /-- **Vertex covers of `G` are dominating sets of `dominationGraph G` with the hub.** -/
 theorem toDominatingSet_mem_iff (x : VertexCoverInstance) :
@@ -423,37 +416,15 @@ theorem computableInPolyTime_edgeVertex :
   simp only [vertexCodec, NatCodec.sum_inr, NatCodec.finSum_inr]
   fun_prop
 
-/-- The graph of the reduction is computable in polynomial time. The four lists are certified
-separately: `fun_prop` alone times out on the whole graph. -/
+/-- The graph of the reduction is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_dominationGraph :
     ComputableInPolyTime dominationGraph encGraph encGraph := by
-  have hfst : ComputableInPolyTime (fun G : Graph => G.vertices) encGraph (encList encNat) := by
-    fun_prop
-  have hV : ComputableInPolyTime (fun G : Graph => 1 :: 3 :: G.vertices.map (2 * ·)) encGraph
-      (encList encNat) :=
-    (show ComputableInPolyTime (fun V : List ℕ => 1 :: 3 :: V.map (2 * ·)) (encList encNat)
-      (encList encNat) by fun_prop).comp hfst
-  have hW : ComputableInPolyTime (fun G : Graph => (properEdges G).map edgeVertex) encGraph
-      (encList encNat) :=
-    (show ComputableInPolyTime (fun E : List (ℕ × ℕ) => E.map edgeVertex)
-      (encList (encProd encNat encNat)) (encList encNat) by fun_prop).comp
-      computableInPolyTime_properEdges
-  have hEV : ComputableInPolyTime (fun G : Graph => (1, 3) :: G.vertices.map fun v => (1, 2 * v))
-      encGraph (encList (encProd encNat encNat)) :=
-    (show ComputableInPolyTime (fun V : List ℕ => (1, 3) :: V.map fun v => (1, 2 * v))
-      (encList encNat) (encList (encProd encNat encNat)) by fun_prop).comp hfst
-  have hEW : ComputableInPolyTime (fun G : Graph => (properEdges G).flatMap
-      fun e => [(edgeVertex e, 2 * e.1), (edgeVertex e, 2 * e.2)])
-      encGraph (encList (encProd encNat encNat)) :=
-    (show ComputableInPolyTime (fun E : List (ℕ × ℕ) =>
-      E.flatMap fun e => [(edgeVertex e, 2 * e.1), (edgeVertex e, 2 * e.2)])
-      (encList (encProd encNat encNat)) (encList (encProd encNat encNat)) by fun_prop).comp
-      computableInPolyTime_properEdges
-  unfold dominationGraph
-  exact encGraph_mk_polyTime
-    (listAppend' hV hW)
-    (listAppend' hEV hEW)
+  have hEW := flatMapWithInput (encIn := encGraph) (encA := encProd encNat encNat)
+    (encB := encProd encNat encNat)
+    (f := fun _ (e : ℕ × ℕ) => [(edgeVertex e, 2 * e.1), (edgeVertex e, 2 * e.2)])
+    computableInPolyTime_properEdges (by polytime)
+  exact encGraph_mk_polyTime (by polytime) (by polytime)
 
 /-- The reduction `toDominatingSet` is polynomial-time: the binary target is compared with the
 number of distinct declared vertices, computed in unary. -/
@@ -464,16 +435,8 @@ theorem computableInPolyTime_toDominatingSet :
       (fun x : VertexCoverInstance => decide (x.k ≤ x.graph.vertices.toFinset.card))
       encVertexCoverInstance encBool := by
     simp_rw [← Graph.length_distinctVertices]
-    fun_prop
-  have heq : toDominatingSet = fun x : VertexCoverInstance =>
-      ⟨dominationGraph x.graph,
-        if decide (x.k ≤ x.graph.vertices.toFinset.card) then x.k + 1 else 0⟩ := by
-    funext ⟨G, k⟩
-    simp only [toDominatingSet, decide_eq_true_eq]
-  rw [heq]
-  exact encDominatingSet_mk_polyTime
-    (computableInPolyTime_dominationGraph.comp (by fun_prop))
-    (ite' hle (by fun_prop) (const 0))
+    polytime
+  polytime [toDominatingSet]
 
 end VertexCover
 

@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 public import CslibFrontier.Languages.Probabilistic.Transcript
 import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # The visible effect of one overwritten oracle entry
@@ -238,9 +239,8 @@ theorem advantage_lazyProgramHandler_overwriteProgramHandler_choose_two_le
       (((interpret (overwriteProgramHandler dist active inactive samplePre point finish)
         program).run (cache, log)).bind next) ≤
       (q_S * cache.length + q_S * q_H + q_S.choose 2 : ℕ) * δ := by
-  simpa only [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_natCast] using
-    coe_advantage_lazyProgramHandler_overwriteProgramHandler_choose_two_le dist active inactive
-      samplePre point finish hminEnt hqS hqH cache log next
+  ennreal_to_nnreal using coe_advantage_lazyProgramHandler_overwriteProgramHandler_choose_two_le
+    dist active inactive samplePre point finish hminEnt hqS hqH cache log next
 
 omit [DecidableEq Query] in
 /-- **Rectangular adaptive RO programming `Game.advantage` bound in `ℝ≥0` (`OracleComp`)**:
@@ -265,8 +265,8 @@ theorem advantage_lazyProgramHandler_overwriteProgramHandler_le
       (((interpret (overwriteProgramHandler dist active inactive samplePre point finish)
         program).run (cache, log)).bind next) ≤
       (q_S * (cache.length + q_S + q_H) : ℕ) * δ := by
-  simpa only [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_natCast] using
-    Game.coe_advantage_bind_le_of_closeTo (closeTo_run_lazyProgramHandler_overwriteProgramHandler
+  ennreal_to_nnreal using Game.coe_advantage_bind_le_of_closeTo
+    (closeTo_run_lazyProgramHandler_overwriteProgramHandler
       dist active inactive samplePre point finish hminEnt hqS hqH cache log) next
 
 omit [DecidableEq Query] in
@@ -294,10 +294,9 @@ theorem advantage_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two_
         (overwriteProgramHandler dist active inactive samplePre point finish) program
           (cache, log)).bind next) ≤
       (q_S * cache.length + q_S * q_H + q_S.choose 2 : ℕ) * δ := by
-  simpa only [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_natCast] using
-    Game.coe_advantage_bind_le_of_closeTo
-      (closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two dist active inactive
-        samplePre point finish hminEnt hqS hqH cache log) next
+  ennreal_to_nnreal using Game.coe_advantage_bind_le_of_closeTo
+    (closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two dist active inactive
+      samplePre point finish hminEnt hqS hqH cache log) next
 
 end AdvantageProgramming
 

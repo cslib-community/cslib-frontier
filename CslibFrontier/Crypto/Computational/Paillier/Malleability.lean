@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Paillier encryption is not CCA secure
@@ -76,15 +74,14 @@ returns `decrypt sk ct`. -/
 @[expose] def incrementCiphertext (pk ct : List Bool) : List Bool :=
   addCiphertexts pk ct (encNat (1 + ofBits pk))
 
+attribute [local fun_prop] ComputableInPolyTime.bitsToNat
+
 /-- `incrementCiphertext` is computable in polynomial time. -/
 theorem computableInPolyTime_incrementCiphertext :
     ComputableInPolyTime (fun ⟨pk, ct⟩ => incrementCiphertext pk ct) (encProd encBits encBits)
       encBits := by
-  have hp := ComputableInPolyTime.id' (encIn := encProd encBits encBits)
-  have hN := ComputableInPolyTime.bitsToNat.comp hp.fst'
-  have hinc := (ComputableInPolyTime.binary_add' (.const 1) hN).encoding_comp
-  simpa only [incrementCiphertext, Function.comp_def] using
-    computableInPolyTime_addCiphertexts.comp (hp.fst'.prod (hp.snd'.prod hinc))
+  have _ := computableInPolyTime_addCiphertexts
+  realize_ppt [incrementCiphertext]
 
 /-- **Incrementing adds one to the plaintext**: for a valid description `d`, every ciphertext in
 the support of `encrypt n (encNat N) m` increments to a ciphertext that decrypts to
@@ -117,9 +114,8 @@ def incrementAdversary : CCA2AdversaryOf ℕ :=
 private theorem computableInPolyTime_incrementTarget :
     ComputableInPolyTime (fun ⟨_, pk⟩ => encSilentOption encBits (some (encNat (2 % ofBits pk))))
       (encProd encUnary encBits) encBits := by
-  have hN := ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd encUnary encBits)
-  have h2 := (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 2) hN).encoding_comp
-  fun_prop
+  simp only [encSilentOption_some, encBits_apply]
+  realize_ppt
 
 /-- `incrementAdversary` is strict oracle PPT. -/
 theorem isPPT_incrementAdversary : incrementAdversary.IsPPT encNat :=

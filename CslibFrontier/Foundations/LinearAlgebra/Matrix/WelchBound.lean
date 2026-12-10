@@ -14,6 +14,7 @@ public import Mathlib.Data.Matrix.Mul
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.UniformGram
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Multinomial
 import Mathlib.Data.Sym.Card
 
@@ -131,28 +132,7 @@ private theorem frameOperator_frob_sq {𝕜 ι κ : Type*} [RCLike 𝕜] [Fintyp
           (∑ a : κ, (v i).ofLp a * star ((v j).ofLp a)) *
           (∑ b : κ, star ((v i).ofLp b) * (v j).ofLp b)) := by
           congr 1
-          have hL :
-              ∑ a : κ, ∑ b : κ, F b a * F a b =
-                ∑ p : κ × κ, ∑ q : ι × ι,
-                  ((v q.1).ofLp p.2 * star ((v q.1).ofLp p.1)) *
-                  ((v q.2).ofLp p.1 * star ((v q.2).ofLp p.2)) := by
-            simp only [F, Matrix.sum_apply, vecMulVec_apply, Pi.star_apply, Finset.sum_mul,
-              Finset.mul_sum, Fintype.sum_prod_type]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-          have hR :
-              ∑ i : ι, ∑ j : ι,
-                  (∑ a : κ, (v i).ofLp a * star ((v j).ofLp a)) *
-                  (∑ b : κ, star ((v i).ofLp b) * (v j).ofLp b) =
-                ∑ q : ι × ι, ∑ p : κ × κ,
-                  ((v q.1).ofLp p.1 * star ((v q.2).ofLp p.1)) *
-                  (star ((v q.1).ofLp p.2) * (v q.2).ofLp p.2) := by
-            simp only [Finset.sum_mul, Finset.mul_sum, Fintype.sum_prod_type]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-          rw [hL, hR, Finset.sum_comm]
-          refine Finset.sum_congr rfl fun q _ => ?_
-          refine Finset.sum_bij (fun p _ => (p.2, p.1)) (fun _ _ => mem_univ _)
-            (fun _ _ _ _ h => Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h))
-            (fun p _ => ⟨(p.2, p.1), mem_univ _, rfl⟩) (fun _ _ => by ring)
+          sum_ring [F, Matrix.sum_apply, vecMulVec_apply, Pi.star_apply]
     _ = ∑ i : ι, ∑ j : ι, ‖inner 𝕜 (v i) (v j)‖ ^ 2 := by
           simp only [map_sum, hinner]
 
@@ -680,9 +660,7 @@ private theorem complexHermitianEmbed_dotProduct {d : ℕ} (w₁ w₂ : Fin d �
   have hfact :
       ∑ a : Fin d, ∑ b : Fin d, z₁ a b * star (z₂ a b) =
         star (∑ a : Fin d, w₂ a * star (w₁ a)) * (∑ b : Fin d, w₂ b * star (w₁ b)) := by
-    simp only [z₁, z₂, star_sum, star_mul', star_star, Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [z₁, z₂, star_sum, star_mul', star_star]
   rw [hfact, mul_comm, Complex.star_def, Complex.mul_conj, Complex.ofReal_re,
     Complex.normSq_eq_norm_sq]
 

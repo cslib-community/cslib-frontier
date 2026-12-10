@@ -10,18 +10,35 @@ import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
 
 namespace Cslib.Crypto.Homomorphic.Leveled
 
-open ModLeveledGuessInput
+open ModLeveledGuessInput Turing.MultiTapeTM
+
+-- Named records retain the former right-nested tuple encodings bit-for-bit.
+example (x : ModLeveledGameParameters.ChoiceInput) : encModLeveledChoiceReplay x =
+    encProd encModLeveledGameParameters (encProd encBits encBits)
+      (x.parameters, x.targetKey, x.tape) := rfl
+
+example (x : ModLeveledGuessInput) : encModLeveledGuessReplay x =
+    encProd encModLeveledGameParameters (encProd encBits (encProd encBits encBits))
+      (x.parameters, x.state, x.challenge, x.tape) := rfl
+
+example (x : ModLeveledSelectorInput) : encModLeveledSelectorInput x =
+    encProd encModLeveledPrimitiveParameters (encProd encBits (encProd encBits encBits))
+      (x.primitive, x.hopBits, x.reverseBits, x.bitBits) := rfl
+
+example (p : ModLeveledGuessTestInput) : encModLeveledGuessTestInput p =
+    encProd (encProd encUnary encPublicKey) (encProd encUnary (encProd encUnary encBits))
+      (p.instanceArg, p.chooseCoins, p.encCoins, p.tape) := rfl
 
 private def parameters := ModLeveledGameParameters.prepare ⟨1, 1, 1, 2, 1, 1⟩ 1 1
 
 private def input (state : List Bool) : ModLeveledGuessInput :=
-  (parameters, state, [true], [true, false, true, false])
+  ⟨parameters, state, [true], [true, false, true, false]⟩
 
 private def probeEncrypt (_ : ℕ × List Bool × Bool) (_ : List Bool) := [false]
 
 private def excess (x : ModLeveledGuessInput) : ℕ :=
   cost (fun _ => 2) (fun _ => 5) (fun p => 10 + p.2.length)
-    (fun bit p => (if bit then 20 else 30) + p.2.2.2.length) probeEncrypt x -
+    (fun bit p => (if bit then 20 else 30) + p.tape.length) probeEncrypt x -
       (encModLeveledGuessReplay x).length
 
 -- With a padding tag the saved word is never decoded. The zero-link case passes one guess bit.

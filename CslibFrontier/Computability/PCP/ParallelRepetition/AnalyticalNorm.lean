@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PCP.ParallelRepetition.Projection
 public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Analysis.Real.Sqrt
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import Mathlib.Algebra.BigOperators.Field
@@ -194,7 +195,8 @@ variable {U V E A B : Type*} [Fintype E] [DecidableEq U] [DecidableEq V]
 @[expose] def norm22Sq [Fintype V] [Fintype B] (g : V × B → ℝ) : ℝ :=
   (∑ v, ∑ b, g (v, b) ^ 2) / Fintype.card V
 
-/-- Squared normalized `L_{2,∞}` norm `‖F‖_{2,∞}^2`. -/
+/-- Squared normalized `L_{2,∞}` norm `‖F‖_{2,∞}^2` on nonnegative `F` (since `^ 2` is outside
+`sup'`, matching `opNormSet`'s `g ≥ 0` restriction). -/
 @[expose] def norm2InfSq [Fintype U] [Fintype A] [Nonempty A] (F : U → A → ℝ) : ℝ :=
   (∑ u, (univ.sup' univ_nonempty (F u)) ^ 2) / Fintype.card U
 
@@ -213,7 +215,7 @@ variable {U V E A B : Type*} [Fintype E] [DecidableEq U] [DecidableEq V]
     [Nonempty A] [Fintype B] : ℝ :=
   Real.sqrt G.opNormSq
 
-/-- Spectral bound `σ₂(B_G) ≤ lam` on mean-zero functions in `L₂(V)`. -/
+/-- Spectral bound `σ₂(B_G) ≤ |lam|` on mean-zero functions in `L₂(V)`. -/
 @[expose] def Sigma2Le (G : BiRegularProjGame U V E A B) [Fintype U] [Fintype V] (lam : ℝ) :
     Prop :=
   ∀ h : V → ℝ, (∑ v : V, h v) = 0 →
@@ -589,30 +591,17 @@ private lemma sum_sq_mulVec_le_sup_eigenvalues {m n : Type*} [Fintype m] [Fintyp
       univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues *
         ∑ j : n, x j ^ 2 := by
   have hH : (Mᴴ * M).IsHermitian := Matrix.isHermitian_conjTranspose_mul_self M
-  let b := hH.eigenvectorBasis
-  let xE : EuclideanSpace ℝ n := WithLp.toLp 2 x
-  have hHx : (Mᴴ * M) *ᵥ x = ∑ k : n, (hH.eigenvalues k * inner ℝ (b k) xE) • ⇑(b k) := by
-    have hxrep : x = ∑ k : n, inner ℝ (b k) xE • ⇑(b k) := by
-      have := b.sum_repr' xE
-      ext j
-      simpa [xE, PiLp.toLp_apply, Finset.sum_apply] using congrArg (fun v => v j) this.symm
-    conv_lhs => rw [hxrep]
-    rw [Matrix.mulVec_sum]
-    refine sum_congr rfl fun k _ => ?_
-    rw [Matrix.mulVec_smul, hH.mulVec_eigenvectorBasis k, smul_smul, mul_comm]
-  have hexpand : x ⬝ᵥ ((Mᴴ * M) *ᵥ x) = ∑ k : n, hH.eigenvalues k * inner ℝ (b k) xE ^ 2 := by
-    rw [hHx, dotProduct_sum]
-    refine sum_congr rfl fun k _ => ?_
-    rw [dotProduct_smul, smul_eq_mul, dotProduct_comm]
-    have hinn : (⇑(b k)) ⬝ᵥ x = inner ℝ (b k) xE := by
-      simp [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm, xE]
-    rw [hinn]
-    ring
-  have hparseval : ∑ k : n, inner ℝ (b k) xE ^ 2 = ∑ j : n, x j ^ 2 := by
-    have hnorm := b.sum_sq_norm_inner_right xE
-    simp only [Real.norm_eq_abs, sq_abs] at hnorm
-    rw [hnorm, EuclideanSpace.norm_sq_eq]
-    simp [xE]
+  let U : Matrix n n ℝ := hH.eigenvectorUnitary
+  have hUU : (Uᴴ)ᴴ * Uᴴ = 1 := by
+    rw [Matrix.conjTranspose_conjTranspose]
+    exact Unitary.coe_mul_star_self hH.eigenvectorUnitary
+  have hexpand : x ⬝ᵥ ((Mᴴ * M) *ᵥ x) = ∑ k : n, hH.eigenvalues k * (Uᴴ *ᵥ x) k ^ 2 := by
+    have h := hH.re_star_dotProduct_cfc_mulVec id x
+    rw [cfc_id ℝ _ hH.isSelfAdjoint] at h
+    simpa only [U, RCLike.re_to_real, star_trivial, id_eq, Real.norm_eq_abs, sq_abs] using h
+  have hparseval : ∑ k : n, (Uᴴ *ᵥ x) k ^ 2 = ∑ j : n, x j ^ 2 := by
+    simpa only [Real.norm_eq_abs, abs_mul_abs_self, RCLike.re_to_real, star_trivial, dotProduct,
+      sq] using Matrix.sum_norm_sq_isometry_mulVec hUU x
   rw [sum_sq_mulVec_eq_quad, hexpand, ← hparseval, mul_sum]
   exact sum_le_sum fun k _ =>
     mul_le_mul_of_nonneg_right (le_sup' hH.eigenvalues (mem_univ k)) (sq_nonneg _)
@@ -632,17 +621,6 @@ private lemma exists_unit_sum_sq_mulVec_eq_sup_eigenvalues {m n : Type*} [Fintyp
   · rw [sum_sq_mulVec_eq_quad, hk, hH.eigenvalues_eq k]
     simp [x]
 
-private lemma eigenvalues_mul_conjTranspose_nonneg {m n : Type*} [Fintype m] [Fintype n]
-    [DecidableEq m] (M : Matrix m n ℝ) (i : m) :
-    0 ≤ (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues i := by
-  have hH := Matrix.isHermitian_mul_conjTranspose_self M
-  rw [hH.eigenvalues_eq i]
-  have hMt : (Mᵀ)ᴴ * Mᵀ = M * Mᴴ := by simp [Matrix.conjTranspose_eq_transpose_of_trivial]
-  have hquad := sum_sq_mulVec_eq_quad Mᵀ ⇑(hH.eigenvectorBasis i)
-  rw [hMt] at hquad
-  simp only [RCLike.re_to_real, star_trivial, ← hquad]
-  exact sum_nonneg fun j _ => sq_nonneg _
-
 private lemma sup_eigenvalues_conjTranspose_mul_le {m n : Type*} [Fintype m] [Fintype n]
     [Nonempty m] [Nonempty n] [DecidableEq m] [DecidableEq n] (M : Matrix m n ℝ) :
     univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues ≤
@@ -652,7 +630,7 @@ private lemma sup_eigenvalues_conjTranspose_mul_le {m n : Type*} [Fintype m] [Fi
   let y : m → ℝ := M *ᵥ x
   rcases eq_or_lt_of_le (sum_nonneg fun i _ => sq_nonneg (y i)) with hy0 | hypos
   · rw [← hy0]
-    exact (eigenvalues_mul_conjTranspose_nonneg M (Classical.arbitrary m)).trans
+    exact (Matrix.eigenvalues_self_mul_conjTranspose_nonneg M (Classical.arbitrary m)).trans
       (le_sup' _ (mem_univ _))
   · have hcs : (∑ i : m, y i ^ 2) ^ 2 ≤ (∑ j : n, (Mᵀ *ᵥ y) j ^ 2) * (∑ j : n, x j ^ 2) := by
       have hid : ∑ i : m, y i ^ 2 = ∑ j : n, (Mᵀ *ᵥ y) j * x j := by

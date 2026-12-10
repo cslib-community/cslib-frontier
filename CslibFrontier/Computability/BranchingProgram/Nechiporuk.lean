@@ -375,21 +375,17 @@ theorem card_subfunctions_le_of_branchingProgram {ι : Type*} [Fintype ι] [Deci
   let Sig := (Bool ⊕ Q) × (Q → Bool → Bool ⊕ Q)
   let enc (z : ι → Bool) : Sig :=
     (P.nodes.follow Y z P.start, P.nodes.branchDest Y z)
-  let evalSig (s : Sig) : (ι → Bool) → Bool :=
-    if h : ∃ z, enc z = s then fun x => P.eval (Y.piecewise x h.choose) else fun _ => false
+  let evalSig : Sig → (ι → Bool) → Bool :=
+    Function.extend enc (fun z x => P.eval (Y.piecewise x z)) (fun _ _ => false)
+  have hfact : Function.FactorsThrough (fun z x => P.eval (Y.piecewise x z)) enc := by
+    intro z₁ z₂ hEq
+    funext x
+    exact Nodes.eval_eq_of_follow_and_branchDest_eq P.nodes P.start
+      (congrArg Prod.fst hEq) (congrArg Prod.snd hEq) x
   have hsub : BitString.subfunctions P.eval Y ⊆ Finset.univ.image evalSig := by
     intro g hg
     obtain ⟨z, rfl⟩ := BitString.mem_subfunctions.mp hg
-    refine Finset.mem_image.mpr ⟨enc z, Finset.mem_univ _, ?_⟩
-    have hex : ∃ z', enc z' = enc z := ⟨z, rfl⟩
-    have hEq := hex.choose_spec
-    have hfol : P.nodes.follow Y hex.choose P.start = P.nodes.follow Y z P.start :=
-      congrArg Prod.fst hEq
-    have hbd : P.nodes.branchDest Y hex.choose = P.nodes.branchDest Y z :=
-      congrArg Prod.snd hEq
-    simp only [evalSig, hex, ↓reduceDIte]
-    funext x
-    exact Nodes.eval_eq_of_follow_and_branchDest_eq P.nodes P.start hfol hbd x
+    exact Finset.mem_image.mpr ⟨enc z, Finset.mem_univ _, hfact.extend_apply _ z⟩
   have hcardSig : Fintype.card Sig =
       (#(P.nodes.queriesIn Y) + 2) ^ (2 * #(P.nodes.queriesIn Y) + 1) := by
     have hQ : Fintype.card Q = #(P.nodes.queriesIn Y) := Fintype.card_coe _

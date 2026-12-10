@@ -7,21 +7,16 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFreePair
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
-import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -29,6 +24,9 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational universal hashing from an extendable prefix-free PRF
@@ -138,35 +136,8 @@ private theorem isOraclePPT_prefixFreeCollisionReduction {width outLen : ℕ →
     IsOraclePPT encBool (prefixFreeCollisionReduction width outLen valid guessPair) := by
   have hcert : IsOraclePPT encBool
       (prefixFreeCollisionReductionWithCap width cap valid guessPair) := by
-    let encGuess := encCollisionGuess encBits
-    let encInput := encProd encUnary encBits
-    let encStage := encProd encInput encGuess
-    have hn := ComputableInPolyTime.fst encUnary encBits
-    have hrun := hguess.preprocess (hn.prod hn)
-    have hn' := hn.comp (ComputableInPolyTime.fst encInput encGuess)
-    have hpair := ComputableInPolyTime.snd encInput encGuess
-    have hl := encCollisionGuess_first_polyTime encBits hpair
-    have hr := encCollisionGuess_second_polyTime encBits hpair
-    have hguard := ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp
-        ((hvalid.comp (hn'.prod hl)).prod (hvalid.comp (hn'.prod hr)))).prod
-        (ComputableInPolyTime.decide_ne hl hr))
-    have hblock := PRF.computableInPolyTime_separatingWordBlock.comp
-      ((hwidth.comp hn').prod (hl.prod hr))
-    have hleftWord := hl.bitsAppend hblock
-    have hlimit := hcap.comp (hn'.prod hleftWord)
-    have hleft := IsOraclePPTOn.query_take () hleftWord hlimit
-    have hright := IsOraclePPTOn.query_take () (hr.bitsAppend hblock) hlimit
-    have hstage := ComputableInPolyTime.fst encStage encBits
-    have hcompare := ComputableInPolyTime.decide_eq'
-      ((ComputableInPolyTime.snd encStage encBits).comp
-        (ComputableInPolyTime.fst (encProd encStage encBits) encBits))
-      (ComputableInPolyTime.snd (encProd encStage encBits) encBits)
-    refine hrun.isOraclePPTOn.bind_with
-      (IsOraclePPTOn.cond hguard ?_ (ComputableInPolyTime.const false).isOraclePPTOn)
-    apply hleft.bind_with
-    simpa only [map_eq_bind_pure_comp, Function.comp_def] using
-      (hright.preprocess hstage).map_with (f := fun p right => decide (p.2 = right)) hcompare
+    have _ := PRF.computableInPolyTime_separatingWordBlock
+    realize_ppt [prefixFreeCollisionReductionWithCap]
   apply hcert.congr
   intro n aux State oracle state
   apply congrArg (fun program => ProbOracleComp.runWith oracle program state)
@@ -188,10 +159,8 @@ private theorem isPrefixFreeOn_prefixFreeCollisionReduction {width outLen : ℕ 
     IsPrefixFreeOn (oracleValid n) (outLen n)
       (prefixFreeCollisionReduction width outLen valid guessPair n []) := by
   intro oracle _ _ result hres
-  simp only [prefixFreeCollisionReduction, prefixFreeCollisionReductionWithCap,
-    wordQueryRunDist_sample_bind,
-    PMF.mem_support_bind_iff] at hres
-  obtain ⟨guess, _, hguessRun⟩ := hres
+  supp_cases hres [prefixFreeCollisionReduction, prefixFreeCollisionReductionWithCap,
+    wordQueryRunDist_sample_bind] with ⟨guess, -, hguessRun⟩
   split at hguessRun
   next hg =>
     obtain ⟨⟨hvalidLeft, hvalidRight⟩, hne⟩ :=
@@ -199,17 +168,14 @@ private theorem isPrefixFreeOn_prefixFreeCollisionReduction {width outLen : ℕ 
     obtain ⟨hpositive, hl⟩ := haligned n guess.first hvalidLeft
     obtain ⟨_, hr⟩ := haligned n guess.second hvalidRight
     have hsep := PRF.separatingWordBlock_prefix_incomparable hpositive hl hr hne
-    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
-      wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map, PMF.mem_support_pure_iff]
-      at hguessRun
-    subst result
+    supp_cases hguessRun [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
+      wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map]
     intro x hx _ y hy _ hxy
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hy
     rcases hx with rfl | rfl <;> rcases hy with rfl | rfl <;>
       first | exact (hxy rfl).elim | exact hsep.1 | exact hsep.2
   next _ =>
-    simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hguessRun
-    subst result
+    supp_cases hguessRun [wordQueryRunDist_pure]
     rintro _ ⟨⟩
 
 /-- If valid input words are aligned at a positive width, the wrapper for a strict PPT
@@ -228,7 +194,7 @@ theorem isPrefixFreeOraclePPT_prefixFreeCollisionReduction {width outLen : ℕ �
     IsPrefixFreeOraclePPT oracleValid outLen
       (prefixFreeCollisionReduction width outLen valid guessPair) :=
   ⟨isOraclePPT_prefixFreeCollisionReduction
-    (cap := fun n _ => outLen n) hwidth (hout.comp (ComputableInPolyTime.fst encUnary encBits))
+    (cap := fun n _ => outLen n) hwidth (by realize_ppt)
     (fun _ _ => rfl) hvalid hguess, isPrefixFreeOn_prefixFreeCollisionReduction haligned⟩
 
 /-- The real-game step (7.7) in [BonehShoup2023], v0.6, Theorem 7.3 (printed p. 259).
@@ -365,9 +331,8 @@ theorem succProbability_collisionGame_le_prefixFreeCollisionReduction
       ENNReal.coe_pow, ENNReal.coe_ofNat]
     exact eval_prfIdealGameOn_prefixFreeCollisionReduction_le guessPair n hDomain
   refine (succProbability_collisionGame_le_real_prefixFreeCollisionReduction
-    (outLen := outLen) family guessPair n hDomain hExtend).trans
-    ((Game.succProbability_le_add_of_advantage_le (g₁ := I) le_rfl).trans ?_)
-  simpa only [add_comm I.succProbability] using add_le_add_right hIdeal _
+    (outLen := outLen) family guessPair n hDomain hExtend).trans ?_
+  game_trans using [le_rfl, hIdeal]
 
 /-- Boneh–Shoup v0.6, Theorem 7.3 (printed pp. 258–259), in the word model. An extendable
 prefix-free PRF with negligible reciprocal reply-space size is a computational UHF on the
@@ -393,33 +358,27 @@ theorem isComputationalUHF_of_extendable_prefixFreePRF
     (haligned : ∀ n word, valid n word = true → 0 < width n ∧ width n ∣ word.length)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block))
+    (hExtend : PRF.IsBlockExtendableOn width valid family)
     (hout : Negligible (fun n => ((2 : ℝ≥0) ^ outLen n)⁻¹)) :
     IsComputationalUHF encUnary encBits pure (fun _ d => valid d)
       (fun _ d (key : BitString d) => family (List.ofFn key)) := by
   apply Game.Indistinguishable.of_negligible_succProbability
   intro guessPair hguess
   let cap (n : ℕ) (query : List Bool) := (family (List.replicate n false) query).length
-  have hcap : ComputableInPolyTime (fun p => cap p.1 p.2) (encProd encUnary encBits) encUnary :=
-    (hPRF.polyTime.comp
-      (((ComputableInPolyTime.bitsReplicate false).comp
-        (ComputableInPolyTime.fst encUnary encBits)).prod
-        (ComputableInPolyTime.snd encUnary encBits))).length_bits_comp
+  have hcap : ComputableInPolyTime (fun p => cap p.1 p.2) (encProd encUnary encBits) encUnary := by
+    realize_ppt [cap]
   have hcapEq {n : ℕ} {word block : List Bool} (hw : valid n word = true)
       (hb : block.length = width n) : cap n (word ++ block) = outLen n := by
     simpa only [cap, List.length_replicate] using
       hPRF.length_eq (List.replicate n false) (word ++ block)
         (by simpa only [List.length_replicate] using hDomain hw hb)
-  have hred : IsPrefixFreeOraclePPT oracleValid outLen
-      (prefixFreeCollisionReduction width outLen valid guessPair) :=
+  have _ := hPRF.secure _
     ⟨isOraclePPT_prefixFreeCollisionReduction hwidth hcap hcapEq hvalid hguess,
       isPrefixFreeOn_prefixFreeCollisionReduction haligned⟩
-  exact negligible_of_le ((hPRF.secure _ hred).add hout) fun n =>
-    succProbability_collisionGame_le_prefixFreeCollisionReduction family guessPair n hDomain
-      hExtend
+  negligible using fun n =>
+    succProbability_collisionGame_le_prefixFreeCollisionReduction (outLen := outLen)
+      family guessPair n hDomain
+        (fun {key left right block} hk => hk ▸ @hExtend key left right block)
 
 /-- Take at most `count` guesses, keep the first occurrence of each valid word, and extend each
 with the same fresh block. An exhausted block search produces no queries. This prepares the batch
@@ -493,7 +452,7 @@ theorem isQueryBounded_prefixFreeBatchReduction (width outLen Q : ℕ → ℕ)
   simpa only [Nat.mul_one, Nat.add_zero] using
     length_prefixFreeBatchQueries_le (width n) (Q n) (valid n) guesses
 
-open ComputableInPolyTime in
+@[local fun_prop]
 private theorem computableInPolyTime_prefixFreeBatchQueries {α : Type}
     {input : α ↪ List Bool} {width count : α → ℕ} {valid : α → List Bool → Bool}
     {guesses : α → List (List Bool)}
@@ -503,20 +462,9 @@ private theorem computableInPolyTime_prefixFreeBatchQueries {α : Type}
     (hguesses : ComputableInPolyTime guesses input (encList encBits)) :
     ComputableInPolyTime (fun a => prefixFreeBatchQueries (width a) (count a) (valid a) (guesses a))
       input (encList encBits) := by
-  have hfiltered := filterWithInput (test := valid) (listTakeWithInput hguesses hcount) hvalid
-  have hmessages := eraseDupsByWithInput (r := fun _ a b => decide (a = b)) hfiltered
-    (decide_eq' (fst _ _).snd' (snd _ _))
-  let block (a : α) := PRF.freshBatchWordBlock (width a)
-    ((((guesses a).take (count a)).filter (valid a)).eraseDupsBy fun u v => decide (u = v))
-  have hchoice : ComputableInPolyTime block input (encSilentOption encBits) :=
-    PRF.computableInPolyTime_freshBatchWordBlock.comp (hwidth.prod hmessages)
-  have hblock := hchoice.optionGetDWithInput (const [])
-  have hqueries := mapWithInput (f := fun a word => word ++ (block a).getD []) hmessages
-    (bitsAppend (snd _ _) (hblock.comp (fst _ _)))
-  simpa only [prefixFreeBatchQueries, Function.comp_def, block] using
-    ite' hchoice.optionIsSome hqueries (const [])
+  have _ := PRF.computableInPolyTime_freshBatchWordBlock
+  realize_ppt [prefixFreeBatchQueries]
 
-open ComputableInPolyTime in
 /-- The bounded batch wrapper is strict oracle PPT for a strict PPT guesser and
 polynomial-time width, reply cap, query cap, and validity check. -/
 theorem isOraclePPT_prefixFreeBatchReduction {width outLen Q : ℕ → ℕ}
@@ -527,20 +475,12 @@ theorem isOraclePPT_prefixFreeBatchReduction {width outLen Q : ℕ → ℕ}
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     (hguess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch) :
     IsOraclePPT encBool (prefixFreeBatchReduction width outLen Q valid guessBatch) := by
-  let encInput := encProd encUnary encBits
-  let encWords := encList encBits
-  let encStage := encProd encInput encWords
-  have hn := fst encUnary encBits
-  have hrun := hguess.preprocess (hn.prod hn)
-  have hn' := hn.comp (fst encInput encWords)
-  have hvalid' := hvalid.comp ((hn'.comp (fst encStage encBits)).prod (snd encStage encBits))
-  have hqueries := computableInPolyTime_prefixFreeBatchQueries
-    (valid := fun (p : (ℕ × List Bool) × List (List Bool)) word => valid p.1.1 word)
-    (hwidth.comp hn') (hQ.comp hn') hvalid' (snd encInput encWords)
-  have htraverse := IsOraclePPTOn.mapM_query_take () hqueries (hout.comp hn')
-  have hcollision := bool_not.comp (decide_nodup_bits (id' (encIn := encWords)))
-  apply hrun.isOraclePPTOn.bind_with
-  simpa only [map_eq_bind_pure_comp, Function.comp_def] using htraverse.map hcollision
+  have _ := IsOraclePPTOn.mapM_query_take ()
+    (input := encProd (encProd encUnary encBits) (encList encBits))
+    (list := fun p : (ℕ × List Bool) × List (List Bool) =>
+      prefixFreeBatchQueries (width p.1.1) (Q p.1.1) (valid p.1.1) p.2)
+    (limit := fun p => outLen p.1.1) (by realize_ppt) (by realize_ppt)
+  realize_ppt [prefixFreeBatchReduction]
 
 /-- On complete positive-width blocks, the batch wrapper is prefix-free for every oracle reply
 width, independently of the cap it uses when reading replies. -/
@@ -551,9 +491,8 @@ theorem isPrefixFreeOn_prefixFreeBatchReduction {width cap Q : ℕ → ℕ}
     IsPrefixFreeOn (oracleValid n) outLen (prefixFreeBatchReduction width cap Q valid
       guessBatch n []) := by
   intro oracle _ _ result hresult
-  simp only [prefixFreeBatchReduction, wordQueryRunDist_sample_bind, PMF.mem_support_bind_iff,
-    wordQueryRunDist_mapM_query_pure, PMF.mem_support_pure_iff] at hresult
-  obtain ⟨guesses, _, rfl⟩ := hresult
+  supp_cases hresult [prefixFreeBatchReduction, wordQueryRunDist_sample_bind,
+    wordQueryRunDist_mapM_query_pure] with ⟨guesses, -, rfl⟩
   intro x hx _ y hy _ hne hpre
   exact hne (isPrefixFree_prefixFreeBatchQueries (count := Q n) guesses haligned x hx y hy hpre)
 
@@ -622,10 +561,8 @@ theorem succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
       (List.eraseDupsBy_sublist.length_le.trans (List.length_filter_le _ _)).trans
         (hBudget guesses hguesses)
     have hcount : (messages.map fun word => word.length / width n).sum ≤
-        messages.length * maxBlocks := by
-      simpa [nsmul_eq_mul] using
-        List.sum_le_length_nsmul (messages.map fun word => word.length / width n) maxBlocks
-          (List.forall_mem_map.mpr fun word hm => hBlocks word (hvalid word hm))
+        messages.length * maxBlocks :=
+      List.sum_map_le_length_mul fun word hm => hBlocks word (hvalid word hm)
     have hsize := (hcount.trans (Nat.mul_le_mul_right _ hlen)).trans_lt
       (by simpa only [Nat.mul_comm] using hAlphabet)
     obtain ⟨block, hblock⟩ := Option.isSome_iff_exists.mp
@@ -661,16 +598,14 @@ private theorem mem_support_batchReplies {outLen : ℕ}
       cache).support) : result.1.reverse ++ cache.map Prod.snd = result.2.map Prod.snd := by
   induction queries generalizing cache result with
   | nil =>
-    simp only [List.mapM_nil, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hResult
-    subst result
+    supp_cases hResult [List.mapM_nil, ProbOracleComp.runWith_pure]
     rfl
   | cons query queries ih =>
     have hMiss : cache.lookup query = none := List.lookup_eq_none_iff.mpr fun entry he =>
       bne_iff_ne.mpr fun h => hFresh query List.mem_cons_self (List.mem_map.mpr ⟨entry, he, h.symm⟩)
-    simp only [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hResult
-    obtain ⟨_, ⟨⟨reply, next⟩, hStep, rfl⟩, tail, hTail, rfl⟩ := hResult
+    supp_cases hResult [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure] with
+      ⟨_, ⟨⟨reply, next⟩, hStep, rfl⟩, tail, hTail, rfl⟩
     rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hStep with
       ⟨hHit, _⟩ | ⟨_, hReply, hNext⟩
     · simp [hMiss] at hHit
@@ -798,9 +733,8 @@ theorem succProbability_multiQueryGame_le_prefixFreeBatchReduction
       exact eval_prfIdealGameOn_prefixFreeBatchReduction_le guessBatch n hDomain
   refine (succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
     (outLen := outLen) family guessBatch n maxBlocks hBudget hBlocks hAlphabet
-      hDomain hExtend).trans
-    ((Game.succProbability_le_add_of_advantage_le (g₁ := ideal) le_rfl).trans ?_)
-  simpa only [add_comm ideal.succProbability] using add_le_add_right hIdeal _
+      hDomain hExtend).trans ?_
+  game_trans using [le_rfl, hIdeal]
 
 /-- A strict PPT batch guesser on the duplicated unary parameter has a unary polynomial-time
 cap on the length of every supported list of guesses. -/
@@ -839,10 +773,7 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hProbe : ∀ᶠ n in Filter.atTop, oracleValid n (List.replicate (width n) false) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block))
+    (hExtend : PRF.IsBlockExtendableOn width valid family)
     (hAlphabet : Negligible (fun n => ((2 : ℝ≥0) ^ width n)⁻¹))
     (hOutput : Negligible (fun n => ((2 : ℝ≥0) ^ outLen n)⁻¹)) :
     IsMultiQueryUHF encUnary encBits pure (fun _ d => valid d)
@@ -850,23 +781,19 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
   apply Game.Indistinguishable.of_negligible_succProbability
   intro guessBatch hGuess
   obtain ⟨Q, hQ, hBudget⟩ := exists_computableInPolyTime_batchQueryCap hGuess
-  have hQpoly := hQ.polynomiallyBounded
   let cap (n : ℕ) := (family (List.replicate n false) (List.replicate (width n) false)).length
-  have hCap : ComputableInPolyTime cap encUnary encUnary :=
-    (hPRF.polyTime.comp (ComputableInPolyTime.bitsReplicate false |>.prod
-      ((ComputableInPolyTime.bitsReplicate false).comp hwidth))).length_bits_comp
-  have hReduction : IsPrefixFreeOraclePPT oracleValid outLen
-      (prefixFreeBatchReduction width cap Q valid guessBatch) :=
+  have hCap : ComputableInPolyTime cap encUnary encUnary := by realize_ppt [cap]
+  have hred := hPRF.secure (prefixFreeBatchReduction width cap Q valid guessBatch)
     ⟨isOraclePPT_prefixFreeBatchReduction hwidth hCap hQ hvalid hGuess,
       fun n => isPrefixFreeOn_prefixFreeBatchReduction guessBatch n (outLen n) (haligned n)⟩
-  have hRoom : ∀ᶠ n in Filter.atTop, maxBlocks n * Q n < 2 ^ width n := by
-    filter_upwards [((Negligible.polynomiallyBounded_div (hMaxBlocks.mul hQpoly) hAlphabet)
-      0).eventually_lt_const zero_lt_one] with n hn
-    simp only [pow_zero, one_mul, Nat.cast_mul,
-      div_lt_iff₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) (width n))] at hn
-    exact_mod_cast hn
-  have hBirthday := Negligible.polynomiallyBounded_div hQpoly.choose_two hOutput
-  apply negligible_of_eventually_le ((hPRF.secure _ hReduction).add hBirthday)
+  have hRoom : ∀ᶠ n in Filter.atTop, maxBlocks n * Q n < 2 ^ width n :=
+    ((show Negligible fun n => (maxBlocks n * Q n : ℝ≥0) / 2 ^ width n by negligible)
+      0).eventually_lt_const zero_lt_one |>.mono fun n hn => by
+      simp only [pow_zero, one_mul,
+        div_lt_iff₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) (width n))] at hn
+      exact_mod_cast hn
+  apply negligible_of_eventually_le
+    (hred.add (show Negligible fun n => ((Q n).choose 2 : ℝ≥0) / 2 ^ outLen n by negligible))
   filter_upwards [hRoom, hProbe] with n hRoomN hProbeN
   have hCapEq : cap n = outLen n := by
     simpa only [cap, List.length_replicate] using
@@ -874,6 +801,7 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
         (by simpa using hProbeN)
   simpa only [Pi.add_apply, prfRealGameOn, prfIdealGameOn, prefixFreeBatchReduction, hCapEq] using
     succProbability_multiQueryGame_le_prefixFreeBatchReduction (outLen := outLen)
-      family guessBatch n (maxBlocks n) (hBudget n) (hBlocks n) hRoomN hDomain hExtend
+      family guessBatch n (maxBlocks n) (hBudget n) (hBlocks n) hRoomN hDomain
+        (fun {key left right block} hk => hk ▸ @hExtend key left right block)
 
 end Cslib.Crypto.UHF

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Tactic.Space
 
 /-!
 # Justesen-weighted subdivision queries for STCON
@@ -57,9 +58,8 @@ theorem encJustesenSubdivisionContext_subdivision_budget
     {ctx : α → JustesenSubdivisionContext}
     (hctx : ComputableInSpace ctx encIn encJustesenSubdivisionContext budget) :
     ComputableInSpace (fun a => (ctx a).parameters.search.subdivision)
-      encIn encSubdivisionSize budget :=
-  encSeedSearchSize_subdivision_budget
-    (encSeedSearchParameters_search_budget (encJustesenSubdivisionContext_parameters_budget hctx))
+      encIn encSubdivisionSize budget := by
+  space
 
 /-- Initialize the context for weighted adjacency from the original word and candidate rank. -/
 @[expose] noncomputable def configurationJustesenSubdivisionContext
@@ -123,15 +123,9 @@ theorem justesenSubdivisionEdgeStart_inSpace :
     let enc := encProd encJustesenSubdivisionContext (encProd encNat encNat)
     ComputableInSpace justesenSubdivisionEdgeStart enc encJustesenSubdivisionState
       (fun p => (enc p).length) := by
-  let encIDs := encProd encNat encNat
-  have hctx := fst encJustesenSubdivisionContext encIDs
-  have hids := snd encJustesenSubdivisionContext encIDs
-  exact (budget_comp_linear (flatCallbackStart_inSpace _ _)
-    (encFlatQuery_mk_budget encJustesenSubdivisionContext hctx
-      (encSubdivisionSize_chainBound_budget
-        (encJustesenSubdivisionContext_subdivision_budget hctx))
-      (budget_comp_linear (fst encNat encNat) hids)
-      (budget_comp_linear (snd encNat encNat) hids))).of_enc_eq fun _ => rfl
+  intro enc
+  have := flatCallbackStart_inSpace encJustesenSubdivisionContext encLayeredCallback
+  space [justesenSubdivisionEdgeStart]
 
 /-- Weighted adjacency using the native Justesen bit evaluator and the retained seed rank. -/
 noncomputable def justesenWeightedSubdivisionCallback (ntm : MultiTapeNTM k Bool State) :
@@ -153,23 +147,16 @@ theorem justesenWeightedSubdivisionCallback_parts_inSpace (ntm : MultiTapeNTM k 
   let : Inhabited JustesenSubdivisionContext :=
     ⟨⟨seedSearchParameters ⟨0, 0, 0, 0⟩, ⟨0, 0, []⟩, 0⟩⟩
   let enc := encJustesenSubdivisionContext
-  have hid := budget_id (enc := enc) (.refl _)
-  have hp := encJustesenSubdivisionContext_parameters_budget hid
   have hsize : seedWidth ≼ fun ctx => (enc ctx).length := .of_le fun ctx => by
     rw [seedWidth, ← length_encNat_eq_size]
     exact (Nat.sub_le _ _).trans ((encSeedSearchSize_seedLimit_length_le _).trans
       ((encSeedSearchParameters_search_length_le _).trans
         (encJustesenSubdivisionContext_parameters_length_le ctx)))
-  have hctxLabel := fst (encProd enc encNat) encNat
-  have hbit := budget_comp_linear fieldContext_indexedBit_inSpace (budget_prod
-    (budget_prod (encJustesenSubdivisionContext_field_budget
-      (budget_comp_linear (fst enc encNat) hctxLabel))
-      (budget_comp_linear (snd enc encNat) hctxLabel))
-    (snd (encProd enc encNat) encNat))
-  exact weightedSubdivisionCallback_parts_inSpace ntm enc _ _ _ codeBit
-    (encSeedSearchParameters_graph_budget hp) (encJustesenSubdivisionContext_rank_budget hid)
-    (budget_natPred (budget_comp_linear natSize
-      (encSeedSearchSize_seedLimit_budget (encSeedSearchParameters_search_budget hp)))) hsize hbit
+  refine weightedSubdivisionCallback_parts_inSpace ntm enc _ _ _ codeBit
+    (by space) (by space) (by space [seedWidth]) hsize ?_
+  intro encCode
+  exact budget_comp_linear fieldContext_indexedBit_inSpace
+    (f := fun p : (JustesenSubdivisionContext × ℕ) × ℕ => ((p.1.1.field, p.1.2), p.2)) (by space)
 
 /-- At valid scan IDs, every live callback state through return fits the encoded retained
 context plus logarithmic overhead in the original input length. -/

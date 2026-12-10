@@ -101,8 +101,9 @@ Section 5.1, pp. 27–28):
 * `FreeSlotTree.setSlot_preserves_valid`, `FreeSlotTree.allocSlot_preserves_valid`,
   `FreeSlotTree.freeSlot_preserves_valid`: validity preservation across all levels.
 * `FreeSlotTree.hasFree_iff_exists_isFree`: semantic bridge between summary and leaves.
-* `FreeSlotTree.findFree?_sound`, `FreeSlotTree.findFree?_complete`: full-tree soundness
-  and completeness across all tree heights.
+* `FreeSlotTree.findFree?_sound`, `FreeSlotTree.findFree?_complete`,
+  `FreeSlotTree.findFree?_le`, `FreeSlotTree.findFree?_eq_fin_find?`: full-tree soundness,
+  completeness, minimality, and `Fin.find?` equivalence across all tree heights.
 
 ## References
 
@@ -849,6 +850,100 @@ theorem hasFree_iff_exists_isFree : ∀ {h : ℕ} (t : FreeSlotTree B h), Valid 
 theorem findFree?_complete_of_exists_isFree {h : ℕ} (t : FreeSlotTree B h) (hv : Valid t)
     (hfree : ∃ j, isFree t j = true) : ∃ i, findFree? t = some i :=
   findFree?_complete t hv ((hasFree_iff_exists_isFree t hv).mpr hfree)
+
+/-- `findFree?` returns the minimum free slot index when one exists. -/
+theorem findFree?_le :
+    ∀ {h : ℕ} (t : FreeSlotTree B h), Valid t →
+      ∀ {i₀ j : ℕ}, findFree? t = some i₀ → isFree t j = true → i₀ ≤ j
+  | 0, .leaf freeBits, _, i₀, j, hf, hj => by
+    dsimp only [findFree?, isFree] at hf hj
+    split_ifs at hj with hjB
+    cases hd : (BitString.positions freeBits).head? with
+    | none =>
+      rw [hd] at hf
+      cases hf
+    | some c =>
+      rw [hd, Option.some.injEq] at hf
+      subst hf
+      exact BitString.head?_positions_le freeBits hd hj
+  | h + 1, .node _ summary children, hv, i₀, j, hf, hj => by
+    rw [findFree?] at hf
+    rw [isFree] at hj
+    dsimp only at hj
+    split_ifs at hj with hpos hjc
+    cases hd : (BitString.positions summary).head? with
+    | none =>
+      rw [hd] at hf
+      cases hf
+    | some c =>
+      rw [hd] at hf
+      dsimp only at hf
+      cases hc : findFree? (children c) with
+      | none =>
+        rw [hc] at hf
+        cases hf
+      | some off =>
+        rw [hc, Option.some.injEq] at hf
+        subst hf
+        set cj : Fin B := ⟨j / B ^ (h + 1), hjc⟩
+        have hhas := (hasFree_iff_exists_isFree (children cj) (hv.1 cj)).mpr
+          ⟨j % B ^ (h + 1), hj⟩
+        have hc_le : c.val ≤ cj.val :=
+          BitString.head?_positions_le summary hd ((hv.2 cj).trans hhas)
+        have hj_eq : cj.val * B ^ (h + 1) + j % B ^ (h + 1) = j := by
+          dsimp only [cj]
+          rw [Nat.mul_comm, Nat.div_add_mod]
+        rcases lt_or_eq_of_le hc_le with hlt | heq
+        · have hoff := isFree_lt (children c) off (findFree?_sound (children c) (hv.1 c) hc)
+          have hlt1 : c.val * B ^ (h + 1) + off < (c.val + 1) * B ^ (h + 1) := by
+            rw [Nat.add_mul, Nat.one_mul]
+            exact Nat.add_lt_add_left hoff _
+          have hlt2 : (c.val + 1) * B ^ (h + 1) ≤ cj.val * B ^ (h + 1) :=
+            Nat.mul_le_mul_right _ hlt
+          exact (hlt1.trans_le hlt2).le.trans (Nat.le.intro hj_eq)
+        · have hfeq : cj = c := Fin.ext heq.symm
+          subst hfeq
+          have hoff_le := findFree?_le (children cj) (hv.1 cj) hc hj
+          omega
+
+/-- Equivalence between `findFree?` and `Fin.find?` over `isFree`. -/
+theorem findFree?_eq_fin_find? {h : ℕ} {t : FreeSlotTree B h} (hv : Valid t) :
+    findFree? t = (Fin.find? fun r : Fin (B ^ (h + 1)) => isFree t r.val).map Fin.val := by
+  cases hf : findFree? t with
+  | none =>
+    symm
+    rw [Option.map_eq_none_iff, Fin.find?_eq_none_iff]
+    intro r
+    cases his : isFree t r.val with
+    | false => rfl
+    | true =>
+      have hhas := (hasFree_iff_exists_isFree t hv).mpr ⟨r.val, his⟩
+      obtain ⟨i, hi⟩ := findFree?_complete t hv hhas
+      rw [hf] at hi
+      cases hi
+  | some i₀ =>
+    have his₀ := findFree?_sound t hv hf
+    have hi₀_lt := isFree_lt t i₀ his₀
+    have hmin : ∀ r' : Fin (B ^ (h + 1)), r' < ⟨i₀, hi₀_lt⟩ → isFree t r'.val = false := by
+      intro r' hr'
+      by_contra hnt
+      have hle := findFree?_le t hv hf (Bool.eq_true_of_not_eq_false hnt)
+      exact absurd hle (not_le.mpr (Fin.lt_def.mp hr'))
+    cases hfin : Fin.find? (fun r : Fin (B ^ (h + 1)) => isFree t r.val) with
+    | none =>
+      have hn := Fin.find?_eq_none_iff.mp hfin ⟨i₀, hi₀_lt⟩
+      rw [his₀] at hn
+      cases hn
+    | some r₁ =>
+      obtain ⟨hr₁_tr, hr₁_min⟩ := Fin.mem_find?_iff.mp (Option.mem_def.mpr hfin)
+      have h1 : ¬(r₁ < ⟨i₀, hi₀_lt⟩) := fun hlt => by
+        rw [hmin r₁ hlt] at hr₁_tr
+        cases hr₁_tr
+      have h2 : ¬(⟨i₀, hi₀_lt⟩ < r₁) := fun hlt => by
+        have hm := hr₁_min ⟨i₀, hi₀_lt⟩ hlt
+        rw [his₀] at hm
+        exact hm rfl
+      exact congrArg some (congrArg Fin.val (le_antisymm (not_lt.mp h2) (not_lt.mp h1)).symm)
 
 /-- Updating a slot to `b` correctly sets the slot occupancy at `idx` across all tree heights. -/
 theorem isFree_setSlot_self : ∀ {h : ℕ} (t : FreeSlotTree B h) (b : Bool) (idx : ℕ),

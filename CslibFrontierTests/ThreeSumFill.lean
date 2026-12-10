@@ -42,11 +42,10 @@ example : (Code.eval 10 4 Fill.program input).map
     (fun yn => (List.range 12).map fun i => yn.1.mem (20 + i)) =
       some [18, 5, 9, 38, 9, 38, 5, 38, 8, 38, 38, 38] := by decide
 
--- Reducing the flat interpreter traverses over 500 individual instructions.
-set_option maxRecDepth 4096 in
+attribute [local irreducible] WordRAM.run in
 /-- The assembled instruction list, including the charged halt, terminates within the bound. -/
 example : (WordRAM.run 10 (Fill.program.program Cell.cell) (131 * 4 + 6)
-    ⟨0, input⟩).map Prod.fst = some 4 := by decide
+    ⟨0, input⟩).map Prod.fst = some 4 := by decide +kernel
 
 /-- The quantitative theorem has satisfiable hypotheses on the same executed input. -/
 example : ∃ y, ExecWithin 10 Fill.program input y 529 ∧

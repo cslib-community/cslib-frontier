@@ -307,12 +307,13 @@ end Symmetrize
 
 end EuclideanCone
 
+universe u in
 /-- A *tangent cone* at a point `o` [OpenAI2026HamiltonianPermanent, Section 7.4]: a Euclidean cone
 and a logarithm map that sends distances to `o` to norms, does not increase distances, and sends
 points with barycenter `o` to centered points. -/
-structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
+structure TangentCone (Y : Type u) [MetricSpace Y] (o : Y) where
   /-- The carrier of the cone. -/
-  C : Type
+  C : Type u
   /-- The metric on the cone. -/
   [metric : MetricSpace C]
   /-- The cone structure. -/
@@ -329,7 +330,7 @@ structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
 attribute [instance] TangentCone.metric
 
 /-- The logarithm map does not decrease pairings: `⟨x, y⟩_o ≤ ⟨log x, log y⟩`. -/
-theorem TangentCone.pairing_le_pairing_log {Y : Type} [MetricSpace Y] {o : Y} (T : TangentCone Y o)
+theorem TangentCone.pairing_le_pairing_log {Y : Type*} [MetricSpace Y] {o : Y} (T : TangentCone Y o)
     (x y : Y) : pairing o x y ≤ pairing T.cone.tip (T.log x) (T.log y) := by
   have h := pow_le_pow_left₀ dist_nonneg (T.dist_log_le x y) 2
   rw [pairing, pairing, T.dist_tip_log, T.dist_tip_log]

@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+public import CslibFrontier.Init
+public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 
 /-!
 # Time bounds for space-bounded computations

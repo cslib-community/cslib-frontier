@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Approximation
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Approximator
 public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
@@ -112,8 +113,9 @@ theorem card_filter_contains_matrixBits_le (E : Finset (Fin n × Fin n)) :
 
 namespace Razborov.Positive
 
-open Cslib.ImplicationClosure Approximator
-open Cslib.Circuits.Monotone (signature Op interpretation_mono)
+open Cslib.ImplicationClosure
+open Cslib.Circuits.Monotone (ClosedApproximator signature Op interpretation_mono)
+open Cslib.Circuits.Monotone.ClosedApproximator
 
 variable {r s : ℕ}
 
@@ -141,7 +143,8 @@ theorem card_largeUnions_le (hr : 2 ≤ r) (A B : Approximator n r s) :
         rw [sum_const, smul_eq_mul]
         refine Nat.mul_le_mul_right _ ((card_filter_le _ _).trans ?_)
         rw [card_product]
-        exact Nat.mul_le_mul (A.card_minimals_le hr) (B.card_minimals_le hr)
+        exact Nat.mul_le_mul (Approximator.card_minimals_le hr A)
+          (Approximator.card_minimals_le hr B)
     _ = errorCap n r s := by rw [errorCap, ← pow_add, two_mul]
 
 /-- Only conjunctions make positive errors. -/
@@ -172,35 +175,24 @@ theorem card_exceptions_le (hr : 2 ≤ r) (op : Op)
 /-- Away from its exceptions, a gate is positively correct on perfect matchings. -/
 theorem gate_correct (op : Op) (A : Fin (signature.Arity op) → Approximator n r s)
     (σ : Equiv.Perm (Fin n)) (hσ : σ ∉ exceptions op A) :
-    Monotone.interpretation op (fun i => (A i).decode σ.matrixBits) ≤
-      (Approximator.interpretation op A).decode σ.matrixBits := by
-  rw [Bool.le_iff_imp]
-  intro h
+    Monotone.interpretation op (fun i => (A i).decode (Contains σ.matrixBits)) ≤
+      (ClosedApproximator.interpretation op A).decode (Contains σ.matrixBits) := by
   cases op with
-  | const b => simpa using h
-  | or =>
-    rw [Monotone.interpretation_or, Bool.or_eq_true, decode_eq_true, decode_eq_true] at h
-    rw [decode_eq_true, terms_interpretation_or]
-    rcases h with ⟨W, hW, hσW⟩ | ⟨W, hW, hσW⟩
-    · exact ⟨W, subset_closure _ (mem_union_left _ hW), hσW⟩
-    · exact ⟨W, subset_closure _ (mem_union_right _ hW), hσW⟩
+  | const b =>
+    rw [Monotone.interpretation_const, decode_interpretation_const (p := Contains σ.matrixBits)
+      empty_mem_matchings (fun _ h => absurd h (notMem_empty _))]
+  | or => exact le_decode_interpretation_or A _
   | and =>
-    rw [Monotone.interpretation_and, Bool.and_eq_true, decode_eq_true, decode_eq_true] at h
-    obtain ⟨⟨X₀, hX₀, hσX₀⟩, ⟨Y₀, hY₀, hσY₀⟩⟩ := h
-    obtain ⟨X, hX, hXX₀⟩ := exists_mem_minimals_subset hX₀
-    obtain ⟨Y, hY, hYY₀⟩ := exists_mem_minimals_subset hY₀
-    have hσXY : Contains σ.matrixBits (X ∪ Y) := fun e he =>
-      (mem_union.1 he).elim (fun he => hσX₀ e (hXX₀ he)) fun he => hσY₀ e (hYY₀ he)
-    by_cases hXY : (X ∪ Y).card ≤ s
-    · have hP : X ∪ Y ∈ matchings n s :=
-        mem_matchings.2 ⟨isMatching_of_contains_matrixBits hσXY, hXY⟩
-      rw [decode_eq_true, terms_interpretation_and]
-      refine ⟨X ∪ Y, mem_inter.2 ⟨?_, ?_⟩, hσXY⟩
-      · exact (A 0).isClosed.mem_of_subset (minimals_subset _ hX) subset_union_left hP
-      · exact (A 1).isClosed.mem_of_subset (minimals_subset _ hY) subset_union_right hP
-    · refine absurd (mem_biUnion.2 ⟨(X, Y), mem_filter.2 ⟨mem_product.2 ⟨hX, hY⟩, ?_⟩,
-        mem_filter.2 ⟨mem_univ σ, hσXY⟩⟩) hσ
-      exact not_le.1 hXY
+    have hunion : ∀ {U V : Finset (Fin n × Fin n)},
+        Contains σ.matrixBits U → Contains σ.matrixBits V → Contains σ.matrixBits (U ∪ V) :=
+      fun hU hV e he => (mem_union.1 he).elim (hU e) (hV e)
+    refine le_decode_interpretation_and (fun hUV hV => hV.mono hUV) hunion A
+      fun X hX Y hY hσX hσY => ?_
+    have hσXY := hunion hσX hσY
+    refine mem_matchings.2 ⟨isMatching_of_contains_matrixBits hσXY,
+      le_of_not_gt fun hXY => hσ ?_⟩
+    exact mem_biUnion.2 ⟨(X, Y), mem_filter.2 ⟨mem_product.2 ⟨hX, hY⟩, hXY⟩,
+      mem_filter.2 ⟨mem_univ σ, hσXY⟩⟩
 
 variable [Fact (2 ≤ r)]
 
@@ -208,15 +200,15 @@ variable [Fact (2 ≤ r)]
 approximate value is at least the exact one away from the exceptions of the conjunctions. -/
 def scheme (hs : 1 ≤ s) :
     Approximation.Scheme Monotone.interpretation
-      (Approximator.interpretation (n := n) (r := r) (s := s))
-      (fun (A : Approximator n r s) (σ : Equiv.Perm (Fin n)) => A.decode σ.matrixBits)
+      (ClosedApproximator.interpretation (r := r) (P := matchings n s))
+      (fun (A : Approximator n r s) (σ : Equiv.Perm (Fin n)) => A.decode (Contains σ.matrixBits))
       Equiv.Perm.matrixBits Approximator.input where
   relation := (· ≤ ·)
   relation_trans := le_trans
   map_relation op _ _ h := interpretation_mono op h
   errorCost := errorCost n r s
   exceptions := exceptions
-  input_correct σ i := by rw [decode_input hs]
+  input_correct σ i := by rw [Approximator.decode_input hs]
   gate_correct := gate_correct
   exceptions_card_le := card_exceptions_le Fact.out
 

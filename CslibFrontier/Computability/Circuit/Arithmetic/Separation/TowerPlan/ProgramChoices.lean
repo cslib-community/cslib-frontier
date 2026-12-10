@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.ProgramLoads
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Norms
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The program of the tower plan: choices from the loads, the loop over time, and the tree
@@ -63,23 +64,21 @@ private theorem minUnits_lt (hb : 0 < b) {L : Target T m A → ℕ} {w : ℕ} (h
     (l : VertexMove FL) : l.minUnits L < b * Fintype.card (Sym2 T.Fl) * w + 2 := by
   set s := Fintype.card (Sym2 T.Fl)
   have h1 := VertexMove.scale_mul_minUnits_le L l (n' := fun _ => w) fun q => hL _
-  have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
-  have hs : (s : ℝ) ≤ (s : ℝ) ^ 2 := by exact_mod_cast Nat.le_self_pow two_ne_zero s
   have hN : T.NN2 (fun _ => w) ≤ ((b * s * w : ℕ) : ℝ) ^ 2 := by
     have e1 : (∑ q : Sym2 T.Fl, if q.IsDiag then (0 : ℝ) else (w : ℝ) ^ 2) ≤ s * (w : ℝ) ^ 2 :=
       (sum_le_card_nsmul _ _ ((w : ℝ) ^ 2) fun q _ => by
         split_ifs <;> [positivity; exact le_rfl]).trans_eq (by simp [s, nsmul_eq_mul])
     rw [Tower.NN2_def]
     calc _ ≤ (b : ℝ) * (b - 1) / 2 * (s * (w : ℝ) ^ 2) :=
-          mul_le_mul_of_nonneg_left e1 (by nlinarith)
-      _ ≤ (b : ℝ) ^ 2 * ((s : ℝ) ^ 2 * (w : ℝ) ^ 2) := by gcongr; nlinarith
+          mul_le_mul_of_nonneg_left e1 (by cast_nlinarith)
+      _ ≤ (b : ℝ) ^ 2 * ((s : ℝ) ^ 2 * (w : ℝ) ^ 2) := by
+          gcongr <;> cast_nlinarith [Nat.le_self_pow two_ne_zero s]
       _ = _ := by push_cast; ring
   have h2 : √(T.NN2 fun _ => w) ≤ (b * s * w : ℕ) :=
     (Real.sqrt_le_sqrt hN).trans_eq (Real.sqrt_sq (Nat.cast_nonneg _))
-  have ha : (1 : ℝ) ≤ FL.scale := by exact_mod_cast FL.scale_pos
-  have h3 : (l.minUnits L : ℝ) ≤ (b * s * w : ℕ) + 1 := le_of_mul_le_mul_left
-    (by nlinarith [Nat.cast_nonneg (α := ℝ) (b * s * w)] : (FL.scale : ℝ) * l.minUnits L ≤
-      FL.scale * ((b * s * w : ℕ) + 1)) (by positivity)
+  have h3 : (l.minUnits L : ℝ) ≤ (b * s * w : ℕ) + 1 := by
+    refine le_of_mul_le_mul_left ?_ (Nat.cast_pos.2 FL.scale_pos)
+    cast_nlinarith [FL.scale_pos, Nat.cast_nonneg (α := ℝ) (b * s * w)]
   have : l.minUnits L ≤ b * s * w + 1 := by exact_mod_cast h3
   omega
 

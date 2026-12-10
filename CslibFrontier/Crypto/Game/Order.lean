@@ -37,8 +37,9 @@ the distinguishing advantage of two experiments bounds one success probability b
 * `Cslib.Crypto.Game.sq_sub_mul_le_bind`: pointwise quadratic bounds
   `ε(a) ^ 2 - κ * ε(a) ≤ ε'(a)` survive averaging over `a ← ν` by Jensen's inequality.
 * `Cslib.Crypto.Game.succProbability_bind_le_of_imp`,
-  `Cslib.Crypto.Game.succProbability_bind_eq_one_of_forall`: pointwise implication and exact
-  probability-`1` lifting across dependent `PMF.bind` experiments.
+  `Cslib.Crypto.Game.succProbability_bind_eq_one_of_forall`,
+  `Cslib.Crypto.Game.succProbability_bind_ite_pure_true_le`: pointwise implication, exact
+  probability-`1` lifting, and two-branch hit-or-tail union bounds across `PMF.bind`.
 -/
 
 public section
@@ -169,5 +170,27 @@ theorem succProbability_bind_eq_one_of_forall {α : Type*} {β : α → Type*}
       Probability.PMF.map_eq_pure_iff.mpr fun b hb =>
         @decide_eq_true _ (Classical.propDecidable _) (hp a ha b hb)
   simp [h1, succProbability]
+
+/-- **Two-branch union bound**: if a first-stage check `hit` causes immediate acceptance and
+otherwise execution falls back to `tail`, the combined success probability is at most the hitting
+probability plus the uniform support tail bound `c₂` over missed samples. -/
+theorem succProbability_bind_ite_pure_true_le {α : Type*} (p : PMF α) (hit : α → Bool)
+    (tail : α → Game) {c₂ : ℝ≥0}
+    (h2 : ∀ x ∈ p.support, hit x = false → succProbability (tail x) ≤ c₂) :
+    succProbability (p.bind fun x => if hit x then PMF.pure true else tail x) ≤
+      succProbability (p.bind fun x => PMF.pure (hit x)) + c₂ := by
+  have hle :
+      (p.bind fun x => if hit x then PMF.pure true else tail x) true ≤
+        (p.bind fun x => PMF.pure (hit x)) true + (c₂ : ℝ≥0∞) := by
+    refine Probability.PMF.bind_apply_le_add_const_on_support p true fun x hx => ?_
+    cases hhit : hit x
+    · have ht : (tail x) true ≤ (c₂ : ℝ≥0∞) := by
+        simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using
+          (ENNReal.coe_le_coe.mpr (h2 x hx hhit))
+      simp [PMF.pure_apply, ht]
+    · simp
+  exact ENNReal.coe_le_coe.mp <| by
+    simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_add]
+      using hle
 
 end Cslib.Crypto.Game

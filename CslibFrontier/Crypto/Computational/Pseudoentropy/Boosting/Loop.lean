@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Program
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Correctness of the clocked boosting loop
@@ -217,9 +217,8 @@ theorem Invariant.shift_add {rounds : ℕ} {state : State}
       (fun x => before x - if yes then 1 else 0) := by
     cases yes <;> first | simpa using hguard | simpa using hrestore
   have hmass : 3 * params.delta / 8 ≤ (source.toOuterMeasure {x | before x ≤ 0}).toReal :=
-    hbelow.trans <| ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) <|
-      MeasureTheory.measure_mono fun x hx =>
-        sub_nonpos.mpr (hx.trans (Nat.cast_nonneg state.threshold))
+    hbelow.trans <| Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support source fun x _ hx =>
+      sub_nonpos.mpr (hx.trans (Nat.cast_nonneg state.threshold))
   have hstep := step_progress source hparams.gamma_pos hparams.delta_pos hparams.delta_le_one
     before vote (fun _ => by simp [vote]) yes
     (by intro hy; subst yes; simpa only [ite_true, hparams.gamma_mul_delta] using hguard)
@@ -335,8 +334,8 @@ theorem round_sound (hparams : params.Valid) {error : ℝ} (herror : 0 ≤ error
           simp only [ProbComp.eval_pure]
           rw [← Function.comp_def PMF.pure, PMF.bind_pure_comp, PMF.toOuterMeasure_map_apply]
           exact (hlearn yes hdensity).trans' <|
-            ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) <|
-              MeasureTheory.measure_mono fun code hbad hgood => hbad (State.Invariant.shift_add
+            Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun code _ hbad hgood =>
+              hbad (State.Invariant.shift_add
                 _ _ _ _ hstate hparams hflag yes code hgoodShift hgoodStop hgood)
         · exact add_le_add (by simpa only [Set.compl_ofPred, Nat.cast_one, shiftGuard, votes,
             predict, State.margin, State.votes, Parameters.delta, Parameters.rate,
@@ -388,9 +387,8 @@ theorem run_sound :
         (fun code x => evaluate code (observe x)) truth params state}).toReal ≤
       params.clock * (2 * (1 / 2 : ℝ) ^ params.confidence + error) := by
   exact (run_invariant source observe truth evaluate learn params hparams herror hlearn).trans' <|
-    ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) <|
-      MeasureTheory.measure_mono fun _ hbad hgood =>
-        hbad (State.Invariant.successful _ _ _ _ hgood hparams)
+    Cslib.Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun _ _ hbad hgood =>
+      hbad (State.Invariant.successful _ _ _ _ hgood hparams)
 
 end Correctness
 

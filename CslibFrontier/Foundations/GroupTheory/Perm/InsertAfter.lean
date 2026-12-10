@@ -171,7 +171,7 @@ theorem card_orbits_removeNone [Finite α] (f : Perm (Option α)) (hn : f none �
   exact (card_orbits_insertAfter (removeNone f) h).symm
 
 /-- Inserting two points gives the two literal outgoing-successor swaps. -/
-theorem insertAfter_twice {α : Type} [DecidableEq α] (f : Perm α) (h k : α) :
+theorem insertAfter_twice {α : Type*} [DecidableEq α] (f : Perm α) (h k : α) :
     insertAfter (insertAfter f h) (some k) = f.optionCongr.optionCongr *
       swap (some (some h)) (some none) * swap (some (some k)) none := by
   have hm : (f.optionCongr * swap (some h) none).optionCongr =

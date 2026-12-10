@@ -62,7 +62,7 @@ theorem length_runFrom_loadView_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     (encConfig ((machine M).runFrom w (loadView w.length b J v) t)).length ≤
       1024 * (k + 1) *
         (b + Nat.log2 w.length + Nat.card (Option Q) +
-          Nat.card MultiTapeNTM.ChoiceTable.OutputTrack + 1) := by
+          Nat.card OutputSummary + 1) := by
   rw [runFrom_loadView_min M w b J v t]
   let u := min t b
   let state := (machine M).runFrom w (loadView w.length b J v) u
@@ -97,7 +97,7 @@ theorem length_rawResult_runFrom_loadView_le (M : MultiTapeTM k Bool Q) (w : Lis
     (b : ℕ) (J : Option (Fin k) → ℤ) (v : View k Q b) (t : ℕ) :
     (encRawResult (rawResult ((machine M).runFrom w (loadView w.length b J v) t))).length ≤
       128 * (k + 1) *
-        (b + Nat.card (Option Q) + Nat.card MultiTapeNTM.ChoiceTable.OutputTrack + 1) := by
+        (b + Nat.card (Option Q) + Nat.card OutputSummary + 1) := by
   have hb := length_encRawResult_le ((machine M).runFrom w (loadView w.length b J v) t)
     (length_cells_runFrom_loadView_le M w b J v t)
     (cells_le_two_runFrom_loadView M w b J v t)

@@ -9,16 +9,16 @@ module
 
 public import Cslib.Crypto.Primitives.PRG.Defs
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
+public import CslibFrontier.Foundations.Data.BitString.Parity.Complete
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Probability.Fooling
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Low-degree, linear-subspace, and weight-matching fooling bounds
@@ -139,13 +139,9 @@ theorem advantage_pure_le_iff_fools {Seed : Type*} [Fintype Seed] [Nonempty Seed
 theorem fools_bitVal_not_iff {D : PMF (ι → Bool)} {ε : ℝ} (P : (ι → Bool) → Bool) :
     Fools D ε (fun x => bitVal ℝ (!P x)) ↔ Fools D ε (fun x => bitVal ℝ (P x)) := by
   have hne : (univ : Finset (ι → Bool)).Nonempty := univ_nonempty
-  have hsum : ∑ x : ι → Bool, (D x).toReal * bitVal ℝ (!P x) =
-      1 - ∑ x : ι → Bool, (D x).toReal * bitVal ℝ (P x) := by
-    simp only [bitVal_not, mul_sub, mul_one, sum_sub_distrib, Cslib.Probability.PMF.sum_toReal]
-  have hexp : (𝔼 x : ι → Bool, bitVal ℝ (!P x)) = 1 - 𝔼 x : ι → Bool, bitVal ℝ (P x) := by
-    simp only [bitVal_not, expect_sub_distrib, expect_const hne]
-  rw [Fools, Fools, hsum, hexp,
-    show (1 - ∑ x, (D x).toReal * bitVal ℝ (P x)) - (1 - 𝔼 x, bitVal ℝ (P x)) =
+  simp only [Fools, bitVal_not, Cslib.Probability.PMF.sum_toReal_mul_one_sub,
+    expect_sub_distrib, expect_const hne]
+  rw [show (1 - ∑ x, (D x).toReal * bitVal ℝ (P x)) - (1 - 𝔼 x, bitVal ℝ (P x)) =
       -(∑ x, (D x).toReal * bitVal ℝ (P x) - 𝔼 x, bitVal ℝ (P x)) by ring, abs_neg]
 
 /-- Number of nonempty subsets of `ι` of cardinality at most `d`. -/
@@ -217,12 +213,10 @@ private theorem sqrt_mul_var_le_half (M : ℝ) (hM : 0 ≤ M) (P : (ι → Bool)
   set μ : ℝ := (dens ({x | P x = true} : Finset (ι → Bool)) : ℝ)
   have hvar : μ * (1 - μ) ≤ 1 / 4 := by
     nlinarith [sq_nonneg (μ - 1 / 2)]
-  calc Real.sqrt (M * (μ * (1 - μ)))
-      ≤ Real.sqrt (M * (1 / 4)) := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hvar hM)
-    _ = Real.sqrt M * Real.sqrt (1 / 4) := Real.sqrt_mul hM (1 / 4)
-    _ = Real.sqrt M / 2 := by
-        rw [show (1 / 4 : ℝ) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-        ring
+  refine (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hvar hM)).trans_eq ?_
+  rcases hM.eq_or_lt with rfl | hM0
+  · simp only [zero_mul, Real.sqrt_zero, zero_div]
+  · real_log
 
 /-- **Bounded-degree small-bias fooling:** any `d`-wise `ε`-biased distribution fools every
 Boolean function of real Fourier degree at most `d` within variance-sharpened error
@@ -404,25 +398,24 @@ end Cube
 /-! ### Explicit `m`-wise independent and sparse weight-matching generators -/
 
 /-- Canonical `m`-wise independent generator on `BitString (m + 1)` appending the overall parity
-bit to an `m`-bit seed. -/
+bit to an `m`-bit seed: the completion `parityComplete false` to even parity. -/
 @[expose] def evenParityGen (m : ℕ) :
     Crypto.PRG.Generator (BitString m) (BitString (m + 1)) :=
-  ⟨fun s => Fin.snoc s (parity m s)⟩
+  ⟨parityComplete false⟩
 
 /-- `evenParityGen m` has image cardinality `2 ^ m` (half of `BitString (m + 1)`). -/
 theorem card_image_evenParityGen (m : ℕ) :
     #(univ.image (evenParityGen m)) = 2 ^ m := by
   have hinj : Function.Injective (evenParityGen m) := fun s₁ s₂ h => by
     funext i
-    simpa only [evenParityGen, Crypto.PRG.Generator.coe_mk, Fin.snoc_castSucc] using
-      congrFun h i.castSucc
+    simpa only [evenParityGen, Crypto.PRG.Generator.coe_mk, parityComplete, Fin.snoc_castSucc]
+      using congrFun h i.castSucc
   rw [card_image_of_injective _ hinj, card_univ, BitString.card]
 
 /-- Every output of `evenParityGen m` has even total parity (`parity (m + 1) = false`). -/
 @[simp] theorem parity_evenParityGen (m : ℕ) (s : BitString m) :
-    parity (m + 1) (evenParityGen m s) = false := by
-  change parity (m + 1) (Fin.snoc s (parity m s)) = false
-  rw [parity_snoc, Bool.xor_self]
+    parity (m + 1) (evenParityGen m s) = false :=
+  parity_parityComplete false s
 
 /-- The output distribution of `evenParityGen m` is `m`-wise independent on `BitString (m + 1)`. -/
 theorem isKWiseIndependent_outputDist_evenParityGen (m : ℕ) :
@@ -441,7 +434,7 @@ theorem isKWiseIndependent_outputDist_evenParityGen (m : ℕ) :
     · rw [mem_coe, mem_erase] at hj
       obtain ⟨i, rfl⟩ := Fin.exists_castSucc_eq.2 hj.1
       exact ⟨i, mem_coe.2 (mem_filter.2 ⟨mem_univ i, hj.2⟩), rfl⟩
-    · simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, Fin.snoc_castSucc]
+    · simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, parityComplete, Fin.snoc_castSucc]
   by_cases hlast : Fin.last m ∈ S
   · have hneC : S'ᶜ.Nonempty := by
       have hneU : S ≠ univ := fun hU => by
@@ -459,8 +452,8 @@ theorem isKWiseIndependent_outputDist_evenParityGen (m : ℕ) :
         chi ℝ S (evenParityGen m s) = chi ℝ (S'ᶜ) s := by
       rw [chi, ← mul_prod_erase _ _ hlast, hcast s]
       have hlv : (-1 : ℝ) ^ (evenParityGen m s (Fin.last m)).toNat = chi ℝ univ s := by
-        simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, Fin.snoc_last, parity,
-          chi_eq_signVal_parityOn, signVal]
+        simp only [evenParityGen, Crypto.PRG.Generator.coe_mk, parityComplete, Fin.snoc_last,
+          Bool.false_xor, parity, chi_eq_signVal_parityOn, signVal]
         cases parityOn univ s <;> norm_num
       rw [hlv, chi_mul_chi]
       congr 1

@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Exec
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.CodeSize
+import CslibFrontier.Computability.WordRAM.PreservesMask
 
 /-!
 # Actual initialized entry for the callable fixed-prime solver
@@ -50,7 +51,8 @@ open Reg in
 @[expose] def entryProgram : Code .standard 640 := .seq entryHeader program
 
 /-- Fixed original-input setup, with every load, addition and multiplication charged. -/
-theorem entryHeader_fixed : entryHeader.size = 14 ∧ ¬entryHeader.ReadsWidth := by decide +kernel
+theorem entryHeader_fixed : entryHeader.size = 14 ∧ ¬entryHeader.ReadsWidth :=
+  ⟨rfl, by simp [entryHeader, Code.ReadsWidth, Op.ReadsWidth, Op.bin]⟩
 
 /-- The initialized program also has fixed code and no reads of physical width. -/
 theorem entryProgram_fixed : (entryProgram.program Reg.found).length ≤ 400014 ∧
@@ -59,18 +61,15 @@ theorem entryProgram_fixed : (entryProgram.program Reg.found).length ≤ 400014 
     not_or.mpr ⟨entryHeader_fixed.2, program_not_readsWidth⟩
   refine ⟨?_, Code.not_readsWidth_program hno _⟩
   have h := program_fixed.1
-  simp only [Code.program, List.length_append, Code.length_assemble,
-    List.length_singleton, entryProgram, Program.Code.size, entryHeader_fixed.1] at h ⊢
-  simp only [Code.size] at h ⊢
-  omega
-
-private theorem entryHeader_selector_frame : ∀ j : Fin 640, j.val < 160 →
-    entryHeader.Preserves j := by decide +kernel
+  rw [Code.program, List.length_append, Code.length_assemble, List.length_singleton] at h ⊢
+  rw [entryProgram, Code.size_seq, entryHeader_fixed.1, Nat.add_assoc]
+  exact Nat.add_le_add_left h 14
 
 /-- Original-input header delivery also retains the selector/parameter bank. -/
 theorem entryProgram_preserves_selector (j : Fin 640) (hj : j.val < 160) :
     entryProgram.Preserves j :=
-  ⟨entryHeader_selector_frame j hj, program_preserves j (Or.inl hj)⟩
+  ⟨Code.preserves_of_writeStart (by decide : 160 ≤ entryHeader.writeStart) hj,
+    program_preserves j (Or.inl hj)⟩
 
 /-- The real initialized setup provides actual runtime pointers and preserves every original
 memory cell. Its only numerical premise concerns the original scalar/address arithmetic. -/

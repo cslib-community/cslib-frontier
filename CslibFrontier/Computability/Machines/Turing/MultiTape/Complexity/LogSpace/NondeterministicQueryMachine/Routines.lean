@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
 import CslibFrontier.Foundations.Data.Fin.Embedding
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -208,8 +209,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hi := hcallback (a := a) (c := cI) (n := S a) (by omega) (by have := hSL a; omega)
     have hc := hframed (c := cC) (by omega) hlen
     have := hsmall a
-    simp only [id_eq, encDelimited_apply, length_delimit]
-    omega
+    enc_len [id_eq, encDelimited_apply] at hc hlen ⊢
   · intro a s hs b flag
     let q (j : ℕ) := streamState ((s, 0, none) : PassState σ)
       (passNext (M.withChoice false)) (enc a) j
@@ -226,10 +226,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hspace {j : ℕ} (hj : j ≤ (enc a).length) (bit : Bool) :
         cN * ((encProd (encPass encS) encBool (q j, bit)).length + 1) ≤ 4 * U a := by
       apply hcallback (by omega)
-      rw [length_encProd]
-      change 2 * (encPass encS (q j)).length + 1 + 1 + 1 ≤ _
       have := hq j hj
-      omega
+      enc_len at this ⊢
     have hloop := transformsTapesAt_streamLoop_encoded
       (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
       (fun bit => [bit]) (fun _ => List.cons_ne_nil _ _)
@@ -262,8 +260,7 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hMU : 2 * (m + 4) * (100 * U a) + 200 * U a ≤ 1000 * (m + 5) * U a := by
       calc _ = (200 * m + 1000) * U a := by ring
            _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
-    simp only [encDelimited_apply, length_delimit]
-    omega
+    enc_len [encDelimited_apply] at hqn hq' hne hc ⊢
   · intro a s hs flag
     let v := delimit (encPass encS ((s, 0, none) : PassState σ))
     have hlen : (encPass encS (s, 0, none)).length ≤ L a := hscan a s hs false 0 (Nat.zero_le _)
@@ -284,7 +281,6 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     have hf := hframed (c := cF) (by omega) hlen
     have := hflag flag
     have := hsmall a
-    simp only [encDelimited_apply, length_delimit]
-    omega
+    enc_len [encDelimited_apply] at hlen hf ⊢
 
 end Turing.NondeterministicQueryMachine

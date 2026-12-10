@@ -11,19 +11,19 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
 
--- The ordinary machines expose run laws but not their tables. These imports are used only
--- to identify the ordinary machines with the executable tables below.
+-- The upstream machines expose run laws but not their tables. These imports are used only
+-- to identify those upstream machines with the executable tables below.
 import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
 import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RewindWork
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 
 /-!
 # Explicit work-tape cursor tables
 
-These retained effect-free transition tables scan, rewind, mark and clear one work tape. Their
-exact execution, head ranges and workspace bounds follow by identifying their ordinary
-projections with the established deterministic plumbing machines.
+These retained effect-free transition tables scan, rewind, mark and clear one work tape. For
+`forwardWork`, `rewindWork` and `clearWork`, exact execution, head ranges and workspace bounds
+follow by identifying their ordinary projections with the established upstream deterministic
+plumbing machines; `runFrom_markWork` proves the two-step run directly via `toTM_ofTr`.
 
 ## Main definitions
 
@@ -150,18 +150,14 @@ def markWork (Symbol : Type) (write : Option Symbol) :
     | .start => ⟨0, fun _ => (none, -1), none, some .put⟩
     | .put => ⟨0, fun _ => (some write, 1), none, none⟩
 
-private theorem toTM_markWork (write : Option Symbol) :
-    (markWork Symbol write).toTM = MultiTapeTM.markWork Symbol write :=
-  toTM_ofTr _ _
-
 /-- The explicit marker writes the cell immediately left of its head in exactly two steps. -/
 theorem runFrom_markWork {input : List Symbol} (write : Option Symbol)
     (ip : Fin (input.length + 2)) (tape : ℤ → Option Symbol) (out : List Symbol) (p : ℤ) :
     (markWork Symbol write).toTM.runFrom
         ⟨some (markWork Symbol write).initial, ip, fun _ => tape, fun _ => p, out⟩ 2 =
       ⟨none, ip, fun _ => Function.update tape (p - 1) write, fun _ => p, out⟩ := by
-  rw [toTM_markWork]
-  exact MultiTapeTM.runFrom_markWork write ip tape out p
+  rw [markWork, toTM_ofTr]
+  simp [ofTr, MultiTapeTM.runFrom, MultiTapeTM.step_of_state, Action.apply, sub_eq_add_neg]
 
 /-- The explicit table that scans to the word frontier and erases while rewinding. -/
 def clearWork (Symbol : Type) :

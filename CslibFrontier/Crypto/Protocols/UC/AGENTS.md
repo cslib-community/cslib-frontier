@@ -1,11 +1,12 @@
 # Universal Composability Instructions (`CslibFrontier/Crypto/Protocols/UC/`)
 
-UC area guide supplementing [CslibFrontier/Crypto/AGENTS.md](../../AGENTS.md),
+UC area guide supplementing root [AGENTS.md](../../../../AGENTS.md),
+[policy/statements.md](../../../../policy/statements.md#security-theorems),
 [manual/workflows/uc-tcb-audit.md](../../../../manual/workflows/uc-tcb-audit.md) (security layers,
 TCB glossary, Canetti deviations, and audit checklist), and
 [manual/workflows/probabilistic-workflows.md](../../../../manual/workflows/probabilistic-workflows.md#certify-strict-ppt-and-uc-oracle-handlers)
 (`realize_ppt`, `PortCodec.lean`, `UC/PPT/Composition.lean` rule selection, and off-invariant state
-sanitization). Keep this file under 8 KB (`scripts/check_hygiene.py`).
+sanitization). Keep this file under 4 KB (`scripts/check_hygiene.py`).
 
 ## Concrete UC and Core-Unification Conventions (#11047, #10823, #2205)
 

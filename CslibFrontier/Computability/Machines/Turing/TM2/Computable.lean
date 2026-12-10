@@ -18,11 +18,10 @@ import CslibFrontier.Foundations.Computability.StateTransition.Steps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
 import CslibFrontier.Computability.Machines.Turing.TM2.Simulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeTermination
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Computable functions are computed by multi-tape Turing machines
@@ -142,26 +141,15 @@ theorem Computable.isComputable {α β : Type} [Primcodable α] [Primcodable β]
     (start := fun a => finInit c [Encodable.encode a]) (read := readDigits c) ?_ ?_ fun a => ?_
   · have hbits : ComputableInPolyTime (fun a : α => (Encodable.encode a).bits)
         ((Encodable.encode' α).trans encNat) encBits := ComputableInPolyTime.of_eq fun _ => rfl
-    have hdigit : ComputableInPolyTime (fun b : Bool => if b then Γ'.bit1 else Γ'.bit0)
-        encBool (encFinite Γ') := ComputableInPolyTime.of_finite _
-    have hdigits := (ComputableInPolyTime.map hdigit).comp
-      (ComputableInPolyTime.bitsToList.comp hbits)
-    have hmain := (ComputableInPolyTime.listAppend (encFinite Γ')).comp
-      (hdigits.prod (ComputableInPolyTime.const [Γ'.cons]))
-    refine TM2.cfg_mk (ComputableInPolyTime.const _) (ComputableInPolyTime.const none)
+    refine TM2.cfg_mk (by polytime [init]) (by polytime [init])
       (ComputableInPolyTime.dpi fun k => ?_)
     cases k
-    · simpa [finInit, init, TM2.Cfg.mapLabel, trList, trNat_eq_map_bits, Function.comp_def]
-        using hmain
-    all_goals exact ComputableInPolyTime.const []
-  · have hstack := (ComputableInPolyTime.dpi_apply _ K'.main).comp
-      (TM2.cfg_stacks (Γ := fun _ : K' => Γ') (Λ := Label c) (σ := Option Γ'))
-    have hkeep : ComputableInPolyTime (fun x : Γ' => x != Γ'.cons) (encFinite Γ') encBool :=
-      ComputableInPolyTime.of_finite _
-    have hbit : ComputableInPolyTime (fun x : Γ' => x == Γ'.bit1) (encFinite Γ') encBool :=
-      ComputableInPolyTime.of_finite _
-    exact ComputableInPolyTime.listToBits.comp ((ComputableInPolyTime.map hbit).comp
-      ((ComputableInPolyTime.filter hkeep).comp hstack))
+    · simpa [finInit, init, TM2.Cfg.mapLabel, trList, trNat_eq_map_bits] using
+        (by polytime : ComputableInPolyTime
+          (fun a : α => (Encodable.encode a).bits.map (fun b => if b then Γ'.bit1 else Γ'.bit0) ++
+            [Γ'.cons]) ((Encodable.encode' α).trans encNat) (encList (encFinite Γ')))
+    all_goals polytime [init]
+  · polytime [readDigits]
   · have h : halt [Encodable.encode (f a)] ∈ halt <$> c.eval [Encodable.encode a] := by
       rw [heval a]
       exact Part.mem_map halt (Part.mem_some _)

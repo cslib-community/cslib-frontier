@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
--- Unfolds unexposed `Memory.Prog` bodies in `WindowOps` (`winGrowRightGenProg`..).
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Metadata Frame Laws, Circular-Window Effects, and Compacted Slot Resolution
@@ -481,7 +480,6 @@ theorem fits_mkCompParams {U V w N metaBase : ℕ}
     (hfit : Fits w (metaBase + offCompItems U w N)) (i : Fin 36) :
     Fits w (mkCompParams U V w N i) := by
   have hoff : Fits w (offCompItems U w N) := lt_of_le_of_lt (Nat.le_add_left _ _) hfit
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
   have hmax_fit : Fits w (max N 1) := max_n_one_lt_two_pow_w hw hnU hU
   have h2b_le : 2 ^ bucketBits N ≤ max N 1 :=
     (Nat.pow_le_pow_right two_pos (bucketBits_le_totalMicroBits N)).trans (totalMicroBuckets_le N)
@@ -489,19 +487,10 @@ theorem fits_mkCompParams {U V w N metaBase : ℕ}
   have hslab_fit : Fits w (slabSize N) := hmax_fit.of_le (slabSize_le_max_n_one N)
   have h2slab_fit : Fits w (2 * slabSize N) := by
     rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
-    · have h1 : slabSize N = 1 := by simp [slabSize, slabBits, hb0]
-      rw [h1]; exact fits_const_of_offCompItems hfit (by decide)
-    · have hcube := numBuckets_mul_slabScale_cubed_le hb_pos
-      have hK := (slabSize_eq_sq_of_pos hb_pos).1
-      have hB := numBuckets_pos N
-      have hS := two_le_slabScale N
-      have hle : 2 * slabSize N ≤ numBuckets N * (slabScale N) ^ 3 := by
-        rw [hK]
-        calc 2 * (slabScale N) ^ 2 = 1 * ((slabScale N) ^ 2 * 2) := by ring
-          _ ≤ numBuckets N * ((slabScale N) ^ 2 * slabScale N) :=
-            Nat.mul_le_mul hB (Nat.mul_le_mul_left _ hS)
-          _ = numBuckets N * (slabScale N) ^ 3 := by ring
-      exact hmax_fit.of_le (by omega)
+    · simp only [slabSize, slabBits, hb0, ↓reduceIte, pow_zero]
+      exact fits_const_of_offCompItems hfit (by decide)
+    · have := (slabSize_eq_sq_of_pos hb_pos).1
+      fits [numBuckets_mul_slabScale_cubed_le hb_pos, numBuckets_pos N, two_le_slabScale N]
   have hdir_fit : Fits w (dirSlabsPerBucket N) := by
     rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
     · simp only [dirSlabsPerBucket, hb0, ↓reduceIte]
@@ -532,52 +521,22 @@ theorem fits_mkCompParams {U V w N metaBase : ℕ}
         fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ho_le,
         fits_of_le_globalMetaLen_comp hb_pos hw hnU hU hm_le⟩
   have hmicro_fit : Fits w (numMicroPerBucket N) := by
-    have h1 : numMicroPerBucket N ≤ totalMicroBuckets N := by
-      rw [totalMicroBuckets_eq_mul]; exact Nat.le_mul_of_pos_left _ (numBuckets_pos N)
-    exact hmax_fit.of_le (h1.trans (totalMicroBuckets_le N))
+    have := totalMicroBuckets_eq_mul N
+    fits [numBuckets_pos N, totalMicroBuckets_le N]
   have hM_fit : Fits w (maxTailItems N) := by
     rcases Nat.eq_zero_or_pos (maxTailItems N) with h0 | hpos
     · rw [h0]; exact fits_const_of_offCompItems hfit (by decide)
     · exact lt_of_le_of_lt (maxTailItems_le_of_pos hpos |>.trans hnU) hU
   have hoffLM_fit : ∀ c ≤ 8, Fits w (offCompLMSub U w N c) := fun c hc =>
     lt_of_le_of_lt (by stride_omega) hoff
-  fin_cases i <;> simp only [mkCompParams]
-  · exact hw_fit
-  · exact lt_of_le_of_lt hnU hU
-  · exact lt_of_le_of_lt (by omega) hU
-  · exact lt_of_le_of_lt (quotientBits_le_of_le_pow hU.le) hw_fit
-  · exact lt_of_le_of_lt (Nat.clog_le_of_le_pow hV) hw_fit
-  · exact hoffLM_fit 0 (by decide)
-  · exact hoffLM_fit 1 (by decide)
-  · exact hoffLM_fit 2 (by decide)
-  · exact hoffLM_fit 3 (by decide)
-  · exact hoffLM_fit 4 (by decide)
-  · exact hoffLM_fit 5 (by decide)
-  · exact hoffLM_fit 6 (by decide)
-  · exact hoffLM_fit 7 (by decide)
-  · exact hoffLM_fit 8 (by decide)
-  · exact lt_of_le_of_lt (effBucketPosBits_le_of_lt_pow hnU hU) hw_fit
-  · exact lt_of_le_of_lt (by wram_omega) hoff
-  · exact lt_of_le_of_lt (globalPtrBits_le_of_lt_pow hnU hU) hw_fit
-  · exact lt_of_le_of_lt (by wram_omega) hoff
-  · exact lt_of_le_of_lt (by wram_omega) hoff
-  · exact hM_fit
-  · exact h2b_fit.of_le (le_of_lt Nat.lt_two_pow_self)
-  · exact h2b_fit.of_le (Nat.sub_le _ _)
-  · exact hslab_fit
-  · exact hslab_fit.of_le (Nat.sub_le _ _)
-  · exact h2slab_fit
-  · exact hdir_fit
-  · exact hdir_fit.of_le (Nat.sub_le _ _)
-  · exact htail_fit
-  · exact hgm_fit.1
-  · exact hgm_fit.2.1
-  · exact hgm_fit.2.2.1
-  · exact hgm_fit.2.2.2
-  · exact hmicro_fit
-  · exact lt_of_le_of_lt ((Nat.min_le_left _ _).trans hnU) hU
-  · exact hoff
-  · exact lt_of_le_of_lt (by wram_omega) hoff
+  fin_cases i <;> simp only [mkCompParams, valBits]
+  all_goals first
+    | fits [Nat.lt_two_pow_self (n := w), quotientBits_le_of_le_pow (n := N) hU.le,
+        Nat.clog_le_of_le_pow hV, effBucketPosBits_le_of_lt_pow hnU hU,
+        globalPtrBits_le_of_lt_pow hnU hU, Nat.min_le_left N (effBucketCap N),
+        hgm_fit.1, hgm_fit.2.1, hgm_fit.2.2.1, hgm_fit.2.2.2]
+    | exact hoffLM_fit _ (by decide)
+    | wram_omega
 /-! ## Section 4: Compacted Slot Resolution, Owner-Bucket Recovery, and Key Reconstruction -/
 
 /-- Read `bCount N gm b` at `metaBase` in `Memory.Prog` (`¬ReadsWidth`). -/
@@ -629,8 +588,7 @@ theorem clientState_readCompBucketCountGenProg (d : (CompParams × ℕ) × ℕ) 
 theorem memoryCost_readCompBucketCountGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (readCompBucketCountGenProg d) s ≤ 4 := by
   rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  dsimp only [readCompBucketCountGenProg]; simp only [pure_bind]
-  split_ifs <;> simp
+  prog_cost [readCompBucketCountGenProg, memoryCost_readCompGMGenProg]
 
 /-- Precondition for reading the count of items in bucket `b` from compacted metadata. -/
 @[expose] def ReadCompBucketCountPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
@@ -784,6 +742,23 @@ theorem clientResult_recoverOwnerBucketGenProg {U V w N metaBase d : ℕ} {s : M
         clientResult_readCompGMGenProg hidx_lt, clientState_readCompGMGenProg,
         prog_clientResult_pure]
 
+theorem clientState_recoverOwnerBucketGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (recoverOwnerBucketGenProg d) = s := by
+  rcases d with ⟨⟨cp, metaBase⟩, idx_d⟩
+  unfold StateTransitionSpec.clientState
+  dsimp only [recoverOwnerBucketGenProg, recoverOwnerTailProg]
+  simp only [pure_bind]
+  split_ifs
+  · rfl
+  · simp only [prog_runClient_state_bind, runClient_state_readCompGMGenProg]
+    split_ifs <;> simp
+
+theorem memoryCost_recoverOwnerBucketGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (recoverOwnerBucketGenProg d) s ≤ 6 := by
+  rcases d with ⟨⟨cp, metaBase⟩, idx_d⟩
+  prog_cost [recoverOwnerBucketGenProg, recoverOwnerTailProg, memoryCost_readCompGMGenProg,
+    memoryCost_readCompDTGenProg]
+
 /-- Precondition for recovering the owner bucket of dense item `d`. -/
 @[expose] def RecoverOwnerBucketPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
   | ((cp, metaBase), d), s =>
@@ -861,198 +836,71 @@ theorem validProg_writeCompValGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) ×
   fun hm => validHistory_writeCompValGen hm.1 h
 
 theorem validProg_copyCompItemGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : CopyCompItemPre w d s) : ValidProg w 0 s (copyCompItemGenProg d) := by
-  rcases d with ⟨⟨cp, itemBase⟩, ⟨src, dst⟩⟩
-  obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hsrc, hdst⟩ := h
-  have henv : ∀ s' : Memory.State, s'.frontier = s.frontier →
-      CompItemEnv w (mkCompParams U V w N) itemBase m_items s' :=
-    fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
-  unfold copyCompItemGenProg
-  refine validProg_bind (validProg_readCompQuotGen ⟨m_items, henv s rfl, hsrc⟩) ?_
-  rw [clientState_readCompQuotGenProg]
-  refine validProg_bind (validProg_readCompValGen ⟨m_items, henv s rfl, hsrc⟩) ?_
-  rw [clientState_readCompValGenProg]
-  refine validProg_bind (validProg_writeCompQuotGen ⟨m_items, henv s rfl, hdst⟩) ?_
-  exact validProg_writeCompValGen ⟨m_items, henv _ (by rw [clientState_writeCompQuotGenProg]), hdst⟩
+    (h : CopyCompItemPre w d s) : ValidProg w 0 s (copyCompItemGenProg d) :=
+  fun hm => validHistory_copyCompItemGen hm.1 h
 
 theorem validProg_clearCompItemGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : ReadCompQuotPre w d s) : ValidProg w 0 s (clearCompItemGenProg d) := by
-  rcases d with ⟨⟨cp, itemBase⟩, idx⟩
-  obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
-  unfold clearCompItemGenProg; simp only [pure_bind]
-  refine validProg_bind
-    (validProg_writeCompQuotGen ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩) ?_
-  exact validProg_writeCompValGen ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    by rw [clientState_writeCompQuotGenProg]; exact hfr⟩, hidx⟩
+    (h : ReadCompQuotPre w d s) : ValidProg w 0 s (clearCompItemGenProg d) :=
+  fun hm => validHistory_clearCompItemGen hm.1 h
 
 theorem validProg_readCompLMGen (c : Fin 9) {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompLMPre w d s) : ValidProg w 0 s (readCompLMGenProg c d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, idx⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro _
-  unfold readCompLMGenProg readPackedGenProg
-  simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
-  exact validHistory_readPackedProg (N := totalMicroBuckets N) hw hidx (by stride_omega)
+    (h : CompLMPre w d s) : ValidProg w 0 s (readCompLMGenProg c d) :=
+  fun _ => validHistory_readCompLMGen c h
 
 theorem validProg_writeCompLMGen (c : Fin 9) {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ}
-    {s : Memory.State} (h : WriteCompLMPre w d s) : ValidProg w 0 s (writeCompLMGenProg c d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro hm
-  unfold writeCompLMGenProg writePackedGenProg
-  simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
-  exact validHistory_writePackedProg (N := totalMicroBuckets N) hw
-    (effBucketPosBits_le_of_lt_pow hnU hU) hidx hm.1 (by stride_omega)
+    {s : Memory.State} (h : WriteCompLMPre w d s) : ValidProg w 0 s (writeCompLMGenProg c d) :=
+  fun hm => validHistory_writeCompLMGen c hm.1 h
 
 theorem validProg_readCompGMGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompGMPre w d s) : ValidProg w 0 s (readCompGMGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, idx⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro _
-  unfold readCompGMGenProg readPackedGenProg
-  simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := globalMetaLen N) hw hidx ?_
-  unfold offCompItems offDenseToTail offTailToDense at *
-  omega
+    (h : CompGMPre w d s) : ValidProg w 0 s (readCompGMGenProg d) :=
+  fun _ => validHistory_readCompGMGen h
 
 theorem validProg_writeCompGMGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
-    (h : WriteCompGMPre w d s) : ValidProg w 0 s (writeCompGMGenProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro hm
-  unfold writeCompGMGenProg writePackedGenProg
-  simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedProg (N := globalMetaLen N) hw
-    (globalPtrBits_le_of_lt_pow hnU hU) hidx hm.1 ?_
-  unfold offCompItems offDenseToTail offTailToDense at *; omega
+    (h : WriteCompGMPre w d s) : ValidProg w 0 s (writeCompGMGenProg d) :=
+  fun hm => validHistory_writeCompGMGen hm.1 h
 
 theorem validProg_readCompTDGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompTDGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, t⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, ht⟩ := h
-  intro _
-  unfold readCompTDGenProg readPackedGenProg
-  simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := maxTailItems N) hw ht ?_
-  unfold offCompItems offDenseToTail at *
-  omega
+    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompTDGenProg d) :=
+  fun _ => validHistory_readCompTDGen h
 
 theorem validProg_writeCompTDGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
-    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompTDGenProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, t⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, ht⟩ := h
-  intro hm
-  unfold writeCompTDGenProg writePackedGenProg
-  simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedProg (N := maxTailItems N) hw
-    (globalPtrBits_le_of_lt_pow hnU hU) ht hm.1 ?_
-  unfold offCompItems offDenseToTail at *; omega
+    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompTDGenProg d) :=
+  fun hm => validHistory_writeCompTDGen hm.1 h
 
 theorem validProg_readCompDTGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompDTGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, r⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hr⟩ := h
-  intro _
-  unfold readCompDTGenProg readPackedGenProg
-  simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := maxTailItems N) hw hr ?_
-  unfold offCompItems at *
-  omega
+    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompDTGenProg d) :=
+  fun _ => validHistory_readCompDTGen h
 
 theorem validProg_writeCompDTGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
-    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompDTGenProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, r⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hr⟩ := h
-  intro hm
-  unfold writeCompDTGenProg writePackedGenProg
-  simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedProg (N := maxTailItems N) hw
-    (globalPtrBits_le_of_lt_pow hnU hU) hr hm.1 ?_
-  unfold offCompItems at *; omega
+    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompDTGenProg d) :=
+  fun hm => validHistory_writeCompDTGen hm.1 h
 
 theorem validProg_denseOfCircGen {w : ℕ} (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
-    ValidProg w 0 s (denseOfCircGenProg d) := by
-  rcases d with ⟨cp, ⟨b_win, c⟩⟩
-  intro _; dsimp only [denseOfCircGenProg]; simp only [pure_bind]; split_ifs <;> trivial
+    ValidProg w 0 s (denseOfCircGenProg d) :=
+  fun _ => validHistory_denseOfCircGen w d s
 
 theorem validProg_denseOfPhysGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : DenseOfPhysPre w d s) : ValidProg w 0 s (denseOfPhysGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, g⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, _hg_lt, hb_cond⟩ := h
-  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
-    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  unfold denseOfPhysGenProg; simp only [pure_bind, cpBucketBits_mk, cpSlabSize_mk, cpNSubOne_mk]
-  refine validProg_ite (fun _ => validProg_pure g) (fun hb0 => ?_)
-  have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-  have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, h0_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
-  refine validProg_ite (fun _ => validProg_pure g) (fun hg_ge => ?_)
-  obtain ⟨ht_lt, _⟩ := (hb_cond hb_pos).2 hg_ge
-  refine validProg_bind (validProg_readCompTDGen ⟨henv, ht_lt⟩) ?_
-  rw [clientState_readCompTDGenProg]
-  exact validProg_denseOfCircGen _ _
-
-private theorem validProg_winGrowPair {w : ℕ} {cp : CompParams} {metaBase n c : ℕ}
-    {s : Memory.State} (henv : CompMetaEnv w cp metaBase s)
-    (hn_lt : n < cpMaxTail cp) (hc : c < cpMaxTail cp) :
-    ValidProg w 0 s (do
-      writeCompTDGenProg (((cp, metaBase), n), c)
-      writeCompDTGenProg (((cp, metaBase), c), n)) := by
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩ := henv
-  refine validProg_bind
-    (validProg_writeCompTDGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt⟩) ?_
-  exact validProg_writeCompDTGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    by rw [clientState_writeCompTDGenProg]; exact hfr⟩, hc⟩
+    (h : DenseOfPhysPre w d s) : ValidProg w 0 s (denseOfPhysGenProg d) :=
+  fun _ => validHistory_denseOfPhysGen h
 
 theorem validProg_winGrowRightGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinGrowRightPre w d s) : ValidProg w 0 s (winGrowRightGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨henv, hn_lt, _⟩ := h
-  unfold winGrowRightGenProg; simp only [pure_bind]
-  exact validProg_winGrowPair henv hn_lt (Nat.mod_lt _ (by omega))
+    (h : WinGrowRightPre w d s) : ValidProg w 0 s (winGrowRightGenProg d) :=
+  fun hm => validHistory_winGrowRightGen hm.1 h
 
 theorem validProg_winGrowLeftGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinGrowLeftPre w d s) : ValidProg w 0 s (winGrowLeftGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨henv, hn_lt, _⟩ := h
-  unfold winGrowLeftGenProg; simp only [pure_bind]
-  exact validProg_winGrowPair henv hn_lt (Nat.mod_lt _ (by omega))
-
-private theorem validProg_winShrinkSwap {w U V N metaBase c n : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hN : 0 < N) (hnU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
-    (hfr : metaBase + offCompItems U w N ≤ s.frontier)
-    (hc : c < maxTailItems N) (hn_lt : n < maxTailItems N)
-    (hdt_lt : compDTAt metaBase U w N s.mem c < maxTailItems N)
-    (htd_lt : compTDAt metaBase U w N s.mem n < maxTailItems N) :
-    ValidProg w 0 s (do
-      let t_rem ← readCompDTGenProg ((mkCompParams U V w N, metaBase), c)
-      let c_last ← readCompTDGenProg ((mkCompParams U V w N, metaBase), n)
-      writeCompTDGenProg (((mkCompParams U V w N, metaBase), t_rem), c_last)
-      writeCompDTGenProg (((mkCompParams U V w N, metaBase), c_last), t_rem)) := by
-  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
-    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  refine validProg_bind (validProg_readCompDTGen ⟨henv, hc⟩) ?_
-  rw [clientState_readCompDTGenProg, clientResult_readCompDTGenProg hc]
-  refine validProg_bind (validProg_readCompTDGen ⟨henv, hn_lt⟩) ?_
-  rw [clientState_readCompTDGenProg, clientResult_readCompTDGenProg hn_lt]
-  refine validProg_bind (validProg_writeCompTDGen ⟨henv, hdt_lt⟩) ?_
-  exact validProg_writeCompDTGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    by rw [clientState_writeCompTDGenProg]; exact hfr⟩, htd_lt⟩
+    (h : WinGrowLeftPre w d s) : ValidProg w 0 s (winGrowLeftGenProg d) :=
+  fun hm => validHistory_winGrowLeftGen hm.1 h
 
 theorem validProg_winShrinkRightGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinShrinkRightPre w d s) : ValidProg w 0 s (winShrinkRightGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, _, hdt_lt, htd_lt⟩ := h
-  unfold winShrinkRightGenProg; simp only [pure_bind, cpMaxTail_mk]
-  exact validProg_winShrinkSwap hw hN hnU hU hV hfr (Nat.mod_lt _ (by omega)) hn_lt hdt_lt htd_lt
+    (h : WinShrinkRightPre w d s) : ValidProg w 0 s (winShrinkRightGenProg d) :=
+  fun hm => validHistory_winShrinkRightGen hm.1 h
 
 theorem validProg_winShrinkLeftGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinShrinkLeftPre w d s) : ValidProg w 0 s (winShrinkLeftGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, _, hdt_lt, htd_lt⟩ := h
-  unfold winShrinkLeftGenProg; simp only [pure_bind, cpMaxTail_mk]
-  exact validProg_winShrinkSwap hw hN hnU hU hV hfr (Nat.mod_lt _ (by omega)) hn_lt hdt_lt htd_lt
+    (h : WinShrinkLeftPre w d s) : ValidProg w 0 s (winShrinkLeftGenProg d) :=
+  fun hm => validHistory_winShrinkLeftGen hm.1 h
+
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 theorem validProg_readCompBucketCountGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : ReadCompBucketCountPre w d s) : ValidProg w 0 s (readCompBucketCountGenProg d) := by
@@ -1060,18 +908,14 @@ theorem validProg_readCompBucketCountGen {w : ℕ} {d : (CompParams × ℕ) × �
   obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, _hslot, hb⟩ := h
   have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
     ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-  unfold readCompBucketCountGenProg; simp only [pure_bind, cpBucketBits_mk, cpSlabSize_mk]
-  refine validProg_ite (fun _ => validProg_readCompGMGen ⟨henv, h0_lt⟩) (fun hb0 => ?_)
-  have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-  have hq_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
-  have hr_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-  have hq_eq : 4 + (b + b + b) = gmQIdx b := by unfold gmQIdx; omega
-  rw [hq_eq]
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, hq_lt⟩) ?_
-  rw [clientState_readCompGMGenProg]
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, hr_lt⟩) ?_
-  exact validProg_pure _
+  have hq_eq : 4 + (b + b + b) = gmQIdx b := by simp only [gmQIdx]; omega
+  simp only [readCompBucketCountGenProg, pure_bind, cpBucketBits_mk, cpSlabSize_mk, hq_eq]
+  valid_prog with [clientState_readCompGMGenProg]
+  · exact validProg_readCompGMGen ⟨henv, by simp only [globalMetaLen]; omega⟩
+  · rename_i hb0
+    exact validProg_readCompGMGen ⟨henv, gmQIdx_lt (Nat.pos_of_ne_zero hb0) hb⟩
+  · rename_i hb0
+    exact validProg_readCompGMGen ⟨henv, gmRIdx_lt (Nat.pos_of_ne_zero hb0) hb⟩
 
 theorem validProg_recoverOwnerBucketGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : RecoverOwnerBucketPre w d s) : ValidProg w 0 s (recoverOwnerBucketGenProg d) := by
@@ -1079,30 +923,29 @@ theorem validProg_recoverOwnerBucketGen {w : ℕ} {d : (CompParams × ℕ) × �
   obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, htd, hd_lt⟩ := h
   have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
     ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-  unfold recoverOwnerBucketGenProg
-  simp only [pure_bind, cpBucketBits_mk, cpSlabSize_mk, cpGmSlabMetaBase_mk]
-  refine validProg_ite (fun _ => validProg_pure 0) (fun hb0 => ?_)
-  have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, h0_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
-  refine validProg_ite (fun hd_slab => ?_) (fun hd_ge => ?_)
-  · have hidx := gmSlabOwnerBIdx_div_lt hb_pos hslot hd_slab
+  have h0_lt : 0 < globalMetaLen N := by simp only [globalMetaLen]; omega
+  simp only [recoverOwnerBucketGenProg, pure_bind, cpBucketBits_mk, cpSlabSize_mk,
+    cpGmSlabMetaBase_mk]
+  valid_prog with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
+  · exact validProg_readCompGMGen ⟨henv, h0_lt⟩
+  · rename_i hb0 hd_slab
     have heq : gmSlabMetaBase N + (idx_d / slabSize N + idx_d / slabSize N +
         (idx_d / slabSize N + idx_d / slabSize N)) = gmSlabOwnerBIdx N (idx_d / slabSize N) := by
-      unfold gmSlabOwnerBIdx; omega
-    rw [heq]; exact validProg_readCompGMGen ⟨henv, hidx⟩
-  · unfold epochTotalSlots at hd_lt; rw [ite_eq_right hb0] at hd_lt
+      simp only [gmSlabOwnerBIdx]; omega
+    rw [heq]
+    exact validProg_readCompGMGen
+      ⟨henv, gmSlabOwnerBIdx_div_lt (Nat.pos_of_ne_zero hb0) hslot hd_slab⟩
+  · rename_i hb0 hd_ge
+    have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
+    unfold epochTotalSlots at hd_lt
+    rw [ite_eq_right hb0] at hd_lt
     obtain ⟨ht_lt, _⟩ := (htd hb_pos).owner_valid idx_d (by omega) hd_lt
     have hM_le : compGmAt metaBase U w N s.mem 1 ≤ maxTailItems N :=
       (hslot.multi_tail hb_pos).ntails_eq.trans_le (hslot.multi_tail hb_pos).ntails_le
     have hr_lt : idx_d % maxTailItems N < maxTailItems N := Nat.mod_lt _ (by omega)
-    have hown_lt := gmTailOwnerIdx_lt hb_pos (lt_of_lt_of_le ht_lt hM_le)
-    unfold recoverOwnerTailProg
-    simp only [pure_bind, cpMaxTail_mk, cpGmTailOwnerBase_mk, cpTailCap_mk]
-    refine validProg_bind (validProg_readCompDTGen ⟨henv, hr_lt⟩) ?_
-    rw [clientState_readCompDTGenProg, clientResult_readCompDTGenProg hr_lt]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv, hown_lt⟩) ?_
-    exact validProg_pure _
+    simp only [recoverOwnerTailProg, pure_bind, cpMaxTail_mk, cpGmTailOwnerBase_mk, cpTailCap_mk]
+    valid_prog with [clientState_readCompDTGenProg, clientResult_readCompDTGenProg hr_lt]
+    · exact validProg_readCompDTGen ⟨henv, hr_lt⟩
+    · exact validProg_readCompGMGen ⟨henv, gmTailOwnerIdx_lt hb_pos (ht_lt.trans_le hM_le)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

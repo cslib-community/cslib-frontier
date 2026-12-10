@@ -361,20 +361,18 @@ theorem coe_reedSolomonRowBasis {k : ℕ}
 labels have distinct vertical coordinates. -/
 @[expose] noncomputable def ReedSolomonSplit.sigmaRowsEquivTableAddresses
     (split : ReedSolomonSplit F) (hinj : Set.InjOn split.vertical.eval split.rowLabels) :
-    (Σ label : split.rowLabels, split.rowSpace label) ≃ split.tableAddresses := by
+    (Σ label : split.rowLabels, split.rowSpace label) ≃ split.tableAddresses :=
   let address (p : Σ label : split.rowLabels, split.rowSpace label) : split.tableAddresses :=
     ⟨(p.2, split.vertical.eval p.1), p.1, p.1.property, p.2.property, rfl⟩
-  have haddress : Function.Bijective address := by
-    constructor
-    · rintro ⟨a, x⟩ ⟨b, y⟩ h
+  Equiv.ofBijective address
+    ⟨fun ⟨a, x⟩ ⟨b, y⟩ h => by
       have hab : a = b := Subtype.ext (hinj a.property b.property (congrArg (·.val.2) h))
       subst b
       have hxy : x = y := Subtype.ext (congrArg (·.val.1) h)
       subst y
-      rfl
-    · rintro ⟨⟨x, y⟩, label, hlabel, hx, heq⟩
-      exact ⟨⟨⟨label, hlabel⟩, ⟨x, hx⟩⟩, Subtype.ext (Prod.ext rfl heq.symm)⟩
-  exact Equiv.ofBijective address haddress
+      rfl,
+     fun ⟨⟨x, y⟩, label, hlabel, hx, heq⟩ =>
+      ⟨⟨⟨label, hlabel⟩, ⟨x, hx⟩⟩, Subtype.ext (Prod.ext rfl heq.symm)⟩⟩
 
 /-- The full table has eight times as many coordinates as the input graph, as each
 row has eight times the size of the lower basis span. -/

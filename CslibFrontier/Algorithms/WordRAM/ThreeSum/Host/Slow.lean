@@ -146,7 +146,6 @@ private theorem exec_accumulate {w v : ℕ} (j : Fin 3) (x : Data 24)
       y.regs negative = x.regs negative + negativePart v ∧ y.mem = x.mem := by
   have hne : (word j : Fin 24) ≠ magnitude :=
     (by decide : ∀ j : Fin 3, (word j : Fin 24) ≠ magnitude) j
-  refine WP.exists_execWithin ?_
   wram_exec [accumulate, hv, h2, h0, hmag, show Fits w (v % 2) by fits, hp, hn, hne]
   all_goals exact ⟨by wram_simp [positivePart, hc], by wram_simp [negativePart, hc], rfl⟩
 
@@ -171,7 +170,6 @@ private theorem exec_loadTriple {w t F abp bcp acp free v₀ v₁ v₂ : ℕ}
   have := hcell q.divNat q.modNat.modNat
   simp only [Fin.coe_divNat, Fin.coe_modNat, Nat.add_assoc] at hv₀ hv₁ hv₂ this
   have htfree : t ≤ free := (Nat.le_mul_self t).trans (by omega)
-  refine WP.exists_execWithin ?_
   wram_exec [loadTriple, hs, harea, hab, hbc', hac', hq, hv₀, hv₁, hv₂]
   · exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, rfl⟩
   all_goals simp only [Fin.coe_divNat, Fin.coe_modNat] at *; fits
@@ -207,17 +205,13 @@ private theorem exec_body {w t F abp bcp acp free : ℕ}
   have hqlt := q.isLt
   refine WP.exists_execWithin ?_
   unfold body
-  refine WP.seq ?_
   wram_call (exec_loadTriple (v₀ := encode za) (v₁ := encode zb) (v₂ := encode zc) x
       hs hab hbc' hac' harea q hq hbc hac hf hfit (hmA _ _) (hmB _ _) (hmC _ _))
     framed with v₁ m₁ ⟨ha₀, ha₁, ha₂, hap, han, ham⟩
-  refine WP.seq ?_
   wram_call (exec_accumulate (v := encode za) 0 _ ..) framed [ha₀, h2, h0, hap, han]
     with v₂ m₂ ⟨hbp, hbn, hbm⟩
-  refine WP.seq ?_
   wram_call (exec_accumulate (v := encode zb) 1 _ ..) framed [ha₁, h2, h0, hbp, hbn, hap, han]
     with v₃ m₃ ⟨hcp, hcn, hcm⟩
-  refine WP.seq ?_
   wram_call (exec_accumulate (v := encode zc) 2 _ ..)
       framed [ha₂, h2, h0, hcp, hcn, hbp, hbn, hap, han]
     with v₄ m₄ ⟨hdp, hdn, hdm⟩
@@ -249,7 +243,6 @@ theorem exec_at {w t F abp bcp acp free : ℕ}
       (y.regs out = 1 ↔ Cslib.Algorithms.ExactTriangle.HasZeroTriangle A B C) ∧
       y.mem = x.mem := by
   have hstop : Fits w (t * t * t) := by rw [Nat.mul_assoc]; fits
-  refine WP.exists_execWithin ?_
   wram_exec [program, setup, ht, hstop]
   wram_fold (fun rest y =>
       y.regs current + rest.length = t * (t * t) ∧ y.regs out ≤ 1 ∧

@@ -201,11 +201,13 @@ class UpstreamSyncTests(unittest.TestCase):
 
         def fake_run(*cmd: str) -> str:
             if cmd[:2] == ("git", "ls-remote"):
-                if "leanprover/cslib" in cmd[2]:
+                self.assertEqual(cmd[2], "--")
+                if "leanprover/cslib" in cmd[3]:
                     return ("a" * 40) + "\trefs/heads/main\n"
                 return ""  # bob:old-branch gone
             if cmd[:3] == ("gh", "pr", "view"):
-                return json.dumps(pr_responses[cmd[3]])
+                self.assertEqual(cmd[-2], "--")
+                return json.dumps(pr_responses[cmd[-1]])
             raise AssertionError(f"unexpected command: {cmd}")
 
         json_out = io.StringIO()
@@ -247,6 +249,95 @@ class UpstreamSyncTests(unittest.TestCase):
         self.assertIn("#20 note: CLOSED UNMERGED 'Withdrawn attempt' (unblocks 1", txt)
         self.assertIn("#30 note: STALE (61d inactive) 'Long-waiting PR'", txt)
         self.assertIn("bob:old-branch BRANCH GONE", txt)
+
+    def test_same_rejects_empty_and_non_hex_and_matches_case_insensitively(self) -> None:
+        head = "abcdef1234567890" + "0" * 24
+        self.assertFalse(upstream_sync.same("", head))
+        self.assertFalse(upstream_sync.same(None, head))
+        self.assertFalse(upstream_sync.same("abcdef1", ""))
+        self.assertFalse(upstream_sync.same("abcdef1", None))
+        self.assertFalse(upstream_sync.same("not-hex", "not-hex1234"))
+        self.assertFalse(upstream_sync.same("abcdef1\n", head))
+        self.assertFalse(upstream_sync.same("abcdef12345678901234", "abcdef1"))
+        self.assertTrue(upstream_sync.same("ABCDEF1", head))
+        self.assertTrue(upstream_sync.same("abcdef1", head.upper()))
+
+    def test_run_passes_timeout_to_subprocess(self) -> None:
+        fake = type("Completed", (), {"stdout": "ok\n"})()
+        with patch.object(upstream_sync.subprocess, "run", return_value=fake) as mock_run:
+            self.assertEqual(upstream_sync.run("git", "status"), "ok\n")
+        mock_run.assert_called_once_with(
+            ("git", "status"),
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=upstream_sync.DEFAULT_TIMEOUT,
+        )
+
+    def test_empty_and_whitespace_ls_remote_stdout_do_not_raise_index_error(self) -> None:
+        (self.repo / "lakefile.toml").write_text(
+            '[[require]]\nname = "cslib"\nrev = "aaaaaaaa"\n', encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/Vend.lean").write_text(
+            "module\n-- upstream: vendored alice:feat/x @11111111\n", encoding="utf-8"
+        )
+
+        for empty_out in ("", "   \n\t\n"):
+            with self.subTest(empty_out=empty_out):
+                json_out = io.StringIO()
+                with patch.object(upstream_sync, "run", return_value=empty_out), \
+                        contextlib.redirect_stdout(json_out):
+                    upstream_sync.main(["--json"])
+                payload = json.loads(json_out.getvalue())
+                self.assertIsNone(payload["pin"]["upstream_main"])
+                self.assertEqual(payload["pin"]["state"], "UNTRACKED")
+                self.assertEqual(payload["vendored_branches"][0]["action"], "branch_gone")
+
+                text_out = io.StringIO()
+                with patch.object(upstream_sync, "run", return_value=empty_out), \
+                        contextlib.redirect_stdout(text_out):
+                    upstream_sync.main([])
+                self.assertIn("cslib pin aaaaaaaa, upstream main ?: UNTRACKED", text_out.getvalue())
+                self.assertIn("alice:feat/x BRANCH GONE", text_out.getvalue())
+
+    def test_adversarial_vendored_markers_are_ignored_and_wrapped_markers_preserved(self) -> None:
+        (self.repo / "CslibFrontier/Mixed.lean").write_text(
+            "module\n"
+            "-- upstream: vendored ..:evil @11111111\n"
+            "-- upstream: vendored --upload-pack @22222222\n"
+            "-- upstream: vendored alice:../escape @33333333\n"
+            "-- upstream: vendored alice:branch.lock @44444444\n"
+            "-- upstream: vendored alice:good/branch @55555555 (wrapped\n"
+            "-- explanation)\n",
+            encoding="utf-8",
+        )
+        out = io.StringIO()
+        with patch.object(upstream_sync, "run") as mock_run, contextlib.redirect_stdout(out):
+            upstream_sync.main(["--offline"])
+        mock_run.assert_not_called()
+        self.assertEqual(out.getvalue(), "alice:good/branch: 1 file(s)\n")
+        found = upstream_sync.markers()
+        self.assertIn(
+            (Path("CslibFrontier/Mixed.lean"), "vendored alice:good/branch @55555555 (wrapped explanation)"),
+            found,
+        )
+
+    def test_empty_gh_pr_view_stdout_raises_value_error(self) -> None:
+        (self.repo / "lakefile.toml").write_text(
+            '[[require]]\nname = "cslib"\nrev = "aaaaaaaa"\n', encoding="utf-8"
+        )
+        (self.repo / "CslibFrontier/Sub.lean").write_text(
+            "module\n-- upstream: submitted #77 @11111111\n", encoding="utf-8"
+        )
+
+        def fake_run(*cmd: str) -> str:
+            if cmd[:2] == ("git", "ls-remote"):
+                return ("a" * 40) + "\trefs/heads/main\n"
+            return "   \n"
+
+        with patch.object(upstream_sync, "run", side_effect=fake_run), \
+                self.assertRaisesRegex(ValueError, "empty response"):
+            upstream_sync.main(["--json"])
 
 
 if __name__ == "__main__":

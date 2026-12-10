@@ -8,14 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveCommitmentCall
-import all CslibFrontier.Crypto.Computational.MLDSA.AdaptiveCommitmentCall
-import all CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
-import all CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
-import all CslibFrontier.Crypto.Computational.MLDSA.PriorCommitmentRefresh
-import all CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
-import all CslibFrontier.Crypto.Computational.MLDSA.RejectedCommitmentWrites
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
+import CslibFrontier.Foundations.Quantum.POVM.Mixture
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
 # Later ML-DSA signing requests on a programmed digest register
@@ -31,9 +26,11 @@ public section
 namespace Cslib.Crypto.MLDSA.FIPS204.QuantumSigningForger
 open Cslib.Probability Cslib.Quantum
 
-private noncomputable def simulated (C : QuantumSigningForger) (s : Level) (H : Xofs)
+/-- Execute `prog` on the digest register `D` with every classical signing call served by the
+terminal-write simulator `registerRequest`, scoring fresh-digest forgeries at termination. -/
+@[expose] noncomputable def simulated (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (sk : PrivateKey s) (pk : List Byte) :
-    C.Program Forgery → Register s → C.Device → List Forgery → Game
+    C.Program Forgery → DigestMap s → C.Device → List Forgery → Game
   | .pure f, D, _, log => pure (SignedMatrixTrial.newDigestWin ⟨H.withDigestRegister s D,
       A, pk, f, log⟩)
   | .liftBind (.inl coin) k, D, dev, log =>
@@ -45,11 +42,11 @@ private noncomputable def simulated (C : QuantumSigningForger) (s : Level) (H : 
     registerRequest s H A sk q D false fun T r =>
       simulated C s H A sk pk (k r) T dev (q.logReply r log)
 
--- Scoring the continuation of the public-pair reduction uses only the current stream and log.
--- The history additionally certifies every terminal write for the downstream extractor.
-private theorem simulated_eq_run (C : QuantumSigningForger) (s : Level) (H base : Xofs)
+/-- `simulated` produces the same fresh-digest win law as `ProbOracleComp.runWith` under
+`programmedCommands` with `freshMaskDraw`. -/
+theorem simulated_eq_run (C : QuantumSigningForger) (s : Level) (H base : Xofs)
     (A : PublicMatrix s) (sk : PrivateKey s) (pk : List Byte) (prog : C.Program Forgery)
-    (D : Register s) (dev : C.Device) (st : History s base sk.tr)
+    (D : DigestMap s) (dev : C.Device) (st : History s base sk.tr)
     (current : st.xofs = H.withDigestRegister s D) :
     C.simulated s H A sk pk prog D dev st.log =
       (ProbOracleComp.runWith (C.programmedCommands s base sk.tr (freshMaskDraw s A sk)) prog
@@ -86,9 +83,10 @@ private theorem simulated_eq_run (C : QuantumSigningForger) (s : Level) (H base 
 -- Charge the representative read once. Conditional on the same representative, both retry loops
 -- draw the same sequence of masks and digests. A coinciding terminal write removes the difference.
 private theorem registerRequest_gap (s : Level) (H : Xofs) (A : PublicMatrix s)
-    (sk : PrivateKey s) (q : SigningQuery) (m : BitString 512) (D : Register s)
-    (rep : Mask s → Digest s) (done : Register s → Option (List Byte) → Game) {B : ℝ}
-    (tail : ∀ T (value : Mask s → Digest s) r, PMF.meanAbsDiffAt
+    (sk : PrivateKey s) (q : SigningQuery) (m : BitString 512) (D : DigestMap s)
+    (rep : SigningMask s → CommitmentDigest s) (done : DigestMap s → Option (List Byte) → Game)
+    {B : ℝ}
+    (tail : ∀ T (value : SigningMask s → CommitmentDigest s) r, PMF.meanAbsDiffAt
       (signingMaskLaw s.params (by cases s <;> decide)) true
       (fun y => done (Function.update T (maskCommitmentAddress s A m y) (value y)) r)
       (fun _ => done T r) ≤ B) :
@@ -115,7 +113,7 @@ private theorem registerRequest_gap (s : Level) (H : Xofs) (A : PublicMatrix s)
   let bad := {y | OracleComp.evalPure (W y) cmd ≠ OracleComp.evalPure D cmd}
   have one : PMF.meanAbsDiffAt μ true (fun y => retry (point (W y)) (W y))
       (fun y => retry (point D) (W y)) ≤ δ := by
-    apply (meanGap_of_agree μ _ _ bad _).trans
+    apply (PMF.meanAbsDiffAt_le_toOuterMeasure μ true _ _ bad _).trans
     · have h := prob_response_changes s A m D cmd (rep_bounded ..)
       have le : μ.toOuterMeasure bad ≤
           commitmentGuessProbability s.params (by cases s <;> decide) A := by
@@ -130,10 +128,11 @@ private theorem registerRequest_gap (s : Level) (H : Xofs) (A : PublicMatrix s)
   exact (PMF.meanAbsDiffAt_triangle μ true _ (fun y => retry (point D) (W y)) _).trans
     (add_le_add one (terminalRetries_stable μ _ _ _ done tail 814 D rep))
 
-private theorem simulated_readout (C : QuantumSigningForger) (s : Level) (H : Xofs)
+/-- Pull `simulated` back to a single binary POVM on the incoming quantum device state. -/
+theorem simulated_readout (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (sk : PrivateKey s) (pk : List Byte) (prog : C.Program Forgery)
-    (D : Register s) (log : List Forgery) :
-    ∃ M : Test C, ∀ d, C.simulated s H A sk pk prog D d log = observe M d := by
+    (D : DigestMap s) (log : List Forgery) :
+    ∃ M : ReadoutTest C, ∀ d, C.simulated s H A sk pk prog D d log = observe M d := by
   classical
   induction prog generalizing D log with
   | pure f => exact ⟨POVM.const (SignedMatrixTrial.newDigestWin
@@ -155,12 +154,15 @@ private theorem simulated_readout (C : QuantumSigningForger) (s : Level) (H : Xo
         intro T r
         exact ⟨_, law r T (q.logReply r log)⟩
 
-private theorem simulated_gap (C : QuantumSigningForger) (s : Level) (H : Xofs)
+/-- Modifying the digest register at a fresh mask commitment changes `simulated` by at most
+`qH * (4 * √δ) + n * δ + 2 * δ` in mean absolute acceptance probability. -/
+theorem simulated_gap (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (sk : PrivateKey s) (pk : List Byte) (m : BitString 512)
     (prog : C.Program Forgery) {qH n : ℕ}
     (hash : OracleComp.IsCostBounded (fun q => (isXofQuery q).toNat) prog qH)
     (calls : OracleComp.IsCostBounded (fun q => (isSigningCall q).toNat) prog n)
-    (D : Register s) (rep : Mask s → Digest s) (d : C.Device) (log : List Forgery) :
+    (D : DigestMap s) (rep : SigningMask s → CommitmentDigest s) (d : C.Device)
+    (log : List Forgery) :
     let μ := signingMaskLaw s.params (by cases s <;> decide)
     let δ := (commitmentGuessProbability s.params (by cases s <;> decide) A).toReal
     let W y := Function.update D (maskCommitmentAddress s A m y) (rep y)
@@ -183,7 +185,7 @@ private theorem simulated_gap (C : QuantumSigningForger) (s : Level) (H : Xofs)
       let G := H.withDigestRegister s D
       let K y := H.withDigestRegister s (W y)
       let left y r st := C.simulated s H A sk pk (k r) (W y) st log
-      let right (_ : Mask s) r st := C.simulated s H A sk pk (k r) D st log
+      let right (_ : SigningMask s) r st := C.simulated s H A sk pk (k r) D st log
       apply (device_meanGap_le μ G K cmd left right d log
         (Q := 4 * √δ) (B := qH * (4 * √δ) + n * δ + 2 * δ)
         (fun y r => C.simulated_readout s H A sk pk (k r) (W y) log) ?_ ?_).trans_eq
@@ -213,7 +215,7 @@ private theorem simulated_gap (C : QuantumSigningForger) (s : Level) (H : Xofs)
 private theorem simulated_eq_publicPair (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (rho : FixedBytes 32) (pair : MLDSA.SecretKey s.params)
     (h₁ : ∀ i j, |(pair.s₁ i j).valMinAbs| ≤ s.params.η)
-    (h₂ : ∀ i j, |(pair.s₂ i j).valMinAbs| ≤ s.params.η) (D : Register s) :
+    (h₂ : ∀ i j, |(pair.s₂ i j).valMinAbs| ≤ s.params.η) (D : DigestMap s) :
     let pk := encodePublic s rho.toList pair.publicKey.t
     let tr := H.h256.readBytes pk 64
     let sk : PrivateKey s := ⟨rho.toList, List.replicate 32 0, tr, pair.s₁, pair.s₂,
@@ -223,7 +225,8 @@ private theorem simulated_eq_publicPair (C : QuantumSigningForger) (s : Level) (
         (·.trial.newDigestWin) := by
   intro pk tr sk
   let G := H.withDigestRegister s D
-  have len : pk.length = 32 + 320 * s.params.k := by simp [pk, encodePublic]
+  have len : pk.length = 32 + 320 * s.params.k := by
+    simp [pk, length_encodePublic, FixedBytes.length_toList]
   have sep : 8 * pk.length ≠ s.commitmentInputBits := by rw [len]; cases s <;> decide
   have key : G.h256.readBytes pk 64 = tr := by
     simp only [G, tr, ExtendableOutput.readBytes, Xofs.withDigestRegister, Xofs.withPrefixRegister,

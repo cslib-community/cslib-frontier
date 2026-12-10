@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Setup
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Native stable-scatter stores
@@ -29,6 +30,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] memoryLimit originalAddress codeAddress cursorAddressBase
+  offsetAddress countAddress tableAddress inputLimit
+
 /-- Three actual memory stores suffice for one stable occurrence. Address fits and
 separation follow from the original query length and the proved counting-sort position. -/
 theorem exec_scatterWrite {w L m N Q n v : ℕ} (key : ℕ → ℕ) (hn : n < Q)
@@ -48,20 +52,15 @@ theorem exec_scatterWrite {w L m N Q n v : ℕ} (key : ℕ → ℕ) (hn : n < Q)
   have hp : p < Q := CountingSort.position_lt key hn
   have hl := local_fits hfit
   have hend := memoryLimit_eq L m N Q
-  have h10 := Nat.zero_le (10 ^ L)
-  have h2 := Nat.zero_le (2 ^ L)
-  have hf (v : ℕ) (hv : v ≤ memoryLimit L m N Q) : Fits w v := hl.of_le (by omega)
-  have hcursor : Fits w (cursorAddressBase L m N Q + key n) := hf _ (by
-    unfold cursorAddressBase offsetAddress countAddress tableAddress inputLimit; omega)
-  have hcode : Fits w (codeAddress L m N Q + p) := hf _ (by
-    unfold memoryLimit originalAddress; omega)
-  have horig : Fits w (originalAddress L m N Q + p) := hf _ (by unfold memoryLimit; omega)
+  have hf (v : ℕ) (hv : v ≤ memoryLimit L m N Q) : Fits w v := by
+    wram_omega [Nat.zero_le (10 ^ L), Nat.zero_le (2 ^ L)]
+  have hcursor : Fits w (cursorAddressBase L m N Q + key n) := hf _ (by wram_omega)
+  have hcode : Fits w (codeAddress L m N Q + p) := hf _ (by wram_omega)
+  have horig : Fits w (originalAddress L m N Q + p) := hf _ (by wram_omega)
   have hnext : Fits w (p + 1) := hf _ (by omega)
   have hnnext : Fits w (n + 1) := hf _ (by omega)
-  have hcurcode : cursorAddressBase L m N Q + key n < codeAddress L m N Q := by
-    unfold codeAddress; omega
-  have hcodeorig : codeAddress L m N Q + p < originalAddress L m N Q := by
-    unfold originalAddress; omega
+  have hcurcode : cursorAddressBase L m N Q + key n < codeAddress L m N Q := by wram_omega
+  have hcodeorig : codeAddress L m N Q + p < originalAddress L m N Q := by wram_omega
   dsimp only [p] at hcode horig hnext
   simp only [packRegisters, code] at hv
   refine WP.exists_execWithin ?_

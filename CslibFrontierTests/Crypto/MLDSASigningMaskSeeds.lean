@@ -7,16 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import all CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
-import all CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningHedges
-import all CslibFrontier.Crypto.Computational.MLDSA.KeySeedSearch
-import all CslibFrontier.Crypto.Computational.MLDSA.MaskSeedQuery
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
+import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
 meta import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
 
 /-! # Mask-seed coupling at the Algorithm 7 and quantum XOR interfaces -/
 
@@ -182,16 +175,7 @@ example (C : QuantumSigningForger) (x : List Bool) (hx : x.length ≤ C.addressB
     (strength : Bool) :
     queryKeyPrefix (C := C) (some (Xofs.queryAddress C.addressBits strength x hx)) =
       if strength then some (x.take 256) else none := by
-  have len : (List.replicate (C.addressBits - x.length) false ++ true :: x).length =
-      C.addressBits + 1 := by
-    simp only [List.length_append, List.length_replicate, List.length_cons]
-    lia
-  cases strength with
-  | false => rfl
-  | true =>
-    simp only [queryKeyPrefix, Xofs.shake256QueryInput, Xofs.queryAddress, Option.bind_some,
-      Fin.cons_zero, ↓reduceIte, Fin.cons_succ, BitString.ofFn_ofList len, Xofs.unpad_word,
-      Option.map_some]
+  cases strength <;> simp [queryKeyPrefix, Xofs.shake256QueryInput_queryAddress]
 
 -- If the forger stops early, only the public-key hash can predict the private signing seed K.
 open QuantumSigningForger in
@@ -199,7 +183,7 @@ example (C : QuantumSigningForger) (H : Xofs) (s : Level) (seed : FixedBytes 32)
     (hg : H.keyGen s seed = some keys) :
     signingSeedCandidates (C := C) (publicHash H ((H.keyGen s seed).map KeyPair.publicKey)) none =
       [Keccak.bytesToBitsLE ((H.h256.readBytes keys.publicKey 64).take 32)] := by
-  simp [signingSeedCandidates, publicHash, hg, queryKeyPrefix, Xofs.shake256QueryInput]
+  simp [signingSeedCandidates, publicHash, hg, queryKeyPrefix, Xofs.shake256QueryInput_none]
 
 -- At the first query, even after signing, the original response-change bound gains 255 bits.
 example (C : QuantumSigningForger) (s : Level) (base : Xofs) {a b : ℕ}
@@ -243,16 +227,8 @@ example (C : QuantumSigningForger) (s : Level) (seed : FixedBytes 32) (tag : Boo
     let x := keySeedInput s seed
     Xofs.shake256QueryInput
       (some (Xofs.queryAddress C.addressBits tag x ((length_keySeedInput ..).le.trans h))) =
-      (if tag then some x else none) := by
-  intro x
-  have len : (List.replicate (C.addressBits - x.length) false ++ true :: x).length =
-      C.addressBits + 1 := by
-    simp only [List.length_append, List.length_replicate, List.length_cons]
-    have := (length_keySeedInput s seed).le.trans h
-    dsimp only [x] at *
-    lia
-  simp only [Xofs.shake256QueryInput, Xofs.queryAddress, Option.bind_some, Fin.cons_zero,
-    Fin.cons_succ, BitString.ofFn_ofList len, Xofs.unpad_word]
+      (if tag then some x else none) :=
+  Xofs.shake256QueryInput_queryAddress ..
 
 -- A single execution can exercise both budgets and return the signing reply after a coherent call.
 example (q : SigningQuery) :

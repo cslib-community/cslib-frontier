@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.ScanCell
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete native selected-coefficient scan
@@ -49,42 +48,28 @@ theorem exec_count {w n p k : ℕ} (x : Data 128) (keys values : ℕ → ℕ)
     ∃ y, ExecWithin w count x y (22 * (n * n) + 4) ∧ y.mem = x.mem ∧
       y.regs Reg.result = ∑ i ∈ Finset.range (n * n), values i ∧
       ∀ j, ¬ScanLocal j → y.regs j = x.regs j := by
-  let I (y : Data 128) : Prop :=
-    (∀ j, ¬ScanLocal j → y.regs j = x.regs j) ∧ y.mem = x.mem ∧
-    y.regs Reg.index ≤ n * n ∧
-    y.regs Reg.result = ∑ i ∈ Finset.range (y.regs Reg.index), values i
-  have body (y : Data 128) (hy : I y) (hcond : (Cond.lt Reg.index Reg.cells).Holds y) :
-      ∃ z, ExecWithin w countStep y z 20 ∧ I z ∧
-        n * n - z.regs Reg.index < n * n - y.regs Reg.index := by
-    obtain ⟨regs, memory, index, result⟩ := hy
-    have keep (j : Fin 128) (hj : ¬ScanLocal j) := regs j hj
-    have hlt : y.regs Reg.index < n * n := by
-      simpa only [Cond.holds_lt, keep Reg.cells (by decide), hc] using hcond
-    obtain ⟨z, he, zm, zi, zr, keepz⟩ := exec_countStep y
-      (by regs_frame) (by regs_frame) rfl hlt hpadding
-      (by rw [memory, keep Reg.residueAB (by decide)]; exact hresidues _ hlt)
-      (hkeys _ hlt)
-      (by rw [memory, keep Reg.matrixR (by decide)]; exact hproduct _ hlt)
-      (hbound _ hlt) result
+  wram_exec * [count]
+  wram_loop_count
+    (fun idx y => y.mem = x.mem ∧ y.regs Reg.result = ∑ i ∈ Finset.range idx, values i)
+    limit (n * n) cost 20 [hc]
+  · simp
+  · intro idx hlt v m hidx ⟨memory, result⟩
+    wram_call (exec_countStep _ (by wram_simp [hn]) (by wram_simp [hp]) (by wram_simp [hidx]) hlt
+      hpadding (by wram_simp [memory, hresidues _ hlt]) (hkeys _ hlt)
+      (by wram_simp [memory, hproduct _ hlt]) (hbound _ hlt) (by wram_simp [result])
       (scan_sum_le values (fun i hi => hbound i (hi.trans hlt)))
-      (by regs_frame) (by regs_frame) (by regs_frame)
-      (by rw [memory, keep Reg.spread (by decide)]; exact htable)
-      (by simpa only [keep Reg.spread (by decide), keep Reg.residueAB (by decide),
-        keep Reg.matrixR (by decide)] using hw)
-    refine ⟨z, he, ⟨fun j hj => (keepz j hj).trans (regs j hj), zm.trans memory,
-      by omega, ?_⟩, by omega⟩
-    rw [zi, Finset.sum_range_succ, zr]
-  refine WP.exists_execWithin ?_
-  wram_exec [count]
-  wram_call (ExecWithin.loop_invariant I (fun y => n * n - y.regs Reg.index) body
-    ⟨fun j hj => by
-      have hi : j ≠ Reg.index := fun h => hj (by subst j; decide)
-      have hr : j ≠ Reg.result := fun h => hj (by subst j; decide)
-      wram_simp [hi, hr],
-     rfl, by wram_simp; exact Nat.zero_le _, by wram_simp; simp⟩)
-    with y ⟨⟨regs, memory, index, result⟩, stopped⟩
-  have ended : y.regs Reg.index = n * n := by
-    simp only [Cond.holds_lt, regs Reg.cells (by decide), hc] at stopped; omega
-  exact ⟨by wram_simp; omega, memory, by simpa only [ended] using result, regs⟩
+      (by wram_simp [h0]) (by wram_simp [h1]) (by wram_simp [h2])
+      (fun j hj => by wram_simp [memory, htable j hj]) (by wram_simp; exact hw))
+      with z ⟨zm, zi, zr, _⟩
+    exact ⟨le_rfl, zi, by wram_simp [zm, memory], by rw [Finset.sum_range_succ, zr]⟩
+  · intro v m _ ⟨memory, result⟩
+    refine ⟨by omega, memory, result, fun j hj => ?_⟩
+    have hp : countStep.Preserves j := by
+      revert j hj
+      decide +kernel
+    have hne : j ≠ Reg.index ∧ j ≠ Reg.result := by
+      revert j hj
+      decide +kernel
+    wram_simp [Data.havoc_regs_of_preserves hp, hne.1, hne.2]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime

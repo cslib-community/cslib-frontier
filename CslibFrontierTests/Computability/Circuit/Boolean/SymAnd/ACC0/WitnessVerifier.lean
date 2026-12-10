@@ -252,10 +252,11 @@ def testCheckedDecoders :
     CheckedACC0Decoders 1 1 (fun _ => 1) (fun _ => 1) fun _ => 3 * (1 + 1) where
   certLength _ := 1
   slack := 1
+  degree := 1
   check _ := Unbounded.constCircuit Unbounded.toExt false
   decoder _ := testDecoder
   certLength_polyTime := ComputableInPolyTime.const 1
-  certLength_le x := by simp
+  certLength_le _ := Nat.one_le_two_pow
   check_polyTime := ComputableInPolyTime.const _
   decoder_polyTime := ComputableInPolyTime.const _
   depth_check_le _ := Unbounded.depth_constCircuit_le false

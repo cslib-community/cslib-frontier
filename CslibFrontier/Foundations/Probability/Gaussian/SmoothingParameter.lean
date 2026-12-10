@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.BilinearForm.DualLattice
 
 import CslibFrontier.Foundations.Analysis.Lattice.Dual
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Normed.Group.FunctionSeries
 import Mathlib.Analysis.Normed.Group.Tannery
@@ -344,9 +345,8 @@ private theorem exists_pos_lt_dualMass [Nontrivial E] (ε : ℝ) :
   -- The multiples `k • w₀`, `k < N`, each have weight at least `1 / 2` at width `1 / δ`.
   let N : ℕ := ⌊2 * ε⌋₊ + 3
   have hN : 2 * ε + 2 < N := by
-    have := Nat.lt_floor_add_one (2 * ε)
-    push_cast [N]
-    linarith
+    dsimp only [N]
+    cast_linarith [Nat.lt_floor_add_one (2 * ε)]
   let δ := 1 / (3 * N * ‖(w₀ : E)‖)
   have hδ : 0 < δ := by positivity
   have hδN : δ * (3 * N * ‖(w₀ : E)‖) = 1 := one_div_mul_cancel (by positivity)
@@ -360,8 +360,7 @@ private theorem exists_pos_lt_dualMass [Nontrivial E] (ε : ℝ) :
   have hterm (k : Fin N) : 1 / 2 ≤ gaussianWeight (1 / δ) ((((k : ℕ) • w₀ : D) : E) - 0) := by
     rw [sub_zero, gaussianWeight_one_div, hnorm]
     have hk : (k : ℝ) * ‖(w₀ : E)‖ * δ ≤ 1 / 3 := by
-      have : (k : ℝ) ≤ N := by exact_mod_cast k.isLt.le
-      nlinarith [mul_le_mul_of_nonneg_right this (by positivity : 0 ≤ ‖(w₀ : E)‖ * δ)]
+      cast_nlinarith [k.isLt.le, show 0 ≤ ‖(w₀ : E)‖ * δ by positivity]
     nlinarith [Real.add_one_le_exp (-Real.pi * ((k : ℝ) * ‖(w₀ : E)‖) ^ 2 * δ ^ 2),
       Real.pi_lt_four, pow_le_pow_left₀ (by positivity) hk 2, Real.pi_pos]
   have := Summable.tsum_le_tsum_of_inj (f := fun _ : Fin N ↦ (1 / 2 : ℝ))
@@ -463,8 +462,7 @@ private theorem two_pow_mul_exp_le_half_pow_div (n : ℕ) (hn : 0 < n) :
     have h8 : 8 < Real.exp (3 * Real.pi / 4) := by
       rw [← Real.log_lt_iff_lt_exp (by norm_num), show (8 : ℝ) = 2 ^ 3 by norm_num,
         Real.log_pow]
-      push_cast
-      linarith [Real.log_two_lt_d9, Real.pi_gt_three]
+      cast_linarith [Real.log_two_lt_d9, Real.pi_gt_three]
     rw [show -3 * Real.pi / 4 = -(3 * Real.pi / 4) by ring, Real.exp_neg,
       mul_inv_le_iff₀ (Real.exp_pos _)]
     linarith

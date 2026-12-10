@@ -71,42 +71,21 @@ abbrev cycle4MismatchGame : GraphicalGame (Fin 4) (fun _ => Bool) where
 /-- Pure strategy `false` as an element of `binaryTauGridFinset 1`. -/
 noncomputable def pureFalseGrid : {x // x ∈ binaryTauGridFinset 1} :=
   ⟨binaryTauGridPoint 1 1, (mem_binaryTauGridFinset_iff le_rfl).mpr
-    ⟨isMixedStrategy_iff.mpr ⟨fun b => by cases b <;> norm_num [binaryTauGridPoint],
-      by simp only [Fintype.sum_bool, binaryTauGridPoint, ↓reduceIte, Bool.false_eq_true]
-         norm_num⟩,
-      1, le_rfl, by norm_num [binaryTauGridPoint]⟩⟩
+    ⟨isMixedStrategy_boolMixed_iff.mpr (by norm_num), 1, le_rfl, rfl⟩⟩
 
 /-- Pure strategy `true` as an element of `binaryTauGridFinset 1`. -/
 noncomputable def pureTrueGrid : {x // x ∈ binaryTauGridFinset 1} :=
   ⟨binaryTauGridPoint 1 0, (mem_binaryTauGridFinset_iff le_rfl).mpr
-    ⟨isMixedStrategy_iff.mpr ⟨fun b => by cases b <;> norm_num [binaryTauGridPoint],
-      by simp only [Fintype.sum_bool, binaryTauGridPoint, ↓reduceIte, Bool.false_eq_true]
-         norm_num⟩,
-      0, Nat.zero_le 1, by norm_num [binaryTauGridPoint]⟩⟩
+    ⟨isMixedStrategy_boolMixed_iff.mpr (by norm_num), 0, Nat.zero_le 1, rfl⟩⟩
 
 private theorem grid1_cases (x : {x // x ∈ binaryTauGridFinset 1}) :
     x = pureFalseGrid ∨ x = pureTrueGrid := by
-  have hx := (mem_binaryTauGridFinset_iff le_rfl).mp x.property
-  obtain ⟨hmix, k, hk, hkf⟩ := hx
-  have hsum : x.val true + x.val false = 1 := by simpa only [Fintype.sum_bool] using hmix.sum_eq_one
+  obtain ⟨hmix, k, hk, hkf⟩ := (mem_binaryTauGridFinset_iff le_rfl).mp x.property
+  have hx : x.val = boolMixed ((k : ℝ) / (1 : ℕ)) := hkf ▸ eq_boolMixed_of_isMixedStrategy hmix
   have hk01 : k = 0 ∨ k = 1 := by omega
   rcases hk01 with rfl | rfl
-  · right
-    apply Subtype.ext
-    funext b
-    cases b
-    · simpa [pureTrueGrid, binaryTauGridPoint] using hkf
-    · simp only [pureTrueGrid, binaryTauGridPoint, ↓reduceIte, Nat.cast_zero, zero_div, sub_zero]
-      simp only [Nat.cast_zero, zero_div] at hkf
-      linarith
-  · left
-    apply Subtype.ext
-    funext b
-    cases b
-    · simpa [pureFalseGrid, binaryTauGridPoint] using hkf
-    · simp only [pureFalseGrid, binaryTauGridPoint, ↓reduceIte, Nat.cast_one, div_one, sub_self]
-      simp only [Nat.cast_one, div_one] at hkf
-      linarith
+  · exact Or.inr (Subtype.ext hx)
+  · exact Or.inl (Subtype.ext hx)
 
 /-- Nonempty post-fixed point table `T*` on `C₄`: forward edges enforce the matching/mismatching
 constraint, while backward edges are constantly `true`. -/
@@ -276,7 +255,7 @@ theorem cycle4MismatchGame_no_grid1_nash :
     rcases hq_cases 2 with h2 | h2 <;> rcases hq_cases 3 with h3 | h3
   all_goals
     simp only [h0, h1, h2, h3, pureFalseGrid, pureTrueGrid, binaryTauGridPoint,
-      Bool.false_eq_true, ↓reduceIte] at hbr0f hbr0t hbr1f hbr1t hbr2f hbr2t hbr3f hbr3t
+      boolMixed_false, boolMixed_true] at hbr0f hbr0t hbr1f hbr1t hbr2f hbr2t hbr3f hbr3t
     linarith
 
 private noncomputable def flipGrid1 (x : {x // x ∈ binaryTauGridFinset 1}) :

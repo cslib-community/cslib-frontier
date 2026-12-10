@@ -35,6 +35,9 @@ Exercises `CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme` and
 5. **Positive PRG client instantiation:** any uniform strict-PPT `PseudorandomGenerator` with
    `2 * n ≤ length n` satisfies `GGM.SelectivePuncturedSecure` for `id` and `fun n => 2 * n + 1`,
    and explicit hybrid reduction bounds match `pprfHopDistinguisher`.
+6. **Co-path boundary:** `pprfCopathRealGame` and `pprfCopathIdealGame` (Claim B.2 of Ghoshal, Zhou,
+   Shi and Peng) both output `false` at a point of the wrong length, even when the second stage
+   would accept.
 -/
 
 namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
@@ -316,5 +319,21 @@ private theorem pprfHopDistinguisher_zeroDoubler_nonZero {n : ℕ} (hn : 1 ≤ n
   rw [h0, h1, add_zero, mul_zero] at hle
   have hpos : (1 / 2 : ℝ≥0) ≤ 0 := hge.trans hle
   norm_num at hpos
+
+/-! ### 6. Co-path experiments reject a wrong-length point -/
+
+/-- An adversary that chooses the empty point and always accepts. -/
+private noncomputable def badLenCopathAdversary :
+    ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool Unit := fun _ =>
+  ⟨fun _ => pure ([], ()), fun _ _ => pure true⟩
+
+/-- Both co-path experiments output `false` at a point of the wrong length, although the second
+stage always accepts. -/
+example (generator : List Bool → List Bool) (n : ℕ) :
+    ProbComp.eval (pprfCopathRealGame generator (fun m => m + 1) badLenCopathAdversary n) =
+        PMF.pure false ∧
+      ProbComp.eval (pprfCopathIdealGame (fun m => m + 1) badLenCopathAdversary n) =
+        PMF.pure false := by
+  constructor <;> simp [pprfCopathRealGame, pprfCopathIdealGame, badLenCopathAdversary]
 
 end CslibFrontierTests.Crypto.PuncturablePRFSecurity

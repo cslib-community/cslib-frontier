@@ -3,8 +3,8 @@
 
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
-2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test libraries
-   (CslibFrontierTests/, CslibFrontierKiCadTests/).
+2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
+   (CslibFrontierTests/).
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
    line, where Mathlib's `linter.style.maxHeartbeats` expects it.
@@ -55,9 +55,16 @@ Checks enforced by default (see AGENTS.md):
 
 10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
    tactics in `-- upstream: candidate` modules under CslibFrontier/.
+11. No bare umbrella `import Mathlib` or bare `import Mathlib.Tactic` (#12239) in Lean module
+   headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
+   import variants, comments, multiline imports, and guillemet-escaped identifiers). With the
+   default selection, umbrella imports are checked across all maintained Lean source sets
+   (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierResults`,
+   `guide`, `scripts`, `tools`, plus top-level root aggregates) while other hygiene checks keep
+   their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
-11. (`--max-lines N`) Flag Lean files exceeding N lines.
+12. (`--max-lines N`) Flag Lean files exceeding N lines.
 """
 
 from __future__ import annotations
@@ -71,7 +78,10 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+for _dir in (str(_SCRIPTS_DIR / "ci"), str(_SCRIPTS_DIR)):
+    if _dir not in sys.path:
+        sys.path.insert(0, _dir)
 from proof_lengths import (  # noqa: E402
     CHAR_LITERAL,
     COMMAND,
@@ -80,6 +90,7 @@ from proof_lengths import (  # noqa: E402
     STRING_SPECIAL,
     masks,
 )
+from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 from upstream import upstream_markers  # noqa: E402
 try:
     from ci.select_checks import is_subtree_agents_md  # noqa: E402
@@ -133,8 +144,26 @@ REC_DEPTH_LIMIT = OptionLimit(
     REC_DEPTH_VALUE_RE,
     "reduce recursion depth",
 )
-AGENTS_MAX_BYTES = 32 * 1024
-SUBTREE_AGENTS_MAX_BYTES = 8 * 1024
+AGENTS_MAX_BYTES = 20 * 1024
+SUBTREE_AGENTS_MAX_BYTES = 4 * 1024
+DEFAULT_TARGETS = (
+    "CslibFrontier",
+    "CslibFrontierTests",
+)
+# Additional maintained Lean source sets checked for umbrella Mathlib imports on default runs
+# while keeping the other hygiene checks scoped to `DEFAULT_TARGETS`.
+EXTRA_UMBRELLA_IMPORT_DIRS = (
+    "CslibFrontierResults",
+    "guide",
+    "scripts",
+    "tools",
+)
+EXTRA_UMBRELLA_IMPORT_FILES = (
+    "CslibFrontier.lean",
+    "CslibFrontierResults.lean",
+)
+_SKIP_DIRS = frozenset({".lake", ".git", "node_modules"})
+UMBRELLA_MATHLIB_IMPORTS = frozenset({"Mathlib", "Mathlib.Tactic"})
 # cslib pads some keys with spaces.
 BIB_KEY_RE = re.compile(r"^@\w+\s*\{\s*([^,\s]+)\s*,", re.M)
 
@@ -593,6 +622,116 @@ def check_option_budgets(
     return errors
 
 
+def find_umbrella_mathlib_imports(raw: str) -> list[tuple[int, str]]:
+    """Return `(line_no, module)` for bare `Mathlib` or `Mathlib.Tactic` header imports in Lean
+    source, delegating header parsing to `scripts/ci/select_guide.parse_header_spans_text`."""
+    _, spans = parse_header_spans_text(raw, resolve_module_paths=False)
+    return [
+        (raw.count("\n", 0, start) + 1, imp.module)
+        for start, imp in spans
+        if imp.module in UMBRELLA_MATHLIB_IMPORTS
+    ]
+
+
+def check_umbrella_mathlib_imports(rel: pathlib.Path, raw: str) -> list[str]:
+    """Reject bare `Mathlib` and bare `Mathlib.Tactic` umbrella imports."""
+    if "Mathlib" not in raw or "import" not in raw:
+        return []
+    try:
+        found = find_umbrella_mathlib_imports(raw)
+    except AmbiguousHeader as err:
+        return [f"{rel}: cannot parse module header for umbrella import check ({err})"]
+    errors: list[str] = []
+    for line_no, mod in found:
+        replacement = "Mathlib.Tactic.*" if mod == "Mathlib.Tactic" else "Mathlib.*"
+        errors.append(
+            f"{rel}:{line_no}: forbidden umbrella import `{mod}` "
+            f"(import specific `{replacement}` modules instead)"
+        )
+    return errors
+
+
+def check_extra_umbrella_imports(root: pathlib.Path = ROOT) -> list[str]:
+    """Scan additional maintained Lean source sets for forbidden umbrella Mathlib imports."""
+    errors: list[str] = []
+    for rel_file in EXTRA_UMBRELLA_IMPORT_FILES:
+        path = root / rel_file
+        if path.is_file() and not path.is_symlink():
+            errors.extend(
+                check_umbrella_mathlib_imports(
+                    pathlib.Path(rel_file),
+                    path.read_text(encoding="utf-8"),
+                )
+            )
+    for rel_dir in EXTRA_UMBRELLA_IMPORT_DIRS:
+        base = root / rel_dir
+        if not base.is_dir() or base.is_symlink():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+            current = pathlib.Path(dirpath)
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if d not in _SKIP_DIRS and not (current / d).is_symlink()
+            )
+            for fname in sorted(filenames):
+                if not fname.endswith(".lean"):
+                    continue
+                path = current / fname
+                if path.is_symlink():
+                    continue
+                errors.extend(
+                    check_umbrella_mathlib_imports(
+                        path.relative_to(root),
+                        path.read_text(encoding="utf-8"),
+                    )
+                )
+    return errors
+
+
+def _find_repo_root(
+    path: pathlib.Path, stop_at: pathlib.Path | None = None
+) -> pathlib.Path | None:
+    """Return the innermost enclosing checkout root for `path`, stopping before `stop_at.parent`."""
+    resolved = path.resolve()
+    start = resolved if resolved.is_dir() else resolved.parent
+    limit = stop_at.resolve() if stop_at is not None else None
+    for anc in (start, *start.parents):
+        if limit is not None and anc != limit and not anc.is_relative_to(limit):
+            break
+        if (anc / "references.bib").is_file() and (
+            (anc / "lakefile.toml").is_file() or (anc / "CslibFrontier").is_dir()
+        ):
+            return anc
+        if limit is not None and anc == limit:
+            break
+    return None
+
+
+def _resolve_rel_and_root(
+    path: pathlib.Path,
+    root: pathlib.Path,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    """Resolve `path` relative to its innermost checkout or `DEFAULT_TARGETS` root."""
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_root):
+        rel_to_root = resolved_path.relative_to(resolved_root)
+        if rel_to_root.parts and rel_to_root.parts[0] in DEFAULT_TARGETS:
+            return rel_to_root, resolved_root
+        nested_root = _find_repo_root(resolved_path, stop_at=resolved_root)
+        if nested_root is not None:
+            return resolved_path.relative_to(nested_root), nested_root
+        return rel_to_root, resolved_root
+    target_root = _find_repo_root(resolved_path)
+    if target_root is not None:
+        return resolved_path.relative_to(target_root), target_root
+    dir_parts = resolved_path.parts[:-1]
+    for idx in range(len(dir_parts) - 1, -1, -1):
+        if dir_parts[idx] in DEFAULT_TARGETS:
+            return pathlib.Path(*resolved_path.parts[idx:]), pathlib.Path(*resolved_path.parts[:idx])
+    return path, root
+
+
 def check_file(
     path: pathlib.Path,
     root: pathlib.Path = ROOT,
@@ -602,7 +741,7 @@ def check_file(
     heartbeat_caps: dict[str, int] | None = None,
     rec_depth_caps: dict[str, int] | None = None,
 ) -> list[str]:
-    rel = path.relative_to(root) if path.is_relative_to(root) else path
+    rel, root = _resolve_rel_and_root(path, root)
     raw = path.read_text(encoding="utf-8")
     code, syntax = masks(raw)
     raw_lines = raw.split("\n")
@@ -620,6 +759,8 @@ def check_file(
         errors.extend(check_docstring_links(raw, rel, root, docstrings=docstrings))
     if bib_keys is not None and docstrings:
         errors.extend(check_docstring_citations(raw, rel, bib_keys, docstrings=docstrings))
+
+    errors.extend(check_umbrella_mathlib_imports(rel, raw))
 
     if "sorry" in syntax or "native_decide" in syntax:
         for m in FORBIDDEN_TOKEN_RE.finditer(syntax):
@@ -885,7 +1026,14 @@ def check_paths(
                 max_workers=workers,
                 mp_context=ctx,
                 initializer=_init_worker,
-                initargs=(root, check_simp, max_lines, bib_keys, heartbeat_caps, rec_depth_caps),
+                initargs=(
+                    root,
+                    check_simp,
+                    max_lines,
+                    bib_keys,
+                    heartbeat_caps,
+                    rec_depth_caps,
+                ),
             ) as pool:
                 for file_errors in pool.map(_check_file_worker, files, chunksize=64):
                     pool_errors.extend(file_errors)
@@ -927,23 +1075,42 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main() -> int:
-    args = parse_args()
+def main(
+    argv: list[str] | None = None,
+    root: pathlib.Path = ROOT,
+) -> int:
+    args = parse_args(argv)
 
+    root = root.resolve()
     if args.paths:
         targets = [pathlib.Path(p).resolve() for p in args.paths]
+        target_roots: set[pathlib.Path] = set()
+        for t in targets:
+            if t.is_relative_to(root):
+                rel_inside = t.relative_to(root)
+                if rel_inside.parts and rel_inside.parts[0] in DEFAULT_TARGETS:
+                    target_roots.add(root)
+                    continue
+                found = _find_repo_root(t, stop_at=root)
+            else:
+                found = _find_repo_root(t)
+            if found is None:
+                target_roots.clear()
+                break
+            target_roots.add(found)
+        if len(target_roots) == 1:
+            root = next(iter(target_roots))
     elif args.check_metadata:
         targets = []
     else:
-        targets = [ROOT / "CslibFrontier", ROOT / "CslibFrontierTests",
-                   ROOT / "CslibFrontierKiCadTests"]
+        targets = [root / name for name in DEFAULT_TARGETS]
 
-    bibliography = (ROOT / "references.bib").read_text(encoding="utf-8")
-    heartbeat_caps = load_heartbeat_allowlist()
-    rec_depth_caps = load_rec_depth_allowlist()
+    bibliography = (root / "references.bib").read_text(encoding="utf-8")
+    heartbeat_caps = load_heartbeat_allowlist(root / HEARTBEAT_LIMIT.allowlist_rel)
+    rec_depth_caps = load_rec_depth_allowlist(root / REC_DEPTH_LIMIT.allowlist_rel)
     errors = check_paths(
         targets,
-        root=ROOT,
+        root=root,
         check_simp=args.check_simp,
         max_lines=args.max_lines,
         bib_keys=bibliography_keys(bibliography),
@@ -952,15 +1119,16 @@ def main() -> int:
         jobs=args.jobs,
     ) if targets else []
     if not args.paths and not args.check_metadata:
-        errors += check_heartbeat_allowlist_stale(heartbeat_caps)
-        errors += check_rec_depth_allowlist_stale(rec_depth_caps)
+        errors += check_extra_umbrella_imports(root=root)
+        errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
+        errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
     if not args.paths or args.check_metadata:
         errors += check_bibliography(bibliography)
-        errors += check_agents_size()
-        errors += check_subtree_agents_sizes()
-        for roadmap in roadmap_files():
+        errors += check_agents_size(root / "AGENTS.md")
+        errors += check_subtree_agents_sizes(root)
+        for roadmap in roadmap_files(root):
             errors += check_roadmap(roadmap.read_text(encoding="utf-8"),
-                                    roadmap.relative_to(ROOT).as_posix())
+                                    roadmap.relative_to(root).as_posix())
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)

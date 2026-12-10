@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Asymptotics.SpecificAsymptotics
@@ -147,16 +148,6 @@ private theorem eventually_log2_le_of_eventually_le {s : ℕ → ℕ} (hn : ∀�
     ∀ᶠ n in atTop, Nat.log2 n ≤ s n :=
   hn.mono fun _ h => (Nat.log2_le_self _).trans h
 
-private theorem log2_le_two_mul_log2_add_one {m k : ℕ} (hk : 1 ≤ k) (hm : m ≤ k ^ 2) :
-    Nat.log2 m ≤ 2 * Nat.log2 k + 1 := by
-  rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-  have hpow := Nat.log_mono_right (b := 2) hm
-  have hlt : k ^ 2 < 2 ^ (2 * Nat.log 2 k + 2) := by
-    have hk_lt : k < 2 ^ (Nat.log 2 k + 1) := Nat.lt_pow_succ_log_self one_lt_two k
-    calc k ^ 2 < (2 ^ (Nat.log 2 k + 1)) ^ 2 := Nat.pow_lt_pow_left hk_lt (by norm_num)
-      _ = 2 ^ (2 * Nat.log 2 k + 2) := by rw [← pow_mul]; ring_nf
-  exact hpow.trans (Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (pow_ne_zero 2 (by omega)) hlt))
-
 private theorem tendsto_of_eventually_log2_le {s : ℕ → ℕ} (hlog : ∀ᶠ n in atTop, Nat.log2 n ≤ s n) :
     Tendsto s atTop atTop :=
   tendsto_atTop_mono' atTop (hlog.mono fun _ h => by rwa [← Nat.log2_eq_log_two])
@@ -254,7 +245,7 @@ private theorem eventually_rpow_lt_two_mul_log2_le_sq {s : ℕ → ℕ} (hn : �
     exact_mod_cast (hm_le_rpow.trans (Real.rpow_le_rpow_of_exponent_le hsR1 hβ2.le)).trans_eq
       (Real.rpow_two _)
   have hlogR : ((Nat.log2 m : ℝ) + 1) ≤ 2 * ((Nat.log 2 (s n) : ℝ) + 1) := by
-    have := log2_le_two_mul_log2_add_one (by omega) hm_le_sq
+    have := Nat.log2_le_two_mul_log2_add_one (by omega) hm_le_sq
     simp only [Nat.log2_eq_log_two] at this ⊢
     cast_linarith
   have hnat_bd : 2 * c * (m * (Nat.log2 m + 1)) ≤ s n ^ 2 := by
@@ -309,7 +300,7 @@ private theorem eventually_sq_div_log2_sq_mul_log2_le_sq {s : ℕ → ℕ}
   have hns_le_t : s n ≤ t := (Nat.le_div_iff_mul_le (pow_pos hLpos 2)).mpr
     ((Nat.mul_le_mul_left _ hL2).trans_eq (sq (s n)).symm)
   have hlogt : Nat.log2 t + 1 ≤ 2 * L := by
-    have := log2_le_two_mul_log2_add_one (by omega) (ht ▸ Nat.div_le_self (s n ^ 2) (L ^ 2))
+    have := Nat.log2_le_two_mul_log2_add_one (by omega) (ht ▸ Nat.div_le_self (s n ^ 2) (L ^ 2))
     dsimp only [L]; omega
   have ht_log : t * (Nat.log2 t + 1) ≤ 2 * (s n ^ 2 / L) := by
     have ht_mul_L : t * L ≤ s n ^ 2 / L := by

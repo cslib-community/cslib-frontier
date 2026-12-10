@@ -12,6 +12,7 @@ public import Cslib.Foundations.Semantics.LTS.Basic
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
@@ -514,10 +515,7 @@ theorem twoHopSurvivors_card_halving {n : ℕ} [NeZero n] {U : Type*} [LinearOrd
   have hP_card : P.card = S.card := Finset.card_image_of_injOn fun r₁ hr₁ r₂ hr₂ heq => by
     simpa [nextActive_prevActive (Finset.mem_filter.mp hr₁).1,
       nextActive_prevActive (Finset.mem_filter.mp hr₂).1] using congrArg (nextActive A) heq
-  have hle := Finset.card_le_card hSP_sub
-  rw [Finset.card_union_of_disjoint hSP_disj, hP_card] at hle
-  dsimp only [S] at hle
-  omega
+  finset_card
 
 /-- Global maximum preservation and nonemptiness of `twoHopSurvivors A tidMap`: when `2 ≤ A.card`
 and `tidMap` is injective on `A`, the node `r* = nextActive A q*` immediately clockwise of the

@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Data.Code.Concatenation
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
 import CslibFrontier.Foundations.Data.BitString.Basic
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -157,10 +157,9 @@ theorem hardnessEncode_append_eq_concat (enc : F ≃ BitString w) (h : BitString
 `ε ≤ 1 / 2`. -/
 private theorem le_half_of_agree {N : ℕ} {C E : BooleanFunction N} {ε : ℝ}
     (hagree : (1 / 2 + ε) * 2 ^ N ≤ #{y | C y = E y}) : ε ≤ 1 / 2 := by
-  have hN : (#{y | C y = E y} : ℝ) ≤ 2 ^ N := by
-    exact_mod_cast (card_le_univ _).trans_eq BitString.card
   linarith only [le_of_mul_le_mul_right
-    (hagree.trans (by linarith only [hN]) : (1 / 2 + ε) * 2 ^ N ≤ 1 * 2 ^ N)
+    (hagree.trans (by cast_linarith [(card_le_univ {y | C y = E y}).trans_eq BitString.card]) :
+      (1 / 2 + ε) * 2 ^ N ≤ 1 * 2 ^ N)
     (by positivity : (0 : ℝ) < 2 ^ N)]
 
 variable [Fintype F] [DecidableEq F]
@@ -204,13 +203,10 @@ theorem exists_glPredictor_agree (enc : F ≃ BitString w) (h : BitString b ↪ 
     card_equiv (BitString.pointEquiv enc) fun x => by
       simp [glPredictor, pred, target, Equiv.symm_apply_eq]
   rw [hcount]
-  have : (#good : ℝ) ≤ 2 ^ (K + 1) *
-      #{x | Crypto.GoldreichLevin.candidate (pred x) masks guess = target x} := by
-    exact_mod_cast hgl
   calc ε * 2 ^ (m * w) = 2 * (ε / 2 * 2 ^ (m * w)) := by ring
     _ ≤ 2 * #good := by linarith
     _ ≤ 2 * (2 ^ (K + 1) *
-        #{x | Crypto.GoldreichLevin.candidate (pred x) masks guess = target x}) := by linarith
+        #{x | Crypto.GoldreichLevin.candidate (pred x) masks guess = target x}) := by cast_linarith
     _ = _ := by ring
 
 /-! ### The reconstruction theorem -/

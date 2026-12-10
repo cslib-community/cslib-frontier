@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Detection
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Finite
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Exec
 
 /-!
 # Actual failed-query words and finite failed occurrences

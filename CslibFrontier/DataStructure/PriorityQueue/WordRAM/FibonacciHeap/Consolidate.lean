@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.BasicOps
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Consolidation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Degree-indexed root consolidation and `extractMin` for a Fibonacci heap
@@ -141,7 +140,6 @@ private theorem scatterSwapBranch_wp {n base w curD : ℕ} {a : Data rFib}
         a'.regs s4 = T₁.root.val ∧ a'.regs s5 = T₂.root.val ∧
         ∀ {st₂ : RawState n}, LinksAs st₁ T₁.root T₂.root st₂ →
           Linked st₁ st₂ T_cur T_slot (.node T₁.root (T₁.children ++ [T₂])) := by
-  have hfit := hbr.fits_of_le hb
   have hne : T_cur.root ≠ T_slot.root :=
     (List.nodup_append.mp hnd).2.2 _ T_cur.root_mem_nodes _ T_slot.root_mem_nodes
   have hlt_eq : IndexedMinPQ.PrioLT (T_slot.root, st₁.key T_slot.root)
@@ -151,11 +149,12 @@ private theorem scatterSwapBranch_wp {n base w curD : ℕ} {a : Data rFib}
   refine WP.bounded hb ?_
   unfold scatterSwapBranch
   by_cases hlt54 : IndexedMinPQ.PrioLT (T_slot.root, st.key T_slot.root)
-      (T_cur.root, st.key T_cur.root) <;>
-    (wram_exec [hfit, hbr.regs_zeroP, ha_s4, ha_s5, ha_s6, hlt54]
-     intro hb'
-     refine ⟨by omega, hb', by wram_simp [BaseRegs.set_iff, hbr], rfl, by wram_simp [ha_cd],
-       by wram_simp [ofData_set_scratch, hst], ?_⟩)
+      (T_cur.root, st.key T_cur.root)
+  all_goals
+    wram_exec * [hlt54]
+    intro hb'
+    refine ⟨by omega, hb', by regs_frame, rfl, by wram_simp [ha_cd],
+      by wram_simp [ofData_set_scratch, hst], ?_⟩
   · exact ⟨T_slot, T_cur, hT_slot, hdeg_s, by wram_simp, by wram_simp, fun hl =>
       (LinksAs.linked hT_slot hT_cur (List.perm_append_comm.nodup_iff.mp hnd)
         (hdeg_s.trans hdeg_c.symm) (hlt_eq.mpr hlt54) hl).symm (hdeg_c.trans hdeg_s.symm)⟩
@@ -177,48 +176,41 @@ private theorem scatterLinkBranch_wp {n base w curD : ℕ} {a : Data rFib}
       Modifies (Block.mk base (space n)).footprint a.mem a'.mem ∧
       a'.regs s4 = T₁.root.val ∧ a'.regs curDReg = curD ∧
       LinksAs st₁ T₁.root T₂.root (RawState.ofData n base a') := by
-  have hfit := hbr.fits_of_le hb
-  have hw1_lt := T₁.root.isLt
-  have hw2_lt := T₂.root.isLt
+  have hfs := hbr.fits_stop hb
   have hdeg_w1 : st₁.deg T₁.root = curD := (ValidSubtree.deg_root hT₁.1).trans hd₁
   refine WP.bounded hb ?_
   unfold scatterLinkBranch
   by_cases hd0 : curD = 0
-  · wram_exec [hfit, hbr.regs_leftBase, hbr.regs_rightBase, hbr.regs_childBase,
-      hbr.regs_degBase, hbr.regs_zeroP, hbr.regs_oneP, ha_s4, ha_s5, ha_s1, hd0]
+  · wram_exec * [hd0]
     intro hb5
-    refine ⟨by omega, hb5, by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr],
+    refine ⟨by omega, hb5, by regs_frame,
       Modifies.block_iff.2 fun addr haddr => by have := out_of_footprint n base haddr; wram_simp,
       by wram_simp [ha_s4], by wram_simp [ha_cd], Or.inl ⟨hdeg_w1.trans hd0, ?_⟩⟩
     wram_simp [ofData_write_deg, ofData_write_child, ofData_write_right, ofData_write_left,
       ofData_set_scratch, hst]
   · obtain ⟨h_c, r_c, hcw1_eq, hr_c⟩ := ValidSubtree.exists_child hT₁.1
       (by rw [ValidSubtree.deg_root hT₁.1]; exact fun h => hd0 (hd₁.symm.trans h))
-    have hhc_lt := h_c.isLt
     have hcw1_mem : a.mem (base + 2 * n + T₁.root.val) = h_c.val + 1 :=
       (congrFun (congrArg RawState.child hst) T₁.root).trans hcw1_eq
-    wram_exec [hfit, hbr.regs_childBase, hbr.regs_zeroP, hbr.regs_oneP, ha_s4, ha_s1,
-      hcw1_mem, hd0]
+    wram_exec * [hcw1_mem, hd0]
     have hst_q1 : RawState.ofData n base
         (((a.set s0 (base + 2 * n + T₁.root.val)).set s6 (h_c.val + 1)).set s6 h_c.val) =
         { st₁ with par := Function.update st₁.par T₂.root (T₁.root.val + 1) } := by
       wram_simp [ofData_set_scratch, hst]
     wram_call (insertIntoNonEmptyList_exec (w := w) (base := base) (hReg := s6) (uReg := s5)
-        (h := h_c) (u := T₂.root) (r := r_c) (by wram_bounded <;> exact hfit _ (by omega))
-        (by wram_simp [BaseRegs.set_iff, hbr])
-        (by decide) (by decide) (by decide) (by decide)
+        (h := h_c) (u := T₂.root) (r := r_c) (by wram_bounded <;> wram_omega)
+        (by regs_frame) (by decide) (by decide) (by decide) (by decide)
         (by wram_simp) (by wram_simp [ha_s5]) (by rw [hst_q1]; exact hr_c))
       with q2 ⟨hbr_q2, hmod_q2, hst_q2⟩
     have hq2_s1 : q2.regs s1 = curD := by regs_frame
     have hq2_s4 : q2.regs s4 = T₁.root.val := by regs_frame
     have hq2_cd : q2.regs curDReg = curD := by regs_frame
-    refine WP.bounded (‹ExecWithin _ _ _ q2 _›.bounded
-      (by wram_bounded <;> exact hfit _ (by omega))) ?_
-    wram_exec [hfit, hbr_q2.regs_degBase, hbr_q2.regs_oneP, hq2_s1, hq2_s4]
+    refine WP.bounded (‹ExecWithin _ _ _ q2 _›.bounded (by wram_bounded <;> wram_omega)) ?_
+    wram_exec *
     intro hb5 _
-    refine ⟨by omega, hb5, by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr_q2],
+    refine ⟨by omega, hb5, by regs_frame,
       modifies_block_trans hmod_q2
-        (Modifies.write_of_owns (owns_arr_addr (k := 5) (by decide) hw1_lt) _),
+        (Modifies.write_of_owns (owns_arr_addr (k := 5) (by decide) T₁.root.isLt) _),
       by wram_simp [hq2_s4], by wram_simp [hq2_cd],
       Or.inr ⟨h_c, r_c, fun h => hd0 (hdeg_w1.symm.trans h), hcw1_eq, hr_c, ?_⟩⟩
     rw [hst_q1] at hst_q2
@@ -249,15 +241,13 @@ private theorem scatterBody_wp {n sz base w maxDeg curD : ℕ} {a : Data rFib}
           Consolidated sz (RawState.ofData n base a) st'
             (forestNodes (T_cur :: slotTrees)) slots' md' := by
   set st := RawState.ofData n base a with hst_def
-  have hfit := hbr.fits_of_le hb
+  have hfs := hbr.fits_stop hb
   have hd_le_n : curD ≤ n := by have := hcur_deg ▸ hP.deg_bounds; omega
   have hd1_le_n : curD + 1 ≤ n := by have := hcur_deg ▸ hP.deg_bounds; omega
   have hcons_pos : 0 < st.cons curD := by rwa [Cond.Holds, hbr.regs_zeroP, ha_s3] at hcond
   rcases hP.table.lookup hd_le_n with ⟨hc0, _⟩ |
       ⟨idx, hidx, hslot_deg, hcons_eq, hlen_er, hno_other⟩
   · omega
-  have hu4_lt := T_cur.root.isLt
-  have hu5_lt := slotTrees[idx].root.isLt
   let st₁ : RawState n := { st with cons := Function.update st.cons curD 0 }
   obtain ⟨hT_cur1, hT_slot1, hnd_pair, hnext⟩ := hP.collide (st₁ := st₁)
     hidx (hslot_deg.trans hcur_deg.symm) (fun R hR => hcur_deg ▸ hno_other R hR)
@@ -266,12 +256,11 @@ private theorem scatterBody_wp {n sz base w maxDeg curD : ℕ} {a : Data rFib}
   have hku4 : a.mem (base + T_cur.root.val) = st.key T_cur.root := rfl
   have hku5 : a.mem (base + slotTrees[idx].root.val) = st.key slotTrees[idx].root := rfl
   refine WP.bounded hb ?_
-  wram_exec [scatterBody, hfit, hbr.regs_consBase, hbr.regs_baseReg, hbr.regs_zeroP, hbr.regs_oneP,
-    hs3_eq, ha_curD, ha_s4, hku4, hku5]
-  wram_call (@prioLTFlag_exec n base) [BaseRegs.set_iff, BaseRegs.write_iff, hbr]
+  wram_exec * [scatterBody, hs3_eq, hku4, hku5]
+  wram_call (@prioLTFlag_exec n base)
   wram_call (scatterSwapBranch_wp (w := w) (base := base) (st := st) (st₁ := st₁)
-      (by wram_bounded <;> exact hfit _ (by (try split_ifs) <;> omega))
-      (by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr])
+      (by wram_bounded <;> (try split_ifs) <;> first | fits | wram_omega)
+      (by regs_frame)
       (by wram_simp [st₁, ofData_write_cons hd_le_n, ofData_set_scratch, ← hst_def])
       hT_cur1 hT_slot1 hcur_deg hslot_deg hnd_pair
       (by wram_simp [ha_s4]) (by wram_simp) (by wram_simp [ha_curD])
@@ -279,32 +268,29 @@ private theorem scatterBody_wp {n sz base w maxDeg curD : ℕ} {a : Data rFib}
     with a3 t3 ⟨ht3, hb3, hbr3, hmem3, ha3_cd, hst3, T₁, T₂, hT₁, hd₁, ha3_s4, ha3_s5, hlinked⟩
   have hmod3 : Modifies (Block.mk base (space n)).footprint a.mem a3.mem := by
     rw [hmem3]; exact Modifies.write_of_owns (owns_cons_addr hd_le_n) 0
-  have hw1_lt := T₁.root.isLt
-  have hw2_lt := T₂.root.isLt
   have hdw1_mem : a3.mem (base + 5 * n + T₁.root.val) = curD :=
     (congrFun (congrArg RawState.deg hst3) T₁.root).trans ((ValidSubtree.deg_root hT₁.1).trans hd₁)
-  wram_exec -split [hfit, hbr3.regs_parBase, hbr3.regs_degBase, hbr3.regs_oneP, ha3_s4, ha3_s5,
-    hdw1_mem]
+  wram_exec * -split [hdw1_mem]
   wram_call (scatterLinkBranch_wp (w := w) (base := base) (T₂ := T₂)
-      (by wram_bounded <;> exact hfit _ (by omega))
-      (by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr3]) hT₁ hd₁ hd1_le_n
+      (by wram_bounded <;> wram_omega)
+      (by regs_frame) hT₁ hd₁ hd1_le_n
       (by wram_simp [ha3_s4]) (by wram_simp [ha3_s5])
       (by wram_simp [ha3_cd]) (by wram_simp)
       (by wram_simp [ofData_write_par, ofData_set_scratch, hst3]))
     with a5 t5 ⟨ht5, hb5, hbr5, hmod5, ha5_s4, ha5_cd, hlink5⟩
-  have hown_w2 : (Block.mk base (space n)).Owns (base + n + T₂.root.val) := by
-    dsimp only [Block.Owns, space]; omega
   have hL := hlinked hlink5
   obtain ⟨hP_next, hback⟩ := hnext hL
   have hm_c1 : a5.mem (base + 8 * n + (curD + 1)) =
       (RawState.ofData n base a5).cons (curD + 1) := by
     simp only [RawState.ofData, hd1_le_n, ↓reduceIte]
   refine WP.bounded hb5 ?_
-  wram_exec [hfit, hbr5.regs_consBase, hbr5.regs_oneP, ha5_cd, hm_c1]
+  wram_exec * [hm_c1]
   intro hb6 _
   refine ⟨by omega, .node T₁.root (T₁.children ++ [T₂]), slotTrees.eraseIdx idx, hb6,
-    by wram_simp [BaseRegs.set_iff, hbr5],
-    modifies_block_trans hmod3 (modifies_block_trans (Modifies.write_of_owns hown_w2 _) hmod5),
+    by regs_frame,
+    modifies_block_trans hmod3 (modifies_block_trans
+      (Modifies.write_of_owns
+        (by simpa only [one_mul] using owns_arr_addr (k := 1) (by decide) T₂.root.isLt) _) hmod5),
     hlen_er,
     hL.deg.trans (by rw [hcur_deg]), by wram_simp [ha5_s4, FHTree.root_node], by wram_simp,
     by wram_simp [ofData_set_scratch],
@@ -369,8 +355,7 @@ theorem scatterRootCode_exec {n sz base w maxDeg₀ : ℕ} {x : Data rFib}
       Consolidated sz (RawState.ofData n base x) (RawState.ofData n base y)
         (forestNodes (T₀ :: slotTrees₀)) slotTrees' maxDeg' := by
   set st := RawState.ofData n base x with hst_def
-  have hfit := hbr.fits_of_le hb
-  have hu0_lt := T₀.root.isLt
+  have hfs := hbr.fits_stop hb
   have hd0_le_n : T₀.deg ≤ n := by have := hP.deg_bounds; omega
   have hm_du0 : x.mem (base + 5 * n + T₀.root.val) = T₀.deg := ValidSubtree.deg_root hP.valid.1
   have hm_cd0 : x.mem (base + 8 * n + T₀.deg) = st.cons T₀.deg := by
@@ -385,16 +370,15 @@ theorem scatterRootCode_exec {n sz base w maxDeg₀ : ℕ} {x : Data rFib}
     obtain ⟨y, t, he, slotTrees', maxDeg', ht, hby, hbry, hmod, hymd, hc⟩ := hwp
     exact ⟨y, slotTrees', maxDeg', t, he, ht, hby, hbry, hmod,
       fun r hr => he.regs_eq (scatterRootCode_preserves r hr), hymd, hc⟩
-  wram_exec [scatterRootCode, hfit, hbr.regs_degBase, hbr.regs_consBase, hx_ic, hm_du0, hm_cd0]
+  wram_exec * [scatterRootCode, hm_du0, hm_cd0]
   have hst1 : RawState.ofData n base
       (((((x.set s4 T₀.root.val).set s0 (base + 5 * n + T₀.root.val)).set curDReg T₀.deg).set s0
         (base + 8 * n + T₀.deg)).set s3 (st.cons T₀.deg)) = st := by
     wram_simp [ofData_set_scratch, ← hst_def]
   wram_call (scatterLoop_exec (w := w) slotTrees₀.length rfl
       (by have : Fits w (st.cons T₀.deg) := hm_cd0 ▸ hb.2 _
-          wram_bounded <;> exact hfit _ (by omega))
-      (by wram_simp [BaseRegs.set_iff, hbr])
-      (hst1 ▸ hP) rfl (by wram_simp) (by wram_simp) (by wram_simp [hst1]))
+          wram_bounded <;> first | fits | wram_omega)
+      (by regs_frame) (hst1 ▸ hP) rfl (by wram_simp) (by wram_simp) (by wram_simp [hst1]))
     with z_lp t_lp ⟨T_f, slotTrees_f, curD_f, ht_lp, hnc_lp, hbz, hbrz, hmod_lp,
       hdeg_f, hs4_lp, hcd_lp, hs3_lp, hP_f, hback⟩
   have hmd_lp : z_lp.regs maxDegReg = maxDeg₀ := by regs_frame
@@ -405,14 +389,13 @@ theorem scatterRootCode_exec {n sz base w maxDeg₀ : ℕ} {x : Data rFib}
     rcases hP_f.table.lookup hdf_le_n with ⟨_, hnone⟩ | ⟨_, _, _, hce, _, _⟩
     · exact hnone
     · omega
-  have huf_lt := T_f.root.isLt
   refine WP.bounded hbz ?_
-  wram_exec [hfit, hbrz.regs_consBase, hbrz.regs_zeroP, hbrz.regs_oneP, hs4_lp, hcd_lp, hmd_lp]
+  wram_exec *
   all_goals
     intro hby
     refine ⟨T_f :: slotTrees_f, max maxDeg₀ curD_f,
       by simp only [List.length_cons, slotCredit] at ht_lp ⊢; omega,
-      hby, by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbrz],
+      hby, by regs_frame,
       modifies_block_trans hmod_lp (Modifies.write_of_owns (owns_cons_addr hdf_le_n) _),
       by wram_simp [hmd_lp, hcd_lp]; omega, ?_⟩
     wram_simp [ofData_write_cons hdf_le_n, ofData_set_scratch]
@@ -420,7 +403,7 @@ theorem scatterRootCode_exec {n sz base w maxDeg₀ : ℕ} {x : Data rFib}
 
 /-! ## Consolidation scatter loops (`childScatterLoop` and `rootScatterLoop`) -/
 
-private abbrev scatterTail : Code .exact rFib :=
+private def scatterTail : Code .exact rFib :=
   ram_exact[
     ⟪scatterRootCode⟫;
     iterCur ← iterNxt;
@@ -495,13 +478,12 @@ private theorem scatterTail_wp {n sz base w : ℕ} {z : Fin n} {prep : Bool}
   obtain ⟨h₂, hback₂⟩ := h.step hc₁
   have hsc_nxt : a_sc.regs iterNxt = (RawState.ofData n base a).right T_u.root := by regs_frame
   have hsc_rem : a_sc.regs remReg = tl.length + 1 := by regs_frame
-  have hfit_rem : Fits w tl.length := (hsc_rem ▸ hb_sc.1 remReg).of_le (by omega)
   unfold scatterTail
-  refine WP.seq (WP.of_execWithin he_sc (WP.bounded hb_sc ?_))
-  wram_exec [hfit_rem, hbr_sc.regs_oneP, hsc_nxt, hsc_rem]
+  wram_call he_sc
+  refine WP.bounded hb_sc ?_
+  wram_exec *
   intro hb_next
-  exact ⟨slotTrees_1, maxDeg_1, by omega, hb_next,
-    by wram_simp [BaseRegs.set_iff, hbr_sc], hmod_sc,
+  exact ⟨slotTrees_1, maxDeg_1, by omega, hb_next, by regs_frame, hmod_sc,
     by wram_simp, by wram_simp [hmd_sc],
     fun y hy => by wram_simp; exact RightChain.right_head h.chain y hy,
     by wram_simp [ofData_set_scratch]; exact h₂,
@@ -558,8 +540,7 @@ private theorem childScatterBody_wp {n sz base w : ℕ} {z : Fin n}
     (hu_ic : a.regs iterCur = T_u.root.val) :
     WP w childScatterBody a (ScatterStepPost sz base w z true a T_u slotTrees tl 74) := by
   set st := RawState.ofData n base a with hst_def
-  have hfit := hbr.fits_of_le hb
-  have hu_lt := T_u.root.isLt
+  have hfs := hbr.fits_stop hb
   have hu_in := h.inHeap _ (List.mem_append_left _ T_u.root_mem_nodes)
   have hu_mk_le := ValidSubtree.mark_root_le (h.valid T_u List.mem_cons_self)
   have hnm_le : st.numMarked ≤ n := h.numMarked ▸ markedCount_le_n st
@@ -567,8 +548,7 @@ private theorem childScatterBody_wp {n sz base w : ℕ} {z : Fin n}
   have hm_r : a.mem (base + 4 * n + T_u.root.val) = st.right T_u.root := rfl
   have hm_mk : a.mem (base + 6 * n + T_u.root.val) = st.mark T_u.root := rfl
   have hnm_reg : a.regs numMarkedReg = st.numMarked := rfl
-  wram_exec -split [childScatterBody, hfit, hbr.regs_rightBase, hbr.regs_parBase, hbr.regs_markBase,
-    hbr.regs_zeroP, hu_ic, hm_r, hm_mk]
+  wram_exec * -split [childScatterBody, hm_r, hm_mk]
   refine WP.cut (fun a_mid t_m => t_m ≤ 3 ∧ a_mid.Bounded w ∧ BaseRegs n base a_mid ∧
       Modifies (Block.mk base (space n)).footprint a.mem a_mid.mem ∧
       a_mid.regs iterCur = T_u.root.val ∧ a_mid.regs iterNxt = st.right T_u.root ∧
@@ -577,34 +557,32 @@ private theorem childScatterBody_wp {n sz base w : ℕ} {z : Fin n}
     (WP.bounded (by
       have : Fits w (st.right T_u.root) := hm_r ▸ hb.2 _
       have : Fits w (st.mark T_u.root) := hm_mk ▸ hb.2 _
-      wram_bounded <;> exact hfit _ (by omega)) ?_) ?_
+      wram_bounded <;> first | fits | wram_omega) ?_) ?_
   · by_cases hmk_pos : 0 < st.mark T_u.root
-    · have hnm_pos : 1 ≤ st.numMarked := h.numMarked ▸ Finset.card_pos.mpr
+    on_goal 1 =>
+      have hnm_pos : 1 ≤ st.numMarked := h.numMarked ▸ Finset.card_pos.mpr
         ⟨T_u.root, by simp [markedSet, hu_in, hmk_pos.ne']⟩
       have hmk1 : st.mark T_u.root = 1 := by omega
-      wram_exec [hfit, hbr.regs_zeroP, hbr.regs_oneP, hnm_reg, hmk_pos]
+      wram_exec * [hmk_pos]
+    on_goal 2 =>
+      have hmk0 : st.mark T_u.root = 0 := by omega
+      have hupd : Function.update st.mark T_u.root 0 = st.mark :=
+        hmk0 ▸ Function.update_eq_self _ _
+      wram_exec * [hmk0]
+    all_goals
       intro hb_mid
-      refine ⟨by omega, hb_mid, by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr],
+      refine ⟨by omega, hb_mid, by regs_frame,
         Modifies.block_iff.2 fun addr haddr => by have := out_of_footprint n base haddr; wram_simp,
         by wram_simp [hu_ic], by wram_simp, by wram_simp [hrem], by wram_simp [hmd], ?_⟩
-      wram_simp [unmarkState, hmk1, ofData_set_numMarked, ofData_write_mark, ofData_write_par,
+      wram_simp [unmarkState, ofData_set_numMarked, ofData_write_mark, ofData_write_par,
         ofData_set_scratch, ← hst_def]
-    · have hmk0 : st.mark T_u.root = 0 := by omega
-      have hupd : Function.update st.mark T_u.root 0 = st.mark := hmk0 ▸ Function.update_eq_self _ _
-      wram_exec [hfit, hbr.regs_zeroP, hmk0]
-      intro hb_mid
-      refine ⟨by omega, hb_mid, by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr],
-        Modifies.block_iff.2 fun addr haddr => by have := out_of_footprint n base haddr; wram_simp,
-        by wram_simp [hu_ic], by wram_simp, by wram_simp [hrem], by wram_simp [hmd], ?_⟩
-      wram_simp [unmarkState, hmk0, Nat.sub_zero, hupd, ofData_write_par, ofData_set_scratch,
-        ← hst_def]
+      first | rw [hmk1] | rw [hmk0, Nat.sub_zero, hupd]
   rintro a_mid t_m ⟨ht_m, hb_mid, hbr_mid, hmod_mid, hmid_ic, hmid_nxt, hmid_rem, hmid_md, hst_mid⟩
-  obtain ⟨a_next, t_s, he_s, s1, md1, ht_s, hb_n, hbr_n, hmod_s, hrem_n, hmd_n, hic_n, h₂,
-    hback⟩ := scatterTail_wp hb_mid hbr_mid (hst_mid ▸ h₁) (hst_mid ▸ hT₁) hmid_ic hmid_md
-      hmid_rem (hst_mid ▸ hmid_nxt)
-  exact WP.of_execWithin he_s ⟨s1, md1, by omega, hb_n, hbr_n,
-    modifies_block_trans hmod_mid hmod_s, hrem_n, hmd_n, hic_n, h₂,
-    fun hc' => (hst_mid ▸ hback hc').pre hsc₁ (.refl _)⟩
+  wram_call (scatterTail_wp hb_mid hbr_mid (hst_mid ▸ h₁) (hst_mid ▸ hT₁) hmid_ic hmid_md
+      hmid_rem (hst_mid ▸ hmid_nxt))
+    with a_next t_s ⟨s1, md1, ht_s, hb_n, hbr_n, hmod_s, hrem_n, hmd_n, hic_n, h₂, hback⟩
+  exact ⟨s1, md1, by omega, hb_n, hbr_n, modifies_block_trans hmod_mid hmod_s, hrem_n, hmd_n,
+    hic_n, h₂, fun hc' => (hst_mid ▸ hback hc').pre hsc₁ (.refl _)⟩
 
 private theorem rootScatterBody_wp {n sz base w : ℕ} {z : Fin n}
     {T_u : FHTree n} {tl slotTrees : List (FHTree n)} {maxDeg : ℕ} {a : Data rFib}
@@ -613,23 +591,20 @@ private theorem rootScatterBody_wp {n sz base w : ℕ} {z : Fin n}
     (hrem : a.regs remReg = tl.length + 1) (hmd : a.regs maxDegReg = maxDeg)
     (hu_ic : a.regs iterCur = T_u.root.val) :
     WP w rootScatterBody a (ScatterStepPost sz base w z false a T_u slotTrees tl 67) := by
-  have hfit := hbr.fits_of_le hb
-  have hu_lt := T_u.root.isLt
+  have hfs := hbr.fits_stop hb
   have hm_r : a.mem (base + 4 * n + T_u.root.val) = (RawState.ofData n base a).right T_u.root := rfl
-  unfold rootScatterBody
-  refine WP.seq (WP.exactBin hbr.regs_rightBase hu_ic rfl (hfit _ (by omega))
-    (WP.seq (WP.load (by wram_simp) hm_r ?_)))
+  wram_exec * [rootScatterBody, hm_r]
   have hst1 : RawState.ofData n base
       ((a.set s0 (base + 4 * n + T_u.root.val)).set iterNxt
         ((RawState.ofData n base a).right T_u.root)) = RawState.ofData n base a := by
     wram_simp [ofData_set_scratch]
   wram_call (scatterTail_wp (w := w) (base := base)
-      (by have : Fits w ((RawState.ofData n base a).right T_u.root) := hm_r ▸ hb.2 _
-          wram_bounded; exact hfit _ (by omega))
-      (by wram_simp [BaseRegs.set_iff, hbr])
-      (hst1 ▸ h) (hst1 ▸ h.validRoot)
-      (by wram_simp [hu_ic]) (by wram_simp [hmd])
-      (by wram_simp [hrem]) (by wram_simp [hst1]))
+      (by
+        have : Fits w ((RawState.ofData n base a).right T_u.root) := hm_r ▸ hb.2 _
+        wram_bounded
+        wram_omega)
+      (by regs_frame) (hst1 ▸ h) (hst1 ▸ h.validRoot)
+      (by wram_simp [hu_ic]) (by wram_simp [hmd]) (by wram_simp [hrem]) (by wram_simp [hst1]))
     with a_next t_s ⟨s1, md1, ht_s, hb_n, hbr_n, hmod_s, hrem_n, hmd_n, hic_n, h₂, hback⟩
   exact ⟨s1, md1, by omega, hb_n, hbr_n, hmod_s, hrem_n, hmd_n, hic_n, h₂,
     fun hc' => hst1 ▸ hback hc'⟩
@@ -678,15 +653,13 @@ private theorem gatherSlotBody_occ_wp {n sz base w maxDeg curD idx : ℕ} {a : D
           (forestNodes ((slotTrees[idx] :: accRoots) ++ slotTrees.eraseIdx idx)) final →
         Gathered (RawState.ofData n base a) st' (forestNodes (accRoots ++ slotTrees)) final := by
   set st := RawState.ofData n base a with hst_def
-  have hfit := hbr.fits_of_le hb
-  have hu_lt := slotTrees[idx].root.isLt
+  have hfs := hbr.fits_stop hb
   have hm_c : a.mem (base + 8 * n + curD) = st.cons curD := by
     simp only [st, RawState.ofData, hd_le_n, ↓reduceIte]
-  wram_exec [gatherSlotBody,
-    hfit, hbr.regs_consBase, hbr.regs_zeroP, hbr.regs_oneP, hcurD, hm_c, hcons_eq]
+  wram_exec * [gatherSlotBody, hm_c, hcons_eq]
   have hb3 : ((((a.set s0 (base + 8 * n + curD)).set s3 (slotTrees[idx].root.val + 1)).write
       (base + 8 * n + curD) 0).set iterCur slotTrees[idx].root.val).Bounded w := by
-    wram_bounded <;> exact hfit _ (by omega)
+    wram_bounded <;> wram_omega
   have hst3 : RawState.ofData n base
       ((((a.set s0 (base + 8 * n + curD)).set s3 (slotTrees[idx].root.val + 1)).write
         (base + 8 * n + curD) 0).set iterCur slotTrees[idx].root.val) =
@@ -694,16 +667,15 @@ private theorem gatherSlotBody_occ_wp {n sz base w maxDeg curD idx : ℕ} {a : D
     wram_simp [ofData_write_cons hd_le_n, ofData_set_scratch, ← hst_def]
   obtain ⟨hroot, hnr, hnext⟩ := h.take hidx hslot_deg hd_le_n hno_other hst3
   wram_call (addRootAndUpdateMin_exec (w := w) (uReg := iterCur) (u := slotTrees[idx].root) hb3
-      (by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr])
-      (by decide) (by wram_simp) hroot hnr)
+      (by regs_frame) (by decide) (by wram_simp) hroot hnr)
     with a4 ⟨hbr4, hmod_add, hadd⟩
   obtain ⟨h₂, hback⟩ := hnext hadd
   have ha4_cd : a4.regs curDReg = curD := by regs_frame
   have ha4_md : a4.regs maxDegReg = maxDeg + 1 := by regs_frame
   refine WP.bounded (‹ExecWithin _ _ _ a4 _›.bounded hb3) ?_
-  wram_exec [hfit, hbr4.regs_oneP, ha4_cd]
+  wram_exec *
   intro hb5
-  exact ⟨by omega, hb5, by wram_simp [BaseRegs.set_iff, hbr4],
+  exact ⟨by omega, hb5, by regs_frame,
     modifies_block_trans (Modifies.write_of_owns (owns_cons_addr hd_le_n) 0) hmod_add,
     by wram_simp, by wram_simp [ha4_md],
     by wram_simp [ofData_set_scratch]; exact h₂,
@@ -745,18 +717,16 @@ private theorem gatherSlotsLoop_exec {n sz base w maxDeg : ℕ} (rem : ℕ) :
         ⟨idx, hidx, hslot_deg, hcons_eq, _, hno_other⟩
     · have hm_c : a.mem (base + 8 * n + curD) = (RawState.ofData n base a).cons curD := by
         simp only [RawState.ofData, hd_le_n, ↓reduceIte]
-      have hfit := hbr.fits_of_le hb
-      have hfit_cd1 : Fits w (curD + 1) := (hmaxD ▸ hb.1 maxDegReg).of_le (by omega)
+      have hfs := hbr.fits_stop hb
       have hbody : WP w gatherSlotBody a fun a3 t_b =>
           t_b ≤ 6 ∧ a3.Bounded w ∧ BaseRegs n base a3 ∧ a3.mem = a.mem ∧
           a3.regs curDReg = curD + 1 ∧ a3.regs maxDegReg = maxDeg + 1 ∧
           RawState.ofData n base a3 = RawState.ofData n base a := by
         refine WP.bounded hb ?_
-        wram_exec [gatherSlotBody, hfit, hfit_cd1, hbr.regs_consBase, hbr.regs_zeroP,
-          hbr.regs_oneP, hcurD, hm_c, hc0]
+        wram_exec * [gatherSlotBody, hm_c, hc0]
         intro hb3
-        exact ⟨by omega, hb3, by wram_simp [BaseRegs.set_iff, hbr], rfl,
-          by wram_simp, by wram_simp [hmaxD], by wram_simp [ofData_set_scratch]⟩
+        exact ⟨by omega, hb3, by regs_frame, rfl, by wram_simp, by wram_simp [hmaxD],
+          by wram_simp [ofData_set_scratch]⟩
       obtain ⟨a3, t_b, he_body, ht_b, hb3, hbr3, hmem3, ha3_cd, ha3_md, hst3⟩ := hbody
       obtain ⟨b, finalRoots, t_tl, he_tl, ht_tl, hb_b, hbr_b, hmod_tl, hG⟩ :=
         ih a3 (curD + 1) slotTrees accRoots (by omega) hb3 hbr3 ha3_cd ha3_md (hst3 ▸ h)
@@ -803,33 +773,30 @@ private theorem extractChildrenCode_wp {n K_max w base : ℕ} {s : IndexedMinPQ.
       x_A1.regs pReg = st.right z ∧ x_A1.regs maxDegReg = maxDeg_1 ∧
       Consolidated (forestNodes (cs ++ E)).length (detachState st z)
         (RawState.ofData n base x_A1) (forestNodes ([] ++ cs)) slotTrees_1 maxDeg_1 := by
-  have hfit := hbr.fits_of_le hb
-  have hz_lt := z.isLt
+  have hfs := hbr.fits_stop hb
   refine WP.bounded hb ?_
   unfold extractChildrenCode
   cases cs with
   | nil =>
     have hdz0 : st.deg z = 0 := by simpa only [List.length_nil] using hD.deg
-    wram_exec [hbr.regs_zeroP, hx_rem, hdz0]
+    wram_exec * [hdz0]
     intro hb_A1
     refine ⟨[], 0, by simp only [List.length_nil, Nat.mul_zero]; omega, hb_A1,
-      by wram_simp [BaseRegs.set_iff, hbr], Modifies.refl _ _,
+      by regs_frame, Modifies.refl _ _,
       by wram_simp [hx_out.1], by wram_simp [hx_out.2.1], by wram_simp [hx_out.2.2.1],
       by wram_simp [hx_out.2.2.2], by wram_simp [hx_md], ?_⟩
     wram_simp [ofData_set_scratch, hx_st]; exact hD.scatterChildren.done
   | cons C₀ cs₀ =>
-    have hhc_lt := C₀.root.isLt
     have hcz_mem : x.mem (base + 2 * n + z.val) = C₀.root.val + 1 :=
       (congrFun (congrArg RawState.child hx_st) z).trans (hD.child C₀.root rfl)
     have hdz_pos : 0 < st.deg z := by rw [hD.deg, List.length_cons]; omega
-    wram_exec [hfit, hbr.regs_childBase, hbr.regs_zeroP, hbr.regs_oneP, hx_z, hx_rem,
-      hdz_pos, hcz_mem]
+    wram_exec * [hdz_pos, hcz_mem]
     have hst_c0 : RawState.ofData n base
         (((x.set s0 (base + 2 * n + z.val)).set s1 (C₀.root.val + 1)).set iterCur C₀.root.val) =
         detachState st z := by wram_simp [ofData_set_scratch, hx_st]
     wram_call (scatterListLoop_exec (w := w) true childScatterBody 74 childScatterBody_wp
-        (C₀ :: cs₀) _ [] 0 (by wram_bounded <;> exact hfit _ (by omega))
-        (by wram_simp [BaseRegs.set_iff, hbr]) (hst_c0 ▸ hD.scatterChildren)
+        (C₀ :: cs₀) _ [] 0 (by wram_bounded <;> wram_omega)
+        (by regs_frame) (hst_c0 ▸ hD.scatterChildren)
         (by wram_simp [hx_rem, hD.deg]) (by wram_simp [hx_md])
         (fun y hy => by cases hy; wram_simp))
       with x_A1 t_sc1 ⟨slotTrees_1, maxDeg_1, ht_sc1, hb_A1, hbr_A1, hmod_sc1, hmd_sc1, hc_sc1⟩
@@ -873,45 +840,44 @@ private theorem extractFinishCode_wp {n K_max w base maxDeg_1 : ℕ} {s : Indexe
         y.regs numRootsReg = finalRoots.length ∧
         y.regs numMarkedReg ≤ st.numMarked ∧
         maxDeg_2 ≤ 2 * Nat.log 2 (IndexedMinPQ.dom s).card + 1 := by
-  have hfit := hbr_A1.fits_of_le hb_A1
+  have hfs := hbr_A1.fits_stop hb_A1
   have hnr_xA1 : x_A1.regs numRootsReg = E.length + 1 := hc₁.scattered.numRoots.trans hD.numRoots
-  wram_exec [extractFinishCode, hfit, hbr_A1.regs_oneP, hnr_xA1, hpr]
-  refine WP.name fun x_tr hx_tr => ?_
-  have hb_tr : x_tr.Bounded w := by subst hx_tr; wram_bounded; exact hfit _ (by omega)
-  have hst_tr : RawState.ofData n base x_tr = RawState.ofData n base x_A1 := by
-    subst hx_tr; wram_simp [ofData_set_scratch]
-  obtain ⟨x_A2, t_A2, he_A2, slotTrees_2, maxDeg_2, ht_A2, hb_A2, hbr_A2, hmod_A2,
-    hmd_A2, hc₂⟩ :=
-    scatterListLoop_exec false rootScatterBody 67 rootScatterBody_wp
-      E x_tr slotTrees_1 maxDeg_1 hb_tr
-      (by subst hx_tr; wram_simp [BaseRegs.set_iff, hbr_A1])
-      (hst_tr ▸ hD.scatterRoots hc₁) (by subst hx_tr; wram_simp)
-      (by subst hx_tr; wram_simp [hmd_A1])
-      (fun y hy => by subst hx_tr; wram_simp; exact hD.right y hy)
+  wram_exec * [extractFinishCode]
+  have hst_tr : RawState.ofData n base
+      ((x_A1.set remReg E.length).set iterCur (st.right z)) = RawState.ofData n base x_A1 := by
+    wram_simp [ofData_set_scratch]
+  wram_call (scatterListLoop_exec false rootScatterBody 67 rootScatterBody_wp
+      E _ slotTrees_1 maxDeg_1
+      (by
+        wram_bounded
+        fits)
+      (by regs_frame)
+      (hst_tr ▸ hD.scatterRoots hc₁) (by wram_simp) (by wram_simp [hmd_A1])
+      (fun y hy => by wram_simp; exact hD.right y hy))
+    with x_A2 t_A2 ⟨slotTrees_2, maxDeg_2, ht_A2, hb_A2, hbr_A2, hmod_A2, hmd_A2, hc₂⟩
   rw [hst_tr] at hc₂
-  refine WP.of_execWithin he_A2 ?_
   have hmd2_le_n : maxDeg_2 + 1 ≤ n := by
     obtain ⟨_, _, _, _, _, hcases⟩ := hc₂.table; rcases hcases with h0 | h2 <;> omega
-  wram_exec [hfit, hbr_A2.regs_zeroP, hbr_A2.regs_oneP, hmd_A2]
+  wram_exec *
   refine WP.name fun x_B0 hx_B0 => ?_
-  have hb_B0 : x_B0.Bounded w := by subst hx_B0; wram_bounded <;> exact hfit _ (by omega)
+  have hb_B0 : x_B0.Bounded w := by subst hx_B0; wram_bounded <;> wram_omega
   have hst_B0 : RawState.ofData n base x_B0 =
       { RawState.ofData n base x_A2 with minRoot := 0, numRoots := 0 } := by
     subst hx_B0; wram_simp [ofData_set_scratch, ofData_set_numRoots, ofData_set_minRoot]
   obtain ⟨y, finalRoots, t_B, he_B, ht_B, hb_y, hbr_y, hmod_B, hG⟩ :=
     gatherSlotsLoop_exec (maxDeg := maxDeg_2) (maxDeg_2 + 1) x_B0 0 slotTrees_2 [] (by omega)
-      hb_B0 (by subst hx_B0; wram_simp [BaseRegs.set_iff, hbr_A2])
+      hb_B0 (by subst hx_B0; regs_frame)
       (by subst hx_B0; wram_simp) (by subst hx_B0; wram_simp)
       (hst_B0 ▸ hD.gathering hc₁ hc₂) fun _ _ => Nat.zero_le _
   obtain ⟨hfin, hnm_le, hmd2_log⟩ := hD.finish hc₁ hc₂ (hst_B0 ▸ hG)
   refine WP.of_execWithin he_B ⟨finalRoots, maxDeg_2, by simp only [List.length_nil] at ht_B; omega,
-    hb_y, hbr_y,
-    modifies_block_trans (by subst hx_tr; exact hmod_A2) (by subst hx_B0; exact hmod_B),
+    hb_y, hbr_y, modifies_block_trans hmod_A2 (by subst hx_B0; exact hmod_B),
     fun r hr hm hnr => by
       rw [he_B.regs_eq (gatherSlotsLoop_preserves r hr hm hnr)]
-      subst hx_B0; wram_simp [he_A2.regs_eq (rootScatterLoop_preserves r hr)]
-      subst hx_tr; wram_simp,
-    by simp only [indexedMinPQSpec, IndexedMinPQ.step, StateTransitionSpec.stepFn, hD.findMin]
+      subst hx_B0
+      wram_simp
+        [‹ExecWithin w rootScatterLoop _ x_A2 t_A2›.regs_eq (rootScatterLoop_preserves r hr)],
+    by simp only [IndexedMinPQ.step, StateTransitionSpec.stepFn, hD.findMin]
        exact hfin,
     (hst_B0 ▸ hG).numRoots, hnm_le, hmd2_log⟩
 
@@ -932,18 +898,18 @@ theorem extractMinCode_exec {n K_max w base : ℕ} {s : IndexedMinPQ.State n} {x
         410 * (Nat.log 2 (IndexedMinPQ.dom s).card + 1) + potential x := by
   obtain ⟨hb, hbr, hraw⟩ := hinv
   set st := RawState.ofData n base x with hst_def
-  have hfit := hbr.fits_of_le hb
+  have hfs := hbr.fits_stop hb
   change WP w extractMinCode x fun y t => _
   unfold extractMinCode
   by_cases hm0 : st.minRoot = 0
   · obtain ⟨_, hfind⟩ := hraw.findMin_eq_none hm0
     refine WP.bounded hb ?_
-    wram_exec [hbr.regs_zeroP, show x.regs minRootReg = 0 from hm0]
+    wram_exec * [show x.regs minRootReg = 0 from hm0]
     intro hby
     simp only [PQCode.decode, code, indexedMinPQSpec, IndexedMinPQ.step,
       StateTransitionSpec.stepFn, hfind]
     refine ⟨by wram_simp,
-      ⟨hby, hbr.set_non_base (by decide) 0,
+      ⟨hby, by regs_frame,
         (ofData_set_scratch x (by decide : 17 ≤ outFlag.val) 0).symm ▸ hraw⟩,
       Modifies.refl _ _, ?_⟩
     rw [potential_set_scratch x (by decide : 17 ≤ outFlag.val) 0]; omega
@@ -959,15 +925,13 @@ theorem extractMinCode_exec {n K_max w base : ℕ} {s : IndexedMinPQ.State n} {x
     have hkz_mem : x.mem (base + z.val) = st.key z := rfl
     have hrz_mem : x.mem (base + 4 * n + z.val) = st.right z := rfl
     have hdz_mem : x.mem (base + 5 * n + z.val) = st.deg z := rfl
-    wram_exec -split [hfit, hbr.regs_baseReg, hbr.regs_inBase, hbr.regs_rightBase,
-      hbr.regs_degBase, hbr.regs_zeroP, hbr.regs_oneP, hmin_reg, hsz_reg,
-      hkz_mem, hrz_mem, hdz_mem]
+    wram_exec * -split [hkz_mem, hrz_mem, hdz_mem]
     wram_call (extractChildrenCode_wp (w := w) (base := base)
         (by have : Fits w (st.key z) := hkz_mem ▸ hb.2 _
             have : Fits w (st.right z) := hrz_mem ▸ hb.2 _
             have : Fits w (st.deg z) := hdz_mem ▸ hb.2 _
-            wram_bounded <;> exact hfit _ (by omega))
-        (by wram_simp [BaseRegs.set_iff, BaseRegs.write_iff, hbr]) hD
+            wram_bounded <;> first | fits | wram_omega)
+        (by regs_frame) hD
         (by wram_simp [detachState, ofData_set_sz, ofData_write_inHeap, ofData_set_scratch,
           ← hst_def])
         (by wram_simp) (by wram_simp) (by wram_simp)

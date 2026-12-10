@@ -7,8 +7,10 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
+public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Boundary
+public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
+import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restriction
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
 import CslibFrontier.Foundations.GroupTheory.Perm.RemoveTwo
 import Mathlib.Data.List.GetD
 

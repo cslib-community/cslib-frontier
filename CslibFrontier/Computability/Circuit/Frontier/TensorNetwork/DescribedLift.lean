@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ReductionLift
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexDesc
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Recursion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
 import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort
 
@@ -421,44 +418,24 @@ open Turing.MultiTapeTM
 variable {T : Type} (encT : T ↪ List Bool)
 
 /-- **The vertices at an edge are polynomial-time**, with the edge in unary. -/
-theorem computableInPolyTime_incident :
+@[fun_prop] theorem computableInPolyTime_incident :
     ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.incident q.2)
       (encProd (encDescribed encT) encUnary) (encList encUnary) := by
-  have hV : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.vertices)
-      (encProd (encDescribed encT) encUnary) (encList (encProd (encList encNat) encT)) :=
-    vertices_polyTime.comp (ComputableInPolyTime.fst _ _)
-  have hP : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.vertices.map Prod.fst)
-      (encProd (encDescribed encT) encUnary) (encList (encList encNat)) :=
-    ComputableInPolyTime.mapWithInput (f := fun _ v => v.1) hV (by fun_prop)
-  have hrange : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ =>
-      List.range q.1.vertices.length) (encProd (encDescribed encT) encUnary) (encList encUnary) :=
-    ComputableInPolyTime.range.comp ((ComputableInPolyTime.length_list _).comp hV)
-  have hports : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ =>
-      (z.1.1.vertices.map Prod.fst).getD z.2 [])
-      (encProd (encProd (encDescribed encT) encUnary) encUnary) (encList encNat) :=
-    ComputableInPolyTime.listGetDWithInput
-      (hP.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _) []
-  have hj : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ => z.1.2)
+  have : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ => z.1.2)
       (encProd (encProd (encDescribed encT) encUnary) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  exact ComputableInPolyTime.filterWithInput
-    (test := fun q v => decide (q.2 ∈ (q.1.vertices.map Prod.fst).getD v [])) hrange
-    (ComputableInPolyTime.decide_mem hports hj)
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  polytime [incident]
 
 /-- **The ends of the edges are polynomial-time.** -/
-theorem computableInPolyTime_edgeEnds :
+@[fun_prop] theorem computableInPolyTime_edgeEnds :
     ComputableInPolyTime (fun D : DescribedNetwork T => D.edgeEnds) (encDescribed encT)
       (encList (encProd encNat encNat)) := by
-  have hinc : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.incident q.2)
-      (encProd (encDescribed encT) encUnary) (encList encUnary) :=
-    computableInPolyTime_incident encT
   have hget (i : ℕ) : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ =>
       (q.1.incident q.2).getD i 0) (encProd (encDescribed encT) encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.listGetDWithInput hinc (ComputableInPolyTime.const i) 0)
-  exact ComputableInPolyTime.mapWithInput
-    (f := fun D j => ((D.incident j).getD 0 0, (D.incident j).getD 1 0))
-    (ComputableInPolyTime.range.comp numEdges_polyTime) ((hget 0).prod (hget 1))
+    ComputableInPolyTime.unary_to_binary.comp (by polytime)
+  have := hget 0
+  have := hget 1
+  polytime [edgeEnds]
 
 end PolyTime
 

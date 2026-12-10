@@ -27,7 +27,7 @@ namespace Equiv.Perm.CycleSurgery
 open Equiv
 open Insertion
 
-variable {α : Type} [DecidableEq α] [Finite α]
+variable {α : Type*} [DecidableEq α] [Finite α]
 
 omit [DecidableEq α] in
 private theorem sameCycle_predicate {f : Perm α} {p : α → Prop}
@@ -181,7 +181,7 @@ theorem removeNone_mul_optionCongr (f : Perm (Option α)) (g : Perm α) :
 
 omit [DecidableEq α] in
 /-- Transporting a permutation retains its complete orbit count. -/
-theorem card_orbits_permCongr {β : Type} [Finite β] (e : α ≃ β) (f : Perm α) :
+theorem card_orbits_permCongr {β : Type*} [Finite β] (e : α ≃ β) (f : Perm α) :
     Nat.card (Quotient (Perm.SameCycle.setoid (e.permCongr f))) =
       Nat.card (Quotient (Perm.SameCycle.setoid f)) := by
   refine (Nat.card_congr (Quotient.congr e fun x y => ?_)).symm
@@ -311,7 +311,7 @@ theorem card_orbits_swap_mul (f : Perm α) (a b : α) (hab : a ≠ b) :
   simpa only [Perm.sameCycle_inv] using h
 
 
-variable {α : Type} [DecidableEq α]
+variable {α : Type*} [DecidableEq α]
 
 /-- The literal face successor after inserting the two edge ends. `some none` is the first
 new end and `none` the second; the remaining points are old indexed darts. -/

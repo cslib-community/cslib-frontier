@@ -12,7 +12,9 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Connectivity and spectral expansion
@@ -124,10 +126,8 @@ private theorem expect_ite_neighbor_eq_nonneg {v : V}
   have hcard := card_filter_add_card_filter_not (s := (univ : Finset D))
     (fun i ↦ G.neighbor v i = v)
   rw [card_univ] at hcard
-  have hle : (#{i | ¬G.neighbor v i = v} : ℝ) ≤ #{i | G.neighbor v i = v} := by
-    rw [edgeCount] at hv
-    exact_mod_cast (by omega : #{i | ¬G.neighbor v i = v} ≤ #{i | G.neighbor v i = v})
-  nlinarith
+  rw [edgeCount] at hv
+  cast_nlinarith
 
 /-- If at least half of the edges at every vertex are self-loops, the walk operator is positive
 semidefinite: `0 ≤ 𝔼 v, f v * G.walk f v` for every `f`. -/
@@ -450,14 +450,13 @@ this bound does not depend on the degree `d = |D|`, so it is stronger. -/
 theorem exists_walk_length_le_clog_of_spectralExpansion_lt (h : G.spectralExpansion < 1 / 4)
     (u v : V) : ∃ w : G.toSimpleGraph.Walk u v, w.length ≤ Nat.clog 4 (Fintype.card V) := by
   set t := Nat.clog 4 (Fintype.card V)
-  have hN : (Fintype.card V : ℝ) ≤ 4 ^ t := by exact_mod_cast Nat.le_pow_clog (by norm_num) _
   have hlam : G.spectralExpansion ^ t ≤ (1 / 4) ^ t := by gcongr
-  have hpos : (0 : ℝ) ≤ Fintype.card V - 1 := by
-    rw [sub_nonneg]; exact Nat.one_le_cast.2 (Fintype.card_pos_iff.2 ⟨u⟩)
   obtain ⟨k, rfl⟩ := G.exists_neighbor_pow_eq (t := t) (by
     calc G.spectralExpansion ^ t * (Fintype.card V - 1) ≤ (1 / 4) ^ t * (Fintype.card V - 1) :=
-          mul_le_mul_of_nonneg_right hlam hpos
-      _ < (1 / 4) ^ t * 4 ^ t := by gcongr; linarith
+          mul_le_mul_of_nonneg_right hlam (by cast_linarith [Fintype.card_pos_iff.2 ⟨u⟩])
+      _ < (1 / 4) ^ t * 4 ^ t := by
+        gcongr
+        cast_linarith [Nat.le_pow_clog (b := 4) (by norm_num) (Fintype.card V)]
       _ = 1 := by rw [← mul_pow]; norm_num) u v
   exact G.exists_walk_length_le_neighbor_pow t u k
 
@@ -528,16 +527,12 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
       _ ≤ 10 * d * n ^ 3 * Real.log n := by gcongr
       _ ≤ T := hT
   have hexp : (lam ^ 2) ^ T ≤ (1 / n ^ 5) ^ 2 := by
-    calc (lam ^ 2) ^ T ≤ (1 - a) ^ T :=
-          pow_le_pow_left₀ (sq_nonneg _) hgap T
-      _ ≤ Real.exp (-a) ^ T :=
-          pow_le_pow_left₀ ((sq_nonneg lam).trans hgap) (by linarith [Real.add_one_le_exp (-a)]) T
-      _ = Real.exp (-(a * T)) := by rw [← Real.exp_natCast_mul]; ring_nf
-      _ ≤ Real.exp (-(10 * Real.log n)) := Real.exp_le_exp.2 (neg_le_neg haT)
+    calc (lam ^ 2) ^ T ≤ (1 - a) ^ T := pow_le_pow_left₀ (sq_nonneg _) hgap T
+      _ ≤ Real.exp (-(10 * Real.log n)) :=
+            Real.one_sub_pow_le_exp (by linarith [sq_nonneg lam]) (by linarith)
       _ = (1 / n ^ 5) ^ 2 := by
-          rw [Real.exp_neg, show (10 : ℝ) * Real.log n = ((10 : ℕ) : ℝ) * Real.log n by norm_num,
-            Real.exp_natCast_mul, Real.exp_log (by linarith)]
-          ring
+            have h10 := Real.exp_neg_natCast_mul_log 10 (by linarith : (0 : ℝ) < n)
+            push_cast at h10; rw [h10]; ring
   have hlamT : lam ^ T ≤ 1 / n ^ 5 := by
     rw [← pow_mul, mul_comm, pow_mul] at hexp
     exact (pow_le_pow_iff_left₀ (pow_nonneg C.spectralExpansion_nonneg T) (by positivity)
@@ -566,8 +561,7 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
   have hP' : 1 / (2 * n) < P := by linarith
   rw [div_lt_div_iff₀ (by positivity) (by positivity), one_mul] at hP'
   rw [hcount, ← Nat.cast_lt (α := ℝ)]
-  push_cast
-  linarith
+  cast_linarith
 
 end PointwiseMixing
 

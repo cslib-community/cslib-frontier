@@ -46,6 +46,7 @@ open scoped ENNReal
 open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.Resizable
 open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.WordRAM.Resizable.Randomized
+open Cslib.DataStructure.SeedCoupled (LatentState SeqOutcome)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## 1. Overflow-free `Memory.Prog` leaf routines via `by realize` -/
@@ -2179,14 +2180,14 @@ theorem concreteOps_end_to_end {x₀ : RData arrRegs}
         concreteOps ((packedArraySpec 5 8).canonicalTranscript [] concreteOps) [23] z_fin t_prog ∧
       z_fin.frontier = 10 ∧
       (∀ addr < 4, z_fin.mem addr = x₀.mem addr)) ∧
-    (∃ (ν₀ : PMF (LatentRState C_obl.Latent arrRegs))
-       (ν_final : PMF (SeqROutcome C_obl.Latent (packedArraySpec 5 8).Result arrRegs))
+    (∃ (ν₀ : PMF (LatentState C_obl.Latent (RData arrRegs)))
+       (ν_final : PMF (SeqOutcome C_obl.Latent (packedArraySpec 5 8).Result (RData arrRegs)))
        (T_prog : ℝ≥0∞),
       C_obl.ProgramSteps (packedArraySubroutine.opProg rOutV) rOutV concreteOps
-        (ν₀.map SeqROutcome.ofLatentRState) ν_final T_prog ∧
+        (ν₀.map SeqOutcome.ofLatentState) ν_final T_prog ∧
       (∀ t ∈ ν_final.support, t.data.frontier ≤ 10 ∧ ∀ addr < 4, t.data.mem addr = x₀.mem addr) ∧
       ((packedArraySpec 5 8).toObliviousSequenceSpec []).Contract concreteOps
-        (ν_final.map SeqROutcome.transcript)) := by
+        (ν_final.map SeqOutcome.transcript)) := by
   intro C C_std C_obl
   have hfit₀ : Fits 8 (4 + (3 + packedWords ([] : List ℕ).length 5 8)) := by decide
   refine ⟨?_, ?_, ?_⟩
@@ -2607,14 +2608,14 @@ theorem packedArrayRand_not_execProgramStepsOfFn_halt {x : RData arrRegs}
 `t.data.regs rOutV = 1`, a 1-instruction `[.halt rOutV]` stub cannot simultaneously satisfy
 `ProgramSteps` on `[.length]` and `Contract [.length]` (which requires answer `0 ≠ 1`). -/
 theorem packedArrayOblivious_not_execProgramSteps_halt
-    {t : SeqROutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
-      (packedArraySpec 5 8).Result arrRegs}
-    {ν ν_final : PMF (SeqROutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
-      (packedArraySpec 5 8).Result arrRegs)}
+    {t : SeqOutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
+      (packedArraySpec 5 8).Result (RData arrRegs)}
+    {ν ν_final : PMF (SeqOutcome (packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).Latent
+      (packedArraySpec 5 8).Result (RData arrRegs))}
     {T_prog : ℝ≥0∞}
     (ht : t ∈ ν.support) (htr : t.transcript = []) (hout1 : t.data.regs rOutV = 1)
     (hcontract : ((packedArraySpec 5 8).toObliviousSequenceSpec []).Contract
-      [PackedArrayOp.length] (ν_final.map SeqROutcome.transcript)) :
+      [PackedArrayOp.length] (ν_final.map SeqOutcome.transcript)) :
     ¬(packedArrayObliviousImpl 5 8 4 (by decide) (by decide)).ProgramSteps
       [.halt rOutV] rOutV [PackedArrayOp.length] ν ν_final T_prog := by
   apply DataStructure.WordRAM.Resizable.Randomized.not_execProgramSteps_halt rOutV ht
@@ -2632,7 +2633,7 @@ theorem packedArrayOblivious_not_execProgramSteps_halt
     rw [hprep_out] at hdec
     exact Option.some.inj hdec.symm
   subst ha1
-  have hu_mem : u.transcript ∈ (ν_final.map SeqROutcome.transcript).support :=
+  have hu_mem : u.transcript ∈ (ν_final.map SeqOutcome.transcript).support :=
     (PMF.mem_support_map_iff _ _ _).mpr ⟨u, hu, rfl⟩
   obtain ⟨tr_u, s_u, hops_u, hlbl_u, htr_v⟩ := hcontract u.transcript hu_mem
   obtain ⟨_, _, hcanon⟩ := ((packedArraySpec 5 8).validTranscript_iff_run [] tr_u s_u).mp htr_v

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.HeadRange
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Transfer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Computability.StateTransition
 import CslibFrontier.Foundations.Computability.StateTransition.Steps
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Single-tape space bounds from finite stack machines
@@ -169,17 +169,16 @@ private theorem computableInPolyTime_trInit [∀ k, Finite (tm.Γ k)] (k : tm.K)
       (Turing.MultiTapeTM.encList (Turing.MultiTapeTM.encFinite (tm.Γ k)))
       (Turing.MultiTapeTM.encList (Turing.MultiTapeTM.encFinite (TM2to1.Γ' tm.K tm.Γ))) := by
   let encΓ := encFinite (TM2to1.Γ' tm.K tm.Γ)
-  have hlist := (map (of_finite
-      (fun a : tm.Γ k => (false, Function.update (fun _ => none) k (some a)))
-      (encIn := encFinite (tm.Γ k)) (encOut := encΓ))).comp (listReverse (encFinite (tm.Γ k)))
-  have hh := (of_finite (fun a : TM2to1.Γ' tm.K tm.Γ => (true, a.2))
-      (encIn := encΓ) (encOut := encΓ)).comp (listHeadDWithInput hlist (const default))
-  convert (cons encΓ).comp (hh.prod ((listTail encΓ).comp hlist)) using 1
-  funext input
-  let L : List (TM2to1.Γ' tm.K tm.Γ) :=
+  let L (input : List (tm.Γ k)) : List (TM2to1.Γ' tm.K tm.Γ) :=
     input.reverse.map fun a => (false, Function.update (fun _ => none) k (some a))
-  change (true, L.headI.2) :: L.tail = (true, (L.headD default).2) :: L.tail
-  cases L <;> rfl
+  have := of_finite (fun a : tm.Γ k => (false, Function.update (fun _ => none) k (some a)))
+    (encIn := encFinite (tm.Γ k)) (encOut := encΓ)
+  refine (((of_finite (encIn := encΓ) (fun a : TM2to1.Γ' tm.K tm.Γ => (true, a.2))).comp
+      (g := fun input => (L input).headD default) (by polytime [L])).cons'
+    (tail := fun input => (L input).tail) (by polytime [L])).of_enc_eq
+    fun input => congrArg (encList encΓ) ?_
+  change (true, (L input).headI.2) :: (L input).tail = (true, ((L input).headD default).2) :: _
+  cases L input <;> rfl
 
 /-- Canonical one-symbol outputs retain the identity of their output symbol. -/
 theorem toTM0Halt_singleton_injective {a b : tm.Γ tm.k₁}
@@ -205,10 +204,9 @@ theorem computableInPolyTime_toTM0Input {encIn : α ↪ List Bool}
       (fun a => TM2to1.trInit h.tm.k₀ (List.map h.inputAlphabet.symm (encIn a))) encIn
       (Turing.MultiTapeTM.encList
         (Turing.MultiTapeTM.encFinite (TM2to1.Γ' h.tm.K h.tm.Γ))) := by
-  have hi : ComputableInPolyTime (fun a => encIn a) encIn encBits := of_eq fun _ => rfl
-  have hm := (map (of_finite h.inputAlphabet.symm
-      (encIn := encBool) (encOut := encFinite (h.tm.Γ h.tm.k₀)))).comp (bitsToList.comp hi)
-  exact h.tm.computableInPolyTime_trInit h.tm.k₀ |>.comp hm
+  have : ComputableInPolyTime (fun a => encIn a) encIn encBits := of_eq fun _ => rfl
+  have := of_finite h.inputAlphabet.symm (encIn := encBool) (encOut := encFinite (h.tm.Γ h.tm.k₀))
+  exact (h.tm.computableInPolyTime_trInit h.tm.k₀).comp (by polytime)
 
 /-- A Boolean stack-machine computation with bounded stacks gives a finite single-tape decider:
 the actual output is reached inside the linear stack-space window, and native reachability of

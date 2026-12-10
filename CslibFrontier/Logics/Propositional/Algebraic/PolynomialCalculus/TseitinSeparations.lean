@@ -11,6 +11,7 @@ public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Tseitin
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Space
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinCharTwoSize
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
@@ -390,9 +391,7 @@ private theorem not_polynomiallyBounded_of_exp_div_le {g : ℕ → ℕ} {n₀ C 
   have hdiv : ((C * k : ℕ) : ℝ) / C = (k : ℝ) := by
     rw [Nat.cast_mul, mul_div_cancel_left₀ _ (Nat.cast_ne_zero.2 hC.ne')]
   rw [hdiv] at hlow
-  have h2e : (2 : ℝ) ^ k ≤ Real.exp (k : ℝ) := by
-    have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_lt_exp one_ne_zero]
-    simpa [Real.exp_natCast_mul] using pow_le_pow_left₀ zero_le_two h2 k
+  have h2e : (2 : ℝ) ^ k ≤ Real.exp (k : ℝ) := Real.two_pow_le_exp k
   exact absurd (Nat.cast_lt (α := ℝ).2 hlt) (not_lt_of_ge (by simpa using h2e.trans hlow))
 
 /-- **`PC` over characteristic `≠ 2` does not polynomially simulate `PC` in characteristic `2`**:

@@ -22,8 +22,9 @@ something the local run does not reproduce (another working directory or environ
 It separately tests the required aggregator's dependencies, publication output and failure
 semantics.
 
-`LOCAL_STEPS` run after the mirrored steps and have no CI counterpart. They check failures that
-only a local machine can produce.
+`LOCAL_STEPS` run after the mirrored steps and have no CI counterpart yet: post-build
+Lean-dependent Python tooling suites not yet mirrored in `.github/workflows/lean_action_ci.yml`
+and local-only checks for failures that only a local machine can produce.
 """
 
 from __future__ import annotations
@@ -92,7 +93,7 @@ STEPS = (
          ("python3 -B -m unittest scripts.test_cache_publish.RealLakePublicationTests",)),
     Step("lake build",
          ("lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all "
-          "@/checkInitImports @mathlib/lint-style",)),
+          "@/checkInitImports @/frontier_lint @mathlib/lint-style",)),
     Step("lake lint", ("lake lint",)),
     Step("Test post-build Python tooling",
          ("command -v lake",
@@ -103,7 +104,8 @@ STEPS = (
           "python3 -B -m unittest scripts/test_check_reduction_witnesses.py",
           "python3 -B -m unittest scripts/test_check_hardness_assumptions.py",
           "python3 -B -m unittest scripts/test_parallel_defs.py",
-          "python3 -B -m unittest scripts/test_check_init_imports.py")),
+          "python3 -B -m unittest scripts/test_check_init_imports.py",
+          "python3 -B -m unittest scripts/test_frontier_lint.py")),
     Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py --no-build-check",)),
     # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
     # scan finds. Run the command by hand to read that.
@@ -126,6 +128,20 @@ STEPS = (
 
 # Run after `STEPS`; not CI steps, so `scripts/test_full_check.py` keeps their names apart from CI's.
 LOCAL_STEPS = (
+    # Post-build Lean-dependent Python tooling suites not yet mirrored in
+    # `.github/workflows/lean_action_ci.yml` (kept in `LOCAL_STEPS` until draft #11267 lands or
+    # closes so this change does not collide with the workflow file).
+    Step("Test post-build lean_outputs tooling",
+         ("command -v lake",
+          "command -v lean",
+          "test -d .lake/packages",
+          "python3 -B -m unittest scripts/test_lean_outputs.py")),
+    Step("Test native tidy-usage metadata fixtures",
+         ("command -v lake",
+          "command -v lean",
+          "test -d .lake/packages",
+          "python3 -B -m unittest scripts/test_tidy_usage.py"),
+         env={"TIDY_USAGE_NATIVE": "1"}),
     # The local artifact cache restores outputs without their warnings, which `--wfail` and
     # `--iofail` then miss (#4523). CI's remote cache is published only from `main`.
     Step("Re-elaborate root-package files restored from the artifact cache",
@@ -138,6 +154,21 @@ PREFLIGHT = {
 }
 
 CI_ONLY = {
+    "Restore build outputs published by bump/next":
+        "the first main push on new pins only; CI cache. check.sh runs scripts/cache/ensure.sh",
+    "Stop after an unconfirmed bump-cache shutdown":
+        "the first main push on new pins only; fails the job when the bump-cache download may "
+        "still be running",
+    "Stage bump/next cache publication":
+        "manual runs on `bump/next` only; stages outputs for the bump bucket",
+    "Hand off staged bump/next files to the bump publisher":
+        "manual runs on `bump/next` only; hands the staged outputs to `publish-bump-cache`",
+    "Dependency pins follow upstream cslib":
+        "pull requests that change a pin only; asks GitHub about upstream cslib. Run "
+        "`scripts/check_pin.py` to see it",
+    "bump/next accepts only Lean repairs":
+        "pull requests into `bump/next` only. Run `scripts/check_pin.py --bump-next-pr REF` to "
+        "see it",
     "Encoding readability report":
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
@@ -147,7 +178,7 @@ CI_ONLY = {
     "Long-proof notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
     "Tactic adoption and hygiene notice (advisory)":
-        "advisory; never fails the job. Run `scripts/check_tactic_adoption.py --base REF` to see it",
+        "advisory; never fails the job. Run `scripts/frontier_lint.py tactics --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
@@ -156,6 +187,12 @@ CI_ONLY = {
         "merge groups only; the `lake build` step with `--fail-fast`, so a failing group ends sooner",
     "Sample runner disk use": "hosted-runner disk telemetry",
     "Report runner disk use": "hosted-runner disk telemetry",
+    "Attach .lake from the runner's cache volume":
+        "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
+    "Mark .lake on the cache volume complete":
+        "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
+    "Detach .lake from the cache volume":
+        "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake/build from the Actions cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
