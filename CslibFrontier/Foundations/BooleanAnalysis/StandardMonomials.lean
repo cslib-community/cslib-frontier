@@ -8,13 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-public import Mathlib.LinearAlgebra.Basis.Defs
-public import Mathlib.LinearAlgebra.Projection
-public import Mathlib.RingTheory.Ideal.Defs
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
-import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Combinatorics.Colex
-import Mathlib.LinearAlgebra.Basis.Basic
 
 /-!
 # Standard monomials and normal forms on the Boolean cube
@@ -298,7 +293,7 @@ theorem monomial_mem_standardSpan {I : Ideal ((V → Bool) → 𝕜)} {S : Finse
   subset_span ⟨S, h, rfl⟩
 
 /-- A product by a monomial, as a combination of monomials. -/
-theorem monomial_mul_eq_sum (W : Finset V) (g : (V → Bool) → 𝕜) :
+private theorem monomial_mul_eq_sum (W : Finset V) (g : (V → Bool) → 𝕜) :
     monomial 𝕜 W * g = ∑ T, (monomialBasis 𝕜 V).repr g T • monomial 𝕜 (W ∪ T) := by
   conv_lhs => rw [eq_sum_repr_smul_monomial g]
   rw [mul_sum]
@@ -392,14 +387,14 @@ theorem isStandard_empty {I : Ideal ((V → Bool) → 𝕜)} (h1 : (1 : (V → B
 
 variable (o) in
 /-- The standard monomials up to a position span part of the standard span. -/
-theorem span_le_standardSpan (I : Ideal ((V → Bool) → 𝕜)) (k : ℕ) :
+private theorem span_le_standardSpan (I : Ideal ((V → Bool) → 𝕜)) (k : ℕ) :
     span 𝕜 (monomial 𝕜 '' {T | IsStandard o I T ∧ o.key T ≤ k}) ≤ standardSpan o I :=
   span_mono (Set.image_mono fun _ hT => hT.1)
 
 variable (o) in
 /-- Every monomial is congruent modulo `I` to a combination of standard monomials that do not come
 after it. -/
-theorem monomial_mem_sup (I : Ideal ((V → Bool) → 𝕜)) (S : Finset V) :
+private theorem monomial_mem_sup (I : Ideal ((V → Bool) → 𝕜)) (S : Finset V) :
     monomial 𝕜 S ∈ span 𝕜 (monomial 𝕜 '' {T | IsStandard o I T ∧ o.key T ≤ o.key S}) ⊔
       I.restrictScalars 𝕜 := by
   suffices ∀ n, ∀ S : Finset V, o.key S = n → monomial 𝕜 S ∈
@@ -535,7 +530,7 @@ theorem normalForm_mem_lowDegree {D : ℕ} {g : (V → Bool) → 𝕜} (hg : g �
 /-! ### Restrictions and normal forms -/
 
 /-- A restriction as a combination of monomials. -/
-theorem restrictOn_eq_sum (D : Finset V) (b : V → Bool) (g : (V → Bool) → 𝕜) :
+private theorem restrictOn_eq_sum (D : Finset V) (b : V → Bool) (g : (V → Bool) → 𝕜) :
     restrictOn 𝕜 D b g = ∑ T, (if ∀ i ∈ T ∩ D, b i = true then
       (monomialBasis 𝕜 V).repr g T else 0) • monomial 𝕜 (T \ D) := by
   conv_lhs => rw [eq_sum_repr_smul_monomial g]
@@ -550,8 +545,9 @@ theorem repr_restrictOn (D : Finset V) (b : V → Bool) (g : (V → Bool) → �
   rw [restrictOn_eq_sum, repr_sum_smul_monomial]
 
 /-- The monomials of a restriction avoid the restricted variables. -/
-theorem disjoint_of_repr_restrictOn_ne_zero {D : Finset V} {b : V → Bool} {g : (V → Bool) → 𝕜}
-    {U : Finset V} (h : (monomialBasis 𝕜 V).repr (restrictOn 𝕜 D b g) U ≠ 0) : Disjoint U D := by
+private theorem disjoint_of_repr_restrictOn_ne_zero {D : Finset V} {b : V → Bool}
+    {g : (V → Bool) → 𝕜} {U : Finset V} (h : (monomialBasis 𝕜 V).repr (restrictOn 𝕜 D b g) U ≠ 0) :
+    Disjoint U D := by
   rw [repr_restrictOn] at h
   obtain ⟨T, -, hT⟩ := exists_ne_zero_of_sum_ne_zero h
   split_ifs at hT with h₁

@@ -400,7 +400,7 @@ variable {C} {K : ℕ}
 
 omit [Fintype R] in
 /-- An axiom of a cluster not adjacent to `v` does not depend on the variables of `v`. -/
-theorem restrictOn_axiom (hloc : C.IsLocal K) {u : L} {f : (V → Bool) → 𝕜}
+private theorem restrictOn_axiom (hloc : C.IsLocal K) {u : L} {f : (V → Bool) → 𝕜}
     (hf : f ∈ C.axioms u) {v : R} (hv : v ∉ C.nbrs u) (b : V → Bool) :
     restrictOn 𝕜 (C.vars v) b f = f := by
   obtain ⟨T, -, hT, hloc⟩ := hloc u f hf
@@ -413,7 +413,7 @@ omit [Fintype R] in
 /-- A restriction of the cluster `v` maps the ideal of `J` into that of `J'` when it sets to zero
 or keeps each background axiom, and each cluster of `J` is either set to zero or lies in `J'` and
 is not adjacent to `v`. -/
-theorem restrictOn_mem_ideal (hloc : C.IsLocal K) {J J' : Finset L} {v : R} {b : V → Bool}
+private theorem restrictOn_mem_ideal (hloc : C.IsLocal K) {J J' : Finset L} {v : R} {b : V → Bool}
     (hbg : ∀ g ∈ C.background, restrictOn 𝕜 (C.vars v) b g = 0 ∨ restrictOn 𝕜 (C.vars v) b g = g)
     (hJ : ∀ u ∈ J, (u ∈ J' ∧ v ∉ C.nbrs u) ∨ ∀ f ∈ C.axioms u, restrictOn 𝕜 (C.vars v) b f = 0)
     {f : (V → Bool) → 𝕜} (hf : f ∈ C.ideal J) : restrictOn 𝕜 (C.vars v) b f ∈ C.ideal J' := by
@@ -542,7 +542,7 @@ theorem reduction_monomial (s : ℝ) (S : Finset V) :
     (fun S => normalForm o (C.ideal (C.support s (C.touched S))) (monomial 𝕜 S)) S
 
 variable (C o) in
-theorem reduction_eq_sum (s : ℝ) (g : (V → Bool) → 𝕜) :
+private theorem reduction_eq_sum (s : ℝ) (g : (V → Bool) → 𝕜) :
     C.reduction o s g = ∑ T, (monomialBasis 𝕜 V).repr g T •
       normalForm o (C.ideal (C.support s (C.touched T))) (monomial 𝕜 T) := by
   conv_lhs => rw [eq_sum_repr_smul_monomial g]
