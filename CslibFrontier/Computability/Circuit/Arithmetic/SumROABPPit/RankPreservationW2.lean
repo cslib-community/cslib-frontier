@@ -25,6 +25,7 @@ import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.RingTheory.AlgebraicIndependent.Defs
+import Mathlib.RingTheory.MvPolynomial.Tower
 
 /-!
 # Width-2 Interval Rank Preservation and Single-ROABP Hitting Set
@@ -56,20 +57,9 @@ private abbrev SVFrac (E : Type*) [Field E] (k : ℕ) := FractionRing (SVPoly E 
 private theorem aeval_svGenFrac_eq {E : Type*} [Field E] {n : ℕ} (α : Fin n → E) (k : ℕ)
     (f : MvPolynomial (Fin n) E) :
     MvPolynomial.aeval (svGenFrac α k) f =
-      algebraMap (SVPoly E k) (SVFrac E k) (MvPolynomial.aeval (svGen α k) f) := by
-  induction f using MvPolynomial.induction_on with
-  | C r => rw [aeval_C, aeval_C, IsScalarTower.algebraMap_apply E (SVPoly E k) _, algebraMap_eq]
-  | add p q hp hq => rw [map_add, map_add, map_add, hp, hq]
-  | mul_X p v hp =>
-    rw [map_mul, map_mul, map_mul, aeval_X, aeval_X, hp]
-    rfl
-
-private theorem aeval_map_eq {R S T : Type*} [CommSemiring R] [CommSemiring S] [CommSemiring T]
-    [Algebra R S] [Algebra S T] [Algebra R T] [IsScalarTower R S T] {σ : Type*}
-    (φ : σ → T) (f : MvPolynomial σ R) :
-    MvPolynomial.aeval φ (MvPolynomial.map (algebraMap R S) f) = MvPolynomial.aeval φ f := by
-  rw [MvPolynomial.aeval_def, MvPolynomial.eval₂_map, ← IsScalarTower.algebraMap_eq R S T]
-  rfl
+      algebraMap (SVPoly E k) (SVFrac E k) (MvPolynomial.aeval (svGen α k) f) :=
+  MvPolynomial.aeval_algebraMap_apply (R := E) (A := SVPoly E k) (B := SVFrac E k)
+    (svGen α k) f
 
 /-! ### §1. Elementary `2 × 2` Specialization Helpers -/
 private theorem det_map_algHom {R S T : Type*} [CommRing R] [CommRing S] [CommRing T]
@@ -751,7 +741,7 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
   have hlayer_c : ∀ (t : Fin (n + 2)) (ht : ∀ v ∈ τ.support, (P.order.symm v).val + 1 ≠ t.val)
       (r s : Fin 2), MvPolynomial.aeval φψ (P.paddedLayer t r s) =
         C (MvPolynomial.aeval φ₁ (P.paddedLayer t r s)) := fun t ht r s => by
-    rw [← aeval_map_eq (S := SVFrac E 1),
+    rw [← MvPolynomial.aeval_map_algebraMap (A := SVFrac E 1),
       aeval_congr_of_coeff_zero (σ₂ := fun u =>
         (C : SVFrac E 1 →+* MvPolynomial (Fin n) (SVFrac E 1)) (φ₁ u)) fun v ⟨d, hd, hdv⟩ => by
       rw [MvPolynomial.coeff_map] at hd
@@ -760,7 +750,7 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
       have hv_not : v ∉ τ.support := fun hm => ht v hm hv_eq
       dsimp only [φψ]
       rw [ite_eq_right hv_not, add_zero]]
-    rw [aeval_map_eq (R := E)]
+    rw [MvPolynomial.aeval_map_algebraMap (R := E)]
     let ιC : SVFrac E 1 →ₐ[E] MvPolynomial (Fin n) (SVFrac E 1) :=
       IsScalarTower.toAlgHom E (SVFrac E 1) (MvPolynomial (Fin n) (SVFrac E 1))
     change MvPolynomial.aeval (fun u => ιC (φ₁ u)) (P.paddedLayer t r s) =
@@ -776,7 +766,7 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
     if u ∈ τ.support then (X u : MvPolynomial (Fin n) (SVFrac E 1)) else 0
   have hU_k : ∀ a b : Fin 2, MvPolynomial.aeval φψ (U a b) = kill (Ush a b) := fun a b => by
     simp only [U, Ush, shiftedFrozenInterval, PF₁, P.intervalProd_baseChange, Matrix.map_apply]
-    rw [← aeval_map_eq (S := SVFrac E 1),
+    rw [← MvPolynomial.aeval_map_algebraMap (A := SVFrac E 1),
       ← AlgHom.comp_apply kill (shiftFreeze φ₁ ∅)]
     exact congrArg (fun g : MvPolynomial (Fin n) (SVFrac E 1) →ₐ[SVFrac E 1] _ => g _)
       (MvPolynomial.algHom_ext fun v => by

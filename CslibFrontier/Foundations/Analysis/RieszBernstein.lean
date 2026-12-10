@@ -377,12 +377,8 @@ lemma sum_exp_fejerRieszNode_of_mul {m : ℕ} (hm : 0 < m) (q : ℤ) :
   simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
     Nat.cast_mul, Nat.cast_ofNat]
 
-private lemma int_not_dvd_of_abs_lt {d x : ℤ} (hx0 : x ≠ 0) (habs : |x| < d) : ¬ d ∣ x := by
-  rintro ⟨q, rfl⟩
-  have hq : 1 ≤ |q| := Int.one_le_abs fun h => hx0 (by simp [h])
-  have hd : 0 ≤ d := ((abs_nonneg _).trans_lt habs).le
-  rw [abs_mul, abs_of_nonneg hd] at habs
-  exact not_le_of_gt habs (by simpa only [mul_one] using mul_le_mul_of_nonneg_left hq hd)
+private lemma int_not_dvd_of_abs_lt {d x : ℤ} (hx0 : x ≠ 0) (habs : |x| < d) : ¬ d ∣ x :=
+  fun hd => not_le_of_gt habs (Int.le_of_dvd (abs_pos.mpr hx0) ((dvd_abs ..).mpr hd))
 
 /-- The Fejér–Riesz weights form a probability distribution on $\mathrm{Fin}(2m)$:
 $\sum_{k=0}^{2m-1} w_k = 1$. -/

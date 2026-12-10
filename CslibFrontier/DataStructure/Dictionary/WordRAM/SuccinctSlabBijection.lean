@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Pure Slab Bijection Preservation (`gmPushSlab`, `gmPopSlab`)
@@ -56,7 +58,7 @@ theorem nslabs_lt_maxFullSlabs_of_mul_le {n_max n_slabs : ℕ}
     n_slabs < maxFullSlabs n_max := by
   unfold maxFullSlabs
   rw [ite_eq_right (by omega)]
-  exact Nat.lt_of_succ_le ((Nat.le_div_iff_mul_le (slabSize_pos n_max)).mpr hle)
+  stride_omega [slabSize_pos n_max]
 
 theorem slabPtrOf_inj {n_max : ℕ} {gm q_fn : ℕ → ℕ} {n_slabs : ℕ}
     (hslab : SlabBijection n_max gm q_fn n_slabs)
@@ -151,70 +153,6 @@ private theorem gmCompactSlab_link_eq {n_max : ℕ} {gm : ℕ → ℕ}
 
 /-! ## Section 1: Pure `gmPushSlab` and `SlabBijection` preservation -/
 
-private theorem gmSlabDirBase_le_tailPtrBase (n_max : ℕ) :
-    gmSlabDirBase n_max ≤ gmTailPtrBase n_max := Nat.le_add_right _ _
-
-private theorem gmTailPtrBase_le_slabMetaBase (n_max : ℕ) :
-    gmTailPtrBase n_max ≤ gmSlabMetaBase n_max := by
-  simp only [gmSlabMetaBase, gmTailOwnerBase]
-  omega
-
-private theorem gmSlabDirBase_le_slabMetaBase (n_max : ℕ) :
-    gmSlabDirBase n_max ≤ gmSlabMetaBase n_max :=
-  (gmSlabDirBase_le_tailPtrBase n_max).trans (gmTailPtrBase_le_slabMetaBase n_max)
-
-private theorem gmSlabDirIdx_lt_tailPtrBase {n_max b s : ℕ}
-    (hb : b < numBuckets n_max) (hs : s < dirSlabsPerBucket n_max) :
-    gmSlabDirIdx n_max b s < gmTailPtrBase n_max := by
-  have hmul := Nat.mul_le_mul_right (dirSlabsPerBucket n_max) hb
-  rw [Nat.succ_mul] at hmul
-  simp only [gmSlabDirIdx, gmTailPtrBase]
-  omega
-
-private theorem gmSlabDirIdx_eq_iff {n_max b₁ s₁ b₂ s₂ : ℕ}
-    (hs₁ : s₁ < dirSlabsPerBucket n_max) (hs₂ : s₂ < dirSlabsPerBucket n_max) :
-    gmSlabDirIdx n_max b₁ s₁ = gmSlabDirIdx n_max b₂ s₂ ↔ b₁ = b₂ ∧ s₁ = s₂ := by
-  refine ⟨fun h => ?_, by rintro ⟨rfl, rfl⟩; rfl⟩
-  simp only [gmSlabDirIdx] at h
-  have hq := congrArg (· / dirSlabsPerBucket n_max)
-    (by rw [Nat.mul_comm b₁, Nat.mul_comm b₂] at h; omega :
-      s₁ + dirSlabsPerBucket n_max * b₁ = s₂ + dirSlabsPerBucket n_max * b₂)
-  rw [Nat.add_mul_div_left _ _ (by omega), Nat.add_mul_div_left _ _ (by omega),
-    Nat.div_eq_of_lt hs₁, Nat.div_eq_of_lt hs₂] at hq
-  have hb : b₁ = b₂ := by omega
-  subst hb
-  exact ⟨rfl, by omega⟩
-
-private def updIf (P : Prop) [Decidable P] (a v : ℕ) (f : ℕ → ℕ) : ℕ → ℕ :=
-  if P then Function.update f a v else f
-
-private theorem updIf_apply {P : Prop} [Decidable P] {a v x : ℕ} {f : ℕ → ℕ} :
-    updIf P a v f x = if P ∧ x = a then v else f x := by
-  unfold updIf
-  by_cases hP : P <;> by_cases hx : x = a <;> simp [hP, hx]
-
-private theorem updIf_of_ne {P : Prop} [Decidable P] {a v x : ℕ} {f : ℕ → ℕ}
-    (h : P → x ≠ a) : updIf P a v f x = f x := by
-  rw [updIf_apply, ite_eq_right fun hP => h hP.1 hP.2]
-
-private theorem meta_iff {M p q r k : ℕ} (hr : r < 4) (hk : k < 4) :
-    M + 4 * p + r = M + 4 * q + k ↔ r = k ∧ p = q := by omega
-private theorem bkt_iff {a b r k : ℕ} (hr : r < 3) (hk : k < 3) :
-    4 + 3 * a + r = 4 + 3 * b + k ↔ r = k ∧ a = b := by omega
-private theorem ne_of_lt_meta {n_max x p r : ℕ} (hx : x < gmSlabMetaBase n_max) :
-    x ≠ gmSlabMetaBase n_max + 4 * p + r := by omega
-private theorem lt_dir_ne_dir {n_max x b s : ℕ} (hx : x < gmSlabDirBase n_max) :
-    x ≠ gmSlabDirIdx n_max b s := by
-  simp only [gmSlabDirIdx]
-  omega
-private theorem bkt_lt_dir {n_max b r : ℕ} (hb : b < numBuckets n_max) (hr : r < 3) :
-    4 + 3 * b + r < gmSlabDirBase n_max := by
-  simp only [gmSlabDirBase]
-  omega
-private theorem gmOwnB_eq (n_max p : ℕ) :
-    gmSlabOwnerBIdx n_max p = gmSlabMetaBase n_max + 4 * p + 0 := rfl
-private theorem gmQIdx_eq (b : ℕ) : gmQIdx b = 4 + 3 * b + 0 := rfl
-
 /-- Pure `GlobalMeta` update allocating a new full slab `p_new = gm 0` as the new top slab
 `s_new = gm (gmQIdx b)` of bucket `b`. -/
 @[expose]
@@ -235,56 +173,6 @@ def gmPushSlab (n_max : ℕ) (gm : ℕ → ℕ) (b : ℕ) : ℕ → ℕ :=
       (Function.update gm₃ (gmSlabTopIdx b) p_new)
       (gmQIdx b) (q_b + 1))
     0 (p_new + 1)
-
-private def pushCore (n_max : ℕ) (gm : ℕ → ℕ) (b q_b p_new top_old : ℕ) : ℕ → ℕ :=
-  Function.update (Function.update (Function.update
-    (updIf (q_b < dirSlabsPerBucket n_max) (gmSlabDirIdx n_max b q_b) p_new
-      (updIf (0 < q_b) (gmSlabAboveIdx n_max top_old) p_new
-        (Function.update (Function.update (Function.update gm
-          (gmSlabOwnerBIdx n_max p_new) b) (gmSlabOwnerSIdx n_max p_new) q_b)
-          (gmSlabBelowIdx n_max p_new) top_old)))
-    (gmSlabTopIdx b) p_new) (gmQIdx b) (q_b + 1)) 0 (p_new + 1)
-
-private theorem pushCore_lt_meta {n_max b q_b p_new top_old x : ℕ} {gm : ℕ → ℕ}
-    (hx : x < gmSlabMetaBase n_max) :
-    pushCore n_max gm b q_b p_new top_old x =
-      Function.update (Function.update (Function.update
-        (updIf (q_b < dirSlabsPerBucket n_max) (gmSlabDirIdx n_max b q_b) p_new gm)
-        (gmSlabTopIdx b) p_new) (gmQIdx b) (q_b + 1)) 0 (p_new + 1) x := by
-  unfold pushCore
-  simp only [gmOwnB_eq, gmSlabOwnerSIdx, gmSlabBelowIdx, gmSlabAboveIdx,
-    Function.update_apply, updIf_apply, ne_of_lt_meta hx, and_false, ↓reduceIte]
-
-private theorem pushCore_bkt {n_max b q_b p_new top_old b' r : ℕ} {gm : ℕ → ℕ}
-    (hb' : b' < numBuckets n_max) (hr : r < 3) :
-    pushCore n_max gm b q_b p_new top_old (4 + 3 * b' + r) =
-      if r = 0 ∧ b' = b then q_b + 1
-      else if r = 2 ∧ b' = b then p_new else gm (4 + 3 * b' + r) := by
-  have hlt := bkt_lt_dir hb' hr
-  rw [pushCore_lt_meta (hlt.trans_le (gmSlabDirBase_le_slabMetaBase n_max)),
-    Function.update_of_ne (by omega)]
-  simp only [Function.update_apply, updIf_apply, lt_dir_ne_dir hlt, gmQIdx_eq, gmSlabTopIdx,
-    bkt_iff hr (k := 0) (by decide), bkt_iff hr (k := 2) (by decide), and_false, ↓reduceIte]
-
-private theorem pushCore_meta {n_max b q_b p_new top_old p r : ℕ} {gm : ℕ → ℕ}
-    (hb : b < numBuckets n_max) (hr : r < 4) :
-    pushCore n_max gm b q_b p_new top_old (gmSlabMetaBase n_max + 4 * p + r) =
-      if 0 < q_b ∧ r = 3 ∧ p = top_old then p_new else if r = 2 ∧ p = p_new then top_old
-      else if r = 1 ∧ p = p_new then q_b else if r = 0 ∧ p = p_new then b
-      else gm (gmSlabMetaBase n_max + 4 * p + r) := by
-  have hdm := gmSlabDirBase_le_slabMetaBase n_max
-  have htm := gmTailPtrBase_le_slabMetaBase n_max
-  have hq : gmQIdx b < gmSlabMetaBase n_max := (bkt_lt_dir hb (r := 0) (by decide)).trans_le hdm
-  have ht : gmSlabTopIdx b < gmSlabMetaBase n_max :=
-    (bkt_lt_dir hb (r := 2) (by decide)).trans_le hdm
-  unfold pushCore
-  rw [Function.update_of_ne (by simp only [gmSlabDirBase] at hdm; omega),
-    Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    updIf_of_ne fun hq' => Nat.ne_of_gt
-      ((gmSlabDirIdx_lt_tailPtrBase hb hq').trans_le (htm.trans (by omega)))]
-  simp only [updIf_apply, Function.update_apply, gmOwnB_eq, gmSlabOwnerSIdx, gmSlabBelowIdx,
-    gmSlabAboveIdx, meta_iff hr (k := 0) (by decide), meta_iff hr (k := 1) (by decide),
-    meta_iff hr (k := 2) (by decide), meta_iff hr (k := 3) (by decide)]
 
 /-- Field-by-field description of `gmPushSlab` across all `GlobalMeta` sub-arrays. -/
 theorem gmPushSlab_fields {n_max : ℕ} (gm : ℕ → ℕ) {b : ℕ} (hb : b < numBuckets n_max) :
@@ -310,49 +198,18 @@ theorem gmPushSlab_fields {n_max : ℕ} (gm : ℕ → ℕ) {b : ℕ} (hb : b < n
       if p = gm 0 then gm (gmSlabTopIdx b) else gm (gmSlabBelowIdx n_max p)) ∧
     (∀ p, gmPushSlab n_max gm b (gmSlabAboveIdx n_max p) =
       if 0 < gm (gmQIdx b) ∧ p = gm (gmSlabTopIdx b) then gm 0
-      else gm (gmSlabAboveIdx n_max p)) := by
-  have hdt := gmSlabDirBase_le_tailPtrBase n_max
-  have htm := gmTailPtrBase_le_slabMetaBase n_max
-  have hlt1 : 1 < gmSlabDirBase n_max := by simp only [gmSlabDirBase]; omega
-  have hQ : gmQIdx b < gmSlabDirBase n_max := bkt_lt_dir hb (r := 0) (by decide)
-  have hT : gmSlabTopIdx b < gmSlabDirBase n_max := bkt_lt_dir hb (r := 2) (by decide)
-  set q_b := gm (gmQIdx b)
-  set p_new := gm 0
-  set top_old := gm (gmSlabTopIdx b)
-  have hcore : gmPushSlab n_max gm b = pushCore n_max gm b q_b p_new top_old := rfl
-  rw [hcore]
-  clear_value q_b p_new top_old
-  have hm (p r) (hr : r < 4) :=
-    pushCore_meta (gm := gm) (q_b := q_b) (p_new := p_new) (top_old := top_old) hb (p := p) hr
-  have hbkt (b') (hb' : b' < numBuckets n_max) (r) (hr : r < 3) :=
-    pushCore_bkt (gm := gm) (b := b) (q_b := q_b) (p_new := p_new) (top_old := top_old) hb' hr
-  refine ⟨Function.update_self .., ?_,
-    fun b' hb' => by simpa [gmRIdx] using hbkt b' hb' 1 (by decide), ?_,
-    fun b' hb' => by simpa [gmQIdx_eq] using hbkt b' hb' 0 (by decide),
-    fun b' hb' => by simpa [gmSlabTopIdx] using hbkt b' hb' 2 (by decide), ?_,
-    fun p => by simpa [gmOwnB_eq] using hm p 0 (by decide),
-    fun p => by simpa [gmSlabOwnerSIdx] using hm p 1 (by decide),
-    fun p => by simpa [gmSlabBelowIdx] using hm p 2 (by decide),
-    fun p => by simpa [gmSlabAboveIdx] using hm p 3 (by decide)⟩
-  · rw [pushCore_lt_meta (hlt1.trans_le (gmSlabDirBase_le_slabMetaBase n_max)),
-      Function.update_of_ne (by decide), Function.update_of_ne (by simp only [gmQIdx]; omega),
-      Function.update_of_ne (by simp only [gmSlabTopIdx]; omega),
-      updIf_of_ne fun _ => lt_dir_ne_dir hlt1]
-  · intro idx hlo hhi
-    rw [pushCore_lt_meta hhi, Function.update_of_ne (by simp only [gmSlabDirBase] at hdt; omega),
-      Function.update_of_ne (Nat.ne_of_gt (hQ.trans_le (hdt.trans hlo))),
-      Function.update_of_ne (Nat.ne_of_gt (hT.trans_le (hdt.trans hlo))),
-      updIf_of_ne fun hq => Nat.ne_of_gt ((gmSlabDirIdx_lt_tailPtrBase hb hq).trans_le hlo)]
-  · intro b' hb' s hs
-    have hge : gmSlabDirBase n_max ≤ gmSlabDirIdx n_max b' s := by simp only [gmSlabDirIdx]; omega
-    rw [pushCore_lt_meta ((gmSlabDirIdx_lt_tailPtrBase hb' hs).trans_le htm),
-      Function.update_of_ne (by simp only [gmSlabDirBase] at hge; omega),
-      Function.update_of_ne (Nat.ne_of_gt (hQ.trans_le hge)),
-      Function.update_of_ne (Nat.ne_of_gt (hT.trans_le hge)), updIf_apply]
-    by_cases h : b' = b ∧ s = q_b
-    · rcases h with ⟨rfl, rfl⟩
-      rw [ite_eq_left ⟨hs, rfl⟩, ite_eq_left ⟨rfl, rfl⟩]
-    · rw [ite_eq_right h, ite_eq_right fun ⟨hq, heq⟩ => h ((gmSlabDirIdx_eq_iff hs hq).mp heq)]
+      else gm (gmSlabAboveIdx n_max p)) :=
+  ⟨by update_simp [gmPushSlab], by update_simp [gmPushSlab],
+    fun _ _ => by update_simp [gmPushSlab],
+    fun _ _ _ => by update_simp [gmPushSlab],
+    fun b' _ => by by_cases h : b' = b <;> update_simp [gmPushSlab],
+    fun b' _ => by by_cases h : b' = b <;> update_simp [gmPushSlab],
+    fun b' _ s _ => by by_cases h : b' = b ∧ s = gm (gmQIdx b) <;> update_simp [gmPushSlab],
+    fun p => by by_cases h : p = gm 0 <;> update_simp [gmPushSlab],
+    fun p => by by_cases h : p = gm 0 <;> update_simp [gmPushSlab],
+    fun p => by by_cases h : p = gm 0 <;> update_simp [gmPushSlab],
+    fun p => by
+      by_cases h : 0 < gm (gmQIdx b) ∧ p = gm (gmSlabTopIdx b) <;> update_simp [gmPushSlab]⟩
 
 /-- `gmPushSlab` preserves `TailBijection`. -/
 theorem tailBijection_gmPushSlab {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
@@ -513,91 +370,15 @@ theorem gmUnlinkTopSlab_fields {n_max : ℕ} (gm : ℕ → ℕ) {b : ℕ} (hb : 
         if b' = b then gm (gmSlabBelowIdx n_max (gm (gmSlabTopIdx b)))
         else gm (gmSlabTopIdx b')) ∧
     (∀ idx, gmSlabDirBase n_max ≤ idx → gmUnlinkTopSlab n_max gm b idx = gm idx) ∧
-    (∀ b' s, slabPtrOf n_max (gmUnlinkTopSlab n_max gm b) b' s = slabPtrOf n_max gm b' s) := by
-  have hQ : gmQIdx b < gmSlabDirBase n_max := bkt_lt_dir hb (r := 0) (by decide)
-  have hT : gmSlabTopIdx b < gmSlabDirBase n_max := bkt_lt_dir hb (r := 2) (by decide)
-  have hge : ∀ idx, gmSlabDirBase n_max ≤ idx → gmUnlinkTopSlab n_max gm b idx = gm idx := by
-    intro idx hidx
-    unfold gmUnlinkTopSlab
-    rw [Function.update_of_ne (Nat.ne_of_gt (hQ.trans_le hidx)),
-      Function.update_of_ne (Nat.ne_of_gt (hT.trans_le hidx))]
-  have hbkt : ∀ b' r, r < 3 → gmUnlinkTopSlab n_max gm b (4 + 3 * b' + r) =
-      if r = 0 ∧ b' = b then gm (gmQIdx b) - 1
-      else if r = 2 ∧ b' = b then gm (gmSlabBelowIdx n_max (gm (gmSlabTopIdx b)))
-      else gm (4 + 3 * b' + r) := by
-    intro b' r hr
-    unfold gmUnlinkTopSlab
-    simp only [Function.update_apply, gmQIdx_eq, gmSlabTopIdx,
-      bkt_iff hr (k := 0) (by decide), bkt_iff hr (k := 2) (by decide)]
-  have hlt4 : ∀ c, c < 4 → gmUnlinkTopSlab n_max gm b c = gm c := fun c hc => by
-    unfold gmUnlinkTopSlab
-    rw [Function.update_of_ne (by simp only [gmQIdx]; omega),
-      Function.update_of_ne (by simp only [gmSlabTopIdx]; omega)]
-  have hdm := gmSlabDirBase_le_slabMetaBase n_max
-  refine ⟨hlt4 0 (by decide), hlt4 1 (by decide),
-    fun b' _ => by simpa [gmRIdx] using hbkt b' 1 (by decide),
-    fun b' _ => by simpa [gmQIdx_eq] using hbkt b' 0 (by decide),
-    fun b' _ => by simpa [gmSlabTopIdx] using hbkt b' 2 (by decide), hge,
-    slabPtrOf_congr (hlt4 0 (by decide))
-      (fun _ _ => hge _ (by simp only [gmSlabOwnerBIdx]; omega))
-      (fun _ _ => hge _ (by simp only [gmSlabOwnerSIdx]; omega))⟩
-
-private def compactCore (n_max : ℕ) (gmA : ℕ → ℕ)
-    (p_del p_last b_last s_last bel_last abv_last q_last : ℕ) : ℕ → ℕ :=
-  Function.update (Function.update (Function.update (Function.update (Function.update
-    (updIf (s_last + 1 < q_last) (gmSlabBelowIdx n_max abv_last) p_del
-      (updIf (0 < s_last) (gmSlabAboveIdx n_max bel_last) p_del
-        (updIf (s_last + 1 = q_last) (gmSlabTopIdx b_last) p_del
-          (updIf (s_last < dirSlabsPerBucket n_max)
-            (gmSlabDirIdx n_max b_last s_last) p_del gmA))))
-    (gmSlabOwnerBIdx n_max p_del) b_last) (gmSlabOwnerSIdx n_max p_del) s_last)
-    (gmSlabBelowIdx n_max p_del) bel_last) (gmSlabAboveIdx n_max p_del) abv_last) 0 p_last
-
-private theorem compactCore_lt_meta {n_max p_del p_last b_last s_last bel_last abv_last q_last
-    x : ℕ} {gmA : ℕ → ℕ} (hx : x < gmSlabMetaBase n_max) :
-    compactCore n_max gmA p_del p_last b_last s_last bel_last abv_last q_last x =
-      Function.update
-        (updIf (s_last + 1 = q_last) (gmSlabTopIdx b_last) p_del
-          (updIf (s_last < dirSlabsPerBucket n_max)
-            (gmSlabDirIdx n_max b_last s_last) p_del gmA)) 0 p_last x := by
-  unfold compactCore
-  simp only [gmOwnB_eq, gmSlabOwnerSIdx, gmSlabBelowIdx, gmSlabAboveIdx,
-    Function.update_apply, updIf_apply, ne_of_lt_meta hx, and_false, ↓reduceIte]
-
-private theorem compactCore_bkt {n_max p_del p_last b_last s_last bel_last abv_last q_last
-    b' r : ℕ} {gmA : ℕ → ℕ} (hb' : b' < numBuckets n_max) (hr : r < 3) :
-    compactCore n_max gmA p_del p_last b_last s_last bel_last abv_last q_last (4 + 3 * b' + r) =
-      if s_last + 1 = q_last ∧ r = 2 ∧ b' = b_last then p_del else gmA (4 + 3 * b' + r) := by
-  have hlt := bkt_lt_dir hb' hr
-  rw [compactCore_lt_meta (hlt.trans_le (gmSlabDirBase_le_slabMetaBase n_max)),
-    Function.update_of_ne (by omega)]
-  simp only [updIf_apply, lt_dir_ne_dir hlt, gmSlabTopIdx, bkt_iff hr (k := 2) (by decide),
-    and_false, ↓reduceIte]
-
-private theorem compactCore_meta {n_max p_del p_last b_last s_last bel_last abv_last q_last
-    p r : ℕ} {gmA : ℕ → ℕ} (hb : b_last < numBuckets n_max) (hr : r < 4) :
-    compactCore n_max gmA p_del p_last b_last s_last bel_last abv_last q_last
-        (gmSlabMetaBase n_max + 4 * p + r) =
-      if r = 3 ∧ p = p_del then abv_last else if r = 2 ∧ p = p_del then bel_last
-      else if r = 1 ∧ p = p_del then s_last else if r = 0 ∧ p = p_del then b_last
-      else if s_last + 1 < q_last ∧ r = 2 ∧ p = abv_last then p_del
-      else if 0 < s_last ∧ r = 3 ∧ p = bel_last then p_del
-      else gmA (gmSlabMetaBase n_max + 4 * p + r) := by
-  have hdm := gmSlabDirBase_le_slabMetaBase n_max
-  have htm := gmTailPtrBase_le_slabMetaBase n_max
-  have ht : gmSlabTopIdx b_last < gmSlabMetaBase n_max :=
-    (bkt_lt_dir hb (r := 2) (by decide)).trans_le hdm
-  unfold compactCore
-  have h1 : gmSlabMetaBase n_max + 4 * p + r ≠ 0 := by simp only [gmSlabDirBase] at hdm; omega
-  have h2 : ¬(s_last + 1 = q_last ∧ gmSlabMetaBase n_max + 4 * p + r = gmSlabTopIdx b_last) :=
-    by omega
-  have h3 : ¬(s_last < dirSlabsPerBucket n_max ∧
-      gmSlabMetaBase n_max + 4 * p + r = gmSlabDirIdx n_max b_last s_last) :=
-    fun h => Nat.ne_of_gt ((gmSlabDirIdx_lt_tailPtrBase hb h.1).trans_le (htm.trans (by omega))) h.2
-  simp only [Function.update_apply, updIf_apply, h1, h2, h3, ↓reduceIte, gmOwnB_eq,
-    gmSlabOwnerSIdx, gmSlabBelowIdx, gmSlabAboveIdx, meta_iff hr (k := 0) (by decide),
-    meta_iff hr (k := 1) (by decide), meta_iff hr (k := 2) (by decide),
-    meta_iff hr (k := 3) (by decide)]
+    (∀ b' s, slabPtrOf n_max (gmUnlinkTopSlab n_max gm b) b' s = slabPtrOf n_max gm b' s) :=
+  ⟨by update_simp [gmUnlinkTopSlab], by update_simp [gmUnlinkTopSlab],
+    fun _ _ => by update_simp [gmUnlinkTopSlab],
+    fun b' _ => by by_cases h : b' = b <;> update_simp [gmUnlinkTopSlab],
+    fun b' _ => by by_cases h : b' = b <;> update_simp [gmUnlinkTopSlab],
+    fun _ _ => by update_simp [gmUnlinkTopSlab],
+    slabPtrOf_congr (by update_simp [gmUnlinkTopSlab])
+      (fun _ _ => by update_simp [gmUnlinkTopSlab])
+      (fun _ _ => by update_simp [gmUnlinkTopSlab])⟩
 
 /-- Field-by-field description of `gmCompactSlab` when `p_del < gmA 0 - 1` (Stage B of slab pop). -/
 theorem gmCompactSlab_fields_lt {n_max : ℕ} (gmA : ℕ → ℕ) {p_del : ℕ}
@@ -633,55 +414,35 @@ theorem gmCompactSlab_fields_lt {n_max : ℕ} (gmA : ℕ → ℕ) {p_del : ℕ}
       if p = p_del then abv_last
       else if 0 < s_last ∧ p = bel_last then p_del
       else gmA (gmSlabAboveIdx n_max p)) := by
-  have hdt := gmSlabDirBase_le_tailPtrBase n_max
-  have htm := gmTailPtrBase_le_slabMetaBase n_max
-  have hlt1 : 1 < gmSlabDirBase n_max := by simp only [gmSlabDirBase]; omega
   dsimp only
-  set p_last := gmA 0 - 1
-  set b_last := gmA (gmSlabOwnerBIdx n_max p_last)
-  set s_last := gmA (gmSlabOwnerSIdx n_max p_last)
-  set bel_last := gmA (gmSlabBelowIdx n_max p_last)
-  set abv_last := gmA (gmSlabAboveIdx n_max p_last)
-  set q_last := gmA (gmQIdx b_last)
-  have hcore : gmCompactSlab n_max gmA p_del =
-      compactCore n_max gmA p_del p_last b_last s_last bel_last abv_last q_last := by
-    unfold gmCompactSlab
-    rw [ite_eq_left hlt]
-    rfl
-  rw [hcore]
-  clear_value p_last b_last s_last bel_last abv_last q_last
-  have hT_last : gmSlabTopIdx b_last < gmSlabDirBase n_max :=
-    bkt_lt_dir hb_last (r := 2) (by decide)
-  have hm (p r) (hr : r < 4) := compactCore_meta (gmA := gmA) (p_del := p_del) (p_last := p_last)
-    (s_last := s_last) (bel_last := bel_last) (abv_last := abv_last) (q_last := q_last) hb_last
-    (p := p) hr
-  have hbkt (b') (hb' : b' < numBuckets n_max) (r) (hr : r < 3) := compactCore_bkt (gmA := gmA)
-    (p_del := p_del) (p_last := p_last) (b_last := b_last) (s_last := s_last) (bel_last := bel_last)
-    (abv_last := abv_last) (q_last := q_last) hb' hr
-  refine ⟨Function.update_self .., ?_,
-    fun b' hb' => by simpa [gmRIdx] using hbkt b' hb' 1 (by decide),
-    fun b' hb' => by simpa [gmQIdx_eq] using hbkt b' hb' 0 (by decide), ?_,
-    fun b' hb' => by simpa [gmSlabTopIdx, and_comm] using hbkt b' hb' 2 (by decide), ?_,
-    fun p => by simpa [gmOwnB_eq] using hm p 0 (by decide),
-    fun p => by simpa [gmSlabOwnerSIdx] using hm p 1 (by decide),
-    fun p => by simpa [gmSlabBelowIdx] using hm p 2 (by decide),
-    fun p => by simpa [gmSlabAboveIdx] using hm p 3 (by decide)⟩
-  · rw [compactCore_lt_meta (hlt1.trans_le (gmSlabDirBase_le_slabMetaBase n_max)),
-      Function.update_of_ne (by decide), updIf_of_ne fun _ => by simp only [gmSlabTopIdx]; omega,
-      updIf_of_ne fun _ => lt_dir_ne_dir hlt1]
-  · intro idx hlo hhi
-    rw [compactCore_lt_meta hhi, Function.update_of_ne (by simp only [gmSlabDirBase] at hdt; omega),
-      updIf_of_ne fun _ => Nat.ne_of_gt (hT_last.trans_le (hdt.trans hlo)),
-      updIf_of_ne fun hs' => Nat.ne_of_gt ((gmSlabDirIdx_lt_tailPtrBase hb_last hs').trans_le hlo)]
-  · intro b' hb' s hs
-    have hge : gmSlabDirBase n_max ≤ gmSlabDirIdx n_max b' s := by simp only [gmSlabDirIdx]; omega
-    rw [compactCore_lt_meta ((gmSlabDirIdx_lt_tailPtrBase hb' hs).trans_le htm),
-      Function.update_of_ne (by simp only [gmSlabDirBase] at hge; omega),
-      updIf_of_ne fun _ => Nat.ne_of_gt (hT_last.trans_le hge), updIf_apply]
-    by_cases h : b' = b_last ∧ s = s_last
-    · rcases h with ⟨rfl, rfl⟩
-      rw [ite_eq_left ⟨hs, rfl⟩, ite_eq_left ⟨rfl, rfl⟩]
-    · rw [ite_eq_right h, ite_eq_right fun ⟨hs', heq⟩ => h ((gmSlabDirIdx_eq_iff hs hs').mp heq)]
+  refine ⟨by update_simp [gmCompactSlab], by update_simp [gmCompactSlab],
+    fun _ _ => by update_simp [gmCompactSlab],
+    fun _ _ => by update_simp [gmCompactSlab],
+    fun _ _ _ => by update_simp [gmCompactSlab],
+    fun b' _ => by
+      by_cases h : b' = gmA (gmSlabOwnerBIdx n_max (gmA 0 - 1)) ∧
+        gmA (gmSlabOwnerSIdx n_max (gmA 0 - 1)) + 1 =
+          gmA (gmQIdx (gmA (gmSlabOwnerBIdx n_max (gmA 0 - 1)))) <;>
+        update_simp [gmCompactSlab],
+    fun b' _ s _ => by
+      by_cases h : b' = gmA (gmSlabOwnerBIdx n_max (gmA 0 - 1)) ∧
+        s = gmA (gmSlabOwnerSIdx n_max (gmA 0 - 1)) <;>
+        update_simp [gmCompactSlab],
+    fun p => by by_cases h : p = p_del <;> update_simp [gmCompactSlab],
+    fun p => by by_cases h : p = p_del <;> update_simp [gmCompactSlab],
+    fun p => by
+      by_cases hp : p = p_del
+      · update_simp [gmCompactSlab]
+      · by_cases h : gmA (gmSlabOwnerSIdx n_max (gmA 0 - 1)) + 1 <
+          gmA (gmQIdx (gmA (gmSlabOwnerBIdx n_max (gmA 0 - 1)))) ∧
+          p = gmA (gmSlabAboveIdx n_max (gmA 0 - 1)) <;>
+          update_simp [gmCompactSlab],
+    fun p => by
+      by_cases hp : p = p_del
+      · update_simp [gmCompactSlab]
+      · by_cases h : 0 < gmA (gmSlabOwnerSIdx n_max (gmA 0 - 1)) ∧
+          p = gmA (gmSlabBelowIdx n_max (gmA 0 - 1)) <;>
+          update_simp [gmCompactSlab]⟩
 
 /-- `gmPopSlab` decrements `gm 0` and `gm (gmQIdx b)` while preserving all tail fields. -/
 theorem gmPopSlab_preserves_tail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
@@ -695,31 +456,25 @@ theorem gmPopSlab_preserves_tail {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
         if b' = b then gm (gmQIdx b) - 1 else gm (gmQIdx b')) ∧
     (∀ idx, gmTailPtrBase n_max ≤ idx → idx < gmSlabMetaBase n_max →
       gmPopSlab n_max gm b idx = gm idx) := by
-  have hdt := gmSlabDirBase_le_tailPtrBase n_max
-  have hdm := gmSlabDirBase_le_slabMetaBase n_max
   rcases gmUnlinkTopSlab_fields gm hb with ⟨hu0, hu1, huR, huQ, -, huGe, -⟩
   unfold gmPopSlab
   by_cases hlt : gm (gmSlabTopIdx b) < gmUnlinkTopSlab n_max gm b 0 - 1
   · have hb_last : gmUnlinkTopSlab n_max gm b
         (gmSlabOwnerBIdx n_max (gmUnlinkTopSlab n_max gm b 0 - 1)) < numBuckets n_max := by
-      rw [hu0, huGe _ (by simp only [gmSlabOwnerBIdx]; omega)]
+      rw [hu0, huGe _ (by wram_omega)]
       exact (hslab.owner_valid (gm 0 - 1) (by rw [hu0] at hlt; omega)).1
     rcases gmCompactSlab_fields_lt (gmUnlinkTopSlab n_max gm b) hlt hb_last with
       ⟨hc0, hc1, hcR, hcQ, hcMid, -⟩
     exact ⟨hc0.trans (by rw [hu0]), hc1.trans hu1,
       fun b' hb' => (hcR b' hb').trans (huR b' hb'),
       fun b' hb' => (hcQ b' hb').trans (huQ b' hb'),
-      fun idx hlo hhi => (hcMid idx hlo hhi).trans (huGe idx (by omega))⟩
-  · have hne {i} (hi : i ≠ 0) :
-        gmCompactSlab n_max (gmUnlinkTopSlab n_max gm b) (gm (gmSlabTopIdx b)) i =
-          gmUnlinkTopSlab n_max gm b i := by
-      rw [gmCompactSlab, ite_eq_right hlt, Function.update_of_ne hi]
-    exact ⟨by rw [gmCompactSlab, ite_eq_right hlt, Function.update_self, hu0],
-      (hne (by decide)).trans hu1,
-      fun b' hb' => (hne (by simp only [gmRIdx]; omega)).trans (huR b' hb'),
-      fun b' hb' => (hne (by simp only [gmQIdx]; omega)).trans (huQ b' hb'),
-      fun idx hlo _ =>
-        (hne (by simp only [gmSlabDirBase] at hdt; omega)).trans (huGe idx (by omega))⟩
+      fun idx hlo hhi => (hcMid idx hlo hhi).trans (huGe idx (by wram_omega [hlo]))⟩
+  · exact ⟨by update_simp [gmCompactSlab]; rw [hu0],
+      by update_simp [gmCompactSlab]; exact hu1,
+      fun b' hb' => by update_simp [gmCompactSlab]; exact huR b' hb',
+      fun b' hb' => by update_simp [gmCompactSlab]; exact huQ b' hb',
+      fun idx hlo _ => by
+        update_simp [gmCompactSlab]; exact huGe idx (by wram_omega [hlo])⟩
 
 /-- `gmPopSlab` preserves `TailBijection`. -/
 theorem tailBijection_gmPopSlab {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ}
@@ -789,33 +544,31 @@ private theorem slabBijection_gmPopSlab_eq {n_max : ℕ} {gm : ℕ → ℕ} {b :
     rw [gmPopSlab, gmCompactSlab, ite_eq_right hlt', Function.update_of_ne hi]
   have h0 : gmPopSlab n_max gm b 0 = gm 0 - 1 := by
     rw [gmPopSlab, gmCompactSlab, ite_eq_right hlt', Function.update_self, hu0]
-  have hdm := gmSlabDirBase_le_slabMetaBase n_max
-  have hQ (b') := hpop (i := gmQIdx b') (by simp only [gmQIdx]; omega)
-  have htop (b') := hpop (i := gmSlabTopIdx b') (by simp only [gmSlabTopIdx]; omega)
+  have hQ (b') := hpop (i := gmQIdx b') (by wram_omega)
+  have htop (b') := hpop (i := gmSlabTopIdx b') (by wram_omega)
   have hhi (idx) (hidx : gmSlabDirBase n_max ≤ idx) :=
-    (hpop (by simp only [gmSlabDirBase] at hidx; omega)).trans (huGe idx hidx)
+    (hpop (by wram_omega)).trans (huGe idx hidx)
   obtain ⟨hptr, hbij⟩ := slabBijection_of_ptr (n_max := n_max) (gm := gmPopSlab n_max gm b)
     (fun b' s => slabPtrOf n_max gm b' s)
     (by rw [h0]; have := hslab.nslabs_le; omega)
     (fun b' hb' s hs => by
       rw [hQ] at hs; obtain ⟨hs_old, hne⟩ := hact_s b' hb' s hs
       have := hslab.ptr_lt b' hb' s hs_old; rw [h0]; omega)
-    (fun b' hb' s hs => (hhi _ (by simp only [gmSlabOwnerBIdx]; omega)).trans
+    (fun b' hb' s hs => (hhi _ (by wram_omega)).trans
       (hslab.ownerB_ptr b' hb' s (hact_s b' hb' s (hQ b' ▸ hs)).1))
-    (fun b' hb' s hs => (hhi _ (by simp only [gmSlabOwnerSIdx]; omega)).trans
+    (fun b' hb' s hs => (hhi _ (by wram_omega)).trans
       (hslab.ownerS_ptr b' hb' s (hact_s b' hb' s (hQ b' ▸ hs)).1))
     (fun p hp => by
       rw [h0] at hp
-      rw [hhi _ (by simp only [gmSlabOwnerBIdx]; omega),
-        hhi _ (by simp only [gmSlabOwnerSIdx]; omega), hQ]
+      rw [hhi _ (by wram_omega), hhi _ (by wram_omega), hQ]
       obtain ⟨hb_p, -, hptr_p⟩ := hslab.owner_valid p (by omega)
       exact ⟨hb_p, hact_own p (by omega) (by omega), hptr_p⟩)
-    (fun b' hb' s hs hd => (hhi _ (by simp only [gmSlabDirIdx]; omega)).trans
+    (fun b' hb' s hs hd => (hhi _ (by wram_omega)).trans
       (hslab.dir_eq b' hb' s (hact_s b' hb' s (hQ b' ▸ hs)).1 hd))
     (fun b' hb' s hs ht => (htop b').trans (hact_top b' hb' s (hQ b' ▸ hs) (hQ b' ▸ ht)))
-    (fun b' hb' s hs hpos => (hhi _ (by simp only [gmSlabBelowIdx]; omega)).trans
+    (fun b' hb' s hs hpos => (hhi _ (by wram_omega)).trans
       (hslab.below_eq b' hb' s (hact_s b' hb' s (hQ b' ▸ hs)).1 hpos))
-    (fun b' hb' s hs ha => (hhi _ (by simp only [gmSlabAboveIdx]; omega)).trans
+    (fun b' hb' s hs ha => (hhi _ (by wram_omega)).trans
       (hslab.above_eq b' hb' s (hact_s b' hb' s (hQ b' ▸ hs)).1
         (hact_s b' hb' (s + 1) (hQ b' ▸ ha)).1))
   refine ⟨fun b' hb' s hs => ?_, hbij⟩
@@ -844,12 +597,11 @@ private theorem slabBijection_gmPopSlab_lt {n_max : ℕ} {gm : ℕ → ℕ} {b :
     fun b' hb' s hs =>
       ⟨fun h => slabPtrOf_inj hslab hb' hs hb_last hs_last_old (h.trans hptr_last.symm),
        by rintro ⟨rfl, rfl⟩; exact hptr_last⟩
-  have hdm := gmSlabDirBase_le_slabMetaBase n_max
-  have hB (p) := huGe (gmSlabOwnerBIdx n_max p) (by simp only [gmSlabOwnerBIdx]; omega)
-  have hS (p) := huGe (gmSlabOwnerSIdx n_max p) (by simp only [gmSlabOwnerSIdx]; omega)
-  have hBel (p) := huGe (gmSlabBelowIdx n_max p) (by simp only [gmSlabBelowIdx]; omega)
-  have hAbv (p) := huGe (gmSlabAboveIdx n_max p) (by simp only [gmSlabAboveIdx]; omega)
-  have hDir (b' s) := huGe (gmSlabDirIdx n_max b' s) (by simp only [gmSlabDirIdx]; omega)
+  have hB (p) := huGe (gmSlabOwnerBIdx n_max p) (by wram_omega)
+  have hS (p) := huGe (gmSlabOwnerSIdx n_max p) (by wram_omega)
+  have hBel (p) := huGe (gmSlabBelowIdx n_max p) (by wram_omega)
+  have hAbv (p) := huGe (gmSlabAboveIdx n_max p) (by wram_omega)
+  have hDir (b' s) := huGe (gmSlabDirIdx n_max b' s) (by wram_omega)
   have hc := gmCompactSlab_fields_lt (n_max := n_max) (gmUnlinkTopSlab n_max gm b) (by rwa [hu0])
     (by simpa only [hu0, hB] using hb_last)
   dsimp only at hc
