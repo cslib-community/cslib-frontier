@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -372,11 +373,9 @@ private theorem numVertices_le_of_accept (h : accept x = true) :
 
 private theorem length_edges_le : (edges x).length ≤ (active x).length * (active x).length := by
   rw [edges, List.length_flatMap]
-  refine (List.sum_le_length_nsmul _ (active x).length fun n hn => ?_).trans ?_
-  · obtain ⟨i, -, rfl⟩ := List.mem_map.1 hn
-    rw [List.length_map]
-    exact (List.length_filter_le _ _).trans (List.length_range).le
-  · simp
+  refine (List.sum_map_le_length_mul (c := (active x).length) fun _ _ => ?_).trans_eq (by simp)
+  rw [List.length_map]
+  exact (List.length_filter_le _ _).trans List.length_range.le
 
 private theorem length_edges_le_of_accept (h : accept x = true) :
     (edges x).length ≤ (x.k * (x.k + 1)) * (x.k * (x.k + 1)) := by

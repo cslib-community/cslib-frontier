@@ -1,16 +1,19 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Edward Lockhart. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Edward Lockhart
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.NIH.ProductHellinger
+public import CslibFrontier.Computability.Communication.NIH.Protocol
+public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.MutualInformation
+public import CslibFrontier.Probability.Product
 public import Mathlib.Basic.Real.ENatENNReal
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Probability.JensenShannon
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Bind
@@ -33,8 +36,7 @@ import Mathlib.Tactic.Ring
 This module proves the optimal `Ω(n / t)` randomized communication-complexity lower bound for
 `t`-party number-in-hand (NIH) set disjointness (`DISJ_{n, t}`), even under the strict
 unique-intersection promise (`UniqueDisjointDomain t n`), over the canonical `ViewProtocol` /
-`NIH.view` layer in `CslibFrontier.Computability.Communication.NIH.Protocol` and
-`CslibFrontier.Computability.Communication.NIH.ProductHellinger`. It combines the
+`NIH.view` layer in `CslibFrontier.Computability.Communication.NIH.Protocol`. It combines the
 information-statistics direct-sum framework of Bar-Yossef, Jayram, Kumar and Sivakumar
 [BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 6,
 Lemmas 6.2–6.5; Section 7, Theorem 7.1] with Jayram's *Hellinger Strikes Back* multiparty
@@ -54,8 +56,9 @@ Hellinger inequality [Jayram2009], sharpening the `Ω(n / t²)` bound of
      of `BitString m` and padding arbitrary `t` with empty subsets proves Jayram's optimal
      star-vs-diagonal Hellinger inequality (`hellingerSq_leafDist_le_four_mul_sum`):
      `h²(leafDist p μ₀, leafDist p μ₁) ≤ 4 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j _))`
-     for every `t : ℕ` [Jayram2009], sharpening the quadratic bound in
-     `CslibFrontier.Computability.Communication.NIH.ProductHellinger`.
+     for every `t : ℕ` [Jayram2009], and at `t = 2` the sharp constant `2`
+     (`hellingerSq_leafDist_le_two_mul_sum`, [BarYossefJayramKumarSivakumar2004, Section 6,
+     Lemma 6.4]).
 3. **Collapsing direct sum & optimal `Ω(n / t)` unique-disjointness lower bounds:**
    - Using the `t`-party collapsing distribution (`collapsingBitDist`, `collapsingSlice`) and
      super-additivity of mutual information over independent coordinates
@@ -77,6 +80,8 @@ Hellinger inequality [Jayram2009], sharpening the `Ω(n / t²)` bound of
 
 * `Cslib.Communication.NIH.condExternalInfoCost`: conditional external information cost of a
   public-coin NIH protocol over a mixture of input slice distributions.
+* `Cslib.Communication.NIH.leafDist`: leaf-transcript distribution of an NIH protocol under
+  independent player input distributions.
 * `Cslib.Communication.NIH.mixDist`: subset-indexed product distribution interpolating `μ₀` and
   `μ₁`.
 * `Cslib.Communication.NIH.disjointness`, `Cslib.Communication.NIH.UniqueDisjointDomain`: `t`-party
@@ -94,9 +99,14 @@ Hellinger inequality [Jayram2009], sharpening the `Ω(n / t²)` bound of
 * `Cslib.Communication.NIH.bhattacharyya_leafDist_cutAndPaste`,
   `Cslib.Communication.NIH.hellingerSq_leafDist_cutAndPaste`: multiparty Hellinger Cut-and-Paste
   for disjoint player subsets.
-* `Cslib.Communication.NIH.hellingerSq_leafDist_le_four_mul_sum`: Jayram's multiparty
+* `Cslib.Communication.NIH.hellingerSq_leafDist_le_four_mul_sum`,
+  `Cslib.Communication.NIH.hellingerSq_leafDist_le_two_mul_sum`: Jayram's multiparty
   star-vs-diagonal squared Hellinger inequality
-  (`h²(μ₀, μ₁) ≤ 4 * ∑ j, h²(μ₀, update μ₀ j (μ₁ j))`) [Jayram2009].
+  (`h²(μ₀, μ₁) ≤ 4 * ∑ j, h²(μ₀, update μ₀ j (μ₁ j))`) [Jayram2009] and the sharp `t = 2` constant
+  `2` [BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.4].
+* `Cslib.Communication.NIH.uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le`: parameterized
+  direct-sum step yielding `n * (√(1 - ε) - √ε)² / (C * t)` from any constant-`C` star-vs-diagonal
+  squared Hellinger bound.
 * `Cslib.Communication.NIH.uniqueDisjoint_condExternalInfoCost_ge`,
   `Cslib.Communication.NIH.uniqueDisjoint_ecomplexity_ge`,
   `Cslib.Communication.NIH.le_depth_of_solves_uniqueDisjoint`,
@@ -160,6 +170,13 @@ noncomputable def condExternalInfoCost {κ : Type*} [Fintype κ] [Finite (∀ i,
     (π : ViewProtocol.PublicCoin X Z) (ζ : PMF κ) (slice : κ → PMF (∀ i, X i)) : ℝ≥0∞ :=
   ∑ d, ζ d * ∑' p, π p * ENNReal.ofReal (mutualInfo ((slice d).map fun x => (x, p.leaf view x)))
 
+theorem condExternalInfoCost_eq {κ : Type*} [Fintype κ] [Finite (∀ i, X i)]
+    (π : ViewProtocol.PublicCoin X Z) (ζ : PMF κ) (slice : κ → PMF (∀ i, X i)) :
+    condExternalInfoCost π ζ slice =
+      ∑ d, ζ d * ∑' p, π p *
+        ENNReal.ofReal (mutualInfo ((slice d).map fun x => (x, p.leaf view x))) := by
+  rw [condExternalInfoCost]
+
 /-- The conditional external information cost of a public-coin NIH protocol is at most its depth. -/
 theorem condExternalInfoCost_le_depth {κ : Type*} [Fintype κ] [Finite (∀ i, X i)]
     (π : ViewProtocol.PublicCoin X Z) (ζ : PMF κ) (slice : κ → PMF (∀ i, X i)) :
@@ -191,6 +208,17 @@ theorem condExternalInfoCost_le_depth {κ : Type*} [Fintype κ] [Finite (∀ i, 
         rw [← Finset.sum_mul, hζ, one_mul]
 
 /-! ### Section 2: Leaf laws, multiparty Cut-and-Paste, and Jayram's Hellinger theorem -/
+
+/-- Leaf distribution of an NIH protocol `p` when players hold independent inputs drawn from
+`ν : ∀ j, PMF (X j)`. -/
+noncomputable def leafDist {t : ℕ} {X : Fin t → Type*} [∀ j, Finite (X j)]
+    (p : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) : PMF (Fin p.leafCount) :=
+  (PMF.pi ν).map (p.leaf view)
+
+theorem leafDist_eq {t : ℕ} {X : Fin t → Type*} [∀ j, Finite (X j)]
+    (p : ViewProtocol X Z) (ν : ∀ j, PMF (X j)) :
+    leafDist p ν = (PMF.pi ν).map (p.leaf view) := by
+  rw [leafDist]
 
 private lemma leafDist_apply_eq_prod {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
     (p : ViewProtocol X Z) (ν : ∀ i, PMF (X i)) (l : Fin p.leafCount) :
@@ -531,15 +559,12 @@ private lemma prod_mul_hellingerSq_biUnion_le {t : ℕ} {X : Fin t → Type*} [�
           rw [hfac, div_mul_eq_mul_div, div_le_iff₀ hpos]
           linarith
 
-/-- **Jayram's multiparty Hellinger inequality (*Hellinger Strikes Back*):** for every `t : ℕ`,
-every deterministic `t`-party NIH protocol `p`, and all product input distributions `μ₀, μ₁`,
-`h²(leafDist p μ₀, leafDist p μ₁) ≤ 4 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))`
-[Jayram2009]. -/
-theorem hellingerSq_leafDist_le_four_mul_sum
+private lemma prod_mul_hellingerSq_leafDist_le
     {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
     (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
-    hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
-      4 * ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
+    (∏ k ∈ Finset.range (Nat.clog 2 t), (1 - ((2 : ℝ)⁻¹) ^ (k + 1))) *
+        hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
+      ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
   let m : ℕ := Nat.clog 2 t
   have htm : t ≤ 2 ^ m := Nat.le_pow_clog (by norm_num) t
   let e : BitString m ≃ Fin (2 ^ m) := BitString.equivFin m
@@ -564,7 +589,6 @@ theorem hellingerSq_leafDist_le_four_mul_sum
     simp [hex, j.isLt]
   have hmain := prod_mul_hellingerSq_biUnion_le p μ₀ μ₁ m A hdisj
   rw [hunion, mixDist_univ] at hmain
-  have hprod := prod_one_sub_inv_two_pow_ge m
   have hsum_eq :
       ∑ x : BitString m, hellingerSq (leafDist p μ₀) (leafDist p (mixDist μ₀ μ₁ (A x))) =
         ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
@@ -583,9 +607,33 @@ theorem hellingerSq_leafDist_le_four_mul_sum
     · have hnot : ¬ k.val < t := fun hlt => hk ⟨⟨k.val, hlt⟩, rfl⟩
       simp [hnot]
     · simp [j.isLt]
-  rw [hsum_eq] at hmain
-  have hnn : 0 ≤ hellingerSq (leafDist p μ₀) (leafDist p μ₁) := hellingerSq_nonneg _ _
-  have h4 := mul_le_mul_of_nonneg_right hprod hnn
+  rwa [hsum_eq] at hmain
+
+/-- **Jayram's multiparty Hellinger inequality (*Hellinger Strikes Back*):** for every `t : ℕ`,
+every deterministic `t`-party NIH protocol `p`, and all product input distributions `μ₀, μ₁`,
+`h²(leafDist p μ₀, leafDist p μ₁) ≤ 4 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))`
+[Jayram2009]. -/
+theorem hellingerSq_leafDist_le_four_mul_sum
+    {t : ℕ} {X : Fin t → Type*} [∀ i, Finite (X i)]
+    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
+    hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
+      4 * ∑ j : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
+  have hmain := prod_mul_hellingerSq_leafDist_le p μ₀ μ₁
+  have h4 := mul_le_mul_of_nonneg_right (prod_one_sub_inv_two_pow_ge (Nat.clog 2 t))
+    (hellingerSq_nonneg (leafDist p μ₀) (leafDist p μ₁))
+  linarith
+
+/-- **Two-party diagonal-to-axis Hellinger bound:** for every deterministic `2`-party NIH protocol
+`p` and all product input distributions `μ₀, μ₁`,
+`h²(leafDist p μ₀, leafDist p μ₁) ≤ 2 * ∑ j, h²(leafDist p μ₀, leafDist p (update μ₀ j (μ₁ j)))`
+[BarYossefJayramKumarSivakumar2004, Section 6, Lemma 6.4]. -/
+theorem hellingerSq_leafDist_le_two_mul_sum
+    {X : Fin 2 → Type*} [∀ i, Finite (X i)]
+    (p : ViewProtocol X Z) (μ₀ μ₁ : ∀ i, PMF (X i)) :
+    hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
+      2 * ∑ j : Fin 2, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ j (μ₁ j))) := by
+  have hmain := prod_mul_hellingerSq_leafDist_le p μ₀ μ₁
+  rw [show Nat.clog 2 2 = 1 by decide, Finset.prod_range_one] at hmain
   linarith
 
 /-! ### Section 3: Multiparty set disjointness and `Ω(n / t)` lower bounds -/
@@ -619,6 +667,10 @@ noncomputable def collapsingSlice (t n : ℕ) (d : Fin n → Fin t) : PMF (Fin t
 /-- Uniform distribution over collapsing player-assignment vectors `Fin n → Fin t` for `0 < t`. -/
 noncomputable def collapsingIndexDist {t : ℕ} (ht : 0 < t) (n : ℕ) : PMF (Fin n → Fin t) :=
   @PMF.uniformOfFintype (Fin n → Fin t) _ ⟨fun _ => ⟨0, ht⟩⟩
+
+theorem collapsingIndexDist_apply {t : ℕ} (ht : 0 < t) (n : ℕ) (d : Fin n → Fin t) :
+    collapsingIndexDist ht n d = (Fintype.card (Fin n → Fin t) : ℝ≥0∞)⁻¹ := by
+  rw [collapsingIndexDist, PMF.uniformOfFintype_apply]
 
 private lemma collapsingBitDist_eq_pi (t : ℕ) (d : Fin t) :
     collapsingBitDist t d =
@@ -661,7 +713,9 @@ private lemma collapsingBitDist_eq_pi (t : ℕ) (d : Fin t) :
       simp [hj₀ne, hj₀] at this
     rw [ite_eq_right (hne true), ite_eq_right (hne false), add_zero]
 
-private lemma collapsingSlice_eq_pi (t n : ℕ) (d : Fin n → Fin t) :
+/-- For a fixed assignment vector `d`, the collapsing slice factors across players and coordinates:
+player `j` gets a uniform bit at coordinates `i` with `j = d i` and `false` elsewhere. -/
+theorem collapsingSlice_eq_pi (t n : ℕ) (d : Fin n → Fin t) :
     collapsingSlice t n d =
       PMF.pi fun j : Fin t =>
         PMF.pi fun i : Fin n =>
@@ -854,15 +908,36 @@ private lemma coord_jensenShannon_eq {t n : ℕ} (j : Fin n) (dRest : Fin n → 
   rw [← mutualInfo_map_swap, PMF.map_comp]
   exact (mutualInfo_map_congr law Prod.snd hinj fun _ _ => rfl).trans (mutualInfo_map_swap law)
 
+private lemma summable_coord_info_avg {t n : ℕ} (ht : 0 < t)
+    (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool)
+    (j : Fin n) (d : Fin n → Fin t) :
+    Summable fun p => (π p).toReal *
+      ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update d j a)).map
+        fun x => ((fun k => x k j), p.leaf view x))) / t) := by
+  have htpos : (0 : ℝ) < t := Nat.cast_pos.mpr ht
+  exact Summable.of_nonneg_of_le
+    (fun _ => mul_nonneg ENNReal.toReal_nonneg
+      (div_nonneg (Finset.sum_nonneg fun _ _ => mutualInfo_nonneg _) htpos.le))
+    (fun p => mul_le_mul_of_nonneg_left ((div_le_iff₀ htpos).mpr <| by
+      simpa using Finset.sum_le_sum fun (a : Fin t) (_ : a ∈ Finset.univ) =>
+        mutualInfo_bitVec_le (t := t) _) ENNReal.toReal_nonneg)
+    ((summable_toReal π).mul_right (t : ℝ))
+
 /-- Single-coordinate embedding lower bound: fixing coordinate `j` and the other players'
-collapsing assignments `dRest`, averaging the coordinate-`j` mutual information over the `t` choices
-of active player at coordinate `j` is at least `(√(1 - ε) - √ε)² / (4 * t)`. -/
-private lemma coord_info_avg_ge {t n : ℕ} (ht : 2 ≤ t) (j : Fin n)
+collapsing assignments `dRest`, any constant-`C` star-vs-diagonal squared Hellinger inequality
+forces the average coordinate-`j` mutual information over the `t` choices of active player to be
+at least `(√(1 - ε) - √ε)² / (C * t)`. -/
+private lemma coord_info_avg_ge {t n : ℕ} (ht : 2 ≤ t) {C : ℝ} (hC : 0 < C)
+    (hhell : ∀ (p : ViewProtocol (fun _ : Fin t => BitString n) Bool)
+      (μ₀ μ₁ : Fin t → PMF (BitString n)),
+      hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
+        C * ∑ a : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ a (μ₁ a))))
+    (j : Fin n)
     (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool) {ε : ℝ}
     (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2)
     (hsolves : π.Solves view ε (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n))
     (dRest : Fin n → Fin t) :
-    (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t) ≤
+    (Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (C * t) ≤
       ∑' p, (π p).toReal *
         ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
           fun x => ((fun k => x k j), p.leaf view x))) / t) := by
@@ -938,12 +1013,11 @@ private lemma coord_info_avg_ge {t n : ℕ} (ht : 2 ≤ t) (j : Fin n)
     hellingerSq_bind_le_sum π (outOf μ0) (outOf μ1)
   have hpt (p : ViewProtocol (fun _ : Fin t => BitString n) Bool) :
       hellingerSq (outOf μ0 p) (outOf μ1 p) ≤
-        4 * t * ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
+        C * t * ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
           fun x => ((fun k => x k j), p.leaf view x))) / t) := by
     have hdp : hellingerSq (outOf μ0 p) (outOf μ1 p) ≤
         hellingerSq (leafDist p μ0) (leafDist p μ1) :=
       hellingerSq_map_le _ _ p.leafOutput
-    have hjay := hellingerSq_leafDist_le_four_mul_sum p μ0 μ1
     have hsum_js : ∑ a : Fin t, hellingerSq (leafDist p μ0)
           (leafDist p (Function.update μ0 a (μ1 a))) ≤
         ∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
@@ -952,44 +1026,29 @@ private lemma coord_info_avg_ge {t n : ℕ} (ht : 2 ≤ t) (j : Fin n)
         rw [← coord_jensenShannon_eq j dRest a p]
         exact hellingerSq_le_jensenShannon _ _
     have hmul :
-        4 * t * ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
+        C * t * ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
           fun x => ((fun k => x k j), p.leaf view x))) / t) =
-        4 * ∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
+        C * ∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
           fun x => ((fun k => x k j), p.leaf view x)) := by
       field_simp
-    linarith
+    exact hdp.trans ((hhell p μ0 μ1).trans
+      ((mul_le_mul_of_nonneg_left hsum_js hC.le).trans_eq hmul.symm))
   have hs_lhs : Summable fun p => (π p).toReal * hellingerSq (outOf μ0 p) (outOf μ1 p) :=
     Summable.of_nonneg_of_le
       (fun _ => mul_nonneg ENNReal.toReal_nonneg (hellingerSq_nonneg _ _))
       (fun p => mul_le_of_le_one_right ENNReal.toReal_nonneg (hellingerSq_le_one _ _))
       (summable_toReal π)
-  have hs_rhs : Summable fun p => (π p).toReal *
-      ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
-        fun x => ((fun k => x k j), p.leaf view x))) / t) :=
-    Summable.of_nonneg_of_le
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg
-        (div_nonneg (Finset.sum_nonneg fun _ _ => mutualInfo_nonneg _) htpos.le))
-      (fun p => by
-        refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        have hsum_le :
-            ∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
-              fun x => ((fun k => x k j), p.leaf view x)) ≤ ∑ _a : Fin t, (t : ℝ) :=
-          Finset.sum_le_sum fun _ _ => mutualInfo_bitVec_le _
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum_le
-        rw [div_le_iff₀ htpos]
-        exact hsum_le)
-      ((summable_toReal π).mul_right (t : ℝ))
   have h3 : ∑' p, (π p).toReal * hellingerSq (outOf μ0 p) (outOf μ1 p) ≤
-      (4 * t : ℝ) * ∑' p, (π p).toReal *
+      (C * t) * ∑' p, (π p).toReal *
         ((∑ a : Fin t, mutualInfo ((collapsingSlice t n (Function.update dRest j a)).map
           fun x => ((fun k => x k j), p.leaf view x))) / t) := by
     rw [← tsum_mul_left]
-    refine hs_lhs.tsum_le_tsum (fun p => ?_) (hs_rhs.mul_left (4 * t : ℝ))
-    have := mul_le_mul_of_nonneg_left (hpt p) (ENNReal.toReal_nonneg (a := π p))
-    linarith
-  have h4t : (0 : ℝ) < 4 * t := by positivity
-  rw [div_le_iff₀ h4t]
-  linarith
+    refine hs_lhs.tsum_le_tsum (fun p => ?_)
+      ((summable_coord_info_avg (by omega) π j dRest).mul_left (C * t))
+    exact (mul_le_mul_of_nonneg_left (hpt p) ENNReal.toReal_nonneg).trans_eq
+      (mul_left_comm _ _ _)
+  rw [div_le_iff₀' (mul_pos hC htpos)]
+  exact h1.trans (h2.trans h3)
 
 private lemma sum_update_fin_avg {t n : ℕ} (ht : 0 < t) (j : Fin n)
     (f : (Fin n → Fin t) → ℝ) :
@@ -1036,19 +1095,25 @@ private lemma condExternalInfoCost_eq_tsum {t : ℕ} {X : Fin t → Type*} [∀ 
   rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun d _ => by ring
 
-/-- **Optimal `Ω(n / t)` conditional external information lower bound for `t`-party unique set
-disjointness:** for every `2 ≤ t`, `n : ℕ`, `ε ≤ 1 / 2`, and every public-coin NIH protocol `π`
-solving `disjointness t n` on `UniqueDisjointDomain t n` with error at most `ε`,
-`n * (√(1 - ε) - √ε)² / (4 * t) ≤ condExternalInfoCost π (collapsingIndexDist _ n)
- (collapsingSlice t n)`
-[BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 7,
-Theorem 7.1], [Jayram2009]. -/
-theorem uniqueDisjoint_condExternalInfoCost_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ)
+/-- Conditional direct-sum step for `t`-party unique set disjointness (parameterized by a
+star-vs-diagonal Hellinger constant `C > 0`; see `uniqueDisjoint_condExternalInfoCost_ge` for the
+unconditional `C = 4` theorem and `hellingerSq_leafDist_le_two_mul_sum` for `t = 2, C = 2`):
+assuming every deterministic `t`-party NIH protocol on `BitString n` satisfies
+`h²(leafDist p μ₀, leafDist p μ₁) ≤ C * ∑ a, h²(leafDist p μ₀, leafDist p (update μ₀ a (μ₁ a)))`,
+every public-coin protocol solving `disjointness t n` on `UniqueDisjointDomain t n` with error at
+most `ε ≤ 1 / 2` has conditional external information cost at least
+`n * (√(1 - ε) - √ε)² / (C * t)`
+[BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7)]. -/
+theorem uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le
+    {t : ℕ} (ht : 2 ≤ t) (n : ℕ) {C : ℝ} (hC : 0 < C)
+    (hhell : ∀ (p : ViewProtocol (fun _ : Fin t => BitString n) Bool)
+      (μ₀ μ₁ : Fin t → PMF (BitString n)),
+      hellingerSq (leafDist p μ₀) (leafDist p μ₁) ≤
+        C * ∑ a : Fin t, hellingerSq (leafDist p μ₀) (leafDist p (Function.update μ₀ a (μ₁ a))))
     (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool) {ε : ℝ} (hε : ε ≤ 1 / 2)
     (hsolves : π.Solves view ε (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n)) :
-    ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t))) ≤
+    ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (C * t))) ≤
       condExternalInfoCost π (collapsingIndexDist (by omega : 0 < t) n) (collapsingSlice t n) := by
-  have htpos : (0 : ℝ) < t := by exact_mod_cast (by omega : 0 < t)
   have hzero_dom : (fun (_ : Fin t) (_ : Fin n) => false) ∈ UniqueDisjointDomain t n :=
     ⟨fun _ => Or.inl fun _ _ h => (Bool.false_ne_true h).elim,
       fun _ _ h => (Bool.false_ne_true (h ⟨0, by omega⟩)).elim⟩
@@ -1092,16 +1157,6 @@ theorem uniqueDisjoint_condExternalInfoCost_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ
         (mutualInfo_map_swap ν)
     simp_rw [hcoord] at hle
     exact hle.trans_eq htot
-  have hs_avg (j : Fin n) (d : Fin n → Fin t) :
-      Summable fun p => (π p).toReal *
-        ((∑ a : Fin t, coordMI j (Function.update d j a) p) / t) :=
-    Summable.of_nonneg_of_le
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg
-        (div_nonneg (Finset.sum_nonneg fun _ _ => mutualInfo_nonneg _) htpos.le))
-      (fun p => mul_le_mul_of_nonneg_left ((div_le_iff₀ htpos).mpr <| by
-        simpa using Finset.sum_le_sum fun (a : Fin t) (_ : a ∈ Finset.univ) =>
-          mutualInfo_bitVec_le (t := t) _) ENNReal.toReal_nonneg)
-      ((summable_toReal π).mul_right (t : ℝ))
   rw [condExternalInfoCost_eq_tsum]
   exact MutualInformation.ofReal_natCast_mul_le_tsum_sum_of_coord_avg π ζ coordMI
     (fun j d p => (∑ a : Fin t, coordMI j (Function.update d j a) p) / t)
@@ -1109,10 +1164,25 @@ theorem uniqueDisjoint_condExternalInfoCost_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ
     (M := (t : ℝ))
     (fun _ _ _ => mutualInfo_nonneg _)
     (fun _ _ _ => mutualInfo_bitVec_le _)
-    hs_avg
+    (summable_coord_info_avg (by omega) π)
     (fun j p => sum_update_fin_avg (by omega : 0 < t) j (fun d => coordMI j d p))
-    (fun j d => coord_info_avg_ge ht j π hε0 hε hsolves d)
+    (fun j d => coord_info_avg_ge ht hC hhell j π hε0 hε hsolves d)
     hsup
+
+/-- **Optimal `Ω(n / t)` conditional external information lower bound for `t`-party unique set
+disjointness:** for every `2 ≤ t`, `n : ℕ`, `ε ≤ 1 / 2`, and every public-coin NIH protocol `π`
+solving `disjointness t n` on `UniqueDisjointDomain t n` with error at most `ε`,
+`n * (√(1 - ε) - √ε)² / (4 * t) ≤ condExternalInfoCost π (collapsingIndexDist _ n)
+ (collapsingSlice t n)`
+[BarYossefJayramKumarSivakumar2004, Section 5 (Theorem 5.6, Corollary 5.7); Section 7,
+Theorem 7.1], [Jayram2009]. -/
+theorem uniqueDisjoint_condExternalInfoCost_ge {t : ℕ} (ht : 2 ≤ t) (n : ℕ)
+    (π : ViewProtocol.PublicCoin (fun _ : Fin t => BitString n) Bool) {ε : ℝ} (hε : ε ≤ 1 / 2)
+    (hsolves : π.Solves view ε (fun x b => disjointness t n x = b) (UniqueDisjointDomain t n)) :
+    ENNReal.ofReal ((n : ℝ) * ((Real.sqrt (1 - ε) - Real.sqrt ε) ^ 2 / (4 * t))) ≤
+      condExternalInfoCost π (collapsingIndexDist (by omega : 0 < t) n) (collapsingSlice t n) :=
+  uniqueDisjoint_condExternalInfoCost_ge_of_hellingerSq_le ht n (by norm_num)
+    hellingerSq_leafDist_le_four_mul_sum π hε hsolves
 
 /-- **Optimal `Ω(n / t)` public-coin NIH communication complexity lower bound for unique set
 disjointness:** for every `2 ≤ t`, `n : ℕ`, and `ε ≤ 1 / 2`,

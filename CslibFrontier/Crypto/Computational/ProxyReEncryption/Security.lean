@@ -11,17 +11,10 @@ public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.ProxyReEncryption.Scheme
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -111,7 +104,12 @@ public section
 namespace Cslib.Crypto.ProxyReEncryption
 
 open Probability Turing.MultiTapeTM Encryption
-open scoped ENNReal NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF PrimeOrderGroupFamily PairingGroupFamily
+
+attribute [local fun_prop] ComputableInPolyTime.binary_modInv'
+  PrimeOrderGroupFamily.isPPTOn_sampleExp PrimeOrderGroupFamily.isPPTOn_sampleNonzeroExp
+  PrimeOrderGroupFamily.computableInPolyTime_encodeBit
+  PairingGroupFamily.computableInPolyTime_pairEncoded
 
 /-! ### Shared PMF, uniform-bijection, and `INDCPAOn` reduction helpers -/
 
@@ -297,10 +295,9 @@ private theorem isPPTOn_mkPkRunCPAOn {Chall : Type} {encC : Chall ↪ List Bool}
       runCPAOnReduction valid bit adversary pk (sec x) (mkCt x)) := by
   have hrun : IsPPTOn (encProd encC encBits) encBool (fun p =>
       runCPAOnReduction valid bit adversary p.2 (sec p.1) (mkCt p.1)) :=
-    isPPTOn_runCPAOnReduction (by polytime) (by polytime) hvalid
-      (hmkCt.preprocess (by polytime : ComputableInPolyTime
-        (fun p : (Chall × List Bool) × List Bool => (p.1.1, p.2))
-        (encProd (encProd encC encBits) encBits) (encProd encC encBits))) hA
+    isPPTOn_runCPAOnReduction (by realize_ppt) (by realize_ppt) hvalid
+      (hmkCt.preprocess (prepare := fun p : (Chall × List Bool) × List Bool => (p.1.1, p.2))
+        (by realize_ppt)) hA
   realize_ppt
 
 private theorem advantage_indcpaOn_of_symmetric_hop (gF gT rF rT iF iT : Game)
@@ -341,9 +338,8 @@ private theorem indcpaOn_of_undelimit_pkBundle
     { choose := fun n pk => adv.choose n (undelimit pk)
       guess := adv.guess }
   have hAPre : advPre.IsPPT encBits :=
-    ⟨hA.choose.on.preprocess (by polytime : ComputableInPolyTime
-      (fun p : ℕ × List Bool => (p.1, undelimit p.2))
-      (encProd encUnary encBits) (encProd encUnary encBits)), hA.guess⟩
+    ⟨hA.choose.on.preprocess (prepare := fun p : ℕ × List Bool => (p.1, undelimit p.2))
+      (by realize_ppt), hA.guess⟩
   have hgame (bit : Bool) (n : ℕ) :
       ProbComp.eval (gameOn valid keyGen enc adv bit n) =
         ProbComp.eval (gameOn (fun n pk m₀ m₁ => valid n (undelimit pk) m₀ m₁)
@@ -360,7 +356,7 @@ private theorem computableInPolyTime_valid_undelimit
     ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => valid n (undelimit pk) m₀ m₁)
       (encChallengePairInput encBits) encBool := by
   dsimp only [encChallengePairInput] at hvalid ⊢
-  polytime
+  realize_ppt
 
 private theorem bbs_rekey_eq_val {q a b : ℕ} (hq : q.Prime) (ha1 : 1 ≤ a) (haq : a < q) :
     BinaryGcd.modInv a q * b % q = ((a : ZMod q)⁻¹ * (b : ZMod q)).val := by
@@ -423,8 +419,7 @@ private theorem computableInPolyTime_validGroupBit {F : PrimeOrderGroupFamily} {
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool × List Bool =>
       validGroupBit F d p.1 p.2.1 p.2.2.1 p.2.2.2) (encChallengePairInput encBits) encBool := by
   have := F.computableInPolyTime_encodeBit
-  dsimp only [validGroupBit, encChallengePairInput]
-  polytime
+  realize_ppt [validGroupBit, encChallengePairInput]
 
 private theorem sound_validGroupBit {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc)
     (n : ℕ) (pk m₀ m₁ : List Bool) (hv : validGroupBit F d n pk m₀ m₁ = true) :
@@ -457,8 +452,7 @@ private theorem indcpaBit_of_indcpaOn_encoded
   have hAEnc : advEnc.IsPPT encBits := by
     refine ⟨hA.choose.on.map_with ?_, hA.guess⟩
     have := F.computableInPolyTime_encodeBit
-    dsimp only [encChoiceOut]
-    polytime [ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
+    realize_ppt [encChoiceOut, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
   have hgame (bit : Bool) (n : ℕ) :
       ProbComp.eval (game keyGen (fun n pk b => encEncoded n pk (F.encodeBit (d n) b))
         adv bit n) =
@@ -582,13 +576,13 @@ private def invDbdhIdentityTest (P : PairingGroupFamily) : InvDBDHDistinguisher 
 
 private theorem isPPT_invDbdhIdentityTest (P : PairingGroupFamily) :
     (invDbdhIdentityTest P).IsPPT := by
-  have hd := encInvDBDHInput_groupParameters_polyTime P .id'
-  refine (((encInvDBDHInput_basePublic_polyTime P .id').beq
-    (P.G₀.computableInPolyTime_encode_zero hd)).bool_and'
-    ((encInvDBDHInput_candidateTarget_polyTime P .id').beq
-      (P.GT.toFamily.computableInPolyTime_encode_zero hd))).isPPTOn.congr fun x => ?_
-  simp only [invDbdhIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
-    (P.G₀.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
+  refine (by realize_ppt : IsPPTOn (encInvDBDHInput P) encBool fun x =>
+    pure (decide (P.G₀.encode x.groupParameters x.basePublic =
+        P.G₀.encode x.groupParameters 0) &&
+      decide (P.GT.encode x.groupParameters x.candidateTarget =
+        P.GT.encode x.groupParameters 0))).congr fun x => by
+    simp only [invDbdhIdentityTest, ProbComp.eval_pure,
+      (P.G₀.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
 
 /-- Helper deriving negligible expected inverse group order from `InvDBDH` over arbitrary `setup`.
 -/
@@ -641,30 +635,6 @@ private noncomputable def bbsDDHDistinguisher (F : PrimeOrderGroupFamily)
     runCPAOnReduction valid bit adversary pk n fun m =>
       pure (encProd encBits encBits (F.encode d w, F.add (d, m, F.encode d v)))
 
-private theorem isPPTOn_bbsPreMkPk (F : PrimeOrderGroupFamily) :
-    IsPPTOn F.encDDHInput encBits fun x =>
-      bbsPreMkPk F x.secParam x.groupParameters x.leftPublic := by
-  unfold bbsPreMkPk
-  have hsec := F.encDDHInput_secParam_polyTime .id'
-  have hd := F.encDDHInput_groupParameters_polyTime .id'
-  have hd1 := F.encDDHInput_groupParameters_polyTime (by polytime :
-    ComputableInPolyTime Prod.fst (encProd F.encDDHInput encNat) F.encDDHInput)
-  have hu1 := F.encDDHInput_leftPublic_polyTime (by polytime :
-    ComputableInPolyTime Prod.fst (encProd F.encDDHInput encNat) F.encDDHInput)
-  have hmod : ComputableInPolyTime (fun q : F.DDHInput × ℕ => q.2 % F.order q.1.groupParameters)
-      (encProd F.encDDHInput encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
-  have hpost : ComputableInPolyTime (fun q : F.DDHInput × ℕ =>
-      let rkMod := q.2 % F.order q.1.groupParameters
-      let pkA := encProd F.encDesc encBits
-        (q.1.groupParameters, F.encode q.1.groupParameters q.1.leftPublic)
-      let pkB := encProd F.encDesc encBits (q.1.groupParameters,
-        F.smul (q.1.groupParameters, rkMod, F.encode q.1.groupParameters q.1.leftPublic))
-      encPreTriple (pkA, pkB, encNat rkMod))
-      (encProd F.encDDHInput encNat) encBits := by
-    polytime
-  exact (F.isPPTOn_sampleExp hsec hd).bind_with hpost.isPPTOn
-
 private theorem isPPT_bbsDDHDistinguisher (F : PrimeOrderGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {adversary : AdversaryOf (List Bool)} {bit : Bool}
@@ -672,23 +642,9 @@ private theorem isPPT_bbsDDHDistinguisher (F : PrimeOrderGroupFamily)
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encBits) encBool)
     (hA : adversary.IsPPT encBits) :
-    (bbsDDHDistinguisher F valid adversary bit).IsPPT := by
-  have hx : ComputableInPolyTime Prod.fst (encProd F.encDDHInput encBits) F.encDDHInput := by
-    polytime
-  have hd := F.encDDHInput_groupParameters_polyTime hx
-  have hw := F.encDDHInput_candidateShared_polyTime hx
-  have hv := F.encDDHInput_rightPublic_polyTime hx
-  have hct : ComputableInPolyTime (fun q : F.DDHInput × List Bool =>
-      encProd encBits encBits (F.encode q.1.groupParameters q.1.candidateShared,
-        F.add (q.1.groupParameters, q.2, F.encode q.1.groupParameters q.1.rightPublic)))
-      (encProd F.encDDHInput encBits) encBits := by
-    polytime
-  exact isPPTOn_mkPkRunCPAOn
-    (mkCt := fun (x : F.DDHInput) (m : List Bool) => pure (encProd encBits encBits
-      (F.encode x.groupParameters x.candidateShared,
-        F.add (x.groupParameters, m, F.encode x.groupParameters x.rightPublic))))
-    (F.encDDHInput_secParam_polyTime .id') (isPPTOn_bbsPreMkPk F) hvalid
-    (hct.isPPTOn.congr fun _ => rfl) hA
+    (bbsDDHDistinguisher F valid adversary bit).IsPPT :=
+  isPPTOn_mkPkRunCPAOn (by realize_ppt) (by realize_ppt [bbsPreMkPk, encPreTriple]) hvalid
+    (by realize_ppt) hA
 
 private theorem ddhRandomGame_bbsDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
@@ -889,62 +845,15 @@ private noncomputable def afghL1DBDHDistinguisher (P : PairingGroupFamily)
         (P.GT.encode d z,
           P.GT.toFamily.add (d, m, P.pairEncoded (d, P.G₀.encode d v₀, P.G₁.encode d w₁))))
 
-private theorem isPPTOn_afghL1PreMkPk (P : PairingGroupFamily) :
-    IsPPTOn P.encDBDHInput encBits fun x =>
-      afghL1PreMkPk P x.secParam x.groupParameters x.leftZero := by
-  unfold afghL1PreMkPk
-  have hsec := P.encDBDHInput_secParam_polyTime .id'
-  have hd := P.encDBDHInput_groupParameters_polyTime .id'
-  have hx : ComputableInPolyTime Prod.fst (encProd P.encDBDHInput encNat) P.encDBDHInput := by
-    polytime
-  have hd1 := P.encDBDHInput_groupParameters_polyTime hx
-  have hu1 := P.encDBDHInput_leftZero_polyTime hx
-  have hinv := ComputableInPolyTime.binary_modInv' (by polytime :
-    ComputableInPolyTime Prod.snd (encProd P.encDBDHInput encNat) encNat)
-    (by polytime : ComputableInPolyTime (fun q : P.DBDHInput × ℕ =>
-      P.G₀.order q.1.groupParameters) (encProd P.encDBDHInput encNat) encNat)
-  have hbundle : ComputableInPolyTime (fun q : P.DBDHInput × ℕ =>
-      let invC := BinaryGcd.modInv q.2 (P.G₀.order q.1.groupParameters)
-      let pkB := encProd P.G₀.encDesc encBits
-        (q.1.groupParameters, P.G₀.encode q.1.groupParameters q.1.leftZero)
-      let pkC := encProd P.G₀.encDesc encBits (q.1.groupParameters,
-        P.G₀.smul (q.1.groupParameters, q.2,
-          P.G₀.encode q.1.groupParameters (P.G₀.generator q.1.groupParameters)))
-      let rkCB := P.G₀.smul (q.1.groupParameters, invC,
-        P.G₀.encode q.1.groupParameters q.1.leftZero)
-      encPreQuad (pkB, encNat q.2, pkC, rkCB))
-      (encProd P.encDBDHInput encNat) encBits := by
-    polytime
-  exact (P.G₀.isPPTOn_sampleNonzeroExp hsec hd).bind_with hbundle.isPPTOn
-
 private theorem isPPT_afghL1DBDHDistinguisher (P : PairingGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {adversary : AdversaryOf (List Bool)} {bit : Bool}
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁) (encChallengePairInput encBits) encBool)
     (hA : adversary.IsPPT encBits) :
-    (afghL1DBDHDistinguisher P valid adversary bit).IsPPT := by
-  have hx : ComputableInPolyTime Prod.fst (encProd P.encDBDHInput encBits) P.encDBDHInput := by
-    polytime
-  have hd := P.encDBDHInput_groupParameters_polyTime hx
-  have hz := P.encDBDHInput_candidateTarget_polyTime hx
-  have hv := P.encDBDHInput_rightZero_polyTime hx
-  have hw := P.encDBDHInput_thirdOne_polyTime hx
-  have hct : ComputableInPolyTime (fun q : P.DBDHInput × List Bool =>
-      encProd encBits encBits (P.GT.encode q.1.groupParameters q.1.candidateTarget,
-        P.GT.toFamily.add (q.1.groupParameters, q.2,
-          P.pairEncoded (q.1.groupParameters, P.G₀.encode q.1.groupParameters q.1.rightZero,
-            P.G₁.encode q.1.groupParameters q.1.thirdOne))))
-      (encProd P.encDBDHInput encBits) encBits := by
-    polytime
-  exact isPPTOn_mkPkRunCPAOn
-    (mkCt := fun (x : P.DBDHInput) (m : List Bool) => pure (encProd encBits encBits
-      (P.GT.encode x.groupParameters x.candidateTarget,
-        P.GT.toFamily.add (x.groupParameters, m,
-          P.pairEncoded (x.groupParameters, P.G₀.encode x.groupParameters x.rightZero,
-            P.G₁.encode x.groupParameters x.thirdOne)))))
-    (P.encDBDHInput_secParam_polyTime .id') (isPPTOn_afghL1PreMkPk P) hvalid
-    (hct.isPPTOn.congr fun _ => rfl) hA
+    (afghL1DBDHDistinguisher P valid adversary bit).IsPPT :=
+  isPPTOn_mkPkRunCPAOn (by realize_ppt) (by realize_ppt [afghL1PreMkPk, encPreQuad]) hvalid
+    (by realize_ppt) hA
 
 private theorem advantage_dbdhRandomGame_afghL1_le (P : PairingGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {d : ℕ → P.G₀.Desc}
@@ -1128,74 +1037,15 @@ private noncomputable def afghL2InvDBDHDistinguisher (P : PairingGroupFamily)
       let c₂ := P.GT.toFamily.add (d, m, P.GT.toFamily.smul (d, r, P.GT.encode d z))
       return encProd encBits encBits (c₁, c₂)
 
-private theorem isPPTOn_afghL2PreMkPk (P : PairingGroupFamily) :
-    IsPPTOn (encInvDBDHInput P) encBits fun x =>
-      afghL2PreMkPk P x.secParam x.groupParameters x.basePublic := by
-  unfold afghL2PreMkPk
-  have hsec := encInvDBDHInput_secParam_polyTime P .id'
-  have hd := encInvDBDHInput_groupParameters_polyTime P .id'
-  have hx : ComputableInPolyTime Prod.fst (encProd (encInvDBDHInput P) encNat)
-      (encInvDBDHInput P) := by polytime
-  have hd1 := encInvDBDHInput_groupParameters_polyTime P hx
-  have hu1 := encInvDBDHInput_basePublic_polyTime P hx
-  have hmod : ComputableInPolyTime
-      (fun q : InvDBDHInput P × ℕ => q.2 % P.G₀.order q.1.groupParameters)
-      (encProd (encInvDBDHInput P) encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
-  have hpost : ComputableInPolyTime (fun q : InvDBDHInput P × ℕ =>
-      let rkMod := q.2 % P.G₀.order q.1.groupParameters
-      let pkA := encProd P.G₀.encDesc encBits
-        (q.1.groupParameters, P.G₀.encode q.1.groupParameters q.1.basePublic)
-      let pkB := encProd P.G₀.encDesc encBits (q.1.groupParameters,
-        P.G₀.smul (q.1.groupParameters, rkMod, P.G₀.encode q.1.groupParameters q.1.basePublic))
-      let rkAB := P.G₀.smul (q.1.groupParameters, rkMod,
-        P.G₀.encode q.1.groupParameters (P.G₀.generator q.1.groupParameters))
-      encPreTriple (pkA, pkB, rkAB))
-      (encProd (encInvDBDHInput P) encNat) encBits := by
-    polytime
-  exact (P.G₀.isPPTOn_sampleExp hsec hd).bind_with hpost.isPPTOn
-
 private theorem isPPT_afghL2InvDBDHDistinguisher (P : PairingGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {adversary : AdversaryOf (List Bool)} {bit : Bool}
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁) (encChallengePairInput encBits) encBool)
     (hA : adversary.IsPPT encBits) :
-    (afghL2InvDBDHDistinguisher P valid adversary bit).IsPPT := by
-  have hx : ComputableInPolyTime Prod.fst (encProd (encInvDBDHInput P) encBits)
-      (encInvDBDHInput P) := by polytime
-  have hx2 : ComputableInPolyTime (fun q : (InvDBDHInput P × List Bool) × ℕ => q.1.1)
-      (encProd (encProd (encInvDBDHInput P) encBits) encNat) (encInvDBDHInput P) := by polytime
-  have hd2 := encInvDBDHInput_groupParameters_polyTime P hx2
-  have hz2 := encInvDBDHInput_candidateTarget_polyTime P hx2
-  have hct : ComputableInPolyTime (fun q : (InvDBDHInput P × List Bool) × ℕ =>
-      let c₁ := P.G₀.smul (q.1.1.groupParameters, q.2,
-        P.G₀.encode q.1.1.groupParameters (P.G₀.generator q.1.1.groupParameters))
-      let c₂ := P.GT.toFamily.add (q.1.1.groupParameters, q.1.2,
-        P.GT.toFamily.smul (q.1.1.groupParameters, q.2,
-          P.GT.encode q.1.1.groupParameters q.1.1.candidateTarget))
-      encProd encBits encBits (c₁, c₂))
-      (encProd (encProd (encInvDBDHInput P) encBits) encNat) encBits := by
-    polytime
-  have hmkCt : IsPPTOn (encProd (encInvDBDHInput P) encBits) encBits fun p => do
-      let r ← P.G₀.sampleExp p.1.secParam p.1.groupParameters
-      let c₁ := P.G₀.smul (p.1.groupParameters, r,
-        P.G₀.encode p.1.groupParameters (P.G₀.generator p.1.groupParameters))
-      let c₂ := P.GT.toFamily.add (p.1.groupParameters, p.2,
-        P.GT.toFamily.smul (p.1.groupParameters, r,
-          P.GT.encode p.1.groupParameters p.1.candidateTarget))
-      return encProd encBits encBits (c₁, c₂) :=
-    (P.G₀.isPPTOn_sampleExp (encInvDBDHInput_secParam_polyTime P hx)
-      (encInvDBDHInput_groupParameters_polyTime P hx)).bind_with hct.isPPTOn
-  exact isPPTOn_mkPkRunCPAOn
-    (mkCt := fun (x : InvDBDHInput P) (m : List Bool) => do
-      let r ← P.G₀.sampleExp x.secParam x.groupParameters
-      let c₁ := P.G₀.smul (x.groupParameters, r,
-        P.G₀.encode x.groupParameters (P.G₀.generator x.groupParameters))
-      let c₂ := P.GT.toFamily.add (x.groupParameters, m,
-        P.GT.toFamily.smul (x.groupParameters, r, P.GT.encode x.groupParameters x.candidateTarget))
-      return encProd encBits encBits (c₁, c₂))
-    (encInvDBDHInput_secParam_polyTime P .id') (isPPTOn_afghL2PreMkPk P) hvalid hmkCt hA
+    (afghL2InvDBDHDistinguisher P valid adversary bit).IsPPT :=
+  isPPTOn_mkPkRunCPAOn (by realize_ppt) (by realize_ppt [afghL2PreMkPk, encPreTriple]) hvalid
+    (by realize_ppt) hA
 
 private theorem advantage_invDbdhRandomGame_afghL2_le (P : PairingGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {d : ℕ → P.G₀.Desc}

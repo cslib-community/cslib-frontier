@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -516,14 +517,7 @@ theorem sum_account (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
         obtain ⟨k', -, h⟩ := mem_image.1 h₂
         simp at h), sum_direct hg E hd, sum_products hg E hd hκ, ← add_div, ← add_div]
       congr 1
-      have hz : ∑ z, κ.leftMatrix B τ.stage x z * binTail n (fun _ => 1) (B.stage P τ.stage z y) =
-          ∑ z, κ.leftMatrix B τ.stage x z * B.stage P τ.stage z y -
-            ∑ z, κ.leftMatrix B τ.stage x z * ∑ k ∈ range (n + 1),
-              binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage z y) := by
-        rw [← sum_sub_distrib]
-        exact sum_congr rfl fun z _ => by rw [hsmall, mul_sub]
-      rw [hz, hsmall]
-      ring
+      sum_ring [hsmall]
   rcases hk : τ.kind with _ | j | i | i | i
   · rcases hs : τ.stage with _ | l
     · -- the first stage

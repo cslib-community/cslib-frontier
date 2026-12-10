@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.Induction
 
 /-!
 # Counting comparisons in the second-minimum adversary
@@ -138,15 +138,13 @@ theorem Trace.lowerBound {S : Finset α} {E : List (α × α)} {m second : α} (
   have hlog := Nat.clog_le_of_le_pow (by simpa [weight, hroot] using hmass :
     S.card ≤ 2 ^ firstWins S E m)
   let won (p : α × α) := decide (p.1 = m)
-  have hsub : (S.erase m).erase second ⊆ ((E.filter (!won ·)).map Prod.snd).toFinset := by
-    intro x hx
-    obtain ⟨hxs, hxm, hxS⟩ := (by simpa only [Finset.mem_erase] using hx :
-      x ≠ second ∧ x ≠ m ∧ x ∈ S)
-    obtain ⟨w, hwm, _, hwx⟩ := hother x hxS hxm hxs
-    exact List.mem_toFinset.mpr (List.mem_map.mpr
-      ⟨(w, x), List.mem_filter.mpr ⟨hwx, by simp [won, hwm]⟩, rfl⟩)
-  have hothers := (Finset.card_le_card hsub).trans (List.toFinset_card_le _)
-  rw [List.length_map] at hothers
+  have hothers : ((S.erase m).erase second).card ≤ (E.filter (!won ·)).length :=
+    (Finset.card_le_length_of_subset (l := (E.filter (!won ·)).map Prod.snd) fun x hx => by
+      obtain ⟨hxs, hxm, hxS⟩ := (by simpa only [Finset.mem_erase] using hx :
+        x ≠ second ∧ x ≠ m ∧ x ∈ S)
+      obtain ⟨w, hwm, _, hwx⟩ := hother x hxS hxm hxs
+      exact List.mem_map.mpr ⟨(w, x), List.mem_filter.mpr ⟨hwx, by simp [won, hwm]⟩, rfl⟩).trans_eq
+      (List.length_map ..)
   have h₁ := Finset.pred_card_le_card_erase (s := S) (a := m)
   have h₂ := Finset.pred_card_le_card_erase (s := S.erase m) (a := second)
   have hmWins : firstWins S E m ≤ (E.filter won).length := firstWins_le_wins S E m

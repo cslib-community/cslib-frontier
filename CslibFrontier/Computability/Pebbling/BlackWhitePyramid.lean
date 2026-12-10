@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.BlackWhite
 public import CslibFrontier.Computability.Pebbling.Pyramid
 import CslibFrontier.Computability.Pebbling.BlackWhiteSliding
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -175,16 +176,8 @@ private theorem card_ltLevel_add_geLevel {h : ℕ} (S : Finset (PyramidVertex h)
     Finset.card_filter_add_card_filter_not (s := S) fun v => v.level < k
 
 private theorem card_leLevel_succ {h : ℕ} (S : Finset (PyramidVertex h)) (k : ℕ) :
-    (leLevel S (k + 1)).card = (leLevel S k).card + (atLevel S (k + 1)).card := by
-  have h1 : leLevel S k ∪ atLevel S (k + 1) = leLevel S (k + 1) := by
-    ext v; by_cases hv : v ∈ S; · simp [leLevel, atLevel, hv]; omega
-    · simp [leLevel, atLevel, hv]
-  have h2 : Disjoint (leLevel S k) (atLevel S (k + 1)) := by
-    rw [Finset.disjoint_left]
-    intro v hv1 hv2
-    simp only [leLevel, atLevel, Finset.mem_filter] at hv1 hv2
-    omega
-  rw [← h1, Finset.card_union_of_disjoint h2]
+    (leLevel S (k + 1)).card = (leLevel S k).card + (atLevel S (k + 1)).card :=
+  Finset.card_filter_eq_add S (fun _ _ => by omega) (fun _ _ _ _ => by omega)
 
 open Classical in
 /-- The set of vertices of `Π_h` blocked (hidden from all sources) by `X`. -/

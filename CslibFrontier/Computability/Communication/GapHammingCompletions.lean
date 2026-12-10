@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Calculus.ContDiff.Deriv
@@ -481,11 +482,7 @@ private theorem norm_poly_exp_le_on_arc {n m : ℕ} (hn : 1 ≤ n)
     congr 1
     dsimp only [δ]
     field_simp [hn_pos.ne', he_pos.ne']
-  have h4 : (Real.exp 1 ^ 2)⁻¹ ^ m * Real.exp (m : ℝ) = Real.exp (-(m : ℝ)) := by
-    rw [inv_pow, ← pow_mul, ← Real.exp_natCast_mul, ← Real.exp_neg, ← Real.exp_add]
-    congr 1
-    push_cast
-    ring
+  have h4 : (Real.exp 1 ^ 2)⁻¹ ^ m * Real.exp (m : ℝ) = Real.exp (-(m : ℝ)) := by real_log
   have hpow : (n : ℝ) ^ m * |θ - Real.pi| ^ m / (m.factorial : ℝ) ≤ Real.exp (-(m : ℝ)) :=
     calc (n : ℝ) ^ m * |θ - Real.pi| ^ m / (m.factorial : ℝ)
         ≤ (n : ℝ) ^ m * δ ^ m / (m.factorial : ℝ) :=
@@ -562,10 +559,7 @@ theorem exp_le_l1Coeff_of_X_add_one_pow_dvd {n m : ℕ} (hn : 1 ≤ n) (hm : 1 �
         dsimp only [δ] at hθ
         exact abs_sub_le_iff.mpr ⟨by linarith [hθ.2], by linarith [hθ.1]⟩
       have harc := norm_poly_exp_le_on_arc hn hB_pos.le P hP_eq hB hdvd hθ_abs
-      calc Real.log ‖g θ‖ ≤ Real.log (Real.exp (-(m : ℝ)) * B) := Real.log_le_log hpos harc
-        _ = Real.log B - (m : ℝ) := by
-            rw [Real.log_mul (Real.exp_pos _).ne' hB_pos.ne', Real.log_exp]
-            ring
+      real_log [harc]
     · rw [Set.indicator_of_notMem hθ, sub_zero]
       have h0 := norm_iteratedDeriv_poly_exp_le (m := 0) P hP_eq hB θ
       simp only [iteratedDeriv_zero, pow_zero, one_mul] at h0
@@ -1614,19 +1608,10 @@ private theorem two_pow_mul_rpow_le_exp_gap {n k : ℕ} {D t : ℝ} (hn1 : 1 ≤
     (2 : ℝ) ^ k * (2 : ℝ) ^ ((n : ℝ) / D) ≤
       Real.exp (t ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ))) := by
   have hlog2_lt : Real.log 2 < 0.7 := lt_trans Real.log_two_lt_d9 (by norm_num)
-  have hexp_gap : (n : ℝ) / D * Real.log 2 + (k : ℝ) * Real.log 2 ≤
-      t ^ 2 / (Real.pi * Real.exp 1 ^ 2 * (n : ℝ)) := by
-    have h375 := div_375_le_sq_div_pi_exp_sq hn1 ht
-    have hm1 := mul_le_mul_of_nonneg_left hlog2_lt.le (by positivity : (0 : ℝ) ≤ (n : ℝ) / D)
-    have hm2 := mul_le_mul_of_nonneg_left hlog2_lt.le (Nat.cast_nonneg k)
-    linarith
-  calc (2 : ℝ) ^ k * (2 : ℝ) ^ ((n : ℝ) / D)
-      = Real.exp ((k : ℝ) * Real.log 2) * Real.exp ((n : ℝ) / D * Real.log 2) := by
-          rw [← Real.log_pow, Real.exp_log (by positivity), Real.rpow_def_of_pos two_pos,
-            mul_comm (Real.log 2)]
-    _ = Real.exp ((n : ℝ) / D * Real.log 2 + (k : ℝ) * Real.log 2) := by
-          rw [← Real.exp_add, add_comm]
-    _ ≤ _ := Real.exp_le_exp.mpr hexp_gap
+  have h375 := div_375_le_sq_div_pi_exp_sq hn1 ht
+  have hnn1 : (0 : ℝ) ≤ (n : ℝ) / D := by positivity
+  have hnn2 : (0 : ℝ) ≤ k := Nat.cast_nonneg k
+  real_log
 
 /-- Explicit `2 ^ (n / 400)` exponential normalized trace-norm lower bound for every real `±1`
 completion of `GapHammingRel n g` at any linear gap `0 ≤ g ≤ n / 4` (`n ≥ 1000`). -/
@@ -1764,17 +1749,11 @@ theorem Protocol.depth_ge_of_solves_gapHammingRel {n : ℕ} {g : ℝ}
     (hp : ∀ x y, GapHammingRel n g x y (p.run x y)) :
     n ≤ 200 * p.depth := by
   have hlb := two_rpow_le_gamma2Norm_signMatrix_of_gapHammingRel hn hg0 hg hp
-  have hub : gamma2Norm (signMatrix ℝ p.run) ≤ (2 : ℝ) ^ ((p.depth : ℝ) / 2) := by
-    have h1 := gamma2Norm_le (Protocol.hasFactorNorm_sqrt_two_pow_depth p)
-    have h2 : Real.sqrt ((2 : ℝ) ^ p.depth) = (2 : ℝ) ^ ((p.depth : ℝ) / 2) := by
-      rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      congr 1; ring
-    rwa [h2] at h1
-  have hrpow : (2 : ℝ) ^ ((n : ℝ) / 400) ≤ (2 : ℝ) ^ ((p.depth : ℝ) / 2) := hlb.trans hub
-  have hexp : (n : ℝ) / 400 ≤ (p.depth : ℝ) / 2 :=
-    (Real.rpow_le_rpow_left_iff one_lt_two).mp hrpow
-  have hnat : (n : ℝ) ≤ ((200 * p.depth : ℕ) : ℝ) := by cast_linarith
-  exact Nat.cast_le.mp hnat
+  have h1 := gamma2Norm_le (Protocol.hasFactorNorm_sqrt_two_pow_depth p)
+  have hexp : (n : ℝ) / 400 * Real.log 2 ≤ (p.depth : ℝ) / 2 * Real.log 2 := by
+    real_log [hlb.trans h1]
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  exact Nat.cast_le.mp (by cast_nlinarith : (n : ℝ) ≤ ((200 * p.depth : ℕ) : ℝ))
 
 /-- **Cauchy–Schwarz trace-norm–rank–Frobenius inequality**: for any real square matrix
 `M : Matrix α α ℝ`, `‖M‖_tr ^ 2 ≤ M.rank * ∑ x, ∑ y, M x y ^ 2`. -/
@@ -1884,11 +1863,7 @@ theorem two_rpow_le_mul_rank_of_gapHamming_pmOne_bounded {n : ℕ} {g K : ℝ}
           mul_le_mul_of_nonneg_left hfro (Nat.cast_nonneg _)
       _ = (K ^ 2 * (M.rank : ℝ)) * ((2 : ℝ) ^ n) ^ 2 := by ring
   have hlhs : ((2 : ℝ) ^ ((n : ℝ) / 400) * (2 : ℝ) ^ n) ^ 2 =
-      (2 : ℝ) ^ ((n : ℝ) / 200) * ((2 : ℝ) ^ n) ^ 2 := by
-    rw [mul_pow]
-    congr 1
-    rw [← Real.rpow_natCast ((2 : ℝ) ^ ((n : ℝ) / 400)) 2, ← Real.rpow_mul (by norm_num)]
-    congr 1; push_cast; ring
+      (2 : ℝ) ^ ((n : ℝ) / 200) * ((2 : ℝ) ^ n) ^ 2 := by real_log
   rw [hlhs] at hcomb
   exact le_of_mul_le_mul_right hcomb (by positivity)
 
@@ -2123,10 +2098,8 @@ theorem gamma2Approx_ge_of_gapHammingRel {n : ℕ} {g α : ℝ}
     rw [mul_add, add_div, show (n : ℝ) * (2 * g / (n : ℝ)) / 2 = g by field_simp [hn_pos.ne']]
     linarith
   have hexp_t : Real.exp (-2 * t ^ 2 / (n : ℝ)) = (4 * α)⁻¹ := by
-    rw [Real.sq_sqrt (by positivity),
-      show -2 * ((n : ℝ) * Real.log (4 * α) / 2) / (n : ℝ) = -Real.log (4 * α) by
-        field_simp [hn_pos.ne'],
-      Real.exp_neg, Real.exp_log (by linarith)]
+    rw [Real.sq_sqrt (by positivity)]
+    real_log
   have hFw₀ : ∑ j ∈ range (n + 1), radialFourierCoeff h j * w₀ ^ j ≤ -(1 / 2) := by
     set p : ℝ := (1 - w₀) / 2
     have hp0 : 0 ≤ p := by dsimp only [p]; linarith
@@ -2196,11 +2169,8 @@ theorem sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel {n : ℕ} (hn : 100 
     exact Real.sqrt_le_sqrt (by linarith)
   have hsqn_pos : 0 < Real.sqrt (n : ℝ) := by linarith
   have hlog12 : Real.log (4 * (3 : ℝ)) < 2.8 := by
-    have h12 : (4 * 3 : ℝ) ≤ (2 : ℝ) ^ 4 := by norm_num
-    have hlog2 : Real.log 2 < 0.7 := lt_trans Real.log_two_lt_d9 (by norm_num)
-    calc Real.log (4 * (3 : ℝ)) ≤ Real.log ((2 : ℝ) ^ 4) := Real.log_le_log (by norm_num) h12
-      _ = 4 * Real.log 2 := by rw [Real.log_pow]; norm_num
-      _ < 2.8 := by linarith
+    have := Real.log_two_lt_d9
+    real_log [show (4 * 3 : ℝ) ≤ (2 : ℝ) ^ 4 by norm_num]
   have hterm1 : 2 * Real.sqrt (n : ℝ) / (n : ℝ) = 2 / Real.sqrt (n : ℝ) := by
     have hsq : Real.sqrt (n : ℝ) * Real.sqrt (n : ℝ) = (n : ℝ) :=
       Real.mul_self_sqrt (by linarith)

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -610,12 +611,8 @@ theorem acceptProb_amplify_le (F : UniformCircuitFamily) {r : ℕ → ℕ}
     fun b _ _ => prod_nonneg fun j _ => hq _) hbad
   rw [mem_filter] at hb ⊢
   refine ⟨mem_univ _, ?_⟩
-  have := card_filter_add_card_filter_not (s := (univ : Finset (Fin (2 * r x.length))))
-    (fun j => b j = true)
-  have e : (univ.filter fun j => ¬b j = true) = univ.filter fun j => b j = false := by
-    ext j
-    simp
-  rw [e, card_univ, Fintype.card_fin] at this
+  have := card_filter_not (univ : Finset (Fin (2 * r x.length))) (fun j => b j = true)
+  simp only [Bool.not_eq_true, card_univ, Fintype.card_fin] at this
   omega
 
 end UniformCircuitFamily

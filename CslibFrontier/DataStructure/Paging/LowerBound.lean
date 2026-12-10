@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Paging.Basic
-import Mathlib.Data.List.FinRange
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Deterministic `k`-competitive lower bound for online paging
@@ -225,13 +225,6 @@ theorem offlineLookahead_cons (k : Nat) (p₀ : α) (pages : List α) (s : Finse
   split_ifs
   exacts [rfl, rfl, congrArg _ (offlineLookaheadAux_eq_replicate_append _ _ _ _ _ _)]
 
-private theorem filter_mem_length_eq_card {pages : List α} {s : Finset α}
-    (hnodup : pages.Nodup) (hsub : s ⊆ pages.toFinset) :
-    (pages.filter (· ∈ s)).length = s.card := by
-  rw [← List.toFinset_card_of_nodup (hnodup.filter _)]
-  exact congrArg Finset.card (Finset.ext fun x => by
-    simpa [List.mem_toFinset] using fun hx => List.mem_toFinset.mp (hsub hx))
-
 private theorem evict_mem_and_notMem {k : Nat} (p₀ : α) {pages : List α} {s : Finset α}
     (hnodup : pages.Nodup) (hsub : s ⊆ pages.toFinset) (hscard : s.card = k)
     (rest : List α) (hk : 0 < k) :
@@ -241,7 +234,9 @@ private theorem evict_mem_and_notMem {k : Nat} (p₀ : α) {pages : List α} {s 
   dsimp only
   have hwcard : (rest.take (k - 1)).toFinset.card < (pages.filter (· ∈ s)).length := by
     have := (List.toFinset_card_le (rest.take (k - 1))).trans (List.length_take_le _ _)
-    have := (filter_mem_length_eq_card hnodup hsub).trans hscard
+    have hlen : (pages.filter (· ∈ s)).length = s.card :=
+      (hnodup.filter _).length_eq_card_of_mem_iff fun x => by
+        simpa using fun hx => List.mem_toFinset.mp (hsub hx)
     omega
   obtain ⟨hmem, hnot⟩ := missingPage_mem_and_notMem p₀ (hnodup.filter _) hwcard
   exact ⟨of_decide_eq_true (List.mem_filter.mp hmem).2, hnot⟩

@@ -52,7 +52,8 @@ no confluent tree can simultaneously satisfy both endpoints of an edge `e_i` (th
 require distinct next hops `routingExitLeft i ≠ routingExitRight i`). Conversely, for any
 independent set `S` of `G`, the desired paths of `{v ∈ S}` are pairwise vertex-disjoint outside
 destination `0`, forming a valid confluent tree of social welfare `|S|`. Hence
-`(independentSetToRouting x).maxWelfare = x.graph.indepNum` (`maxWelfare_independentSetToRouting`).
+`(independentSetToRouting x).maxWelfare = (x.graph.indepNum : WithBot ℕ)`
+(`maxWelfare_independentSetToRouting`).
 
 Combining this exact gap-preserving polynomial-time reduction
 (`polyTimeReducible_GapIndependentSet_GapRoutingWelfare`) with
@@ -72,7 +73,7 @@ approximating maximum interdomain-routing social welfare within factor `s` is NP
 * `Cslib.GameTheory.InterdomainRouting.RoutingWelfareInstance.IsConfluentRouting`,
   `Cslib.GameTheory.InterdomainRouting.RoutingWelfareInstance.welfare`,
   `Cslib.GameTheory.InterdomainRouting.RoutingWelfareInstance.maxWelfare`: confluent routing trees,
-  social welfare, and optimal welfare.
+  social welfare, and optimal welfare (valued in `WithBot ℕ`, with `⊥` for infeasible instances).
 * `Cslib.GameTheory.InterdomainRouting.GapRoutingWelfare`: gap promise problem for constant-factor
   approximation of maximum interdomain-routing social welfare.
 * `Cslib.GameTheory.InterdomainRouting.independentSetToRouting`: exact gap-preserving polytime
@@ -81,7 +82,7 @@ approximating maximum interdomain-routing social welfare within factor `s` is NP
 ## Main results
 
 * `Cslib.GameTheory.InterdomainRouting.maxWelfare_independentSetToRouting`:
-  `(independentSetToRouting x).maxWelfare = x.graph.indepNum`.
+  `(independentSetToRouting x).maxWelfare = (x.graph.indepNum : WithBot ℕ)`.
 * `Cslib.GameTheory.InterdomainRouting.computableInPolyTime_independentSetToRouting`: the reduction
   is computable in polynomial time.
 * `Cslib.GameTheory.InterdomainRouting.polyTimeReducible_GapIndependentSet_GapRoutingWelfare`,
@@ -243,35 +244,75 @@ theorem welfare_le_sum_weights (inst : RoutingWelfareInstance) (π : ℕ → Opt
     inst.welfare π ≤ inst.valuations.foldr (fun e acc => e.weight + acc) 0 :=
   sum_entryValue_le_foldr inst.graph.vertices.toFinset π inst.valuations
 
-/-- Maximum social welfare achievable by a valid confluent routing tree for `inst`. -/
-noncomputable def maxWelfare (inst : RoutingWelfareInstance) : ℕ :=
-  sSup {w : ℕ | ∃ π, inst.IsConfluentRouting π ∧ inst.welfare π = w}
+/-- Maximum social welfare achievable by a valid confluent routing tree for `inst`, or `⊥` if
+`inst` admits no valid confluent routing tree. -/
+noncomputable def maxWelfare (inst : RoutingWelfareInstance) : WithBot ℕ :=
+  ⨆ (π : ℕ → Option (List ℕ)) (_ : inst.IsConfluentRouting π), (inst.welfare π : WithBot ℕ)
 
-theorem bddAbove_welfareSet (inst : RoutingWelfareInstance) :
-    BddAbove {w : ℕ | ∃ π, inst.IsConfluentRouting π ∧ inst.welfare π = w} :=
-  ⟨inst.valuations.foldr (fun e acc => e.weight + acc) 0, by
-    rintro w ⟨π, _, rfl⟩
-    exact inst.welfare_le_sum_weights π⟩
-
+/-- Every valid confluent routing tree has welfare at most `inst.maxWelfare`. -/
 theorem welfare_le_maxWelfare {inst : RoutingWelfareInstance} {π : ℕ → Option (List ℕ)}
-    (hπ : inst.IsConfluentRouting π) : inst.welfare π ≤ inst.maxWelfare :=
-  le_csSup inst.bddAbove_welfareSet ⟨π, hπ, rfl⟩
+    (hπ : inst.IsConfluentRouting π) : (inst.welfare π : WithBot ℕ) ≤ inst.maxWelfare :=
+  le_ciSup_of_le
+    (f := fun π' => ⨆ (_ : inst.IsConfluentRouting π'), (inst.welfare π' : WithBot ℕ))
+    ⟨((inst.valuations.foldr (fun e acc => e.weight + acc) 0 : ℕ) : WithBot ℕ),
+      fun _ ⟨π', h⟩ => h ▸ ciSup_le' fun _ =>
+        WithBot.coe_le_coe.mpr (inst.welfare_le_sum_weights π')⟩
+    π (le_ciSup
+      (f := fun _ : inst.IsConfluentRouting π => (inst.welfare π : WithBot ℕ))
+      ⟨inst.welfare π, fun _ ⟨_, h⟩ => h ▸ le_rfl⟩ hπ)
 
-theorem maxWelfare_le_of_forall {inst : RoutingWelfareInstance} {B : ℕ}
-    (hB : ∀ π, inst.IsConfluentRouting π → inst.welfare π ≤ B) : inst.maxWelfare ≤ B := by
-  rcases Set.eq_empty_or_nonempty
-      {w : ℕ | ∃ π, inst.IsConfluentRouting π ∧ inst.welfare π = w} with hemp | hne
-  · simp [maxWelfare, hemp]
-  · exact csSup_le hne fun _ ⟨π, hπ, hw⟩ => hw ▸ hB π hπ
+/-- `inst.maxWelfare` is bounded above by `B` iff every valid confluent routing tree has welfare
+at most `B`. -/
+theorem maxWelfare_le_iff {inst : RoutingWelfareInstance} {B : WithBot ℕ} :
+    inst.maxWelfare ≤ B ↔ ∀ π, inst.IsConfluentRouting π → (inst.welfare π : WithBot ℕ) ≤ B :=
+  ⟨fun h _ hπ => (inst.welfare_le_maxWelfare hπ).trans h, ciSup₂_le'⟩
+
+/-- `inst.maxWelfare` achieves at least `k : ℕ` iff some valid confluent routing tree achieves
+welfare at least `k`. In particular, infeasible instances fail this bound even at `k = 0`. -/
+theorem coe_le_maxWelfare_iff {inst : RoutingWelfareInstance} {k : ℕ} :
+    (k : WithBot ℕ) ≤ inst.maxWelfare ↔ ∃ π, inst.IsConfluentRouting π ∧ k ≤ inst.welfare π := by
+  refine ⟨fun h => ?_, fun ⟨π, hπ, hk⟩ => (WithBot.coe_le_coe.mpr hk).trans
+    (inst.welfare_le_maxWelfare hπ)⟩
+  cases k with
+  | zero =>
+    obtain ⟨π, hπ, _⟩ := exists_lt_of_lt_ciSup₂' (lt_of_lt_of_le (WithBot.bot_lt_coe 0) h)
+    exact ⟨π, hπ, Nat.zero_le _⟩
+  | succ m =>
+    obtain ⟨π, hπ, hm⟩ := exists_lt_of_lt_ciSup₂'
+      (lt_of_lt_of_le (WithBot.coe_lt_coe.mpr (Nat.lt_succ_self m)) h)
+    exact ⟨π, hπ, Nat.succ_le_of_lt (WithBot.coe_lt_coe.mp hm)⟩
+
+/-- `inst.maxWelfare = ⊥` iff `inst` admits no valid confluent routing tree. -/
+theorem maxWelfare_eq_bot_iff {inst : RoutingWelfareInstance} :
+    inst.maxWelfare = ⊥ ↔ ¬ ∃ π, inst.IsConfluentRouting π := by
+  rw [← le_bot_iff, maxWelfare_le_iff]
+  simp
 
 end RoutingWelfareInstance
 
 /-- The **gap promise problem for interdomain-routing social welfare maximization** with soundness
 `s`: yes-instances have a confluent routing tree achieving welfare at least `x.target`, and
-no-instances have no confluent routing tree achieving welfare strictly greater than
-`s * x.target` ([FeigenbaumSchapiraShenker2007], Exercise 14.8, p. 384). -/
-noncomputable def GapRoutingWelfare (s : ℝ) : PromiseProblem RoutingWelfareInstance :=
-  PromiseProblem.gapMax (fun x => x.maxWelfare) (fun x => x.target) (fun x => s * x.target)
+no-instances have `s * x.target < x.target` and no confluent routing tree achieving welfare
+strictly greater than `s * x.target` ([FeigenbaumSchapiraShenker2007], Exercise 14.8, p. 384). -/
+def GapRoutingWelfare (s : ℝ) : PromiseProblem RoutingWelfareInstance where
+  yes := {x | ∃ π, x.IsConfluentRouting π ∧ x.target ≤ x.welfare π}
+  no := {x | (∀ π, x.IsConfluentRouting π → (x.welfare π : ℝ) ≤ s * x.target) ∧
+    s * x.target < x.target}
+  disjoint := Set.disjoint_left.2 fun _ ⟨π, hπ, hge⟩ ⟨hle, hlt⟩ =>
+    ((hle π hπ).trans_lt hlt).not_ge (Nat.cast_le.mpr hge)
+
+/-- Characterization of yes-instances of `GapRoutingWelfare`. -/
+@[simp]
+theorem mem_yes_GapRoutingWelfare {s : ℝ} {x : RoutingWelfareInstance} :
+    x ∈ (GapRoutingWelfare s).yes ↔ ∃ π, x.IsConfluentRouting π ∧ x.target ≤ x.welfare π :=
+  Iff.rfl
+
+/-- Characterization of no-instances of `GapRoutingWelfare`. -/
+@[simp]
+theorem mem_no_GapRoutingWelfare {s : ℝ} {x : RoutingWelfareInstance} :
+    x ∈ (GapRoutingWelfare s).no ↔
+      (∀ π, x.IsConfluentRouting π → (x.welfare π : ℝ) ≤ s * x.target) ∧ s * x.target < x.target :=
+  Iff.rfl
 
 /-! ## 2. Exact gap-preserving reduction from `IndependentSet` -/
 
@@ -329,6 +370,12 @@ private def routingValuations (G : Graph) : List RouteValuationEntry :=
 `RoutingWelfareInstance` ([FeigenbaumSchapiraShenker2007], Exercise 14.8, p. 384). -/
 def independentSetToRouting (x : IndependentSetInstance) : RoutingWelfareInstance :=
   ⟨⟨routingVertices x.graph, routingEdges x.graph⟩, 0, routingValuations x.graph, x.m⟩
+
+/-- `independentSetToRouting` preserves the welfare target `x.m`. -/
+@[simp]
+theorem target_independentSetToRouting (x : IndependentSetInstance) :
+    (independentSetToRouting x).target = x.m := by
+  rw [independentSetToRouting]
 
 /-! ### Structural properties of `vertexDesiredPath` and `independentSetToRouting` -/
 
@@ -595,11 +642,11 @@ private theorem conflict_of_valid_edge {x : IndependentSetInstance} {π : ℕ �
   omega
 
 /-- **Exact welfare-independence identity**: the maximum confluent-routing social welfare of
-`independentSetToRouting x` equals the independence number `x.graph.indepNum` of `x.graph`. -/
+`independentSetToRouting x` equals `(x.graph.indepNum : WithBot ℕ)`. -/
 theorem maxWelfare_independentSetToRouting (x : IndependentSetInstance) :
-    (independentSetToRouting x).maxWelfare = x.graph.indepNum := by
+    (independentSetToRouting x).maxWelfare = (x.graph.indepNum : WithBot ℕ) := by
   refine le_antisymm ?_ ?_
-  · refine RoutingWelfareInstance.maxWelfare_le_of_forall fun π hπ => ?_
+  · refine RoutingWelfareInstance.maxWelfare_le_iff.mpr fun π hπ => WithBot.coe_le_coe.mpr ?_
     rw [welfare_independentSetToRouting_eq_card]
     let S := x.graph.distinctVertices.toFinset.filter fun v =>
       π (routingVertexNode v) = some (vertexDesiredPath x.graph v)
@@ -759,7 +806,8 @@ theorem maxWelfare_independentSetToRouting (x : IndependentSetInstance) :
       refine Finset.card_le_card fun v hvS => Finset.mem_filter.mpr
         ⟨List.mem_toFinset.mpr (Graph.mem_distinctVertices.mpr (hSV v hvS)), ?_⟩
       exact hπ_along hvS (q := []) rfl
-    exact (hScard ▸ hwel_ge).trans (RoutingWelfareInstance.welfare_le_maxWelfare hπ_valid)
+    exact (WithBot.coe_le_coe.mpr (hScard.symm.le.trans hwel_ge)).trans
+      (RoutingWelfareInstance.welfare_le_maxWelfare hπ_valid)
 
 /-! ## 3. Polynomial-time computability and constant-factor NP-hardness (Exercise 14.8) -/
 
@@ -892,18 +940,23 @@ theorem polyTimeReducible_GapIndependentSet_GapRoutingWelfare (s : ℝ) :
       (GapIndependentSet s) (GapRoutingWelfare s) :=
   ⟨independentSetToRouting, computableInPolyTime_independentSetToRouting,
     fun x hx => by
-      have htar : (independentSetToRouting x).target = x.m := rfl
-      simpa only [GapIndependentSet, GapRoutingWelfare, PromiseProblem.mem_yes_gapMax,
-        maxWelfare_independentSetToRouting, htar] using hx,
+      rw [GapIndependentSet, PromiseProblem.mem_yes_gapMax, Nat.cast_le] at hx
+      rw [mem_yes_GapRoutingWelfare, ← RoutingWelfareInstance.coe_le_maxWelfare_iff,
+        maxWelfare_independentSetToRouting]
+      exact WithBot.coe_le_coe.mpr hx,
     fun x hx => by
-      have htar : (independentSetToRouting x).target = x.m := rfl
-      simpa only [GapIndependentSet, GapRoutingWelfare, PromiseProblem.mem_no_gapMax,
-        maxWelfare_independentSetToRouting, htar] using hx⟩
+      rw [GapIndependentSet, PromiseProblem.mem_no_gapMax] at hx
+      refine ⟨fun π hπ => ?_, hx.2⟩
+      have hle : (independentSetToRouting x).welfare π ≤ x.graph.indepNum :=
+        WithBot.coe_le_coe.mp ((RoutingWelfareInstance.welfare_le_maxWelfare hπ).trans
+          (maxWelfare_independentSetToRouting x).le)
+      exact (Nat.cast_le.mpr hle).trans hx.1⟩
 
 /-- **Exercise 14.8 (constant-factor NP-hardness of interdomain-routing social welfare)**
 ([FeigenbaumSchapiraShenker2007], p. 384): without structural restrictions on AS route valuations,
 for every constant `0 < s < 1`, distinguishing instances with a confluent routing tree of social
-welfare at least `k` from instances with maximum welfare at most `s * k` is NP-hard. -/
+welfare at least `k` from instances where every confluent routing tree has welfare at most
+`s * k` (with `s * k < k`) is NP-hard. -/
 theorem GapRoutingWelfare_npHard {s : ℝ} (hs0 : 0 < s) (hs1 : s < 1) :
     PromiseProblem.NPHard encRoutingWelfareInstance (GapRoutingWelfare s) :=
   (GapIndependentSet_npHard hs0 hs1).trans

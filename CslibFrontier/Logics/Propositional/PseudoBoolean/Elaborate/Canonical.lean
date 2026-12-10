@@ -10,65 +10,78 @@ module
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
 import CslibFrontier.Foundations.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Tactic.Ring
--- The proofs read the elaborator's private canonical forms and operations (`keyOf`, `fadd`, …).
+-- The proofs unfold the unexposed canonical-form operations and merge helper (`keyOf`,
+-- `mergeTerms`, `fadd`, …).
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
--- and the private lemmas on linear forms of the compiled kernel checker.
+-- The proofs reuse the private linear-form accumulator and distinct-variable linear form
+-- (`PBConstr.LinAcc.Rep`, `PBConstr.LinAcc.Rep.linStep`, `PBConstr.toLinear_of_nodup`).
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 
 /-!
 # The canonical forms of the VeriPB elaborator agree with the kernel
 
 The elaborator (`Cslib.Logic.PL.VeriPB.Elab`) computes the constraints of `pol` steps in its own
-canonical form, a private `Key`: the terms of the normal form sorted by variable, and the degree.
-Its operations on canonical forms (`fadd`, which merges the sorted terms, `fmul`, `fdiv`, `fsat`,
-`fweaken`) run in linear time, where the kernel's rules (`Cslib.Logic.PL.PBConstr.add`, …)
-normalize in quadratic time. This file proves that they agree: on constraints in normal form,
-each operation on canonical forms computes the canonical form of the kernel's result.
+canonical form, `Cslib.Logic.PL.VeriPB.Elab.Key`: the terms of the normal form sorted by variable,
+and the degree. Its operations on canonical forms (`Cslib.Logic.PL.VeriPB.Elab.fadd`, which merges
+the sorted terms, `fmul`, `fdiv`, `fsat`, `fweaken`) run in linear time, where the kernel's rules
+(`Cslib.Logic.PL.PBConstr.add`, …) normalize in quadratic time. This file proves that they agree:
+each operation on canonical forms computes the canonical form of the kernel's result (for all
+constraints in the case of multiplication, division by a positive divisor, saturation and weakening;
+on constraints with distinct variables in the case of addition; and on constraints in normal form in
+the case of the parsed-constraint fast paths).
 
-All results are private, since they are about the elaborator's private definitions, which they
-read through `import all`; the proofs of faithfulness of the elaborator (#8782) use them the same
-way.
+The main predicates and agreement theorems are public, for downstream proofs of elaborator
+faithfulness (#8782) under ordinary imports. The proofs use `import all` on `Elaborate.Core` to
+unfold the unexposed canonical-form operations and private merge helper (`mergeTerms`), and on
+`Fast` to reuse the private linear-form accumulator (`PBConstr.LinAcc.Rep`) and
+`PBConstr.toLinear_of_nodup`.
 
 ## Main definitions
 
-* `Key.WF k`: the terms of `k` are sorted strictly by variable and have positive coefficients.
-* `Key.Rep k c`: `k` lists the terms of `c` in some order, with its degree.
-* `Normal ts`: terms on distinct variables with positive coefficients, as the kernel's normal form
-  (`Cslib.Logic.PL.PBConstr.normalize`) and the parser produce them.
+* `Cslib.Logic.PL.VeriPB.Elab.Key.WF`: the terms of a canonical form are sorted strictly by
+  variable and have positive coefficients.
+* `Cslib.Logic.PL.VeriPB.Elab.Key.Rep`: a canonical form lists the terms of a constraint in some
+  order, with its degree.
+* `Cslib.Logic.PL.VeriPB.Elab.Normal`: terms on distinct variables with positive coefficients, as
+  the kernel's normal form (`Cslib.Logic.PL.PBConstr.normalize`) and the parser produce them.
 
 ## Main results
 
-* `keyOf_spec`: `keyOf c` is a well-formed canonical form of `c.normalize`, and `eq_keyOf`: it is
-  the only one.
-* `fadd_keyOf`, `fmul_keyOf`, `fdiv_keyOf`, `fsat_keyOf`, `fweaken_keyOf`, `litKey_eq`: the
-  operations on canonical forms are the kernel's rules, for constraints in normal form and, for
-  `fdiv`, a positive divisor; `fadd` through `mergeTerms_spec`.
-* `keyOfParsed_eq`, `normalizeParsed_eq`, `negateParsed_eq`: on a constraint in normal form,
-  `keyOfParsed` is `keyOf`, and `normalizeParsed` and `negateParsed` are the kernel's
-  normalization and negation.
-* `canon_perm`, `holds_canon`, `keyOf_ofKey`, `keyOf_normalize`, `keyOf_eq_keyOf_iff`,
-  `isContradiction_keyOf`: `canon` is the normal form up to the order of terms, `keyOf` inverts
-  `ofKey`, two constraints have the same canonical form exactly when their normal forms agree up
-  to order, and `Key.isContradiction` is the kernel's test.
+* `Cslib.Logic.PL.VeriPB.Elab.keyOf_spec`, `Cslib.Logic.PL.VeriPB.Elab.eq_keyOf`: `keyOf c` is the
+  unique well-formed canonical form of `c.normalize`.
+* `Cslib.Logic.PL.VeriPB.Elab.fadd_keyOf`, `Cslib.Logic.PL.VeriPB.Elab.fmul_keyOf`,
+  `Cslib.Logic.PL.VeriPB.Elab.fdiv_keyOf`, `Cslib.Logic.PL.VeriPB.Elab.fsat_keyOf`,
+  `Cslib.Logic.PL.VeriPB.Elab.fweaken_keyOf`, `Cslib.Logic.PL.VeriPB.Elab.litKey_eq`: the
+  operations on canonical forms agree with the kernel's rules (on constraints with distinct
+  variables for `fadd_keyOf`, and for a positive divisor in `fdiv_keyOf`; `fadd` through the
+  private `mergeTerms_spec`).
+* `Cslib.Logic.PL.VeriPB.Elab.keyOfParsed_eq`, `Cslib.Logic.PL.VeriPB.Elab.normalizeParsed_eq`,
+  `Cslib.Logic.PL.VeriPB.Elab.negateParsed_eq`: on a constraint in normal form, `keyOfParsed` is
+  `keyOf`, and `normalizeParsed` and `negateParsed` are the kernel's normalization and negation.
+* `Cslib.Logic.PL.VeriPB.Elab.normal_normalize`, `Cslib.Logic.PL.VeriPB.Elab.holds_ofKey_keyOf`,
+  `Cslib.Logic.PL.VeriPB.Elab.keyOf_ofKey`, `Cslib.Logic.PL.VeriPB.Elab.keyOf_normalize`,
+  `Cslib.Logic.PL.VeriPB.Elab.keyOf_eq_keyOf_iff`,
+  `Cslib.Logic.PL.VeriPB.Elab.isContradiction_keyOf`: normalized constraints are in normal form,
+  `ofKey (keyOf c)` has the same satisfying assignments as `c`, `keyOf` inverts `ofKey`, two
+  constraints have the same canonical form exactly when their normal forms agree up to order, and
+  `Key.isContradiction` is the kernel's test.
 
 The kernel's results are characterized by signed coefficients: terms in normal form are
 determined up to order by the signed coefficient of each variable (`Normal.perm_of_sc`), which
 normalization keeps (`sc_normalize`), and the degree of the normal form is the degree less the
 constants of the negative literals, plus those that remain (`degree_normalize`).
 
-The rules are compared on constraints in normal form because the kernel's rules are not
-invariant under normalizing their arguments: `x + ¬x ≥ 0` normalizes to `0 ≥ 0`, but its sum with
-`2 x ≥ 2` is `2 x ≥ 1`, not `2 x ≥ 2`. The constraints the kernel's `pol` rule meets in the
-clausal and `pol` fragment are in normal form: the results of rules are normalized, and that the
-parser's constraints have positive coefficients on distinct variables is the parser invariant of
-#8782, not proved here.
+Addition is compared on constraints whose terms are on distinct variables because
+`Cslib.Logic.PL.PBConstr.add` is not invariant under normalizing its arguments when a variable
+repeats: `x + ¬x ≥ 0` normalizes to `0 ≥ 0`, but its sum with `2 x ≥ 2` is `2 x ≥ 1`, not
+`2 x ≥ 2`. Zero-coefficient terms on distinct variables do not change the signed coefficients or
+the negative-literal sum, so distinctness of variables suffices for `fadd_keyOf` without
+positivity. The constraints the kernel's `pol` rule meets in the clausal and `pol` fragment are in
+normal form (in particular, on distinct variables): the results of rules are normalized, and that
+the parser's constraints have positive coefficients on distinct variables is the parser invariant
+of #8782, not proved here.
 -/
-
--- The results are about the elaborator's private definitions, so they are private too; the proofs
--- of the elaborator's faithfulness read them through `import all`.
-set_option linter.privateModule false
 
 public section
 
@@ -176,13 +189,28 @@ private theorem degree_normalize (c : PBConstr) :
   dsimp only
   rw [negSum_filterMap_entryTerm]
 
+private theorem negSum_normalize_of_nodup {c : PBConstr} (hc : (c.terms.map termVar).Nodup) :
+    negSum c.normalize.terms = negSum c.terms := by
+  rw [normalize, fromLinear]
+  dsimp only
+  rw [negSum_filterMap_entryTerm, toLinear_of_nodup hc]
+  simp only [negMass, negSum, List.map_reverse, List.sum_reverse, List.map_map]
+  exact congrArg List.sum
+    (List.map_congr_left fun ⟨a, v, b⟩ _ => by cases b <;> simp [termCoeff])
+
+private theorem degree_normalize_of_nodup {c : PBConstr} (hc : (c.terms.map termVar).Nodup) :
+    c.normalize.degree = c.degree := by
+  rw [degree_normalize, negSum_normalize_of_nodup hc]
+  omega
+
 /-! ### Terms in normal form -/
 
 /-- Terms in normal form: on distinct variables, with positive coefficients. -/
-private def Normal (ts : List (ℕ × Literal ℕ)) : Prop :=
+@[expose] def Normal (ts : List (ℕ × Literal ℕ)) : Prop :=
   (ts.map termVar).Nodup ∧ ∀ t ∈ ts, 0 < t.1
 
-private theorem normal_normalize (c : PBConstr) : Normal c.normalize.terms :=
+/-- The terms of a normalized constraint are in normal form. -/
+theorem normal_normalize (c : PBConstr) : Normal c.normalize.terms :=
   ⟨nodup_termVar_normalize c, fun _ ht => pos_of_mem_normalize ht⟩
 
 private theorem Normal.perm {ts us : List (ℕ × Literal ℕ)} (h : Normal ts) (hp : ts.Perm us) :
@@ -256,16 +284,20 @@ private def kt (t : ℕ × Literal ℕ) : KTerm := ⟨termVar t, termPos t, t.1�
 
 @[simp] private theorem fst_tk (t : KTerm) : (tk t).1 = t.coeff := rfl
 
+private theorem ofKey_terms (k : Key) : (ofKey k).terms = k.terms.toList.map tk := rfl
+
+private theorem ofKey_degree (k : Key) : (ofKey k).degree = k.degree := rfl
+
 /-- A well-formed canonical form: its terms sorted strictly by variable, with positive
 coefficients. -/
-private def Key.WF (k : Key) : Prop :=
-  k.1.toList.Pairwise (·.var < ·.var) ∧ ∀ t ∈ k.1.toList, 0 < t.coeff
+@[expose] def Key.WF (k : Key) : Prop :=
+  k.terms.toList.Pairwise (·.var < ·.var) ∧ ∀ t ∈ k.terms.toList, 0 < t.coeff
 
 /-- `k` is the constraint `c` up to the order of its terms. -/
-private def Key.Rep (k : Key) (c : PBConstr) : Prop :=
-  (k.1.toList.map tk).Perm c.terms ∧ k.2 = c.degree
+@[expose] def Key.Rep (k : Key) (c : PBConstr) : Prop :=
+  (ofKey k).terms.Perm c.terms ∧ (ofKey k).degree = c.degree
 
-private theorem Key.WF.normal {k : Key} (hk : k.WF) : Normal (k.1.toList.map tk) := by
+private theorem Key.WF.normal {k : Key} (hk : k.WF) : Normal (k.terms.toList.map tk) := by
   refine ⟨?_, fun t ht => ?_⟩
   · rw [List.map_map]
     exact (List.pairwise_map.2 (hk.1.imp Nat.ne_of_lt)).nodup
@@ -279,11 +311,13 @@ private theorem Key.Rep.normal {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c
 /-- A constraint has one well-formed canonical form. -/
 private theorem Key.ext_of_rep {k k' : Key} {c : PBConstr} (hk : k.WF) (hk' : k'.WF)
     (h : k.Rep c) (h' : k'.Rep c) : k = k' := by
-  have hp : k.1.toList.Perm k'.1.toList := by
-    simpa [List.map_map, Function.comp_def] using (h.1.trans h'.1.symm).map kt
+  have hp : k.terms.toList.Perm k'.terms.toList := by
+    simpa [ofKey_terms, List.map_map, Function.comp_def] using (h.1.trans h'.1.symm).map kt
   have := hp.eq_of_pairwise (le := fun a b : KTerm => a.var < b.var)
     (fun _ _ _ _ h1 h2 => (Nat.lt_asymm h1 h2).elim) hk.1 hk'.1
-  exact Prod.ext (Array.ext' this) (h.2.trans h'.2.symm)
+  cases k
+  cases k'
+  exact congrArg₂ Key.mk (Array.ext' this) (h.2.trans h'.2.symm)
 
 private theorem Key.Rep.perm {k : Key} {c d : PBConstr} (h : k.Rep c) (hp : c.terms.Perm d.terms)
     (hd : c.degree = d.degree) : k.Rep d :=
@@ -294,10 +328,6 @@ private theorem normalize_perm {c : PBConstr} (hc : Normal c.terms) :
     c.normalize.terms.Perm c.terms ∧ c.normalize.degree = c.degree := by
   rw [normalize_of_nodup hc.1 hc.2]
   exact ⟨List.reverse_perm _, rfl⟩
-
-private theorem Key.Rep.normalize {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) :
-    k.Rep c.normalize :=
-  h.perm (normalize_perm (h.normal hk)).1.symm (normalize_perm (h.normal hk)).2.symm
 
 
 /-! ### Addition -/
@@ -560,7 +590,7 @@ private theorem mergeTerms_spec (x y : Array KTerm) (i j : ℕ) (out : Array KTe
 /-- A well-formed canonical form whose terms are a permutation of `E` is the normal form of
 `⟨E, D⟩`. -/
 private theorem rep_normalize_of_perm {k : Key} {E : List (ℕ × Literal ℕ)} {D : ℕ} (hk : k.WF)
-    (hp : (k.1.toList.map tk).Perm E) (hd : k.2 = D) : k.Rep (normalize ⟨E, D⟩) := by
+    (hp : (k.terms.toList.map tk).Perm E) (hd : k.degree = D) : k.Rep (normalize ⟨E, D⟩) := by
   have hE : Normal E := hk.normal.perm hp
   rw [normalize_of_nodup hE.1 hE.2]
   exact ⟨hp.trans (List.reverse_perm _).symm, hd⟩
@@ -568,13 +598,13 @@ private theorem rep_normalize_of_perm {k : Key} {E : List (ℕ × Literal ℕ)} 
 /-- A well-formed canonical form with the signed coefficients of `c` and the degree that
 normalization gives is the normal form of `c`. -/
 private theorem rep_normalize {k : Key} {c : PBConstr} (hk : k.WF)
-    (hs : ∀ v, sc (k.1.toList.map tk) v = sc c.terms v)
-    (hd : k.2 = ((c.degree : ℤ) - negSum c.terms + negSum (k.1.toList.map tk)).toNat) :
+    (hs : ∀ v, sc (k.terms.toList.map tk) v = sc c.terms v)
+    (hd : k.degree = ((c.degree : ℤ) - negSum c.terms + negSum (k.terms.toList.map tk)).toNat) :
     k.Rep c.normalize := by
-  have hp : (k.1.toList.map tk).Perm c.normalize.terms :=
+  have hp : (k.terms.toList.map tk).Perm c.normalize.terms :=
     hk.normal.perm_of_sc (normal_normalize c) fun v => (hs v).trans (sc_normalize c v).symm
   refine ⟨hp, ?_⟩
-  rw [degree_normalize, hd, hp.negSum_eq]
+  rw [ofKey_degree, degree_normalize, hd, hp.negSum_eq]
 
 private theorem sc_eq_zero_of_coeff {ts : List (ℕ × Literal ℕ)} (h : ∀ t ∈ ts, t.1 = 0) (v : ℕ) :
     sc ts v = 0 ∧ negSum ts = 0 := by
@@ -591,10 +621,10 @@ private theorem sc_eq_zero_of_coeff {ts : List (ℕ × Literal ℕ)} (h : ∀ t 
     · simp only [negSum, List.map_cons, List.sum_cons] at ih2 ⊢
       rw [ih2]; cases b <;> rfl
 
-/-- The canonical form `(#[], 0)` of `0 ≥ 0` is the normal form of a constraint of degree `0`
+/-- The canonical form `⟨#[], 0⟩` of `0 ≥ 0` is the normal form of a constraint of degree `0`
 whose coefficients are all `0`. -/
 private theorem rep_zero {E : List (ℕ × Literal ℕ)} (h : ∀ t ∈ E, t.1 = 0) :
-    Key.Rep (#[], 0) (normalize ⟨E, 0⟩) := by
+    Key.Rep ⟨#[], 0⟩ (normalize ⟨E, 0⟩) := by
   refine rep_normalize ⟨List.Pairwise.nil, by simp⟩ (fun v => ?_) ?_
   · exact ((sc_eq_zero_of_coeff h v).1).symm
   · simp [(sc_eq_zero_of_coeff h 0).2]
@@ -605,28 +635,51 @@ private theorem sum_coeff_foldl (l : List KTerm) (a : ℕ) :
   | nil => simp
   | cons t l ih => rw [List.foldl_cons, ih, List.map_cons, coeffSum_cons, fst_tk]; omega
 
-private theorem fadd_spec {k k' : Key} {c d : PBConstr} (hk : k.WF) (hk' : k'.WF) (h : k.Rep c)
-    (h' : k'.Rep d) : (fadd k k').WF ∧ (fadd k k').Rep (c.add d) := by
-  have he : (Array.mkEmpty (k.1.size + k'.1.size) : Array KTerm).toList = [] := rfl
-  have hm := mergeTerms_spec k.1 k'.1 0 0 (.mkEmpty (k.1.size + k'.1.size)) 0
+private theorem fadd_spec {k k' : Key} {c d : PBConstr} (hk : k.WF) (hk' : k'.WF)
+    (h : k.Rep c.normalize) (h' : k'.Rep d.normalize)
+    (hc : (c.terms.map termVar).Nodup) (hd : (d.terms.map termVar).Nodup) :
+    (fadd k k').WF ∧ (fadd k k').Rep (c.add d) := by
+  have he : (Array.mkEmpty (k.terms.size + k'.terms.size) : Array KTerm).toList = [] := rfl
+  have hm := mergeTerms_spec k.terms k'.terms 0 0 (.mkEmpty (k.terms.size + k'.terms.size)) 0
     ⟨List.Pairwise.nil, by simpa using hk.1, by simpa using hk'.1, fun t ht => by
       simp only [he, List.drop_zero, List.nil_append, List.mem_append] at ht
       exact ht.elim (hk.2 t) (hk'.2 t), by simp⟩
-  simp only [MergeOut, List.drop_zero, he, List.map_nil, sc_nil, zero_add] at hm
+  simp only [MergeOut, List.drop_zero, he, List.map_nil, sc_nil, negSum_nil, zero_add] at hm
   obtain ⟨h1, h2, h3, h4⟩ := hm
   unfold fadd
   refine ⟨⟨h1, h2⟩, rep_normalize ⟨h1, h2⟩ (fun v => ?_) ?_⟩
-  · rw [h3, sc_append, h.1.sc_eq, h'.1.sc_eq]
+  · rw [h3, sc_append, ← ofKey_terms, h.1.sc_eq, sc_normalize, ← ofKey_terms, h'.1.sc_eq,
+      sc_normalize]
   · dsimp only
-    have e1 := h.1.negSum_eq
-    have e2 := h'.1.negSum_eq
-    have hn : negSum (c.terms ++ d.terms) = negSum c.terms + negSum d.terms := by
-      simp [negSum]
-    have h0 : negSum ([] : List (ℕ × Literal ℕ)) = 0 := rfl
-    rw [hn, h.2, h'.2]
+    have e1 : negSum (k.terms.toList.map tk) = negSum c.terms :=
+      h.1.negSum_eq.trans (negSum_normalize_of_nodup hc)
+    have e2 : negSum (k'.terms.toList.map tk) = negSum d.terms :=
+      h'.1.negSum_eq.trans (negSum_normalize_of_nodup hd)
+    have hd1 : k.degree = c.degree := h.2.trans (degree_normalize_of_nodup hc)
+    have hd2 : k'.degree = d.degree := h'.2.trans (degree_normalize_of_nodup hd)
+    rw [negSum_append, hd1, hd2]
     omega
 
-private theorem fmul_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) (m : ℕ) :
+private theorem sc_map_mul (m : ℕ) (ts : List (ℕ × Literal ℕ)) (v : ℕ) :
+    sc (ts.map fun t => (m * t.1, t.2)) v = m * sc ts v := by
+  induction ts with
+  | nil => simp [sc_nil]
+  | cons t ts ih =>
+    obtain ⟨a, w, b⟩ := t
+    rw [List.map_cons, sc_cons, sc_cons, ih]
+    by_cases h : w = v <;> cases b <;> simp [termVar, termCoeff, h] <;> ring
+
+private theorem int_toNat_nat_mul (m : ℕ) (z : ℤ) : ((m : ℤ) * z).toNat = m * z.toNat := by
+  cases z with
+  | ofNat n =>
+    change ((m * n : ℕ) : ℤ).toNat = m * n
+    exact Int.toNat_natCast _
+  | negSucc n =>
+    have hle : (m : ℤ) * Int.negSucc n ≤ 0 :=
+      Int.mul_nonpos_of_nonneg_of_nonpos (Int.natCast_nonneg m) (Int.negSucc_lt_zero n).le
+    simp [Int.toNat_of_nonpos hle]
+
+private theorem fmul_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c.normalize) (m : ℕ) :
     (fmul k m).WF ∧ (fmul k m).Rep (c.mul m) := by
   unfold fmul PBConstr.mul
   split
@@ -636,56 +689,63 @@ private theorem fmul_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) (m 
     simpa using rep_zero (E := c.terms.map fun t => (0 * t.1, t.2)) (by
       intro t ht; obtain ⟨u, -, rfl⟩ := List.mem_map.1 ht; simp)
   · rename_i hm
-    have hw : Key.WF (k.1.map fun t => { t with coeff := m * t.coeff }, m * k.2) :=
+    have hw : Key.WF ⟨k.terms.map fun t => { t with coeff := m * t.coeff }, m * k.degree⟩ :=
       ⟨by simpa [List.pairwise_map] using hk.1, fun t ht => by
         simp only [Array.toList_map, List.mem_map] at ht
         obtain ⟨u, hu, rfl⟩ := ht
         exact Nat.mul_pos (by omega) (hk.2 u hu)⟩
-    refine ⟨hw, rep_normalize_of_perm hw ?_ (by rw [h.2])⟩
-    simpa [List.map_map, Function.comp_def, tk] using h.1.map (fun t => (m * t.1, t.2))
+    have hmap : ((k.terms.map fun t => { t with coeff := m * t.coeff }).toList.map tk) =
+        (k.terms.toList.map tk).map fun t => (m * t.1, t.2) := by
+      simp [List.map_map, Function.comp_def, tk]
+    refine ⟨hw, rep_normalize hw (fun v => ?_) ?_⟩
+    · rw [hmap, sc_map_mul, sc_map_mul, ← ofKey_terms, h.1.sc_eq, sc_normalize]
+    · dsimp only
+      rw [hmap, negSum_map_mul, negSum_map_mul, ← ofKey_terms, h.1.negSum_eq, ← ofKey_degree, h.2,
+        degree_normalize, ← int_toNat_nat_mul]
+      congr 1
+      push_cast
+      ring
 
 private theorem ceilDiv_pos {a k : ℕ} (ha : 0 < a) (hk : 0 < k) : 0 < ceilDiv a k := by
   unfold ceilDiv
   exact Nat.div_pos (by omega) hk
 
-private theorem fdiv_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) {m : ℕ}
+private theorem fdiv_spec {k : Key} {c : PBConstr} (hk : k.WF) (hn : k.Rep c.normalize) {m : ℕ}
     (hm : 0 < m) : (fdiv k m).WF ∧ (fdiv k m).Rep (c.div m) := by
-  have hn := h.normalize hk
   have hw : (fdiv k m).WF :=
     ⟨by simpa [fdiv, List.pairwise_map] using hk.1, fun t ht => by
       simp only [fdiv, Array.toList_map, List.mem_map] at ht
       obtain ⟨u, hu, rfl⟩ := ht
       exact ceilDiv_pos (hk.2 u hu) hm⟩
   refine ⟨hw, rep_normalize_of_perm hw ?_ (by rw [← hn.2]; rfl)⟩
-  simpa [fdiv, List.map_map, Function.comp_def, tk] using
+  simpa [fdiv, ofKey_terms, List.map_map, Function.comp_def, tk] using
     hn.1.map (fun t => (ceilDiv t.1 m, t.2))
 
-private theorem fsat_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) :
+private theorem fsat_spec {k : Key} {c : PBConstr} (hk : k.WF) (hn : k.Rep c.normalize) :
     (fsat k).WF ∧ (fsat k).Rep c.saturate := by
-  have hn := h.normalize hk
   unfold fsat PBConstr.saturate
   dsimp only
   split
   · rename_i h0
     refine ⟨⟨List.Pairwise.nil, by simp⟩, ?_⟩
-    rw [← hn.2, h0]
+    rw [← hn.2, ofKey_degree, h0]
     exact rep_zero (by intro t ht; obtain ⟨u, -, rfl⟩ := List.mem_map.1 ht; simp)
   · rename_i h0
     split
     · rename_i hall
       refine ⟨hk, rep_normalize_of_perm hk ?_ hn.2⟩
-      have hid : (k.1.toList.map tk).map (fun t => (min t.1 c.normalize.degree, t.2)) =
-          k.1.toList.map tk := by
+      have hid : (k.terms.toList.map tk).map (fun t => (min t.1 c.normalize.degree, t.2)) =
+          k.terms.toList.map tk := by
         rw [List.map_map]
         refine List.map_congr_left fun u hu => ?_
         have := Array.all_eq_true_iff_forall_mem.1 hall u (Array.mem_def.2 hu)
-        rw [← hn.2]
+        rw [← hn.2, ofKey_degree]
         simp only [decide_eq_true_eq] at this
         simp [tk, Nat.min_eq_left this]
-      rw [← hid]
+      rw [← hid, ← ofKey_terms]
       exact hn.1.map _
-    · have hw : Key.WF (k.1.map fun t => if t.coeff ≤ k.2 then t else { t with coeff := k.2 },
-          k.2) :=
+    · have hw : Key.WF ⟨k.terms.map fun t =>
+          if t.coeff ≤ k.degree then t else { t with coeff := k.degree }, k.degree⟩ :=
         ⟨by
           simp only [Array.toList_map]
           refine List.pairwise_map.2 (hk.1.imp ?_)
@@ -699,33 +759,38 @@ private theorem fsat_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) :
       refine ⟨hw, rep_normalize_of_perm hw ?_ hn.2⟩
       refine List.Perm.trans (List.Perm.of_eq ?_)
         (hn.1.map (fun t => (min t.1 c.normalize.degree, t.2)))
-      simp only [Array.toList_map, List.map_map]
+      simp only [ofKey_terms, Array.toList_map, List.map_map]
       refine List.map_congr_left fun t _ => ?_
-      rw [← hn.2]
+      rw [← hn.2, ofKey_degree]
       simp only [Function.comp_def, tk]
       split
-      · rename_i hle; simp [Nat.min_eq_left hle]
-      · rename_i hle; simp [Nat.min_eq_right (by omega : k.2 ≤ t.coeff)]
+      · rename_i hle
+        simp [Nat.min_eq_left hle]
+      · rename_i hle
+        simp [Nat.min_eq_right (by omega : k.degree ≤ t.coeff)]
 
-private theorem fweaken_spec {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) (v : ℕ) :
-    (fweaken k v).WF ∧ (fweaken k v).Rep (c.weaken v) := by
-  have hn := h.normalize hk
+private theorem fweaken_spec {k : Key} {c : PBConstr} (hk : k.WF) (hn : k.Rep c.normalize)
+    (v : ℕ) : (fweaken k v).WF ∧ (fweaken k v).Rep (c.weaken v) := by
   have hw : (fweaken k v).WF :=
     ⟨by simpa [fweaken] using hk.1.filter _, fun t ht => by
       simp only [fweaken, Array.toList_filter, List.mem_filter] at ht
       exact hk.2 t ht.1⟩
   refine ⟨hw, rep_normalize_of_perm hw ?_ ?_⟩
-  · have : (k.1.filter (·.var != v)).toList.map tk = (k.1.toList.map tk).filter (termVar · != v) :=
-      by rw [Array.toList_filter, List.filter_map]; rfl
+  · have : (k.terms.filter (·.var != v)).toList.map tk =
+        (k.terms.toList.map tk).filter (termVar · != v) := by
+      rw [Array.toList_filter, List.filter_map]
+      rfl
     simp only [fweaken]
     rw [this]
     exact hn.1.filter _
   · simp only [fweaken]
     rw [← Array.foldl_toList, sum_coeff_foldl, zero_add, ← hn.2]
-    have : (k.1.filter (·.var == v)).toList.map tk = (k.1.toList.map tk).filter (termVar · == v) :=
-      by rw [Array.toList_filter, List.filter_map]; rfl
+    have : (k.terms.filter (·.var == v)).toList.map tk =
+        (k.terms.toList.map tk).filter (termVar · == v) := by
+      rw [Array.toList_filter, List.filter_map]
+      rfl
     rw [this]
-    exact congrArg (k.2 - ·) (hn.1.filter _).coeffSum_eq
+    exact congrArg (k.degree - ·) (hn.1.filter _).coeffSum_eq
 
 
 /-! ### `keyOf` -/
@@ -742,8 +807,8 @@ private theorem lt_var_neg (a b c : KTerm) :
 /-- The terms of a constraint in normal form, sorted by variable as `keyOfParsed` sorts them,
 form a well-formed canonical form of it. -/
 private theorem sortKey_spec {E : PBConstr} (hE : Normal E.terms) :
-    Key.WF ((E.terms.toArray.map kt).qsort (fun a b => a.var < b.var), E.degree) ∧
-      Key.Rep ((E.terms.toArray.map kt).qsort (fun a b => a.var < b.var), E.degree) E := by
+    Key.WF ⟨(E.terms.toArray.map kt).qsort (fun a b => a.var < b.var), E.degree⟩ ∧
+      Key.Rep ⟨(E.terms.toArray.map kt).qsort (fun a b => a.var < b.var), E.degree⟩ E := by
   have hp := Array.qsort_perm (E.terms.toArray.map kt) (fun a b => a.var < b.var)
   have hs := Array.pairwise_qsort (E.terms.toArray.map kt) (fun a b => a.var < b.var)
     lt_var_asymm lt_var_neg
@@ -792,7 +857,7 @@ private def keyStep2 (e : ℕ × ℤ) (s : ℤ × Array KTerm) : ℤ × Array KT
 private theorem keyOf_eq_foldl (c : PBConstr) : keyOf c =
     let s := c.terms.foldl (fun s t => keyStep t s) (∅, #[], c.degree)
     let r := s.2.1.foldl (fun r e => keyStep2 e r) (s.2.2, #[])
-    (r.2.qsort fun a b => a.var < b.var, r.1.toNat) := by
+    ⟨r.2.qsort fun a b => a.var < b.var, r.1.toNat⟩ := by
   unfold keyOf
   simp only [Id.run]
   rw [forIn_list_id _ _ _ keyStep (fun t s => by
@@ -859,7 +924,7 @@ private theorem keyStep2_foldl (L : List (ℕ × ℤ)) (r : ℤ × Array KTerm) 
       · simp [h1, h2]; omega
 
 /-- `Cslib.Logic.PL.VeriPB.Elab.keyOf` computes a well-formed canonical form of the normal form. -/
-private theorem keyOf_spec (c : PBConstr) : (keyOf c).WF ∧ (keyOf c).Rep c.normalize := by
+theorem keyOf_spec (c : PBConstr) : (keyOf c).WF ∧ (keyOf c).Rep c.normalize := by
   have h0 : PBConstr.LinAcc.Rep ⟨(∅ : Std.HashMap ℕ ℕ), #[]⟩ [] := ⟨rfl, fun v => by simp⟩
   obtain ⟨⟨hL, -⟩, hd⟩ := keyStep_foldl c.terms (∅, #[], c.degree) [] h0
   obtain ⟨hnd, hlc⟩ := insertCoeff_foldl c.terms [] (by simp)
@@ -871,9 +936,9 @@ private theorem keyOf_spec (c : PBConstr) : (keyOf c).WF ∧ (keyOf c).Rep c.nor
     obtain ⟨e, -, he⟩ := List.mem_filterMap.1 ht
     unfold entryTerm at he
     split_ifs at he <;> cases he <;> omega
-  have hkey : keyOf c = ((fromLinear L ((c.degree : ℤ) - negSum c.terms)).terms.toArray.map kt
+  have hkey : keyOf c = ⟨(fromLinear L ((c.degree : ℤ) - negSum c.terms)).terms.toArray.map kt
       |>.qsort (fun a b => a.var < b.var),
-      (fromLinear L ((c.degree : ℤ) - negSum c.terms)).degree) := by
+      (fromLinear L ((c.degree : ℤ) - negSum c.terms)).degree⟩ := by
     rw [keyOf_eq_foldl]
     dsimp only
     rw [← hs, ← Array.foldl_toList]
@@ -900,98 +965,82 @@ private theorem keyOf_spec (c : PBConstr) : (keyOf c).WF ∧ (keyOf c).Rep c.nor
   rw [negSum_filterMap_entryTerm]
 
 /-- A well-formed canonical form of a constraint is the one `keyOf` computes. -/
-private theorem eq_keyOf {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) : k = keyOf c := by
+theorem eq_keyOf {k : Key} {c : PBConstr} (hk : k.WF) (h : k.Rep c) : k = keyOf c := by
   have hc := h.normal hk
   have ⟨h1, h2⟩ := keyOf_spec c
   exact Key.ext_of_rep hk h1 h
     (h2.perm (normalize_perm hc).1 (normalize_perm hc).2)
 
-/-- On terms in normal form, `keyOf` is the constraint up to the order of its terms. -/
-private theorem rep_keyOf {c : PBConstr} (hc : Normal c.terms) : (keyOf c).Rep c :=
-  (keyOf_spec c).2.perm (normalize_perm hc).1 (normalize_perm hc).2
-
 /-! ### Main results -/
 
 /-- `keyOf` of a constraint in normal form, as the parser produces, is `keyOfParsed`. -/
-private theorem keyOfParsed_eq {c : PBConstr} (hd : (c.terms.map termVar).Nodup)
-    (hpos : ∀ t ∈ c.terms, 0 < t.1) : keyOfParsed c = keyOf c :=
-  have h := sortKey_spec (E := c) ⟨hd, hpos⟩
+theorem keyOfParsed_eq {c : PBConstr} (hc : Normal c.terms) : keyOfParsed c = keyOf c :=
+  have h := sortKey_spec (E := c) hc
   eq_keyOf h.1 h.2
 
 /-- On a constraint in normal form, as the parser produces, `normalizeParsed` is the kernel's
 normalization (`Cslib.Logic.PL.PBConstr.normalize`). -/
-private theorem normalizeParsed_eq {c : PBConstr} (hd : (c.terms.map termVar).Nodup)
-    (hpos : ∀ t ∈ c.terms, 0 < t.1) : normalizeParsed c = c.normalize :=
-  (normalize_of_nodup hd hpos).symm
+theorem normalizeParsed_eq {c : PBConstr} (hc : Normal c.terms) :
+    normalizeParsed c = c.normalize :=
+  (normalize_of_nodup hc.1 hc.2).symm
 
 /-- On a constraint in normal form, as the parser produces, `negateParsed` is the kernel's
 negation (`Cslib.Logic.PL.PBConstr.negate`). -/
-private theorem negateParsed_eq {c : PBConstr} (hd : (c.terms.map termVar).Nodup)
-    (hpos : ∀ t ∈ c.terms, 0 < t.1) : negateParsed c = c.negate := by
-  rw [negate, normalize_of_nodup hd hpos, negateParsed]
+theorem negateParsed_eq {c : PBConstr} (hc : Normal c.terms) : negateParsed c = c.negate := by
+  rw [negate, normalize_of_nodup hc.1 hc.2, negateParsed]
   simp [coeffSum, List.map_reverse, List.sum_reverse]
 
 /-- Addition in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.add`), on constraints
-in normal form. -/
-private theorem fadd_keyOf {c d : PBConstr} (hc : Normal c.terms) (hd : Normal d.terms) :
+whose terms are on distinct variables. -/
+theorem fadd_keyOf {c d : PBConstr} (hc : (c.terms.map termVar).Nodup)
+    (hd : (d.terms.map termVar).Nodup) :
     fadd (keyOf c) (keyOf d) = keyOf (c.add d) :=
-  have h := fadd_spec (keyOf_spec c).1 (keyOf_spec d).1 (rep_keyOf hc) (rep_keyOf hd)
+  have h := fadd_spec (keyOf_spec c).1 (keyOf_spec d).1 (keyOf_spec c).2 (keyOf_spec d).2 hc hd
   eq_keyOf h.1 h.2
 
-/-- Multiplication in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.mul`), on a
-constraint in normal form. -/
-private theorem fmul_keyOf {c : PBConstr} (hc : Normal c.terms) (m : ℕ) :
-    fmul (keyOf c) m = keyOf (c.mul m) :=
-  have h := fmul_spec (keyOf_spec c).1 (rep_keyOf hc) m
+/-- Multiplication in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.mul`). -/
+theorem fmul_keyOf (c : PBConstr) (m : ℕ) : fmul (keyOf c) m = keyOf (c.mul m) :=
+  have h := fmul_spec (keyOf_spec c).1 (keyOf_spec c).2 m
   eq_keyOf h.1 h.2
 
-/-- Division in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.div`), on a constraint
-in normal form, by a positive divisor. -/
-private theorem fdiv_keyOf {c : PBConstr} (hc : Normal c.terms) {m : ℕ} (hm : 0 < m) :
-    fdiv (keyOf c) m = keyOf (c.div m) :=
-  have h := fdiv_spec (keyOf_spec c).1 (rep_keyOf hc) hm
+/-- Division in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.div`), by a positive
+divisor. -/
+theorem fdiv_keyOf (c : PBConstr) {m : ℕ} (hm : 0 < m) : fdiv (keyOf c) m = keyOf (c.div m) :=
+  have h := fdiv_spec (keyOf_spec c).1 (keyOf_spec c).2 hm
   eq_keyOf h.1 h.2
 
-/-- Saturation in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.saturate`), on a
-constraint in normal form. -/
-private theorem fsat_keyOf {c : PBConstr} (hc : Normal c.terms) :
-    fsat (keyOf c) = keyOf c.saturate :=
-  have h := fsat_spec (keyOf_spec c).1 (rep_keyOf hc)
+/-- Saturation in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.saturate`). -/
+theorem fsat_keyOf (c : PBConstr) : fsat (keyOf c) = keyOf c.saturate :=
+  have h := fsat_spec (keyOf_spec c).1 (keyOf_spec c).2
   eq_keyOf h.1 h.2
 
-/-- Weakening in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.weaken`), on a
-constraint in normal form. -/
-private theorem fweaken_keyOf {c : PBConstr} (hc : Normal c.terms) (v : ℕ) :
-    fweaken (keyOf c) v = keyOf (c.weaken v) :=
-  have h := fweaken_spec (keyOf_spec c).1 (rep_keyOf hc) v
+/-- Weakening in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.weaken`). -/
+theorem fweaken_keyOf (c : PBConstr) (v : ℕ) : fweaken (keyOf c) v = keyOf (c.weaken v) :=
+  have h := fweaken_spec (keyOf_spec c).1 (keyOf_spec c).2 v
   eq_keyOf h.1 h.2
 
 /-- `litKey` is the canonical form of the literal axiom (`Cslib.Logic.PL.PBConstr.litAxiom`). -/
-private theorem litKey_eq (l : Literal ℕ) : litKey l = keyOf (litAxiom l) :=
-  eq_keyOf ⟨by simp [litKey], by simp [litKey]⟩ ⟨by simp [litKey, litAxiom, tk], rfl⟩
-
-/-- The constraint of a canonical form is the normal form up to the order of its terms. -/
-private theorem canon_perm (c : PBConstr) :
-    (canon c).terms.Perm c.normalize.terms ∧ (canon c).degree = c.normalize.degree :=
-  (keyOf_spec c).2
+theorem litKey_eq (l : Literal ℕ) : litKey l = keyOf (litAxiom l) :=
+  eq_keyOf ⟨by simp [litKey], by simp [litKey]⟩ ⟨by simp [litKey, litAxiom, ofKey], rfl⟩
 
 /-- The constraint of a canonical form has the satisfying assignments of the constraint. -/
-private theorem holds_canon (σ : ℕ → Bool) (c : PBConstr) : (canon c).Holds σ ↔ c.Holds σ := by
+theorem holds_ofKey_keyOf (σ : ℕ → Bool) (c : PBConstr) :
+    (ofKey (keyOf c)).Holds σ ↔ c.Holds σ := by
   rw [← holds_normalize σ c]
   unfold Holds lhs
-  rw [((canon_perm c).1.map _).sum_eq, (canon_perm c).2]
+  rw [((keyOf_spec c).2.1.map _).sum_eq, (keyOf_spec c).2.2]
 
 /-- `keyOf` inverts `ofKey` on well-formed canonical forms. -/
-private theorem keyOf_ofKey {k : Key} (hk : k.WF) : keyOf (ofKey k) = k :=
+theorem keyOf_ofKey {k : Key} (hk : k.WF) : keyOf (ofKey k) = k :=
   (eq_keyOf hk ⟨List.Perm.refl _, rfl⟩).symm
 
 /-- Canonical forms are those of the normal forms. -/
-private theorem keyOf_normalize (c : PBConstr) : keyOf c.normalize = keyOf c :=
+theorem keyOf_normalize (c : PBConstr) : keyOf c.normalize = keyOf c :=
   (eq_keyOf (keyOf_spec c).1 (keyOf_spec c).2).symm
 
 /-- Two constraints have the same canonical form exactly when their normal forms agree up to the
 order of their terms. -/
-private theorem keyOf_eq_keyOf_iff {c d : PBConstr} : keyOf c = keyOf d ↔
+theorem keyOf_eq_keyOf_iff {c d : PBConstr} : keyOf c = keyOf d ↔
     c.normalize.terms.Perm d.normalize.terms ∧ c.normalize.degree = d.normalize.degree := by
   constructor
   · intro h
@@ -1003,14 +1052,14 @@ private theorem keyOf_eq_keyOf_iff {c d : PBConstr} : keyOf c = keyOf d ↔
     exact (eq_keyOf (keyOf_spec c).1 ((keyOf_spec c).2.perm hp hd)).trans (keyOf_normalize d)
 
 /-- A canonical form is a contradiction exactly when the normal form is. -/
-private theorem isContradiction_keyOf (c : PBConstr) :
+theorem isContradiction_keyOf (c : PBConstr) :
     (keyOf c).isContradiction = decide c.normalize.IsContradiction := by
   have h := (keyOf_spec c).2
   unfold Key.isContradiction
   rw [← Array.foldl_toList, sum_coeff_foldl, zero_add]
-  have e1 : coeffSum ((keyOf c).1.toList.map tk) = coeffSum c.normalize.terms :=
+  have e1 : coeffSum ((keyOf c).terms.toList.map tk) = coeffSum c.normalize.terms :=
     h.1.coeffSum_eq
-  rw [e1, h.2]
+  rw [e1, ← ofKey_degree, h.2]
   rfl
 
 

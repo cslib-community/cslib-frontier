@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Shared-CRS Simulator Core for `UCJointStateCRS`
@@ -319,24 +320,14 @@ theorem evalMultiFcomSimProg_bind {m : ℕ} {α β : Type} (κ : ℕ) (C : Finse
     (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     evalMultiFcomSimProg κ C (p >>= k) fSt =
       (evalMultiFcomSimProg κ C p fSt).bind fun x => evalMultiFcomSimProg κ C (k x.1) x.2 := by
-  dsimp only [evalMultiFcomSimProg]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind]
-  rfl
+  uc_norm [evalMultiFcomSimProg]
 
 /-- Coin-oracle query law for `evalMultiFcomSimProg`. -/
 theorem evalMultiFcomSimProg_query_coin {m : ℕ} (κ : ℕ) (C : Finset (Fin 2)) (n : ℕ)
     (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     evalMultiFcomSimProg κ C (OracleComp.query (.inl n)) fSt =
       (ProbComp.unifFin n).eval.map (·, fSt) := by
-  dsimp only [evalMultiFcomSimProg]
-  have hs : Machine.liftRightProgram
-        (partySpec 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput)
-        (OracleComp.query (spec := probOracleSpec (netSpec (JucIdealNetQ m) JucIdealNetR))
-          (.inl n)) =
-      ProbOracleComp.sample (ProbComp.unifFin n) :=
-    Machine.liftRightProgram_sample _ (ProbComp.unifFin n)
-  erw [hs, Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]
-  rfl
+  uc_norm [evalMultiFcomSimProg, ← ProbOracleComp.sample_unifFin]
 
 /-- Backdoor query law for `evalMultiFcomSimProg` against `fcom.multiSession`. -/
 theorem evalMultiFcomSimProg_query_inr {m : ℕ} (κ : ℕ) (C : Finset (Fin 2)) (j : Fin m)
@@ -384,10 +375,7 @@ state untouched. -/
 theorem evalMultiFcomSimProg_sample {m : ℕ} {α : Type} (κ : ℕ) (C : Finset (Fin 2))
     (sp : ProbComp α) (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     evalMultiFcomSimProg κ C (ProbOracleComp.sample sp) fSt = sp.eval.map (·, fSt) := by
-  dsimp only [evalMultiFcomSimProg]
-  erw [Machine.liftRightProgram_sample, Machine.runFrom_sample, Machine.closeEval_map,
-    Machine.closeEval_sample]
-  rfl
+  uc_norm [evalMultiFcomSimProg]
 
 /-- Bind law for `evalMultiFcomSimProg` on an embedded private-coin sampler. -/
 theorem evalMultiFcomSimProg_bind_sample {m : ℕ} {α β : Type} (κ : ℕ)
@@ -440,14 +428,10 @@ theorem closeEval_execIdeal_inl_of_notMem (F : PrimeOrderGroupFamily) (d : ℕ �
       PMF.pure (step.1, (stS, { fSt with
         sessions := Function.update fSt.sessions req.ssid (some step.2) })) := by
   rw [execMachine_handle_inl_of_notMem (fcom.multiSession (Fin m)).toProtocol
-      (jucCRSSim F d m) κ C hi req (stS, fSt),
-    Machine.closeEval_map]
+      (jucCRSSim F d m) κ C hi req (stS, fSt)]
   dsimp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, lazySessionStep,
     fcom, fcomVal, StateT.run]
-  rw [Machine.closeEval_sample]
-  cases hs : fSt.sessions req.ssid <;>
-    simp only [Option.getD_none, Option.getD_some, pure_bind, ProbComp.eval_pure, PMF.pure_map] <;>
-    rfl
+  cases hs : fSt.sessions req.ssid <;> uc_norm [Option.getD_none, Option.getD_some]
 
 end JointStateCRSInternal
 

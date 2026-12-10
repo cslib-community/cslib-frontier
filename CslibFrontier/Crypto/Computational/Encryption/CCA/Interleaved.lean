@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -777,23 +778,15 @@ private structure InterleavedSingleState where
 
 /-- Standard bit-string encoding of `InterleavedSingleState` as the framed tuple
 `(active, pk, remRounds, state, forbidden)`. -/
-private enc_structure encInterleavedSingleState : InterleavedSingleState where
-  active : encBool, pk : encBits, remRounds : encUnary, state : encBits,
-  forbidden : (encList encBits)
+private dec_structure encInterleavedSingleState interleavedSingleStateDecoder :
+    InterleavedSingleState where
+  active : Decoder.bool, pk : Decoder.bits, remRounds : Decoder.unary, state : Decoder.bits,
+  forbidden : (Decoder.list Decoder.bits)
 
 private example (s : InterleavedSingleState) :
     encInterleavedSingleState s =
       encProd encBool (encProd encBits (encProd encUnary (encProd encBits (encList encBits))))
         (s.active, s.pk, s.remRounds, s.state, s.forbidden) := rfl
-
-/-- Total polynomial-time decoder for `encInterleavedSingleState`. -/
-private def interleavedSingleStateDecoder : Decoder encInterleavedSingleState :=
-  (Decoder.bool.pair (Decoder.bits.pair (Decoder.unary.pair
-    (Decoder.bits.pair (Decoder.list Decoder.bits))))).map
-    (fun (active, pk, remRounds, state, forbidden) =>
-      ⟨active, pk, remRounds, state, forbidden⟩)
-    (fun s => (s.active, s.pk, s.remRounds, s.state, s.forbidden))
-    (fun _ => rfl) (fun _ => rfl)
 
 /-- Inactive state returned when `split ≥ adversary.numRounds n` or round `split` does not submit an
 admissible challenge pair. -/

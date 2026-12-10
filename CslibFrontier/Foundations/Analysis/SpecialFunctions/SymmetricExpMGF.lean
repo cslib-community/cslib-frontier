@@ -10,11 +10,9 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Moment generating function bounds for a symmetric lazy step
@@ -81,12 +79,9 @@ theorem symmStepMGF_ge_one_add_sq_div_four (x : ℝ) : 1 + x ^ 2 / 4 ≤ symmSte
   have hsq : u ^ 2 ≤ (Real.exp y - Real.exp (-y)) ^ 2 :=
     sq_le_sq' (by linarith [Real.exp_pos y, Real.exp_pos (-y)]) hdiff
   have hexp_sq : (Real.exp y - Real.exp (-y)) ^ 2 = Real.exp u - 2 + Real.exp (-u) := by
-    have hmul : Real.exp y * Real.exp (-y) = 1 := by
-      rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
-    have hp1 : Real.exp y ^ 2 = Real.exp u := by
-      rw [sq, ← Real.exp_add]; congr 1; dsimp [y]; ring
-    have hp2 : Real.exp (-y) ^ 2 = Real.exp (-u) := by
-      rw [sq, ← Real.exp_add]; congr 1; dsimp [y]; ring
+    have hmul : Real.exp y * Real.exp (-y) = 1 := by real_log
+    have hp1 : Real.exp y ^ 2 = Real.exp u := by real_log [y]
+    have hp2 : Real.exp (-y) ^ 2 = Real.exp (-u) := by real_log [y]
     linarith [show (Real.exp y - Real.exp (-y)) ^ 2 =
       Real.exp y ^ 2 - 2 * (Real.exp y * Real.exp (-y)) + Real.exp (-y) ^ 2 by ring]
   dsimp [symmStepMGF]
