@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.FrontProgram
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffExponent
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinWidth
 import CslibFrontier.Computability.WordRAM.Width

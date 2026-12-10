@@ -7,7 +7,6 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
 public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic

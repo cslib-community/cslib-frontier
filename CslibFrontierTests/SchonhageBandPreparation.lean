@@ -5,7 +5,6 @@ Authors: Erik Demaine
 -/
 
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandExec
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
 -- Compiled `Code.eval` runs below use the fast interpreter.
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 

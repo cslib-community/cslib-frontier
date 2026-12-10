@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandProgram
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.SplitDigits
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Tactic.StrideOmega
 
 /-!

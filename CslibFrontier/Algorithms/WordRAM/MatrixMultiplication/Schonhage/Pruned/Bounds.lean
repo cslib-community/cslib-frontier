@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.GenericRAM.Signed.Fits -- shake: keep
 public import CslibFrontier.Computability.WordRAM.Power
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Tactic.SumRing
 
 /-!

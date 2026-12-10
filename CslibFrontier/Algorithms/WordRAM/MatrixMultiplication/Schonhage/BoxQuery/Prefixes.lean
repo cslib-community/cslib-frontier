@@ -7,11 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxesFromLeaves
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Values
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
 public import Mathlib.Data.Nat.Digits.Defs
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Orders
 import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.OfFn
 

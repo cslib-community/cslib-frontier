@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Program
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffExponent
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
 
 /-!
 # Callable box-product bounds, initialized inputs and every-wide-width execution

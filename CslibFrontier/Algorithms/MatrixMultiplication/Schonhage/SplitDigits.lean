@@ -7,9 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
 public import CslibFrontier.Foundations.Data.Nat.OfDigits
-public import CslibFrontier.Foundations.Data.Finset.OrderedFilter
+public import CslibFrontier.Init
 
 /-!
 # Splitting flat tensor digits into band indices

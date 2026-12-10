@@ -4,10 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxesFromLeaves
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffParameters
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxValues
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Identity
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Pruned
 

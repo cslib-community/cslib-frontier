@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Pruned
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Meaning
-import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.PrunedCounts
 
 /-!
 # Numerical query codes, scan-set invariants and trace weight

@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
-public import Mathlib.Data.Multiset.Bind
 public import Mathlib.Data.Finset.Piecewise
+public import Mathlib.Data.Multiset.Bind
 
 /-!
-# Pruned tensor evaluation and the calls it makes
+# Pruned tensor evaluation and call-trace counts
 
 The recursion skips children with no requested output strings, reading only precomputed
 leaf encodings. Its values agree with the full recursion on the requested set and vanish
@@ -21,8 +21,8 @@ execution or an instruction counter.
 
 The root is always called. At depth zero with an empty request set it is itself a visited
 leaf, although the set of contributing leaves is empty. The leaf characterization therefore
-requires positive depth or a nonempty request set. The value and total-set-size statements
-hold without that qualification.
+requires positive depth or a nonempty request set. The value, total-set-size and call-count
+statements hold without that qualification.
 
 ## Main definitions
 
@@ -36,14 +36,17 @@ hold without that qualification.
 * `Pruned.visits_iff_mem_leaves`: exact visited-leaf characterization with the root exception.
 * `Pruned.totalSize_le`: passed-set total bounded by depth plus one times leaf count.
 * `pruned_spec`: all three properties together for the two input encodings.
+* `Pruned.calls_irrel`: the call trace depends only on the requests, not the encoded values.
+* `Pruned.card_calls_le_totalSize_add_one`: requested-set cardinalities pay for every call,
+  with one extra root for the empty-query boundary.
 
 ## References
 
-Part of [AlmanWilliams2026, Section 2]. Direct mathematical adaptation of
-[Anthropic's pinned formal source](https://github.com/anthropics/formal-math/tree/16a5ce41304fcdaea4e0be7c132e1c361dc26da5/3sum-apsp/ThreeSumApsp/Sec2).
-Definitions are selectively extracted from that pin's `PaperStatements.lean`; no machine
-semantics or running-time statement is imported. The docstrings below explain the local
-declarations in our own words.
+Part of [AlmanWilliams2026, Section 2] (including Section 2.4.2). Direct mathematical adaptation of
+[Anthropic's pinned formal source](https://github.com/anthropics/formal-math/tree/16a5ce41304fcdaea4e0be7c132e1c361dc26da5/3sum-apsp/ThreeSumApsp/Sec2),
+including [Lemma10.lean](https://github.com/anthropics/formal-math/blob/16a5ce41304fcdaea4e0be7c132e1c361dc26da5/3sum-apsp/ThreeSumApsp/Sec2/Lemma10.lean).
+Source pin: `16a5ce41304fcdaea4e0be7c132e1c361dc26da5`. No machine semantics or running-time
+statement is imported.
 -/
 
 @[expose] public section
@@ -686,5 +689,115 @@ theorem pruned_spec {L : ℕ} (a : LeftStr L → ℤ) (b : RightStr L → ℤ) (
       ∧ Pruned.totalSize (encodingL a) (encodingR b) U ≤ (L + 1) * (leaves U).card :=
   ⟨Pruned.result_eq_piecewise_bilinearProduct a b U, Pruned.visits_iff_mem_leaves _ _ U,
     Pruned.totalSize_le _ _ U⟩
+
+end Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+end
+
+public section
+
+namespace Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+open Finset
+
+/-! ## Counts of nonempty calls in the finite pruned recursion -/
+
+/-- An empty request set has no child requests. -/
+@[simp]
+theorem childSet_empty {n : ℕ} (lam : Term) : childSet (∅ : Finset (OutStr (n + 1))) lam = ∅ := by
+  ext w
+  simp [mem_childSet]
+
+/-- Values of the two encoded arrays do not affect which calls are made. -/
+theorem Pruned.calls_irrel {n : ℕ} (a b a' b' : Leaf n → ℤ) (S : Finset (OutStr n)) :
+    Pruned.calls n a b S = Pruned.calls n a' b' S := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [Pruned.calls_succ, Pruned.calls_succ]
+    refine congrArg _ (congrArg (fun f => univ.val.bind f) (funext fun lam => ?_))
+    by_cases h : (childSet S lam).Nonempty <;> simp only [Pruned.childCalls, h, ↓reduceIte]
+    exact congrArg (Multiset.map (PrunedCall.under lam)) (ih _ _ _ _ _)
+
+/-- One root call and all nonempty child traces, counted with their multiplicities. -/
+theorem Pruned.card_calls_succ {n : ℕ} (a b : Leaf (n + 1) → ℤ)
+    (S : Finset (OutStr (n + 1))) :
+    (Pruned.calls (n + 1) a b S).card = 1 + ∑ lam,
+      if (childSet S lam).Nonempty then
+        (Pruned.calls n (sliceAt a lam) (sliceAt b lam) (childSet S lam)).card else 0 := by
+  rw [Pruned.calls_succ, Multiset.card_cons, Multiset.card_bind, Nat.add_comm]
+  refine congrArg (Nat.add 1) (sum_congr rfl fun lam _ => ?_)
+  simp only [Function.comp_apply, Multiset.card_map, Pruned.childCalls]
+  split_ifs <;> rfl
+
+/-- The passed-set total is the root size plus the totals of its nonempty children. -/
+theorem Pruned.totalSize_succ {n : ℕ} (a b : Leaf (n + 1) → ℤ)
+    (S : Finset (OutStr (n + 1))) :
+    Pruned.totalSize a b S = S.card + ∑ lam,
+      if (childSet S lam).Nonempty then
+        Pruned.totalSize (sliceAt a lam) (sliceAt b lam) (childSet S lam) else 0 := by
+  unfold Pruned.totalSize
+  rw [Pruned.calls_succ, Multiset.map_cons, Multiset.sum_cons, Multiset.map_bind,
+    Multiset.sum_bind]
+  refine congrArg (Nat.add S.card) (sum_congr rfl fun lam _ => ?_)
+  by_cases h : (childSet S lam).Nonempty <;>
+    simp only [Pruned.childCalls, h, ↓reduceIte, Multiset.map_map,
+      Multiset.map_zero, Multiset.sum_zero]
+  rfl
+
+/-- A nonempty call carries at least one query, so the passed-set total pays for every call. -/
+theorem Pruned.card_calls_le_totalSize {n : ℕ} (a b : Leaf n → ℤ)
+    (S : Finset (OutStr n)) (hS : S.Nonempty) :
+    (Pruned.calls n a b S).card ≤ Pruned.totalSize a b S := by
+  induction n with
+  | zero => simpa [Pruned.calls, Pruned.run, Pruned.totalSize] using one_le_card.mpr hS
+  | succ n ih =>
+    rw [Pruned.card_calls_succ, Pruned.totalSize_succ]
+    refine Nat.add_le_add (one_le_card.mpr hS) (sum_le_sum fun lam _ => ?_)
+    split_ifs with h
+    · exact ih _ _ _ h
+    · exact le_rfl
+
+/-- Empty requests make only the root call, including at zero depth. -/
+theorem Pruned.card_calls_empty {n : ℕ} (a b : Leaf n → ℤ) :
+    (Pruned.calls n a b ∅).card = 1 := by
+  cases n with
+  | zero => rfl
+  | succ n => simp [Pruned.card_calls_succ]
+
+/-- Every call is paid for by a requested-set element, except possibly an empty root. -/
+theorem Pruned.card_calls_le_totalSize_add_one {n : ℕ} (a b : Leaf n → ℤ)
+    (S : Finset (OutStr n)) :
+    (Pruned.calls n a b S).card ≤ Pruned.totalSize a b S + 1 := by
+  rcases S.eq_empty_or_nonempty with rfl | hS
+  · rw [Pruned.card_calls_empty]; omega
+  · exact (Pruned.card_calls_le_totalSize a b S hS).trans (Nat.le_add_right _ _)
+
+/-- Encoded values do not affect the total size of the request sets. -/
+theorem Pruned.totalSize_irrel {n : ℕ} (a b a' b' : Leaf n → ℤ) (S : Finset (OutStr n)) :
+    Pruned.totalSize a b S = Pruned.totalSize a' b' S := by
+  rw [Pruned.totalSize, Pruned.totalSize, Pruned.calls_irrel a b a' b' S]
+
+/-- Even without pruning, a ten-way depth-`n` tree has fewer than twice `10^n` nodes.
+This ordinary count supplies a word-size bound for native timestamp generations. -/
+theorem Pruned.card_calls_add_one_le {n : ℕ} (a b : Leaf n → ℤ)
+    (S : Finset (OutStr n)) :
+    (Pruned.calls n a b S).card + 1 ≤ 2 * 10 ^ n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    let f : Term → ℕ := fun lam => if (childSet S lam).Nonempty then
+      (Pruned.calls n (sliceAt a lam) (sliceAt b lam) (childSet S lam)).card else 0
+    have hsum := sum_le_sum (s := univ) fun lam _ => (show f lam + 1 ≤ 2 * 10 ^ n by
+      dsimp only [f]
+      split_ifs
+      · exact ih _ _ _
+      · have : 0 < (10 : ℕ) ^ n := Nat.pow_pos (by decide)
+        omega)
+    simp only [sum_add_distrib, sum_const, card_univ, show Fintype.card Term = 10 by decide,
+      smul_eq_mul] at hsum
+    rw [Pruned.card_calls_succ, pow_succ]
+    change 1 + (∑ lam, f lam) + 1 ≤ _
+    omega
 
 end Cslib.Algorithms.MatrixMultiplication.Schonhage
