@@ -636,7 +636,7 @@ The three sources remain hypotheses, open in #8623, and they are stated in a pri
 The lamp placement, tangent cones and price hypotheses for these dictionaries remain open under #8623.
 These remain open in #8623, and the prices are stated in a priced space on the cone, where the manuscript prices the product of the cone with `ℓ²` by priced cones not yet shown to be priced spaces.
 [BranchingProgram/Algebraic.lean](../CslibFrontier/Computability/BranchingProgram/Algebraic.lean) defines the syntactic read-once algebraic branching programs of Section 10.1, with edges labelled by constants or by univariate polynomials in one coordinate, and [BranchingProgram/AlgebraicArithmetic.lean](../CslibFrontier/Computability/BranchingProgram/AlgebraicArithmetic.lean) proves the simulation in the proof of Corollary 4: reducing every label modulo `z² - z` and computing, at each node, the sum over the paths from the node to the target, a read-once program over any commutative ring with `s` edges agreeing with a Boolean function on the cube gives a syntactically multilinear circuit with at most `2 + 6 s` gates computing its multilinear representative.
-[Matrix/HamiltonianCycleSplit.lean](../CslibFrontier/Foundations/Data/Matrix/HamiltonianCycleSplit.lean) proves the padding step of Section 11: splitting a vertex along a forced arc of weight one keeps the Hamiltonian cycle sum.
+[Matrix/HamiltonianCycle.lean](../CslibFrontier/Foundations/Data/Matrix/HamiltonianCycle.lean) proves the padding step of Section 11: splitting a vertex along a forced arc of weight one keeps the Hamiltonian cycle sum.
 [Arithmetic/Homogenization.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Homogenization.lean) proves that homogenization keeps a circuit syntactically multilinear, as Section 11 uses.
 [IncidenceCNF/SingleCycle.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/SingleCycle.lean) proves the Section 11 transfer to the single-cycle predicate `B_m` behind Corollary 6, conditional on the two hypotheses that supply its missing steps: the projection of `HC_m` with one variable per arc onto `P_n` that Section 11 obtains from a Boolean verifier and Lemma 3.4 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (`VerifierProjection`), and the bound of Theorem 1 with some exponent `δ` (`SMLBound`).
 The component of degree `m` of `B_m`, the padding, the substitution and the count are proved, with sizes counted in gates where the manuscript counts wires.
@@ -3560,6 +3560,12 @@ These are source operations, not Lean or native steps.
 It does not formalize the floating-point approximation that produced `z`, PRNG-buffer refills, `BaseSampler`, `SamplerZ`, the Gaussian or retry law, or native resource use.
 In `Reference_Implementation/falcon512/falcon512int/shake.c`, `i_shake256_inject`, `i_shake256_flip` and `i_shake256_extract` confirm the 136-byte rate chunks, least-significant-byte lane convention, `0x1F` domain/padding byte and final `0x80` bit; `common.c`'s `hash_to_point_vartime` consumes successive output bytes as big-endian 16-bit words.
 The SHAKE256 client checks `count = 0`'s exact 40-byte salt followed by its 33-byte message against the first 20 output bytes; these finite fixtures are not a full key/signature KAT verification, a complete Gaussian sampler, a native resource certificate or a claim about the still-developing FIPS 206 standard.
+Algorithm 13 supplies `ApproxExp`'s thirteen 64-bit coefficients, twelve Horner rounds and final 63-bit fixed-point scaling; the specification also states the intermediate `2^63` and 126-bit product bounds.
+The archive's `Reference_Implementation/falcon512/falcon512int/fpr.c::fpr_expm_p63`, lines 514--598, uses the same coefficients and implements sub-unit multiplication by doubling the scaled input and keeping the high 64 product bits.
+`Cslib.Crypto.Falcon.approxExpFixedPoint` (in [ApproxExp.lean](../CslibFrontier/Crypto/Computational/Falcon/ApproxExp.lean)) follows the published rounded-input recurrence and proves its no-underflow and strict Horner-product bounds.
+Its instrumented run links the evaluator structurally to the source ledger of thirteen multiply/shifts and twelve subtractions, with zero random-bit, oracle-query and handler-call coordinates; these counts are not a native cost model.
+The module does not cover floating-point conversion.
+Its separate final-scaling bound permits equality at `2^126` for `x = 0`, `ccs = 1`; the module does not claim the reference implementation's endpoint representability or the comment's empirical `2^-50` error observation.
 
 <a id="feffermankimmel2018"></a>
 ## feffermankimmel2018
@@ -5753,6 +5759,15 @@ Michael L. Katz and Carl Shapiro.
 *American Economic Review* 75(3), 424–440, 1985.
 Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 648); the journal PDF was not directly inspected.
 Cited as background motivation by [Security/ProtocolAdoption.lean](../CslibFrontier/GameTheory/Security/ProtocolAdoption.lean), following the security-protocol bootstrapping exposition verified in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.2.2, p. 636.
+
+<a id="kayalsaptharishi2014"></a>
+## kayalsaptharishi2014
+
+Neeraj Kayal and Ramprasad Saptharishi.
+"A Selection of Lower Bounds for Arithmetic Circuits."
+In *Perspectives in Computational Complexity: The Somenath Biswas Anniversary Volume*, edited by Manindra Agrawal and Vikraman Arvind, pp. 77–115, Springer, 2014 (bibliography key `KayalSaptharishi2014`). https://doi.org/10.1007/978-3-319-05446-9_5 ; author-hosted PDF https://www.tcs.tifr.res.in/~ramprasad/assets/pubs/lowerbounds_birk.pdf (SHA-256 `9bbece2d5e8571a7a8d1c8e06c7d0cc1f5716f1b8f511703b9a09b603b646910`).
+Springer DOI metadata verified via Crossref and author-hosted PDF checked firsthand on 2026-12-10 UTC: §9.2 ("Building the complexity measure", pp. 27–28: Definition 43 shifted partial derivatives `⟨∂^{=k}(f)⟩_{≤ℓ}` and `Γ_{k,ℓ}(f)`, Lemma 44 quadratic-power bound, Lemma 45 product-of-low-degree bound, Corollary 46 `ΣΠ^{[a]}ΣΠ^{[b]}` upper bound) and §9.3.2 ("Shifted partials of the Nisan-Wigderson polynomial", pp. 31–33: Definition 53 `NW_k`, Observation 54 monomial derivatives, Lemma 55 Chillara–Mukhopadhyay inclusion–exclusion lower bound, Theorems 56–57 [KSS13] shifted-partial and `exp(Ω(√n log n))` depth-4 lower bounds).
+Cited in [ShiftedPartial/Basic.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/Basic.lean), [ShiftedPartial/DepthFourBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/DepthFourBound.lean), and [ShiftedPartial/KayalLowerBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/KayalLowerBound.lean), which formalize shifted partial derivatives using characteristic-free Hasse derivatives (`mvHasseDeriv`), establish Laurent-series border semicontinuity, and prove explicit and asymptotic `2 ^ (n ^ δ)` (`δ < 1 / 2 - ε`, weaker than Theorem 57's `exp(Ω(√n log n))`) exact and border depth-4 lower bounds for `rsDesignPoly`.
 
 <a id="kdw04"></a>
 ## kdw04
@@ -8900,6 +8915,14 @@ Jaikumar Radhakrishnan.
 *Journal of Combinatorial Theory, Series A* 77(1), 161–164, 1997. https://doi.org/10.1006/jcta.1996.2727 . Bibliographic data from the DOI record.
 Cited only as an alternative proof; the library does not formalize it.
 
+<a id="radhakrishnantashma2000"></a>
+## radhakrishnantashma2000
+
+Jaikumar Radhakrishnan and Amnon Ta-Shma.
+"Bounds for Dispersers, Extractors, and Depth-Two Superconcentrators."
+*SIAM Journal on Discrete Mathematics* 13(1), 2–24, 2000 (bibliography key `RadhakrishnanTaShma2000`). https://doi.org/10.1137/s0895480197329508 . Checked firsthand on 2026-12-10 UTC against the author-hosted SIAM PDF `RT.siam00.pdf` (23 pages, printed pp. 2–24, SHA-256 `14ebb0eb038656e4e7599d48253f6dcf9ce01d87efc6a72ee3632291100179dc`): Definition 1.2 (disperser graphs, p. 3), Definition 1.3 and Proposition 1.4 (function dispersers and min-entropy `K = 2 ^ k`, pp. 3–4), Theorem 1.5(a) (disperser seed lower bound `D̄ = Ω((1 / ε) log (N / K))` for `1 / M ≤ ε ≤ 1 / 2`, p. 4; proved in §2.1 eqs. (2.1)–(2.2), p. 6, and Appendix A, pp. 15–16), Definitions 1.6–1.7 and Proposition 1.8 (extractors and extractor graphs, pp. 4–5), Theorem 1.9(a) (extractor seed lower bound `D = Ω((1 / ε²) log (N / K))` for `ε ≤ 1 / 2`, `D ≤ M / 2`, p. 5; §2.2.2, p. 8), and Theorem 1.9(b) (extractor entropy-loss lower bound `D K / M = Ω(1 / ε²)` for `D ≤ M / 4`, p. 5; §2.2.3, pp. 9–10).
+Cited in [Basic.lean](../CslibFrontier/Probability/Extractor/RTBounds/Basic.lean) for the supporting Bernoulli, KL, and binomial ratio lemmas used toward the Radhakrishnan–Ta-Shma disperser and seeded-extractor lower bounds.
+
 <a id="rado1946"></a>
 ## rado1946
 
@@ -9333,6 +9356,7 @@ Ramprasad Saptharishi.
 *A survey of lower bounds in arithmetic circuit complexity*.
 Living GitHub repository, pinned at revision `af95c539791b6ec0c3f86a135a98a3e0aca34613` (bibliography key `Saptharishi2026Survey`). https://github.com/dasarpmar/lowerbounds-survey/tree/af95c539791b6ec0c3f86a135a98a3e0aca34613 . Checked against the TeX source at revision `af95c539` on 2026-11-08 and 2026-11-22: `chap_dc.tex` (Chapter "Determinantal Complexity Lower Bounds" `chap:dc`, defining determinantal complexity `dc(f)` as the least `m` for which `f` is the determinant of an `m × m` affine-linear matrix, recalling determinant projection universality via Theorem `thm:vp`, and presenting Theorem `thm:Mignon-Ressayre-mainthm` and Lemmas `lem:MR-det-ub` and `lem:MR-perm-lb` for [Mignon–Ressayre](#mignonressayre04)) and `chap_vpvnp.tex` (Chapter "Algebraic complexity classes" `chap-vpvnp`: Theorem `thm:vp`, Section `sec:formula-to-dets` "Warm-up: Formulas to permanents", Subsection "ABPs reduce to Det_n", and the accompanying exercise adapting formula simulation to determinants).
 [Determinant/Projection.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Determinant/Projection.lean), [Determinant/Formula.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Determinant/Formula.lean) and [DeterminantalComplexity.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DeterminantalComplexity.lean) formalize specialization branching-program closure (`IsSubstABP`), the `(F.size + 1) × (F.size + 1)` determinant projection bound for arithmetic formulas, and finite determinantal complexity (`determinantalComplexity_lt_top`) over arbitrary commutative rings and variable index types through `Matrix.eq_det_submatrix_sub_one_of_eq_single_add_vecMul` rather than equal-length cycle-cover padding.
+Also checked firsthand on 2026-12-10 UTC against `chap_d4botfanin.tex` at revision `af95c539` (SHA-256 `ad979e3e49115b075d4d3223f92d59384331c75b0a714c68c5b0bca8da400e40`, Chapter `chap:d4-bottomfanin` "Lower bounds for depth-4 circuits with bounded bottom fan-in": Definition `defn:shifted-partials`, Corollary `cor:dimSPD-upper-bound`, Lemma `lem:cm-inc-exc`, and [KSS13] theorems), cited in [ShiftedPartial/Basic.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/Basic.lean), [ShiftedPartial/DepthFourBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/DepthFourBound.lean), and [ShiftedPartial/KayalLowerBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/KayalLowerBound.lean).
 
 <a id="sarkaria1992"></a>
 ## sarkaria1992
@@ -10735,7 +10759,7 @@ Cited as background for the separated lockstep-round, drift-free Byzantine trimm
 Douglas H. Wiedemann.
 "Solving sparse linear equations over finite fields."
 *IEEE Transactions on Information Theory* 32(1), 54–62, 1986 (bibliography key `Wiedemann1986`). https://doi.org/10.1109/TIT.1986.1057137 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
-Cited in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for solving sparse linear systems over prime finite fields via scalar Krylov projections, Berlekamp–Massey minimal polynomial recovery, and Horner evaluation in `O(n + m)` space.
+Cited as background in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for the deterministic single-projection Krylov step (`projectedKrylovStepProgram`, taking a caller-supplied projection vector rather than sampling random projections) and the unconditional deterministic coordinate-adaptive Krylov solver (`adaptiveKrylovProgram`) over prime finite fields in `O(n + m)` space; Wiedemann's randomized projection-sampling solver over general finite fields is not formalized there (tracked in [#13029](https://github.com/cslib-community/cslib-frontier/issues/13029)).
 
 <a id="wilber1989"></a>
 ## wilber1989

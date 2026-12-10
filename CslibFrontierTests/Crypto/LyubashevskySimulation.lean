@@ -7,14 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.View
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.RandomOracle
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Programming
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Commitment
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Extraction
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!

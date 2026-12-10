@@ -80,7 +80,7 @@ Information-theoretic private information retrieval, following Chor–Goldreich�
 - **SQIsign foundations** ([#4987](https://github.com/cslib-community/cslib-frontier/issues/4987)): Extend its `B_{p,∞}` presentation with maximal orders and ideals, finite-field and elliptic-curve arithmetic, isogenies and Deuring, protocol algorithms, failure analysis, distribution switches, assumptions and security reductions.
 
 - **SDitH foundations** ([#4987](https://github.com/cslib-community/cslib-frontier/issues/4987)): Formalize the full GGM/BAVC tree, the PIOP, commitments, grinding and signing/verification.
-  Then prove hardness, including the SD-to-RSD reduction ([#5332](https://github.com/cslib-community/cslib-frontier/issues/5332)), with machine costs, asymptotic family security and finite instantiated exact-constant bounds.
+  Then prove hardness, including the full SD-to-RSD game reduction beyond the landed exact permutation core, with machine costs, asymptotic family security and finite instantiated exact-constant bounds.
 
 - **Concurrent composition**: Extend fixed-arity multi-session UC (`UC.Emulates.composeMulti`) to session ids created on first use and bounded by the environment's polynomial budget, joint-state UC (Canetti–Rabin Theorem 1, adaptive JUC, push-semantics `F̂`), global setup (GUC/EUC), and efficient-simulator/communication-model composition ([#6043](https://github.com/cslib-community/cslib-frontier/issues/6043)).
   Adaptive objectives: Canetti §7.1.1 write-once storage, coin exposure and per-party activation granularity (beyond the snapshot model), adaptive `Emulates.compose`, Canetti–Fischlin Theorems 8 and 11, non-malleability and static-malicious OT.
