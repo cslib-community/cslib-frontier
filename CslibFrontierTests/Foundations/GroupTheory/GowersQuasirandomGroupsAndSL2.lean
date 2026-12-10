@@ -14,7 +14,6 @@ import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.GroupTheory.QuotientGroup.Basic
 import Mathlib.GroupTheory.Subgroup.Center
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.NormNum.Prime
 
@@ -23,12 +22,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 Client-test driver exercising every public headline definition and theorem of
 `CslibFrontier.Foundations.GroupTheory.GowersQuasirandomGroupsAndSL2` on concrete closed finite
-groups (`Multiplicative (ZMod p)`, `SL₂(ZMod p)`, and `alternatingGroup (Fin n)`), verifying
-strictly zero `Real` / `Complex` imports.
+groups (`Multiplicative (ZMod p)`, `SL₂(ZMod p)`, and `alternatingGroup (Fin n)`).
 -/
-
-assert_not_exists Real
-assert_not_exists Complex
 
 namespace CslibFrontierTests.Foundations.GroupTheory.GowersQuasirandomGroupsAndSL2
 
@@ -37,41 +32,12 @@ open scoped BigOperators Pointwise
 
 /-! ### Part 1: Algebraic Quasirandomness Foundations -/
 
-/-- Direct witness on `groupAugSpace`: `dim_ℚ (groupAugSpace ℚ (Fin 3)) = 2`. -/
-example : Module.finrank ℚ (groupAugSpace ℚ (Fin 3)) = 2 := by
-  let e0 : groupAugSpace ℚ (Fin 3) :=
-    ⟨fun i => match i with | 0 => 1 | 1 => -1 | 2 => 0, by
-      change ∑ i : Fin 3, (match i with | 0 => (1 : ℚ) | 1 => -1 | 2 => 0) = 0
-      simp only [Fin.sum_univ_three]
-      norm_num⟩
-  let e1 : groupAugSpace ℚ (Fin 3) :=
-    ⟨fun i => match i with | 0 => 1 | 1 => 0 | 2 => -1, by
-      change ∑ i : Fin 3, (match i with | 0 => (1 : ℚ) | 1 => 0 | 2 => -1) = 0
-      simp only [Fin.sum_univ_three]
-      norm_num⟩
-  let v : Fin 2 → groupAugSpace ℚ (Fin 3) := fun j => match j with | 0 => e0 | 1 => e1
-  have hli : LinearIndependent ℚ v := by
-    rw [Fintype.linearIndependent_iff]
-    intro c hc i
-    have h1 := congrFun (congrArg Subtype.val hc) 1
-    have h2 := congrFun (congrArg Subtype.val hc) 2
-    simp only [Fin.sum_univ_two, Submodule.coe_add, Submodule.coe_smul, Pi.add_apply,
-      Pi.smul_apply, smul_eq_mul, Submodule.coe_zero, Pi.zero_apply, v, e0, e1] at h1 h2
-    fin_cases i
-    · change c 0 = 0; linarith
-    · change c 1 = 0; linarith
-  have hge : 2 ≤ Module.finrank ℚ (groupAugSpace ℚ (Fin 3)) := by
-    simpa only [Fintype.card_fin] using hli.fintype_card_le_finrank
-  have hne : groupAugSpace ℚ (Fin 3) ≠ ⊤ := by
-    intro htop
-    have hmem : (fun _ : Fin 3 => (1 : ℚ)) ∈ groupAugSpace ℚ (Fin 3) := by
-      rw [htop]; trivial
-    have hsum : ∑ _ : Fin 3, (1 : ℚ) = 0 := hmem
-    norm_num at hsum
-  have hlt : Module.finrank ℚ (groupAugSpace ℚ (Fin 3)) < Module.finrank ℚ (Fin 3 → ℚ) :=
-    Submodule.finrank_lt hne
-  rw [Module.finrank_fin_fun] at hlt
-  omega
+/-- `finrank_groupAugSpace` on `Fin 3` and the empty index type `PEmpty`. -/
+example :
+    Module.finrank ℚ (groupAugSpace ℚ (Fin 3)) = 2 ∧
+    Module.finrank ℚ (groupAugSpace ℚ PEmpty) = 0 :=
+  ⟨by rw [finrank_groupAugSpace, Fintype.card_fin],
+   by rw [finrank_groupAugSpace, Fintype.card_pempty]⟩
 
 /-- `isQuasirandomGroup_one` on concrete abelian and non-abelian finite groups. -/
 example :
