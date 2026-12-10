@@ -21,8 +21,10 @@ and an independent set share at most one vertex.
 
 ## Main results
 
-* `SimpleGraph.Embedding.indepNum_le`: `α(G) ≤ α(H)` when `G` embeds into `H`.
-* `SimpleGraph.Iso.indepNum_eq`: `α` is invariant under isomorphism.
+* `SimpleGraph.Embedding.indepNum_le`, `SimpleGraph.Embedding.cliqueNum_le`: `α(G) ≤ α(H)` and
+  `ω(G) ≤ ω(H)` when `G` embeds into `H`.
+* `SimpleGraph.Iso.indepNum_eq`, `SimpleGraph.Iso.cliqueNum_eq`: `α` and `ω` are invariant under
+  isomorphism.
 * `SimpleGraph.indepNum_le_natCard`, `SimpleGraph.one_le_indepNum`,
   `SimpleGraph.indepNum_eq_zero_of_isEmpty`: `1 ≤ α(G) ≤ |V|` for nonempty finite `V`, and
   `α(G) = 0` for empty `V`.
@@ -55,6 +57,15 @@ theorem Embedding.indepNum_le [Finite W] (f : G ↪g H) : G.indepNum ≤ H.indep
 /-- The independence number is invariant under graph isomorphisms. -/
 theorem Iso.indepNum_eq [Finite V] [Finite W] (e : G ≃g H) : G.indepNum = H.indepNum :=
   le_antisymm e.toEmbedding.indepNum_le e.symm.toEmbedding.indepNum_le
+
+/-- The clique number is monotone under graph embeddings. -/
+theorem Embedding.cliqueNum_le [Finite W] (f : G ↪g H) : G.cliqueNum ≤ H.cliqueNum := by
+  rw [← indepNum_compl, ← indepNum_compl]
+  exact (Embedding.complEquiv f).indepNum_le
+
+/-- The clique number is invariant under graph isomorphisms. -/
+theorem Iso.cliqueNum_eq [Finite V] [Finite W] (e : G ≃g H) : G.cliqueNum = H.cliqueNum :=
+  le_antisymm e.toEmbedding.cliqueNum_le e.symm.toEmbedding.cliqueNum_le
 
 theorem indepNum_le_natCard [Finite V] : G.indepNum ≤ Nat.card V := by
   rw [← cliqueNum_compl]

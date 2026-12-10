@@ -17,6 +17,7 @@ public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
@@ -506,20 +507,13 @@ theorem card_le_sq_of_isIntervalGraph_one {V : Type*} [Fintype V] {G : SimpleGra
   have hcard :=
     (Cslib.Combinatorics.ChordalAndPerfectGraphs.lovasz_isPerfect_iff_card_le G).mp hperf
       Finset.univ
-  have hα_le : (G.induce ((Finset.univ : Finset V) : Set V)).indepNum ≤ G.indepNum := by
-    have hcompl : (G.induce ((Finset.univ : Finset V) : Set V))ᶜ =
-        Gᶜ.induce ((Finset.univ : Finset V) : Set V) := by
-      ext ⟨a, _⟩ ⟨b, _⟩
-      simp [SimpleGraph.compl_adj]
-    rw [← SimpleGraph.cliqueNum_compl, hcompl, ← SimpleGraph.cliqueNum_compl]
-    exact Gᶜ.cliqueNum_induce_le _
   obtain ⟨C, hC⟩ := G.exists_isNClique_cliqueNum
   obtain ⟨I, hI⟩ := G.exists_isNIndepSet_indepNum
   rw [Finset.card_univ] at hcard
-  exact hcard.trans <| (Nat.mul_le_mul (G.cliqueNum_induce_le _) hα_le).trans <| by
-    rw [← hC.card_eq, ← hI.card_eq]
-    exact (Nat.mul_le_mul (hsub (Or.inl hC.isClique)) (hsub (Or.inr hI.isIndepSet))).trans_eq
-      (sq _).symm
+  exact hcard.trans <| (Nat.mul_le_mul
+    ((G.cliqueNum_induce_le _).trans (hC.card_eq ▸ hsub (Or.inl hC.isClique)))
+    ((SimpleGraph.Embedding.induce _).indepNum_le.trans
+      (hI.card_eq ▸ hsub (Or.inr hI.isIndepSet)))).trans_eq (sq _).symm
 
 private lemma sq_card_le_of_union_edges {V : Type*} [Fintype V] {t M : ℕ}
     (G : Fin t → SimpleGraph V) [∀ i, DecidableRel (G i).Adj] (hH : HasNoHomogeneous G M) :
