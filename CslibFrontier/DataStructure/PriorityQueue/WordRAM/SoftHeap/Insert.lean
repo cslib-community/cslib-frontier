@@ -7,24 +7,12 @@ Authors: vvauted
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-public import CslibFrontier.Computability.WordRAM.Realization.While
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
--- `import all` reads `Program`'s `shInsertInit`/`combine*`/`shInsertRaw`/`shInsertLinkRoot`
--- (and `shInsert` body), plus `Model`'s `InPoolRaw` and `suffixMinTree_spec` lemmas,
--- and `Defill`'s private `defill_forest_spec`.
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
+public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
+import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Insertion Specification for Word-RAM Soft Heaps
@@ -791,15 +779,9 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
     have hft_init := FramedTriple.univ_of_realization hv_init hm_init rfl hs₁
     have hft_bw := FramedTriple.univ_of_realization hv_bw le_rfl hres_bw hs₂
     have hft_lk := FramedTriple.univ_of_realization hv_lk hm_lk rfl hs₃
-    unfold shInsert shInsertRaw
-    simp +decide only [shInsertVal, shInsertOrigKey, shInsertFuel, shInsertResItemCount,
-      shInsertResNodeCount, combineStateCont, combineStateFirstRoot, combineStateNodeCount,
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, bind_assoc, pure_bind]
+    rw [shInsert_eq]
     framed_triple)
-  refine ⟨hv_sh, ?_, ?_⟩
-  · dsimp only [shInsertSafe, shInsertRawSafe, combineStateCont]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    exact ⟨h16, hi_fit, hn_fit, hs₁ ▸ hsafe_bw⟩
+  refine ⟨hv_sh, (shInsertSafe_iff ..).mpr ⟨h16, hi_fit, hn_fit, hs₁ ▸ hsafe_bw⟩, ?_⟩
   dsimp only
   rw [hsh_res, hsh_state]
   refine ⟨rfl, rfl, rfl, Nat.lt_of_lt_of_le (Nat.lt_succ_self _) hnc_end, rfl,

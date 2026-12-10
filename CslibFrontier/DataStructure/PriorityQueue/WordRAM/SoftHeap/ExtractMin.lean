@@ -7,23 +7,11 @@ Authors: vvauted
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-public import CslibFrontier.Computability.WordRAM.Realization.While
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
--- `import all` reads `Program`'s `extractPopItem`/`unlinkLinks`/`extractFixup`/`shExtractMinRaw`
--- (`shExtractMin` body), plus `Model`'s `RootListLinksOnly`, `ItemListRep.pop`, `vec*` lemmas,
--- and `Defill`'s private `defill_forest_spec`.
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
+public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
+import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Linarith
 
 /-!
 # Minimum-Extraction Specification for Word-RAM Soft Heaps
@@ -994,14 +982,13 @@ theorem shExtractMin_spec {w ic₀ nc₀ maxItems maxNodes fuel : ℕ}
     obtain ⟨hv, hm, -, hres, hs⟩ := framedTriple_iff_realization.mp (show
         Memory.FramedTriple w s (shExtractMin (h, fuel)) 0 Set.univ fun r t =>
           r = ⟨h, 0, 0, 0⟩ ∧ t = s by
-      unfold shExtractMin shExtractMinRaw
+      rw [shExtractMin_eq]
       cases h
       dsimp only at hfr0
       subst hfr0
-      simp +decide only [Matrix.cons_val, ↓reduceIte, pure_bind,
-        shExtractRawFound, shExtractRawVal, shExtractRawKey]
+      simp only [↓reduceIte]
       exact .pure ⟨rfl, rfl⟩)
-    refine ⟨hv, ⟨h16, fun h0 => absurd hfr0 h0⟩, ?_⟩
+    refine ⟨hv, (shExtractMinSafe_iff ..).mpr ⟨h16, fun h0 => absurd hfr0 h0⟩, ?_⟩
     dsimp only
     rw [hres, hs]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ ha => absurd rfl ha,
@@ -1045,11 +1032,10 @@ theorem shExtractMin_spec {w ic₀ nc₀ maxItems maxNodes fuel : ℕ}
       hnil_pop hfuel_ge hf_fit
   generalize hs₂ : (Memory.spec 0).clientState s₁
     (extractFixup ![h.itemBase, h.nodeBase, h.firstRoot, xId, fuel]) = s₂ at hfr_fix hmem_fix hinv'
-  have hsafe : shExtractMinSafe w (h, fuel) s := by
-    dsimp only [shExtractMinSafe, shExtractMinRawSafe]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, hsm_mem,
-      SHTree.rootId, hs₁, hsz]
-    exact ⟨h16, fun _ => ⟨by omega, hsafe_fix⟩⟩
+  have hsafe : shExtractMinSafe w (h, fuel) s :=
+    (shExtractMinSafe_iff ..).mpr ⟨h16, fun _ => by
+      simp only [hsm_mem, SHTree.rootId, hs₁, hsz]
+      exact ⟨by omega, hsafe_fix⟩⟩
   obtain ⟨hv, hm, -, hres, hs⟩ := framedTriple_iff_realization.mp (show
       Memory.FramedTriple w s (shExtractMin (h, fuel))
         (8 + memoryCost (extractFixup ![h.itemBase, h.nodeBase, h.firstRoot, xId, fuel]) s₁ + 1)
@@ -1059,9 +1045,7 @@ theorem shExtractMin_spec {w ic₀ nc₀ maxItems maxNodes fuel : ℕ}
             h.itemCount, h.nodeCount, h.rankThreshold⟩, 1, it₀.val, xCk⟩ ∧ t = s₂ by
     have hft_pop := FramedTriple.univ_of_realization hv_pop hm_pop hres_pop hs₁
     have hft_fix := FramedTriple.univ_of_realization hv_fix le_rfl rfl hs₂
-    unfold shExtractMin shExtractMinRaw
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-      hfirst_pos.ne', ↓reduceIte, bind_assoc]
+    simp only [shExtractMin_eq, hfirst_pos.ne', ↓reduceIte]
     framed_triple [hsm_mem])
   have hit₀_mem : (it₀, xCk) ∈
       forestEntries (pre ++ [.node xId xRank xCk (it₀ :: restIt) xLeft xRight] ++ suf) := by simp

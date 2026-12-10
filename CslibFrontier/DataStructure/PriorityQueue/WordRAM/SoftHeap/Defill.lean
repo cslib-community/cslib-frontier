@@ -8,21 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-public import CslibFrontier.Computability.WordRAM.Realization.While
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
--- `import all` reads `Program`'s `defillPickChild`, `defillSplice`, `defillFinish`, `defillStep`
--- (and `defill` body), plus `Model`'s `ItemListRep.*`, `TreeMemRep.*`, `SHTree.*` lemmas.
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
-import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Ring
 
 /-!
 # Zipper Invariant and Specification for Soft-Heap `defill`
@@ -1279,7 +1268,7 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
   have hft_d : Memory.FramedTriple w s (defill ![itemBase, nodeBase, t₀.rootId, fuel])
       (memoryCost bw s₁ + 1) S
       (fun _ s' => s'.frontier = s.frontier ∧ s' = (Memory.spec 0).clientState s₁ bw) := by
-    unfold defill
+    rw [defill_eq]
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     exact FramedTriple.write_bind_of_mem (by omega) h0_fit
       (.inl ⟨t₀.rootId, t₀.rootId_mem_nodeIds, 8, by decide, rfl⟩)
@@ -1288,8 +1277,8 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
             fun _ s' => s'.frontier = s.frontier ∧ s' = (Memory.spec 0).clientState s₁ bw).call
         (c₂ := 0) subset_rfl fun _ _ h _ => .pure h)
   obtain ⟨hv_defill, hm_defill, hfr_d, hframe_d, hs_defill⟩ := hft_d.realization_of_frontier_eq
-  refine ⟨hv_defill, ⟨h16, hsafe_bw⟩, hfr_d, hframe_d, t', hdone.rootId, hdone.rank, hdone.valid,
-    by
+  refine ⟨hv_defill, (defillSafe_iff ..).mpr ⟨h16, hsafe_bw⟩, hfr_d, hframe_d, t',
+    hdone.rootId, hdone.rank, hdone.valid, by
       unfold popDeficit
       split_ifs with hch
       · simp [Nat.min_eq_right (hdone.pop hch)]
@@ -1304,7 +1293,7 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
 pool slices (`ForestPoolIds`). The tree preconditions of `defill_spec` follow from the pool
 layout, every write stays in the pool, and the forest with `t₀` replaced by the defilled tree `t'`
 keeps `ForestPoolIds`, its items up to non-decreasing keys, the other trees and every root link. -/
-private theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase fuel B I : ℕ}
+theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase fuel B I : ℕ}
     {pre suf : List SHTree} {t₀ : SHTree} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hcap : nc₀ + 2 * (maxItems - ic₀) ≤ maxNodes)
