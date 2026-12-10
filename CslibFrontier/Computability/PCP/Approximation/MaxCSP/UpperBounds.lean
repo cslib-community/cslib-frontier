@@ -70,7 +70,7 @@ time, by the reduction to 2SAT through `Cslib.PCP.Encoded.Graph.toCNF`.
 
 For every `τ : ℕ → (0, 1]`, Goldreich's `gapCSP^{0,1}_τ` is such a problem. Its yes-instances
 have `vlt = 0`. Its no-instances have `vlt ≥ τ(|E|) > 0`, so they are unsatisfiable. The
-instantiation is checked in the test module `CslibFrontierTests.GapTwoCSPUpperBounds`. Instances
+instantiation is checked in the test module `CslibFrontierTests.GapGraphsGeography`. Instances
 need not be well-formed: the vertices are all natural numbers, and the declared vertex count is
 ignored. -/
 theorem mem_PromiseP_of_satisfiable_bool {Q : PromiseProblem (Graph (Bool → Bool → Bool))}

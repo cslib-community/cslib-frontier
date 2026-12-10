@@ -9,6 +9,10 @@ module
 
 import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
 import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstPayment
+-- Test-only `import all` to reuse private test fixtures `_root_.big_K` and
+-- `SingleRegression.{identifier, identifier_injective}` from `HierarchyRawMoment`, and
+-- `SourceRegression.{request, admissible, horizon, positive_target}` from
+-- `HierarchySourceSampling`.
 import all CslibFrontierTests.HierarchyRawMoment
 import all CslibFrontierTests.HierarchySourceSampling
 

@@ -343,13 +343,13 @@ private theorem first_overflow :
   · norm_num [stepThreshold, inputRow, iterate, initialRow, increments, threshold,
       kthLargest, entrySize]
 
+open Classical in
 /-- The actual true-overflow mean/noise tail is nonzero and shares its rare noise environment. -/
-noncomputable def actualTail (σ : Bool) (_x : Unit) : ℝ := by
-  classical
-  exact ∑ j ∈ range 1,
+noncomputable def actualTail (σ : Bool) (_x : Unit) : ℝ :=
+  ∑ j ∈ range 1,
     if IsFirstOverflow univ (fun _ => 1) (fun _ => 1) (fun _ => 1) increments initialRow j ∧
         heavyCountEvent rankKept univ (fun (_ : Unit) => 1) 1 1 σ then
-      ∑ i ∈ Ico j 1, (1 : ℝ) * (kthLargest 1 (univ : Finset Unit)
+      ∑ _i ∈ Ico j 1, (1 : ℝ) * (kthLargest 1 (univ : Finset Unit)
         (fun _ => |(1 : ℝ)|) + noise σ ()) else 0
 
 open Classical in
