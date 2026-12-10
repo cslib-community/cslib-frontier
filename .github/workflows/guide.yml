@@ -87,6 +87,8 @@ jobs:
         if: steps.changes.outputs.check == 'true'
         continue-on-error: true
         timeout-minutes: 10
+        env:
+          COMPLEXITYLIB_CACHE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: scripts/cache/get-missing.sh
       - name: Check documentation pins
         if: steps.changes.outputs.check == 'true'

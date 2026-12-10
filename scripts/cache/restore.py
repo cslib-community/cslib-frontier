@@ -4,6 +4,8 @@
 By default the candidates are ancestors of `HEAD` and the origins are the configured ones
 (`origins`). `COMPLEXITYLIB_CACHE_EXTRA_URLS` puts further origins in front of that list; Lean CI
 sets it to the `bump/next` bucket for runs on that branch and pull requests into it.
+`COMPLEXITYLIB_CACHE_BASE_SHA` names the base commit of a pull request build; the first-parent
+chain of that base is asked before the other ancestors (`base_revisions`).
 
 `--origin URL --from-branch NAME` asks the given origins instead for the newest first-parent
 commits of `origin/NAME` that have exactly this checkout's pins (`same_pins`). The first build of
@@ -51,6 +53,7 @@ _BRANCH_SEGMENT = (
 BRANCH_NAME = re.compile(rf"\A{_BRANCH_SEGMENT}(?:/{_BRANCH_SEGMENT})*\Z")
 # How many first-parent commits of `--from-branch` are fetched and asked for.
 BRANCH_DEPTH = 5
+COMMIT_ID = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 
 def origins(env, explicit=None):
@@ -166,6 +169,32 @@ def candidate_revisions(root, limit=MAX_REVISIONS, stalled_limit=STALLED_FALLBAC
                         seen.add(parent)
                         fallback.append(parent)
     return ordered
+
+
+def base_revisions(root, base, limit=MAX_REVISIONS):
+    """The first-parent chain of a pull request's base, newest first.
+
+    Only pushes to `main` publish, so the nearest published commit on this chain is the best
+    candidate for a pull request build. `candidate_revisions` finds it only while the branch's
+    fork point is inside the fetched history: past that, the two parents of the merge commit have
+    disconnected histories in the shallow clone, and the walk can reach an older published commit
+    on the branch's side first (#13693).
+
+    The chain starts at the first parent of `HEAD` when `base` lies on that parent's chain: the
+    merge commit that CI checks out can be built on a newer tip of the base branch than the one
+    the event recorded. An empty, malformed or unfetched `base` gives no revisions.
+    """
+    if not base or not COMMIT_ID.fullmatch(base) or limit <= 0:
+        return []
+
+    def chain(start):
+        listed = subprocess.run(
+            ["git", "rev-list", "--first-parent", f"--max-count={limit}", start, "--"],
+            cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return listed.stdout.split() if listed.returncode == 0 else []
+
+    from_head = chain("HEAD^1")
+    return from_head if base in from_head else chain(base)
 
 
 def mathlib_revision(manifest):
@@ -299,7 +328,12 @@ def one_origin(root, origin, work, missing, branch=None):
         print(f"Unsupported or unreadable lean-toolchain for {origin}: {error}", flush=True)
         return 1
     try:
-        ancestors = branch_revisions(root, branch) if branch else candidate_revisions(root)
+        if branch:
+            ancestors = branch_revisions(root, branch)
+        else:
+            base = os.environ.get("COMPLEXITYLIB_CACHE_BASE_SHA", "").strip()
+            ancestors = list(dict.fromkeys(
+                base_revisions(root, base) + candidate_revisions(root)))
     except subprocess.CalledProcessError as error:
         print(f"Could not list candidate revisions for {origin}: {error}", flush=True)
         return 1

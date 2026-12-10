@@ -518,8 +518,10 @@ jobs:
         timeout-minutes: 10
         # A run on `bump/next`, or a pull request into it, asks the bump bucket first: its
         # ancestors on the new pins were built there (scripts/cache/README.md, "The bump/next
-        # bucket"). Every other run asks the configured origins alone.
+        # bucket"). Every other run asks the configured origins alone. A pull request build asks
+        # for the first-parent chain of its base before its other ancestors (#13693).
         env:
+          COMPLEXITYLIB_CACHE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: scripts/cache/get-missing.sh
       # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
