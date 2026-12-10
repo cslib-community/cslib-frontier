@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 
@@ -255,5 +256,31 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     obtain ⟨color, hcolor⟩ := (hstrong p.eval).mp
       ((eval_rootWords_iff_affineConstraintEval input constraint hrename p.eval).mpr hzero)
     exact hs ⟨color, fun v => (hcolor v).2⟩
+
+/-- The inverse-polylogarithmic bound in the compiled instance's consistency threshold
+is at most the paired verifier's rejection bound. The threshold uses the eighteen slots,
+the alphabet length, and the number of packed roots. -/
+theorem wrappedDeBruijnCompiledAffineInput_rejectionBound_le (clockTail : List Bool)
+    (k order : ℕ) (alphabet : List (List Bool)) (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool)
+    (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k order alphabet accepts
+      labelingWidth quotientWidth
+    let threshold := 100 * (18 * alphabet.length + 1) * (2 ^ (clockTail.length + k + 2) - 1)
+    (1 : ℝ≥0∞) / (380 * (2 * ((Nat.log 2 threshold + 2 : ℕ) : ℝ≥0∞)) ^ 10) ≤
+      1 / (((200 + 10 * input.slots.length : ℕ) : ℝ≥0∞) *
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (input.modulusTail.length - 5)) := by
+  dsimp only
+  simp only [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+    List.length_ofFn, BitString.length_enumList]
+  let points := 2 ^ (clockTail.length + k + 2)
+  have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
+  have hwidth := length_wrappedDeBruijnVerifierModulusTail (queries := 18)
+    (degree := alphabet.length) hpoints
+  apply ENNReal.div_le_div_left
+  have hfactor := reedSolomonEncoded_rejectionFactor_le
+    (wrappedDeBruijnVerifierModulusTail 18 alphabet.length points).length
+  rw [hwidth] at hfactor
+  rw [show ((200 + 10 * 18 : ℕ) : ℝ≥0∞) = 380 by norm_num, hwidth]
+  exact mul_le_mul_right hfactor (380 : ℝ≥0∞)
 
 end Cslib.PCP
