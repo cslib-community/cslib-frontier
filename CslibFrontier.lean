@@ -12703,6 +12703,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Model
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
+public import CslibFrontier.Computability.WordRAM.Realization.Wire
 public import CslibFrontier.Computability.WordRAM.Realization.BackendFrame
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseIncidence
