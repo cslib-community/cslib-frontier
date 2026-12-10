@@ -63,11 +63,49 @@ example : ¬ IsLorentzian 2 sumSqPoly := by
   have h1 := hnozero 0 1 2 (by omega) (by omega) (by omega) (by norm_num) (by norm_num)
   norm_num at h1
 
-/-- Witness for `isLorentzian_iff_isStronglyLogConcave` and `concaveOn_log_and_hessian`. -/
+private lemma prodPoly_ne_zero : prodPoly ≠ 0 := by
+  intro h0
+  have hc := congrArg (fun P : MvPolynomial (Fin 2) ℝ =>
+    P.coeff (Finsupp.single 0 1 + Finsupp.single 1 1)) h0
+  have h1 : prodPoly.coeff (Finsupp.single 0 1 + Finsupp.single 1 1) = 1 := by
+    unfold prodPoly
+    rw [coeff_bivHomog]
+    simp
+  simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hc
+  linarith
+
+/-- Witness for `isLorentzian_iff_isStronglyLogConcave` and `concaveOn_log_and_hessian` on a
+nonzero Lorentzian polynomial (`X 0 * X 1`). -/
 example : IsStronglyLogConcave 2 prodPoly ∧
-    ConcaveOn ℝ (posOrthant (Fin 2)) (fun x => Real.log (MvPolynomial.eval x prodPoly)) :=
+    ConcaveOn ℝ (posOrthant (Fin 2)) (fun x => Real.log (MvPolynomial.eval x prodPoly)) ∧
+    (∀ w ∈ posOrthant (Fin 2), HasAtMostOnePosEig (MvPolynomial.hessian w prodPoly)) :=
   ⟨isLorentzian_iff_isStronglyLogConcave.mp prodPoly_isLorentzian,
-    prodPoly_isLorentzian.concaveOn_log_and_hessian.1⟩
+    (prodPoly_isLorentzian.concaveOn_log_and_hessian prodPoly_ne_zero).1,
+    (prodPoly_isLorentzian.concaveOn_log_and_hessian prodPoly_ne_zero).2⟩
+
+/-- Boundary witness: `0` is Lorentzian and strongly log-concave with every iterated partial
+derivative vanishing (matching the `Or.inl` branch of `IsStronglyLogConcave`), and
+`IsLorentzian.concaveOn_log_and_hessian` requires `P ≠ 0` (excluding `P = 0`). Also checks a
+vanishing degree-`≤ d` iterated derivative `∂_0^2 (X 0 * X 1) = 0`. -/
+example (d : ℕ) :
+    IsLorentzian d (0 : MvPolynomial (Fin 2) ℝ) ∧
+      IsStronglyLogConcave d (0 : MvPolynomial (Fin 2) ℝ) ∧
+      (∀ α : Fin 2 →₀ ℕ, iterPDeriv α (0 : MvPolynomial (Fin 2) ℝ) = 0) ∧
+      iterPDeriv (Finsupp.single (0 : Fin 2) 2) prodPoly = 0 ∧
+      ((0 : MvPolynomial (Fin 2) ℝ) ≠ 0 →
+        ConcaveOn ℝ (posOrthant (Fin 2))
+          (fun x => Real.log (MvPolynomial.eval x (0 : MvPolynomial (Fin 2) ℝ)))) := by
+  refine ⟨IsLorentzian.zero d,
+    isLorentzian_iff_isStronglyLogConcave.mp (IsLorentzian.zero d),
+    fun α => iterPDeriv_zero_poly α, ?_,
+    fun hne => ((IsLorentzian.zero d).concaveOn_log_and_hessian hne).1⟩
+  have hprod : prodPoly = MvPolynomial.X 0 * MvPolynomial.X 1 := by
+    unfold prodPoly bivHomog
+    simp
+  rw [show Finsupp.single (0 : Fin 2) 2 = Finsupp.single 0 1 + Finsupp.single 0 1 by
+      rw [← Finsupp.single_add],
+    iterPDeriv_add, iterPDeriv_single, iterPDeriv_single, hprod]
+  simp [MvPolynomial.pderiv_X]
 
 /-- Witness for `isLorentzian_iff_inStrictLorentzianClosure` and operator closures. -/
 example : InStrictLorentzianClosure 2 prodPoly ∧

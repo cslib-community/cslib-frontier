@@ -74,7 +74,7 @@ M-convex supports, the three-way equivalence between `IsLorentzian`, `IsStrongly
 * `Cslib.Lorentzian.isLorentzian_iff_isStronglyLogConcave`: Brändén–Huh Theorem 2.30.
 * `Cslib.Lorentzian.isLorentzian_iff_inStrictLorentzianClosure`: Brändén–Huh Theorems 2.25 & 2.30.
 * `Cslib.Lorentzian.IsLorentzian.concaveOn_log_and_hessian`: log-concavity and positive-orthant
-  Lorentzian Hessian of every Lorentzian polynomial.
+  Lorentzian Hessian of every nonzero Lorentzian polynomial.
 * `Cslib.Lorentzian.IsLorentzian.pderiv`, `Cslib.Lorentzian.IsLorentzian.dirDeriv`,
   `Cslib.Lorentzian.IsLorentzian.linearSubst`, `Cslib.Lorentzian.IsLorentzian.rename`,
   `Cslib.Lorentzian.IsLorentzian.mul`.
@@ -1662,14 +1662,9 @@ private lemma hasDerivAt_eval_line {σ : Type*} [Fintype σ]
 
 private lemma concaveOn_log_of_hessian_posOrthant {σ : Type*} [Fintype σ]
     {d : ℕ} {P : MvPolynomial σ ℝ} (hdeg : P.IsHomogeneous d) (hnn : ∀ α, 0 ≤ P.coeff α)
+    (hP0 : P ≠ 0)
     (hhess : ∀ w ∈ posOrthant σ, HasAtMostOnePosEig (MvPolynomial.hessian w P)) :
     ConcaveOn ℝ (posOrthant σ) (fun x => Real.log (MvPolynomial.eval x P)) := by
-  by_cases hP0 : P = 0
-  · subst hP0
-    have : (fun x : σ → ℝ => Real.log (MvPolynomial.eval x (0 : MvPolynomial σ ℝ))) =
-        fun _ => 0 := by
-      funext x; simp only [map_zero, Real.log_zero]
-    rw [this]; exact concaveOn_const 0 (convex_posOrthant σ)
   refine ⟨convex_posOrthant σ, fun x hx y hy a b ha hb hab => ?_⟩
   let v : σ → ℝ := y - x
   let φ : ℝ → ℝ := fun t => MvPolynomial.eval (x + t • v) P
@@ -1785,12 +1780,13 @@ private lemma concaveOn_log_of_hessian_posOrthant {σ : Type*} [Fintype σ]
     rw [ha']; ring
   simpa only [ψ, φ, smul_eq_mul, h0, h1, hmid] using hineq
 
-/-- Log-concavity and positive-orthant Lorentzian Hessian of every Lorentzian polynomial. -/
+/-- Log-concavity and positive-orthant Lorentzian Hessian of every nonzero Lorentzian
+polynomial. -/
 theorem IsLorentzian.concaveOn_log_and_hessian {σ : Type*} [Fintype σ]
-    {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian d P) :
+    {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian d P) (hP0 : P ≠ 0) :
     ConcaveOn ℝ (posOrthant σ) (fun x => Real.log (MvPolynomial.eval x P)) ∧
       ∀ w ∈ posOrthant σ, HasAtMostOnePosEig (MvPolynomial.hessian w P) :=
-  ⟨concaveOn_log_of_hessian_posOrthant hP.1 hP.2.1 (isLorentzian_hessian_posOrthant hP),
+  ⟨concaveOn_log_of_hessian_posOrthant hP.1 hP.2.1 hP0 (isLorentzian_hessian_posOrthant hP),
     isLorentzian_hessian_posOrthant hP⟩
 
 /-! ### Reverse Direction: Strong Log-Concavity → Lorentzian -/
@@ -1799,11 +1795,12 @@ private lemma isLorentzian_imp_isStronglyLogConcave {σ : Type*} [Fintype σ]
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsLorentzian d P) :
     IsStronglyLogConcave d P := by
   refine ⟨hP.1, hP.2.1, fun α => ?_⟩
-  by_cases hle : (∑ i : σ, α i) ≤ d
-  · right
-    exact (hP.iterPDeriv α hle).concaveOn_log_and_hessian.1
-  · left
-    exact iterPDeriv_eq_zero_of_lt hP.1 (by omega)
+  by_cases h0 : iterPDeriv α P = 0
+  · exact Or.inl h0
+  · have hle : (∑ i : σ, α i) ≤ d := by
+      by_contra hlt
+      exact h0 (iterPDeriv_eq_zero_of_lt hP.1 (by omega))
+    exact Or.inr ((hP.iterPDeriv α hle).concaveOn_log_and_hessian h0).1
 
 private lemma eval_deg_two_eq_half_quad {σ : Type*} [Fintype σ]
     {Q : MvPolynomial σ ℝ} (hQ : Q.IsHomogeneous 2) (x : σ → ℝ) :
@@ -3140,7 +3137,7 @@ private lemma dirDeriv_isLorentzian_of_posOrthant {σ : Type*} [Fintype σ]
       congr 1
       exact (eval_eq_eval_zero_of_isHomogeneous_zero (isHomogeneous_pderiv hdeg1 k) w).symm
     rw [hH_eq]
-    exact hQ.concaveOn_log_and_hessian.2 w hw
+    exact isLorentzian_hessian_posOrthant hQ w hw
 
 /-- Nonnegative directional derivatives `∂_w` (`w ≥ 0`) preserve `IsLorentzian`. -/
 theorem IsLorentzian.dirDeriv {σ : Type*} [Fintype σ]
@@ -3356,9 +3353,14 @@ private lemma linearSubst_isLorentzian_of_pos {σ τ : Type*} [Fintype σ]
               smul_mul_assoc, one_mul]
     obtain ⟨Q, hQlor, hQzero, hQeq⟩ := hstep β
     rw [hQeq]
-    by_cases hle : (∑ j : τ, β j) ≤ d
+    by_cases hQ0 : Q = 0
+    · left
+      rw [hQ0, map_zero]
     · right
-      have hconcQ := (hQlor hle).concaveOn_log_and_hessian.1
+      have hle : (∑ j : τ, β j) ≤ d := by
+        by_contra hlt
+        exact hQ0 (hQzero (by omega))
+      have hconcQ := ((hQlor hle).concaveOn_log_and_hessian hQ0).1
       refine ⟨convex_posOrthant τ, fun x hx y hy a b ha hb hab => ?_⟩
       have hAx : A.mulVec x ∈ posOrthant σ := fun i => by
         simp only [mulVec, dotProduct]
@@ -3370,8 +3372,6 @@ private lemma linearSubst_isLorentzian_of_pos {σ τ : Type*} [Fintype σ]
         rw [mulVec_add, mulVec_smul, mulVec_smul]
       simp_rw [eval_linearSubst, hlin]
       exact hconcQ.2 hAx hAy ha hb hab
-    · left
-      rw [hQzero (by omega), map_zero]
 
 private lemma tendsto_coeff_linearSubst {σ τ : Type*} [Fintype τ]
     {Aseq : ℕ → Matrix σ τ ℝ} {A : Matrix σ τ ℝ}
