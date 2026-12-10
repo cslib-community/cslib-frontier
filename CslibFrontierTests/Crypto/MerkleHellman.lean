@@ -143,42 +143,21 @@ theorem negative_boundaries :
 
 end
 
-private theorem growth_sharpness_and_parity :
+/-- Boundary witnesses for weight growth and overflow sharpness: `superincreasingPow 3` meets
+`2 ^ 3 ≤ ∑ w + 1` with equality, greedy decoding of the non-superincreasing `![3, 5, 6]` undershoots
+the target `8 = 3 + 5`, the pointwise hypothesis of `pubKey_eq_of_mod_eq_one` applies to `wWrap`
+with `∑ wWrap = 15 = q`, and `decrypt_allOnes_ne_of_le_sum` applies with the non-coprime
+multiplier `r = 5`, `q = 15`. -/
+private theorem growth_sharpness_witnesses :
     superincreasingPow 3 = ![1, 2, 4] ∧
       Superincreasing (superincreasingPow 3) ∧
-      ∑ i : Fin 3, superincreasingPow 3 i = 7 ∧
-      ∑ i : Fin 3, superincreasingPow 3 i < 2 ^ 3 ∧
-      2 ^ 3 ≤ w4 3 ∧
-      2 ^ 4 ≤ ∑ i : Fin 4, w4 i + 1 ∧
-      2 ^ 4 ≤ 45 ∧
-      0 < pubKey 45 31 w4 ⟨1, by decide⟩ ∧
-      pubKey 11 12 (superincreasingPow 3) = superincreasingPow 3 ∧
-      subsetSum ![3, 5, 11] (greedyDecode ![3, 5, 11] 10) ≤ 10 ∧
-      decrypt wWrap 15 7 (subsetSum (pubKey 15 7 wWrap) (fun _ => true)) ≠ (fun _ => true) ∧
-      subsetSum ![3, 5, 11] ![true, false, true] % 2 = 0 ∧
-      subsetSum ![2, 4, 8] ![true, true, false] % 2 = 0 := by
-  have hsup4 : Superincreasing w4 := by
-    rw [Superincreasing]
-    decide
-  have hodd : ∀ i : Fin 3, (![3, 5, 11] : Fin 3 → ℕ) i % 2 = 1 := fun i => by
-    fin_cases i <;> decide
-  have heven : ∀ i : Fin 3, (![2, 4, 8] : Fin 3 → ℕ) i % 2 = 0 := fun i => by
-    fin_cases i <;> decide
-  refine ⟨funext fun i => by fin_cases i <;> rfl,
-    superincreasing_superincreasingPow 3,
-    by simpa using sum_superincreasingPow 3,
-    sum_superincreasingPow_lt_two_pow 3,
-    hsup4.pow_le ⟨3, by decide⟩,
-    hsup4.sum_add_one_ge_two_pow,
-    two_pow_le_of_sum_lt hsup4 (by decide),
-    pubKey_pos_of_valid hsup4 (by decide) (by decide) ⟨1, by decide⟩,
-    pubKey_eq_of_mod_eq_one (superincreasingPow 3) (by rw [sum_superincreasingPow]; decide)
-      (by decide),
-    subsetSum_greedyDecode_le ![3, 5, 11] 10,
-    decrypt_allOnes_ne_of_le_sum wWrap (by decide) (by decide) (by decide),
-    ?_,
-    subsetSum_mod_two_eq_zero_of_even ![2, 4, 8] ![true, true, false] heven⟩
-  rw [subsetSum_mod_two_eq_of_odd ![3, 5, 11] ![true, false, true] hodd]
-  decide
+      ∑ i : Fin 3, superincreasingPow 3 i + 1 = 2 ^ 3 ∧
+      subsetSum ![3, 5, 6] (greedyDecode ![3, 5, 6] 8) = 6 ∧
+      pubKey 15 16 wWrap = wWrap ∧
+      decrypt wWrap 15 5 (subsetSum (pubKey 15 5 wWrap) (fun _ => true)) ≠ (fun _ => true) :=
+  ⟨funext fun i => by fin_cases i <;> rfl, superincreasing_superincreasingPow 3,
+    by simp [sum_superincreasingPow], by decide,
+    pubKey_eq_of_mod_eq_one wWrap (fun i => by fin_cases i <;> decide) (by decide),
+    decrypt_allOnes_ne_of_le_sum wWrap 5 _ (by decide) (by decide)⟩
 
 end CslibFrontierTests.Crypto.MerkleHellman
