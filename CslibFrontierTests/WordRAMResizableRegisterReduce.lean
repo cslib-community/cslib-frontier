@@ -28,7 +28,7 @@ instantiations exercising `.grow`, `.shrink`, and `.rand`:
   `.shrink`, and `.rand`, reduced from `6` to `3` registers via
   `reduceResizableObliviousSequenceBaseZero`.
 * `sixRegResDet_not_readsWidth`: verifies `¬ReadsWidth` preservation.
-* `sixRegRes_flatProg`: exercises `compileRCode_toExecRProgramDist_base_zero`.
+* `sixRegRes_randCodeBaseZero`: exercises `compileRCode_execRCodeDist_base_zero`.
 -/
 
 @[expose] public section
@@ -326,13 +326,12 @@ noncomputable def sixRegResOblivReducedBaseZero :
     (fun _ h => by cases h) (fun _ h => by cases h)
     (fun _ _ _ h => congrArg some (h 4 List.mem_cons_self))
 
-/-- Flat compiled `RProgram` corollary at `base = 0`. -/
-theorem sixRegRes_flatProg {x : RData 6} (hxb : x.Bounded 6) (hfr : x.frontier = 1)
+/-- Direct standalone `ExecRCodeDist` corollary at `base = 0`. -/
+theorem sixRegRes_randCodeBaseZero {x : RData 6} (hxb : x.Bounded 6) (hfr : x.frontier = 1)
     (h5 : x.regs 5 = 0) (hm : x.mem 0 = 1) :
-    ExecRProgramDist 6 ((compileRCode exactAdditiveSimStandard 0 6
-      sixRegResRandSub.code).program 0) 0 (embR 0 0 6 0 x)
-      ((randStepPMF x).map (embR 0 0 6 0)) ((dilation : ℝ≥0∞) * 4 + 1) (2 + 6) :=
-  compileRCode_toExecRProgramDist_base_zero exactAdditiveSimStandard arity_le_two_standard
-    (by decide) (by decide) 0 (rand_step_exec0 hxb hfr h5 hm)
+    ExecRCodeDist 6 (compileRCode exactAdditiveSimStandard 0 6 sixRegResRandSub.code)
+      (embR 0 0 6 0 x) ((randStepPMF x).map (embR 0 0 6 0)) ((dilation : ℝ≥0∞) * 4) (2 + 6) :=
+  compileRCode_execRCodeDist_base_zero exactAdditiveSimStandard arity_le_two_standard
+    (by decide) (by decide) (rand_step_exec0 hxb hfr h5 hm)
 
 end CslibFrontierTests.WordRAMResizableRegisterReduce

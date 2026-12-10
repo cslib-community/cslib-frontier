@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Resizable.RegisterReduce
+public import CslibFrontier.Computability.WordRAM.Resizable.Rename
 public import CslibFrontier.DataStructure.WordRAM.RegisterReduce
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.StateTransition
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.ObliviousSequence
+import CslibFrontier.Computability.WordRAM.Resizable.RandomizedRename
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
@@ -633,7 +635,7 @@ private theorem wrapRBody_dist {B : Basis} {r_ds r_phys w base L_peak : ℕ}
   have hmid : ExecRCodeDist w
       ((compileRCode φ 1 (r_ds + 1) c).rename (coreMap p0 p1 pBase)) zMid (μ.map midOf)
       ((dilation : ℝ≥0∞) * T) (L_peak + (r_ds + 1)) := by
-    refine (execRCodeDist_rename (coreMap_injective h01 h0b h1b) hmid0).congr_dist ?_ le_rfl
+    refine (ExecRCodeDist.rename (coreMap_injective h01 h0b h1b) hmid0).congr_dist ?_ le_rfl
     rw [PMF.map_comp]
     exact congrArg (μ.map ·) (funext fun y => coreMap_rextend_clear h01 h0b h1b hrep.2.1 _ _ y)
   let μ3 := Function.extend midOf (fun y => PMF.pure (exitRData base p0 p1 outPairs z.regs y))
@@ -1101,7 +1103,7 @@ private theorem init_dist_lift {B : Basis} {r_ds k_init w base bound : ℕ}
     (by simp [rInit] : rInit resBase = base) xV] at hmid0
   refine ⟨hpre.seq_pure ?_, fun a ha => ?_⟩
   · rw [← Nat.add_assoc]
-    refine (execRCodeDist_rename (coreMap_injective res0_ne_res1 res0_ne_resBase res1_ne_resBase)
+    refine (ExecRCodeDist.rename (coreMap_injective res0_ne_res1 res0_ne_resBase res1_ne_resBase)
       hmid0).congr_dist ?_ le_rfl
     simp only [PMF.map_comp, Function.comp_def]
     exact congrArg (ν₀.map ·) (funext fun a => coreMap_rextend_clear res0_ne_res1 res0_ne_resBase
