@@ -19,14 +19,13 @@ polynomial time) but Q fails (some total `NP` search problem has no polynomial-t
 search problem `S′^O` is in `TFNP′` relative to `O` but not in `FP` relative to `O`. So no
 relativizing proof shows that Q′ implies Q.
 
-`Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_not_propositionQ_of_lemma64`
-derives the theorem from the paper's Lemma 64, which
-`Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_safe_update_delta` proves. This module
-combines the two.
+`EgidyGlasserPleyer/Theorem58.lean` builds the oracle `limitOracle` and proves its properties
+from the paper's Lemma 64, stated there as `Lemma64`;
+`Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_safe_update_delta` proves that lemma. This
+module combines the two.
 
 ## Main results
 
-* `Cslib.Complexity.EgidyGlasserPleyer.lemma64`: the statement `Lemma64` holds.
 * `Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_not_propositionQ`: Theorem 58.
 * `Cslib.Complexity.EgidyGlasserPleyer.exists_oracle_propositionQ'_prefixSearchProblem`: its
   witness, `S′^O ∈ TFNP^O \ FP^O` relative to an oracle with Q′.
@@ -45,16 +44,15 @@ open Turing.MultiTapeTM
 
 /-- **Lemma 64** [EgidyGlasserPleyer2026] in the form used by the construction of Theorem 58: a safe
 triple can be extended to diagonalize against `F_j` at a search length `d ∈ D`. -/
-theorem lemma64 : Lemma64 := fun _ ht j hj hjΔ => by
+private theorem lemma64 : Lemma64 := fun _ ht j hj hjΔ => by
   obtain ⟨w', d, hext, hs⟩ := ht.exists_safe_update_delta hj hjΔ
   exact ⟨w', d, hext, (hs.toValid.delta_mem (i := j) (by simp)).2, hs⟩
 
 /-- **Theorem 58** [EgidyGlasserPleyer2026]: there is an oracle relative to which Q′ holds and Q
 fails, so no relativizing proof shows that Q′ implies Q. -/
 theorem exists_oracle_propositionQ'_not_propositionQ :
-    ∃ O : Set (List Bool), PropositionQ' O ∧ ¬ PropositionQ O := by
-  obtain ⟨O, hQ', hQ, -⟩ := exists_oracle_propositionQ'_not_propositionQ_of_lemma64 lemma64
-  exact ⟨O, hQ', hQ⟩
+    ∃ O : Set (List Bool), PropositionQ' O ∧ ¬ PropositionQ O :=
+  ⟨limitOracle lemma64, propositionQ'_limitOracle lemma64, not_propositionQ_limitOracle lemma64⟩
 
 /-- **The witness of Theorem 58** [EgidyGlasserPleyer2026]: relative to an oracle `O` with Q′, the
 search problem `S′^O` is total and in `TFNP` relative to `O` but not solvable in polynomial time
@@ -64,8 +62,9 @@ length `l(|x|) = min(|x|, ⌈log₂ |x|⌉²)` for every oracle (`length_eq_of_p
 theorem exists_oracle_propositionQ'_prefixSearchProblem :
     ∃ O : Set (List Bool), PropositionQ' O ∧
       prefixSearchProblem O ∈ TFNPWithOracle O encBits ∧
-      prefixSearchProblem O ∉ FPSearchWithOracle O encBits := by
-  obtain ⟨O, hQ', -, hT, -, hF⟩ := exists_oracle_propositionQ'_not_propositionQ_of_lemma64 lemma64
-  exact ⟨O, hQ', hT, hF⟩
+      prefixSearchProblem O ∉ FPSearchWithOracle O encBits :=
+  ⟨limitOracle lemma64, propositionQ'_limitOracle lemma64,
+    prefixSearchProblem_mem_TFNPWithOracle (exists_mem_searchSpace_limitOracle lemma64),
+    prefixSearchProblem_not_mem_FPSearchWithOracle lemma64⟩
 
 end Cslib.Complexity.EgidyGlasserPleyer
