@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
