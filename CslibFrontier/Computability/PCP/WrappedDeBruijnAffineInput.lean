@@ -44,6 +44,8 @@ the terms from the supplied alphabet and local predicate.
   equations at each vertex: the local rejection bit and the alphabet membership check.
 * `Cslib.PCP.eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff` characterizes
   simultaneous vanishing by a valid coloring agreeing with the supplied labeling.
+* `Cslib.PCP.wrappedDeBruijnAffineInput_verifierField` certifies the canonical modulus
+  and its consistency and Reed–Solomon bounds.
 * `Cslib.PCP.exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff` characterizes
   satisfiability by a labeling polynomial below the vertex-count degree bound.
 * `Cslib.PCP.exists_wrappedDeBruijnCompiledAffineInput_constraint` puts the compiled
@@ -94,10 +96,10 @@ private theorem wrappedDeBruijnAffineInput_field (clockTail : List Bool) (k answ
   simpa only [input, wrappedDeBruijnAffineInput, List.length_ofFn, points,
     BitString.length_enumList] using hcapacity
 
-/-- The wrapped verifier preparation selects the canonical modulus and a field large
-enough for the consistency bound and both Reed–Solomon degree cutoffs. Here the two target
-cutoffs use the root count and the product of the slot count, answer degree, and root count
-minus one, respectively. -/
+/-- The wrapped verifier preparation selects the canonical modulus with room for
+the packed roots. The field meets the consistency bound and both Reed–Solomon degree
+cutoffs. The labeling cutoff is the root count. The quotient cutoff multiplies one less
+than the root count by the slot count and answer degree. -/
 theorem wrappedDeBruijnAffineInput_verifierField (clockTail : List Bool)
     (k answerDegree : ℕ) (terms : List PolynomialTerm) (labelingWidth quotientWidth : ℕ) :
     let input := wrappedDeBruijnAffineInput clockTail k answerDegree terms labelingWidth
@@ -105,7 +107,8 @@ theorem wrappedDeBruijnAffineInput_verifierField (clockTail : List Bool)
     let q := polyOfBits (input.modulusTail ++ [true])
     let points := input.roots.length
     let d := input.slots.length * answerDegree
-    input.modulusTail ++ [true] = BinaryField.modulusBits input.modulusTail.length ∧
+    clockTail.length + k + 2 < input.modulusTail.length ∧
+      input.modulusTail ++ [true] = BinaryField.modulusBits input.modulusTail.length ∧
       100 * ((d + 1) * (points - 1)) < Nat.card (AdjoinRoot q) ∧
       points ≤ Nat.card (AdjoinRoot q) / 8 ∧ d * (points - 1) ≤ Nat.card (AdjoinRoot q) / 8 := by
   intro input q points d
@@ -122,7 +125,9 @@ theorem wrappedDeBruijnAffineInput_verifierField (clockTail : List Bool)
   have hcanonical :
       input.modulusTail ++ [true] = BinaryField.modulusBits input.modulusTail.length :=
     wrappedDeBruijnVerifierModulusTail_canonical hpoints
-  refine ⟨hcanonical, hsize,
+  have hwidth :=
+    (wrappedDeBruijnAffineInput_field clockTail k answerDegree terms labelingWidth quotientWidth).2
+  refine ⟨hwidth, hcanonical, hsize,
     (Nat.le_div_iff_mul_le (by decide)).mpr ?_, (Nat.le_div_iff_mul_le (by decide)).mpr ?_⟩
   · omega
   · omega

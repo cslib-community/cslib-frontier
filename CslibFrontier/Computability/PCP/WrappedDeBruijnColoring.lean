@@ -353,6 +353,30 @@ def wrappedDeBruijnAffineSlot (clockTail : List Bool) (k : ℕ) (i : Fin 18) : A
     ⟨[false, true],
       wrappedDeBruijnShiftWord clockTail k (List.ofFn fun j => BitString.bitEquiv (c j))⟩
 
+private theorem root_ne_zero_of_one_lt_natDegree {q : (ZMod 2)[X]}
+    (hdeg : 1 < q.natDegree) : AdjoinRoot.root q ≠ 0 := by
+  intro h
+  rw [← AdjoinRoot.mk_X, AdjoinRoot.mk_eq_zero] at h
+  exact hdeg.not_ge ((natDegree_le_of_dvd h X_ne_zero).trans_eq natDegree_X)
+
+/-- Every encoded query in the wrapped coloring has nonzero slope in a quotient of
+degree at least two. Hence each affine query is a permutation of the field. -/
+theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_scale_ne_zero
+    (clockTail modulusTail : List Bool) (k : ℕ) (i : Fin 18)
+    [Fact (Irreducible (polyOfBits (modulusTail ++ [true])))] (hwidth : 1 < modulusTail.length) :
+    AdjoinRoot.mk (polyOfBits (modulusTail ++ [true]))
+      (polyOfBits (wrappedDeBruijnAffineSlot clockTail k i).scale) ≠ 0 := by
+  unfold wrappedDeBruijnAffineSlot
+  rcases wrappedDeBruijnQueryIndex.symm i with u | (u | c)
+  · cases u
+    simp [BitString.bitEquiv_symm_true]
+  · cases u
+    simp [BitString.bitEquiv_symm_true]
+  · simpa [BitString.bitEquiv_symm_false, BitString.bitEquiv_symm_true, AdjoinRoot.mk_X] using
+      root_ne_zero_of_one_lt_natDegree
+        (q := polyOfBits (modulusTail ++ [true]))
+        (by simpa only [natDegree_polyOfBits_append_true] using hwidth)
+
 /-- Decoding an encoded coloring query gives the affine map at that query's index, even
 when the address word exceeds the verifier's modulus width. -/
 theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_address
@@ -447,12 +471,7 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
   let index := wrappedDeBruijnQueryIndex
   let scale : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 1) (Sum.elim (fun _ => 1) (fun _ => AdjoinRoot.root q)) (index.symm i)
-  have hroot : AdjoinRoot.root q ≠ 0 := by
-    intro h
-    rw [← AdjoinRoot.mk_X, AdjoinRoot.mk_eq_zero] at h
-    have hle := natDegree_le_of_dvd h X_ne_zero
-    rw [natDegree_X] at hle
-    omega
+  have hroot : AdjoinRoot.root q ≠ 0 := root_ne_zero_of_one_lt_natDegree (by omega)
   have hscale (i : Fin 18) : scale i ≠ 0 := by
     dsimp only [scale]
     rcases index.symm i with _ | (_ | _)
