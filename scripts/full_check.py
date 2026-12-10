@@ -72,8 +72,6 @@ STEPS = (
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
     Step("Projection chain ratchet (changed modules)",
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
-    Step("Dead code (changed files)",
-         ('python3 -B scripts/check_dead_code.py --base "$BASE"',)),
     Step("Hardness assumptions locator ratchet",
          ('python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
@@ -93,7 +91,7 @@ STEPS = (
          ("python3 -B -m unittest scripts.test_cache_publish.RealLakePublicationTests",)),
     Step("lake build",
          ("lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all "
-          "@/checkInitImports @mathlib/lint-style",)),
+          "@/checkInitImports @/frontier_lint @mathlib/lint-style",)),
     Step("lake lint", ("lake lint",)),
     Step("Test post-build Python tooling",
          ("command -v lake",
@@ -104,7 +102,8 @@ STEPS = (
           "python3 -B -m unittest scripts/test_check_reduction_witnesses.py",
           "python3 -B -m unittest scripts/test_check_hardness_assumptions.py",
           "python3 -B -m unittest scripts/test_parallel_defs.py",
-          "python3 -B -m unittest scripts/test_check_init_imports.py")),
+          "python3 -B -m unittest scripts/test_check_init_imports.py",
+          "python3 -B -m unittest scripts/test_frontier_lint.py")),
     Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py --no-build-check",)),
     # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
     # scan finds. Run the command by hand to read that.
@@ -117,6 +116,8 @@ STEPS = (
     Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),
     Step("Changed-file lints",
          ('python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check',)),
+    Step("Dead code (changed files)",
+         ('python3 -B scripts/frontier_lint.py dead-code --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
@@ -177,7 +178,7 @@ CI_ONLY = {
     "Long-proof notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
     "Tactic adoption and hygiene notice (advisory)":
-        "advisory; never fails the job. Run `scripts/check_tactic_adoption.py --base REF` to see it",
+        "advisory; never fails the job. Run `scripts/frontier_lint.py tactics --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
@@ -224,8 +225,8 @@ CI_ONLY = {
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
     "Quality pass notice (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
-    "Unused pure-lemma imports (advisory)":
-        "advisory; never fails the job. Run `scripts/check_dead_code.py --pure-imports --base REF` to see it",
+    "Unused private and pure-lemma imports (advisory)":
+        "advisory; never fails the job. Run `scripts/frontier_lint.py dead-code --pure-imports --base REF` to see it",
     "Stage merge-group build outputs":
         "merge groups only; build handoff to main and to later merge groups",
     "Upload merge-group build outputs":

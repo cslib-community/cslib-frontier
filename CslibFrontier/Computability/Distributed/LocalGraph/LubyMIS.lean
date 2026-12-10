@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -931,18 +932,15 @@ private theorem bonferroni_toReal {α : Type} [Finite α] (μ : _root_.PMF α) (
   classical
   let _ := Fintype.ofFinite α
   simp only [PMF.toOuterMeasure_toReal_eq_sum_ite]
-  have hswap1 : (∑ u ∈ S, ∑ a : α, (μ a).toReal * if a ∈ E u then (1 : ℝ) else 0) =
-      ∑ a : α, (μ a).toReal * ∑ u ∈ S, if a ∈ E u then (1 : ℝ) else 0 := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
-  have hswap2 : (∑ q ∈ S.offDiag, ∑ a : α,
-        (μ a).toReal * if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0) =
-      ∑ a : α, (μ a).toReal * ∑ q ∈ S.offDiag, if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0 := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
-  rw [hswap1, hswap2, ← Finset.sum_sub_distrib]
+  have hrew :
+      (∑ u ∈ S, ∑ a : α, (μ a).toReal * if a ∈ E u then (1 : ℝ) else 0) -
+        (∑ q ∈ S.offDiag, ∑ a : α, (μ a).toReal * if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0) =
+      ∑ a : α, (μ a).toReal *
+        ((∑ u ∈ S, if a ∈ E u then (1 : ℝ) else 0) -
+          ∑ q ∈ S.offDiag, if a ∈ E q.1 ∩ E q.2 then (1 : ℝ) else 0) := by
+    sum_ring
+  rw [hrew]
   refine Finset.sum_le_sum fun a _ => ?_
-  rw [← mul_sub]
   refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   set T := S.filter (a ∈ E ·)
   have h1 : (∑ u ∈ S, if a ∈ E u then (1 : ℝ) else 0) = T.card := by simp [T]
@@ -1278,19 +1276,16 @@ theorem seventyTwo_mul_expect_liveEdges_coinPhase_le {uid : V → ℕ}
                   ((inNbrs G s uid s.live v).card : ℝ) else 0 :=
             Finset.sum_le_sum fun m _ =>
               mul_le_mul_of_nonneg_left (hpt m) ENNReal.toReal_nonneg
-        _ = ∑ v : V, ∑ m : V → Bool, (ProbComp.eval (sampleMarks G s) m).toReal *
-              (if v ∈ (coinStep G s uid m).live then
-                ((inNbrs G s uid s.live v).card : ℝ) else 0) := by
-            simp_rw [Finset.mul_sum]
-            exact Finset.sum_comm
         _ = ∑ v : V, ((inNbrs G s uid s.live v).card : ℝ) *
               ((ProbComp.eval (sampleMarks G s)).toOuterMeasure
                 {m | v ∈ (coinStep G s uid m).live}).toReal := by
-            refine Finset.sum_congr rfl fun v _ => ?_
-            rw [PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun m _ => ?_
-            by_cases hm_in : v ∈ (coinStep G s uid m).live <;>
-              simp [hm_in, mul_comm]
+            have hite (v : V) (m : V → Bool) :
+                (if v ∈ (coinStep G s uid m).live then
+                  ((inNbrs G s uid s.live v).card : ℝ) else 0) =
+                  ((inNbrs G s uid s.live v).card : ℝ) *
+                    if v ∈ (coinStep G s uid m).live then (1 : ℝ) else 0 := by
+              split_ifs <;> ring
+            sum_ring [hite, PMF.toOuterMeasure_toReal_eq_sum_ite, Set.mem_ofPred_eq]
     refine hstep1.trans ?_
     -- Split `V` into `goodSet` (survival `≤ 35 / 36`) and `badSet` (survival `≤ 1`).
     set goodSet := univ.filter (isGoodVertex G s)

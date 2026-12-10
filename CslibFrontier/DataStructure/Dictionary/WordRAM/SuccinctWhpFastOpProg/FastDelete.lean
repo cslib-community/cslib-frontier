@@ -13,7 +13,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelR
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLast
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelShrink
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Fast-Mode Deletion (`fastDeleteGenProg`)
@@ -113,21 +112,19 @@ private theorem realizes_delHitPrepGen :
     rcases d with ⟨⟨cp, base⟩, b⟩
     dsimp only at *
     obtain ⟨c, U, V, w₀, n_max, fs, henv, rfl, hrep, hb, hcnt1⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq
-    have hth := henv.2.2.2.1
+    obtain rfl := henv.2.2.1
+    have hth := henv.2.2.2.1)
+  all_goals try decide
+  all_goals try exact henv.fits_const (by decide)
+  all_goals try exact ⟨c, U, V, w, n_max, henv, rfl⟩
+  all_goals (
     have hdc_mem : s.mem (base + hdrDirtyCount) ≤ qEpochWhp n_max :=
       hrep.2.2.2.2.2.2.2.1.trans_le hrep.1
     obtain ⟨hc0_st, hc0_res, _, _⟩ :=
       readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep (s := s)
     simp only [getBktField] at hc0_res
-    obtain ⟨hra_st, _, _, _⟩ := readRebActiveBGenProg_spec henv hrep (b := b) (s := s)
-    simp only [hc0_st, hc0_res, hra_st, wp_large_M hth, wp_large_qEpoch hth] at *
-    first
-    | decide
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | omega
-  )
+    simp only [hc0_st, hc0_res, wp_large_M hth, wp_large_qEpoch hth] at *
+    omega)
 
 private theorem delHitPrepGenProg_step {c U V w n_max base b : ℕ}
     {fs : FastState} {s : Memory.State}
@@ -176,44 +173,41 @@ private theorem realizes_fastDeleteHitGen :
   all_goals (
     rcases d with ⟨⟨⟨⟨wp, base⟩, b⟩, loc_del⟩, u_val⟩
     dsimp only at *
-    simp only [Prod.mk.eta] at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, henv, heq_wp, hseed, hrep, hv, hb, hld, hu⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq; subst heq_wp
-    have hth := henv.2.2.2.1
+    obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hld, hu⟩ := h
+    obtain rfl := henv.2.2.1
     have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
-      simp [mkWhpParams, Nat.not_lt.mpr hth]
+      simp [mkWhpParams, Nat.not_lt.mpr henv.2.2.2.1])
+  all_goals try (rw [hcp_eq]; exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, by omega⟩)
+  all_goals (
+    have hp := delHitPrepGenProg_step henv hb hrep (s := s)
+    rw [← hcp_eq] at hp
+    rw [hp.clientState_eq])
+  all_goals try exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hld, hu⟩
+  all_goals (
+    simp only [Prod.mk.eta] at *
+    rw [hp.clientResult_eq]
+    rw [hcp_eq] at *
     set u : Fin U := ⟨u_val, hu⟩
     set loc_last := fs.bktCount b - 1
     have hcnt : fs.bktCount b = loc_last + 1 := by omega
-    have hll_tl : loc_last < totalLocalCoordsWhp n_max :=
-      (by omega : loc_last < fs.bktCount b).trans_le (hv.bktCount_le b hb)
-    have hp := delHitPrepGenProg_step henv hb hrep (s := s)
     obtain ⟨_, _, hdr_step⟩ :=
-      fastDeleteRemoveGenProg_fastStep u henv hseed hrep hv hb hld (s := s)
-    set s1 := (Memory.spec 0).clientState s
-      (fastDeleteRemoveGenProg ((((mkWhpParams c U V w n_max, base), b), loc_del), u_val))
-    rw [hcp_eq] at *
-    try rw [hp.clientState_eq]
-    try rw [hp.clientResult_eq]
-    first
-    | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hb, by omega⟩
-    | exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hld, hu⟩
-    | (exact fun hlt_ll => ⟨c, U, V, w, n_max, θ, fs, dict, u, henv, rfl, hv, hb, hcnt, hlt_ll,
-        rfl, hdr_step.2.1, hdr_step.2.2.1⟩)
-    | (dsimp only
-       unfold fastDeleteOptMoveGenProg; dsimp only
-       have hback := fun hcf => poolFreeTop_lt_of_backyard_active (fs := fs) hv hb hcnt hcf
-       by_cases hlt_ll : loc_del < loc_last
-       · rw [ite_eq_left hlt_ll]
-         obtain ⟨_, _, hdm_step⟩ :=
-           fastDeleteMoveLastGenProg_fastStep u henv hv hb hcnt hlt_ll
-             hdr_step.2.1 hdr_step.2.2.1 (s := s1)
-         exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hdm_step.2.1, hdm_step.2.2.1, hb, hll_tl,
-           hback⟩
-       · rw [ite_eq_right hlt_ll, clientState_pure_whp]
-         exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hdr_step.2.1, hdr_step.2.2.1, hb, hll_tl,
-           hback⟩)
-  )
+      fastDeleteRemoveGenProg_fastStep u henv hseed hrep hv hb hld (s := s))
+  all_goals try exact fun hlt_ll => ⟨c, U, V, w, n_max, θ, fs, dict, u, henv, rfl, hv, hb, hcnt,
+    hlt_ll, rfl, hdr_step.2.1, hdr_step.2.2.1⟩
+  have hll_tl : loc_last < totalLocalCoordsWhp n_max :=
+    (by omega : loc_last < fs.bktCount b).trans_le (hv.bktCount_le b hb)
+  set s1 := (Memory.spec 0).clientState s
+    (fastDeleteRemoveGenProg ((((mkWhpParams c U V w n_max, base), b), loc_del), u_val))
+  unfold fastDeleteOptMoveGenProg; dsimp only
+  have hback := fun hcf => poolFreeTop_lt_of_backyard_active (fs := fs) hv hb hcnt hcf
+  by_cases hlt_ll : loc_del < loc_last
+  · rw [ite_eq_left hlt_ll]
+    obtain ⟨_, _, hdm_step⟩ :=
+      fastDeleteMoveLastGenProg_fastStep u henv hv hb hcnt hlt_ll
+        hdr_step.2.1 hdr_step.2.2.1 (s := s1)
+    exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hdm_step.2.1, hdm_step.2.2.1, hb, hll_tl, hback⟩
+  · rw [ite_eq_right hlt_ll, clientState_pure_whp]
+    exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hdr_step.2.1, hdr_step.2.2.1, hb, hll_tl, hback⟩
 
 private theorem fastDeleteHitGenProg_fastStep {c U V w n_max base loc_del : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} {s : Memory.State}
@@ -283,16 +277,20 @@ private theorem fastDeleteHitGenProg_fastStep {c U V w n_max base loc_del : ℕ}
         hdm_step.2.1 hdm_step.2.2.1 (s := s2)
     obtain ⟨hc_rel, _, hom_rel, _⟩ := fastDelete_afterDel_reloc_spec hv u hld hq_del hlt_ll
     rw [clientState_bind, memoryCost_bind']
-    exact ⟨by wram_omega, validProg_bind hdr_vp (validProg_bind hdm_vp hds_vp),
+    refine ⟨?_, validProg_bind hdr_vp (validProg_bind hdm_vp hds_vp),
       (hdr_step.trans hdm_step).trans hds_step,
       OvermarsBucketStepBounds.of_core_and_pre hc_rel hb hom_rel⟩
+    dsimp only [loc_last, s1, s2, rebAct, rebActiveB] at hp_mc hdr_mc hdm_mc hds_mc ⊢
+    omega
   · simp only [hlt_ll, ↓reduceIte, pure_bind]
     obtain ⟨hds_mc, hds_vp, hds_step⟩ :=
       fastDeleteShrinkGenProg_fastStep (fs2 := fs1) henv hb hll_tl hback
         hdr_step.2.1 hdr_step.2.2.1 (s := s1)
     obtain ⟨hc_last, _, hom_last, _⟩ := fastDelete_afterDel_last_spec hv u hld hq_del hlt_ll
-    exact ⟨by wram_omega, validProg_bind hdr_vp hds_vp, hdr_step.trans hds_step,
+    refine ⟨?_, validProg_bind hdr_vp hds_vp, hdr_step.trans hds_step,
       OvermarsBucketStepBounds.of_core_and_pre hc_last hb hom_last⟩
+    dsimp only [loc_last, s1] at hp_mc hdr_mc hds_mc
+    omega
 
 /-- Foreground body of `fastDelete` prior to `overmarsStep`
 (`d = (((wp, base), bq), u_val)`). -/
@@ -326,31 +324,31 @@ private theorem realizes_fastDeleteBodyGen :
   all_goals (
     rcases d with ⟨⟨⟨wp, base⟩, ⟨b, q_val⟩⟩, u_val⟩
     dsimp only at *
-    try simp only [Prod.mk.eta] at *
-    obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, henv, heq_wp, hseed, hrep, hv, hu, hbq⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq; subst heq_wp
-    have hth := henv.2.2.2.1
+    obtain ⟨c, U, V, w₀, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hu, hbq⟩ := h
+    obtain rfl := henv.2.2.1
+    have hth := henv.2.2.2.1)
+  all_goals try exact henv.fits_const (by decide)
+  all_goals (
+    rcases Prod.mk.inj hbq with ⟨rfl, rfl⟩
+    have hb : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val < numBucketsWhp n_max :=
+      feistelBucket_lt _ _ _)
+  all_goals try exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv⟩
+  all_goals try (
     have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
       simp [mkWhpParams, Nat.not_lt.mpr hth]
-    rcases Prod.mk.inj hbq with ⟨rfl, rfl⟩
-    set u : Fin U := ⟨u_val, hu⟩
-    have hb : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u_val < numBucketsWhp n_max :=
-      feistelBucket_lt _ _ _
-    obtain ⟨hfl_st, hfl_res, _, _⟩ := fastFindLocBqGenProg_spec henv hseed hrep hv u (s := s)
-    dsimp only [u] at hfl_st hfl_res
-    rw [hfl_st] at *
-    first
-    | exact henv.fits_const (by decide)
-    | exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv⟩
-    | (rw [hcp_eq, wp_large_M hth]; exact hb)
-    | (have hspec := hv.fastFindLoc_spec u
-       cases hfind : fastFindLoc c U n_max θ fs u with
-       | none => simp_all [u]
-       | some loc_del =>
-         rw [hfind] at hfl_res hspec
-         rw [hfl_res]
-         exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hspec.1, hu⟩)
-  )
+    rw [hcp_eq, wp_large_M hth]; exact hb)
+  simp only [Prod.mk.eta] at *
+  set u : Fin U := ⟨u_val, hu⟩
+  obtain ⟨hfl_st, hfl_res, _, _⟩ := fastFindLocBqGenProg_spec henv hseed hrep hv u (s := s)
+  dsimp only [u] at hfl_st hfl_res
+  rw [hfl_st] at *
+  have hspec := hv.fastFindLoc_spec u
+  cases hfind : fastFindLoc c U n_max θ fs u with
+  | none => simp_all [u]
+  | some loc_del =>
+    rw [hfind] at hfl_res hspec
+    rw [hfl_res]
+    exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hb, hspec.1, hu⟩
 
 private theorem fastDeleteBodyGenProg_fastStep {c U V w n_max base : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} {s : Memory.State}
@@ -403,7 +401,9 @@ private theorem fastDeleteBodyGenProg_fastStep {c U V w n_max base : ℕ}
     obtain ⟨hhit_mc, hhit_vp, hhit_step, hhit_bnds⟩ :=
       fastDeleteHitGenProg_fastStep u henv hseed hrep hv hspec.1 hspec.2 (s := s)
     simp only [↓reduceIte]
-    exact ⟨by wram_omega, hhit_vp, hhit_step, hhit_bnds⟩
+    refine ⟨?_, hhit_vp, hhit_step, hhit_bnds⟩
+    dsimp only [b, q_val] at hfl_mc hhit_mc ⊢
+    omega
 
 /-- Fast-mode deletion `fastDeleteGenProg` (`d = ((wp, base), u_val)`), refining `fastDelete` in
 `O_c(1)` worst-case memory operations. -/
@@ -426,27 +426,26 @@ theorem realizes_fastDeleteGen :
   all_goals (
     rcases d with ⟨⟨wp, base⟩, u_val⟩
     dsimp only at *
-    simp only [Prod.mk.eta] at *
-    obtain ⟨⟨c, U, V, w₀, n_max, θ, fs, dict, henv, heq_wp, hseed, hrep, hv⟩, hu_wp⟩ := h
-    have hw_eq := henv.2.2.1; subst hw_eq; subst heq_wp
+    obtain ⟨⟨c, U, V, w₀, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv⟩, hu_wp⟩ := h
+    obtain rfl := henv.2.2.1
     have hth := henv.2.2.2.1
+    obtain ⟨hmh_st, hmh_res, _, _⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w) (n_max := n_max) (base := base) hth s
+    simp only [hmh_st, hmh_res] at *)
+  all_goals try exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩
+  all_goals (
+    simp only [Prod.mk.eta] at *
     have hcp_eq : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
       simp [mkWhpParams, Nat.not_lt.mpr hth]
     have hu : u_val < U := by rw [hcp_eq, wp_large_U hth] at hu_wp; exact hu_wp
-    set u : Fin U := ⟨u_val, hu⟩
-    obtain ⟨hmh_st, hmh_res, _, _⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
-      (w := w) (n_max := n_max) (base := base) hth s
     obtain ⟨hfs_st, hfs_res, _, _⟩ :=
       feistelSplitRtProg_spec (u_val := u_val) henv hseed (s := s)
-    obtain ⟨_, _, hdb_step, hdb_bnds⟩ :=
-      fastDeleteBodyGenProg_fastStep u henv hseed hrep hv (s := s)
-    dsimp only [u] at hdb_step hdb_bnds
-    simp only [hmh_st, hmh_res, hfs_st, hfs_res] at *
-    first
-    | exact ⟨c, U, V, w, n_max, θ, henv, rfl, hseed⟩
-    | exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hu, rfl⟩
-    | exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hdb_step.2.1, hdb_step.2.2.1, hdb_bnds⟩
-  )
+    simp only [hfs_st, hfs_res] at *)
+  all_goals try exact ⟨c, U, V, w, n_max, θ, fs, dict, henv, rfl, hseed, hrep, hv, hu, rfl⟩
+  set u : Fin U := ⟨u_val, hu⟩
+  obtain ⟨_, _, hdb_step, hdb_bnds⟩ := fastDeleteBodyGenProg_fastStep u henv hseed hrep hv (s := s)
+  dsimp only [u] at hdb_step hdb_bnds
+  exact ⟨c, U, V, w, n_max, θ, _, henv, rfl, hdb_step.2.1, hdb_step.2.2.1, hdb_bnds⟩
 
 theorem fastDeleteGenProg_fastStep {c U V w n_max base : ℕ}
     {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U} {s : Memory.State}
@@ -478,7 +477,9 @@ theorem fastDeleteGenProg_fastStep {c U V w n_max base : ℕ}
   dsimp only
   rw [fastDeleteGenProg.eq_1, fastDelete, (hM _ _).1, (hM _ _).2.2.1, (hM _ _).2.2.2, hmh_mc,
     (hS _ _).1, (hS _ _).2.2.1, (hS _ _).2.2.2, clientState_bind, memoryCost_bind']
-  exact ⟨by wram_omega, validProg_bind hdb_vp hom_vp, hdb_step.trans hom_step⟩
+  refine ⟨?_, validProg_bind hdb_vp hom_vp, hdb_step.trans hom_step⟩
+  dsimp only [bq, s1] at hmh_mc hfs_mc hdb_mc hom_mc ⊢
+  omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

@@ -86,7 +86,7 @@ theorem exists_bounded_payment_iff [DecidableEq ι] {f : (ι → Ω → ℝ) →
     {V : ι → Set (Ω → ℝ)} {ε : ℝ}
     {lower upper : (ι → Ω → ℝ) → ι → ℝ} :
     (∃ p : (ι → Ω → ℝ) → ι → ℝ,
-      (⟨f, p⟩ : Mechanism ι Ω).IsApproxDSICOn V ε ∧
+      IsApproxDSICOn (⟨f, p⟩ : Mechanism ι Ω) V ε ∧
       ∀ i b, (∀ j, b j ∈ V j) → lower b i ≤ p b i ∧ p b i ≤ upper b i) ↔
     ∀ i b, (∀ j, j ≠ i → b j ∈ V j) →
       PathBound (fun v r : V i => incentiveWeight f i b ε v r)

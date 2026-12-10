@@ -16,7 +16,6 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -310,29 +309,6 @@ theorem monicCurveKakeya_card_bound {F : Type*} [Field F] [Fintype F]
     by_contra hlt
     push Not at hlt
     obtain ⟨P, hP_ne, hP_deg, hP_van⟩ := exists_ne_zero_forall_vanishesToOrder hn K hlt
-    set D := P.totalDegree
-    set PD := MvPolynomial.homogeneousComponent D P
-    have hPD_hom : PD.IsHomogeneous D := MvPolynomial.homogeneousComponent_isHomogeneous D P
-    have hPD_ne : PD ≠ 0 := by
-      obtain ⟨β, hβ_mem, hβ_max⟩ := Finset.exists_max_image P.support
-        (fun u => u.sum fun _ c => c) (MvPolynomial.support_nonempty.mpr hP_ne)
-      have hβ_deg : β.degree = D := by
-        refine le_antisymm (MvPolynomial.le_totalDegree hβ_mem) ?_
-        change P.totalDegree ≤ β.sum fun _ c => c
-        rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-        exact fun u hu => hβ_max u hu
-      intro h0
-      have hc := congrArg (fun f : MvPolynomial (Fin n) F => f.coeff β) h0
-      rw [MvPolynomial.coeff_homogeneousComponent, ite_eq_left hβ_deg,
-        AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hc
-      exact MvPolynomial.mem_support_iff.mp hβ_mem hc
-    have hPD_deg : PD.totalDegree ≤ D := by
-      rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-      intro β hβ
-      have hw := hPD_hom (MvPolynomial.mem_support_iff.mp hβ)
-      rw [Finsupp.weight_apply] at hw
-      simp only [Pi.one_apply, smul_eq_mul, mul_one] at hw
-      exact hw.le
     have hline_ineq : ∀ j : ℕ, j < r → s * (d - j) < q * (m - j) := by
       intro j hj
       have hj_le_r : j ≤ q * ℓ - 1 := by omega
@@ -395,94 +371,35 @@ theorem monicCurveKakeya_card_bound {F : Type*} [Field F] [Fintype F]
         calc s * (mvHasseDeriv α P).totalDegree
             ≤ s * (d - α.sum (fun _ k => k)) := Nat.mul_le_mul_left s hdeg_le
           _ < q * (m - α.sum (fun _ k => k)) := hline_ineq _ hα
-    by_cases hD : D < r
-    · obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr hPD_ne
-      have hα_deg : α.sum (fun _ k => k) = D := by
-        have hw := hPD_hom (MvPolynomial.mem_support_iff.mp hα_mem)
-        rw [Finsupp.weight_apply] at hw
-        simpa only [Pi.one_apply, smul_eq_mul, mul_one] using hw
-      let v₀ : Fin n → F := fun _ => 1
-      have hv₀ : v₀ ≠ 0 := fun h0 => one_ne_zero (congrFun h0 ⟨0, by omega⟩)
-      obtain ⟨c, hc0⟩ := hcurve_zero α (hα_deg ▸ hD) v₀ hv₀
-      have hcoeff0 := coeff_aeval_monicCurve_eq_eval_homogeneousComponent hs1 (mvHasseDeriv α P)
-        ((totalDegree_mvHasseDeriv_le α P).trans (by rw [hα_deg, tsub_self])) v₀ c
-      dsimp only at hcoeff0
-      rw [hc0, Polynomial.coeff_zero] at hcoeff0
-      have hhom0 : MvPolynomial.homogeneousComponent 0 (mvHasseDeriv α P) =
-          mvHasseDeriv α PD := by
-        have h := homogeneousComponent_mvHasseDeriv α P (D := D) hα_deg.le
-        rwa [hα_deg, tsub_self] at h
-      rw [hhom0, mvHasseDeriv_homogeneous_eq_C hPD_hom hα_deg, MvPolynomial.eval_C] at hcoeff0
-      exact MvPolynomial.mem_support_iff.mp hα_mem hcoeff0.symm
-    · have hrD : r ≤ D := Nat.le_of_not_lt hD
-      have hPD_van : ∀ v : Fin n → F, VanishesToOrder PD v r := by
-        intro v α hα
-        by_cases hv : v = 0
-        · subst hv
-          have hhom_deg : (mvHasseDeriv α PD).IsHomogeneous (D - α.sum (fun _ k => k)) := by
-            rw [← homogeneousComponent_mvHasseDeriv α P (hα.le.trans hrD)]
-            exact MvPolynomial.homogeneousComponent_isHomogeneous _ _
-          rw [MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq]
-          by_contra hne
-          have h0deg := hhom_deg hne
-          rw [Finsupp.weight_apply] at h0deg
-          simp only [Finsupp.sum_zero_index] at h0deg
-          omega
-        · obtain ⟨c, hc0⟩ := hcurve_zero α hα v hv
-          have hcoeff := coeff_aeval_monicCurve_eq_eval_homogeneousComponent hs1 (mvHasseDeriv α P)
-            (totalDegree_mvHasseDeriv_le α P) v c
-          dsimp only at hcoeff
-          rw [hc0, Polynomial.coeff_zero,
-            homogeneousComponent_mvHasseDeriv α P (hα.le.trans hrD)] at hcoeff
-          exact hcoeff.symm
-      have hsum_ge : r * q ^ n ≤
-          ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)),
-            vanishingMult PD v := by
-        calc r * q ^ n
-            = ∑ _v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), r := by
-                rw [Finset.sum_const, Fintype.card_piFinset_const, Finset.card_univ, smul_eq_mul,
-                  mul_comm]
-          _ ≤ ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)),
-                vanishingMult PD v :=
-              Finset.sum_le_sum fun v _ => (le_vanishingMult_iff hPD_ne v r).mpr (hPD_van v)
-      have hsz := sum_vanishingMult_piFinset_le hn hPD_ne (Finset.univ : Finset F)
-      rw [Finset.card_univ] at hsz
-      have hle_pow : r * q ^ n ≤ d * q ^ (n - 1) :=
-        hsum_ge.trans (hsz.trans (Nat.mul_le_mul_right _ (hPD_deg.trans hP_deg)))
-      have hqn : q ^ n = q * q ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
-      rw [hqn, ← mul_assoc] at hle_pow
-      have hle_final : r * q ≤ d := Nat.le_of_mul_le_mul_right hle_pow (pow_pos (by omega) _)
-      have hrq : r * q = q ^ 2 * ℓ := by dsimp only [r]; ring
-      omega
+    refine false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero (r := r) hn hP_ne
+      (hP_deg.trans_lt (show d < r * q by
+        have : r * q = q ^ 2 * ℓ := by dsimp only [r]; ring
+        omega))
+      fun α hα hαD v hv => ?_
+    obtain ⟨c, hc0⟩ := hcurve_zero α hα v hv
+    have hcoeff := coeff_aeval_monicCurve_eq_eval_homogeneousComponent hs1 (mvHasseDeriv α P)
+      (totalDegree_mvHasseDeriv_le α P) v c
+    dsimp only at hcoeff
+    rw [hc0, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
+    exact hcoeff.symm
   -- Convert the binomial inequality to scaled powers of `ℓ`.
-  have hfac_eq : ∀ A : ℕ, Nat.choose (A + n) n * n.factorial =
-      ∏ j ∈ Finset.range n, (A + 1 + j) := by
-    intro A
-    rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_prod_range,
-      ← Finset.prod_range_reflect (fun j => A + 1 + j) n]
-    refine Finset.prod_congr rfl fun j hj => by have := Finset.mem_range.mp hj; omega
-  have hlhs_le : (ℓ * q ^ 2) ^ n ≤ Nat.choose (d + n) n * n.factorial := by
-    rw [hfac_eq d]
-    calc (ℓ * q ^ 2) ^ n = ∏ _j ∈ Finset.range n, (ℓ * q ^ 2) := by
-            rw [Finset.prod_const, Finset.card_range]
-      _ ≤ ∏ j ∈ Finset.range n, (d + 1 + j) :=
-          Finset.prod_le_prod fun j _ => by rw [hd_add, mul_comm]; omega
-  have hrhs_le : Nat.choose (m + n - 1) n * n.factorial ≤
+  have hlhs_le : (ℓ * q ^ 2) ^ n ≤ n.factorial * Nat.choose (d + n) n := by
+    rw [show ℓ * q ^ 2 = d + 1 by rw [hd_add, mul_comm], ← Nat.ascFactorial_eq_factorial_mul_choose]
+    exact Nat.pow_succ_le_ascFactorial (d + 1) n
+  have hrhs_le : n.factorial * Nat.choose (m + n - 1) n ≤
       (ℓ * ((s + 1) * q - s) + n) ^ n := by
-    have hm1 : m + n - 1 = (m - 1) + n := by omega
-    rw [hm1, hfac_eq (m - 1)]
-    calc ∏ j ∈ Finset.range n, (m - 1 + 1 + j)
-        ≤ ∏ _j ∈ Finset.range n, (ℓ * ((s + 1) * q - s) + n) :=
-          Finset.prod_le_prod fun j hj => by
-            have := Finset.mem_range.mp hj
-            have hm_eq : m = ℓ * ((s + 1) * q - s) := mul_comm _ _
-            omega
-      _ = (ℓ * ((s + 1) * q - s) + n) ^ n := by rw [Finset.prod_const, Finset.card_range]
+    have hm1 : 1 ≤ m := by omega
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose']
+    have h1 : m.ascFactorial n ≤ (m + n - 1) ^ n := by
+      simpa only [Nat.sub_add_cancel hm1, Nat.sub_add_comm hm1] using
+        Nat.ascFactorial_le_pow_add (m - 1) n
+    exact h1.trans (Nat.pow_le_pow_left
+      (by have : m = ℓ * ((s + 1) * q - s) := mul_comm _ _; omega) n)
   calc (ℓ * q ^ 2) ^ n
-      ≤ Nat.choose (d + n) n * n.factorial := hlhs_le
-    _ ≤ (K.card * Nat.choose (m + n - 1) n) * n.factorial :=
-        Nat.mul_le_mul_right n.factorial hchoose_le
-    _ = K.card * (Nat.choose (m + n - 1) n * n.factorial) := mul_assoc _ _ _
+      ≤ n.factorial * Nat.choose (d + n) n := hlhs_le
+    _ ≤ n.factorial * (K.card * Nat.choose (m + n - 1) n) :=
+        Nat.mul_le_mul_left n.factorial hchoose_le
+    _ = K.card * (n.factorial * Nat.choose (m + n - 1) n) := mul_left_comm _ _ _
     _ ≤ K.card * (ℓ * ((s + 1) * q - s) + n) ^ n := Nat.mul_le_mul_left K.card hrhs_le
 
 /-! ### 2. Explicit Kakeya constructions in odd and even characteristic & unified pincer -/

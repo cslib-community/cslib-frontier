@@ -37,6 +37,8 @@ classical input, writing a basis string agrees with initializing the concatenate
 * `Cslib.Quantum.embedState_eq_sum`: the expansion in embedded basis states.
 * `Cslib.Quantum.Circuit.eval_mapWires_embedState`: running a circuit on the selected qubits
   commutes with embedding its input state.
+* `Cslib.Quantum.eval_place_embedState`: placing a gate on selected qubits commutes with
+  embedding its input state.
 * `Cslib.Quantum.Circuit.eval_ofCodes_embedState`: a classical circuit transports an embedded state
   according to its action on basis states.
 * `Cslib.Quantum.GateCode.classicalRun_glue`: classical codes away from selected qubits commute
@@ -171,6 +173,19 @@ theorem Circuit.eval_mapWires_embedState (C : Circuit p) (e : Fin p ↪ Fin N)
   rw [Circuit.eval_ket_apply, Circuit.matrix_mapWires, embedState_apply,
     Circuit.eval_ket_apply, glue_comp]
   exact if_congr ⟨(·.trans (agreeOff_glue e z x)), (·.trans (agreeOff_glue e z x).symm)⟩ rfl rfl
+
+/-- Placing a gate `G : Gate n` on wires `e : Fin n ↪ Fin W` commutes with `embedState e s`. -/
+theorem eval_place_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (G : Gate n)
+    (s : Fin W → Bool) (ψ : Qubits n) :
+    unitaryEquiv (place e G) (embedState e s ψ) = embedState e s (unitaryEquiv G ψ) := by
+  have h := Circuit.eval_mapWires_embedState [⟨n, G, Function.Embedding.refl _⟩] e s ψ
+  have hG : place (Function.Embedding.refl (Fin n)) G = G := Subtype.ext <| by
+    ext y x
+    rw [place_apply, ite_eq_left (fun j hj => (hj ⟨j, rfl⟩).elim)]
+    rfl
+  simpa only [Circuit.mapWires_cons, Circuit.mapWires_nil, PlacedGate.mapWires,
+    Function.Embedding.refl_trans, Circuit.eval_cons, Circuit.eval_nil, PlacedGate.eval,
+    PlacedGate.matrix, hG] using h
 
 /-- A classical circuit mapping `|glue e z x⟩` to `|glue e' z x'⟩` for every `z` maps the state
 `ψ` on the qubits `e` to `ψ` on the qubits `e'`. -/

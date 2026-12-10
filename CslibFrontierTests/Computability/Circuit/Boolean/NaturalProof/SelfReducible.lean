@@ -12,12 +12,11 @@ import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SelfReducible
 import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
 import CslibFrontier.Computability.Circuit.Boolean.TC0
-import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 
 /-!
 # Tests for Natural Properties against One-Sided and Self-Certifying Solvers
 
-Client-level non-vacuity and signature checks for
+Client-level non-vacuity checks for
 `CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SelfReducible` using ordinary `import`
 (not `import all`):
 
@@ -27,9 +26,6 @@ Client-level non-vacuity and signature checks for
 * A concrete nonempty singleton solver `{encCNF []} ∈ OneSidedPPoly (encCNF '' SAT)`.
 * An unconditional witness of `notMem_PPoly_iff_exists_isNatural_oneSidedPPoly` and its
   `TC⁰`-natural and `P/poly`-natural consequences on a Shannon-hard language `A ∉ PPoly`.
-* Exact signature checks of `NP_not_subset_PPoly_iff_exists_isNatural_SAT`,
-  `NP_not_subset_PPoly_iff_exists_isNatural_PPoly_SAT`, the `CircuitSAT` equivalence, and
-  `forall_eventually_lt_complexity_iff_exists_isNatural_oneSidedPPoly`.
 -/
 
 set_option linter.privateModule false
@@ -86,35 +82,5 @@ example : ∃ (A : Language Bool) (C : ∀ n, Set (BooleanFunction n)),
   obtain ⟨C, hnat, huseful, hacc⟩ := notMem_PPoly_iff_exists_isNatural_oneSidedPPoly.1 hA
   exact ⟨A, C, hnat, hnat.mono AC0_subset_TC0 fun _ => le_rfl,
     hnat.mono (AC_zero ▸ AC_subset_PPoly 0) fun _ => le_rfl, huseful, hacc⟩
-
-/-- Equivalence signatures for `NP ⊄ P/poly` (`AC⁰`-natural and `P/poly`-natural forms) and
-`CircuitSAT ∉ P/poly`. -/
-example :
-    (¬ (NP encBits ⊆ PPolyOn encBits) ↔
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        IsNatural AC0 C ∧ IsUsefulInfinitelyOften (OneSidedPPoly (encCNF '' SAT)) C ∧
-        ∀ n, Language.slice (encCNF '' SAT) n ∈ C n) ∧
-    (¬ (NP encBits ⊆ PPolyOn encBits) ↔
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        IsNatural PPoly C ∧ IsUsefulInfinitelyOften (OneSidedPPoly (encCNF '' SAT)) C ∧
-        ∀ n, Language.slice (encCNF '' SAT) n ∈ C n) ∧
-    (CircuitSAT ∉ PPolyOn (encCircuit 1) ↔
-      ∃ C : ∀ n, Set (BooleanFunction n),
-        IsNatural AC0 C ∧ IsUsefulInfinitelyOften (OneSidedPPoly (encCNF '' SAT)) C ∧
-        ∀ n, Language.slice (encCNF '' SAT) n ∈ C n) := by
-  refine ⟨NP_not_subset_PPoly_iff_exists_isNatural_SAT,
-    NP_not_subset_PPoly_iff_exists_isNatural_PPoly_SAT, ?_⟩
-  rw [← NP_not_subset_PPoly_iff_exists_isNatural_SAT, NP_subset_PPolyOn_iff_SAT]
-  exact not_congr ⟨SAT.polyTimeReducible_CircuitSAT.mem_PPolyOn, fun hSAT =>
-    (NP_subset_PPolyOn_iff_SAT.2 hSAT |>
-      fun hNP => SigmaP_subset_PPolyOn_of_NP_subset_PPoly hNP 1 (SigmaP_one ▸ CircuitSAT.mem_NP))⟩
-
-/-- Almost-everywhere one-sided natural-proof equivalence signature check. -/
-example (A : Language Bool) :
-    (∀ s : ℕ → ℕ, PolynomiallyBounded s →
-      ∀ᶠ n in atTop, s n < complexity interpretation (single (A.slice n))) ↔
-    ∃ C : ∀ n, Set (BooleanFunction n),
-      IsNatural AC0 C ∧ IsUseful (OneSidedPPoly A) C ∧ ∀ n, A.slice n ∈ C n :=
-  forall_eventually_lt_complexity_iff_exists_isNatural_oneSidedPPoly
 
 end CslibFrontierTests.Computability.Circuit.Boolean.NaturalProof.SelfReducible

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.EReal.Operations
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Prices of tensors placed in a space
@@ -263,19 +264,13 @@ theorem price_le_of_coveredBy (z : I → X) {L : ℕ} {s : PartyTensor K I}
     · rw [F.toUpperFunctional.eq_zero hzero]
       exact (Real.exp_pos _).le
     · by_cases hp : 0 < F (b k)
-      · rw [← Real.exp_log hp]
-        exact Real.exp_le_exp.2 ((le_div_iff₀ hrpos).2 (by rwa [mul_comm]))
+      · real_log [hk]
       · exact (not_lt.1 hp).trans (Real.exp_pos _).le
   have hbound : F s ≤ L * Real.exp (c / r) := by
     refine hsum.trans ?_
     simpa using Finset.sum_le_sum fun k (_ : k ∈ univ) => hF k
-  have hL := (pos_of_mul_pos_left (hpos.trans_le hbound) (Real.exp_pos _).le).ne'
-  calc
-    r * Real.log (F s) ≤ r * Real.log (L * Real.exp (c / r)) :=
-      mul_le_mul_of_nonneg_left (Real.log_le_log hpos hbound) hrpos.le
-    _ = c + r * Real.log L := by
-      rw [Real.log_mul hL (Real.exp_pos _).ne', Real.log_exp, mul_add,
-        mul_div_cancel₀ _ hrpos.ne', add_comm]
+  have hL : (0 : ℝ) < L := pos_of_mul_pos_left (hpos.trans_le hbound) (Real.exp_pos _).le
+  real_log [hbound]
 
 /-- The *weighted price* of `t` with weights `wt` on the letters of its legs, placed at `z`
 [OpenAI2026HamiltonianPermanent, Equation (11.1)]: the supremum over `h ≥ 1` and `w` of
