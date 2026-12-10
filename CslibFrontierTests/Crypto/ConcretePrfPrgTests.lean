@@ -241,63 +241,41 @@ private theorem test_xorMask_twoQuery_attack_at_two :
       (4 : ℝ≥0)⁻¹ := by
     let x₀ : BitString 2 := BitString.ofList 2 [false, false]
     let x₁ : BitString 2 := BitString.ofList 2 [true, true]
-    have hne : x₀ ≠ x₁ := by
-      intro h
-      have h0 := congrFun h ⟨0, by decide⟩
-      simp [x₀, x₁, BitString.ofList] at h0
+    have hne : x₀ ≠ x₁ := by decide
     let e : Bool ↪ BitString 2 :=
       ⟨fun b => if b then x₁ else x₀, fun a b hab => by
         cases a <;> cases b <;> simp_all [hne.symm]⟩
     have hemb := Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := BitString 2) e
     have hpred : ∀ (table : BitString 2 → BitString 2),
         decide (List.ofFn (table x₁) = (List.ofFn (table x₀)).map (! ·)) =
-          decide (table x₁ = fun i => !(table x₀ i)) := by
-      intro table
-      simp only [decide_eq_decide, List.map_ofFn]
-      constructor
-      · intro h
-        funext i
-        have hi := congrArg (fun l => l.getD i.val false) h
-        fin_cases i <;> simpa using hi
-      · intro h
-        rw [h]
-        rfl
+          decide ((fun i => !(table x₀ i)) = table x₁) := fun table => by
+      simp only [decide_eq_decide, List.map_ofFn, List.ofFn_injective.eq_iff]
+      exact eq_comm
     have heval : ProbComp.eval (prfIdealGame id id twoQueryXorTester 2) =
-        (Probability.PMF.uniformOfFintype (Bool → BitString 2)).map
-          (fun g => decide (g true = fun i => !(g false i))) := by
+        (PMF.uniformOfFintype (BitString 2)).bind fun a =>
+          (PMF.uniformOfFintype (BitString 2)).bind fun b =>
+            PMF.pure (decide ((fun i => !(a i)) = b)) := by
       simp only [prfIdealGame, twoQueryXorTester, ProbOracleComp.run_bind,
         ProbOracleComp.run_query, ProbOracleComp.run_pure, pure_bind, randomFunctionOracle,
         List.length_replicate, ↓reduceIte, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform,
         ProbComp.eval_pure]
       have h1 : (fun table : BitString 2 → BitString 2 =>
           PMF.pure (decide (List.ofFn (table x₁) = (List.ofFn (table x₀)).map (! ·)))) =
-          PMF.pure ∘ ((fun g : Bool → BitString 2 => decide (g true = fun i => !(g false i))) ∘
-            (fun table (b : Bool) => table (e b))) := by
+          (fun g : Bool → BitString 2 => PMF.pure (decide ((fun i => !(g false i)) = g true))) ∘
+            (fun table (b : Bool) => table (e b)) := by
         funext table
         exact congrArg PMF.pure (hpred table)
-      rw [show (BitString.ofList 2 (List.replicate 2 true)) = x₁ from rfl,
-        show (BitString.ofList 2 (List.replicate 2 false)) = x₀ from rfl,
-        h1, PMF.bind_pure_comp, ← PMF.map_comp, hemb]
-    have hcard : (Finset.univ.filter fun g : Bool → BitString 2 =>
-        g true = fun i => !(g false i)).card = 4 := by
-      decide
+      rw [show BitString.ofList 2 (List.replicate 2 true) = x₁ from rfl,
+        show BitString.ofList 2 (List.replicate 2 false) = x₀ from rfl,
+        h1, ← PMF.bind_map, hemb,
+        ← Probability.PMF.uniformOfFintype_bind_bind_equiv
+          (Equiv.boolArrowEquivProd (BitString 2)).symm]
+      simp only [Equiv.boolArrowEquivProd_symm_apply, Bool.false_eq_true, ↓reduceIte]
     unfold Game.succProbability
-    rw [heval, PMF.map_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin]
-    have hsum :
-        (∑ g : Bool → BitString 2,
-          if true = decide (g true = fun i => !(g false i)) then
-            (((2 ^ 2) ^ 2 : ℕ) : ENNReal)⁻¹ else 0) =
-          (4 : ENNReal) * (16 : ENNReal)⁻¹ := by
-      rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-      have hfilt : (Finset.univ.filter fun g : Bool → BitString 2 =>
-          true = decide (g true = fun i => !(g false i))).card = 4 := by
-        simpa [eq_comm] using hcard
-      rw [hfilt]
-      norm_num
-    rw [hsum]
-    norm_num [ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    rw [heval, PMF.bind_apply]
+    simp only [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ENNReal.tsum_mul_right,
+      PMF.tsum_coe, one_mul, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    norm_num [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
   have hadv : Game.advantage (ProbComp.eval (prfRealGame id xorMaskPRF twoQueryXorTester 2))
       (ProbComp.eval (prfIdealGame id id twoQueryXorTester 2)) = 3 / 4 := by
     rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
@@ -629,30 +607,39 @@ private theorem test_complexity_lower_bound_n62 :
 
 /-- Non-vacuous finite-`n` failure bounds at `n = 62`: both
 `prob_complexity_lt_two_mul_sub_two_le_withinQueries` (at `ε = 1 / 100`) and the unconditional
-`prob_complexity_lt_two_mul_sub_two_le_advantage` are strictly `< 1` on the uniform `62`-bit
-Boolean ensemble. -/
+`prob_complexity_lt_two_mul_sub_two_le_advantage` yield concrete bounds strictly `< 1` on the
+uniform `62`-bit Boolean ensemble. -/
 private theorem test_n62_withinQueries_and_advantage_lt_one :
-    ((PMF.map
-        (fun f : BooleanFunction 62 =>
-          decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * 62 - 2))
-        (PMF.uniformOfFintype (BooleanFunction 62))) true).toNNReal < 1 ∧
-      Game.advantage
-          (booleanPRFRealGame (fun n => PMF.uniformOfFintype (BooleanFunction n))
-            isolatedVarDistinguisher 62)
-          (booleanPRFIdealGame isolatedVarDistinguisher 62) +
-        Game.advantage
-          (booleanPRFRealGame (fun n => PMF.uniformOfFintype (BooleanFunction n))
-            criticalPathDistinguisher 62)
-          (booleanPRFIdealGame criticalPathDistinguisher 62) +
+    let D := fun n => PMF.uniformOfFintype (BooleanFunction n)
+    let p := ((PMF.map
+      (fun f : BooleanFunction 62 =>
+        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * 62 - 2))
+      (D 62)) true).toNNReal
+    (p ≤ (1 / 100 : ℝ≥0) + (1 / 100 : ℝ≥0) +
         ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
-          (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) < 1 := by
-  have hunif : Game.IndistinguishableWithin
-      (booleanPRFRealGame fun n => PMF.uniformOfFintype (BooleanFunction n))
-      booleanPRFIdealGame Game.WithinQueries (fun _ _ => (1 / 100 : ℝ≥0)) := fun _ _ _ _ => by
-    simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_le]
-  refine ⟨(prob_complexity_lt_two_mul_sub_two_le_withinQueries hunif (by decide)).trans_lt
-      (by norm_num), ?_⟩
-  simp only [booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_add]
+          (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) ∧
+      ((1 / 100 : ℝ≥0) + (1 / 100 : ℝ≥0) +
+        ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+          (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62))) < 1) ∧
+    (p ≤ Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher 62)
+            (booleanPRFIdealGame isolatedVarDistinguisher 62) +
+          Game.advantage (booleanPRFRealGame D criticalPathDistinguisher 62)
+            (booleanPRFIdealGame criticalPathDistinguisher 62) +
+          ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+            (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) ∧
+      Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher 62)
+            (booleanPRFIdealGame isolatedVarDistinguisher 62) +
+          Game.advantage (booleanPRFRealGame D criticalPathDistinguisher 62)
+            (booleanPRFIdealGame criticalPathDistinguisher 62) +
+          ((62 : ℝ≥0) * (1 / 2 : ℝ≥0) ^ 62 +
+            (62 : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ 62 + (7 / 8 : ℝ≥0) ^ 62)) < 1) := by
+  intro D p
+  have hunif : Game.IndistinguishableWithin (booleanPRFRealGame D) booleanPRFIdealGame
+      Game.WithinQueries (fun _ _ => (1 / 100 : ℝ≥0)) := fun _ _ _ _ => by
+    simp only [D, booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_le]
+  refine ⟨⟨prob_complexity_lt_two_mul_sub_two_le_withinQueries hunif (by decide), by norm_num⟩,
+    ⟨prob_complexity_lt_two_mul_sub_two_le_advantage D (by decide), ?_⟩⟩
+  simp only [D, booleanPRFRealGame, booleanPRFIdealGame, Game.advantage_self, zero_add]
   norm_num
 
 end CslibFrontierTests.Crypto.ConcretePrfCircuitLowerBound

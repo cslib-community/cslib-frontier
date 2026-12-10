@@ -28,8 +28,8 @@ function ensembles `D : ∀ n, PMF (BooleanFunction n)`, using
   `isQueryBounded_isolatedVarDistinguisher` and `isQueryBounded_criticalPathDistinguisher`). Because
   `Game.WithinQueries` leaves runtime unbounded, these cover information-theoretic / query-bounded
   Boolean ensembles (such as uniform or `(4 * n ^ 3)`-wise independent functions) rather than
-  `n`-bit-key computational word PRFs, whose registered computational endpoints are
-  `PseudorandomFunction.booleanPRF` and
+  `n`-bit-key computational word PRFs, whose computational bridge is
+  `PseudorandomFunction.booleanPRF` and whose registered endpoint is
   `BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity` in `CircuitLowerBound`
   (and whose finite-`n` first-bit games connect directly to
   `prob_complexity_lt_two_mul_sub_two_le_advantage` via `booleanPRFRealGame_prfFirstBitEnsemble_eq`
