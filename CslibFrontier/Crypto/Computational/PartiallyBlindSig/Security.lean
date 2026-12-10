@@ -31,12 +31,13 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Security of Abe–Okamoto partially blind signatures over prime-order groups
+# Partial blindness and static-info EUF-CMA for Abe–Okamoto Schnorr-OR signatures
 
 This module establishes interactive signer witness indistinguishability, interactive two-session
-partial blindness, computational ROM static-info EUF-CMA security under `DiscreteLog`, and two
-sharp boundary refutations for the Abe–Okamoto CRYPTO 2000 partially blind Schnorr-OR signature
-scheme over a `PrimeOrderGroupFamily`.
+partial blindness, an unblinded static-info ROM EUF-CMA step under `DiscreteLog` for the fixed-tag
+scheme `pbsStaticInfoNativeROMScheme` (not interactive blind-signature one-more unforgeability;
+`#5293`), and two sharp boundary refutations for the Abe–Okamoto CRYPTO 2000 partially blind
+Schnorr-OR signature construction over a `PrimeOrderGroupFamily`.
 
 1. **Interactive signer witness indistinguishability (`pbsWitnessIndistIdealGame_eq`,
    `advantage_pbsWitnessIndistWordGame_le`)**: against any randomized adaptive distinguisher that
@@ -49,14 +50,15 @@ scheme over a `PrimeOrderGroupFamily`.
    malicious word signer `PbsWordBlindSigner` (without requiring `ViewValid` from the signer or
    any efficiency bound on the signer or distinguisher), swapping `(m₀, m₁)` induces advantage `0`
    in the ideal blinding model and at most `16 / 2 ^ n` with `pbsSampleBlindingCoins`.
-3. **Static-info ROM EUF-CMA under `DiscreteLog` (`pbsForkingAdversary`,
-   `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`)**: flipping an independent coin to embed the
-   discrete-logarithm challenge `u` into either `pk` or `z`, every native oracle-PPT forger
-   against `pbsStaticInfoNativeROMScheme` yields a strict-PPT solver `pbsForkingAdversary` losing
-   a factor of `2` in `oneWayGame` extraction probability.
-   **Scope:** this theorem covers unblinded static-info ROM EUF-CMA; concurrent poly-many
-   interactive OMUF is strictly stronger and is broken under plain `DiscreteLog`
-   by ROS attacks.
+3. **Unblinded static-info ROM EUF-CMA step under `DiscreteLog` (`pbsForkingAdversary`,
+   `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`)**: an intermediate unforgeability step for
+   the unblinded fixed-tag signature scheme `pbsStaticInfoNativeROMScheme`—not interactive
+   blind-signature one-more unforgeability (OMUF, left open under `#5293`; concurrent poly-many
+   interactive OMUF is strictly stronger and broken under plain `DiscreteLog` by ROS attacks).
+   Flipping an independent coin to embed the discrete-logarithm challenge `u` into either `pk`
+   or `z`, every native oracle-PPT forger against `pbsStaticInfoNativeROMScheme` yields a
+   strict-PPT solver `pbsForkingAdversary` losing a factor of `2` in `oneWayGame` extraction
+   probability.
 4. **Boundary refutations (`not_partialBlindness_diffTag`,
    `not_eufCma_pbsStaticInfo_const_group`)**: distinct session tags `(z₀ ≠ z₁)` allow distinguishing
    advantage `1`, and fixing a constant group description `d₀` refutes `ROMSignature.EUFCMA`.
@@ -81,7 +83,8 @@ scheme over a `PrimeOrderGroupFamily`.
   `≤ 16 / 2 ^ n` word advantage, and negligible interactive two-session partial blindness.
 * `isPPTOn_pbsForkingAdversary`, `succProbability_eufCmaGame_pbsWordROMScheme_sampled_le`,
   `DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`: uniform strict-PPT forking reduction and
-  static-info ROM EUF-CMA security of `pbsStaticInfoNativeROMScheme` under `DiscreteLog`.
+  unblinded static-info ROM EUF-CMA step for `pbsStaticInfoNativeROMScheme` under `DiscreteLog`
+  (not interactive OMUF; `#5293`).
 * `not_partialBlindness_diffTag`, `not_eufCma_pbsStaticInfo_const_group`: boundary refutations for
   distinct session tags and fixed constant group descriptions.
 
@@ -995,7 +998,7 @@ theorem negligible_pbsTwoSessionWordGame (d : ℕ → F.Desc)
 
 end PartialBlindness
 
-/-! ### Part 2: Static-info ROM EUF-CMA under DiscreteLog -/
+/-! ### Part 2: Unblinded static-info ROM EUF-CMA step under DiscreteLog -/
 
 section ForgingAdversary
 
@@ -1638,13 +1641,17 @@ theorem succProbability_eufCmaGame_pbsWordROMScheme_sampled_le (n : ℕ) (d : F.
     NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv,
     Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using h
 
-/-- **Abe–Okamoto static-info signatures are EUF-CMA secure in the random-oracle model under
-the discrete-logarithm assumption** (Abe–Okamoto CRYPTO 2000; [BonehShoup2023], Section 19.6;
-[BellareNeven2006], Lemma 1).
+/-- Unblinded static-info `ROMSignature.EUFCMA` step for the fixed-tag signature scheme
+`pbsStaticInfoNativeROMScheme` under `F.DiscreteLog`, not interactive blind-signature one-more
+unforgeability (OMUF; left open under `#5293`).
 
-**Scope:** this proves `ROMSignature.EUFCMA` for static-info unblinded signing on a shared public
-tag `z` (`pbsStaticInfoNativeROMScheme`), not concurrent poly-many interactive OMUF (which is
-strictly stronger and insecure under plain `DiscreteLog` due to ROS attacks). -/
+Proved as an intermediate step after Abe–Okamoto (CRYPTO 2000), [BonehShoup2023], Section 19.6,
+and [BellareNeven2006], Lemma 1: flipping a coin to embed the discrete-logarithm challenge into
+either `pk` or the shared public tag `z` reduces any native oracle-PPT EUF-CMA forger on
+`pbsStaticInfoNativeROMScheme` to the strict-PPT solver `pbsForkingAdversary`. Unlike interactive
+OMUF in Abe–Okamoto (CRYPTO 2000) (whose concurrent poly-many variant is strictly stronger and
+broken under plain `DiscreteLog` by ROS attacks), signing queries here are unblinded on a single
+static tag `z`. -/
 theorem DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)

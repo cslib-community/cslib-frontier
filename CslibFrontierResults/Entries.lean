@@ -7981,9 +7981,7 @@ register_result "leftover-hash-secure-kdf" where
     lower bound qMin with 1/qMin negligible has such a KDF. linearHashKDF is polynomial time \
     whenever ℓ and b are (computableInPolyTime_linearHashKDF). DDH.withSeed, in the same \
     module, transfers DDH to the seeded family when the seed length is polynomial time; it has \
-    no counterpart in the book and is not listed. The hashed ElGamal corollary \
-    DDH.negligible_hashedElGamalCPAGame_ideal_linearHashKDF draws its exponents exactly and is \
-    a step, not part of this entry."
+    no counterpart in the book and is not listed."
 
 register_result "cramer-shoup-ddh-cca" where
   title := "Multiplicative Cramer–Shoup is CCA secure under DDH and a collision-resistant hash"

@@ -1360,7 +1360,9 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
           · have hx_in : x ∈ ({f} : Finset E) := hf_eq ▸ Finset.mem_sdiff.2 ⟨hxR, hxS⟩
             rw [Finset.mem_singleton.1 hx_in]
             exact Finset.mem_insert_self f _
-        have hReq : R = insert f (S.erase e) := by finset_card [hequicard R hRF S hSF]
+        have hReq : R = insert f (S.erase e) := Finset.eq_of_subset_of_card_le hRsub' (by
+          rw [Finset.card_insert_of_notMem (fun h => hfS (Finset.mem_of_mem_erase h)),
+            Finset.card_erase_add_one heS, hequicard R hRF S hSF])
         exact hno f (Finset.mem_sdiff.2 ⟨hfT, hfS⟩) (hReq ▸ hRF)
       calc (2 : ℝ) ≤ ((R \ S).card : ℝ) := by exact_mod_cast hRS_ge2
         _ = ∑ _x ∈ R \ S, (1 : ℝ) := by simp

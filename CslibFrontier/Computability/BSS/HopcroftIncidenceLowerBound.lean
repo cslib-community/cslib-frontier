@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Circuit.SumOfTerms.Coverage
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
@@ -27,7 +28,6 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Point–Line and Point–Hyperplane Incidence Lower Bounds for Hopcroft's Problem and Range Searching
@@ -3078,10 +3078,7 @@ theorem hyperplaneSemigroupRange_tradeoff_of_incidenceBound {d n m s B : ℕ}
   have hinc_le_sum : incidenceIdxCount P H ≤ ∑ k : Fin s, (cells k).card * (V k).card := by
     have hsum_j : incidenceIdxCount P H =
         ∑ j : Fin m, (Finset.univ.filter fun i : Fin n => (H j).Contains (P i)).card := by
-      unfold incidenceIdxCount
-      rw [Finset.card_filter, Finset.sum_product, Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.card_filter]
+      sum_ring [incidenceIdxCount, Finset.card_filter, Finset.sum_product]
     rw [hsum_j]
     have hstep1 : ∑ j : Fin m,
         (Finset.univ.filter fun i : Fin n => (H j).Contains (P i)).card ≤
@@ -3090,16 +3087,10 @@ theorem hyperplaneSemigroupRange_tradeoff_of_incidenceBound {d n m s B : ℕ}
       rw [hQ_biUnion j]
       exact Finset.card_biUnion_le
     refine hstep1.trans_eq ?_
-    have hswap : ∑ j : Fin m, ∑ k ∈ Q j, (cells k).card =
-        ∑ j : Fin m, ∑ k : Fin s, if k ∈ Q j then (cells k).card else 0 := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [← Finset.sum_filter]
-      refine Finset.sum_congr ?_ fun _ _ => rfl
-      ext k
-      simp
-    rw [hswap, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, mul_comm]
+    have hmem (j : Fin m) : ∑ k ∈ Q j, (cells k).card =
+        ∑ k : Fin s, if k ∈ Q j then (cells k).card else 0 := by
+      rw [Finset.sum_ite_mem, Finset.univ_inter]
+    sum_ring [hmem, V, Finset.card_filter, mul_ite, mul_one, mul_zero]
   -- Bound each cell's contribution via `biclique_card_le_of_satisfiesIncidenceBound`
   have hcell_bound : ∀ k : Fin s,
       ((cells k).card : ℝ) * ((V k).card : ℝ) ≤ 4 * C₀ * (B : ℝ) + M * ((V k).card : ℝ) := by
@@ -3138,15 +3129,9 @@ theorem hyperplaneSemigroupRange_tradeoff_of_incidenceBound {d n m s B : ℕ}
   have hsum_V : ∑ k : Fin s, (V k).card ≤
       ∑ j : Fin m, (queries j).program.cost Cslib.Circuits.SumOfTerms.termCost := by
     have h1 : ∑ k : Fin s, (V k).card = ∑ j : Fin m, (Q j).card := by
-      calc ∑ k : Fin s, (V k).card
-          = ∑ k : Fin s, ∑ j : Fin m, if k ∈ Q j then 1 else 0 :=
-            Finset.sum_congr rfl fun k _ => Finset.card_filter _ _
-        _ = ∑ j : Fin m, ∑ k : Fin s, if k ∈ Q j then 1 else 0 := Finset.sum_comm
-        _ = ∑ j : Fin m, (Q j).card := Finset.sum_congr rfl fun j _ => by
-            rw [← Finset.card_filter]
-            congr 1
-            ext k
-            simp
+      have hQ (j : Fin m) : (Q j).card = ∑ k : Fin s, if k ∈ Q j then 1 else 0 := by
+        rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, smul_eq_mul, mul_one]
+      sum_ring [V, Finset.card_filter, hQ]
     rw [h1]
     exact Finset.sum_le_sum fun j _ => hQ_card j
   have hreal_inc : (incidenceIdxCount P H : ℝ) ≤
@@ -3158,9 +3143,7 @@ theorem hyperplaneSemigroupRange_tradeoff_of_incidenceBound {d n m s B : ℕ}
     _ ≤ ∑ k : Fin s, (4 * C₀ * (B : ℝ) + M * ((V k).card : ℝ)) :=
         Finset.sum_le_sum fun k _ => hcell_bound k
     _ = 4 * C₀ * (B : ℝ) * (s : ℝ) + M * ((∑ k : Fin s, (V k).card : ℕ) : ℝ) := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-          nsmul_eq_mul, ← Finset.mul_sum, Nat.cast_sum]
-        ring
+        sum_ring [Fintype.card_fin, Nat.cast_sum]
     _ ≤ 4 * C₀ * (B : ℝ) * (s : ℝ) +
           M * ((∑ j : Fin m,
             (queries j).program.cost Cslib.Circuits.SumOfTerms.termCost : ℕ) : ℝ) := by

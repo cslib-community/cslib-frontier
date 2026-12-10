@@ -286,21 +286,12 @@ private theorem realizesBounded_bufCheckSlotGen :
       BufReadGenPre
       (fun _ _ => 0) := by
   unfold bufCheckSlotGenProg
-  have hmrt := realizesBounded_mkBufRtGen
-  have hcs_rt := realizesBounded_bufCheckSlotRt
-  realize
-  all_goals
-    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, id⟩
-    obtain ⟨c, U, V, w₀, n_max, tr, mapFn, henv, rfl, hep, hrep, _⟩ := h
-    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
-      (w := w₀) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    first
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | (rw [hrt_st, hrt_res]
-       have hrep' := mkBufRt_memRep_iff.mp hrep
-       exact ⟨mkBufRt_valid henv hep, hrep'.2.2.1.symm ▸ hrep'.1, hrep'.2.2.2.1.symm ▸ hrep'.2.1⟩)
+  exact realizesBounded_bufBindMkRt_of realizesBounded_bufCheckSlotRt
+    fun _ _ _ _ _ _ ⟨c, U, V, _, n_max, tr, _, henv, hcp, hep, hrep, _⟩ => by
+      have hw_eq := henv.2.2.1; subst hw_eq
+      have hrep' := mkBufRt_memRep_iff.mp hrep
+      exact ⟨c, U, V, n_max, henv, hcp, mkBufRt_valid henv hep,
+        hrep'.2.2.1.symm ▸ hrep'.1, hrep'.2.2.2.1.symm ▸ hrep'.2.1⟩
 
 theorem realizes_bufCheckSlotGen :
     Realizes .exact bufCheckSlotGenProg
