@@ -948,7 +948,8 @@ private theorem eval_typed_hiding_eq_uniform (setup : WordG85Setup) (adv : WordC
         (badH5HidingReduction (setup.toTyped adv n)) bHide) =
       (PMF.uniformOfFintype (Fin (setup.qTok n))).bind fun j =>
         badH5HideSlotGame setup adv n bHide j.val := by
-  simp only [Commitment.Scheme.hidingExperiment, lrExperiment, badH5HidingReduction,
+  simp only [Commitment.Scheme.hidingExperiment, lrExperiment, badH5HidingReduction_choose,
+    badH5HidingReduction_guess,
     OpeningCommitment.toScheme, Commitment.Scheme.commitment, WordG85Setup.toTyped,
     openingCommitmentZMod, ProbComp.eval_uniform, ↓reduceIte, badH5HideSlotGame, pmf_norm]
   rw [PMF.bind_comm]

@@ -302,7 +302,7 @@ sampling the full `H5` table rather than lazy oracle simulation): chooses a unif
 `j*`, submits `(msgs ck j*, (msgs ck j*).bumpBal)` (`bumpBal ≠ msgs ck j*`) to `Com.toScheme`,
 plugs challenge `c*` into token `j*`, and tests whether any logged `H5` query recovers an opening
 `r*` satisfying `Com.eval ck (msgs ck j*) r* = c*`. -/
-@[expose] noncomputable def badH5HidingReduction [DecidableEq C] [Fintype IV]
+noncomputable def badH5HidingReduction [DecidableEq C] [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     [NeZero qTok] :
     TwoStage CommitKey (MessagePair (CommitMsg Nullifier Context)) C Bool
@@ -318,6 +318,27 @@ plugs challenge `c*` into token `j*`, and tests whether any logged `H5` query re
       decide (q.iv = ivStar) &&
         decide (setup.Com.eval st.ck m0 (q.label + setup.baseLabel st.ck st.jStar q.gate +
           dStar) = cStar)
+
+/-- Defining equation for the first stage of `badH5HidingReduction`. -/
+theorem badH5HidingReduction_choose [DecidableEq C] [Fintype IV]
+    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
+    [NeZero qTok] (ck : CommitKey) :
+    (badH5HidingReduction setup).choose ck = do
+      let jStar ← ProbComp.uniform (Fin qTok)
+      let m0 := setup.msgs ck jStar
+      return (⟨m0, m0.bumpBal⟩, ⟨ck, jStar⟩) := by rfl
+
+/-- Defining equation for the second stage of `badH5HidingReduction`. -/
+theorem badH5HidingReduction_guess [DecidableEq C] [Fintype IV]
+    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
+    [NeZero qTok] (st : BadH5HidingState CommitKey qTok) (cStar : C) :
+    (badH5HidingReduction setup).guess st cStar = do
+      let (ivStar, dStar, qs) ← runBadH5WithChallenge setup st.ck st.jStar cStar
+      let m0 := setup.msgs st.ck st.jStar
+      return qs.any fun q =>
+        decide (q.iv = ivStar) &&
+          decide (setup.Com.eval st.ck m0 (q.label + setup.baseLabel st.ck st.jStar q.gate +
+            dStar) = cStar) := by rfl
 
 /-- Explicit commitment-binding reduction (concrete step, `#7068`, sampling the full `H5` table)
 extracting a `BindingCollision` between `msgs ck j*` and `(msgs ck j*).bumpBal` whenever
