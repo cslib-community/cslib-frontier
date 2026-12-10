@@ -33,10 +33,10 @@ multilinearity test (Section 5 of [BabaiFortnowLund1991], `d = 1`) to arbitrary 
 (`CslibFrontier.Foundations.Data.Code.MultilinearitySoundness`):
 
 1. **Univariate and multivariate degree-`d` predicates (`Cslib.Code.IsPolyDeg`,
-   `Cslib.Code.IsIndividualDeg`):** a function `g : (Fin n → F) → F` satisfies
-   `IsIndividualDeg d g` iff every axis-parallel restriction agrees with a univariate polynomial
-   of degree at most `d`, iff `g` is the evaluation of some
-   `P ∈ MvPolynomial.restrictDegree (Fin n) F d` when `d < Fintype.card F`
+   `Cslib.Code.IsIndividualDeg`):** a function `g : (Fin n → F) → F` over a field `F`
+   satisfies `IsIndividualDeg d g` iff every axis-parallel restriction agrees with a univariate
+   polynomial of degree at most `d`, iff `g` is the evaluation of some
+   `P ∈ MvPolynomial.restrictDegree (Fin n) F d`
    (`Cslib.Code.isIndividualDeg_eval_of_mem_restrictDegree`,
    `Cslib.Code.exists_mem_restrictDegree_of_isIndividualDeg`). At `d = 1` these coincide with
    `Cslib.Code.IsAffineFun` and `Cslib.Code.IsMultilinear`
@@ -49,12 +49,13 @@ multilinearity test (Section 5 of [BabaiFortnowLund1991], `d = 1`) to arbitrary 
 3. **Dimension induction via `(d + 1)`-slice Lagrange interpolation
    (`Cslib.Code.exists_isIndividualDeg_hammingDist_lt_of_approx`,
    `Cslib.Code.exists_restrictDegree_hammingDist_lt_of_lineOracle`):**
-   when `|F| ≥ 20 n ^ 2 d (d + 1)`, `0 ≤ δ ≤ 1 / (200 n ^ 2 (d + 1))`, and
+   when `|F| ≥ 20 n ^ 2 d (d + 1)`, `δ ≤ 1 / (200 n ^ 2 (d + 1))`, and
    `ε ≤ 1 / (400 n ^ 3 (d + 1))` (reducing at `d = 1` to the exact BFL constants `40 n ^ 2`,
    `1 / (400 n ^ 2)`, `1 / (800 n ^ 3)`), if in every direction fewer than an `ε` fraction of
-   lines fail `IsApproxPolyDeg d δ` (or a degree-`≤ d` axis-line oracle agrees with `f` with
-   expected rejection probability `< ε * δ / n`), then `f` agrees with a degree-`≤ d` polynomial
-   outside fewer than a `3 n ^ 2 (ε + δ + d / |F|)` fraction of `F ^ n`.
+   lines fail `IsApproxPolyDeg d δ` (which forces `0 ≤ δ`), or if `0 ≤ δ` and a degree-`≤ d`
+   axis-line oracle agrees with `f` with expected rejection probability `< ε * δ / n`, then `f`
+   agrees with a degree-`≤ d` polynomial outside fewer than a `3 n ^ 2 (ε + δ + d / |F|)` fraction
+   of `F ^ n`.
 4. **Schwartz–Zippel bound (`Cslib.Code.card_eval_eq_zero_le_of_restrictDegree`):**
    any nonzero polynomial in `MvPolynomial.restrictDegree (Fin n) F d` has at most
    `n * d * |F| ^ (n - 1)` zeros in `F ^ n`.
@@ -131,24 +132,30 @@ theorem isIndividualDeg_one_iff_isMultilinear {ι : Type*} [DecidableEq ι] {f :
     IsIndividualDeg 1 f ↔ IsMultilinear f :=
   forall₂_congr fun _ _ => isPolyDeg_one_iff_isAffineFun
 
-/-- Two distinct degree-`≤ d` univariate functions agree on at most `d` points. -/
-theorem card_eq_le_of_isPolyDeg_ne {d : ℕ} {g₁ g₂ : F → F}
-    (h₁ : IsPolyDeg d g₁) (h₂ : IsPolyDeg d g₂) (hne : g₁ ≠ g₂) :
-    #{t : F | g₁ t = g₂ t} ≤ d := by
+omit [Fintype F] [DecidableEq F] in
+private theorem card_le_of_eqOn_isPolyDeg_ne {d : ℕ} {g₁ g₂ : F → F} {S : Finset F}
+    (h₁ : IsPolyDeg d g₁) (h₂ : IsPolyDeg d g₂) (hne : g₁ ≠ g₂)
+    (heq : ∀ t ∈ S, g₁ t = g₂ t) : #S ≤ d := by
+  classical
   obtain ⟨P₁, hP₁, he₁⟩ := h₁
   obtain ⟨P₂, hP₂, he₂⟩ := h₂
   have hsub_ne : P₁ - P₂ ≠ 0 := fun h0 => hne <| funext fun t => by
     have : (P₁ - P₂).eval t = 0 := by simp [h0]
     rwa [Polynomial.eval_sub, he₁ t, he₂ t, sub_eq_zero] at this
-  have hsub : ({t : F | g₁ t = g₂ t} : Finset F) ⊆ (P₁ - P₂).roots.toFinset := fun t ht => by
-    simp only [mem_filter, mem_univ, true_and] at ht
+  have hsub : S ⊆ (P₁ - P₂).roots.toFinset := fun t ht => by
     rw [Multiset.mem_toFinset, Polynomial.mem_roots hsub_ne, Polynomial.IsRoot,
-      Polynomial.eval_sub, he₁ t, he₂ t, ht, sub_self]
-  calc #{t : F | g₁ t = g₂ t}
+      Polynomial.eval_sub, he₁ t, he₂ t, heq t ht, sub_self]
+  calc #S
       ≤ (P₁ - P₂).roots.toFinset.card := card_le_card hsub
     _ ≤ (P₁ - P₂).roots.card := Multiset.toFinset_card_le _
     _ ≤ (P₁ - P₂).natDegree := Polynomial.card_roots' _
     _ ≤ d := (Polynomial.natDegree_sub_le P₁ P₂).trans (max_le hP₁ hP₂)
+
+/-- Two distinct degree-`≤ d` univariate functions agree on at most `d` points. -/
+theorem card_eq_le_of_isPolyDeg_ne {d : ℕ} {g₁ g₂ : F → F}
+    (h₁ : IsPolyDeg d g₁) (h₂ : IsPolyDeg d g₂) (hne : g₁ ≠ g₂) :
+    #{t : F | g₁ t = g₂ t} ≤ d :=
+  card_le_of_eqOn_isPolyDeg_ne h₁ h₂ hne fun _ ht => (mem_filter.mp ht).2
 
 /-- Two degree-`≤ d` univariate functions agreeing on `d + 1` distinct points are equal. -/
 theorem isPolyDeg_eq_of_card_eq_gt {d : ℕ} {g₁ g₂ : F → F}
@@ -186,56 +193,64 @@ theorem isIndividualDeg_eval_of_mem_restrictDegree {ι : Type*} [DecidableEq ι]
     · ext c; simp
     · funext j; split_ifs with hj <;> simp [hj]
 
-omit [DecidableEq F] in
-/-- Any `IsIndividualDeg d` function over a field of size `> d` is the evaluation of a polynomial
+omit [Fintype F] [DecidableEq F] in
+/-- Any `IsIndividualDeg d` function over a field `F` is the evaluation of a polynomial
 in `MvPolynomial.restrictDegree (Fin n) F d`. -/
 theorem exists_mem_restrictDegree_of_isIndividualDeg {n d : ℕ}
-    (hd : d < Fintype.card F) {f : (Fin n → F) → F} (hf : IsIndividualDeg d f) :
+    {f : (Fin n → F) → F} (hf : IsIndividualDeg d f) :
     ∃ P ∈ MvPolynomial.restrictDegree (Fin n) F d, ∀ x, MvPolynomial.eval x P = f x := by
   classical
-  obtain ⟨S, -, hScard⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset F)) hd
-  let e : Fin (d + 1) ≃ S := (S.equivFinOfCardEq hScard).symm
-  let h : Fin (d + 1) ↪ F := ⟨fun k => (e k).val, fun _ _ hab => e.injective (Subtype.ext hab)⟩
-  obtain ⟨P, hPdeg, -, hPgrid⟩ :=
-    exists_degreeOf_le_eval_eq_lowDegreeExtension h (fun u => f (fun i => h (u i)))
-  have hPmem : P ∈ MvPolynomial.restrictDegree (Fin n) F d := by
-    rw [MvPolynomial.mem_restrictDegree]
-    intro m hm i
-    exact (MvPolynomial.le_degreeOf_of_mem_support i hm).trans
-      (by simpa only [Fintype.card_fin, Nat.add_sub_cancel] using hPdeg i)
-  have hPind := isIndividualDeg_eval_of_mem_restrictDegree hPmem
-  have hagree : ∀ (k : ℕ) (x : Fin n → F),
-      (∀ i : Fin n, k ≤ i.val → ∃ u : Fin (d + 1), x i = h u) →
-      MvPolynomial.eval x P = f x := by
-    intro k
-    induction k with
-    | zero =>
-      intro x hx
-      choose u hu using fun i => hx i (Nat.zero_le _)
-      rw [show x = fun i => h (u i) from funext hu, hPgrid u]
-    | succ k ih =>
-      intro x hx
-      by_cases hk : k < n
-      · let i₀ : Fin n := ⟨k, hk⟩
-        have hline_eq : lineRestrict (fun z => MvPolynomial.eval z P) x i₀ =
-            lineRestrict f x i₀ := by
-          apply isPolyDeg_eq_of_card_eq_gt (hPind x i₀) (hf x i₀)
-          have hsub : S ⊆ univ.filter fun t =>
-              lineRestrict (fun z => MvPolynomial.eval z P) x i₀ t = lineRestrict f x i₀ t := by
-            intro t ht
-            refine mem_filter.mpr ⟨mem_univ _, ih (update x i₀ t) fun j hj => ?_⟩
-            by_cases hji : j = i₀
-            · subst hji
-              refine ⟨e.symm ⟨t, ht⟩, ?_⟩
-              simp only [update_self, h]
-              exact congrArg Subtype.val (e.apply_symm_apply ⟨t, ht⟩).symm
-            · have : k + 1 ≤ j.val := by have : j.val ≠ k := fun hjk => hji (Fin.ext hjk); omega
-              simpa only [Function.update_of_ne hji] using hx j this
-          have := card_le_card hsub
-          omega
-        simpa [lineRestrict] using congrFun hline_eq (x i₀)
-      · exact ih x fun i hi => hx i (by omega)
-  exact ⟨P, hPmem, fun x => hagree n x fun i hi => absurd i.isLt (not_lt_of_ge hi)⟩
+  by_cases hS : ∃ S : Finset F, #S = d + 1
+  · obtain ⟨S, hScard⟩ := hS
+    let e : Fin (d + 1) ≃ S := (S.equivFinOfCardEq hScard).symm
+    let h : Fin (d + 1) ↪ F := ⟨fun k => (e k).val, fun _ _ hab => e.injective (Subtype.ext hab)⟩
+    obtain ⟨P, hPdeg, -, hPgrid⟩ :=
+      exists_degreeOf_le_eval_eq_lowDegreeExtension h (fun u => f (fun i => h (u i)))
+    have hPmem : P ∈ MvPolynomial.restrictDegree (Fin n) F d :=
+      (MvPolynomial.mem_restrictDegree _ _ _).mpr fun m hm i =>
+        (MvPolynomial.le_degreeOf_of_mem_support i hm).trans
+          (by simpa only [Fintype.card_fin, Nat.add_sub_cancel] using hPdeg i)
+    have hPind := isIndividualDeg_eval_of_mem_restrictDegree hPmem
+    have hagree : ∀ (k : ℕ) (x : Fin n → F),
+        (∀ i : Fin n, k ≤ i.val → ∃ u : Fin (d + 1), x i = h u) →
+        MvPolynomial.eval x P = f x := by
+      intro k
+      induction k with
+      | zero =>
+        intro x hx
+        choose u hu using fun i => hx i (Nat.zero_le _)
+        rw [show x = fun i => h (u i) from funext hu, hPgrid u]
+      | succ k ih =>
+        intro x hx
+        by_cases hk : k < n
+        · let i₀ : Fin n := ⟨k, hk⟩
+          have hline_eq : lineRestrict (fun z => MvPolynomial.eval z P) x i₀ =
+              lineRestrict f x i₀ := by
+            by_contra hne
+            have := card_le_of_eqOn_isPolyDeg_ne (hPind x i₀) (hf x i₀) hne fun t ht =>
+              ih (update x i₀ t) fun j hj => by
+                by_cases hji : j = i₀
+                · subst hji
+                  refine ⟨e.symm ⟨t, ht⟩, ?_⟩
+                  simp only [update_self, h]
+                  exact congrArg Subtype.val (e.apply_symm_apply ⟨t, ht⟩).symm
+                · simpa only [Function.update_of_ne hji] using hx j
+                    (lt_of_le_of_ne hj fun hjk => hji (Fin.ext hjk.symm))
+            omega
+          simpa [lineRestrict] using congrFun hline_eq (x i₀)
+        · exact ih x fun i hi => hx i (by omega)
+    exact ⟨P, hPmem, fun x => hagree n x fun i hi => absurd i.isLt (not_lt_of_ge hi)⟩
+  · have : Finite F := not_infinite_iff_finite.mp fun _ =>
+      hS (Infinite.exists_subset_card_eq F (d + 1))
+    have := Fintype.ofFinite F
+    have hd : Fintype.card F ≤ d := not_lt.mp fun hlt =>
+      let ⟨S, _, hScard⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset F)) hlt
+      hS ⟨S, hScard⟩
+    obtain ⟨P, hPdeg, -, hPeval⟩ :=
+      exists_degreeOf_le_eval_eq_lowDegreeExtension (Function.Embedding.refl F) f
+    exact ⟨P, (MvPolynomial.mem_restrictDegree _ _ _).mpr fun m hm i =>
+      (MvPolynomial.le_degreeOf_of_mem_support i hm).trans
+        ((hPdeg i).trans ((Nat.sub_le _ _).trans hd)), hPeval⟩
 
 /-- **Schwartz–Zippel bound** for polynomials in `MvPolynomial.restrictDegree (Fin n) F d`:
 a nonzero polynomial of individual degree at most `d` has at most `n * d * |F| ^ (n - 1)` roots
@@ -746,13 +761,13 @@ private theorem exists_isIndividualDeg_hammingDist_le_mul_approx {m d : ℕ} (hm
 
 /-- **Polynomial soundness of the individual-degree-`d` axis test (`δ`-approximate lines)**:
 if in every direction fewer than an `ε` fraction of axis lines fail `IsApproxPolyDeg d δ`,
-`|F| ≥ 20 * n ^ 2 * d * (d + 1)`, `0 ≤ δ ≤ 1 / (200 * n ^ 2 * (d + 1))`, and
+`|F| ≥ 20 * n ^ 2 * d * (d + 1)`, `δ ≤ 1 / (200 * n ^ 2 * (d + 1))`, and
 `ε ≤ 1 / (400 * n ^ 3 * (d + 1))`, then some `IsIndividualDeg d` function agrees with `f`
 outside fewer than a `3 * n ^ 2 * (ε + δ + d / |F|)` fraction of `F ^ n`. At `d = 1` the
 hypotheses reduce to `|F| ≥ 40 * n ^ 2`, `δ ≤ 1 / (400 * n ^ 2)`, and `ε ≤ 1 / (800 * n ^ 3)`. -/
 theorem exists_isIndividualDeg_hammingDist_lt_of_approx {n d : ℕ} (f : (Fin n → F) → F)
     {ε δ : ℝ} (hn : 0 < n)
-    (hq : 20 * n ^ 2 * d * (d + 1) ≤ Fintype.card F) (hδ0 : 0 ≤ δ)
+    (hq : 20 * n ^ 2 * d * (d + 1) ≤ Fintype.card F)
     (hδ : δ ≤ 1 / (200 * (n : ℝ) ^ 2 * ((d : ℝ) + 1)))
     (hε : ε ≤ 1 / (400 * (n : ℝ) ^ 3 * ((d : ℝ) + 1)))
     (hW : ∀ i, (#(wrongPointsApproxDeg f d δ i) : ℝ) < ε * Fintype.card F ^ n) :
@@ -781,6 +796,17 @@ theorem exists_isIndividualDeg_hammingDist_lt_of_approx {n d : ℕ} (f : (Fin n 
   have hεn : (n : ℝ) ^ 2 * ((d : ℝ) + 1) * ε ≤ 1 / 400 := by
     nlinarith [pow_le_pow_right₀ hnr (by decide : 2 ≤ 3)]
   have hδn : (n : ℝ) ^ 2 * ((d : ℝ) + 1) * δ ≤ 1 / 200 := by linarith
+  have hnd : (1 : ℝ) ≤ (n : ℝ) ^ 2 * ((d : ℝ) + 1) := by nlinarith
+  have hδ0 : 0 ≤ δ := by
+    by_contra! hδneg
+    have huniv : wrongPointsApproxDeg f d δ ⟨0, hn⟩ = univ := eq_univ_iff_forall.mpr fun x => by
+      simp only [wrongPointsApproxDeg, mem_filter, mem_univ, true_and]
+      rintro ⟨_, _, hle⟩
+      exact (mul_neg_of_neg_of_pos hδneg hq0).not_ge ((Nat.cast_nonneg _).trans hle)
+    have hW0 := hW ⟨0, hn⟩
+    rw [huniv, card_univ, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at hW0
+    have h1lt : (1 : ℝ) < ε := by nlinarith [pow_pos hq0 n]
+    nlinarith
   have hgap : (d : ℝ) + 20 * ((d : ℝ) + 1) * δ * q ≤ q / (2 * n) := by
     rw [le_div_iff₀ (by positivity)]
     have h1 : 2 * (n : ℝ) * (d : ℝ) ≤ q / 10 := by
@@ -804,9 +830,7 @@ theorem exists_isIndividualDeg_hammingDist_lt_of_approx {n d : ℕ} (f : (Fin n 
     have hε1 : (n : ℝ) * ε ≤ 1 / 400 := by
       have : (n : ℝ) ≤ (n : ℝ) ^ 2 * ((d : ℝ) + 1) := by nlinarith
       nlinarith
-    have hδ1 : δ ≤ 1 / 200 := by
-      have : (1 : ℝ) ≤ (n : ℝ) ^ 2 * ((d : ℝ) + 1) := by nlinarith
-      nlinarith
+    have hδ1 : δ ≤ 1 / 200 := by nlinarith
     linarith only [hε1, hδ1, hdγ]
   have hγ2 : (2 * (n : ℝ) + 1) * (3 * n * ε + n * δ) + 2 * (n : ℝ) ^ 2 * (d : ℝ) / q ≤ γ := by
     have hqn : 2 * (n : ℝ) ^ 2 * (d : ℝ) / q ≤ 1 / (10 * ((d : ℝ) + 1)) :=
@@ -879,7 +903,7 @@ theorem exists_restrictDegree_hammingDist_lt_of_lineOracle {n d : ℕ}
     rwa [mul_comm (_ ^ n) (n : ℝ), ← mul_assoc,
       div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hn.ne')] at hrej
   obtain ⟨g, hg, hfg⟩ :=
-    exists_isIndividualDeg_hammingDist_lt_of_approx f hn hq hδ0 hδ hε fun i => by
+    exists_isIndividualDeg_hammingDist_lt_of_approx f hn hq hδ hε fun i => by
     let D : Finset (Fin n → F) := {x | L i (update x i 0) (x i) ≠ f x}
     have hDi : (#D : ℝ) < ε * δ * (Fintype.card F : ℝ) ^ n :=
       (Finset.single_le_sum (f := fun j => (#({x | L j (update x j 0) (x j) ≠ f x} :
@@ -906,15 +930,7 @@ theorem exists_restrictDegree_hammingDist_lt_of_lineOracle {n d : ℕ}
         simp [hWfib]
     exact lt_of_mul_lt_mul_left
       (by linarith only [hδW, hDi, mul_left_comm δ ε ((Fintype.card F : ℝ) ^ n)]) hδ0
-  have hd_lt : d < Fintype.card F := by
-    rcases Nat.eq_zero_or_pos d with rfl | hd
-    · exact Fintype.card_pos
-    · calc d < 20 * 1 * d * (0 + 1) := by omega
-        _ ≤ 20 * n ^ 2 * d * (d + 1) := by
-            gcongr
-            exact Nat.one_le_pow 2 n hn
-        _ ≤ Fintype.card F := hq
-  obtain ⟨P, hP, hPeval⟩ := exists_mem_restrictDegree_of_isIndividualDeg hd_lt hg
+  obtain ⟨P, hP, hPeval⟩ := exists_mem_restrictDegree_of_isIndividualDeg hg
   exact ⟨P, hP, (funext hPeval : (fun x => MvPolynomial.eval x P) = g) ▸ hfg⟩
 
 end Cslib.Code

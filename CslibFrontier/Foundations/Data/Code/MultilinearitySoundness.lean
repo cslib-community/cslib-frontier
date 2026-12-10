@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
+public import CslibFrontier.Foundations.Data.Code.Multilinearity
+import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 
 /-!
 # Polynomial soundness of the multilinearity test
@@ -137,8 +138,9 @@ theorem exists_isMultilinear_hammingDist_lt_of_approx (f : (Fin n → F) → F) 
     (hW : ∀ i, (#(wrongPointsApprox f δ i) : ℝ) < ε * Fintype.card F ^ n) :
     ∃ g, IsMultilinear g ∧
       (hammingDist f g : ℝ) < 3 * n ^ 2 * (ε + δ + 1 / Fintype.card F) * Fintype.card F ^ n := by
+  have _ := hδ0
   obtain ⟨g, hg, hfg⟩ := exists_isIndividualDeg_hammingDist_lt_of_approx (d := 1) f hn
-    (by omega) hδ0 (hδ.trans_eq (by ring)) (hε.trans_eq (by ring))
+    (by omega) (hδ.trans_eq (by ring)) (hε.trans_eq (by ring))
     (fun i => by simpa only [← wrongPointsApprox_eq_wrongPointsApproxDeg] using hW i)
   exact ⟨g, isIndividualDeg_one_iff_isMultilinear.mp hg, by simpa only [Nat.cast_one] using hfg⟩
 
