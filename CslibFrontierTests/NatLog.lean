@@ -316,3 +316,16 @@ end CslibFrontierTests.NatLog
 example (a n r E : ℕ) (_ha : 2 ≤ a) (hn : 3 ≤ n) (_hr : 1 ≤ r) (_hE : 3 ≤ E) :
     let P : ℕ := (⟨n, by omega⟩ : { k : ℕ // k ≠ 0 ∧ 3 ≤ k }).val; let A := a ^ P ^ (r - 1)
     3 ≤ P → 2 ^ 1 ≤ A → P ≠ 0 → 3 ≤ A ^ E := by intro P A _ _ _; nat_log
+
+/-- error: nat_log could not close
+  Nat.log 2 x ≤ x + 1 -/
+#guard_msgs in example (x : ℕ) :
+    let inst : HAdd (Bool.rec (motive := fun _ => Type) Bool ℕ true)
+      (Bool.rec (motive := fun _ => Type) Bool ℕ true)
+      (Bool.rec (motive := fun _ => Type) Bool ℕ true) := ⟨fun _ _ => 0⟩
+    Nat.log 2 x ≤ x + 1 := by
+  intro inst
+  nat_log
+example (n : ℕ) :
+    @LE.le (Bool.rec (motive := fun _ => Type) Bool ℕ true) instLENat (Nat.log 2 n) n := by nat_log
+example (b m k1 k2 : ℕ) (hb : 0 < b) (hk : k1 ≤ k2) : (b ^ m) ^ k1 ≤ (b ^ m) ^ k2 := by nat_log

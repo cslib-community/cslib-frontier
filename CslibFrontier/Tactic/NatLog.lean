@@ -338,7 +338,14 @@ private meta def isNatTy (ty : Expr) : MetaM Bool := do
   let ty := ty.consumeMData
   if ty.isConstOf ``Nat then return true
   if ty.isSort || ty.isForall then return false
-  if let .const nm _ := ty.getAppFn then if !(← isReducible nm) then return false
+  if let .const nm _ := ty.getAppFn then
+    let env ← getEnv
+    match env.find? nm with
+    | some (.recInfo _) | some (.quotInfo _) | none => pure ()
+    | some (.defnInfo _) =>
+      if ← condM (!isAuxRecursor env nm && !isMatcherCore env nm && !env.isProjectionFn nm)
+          (not <$> isReducible nm) then return false
+    | _ => return false
   defEq ty natTy
 
 private meta def natVal? (e : Expr) : MetaM (Option ℕ) := do
@@ -356,20 +363,14 @@ private meta def natVal? (e : Expr) : MetaM (Option ℕ) := do
     | _ => return none
 
 private meta def parseNatIneq? (e : Expr) : MetaM (Option (Bool × Expr × Expr)) := do
-  let e := (← instantiateMVars e).consumeMData
-  match_expr e with
-  | LE.le ty inst a b =>
-    if ← andM (isNatTy ty) (instEq inst stdLe) then
-      return some (false, a.consumeMData, b.consumeMData)
-    return none
-  | LT.lt ty inst a b =>
-    if ← andM (isNatTy ty) (instEq inst stdLt) then
-      return some (true, a.consumeMData, b.consumeMData)
-    return none
+  match_expr (← instantiateMVars e).consumeMData with
+  | LE.le ty inst a b => if ← andM (isNatTy ty) (instEq inst stdLe) then
+      return some (false, a.consumeMData, b.consumeMData) else return none
+  | LT.lt ty inst a b => if ← andM (isNatTy ty) (instEq inst stdLt) then
+      return some (true, a.consumeMData, b.consumeMData) else return none
   | _ => return none
 
-private meta def matchNatBinOp? (op : Name) (stdInst e : Expr) :
-    MetaM (Option (Expr × Expr)) := do
+private meta def matchNatBinOp? (op : Name) (stdInst e : Expr) : MetaM (Option (Expr × Expr)) := do
   let e := e.consumeMData
   if !e.isAppOfArity op 6 then return none
   let args := e.getAppArgs
@@ -378,14 +379,10 @@ private meta def matchNatBinOp? (op : Name) (stdInst e : Expr) :
     return some (args[4]!.consumeMData, args[5]!.consumeMData)
   return none
 
-private meta def parseNatPow? (e : Expr) : MetaM (Option (Expr × Expr)) :=
-  matchNatBinOp? ``HPow.hPow stdPow e
-private meta def parseNatMul? (e : Expr) : MetaM (Option (Expr × Expr)) :=
-  matchNatBinOp? ``HMul.hMul stdMul e
-private meta def parseNatAdd? (e : Expr) : MetaM (Option (Expr × Expr)) :=
-  matchNatBinOp? ``HAdd.hAdd stdAdd e
-private meta def parseNatDiv? (e : Expr) : MetaM (Option (Expr × Expr)) :=
-  matchNatBinOp? ``HDiv.hDiv stdDiv e
+private meta def parseNatPow? (e : Expr) := matchNatBinOp? ``HPow.hPow stdPow e
+private meta def parseNatMul? (e : Expr) := matchNatBinOp? ``HMul.hMul stdMul e
+private meta def parseNatAdd? (e : Expr) := matchNatBinOp? ``HAdd.hAdd stdAdd e
+private meta def parseNatDiv? (e : Expr) := matchNatBinOp? ``HDiv.hDiv stdDiv e
 
 private meta def isSafePowExp (e : Expr) : MetaM Bool := do
   if ← hasUnsafeGroundNat e then return false
@@ -474,9 +471,7 @@ private meta def parseLog? (e : Expr) : Option (Bool × Expr × Expr) :=
   | _ => none
 
 private meta def parseSize? (e : Expr) : Option Expr :=
-  match_expr e.consumeMData with
-  | Nat.size x => some x.consumeMData
-  | _ => none
+  match_expr e.consumeMData with | Nat.size x => some x.consumeMData | _ => none
 
 private meta def natIneqHyps : MetaM (Array (Bool × Expr × Expr × Expr)) := do
   let mut out := #[]
@@ -489,8 +484,7 @@ private meta def natIneqHyps : MetaM (Array (Bool × Expr × Expr × Expr)) := d
         if !(← hasUnsafeGroundNat ty) then out := out.push (isSt, l, r, d.toExpr)
   return out
 
-private meta def hasLog2Const (e : Expr) : Bool :=
-  (e.find? fun sub => sub.isConstOf ``Nat.log2).isSome
+private meta def hasLog2Const (e : Expr) : Bool := (e.find? (·.isConstOf ``Nat.log2)).isSome
 
 private meta def normalizeLog2 (g : MVarId) : TacticM MVarId := g.withContext do
   let target ← instantiateMVars (← g.getType)
@@ -571,9 +565,7 @@ private meta def tryTacticSilent (g : MVarId) (stx : TSyntax `tactic) : TacticM 
 
 private meta def mkLitLe (a b : Expr) : MetaM Expr := do
   mkAppOptM ``Nat.le_of_ble_eq_true #[some a, some b, some (← mkEqRefl (mkConst ``Bool.true))]
-
-private meta def mkLitLt (a b : Expr) : MetaM Expr :=
-  mkLitLe (mkAdd a (mkNatLit 1)) b
+private meta def mkLitLt (a b : Expr) : MetaM Expr := mkLitLe (mkAdd a (mkNatLit 1)) b
 
 private meta def tryOmega (g : MVarId) : TacticM Bool := do
   let ty ← g.withContext do instantiateMVars (← g.getType)
@@ -594,8 +586,7 @@ private meta def tryAcLe (g : MVarId) : TacticM Bool := do
   let isAC (e : Expr) : MetaM Bool :=
     orM (Option.isSome <$> parseNatAdd? e) (Option.isSome <$> parseNatMul? e)
   if !(← g.withContext (andM (isAC a) (isAC b))) then return false
-  withTransparency .reducible <|
-    tryTacticSilent g (← `(tactic| exact Nat.le_of_eq (by ac_rfl)))
+  withTransparency .reducible <| tryTacticSilent g (← `(tactic| exact Nat.le_of_eq (by ac_rfl)))
 
 private meta def proveBy? (tac : MVarId → TacticM Bool) (ty : Expr) : TacticM (Option Expr) := do
   let s ← saveState
@@ -608,8 +599,7 @@ private meta def proveNat? (ty : Expr) : TacticM (Option Expr) := proveBy? tryOm
 
 private meta def proveBaseLt? (lo : ℕ) (b : Expr) : TacticM (Option Expr) := do
   if let some n ← natVal? b then
-    if n > lo then return some (← mkLitLt (mkNatLit lo) b)
-    return none
+    if n > lo then return some (← mkLitLt (mkNatLit lo) b) else return none
   proveNat? (mkLt (mkNatLit lo) b)
 
 private meta partial def provePosFast? (e : Expr) : TacticM (Option Expr) := do
@@ -623,8 +613,7 @@ private meta partial def provePosFast? (e : Expr) : TacticM (Option Expr) := do
 private meta def proveNeZero? (x : Expr) : TacticM (Option Expr) := do
   if let some n ← natVal? x then
     if n > 0 then return some (← mkAppM ``Nat.succ_ne_zero #[mkNatLit (n - 1)])
-  let some hpos ← provePosFast? x | return none
-  return some (← mkAppM ``Nat.ne_of_gt #[hpos])
+  (← provePosFast? x).mapM fun hpos => mkAppM ``Nat.ne_of_gt #[hpos]
 
 private meta def natLogVal (b n : ℕ) : ℕ :=
   let rec go (fuel acc : ℕ) : ℕ :=
@@ -642,9 +631,7 @@ private meta def pushUniqBy {α : Type} (eq : α → α → MetaM Bool) (arr : A
   for y in arr do if ← eq y x then return arr
   return arr.push x
 
-private meta def pairEq (p q : Expr × Expr) : MetaM Bool :=
-  andM (defEq p.1 q.1) (defEq p.2 q.2)
-
+private meta def pairEq (p q : Expr × Expr) : MetaM Bool := andM (defEq p.1 q.1) (defEq p.2 q.2)
 private meta def tripleEq (p q : Expr × Expr × Expr) : MetaM Bool :=
   andM (defEq p.1 q.1) (defEq p.2.1 q.2.1)
 
@@ -704,12 +691,10 @@ private meta def addFact (g : MVarId) (facts : IO.Ref (Array Expr)) (pf : Expr) 
     MetaM MVarId := do
   let ty ← instantiateMVars (← inferType pf)
   if ty.hasMVar then return g
-  let okInst ← IO.mkRef (#[] : Array Expr)
-  if ← hasExoticNatOp ty okInst then return g
+  if ← hasExoticNatOp ty (← IO.mkRef #[]) then return g
   for prev in ← facts.get do if ← defEq prev ty then return g
   facts.modify (·.push ty)
-  let (_, g') ← g.note (← mkFreshUserName `_natLogSafe) pf
-  return g'
+  return (← g.note (← mkFreshUserName `_natLogSafe) pf).2
 
 /-- Saturate `g` with bounded `Nat.log` / `Nat.clog` / `^` bridge and monotonicity facts, then
 try `omega`. Returns `true` iff `g` is closed. -/
@@ -774,21 +759,24 @@ private meta def saturateAndClose (g : MVarId) : TacticM Bool := do
     let mut powList := if atoms.pows.size > 8 then atoms.pows.extract 0 8 else atoms.pows
     for p in (← cur.withContext (collectAllAtoms target)).pows do
       powList ← pushUniqBy pairEq powList p 8
-    powList ← powList.filterM fun (a, k) => cur.withContext do
-      andM (not <$> hasUnsafeGroundNat (mkPow a k)) (isSafePowExp k)
-    let mut powPos : Array (Expr × Expr × Expr) := #[]
+    powList := (← powList.filterM fun (a, k) => cur.withContext do
+      andM (not <$> hasUnsafeGroundNat (mkPow a k)) (isSafePowExp k)).reverse
+    let mut powPos : Array (Option Expr) := #[]
     for (a, k) in powList do
-      if let some ha0 ← cur.withContext (proveBaseLt? 0 a) then
-        powPos := powPos.push (a, k, ha0)
-        cur ← addIn cur (mkAppM ``Nat.one_le_pow #[k, a, ha0])
-      if (← natVal? a) == some 2 then
-        cur ← addIn cur (mkAppOptM ``Nat.lt_two_pow_self #[some k])
+      let ha0? ← cur.withContext (proveBaseLt? 0 a)
+      powPos := powPos.push ha0?
+      if let some ha0 := ha0? then cur ← addIn cur (mkAppM ``Nat.one_le_pow #[k, a, ha0])
+      if (← natVal? a) == some 2 then cur ← addIn cur (mkAppOptM ``Nat.lt_two_pow_self #[some k])
     if ← tryOmega cur then return true
-    for i in [:powPos.size] do
-      let (a1, k1, ha0) := powPos[i]!
+    for i in [:powList.size] do
+      let (a1, k1) := powList[i]!
+      let mut ha0? := powPos[i]!; let mut triedHa0 := ha0?.isSome
       for j in [:powList.size] do
+        if i == j then continue
         let (a2, k2) := powList[j]!
         if ← andM (defEq a1 a2) (not <$> defEq k1 k2) then
+          if !triedHa0 then triedHa0 := true; ha0? ← cur.withContext (proveBaseLt? 0 a1)
+          let some ha0 := ha0? | break
           if let some hle ← cur.withContext (proveNat? (mkLe k1 k2)) then
             cur ← addIn cur (mkAppM ``Nat.pow_le_pow_right #[ha0, hle])
             if let some ha1 ← cur.withContext (proveBaseLt? 1 a1) then
@@ -822,14 +810,12 @@ private meta def lookupLowerPow? (b e : Expr) : MetaM (Option (Expr × Expr)) :=
 
 private meta def findAtomFor (arr : Array (Expr × Expr × Expr)) (b x : Expr) :
     MetaM (Option (Expr × Expr)) := do
-  for (b', x', atomE) in arr do
-    if ← andM (defEq b' b) (defEq x' x) then return some (x', atomE)
+  for (b', x', atomE) in arr do if ← andM (defEq b' b) (defEq x' x) then return some (x', atomE)
   return none
 
 private meta def findSizeAtom (arr : Array (Expr × Expr)) (x : Expr) :
     MetaM (Option (Expr × Expr)) := do
-  for (x', atomE) in arr do
-    if ← defEq x' x then return some (x', atomE)
+  for (x', atomE) in arr do if ← defEq x' x then return some (x', atomE)
   return none
 
 /-- Synthesize `(u, isStrict, pf)` with `pf : e ≤ b ^ u` (or `e < b ^ u` when `isStrict`). -/
@@ -952,9 +938,8 @@ private meta partial def upperPow (b : Expr) (hb? : Option Expr) (hb0 : Expr)
       return some (mkNatLit 1, false,
         ← mkLeOfLeEq hle (← mkEqSymm (← mkAppM ``Nat.pow_one #[b])))
   if let some e' ← expandLet? e then
-    if let some res ←
-        upperPow b hb? hb0 atoms rhsAtoms wantStrict (fuel - 1) e' visited allowSelfPow then
-      return some res
+    if let some res ← upperPow b hb? hb0 atoms rhsAtoms wantStrict (fuel - 1) e' visited
+        allowSelfPow then return some res
   if allowSelfPow then
     if let some res ← chainLocal true then return some res
   if let some hb := hb? then
