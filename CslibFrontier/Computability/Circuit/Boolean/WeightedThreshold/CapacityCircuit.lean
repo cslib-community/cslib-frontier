@@ -38,6 +38,8 @@ wire is not part of this readout.
 
 ## Main definitions
 
+* `Cslib.Circuits.Boolean.WeightedThreshold.weightedBlockDecomposition`: a real-weight
+  scalar-activation program as gate-by-gate scalar blocks.
 * `Cslib.Circuits.Boolean.WeightedThreshold.blockDecomposition`: a native program as scalar blocks.
 * `Cslib.Circuits.Boolean.WeightedThreshold.evalFrom`: gate evaluation with fixed overrides and
   parametric input contributions.
@@ -49,7 +51,9 @@ wire is not part of this readout.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.WeightedThreshold.cost_blockDecomposition`: exact cost `4 ^ |inputGates|`.
+* `Cslib.Circuits.Boolean.WeightedThreshold.cost_weightedBlockDecomposition`,
+  `Cslib.Circuits.Boolean.WeightedThreshold.cost_blockDecomposition`: exact gate-by-gate costs
+  `∏ j ∈ active, max 1 (4 * T j)` and `4 ^ |inputGates|`.
 * `Cslib.Circuits.Boolean.WeightedThreshold.two_pow_lt_mul_four_pow_inputGates`,
   `Cslib.Circuits.Boolean.WeightedThreshold.lt_two_mul_add_two_mul_inputGates`: the C1 bounds.
 * `Cslib.Circuits.Boolean.WeightedThreshold.piecesAtMost_evalFrom`,
@@ -77,9 +81,16 @@ open Finset
 
 variable {n g : ℕ}
 
+/-- The capacity cost of `BlockKind.oneDim T` equals `max 1 (4 * T)`. -/
+theorem cost_oneDim_eq_max (T : ℕ) : (BlockKind.oneDim T).cost = max 1 (4 * T) := by
+  simp only [BlockKind.cost]
+  split_ifs with hT
+  · simp [hT]
+  · omega
+
 /-- Revealing one more gate of a masked valuation: the values of `v` before `gate + 1`, with
 later gates reading `false`, are those before `gate` updated at `gate` to `v gate`. -/
-theorem ite_val_lt_succ_eq_update (v : Fin g → Bool) (gate : Fin g) :
+private theorem ite_val_lt_succ_eq_update (v : Fin g → Bool) (gate : Fin g) :
     (fun j : Fin g => if j.val < gate.val + 1 then v j else false) =
       Function.update (fun j => if j.val < gate.val then v j else false) gate (v gate) := by
   funext j
@@ -91,69 +102,106 @@ theorem ite_val_lt_succ_eq_update (v : Fin g → Bool) (gate : Fin g) :
     have heq : (j.val < gate.val + 1) ↔ j.val < gate.val := by omega
     simp only [heq]
 
-private theorem masked_eval_succ (p : Program signature n g) (gate : Fin g) (x : Fin n → Bool) :
-    (fun j : Fin g => if j.val < gate.val + 1 then p.eval interpretation x j else false) =
-      Function.update (fun j => if j.val < gate.val then p.eval interpretation x j else false)
-        gate (decide ((p.lines gate).op.threshold ≤
-          (∑ i, inputWeight p gate i * (x i).toNat) +
-          ∑ j, gateWeight p gate j *
-            (if j.val < gate.val then p.eval interpretation x j else false).toNat)) := by
-  rw [ite_val_lt_succ_eq_update, eval_gate_eq_of_forall_lt p x gate
-    (v := fun j => if j.val < gate.val then p.eval interpretation x j else false)
-    fun j hj => by simp [hj]]
+private theorem masked_weighted_succ {σ : Signature} (p : Program σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (activate : σ.Op → ℝ → Bool)
+    (gate : Fin g) (x : Fin n → Bool) :
+    (fun j : Fin g => if j.val < gate.val + 1 then
+        p.eval (weightedInterpretation weight activate) x j else false) =
+      Function.update
+        (fun j => if j.val < gate.val then
+          p.eval (weightedInterpretation weight activate) x j else false)
+        gate (activate (p.lines gate).op
+          ((∑ i, wireWeight (p.lines gate) weight (.input i) * (x i).toNat) +
+          ∑ j, wireWeight (p.lines gate) weight (.gate j) *
+            (if j.val < gate.val then
+              p.eval (weightedInterpretation weight activate) x j else false).toNat)) := by
+  rw [ite_val_lt_succ_eq_update,
+    eval_weighted_gate_eq_of_forall_lt p weight activate x gate
+      (v := fun j => if j.val < gate.val then
+        p.eval (weightedInterpretation weight activate) x j else false)
+      fun j hj => by simp [hj]]
 
-private theorem masked_eval_step (p : Program signature n g) (gate : Fin g) :
-    (BlockKind.oneDim (if gate ∈ inputGates p then 1 else 0)).Step
-      (fun x j => if j.val < gate.val then p.eval interpretation x j else false)
-      (fun x j => if j.val < gate.val + 1 then p.eval interpretation x j else false) := by
+private theorem masked_weighted_step {σ : Signature} (p : Program σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (activate : σ.Op → ℝ → Bool)
+    (active : Finset (Fin g)) (T : Fin g → ℕ)
+    (hzero : ∀ j ∉ active, ∀ i, wireWeight (p.lines j) weight (.input i) = 0)
+    (hT : ∀ j ∈ active, ChangesAtMost (activate (p.lines j).op) (T j)) (gate : Fin g) :
+    (BlockKind.oneDim (if gate ∈ active then T gate else 0)).Step
+      (fun x j => if j.val < gate.val then
+        p.eval (weightedInterpretation weight activate) x j else false)
+      (fun x j => if j.val < gate.val + 1 then
+        p.eval (weightedInterpretation weight activate) x j else false) := by
   classical
-  by_cases hgate : gate ∈ inputGates p
+  by_cases hgate : gate ∈ active
   · simp only [hgate, ite_true, BlockKind.Step]
-    refine ⟨inputWeight p gate,
-      fun z t => Function.update z gate (decide ((p.lines gate).op.threshold ≤
-        t + ∑ j, gateWeight p gate j * (z j).toNat)), ?_, ?_⟩
-    · intro z
-      exact ((ChangesAtMost.decide_le _).comp (Function.update z gate)).comp_monotone
-        (monotone_id.add_const _)
-    · exact masked_eval_succ p gate
+    exact ⟨fun i => wireWeight (p.lines gate) weight (.input i),
+      fun z t => Function.update z gate (activate (p.lines gate).op
+        (t + ∑ j, wireWeight (p.lines gate) weight (.gate j) * (z j).toNat)),
+      fun z => ((hT gate hgate).comp_monotone (monotone_id.add_const _)).comp
+        (Function.update z gate),
+      masked_weighted_succ p weight activate gate⟩
   · simp only [hgate, ite_false, BlockKind.Step]
-    refine ⟨fun _ => 0,
-      fun z _ => Function.update z gate (decide ((p.lines gate).op.threshold ≤
-        ∑ j, gateWeight p gate j * (z j).toNat)), ?_, ?_⟩
-    · intro z
-      exact ChangesAtMost.const _
-    · intro x
-      simpa only [inputWeight_eq_zero_of_not_mem p hgate, zero_mul, sum_const_zero,
-        zero_add] using masked_eval_succ p gate x
+    exact ⟨fun _ => 0,
+      fun z _ => Function.update z gate (activate (p.lines gate).op
+        (∑ j, wireWeight (p.lines gate) weight (.gate j) * (z j).toNat)),
+      fun _ => ChangesAtMost.const _, fun x => by
+        simpa only [hzero gate hgate, zero_mul, sum_const_zero, zero_add] using
+          masked_weighted_succ p weight activate gate x⟩
+
+/-- Revealing the gate evaluation of any real-weight scalar-activation program one gate at a time
+gives a scalar block decomposition: gates in `active` use change bound `T j`, and every gate
+outside `active` has zero aggregated input weights and change bound `0`. -/
+noncomputable abbrev weightedBlockDecomposition {σ : Signature} (p : Program σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (activate : σ.Op → ℝ → Bool)
+    (readout : (Fin g → Bool) → Bool) (active : Finset (Fin g)) (T : Fin g → ℕ)
+    (hzero : ∀ j ∉ active, ∀ i, wireWeight (p.lines j) weight (.input i) = 0)
+    (hT : ∀ j ∈ active, ChangesAtMost (activate (p.lines j).op) (T j)) :
+    BlockDecomposition (fun x => readout (p.eval (weightedInterpretation weight activate) x))
+      (Fin g → Bool) where
+  length := g
+  kind := fun i => .oneDim (if h : i < g then if ⟨i, h⟩ ∈ active then T ⟨i, h⟩ else 0 else 0)
+  history := fun i x j =>
+    if j.val < i then p.eval (weightedInterpretation weight activate) x j else false
+  output := readout
+  history_zero := by simp
+  step := fun i hi => by
+    simpa only [dite_eq_left hi] using
+      masked_weighted_step p weight activate active T hzero hT ⟨i, hi⟩
+  output_history := fun x => by simp
+
+/-- Each gate `j ∈ active` costs `max 1 (4 * T j)`, and every other gate costs `1`. -/
+theorem cost_weightedBlockDecomposition {σ : Signature} (p : Program σ n g)
+    (weight : ∀ op : σ.Op, Fin (σ.Arity op) → ℝ) (activate : σ.Op → ℝ → Bool)
+    (readout : (Fin g → Bool) → Bool) (active : Finset (Fin g)) (T : Fin g → ℕ)
+    (hzero : ∀ j ∉ active, ∀ i, wireWeight (p.lines j) weight (.input i) = 0)
+    (hT : ∀ j ∈ active, ChangesAtMost (activate (p.lines j).op) (T j)) :
+    (weightedBlockDecomposition p weight activate readout active T hzero hT).cost =
+      ∏ j ∈ active, max 1 (4 * T j) := by
+  classical
+  simp only [BlockDecomposition.cost, ← Fin.prod_univ_eq_prod_range, dite_eq_left, Fin.isLt]
+  have hcost (j : Fin g) :
+      (BlockKind.oneDim (if j ∈ active then T j else 0)).cost =
+        if j ∈ active then max 1 (4 * T j) else 1 := by
+    rw [cost_oneDim_eq_max]
+    split_ifs <;> simp
+  simp only [hcost, Finset.prod_ite_mem, Finset.univ_inter]
 
 /-- Revealing the existing gate evaluation one gate at a time gives a scalar block decomposition.
 The output may be any fixed Boolean readout of the gate values. -/
 noncomputable def blockDecomposition (p : Program signature n g)
     (readout : (Fin g → Bool) → Bool) :
-    BlockDecomposition (fun x => readout (p.eval interpretation x)) (Fin g → Bool) where
-  length := g
-  kind := fun i => .oneDim (if h : i < g then if ⟨i, h⟩ ∈ inputGates p then 1 else 0 else 0)
-  history := fun i x j => if j.val < i then p.eval interpretation x j else false
-  output := readout
-  history_zero := by simp
-  step := fun i hi => by simpa only [dite_eq_left hi] using masked_eval_step p ⟨i, hi⟩
-  output_history := fun x => by simp
+    BlockDecomposition (fun x => readout (p.eval interpretation x)) (Fin g → Bool) :=
+  weightedBlockDecomposition p Op.weight (fun op t => decide (op.threshold ≤ t)) readout
+    (inputGates p) (fun _ => 1) (fun _ hj => inputWeight_eq_zero_of_not_mem p hj)
+    fun _ _ => ChangesAtMost.decide_le _
 
 /-- Every effective input-reading gate costs four, and every other gate costs one. -/
 theorem cost_blockDecomposition (p : Program signature n g)
     (readout : (Fin g → Bool) → Bool) :
-    (blockDecomposition p readout).cost = 4 ^ (inputGates p).card := by
-  classical
-  simp only [BlockDecomposition.cost, blockDecomposition]
-  rw [← Fin.prod_univ_eq_prod_range]
-  simp only [dite_eq_left, Fin.isLt]
-  have hcost (j : Fin g) :
-      (BlockKind.oneDim (if j ∈ inputGates p then 1 else 0)).cost =
-        if j ∈ inputGates p then 4 else 1 := by
-    by_cases h : j ∈ inputGates p <;> simp [h, BlockKind.cost]
-  simp only [hcost]
-  rw [Finset.prod_ite_mem_eq]
-  simp
+    (blockDecomposition p readout).cost = 4 ^ (inputGates p).card :=
+  (cost_weightedBlockDecomposition p Op.weight (fun op t => decide (op.threshold ≤ t)) readout
+    (inputGates p) (fun _ => 1) (fun _ hj => inputWeight_eq_zero_of_not_mem p hj)
+    fun _ _ => ChangesAtMost.decide_le _).trans (by simp)
 
 /-- **C1 capacity bound.** Any Boolean readout of a weighted program's gate values computing a
 function whose two fibers are `K`-rectangle-free satisfies this input-reading-gate bound. -/
@@ -187,15 +235,6 @@ noncomputable def evalFrom (p : Program signature n g) (fixed : Finset (Fin g))
       ∑ prior : Fin g, if _h : prior < gate then
         gateWeight p gate prior * (evalFrom p fixed η z prior).toNat else 0)
 termination_by gate
-
-private theorem evalFrom_eq (p : Program signature n g) (fixed : Finset (Fin g)) (η : Fin g → Bool)
-    (z : Fin g → ℝ) (gate : Fin g) :
-    evalFrom p fixed η z gate = if gate ∈ fixed then η gate else
-      decide ((p.lines gate).op.threshold ≤ z gate +
-        ∑ prior : Fin g, if prior < gate then
-          gateWeight p gate prior * (evalFrom p fixed η z prior).toNat else 0) := by
-  rw [evalFrom]
-  simp only [dite_eq_ite]
 
 /-- Overriding gates by their true values and feeding the other gates their true weighted input
 sums recovers the ordinary evaluation, gate by gate. -/
@@ -236,51 +275,19 @@ private theorem activeCount_succ (fixed : Finset (Fin g)) (slope : Fin g → ℝ
     activeCount fixed slope (d + 1) = activeCount fixed slope d +
       if j₀ ∉ fixed ∧ slope j₀ ≠ 0 then 1 else 0 := by
   classical
-  unfold activeCount
-  split_ifs with hc
-  · rw [← Finset.card_insert_of_notMem (s := Finset.univ.filter fun j : Fin g =>
-      j.val < d ∧ j ∉ fixed ∧ slope j ≠ 0) (a := j₀) (by simp [hj₀])]
-    congr 1
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    constructor
-    · rintro ⟨h1, h2, h3⟩
-      by_cases hj : j.val = d
-      · left
-        exact Fin.ext (hj.trans hj₀.symm)
-      · right
-        exact ⟨by omega, h2, h3⟩
-    · rintro (rfl | ⟨h1, h2, h3⟩)
-      · exact ⟨by omega, hc⟩
-      · exact ⟨by omega, h2, h3⟩
-  · rw [add_zero]
-    congr 1
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨h1, h2, h3⟩
-      refine ⟨?_, h2, h3⟩
-      by_contra hj
-      have : j = j₀ := Fin.ext (by omega)
-      subst this
-      exact hc ⟨h2, h3⟩
-    · rintro ⟨h1, h2, h3⟩
-      exact ⟨by omega, h2, h3⟩
-
-private theorem prefixValues_succ (p : Program signature n g) (fixed : Finset (Fin g))
-    (η : Fin g → Bool) (slope : Fin g → ℝ) {d : ℕ} (j₀ : Fin g) (hj₀ : j₀.val = d) (t : ℝ) :
-    prefixValues p fixed η slope (d + 1) t = Function.update (prefixValues p fixed η slope d t)
-      j₀ (evalFrom p fixed η (fun k => slope k * t) j₀) := by
-  funext j
+  simp only [activeCount, Finset.card_filter]
+  have hterm : (if j₀ ∉ fixed ∧ slope j₀ ≠ 0 then 1 else 0) =
+      ∑ j : Fin g, if j₀ = j then (if j ∉ fixed ∧ slope j ≠ 0 then 1 else 0) else 0 := by
+    simp
+  rw [hterm, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun j _ => ?_
   by_cases hj : j = j₀
   · subst hj
-    simp [prefixValues, hj₀]
-  · rw [Function.update_of_ne hj]
-    have hj' : j.val ≠ d := fun h => hj (Fin.ext (h.trans hj₀.symm))
-    simp only [prefixValues]
-    by_cases hlt : j.val < d
-    · rw [ite_eq_left hlt, ite_eq_left (by omega)]
-    · rw [ite_eq_right hlt, ite_eq_right (by omega)]
+    simp [hj₀]
+  · have hlt : (j.val < d + 1) ↔ j.val < d := by
+      have := Fin.val_ne_of_ne hj
+      omega
+    simp [Ne.symm hj, hlt]
 
 private theorem evalFrom_next (p : Program signature n g) (fixed : Finset (Fin g))
     (η : Fin g → Bool) (slope : Fin g → ℝ) {d : ℕ} (j₀ : Fin g) (hj₀ : j₀.val = d) (t : ℝ) :
@@ -289,9 +296,10 @@ private theorem evalFrom_next (p : Program signature n g) (fixed : Finset (Fin g
         decide ((p.lines j₀).op.threshold ≤ slope j₀ * t +
           ∑ k : Fin g, if k < j₀ then
             gateWeight p j₀ k * (prefixValues p fixed η slope d t k).toNat else 0) := by
-  rw [evalFrom_eq]
+  rw [evalFrom]
+  simp only [dite_eq_ite]
   have hsum : (∑ k : Fin g, if k < j₀ then
-      gateWeight p j₀ k * (evalFrom p fixed η (fun k => slope k * t) k).toNat else 0) =
+        gateWeight p j₀ k * (evalFrom p fixed η (fun k => slope k * t) k).toNat else 0) =
       ∑ k : Fin g, if k < j₀ then
         gateWeight p j₀ k * (prefixValues p fixed η slope d t k).toNat else 0 := by
     refine Finset.sum_congr rfl fun k _ => ?_
@@ -301,98 +309,68 @@ private theorem evalFrom_next (p : Program signature n g) (fixed : Finset (Fin g
     · rfl
   rw [hsum]
 
-private theorem bool_eq_of_toNat_eq : ∀ a b : Bool, a.toNat = b.toNat → a = b := by decide
-
-private theorem bool_eq_of_not_toNat_eq : ∀ a b : Bool, (!a).toNat = (!b).toNat → a = b := by
-  decide
-
 /-- Deciding a weaker proposition gives a larger bit. -/
 private theorem toNat_decide_le {P Q : Prop} [Decidable P] [Decidable Q] (h : P → Q) :
     (decide P).toNat ≤ (decide Q).toNat := by
   by_cases hP : P <;> simp [hP, h]
 
 private theorem piecesAtMost_prefixValues (p : Program signature n g) (fixed : Finset (Fin g))
-    (η : Fin g → Bool) (slope : Fin g → ℝ) (d : ℕ) :
+    (η : Fin g → Bool) (slope : Fin g → ℝ) (d : ℕ) (hd : d ≤ g) :
     PiecesAtMost (prefixValues p fixed η slope d) (2 ^ activeCount fixed slope d) := by
   induction d with
   | zero =>
-    refine ⟨fun _ => 0, monotone_const, fun _ => by positivity, fun t t' _ => ?_⟩
-    funext j
-    simp [prefixValues]
+    exact ⟨fun _ => 0, monotone_const, fun _ => by positivity,
+      fun _ _ _ => funext fun _ => by simp [prefixValues]⟩
   | succ d ih =>
-    by_cases hd : d < g
-    swap
-    · have heq : prefixValues p fixed η slope (d + 1) = prefixValues p fixed η slope d := by
-        funext t j
-        simp only [prefixValues]
-        rw [ite_eq_left (by omega), ite_eq_left (by omega)]
-      have hcount : activeCount fixed slope (d + 1) = activeCount fixed slope d := by
-        unfold activeCount
-        congr 1
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨fun ⟨_, h2⟩ => ⟨by omega, h2⟩, fun ⟨_, h2⟩ => ⟨by omega, h2⟩⟩
-      rw [heq, hcount]
-      exact ih
-    obtain ⟨π, mono, lt, fac⟩ := ih
-    obtain ⟨j₀, hj₀⟩ : ∃ j₀ : Fin g, j₀.val = d := ⟨⟨d, hd⟩, rfl⟩
-    let F : (Fin g → Bool) → ℝ := fun v => ∑ k : Fin g,
-      if k < j₀ then gateWeight p j₀ k * (v k).toNat else 0
-    have hsucc := prefixValues_succ p fixed η slope j₀ hj₀
-    have hnext := evalFrom_next p fixed η slope j₀ hj₀
-    rw [activeCount_succ fixed slope j₀ hj₀]
-    by_cases hfix : j₀ ∈ fixed
-    · simp only [hfix, not_true_eq_false, false_and, ite_false, add_zero]
+    obtain ⟨π, mono, lt, fac⟩ := ih (Nat.le_of_succ_le hd)
+    let j₀ : Fin g := ⟨d, hd⟩
+    have hsucc (t : ℝ) : prefixValues p fixed η slope (d + 1) t =
+        Function.update (prefixValues p fixed η slope d t) j₀
+          (evalFrom p fixed η (fun m => slope m * t) j₀) :=
+      ite_val_lt_succ_eq_update _ j₀
+    have hnext := evalFrom_next p fixed η slope (d := d) j₀ rfl
+    rw [activeCount_succ fixed slope (d := d) j₀ rfl]
+    by_cases hact : j₀ ∉ fixed ∧ slope j₀ ≠ 0
+    · rw [ite_eq_left hact]
+      let val : ℝ → Bool := fun t => evalFrom p fixed η (fun k => slope k * t) j₀
+      let b : ℝ → ℕ := fun t => (if 0 < slope j₀ then val t else !val t).toNat
+      have hb1 (t : ℝ) : b t ≤ 1 := Bool.toNat_le _
+      have hbmono (t t' : ℝ) (htt' : t ≤ t') (e : π t = π t') : b t ≤ b t' := by
+        simp only [b, val, hnext, ite_eq_right hact.1, fac t t' e]
+        split_ifs with hpos
+        · have := mul_le_mul_of_nonneg_left htt' hpos.le
+          exact toNat_decide_le fun h => by linarith
+        · have := mul_le_mul_of_nonpos_left htt' (not_lt.mp hpos)
+          simp only [← decide_not]
+          exact toNat_decide_le fun h h' => h (by linarith)
+      refine ⟨fun t => 2 * π t + b t, fun t t' htt' => ?_, fun t => ?_, fun t t' e => ?_⟩
+      · dsimp only
+        have := hb1 t
+        rcases (mono htt').lt_or_eq with h | h
+        · omega
+        · have := hbmono t t' htt' h
+          omega
+      · dsimp only
+        have := lt t
+        have := hb1 t
+        rw [pow_succ]
+        omega
+      · dsimp only at e
+        have h1 := hb1 t
+        have h2 := hb1 t'
+        have hπ : π t = π t' := by omega
+        have hbb : b t = b t' := by omega
+        have hgg : val t = val t' := by
+          by_cases hpos : 0 < slope j₀ <;>
+            cases ht : val t <;> cases ht' : val t' <;> simp [b, hpos, ht, ht'] at hbb ⊢
+        rw [hsucc t, hsucc t', fac t t' hπ]
+        exact congrArg _ hgg
+    · rw [ite_eq_right hact, add_zero]
       refine ⟨π, mono, lt, fun t t' e => ?_⟩
-      rw [hsucc t, hsucc t', fac t t' e, hnext t, hnext t', ite_eq_left hfix, ite_eq_left hfix]
-    by_cases hslope : slope j₀ = 0
-    · simp only [hslope, ne_eq, not_true_eq_false, and_false, ite_false, add_zero]
-      refine ⟨π, mono, lt, fun t t' e => ?_⟩
-      rw [hsucc t, hsucc t', hnext t, hnext t', ite_eq_right hfix, ite_eq_right hfix, hslope,
-        zero_mul, zero_mul, fac t t' e]
-    simp only [hfix, not_false_eq_true, hslope, ne_eq, and_self, ite_true]
-    let val : ℝ → Bool := fun t => evalFrom p fixed η (fun k => slope k * t) j₀
-    have hval : ∀ t, val t = decide ((p.lines j₀).op.threshold ≤ slope j₀ * t +
-        F (prefixValues p fixed η slope d t)) := by
-      intro t
-      simp only [val, F]
-      rw [hnext t, ite_eq_right hfix]
-    let b : ℝ → ℕ := fun t => (if 0 < slope j₀ then val t else !val t).toNat
-    have hb1 : ∀ t, b t ≤ 1 := fun t => Bool.toNat_le _
-    have hbmono : ∀ t t', t ≤ t' → π t = π t' → b t ≤ b t' := by
-      intro t t' htt' e
-      simp only [b, hval, fac t t' e]
-      split_ifs with hpos
-      · have := mul_le_mul_of_nonneg_left htt' hpos.le
-        exact toNat_decide_le fun h => by linarith
-      · have := mul_le_mul_of_nonpos_left htt' (not_lt.mp hpos)
-        simp only [← decide_not]
-        exact toNat_decide_le fun h h' => h (by linarith)
-    refine ⟨fun t => 2 * π t + b t, ?_, ?_, ?_⟩
-    · intro t t' htt'
-      have := hb1 t
-      rcases (mono htt').lt_or_eq with h | h
-      · dsimp only; omega
-      · have := hbmono t t' htt' h
-        dsimp only; omega
-    · intro t
-      have := lt t
-      have := hb1 t
-      change 2 * π t + b t < 2 ^ (activeCount fixed slope d + 1)
-      rw [pow_succ]
-      omega
-    · intro t t' e
-      simp only at e
-      have h1 := hb1 t
-      have h2 := hb1 t'
-      have hπ : π t = π t' := by omega
-      have hbb : b t = b t' := by omega
-      have hgg : val t = val t' := by
-        simp only [b] at hbb
-        split_ifs at hbb
-        exacts [bool_eq_of_toNat_eq _ _ hbb, bool_eq_of_not_toNat_eq _ _ hbb]
-      rw [hsucc t, hsucc t', fac t t' hπ]
-      exact congrArg _ hgg
+      rw [hsucc t, hsucc t', fac t t' e, hnext t, hnext t', fac t t' e]
+      by_cases hfix : j₀ ∈ fixed
+      · simp [hfix]
+      · simp [hfix, show slope j₀ = 0 by tauto]
 
 open scoped Classical in
 /-- **Lemma 2 (pieces of a run).** If every gate outside `fixed` receives the input contribution
@@ -402,7 +380,7 @@ theorem piecesAtMost_evalFrom (p : Program signature n g) (fixed : Finset (Fin g
     (η : Fin g → Bool) (slope : Fin g → ℝ) :
     PiecesAtMost (fun t => evalFrom p fixed η (fun gate => slope gate * t))
       (2 ^ (Finset.univ.filter fun gate => gate ∉ fixed ∧ slope gate ≠ 0).card) := by
-  have h := piecesAtMost_prefixValues p fixed η slope g
+  have h := piecesAtMost_prefixValues p fixed η slope g le_rfl
   have heq : prefixValues p fixed η slope g =
       fun t => evalFrom p fixed η (fun gate => slope gate * t) := by
     funext t gate
@@ -551,12 +529,6 @@ noncomputable def DirectionRuns.toBlockDecomposition (p : Program signature n g)
     funext gate
     simp [R.run_lt gate]
 
-private theorem DirectionRuns.cost_toBlockDecomposition (p : Program signature n g)
-    (readout : (Fin g → Bool) → Bool) {B : ℕ} (R : DirectionRuns p B) :
-    (R.toBlockDecomposition p readout).cost =
-      ∏ i ∈ Finset.range B, (BlockKind.oneDim (2 ^ R.size i - 1)).cost :=
-  rfl
-
 /-! ### Capacity and logarithmic corollaries (C1, C2, C3, C2′) -/
 
 private theorem two_pow_succ_le (r : ℕ) : 2 ^ (r + 1) ≤ 4 ^ r + 1 := by
@@ -582,13 +554,6 @@ private theorem cost_oneDim_le_four_mul (r : ℕ) :
   have := Nat.one_le_two_pow (n := r)
   simp only [BlockKind.cost]
   split_ifs <;> omega
-
-/-- The capacity cost of `BlockKind.oneDim T` equals `max 1 (4 * T)`. -/
-theorem cost_oneDim_eq_max (T : ℕ) : (BlockKind.oneDim T).cost = max 1 (4 * T) := by
-  simp only [BlockKind.cost]
-  split_ifs with hT
-  · simp [hT]
-  · omega
 
 /-- The product of the one-dimensional block costs over all runs is at most
 `4 ^ (inputGates p).card`. -/
@@ -622,20 +587,6 @@ private theorem lt_of_two_pow_lt_mul {n k K X e : ℕ} (hK : K ≤ 2 ^ k) (hX : 
           ring
   exact (Nat.pow_lt_pow_iff_right (by norm_num)).mp (h.trans_le hle)
 
-/-- **Theorem U for threshold programs.** Split the gates of a threshold program into `B`
-consecutive runs along single directions, with `rᵢ` input-reading gates in run `i`. Then
-`2 ^ n < 4 * K ^ 2 * ∏ i, cᵢ`, where `cᵢ = 4 * (2 ^ rᵢ - 1)` if `rᵢ ≥ 1` and `cᵢ = 1`
-otherwise. -/
-private theorem two_pow_lt_of_directionRuns (p : Program signature n g)
-    (readout : (Fin g → Bool) → Bool) {B : ℕ} (R : DirectionRuns p B)
-    {f : Cslib.BooleanFunction n} {K : ℕ}
-    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
-    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
-    2 ^ n < 4 * K ^ 2 * ∏ i ∈ Finset.range B, (BlockKind.oneDim (2 ^ R.size i - 1)).cost := by
-  have h := (R.toBlockDecomposition p readout).two_pow_lt_mul_cost
-    (fun b => by simpa only [hreadout] using hf b)
-  simpa only [DirectionRuns.cost_toBlockDecomposition] using h
-
 /-- **C1, logarithmic form.** With `K ≤ 2 ^ k`, every threshold program computing `f` has
 `n < 2 * k + 2 + 2 * |inputGates p|`. -/
 theorem lt_two_mul_add_two_mul_inputGates (p : Program signature n g)
@@ -655,59 +606,6 @@ theorem circuit_lt_two_mul_add_two_mul_inputGates (c : Circuit signature n 1)
   lt_of_two_pow_lt_mul hK (by rw [pow_mul]; norm_num)
     (circuit_two_pow_lt_mul_four_pow_inputGates c houtput hcomputes hf)
 
-/-- **C2: one direction.** If every input weight vector of a threshold program computing `f` is a
-real multiple of one vector `w`, then `2 ^ n < 16 * K ^ 2 * 2 ^ |inputGates p|`. -/
-theorem two_pow_lt_of_direction (p : Program signature n g)
-    (readout : (Fin g → Bool) → Bool) (w : Fin n → ℝ)
-    (along : ∀ gate, ∃ c : ℝ, inputWeight p gate = c • w)
-    {f : Cslib.BooleanFunction n} {K : ℕ}
-    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
-    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
-    2 ^ n < 16 * K ^ 2 * 2 ^ (inputGates p).card := by
-  have h := (two_pow_lt_of_directionRuns p readout (singleRun p w along) hreadout hf).trans_le
-    (Nat.mul_le_mul_left _ (singleRun p w along).prod_cost_le_four_pow_mul)
-  calc 2 ^ n < 4 * K ^ 2 * (4 ^ 1 * 2 ^ (inputGates p).card) := h
-    _ = 16 * K ^ 2 * 2 ^ (inputGates p).card := by ring
-
-/-- **C2, logarithmic form.** With `K ≤ 2 ^ k`, a threshold program computing `f` whose input
-weight vectors are all multiples of one vector has `n < 2 * k + 4 + |inputGates p|`. -/
-theorem lt_of_direction (p : Program signature n g)
-    (readout : (Fin g → Bool) → Bool) (w : Fin n → ℝ)
-    (along : ∀ gate, ∃ c : ℝ, inputWeight p gate = c • w)
-    {f : Cslib.BooleanFunction n} {K k : ℕ} (hK : K ≤ 2 ^ k)
-    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
-    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
-    n < 2 * k + 4 + (inputGates p).card := by
-  have h := two_pow_lt_of_direction p readout w along hreadout hf
-  have := lt_of_two_pow_lt_mul (n := n) (X := 4 * 2 ^ (inputGates p).card)
-    (e := (inputGates p).card + 2) hK (by rw [pow_add]; omega) (h.trans_eq (by ring))
-  omega
-
-/-- The C2 single-direction bound for a single-output circuit whose output selects a gate. -/
-theorem circuit_two_pow_lt_of_direction (c : Circuit signature n 1)
-    (houtput : ∃ gate, c.outputs 0 = .gate gate) (w : Fin n → ℝ)
-    (along : ∀ gate, ∃ a : ℝ, inputWeight c.program gate = a • w)
-    {f : Cslib.BooleanFunction n} {K : ℕ}
-    (hcomputes : ∀ x, c.eval interpretation x 0 = f x)
-    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
-    2 ^ n < 16 * K ^ 2 * 2 ^ (inputGates c.program).card := by
-  obtain ⟨gate, hgate⟩ := houtput
-  apply two_pow_lt_of_direction c.program (fun z => z gate) w along ?_ hf
-  simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes
-
-/-- The logarithmic C2 single-direction bound for a single-output circuit whose output selects a
-gate. -/
-theorem circuit_lt_of_direction (c : Circuit signature n 1)
-    (houtput : ∃ gate, c.outputs 0 = .gate gate) (w : Fin n → ℝ)
-    (along : ∀ gate, ∃ a : ℝ, inputWeight c.program gate = a • w)
-    {f : Cslib.BooleanFunction n} {K k : ℕ} (hK : K ≤ 2 ^ k)
-    (hcomputes : ∀ x, c.eval interpretation x 0 = f x)
-    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
-    n < 2 * k + 4 + (inputGates c.program).card := by
-  obtain ⟨gate, hgate⟩ := houtput
-  apply lt_of_direction c.program (fun z => z gate) w along hK ?_ hf
-  simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes
-
 /-- **C3: direction runs.** If the gates of a threshold program computing `f` split into `B`
 consecutive runs along single directions, then `2 ^ n < 4 * K ^ 2 * 4 ^ B * 2 ^ |inputGates p|`. -/
 theorem two_pow_lt_of_runs (p : Program signature n g)
@@ -716,10 +614,11 @@ theorem two_pow_lt_of_runs (p : Program signature n g)
     (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
     (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
     2 ^ n < 4 * K ^ 2 * 4 ^ B * 2 ^ (inputGates p).card := by
-  have h := (two_pow_lt_of_directionRuns p readout R hreadout hf).trans_le
-    (Nat.mul_le_mul_left _ R.prod_cost_le_four_pow_mul)
-  calc 2 ^ n < 4 * K ^ 2 * (4 ^ B * 2 ^ (inputGates p).card) := h
-    _ = 4 * K ^ 2 * 4 ^ B * 2 ^ (inputGates p).card := by ring
+  have h : 2 ^ n < 4 * K ^ 2 * (4 ^ B * 2 ^ (inputGates p).card) :=
+    ((R.toBlockDecomposition p readout).two_pow_lt_mul_cost
+      fun b => by simpa only [hreadout] using hf b).trans_le
+      (Nat.mul_le_mul_left _ R.prod_cost_le_four_pow_mul)
+  exact h.trans_eq (by ring)
 
 /-- **C3, logarithmic form.** With `K ≤ 2 ^ k` and `B` direction runs,
 `n < 2 * k + 2 + 2 * B + |inputGates p|`. -/
@@ -756,6 +655,54 @@ theorem circuit_lt_of_runs (c : Circuit signature n 1)
     n < 2 * k + 2 + 2 * B + (inputGates c.program).card := by
   obtain ⟨gate, hgate⟩ := houtput
   apply lt_of_runs c.program (fun z => z gate) R hK ?_ hf
+  simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes
+
+/-- **C2: one direction.** If every input weight vector of a threshold program computing `f` is a
+real multiple of one vector `w`, then `2 ^ n < 16 * K ^ 2 * 2 ^ |inputGates p|`. -/
+theorem two_pow_lt_of_direction (p : Program signature n g)
+    (readout : (Fin g → Bool) → Bool) (w : Fin n → ℝ)
+    (along : ∀ gate, ∃ c : ℝ, inputWeight p gate = c • w)
+    {f : Cslib.BooleanFunction n} {K : ℕ}
+    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
+    2 ^ n < 16 * K ^ 2 * 2 ^ (inputGates p).card :=
+  (two_pow_lt_of_runs p readout (singleRun p w along) hreadout hf).trans_eq (by ring)
+
+/-- **C2, logarithmic form.** With `K ≤ 2 ^ k`, a threshold program computing `f` whose input
+weight vectors are all multiples of one vector has `n < 2 * k + 4 + |inputGates p|`. -/
+theorem lt_of_direction (p : Program signature n g)
+    (readout : (Fin g → Bool) → Bool) (w : Fin n → ℝ)
+    (along : ∀ gate, ∃ c : ℝ, inputWeight p gate = c • w)
+    {f : Cslib.BooleanFunction n} {K k : ℕ} (hK : K ≤ 2 ^ k)
+    (hreadout : ∀ x, readout (p.eval interpretation x) = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
+    n < 2 * k + 4 + (inputGates p).card := by
+  have := lt_of_runs p readout (singleRun p w along) hK hreadout hf
+  omega
+
+/-- The C2 single-direction bound for a single-output circuit whose output selects a gate. -/
+theorem circuit_two_pow_lt_of_direction (c : Circuit signature n 1)
+    (houtput : ∃ gate, c.outputs 0 = .gate gate) (w : Fin n → ℝ)
+    (along : ∀ gate, ∃ a : ℝ, inputWeight c.program gate = a • w)
+    {f : Cslib.BooleanFunction n} {K : ℕ}
+    (hcomputes : ∀ x, c.eval interpretation x 0 = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
+    2 ^ n < 16 * K ^ 2 * 2 ^ (inputGates c.program).card := by
+  obtain ⟨gate, hgate⟩ := houtput
+  apply two_pow_lt_of_direction c.program (fun z => z gate) w along ?_ hf
+  simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes
+
+/-- The logarithmic C2 single-direction bound for a single-output circuit whose output selects a
+gate. -/
+theorem circuit_lt_of_direction (c : Circuit signature n 1)
+    (houtput : ∃ gate, c.outputs 0 = .gate gate) (w : Fin n → ℝ)
+    (along : ∀ gate, ∃ a : ℝ, inputWeight c.program gate = a • w)
+    {f : Cslib.BooleanFunction n} {K k : ℕ} (hK : K ≤ 2 ^ k)
+    (hcomputes : ∀ x, c.eval interpretation x 0 = f x)
+    (hf : ∀ b : Bool, Frontier.RectangleFree {x | f x = b} K) :
+    n < 2 * k + 4 + (inputGates c.program).card := by
+  obtain ⟨gate, hgate⟩ := houtput
+  apply lt_of_direction c.program (fun z => z gate) w along hK ?_ hf
   simpa only [Circuit.eval_of_output_eq_gate hgate] using hcomputes
 
 /-- The one-block decomposition of a multilevel threshold function `F (∑ i, w i * (x i).toNat)`. -/

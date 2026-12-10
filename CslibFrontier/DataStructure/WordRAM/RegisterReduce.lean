@@ -1278,27 +1278,27 @@ abbrev initSetupOverhead (k_init : ℕ) : ℕ :=
   input q := decide (q ≠ L.pBase)
   output := L.output
 
-/-- Encoded standalone physical arguments derived from `encode` via `L.inPairs`. -/
-@[expose] def encodePhys {O : Type*} {r_ds k_init r_phys : ℕ}
-    (L : SubroutineLayout r_ds k_init r_phys) (encode : O → Fin r_ds → ℕ)
+/-- Encoded standalone physical arguments derived from `encode` via `inPairs`. -/
+@[expose] def encodePhys {O : Type*} {r_ds r_phys : ℕ}
+    (inPairs : List (Fin r_phys × Fin r_ds)) (encode : O → Fin r_ds → ℕ)
     (o : O) (q : Fin r_phys) : ℕ :=
-  match L.inPairs.find? (fun p => decide (p.1 = q)) with
+  match inPairs.find? (fun p => decide (p.1 = q)) with
   | some p => encode o p.2
   | none => 0
 
-/-- Physical inline argument-matching predicate induced by `argMatch` via `L.inPairs`. -/
-@[expose] def argMatchPhys {O : Type*} {r_ds k_init r_phys : ℕ}
-    (L : SubroutineLayout r_ds k_init r_phys) (argMatch : O → (Fin r_ds → ℕ) → Prop)
+/-- Physical inline argument-matching predicate induced by `argMatch` via `inPairs`. -/
+@[expose] def argMatchPhys {O : Type*} {r_ds r_phys : ℕ}
+    (inPairs : List (Fin r_phys × Fin r_ds)) (argMatch : O → (Fin r_ds → ℕ) → Prop)
     (o : O) (regs : Fin r_phys → ℕ) : Prop :=
-  ∀ rv : Fin r_ds → ℕ, (∀ p ∈ L.inPairs, rv p.2 = regs p.1) → argMatch o rv
+  ∀ rv : Fin r_ds → ℕ, (∀ p ∈ inPairs, rv p.2 = regs p.1) → argMatch o rv
 
-/-- Physical output decoder derived from `decode` via `L.outPairs`. -/
-@[expose] def decodeOutPhys {O : Type*} {Result : O → Type*} {r_ds k_init r_phys : ℕ}
-    (L : SubroutineLayout r_ds k_init r_phys)
+/-- Physical output decoder derived from `decode` via `outPairs`. -/
+@[expose] def decodeOutPhys {O : Type*} {Result : O → Type*} {r_ds r_phys : ℕ}
+    (outPairs : List (Fin r_ds × Fin r_phys))
     (decode : (o : O) → (Fin r_ds → ℕ) → Option (Result o))
     (o : O) (regs : Fin r_phys → ℕ) : Option (Result o) :=
   decode o fun i =>
-    match L.outPairs.find? (fun p => decide (p.1 = i)) with
+    match outPairs.find? (fun p => decide (p.1 = i)) with
     | some p => regs p.2
     | none => 0
 
@@ -1314,47 +1314,49 @@ theorem incCur_eval_reduced {B : Basis} {r_ds k_init r_phys w : ℕ}
   simpa [h1] using eval_addOp φ L.pCur L.pCur L.p1 x hfit
 
 /-- Physical encoded arguments fit in `w` bits when virtual input encodings fit. -/
-theorem encodePhys_fit {O : Type*} {r_ds k_init r_phys w : ℕ}
-    {L : SubroutineLayout r_ds k_init r_phys} {input : Fin r_ds → Bool}
+theorem encodePhys_fit {O : Type*} {r_ds r_phys w : ℕ}
+    {inPairs : List (Fin r_phys × Fin r_ds)} {input : Fin r_ds → Bool}
     {encode : O → Fin r_ds → ℕ} {o : O} (hfit : ∀ i, input i = true → Fits w (encode o i))
-    (honly : ∀ p ∈ L.inPairs, input p.2 = true) (q : Fin r_phys) :
-    Fits w (encodePhys L encode o q) := by
+    (honly : ∀ p ∈ inPairs, input p.2 = true) (q : Fin r_phys) :
+    Fits w (encodePhys inPairs encode o q) := by
   unfold encodePhys
-  cases hf : L.inPairs.find? (fun p => decide (p.1 = q)) with
+  cases hf : inPairs.find? (fun p => decide (p.1 = q)) with
   | none => exact fits_zero w
   | some p => exact hfit p.2 (honly p (List.mem_of_find?_eq_some hf))
 
-/-- `encodePhys` satisfies `argMatchPhys` whenever `L.inPairs` covers `argMatch`. -/
-theorem encodePhys_matches {O : Type*} {r_ds k_init r_phys : ℕ}
-    {L : SubroutineLayout r_ds k_init r_phys}
+/-- `encodePhys` satisfies `argMatchPhys` whenever `inPairs` covers `argMatch`. -/
+theorem encodePhys_matches {O : Type*} {r_ds r_phys : ℕ}
+    {inPairs : List (Fin r_phys × Fin r_ds)} {pBase : Fin r_phys}
+    (hne : ∀ p ∈ inPairs, p.1 ≠ pBase) (hnd : (inPairs.map Prod.fst).Nodup)
     {encode : O → Fin r_ds → ℕ} {argMatch : O → (Fin r_ds → ℕ) → Prop} {o : O}
-    (hcov : ∀ rv : Fin r_ds → ℕ, (∀ p ∈ L.inPairs, rv p.2 = encode o p.2) → argMatch o rv)
+    (hcov : ∀ rv : Fin r_ds → ℕ, (∀ p ∈ inPairs, rv p.2 = encode o p.2) → argMatch o rv)
     (regs : Fin r_phys → ℕ) :
-    argMatchPhys L argMatch o
-      (fun q => if decide (q ≠ L.pBase) = true then encodePhys L encode o q else regs q) := by
+    argMatchPhys inPairs argMatch o
+      (fun q => if decide (q ≠ pBase) = true then encodePhys inPairs encode o q else regs q) := by
   intro rv hrv
   refine hcov rv fun p hp => ?_
   rw [hrv p hp]
   dsimp only
-  rw [ite_eq_left_iff.mpr fun h => absurd (decide_eq_true (L.in_ne_base p hp)) h, encodePhys,
-    List.find?_eq_some_of_nodup_map L.in_src_nodup hp]
+  rw [ite_eq_left_iff.mpr fun h => absurd (decide_eq_true (hne p hp)) h, encodePhys,
+    List.find?_eq_some_of_nodup_map hnd hp]
 
-/-- Parking `L.inPairs` from a matching physical register file satisfies virtual `argMatch`. -/
-theorem updateVirtRegs_argMatch {O : Type*} {r_ds k_init r_phys : ℕ}
-    {L : SubroutineLayout r_ds k_init r_phys} {argMatch : O → (Fin r_ds → ℕ) → Prop}
-    {o : O} {regs : Fin r_phys → ℕ} (harg : argMatchPhys L argMatch o regs) (x : Data r_ds) :
-    argMatch o (updateVirtRegs L.inPairs regs x).regs :=
+/-- Parking `inPairs` from a matching physical register file satisfies virtual `argMatch`. -/
+theorem updateVirtRegs_argMatch {O : Type*} {r_ds r_phys : ℕ}
+    {inPairs : List (Fin r_phys × Fin r_ds)} {argMatch : O → (Fin r_ds → ℕ) → Prop}
+    {o : O} {regs : Fin r_phys → ℕ} (harg : argMatchPhys inPairs argMatch o regs)
+    (hnd : (inPairs.map Prod.snd).Nodup) (x : Data r_ds) :
+    argMatch o (updateVirtRegs inPairs regs x).regs :=
   harg _ fun p hp => by
-    simp only [updateVirtRegs, List.find?_eq_some_of_nodup_map L.in_dst_nodup hp]
+    simp only [updateVirtRegs, List.find?_eq_some_of_nodup_map hnd hp]
 
-/-- Parking `L.inPairs` leaves non-input virtual registers unchanged. -/
-theorem updateVirtRegs_of_not_input {r_ds k_init r_phys : ℕ}
-    {L : SubroutineLayout r_ds k_init r_phys} {input : Fin r_ds → Bool}
-    (honly : ∀ p ∈ L.inPairs, input p.2 = true) (regs : Fin r_phys → ℕ) (x : Data r_ds)
+/-- Parking `inPairs` leaves non-input virtual registers unchanged. -/
+theorem updateVirtRegs_of_not_input {r_ds r_phys : ℕ}
+    {inPairs : List (Fin r_phys × Fin r_ds)} {input : Fin r_ds → Bool}
+    (honly : ∀ p ∈ inPairs, input p.2 = true) (regs : Fin r_phys → ℕ) (x : Data r_ds)
     {i : Fin r_ds} (hi : input i = false) :
-    (updateVirtRegs L.inPairs regs x).regs i = x.regs i := by
+    (updateVirtRegs inPairs regs x).regs i = x.regs i := by
   simp only [updateVirtRegs]
-  cases hf : L.inPairs.find? (fun u => decide (u.2 = i)) with
+  cases hf : inPairs.find? (fun u => decide (u.2 = i)) with
   | none => rfl
   | some u =>
     have hus : u.2 = i := of_decide_eq_true
@@ -1362,19 +1364,20 @@ theorem updateVirtRegs_of_not_input {r_ds k_init r_phys : ℕ}
     exact absurd (hus ▸ honly u (List.mem_of_find?_eq_some hf)) (by simp [hi])
 
 /-- Decoding `exitData` via `decodeOutPhys` agrees with virtual `decode` on `y.regs`. -/
-theorem decodeOutPhys_exitData {O : Type*} {Result : O → Type*} {r_ds k_init r_phys : ℕ}
-    {L : SubroutineLayout r_ds k_init r_phys}
+theorem decodeOutPhys_exitData {O : Type*} {Result : O → Type*} {r_ds r_phys : ℕ}
+    {p0 p1 : Fin r_phys} {outPairs : List (Fin r_ds × Fin r_phys)}
+    (hnd : (outPairs.map Prod.snd).Nodup)
     {decode : (o : O) → (Fin r_ds → ℕ) → Option (Result o)}
     (hout_cov : ∀ o (r₁ r₂ : Fin r_ds → ℕ),
-      (∀ p ∈ L.outPairs, r₁ p.1 = r₂ p.1) → decode o r₁ = decode o r₂)
+      (∀ p ∈ outPairs, r₁ p.1 = r₂ p.1) → decode o r₁ = decode o r₂)
     (base : ℕ) (initRegs : Fin r_phys → ℕ) (o : O) (y : Data r_ds) :
-    decodeOutPhys L decode o (exitData base L.p0 L.p1 L.outPairs initRegs y).regs =
+    decodeOutPhys outPairs decode o (exitData base p0 p1 outPairs initRegs y).regs =
       decode o y.regs :=
   hout_cov o _ _ fun p hp => by
     obtain ⟨u, hf, hu, huf⟩ :=
       exists_find?_eq_some (p := fun v => decide (v.1 = p.1)) hp (decide_eq_true rfl)
     simp only [hf]
-    rw [exitData_out base L.p0 L.p1 L.outPairs L.out_nodup initRegs y hu, of_decide_eq_true huf]
+    rw [exitData_out base p0 p1 outPairs hnd initRegs y hu, of_decide_eq_true huf]
 
 /-- The reduced `allocSpan` reserves `space + (r_ds + 1)` cells without modifying memory. -/
 theorem span_exec_reduced {B : Basis} {r_ds k_init r_phys w base space spanTime : ℕ}
@@ -1693,9 +1696,9 @@ private theorem detSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base :
       Exec w P.code x y n → ExecBoundedExact w L_addr P.code x y n)
     {s : D.State} {z : Data r_phys} (o : D.Op)
     (hr : subRep L C.rep w base s z) (hv : D.valid s o)
-    (harg : argMatchPhys L C.argMatch o z.regs) :
+    (harg : argMatchPhys L.inPairs C.argMatch o z.regs) :
     ∃ z' s' a n', Exec w (reduceSubroutineCode φ P L allocSpanPhys).code z z' n' ∧
-      D.step s o s' a ∧ decodeOutPhys L C.decode o z'.regs = some a ∧
+      D.step s o s' a ∧ decodeOutPhys L.outPairs C.decode o z'.regs = some a ∧
       subRep L C.rep w base s' z' ∧
       Modifies (Block.mk base (C.space + (r_ds + 1))).footprint z.mem z'.mem ∧
       n' + dilation * C.potential (decodePhys base r_ds z') ≤
@@ -1708,7 +1711,7 @@ private theorem detSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base :
     updateVirtRegs_bounded L.inPairs hr.1.1 (decodePhys_bounded (base := base) hr.1)
   have hxIn_rep := C.rep_supported hxIn_reg (fun _ _ => rfl) hxIn_bdd hr.2.2.2
   have hxIn_pot := C.potential_supported hxIn_reg (fun _ _ => rfl) hr.2.2.2
-  have hxIn_arg := updateVirtRegs_argMatch harg (decodePhys base r_ds z)
+  have hxIn_arg := updateVirtRegs_argMatch harg L.in_dst_nodup (decodePhys base r_ds z)
   obtain ⟨y, s', a, n, hex, hstep, hdec, hrep', hmod, hpot⟩ := C.step_exec o hxIn_rep hv hxIn_arg
   obtain ⟨n', hn', hrun⟩ := wrapBody_execBoundedExact φ hArity (subWidth := false)
     (fun h => by cases h) L.p0_ne_p1 L.p0_ne_pBase L.p1_ne_pBase hlay L.inPairs L.outPairs
@@ -1717,7 +1720,7 @@ private theorem detSub_step_exec {B : Basis} {r_ds k_init r_phys w L_addr base :
     (hstep_acc o hxIn_rep hv hxIn_arg hex)
   have hmod' : Modifies (Block.mk base C.space).footprint (decodePhys base r_ds z).mem y.mem := hmod
   refine ⟨exitData base L.p0 L.p1 L.outPairs z.regs y, s', a, n', hrun.toExec, hstep,
-    decodeOutPhys_exitData hout_cov base z.regs o y ▸ hdec,
+    decodeOutPhys_exitData L.out_nodup hout_cov base z.regs o y ▸ hdec,
     ⟨hrun.toExec.bounded hr.1, exitData_base L.p0_ne_pBase L.p1_ne_pBase _ L.out_ne_base hr.2.1 y,
       exitData_door base L.p0 L.p1 _ _ y, by rwa [decodePhys_exitData]⟩,
     embMem_decodePhys hr.2.2.1 ▸ embMem_modifies (r := r_ds) (off := 1) (slots := r_ds + 1)
@@ -1761,12 +1764,12 @@ register `L.pBase`, capacity `C.space + (r_ds + 1)`, time scaled by `dilation = 
   charge s o := dilation * C.charge s o + callOverhead L.inPairs.length L.outPairs.length
   rep := subRep L C.rep w base
   potential z := dilation * C.potential (decodePhys base r_ds z)
-  encode := encodePhys L C.encode
-  argMatch := argMatchPhys L C.argMatch
-  decode := decodeOutPhys L C.decode
+  encode := encodePhys L.inPairs C.encode
+  argMatch := argMatchPhys L.inPairs C.argMatch
+  decode := decodeOutPhys L.outPairs C.decode
   bounded hr := hr.1
   arguments_fit o hv q _ := encodePhys_fit (C.arguments_fit o hv) hin_only q
-  encode_matches o := encodePhys_matches (hin_cov o)
+  encode_matches o := encodePhys_matches L.in_ne_base L.in_src_nodup (hin_cov o)
   rep_supported := subRep_supported (input := P.input) (rep := C.rep) C.rep_supported
   potential_supported _ :=
     subPotential_supported (input := P.input) (rep := C.rep) C.potential_supported

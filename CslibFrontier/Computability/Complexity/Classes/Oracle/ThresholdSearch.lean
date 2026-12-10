@@ -1075,8 +1075,10 @@ def thresholdVerifier (p : MaxSATQuery × List Bool) : Bool :=
   decide (p.1.target ≤ p.1.formula.countP (Clause.eval (SAT.assignment p.1.formula p.2)))
 
 theorem isVerifier_threshold :
-    IsVerifier encMaxSATQuery Polynomial.X thresholdVerifier MaxSATThreshold := by
-  refine IsVerifier.of_padding (fun q w _ h => ?_) fun q hq => ?_
+    ∀ a, a ∈ MaxSATThreshold ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encMaxSATQuery a).length ∧
+      thresholdVerifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun q w _ h => ?_) fun q hq => ?_
   · simp only [thresholdVerifier, decide_eq_true_eq] at h
     exact ⟨_, h⟩
   · obtain ⟨σ, hσ⟩ := hq
@@ -1100,7 +1102,8 @@ theorem computableInPolyTime_thresholdVerifier :
 
 /-- `MaxSATThreshold` belongs to `NP`. -/
 theorem mem_NP_threshold : MaxSATThreshold ∈ NP encMaxSATQuery :=
-  ⟨Polynomial.X, thresholdVerifier, computableInPolyTime_thresholdVerifier, isVerifier_threshold⟩
+  mem_NP.2
+    ⟨Polynomial.X, thresholdVerifier, computableInPolyTime_thresholdVerifier, isVerifier_threshold⟩
 
 /-- Specification of unweighted Max-SAT as a `MaxThresholdSpec`. -/
 def thresholdSpec : MaxThresholdSpec (CNF ℕ) (ℕ → Bool) where

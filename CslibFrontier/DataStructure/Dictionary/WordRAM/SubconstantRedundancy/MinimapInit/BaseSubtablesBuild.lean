@@ -15,7 +15,6 @@ import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
-import Mathlib.Tactic.Ring
 
 /-!
 # Shared `Minimap` Base-Subtables Build Loops on the Word RAM
@@ -141,58 +140,6 @@ private theorem subTab_disj_act {X fr subIdx : ℕ} {env : MinimapBaseSubEnv}
   dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
   wram_omega
 
-private theorem preserve_scheme {X fr : ℕ} {env : MinimapBaseSubEnv}
-    {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s t : Memory.State}
-    (hv : env.Valid X fr) (hsch : SchemeRep env scheme s.mem)
-    (hdisj : ∀ off width,
-      (off + width ≤ env.mm.mmTabBitOff ∨ mmTablesEndOff env.mm env.rep ≤ off) →
-      (off + width ≤ env.scan.elem.base.chooseOff ∨ env.scan.elem.base.chooseEndBit ≤ off) →
-      (off + width ≤ env.elemOff ∨ env.scan.elem.elemEndBit ≤ off) →
-      (off + width ≤ env.actOff ∨ env.scan.actEndBit ≤ off) →
-      (off + width ≤ env.bufOff ∨ env.bufEndBit ≤ off) →
-      readBitsAt env.mm.streamBase off width env.mm.w t.mem =
-        readBitsAt env.mm.streamBase off width env.mm.w s.mem) :
-    SchemeRep env scheme t.mem := fun i z => by
-  have hi : i.val * (env.mm.uLeaf + env.mm.nLeaf) + z.val <
-      env.mm.uLeaf * (env.mm.uLeaf + env.mm.nLeaf) := by
-    have := StrideOmega.mul_add_le_of_lt (s := env.mm.uLeaf + env.mm.nLeaf) i.isLt
-    omega
-  have hmul := StrideOmega.mul_add_le_of_lt (s := env.idBits + 1) hi
-  have hst := hv.scheme_tables_disjoint
-  have hsc := hv.scheme_choose_disjoint
-  have hse := hv.scheme_elem_disjoint
-  have hsa := hv.scheme_act_disjoint
-  have hsb := hv.scheme_buf_disjoint
-  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-  rw [show env.schemeOff + i.val * ((env.scan.elem.base.ctx.env.uLeaf +
-      env.scan.elem.base.ctx.env.nLeaf) * (env.idBits + 1)) +
-      z.val * (env.idBits + 1) = env.schemeOff +
-      (i.val * (env.scan.elem.base.ctx.env.uLeaf + env.scan.elem.base.ctx.env.nLeaf) +
-      z.val) * (env.idBits + 1) by ring]
-  refine (hdisj _ _ (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega)
-    (by wram_omega)).trans ?_
-  convert hsch i z using 2
-  ring
-
-private theorem preserve_elem_ctx {X fr : ℕ} {env : MinimapBaseSubEnv} {s t : Memory.State}
-    (hv : env.Valid X fr) (helem : ElemTabRep env.scan.elem s.mem)
-    (hdisj : ∀ off width,
-      (off + width ≤ env.mm.mmTabBitOff ∨ mmTablesEndOff env.mm env.rep ≤ off) →
-      (off + width ≤ env.actOff ∨ env.scan.actEndBit ≤ off) →
-      (off + width ≤ env.bufOff ∨ env.bufEndBit ≤ off) →
-      readBitsAt env.mm.streamBase off width env.mm.w t.mem =
-        readBitsAt env.mm.streamBase off width env.mm.w s.mem) :
-    ElemTabRep env.scan.elem t.mem := fun si r => by
-  have hsi : si.val < env.scan.elem.base.chooseUn := by
-    rw [hv.chooseUn_eq]
-    exact si.isLt
-  have ⟨hlo, hhi, hend⟩ := env.scan.elem.elemEntry_bounds hsi r.isLt
-  have hte := hv.tables_elem_disjoint
-  have hea := hv.elem_act_disjoint
-  have heb := hv.elem_buf_disjoint
-  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-  exact (hdisj _ _ (by wram_omega) (by wram_omega) (by wram_omega)).trans (helem si r)
-
 private theorem runRound_preserve_ctx {X subIdx : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s t : Memory.State}
     (hv : env.Valid X s.frontier) (hsub : subIdx < env.chooseUn)
@@ -221,8 +168,17 @@ private theorem runRound_preserve_ctx {X subIdx : ℕ} {env : MinimapBaseSubEnv}
         omega
       · right
         omega) da db
-  exact ⟨preserve_elem_ctx hv helem hsub_disj,
-    preserve_scheme hv hsch fun o w dt _ _ da db => hsub_disj o w dt da db⟩
+  have hte := hv.tables_elem_disjoint
+  have hea := hv.elem_act_disjoint
+  have heb := hv.elem_buf_disjoint
+  have hst := hv.scheme_tables_disjoint
+  have hsa := hv.scheme_act_disjoint
+  have hsb := hv.scheme_buf_disjoint
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hte hea heb hst hsa hsb
+  exact ⟨preserve_elem_of_disj hv helem fun o w _ _ => hsub_disj o w
+      (by wram_omega) (by wram_omega) (by wram_omega),
+    env.preserve_scheme_of_disj hsch fun o w _ _ => hsub_disj o w
+      (by wram_omega) (by wram_omega) (by wram_omega)⟩
 
 /-! ### 2. Multi-round dynamic-matching loop (`runRoundLoopProg`) -/
 
@@ -532,9 +488,12 @@ private theorem scanSetup_ft {X subIdx : ℕ} {env : MinimapBaseSubEnv} {s : Mem
   have hd12 : RowDisjFrom env subIdx s t2 := fun o w ds da _ => by
     dsimp only [MinimapBaseSubEnv.mm] at *
     exact (hd2 o w (by wram_omega)).trans (hd1 o w ds (by wram_omega))
-  have helem2 : ElemTabRep env.scan.elem t2.mem := preserve_elem_ctx hv helem fun o w dt da _ => by
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-    exact (hd2 o w (by wram_omega)).trans (hd1 o w (by omega) (by wram_omega))
+  have helem2 : ElemTabRep env.scan.elem t2.mem := preserve_elem_of_disj hv helem fun o w _ _ => by
+    have hte := hv.tables_elem_disjoint
+    have hea := hv.elem_act_disjoint
+    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep,
+      MinimapScanEnv.actEndBit] at hte hea hlo hrow_hi ⊢
+    exact (hd2 o w (by wram_omega)).trans (hd1 o w (by wram_omega) (by wram_omega))
   have ha2_z : ∀ u < env.mm.uLeaf,
       readBitsAt env.mm.streamBase (env.actOff + u) 1 env.mm.w t2.mem = 0 := fun u hu => by
     dsimp only [MinimapBaseSubEnv.mm] at *
@@ -545,9 +504,9 @@ private theorem scanSetup_ft {X subIdx : ℕ} {env : MinimapBaseSubEnv} {s : Mem
   have hd13 : RowDisjFrom env subIdx s t3 := fun o w ds da db => by
     dsimp only [MinimapBaseSubEnv.mm] at *
     exact (hd3 o w (by wram_omega)).trans (hd12 o w ds da db)
-  have helem3 : ElemTabRep env.scan.elem t3.mem := preserve_elem_ctx hv helem2 fun o w _ da _ => by
-    dsimp only [MinimapBaseSubEnv.mm] at *
-    exact hd3 o w (by wram_omega)
+  have helem3 : ElemTabRep env.scan.elem t3.mem := preserve_elem_of_disj hv helem2 fun o w _ _ => by
+    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapScanEnv.actEndBit] at *
+    exact hd3 o w (by wram_omega [hv.elem_act_disjoint])
   have hb3 : ∀ b : Fin env.mm.nLeaf,
       readBitsAt env.mm.streamBase (env.actOff + env.mm.uLeaf + b.val) 1 env.mm.w t3.mem = 1 :=
     fun b => by
@@ -707,8 +666,17 @@ private theorem allRowsDisjFrom_preserve_ctx {X fr : ℕ} {env : MinimapBaseSubE
         readBitsAt env.scan.elem.base.ctx.env.streamBase off width
           env.scan.elem.base.ctx.env.w s.mem := fun o w dt da db =>
     hdisj o w (dt.imp (fun h => h.trans hlo) (fun h => hlook.trans h)) da db
-  exact ⟨preserve_elem_ctx hv helem hsub_disj,
-    preserve_scheme hv hsch fun o w dt _ _ da db => hsub_disj o w dt da db⟩
+  have hte := hv.tables_elem_disjoint
+  have hea := hv.elem_act_disjoint
+  have heb := hv.elem_buf_disjoint
+  have hst := hv.scheme_tables_disjoint
+  have hsa := hv.scheme_act_disjoint
+  have hsb := hv.scheme_buf_disjoint
+  dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at hte hea heb hst hsa hsb
+  exact ⟨preserve_elem_of_disj hv helem fun o w _ _ => hsub_disj o w
+      (by wram_omega) (by wram_omega) (by wram_omega),
+    env.preserve_scheme_of_disj hsch fun o w _ _ => hsub_disj o w
+      (by wram_omega) (by wram_omega) (by wram_omega)⟩
 
 private theorem fin_val_lt_chooseUn {X fr : ℕ} {env : MinimapBaseSubEnv} (hv : env.Valid X fr)
     (si : Fin (env.mm.uLeaf.choose env.mm.nLeaf)) : si.val < env.chooseUn := by
@@ -1006,12 +974,15 @@ theorem initBaseSubtablesGenProg_ft {X : ℕ} {env : MinimapBaseSubEnv}
     have := hv.subTabOff_eq
     dsimp only [MinimapBaseSubEnv.mm] at *
     wram_omega)) hpow2
-  have hsch3 : SchemeRep env scheme t3.mem := preserve_scheme hv hsch fun o w dt dc de _ _ => by
-    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-    exact (hd3 o w de).trans ((hd2 o w dc).trans (hd1 o w (by
-      have := mmSubTabOff_le_tablesEndOff env
-      dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep] at *
-      omega)))
+  have hsch3 : SchemeRep env scheme t3.mem := env.preserve_scheme_of_disj hsch fun o w _ _ => by
+    have hse := hv.scheme_elem_disjoint
+    have hsc := hv.scheme_choose_disjoint
+    have hst := hv.scheme_tables_disjoint
+    have hle := mmSubTabOff_le_tablesEndOff env
+    dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep,
+      MinimapScanEnv.schemeEndBit] at hse hsc hst hle ⊢
+    exact (hd3 o w (by wram_omega)).trans
+      ((hd2 o w (by wram_omega)).trans (hd1 o w (by wram_omega)))
   obtain ⟨_, t4, _, _, hft4, _, hwf4, hfr4, hsub4, hd4⟩ :=
     (initSubTabLoopProg_ft hv3 hwf3 helem3 hsch3).exists_eq
   dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.chooseUn] at hft4

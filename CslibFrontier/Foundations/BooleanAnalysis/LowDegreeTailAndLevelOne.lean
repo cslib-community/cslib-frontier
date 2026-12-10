@@ -53,7 +53,7 @@ tail bound in `CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments`:
 * `Cslib.BitString.dens_le_rpow_of_lowDegree`: direct Bonami–Markov tail `(√(q - 1) ^ k / t) ^ q`
   for `q ≥ 2`.
 * `Cslib.BitString.dens_le_exp_neg_half_mul_exp_neg_mul_rpow`: tight `(q - 1)` Bonami low-degree
-  tail bound `e ^ (-k / 2) exp (-(k / (2 e)) t ^ (2 / k))` for `t ≥ e ^ (k / 2)`.
+  tail bound `e ^ (-k / 2) exp (-(k / (2 e)) t ^ (2 / k))` for `k ≥ 1` and `t ≥ e ^ (k / 2)`.
 * `Cslib.BitString.exists_bonami_tail_lt_chebyshev_iff`: exact Bonami-vs-Chebyshev threshold
   `t ^ (2 / k) > e ^ 2`.
 * `Cslib.BitString.noiseStability_le_expect_abs_rpow_of_abs_le_one`: `[-1, 1]`-valued Small-Set
@@ -124,18 +124,16 @@ theorem dens_le_rpow_of_lowDegree {k : ℕ} {f : (ι → Bool) → ℝ} (hf : f 
   rw [Real.div_rpow (by positivity) ht.le, le_div_iff₀ htq]
   nlinarith [hmain, hNq]
 
-/-- **Tight `(q - 1)` Bonami low-degree tail bound**: for `f ∈ lowDegree ℝ ι k` with `‖f‖_2 > 0`
-and `t ≥ e ^ (k / 2)`, `Pr[|f| ≥ t ‖f‖_2] ≤ e ^ (-k / 2) exp (-(k / (2 e)) t ^ (2 / k))`.
+/-- **Tight `(q - 1)` Bonami low-degree tail bound**: for `k ≥ 1`, `f ∈ lowDegree ℝ ι k` with
+`‖f‖_2 > 0`, and `t ≥ e ^ (k / 2)`,
+`Pr[|f| ≥ t ‖f‖_2] ≤ e ^ (-k / 2) exp (-(k / (2 e)) t ^ (2 / k))`.
 Upgrades `dens_le_exp_neg_mul_rpow` by the factor `e ^ (-k / 2)` and widens the threshold from
 `√(2 e) ^ k` to `e ^ (k / 2)`. -/
-theorem dens_le_exp_neg_half_mul_exp_neg_mul_rpow {k : ℕ} {f : (ι → Bool) → ℝ}
+theorem dens_le_exp_neg_half_mul_exp_neg_mul_rpow {k : ℕ} (hk : 0 < k) {f : (ι → Bool) → ℝ}
     (hf : f ∈ lowDegree ℝ ι k) (hf0 : 0 < lpNorm 2 f) {t : ℝ} (ht : Real.exp (k / 2 : ℝ) ≤ t) :
     (dens {x | t * lpNorm 2 f ≤ |f x|} : ℝ) ≤
       Real.exp (-(k / 2 : ℝ)) * Real.exp (-(k / (2 * Real.exp 1) * t ^ (2 / k : ℝ))) := by
   classical
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simp only [Nat.cast_zero, zero_div, neg_zero, Real.exp_zero, zero_mul, one_mul]
-    exact_mod_cast dens_le_one
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 hk
   have he : 0 < Real.exp 1 := Real.exp_pos 1
   have ht0 : 0 < t := lt_of_lt_of_le (Real.exp_pos _) ht
@@ -269,20 +267,17 @@ private theorem rpow_two_div_one_add_div_pow_le {k : ℕ} {α : ℝ} (hk : 0 < k
         ring)
   real_log [ρ, hL, hexp]
 
-/-- **Level-`k` Inequalities for `[-1, 1]`-valued functions**: if `|f x| ≤ 1` everywhere and
-`1 ≤ k ≤ 2 ln (1 / 𝔼 |f|)`, then `W^{≤k}[f] ≤ (2 e / k · ln (1 / 𝔼 |f|)) ^ k (𝔼 |f|)²`
-[ODonnell2014]. -/
+/-- **Level-`k` Inequalities for `[-1, 1]`-valued functions**: if `|f x| ≤ 1` everywhere,
+`0 < 𝔼 |f|`, and `1 ≤ k ≤ 2 ln (1 / 𝔼 |f|)`, then
+`W^{≤k}[f] ≤ (2 e / k · ln (1 / 𝔼 |f|)) ^ k (𝔼 |f|)²` [ODonnell2014]. -/
 theorem sum_filter_card_le_fourierCoeff_sq_le_log_pow_of_abs_le_one {k : ℕ} (hk : 0 < k)
-    {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1)
+    {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1) (hα₀ : 0 < 𝔼 x, |f x|)
     (hkα : (k : ℝ) ≤ 2 * Real.log (𝔼 x, |f x|)⁻¹) :
     ∑ S with #S ≤ k, fourierCoeff f S ^ 2 ≤
       (2 * Real.exp 1 / k * Real.log (𝔼 x, |f x|)⁻¹) ^ k * (𝔼 x, |f x|) ^ 2 := by
   set α := 𝔼 x, |f x|
   have hkr : (0 : ℝ) < k := Nat.cast_pos.2 hk
   have hL : 0 < Real.log α⁻¹ := by linarith
-  have hα₀ : 0 < α := (expect_nonneg fun x _ => abs_nonneg (f x)).lt_of_ne' fun h => by
-    rw [show α = 0 from h, inv_zero, Real.log_zero] at hL
-    exact lt_irrefl 0 hL
   have hα₁ : α < 1 := (Real.log_neg_iff hα₀).1 (by rw [Real.log_inv] at hL; linarith)
   set ρ := (k : ℝ) / (2 * Real.log α⁻¹)
   have hρ₀ : 0 < ρ := div_pos hkr (mul_pos two_pos hL)

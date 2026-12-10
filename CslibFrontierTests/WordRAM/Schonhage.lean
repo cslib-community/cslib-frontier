@@ -9,7 +9,7 @@ Authors: Erik Demaine
 
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Flat
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Pointer.Exec
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 

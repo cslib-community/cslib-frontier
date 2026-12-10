@@ -411,7 +411,6 @@ private theorem promoteCommit_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp�
       reduceCtorEq, not_false_eq_true]
   have hlive {u} := promoteCommit_liveTail (idx := u) hval hrep.K_eq hcK
   refine ⟨BlockPoolRep.of_absRep hval hwt hcv' hrep.M_eq hrep.K_eq hrep.maxSlabs_eq hrep.nSide_lt
-      hrep.nSide_fits
       { hdr := fun j hj => by
           rw [L.abs_hdr hval hj (hval.hwEq ▸ hwt.mem_fits _)]
           rcases eq_or_ne j 3 with rfl | hne
@@ -978,7 +977,6 @@ private theorem demoteStep_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
       Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailOwner.inj)]
   refine ⟨BlockPoolRep.of_absRep hval hwt hspec.1 (hfb.M.trans hrep.M_eq)
       (hfb.K.trans hrep.K_eq) (hfb.maxSlabs.trans hrep.maxSlabs_eq) (hspec.2.1 ▸ hrep.nSide_lt)
-      (hspec.2.1 ▸ hrep.nSide_fits)
       { hdr := hhb.1, bktMeta := hbkt.1, bkt_slabOf := hbkt.2.1, bkt_tailRing := hbkt.2.2
         blkTag := fun P hP => (hhb.2.1 P hP).1
         blkMeta1 := fun P hP => (hhb.2.1 P hP.le).2.1 hP
@@ -1139,7 +1137,6 @@ private theorem promoteMid_rep_of_abs {w b : ℕ} {L : BlockPoolLayout} {bp₁ :
     fun _ ⟨b', hb', k', hk1, hk2, htr⟩ => ⟨b', hb', k',
       if he : b' = b then he ▸ hcur_le.trans (he ▸ hk1) else hcur_ne b' he ▸ hk1, hk2, htr⟩
   refine ⟨BlockPoolRep.of_absRep hval hwt hcv' hrep.M_eq hrep.K_eq hrep.maxSlabs_eq hrep.nSide_lt
-      hrep.nSide_fits
       { hdr := fun j hj => (hnon _ (by simp)).trans ((a₀.hdr j hj).trans (by
           match j, hj with | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => rfl))
         bktMeta := fun b' hb' j hj h4 => by

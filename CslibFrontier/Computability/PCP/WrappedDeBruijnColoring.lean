@@ -89,6 +89,8 @@ structure WrappedDeBruijnColoringInstance (A : Type*) where
 
 namespace WrappedDeBruijnColoringInstance
 
+open Polynomial
+
 variable {A : Type*} (I : WrappedDeBruijnColoringInstance A)
 
 /-- The local predicate at `v` holds for `color`. -/
@@ -102,6 +104,31 @@ def Valid (color : WrappedDeBruijnVertex I.width I.depth → A)
 @[expose]
 def Satisfiable : Prop :=
   ∃ color : WrappedDeBruijnVertex I.width I.depth → A, ∀ v, I.Valid color v
+
+/-- A field-function constraint that characterizes valid colorings has a polynomial labeling
+of degree below the vertex count exactly when the instance is satisfiable. Lagrange
+interpolation only needs the original vertex addresses to be distinct. -/
+theorem exists_polynomial_iff_satisfiable {F : Type*} [Field F]
+    (embed : WrappedDeBruijnVertex I.width I.depth → F) (he : Function.Injective embed)
+    (symbol : A → F) (vanishes : (F → F) → Prop)
+    (hvanishes : ∀ f, vanishes f ↔
+      ∃ color : WrappedDeBruijnVertex I.width I.depth → A,
+        ∀ v, f (embed v) = symbol (color v) ∧ I.Valid color v) :
+    (∃ witness : F[X], witness.degree < Fintype.card (WrappedDeBruijnVertex I.width I.depth) ∧
+      vanishes witness.eval) ↔ I.Satisfiable := by
+  classical
+  constructor
+  · rintro ⟨witness, -, hwitness⟩
+    obtain ⟨color, hcolor⟩ := (hvanishes witness.eval).mp hwitness
+    exact ⟨color, fun v => (hcolor v).2⟩
+  · rintro ⟨color, hcolor⟩
+    let values := symbol ∘ color
+    let witness := Lagrange.interpolate Finset.univ embed values
+    have hdegree : witness.degree < Fintype.card (WrappedDeBruijnVertex I.width I.depth) := by
+      simpa only [witness, Finset.card_univ] using
+        Lagrange.degree_interpolate_lt values (s := Finset.univ) he.injOn
+    refine ⟨witness, hdegree, (hvanishes witness.eval).mpr ⟨color, fun v => ⟨?_, hcolor v⟩⟩⟩
+    exact Lagrange.eval_interpolate_at_node values he.injOn (Finset.mem_univ v)
 
 end WrappedDeBruijnColoringInstance
 
@@ -460,9 +487,6 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap) := by
     change Set.range (Function.Embedding.sumSet hdisjoint ∘ copies) = _
     rw [EquivLike.range_comp, Function.Embedding.sumSet_range, hdomain]
-  refine ⟨scale, offset, constraint, hscale, hlast, hquery, ?_⟩
-  rw [← hrange]
-  simp only [Set.forall_mem_range, affineConstraintEval]
   have htuple (color : V → A) (v : V) :
       color ∘ neighbor v = ![color v, color (wrappedDeBruijnSuccessor 0 v),
         color (wrappedDeBruijnSuccessor 1 v)] := by
@@ -470,18 +494,16 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     fin_cases i <;> rfl
   simp only [hinl, htuple] at hvanish
   simp only [Function.comp_def, query, e, wrappedDeBruijnSuccessor] at hvanish
-  refine ⟨hvanish, ?_⟩
-  constructor
-  · rintro ⟨witness, -, hwitness⟩
-    obtain ⟨color, hcolor⟩ := (hvanish witness.eval).mp hwitness
-    exact ⟨color, fun v => (hcolor v).2⟩
-  · rintro ⟨color, hcolor⟩
-    let values := alphabet ∘ color
-    let witness := Lagrange.interpolate Finset.univ e values
-    have hdegree : witness.degree < Fintype.card V := by
-      simpa only [witness, Finset.card_univ] using
-        Lagrange.degree_interpolate_lt values (s := Finset.univ) he.injOn
-    refine ⟨witness, hdegree, (hvanish witness.eval).mpr ⟨color, fun v => ⟨?_, hcolor v⟩⟩⟩
-    exact Lagrange.eval_interpolate_at_node values he.injOn (Finset.mem_univ v)
+  let I : WrappedDeBruijnColoringInstance A := ⟨k, orderOf g, accepts⟩
+  let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
+    ∀ x ∈ Set.range address, affineConstraintEval constraint scale offset f x = 0
+  have hcolor (f : AdjoinRoot q → AdjoinRoot q) : vanishes f ↔
+      ∃ color : V → A, ∀ v, f (e v) = alphabet (color v) ∧ I.Valid color v := by
+    simp only [vanishes, Set.forall_mem_range, affineConstraintEval]
+    exact hvanish f
+  have hwitness := I.exists_polynomial_iff_satisfiable e he alphabet vanishes hcolor
+  refine ⟨scale, offset, constraint, hscale, hlast, hquery, ?_⟩
+  rw [← hrange]
+  exact ⟨hcolor, hwitness⟩
 
 end Cslib.PCP

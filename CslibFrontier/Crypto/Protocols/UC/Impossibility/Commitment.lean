@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
@@ -316,10 +317,8 @@ private theorem handle_plainRouter_commit [DecidableEq CommitMsg] [DecidableEq O
       (plainRouterState scheme κ C .idle s₂) =
       (fun co => (none, plainRouterState scheme κ C (.committed co.1 co.2) s₂)) <$>
         ProbOracleComp.sample (scheme.commit κ b) := by
-  rw [corruptRouter_handle_inl_of_notMem C _ h0]
-  dsimp only [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run]
-  simp only [h0, ↓reduceIte, bind_pure_comp]
-  rfl
+  uc_norm [corruptRouter_handle_inl_of_notMem C _ h0, PlainCommitmentScheme.toProtocol,
+    plainRouterState, StateT.run, h0, bind_pure_comp]
 
 private theorem handle_plainRouter_openCom [DecidableEq CommitMsg] [DecidableEq OpenMsg]
     (scheme : PlainCommitmentScheme CommitMsg OpenMsg) (κ : ℕ) (C : Finset (Fin 2))
@@ -327,10 +326,8 @@ private theorem handle_plainRouter_openCom [DecidableEq CommitMsg] [DecidableEq 
     ((corruptRouter C (scheme.toProtocol κ C)).handle (Sum.inl (0, .openCom))).run
       (plainRouterState scheme κ C (.committed c o) s₂) =
       pure (none, plainRouterState scheme κ C (.opened c o) s₂) := by
-  rw [corruptRouter_handle_inl_of_notMem C _ h0]
-  dsimp only [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run]
-  simp only [h0, ↓reduceIte]
-  rfl
+  uc_norm [corruptRouter_handle_inl_of_notMem C _ h0, PlainCommitmentScheme.toProtocol,
+    plainRouterState, StateT.run, h0]
 
 private theorem handle_plainRouter_readCommit [DecidableEq CommitMsg] [DecidableEq OpenMsg]
     (scheme : PlainCommitmentScheme CommitMsg OpenMsg) (κ : ℕ) (C : Finset (Fin 2))
@@ -351,11 +348,9 @@ private theorem handle_plainRouter_deliverCommit_empty [DecidableEq CommitMsg] [
     ((corruptRouter ∅ (scheme.toProtocol κ ∅)).handle (Sum.inr (.inr (.deliverCommit c)))).run
       (plainRouterState scheme κ ∅ (.committed c o) .waiting) =
       pure (.inr .ack, plainRouterState scheme κ ∅ (.committed c o) (.committed c)) := by
-  rw [corruptRouter_handle_inr_inr]
-  dsimp only [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run, Functor.map,
-    StateT.map]
-  simp only [Finset.notMem_empty, ↓reduceIte, bind_pure_comp, map_pure]
-  rfl
+  uc_norm [corruptRouter_handle_inr_inr]
+  uc_norm [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run, Finset.notMem_empty,
+    ↓reduceIte, bind_pure_comp]
 
 private theorem handle_plainRouter_deliverOpen_empty [DecidableEq CommitMsg] [DecidableEq OpenMsg]
     (scheme : PlainCommitmentScheme CommitMsg OpenMsg) (κ : ℕ) (c : CommitMsg) (o : OpenMsg) :
@@ -363,11 +358,9 @@ private theorem handle_plainRouter_deliverOpen_empty [DecidableEq CommitMsg] [De
       (plainRouterState scheme κ ∅ (.opened c o) (.committed c)) =
       (fun res => (.inr .ack, plainRouterState scheme κ ∅ (.opened c o) (.finished res))) <$>
         ProbOracleComp.sample (scheme.verify κ c o) := by
-  rw [corruptRouter_handle_inr_inr]
-  dsimp only [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run, Functor.map,
-    StateT.map]
-  simp only [Finset.notMem_empty, ↓reduceIte, bind_pure_comp, Functor.map_map]
-  rfl
+  uc_norm [corruptRouter_handle_inr_inr]
+  uc_norm [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run, Finset.notMem_empty,
+    ↓reduceIte, bind_pure_comp]
 
 private theorem handle_plainRouter_query_finished
     [DecidableEq CommitMsg] [DecidableEq OpenMsg]
@@ -403,11 +396,9 @@ private theorem handle_plainRouter_deliverOpen_zero [DecidableEq CommitMsg] [Dec
       (plainRouterState scheme κ {0} s₁ (.committed c)) =
       (fun res => (.inr .ack, plainRouterState scheme κ {0} s₁ (.finished res))) <$>
         ProbOracleComp.sample (scheme.verify κ c o) := by
-  rw [corruptRouter_handle_inr_inr]
-  dsimp only [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run, Functor.map,
-    StateT.map]
-  simp only [Finset.mem_singleton, ↓reduceIte, bind_pure_comp, Functor.map_map]
-  rfl
+  uc_norm [corruptRouter_handle_inr_inr]
+  uc_norm [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run, Finset.mem_singleton,
+    ↓reduceIte, bind_pure_comp]
 
 /-- With no corruptions (`C = ∅`) and `dummyAdversary`, running `honestCommitEnv b` on
 `scheme.toProtocol` has the exact distribution `scheme.acceptGame κ b`. -/
@@ -416,27 +407,14 @@ theorem eval_exec_honestCommitEnv [DecidableEq CommitMsg] [DecidableEq OpenMsg]
     (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ (honestCommitEnv b) κ z).eval =
       scheme.acceptGame κ b := by
-  rw [exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, honestCommitEnv, PlainCommitmentScheme.acceptGame,
-    init_corruptRouter_toProtocol, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
-    pure_bind, map_bind]
-  rw [handle_plainRouter_commit scheme κ ∅ (Finset.notMem_empty 0)]
-  simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
-  refine congrArg ProbComp.eval (bind_congr fun co => ?_)
-  rw [handle_plainRouter_readCommit]
-  simp only [Machine.closeProgram_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, map_bind]
-  rw [handle_plainRouter_deliverCommit_empty, Machine.closeProgram_pure, pure_bind,
+  uc_norm [exec_dummyAdversary, Machine.run, Machine.link, honestCommitEnv,
+    PlainCommitmentScheme.acceptGame, init_corruptRouter_toProtocol,
+    handle_plainRouter_commit scheme κ ∅ (Finset.notMem_empty 0),
+    handle_plainRouter_readCommit scheme κ ∅, handle_plainRouter_deliverCommit_empty scheme κ,
     handle_plainRouter_openCom scheme κ ∅ (Finset.notMem_empty 0),
-    Machine.closeProgram_pure, pure_bind, handle_plainRouter_readOpen]
-  simp only [Machine.closeProgram_pure, pure_bind, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.closeProgram_bind, map_bind]
-  rw [handle_plainRouter_deliverOpen_empty]
-  simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
-  refine bind_congr fun res => ?_
-  rw [handle_plainRouter_query_finished scheme κ ∅ (Finset.notMem_empty 1)]
-  simp only [Machine.closeProgram_pure, pure_bind, Machine.runFrom_pure, map_pure]
+    handle_plainRouter_readOpen scheme κ ∅, handle_plainRouter_deliverOpen_empty scheme κ,
+    handle_plainRouter_query_finished scheme κ ∅ (Finset.notMem_empty 1)]
+  refine congrArg (PMF.bind _) (funext fun co => congrArg (PMF.bind _) (funext fun res => ?_))
   rcases res with _ | (_ | _) <;> cases b <;> rfl
 
 /-- **Canetti–Fischlin Corrupted-Receiver Environment (`C = {1}`):** honest committer `0` commits to
@@ -491,22 +469,11 @@ theorem eval_exec_real_corruptReceiverEnv [DecidableEq CommitMsg] [DecidableEq O
     (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec scheme.toProtocol (dummyAdversary 2 _ _) {1} (corruptReceiverEnv scheme b) κ z).eval =
       scheme.acceptGame κ b := by
-  rw [exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, corruptReceiverEnv, PlainCommitmentScheme.acceptGame,
-    init_corruptRouter_toProtocol, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
-    pure_bind, map_bind]
-  rw [handle_plainRouter_commit scheme κ {1} (by decide)]
-  simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
-  refine congrArg ProbComp.eval (bind_congr fun co => ?_)
-  rw [handle_plainRouter_readCommit]
-  simp only [Machine.closeProgram_pure, pure_bind, bind_pure_comp, Machine.runFrom_bind,
-    Machine.runFrom_query, Machine.closeProgram_bind, map_bind]
-  rw [handle_plainRouter_openCom scheme κ {1} (by decide), Machine.closeProgram_pure, pure_bind,
-    handle_plainRouter_readOpen]
-  simp only [Machine.closeProgram_pure, pure_bind, Machine.runFrom_map, Machine.runFrom_sample,
-    Machine.closeProgram_map, Machine.closeProgram_sample, Functor.map_map]
-  rfl
+  uc_norm [exec_dummyAdversary, Machine.run, Machine.link, corruptReceiverEnv,
+    PlainCommitmentScheme.acceptGame, init_corruptRouter_toProtocol,
+    handle_plainRouter_commit scheme κ {1} (by decide),
+    handle_plainRouter_readCommit scheme κ {1}, handle_plainRouter_openCom scheme κ {1} (by decide),
+    handle_plainRouter_readOpen scheme κ {1}]
 
 /-- Pre-open commit simulation of a simulator `S₁` for `C = {1}` against the bit-independent
 functionality view `fcomCommittedView`: initializes `S₁ κ {1}` and runs its activation on
@@ -697,32 +664,19 @@ theorem exec_fcom_corruptReceiverEnv_eq (scheme : PlainCommitmentScheme CommitMs
     (b : Bool) (κ : ℕ) (z : List Bool) :
     exec fcom.toProtocol S₁ {1} (corruptReceiverEnv scheme b) κ z =
       simulatedTranscriptGame scheme S₁ b κ := by
-  simp only [exec, Machine.run, Machine.link, init_execMachine_fcom,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, bind_map_left,
-    simulatedTranscriptGame, simCommit, simOpen, bind_assoc]
+  uc_norm [exec, Machine.run, Machine.link, init_execMachine_fcom, simulatedTranscriptGame,
+    simCommit, simOpen]
   refine bind_congr fun st₀ => ?_
-  simp only [corruptReceiverEnv, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, Machine.closeProgram_map, map_bind]
-  rw [handle_execMachine_fcom_commit, Machine.closeProgram_pure, pure_bind,
-    handle_execMachine_fcom_committed_inr]
-  simp only [Machine.closeProgram_map, bind_map_left]
-  refine bind_congr fun x => ?_
-  rcases x with ⟨⟨r₁, st₁⟩, recDel₁⟩
+  uc_norm [corruptReceiverEnv, handle_execMachine_fcom_commit S₁,
+    handle_execMachine_fcom_committed_inr S₁]
+  refine bind_congr fun ⟨⟨r₁, st₁⟩, recDel₁⟩ => ?_
   rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try rfl
-  simp only [execReplyInr, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, map_bind]
-  rw [handle_execMachine_fcom_openCom, Machine.closeProgram_pure, pure_bind,
-    execMachine_handle_inr]
-  simp only [Machine.closeProgram_map, bind_map_left]
-  refine bind_congr fun y => ?_
-  rcases y with ⟨⟨r₂, st₂⟩, sP⟩
+  uc_norm [execReplyInr, handle_execMachine_fcom_openCom S₁]
+  erw [execMachine_handle_inr]
+  uc_norm [fcomExecState, fcomCommittedStateVal]
+  refine bind_congr fun ⟨⟨r₂, st₂⟩, sP⟩ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try rfl
-  let s' : (execMachine fcom.toProtocol S₁ κ {1}).State := (st₂, sP)
-  change Prod.fst <$> Machine.closeProgram
-    ((execMachine fcom.toProtocol S₁ κ {1}).runFrom _ s') = _
-  simp only [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_sample,
-    Machine.closeProgram_map, Machine.closeProgram_sample, Functor.map_map]
-  rfl
+  uc_norm [bind_pure_comp]
 
 /-- In the real world with `C = {0}` and `dummyAdversary`, running `corruptCommitterEnv S₁ b`
 against `scheme.toProtocol` also produces `simulatedTranscriptGame scheme S₁ b κ`. -/
@@ -732,36 +686,17 @@ theorem exec_real_corruptCommitterEnv_eq [DecidableEq CommitMsg] [DecidableEq Op
     (b : Bool) (κ : ℕ) (z : List Bool) :
     exec scheme.toProtocol (dummyAdversary 2 _ _) {0} (corruptCommitterEnv S₁ b) κ z =
       simulatedTranscriptGame scheme S₁ b κ := by
-  rw [exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, corruptCommitterEnv, corruptCommitterPrefix,
-    simulatedTranscriptGame, init_corruptRouter_toProtocol, bind_assoc,
-    Machine.runFrom_bind, Machine.runFrom_sample,
-    Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
-    pure_bind, bind_map_left, map_bind]
-  refine bind_congr fun x => ?_
-  rcases x with ⟨⟨r₁, st₁⟩, recDel₁⟩
+  uc_norm [exec_dummyAdversary, Machine.run, Machine.link, corruptCommitterEnv,
+    corruptCommitterPrefix, simulatedTranscriptGame, init_corruptRouter_toProtocol]
+  refine bind_congr fun ⟨⟨r₁, st₁⟩, recDel₁⟩ => ?_
   rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try rfl
-  simp only [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query,
-    Machine.closeProgram_map]
-  rw [handle_plainRouter_deliverCommit_zero]
-  simp only [corruptCommitterSuffix, map_pure, Prod.map_apply, _root_.id_eq,
-    Machine.closeProgram_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, map_bind]
-  rw [handle_plainRouter_query_committed_zero]
-  simp only [Machine.closeProgram_pure, pure_bind, ↓reduceIte,
-    Machine.runFrom_bind, Machine.runFrom_sample,
-    Machine.closeProgram_bind, Machine.closeProgram_sample,
-    bind_map_left, map_bind]
-  refine bind_congr fun r₂ => ?_
+  uc_norm [handle_plainRouter_deliverCommit_zero scheme κ, corruptCommitterSuffix,
+    handle_plainRouter_query_committed_zero scheme κ, ↓reduceIte]
+  refine bind_congr (m := ProbComp) fun r₂ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try rfl
-  simp only [Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, map_bind]
-  rw [handle_plainRouter_deliverOpen_zero]
-  simp only [Machine.closeProgram_map, Machine.closeProgram_sample, bind_map_left]
-  rw [← bind_pure_comp]
-  refine bind_congr fun res => ?_
-  rw [handle_plainRouter_query_finished _ κ {0} (by decide)]
-  simp only [Machine.closeProgram_pure, pure_bind, Machine.runFrom_pure, map_pure]
+  uc_norm [handle_plainRouter_deliverOpen_zero scheme κ]
+  refine bind_congr (m := ProbComp) fun res => ?_
+  uc_norm [handle_plainRouter_query_finished _ κ {0} (by decide)]
   rcases res with _ | (_ | _) <;> cases b <;> rfl
 
 /-- **Plain-Model Man-in-the-Middle Equivocation Identity:** the real execution of
@@ -812,9 +747,7 @@ private theorem closeProgram_fst_runFrom_execMachine_fcom_locked {AdvQ AdvR α :
       Prod.fst <$> Machine.closeProgram
         (((liftAdversary (S₀ κ {0})).comp (corruptRouter {0} (fcomLocked bStar))).runFrom
           program (fcomLockedState S₀ bStar κ stS₀ phase)) := by
-  rw [fcomExecState, runFrom_execMachine_fcom_locked S₀ κ {0} bStar program stS₀ phase]
-  erw [Machine.closeProgram_map, Functor.map_map]
-  rfl
+  uc_norm [fcomExecState, runFrom_execMachine_fcom_locked S₀ κ {0} bStar program stS₀ phase]
 
 private theorem handle_fcomLocked_query_one {AdvQ AdvR : Type}
     (S₀ : FcomAdversary AdvQ AdvR)
@@ -856,24 +789,16 @@ private theorem eval_corruptCommitterSuffix_locked_not
       ((execMachine fcom.toProtocol S₀ κ {0}).runFrom
         (corruptCommitterSuffix S₁ (!bStar) κ (some (st₁, recDel₁)))
         (fcomExecState S₀ κ {0} stS₀ (.active bStar phase)))).eval = PMF.pure false := by
-  rw [closeProgram_fst_runFrom_execMachine_fcom_locked]
-  simp only [corruptCommitterSuffix, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.closeProgram_bind, map_bind]
-  rw [handle_fcomLocked_query_one]
-  simp only [Machine.closeProgram_pure, pure_bind]
-  split_ifs with hrec <;> try rfl
-  simp only [Machine.runFrom_bind, Machine.runFrom_sample,
-    Machine.closeProgram_bind, Machine.closeProgram_sample,
-    bind_map_left, map_bind, ProbComp.eval_bind]
+  uc_norm [closeProgram_fst_runFrom_execMachine_fcom_locked, corruptCommitterSuffix,
+    handle_fcomLocked_query_one S₀]
+  split_ifs with hrec <;> uc_norm
   refine (bind_congr (g := fun _ => PMF.pure false) fun r₂ => ?_).trans (PMF.bind_const _ _)
-  rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try rfl
-  simp only [bind_pure_comp, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.runFrom_map, Machine.closeProgram_bind, Machine.closeProgram_map,
-    map_bind, Functor.map_map]
+  rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> uc_norm
   rw [handle_fcomLocked_inr]
-  simp only [Machine.closeProgram_map, bind_map_left, ProbComp.eval_bind]
+  uc_norm
   refine (bind_congr (g := fun _ => PMF.pure false) fun x => ?_).trans (PMF.bind_const _ _)
   rw [handle_fcomLocked_query_one]
+  uc_norm
   rcases fcomLockedRouterPhase bStar x.2 with ⟨_ | _, _ | _, _ | _⟩ <;> cases bStar <;> rfl
 
 private theorem succProbability_pure_false : Game.succProbability (PMF.pure false) = 0 := by
@@ -897,8 +822,7 @@ theorem succProbability_corruptCommitterSuffix_add_le_one
   · simp [corruptCommitterSuffix, Game.succProbability]
   · obtain ⟨stS₀, sP, rfl⟩ : ∃ stS₀ sP, st = fcomExecState S₀ κ {0} stS₀ sP := ⟨st.1, st.2, rfl⟩
     rcases sP with _ | ⟨bStar, phase⟩
-    · simp only [corruptCommitterSuffix, Machine.runFrom_bind, Machine.runFrom_query]
-      rw [handle_execMachine_fcom_query_one_idle]
+    · uc_norm [corruptCommitterSuffix, handle_execMachine_fcom_query_one_idle S₀]
       simp [Game.succProbability]
     · have h := eval_corruptCommitterSuffix_locked_not S₁ S₀ bStar κ st₁ recDel₁ stS₀ phase
       cases bStar <;> simp only [Bool.not_false, Bool.not_true] at h <;>
@@ -923,9 +847,7 @@ theorem succProbability_exec_fcom_corruptCommitterEnv_add_le_one
   have hexec (b : Bool) (z : List Bool) :
       (exec fcom.toProtocol S₀ {0} (corruptCommitterEnv S₁ b) κ z).eval =
         preDist.bind (sufDist b) := by
-    simp only [exec, Machine.run, Machine.link, corruptCommitterEnv, preDist, sufDist, M₀,
-      Machine.runFrom_bind, Machine.closeProgram_bind, Machine.closeProgram_map,
-      Machine.closeProgram_sample, map_bind, ProbComp.eval_bind, PMF.bind_bind]
+    uc_norm [exec, Machine.run, Machine.link, corruptCommitterEnv, preDist, sufDist, M₀]
   have hsum (b : Bool) : Summable (fun x => (preDist x).toReal * (sufDist b x true).toReal) :=
     Summable.of_nonneg_of_le (fun _ => by positivity)
       (fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg

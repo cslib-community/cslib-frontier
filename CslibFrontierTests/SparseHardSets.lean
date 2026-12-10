@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.Sparse
@@ -23,7 +23,7 @@ repeated-variable boundary witness for `SAT.strictVerifier`); `SEARCH-RIGHT`, `S
 `Cslib.Complexity.BTT.getElem_mem_prune`; Hausdorff decompositions of the parity truth table and
 conjunctive tally reductions of Hausdorff sets; `Cslib.Complexity.BTT.accepts` and
 `Cslib.Complexity.BTT.accepts_iff` on `SAT.witnessTree` (with both broken and valid queries); a
-non-SAT `WitnessTree` built via `WitnessTree.ofIsVerifier` satisfying all hypotheses of
+non-SAT `WitnessTree` built via `WitnessTree.ofWitnessSet` satisfying all hypotheses of
 `Cslib.Complexity.BTT.mem_P_of_leftSet_polyTimeCTTReducible`; and the unified sparse-hardness
 corollaries (Fortune, Mahaney — including universe polymorphism at `Type 1` — one-query,
 conjunctive for `SAT` and `UNSAT`, and bounded truth-table for `SAT` and `UNSAT`).
@@ -212,22 +212,34 @@ example (φ : CNF ℕ) :
 least two `true` bits, verifying `{n : ℕ | 2 ≤ n}`. -/
 private def twoTrueVerify (p : ℕ × List Bool) : Bool := decide (2 ≤ p.2.count true)
 
-private theorem isVerifier_twoTrue :
-    IsVerifier encUnary Polynomial.X twoTrueVerify {n : ℕ | 2 ≤ n} := fun n => by
-  simp only [Polynomial.eval_X, encUnary_apply, List.length_replicate, twoTrueVerify,
-    decide_eq_true_eq, Set.mem_ofPred_eq]
-  refine ⟨fun hn => ⟨List.replicate n true, List.length_replicate .., by simpa using hn⟩, ?_⟩
-  rintro ⟨w, rfl, hw⟩
-  exact hw.trans (List.count_le_length ..)
+/-- The witness set of `twoTrueVerify`: length-`n` bit strings with at least two `true` bits. -/
+private def twoTrueWitnesses : Set (ℕ × List Bool) :=
+  {x | x.2.length = x.1 ∧ twoTrueVerify x = true}
 
 private theorem computableInPolyTime_twoTrueVerify :
     ComputableInPolyTime twoTrueVerify (encProd encUnary encBits) encBool := by
   unfold twoTrueVerify
   fun_prop
 
-/-- The witness tree of `{n : ℕ | 2 ≤ n}` constructed from its `NP` verifier. -/
+private theorem twoTrueWitnesses_mem_P : twoTrueWitnesses ∈ P (encProd encUnary encBits) := by
+  have := computableInPolyTime_twoTrueVerify
+  exact ⟨fun x => decide (x.2.length = x.1) && twoTrueVerify x, by fun_prop,
+    fun x => by simp [twoTrueWitnesses]⟩
+
+private theorem length_eq_of_mem_twoTrueWitnesses :
+    ∀ x ∈ twoTrueWitnesses, x.2.length = Polynomial.X.eval (encUnary x.1).length := fun x hx => by
+  simpa using hx.1
+
+private theorem image_fst_twoTrueWitnesses : Prod.fst '' twoTrueWitnesses = {n : ℕ | 2 ≤ n} := by
+  refine Set.ext fun n => ⟨?_, fun hn => ⟨(n, List.replicate n true), ?_, rfl⟩⟩
+  · rintro ⟨⟨m, w⟩, ⟨hlen, hw⟩, rfl⟩
+    exact (of_decide_eq_true hw).trans ((List.count_le_length ..).trans_eq hlen)
+  · simpa [twoTrueWitnesses, twoTrueVerify] using hn
+
+/-- The witness tree of `{n : ℕ | 2 ≤ n}` constructed from its witness set. -/
 private noncomputable def twoTrueTree : WitnessTree encUnary {n : ℕ | 2 ≤ n} :=
-  WitnessTree.ofIsVerifier computableInPolyTime_twoTrueVerify isVerifier_twoTrue
+  WitnessTree.ofWitnessSet twoTrueWitnesses_mem_P length_eq_of_mem_twoTrueWitnesses
+    image_fst_twoTrueWitnesses
 
 /-- Concrete evaluation of `BTT.accepts` on the non-SAT witness tree `twoTrueTree`. -/
 example :
@@ -246,13 +258,13 @@ example : {n : ℕ | 2 ≤ n} ∈ P encUnary := by
   refine ⟨0, fun _ => 0, fun _ => 0,
     fun p => decide (p.1.2.length = p.1.1 ∧ 2 ≤ p.1.1),
     ⟨by fun_prop, by fun_prop, by fun_prop, fun _ => le_rfl⟩, fun ⟨n, w⟩ => ?_⟩
-  simp only [WitnessTree.leftSet, twoTrueTree, WitnessTree.ofIsVerifier_len,
-    WitnessTree.ofIsVerifier_verify, Polynomial.eval_X, encUnary_apply, List.length_replicate,
-    twoTrueVerify, decide_eq_true_eq, Set.mem_ofPred_eq]
+  simp only [WitnessTree.leftSet, twoTrueTree, WitnessTree.ofWitnessSet_len,
+    WitnessTree.ofWitnessSet_verify, twoTrueWitnesses, Polynomial.eval_X, encUnary_apply,
+    List.length_replicate, twoTrueVerify, decide_eq_true_eq, Set.mem_ofPred_eq]
   refine and_congr_right fun hw => ⟨?_, fun hn => ⟨List.replicate n true,
     List.length_replicate .., by simpa using hn, ?_⟩⟩
   · rintro ⟨v, rfl, hv, -⟩
-    exact hv.trans (List.count_le_length ..)
+    exact hv.2.trans (List.count_le_length ..)
   · clear hn
     induction w generalizing n with
     | nil => cases hw; exact le_rfl
