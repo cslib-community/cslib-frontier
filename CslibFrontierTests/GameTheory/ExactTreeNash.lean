@@ -21,21 +21,25 @@ Ordinary `module` client of `CslibFrontier.GameTheory.Graphical.ExactTreeNash` e
 1. **Asymmetric 2-player matching pennies on `K₂`**: unique strictly mixed Nash equilibrium
    `(p₀ = 1 / 3, p₁ = 2 / 3)` (no pure Nash equilibria). Verifies `exactTreeNash_isMixedNash`,
    `exactTreeNash_rational`, `exactTreeNashTable_length_le`, `exactTreeNashRootTable_length_le`,
-   membership of `1 / 3` and non-membership of `0`, `1`, `-1`, and `2` in `exactTreeNashRootTable`
-   via `mem_exactTreeNashRootTable_iff_exists_isMixedNash`, and directional vs. bidirectional edge
-   exactness via `mem_exactTreeNashTable_iff_exists_subtreeEquilibrium` and
-   `mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash` (including `(0, 1)` belonging to the
-   one-way table `0 → 1` but not the reverse table `1 → 0`, and `(0, 0)` belonging to neither).
+   membership of `1 / 3` and non-membership of the in-range non-equilibrium probabilities `0`, `1`,
+   and `1 / 2` in `exactTreeNashRootTable` via `mem_exactTreeNashRootTable_iff_exists_isMixedNash`,
+   and directional vs. bidirectional edge exactness via
+   `mem_exactTreeNashTable_iff_exists_subtreeEquilibrium` and
+   `mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash` (showing `(1 / 3, 2 / 3)` belongs to
+   both directed tables, `(0, 1)` belongs to `exactTreeNashTable tree2_isTree 0 1` while `(1, 0)`
+   does not belong to the reverse table `exactTreeNashTable tree2_isTree 1 0`, and `(0, 0)` does
+   not belong to `exactTreeNashTable tree2_isTree 0 1`).
 2. **3-vertex star `K₁,₂` (`1 — 0 — 2`, root `0` with 2 upstream leaves)**: exercises the `k = 2`
    multiaffine hypercube box (`4` corners) and `ExactTreeNash` with rational payoff matrix.
 3. **3-vertex path coordination game (`0 — 1 — 2`) with multiple Nash equilibria**: verifies via
    `mem_exactTreeNashRootTable_iff_exists_isMixedNash` and
-   `mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash` that all-`false`, all-`true`, and the
-   symmetric interior mixed equilibrium `(1 / 2, 1 / 2, 1 / 2)` are simultaneously represented by
-   `exactTreeNashRootTable` and `exactTreeNashTable`, and exhibits the concrete non-equilibrium
-   profile `(1, 1 / 2, 1)` whose root coordinate lies in `exactTreeNashRootTable` and every edge
-   lies in `exactTreeNashTable` yet fails `IsMixedNash` at player `1` (showing that per-edge table
-   membership alone is strictly weaker than global equilibrium).
+   `mem_exactTreeNashTable_and_symm_iff_exists_isMixedNash` that the root coordinates `0`,
+   `1 / 2`, and `1` of the all-`true`, symmetric interior, and all-`false` equilibria lie in
+   `exactTreeNashRootTable` and `(1 / 2, 1 / 2)` lies in `exactTreeNashTable`, and exhibits the
+   concrete non-equilibrium profile `(1, 1 / 2, 1)` whose root coordinate lies in
+   `exactTreeNashRootTable` and every edge lies in `exactTreeNashTable` yet fails `IsMixedNash`
+   at player `1` (showing that per-edge table membership alone is strictly weaker than global
+   equilibrium).
 -/
 
 @[expose] public section
@@ -178,32 +182,30 @@ theorem asymMPGame_rootTable_mem_one_third :
     ⟨asymMPGame.exactTreeNash tree2_isTree 0, asymMPGame_exactTreeNash_isMixedNash,
       asymMPGame_exactTreeNash_coords.1⟩
 
-theorem asymMPGame_rootTable_not_mem_zero :
-    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 0 := by
+private theorem asymMPGame_rootTable_not_mem_of_ne {p : ℝ} (hp : p ≠ 1 / 3) :
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem p := by
   intro h
   obtain ⟨q, hq_nash, hq0⟩ :=
-    (asymMPGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash tree2_isTree 0 0).mp h
+    (asymMPGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash tree2_isTree 0 p).mp h
   have hval := congrFun (hq0.symm.trans (asymMPGame_unique_eq hq_nash).1) false
-  norm_num at hval
+  exact hp (by simpa [boolMixed] using hval)
+
+theorem asymMPGame_rootTable_not_mem_zero :
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 0 :=
+  asymMPGame_rootTable_not_mem_of_ne (by norm_num)
 
 theorem asymMPGame_rootTable_not_mem_one :
-    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 1 := by
-  intro h
-  obtain ⟨q, hq_nash, hq0⟩ :=
-    (asymMPGame.mem_exactTreeNashRootTable_iff_exists_isMixedNash tree2_isTree 0 1).mp h
-  have hval := congrFun (hq0.symm.trans (asymMPGame_unique_eq hq_nash).1) false
-  norm_num at hval
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 1 :=
+  asymMPGame_rootTable_not_mem_of_ne (by norm_num)
 
-theorem asymMPGame_rootTable_not_mem_out_of_range :
-    (¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem (-1)) ∧
-    (¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem 2) := by
-  constructor <;> intro ⟨I, _, hI⟩
-  · linarith [I.mem_nonneg hI]
-  · linarith [I.mem_le_one hI]
+theorem asymMPGame_rootTable_not_mem_half :
+    ¬ ∃ I ∈ asymMPGame.exactTreeNashRootTable tree2_isTree 0, I.mem (1 / 2) :=
+  asymMPGame_rootTable_not_mem_of_ne (by norm_num)
 
 /-- On `asymMPGame`: `(1 / 3, 2 / 3)` belongs to both directed rectangular tables, `(0, 1)` belongs
-to the one-way leaf table `0 → 1` (subtree best response for player `1`) but not the reverse table
-`1 → 0`, and `(0, 0)` does not even belong to the one-way table `0 → 1`. -/
+to `exactTreeNashTable tree2_isTree 0 1` (subtree best response for player `1`) while `(1, 0)` does
+not belong to the reverse table `exactTreeNashTable tree2_isTree 1 0`, and `(0, 0)` does not belong
+to `exactTreeNashTable tree2_isTree 0 1`. -/
 theorem asymMPGame_edgeTable_witnesses :
     ((∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem (1 / 3) (2 / 3)) ∧
       (∃ R₂ ∈ asymMPGame.exactTreeNashTable tree2_isTree 1 0, R₂.mem (2 / 3) (1 / 3))) ∧
@@ -217,8 +219,7 @@ theorem asymMPGame_edgeTable_witnesses :
       tree2_adj_10 (1 / 3) (2 / 3)).mpr
       ⟨asymMPGame.exactTreeNash tree2_isTree 0, asymMPGame_exactTreeNash_isMixedNash,
         asymMPGame_exactTreeNash_coords.1, asymMPGame_exactTreeNash_coords.2⟩
-  have hpar01 : tree2_isTree.parent 0 1 = 0 :=
-    ((tree2_isTree.adj_iff_parent 0).mp tree2_adj_10).resolve_right (fun h => h.1 rfl) |>.2
+  have hpar01 : tree2_isTree.parent 0 1 = 0 := parent_eq_of_adj tree2_isTree tree2_adj_10
   have h01 : ∃ R₁ ∈ asymMPGame.exactTreeNashTable tree2_isTree 0 1, R₁.mem 0 1 := by
     rw [asymMPGame.mem_exactTreeNashTable_iff_exists_subtreeEquilibrium tree2_isTree 0 (by decide)]
     let q : Fin 2 → Bool → ℝ := fun i => match i with | 0 => boolMixed 0 | 1 => boolMixed 1
@@ -540,8 +541,7 @@ theorem path3CoordGame_tables_mem_not_isMixedNash :
         R.mem (p (path3_isTree.parent 0 v) false) (p v false)) ∧
     ¬ path3CoordGame.toCostGame.IsMixedNash p := by
   intro p
-  have hpar01 : path3_isTree.parent 0 1 = 0 :=
-    ((path3_isTree.adj_iff_parent 0).mp path3_adj_10).resolve_right (fun h => h.1 rfl) |>.2
+  have hpar01 : path3_isTree.parent 0 1 = 0 := parent_eq_of_adj path3_isTree path3_adj_10
   have hpar02 : path3_isTree.parent 0 2 = 1 := by
     rcases (path3_isTree.adj_iff_parent 0).mp path3_adj_21 with ⟨_, h21⟩ | ⟨_, h12⟩
     · exact h21
