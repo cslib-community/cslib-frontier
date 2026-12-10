@@ -12,25 +12,36 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.Or
+import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.BooleanAnalysis.BernsteinMajority
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.MvPolynomial.HessianChainRule
 import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
+import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
+import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
+import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Analysis.Calculus.Deriv.Polynomial
+import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Complex
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Log
+import Mathlib.Data.Sym.Card
 import Mathlib.RingTheory.Polynomial.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -58,7 +69,7 @@ eliminating the logarithmic overhead of naive bit-by-bit error reduction.
 2. **Multilinear sign extension and expanded-box bounds (internal):**
    - For any `p ∈ lowDegree ℝ (Fin n) d` with `|p x| ≤ 1` on `{0, 1}^n`, its multilinear sign
      extension satisfies `|q(y)| ≤ 1` on `[-1, 1]^n`, `|q(y)| ≤ 2 ^ d` on `[-5/4, 5/4]^n`, and
-     `|q(y) - p(x)| ≤ 16 · 24 ^ d · α` whenever `|y_i - signVal (x i)| ≤ α ≤ 1 / 8`.
+     `|q(y) - p(x)| ≤ 4 · 8 ^ d · α` whenever `|y_i - signVal (x i)| ≤ α ≤ 1 / 8`.
 3. **Univariate majority/sign-approximating polynomials (via `Cslib.BitString.majPoly`):**
    - Degree `≤ 2 m + 1`, bounded in `[-1, 1]` on `[-1, 1]`, and within `(1 - c ^ 2) ^ m` of `±1` on
      `[-1, -c] ∪ [c, 1]`.
@@ -180,15 +191,16 @@ private theorem exists_strictMono_roots_of_sign_alternation {d : ℕ} {r : ℝ[X
       linarith
     have hcont : ContinuousOn (fun t => r.eval t) (Set.Icc (pts i.castSucc) (pts i.succ)) :=
       r.continuous.continuousOn
-    rcases lt_or_gt_of_ne (left_ne_zero_of_mul hprod.ne) with hneg | hpos
-    · have hpos' : 0 < r.eval (pts i.succ) := by nlinarith
-      obtain ⟨z, hz, hzeq⟩ := intermediate_value_Icc hlt.le hcont ⟨hneg.le, hpos'.le⟩
-      exact ⟨z, ⟨lt_of_le_of_ne hz.1 (fun h => by linarith [h ▸ hzeq]),
-        lt_of_le_of_ne hz.2 (fun h => by linarith [h ▸ hzeq])⟩, hzeq⟩
-    · have hneg' : r.eval (pts i.succ) < 0 := by nlinarith
-      obtain ⟨z, hz, hzeq⟩ := intermediate_value_Icc' hlt.le hcont ⟨hneg'.le, hpos.le⟩
-      exact ⟨z, ⟨lt_of_le_of_ne hz.1 (fun h => by linarith [h ▸ hzeq]),
-        lt_of_le_of_ne hz.2 (fun h => by linarith [h ▸ hzeq])⟩, hzeq⟩
+    have hneL : r.eval (pts i.castSucc) ≠ 0 := left_ne_zero_of_mul hprod.ne
+    have hneR : r.eval (pts i.succ) ≠ 0 := right_ne_zero_of_mul hprod.ne
+    obtain ⟨z, hz, hzeq⟩ : ∃ z ∈ Set.Icc (pts i.castSucc) (pts i.succ), r.eval z = 0 := by
+      rcases lt_or_gt_of_ne hneL with hneg | hpos
+      · exact intermediate_value_Icc hlt.le hcont
+          ⟨hneg.le, (by nlinarith : (0 : ℝ) ≤ r.eval (pts i.succ))⟩
+      · exact intermediate_value_Icc' hlt.le hcont
+          ⟨(by nlinarith : r.eval (pts i.succ) ≤ 0), hpos.le⟩
+    exact ⟨z, ⟨lt_of_le_of_ne hz.1 (fun h => hneL (h ▸ hzeq)),
+      lt_of_le_of_ne hz.2 (fun h => hneR (h ▸ hzeq))⟩, hzeq⟩
   choose z hzIoo hzroot using hex
   refine ⟨z, fun i j hij => ?_, hzIoo, hzroot⟩
   have hle : i.succ ≤ j.castSucc := by
@@ -290,218 +302,113 @@ private theorem abs_eval_le_eval_T_of_abs_eval_le_one {d : ℕ} {h : ℝ[X]} (hd
       ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' r)))
   omega
 
-/-- `ℓ₁` sum of coefficients of the Chebyshev polynomial `T_r` is at most `3 ^ r`. -/
-private theorem sum_abs_coeff_T_le (r : ℕ) :
-    ∑ k ∈ range (r + 1), |(Polynomial.Chebyshev.T ℝ r).coeff k| ≤ (3 : ℝ) ^ r := by
+/-- `ℓ₁` coefficient norm of the integer Chebyshev polynomial `T_r` is at most `3 ^ r`. -/
+private theorem coeffNorm1_T_le (r : ℕ) :
+    (Polynomial.Chebyshev.T ℤ r).coeffNorm1 ≤ 3 ^ r := by
   suffices h : ∀ m : ℕ,
-      (∑ k ∈ range (m + 1), |(Polynomial.Chebyshev.T ℝ m).coeff k| ≤ (3 : ℝ) ^ m) ∧
-      (∑ k ∈ range (m + 2), |(Polynomial.Chebyshev.T ℝ (m + 1)).coeff k| ≤ (3 : ℝ) ^ (m + 1)) from
-    (h r).1
+      (Polynomial.Chebyshev.T ℤ m).coeffNorm1 ≤ 3 ^ m ∧
+      (Polynomial.Chebyshev.T ℤ (m + 1)).coeffNorm1 ≤ 3 ^ (m + 1) from (h r).1
   intro m
   induction m with
   | zero =>
-    constructor
-    · simp
-    · simp [Polynomial.Chebyshev.T_one, Finset.sum_range_succ]
+    refine ⟨by simp [Polynomial.coeffNorm1_one], ?_⟩
+    rw [Nat.cast_zero, zero_add, Polynomial.Chebyshev.T_one,
+      show (X : ℤ[X]) = X * 1 by rw [mul_one], Polynomial.coeffNorm1_X_mul,
+      Polynomial.coeffNorm1_one]
+    omega
   | succ m ih =>
     refine ⟨ih.2, ?_⟩
-    have hrec : Polynomial.Chebyshev.T ℝ ((m : ℤ) + 2) =
-        2 * X * Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1) - Polynomial.Chebyshev.T ℝ (m : ℤ) :=
-      Polynomial.Chebyshev.T_add_two (R := ℝ) (m : ℤ)
-    have hpt (k : ℕ) :
-        |(Polynomial.Chebyshev.T ℝ ((m : ℤ) + 2)).coeff k| ≤
-          2 * (if k = 0 then 0 else |(Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1)).coeff (k - 1)|) +
-            |(Polynomial.Chebyshev.T ℝ (m : ℤ)).coeff k| := by
-      rw [hrec, coeff_sub]
-      refine (abs_sub _ _).trans (add_le_add ?_ le_rfl)
-      rw [show (2 : ℝ[X]) * X * Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1) =
-        C 2 * (X * Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1)) by rw [map_ofNat, mul_assoc],
-        coeff_C_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-      cases k with
-      | zero => simp
-      | succ k => simp
-    have hcast2 : (((m + 1 : ℕ) : ℤ) + 1) = (m : ℤ) + 2 := by
-      push_cast
-      ring
-    rw [hcast2]
-    calc ∑ k ∈ range (m + 3), |(Polynomial.Chebyshev.T ℝ ((m : ℤ) + 2)).coeff k|
-        ≤ ∑ k ∈ range (m + 3),
-            (2 * (if k = 0 then 0 else |(Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1)).coeff (k - 1)|) +
-              |(Polynomial.Chebyshev.T ℝ (m : ℤ)).coeff k|) := sum_le_sum fun k _ => hpt k
-      _ = 2 * (∑ k ∈ range (m + 3),
-              if k = 0 then 0 else |(Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1)).coeff (k - 1)|) +
-            ∑ k ∈ range (m + 3), |(Polynomial.Chebyshev.T ℝ (m : ℤ)).coeff k| := by
-          rw [sum_add_distrib, ← mul_sum]
-      _ ≤ 2 * (3 : ℝ) ^ (m + 1) + (3 : ℝ) ^ m := by
-          have h1 : (∑ k ∈ range (m + 3),
-              if k = 0 then 0 else |(Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1)).coeff (k - 1)|) =
-              ∑ k ∈ range (m + 2), |(Polynomial.Chebyshev.T ℝ ((m : ℤ) + 1)).coeff k| := by
-            rw [Finset.sum_range_succ']
-            simp
-          have h2 : ∑ k ∈ range (m + 3), |(Polynomial.Chebyshev.T ℝ (m : ℤ)).coeff k| =
-              ∑ k ∈ range (m + 1), |(Polynomial.Chebyshev.T ℝ (m : ℤ)).coeff k| := by
-            rw [Finset.sum_range_succ, Finset.sum_range_succ]
-            have hdeg : (Polynomial.Chebyshev.T ℝ (m : ℤ)).natDegree = m := by
-              rw [Polynomial.Chebyshev.natDegree_T, Int.natAbs_natCast]
-            have hz1 : (Polynomial.Chebyshev.T ℝ (m : ℤ)).coeff (m + 1) = 0 :=
-              Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
-            have hz2 : (Polynomial.Chebyshev.T ℝ (m : ℤ)).coeff (m + 2) = 0 :=
-              Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)
-            simp [hz1, hz2]
-          rw [h1, h2]
-          linarith [ih.1, ih.2]
-      _ ≤ (3 : ℝ) ^ (m + 2) := by
-          have hpow : (3 : ℝ) ^ (m + 2) = 3 * (3 : ℝ) ^ (m + 1) := pow_succ' 3 (m + 1)
-          have hpow1 : (3 : ℝ) ^ m ≤ (3 : ℝ) ^ (m + 1) :=
-            pow_le_pow_right₀ (by norm_num) (Nat.le_succ m)
-          linarith
+    have hrec : Polynomial.Chebyshev.T ℤ (((m + 1 : ℕ) : ℤ) + 1) =
+        C 2 * (X * Polynomial.Chebyshev.T ℤ ((m : ℤ) + 1)) - Polynomial.Chebyshev.T ℤ (m : ℤ) := by
+      rw [show (((m + 1 : ℕ) : ℤ) + 1) = (m : ℤ) + 2 by push_cast; ring,
+        Polynomial.Chebyshev.T_add_two, map_ofNat, mul_assoc]
+    have hstep : (Polynomial.Chebyshev.T ℤ (((m + 1 : ℕ) : ℤ) + 1)).coeffNorm1 ≤
+        2 * (Polynomial.Chebyshev.T ℤ ((m : ℤ) + 1)).coeffNorm1 +
+          (Polynomial.Chebyshev.T ℤ (m : ℤ)).coeffNorm1 := by
+      rw [hrec]
+      refine (Polynomial.coeffNorm1_sub_le _ _).trans (Nat.add_le_add ?_ le_rfl)
+      have h2 := Polynomial.coeffNorm1_C_mul_le (2 : ℤ)
+        (X * Polynomial.Chebyshev.T ℤ ((m : ℤ) + 1))
+      rw [Polynomial.coeffNorm1_X_mul] at h2
+      exact h2
+    have hpow1 : 3 ^ m ≤ 3 ^ (m + 1) := Nat.pow_le_pow_right (by omega) (Nat.le_succ m)
+    have hpow2 : 3 ^ (m + 2) = 3 * 3 ^ (m + 1) := pow_succ' 3 (m + 1)
+    omega
 
 private theorem abs_coeff_T_le (r k : ℕ) :
     |(Polynomial.Chebyshev.T ℝ r).coeff k| ≤ (3 : ℝ) ^ r := by
-  by_cases hk : k < r + 1
-  · exact (single_le_sum (fun j _ => abs_nonneg _) (mem_range.mpr hk)).trans
-      (sum_abs_coeff_T_le r)
-  · have hz : (Polynomial.Chebyshev.T ℝ r).coeff k = 0 :=
-      Polynomial.coeff_eq_zero_of_natDegree_lt (by
-        rw [Polynomial.Chebyshev.natDegree_T, Int.natAbs_natCast]; omega)
-    rw [hz, abs_zero]
-    positivity
+  have hmap : (Polynomial.Chebyshev.T ℤ r).map (Int.castRingHom ℝ) = Polynomial.Chebyshev.T ℝ r :=
+    Polynomial.Chebyshev.map_T (Int.castRingHom ℝ) r
+  rw [← hmap, Polynomial.coeff_map, Int.coe_castRingHom]
+  have hnat : ((Polynomial.Chebyshev.T ℤ r).coeff k).natAbs ≤ 3 ^ r :=
+    (Polynomial.natAbs_coeff_le_coeffNorm1 (Polynomial.Chebyshev.T ℤ r) k).trans (coeffNorm1_T_le r)
+  have hreal : ((((Polynomial.Chebyshev.T ℤ r).coeff k).natAbs : ℕ) : ℝ) ≤ (3 : ℝ) ^ r := by
+    exact_mod_cast hnat
+  simpa only [Nat.cast_natAbs, Int.cast_abs] using hreal
+
+/-- Every real polynomial of degree at most `k` is a real linear combination of `T_0, …, T_k`. -/
+private theorem exists_chebyshev_expansion_poly :
+    ∀ k : ℕ, ∀ p : ℝ[X], p.natDegree ≤ k →
+      ∃ w : ℕ → ℝ, p = ∑ r ∈ range (k + 1), C (w r) * Polynomial.Chebyshev.T ℝ r
+  | 0, p, hp =>
+    ⟨fun _ => p.coeff 0, by rw [Polynomial.eq_C_of_natDegree_le_zero hp]; simp⟩
+  | k + 1, p, hp => by
+    have hTdeg : (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).natDegree = k + 1 := by
+      rw [Polynomial.Chebyshev.natDegree_T, Int.natAbs_natCast]
+    have hTlc : (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).coeff (k + 1) ≠ 0 := by
+      have hlc := Polynomial.Chebyshev.leadingCoeff_T (R := ℝ) ((k + 1 : ℕ) : ℤ)
+      rw [Polynomial.leadingCoeff, hTdeg] at hlc
+      rw [hlc]
+      positivity
+    let a : ℝ := p.coeff (k + 1) / (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).coeff (k + 1)
+    let q : ℝ[X] := p - C a * Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)
+    have hq_deg : q.natDegree ≤ k :=
+      Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun j hj => by
+        rw [show q.coeff j = p.coeff j - a * (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).coeff j by
+          simp only [q, coeff_sub, coeff_C_mul]]
+        rcases eq_or_lt_of_le (Nat.succ_le_of_lt hj) with rfl | hgt
+        · rw [div_mul_cancel₀ _ hTlc, sub_self]
+        · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hp hgt),
+            Polynomial.coeff_eq_zero_of_natDegree_lt (by omega :
+              (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).natDegree < j), mul_zero, sub_self]
+    obtain ⟨w, hw⟩ := exists_chebyshev_expansion_poly k q hq_deg
+    refine ⟨Function.update w (k + 1) a, ?_⟩
+    rw [Finset.sum_range_succ, Function.update_self]
+    have hsum : ∑ r ∈ range (k + 1), C (Function.update w (k + 1) a r) *
+        Polynomial.Chebyshev.T ℝ r = q := by
+      rw [hw]
+      exact sum_congr rfl fun r hr => by rw [Function.update_of_ne (mem_range.mp hr).ne]
+    rw [hsum]
+    dsimp only [q]
+    ring
 
 /-- Every monomial `X ^ k` is a real linear combination of Chebyshev polynomials `T_0, …, T_k`. -/
 private theorem exists_chebyshev_expansion_pow (k : ℕ) :
-    ∃ w : ℕ → ℝ, (X : ℝ[X]) ^ k = ∑ r ∈ range (k + 1), C (w r) * Polynomial.Chebyshev.T ℝ r := by
-  induction k using Nat.strongRecOn with
-  | ind k ih =>
-    rcases Nat.eq_zero_or_pos k with rfl | hk_pos
-    · exact ⟨fun _ => 1, by simp⟩
-    have hTdeg : (Polynomial.Chebyshev.T ℝ k).natDegree = k := by
-      rw [Polynomial.Chebyshev.natDegree_T, Int.natAbs_natCast]
-    have hTne : (Polynomial.Chebyshev.T ℝ k).coeff k ≠ 0 := by
-      have hne0 : (Polynomial.Chebyshev.T ℝ k : ℝ[X]) ≠ 0 := by
-        intro h0
-        have := hTdeg
-        rw [h0, natDegree_zero] at this
-        omega
-      have hlc := Polynomial.leadingCoeff_ne_zero.mpr hne0
-      rwa [Polynomial.leadingCoeff, hTdeg] at hlc
-    set c : ℝ := ((Polynomial.Chebyshev.T ℝ k).coeff k)⁻¹
-    let rem : ℝ[X] := X ^ k - C c * Polynomial.Chebyshev.T ℝ k
-    have hrem_deg : rem.natDegree < k := by
-      refine lt_of_le_of_ne ?_ ?_
-      · refine (natDegree_sub_le _ _).trans (max_le (by simp) ?_)
-        exact (natDegree_C_mul_le _ _).trans hTdeg.le
-      · intro heq
-        have hlc : rem.coeff k = 0 := by
-          simp only [rem, coeff_sub, coeff_X_pow, ↓reduceIte, coeff_C_mul, c,
-            inv_mul_cancel₀ hTne, sub_self]
-        have hne : rem ≠ 0 := by
-          intro h0; rw [h0, natDegree_zero] at heq; omega
-        exact Polynomial.leadingCoeff_ne_zero.mpr hne
-          (by rw [Polynomial.leadingCoeff, heq]; exact hlc)
-    have hrem_exp : rem = ∑ j ∈ range k, C (rem.coeff j) * X ^ j := by
-      conv_lhs => rw [Polynomial.as_sum_range' rem k (by
-        rcases eq_or_ne rem 0 with h0 | hne
-        · rw [h0, natDegree_zero]; exact hk_pos
-        · exact hrem_deg)]
-      refine sum_congr rfl fun j _ => Polynomial.C_mul_X_pow_eq_monomial.symm
-    have hsub : ∀ j ∈ range k, ∃ w : ℕ → ℝ,
-        (X : ℝ[X]) ^ j = ∑ r ∈ range (j + 1), C (w r) * Polynomial.Chebyshev.T ℝ r :=
-      fun j hj => ih j (mem_range.mp hj)
-    choose wj hwj using hsub
-    refine ⟨fun r => if r = k then c else
-        ∑ j ∈ (range k).attach, if r ≤ j.val then rem.coeff j.val * wj j.val j.property r else 0,
-            ?_⟩
-    have hrem_cheb :
-        rem = ∑ r ∈ range k, C (∑ j ∈ (range k).attach,
-            if r ≤ j.val then rem.coeff j.val * wj j.val j.property r else 0) *
-          Polynomial.Chebyshev.T ℝ r := by
-      conv_lhs => rw [hrem_exp, ← Finset.sum_attach (range k)]
-      have hterm (j : {x // x ∈ range k}) :
-          C (rem.coeff j.val) * X ^ j.val =
-            ∑ r ∈ range k, C (if r ≤ j.val then rem.coeff j.val * wj j.val j.property r else 0) *
-              Polynomial.Chebyshev.T ℝ r := by
-        rw [hwj j.val j.property, mul_sum]
-        have hsub_r : range (j.val + 1) ⊆ range k := by
-          intro r hr
-          exact mem_range.mpr (lt_of_lt_of_le (mem_range.mp hr) (mem_range.mp j.property))
-        rw [← sum_subset hsub_r]
-        · refine sum_congr rfl fun r hr => ?_
-          have hle : r ≤ j.val := Nat.lt_succ_iff.mp (mem_range.mp hr)
-          simp only [hle, ↓reduceIte, map_mul, mul_assoc]
-        · intro r _ hr
-          have hnot : ¬ r ≤ j.val := fun h => hr (mem_range.mpr (Nat.lt_succ_of_le h))
-          simp [hnot]
-      simp_rw [hterm]
-      rw [sum_comm]
-      refine sum_congr rfl fun r _ => ?_
-      rw [map_sum, sum_mul]
-    rw [Finset.sum_range_succ]
-    have hfirst :
-        ∑ r ∈ range k, C (if r = k then c else
-            ∑ j ∈ (range k).attach,
-                if r ≤ j.val then rem.coeff j.val * wj j.val j.property r else 0) *
-          Polynomial.Chebyshev.T ℝ r = rem := by
-      conv_rhs => rw [hrem_cheb]
-      refine sum_congr rfl fun r hr => ?_
-      have hne : r ≠ k := (mem_range.mp hr).ne
-      simp only [hne, ↓reduceIte]
-    rw [hfirst]
-    simp only [↓reduceIte, rem]
-    ring
+    ∃ w : ℕ → ℝ, (X : ℝ[X]) ^ k = ∑ r ∈ range (k + 1), C (w r) * Polynomial.Chebyshev.T ℝ r :=
+  exists_chebyshev_expansion_poly k (X ^ k) (Polynomial.natDegree_X_pow_le k)
 
-/-- Real telescoping discrete cosine sum: `∑ m ∈ range N, cos (q * 2 π m / N) = 0` for
-`0 < |q| < N`. -/
+/-- Real discrete cosine sum: `∑ m ∈ range N, cos (q * 2 π m / N) = 0` for `0 < |q| < N`. -/
 private theorem sum_cos_int_mul_eq_zero {N : ℕ} (hN : 0 < N) {q : ℤ}
     (hq0 : q ≠ 0) (hqN : |q| < N) :
     ∑ m ∈ range N, Real.cos ((q : ℝ) * (2 * Real.pi * (m : ℝ) / N)) = 0 := by
-  let α : ℝ := (q : ℝ) * (2 * Real.pi / N)
   have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr hN
-  have hsin_ne : Real.sin (α / 2) ≠ 0 := by
-    have hα2 : α / 2 = (q : ℝ) * Real.pi / N := by dsimp only [α]; ring
-    rw [hα2]
-    have hq_pos : (0 : ℝ) < |(q : ℝ)| := abs_pos.mpr (Int.cast_ne_zero.mpr hq0)
-    have hq_lt : |(q : ℝ)| < N := by
-      have : ((|q| : ℤ) : ℝ) < (N : ℝ) := by exact_mod_cast hqN
-      simpa using this
-    have habs_lt : |(q : ℝ) * Real.pi / N| < Real.pi := by
-      rw [abs_div, abs_mul, abs_of_pos Real.pi_pos, abs_of_pos hN_pos, div_lt_iff₀ hN_pos]
-      nlinarith [Real.pi_pos]
-    rcases lt_or_gt_of_ne (Int.cast_ne_zero.mpr hq0 : (q : ℝ) ≠ 0) with hneg | hpos
-    · have h1 : 0 < -((q : ℝ) * Real.pi / N) := by
-        have := div_neg_of_neg_of_pos (mul_neg_of_neg_of_pos hneg Real.pi_pos) hN_pos
-        linarith
-      have h2 : -((q : ℝ) * Real.pi / N) < Real.pi := by
-        rwa [abs_of_neg (by linarith)] at habs_lt
-      have hs := Real.sin_pos_of_pos_of_lt_pi h1 h2
-      rw [Real.sin_neg] at hs
-      linarith
-    · have h1 : 0 < (q : ℝ) * Real.pi / N := by positivity [Real.pi_pos]
-      have h2 : (q : ℝ) * Real.pi / N < Real.pi := by rwa [abs_of_pos h1] at habs_lt
-      exact (Real.sin_pos_of_pos_of_lt_pi h1 h2).ne'
-  have htele : 2 * Real.sin (α / 2) *
-      ∑ m ∈ range N, Real.cos ((q : ℝ) * (2 * Real.pi * (m : ℝ) / N)) = 0 := by
-    rw [mul_sum]
-    have hpt (m : ℕ) :
-        2 * Real.sin (α / 2) * Real.cos ((q : ℝ) * (2 * Real.pi * (m : ℝ) / N)) =
-          Real.sin ((((m + 1 : ℕ) : ℝ) - 1 / 2) * α) - Real.sin (((m : ℝ) - 1 / 2) * α) := by
-      have harg : (q : ℝ) * (2 * Real.pi * (m : ℝ) / N) = (m : ℝ) * α := by dsimp only [α]; ring
-      rw [harg]
-      have h1 : (((m + 1 : ℕ) : ℝ) - 1 / 2) * α = (m : ℝ) * α + α / 2 := by push_cast; ring
-      have h2 : ((m : ℝ) - 1 / 2) * α = (m : ℝ) * α - α / 2 := by ring
-      rw [h1, h2, Real.sin_add, Real.sin_sub]
-      ring
-    simp_rw [hpt]
-    rw [Finset.sum_range_sub (fun m => Real.sin (((m : ℝ) - 1 / 2) * α)) N]
-    have hNα : ((N : ℝ) - 1 / 2) * α = (-1 / 2) * α + (q : ℤ) * (2 * Real.pi) := by
-      dsimp only [α]
-      field_simp [hN_pos.ne']
-      ring
-    rw [hNα, Real.sin_add_int_mul_two_pi]
-    have hneg : (((0 : ℕ) : ℝ) - 1 / 2) * α = (-1 / 2) * α := by push_cast; ring
-    rw [hneg, sub_self]
-  rcases mul_eq_zero.mp htele with h2 | hsum
-  · exact absurd (mul_eq_zero.mp h2 |>.resolve_left (by norm_num)) hsin_ne
-  · exact hsum
+  have harg (m : ℕ) : (q : ℝ) * (2 * Real.pi * (m : ℝ) / N) =
+      (q : ℝ) * (2 * Real.pi / N) * (m : ℝ) + 0 := by ring
+  simp_rw [harg]
+  have h := Real.sum_cos N (a := (q : ℝ) * (2 * Real.pi / N)) (fun k hk => by
+    have hq_eq : (q : ℝ) = (N : ℝ) * (k : ℝ) := by
+      have hpi : 2 * Real.pi ≠ 0 := by positivity [Real.pi_pos]
+      have h1 : (q : ℝ) * (2 * Real.pi) / (N : ℝ) = (k : ℝ) * (2 * Real.pi) := by
+        linarith [show (q : ℝ) * (2 * Real.pi / N) = (q : ℝ) * (2 * Real.pi) / N by ring]
+      field_simp [hN_pos.ne'] at h1
+      nlinarith
+    have hq_int : q = (N : ℤ) * k := by exact_mod_cast hq_eq
+    have hk_ne : k ≠ 0 := fun hk0 => hq0 (by simp [hq_int, hk0])
+    have habs : |q| = (N : ℤ) * |k| := by rw [hq_int, abs_mul, abs_of_pos (by omega)]
+    have h1 : 1 ≤ |k| := Int.one_le_abs hk_ne
+    nlinarith) 0
+  rw [h, show (N : ℝ) * ((q : ℝ) * (2 * Real.pi / N)) / 2 = (q : ℝ) * Real.pi by
+    field_simp [hN_pos.ne'], Real.sin_int_mul_pi, zero_mul, zero_div]
 
 /-- Discrete Chebyshev orthogonality on `N = 2 d + 2` equally spaced angles. -/
 private theorem sum_eval_T_cos_mul {d r s : ℕ} (hr : r ≤ d) (hs : s ≤ d) :
@@ -557,120 +464,38 @@ private theorem sum_eval_T_cos_mul {d r s : ℕ} (hr : r ≤ d) (hs : s ≤ d) :
     simp [hrs, hnot]
 
 /-- Counting multi-indices `b : Fin L → ℕ` with `∑ j, b j ≤ d`: at most `2 ^ (L + d)`. -/
-private theorem card_multiIndex_sum_le :
-    ∀ L d : ℕ,
-      #(Finset.univ.filter fun b : Fin L → Fin (d + 1) => ∑ j : Fin L, (b j).val ≤ d) ≤
-        2 ^ (L + d)
-  | 0, d => by
-    have h1 : #(Finset.univ.filter fun b : Fin 0 → Fin (d + 1) =>
-        ∑ j : Fin 0, (b j).val ≤ d) ≤ 1 := by
-      calc _ ≤ Fintype.card (Fin 0 → Fin (d + 1)) := card_le_univ _
-        _ = 1 := by simp
-    exact h1.trans (Nat.one_le_pow _ _ (by omega))
-  | L + 1, 0 => by
-    have h1 : #(Finset.univ.filter fun b : Fin (L + 1) → Fin 1 =>
-        ∑ j : Fin (L + 1), (b j).val ≤ 0) ≤ 1 := by
-      calc _ ≤ Fintype.card (Fin (L + 1) → Fin 1) := card_le_univ _
-        _ = 1 := by simp
-    exact h1.trans (Nat.one_le_pow _ _ (by omega))
-  | L + 1, d + 1 => by
-    let S := Finset.univ.filter fun b : Fin (L + 1) → Fin (d + 2) =>
-      ∑ j : Fin (L + 1), (b j).val ≤ d + 1
-    let S0 := S.filter fun b => (b 0).val = 0
-    let Spos := S.filter fun b => (b 0).val ≠ 0
-    have hpart : #S = #S0 + #Spos := (Finset.card_filter_add_card_filter_not _).symm
-    have hS0 : #S0 ≤ 2 ^ (L + (d + 1)) := by
-      let f0 : (Fin (L + 1) → Fin (d + 2)) → (Fin L → Fin (d + 2)) := fun b i => b i.succ
-      have hinj : Set.InjOn f0 S0 := by
-        intro a ha b hb hab
-        funext j
-        refine Fin.cases ?_ (fun i => congrFun hab i) j
-        have ha0 : (a 0).val = 0 := (mem_filter.mp ha).2
-        have hb0 : (b 0).val = 0 := (mem_filter.mp hb).2
-        exact Fin.ext (ha0.trans hb0.symm)
-      have himg : S0.image f0 ⊆ Finset.univ.filter fun b : Fin L → Fin (d + 2) =>
-          ∑ i : Fin L, (b i).val ≤ d + 1 := by
-        intro c hc
-        obtain ⟨b, hb, rfl⟩ := mem_image.mp hc
-        have hbS := (mem_filter.mp (mem_filter.mp hb).1).2
-        have hb0 := (mem_filter.mp hb).2
-        rw [Fin.sum_univ_succ, hb0, zero_add] at hbS
-        exact mem_filter.mpr ⟨mem_univ _, hbS⟩
-      calc #S0 = #(S0.image f0) := (card_image_of_injOn hinj).symm
-        _ ≤ #(Finset.univ.filter fun b : Fin L → Fin (d + 2) =>
-            ∑ i : Fin L, (b i).val ≤ d + 1) := card_le_card himg
-        _ ≤ 2 ^ (L + (d + 1)) := card_multiIndex_sum_le L (d + 1)
-    have hSpos : #Spos ≤ 2 ^ ((L + 1) + d) := by
-      let f1 : (Fin (L + 1) → Fin (d + 2)) → (Fin (L + 1) → Fin (d + 1)) :=
-        fun b j =>
-          if h0 : j = 0 then ⟨(b 0).val - 1, by have := (b 0).isLt; omega⟩
-          else ⟨min (b j).val d, by omega⟩
-      have hinj : Set.InjOn f1 Spos := by
-        have hle_d (c : Fin (L + 1) → Fin (d + 2)) (hcS : ∑ i, (c i).val ≤ d + 1)
-            (hc0 : (c 0).val ≠ 0) {j : Fin (L + 1)} (hj : j ≠ 0) : (c j).val ≤ d := by
-          obtain ⟨k, rfl⟩ := Fin.exists_succ_eq.mpr hj
-          have hsum : (c 0).val + (c k.succ).val ≤ ∑ i : Fin (L + 1), (c i).val := by
-            rw [Fin.sum_univ_succ]
-            exact Nat.add_le_add_left
-              (single_le_sum (f := fun i : Fin L => (c i.succ).val) (fun _ _ => Nat.zero_le _)
-                (mem_univ k)) _
-          omega
-        intro a ha b hb hab
-        have haS := (mem_filter.mp (mem_filter.mp ha).1).2
-        have hbS := (mem_filter.mp (mem_filter.mp hb).1).2
-        have ha0 : (a 0).val ≠ 0 := (mem_filter.mp ha).2
-        have hb0 : (b 0).val ≠ 0 := (mem_filter.mp hb).2
-        funext j
-        have hj := congrArg Fin.val (congrFun hab j)
-        by_cases h0 : j = 0
-        · subst h0
-          simp only [f1, ↓reduceDIte] at hj
-          exact Fin.ext (by omega)
-        · simp only [f1, h0, ↓reduceDIte] at hj
-          rw [Nat.min_eq_left (hle_d a haS ha0 h0), Nat.min_eq_left (hle_d b hbS hb0 h0)] at hj
-          exact Fin.ext hj
-      have himg : Spos.image f1 ⊆ Finset.univ.filter fun b : Fin (L + 1) → Fin (d + 1) =>
-          ∑ j : Fin (L + 1), (b j).val ≤ d := by
-        intro c hc
-        obtain ⟨b, hb, rfl⟩ := mem_image.mp hc
-        have hbS := (mem_filter.mp (mem_filter.mp hb).1).2
-        have hb0 : (b 0).val ≠ 0 := (mem_filter.mp hb).2
-        refine mem_filter.mpr ⟨mem_univ _, ?_⟩
-        rw [Fin.sum_univ_succ] at hbS ⊢
-        have htail : ∑ i : Fin L, (f1 b i.succ).val ≤ ∑ i : Fin L, (b i.succ).val :=
-          sum_le_sum fun i _ => by simp [f1]
-        have hhead : (f1 b 0).val = (b 0).val - 1 := by simp [f1]
-        omega
-      calc #Spos = #(Spos.image f1) := (card_image_of_injOn hinj).symm
-        _ ≤ #(Finset.univ.filter fun b : Fin (L + 1) → Fin (d + 1) =>
-            ∑ j : Fin (L + 1), (b j).val ≤ d) := card_le_card himg
-        _ ≤ 2 ^ ((L + 1) + d) := card_multiIndex_sum_le (L + 1) d
-    have hexp : L + (d + 1) = (L + 1) + d := by omega
-    rw [hexp] at hS0
-    have hpow : 2 ^ ((L + 1) + (d + 1)) = 2 ^ ((L + 1) + d) + 2 ^ ((L + 1) + d) := by
-      rw [show (L + 1) + (d + 1) = ((L + 1) + d) + 1 by omega, pow_succ, mul_two]
-    change #S ≤ 2 ^ ((L + 1) + (d + 1))
-    omega
-
-/-- Evaluating a Finset sum of single-coordinate Finsupps at a coordinate `j₀`. -/
-private theorem sum_single_apply {L : ℕ} (f : Fin L → ℕ) (j₀ : Fin L) :
-    (∑ j : Fin L, Finsupp.single j (f j)) j₀ = f j₀ := by
-  have h : (∑ j : Fin L, Finsupp.single j (f j)) j₀ = ∑ j : Fin L, Finsupp.single j (f j) j₀ :=
-    map_sum ({ toFun := (· j₀), map_zero' := rfl, map_add' := fun _ _ => rfl } :
-      (Fin L →₀ ℕ) →+ ℕ) (fun j => Finsupp.single j (f j)) Finset.univ
-  rw [h]
-  simp only [Finsupp.single_apply, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-
-/-- Product of `MvPolynomial.monomial` over a Finset. -/
-private theorem prod_mvMonomial {σ ι R : Type*} [CommSemiring R] (s : Finset ι)
-    (e : ι → σ →₀ ℕ) (c : ι → R) :
-    ∏ i ∈ s, MvPolynomial.monomial (e i) (c i) =
-      MvPolynomial.monomial (∑ i ∈ s, e i) (∏ i ∈ s, c i) := by
+private theorem card_multiIndex_sum_le (L d : ℕ) :
+    #(Finset.univ.filter fun b : Fin L → Fin (d + 1) => ∑ j : Fin L, (b j).val ≤ d) ≤
+      2 ^ (L + d) := by
   classical
-  induction s using Finset.induction with
-  | empty => simp [MvPolynomial.monomial_zero']
-  | @insert a s ha ih =>
-    rw [prod_insert ha, sum_insert ha, prod_insert ha, ih, MvPolynomial.monomial_mul_monomial]
+  let S := Finset.univ.filter fun b : Fin L → Fin (d + 1) => ∑ j : Fin L, (b j).val ≤ d
+  let toSym (b : Fin L → Fin (d + 1)) : Sym (Option (Fin L)) d :=
+    if h : ∑ j : Fin L, (b j).val ≤ d then
+      ⟨(∑ j : Fin L, Multiset.replicate (b j).val (some j)) +
+        Multiset.replicate (d - ∑ j : Fin L, (b j).val) none, by
+        simp only [Multiset.card_add, Multiset.card_sum, Multiset.card_replicate]
+        omega⟩
+    else Sym.replicate d none
+  have hcount (b : Fin L → Fin (d + 1)) (hb : b ∈ S) (j : Fin L) :
+      Multiset.count (some j) (toSym b).val = (b j).val := by
+    have hle : ∑ i : Fin L, (b i).val ≤ d := (mem_filter.mp hb).2
+    simp only [toSym, hle, ↓reduceDIte, Multiset.count_add, Multiset.count_sum',
+      Multiset.count_replicate]
+    rw [Finset.sum_eq_single j]
+    · simp
+    · intro l _ hlj
+      simp [hlj]
+    · intro h
+      exact absurd (mem_univ j) h
+  have hinj : Set.InjOn toSym S := fun a ha b hb hab => funext fun j => Fin.ext <| by
+    rw [← hcount a ha j, ← hcount b hb j, hab]
+  calc #S ≤ #(Finset.univ : Finset (Sym (Option (Fin L)) d)) :=
+        Finset.card_le_card_of_injOn toSym (fun _ _ => mem_univ _) hinj
+    _ = (L + d).choose d := by
+        rw [Finset.card_univ, Sym.card_sym_eq_choose, Fintype.card_option, Fintype.card_fin]
+        congr 1
+        omega
+    _ ≤ 2 ^ (L + d) := Nat.choose_le_two_pow _ _
 
 /-- Tensor Chebyshev basis polynomial `∏ j, T_{b j}(X j)`. -/
 private noncomputable def tensorChebyshev {L d : ℕ} (b : Fin L → Fin (d + 1)) :
@@ -816,28 +641,24 @@ private theorem abs_tensor_chebyshev_coeff_le {L d : ℕ} {G : MvPolynomial (Fin
       rw [sum_comm]
       refine sum_congr rfl fun b' _ => ?_
       simp_rw [mul_assoc, ← prod_mul_distrib, ← mul_sum, Fintype.prod_sum]
+    have horth1 (r s : Fin (d + 1)) :
+        ∑ m : Fin N, (Polynomial.Chebyshev.T ℝ r.val).eval (Real.cos (θ m)) *
+          (Polynomial.Chebyshev.T ℝ s.val).eval (Real.cos (θ m)) =
+          if r.val = s.val then wnorm r.val else 0 := by
+      rw [Fin.sum_univ_eq_sum_range (fun m : ℕ =>
+        (Polynomial.Chebyshev.T ℝ r.val).eval (Real.cos (2 * Real.pi * (m : ℝ) / N)) *
+        (Polynomial.Chebyshev.T ℝ s.val).eval (Real.cos (2 * Real.pi * (m : ℝ) / N))) N]
+      simpa [θ, N, wnorm] using
+        sum_eval_T_cos_mul (Nat.lt_succ_iff.mp r.isLt) (Nat.lt_succ_iff.mp s.isLt)
     rw [hsum_swap, Finset.sum_eq_single b]
     · congr 1
-      refine prod_congr rfl fun j _ => ?_
-      rw [Fin.sum_univ_eq_sum_range (fun m : ℕ =>
-        (Polynomial.Chebyshev.T ℝ (b j).val).eval (Real.cos (2 * Real.pi * (m : ℝ) / N)) *
-        (Polynomial.Chebyshev.T ℝ (b j).val).eval (Real.cos (2 * Real.pi * (m : ℝ) / N))) N]
-      have hbj : (b j).val ≤ d := Nat.lt_succ_iff.mp (b j).isLt
-      simpa [θ, N, wnorm] using sum_eval_T_cos_mul hbj hbj
+      exact prod_congr rfl fun j _ => by simpa using horth1 (b j) (b j)
     · intro b' _ hne
       have ⟨j, hj⟩ : ∃ j : Fin L, (b' j).val ≠ (b j).val := by
         by_contra hall
         push Not at hall
         exact hne (funext fun j => Fin.ext (hall j))
-      have hzero :
-          ∑ m : Fin N, (Polynomial.Chebyshev.T ℝ (b' j).val).eval (Real.cos (θ m)) *
-            (Polynomial.Chebyshev.T ℝ (b j).val).eval (Real.cos (θ m)) = 0 := by
-        rw [Fin.sum_univ_eq_sum_range (fun m : ℕ =>
-          (Polynomial.Chebyshev.T ℝ (b' j).val).eval (Real.cos (2 * Real.pi * (m : ℝ) / N)) *
-          (Polynomial.Chebyshev.T ℝ (b j).val).eval (Real.cos (2 * Real.pi * (m : ℝ) / N))) N]
-        simpa [θ, N, hj] using sum_eval_T_cos_mul (Nat.lt_succ_iff.mp (b' j).isLt)
-          (Nat.lt_succ_iff.mp (b j).isLt)
-      rw [prod_eq_zero (mem_univ j) hzero, mul_zero]
+      rw [prod_eq_zero (mem_univ j) (by simpa [hj] using horth1 (b' j) (b j)), mul_zero]
     · intro hnot
       exact absurd (mem_filter.mpr ⟨mem_univ b, hb⟩) hnot
   have hLHS_le :
@@ -911,8 +732,9 @@ private theorem abs_coeff_tensorChebyshev_le {L d : ℕ} {b : Fin L → Fin (d +
           (∏ j : Fin L, (Polynomial.Chebyshev.T ℝ (b j).val).coeff (f j)) := by
     simp only [tensorChebyshev, hfactor]
     rw [Finset.prod_univ_sum]
-    exact sum_congr rfl fun f _ => prod_mvMonomial Finset.univ
-      (fun j => Finsupp.single j (f j)) (fun j => (Polynomial.Chebyshev.T ℝ (b j).val).coeff (f j))
+    exact sum_congr rfl fun f _ => (MvPolynomial.monomial_sum_prod Finset.univ
+      (fun j => Finsupp.single j (f j))
+      (fun j => (Polynomial.Chebyshev.T ℝ (b j).val).coeff (f j))).symm
   have hcoeff_eq :
       (tensorChebyshev b).coeff a =
         ∏ j : Fin L, (Polynomial.Chebyshev.T ℝ (b j).val).coeff (a j) := by
@@ -921,12 +743,13 @@ private theorem abs_coeff_tensorChebyshev_le {L d : ℕ} {b : Fin L → Fin (d +
     by_cases ha_in : ∀ j : Fin L, a j < (b j).val + 1
     · rw [Finset.sum_eq_single (fun j : Fin L => a j)]
       · have heq : ∑ j : Fin L, Finsupp.single j (a j) = a :=
-          Finsupp.ext fun j => sum_single_apply (fun l => a l) j
+          Finsupp.ext fun j => by
+            simp only [Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq', Finset.mem_univ,
+              ↓reduceIte]
         simp [heq]
       · intro f _ hne
         have hne' : ∑ j : Fin L, Finsupp.single j (f j) ≠ a := fun heq => hne <| funext fun j => by
-          have hj := DFunLike.congr_fun heq j
-          rwa [sum_single_apply] at hj
+          simpa [Finset.sum_apply', Finsupp.single_apply] using DFunLike.congr_fun heq j
         simp [hne']
       · intro hnot
         exact absurd (Fintype.mem_piFinset.mpr fun j => mem_range.mpr (ha_in j)) hnot
@@ -940,8 +763,8 @@ private theorem abs_coeff_tensorChebyshev_le {L d : ℕ} {b : Fin L → Fin (d +
       refine sum_eq_zero fun f hf => ?_
       have hf0 : f j₀ < (b j₀).val + 1 := mem_range.mp (Fintype.mem_piFinset.mp hf j₀)
       have hne' : ∑ j : Fin L, Finsupp.single j (f j) ≠ a := fun heq => by
-        have hj := DFunLike.congr_fun heq j₀
-        rw [sum_single_apply] at hj
+        have hj : f j₀ = a j₀ := by
+          simpa [Finset.sum_apply', Finsupp.single_apply] using DFunLike.congr_fun heq j₀
         omega
       simp [hne']
   rw [hcoeff_eq, Finset.abs_prod]
@@ -1174,6 +997,13 @@ private theorem abs_eval_multilinearSignPoly_le_one {n d : ℕ} {p : BitString n
       rw [h1, eval_signVal_multilinearSignPoly hp x]
       exact hbd x) hy
 
+private theorem totalDegree_multilinearSignPoly_le {n : ℕ} (d : ℕ) (p : BitString n → ℝ) :
+    (multilinearSignPoly d p).totalDegree ≤ d := by
+  dsimp only [multilinearSignPoly]
+  refine MvPolynomial.totalDegree_finsetSum_le fun S hS => ?_
+  have hS_le : #S ≤ d := (mem_filter.mp hS).2
+  total_degree
+
 /-- Expanded-box growth bound: if `p ∈ lowDegree ℝ (Fin n) d` and `|p x| ≤ 1` on `{0, 1}^n`, then
 `|multilinearSignPoly d p (y)| ≤ 2 ^ d` for every `y ∈ [-5/4, 5/4]^n`. -/
 private theorem abs_eval_multilinearSignPoly_le_two_pow {n d : ℕ} {p : BitString n → ℝ}
@@ -1185,27 +1015,12 @@ private theorem abs_eval_multilinearSignPoly_le_two_pow {n d : ℕ} {p : BitStri
     MvPolynomial.aeval (fun i : Fin n => C (signVal (x i)) * X) (multilinearSignPoly d p)
   have hslice_eval (t : ℝ) :
       slice.eval t = MvPolynomial.eval (fun i => t * signVal (x i)) (multilinearSignPoly d p) := by
-    simp only [slice, multilinearSignPoly, map_sum]
-    rw [Polynomial.eval_finsetSum]
-    refine sum_congr rfl fun S _ => ?_
-    simp only [map_mul, MvPolynomial.aeval_C, MvPolynomial.aeval_X, map_prod,
-      MvPolynomial.eval_C, MvPolynomial.eval_X]
-    change (Polynomial.C (fourierCoeff p S) * _).eval t = _
-    rw [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_prod]
-    refine congrArg _ (prod_congr rfl fun i _ => ?_)
-    rw [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X, mul_comm]
+    rw [MvPolynomial.eval_polynomial_aeval]
+    exact congrArg (fun v => MvPolynomial.eval v (multilinearSignPoly d p))
+      (funext fun i => by simp only [eval_mul, eval_C, eval_X, mul_comm])
   have hslice_deg : slice.natDegree ≤ d := by
-    simp only [slice, multilinearSignPoly, map_sum, map_mul, MvPolynomial.aeval_C, map_prod,
-      MvPolynomial.aeval_X]
-    refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun S hS => ?_)
-    refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
-    have hP : (∏ i ∈ S, (C (signVal (x i)) * X : ℝ[X])).natDegree ≤ #S := by
-      refine (Polynomial.natDegree_prod_le S _).trans ?_
-      calc ∑ i ∈ S, (C (signVal (x i)) * X : ℝ[X]).natDegree
-          ≤ ∑ _i ∈ S, 1 := sum_le_sum fun i _ =>
-              (Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le
-        _ = #S := by simp
-    exact hP.trans (mem_filter.mp hS).2
+    refine (MvPolynomial.natDegree_aeval_le_mul (k := 1) (fun i => by nat_degree) _).trans ?_
+    simpa only [mul_one] using totalDegree_multilinearSignPoly_le d p
   have hslice_bd (t : ℝ) (ht : t ∈ Set.Icc (-1 : ℝ) 1) : |slice.eval t| ≤ 1 := by
     rw [hslice_eval t]
     refine abs_eval_multilinearSignPoly_le_one hp hbd fun i => ?_
@@ -1215,138 +1030,79 @@ private theorem abs_eval_multilinearSignPoly_le_two_pow {n d : ℕ} {p : BitStri
   rw [hslice_eval (5 / 4)] at hT
   exact hT.trans (eval_T_five_fourths_le d)
 
-/-- For a 1-variable polynomial `g : MvPolynomial (Fin 1) ℝ` of degree at most `d`,
-`g(1) - g(0) = ∑ r ∈ Icc 1 d, g.coeff (single 0 r)`. -/
-private theorem eval_one_sub_eval_zero_fin1 {d : ℕ} (g : MvPolynomial (Fin 1) ℝ)
-    (hg_deg : g.totalDegree ≤ d) :
-    MvPolynomial.eval (fun _ : Fin 1 => (1 : ℝ)) g -
-      MvPolynomial.eval (fun _ : Fin 1 => (0 : ℝ)) g =
-      ∑ r ∈ Finset.Icc 1 d, g.coeff (Finsupp.single 0 r) := by
-  have hsum1 : MvPolynomial.eval (fun _ : Fin 1 => (1 : ℝ)) g =
-      ∑ r ∈ range (d + 1), g.coeff (Finsupp.single 0 r) := by
-    rw [g.as_sum, map_sum]
-    have hsub : g.support ⊆ (range (d + 1)).image (Finsupp.single (0 : Fin 1)) := fun s hs => by
-      have hsd : s 0 ≤ d := by
-        have h := (MvPolynomial.le_totalDegree hs).trans hg_deg
-        rwa [Finsupp.sum_fintype _ _ (fun _ => rfl), Fin.sum_univ_one] at h
-      exact mem_image.mpr ⟨s 0, mem_range.mpr (Nat.lt_succ_of_le hsd),
-        Finsupp.ext fun j => by fin_cases j; simp⟩
-    rw [Finset.sum_subset hsub]
-    · rw [Finset.sum_image fun a _ b _ h => by simpa using DFunLike.congr_fun h 0]
-      exact sum_congr rfl fun r _ => by simp [MvPolynomial.eval_monomial]
-    · intro s _ hs
-      simp [MvPolynomial.notMem_support_iff.mp hs]
-  have hsum0 : MvPolynomial.eval (fun _ : Fin 1 => (0 : ℝ)) g = g.coeff 0 := by
-    rw [g.as_sum, map_sum, Finset.sum_eq_single (0 : Fin 1 →₀ ℕ)]
-    · simp
-    · intro s _ hs0
-      have h0 : s 0 ≠ 0 := fun h => hs0 (Finsupp.ext fun j => by fin_cases j; exact h)
-      rw [MvPolynomial.eval_monomial, Finsupp.prod,
-        Finset.prod_eq_zero (Finsupp.mem_support_iff.mpr h0) (zero_pow h0), mul_zero]
-    · intro hnot
-      simp [MvPolynomial.notMem_support_iff.mp hnot]
-  rw [hsum1, hsum0, Finset.sum_range_succ']
-  simp only [Finsupp.single_zero, add_sub_cancel_right]
-  refine Finset.sum_bij (fun r _ => r + 1)
-    (fun r hr => mem_Icc.mpr ⟨Nat.succ_pos _, Nat.succ_le_of_lt (mem_range.mp hr)⟩)
-    (fun _ _ _ _ h => Nat.succ.inj h)
-    (fun r hr => ⟨r - 1, mem_range.mpr (by have := mem_Icc.mp hr; omega), by
-      have := mem_Icc.mp hr
-      omega⟩)
-    (fun _ _ => rfl)
-
 /-- Small-noise perturbation bound: if `p ∈ lowDegree ℝ (Fin n) d` is bounded by `1` on `{0, 1}^n`,
 `0 ≤ α ≤ 1 / 8`, and `|y_i - signVal (x i)| ≤ α` for all `i`, then
-`|multilinearSignPoly d p (y) - p x| ≤ 16 * 24 ^ d * α`. -/
+`|multilinearSignPoly d p (y) - p x| ≤ 4 * 8 ^ d * α` (via Markov's inequality and MVT). -/
 private theorem abs_eval_multilinearSignPoly_sub_le {n d : ℕ} {p : BitString n → ℝ}
     (hp : p ∈ lowDegree ℝ (Fin n) d) (hbd : ∀ x : BitString n, |p x| ≤ 1)
     {x : BitString n} {y : Fin n → ℝ} {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1 / 8)
     (hy : ∀ i, |y i - signVal (x i)| ≤ α) :
-    |MvPolynomial.eval y (multilinearSignPoly d p) - p x| ≤ 16 * (24 : ℝ) ^ d * α := by
+    |MvPolynomial.eval y (multilinearSignPoly d p) - p x| ≤ 4 * (8 : ℝ) ^ d * α := by
   rcases eq_or_lt_of_le hα0 with rfl | hα_pos
   · have hy_eq : y = fun i => signVal (x i) := funext fun i =>
       sub_eq_zero.mp (abs_eq_zero.mp (le_antisymm (hy i) (abs_nonneg _)))
     rw [hy_eq, eval_signVal_multilinearSignPoly hp x, sub_self, abs_zero]
     norm_num
-  let g : MvPolynomial (Fin 1) ℝ :=
-    MvPolynomial.aeval (fun i : Fin n =>
-      MvPolynomial.C (signVal (x i)) + MvPolynomial.C (y i - signVal (x i)) * MvPolynomial.X 0)
+  let g : ℝ[X] :=
+    MvPolynomial.aeval (fun i : Fin n => C (signVal (x i)) + C (y i - signVal (x i)) * X)
       (multilinearSignPoly d p)
   have hg_eval (t : ℝ) :
-      MvPolynomial.eval (fun _ : Fin 1 => t) g =
-        MvPolynomial.eval (fun i => signVal (x i) + (y i - signVal (x i)) * t)
-          (multilinearSignPoly d p) := by
-    rw [MvPolynomial.eval_aeval]
-    have hfun : (fun i : Fin n => MvPolynomial.eval (fun _ : Fin 1 => t)
-        (MvPolynomial.C (signVal (x i)) +
-          MvPolynomial.C (y i - signVal (x i)) * MvPolynomial.X 0)) =
-        fun i => signVal (x i) + (y i - signVal (x i)) * t := funext fun i => by simp
-    rw [hfun]
-  have hg_deg : g.totalDegree ≤ d := by
-    dsimp only [g, multilinearSignPoly]
-    refine (MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) _).trans ?_
-    refine MvPolynomial.totalDegree_finsetSum_le fun S hS => ?_
-    have hS_le : #S ≤ d := (mem_filter.mp hS).2
-    total_degree
-  have hg_bd (t : Fin 1 → ℝ) (ht : ∀ j, |t j| ≤ 1 / (4 * α)) :
-      |MvPolynomial.eval t g| ≤ (2 : ℝ) ^ d := by
-    have ht_eq : t = fun _ => t 0 := funext fun j => by fin_cases j; rfl
-    rw [ht_eq, hg_eval (t 0)]
+      g.eval t = MvPolynomial.eval (fun i => signVal (x i) + (y i - signVal (x i)) * t)
+        (multilinearSignPoly d p) := by
+    rw [MvPolynomial.eval_polynomial_aeval]
+    exact congrArg (fun v => MvPolynomial.eval v (multilinearSignPoly d p))
+      (funext fun i => by simp)
+  have hg_deg : g.natDegree ≤ d := by
+    refine (MvPolynomial.natDegree_aeval_le_mul (k := 1) (fun i => by nat_degree) _).trans ?_
+    simpa only [mul_one] using totalDegree_multilinearSignPoly_le d p
+  let R : ℝ := 1 / (4 * α)
+  have hR_ge : 2 ≤ R := by
+    dsimp only [R]
+    rw [le_div_iff₀ (by positivity)]
+    linarith
+  have hg_bd (t : ℝ) (ht : t ∈ Set.Icc (-R) R) : |g.eval t| ≤ (2 : ℝ) ^ d := by
+    rw [hg_eval t]
     refine abs_eval_multilinearSignPoly_le_two_pow hp hbd fun i => ?_
-    calc |signVal (x i) + (y i - signVal (x i)) * t 0|
-        ≤ 1 + |y i - signVal (x i)| * |t 0| :=
+    calc |signVal (x i) + (y i - signVal (x i)) * t|
+        ≤ 1 + |y i - signVal (x i)| * |t| :=
           (abs_add_le _ _).trans_eq (by rw [abs_signVal, abs_mul])
-      _ ≤ 1 + α * (1 / (4 * α)) :=
-          add_le_add_right (mul_le_mul (hy i) (ht 0) (abs_nonneg _) hα_pos.le) 1
+      _ ≤ 1 + α * R :=
+          add_le_add_right (mul_le_mul (hy i) (abs_le.mpr ht) (abs_nonneg _) hα_pos.le) 1
       _ = 5 / 4 := by
+          dsimp only [R]
           field_simp [hα_pos.ne']
           ring
-  have hg1 : MvPolynomial.eval (fun _ : Fin 1 => (1 : ℝ)) g =
-      MvPolynomial.eval y (multilinearSignPoly d p) := by
+  have hderiv_bd (t : ℝ) (ht : t ∈ Set.Icc (-R) R) :
+      ‖(Polynomial.derivative g).eval t‖ ≤ 4 * (d : ℝ) ^ 2 * (2 : ℝ) ^ d * α := by
+    have hmarkov := Polynomial.sub_mul_abs_eval_derivative_le hg_deg (by linarith : -R < R) hg_bd ht
+    rw [Real.norm_eq_abs]
+    have h2R : R - -R = 1 / (2 * α) := by
+      dsimp only [R]
+      field_simp [hα_pos.ne']
+      ring
+    rw [h2R, one_div_mul_eq_div, div_le_iff₀ (by positivity)] at hmarkov
+    linarith
+  have hmvt := (convex_Icc (-R) R).norm_image_sub_le_of_norm_hasDerivWithin_le
+    (f := fun t => g.eval t) (fun t _ => (g.hasDerivAt t).hasDerivWithinAt) hderiv_bd
+    (x := 0) (y := 1) ⟨by linarith, by linarith⟩ ⟨by linarith, by linarith⟩
+  have hg1 : g.eval 1 = MvPolynomial.eval y (multilinearSignPoly d p) := by
     rw [hg_eval 1]
     exact congrArg (fun v => MvPolynomial.eval v (multilinearSignPoly d p))
       (funext fun i => by ring)
-  have hg0 : MvPolynomial.eval (fun _ : Fin 1 => (0 : ℝ)) g = p x := by
+  have hg0 : g.eval 0 = p x := by
     rw [hg_eval 0]
     simpa only [mul_zero, add_zero] using eval_signVal_multilinearSignPoly hp x
-  rw [← hg1, ← hg0, eval_one_sub_eval_zero_fin1 g hg_deg]
-  refine (abs_sum_le_sum_abs _ _).trans ?_
-  have hcoeff_bd (r : ℕ) :
-      |g.coeff (Finsupp.single 0 r)| ≤
-        (2 : ℝ) ^ d * (2 : ℝ) ^ (1 + d) * (6 : ℝ) ^ d * (4 * α) ^ r := by
-    have hbox := abs_coeff_le_of_abs_eval_le_on_box g hg_deg
-      (R := fun _ => 1 / (4 * α)) (fun _ => by positivity) (by positivity) hg_bd
-      (Finsupp.single 0 r)
-    simp only [Fin.prod_univ_one, Finsupp.single_eq_same, one_div, inv_pow] at hbox
-    have hmul := mul_le_mul_of_nonneg_right hbox (by positivity : (0 : ℝ) ≤ (4 * α) ^ r)
-    rwa [mul_assoc, inv_mul_cancel₀ (by positivity), mul_one] at hmul
-  have hgeom : ∑ r ∈ Finset.Icc 1 d, (4 * α) ^ r ≤ 8 * α := by
-    have hsum_eq : ∑ r ∈ Finset.Icc 1 d, (4 * α) ^ r = ∑ j ∈ range d, (4 * α) ^ (j + 1) := by
-      symm
-      refine Finset.sum_bij (fun j _ => j + 1)
-        (fun j hj => mem_Icc.mpr ⟨Nat.succ_pos _, Nat.succ_le_of_lt (mem_range.mp hj)⟩)
-        (fun _ _ _ _ h => Nat.succ.inj h)
-        (fun r hr => ⟨r - 1, mem_range.mpr (by have := mem_Icc.mp hr; omega), by
-          have := mem_Icc.mp hr
-          omega⟩)
-        (fun _ _ => rfl)
-    calc ∑ r ∈ Finset.Icc 1 d, (4 * α) ^ r
-        ≤ (4 * α) * ∑ j ∈ range d, (1 / 2 : ℝ) ^ j := by
-          rw [hsum_eq, mul_sum]
-          refine sum_le_sum fun j _ => ?_
-          rw [pow_succ']
-          exact mul_le_mul_of_nonneg_left
-            (pow_le_pow_left₀ (by positivity) (by linarith) j) (by positivity)
-      _ ≤ (4 * α) * 2 := mul_le_mul_of_nonneg_left (sum_geometric_two_le d) (by positivity)
-      _ = 8 * α := by ring
-  calc ∑ r ∈ Finset.Icc 1 d, |g.coeff (Finsupp.single 0 r)|
-      ≤ (2 : ℝ) ^ d * (2 : ℝ) ^ (1 + d) * (6 : ℝ) ^ d * ∑ r ∈ Finset.Icc 1 d, (4 * α) ^ r := by
-        rw [mul_sum]
-        exact sum_le_sum fun r _ => hcoeff_bd r
-    _ ≤ (2 : ℝ) ^ d * (2 : ℝ) ^ (1 + d) * (6 : ℝ) ^ d * (8 * α) :=
-        mul_le_mul_of_nonneg_left hgeom (by positivity)
-    _ = 16 * (24 : ℝ) ^ d * α := by
-        rw [pow_add, pow_one, show (24 : ℝ) = 2 * 2 * 6 by norm_num, mul_pow, mul_pow]
+  rw [hg1, hg0, Real.norm_eq_abs, Real.norm_eq_abs, sub_zero, abs_one, mul_one] at hmvt
+  have hd_sq : (d : ℝ) ^ 2 ≤ (4 : ℝ) ^ d := by
+    have hpow : (2 ^ d) ^ 2 = 4 ^ d := by
+      rw [← pow_mul, mul_comm, pow_mul]
+      norm_num
+    exact_mod_cast (Nat.pow_le_pow_left (Nat.lt_two_pow_self (n := d)).le 2).trans_eq hpow
+  calc |MvPolynomial.eval y (multilinearSignPoly d p) - p x|
+      ≤ 4 * (d : ℝ) ^ 2 * (2 : ℝ) ^ d * α := hmvt
+    _ ≤ 4 * (4 : ℝ) ^ d * (2 : ℝ) ^ d * α := by gcongr
+    _ = 4 * (8 : ℝ) ^ d * α := by
+        rw [show (8 : ℝ) = 4 * 2 by norm_num, mul_pow]
         ring
 
 /-! ### Section 3: Univariate Sign-Approximating Polynomial (`majSignPoly`) -/
@@ -1541,18 +1297,12 @@ private noncomputable def robustSignStep (n r : ℕ) (i : Fin n) : MvPolynomial 
 
 private theorem totalDegree_robustSignStep_le (n r : ℕ) (i : Fin n) :
     (robustSignStep n r i).totalDegree ≤ 289 * 2 ^ r := by
-  simp only [robustSignStep]
-  rw [Polynomial.as_sum_range' _ (2 * (144 * 2 ^ r) + 2)
-    (Nat.lt_succ_of_le (natDegree_majSignPoly_le _))]
-  simp only [map_sum, Polynomial.C_mul_X_pow_eq_monomial.symm, map_mul, Polynomial.aeval_C,
-    MvPolynomial.algebraMap_eq, map_pow, Polynomial.aeval_X]
-  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun m hm => ?_)
-  have hm_le : m ≤ 2 * (144 * 2 ^ r) + 1 := Nat.lt_succ_iff.mp (mem_range.mp hm)
-  have h1 : (MvPolynomial.C ((majSignPoly (144 * 2 ^ r)).coeff m) *
-      (MvPolynomial.C (3 / 5 : ℝ) * MvPolynomial.X i) ^ m).totalDegree ≤ m := by
-    total_degree
+  have h1 : (MvPolynomial.C (3 / 5 : ℝ) * MvPolynomial.X i).totalDegree ≤ 1 := by total_degree
+  have h2 := (Polynomial.totalDegree_aeval_mvPolynomial_le (majSignPoly (144 * 2 ^ r))
+    (MvPolynomial.C (3 / 5 : ℝ) * MvPolynomial.X i)).trans
+    (Nat.mul_le_mul (natDegree_majSignPoly_le _) h1)
   have hpos : 1 ≤ 2 ^ r := Nat.one_le_pow r 2 (by omega)
-  omega
+  exact h2.trans (by omega)
 
 /-- Pointwise accuracy and telescoping-increment bounds for `robustSignStep` under noise
 `|e i| ≤ 2 / 3`. -/
@@ -1683,7 +1433,8 @@ private theorem totalDegree_scaleGen_and_trunc {n d L K : ℕ} (p : BitString n 
         289 * ∑ j : Fin L, (a j).val * 2 ^ (j.val + 1) := by
       rw [Finsupp.sum_fintype _ _ (fun _ => by simp), mul_sum]
       exact sum_congr rfl fun j _ => by
-        rw [sum_single_apply (fun l => (a l).val) j]
+        simp only [toExp, Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq',
+          Finset.mem_univ, ↓reduceIte]
         ring
     have haK := (mem_filter.mp ha).2.2
     rw [hsum_eq] at hF_coeff
@@ -1717,7 +1468,8 @@ private theorem abs_sum_drop_scalePoly_le {d k : ℕ}
         (2 : ℝ) ^ (2 * ∑ j : Fin L, (a j).val * 2 ^ (j.val + 1)) := by
       have hpt (j : Fin L) : R j ^ (toExp a j) = (2 : ℝ) ^ (2 * ((a j).val * 2 ^ (j.val + 1))) := by
         dsimp only [toExp, R]
-        rw [sum_single_apply (fun l => (a l).val) j, ← pow_mul]
+        simp only [Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq', Finset.mem_univ,
+          ↓reduceIte, ← pow_mul]
         congr 1
         ring
       simp_rw [hpt, Finset.prod_pow_eq_pow_sum, mul_sum]
@@ -1853,7 +1605,8 @@ private theorem eval_one_eq_keep_add_drop {L d K : ℕ} (Fy : MvPolynomial (Fin 
   classical
   intro toExp AllDeg Keep Drop
   have hinj : Set.InjOn toExp AllDeg := fun a _ b _ h =>
-    funext fun j => Fin.ext (by simpa [toExp, sum_single_apply] using DFunLike.congr_fun h j)
+    funext fun j => Fin.ext (by
+      simpa [toExp, Finset.sum_apply', Finsupp.single_apply] using DFunLike.congr_fun h j)
   have hsub : Fy.support ⊆ AllDeg.image toExp := fun s hs => by
     have hsd' : ∑ j : Fin L, s j ≤ d := by
       have h := (MvPolynomial.le_totalDegree hs).trans hFy_deg
@@ -1862,7 +1615,9 @@ private theorem eval_one_eq_keep_add_drop {L d K : ℕ} (Fy : MvPolynomial (Fin 
       Nat.lt_succ_of_le ((single_le_sum (f := fun l : Fin L => s l) (fun _ _ => Nat.zero_le _)
         (mem_univ j)).trans hsd')
     refine mem_image.mpr ⟨fun j => ⟨s j, hsj j⟩, mem_filter.mpr ⟨mem_univ _, hsd'⟩,
-      Finsupp.ext fun j => by simp only [toExp, sum_single_apply]⟩
+      Finsupp.ext fun j => by
+        simp only [toExp, Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq',
+          Finset.mem_univ, ↓reduceIte]⟩
   have htotal : MvPolynomial.eval (fun _ : Fin L => (1 : ℝ)) Fy =
       ∑ a ∈ AllDeg, Fy.coeff (toExp a) := by
     rw [Fy.as_sum, map_sum, Finset.sum_subset hsub]
@@ -1949,23 +1704,20 @@ theorem exists_robust_mvPolynomial_sign {n d : ℕ} {p : BitString n → ℝ}
     have h1 : ((1 / 2 : ℝ) ^ 8) ^ (2 ^ L) ≤ (1 / 2 : ℝ) ^ (8 * d + 8 * k + 80) := by
       rw [← pow_mul]
       exact pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
-    have h24 : (24 : ℝ) ^ d ≤ (2 : ℝ) ^ (5 * d) := by
-      rw [pow_mul]
-      exact pow_le_pow_left₀ (by norm_num) (by norm_num) d
     refine hpert.trans ?_
-    calc 16 * (24 : ℝ) ^ d * ((1 / 2 : ℝ) ^ 8) ^ (2 ^ L)
-        ≤ (2 : ℝ) ^ 4 * (2 : ℝ) ^ (5 * d) * (1 / 2 : ℝ) ^ (8 * d + 8 * k + 80) := by
-          rw [show (16 : ℝ) = (2 : ℝ) ^ 4 by norm_num]
-          exact mul_le_mul (mul_le_mul_of_nonneg_left h24 (by positivity)) h1
-            (by positivity) (by positivity)
-      _ = (1 / 2 : ℝ) ^ (3 * d + 8 * k + 76) := by
-          have hsplit : (2 : ℝ) ^ (8 * d + 8 * k + 80) =
-              (2 : ℝ) ^ (4 + 5 * d) * (2 : ℝ) ^ (3 * d + 8 * k + 76) := by
-            rw [← pow_add]
-            congr 1
-            omega
-          rw [← pow_add, one_div, inv_pow, hsplit, mul_inv, inv_pow]
-          field_simp [show (2 : ℝ) ^ (4 + 5 * d) ≠ 0 by positivity]
+    calc 4 * (8 : ℝ) ^ d * ((1 / 2 : ℝ) ^ 8) ^ (2 ^ L)
+        ≤ (2 : ℝ) ^ (2 + 3 * d) * (1 / 2 : ℝ) ^ (8 * d + 8 * k + 80) := by
+          have h48 : 4 * (8 : ℝ) ^ d = (2 : ℝ) ^ (2 + 3 * d) := by
+            rw [pow_add, pow_mul]; norm_num
+          rw [h48]
+          exact mul_le_mul_of_nonneg_left h1 (by positivity)
+      _ = (1 / 2 : ℝ) ^ (5 * d + 8 * k + 78) := by
+          rw [one_div, inv_pow,
+            show (2 : ℝ) ^ (8 * d + 8 * k + 80) =
+              (2 : ℝ) ^ (2 + 3 * d) * (2 : ℝ) ^ (5 * d + 8 * k + 78) by
+                rw [← pow_add]; congr 1; omega,
+            mul_inv, inv_pow]
+          field_simp [show (2 : ℝ) ^ (2 + 3 * d) ≠ 0 by positivity]
       _ ≤ (1 / 2 : ℝ) ^ (k + 1) := pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
       _ = (1 / 2 : ℝ) * (1 / 2 : ℝ) ^ k := pow_succ' _ _
   have herr2 : |∑ a ∈ Drop, Fy.coeff (toExp a)| ≤ (1 / 2 : ℝ) * (1 / 2 : ℝ) ^ k :=
@@ -2083,83 +1835,40 @@ private theorem exists_mem_lowDegree_zero_one_pow_half {n : ℕ} (f : BooleanFun
   obtain ⟨q, hq_deg, hq_err⟩ := exists_mem_lowDegree_approxDegree (ε := 1 / 3) (f := f)
   let m : ℕ := 18 * k
   let R : ℝ[X] := (C (1 / 2 : ℝ)) * (1 + (majSignPoly m).comp (C (3 / 5 : ℝ) * (C 2 * X - 1)))
-  let p : BitString n → ℝ := fun x => R.eval (q x)
   have hR_deg : R.natDegree ≤ 36 * k + 1 := by
     have _ := natDegree_majSignPoly_le m
     dsimp only [R, m]
     nat_degree
-  have hp_deg : p ∈ lowDegree ℝ (Fin n) ((36 * k + 1) * approxDegree (1 / 3) f) := by
-    have hp_eq : p = fun x => ∑ r ∈ range (36 * k + 2), R.coeff r * (q x) ^ r := by
-      funext x
-      change R.eval (q x) = _
-      conv_lhs => rw [Polynomial.as_sum_range' R (36 * k + 2) (Nat.lt_succ_of_le hR_deg)]
-      rw [← Polynomial.coe_evalRingHom, map_sum]
-      refine sum_congr rfl fun r _ => by simp [Polynomial.C_mul_X_pow_eq_monomial.symm]
-    rw [hp_eq]
-    have hsum : (fun x : BitString n => ∑ r ∈ range (36 * k + 2), R.coeff r * q x ^ r) =
-        ∑ r ∈ range (36 * k + 2), (R.coeff r) • (q ^ r) := by
-      funext x; simp [Finset.sum_apply]
-    rw [hsum]
-    refine Submodule.sum_mem _ fun r hr => Submodule.smul_mem _ _ ?_
-    exact lowDegree_mono (Nat.mul_le_mul_right _ (Nat.lt_succ_iff.mp (mem_range.mp hr)))
-      (pow_mem_lowDegree hq_deg r)
   have hlin_bd (x : BitString n) :
       let z := (3 / 5 : ℝ) * (2 * q x - 1)
       let s := 2 * bitVal ℝ (f x) - 1
       (s = 1 ∨ s = -1) ∧ |z| ≤ 1 ∧ (1 / 5 : ℝ) ≤ s * z := by
-    intro z s
-    have hqe : |q x - bitVal ℝ (f x)| ≤ 1 / 3 := by
-      simpa using hq_err x
-    have hs : s = 1 ∨ s = -1 := by
-      dsimp only [s]; cases f x <;> norm_num [bitVal]
-    have hz1 : |z| ≤ 1 := by
-      have h1 : |2 * q x - 1| ≤ 5 / 3 := by
-        have hrew : 2 * q x - 1 = s + 2 * (q x - bitVal ℝ (f x)) := by dsimp only [s]; ring
-        rw [hrew]
-        have hs1 : |s| = 1 := by rcases hs with h | h <;> rw [h] <;> norm_num
-        calc |s + 2 * (q x - bitVal ℝ (f x))|
-            ≤ |s| + |2 * (q x - bitVal ℝ (f x))| := abs_add_le _ _
-          _ = 1 + 2 * |q x - bitVal ℝ (f x)| := by
-              rw [hs1, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-          _ ≤ 5 / 3 := by linarith
-      dsimp only [z]
-      rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 3 / 5)]
-      linarith
-    have hsz : (1 / 5 : ℝ) ≤ s * z := by
-      have hss : s * s = 1 := by rcases hs with h | h <;> rw [h] <;> norm_num
-      have hs1 : |s| = 1 := by rcases hs with h | h <;> rw [h] <;> norm_num
-      have h1 : (1 / 3 : ℝ) ≤ s * (2 * q x - 1) := by
-        have hrew : s * (2 * q x - 1) = 1 + 2 * (s * (q x - bitVal ℝ (f x))) := by
-          have : 2 * q x - 1 = s + 2 * (q x - bitVal ℝ (f x)) := by dsimp only [s]; ring
-          rw [this, mul_add, hss]; ring
-        have habs : |s * (q x - bitVal ℝ (f x))| ≤ 1 / 3 := by rw [abs_mul, hs1, one_mul]; exact hqe
-        linarith [(abs_le.mp habs).1]
-      dsimp only [z]
-      linarith
-    exact ⟨hs, hz1, hsz⟩
-  refine ⟨p, hp_deg, fun x => ?_, fun x => ?_⟩
+    have hqe : |q x - bitVal ℝ (f x)| ≤ 1 / 3 := by simpa using hq_err x
+    rw [abs_le] at hqe
+    cases hf : f x <;> simp only [hf, bitVal_false, bitVal_true] at hqe ⊢
+    · exact ⟨Or.inr (by norm_num), abs_le.mpr ⟨by linarith, by linarith⟩, by linarith⟩
+    · exact ⟨Or.inl (by norm_num), abs_le.mpr ⟨by linarith, by linarith⟩, by linarith⟩
+  have hR_eval (x : BitString n) :
+      R.eval (q x) = (1 / 2 : ℝ) * (1 + (majSignPoly m).eval ((3 / 5 : ℝ) * (2 * q x - 1))) := by
+    simp only [R, eval_mul, eval_C, eval_add, eval_one, eval_comp, eval_sub, eval_X]
+  refine ⟨fun x => R.eval (q x), polynomial_eval_mem_lowDegree hq_deg hR_deg, fun x => ?_,
+    fun x => ?_⟩
   · obtain ⟨_, hz1, _⟩ := hlin_bd x
-    have hS1 := abs_eval_majSignPoly_le_one m hz1
-    have hp_eq : p x = (1 / 2 : ℝ) * (1 + (majSignPoly m).eval ((3 / 5 : ℝ) * (2 * q x - 1))) := by
-      simp only [p, R, eval_mul, eval_C, eval_add, eval_one, eval_comp, eval_sub, eval_X]
-    rw [hp_eq]
-    have h' := abs_le.mp hS1
+    have hS1 := abs_le.mp (abs_eval_majSignPoly_le_one m hz1)
+    dsimp only
+    rw [hR_eval]
     exact ⟨by linarith, by linarith⟩
   · obtain ⟨hs, hz1, hsz⟩ := hlin_bd x
     have hSerr := abs_eval_majSignPoly_sub_sign_le m hs hz1 (by norm_num) hsz
     have h24 : (1 - (1 / 5 : ℝ) ^ 2) ^ m ≤ (1 / 2 : ℝ) ^ k := by
-      have h1 : (1 - (1 / 5 : ℝ) ^ 2) = 24 / 25 := by norm_num
-      have h18 : (24 / 25 : ℝ) ^ 18 ≤ 1 / 2 := by norm_num
-      rw [h1, show m = 18 * k from rfl, pow_mul]
-      exact pow_le_pow_left₀ (by positivity) h18 k
-    have hp_eq : p x - bitVal ℝ (f x) =
+      rw [show (1 - (1 / 5 : ℝ) ^ 2) = 24 / 25 by norm_num, show m = 18 * k from rfl, pow_mul]
+      exact pow_le_pow_left₀ (by positivity) (by norm_num) k
+    dsimp only
+    have hp_eq : R.eval (q x) - bitVal ℝ (f x) =
         (1 / 2 : ℝ) * ((majSignPoly m).eval ((3 / 5 : ℝ) * (2 * q x - 1)) -
-          (2 * bitVal ℝ (f x) - 1)) := by
-      simp only [p, R, eval_mul, eval_C, eval_add, eval_one, eval_comp, eval_sub, eval_X]; ring
+          (2 * bitVal ℝ (f x) - 1)) := by rw [hR_eval]; ring
     rw [hp_eq, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2)]
-    have hcomb := hSerr.trans h24
-    have hnn : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ k := by positivity
-    linarith
+    linarith [hSerr.trans h24, (by positivity : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ k)]
 
 /-- Error reduction for canonical `QueryComplexity.approxDegree`:
 `approxDegree (2 ^ (-k)) f ≤ (36 * k + 1) * approxDegree (1 / 3) f`. -/
@@ -2265,53 +1974,17 @@ private theorem approxDegree_comp_reindex {n N : ℕ} (ε : ℝ≥0) (f : Boolea
     (φ : Fin n → Fin N) :
     approxDegree ε (fun x : BitString N => f fun i => x (φ i)) ≤ approxDegree ε f := by
   obtain ⟨p, hp, hpf⟩ := exists_mem_lowDegree_approxDegree (ε := ε) (f := f)
-  have hp_comp : (fun x : BitString N => p fun i => x (φ i)) ∈
-      lowDegree ℝ (Fin N) (approxDegree ε f) := by
-    have hle : lowDegree ℝ (Fin n) (approxDegree ε f) ≤
-        (lowDegree ℝ (Fin N) (approxDegree ε f)).comap
-          (LinearMap.funLeft ℝ ℝ fun (x : BitString N) i => x (φ i)) := by
-      rw [lowDegree, Submodule.span_le]
-      rintro _ ⟨S, hS, rfl⟩
-      change (fun x : BitString N => BitString.monomial ℝ S fun i => x (φ i)) ∈
-        lowDegree ℝ (Fin N) (approxDegree ε f)
-      have hmon : (fun x : BitString N => BitString.monomial ℝ S fun i => x (φ i)) =
-          ∏ i ∈ S, fun x : BitString N => bitVal ℝ (x (φ i)) := by
-        funext x; simp [BitString.monomial]
-      rw [hmon]
-      exact lowDegree_mono (by simpa using hS)
-        (prod_mem_lowDegree S (a := 1) fun i _ => bitVal_mem_lowDegree (φ i))
-    exact hle hp
-  exact approxDegree_le_of_mem_lowDegree hp_comp fun x => hpf fun i => x (φ i)
+  exact approxDegree_le_of_mem_lowDegree
+    (comp_mem_lowDegree (fun i => bitVal_mem_lowDegree (φ i)) hp) fun x => hpf fun i => x (φ i)
 
 /-- Conjunction `AND_m = threshold m m` has approximate degree `≤ ⌊√(2 m)⌋ + 1`. -/
 private theorem approxDegree_threshold_self_le_sqrt (m : ℕ) :
     approxDegree (1 / 3) (threshold m m) ≤ Nat.sqrt (2 * m) + 1 := by
   have hdemorgan : threshold m m = fun x => !(threshold m 1 fun i => !x i) := by
     funext x
-    refine Bool.eq_iff_iff.mpr ?_
-    rw [threshold_apply, threshold_apply, Bool.not_eq_true', decide_eq_true_iff,
-      decide_eq_false_iff_not, weight, weight]
-    constructor
-    · intro hm h1
-      obtain ⟨i₀, hi₀⟩ := card_pos.mp h1
-      have hfalse : x i₀ ≠ true := by
-        have := (mem_filter.mp hi₀).2
-        cases h : x i₀ <;> simp_all
-      have hss : Finset.univ.filter (fun i : Fin m => x i = true) ⊂ Finset.univ := by
-        rw [Finset.ssubset_iff_of_subset (filter_subset _ _)]
-        exact ⟨i₀, mem_univ _, by simp [hfalse]⟩
-      have hlt : #{i : Fin m | x i = true} < m := by simpa using card_lt_card hss
-      omega
-    · intro hnot
-      have h0 : #{i : Fin m | (!x i) = true} = 0 := by omega
-      have hall : ∀ i : Fin m, x i = true := by
-        intro i
-        by_contra hne
-        have hpos : 0 < #{j : Fin m | (!x j) = true} :=
-          card_pos.mpr ⟨i, mem_filter.mpr ⟨mem_univ _, by cases hx : x i <;> simp_all⟩⟩
-        omega
-      have hcard : #{i : Fin m | x i = true} = m := by simp [hall]
-      omega
+    rw [threshold_self, threshold_one_right, Bool.eq_iff_iff, Bool.not_eq_true',
+      decide_eq_true_iff, decide_eq_false_iff_not]
+    simp
   rw [hdemorgan, approxDegree_not, approxDegree_comp_not]
   exact approxDegree_threshold_one_right_le_sqrt
 
@@ -2343,27 +2016,8 @@ theorem approxDegree_tribes_le_sqrt (w s : ℕ) :
       threshold s 1 fun j : Fin s =>
         threshold w w fun i : Fin w => x (finProdFinEquiv (j, i)) := by
     funext x
-    refine Bool.eq_iff_iff.mpr ?_
-    rw [tribes_eq_true_iff, threshold_apply, decide_eq_true_iff, weight]
-    constructor
-    · rintro ⟨j, hj⟩
-      refine card_pos.mpr ⟨j, mem_filter.mpr ⟨mem_univ _, ?_⟩⟩
-      rw [threshold_apply, decide_eq_true_iff, weight]
-      have hcard : #{i : Fin w | x (finProdFinEquiv (j, i)) = true} = w := by simp [hj]
-      omega
-    · intro hpos
-      obtain ⟨j, hj⟩ := card_pos.mp hpos
-      have hth := (mem_filter.mp hj).2
-      rw [threshold_apply, decide_eq_true_iff, weight] at hth
-      refine ⟨j, fun i => ?_⟩
-      by_contra hne
-      have hss : Finset.univ.filter (fun k : Fin w => x (finProdFinEquiv (j, k)) = true) ⊂
-          Finset.univ := by
-        rw [Finset.ssubset_iff_of_subset (filter_subset _ _)]
-        exact ⟨i, mem_univ _, by simp [hne]⟩
-      have hlt : #{k : Fin w | x (finProdFinEquiv (j, k)) = true} < w := by
-        simpa using card_lt_card hss
-      omega
+    rw [Bool.eq_iff_iff, tribes_eq_true_iff, threshold_one_right, decide_eq_true_eq]
+    simp only [threshold_self, decide_eq_true_eq]
   rw [htribes]
   have hcomp := approxDegree_comp_le (threshold s 1)
     (fun j : Fin s => fun x : BitString (s * w) =>

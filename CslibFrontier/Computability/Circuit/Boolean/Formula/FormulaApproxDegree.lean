@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ConstantFree
 import CslibFrontier.Foundations.BooleanAnalysis.BernsteinMajority
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Polynomial
 import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
@@ -101,21 +102,6 @@ private theorem litIndicator_mem_lowDegree (i : Fin n) (pos : Bool) :
       cases x i <;> simp
     rw [h]
     exact bitVal_mem_lowDegree i
-
-private theorem eval_comp_mem_lowDegree {f : BitString n → ℝ} {d : ℕ}
-    (hf : f ∈ lowDegree ℝ (Fin n) d) (P : ℝ[X]) :
-    (fun x => P.eval (f x)) ∈ lowDegree ℝ (Fin n) (P.natDegree * d) := by
-  have heval : (fun x => P.eval (f x)) =
-      fun x => ∑ k ∈ range (P.natDegree + 1), P.coeff k * f x ^ k := by
-    funext x
-    exact Polynomial.eval_eq_sum_range (p := P) (f x)
-  rw [heval]
-  refine sum_apply_mem_lowDegree _ _ fun k hk => ?_
-  have hkd : k * d ≤ P.natDegree * d :=
-    Nat.mul_le_mul_right d (Nat.lt_succ_iff.1 (mem_range.1 hk))
-  have hpow : (fun x => f x ^ k) ∈ lowDegree ℝ (Fin n) (k * d) := by
-    convert pow_mem_lowDegree hf k using 1
-  exact lowDegree_mono hkd (Submodule.smul_mem _ (P.coeff k) hpow)
 
 private theorem matrix_pow_mem_lowDegree {m : ℕ} (M : BitString n → Matrix (Fin m) (Fin m) ℝ)
     (hM : ∀ a b, (fun x => M x a b) ∈ lowDegree ℝ (Fin n) 1) (k : ℕ) :
@@ -1750,7 +1736,7 @@ private theorem exists_mem_lowDegree_approx_formula {n : ℕ} (F : Formula Boole
               Nat.mul_le_mul (natDegree_majPoly_le r)
                 (Nat.mul_le_mul_left 20 (Nat.add_le_add_right (Nat.sqrt_le_sqrt hG_size) 1))
           _ = 20 * (2 * r + 1) * (Nat.sqrt F.leafSize + 1) := by ring
-      exact lowDegree_mono hle (eval_comp_mem_lowDegree hp_deg (majPoly r))
+      exact lowDegree_mono hle (polynomial_eval_mem_lowDegree hp_deg le_rfl)
     have htail (t : ℝ) (ht0 : 0 ≤ t) (ht5 : t ≤ 1 / 5) :
         (majPoly r).eval t ≤ (1 / 5 : ℝ) * (16 / 25 : ℝ) ^ r := by
       have h1 := eval_majPoly_le_of_le_half r ht0 (by linarith)
