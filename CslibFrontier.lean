@@ -14400,7 +14400,6 @@ public import CslibFrontier.Foundations.Data.List.FilterPos
 public import CslibFrontier.Computability.Circuit.Boolean.DuplicateFlags
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0WindowEncoding
-public import CslibFrontier.Foundations.Quantum.RankOneKet
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Counting
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
 public import CslibFrontier.Probability.LampChart.Reports
