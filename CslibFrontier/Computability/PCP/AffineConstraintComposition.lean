@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import Mathlib.Data.List.GetD
 
 /-!
 # Composing a constraint polynomial with affine queries
@@ -61,6 +62,25 @@ open scoped BigOperators
     (constraint : MvPolynomial (Fin (k + 1)) F) (scale offset : Fin k → F)
     (oracle : F → F) (address : F) : F :=
   MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * address + offset i)) address) constraint
+
+/-- Evaluating the naturally numbered constraint on the ordered labels followed by the
+address agrees with the typed affine evaluation when each label is the oracle answer at its
+affine query. -/
+theorem eval_rename_affineConstraint_eq {F : Type*} [CommSemiring F] {k : ℕ}
+    (constraint : MvPolynomial (Fin (k + 1)) F) (scale offset : Fin k → F)
+    (oracle : F → F) (point : F) (labels : List F) (hlen : labels.length = k)
+    (hlabels : ∀ i : Fin k, labels.getD i.val 0 = oracle (scale i * point + offset i)) :
+    MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0)
+      (MvPolynomial.rename Fin.val constraint) =
+      affineConstraintEval constraint scale offset oracle point := by
+  rw [MvPolynomial.eval_rename, affineConstraintEval]
+  apply congrArg (fun values => MvPolynomial.eval values constraint)
+  funext i
+  refine Fin.lastCases ?_ (fun j => ?_) i
+  · simp [hlen]
+  · have hj : j.val < labels.length := hlen ▸ j.isLt
+    simpa only [Function.comp_apply, Fin.val_castSucc, Fin.snoc_castSucc,
+      List.getD_append _ _ _ _ hj] using hlabels j
 
 /-- The univariate polynomial of [BenSassonSudan2008], §3.3, equation (3.2), with
 the address in the last coordinate. Its evaluations agree with the constraint check. -/

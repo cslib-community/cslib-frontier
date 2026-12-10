@@ -40,24 +40,24 @@ theorem tanh_log_three_div_two : Real.tanh (Real.log 3 / 2) = 1 / 2 := by
 /-! ### Randomized response -/
 
 /-- [DworkRoth2014, Theorem 3.20] for `k` rounds of randomized response (`e^{ln 3} - 1 = 2`). -/
-example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') :
+example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
     DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) k)
       (Real.sqrt (2 * k * Real.log (1 / δ')) * Real.log 3 + k * Real.log 3 * 2)
       (k * 0 + ENNReal.ofReal δ') := by
   have := DifferentiallyPrivate.advancedComposition (fun _ _ _ => trivial)
     (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
-    (fun _ => differentiallyPrivate_randomizedResponse) k hδ'
+    (fun _ => differentiallyPrivate_randomizedResponse) k hδ' hδ'1
   rw [Real.exp_log (by norm_num)] at this
   exact this.mono (le_of_eq (by ring)) le_rfl
 
 /-- The `tanh` form for randomized response: the linear term is `k ln 3 / 2`. -/
-example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') :
+example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
     DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) k)
       (Real.sqrt (2 * k * Real.log (1 / δ')) * Real.log 3 + k * Real.log 3 / 2)
       (k * 0 + ENNReal.ofReal δ') := by
   have := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
     (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
-    (fun _ => differentiallyPrivate_randomizedResponse) k hδ'
+    (fun _ => differentiallyPrivate_randomizedResponse) k hδ' hδ'1
   rw [tanh_log_three_div_two] at this
   exact this.mono (le_of_eq (by ring)) le_rfl
 
@@ -117,14 +117,14 @@ example (δ : ℝ≥0∞) (hδ : δ ≤ 1) (hδ0 : δ ≠ 0) (ε : ℝ) :
   exact this.elim (by norm_num) hδ0
 
 /-- `k` adaptive rounds of the leaky mechanism add `k δ` to the failure probability. -/
-example (δ : ℝ≥0∞) (hδ : δ ≤ 1) (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') :
+example (δ : ℝ≥0∞) (hδ : δ ≤ 1) (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
     DifferentiallyPrivate (fun _ _ => True)
       (adaptiveComposition (fun _ : List (Bool × Bool) => leakyRR δ hδ) k)
       (Real.sqrt (2 * k * Real.log (1 / δ')) * Real.log 3 + k * Real.log 3 / 2)
       (k * δ + ENNReal.ofReal δ') := by
   have := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
     (M := fun _ : List (Bool × Bool) => leakyRR δ hδ) (Real.log_nonneg (by norm_num))
-    (fun _ => differentiallyPrivate_leakyRR δ hδ) k hδ'
+    (fun _ => differentiallyPrivate_leakyRR δ hδ) k hδ' hδ'1
   rw [tanh_log_three_div_two] at this
   exact this.mono (le_of_eq (by ring)) le_rfl
 
@@ -143,7 +143,8 @@ example {D R : Type} {Adj : D → D → Prop} (hAdj : ∀ ⦃x y⦄, Adj x y →
     DifferentiallyPrivate Adj (adaptiveComposition M 10000) 1
       (10000 * δ + ENNReal.ofReal (Real.exp (-32))) := by
   have := DifferentiallyPrivate.advancedComposition_of_target hAdj (M := M) (ε₀ := 1) (δ := δ)
-    10000 zero_le_one (Real.exp_pos _) (by rw [log_one_div_exp_neg_32]; norm_num)
+    10000 (by decide) (δ' := Real.exp (-32)) zero_le_one (Real.exp_pos _)
+    (Real.exp_lt_one_iff.2 (by norm_num)) (by rw [log_one_div_exp_neg_32]; norm_num)
     (fun history => by
       rw [sqrt_eq_800, show (1 : ℝ) / (2 * 800) = 1 / 1600 by norm_num]
       exact h history)
@@ -163,7 +164,7 @@ example {D R : Type} {Adj : D → D → Prop} {M : List R → D → PMF R} {δ :
 /-- A randomized adaptive adversary: its coin `ω` decides whether the respondent's datum is the
 challenge bit or its negation, and after a `true` answer it negates once more. Every round runs
 randomized response, so the adversary's view is private in the challenge bit. -/
-example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') :
+example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') (hδ'1 : δ' ≤ 1) :
     DifferentiallyPrivate (fun _ _ => True)
       (fun b : Bool => do
         let ω ← Probability.PMF.uniformOfFintype Bool
@@ -176,6 +177,51 @@ example (k : ℕ) {δ' : ℝ} (hδ' : 0 < δ') :
   DifferentiallyPrivate.advancedComposition_experiment (Probability.PMF.uniformOfFintype Bool)
     (fun ω history b => if ω = (history.head? == some true) then b else !b) (fun _ _ => rr)
     (Real.log_nonneg (by norm_num)) (fun _ _ => differentiallyPrivate_randomizedResponse)
-    (fun _ _ => ⟨trivial, trivial⟩) k hδ'
+    (fun _ _ => ⟨trivial, trivial⟩) k hδ' hδ'1
+
+/-! ### Domain-guard boundary checks -/
+
+/-- Boundary check for `advancedComposition_tanh` at `k = 1`, `a = 1`: `exp (-1 / 2) < 1` and
+`0 < k` holds directly. -/
+example :
+    DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) 1)
+      ((1 : ℕ) * Real.log 3 * Real.tanh (Real.log 3 / 2) + 1 * Real.log 3)
+      (ENNReal.ofReal (Real.exp (-(1 ^ 2 / (2 * (1 : ℕ))))) + (1 : ℕ) * 0) :=
+  DifferentiallyPrivate.advancedComposition_tanh (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) 1 Nat.one_pos zero_le_one
+
+/-- Boundary check at `δ' = 1`: `Real.log (1 / 1) = 0` and `Real.sqrt 0 = 0`, so
+`advancedComposition_sqrt` applies cleanly at the upper endpoint `δ' = 1` for both `k = 0` and
+`k = 1`. -/
+example :
+    DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) 0)
+      0 1 ∧
+      DifferentiallyPrivate (fun _ _ => True) (adaptiveComposition (fun _ : List Bool => rr) 1)
+        (Real.log 3 / 2) 1 := by
+  have h0 := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) 0 zero_lt_one le_rfl
+  have h1 := DifferentiallyPrivate.advancedComposition_sqrt (fun _ _ _ => trivial)
+    (M := fun _ : List Bool => rr) (Real.log_nonneg (by norm_num))
+    (fun _ => differentiallyPrivate_randomizedResponse) 1 zero_lt_one le_rfl
+  rw [tanh_log_three_div_two] at h1
+  refine ⟨?_, ?_⟩
+  · simpa using h0
+  · simpa [div_eq_mul_inv, mul_comm] using h1
+
+/-- Boundary check for `advancedComposition_of_target` at `k = 1`, `ε₀ = 0`, and
+`δ' = e^{-1} < 1`: the denominator `2 √(2 · 1 · 1)` is strictly positive. -/
+example :
+    DifferentiallyPrivate (fun _ _ => True)
+      (adaptiveComposition (fun _ : List Unit => fun _ : Bool => PMF.pure ()) 1) 0
+      ((1 : ℕ) * 0 + ENNReal.ofReal (Real.exp (-1))) := by
+  have hlog : Real.log (1 / Real.exp (-1)) = 1 := by
+    rw [one_div, ← Real.exp_neg, neg_neg, Real.log_exp]
+  refine DifferentiallyPrivate.advancedComposition_of_target (fun _ _ _ => trivial) 1 Nat.one_pos
+    (δ' := Real.exp (-1)) le_rfl (Real.exp_pos _) (Real.exp_lt_one_iff.2 (by norm_num))
+    (by rw [hlog]; norm_num) fun _ =>
+      DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by
+        simp only [zero_div, Real.exp_zero, ENNReal.ofReal_one, one_mul, le_rfl]
 
 end CslibFrontierTests.Privacy.AdvancedComposition

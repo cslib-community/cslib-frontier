@@ -4,7 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Algorithms.Lean.GomoryHu.Construction
 import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
+import CslibFrontier.Algorithms.WordRAM.GomoryHu
 
 /-!
 # Gomory–Hu tree tests
@@ -15,6 +20,8 @@ every other pair, and the path `0 - 1 - 2 - 3` is a Gomory–Hu tree with sides 
 `{0, 1, 2}`. The star centred at `1` is a spanning tree that is not a Gomory–Hu tree, and the path
 is not a Gomory–Hu tree of a second graph with a heavy edge `02`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GomoryHu
 
@@ -111,15 +118,6 @@ example : IsLeast ((fun d : (SimpleGraph.pathGraph 4).Dart => minCutBetween W d.
   isGomoryHuTree_pathGraph_four.isLeast_minCutBetween (by decide)
     (SimpleGraph.Walk.IsPath.mk' (by decide))
 
-/-- At most `4 - 1 = 3` distinct minimum cut values. -/
-example : ((Finset.univ.offDiag : Finset (Fin 4 × Fin 4)).image
-    fun p => minCutBetween W p.1 p.2).card ≤ 3 :=
-  card_image_minCutBetween_le hW
-
-/-- The triangle inequality, instantiated. -/
-example : min (minCutBetween W 0 1) (minCutBetween W 1 3) ≤ minCutBetween W 0 3 :=
-  min_le_minCutBetween W (by decide) 1
-
 /-! ### Spanning trees that are not Gomory–Hu trees -/
 
 /-- The star centred at `1`. -/
@@ -192,7 +190,262 @@ example : minCutBetween W 0 3 = minCutBetween W 3 1 := by
 example (f : Finset (Fin 1) → ℕ) : IsGomoryHuTree f (SimpleGraph.pathGraph 1) :=
   ⟨SimpleGraph.isTree_pathGraph_add_one 0, fun u v huv => absurd (Subsingleton.elim u v) huv.ne⟩
 
-/-- `λ(s, s) = 0`. -/
-example : minCutBetween W 2 2 = 0 := minCutBetween_self W 2
+/-! ### Gusfield's Gomory–Hu construction -/
+
+section Construction
+
+open Cslib.Algorithms.Lean Cslib.Algorithms.Lean.MaxFlow
+open SimpleGraph (parentGraph parentGraph_adj)
+
+private def adjW : Fin 4 → List (Fin 4)
+  | ⟨0, _⟩ => [1, 2]
+  | ⟨1, _⟩ => [0, 2, 3]
+  | ⟨2, _⟩ => [0, 1, 3]
+  | ⟨3, _⟩ => [1, 2]
+
+private theorem hadjW : ∀ u v, u ≠ v → 0 < W u v + W v u → v ∈ adjW u := by decide
+
+example : ¬ ∀ u v, u ≠ v → 0 < W u v + W v u → v ∈ (fun _ => [] : Fin 4 → List (Fin 4)) u := by
+  decide
+
+private theorem gomoryHu_zero_parent : (gomoryHu W adjW 0).parent = #v[0, 0, 1, 2] := by
+  decide
+
+private theorem gomoryHu_zero_weight : (gomoryHu W adjW 0).weight = #v[0, 5, 4, 4] := by
+  decide
+
+example : ekCut W adjW 1 0 = {1, 2, 3} ∧ ekCut W adjW 2 1 = {2, 3} ∧
+    ekCut W adjW 3 2 = {3} ∧ ekValue W adjW 1 0 = 5 ∧
+    ekValue W adjW 2 1 = 4 ∧ ekValue W adjW 3 2 = 4 := by decide
+
+private theorem parentGraph_gomoryHu_zero :
+    parentGraph (vget (gomoryHu W adjW 0).parent) = SimpleGraph.pathGraph 4 := by
+  ext x y
+  rw [parentGraph_adj, SimpleGraph.pathGraph_adj, gomoryHu_zero_parent]
+  revert x y
+  decide
+
+example : SimpleGraph.parentTree (vget (gomoryHu W adjW 0).parent) =
+    SimpleGraph.pathGraph 4 := by
+  rw [SimpleGraph.parentTree_eq_parentGraph (by rw [gomoryHu_zero_parent]; decide),
+    parentGraph_gomoryHu_zero]
+
+example : minCutBetween W 1 0 = 5 ∧ minCutBetween W 2 1 = 4 ∧ minCutBetween W 3 2 = 4 := by
+  have h1 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 1
+  have h2 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 2
+  have h3 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 3
+  rw [gomoryHu_zero_weight, gomoryHu_zero_parent] at h1 h2 h3
+  exact ⟨h1.symm, h2.symm, h3.symm⟩
+
+example : ekCut W adjW 0 3 = {0, 1} ∧ ekCut W adjW 1 0 = {1, 2, 3} ∧
+    ekCut W adjW 2 3 = {0, 1, 2} ∧ ekValue W adjW 0 3 = 4 ∧
+    ekValue W adjW 1 0 = 5 ∧ ekValue W adjW 2 3 = 4 := by decide
+
+example : (gomoryHuLoop W adjW 3 [0] (Vector.replicate 4 3) (Vector.replicate 4 0)) =
+    { parent := #v[3, 0, 3, 3], weight := #v[4, 0, 0, 0] } ∧
+    (gomoryHuLoop W adjW 3 [0, 1] (Vector.replicate 4 3) (Vector.replicate 4 0)) =
+    { parent := #v[1, 3, 3, 3], weight := #v[5, 4, 0, 0] } ∧
+    (gomoryHu W adjW 3) =
+    { parent := #v[1, 2, 3, 3], weight := #v[5, 4, 4, 0] } := by decide
+
+example : parentGraph (vget (gomoryHu W adjW 3).parent) = SimpleGraph.pathGraph 4 := by
+  ext x y
+  rw [parentGraph_adj, SimpleGraph.pathGraph_adj,
+    show (gomoryHu W adjW 3).parent = #v[1, 2, 3, 3] by decide]
+  revert x y
+  decide
+
+private def singletonCut (s _ : Fin 4) : Finset (Fin 4) := {s}
+
+private theorem gusfieldParent_singletonCut :
+    gusfieldParent singletonCut 0 [1, 2, 3] = fun _ => 0 := by decide
+
+example :
+    ¬ IsGomoryHuTree (cutWeight W) (parentGraph (gusfieldParent singletonCut 0 [1, 2, 3])) := by
+  rw [gusfieldParent_singletonCut]
+  intro hT
+  have hadj : (parentGraph fun _ : Fin 4 => (0 : Fin 4)).Adj 1 0 := by
+    rw [parentGraph_adj]
+    decide
+  have hside : edgeSide (parentGraph fun _ : Fin 4 => (0 : Fin 4)) 1 0 = {1} := by
+    refine edgeSide_eq_of_forall_adj hT.isTree hadj (by decide) (by decide) ?_
+    intro x y hxy
+    rw [parentGraph_adj] at hxy
+    revert x y
+    decide
+  have h := hT.isMinCutBetween_edgeSide hadj
+  rw [hside] at h
+  revert h
+  unfold IsMinCutBetween
+  decide
+
+example :
+    let res := gusfieldWithWeights (ekCut W adjW) (fun _ _ => 99) 0 0 [1, 2, 3]
+    res.2 1 ≠ cutWeight W (edgeSide (parentGraph res.1) 1 (res.1 1)) := by
+  dsimp only
+  have hw1 : (gusfieldWithWeights (ekCut W adjW) (fun _ _ => 99) 0 0 [1, 2, 3]).2 1 = 99 := by
+    decide
+  have hp1 : (gusfieldWithWeights (ekCut W adjW) (fun _ _ => 99) 0 0 [1, 2, 3]).1 1 = 0 := by
+    decide
+  have hgraph :
+      parentGraph (gusfieldWithWeights (ekCut W adjW) (fun _ _ => 99) 0 0 [1, 2, 3]).1 =
+        SimpleGraph.pathGraph 4 := by
+    ext x y
+    rw [parentGraph_adj, SimpleGraph.pathGraph_adj]
+    revert x y
+    decide
+  have htree : IsGomoryHuTree (cutWeight W) (SimpleGraph.pathGraph 4) :=
+    parentGraph_gomoryHu_zero ▸ isGomoryHuTree_gomoryHu hW hadjW 0
+  have hadj : (SimpleGraph.pathGraph 4).Adj 1 0 := by decide
+  have hside : edgeSide (SimpleGraph.pathGraph 4) 1 0 = {1, 2, 3} := by
+    refine edgeSide_eq_of_forall_adj htree.isTree hadj (by decide) (by decide) ?_
+    intro x y hxy
+    rw [SimpleGraph.pathGraph_adj] at hxy
+    revert x y
+    decide
+  rw [hw1, hgraph, hp1, hside]
+  decide
+
+example : (gomoryHu (fun _ _ => 0) (defaultAdj 1) 0) =
+    { parent := #v[0], weight := #v[0] } ∧
+    (gomoryHu (fun _ _ => 0) (fun _ => []) (0 : Fin 3)) =
+    { parent := #v[0, 0, 0], weight := #v[0, 0, 0] } := by decide
+
+end Construction
+
+/-! ### Word-RAM Gusfield Gomory–Hu checks -/
+
+section WordRAM
+
+open Cslib.Algorithms.WordRAM.GomoryHu Cslib.Algorithms.WordRAM.EdmondsKarp Cslib.WordRAM
+open SimpleGraph (parentGraph parentGraph_adj)
+
+private theorem hWB : ∀ u v, W u v ≤ 4 := by decide
+
+example : ghWorkspace 4 = 51 ∧ ekBound 4 4 = 141 ∧
+    ghWorkspace 3 = 33 ∧ ekBound 3 0 = 28 := ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem minCut_eq {s t : Fin 4} {X : Finset (Fin 4)}
+    (hX : IsMinCutBetween (cutWeight W) s t X) : minCutBetween W s t = cutWeight W X :=
+  ((isMinCutBetween_cutWeight_iff W).mp hX).2.2.symm
+
+private theorem minCut_two (x : Fin 4) (hx : x ≠ 2) : minCutBetween W 2 x = 4 := by
+  fin_cases x
+  · rw [minCut_eq (X := {2, 3}) (by unfold IsMinCutBetween; decide)]; decide
+  · rw [minCut_eq (X := {2, 3}) (by unfold IsMinCutBetween; decide)]; decide
+  · exact absurd rfl hx
+  · rw [minCut_eq (X := {0, 1, 2}) (by unfold IsMinCutBetween; decide)]; decide
+
+private theorem minCut_three (x : Fin 4) (hx : x ≠ 3) : minCutBetween W 3 x = 4 := by
+  fin_cases x
+  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]; decide
+  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]; decide
+  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]; decide
+  · exact absurd rfl hx
+
+private theorem minCut_one (x : Fin 4) (hx : x ≠ 1) :
+    minCutBetween W 1 x = 5 ∨ minCutBetween W 1 x = 4 := by
+  fin_cases x
+  · left; rw [minCut_eq (X := {1, 2, 3}) (by unfold IsMinCutBetween; decide)]; decide
+  · exact absurd rfl hx
+  · right; rw [minCut_eq (X := {0, 1}) (by unfold IsMinCutBetween; decide)]; decide
+  · right; rw [minCut_eq (X := {0, 1, 2}) (by unfold IsMinCutBetween; decide)]; decide
+
+private theorem ne_self_of_isTree {n : ℕ} {p : Fin n → Fin n} {r : Fin n}
+    (hT : (parentGraph p).IsTree) (hr : p r = r) {u : Fin n} (hu : u ≠ r) : p u ≠ u := by
+  classical
+  intro hpu
+  let S := Finset.univ.filter fun z : Fin n => p z ≠ z
+  have hsub : (parentGraph p).edgeFinset ⊆ S.image fun z => s(z, p z) := by
+    intro e he
+    induction e using Sym2.ind with
+    | mk x y =>
+      rw [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, parentGraph_adj] at he
+      obtain ⟨hxy, h | h⟩ := he
+      · exact Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ x, h ▸ hxy.symm⟩,
+          by rw [h]⟩
+      · exact Finset.mem_image.mpr ⟨y, Finset.mem_filter.mpr ⟨Finset.mem_univ y, h ▸ hxy⟩,
+          by rw [h, Sym2.eq_swap]⟩
+  have hS : S ⊆ Finset.univ \ {r, u} := fun z hz => by
+    rw [Finset.mem_filter] at hz
+    rw [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton]
+    exact ⟨Finset.mem_univ z, fun h => h.elim (fun h => hz.2 (h ▸ hr)) (fun h => hz.2 (h ▸ hpu))⟩
+  have h1 := Finset.card_le_card hsub
+  have h2 := Finset.card_image_le (s := S) (f := fun z => s(z, p z))
+  have h3 := Finset.card_le_card hS
+  have h4 : (Finset.univ \ {r, u} : Finset (Fin n)).card = n - 2 := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin,
+      Finset.card_pair hu.symm]
+  have h5 := hT.card_edgeFinset
+  rw [Fintype.card_fin] at h5
+  have h6 : 2 ≤ n := by
+    have := Finset.card_pair hu.symm
+    have := Finset.card_le_univ ({u, r} : Finset (Fin n))
+    rw [Fintype.card_fin] at this
+    omega
+  omega
+
+example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
+    ∃ (y : Data R) (steps res : ℕ) (p : Fin 4 → Fin 4),
+      Runs 8 prog (State.init (encodeInput W 0)) ⟨pc, y⟩ steps ∧
+      step 8 prog ⟨pc, y⟩ = .halt res ∧ steps + 1 ≤ C * 5 ^ 6 ∧
+      IsGomoryHuTree (cutWeight W) (parentGraph p) ∧
+      y.mem (parAddr 4 0) = 0 ∧ y.mem (wtAddr 4 0) = 0 ∧
+      (y.mem (wtAddr 4 1) = 5 ∨ y.mem (wtAddr 4 1) = 4) ∧
+      y.mem (wtAddr 4 2) = 4 ∧ y.mem (wtAddr 4 3) = 4 := by
+  obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_gomoryHu_program
+  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, htree, hwt⟩ :=
+    hprog W 0 4 8 hW hWB (by decide) (by decide)
+  have hne : ∀ u : Fin 4, u ≠ 0 → p u ≠ u := fun u hu => ne_self_of_isTree htree.isTree hroot hu
+  have h0 : y.mem (parAddr 4 0) = (p 0).val := hpar 0
+  have hw0 : y.mem (wtAddr 4 0) = minCutBetween W 0 (p 0) := hwt 0
+  have hw1 : y.mem (wtAddr 4 1) = minCutBetween W 1 (p 1) := hwt 1
+  have hw2 : y.mem (wtAddr 4 2) = minCutBetween W 2 (p 2) := hwt 2
+  have hw3 : y.mem (wtAddr 4 3) = minCutBetween W 3 (p 3) := hwt 3
+  refine ⟨R, C, pc, hC, prog, y, steps, res, p, hruns, hhalt, htime, htree, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [h0, hroot]; rfl
+  · rw [hw0, hroot, minCutBetween_self]
+  · rw [hw1]; exact minCut_one _ (hne 1 (by decide))
+  · rw [hw2]; exact minCut_two _ (hne 2 (by decide))
+  · rw [hw3]; exact minCut_three _ (hne 3 (by decide))
+
+example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
+    ∃ (y : Data R) (steps res : ℕ),
+      Runs 4 prog (State.init (encodeInput (fun _ _ : Fin 1 => 0) 0)) ⟨pc, y⟩ steps ∧
+      step 4 prog ⟨pc, y⟩ = .halt res ∧ steps + 1 ≤ C * 2 ^ 6 ∧
+      y.mem (parAddr 1 0) = 0 ∧ y.mem (wtAddr 1 0) = 0 := by
+  obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_gomoryHu_program
+  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, -, hwt⟩ :=
+    hprog (fun _ _ : Fin 1 => 0) 0 0 4 ⟨fun _ _ => rfl, fun _ => rfl⟩ (fun _ _ => le_rfl)
+      (by decide) (by decide)
+  have h0 : y.mem (parAddr 1 0) = (p 0).val := hpar 0
+  have hw0 : y.mem (wtAddr 1 0) = minCutBetween (fun _ _ : Fin 1 => 0) 0 (p 0) := hwt 0
+  refine ⟨R, C, pc, hC, prog, y, steps, res, hruns, hhalt, htime, ?_, ?_⟩
+  · rw [h0, hroot]; rfl
+  · rw [hw0, hroot, minCutBetween_self]
+
+example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
+    ∃ (y : Data R) (steps res : ℕ) (p : Fin 3 → Fin 3),
+      Runs 6 prog (State.init (encodeInput (fun _ _ : Fin 3 => 0) 0)) ⟨pc, y⟩ steps ∧
+      step 6 prog ⟨pc, y⟩ = .halt res ∧ steps + 1 ≤ C * 4 ^ 6 ∧
+      IsGomoryHuTree (cutWeight fun _ _ : Fin 3 => 0) (parentGraph p) ∧
+      y.mem (parAddr 3 0) = 0 ∧
+      ∀ u : Fin 3, y.mem (wtAddr 3 u.val) = 0 := by
+  obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_gomoryHu_program
+  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, htree, hwt⟩ :=
+    hprog (fun _ _ : Fin 3 => 0) 0 0 6 ⟨fun _ _ => rfl, fun _ => rfl⟩ (fun _ _ => le_rfl)
+      (by decide) (by decide)
+  have h0 : y.mem (parAddr 3 0) = (p 0).val := hpar 0
+  refine ⟨R, C, pc, hC, prog, y, steps, res, p, hruns, hhalt, htime, htree,
+    by rw [h0, hroot]; rfl, fun u => ?_⟩
+  rw [hwt u]
+  by_cases hup : u = p u
+  · rw [← hup, minCutBetween_self]
+  · have hmin : IsMinCutBetween (cutWeight fun _ _ : Fin 3 => 0) u (p u) {u} :=
+      ⟨by simp, by simpa using Ne.symm hup, fun _ _ _ => by simp [cutWeight]⟩
+    rw [← ((isMinCutBetween_cutWeight_iff _).mp hmin).2.2]
+    simp [cutWeight]
+
+end WordRAM
 
 end CslibFrontierTests.GomoryHu

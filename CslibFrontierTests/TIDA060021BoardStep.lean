@@ -1893,14 +1893,14 @@ private theorem slope_le_of_expLowerZAux {se s x : ℚ}
     (hle : se.num * (s.den : ℤ) ^ 2 *
         (815915283247897734345611269596115894272000000000 : ℤ) * (x.den : ℤ) ^ 40 ≤
       (se.den : ℤ) * s.num ^ 2 * StepData.expLowerZAux x.num x.den 0 40 1 0) :
-    se ≤ s ^ 2 * expLower 40 x := by
+    se ≤ s ^ 2 * Real.expLower 40 x := by
   have hfact40 : ((40 : ℕ).factorial : ℤ) =
       815915283247897734345611269596115894272000000000 := by decide
   have hexp : (StepData.expLowerZAux x.num x.den 0 40 1 0 : ℚ) =
-      ((40 : ℕ).factorial : ℚ) * (x.den : ℚ) ^ 40 * expLower 40 x := by
+      ((40 : ℕ).factorial : ℚ) * (x.den : ℚ) ^ 40 * Real.expLower 40 x := by
     have h1 := expLowerZAux_eq x.num x.den (by exact_mod_cast x.den_nz) 40 0 1 0
       (by simp) (by simp)
-    simpa [expLower, Rat.num_div_den] using h1
+    simpa [Real.expLower, Rat.num_div_den] using h1
   have hq : ((se.num * (s.den : ℤ) ^ 2 * ((40 : ℕ).factorial : ℤ) * (x.den : ℤ) ^ 40 : ℤ) : ℚ) ≤
       (((se.den : ℤ) * s.num ^ 2 * StepData.expLowerZAux x.num x.den 0 40 1 0 : ℤ) : ℚ) := by
     exact_mod_cast (hfact40.symm ▸ hle)
@@ -1910,7 +1910,7 @@ private theorem slope_le_of_expLowerZAux {se s x : ℚ}
       (se.den : ℚ) * (s.den : ℚ) ^ 2 * ((40 : ℕ).factorial : ℚ) * (x.den : ℚ) ^ 40 := by
     positivity
   have key : se * ((se.den : ℚ) * (s.den : ℚ) ^ 2 * ((40 : ℕ).factorial : ℚ) * (x.den : ℚ) ^ 40) ≤
-      (s ^ 2 * expLower 40 x) *
+      (s ^ 2 * Real.expLower 40 x) *
         ((se.den : ℚ) * (s.den : ℚ) ^ 2 * ((40 : ℕ).factorial : ℚ) * (x.den : ℚ) ^ 40) := by
     linarith [hq]
   exact le_of_mul_le_mul_right key hpos

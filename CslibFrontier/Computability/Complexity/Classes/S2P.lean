@@ -177,7 +177,8 @@ theorem S2P_subset_SigmaP_two_inter_PiP_two : S2P enc ⊆ SigmaP 2 enc ∩ PiP 2
 
 /-- **`NP ⊆ S₂P`.** -/
 theorem NP_subset_S2P : NP enc ⊆ S2P enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   refine ⟨p, 0, V, hV, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · obtain ⟨y, hy, hVy⟩ := (hA a).1 ha
     refine ⟨y, hy, fun z hz => ?_⟩
@@ -297,7 +298,8 @@ open Classical in
 private theorem oracleSideValid_canonical {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α) (want : Bool)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α) (want : Bool)
     (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
       encBool want) :
@@ -365,7 +367,8 @@ private theorem oracleSideValid_canonical {t m : ℕ}
 private theorem oracleSideValid_spec {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α) (want : Bool) (side : List Bool)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α) (want : Bool) (side : List Bool)
     (hval : oracleSideValid machine enc T q_A (q_A.comp (Polynomial.X + T)) V_A want a side =
       true) :
     machine.replayOutput (enc a) (side.take (T.eval (enc a).length)) = encBool want ∧
@@ -418,7 +421,8 @@ open Classical in
 private theorem oracleS2PVerifier_yes {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α)
     (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
       encBool true) :
@@ -468,7 +472,8 @@ open Classical in
 private theorem oracleS2PVerifier_no {t m : ℕ}
     (machine : _root_.Turing.MultiTapePTM t Bool (Fin m) Unit)
     {O : Set (List Bool)} {T q_A : Polynomial ℕ} {V_A : List Bool × List Bool → Bool}
-    (hVer_A : IsVerifier encBits q_A V_A O) (a : α)
+    (hVer_A : ∀ a, a ∈ O ↔ ∃ w : List Bool, w.length = q_A.eval (encBits a).length ∧
+      V_A (a, w) = true) (a : α)
     (hout : machine.replayOutput (enc a)
       (machine.oracleReplies (fun q => decide (q ∈ O)) (T.eval (enc a).length) (enc a)) =
       encBool false) :
@@ -508,7 +513,7 @@ private theorem oracleS2PVerifier_no {t m : ℕ}
 theorem PWithOracle_subset_S2P {O : Set (List Bool)} (hO : O ∈ NP encBits) :
     PWithOracle O enc ⊆ S2P enc := by
   classical
-  obtain ⟨q_A, V_A, hV_A, hVer_A⟩ := hO
+  obtain ⟨q_A, V_A, hV_A, hVer_A⟩ := mem_NP.1 hO
   rintro L ⟨f, hf, hL⟩
   obtain ⟨t, m, machine, T, hout⟩ := hf.exists_replayOutput
   set W_A : Polynomial ℕ := q_A.comp (Polynomial.X + T)

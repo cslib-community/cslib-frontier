@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.GaussJacobi
 
-/-!
-# Diagonal Projective Hypersurface Point Counts and Weil's Formula (`0 Real`, `0 Complex`)
+import Mathlib.NumberTheory.MulChar.Lemmas
 
-Purely algebraic, zero-`Real`, zero-`Complex` (`assert_not_exists Real`,
-`assert_not_exists Complex`) foundation for counting rational points on smooth diagonal projective
+/-!
+# Diagonal Projective Hypersurface Point Counts and Weil's Formula
+
+Purely algebraic foundation (built on Mathlib's `MulChar` and `finJacobiSum`, with zero `ℝ` or `ℂ`
+in any statement or proof term) for counting rational points on smooth diagonal projective
 hypersurfaces `∑_{i : Fin (n + 1)} a i * x i ^ d = 0` in `ℙ ^ n(F)`:
 
 * Computable affine-cone and projective point counts `affDiagConeCount` and `projDiagCount`,
@@ -49,9 +51,6 @@ hypersurfaces `∑_{i : Fin (n + 1)} a i * x i ^ d = 0` in `ℙ ^ n(F)`:
 -/
 
 public section
-
-assert_not_exists Real
-assert_not_exists Complex
 
 namespace Cslib.NumberTheory.GaussJacobiAndWeil
 
@@ -129,7 +128,7 @@ theorem projDiagCount_mul_pred_card (F : Type u) [Field F] [Fintype F] [Decidabl
       (∑ i : Fin (n + 1), a i * (c * v i) ^ d) = c ^ d * ∑ i : Fin (n + 1), a i * v i ^ d :=
     fun c v => by rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun i _ => by rw [mul_pow]; ring
   have hcard_erase : (S.erase 0).card = (Fintype.card F - 1) * Snorm.card := by
-    rw [← card_units_finite_field F, ← Finset.card_univ, ← Finset.card_product]
+    rw [← Fintype.card_units (α := F), ← Finset.card_univ, ← Finset.card_product]
     symm
     refine Finset.card_bij (fun (p : Fˣ × (Fin (n + 1) → F)) _ => fun i => p.fst.val * p.snd i)
       (fun p hp => ?_) (fun p₁ hp₁ p₂ hp₂ heq => ?_) (fun x hx => ?_)
@@ -173,10 +172,6 @@ degree-`d` hypersurface in `ℙ ^ n` (e.g. `B(n, 1) = 0`, `B(2, 3) = 2`, `B(3, 4
 `∑ i, e i = 0`. -/
 abbrev WeilDiagAdmTuple (n d : ℕ) : Type :=
   {e : Fin (n + 1) → ZMod d // (∀ i : Fin (n + 1), e i ≠ 0) ∧ ∑ i : Fin (n + 1), e i = 0}
-
-theorem zmod_eq_zero_of_val_eq_zero {m : ℕ} [NeZero m] {x : ZMod m}
-    (h : ZMod.val x = 0) : x = 0 := by
-  rw [← ZMod.natCast_zmod_val x, h, Nat.cast_zero]
 
 private theorem card_weilDiagAdmTuple_rec {m d : ℕ} [NeZero d] :
     Fintype.card (WeilDiagAdmTuple m d) + Fintype.card (WeilDiagAdmTuple (m + 1) d) =
@@ -335,20 +330,20 @@ theorem weilDiagBetti_mono {n g d : ℕ} (hn : 1 ≤ n) (hg : 1 ≤ g) (hgd : g 
 
 private theorem char_eq_one_iff_exists_pow {F : Type u} {L : Type v} [Field F] [Fintype F]
     [Field L] {d g : ℕ} (hg : g = Nat.gcd d (Fintype.card F - 1))
-    {χ_g : Fˣ →* Lˣ} (hord : orderOf χ_g = g) (u : Fˣ) :
+    {χ_g : MulChar F L} (hord : orderOf χ_g = g) (u : Fˣ) :
     χ_g u = 1 ↔ ∃ v : Fˣ, v ^ d = u := by
   set M := Fintype.card F - 1
-  have hM_pos : 1 ≤ M := Nat.sub_pos_of_lt Fintype.one_lt_card
   have hg_dvd_d : g ∣ d := hg ▸ Nat.gcd_dvd_left d M
   have hg_dvd_M : g ∣ M := hg ▸ Nat.gcd_dvd_right d M
   obtain ⟨g₀, hord_g₀, hgen_g₀⟩ := exists_cyclic_gen_units F
   have hord_χg_g₀ : orderOf (χ_g g₀) = g := Nat.dvd_antisymm
-    (orderOf_dvd_of_pow_eq_one (by rw [← MonoidHom.pow_apply, ← hord, pow_orderOf_eq_one,
-      MonoidHom.one_apply]))
-    (hord ▸ orderOf_dvd_of_pow_eq_one ((MonoidHom.eq_iff_eq_on_generator hgen_g₀ _ _).mpr
-      (by rw [MonoidHom.pow_apply, MonoidHom.one_apply, pow_orderOf_eq_one])))
-  rcases pow_mem_of_zpowers hM_pos hord_g₀ (hgen_g₀ u) with ⟨k, _, rfl⟩
-  rw [map_pow, ← orderOf_dvd_iff_pow_eq_one, hord_χg_g₀]
+    (orderOf_dvd_of_pow_eq_one (by rw [← MulChar.pow_apply_coe, ← hord, pow_orderOf_eq_one,
+      MulChar.one_apply_coe]))
+    (hord ▸ orderOf_dvd_of_pow_eq_one ((MulChar.eq_iff hgen_g₀ _ _).mpr
+      (by rw [MulChar.pow_apply_coe, MulChar.one_apply_coe, pow_orderOf_eq_one])))
+  obtain ⟨k, hgk⟩ := mem_powers_iff_mem_zpowers.mpr (hgen_g₀ u)
+  dsimp only at hgk
+  rw [← hgk, Units.val_pow_eq_pow_val, map_pow, ← orderOf_dvd_iff_pow_eq_one, hord_χg_g₀]
   constructor
   · rintro ⟨c, rfl⟩
     have hbez : (g : ℤ) = (d : ℤ) * Nat.gcdA d M + (M : ℤ) * Nat.gcdB d M :=
@@ -362,10 +357,11 @@ private theorem char_eq_one_iff_exists_pow {F : Type u} {L : Type v} [Field F] [
       rw [zpow_natCast, show M = orderOf g₀ from hord_g₀.symm, pow_orderOf_eq_one]
     rw [hexp, zpow_sub, zpow_mul g₀ (M : ℤ), hzM, one_zpow, inv_one, mul_one, zpow_natCast]
   · rintro ⟨v, hv⟩
-    rcases pow_mem_of_zpowers hM_pos hord_g₀ (hgen_g₀ v) with ⟨l, _, rfl⟩
+    obtain ⟨l, hgl⟩ := mem_powers_iff_mem_zpowers.mpr (hgen_g₀ v)
+    dsimp only at hgl
     have hmod : (l * d) ≡ k [MOD M] := by
       rw [show M = orderOf g₀ from hord_g₀.symm]
-      exact pow_eq_pow_iff_modEq.mp (by rwa [← pow_mul] at hv)
+      exact pow_eq_pow_iff_modEq.mp (by rw [pow_mul, hgl, hv])
     have hdvd_diff : (g : ℤ) ∣ (k : ℤ) - ((l * d : ℕ) : ℤ) :=
       dvd_trans (Int.natCast_dvd_natCast.mpr hg_dvd_M) (Nat.modEq_iff_dvd.mp hmod)
     have hdvd_ld : (g : ℤ) ∣ ((l * d : ℕ) : ℤ) := by
@@ -402,7 +398,9 @@ private theorem card_units_pow_eq_one (F : Type u) [Field F] [Fintype F] [Decida
       rw [← hstep_mul, mul_comm step g]; exact Nat.mul_lt_mul_of_pos_right j₂.isLt hstep_pos
     exact Nat.eq_of_mul_eq_mul_right hstep_pos (pow_injOn_Iio_orderOf h1 h2 hj)
   · have hvd1 : v ^ d = 1 := (Finset.mem_filter.mp hv).right
-    rcases pow_mem_of_zpowers hM_pos hord_g₀ (hgen_g₀ v) with ⟨l, hl_lt, rfl⟩
+    obtain ⟨l, hl, rfl⟩ := Finset.mem_image.mp (mem_zpowers_iff_mem_range_orderOf.mp (hgen_g₀ v))
+    have hl_lt : l < orderOf g₀ := Finset.mem_range.mp hl
+    rw [hord_g₀] at hl_lt
     rw [← pow_mul, ← orderOf_dvd_iff_pow_eq_one, hord_g₀] at hvd1
     have hcop : Nat.Coprime step (d / g) := by
       dsimp only [step]; rw [hg, Nat.coprime_comm]; exact Nat.coprime_div_gcd_div_gcd (hg ▸ hg_pos)
@@ -416,9 +414,9 @@ private theorem card_units_pow_eq_one (F : Type u) [Field F] [Fintype F] [Decida
 
 private theorem card_pow_eq_char_sum {F : Type u} {L : Type v} [Field F] [Fintype F] [DecidableEq F]
     [Field L] {d g : ℕ} [NeZero g] (hd : 1 ≤ d) (hg : g = Nat.gcd d (Fintype.card F - 1))
-    {χ_g : Fˣ →* Lˣ} (hord : orderOf χ_g = g) (y : F) :
+    {χ_g : MulChar F L} (hord : orderOf χ_g = g) (y : F) :
     (((Finset.univ : Finset F).filter fun x : F => x ^ d = y).card : L) =
-      ∑ k : ZMod g, if k = 0 ∧ y = 0 then (1 : L) else evalFinMulChar (χ_g ^ ZMod.val k) y := by
+      ∑ k : ZMod g, if k = 0 ∧ y = 0 then (1 : L) else (χ_g ^ ZMod.val k) y := by
   by_cases hy0 : y = 0
   · subst hy0
     have hlhs1 : ((Finset.univ : Finset F).filter fun x : F => x ^ d = 0) = {0} := by
@@ -426,16 +424,15 @@ private theorem card_pow_eq_char_sum {F : Type u} {L : Type v} [Field F] [Fintyp
         pow_eq_zero_iff (by omega : d ≠ 0)]
     rw [hlhs1, Finset.card_singleton, Nat.cast_one, Fintype.sum_eq_single (0 : ZMod g)]
     · simp only [and_self, ↓reduceIte]
-    · intro k hk0; rw [ite_eq_right (fun h => hk0 h.left), evalFinMulChar_zero]
+    · intro k hk0; rw [ite_eq_right (fun h => hk0 h.left), MulChar.map_zero]
   · let u : Fˣ := Units.mk0 y hy0
     have hrhs_geom : (∑ k : ZMod g,
-        if k = 0 ∧ y = 0 then (1 : L) else evalFinMulChar (χ_g ^ ZMod.val k) y) =
-        ∑ r ∈ Finset.range g, ((χ_g u).val) ^ r := by
+        if k = 0 ∧ y = 0 then (1 : L) else (χ_g ^ ZMod.val k) y) =
+        ∑ r ∈ Finset.range g, χ_g u ^ r := by
       have h1 : (∑ k : ZMod g,
-          if k = 0 ∧ y = 0 then (1 : L) else evalFinMulChar (χ_g ^ ZMod.val k) y) =
-          ∑ k : ZMod g, ((χ_g u).val) ^ ZMod.val k := Finset.sum_congr rfl fun k _ => by
-        rw [ite_eq_right (fun h => hy0 h.right), show y = u.val from rfl, evalFinMulChar_units,
-          MonoidHom.pow_apply, Units.val_pow_eq_pow_val]
+          if k = 0 ∧ y = 0 then (1 : L) else (χ_g ^ ZMod.val k) y) =
+          ∑ k : ZMod g, χ_g u ^ ZMod.val k := Finset.sum_congr rfl fun k _ => by
+        rw [ite_eq_right (fun h => hy0 h.right), show y = u.val from rfl, MulChar.pow_apply_coe]
       rw [h1]
       exact Finset.sum_bij (fun k _ => ZMod.val k) (fun k _ => Finset.mem_range.mpr (ZMod.val_lt k))
         (fun _ _ _ _ h => ZMod.val_injective g h)
@@ -459,7 +456,7 @@ private theorem card_pow_eq_char_sum {F : Type u} {L : Type v} [Field F] [Fintyp
               Units.val_one, one_mul, ← Units.val_pow_eq_pow_val, hv₀]; rfl
           · rw [Units.val_mul, Units.mk0_val, Units.val_mul, Units.val_inv_eq_inv_val,
               mul_assoc, mul_inv_cancel₀ v₀.ne_zero, mul_one]
-      rw [hcard_g, hχu, Units.val_one]
+      rw [hcard_g, hχu]
       simp only [one_pow, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
     · have hempty : ((Finset.univ : Finset F).filter fun x : F => x ^ d = y) = ∅ :=
         Finset.eq_empty_iff_forall_notMem.mpr fun x hx => by
@@ -467,21 +464,19 @@ private theorem card_pow_eq_char_sum {F : Type u} {L : Type v} [Field F] [Fintyp
           have hx0 : x ≠ 0 := fun h0 => hy0 (hxd.symm.trans (by rw [h0, zero_pow (by omega)]))
           exact hχu ((char_eq_one_iff_exists_pow hg hord u).mpr ⟨Units.mk0 x hx0, Units.ext hxd⟩)
       rw [hempty, Finset.card_empty, Nat.cast_zero]
-      have hpow_g : ((χ_g u).val) ^ g = 1 := by
-        rw [← Units.val_pow_eq_pow_val, ← MonoidHom.pow_apply, ← hord, pow_orderOf_eq_one,
-          MonoidHom.one_apply, Units.val_one]
-      have hmul0 : ((χ_g u).val - 1) * ∑ r ∈ Finset.range g, ((χ_g u).val) ^ r = 0 := by
+      have hpow_g : χ_g u ^ g = 1 := by
+        rw [← MulChar.pow_apply_coe, ← hord, pow_orderOf_eq_one, MulChar.one_apply_coe]
+      have hmul0 : (χ_g u - 1) * ∑ r ∈ Finset.range g, χ_g u ^ r = 0 := by
         rw [mul_comm, geom_sum_mul, hpow_g, sub_self]
-      exact ((mul_eq_zero.mp hmul0).resolve_left
-        (sub_ne_zero.mpr fun hv1 => hχu (Units.ext hv1))).symm
+      exact ((mul_eq_zero.mp hmul0).resolve_left (sub_ne_zero.mpr hχu)).symm
 
 private theorem affDiagConeCount_eq_char_sum (F : Type u) {L : Type v}
     [Field F] [Fintype F] [DecidableEq F] [Field L]
     {n d g : ℕ} [NeZero g] (hd : 1 ≤ d) {a : Fin (n + 1) → F} (ha : ∀ i, a i ≠ 0)
-    (hg : g = Nat.gcd d (Fintype.card F - 1)) {χ_g : Fˣ →* Lˣ} (hord : orderOf χ_g = g) :
+    (hg : g = Nat.gcd d (Fintype.card F - 1)) {χ_g : MulChar F L} (hord : orderOf χ_g = g) :
     let au : Fin (n + 1) → Fˣ := fun i => Units.mk0 (a i) (ha i)
     let termK : ZMod g → F → L := fun k z =>
-      if k = 0 ∧ z = 0 then (1 : L) else evalFinMulChar (χ_g ^ ZMod.val k) z
+      if k = 0 ∧ z = 0 then (1 : L) else (χ_g ^ ZMod.val k) z
     (affDiagConeCount F a d : L) =
       ∑ k : Fin (n + 1) → ZMod g, ∑ z : Fin (n + 1) → F,
         if ∑ i : Fin (n + 1), z i = 0 then
@@ -573,20 +568,19 @@ private theorem sum_hyperplane_all_zero_char (F : Type u) (L : Type v) [Field F]
   rw [hcard_hyp, Nat.cast_pow]
 
 private theorem termK_zero_eq_one {F : Type u} {L : Type v} [Field F] [DecidableEq F] [Field L]
-    {g : ℕ} (χ_g : Fˣ →* Lˣ) (z : F) :
-    (if (0 : ZMod g) = 0 ∧ z = 0 then (1 : L) else evalFinMulChar (χ_g ^ ZMod.val (0 : ZMod g)) z) =
-      1 := by
+    {g : ℕ} (χ_g : MulChar F L) (z : F) :
+    (if (0 : ZMod g) = 0 ∧ z = 0 then (1 : L) else (χ_g ^ ZMod.val (0 : ZMod g)) z) = 1 := by
   by_cases hz : z = 0
   · subst hz; simp only [and_self, ↓reduceIte]
   · rw [ite_eq_right (fun h => hz h.right), ZMod.val_zero, pow_zero χ_g]
-    exact evalFinMulChar_units 1 (Units.mk0 z hz)
+    exact MulChar.one_apply (isUnit_iff_ne_zero.mpr hz)
 
 private theorem sum_hyperplane_mixed_char_eq_zero {F : Type u} {L : Type v}
     [Field F] [Fintype F] [DecidableEq F] [Field L]
-    {n g : ℕ} [NeZero g] (au : Fin (n + 1) → Fˣ) {χ_g : Fˣ →* Lˣ} (hord : orderOf χ_g = g)
+    {n g : ℕ} [NeZero g] (au : Fin (n + 1) → Fˣ) {χ_g : MulChar F L} (hord : orderOf χ_g = g)
     {k : Fin (n + 1) → ZMod g} {i₀ i₁ : Fin (n + 1)} (hi₀ : k i₀ = 0) (hi₁ : k i₁ ≠ 0) :
     let termK : ZMod g → F → L := fun r z =>
-      if r = 0 ∧ z = 0 then (1 : L) else evalFinMulChar (χ_g ^ ZMod.val r) z
+      if r = 0 ∧ z = 0 then (1 : L) else (χ_g ^ ZMod.val r) z
     (∑ z : Fin (n + 1) → F,
       if ∑ i : Fin (n + 1), z i = 0 then
         ∏ i : Fin (n + 1), termK (k i) ((au i)⁻¹.val * z i)
@@ -633,7 +627,7 @@ private theorem sum_hyperplane_mixed_char_eq_zero {F : Type u} {L : Type v}
   rw [hsum_compl,
     ← Fintype.prod_sum (f := fun (c : Compl) (y : F) => termK (k c.val) ((au c.val)⁻¹.val * y))]
   refine Finset.prod_eq_zero (Finset.mem_univ (⟨i₁, hi₁_ne⟩ : Compl)) ?_
-  simp_rw [show ∀ z : F, termK (k i₁) z = evalFinMulChar (χ_g ^ ZMod.val (k i₁)) z from
+  simp_rw [show ∀ z : F, termK (k i₁) z = (χ_g ^ ZMod.val (k i₁)) z from
     fun _ => ite_eq_right (fun h => hi₁ h.left)]
   let mulEqv : F ≃ F :=
     { toFun := fun x => (au i₁).val * x, invFun := fun y => (au i₁)⁻¹.val * y
@@ -643,10 +637,10 @@ private theorem sum_hyperplane_mixed_char_eq_zero {F : Type u} {L : Type v}
         Units.val_one, one_mul] }
   rw [← Equiv.sum_comp mulEqv]
   simp_rw [show ∀ x : F, (au i₁)⁻¹.val * mulEqv x = x from fun x => mulEqv.left_inv x]
-  refine sum_evalFinMulChar_ne_one fun h1 => ?_
+  refine MulChar.sum_eq_zero_of_ne_one fun h1 => ?_
   have hdvd : orderOf χ_g ∣ ZMod.val (k i₁) := orderOf_dvd_of_pow_eq_one h1
   rw [hord] at hdvd
-  exact hi₁ (zmod_eq_zero_of_val_eq_zero (Nat.eq_zero_of_dvd_of_lt hdvd (ZMod.val_lt (k i₁))))
+  exact hi₁ ((ZMod.val_eq_zero _).mp (Nat.eq_zero_of_dvd_of_lt hdvd (ZMod.val_lt _)))
 
 /-- **Weil's Exact Jacobi-Sum Projective Point-Count Formula (1949):** valid over every finite
 field `F` and every `d ≥ 1` in terms of an exact order-`g` character `χ_g` for
@@ -655,21 +649,20 @@ theorem projDiagCount_eq_jacobiSum (F : Type u) {L : Type v}
     [Field F] [Fintype F] [DecidableEq F] [Field L] [CharZero L]
     {n d : ℕ} (hd : 1 ≤ d) {a : Fin (n + 1) → F} (ha : ∀ i, a i ≠ 0)
     {g : ℕ} [NeZero g] (hg : g = Nat.gcd d (Fintype.card F - 1))
-    {χ_g : Fˣ →* Lˣ} (hord : orderOf χ_g = g) :
+    {χ_g : MulChar F L} (hord : orderOf χ_g = g) :
     (projDiagCount F a d : L) =
       (∑ j ∈ Finset.range n, (Fintype.card F : L) ^ j) -
         ∑ e : WeilDiagAdmTuple n g,
-          (∏ i : Fin (n + 1),
-            (((χ_g ^ ZMod.val (e.val i)) (Units.mk0 (a i) (ha i)))⁻¹).val) *
+          (∏ i : Fin (n + 1), ((χ_g ^ ZMod.val (e.val i)) (a i))⁻¹) *
             finJacobiSum (fun i => χ_g ^ ZMod.val (e.val i)) := by
   let au : Fin (n + 1) → Fˣ := fun i => Units.mk0 (a i) (ha i)
   let termK : ZMod g → F → L := fun k z =>
-    if k = 0 ∧ z = 0 then (1 : L) else evalFinMulChar (χ_g ^ ZMod.val k) z
+    if k = 0 ∧ z = 0 then (1 : L) else (χ_g ^ ZMod.val k) z
   have htermK_zero : ∀ z : F, termK 0 z = 1 := termK_zero_eq_one χ_g
   have hchar_nt : ∀ {k : ZMod g}, k ≠ 0 → χ_g ^ ZMod.val k ≠ 1 := fun {k} hk h1 => by
     have hdvd : orderOf χ_g ∣ ZMod.val k := orderOf_dvd_of_pow_eq_one h1
     rw [hord] at hdvd
-    exact hk (zmod_eq_zero_of_val_eq_zero (Nat.eq_zero_of_dvd_of_lt hdvd (ZMod.val_lt k)))
+    exact hk ((ZMod.val_eq_zero k).mp (Nat.eq_zero_of_dvd_of_lt hdvd (ZMod.val_lt k)))
   have hprod_pow_eq : ∀ k : Fin (n + 1) → ZMod g,
       (∏ i : Fin (n + 1), χ_g ^ ZMod.val (k i)) = 1 ↔ ∑ i : Fin (n + 1), k i = 0 := fun k => by
     rw [Finset.prod_pow_eq_pow_sum, ← orderOf_dvd_iff_pow_eq_one, hord,
@@ -690,22 +683,23 @@ theorem projDiagCount_eq_jacobiSum (F : Type u) {L : Type v}
           ∏ i : Fin (n + 1), termK (k i) ((au i)⁻¹.val * z i) else 0) =
       if (∀ i : Fin (n + 1), k i ≠ 0) ∧ ∑ i : Fin (n + 1), k i = 0 then
         -((Fintype.card F : L) - 1) *
-          ((∏ i : Fin (n + 1), (((χ_g ^ ZMod.val (k i)) (au i))⁻¹).val) *
+          ((∏ i : Fin (n + 1), ((χ_g ^ ZMod.val (k i)) (a i))⁻¹) *
             finJacobiSum (fun i => χ_g ^ ZMod.val (k i))) else 0 := fun k hk_ne0 => by
     by_cases hall_nz : ∀ i : Fin (n + 1), k i ≠ 0
     · have hrew_jac : (∑ z : Fin (n + 1) → F,
           if ∑ i : Fin (n + 1), z i = 0 then
             ∏ i : Fin (n + 1), termK (k i) ((au i)⁻¹.val * z i) else 0) =
-          (∏ i : Fin (n + 1), (((χ_g ^ ZMod.val (k i)) (au i))⁻¹).val) *
+          (∏ i : Fin (n + 1), ((χ_g ^ ZMod.val (k i)) (a i))⁻¹) *
             finJacobiSumZero (fun i => χ_g ^ ZMod.val (k i)) := by
         unfold finJacobiSumZero finJacobiSumAt; rw [Finset.mul_sum]
         refine Finset.sum_congr rfl fun z _ => ?_
         by_cases hz : ∑ i : Fin (n + 1), z i = 0
         · rw [ite_eq_left hz, ite_eq_left hz, ← Finset.prod_mul_distrib]
           refine Finset.prod_congr rfl fun i _ => ?_
-          rw [show termK (k i) _ = evalFinMulChar (χ_g ^ ZMod.val (k i)) _ from
+          rw [show termK (k i) _ = (χ_g ^ ZMod.val (k i)) _ from
               ite_eq_right (fun h => hall_nz i h.left),
-            evalFinMulChar_mul, evalFinMulChar_units, map_inv]
+            map_mul, Units.val_inv_eq_inv_val, show (au i).val = a i from rfl,
+            ← MulChar.inv_apply', MulChar.inv_apply_eq_inv']
         · rw [ite_eq_right hz, ite_eq_right hz, mul_zero]
       rw [hrew_jac]
       have hnt_vec : ∀ i : Fin (n + 1), χ_g ^ ZMod.val (k i) ≠ 1 := fun i => hchar_nt (hall_nz i)
@@ -726,7 +720,7 @@ theorem projDiagCount_eq_jacobiSum (F : Type u) {L : Type v}
         if ∑ i : Fin (n + 1), z i = 0 then
           ∏ i : Fin (n + 1), termK (k i) ((au i)⁻¹.val * z i) else 0) =
       -((Fintype.card F : L) - 1) * ∑ e : WeilDiagAdmTuple n g,
-        (∏ i : Fin (n + 1), (((χ_g ^ ZMod.val (e.val i)) (au i))⁻¹).val) *
+        (∏ i : Fin (n + 1), ((χ_g ^ ZMod.val (e.val i)) (a i))⁻¹) *
           finJacobiSum (fun i => χ_g ^ ZMod.val (e.val i)) := by
     rw [Finset.sum_congr rfl fun k hk => hother_k k (Finset.ne_of_mem_erase hk),
       ← Finset.sum_filter, Finset.mul_sum]
@@ -738,12 +732,12 @@ theorem projDiagCount_eq_jacobiSum (F : Type u) {L : Type v}
   have hhomog : ((Fintype.card F : L) - 1) * (projDiagCount F a d : L) + 1 =
       (affDiagConeCount F a d : L) := by
     have hnat := congrArg (Nat.cast : ℕ → L) (projDiagCount_mul_pred_card F a hd)
-    rwa [Nat.cast_add, Nat.cast_mul, Nat.cast_one, cast_card_units_eq F L] at hnat
+    rwa [Nat.cast_add, Nat.cast_mul, Nat.cast_one, Nat.cast_sub Fintype.card_pos,
+      Nat.cast_one] at hnat
   have hqm1_ne0 : ((Fintype.card F : L) - 1) ≠ 0 := by
-    rw [← cast_card_units_eq F L]
+    rw [← Nat.cast_one, ← Nat.cast_sub Fintype.card_pos]
     exact Nat.cast_ne_zero.mpr (Nat.sub_pos_of_lt Fintype.one_lt_card).ne'
   apply mul_left_cancel₀ hqm1_ne0
-  dsimp only [au] at hcone_sum
   linear_combination hhomog + hcone_sum - mul_geom_sum (Fintype.card F : L) n
 
 end Cslib.NumberTheory.GaussJacobiAndWeil
