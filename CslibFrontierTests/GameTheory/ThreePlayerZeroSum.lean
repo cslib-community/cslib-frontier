@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Matthew Doty, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Matthew Doty, Samuel Schlesinger
 -/
 
 module
@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.GameTheory.Strategic.IrrationalNash
 import CslibFrontier.GameTheory.Strategic.PricingGame
-import CslibFrontier.GameTheory.Strategic.Semialgebraic
 import CslibFrontier.GameTheory.Strategic.ThreePlayerZeroSum
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases

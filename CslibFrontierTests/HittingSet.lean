@@ -1,8 +1,8 @@
 /-
 Copyright (c) 2026 Shriya Thakur, Hugo Akitaya, Freddy Stock,
-Adriano Corbelino. All rights reserved.
+Adriano Corbelino, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Hugo Akitaya, Shriya Thakur, Freddy Stock, Adriano Corbelino
+Authors: Hugo Akitaya, Shriya Thakur, Freddy Stock, Adriano Corbelino, Christian Reitwiessner
 -/
 
 module

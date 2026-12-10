@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Matthew Doty, Nick L. Leppelmeier. All rights reserved.
+Copyright (c) 2026 Matthew Doty, Nick L. Leppelmeier, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Matthew Doty, Nick L. Leppelmeier
+Authors: Matthew Doty, Nick L. Leppelmeier, Samuel Schlesinger
 -/
 
 module
@@ -9,14 +9,12 @@ module
 
 import CslibFrontier.GameTheory.Market.CRSProduction
 import CslibFrontier.GameTheory.Market.Production
-import CslibFrontier.Init
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 set_option linter.privateModule false
 

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Foundations.Data.Code.Griesmer
-import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Hamming.Expansion
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation

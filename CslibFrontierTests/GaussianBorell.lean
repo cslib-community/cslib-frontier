@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Probability.Gaussian.Borell
-import CslibFrontier.Foundations.Probability.Gaussian.NoiseSmooth
 import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Standard

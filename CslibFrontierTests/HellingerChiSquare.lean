@@ -13,7 +13,6 @@ import CslibFrontier.Probability.IID.Marked
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Tactic.NormNum
 
 /-!

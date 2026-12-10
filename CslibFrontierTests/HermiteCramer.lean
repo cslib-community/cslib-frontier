@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Anton Kovsharov. All rights reserved.
+Copyright (c) 2026 Anton Kovsharov, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Anton Kovsharov
+Authors: Anton Kovsharov, Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Rational.Runtime.HermiteCramer
