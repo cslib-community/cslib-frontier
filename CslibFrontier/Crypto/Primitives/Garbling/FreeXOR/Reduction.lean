@@ -8,61 +8,52 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Simulator
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The CCR reduction for the privacy of Free-XOR garbling
 
-Library infrastructure (no cited result): the run equality and exact advantage equality
-connecting `FreeXOR.prvSimReduction` to `FreeXOR.scheme`, completing the reduction whose
-program, legality, and efficiency were certified in Part 3a.
+Library infrastructure (no cited result): the word-level CCR reduction `FreeXOR.prvSimReduction` for
+`FreeXOR.scheme`, compiled through the shared `GateGadget.RedGadget` of
+`CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Reduction` with `numQuery = 8`, together with
+its legality, exact logged query count, fixed-oracle run equality, exact advantage equality and
+oracle-PPT certificate.
 
 The `prv.sim` advantage of an adversary `B` against the simulator `simWord` of
 `FreeXOR.scheme hash`, with the side information `phiXor`, is exactly the circular correlation
-robustness advantage of an explicit, certified non-adaptive reduction `prvSimReduction hash B`, at
-every parameter `k` where every valid circuit `B` can choose has `8 q ≤ 2 ^ k`
-(`prvSimAdvantage_simWord_eq`).
+robustness advantage of `prvSimReduction hash B`, at every parameter `k` where every valid circuit
+`B` can choose has `8 q ≤ 2 ^ k` (`prvSimAdvantage_simWord_eq`).
 
 The reduction runs `B`'s choice of a query `(f, x)`. When `x` has `f.n` bits and `8 q ≤ 2 ^ k`, it
-samples one `(k + 2)`-bit active label per input and non-XOR gate, propagates active labels across
-XOR gates, evaluates the circuit on `x` to obtain all plaintext wire bits, and issues the 8 oracle
-queries of every non-XOR gate (`allReqs`) non-adaptively at level `k` (`(key, true), tweak, bit`),
-whose requests all carry distinct `k`-bit tweaks while `8 q ≤ 2 ^ k`. It then builds the garbled
-view `(F, X, d)` from the oracle replies and hands it to `B`'s guess. Otherwise (on an invalid input
-length or when `8 q > 2 ^ k`), it makes no oracle queries and runs `B`'s guess on `⊥`.
+samples `n + q` active `(k + 2)`-bit base labels and walks the gates in order using the plaintext
+wire values of `f` on `x`. An XOR gate adds its argument labels and makes no queries. A non-XOR
+gate issues 8 CCR queries `((key, true), tweak, bit)` at tweaks `8 g + j` (`j < 8`, matching
+`PointPermute.tweak k g (j / 2) (j % 2)`), keeps its fresh coin label as its active output label
+(so later queries never depend on earlier oracle replies), and builds its four garbled rows from
+the replies. It then hands the assembled view `(F, X, d)` to `B`'s guess. Otherwise (on an invalid
+input length or when `8 q > 2 ^ k`), it makes no oracle queries and runs `B`'s guess on `⊥`.
 
-Key-only queries `H'(x, t) = CCR.atLevel hash k (x, false) t` transfer to full-label queries via
-`CCR.advantage_keyOnly` in `CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust`,
-since `(x, true) + (R, true) = (x + R, false)`. Against every fixed full-label oracle `O`, the word
-reduction runs the typed reduction `FreeXOR.reduction` of
+Key-only queries `H'(x, t) = CCR.atLevel hash k (x, false) t` embed into full-label queries via
+`CCR.keyOnlyEmbed`, since `(x, true) + (R, true) = (x + R, false)`. Against every fixed full-label
+oracle `O`, the word reduction runs the typed reduction `FreeXOR.reduction` of
 `CslibFrontier.Crypto.Primitives.Garbling.FreeXOR` on `toCircuit f` (`eval_run_prvSimReduction`).
 Thus, by `FreeXOR.realGame_reduction` and `FreeXOR.idealGame_reduction`, its CCR advantage equals
-the `prv.sim` advantage (`prvSimAdvantage_simWord_eq`). The reduction asks every tweak at most once
-on every execution path (`isTweakUnique_prvSimReduction`), issues `8` requests per non-XOR gate on
-valid bounded inputs (`exists_of_mem_support_runWith_prvSimReduction`), and is uniform strict oracle
-PPT (`isOraclePPT_prvSimReduction`).
+the `prv.sim` advantage (`prvSimAdvantage_simWord_eq`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Garbling.FreeXOR.prvSimReduction`: the non-adaptive CCR reduction.
+* `Cslib.Crypto.Garbling.FreeXOR.prvSimReduction`: the CCR reduction.
 
 ## Main results
 
 * `Cslib.Crypto.Garbling.FreeXOR.isTweakUnique_prvSimReduction`: the reduction is tweak-unique.
 * `Cslib.Crypto.Garbling.FreeXOR.exists_of_mem_support_runWith_prvSimReduction`: logged execution
   request count.
+* `Cslib.Crypto.Garbling.FreeXOR.eval_run_prvSimReduction`: fixed-oracle agreement with the typed
+  reduction.
 * `Cslib.Crypto.Garbling.FreeXOR.prvSimAdvantage_simWord_eq`: the `prv.sim` advantage equals the
   reduction's CCR advantage while `8 q ≤ 2 ^ k`.
 * `Cslib.Crypto.Garbling.FreeXOR.isOraclePPT_prvSimReduction`: the reduction is oracle PPT.
@@ -72,7 +63,7 @@ public section
 
 namespace Cslib.Crypto.Garbling
 
-open Cslib.Circuits Probability ConventionalCircuit
+open Cslib.Circuits Probability ConventionalCircuit GateGadget
 
 namespace FreeXOR
 
@@ -80,441 +71,68 @@ namespace FreeXOR
 
 section Words
 
-/-- The `2 k + 3`-bit CCR request for slot `(g, i, s)` of a non-XOR gate: the `(k + 1)`-bit key
-with colour bit `true` (so `CCR.codec k` reads `(key, true)`), the `k`-bit tweak
-`PointPermute.tweak k g i s`, and the circular bit `isFirst (flipped) s && rowBit`. -/
-private def slotReq (k n : ℕ) (labels : List (List Bool)) (ws : List Bool)
-    (g a b : ℕ) (tt : List Bool) (i s : ℕ) : List Bool :=
-  let la := labels.getD a []
-  let lb := labels.getD b []
-  let f₀ := decide (2 ≤ i) ^^ GateGadget.colourWord k la
-  let f₁ := decide (i % 2 = 1) ^^ GateGadget.colourWord k lb
-  let rbit := ws.getD (n + g) false ^^
-    tt.getD ((if f₀ ^^ ws.getD a false then 2 else 0) +
-      (if f₁ ^^ ws.getD b false then 1 else 0)) false
-  let lbl := if s = 0 then la else lb
-  let bit := (if s = 0 then f₀ else !f₀ && f₁) && rbit
-  lbl.take (k + 1) ++ [true] ++ PointPermute.tweak k g i s ++ [bit]
-
-/-- The 8 CCR requests of gate `g`, or `[]` if gate `g` is an XOR gate. -/
-private def gateReqs (k n g : ℕ) (labels : List (List Bool)) (ws : List Bool)
-    (gate : ℕ × ℕ × List Bool) : List (List Bool) :=
-  if isXorTable gate.2.2 then []
-  else
-    let cap := labels.length + ws.length + 1
-    let a := min cap gate.1 - 1
-    let b := min cap gate.2.1 - 1
-    [slotReq k n labels ws g a b gate.2.2 0 0,
-     slotReq k n labels ws g a b gate.2.2 0 1,
-     slotReq k n labels ws g a b gate.2.2 1 0,
-     slotReq k n labels ws g a b gate.2.2 1 1,
-     slotReq k n labels ws g a b gate.2.2 2 0,
-     slotReq k n labels ws g a b gate.2.2 2 1,
-     slotReq k n labels ws g a b gate.2.2 3 0,
-     slotReq k n labels ws g a b gate.2.2 3 1]
-
-/-- All CCR requests of the circuit in gate, row, slot order. -/
-private def allReqs (k n : ℕ) (gates : List (ℕ × ℕ × List Bool)) (labels : List (List Bool))
-    (ws : List Bool) : List (List Bool) :=
-  ((List.range gates.length).map fun g =>
-    gateReqs k n g labels ws (gates.getD g (0, 0, []))).flatten
-
-/-- One oracle step collecting the next reply truncated to `k + 2` bits. -/
-private noncomputable def replyStep (k : ℕ) (reqs : List (List Bool)) (rs : List (List Bool)) :
-    WordOracleComp Unit (List (List Bool)) :=
-  replyStepWord (k + 2) (reqs.getD rs.length []) rs
-
 variable (hash : List Bool → List Bool → List Bool)
 
-/-- Row `i` of non-XOR gate `g` built from the propagated active labels `labels` and the oracle
-answers `rs` at offset `8 * nonXorRank free g`. -/
-private def redRow (k n : ℕ) (free : List Bool) (labels : List (List Bool))
-    (rs : List (List Bool)) (g a b i : ℕ) : List Bool :=
-  let la := labels.getD a []
-  let lb := labels.getD b []
-  let lout := labels.getD (n + g) []
-  let f₀ := decide (2 ≤ i) ^^ GateGadget.colourWord k la
-  let f₁ := decide (i % 2 = 1) ^^ GateGadget.colourWord k lb
-  let rank := nonXorRank free g
-  let o₀ := if f₀ then rs.getD (8 * rank + 2 * i) []
-    else keyHashWord hash k la (PointPermute.tweak k g i 0)
-  let o₁ := if f₁ then rs.getD (8 * rank + 2 * i + 1) []
-    else keyHashWord hash k lb (PointPermute.tweak k g i 1)
-  List.zipWith xor lout (List.zipWith xor o₀ o₁)
+/-- Row `i` of a non-XOR gate built from its `RedGateIn` and the 8 oracle replies for that gate. -/
+private def redRow (inp : RedGateIn) (rs : List (List Bool)) (i : ℕ) : List Bool :=
+  let f₀ := i.testBit 1 ^^ colourWord inp.secParam inp.left
+  let f₁ := i.testBit 0 ^^ colourWord inp.secParam inp.right
+  let o₀ := if f₀ then rs.getD (2 * i) []
+    else keyHashWord hash inp.secParam inp.left (PointPermute.tweak inp.secParam inp.gate i 0)
+  let o₁ := if f₁ then rs.getD (2 * i + 1) []
+    else keyHashWord hash inp.secParam inp.right (PointPermute.tweak inp.secParam inp.gate i 1)
+  List.zipWith xor inp.gateCoin (List.zipWith xor o₀ o₁)
 
-/-- One row slot of gate `g` in the layout of `PointPermute.bodyWith`. -/
-private def redRowData (k n : ℕ) (free : List Bool) (labels : List (List Bool))
-    (rs : List (List Bool)) (g a b i : ℕ) : List Bool :=
-  (if i = 0 then [free.getD g false] else []) ++
-    if free.getD g false then [] else redRow hash k n free labels rs g a b i
-
-/-- The view `(F, X, d)` built by the reduction from the active wire labels, plaintext wire trace
-`ws`, input label coins `coins`, and oracle replies `rs`. -/
-private def redView (k : ℕ) (f : ConventionalCircuit) (ws coins : List Bool)
-    (rs : List (List Bool)) : PrvView :=
-  let free := xorFlags f.gateList
-  let labels := simPropWords k f.topo free coins f.q
-  ⟨PointPermute.encFn ((k, f.n, f.m, f.gateList.length),
-      PointPermute.bodyWith f.n f.gateList.length (labels.length + 1)
-        (fun g => (f.gateList.getD g (0, 0, [])).1)
-        (fun g => (f.gateList.getD g (0, 0, [])).2.1)
-        (fun g a b i => redRowData hash k f.n free labels rs g a b i)),
-    ((List.range f.n).map fun i => PointPermute.simLabel k coins i).flatten,
-    (List.range f.m).map fun o =>
-      GateGadget.colourWord k (labels.getD (f.n + f.gateList.length - f.m + o) []) ^^
-        ws.getD (f.n + f.gateList.length - f.m + o) false⟩
-
-/-- The non-adaptive oracle request list constructed by `prvSimReduction` for valid circuit `f`,
-plaintext wire trace `ws`, and label coins `coins`. -/
-private def prvSimReqs (k : ℕ) (f : ConventionalCircuit) (ws coins : List Bool) :
-    List (List Bool) :=
-  let free := xorFlags f.gateList
-  let labels := simPropWords k f.topo free coins f.q
-  allReqs k f.n f.gateList labels ws
+/-- Per-gate CCR reduction gadget for Free-XOR garbling (`8` queries per non-XOR gate, two per
+row, with active output label read directly from `gateCoin`). -/
+private def redGadget : RedGadget (gadget hash) where
+  numQuery := 8
+  queryLabel inp j :=
+    (if j % 2 = 0 then inp.left else inp.right).take (inp.secParam + 1) ++ [true]
+  queryBit inp j :=
+    let i := j / 2
+    let f₀ := i.testBit 1 ^^ colourWord inp.secParam inp.left
+    let f₁ := i.testBit 0 ^^ colourWord inp.secParam inp.right
+    let rbit := inp.outVal ^^ inp.table.getD
+      ((if f₀ ^^ inp.leftVal then 2 else 0) + (if f₁ ^^ inp.rightVal then 1 else 0)) false
+    (if j % 2 = 0 then f₀ else !f₀ && f₁) && rbit
+  outLabel inp _ := inp.gateCoin
+  outBlock inp rs := ((List.range 4).map (redRow hash inp rs)).flatten
+  length_outLabel_le _ _ hc := hc
+  length_outBlock_le inp rs hc := by
+    have hrow (i : ℕ) : (redRow hash inp rs i).length ≤ inp.secParam + 2 :=
+      (List.length_zipWith ..).trans_le ((min_le_left _ _).trans hc)
+    have h₀ := hrow 0
+    have h₁ := hrow 1
+    have h₂ := hrow 2
+    have h₃ := hrow 3
+    simp only [gadget, List.map_range_eq_ofFn, List.ofFn_succ, List.ofFn_zero,
+      List.flatten_cons, List.flatten_nil, List.length_append, List.length_nil,
+      Fin.val_zero, Fin.val_succ, Nat.reduceAdd]
+    omega
 
 /-- Library construction (no cited definition): **The CCR reduction** for a `prv.sim` adversary `B`
 against Free-XOR garbling, at parameter `k`. Runs `B`'s choice of `(f, x)`. When `x` has `f.n` bits
-and `8 q ≤ 2 ^ k`, it samples `(n + q)` active `(k + 2)`-bit labels, propagates across XOR gates,
-issues 8 CCR queries per non-XOR gate non-adaptively, assembles the view `(F, X, d)` from the
-replies, and runs `B`'s guess. Otherwise it makes no queries and runs `B`'s guess on `⊥`. -/
+and `8 q ≤ 2 ^ k`, it samples `(n + q)` active `(k + 2)`-bit labels, walks the gates propagating
+XOR labels and issuing 8 CCR queries per non-XOR gate (whose inputs depend only on the coins and
+query, not on earlier replies), assembles the view `(F, X, d)`, and runs `B`'s guess. Otherwise it
+makes no queries and runs `B`'s guess on `⊥`. -/
 noncomputable def prvSimReduction {σ : Type}
     (B : ℕ → PrvSimAdversary ValidCircuit σ) : OracleDistinguisher :=
-  fun k _ => do
-    let (query, state) ← ProbOracleComp.sample ((B k).choose ())
-    if query.input.length = query.fn.val.n ∧ 8 * query.fn.val.q ≤ 2 ^ k then do
-      let coins ← ProbOracleComp.sample
-        (BitString.sampleList ((query.fn.val.n + query.fn.val.q) * (k + 2)))
-      let ws := query.fn.val.wires query.input query.fn.val.q
-      let reqs := prvSimReqs k query.fn.val ws coins
-      let rs ← OracleComp.iterate reqs.length (replyStep k reqs) []
-      ProbOracleComp.sample ((B k).guess state (some (redView hash k query.fn.val ws coins rs)))
-    else ProbOracleComp.sample ((B k).guess state none)
-
-end Words
-
-/-! ### Active label lengths and request structure -/
-
-section Helpers
-
-private theorem length_getD_simPropWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool)
-    {i : ℕ} (hi : i < f.val.n + f.val.q) :
-    ((simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q).getD i []).length =
-      k + 2 := by
-  rw [xorFlags_gateList, show f.val.topo = (phiXor.phi f).topo.val from rfl, simPropWords_q,
-    GateGadget.getD_ofFn_labels _ (by rwa [size_toCircuit]), length_labelBits]
-
-private theorem length_tweak (k g i s : ℕ) : (PointPermute.tweak k g i s).length = k := by
-  simp [PointPermute.tweak]
-
-private theorem length_slotReq {k n : ℕ} {labels : List (List Bool)} {ws : List Bool}
-    {g a b : ℕ} {tt : List Bool} {i s : ℕ}
-    (ha : (labels.getD a []).length = k + 2) (hb : (labels.getD b []).length = k + 2) :
-    (slotReq k n labels ws g a b tt i s).length = 2 * k + 3 := by
-  have hlbl : ((if s = 0 then labels.getD a [] else labels.getD b []).take (k + 1)).length =
-      k + 1 := by
-    rw [List.length_take]
-    split_ifs <;> omega
-  simp only [slotReq, List.length_append, hlbl, List.length_singleton, length_tweak]
-  omega
-
-private theorem tweak_slotReq {k n : ℕ} {labels : List (List Bool)} {ws : List Bool}
-    {g a b : ℕ} {tt : List Bool} {i s : ℕ}
-    (ha : (labels.getD a []).length = k + 2) (hb : (labels.getD b []).length = k + 2) :
-    ((slotReq k n labels ws g a b tt i s).drop (k + 2)).take k = PointPermute.tweak k g i s := by
-  have hpref : ((if s = 0 then labels.getD a [] else labels.getD b []).take (k + 1) ++
-      [true]).length = k + 2 := by
-    simp only [List.length_append, List.length_take, List.length_singleton]
-    split_ifs <;> omega
-  dsimp only [slotReq]
-  rw [List.append_assoc, List.drop_left' hpref, List.take_left' (length_tweak k g i s)]
-
-private theorem getD_min_cap {α : Type*} (l : List α) (d : α) (bound v : ℕ)
-    (hb : l.length + 1 ≤ bound) :
-    l.getD (min bound v - 1) d = l.getD (v - 1) d := by
-  by_cases h : v ≤ l.length + 1
-  · rw [Nat.min_eq_right (by omega)]
-  · have h₁ : l.length ≤ min bound v - 1 := by omega
-    have h₂ : l.length ≤ v - 1 := by omega
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none h₁, List.getElem?_eq_none h₂,
-      Option.getD_none]
-
-private theorem slotReq_min_cap (k n : ℕ) (labels : List (List Bool)) (ws : List Bool)
-    (g v₁ v₂ : ℕ) (tt : List Bool) (i s : ℕ) :
-    slotReq k n labels ws g (min (labels.length + ws.length + 1) v₁ - 1)
-      (min (labels.length + ws.length + 1) v₂ - 1) tt i s =
-      slotReq k n labels ws g (v₁ - 1) (v₂ - 1) tt i s := by
-  have hl (v : ℕ) := getD_min_cap labels [] (labels.length + ws.length + 1) v (by omega)
-  have hw (v : ℕ) := getD_min_cap ws false (labels.length + ws.length + 1) v (by omega)
-  simp only [slotReq, hl, hw]
-
-private theorem gateReqs_length (k n g : ℕ) (labels : List (List Bool)) (ws : List Bool)
-    (gate : ℕ × ℕ × List Bool) :
-    (gateReqs k n g labels ws gate).length = if isXorTable gate.2.2 then 0 else 8 := by
-  unfold gateReqs
-  split_ifs <;> simp
-
-private def gateReqSlot (k n g : ℕ) (labels : List (List Bool)) (ws : List Bool)
-    (gate : ℕ × ℕ × List Bool) (idx : ℕ) : List Bool :=
-  slotReq k n labels ws g (gate.1 - 1) (gate.2.1 - 1) gate.2.2 (idx / 2) (idx % 2)
-
-private theorem gateReqs_getElem {k n g : ℕ} {labels : List (List Bool)} {ws : List Bool}
-    {gate : ℕ × ℕ × List Bool} (hxor : isXorTable gate.2.2 = false)
-    {idx : ℕ} (hidx : idx < 8)
-    (hmem : idx < (gateReqs k n g labels ws gate).length) :
-    (gateReqs k n g labels ws gate)[idx]'hmem = gateReqSlot k n g labels ws gate idx := by
-  simp only [gateReqs, hxor, Bool.false_eq_true, ↓reduceIte, gateReqSlot]
-  interval_cases idx <;> exact slotReq_min_cap k n labels ws g gate.1 gate.2.1 gate.2.2 _ _
-
-private theorem allReqs_prefix_length (k n : ℕ) (gates : List (ℕ × ℕ × List Bool))
-    (labels : List (List Bool)) (ws : List Bool) {m : ℕ} (hm : m ≤ gates.length) :
-    ((List.range m).map fun g =>
-        gateReqs k n g labels ws (gates.getD g (0, 0, []))).flatten.length =
-      8 * nonXorRank (xorFlags gates) m := by
-  induction m with
-  | zero => simp [nonXorRank]
-  | succ m ih =>
-    have hmlt : m < gates.length := hm
-    rw [List.range_succ, List.map_append, List.flatten_append, List.length_append, ih hmlt.le]
-    simp only [List.map_singleton, List.flatten_singleton, gateReqs_length, nonXorRank, xorFlags,
-      List.take_add_one, List.count_append]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmlt, Option.getD_some,
-      List.getElem?_map, List.getElem?_eq_getElem hmlt]
-    simp only [Option.map_some, Option.toList_some]
-    cases isXorTable gates[m].2.2 <;> simp; omega
-
-private theorem allReqs_length (k n : ℕ) (gates : List (ℕ × ℕ × List Bool))
-    (labels : List (List Bool)) (ws : List Bool) :
-    (allReqs k n gates labels ws).length = 8 * nonXorRank (xorFlags gates) gates.length :=
-  allReqs_prefix_length k n gates labels ws le_rfl
-
-private theorem allReqs_getD_slot (k n : ℕ) (gates : List (ℕ × ℕ × List Bool))
-    (labels : List (List Bool)) (ws : List Bool) {g : ℕ} (hg : g < gates.length)
-    (hxor : isXorTable gates[g].2.2 = false)
-    {idx : ℕ} (hidx : idx < 8) :
-    (allReqs k n gates labels ws).getD (8 * nonXorRank (xorFlags gates) g + idx) [] =
-      gateReqSlot k n g labels ws gates[g] idx := by
-  let free := xorFlags gates
-  let step := fun j => gateReqs k n j labels ws (gates.getD j (0, 0, []))
-  have hsplit : List.range gates.length =
-      List.range g ++ g :: (List.range (gates.length - g - 1)).map (g + 1 + ·) := by
-    conv_lhs =>
-      rw [show gates.length = g + 1 + (gates.length - g - 1) by omega, List.range_add,
-        List.range_succ, List.append_assoc, List.singleton_append]
-  have hpre : ((List.range g).map step).flatten.length = 8 * nonXorRank free g :=
-    allReqs_prefix_length k n gates labels ws hg.le
-  have hstep : step g = gateReqs k n g labels ws gates[g] := by
-    simp [step, List.getD_eq_getElem?_getD, hg]
-  have hlen : (gateReqs k n g labels ws gates[g]).length = 8 := by
-    rw [gateReqs_length, hxor]; simp
-  change ((List.range gates.length).map step).flatten.getD (8 * nonXorRank free g + idx) [] =
-    gateReqSlot k n g labels ws gates[g] idx
-  rw [hsplit, List.map_append, List.map_cons, List.flatten_append, List.flatten_cons, hstep,
-    ← List.append_assoc, List.getD_eq_getElem?_getD,
-    List.getElem?_append_left (by rw [List.length_append, hpre, hlen]; omega),
-    List.getElem?_append_right (by omega), hpre, Nat.add_sub_cancel_left,
-    List.getElem?_eq_getElem (by omega), Option.getD_some]
-  exact gateReqs_getElem hxor hidx (by omega)
-
-private theorem allReqs_lookup (k n : ℕ) (gates : List (ℕ × ℕ × List Bool))
-    (labels : List (List Bool)) (ws : List Bool) {p : ℕ}
-    (hp : p < (allReqs k n gates labels ws).length) :
-    ∃ (g : ℕ) (hg : g < gates.length) (idx : ℕ), idx < 8 ∧
-      isXorTable gates[g].2.2 = false ∧
-      p = 8 * nonXorRank (xorFlags gates) g + idx ∧
-      (allReqs k n gates labels ws)[p]'hp = gateReqSlot k n g labels ws gates[g] idx := by
-  let free := xorFlags gates
-  let step := fun j => gateReqs k n j labels ws (gates.getD j (0, 0, []))
-  suffices h : ∀ m (hm : m ≤ gates.length)
-      (hp : p < ((List.range m).map step).flatten.length),
-      ∃ (g : ℕ) (hg : g < m) (idx : ℕ), idx < 8 ∧
-        isXorTable (gates[g]'(by omega)).2.2 = false ∧
-        p = 8 * nonXorRank free g + idx ∧
-        ((List.range m).map step).flatten[p]'hp =
-          gateReqSlot k n g labels ws (gates[g]'(by omega)) idx from
-    h gates.length le_rfl hp
-  intro m hm hp
-  induction m with
-  | zero => simp at hp
-  | succ m ih =>
-    have hmlt : m < gates.length := hm
-    simp only [List.range_succ, List.map_append, List.flatten_append, List.map_singleton,
-      List.flatten_singleton, List.length_append] at hp ⊢
-    have hpre : ((List.range m).map step).flatten.length = 8 * nonXorRank free m :=
-      allReqs_prefix_length k n gates labels ws hmlt.le
-    by_cases hlt : p < ((List.range m).map step).flatten.length
-    · obtain ⟨g, hg, idx, hidx, hxor, hp_eq, hval⟩ := ih hmlt.le hlt
-      refine ⟨g, Nat.lt_succ_of_lt hg, idx, hidx, hxor, hp_eq, ?_⟩
-      rwa [List.getElem_append_left hlt]
-    · have hge : ((List.range m).map step).flatten.length ≤ p := Nat.le_of_not_lt hlt
-      have hstep_eq : step m = gateReqs k n m labels ws gates[m] := by
-        simp [step, List.getD_eq_getElem?_getD, hmlt]
-      have hlen_step : (step m).length = if isXorTable gates[m].2.2 then 0 else 8 := by
-        rw [hstep_eq, gateReqs_length]
-      have hxor : isXorTable gates[m].2.2 = false := by
-        by_contra hc
-        simp only [Bool.not_eq_false] at hc
-        rw [hc, ite_eq_left rfl] at hlen_step
-        omega
-      rw [hxor, ite_eq_right Bool.false_ne_true] at hlen_step
-      have hp' : p - 8 * nonXorRank free m < 8 := by
-        rw [hpre, hlen_step] at hp
-        omega
-      refine ⟨m, Nat.lt_succ_self m, p - 8 * nonXorRank free m, hp', hxor,
-        by omega, ?_⟩
-      rw [List.getElem_append_right hge]
-      simp only [hpre, hstep_eq]
-      exact gateReqs_getElem hxor hp' _
-
-end Helpers
-
-/-! ### Legality -/
-
-section Legality
-
-variable (hash : List Bool → List Bool → List Bool)
-
-/-- Tweak uniqueness predicate for a flat request list: every request has length `2 k + 3` and
-distinct indices carry distinct `k`-bit tweaks. -/
-private def HasUniqueTweaks (k : ℕ) (reqs : List (List Bool)) : Prop :=
-  ∀ i (hi : i < reqs.length) j (hj : j < reqs.length),
-    reqs[i].length = 2 * k + 3 ∧ (i ≠ j →
-      (reqs[i].drop (k + 2)).take k ≠ (reqs[j].drop (k + 2)).take k)
-
-private theorem hasUniqueTweaks_allReqs (k : ℕ) (f : ValidCircuit) (ws coins : List Bool)
-    (hk : 8 * f.val.q ≤ 2 ^ k) :
-    HasUniqueTweaks k (allReqs k f.val.n f.val.gateList
-      (simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q) ws) := by
-  let labels := simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q
-  have hlen : ∀ (g : ℕ) (hg : g < f.val.gateList.length),
-      (labels.getD (f.val.gateList[g].1 - 1) []).length = k + 2 ∧
-      (labels.getD (f.val.gateList[g].2.1 - 1) []).length = k + 2 := by
-    intro g hg
-    have hgq : g < f.val.q := by simpa [ConventionalCircuit.length_gateList] using hg
-    have hA₁ := f.property.one_le_A ⟨g, hgq⟩
-    have hAB := f.property.A_lt_B ⟨g, hgq⟩
-    have hBg := f.property.B_lt_gate ⟨g, hgq⟩
-    simp only [ConventionalCircuit.topo] at hA₁ hAB hBg
-    simp only [ConventionalCircuit.gateList, List.getElem_ofFn]
-    exact ⟨length_getD_simPropWords_q k f coins (by omega),
-      length_getD_simPropWords_q k f coins (by omega)⟩
-  intro i hi j hj
-  obtain ⟨gi, hgi, idx_i, hidx_i, _, hi_eq, hreq_i⟩ :=
-    allReqs_lookup k f.val.n f.val.gateList labels ws hi
-  obtain ⟨gj, hgj, idx_j, hidx_j, _, hj_eq, hreq_j⟩ :=
-    allReqs_lookup k f.val.n f.val.gateList labels ws hj
-  obtain ⟨hai, hbi⟩ := hlen gi hgi
-  obtain ⟨haj, hbj⟩ := hlen gj hgj
-  refine ⟨?_, fun hne => ?_⟩
-  · rw [hreq_i]
-    exact length_slotReq hai hbi
-  · rw [hreq_i, hreq_j, gateReqSlot, gateReqSlot, tweak_slotReq hai hbi, tweak_slotReq haj hbj]
-    intro htw
-    have hgi_q : gi < f.val.q := by simpa [ConventionalCircuit.length_gateList] using hgi
-    have hgj_q : gj < f.val.q := by simpa [ConventionalCircuit.length_gateList] using hgj
-    have hb₁ : 8 * gi + 2 * (idx_i / 2) + idx_i % 2 < 2 ^ k := by omega
-    have hb₂ : 8 * gj + 2 * (idx_j / 2) + idx_j % 2 < 2 ^ k := by omega
-    have heq_nat := BitString.lowBits_injective_of_lt hb₁ hb₂ htw
-    have hgg : gi = gj := by omega
-    have hidx_eq : idx_i = idx_j := by omega
-    subst hgg hidx_eq
-    exact hne (hi_eq.trans hj_eq.symm)
-
-private theorem tweakCost_req_le (k : ℕ) (t : BitString k) (req : List Bool)
-    (hlen : req.length = 2 * k + 3) :
-    CCR.tweakCost k t ((), req) ≤
-      if (req.drop (k + 2)).take k = List.ofFn t then 1 else 0 := by
-  unfold CCR.tweakCost
-  split_ifs with h₁ h₂ <;> simp_all
-
-private theorem isCostBounded_iterate_replyStep (k : ℕ) (reqs : List (List Bool))
-    (htw : HasUniqueTweaks k reqs) (t : BitString k) {m : ℕ} (hm : m ≤ reqs.length) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (CCR.tweakCost k t))
-      (OracleComp.iterate m (replyStep k reqs) [])
-      (if ∃ i < m, ∃ hi : i < reqs.length, (reqs[i].drop (k + 2)).take k = List.ofFn t
-        then 1 else 0) ∧
-    ∀ rs ∈ (OracleComp.iterate m (replyStep k reqs) []).support, rs.length = m := by
-  induction m with
-  | zero =>
-    exact ⟨OracleComp.IsCostBounded.pure _ _, fun rs hrs => by
-      supp_cases hrs [OracleComp.iterate_zero]; rfl⟩
-  | succ m ih =>
-    obtain ⟨hcost, hlen⟩ := ih (Nat.le_of_succ_le hm)
-    have hmlt : m < reqs.length := hm
-    rw [OracleComp.iterate_succ]
-    refine ⟨(hcost.bind_on_support
-        (m := if (reqs[m].drop (k + 2)).take k = List.ofFn t then 1 else 0)
-        fun rs hrs => ?_).mono ?_, fun rs hrs => ?_⟩
-    · have hget : reqs.getD rs.length [] = reqs[m] := by
-        rw [hlen rs hrs, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmlt,
-          Option.getD_some]
-      refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.isCostBounded_query _ _)))).mono ?_
-      rw [hget]
-      have hc := tweakCost_req_le k t reqs[m] (htw m hmlt m hmlt).1
-      omega
-    · by_cases hprev : ∃ i < m, ∃ hi : i < reqs.length,
-          (reqs[i].drop (k + 2)).take k = List.ofFn t
-      · obtain ⟨i, hi_m, hi_len, hti⟩ := hprev
-        have hm_ne : (reqs[m].drop (k + 2)).take k ≠ List.ofFn t := fun htm =>
-          (htw i hi_len m hmlt).2 (by omega) (hti.trans htm.symm)
-        rw [ite_eq_left ⟨i, hi_m, hi_len, hti⟩, ite_eq_right hm_ne,
-          ite_eq_left ⟨i, by omega, hi_len, hti⟩]
-      · rw [ite_eq_right hprev]
-        split_ifs with hm_eq hnext
-        · omega
-        · exact absurd ⟨m, by omega, hmlt, hm_eq⟩ hnext
-        · omega
-        · omega
-    · supp_cases hrs [replyStep, replyStepWord]
-      simp [hlen _ ‹_›]
+  (redGadget hash).prvSimReduction Subtype.val B
 
 /-- Library infrastructure (no cited result): **Legality of the reduction.** At every level `k`
 and for every `prv.sim` adversary `B`, the adapted reduction asks each `k`-bit tweak at most once on
 every execution path. -/
 theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ)
     (k : ℕ) :
-    CCR.IsTweakUnique ((CCR.codec k).adapt (prvSimReduction hash B k [])) := by
-  intro t
-  refine (CCR.codec k).isCostBounded_adapt (wordCost := CCR.tweakCost k t)
-    (CCR.tweakCost_encodeQuery k t) ?_
-  refine ProbOracleComp.isCostBounded_sample_bind fun ⟨query, state⟩ => ?_
-  dsimp only
-  split_ifs with hguard
-  · refine ProbOracleComp.isCostBounded_sample_bind fun coins => ?_
-    let labels :=
-      simPropWords k query.fn.val.topo (xorFlags query.fn.val.gateList) coins query.fn.val.q
-    let reqs := allReqs k query.fn.val.n query.fn.val.gateList labels
-      (query.fn.val.wires query.input query.fn.val.q)
-    have hcost := (isCostBounded_iterate_replyStep k reqs
-      (hasUniqueTweaks_allReqs k query.fn _ coins hguard.2) t le_rfl).1
-    refine (hcost.bind_zero_right fun _ => ProbOracleComp.isCostBounded_sample _ _).mono ?_
-    split_ifs <;> omega
-  · exact (ProbOracleComp.isCostBounded_sample (CCR.tweakCost k t)
-      ((B k).guess state none)).mono (by omega)
-
-private theorem length_transcript_iterate_replyStep {State : Type}
-    (oracle : Unit × List Bool → StateT State PMF (List Bool))
-    (k : ℕ) (reqs : List (List Bool)) (m : ℕ) (init : List (List Bool)) (s : State)
-    (tr₀ : OracleComp.Transcript fun _ : Unit × List Bool => List Bool)
-    {rs : List (List Bool)} {s' : State}
-    {tr : OracleComp.Transcript fun _ : Unit × List Bool => List Bool}
-    (h : (rs, s', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
-      (OracleComp.iterate m (replyStep k reqs) init) (s, tr₀)).support) :
-    tr.length = tr₀.length + m := by
-  induction m generalizing init s tr₀ rs s' tr with
-  | zero => supp_cases h [runWith_norm, OracleComp.iterate_zero]; rfl
-  | succ m ih =>
-    supp_cases h [runWith_norm, OracleComp.iterate_succ, replyStep, replyStepWord,
-      OracleComp.withTranscript]
-    have := ih init s tr₀ ‹_›
-    simp only [List.length_cons]
-    omega
+    CCR.IsTweakUnique ((CCR.codec k).adapt (prvSimReduction hash B k [])) :=
+  (redGadget hash).isTweakUnique_prvSimReduction Subtype.val B k
 
 /-- Library infrastructure (no cited result): on any logged execution of
 `prvSimReduction hash B k []` against a stateful word oracle, the adversary's choice `(q, st)`
 determines the request trace length: `8` requests per non-XOR gate of `q.fn` when `q` is valid and
-`8 * q.fn.1.q ≤ 2 ^ k`, and `0` otherwise. -/
+`8 * q.fn.val.q ≤ 2 ^ k`, and `0` otherwise. -/
 theorem exists_of_mem_support_runWith_prvSimReduction {σ State : Type}
     (B : ℕ → PrvSimAdversary ValidCircuit σ) (k : ℕ)
     (oracle : Unit × List Bool → StateT State PMF (List Bool)) {s s' : State} {result : Bool}
@@ -527,408 +145,162 @@ theorem exists_of_mem_support_runWith_prvSimReduction {σ State : Type}
         if q.input.length = q.fn.val.n ∧ 8 * q.fn.val.q ≤ 2 ^ k then
           8 * (phiXor.phi q.fn).free.count false
         else 0 := by
-  supp_cases hmem [runWith_norm, prvSimReduction] with ⟨⟨q, st⟩, hq', h₂⟩
-  refine ⟨q, st, hq', ?_⟩
-  split_ifs at h₂ ⊢ with hguard
-  · supp_cases h₂ [runWith_norm] with ⟨coins, _, ⟨rs, _, _⟩, hrs, _, _, _, hst⟩
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst
-    have hlen : (prvSimReqs k q.fn.val (q.fn.val.wires q.input q.fn.val.q) coins).length =
-        8 * (phiXor.phi q.fn).free.count false := by
-      rw [prvSimReqs, allReqs, allReqs_prefix_length _ _ _ _ _ le_rfl, xorFlags_gateList,
-        nonXorRank, List.take_of_length_le (by simp [phiXor])]
-    simpa [hlen] using length_transcript_iterate_replyStep oracle k _ _ [] s [] hrs
-  · supp_cases h₂ [runWith_norm]; rfl
+  obtain ⟨q, st, hq, hlen⟩ :=
+    (redGadget hash).exists_of_mem_support_runWith_prvSimReduction Subtype.val B k oracle hmem
+  refine ⟨q, st, hq, ?_⟩
+  simpa only [redGadget, gadget, truthTable, isXorTable_eq, phiXor, isXorGate] using hlen
 
-end Legality
+end Words
 
 /-! ### Against a fixed oracle -/
 
 section Run
 
-private theorem uniformList_map_simBaseLabels (k : ℕ) (f : ValidCircuit) :
-    (BitString.uniformList ((f.val.n + f.val.q) * (k + 2))).map
-        (fun coins => (simBaseLabels k coins :
-          Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool)) =
-      PMF.uniformOfFintype (Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool) := by
-  let e : Wire f.val.n (toCircuit f).size ≃ Fin (f.val.n + f.val.q) :=
-    (Wire.equivFin f.val.n (toCircuit f).size).trans (finCongr (by rw [size_toCircuit]))
-  let E : (Wire f.val.n (toCircuit f).size → BitString (k + 2)) ≃
-      (Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool) :=
-    Equiv.arrowCongr (Equiv.refl _) (labelEquiv k)
-  have hcomp : (fun coins => (simBaseLabels k coins :
-        Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool)) =
-      (E : _ → _) ∘ fun coins w =>
-        BitString.ofList (k + 2) (BitString.listRow (k + 2) (e w) coins) := by
-    funext coins w
-    rfl
-  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv e (k + 2),
-    PMF.uniformOfFintype_map_equiv E]
+private noncomputable def wireEquiv (f : ValidCircuit) :
+    Wire f.val.n (toCircuit f).size ≃ Fin (f.val.n + f.val.q) :=
+  (Wire.equivFin f.val.n (toCircuit f).size).trans (finCongr (by rw [size_toCircuit]))
 
-private theorem testBit_decide_lt_four {i : ℕ} (hi : i < 4) :
-    (i.testBit 1 = decide (2 ≤ i)) ∧ (i.testBit 0 = decide (i % 2 = 1)) := by
-  interval_cases i <;> decide
-
-private theorem simPropWords_ofFn_labelBits (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
-    simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q =
-      List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-        labelBits (propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins)
-          (Wire.ofNat v v.isLt)) := by
-  rw [xorFlags_gateList]
-  exact simPropWords_q k f coins
-
-private theorem validCircuit_gate_bounds (f : ValidCircuit) (g : Fin (toCircuit f).size) :
-    (g : ℕ) < f.val.q ∧ 1 ≤ f.val.A (g.cast (size_toCircuit f)) ∧
-      f.val.A (g.cast (size_toCircuit f)) < f.val.B (g.cast (size_toCircuit f)) ∧
-      f.val.B (g.cast (size_toCircuit f)) < f.val.n + 1 + g.val := by
-  have hsize := size_toCircuit f
-  have hgq : (g : ℕ) < f.val.q := by have := g.isLt; omega
-  have hA₁ := f.property.one_le_A (g.cast (size_toCircuit f))
-  have hAB := f.property.A_lt_B (g.cast (size_toCircuit f))
-  have hBg := f.property.B_lt_gate (g.cast (size_toCircuit f))
-  simp only [ConventionalCircuit.topo, Fin.val_cast] at hA₁ hAB hBg
-  exact ⟨hgq, hA₁, hAB, hBg⟩
-
-private theorem wire_toCircuit_input (f : ValidCircuit) (g : Fin (toCircuit f).size)
-    (s : Fin 2) :
-    (toCircuit f).topology.wires g (Fin.cast (arity_topology_toCircuit f g).symm s) =
-      Wire.ofNat ((if s = 0 then f.val.A (g.cast (size_toCircuit f))
-        else f.val.B (g.cast (size_toCircuit f))) - 1) (by
-          have hsize := size_toCircuit f
-          obtain ⟨hgq, hA₁, hAB, hBg⟩ := validCircuit_gate_bounds f g
-          fin_cases s <;> simp <;> omega) := by
-  have hsize := size_toCircuit f
-  obtain ⟨hgq, hA₁, hAB, hBg⟩ := validCircuit_gate_bounds f g
-  fin_cases s
-  · exact (congrArg ((toCircuit f).topology.wires g) (Fin.ext rfl)).trans
-      (wires_toCircuit_zero f g (by omega))
-  · exact (congrArg ((toCircuit f).topology.wires g) (Fin.ext rfl)).trans
-      (wires_toCircuit_one f g (by omega))
-
-private theorem simPropWords_getD_input (k : ℕ) (f : ValidCircuit) (coins : List Bool)
-    (g : Fin (toCircuit f).size) (s : Fin 2) :
-    (simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q).getD
-        ((if s = 0 then f.val.A (g.cast (size_toCircuit f))
-          else f.val.B (g.cast (size_toCircuit f))) - 1) [] =
-      labelBits (propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins)
-        ((toCircuit f).topology.wires g (Fin.cast (arity_topology_toCircuit f g).symm s))) := by
-  rw [simPropWords_ofFn_labelBits]
-  fin_cases s
-  · exact getD_ofFn_wire_A f _ g
-  · exact getD_ofFn_wire_B f _ g
-
-private theorem flipped_garbledRowOf_toCircuit (k : ℕ) (f : ValidCircuit) (coins : List Bool)
-    (g : Fin (toCircuit f).size) (hg : freeCircuit f g = false) {i : ℕ} (hi : i < 4)
-    (s : Fin 2) :
-    flipped (propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins))
-        (garbledRowOf (toCircuit f).topology g hg i)
+private theorem flipped_eq_xor {k : ℕ} (f : ValidCircuit)
+    (A : Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool)
+    (g : Fin (toCircuit f).size) (hg : freeCircuit f g = false) (i : ℕ) (s : Fin 2) :
+    flipped A (garbledRowOf (toCircuit f).topology g hg i)
         (Fin.cast (arity_topology_toCircuit f g).symm s) =
-      ((if s = 0 then decide (2 ≤ i) else decide (i % 2 = 1)) ^^
-        GateGadget.colourWord k
-          ((simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q).getD
-            ((if s = 0 then f.val.A (g.cast (size_toCircuit f))
-              else f.val.B (g.cast (size_toCircuit f))) - 1) [])) := by
-  have harity := arity_topology_toCircuit f g
-  have htb := testBit_decide_lt_four hi
-  rw [simPropWords_getD_input k f coins g s, GateGadget.colourWord_labelBits]
-  dsimp only [flipped, garbledRowOf]
-  rw [Bool.add_eq_xor]
-  fin_cases s <;> simp [harity, htb.1, htb.2]
+      (i.testBit (1 - s.val) ^^ (A ((toCircuit f).topology.wires g
+        (Fin.cast (arity_topology_toCircuit f g).symm s))).2) := by
+  simp [flipped, garbledRowOf, arity_topology_toCircuit f g, Bool.add_eq_xor]
 
-private theorem wires_getD_input {f : ValidCircuit} {x : List Bool} (hx : x.length = f.val.n)
-    (g : Fin (toCircuit f).size) (s : Fin 2) :
-    (f.val.wires x f.val.q).getD ((if s = 0 then f.val.A (g.cast (size_toCircuit f))
-        else f.val.B (g.cast (size_toCircuit f))) - 1) false =
-      (toCircuit f).program.trace fullInterpretation (BitString.ofList f.val.n x)
-        ((toCircuit f).topology.wires g (Fin.cast (arity_topology_toCircuit f g).symm s)) := by
-  rw [wire_toCircuit_input, trace_toCircuit, BitString.ofFn_ofList hx, Wire.toNat_ofNat]
+private theorem isFirst_two {a : ℕ} (ha : a = 2) (p : Fin a → Bool) (s : Fin 2) :
+    isFirst p (Fin.cast ha.symm s) =
+      if s.val = 0 then p (Fin.cast ha.symm 0)
+      else !p (Fin.cast ha.symm 0) && p (Fin.cast ha.symm 1) := by
+  subst ha
+  fin_cases s
+  · simp [isFirst]
+  · simp only [isFirst, Fin.cast_refl, id_eq, Fin.mk_one, one_ne_zero, ↓reduceIte,
+      Fin.forall_fin_two, Fin.zero_lt_one, lt_self_iff_false, forall_true_left, IsEmpty.forall_iff,
+      and_true, Bool.decide_eq_false, Bool.and_comm]
 
-private theorem slotReq_eq_encodeQuery {k : ℕ} {f : ValidCircuit} {x : List Bool}
-    (hx : x.length = f.val.n) (coins : List Bool) (g : Fin (toCircuit f).size)
-    (hg : freeCircuit f g = false) {i : ℕ} (hi : i < 4) (s : Fin 2) :
-    let labels := simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q
-    let ws := f.val.wires x f.val.q
-    let gc := g.cast (size_toCircuit f)
-    let A := propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins)
-    let r := garbledRowOf (toCircuit f).topology g hg i
-    let p : GarbledSlot (toCircuit f).topology (freeCircuit f) :=
-      ⟨r, Fin.cast (arity_topology_toCircuit f g).symm s⟩
-    ((), slotReq k f.val.n labels ws g.val (f.val.A gc - 1) (f.val.B gc - 1)
-      [f.val.G gc false false, f.val.G gc false true, f.val.G gc true false, f.val.G gc true true]
-      i s.val) =
-      (CCR.codec k).encodeQuery (CCR.keyOnlyEmbed _ _ (reductionQuery (toCircuit f)
-        fullInterpretation (slotTweak (toCircuit f).topology (freeCircuit f) k)
-        (BitString.ofList f.val.n x) A p)) := by
-  intro labels ws gc A r p
-  have hsize := size_toCircuit f
-  have harity := arity_topology_toCircuit f g
-  have hgq : (g : ℕ) < f.val.q := by have := g.isLt; omega
-  have hla := simPropWords_getD_input k f coins g 0
-  have hlb := simPropWords_getD_input k f coins g 1
-  have hva := wires_getD_input hx g 0
-  have hvb := wires_getD_input hx g 1
-  have hf₀ := flipped_garbledRowOf_toCircuit k f coins g hg hi 0
-  have hf₁ := flipped_garbledRowOf_toCircuit k f coins g hg hi 1
-  simp only [Fin.isValue, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide] at hla hlb hva hvb hf₀ hf₁
-  have hvg : ws.getD (f.val.n + g.val) false =
-      (toCircuit f).program.trace fullInterpretation (BitString.ofList f.val.n x) (.gate g) := by
-    have hwg : (Wire.ofNat (f.val.n + g.val) (by omega) : Wire f.val.n (toCircuit f).size) =
-        .gate g := Wire.toNat_injective (by simp)
-    rw [← hwg, trace_toCircuit, BitString.ofFn_ofList hx, Wire.toNat_ofNat]
-  have htake_lbl (y : BitString (k + 1) × Bool) : (labelBits y).take (k + 1) = List.ofFn y.1 := by
-    rw [labelBits_apply, List.take_left' (List.length_ofFn)]
-  have hrowBit : (ws.getD (f.val.n + g.val) false ^^
-      [f.val.G gc false false, f.val.G gc false true, f.val.G gc true false,
-        f.val.G gc true true].getD
-        ((if (decide (2 ≤ i) ^^ GateGadget.colourWord k (labels.getD (f.val.A gc - 1) [])) ^^
-            ws.getD (f.val.A gc - 1) false then 2 else 0) +
-          (if (decide (i % 2 = 1) ^^ GateGadget.colourWord k (labels.getD (f.val.B gc - 1) [])) ^^
-            ws.getD (f.val.B gc - 1) false then 1 else 0)) false) =
-      rowBit (toCircuit f) fullInterpretation (BitString.ofList f.val.n x) A r := by
-    rw [getD_table, ← hf₀, ← hf₁, hva, hvb, hvg]
-    dsimp only [rowBit, r, GarbledRow.gate, garbledRowOf]
-    erw [fullInterpretation_lines_toCircuit f g]
-    simp only [Bool.add_eq_xor]; rfl
-  have htw : PointPermute.tweak k g.val i s.val =
-      List.ofFn (slotTweak (toCircuit f).topology (freeCircuit f) k p) :=
-    (ofFn_slotTweak_garbledRowOf f k g hg hi (Fin.cast harity.symm s)).symm
-  have hkey : (if s.val = 0 then labels.getD (f.val.A gc - 1) []
-        else labels.getD (f.val.B gc - 1) []).take (k + 1) ++ [true] =
-      labelBits ((reductionQuery (toCircuit f) fullInterpretation
-        (slotTweak (toCircuit f).topology (freeCircuit f) k)
-        (BitString.ofList f.val.n x) A p).label, true) := by
-    fin_cases s
-    · simp only [↓reduceIte, labels, gc, p, hla, htake_lbl, reductionQuery]; rfl
-    · simp only [one_ne_zero, ↓reduceIte, labels, gc, p, hlb, htake_lbl, reductionQuery]; rfl
-  have hbit : ((if s.val = 0 then
-          decide (2 ≤ i) ^^ GateGadget.colourWord k (labels.getD (f.val.A gc - 1) [])
-        else !(decide (2 ≤ i) ^^ GateGadget.colourWord k (labels.getD (f.val.A gc - 1) [])) &&
-          (decide (i % 2 = 1) ^^ GateGadget.colourWord k (labels.getD (f.val.B gc - 1) []))) &&
-        rowBit (toCircuit f) fullInterpretation (BitString.ofList f.val.n x) A r) =
-      (reductionQuery (toCircuit f) fullInterpretation
-        (slotTweak (toCircuit f).topology (freeCircuit f) k)
-        (BitString.ofList f.val.n x) A p).bit := by
-    rw [← hf₀, ← hf₁]
-    fin_cases s
-    · dsimp only [reductionQuery, p, isFirst]
-      rw [ite_eq_left rfl, decide_eq_true fun j hj => by
-        have hlt : j.val < 0 := Fin.lt_def.mp hj; omega, Bool.and_true]; rfl
-    · simp only [one_ne_zero, ↓reduceIte, reductionQuery, p, isFirst]
-      change ((!flipped A r (Fin.cast harity.symm 0) &&
-          flipped A r (Fin.cast harity.symm 1)) && _) =
-        ((flipped A r (Fin.cast harity.symm 1) && _) && _)
-      rw [Bool.and_comm (flipped A r (Fin.cast harity.symm 1))]
-      congr 2; symm
-      cases hb : flipped A r (Fin.cast harity.symm 0)
-      · exact decide_eq_true fun j hj =>
-          (Fin.ext (Nat.lt_one_iff.mp (Fin.lt_def.mp hj)) : j = Fin.cast harity.symm 0) ▸ hb
-      · exact decide_eq_false fun hp => Bool.noConfusion
-          (hb.symm.trans (hp _ (Fin.lt_def.mpr (show (0 : ℕ) < 1 by decide))))
-  dsimp only [slotReq]
-  rw [hrowBit]
-  erw [htw, hkey, hbit]
-  simp only [CCR.codec, CCR.keyOnlyEmbed, labelBits_apply, List.append_assoc,
-    List.singleton_append]
-  rfl
+private theorem redRow_eq_reductionTable (hash : List Bool → List Bool → List Bool) {k : ℕ}
+    (f : ValidCircuit) (g : Fin (toCircuit f).size) (hg : freeCircuit f g = false)
+    (A : Wire f.val.n (toCircuit f).size → BitString (k + 1) × Bool)
+    (O' : GarbledSlot (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool)
+    (va vb vg : Bool) (tt : List Bool) (i : Fin 4) :
+    let har := arity_topology_toCircuit f g
+    let w₀ := (toCircuit f).topology.wires g (Fin.cast har.symm 0)
+    let w₁ := (toCircuit f).topology.wires g (Fin.cast har.symm 1)
+    let inp : RedGateIn :=
+      ⟨k, g.val, labelBits (A w₀), labelBits (A w₁), va, vb, vg, tt, labelBits (A (.gate g))⟩
+    let rs := List.ofFn fun j : Fin 8 =>
+      labelBits (O' ⟨garbledRowOf (toCircuit f).topology g hg (j.val / 2),
+        Fin.cast har.symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩⟩)
+    redRow hash inp rs i.val =
+      labelBits (reductionTable (fun key t => CCR.atLevel hash k (key, false) t)
+        (slotTweak (toCircuit f).topology (freeCircuit f) k) A O'
+        (garbledRowOf (toCircuit f).topology g hg i.val)) := by
+  intro har w₀ w₁ inp rs
+  let r := garbledRowOf (toCircuit f).topology g hg i.val
+  let w (s : Fin 2) := (toCircuit f).topology.wires g (Fin.cast har.symm s)
+  have hside (s : Fin 2) :
+      (if (i.val.testBit (1 - s.val) ^^ (A (w s)).2) = true then rs.getD (2 * i.val + s.val) []
+        else keyHashWord hash k (labelBits (A (w s))) (PointPermute.tweak k g i s)) =
+      labelBits (if flipped A r (Fin.cast har.symm s) = true then O' ⟨r, Fin.cast har.symm s⟩
+        else CCR.atLevel hash k ((A (w s)).1, false)
+          (slotTweak (toCircuit f).topology (freeCircuit f) k ⟨r, Fin.cast har.symm s⟩)) := by
+    rw [apply_ite labelBits]
+    refine ite_congr (congrArg (· = true) (flipped_eq_xor f A g hg i s).symm) (fun _ => ?_)
+      fun _ => ((labelBits_atLevel_key ..).trans (congrArg _
+        (ofFn_slotTweak_garbledRowOf f k g hg i.isLt (Fin.cast har.symm s)))).symm
+    simp only [rs, r, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      show 2 * i.val + s.val < 8 by omega, ↓reduceDIte, Option.getD_some,
+      show (2 * i.val + s.val) % 2 = s.val by omega, Fin.eta]
+    rw [show (2 * i.val + s.val) / 2 = i.val by omega]
+  rw [reductionTable]
+  change redRow hash inp rs i.val =
+    labelBits (A (.gate g) + ∑ a : Fin ((toCircuit f).topology.arity g), _)
+  rw [labelBits_add, ← Fin.sum_congr' _ har.symm, Fin.sum_univ_two, labelBits_add]
+  simp only [redRow, inp, colourWord_labelBits]
+  exact congrArg (List.zipWith xor _) (congrArg₂ (List.zipWith xor) (hside 0) (hside 1))
 
-private noncomputable def oracleReplies (k : ℕ) (f : ValidCircuit) (x coins : List Bool)
+private theorem run_buildView_eq (hash : List Bool → List Bool → List Bool) {k : ℕ}
+    (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n) (coins : List Bool)
     (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool) :
-    List (List Bool) :=
-  (allReqs k f.val.n f.val.gateList
-    (simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q)
-      (f.val.wires x f.val.q)).map fun req =>
-    match (CCR.codec k).decodeQuery ((), req) with
-    | some q => labelBits (O q)
-    | none => []
+    let C := toCircuit f
+    let A := propagate C.topology (freeCircuit f) (simBaseLabels k coins)
+    let O' : GarbledSlot C.topology (freeCircuit f) → BitString (k + 1) × Bool := fun p =>
+      O (CCR.keyOnlyEmbed _ _ (reductionQuery C fullInterpretation
+        (slotTweak C.topology (freeCircuit f) k) (BitString.ofList f.val.n x) A p))
+    ProbOracleComp.run ((redGadget hash).buildView k f.val x coins)
+        ((CCR.codec k).wordOracle fun q => pure (O q)) =
+      pure (viewWord k C.topology (freeCircuit f)
+        (FreeXOR.reductionView C.topology (fun key t => CCR.atLevel hash k (key, false) t)
+          (slotTweak C.topology (freeCircuit f) k)
+          (C.eval fullInterpretation (BitString.ofList f.val.n x)) A O')) := by
+  intro C A O'
+  let x' := BitString.ofList f.val.n x
+  have hfeq (g : Fin C.size) : (gadget hash).isFreeTable
+      (truthTable (f.val.G (g.cast (size_toCircuit f)))) = freeCircuit f g := isXorTable_eq _
+  let T := reductionTable (fun key t => CCR.atLevel hash k (key, false) t)
+    (slotTweak C.topology (freeCircuit f) k) A O'
+  let blk (g : Fin C.size) : List Bool := if hg : freeCircuit f g = false then
+    (List.ofFn fun i : Fin 4 => labelBits (T (garbledRowOf C.topology g hg i))).flatten else []
+  have har (g : Fin C.size) := arity_topology_toCircuit f g
+  rw [(redGadget hash).run_buildView f (size_toCircuit f) x coins O
+    (leftW := fun g => C.topology.wires g (Fin.cast (har g).symm 0))
+    (rightW := fun g => C.topology.wires g (Fin.cast (har g).symm 1))
+    (trace := C.program.trace fullInterpretation x') A blk
+    (fun g => by simpa using PointPermute.toNat_wires_toCircuit f g (Fin.cast (har g).symm 0))
+    (fun g => by simpa using PointPermute.toNat_wires_toCircuit f g (Fin.cast (har g).symm 1))
+    (toNat_outputs_toCircuit f) (fun w => by rw [trace_toCircuit, BitString.ofFn_ofList hx])
+    (fun i => propagate_input C.isOrdered_topology (freeCircuit f) (simBaseLabels k coins) i)
+    (fun g hfr => (propagate_gate_of_free C.isOrdered_topology _ (hfeq g ▸ hfr)).trans
+      (by rw [← Fin.sum_congr' _ (har g).symm, Fin.sum_univ_two]))
+    (fun g hfr => by
+      rw [hfeq] at hfr
+      have hcoin : BitString.listRow (k + 2) (f.val.n + g) coins = labelBits (A (.gate g)) := by
+        simp [A, propagate_gate_of_not_free C.isOrdered_topology _ hfr, simBaseLabels,
+          labelBits_labelOfWord (BitString.length_listRow _ _ _)]
+      refine ⟨fun j => CCR.keyOnlyEmbed _ _ (reductionQuery C fullInterpretation
+          (slotTweak C.topology (freeCircuit f) k) x' A ⟨garbledRowOf C.topology g hfr (j.val / 2),
+            Fin.cast (har g).symm ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩⟩),
+        fun j => ?_, by simp [redGadget, gadget, hcoin], ?_⟩
+      · refine ⟨?_, ?_, ?_⟩
+        · rcases Nat.mod_two_eq_zero_or_one j.val with hs | hs <;>
+          · simp only [redGadget, hs, one_ne_zero, ↓reduceIte, take_labelBits, CCR.keyOnlyEmbed,
+              Function.Embedding.coeFn_mk, reductionQuery]
+            rw [labelBits_apply]
+            rfl
+        · refine ((ofFn_slotTweak_garbledRowOf f k g hfr
+              (Nat.div_lt_of_lt_mul j.isLt) _).trans ?_).symm
+          simp only [PointPermute.tweak, redGadget, Fin.cast]
+          exact congrArg (BitString.lowBits k) (by omega)
+        · have hf₀ := flipped_eq_xor f A g hfr (j.val / 2) 0
+          have hf₁ := flipped_eq_xor f A g hfr (j.val / 2) 1
+          simp only [Fin.val_zero, Fin.val_one, Nat.sub_zero, Nat.sub_self] at hf₀ hf₁
+          simp only [redGadget, colourWord_labelBits, getD_truthTable, CCR.keyOnlyEmbed,
+            Function.Embedding.coeFn_mk, reductionQuery, C]
+          rw [← hf₀, ← hf₁]
+          refine congrArg₂ and (isFirst_two (har g) _ ⟨j.val % 2, Nat.mod_lt _ (by decide)⟩).symm ?_
+          dsimp only [rowBit, GarbledRow.gate, garbledRowOf]
+          erw [fullInterpretation_lines_toCircuit f g]
+          rfl
+      · simp only [redGadget, gadget, ↓reduceIte, hcoin, List.map_range_eq_ofFn, blk, hfr,
+          ↓reduceDIte]
+        exact congrArg (List.flatten ∘ List.ofFn) (funext fun i =>
+          redRow_eq_reductionTable hash f g hfr A O' _ _ _ _ i))]
+  refine congrArg pure (by
+    simp only [viewWord, FreeXOR.reductionView, encodeFn, PrvView.mk.injEq, true_and]
+    refine ⟨congrArg (fun b => PointPermute.encFn (_, b))
+      (congrArg (List.flatten ∘ List.ofFn) (funext fun g => ?_)), rfl⟩
+    rw [encodeGate_toCircuit, hfeq]
+    by_cases hg : freeCircuit f g = false <;>
+      simp [gadget, blk, hg, T, C, show isXorGate f.val _ = freeCircuit f g from rfl])
 
-private theorem redGate_eq (hash : List Bool → List Bool → List Bool) {k : ℕ} {f : ValidCircuit}
-    {x : List Bool} (hx : x.length = f.val.n)
-    (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool)
-    (coins : List Bool) (g : Fin (toCircuit f).size) :
-    let free := xorFlags f.val.gateList
-    let labels := simPropWords k f.val.topo free coins f.val.q
-    let rs := oracleReplies k f x coins O
-    let A := propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins)
-    let O' : GarbledSlot (toCircuit f).topology (freeCircuit f) → BitString (k + 1) × Bool :=
-      fun p => O (CCR.keyOnlyEmbed _ _ (reductionQuery (toCircuit f) fullInterpretation
-        (slotTweak (toCircuit f).topology (freeCircuit f) k)
-        (BitString.ofList f.val.n x) A p))
-    encodeGate k (PointPermute.wireWidth f.val.n (toCircuit f).size) (toCircuit f).topology
-        (freeCircuit f) (reductionTable (fun key t => CCR.atLevel hash k (key, false) t)
-          (slotTweak (toCircuit f).topology (freeCircuit f) k) A O') g =
-      BitString.lowBits (PointPermute.wireWidth f.val.n f.val.q)
-          (f.val.A (g.cast (size_toCircuit f))) ++
-        BitString.lowBits (PointPermute.wireWidth f.val.n f.val.q)
-          (f.val.B (g.cast (size_toCircuit f))) ++
-        (List.ofFn fun i : Fin 4 => redRowData hash k f.val.n free labels rs
-          (g.cast (size_toCircuit f)) (f.val.A (g.cast (size_toCircuit f)) - 1)
-          (f.val.B (g.cast (size_toCircuit f)) - 1) i).flatten := by
-  intro free labels rs A O'
-  have hsize := size_toCircuit f
-  have harity := arity_topology_toCircuit f g
-  obtain ⟨hgq, hA₁, hAB, hBg⟩ := validCircuit_gate_bounds f g
-  set ws := f.val.wires x f.val.q
-  set reqs := allReqs k f.val.n f.val.gateList labels ws
-  have hfree_eq : free.getD g.val false = freeCircuit f g := by
-    simp only [free, xorFlags_gateList, phiXor, freeCircuit, List.getD_eq_getElem?_getD,
-      List.getElem?_ofFn, hgq, ↓reduceDIte, Option.getD_some]; rfl
-  rw [encodeGate_toCircuit k f _ g]
-  dsimp only [redRowData]
-  rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero,
-    List.flatten_cons, List.flatten_cons, List.flatten_cons, List.flatten_cons, List.flatten_nil]
-  simp only [Fin.val_zero, Fin.val_succ, Fin.val_cast, ↓reduceIte, hfree_eq, List.append_nil]
-  by_cases hg : freeCircuit f g = true
-  · simp [hg, show isXorGate f.val (g.cast hsize) = true from hg]
-  · have hg' : freeCircuit f g = false := Bool.eq_false_iff.mpr hg
-    simp only [hg', Bool.false_eq_true, ↓reduceDIte, ↓reduceIte, List.singleton_append,
-      List.append_assoc]
-    congr 2
-    set gc := g.cast hsize
-    have hlout : labels.getD (f.val.n + g.val) [] = labelBits (A (.gate g)) := by
-      rw [show labels = simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q from rfl,
-        simPropWords_ofFn_labelBits, getD_ofFn_wire_gate]
-    have hmem_free : free[g.val]'(by
-        simp [free, xorFlags, ConventionalCircuit.length_gateList, hgq]) = false := by
-      simpa [free, xorFlags_gateList, phiXor, freeCircuit, Fin.cast] using hg'
-    have hxor_g : isXorTable (f.val.gateList[g.val]'(by
-        simpa [ConventionalCircuit.length_gateList] using hgq)).2.2 = false := by
-      simpa [free, xorFlags] using hmem_free
-    have hrow_eq (i : ℕ) (hi : i < 4) :
-        labelBits (reductionTable (fun key t => CCR.atLevel hash k (key, false) t)
-          (slotTweak (toCircuit f).topology (freeCircuit f) k) A O'
-          (garbledRowOf (toCircuit f).topology g hg' i)) =
-          redRow hash k f.val.n free labels rs g.val (f.val.A gc - 1) (f.val.B gc - 1) i := by
-      set r := garbledRowOf (toCircuit f).topology g hg' i
-      have hrs_slot (s : Fin 2) :
-          rs.getD (8 * nonXorRank free g.val + 2 * i + s.val) [] =
-            labelBits (O' ⟨r, Fin.cast harity.symm s⟩) := by
-        have hlt_rank := nonXorRank_lt free
-          (by simp [free, xorFlags, ConventionalCircuit.length_gateList, hgq]) hmem_free hgq
-        have hlen_reqs : 8 * nonXorRank free g.val + (2 * i + s.val) < reqs.length := by
-          rw [allReqs_length, ConventionalCircuit.length_gateList]
-          change _ < 8 * nonXorRank free f.val.q; omega
-        have hget_req : reqs[8 * nonXorRank free g.val + (2 * i + s.val)]'hlen_reqs =
-            slotReq k f.val.n labels ws g.val (f.val.A gc - 1) (f.val.B gc - 1)
-              [f.val.G gc false false, f.val.G gc false true, f.val.G gc true false,
-               f.val.G gc true true] i s.val := by
-          have h := allReqs_getD_slot k f.val.n f.val.gateList labels ws
-            (by simpa [ConventionalCircuit.length_gateList] using hgq) hxor_g
-            (show 2 * i + s.val < 8 by omega)
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen_reqs,
-            Option.getD_some] at h
-          rw [h, gateReqSlot, show (2 * i + s.val) / 2 = i by omega,
-            show (2 * i + s.val) % 2 = s.val by omega]
-          simp only [ConventionalCircuit.gateList, List.getElem_ofFn]; rfl
-        have hdec := ((CCR.codec k).decodeQuery_eq_some_iff _ _).mpr
-          (slotReq_eq_encodeQuery hx coins g hg' hi s).symm
-        dsimp only [rs, oracleReplies]
-        rw [show 8 * nonXorRank free g.val + 2 * i + s.val =
-            8 * nonXorRank free g.val + (2 * i + s.val) by omega,
-          List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by simpa [List.length_map] using hlen_reqs),
-          Option.getD_some, List.getElem_map, hget_req]
-        change (match (CCR.codec k).decodeQuery
-            ((), slotReq k f.val.n labels ws g.val _ _ _ i s.val) with
-          | some q => labelBits (O q)
-          | none => []) = _
-        rw [hdec]
-      have harity_row : (toCircuit f).topology.arity r.gate = 2 := harity
-      have hslot_side (s : Fin 2) :
-          labelBits (if flipped A r (Fin.cast harity_row.symm s) = true then
-              O' ⟨r, Fin.cast harity_row.symm s⟩
-            else CCR.atLevel hash k
-              ((A ((toCircuit f).topology.wires r.gate (Fin.cast harity_row.symm s))).1, false)
-              (slotTweak (toCircuit f).topology (freeCircuit f) k
-                ⟨r, Fin.cast harity_row.symm s⟩)) =
-            if ((if s = 0 then decide (2 ≤ i) else decide (i % 2 = 1)) ^^
-                GateGadget.colourWord k (labels.getD
-                  ((if s = 0 then f.val.A gc else f.val.B gc) - 1) [])) = true then
-              rs.getD (8 * nonXorRank free g.val + 2 * i + s.val) []
-            else keyHashWord hash k (labels.getD
-                ((if s = 0 then f.val.A gc else f.val.B gc) - 1) [])
-              (PointPermute.tweak k g.val i s.val) := by
-        rw [apply_ite labelBits]
-        refine ite_congr
-          (congrArg (· = true) (flipped_garbledRowOf_toCircuit k f coins g hg' hi s))
-          (fun _ => (hrs_slot s).symm) (fun _ => ?_)
-        rw [labelBits_atLevel_key]
-        erw [ofFn_slotTweak_garbledRowOf f k g hg' hi (Fin.cast harity.symm s),
-          ← simPropWords_getD_input k f coins g s]
-        rfl
-      dsimp only [redRow]
-      rw [reductionTable]
-      change labelBits (A (.gate g) + ∑ x_1 : Fin ((toCircuit f).topology.arity r.gate), _) = _
-      rw [labelBits_add, ← Fin.sum_congr' _ harity_row.symm, Fin.sum_univ_two, labelBits_add, hlout]
-      exact congrArg (List.zipWith xor (labelBits (A (.gate g))) ·)
-        (congrArg₂ (List.zipWith xor)
-          (by simpa only [Fin.val_zero, Nat.add_zero, ↓reduceIte, Fin.isValue] using hslot_side 0)
-          (by simpa only [Fin.val_one, one_ne_zero, ↓reduceIte, Fin.isValue] using hslot_side 1))
-    simp only [show isXorGate f.val gc = false from hg', Nat.reduceAdd,
-      Nat.add_one_ne_zero, ↓reduceIte, List.nil_append, List.cons_append]
-    rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero,
-      List.flatten_cons, List.flatten_cons, List.flatten_cons, List.flatten_cons,
-      List.flatten_nil, List.append_nil]
-    simp only [Fin.val_zero, Fin.val_succ, Nat.reduceAdd]
-    exact congrArg (false :: ·) (congrArg₂ (· ++ ·) (hrow_eq 0 (by omega))
-      (congrArg₂ (· ++ ·) (hrow_eq 1 (by omega))
-        (congrArg₂ (· ++ ·) (hrow_eq 2 (by omega)) (hrow_eq 3 (by omega)))))
-
-private theorem redView_eq (hash : List Bool → List Bool → List Bool) {k : ℕ} {f : ValidCircuit}
-    {x : List Bool} (hx : x.length = f.val.n)
-    (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool)
-    (coins : List Bool) :
-    redView hash k f.val (f.val.wires x f.val.q) coins (oracleReplies k f x coins O) =
-      viewWord k (toCircuit f).topology (freeCircuit f)
-        (FreeXOR.reductionView (toCircuit f).topology
-          (fun key t => CCR.atLevel hash k (key, false) t)
-          (slotTweak (toCircuit f).topology (freeCircuit f) k)
-          ((toCircuit f).eval fullInterpretation (BitString.ofList f.val.n x))
-          (propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins))
-          fun p => O (CCR.keyOnlyEmbed _ _ (reductionQuery (toCircuit f) fullInterpretation
-            (slotTweak (toCircuit f).topology (freeCircuit f) k)
-            (BitString.ofList f.val.n x)
-            (propagate (toCircuit f).topology (freeCircuit f) (simBaseLabels k coins)) p))) := by
-  have hgate (g : Fin f.val.q) : f.val.gateList.getD g (0, 0, []) =
-      (f.val.A g, f.val.B g, [f.val.G g false false, f.val.G g false true, f.val.G g true false,
-        f.val.G g true true]) := by
-    simp [ConventionalCircuit.gateList, List.getD_eq_getElem?_getD]
-  dsimp only [redView, viewWord, FreeXOR.reductionView]
-  rw [PrvView.mk.injEq]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [ConventionalCircuit.length_gateList,
-      PointPermute.bodyWith_eq_ofFn f.val.A f.val.B
-        (fun g i => redRowData hash k f.val.n (xorFlags f.val.gateList)
-          (simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q)
-          (oracleReplies k f x coins O) g (f.val.A g - 1) (f.val.B g - 1) i)
-        (fun g => by rw [hgate]) (fun g => by rw [hgate])
-        (fun g i => by simp only [redRowData, redRow, List.getD_min_length_succ_sub_one])]
-    simp only [encodeFn]
-    congr 2
-    · rw [size_toCircuit]
-    · rw [List.ofFn_congr (size_toCircuit f)]
-      refine congrArg List.flatten (congrArg List.ofFn (funext fun g => ?_))
-      rw [redGate_eq hash hx O coins (Fin.cast (size_toCircuit f).symm g)]
-      simp only [show Fin.cast (size_toCircuit f) (Fin.cast (size_toCircuit f).symm g) = g
-        from Fin.ext rfl]
-  · rw [List.map_range_eq_ofFn]
-    simp only [PointPermute.simLabel, propagate_input (toCircuit f).isOrdered_topology,
-      simBaseLabels, Wire.toNat_input, labelBits_labelOfWord (BitString.length_listRow _ _ _)]
-  · rw [List.map_range_eq_ofFn, ConventionalCircuit.length_gateList, simPropWords_ofFn_labelBits]
-    refine congrArg List.ofFn (funext fun o => ?_)
-    have hval : (f.val.wires x f.val.q).getD (f.val.n + f.val.q - f.val.m + o) false =
-        (toCircuit f).eval fullInterpretation (BitString.ofList f.val.n x) o := by
-      rw [← toNat_outputs_toCircuit, Circuit.eval, Function.comp_apply,
-        ← BitString.ofFn_ofList hx, trace_toCircuit]
-      simp [BitString.ofList_ofFn]
-    rw [getD_ofFn_wire_output, hval, GateGadget.colourWord_labelBits, Bool.add_eq_xor]
-    rfl
-
-variable (hash) in
+variable (hash : List Bool → List Bool → List Bool) in
 /-- Library infrastructure (no cited result): **The word reduction runs the typed reduction.**
-Against every fixed full-label oracle `O`,
-the reduction for `B` at parameter `k` runs `B`'s choice of `(f, x)`. When `x` has `f.n` bits and
-`8 q ≤ 2 ^ k`, it runs the typed reduction `FreeXOR.reduction` on `toCircuit f` with key-only
-queries lifted via `CCR.keyOnlyEmbed` and `B`'s guess on the view words; otherwise it runs `B`'s
-guess on `⊥`. -/
+Against every fixed full-label oracle `O`, the reduction for `B` at parameter `k` runs `B`'s choice
+of `(f, x)`. When `x` has `f.n` bits and `8 q ≤ 2 ^ k`, it runs the typed reduction
+`FreeXOR.reduction` on `toCircuit f` with key-only queries lifted via `CCR.keyOnlyEmbed` and `B`'s
+guess on the view words; otherwise it runs `B`'s guess on `⊥`. -/
 theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ) (k : ℕ)
     (O : CCR.Query (BitString (k + 1) × Bool) (BitString k) → BitString (k + 1) × Bool) :
     ProbComp.eval (((CCR.codec k).adapt (prvSimReduction hash B k [])).run
@@ -943,74 +315,20 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
               (some (viewWord k _ (freeCircuit query.fn) V)))).run
               fun q => pure (O (CCR.keyOnlyEmbed _ _ q)))
         else ProbComp.eval ((B k).guess state none) := by
-  simp only [prvSimReduction, prvSimReqs, OracleCodec.run_adapt, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
-  dsimp only
-  split_ifs with hguard
-  swap
-  · simp only [ProbOracleComp.run_sample]
-  set f := query.fn
-  set x := query.input
-  have hx : x.length = f.val.n := hguard.1
-  rw [eval_run_reduction]
-  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
-    BitString.eval_sampleList]
-  rw [← uniformList_map_simBaseLabels k f, PMF.bind_map]
-  refine congrArg _ (funext fun coins => ?_)
-  let labels := simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q
-  let ws := f.val.wires x f.val.q
-  let reqs := allReqs k f.val.n f.val.gateList labels ws
-  let ans := oracleReplies k f x coins O
-  have hO : ∀ i (hi : i < reqs.length),
-      ((CCR.codec k).wordOracle fun q => (pure (O q) : ProbComp _)) ((), reqs.getD i []) =
-        pure (ans.getD i []) := by
-    intro i hi
-    obtain ⟨g, hg, idx, hidx, hxor, _, hreq⟩ := allReqs_lookup k f.val.n f.val.gateList labels ws hi
-    have hgq : g < f.val.q := by simpa [ConventionalCircuit.length_gateList] using hg
-    let gFin : Fin (toCircuit f).size := ⟨g, by rw [size_toCircuit]; exact hgq⟩
-    have hcast : gFin.cast (size_toCircuit f) = ⟨g, hgq⟩ := Fin.ext rfl
-    have hfree_g : freeCircuit f gFin = false := by
-      simpa [ConventionalCircuit.gateList, freeCircuit, isXorGate, hcast, isXorTable_eq] using hxor
-    let sFin : Fin 2 := ⟨idx % 2, Nat.mod_lt _ (by decide)⟩
-    have henc := slotReq_eq_encodeQuery (k := k) hx coins gFin hfree_g (i := idx / 2)
-      (by omega) sFin
-    dsimp only at henc
-    have hreq_eq : reqs[i]'hi = slotReq k f.val.n labels ws gFin.val
-        (f.val.A (gFin.cast (size_toCircuit f)) - 1) (f.val.B (gFin.cast (size_toCircuit f)) - 1)
-        [f.val.G (gFin.cast (size_toCircuit f)) false false,
-         f.val.G (gFin.cast (size_toCircuit f)) false true,
-         f.val.G (gFin.cast (size_toCircuit f)) true false,
-         f.val.G (gFin.cast (size_toCircuit f)) true true] (idx / 2) sFin.val := by
-      rw [hreq, gateReqSlot]
-      simp [ConventionalCircuit.gateList, gFin, sFin]
-    have hia : i < ans.length := by simpa [ans, oracleReplies] using hi
-    rw [← hreq_eq] at henc
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hia, Option.getD_some,
-      henc, CCR.wordOracle_codec_encodeQuery]
-    dsimp only [ans, oracleReplies]
-    erw [List.getElem_map]
-    have hdec := ((CCR.codec k).decodeQuery_eq_some_iff _ _).mpr henc.symm
-    change (pure _ : ProbComp _) = pure (match (CCR.codec k).decodeQuery ((), reqs[i]) with
-      | some q => labelBits (O q)
-      | none => [])
-    rw [hdec]
-  unfold replyStep
-  rw [run_iterate_replyStepWord (k + 2) reqs.length (fun idx => reqs.getD idx [])
-      ((CCR.codec k).wordOracle fun q => (pure (O q) : ProbComp _))
-      (fun idx => ans.getD idx []) hO, ProbComp.eval_pure, PMF.pure_bind]
-  have htake : ((List.range reqs.length).map fun idx => (ans.getD idx []).take (k + 2)) = ans := by
-    apply List.ext_getElem (by simp [ans, oracleReplies]; rfl)
-    intro i hi hia
-    rw [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hia, Option.getD_some]
-    dsimp only [ans, oracleReplies]
-    erw [List.getElem_map]
-    cases (CCR.codec k).decodeQuery ((), reqs[i]'(by simpa [ans, oracleReplies] using hia)) <;>
-      simp
-  rw [htake]
-  exact congrArg (fun V => ProbComp.eval ((B k).guess state (some V))) (redView_eq hash hx O coins)
+  exact (redGadget hash).eval_run_prvSimReduction Subtype.val B k O
+    (fun query state => ProbComp.eval ((FreeXOR.reduction (toCircuit query.fn) fullInterpretation
+      (fun key t => CCR.atLevel hash k (key, false) t)
+      (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
+      (BitString.ofList query.fn.val.n query.input)
+      (fun V => (B k).guess state
+        (some (viewWord k _ (freeCircuit query.fn) V)))).run
+        fun q => pure (O (CCR.keyOnlyEmbed _ _ q))))
+    fun query state hx _ => by
+      rw [eval_run_reduction,
+        ← uniformList_map_labelOfWord_equiv (wireEquiv query.fn) k, PMF.bind_map]
+      refine congrArg (PMF.bind (BitString.uniformList _)) (funext fun coins => ?_)
+      rw [run_buildView_eq hash query.fn hx coins O, ProbComp.eval_pure, PMF.pure_bind]
+      rfl
 
 end Run
 
@@ -1041,174 +359,56 @@ private theorem eval_prvView (k : ℕ) (query : Query ValidCircuit)
           (G.view (BitString.ofList query.fn.val.n query.input)) := by
   have hcoins : (scheme hash).coins k query.fn =
       (k + 1) + (query.fn.val.n + query.fn.val.q) * (k + 2) := rfl
-  have hunif : (BitString.uniformList ((k + 1) + (query.fn.val.n + query.fn.val.q) *
-      (k + 2))).map (fun coins => (GateGadget.offsetKey k coins,
-        (baseLabels k coins : Wire query.fn.val.n (toCircuit query.fn).size → _))) =
-      PMF.uniformOfFintype (BitString (k + 1) ×
-        (Wire query.fn.val.n (toCircuit query.fn).size → BitString (k + 1) × Bool)) := by
-    rw [BitString.uniformList_add, PMF.map_bind]
-    calc _ = (BitString.uniformList (k + 1)).bind fun front =>
-          ((BitString.uniformList ((query.fn.val.n + query.fn.val.q) * (k + 2))).map
-            (fun back => (simBaseLabels k back :
-              Wire query.fn.val.n (toCircuit query.fn).size → _))).map
-              fun B => (BitString.ofList (k + 1) front, B) := by
-          refine Probability.PMF.bind_congr_on_support _ _ _ fun front hfront => ?_
-          have hlen := BitString.length_of_mem_support_uniformList hfront
-          rw [PMF.map_comp, PMF.map_comp]
-          congr 1
-          funext back
-          refine Prod.ext (BitString.ofList_append_of_le hlen.ge _) (funext fun w => ?_)
-          simp [baseLabels, simBaseLabels, GateGadget.inputWord, List.drop_left' hlen]
-      _ = _ := by
-          rw [uniformList_map_simBaseLabels, ← Cslib.Probability.PMF.uniformOfFintype_prod,
-            ← BitString.uniformList_ofList, PMF.bind_map]
-          rfl
   simp only [Scheme.prvView, garble, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
     Scheme.eval_garble, ProbComp.eval_uniform, hcoins, PMF.map_comp, Function.comp_def,
-    Cslib.Probability.PMF.uniformOfFintype_bind_map, ← hunif]
+    PMF.uniformOfFintype_bind_map, ← uniformList_map_offsetKey_labels (wireEquiv query.fn) k]
+  refine congrArg _ (funext fun coins => ?_)
+  dsimp only [Function.comp_apply]
   congr 1
-  funext coins
   rw [gb_eq_encodeGarbled]
-  simp only [viewWord, encodeGarbled, Garbled.view, PrvView.mk.injEq, true_and, and_true]
-  exact PointPermute.projectiveEncode_labelBits (n := query.fn.val.n) _ hx
+  simp only [viewWord, encodeGarbled, Garbled.view, PrvView.mk.injEq]
+  exact ⟨rfl, PointPermute.projectiveEncode_labelBits (n := query.fn.val.n) _ hx, rfl⟩
 
-private theorem eval_prvSimExperiment_true {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ)
-    (k : ℕ) (S : PrvSimulator XorTopology)
+/-- Library infrastructure (no cited result): **The `prv.sim` advantage against the simulator
+is the reduction's CCR advantage.** At parameter `k`, if every valid query that `B k` can choose
+has `8 q ≤ 2 ^ k`, the `prv.sim` advantage of `B k` against `simWord hash k`, with side information
+`phiXor`, equals the finite CCR advantage `CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset`
+of `prvSimReduction hash B` at level `k`, read through `CCR.codec k`. -/
+theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ) (k : ℕ)
     (hq : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = query.fn.val.n → 8 * query.fn.val.q ≤ 2 ^ k) :
-    ProbComp.eval (prvSimExperiment (scheme hash) phiXor k S (B k) true) =
-      (ProbComp.eval ((B k).choose ())).bind fun (query, state) =>
-        if query.input.length = query.fn.val.n ∧ 8 * query.fn.val.q ≤ 2 ^ k then
-          FreeXOR.realGame (toCircuit query.fn) fullInterpretation
-            (fun key t => CCR.atLevel hash k (key, false) t)
-            (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
-            (BitString.ofList query.fn.val.n query.input)
-            (fun V => (B k).guess state (some (viewWord k _ (freeCircuit query.fn) V)))
-        else ProbComp.eval ((B k).guess state none) := by
-  simp only [FreeXOR.realGame, ProbComp.eval_bind]
-  exact eval_prvSimExperiment_eq_bind (scheme hash) phiXor k S (B k) true
-    (fun q => 8 * q.fn.val.q ≤ 2 ^ k) hq
-    (fun query (G : FreeXOR.Garbled (toCircuit query.fn).topology (freeCircuit query.fn)
-        (BitString (k + 1))) =>
-      viewWord k _ (freeCircuit query.fn) (G.view (BitString.ofList query.fn.val.n query.input)))
-    (fun query => ProbComp.eval (FreeXOR.garble (toCircuit query.fn) fullInterpretation
+    prvSimAdvantage (scheme hash) phiXor k (simWord hash k) (B k) =
+      CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
+        ((CCR.codec k).adapt (prvSimReduction hash B k [])) :=
+  (redGadget hash).prvSimAdvantage_eq_ccr hash Subtype.val phiXor (simWord hash k) B k
+    (CCR.keyOnlyEmbed (BitString (k + 1)) (BitString k))
+    (CCR.keyed (fun key t => CCR.atLevel hash k (key, false) t) id (·, true))
+    (fun R q => by
+      change CCR.atLevel hash k (q.label + R, true + true) q.tweak + bitOffset (R, true) q.bit = _
+      rw [show (true + true : Bool) = false by decide]
+      rfl)
+    (fun query state => FreeXOR.reduction (toCircuit query.fn) fullInterpretation
       (fun key t => CCR.atLevel hash k (key, false) t)
-      (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)))
-    (fun query _ _ hx => by
-      change query.input.length = query.fn.val.n at hx
-      simp only [ite_true]
-      exact eval_prvView hash k query hx)
-
-private theorem eval_prvSimExperiment_false {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ)
-    (k : ℕ)
-    (hq : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.val.n → 8 * query.fn.val.q ≤ 2 ^ k) :
-    ProbComp.eval (prvSimExperiment (scheme hash) phiXor k (simWord hash k) (B k) false) =
-      (ProbComp.eval ((B k).choose ())).bind fun (query, state) =>
-        if query.input.length = query.fn.val.n ∧ 8 * query.fn.val.q ≤ 2 ^ k then
-          FreeXOR.simGame (toCircuit query.fn) fullInterpretation
-            (fun key t => CCR.atLevel hash k (key, false) t)
-            (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
-            (BitString.ofList query.fn.val.n query.input)
-            (fun V => (B k).guess state (some (viewWord k _ (freeCircuit query.fn) V)))
-        else ProbComp.eval ((B k).guess state none) := by
-  simp only [FreeXOR.simGame, ProbComp.eval_bind]
-  exact eval_prvSimExperiment_eq_bind (scheme hash) phiXor k (simWord hash k) (B k) false
-    (fun q => 8 * q.fn.val.q ≤ 2 ^ k) hq
-    (fun query (V : FreeXOR.View (toCircuit query.fn).topology (freeCircuit query.fn)
-        (BitString (k + 1))) =>
-      viewWord k _ (freeCircuit query.fn) V)
-    (fun query => ProbComp.eval (FreeXOR.simulate (toCircuit query.fn).topology
-      (freeCircuit query.fn) (fun key t => CCR.atLevel hash k (key, false) t)
       (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
-      ((toCircuit query.fn).eval fullInterpretation (BitString.ofList query.fn.val.n query.input))))
-    (fun query _ _ hx => by
-      change query.input.length = query.fn.val.n at hx
+      (BitString.ofList query.fn.val.n query.input)
+      (fun V => (B k).guess state (some (viewWord k _ (freeCircuit query.fn) V))))
+    (eval_run_prvSimReduction hash B k)
+    (fun query state hx _ => by
+      rw [FreeXOR.realGame_reduction _ _ _ _ _ _ (hfree_toCircuit query.fn) BitString.add_self,
+        show (gadget hash).scheme Subtype.val = scheme hash from rfl,
+        eval_prvView hash k query hx, PMF.bind_map]
+      simp [FreeXOR.realGame, ProbComp.eval_bind, Function.comp_def])
+    (fun query state hx hcap => by
       have hy : BitString.ofList query.fn.val.m (query.fn.val.evalCirc query.input) =
           (toCircuit query.fn).eval fullInterpretation
             (BitString.ofList query.fn.val.n query.input) := by
         have h := eval_toCircuit query.fn (BitString.ofList query.fn.val.n query.input)
         rw [BitString.ofFn_ofList hx] at h
         rw [← h, BitString.ofList_ofFn]
-      simp only [Bool.false_eq_true, ite_false]
-      rw [show (scheme hash).ev query.fn query.input = query.fn.val.evalCirc query.input from rfl,
-        eval_simWord, hy])
-
-private theorem eval_realExperiment_prvSimReduction {σ : Type}
-    (B : ℕ → PrvSimAdversary ValidCircuit σ) (k : ℕ) :
-    ProbComp.eval (PRF.realExperiment (CCR.keyed (CCR.atLevel hash k) CCR.offset CCR.offset)
-        ((CCR.codec k).adapt (prvSimReduction hash B k []))) =
-      (ProbComp.eval ((B k).choose ())).bind fun (query, state) =>
-        if query.input.length = query.fn.val.n ∧ 8 * query.fn.val.q ≤ 2 ^ k then
-          FreeXOR.realGame (toCircuit query.fn) fullInterpretation
-            (fun key t => CCR.atLevel hash k (key, false) t)
-            (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
-            (BitString.ofList query.fn.val.n query.input)
-            (fun V => (B k).guess state (some (viewWord k _ (freeCircuit query.fn) V)))
-        else ProbComp.eval ((B k).guess state none) := by
-  simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_prvSimReduction]
-  pmf_swap with qs
-  rcases qs with ⟨query, state⟩
-  split_ifs
-  · have h := FreeXOR.realGame_reduction (toCircuit query.fn) fullInterpretation
-      (fun key t => CCR.atLevel hash k (key, false) t)
-      (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
-      (BitString.ofList query.fn.val.n query.input)
-      (fun V => (B k).guess state (some (viewWord k _ (freeCircuit query.fn) V)))
-      (hfree_toCircuit query.fn) BitString.add_self
-    rw [← h]
-    simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine congrArg _ (funext fun R => congrArg ProbComp.eval (congrArg _ (funext fun q => ?_)))
-    change pure (CCR.atLevel hash k (q.label + R, true + true) q.tweak +
-        bitOffset (R, true) q.bit) =
-      pure (CCR.atLevel hash k (q.label + R, false) q.tweak + bitOffset (R, true) q.bit)
-    rw [show (true + true : Bool) = false by decide]
-  · rw [PMF.bind_const]
-
-private theorem eval_idealExperiment_prvSimReduction {σ : Type}
-    (B : ℕ → PrvSimAdversary ValidCircuit σ) (k : ℕ) :
-    ProbComp.eval (PRF.idealExperiment ((CCR.codec k).adapt (prvSimReduction hash B k []))) =
-      (ProbComp.eval ((B k).choose ())).bind fun (query, state) =>
-        if query.input.length = query.fn.val.n ∧ 8 * query.fn.val.q ≤ 2 ^ k then
-          FreeXOR.simGame (toCircuit query.fn) fullInterpretation
-            (fun key t => CCR.atLevel hash k (key, false) t)
-            (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
-            (BitString.ofList query.fn.val.n query.input)
-            (fun V => (B k).guess state (some (viewWord k _ (freeCircuit query.fn) V)))
-        else ProbComp.eval ((B k).guess state none) := by
-  simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_run_prvSimReduction]
-  pmf_swap with qs
-  rcases qs with ⟨query, state⟩
-  split_ifs with hguard
-  · rw [← FreeXOR.idealGame_reduction (toCircuit query.fn) fullInterpretation
-        (fun key t => CCR.atLevel hash k (key, false) t)
-        (slotTweak (toCircuit query.fn).topology (freeCircuit query.fn) k)
-        (BitString.ofList query.fn.val.n query.input)
-        (fun V => (B k).guess state (some (viewWord k _ (freeCircuit query.fn) V)))
-        (slotTweak_injective k query.fn hguard.2)]
-    simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
-    rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding
-      (CCR.keyOnlyEmbed (BitString (k + 1)) (BitString k)), PMF.bind_map]
-    rfl
-  · rw [PMF.bind_const]
-
-/-- Library infrastructure (no cited result): **The `prv.sim` advantage against the simulator
-is the reduction's CCR advantage.** At
-parameter `k`, if every valid query that `B k` can choose has `8 q ≤ 2 ^ k`, the `prv.sim`
-advantage of `B k` against `simWord hash k`, with side information `phiXor`, equals the finite CCR
-advantage `CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset` of `prvSimReduction hash B`
-at level `k`, read through `CCR.codec k`. -/
-theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ) (k : ℕ)
-    (hq : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.val.n → 8 * query.fn.val.q ≤ 2 ^ k) :
-    prvSimAdvantage (scheme hash) phiXor k (simWord hash k) (B k) =
-      CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
-        ((CCR.codec k).adapt (prvSimReduction hash B k [])) := by
-  rw [prvSimAdvantage, Experiment.advantage, eval_prvSimExperiment_false hash B k hq,
-    eval_prvSimExperiment_true hash B k _ hq, Game.advantage_comm, CCR.advantage, PRF.advantage,
-    eval_realExperiment_prvSimReduction, eval_idealExperiment_prvSimReduction]
+      rw [FreeXOR.idealGame_reduction _ _ _ _ _ _ (slotTweak_injective k query.fn hcap),
+        eval_simWord, hy, PMF.bind_map]
+      simp [FreeXOR.simGame, ProbComp.eval_bind, Function.comp_def])
+    hq
 
 end Exact
 
@@ -1218,137 +418,39 @@ section Efficiency
 
 open Turing.MultiTapeTM
 
-attribute [local fun_prop] PointPermute.tweak_polyTime PointPermute.simLabel_polyTime
-  keyHashWord_polyTime nonXorCount_polyTime isXorTable_polyTime xorFlags_polyTime
-
-@[local fun_prop] private theorem wires_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → ValidCircuit} {x : γ → List Bool}
-    (hf : ComputableInPolyTime f encIn encValidCircuit)
-    (hx : ComputableInPolyTime x encIn encBits) :
-    ComputableInPolyTime (fun a => (f a).val.wires (x a) (f a).val.q) encIn encBits :=
-  wires_polyTime.comp (hf.prod hx)
-
-@[local fun_prop] private theorem slotReq_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k n g a b i s : γ → ℕ} {labels : γ → List (List Bool)} {ws tt : γ → List Bool}
-    (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
-    (hlabels : ComputableInPolyTime labels encIn (encList encBits))
-    (hws : ComputableInPolyTime ws encIn encBits)
-    (hg : ComputableInPolyTime g encIn encUnary) (ha : ComputableInPolyTime a encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encUnary) (htt : ComputableInPolyTime tt encIn encBits)
-    (hi : ComputableInPolyTime i encIn encUnary) (hs : ComputableInPolyTime s encIn encUnary) :
-    ComputableInPolyTime (fun x => slotReq (k x) (n x) (labels x) (ws x) (g x) (a x) (b x)
-      (tt x) (i x) (s x)) encIn encBits := by
-  realize_ppt [slotReq, GateGadget.colourWord]
-
-@[local fun_prop] private theorem gateReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k n g : γ → ℕ} {labels : γ → List (List Bool)} {ws : γ → List Bool}
-    {gate : γ → ℕ × ℕ × List Bool}
-    (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
-    (hg : ComputableInPolyTime g encIn encUnary)
-    (hlabels : ComputableInPolyTime labels encIn (encList encBits))
-    (hws : ComputableInPolyTime ws encIn encBits)
-    (hgate : ComputableInPolyTime gate encIn (encProd encNat (encProd encNat encBits))) :
-    ComputableInPolyTime (fun x => gateReqs (k x) (n x) (g x) (labels x) (ws x) (gate x))
-      encIn (encList encBits) := by
-  realize_ppt [gateReqs]
-
-@[local fun_prop] private theorem allReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k n : γ → ℕ} {gates : γ → List (ℕ × ℕ × List Bool)}
-    {labels : γ → List (List Bool)} {ws : γ → List Bool}
-    (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
-    (hgates : ComputableInPolyTime gates encIn (encList (encProd encNat (encProd encNat encBits))))
-    (hlabels : ComputableInPolyTime labels encIn (encList encBits))
-    (hws : ComputableInPolyTime ws encIn encBits) :
-    ComputableInPolyTime (fun x => allReqs (k x) (n x) (gates x) (labels x) (ws x))
-      encIn (encList encBits) := by
-  simp only [allReqs, ← List.flatMap_def]
-  realize_ppt
+attribute [local fun_prop] PointPermute.tweak_polyTime keyHashWord_polyTime
 
 variable {hash : List Bool → List Bool → List Bool}
   (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
     (encProd encBits encBits) encBits)
 
 include hf in
-@[local fun_prop] private theorem redRowData_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k n g a b i : γ → ℕ} {free : γ → List Bool} {labels rs : γ → List (List Bool)}
-    (hk : ComputableInPolyTime k encIn encUnary) (hn : ComputableInPolyTime n encIn encUnary)
-    (hfree : ComputableInPolyTime free encIn encBits)
-    (hlabels : ComputableInPolyTime labels encIn (encList encBits))
-    (hrs : ComputableInPolyTime rs encIn (encList encBits))
-    (hg : ComputableInPolyTime g encIn encUnary) (ha : ComputableInPolyTime a encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => redRowData hash (k x) (n x) (free x) (labels x) (rs x)
-      (g x) (a x) (b x) (i x)) encIn encBits :=
-  rowData_polyTime hfree hg hi (by realize_ppt [redRow, GateGadget.colourWord])
-
-@[local fun_prop] private theorem validSimPropWords_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k : γ → ℕ} {f : γ → ValidCircuit} {coins : γ → List Bool}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hfv : ComputableInPolyTime f encIn encValidCircuit)
-    (hcoins : ComputableInPolyTime coins encIn encBits) :
-    ComputableInPolyTime (fun x => simPropWords (k x) (f x).val.topo (xorFlags (f x).val.gateList)
-      (coins x) (f x).val.q) encIn (encList encBits) :=
-  simPropWords_polyTime_of hk (topoData_polyTime.comp (phiTopo_polyTime.comp hfv)) (by realize_ppt)
-    hcoins
+private theorem redRow_polyTime :
+    ComputableInPolyTime (fun p : (RedGateIn × List (List Bool)) × ℕ =>
+        redRow hash p.1.1 p.1.2 p.2)
+      (encProd (encProd encRedGateIn (encList encBits)) encUnary) encBits := by
+  realize_ppt [redRow, colourWord]
 
 include hf in
-@[local fun_prop] private theorem redView_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k : γ → ℕ} {f : γ → ValidCircuit} {ws coins : γ → List Bool} {rs : γ → List (List Bool)}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hfv : ComputableInPolyTime f encIn encValidCircuit)
-    (hws : ComputableInPolyTime ws encIn encBits)
-    (hcoins : ComputableInPolyTime coins encIn encBits)
-    (hrs : ComputableInPolyTime rs encIn (encList encBits)) :
-    ComputableInPolyTime (fun x => redView hash (k x) (f x).val (ws x) (coins x) (rs x))
-      encIn encPrvView := by
-  unfold redView
-  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [GateGadget.colourWord])
-  have hgate : ComputableInPolyTime (fun p : γ × ℕ => (f p.1).val.gateList.getD p.2 (0, 0, []))
-      (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) := by
-    realize_ppt
-  refine (ComputableInPolyTime.of_eq (encIn := PointPermute.encFn) (encOut := encBits)
-    (f := fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => PointPermute.encFn z) fun _ => rfl).comp
-    (ComputableInPolyTime.prod (enc₁ := PointPermute.encHeader) (by realize_ppt)
-      (PointPermute.bodyWith_polyTime
-        (by realize_ppt) (by realize_ppt) (by realize_ppt) hgate.fst' hgate.snd'.fst'
-        (by realize_ppt)))
+private theorem redGadget_isPolyTime : (redGadget hash).IsPolyTime where
+  isFreeTable := isXorTable_polyTime
+  queryLabel := by realize_ppt [redGadget]
+  queryBit := by realize_ppt [redGadget, colourWord]
+  outLabel := by realize_ppt [redGadget]
+  outBlock := by
+    have _ := redRow_polyTime hf
+    realize_ppt [redGadget]
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary ValidCircuit σ}
   (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
     encBool encσ B)
 
-@[local fun_prop] private theorem prvSimReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {k : γ → ℕ} {f : γ → ValidCircuit} {ws coins : γ → List Bool}
-    (hk : ComputableInPolyTime k encIn encUnary)
-    (hfv : ComputableInPolyTime f encIn encValidCircuit)
-    (hws : ComputableInPolyTime ws encIn encBits)
-    (hcoins : ComputableInPolyTime coins encIn encBits) :
-    ComputableInPolyTime (fun p => prvSimReqs (k p) (f p).val (ws p) (coins p))
-      encIn (encList encBits) := by
-  realize_ppt [prvSimReqs]
-
 include hf hB in
-/-- Library infrastructure (no cited result): **Efficiency of the reduction.** For every hash
-family computed in polynomial time and every uniform strict PPT `prv.sim` adversary `B`,
-`prvSimReduction hash B` is uniform strict oracle PPT. -/
-theorem isOraclePPT_prvSimReduction : IsOraclePPT encBool (prvSimReduction hash B) := by
-  refine isOraclePPT_prvSimReduction_of_bounded hB 8
-    (n := fun f : ValidCircuit => f.val.n) (q := fun f : ValidCircuit => f.val.q)
-    (coinLen := fun p : ℕ × ValidCircuit => (p.2.val.n + p.2.val.q) * (p.1 + 2))
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun k query state coins => do
-      let ws := query.fn.val.wires query.input query.fn.val.q
-      let reqs := prvSimReqs k query.fn.val ws coins
-      let rs ← OracleComp.iterate reqs.length (replyStep k reqs) []
-      ProbOracleComp.sample ((B k).guess state (some (redView hash k query.fn.val ws coins rs)))) ?_
-  dsimp only
-  unfold replyStep
-  have _ := hB.guess
-  refine (isOraclePPTOn_iterate_replyStepWord
-    (req := fun p : (((ℕ × List Bool) × (Query ValidCircuit × σ)) × List Bool) × List (List Bool) =>
-      (prvSimReqs p.1.1.1.1 p.1.1.2.1.fn.val
-        (p.1.1.2.1.fn.val.wires p.1.1.2.1.input p.1.1.2.1.fn.val.q) p.1.2).getD p.2.length [])
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)).bind_with (by realize_ppt)
+/-- **Efficiency of the reduction.** For every hash family computed in polynomial time and every
+uniform strict PPT `prv.sim` adversary `B`, `prvSimReduction hash B` is uniform strict oracle
+PPT. -/
+theorem isOraclePPT_prvSimReduction : IsOraclePPT encBool (prvSimReduction hash B) :=
+  (redGadget_isPolyTime hf).isOraclePPT_prvSimReduction .id' hB
 
 end Efficiency
 

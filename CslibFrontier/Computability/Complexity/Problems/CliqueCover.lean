@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.ChromaticNumber
 public import CslibFrontier.Computability.Complexity.Problems.Clique
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueCover
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.LovaszTheta
 
 /-!
 # Clique cover

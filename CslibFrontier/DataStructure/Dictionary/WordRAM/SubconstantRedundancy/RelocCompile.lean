@@ -7,12 +7,8 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Realization.Basic
-public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
-public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
@@ -1147,23 +1143,19 @@ structure RelocEmitEnv.Valid (totalBits : ℕ) (e : RelocEmitEnv) (frontier : �
 
 /-- Machine word width is positive for any valid `RelocEmitEnv`. -/
 theorem RelocEmitEnv.Valid.w_pos {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
-    (hv : e.Valid tb fr) : 0 < e.w := by
-  have := hv.codeBits_le_w
-  omega
+    (hv : e.Valid tb fr) : 0 < e.w :=
+  Nat.lt_of_lt_of_le (by omega : 0 < 2 + 2 * e.slotBits) hv.codeBits_le_w
 
 private theorem RelocEmitEnv.Valid.slotBits_pos {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
-    (hv : e.Valid tb fr) : 1 ≤ e.slotBits := by
-  by_contra h0
-  have h0 : e.slotBits = 0 := by omega
-  have hlt := hv.nLeaf_lt_slotBits
-  rw [h0, pow_zero] at hlt
-  have := hv.nLeaf_pos
-  omega
+    (hv : e.Valid tb fr) : 1 ≤ e.slotBits :=
+  Nat.pos_of_ne_zero fun h0 => by
+    have := hv.nLeaf_lt_slotBits
+    rw [h0, pow_zero] at this
+    exact Nat.not_lt_of_ge hv.nLeaf_pos this
 
 private theorem RelocEmitEnv.Valid.slotBits_le_w {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
-    (hv : e.Valid tb fr) : e.slotBits ≤ e.w := by
-  have := hv.codeBits_le_w
-  omega
+    (hv : e.Valid tb fr) : e.slotBits ≤ e.w :=
+  Nat.le_trans (by omega : e.slotBits ≤ 2 + 2 * e.slotBits) hv.codeBits_le_w
 
 private theorem RelocEmitEnv.Valid.nLeaf_lt_w {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
     (hv : e.Valid tb fr) : e.nLeaf < 2 ^ e.w :=
@@ -1172,11 +1164,10 @@ private theorem RelocEmitEnv.Valid.nLeaf_lt_w {tb : ℕ} {e : RelocEmitEnv} {fr 
 private theorem RelocEmitEnv.Valid.two_nLeaf_le_w {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
     (hv : e.Valid tb fr) : 2 * e.nLeaf < 2 ^ e.w := by
   have h1 := hv.nLeaf_lt_slotBits
-  have h2 : 2 ^ (1 + e.slotBits) ≤ 2 ^ e.w := by
-    have := hv.slotBits_pos
+  have h2 : 2 * 2 ^ e.slotBits ≤ 2 ^ e.w := by
+    rw [← pow_succ']
     have := hv.codeBits_le_w
     exact Nat.pow_le_pow_right two_pos (by omega)
-  rw [Nat.pow_add, pow_one] at h2
   omega
 
 private theorem RelocEmitEnv.Valid.buf_entry_bd {tb i : ℕ} {e : RelocEmitEnv} {fr : ℕ}
@@ -1213,10 +1204,8 @@ private theorem RelocEmitEnv.Valid.out_bit_lt {tb t : ℕ} {e : RelocEmitEnv} {f
     (hv.out_entry_bd ht)
 
 private theorem RelocEmitEnv.Valid.buf_pos_lt_tb {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
-    (hv : e.Valid tb fr) : e.bufOff < tb := by
-  have := Nat.mul_le_mul hv.nLeaf_pos hv.slotBits_pos
-  have := hv.buf_bd
-  omega
+    (hv : e.Valid tb fr) : e.bufOff < tb :=
+  Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (Nat.mul_pos hv.nLeaf_pos hv.slotBits_pos)) hv.buf_bd
 
 private theorem RelocEmitEnv.Valid.step_bounds {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
     (hv : e.Valid tb fr) :
@@ -1228,35 +1217,21 @@ private theorem RelocEmitEnv.Valid.step_bounds {tb : ℕ} {e : RelocEmitEnv} {fr
 
 private theorem activeRelocSet_two_card_le (n' : ℕ) (arr : ℕ → ℕ) :
     0 + 2 * (activeRelocSet n' arr).card ≤ 2 * n' := by
-  have hle := (card_filter_le (Finset.range n') fun b => arr b ≠ 0).trans (by rw [card_range])
-  change (activeRelocSet n' arr).card ≤ n' at hle
-  omega
+  rw [Nat.zero_add]
+  exact Nat.mul_le_mul_left 2 ((card_filter_le _ _).trans (by rw [card_range]))
 
 private theorem bitSlot_disjoint {off width i j : ℕ} (hne : i ≠ j) :
     off + i * width + width ≤ off + j * width ∨ off + j * width + width ≤ off + i * width := by
-  rcases Block.disjoint_iff.mp (Block.slot_disjoint_of_ne (base := off) (stride := width) hne)
-    with hw | hw | h | h
-  · rw [Block.slot_length] at hw
-    left
-    rw [hw]
-    omega
-  · rw [Block.slot_length] at hw
-    left
-    rw [hw]
-    omega
-  · simp only [Block.slot_base, Block.slot_length, Nat.mul_comm width] at h
-    exact Or.inl h
-  · simp only [Block.slot_base, Block.slot_length, Nat.mul_comm width] at h
-    exact Or.inr h
+  rcases Nat.lt_or_gt_of_ne hne with h | h
+  · have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) h
+    exact Or.inl (by omega)
+  · have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) h
+    exact Or.inr (by omega)
 
 private theorem four_nLeaf_sq_le {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
     (hv : e.Valid tb fr) : 4 * e.nLeaf * e.nLeaf ≤ 2 ^ (2 + 2 * e.slotBits) := by
-  have h1 : e.nLeaf ≤ 2 ^ e.slotBits := hv.nLeaf_lt_slotBits.le
-  have h2 := Nat.mul_le_mul h1 h1
-  have hp : 2 ^ (2 + 2 * e.slotBits) = 4 * (2 ^ e.slotBits * 2 ^ e.slotBits) := by
-    rw [Nat.pow_add, two_mul, Nat.pow_add]
-  have ha : 4 * e.nLeaf * e.nLeaf = 4 * (e.nLeaf * e.nLeaf) := Nat.mul_assoc ..
-  omega
+  rw [Nat.pow_add, two_mul, Nat.pow_add, Nat.mul_assoc]
+  exact Nat.mul_le_mul_left 4 (Nat.mul_le_mul hv.nLeaf_lt_slotBits.le hv.nLeaf_lt_slotBits.le)
 
 /-- Worst-case deterministic memory cost upper bound for `emitRelocGenProg`. -/
 @[expose] def emitRelocCost (nLeaf : ℕ) : ℕ :=
@@ -1357,24 +1332,29 @@ private def FindLeafDstBodyPre (w : ℕ) :
   | ((e, dst), found, bd, bs), s =>
     ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf ∧ found ≤ 1 ∧ Fits w bd ∧ Fits w bs
 
+private theorem findLeafDstBody_goals {w dst found bd bs : ℕ} {e : RelocEmitEnv} {s : Memory.State}
+    (h : FindLeafDstBodyPre w ((e, dst), found, bd, bs) s) :
+    e.w = w ∧ BitAccessPre w ⟨e.streamBase, e.bufOff + dst * e.slotBits, e.slotBits, e.w⟩ s ∧
+    (∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf) ∧
+    (Fits w (e.bufOff + dst * e.slotBits) ∧ Fits w 1 ∧ Fits w dst ∧ Fits w bd ∧ Fits w bs ∧
+      readBitsAt e.streamBase (e.bufOff + dst * e.slotBits) e.slotBits w s.mem < 2 ^ w) := by
+  obtain ⟨tb, hew, hv, hdst, hf, hbd, hbs⟩ := h; subst hew
+  obtain ⟨_, hn_w, _, _, _, _, _, hfr⟩ := hv.step_bounds
+  have := hv.buf_bit_lt hdst; have := Nat.lt_two_pow_self (n := e.w); dsimp only [Fits] at *
+  exact ⟨rfl, ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hdst, hfr⟩, ⟨tb, rfl, hv, hdst⟩,
+    by omega, by omega, by omega, hbd, hbs,
+    (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right two_pos hv.slotBits_le_w)⟩
+
 private theorem realizes_findLeafDstBody :
     Realizes .exact findLeafDstBodyProg WordEncoding.encode WordEncoding.encode
       FindLeafDstBodyPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_hasRefProg]
-  all_goals
+  all_goals (
     rcases d with ⟨⟨e, dst⟩, found, bd, bs⟩
-    obtain ⟨tb, hew, hv, hdst, hf, hbd, hbs⟩ := h
-    subst hew
-    obtain ⟨_, hn_w, _, htb, hn1, hs1, _, hfr⟩ := hv.step_bounds
-    have := hv.buf_bit_lt hdst
-    have := Nat.lt_two_pow_self (n := e.w)
-    dsimp only [BitAccessPre, Fits] at *
-    try rw [clientState_readBitsAtGenProg] at *
-    have hval_lt : readBitsAt e.streamBase (e.bufOff + dst * e.slotBits) e.slotBits e.w s.mem <
-        2 ^ e.w :=
-      (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right two_pos hv.slotBits_le_w)
-    first | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hdst, hfr⟩ |
-      exact ⟨tb, rfl, hv, hdst⟩ | omega
+    obtain ⟨hew, hba, hhr, hbuf, h1, hdst, hbd, hbs, hval⟩ := findLeafDstBody_goals h
+    subst hew; try rw [clientState_readBitsAtGenProg] at *
+    try rw [clientResult_readBitsAtGenProg] at *
+    dsimp only [Fits] at *; first | exact hba | exact hhr | omega)
 
 private def findLeafDstProg (e : RelocEmitEnv) : Memory.Prog (ℕ × ℕ × ℕ) :=
   forRangeFoldProg findLeafDstBodyProg e e.nLeaf (0, 0, 0)
@@ -1482,59 +1462,64 @@ private def RelocPhase1StepPre (w : ℕ) : RelocEmitEnv × ℕ → Memory.State 
       let res := ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2
       res.1 = 1 → numOps < 2 * e.nLeaf ∧ arr res.2.1 - 1 < e.nLeaf
 
+private theorem relocPhase1Step_goals {w numOps : ℕ} {e : RelocEmitEnv} {s : Memory.State}
+    (h : RelocPhase1StepPre w (e, numOps) s) :
+    let res := (Memory.spec 0).clientResult s (findLeafDstProg e)
+    let w1Prog :=
+      writeBitsAtGenProg (⟨e.streamBase, e.bufOff + res.2.1 * e.slotBits, e.slotBits, e.w⟩, 0)
+    e.w = w ∧ BitAccessPre w ⟨e.streamBase, e.bufOff, 1, e.w⟩ s ∧
+    (∃ tb, e.w = w ∧ e.Valid tb s.frontier) ∧
+    (Memory.spec 0).clientState s (findLeafDstProg e) = s ∧
+    Fits w 1 ∧ (res.1 = 1 →
+      BitAccessPre w ⟨e.streamBase, e.bufOff + res.2.1 * e.slotBits, e.slotBits, e.w⟩ s ∧
+      BitAccessPre w ⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits),
+        2 + 2 * e.slotBits, e.w⟩ ((Memory.spec 0).clientState s w1Prog) ∧
+      Fits w (e.bufOff + res.2.1 * e.slotBits) ∧ Fits w (e.outOff + numOps * (2 + 2 * e.slotBits)) ∧
+      Fits w (0 + 4 * (res.2.2 + e.nLeaf * res.2.1)) ∧ Fits w (2 + 2 * e.slotBits) ∧
+      Fits w (numOps + 1) ∧ Fits w 4) := by
+  obtain ⟨tb, hew, hv, hwf, hno_le, hact⟩ := h; subst hew
+  obtain ⟨h2n, hn_w, hcw, _, hn1, hs1, hbd0, hfr⟩ := hv.step_bounds
+  obtain ⟨hres_fl, hst_fl⟩ :=
+    (framedTriple_iff_realization.mp (findLeafDstProg_framedTriple hv).2).2.2.2
+  have h1w : 1 ≤ e.w := by omega
+  have := Nat.lt_two_pow_self (n := e.w)
+  refine ⟨rfl, ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr⟩, ⟨tb, rfl, hv⟩, hst_fl, by unfold Fits; omega,
+    fun hf => ?_⟩
+  rw [hres_fl] at hf ⊢
+  set arr := fun i => readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem
+  set res := ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2
+  have hspec := findLeafDstPure_spec e.nLeaf arr
+  change (res.1 = 0 ∧ _) ∨ (res.1 = 1 ∧ res.2.1 < e.nLeaf ∧ arr res.2.1 = 1 + res.2.2 ∧ _) at hspec
+  rcases hspec with ⟨hf0, _⟩ | ⟨hf1, hdst_lt, harr_dst, _⟩
+  · exact absurd (hf0.symm.trans hf) (by decide)
+  · obtain ⟨hno_lt, hsrc_lt⟩ := hact hf1
+    have hsrc' : res.2.2 < e.nLeaf := by dsimp only [arr, res] at harr_dst hsrc_lt ⊢; omega
+    have hhop_w := ((encodeRelocOp_lt (op := 0) (by omega) hsrc' hdst_lt).trans_le
+      (four_nLeaf_sq_le hv)).trans_le (Nat.pow_le_pow_right two_pos hcw)
+    have := hv.buf_entry_bd hdst_lt; have := hv.buf_bd; have := hv.out_bd
+    have := Nat.mul_le_mul_right e.slotBits hdst_lt.le
+    have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) hno_le
+    have hst_w1 := (framedTriple_iff_realization.mp (writeBitsAtGenProg_framedTriple (w := e.w) rfl
+      hv.slotBits_le_w (hv.buf_bit_lt hdst_lt) hwf hfr
+      (a := ⟨e.streamBase, e.bufOff + res.2.1 * e.slotBits, e.slotBits, e.w⟩) (val := 0))).2.2.2
+    refine ⟨⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hdst_lt, hfr⟩,
+      by rw [hst_w1]; exact ⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hno_lt, hfr⟩, ?_⟩
+    dsimp only [Fits, encodeRelocOp] at *
+    exact ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
+
 private theorem realizes_relocPhase1Step :
     Realizes .exact relocPhase1StepProg WordEncoding.encode WordEncoding.encode
       RelocPhase1StepPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_findLeafDstProg, realizes_writeBitsAtGen]
-  all_goals
+  all_goals (
     rcases d with ⟨e, numOps⟩
-    dsimp only at *
-    obtain ⟨tb, hew, hv, hwf, hno_le, hact⟩ := h
-    subst hew
-    obtain ⟨h2n, hn_w, hcw, htb, hn1, hs1, hbd0, hfr⟩ := hv.step_bounds
-    have hfl := (findLeafDstProg_framedTriple hv).2
-    obtain ⟨hres_fl, hst_fl⟩ := (framedTriple_iff_realization.mp hfl).2.2.2
-    try repeat rw [clientState_readBitsAtGenProg]
-    try repeat rw [clientState_readBitsAtGenProg] at *
-    simp only [hst_fl, hres_fl] at *
-    set arr := fun i => readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem
-    set res := ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2
-    have hspec := findLeafDstPure_spec e.nLeaf arr
-    change (res.1 = 0 ∧ _) ∨
-      (res.1 = 1 ∧ res.2.1 < e.nLeaf ∧ arr res.2.1 = 1 + res.2.2 ∧ _) at hspec
-    have h1w : 1 ≤ e.w := by omega
-    have := Nat.lt_two_pow_self (n := e.w)
-    have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) hno_le
-    have := hv.out_bd
-    rcases hspec with ⟨hf0, _⟩ | ⟨hf1, hdst_lt, harr_dst, _⟩
-    · dsimp only [arr, res] at *
-      first
-        | exact absurd (hf0.symm.trans ‹_›) (by omega)
-        | (dsimp only [BitAccessPre, Fits] at *
-           first
-             | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr⟩
-             | exact ⟨tb, trivial, hv⟩ | omega)
-    · dsimp only [arr, res] at *
-      obtain ⟨hno_lt, hsrc_lt⟩ := hact hf1
-      have hsrc' : ((findLeafDstStepPure e.nLeaf (fun i =>
-          readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem))^[e.nLeaf]
-          (0, 0, 0, 0)).2.2.2 < e.nLeaf := by omega
-      have hhop_w := ((encodeRelocOp_lt (op := 0) (by omega) hsrc' hdst_lt).trans_le
-        (four_nLeaf_sq_le hv)).trans_le (Nat.pow_le_pow_right two_pos hcw)
-      have := hv.buf_entry_bd hdst_lt
-      have := hv.buf_bd
-      have := Nat.mul_le_mul_right e.slotBits hdst_lt.le
-      have hw1 := writeBitsAtGenProg_framedTriple (w := e.w) rfl hv.slotBits_le_w
-        (hv.buf_bit_lt hdst_lt) hwf hfr
-        (a := ⟨e.streamBase, e.bufOff + res.2.1 * e.slotBits, e.slotBits, e.w⟩) (val := 0)
-      have hst_w1 := (framedTriple_iff_realization.mp hw1).2.2.2
-      dsimp only [arr, res, BitAccessPre, Fits, encodeRelocOp] at *
-      first
-        | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr⟩
-        | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hdst_lt, hfr⟩
-        | (rw [hst_w1]
-           exact ⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hno_lt, hfr⟩)
-        | exact ⟨tb, trivial, hv⟩ | omega
+    obtain ⟨hew, hba0, hfl, hst, h1, hact⟩ := relocPhase1Step_goals h
+    subst hew; repeat rw [clientState_readBitsAtGenProg] at *
+    rw [hst] at *
+    first
+    | exact hba0 | exact hfl | exact h1
+    | (obtain ⟨hbab, hbao, hfb, hfo, hfv, hf2, hfn, hf4⟩ := hact hc
+       dsimp only [Fits] at hfb hfo hfv hf2 hfn hf4 ⊢; first | exact hbab | exact hbao | omega))
 
 private def relocPhase1LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((e, numOps), fuel) => iterate relocPhase1StepProg e fuel numOps
@@ -1590,11 +1575,7 @@ private theorem bitSlot_outside_disjoint {off width n idx bp len : ℕ} (hi : id
     (h : bp + len ≤ off ∨ off + n * width ≤ bp) :
     off + idx * width + width ≤ bp ∨ bp + len ≤ off + idx * width := by
   have hmul := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) hi
-  rcases h with h1 | h1
-  · right
-    omega
-  · left
-    omega
+  exact h.symm.imp (fun _ => by omega) (fun _ => by omega)
 
 private theorem relocMemInv_update_buf {tb dst numOps : ℕ} {e : RelocEmitEnv}
     {s₀ t : Memory.State} {arr code : ℕ → ℕ}
@@ -1868,38 +1849,54 @@ private def TraceCycleStepPre (w : ℕ) :
         0 < readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits w s.mem ∧
         readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits w s.mem ≤ e.nLeaf)
 
+private theorem traceCycleStep_goals {w start done cur curOps : ℕ} {e : RelocEmitEnv}
+    {s : Memory.State}
+    (h : TraceCycleStepPre w ((e, start), (done, cur), curOps) s) :
+    let sv := readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w s.mem
+    e.w = w ∧ BitAccessPre w ⟨e.streamBase, e.bufOff, 1, e.w⟩ s ∧ Fits w 1 ∧
+    (done ≠ 1 →
+      BitAccessPre w ⟨e.streamBase, e.bufOff + cur * e.slotBits, e.slotBits, e.w⟩ s ∧
+      BitAccessPre w ⟨e.streamBase, e.outOff + curOps * (2 + 2 * e.slotBits),
+        2 + 2 * e.slotBits, e.w⟩ s ∧
+      1 ≤ sv ∧ Fits w (e.bufOff + cur * e.slotBits) ∧
+      Fits w (e.outOff + curOps * (2 + 2 * e.slotBits)) ∧
+      Fits w (2 + 4 * (0 + e.nLeaf * cur)) ∧ Fits w (0 + 4 * (sv - 1 + e.nLeaf * cur)) ∧
+      Fits w (2 + 2 * e.slotBits) ∧ Fits w (curOps + 1) ∧ Fits w 4) := by
+  obtain ⟨tb, hew, hv, hcur, hops_le, hd⟩ := h; subst hew
+  obtain ⟨h2n, hn_w, hcw, _, hn1, hs1, hbd0, hfr⟩ := hv.step_bounds
+  have := Nat.lt_two_pow_self (n := e.w)
+  refine ⟨rfl, ⟨tb, rfl, hv.w_pos, show 1 ≤ e.w by omega, hbd0, hfr⟩, by unfold Fits; omega,
+    fun hne => ?_⟩
+  rcases hd with rfl | ⟨hwf, hst, hops, hpos, hle⟩
+  · exact absurd rfl hne
+  · have hpow := Nat.pow_le_pow_right two_pos hcw
+    have hlt2 := ((encodeRelocOp_lt (n' := e.nLeaf) (op := 2) (src := 0) (dst := cur)
+      (by omega) hv.nLeaf_pos hcur).trans_le (four_nLeaf_sq_le hv)).trans_le hpow
+    have hlt0 := ((encodeRelocOp_lt (n' := e.nLeaf) (op := 0)
+      (src := readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w s.mem - 1)
+      (dst := cur) (by omega) (by omega) hcur).trans_le (four_nLeaf_sq_le hv)).trans_le hpow
+    have := hv.buf_bit_lt hcur; have := hv.out_bit_lt hops
+    refine ⟨⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hcur, hfr⟩,
+      ⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hops, hfr⟩, ?_⟩
+    dsimp only [Fits, encodeRelocOp] at *
+    exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+
 private theorem realizes_traceCycleStep :
     Realizes .exact traceCycleStepProg WordEncoding.encode WordEncoding.encode
       TraceCycleStepPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_writeBitsAtGen]
-  all_goals
+  all_goals (
     rcases d with ⟨⟨e, start⟩, ⟨done, cur⟩, curOps⟩
-    obtain ⟨tb, hew, hv, hcur, hops_le, hd⟩ := h
-    subst hew
-    obtain ⟨h2n, hn_w, hcw, htb, hn1, hs1, hbd0, hfr⟩ := hv.step_bounds
-    have := Nat.lt_two_pow_self (n := e.w)
-    rcases hd with rfl | ⟨hwf, hst, hops, hpos, hle⟩
-    · dsimp only [BitAccessPre, Fits] at *
-      first | exact ⟨tb, rfl, hv.w_pos, by omega, hbd0, hfr⟩ | omega
-    · have hlt2 := (encodeRelocOp_lt (n' := e.nLeaf) (op := 2) (src := 0) (dst := cur)
-        (by omega) hv.nLeaf_pos hcur).trans_le (four_nLeaf_sq_le hv)
-      have hlt0 := (encodeRelocOp_lt (n' := e.nLeaf) (op := 0)
-        (src := readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w s.mem - 1)
-        (dst := cur) (by omega) (by omega) hcur).trans_le (four_nLeaf_sq_le hv)
-      have hpow := Nat.pow_le_pow_right two_pos hcw
-      have := hlt2.trans_le hpow
-      have := hlt0.trans_le hpow
-      have := hv.buf_bit_lt hcur
-      have := hv.out_bit_lt hops
-      simp only [clientResult_readBitsAtGenProg] at *
-      try repeat rw [clientState_readBitsAtGenProg]
-      try repeat rw [clientState_readBitsAtGenProg] at *
-      try repeat rw [clientState_writeBitsAtGenProg]
-      dsimp only [BitAccessPre, Fits, encodeRelocOp] at *
-      first
-        | exact ⟨tb, rfl, hv.w_pos, by omega, hbd0, hfr⟩
-        | exact ⟨tb, rfl, hv.w_pos, hv.slotBits_le_w, hv.buf_bit_lt hcur, hfr⟩
-        | exact ⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hops, hfr⟩ | omega
+    obtain ⟨hew, hba0, h1, hact⟩ := traceCycleStep_goals h
+    subst hew; clear h
+    try repeat rw [clientState_readBitsAtGenProg]
+    try repeat rw [clientResult_readBitsAtGenProg]
+    try repeat rw [clientState_writeBitsAtGenProg]
+    first
+    | exact hba0 | exact h1
+    | (obtain ⟨hbab, hbao, hpos, hfb, hfo, hfv2, hfv0, hf2, hfn, hf4⟩ := hact ‹done ≠ 1›
+       dsimp only [Fits] at hfb hfo hfv2 hfv0 hf2 hfn hf4 ⊢
+       first | exact hbab | exact hbao | omega))
 
 private def traceCycleLoopProg :
     ((RelocEmitEnv × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
@@ -2216,65 +2213,74 @@ private theorem relocPhase2StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
   · rw [ite_eq_right hne]
     exact Memory.FramedTriple.pure ⟨rfl, ⟨hm, hrinv, hpot⟩, hall⟩
 
+private theorem relocPhase2Step_goals {w numOps : ℕ} {e : RelocEmitEnv} {s : Memory.State}
+    (h : RelocPhase2StepPre w (e, numOps) s) :
+    let res := (Memory.spec 0).clientResult s (findFirstNzProg e)
+    let s2 := (Memory.spec 0).clientState s (findFirstNzProg e)
+    let w1Prog := writeBitsAtGenProg
+      (⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits), 2 + 2 * e.slotBits, e.w⟩,
+        1 + 4 * (res.2 + e.nLeaf * 0))
+    e.w = w ∧ BitAccessPre w ⟨e.streamBase, e.bufOff, 1, e.w⟩ s ∧
+    (∃ tb, e.w = w ∧ e.Valid tb s.frontier) ∧ s2 = s ∧ Fits w 1 ∧
+    (res.1 = 1 →
+      BitAccessPre w ⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits),
+        2 + 2 * e.slotBits, e.w⟩ s ∧
+      iterationSafe traceCycleStepProg TraceCycleStepPre w (e, res.2) e.nLeaf
+        ((0, res.2), numOps + 1) ((Memory.spec 0).clientState s w1Prog) ∧
+      Fits w (e.outOff + numOps * (2 + 2 * e.slotBits)) ∧
+      Fits w (1 + 4 * (res.2 + e.nLeaf * 0)) ∧ Fits w (2 + 2 * e.slotBits) ∧
+      Fits w (numOps + 1) ∧ Fits w 4) := by
+  obtain ⟨tb, target, s₀, arr, code, hew, hv, ⟨hm, hrinv, hpot⟩, hall⟩ := h; subst hew
+  have ⟨hwf, hfr, hbuf, _, _⟩ := hm
+  have hv_t : e.Valid tb s.frontier := hfr.symm ▸ hv
+  obtain ⟨h2n, hn_w, hcw, _, hn1, hs1, hbd0, hfr_le⟩ := hv_t.step_bounds
+  obtain ⟨hres_fn, hst_fn⟩ :=
+    (framedTriple_iff_realization.mp (findFirstNzProg_framedTriple hv_t).2).2.2.2
+  have h1w : 1 ≤ e.w := by omega
+  have := Nat.lt_two_pow_self (n := e.w)
+  refine ⟨rfl, ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr_le⟩, ⟨tb, rfl, hv_t⟩, hst_fn,
+    by unfold Fits; omega, fun hf => ?_⟩
+  rw [hres_fn] at hf ⊢
+  set res := ((findFirstNzStepPure (fun i =>
+    readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem))^[e.nLeaf]
+      (0, 0, 0)).2
+  have hcongr := congrArg Prod.snd (findFirstNzPure_congr (fun i hi => hbuf i hi) e.nLeaf le_rfl)
+  have hfn_spec := findFirstNzPure_spec e.nLeaf arr
+  rw [← hcongr] at hfn_spec
+  rcases hfn_spec with ⟨hf0, _⟩ | ⟨hf1, hst_lt, hst_nz⟩
+  · exact absurd (hf0.symm.trans hf) (by decide)
+  · have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf arr).card := activeRelocSet_card_pos hst_lt hst_nz
+    dsimp only at hpot; have hno : numOps < 2 * e.nLeaf := by omega
+    have hop_lt := (encodeRelocOp_lt (n' := e.nLeaf) (op := 1) (src := res.2) (dst := 0)
+      (by omega) hst_lt hn1).trans_le (four_nLeaf_sq_le hv)
+    have hst_w1 := (framedTriple_iff_realization.mp (writeBitsAtGenProg_framedTriple (w := e.w) rfl
+      hcw (hv.out_bit_lt hno) hwf hfr_le
+      (a := ⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits), 2 + 2 * e.slotBits, e.w⟩)
+      (val := encodeRelocOp e.nLeaf 1 res.2 0))).2.2.2
+    have hhop_w := hop_lt.trans_le (Nat.pow_le_pow_right two_pos hcw)
+    have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) (by omega : numOps ≤ 2 * e.nLeaf)
+    have := hv.out_bd
+    refine ⟨⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hno, hfr_le⟩, ?_, ?_⟩
+    · rw [show (1 + 4 * (res.2 + e.nLeaf * 0)) = encodeRelocOp e.nLeaf 1 res.2 0 from rfl, hst_w1]
+      exact (traceCycleLoopProg_framedTriple hv hst_lt (relocMemInv_update_out hv hno hop_lt hm)
+        (cycleInv_init hrinv hall hpot hst_lt hst_nz)).1
+    · dsimp only [Fits, encodeRelocOp] at *
+      exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+
 private theorem realizes_relocPhase2Step :
     Realizes .exact relocPhase2StepProg WordEncoding.encode WordEncoding.encode
       RelocPhase2StepPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen, realizes_findFirstNzProg, realizes_writeBitsAtGen,
     realizes_traceCycleLoop]
-  all_goals
+  all_goals (
     rcases d with ⟨e, numOps⟩
-    dsimp only at *
-    obtain ⟨tb, target, s₀, arr, code, hew, hv, ⟨hm, hrinv, hpot⟩, hall⟩ := h
-    subst hew
-    have ⟨hwf, hfr, hbuf, _, _⟩ := hm
-    have hv_t : e.Valid tb s.frontier := hfr.symm ▸ hv
-    obtain ⟨h2n, hn_w, hcw, htb, hn1, hs1, hbd0, hfr_le⟩ := hv_t.step_bounds
-    have hfn := (findFirstNzProg_framedTriple hv_t).2
-    obtain ⟨hres_fn, hst_fn⟩ := (framedTriple_iff_realization.mp hfn).2.2.2
-    try repeat rw [clientState_readBitsAtGenProg]
-    try repeat rw [clientState_readBitsAtGenProg] at *
-    simp only [hst_fn, hres_fn] at *
-    set res := ((findFirstNzStepPure (fun i =>
-      readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem))^[e.nLeaf]
-      (0, 0, 0)).2
-    have hcongr := congrArg Prod.snd
-      (findFirstNzPure_congr (fun i hi => hbuf i hi) e.nLeaf le_rfl)
-    have hfn_spec := findFirstNzPure_spec e.nLeaf arr
-    rw [← hcongr] at hfn_spec
-    have h1w : 1 ≤ e.w := by omega
-    have := Nat.lt_two_pow_self (n := e.w)
-    have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) (by omega : numOps ≤ 2 * e.nLeaf)
-    have := hv.out_bd
-    rcases hfn_spec with ⟨hf0, _⟩ | ⟨hf1, hst_lt, hst_nz⟩
-    · dsimp only [res] at *
-      first
-        | exact absurd (hf0.symm.trans ‹_›) (by omega)
-        | (dsimp only [BitAccessPre, Fits] at *
-           first
-             | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr_le⟩
-             | exact ⟨tb, trivial, hv_t⟩ | omega)
-    · dsimp only [res] at *
-      have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf arr).card :=
-        activeRelocSet_card_pos hst_lt hst_nz
-      have hno : numOps < 2 * e.nLeaf := by omega
-      have hop_lt := (encodeRelocOp_lt (n' := e.nLeaf) (op := 1) (src := res.2) (dst := 0)
-        (by omega) hst_lt hn1).trans_le (four_nLeaf_sq_le hv)
-      have hw1 := writeBitsAtGenProg_framedTriple (w := e.w) rfl hcw (hv.out_bit_lt hno)
-        hwf hfr_le
-        (a := ⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits), 2 + 2 * e.slotBits, e.w⟩)
-        (val := encodeRelocOp e.nLeaf 1 res.2 0)
-      have hst_w1 := (framedTriple_iff_realization.mp hw1).2.2.2
-      have hhop_w := hop_lt.trans_le (Nat.pow_le_pow_right two_pos hcw)
-      dsimp only [res, BitAccessPre, Fits, encodeRelocOp] at *
-      first
-        | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr_le⟩
-        | exact ⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hno, hfr_le⟩
-        | exact ⟨tb, trivial, hv_t⟩
-        | omega
-        | (rw [hst_w1]
-           have hu1 := relocMemInv_update_out hv hno hop_lt hm
-           have hc0 := cycleInv_init hrinv hall hpot hst_lt hst_nz
-           exact (traceCycleLoopProg_framedTriple hv hst_lt hu1 hc0).1)
+    obtain ⟨hew, hba0, hfn, hst, h1, hact⟩ := relocPhase2Step_goals h
+    subst hew; repeat rw [clientState_readBitsAtGenProg] at *
+    rw [hst] at *
+    first
+    | exact hba0 | exact hfn | exact h1
+    | (obtain ⟨hbao, hloop, hfo, hfv, hf2, hfn, hf4⟩ := hact hc
+       dsimp only [Fits] at hfo hfv hf2 hfn hf4 ⊢; first | exact hbao | exact hloop | omega))
 
 private theorem relocPhase2LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {target : ℕ → ℕ}
     {s₀ t : Memory.State} {st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)}
@@ -2287,7 +2293,7 @@ private theorem relocPhase2LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
       (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun n2 t' =>
       n2 = stf.2.1 ∧ RelocStateInv e target s₀ stf t' := by
   intro stf
-  have hlp := Memory.FramedTriple.iterate (w := e.w) (s := t) (body := relocPhase2StepProg)
+  exact Memory.FramedTriple.iterate (w := e.w) (s := t) (body := relocPhase2StepProg)
     (safe := RelocPhase2StepPre) (d := e) (n := e.nLeaf) (a₀ := st.2.1)
     (c := 14 * e.nLeaf + 6) (S := Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w))
     (Q := fun n2 t' => n2 = stf.2.1 ∧ RelocStateInv e target s₀ stf t')
@@ -2301,7 +2307,6 @@ private theorem relocPhase2LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
       rw [Function.iterate_succ_apply']
       exact relocPhase2StepProg_framedTriple hv hiu hau)
     (fun r u ⟨hr, hiu, _⟩ _ => ⟨hr, hiu⟩)
-  exact ⟨hlp.1, hlp.2⟩
 
 private theorem realizes_relocPhase2Loop :
     Realizes .exact relocPhase2LoopProg WordEncoding.encode WordEncoding.encode
@@ -2361,11 +2366,11 @@ theorem emitRelocGenProg_framedTriple {totalBits : ℕ} {e : RelocEmitEnv} {targ
   unfold emitRelocGenProg emitRelocCost
   refine Memory.FramedTriple.call hp1.2 Set.Subset.rfl fun n1 t1 ⟨hn1, hst1⟩ _ => ?_
   subst hn1
-  have hp2 := (relocPhase2LoopProg_framedTriple hv hst1 hall1).2
-  refine Memory.FramedTriple.mono hp2 le_rfl fun r t ⟨hr, ⟨hm, _, hpot2⟩⟩ => ?_
+  refine Memory.FramedTriple.mono (relocPhase2LoopProg_framedTriple hv hst1 hall1).2 le_rfl
+    fun r t ⟨hr, ⟨hm, _, hpot2⟩⟩ => ?_
   subst hr
-  have hcard_le := emitRelocPure_len_le_card (n' := e.nLeaf) (target := target)
-  exact ⟨rfl, hcard_le, by omega, hm.1, hm.2.1, hm.2.2.2.1, hm.2.2.2.2⟩
+  exact ⟨rfl, emitRelocPure_len_le_card (n' := e.nLeaf) (target := target), by omega,
+    hm.1, hm.2.1, hm.2.2.2.1, hm.2.2.2.2⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 

@@ -9,11 +9,8 @@ module
 
 import CslibFrontier.GameTheory.Strategic.RegretMatching
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Hart–Mas-Colell regret-matching and NRTV Ch. 4 equilibrium bridges: checked witnesses
@@ -31,8 +28,7 @@ Non-vacuous checked witnesses for `CslibFrontier.MachineLearning.OnlineLearning.
      separating `0`-CCE from `0`-CE).
    - Anytime horizon-free convergence of `rps.extRegretMatchingDist` (`2 * √(3 / T)`-CCE) and
      `rps.intRegretMatchingDist` (`2 * √(2 / T)` pairwise `ε`-CE and `2 * √(6 / T)` swap `ε`-CE)
-     for every `T > 0` (including `T = 1`, where `blumMansour_isApproxCorrelatedEquilibrium` does
-     not apply because `3 * log 3 > 1`).
+     for every `T > 0`.
 3. **Traffic-Light and Chicken (`traffic`, `chicken`, [HartMasColell2000] §2, p. 1129)**:
    - 2-round `trafficCycle` realizes `trafficLight` as `empiricalDist` with zero swap regret.
    - Aumann's `chicken` game (`(6,6)`, `(7,2)`, `(2,7)`, `(0,0)` in negated cost form): the 3-round
@@ -53,26 +49,32 @@ open Finset Function Real Cslib
 open Cslib.MachineLearning.OnlineLearning.Experts
 open Cslib.GameTheory Cslib.GameTheory.CostGame
 
-private def rps : CostGame (Fin 2) (fun _ => Fin 3) where
-  cost i s := if s i = s (i + 1) + 1 then -1 else if s (i + 1) = s i + 1 then 1 else 0
+private def rpsCostZ (i : Fin 2) (s : Fin 2 → Fin 3) : ℤ :=
+  if s i = s (i + 1) + 1 then -1 else if s (i + 1) = s i + 1 then 1 else 0
 
-private def trafficCost (i : Fin 2) (s : Fin 2 → Bool) : ℝ :=
+private def rps : CostGame (Fin 2) (fun _ => Fin 3) := ⟨fun i s => (rpsCostZ i s : ℝ)⟩
+
+private def trafficCostZ (i : Fin 2) (s : Fin 2 → Bool) : ℤ :=
   match s 0, s 1 with
   | false, false => 0
   | false, true => if i = 0 then 0 else -1
   | true, false => if i = 0 then -1 else 0
   | true, true => 5
 
-private def traffic : CostGame (Fin 2) (fun _ => Bool) := ⟨trafficCost⟩
+private def traffic : CostGame (Fin 2) (fun _ => Bool) := ⟨fun i s => (trafficCostZ i s : ℝ)⟩
 
-private def pdCost (i : Fin 2) (s : Fin 2 → Bool) : ℝ :=
-  match s i, s (i + 1) with
-  | false, false => -3
-  | false, true => 0
-  | true, false => -5
-  | true, true => -1
+private def pd : CostGame (Fin 2) (fun _ => Bool) where
+  cost i s := match s i, s (i + 1) with
+    | false, false => -3 | false, true => 0 | true, false => -5 | true, true => -1
 
-private def pd : CostGame (Fin 2) (fun _ => Bool) := ⟨pdCost⟩
+private theorem sum_range_six_cast (f : ℕ → ℤ) :
+    (∑ t ∈ range 6, (f t : ℝ)) = ((f 0 + f 1 + f 2 + f 3 + f 4 + f 5 : ℤ) : ℝ) := by
+  simp only [sum_range_succ, sum_range_zero, zero_add, Int.cast_add]
+
+private theorem rps_sum6_eq (f : ℕ → ℤ) {k : ℤ}
+    (hk : f 0 + f 1 + f 2 + f 3 + f 4 + f 5 = k) :
+    (∑ t ∈ range 6, (f t : ℝ)) = (k : ℝ) := by
+  rw [sum_range_six_cast, hk]
 
 /-! ### 1. Concrete orthant projection and regret-matching iterate -/
 
@@ -80,54 +82,41 @@ example :
     let y : EuclideanSpace ℝ (Fin 3) := WithLp.toLp 2 ![2, -3, 1]
     metricProjection (nonposOrthant (Fin 3)) y = WithLp.toLp 2 ![0, -3, 0] ∧
       ‖y - metricProjection (nonposOrthant (Fin 3)) y‖ ^ 2 = 5 := by
-  dsimp only
   refine ⟨?_, ?_⟩
   · rw [metricProjection_nonposOrthant]
-    ext i
-    fin_cases i <;> norm_num
+    ext ⟨i, hi⟩
+    match i, hi with | 0, _ | 1, _ | 2, _ => norm_num
   · rw [norm_sub_metricProjection_nonposOrthant_sq, Fin.sum_univ_three]
     norm_num
 
-/-- Concrete 2-round trajectory of `regretMatchingProb`: after `ℓ 0 = ![1, 0, 1]`, round `0` plays
-uniformly (`1 / 3`), incurs expected loss `2 / 3`, accumulates positive regret `2 / 3` only on
-action `1`, and concentrates probability `1` on action `1` in round `1`. -/
 example :
     let ℓ : ℕ → Fin 3 → ℝ := fun _ => ![1, 0, 1]
     regretMatchingProb ℓ 0 = ![1 / 3, 1 / 3, 1 / 3] ∧
       regretMatchingProb ℓ 1 = ![0, 1, 0] := by
   intro ℓ
   have h0 : regretMatchingProb ℓ 0 = ![1 / 3, 1 / 3, 1 / 3] := by
-    funext i
+    funext ⟨i, hi⟩
     rw [regretMatchingProb_zero]
-    fin_cases i <;> norm_num
+    match i, hi with | 0, _ | 1, _ | 2, _ => norm_num
   refine ⟨h0, ?_⟩
   rw [regretMatchingProb_eq]
   have hext : (fun a : Fin 3 => max 0 (externalRegretOf (regretMatchingProb ℓ) ℓ 1 a)) =
       ![0, 2 / 3, 0] := by
-    funext a
+    funext ⟨a, ha⟩
     rw [externalRegretOf, sum_range_one, h0, Fin.sum_univ_three]
-    fin_cases a <;> norm_num [ℓ]
+    match a, ha with | 0, _ | 1, _ | 2, _ => norm_num [ℓ]
   rw [hext]
-  funext a
+  funext ⟨a, ha⟩
   unfold regretMatchingStep
   rw [Fin.sum_univ_three]
-  fin_cases a <;> norm_num
+  match a, ha with | 0, _ | 1, _ | 2, _ => norm_num
 
 /-! ### 2. Rock–Paper–Scissors: deterministic empirical cycle and anytime regret-matching -/
 
-/-- Six-round pure-play cycle visiting every non-tie outcome of `rps` once. -/
 private def rpsCycle (t : ℕ) : Fin 2 → Fin 3 :=
   match t % 6 with
-  | 0 => ![0, 1]
-  | 1 => ![1, 2]
-  | 2 => ![2, 0]
-  | 3 => ![1, 0]
-  | 4 => ![2, 1]
-  | _ => ![0, 2]
+  | 0 => ![0, 1] | 1 => ![1, 2] | 2 => ![2, 0] | 3 => ![1, 0] | 4 => ![2, 1] | _ => ![0, 2]
 
-/-- On `rpsCycle`, `empiricalDist` at `T = 6` has zero external regret (an exact coarse correlated
-equilibrium), exact pairwise internal-regret slack `1 / 6`, and exact swap-regret slack
-`1 / 2 = 3 * (1 / 6)` (matching NRTV Exercise 4.1 with equality and failing `0`-CE). -/
 example :
     rps.IsCoarseCorrelatedEquilibrium (empiricalDist rpsCycle 6 (by decide)) ∧
       rps.IsApproxInternalCorrelatedEquilibrium (fun _ => 1 / 6)
@@ -142,40 +131,57 @@ example :
   have hcce : rps.IsCoarseCorrelatedEquilibrium (empiricalDist rpsCycle 6 (by decide)) := by
     rw [empiricalDist_isCoarseCorrelatedEquilibrium_iff]
     intro i a
-    fin_cases i <;> fin_cases a <;>
-      norm_num [sum_range_succ, rpsCycle, rps, Function.update]
+    simp only [rps, sum_range_six_cast]
+    exact (Int.cast_le (R := ℝ)).mpr ((by decide : ∀ (i : Fin 2) (a : Fin 3),
+      let f t := rpsCostZ i (rpsCycle t)
+      let g t := rpsCostZ i (update (rpsCycle t) i a)
+      f 0 + f 1 + f 2 + f 3 + f 4 + f 5 ≤ g 0 + g 1 + g 2 + g 3 + g 4 + g 5) i a)
   have hint : rps.IsApproxInternalCorrelatedEquilibrium (fun _ => 1 / 6)
       (empiricalDist rpsCycle 6 (by decide)) := by
     rw [empiricalDist_isApproxInternalCorrelatedEquilibrium_iff]
     intro i a b
-    fin_cases i <;> fin_cases a <;> fin_cases b <;>
-      norm_num [sum_range_succ, rpsCycle, rps, Function.update]
+    have hR : (∑ t ∈ range 6, if rpsCycle t i = a then
+        rps.cost i (rpsCycle t) - rps.cost i (update (rpsCycle t) i b) else 0) ≤ 1 := by
+      have hcast := sum_range_six_cast (fun t => if rpsCycle t i = a then
+        rpsCostZ i (rpsCycle t) - rpsCostZ i (update (rpsCycle t) i b) else 0)
+      simp only [rps, apply_ite (Int.cast : ℤ → ℝ), Int.cast_sub, Int.cast_zero] at hcast ⊢
+      rw [hcast]
+      simpa only [Int.cast_one] using (Int.cast_le (R := ℝ)).mpr ((by decide :
+        ∀ (i : Fin 2) (a b : Fin 3),
+          let f t := if rpsCycle t i = a then
+            rpsCostZ i (rpsCycle t) - rpsCostZ i (update (rpsCycle t) i b) else 0
+          f 0 + f 1 + f 2 + f 3 + f 4 + f 5 ≤ 1) i a b)
+    linarith only [hR]
   have hnot_int : ¬ rps.IsApproxInternalCorrelatedEquilibrium (fun _ => 1 / 12)
       (empiricalDist rpsCycle 6 (by decide)) := by
     rw [empiricalDist_isApproxInternalCorrelatedEquilibrium_iff]
     intro h
     have h0 := h 0 0 2
-    norm_num [sum_range_succ, rpsCycle, rps, Function.update] at h0
-  have hswap : rps.IsApproxCorrelatedEquilibrium (fun _ => 1 / 2)
-      (empiricalDist rpsCycle 6 (by decide)) := by
-    convert hint.isApproxCorrelatedEquilibrium using 1
+    have h1 := rps_sum6_eq (fun t => if rpsCycle t 0 = 0 then
+      rpsCostZ 0 (rpsCycle t) - rpsCostZ 0 (update (rpsCycle t) 0 2) else 0) (k := 1) (by decide)
+    simp only [rps, apply_ite (Int.cast : ℤ → ℝ), Int.cast_sub, Int.cast_zero, Int.cast_one]
+      at h1 h0
+    linarith only [h0, h1]
+  have hswap_val : ∑ t ∈ range 6,
+      (rps.cost 0 (rpsCycle t) - rps.cost 0 (update (rpsCycle t) 0 (rpsCycle t 0 + 2))) = 3 := by
+    have h3 := rps_sum6_eq (fun t =>
+      rpsCostZ 0 (rpsCycle t) - rpsCostZ 0 (update (rpsCycle t) 0 (rpsCycle t 0 + 2)))
+      (k := 3) (by decide)
+    simpa only [rps, Int.cast_sub, Int.cast_ofNat] using h3
+  refine ⟨hcce, hint, hnot_int, ?_, ?_, ?_⟩
+  · convert hint.isApproxCorrelatedEquilibrium using 1
     ext
     norm_num
-  have hnot_swap : ¬ rps.IsApproxCorrelatedEquilibrium (fun _ => 1 / 3)
-      (empiricalDist rpsCycle 6 (by decide)) := by
-    rw [empiricalDist_isApproxCorrelatedEquilibrium_iff]
+  · rw [empiricalDist_isApproxCorrelatedEquilibrium_iff]
     intro h
     have h0 := h 0 (fun a => a + 2)
-    norm_num [sum_range_succ, rpsCycle, rps, Function.update] at h0
-  have hnot_ce : ¬ rps.IsCorrelatedEquilibrium (empiricalDist rpsCycle 6 (by decide)) := by
-    rw [empiricalDist_isCorrelatedEquilibrium_iff]
+    linarith only [h0, hswap_val]
+  · rw [empiricalDist_isCorrelatedEquilibrium_iff]
     intro h
     have h0 := h 0 (fun a => a + 2)
-    norm_num [sum_range_succ, rpsCycle, rps, Function.update] at h0
-  exact ⟨hcce, hint, hnot_int, hswap, hnot_swap, hnot_ce⟩
+    rw [sum_sub_distrib] at hswap_val
+    linarith only [h0, hswap_val]
 
-/-- Anytime `O(1 / √T)` convergence of external and stationary internal regret-matching on `rps`
-for **every** `T > 0` (including `T = 1`, without any `T ≥ 3 ln 3` precondition). -/
 example {T : ℕ} (hT : 0 < T) :
     rps.IsApproxCoarseCorrelatedEquilibrium
       (fun _ => 2 * √(3 / (T : ℝ)))
@@ -186,9 +192,8 @@ example {T : ℕ} (hT : 0 < T) :
     rps.IsApproxCorrelatedEquilibrium
       (fun _ => 2 * √(6 / (T : ℝ)))
       (timeAverage rps.intRegretMatchingDist T hT) := by
-  have hc : ∀ (i : Fin 2) (s : Fin 2 → Fin 3), |rps.cost i s| ≤ 1 := by
-    intro i s
-    dsimp [rps]
+  have hc : ∀ (i : Fin 2) (s : Fin 2 → Fin 3), |rps.cost i s| ≤ 1 := fun i s => by
+    dsimp only [rps, rpsCostZ]
     split_ifs <;> norm_num
   refine ⟨?_, ?_, ?_⟩
   · simpa using rps.extRegretMatching_isApproxCoarseCorrelatedEquilibrium zero_le_one hc hT
@@ -202,36 +207,26 @@ example {T : ℕ} (hT : 0 < T) :
 private def trafficCycle (t : ℕ) : Fin 2 → Bool :=
   if t % 2 = 0 then ![true, false] else ![false, true]
 
-/-- Two-round pure alternation `(go, stop), (stop, go)` induces an exact correlated equilibrium of
-`traffic` via zero swap regret. -/
 example : traffic.IsCorrelatedEquilibrium (empiricalDist trafficCycle 2 (by decide)) := by
   rw [empiricalDist_isCorrelatedEquilibrium_iff]
   intro i δ
-  fin_cases i <;> cases hT : δ true <;> cases hF : δ false <;>
-    norm_num [sum_range_succ, trafficCycle, traffic, trafficCost, Function.update, hT, hF]
+  rw [show δ = fun b => cond b (δ true) (δ false) from funext fun b => by cases b <;> rfl]
+  simpa only [traffic, sum_range_succ, sum_range_zero, zero_add, Int.cast_add] using
+    (Int.cast_le (R := ℝ)).mpr ((by decide : ∀ (i : Fin 2) (bT bF : Bool),
+      trafficCostZ i (trafficCycle 0) + trafficCostZ i (trafficCycle 1) ≤
+        trafficCostZ i (update (trafficCycle 0) i (cond (trafficCycle 0 i) bT bF)) +
+          trafficCostZ i (update (trafficCycle 1) i (cond (trafficCycle 1 i) bT bF)))
+      i (δ true) (δ false))
 
-/-- Aumann's **Chicken** game in cost form (negated payoffs; [HartMasColell2000] §2, p. 1129):
-`false` is Cautious (`6` if both cautious, `2` against Dare) and `true` is Dare (`7` against
-Cautious, `0` if both Dare). -/
-private def chickenCost (i : Fin 2) (s : Fin 2 → Bool) : ℝ :=
-  match s 0, s 1 with
-  | false, false => -6
-  | true, false => if i = 0 then -7 else -2
-  | false, true => if i = 0 then -2 else -7
-  | true, true => 0
+private def chickenCostZ (i : Fin 2) (s : Fin 2 → Bool) : ℤ :=
+  match s i, s (i + 1) with
+  | false, false => -6 | true, false => -7 | false, true => -2 | true, true => 0
 
-private def chicken : CostGame (Fin 2) (fun _ => Bool) := ⟨chickenCost⟩
+private def chicken : CostGame (Fin 2) (fun _ => Bool) := ⟨fun i s => (chickenCostZ i s : ℝ)⟩
 
-/-- Three-round correlated trajectory visiting `(C, C)`, `(D, C)`, and `(C, D)` equally often and
-avoiding the crash `(D, D)`. -/
 private def chickenCycle (t : ℕ) : Fin 2 → Bool :=
-  match t % 3 with
-  | 0 => ![false, false]
-  | 1 => ![true, false]
-  | _ => ![false, true]
+  match t % 3 with | 0 => ![false, false] | 1 => ![true, false] | _ => ![false, true]
 
-/-- `empiricalDist chickenCycle 3` has zero swap regret (hence is an exact correlated equilibrium)
-and achieves expected social cost `-10`. -/
 example :
     chicken.IsCorrelatedEquilibrium (empiricalDist chickenCycle 3 (by decide)) ∧
       (empiricalDist chickenCycle 3 (by decide)).weights.sum
@@ -239,114 +234,102 @@ example :
   refine ⟨?_, ?_⟩
   · rw [empiricalDist_isCorrelatedEquilibrium_iff]
     intro i δ
-    fin_cases i <;> cases hT : δ true <;> cases hF : δ false <;>
-      norm_num [sum_range_succ, chickenCycle, chicken, chickenCost, Function.update, hT, hF]
+    rw [show δ = fun b => cond b (δ true) (δ false) from funext fun b => by cases b <;> rfl]
+    simpa only [chicken, sum_range_succ, sum_range_zero, zero_add, Int.cast_add] using
+      (Int.cast_le (R := ℝ)).mpr ((by decide : ∀ (i : Fin 2) (bT bF : Bool),
+        let f (t : ℕ) := chickenCostZ i (chickenCycle t)
+        let g (t : ℕ) := chickenCostZ i (update (chickenCycle t) i (cond (chickenCycle t i) bT bF))
+        f 0 + f 1 + f 2 ≤ g 0 + g 1 + g 2) i (δ true) (δ false))
   · rw [empiricalDist_sum]
-    norm_num [sum_range_succ, chickenCycle, chicken, chickenCost, CostGame.socialCost,
-      Fin.sum_univ_two]
+    have hR : (∑ t ∈ range 3, chicken.socialCost (chickenCycle t)) = -30 := by
+      simp only [CostGame.socialCost, Fin.sum_univ_two, chicken, chickenCycle, chickenCostZ,
+        sum_range_succ, sum_range_zero, zero_add]
+      norm_num
+    rw [hR]
+    norm_num
 
-/-- Every mixed Nash equilibrium `p` of `chicken` has expected social cost at least `-28 / 3 > -10`,
-proving that `empiricalDist chickenCycle 3` cannot lie in the convex hull of Nash equilibrium
-outcome distributions ([HartMasColell2000] §2, p. 1129). -/
+private theorem chicken_devCost {p : Fin 2 → Bool → ℝ} (hsum : ∀ i, p i true + p i false = 1)
+    (i : Fin 2) (a : Bool) : chicken.deviationCost p i a =
+      cond a (-7 * p (i + 1) false) (-6 * p (i + 1) false - 2 * p (i + 1) true) := by
+  rw [deviationCost_def, ← (piFinTwoEquiv fun _ => Bool).symm.sum_comp, Fintype.sum_prod_type]
+  have hs := hsum i
+  have hne : (0 : Fin 2) ≠ 1 := by decide
+  have hi : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  rcases hi with rfl | rfl <;> cases a
+  all_goals
+    simp only [Fintype.sum_bool, piFinTwoEquiv_symm_apply, productWeight_def, Fin.prod_univ_two,
+      Fin.cons_zero, Fin.cons_one, chicken, chickenCostZ, Fin.reduceAdd, update_self,
+      update_of_ne hne, update_of_ne hne.symm, Int.cast_neg, Int.cast_ofNat, Int.cast_zero,
+      Bool.cond_true, Bool.cond_false]
+    rw [eq_sub_of_add_eq hs]
+    ring
+
 example {p : Fin 2 → Bool → ℝ} (hp : chicken.IsMixedNash p) :
     (-28 / 3 : ℝ) ≤
       (productDist (fun i => (hp.1 i).nonneg) (fun i => (hp.1 i).sum_eq_one)).weights.sum
         (fun s w => w * chicken.socialCost s) := by
   rw [productDist_sum]
-  have hp0_sum : p 0 true + p 0 false = 1 := by simpa using (hp.1 0).sum_eq_one
-  have hp1_sum : p 1 true + p 1 false = 1 := by simpa using (hp.1 1).sum_eq_one
-  have hp0T_nn : 0 ≤ p 0 true := (hp.1 0).nonneg true
-  have hp0F_nn : 0 ≤ p 0 false := (hp.1 0).nonneg false
-  have hp1T_nn : 0 ≤ p 1 true := (hp.1 1).nonneg true
-  have hp1F_nn : 0 ≤ p 1 false := (hp.1 1).nonneg false
-  have hdev0F : chicken.deviationCost p 0 false = -6 * p 1 false - 2 * p 1 true := by
-    rw [deviationCost_def, ← (piFinTwoEquiv fun _ => Bool).symm.sum_comp, Fintype.sum_prod_type]
-    simp only [Fintype.sum_bool, piFinTwoEquiv_symm_apply, productWeight_def, Fin.prod_univ_two]
-    norm_num [chicken, chickenCost, Function.update]
-    linear_combination (-6 * p 1 false - 2 * p 1 true) * hp0_sum
-  have hdev0T : chicken.deviationCost p 0 true = -7 * p 1 false := by
-    rw [deviationCost_def, ← (piFinTwoEquiv fun _ => Bool).symm.sum_comp, Fintype.sum_prod_type]
-    simp only [Fintype.sum_bool, piFinTwoEquiv_symm_apply, productWeight_def, Fin.prod_univ_two]
-    norm_num [chicken, chickenCost, Function.update]
-    linear_combination (-7 * p 1 false) * hp0_sum
-  have hdev1F : chicken.deviationCost p 1 false = -6 * p 0 false - 2 * p 0 true := by
-    rw [deviationCost_def, ← (piFinTwoEquiv fun _ => Bool).symm.sum_comp, Fintype.sum_prod_type]
-    simp only [Fintype.sum_bool, piFinTwoEquiv_symm_apply, productWeight_def, Fin.prod_univ_two]
-    norm_num [chicken, chickenCost, Function.update]
-    linear_combination (-6 * p 0 false - 2 * p 0 true) * hp1_sum
-  have hdev1T : chicken.deviationCost p 1 true = -7 * p 0 false := by
-    rw [deviationCost_def, ← (piFinTwoEquiv fun _ => Bool).symm.sum_comp, Fintype.sum_prod_type]
-    simp only [Fintype.sum_bool, piFinTwoEquiv_symm_apply, productWeight_def, Fin.prod_univ_two]
-    norm_num [chicken, chickenCost, Function.update]
-    linear_combination (-7 * p 0 false) * hp1_sum
-  have hsoc : ∑ s, productWeight p s * chicken.socialCost s =
-      chicken.expectedCost p 0 + chicken.expectedCost p 1 := by
-    simp only [CostGame.socialCost, Fin.sum_univ_two, mul_add, sum_add_distrib, expectedCost_def]
-  have hexp0 : chicken.expectedCost p 0 =
-      p 0 true * (-7 * p 1 false) + p 0 false * (-6 * p 1 false - 2 * p 1 true) := by
-    rw [← chicken.sum_mul_deviationCost_eq_expectedCost p (hp.1 0).sum_eq_one, Fintype.sum_bool,
-      hdev0T, hdev0F]
-  have hexp1 : chicken.expectedCost p 1 =
-      p 1 true * (-7 * p 0 false) + p 1 false * (-6 * p 0 false - 2 * p 0 true) := by
-    rw [← chicken.sum_mul_deviationCost_eq_expectedCost p (hp.1 1).sum_eq_one, Fintype.sum_bool,
-      hdev1T, hdev1F]
-  rw [hsoc]
-  rcases hp0T_nn.eq_or_lt with h0T0 | h0T_pos
-  · -- `p 0 true = 0`: player 0 plays `false`, forcing `p 1 true = 1` and social cost `-9`.
-    have hp0F1 : p 0 false = 1 := by linarith
-    have h1_br := hp.2 1 true
-    rw [hexp1, hdev1T, ← h0T0, hp0F1] at h1_br
-    have hp1F0 : p 1 false = 0 := by nlinarith
-    have hp1T1 : p 1 true = 1 := by linarith
-    rw [hexp0, hexp1, ← h0T0, hp0F1, hp1F0, hp1T1]
+  have hp_sum (i : Fin 2) : p i true + p i false = 1 := by simpa using (hp.1 i).sum_eq_one
+  have hdev := chicken_devCost hp_sum
+  have hexp (i : Fin 2) : chicken.expectedCost p i =
+      p i true * (-7 * p (i + 1) false) +
+        p i false * (-6 * p (i + 1) false - 2 * p (i + 1) true) := by
+    rw [← chicken.sum_mul_deviationCost_eq_expectedCost p (hp.1 i).sum_eq_one, Fintype.sum_bool,
+      hdev i true, hdev i false]
+    rfl
+  rw [show ∑ s, productWeight p s * chicken.socialCost s =
+      chicken.expectedCost p 0 + chicken.expectedCost p 1 by
+    simp only [CostGame.socialCost, Fin.sum_univ_two, mul_add, sum_add_distrib, expectedCost_def]]
+  rcases ((hp.1 0).nonneg true).eq_or_lt with h0T0 | h0T_pos
+  · have h1 := hp.2 1 true
+    rw [hexp 1, hdev 1 true] at h1
+    simp only [Bool.cond_true, Fin.reduceAdd, ← h0T0,
+      show p 0 false = 1 by linarith only [hp_sum 0, h0T0]] at h1
+    have h1F : p 1 false = 0 := by linarith only [h1, hp_sum 1, (hp.1 1).nonneg false]
+    rw [hexp 0, hexp 1]
+    simp only [Fin.reduceAdd, ← h0T0, h1F, show p 0 false = 1 by linarith only [hp_sum 0, h0T0],
+      show p 1 true = 1 by linarith only [hp_sum 1, h1F]]
     norm_num
-  · rcases hp0F_nn.eq_or_lt with h0F0 | h0F_pos
-    · -- `p 0 false = 0`: player 0 plays `true`, forcing `p 1 false = 1` and social cost `-9`.
-      have hp0T1 : p 0 true = 1 := by linarith
-      have h1_br := hp.2 1 false
-      rw [hexp1, hdev1F, ← h0F0, hp0T1] at h1_br
-      have hp1T0 : p 1 true = 0 := by nlinarith
-      have hp1F1 : p 1 false = 1 := by linarith
-      rw [hexp0, hexp1, ← h0F0, hp0T1, hp1T0, hp1F1]
+  · rcases ((hp.1 0).nonneg false).eq_or_lt with h0F0 | h0F_pos
+    · have h1 := hp.2 1 false
+      rw [hexp 1, hdev 1 false] at h1
+      simp only [Bool.cond_false, Fin.reduceAdd, ← h0F0,
+        show p 0 true = 1 by linarith only [hp_sum 0, h0F0]] at h1
+      have h1T : p 1 true = 0 := by linarith only [h1, hp_sum 1, (hp.1 1).nonneg true]
+      rw [hexp 0, hexp 1]
+      simp only [Fin.reduceAdd, ← h0F0, h1T, show p 0 true = 1 by linarith only [hp_sum 0, h0F0],
+        show p 1 false = 1 by linarith only [hp_sum 1, h1T]]
       norm_num
-    · -- `0 < p 0 true` and `0 < p 0 false`: indifference forces `(1/3, 2/3)` for both players.
-      have eq0T := hp.deviationCost_eq_of_pos 0 h0T_pos
-      have eq0F := hp.deviationCost_eq_of_pos 0 h0F_pos
-      have hind0 : chicken.deviationCost p 0 true = chicken.deviationCost p 0 false :=
-        eq0T.trans eq0F.symm
-      rw [hdev0T, hdev0F] at hind0
-      have hp1T : p 1 true = 1 / 3 := by linarith
-      have hp1F : p 1 false = 2 / 3 := by linarith
-      have h1T_pos : 0 < p 1 true := by linarith
-      have h1F_pos : 0 < p 1 false := by linarith
-      have hind1 : chicken.deviationCost p 1 true = chicken.deviationCost p 1 false :=
-        (hp.deviationCost_eq_of_pos 1 h1T_pos).trans (hp.deviationCost_eq_of_pos 1 h1F_pos).symm
-      rw [hdev1T, hdev1F] at hind1
-      have hp0T : p 0 true = 1 / 3 := by linarith
-      have hp0F : p 0 false = 2 / 3 := by linarith
-      rw [hexp0, hexp1, hp0T, hp0F, hp1T, hp1F]
+    · have h0 := (hp.deviationCost_eq_of_pos 0 h0T_pos).trans
+        (hp.deviationCost_eq_of_pos 0 h0F_pos).symm
+      rw [hdev 0 true, hdev 0 false] at h0
+      simp only [Bool.cond_true, Bool.cond_false, Fin.reduceAdd] at h0
+      have h1T : p 1 true = 1 / 3 := by linarith only [h0, hp_sum 1]
+      have h1F : p 1 false = 2 / 3 := by linarith only [hp_sum 1, h1T]
+      have h1 := (hp.deviationCost_eq_of_pos 1 (by linarith only [h1T])).trans
+        (hp.deviationCost_eq_of_pos 1 (by linarith only [h1F])).symm
+      rw [hdev 1 true, hdev 1 false] at h1
+      simp only [Bool.cond_true, Bool.cond_false, Fin.reduceAdd] at h1
+      rw [hexp 0, hexp 1]
+      simp only [Fin.reduceAdd, h1T, h1F, show p 0 true = 1 / 3 by linarith only [h1, hp_sum 0],
+        show p 0 false = 2 / 3 by linarith only [h1, hp_sum 0]]
       norm_num
 
-/-- Anytime `O(1 / √T)` convergence of stationary regret-matching on `chicken` for all `T > 0`. -/
 example {T : ℕ} (hT : 0 < T) :
     chicken.IsApproxCorrelatedEquilibrium
       (fun _ => 14 * √(2 / (T : ℝ)))
       (timeAverage chicken.intRegretMatchingDist T hT) := by
-  have hc : ∀ (i : Fin 2) (s : Fin 2 → Bool), |chicken.cost i s| ≤ 7 := by
-    intro i s
-    fin_cases i <;> cases h0 : s 0 <;> cases h1 : s 1 <;>
-      norm_num [chicken, chickenCost, h0, h1]
-  have h := chicken.intRegretMatching_isApproxCorrelatedEquilibrium (M := 7) (by norm_num) hc hT
-  convert h using 1
+  have hc : ∀ (i : Fin 2) (s : Fin 2 → Bool), |chicken.cost i s| ≤ 7 := fun i s => by
+    dsimp only [chicken, chickenCostZ]
+    cases s i <;> cases s (i + 1) <;> norm_num
+  convert chicken.intRegretMatching_isApproxCorrelatedEquilibrium
+    (M := 7) (by norm_num) hc hT using 1
   ext
   simp only [Fintype.card_bool]
   norm_num
 
 /-! ### 4. Elimination of `ε`-dominated strategies (NRTV Theorem 4.13) -/
 
-/-- In Prisoner's Dilemma (`pd`), cooperating (`false`) is `1`-dominated by defecting (`true`), so
-any play sequence with swap regret at most `R` places time-averaged weight at most `R / T` on
-`false`. -/
 example (i : Fin 2) {σ : ℕ → Convexity.StdSimplex ℝ (Fin 2 → Bool)} {T : ℕ} (hT : 0 < T) {R : ℝ}
     (hR : ∀ δ : Bool → Bool,
       ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * pd.cost i s) ≤
@@ -355,15 +338,13 @@ example (i : Fin 2) {σ : ℕ → Convexity.StdSimplex ℝ (Fin 2 → Bool)} {T 
       (∑ t ∈ range T,
           (σ t).weights.sum (fun s w => w * if s i ∈ ({false} : Finset Bool) then 1 else 0)) /
         T ≤ R / T := by
-  have hdom : pd.IsEpsDominated i 1 false := by
-    refine ⟨true, fun s => ?_⟩
-    have hne : i + 1 ≠ i := by fin_cases i <;> decide
-    dsimp only [pd, pdCost]
+  have hdom : pd.IsEpsDominated i 1 false := ⟨true, fun s => by
+    have hne : i + 1 ≠ i := (by decide : ∀ j : Fin 2, j + 1 ≠ j) i
+    dsimp only [pd]
     rw [update_self, update_self, update_of_ne hne, update_of_ne hne]
-    cases s (i + 1) <;> norm_num
+    cases s (i + 1) <;> norm_num⟩
   refine ⟨hdom, ?_⟩
-  have h := pd.average_epsDominated_le_div hT zero_lt_one (D := {false})
+  simpa only [one_mul] using pd.average_epsDominated_le_div hT zero_lt_one (D := {false})
     (fun a ha => by rw [mem_singleton.mp ha]; exact hdom) hR
-  simpa only [one_mul] using h
 
 end CslibFrontierTests.RegretMatchingNRTV

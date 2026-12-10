@@ -1423,7 +1423,11 @@ private theorem ksPrimeUpperBound_le_poly (n d s : ℕ) :
   calc ksPrimeUpperBound n d (2 * s)
       ≤ 4 * (2 * (n + 1) * (d + 1) * (s + 1) ^ 2) ^ 2 :=
         hM_w2.trans (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hw2_le 2))
-    _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4 := by ring
+    _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4 := by
+      generalize n + 1 = a
+      generalize d + 1 = b
+      generalize s + 1 = c
+      ring
 
 /-- **Explicit log-free `poly(n, d, s)` query-complexity upper bound:** for all `n, d, s : ℕ`,
 `sparseInterpQueryBound n d s ≤ 256 * (n + 1) ^ 5 * (d + 1) ^ 6 * (s + 1) ^ 8`. -/
@@ -1445,13 +1449,21 @@ theorem sparseInterpQueryBound_le_poly (n d s : ℕ) :
         nlinarith
     calc N ≤ (d + 1) ^ 2 * (16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4) :=
           hN_M.trans (Nat.mul_le_mul_left _ hM_le)
-      _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 4 * (s + 1) ^ 4 := by ring
+      _ = 16 * (n + 1) ^ 2 * (d + 1) ^ 4 * (s + 1) ^ 4 := by
+        generalize n + 1 = a
+        generalize d + 1 = b
+        generalize s + 1 = c
+        ring
   dsimp only [sparseInterpQueryBound]
   calc M * (n + 1) * N
       ≤ (16 * (n + 1) ^ 2 * (d + 1) ^ 2 * (s + 1) ^ 4) * (n + 1) *
           (16 * (n + 1) ^ 2 * (d + 1) ^ 4 * (s + 1) ^ 4) :=
         Nat.mul_le_mul (Nat.mul_le_mul_right (n + 1) hM_le) hN_le
-    _ = 256 * (n + 1) ^ 5 * (d + 1) ^ 6 * (s + 1) ^ 8 := by ring
+    _ = 256 * (n + 1) ^ 5 * (d + 1) ^ 6 * (s + 1) ^ 8 := by
+      generalize n + 1 = a
+      generalize d + 1 = b
+      generalize s + 1 = c
+      ring
 
 private theorem aeval_pow_eq_eval_map {K L : Type*} [CommSemiring K] [CommSemiring L]
     [Algebra K L] {n : ℕ} (w : Fin n → ℕ) (α : L) (f : MvPolynomial (Fin n) K) :

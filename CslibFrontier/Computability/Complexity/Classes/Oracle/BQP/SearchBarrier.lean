@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
+import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Tactic.LinarithCast
@@ -442,21 +443,6 @@ open Finset Filter Quantum _root_.Turing.MultiTapeTM
 
 /-! ### Stagewise BBBV oracle construction -/
 
-private noncomputable def defaultOracleFamily : UniformOracleCircuitFamily where
-  description n ℓ :=
-    { width := 2 * n + 1 + ℓ
-      queryWidth := 0
-      responseWidth := 0
-      quantumInputWidth := 0
-      outputWidth := 0
-      instructions := [] }
-  computableInPolyTime_description := by
-    open scoped OracleInputSize OracleCircuitDescription in
-    have hnil : ComputableInPolyTime (fun _ : OracleInputSize => ([] : OracleCircuit))
-        encOracleInputSize (encList encOracleGateCode) := .const []
-    fun_prop
-  wellFormed n ℓ := ⟨le_rfl, Nat.zero_le _, Nat.zero_le _, fun _ h => by simp at h⟩
-
 /-- Single-stage defeat: once `144 * queryCount² < 2^n` and `A₀` has no words of length `n`,
 there is a subset `S ⊆ {w | w.length = n}` such that `F` fails to decide `unaryLengthLanguage` on
 `1^n` relative to `A₀ ∪ S`. -/
@@ -530,144 +516,58 @@ private theorem eventually_144_mul_queryCount_sq_lt_two_pow (F : UniformOracleCi
     omega
   exact (Nat.mul_le_mul_left 144 (Nat.pow_le_pow_left hq 2)).trans_lt hn
 
-private structure BBBVStage where
-  len : ℕ
-  oracle : Set (List Bool)
-
-private theorem exists_bbv_stage_len (F : UniformOracleCircuitFamily) (bound : ℕ) :
-    ∃ n, bound < n ∧ 144 * ((F.description 0 n).instructions.queryCount) ^ 2 < 2 ^ n := by
-  obtain ⟨N, hN⟩ := eventually_atTop.mp (eventually_144_mul_queryCount_sq_lt_two_pow F)
-  exact ⟨max bound N + 1, by omega, hN _ (by omega)⟩
-
-/-- Advance a diagonalization oracle by one stage defeating `F` at a fresh length `> bound`. -/
-private noncomputable def nextBBBVStage (F : UniformOracleCircuitFamily)
-    (prevOracle : Set (List Bool)) (bound : ℕ) : BBBVStage :=
-  open Classical in
-  let n := (exists_bbv_stage_len F bound).choose
-  let hgap := (exists_bbv_stage_len F bound).choose_spec.2
-  if hprev : ∀ w ∈ prevOracle, w.length ≤ bound then
-    have hdisj : ∀ w ∈ prevOracle, w.length ≠ n := fun w hw => by
-      have := hprev w hw
-      have := (exists_bbv_stage_len F bound).choose_spec.1
-      omega
-    ⟨n, prevOracle ∪ (exists_stage_defeat_bqp F hdisj hgap).choose⟩
-  else ⟨n, prevOracle⟩
-
-private theorem nextBBBVStage_spec (F : UniformOracleCircuitFamily)
-    {prevOracle : Set (List Bool)} {bound : ℕ}
-    (hprev : ∀ w ∈ prevOracle, w.length ≤ bound) :
-    let st := nextBBBVStage F prevOracle bound
-    bound < st.len ∧
-    prevOracle ⊆ st.oracle ∧
-    (∀ w ∈ st.oracle, w ∉ prevOracle → w.length = st.len) ∧
-    (∀ w ∈ st.oracle, w.length ≤ st.len) ∧
-    ¬((List.replicate st.len true ∈ unaryLengthLanguage st.oracle →
-          2 / 3 ≤ F.languageAcceptProb st.oracle (List.replicate st.len true)) ∧
-        (List.replicate st.len true ∉ unaryLengthLanguage st.oracle →
-          F.languageAcceptProb st.oracle (List.replicate st.len true) ≤ 1 / 3)) := by
-  classical
-  dsimp only [nextBBBVStage]
-  rw [dite_eq_left hprev]
-  dsimp only
-  set n := (exists_bbv_stage_len F bound).choose
-  have hbnd : bound < n := (exists_bbv_stage_len F bound).choose_spec.1
-  have hgap := (exists_bbv_stage_len F bound).choose_spec.2
-  have hdisj : ∀ w ∈ prevOracle, w.length ≠ n := fun w hw => by have := hprev w hw; omega
-  have hspec := (exists_stage_defeat_bqp F hdisj hgap).choose_spec
-  refine ⟨hbnd, Set.subset_union_left, fun w hw hnot => ?_, fun w hw => ?_, hspec.2⟩
-  · rcases hw with hw | hw
-    · exact absurd hw hnot
-    · exact hspec.1 w hw
-  · rcases hw with hw | hw
-    · exact (hprev w hw).trans hbnd.le
-    · exact (hspec.1 w hw).le
-
 /-- **Bennett–Bernstein–Brassard–Vazirani (1997)** [BBBV1997]: there exists an oracle language `A`
 whose unary length language is not in `BQP` relative to `A`. -/
 theorem exists_unaryLengthLanguage_notMem_BQPWithOracle :
     ∃ A : Set (List Bool), unaryLengthLanguage A ∉ BQPWithOracle A encBits := by
   classical
-  obtain ⟨inj, hinj⟩ := exists_injective_nat UniformOracleCircuitFamily
-  let enumF : ℕ → UniformOracleCircuitFamily :=
-    Function.extend inj id fun _ => defaultOracleFamily
-  have henum (F : UniformOracleCircuitFamily) : enumF (inj F) = F := hinj.extend_apply _ _ F
-  let stages : ℕ → BBBVStage := fun k =>
-    Nat.rec (nextBBBVStage (enumF 0) ∅ 0)
-      (fun j st => nextBBBVStage (enumF (j + 1)) st.oracle
-        (max st.len (((enumF j).description 0 st.len).queryWidth))) k
-  have hstage_inv (k : ℕ) :
-      (∀ w ∈ (stages k).oracle, w.length ≤ (stages k).len) ∧
-      ¬((List.replicate (stages k).len true ∈ unaryLengthLanguage (stages k).oracle →
-            2 / 3 ≤ (enumF k).languageAcceptProb (stages k).oracle
-              (List.replicate (stages k).len true)) ∧
-          (List.replicate (stages k).len true ∉ unaryLengthLanguage (stages k).oracle →
-            (enumF k).languageAcceptProb (stages k).oracle
-              (List.replicate (stages k).len true) ≤ 1 / 3)) := by
-    induction k with
-    | zero =>
-      have h := nextBBBVStage_spec (enumF 0) (prevOracle := ∅) (bound := 0) (fun _ h => h.elim)
-      exact ⟨h.2.2.2.1, h.2.2.2.2⟩
-    | succ j ih =>
-      have h := nextBBBVStage_spec (enumF (j + 1))
-        (bound := max (stages j).len (((enumF j).description 0 (stages j).len).queryWidth))
-        (fun w hw => (ih.1 w hw).trans (le_max_left _ _))
-      exact ⟨h.2.2.2.1, h.2.2.2.2⟩
-  have hstep_diff (j : ℕ) :
-      max (stages j).len (((enumF j).description 0 (stages j).len).queryWidth) <
-        (stages (j + 1)).len ∧
-      (stages j).oracle ⊆ (stages (j + 1)).oracle ∧
-      (∀ w ∈ (stages (j + 1)).oracle, w ∉ (stages j).oracle →
-        w.length = (stages (j + 1)).len) := by
-    have h := nextBBBVStage_spec (enumF (j + 1))
-      (bound := max (stages j).len (((enumF j).description 0 (stages j).len).queryWidth))
-      (fun w hw => ((hstage_inv j).1 w hw).trans (le_max_left _ _))
-    exact ⟨h.1, h.2.1, h.2.2.1⟩
-  have hmono_len : StrictMono fun j => (stages j).len :=
-    strictMono_nat_of_lt_succ fun j => (le_max_left _ _).trans_lt (hstep_diff j).1
-  have hmono_oracle : Monotone fun j => (stages j).oracle :=
-    monotone_nat_of_le_succ fun j => (hstep_diff j).2.1
-  have hfuture_len {k m : ℕ} (hkm : k ≤ m) {w : List Bool}
-      (hw : w ∈ (stages m).oracle) (hnot : w ∉ (stages k).oracle) :
-      (stages (k + 1)).len ≤ w.length := by
-    induction m with
-    | zero => exact absurd hw (Nat.eq_zero_of_le_zero hkm ▸ hnot)
-    | succ m ih =>
-      have hlt : k < m + 1 := lt_of_le_of_ne hkm fun h => hnot (h ▸ hw)
-      by_cases hmem : w ∈ (stages m).oracle
-      · exact ih (Nat.le_of_lt_succ hlt) hmem
-      · rw [(hstep_diff m).2.2 w hw hmem]
-        exact hmono_len.monotone (Nat.succ_le_of_lt hlt)
-  let A : Set (List Bool) := ⋃ j, (stages j).oracle
-  have hag_lt {k : ℕ} {w : List Bool} (hw : w.length < (stages (k + 1)).len) :
-      w ∈ A ↔ w ∈ (stages k).oracle := by
-    refine ⟨fun hA => ?_, fun h => Set.mem_iUnion.mpr ⟨k, h⟩⟩
-    obtain ⟨m, hm⟩ := Set.mem_iUnion.mp hA
-    rcases le_or_gt m k with hmk | hkm
-    · exact hmono_oracle hmk hm
-    · by_contra hnot
-      have := hfuture_len hkm.le hm hnot
-      omega
-  refine ⟨A, fun hmemA => ?_⟩
+  let oracleOf (b : ℕ → Set (List Bool)) : Set (List Bool) := {w | w ∈ b w.length}
+  obtain ⟨b, hb⟩ := exists_forall_of_blocks (ι := UniformOracleCircuitFamily)
+    (Block := fun _ => Set (List Bool)) (fun _ => ∅)
+    (fun F c => ∃ n,
+      ¬((List.replicate n true ∈ unaryLengthLanguage (oracleOf c) →
+            2 / 3 ≤ F.languageAcceptProb (oracleOf c) (List.replicate n true)) ∧
+        (List.replicate n true ∉ unaryLengthLanguage (oracleOf c) →
+            F.languageAcceptProb (oracleOf c) (List.replicate n true) ≤ 1 / 3)))
+    fun F b m hbm => by
+      obtain ⟨N, hN⟩ := eventually_atTop.mp (eventually_144_mul_queryCount_sq_lt_two_pow F)
+      set n := max m N + 1
+      have hbn : b n = ∅ := hbm n (by omega)
+      have hdisj : ∀ w ∈ oracleOf b, w.length ≠ n := fun w hw hl => by
+        have : w ∈ b n := hl ▸ hw
+        rwa [hbn] at this
+      obtain ⟨S, hSlen, hdefeat⟩ := exists_stage_defeat_bqp F hdisj (hN n (by omega))
+      have hupd_eq : oracleOf (Function.update b n S) = oracleOf b ∪ S := by
+        ext w
+        by_cases hl : w.length = n
+        · simp [oracleOf, hl, hbn]
+        · simp [oracleOf, hl, show w ∉ S from fun hw => hl (hSlen w hw)]
+      set m' := max n (F.description 0 n).queryWidth
+      refine ⟨m', Function.update b n S,
+        fun k hk => (Function.update_of_ne (by omega) _ _).trans (hbm k (by omega)),
+        fun k hk => Function.update_of_ne (by omega) _ _,
+        fun c hc => ⟨n, fun hspec => ?_⟩⟩
+      have hag (w : List Bool) (hw : w.length ≤ m') :
+          w ∈ oracleOf c ↔ w ∈ oracleOf b ∪ S := by
+        rw [← hupd_eq]
+        change w ∈ c w.length ↔ w ∈ Function.update b n S w.length
+        rw [hc w.length hw]
+      have hmem_iff : List.replicate n true ∈ unaryLengthLanguage (oracleOf c) ↔
+          List.replicate n true ∈ unaryLengthLanguage (oracleOf b ∪ S) := by
+        simp only [replicate_mem_unaryLengthLanguage]
+        exact exists_congr fun w => and_congr_left fun hl =>
+          hag w (hl.le.trans (le_max_left _ _))
+      have hprob_eq : F.languageAcceptProb (oracleOf c) (List.replicate n true) =
+          F.languageAcceptProb (oracleOf b ∪ S) (List.replicate n true) :=
+        F.languageAcceptProb_congr_lt_queryWidth _ fun w hw => by
+          rw [List.length_replicate] at hw
+          exact hag w (hw.le.trans (le_max_right _ _))
+      rw [hmem_iff, hprob_eq] at hspec
+      exact hdefeat hspec
+  refine ⟨oracleOf b, fun hmemA => ?_⟩
   obtain ⟨F, hF⟩ := mem_BQPWithOracle.mp hmemA
-  set k := inj F
-  have hag_len :
-      List.replicate (stages k).len true ∈ unaryLengthLanguage A ↔
-        List.replicate (stages k).len true ∈ unaryLengthLanguage (stages k).oracle := by
-    simp only [replicate_mem_unaryLengthLanguage]
-    refine ⟨fun ⟨w, hwA, hlen⟩ => ⟨w, (hag_lt ?_).mp hwA, hlen⟩,
-      fun ⟨w, hwk, hlen⟩ => ⟨w, Set.mem_iUnion.mpr ⟨k, hwk⟩, hlen⟩⟩
-    have := (le_max_left (stages k).len _).trans_lt (hstep_diff k).1
-    omega
-  have hprob_eq :
-      (enumF k).languageAcceptProb A (List.replicate (stages k).len true) =
-        (enumF k).languageAcceptProb (stages k).oracle (List.replicate (stages k).len true) := by
-    refine (enumF k).languageAcceptProb_congr_lt_queryWidth _ fun w hw => hag_lt ?_
-    rw [List.length_replicate] at hw
-    exact hw.trans ((le_max_right (stages k).len _).trans_lt (hstep_diff k).1)
-  have hFk : enumF k = F := henum F
-  have hspec := hF (List.replicate (stages k).len true)
-  simp only [encBits, Function.Embedding.refl_apply, ← hFk, hprob_eq, hag_len] at hspec
-  exact (hstage_inv k).2 hspec
+  obtain ⟨n, hn⟩ := hb F
+  exact hn (hF (List.replicate n true))
 
 /-- **Bennett–Bernstein–Brassard–Vazirani (1997)** [BBBV1997]: there exists an oracle language `A`
 relative to which `NP ⊈ BQP`. -/

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
-import CslibFrontier.Foundations.Data.List.ModifyLast
+import CslibFrontier.Foundations.Data.List.Last
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform

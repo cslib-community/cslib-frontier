@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.NoPorts
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -207,14 +208,7 @@ private theorem mul_sqrt_le_quarter {m Q radius κ : ℝ} (hm : 0 < m) (hmQ : m 
     (hradius : 0 < radius) (hκ : 0 < κ) (hκr : κ * √radius ≤ 1 / 4) :
     κ * √m / Q * √(radius * Q) ≤ 1 / 4 := by
   have hQ : 0 < Q := hm.trans_le hmQ
-  have hsq : κ * √m / Q * √(radius * Q) = κ * √radius * √(m / Q) := by
-    rw [Real.sqrt_mul hradius.le, Real.sqrt_div hm.le]
-    field_simp
-    rw [Real.sq_sqrt hQ.le]
-  have h1 : √(m / Q) ≤ 1 := Real.sqrt_le_one.mpr ((div_le_one hQ).mpr hmQ)
-  rw [hsq]
-  calc κ * √radius * √(m / Q) ≤ κ * √radius * 1 := by gcongr
-    _ ≤ 1 / 4 := by linarith
+  real_log [hmQ, hκr]
 
 /-- **The saving of a product.** Let `a = 2 p` slots at each of `d` sites carry the grid biases on
 `[-M, M]`, `M = 100 log (d a)`, with `1 ≤ M`, `4 M ≤ a` and `M ≤ 200 m`, `0 < m ≤ Q`. If every

@@ -624,21 +624,36 @@ private lemma kos15_pair_weight_le {κ w t₀ g : ℕ}
     have hprops : 1 ≤ a ∧ g = a + t₀ ∧ κ = a + t₀ + k ∧ k + 1 ≤ w := by omega
     rcases hprops with ⟨ha, hga, hκ, hkw⟩
     rw [hκ, hga]
-    zify [show 1 ≤ a + t₀ + k by omega]
-    have hkk0 : (0 : ℤ) ≤ (k : ℤ) * (k - 1) := mul_nonneg (by positivity) (by omega)
-    have hA : ((a : ℤ) + t₀) ^ 2 ≤ (w : ℤ) * (a + t₀) * a * k := by
-      have : (a : ℤ) + t₀ ≤ (w : ℤ) * a := by nlinarith
-      have : ((a : ℤ) + t₀) ^ 2 ≤ (w : ℤ) * (a + t₀) * a := by nlinarith
-      nlinarith
-    have hB : ((a : ℤ) + t₀) * (2 * k - 1) + (k : ℤ) * (k - 1) ≤
-        (w : ℤ) * (a + t₀) * a * k := by
-      have : (k : ℤ) * (k - 1) ≤ ((a : ℤ) + t₀) * ((k : ℤ) * (k - 1)) := by nlinarith
-      have : (2 * (k : ℤ) - 1) + (k : ℤ) * (k - 1) ≤ (w : ℤ) * k := by nlinarith
-      have : ((a : ℤ) + t₀) * ((2 * k - 1) + k * (k - 1)) ≤
-          ((a : ℤ) + t₀) * ((w : ℤ) * k) := by nlinarith
-      have : ((a : ℤ) + t₀) * ((w : ℤ) * k) ≤ (w : ℤ) * (a + t₀) * a * k := by nlinarith
+    have h1 : a + t₀ ≤ w * a := calc
+      a + t₀ ≤ a + (w - 1) * a := Nat.add_le_add_left (by
+        calc t₀ ≤ w - 1 := by omega
+          _ ≤ (w - 1) * a := Nat.le_mul_of_pos_right _ ha) a
+      _ = w * a := by cases w <;> [omega; simp [Nat.succ_mul, Nat.add_comm]]
+    have hA : (a + t₀) * (a + t₀) ≤ w * (a + t₀) * a * k := calc
+      (a + t₀) * (a + t₀) ≤ (a + t₀) * (w * a) := Nat.mul_le_mul_left _ h1
+      _ = w * (a + t₀) * a := by ring
+      _ ≤ w * (a + t₀) * a * k := Nat.le_mul_of_pos_right _ hkpos
+    have hB : (a + t₀) * (2 * k - 1) + k * (k - 1) ≤ w * (a + t₀) * a * k := by
+      have hk1 : (2 * k - 1) + k * (k - 1) ≤ w * k :=
+        (show (2 * k - 1) + k * (k - 1) ≤ k * (k + 1) by
+          zify [hkpos, show 1 ≤ 2 * k by omega]
+          linarith).trans
+          (by simpa [Nat.mul_comm] using Nat.mul_le_mul_left k hkw)
+      calc (a + t₀) * (2 * k - 1) + k * (k - 1)
+          ≤ (a + t₀) * (2 * k - 1) + (a + t₀) * (k * (k - 1)) :=
+            Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (by omega)) _
+        _ = (a + t₀) * ((2 * k - 1) + k * (k - 1)) := (Nat.mul_add _ _ _).symm
+        _ ≤ (a + t₀) * (w * k) := Nat.mul_le_mul_left _ hk1
+        _ ≤ (a + t₀) * (w * k) * a := Nat.le_mul_of_pos_right _ ha
+        _ = w * (a + t₀) * a * k := by ring
+    have hexp : (a + t₀ + k) * (a + t₀ + k - 1) ≤
+        (a + t₀) * (a + t₀) + ((a + t₀) * (2 * k - 1) + k * (k - 1)) := by
+      zify [show 1 ≤ a + t₀ + k by omega, show 1 ≤ 2 * k by omega, hkpos]
       linarith
-    nlinarith
+    calc (a + t₀ + k) * (a + t₀ + k - 1)
+        ≤ (a + t₀) * (a + t₀) + ((a + t₀) * (2 * k - 1) + k * (k - 1)) := hexp
+      _ ≤ w * (a + t₀) * a * k + w * (a + t₀) * a * k := Nat.add_le_add hA hB
+      _ = w * (a + t₀) * a * (2 * k) := by ring
 
 /-- **General adaptive malicious receiver soundness without majority or `2 * w ≤ κ` assumption**:
 if every candidate vector `x_ref : Fin m → F` disagrees with at least `w` base-OT columns, then

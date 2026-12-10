@@ -38,11 +38,13 @@ generators `g, h : Fin n → G` and binding base `u : G` is defined by
 ## Scope
 
 This module formalizes only deterministic completeness on fixed challenges (`ipaVerifies_ipaProve`,
-`ipaVerify_ipaProve_eq_true`) and single-step 4-challenge algebraic extraction (`ipaExtract3_spec`,
-`ipaExtractStep`, `ipaExtractStep_of_foldWitness`, `foldWitness_of_ipaExtractStep_eq_witness`):
+`ipaVerify_ipaProve_eq_true`), single-step 4-challenge algebraic extraction (`ipaExtract3_spec`,
+`ipaExtractStep`, `ipaExtractStep_of_foldWitness`, `foldWitness_of_ipaExtractStep_eq_witness`), and
+its recursive composition over a given `4 ^ k`-leaf accepting transcript tree (`IPATree.extract`):
 
-* Full `4^k`-leaf recursive tree extraction, interactive soundness / witness-extended emulation,
-  Fiat–Shamir random-oracle security, and computational discrete-log reductions remain out of scope.
+* Producing such a tree by rewinding a prover, interactive soundness / witness-extended emulation,
+  Fiat–Shamir random-oracle security, and computational discrete-log reductions remain out of
+  scope (multi-round tree forking is tracked in #12979).
 * Bünz et al. (IEEE S&P 2018) and Bootle et al. (EUROCRYPT 2016) are cited as plain-prose
   background only; no section, page, or theorem locators are claimed or registered in
   `CslibFrontierResults/`.
@@ -75,6 +77,12 @@ This module formalizes only deterministic completeness on fixed challenges (`ipa
   `Cslib.Crypto.Protocols.BulletproofIPA.ipaExtractStep`: constructive pure-scalar and
   group-level single-step algebraic extractors from four nonzero challenges with pairwise distinct
   squares.
+* `Cslib.Crypto.Protocols.BulletproofIPA.IPATree`,
+  `Cslib.Crypto.Protocols.BulletproofIPA.IPATree.Accepts`,
+  `Cslib.Crypto.Protocols.BulletproofIPA.DLRelation.ofFold`,
+  `Cslib.Crypto.Protocols.BulletproofIPA.IPATree.extract`: `4 ^ k`-leaf transcript trees with four
+  distinct-square challenges per node, their acceptance, lifting of relations through one fold,
+  and the recursive tree extractor returning an opening of `P` or a relation among `gens`.
 
 ## Main results
 
@@ -469,16 +477,23 @@ generator-basis coordinates. -/
   b := combineHalves (fun i => x.val * w'.b i) (fun i => (x⁻¹ : Fˣ).val * w'.b i)
   z := dotProduct w'.a w'.b
 
-private theorem ipaBasisCommit_foldDecomp {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
-    {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) :
-    ipaBasisCommit gens (ipaFoldDecomp x w') = ipaCommit (ipaFoldGenerators gens x) w' := by
-  simp only [ipaBasisCommit, ipaFoldDecomp, ipaCommit, ipaFoldGenerators, smul_add,
+/-- Unfolding a folded-basis decomposition with arbitrary `u`-coefficient `z`. -/
+private theorem ipaBasisCommit_unfold {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
+    {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) (z : F) :
+    ipaBasisCommit gens ⟨(ipaFoldDecomp x w').a, (ipaFoldDecomp x w').b, z⟩ =
+      ipaBasisCommit (ipaFoldGenerators gens x) ⟨w'.a, w'.b, z⟩ := by
+  simp only [ipaBasisCommit, ipaFoldDecomp, ipaFoldGenerators, smul_add,
     smul_smul, Finset.sum_add_distrib]
   rw [sum_pow_two_succ (fun j => combineHalves _ _ j • gens.g j),
     sum_pow_two_succ (fun j => combineHalves _ _ j • gens.h j)]
   simp_rw [combineHalves_leftIdx, combineHalves_rightIdx, mul_comm (w'.a _) _,
     mul_comm (w'.b _) _]
   rfl
+
+private theorem ipaBasisCommit_foldDecomp {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
+    {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) :
+    ipaBasisCommit gens (ipaFoldDecomp x w') = ipaCommit (ipaFoldGenerators gens x) w' :=
+  ipaBasisCommit_unfold gens x w' _
 
 private def ipaVandermonde3 {F : Type*} [Field F] (y : Fin 3 → F) (j k : Fin 3) : F :=
   match k with
@@ -1071,5 +1086,65 @@ theorem foldWitness_of_ipaExtractStep_eq_witness {F G : Type*} [Field F] [Decida
   · cases hext
 
 end Extraction
+
+section TreeExtraction
+
+/-- A `4 ^ k`-leaf tree of IPA transcripts for `k` halving rounds. A node carries one round's
+cross terms `(L, R)` and four nonzero challenges with pairwise distinct squares, each with a
+subtree for the remaining rounds; a leaf carries the final scalars `(a, b)` at dimension `1`. -/
+inductive IPATree (F G : Type*) [Field F] : ℕ → Type _ where
+  /-- Final scalars at dimension `2 ^ 0 = 1`. -/
+  | leaf (finalA finalB : F) : IPATree F G 0
+  /-- One round's cross terms, four challenges with pairwise distinct squares, and the four
+  subtrees answering them. -/
+  | node {k : ℕ} (round : IPARound G) (x : Fin 4 → Fˣ)
+      (hx : Pairwise fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2)
+      (children : Fin 4 → IPATree F G k) : IPATree F G (k + 1)
+
+/-- Every root-to-leaf transcript of the tree is accepted for target `P` under `gens`: each
+subtree is accepted for the folded generators and folded target of its challenge. -/
+@[expose] def IPATree.Accepts {F G : Type*} [Field F] [AddCommGroup G] [Module F G] :
+    {k : ℕ} → IPATree F G k → IPAGens F G (2 ^ k) → G → Prop
+  | _, .leaf a b, gens, P => ipaCommit gens ⟨fun _ => a, fun _ => b⟩ = P
+  | _, .node round x _ children, gens, P =>
+    ∀ i, (children i).Accepts (ipaFoldGenerators gens (x i)) (ipaFoldTarget P round (x i))
+
+/-- Lift a non-trivial relation among the folded generators `ipaFoldGenerators gens x` to one
+among `gens`: a coefficient `c` on a folded generator becomes `x⁻¹ * c` and `x * c` (`g`) or
+`x * c` and `x⁻¹ * c` (`h`) on its two halves, and the `u`-coefficient is unchanged. -/
+def DLRelation.ofFold {F G : Type*} [Field F] [AddCommGroup G] [Module F G] {k : ℕ}
+    {gens : IPAGens F G (2 ^ (k + 1))} {x : Fˣ} (rel : DLRelation (ipaFoldGenerators gens x)) :
+    DLRelation gens where
+  coeffs := ⟨(ipaFoldDecomp x ⟨rel.coeffs.a, rel.coeffs.b⟩).a,
+    (ipaFoldDecomp x ⟨rel.coeffs.a, rel.coeffs.b⟩).b, rel.coeffs.z⟩
+  nontrivial := by
+    rcases rel.nontrivial with ⟨i, hi⟩ | ⟨i, hi⟩ | hz
+    · exact Or.inl ⟨leftIdx i, by simpa [ipaFoldDecomp, combineHalves_leftIdx] using hi⟩
+    · exact Or.inr (Or.inl ⟨leftIdx i, by simpa [ipaFoldDecomp, combineHalves_leftIdx] using hi⟩)
+    · exact Or.inr (Or.inr hz)
+  sum_eq_zero := (ipaBasisCommit_unfold gens x _ _).trans rel.sum_eq_zero
+
+/-- Recursive algebraic tree extractor (an algebraic step towards multi-round knowledge soundness,
+which is tracked in #12979): from an accepting `4 ^ k`-leaf transcript tree, returns either an
+opening `w` of `P` under `gens` (with exact inner product) or a non-trivial relation among `gens`.
+Each node first extracts its four subtrees; a relation from any subtree is lifted by
+`DLRelation.ofFold`, and four openings are combined by `ipaExtractStep`. -/
+def IPATree.extract {F G : Type*} [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] :
+    {k : ℕ} → (t : IPATree F G k) → (gens : IPAGens F G (2 ^ k)) → (P : G) →
+      t.Accepts gens P → IPAExtractResult gens P
+  | _, .leaf a b, _, _, h => .witness ⟨fun _ => a, fun _ => b⟩ h
+  | _, .node round x hx children, gens, P, h =>
+    match (children 0).extract _ _ (h 0), (children 1).extract _ _ (h 1),
+        (children 2).extract _ _ (h 2), (children 3).extract _ _ (h 3) with
+    | .relation r, _, _, _ => .relation r.ofFold
+    | _, .relation r, _, _ => .relation r.ofFold
+    | _, _, .relation r, _ => .relation r.ofFold
+    | _, _, _, .relation r => .relation r.ofFold
+    | .witness w₀ h₀, .witness w₁ h₁, .witness w₂ h₂, .witness w₃ h₃ =>
+      ipaExtractStep gens P round x hx ![w₀, w₁, w₂, w₃] fun j => by
+        fin_cases j
+        exacts [h₀, h₁, h₂, h₃]
+
+end TreeExtraction
 
 end Cslib.Crypto.Protocols.BulletproofIPA

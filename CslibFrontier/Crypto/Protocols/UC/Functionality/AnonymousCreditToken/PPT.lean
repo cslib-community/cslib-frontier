@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -65,8 +66,10 @@ admission pattern.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encACTSpendResult`, `Cslib.Crypto.Protocols.UC.encACTIssueView`,
-  `Cslib.Crypto.Protocols.UC.encACTSpendView`, `Cslib.Crypto.Protocols.UC.ACTInSum`,
+* `Cslib.Crypto.Protocols.UC.encACTSpendResult`, `Cslib.Crypto.Protocols.UC.actSpendResultDecoder`,
+  `Cslib.Crypto.Protocols.UC.encACTIssueView`, `Cslib.Crypto.Protocols.UC.actIssueViewDecoder`,
+  `Cslib.Crypto.Protocols.UC.encACTSpendView`, `Cslib.Crypto.Protocols.UC.actSpendViewDecoder`,
+  `Cslib.Crypto.Protocols.UC.ACTInSum`,
   `Cslib.Crypto.Protocols.UC.ACTOutSum`, `Cslib.Crypto.Protocols.UC.actInputEquiv`,
   `Cslib.Crypto.Protocols.UC.actOutputEquiv`, `Cslib.Crypto.Protocols.UC.actBackQEquiv`,
   `Cslib.Crypto.Protocols.UC.actBackREquiv`, `Cslib.Crypto.Protocols.UC.encACTInSum`,
@@ -95,9 +98,8 @@ open Turing.MultiTapeTM
 
 /-- Binary wire encoding of `ACTSpendResult` as delimited `noteId` (`encNat`) followed by
 `refund` (`encNat`). -/
-enc_structure encACTSpendResult : ACTSpendResult where
-  noteId : encNat,
-  refund : encNat
+dec_structure encACTSpendResult actSpendResultDecoder : ACTSpendResult where
+  noteId : Decoder.nat, refund : Decoder.nat
 
 /-- Right-nested sum payload representation of `ACTInput`. -/
 abbrev ACTInSum : Type :=
@@ -166,19 +168,14 @@ abbrev ACTOutSum (n : ℕ) : Type :=
   right_inv x := by rcases x with ⟨⟩ | _ | _ <;> rfl
 
 /-- Binary wire encoding of `ACTIssueView n`. -/
-enc_structure encACTIssueView (n : ℕ) : ACTIssueView n where
-  reqId : encNat,
-  client : (encFinEnum (Fin (n + 1))),
-  ctx : encBits,
-  amt : encNat,
-  decision : (encSilentOption encBool)
+dec_structure encACTIssueView actIssueViewDecoder (n : ℕ) : ACTIssueView n where
+  reqId : Decoder.nat, client : (WordPort.finDecoder (n + 1)), ctx : Decoder.bits,
+  amt : Decoder.nat, decision : (Decoder.option Decoder.bool)
 
 /-- Binary wire encoding of `ACTSpendView`. -/
-enc_structure encACTSpendView : ACTSpendView where
-  sid : encNat,
-  ctx : encBits,
-  debit : encNat,
-  decision : (encSilentOption (encSilentOption encNat))
+dec_structure encACTSpendView actSpendViewDecoder : ACTSpendView where
+  sid : Decoder.nat, ctx : Decoder.bits, debit : Decoder.nat,
+  decision : (Decoder.option (Decoder.option Decoder.nat))
 
 /-- Bijective payload representation of `ACTBackR n` as
 `(List (ACTIssueView n) × List ACTSpendView) ⊕ Unit`. -/
@@ -212,9 +209,6 @@ enc_structure encACTSpendView : ACTSpendView where
 amounts and handles. -/
 @[expose] def actInputPort (n : ℕ) : WordPort ACTInput (ACTOutput n) :=
   let dBN := Decoder.pair Decoder.bits Decoder.nat
-  let decSpendRes : Decoder encACTSpendResult :=
-    (Decoder.pair Decoder.nat Decoder.nat).map
-      (fun ⟨nid, rf⟩ => ⟨nid, rf⟩) (fun r => (r.noteId, r.refund)) (fun _ => rfl) (fun _ => rfl)
   let decIn : Decoder encACTInSum :=
     Decoder.sum dBN (Decoder.sum Decoder.nat (Decoder.sum (Decoder.pair Decoder.nat dBN)
       (Decoder.sum Decoder.nat (Decoder.sum Decoder.unit
@@ -222,7 +216,7 @@ amounts and handles. -/
           (Decoder.sum Decoder.unit (Decoder.pair Decoder.nat (Decoder.option Decoder.nat))))))))
   let decOut : Decoder (encACTOutSum n) :=
     Decoder.sum Decoder.nat (Decoder.sum (Decoder.option Decoder.nat) (Decoder.sum Decoder.nat
-      (Decoder.sum (Decoder.option decSpendRes)
+      (Decoder.sum (Decoder.option actSpendResultDecoder)
         (Decoder.sum (Decoder.pair Decoder.nat (Decoder.pair (WordPort.finDecoder (n + 1)) dBN))
           (Decoder.pair Decoder.nat dBN)))))
   { query := actInputEquiv.toEmbedding.trans encACTInSum
@@ -238,20 +232,11 @@ abbrev actPartyPort (n : ℕ) : WordPort (Fin (n + 1) × ACTInput) (Option (ACTO
 @[expose] def actBackPort (n : ℕ) : WordPort ACTBackQ (ACTBackR n) :=
   let encQ := encSum encUnit (encSum encNat encNat)
   let decQ := Decoder.sum Decoder.unit (Decoder.sum Decoder.nat Decoder.nat)
-  let decIssueView : Decoder (encACTIssueView n) :=
-    (Decoder.pair Decoder.nat (Decoder.pair (WordPort.finDecoder (n + 1))
-      (Decoder.pair Decoder.bits (Decoder.pair Decoder.nat (Decoder.option Decoder.bool))))).map
-      (fun ⟨rid, cl, c, a, dec⟩ => ⟨rid, cl, c, a, dec⟩)
-      (fun v => (v.reqId, v.client, v.ctx, v.amt, v.decision)) (fun _ => rfl) (fun _ => rfl)
-  let decSpendView : Decoder encACTSpendView :=
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits
-      (Decoder.pair Decoder.nat (Decoder.option (Decoder.option Decoder.nat))))).map
-      (fun ⟨sid, c, d, dec⟩ => ⟨sid, c, d, dec⟩)
-      (fun v => (v.sid, v.ctx, v.debit, v.decision)) (fun _ => rfl) (fun _ => rfl)
   let encR :=
     encSum (encProd (encList (encACTIssueView n)) (encList encACTSpendView)) encUnit
   let decR := Decoder.sum
-    (Decoder.pair (Decoder.list decIssueView) (Decoder.list decSpendView)) Decoder.unit
+    (Decoder.pair (Decoder.list (actIssueViewDecoder n)) (Decoder.list actSpendViewDecoder))
+    Decoder.unit
   { query := actBackQEquiv.toEmbedding.trans encQ
     queryDecoder := decQ.mapEquiv actBackQEquiv
     reply := (actBackREquiv n).toEmbedding.trans encR
@@ -270,10 +255,8 @@ private structure ACTIssueDecided where
 
 /-- Bit-for-bit encoding of `ACTIssueDecided` matching `encProd encBool (encProd encBits encNat)`:
 `accepted` flag, framed `ctx` bitstring, then binary `amount`. -/
-private enc_structure encACTIssueDecided : ACTIssueDecided where
-  accepted : encBool,
-  ctx : encBits,
-  amount : encNat
+private dec_structure encACTIssueDecided actIssueDecidedDecoder : ACTIssueDecided where
+  accepted : Decoder.bool, ctx : Decoder.bits, amount : Decoder.nat
 
 /-- Payload of `ACTSpendPhase.pending`: target note ID, spend context, and debit amount. -/
 private structure ACTSpendPending where
@@ -286,10 +269,8 @@ private structure ACTSpendPending where
 
 /-- Bit-for-bit encoding of `ACTSpendPending` matching `encProd encNat (encProd encBits encNat)`:
 binary `noteId`, framed `ctx` bitstring, then binary `debit`. -/
-private enc_structure encACTSpendPending : ACTSpendPending where
-  noteId : encNat,
-  ctx : encBits,
-  debit : encNat
+private dec_structure encACTSpendPending actSpendPendingDecoder : ACTSpendPending where
+  noteId : Decoder.nat, ctx : Decoder.bits, debit : Decoder.nat
 
 /-- Payload of `ACTSpendPhase.decided`: optional refund amount, note ID, context, and debit. -/
 private structure ACTSpendDecided where
@@ -304,11 +285,9 @@ private structure ACTSpendDecided where
 
 /-- Bit-for-bit encoding of `ACTSpendDecided` matching `encProd (encSilentOption encNat) (encProd
 encNat (encProd encBits encNat))`: `refund`, binary `noteId`, framed `ctx`, then binary `debit`. -/
-private enc_structure encACTSpendDecided : ACTSpendDecided where
-  refund : (encSilentOption encNat),
-  noteId : encNat,
-  ctx : encBits,
-  debit : encNat
+private dec_structure encACTSpendDecided actSpendDecidedDecoder : ACTSpendDecided where
+  refund : (Decoder.option Decoder.nat), noteId : Decoder.nat,
+  ctx : Decoder.bits, debit : Decoder.nat
 
 private abbrev ACTIssuePhaseSum : Type :=
   (List Bool × ℕ) ⊕ ACTIssueDecided ⊕ Option ℕ
@@ -376,44 +355,23 @@ private theorem encSpendPhase_finalized (res? : Option ACTSpendResult) :
       true :: true :: encSilentOption encACTSpendResult res? := rfl
 
 private def issuePhaseDecoder : Decoder encIssuePhase :=
-  let dPending : Decoder (encProd encBits encNat) := Decoder.pair Decoder.bits Decoder.nat
-  let dDecided : Decoder encACTIssueDecided :=
-    (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits Decoder.nat)).map
-      (fun (acc, c, a) => ⟨acc, c, a⟩) (fun d => (d.accepted, d.ctx, d.amount))
-      (fun _ => rfl) (fun _ => rfl)
-  (Decoder.sum dPending (Decoder.sum dDecided (Decoder.option Decoder.nat))).mapEquiv
-    issuePhaseEquiv
+  (Decoder.sum (Decoder.pair Decoder.bits Decoder.nat)
+    (Decoder.sum actIssueDecidedDecoder (Decoder.option Decoder.nat))).mapEquiv issuePhaseEquiv
 
 private def spendPhaseDecoder : Decoder encSpendPhase :=
-  let dPending : Decoder encACTSpendPending :=
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.nat)).map
-      (fun (nid, c, d) => ⟨nid, c, d⟩) (fun p => (p.noteId, p.ctx, p.debit))
-      (fun _ => rfl) (fun _ => rfl)
-  let dDecided : Decoder encACTSpendDecided :=
-    (Decoder.pair (Decoder.option Decoder.nat)
-      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.nat))).map
-      (fun (r?, nid, c, d) => ⟨r?, nid, c, d⟩) (fun d => (d.refund, d.noteId, d.ctx, d.debit))
-      (fun _ => rfl) (fun _ => rfl)
-  let decSpendRes : Decoder encACTSpendResult :=
-    (Decoder.pair Decoder.nat Decoder.nat).map
-      (fun ⟨nid, rf⟩ => ⟨nid, rf⟩) (fun r => (r.noteId, r.refund)) (fun _ => rfl) (fun _ => rfl)
-  (Decoder.sum dPending (Decoder.sum dDecided (Decoder.option decSpendRes))).mapEquiv
+  (Decoder.sum actSpendPendingDecoder
+    (Decoder.sum actSpendDecidedDecoder (Decoder.option actSpendResultDecoder))).mapEquiv
     spendPhaseEquiv
 
-private enc_structure encACTIssueEntry (n : ℕ) : ACTIssueEntry n where
-  phase : encIssuePhase,
-  client : (encFinEnum (Fin (n + 1)))
+private dec_structure encACTIssueEntry issueEntryDecoder (n : ℕ) : ACTIssueEntry n where
+  phase : issuePhaseDecoder, client : (WordPort.finDecoder (n + 1))
 
-private enc_structure encACTSpendEntry (n : ℕ) : ACTSpendEntry n where
-  phase : encSpendPhase,
-  client : (encFinEnum (Fin (n + 1)))
+private dec_structure encACTSpendEntry spendEntryDecoder (n : ℕ) : ACTSpendEntry n where
+  phase : spendPhaseDecoder, client : (WordPort.finDecoder (n + 1))
 
-private enc_structure encACTNote (n : ℕ) : ACTNote n where
-  id : encNat,
-  owner : (encSilentOption (encFinEnum (Fin (n + 1)))),
-  credit : encNat,
-  refund : encNat,
-  ctx : encBits
+private dec_structure encACTNote actNoteDecoder (n : ℕ) : ACTNote n where
+  id : Decoder.nat, owner : (Decoder.option (WordPort.finDecoder (n + 1))),
+  credit : Decoder.nat, refund : Decoder.nat, ctx : Decoder.bits
 
 private def encCorrupt (n : ℕ) : Finset (Fin (n + 1)) ↪ List Bool where
   toFun C := (List.finRange (n + 1)).map fun i => decide (i ∈ C)
@@ -477,43 +435,10 @@ private def corruptDecoder (n : ℕ) : Decoder (encCorrupt n) where
   decode_enc := corruptDecoder_decode_enc n
   computable := corruptDecoder_computable n
 
-private enc_structure encACTState (n : ℕ) : ACTState n where
-  secParam : encUnary,
-  corrupt : (encCorrupt n),
-  totalGranted : encNat,
-  totalSpent : encNat,
-  issueReqs : (encList (encACTIssueEntry n)),
-  spendReqs : (encList (encACTSpendEntry n)),
-  notes : (encList (encACTNote n))
-
-private def issueEntryDecoder (n : ℕ) : Decoder (encACTIssueEntry n) :=
-  (Decoder.pair issuePhaseDecoder (WordPort.finDecoder (n + 1))).map
-    (fun t => ⟨t.1, t.2⟩) (fun e => (e.phase, e.client)) (fun _ => rfl) (fun _ => rfl)
-
-private def spendEntryDecoder (n : ℕ) : Decoder (encACTSpendEntry n) :=
-  (Decoder.pair spendPhaseDecoder (WordPort.finDecoder (n + 1))).map
-    (fun t => ⟨t.1, t.2⟩) (fun e => (e.phase, e.client)) (fun _ => rfl) (fun _ => rfl)
-
-private def actNoteDecoder (n : ℕ) : Decoder (encACTNote n) :=
-  (Decoder.pair Decoder.nat (Decoder.pair (Decoder.option (WordPort.finDecoder (n + 1)))
-    (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat Decoder.bits)))).map
-    (fun (id, owner, credit, refund, ctx) => ⟨id, owner, credit, refund, ctx⟩)
-    (fun e => (e.id, e.owner, e.credit, e.refund, e.ctx))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def actStateDecoder (n : ℕ) : Decoder (encACTState n) :=
-  (Decoder.pair Decoder.unary
-    (Decoder.pair (corruptDecoder n)
-      (Decoder.pair Decoder.nat
-        (Decoder.pair Decoder.nat
-          (Decoder.pair (Decoder.list (issueEntryDecoder n))
-            (Decoder.pair (Decoder.list (spendEntryDecoder n))
-              (Decoder.list (actNoteDecoder n)))))))).map
-    (fun (secParam, corrupt, totalGranted, totalSpent, issueReqs, spendReqs, notes) =>
-      ⟨secParam, corrupt, totalGranted, totalSpent, issueReqs, spendReqs, notes⟩)
-    (fun s => (s.secParam, s.corrupt, s.totalGranted, s.totalSpent,
-      s.issueReqs, s.spendReqs, s.notes))
-    (fun _ => rfl) (fun _ => rfl)
+private dec_structure encACTState actStateDecoder (n : ℕ) : ACTState n where
+  secParam : Decoder.unary, corrupt : (corruptDecoder n), totalGranted : Decoder.nat,
+  totalSpent : Decoder.nat, issueReqs : (Decoder.list (issueEntryDecoder n)),
+  spendReqs : (Decoder.list (spendEntryDecoder n)), notes : (Decoder.list (actNoteDecoder n))
 
 private def actStateCodec (n : ℕ) : WordCodec (ACTState n) where
   enc := encACTState n
