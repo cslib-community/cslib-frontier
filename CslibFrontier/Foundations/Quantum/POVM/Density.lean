@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Quantum.POVM
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Isometry
-import all Mathlib.Analysis.Matrix.Order
+import Mathlib.Analysis.Matrix.Order
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.Algebra.DensityState
 import CslibFrontier.Foundations.Quantum.Algebra.MeasurementDistance

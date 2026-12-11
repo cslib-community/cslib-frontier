@@ -13,7 +13,9 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -196,15 +198,6 @@ private theorem expect_seed_bad_top_le {c U n_max : ℕ} (hth : kickThreshold c 
           rw [mul_one_div, div_le_one hden_pos]
           exact hG_bound
         linarith
-
-private theorem slabScale_pow12_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    (slabScale n_max) ^ 12 ≤ n_max := by
-  have h12 := numFac_mul_scale_pow12_le hth
-  have hF : 1 ≤ SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-  have hpow : 1 * (slabScale n_max) ^ 12 ≤
-      SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 :=
-    Nat.mul_le_mul_right _ hF
-  exact (one_mul ((slabScale n_max) ^ 12)).symm.trans_le (hpow.trans h12)
 
 private theorem sMaxKick_succ_le_bound {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     ((sMaxKick c n_max + 1 : ℕ) : ℝ) ≤ 256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) := by
@@ -473,8 +466,7 @@ private theorem expect_salt_factor_out {c U n_max : ℕ} (hth : kickThreshold c 
       exact_mod_cast hle
     have hsup := expect_sup_minValidSalt_succ_le hth j θ₀ (BOf θ₀) hB_cap
     have hmul : (#(BOf θ₀) : ℝ) ^ 3 * ((#(BOf θ₀) : ℝ) + 3) ≤ 3 * (#(BOf θ₀) : ℝ) ^ 4 := by
-      have hm2 : (2 : ℝ) ≤ #(BOf θ₀) := by exact_mod_cast hB2
-      nlinarith [pow_nonneg (by linarith : (0 : ℝ) ≤ #(BOf θ₀)) 3]
+      cast_nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) #(BOf θ₀)) 3]
     calc 𝔼 sd, (if Cond (Function.update θ₀ j sd) then
             (bktSubWork c U n_max j (Function.update θ₀ j sd) (BOf θ₀) : ℝ) else 0)
         ≤ 𝔼 sd, (#(BOf θ₀) : ℝ) ^ 3 *
@@ -501,18 +493,11 @@ private theorem z2CapKick_pow_four_le {c n_max : ℕ} (hth : kickThreshold c ≤
     3 * (z2CapKick c n_max : ℝ) ^ 4 ≤ 256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) := by
   have hz := z2CapKick_le_slabScale_sq hth
   have h12 := slabScale_pow12_le_nMax hth
+  have h2 : 2 ≤ slabScale n_max := (cEff_add_le_slabScale hth).trans' (by omega)
   have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
-  have hpow8 : (slabScale n_max) ^ 8 ≤ (slabScale n_max) ^ 12 :=
-    Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-  have hpow_n : n_max ≤ n_max ^ (SuccinctWhp.cEff c + 4) :=
-    Nat.le_self_pow (by omega) n_max
-  have hnat : 3 * (z2CapKick c n_max) ^ 4 ≤ 256 * n_max ^ (SuccinctWhp.cEff c + 4) := by
-    calc 3 * (z2CapKick c n_max) ^ 4 ≤ 3 * ((slabScale n_max) ^ 2) ^ 4 :=
-          Nat.mul_le_mul_left 3 (Nat.pow_le_pow_left hz 4)
-      _ = 3 * (slabScale n_max) ^ 8 := by ring
-      _ ≤ 3 * n_max := Nat.mul_le_mul_left 3 (hpow8.trans h12)
-      _ ≤ 256 * n_max ^ (SuccinctWhp.cEff c + 4) := by nlinarith
-  exact_mod_cast hnat
+  have hpow_n : n_max ≤ n_max ^ (SuccinctWhp.cEff c + 4) := Nat.le_self_pow (by omega) n_max
+  have h4 : (z2CapKick c n_max) ^ 4 ≤ (slabScale n_max) ^ 12 := by nat_log
+  exact_mod_cast (by omega : 3 * (z2CapKick c n_max) ^ 4 ≤ 256 * n_max ^ (SuccinctWhp.cEff c + 4))
 
 private theorem sPref_good_hmean {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
@@ -1074,14 +1059,12 @@ private theorem sPrefUpdateWork_inv {c U n_max : ℕ}
   intro BOf Cond
   have hB : ∀ θ sd, BOf (Function.update θ 25 sd) = BOf θ := fun θ sd => by
     ext u
-    simp only [BOf, Finset.mem_filter, Finset.mem_insert,
-      Function.update_of_ne (by decide : (0 : Fin 32) ≠ 25),
-      Function.update_of_ne (by decide : (1 : Fin 32) ≠ 25),
+    update_simp [BOf]
+    simp only [Finset.mem_filter, Finset.mem_insert,
       encodeKey_update_eq (j := 25) (by decide) θ sd]
   refine ⟨hB, fun θ sd => ?_⟩
-  simp only [Cond, hB θ sd, Function.update_of_ne (by decide : (0 : Fin 32) ≠ 25),
-    Function.update_of_ne (by decide : (1 : Fin 32) ≠ 25),
-    encodeKey_update_eq (j := 25) (by decide) θ sd]
+  update_simp [Cond]
+  simp only [encodeKey_update_eq (j := 25) (by decide) θ sd]
 
 /-- **Expected Zone-1 bucket-rebuild subset work (`z2CapKick` capacity, all `U`)**:
 conditioned on `cubbyLoad ≤ 6 * cubbySize n_max` and `#B ≤ z2CapKick c n_max`, the expected
@@ -1125,8 +1108,7 @@ theorem expect_sPrefUpdateWork_z2Cap_le {c U n_max : ℕ} (hth : kickThreshold c
         intro s2 ⟨hc_le, _⟩
         apply hcub
         refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans hc_le
-        simp only [Function.update_of_ne (by decide : (0 : Fin 32) ≠ 2),
-          Function.update_of_ne (by decide : (1 : Fin 32) ≠ 2)]
+        update_simp
         rw [encodeKey_fac_eq_facOfSeed0 hs5, encodeKey_fac_eq_facOfSeed0 hs5,
           encodeKey_cLocal_eq_cLoc01Seed hth hs5, encodeKey_cLocal_eq_cLoc01Seed hth hs5]
         rfl

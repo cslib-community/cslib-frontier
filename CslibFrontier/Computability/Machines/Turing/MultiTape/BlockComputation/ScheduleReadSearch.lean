@@ -24,34 +24,38 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
 /-- Actual schedule number, target interval and target port. -/
-abbrev SearchArgs := ℕ × ℕ × ℕ
+structure SearchArgs where
+  /-- Binary schedule number. -/
+  schedule : ℕ
+  /-- Target interval index. -/
+  target : ℕ
+  /-- Target port index. -/
+  port : ℕ
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- Retained search arguments, next candidate interval and last matching interval. -/
-abbrev SearchState := SearchArgs × ℕ × Option ℕ
-
-/-- The retained search arguments of a search state. -/
-abbrev SearchState.args (s : SearchState) : SearchArgs := s.1
-
-/-- The next candidate interval cursor of a search state. -/
-abbrev SearchState.cursor (s : SearchState) : ℕ := s.2.1
-
-/-- The last matching interval recorded by a search state, if any. -/
-abbrev SearchState.latest (s : SearchState) : Option ℕ := s.2.2
+structure SearchState where
+  /-- Retained search arguments. -/
+  args : SearchArgs
+  /-- Next candidate interval cursor. -/
+  cursor : ℕ
+  /-- Last matching interval recorded so far, if any. -/
+  latest : Option ℕ
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- Check one candidate and advance the binary cursor, retaining the original arguments. -/
 @[expose] def searchStep (k c : ℕ) : SearchState → SearchState :=
-  fun (a, j, previous) =>
-    let (σ, i, δ) := a
-    (a, j + 1, if inWindow k c (σ, i, δ, j) then some j else previous)
+  fun ⟨a, j, previous⟩ =>
+    let ⟨σ, i, δ⟩ := a
+    ⟨a, j + 1, if inWindow k c ⟨σ, i, δ, j⟩ then some j else previous⟩
 
 /-- Search the earlier intervals without materializing their indices. -/
 @[expose] def search (k c : ℕ) (a : SearchArgs) : Option ℕ :=
-  let (_, i, _) := a
-  ((searchStep k c)^[i] (a, 0, none)).latest
+  ((searchStep k c)^[a.target] ⟨a, 0, none⟩).latest
 
 /-- Every iteration retains the original schedule and target. -/
 theorem searchIterate_context (k c : ℕ) (a : SearchArgs) (j : ℕ) :
-    ((searchStep k c)^[j] (a, 0, none)).args = a := by
+    ((searchStep k c)^[j] ⟨a, 0, none⟩).args = a := by
   induction j with
   | zero => rfl
   | succ j ih =>
@@ -60,7 +64,7 @@ theorem searchIterate_context (k c : ℕ) (a : SearchArgs) (j : ℕ) :
 
 /-- The search cursor equals the number of completed iterations. -/
 theorem searchIterate_cursor (k c : ℕ) (a : SearchArgs) (j : ℕ) :
-    ((searchStep k c)^[j] (a, 0, none)).cursor = j := by
+    ((searchStep k c)^[j] ⟨a, 0, none⟩).cursor = j := by
   induction j with
   | zero => rfl
   | succ j ih =>
@@ -70,20 +74,21 @@ theorem searchIterate_cursor (k c : ℕ) (a : SearchArgs) (j : ℕ) :
 /-- The retained option is absent exactly before any match, and otherwise records a greatest
 matching candidate among the intervals already visited. -/
 theorem searchIterate_spec (k c σ i δ j : ℕ) :
-    match ((searchStep k c)^[j] ((σ, i, δ), 0, none)).latest with
-    | none => ∀ n, n < j → inWindow k c (σ, i, δ, n) = false
-    | some n => n < j ∧ inWindow k c (σ, i, δ, n) = true ∧
-        ∀ m, m < j → inWindow k c (σ, i, δ, m) = true → m ≤ n := by
+    match ((searchStep k c)^[j] ⟨⟨σ, i, δ⟩, 0, none⟩).latest with
+    | none => ∀ n, n < j → inWindow k c ⟨σ, i, δ, n⟩ = false
+    | some n => n < j ∧ inWindow k c ⟨σ, i, δ, n⟩ = true ∧
+        ∀ m, m < j → inWindow k c ⟨σ, i, δ, m⟩ = true → m ≤ n := by
   induction j with
   | zero => intro n hn; omega
   | succ j ih =>
     rw [Function.iterate_succ_apply']
-    rcases hst : (searchStep k c)^[j] ((σ, i, δ), 0, none) with ⟨a, cur, latest⟩
-    have ha : a = (σ, i, δ) := by simpa only [hst] using searchIterate_context k c (σ, i, δ) j
-    have hcur : cur = j := by simpa only [hst] using searchIterate_cursor k c (σ, i, δ) j
-    simp only [hst, SearchState.latest] at ih
-    simp only [ha, hcur, searchStep, SearchState.latest]
-    cases hp : inWindow k c (σ, i, δ, j) with
+    rcases hst : (searchStep k c)^[j] ⟨⟨σ, i, δ⟩, 0, none⟩ with ⟨a, cur, latest⟩
+    have ha : a = ⟨σ, i, δ⟩ := by
+      simpa only [hst] using searchIterate_context k c ⟨σ, i, δ⟩ j
+    have hcur : cur = j := by simpa only [hst] using searchIterate_cursor k c ⟨σ, i, δ⟩ j
+    simp only [hst] at ih
+    simp only [ha, hcur, searchStep]
+    cases hp : inWindow k c ⟨σ, i, δ, j⟩ with
     | true =>
       simp only [↓reduceIte]
       exact ⟨by omega, hp, fun m hm _ => by omega⟩
@@ -103,7 +108,7 @@ theorem searchIterate_spec (k c σ i δ j : ℕ) :
 
 /-- A retained predecessor is always smaller than the number of visited intervals. -/
 theorem searchIterate_latest_bound (k c : ℕ) (a : SearchArgs) (j n : ℕ)
-    (h : ((searchStep k c)^[j] (a, 0, none)).latest = some n) : n < j := by
+    (h : ((searchStep k c)^[j] ⟨a, 0, none⟩).latest = some n) : n < j := by
   rcases a with ⟨σ, i, δ⟩
   have hs := searchIterate_spec k c σ i δ j
   rw [h] at hs
@@ -111,10 +116,10 @@ theorem searchIterate_latest_bound (k c : ℕ) (a : SearchArgs) (j n : ℕ)
 
 /-- Streaming search computes the existing numeric last-provider operation. -/
 theorem search_eq_lastBeforeNum (k c σ i δ : ℕ) :
-    search k c (σ, i, δ) = lastBeforeNum k σ c i δ := by
+    search k c ⟨σ, i, δ⟩ = lastBeforeNum k σ c i δ := by
   have hs := searchIterate_spec k c σ i δ i
-  change ((searchStep k c)^[i] ((σ, i, δ), 0, none)).latest = _
-  cases hl : ((searchStep k c)^[i] ((σ, i, δ), 0, none)).latest with
+  change ((searchStep k c)^[i] ⟨⟨σ, i, δ⟩, 0, none⟩).latest = _
+  cases hl : ((searchStep k c)^[i] ⟨⟨σ, i, δ⟩, 0, none⟩).latest with
   | none =>
     simp only [hl] at hs
     symm
@@ -137,7 +142,7 @@ theorem search_eq_lastBeforeNum (k c σ i δ : ℕ) :
 
 /-- The native reader finds exactly the functional schedule's last earlier provider. -/
 theorem search_eq_lastBefore {k q : ℕ} (σ : ℕ) (i : Fin q) (h : Fin k) (δ : Fin 3) :
-    search k (h + 1) (σ, i, δ) =
+    search k (h + 1) ⟨σ, i, δ⟩ =
       (lastBefore (InWindow (scheduleOfNat k q σ) h
         (portBlock (scheduleOfNat k q σ) i h δ)) i).map Fin.val := by
   rw [search_eq_lastBeforeNum, lastBeforeNum_eq]

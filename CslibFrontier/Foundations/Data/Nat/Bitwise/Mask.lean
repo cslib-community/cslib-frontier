@@ -19,9 +19,10 @@ value with `a % 2 ^ n`; this is the bound callers use to show a masked field fit
 `Nat.mask_split_pow` packages the low/high split `(s &&& ((1 <<< k) - 1)) + (s >>> k) * 2 ^ k = s`
 together with the low-part bound, `Nat.two_pow_pred_add_sub_one` constructs `2 ^ k - 1` from
 `1 <<< (k - 1)` when `1 ≤ k`, and `Nat.or_eq_xor_of_and_eq_zero`,
-`Nat.and_two_pow_sub_one_and_shiftLeft`, `Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft`,
+`Nat.and_two_pow_sub_one_and_shiftLeft`, `Nat.and_two_pow_sub_one_add_shiftRight_shiftLeft`,
+`Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft`,
 `Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft`, and `Nat.or_shiftLeft_eq_add_mul` relate
-disjoint OR/XOR bit-slice reconstruction.
+disjoint OR/XOR/additive bit-slice reconstruction.
 -/
 
 public section
@@ -85,6 +86,13 @@ theorem mask_split_pow (s k : ℕ) :
   rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow,
     Nat.mul_comm _ (2 ^ k)]
   exact ⟨Nat.mod_add_div s (2 ^ k), Nat.mod_lt _ (Nat.two_pow_pos k)⟩
+
+/-- Reconstructing a natural number from its low `c` bits and shifted high bits via addition. -/
+theorem and_two_pow_sub_one_add_shiftRight_shiftLeft (a c : ℕ) :
+    (a &&& (2 ^ c - 1)) + ((a >>> c) <<< c) = a := by
+  rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow,
+    Nat.mul_comm _ (2 ^ c)]
+  exact Nat.mod_add_div a (2 ^ c)
 
 /-- Adding `2 ^ (k - 1)` to `(2 ^ (k - 1) - 1)` yields `2 ^ k - 1` when `1 ≤ k`, constructing a
 `k`-bit mask from two `(k - 1)`-bit halves without shifting by `k`. -/

@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.De
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Boruvka
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -228,11 +229,10 @@ private theorem initPreprocess_word_post {w : ℕ} {a : InitPreprocessArgs} {s :
   obtain ⟨rawEs, hlen, hraw⟩ := exists_rawEdges_of_initPreprocessSafe hsafe
   obtain ⟨h16, hin, hfit, _⟩ := hsafe
   dsimp only at hlen hraw hin hfit ⊢
-  have h1 := framedTriple_iff_realization.mp
-    (initIndexedEdges_spec h16 hwf hraw (by simpa [hlen] using hin)
-      (by simpa [hlen] using hfit.of_le (by omega)))
-  rw [hlen] at h1
-  obtain ⟨_, _, _, heb1, hs1_fr, hwf1, hidx1⟩ := h1
+  have h1 := (initIndexedEdges_spec h16 hwf hraw (by simpa [hlen] using hin)
+    (by simpa [hlen] using (by fits : Fits w (s.frontier + 4 * m)))).post
+  rw [hlen, clientResult_width, clientState_width] at h1
+  obtain ⟨heb1, hs1_fr, hwf1, hidx1⟩ := h1
   set eb1 := (Memory.spec 0).clientResult s (initIndexedEdges inBase m)
   set s₁ := (Memory.spec 0).clientState s (initIndexedEdges inBase m)
   let es1 : List (IndexedEdge n) := rawEs.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩
@@ -241,14 +241,14 @@ private theorem initPreprocess_word_post {w : ℕ} {a : InitPreprocessArgs} {s :
     have hj' : j < es1.length := hlen1.symm ▸ hj
     obtain ⟨hu, hv, _, _⟩ := hidx1 j hj'
     exact ⟨hu ▸ (es1[j]'hj').u.isLt, hv ▸ (es1[j]'hj').v.isLt⟩
-  have h2 := framedTriple_iff_realization.mp
-    (dedupSimpleEdgesProg_spec (es := es1) h16 hwf1 hidx1 (by rw [hlen1, heb1, hs1_fr])
-      (by rw [hlen1, hs1_fr]; exact hfit.of_le (by omega)))
-  simp only [hlen1] at h2
-  obtain ⟨_, _, _, hdd_n, hdd_fr, hs2_fr, _, esOut, hesOut_len, hesOut_sub, hholds2, _⟩ := h2
+  have h2 := (dedupSimpleEdgesProg_spec (es := es1) h16 hwf1 hidx1 (by rw [hlen1, heb1, hs1_fr])
+    (by rw [hlen1, hs1_fr]; fits)).post
+  rw [show (⟨n, es1.length, eb1⟩ : GraphSlice) = ⟨n, m, eb1⟩ from by rw [hlen1]] at h2
+  simp only [hlen1, clientResult_width w, clientState_width w] at h2
+  obtain ⟨hdd_n, hdd_fr, hs2_fr, _, esOut, hesOut_len, hesOut_sub, hholds2, _⟩ := h2
   have hm_out : esOut.length ≤ m := hlen1 ▸ hesOut_sub.length_le
-  refine ⟨⟨by omega, by rw [hs1_fr]; exact hfit.of_le (by omega), hbd1⟩,
-    ⟨hdd_fr, by rw [hdd_n]; exact hfit.of_le (by omega), fun j hj => by
+  refine ⟨⟨by omega, by rw [hs1_fr]; fits, hbd1⟩,
+    ⟨hdd_fr, by rw [hdd_n]; fits [hs1_fr, hs2_fr], fun j hj => by
       have hj' : j < esOut.length := hesOut_len.symm ▸ hj
       obtain ⟨hu, hv, _, _⟩ := hholds2 j hj'
       rw [hdd_n]
@@ -263,9 +263,9 @@ theorem realizes_initPreprocessProg : Realizes .exact
   all_goals
     obtain ⟨p1, p2⟩ := initPreprocess_word_post hmem h
     first
-    | exact h.1 | exact h.2.1 | exact h.2.2.1.of_le (by omega)
-    | exact p1.1 | exact p1.2.1 | exact p1.2.2
-    | exact p2.1 | exact p2.2.1 | exact p2.2.2
+    | exact h.1 | exact h.2.1 | fits [h.2.2.1]
+    | exact p1.1 | exact p1.2.2
+    | exact p2.1 | exact p2.2.2
 
 /-- Framed `O(m + n)` specification for `initPreprocessProg`: indexes raw stride-3 edges,
 deduplicates self-loops and parallel edges, and compacts isolated vertices, returning a simple
@@ -294,49 +294,32 @@ theorem initPreprocessProg_spec {w n inBase : ℕ} {es : List (WeightedEdge n �
   dsimp only [initPreprocessProg]
   let es1 : List (IndexedEdge n) := es.mapIdx fun i e => ⟨e.u, e.v, e.weight, i⟩
   have hes1_len : es1.length = es.length := by simp [es1]
-  have h1 := initIndexedEdges_spec (w := w) (n := n) (inBase := inBase) (es := es) (s := s)
-    h16 hwf hraw hin (hfit.of_le (by omega))
-  refine (Memory.FramedTriple.bind_same (c₂ := 55 * es.length + 9 * n + 8)
-    (h1.mono le_rfl fun eb1 s₁ ⟨heb1, hs1_fr, hwf1, hholds1⟩ => ?_)).mono
-    (by omega) fun _ _ h => h
-  have h2 := dedupSimpleEdgesProg_spec (w := w) (n := n) (edgeBase := eb1) (es := es1) (s := s₁)
-    h16 hwf1 hholds1 (by rw [hes1_len, heb1, hs1_fr])
-    (by rw [hes1_len, hs1_fr]; exact hfit.of_le (by omega))
-  simp only [hes1_len] at h2
-  have h2m : Memory.FramedTriple w s₁ (dedupSimpleEdgesProg ⟨n, es.length, eb1⟩)
-      (41 * es.length + 6 * n + 6) ∅ fun dd s₂ => Memory.Modifies ∅ s₁ s₂ ∧
-        dd.numVertices = n ∧ dd.edgeBase + 4 * dd.numEdges ≤ s₂.frontier ∧
-        s₂.frontier ≤ s₁.frontier + (13 * es.length + 2 * n) ∧ Memory.WellFormed w s₂ ∧
-        ∃ esOut : List (IndexedEdge n), esOut.length = dd.numEdges ∧ esOut.Subperm es1 ∧
-          HoldsIndexedEdges dd.edgeBase esOut s₂.mem ∧
-          esOut.map IndexedEdge.toWeighted = dedupSimpleEdges (es1.map IndexedEdge.toWeighted) ∧
-          IsSimple (edgeEnds (esOut.map IndexedEdge.toWeighted)) ∧
-          ∀ e ∈ es1, e.u ≠ e.v → ∃ e' ∈ esOut, s(e'.u, e'.v) = s(e.u, e.v) ∧
-            e'.weight ≤ e.weight :=
-    Memory.Triple.mono h2 le_rfl fun _ _ ⟨hm, hq⟩ => ⟨hm, hm, hq⟩
-  refine (Memory.FramedTriple.bind_same (c₂ := 14 * es.length + 3 * n + 2)
-    (h2m.mono le_rfl fun dd s₂
-      ⟨hmod₂, hdd_n, hdd_fr, hs2_fr, hwf2, esOut1, hesOut1_len, hesOut1_sub, hholds2, hdedup_eq,
-        hsimp2, hdedup_rep⟩ => ?_)).mono (by omega) fun _ _ h => h
+  obtain ⟨eb1, s₁, -, -, h1, -, heb1, hs1_fr, hwf1, hholds1⟩ :=
+    (initIndexedEdges_spec (w := w) (n := n) (inBase := inBase) (es := es) (s := s)
+      h16 hwf hraw hin (by fits)).exists_eq
+  obtain ⟨dd, s₂, -, -, h2, hmod₂, hdd_n, hdd_fr, hs2_fr, hwf2, esOut1, hesOut1_len, hesOut1_sub,
+      hholds2, hdedup_eq, hsimp2, hdedup_rep⟩ :=
+    (dedupSimpleEdgesProg_spec (w := w) (n := n) (edgeBase := eb1) (es := es1) (s := s₁)
+      h16 hwf1 hholds1 (by rw [hes1_len, heb1, hs1_fr])
+      (by rw [hes1_len, hs1_fr]; fits)).exists_eq
+  simp only [hes1_len] at h2 hs2_fr
   have hm1_le : esOut1.length ≤ es.length := hes1_len ▸ hesOut1_sub.length_le
-  have h3 := compactVerticesProg_spec (w := w) (n := n) (edgeBase := dd.edgeBase)
-    (es := esOut1) (s := s₂) h16 hwf2 hholds2 (by rw [hesOut1_len]; exact hdd_fr)
-    (hfit.of_le (by omega))
   have hdd_eq : (⟨n, esOut1.length, dd.edgeBase⟩ : GraphSlice) = dd := by
     cases dd
     simp only at hdd_n hesOut1_len
     rw [hdd_n, hesOut1_len]
+  obtain ⟨cp, s₃, -, -, h3, -, hcp_lift, hcp_eb, hcp_n, hs3_fr, hwf3, lift, es₀, hlift_inj,
+      hes₀_len, hholds3, _, hnoiso, hlift_eq⟩ :=
+    (compactVerticesProg_spec (w := w) (n := n) (edgeBase := dd.edgeBase)
+      (es := esOut1) (s := s₂) h16 hwf2 hholds2 (by rw [hesOut1_len]; exact hdd_fr)
+      (by fits)).exists_eq
   rw [hdd_eq] at h3
-  refine (Memory.FramedTriple.bind_same (c₂ := 0) (h3.mono le_rfl fun cp s₃
-    ⟨hcp_lift, hcp_eb, hcp_n, hs3_fr, hwf3, lift, es₀, hlift_inj, hes₀_len, hholds3, _, hnoiso,
-      hlift_eq⟩ => ?_)).mono (by omega) fun _ _ h => h
+  framed_triple
   rw [← hesOut1_len]
   have hs1_le_s2 : s₁.frontier ≤ s₂.frontier := hmod₂.1
-  refine Memory.FramedTriple.pure ⟨by
-    rw [← hes₀_len]; exact card_le_two_mul_of_noIsolated hnoiso,
+  refine ⟨by rw [← hes₀_len]; exact card_le_two_mul_of_noIsolated hnoiso,
     hcp_n, hm1_le, by dsimp only; omega, by dsimp only; omega, by omega, hwf3, es₀, hes₀_len,
-    hholds3,
-    compactVertices_isSimple hlift_eq hsimp2, ?_, ?_⟩
+    hholds3, compactVertices_isSimple hlift_eq hsimp2, ?_, ?_⟩
   · constructor
     · intro h0 e he
       have hnil : esOut1 = [] := List.eq_nil_of_length_eq_zero h0
@@ -422,9 +405,10 @@ theorem initPreprocessProg_numVertices_le {w : ℕ} {a : InitPreprocessArgs} {s 
   obtain ⟨rawEs, hlen, hraw⟩ := exists_rawEdges_of_initPreprocessSafe hsafe
   obtain ⟨h16, hin, hfit, _⟩ := hsafe
   dsimp only at hlen hraw hin hfit ⊢
-  have h := framedTriple_iff_realization.mp (initPreprocessProg_spec h16 hwf hraw
-    (by simpa [hlen] using hin) (by simpa [hlen] using hfit))
-  simpa [hlen] using h.2.2.2.2.1
+  have h := (initPreprocessProg_spec h16 hwf hraw
+    (by simpa [hlen] using hin) (by simpa [hlen] using hfit)).post
+  rw [clientResult_width] at h
+  simpa [hlen] using h.2.1
 
 /-! ## Section 3: 3-Stage Borůvka Contraction Pipeline -/
 
@@ -547,42 +531,35 @@ private theorem boruvkaOneStage_core_spec {w : ℕ} {a : BoruvkaStageArgs}
                 ((selIdxs.map (fun i => esCur[i.val]) ++ L_orig).map IndexedEdge.toWeighted)) := by
   dsimp only [boruvkaOneStageProg]
   let S : Set ℕ := Set.Ico (a.selBase + a.selOff) (a.selBase + a.selOff + a.numEdges)
-  have hb := boruvkaStepProg_spec h16 hwf hholds (by rw [hlen]; exact hedges_fr)
-    (by rw [hlen]; exact hfit)
+  obtain ⟨b, s₁, -, -, hb, -, hs1_fr, hsel_ge, hsel_fr1, hout_ge, hout_fr1, hn_out, hm_out, _,
+      hsel_le, hwf₁, selIdxs, outIdxs, esOut, hsel_len, hsel_nd, hout_len, hout_nd, hesOut_len,
+      hdisj_io, hholds_sel, hholds_out, hsimp_out, _, hid_out, hmsf_lift, _, _⟩ :=
+    (boruvkaStepProg_spec h16 hwf hholds (by rw [hlen]; exact hedges_fr)
+      (by rw [hlen]; exact hfit)).exists_eq
   rw [show (⟨a.numVertices, esCur.length, a.edgeBase⟩ : GraphSlice) =
     ⟨a.numVertices, a.numEdges, a.edgeBase⟩ from by rw [hlen]] at hb
-  simp only [hlen] at hb
-  refine (Memory.FramedTriple.bind_same (c₂ := 2 * a.numEdges)
-    ((hb.frame_mono (Set.empty_subset S)).mono le_rfl fun b s₁
-      ⟨hs1_fr, hsel_ge, hsel_fr1, hout_ge, hout_fr1, hn_out, hm_out, _, hsel_le, hwf₁,
-        selIdxs, outIdxs, esOut, hsel_len, hsel_nd, hout_len, hout_nd, hesOut_len, hdisj_io,
-        hholds_sel, hholds_out, hsimp_out, _, hid_out, hmsf_lift, _, _⟩ => ?_)).mono
-    (by omega) fun _ _ h => h
+  simp only [hlen] at hb hs1_fr
   have hsum_step : b.selCount + b.outEdges ≤ a.numEdges := by
     rw [← hsel_len, ← hout_len]
     exact hlen ▸ selCount_add_outEdges_le hsel_nd hout_nd hdisj_io
   let selSrcEs := selIdxs.map fun i => esCur[i.val]
   have hselSrc_len : selSrcEs.length = b.selCount := by simp [selSrcEs, hsel_len]
-  have ha := appendSelIdsProg_spec (srcEs := selSrcEs) (dstBase := a.selBase) (dstOff := a.selOff)
-    h16 hwf₁ hholds_sel (by rw [hselSrc_len]; exact hsel_fr1) (by rw [hselSrc_len]; omega)
-    (Or.inr (by rw [hselSrc_len]; omega))
   have hS_sub : Set.Ico (a.selBase + a.selOff) (a.selBase + a.selOff + selSrcEs.length) ⊆ S :=
     fun x hx => by simp only [S, Set.mem_Ico] at hx ⊢; rw [hselSrc_len] at hx; omega
   have hdisj_out : Disjoint S (Set.Ico b.outBase (b.outBase + 4 * esOut.length)) :=
     Set.disjoint_left.mpr fun _ hx₁ hx₂ => by
       simp only [S, Set.mem_Ico] at hx₁ hx₂; omega
-  have ha' := holdsIndexedEdges_frame_mem (ha.frame_mono hS_sub) hholds_out hdisj_out
-    (by rw [hesOut_len]; exact hout_fr1)
-  have hprog_eq : (⟨b.selBase, a.selBase, a.selOff, selSrcEs.length⟩ : AppendSelIdsArgs) =
-      ⟨b.selBase, a.selBase, a.selOff, b.selCount⟩ := by
-    rw [hselSrc_len]
-  rw [hprog_eq] at ha'
-  refine (Memory.FramedTriple.bind_same (c₂ := 0)
-    (ha'.mono (by omega : 2 * selSrcEs.length ≤ 2 * a.numEdges) fun sl s₂
-      ⟨⟨hsl_eq, hs2_fr, hwf₂, hwritten⟩, hholds_out2⟩ => ?_)).mono le_rfl fun _ _ h => h
-  have hs2_le : s₂.frontier ≤ s.frontier + (22 * a.numEdges + 16 * a.numVertices + 4) := by
-    omega
-  refine Memory.FramedTriple.pure ⟨hn_out, by dsimp only; omega, by dsimp only; omega, hout_ge,
+  obtain ⟨sl, s₂, -, -, ha', -, ⟨hsl_eq, hs2_fr, hwf₂, hwritten⟩, hholds_out2⟩ :=
+    (holdsIndexedEdges_frame_mem
+      ((appendSelIdsProg_spec (srcEs := selSrcEs) (dstBase := a.selBase) (dstOff := a.selOff)
+        h16 hwf₁ hholds_sel (by rw [hselSrc_len]; exact hsel_fr1) (by rw [hselSrc_len]; omega)
+        (Or.inr (by rw [hselSrc_len]; omega))).frame_mono hS_sub)
+      hholds_out hdisj_out (by rw [hesOut_len]; exact hout_fr1)).exists_eq
+  rw [show (⟨b.selBase, a.selBase, a.selOff, selSrcEs.length⟩ : AppendSelIdsArgs) =
+    ⟨b.selBase, a.selBase, a.selOff, b.selCount⟩ from by rw [hselSrc_len]] at ha'
+  framed_triple
+  have hs2_le : s₂.frontier ≤ s.frontier + (22 * a.numEdges + 16 * a.numVertices + 4) := by omega
+  refine ⟨hn_out, by dsimp only; omega, by dsimp only; omega, hout_ge,
     by rw [hs2_fr]; exact hout_fr1, hs2_le, hwf₂, selIdxs, esOut, by dsimp only; omega, hsel_nd,
     hesOut_len, hholds_out2, hsimp_out, fun j hj => ?_, fun e he => ?_,
     fun hnd_id => ⟨?_, ?_⟩, hmsf_lift⟩
@@ -628,23 +605,27 @@ private theorem boruvkaOneStage_word_post {w : ℕ} {fBound : ℕ → ℕ → �
         s₂.mem (res.edgeBase + 4 * j + 1) < res.numVertices) := by
   obtain ⟨h16, hedges_fr, hsel_fr, hfit, hedges⟩ := hsafe
   obtain ⟨esCur, hlen, hholds⟩ := exists_indexedEdges_of_mem_lt hedges
-  have hb := framedTriple_iff_realization.mp
-    (boruvkaStepProg_spec h16 hwf hholds (by rw [hlen]; exact hedges_fr)
-      (by rw [hlen]; exact hfit.of_le (Nat.add_le_add_left hf s.frontier)))
+  have hb := boruvkaStepProg_spec h16 hwf hholds (by rw [hlen]; exact hedges_fr)
+    (by rw [hlen]; fits)
   rw [show (⟨a.numVertices, esCur.length, a.edgeBase⟩ : GraphSlice) =
     ⟨a.numVertices, a.numEdges, a.edgeBase⟩ from by rw [hlen]] at hb
   simp only [hlen] at hb
-  obtain ⟨_, _, hmod₁, _, _, hsel_fr1, _, _, _, _, _, hsel_le, _, _⟩ := hb
-  have hc := framedTriple_iff_realization.mp
-    (boruvkaOneStage_core_spec h16 hwf hholds hlen hedges_fr hsel_fr
-      (hfit.of_le (Nat.add_le_add_left hf s.frontier)))
-  obtain ⟨_, _, hmod2, hn_out, hoff_le, hsum_out, hout_ge, hout_fr2, hs2_le, hwf₂, _, esOut,
-    _, _, hesOut_len, hholds_out2, _⟩ := hc
+  have hmod₁ := hb.modifies
+  have hpost₁ := hb.post
+  simp only [clientResult_width w, clientState_width w] at hmod₁ hpost₁
+  obtain ⟨_, _, hsel_fr1, _, _, _, _, _, hsel_le, _, _⟩ := hpost₁
+  have hc := boruvkaOneStage_core_spec h16 hwf hholds hlen hedges_fr hsel_fr (by fits)
+  have hmod2 := hc.modifies
+  have hpost₂ := hc.post
+  simp only [clientResult_width w, clientState_width w] at hmod2 hpost₂
+  obtain ⟨hn_out, hoff_le, hsum_out, hout_ge, hout_fr2, hs2_le, hwf₂, _, esOut,
+    _, _, hesOut_len, hholds_out2, _⟩ := hpost₂
   refine ⟨⟨h16, hsel_fr1, by have := hmod₁.1; omega⟩, hn_out, hoff_le, hsum_out, hout_ge,
     hout_fr2, hs2_le, by have := hmod2.1; omega, hwf₂, fun j hj => ?_⟩
   have hj' : j < esOut.length := hesOut_len.symm ▸ hj
   obtain ⟨hu, hv, _, _⟩ := hholds_out2 j hj'
-  exact ⟨hu ▸ (esOut[j]'hj').u.isLt, hv ▸ (esOut[j]'hj').v.isLt⟩
+  exact ⟨hu ▸ by simpa only [clientResult_width w] using (esOut[j]'hj').u.isLt,
+    hv ▸ by simpa only [clientResult_width w] using (esOut[j]'hj').v.isLt⟩
 
 private theorem realizes_boruvkaOneStageProg : Realizes .exact
     boruvkaOneStageProg WordEncoding.encode WordEncoding.encode
@@ -845,8 +826,9 @@ private theorem boruvkaStage_seq_spec
   have hs1_ge : s.frontier ≤ s₁.frontier := by omega
   have hS1_sub : Set.Ico (selBase + acc1.length) (selBase + acc1.length + es1.length) ⊆ S :=
     fun x hx => by simp only [S, Set.mem_Ico] at hx ⊢; omega
-  have hfit_r1 : Fits w (s₁.frontier + (22 * es1.length + 16 * r1.numVertices + 4)) :=
-    (hfit2 r1 hmul1 hoff1 hsum1).of_le (by rw [hes1_len]; omega)
+  have hfit_r1 : Fits w (s₁.frontier + (22 * es1.length + 16 * r1.numVertices + 4)) := by
+    rw [hes1_len]
+    fits [hfit2 r1 hmul1 hoff1 hsum1]
   have hB := boruvkaOneStageProg_spec h16 hwf1 hholds1 (by rw [hes1_len]; exact hed1_fr)
     hacc1_mem (by rw [hes1_len, hacc1_len]; omega) hinv1 hfit_r1
   rw [show (⟨r1.numVertices, es1.length, r1.edgeBase, selBase, acc1.length⟩ : BoruvkaStageArgs) =
@@ -897,7 +879,7 @@ private theorem boruvkaTwoStage_word_post {w : ℕ} {fBound : ℕ → ℕ → �
   set s₁ := (Memory.spec 0).clientState s (boruvkaOneStageProg a)
   let a1 : BoruvkaStageArgs := ⟨r1.numVertices, r1.numEdges, r1.edgeBase, a.selBase, r1.selOff⟩
   have hsafe1 : boruvkaOneStageProgSafe w a1 s₁ :=
-    ⟨h16, hed1_fr, hsel1_fr, hfit.of_le (by dsimp only [a1]; omega), hedges1⟩
+    ⟨h16, hed1_fr, hsel1_fr, by dsimp only [a1]; fits, hedges1⟩
   have ⟨_, p2⟩ := boruvkaOneStage_word_post le_rfl hwf1 hsafe1
   obtain ⟨hn2, hoff2, hsum2, hed2_ge, hed2_fr, hs2_le, hsel2_fr, hwf2, hedges2⟩ := p2
   have hres_eq : (Memory.spec 0).clientResult s (boruvkaTwoStageProg a) =
@@ -916,7 +898,7 @@ private theorem boruvkaTwoStage_word_post {w : ℕ} {fBound : ℕ → ℕ → �
 private theorem boruvkaStagePre_mono {f₁ f₂ : ℕ → ℕ → ℕ} {w : ℕ} {a : BoruvkaStageArgs}
     {s : Memory.State} (hle : f₁ a.numVertices a.numEdges ≤ f₂ a.numVertices a.numEdges)
     (h : boruvkaStagePre f₂ w a s) : boruvkaStagePre f₁ w a s :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1.of_le (Nat.add_le_add_left hle s.frontier), h.2.2.2.2⟩
+  ⟨h.1, h.2.1, h.2.2.1, by fits [h.2.2.2.1], h.2.2.2.2⟩
 
 private theorem realizes_boruvkaTwoStageProg : Realizes .exact
     boruvkaTwoStageProg WordEncoding.encode WordEncoding.encode
@@ -959,9 +941,8 @@ private theorem boruvkaTwoStageProg_spec {w n nCur edgeBase selBase : ℕ}
           (∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val) ∧
           MSFLiftInv es accIds' es' := by
   exact boruvkaStage_seq_spec h16 hwf hsel_fr
-    (boruvkaOneStageProg_spec h16 hwf hholds hedges_fr hacc_mem hsel_fr hinv
-      (hfit.of_le (by omega)))
-    (by omega) (by omega) (by omega) fun r1 hn1 hoff1 hsum1 => hfit.of_le (by omega)
+    (boruvkaOneStageProg_spec h16 hwf hholds hedges_fr hacc_mem hsel_fr hinv (by fits))
+    (by omega) (by omega) (by omega) fun r1 hn1 hoff1 hsum1 => by fits
 
 /-- Execute three consecutive Borůvka contraction stages, appending selected original edge IDs
 to `a.selBase` starting at `a.selOff`. -/
@@ -997,7 +978,7 @@ theorem realizes_boruvkaThreeStageProg : Realizes .exact
     first
     | exact boruvkaStagePre_mono (by omega) h'
     | (dsimp only [boruvkaOneStageProgSafe, boruvkaStagePre]
-       exact ⟨h.1, hed2_fr, hsel2_fr, hfit.of_le (by omega), hedges2⟩)
+       exact ⟨h.1, hed2_fr, hsel2_fr, by fits, hedges2⟩)
 
 /-- Framed `O(m + n)` specification for `boruvkaThreeStageProg`: runs three Borůvka contraction
 stages, reducing active vertices by at least a factor of `8` (`8 * res.numVertices ≤ nCur`),
@@ -1034,8 +1015,7 @@ theorem boruvkaThreeStageProg_spec {w n nCur edgeBase selBase : ℕ}
           (∀ j (hj : j < accIds'.length), s'.mem (selBase + j) = accIds'[j].val) ∧
           MSFLiftInv es accIds' es' := by
   exact boruvkaStage_seq_spec h16 hwf hsel_fr
-    (boruvkaTwoStageProg_spec h16 hwf hholds hedges_fr hacc_mem hsel_fr hinv
-      (hfit.of_le (by omega)))
-    (by omega) (by omega) (by omega) fun r2 hn2 hoff2 hsum2 => hfit.of_le (by omega)
+    (boruvkaTwoStageProg_spec h16 hwf hholds hedges_fr hacc_mem hsel_fr hinv (by fits))
+    (by omega) (by omega) (by omega) fun r2 hn2 hoff2 hsum2 => by fits
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

@@ -55,6 +55,20 @@ instance : Inhabited Nat := \xe2\x9f\xa80\xe2\x9f\xa9
         self.assertEqual(h.scan_blob(b"").lines, 0)
         self.assertEqual(h.scan_blob(b"def x := 1").lines, 1)
 
+    def test_counts_public_meta_local_decls_and_avoids_modifier_backtracking(self):
+        src = (
+            b"public theorem pub_t : True := trivial\n"
+            b"@[expose] public def pub_d : Nat := 0\n"
+            b"public meta abbrev pub_m := Nat\n"
+            b"local instance : Inhabited Nat := \xe2\x9f\xa80\xe2\x9f\xa9\n"
+        )
+        self.assertEqual(
+            h.scan_blob(src).decls,
+            {"theorem": 1, "def": 1, "abbrev": 1, "instance": 1},
+        )
+        # Repeated modifier lines must not trigger O(n^2) backtracking.
+        self.assertEqual(h.scan_blob(b"private\n" * 6000).decls, {})
+
 
 class Paths(unittest.TestCase):
     def test_rename_normalisation(self):
@@ -1140,6 +1154,13 @@ class RepoMetadataAndTrust(unittest.TestCase):
                 "| 9.18, VCG | Theorem | 217 | **Covered.** `vcg_truthful`, `gap_pos`. |\n"
                 "| 9.19, Ambiguous | Lemma | 218 | **Covered.** `gap_pos`. |\n"
             )
+            (repo / "results" / "katz-lindell-2020.md").write_text(
+                "## Chapter 3: Private-Key Encryption\n\n"
+                "| Item | Kind | Locator (from repo citations) | Disposition & Lean Mapping |\n"
+                "|---|---|---|---|\n"
+                "| Thm. 3.33, CTR mode | Theorem | §3.6.3, p. 93 | **Covered.** PRF case. |\n",
+                encoding="utf-8",
+            )
             git("add", ".")
             git("commit", "-q", "-m", "feat: add VCG and BidSort (#1)")
 
@@ -1223,6 +1244,15 @@ class RepoMetadataAndTrust(unittest.TestCase):
             # short name `gap_pos` is NOT globally guessed (so 9.19 stays safely unlinked), while
             # 9.18 disambiguates `gap_pos` through its linked VCG result module!
             tb_p = load_payload("textbooks.html")["textbooks"]
+            self.assertEqual(tb_p["summary"]["total"], 2)
+            self.assertEqual([b["key"] for b in tb_p["books"]], ["nrtv"])
+            [katz_index] = tb_p["citation_indexes"]
+            self.assertEqual(katz_index["bib_key"], "KatzLindell2020")
+            self.assertNotIn("summary", katz_index)
+            [katz_row] = katz_index["rows"]
+            self.assertEqual(katz_row[tb_p["row_fields"].index("id")], "Thm. 3.33")
+            self.assertEqual(katz_row[tb_p["row_fields"].index("page")], "§3.6.3, p. 93")
+            self.assertEqual(list(idx_p["audit_totals"]), ["nrtv"])
             self.assertEqual(
                 tb_p["decl_links"]["vcg_truthful"],
                 ["CslibFrontier.GameTheory.Auction.VCG", "Cslib.GameTheory.vcg_truthful"],
@@ -1248,6 +1278,9 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(gt_entry["kind"], "Page")
             self.assertIn("viz/atlas.html", {row["url"] for row in sidx})
             self.assertIn("viz/textbooks.html#book=nrtv", {row["url"] for row in sidx})
+            katz_book = next(r for r in sidx if r["url"] == "viz/textbooks.html#book=katz-lindell")
+            self.assertEqual(katz_book["subtitle"], "Citation index · 1 indexed item")
+            self.assertIn("KatzLindell2020", katz_book["keywords"])
 
 
 class ResultDependencyDAG(unittest.TestCase):
@@ -1336,6 +1369,317 @@ class Squarify(unittest.TestCase):
             self.assertGreaterEqual(y, -1e-9)
             self.assertLessEqual(x + w, 6 + 1e-9)
             self.assertLessEqual(y + hh, 4 + 1e-9)
+
+    def test_nonpositive_values_and_degenerate_bounds_do_not_divide_by_zero(self):
+        import math
+
+        rects = squarify([50, 0, -5, 10], 1.0, 2.0, 6.0, 4.0)
+        self.assertEqual(rects[1], (1.0, 2.0, 0.0, 0.0))
+        self.assertEqual(rects[2], (1.0, 2.0, 0.0, 0.0))
+        self.assertAlmostEqual(rects[0][2] * rects[0][3], 50 / 60 * 24.0, places=6)
+        self.assertAlmostEqual(rects[3][2] * rects[3][3], 10 / 60 * 24.0, places=6)
+        self.assertEqual(squarify([0, -1], 0.0, 0.0, 6.0, 4.0), [(0.0, 0.0, 0.0, 0.0)] * 2)
+        self.assertEqual(squarify([10, 20], 0.0, 0.0, 0.0, 4.0), [(0.0, 0.0, 0.0, 0.0)] * 2)
+        self.assertEqual(squarify([10, 20], 0.0, 0.0, 6.0, -1.0), [(0.0, 0.0, 0.0, 0.0)] * 2)
+        self.assertEqual(squarify([], 0.0, 0.0, 6.0, 4.0), [])
+
+        # IEEE-754 special values, underflowing squares, and overflowing box areas stay finite.
+        edge_cases = (
+            ([10.0, float("nan"), 5.0], 0.0, 0.0, 10.0, 10.0),
+            ([float("inf"), 1.0, float("-inf")], 0.0, 0.0, 10.0, 10.0),
+            ([10.0, 5.0], 0.0, 0.0, 10.0, float("nan")),
+            ([10.0, 5.0], 0.0, 0.0, float("inf"), 10.0),
+            ([10.0, 5.0], float("nan"), float("inf"), 10.0, 10.0),
+            ([1.0, 2.0, 3.0], 0.0, 0.0, 1e-160, 1.0),
+            ([1.0, 2.0, 3.0], 0.0, 0.0, 1e-160, 1e-100),
+            ([1e100, 1e-100, 1e-100], 0.0, 0.0, 1e-100, 1.0),
+            ([1.0, 2.0, 3.0], 0.0, 0.0, 1e200, 1e200),
+            ([1e308, 1e308], 0.0, 0.0, 10.0, 10.0),
+            ([1e-308, 1e-308], 0.0, 0.0, 10.0, 10.0),
+        )
+        for vals, x, y, w, hh in edge_cases:
+            with self.subTest(vals=vals, w=w, h=hh):
+                out = squarify(vals, x, y, w, hh)
+                self.assertEqual(len(out), len(vals))
+                for rx, ry, rw, rh in out:
+                    self.assertTrue(
+                        all(math.isfinite(c) for c in (rx, ry, rw, rh)),
+                        f"non-finite rect {(rx, ry, rw, rh)}",
+                    )
+                    self.assertGreaterEqual(rw, 0.0)
+                    self.assertGreaterEqual(rh, 0.0)
+        # Mixed NaN keeps valid positive values proportional while NaN gets zero area.
+        mixed = squarify([10.0, float("nan"), 5.0], 0.0, 0.0, 10.0, 10.0)
+        self.assertEqual(mixed[1], (0.0, 0.0, 0.0, 0.0))
+        self.assertAlmostEqual(mixed[0][2] * mixed[0][3] + mixed[2][2] * mixed[2][3], 100.0, places=6)
+
+    def test_large_input_runs_without_quadratic_pop_blowup(self):
+        vals = [(i % 97) + 1 for i in range(4096)]
+        rects = squarify(vals, 0.0, 0.0, 16.0, 9.0)
+        self.assertEqual(len(rects), 4096)
+        self.assertTrue(all(w >= 0 and hh >= 0 for _, _, w, hh in rects))
+        self.assertAlmostEqual(sum(w * hh for _, _, w, hh in rects), 144.0, places=4)
+
+
+class PlotAndVizHardening(unittest.TestCase):
+    def _empty_history(self):
+        H = type("FakeHistory", (), {})()
+        H.commits = []
+        H.blobs = {}
+        H.head = lambda: {}
+        H.touches = lambda: h.Counter()
+        return H
+
+    def test_treemap_clamps_tiny_cell_padding_and_handles_empty_or_single_touch(self):
+        import plots_structure as ps
+        from matplotlib.patches import Rectangle
+
+        # Extreme ratio reproducing Systems (aw ~ 0.00055 < 0.06): no negative width/height patches.
+        H = type("FakeHistory", (), {})()
+        H.blobs = {
+            "big": h.BlobInfo(1000001, 1000000, (), {}),
+            "tiny": h.BlobInfo(6, 5, (), {}),
+        }
+        tree = {
+            "CslibFrontier/Computability/Main.lean": "big",
+            "CslibFrontier/Systems/Tiny.lean": "tiny",
+        }
+        H.head = lambda: tree
+        H.touches = lambda: h.Counter({p: 1 for p in tree})
+        seen_dims: list[tuple[float, float]] = []
+        orig_rect = Rectangle
+
+        def capture_rect(xy, width, height, *args, **kwargs):
+            seen_dims.append((float(width), float(height)))
+            return orig_rect(xy, width, height, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(ps, "Rectangle", side_effect=capture_rect):
+            out = ps.treemap(H, Path(tmpdir))
+            self.assertTrue(all(p.exists() for p in out))
+        self.assertTrue(seen_dims)
+        self.assertTrue(all(w >= 0.0 and hh >= 0.0 for w, hh in seen_dims), seen_dims)
+
+        # Empty library history renders without ValueError from max() / LogNorm.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_empty = ps.treemap(self._empty_history(), Path(tmpdir))
+            self.assertTrue(all(p.exists() for p in out_empty))
+
+    def test_empty_and_zero_inputs_for_hotspots_matrix_hubs_and_cadence(self):
+        import numpy as np
+        import plots_structure as ps
+
+        H_empty = self._empty_history()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            for fn in (ps.hotspots, ps.import_matrix, ps.change_coupling, ps.hubs, ps.cadence):
+                with self.subTest(fn=fn.__name__):
+                    files = fn(H_empty, out_dir)
+                    self.assertTrue(all(p.exists() for p in files))
+            # All-zero, single-value, and sub-1e-3 matrices all render cleanly under LogNorm.
+            for label, mat in (
+                ("all_zero", np.zeros((2, 2))),
+                ("single_value", np.array([[1.0, 0.0], [0.0, 0.0]])),
+                ("tiny_pos", np.array([[0.0, 2e-4], [5e-4, 0.0]])),
+            ):
+                with self.subTest(matrix=label):
+                    files = ps._matrix_plot(
+                        mat, ["A/X", "B/Y"], "T", "S", "C", f"m-{label}", out_dir, "D", str
+                    )
+                    self.assertTrue(all(p.exists() for p in files))
+            # Init-only history has empty `top` in hubs().
+            H_init = type("FakeHistory", (), {})()
+            H_init.blobs = {"i": h.BlobInfo(5, 3, (), {})}
+            H_init.head = lambda: {"CslibFrontier/Init.lean": "i"}
+            files = ps.hubs(H_init, out_dir)
+            self.assertTrue(all(p.exists() for p in files))
+
+    def test_read_commits_and_churn_ref_and_zero_additions(self):
+        import plots_growth as pg
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            repo = root / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@e.invalid"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
+            (repo / "CslibFrontier" / "Crypto").mkdir(parents=True)
+            (repo / "CslibFrontier" / "Crypto" / "A.lean").write_text("def x := 1\n")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-qm", "c1"], check=True)
+            c1 = subprocess.run(
+                ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+            ).stdout.strip()
+            (repo / "CslibFrontier" / "Crypto" / "A.lean").write_text("def x := 1\ndef y := 2\n")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-qm", "c2"], check=True)
+
+            # Option-like ref is rejected by `--end-of-options`, not interpreted as a git flag.
+            with self.assertRaises(subprocess.CalledProcessError):
+                h.read_commits(repo, "--all")
+
+            # History retains `H.ref`, and `churn(H)` logs `H.ref` (c1, 1 line added) rather than HEAD (2 lines).
+            H = h.History(repo, ref=c1, cache=root / "blobs.json")
+            self.assertEqual(H.ref, c1)
+            out_files = pg.churn(H, root / "out")
+            csv_path = [p for p in out_files if p.suffix == ".csv"][0]
+            rows = list(csv.DictReader(csv_path.read_text().splitlines()))
+            self.assertEqual(sum(int(r["lines_added"]) for r in rows), 1)
+
+            # A.sum() == 0 (deletion-only or empty log) does not raise or produce NaN/inf.
+            fake_log = "C 1795000000\n0\t5\tCslibFrontier/Crypto/A.lean\n"
+            with mock.patch.object(
+                pg.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=fake_log, stderr="")
+            ):
+                out_del = pg.churn(H, root / "out_del")
+                self.assertTrue(all(p.exists() for p in out_del))
+
+    def test_evolution_and_atlas_guards_edges_glow_span_ffmpeg_sfdp_and_atomic_cache(self):
+        import atlas
+        import evolution as ev
+
+        info = lambda code, imps=(): h.BlobInfo(code + 1, code, tuple(imps), {})
+        H = type("FakeHistory", (), {})()
+        H.blobs = {"a": info(10), "b": info(20, ("CslibFrontier.Crypto.A",))}
+        # Equal commit timestamps (glow_span == 0) AND unmapped edge module in state.edges.
+        H.commits = [
+            h.Commit("1" * 40, 1795000000, "x", "c1", [("CslibFrontier/Crypto/A.lean", "a")]),
+            h.Commit("2" * 40, 1795000000, "x", "c2", [("CslibFrontier/Logics/B.lean", "b")]),
+        ]
+        st = ev.State(H)
+        for c in H.commits:
+            st.apply(c)
+        st.refresh()
+        st.edges.append(("CslibFrontier.Missing.Mod", "CslibFrontier.Crypto.A"))
+        pos = {"CslibFrontier.Crypto.A": (0.0, 0.0), "CslibFrontier.Logics.B": (1.0, 1.0)}
+        R_ev = ev.Renderer(H, 160, 90, pos=pos)
+        self.assertEqual(R_ev.draw(1795000000, st, smooth=1).size, (160, 90))
+        with mock.patch.object(atlas, "nested_layout", return_value=pos):
+            R_at = atlas.Atlas(H, 160, 90)
+        self.assertEqual(R_at.draw(1795000000, st, smooth=1).size, (160, 90))
+
+        # Non-finite y-coordinates (NaN/inf) must be filtered out before cKDTree and edge rendering.
+        for bad_y in (float("nan"), float("inf")):
+            bad_pos = {"CslibFrontier.Crypto.A": (0.0, bad_y), "CslibFrontier.Logics.B": (1.0, 1.0)}
+            with self.subTest(bad_y=bad_y):
+                R_ev_bad = ev.Renderer(H, 160, 90, pos=bad_pos)
+                self.assertEqual(R_ev_bad.draw(1795000000, st, smooth=1).size, (160, 90))
+                with mock.patch.object(atlas, "nested_layout", return_value=bad_pos):
+                    R_at_bad = atlas.Atlas(H, 160, 90)
+                self.assertEqual(R_at_bad.draw(1795000000, st, smooth=1).size, (160, 90))
+
+        # atlas.poster creates missing output directories cleanly.
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             mock.patch.object(atlas, "nested_layout", return_value=pos):
+            nested_out = Path(tmpdir) / "nested" / "out"
+            [poster_path] = atlas.poster(H, nested_out, width=160, height=90)
+            self.assertTrue(poster_path.is_file())
+
+        # Missing binary checks fail cleanly before launching subprocesses.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            with mock.patch.object(ev.shutil, "which", return_value=None):
+                with self.assertRaisesRegex(SystemExit, "sfdp"):
+                    ev._sfdp(["a"], [], {})
+            with mock.patch.object(atlas.shutil, "which", return_value=None):
+                with self.assertRaisesRegex(SystemExit, "ffmpeg"):
+                    atlas.video(H, out_dir, seconds=0.1, fps=5, width=64, height=64, hold=0)
+
+        # `_sfdp` passes explicit `timeout`; `has_sfdp` catches TimeoutExpired cleanly.
+        with mock.patch.object(ev.shutil, "which", return_value="/usr/bin/sfdp"), \
+             mock.patch.object(
+                 ev.subprocess,
+                 "run",
+                 return_value=subprocess.CompletedProcess([], 0, stdout="node 0 1.0 2.0\n", stderr=""),
+             ) as run_mock:
+            out_pos = ev._sfdp(["a"], [], {})
+            self.assertEqual(out_pos, {"a": (1.0, 2.0)})
+            self.assertEqual(run_mock.call_args.kwargs.get("timeout"), ev.SFDP_TIMEOUT)
+
+        prev_ok = ev._sfdp_ok
+        try:
+            ev._sfdp_ok = None
+            with mock.patch.object(ev.shutil, "which", return_value="/usr/bin/sfdp"), \
+                 mock.patch.object(
+                     ev.subprocess, "run", side_effect=subprocess.TimeoutExpired(["sfdp"], 15)
+                 ):
+                self.assertFalse(ev.has_sfdp())
+        finally:
+            ev._sfdp_ok = prev_ok
+
+        # Atomic cache write preserves old cache and cleans temp file when `os.replace` fails.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_dir = Path(tmpdir)
+            old_cache = cache_dir / "layout-old.json"
+            old_cache.write_text('{"keep": [0, 0]}')
+            new_cache = cache_dir / "layout-new.json"
+            with mock.patch.object(ev.os, "replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    ev._write_json_atomic(new_cache, {"a": [1, 2]}, stale_glob="layout-*.json")
+            self.assertTrue(old_cache.exists())
+            self.assertEqual([p.name for p in cache_dir.iterdir()], ["layout-old.json"])
+            # On success, new cache is published and old cache is pruned.
+            ev._write_json_atomic(new_cache, {"a": [1, 2]}, stale_glob="layout-*.json")
+            self.assertEqual([p.name for p in cache_dir.iterdir()], ["layout-new.json"])
+
+        # Equal-timestamp video works without ZeroDivisionError, and mid-stream errors close/terminate ffmpeg.
+        class FakeFFmpeg:
+            def __init__(self, fail_write: bool = False):
+                self.stdin = io.BytesIO()
+                self.terminated = False
+                self.waited = False
+                self._alive = True
+                if fail_write:
+                    def _boom(_b):
+                        raise BrokenPipeError("pipe closed")
+                    self.stdin.write = _boom  # type: ignore[method-assign]
+
+            def poll(self):
+                return None if self._alive else 0
+
+            def terminate(self):
+                self.terminated = True
+                self._alive = False
+
+            def kill(self):
+                self._alive = False
+
+            def wait(self, timeout=None):
+                self.waited = True
+                self._alive = False
+                return 0
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            for mod_name, fn, patch_layout in (
+                ("evolution", ev.video, mock.patch.object(ev, "layout", return_value=pos)),
+                ("atlas", atlas.video, mock.patch.object(atlas, "nested_layout", return_value=pos)),
+            ):
+                # Equal timestamps succeed (no ZeroDivisionError on glow_span == 0).
+                ff_ok = FakeFFmpeg(fail_write=False)
+                with self.subTest(mod=mod_name, case="equal_ts"), \
+                     patch_layout, \
+                     mock.patch.object(ev.shutil, "which", return_value="/usr/bin/tool"), \
+                     mock.patch.object(atlas.shutil, "which", return_value="/usr/bin/tool"), \
+                     mock.patch.object(subprocess, "Popen", return_value=ff_ok):
+                    res = fn(H, out_dir, seconds=0.2, fps=5, width=64, height=64, hold=0)
+                    self.assertTrue(res[1].exists())
+                    self.assertTrue(ff_ok.stdin.closed)
+                    self.assertTrue(ff_ok.waited)
+
+                # Mid-stream write failure closes stdin and terminates/waits ffmpeg cleanly.
+                ff_err = FakeFFmpeg(fail_write=True)
+                with self.subTest(mod=mod_name, case="cleanup_on_error"), \
+                     patch_layout, \
+                     mock.patch.object(ev.shutil, "which", return_value="/usr/bin/tool"), \
+                     mock.patch.object(atlas.shutil, "which", return_value="/usr/bin/tool"), \
+                     mock.patch.object(subprocess, "Popen", return_value=ff_err):
+                    with self.assertRaises(BrokenPipeError):
+                        fn(H, out_dir, seconds=0.2, fps=5, width=64, height=64, hold=0)
+                    self.assertTrue(ff_err.stdin.closed)
+                    self.assertTrue(ff_err.terminated)
+                    self.assertTrue(ff_err.waited)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Fintype.Pi
@@ -146,13 +147,7 @@ private theorem sq_card_mul_le_sum_pair_signBias {ι : Type*} [Fintype ι]
   have h2pos : (0 : ℝ) < (2 : ℝ) ^ Fintype.card ι := by positivity
   have hsum : ∑ A ∈ L, signBias (A.val + h) =
       (∑ y : ι → Bool, χ h y * ∑ A ∈ L, χ A.val y) / (2 ^ Fintype.card ι : ℝ) := by
-    simp only [signBias_eq_sum, χ, ← sum_div]
-    congr 1
-    rw [sum_comm]
-    exact sum_congr rfl fun y _ => by
-      rw [mul_sum]
-      exact sum_congr rfl fun A _ => by
-        rw [Pi.add_apply, signVal_bitEquiv_add, mul_comm]
+    sum_ring [signBias_eq_sum, χ, Pi.add_apply, signVal_bitEquiv_add]
   have hcs : (∑ y : ι → Bool, χ h y * ∑ A ∈ L, χ A.val y) ^ 2 ≤
       (2 ^ Fintype.card ι : ℝ) * ∑ y : ι → Bool, (∑ A ∈ L, χ A.val y) ^ 2 := by
     have h1 := sq_sum_le_card_mul_sum_sq (s := (univ : Finset (ι → Bool)))
@@ -173,13 +168,7 @@ private theorem sq_card_mul_le_sum_pair_signBias {ι : Type*} [Fintype ι]
             (2 : ℝ) ^ Fintype.card ι := mul_le_mul_of_nonneg_right hcs h2pos.le
       _ = (∑ y : ι → Bool, (∑ A ∈ L, χ A.val y) ^ 2) * ((2 : ℝ) ^ Fintype.card ι) ^ 2 := by ring
   refine hsq.trans_eq ?_
-  simp only [sq, sum_mul, mul_sum, signBias_eq_sum, χ, ← sum_div, Pi.add_apply,
-    signVal_bitEquiv_add]
-  congr 1
-  rw [sum_comm]
-  refine sum_congr rfl fun A₁ _ => ?_
-  rw [sum_comm]
-  exact sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => mul_comm _ _
+  sum_ring [signBias_eq_sum, χ, Pi.add_apply, signVal_bitEquiv_add]
 
 /-- One-sided Cauchy–Schwarz coset shift reduction for `signBias (A + h) ≥ η`. -/
 private theorem card_submodule_add_bias_pos_ge_le {ι : Type*} [Fintype ι]
@@ -316,11 +305,8 @@ private theorem abs_signBias_add_affineOf {ι : Type*} [Fintype ι] [DecidableEq
       |fourierCoeff (fun y => signVal (bitEquiv (h y))) S| := by
   have heq : signBias (h + (affineOf (c, S)).val) =
       signVal (bitEquiv c) * fourierCoeff (fun y => signVal (bitEquiv (h y))) S := by
-    rw [signBias_eq_sum, fourierCoeff_eq_sum, mul_div_assoc', mul_sum]
-    congr 1
-    refine sum_congr rfl fun y _ => ?_
-    simp only [Pi.add_apply, affineOf, signVal_bitEquiv_add, signVal_bitEquiv_sum_eq_chi]
-    ring
+    sum_ring [signBias_eq_sum, fourierCoeff_eq_sum, Pi.add_apply, affineOf,
+      signVal_bitEquiv_add, signVal_bitEquiv_sum_eq_chi]
   rw [heq, abs_mul, abs_signVal, one_mul]
 
 /-- **Parseval bias tail bound for random affine `𝔽₂`-polynomials**: for any finite coordinate type

@@ -92,11 +92,26 @@ class PruneTests(unittest.TestCase):
 
     def test_refuses_keys_of_the_wrong_kind(self):
         for keys, message in (({"keep": "lake-"}, "PACKAGES_KEY is not a packages key"),
-                              ({"snapshot": ""}, "SNAPSHOT_KEY is not a build key"),
+                              ({"snapshot": "lake-"}, "SNAPSHOT_KEY is not a build key"),
                               ({"snapshot": KEEP}, "SNAPSHOT_KEY is not a build key")):
             with self.subTest(keys=keys), self.assertRaisesRegex(SystemExit, message):
                 self.run_main(**keys)
             self.assertEqual(self.calls, [])
+
+    def test_empty_snapshot_keeps_packages_and_deletes_build_snapshots(self):
+        status, _ = self.run_main(snapshot="")
+        self.assertEqual(status, 0)
+        self.assertEqual(self.calls, [
+            ("GET", LIST_ENDPOINT),
+            *(("DELETE", f"{CACHES}/{number}") for number in (2, 3, 4, 7))])
+
+    def test_empty_snapshot_deletes_no_lake_entries_when_packages_missing(self):
+        entries = [e for e in ENTRIES if e["key"] != KEEP]
+        status, out = self.run_main(snapshot="", entries=entries)
+        self.assertEqual(status, 1)
+        self.assertEqual([method for method, _ in self.calls], ["GET"])
+        self.assertIn(
+            f"::warning::{KEEP} is not in the Actions cache; no lake- entries deleted", out)
 
     def test_prunes_superseded_rolling_entries_and_leaves_fixed_keys_alone(self):
         entries = [

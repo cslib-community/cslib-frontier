@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The batch lengths of the hash chain
@@ -185,16 +185,10 @@ theorem mul_stop_sub_one_le (hδ1 : δ ≤ 1) :
   have hδ0 : 0 < δ := pos_of_mul_pos_left hδ (Nat.cast_nonneg _)
   have hr : (0 : ℝ) < r₀ := pos_of_mul_pos_right hδ hδ0.le
   have h4 : δ ≤ (1 - κ) ^ (stop κ δ r₀ - 1) := le_of_mul_le_mul_right (h2.trans h3) hr
-  have h5 : (1 - κ) ^ (stop κ δ r₀ - 1) ≤ Real.exp (-κ * (stop κ δ r₀ - 1 : ℕ)) := by
-    rw [show -κ * ((stop κ δ r₀ - 1 : ℕ) : ℝ) = (stop κ δ r₀ - 1 : ℕ) * (-κ) by ring,
-      Real.exp_natCast_mul]
-    exact pow_le_pow_left₀ (by linarith) (by linarith [Real.add_one_le_exp (-κ)]) _
-  have h6 : Real.log δ ≤ -κ * (stop κ δ r₀ - 1 : ℕ) := by
-    rw [← Real.log_exp (-κ * _)]
-    exact Real.log_le_log hδ0 (h4.trans h5)
-  rw [one_div, Real.log_inv]
-  push_cast [h1] at h6
-  linarith
+  have h5 := Real.one_sub_pow_le_exp (R := stop κ δ r₀ - 1) hκ1 le_rfl
+  have h45 := h4.trans h5
+  rw [Nat.cast_sub h1, Nat.cast_one] at h45
+  real_log [h45]
 
 end Stop
 

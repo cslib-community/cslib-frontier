@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollar
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Mirror
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
-import CslibFrontier.Foundations.Geometry.Orthogonal.Join
-import CslibFrontier.Foundations.Geometry.Orthogonal.Reverse
+import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Tactic.NormNum
 

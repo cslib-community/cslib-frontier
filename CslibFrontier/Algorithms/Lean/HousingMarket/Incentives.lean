@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.HousingMarket.TopTradingCycles
-import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.PeriodicPts
+import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 
 /-!
 # Strategy-proofness of top trading cycles

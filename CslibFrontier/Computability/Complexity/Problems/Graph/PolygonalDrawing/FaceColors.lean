@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Real
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Components
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
-import CslibFrontier.Foundations.Geometry.Polygonal.RayParityTransport
+import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!

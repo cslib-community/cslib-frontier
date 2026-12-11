@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.CubePoints
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.UnitExponent
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 /-! Tests of the cube points and of the unit exponents of a spectral point, as a client: a vertex

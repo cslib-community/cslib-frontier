@@ -71,7 +71,7 @@ full-independence Chernoff bounds.
   `dens_sum_totalProbeComplexity_standardRun_gt_le_of_whp`.
 * `slotBinExpSum_eq_sum_present`, `totalProbeComplexity_le_slotBinExpSum`,
   `one_add_binExp_le_snapshotProbeBound`, `validOpSeq_map_insert`,
-  `slotBinExpSum_run_map_insert_le`, `slotBinExpSum_run_append_le`.
+  `epochPreSet_spec`, `slotBinExpSum_run_map_insert_le`, `slotBinExpSum_run_append_le`.
 
 ## References
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul and M. Liu,
@@ -1358,7 +1358,11 @@ private theorem no_insert_imp_mem_init_and_no_delete {α : Type*} [DecidableEq �
     · simp only [List.mem_singleton] at h2
       exact h2 ▸ hne
 
-private theorem epochPreSet_spec {α : Type*} [DecidableEq α]
+/-- Pure combinatorial specification of `epochPreSet A₀ epochOps x`: `x` is excluded from
+its insertion-time snapshot (`x ∉ epochPreSet A₀ epochOps x`), the snapshot cardinality is
+strictly below `M` (`#(epochPreSet A₀ epochOps x) < M`), and every key in the snapshot belongs
+to `A₀ ∪ opsBalls epochOps`. -/
+theorem epochPreSet_spec {α : Type*} [DecidableEq α]
     {M : ℕ} {A₀ : Finset α} {epochOps : List (Op α)}
     (hcard₀ : #A₀ ≤ M) (hval_ep : ValidOpSeqFrom M A₀ epochOps)
     {x : α} (hx : x ∈ activeSetFrom A₀ epochOps) :

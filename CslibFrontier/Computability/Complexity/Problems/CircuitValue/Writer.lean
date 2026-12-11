@@ -248,8 +248,7 @@ private theorem halt_inSpace :
     ComputableInSpace S.machine.halt encNat3 encBool wBudget := by
   have hin : (fun s => (encNat3 s).length) ≼ wBudget := .of_le fun _ => by
     simp only [wBudget]; omega
-  have hph := (ComputableInSpace.fst encNat (encProd encNat encNat)).weaken hin
-  exact budget_natEq hph (budget_const (encB := encNat) 3)
+  space [machine]
 
 variable {S}
 

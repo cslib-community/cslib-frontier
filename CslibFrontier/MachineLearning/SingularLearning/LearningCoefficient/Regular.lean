@@ -12,6 +12,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
 public import Mathlib.Analysis.Calculus.FDeriv.Basic
 import CslibFrontier.Foundations.Analysis.Calculus.FDeriv.SecondOrder
 import CslibFrontier.Foundations.Analysis.Normed.Coercive
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 
 /-!
@@ -142,12 +143,7 @@ theorem learningCoeff_norm_sub_sq (w₀ : E) :
       (hpow (by linarith)).eventually (gt_mem_nhds hc0)
     obtain ⟨ε, ⟨hε, hεr⟩, hvb, hbn⟩ := ((hsmall r hr).and (hev.and hlt)).exists
     rw [hvol r ε hr hε hεr, ENNReal.ofReal_lt_ofReal_iff (by positivity)] at hvb
-    have hsplit : ε ^ b = ε ^ (b - n) * ε ^ n := by
-      rw [← Real.rpow_add hε]
-      ring_nf
-    have : ε ^ b < ε ^ n * c := by
-      rw [hsplit, mul_comm (ε ^ (b - n))]
-      exact mul_lt_mul_of_pos_left hbn (by positivity)
+    have : ε ^ b < ε ^ n * c := by real_log [hbn]
     exact absurd (hvb.trans this) (lt_irrefl _)
   · refine le_of_forall_lt fun a ha => ?_
     obtain ⟨b, hab, hbn⟩ := EReal.lt_iff_exists_real_btwn.1 ha
@@ -162,11 +158,7 @@ theorem learningCoeff_norm_sub_sq (w₀ : E) :
     filter_upwards [hsmall 1 one_pos, hle] with ε ⟨hε, hε1⟩ hle'
     rw [hvol 1 ε one_pos hε hε1]
     refine ENNReal.ofReal_le_ofReal ?_
-    have hsplit : ε ^ n = ε ^ (n - b) * ε ^ b := by
-      rw [← Real.rpow_add hε]
-      ring_nf
-    rw [hsplit, mul_right_comm]
-    exact mul_le_of_le_one_left (by positivity) hle'
+    real_log [hle']
 
 /-- **A regular minimum.** If near `w₀` a function lies between `c ‖w - w₀‖ ^ 2` and
 `C ‖w - w₀‖ ^ 2`, with `0 < c` and any `C`, then its local learning coefficient at `w₀` is

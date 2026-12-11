@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Combinatorics.FiniteCover
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Cslib.Computability.Circuit.Boolean.Counting
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Algebra.Order.Floor.Semiring
@@ -530,14 +531,8 @@ theorem exists_formula_separating_gapMCSP_of_queryList {s₁ s₂ : ℕ → ℕ}
   obtain ⟨F, hFeval, hFleaf⟩ := exists_formula_all_ofFunction_SuccinctMCSP n qs
   have hsum : (qs.map fun p =>
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
-        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤ qs.length * L := by
-    have hmap := List.sum_le_length_nsmul
-      (qs.map fun p => formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
-        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))) L (by
-      intro x hx
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-      exact hL p hp)
-    simpa only [List.length_map, smul_eq_mul] using hmap
+        (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤ qs.length * L :=
+    List.sum_map_le_length_mul hL
   refine ⟨F, hFleaf.trans hsum, fun T hyes => ?_, fun T hnoT => ?_⟩
   · rw [hFeval T, decide_eq_true_eq]
     intro p hp
@@ -1033,19 +1028,10 @@ theorem exists_formula_separating_approxMCSP_of_agrees
   have hsum : (qs.map fun p =>
       formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))).sum ≤
         (2 ^ n + 1) * B := by
-    have hmap := List.sum_le_length_nsmul
-      (qs.map fun p => formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n p.1.card p.2))) B
-      (by
-        intro x hx
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-        obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
-        refine hB (Finset.univ.image (ωs j)).card ?_
-        calc (Finset.univ.image (ωs j)).card
-            ≤ (Finset.univ : Finset (Fin (k n * (M + 2)))).card := Finset.card_image_le
-          _ = k n * (M + 2) := by simp)
-    refine hmap.trans ?_
-    simp only [qs, List.length_map, List.length_ofFn, smul_eq_mul]
-    exact Nat.mul_le_mul_right B (Nat.le_succ _)
+    refine (List.sum_map_le_length_mul (c := B) fun p hp => ?_).trans ?_
+    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hp
+      exact hB _ (Finset.card_image_le.trans (by simp))
+    · simpa only [qs, List.length_ofFn, Nat.cast_id] using Nat.mul_le_mul_right B (Nat.le_succ _)
   refine ⟨F, hFleaf.trans hsum, fun T hT => ?_, fun T hT => ?_⟩
   · rw [hFeval T, decide_eq_true_eq]
     intro p hp

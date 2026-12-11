@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ProtectedMiddle
 public import Mathlib.Topology.Homotopy.Path
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.Topology.PathHomotopy
+import CslibFrontier.Foundations.Topology.Path
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Topology.Homotopy.Affine
 

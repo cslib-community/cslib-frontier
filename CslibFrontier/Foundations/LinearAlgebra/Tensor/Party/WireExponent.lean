@@ -69,7 +69,7 @@ variable {I J A : Type} [Fintype I] [DecidableEq I] [Fintype J] [DecidableEq J] 
 
 section CommSemiring
 
-variable {K : Type} [CommSemiring K]
+variable {K : Type*} [CommSemiring K]
 
 /-- A unit tensor whose legs `π` follow a connected graph (with edges from `a e` to `b e`) is a
 restriction of the product of the wires on the edges. Of the graph only connectedness is used: a
@@ -181,7 +181,7 @@ end CommSemiring
 
 section Field
 
-variable {K : Type} [Field K]
+variable {K : Type*} [Field K]
 
 namespace SpectralPoint
 
