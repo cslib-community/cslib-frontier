@@ -1021,14 +1021,16 @@ private theorem savickyZak_upper_bound {p : ℕ} (hp : 3 ≤ p) :
 
 /-! ### Character-orthogonality subset-sum surjectivity on `ZMod p` (`p ≥ 251`) -/
 
-private theorem norm_one_add_zmodChar_sq (p : ℕ) (r : ZMod p) :
+private theorem norm_one_add_zmodChar_sq (p : ℕ) [NeZero p] (r : ZMod p) :
     ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 =
       2 + 2 * Real.cos (2 * Real.pi * (r.val : ℝ) / (p : ℝ)) := by
   set θ : ℝ := 2 * Real.pi * (r.val : ℝ) / (p : ℝ)
   have hchar : Matrix.zmodChar p r = Complex.cos θ + Complex.sin θ * Complex.I := by
-    rw [Matrix.zmodChar]
+    rw [Matrix.zmodChar_eq_exp]
     have harg : 2 * Real.pi * Complex.I * (r.val : ℂ) / (p : ℂ) = (θ : ℂ) * Complex.I := by
-      simp only [θ]; push_cast; ring
+      simp only [θ]
+      push_cast
+      ring
     rw [harg, Complex.exp_mul_I]
   rw [hchar, ← Complex.normSq_eq_norm_sq, Complex.normSq_apply]
   have hre : ((1 : ℂ) + (Complex.cos θ + Complex.sin θ * Complex.I)).re = 1 + Real.cos θ := by
@@ -1038,17 +1040,17 @@ private theorem norm_one_add_zmodChar_sq (p : ℕ) (r : ZMod p) :
   rw [hre, him]
   linear_combination Real.cos_sq_add_sin_sq θ
 
-private theorem norm_one_add_zmodChar_sq_le_four (p : ℕ) (r : ZMod p) :
+private theorem norm_one_add_zmodChar_sq_le_four (p : ℕ) [NeZero p] (r : ZMod p) :
     ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ 4 := by
   rw [norm_one_add_zmodChar_sq]
   linarith [Real.cos_le_one (2 * Real.pi * (r.val : ℝ) / (p : ℝ))]
 
-private theorem norm_one_add_zmodChar_sq_le_three {p : ℕ} (hp : 0 < p) {r : ZMod p}
+private theorem norm_one_add_zmodChar_sq_le_three {p : ℕ} [NeZero p] {r : ZMod p}
     (hlo : p ≤ 6 * r.val) (hhi : 6 * r.val ≤ 5 * p) :
     ‖(1 : ℂ) + Matrix.zmodChar p r‖ ^ 2 ≤ 3 := by
   rw [norm_one_add_zmodChar_sq]
   set θ : ℝ := 2 * Real.pi * (r.val : ℝ) / (p : ℝ)
-  have hp_r : (0 : ℝ) < p := Nat.cast_pos.mpr hp
+  have hp_r : (0 : ℝ) < p := Nat.cast_pos.mpr (NeZero.pos p)
   have hpi : 0 < Real.pi := Real.pi_pos
   have hθ_lo : Real.pi / 3 ≤ θ := by
     dsimp only [θ]
@@ -1180,7 +1182,7 @@ private theorem subset_sum_zmod_char_term_lt {p : ℕ} [Fact p.Prime] (hp : 251 
       by_contra hge
       exact hrNotBad (subset_union_right (mem_image.mpr
         ⟨r.val, mem_Icc.mpr ⟨by omega, hr_lt⟩, ZMod.natCast_zmod_val r⟩))
-    exact norm_one_add_zmodChar_sq_le_three (by omega) (by omega) (by omega)
+    exact norm_one_add_zmodChar_sq_le_three (by omega) (by omega)
   have hsplit_T : T = T \ Bad ∪ T ∩ Bad := (sdiff_union_inter T Bad).symm
   have hprod_bound : M ^ 2 ≤ (4 : ℝ) ^ S.card * (3 / 4 : ℝ) ^ ((p + 1) / 6) := by
     rw [hM_sq, hsplit_T, prod_union (disjoint_sdiff_inter T Bad)]
