@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MaskingJoint
 public import CslibFrontier.Probability.ShiftMixture
-import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 import CslibFrontier.Probability.MaskingChiSquare
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
 public import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.Algebra.Order.Chebyshev
