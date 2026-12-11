@@ -59,7 +59,8 @@ A machine configuration `RData r` holds `r` registers (`regs : Fin r → ℕ`), 
   `DemonicGrow` recovers canonical zero-extended memory.
 * `Cslib.WordRAM.Resizable.evalResizable_eq_some`: extracting `Op.BoundedAccess`, `Op.eval`,
   and unchanged frontier from a successful `evalResizable` step.
-* `Cslib.WordRAM.Resizable.RDemonicExec.of_execBounded`,
+* `Cslib.WordRAM.Resizable.RDemonicExec.post_frontier_le`,
+  `Cslib.WordRAM.Resizable.RDemonicExec.of_execBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.of_realizesBounded`,
   `Cslib.WordRAM.Resizable.RDemonicExec.mapSimulates`: lifting `ExecBounded`/`RealizesBounded`
   programs and transporting bases.
@@ -636,6 +637,26 @@ theorem RDemonicExec.exists_post_frontier_le {w L_peak n : ℕ} {c : RCode B r} 
   | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
   | skip hL hp | loop_exit hL _ hp | loopUntil_exit hL _ hp => exact ⟨_, hp, hL⟩
   | mono _ _ hPQ ih => exact ih.imp fun y h => ⟨hPQ y h.1, h.2⟩
+
+/-- Strengthen any `RDemonicExec w L_peak` postcondition with the terminal frontier bound
+`y.frontier ≤ L_peak`. -/
+theorem RDemonicExec.post_frontier_le {w L_peak T : ℕ} {c : RCode B r} {x : RData r}
+    {P : RData r → Prop} (h : RDemonicExec w L_peak c x T P) :
+    RDemonicExec w L_peak c x T fun y => P y ∧ y.frontier ≤ L_peak := by
+  induction h with
+  | skip hL hp => exact .skip hL ⟨hp, hL⟩
+  | op hL he hp => exact .op hL he ⟨hp, (evalResizable_frontier_eq he).le.trans hL⟩
+  | grow hL hf hp => exact .grow hL hf fun m hm => ⟨hp m hm, hL⟩
+  | shrink hL hk hp => exact .shrink hL hk ⟨hp, (Nat.sub_le _ _).trans hL⟩
+  | rand hL hf hp => exact .rand hL hf fun v hv => ⟨hp v hv, hL⟩
+  | seq _ _ ih₁ ih₂ => exact ih₁.seq fun y ⟨hy, _⟩ => ih₂ y hy
+  | branch_pos hc _ ih => exact .branch_pos hc ih
+  | branch_neg hc _ ih => exact .branch_neg hc ih
+  | loop_exit hL hc hp => exact .loop_exit hL hc ⟨hp, hL⟩
+  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb fun y ⟨hy, _⟩ => ihl y hy
+  | loopUntil_exit hL hc hp => exact .loopUntil_exit hL hc ⟨hp, hL⟩
+  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb fun y ⟨hy, _⟩ => ihl y hy
+  | mono _ hT hPQ ih => exact .mono ih hT fun y ⟨hp, hf⟩ => ⟨hPQ y hp, hf⟩
 
 namespace RDemonicExec
 

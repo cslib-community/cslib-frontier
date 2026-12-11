@@ -268,6 +268,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Combinatorics.MajorityVote
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Scatter
 public import CslibFrontier.Foundations.Probability.Gaussian.PolynomialDense
+public import CslibFrontier.DataStructure.WordRAM.Resizable.WordSizeRegisterReduce
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsening
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound
@@ -13329,6 +13330,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Malleabilit
 public import CslibFrontier.Probability.PMF.Independence
 public import CslibFrontier.Foundations.Data.BitString.OddPairs
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.HeavyCount
+public import CslibFrontier.DataStructure.WordRAM.Resizable.WordSize
 public import CslibFrontier.Computability.Circuit.Support
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Algorithms.Sorting.Counting

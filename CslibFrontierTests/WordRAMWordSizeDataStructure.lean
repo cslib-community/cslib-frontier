@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.DataStructure.WordRAM.WordSizeRand
+import CslibFrontier.DataStructure.WordRAM.Resizable.WordSizeRegisterReduce
 
 set_option linter.privateModule false
 
@@ -29,6 +30,10 @@ Plain-`module` instantiation checks (without `import all`) covering growing (`w�
   (with a nontrivial uniform-coin transcript `Contract` and an unguarded total decoder exercised via
   `saturatingDecode`), and growing/shrinking chaining via `adjustAndReduceRandStateTransition` and
   `adjustAndReduceObliviousSequence`.
+* Resizable deterministic `StateTransitionImpl` (both empty and nonempty `k_init = 1`,
+  `inRegs = [0]` witnesses, exercising the `w₂ < w₁ →` guard in the growing regime and the
+  `w₁ < w₂ →` guard in the shrinking regime) and base-zero register-count reduction via
+  `adjustAndReduceRStateTransitionBaseZero`.
 -/
 
 namespace CslibFrontierTests.WordRAMWordSizeDataStructure
@@ -1131,5 +1136,355 @@ example :
     (a := 0) (base := 0) (S := 1) (w₁ := 2) (w₂ := 4) (by decide) (by decide) (by decide) [] []
     (fun h => absurd h (by decide)) hinit.1 (fun _ _ => rfl) hinit.2.1 (fun _ h => nomatch h) hrb
   exact ⟨by simp [c, IsLoopUntilFree], μ, hcd⟩
+
+/-! ## 4. Resizable Deterministic Wrappers and Base-Zero Register Reduction -/
+
+private theorem rdemonic_unique {B : Basis} {r w L₁ L₂ n₁ n₂ : ℕ} (out : Fin r) {c : RCode B r}
+    {x y₁ y₂ : RData r} (h₁ : RDemonicExec w L₁ c x n₁ (· = y₁))
+    (h₂ : RDemonicExec w L₂ c x n₂ (· = y₂)) : y₁ = y₂ := by
+  have e₁ := (ExecRCodeDist.of_demonicExec h₁).toExecRProgramDist out
+  have e₂ := (ExecRCodeDist.of_demonicExec h₂).toExecRProgramDist out
+  have h := (e₁.iSup_evalRandDemonic_halted_eq (fun _ _ _ => 0) y₁).symm.trans
+    (e₂.iSup_evalRandDemonic_halted_eq (fun _ _ _ => 0) y₁)
+  simpa using h
+
+private def twoRegRSub (isExact : Bool) : Resizable.SubroutineCode (wordBasis isExact) 2 0 where
+  baseReg := 1
+  initParams := ⟨Fin.elim0, fun j => j.elim0⟩
+  input _ := false
+  input_baseReg_false := rfl
+  initCode := .seq (.grow 0) (.seq (.op (.const 0 1)) (.seq (.op (.const 1 0)) (.op (.store 1 0))))
+  code := .seq (.grow 0) (.seq (.op (.load 0 1)) .shrink)
+
+private theorem twoRegR_init_exec (isExact : Bool) {w₁ : ℕ} (hw₁ : 2 ≤ w₁) {x₀ : RData 2}
+    (hfr₀ : x₀.frontier = 0) :
+    let y : RData 2 := ⟨fun i => if i = 0 then 1 else 0, fun a => if a = 0 then 1 else 0, 1⟩
+    RDemonicExec w₁ 1 (twoRegRSub isExact).initCode x₀ 4 (· = y) := by
+  have h1f := fits_of_lt_four hw₁ (by decide : 1 < 4)
+  rw [show (4 : ℕ) = 1 + 3 from rfl]
+  refine RDemonicExec.grow_seq (x := x₀) (L_peak := 1) (by omega)
+    (by
+      rw [hfr₀]
+      exact h1f) fun m₁ hm₁ => ?_
+  let x₁ : RData 2 := ⟨Function.update x₀.regs 0 x₀.frontier, m₁, x₀.frontier + 1⟩
+  have e1 := RDemonicExec.const (B := wordBasis isExact) (w := w₁) (L_peak := 1) (x := x₁)
+    (d := 0) (v := 1) (by dsimp only [x₁]; omega) h1f
+  let x₂ := x₁.set 0 1
+  have e2 := RDemonicExec.const (B := wordBasis isExact) (w := w₁) (L_peak := 1) (x := x₂)
+    (d := 1) (v := 0) (by simp [x₂, x₁, hfr₀]) (fits_zero w₁)
+  let x₃ := x₂.set 1 0
+  have e3 : RDemonicExec (B := wordBasis isExact) w₁ 1 (.op (.store 1 0)) x₃ 1
+      (· = ⟨x₃.regs, Function.update m₁ 0 1, 1⟩) :=
+    RDemonicExec.op (by simp [x₃, x₂, x₁, hfr₀])
+      (by simp [evalResizable, x₃, x₂, x₁, hfr₀, RData.set, RData.write]) rfl
+  refine (e1.seq_eq (e2.seq_eq (e3.mono le_rfl fun z hz => ?_))).mono (by omega) fun _ h => h
+  subst hz
+  ext q
+  · fin_cases q <;> rfl
+  · by_cases h0 : q = 0
+    · subst h0
+      simp
+    · simp [h0, hm₁.2.2 q (by omega)]
+  · rfl
+
+private theorem twoRegR_init_bdd {w₁ : ℕ} (hw₁ : 2 ≤ w₁) :
+    RData.Bounded w₁
+      (⟨fun i : Fin 2 => if i = 0 then 1 else 0, fun a => if a = 0 then 1 else 0, 1⟩ : RData 2) :=
+  ⟨⟨fun i => by fin_cases i <;> exact fits_of_lt_four hw₁ (by decide),
+    fun a => by
+      change Fits w₁ (if a = 0 then 1 else 0)
+      split_ifs <;> exact fits_of_lt_four hw₁ (by decide)⟩,
+    fits_of_lt_four hw₁ (by decide),
+    fun a ha => by
+      change (if a = 0 then 1 else 0) = 0
+      dsimp only [RData.toData] at ha
+      simp [show a ≠ 0 by omega]⟩
+
+private theorem twoRegR_set_bdd {w₁ v : ℕ} (hw₁ : 2 ≤ w₁) (hv : v < 4) {x : RData 2}
+    (hx : x.Bounded w₁) (hfr : x.frontier = 1) :
+    RData.Bounded w₁ (⟨(x.set 0 v).regs, x.mem, 1⟩ : RData 2) :=
+  ⟨⟨fun i => by
+      change Fits w₁ (Function.update x.regs 0 v i)
+      fin_cases i
+      · exact fits_of_lt_four hw₁ (by simpa using hv)
+      · exact hx.regs_fits 1,
+    hx.1.2⟩, fits_of_lt_four hw₁ (show 1 < 4 by decide),
+    fun a (ha : 1 ≤ a) => hx.zero_above (show x.frontier ≤ a by omega)⟩
+
+private theorem twoRegR_code_exec (isExact : Bool) {w₁ : ℕ} (hw₁ : 2 ≤ w₁) {x : RData 2}
+    (hfr : x.frontier = 1) (hb : x.regs 1 = 0) (hm0 : x.mem 0 = 1) (hz : ∀ a, 1 ≤ a → x.mem a = 0) :
+    let y : RData 2 := ⟨(x.set 0 1).regs, x.mem, 1⟩
+    RDemonicExec w₁ 2 (twoRegRSub isExact).code x 3 (· = y) := by
+  have h2f := fits_of_lt_four hw₁ (by decide : 2 < 4)
+  rw [show (3 : ℕ) = 1 + 2 from rfl]
+  refine RDemonicExec.grow_seq (x := x) (L_peak := 2) (by omega)
+    (by
+      rw [hfr]
+      exact h2f) fun m₁ hm₁ => ?_
+  let x₁ : RData 2 := ⟨Function.update x.regs 0 x.frontier, m₁, x.frontier + 1⟩
+  have e1 : RDemonicExec (B := wordBasis isExact) w₁ 2 (.op (.load 0 1)) x₁ 1 (· = x₁.set 0 1) :=
+    RDemonicExec.op (by dsimp only [x₁]; omega)
+      (by simp [evalResizable, x₁, hfr, hb, hm₁.1 0 (by omega), hm0, RData.set]) rfl
+  let x₂ := x₁.set 0 1
+  have e2 : RDemonicExec (B := wordBasis isExact) w₁ 2 .shrink x₂ 1
+      (· = ⟨x₂.regs, clear m₁ 1 1, 1⟩) :=
+    RDemonicExec.shrink (by simp [x₂, x₁, hfr]) (by simp [x₂, x₁, hfr]) (by simp [x₂, x₁, hfr])
+  refine (e1.seq_eq (e2.mono le_rfl fun z hz' => ?_)).mono (by omega) fun _ h => h
+  subst hz'
+  ext q
+  · fin_cases q <;> simp [x₂, x₁, RData.set]
+  · by_cases h0 : q = 0
+    · subst h0
+      simp [clear, hm₁.1 0 (by omega)]
+    · by_cases h1 : q = 1
+      · subst h1
+        simp [clear, hz 1 le_rfl]
+      · simp [clear, hm₁.2.2 q (by omega), hz q (by omega)]
+  · rfl
+
+private abbrev twoRegRCert (isExact : Bool) (w₁ : ℕ) (hw₁ : 2 ≤ w₁) :
+    Resizable.StateTransitionImpl (twoRegRSub isExact) oneSpec w₁ 0 Fin.elim0 .unit where
+  spaceBound _ := 1
+  peakSpaceBound _ _ := 2
+  initTime := 4
+  charge _ _ := 3
+  rep _ x := x.Bounded w₁ ∧ x.frontier = 1 ∧ x.regs 1 = 0 ∧ x.mem 0 = 1
+  encode _ _ := 0
+  argMatch _ _ := True
+  decode _ regs := some (regs 0)
+  bounded hr := hr.1
+  frontier_le hr := ⟨Nat.zero_le _, by omega, hr.2.2.1⟩
+  rep_supported hreg hfr hmem hb' hr :=
+    ⟨hb', hfr.trans hr.2.1, (hreg 1 rfl).trans hr.2.2.1,
+      (hmem 0 (Nat.zero_le _) (by omega)).trans hr.2.2.2⟩
+  potential_supported _ _ _ _ := rfl
+  arguments_fit _ _ _ h := by simp [twoRegRSub] at h
+  encode_matches _ _ := trivial
+  init_exec _ hfr₀ _ _ :=
+    ⟨_, twoRegR_init_exec isExact hw₁ hfr₀, ⟨twoRegR_init_bdd hw₁, rfl, rfl, rfl⟩,
+      le_rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  step_exec _ hr _ _ _ :=
+    ⟨_, .unit, 1, 3, twoRegR_code_exec isExact hw₁ hr.2.1 hr.2.2.1 hr.2.2.2
+      (fun _ ha => hr.1.zero_above (by omega)), rfl, rfl,
+      ⟨twoRegR_set_bdd hw₁ (by decide) hr.1 hr.2.1, rfl, hr.2.2.1, hr.2.2.2⟩,
+      fun _ h => absurd h (Nat.not_lt_zero _), le_rfl⟩
+
+private theorem twoRegR_hout_fit {isExact : Bool} {w₁ w₂ : ℕ} (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂)
+    {s : oneSpec.State} {x : RData 2} (o : oneSpec.Op) {y : RData 2} {n : ℕ}
+    (hr : (twoRegRCert isExact w₁ hw₁).rep s x) (_ : oneSpec.valid s o)
+    (_ : (twoRegRCert isExact w₁ hw₁).argMatch o x.regs)
+    (hex : RDemonicExec w₁ ((twoRegRCert isExact w₁ hw₁).peakSpaceBound s o)
+      (twoRegRSub isExact).code x n (· = y))
+    (i : Fin 2) (hi : i ∈ ([0] : List (Fin 2))) : Fits w₂ (y.regs i) := by
+  simp only [List.mem_singleton] at hi
+  subst hi
+  have hdet := twoRegR_code_exec isExact hw₁ hr.2.1 hr.2.2.1 hr.2.2.2
+    fun _ ha => hr.1.zero_above (by omega)
+  rw [rdemonic_unique 0 hex hdet]
+  simpa [RData.set] using fits_of_lt_four hw₂ (by decide)
+
+private abbrev mkAdjR (isExact : Bool) (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂)
+    (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁) (hfit₀ : w₁ < w₂ → Fits w₁ 1)
+    (hpeak : w₁ < w₂ → Fits w₁ 2) :=
+  Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
+    (twoRegRCert isExact w₁ hw₁) [] [0]
+    (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
+    hw₂ hC (fun _ => hw₁_fit) (fun _ j => j.elim0) hfit₀ (fun hlt {_} _ _ => hpeak hlt)
+    (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
+    (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
+    (fun _ => twoRegR_hout_fit (isExact := isExact) hw₁ hw₂)
+
+private abbrev mkAdjRedR (isExact : Bool) (w₁ w₂ C : ℕ) (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂)
+    (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁) (hfit₀ : w₁ < w₂ → Fits w₁ 1)
+    (hpeak : w₁ < w₂ → Fits w₁ 2) :=
+  Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := C) (w₂ := w₂)
+    (twoRegRCert isExact w₁ hw₁) [] [0] List.nodup_nil
+    (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
+    hw₂ hC (fun _ => hw₁_fit) (fun _ j => j.elim0) hfit₀ (fun hlt {_} _ _ => hpeak hlt)
+    (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
+    (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
+    (fun _ => twoRegR_hout_fit (isExact := isExact) hw₁ hw₂)
+
+/-- Resizable deterministic `adjustRStateTransition` and `adjustAndReduceRStateTransitionBaseZero`
+across both bases for growing (`2 → 4`, `C = 1`) and shrinking (`5 → 3`, `C = 2`, discharging the
+`w₁ < w₂ →` source-width fit guards vacuously), plus `.toStandard`. -/
+example (isExact : Bool) :
+    let grow := mkAdjR isExact 2 4 1 1 (by decide) (by decide) (by decide) (by decide)
+      (fun _ => by decide) (fun _ => by decide)
+    let shrink := (mkAdjR isExact 5 3 2 1 (by decide) (by decide) (by decide) (by decide)
+      (fun h => absurd h (by decide)) (fun h => absurd h (by decide))).toStandard
+    let growR := mkAdjRedR isExact 2 4 1 (by decide) (by decide) (by decide) (by decide)
+      (fun _ => by decide) (fun _ => by decide)
+    let shrinkR := (mkAdjRedR isExact 5 3 2 (by decide) (by decide) (by decide) (by decide)
+      (fun h => absurd h (by decide)) (fun h => absurd h (by decide))).toStandard
+    grow.spaceBound .unit = 1 ∧ grow.peakSpaceBound .unit .unit = 1 ∧
+      shrink.spaceBound .unit = 2 ∧ shrink.peakSpaceBound .unit .unit = 4 ∧
+      Resizable.RegisterReduce.resPhysRegs 0 0 1 = 3 ∧
+      growR.spaceBound .unit = packedWords 1 2 4 + (rBidirRegs 2 1 + 1) ∧
+      growR.peakSpaceBound .unit .unit = packedWords 2 2 4 + (rBidirRegs 2 1 + 1) ∧
+      shrinkR.spaceBound .unit = packedWords 1 5 3 + (rBidirRegs 2 2 + 1) ∧
+      shrinkR.peakSpaceBound .unit .unit = packedWords 2 5 3 + (rBidirRegs 2 2 + 1) :=
+  ⟨by cases isExact <;> decide, by cases isExact <;> decide,
+    by cases isExact <;> decide, by cases isExact <;> decide, rfl, rfl, rfl, rfl, rfl⟩
+
+private abbrev storeBitRSpec : StateTransitionSpec.{0, 0, 0} where
+  State := ℕ
+  Op := Fin 2
+  Result _ := ℕ
+  valid _ _ := True
+  step _ o s' a := s' = o.val ∧ a = o.val
+
+private def paramRSub (isExact : Bool) : Resizable.SubroutineCode (wordBasis isExact) 2 1 where
+  baseReg := 1
+  initParams := ⟨fun _ => 0, fun i j _ => Fin.ext (by omega)⟩
+  input i := i == 0
+  input_baseReg_false := rfl
+  initCode := .seq (.grow 1) (.op (.store 1 0))
+  code := .seq (.op (.store 1 0)) (.op (.load 0 1))
+
+private theorem paramR_code_exec (isExact : Bool) {w₁ : ℕ} {x : RData 2} (o : Fin 2)
+    (hfr : x.frontier = 1) (hb : x.regs 1 = 0) (hin : x.regs 0 = o.val) :
+    RDemonicExec w₁ 1 (paramRSub isExact).code x 2 (· = x.write 0 o.val) := by
+  have e1 : RDemonicExec (B := wordBasis isExact) w₁ 1 (.op (.store 1 0)) x 1
+      (· = x.write 0 o.val) :=
+    RDemonicExec.op (by omega) (by simp [evalResizable, hfr, hb, hin]) rfl
+  have e2 : RDemonicExec (B := wordBasis isExact) w₁ 1 (.op (.load 0 1)) (x.write 0 o.val) 1
+      (· = (x.write 0 o.val).set 0 o.val) :=
+    RDemonicExec.op (by simp [RData.write, hfr])
+      (by simp [evalResizable, hfr, hb, RData.write]) rfl
+  refine e1.seq_eq (e2.mono le_rfl fun z hz => ?_)
+  subst hz
+  ext q
+  · fin_cases q <;> simp [RData.set, RData.write, hin]
+  · rfl
+  · rfl
+
+private abbrev paramRCert (isExact : Bool) (w₁ : ℕ) (hw₁ : 2 ≤ w₁) :
+    Resizable.StateTransitionImpl (paramRSub isExact) storeBitRSpec w₁ 0 (fun _ => 1) 1 where
+  spaceBound _ := 1
+  peakSpaceBound _ _ := 1
+  initTime := 2
+  charge _ _ := 2
+  rep s x := x.Bounded w₁ ∧ x.frontier = 1 ∧ x.regs 1 = 0 ∧ x.mem 0 = s ∧ s < 2
+  encode o i := if i = 0 then o.val else 0
+  argMatch o regs := regs 0 = o.val
+  decode _ regs := some (regs 0)
+  bounded hr := hr.1
+  frontier_le hr := ⟨Nat.zero_le _, by omega, hr.2.2.1⟩
+  rep_supported hreg hfr hmem hb' hr :=
+    ⟨hb', hfr.trans hr.2.1, (hreg 1 rfl).trans hr.2.2.1,
+      (hmem 0 (Nat.zero_le _) (by omega)).trans hr.2.2.2.1, hr.2.2.2.2⟩
+  potential_supported _ _ _ _ := rfl
+  arguments_fit o _ i hi := by
+    fin_cases i
+    · have ho := o.isLt
+      simpa using fits_of_lt_four hw₁ (by omega)
+    · simp [paramRSub] at hi
+  encode_matches _ _ := rfl
+  init_exec {x₀} _ hfr₀ hpar _ := by
+    have h1f := fits_of_lt_four hw₁ (by decide : 1 < 4)
+    refine ⟨⟨fun i => if i = 0 then 1 else 0, fun a => if a = 0 then 1 else 0, 1⟩, ?_,
+      ⟨twoRegR_init_bdd hw₁, rfl, rfl, rfl, by decide⟩, le_rfl,
+      fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    change RDemonicExec w₁ 1 (paramRSub isExact).initCode x₀ (1 + 1) _
+    refine RDemonicExec.grow_seq (x := x₀) (L_peak := 1) (by omega)
+      (by
+        rw [hfr₀]
+        exact h1f) fun m₁ hm₁ => ?_
+    have hr0 : x₀.regs 0 = 1 := hpar 0
+    let x₁ : RData 2 := ⟨Function.update x₀.regs 1 x₀.frontier, m₁, x₀.frontier + 1⟩
+    have he : RDemonicExec (B := wordBasis isExact) w₁ 1 (.op (.store 1 0)) x₁ 1
+        (· = ⟨x₁.regs, Function.update m₁ 0 1, 1⟩) :=
+      RDemonicExec.op (by
+          dsimp only [x₁]
+          omega)
+        (by simp [evalResizable, x₁, hfr₀, hr0, RData.write]) rfl
+    refine he.mono le_rfl fun z hz => ?_
+    subst hz
+    ext q
+    · fin_cases q <;> simp [x₁, hr0, hfr₀]
+    · by_cases h0 : q = 0
+      · subst h0
+        simp
+      · simp [h0, hm₁.2.2 q (by omega)]
+    · rfl
+  step_exec o hr _ harg _ :=
+    ⟨_, o.val, o.val, 2, paramR_code_exec isExact o hr.2.1 hr.2.2.1 harg, ⟨rfl, rfl⟩,
+      by simp [RData.write, harg],
+      ⟨⟨⟨hr.1.1.1, fun a => by
+          by_cases h0 : a = 0
+          · subst h0
+            simpa [RData.write] using fits_of_lt_four hw₁ (by omega)
+          · simpa [RData.write, h0] using hr.1.mem_fits a⟩,
+        hr.1.2.1, fun a ha => by
+          have hne : a ≠ 0 := by
+            simp only [RData.write] at ha
+            omega
+          simpa [RData.write, hne] using hr.1.zero_above (by simpa [RData.write] using ha)⟩,
+        hr.2.1, hr.2.2.1, by simp [RData.write], o.isLt⟩,
+      fun _ h => absurd h (Nat.not_lt_zero _), le_rfl⟩
+
+private theorem paramR_hin_fit {w₂ : ℕ} (hw₂ : 2 ≤ w₂) {s : storeBitRSpec.State}
+    (o : storeBitRSpec.Op) (_ : storeBitRSpec.valid s o) (isExact : Bool) (i : Fin 2)
+    (hi : (paramRSub isExact).input i = true) :
+    Fits w₂ (if i = 0 then o.val else 0) := by
+  fin_cases i
+  · have ho := o.isLt
+    simpa using fits_of_lt_four hw₂ (by omega)
+  · simp [paramRSub] at hi
+
+private theorem paramR_hout_fit {isExact : Bool} {w₁ w₂ : ℕ} (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂)
+    {s : storeBitRSpec.State} {x : RData 2} (o : storeBitRSpec.Op) {y : RData 2} {n : ℕ}
+    (hr : (paramRCert isExact w₁ hw₁).rep s x) (_ : storeBitRSpec.valid s o)
+    (harg : (paramRCert isExact w₁ hw₁).argMatch o x.regs)
+    (hex : RDemonicExec w₁ 1 (paramRSub isExact).code x n (· = y))
+    (i : Fin 2) (hi : i ∈ ([0] : List (Fin 2))) : Fits w₂ (y.regs i) := by
+  simp only [List.mem_singleton] at hi
+  subst hi
+  have ho := o.isLt
+  rw [rdemonic_unique 0 hex (paramR_code_exec isExact o hr.2.1 hr.2.2.1 harg)]
+  simpa [RData.write, harg] using fits_of_lt_four hw₂ (by omega)
+
+/-- Nonempty `k_init = 1` and `inRegs = [0]` resizable deterministic witness exercising
+initialization-parameter packing and lane round-tripping in growing (`2 → 4`, `C = 1`) and
+shrinking (`5 → 3`, `C = 2`) regimes, plus `adjustAndReduceRStateTransitionBaseZero`. -/
+example (isExact : Bool) :
+    let mk (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w₁) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+        (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hfit : w₁ < w₂ → Fits w₁ 1)
+        (hpar : w₁ < w₂ → ∀ _ : Fin 1, Fits w₁ 1)
+        (hin : w₂ < w₁ → ∀ {s} (o), storeBitRSpec.valid s o →
+          ∀ i, (paramRSub isExact).input i = true →
+            Fits w₂ ((paramRCert isExact w₁ hw₁).encode o i))
+        (hout : w₂ < w₁ → ∀ {s x} (o) {y n}, (paramRCert isExact w₁ hw₁).rep s x →
+          storeBitRSpec.valid s o → (paramRCert isExact w₁ hw₁).argMatch o x.regs →
+          RDemonicExec w₁ 1 (paramRSub isExact).code x n (· = y) → ∀ i ∈ ([0] : List (Fin 2)),
+          Fits w₂ (y.regs i)) :=
+      Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
+        (paramRCert isExact w₁ hw₁) [0] [0]
+        (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
+        hw₂ hC hw₁_fit hpar hfit (fun h {_} _ _ => hfit h)
+        (fun i hi => by fin_cases i <;> simp_all [paramRSub])
+        (fun i hi => by simp_all [paramRSub]) (fun h {s} => hin h (s := s))
+        (fun _ _ _ h => by simp [h 0 (by simp)]) hout
+    let red := Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := 2) (w₂ := 3)
+      (paramRCert isExact 5 (by decide)) [0] [0] (by simp)
+      (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
+      (by decide) (by decide) (fun _ => by decide) (fun h => absurd h (by decide))
+      (fun h => absurd h (by decide)) (fun h {_} _ _ => absurd h (by decide))
+      (fun i hi => by fin_cases i <;> simp_all [paramRSub])
+      (fun i hi => by simp_all [paramRSub])
+      (fun _ {_} o hv i hi => paramR_hin_fit (by decide) o hv isExact i hi)
+      (fun _ _ _ h => by simp [h 0 (by simp)])
+      (fun _ => paramR_hout_fit (isExact := isExact) (w₁ := 5) (w₂ := 3) (by decide) (by decide))
+    (mk 2 4 1 1 (by decide) (by decide) (by decide) (fun h => absurd h (by decide))
+        (fun _ => by decide) (fun _ _ => by decide) (fun h => absurd h (by decide))
+        (fun h => absurd h (by decide))).spaceBound 1 = 1 ∧
+      (mk 5 3 2 1 (by decide) (by decide) (by decide) (fun _ => by decide)
+        (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+        (fun _ {_} o hv i hi => paramR_hin_fit (w₂ := 3) (by decide) o hv isExact i hi)
+        (fun _ => paramR_hout_fit (isExact := isExact) (w₁ := 5) (w₂ := 3) (by decide)
+          (by decide))).spaceBound 1 = 2 ∧
+      red.spaceBound 1 = packedWords 1 5 3 + (rBidirRegs 2 2 + 1) :=
+  ⟨by cases isExact <;> decide, by cases isExact <;> decide, rfl⟩
 
 end CslibFrontierTests.WordRAMWordSizeDataStructure
