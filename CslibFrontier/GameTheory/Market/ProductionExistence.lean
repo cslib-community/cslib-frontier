@@ -246,9 +246,9 @@ theorem isBounded_attainableConsumption [Finite G] (E : ProductionEconomy I J G)
     (i₀ : I) : Bornology.IsBounded (E.attainableConsumption i₀) := by
   classical
   let _ : Fintype G := Fintype.ofFinite G
-  choose lb hlb using hX_bddBelow
   choose M _ hM using fun j => exists_abs_le_of_isBounded
     (E.isBounded_attainableProduction hY_closed hY_conv hY_zero hY_noFree hY_irrev hX_bddBelow j)
+  choose lb hlb using hX_bddBelow
   rw [← Bornology.forall_isBounded_image_eval_iff]
   intro g
   let hi : ℝ := E.totalEndowment g + (∑ j : J, M j) - ∑ i ∈ Finset.univ.erase i₀, lb i g
