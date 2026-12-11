@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
-public import Mathlib.Data.Nat.Digits.Defs
+public import CslibFrontier.Foundations.Data.Nat.DigitSum
 public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Order.Lattice.Nat
 import Mathlib.Data.Nat.Choose.Factorization
-import Mathlib.Data.Nat.Factorial.BigOperators
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.Option
 
@@ -33,6 +32,7 @@ the new cube. This gives all admissible counts by induction.
   deficiency across all dimensions.
 * `Cslib.BitString.SubcubePartition.isGreatest_pointCount_of_prime` treats a prime alphabet
   with the corresponding normalized deficiency.
+* `Cslib.BitString.SubcubePartition.le_sInf_pow_dvd_factorial` gives a linear lower bound.
 * `Cslib.BitString.SubcubePartition.isGreatest_pointCount_pow_sub_pow` evaluates this maximum
   along a family of Boolean deficiencies.
 -/
@@ -72,32 +72,6 @@ private theorem sum_digits_complement (hp : 1 < p) {x y : ℕ} (h : x + y + 1 = 
     rw [digit_step hp x, digit_step hp y, Nat.mul_succ]
     have := ih hdiv
     omega
-
-/-- A sum of powers has digit sum at most the number of terms.
-The product of the individual factorials divides the factorial of the sum. -/
-private theorem sum_digits_sum_pow_le_card {ι : Type*} (hp : p.Prime)
-    (S : Finset ι) (d : ι → ℕ) :
-    (p.digits (∑ i ∈ S, p ^ d i)).sum ≤ S.card := by
-  let f i := p ^ d i
-  have hd := Nat.prod_factorial_dvd_factorial_sum S f
-  have hv := (Nat.factorization_le_iff_dvd (Nat.prod_factorial_pos S f).ne'
-    (Nat.factorial_ne_zero _)).mpr hd p
-  rw [Nat.factorization_prod_apply (g := fun i => (f i).factorial)
-    (fun _ _ => Nat.factorial_ne_zero _)] at hv
-  have he (i : ι) : (p - 1) * (f i).factorial.factorization p + 1 = f i := by
-    have hh : (p.digits (f i)).sum = 1 := by
-      simpa [f, Nat.digits_of_lt p 1 one_ne_zero hp.one_lt] using
-        congrArg List.sum (Nat.digits_base_pow_mul (k := d i) hp.one_lt (by decide : 0 < 1))
-    rw [Nat.sub_one_mul_factorization_factorial hp, hh, Nat.sub_add_cancel]
-    exact pow_pos hp.pos _
-  have hs : (∑ i ∈ S, ((p - 1) * (f i).factorial.factorization p + 1)) =
-      ∑ i ∈ S, f i := sum_congr rfl fun i _ => he i
-  rw [sum_add_distrib, ← mul_sum, sum_const, smul_eq_mul, mul_one] at hs
-  have hle := Nat.mul_le_mul_left (p - 1) hv
-  rw [Nat.sub_one_mul_factorization_factorial hp] at hle
-  change (p.digits (∑ i ∈ S, f i)).sum ≤ _
-  have := Nat.digit_sum_le p (∑ i ∈ S, f i)
-  omega
 
 variable {α : Type*}
 
@@ -271,10 +245,14 @@ private theorem point_bounds (hp : p.Prime) (hα : Fintype.card α = p) (h : Cov
   refine ⟨by omega, ?_⟩
   rw [show p ^ n - (points P).card = ∑ ρ ∈ T, p ^ dimension ρ by omega,
     show P.card - (points P).card = T.card by omega]
-  refine ⟨dvd_sum fun ρ hρ => dvd_pow_self p (hpos ρ hρ).ne',
-    sum_digits_sum_pow_le_card hp T dimension, ?_⟩
-  rw [mul_comm, ← smul_eq_mul, ← sum_const]
-  exact sum_le_sum fun ρ hρ => Nat.le_self_pow (hpos ρ hρ).ne' p
+  refine ⟨dvd_sum fun ρ hρ => dvd_pow_self p (hpos ρ hρ).ne', ?_, ?_⟩
+  · refine (hp.sum_digits_sum_le T fun ρ => p ^ dimension ρ).trans ?_
+    have he (i : ℕ) : (p.digits (p ^ i)).sum = 1 := by
+      simpa [Nat.digits_of_lt p 1 one_ne_zero hp.one_lt] using
+        Nat.sum_digits_mul_pow hp.one_lt 1 i
+    simp [he]
+  · rw [mul_comm, ← smul_eq_mul, ← sum_const]
+    exact sum_le_sum fun ρ hρ => Nat.le_self_pow (hpos ρ hρ).ne' p
 
 /-- Complementation and Legendre's formula remove the dependence on the dimension
 from the least possible excess of the cell count over the trivial lower bound. -/
@@ -351,6 +329,18 @@ private theorem factorial_threshold (hp : p.Prime) (hk : 0 < k) :
     rw [Nat.eq_zero_of_le_zero hz] at hm
     exact hk.not_ge (by simpa using hm)
   exact ⟨hpos, Nat.sInf_le hpk, hm⟩
+
+/-- The maximum number of points is at least one plus the deficiency multiplied by
+one less than the alphabet size. -/
+public theorem le_sInf_pow_dvd_factorial (hp : p.Prime) (hk : 0 < k) :
+    1 + (p - 1) * k ≤ sInf {s : ℕ | p ^ k ∣ s.factorial} := by
+  obtain ⟨hpos, _, hd⟩ := factorial_threshold hp hk
+  rw [hp.pow_dvd_iff_le_factorization (Nat.factorial_ne_zero _)] at hd
+  have hle := Nat.mul_le_mul_left (p - 1) hd
+  rw [Nat.sub_one_mul_factorization_factorial hp] at hle
+  have hsum := (Nat.pos_of_ne_zero (Nat.getLast_digit_ne_zero p hpos.ne')).trans_le
+    (List.le_sum_of_mem (List.getLast_mem _))
+  omega
 
 /-- In positive dimension over a prime alphabet the normalized deficiency is `k` when there are
 `1 + (p - 1) * (n + k - 1)` cells. The greatest possible number of singleton cells
