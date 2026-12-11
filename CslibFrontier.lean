@@ -5749,6 +5749,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketT
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum.Unary
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.MoshkovitzZhuPartitionRank
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
 public import CslibFrontier.Computability.Catalytic.TransparentProgram
