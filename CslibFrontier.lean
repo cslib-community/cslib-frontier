@@ -152,6 +152,7 @@ public import CslibFrontier.Tactic.Synthesis
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction
 public import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergBase
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Tower
+public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.ProjectiveDimension
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.Basic
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Read
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
@@ -6736,6 +6737,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.DataStructure.BPlusTree.MinMax
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.Capacity
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingOccurrences
+public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Logics.Propositional.CSP.FactorTable
@@ -9650,6 +9652,7 @@ public import CslibFrontier.DataStructure.BallsToSlots.KickTree
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduledRecursion
 public import CslibFrontier.DataStructure.VanEmdeBoas.Insert
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Blocks
+public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.StarCoverReductions
 public import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.Gadget
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Shared
@@ -10719,6 +10722,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.EdgeIsoperimetry
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedMultilinearHypercontractivity
 public import CslibFrontier.Computability.Complexity.Classes.Time.SampleVerify
 public import CslibFrontier.Logics.Propositional.CNF.GraphCountingEncodings
+public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.Invariants
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
 public import CslibFrontier.Computability.Complexity.Classes.BQP.ConstantGap
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
