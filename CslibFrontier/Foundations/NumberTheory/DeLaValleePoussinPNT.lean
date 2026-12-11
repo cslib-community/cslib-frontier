@@ -32,9 +32,9 @@ import Mathlib.Topology.MetricSpace.Thickening
 
 This module is an intermediate step toward the classical quantitative Prime Number Theorem of
 de la Vallée Poussin, **not** the classical `1 - c / log |t|` zero-free region or
-`O(x * exp(-c * √(log x)))` error bound. It gives a self-contained elementary analytic proof
-(requiring neither the residue theorem, Hadamard products, nor the Borel–Carathéodory theorem) of
-a weaker power-log zero-free region `σ ≥ 1 - c / (log |t|) ^ 9` and the corresponding
+`O(x * exp(-c * √(log x)))` error bound (#13863). It gives a self-contained elementary analytic
+proof (requiring neither the residue theorem, Hadamard products, nor the Borel–Carathéodory
+theorem) of a weaker power-log zero-free region `σ ≥ 1 - c / (log |t|) ^ 9` and the corresponding
 stretched-exponential error term `O(x * exp(-c * (log x) ^ (1 / 10)))`, which already implies
 `|ψ(x) - x| = O(x / (log x) ^ k)` and `|θ(x) - x| = O(x / (log x) ^ k)` for every `k : ℕ`:
 
@@ -857,7 +857,8 @@ private lemma norm_riemannZeta_one_add_le {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ �
     exact div_le_div_of_nonneg_right (by linarith) (le_of_lt hδ))
 
 /-- Explicit width constant `c₂ > 0` for the `(log |t|) ^ (-9)` zero-free region (a weaker
-power-log step toward the classical `1 - c / log |t|` de la Vallée Poussin zero-free region). -/
+power-log step toward the classical `1 - c / log |t|` de la Vallée Poussin zero-free region;
+#13863). -/
 @[expose] public noncomputable def logPowNineZeroFreeConst : ℝ :=
   min (1 / 2) (((810 : ℝ) ^ (-(1 / 4 : ℝ)) / (4 * 68)) ^ 4)
 
@@ -962,8 +963,8 @@ private lemma norm_riemannZeta_sub_add_delta_le {s : ℂ} (ht : 3 ≤ |s.im|) {�
   exact le_trans hmvt (mul_le_mul_of_nonneg_left hdist (by positivity))
 
 /-- Step toward the classical de la Vallée Poussin zero-free region (proving a weaker
-`(log |s.im|) ^ (-9)` zero-free strip rather than the classical `1 - c / log |s.im|` bound):
-for `|s.im| ≥ 3` and `|s.re - 1| ≤ logPowNineZeroFreeConst / (log |s.im|) ^ 9`,
+`(log |s.im|) ^ (-9)` zero-free strip rather than the classical `1 - c / log |s.im|` bound;
+#13863): for `|s.im| ≥ 3` and `|s.re - 1| ≤ logPowNineZeroFreeConst / (log |s.im|) ^ 9`,
 `‖riemannZeta s‖ ≥ (1 / 2) * 810 ^ (-1 / 4) * logPowNineZeroFreeConst ^ (3 / 4) / (log |s.im|) ^ 7`,
 and `riemannZeta s ≠ 0` on `1 - logPowNineZeroFreeConst / (log |s.im|) ^ 9 ≤ s.re`. -/
 public theorem riemannZeta_ne_zero_of_log_pow_nine_region {s : ℂ} (ht : 3 ≤ |s.im|)
@@ -1121,8 +1122,8 @@ private lemma neg_logDeriv_zetaOne_real_le_of_box {η M₀ : ℝ} (hη0 : 0 < η
     (by simp only [Complex.ofReal_im, abs_zero]; norm_num)
 
 /-- Step toward the classical logarithmic-derivative bound (in the weaker `(log |s.im|) ^ (-9)`
-zero-free region rather than `1 - c / log |s.im|`): there exists `C > 0` such that for all `s : ℂ`
-with `|s.im| ≥ 3` and `1 - logPowNineZeroFreeConst / (log |s.im|) ^ 9 ≤ s.re ≤ 2`,
+zero-free region rather than `1 - c / log |s.im|`; #13863): there exists `C > 0` such that for all
+`s : ℂ` with `|s.im| ≥ 3` and `1 - logPowNineZeroFreeConst / (log |s.im|) ^ 9 ≤ s.re ≤ 2`,
 `‖-deriv riemannZeta s / riemannZeta s‖ ≤ C * (log |s.im|) ^ 9`. -/
 public theorem norm_neg_logDeriv_riemannZeta_le_of_log_pow_nine :
     ∃ C : ℝ, 0 < C ∧ ∀ s : ℂ, 3 ≤ |s.im| →
@@ -2054,8 +2055,8 @@ private lemma contour_rpow_identities {x u η : ℝ} (hx0 : 0 < x) (hu0 : 0 < u)
 
 /-- Step toward the classical de la Vallée Poussin bound for `ψ₁(x)` (proving the weaker
 stretched-exponential error `exp(-c * (log x) ^ (1 / 10))`, not the classical
-`exp(-c * √(log x))` bound): there exist `C, c > 0` and `x₀ ≥ 2` such that for all `x ≥ x₀`,
-`|chebyshevPsi1 x - x ^ 2 / 2| ≤ C * x ^ 2 * exp(-c * (log x) ^ (1 / 10))`. -/
+`exp(-c * √(log x))` bound; #13863): there exist `C, c > 0` and `x₀ ≥ 2` such that for all
+`x ≥ x₀`, `|chebyshevPsi1 x - x ^ 2 / 2| ≤ C * x ^ 2 * exp(-c * (log x) ^ (1 / 10))`. -/
 public theorem exists_chebyshevPsi1_exp_log_tenth_bound :
     ∃ C c x₀ : ℝ, 0 < C ∧ 0 < c ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x →
@@ -2224,8 +2225,8 @@ private lemma abs_chebyshevPsi_sub_le_of_psi1_shifts {x h C δ : ℝ} (hx0 : 0 <
 
 /-- Step toward the classical de la Vallée Poussin Prime Number Theorem for `Chebyshev.psi`
 (proving the weaker stretched-exponential error `exp(-c * (log x) ^ (1 / 10))`, not the classical
-`exp(-c * √(log x))` bound): there exist `C, c > 0` and `x₀ ≥ 2` such that for all `x ≥ x₀`,
-`|Chebyshev.psi x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
+`exp(-c * √(log x))` bound; #13863): there exist `C, c > 0` and `x₀ ≥ 2` such that for all
+`x ≥ x₀`, `|Chebyshev.psi x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
 public theorem exists_chebyshevPsi_exp_log_tenth_bound :
     ∃ C c x₀ : ℝ, 0 < C ∧ 0 < c ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x →
@@ -2277,8 +2278,8 @@ public theorem exists_chebyshevPsi_exp_log_tenth_bound :
 
 /-- Step toward the classical de la Vallée Poussin Prime Number Theorem for `Chebyshev.theta`
 (proving the weaker stretched-exponential error `exp(-c * (log x) ^ (1 / 10))`, not the classical
-`exp(-c * √(log x))` bound): there exist `C, c > 0` and `x₀ ≥ 2` such that for all `x ≥ x₀`,
-`|Chebyshev.theta x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
+`exp(-c * √(log x))` bound; #13863): there exist `C, c > 0` and `x₀ ≥ 2` such that for all
+`x ≥ x₀`, `|Chebyshev.theta x - x| ≤ C * x * exp(-c * (log x) ^ (1 / 10))`. -/
 public theorem exists_chebyshevTheta_exp_log_tenth_bound :
     ∃ C c x₀ : ℝ, 0 < C ∧ 0 < c ∧ 2 ≤ x₀ ∧
       ∀ x : ℝ, x₀ ≤ x →
