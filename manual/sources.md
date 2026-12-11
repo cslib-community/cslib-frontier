@@ -833,7 +833,7 @@ José L. Balcázar, Antoni Lozano and Jacobo Torán.
 "The Complexity of Algorithmic Problems on Succinct Instances."
 In *Computer Science: Research and Applications*, 351–377, Springer US, 1992. https://doi.org/10.1007/978-1-4615-3422-8_30 (bibliography key `BalcazarLozanoToran1992`).
 Bibliographic metadata only (`references.bib`, verified via DOI); the full text was not inspected locally and no internal theorem numbers are attributed here.
-Cited in [SuccinctGraph.lean](../CslibFrontier/Computability/Complexity/Problems/SuccinctGraph.lean) for `PSPACE`-completeness of undirected succinct graph connectivity and $st$-connectivity.
+Cited as background in [SuccinctGraph.lean](../CslibFrontier/Computability/Complexity/Problems/SuccinctGraph.lean) on the complexity of succinct graph problems.
 
 <a id="baloghbekesidosaepsteinlevin18"></a>
 ## baloghbekesidosaepsteinlevin18
@@ -8723,7 +8723,7 @@ Christos H. Papadimitriou and Mihalis Yannakakis.
 "A Note on Succinct Representations of Graphs."
 *Information and Control* 71(3), 181–185, 1986. https://doi.org/10.1016/S0019-9958(86)80009-2 (bibliography key `PapadimitriouYannakakis1986`).
 Bibliographic metadata only (`references.bib`, verified via DOI); the full text was not inspected locally and no internal theorem numbers are attributed here.
-Cited in [SuccinctGraph.lean](../CslibFrontier/Computability/Complexity/Problems/SuccinctGraph.lean) for succinct circuit representations of graphs and their complexity.
+Cited as background in [SuccinctGraph.lean](../CslibFrontier/Computability/Complexity/Problems/SuccinctGraph.lean) on succinct circuit representations of graphs and their complexity.
 
 <a id="papai00"></a>
 ## papai00

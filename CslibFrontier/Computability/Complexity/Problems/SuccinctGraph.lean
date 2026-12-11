@@ -21,8 +21,6 @@ import CslibFrontier.Computability.Complexity.Problems.SPACETM
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -32,10 +30,12 @@ This module formalizes undirected succinct graph connectivity (`SuccinctConn`) a
 succinct graph `st`-connectivity (`SuccinctSTConn`), where an undirected simple graph on
 `2 ^ numBits` vertices `{0, 1} ^ numBits` is given succinctly by a De Morgan Boolean circuit
 over `Cslib.Circuits.Boolean.signature` with `2 * numBits` inputs and `1` output, and proves both
-problems `PSPACEComplete` under polynomial-time many-one reductions
-([PapadimitriouYannakakis1986], [BalcazarLozanoToran1992], [Savitch1970]).
+problems `PSPACEComplete` under polynomial-time many-one reductions.
 
-## Source → Lean mapping
+This follows the circuit-succinct graph representation paradigm (see [GalperinWigderson1983],
+[PapadimitriouYannakakis1986], and [BalcazarLozanoToran1992] for background on circuit-succinct
+graph representations and their complexity; bibliographic metadata only—primary texts were not
+inspected locally, so no theorem locators are attributed):
 
 * **Succinct undirected graph model**: `SuccinctGraphInstance` pairs a unary vertex bit-width
   `numBits` with a single-output De Morgan Boolean circuit `circuit : Σ m, Circuit signature m 1`;
@@ -47,9 +47,9 @@ problems `PSPACEComplete` under polynomial-time many-one reductions
   `(graph, src, dst)` has `toSimpleGraph.Reachable src dst`; `SuccinctConn` asks whether a
   well-formed `SuccinctGraphInstance` has `toSimpleGraph.Connected`.
 * **`PSPACE` membership**: `SuccinctSTConn_mem_PSPACE` and `SuccinctConn_mem_PSPACE` decide
-  reachability in polynomial space via Savitch's midpoint recursion (`Cslib.Reachability.reach`,
-  `ComputableInPolySpace.reach`), using universal quantification over `BitString numBits` via
-  `setOf_exists_mem_PSPACE` and `compl_mem_PSPACE` for connectivity.
+  reachability in polynomial space via Savitch's midpoint recursion ([Savitch1970];
+  `Cslib.Reachability.reach`, `ComputableInPolySpace.reach`), using universal quantification over
+  `BitString numBits` via `setOf_exists_mem_PSPACE` and `compl_mem_PSPACE` for connectivity.
 * **`PSPACE`-hardness**: `SuccinctSTConn_pspaceHard` and `SuccinctConn_pspaceHard` reduce from
   `SPACETM` (`SPACETM.pspaceComplete`) by compiling clocked, padded `Universal.SpaceLoopState`
   step-graph adjacency predicates uniformly into De Morgan circuits via
@@ -81,10 +81,12 @@ problems `PSPACEComplete` under polynomial-time many-one reductions
   (background on circuit-succinct graph representations)
 * [C. H. Papadimitriou and M. Yannakakis, *A Note on Succinct Representations of Graphs*,
   Information and Control 71(3):181–185, 1986][PapadimitriouYannakakis1986]
+  (background on succinct circuit representations of graphs)
 * [J. L. Balcázar, A. Lozano, and J. Torán, *The Complexity of Algorithmic Problems on Succinct
   Instances*, Computer Science: Research and Applications, 351–377, 1992][BalcazarLozanoToran1992]
+  (background on complexity of succinct graph problems)
 * [W. J. Savitch, *Relationships between nondeterministic and deterministic tape
-  complexities*][Savitch1970]
+  complexities*][Savitch1970] (Savitch's midpoint reachability algorithm)
 -/
 
 public section
@@ -105,8 +107,8 @@ structure SuccinctGraphInstance where
   /-- De Morgan Boolean circuit encoding the edge relation. -/
   circuit : Σ m, Circuit Boolean.signature m 1
 
-/-- Canonical binary encoding of `SuccinctGraphInstance`: `numBits` in unary and `circuit` via
-`Boolean.encCircuit 1`. -/
+/-- Canonical binary encoding of `SuccinctGraphInstance`: `numBits` in unary (`encUnary`) followed
+by `circuit` via `Boolean.encCircuit 1`. -/
 enc_structure encSuccinctGraph : SuccinctGraphInstance where
   numBits : encUnary,
   circuit : (Boolean.encCircuit 1)
@@ -126,7 +128,8 @@ structure SuccinctSTGraphInstance where
   /-- Target vertex bit-string. -/
   dst : List Bool
 
-/-- Canonical binary encoding of `SuccinctSTGraphInstance`. -/
+/-- Canonical binary encoding of `SuccinctSTGraphInstance`: framed right-associated tuple of
+`graph` via `encSuccinctGraph`, followed by `src` via `encBits` and `dst` via `encBits`. -/
 enc_structure encSuccinctSTGraph : SuccinctSTGraphInstance where
   graph : encSuccinctGraph,
   src : encBits,
@@ -272,17 +275,13 @@ private theorem reach_eq_true_iff_reachable (g : SuccinctGraphInstance)
   rw [reach_iff hu hv, reachable_iff_relatesWithinSteps,
     BitString.ofFn_ofList hu, BitString.ofFn_ofList hv]
 
-private theorem take_append_replicate_eq {w : List Bool} {n : ℕ} (h : w.length = n) :
-    (w ++ List.replicate n false).take n = w := by
-  rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
-
 private theorem length_take_append_replicate (w : List Bool) (n : ℕ) :
     ((w ++ List.replicate n false).take n).length = n := by
   simp only [List.length_take, List.length_append, List.length_replicate]
   omega
 
 /-- **`SuccinctSTConn` belongs to `PSPACE`** via Savitch's midpoint reachability algorithm
-([PapadimitriouYannakakis1986], [BalcazarLozanoToran1992], [Savitch1970]). -/
+([Savitch1970]). -/
 theorem SuccinctSTConn_mem_PSPACE : SuccinctSTConn ∈ PSPACE encSuccinctSTGraph := by
   have hwf : ComputableInPolyTime (fun a : SuccinctSTGraphInstance => decide a.WellFormed)
       encSuccinctSTGraph encBool := by
@@ -314,14 +313,13 @@ theorem SuccinctSTConn_mem_PSPACE : SuccinctSTConn ∈ PSPACE encSuccinctSTGraph
     ext a
     simp only [SuccinctSTConn, Set.mem_ofPred_eq, Set.mem_inter_iff]
     refine and_congr_right fun h => ?_
-    rw [take_append_replicate_eq h.2.1, take_append_replicate_eq h.2.2,
+    rw [List.take_left' h.2.1, List.take_left' h.2.2,
       reach_eq_true_iff_reachable a.graph h.2.1 h.2.2]
   rw [hset]
   exact inter_mem_PSPACE (P_subset_PSPACE ⟨_, hwf, fun a => by simp⟩) hP
 
 /-- **`SuccinctConn` belongs to `PSPACE`** by quantifying over target vertices and applying
-Savitch's midpoint reachability algorithm ([PapadimitriouYannakakis1986],
-[BalcazarLozanoToran1992], [Savitch1970]). -/
+Savitch's midpoint reachability algorithm ([Savitch1970]). -/
 theorem SuccinctConn_mem_PSPACE : SuccinctConn ∈ PSPACE encSuccinctGraph := by
   let B : Set (SuccinctGraphInstance × List Bool) :=
     {p | reach p.1.adj p.1.numBits p.1.numBits (List.replicate p.1.numBits false)
@@ -355,7 +353,7 @@ theorem SuccinctConn_mem_PSPACE : SuccinctConn ∈ PSPACE encSuccinctGraph := by
     refine and_congr_right fun _ => ?_
     constructor
     · intro hconn w hw
-      rw [take_append_replicate_eq hw, reach_eq_true_iff_reachable g List.length_replicate hw]
+      rw [List.take_left' hw, reach_eq_true_iff_reachable g List.length_replicate hw]
       exact hconn.preconnected _ _
     · intro hall
       refine ⟨fun u v => ?_⟩
@@ -363,7 +361,7 @@ theorem SuccinctConn_mem_PSPACE : SuccinctConn ∈ PSPACE encSuccinctGraph := by
           g.toSimpleGraph.Reachable (BitString.ofList g.numBits (List.replicate g.numBits false))
             w := fun w => by
         have hw := hall (List.ofFn w) List.length_ofFn
-        rw [take_append_replicate_eq List.length_ofFn,
+        rw [List.take_left' List.length_ofFn,
           reach_eq_true_iff_reachable g List.length_replicate List.length_ofFn,
           BitString.ofList_ofFn] at hw
         exact hw
@@ -375,127 +373,61 @@ theorem SuccinctConn_mem_PSPACE : SuccinctConn ∈ PSPACE encSuccinctGraph := by
 
 section PSPACEHardness
 
-private abbrev SimCore : Type := SCfg × List ℕ × List (ℕ × ℕ) × Bool
+private def simInit (a : SPACETMInstance) : SpaceLoopState :=
+  spaceLoopInit a.spaceLoopBaseIn
 
-private abbrev eSimCore : SimCore ↪ List Bool :=
-  encProd eCfg (encProd (encList encUnary) (encProd eBounds encBool))
+private def simAccepts (st : SpaceLoopState) : Bool :=
+  decide (st.output = [eBit true]) && st.withinSpace && st.cfg.state.isNone
 
-private def cfgDecoder : Decoder eCfg :=
-  (Decoder.pair symDecoder (.pair .nat (.list tapeDecoder))).map
-    (fun (s, ip, wt) => ⟨s, ip, wt⟩) (fun c => (c.state, c.inputPos, c.workTapes))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def simCoreDecoder : Decoder eSimCore :=
-  .pair cfgDecoder (.pair (.list .unary) (.pair (.list (.pair .unary .unary)) .bool))
-
-private def coreOfState (st : SpaceLoopState) : SimCore :=
-  (st.cfg, st.output, st.bounds, st.withinSpace)
-
-private def stateOfCore (a : SPACETMInstance) (c : SimCore) : SpaceLoopState :=
-  ⟨a.machine, a.input.map eBit, a.space, c.1, c.2.1, c.2.2.1, c.2.2.2⟩
-
-private def coreInit (a : SPACETMInstance) : SimCore :=
-  coreOfState (spaceLoopInit (a.machine, a.input.map eBit, 0, a.space))
-
-private def coreStepRaw (a : SPACETMInstance) (c : SimCore) : SimCore :=
-  coreOfState (spaceLoopStep (stateOfCore a c))
-
-private theorem coreStepRaw_iterate (a : SPACETMInstance) (k : ℕ) :
-    (coreStepRaw a)^[k] (coreInit a) =
-      coreOfState (spaceLoopStep^[k] (spaceLoopInit (a.machine, a.input.map eBit, 0,
-        a.space))) := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
-    have hfields :
-        ∀ j, let st := spaceLoopStep^[j] (spaceLoopInit (a.machine, a.input.map eBit, 0, a.space))
-          st.desc = a.machine ∧ st.input = a.input.map eBit ∧ st.space = a.space := by
-      intro j
-      induction j with
-      | zero => simp [spaceLoopInit]
-      | succ j ihj =>
-        rw [Function.iterate_succ_apply']
-        dsimp only [spaceLoopStep]
-        split_ifs <;> simpa using ihj
-    obtain ⟨hd, hi, hs⟩ := hfields k
-    dsimp only [coreStepRaw, coreOfState, stateOfCore]
-    have hst_eq : SpaceLoopState.mk a.machine (a.input.map eBit) a.space
-        (spaceLoopStep^[k] (spaceLoopInit (a.machine, a.input.map eBit, 0, a.space))).cfg
-        (spaceLoopStep^[k] (spaceLoopInit (a.machine, a.input.map eBit, 0, a.space))).output
-        (spaceLoopStep^[k] (spaceLoopInit (a.machine, a.input.map eBit, 0, a.space))).bounds
-        (spaceLoopStep^[k] (spaceLoopInit (a.machine, a.input.map eBit, 0,
-          a.space))).withinSpace =
-        spaceLoopStep^[k] (spaceLoopInit (a.machine, a.input.map eBit, 0, a.space)) := by
-      cases h : spaceLoopStep^[k] (spaceLoopInit (a.machine, a.input.map eBit, 0, a.space))
-      rw [h] at hd hi hs
-      dsimp only at hd hi hs
-      rw [← hd, ← hi, ← hs]
-    rw [hst_eq]
-
-private def coreAccepts (c : SimCore) : Bool :=
-  decide (c.2.1 = [eBit true]) && c.2.2.2 && c.1.state.isNone
-
-private theorem coreAccepts_iterate_iff (a : SPACETMInstance) :
-    a ∈ SPACETM ↔ coreAccepts ((coreStepRaw a)^[2 ^ (a.cfgBudget + 1)] (coreInit a)) = true := by
-  rw [SPACETM.mem_iff_accepts_clock, SPACETMInstance.accepts_iff_spaceBoundedUniversal,
-    coreStepRaw_iterate]
+private theorem simAccepts_iterate_iff (a : SPACETMInstance) :
+    a ∈ SPACETM ↔ simAccepts (spaceLoopStep^[2 ^ (a.cfgBudget + 1)] (simInit a)) = true := by
+  rw [SPACETM.mem_iff_accepts_clock, SPACETMInstance.accepts_iff_spaceBoundedUniversal]
   have hinit :
-      spaceLoopInit (a.machine, a.input.map eBit, 2 ^ (a.cfgBudget + 1), a.space) =
-        spaceLoopInit (a.machine, a.input.map eBit, 0, a.space) := rfl
-  dsimp only [spaceBoundedUniversal, coreAccepts, coreOfState]
+      spaceLoopInit (a.machine, a.input.map eBit, 2 ^ (a.cfgBudget + 1), a.space) = simInit a :=
+    rfl
+  dsimp only [spaceBoundedUniversal, simAccepts]
   rw [hinit]
   simp only [Prod.mk.injEq, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
-private def coreBound (a : SPACETMInstance) : ℕ :=
-  1200 * ((eInS (a.machine, a.input.map eBit, 0, a.space)).length + 1) ^ 2
+private def simStep (a : SPACETMInstance) (st : SpaceLoopState) : SpaceLoopState :=
+  if decide ((eSpaceLoopState (spaceLoopStep st)).length ≤ a.loopStateBudget) then
+    spaceLoopStep st
+  else st
 
-private theorem length_eSimCore_coreOfState_le (st : SpaceLoopState) :
-    (eSimCore (coreOfState st)).length ≤ (eSpaceLoopState st).length := by
-  enc_len [eSpaceLoopState_apply, eSimCore, coreOfState]
-
-private theorem length_eSimCore_iterate_le (a : SPACETMInstance) (k : ℕ) :
-    (eSimCore ((coreStepRaw a)^[k] (coreInit a))).length ≤ coreBound a := by
-  rw [coreStepRaw_iterate]
-  exact (length_eSimCore_coreOfState_le _).trans (length_eSpaceLoopState_iterate_le _ k)
-
-private def coreStep (a : SPACETMInstance) (c : SimCore) : SimCore :=
-  if decide ((eSimCore (coreStepRaw a c)).length ≤ coreBound a) then coreStepRaw a c else c
-
-private theorem length_eSimCore_coreStep_le (a : SPACETMInstance) {c : SimCore}
-    (hc : (eSimCore c).length ≤ coreBound a) :
-    (eSimCore (coreStep a c)).length ≤ coreBound a := by
-  unfold coreStep
+private theorem length_eSpaceLoopState_simStep_le (a : SPACETMInstance) {st : SpaceLoopState}
+    (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
+    (eSpaceLoopState (simStep a st)).length ≤ a.loopStateBudget := by
+  unfold simStep
   split_ifs with h
   · exact of_decide_eq_true h
-  · exact hc
+  · exact hst
 
-private theorem coreStep_iterate_eq_raw (a : SPACETMInstance) (k : ℕ) :
-    (coreStep a)^[k] (coreInit a) = (coreStepRaw a)^[k] (coreInit a) := by
+private theorem simStep_iterate_eq_raw (a : SPACETMInstance) (k : ℕ) :
+    (simStep a)^[k] (simInit a) = spaceLoopStep^[k] (simInit a) := by
   induction k with
   | zero => rfl
   | succ k ih =>
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
-    have hle := length_eSimCore_iterate_le a (k + 1)
+    have hle := a.length_eSpaceLoopState_iterate_le_loopStateBudget (k + 1)
     rw [Function.iterate_succ_apply'] at hle
-    unfold coreStep
+    unfold simStep simInit
     rw [decide_eq_true hle]
     rfl
 
 private def timeBits (a : SPACETMInstance) : ℕ := a.cfgBudget + 2
 private def clockLimit (a : SPACETMInstance) : ℕ := 2 ^ (a.cfgBudget + 1)
-private def coreWidth (a : SPACETMInstance) : ℕ := 2 * coreBound a + 1
-private def vertexWidth (a : SPACETMInstance) : ℕ := 2 + timeBits a + coreWidth a
+private def stateWidth (a : SPACETMInstance) : ℕ := 2 * a.loopStateBudget + 1
+private def vertexWidth (a : SPACETMInstance) : ℕ := 2 + timeBits a + stateWidth a
 
 private def vAcc (a : SPACETMInstance) : List Bool :=
-  false :: false :: List.replicate (timeBits a + coreWidth a) false
+  false :: false :: List.replicate (timeBits a + stateWidth a) false
 
 private def vRej (a : SPACETMInstance) : List Bool :=
-  false :: true :: List.replicate (timeBits a + coreWidth a) false
+  false :: true :: List.replicate (timeBits a + stateWidth a) false
 
-private def encClocked (a : SPACETMInstance) (t : ℕ) (c : SimCore) : List Bool :=
+private def encClocked (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) : List Bool :=
   true :: false ::
-    (BitString.lowBits (timeBits a) t ++ BitString.padWord (coreBound a) (eSimCore c))
+    (BitString.lowBits (timeBits a) t ++ BitString.padWord a.loopStateBudget (eSpaceLoopState st))
 
 private theorem length_vAcc (a : SPACETMInstance) : (vAcc a).length = vertexWidth a := by
   simp only [vAcc, vertexWidth, List.length_cons, List.length_replicate]
@@ -505,90 +437,90 @@ private theorem length_vRej (a : SPACETMInstance) : (vRej a).length = vertexWidt
   simp only [vRej, vertexWidth, List.length_cons, List.length_replicate]
   omega
 
-private theorem length_encClocked (a : SPACETMInstance) (t : ℕ) {c : SimCore}
-    (hc : (eSimCore c).length ≤ coreBound a) :
-    (encClocked a t c).length = vertexWidth a := by
-  have hp := BitString.length_padWord hc
-  simp only [encClocked, vertexWidth, coreWidth, List.length_cons, List.length_append,
+private theorem length_encClocked (a : SPACETMInstance) (t : ℕ) {st : SpaceLoopState}
+    (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
+    (encClocked a t st).length = vertexWidth a := by
+  have hp := BitString.length_padWord hst
+  simp only [encClocked, vertexWidth, stateWidth, List.length_cons, List.length_append,
     BitString.length_lowBits, hp]
   omega
 
 private theorem vAcc_ne_vRej (a : SPACETMInstance) : vAcc a ≠ vRej a := by
   simp [vAcc, vRej]
 
-private theorem encClocked_ne_vAcc (a : SPACETMInstance) (t : ℕ) (c : SimCore) :
-    encClocked a t c ≠ vAcc a := by
+private theorem encClocked_ne_vAcc (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) :
+    encClocked a t st ≠ vAcc a := by
   simp [encClocked, vAcc]
 
-private theorem encClocked_ne_vRej (a : SPACETMInstance) (t : ℕ) (c : SimCore) :
-    encClocked a t c ≠ vRej a := by
+private theorem encClocked_ne_vRej (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) :
+    encClocked a t st ≠ vRej a := by
   simp [encClocked, vRej]
 
 private def decodeTime (a : SPACETMInstance) (u : List Bool) : ℕ :=
   ofBits ((u.drop 2).take (timeBits a))
 
-private def decodeCore (a : SPACETMInstance) (u : List Bool) : SimCore :=
-  simCoreDecoder.decode (Cslib.Encoding.undelimit (u.drop (2 + timeBits a)))
+private def decodeState (a : SPACETMInstance) (u : List Bool) : SpaceLoopState :=
+  SPACETMInstance.spaceLoopStateDecoder.decode (Cslib.Encoding.undelimit (u.drop (2 + timeBits a)))
 
 private theorem decodeTime_encClocked (a : SPACETMInstance) {t : ℕ} (ht : t ≤ clockLimit a)
-    (c : SimCore) : decodeTime a (encClocked a t c) = t := by
+    (st : SpaceLoopState) : decodeTime a (encClocked a t st) = t := by
   unfold decodeTime encClocked
   simp only [List.drop_succ_cons, List.drop_zero,
-    List.take_append_of_le_length (by simp : timeBits a ≤
-      (BitString.lowBits (timeBits a) t).length),
-    List.take_of_length_le (by simp : (BitString.lowBits (timeBits a) t).length ≤ timeBits a)]
+    List.take_left' (BitString.length_lowBits (timeBits a) t)]
   have hlt : t < 2 ^ timeBits a := by
     unfold clockLimit at ht
     unfold timeBits
     exact lt_of_le_of_lt ht (Nat.pow_lt_pow_right (by decide) (by omega))
   exact ofBits_lowBits hlt
 
-private theorem decodeCore_encClocked (a : SPACETMInstance) (t : ℕ) (c : SimCore) :
-    decodeCore a (encClocked a t c) = c := by
-  unfold decodeCore encClocked
+private theorem decodeState_encClocked (a : SPACETMInstance) (t : ℕ) (st : SpaceLoopState) :
+    decodeState a (encClocked a t st) = st := by
+  unfold decodeState encClocked
   have hdrop : (true :: false :: (BitString.lowBits (timeBits a) t ++
-      BitString.padWord (coreBound a) (eSimCore c))).drop (2 + timeBits a) =
-      BitString.padWord (coreBound a) (eSimCore c) := by
+      BitString.padWord a.loopStateBudget (eSpaceLoopState st))).drop (2 + timeBits a) =
+      BitString.padWord a.loopStateBudget (eSpaceLoopState st) := by
     change ((true :: false :: BitString.lowBits (timeBits a) t) ++
-      BitString.padWord (coreBound a) (eSimCore c)).drop (2 + timeBits a) = _
+      BitString.padWord a.loopStateBudget (eSpaceLoopState st)).drop (2 + timeBits a) = _
     have hlen : (true :: false :: BitString.lowBits (timeBits a) t).length = 2 + timeBits a := by
       simp only [List.length_cons, BitString.length_lowBits]
       omega
     rw [← hlen, List.drop_left]
-  rw [hdrop, BitString.padWord, undelimit_delimit_append, simCoreDecoder.decode_enc]
+  rw [hdrop, BitString.padWord, undelimit_delimit_append,
+    SPACETMInstance.spaceLoopStateDecoder.decode_enc]
 
 private def isCanonical (a : SPACETMInstance) (u : List Bool) : Bool :=
   let t := decodeTime a u
-  let c := decodeCore a u
-  decide (t ≤ clockLimit a) && decide (u = encClocked a t c) &&
-    decide ((eSimCore c).length ≤ coreBound a)
+  let st := decodeState a u
+  decide (t ≤ clockLimit a) && decide (u = encClocked a t st) &&
+    decide ((eSpaceLoopState st).length ≤ a.loopStateBudget)
 
 private theorem isCanonical_encClocked (a : SPACETMInstance) {t : ℕ} (ht : t ≤ clockLimit a)
-    {c : SimCore} (hc : (eSimCore c).length ≤ coreBound a) :
-    isCanonical a (encClocked a t c) = true := by
+    {st : SpaceLoopState} (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
+    isCanonical a (encClocked a t st) = true := by
   unfold isCanonical
   dsimp only
-  rw [decodeTime_encClocked a ht c, decodeCore_encClocked a t c, decide_eq_true ht,
-    decide_eq_true rfl, decide_eq_true hc]
+  rw [decodeTime_encClocked a ht st, decodeState_encClocked a t st, decide_eq_true ht,
+    decide_eq_true rfl, decide_eq_true hst]
   rfl
 
 private theorem isCanonical_eq_true_iff (a : SPACETMInstance) (u : List Bool) :
     isCanonical a u = true ↔
-      ∃ t c, t ≤ clockLimit a ∧ (eSimCore c).length ≤ coreBound a ∧ u = encClocked a t c := by
+      ∃ t st, t ≤ clockLimit a ∧ (eSpaceLoopState st).length ≤ a.loopStateBudget ∧
+        u = encClocked a t st := by
   constructor
   · intro h
     simp only [isCanonical, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨decodeTime a u, decodeCore a u, h.1.1, h.2, h.1.2⟩
-  · rintro ⟨t, c, ht, hc, rfl⟩
-    exact isCanonical_encClocked a ht hc
+    exact ⟨decodeTime a u, decodeState a u, h.1.1, h.2, h.1.2⟩
+  · rintro ⟨t, st, ht, hst, rfl⟩
+    exact isCanonical_encClocked a ht hst
 
 private def dirEdgeCanon (a : SPACETMInstance) (u v : List Bool) : Bool :=
   let t := decodeTime a u
-  let c := decodeCore a u
+  let st := decodeState a u
   if decide (t < clockLimit a) then
-    decide (v = encClocked a (t + 1) (coreStep a c))
+    decide (v = encClocked a (t + 1) (simStep a st))
   else
-    if coreAccepts c then decide (v = vAcc a) else decide (v = vRej a)
+    if simAccepts st then decide (v = vAcc a) else decide (v = vRej a)
 
 private def dirEdge (withBridge : Bool) (a : SPACETMInstance) (u v : List Bool) : Bool :=
   (if isCanonical a u then
@@ -597,125 +529,79 @@ private def dirEdge (withBridge : Bool) (a : SPACETMInstance) (u v : List Bool) 
     false
   else
     decide (v = vRej a)) ||
-  (withBridge && decide (u = encClocked a 0 (coreInit a)) && decide (v = vRej a))
+  (withBridge && decide (u = encClocked a 0 (simInit a)) && decide (v = vRej a))
 
 private def simEdge (withBridge : Bool) (a : SPACETMInstance) (u v : List Bool) : Bool :=
   dirEdge withBridge a u v || dirEdge withBridge a v u
 
 /-! ### 4. Polynomial-Time Compilation of `simEdge` -/
 
-private theorem computableInPolyTime_coreBound :
-    ComputableInPolyTime coreBound encSPACETMInstance encUnary := by
-  have := computableInPolyTime_map_eBit
-  have hin : ComputableInPolyTime
-      (fun a : SPACETMInstance => (a.machine, a.input.map eBit, (0 : ℕ), a.space))
-      encSPACETMInstance eInS := by
-    polytime
-  have hlen : ComputableInPolyTime
-      (fun a : SPACETMInstance => (eInS (a.machine, a.input.map eBit, 0, a.space)).length + 1)
-      encSPACETMInstance encUnary := by
-    have := (ComputableInPolyTime.encoding_length eInS).comp hin
-    polytime
-  have hsq : ComputableInPolyTime
-      (fun a : SPACETMInstance =>
-        ((eInS (a.machine, a.input.map eBit, 0, a.space)).length + 1) *
-          ((eInS (a.machine, a.input.map eBit, 0, a.space)).length + 1))
-      encSPACETMInstance encUnary := by
-    polytime
-  exact (ComputableInPolyTime.unary_mul' (.const 1200) hsq).of_enc_eq fun a => by
-    simp [coreBound, sq]
-
 private theorem computableInPolyTime_timeBits :
     ComputableInPolyTime timeBits encSPACETMInstance encUnary := by
-  have := SPACETMInstance.computableInPolyTime_cfgBudget
   polytime [timeBits]
 
 private theorem computableInPolyTime_clockLimit :
-    ComputableInPolyTime clockLimit encSPACETMInstance encNat := by
-  have h : ComputableInPolyTime (fun a : SPACETMInstance => a.cfgBudget + 1)
-      encSPACETMInstance encUnary := by
-    have := SPACETMInstance.computableInPolyTime_cfgBudget
-    polytime
-  exact ComputableInPolyTime.binary_two_pow.comp h
+    ComputableInPolyTime clockLimit encSPACETMInstance encNat :=
+  ComputableInPolyTime.binary_two_pow.comp (by polytime :
+    ComputableInPolyTime (fun a : SPACETMInstance => a.cfgBudget + 1) encSPACETMInstance encUnary)
 
-private theorem computableInPolyTime_coreWidth :
-    ComputableInPolyTime coreWidth encSPACETMInstance encUnary := by
-  have := computableInPolyTime_coreBound
-  polytime [coreWidth]
+private theorem computableInPolyTime_stateWidth :
+    ComputableInPolyTime stateWidth encSPACETMInstance encUnary := by
+  polytime [stateWidth]
 
 private theorem computableInPolyTime_vertexWidth :
     ComputableInPolyTime vertexWidth encSPACETMInstance encUnary := by
   have := computableInPolyTime_timeBits
-  have := computableInPolyTime_coreWidth
+  have := computableInPolyTime_stateWidth
   polytime [vertexWidth]
 
-private theorem computableInPolyTime_coreOfState :
-    ComputableInPolyTime coreOfState eSpaceLoopState eSimCore := by
-  have h1 := eSpaceLoopState_cfg_polyTime .id'
-  have h2 := eSpaceLoopState_output_polyTime .id'
-  have h3 := eSpaceLoopState_bounds_polyTime .id'
-  have h4 := eSpaceLoopState_withinSpace_polyTime .id'
-  polytime [coreOfState]
-
-private theorem computableInPolyTime_coreInit :
-    ComputableInPolyTime coreInit encSPACETMInstance eSimCore := by
-  have := computableInPolyTime_map_eBit
+private theorem computableInPolyTime_simInit :
+    ComputableInPolyTime simInit encSPACETMInstance eSpaceLoopState := by
   have := computableInPolyTime_spaceLoopInit
-  have := computableInPolyTime_coreOfState
-  polytime [coreInit]
+  polytime [simInit]
 
-private theorem computableInPolyTime_coreStep :
-    ComputableInPolyTime (fun q : SPACETMInstance × SimCore => coreStep q.1 q.2)
-      (encProd encSPACETMInstance eSimCore) eSimCore := by
-  have hcb := computableInPolyTime_coreBound
-  have := computableInPolyTime_map_eBit
+private theorem computableInPolyTime_simStep :
+    ComputableInPolyTime (fun q : SPACETMInstance × SpaceLoopState => simStep q.1 q.2)
+      (encProd encSPACETMInstance eSpaceLoopState) eSpaceLoopState := by
   have := computableInPolyTime_spaceLoopStep
-  have := computableInPolyTime_coreOfState
-  have hst : ComputableInPolyTime (fun q : SPACETMInstance × SimCore => stateOfCore q.1 q.2)
-      (encProd encSPACETMInstance eSimCore) eSpaceLoopState :=
-    eSpaceLoopState_mk_polyTime (by polytime) (by polytime) (by polytime)
-      (by polytime) (by polytime) (by polytime) (by polytime)
-  have hraw : ComputableInPolyTime (fun q : SPACETMInstance × SimCore => coreStepRaw q.1 q.2)
-      (encProd encSPACETMInstance eSimCore) eSimCore := by
-    unfold coreStepRaw
-    polytime
   have hlen : ComputableInPolyTime
-      (fun q : SPACETMInstance × SimCore => (eSimCore (coreStepRaw q.1 q.2)).length)
-      (encProd encSPACETMInstance eSimCore) encUnary :=
-    (ComputableInPolyTime.encoding_length eSimCore).comp hraw
-  polytime [coreStep]
+      (fun q : SPACETMInstance × SpaceLoopState =>
+        (eSpaceLoopState (spaceLoopStep q.2)).length)
+      (encProd encSPACETMInstance eSpaceLoopState) encUnary :=
+    (ComputableInPolyTime.encoding_length eSpaceLoopState).comp (by polytime)
+  polytime [simStep]
 
 private theorem computableInPolyTime_encClocked :
     ComputableInPolyTime
-      (fun q : SPACETMInstance × ℕ × SimCore => encClocked q.1 q.2.1 q.2.2)
-      (encProd encSPACETMInstance (encProd encNat eSimCore)) encBits := by
-  have hcb := computableInPolyTime_coreBound
-  have htb := computableInPolyTime_timeBits
+      (fun q : SPACETMInstance × ℕ × SpaceLoopState => encClocked q.1 q.2.1 q.2.2)
+      (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits := by
+  have := computableInPolyTime_timeBits
   have hbits : ComputableInPolyTime
-      (fun q : SPACETMInstance × ℕ × SimCore => eSimCore q.2.2)
-      (encProd encSPACETMInstance (encProd encNat eSimCore)) encBits :=
-    (ComputableInPolyTime.of_eq (encIn := eSimCore) (encOut := encBits) fun _ => rfl).comp
+      (fun q : SPACETMInstance × ℕ × SpaceLoopState => eSpaceLoopState q.2.2)
+      (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits :=
+    (ComputableInPolyTime.of_eq (encIn := eSpaceLoopState) (encOut := encBits) fun _ => rfl).comp
       (by polytime)
   have hpad : ComputableInPolyTime
-      (fun q : SPACETMInstance × ℕ × SimCore => BitString.padWord (coreBound q.1) (eSimCore q.2.2))
-      (encProd encSPACETMInstance (encProd encNat eSimCore)) encBits :=
+      (fun q : SPACETMInstance × ℕ × SpaceLoopState =>
+        BitString.padWord q.1.loopStateBudget (eSpaceLoopState q.2.2))
+      (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits :=
     ComputableInPolyTime.bitsPadWord (by polytime) hbits
   have hlow : ComputableInPolyTime
-      (fun q : SPACETMInstance × ℕ × SimCore => BitString.lowBits (timeBits q.1) q.2.1)
-      (encProd encSPACETMInstance (encProd encNat eSimCore)) encBits :=
+      (fun q : SPACETMInstance × ℕ × SpaceLoopState => BitString.lowBits (timeBits q.1) q.2.1)
+      (encProd encSPACETMInstance (encProd encNat eSpaceLoopState)) encBits :=
     ComputableInPolyTime.bitsLow (by polytime) (by polytime)
   polytime [encClocked]
 
 private theorem computableInPolyTime_vAcc :
     ComputableInPolyTime vAcc encSPACETMInstance encBits := by
   have := computableInPolyTime_timeBits
-  have := computableInPolyTime_coreWidth
+  have := computableInPolyTime_stateWidth
   polytime [vAcc]
 
 private theorem computableInPolyTime_vRej :
     ComputableInPolyTime vRej encSPACETMInstance encBits := by
   have := computableInPolyTime_timeBits
-  have := computableInPolyTime_coreWidth
+  have := computableInPolyTime_stateWidth
   polytime [vRej]
 
 private theorem computableInPolyTime_decodeTime :
@@ -725,12 +611,12 @@ private theorem computableInPolyTime_decodeTime :
   have := Decoder.nat.computableInPolyTime
   polytime [decodeTime]
 
-private theorem computableInPolyTime_decodeCore :
-    ComputableInPolyTime (fun q : SPACETMInstance × List Bool => decodeCore q.1 q.2)
-      (encProd encSPACETMInstance encBits) eSimCore := by
+private theorem computableInPolyTime_decodeState :
+    ComputableInPolyTime (fun q : SPACETMInstance × List Bool => decodeState q.1 q.2)
+      (encProd encSPACETMInstance encBits) eSpaceLoopState := by
   have := computableInPolyTime_timeBits
-  have := simCoreDecoder.computableInPolyTime
-  polytime [decodeCore]
+  have := SPACETMInstance.spaceLoopStateDecoder.computableInPolyTime
+  polytime [decodeState]
 
 private theorem computableInPolyTime_simEdge (withBridge : Bool) :
     ComputableInPolyTime (fun p : SPACETMInstance × List Bool =>
@@ -738,25 +624,26 @@ private theorem computableInPolyTime_simEdge (withBridge : Bool) :
         (p.2.take (vertexWidth p.1))
         ((p.2.drop (vertexWidth p.1)).take (vertexWidth p.1))])
       (encProd encSPACETMInstance encBits) encBits := by
-  have := computableInPolyTime_coreBound
   have := computableInPolyTime_clockLimit
   have := computableInPolyTime_vertexWidth
-  have := computableInPolyTime_coreInit
-  have := computableInPolyTime_coreStep
+  have := computableInPolyTime_simInit
+  have := computableInPolyTime_simStep
   have := computableInPolyTime_encClocked
   have := computableInPolyTime_vAcc
   have := computableInPolyTime_vRej
   have := computableInPolyTime_decodeTime
-  have := computableInPolyTime_decodeCore
-  have hlenCore : ComputableInPolyTime (fun c : SimCore => (eSimCore c).length) eSimCore encUnary :=
-    ComputableInPolyTime.encoding_length eSimCore
-  have hacc : ComputableInPolyTime coreAccepts eSimCore encBool := by
+  have := computableInPolyTime_decodeState
+  have hlenSt : ComputableInPolyTime
+      (fun st : SpaceLoopState => (eSpaceLoopState st).length) eSpaceLoopState encUnary :=
+    ComputableInPolyTime.encoding_length eSpaceLoopState
+  have hacc : ComputableInPolyTime simAccepts eSpaceLoopState encBool := by
     have hisNone : ComputableInPolyTime (fun o : Option ℕ => o.isNone) eSym encBool :=
       (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.optionIsSome .id')).of_enc_eq
         fun o => by cases o <;> rfl
-    have hstate := eCfg_state_polyTime (by polytime :
-      ComputableInPolyTime (fun c : SimCore => c.1) eSimCore eCfg)
-    polytime [coreAccepts]
+    have := eSpaceLoopState_output_polyTime .id'
+    have := eSpaceLoopState_withinSpace_polyTime .id'
+    have := eCfg_state_polyTime (eSpaceLoopState_cfg_polyTime .id')
+    polytime [simAccepts]
   have hcan : ComputableInPolyTime
       (fun q : SPACETMInstance × List Bool => isCanonical q.1 q.2)
       (encProd encSPACETMInstance encBits) encBool := by
@@ -788,20 +675,17 @@ private theorem exists_simCircuitFamily (withBridge : Bool) :
     simp only [List.length_append, hu, hv]
     omega
   rw [hsem a (BitString.ofList (2 * vertexWidth a) (u ++ v)) 0, BitString.ofFn_ofList hlen]
-  have htake : (u ++ v).take (vertexWidth a) = u := by
-    rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
   have hdrop : ((u ++ v).drop (vertexWidth a)).take (vertexWidth a) = v := by
-    rw [List.drop_append_of_le_length (by omega), ← hu, List.drop_length, List.nil_append,
-      List.take_of_length_le (by omega)]
-  simp [htake, hdrop]
+    rw [List.drop_left' hu, List.take_of_length_le hv.le]
+  simp [List.take_left' hu, hdrop]
 
 /-! ### 5. Invariant and Reachability Proofs -/
 
 private def invR (a : SPACETMInstance) (u : List Bool) : Bool :=
   if isCanonical a u then
     let t := decodeTime a u
-    let c := decodeCore a u
-    coreAccepts ((coreStep a)^[clockLimit a - t] c)
+    let st := decodeState a u
+    simAccepts ((simStep a)^[clockLimit a - t] st)
   else
     decide (u = vAcc a)
 
@@ -809,30 +693,30 @@ private theorem invR_vAcc (a : SPACETMInstance) : invR a (vAcc a) = true := by
   have hnc : isCanonical a (vAcc a) = false := by
     rw [Bool.eq_false_iff]
     intro h
-    obtain ⟨t, c, -, -, heq⟩ := (isCanonical_eq_true_iff a (vAcc a)).mp h
-    exact encClocked_ne_vAcc a t c heq.symm
+    obtain ⟨t, st, -, -, heq⟩ := (isCanonical_eq_true_iff a (vAcc a)).mp h
+    exact encClocked_ne_vAcc a t st heq.symm
   simp [invR, hnc]
 
 private theorem invR_vRej (a : SPACETMInstance) : invR a (vRej a) = false := by
   have hnc : isCanonical a (vRej a) = false := by
     rw [Bool.eq_false_iff]
     intro h
-    obtain ⟨t, c, -, -, heq⟩ := (isCanonical_eq_true_iff a (vRej a)).mp h
-    exact encClocked_ne_vRej a t c heq.symm
+    obtain ⟨t, st, -, -, heq⟩ := (isCanonical_eq_true_iff a (vRej a)).mp h
+    exact encClocked_ne_vRej a t st heq.symm
   simp [invR, hnc, (vAcc_ne_vRej a).symm]
 
 private theorem invR_encClocked (a : SPACETMInstance) {t : ℕ} (ht : t ≤ clockLimit a)
-    {c : SimCore} (hc : (eSimCore c).length ≤ coreBound a) :
-    invR a (encClocked a t c) = coreAccepts ((coreStep a)^[clockLimit a - t] c) := by
-  simp [invR, isCanonical_encClocked a ht hc, decodeTime_encClocked a ht c,
-    decodeCore_encClocked a t c]
+    {st : SpaceLoopState} (hst : (eSpaceLoopState st).length ≤ a.loopStateBudget) :
+    invR a (encClocked a t st) = simAccepts ((simStep a)^[clockLimit a - t] st) := by
+  simp [invR, isCanonical_encClocked a ht hst, decodeTime_encClocked a ht st,
+    decodeState_encClocked a t st]
 
 private theorem decodeTime_eq_of_isCanonical_not_lt {a : SPACETMInstance} {u : List Bool}
     (hcan : isCanonical a u = true) (hlt : ¬decide (decodeTime a u < clockLimit a) = true) :
     decodeTime a u = clockLimit a := by
   have hnot : ¬decodeTime a u < clockLimit a := fun h => hlt (decide_eq_true h)
-  obtain ⟨t, c, ht', _, rfl⟩ := (isCanonical_eq_true_iff a u).mp hcan
-  rw [decodeTime_encClocked a ht' c] at hnot ⊢
+  obtain ⟨t, st, ht', _, rfl⟩ := (isCanonical_eq_true_iff a u).mp hcan
+  rw [decodeTime_encClocked a ht' st] at hnot ⊢
   omega
 
 private theorem invR_preserved_dirEdge {withBridge : Bool} {a : SPACETMInstance}
@@ -843,14 +727,14 @@ private theorem invR_preserved_dirEdge {withBridge : Bool} {a : SPACETMInstance}
   · simp only [dirEdgeCanon] at hmain
     split_ifs at hmain with hcan hlt hacc
     · obtain ⟨rfl⟩ := of_decide_eq_true hmain
-      obtain ⟨t, c, ht', hc', rfl⟩ := (isCanonical_eq_true_iff a u).mp hcan
-      have hdt := decodeTime_encClocked a ht' c
-      have hdc := decodeCore_encClocked a t c
+      obtain ⟨t, st, ht', hst', rfl⟩ := (isCanonical_eq_true_iff a u).mp hcan
+      have hdt := decodeTime_encClocked a ht' st
+      have hds := decodeState_encClocked a t st
       have hlt' : t < clockLimit a := by
         rw [← hdt]
         exact of_decide_eq_true hlt
-      rw [hdt, hdc, invR_encClocked a (by omega) (length_eSimCore_coreStep_le a hc'),
-        invR_encClocked a ht' hc',
+      rw [hdt, hds, invR_encClocked a (by omega) (length_eSpaceLoopState_simStep_le a hst'),
+        invR_encClocked a ht' hst',
         show clockLimit a - t = (clockLimit a - (t + 1)) + 1 by omega,
         Function.iterate_succ_apply]
     · obtain ⟨rfl⟩ := of_decide_eq_true hmain
@@ -872,9 +756,10 @@ private theorem invR_preserved_dirEdge {withBridge : Bool} {a : SPACETMInstance}
     obtain ⟨⟨hwb, rfl⟩, rfl⟩ := hbr
     have hnot : a ∉ SPACETM := hrej.resolve_left (by simp [hwb])
     rw [invR_vRej,
-      invR_encClocked a (Nat.zero_le _) (by simpa using length_eSimCore_iterate_le a 0),
-      Nat.sub_zero, coreStep_iterate_eq_raw]
-    rw [coreAccepts_iterate_iff] at hnot
+      invR_encClocked a (Nat.zero_le _)
+        (by simpa [simInit] using a.length_eSpaceLoopState_iterate_le_loopStateBudget 0),
+      Nat.sub_zero, simStep_iterate_eq_raw]
+    rw [simAccepts_iterate_iff] at hnot
     exact Bool.eq_false_iff.mpr hnot
 
 private theorem invR_eq_of_reachable {withBridge : Bool} {g : SuccinctGraphInstance}
@@ -912,38 +797,38 @@ private theorem canonical_reaches_final {withBridge : Bool}
     {g : SuccinctGraphInstance} {a : SPACETMInstance} (hw : g.numBits = vertexWidth a)
     (hadj : ∀ u v, u.length = vertexWidth a → v.length = vertexWidth a →
       g.adj u v = simEdge withBridge a u v) :
-    ∀ (d t : ℕ) (c : SimCore), t + d = clockLimit a →
-      (eSimCore c).length ≤ coreBound a →
+    ∀ (d t : ℕ) (st : SpaceLoopState), t + d = clockLimit a →
+      (eSpaceLoopState st).length ≤ a.loopStateBudget →
       g.toSimpleGraph.Reachable
-        (BitString.ofList g.numBits (encClocked a t c))
+        (BitString.ofList g.numBits (encClocked a t st))
         (BitString.ofList g.numBits
-          (if coreAccepts ((coreStep a)^[d] c) then vAcc a else vRej a)) := by
+          (if simAccepts ((simStep a)^[d] st) then vAcc a else vRej a)) := by
   intro d
   induction d with
   | zero =>
-    intro t c ht hc
+    intro t st ht hst
     have ht' : t = clockLimit a := by omega
     subst ht'
-    have hdir : dirEdge withBridge a (encClocked a (clockLimit a) c)
-        (if coreAccepts c then vAcc a else vRej a) = true := by
-      simp only [dirEdge, dirEdgeCanon, isCanonical_encClocked a le_rfl hc, ↓reduceIte,
-        decodeTime_encClocked a le_rfl c, decodeCore_encClocked a (clockLimit a) c,
+    have hdir : dirEdge withBridge a (encClocked a (clockLimit a) st)
+        (if simAccepts st then vAcc a else vRej a) = true := by
+      simp only [dirEdge, dirEdgeCanon, isCanonical_encClocked a le_rfl hst, ↓reduceIte,
+        decodeTime_encClocked a le_rfl st, decodeState_encClocked a (clockLimit a) st,
         lt_irrefl, decide_false, Bool.false_eq_true]
       split_ifs <;> simp
-    have hvlen : (if coreAccepts c then vAcc a else vRej a).length = vertexWidth a := by
+    have hvlen : (if simAccepts st then vAcc a else vRej a).length = vertexWidth a := by
       split_ifs <;> simp [length_vAcc, length_vRej]
     simp only [Function.iterate_zero, id_eq]
-    exact reachable_of_dirEdge hw hadj (length_encClocked a _ hc) hvlen hdir
+    exact reachable_of_dirEdge hw hadj (length_encClocked a _ hst) hvlen hdir
   | succ d ih =>
-    intro t c ht hc
+    intro t st ht hst
     have htlt : t < clockLimit a := by omega
-    have hstep_dir : dirEdge withBridge a (encClocked a t c)
-        (encClocked a (t + 1) (coreStep a c)) = true := by
-      simp [dirEdge, dirEdgeCanon, isCanonical_encClocked a htlt.le hc,
-        decodeTime_encClocked a htlt.le c, decodeCore_encClocked a t c, htlt]
-    have h1 := reachable_of_dirEdge hw hadj (length_encClocked a t hc)
-      (length_encClocked a (t + 1) (length_eSimCore_coreStep_le a hc)) hstep_dir
-    have h2 := ih (t + 1) (coreStep a c) (by omega) (length_eSimCore_coreStep_le a hc)
+    have hstep_dir : dirEdge withBridge a (encClocked a t st)
+        (encClocked a (t + 1) (simStep a st)) = true := by
+      simp [dirEdge, dirEdgeCanon, isCanonical_encClocked a htlt.le hst,
+        decodeTime_encClocked a htlt.le st, decodeState_encClocked a t st, htlt]
+    have h1 := reachable_of_dirEdge hw hadj (length_encClocked a t hst)
+      (length_encClocked a (t + 1) (length_eSpaceLoopState_simStep_le a hst)) hstep_dir
+    have h2 := ih (t + 1) (simStep a st) (by omega) (length_eSpaceLoopState_simStep_le a hst)
     rw [Function.iterate_succ_apply]
     exact h1.trans h2
 
@@ -968,29 +853,27 @@ private theorem exists_simGraph (withBridge : Bool) :
     encSuccinctGraph_mk_polyTime hvw hcirc, fun _ => rfl, fun _ => rfl, fun a u v hu hv => ?_⟩
   have hraw : (SuccinctGraphInstance.mk (vertexWidth a) ⟨2 * vertexWidth a, cs a⟩).rawAdj u v =
       simEdge withBridge a u v := by
-    simp only [SuccinctGraphInstance.rawAdj, take_append_replicate_eq hu,
-      take_append_replicate_eq hv]
+    simp only [SuccinctGraphInstance.rawAdj, List.take_left' hu, List.take_left' hv]
     exact hsem a u v hu hv
   have hraw' : (SuccinctGraphInstance.mk (vertexWidth a) ⟨2 * vertexWidth a, cs a⟩).rawAdj v u =
       simEdge withBridge a v u := by
-    simp only [SuccinctGraphInstance.rawAdj, take_append_replicate_eq hu,
-      take_append_replicate_eq hv]
+    simp only [SuccinctGraphInstance.rawAdj, List.take_left' hu, List.take_left' hv]
     exact hsem a v u hv hu
   simp [SuccinctGraphInstance.adj, hraw, hraw', simEdge, Bool.or_comm]
 
-/-- **`SuccinctSTConn` is `PSPACE`-hard** by polynomial-time many-one reduction from `SPACETM`
-([PapadimitriouYannakakis1986], [BalcazarLozanoToran1992]). -/
+/-- **`SuccinctSTConn` is `PSPACE`-hard** under polynomial-time many-one reductions, proved by
+reducing `SPACETM` to clocked universal simulation forests. -/
 theorem SuccinctSTConn_pspaceHard : PSPACEHard encSuccinctSTGraph SuccinctSTConn := by
   apply SPACETM.pspaceComplete.2.trans
   obtain ⟨g, hg, hnum, hwf, hadj⟩ := exists_simGraph false
-  have := computableInPolyTime_coreInit
+  have := computableInPolyTime_simInit
   have := computableInPolyTime_encClocked
   have := computableInPolyTime_vAcc
   let f (a : SPACETMInstance) : SuccinctSTGraphInstance :=
-    ⟨g a, encClocked a 0 (coreInit a), vAcc a⟩
+    ⟨g a, encClocked a 0 (simInit a), vAcc a⟩
   refine ⟨f, by polytime [f], fun a => ?_⟩
-  have hinitLen : (eSimCore (coreInit a)).length ≤ coreBound a := by
-    simpa using length_eSimCore_iterate_le a 0
+  have hinitLen : (eSpaceLoopState (simInit a)).length ≤ a.loopStateBudget := by
+    simpa [simInit] using a.length_eSpaceLoopState_iterate_le_loopStateBudget 0
   have hst_wf : (f a).WellFormed :=
     ⟨hwf a, (length_encClocked a 0 hinitLen).trans (hnum a).symm,
       (length_vAcc a).trans (hnum a).symm⟩
@@ -998,45 +881,45 @@ theorem SuccinctSTConn_pspaceHard : PSPACEHard encSuccinctSTGraph SuccinctSTConn
   constructor
   · intro ha
     have hreach := canonical_reaches_final (withBridge := false) (hnum a) (hadj a)
-      (clockLimit a) 0 (coreInit a) (zero_add _) hinitLen
-    have hacc : coreAccepts ((coreStep a)^[clockLimit a] (coreInit a)) = true := by
-      rw [coreStep_iterate_eq_raw]
-      exact (coreAccepts_iterate_iff a).mp ha
+      (clockLimit a) 0 (simInit a) (zero_add _) hinitLen
+    have hacc : simAccepts ((simStep a)^[clockLimit a] (simInit a)) = true := by
+      rw [simStep_iterate_eq_raw]
+      exact (simAccepts_iterate_iff a).mp ha
     simpa [f, hacc] using hreach
   · intro hreach
     have heq := invR_eq_of_reachable (hnum a) (hadj a) (Or.inl rfl) hreach
     rw [BitString.ofFn_ofList ((length_encClocked a 0 hinitLen).trans (hnum a).symm),
       BitString.ofFn_ofList ((length_vAcc a).trans (hnum a).symm),
       invR_encClocked a (Nat.zero_le _) hinitLen, invR_vAcc,
-      Nat.sub_zero, coreStep_iterate_eq_raw] at heq
-    exact (coreAccepts_iterate_iff a).mpr heq
+      Nat.sub_zero, simStep_iterate_eq_raw] at heq
+    exact (simAccepts_iterate_iff a).mpr heq
 
-/-- **`SuccinctConn` is `PSPACE`-hard** by polynomial-time many-one reduction from `SPACETM`
-([PapadimitriouYannakakis1986], [BalcazarLozanoToran1992]). -/
+/-- **`SuccinctConn` is `PSPACE`-hard** under polynomial-time many-one reductions, proved by
+reducing `SPACETM` to clocked universal simulation forests with an initial-to-rejection bridge. -/
 theorem SuccinctConn_pspaceHard : PSPACEHard encSuccinctGraph SuccinctConn := by
   apply SPACETM.pspaceComplete.2.trans
   obtain ⟨f, hf, hnum, hwf, hadj⟩ := exists_simGraph true
   refine ⟨f, hf, fun a => ?_⟩
-  have hinitLen : (eSimCore (coreInit a)).length ≤ coreBound a := by
-    simpa using length_eSimCore_iterate_le a 0
+  have hinitLen : (eSpaceLoopState (simInit a)).length ≤ a.loopStateBudget := by
+    simpa [simInit] using a.length_eSpaceLoopState_iterate_le_loopStateBudget 0
   simp only [SuccinctConn, Set.mem_ofPred_eq, hwf a, true_and]
   constructor
   · intro ha
     have hbridge := reachable_of_dirEdge (hnum a) (hadj a)
       (length_encClocked a 0 hinitLen) (length_vRej a) (by simp [dirEdge])
     have haccReach := canonical_reaches_final (withBridge := true) (hnum a) (hadj a)
-      (clockLimit a) 0 (coreInit a) (zero_add _) hinitLen
-    have hacc : coreAccepts ((coreStep a)^[clockLimit a] (coreInit a)) = true := by
-      rw [coreStep_iterate_eq_raw]
-      exact (coreAccepts_iterate_iff a).mp ha
+      (clockLimit a) 0 (simInit a) (zero_add _) hinitLen
+    have hacc : simAccepts ((simStep a)^[clockLimit a] (simInit a)) = true := by
+      rw [simStep_iterate_eq_raw]
+      exact (simAccepts_iterate_iff a).mp ha
     simp only [hacc, ↓reduceIte] at haccReach
     have hAccRej := haccReach.symm.trans hbridge
     have hall : ∀ u : Fin (f a).numBits → Bool,
         (f a).toSimpleGraph.Reachable u (BitString.ofList (f a).numBits (vRej a)) := fun u => by
       by_cases hcan : isCanonical a (List.ofFn u) = true
-      · obtain ⟨t, c, ht, hc, heq⟩ := (isCanonical_eq_true_iff a (List.ofFn u)).mp hcan
+      · obtain ⟨t, st, ht, hst, heq⟩ := (isCanonical_eq_true_iff a (List.ofFn u)).mp hcan
         have hstep := canonical_reaches_final (withBridge := true) (hnum a) (hadj a)
-          (clockLimit a - t) t c (by omega) hc
+          (clockLimit a - t) t st (by omega) hst
         rw [← heq, BitString.ofList_ofFn] at hstep
         split_ifs at hstep
         · exact hstep.trans hAccRej
@@ -1066,12 +949,12 @@ end PSPACEHardness
 /-! ### 6. `PSPACE`-Completeness Theorems -/
 
 /-- **Undirected succinct graph `st`-connectivity is `PSPACE`-complete** under polynomial-time
-many-one reductions ([PapadimitriouYannakakis1986], [BalcazarLozanoToran1992], [Savitch1970]). -/
+many-one reductions. -/
 theorem SuccinctSTConn_pspaceComplete : PSPACEComplete encSuccinctSTGraph SuccinctSTConn :=
   ⟨SuccinctSTConn_mem_PSPACE, SuccinctSTConn_pspaceHard⟩
 
 /-- **Undirected succinct graph connectivity is `PSPACE`-complete** under polynomial-time many-one
-reductions ([PapadimitriouYannakakis1986], [BalcazarLozanoToran1992], [Savitch1970]). -/
+reductions. -/
 theorem SuccinctConn_pspaceComplete : PSPACEComplete encSuccinctGraph SuccinctConn :=
   ⟨SuccinctConn_mem_PSPACE, SuccinctConn_pspaceHard⟩
 
