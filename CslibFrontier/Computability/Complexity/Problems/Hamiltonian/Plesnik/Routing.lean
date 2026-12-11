@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Batteries.Data.List.Perm
 
 /-!
 # Parallel routing of literal occurrences
@@ -18,10 +19,16 @@ The swaps moving target item `r` into place receive time `2*r + w - k`, where `w
 the width and `k` is the lower lane of the swap. Reordering by time only commutes disjoint swaps.
 This gives `2*w+1` columns, each consisting of disjoint crossings.
 
+## Main definitions
+
+* `Cslib.Complexity.Plesnik.Layout.route` executes a list of adjacent swaps.
+* `Cslib.Complexity.Plesnik.Layout.layers` schedules adjacent swaps in parallel.
+
 ## Main results
 
 * `Cslib.Complexity.Plesnik.Layout.route_layers` proves that the layers realize a permutation.
 * `Cslib.Complexity.Plesnik.Layout.layer_valid` checks the range and disjointness of each layer.
+* `Cslib.Complexity.Plesnik.Layout.length_layers` gives the number of columns.
 -/
 
 public section
@@ -30,31 +37,15 @@ namespace Cslib.Complexity.Plesnik.Layout
 
 variable {A : Type*}
 
-private def swapAt : Nat → List A → List A
-  | 0, a :: b :: tail => b :: a :: tail
-  | k + 1, a :: tail => a :: swapAt k tail
-  | _, xs => xs
-
 /-- Execute the adjacent swaps listed by their lower lane, in order. -/
-def route (word : List Nat) (xs : List A) : List A :=
-  word.foldl (fun row k => swapAt k row) xs
-
-private theorem swap_perm (k : Nat) (xs : List A) : (swapAt k xs).Perm xs := by
-  induction k generalizing xs with
-  | zero =>
-    match xs with
-    | [] | [_] => exact List.Perm.refl _
-    | a :: b :: xs => exact List.Perm.swap a b xs
-  | succ k ih =>
-    cases xs with
-    | nil => exact List.Perm.nil
-    | cons a xs => exact (ih xs).cons a
+@[expose] def route (word : List Nat) (xs : List A) : List A :=
+  word.foldl (fun row k => row.swap k (k + 1)) xs
 
 /-- Executing adjacent swaps preserves the multiset of lanes. -/
 theorem route_perm (word : List Nat) (xs : List A) : (route word xs).Perm xs := by
   induction word generalizing xs with
   | nil => exact List.Perm.refl _
-  | cons k word ih => exact (ih _).trans (swap_perm k xs)
+  | cons k word ih => exact (ih _).trans (List.swap_perm xs k (k + 1))
 
 /-- Consecutive schedules execute in sequence. -/
 theorem route_append (a b : List Nat) (xs : List A) :
@@ -202,47 +193,30 @@ private theorem swaps_order [DecidableEq A] (r : Nat) (xs ys : List A) :
 
 private def Swap.time (w : Nat) (a : Swap) : Nat := 2 * a.row + (w - a.lane)
 
-private def separate (a b : Nat) : Prop := a + 1 < b ∨ b + 1 < a
-
-private theorem swapAt_comm (i j : Nat) (h : separate i j) (xs : List A) :
-    swapAt i (swapAt j xs) = swapAt j (swapAt i xs) := by
+private theorem swap_disjoint (i j : Nat) (h : i + 1 < j) (xs : List A) :
+    (xs.swap j (j + 1)).swap i (i + 1) = (xs.swap i (i + 1)).swap j (j + 1) := by
   induction i generalizing j xs with
   | zero =>
-    have hj : 1 < j := by unfold separate at h; omega
     obtain ⟨k, rfl⟩ : ∃ k, j = k + 2 := ⟨j - 2, by omega⟩
-    cases xs with
-    | nil => rfl
-    | cons x xs =>
-      cases xs with
-      | nil => rfl
-      | cons y ys => rfl
+    rcases xs with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> rfl
   | succ i ih =>
     cases j with
-    | zero =>
-      have hi : 1 < i + 1 := by unfold separate at h; omega
-      cases i with
-      | zero => omega
-      | succ i =>
-        cases xs with
-        | nil => rfl
-        | cons x xs =>
-          cases xs with
-          | nil => rfl
-          | cons y ys => rfl
+    | zero => omega
     | succ j =>
       cases xs with
       | nil => rfl
       | cons x xs =>
-        change x :: swapAt i (swapAt j xs) = x :: swapAt j (swapAt i xs)
-        rw [ih j (by unfold separate at h ⊢; omega)]
+        simp only [List.swap_cons]
+        rw [ih j (by omega)]
 
-private theorem route_swapAt (ks : List Nat) (i : Nat) (h : ∀ k ∈ ks, separate i k)
-    (xs : List A) : route ks (swapAt i xs) = swapAt i (route ks xs) := by
+private theorem route_swap (ks : List Nat) (i : Nat) (h : ∀ k ∈ ks, i + 1 < k)
+    (xs : List A) : route ks (xs.swap i (i + 1)) = (route ks xs).swap i (i + 1) := by
   induction ks generalizing xs with
   | nil => rfl
   | cons k ks ih =>
-    change route ks (swapAt k (swapAt i xs)) = swapAt i (route ks (swapAt k xs))
-    rw [← swapAt_comm i k (h k (by simp)), ih (fun j hj => h j (by simp [hj]))]
+    change route ks ((xs.swap i (i + 1)).swap k (k + 1)) =
+      (route ks (xs.swap k (k + 1))).swap i (i + 1)
+    rw [← swap_disjoint i k (h k (by simp)), ih (fun j hj => h j (by simp [hj]))]
 
 private def bucket (w t : Nat) (es : List Swap) : List Nat :=
   (es.filter fun a => a.time w == t).map Swap.lane
@@ -254,9 +228,9 @@ private theorem bucket_cons (w t : Nat) (a : Swap) (es : List Swap) :
 
 private theorem collect_cons (w : Nat) (a : Swap) (es : List Swap) (ts : List Nat)
     (hs : ts.Pairwise (· < ·)) (ht : a.time w ∈ ts)
-    (hc : ∀ b ∈ es, b.time w < a.time w → separate a.lane b.lane) (xs : List A) :
+    (hc : ∀ b ∈ es, b.time w < a.time w → a.lane + 1 < b.lane) (xs : List A) :
     route (ts.flatMap fun t => bucket w t (a :: es)) xs =
-      route (ts.flatMap fun t => bucket w t es) (swapAt a.lane xs) := by
+      route (ts.flatMap fun t => bucket w t es) (xs.swap a.lane (a.lane + 1)) := by
   induction ts generalizing xs with
   | nil => simp at ht
   | cons t ts ih =>
@@ -275,7 +249,7 @@ private theorem collect_cons (w : Nat) (a : Swap) (es : List Swap) (ts : List Na
     · rw [ite_eq_right h]
       have hmem := (List.mem_cons.mp ht).resolve_left h
       have hlt := (List.pairwise_cons.mp hs).1 _ hmem
-      rw [ih (List.pairwise_cons.mp hs).2 hmem, ← route_swapAt _ _ _]
+      rw [ih (List.pairwise_cons.mp hs).2 hmem, ← route_swap _ _ _]
       intro k hk
       obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hk
       obtain ⟨hb, hbt⟩ := List.mem_filter.mp hb
@@ -283,7 +257,7 @@ private theorem collect_cons (w : Nat) (a : Swap) (es : List Swap) (ts : List Na
 
 private theorem route_collect (w : Nat) (es : List Swap) (ts : List Nat)
     (hs : ts.Pairwise (· < ·)) (ht : ∀ a ∈ es, a.time w ∈ ts)
-    (hc : es.Pairwise (fun a b => b.time w < a.time w → separate a.lane b.lane))
+    (hc : es.Pairwise (fun a b => b.time w < a.time w → a.lane + 1 < b.lane))
     (xs : List A) :
     route (ts.flatMap fun t => bucket w t es) xs = route (es.map Swap.lane) xs := by
   induction es generalizing xs with
@@ -297,24 +271,26 @@ private theorem route_collect (w : Nat) (es : List Swap) (ts : List Nat)
       ih (fun b hb => ht b (by simp [hb])) (List.pairwise_cons.mp hc).2]
     rfl
 
+private theorem swap_lane_lt [DecidableEq A] {xs ys : List A} (h : xs.Perm ys)
+    {a : Swap} (ha : a ∈ swaps 0 xs ys) : a.lane + 1 < xs.length := by
+  have hm := List.mem_map_of_mem (f := Swap.lane) ha
+  simp only [swap_lanes, Nat.zero_add, List.map_id_fun', id_eq] at hm
+  exact (reorder_correct xs ys h).2 a.lane hm
+
 private theorem compatible [DecidableEq A] {xs ys : List A} (h : xs.Perm ys) :
     (swaps 0 xs ys).Pairwise
       (fun a b => b.time xs.length ≤ a.time xs.length →
         a.lane + 1 < b.lane) := by
-  have fit {a : Swap} (ha : a ∈ swaps 0 xs ys) : a.lane + 1 < xs.length := by
-    have hm := List.mem_map_of_mem (f := Swap.lane) ha
-    simp only [swap_lanes, Nat.zero_add, List.map_id_fun', id_eq] at hm
-    exact (reorder_correct xs ys h).2 a.lane hm
   apply List.pairwise_iff_getElem.mpr
   intro i j hi hj hij htime
   have order := (List.pairwise_iff_getElem.mp (swaps_order 0 xs ys)) i j hi hj hij
-  have ha := fit (List.getElem_mem hi)
-  have hb := fit (List.getElem_mem hj)
+  have ha := swap_lane_lt h (List.getElem_mem hi)
+  have hb := swap_lane_lt h (List.getElem_mem hj)
   unfold Swap.time at htime
   rcases order with hrow | ⟨hrow, hlane⟩ <;> omega
 
-/-- A sequence of simultaneous adjacent-swap layers. A layer lists its lower lane indices
-in increasing order, and successive indices are at least two apart. -/
+/-- A sequence of simultaneous adjacent-swap layers. When `xs.Perm ys`, each layer lists its
+lower lane indices in increasing order, and successive indices are at least two apart. -/
 def layers [DecidableEq A] (xs ys : List A) : List (List Nat) :=
   (List.range (2 * xs.length + 1)).map fun t => bucket xs.length t (swaps 0 xs ys)
 
@@ -328,13 +304,11 @@ theorem route_layers [DecidableEq A] {xs ys : List A} (h : xs.Perm ys) :
   · simpa [swap_lanes] using (reorder_correct xs ys h).1
   · intro a ha
     have hr := rows_le_lanes ha
-    have hm := List.mem_map_of_mem (f := Swap.lane) ha
-    simp only [swap_lanes, Nat.zero_add, List.map_id_fun', id_eq] at hm
-    have hf := (reorder_correct xs ys h).2 _ hm
+    have hf := swap_lane_lt h ha
     rw [List.mem_range]
     unfold Swap.time
     omega
-  · exact hc.imp (fun hab hlt => Or.inl (hab (Nat.le_of_lt hlt)))
+  · exact hc.imp (fun hab hlt => hab (Nat.le_of_lt hlt))
 
 /-- Every crossing in a layer is in range, and distinct crossings in that layer use
 disjoint pairs of lanes. -/
@@ -345,9 +319,7 @@ theorem layer_valid [DecidableEq A] {xs ys : List A} (h : xs.Perm ys)
   constructor
   · intro k hk
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hk
-    have hm := List.mem_map_of_mem (f := Swap.lane) (List.mem_filter.mp ha).1
-    simp only [swap_lanes, Nat.zero_add, List.map_id_fun', id_eq] at hm
-    exact (reorder_correct xs ys h).2 _ hm
+    exact swap_lane_lt h (List.mem_filter.mp ha).1
   · rw [bucket, List.pairwise_map, List.pairwise_filter]
     exact (compatible h).imp fun hab ha hb =>
       hab (by simp only [beq_iff_eq.mp ha, beq_iff_eq.mp hb, Nat.le_refl])
@@ -356,5 +328,13 @@ theorem layer_valid [DecidableEq A] {xs ys : List A} (h : xs.Perm ys)
 theorem length_layers [DecidableEq A] (xs ys : List A) :
     (layers xs ys).length = 2 * xs.length + 1 := by
   simp [layers]
+
+private example : [0, 2] ∈ layers ([0, 1, 2, 3] : List Nat) [3, 2, 1, 0] := by
+  decide
+
+private example :
+    route (layers ([0, 1, 0, 2] : List Nat) [2, 0, 0, 1]).flatten [0, 1, 0, 2] =
+      [2, 0, 0, 1] := by
+  decide
 
 end Cslib.Complexity.Plesnik.Layout
