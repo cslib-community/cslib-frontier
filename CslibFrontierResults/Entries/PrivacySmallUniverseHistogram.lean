@@ -1,9 +1,10 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
@@ -19,14 +20,16 @@ register_result "dwork-roth-small-universe-histogram" where
     { paper := DworkRoth2014,
       theorem := "Theorem 2.2, Lemma 8.4, Theorem 8.7, and Theorem 8.8",
       locator := "Section 2.3 (Definition 2.4, Theorem 2.2 and footnote) and Section 8.2 \
-        (Lemma 8.4, p. 165; Theorem 8.7, p. 166; Theorem 8.8, pp. 167–168)" }
+        (Lemma 8.4, p. 165; Theorem 8.7, p. 166; Theorem 8.8, pp. 167–168 of the open monograph \
+        PDF vs. FnT journal pp. 211–407)" }
   ]
   theorems := [
     Cslib.Privacy.exists_histogram_query_forall_exists_half_lt,
     Cslib.Privacy.DifferentiallyPrivate.log_two_mul_le_of_oneWayMarginals_histogram,
     Cslib.Privacy.DifferentiallyPrivate.log_two_mul_le_of_histogramL1Dist_le,
     Cslib.Privacy.DifferentiallyPrivate.histogramL1Dist_le_of_pure,
-    Cslib.Privacy.DifferentiallyPrivate.histogramL1Dist_le
+    Cslib.Privacy.DifferentiallyPrivate.histogramL1Dist_le,
+    Cslib.Privacy.DifferentiallyPrivate.histogramL1Dist_le'
   ]
   corollaries := [
     Cslib.Privacy.DifferentiallyPrivate.comp_rowCount,
@@ -40,9 +43,10 @@ register_result "dwork-roth-small-universe-histogram" where
     adds the library's (ε, δ) geometric-sum refinement (k ε, ∑ i < k, exp (i ε) δ), and \
     .histogramL1Dist_le' gives the footnote's k exp ((k - 1) ε) δ for 0 ≤ ε. .comp_rowCount \
     transfers HistogramAdjacent (ε, δ)-privacy through rowCount to HammingAdjacent \
-    (2 ε, (1 + exp ε) δ)-privacy. Under pure (ε, 0)-privacy on histograms of weight n, \
-    log_two_mul_le_of_histogramL1Dist_le (Lemma 8.4) and \
-    log_two_mul_le_of_oneWayMarginals_histogram (Theorem 8.7) hold on discrete mechanisms. \
+    (2 ε, (1 + exp ε) δ)-privacy. Under pure (ε, 0)-privacy, \
+    log_two_mul_le_of_histogramL1Dist_le (Lemma 8.4) holds on arbitrary histograms and \
+    log_two_mul_le_of_oneWayMarginals_histogram (Theorem 8.7) holds for mechanisms accurate on \
+    histograms of weight n. \
     exists_histogram_query_forall_exists_half_lt proves Dwork–Roth Theorem 8.8 in add/remove \
     histogram adjacency for k ≥ 2, |X| ≥ 33 (Dwork–Roth assume min (k, |X|) ≥ 400), 0 < ε ≤ 1 / 36 \
     (covering Dwork–Roth's ε ≤ 1 / 40), and min (k, |X|) / (2 ε) ≤ n, using the McShane \

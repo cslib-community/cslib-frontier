@@ -1,13 +1,13 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
+import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
 
 /-!
 # Add/remove histogram adjacency and lower bounds: witnesses and boundary checks
@@ -20,12 +20,11 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
   `(0, 0)`-private mechanism.
 -/
 
-public section
+set_option linter.privateModule false
 
-namespace CslibFrontierTests.PrivacyHistogramLowerBound
+namespace CslibFrontierTests.Privacy.HistogramLowerBound
 
 open Cslib Cslib.Privacy
-open scoped ENNReal
 
 /-! ### Negative boundary: row replacement is distance 2, not adjacent -/
 
@@ -89,4 +88,4 @@ example :
   rw [Nat.cast_ofNat, hzero] at hgt
   norm_num at hgt
 
-end CslibFrontierTests.PrivacyHistogramLowerBound
+end CslibFrontierTests.Privacy.HistogramLowerBound

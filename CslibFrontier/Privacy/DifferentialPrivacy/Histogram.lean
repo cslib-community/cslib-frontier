@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -17,6 +17,7 @@ Dwork and Roth represent datasets over a finite universe `X` as histograms `h : 
 (`X → ℕ`) compared by `ℓ₁` distance (`histogramL1Dist`) [DworkRoth2014, §2.3]. Two histograms are
 adjacent (`HistogramAdjacent`) when `histogramL1Dist h₁ h₂ ≤ 1`, capturing addition or removal of
 one record. Replacing one record changes two entries and therefore has `ℓ₁` distance `2`.
+As everywhere in the library, mechanisms have discrete output laws (`PMF`).
 
 This module supplies the add/remove histogram interface and lifts the packing and small-universe
 lower bounds of `CslibFrontier.Privacy.DifferentialPrivacy.Packing` and
@@ -344,53 +345,41 @@ theorem exists_perm_hammingDist_eq_countExcess [DecidableEq X] (x y : ι → X) 
     have hhd : hammingDist x z = ∑ a, #{i | x i ≠ z i ∧ x i = a} := by
       rw [hammingDist, Finset.card_eq_sum_card_fiberwise (f := x) fun _ _ => Finset.mem_univ _]
       exact Finset.sum_congr rfl fun a _ => by rw [Finset.filter_filter]
-    have hsplit (a : X) : rowCount x a - rowCount z a ≤ #{i | x i ≠ z i ∧ x i = a} ∧
-        (rowCount x a - rowCount z a < #{i | x i ≠ z i ∧ x i = a} →
-          0 < #{i | x i = a ∧ z i ≠ a} ∧ 0 < #{i | x i ≠ a ∧ z i = a}) := by
-      have h1 := Finset.card_filter_add_card_filter_not (s := Finset.univ.filter fun i => x i = a)
-        fun i => z i = a
-      have h2 := Finset.card_filter_add_card_filter_not (s := Finset.univ.filter fun i => z i = a)
-        fun i => x i = a
-      simp only [Finset.filter_filter, ← ne_eq] at h1 h2
-      rw [← rowCount_apply] at h1 h2
-      have hc : #{i | z i = a ∧ x i = a} = #{i | x i = a ∧ z i = a} :=
-        congrArg Finset.card (Finset.filter_congr fun _ _ => and_comm)
-      have hc1 : #{i | x i = a ∧ z i ≠ a} = #{i | x i ≠ z i ∧ x i = a} :=
-        congrArg Finset.card (Finset.filter_congr fun _ _ =>
-          ⟨fun ⟨h1, h2⟩ => ⟨fun h => h2 (h1 ▸ h.symm), h1⟩,
-           fun ⟨h1, h2⟩ => ⟨h2, fun h => h1 (h2.trans h.symm)⟩⟩)
-      have hc2 : #{i | z i = a ∧ x i ≠ a} = #{i | x i ≠ a ∧ z i = a} :=
-        congrArg Finset.card (Finset.filter_congr fun _ _ => and_comm)
-      rw [hc, hc2] at h2
-      have h1' := h1
-      rw [hc1] at h1'
-      exact ⟨by omega, fun _ => ⟨by omega, by omega⟩⟩
-    have hex : ∃ a, rowCount x a - rowCount z a < #{i | x i ≠ z i ∧ x i = a} := by
-      by_contra! hle
-      have := Finset.sum_le_sum (s := Finset.univ) fun a _ => hle a
-      omega
-    obtain ⟨a, ha⟩ := hex
-    obtain ⟨hpos₁, hpos₂⟩ := (hsplit a).2 ha
-    obtain ⟨i, hi⟩ := Finset.card_pos.mp hpos₁
-    obtain ⟨j, hj⟩ := Finset.card_pos.mp hpos₂
-    have hi' : x i = a ∧ z i ≠ a := (Finset.mem_filter.mp hi).2
+    obtain ⟨a, -, ha⟩ := Finset.exists_lt_of_sum_lt
+      (by omega : ∑ a, (rowCount x a - rowCount z a) < ∑ a, #{i | x i ≠ z i ∧ x i = a})
+    have h1 := Finset.card_filter_add_card_filter_not (s := Finset.univ.filter fun i => x i = a)
+      fun i => z i = a
+    have h2 := Finset.card_filter_add_card_filter_not (s := Finset.univ.filter fun i => z i = a)
+      fun i => x i = a
+    simp only [Finset.filter_filter, ← ne_eq] at h1 h2
+    rw [← rowCount_apply] at h1 h2
+    have hc : #{i | z i = a ∧ x i = a} = #{i | x i = a ∧ z i = a} :=
+      congrArg Finset.card (Finset.filter_congr fun _ _ => and_comm)
+    have hc1 : #{i | x i = a ∧ z i ≠ a} = #{i | x i ≠ z i ∧ x i = a} :=
+      congrArg Finset.card (Finset.filter_congr fun _ _ =>
+        ⟨fun ⟨h1, h2⟩ => ⟨fun h => h2 (h1 ▸ h.symm), h1⟩,
+         fun ⟨h1, h2⟩ => ⟨h2, fun h => h1 (h2.trans h.symm)⟩⟩)
+    have hc2 : #{i | z i = a ∧ x i ≠ a} = #{i | x i ≠ a ∧ z i = a} :=
+      congrArg Finset.card (Finset.filter_congr fun _ _ => and_comm)
+    rw [hc, hc2] at h2
+    rw [hc1] at h1
+    obtain ⟨i, hi⟩ := Finset.card_pos.mp (by omega : 0 < #{i | x i ≠ z i ∧ x i = a})
+    obtain ⟨j, hj⟩ := Finset.card_pos.mp (by omega : 0 < #{i | x i ≠ a ∧ z i = a})
+    have hi' : x i ≠ z i ∧ x i = a := (Finset.mem_filter.mp hi).2
     have hj' : x j ≠ a ∧ z j = a := (Finset.mem_filter.mp hj).2
     let σ' : Equiv.Perm ι := σ * Equiv.swap i j
     have hsub : (Finset.univ.filter fun k => x k ≠ (y ∘ σ') k) ⊆
         (Finset.univ.filter fun k => x k ≠ z k).erase i := fun k hk => by
       have hk' : x k ≠ z (Equiv.swap i j k) := (Finset.mem_filter.mp hk).2
-      have hki : k ≠ i := fun h => hk' (by subst h; rw [Equiv.swap_apply_left, hj'.2, hi'.1])
+      have hki : k ≠ i := fun h => hk' (by subst h; rw [Equiv.swap_apply_left, hj'.2, hi'.2])
       refine Finset.mem_erase.mpr ⟨hki, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩
       rcases eq_or_ne k j with rfl | hkj
       · exact fun heq => hj'.1 (heq.trans hj'.2)
       · rwa [Equiv.swap_apply_of_ne_of_ne hki hkj] at hk'
-    have hlt' : hammingDist x (y ∘ σ') < hammingDist x (y ∘ σ) := by
-      have hmem : i ∈ Finset.univ.filter fun k => x k ≠ z k :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun h => hi'.2 (h.symm.trans hi'.1)⟩
-      have hcard := Finset.card_le_card hsub
-      rw [Finset.card_erase_of_mem hmem] at hcard
-      have hpos : 0 < #{k | x k ≠ z k} := Finset.card_pos.mpr ⟨i, hmem⟩
-      exact Nat.lt_of_le_of_lt hcard (Nat.sub_lt hpos Nat.one_pos)
+    have hmem : i ∈ Finset.univ.filter fun k => x k ≠ z k :=
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi'.1⟩
+    have hlt' : hammingDist x (y ∘ σ') < hammingDist x (y ∘ σ) :=
+      (Finset.card_le_card hsub).trans_lt (Finset.card_erase_lt_of_mem hmem)
     exact absurd (hmin σ' (Finset.mem_univ _)) (not_le.mpr hlt')
   · rw [← countExcess_comp_equiv_right x y σ]
     exact countExcess_le_hammingDist x (y ∘ σ)
@@ -421,13 +410,16 @@ Lipschitz constant in `histogramL1Dist` (hence sensitivity at most `1 / 2 ≤ 1`
 `HistogramAdjacent`). Proved directly via `Finset.univ.inf'` on `ℕ`-valued `Nat.dist` rather than
 Mathlib's `LipschitzOnWith.extend_real` through `PiLp 1 (fun _ : X => ℕ)` to avoid `PiLp`
 typeclass elaboration overhead. -/
-theorem exists_histogram_lipschitz_extension [Nonempty (ι → X)] [DecidableEq X] {F₀ : (ι → X) → ℝ}
+theorem exists_histogram_lipschitz_extension [DecidableEq X] {F₀ : (ι → X) → ℝ}
     (hFsymm : ∀ (x : ι → X) (σ : Equiv.Perm ι), F₀ (x ∘ σ) = F₀ x)
     (hFsens : Sensitivity HammingAdjacent F₀ 1) :
     ∃ F : Histogram X → ℝ,
       (∀ h₁ h₂, |F h₁ - F h₂| ≤ (histogramL1Dist h₁ h₂ : ℝ) / 2) ∧
       ∀ x, F (rowCount x) = F₀ x := by
   classical
+  rcases isEmpty_or_nonempty (ι → X) with hEmpty | hNe
+  · exact ⟨fun _ => 0, fun _ _ => by simp only [sub_self, abs_zero]; positivity,
+      fun x => False.elim (hEmpty.false x)⟩
   have hlip :
       ∀ x y : ι → X, |F₀ x - F₀ y| ≤ (histogramL1Dist (rowCount x) (rowCount y) : ℝ) / 2 := by
     intro x y
@@ -448,11 +440,14 @@ theorem exists_histogram_lipschitz_extension [Nonempty (ι → X)] [DecidableEq 
     calc F h₁ ≤ F₀ y + (histogramL1Dist (rowCount y) h₁ : ℝ) / 2 :=
           Finset.inf'_le _ (Finset.mem_univ y)
       _ ≤ F₀ y + (histogramL1Dist (rowCount y) h₂ : ℝ) / 2 + (histogramL1Dist h₁ h₂ : ℝ) / 2 := by
-          have htri : (histogramL1Dist (rowCount y) h₁ : ℝ) ≤
-              histogramL1Dist (rowCount y) h₂ + histogramL1Dist h₁ h₂ := by
-            exact_mod_cast (histogramL1Dist_triangle (rowCount y) h₂ h₁).trans_eq
+          have htri : histogramL1Dist (rowCount y) h₁ ≤
+              histogramL1Dist (rowCount y) h₂ + histogramL1Dist h₁ h₂ :=
+            (histogramL1Dist_triangle (rowCount y) h₂ h₁).trans_eq
               (by rw [histogramL1Dist_comm h₂ h₁])
-          linarith
+          rw [add_assoc, ← add_div]
+          gcongr
+          rw [← Nat.cast_add]
+          exact Nat.cast_le.mpr htri
       _ = F h₂ + (histogramL1Dist h₁ h₂ : ℝ) / 2 := by rw [← hy]
   refine ⟨F, fun h₁ h₂ => abs_le.mpr ⟨?_, ?_⟩, fun x => le_antisymm ?_ ?_⟩
   · have := hle h₂ h₁; rw [histogramL1Dist_comm] at this; linarith
@@ -483,8 +478,6 @@ theorem exists_histogram_query_forall_exists_half_lt {k n : ℕ} (hk : 2 ≤ k)
           2⁻¹ < (M h).toOuterMeasure
             {a | ∃ j, min (k : ℝ) (Fintype.card X) / (2048 * ε) ≤ |a j - F h j|} := by
   classical
-  have : Nonempty X := Fintype.card_pos_iff.mp (by omega)
-  have : Nonempty (Fin n → X) := ⟨fun _ => Classical.arbitrary X⟩
   obtain ⟨F₀, hF₀symm, hF₀sens, hF₀⟩ := exists_symmetric_query_forall_exists_half_lt
     (ι := Fin n) (X := X) hk hX (ε := 2 * ε) (by linarith) (by linarith)
     (by simpa only [Fintype.card_fin] using hn)
