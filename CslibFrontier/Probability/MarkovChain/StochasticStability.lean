@@ -298,11 +298,12 @@ private theorem cauchySeq_iterate_bind {S : Type*} [Fintype S] (Q : MarkovChain 
     ring
   linarith [hstep_dist n]
 
-private theorem isStationary_of_iterate_tendsto {S : Type*} [Fintype S] (Q : MarkovChain S)
+private theorem isStationary_of_iterate_tendsto {S : Type*} [Finite S] (Q : MarkovChain S)
     (x₀ : S) (w : S → ℝ)
     (hw : ∀ y : S,
       Tendsto (fun n => ((fun μ => μ.bind Q)^[n] (PMF.pure x₀) y).toReal) atTop (𝓝 (w y))) :
     ∃ π : PMF S, Q.IsStationary π := by
+  have := Fintype.ofFinite S
   let step : PMF S → PMF S := fun μ => μ.bind Q
   let μ : ℕ → PMF S := fun n => step^[n] (PMF.pure x₀)
   have hw0 (y : S) : 0 ≤ w y :=
@@ -435,7 +436,7 @@ private noncomputable def inBSurvival (P : MarkovChain S) (B : Set S) [Decidable
   | t + 1, x => if x ∈ B ∧ x ≠ w then ∑ y, P x y * inBSurvival P B w t y else 0
 
 private noncomputable def zeroBSurvival (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
-    (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0] (w : S) : ℕ → S → ℝ≥0∞
+    (cost : S → S → ℕ∞) (w : S) : ℕ → S → ℝ≥0∞
   | 0, x => if x ∈ B ∧ x ≠ w then 1 else 0
   | t + 1, x =>
     if x ∈ B ∧ x ≠ w then ∑ y, (if cost x y = 0 then P x y else 0) * zeroBSurvival P B cost w t y
@@ -459,11 +460,11 @@ private theorem inBSurvival_succ (P : MarkovChain S) (B : Set S) [DecidablePred 
       if x ∈ B ∧ x ≠ w then ∑ y, P x y * inBSurvival P B w t y else 0 := rfl
 
 private theorem zeroBSurvival_zero (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
-    (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0] (w x : S) :
+    (cost : S → S → ℕ∞) (w x : S) :
     zeroBSurvival P B cost w 0 x = if x ∈ B ∧ x ≠ w then 1 else 0 := rfl
 
 private theorem zeroBSurvival_succ (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
-    (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0] (w : S) (t : ℕ) (x : S) :
+    (cost : S → S → ℕ∞) (w : S) (t : ℕ) (x : S) :
     zeroBSurvival P B cost w (t + 1) x =
       if x ∈ B ∧ x ≠ w then
         ∑ y, (if cost x y = 0 then P x y else 0) * zeroBSurvival P B cost w t y
@@ -481,7 +482,7 @@ private noncomputable def maxSurvival (P : MarkovChain S) (w : S) (t : ℕ) : �
   Finset.univ.sup fun z : S => survival P w t z
 
 private theorem zeroBSurvival_le_inBSurvival (P : MarkovChain S) (B : Set S)
-    [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0]
+    [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞)
     (w : S) : ∀ t x, zeroBSurvival P B cost w t x ≤ inBSurvival P B w t x
   | 0, _ => le_rfl
   | t + 1, x => by
@@ -869,14 +870,14 @@ private theorem step_mul_exitPartialSum_le_high (P : MarkovChain S) (B : Set S)
 
 private theorem step_mul_exitPartialSum_le_lt (P : MarkovChain S) (B : Set S)
     [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞) (w y z : S) {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀)
-    (hε0 : 0 ≤ ε) {k d : ℕ} (hk1 : 1 ≤ k) (hd_pos : 1 ≤ d) (hd_eq : cost y z = d)
+    (hε0 : 0 ≤ ε) {k d : ℕ} (hdk : d < k) (hd_pos : 1 ≤ d) (hd_eq : cost y z = d)
     (hP : P y z ≤ ENNReal.ofReal (b₀ * ε ^ d)) (M : ℕ → ℝ) (hM_nonneg : ∀ d', 0 ≤ M d')
     (hIH : ∀ d' < k, ∀ u ∈ B, (d' : ℕ∞) ≤ radius cost B u →
       ∀ s, exitPartialSum P B w s u ≤ ENNReal.ofReal (M d' * ε ^ d'))
     (hzB : z ∈ B) (hyR : (k : ℕ∞) ≤ radius cost B y) (s : ℕ) :
     P y z * exitPartialSum P B w s z ≤
       ENNReal.ofReal (b₀ * (1 + ∑ d' ∈ range k, M d') * ε ^ k) := by
-  have hkd_lt : k - d < k := Nat.sub_lt hk1 hd_pos
+  have hkd_lt : k - d < k := Nat.sub_lt (hd_pos.trans_lt hdk) hd_pos
   have hzR : ((k - d : ℕ) : ℕ∞) ≤ radius cost B z := by
     have htri := radius_le_cost_add_radius cost B y z
     rw [hd_eq] at htri
@@ -913,7 +914,7 @@ private theorem step_mul_exitPartialSum_le (P : MarkovChain S) (B : Set S)
     (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     (hstep : ∀ x y : S, (cost x y = ⊤ → P x y = 0) ∧
       (∀ k : ℕ, cost x y = k → P x y ≤ ENNReal.ofReal (b₀ * ε ^ k)))
-    (k : ℕ) (hk1 : 1 ≤ k) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
+    (k : ℕ) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
     (hIH : ∀ d < k, ∀ u ∈ B, (d : ℕ∞) ≤ radius cost B u →
       ∀ s, exitPartialSum P B w s u ≤ ENNReal.ofReal (M d * ε ^ d))
     {t m : ℕ} {U : ℝ≥0∞} {stepC : ℝ}
@@ -956,8 +957,8 @@ private theorem step_mul_exitPartialSum_le (P : MarkovChain S) (B : Set S)
           by_cases hkd : k ≤ d
           · exact (step_mul_exitPartialSum_le_high P B w y z hb₀ hε0 hε1 hb_le hkd hP
               (t + m)).trans (le_add_left le_rfl)
-          · exact (step_mul_exitPartialSum_le_lt P B cost w y z hb₀ hε0 hk1 hd_pos hd_eq hP
-              M hM_nonneg hIH hzB hyR (t + m)).trans (le_add_left le_rfl)
+          · exact (step_mul_exitPartialSum_le_lt P B cost w y z hb₀ hε0 (Nat.lt_of_not_ge hkd)
+              hd_pos hd_eq hP M hM_nonneg hIH hzB hyR (t + m)).trans (le_add_left le_rfl)
     · rcases eq_or_ne (cost y z) ⊤ with htop | hne
       · simp [(hstep y z).1 htop]
       · let d := (cost y z).toNat
@@ -968,11 +969,11 @@ private theorem step_mul_exitPartialSum_le (P : MarkovChain S) (B : Set S)
           ((hstep y z).2 d hd_eq) (t + m)).trans (le_add_left le_rfl)
 
 private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set S)
-    [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0]
+    [DecidablePred (· ∈ B)] (cost : S → S → ℕ∞)
     (w : S) (hwB : w ∈ B) {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     (hstep : ∀ x y : S, (cost x y = ⊤ → P x y = 0) ∧
       (∀ k : ℕ, cost x y = k → P x y ≤ ENNReal.ofReal (b₀ * ε ^ k)))
-    (k : ℕ) (hk1 : 1 ≤ k) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
+    (k : ℕ) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
     (hIH : ∀ d < k, ∀ y ∈ B, (d : ℕ∞) ≤ radius cost B y →
       ∀ t, exitPartialSum P B w t y ≤ ENNReal.ofReal (M d * ε ^ d))
     (t : ℕ) :
@@ -1011,7 +1012,7 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set
               P y z * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
               ENNReal.ofReal (stepC_single * ε ^ k)) :=
             sum_le_sum fun z _ => step_mul_exitPartialSum_le P B cost w hwB hb₀ hε0 hε1
-              hstep k hk1 M hM_nonneg hIH ih hyR z
+              hstep k M hM_nonneg hIH ih hyR z
         _ = (∑ z : S, (if cost y z = 0 then P y z else 0) *
                 zeroBSurvival P B cost w m z) * U +
               (∑ z : S, P y z) * ENNReal.ofReal ((m : ℝ) * stepC * ε ^ k) +
@@ -1035,13 +1036,13 @@ private theorem exitPartialSum_add_le_zeroBSurvival (P : MarkovChain S) (B : Set
             ring
 
 private theorem exitPartialSum_mul_step_le (P : MarkovChain S) (B : Set S) [DecidablePred (· ∈ B)]
-    (cost : S → S → ℕ∞) [DecidableRel fun x y => cost x y = 0]
+    (cost : S → S → ℕ∞)
     (w : S) (hwB : w ∈ B) {b₀ ε : ℝ} (hb₀ : 0 ≤ b₀) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     (hstep : ∀ x y : S, (cost x y = ⊤ → P x y = 0) ∧
       (∀ k : ℕ, cost x y = k → P x y ≤ ENNReal.ofReal (b₀ * ε ^ k)))
     {K₀ : ℕ} {c₀ : ℝ} (hc₀_pos : 0 < c₀) (hc₀_le : c₀ ≤ 1)
     (hinB : ∀ y ∈ B, inBSurvival P B w K₀ y ≤ ENNReal.ofReal (1 - c₀))
-    (k : ℕ) (hk1 : 1 ≤ k) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
+    (k : ℕ) (M : ℕ → ℝ) (hM_nonneg : ∀ d, 0 ≤ M d)
     (hIH : ∀ d < k, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
       ∀ s, exitPartialSum P B w s z ≤ ENNReal.ofReal (M d * ε ^ d)) :
     let K₁ := K₀ + 1
@@ -1072,7 +1073,7 @@ private theorem exitPartialSum_mul_step_le (P : MarkovChain S) (B : Set S) [Deci
       (zeroBSurvival_le_inBSurvival P B cost w K₁ z).trans
         ((inBSurvival_antitone P B w z (Nat.le_succ K₀)).trans (hinB z hzB))
     have hstep_q := exitPartialSum_add_le_zeroBSurvival P B cost w hwB hb₀ hε0 hε1
-      hstep k hk1 M hM_nonneg hIH (q * K₁) K₁ z hzB hzR
+      hstep k M hM_nonneg hIH (q * K₁) K₁ z hzB hzR
     have harith : (1 - c₀) * Mk + (K₁ : ℝ) * stepC ≤ Mk := by
       have hc₀_ne : c₀ ≠ 0 := hc₀_pos.ne'
       have heq : (1 - c₀) * Mk + (K₁ : ℝ) * stepC = Mk - c₀ := by
@@ -1107,7 +1108,7 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
   classical
   induction k using Nat.strong_induction_on with
   | ind k ih =>
-    rcases Nat.eq_zero_or_pos k with rfl | hk1
+    rcases Nat.eq_zero_or_pos k with rfl | _hk1
     · refine ⟨1, one_pos, fun ε _ y _ _ t => ?_⟩
       simpa using exitPartialSum_le_one (P ε) B w t y
     · choose M_fn hM_fn using fun (d : ℕ) (hd : d < k) => ih d hd
@@ -1135,7 +1136,7 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
         rw [hMeq]
         exact (hM_fn d hd).2 ε hε z hzB hzR s
       have hmult := exitPartialSum_mul_step_le (P ε) B cost w hwB hb₀ hε.1.le hε1 (hstep ε hε)
-        hc₀_pos hc₀_le (hinB ε hε) k hk1 M hM_nonneg hIH_d (t + 1) y hyB hyR
+        hc₀_pos hc₀_le (hinB ε hε) k M hM_nonneg hIH_d (t + 1) y hyB hyR
       have ht_le : t ≤ (t + 1) * K₁ := by
         have h1 : 1 ≤ K₁ := Nat.le_add_left 1 K₀
         calc t ≤ t + 1 := Nat.le_succ t
@@ -1143,6 +1144,7 @@ private theorem exists_exitPartialSum_bound {P : ℝ → MarkovChain S} {cost : 
           _ ≤ (t + 1) * K₁ := Nat.mul_le_mul_left (t + 1) h1
       exact (exitPartialSum_mono (P ε) B w y ht_le).trans hmult
 
+omit [Fintype S] [DecidableEq S] in
 private theorem exists_reach_path_le (cost : S → S → ℕ∞) (w : S) {r : ℕ}
     (hcor_le : coradius cost w ≤ r) (x : S) :
     ∃ xs : List S, pathLast x xs = w ∧ pathResistance cost x xs ≤ r := by
@@ -1328,7 +1330,7 @@ private theorem step_mul_firstExit_tsum_le (P : MarkovChain S) (B : Set S) [Deci
     (hstep : ∀ y' : S, (cost w y' = ⊤ → P w y' = 0) ∧
       (∀ k : ℕ, cost w y' = k → P w y' ≤ ENNReal.ofReal (b₀ * ε ^ k)))
     (R : ℕ) (hR_le : (R : ℕ∞) ≤ radius cost B w) (M_fn : ℕ → ℝ) (hM_pos : ∀ d, 0 < M_fn d)
-    (hM_exit : ∀ d, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
+    (hM_exit : ∀ d : ℕ, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
       ∀ t, exitPartialSum P B w t z ≤ ENNReal.ofReal (M_fn d * ε ^ d)) :
     P w y * ∑' j, firstExit P B w j y ≤
       ENNReal.ofReal (b₀ * (1 + ∑ d ∈ range (R + 1), M_fn d) * ε ^ R) := by
@@ -1388,7 +1390,7 @@ private theorem step_mul_hittingTime_le (P : MarkovChain S) (B : Set S) [Decidab
     (hinB_tsum : ∀ y' : S, ∑' t, inBSurvival P B w t y' ≤ ENNReal.ofReal C_inB)
     (hmaxSurv : ∑' m, maxSurvival P w m ≤ ENNReal.ofReal (C_hit / ε ^ r))
     (hR_le : ((r + 1 : ℕ) : ℕ∞) ≤ radius cost B w) (M_fn : ℕ → ℝ) (hM_pos : ∀ d, 0 < M_fn d)
-    (hM_exit : ∀ d, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
+    (hM_exit : ∀ d : ℕ, ∀ z ∈ B, (d : ℕ∞) ≤ radius cost B z →
       ∀ t, exitPartialSum P B w t z ≤ ENNReal.ofReal (M_fn d * ε ^ d)) :
     let C_exit := b₀ * (1 + ∑ d ∈ range (r + 2), M_fn d)
     P w y * hittingTime P w y ≤ ENNReal.ofReal ((b₀ * C_inB + C_exit * C_hit) * ε) := by
