@@ -38,14 +38,23 @@ register_result "jordan-dickson-psl2-finite-field-dichotomy" where
   topic := "combinatorics"
   sources := [
     { paper := Dickson1901,
-      theorem := "Part II, Chapter I, §§103–106 (SL₂ center order and LF(2, q) simplicity)",
-      locator := "Teubner 1901, pp. 82–87" }
+      theorem := "Part II, Chapter I, §§103–108 (center order, composition factors, and \
+        simplicity of LF(m, p^n) outside (2, 2) and (2, 3))",
+      locator := "Teubner 1901 (Internet Archive public domain), pp. 81–87" }
   ]
   theorems := [
     Cslib.GroupTheory.HallAndPSL2.card_center_sl2_and_psl2,
     Cslib.GroupTheory.HallAndPSL2.psl2_and_sl2_finite_field_dichotomy
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked card_center_sl2_and_psl2 and \
+    psl2_and_sl2_finite_field_dichotomy for faithfulness and non-vacuity. Verified Dickson1901 \
+    against Teubner 1901 public-domain scan (https://archive.org/download/\
+    lineargroupswith00dickuoft/lineargroupswith00dickuoft_djvu.txt, SHA-256 3ce412ec7e6b9c1e) \
+    and corrected locator from §§103–106 (pp. 82–87) to Part II, Chapter I, §§103–108 \
+    (pp. 81–87): §103 center order & exceptions (pp. 82–83), §§104–107 maximality proof \
+    (pp. 83–86), and §108 LF(m, p^n) simplicity (p. 87)."
   scope := "For any finite field F of cardinality q, computes |Z(SL₂(F))| = gcd(2, q - 1) and \
     |PSL₂(F)| = q(q² - 1) / gcd(2, q - 1) (card_center_sl2_and_psl2), and proves that \
     PSL₂(F) is simple iff q ≥ 4 while both PSL₂(F) and SL₂(F) are solvable iff q ≤ 3 \
