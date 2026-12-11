@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Digital.Cone
+public import CslibFrontier.Languages.Digital.Netlist
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -20,7 +20,17 @@ whole cycle, while a gate output may glitch, taking on the way any value compute
 signals in its combinational fan-in. The *glitch-extended probe* of a signal (the robust probing
 model of [FaustGrossoMerinoPaglialongaStandaert2018]) observes those stable signals: its
 **support**. A flip-flop is probed with its *transition*: its output in this cycle
-and its input `D`, the output in the next cycle.
+and its input `D`, the output in the next cycle; its probe is its own output and the support of
+its input `D`.
+
+The support is **syntactic**, the stable signals from which a path through gates leads to the
+signal: the check forces the support of a gate to be exactly the union of its operands' supports
+(`Cslib.Digital.Netlist.support_gate`) and that of a stable signal to be itself
+(`Cslib.Digital.Netlist.support_stable`), so every stable signal in the combinational fan-in is in
+it, also one that the signal's steady-state value does not depend on (in `g₀ = d ⊕ m`,
+`g₁ = g₀ ⊕ m`, the support of `g₁` is `{d, m}` although `g₁ = d` once settled). This is the set a
+glitch-extended probe observes; what the theorems below add is that, within a cycle, the values
+of the signals are functions of their supports.
 
 **The certificate.** The supports of all signals are given as one natural number `P`: with
 `w = inputs + regs`, bits `w j` to `w j + w - 1` of `P` are the support of signal `j`, bit `k`
@@ -33,14 +43,11 @@ thousands of gates in seconds. A search for the cones of all gates (`Cslib.Digit
 or a list-valued pass over the gates builds quadratically many list terms instead.
 
 **Soundness.** In one cycle, a signal's value depends only on the stable signals of its
-support (`Cslib.Digital.Netlist.getD_signals_eq_of_supportCheck`); the transition of a flip-flop
-depends only on its output and the support of its input
-(`Cslib.Digital.Netlist.transition_eq_of_supportCheck`); and the value of a signal at any cycle
-of a run depends only on the inputs and flip-flops of its support at that cycle
-(`Cslib.Digital.Netlist.value_eq_of_supportCheck`). In particular a signal whose support misses
-a set of stable signals, given as a bit mask `M`, does not depend on them
-(`Cslib.Digital.Netlist.getD_signals_eq_of_support_and`). The claimed support may be larger than
-the true one (an operand the gate ignores still counts), which only weakens the conclusions.
+support (`Cslib.Digital.Netlist.getD_signals_eq_of_supportCheck`); in particular a signal whose
+support misses a set of stable signals, given as a bit mask `M`, does not depend on them
+(`Cslib.Digital.Netlist.getD_signals_eq_of_support_and`). The theorems hold for any netlist; for
+one that is not well formed (`Cslib.Digital.Netlist.WellFormed`), a forward read evaluates to
+`false` while the support still counts the operand, which only enlarges the support.
 
 ## Main definitions
 
@@ -50,9 +57,9 @@ the true one (an operand the gate ignores still counts), which only weakens the 
 
 ## Main results
 
+* `Cslib.Digital.Netlist.support_stable`, `Cslib.Digital.Netlist.support_gate`: the support is the
+  syntactic combinational cone.
 * `Cslib.Digital.Netlist.getD_signals_eq_of_supportCheck`.
-* `Cslib.Digital.Netlist.transition_eq_of_supportCheck`.
-* `Cslib.Digital.Netlist.value_eq_of_supportCheck`.
 * `Cslib.Digital.Netlist.getD_signals_eq_of_support_and`.
 
 ## References
@@ -132,7 +139,36 @@ private theorem getD_evalCode_eq (sup : ℕ → ℕ) (S S' : List Bool) :
         exact .inr ⟨v, List.mem_of_getElem? h, hk⟩
     · rfl
 
+/-- The check of the gates gives the support of each gate. -/
+private theorem gatesSupportCheck_getD {sup : ℕ → ℕ} :
+    ∀ (gs : List (Op × List ℕ)) (n : ℕ), gatesSupportCheck sup n gs = true →
+      ∀ j < gs.length, sup (n + j) = (gs.getD j (.not, [])).2.foldl (fun acc a => acc ||| sup a) 0
+  | [], _, _, j, hj => absurd hj (by simp)
+  | g :: gs, n, h, j, hj => by
+    simp only [gatesSupportCheck, Bool.and_eq_true, beq_iff_eq] at h
+    rcases j with _ | j
+    · simpa using h.1
+    · have := gatesSupportCheck_getD gs (n + 1) h.2 j (by simpa using hj)
+      simpa [Nat.add_assoc, Nat.add_comm 1 j] using this
+
 variable {N}
+
+/-- **The support of a stable signal is itself** under a valid certificate. -/
+theorem support_stable {P i : ℕ} (h : N.supportCheck P = true) (hi : i < N.inputs + N.regs) :
+    N.support P i = 2 ^ i := by
+  simp only [supportCheck, Bool.and_eq_true, List.all_eq_true, List.mem_range,
+    beq_iff_eq] at h
+  exact h.1 i hi
+
+/-- **The support of a gate is the union of its operands' supports** under a valid certificate:
+the support of a signal is the set of stable signals from which a path through gates leads to
+it. -/
+theorem support_gate {P j : ℕ} (h : N.supportCheck P = true) (hj : j < N.gates.length) :
+    N.support P (N.inputs + N.regs + j) =
+      (N.gates.getD j (.not, [])).2.foldl (fun acc a => acc ||| N.support P a) 0 := by
+  simp only [supportCheck, Bool.and_eq_true] at h
+  exact gatesSupportCheck_getD N.gates _ h.2 j hj
+
 
 /-- **One cycle**: under a valid certificate, the value of signal `j` depends only on the inputs
 and flip-flop outputs in its support. -/
@@ -156,26 +192,6 @@ theorem getD_signals_eq_of_supportCheck {P : ℕ} (h : N.supportCheck P = true) 
   by_cases hw : i < N.inputs + N.regs
   · exact hi i (by rw [h.1 i hw, Nat.testBit_two_pow_self])
   · rw [List.getD_eq_default _ _ (by simp; omega), List.getD_eq_default _ _ (by simp; omega)]
-
-/-- **A flip-flop's transition**: under a valid certificate, the output of flip-flop `r` and its
-next value depend only on that output and on the support of its input `D`. -/
-theorem transition_eq_of_supportCheck {P : ℕ} (h : N.supportCheck P = true) {r : Fin N.regs}
-    {u u' : BitString N.inputs} {x x' : BitString N.regs} (hr : x r = x' r)
-    (hu : ∀ i : Fin N.inputs, (N.support P (N.next.getD r 0)).testBit i → u i = u' i)
-    (hx : ∀ i : Fin N.regs, (N.support P (N.next.getD r 0)).testBit (N.inputs + i) →
-      x i = x' i) :
-    x r = x' r ∧ N.step u x r = N.step u' x' r :=
-  ⟨hr, getD_signals_eq_of_supportCheck h hu hx⟩
-
-/-- **Every cycle of a run**: under a valid certificate, the value of signal `j` at cycle `t`
-depends only on the inputs and flip-flop outputs of its support at that cycle. -/
-theorem value_eq_of_supportCheck {P : ℕ} (h : N.supportCheck P = true) {j t : ℕ}
-    {us us' : ℕ → BitString N.inputs} {x x' : BitString N.regs}
-    (hu : ∀ i : Fin N.inputs, (N.support P j).testBit i → us t i = us' t i)
-    (hx : ∀ i : Fin N.regs, (N.support P j).testBit (N.inputs + i) →
-      N.run us x t i = N.run us' x' t i) :
-    N.value us x t j = N.value us' x' t j :=
-  getD_signals_eq_of_supportCheck h hu hx
 
 /-- **Independence from a set of stable signals**: if the support of signal `j` misses the bit
 mask `M`, its value is the same for any two inputs and states that agree outside `M`. -/

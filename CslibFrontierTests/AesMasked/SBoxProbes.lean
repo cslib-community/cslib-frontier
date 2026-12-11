@@ -16,11 +16,12 @@ The S-box netlist `CslibFrontierTests.AesMasked.aesSBoxDom` (generated from Open
 `aes_sbox_dom`) receives the byte to substitute as two shares, `data_i` (signals `5` to `12`) and
 `mask_i` (signals `13` to `20`). Its support certificate
 (`CslibFrontierTests.AesMasked.aesSBoxDom_supportCheck`) shows that the glitch-extended probe of
-no signal contains a bit of both shares: in one clock cycle, every gate, even while it glitches,
-and every flip-flop input is a function of one input share and of the flip-flops and other inputs.
-This is the first-order glitch property of the S-box's input stage; the later stages, where the
-shares meet through the DOM multipliers and fresh randomness, are the subject of the security
-proof built on these supports.
+no signal contains a bit of both shares: the combinational cone of every gate and every flip-flop
+input reaches at most one of the two input shares. So in one clock cycle, with the flip-flops'
+values fixed, every signal is a function of one input share and of the flip-flops and other
+inputs. The check concerns the primary share inputs only: in the later stages the shares meet
+through flip-flops and the DOM multipliers' fresh randomness, which the security proof built on
+these supports treats.
 -/
 
 set_option linter.privateModule false
