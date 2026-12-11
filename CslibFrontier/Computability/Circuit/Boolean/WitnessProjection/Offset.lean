@@ -24,6 +24,8 @@ directions, the circuit computes `g` once and applies a linear map to its output
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.WitnessProjection.complexity_affineVector_le` bounds the complexity of
+  a vector of affine forms by the sum of their individual bounds.
 * `Cslib.Circuits.Boolean.WitnessProjection.complexity_existsGuess_of_offset_le` transfers a
   complexity bound for normalized projections to this verifier, charging the offset circuit
   and the quotient coordinates separately.
@@ -36,6 +38,15 @@ namespace Cslib.Circuits.Boolean.WitnessProjection
 open BitString
 
 local notation "F" => ZMod 2
+
+/-- A vector of `D` affine forms on `n` input bits costs at most `D * ((n + 1) * 7)` gates. -/
+theorem complexity_affineVector_le {n D : ℕ} (a : Fin D → ((Fin n → F) →ᵃ[F] F)) :
+    complexity interpretation (fun x : Fin n → Bool =>
+      fun i => decide (a i (fun j => bitVal F (x j)) = 1)) ≤ D * ((n + 1) * 7) := by
+  refine (complexity_pi_le (I := interpretation)
+    fun i x => decide (a i (fun j => bitVal F (x j)) = 1)).trans ?_
+  exact (Finset.sum_le_card_nsmul _ _ ((n + 1) * 7)
+    fun i _ => complexity_affine_le (a i)).trans_eq (by simp)
 
 /-- If normalized projections cost at most `c`, computing the original existential projection
 costs at most `c` plus the complexity of the ordinary offset `g` and at most `N` affine forms
@@ -53,11 +64,9 @@ theorem complexity_existsGuess_of_offset_le {n m N k c : ℕ} (f : BooleanFuncti
   obtain ⟨r, D, hN, q, a, ha⟩ := exists_normalization M P.eval
   let Q (z : Fin N → Bool) (i : Fin D) := bitEquiv (q (fun j => bitVal F (z j)) i)
   let R (w : Fin D → Bool) := decide (∃ v, P.eval (a ((fun i => bitVal F (w i)), v)) = 1)
-  have hQ : complexity interpretation Q ≤ N * ((N + 1) * 7) := by
-    refine (complexity_pi_le (I := interpretation) fun i z => Q z i).trans ?_
-    refine (Finset.sum_le_card_nsmul _ _ ((N + 1) * 7) fun i _ => ?_).trans ?_
-    · exact complexity_affine_le ((LinearMap.proj i).comp q).toAffineMap
-    · simpa using Nat.mul_le_mul_right ((N + 1) * 7) (show D ≤ N by omega)
+  have hQ : complexity interpretation Q ≤ N * ((N + 1) * 7) :=
+    (complexity_affineVector_le (fun i : Fin D => ((LinearMap.proj i).comp q).toAffineMap)).trans
+      (Nat.mul_le_mul_right _ (by omega))
   have he : single (existsGuess (p := m) f) = (single R ∘ Q) ∘ g := by
     funext x i
     apply Bool.eq_iff_iff.mpr

@@ -54,8 +54,8 @@ private theorem complexity_tests_le (V : (Fin n → Bool) → (Fin r → F) → 
     (hc : ∀ d, t ≤ d → d ≤ r → ∀ h : (Fin d → F) →ᵃ[F] (Fin r → F),
       complexity interpretation (single fun x => decide ((∑ u, V x (h u)) = 1)) ≤ c) :
     complexity interpretation (single fun x => decide (∃ v, V x v = 1)) ≤
-      (8 * (n + 1) * 2 ^ t * (p + 1) + 1) +
-        ((r + 1) * (16 * (n + 1) * (c + 1) + 1 + 1) + 1) + 1 := by
+      (2 * (n + 1) * 2 ^ t * (p + 1) + 1) +
+        ((r + 1) * (6 * (n + 1) * (c + 1) + 1 + 1) + 1) + 1 := by
   classical
   obtain ⟨points, H, hP, hH, hit⟩ := exists_isolating_tests (t := t)
     (show Fintype.card (Fin n → Bool) ≤ 2 ^ n by simp) V
@@ -79,7 +79,7 @@ private theorem complexity_tests_le (V : (Fin n → Bool) → (Fin r → F) → 
       · obtain ⟨u, hu⟩ := exists_of_parity (fun u => V x (h u)) hv
         exact ⟨h u, hu⟩
   have hg (d : ℕ) (hd : d ∈ Icc t r) :
-      complexity interpretation (single (group d)) ≤ 16 * (n + 1) * (c + 1) + 1 := by
+      complexity interpretation (single (group d)) ≤ 6 * (n + 1) * (c + 1) + 1 := by
     obtain ⟨ht, hr⟩ := mem_Icc.mp hd
     exact (complexity_decide_exists_mem_le (H d) (test d) (fun h _ => hc d ht hr h)).trans
       (Nat.add_le_add (Nat.mul_le_mul_right _ (hH d)) le_rfl)
@@ -95,8 +95,8 @@ The two exponential quantities are `2 ^ t` for point tests and `b` for parity sy
 @[expose] def projectionCost (n r k t b : ℕ) : ℕ :=
   let p := k * ((n + k + 1) * 14 + 1) + (n + k + 1) * 7
   let c := b * ((k + 1) * ((n + 1) * 7 + 1) + 5 + (n + 6)) + 5
-  (8 * (n + 1) * 2 ^ t * (p + 1) + 1) +
-    ((r + 1) * (16 * (n + 1) * (c + 1) + 1 + 1) + 1) + 1
+  (2 * (n + 1) * 2 ^ t * (p + 1) + 1) +
+    ((r + 1) * (6 * (n + 1) * (c + 1) + 1 + 1) + 1) + 1
 
 /-- Upper bounds on both input dimensions suffice for charging a normalized program. -/
 theorem projectionCost_mono {n' r' : ℕ} (hn : n ≤ n') (hr : r ≤ r') :

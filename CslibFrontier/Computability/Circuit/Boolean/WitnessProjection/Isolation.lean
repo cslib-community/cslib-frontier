@@ -115,7 +115,7 @@ variable {X : Type*} [Fintype X] {n r t : ℕ}
 /-- Fix masks at a single dimension simultaneously for every target of suitable density. -/
 private theorem exists_isolating_masks (hn : Fintype.card X ≤ 2 ^ n)
     (B : X → Finset (Fin r → ZMod 2)) (d : ℕ) :
-    ∃ H : Finset ((Fin d → ZMod 2) →ᵃ[ZMod 2] (Fin r → ZMod 2)), #H ≤ 16 * (n + 1) ∧
+    ∃ H : Finset ((Fin d → ZMod 2) →ᵃ[ZMod 2] (Fin r → ZMod 2)), #H ≤ 6 * (n + 1) ∧
       ∀ x, 2 ^ r ≤ 4 * (2 ^ d * #(B x)) → 2 * (2 ^ d * #(B x)) ≤ 2 ^ r →
         ∃ h ∈ H, #{u | h u ∈ B x} = 1 := by
   classical
@@ -125,10 +125,11 @@ private theorem exists_isolating_masks (hn : Fintype.card X ≤ 2 ^ n)
   let level (x : X) := 2 ^ r ≤ 4 * (2 ^ d * #(B x)) ∧ 2 * (2 ^ d * #(B x)) ≤ 2 ^ r
   obtain ⟨seeds, cover⟩ := exists_cover_of_density
     (fun (s : Seed) (x : {x // level x}) => #{u | affineHash s u ∈ B x.val} = 1)
-    16 n (by decide) ((Fintype.card_subtype_le _).trans hn) fun x => by
+    6 n (by decide) ((Fintype.card_subtype_le _).trans hn) fun x => by
       rw [Fintype.card_subtype]
       obtain ⟨hl, hu⟩ := x.property
-      exact (Nat.le_mul_of_pos_left _ (by decide : 0 < 3)).trans (isolation_count (B x) hl hu)
+      have shrink (a b : ℕ) (h : 3 * a ≤ 16 * b) : a ≤ 6 * b := by omega
+      exact shrink _ _ (isolation_count (B x) hl hu)
   refine ⟨univ.image (mask ∘ seeds), card_image_le.trans (by simp), fun x hl hu => ?_⟩
   obtain ⟨i, hi⟩ := cover ⟨x, hl, hu⟩
   exact ⟨_, mem_image_of_mem _ (mem_univ i), hi⟩
@@ -140,7 +141,7 @@ public theorem exists_isolating_tests (hn : Fintype.card X ≤ 2 ^ n)
     (F : X → (Fin r → ZMod 2) → ZMod 2) :
     ∃ (P : Finset (Fin r → ZMod 2))
       (H : (d : ℕ) → Finset ((Fin d → ZMod 2) →ᵃ[ZMod 2] (Fin r → ZMod 2))),
-      #P ≤ 8 * (n + 1) * 2 ^ t ∧ (∀ d, #(H d) ≤ 16 * (n + 1)) ∧
+      #P ≤ 2 * (n + 1) * 2 ^ t ∧ (∀ d, #(H d) ≤ 6 * (n + 1)) ∧
       ∀ x, (∃ v, F x v = 1) → (∃ v ∈ P, F x v = 1) ∨
         ∃ d, t ≤ d ∧ d ≤ r ∧ ∃ h ∈ H d, (∑ u, F x (h u)) = 1 ∧ ∃! u, F x (h u) = 1 := by
   classical
@@ -154,7 +155,6 @@ public theorem exists_isolating_tests (hn : Fintype.card X ≤ 2 ^ n)
   obtain ⟨H, hH⟩ := Classical.axiom_of_choice (exists_isolating_masks hn B)
   refine ⟨univ.image points, H, card_image_le.trans ?_, fun d => (hH d).1, fun x hx => ?_⟩
   · rw [card_univ, Fintype.card_fin, mul_right_comm]
-    exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by decide : 2 ≤ 8))
   by_cases hd : dense x
   · obtain ⟨i, hi⟩ := hit ⟨x, hd⟩
     exact Or.inl ⟨_, mem_image_of_mem _ (mem_univ i), (mem_filter.mp hi).2⟩
