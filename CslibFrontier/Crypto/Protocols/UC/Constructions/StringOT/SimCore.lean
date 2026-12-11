@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.LinearMask
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -321,7 +322,7 @@ theorem liftDynParty_pure {α : Type} (a : α) :
       (NR := RoutedNetR (OTOutput Bool) OTBackdoorReply)
       (pure a : ProbOracleComp BitOTDynSpec α) = pure a := rfl
 
-theorem liftDynParty_bind {α β : Type} (p : ProbOracleComp BitOTDynSpec α)
+private theorem liftDynParty_bind {α β : Type} (p : ProbOracleComp BitOTDynSpec α)
     (k : α → ProbOracleComp BitOTDynSpec β) :
     liftDynParty (NQ := RoutedNetQ 2 (OTInput Bool) OTBackdoor)
       (NR := RoutedNetR (OTOutput Bool) OTBackdoorReply) (p >>= k) =
@@ -446,7 +447,7 @@ private theorem runFrom_eagerDynRouter_chooseBitOTLoop {C : Finset (Fin 2)} (h1 
       · have hlt' : ¬ (sid < k + 1) := by omega
         simp [hlt, hlt']
 
-theorem runFrom_eagerDynRouter_pollBitOTLoop {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) :
+private theorem runFrom_eagerDynRouter_pollBitOTLoop {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) :
     ∀ (k : ℕ) (sub : ℕ → OTState Bool),
       (eagerDynRouter C).runFrom (liftDynParty (pollBitOTLoop k)) sub =
         pure (pollSubState sub k, sub)
@@ -1313,7 +1314,7 @@ theorem closeTo_exec_stringOT_of_kernel (len : ℕ → ℕ) (κ : ℕ) (C : Fins
       (exec (stringOTProtocol len) (dummyAdversary 2 _ _) C Z κ z).eval
       (exec (fotFixedLen len).toProtocol (stringOTSim len) C Z κ z).eval δ := by
   rw [exec_dummyAdversary, eval_run_corruptRouter_stringOTProtocol_eq_eager]
-  refine Machine.closeTo_eval_run_kernel (stringOTRealEager len κ C)
+  refine Machine.closeTo_eval_run_of_kernel (stringOTRealEager len κ C)
     (execMachine (fotFixedLen len).toProtocol (stringOTSim len) κ C) Inv μ budget δ (Z κ z)
     ?_ ?_ (fun q s k₁ k₂ hs hk =>
       hstep q s.1 s.2 k₁ k₂ hs (fun r sS' sF' h => hk r (sS', sF') h))
@@ -1381,7 +1382,7 @@ theorem realStep_sub_deliver_noop (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fi
   · simp only [hrc, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       Function.update_eq_self]
 
-theorem allDelivered_of_pollSubState_ready {N : ℕ} {sS : StringOTSimState N}
+private theorem allDelivered_of_pollSubState_ready {N : ℕ} {sS : StringOTSimState N}
     {sub : ℕ → OTState Bool} {bits : List Bool}
     (hdelEq : ∀ i : Fin N, (sub i.val).delivered = (sS.sub i.val).delivered)
     (habEq : ∀ i : Fin N, (sub i.val).aborted = (sS.sub i.val).aborted)
@@ -1679,7 +1680,7 @@ theorem realStep_outer_abort_noop (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fi
   simp only [stringOTHybrid, StateT.run, h, ↓reduceIte, liftDynParty_pure]
   uc_norm
 
-theorem realStep_outer_abort_of_ready (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+private theorem realStep_outer_abort_of_ready (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∉ C) {s : StringOTState × (ℕ → OTState Bool)}
     (hnoOut : s.1.receiver.aborted = false) (hrcF : s.1.receiver.choice.isSome = true)
     (hrcS : s.1.receiver.recvCipher.isSome = true) {bits : List Bool}
@@ -1687,16 +1688,14 @@ theorem realStep_outer_abort_of_ready (len : ℕ → ℕ) (κ : ℕ) {C : Finset
     realStep len κ C (.inr (.inr (.outer .abort))) s = PMF.pure (.inr (.inl .ack), s) := by
   rw [realStep_outer]
   simp only [stringOTHybrid, StateT.run, h1, hnoOut, decide_false, Bool.or_false,
-    Bool.false_eq_true, ↓reduceIte, hrcF, hrcS, Bool.and_self]
-  rw [liftDynParty_bind]
+    Bool.false_eq_true, ↓reduceIte, hrcF, hrcS, Bool.and_self, liftDynParty_bind]
   uc_norm
   rw [runFrom_eagerDynRouter_pollBitOTLoop h1]
   uc_norm
-  rw [hp]
-  simp only [liftDynParty_pure]
+  simp only [hp, liftDynParty_pure]
   uc_norm
 
-theorem realStep_outer_abort_of_not_ready (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+private theorem realStep_outer_abort_of_not_ready (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h1 : (1 : Fin 2) ∉ C) {s : StringOTState × (ℕ → OTState Bool)}
     (hnoOut : s.1.receiver.aborted = false)
     (hnot : ¬ (s.1.receiver.choice.isSome = true ∧ s.1.receiver.recvCipher.isSome = true ∧
@@ -1712,9 +1711,10 @@ theorem realStep_outer_abort_of_not_ready (len : ℕ → ℕ) (κ : ℕ) {C : Fi
     uc_norm
     rw [runFrom_eagerDynRouter_pollBitOTLoop h1]
     uc_norm
-    obtain ⟨hrcF, hrcS⟩ := Bool.and_eq_true _ _ |>.mp hcr
     cases hp : pollSubState s.2 (stringOTCount len κ) with
-    | ready bits => exact absurd ⟨hrcF, hrcS, bits, hp⟩ hnot
+    | ready bits =>
+      exact absurd ⟨(Bool.and_eq_true _ _ |>.mp hcr).1,
+        (Bool.and_eq_true _ _ |>.mp hcr).2, bits, hp⟩ hnot
     | aborted | pending =>
       simp only [liftDynParty_pure]
       uc_norm
@@ -1742,7 +1742,7 @@ theorem idealStep_sub_deliver_noop_da (len : ℕ → ℕ) (κ : ℕ) (C : Finset
       PMF.pure (.inr (.inr (.inr .ack)), (sS, sF)) := by
   simp [idealStep_inr, stringOTSim, simDeliverSub, hda, ProbOracleComp.runWith_pure]
 
-theorem idealStep_outer_abort_not_ready (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+private theorem idealStep_outer_abort_not_ready (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     {sS : StringOTSimState (stringOTCount len κ)} {sF : FixedLenOTState}
     (hguard : ((1 : Fin 2) ∈ C || sS.outerAborted) = false)
     (hready : (sS.allDelivered && sS.recvCipher.isSome) = false)
@@ -1753,22 +1753,18 @@ theorem idealStep_outer_abort_not_ready (len : ℕ → ℕ) (κ : ℕ) {C : Fins
         ({ sS with outerAborted := true, idealAborted := true },
           { sF with ot := { sF.ot with aborted := true } })) := by
   by_cases hab : sS.idealAborted = true
-  · have hsS : ({ sS with outerAborted := true, idealAborted := true } :
-        StringOTSimState (stringOTCount len κ)) = { sS with outerAborted := true } := by
-      cases sS
-      simp_all
-    have hsF : { sF with ot := { sF.ot with aborted := true } } = sF := by
-      rcases sF with ⟨ml, ⟨sm, rc, d, a⟩⟩
-      have ha : a = true := habEq.trans hab
-      subst ha
-      rfl
-    rw [hsS, hsF]
-    simp [idealStep_inr, stringOTSim, hguard, hready, hab, ProbOracleComp.runWith_pure]
+  · rw [idealStep_inr]
+    simp only [stringOTSim, hguard, hready, Bool.false_eq_true, ↓reduceIte, hab, Bool.not_true,
+      Bool.and_false, ProbOracleComp.runWith_pure, PMF.pure_map]
+    cases sS
+    rcases sF with ⟨ml, ⟨sm, rc, d, a⟩⟩
+    obtain rfl : a = true := habEq.trans hab
+    simp_all
   · have habF : sS.idealAborted = false := Bool.eq_false_iff.mpr hab
     rw [idealStep_inr]
     simp only [stringOTSim, hguard, hready, Bool.false_eq_true, ↓reduceIte, hnd, habF,
-      Bool.not_false, Bool.and_self]
-    erw [ProbOracleComp.runWith_bind, runWith_idealBackdoor]
+      Bool.not_false, Bool.and_self, ProbOracleComp.runWith_bind]
+    rw [runWith_idealBackdoor]
     simp [fotFixedLenBackdoor, hdelEq, hnd, ProbOracleComp.runWith_pure]
 
 theorem step_party0_of_kernel (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}

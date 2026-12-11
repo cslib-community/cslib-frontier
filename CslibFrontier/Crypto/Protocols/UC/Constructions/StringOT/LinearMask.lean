@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Probability.PMF.Bind
@@ -17,7 +16,7 @@ import CslibFrontier.Probability.Uniform
 import Mathlib.Tactic.NormNum
 
 /-!
-# Linear-Algebraic Masking, Disjoint-Support Bound, and Kernel Closeness for String OT
+# Linear-Algebraic Masking and Disjoint-Support Bound for String OT
 
 Internal algebraic and probabilistic support for the unconditional UC realization of fixed-length
 string OT (`CslibFrontier/Crypto/Protocols/UC/Constructions/StringOT/Realize.lean`).

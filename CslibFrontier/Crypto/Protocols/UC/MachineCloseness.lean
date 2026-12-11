@@ -33,10 +33,10 @@ for every program, with no call bound on the program.
   state.
 * `Cslib.Crypto.Protocols.UC.Machine.closeTo_eval_run`: closeness of `Machine.run`, including the
   initial states.
-* `Cslib.Crypto.Protocols.UC.Machine.closeTo_eval_run_kernel`: budgeted statistical closeness of
+* `Cslib.Crypto.Protocols.UC.Machine.closeTo_eval_run_of_kernel`: budgeted statistical closeness of
   `Machine.run` under a state-coupling kernel `μ : M₂.State → PMF M₁.State`.
 * `Cslib.Crypto.Protocols.UC.Machine.closeTo_step_of_exact`: step discharge for
-  `closeTo_eval_run_kernel` when an activation commutes exactly with the kernel.
+  `closeTo_eval_run_of_kernel` when an activation commutes exactly with the kernel.
 -/
 
 public section
@@ -103,7 +103,7 @@ theorem closeTo_eval_run (M₁ M₂ : Machine OracleSpec.empty E)
     closeTo_closeEval_runFrom_bind M₁ M₂ R budget prog s₁ s₂ hR _ _
       (fun _ _ _ _ => (CloseTo.refl _).mono zero_le) hstep
 
-private theorem closeTo_closeEval_runFrom_kernel
+private theorem closeTo_closeEval_runFrom_of_kernel
     (M₁ M₂ : Machine OracleSpec.empty E)
     (Inv : M₂.State → Prop) (μ : M₂.State → PMF M₁.State)
     (budget : M₂.State → ℝ≥0∞)
@@ -171,7 +171,7 @@ private theorem closeTo_closeEval_runFrom_kernel
 `M₁.init.eval = M₂.init.eval.bind μ`, every initial state in `M₂.init.eval.support` satisfies `Inv`
 with `budget s ≤ δ`, and every activation keeps continuations `budget`-close under `μ`, then the
 two runs of any program are `δ`-close. -/
-theorem closeTo_eval_run_kernel
+theorem closeTo_eval_run_of_kernel
     (M₁ M₂ : Machine OracleSpec.empty E)
     (Inv : M₂.State → Prop) (μ : M₂.State → PMF M₁.State)
     (budget : M₂.State → ℝ≥0∞) (δ : ℝ≥0∞) (prog : ProbOracleComp E α)
@@ -187,7 +187,7 @@ theorem closeTo_eval_run_kernel
   rw [eval_run_eq_bind_closeEval, eval_run_eq_bind_closeEval, hinit, PMF.bind_bind]
   refine CloseTo.bind_right _ fun s hs => ?_
   obtain ⟨hI, hle⟩ := hInv s hs
-  have h := closeTo_closeEval_runFrom_kernel M₁ M₂ Inv μ budget prog s hI
+  have h := closeTo_closeEval_runFrom_of_kernel M₁ M₂ Inv μ budget prog s hI
     (PMF.pure ∘ Prod.fst) (PMF.pure ∘ Prod.fst)
     (fun a s' _ => by
       dsimp only [Function.comp_apply]
@@ -196,8 +196,8 @@ theorem closeTo_eval_run_kernel
     hstep
   exact h.mono hle
 
-/-- Discharge the step obligation of `closeTo_eval_run_kernel` when an activation commutes exactly
-with the kernel `μ` while preserving `Inv` and not increasing `budget`. -/
+/-- Discharge the step obligation of `closeTo_eval_run_of_kernel` when an activation commutes
+exactly with the kernel `μ` while preserving `Inv` and not increasing `budget`. -/
 theorem closeTo_step_of_exact
     {M₁ M₂ : Machine OracleSpec.empty E} {Inv : M₂.State → Prop} {μ : M₂.State → PMF M₁.State}
     {budget : M₂.State → ℝ≥0∞} {q : ιE} {s' : M₂.State}
