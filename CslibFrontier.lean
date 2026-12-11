@@ -10590,6 +10590,7 @@ public import CslibFrontier.Foundations.Combinatorics.Packing.DyadicSeats
 public import CslibFrontier.Probability.OptimalStopping.ProphetSample
 public import CslibFrontier.Computability.Complexity.Parameterized
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Closure
+public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
 public import CslibFrontier.Computability.Complexity.ExplicitRamsey
 public import CslibFrontier.GameTheory.Congestion.Nonatomic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
