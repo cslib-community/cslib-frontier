@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Range
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.GeneratorProducts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Total logarithm sums in prime fields
@@ -45,25 +45,19 @@ Its range endpoint is short even when its value is exponential. -/
 theorem modularLogSum_mem_CountingFunction :
     (fun (p, g, x) => modularLogSum p g x) ∈
       CountingFunction 1 encNat3 encNat := by
-  have hpower : ComputableInPolyTime
-      (fun x : (ℕ × ℕ × ℕ) × ℕ =>
-        Turing.MultiTapeTM.powMod x.1.1 x.1.2.1 x.2)
-      (encProd encNat3 encNat) encNat :=
-    computableInPolyTime_powMod (by fun_prop) (by fun_prop) (by fun_prop)
-  have htarget : ComputableInPolyTime
-      (fun x : (ℕ × ℕ × ℕ) × ℕ => x.1.2.2 % x.1.1)
+  have _ : ComputableInPolyTime
+      (fun x : (ℕ × ℕ × ℕ) × ℕ => Turing.MultiTapeTM.powMod x.1.1 x.1.2.1 x.2)
+      (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat :=
+    computableInPolyTime_powMod (by polytime) (by polytime) (by polytime)
+  have _ : ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ) × ℕ => x.1.2.2 % x.1.1)
       (encProd encNat3 encNat) encNat :=
     ComputableInPolyTime.binary_mod.comp
-      (show ComputableInPolyTime (fun x : (ℕ × ℕ × ℕ) × ℕ => (x.1.2.2, x.1.1)) _ _ by fun_prop)
-  have hterm : ComputableInPolyTime
-      (fun x : (ℕ × ℕ × ℕ) × ℕ =>
-        if Turing.MultiTapeTM.powMod x.1.1 x.1.2.1 x.2 = x.1.2.2 % x.1.1 then x.2 else 0)
-      (encProd encNat3 encNat) encNat := by
-    simpa only [decide_eq_true_eq] using
-      ComputableInPolyTime.ite' (.decide_eq' hpower htarget) (.snd _ _) (.const 0)
+      (g := fun x : (ℕ × ℕ × ℕ) × ℕ => (x.1.2.2, x.1.1)) (by polytime)
   exact CountingFunction.sum_range (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat Decoder.nat))
-    (CountingFunction.of_polyTime hterm)
-    (ComputableInPolyTime.binary_sub' (by fun_prop) (.const 1))
+    (CountingFunction.of_polyTime
+      (f := fun x : (ℕ × ℕ × ℕ) × ℕ =>
+        if Turing.MultiTapeTM.powMod x.1.1 x.1.2.1 x.2 = x.1.2.2 % x.1.1 then x.2 else 0)
+      (by polytime)) (r := fun x : ℕ × ℕ × ℕ => x.1 - 1) (by polytime)
 
 /-- At a primitive root, the computed natural sum is its target's unique bounded logarithm. -/
 theorem modularLogSum_spec {p : ℕ} [Fact p.Prime] {g x : ℕ}

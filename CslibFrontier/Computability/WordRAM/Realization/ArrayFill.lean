@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Constant fill of a Word-RAM memory range
@@ -61,7 +62,7 @@ theorem realizes_fillConstProg_of_fits :
       (fun w d _ => Fits w (d.1.1 + d.2)) (fun _ _ => 0) := by
     unfold fillConstProg
     realize [realizes_fillConstStep]
-    refine iterationSafe_of_stepInv _ _ w d
+    refine iterationSafe_of_stepInv _ _ w _
       (fun rem (idx : ℕ) _ => idx + rem = d.2) ?_ (Nat.zero_add _)
     intro rem idx t hsum
     dsimp only [fillConstStep]
@@ -95,10 +96,8 @@ private theorem fillConstProg_effect (base val count : ℕ) (s : Memory.State) :
       refine ⟨rfl, fun i hi => ?_, fun a ha => ?_, hfrontier⟩
       · rcases eq_or_ne i idx with rfl | hne
         · exact Function.update_self ..
-        · rw [Function.update_of_ne (by omega)]
-          exact hprev i (by omega)
-      · rw [Function.update_of_ne (by rcases ha with h | h <;> omega)]
-        exact hframe a ha)
+        · update_simp using hprev i (by omega)
+      · update_simp using hframe a ha)
     s ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl, rfl⟩).2
 
 /-- In the total memory interpreter, the selected range is filled and all other cells are

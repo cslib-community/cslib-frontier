@@ -8,11 +8,9 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
 
@@ -54,6 +52,13 @@ statement is proved here, #8377):
    exercises `jucSimInitHonest` and `jucIdealSimStepWithPMFs` on `d23` (`C = ∅`, `m = 2`) with
    identical shared-randomness lazy commits, per-session openings (`rand = 2` for `false` and
    `rand = 8` for `true`), and cross-session opening-mismatch rejection.
+8. **Concrete simulator budgets, corrupted-committer UC transfers, and honest-committer separation
+   (`Concrete.lean`)**: checks simulator call budgets `3 * (κ + 4) + 2` on `d23`, concrete
+   `1`-call corrupted-committer witnesses (`0` advantage for `{0, 1}`, `< 1` for `{0}` and
+   `{0, 1}`), `compSim` and factor-`1` `UC.compose` transfers over `10` sessions (`< 1`), and
+   `1`-call honest-committer separations (`¬ IndistinguishableWithin` at `1 / 2` on `d23`,
+   `{1}` advantage `> 1 / 2`, and `¬ IndistinguishableWithin` at `1 / 4` across all prime-order
+   group families).
 -/
 
 set_option linter.privateModule false
@@ -107,7 +112,7 @@ private theorem runWith_commit_step_d23 {m : ℕ} {C : Finset (Fin 2)} (h0 : (0 
             { committer := .committed c { bit := b, rand := r' }
               receiver := .waiting })).map Prod.fst := by
   intro crs₀ f
-  have hclamp : clampCRS (elemLenBound schnorrGroups d23) crs₀ = crs₀ :=
+  have hclamp : clampCRS (schnorrGroups.elemLenBound d23) crs₀ = crs₀ :=
     clampCRS_crsOfExponents schnorrGroups d23 x s t
   have hstep :
       f (.inl (0, ⟨j, .commit b⟩)) st =
@@ -330,7 +335,7 @@ private theorem nonDDH_twoSession_extract_binding_replay_and_trace (κ : ℕ) :
     have h10 : (1 : Fin 2) ≠ 0 := by decide
     have hob0 : (os 0).bit = false := rfl
     have hob1 : (os 1).bit = true := rfl
-    have hclamp : clampCRS (elemLenBound schnorrGroups d23) bindingCRS23 = bindingCRS23 :=
+    have hclamp : clampCRS (schnorrGroups.elemLenBound d23) bindingCRS23 = bindingCRS23 :=
       clampCRS_crsOfExponents schnorrGroups d23 3 5 7
     have hvBad : dualModeVerify schnorrGroups d23 bindingCRS23 (cs 0)
         { bit := false, rand := 11 } = false := by
@@ -453,7 +458,7 @@ private theorem eval_exec_threeSessionMixed_d23 (κ : ℕ) (z : List Bool) :
 /-! ### 6. Simulator sanitization and non-vacuous corrupt-both execution witness on `d23` -/
 
 private theorem sanitizeJucCRSSimState_d23_witness :
-    let B := elemLenBound schnorrGroups d23
+    let B := schnorrGroups.elemLenBound d23
     let cValid := dualModeCommit schnorrGroups d23 bindingCRS23 false 2
     let cOver : CRSCommitMsg := { c₁ := List.replicate (B + 1) true, c₂ := [] }
     let stRaw : JucCRSSimState 2 :=
@@ -522,16 +527,16 @@ private noncomputable def lazyMsg23 : CRSCommitMsg :=
   simCommitPair schnorrGroups d23 3 (2 : ZMod (schnorrGroups.order d23))
 
 private theorem lazyMsg23_len :
-    lazyMsg23.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
-      lazyMsg23.c₂.length ≤ elemLenBound schnorrGroups d23 := by
+    lazyMsg23.c₁.length ≤ schnorrGroups.elemLenBound d23 ∧
+      lazyMsg23.c₂.length ≤ schnorrGroups.elemLenBound d23 := by
   dsimp only [lazyMsg23, simCommitPair]
   simp only [schnorrGroups.smul_encode]
-  exact ⟨length_encode_le_elemLenBound schnorrGroups d23 _,
-    length_encode_le_elemLenBound schnorrGroups d23 _⟩
+  exact ⟨schnorrGroups.length_encode_le_elemLenBound d23 _,
+    schnorrGroups.length_encode_le_elemLenBound d23 _⟩
 
 private theorem sanitize_slot_lazy23 (rS : CRSSimRec)
     (hr : rS = .waiting ∨ rS = .committed none ∨ rS = .opened) :
-    sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11
+    sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11
         { simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS,
           extracted := none } =
       { simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS, extracted := none } := by
@@ -541,17 +546,17 @@ private theorem sanitize_slot_lazy23 (rS : CRSSimRec)
 
 private theorem sanitize_update_slot_d23 (j : Fin 2) (stS : JucCRSSimState 2)
     (sl' : JucCRSSimSlot)
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
-    (hsl' : sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl' = sl') :
-    sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
+    (hsl' : sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl' = sl') :
+    sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11
         { stS with slots := Function.update stS.slots j sl' } =
       { stS with slots := Function.update stS.slots j sl' } := by
-  have hid : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11
+  have hid : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11
       { stS with slots := Function.update stS.slots j sl' } =
-    { sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS with
+    { sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS with
       slots := Function.update
-        (fun k => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 (stS.slots k))
-        j (sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl') } := by
+        (fun k => sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 (stS.slots k))
+        j (sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl') } := by
     dsimp only [sanitizeJucCRSSimState]; congr 1; funext k; by_cases hk : k = j
     · subst hk; simp only [Function.update_self]
     · simp only [Function.update_of_ne hk]
@@ -580,9 +585,9 @@ private theorem runWith_party_pure_d23 {i : Fin 2} (hi : i ∉ (∅ : Finset (Fi
 private theorem runWith_slot_pure_d23 {j : Fin 2} {nq : CRSCommitNetQ}
     {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
     {reply : CRSCommitNetR} {sl? : Option JucCRSSimSlot} {cs' : CommitmentState}
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
     (hsl? : ∀ sl, sl? = some sl →
-      sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl = sl)
+      sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl = sl)
     (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
         (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
         ((fSt.sessions j).getD .idle) =
@@ -596,7 +601,7 @@ private theorem runWith_slot_pure_d23 {j : Fin 2} {nq : CRSCommitNetQ}
         (Option.elim sl? stS fun sl' => { stS with slots := Function.update stS.slots j sl' },
           { fSt with sessions := Function.update fSt.sessions j (some cs') })).map Prod.fst := by
   intro f
-  have hsan' : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23)
+  have hsan' : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23)
       (schnorrGroups.order d23) stS = stS := hsan
   have hf : f (.inr (.inr (.inl ⟨j, nq⟩))) (stS, fSt) =
       PMF.pure (.inr (.inl reply),
@@ -613,8 +618,8 @@ private theorem runWith_slot_pure_d23 {j : Fin 2} {nq : CRSCommitNetQ}
 private theorem runWith_slot_upd_d23 {j : Fin 2} {nq : CRSCommitNetQ}
     {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
     {reply : CRSCommitNetR} {sl' : JucCRSSimSlot} {cs' : CommitmentState}
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
-    (hsl' : sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl' = sl')
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
+    (hsl' : sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 sl' = sl')
     (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
         (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
         ((fSt.sessions j).getD .idle) =
@@ -632,7 +637,7 @@ private theorem runWith_slot_upd_d23 {j : Fin 2} {nq : CRSCommitNetQ}
 private theorem runWith_slot_keep_d23 {j : Fin 2} {nq : CRSCommitNetQ}
     {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
     {reply : CRSCommitNetR} {cs' : CommitmentState}
-    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hsan : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 stS = stS)
     (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
         (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
         ((fSt.sessions j).getD .idle) =
@@ -712,11 +717,11 @@ private theorem lazyEquiv_commitPhase_d23 (κ : ℕ)
   have h2 : (2 : ZMod (schnorrGroups.order d23)).val = 2 := by decide
   have hx0 : st0.x = 3 := show (3 : ZMod (schnorrGroups.order d23)).val = 3 from by decide
   have hslots0 : ∀ j : Fin 2, st0.slots j = {} := fun _ => rfl
-  have hcEnc : ∀ g, clampWord (elemLenBound schnorrGroups d23) (schnorrGroups.encode d23 g) =
+  have hcEnc : ∀ g, clampWord (schnorrGroups.elemLenBound d23) (schnorrGroups.encode d23 g) =
       schnorrGroups.encode d23 g :=
-    fun g => clampWord_of_le (length_encode_le_elemLenBound schnorrGroups d23 g)
-  have hsan0 : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 st0 = st0 := by
-    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 {}) =
+    fun g => clampWord_of_le (schnorrGroups.length_encode_le_elemLenBound d23 g)
+  have hsan0 : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 st0 = st0 := by
+    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 {}) =
         fun _ => ({} : JucCRSSimSlot) := funext fun _ => rfl
     simp only [sanitizeJucCRSSimState, st0, JointStateCRSInternal.jucSimInitHonest, crsOfExponents,
       hcEnc, hs, order_d23]
@@ -763,11 +768,11 @@ private theorem jucIdealSimStep_lazyEquiv_d23 (κ : ℕ) :
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   have hs0 : st0.s = 5 := show (5 : ZMod (schnorrGroups.order d23)).val = 5 from by decide
   have h8 : (2 + schnorrGroups.order d23 - 5) % schnorrGroups.order d23 = 8 := by decide
-  have hcEnc : ∀ g, clampWord (elemLenBound schnorrGroups d23) (schnorrGroups.encode d23 g) =
+  have hcEnc : ∀ g, clampWord (schnorrGroups.elemLenBound d23) (schnorrGroups.encode d23 g) =
       schnorrGroups.encode d23 g :=
-    fun g => clampWord_of_le (length_encode_le_elemLenBound schnorrGroups d23 g)
-  have hsan0 : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 st0 = st0 := by
-    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 {}) =
+    fun g => clampWord_of_le (schnorrGroups.length_encode_le_elemLenBound d23 g)
+  have hsan0 : sanitizeJucCRSSimState (schnorrGroups.elemLenBound d23) 11 st0 = st0 := by
+    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (schnorrGroups.elemLenBound d23) 11 {}) =
         fun _ => ({} : JucCRSSimSlot) := funext fun _ => rfl
     simp only [sanitizeJucCRSSimState, st0, JointStateCRSInternal.jucSimInitHonest, crsOfExponents,
       hcEnc, hs, order_d23]
@@ -820,5 +825,212 @@ private theorem jucIdealSimStep_lazyEquiv_d23 (κ : ℕ) :
       simp only [Function.update_self, Option.getD_some, ValComState.stepInput,
         ValComState.receiverView, h10, ↓reduceIte]; rfl)]
   simp only [ProbOracleComp.runWith_pure, PMF.pure_map, and_self, decide_true]
+
+section ConcreteBounds
+
+open Cslib.Crypto.Protocols.UC.JointStateCRS.JointStateCRSInternal
+open scoped NNReal ENNReal
+
+/-! ### 8. Concrete simulator call budgets on `d23` -/
+
+private theorem jucCRSSimBound_d23 (κ : ℕ) :
+    jucCRSSimBound schnorrGroups constD23 κ = 3 * (κ + 4) + 2 := by
+  have h11 : (Turing.MultiTapeTM.encNat 11).length = 4 := by decide
+  simp only [jucCRSSimBound, constD23, order_d23, h11]
+
+private theorem jucCRSSim_d23_budget (m κ : ℕ) (C : Finset (Fin 2)) :
+    (jucCRSSim schnorrGroups constD23 m κ C).IsBounded (3 * (κ + 4) + 2) := by
+  simpa only [jucCRSSimBound_d23] using jucCRSSim_isBounded schnorrGroups constD23 m κ C
+
+private theorem jucCRSSim_d23_polyBudget (m : ℕ) :
+    (jucCRSSim schnorrGroups constD23 m).PolyBounded (3 * (Polynomial.X + 4) + 2) :=
+  jucCRSSim_polyBounded schnorrGroups constD23 m (pOrd := 4) fun _ => by
+    simp only [constD23, order_d23, Polynomial.eval_ofNat]
+    decide
+
+private theorem jucCRSSim_d23_concrete_values (m : ℕ) (C : Finset (Fin 2)) :
+    (jucCRSSim schnorrGroups constD23 m 0 C).IsBounded 14 ∧
+      (jucCRSSim schnorrGroups constD23 m 4 C).IsBounded 26 :=
+  ⟨jucCRSSim_d23_budget m 0 C, jucCRSSim_d23_budget m 4 C⟩
+
+/-! ### 9. Concrete corrupted-committer `< 1` regimes and outer composition -/
+
+private noncomputable def corruptCommitCRSEnv (m : ℕ) :
+    Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+      (JucCRSRoutedQ m) JucCRSRoutedR := fun _ _ => do
+  let rCRS ← queryAdv (.inr (.inr (.inr ())))
+  match rCRS with
+  | .inr (.inr (.inr _)) => return true
+  | _ => return false
+
+private theorem corruptCommitCRSEnv_withinCalls (m κ : ℕ) (C : Finset (Fin 2)) (z : List Bool) :
+    ucWithinCalls κ 1 ⟨C, corruptCommitCRSEnv m, z⟩ := by
+  dsimp only [ucWithinCalls, corruptCommitCRSEnv, queryAdv, ProbOracleComp.query]
+  have hq : OracleComp.IsQueryBounded
+      (OracleComp.query (spec := probOracleSpec (JucCRSExecSpec m))
+        (Sum.inr (.inr (.inr (.inr (.inr ())))))) 1 :=
+    OracleComp.IsCostBounded.query _
+  have hb : OracleComp.IsQueryBounded (corruptCommitCRSEnv m κ z) (1 + 0) :=
+    hq.bind fun r => by
+      rcases r with _ | _ | _ | _ <;> exact OracleComp.IsCostBounded.pure _ 0
+  exact hb.mono le_rfl
+
+private theorem jucCRS_corruptBoth_d23_oneCall (m κ : ℕ) (z : List Bool) :
+    let test : UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR := ⟨{(0 : Fin 2), 1}, corruptCommitCRSEnv m, z⟩
+    ucWithinCalls κ 1 test ∧
+      Game.advantage (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) test κ)
+          (ucGame (fcom.multiSession (Fin m)).toProtocol
+            (jucCRSSim schnorrGroups constD23 m) test κ) = 0 := by
+  intro test
+  have hw : ucWithinCalls κ 1 test := corruptCommitCRSEnv_withinCalls m κ {(0 : Fin 2), 1} z
+  have hle := jucCRS_corruptBoth_indistinguishableWithin (Within := ucWithinCalls)
+    schnorrGroups constD23 m κ 1 test ⟨by simp [test], by simp [test], hw⟩
+  exact ⟨hw, le_antisymm hle zero_le⟩
+
+private theorem jucCRS_corruptCommitter_d23_lt_one (m κ : ℕ) (hκ : 1 ≤ κ) (z : List Bool) :
+    let t0 : UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR := ⟨{(0 : Fin 2)}, corruptCommitCRSEnv m, z⟩
+    let t01 : UCTest 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR := ⟨{(0 : Fin 2), 1}, corruptCommitCRSEnv m, z⟩
+    Game.IndistinguishableWithin
+        (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m))
+        (ucGame (fcom.multiSession (Fin m)).toProtocol
+          (jucCRSSim schnorrGroups constD23 m))
+        (fun κ qZ test => (0 : Fin 2) ∈ test.corrupted ∧ ucWithinCalls κ qZ test)
+        (fun κ _ => (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) ∧
+      ucWithinCalls κ 1 t0 ∧ ucWithinCalls κ 1 t01 ∧
+      Game.advantage (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) t0 κ)
+          (ucGame (fcom.multiSession (Fin m)).toProtocol
+            (jucCRSSim schnorrGroups constD23 m) t0 κ) ≤ (13 / 22 : ℝ≥0) ∧
+      Game.advantage (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) t01 κ)
+          (ucGame (fcom.multiSession (Fin m)).toProtocol
+            (jucCRSSim schnorrGroups constD23 m) t01 κ) ≤ (13 / 22 : ℝ≥0) ∧
+      (13 / 22 : ℝ≥0) < 1 := by
+  intro t0 t01
+  have h11 : ∀ k, (schnorrGroups.order (constD23 k) : ℝ≥0) = 11 := fun _ => by
+    simp only [constD23, order_d23, Nat.cast_ofNat]
+  have hw0 : ucWithinCalls κ 1 t0 := corruptCommitCRSEnv_withinCalls m κ {(0 : Fin 2)} z
+  have hw01 : ucWithinCalls κ 1 t01 := corruptCommitCRSEnv_withinCalls m κ {(0 : Fin 2), 1} z
+  have hpow : (2 : ℝ≥0) ^ 1 ≤ (2 : ℝ≥0) ^ κ := pow_le_pow_right₀ (by norm_num) hκ
+  have hle : (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ ≤ (13 / 22 : ℝ≥0) := by
+    have hinv : 1 / (2 : ℝ≥0) ^ κ ≤ 1 / (2 : ℝ≥0) ^ 1 :=
+      div_le_div_of_nonneg_left zero_le_one (by norm_num) hpow
+    calc (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ ≤ (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 1 := by gcongr
+      _ = 13 / 22 := by norm_num
+  have hle' : (fun k _ => (schnorrGroups.order (constD23 k) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ k) κ 1 ≤
+      (13 / 22 : ℝ≥0) := by
+    simpa only [h11 κ] using hle
+  refine ⟨?_, hw0, hw01, ?_, ?_, by norm_num⟩
+  · intro κ' qZ test htest
+    have hraw := jucCRS_corruptCommitter_indistinguishableWithin (Within := ucWithinCalls)
+      schnorrGroups constD23 m κ' qZ test htest
+    dsimp only at hraw ⊢
+    rw [h11 κ'] at hraw
+    exact hraw
+  · dsimp only [JucCRSRoutedQ, JucCRSRoutedR]
+    exact (jucCRS_corruptCommitter_indistinguishableWithin (Within := ucWithinCalls)
+      schnorrGroups constD23 m κ 1 t0 ⟨by simp [t0], hw0⟩).trans hle'
+  · dsimp only [JucCRSRoutedQ, JucCRSRoutedR]
+    exact (jucCRS_corruptCommitter_indistinguishableWithin (Within := ucWithinCalls)
+      schnorrGroups constD23 m κ 1 t01 ⟨by simp [t01], hw01⟩).trans hle'
+
+private def twoSessionComOuter (m : ℕ) (hm : 1 < m) :
+    MultiHybridProtocol m 2 CommitmentInput (Option CommitmentOutput) Unit Unit
+      CommitmentInput CommitmentOutput := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .inl (p, inp) => fun s => do
+          let r0 ← ProbOracleComp.query ⟨⟨0, by omega⟩, p, inp⟩
+          let r1 ← ProbOracleComp.query ⟨⟨m - 1, by omega⟩, p, inp⟩
+          pure (some (if p = 0 then r0 else r1), s)
+      | .inr () => fun s => pure ((), s) }
+
+private theorem jucCRS_corruptCommitter_compSim_and_compose_d23 :
+    let ρ := twoSessionComOuter 10 (by omega)
+    let A := dummyAdversary 2 (RoutedNetQ 2 (SubSessionInput (Fin 10) CommitmentInput)
+      (JucCRSFullNetQ 10)) JucCRSRoutedR
+    Game.IndistinguishableWithin
+        (ucGame (jucCRSProtocol schnorrGroups constD23 10) A)
+        (ucGame (fcom.multiSession (Fin 10)).toProtocol
+          (compSim (jucCRSSim schnorrGroups constD23 10) A))
+        (fun κ qZ test => (0 : Fin 2) ∈ test.corrupted ∧ ucWithinCalls κ qZ test)
+        (fun κ _ => (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) ∧
+      Game.IndistinguishableWithin
+        (ucDummyGame (UC.compose ρ.toJoint (jucCRSProtocol schnorrGroups constD23 10)))
+        (ucGame (UC.composeMulti ρ fcom.toProtocol)
+          (jointDemux (hybridSim (jucCRSSim schnorrGroups constD23 10))))
+        (fun κ qZ test => (0 : Fin 2) ∈ test.corrupted ∧ ucWithinCalls κ qZ test)
+        (fun κ _ => (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) ∧
+      (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 1 < 1 := by
+  intro ρ A
+  refine ⟨?_, ?_, by norm_num⟩
+  · simpa only [constD23, order_d23, Nat.cast_ofNat] using
+      jucCRS_corruptCommitter_compSim_indistinguishableWithin schnorrGroups constD23 10 A
+  · simpa only [constD23, order_d23, Nat.cast_ofNat] using
+      jucCRS_corruptCommitter_compose_toJoint_indistinguishableWithin schnorrGroups constD23 10 ρ
+
+/-! ### 10. Concrete honest-committer statistical separation -/
+
+/-- Error `1 / 2` fails at `κ = 6` on `d23` for every session count
+(`1 / 2 + (1 / 11 + 1 / 64) < 1`). -/
+private theorem jucCRS_d23_not_indistinguishableWithin_half (m : ℕ) :
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m))
+        (ucGame (fcom.multiSessionProtocol (Fin m)) (jucCRSSim schnorrGroups constD23 m))
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨Z, hZ⟩ :=
+    jucCRS_honestCommitter_advantage_ge schnorrGroups constD23 m (C := ∅) (by decide)
+  obtain ⟨hw, hge⟩ := hZ 6 []
+  dsimp only [JucCRSRoutedQ, JucCRSRoutedR] at hw hge ⊢
+  have hlt : (1 / 2 : ℝ≥0) +
+      ((schnorrGroups.order (constD23 6) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 6) < 1 := by
+    simp only [constD23, order_d23, Nat.cast_ofNat]
+    norm_num
+  have hadv := lt_of_add_lt_add_right (hlt.trans_le hge)
+  intro hind
+  have hle := hind 6 1 ⟨∅, Z, []⟩ hw
+  exact not_le_of_gt hadv hle
+
+/-- With only the receiver corrupted, a `1`-call environment reaches advantage above `1 / 2` at
+`κ = 6` on `d23`. -/
+private theorem jucCRS_d23_corruptReceiver_advantage (m : ℕ) :
+    ∃ Z : Environment 2 (SubSessionInput (Fin m) CommitmentInput) CommitmentOutput
+        (JucCRSRoutedQ m) JucCRSRoutedR,
+      ucWithinCalls 6 1 ⟨{1}, Z, []⟩ ∧
+        (1 / 2 : ℝ≥0) < Game.advantage
+          (ucDummyGame (jucCRSProtocol schnorrGroups constD23 m) ⟨{1}, Z, []⟩ 6)
+          (ucGame (fcom.multiSessionProtocol (Fin m)) (jucCRSSim schnorrGroups constD23 m)
+            ⟨{1}, Z, []⟩ 6) := by
+  obtain ⟨Z, hZ⟩ := jucCRS_honestCommitter_advantage_ge schnorrGroups constD23 m (C := {1})
+    (by decide)
+  obtain ⟨hw, hge⟩ := hZ 6 []
+  refine ⟨Z, hw, lt_of_add_lt_add_right (lt_of_lt_of_le ?_ hge)⟩
+  simp only [constD23, order_d23, Nat.cast_ofNat]
+  norm_num
+
+/-- Error `1 / 4` fails for every prime-order group family and session count. -/
+private theorem jucCRS_not_indistinguishableWithin_quarter (F : PrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (m : ℕ) :
+    ¬ Game.IndistinguishableWithin
+        (ucDummyGame (jucCRSProtocol F d m))
+        (ucGame (fcom.multiSessionProtocol (Fin m)) (jucCRSSim F d m))
+        ucWithinCalls (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  obtain ⟨Z, hZ⟩ := jucCRS_honestCommitter_advantage_ge F d m (C := ∅) (by decide)
+  obtain ⟨hw, hge⟩ := hZ 3 []
+  dsimp only [JucCRSRoutedQ, JucCRSRoutedR] at hw hge ⊢
+  have hord : (F.order (d 3) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
+    rw [one_div]
+    exact inv_anti₀ (by norm_num) (by exact_mod_cast (F.prime_order (d 3)).two_le)
+  have hlt : (1 / 4 : ℝ≥0) + ((F.order (d 3) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 3) < 1 := by
+    have hsub : (1 / 4 : ℝ≥0) + ((1 / 2 : ℝ≥0) + 1 / (2 : ℝ≥0) ^ 3) < 1 := by norm_num
+    exact lt_of_le_of_lt (by gcongr) hsub
+  have hadv := lt_of_add_lt_add_right (hlt.trans_le hge)
+  intro hind
+  have hle := hind 3 1 ⟨∅, Z, []⟩ hw
+  exact not_le_of_gt hadv hle
+
+end ConcreteBounds
 
 end CslibFrontierTests.Crypto.UCJointStateCRS

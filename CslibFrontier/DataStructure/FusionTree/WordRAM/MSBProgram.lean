@@ -12,9 +12,10 @@ public import CslibFrontier.Computability.WordRAM.Multiword.Circuit
 public import CslibFrontier.Computability.WordRAM.Multiword.Compile
 public import CslibFrontier.Computability.WordRAM.Multiword.CircuitRun
 public import CslibFrontier.Computability.WordRAM.Compile
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -313,15 +314,14 @@ private theorem exec_finishCode {w z : ℕ} (hw : 3 ≤ w) (hz : z < 2 ^ w)
       y.regs output = z.log2 ∧ y.mem = x.mem := by
   unfold finishCode
   by_cases hz0 : z = 0
-  · wram_exec [hin, hz0]
+  · wram_exec * [hz0]
     exact ⟨by wram_simp [hz0, Nat.log2_zero], rfl⟩
-  · wram_exec [hin, hz0]
-    refine WP.name fun t ht => ?_
-    have htp : Bank.Encodes w t (Circuit.prefix (values (clusterSize w) z) 1) := by
+  · wram_exec * [hz0]
+    have htp : Bank.Encodes w (x.set zeroTest 0) (Circuit.prefix (values (clusterSize w) z) 1) := by
       intro j
-      have he (i : Fin (Bank.capacity 44 + 4)) (hi : i ∈ Bank.regs j) : t.regs i = x.regs i := by
-        subst ht
-        exact Data.set_regs_of_ne (fun h => by
+      have he (i : Fin (Bank.capacity 44 + 4)) (hi : i ∈ Bank.regs j) :
+          (x.set zeroTest 0).regs i = x.regs i :=
+        Data.set_regs_of_ne (fun h => by
           have := Bank.mem_regs hi
           simp only [Fin.ext_iff, zeroTest] at h
           omega) _
@@ -330,11 +330,12 @@ private theorem exec_finishCode {w z : ℕ} (hw : 3 ≤ w) (hz : z < 2 ^ w)
         rcases eq_or_ne j 0 with rfl | hj
         · rfl
         · have hj1 : ¬j.val < 1 := by have := Fin.val_ne_of_ne hj; omega
-          simp [Function.update_of_ne hj, Circuit.prefix, hj1]
+          simp only [Circuit.prefix, hj1, ↓reduceIte]
+          update_simp
       exact ⟨fun i hi => he i hi ▸ (hx j).1 i hi,
         (congrArg (Nat.ofDigits (radix w)) (List.map_congr_left he)).trans ((hx j).2.trans hpj)⟩
-    wram_call (exec_positiveCode hw (by omega) hz t htp) with y ⟨hy, hym⟩
-    exact ⟨by omega, hy, hym.trans (by subst ht; rfl)⟩
+    wram_call (exec_positiveCode hw (by omega) hz _ htp) with y ⟨hy, hym⟩
+    exact ⟨by omega, hy, hym⟩
 
 /-- The complete standard-basis program executes at the original physical width, from the
 ordinary singleton RAM input, within a constant instruction count independent of width.
@@ -344,12 +345,10 @@ theorem exec_code {w z : ℕ} (hw : 2 ≤ w) (hz : z < 2 ^ w) :
       y.regs output = z.log2 ∧ y.mem = (Data.init [z] : Data (Bank.capacity 44 + 4)).mem := by
   by_cases hw2 : w = 2
   · subst w
-    have hdiv : Fits 2 (z / 2) := (show Fits 2 z from hz).of_le (Nat.div_le_self z 2)
     have hmem : (Data.init [z] : Data (Bank.capacity 44 + 4)).mem 1 = z := rfl
     have hlog : z / 2 = z.log2 := by have hz4 : z < 4 := hz; interval_cases z <;> rfl
-    unfold code twoBitCode
-    simp only [↓reduceIte]
-    wram_exec [hmem, hdiv]
+    simp only [code, ↓reduceIte]
+    wram_exec * [twoBitCode]
     exact ⟨by wram_simp [hlog], rfl⟩
   · obtain ⟨u, heu, hu, hum, huz⟩ := Bank.exec_input hw hz (0 : Fin 44)
     obtain ⟨y, hey, hy, hym⟩ := exec_finishCode (by omega) hz u hu huz

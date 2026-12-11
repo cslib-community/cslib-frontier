@@ -25,9 +25,9 @@ the values independent.
 * `ToleranceDecl.substitute D θ P`: the netlist `P` with the values `k θᵢ` written into the
   declared elements. Nothing else changes: nodes, terminals, element kinds, probes and names
   are those of `P` (`substitute_probes`). `substitute` itself checks nothing: a declared name
-  that names a source or a controlled source leaves that element as it is, and parameters
-  beyond the end of a short `θ` set nothing (`valueOf`). `Declared` and `Admits` rule both
-  out.
+  that names a source or a controlled source has that element's value changed too
+  (`Element.withValue`), and parameters beyond the end of a short `θ` set nothing (`valueOf`).
+  `Declared` and `Admits` rule both out.
 * `ToleranceDecl.Declared D P θ₀`: the declaration is **attached** to `P`: each declared name
   names exactly one resistor, inductor or capacitor of `P`, no element is declared twice, the
   ranges and coefficients are positive, and `P` itself is the instance at the admitted nominal
@@ -66,12 +66,15 @@ def Element.value? : Element → Option ℚ
   | .inductor L => some L
   | _ => none
 
-/-- A resistor, capacitor or inductor with its value changed to `v`; other elements unchanged. -/
+/-- The element with its value (`R`, `C`, `L`, `E`, `J`, `g` or `μ`) replaced by `v`. -/
 def Element.withValue (v : ℚ) : Element → Element
   | .resistor _ => .resistor v
   | .capacitor _ => .capacitor v
   | .inductor _ => .inductor v
-  | e => e
+  | .voltageSource _ input => .voltageSource v input
+  | .currentSource _ input => .currentSource v input
+  | .vccs _ cp cn => .vccs v cp cn
+  | .vcvs _ cp cn => .vcvs v cp cn
 
 /-- Changing the value of a resistor, capacitor or inductor gives it that value. -/
 theorem Element.value?_withValue {e : Element} {v : ℚ} (h : e.value?.isSome) :
@@ -142,8 +145,7 @@ instance (D : ToleranceDecl) (θ : List ℚ) : Decidable (D.Admits θ) :=
 
 /-- **The instance at the values `θ`**: `P` with the element named `n` set to `k θᵢ` for each
 declared `(n, k)` of parameter `i`. `substitute` applies `Element.withValue` without checks, so
-a declared name of a source or controlled source leaves that element unchanged; `Declared`
-excludes such names. -/
+it would also change a source or controlled source; `Declared` excludes such names. -/
 def substitute (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist) : ParsedNetlist :=
   let bs := P.netlist.branches.mapIdx fun i b =>
     (P.branchNames[i]?.bind (D.valueOf θ)).elim b fun v => { b with elem := b.elem.withValue v }

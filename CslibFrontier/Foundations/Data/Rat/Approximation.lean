@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Matthew Doty, Alexandre Rademaker
 -/
 
 module
@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -26,10 +27,15 @@ Elementary Diophantine separation bounds for distinct rational numbers (`1 / (q.
 of any real number `α`. These bounds underlie unique continued-fraction recovery in quantum period
 and order finding ([Arora and Barak][AroraBarak07], Chapter 20, Exercises 7 and 11).
 
+The unimodular-spacing bound rules out other bounded-denominator fractions between the endpoints
+in `Data.Rat.LimitDenominator`.
+
 ## Main results
 
 * `exists_nat_div_nat_btwn`: a fraction of naturals between two distinct nonnegative values.
 * `Nat.mul_add_mul_le_mul_iff_div_mul_le_sub`: a natural comparison for a rational threshold.
+* `Rat.add_le_den_of_lt_of_lt`: a rational strictly between unimodular fractions `a / b < c / d`
+  has denominator at least `b + d`.
 * `Rat.one_div_mul_den_le_abs_sub`: two distinct rationals `q ≠ r` satisfy
   `1 / (q.den * r.den) ≤ |q - r|`.
 * `Rat.one_div_sq_le_abs_sub_of_den_le`, `Rat.one_div_sq_lt_abs_sub_of_den_le_of_den_lt`: separation
@@ -70,6 +76,22 @@ theorem Nat.mul_add_mul_le_mul_iff_div_mul_le_sub {K : Type*} [Field K] [LinearO
   simp only [mul_comm (n : K) (b : K), mul_comm (u : K) (b : K)]
 
 namespace Rat
+
+/-- **Farey spacing.** A rational strictly between fractions `a / b < c / d` with
+`c * b - a * d = 1` has denominator at least `b + d`. -/
+theorem add_le_den_of_lt_of_lt {a c : ℤ} {b d : ℕ} (hb : 0 < b) (hd : 0 < d)
+    (hdet : c * b - a * d = 1) {s : ℚ} (h₁ : (a : ℚ) / b < s) (h₂ : s < (c : ℚ) / d) :
+    b + d ≤ s.den := by
+  have hD : (0 : ℚ) < s.den := Nat.cast_pos.2 s.den_pos
+  rw [← Rat.num_div_den s] at h₁ h₂
+  rw [div_lt_div_iff₀ (Nat.cast_pos.2 hb) hD] at h₁
+  rw [div_lt_div_iff₀ hD (Nat.cast_pos.2 hd)] at h₂
+  have h₁' : a * s.den < s.num * b := by exact_mod_cast h₁
+  have h₂' : s.num * d < c * s.den := by exact_mod_cast h₂
+  have e : (s.den : ℤ) = b * (c * s.den - s.num * d) + d * (s.num * b - a * s.den) := by
+    linear_combination (-(s.den : ℤ)) * hdet
+  have : (b : ℤ) + d ≤ s.den := by nlinarith
+  exact_mod_cast this
 
 /-- Two distinct rational numbers `q ≠ r` are separated by at least `1 / (q.den * r.den)`. -/
 theorem one_div_mul_den_le_abs_sub {q r : ℚ} (hne : q ≠ r) :

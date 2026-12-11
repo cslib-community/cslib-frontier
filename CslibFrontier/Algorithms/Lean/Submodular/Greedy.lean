@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Submodular.Basic
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.Nat.Cast.Order.Field
 import Mathlib.Tactic.Linarith
@@ -419,10 +421,8 @@ theorem card_submodularGreedy_eq_min (f : Finset α → β) (xs : List α) (k : 
       rw [heq]
       omega
     · -- `x ∈ u \ S`, so `S` has not exhausted `u` yet
-      have hlt : S.card < u.toFinset.card := Finset.card_lt_card <|
-        (Finset.ssubset_iff_of_subset hS_sub).2 ⟨x, List.mem_toFinset.mpr hxu, hxS⟩
-      rw [heq, Finset.card_insert_of_notMem hxS]
-      omega
+      rw [heq]
+      finset_card [List.mem_toFinset.mpr hxu]
 
 theorem card_submodularGreedy_le (f : Finset α → β) (xs : List α) (k : ℕ) :
     (submodularGreedy f xs k).card ≤ k := by
@@ -521,13 +521,10 @@ theorem one_sub_exp_neg_div_mul_le_submodularGreedy
     {xs : List α} {k : ℕ} (hk : 0 < k) (m : ℕ)
     {OPT : Finset α} (hOPT_sub : OPT ⊆ xs.toFinset) (hOPT_card : OPT.card ≤ k) :
     (1 - Real.exp (-(m : ℝ) / (k : ℝ))) * f OPT ≤ f (submodularGreedy f xs m) := by
-  have hfactor_nonneg : (0 : ℝ) ≤ 1 - 1 / (k : ℝ) := Nat.one_sub_one_div_cast_nonneg k
   have hexp : (1 - 1 / (k : ℝ)) ^ m ≤ Real.exp (-(m : ℝ) / (k : ℝ)) := by
-    calc
-      (1 - 1 / (k : ℝ)) ^ m ≤ (Real.exp (-(1 / (k : ℝ)))) ^ m :=
-        pow_le_pow_left₀ hfactor_nonneg (Real.one_sub_le_exp_neg (1 / (k : ℝ))) m
-      _ = Real.exp ((m : ℝ) * (-(1 / (k : ℝ)))) := (Real.exp_natCast_mul m _).symm
-      _ = Real.exp (-(m : ℝ) / (k : ℝ)) := by ring_nf
+    rw [neg_div]
+    exact Real.one_sub_pow_le_exp (sub_nonneg.mp (Nat.one_sub_one_div_cast_nonneg k))
+      (by rw [mul_one_div])
   have hOPT_nonneg : 0 ≤ f OPT := nonneg_of_empty_nonneg_of_monotone hf0 hmono OPT
   have hcoef : 1 - Real.exp (-(m : ℝ) / (k : ℝ)) ≤ 1 - (1 - 1 / (k : ℝ)) ^ m := by linarith
   exact (mul_le_mul_of_nonneg_right hcoef hOPT_nonneg).trans

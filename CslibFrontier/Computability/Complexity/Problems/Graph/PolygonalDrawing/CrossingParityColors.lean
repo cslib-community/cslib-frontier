@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Fa
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FiberOrder
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # Sector colors after correcting crossing parity

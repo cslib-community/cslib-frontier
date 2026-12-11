@@ -95,12 +95,12 @@ theorem om1_state_add_two (F : Finset P) (adv : ℕ → P → P → P → Bool) 
 
 private theorem om1_heard (F : Finset P) (adv : ℕ → P → P → P → Bool) (x : P → Bool)
     (i j : P) (hj : j ∉ F) : ((om1 P).state F adv x 1 i).heard j = x j := by
-  simp only [Protocol.state, om1, hj, ite_false]
+  simp only [SyncProtocol.state, om1, hj, ite_false]
 
 private theorem om1_report (F : Finset P) (adv : ℕ → P → P → P → Bool) (x : P → Bool)
     (i j k : P) (hj : j ∉ F) :
     ((om1 P).state F adv x 2 i).report j k = ((om1 P).state F adv x 1 j).heard k := by
-  simp only [Protocol.state, om1, hj, ite_false]
+  simp only [SyncProtocol.state, om1, hj, ite_false]
 
 /-- **Oral messages against one fault**: `om1` solves Byzantine agreement against one fault among
 `n ≥ 4` processes in any `R ≥ 2` rounds. It is the single-fault procedure of
@@ -119,7 +119,7 @@ theorem solvesByzantineAgreement_om1 (hn : 4 ≤ Fintype.card P) {R : ℕ} (hR :
   have hdec (F : Finset P) (adv) (x) (i) : (om1 P).decision F adv x (R + 2) i =
       strictMajorityOn univ fun k =>
         strictMajorityOn (univ.erase k) fun j => ((om1 P).state F adv x 2 i).report j k := by
-    rw [Protocol.decision, om1_state_add_two]; rfl
+    rw [SyncProtocol.decision, om1_state_add_two]; rfl
   refine ⟨fun F hF adv x i hi i' hi' => ?_, fun F hF adv x v hv i hi => ?_⟩
   · rw [hdec, hdec]
     congr 1 with k : 1
@@ -146,7 +146,7 @@ theorem exists_solvesByzantineAgreement_one_iff (n : ℕ) {R : ℕ} (hR : 2 ≤ 
     (by simp only [Fintype.card_fin]; omega) h, ?_⟩
   rintro (hn | hn)
   · have := Fin.subsingleton_iff_le_one.2 hn
-    exact ⟨_, _, _, Protocol.solvesByzantineAgreement_ownInput 1 R⟩
+    exact ⟨_, _, _, SyncProtocol.solvesByzantineAgreement_ownInput 1 R⟩
   · exact ⟨_, _, _, solvesByzantineAgreement_om1 (by simp only [Fintype.card_fin]; omega) hR⟩
 
 end Cslib.Distributed.Byzantine

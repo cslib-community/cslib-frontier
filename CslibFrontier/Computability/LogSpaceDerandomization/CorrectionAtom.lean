@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.StochasticAtom
 import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -285,17 +285,14 @@ theorem expect_correctionAtom {x y : V} (hSx : ({s | X s x} : Finset ι).Nonempt
     rcases mul_eq_zero.mp hz with h0 | h0 <;> simp [correctionAtom, h0]
   obtain ⟨hQ0, hg0⟩ := mul_ne_zero_iff.mp hz
   have hh1 : h (G x y / f) = 1 := hQh _ hQ0
-  have hSxr : (0 : ℝ) < #Sx := by exact_mod_cast hSx.card_pos
-  have hSyr : (0 : ℝ) < #Sy := by exact_mod_cast hSy.card_pos
   have hM : 0 ≤ M := (sum_nonneg fun w _ => hG0 w).trans hGM
   have hKr : (0 : ℝ) < K := by linarith [div_nonneg (mul_nonneg hc hM) hη.le]
-  have hKcr : (0 : ℝ) < Kc := by
-    linarith [hB hg0, mul_nonneg hp (Nat.cast_nonneg #({w | e < G w y / f} : Finset V))]
+  have hKcr : (0 : ℝ) < Kc := by cast_nlinarith [hB hg0]
   -- the row gate fails on at most a quarter of the terminal draws
   have hR : (#{t ∈ Sy | rowGate ρ K f G {w | Y t w} x < 1} : ℝ) * 4 ≤ #Sy := by
     have h := card_filter_rowGate_lt_one_mul_le (Y := Y) Sy x hf hη hρη hG0 hGM
       (by exact_mod_cast hKr) hc fun w hwy => by simpa only [Sy, filter_filter] using hpairY w hwy
-    nlinarith
+    cast_nlinarith
   -- the incoming gate fails on at most a quarter of the start draws, for every terminal set
   have hT : ∀ T : Finset V,
       (#{s ∈ Sx | incomingGate I τ K Kc f G {w | X s w} T y < 1} : ℝ) * 4 ≤ #Sx := by
@@ -303,7 +300,7 @@ theorem expect_correctionAtom {x y : V} (hSx : ({s | X s x} : Finset ι).Nonempt
     have h := card_filter_incomingGate_lt_one_mul_le (τ := τ) (K := K) (f := f) (G := G) X Sx T x
       y (by exact_mod_cast hKcr) hτ₀ hττ
       hI hp fun w _ hwx => by simpa only [Sx, filter_filter] using hpairX w hwx
-    nlinarith [mul_le_mul_of_nonneg_left (hB hg0) hSxr.le]
+    cast_nlinarith [hB hg0]
   -- so the product gate fails on at most half of the conditioning draws
   have hfail : 2 * (#{d ∈ C | γ d < 1} : ℝ) ≤ #C := by
     have hsplit : ∀ d, (if γ d < 1 then (1 : ℝ) else 0) ≤
@@ -331,7 +328,7 @@ theorem expect_correctionAtom {x y : V} (hSx : ({s | X s x} : Finset ι).Nonempt
       exact (sum_le_sum fun t _ => hT _).trans_eq (by rw [sum_const, nsmul_eq_mul])
     have hC : (#C : ℝ) = #Sx * #Sy := by rw [card_product]; push_cast; ring
     rw [hC]
-    nlinarith [mul_le_mul_of_nonneg_left hR hSxr.le]
+    cast_nlinarith
   -- the normalizer is the mean of the product gate, and the normalization principle applies
   have hq : correctionNormalizer I τ K Kc f G X Y Yt h ρ x y = 𝔼 d ∈ C, γ d := by
     simp only [correctionNormalizer, correctionPrep, hh1, one_mul, γ, C, Sx, Sy]

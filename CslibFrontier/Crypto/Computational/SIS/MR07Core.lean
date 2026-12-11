@@ -18,17 +18,21 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.MomentsDiscrete
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.LinearAlgebra.FreeModule.Finite.CardQuotient
 import Mathlib.MeasureTheory.Constructions.Pi
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Finite distributional core of the Micciancio–Regev `IncGDD` to `ℓ₂`-SIS reduction
@@ -436,17 +440,18 @@ noncomputable instance {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (q : ℕ) :
 /-- Construct the `GridRep B q` element representing `modParallelepiped B x` for `x ∈ G_q`. -/
 private noncomputable def mkGridRep {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     (q : ℕ) (hq : 0 < q) (x : EuclideanSpace ℝ (Fin n)) (hx : x ∈ gridLattice n q) :
-    GridRep B q := by
-  have hw := modParallelepiped_mem_of_le hB (intLattice_le_gridLattice hq B) hx
+    GridRep B q :=
+  let hw := modParallelepiped_mem_of_le hB (intLattice_le_gridLattice hq B) hx
   let u := Classical.choose ((mem_gridLattice_iff _).1 hw)
   have hu : modParallelepiped B x = ((q : ℝ)⁻¹ : ℝ) • WithLp.toLp 2 fun i => (u i : ℝ) :=
     Classical.choose_spec ((mem_gridLattice_iff _).1 hw)
-  refine ⟨u, fun i => ?_, by rw [← hu, modParallelepiped_idemp hB]⟩
-  have h1 := modParallelepiped_abs_le B x i
-  rw [hu, PiLp.smul_apply, smul_eq_mul, abs_mul,
-    abs_of_pos (inv_pos.mpr (Nat.cast_pos.mpr hq)), inv_mul_le_iff₀ (Nat.cast_pos.mpr hq)] at h1
-  exact_mod_cast (by simpa [Int.cast_abs, Int.cast_sum] using h1 :
-    (|u i| : ℝ) ≤ ((q : ℤ) * ∑ j : Fin n, |B i j| : ℤ))
+  ⟨u, fun i => by
+      have h1 := modParallelepiped_abs_le B x i
+      rw [hu, PiLp.smul_apply, smul_eq_mul, abs_mul,
+        abs_of_pos (inv_pos.mpr (Nat.cast_pos.mpr hq)), inv_mul_le_iff₀ (Nat.cast_pos.mpr hq)] at h1
+      exact_mod_cast (by simpa [Int.cast_abs, Int.cast_sum] using h1 :
+        (|u i| : ℝ) ≤ ((q : ℤ) * ∑ j : Fin n, |B i j| : ℤ)),
+    by rw [← hu, modParallelepiped_idemp hB]⟩
 
 private theorem mkGridRep_toVec {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     (q : ℕ) (hq : 0 < q) (x : EuclideanSpace ℝ (Fin n)) (hx : x ∈ gridLattice n q) :
@@ -595,10 +600,8 @@ private theorem idealGridSample_apply {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
       congrArg (fun p : GridRep B q × intLattice B => (p.2 : EuclideanSpace ℝ (Fin n))) hr'
     rw [congrArg Prod.fst hr'] at h2
     exact (Subtype.ext (eq_sub_of_add_eq h2) : r' = r) ▸ hr'
-  rw [idealGridSample, PMF.map_apply, tsum_eq_single r fun r' hne => by
-    have hneq : (c, y) ≠ gridSplit B hB q hq r' := fun h => hne (hbij.1 (h.symm.trans hr.symm))
-    simp [hneq]]
-  simp only [hr, ↓reduceIte]
+  rw [idealGridSample, Cslib.Probability.PMF.map_apply_eq_of_unique _ hr fun r' _ hr' =>
+    hbij.1 (hr'.trans hr.symm)]
   rw [ZLattice.discreteGaussian_apply,
     show (r : EuclideanSpace ℝ (Fin n)) - t = (y : EuclideanSpace ℝ (Fin n)) - (t + c.toVec) by
       simp [r]; abel, ← ENNReal.ofReal_div_of_pos (gaussianMass_pos _ s hs t)]
@@ -634,11 +637,8 @@ theorem idealGridSample_eq_bind_discreteGaussian {n : ℕ} (B : Matrix (Fin n) (
       ((idealGridSample B hB q hq s hs t).map Prod.fst).bind fun c =>
         (ZLattice.discreteGaussian (intLattice B) s hs (t + c.toVec)).map fun y => (c, y) := by
   ext ⟨c, y⟩
-  rw [PMF.bind_apply, tsum_eq_single c (fun c' hc' => by simp [PMF.map_apply, Ne.symm hc'])]
-  have hmap : ((ZLattice.discreteGaussian (intLattice B) s hs (t + c.toVec)).map
-      fun y => (c, y)) (c, y) = ZLattice.discreteGaussian (intLattice B) s hs (t + c.toVec) y := by
-    rw [PMF.map_apply, tsum_eq_single y (fun y' hy' => by simp [Ne.symm hy'])]; simp
-  rw [hmap, ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ c), idealGridSample_fst_apply,
+  rw [Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Prod.mk.inj h,
+    ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ c), idealGridSample_fst_apply,
     idealGridSample_apply, ZLattice.discreteGaussian_apply,
     ← ENNReal.ofReal_div_of_pos (gaussianMass_pos _ s hs _)]
   have hMc := gaussianMass_pos (intLattice B) s hs (t + c.toVec)
@@ -860,19 +860,20 @@ instance {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ) : DecidableEq (SublatticeQ
 for `B`. -/
 private noncomputable def mkSublatticeQuot {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ)
     (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B) (k : Fin n → ℤ) :
-    SublatticeQuot B S := by
-  have hw : modParallelepiped S (toVecℤ (B *ᵥ k)) ∈ intLattice B :=
+    SublatticeQuot B S :=
+  let hw : modParallelepiped S (toVecℤ (B *ᵥ k)) ∈ intLattice B :=
     modParallelepiped_mem_of_le hS hSB ((mem_intLattice_iff B _).2 ⟨k, rfl⟩)
   let m := Classical.choose ((mem_intLattice_iff B _).1 hw)
   have hm : modParallelepiped S (toVecℤ (B *ᵥ k)) =
       WithLp.toLp 2 (fun i => ((B *ᵥ m) i : ℝ)) :=
     Classical.choose_spec ((mem_intLattice_iff B _).1 hw)
-  refine ⟨B *ᵥ m, fun i => ?_, by rw [← hm]; exact hw,
+  ⟨B *ᵥ m, fun i => by
+      have h1 := modParallelepiped_abs_le S (toVecℤ (B *ᵥ k)) i
+      rw [hm] at h1
+      exact_mod_cast (by simpa [Int.cast_abs, Int.cast_sum] using h1 :
+        (|(B *ᵥ m) i| : ℝ) ≤ (∑ j : Fin n, |S i j| : ℤ)),
+    by rw [← hm]; exact hw,
     by rw [← hm]; exact modParallelepiped_idemp hS _⟩
-  have h1 := modParallelepiped_abs_le S (toVecℤ (B *ᵥ k)) i
-  rw [hm] at h1
-  exact_mod_cast (by simpa [Int.cast_abs, Int.cast_sum] using h1 :
-    (|(B *ᵥ m) i| : ℝ) ≤ (∑ j : Fin n, |S i j| : ℤ))
 
 private theorem mkSublatticeQuot_toVec {n : ℕ} (B S : Matrix (Fin n) (Fin n) ℤ)
     (hS : S.det ≠ 0) (hSB : intLattice S ≤ intLattice B) (k : Fin n → ℤ) :
@@ -1215,15 +1216,9 @@ theorem idealCombine_matrix_eq_uniform
   have hq : 0 < q := NeZero.pos q
   have hcol : (PMF.uniformOfFintype (SublatticeQuot B S × GridRep B q)).map
       (fun p => (combineColumn B S q p.1 p.2).2) = PMF.uniformOfFintype (Fin n → ZMod q) := by
-    let e := Equiv.ofBijective _ (combineColumn_fst_bijective B S hB hS hSB q hq)
-    rw [show (fun p : SublatticeQuot B S × GridRep B q => (combineColumn B S q p.1 p.2).2) =
-      gridRepToZMod S q ∘ e from funext fun p => combineColumn_snd_eq hS hq p.1 p.2,
-      ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_equiv e,
-      map_gridRepToZMod_uniform S hS]
-  let eVC : (Fin m → GridRep B q) × (Fin m → SublatticeQuot B S) ≃
-      (Fin m → SublatticeQuot B S × GridRep B q) :=
-    ⟨fun p j => (p.2 j, p.1 j), fun f => (fun j => (f j).2, fun j => (f j).1),
-      fun ⟨_, _⟩ => rfl, fun _ => rfl⟩
+    rw [← map_gridRepToZMod_uniform S hS]
+    relabel_uniform (Equiv.ofBijective _ (combineColumn_fst_bijective B S hB hS hSB q hq)) with p
+    exact combineColumn_snd_eq hS hq p.1 p.2
   let eMat : (Fin m → Fin n → ZMod q) ≃ Matrix (Fin n) (Fin m) (ZMod q) :=
     ⟨fun cols i j => cols j i, fun A j i => A i j, fun _ => rfl, fun _ => rfl⟩
   have hlhs : (PMF.uniformOfFintype (Fin m → GridRep B q)).bind
@@ -1231,9 +1226,9 @@ theorem idealCombine_matrix_eq_uniform
         (fun V => combineMatrix B S q V C)) =
       ((PMF.uniformOfFintype (Fin m → SublatticeQuot B S × GridRep B q)).map
         (fun f j => (combineColumn B S q (f j).1 (f j).2).2)).map eMat := by
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv eVC, PMF.map_comp, PMF.map_comp,
-      ← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-    exact congrArg (PMF.bind _) (funext fun _ => by rw [PMF.map_comp]; rfl)
+    relabel_uniform ((Equiv.prodComm _ _).trans
+      (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => SublatticeQuot B S)
+        (fun _ => GridRep B q)).symm)
   rw [hlhs, ← Cslib.Probability.PMF.pi_uniformOfFintype,
     ← Cslib.Probability.PMF.pi_map
       (p := fun _ : Fin m => PMF.uniformOfFintype (SublatticeQuot B S × GridRep B q))
@@ -1407,15 +1402,11 @@ theorem idealIncGDDStep_support_mem_intLattice {n m q : ℕ} [NeZero q]
     {v : EuclideanSpace ℝ (Fin n)}
     (hv : v ∈ (idealIncGDDStep B S hB β r hβ hr t F).support) :
     v ∈ intLattice B := by
-  unfold idealIncGDDStep at hv
-  split_ifs at hv
-  · simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hv
-    obtain ⟨_, _, CY, _, V, _, z, _, rfl⟩ := hv
-    exact Submodule.sub_mem _
+  supp_cases hv [idealIncGDDStep] with ⟨_, _, CY, _, V, z, _, rfl⟩ | ⟨_, rfl⟩
+  · exact Submodule.sub_mem _
       (combineOutput_mem_intLattice B S hS hSB q (NeZero.pos q) V (fun i => (CY i).1) z)
       (Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ (z i) (CY i).2.property)
-  · rw [PMF.support_pure, Set.mem_singleton_iff] at hv
-    exact hv ▸ (intLattice B).zero_mem
+  · exact (intLattice B).zero_mem
 
 private theorem eps_le_small {m : ℕ} {ε : ℝ}
     (hε : ε ≤ 1 / (400 * max 1 (Real.sqrt m))) : ε ≤ 1 / 400 :=
@@ -1660,10 +1651,9 @@ private theorem idealIncGDDStep_eq_factor {n m q : ℕ} [NeZero q] (hn : 1 ≤ n
   have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
   have : Nonempty (Fin (Nat.floor β)) := ⟨⟨0, Nat.floor_pos.mpr hβ⟩⟩
   unfold idealIncGDDStep
-  have hnm : 1 ≤ n ∧ 1 ≤ m := ⟨hn, hm⟩
-  simp only [hnm, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin m × Bool × Fin (Nat.floor β))))
-    (funext fun gu => ?_)
+  rw [dite_eq_left ⟨hn, hm⟩]
+  simp only [pmf_norm]
+  pmf_swap with gu
   have hpi : (Cslib.Probability.PMF.piFin fun i : Fin m =>
       idealGridSample B hB q (NeZero.pos q) _ hs (guessTarget t gu i)) =
       (Cslib.Probability.PMF.piFin fun i : Fin m =>
@@ -1680,17 +1670,9 @@ private theorem idealIncGDDStep_eq_factor {n m q : ℕ} [NeZero q] (hn : 1 ≤ n
     exact congrArg (PMF.bind _) (funext fun _ => Cslib.Probability.PMF.piFin_map _ _)
   change (Cslib.Probability.PMF.piFin fun i =>
     idealGridSample B hB q (NeZero.pos q) _ hs (guessTarget t gu i)).bind _ = _
-  rw [hpi, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun C => ?_)
-  rw [PMF.bind_map]
-  change (Cslib.Probability.PMF.piFin fun i : Fin m =>
-      ZLattice.discreteGaussian (intLattice B) (2 * r / (β * Real.sqrt n)) hs
-        (guessTarget t gu i + (C i).toVec)).bind (fun Y =>
-      (PMF.uniformOfFintype (Fin m → SublatticeQuot B S)).bind fun V =>
-        (ProbComp.eval (F (combineMatrix B S q V C))).bind fun z => PMF.pure _) = _
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind _) (funext fun V =>
-    PMF.bind_comm _ (ProbComp.eval (F (combineMatrix B S q V C))) _)
+  rw [hpi]
+  simp only [pmf_norm]
+  pmf_swap
 
 private theorem idealJoint_good_prob_ge
     {n m q : ℕ} [NeZero q] (hm : 1 ≤ m) (B S : Matrix (Fin n) (Fin n) ℤ)
@@ -1714,21 +1696,8 @@ private theorem idealJoint_good_prob_ge
   intro idealJoint
   have hmap : idealJoint.map (fun x => (x.guess, combineMatrix B S q x.quot x.grid, x.sol)) =
       pAZ.bind fun p => (PMF.uniformOfFintype Guess).map fun gu => (gu, p.1, p.2) := by
-    have hcomm : pAZ.bind (fun p => (PMF.uniformOfFintype Guess).map fun gu => (gu, p.1, p.2)) =
-        (PMF.uniformOfFintype Guess).bind fun gu => pAZ.map fun p => (gu, p.1, p.2) :=
-      PMF.bind_comm pAZ (PMF.uniformOfFintype Guess) fun p gu => PMF.pure (gu, p.1, p.2)
-    rw [hcomm]
-    simp only [idealJoint, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun gu => ?_)
-    change (PMF.uniformOfFintype (Fin m → GridRep B q)).bind _ =
-      pAZ.map fun p => (gu, p.1, p.2)
-    dsimp only [pAZ]
-    rw [← idealCombine_matrix_eq_uniform B S hB hS hSB, PMF.map_bind, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun C => ?_)
-    rw [PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun V => ?_)
-    change ((ProbComp.eval _).map _).map _ = ((ProbComp.eval _).map _).map _
-    rw [PMF.map_comp, PMF.map_comp]; rfl
+    simp only [idealJoint, pAZ, ← idealCombine_matrix_eq_uniform B S hB hS hSB, pmf_norm]
+    pmf_swap
   let E_AZ : Set (Guess × Matrix (Fin n) (Fin m) (ZMod q) × (Fin m → ℤ)) :=
     {x | SIS.IsEll2Solution x.2.1 β x.2.2 ∧ x.2.2 x.1.1 = guessAlpha x.1.2.1 x.1.2.2}
   have hcard : (Fintype.card Guess : ℝ) = 2 * (Nat.floor β : ℝ) * m := by

@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -57,6 +59,8 @@ ensembles `PMF (List Bool)` and protocol transcripts.
   `CloseTo` via deterministic and randomized Boolean distinguishers.
 * `Cslib.Probability.CloseTo.bind_right_tsum`: input-dependent error bounds on mixtures
   under `CloseTo`.
+* `Cslib.Crypto.Game.succProbability_uniform_bind_le_of_closeTo`: uniform-secret guessing
+  probability under a secret-independent `CloseTo` approximation.
 
 ## References
 
@@ -256,5 +260,49 @@ theorem advantage_bind_uniformOfFintype_of_notMem_le {α : Type} [Fintype α] [N
       ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv, mul_comm]
   rw [hsum] at hclose
   exact closeTo_iff_advantage_le.mp hclose
+
+/-- If `viewDist s` is `ε`-close in `CloseTo` to a secret-independent distribution `ref` for every
+`s : α`, then any predictor given `v ← viewDist s` guesses a uniform `s ← PMF.uniformOfFintype α`
+with probability at most `(Fintype.card α : ℝ≥0)⁻¹ + ε`. -/
+theorem succProbability_uniform_bind_le_of_closeTo {α β : Type} [Fintype α] [Nonempty α]
+    [DecidableEq α] (viewDist : α → PMF β) (ref : PMF β) {ε : ℝ≥0}
+    (hclose : ∀ s : α, CloseTo (viewDist s) ref ε) (A : β → PMF α) :
+    succProbability
+      ((PMF.uniformOfFintype α).bind fun s =>
+        (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s)) ≤
+      (Fintype.card α : ℝ≥0)⁻¹ + ε := by
+  let realJoint := (PMF.uniformOfFintype α).bind fun s => (viewDist s).map fun v => (s, v)
+  let idealJoint := (PMF.uniformOfFintype α).bind fun s => ref.map fun v => (s, v)
+  have hjoint : CloseTo realJoint idealJoint (ε : ℝ≥0∞) :=
+    CloseTo.bind_right (PMF.uniformOfFintype α) fun s _ => (hclose s).map fun v => (s, v)
+  let test : α × β → Game := fun ⟨s, v⟩ => (A v).map fun s' => decide (s' = s)
+  have hreal :
+      ((PMF.uniformOfFintype α).bind fun s =>
+          (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s)) =
+        realJoint.bind test := by
+    simp only [realJoint, test, pmf_norm]
+  have hideal :
+      idealJoint.bind test =
+        (PMF.uniformOfFintype α).bind fun s =>
+          ref.bind fun v => (A v).map fun s' => decide (s' = s) := by
+    simp only [idealJoint, test, pmf_norm]
+  have hadv := advantage_bind_le_of_closeTo hjoint test
+  rw [← hreal, hideal] at hadv
+  calc succProbability
+        ((PMF.uniformOfFintype α).bind fun s =>
+          (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s))
+      ≤ succProbability (idealJoint.bind test) +
+          advantage ((PMF.uniformOfFintype α).bind fun s =>
+            (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s))
+            (idealJoint.bind test) := by
+        rw [← NNReal.coe_le_coe, NNReal.coe_add, coe_advantage]
+        exact sub_le_iff_le_add'.mp (le_abs_self _)
+    _ ≤ (Fintype.card α : ℝ≥0)⁻¹ + ε := by
+        have hguess : succProbability ((PMF.uniformOfFintype α).bind fun s =>
+            ref.bind fun v => (A v).map fun s' => decide (s' = s)) =
+            (Fintype.card α : ℝ≥0)⁻¹ := by
+          rw [PMF.bind_comm, succProbability_bind_uniformOfFintype_decide_eq]
+        rw [hideal, hguess]
+        exact add_le_add le_rfl hadv
 
 end Cslib.Crypto.Game

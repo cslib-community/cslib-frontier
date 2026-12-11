@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.HardCore
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 
@@ -69,18 +69,13 @@ def paddedPredicate (seed : List Bool) : Bool :=
 theorem polyTime_paddedFunction {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime (paddedFunction f) encBits encBits := by
-  have hhalf := (ComputableInPolyTime.unary_div_const 2).comp
-    ComputableInPolyTime.length_bits
-  exact ComputableInPolyTime.bitsAppend
-    (hf.comp (ComputableInPolyTime.id'.bitsTakeWithInput hhalf))
-    (ComputableInPolyTime.id'.bitsDropWithInput hhalf)
+  realize_ppt [paddedFunction]
 
 /-- The hard-core predicate is an efficient dot product of the two halves. -/
 @[fun_prop]
 theorem polyTime_paddedPredicate :
     ComputableInPolyTime paddedPredicate encBits encBool := by
-  unfold paddedPredicate
-  polytime
+  realize_ppt [paddedPredicate]
 
 /-- On two equal chunks and at most one spare bit, only the first chunk is transformed. -/
 theorem paddedFunction_chunks (f : List Bool → List Bool) {n : ℕ} (x r : BitString n)
@@ -138,8 +133,7 @@ noncomputable def paddedPredictor (adversary : Distinguisher) (spare : ℕ) : Di
 theorem isPPT_paddedPredictor {adversary : Distinguisher}
     (hPPT : IsPPT encBool adversary) (spare : ℕ) :
     IsPPT encBool (paddedPredictor adversary spare) := by
-  unfold paddedPredictor
-  ppt
+  realize_ppt [paddedPredictor]
 
 /-- The padded prediction experiment is the parity experiment, for either possible spare length. -/
 theorem eval_paddedPrediction (f : List Bool → List Bool) (adversary : Distinguisher)

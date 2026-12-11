@@ -21,7 +21,10 @@ of [Fortnow, Classification 4.7][Fortnow1997]; in particular `ModP 2 = ParityP`.
 total in `k`: at `0` it gives NP, and at `1` it contains only the empty language. The modulus is a
 class parameter, not part of the input.
 
-We use verifier counts, not a claimed equivalence with nondeterministic counting machines.
+The definition uses verifier-based `#P` counts; the equivalence of `#P` with native counting
+machines is proved in `CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization`
+(`Cslib.Complexity.mem_SharpP_iff_exists_machine`).
+
 Reduction closure follows from exact-count precomposition. For a prime modulus, intersection
 uses the absence of zero divisors and complement uses Fermat's little theorem: if `f` is the
 original count, `1 + (p - 1) * f ^ (p - 1)` is nonzero modulo `p` exactly when `f` is zero modulo

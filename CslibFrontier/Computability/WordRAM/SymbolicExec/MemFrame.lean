@@ -1738,16 +1738,18 @@ meta partial def closeAtomic (unfoldDefs : NameSet)
     return some (tgt, tgt', (← cache.get).stuck)
   if let some (α, lhs, rhs) := tgt.cleanupAnnotations.eq? then
     if α.isConstOf ``Nat then
-      let bestL ← match readMem? F lhs with
+      let bestSide (e : Expr) : MetaM Expr := do
+        match readMem? F e with
         | some (m, a) =>
           let (_, r) ← exploreRead F cache m a
-          pure (if let some (v, _) := r.values[0]? then v else (r.readList.back!.2.2.1))
-        | none => pure lhs
-      let bestR ← match readMem? F rhs with
-        | some (m, a) =>
-          let (_, r) ← exploreRead F cache m a
-          pure (if let some (v, _) := r.values[0]? then v else (r.readList.back!.2.2.1))
-        | none => pure rhs
+          if let some (v, _) := r.values[0]? then
+            return v
+          else
+            let (_, _, v, _) := r.readList.back!
+            return v
+        | none => return e
+      let bestL ← bestSide lhs
+      let bestR ← bestSide rhs
       if bestL != lhs || bestR != rhs then
         return some (tgt, ← mkEq bestL bestR, (← cache.get).stuck)
   return some (tgt, tgt, (← cache.get).stuck)

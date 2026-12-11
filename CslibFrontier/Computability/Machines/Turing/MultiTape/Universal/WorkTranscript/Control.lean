@@ -13,12 +13,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Inp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.StepMachineCompiler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Transition lookup for a transcript control pass
@@ -175,7 +175,7 @@ private theorem appendRequestFrame_run (r : Desc × Key) (x v : List Bool) (p : 
   rw [requestWords_update] at h
   change TransformsWordsAt _ _ _ _ _ _ _ (6 * w.length + 2 * v.length + 16)
     (6 * w.length + 3 * v.length + 27)
-  exact h.mono (by simp only [length_delimit]; omega) (by simp only [length_delimit]; omega)
+  exact h.mono (by enc_len) (by enc_len)
 
 /-- Preparing the request reads only these local fields. The input cursor stays in place
 and the packed word is the existing lookup encoding. -/
@@ -203,20 +203,17 @@ public theorem prepareLookupRequest_run (r : Desc × Key) (x : List Bool) (p : �
   rw [requestWords_update, hp] at h₃
   have hlen := congrArg List.length hp
   change (v₂ ++ work).length = (eLookupRequest r).length at hlen
-  simp only [v₂, v₁, v₀, List.length_append, length_delimit] at hlen
   refine (h₀.seq (h₁.seq (h₂.seq h₃))).mono ?_ ?_
   · change (6 * desc.length + 2 * ([] : List Bool).length + 16) +
       ((6 * state.length + 2 * v₀.length + 16) +
         ((6 * input.length + 2 * v₁.length + 16) +
           (4 * work.length + 2 * v₂.length + work.length + 15))) ≤ _
-    simp only [List.length_nil, v₂, v₁, v₀, List.length_append, length_delimit]
-    omega
+    enc_len [v₂, v₁, v₀, -length_encProd] at hlen ⊢
   · change (6 * desc.length + 3 * ([] : List Bool).length + 27) +
       ((6 * state.length + 3 * v₀.length + 27) +
         ((6 * input.length + 3 * v₁.length + 27) +
           (2 * work.length + 3 * v₂.length + 2 * work.length + 6 + 19))) ≤ _
-    simp only [List.length_nil, v₂, v₁, v₀, List.length_append, length_delimit]
-    omega
+    enc_len [v₂, v₁, v₀, -length_encProd] at hlen ⊢
 
 /-- A fixed native lookup works on embedded work registers. The input cursor, work-head
 positions and unselected tapes stay where they started. Only the response register changes.
@@ -409,10 +406,8 @@ public theorem exists_lookupAtCursor :
 private theorem responseField_polyTime {α : Type} {enc : α ↪ List Bool} {field : Act → α}
     (fallback : α) (hfield : ComputableInPolyTime field eAct enc) :
     ComputableInPolyTime (fun action : Option Act => action.elim fallback field)
-      (encOption eAct) enc :=
-  ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-    (ComputableInPolyTime.const fallback)
-    (hfield.comp (ComputableInPolyTime.snd (encOption eAct) eAct))
+      (encOption eAct) enc := by
+  polytime
 
 /-- Read the next-state register from the lookup response. A blank register represents a
 terminal state and a present state, including state zero, uses the optional unary code. -/
@@ -432,11 +427,9 @@ public theorem responseOutputPrefix_polyTime :
     ComputableInPolyTime (fun r : List ℕ × Option Act =>
       (r.1 ++ (r.2.elim none Act.output).toList).take 2)
       eResponsePrefix (encList encUnary) := by
-  have houtput := responseField_polyTime none eAct_output_deg.computableInPolyTime
-  have hold := ComputableInPolyTime.fst (encList encUnary) (encOption eAct)
-  have hresponse := ComputableInPolyTime.snd (encList encUnary) (encOption eAct)
-  exact (keepTwo_inO.computableInPolyTime .self .self).comp
-    (hold.prod (houtput.comp hresponse))
+  have _ := responseField_polyTime none eAct_output_deg.computableInPolyTime
+  exact (keepTwo_inO.computableInPolyTime .self .self).comp'
+    (g := fun r : List ℕ × Option Act => (r.1, r.2.elim none Act.output)) (by polytime)
 
 /-- Read the input direction from the buffered lookup response and move the physical input
 head. In the absence of an action the input head stays parked. The move projection uses
@@ -594,8 +587,7 @@ private theorem prepareResponsePrefix_run (prior : List ℕ) (response : Option 
       Function.update (words []) 3 packed := by
     rw [← heq, ← hu (delimit old), Function.update_idem]
   rw [hpacked] at h₂
-  refine (h₁.seq h₂).mono ?_ ?_ <;>
-    simp only [heq, List.length_append, length_delimit, List.length_nil] <;> omega
+  refine (h₁.seq h₂).mono ?_ ?_ <;> enc_len [heq]
 
 open Cslib in
 /-- Pack the previous output prefix and lookup response into the shared input register.

@@ -275,7 +275,7 @@ private theorem sPrefLoad_collidingSet_eq {U m : ℕ} (hm : ∀ i : Fin m, i.val
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hu
     have hc := coords_mul_testN (U := U) (q := i.val) (hm i)
     exact ⟨hc.2.1, hc.2.2.1, hc.2.2.2⟩
-  unfold sPrefLoad
+  unfold sPrefLoad sPrefBucket
   split_ifs with hmatch
   · obtain ⟨rfl, rfl, rfl⟩ := hmatch
     rw [Finset.filter_true_of_mem hall, hcard]
@@ -317,7 +317,7 @@ theorem test_sPrefLoad_singleItem_concrete :
       Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt h1_lt]
   have hS1_load (f : Fin (SuccinctWhp.numBucketsWhp testN)) (cl : Fin (cubbiesPerFac testN))
       (r : Fin (cubbySize testN)) : sPrefLoad 0 testU testN zeroTheta S1 f cl r ≤ 1 := by
-    unfold sPrefLoad
+    unfold sPrefLoad sPrefBucket
     refine Finset.card_le_one.mpr fun a ha b hb => ?_
     obtain ⟨haS, haf, _, _⟩ := Finset.mem_filter.mp ha
     obtain ⟨hbS, hbf, _, _⟩ := Finset.mem_filter.mp hb
@@ -332,7 +332,7 @@ theorem test_sPrefLoad_singleItem_concrete :
       omega
     · rw [Finset.mem_singleton.mp ha1, Finset.mem_singleton.mp hb1]
   have hS1_0 : sPrefLoad 0 testU testN zeroTheta S1 f0 cl0 r0 = 1 := by
-    unfold sPrefLoad
+    unfold sPrefLoad sPrefBucket
     have hfilt : {u ∈ S1 | (encodeKey 0 testU testN zeroTheta u).fac = f0.val ∧
         (encodeKey 0 testU testN zeroTheta u).cLocal = cl0.val ∧
         (encodeKey 0 testU testN zeroTheta u).sPref = r0.val} = {u0} := by

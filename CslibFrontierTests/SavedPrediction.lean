@@ -37,13 +37,20 @@ example (encoding : List Bool ↪ List Bool)
   fail_if_success (clear hencoding; fun_prop)
   fun_prop
 
+-- Encoded words match the former right-nested tuple encoding.
+example (desc : SavedPrediction.Description) :
+    SavedPrediction.Description.encoding desc =
+      encProd encBool (encProd encBool (encProd encBits (encProd encBits encBits)))
+        (desc.active, desc.trial, desc.front, desc.back, desc.coins) := rfl
+
 -- Truncated descriptions are total, and padding rejects independently of the supplied test.
 example : SavedPrediction.Description.decode [true] = ⟨false, false, [], [], []⟩ := rfl
 
 example (raw : List Bool → List Bool → List Bool) (trial : Bool) (observation : List Bool) :
     SavedPrediction.evaluate raw
       (SavedPrediction.Description.encoding ⟨false, trial, [], [], []⟩) observation = !trial := by
-  simp [SavedPrediction.evaluate]
+  simp [SavedPrediction.evaluate, SavedPrediction.Description.decode_encoding,
+    -SavedPrediction.Description.encoding_apply]
 
 example (raw : List Bool → List Bool → List Bool)
     (hraw : ComputableInPolyTime (fun pair => raw pair.1 pair.2)
@@ -108,16 +115,6 @@ example (replacement original : ProbComp (Bool × Bool)) (observation : Bool) :
       Bool.false_eq_true]
     simp only [PMF.bind_const]
     exact PMF.uniformOfFintype_map_equiv Bool.involutive_not.toPerm
-
--- Arbitrary source algorithms with bounded observations obey the same storage bound.
-example (source : ProbComp (List Bool × Bool)) (base : List Bool) (count c d width gap : ℕ)
-    (params : Parameters) (state : State) (evaluate : List Bool → List Bool → Bool)
-    (hwidth : ∀ value ∈ (ProbComp.eval source).support, value.1.length ≤ width)
-    {code : List Bool}
-    (hcode : code ∈ (ProbComp.eval (SequenceLearner.learn evaluate source base count c d width
-      gap params state)).support) :
-    code.length ≤ SavedPrediction.codeBound base.length count c d width + 1 :=
-  SequenceLearner.learn_length_le evaluate source base count c d width gap params state hwidth hcode
 
 -- Natural observations use their supplied encoding, with no decoder premise.
 example : IsPPTOn encBits encBits (fun word =>

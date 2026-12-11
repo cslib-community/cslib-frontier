@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.UCONN
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.CycleSwap
 import CslibFrontier.Tactic.FirstOrder.Simp
+import CslibFrontier.Tactic.LogSpace
 
 /-!
 # Fagin (1975) Monadic `NP` separations (`Connected ∉ MonadicESO`, `MonadicNP ≠ MonadicCoNP`)
@@ -241,28 +242,12 @@ private theorem computableInLogSpace_toUGraph {dec : EncodedStructure → Bool}
     (henc : ∀ a, encUGraph (toUGraph a) =
       if dec a then (List.replicate a.1 true ++ [false]) ++ a.2.headD []
       else encUGraph emptyTwoUGraph) :
-    ComputableInLogSpace toUGraph encStructure encUGraph := by
-  have hfst_bits : ComputableInLogSpace (fun a : EncodedStructure => List.replicate a.1 true)
-      encStructure encBits :=
-    (ComputableInLogSpace.of_eq (f := fun n : ℕ => List.replicate n true)
-      (encIn := encUnary) (encMid := encBits) fun _ => rfl).comp'
-      (ComputableInLogSpace.fst encUnary (encList encBits))
-  have hhead : ComputableInLogSpace (fun a : EncodedStructure => a.2.headD [])
-      encStructure encBits :=
-    (ComputableInLogSpace.listHeadD (encOut := encBits) []).comp'
-      (ComputableInLogSpace.snd encUnary (encList encBits))
-  have htrue : ComputableInLogSpace
-      (fun a : EncodedStructure => (List.replicate a.1 true ++ [false]) ++ a.2.headD [])
-      encStructure encBits :=
-    ComputableInLogSpace.bitsAppend
-      (ComputableInLogSpace.bitsAppend hfst_bits (ComputableInLogSpace.const [false])) hhead
-  have hite : ComputableInLogSpace
+    ComputableInLogSpace toUGraph encStructure encUGraph :=
+  ComputableInLogSpace.congr
+    (by logspace : ComputableInLogSpace
       (fun a : EncodedStructure =>
         if dec a then (List.replicate a.1 true ++ [false]) ++ a.2.headD []
-        else encUGraph emptyTwoUGraph)
-      encStructure encBits :=
-    ComputableInLogSpace.ite hdec_log htrue (ComputableInLogSpace.const (encUGraph emptyTwoUGraph))
-  exact ComputableInLogSpace.congr hite henc
+        else encUGraph emptyTwoUGraph) encStructure encBits) henc
 
 /-- **The query language of `ConnectedSimpleGraphs` is in deterministic logarithmic space `L`**
 under the canonical `graphVocabulary` structure encoding `encStructure`, via a direct log-space

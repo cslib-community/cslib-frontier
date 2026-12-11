@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import Cslib.Crypto.Primitives.PRG.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -13,14 +13,18 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomGenerator.ModReduction
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Primitives.PRG.ModReduction
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.Computational.FuzzyExtractorTest
 
 set_option linter.privateModule false
 
 /-!
-# Non-vacuity witnesses for PRG, condEP-PRG, and computational fuzzy-extractor assumptions
+# Non-vacuity witnesses for PRG, condEP-PRG, fuzzy-extractor, and `ModReduction` assumptions
 
 Ordinary `module` test suite supplying positive and negative non-vacuity checks for:
 
@@ -42,13 +46,19 @@ Ordinary `module` test suite supplying positive and negative non-vacuity checks 
      `securityAdvantage_revealingFuzzyExtractor` from
      `CslibFrontierTests.Crypto.Computational.FuzzyExtractorTest` to refute both
      `ComputationallySecureFor` (for `ε < 1 / 2`) and `ComputationallySecure`.
+4. **Pseudorandom residues (`ModReduction`, absorbed from `PseudorandomResidues`)**:
+   * Exercises `CslibFrontier.Crypto.Computational.PseudorandomGenerator.ModReduction` and
+     `CslibFrontier.Crypto.Primitives.PRG.ModReduction`: hypothesis-necessity counterexamples for
+     Boneh–Shoup Example 3.3 (`modWord 3` on `BitString.uniformList 2` and `PMF.pure []`), plus
+     finite `PRG.Generator.modNat 3` evaluation and `2 / 3` distinguishing advantage on the
+     constant-zero generator.
 -/
 
 namespace CslibFrontierTests.Crypto.PRGAndFuzzyExtractorNonvacuity
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PRG Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.Computational.FuzzyExtractorTest
-open scoped NNReal
+open scoped NNReal ENNReal
 
 /-! ### 1. `Cslib.Crypto.PRG.Generator.Secure` -/
 
@@ -190,5 +200,90 @@ theorem not_computationallySecure_revealingFuzzyExtractor
   have hneg := hsec _ rfl (fun _ => eqBitDistinguisher) hadm
   simp only [securityAdvantage_revealingFuzzyExtractor] at hneg
   exact not_negligible_const (by norm_num) hneg
+
+/-! ### 4. Pseudorandom-residue hypothesis-necessity counterexamples (`modWord 3`, `modNat 3`) -/
+
+private theorem toReal_uniformList_two_map_modWord_three_zero :
+    (((BitString.uniformList 2).map (modWord 3)) (encNat 0)).toReal = 1 / 2 := by
+  rw [uniformList_map_modWord, ProbComp.eval_sampleModNat, PMF.map_comp,
+    PMF.toReal_uniformOfFintype_map_apply]
+  simp only [Function.comp_apply, EmbeddingLike.apply_eq_iff_eq]
+  have hset : (Finset.univ.filter fun a : Fin (2 ^ 2) => a.val % 3 = 0) = {0, 3} := by decide
+  rw [hset]
+  simp [Finset.dens]
+  norm_num
+
+private theorem toReal_uniform_residue_three_zero :
+    (((PMF.uniformOfFintype (Fin 3)).map fun i => encNat i.val) (encNat 0)).toReal = 1 / 3 := by
+  rw [PMF.toReal_uniformOfFintype_map_apply]
+  simp only [EmbeddingLike.apply_eq_iff_eq]
+  have hset : (Finset.univ.filter fun a : Fin 3 => a.val = 0) = {0} := by decide
+  rw [hset]
+  simp [Finset.dens]
+
+private theorem distinguishingGame_isEmpty_true (D : PMF (List Bool)) :
+    (distinguishingGame D fun word => (pure word.isEmpty : ProbComp Bool)) true =
+      D (encNat 0) := by
+  rw [distinguishingGame_eq_bind]
+  simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind]
+  change (D.map List.isEmpty) true = _
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+    ← PMF.toOuterMeasure_apply_singleton D]
+  have hzero : encNat 0 = [] := Nat.zero_bits
+  congr 1
+  ext word
+  simp [hzero]
+
+private theorem isPPT_isEmpty : IsPPT encBool
+    (fun (_ : ℕ) (word : List Bool) => (pure word.isEmpty : ProbComp Bool)) := by ppt
+
+-- Necessity of `hneg` and `hX` in Boneh–Shoup Example 3.3, plus finite `modNat 3` advantage `2/3`.
+example :
+    ¬ ComputationallyIndistinguishable
+      (fun _ : ℕ => (BitString.uniformList 2).map (modWord 3))
+      (fun _ : ℕ => (PMF.uniformOfFintype (Fin 3)).map fun i => encNat i.val) ∧
+    ¬ ComputationallyIndistinguishable
+      (fun _ : ℕ => (PMF.pure ([] : List Bool)).map (modWord 3))
+      (fun _ : ℕ => (PMF.uniformOfFintype (Fin 3)).map fun i => encNat i.val) ∧
+    (PRG.Generator.mk fun _ : Unit => (200 : Fin 256)).modNat 3 () = (2 : ZMod 3) ∧
+    ((PRG.Generator.mk fun _ : Unit => (0 : Fin 256)).modNat 3).advantage
+      (fun y => PMF.pure (decide (y = 0))) = 2 / 3 := by
+  refine ⟨?_, ?_, by decide, ?_⟩
+  · intro h
+    refine not_negligible_const (c := 1 / 6) (by norm_num)
+      (negligible_of_le (h _ isPPT_isEmpty) fun n => ?_)
+    rw [← NNReal.coe_le_coe, Game.coe_advantage]
+    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal,
+      distinguishingGame_isEmpty_true, toReal_uniformList_two_map_modWord_three_zero,
+      toReal_uniform_residue_three_zero]
+    norm_num
+  · intro h
+    refine not_negligible_const (c := 1 / 6) (by norm_num)
+      (negligible_of_le (h _ isPPT_isEmpty) fun n => ?_)
+    have hpure : ((PMF.pure ([] : List Bool)).map (modWord 3)) (encNat 0) = 1 := by
+      rw [PMF.pure_map]
+      exact PMF.pure_apply_self _
+    rw [← NNReal.coe_le_coe, Game.coe_advantage]
+    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal,
+      distinguishingGame_isEmpty_true, hpure, toReal_uniform_residue_three_zero]
+    norm_num
+  · have hreal : ((PRG.Generator.mk fun _ : Unit => (0 : Fin 256)).modNat 3).realExperiment
+        (fun y => PMF.pure (decide (y = 0))) = PMF.pure true := by
+      simp only [PRG.Generator.realExperiment, PRG.Generator.outputDist]
+      rw [show (⇑((PRG.Generator.mk fun _ : Unit => (0 : Fin 256)).modNat 3)) =
+        Function.const Unit (0 : ZMod 3) from by funext s; simp, PMF.map_const, PMF.pure_bind]
+      simp
+    have hideal : ((PRG.Generator.idealExperiment (Output := ZMod 3)
+        fun y => PMF.pure (decide (y = 0))) true).toReal = 1 / 3 := by
+      simp only [PRG.Generator.idealExperiment]
+      change (((PMF.uniformOfFintype (ZMod 3)).map fun y => decide (y = 0)) true).toReal = 1 / 3
+      rw [PMF.toReal_uniformOfFintype_map_apply]
+      have hset : (Finset.univ.filter fun a : ZMod 3 => decide (a = 0) = true) = {0} := by decide
+      rw [hset]
+      simp [Finset.dens]
+    unfold PRG.Generator.advantage
+    rw [hreal, hideal]
+    simp
+    norm_num
 
 end CslibFrontierTests.Crypto.PRGAndFuzzyExtractorNonvacuity

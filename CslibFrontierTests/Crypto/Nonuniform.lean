@@ -10,7 +10,7 @@ import CslibFrontier.Crypto.Computational.GeneratorXor
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 import CslibFrontier.Crypto.Computational.Pseudoentropy.LabelExtraction
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Padding
+import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Tactic.PPT
 

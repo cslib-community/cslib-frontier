@@ -18,8 +18,9 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -107,8 +108,7 @@ private theorem three_limb_decomp {w a : ℕ} (ha : a < 2 ^ w) :
     simp only [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← Nat.pow_add, two_mul]
   have ha2_lt : a >>> (2 * c) < 2 ^ c := by
     rw [Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (ha.trans_le ((Nat.pow_le_pow_right two_pos (by omega)).trans_eq
-      (Nat.pow_add 2 (2 * c) c)))
+    exact Nat.div_lt_of_lt_mul (by nat_log)
   rw [ha2_eq] at h1_eq
   exact ⟨h0_lt, h1_lt, ha2_lt, by
     rw [show 2 ^ (2 * c) = 2 ^ c * 2 ^ c by rw [← Nat.pow_add, two_mul]]
@@ -179,11 +179,8 @@ private theorem mul1x1_col_bounds {w c a₀ a₁ a₂ b₀ b₁ b₂ : ℕ} (hc 
     s₀ < 2 ^ w ∧ s₁ < 2 ^ w ∧ s₂ < 2 ^ w ∧ s₃ < 2 ^ w ∧ a₂ * b₂ + (s₃ >>> c) < 2 ^ w := by
   intro s₀ s₁ s₂ s₃
   have h2c : 2 ^ c * 2 ^ c = 2 ^ (2 * c) := by rw [← Nat.pow_add, two_mul]
-  have h4_2c : 4 * 2 ^ (2 * c) < 2 ^ w :=
-    (by rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← Nat.pow_add, Nat.add_comm] :
-      4 * 2 ^ (2 * c) = 2 ^ (2 * c + 2)).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hc)
-  have h4c : 4 * 2 ^ c ≤ 2 ^ (2 * c) := h2c ▸ Nat.mul_le_mul_right _
-    ((by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos hc2))
+  have h4_2c : 4 * 2 ^ (2 * c) < 2 ^ w := by nat_log
+  have h4c : 4 * 2 ^ c ≤ 2 ^ (2 * c) := by nat_log
   have hmul {x y : ℕ} (hx : x < 2 ^ c) (hy : y < 2 ^ c) : x * y < 2 ^ (2 * c) :=
     h2c ▸ Nat.mul_lt_mul'' hx hy
   have hshr {k s : ℕ} (hs : s < k * 2 ^ (2 * c)) : s >>> c < k * 2 ^ c := by
@@ -276,23 +273,11 @@ private theorem subBorrow2x2_spec {w pLo pHi prodLo prodHi : ℕ}
     out.1 + out.2 * 2 ^ w = (pLo + pHi * 2 ^ w) - (prodLo + prodHi * 2 ^ w) ∧ out.1 < 2 ^ w ∧
     (prodLo ≤ pLo → prodHi ≤ pHi) ∧ (pLo < prodLo → prodHi < pHi) := by
   dsimp only [subBorrow2x2]
-  have hhi_le : prodHi ≤ pHi := by nlinarith [Nat.two_pow_pos w]
-  have hpr_le : prodHi * 2 ^ w ≤ pHi * 2 ^ w := Nat.mul_le_mul_right _ hhi_le
   split_ifs with hle_lo
-  · have := Nat.sub_mul pHi prodHi (2 ^ w)
-    refine ⟨?_, ?_, fun _ => hhi_le, fun h => by omega⟩
-    · dsimp only
-      omega
-    · dsimp only
-      omega
-  · have hhi_gt : prodHi < pHi := by nlinarith [Nat.two_pow_pos w]
-    have : (pHi - prodHi - 1) * 2 ^ w + 2 ^ w = pHi * 2 ^ w - prodHi * 2 ^ w := by
-      rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega), Nat.sub_mul]
-    refine ⟨?_, ?_, fun h => by omega, fun _ => hhi_gt⟩
-    · dsimp only
-      omega
-    · dsimp only
-      omega
+  · exact ⟨by stride_omega [Nat.sub_mul pHi prodHi (2 ^ w)], by omega,
+      fun _ => by stride_omega, fun h => by omega⟩
+  · exact ⟨by stride_omega [Nat.sub_mul (pHi - prodHi) 1 (2 ^ w), Nat.sub_mul pHi prodHi (2 ^ w)],
+      by omega, fun h => by omega, fun _ => by stride_omega⟩
 private theorem realizes_subBorrow2x2Gen :
     Realizes .exact subBorrow2x2GenProg WordEncoding.encode WordEncoding.encode
       (fun w (m, ((pLo, pHi), (qLo, qHi))) _ => 0 < w ∧ m = 2 ^ w - 1 ∧ pLo < 2 ^ w ∧
@@ -327,41 +312,32 @@ private theorem barrettMu_bounds (w V : ℕ) :
     exact Nat.mod_add_div _ _
   · simp [h2]
 
+private theorem hi_lt_of_add_mul_two_pow_lt {w a b c : ℕ} (h : a + b * 2 ^ w < c * 2 ^ w) : b < c :=
+  (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp ((Nat.le_add_left _ _).trans_lt h)
+
 private theorem barrett_approx {w V P : ℕ} (hVw : V < 2 ^ w) (hP : P < V * 2 ^ w) :
     let q := P / V
     let qEst := (P * (2 ^ (2 * w) / V)) / 2 ^ (2 * w)
     qEst ≤ q ∧ q ≤ qEst + 1 := by
-  have hV1 : 1 ≤ V := Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, zero_mul] at hP
-    omega
+  have hV1 : 1 ≤ V := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP
   intro q qEst
   set μ := 2 ^ (2 * w) / V
-  set r := 2 ^ (2 * w) % V
-  have hmuV : r + V * μ = 2 ^ (2 * w) := Nat.mod_add_div _ _
-  have hP_split : P % V + V * q = P := Nat.mod_add_div _ _
-  have hq_lt : q < 2 ^ w := Nat.div_lt_of_lt_mul hP
+  have h2w : 2 ^ w * 2 ^ w = 2 ^ (2 * w) := by rw [← Nat.pow_add, two_mul]
   have hmu_pos : 0 < μ :=
-    Nat.div_pos (hVw.le.trans (Nat.pow_le_pow_right two_pos (show w ≤ 2 * w by omega))) hV1
-  refine ⟨Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by
-    have hrem := Nat.mod_lt P hV1
-    have h1 : P < V * (q + 1) := by nlinarith
-    have h2 : P * μ < V * (q + 1) * μ := Nat.mul_lt_mul_of_pos_right h1 hmu_pos
-    have h3 : V * μ * (q + 1) ≤ 2 ^ (2 * w) * (q + 1) := Nat.mul_le_mul_right _ (by omega)
-    change P * μ < 2 ^ (2 * w) * (q + 1)
-    linarith)), ?_⟩
-  rcases Nat.eq_zero_or_pos q with hq0 | hq_pos
-  · rw [hq0]
-    exact Nat.zero_le _
-  · have hqr_lt : q * r < 2 ^ (2 * w) :=
-      (by rw [← Nat.pow_add, two_mul] : 2 ^ w * 2 ^ w = 2 ^ (2 * w)) ▸
-        Nat.mul_lt_mul'' hq_lt ((Nat.mod_lt _ hV1).trans hVw)
-    have hlow : q - 1 ≤ qEst := (Nat.le_div_iff_mul_le (Nat.two_pow_pos _)).mpr (by
-      have h1 : V * q * μ ≤ P * μ := Nat.mul_le_mul_right μ (by omega)
-      have h2 : q * r + V * q * μ = q * 2 ^ (2 * w) := by linear_combination q * hmuV
-      have h3 : (q - 1) * 2 ^ (2 * w) + 2 ^ (2 * w) = q * 2 ^ (2 * w) := by
-        rw [← Nat.add_one_mul, Nat.sub_add_cancel hq_pos]
-      change (q - 1) * 2 ^ (2 * w) ≤ P * μ
-      linarith)
+    Nat.div_pos (hVw.le.trans (Nat.pow_le_pow_right two_pos (by omega))) hV1
+  refine ⟨Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul ?_), Nat.le_of_lt_succ ?_⟩
+  · exact (Nat.mul_lt_mul_of_pos_right (Nat.lt_mul_div_succ P hV1) hmu_pos).trans_le
+      ((by ring : V * (q + 1) * μ = V * μ * (q + 1)) ▸
+        Nat.mul_le_mul_right _ (Nat.mul_div_le _ _))
+  · refine (Nat.mul_lt_mul_right (Nat.two_pow_pos (2 * w))).mp ?_
+    have hqr : q * (2 ^ (2 * w) % V) < 2 ^ (2 * w) :=
+      h2w ▸ Nat.mul_lt_mul'' (Nat.div_lt_of_lt_mul hP) ((Nat.mod_lt _ hV1).trans hVw)
+    have hPμ : V * q * μ ≤ P * μ := Nat.mul_le_mul_right μ (Nat.mul_div_le P V)
+    have hEst : P * μ < (qEst + 1) * 2 ^ (2 * w) :=
+      Nat.mul_comm (2 ^ (2 * w)) _ ▸ Nat.lt_mul_div_succ (P * μ) (Nat.two_pow_pos (2 * w))
+    have hsplit : q * (2 ^ (2 * w) % V) + V * q * μ = q * 2 ^ (2 * w) := by
+      linear_combination q * Nat.mod_add_div (2 ^ (2 * w)) V
+    rw [Nat.succ_mul (qEst + 1)]
     omega
 
 private def barrettQuotEst (w muLo muHi pLo pHi : ℕ) : ℕ :=
@@ -376,7 +352,7 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
     let qEst := barrettQuotEst w (barrettMuLo w V) (barrettMuHi w V) pLo pHi
     pHi < 2 ^ w ∧ qEst = ((pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V)) / 2 ^ (2 * w) := by
   intro qEst
-  have hhi_w : pHi < 2 ^ w := by nlinarith [Nat.two_pow_pos w]
+  have hhi_w : pHi < 2 ^ w := (hi_lt_of_add_mul_two_pow_lt hP).trans hVw
   obtain ⟨hmuLo, hmuHi, hmu_eq⟩ := barrettMu_bounds w V
   have hmu := hmu_eq h2V
   obtain ⟨hp0, hm0_lt, hc0_lt⟩ := mul1x1_spec hw hlo hmuLo
@@ -391,7 +367,7 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
   have h2w : 2 ^ (2 * w) = 2 ^ w * 2 ^ w := by rw [← Nat.pow_add, two_mul]
   have hPmu : (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V) < 2 ^ w * 2 ^ (2 * w) :=
     (Nat.mul_lt_mul_of_pos_right hP (Nat.div_pos
-      (hVw.le.trans (Nat.pow_le_pow_right two_pos (show w ≤ 2 * w by omega))) (by omega))).trans_le
+      (hVw.le.trans (Nat.pow_le_pow_right two_pos (by omega))) (by omega))).trans_le
       (by
         rw [Nat.mul_comm V, Nat.mul_assoc]
         exact Nat.mul_le_mul_left _ (Nat.mul_div_le _ _))
@@ -403,17 +379,15 @@ private theorem barrettQuotEst_spec {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
       (pHi * barrettMuHi w V) * 2 ^ (2 * w) ≤ (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V)).trans_lt
       hPmu)
   have hp3 : (mul1x1 w pHi (barrettMuHi w V)).1 = pHi * barrettMuHi w V := by
-    have hhi0 : (mul1x1 w pHi (barrettMuHi w V)).2 = 0 := by nlinarith [Nat.two_pow_pos w]
-    rw [hhi0, zero_mul, add_zero] at hp3_full
-    exact hp3_full
+    have hhi0 := Nat.lt_one_iff.mp
+      (hi_lt_of_add_mul_two_pow_lt ((hp3_full.symm ▸ hp3_lt).trans_eq (one_mul _).symm))
+    simpa only [hhi0, zero_mul, add_zero] using hp3_full
   have hfull : (pLo + pHi * 2 ^ w) * (2 ^ (2 * w) / V) =
       ((mul1x1 w pLo (barrettMuLo w V)).1 + ac2.1 * 2 ^ w) + qEst * 2 ^ (2 * w) := by
-    have h1 := hac1.1
-    have h2 := hac2.1
     rw [← hmu, h2w]
     dsimp only [qEst, barrettQuotEst]
     linear_combination -hp0 - hp1 * 2 ^ w - hp2 * 2 ^ w - hp3 * (2 ^ w * 2 ^ w) -
-      h1 * 2 ^ w - h2 * 2 ^ w
+      hac1.1 * 2 ^ w - hac2.1 * 2 ^ w
   exact ⟨hhi_w, by
     rw [hfull, Nat.add_mul_div_of_lt qEst (by
       rw [Nat.mul_comm _ (2 ^ w)]
@@ -450,33 +424,26 @@ private theorem barrett_step {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V)
   · have hd_rem : diff.1 + diff.2 * 2 ^ w = P % V := by
       rw [hd_eq, hq_eq', Nat.mul_comm (P / V) V]
       omega
-    have hhi0 : diff.2 = 0 := by nlinarith [Nat.two_pow_pos w]
-    have hlo_eq : diff.1 = P % V := by
-      rw [hhi0] at hd_rem
-      omega
-    exact ⟨by rw [ite_eq_right (by omega), ite_eq_right (by omega), hq_eq', hlo_eq],
+    have hhi0 : diff.2 = 0 := Nat.lt_one_iff.mp
+      (hi_lt_of_add_mul_two_pow_lt ((hd_rem.symm ▸ hrem_V.trans hVw).trans_eq (one_mul _).symm))
+    rw [hhi0, zero_mul, add_zero] at hd_rem
+    exact ⟨by rw [ite_eq_right (by omega), ite_eq_right (by omega), hq_eq', hd_rem],
       fun h => by omega, fun _ h => by omega⟩
   · have hq1 : qEst + 1 = P / V := by omega
     have hd_Vr : diff.1 + diff.2 * 2 ^ w = V + P % V := by
+      have : V * (P / V) = qEst * V + V := hq1 ▸ (Nat.mul_comm V _).trans (Nat.succ_mul qEst V)
       rw [hd_eq]
-      have : V * (P / V) = qEst * V + V := by
-        rw [← hq1]
-        ring
       omega
     have hq1_w : qEst + 1 < 2 ^ w := hq1 ▸ hq_w
     by_cases hhi_pos : 0 < diff.2
-    · have hhi1 : diff.2 = 1 := by nlinarith [Nat.two_pow_pos w]
-      rw [hhi1, one_mul] at hd_Vr
-      exact ⟨by
-          simp only [hhi_pos, ↓reduceIte, hq1]
-          exact Prod.ext rfl (by omega),
+    · have hlt2 := hi_lt_of_add_mul_two_pow_lt (c := 2)
+        (by omega : diff.1 + diff.2 * 2 ^ w < 2 * 2 ^ w)
+      rw [show diff.2 = 1 by omega, one_mul] at hd_Vr
+      exact ⟨by simp only [hhi_pos, ↓reduceIte, hq1]; exact Prod.ext rfl (by omega),
         fun _ => ⟨hq1_w, by omega, by omega, by omega⟩, fun h => by omega⟩
-    · have hhi0 : diff.2 = 0 := by omega
-      rw [hhi0, zero_mul, add_zero] at hd_Vr
+    · rw [show diff.2 = 0 by omega, zero_mul, add_zero] at hd_Vr
       have hV_le : V ≤ diff.1 := by omega
-      exact ⟨by
-          simp only [hhi_pos, hV_le, ↓reduceIte, hq1]
-          exact Prod.ext rfl (by omega),
+      exact ⟨by simp only [hhi_pos, hV_le, ↓reduceIte, hq1]; exact Prod.ext rfl (by omega),
         fun h => (hhi_pos h).elim, fun _ _ => hq1_w⟩
 
 /-- Runtime parameter record for leaf spillover `(quot, val)` packing and unpacking. -/
@@ -601,16 +568,14 @@ private theorem joinTwoWordAt_spec {w mSp : ℕ} {sw : LeafSpillWord}
     exact ⟨heq, by
         rw [Nat.shiftLeft_eq _ mSp, Nat.mul_comm _ (2 ^ mSp)]
         simpa only [show mSp + (w - mSp) = w by omega] using Nat.add_two_pow_mul_lt hlo hk_lt,
-      (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
-        ((Nat.le_add_left _ _).trans_lt (heq.trans_lt (h2w ▸ hx_lt)))⟩
+      hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (h2w ▸ hx_lt))⟩
   · rw [ite_eq_right hlt_w, Nat.shiftLeft_eq]
     rw [Nat.min_eq_right (by omega)] at hlo
     have heq : sw.mLo + (sw.mHi + sw.spill * 2 ^ (mSp - w)) * 2 ^ w =
         sw.spill * 2 ^ mSp + (sw.mLo + sw.mHi * 2 ^ w) := by
       rw [← pow_sub_mul_pow 2 (by omega : w ≤ mSp)]
       ring
-    exact ⟨heq, hlo, (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp
-      ((Nat.le_add_left _ _).trans_lt (heq.trans_lt (h2w ▸ hx_lt)))⟩
+    exact ⟨heq, hlo, hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (h2w ▸ hx_lt))⟩
 
 private theorem realizes_joinTwoWordAtGen :
     Realizes .exact joinTwoWordAtGenProg WordEncoding.encode WordEncoding.encode
@@ -737,10 +702,7 @@ private theorem mulAdd_two_word {w q v V : ℕ} (hw : 11 ≤ w) (hq : q < 2 ^ w)
   have hsum : ac.1 + (m.2 + ac.2) * 2 ^ w = q * V + v := by
     have h1 := hac.1
     linear_combination h1 + hm_eq
-  have hqv_lt : q * V + v < 2 ^ w * 2 ^ w :=
-    ((Nat.add_lt_add_of_le_of_lt (Nat.mul_le_mul_left q hV.le) hv).trans_eq
-      (by rw [← Nat.add_one_mul])).trans_le (Nat.mul_le_mul_right _ hq)
-  exact ⟨hsum, hac.2.1, (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp (by omega)⟩
+  exact ⟨hsum, hac.2.1, by stride_omega [Nat.mul_le_mul_left q hV.le]⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `packLeafSpilloverGenProg`. -/
 theorem realizes_packLeafSpilloverGen :
@@ -878,10 +840,11 @@ theorem unpackLeafSpillover_framedTriple {w Q V n' : ℕ}
       exact m.isLt
     by_cases hle : sp.memBits ≤ w
     · rw [Nat.min_eq_left hle, Nat.sub_eq_zero_of_le hle, pow_zero]
-      have := Nat.pow_le_pow_right two_pos hle
-      exact ⟨by omega, by nlinarith [Nat.two_pow_pos w]⟩
-    · have := pow_sub_mul_pow 2 (by omega : w ≤ sp.memBits)
-      exact ⟨by rwa [Nat.min_eq_right (by omega)], by nlinarith [Nat.two_pow_pos w]⟩
+      have hpow := Nat.pow_le_pow_right two_pos hle
+      exact ⟨by omega,
+        hi_lt_of_add_mul_two_pow_lt ((hm_lt.trans_le hpow).trans_eq (one_mul _).symm)⟩
+    · have hpow := pow_sub_mul_pow 2 (by omega : w ≤ sp.memBits)
+      exact ⟨by rwa [Nat.min_eq_right (by omega)], hi_lt_of_add_mul_two_pow_lt (hpow.symm ▸ hm_lt)⟩
   have hx_eq : sw.spill * 2 ^ sp.memBits + (sw.mLo + sw.mHi * 2 ^ w) =
       Spillover.decodeVal (k, m) := by
     rw [hk_eq, hsp_m, hm_eq]
@@ -897,7 +860,7 @@ theorem unpackLeafSpillover_framedTriple {w Q V n' : ℕ}
     rw [hsp_w, hsp_V, hsp_muLo, hsp_muHi, joinTwoWordAtGenProg_eq_pure, pure_bind]
     by_cases h1 : V ≤ 1
     · obtain rfl : V = 1 := by omega
-      have hhi0 : (joinTwoWordAt w sp.memBits sw).2 = 0 := by nlinarith [Nat.two_pow_pos w]
+      have hhi0 := Nat.lt_one_iff.mp (hi_lt_of_add_mul_two_pow_lt (hjn_eq.symm ▸ hx_V))
       rw [← hx_eq, ← hjn_eq]
       simp [hhi0, Nat.mod_one]
     · rw [ite_eq_right h1]
@@ -1134,7 +1097,7 @@ theorem writeLeafSlotGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {m
     have h2 := writeBitsAtGenProg_framedTriple (a := ⟨a.base, a.bitPos + w, a.width - w, w⟩)
       (val := mHi) (s := { s with mem := writeBitsAt a.base a.bitPos w w s.mem mLo })
       rfl (show a.width - w ≤ w by omega) (show a.bitPos + w < totalBits by omega)
-      ⟨hwf.frontier_fits, writeBitsAt_lt_two_pow le_rfl hwf.mem_fits mLo⟩ hfr
+      (hwf.writeBitsAt le_rfl mLo) hfr
     dsimp only at h1 h2
     simp only [pure_bind]
     exact (h1.call subset_rfl fun _ t ht _ => ht ▸ h2).mono (by omega) fun _ _ h => h

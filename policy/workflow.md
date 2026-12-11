@@ -32,17 +32,7 @@ and distinct ownership, branches and mutable build outputs. The delegating agent
 work and brings it to completion. When review or integration is the bottleneck, prioritize
 requested fixes, reviews and landing existing work before starting more PRs.
 
-### Backpressure and tending
-
-A coordinator does not start or commission new pull-request work, its own or a worker's, while
-more than ten of its fleet's open pull requests need the fleet's own action. A pull request needs
-the fleet's action when a review has requested changes and any requested item is still
-outstanding, when it conflicts with `main`, when a required check fails,
-or when it is approved for its current head, has no hold and is not queued. A draft converted
-for an unanswered request for changes (worker rule 6) still counts. Other drafts and pull
-requests waiting for someone else's review, including a delta review of a complete fix, do not
-count. The number is a ceiling, not a target;
-the point is that finishing work in flight comes before starting more.
+### Tending
 
 A person running several coordinators names one of them the fleet's **tender**. The tender works
 the reactive loop in short turns, so that new requests reach it promptly: released pull requests
@@ -128,6 +118,26 @@ mistakes across the batch (for example, patterns that motivated
 Keep each hardening change focused on recurring problems, updating linked guidance together and
 preferring a sharper existing rule or check over adding an exception
 ([Staying current with these instructions](#staying-current-with-these-instructions)).
+
+**Fencing autonomous hardening loops and meta-directory growth:**
+
+- **No unbounded hardening loops.** Never run unbounded or multi-round autonomous script- or
+  tooling-hardening loops (including repeated regex, parser, or static-check hardening waves over
+  `scripts/` or `tools/`).
+- **Maintainer sign-off for net-positive meta-directory changes.** Measure net diff
+  (`insertions - deletions`) across the combined path set
+  `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the lower
+  head for a stacked layer), independent of edits elsewhere in the repository. When that
+  meta-directory subtotal is net-positive, propose the change in an issue or draft PR and do not
+  queue or land it until a human maintainer records explicit authorization in the PR thread or its
+  linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited in the PR).
+- **Necessary-fix exception.** Strictly scoped repairs for broken CI, workflows, or tool bugs that
+  do not introduce a new check, advisory rule, or multi-file hardening pass are exempt from prior
+  maintainer sign-off (unless a maintainer posts a `HOLD`). Net-zero and net-negative cleanups,
+  simplifications, and reverts are also exempt.
+- **Required author and review gates remain.** Maintainer sign-off authorizes scope only; the
+  author's self-check/validation and independent non-author review (`**APPROVE**` under
+  [Review cycle](review.md#review-cycle)) are still required before queueing.
 
 ### Completion and scope
 
