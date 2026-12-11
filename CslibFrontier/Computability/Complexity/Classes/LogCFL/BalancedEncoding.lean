@@ -99,56 +99,36 @@ theorem balancedGateCount_eq_bOffOutput_succ (S R : ℕ) :
 /-- Gate index of `.orQ r u v x y`. -/
 @[expose] def encOrQ (S R r u v x y : ℕ) : ℕ := bOffOrQ S R + bS4 S * r + pack4 S u v x y
 
-private lemma pack2_lt {S u v : ℕ} (hu : u < S) (hv : v < S) : pack2 S u v < bS2 S := by
-  unfold pack2 bS2
-  have h1 : S * u + S ≤ S * S := by
-    calc S * u + S = S * (u + 1) := by ring
-      _ ≤ S * S := Nat.mul_le_mul_left S hu
-  omega
+private lemma pack2_lt {S u v : ℕ} (hu : u < S) (hv : v < S) : pack2 S u v < bS2 S :=
+  Nat.mul_add_lt_mul_of_lt_of_lt hu hv
 
 private lemma pack4_lt {S u v x y : ℕ} (hu : u < S) (hv : v < S) (hx : x < S) (hy : y < S) :
-    pack4 S u v x y < bS4 S := by
-  unfold pack4 bS4
-  have h1 := pack2_lt hu hv
-  have h2 := pack2_lt hx hy
-  have h3 : bS2 S * pack2 S u v + bS2 S ≤ bS2 S * bS2 S := by
-    calc bS2 S * pack2 S u v + bS2 S = bS2 S * (pack2 S u v + 1) := by ring
-      _ ≤ bS2 S * bS2 S := Nat.mul_le_mul_left (bS2 S) h1
-  omega
+    pack4 S u v x y < bS4 S :=
+  Nat.mul_add_lt_mul_of_lt_of_lt (pack2_lt hu hv) (pack2_lt hx hy)
 
 private lemma pack5_lt {S u w v x y : ℕ}
     (hu : u < S) (hw : w < S) (hv : v < S) (hx : x < S) (hy : y < S) :
-    pack5 S u w v x y < bS5 S := by
-  unfold pack5 bS5
-  have h1 := pack4_lt hu hw hv hx
-  have h2 : S * pack4 S u w v x + S ≤ bS4 S * S := by
-    calc S * pack4 S u w v x + S = (pack4 S u w v x + 1) * S := by ring
-      _ ≤ bS4 S * S := Nat.mul_le_mul_right S h1
-  omega
+    pack5 S u w v x y < bS5 S :=
+  Nat.mul_add_lt_mul_of_lt_of_lt (pack4_lt hu hw hv hx) hy
 
 private lemma pack6_lt {S u v a b x y : ℕ}
     (hu : u < S) (hv : v < S) (ha : a < S) (hb : b < S) (hx : x < S) (hy : y < S) :
-    pack6 S u v a b x y < bS6 S := by
-  unfold pack6 bS6
-  have h1 := pack4_lt hu hv ha hb
-  have h2 := pack2_lt hx hy
-  have h3 : bS2 S * pack4 S u v a b + bS2 S ≤ bS4 S * bS2 S := by
-    calc bS2 S * pack4 S u v a b + bS2 S = (pack4 S u v a b + 1) * bS2 S := by ring
-      _ ≤ bS4 S * bS2 S := Nat.mul_le_mul_right (bS2 S) h1
-  omega
+    pack6 S u v a b x y < bS6 S :=
+  Nat.mul_add_lt_mul_of_lt_of_lt (pack4_lt hu hv ha hb) (pack2_lt hx hy)
 
 private lemma div_pack_eq {m r p : ℕ} (hp : p < m) : (m * r + p) / m = r := by
-  have hm : 0 < m := Nat.zero_lt_of_lt hp
-  rw [Nat.mul_add_div hm, Nat.div_eq_of_lt hp, add_zero]
+  rw [Nat.mul_add_div (Nat.zero_lt_of_lt hp), Nat.div_eq_of_lt hp, add_zero]
 
 private lemma mod_pack_eq {m r p : ℕ} (hp : p < m) : (m * r + p) % m = p := by
   rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hp]
 
-private lemma mul_add_lt_mul {m r n p : ℕ} (hr : r < n) (hp : p < m) :
-    m * r + p < n * m := by
-  calc m * r + p < m * r + m := Nat.add_lt_add_left hp _
-    _ = (r + 1) * m := by ring
-    _ ≤ n * m := Nat.mul_le_mul_right m hr
+private lemma block_sub_div {off stride r p : ℕ} (hp : p < stride) :
+    (off + stride * r + p - off) / stride = r := by
+  rw [Nat.add_assoc, Nat.add_sub_cancel_left, div_pack_eq hp]
+
+private lemma block_sub_mod {off stride r p : ℕ} (hp : p < stride) :
+    (off + stride * r + p - off) % stride = p := by
+  rw [Nat.add_assoc, Nat.add_sub_cancel_left, mod_pack_eq hp]
 
 /-- Exact `Nat` index of every `BalancedGate (Fin S) R` under `balancedGateEquivFin S R`. -/
 theorem balancedGateEquivFin_val (S R : ℕ) (g : BalancedGate (Fin S) R) :
@@ -446,199 +426,10 @@ private lemma unpack6_mod {S u v a b x y : ℕ} (hx : x < S) (hy : y < S) :
     pack6 S u v a b x y % bS2 S = pack2 S x y :=
   mod_pack_eq (pack2_lt hx hy)
 
-/-- `gateLayer S R g.val` equals the layer of `g` in `balancedCircuitFin`. -/
-theorem gateLayer_eq {S : ℕ} {start : Fin S} {accept : Fin S → Prop}
-    {stay : Fin S → Fin S → Prop} {pushPop : Fin S → Fin S → Fin S → Fin S → Prop} {R : ℕ}
-    (g : Fin (balancedGateCount S R)) :
-    gateLayer S R g.val = (balancedCircuitFin start accept stay pushPop R).layer g := by
-  rw [← (balancedGateEquivFin S R).apply_symm_apply g]
-  generalize (balancedGateEquivFin S R).symm g = bg
-  simp only [balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex_layer, balancedCircuit]
-  rw [balancedGateEquivFin_val]
-  have hm := off_mono S R
-  cases bg with
-  | leafTrue => simp [gateLayer, BalancedGate.layer]
-  | andTrue => simp [gateLayer, BalancedGate.layer]
-  | orP r u v =>
-    have hp := pack2_lt u.isLt v.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffOrP + bS2 S * r.val + pack2 S u.val v.val
-    have hhi : idx < bOffOrQ S R := by unfold bOffOrQ; omega
-    change gateLayer S R idx = _; unfold gateLayer; simp only [BalancedGate.layer]
-    split_ifs <;> try omega
-    rw [show idx - bOffOrP = bS2 S * r.val + pack2 S u.val v.val by omega, div_pack_eq hp]
-  | orQ r u v x y =>
-    have hp := pack4_lt u.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffOrQ S R + bS4 S * r.val + pack4 S u.val v.val x.val y.val
-    have hhi : idx < bOffAndPPlug S R := by unfold bOffAndPPlug; omega
-    change gateLayer S R idx = _; unfold gateLayer; simp only [BalancedGate.layer]
-    split_ifs <;> first | omega | (rw [show idx - bOffOrQ S R =
-      bS4 S * r.val + pack4 S u.val v.val x.val y.val by omega, div_pack_eq hp])
-  | andPPlug r u v x y =>
-    have hp := pack4_lt u.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndPPlug S R + bS4 S * r.val + pack4 S u.val v.val x.val y.val
-    have hhi : idx < bOffAndQComp S R := by unfold bOffAndQComp; omega
-    change gateLayer S R idx = _; unfold gateLayer; simp only [BalancedGate.layer]
-    split_ifs <;> first | omega | (rw [show idx - bOffAndPPlug S R =
-      bS4 S * r.val + pack4 S u.val v.val x.val y.val by omega, div_pack_eq hp])
-  | andQComp r u v a b x y =>
-    have hp := pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt
-    have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndQComp S R + bS6 S * r.val + pack6 S u.val v.val a.val b.val x.val y.val
-    have hhi : idx < bOffAndQLeft S R := by unfold bOffAndQLeft; omega
-    change gateLayer S R idx = _; unfold gateLayer; simp only [BalancedGate.layer]
-    split_ifs <;> first | omega | (rw [show idx - bOffAndQComp S R =
-      bS6 S * r.val + pack6 S u.val v.val a.val b.val x.val y.val by omega, div_pack_eq hp])
-  | andQLeft r u w v x y =>
-    have hp := pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndQLeft S R + bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val
-    have hhi : idx < bOffAndQRight S R := by unfold bOffAndQRight; omega
-    change gateLayer S R idx = _; unfold gateLayer; simp only [BalancedGate.layer]
-    split_ifs <;> first | omega | (rw [show idx - bOffAndQLeft S R =
-      bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val by omega, div_pack_eq hp])
-  | andQRight r u w v x y =>
-    have hp := pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndQRight S R + bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val
-    have hhi : idx < bOffAndAccept S R := by unfold bOffAndAccept; omega
-    change gateLayer S R idx = _; unfold gateLayer; simp only [BalancedGate.layer]
-    split_ifs <;> first | omega | (rw [show idx - bOffAndQRight S R =
-      bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val by omega, div_pack_eq hp])
-  | andAccept v =>
-    have hv := v.isLt; set idx := bOffAndAccept S R + v.val
-    have hhi : idx < bOffOutput S R := by unfold bOffOutput; omega
-    change gateLayer S R idx = _; unfold gateLayer; simp only [BalancedGate.layer]
-    split_ifs <;> first | rfl | omega
-  | output =>
-    unfold gateLayer; simp only [BalancedGate.layer]; split_ifs <;> first | rfl | omega
-
-/-- Exact agreement of `gateKindTag`, `gateChild1`, and `gateChild2` with
-`balancedCircuitFin.kind`. -/
-theorem gateKind_eq {S : ℕ} {start : Fin S} {accept : Fin S → Prop}
-    {stay : Fin S → Fin S → Prop} {pushPop : Fin S → Fin S → Fin S → Fin S → Prop} {R : ℕ}
-    (g : Fin (balancedGateCount S R)) :
-    match (balancedCircuitFin start accept stay pushPop R).kind g with
-    | .leaf true => gateKindTag S R g.val = 0
-    | .leaf false => False
-    | .and (.unary c) =>
-        gateKindTag S R g.val = 1 ∧ gateChild1 S R start.val g.val = c.val
-    | .and (.binary l r) =>
-        gateKindTag S R g.val = 2 ∧
-        gateChild1 S R start.val g.val = l.val ∧
-        gateChild2 S R g.val = r.val
-    | .or => gateKindTag S R g.val = 3 := by
-  rw [← (balancedGateEquivFin S R).apply_symm_apply g]
-  generalize (balancedGateEquivFin S R).symm g = bg
-  have hm := off_mono S R
-  have hkind : (balancedCircuitFin start accept stay pushPop R).kind (balancedGateEquivFin S R bg) =
-      (BalancedGate.kind start bg).map (balancedGateEquivFin S R) := by
-    simp [balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex, balancedCircuit]
-  have htag2 (idx : ℕ) (hlo : bOffAndPPlug S R ≤ idx) (hhi : idx < bOffAndAccept S R) :
-      gateKindTag S R idx = 2 := by unfold gateKindTag; split_ifs <;> first | rfl | omega
-  rw [hkind]
-  cases bg with
-  | leafTrue =>
-    simp [BalancedGate.kind, GateKind.map, balancedGateEquivFin_val, gateKindTag]
-  | andTrue =>
-    simp [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val, gateKindTag,
-      gateChild1]
-  | orP r u v =>
-    have hp := pack2_lt u.isLt v.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    simp only [BalancedGate.kind, GateKind.map, balancedGateEquivFin_val, gateKindTag, encOrP]
-    have hhi : bOffOrP + bS2 S * r.val + pack2 S u.val v.val < bOffAndPPlug S R := by
-      unfold bOffOrQ bOffOrP at *; omega
-    split_ifs <;> first | rfl | omega
-  | orQ r u v x y =>
-    have hp := pack4_lt u.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    simp only [BalancedGate.kind, GateKind.map, balancedGateEquivFin_val, gateKindTag, encOrQ]
-    have hhi : bOffOrQ S R + bS4 S * r.val + pack4 S u.val v.val x.val y.val < bOffAndPPlug S R :=
-      by unfold bOffAndPPlug; omega
-    split_ifs <;> first | rfl | omega
-  | andPPlug r u v x y =>
-    have hp := pack4_lt u.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndPPlug S R + bS4 S * r.val + pack4 S u.val v.val x.val y.val
-    have hhi : idx < bOffAndQComp S R := by unfold bOffAndQComp; omega
-    have hsub : idx - bOffAndPPlug S R = bS4 S * r.val + pack4 S u.val v.val x.val y.val := by omega
-    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
-      Fin.val_castSucc]
-    refine ⟨htag2 idx (by omega) (by omega), ?_, ?_⟩
-    · change gateChild1 S R start.val idx = _; unfold gateChild1 encOrQ
-      split_ifs <;> try omega
-      dsimp only; rw [hsub, div_pack_eq hp, mod_pack_eq hp]
-    · change gateChild2 S R idx = _; unfold gateChild2 encOrP
-      split_ifs <;> try omega
-      dsimp only; rw [hsub, div_pack_eq hp, mod_pack_eq hp, unpack4_mod x.isLt y.isLt]
-  | andQComp r u v a b x y =>
-    have hp := pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt
-    have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndQComp S R + bS6 S * r.val + pack6 S u.val v.val a.val b.val x.val y.val
-    have hhi : idx < bOffAndQLeft S R := by unfold bOffAndQLeft; omega
-    have hsub : idx - bOffAndQComp S R =
-        bS6 S * r.val + pack6 S u.val v.val a.val b.val x.val y.val := by omega
-    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
-      Fin.val_castSucc]
-    refine ⟨htag2 idx (by omega) (by omega), ?_, ?_⟩
-    · change gateChild1 S R start.val idx = _; unfold gateChild1 encOrQ
-      split_ifs <;> try omega
-      dsimp only; rw [hsub, div_pack_eq hp, mod_pack_eq hp, unpack6_div x.isLt y.isLt]
-    · change gateChild2 S R idx = _; unfold gateChild2 encOrQ
-      split_ifs <;> try omega
-      dsimp only
-      rw [hsub, div_pack_eq hp, mod_pack_eq hp, unpack6_div x.isLt y.isLt,
-        unpack6_mod x.isLt y.isLt, unpack4_mod a.isLt b.isLt]
-      unfold pack4 pack2; ring
-  | andQLeft r u w v x y =>
-    have hp := pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndQLeft S R + bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val
-    have hhi : idx < bOffAndQRight S R := by unfold bOffAndQRight; omega
-    have hsub : idx - bOffAndQLeft S R =
-        bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val := by omega
-    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
-      Fin.val_castSucc]
-    refine ⟨htag2 idx (by omega) (by omega), ?_, ?_⟩
-    · change gateChild1 S R start.val idx = _; unfold gateChild1 encOrP
-      split_ifs <;> try omega
-      dsimp only
-      rw [hsub, div_pack_eq hp, mod_pack_eq hp, unpack5_div y.isLt, unpack4_div v.isLt x.isLt]
-    · change gateChild2 S R idx = _; unfold gateChild2 encOrQ
-      split_ifs <;> try omega
-      dsimp only
-      rw [hsub, div_pack_eq hp, mod_pack_eq hp, unpack5_div y.isLt, unpack5_mod y.isLt,
-        unpack4_div v.isLt x.isLt, unpack4_mod v.isLt x.isLt, unpack2_mod w.isLt,
-        unpack2_div x.isLt, unpack2_mod x.isLt]
-      unfold pack4 pack2; ring
-  | andQRight r u w v x y =>
-    have hp := pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt; have hlt := mul_add_lt_mul r.isLt hp
-    set idx := bOffAndQRight S R + bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val
-    have hhi : idx < bOffAndAccept S R := by unfold bOffAndAccept; omega
-    have hsub : idx - bOffAndQRight S R =
-        bS5 S * r.val + pack5 S u.val w.val v.val x.val y.val := by omega
-    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
-      Fin.val_castSucc]
-    refine ⟨htag2 idx (by omega) (by omega), ?_, ?_⟩
-    · change gateChild1 S R start.val idx = _; unfold gateChild1 encOrQ
-      split_ifs <;> try omega
-      dsimp only
-      rw [hsub, div_pack_eq hp, mod_pack_eq hp, unpack5_div y.isLt, unpack5_mod y.isLt,
-        unpack4_div v.isLt x.isLt, unpack4_mod v.isLt x.isLt, unpack2_mod x.isLt]
-      unfold pack4 pack2; ring
-    · change gateChild2 S R idx = _; unfold gateChild2 encOrP
-      split_ifs <;> try omega
-      dsimp only
-      rw [hsub, div_pack_eq hp, mod_pack_eq hp, unpack5_div y.isLt, unpack4_div v.isLt x.isLt,
-        unpack4_mod v.isLt x.isLt, unpack2_mod w.isLt, unpack2_div x.isLt]
-      unfold pack2; ring
-  | andAccept v =>
-    have hv := v.isLt; set idx := bOffAndAccept S R + v.val
-    have hhi : idx < bOffOutput S R := by unfold bOffOutput; omega
-    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
-      Fin.val_last]
-    refine ⟨by change gateKindTag S R idx = 1; unfold gateKindTag
-               split_ifs <;> first | rfl | omega, ?_⟩
-    change gateChild1 S R start.val idx = _; unfold gateChild1
-    split_ifs <;> try omega
-    dsimp only; exact congrArg (encOrP S R start.val) (Nat.add_sub_cancel_left _ _)
-  | output =>
-    simp only [BalancedGate.kind, GateKind.map, balancedGateEquivFin_val, gateKindTag]
-    split_ifs <;> first | rfl | omega
+private lemma pack2_eq_iff {S : ℕ} {u₁ v₁ u₂ v₂ : Fin S} :
+    pack2 S u₁.val v₁.val = pack2 S u₂.val v₂.val ↔ u₁ = u₂ ∧ v₁ = v₂ := by
+  simpa [pack2, Fin.ext_iff, finProdFinEquiv, Nat.add_comm] using
+    finProdFinEquiv.apply_eq_iff_eq (x := (u₁, v₁)) (y := (u₂, v₂))
 
 theorem balancedGateEquivFin_bounds (S R : ℕ) (g : BalancedGate (Fin S) R) :
     match g with
@@ -667,30 +458,220 @@ theorem balancedGateEquivFin_bounds (S R : ℕ) (g : BalancedGate (Fin S) R) :
           (balancedGateEquivFin S R g).val < bOffOutput S R
     | .output => (balancedGateEquivFin S R g).val = bOffOutput S R := by
   cases g with
-  | leafTrue => exact balancedGateEquivFin_val S R .leafTrue
-  | andTrue => exact balancedGateEquivFin_val S R .andTrue
+  | leafTrue | andTrue | output => exact balancedGateEquivFin_val S R _
   | orP r u v =>
-    have h := mul_add_lt_mul r.isLt (pack2_lt u.isLt v.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack2_lt u.isLt v.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold encOrP bOffOrQ bOffOrP; omega
   | orQ r u v x y =>
-    have h := mul_add_lt_mul r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold encOrQ bOffAndPPlug; omega
   | andPPlug r u v x y =>
-    have h := mul_add_lt_mul r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack4_lt u.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndQComp; omega
   | andQComp r u v a b x y =>
-    have h := mul_add_lt_mul r.isLt (pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt
+      (pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndQLeft; omega
   | andQLeft r u w v x y =>
-    have h := mul_add_lt_mul r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndQRight; omega
   | andQRight r u w v x y =>
-    have h := mul_add_lt_mul r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
+    have h := Nat.mul_add_lt_mul_of_lt_of_lt r.isLt (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffAndAccept; omega
   | andAccept v =>
     have h := v.isLt
     rw [balancedGateEquivFin_val]; dsimp only; unfold bOffOutput; omega
-  | output => exact balancedGateEquivFin_val S R .output
+
+/-- `gateLayer S R g.val` equals the layer of `g` in `balancedCircuitFin`. -/
+theorem gateLayer_eq {S : ℕ} {start : Fin S} {accept : Fin S → Prop}
+    {stay : Fin S → Fin S → Prop} {pushPop : Fin S → Fin S → Fin S → Fin S → Prop} {R : ℕ}
+    (g : Fin (balancedGateCount S R)) :
+    gateLayer S R g.val = (balancedCircuitFin start accept stay pushPop R).layer g := by
+  rw [← (balancedGateEquivFin S R).apply_symm_apply g]
+  generalize (balancedGateEquivFin S R).symm g = bg
+  simp only [balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex_layer, balancedCircuit]
+  have hm := off_mono S R
+  have hbg := balancedGateEquivFin_bounds S R bg
+  have hval := balancedGateEquivFin_val S R bg
+  generalize (balancedGateEquivFin S R bg).val = idx at hbg hval ⊢
+  unfold gateLayer
+  cases bg with
+  | leafTrue | andTrue =>
+    dsimp only at hbg
+    simp [BalancedGate.layer, hbg]
+  | orP r u v =>
+    dsimp only [encOrP] at hbg hval
+    simp only [BalancedGate.layer]
+    repeat rw [ite_eq_right (by omega)]
+    rw [ite_eq_left (by omega), hval, block_sub_div (pack2_lt u.isLt v.isLt)]
+  | orQ r u v x y | andPPlug r u v x y =>
+    dsimp only [encOrQ] at hbg hval
+    simp only [BalancedGate.layer]
+    repeat rw [ite_eq_right (by omega)]
+    rw [ite_eq_left (by omega), hval, block_sub_div (pack4_lt u.isLt v.isLt x.isLt y.isLt)]
+  | andQComp r u v a b x y =>
+    dsimp only at hbg hval
+    simp only [BalancedGate.layer]
+    repeat rw [ite_eq_right (by omega)]
+    rw [ite_eq_left (by omega), hval,
+      block_sub_div (pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt)]
+  | andQLeft r u w v x y | andQRight r u w v x y =>
+    dsimp only at hbg hval
+    simp only [BalancedGate.layer]
+    repeat rw [ite_eq_right (by omega)]
+    rw [ite_eq_left (by omega), hval,
+      block_sub_div (pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt)]
+  | andAccept _ =>
+    dsimp only at hbg
+    simp only [BalancedGate.layer]
+    repeat rw [ite_eq_right (by omega)]
+    rw [ite_eq_left hbg.2]
+  | output =>
+    dsimp only at hbg
+    simp only [BalancedGate.layer]
+    repeat rw [ite_eq_right (by omega)]
+
+/-- Exact agreement of `gateKindTag`, `gateChild1`, and `gateChild2` with
+`balancedCircuitFin.kind`. -/
+theorem gateKind_eq {S : ℕ} {start : Fin S} {accept : Fin S → Prop}
+    {stay : Fin S → Fin S → Prop} {pushPop : Fin S → Fin S → Fin S → Fin S → Prop} {R : ℕ}
+    (g : Fin (balancedGateCount S R)) :
+    match (balancedCircuitFin start accept stay pushPop R).kind g with
+    | .leaf true => gateKindTag S R g.val = 0
+    | .leaf false => False
+    | .and (.unary c) =>
+        gateKindTag S R g.val = 1 ∧ gateChild1 S R start.val g.val = c.val
+    | .and (.binary l r) =>
+        gateKindTag S R g.val = 2 ∧
+        gateChild1 S R start.val g.val = l.val ∧
+        gateChild2 S R g.val = r.val
+    | .or => gateKindTag S R g.val = 3 := by
+  rw [← (balancedGateEquivFin S R).apply_symm_apply g]
+  generalize (balancedGateEquivFin S R).symm g = bg
+  have hm := off_mono S R
+  have hbg := balancedGateEquivFin_bounds S R bg
+  have hval := balancedGateEquivFin_val S R bg
+  have hkind : (balancedCircuitFin start accept stay pushPop R).kind (balancedGateEquivFin S R bg) =
+      (BalancedGate.kind start bg).map (balancedGateEquivFin S R) := by
+    simp [balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex, balancedCircuit]
+  have htag2 (idx : ℕ) (hlo : bOffAndPPlug S R ≤ idx) (hhi : idx < bOffAndAccept S R) :
+      gateKindTag S R idx = 2 := by
+    unfold gateKindTag
+    split_ifs <;> omega
+  rw [hkind]
+  generalize (balancedGateEquivFin S R bg).val = idx at hbg hval ⊢
+  cases bg with
+  | leafTrue =>
+    dsimp only at hbg
+    simp [BalancedGate.kind, GateKind.map, hbg, gateKindTag]
+  | andTrue =>
+    dsimp only at hbg
+    simp [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val, hbg,
+      gateKindTag, gateChild1]
+  | orP _ _ _ | orQ _ _ _ _ _ | output =>
+    dsimp only at hbg
+    simp only [BalancedGate.kind, GateKind.map, gateKindTag]
+    split_ifs <;> omega
+  | andPPlug r u v x y =>
+    dsimp only at hbg hval
+    have hp := pack4_lt u.isLt v.isLt x.isLt y.isLt
+    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
+      Fin.val_castSucc, encOrQ, encOrP, gateChild1, gateChild2]
+    refine ⟨htag2 idx hbg.1 (by omega), ?_, ?_⟩
+    · repeat rw [ite_eq_right (by omega)]
+      rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp]
+    · rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp, unpack4_mod x.isLt y.isLt]
+  | andQComp r u v a b x y =>
+    dsimp only at hbg hval
+    have hp := pack6_lt u.isLt v.isLt a.isLt b.isLt x.isLt y.isLt
+    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
+      Fin.val_castSucc, encOrQ, gateChild1, gateChild2]
+    refine ⟨htag2 idx (by omega) (by omega), ?_, ?_⟩
+    · repeat rw [ite_eq_right (by omega)]
+      rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp, unpack6_div x.isLt y.isLt]
+    · repeat rw [ite_eq_right (by omega)]
+      rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp, unpack6_div x.isLt y.isLt,
+        unpack6_mod x.isLt y.isLt, unpack4_mod a.isLt b.isLt]
+      rfl
+  | andQLeft r u w v x y =>
+    dsimp only at hbg hval
+    have hp := pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt
+    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
+      Fin.val_castSucc, encOrP, encOrQ, gateChild1, gateChild2]
+    refine ⟨htag2 idx (by omega) (by omega), ?_, ?_⟩
+    · repeat rw [ite_eq_right (by omega)]
+      rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp, unpack5_div y.isLt,
+        unpack4_div v.isLt x.isLt]
+    · repeat rw [ite_eq_right (by omega)]
+      rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp, unpack5_div y.isLt,
+        unpack5_mod y.isLt, unpack4_div v.isLt x.isLt, unpack4_mod v.isLt x.isLt,
+        unpack2_mod w.isLt, unpack2_div x.isLt, unpack2_mod x.isLt]
+      rfl
+  | andQRight r u w v x y =>
+    dsimp only at hbg hval
+    have hp := pack5_lt u.isLt w.isLt v.isLt x.isLt y.isLt
+    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
+      Fin.val_castSucc, encOrP, encOrQ, gateChild1, gateChild2]
+    refine ⟨htag2 idx (by omega) hbg.2, ?_, ?_⟩
+    · repeat rw [ite_eq_right (by omega)]
+      rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp, unpack5_div y.isLt,
+        unpack5_mod y.isLt, unpack4_div v.isLt x.isLt, unpack4_mod v.isLt x.isLt,
+        unpack2_mod x.isLt]
+      rfl
+    · repeat rw [ite_eq_right (by omega)]
+      rw [ite_eq_left hbg, hval, block_sub_div hp, block_sub_mod hp, unpack5_div y.isLt,
+        unpack4_div v.isLt x.isLt, unpack4_mod v.isLt x.isLt, unpack2_mod w.isLt,
+        unpack2_div x.isLt]
+      rfl
+  | andAccept v =>
+    dsimp only at hbg hval
+    simp only [BalancedGate.kind, GateKind.map, AndInputs.map, balancedGateEquivFin_val,
+      Fin.val_last, gateChild1]
+    refine ⟨by unfold gateKindTag; split_ifs <;> omega, ?_⟩
+    repeat rw [ite_eq_right (by omega)]
+    rw [ite_eq_left hbg, hval, Nat.add_sub_cancel_left]
+
+/-- Every output of `gateChild2` is strictly below `balancedGateCount S R`. -/
+theorem gateChild2_lt_balancedGateCount (S R g : ℕ) :
+    gateChild2 S R g < balancedGateCount S R := by
+  have hm := off_mono S R
+  by_cases hbin : bOffAndPPlug S R ≤ g ∧ g < bOffAndAccept S R
+  · have hSpos : 0 < S := by
+      by_contra h0
+      have hS : S = 0 := by omega
+      subst hS
+      simp [bOffAndPPlug, bOffAndQComp, bOffAndQLeft, bOffAndQRight, bOffAndAccept,
+        bS4, bS5, bS6, bS2] at hbin
+      omega
+    have hgLt : g < balancedGateCount S R := by
+      rw [balancedGateCount_eq_bOffOutput_succ]
+      omega
+    have htag2 : gateKindTag S R g = 2 := by
+      unfold gateKindTag
+      split_ifs <;> omega
+    have hgk := gateKind_eq (start := (⟨0, hSpos⟩ : Fin S)) (accept := fun _ => False)
+      (stay := fun _ _ => False) (pushPop := fun _ _ _ _ => False) ⟨g, hgLt⟩
+    cases hk : (balancedCircuitFin (⟨0, hSpos⟩ : Fin S) (fun _ => False) (fun _ _ => False)
+        (fun _ _ _ _ => False) R).kind ⟨g, hgLt⟩ with
+    | and inp =>
+      cases inp with
+      | binary _ r =>
+        simp only [hk] at hgk
+        exact hgk.2.2 ▸ r.isLt
+      | unary _ =>
+        simp only [hk] at hgk
+        omega
+    | leaf b =>
+      cases b <;> simp only [hk] at hgk
+      omega
+    | or =>
+      simp only [hk] at hgk
+      omega
+  · have h0 : gateChild2 S R g = 0 := by
+      unfold gateChild2
+      repeat rw [ite_eq_right (by omega)]
+    rw [h0, balancedGateCount_eq_bOffOutput_succ]
+    omega
 
 /-- Exact agreement of `orChildBool` (fed with bits queried at `orChildQuery1` and `orChildQuery2`)
 with `orChild` of the `AuxPDA` balanced circuit `balancedCircuitFin`. -/
@@ -724,200 +705,90 @@ theorem orChildBool_eq {k : ℕ} {StackSym State' : Type}
     ← (balancedGateEquivFin S R).apply_symm_apply c]
   generalize (balancedGateEquivFin S R).symm g = bg
   generalize (balancedGateEquivFin S R).symm c = bc
+  simp only [C, balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex, balancedCircuit,
+    Equiv.symm_apply_apply]
   have hm := off_mono S R
-  have horEq : C.orChild (balancedGateEquivFin S R bg) (balancedGateEquivFin S R bc) ↔
-      BalancedGate.orChild
-        (fun v : Fin S => acceptSurfBool (k := k) (StackSym := StackSym) (State' := State')
-          w.length s v.val = true)
-        (fun a b : Fin S => staySurfBool M' w.length s a.val b.val
-          (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := State')
-            w.length s a.val) false) = true)
-        (fun a a' b' b : Fin S => pushPopSurfBool M' w.length s a.val a'.val b'.val b.val
-          (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := State')
-            w.length s a.val) false)
-          (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := State')
-            w.length s b'.val) false) = true)
-        bg bc := by
-    simp [C, balancedCircuitFin, LayeredSemiUnboundedCircuit.reindex, balancedCircuit]
-  rw [horEq]
   have hbg := balancedGateEquivFin_bounds S R bg
   have hbc := balancedGateEquivFin_bounds S R bc
+  have hgv := balancedGateEquivFin_val S R bg
+  have hcv := balancedGateEquivFin_val S R bc
+  generalize (balancedGateEquivFin S R bg).val = vg at hbg hgv ⊢
+  generalize (balancedGateEquivFin S R bc).val = vc at hbc hcv ⊢
+  have hvc1 : vc = 1 ↔ bc = .andTrue := by
+    cases bc <;> dsimp only at hbc <;> simp [hbc] <;> omega
+  unfold orChildBool
   cases bg with
   | orP r u v =>
-    dsimp only at hbg
+    dsimp only [encOrP] at hbg hgv
     have hp := pack2_lt u.isLt v.isLt
-    have hgv := balancedGateEquivFin_val S R (.orP r u v)
-    dsimp only [encOrP] at hgv
-    have hsubG : (balancedGateEquivFin S R (.orP r u v)).val - bOffOrP =
-        bS2 S * r.val + pack2 S u.val v.val := by rw [hgv]; omega
-    have hq1 : orChildQuery1 (k := k) (StackSym := StackSym) (State' := State') S R w.length s
-        (balancedGateEquivFin S R (.orP r u v)).val =
-        surfQueryIdx (k := k) (StackSym := StackSym) (State' := State') w.length s u.val := by
-      unfold orChildQuery1
-      simp only [hbg, and_self, ↓reduceIte]
-      rw [hsubG, mod_pack_eq hp, unpack2_div v.isLt]
-    unfold orChildBool
-    simp only [hbg, and_self, ↓reduceIte]
-    rw [hsubG, div_pack_eq hp, mod_pack_eq hp, unpack2_div v.isLt, unpack2_mod v.isLt, hq1]
-    rcases r with ⟨r, hr⟩
-    cases r with
-    | zero =>
-      simp only [↓reduceIte, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
-      cases bc with
-      | andTrue => dsimp only at hbc; simp [BalancedGate.orChild, hbc, Fin.ext_iff]
-      | _ =>
-        dsimp only at hbc
-        simp only [BalancedGate.orChild, iff_false, not_and]
-        intro h1; exfalso; omega
-    | succ r =>
-      simp only [Nat.succ_ne_zero, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [orChildQuery1, hbg, and_self, ↓reduceIte]
+    rw [hgv, block_sub_div hp, block_sub_mod hp, unpack2_div v.isLt, unpack2_mod v.isLt]
+    rcases r with ⟨r | r, hr⟩
+    · simp only [↓reduceIte, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hvc1]
+      cases bc <;> simp [BalancedGate.orChild, Fin.ext_iff]
+    · simp only [Nat.succ_ne_zero, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
       cases bc with
       | andPPlug r' u' v' x' y' =>
-        dsimp only at hbc
+        dsimp only at hbc hcv
         have hpc := pack4_lt u'.isLt v'.isLt x'.isLt y'.isLt
-        have hcv := balancedGateEquivFin_val S R (.andPPlug r' u' v' x' y')
-        dsimp only at hcv
-        have hsubC : (balancedGateEquivFin S R (.andPPlug r' u' v' x' y')).val - bOffAndPPlug S R =
-            bS4 S * r'.val + pack4 S u'.val v'.val x'.val y'.val := by rw [hcv]; omega
-        rw [hsubC, div_pack_eq hpc, mod_pack_eq hpc, unpack4_div x'.isLt y'.isLt]
-        simp only [hbc, and_self, true_and, BalancedGate.orChild, Nat.add_right_cancel_iff]
-        constructor
-        · rintro ⟨hr', huv⟩
-          refine ⟨hr',
-            Fin.ext (by
-              have := congrArg (· / S) huv; rwa [unpack2_div v'.isLt, unpack2_div v.isLt] at this),
-            Fin.ext (by
-              have := congrArg (· % S) huv; rwa [unpack2_mod v'.isLt, unpack2_mod v.isLt] at this)⟩
-        · rintro ⟨hr', rfl, rfl⟩; exact ⟨hr', rfl⟩
+        simp only [hbc, and_self, true_and, BalancedGate.orChild]
+        rw [hcv, block_sub_div hpc, block_sub_mod hpc, unpack4_div x'.isLt y'.isLt]
+        simp only [Nat.add_right_cancel_iff, pack2_eq_iff]
       | _ =>
         dsimp only at hbc
         simp only [BalancedGate.orChild, iff_false, not_and]
-        intro hbad; exfalso; omega
+        omega
   | orQ r u v x y =>
-    dsimp only at hbg
+    dsimp only [encOrQ] at hbg hgv
     have hp := pack4_lt u.isLt v.isLt x.isLt y.isLt
-    have hgv := balancedGateEquivFin_val S R (.orQ r u v x y)
-    dsimp only [encOrQ] at hgv
-    have hnotP : ¬(bOffOrP ≤ (balancedGateEquivFin S R (.orQ r u v x y)).val ∧
-        (balancedGateEquivFin S R (.orQ r u v x y)).val < bOffOrQ S R) := by omega
-    have hsubG : (balancedGateEquivFin S R (.orQ r u v x y)).val - bOffOrQ S R =
-        bS4 S * r.val + pack4 S u.val v.val x.val y.val := by rw [hgv]; omega
-    have hq1 : orChildQuery1 (k := k) (StackSym := StackSym) (State' := State') S R w.length s
-        (balancedGateEquivFin S R (.orQ r u v x y)).val =
-        surfQueryIdx (k := k) (StackSym := StackSym) (State' := State') w.length s u.val := by
-      unfold orChildQuery1
-      simp only [hnotP, hbg, and_self, ↓reduceIte]
-      rw [hsubG, mod_pack_eq hp, unpack4_div x.isLt y.isLt, unpack2_div v.isLt]
-    have hq2 : orChildQuery2 (k := k) (StackSym := StackSym) (State' := State') S R w.length s
-        (balancedGateEquivFin S R (.orQ r u v x y)).val =
-        surfQueryIdx (k := k) (StackSym := StackSym) (State' := State') w.length s y.val := by
-      unfold orChildQuery2
-      simp only [hbg, and_self, ↓reduceIte]
-      rw [hsubG, mod_pack_eq hp, unpack4_mod x.isLt y.isLt, unpack2_mod y.isLt]
-    unfold orChildBool
-    simp only [hnotP, hbg, and_self, ↓reduceIte]
-    rw [hsubG, div_pack_eq hp, mod_pack_eq hp,
-      unpack4_div x.isLt y.isLt, unpack4_mod x.isLt y.isLt,
-      unpack2_div v.isLt, unpack2_mod v.isLt, unpack2_div y.isLt, unpack2_mod y.isLt, hq1, hq2]
-    rcases r with ⟨r, hr⟩
-    cases r with
-    | zero =>
-      simp only [↓reduceIte, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
-      cases bc with
-      | andTrue => dsimp only at hbc; simp [BalancedGate.orChild, hbc, Fin.ext_iff]
-      | _ =>
-        dsimp only at hbc
-        simp only [BalancedGate.orChild, iff_false, not_and]
-        intro h1; exfalso; omega
-    | succ r =>
-      simp only [Nat.succ_ne_zero, ↓reduceIte]
+    simp only [orChildQuery1, orChildQuery2, show ¬(bOffOrP ≤ vg ∧ vg < bOffOrQ S R) by omega,
+      hbg, and_self, ↓reduceIte]
+    rw [hgv, block_sub_div hp, block_sub_mod hp, unpack4_div x.isLt y.isLt,
+      unpack4_mod x.isLt y.isLt, unpack2_div v.isLt, unpack2_mod v.isLt,
+      unpack2_div y.isLt, unpack2_mod y.isLt]
+    rcases r with ⟨r | r, hr⟩
+    · simp only [↓reduceIte, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hvc1]
+      cases bc <;> simp [BalancedGate.orChild, Fin.ext_iff]
+    · simp only [Nat.succ_ne_zero, ↓reduceIte]
       cases bc with
       | andQComp r' u' v' a' b' x' y' =>
-        dsimp only at hbc
+        dsimp only at hbc hcv
         have hpc := pack6_lt u'.isLt v'.isLt a'.isLt b'.isLt x'.isLt y'.isLt
-        have hcv := balancedGateEquivFin_val S R (.andQComp r' u' v' a' b' x' y')
-        dsimp only at hcv
-        have hsubC : (balancedGateEquivFin S R (.andQComp r' u' v' a' b' x' y')).val -
-            bOffAndQComp S R =
-            bS6 S * r'.val + pack6 S u'.val v'.val a'.val b'.val x'.val y'.val := by rw [hcv]; omega
-        simp only [hbc, and_self, ↓reduceIte]
-        rw [hsubC, div_pack_eq hpc, mod_pack_eq hpc,
+        rw [ite_eq_left hbc, hcv, block_sub_div hpc, block_sub_mod hpc,
           unpack6_div x'.isLt y'.isLt, unpack6_mod x'.isLt y'.isLt, unpack4_div a'.isLt b'.isLt]
-        simp only [decide_eq_true_eq, BalancedGate.orChild, Nat.add_right_cancel_iff]
-        constructor
-        · rintro ⟨hr', huv, hxy⟩
-          refine ⟨hr',
-            Fin.ext (by
-              have := congrArg (· / S) huv; rwa [unpack2_div v'.isLt, unpack2_div v.isLt] at this),
-            Fin.ext (by
-              have := congrArg (· % S) huv; rwa [unpack2_mod v'.isLt, unpack2_mod v.isLt] at this),
-            Fin.ext (by
-              have := congrArg (· / S) hxy; rwa [unpack2_div y'.isLt, unpack2_div y.isLt] at this),
-            Fin.ext (by
-              have := congrArg (· % S) hxy; rwa [unpack2_mod y'.isLt, unpack2_mod y.isLt] at this)⟩
-        · rintro ⟨hr', rfl, rfl, rfl, rfl⟩; exact ⟨hr', rfl, rfl⟩
+        simp only [decide_eq_true_eq, BalancedGate.orChild, Nat.add_right_cancel_iff,
+          pack2_eq_iff, and_assoc]
       | andQLeft r' u' w' v' x' y' | andQRight r' u' w' v' x' y' =>
-        dsimp only at hbc
+        dsimp only at hbc hcv
         have hpc := pack5_lt u'.isLt w'.isLt v'.isLt x'.isLt y'.isLt
-        have hstep : ∀ (off : ℕ) (vc : ℕ),
-            vc - off = bS5 S * r'.val + pack5 S u'.val w'.val v'.val x'.val y'.val →
-            ((decide ((vc - off) / bS5 S + 1 = r + 1 ∧
-              (((vc - off) % bS5 S / S) / bS2 S) / S = u.val ∧
-              (((vc - off) % bS5 S / S) % bS2 S) / S = v.val ∧
-              (((vc - off) % bS5 S / S) % bS2 S) % S = x.val ∧
-              ((vc - off) % bS5 S) % S = y.val) = true) ↔
-            (r'.val = r ∧ u' = u ∧ v' = v ∧ x' = x ∧ y' = y)) := fun off vc hsubC => by
-          rw [hsubC, div_pack_eq hpc, mod_pack_eq hpc,
-            unpack5_div y'.isLt, unpack5_mod y'.isLt, unpack4_div v'.isLt x'.isLt,
-            unpack4_mod v'.isLt x'.isLt, unpack2_div w'.isLt, unpack2_div x'.isLt,
-            unpack2_mod x'.isLt]
-          simp only [decide_eq_true_eq, Nat.add_right_cancel_iff, Fin.ext_iff]
-        first
-        | (have hcv := balancedGateEquivFin_val S R (.andQLeft r' u' w' v' x' y')
-           dsimp only at hcv
-           set vc := (balancedGateEquivFin S R (.andQLeft r' u' w' v' x' y')).val
-           simp only [show ¬(bOffAndQComp S R ≤ vc ∧ vc < bOffAndQLeft S R) by omega,
-             hbc, and_self, ↓reduceIte, BalancedGate.orChild]
-           exact hstep (bOffAndQLeft S R) vc (by rw [hcv]; omega))
-        | (have hcv := balancedGateEquivFin_val S R (.andQRight r' u' w' v' x' y')
-           dsimp only at hcv
-           set vc := (balancedGateEquivFin S R (.andQRight r' u' w' v' x' y')).val
-           simp only [show ¬(bOffAndQComp S R ≤ vc ∧ vc < bOffAndQLeft S R) by omega,
-             show ¬(bOffAndQLeft S R ≤ vc ∧ vc < bOffAndQRight S R) by omega,
-             hbc, and_self, ↓reduceIte, BalancedGate.orChild]
-           exact hstep (bOffAndQRight S R) vc (by rw [hcv]; omega))
+        repeat rw [ite_eq_right (by omega)]
+        rw [ite_eq_left hbc, hcv, block_sub_div hpc, block_sub_mod hpc,
+          unpack5_div y'.isLt, unpack5_mod y'.isLt, unpack4_div v'.isLt x'.isLt,
+          unpack4_mod v'.isLt x'.isLt, unpack2_div w'.isLt, unpack2_div x'.isLt,
+          unpack2_mod x'.isLt]
+        simp only [decide_eq_true_eq, BalancedGate.orChild, Nat.add_right_cancel_iff, Fin.ext_iff]
       | _ =>
         dsimp only at hbc
-        set vc := (balancedGateEquivFin S R _).val
-        simp only [show ¬(bOffAndQComp S R ≤ vc ∧ vc < bOffAndQLeft S R) by omega,
-          show ¬(bOffAndQLeft S R ≤ vc ∧ vc < bOffAndQRight S R) by omega,
-          show ¬(bOffAndQRight S R ≤ vc ∧ vc < bOffAndAccept S R) by omega,
-          ↓reduceIte, BalancedGate.orChild, Bool.false_eq_true]
+        repeat rw [ite_eq_right (by omega)]
+        simp [BalancedGate.orChild]
   | output =>
     dsimp only at hbg
-    unfold orChildBool
-    simp only [hbg, show ¬(bOffOrP ≤ bOffOutput S R ∧ bOffOutput S R < bOffOrQ S R) by omega,
-      show ¬(bOffOrQ S R ≤ bOffOutput S R ∧ bOffOutput S R < bOffAndPPlug S R) by omega,
-      ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
+    repeat rw [ite_eq_right (by omega)]
+    rw [ite_eq_left hbg]
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
     cases bc with
     | andAccept v =>
-      dsimp only at hbc
-      have hcv := balancedGateEquivFin_val S R (.andAccept v)
-      dsimp only at hcv
-      simp only [hbc.1, hbc.2, and_self, true_and, BalancedGate.orChild]
+      dsimp only at hbc hcv
+      simp only [hbc, and_self, true_and, BalancedGate.orChild]
       rw [hcv, Nat.add_sub_cancel_left]
     | _ =>
       dsimp only at hbc
       simp only [BalancedGate.orChild, iff_false, not_and]
-      intro hbad; exfalso; omega
+      omega
   | _ =>
     dsimp only at hbg
-    set vg := (balancedGateEquivFin S R _).val
-    unfold orChildBool
-    simp only [show ¬(bOffOrP ≤ vg ∧ vg < bOffOrQ S R) by omega,
-      show ¬(bOffOrQ S R ≤ vg ∧ vg < bOffAndPPlug S R) by omega,
-      show vg ≠ bOffOutput S R by omega,
-      ↓reduceIte, BalancedGate.orChild, Bool.false_eq_true]
+    repeat rw [ite_eq_right (by omega)]
+    simp [BalancedGate.orChild]
 
 /-- Layer `1` of `balancedCircuitFin` consists exclusively of gate `1` (`andTrue`). -/
 theorem layer_eq_one_iff {S : ℕ} {start : Fin S} {accept : Fin S → Prop}

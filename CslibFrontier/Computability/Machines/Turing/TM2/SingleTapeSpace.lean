@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.HeadRange
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Transfer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Computability.StateTransition
-import CslibFrontier.Foundations.Computability.StateTransition.Steps
 import CslibFrontier.Tactic.PolyTime
 
 /-!

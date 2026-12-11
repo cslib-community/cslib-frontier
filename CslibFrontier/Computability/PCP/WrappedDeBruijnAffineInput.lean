@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnCNF
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnConstraintTerms
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Algebra.CharP.Two
+import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 
@@ -43,8 +45,15 @@ the terms from the supplied alphabet and local predicate.
   equations at each vertex: the local rejection bit and the alphabet membership check.
 * `Cslib.PCP.eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff` characterizes
   simultaneous vanishing by a valid coloring agreeing with the supplied labeling.
+* `Cslib.PCP.wrappedDeBruijnAffineInput_verifierField` certifies the canonical modulus
+  and its consistency and Reed–Solomon bounds.
 * `Cslib.PCP.exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff` characterizes
   satisfiability by a labeling polynomial below the vertex-count degree bound.
+* `Cslib.PCP.exists_wrappedDeBruijnCNFCompiledAffineInput_polynomial_iff` specializes that
+  characterization to local CNF clauses, with alphabet symbol `0` read as `false` and symbol
+  `1` read as `true`.
+* `Cslib.PCP.exists_wrappedDeBruijnCompiledAffineInput_constraint` puts the compiled
+  polynomial on the verifier's finite slot type and certifies its individual degrees.
 -/
 
 public section
@@ -64,6 +73,11 @@ def wrappedDeBruijnAffineInput (clockTail : List Bool) (k answerDegree : ℕ)
   let tail := wrappedDeBruijnVerifierModulusTail slots.length answerDegree roots.length
   ⟨tail, roots, slots, terms, labelingWidth, quotientWidth, tail.length⟩
 
+private theorem one_lt_wrappedDeBruijnRootCount (clockTail : List Bool) (k : ℕ) :
+    1 < (BitString.enumList (clockTail.length + k + 2)).length := by
+  rw [BitString.length_enumList]
+  exact Nat.one_lt_two_pow (by omega)
+
 private theorem wrappedDeBruijnAffineInput_field (clockTail : List Bool) (k answerDegree : ℕ)
     (terms : List PolynomialTerm) (labelingWidth quotientWidth : ℕ) :
     let input :=
@@ -73,9 +87,7 @@ private theorem wrappedDeBruijnAffineInput_field (clockTail : List Bool) (k answ
   intro input
   let rank := clockTail.length + k + 2
   let points := (BitString.enumList rank).length
-  have hpoints : 1 < points := by
-    simp only [points, BitString.length_enumList]
-    exact Nat.one_lt_two_pow (by omega)
+  have hpoints : 1 < points := one_lt_wrappedDeBruijnRootCount clockTail k
   obtain ⟨hmodulus, hcapacity⟩ :=
     wrappedDeBruijnVerifierModulusTail_spec (queries := 18) (degree := answerDegree) hpoints
   have hq : polyOfBits (input.modulusTail ++ [true]) =
@@ -87,6 +99,42 @@ private theorem wrappedDeBruijnAffineInput_field (clockTail : List Bool) (k answ
   refine ⟨hirr, (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp ?_⟩
   simpa only [input, wrappedDeBruijnAffineInput, List.length_ofFn, points,
     BitString.length_enumList] using hcapacity
+
+/-- The wrapped verifier preparation selects the canonical modulus with room for
+the packed roots. The field meets the consistency bound and both Reed–Solomon degree
+cutoffs. The labeling cutoff is the root count. The quotient cutoff multiplies one less
+than the root count by the slot count and answer degree. -/
+theorem wrappedDeBruijnAffineInput_verifierField (clockTail : List Bool)
+    (k answerDegree : ℕ) (terms : List PolynomialTerm) (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnAffineInput clockTail k answerDegree terms labelingWidth
+      quotientWidth
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let points := input.roots.length
+    let d := input.slots.length * answerDegree
+    clockTail.length + k + 2 < input.modulusTail.length ∧
+      input.modulusTail ++ [true] = BinaryField.modulusBits input.modulusTail.length ∧
+      100 * ((d + 1) * (points - 1)) < Nat.card (AdjoinRoot q) ∧
+      points ≤ Nat.card (AdjoinRoot q) / 8 ∧ d * (points - 1) ≤ Nat.card (AdjoinRoot q) / 8 := by
+  intro input q points d
+  have hpoints : 1 < points := one_lt_wrappedDeBruijnRootCount clockTail k
+  have hq : q = polyOfCode (wrappedDeBruijnVerifierFieldCode input.slots.length
+      answerDegree points) := (wrappedDeBruijnVerifierModulusTail_spec hpoints).1
+  have hsize : 100 * ((d + 1) * (points - 1)) < Nat.card (AdjoinRoot q) := by
+    rw [hq, ← Nat.mul_assoc]
+    exact (wrappedDeBruijnVerifierFieldCode_spec hpoints).2.2.2.1
+  have hprod : points - 1 ≤ (d + 1) * (points - 1) :=
+    Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+  have hquotient : d * (points - 1) ≤ (d + 1) * (points - 1) :=
+    Nat.mul_le_mul_right _ (Nat.le_succ _)
+  have hcanonical :
+      input.modulusTail ++ [true] = BinaryField.modulusBits input.modulusTail.length :=
+    wrappedDeBruijnVerifierModulusTail_canonical hpoints
+  have hwidth :=
+    (wrappedDeBruijnAffineInput_field clockTail k answerDegree terms labelingWidth quotientWidth).2
+  refine ⟨hwidth, hcanonical, hsize,
+    (Nat.le_div_iff_mul_le (by decide)).mpr ?_, (Nat.le_div_iff_mul_le (by decide)).mpr ?_⟩
+  · omega
+  · omega
 
 /-- Every prepared root word fits the modulus width. On these words the interpolation decoder
 agrees with the full polynomial residue used for the vanishing test. -/
@@ -541,5 +589,111 @@ theorem exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff {clockTail : Li
     (wrappedDeBruijnEmbedding_injective g hdeg) symbol vanishes
     (eval_wrappedDeBruijnCompiledAffineInput_roots_eq_zero_iff g hg horder alphabet accepts
       labelingWidth quotientWidth hdistinct)
+
+/-- The compiled terms represent a typed constraint whose variables are the affine answer
+slots followed by the address. The address degree is below the root count and each answer
+degree is bounded by the alphabet length. -/
+theorem exists_wrappedDeBruijnCompiledAffineInput_constraint (clockTail : List Bool)
+    (k order : ℕ) (alphabet : List (List Bool))
+    (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool) (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k order alphabet accepts
+      labelingWidth quotientWidth
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      clockTail k order alphabet accepts labelingWidth quotientWidth⟩
+    let B := modulusBasis input.modulusTail
+    ∃ constraint : MvPolynomial (Fin (input.slots.length + 1)) (AdjoinRoot q),
+      polynomialOfTerms B input.terms = MvPolynomial.rename Fin.val constraint ∧
+      constraint.degreeOf (Fin.last input.slots.length) ≤ input.roots.length - 1 ∧
+      ∀ i : Fin input.slots.length, constraint.degreeOf i.castSucc ≤ alphabet.length := by
+  intro input q hq B
+  let p := polynomialOfTerms B input.terms
+  have hslots : input.slots.length = 18 := List.length_ofFn
+  have hdegree (j : ℕ) :
+      p.degreeOf j ≤ if j = 18 then input.roots.length - 1
+        else if j < 18 then alphabet.length else 0 :=
+    degreeOf_wrappedDeBruijnConstraintTerms_le clockTail input.modulusTail order alphabet
+      input.roots accepts j
+  have hvars : ↑p.vars ⊆ Set.range (Fin.val : Fin (input.slots.length + 1) → ℕ) := by
+    intro j hj
+    have hjdegree : p.degreeOf j ≠ 0 := MvPolynomial.mem_vars_iff_degreeOf_ne_zero.mp hj
+    have hjlt : j < input.slots.length + 1 := by
+      by_contra! h
+      have hgt : 18 < j := by omega
+      exact hjdegree (Nat.eq_zero_of_le_zero (by
+        simpa only [hgt.ne', not_lt_of_ge hgt.le, ite_false] using hdegree j))
+    exact ⟨⟨j, hjlt⟩, rfl⟩
+  obtain ⟨constraint, heq⟩ := p.exists_rename_eq_of_vars_subset_range _ Fin.val_injective hvars
+  have htyped (i : Fin (input.slots.length + 1)) : p.degreeOf i.val = constraint.degreeOf i := by
+    rw [← heq, MvPolynomial.degreeOf_rename_of_injective Fin.val_injective]
+  refine ⟨constraint, heq.symm, ?_, ?_⟩
+  · rw [← htyped]
+    simpa only [Fin.val_last, hslots, ite_true] using hdegree 18
+  · intro i
+    have hi : i.val < 18 := hslots ▸ i.isLt
+    rw [← htyped, Fin.val_castSucc]
+    simpa only [hi.ne, hi, ite_false, ite_true] using hdegree i.val
+
+/-- The two alphabet words `false` and `true` decode to `0` and `1` in the compiled field, so
+they name distinct symbols whenever that field is a field. -/
+private theorem injective_wrappedDeBruijnCNFAlphabet {modulusTail : List Bool}
+    [Fact (Irreducible (polyOfBits (modulusTail ++ [true])))] :
+    Function.Injective fun j : Fin 2 =>
+      fieldOfBits (modulusBasis modulusTail) (([[false], [true]]).getD j []) := by
+  have hfalse : fieldOfBits (modulusBasis modulusTail) [false] = 0 := by
+    rw [fieldOfBits_modulusBasis]
+    cases modulusTail.length with
+    | zero => simp [polyOfBits_nil, map_zero]
+    | succ n =>
+      rw [List.take_of_length_le (by simp : [false].length ≤ n + 1)]
+      simp [polyOfBits_cons, polyOfBits_nil, BitString.bitEquiv_symm_false, map_zero]
+  intro a b hab
+  fin_cases a <;> fin_cases b
+  · rfl
+  · exact absurd (hfalse.symm.trans (hab.trans (fieldOfBits_modulusBasis_one _))) zero_ne_one
+  · exact absurd ((fieldOfBits_modulusBasis_one _).symm.trans (hab.trans hfalse)) one_ne_zero
+  · rfl
+
+/-- Local clauses on the wrapped graph, read with alphabet symbol `0` as `false` and symbol `1`
+as `true`, have a labeling polynomial of degree below the vertex count that makes every compiled
+root equation vanish exactly when their CNF is satisfiable. The clock has full order. This is
+the successor-supported case of [BenSassonSudan2008], Definition 5.7. It is not Theorem 5.8, and
+routing an arbitrary CNF onto these clauses remains open (#8457). A polynomial-time certificate
+for `wrappedDeBruijnCNFAccepts` remains open (#8457). -/
+theorem exists_wrappedDeBruijnCNFCompiledAffineInput_polynomial_iff {clockTail : List Bool}
+    [Fact (Irreducible (polyOfBits (clockTail ++ [true])))]
+    (g : (AdjoinRoot (polyOfBits (clockTail ++ [true])))ˣ)
+    (hg : (g : AdjoinRoot (polyOfBits (clockTail ++ [true]))) =
+      AdjoinRoot.root (polyOfBits (clockTail ++ [true])))
+    (horder : orderOf g + 1 = 2 ^ clockTail.length) {k : ℕ}
+    (cls : List (WrappedDeBruijnClause k (orderOf g)))
+    (labelingWidth quotientWidth : ℕ) :
+    let alphabet : List (List Bool) := [[false], [true]]
+    let accepts := wrappedDeBruijnCNFAccepts cls
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k (orderOf g) alphabet accepts
+      labelingWidth quotientWidth
+    let q := polyOfBits (input.modulusTail ++ [true])
+    let _ : Fact (Irreducible q) := ⟨irreducible_wrappedDeBruijnCompiledAffineInput
+      clockTail k (orderOf g) alphabet accepts labelingWidth quotientWidth⟩
+    let B := modulusBasis input.modulusTail
+    let V := WrappedDeBruijnVertex k (orderOf g)
+    let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
+      ∀ word ∈ input.roots,
+        let point := AdjoinRoot.mk q (polyOfBits word)
+        let labels := input.slots.map fun slot =>
+          f (AdjoinRoot.mk q (polyOfBits (slot.address input.modulusTail word)))
+        MvPolynomial.eval (fun j => (labels ++ [point]).getD j 0)
+          (polynomialOfTerms B input.terms) = 0
+    (∃ witness : (AdjoinRoot q)[X], witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
+      (wrappedDeBruijnCNFOfClauses cls).Satisfiable := by
+  intro alphabet accepts input q hq B V vanishes
+  have : Fact (Irreducible (polyOfBits (input.modulusTail ++ [true]))) := hq
+  have hinj : Function.Injective fun j : Fin alphabet.length =>
+      fieldOfBits B (alphabet.getD j []) := by
+    simpa [B, alphabet] using
+      injective_wrappedDeBruijnCNFAlphabet (modulusTail := input.modulusTail)
+  exact (exists_wrappedDeBruijnCompiledAffineInput_polynomial_iff g hg horder alphabet accepts
+      labelingWidth quotientWidth hinj).trans
+    (satisfiable_wrappedDeBruijnCNFAccepts_iff cls)
 
 end Cslib.PCP

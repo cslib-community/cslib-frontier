@@ -43,9 +43,10 @@ probability at most `(1 - ε / n) ^ k` (`BitString.acceptProb_repeatAll_edgeTest
 `Θ(n / ε)` trials, and nothing is claimed here about fewer.
 
 `ε`-far means `ε ≤ relDistMonotone f`: every monotone function differs from `f` on at least
-`ε 2 ^ n` points. Completeness needs `ι` nonempty: the cube of dimension `0` has no edges, and the
-acceptance probability over an empty set of random strings is `0` by convention. These are query
-bounds in the decision-tree model; no running time is claimed.
+`ε 2 ^ n` points. Completeness and the per-trial / `k`-trial soundness bounds
+(`acceptProb_edgeTest_le`, `acceptProb_repeatAll_edgeTest_le`) require `ι` nonempty: the cube of
+dimension `0` has no edges, and the acceptance probability over an empty set of random strings is
+`0` by convention. These are query bounds in the decision-tree model; no running time is claimed.
 
 ## Main definitions
 
@@ -126,15 +127,12 @@ theorem acceptProb_edgeTest_of_monotone [Nonempty ι] {f : (ι → Bool) → Boo
   (LocalTest.acceptProb_eq_one_iff _).2 fun _ =>
     hf (update_le_update_iff'.2 (Bool.false_le true))
 
-/-- **Soundness of one trial**: a function `ε`-far from monotone is rejected with probability at
-least `ε / n`. -/
-theorem acceptProb_edgeTest_le {f : (ι → Bool) → Bool} {ε : ℝ}
+/-- **Soundness of one trial**: on a nonempty coordinate type `ι`, a function `ε`-far from
+monotone is rejected with probability at least `ε / n`. -/
+theorem acceptProb_edgeTest_le [Nonempty ι] {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε : ε ≤ relDistMonotone f) :
     (edgeTest ι).acceptProb f ≤ 1 - ε / Fintype.card ι := by
-  rcases isEmpty_or_nonempty ι with hι | hι
-  · rw [Fintype.card_eq_zero, Nat.cast_zero, div_zero, sub_zero]
-    exact LocalTest.acceptProb_le_one _ _
-  · linarith [one_sub_acceptProb_edgeTest f, div_card_le_violatedEdgeFraction hε]
+  linarith [one_sub_acceptProb_edgeTest f, div_card_le_violatedEdgeFraction hε]
 
 /-- `k` trials of the edge tester, run as a decision tree, make at most `2 k` queries on every
 random string; the queries are fixed by the random string, so the tester is non-adaptive. -/
@@ -149,9 +147,9 @@ theorem acceptProb_repeatAll_edgeTest_of_monotone [Nonempty ι] (k : ℕ)
     ((edgeTest ι).repeatAll k).acceptProb f = 1 := by
   rw [LocalTest.acceptProb_repeatAll, acceptProb_edgeTest_of_monotone hf, one_pow]
 
-/-- **Soundness** of `k` trials: a function `ε`-far from monotone is accepted with probability at
-most `(1 - ε / n) ^ k`. -/
-theorem acceptProb_repeatAll_edgeTest_le {f : (ι → Bool) → Bool} {ε : ℝ}
+/-- **Soundness** of `k` trials: on a nonempty coordinate type `ι`, a function `ε`-far from
+monotone is accepted with probability at most `(1 - ε / n) ^ k`. -/
+theorem acceptProb_repeatAll_edgeTest_le [Nonempty ι] {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε : ε ≤ relDistMonotone f) (k : ℕ) :
     ((edgeTest ι).repeatAll k).acceptProb f ≤ (1 - ε / Fintype.card ι) ^ k := by
   rw [LocalTest.acceptProb_repeatAll]
