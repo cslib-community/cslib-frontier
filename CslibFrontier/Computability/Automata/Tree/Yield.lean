@@ -8,43 +8,44 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Automata.Tree.Basic
-public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+public import Mathlib.Computability.ContextFreeGrammar
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 
 /-!
 # Context-Free Languages as Yields of Recognizable Tree Languages
 
 This module formalizes the characterization of context-free word languages as yields of
 recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Languages*
-(*Handbook of Formal Languages*, Vol. 3, Ch. 1, §14, Propositions 14.2–14.3, p. 33)
 [GecsegSteinby1997] (cf. Comon et al., *Tree Automata Techniques and Applications*
 [ComonEtAl2008]):
 
 * **`ΣX`-trees and yields** (`RankedAlphabet.withLeaves`, `RTree.yield`, `yieldLanguage`):
   extends a finite ranked alphabet `A` by a disjoint finite frontier (leaf) alphabet `T` of
-  rank `0` (`A.Symbol ⊕ T`). Following [GecsegSteinby1997, §14], frontier leaves `Sum.inr a`
+  rank `0` (`A.Symbol ⊕ T`). Following [GecsegSteinby1997], frontier leaves `Sum.inr a`
   yield `[a]`, internal nodes `Sum.inl f` concatenate their children's yields left to right, and
   nullary operator symbols `Sum.inl c` (`A.rank c = 0`) yield the empty word `[]` (`ε`). Without
   nullary operator symbols, every tree has a nonempty yield (`RTree.yield_ne_nil_of_pos_rank`).
-* **Recognizable tree languages have context-free yields** (`NFTA.toCFG`, `NFTA.language_toCFG`,
-  `IsRegular.isContextFree_yieldLanguage`; Proposition 14.3): a computable translation from any
-  bottom-up `NFTA` over `A.withLeaves T` to a Mathlib `ContextFreeGrammar T` generating the exact
-  yield language, turning nullary operator transitions into `ε`-rules.
-* **Production trees and context-free derivations** (`ruleAlphabet`, `IsDerivationTree`,
-  `derivationTrees`, `derives_iff_exists_isDerivationTree`, `yieldLanguage_derivationTrees`,
-  `isRegular_derivationTrees`): indexes the ranked operator alphabet by the rules of a
-  `ContextFreeGrammar T` (each rule `r` has rank `r.output.length`, so `ε`-rules are nullary
-  operator symbols), proves both directions between `IsDerivationTree` and Mathlib's
+* **Production trees, CFG derivations, and bottom-up recognizability** (`ruleAlphabet`,
+  `IsDerivationTree`, `derivationTrees`, `derives_iff_exists_isDerivationTree`,
+  `yieldLanguage_derivationTrees`, `isRegular_derivationTrees`,
+  `exists_isRegular_yieldLanguage_of_isContextFree`): indexes the ranked operator alphabet by the
+  rules of a `ContextFreeGrammar T` (each rule `r` has rank `r.output.length`, so `ε`-rules are
+  nullary operator symbols), proves both directions between `IsDerivationTree` and Mathlib's
   `ContextFreeGrammar.Derives`, and recognizes `derivationTrees g` with a bottom-up deterministic
   `TreeAutomaton` (even when `g.NT` is infinite, by restricting states to active nonterminals).
   The inversion lemmas `isDerivationTree_leaf_iff` and `isDerivationTree_rule_iff` expose the
-  deterministic top-down transition structure of Proposition 14.2; the explicit top-down
-  deterministic automaton refinement is left separate so this module does not duplicate top-down
-  automaton definitions.
-* **Aggregate characterization** (`isContextFree_iff_exists_isRegular_yield`; Propositions
-  14.2–14.3): a language `L : Language T` over a finite alphabet `T` is context-free if and only
-  if it is the yield of a regular tree language over `A.withLeaves T` for some finite ranked
-  alphabet `A`.
+  deterministic top-down transition structure; this module proves the bottom-up recognizability
+  and aggregate yield characterization while leaving the deterministic top-down recognizer
+  refinement tracked on #14909 (alongside #14869 and #15115).
+* **Recognizable tree languages have context-free yields** (`NFTA.toCFG`, `NFTA.language_toCFG`,
+  `IsRegular.isContextFree_yieldLanguage`): a computable translation from any bottom-up `NFTA`
+  over `A.withLeaves T` to a Mathlib `ContextFreeGrammar T` generating the exact yield language,
+  turning nullary operator transitions into `ε`-rules [GecsegSteinby1997].
+* **Aggregate characterization** (`isContextFree_iff_exists_isRegular_yield`): a language
+  `L : Language T` over a finite alphabet `T` is context-free if and only if it is the yield of a
+  regular tree language over `A.withLeaves T` for some finite ranked alphabet `A`
+  [GecsegSteinby1997].
 
 ## Main definitions
 
@@ -52,33 +53,34 @@ recognizable (regular) ranked-tree languages from Gécseg and Steinby, *Tree Lan
   finite frontier alphabet of rank `0`.
 * `Cslib.Automata.Tree.RTree.yield`, `Cslib.Automata.Tree.yieldLanguage`: the frontier word of a
   `ΣX`-tree and the yield language of a tree language.
-* `Cslib.Automata.Tree.NFTA.toCFG`: computable context-free grammar generating the yield language
-  of a bottom-up nondeterministic finite tree automaton.
 * `Cslib.Automata.Tree.ruleAlphabet`, `Cslib.Automata.Tree.IsDerivationTree`,
   `Cslib.Automata.Tree.derivationTrees`: production-tree ranked alphabet, inductive derivation-tree
   relation, and derivation-tree language of a Mathlib `ContextFreeGrammar`.
+* `Cslib.Automata.Tree.NFTA.toCFG`: computable context-free grammar generating the yield language
+  of a bottom-up nondeterministic finite tree automaton.
 
 ## Main results
 
 * `Cslib.Automata.Tree.RTree.yield_nullary`, `Cslib.Automata.Tree.RTree.yield_ne_nil_of_pos_rank`:
   nullary operator symbols yield `[]`, whereas nullary-free ranked alphabets only produce nonempty
   yields.
-* `Cslib.Automata.Tree.NFTA.language_toCFG`,
-  `Cslib.Automata.Tree.IsRegular.isContextFree_yieldLanguage`: the yield of every regular tree
-  language is context-free ([GecsegSteinby1997, §14, Proposition 14.3]).
 * `Cslib.Automata.Tree.derives_iff_exists_isDerivationTree`,
   `Cslib.Automata.Tree.yieldLanguage_derivationTrees`,
-  `Cslib.Automata.Tree.isRegular_derivationTrees`: exact bridge between CFG derivations and
-  derivation trees, and recognizability of the derivation-tree language
-  ([GecsegSteinby1997, §14, Proposition 14.2]).
+  `Cslib.Automata.Tree.isRegular_derivationTrees`,
+  `Cslib.Automata.Tree.exists_isRegular_yieldLanguage_of_isContextFree`: exact bridge between CFG
+  derivations and derivation trees, bottom-up recognizability of the derivation-tree language, and
+  the aggregate yield direction [GecsegSteinby1997].
+* `Cslib.Automata.Tree.NFTA.language_toCFG`,
+  `Cslib.Automata.Tree.IsRegular.isContextFree_yieldLanguage`: the yield of every regular tree
+  language is context-free [GecsegSteinby1997].
 * `Cslib.Automata.Tree.isContextFree_iff_exists_isRegular_yield`: a language over a finite
   alphabet is context-free if and only if it is the yield of a recognizable tree language
-  ([GecsegSteinby1997, §14, Propositions 14.2–14.3]).
+  [GecsegSteinby1997].
 
 ## References
 
-* [F. Gécseg and M. Steinby, *Tree Languages*, in *Handbook of Formal Languages*, Vol. 3:
-  *Beyond Words*, Ch. 1, §14, Propositions 14.2–14.3, p. 33][GecsegSteinby1997]
+* [F. Gécseg and M. Steinby, *Tree Languages*, in *Handbook of Formal Languages, Volume 3:
+  Beyond Words*][GecsegSteinby1997]
 * [H. Comon, M. Dauchet, R. Gilleron, F. Jacquemard, D. Lugiez, C. Löding, S. Tison, and
   M. Tommasi, *Tree Automata Techniques and Applications*][ComonEtAl2008]
 -/
@@ -102,8 +104,7 @@ abbrev RankedAlphabet.withLeaves (A : RankedAlphabet.{v}) (T : Type u)
     | .inl f => A.rank f
     | .inr _ => 0
 
-/-- The yield (frontier word) of a `ΣX`-tree `t : RTree (A.withLeaves T)`
-[GecsegSteinby1997, §14]:
+/-- The yield (frontier word) of a `ΣX`-tree `t : RTree (A.withLeaves T)` [GecsegSteinby1997]:
 - a frontier leaf `Sum.inr a` (`a : T`) yields `[a]`;
 - an operator node `Sum.inl f` yields the left-to-right concatenation of its children's yields,
   so a nullary operator symbol (`A.rank f = 0`) yields the empty word `[]` (`ε`). -/
@@ -123,7 +124,7 @@ abbrev RankedAlphabet.withLeaves (A : RankedAlphabet.{v}) (T : Type u)
       (List.ofFn fun i => (children i).yield).flatten := rfl
 
 /-- Every nullary operator symbol (`A.rank f = 0`) contributes the empty word `[]` (`ε`) to the
-yield [GecsegSteinby1997, §14]. -/
+yield [GecsegSteinby1997]. -/
 theorem RTree.yield_nullary {A : RankedAlphabet.{v}} {T : Type u}
     [Fintype T] [DecidableEq T] {f : A.Symbol} (hf : A.rank f = 0)
     (children : Fin (A.rank f) → RTree (A.withLeaves T)) :
@@ -148,8 +149,7 @@ theorem RTree.yield_ne_nil_of_pos_rank {A : RankedAlphabet.{v}} {T : Type u}
         List.mem_ofFn.mpr ⟨⟨0, hpos f⟩, rfl⟩
       exact ih ⟨0, hpos f⟩ (List.flatten_eq_nil_iff.mp h _ h0)
 
-/-- The word language obtained by taking the yields of all trees in `K`
-[GecsegSteinby1997, §14]. -/
+/-- The word language obtained by taking the yields of all trees in `K` [GecsegSteinby1997]. -/
 @[expose] def yieldLanguage {A : RankedAlphabet.{v}} {T : Type u} [Fintype T] [DecidableEq T]
     (K : Set (RTree (A.withLeaves T))) : Language T :=
   RTree.yield '' K
@@ -158,7 +158,7 @@ theorem RTree.yield_ne_nil_of_pos_rank {A : RankedAlphabet.{v}} {T : Type u}
     [Fintype T] [DecidableEq T] {K : Set (RTree (A.withLeaves T))} {w : List T} :
     w ∈ yieldLanguage K ↔ ∃ t ∈ K, t.yield = w := Iff.rfl
 
-/-! ### Recognizable Tree Languages Have Context-Free Yields (Proposition 14.3) -/
+/-! ### Production Trees, CFG Derivations, and Bottom-Up Recognizability -/
 
 private theorem derives_ofFn_flatten {T : Type u} {g : ContextFreeGrammar T} :
     ∀ {n : ℕ} (s : Fin n → Symbol T g.NT) (ws : Fin n → List T),
@@ -170,217 +170,9 @@ private theorem derives_ofFn_flatten {T : Type u} {g : ContextFreeGrammar T} :
     exact ContextFreeGrammar.Derives.append (u := [s 0]) (v := List.ofFn fun i => s i.succ)
       (h 0) (derives_ofFn_flatten (fun i => s i.succ) (fun i => ws i.succ) fun i => h i.succ)
 
-/-- Computable context-free grammar whose generated language is `yieldLanguage N.language`
-[GecsegSteinby1997, §14, Proposition 14.3].
-The nonterminals are `Option N.State` with fresh start symbol `none`, start rules
-`none → [some q]` for `q ∈ N.accept`, leaf rules `some q → [a]` for `q ∈ N.delta (.inr a) _`, and
-operator rules `some q → some (qs 0) ⋯ some (qs (k - 1))` for `q ∈ N.delta (.inl f) qs` (which
-become `ε`-rules `some q → []` when `A.rank f = 0`). -/
-abbrev NFTA.toCFG {A : RankedAlphabet.{v}} {T : Type u} [Fintype T] [DecidableEq T]
-    (N : NFTA (A.withLeaves T)) : ContextFreeGrammar T where
-  NT := Option N.State
-  initial := none
-  rules :=
-    (N.accept.image fun q => ⟨none, [.nonterminal (some q)]⟩) ∪
-    (Finset.univ.biUnion fun a : T =>
-      (N.delta (Sum.inr a) Fin.elim0).image fun q => ⟨some q, [.terminal a]⟩) ∪
-    (Finset.univ.biUnion fun f : A.Symbol =>
-      Finset.univ.biUnion fun qs : Fin (A.rank f) → N.State =>
-        (N.delta (Sum.inl f) qs).image fun q =>
-          ⟨some q, List.ofFn fun i => .nonterminal (some (qs i))⟩)
-
-private theorem NFTA.mem_toCFG_rules_iff {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T))
-    (r : ContextFreeRule T (Option N.State)) :
-    r ∈ N.toCFG.rules ↔
-      (∃ q ∈ N.accept, r = ⟨none, [.nonterminal (some q)]⟩) ∨
-      (∃ (a : T) (q : N.State), q ∈ N.delta (Sum.inr a) Fin.elim0 ∧
-        r = ⟨some q, [.terminal a]⟩) ∨
-      (∃ (f : A.Symbol) (qs : Fin (A.rank f) → N.State) (q : N.State),
-        q ∈ N.delta (Sum.inl f) qs ∧
-        r = ⟨some q, List.ofFn fun i => .nonterminal (some (qs i))⟩) := by
-  simp only [Finset.mem_union, Finset.mem_image, Finset.mem_biUnion, Finset.mem_univ,
-    true_and, or_assoc]
-  refine or_congr (exists_congr fun _ => and_congr_right fun _ => eq_comm)
-    (or_congr (exists_congr fun _ => exists_congr fun _ => and_congr_right fun _ => eq_comm)
-      (exists_congr fun _ => exists_congr fun _ => exists_congr fun _ =>
-        and_congr_right fun _ => eq_comm))
-
-private theorem NFTA.derives_toCFG_of_reaches {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T)) {t : RTree (A.withLeaves T)}
-    {q : N.State} (h : N.Reaches t q) :
-    N.toCFG.Derives [.nonterminal (some q)] (t.yield.map .terminal) := by
-  induction h with
-  | node s children qs q _ hstep ih =>
-    cases s with
-    | inr a =>
-      have hqs : qs = Fin.elim0 := funext fun i => i.elim0
-      have hr : ⟨some q, [.terminal a]⟩ ∈ N.toCFG.rules :=
-        (N.mem_toCFG_rules_iff _).mpr (.inr (.inl ⟨a, q, hqs ▸ hstep, rfl⟩))
-      exact (ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨_, hr, rfl, rfl⟩).single
-    | inl f =>
-      let r : ContextFreeRule T (Option N.State) :=
-        ⟨some q, List.ofFn fun i => .nonterminal (some (qs i))⟩
-      have hr : r ∈ N.toCFG.rules :=
-        (N.mem_toCFG_rules_iff _).mpr (.inr (.inr ⟨f, qs, q, hstep, rfl⟩))
-      have hprod : N.toCFG.Produces [.nonterminal (some q)] r.output :=
-        ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨r, hr, rfl, rfl⟩
-      exact hprod.trans_derives (derives_ofFn_flatten _ (fun i => (children i).yield) ih)
-
-private inductive NFTA.SententialRealizes {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T)) :
-    List (Symbol T (Option N.State)) → List T → Prop
-  | nil : SententialRealizes N [] []
-  | terminal (a : T) {u : List (Symbol T (Option N.State))} {w : List T} :
-      SententialRealizes N u w → SententialRealizes N (.terminal a :: u) (a :: w)
-  | state (q : N.State) (t : RTree (A.withLeaves T)) (ht : N.Reaches t q)
-      {u : List (Symbol T (Option N.State))} {w : List T} :
-      SententialRealizes N u w →
-      SententialRealizes N (.nonterminal (some q) :: u) (t.yield ++ w)
-
-private theorem NFTA.SententialRealizes.of_map_terminal {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] {N : NFTA (A.withLeaves T)} (w : List T) :
-    N.SententialRealizes (w.map .terminal) w := by
-  induction w with
-  | nil => exact .nil
-  | cons a w ih => exact .terminal a ih
-
-private theorem NFTA.SententialRealizes.append {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] {N : NFTA (A.withLeaves T)}
-    {u₁ u₂ : List (Symbol T (Option N.State))} {w₁ w₂ : List T}
-    (h₁ : N.SententialRealizes u₁ w₁) (h₂ : N.SententialRealizes u₂ w₂) :
-    N.SententialRealizes (u₁ ++ u₂) (w₁ ++ w₂) := by
-  induction h₁ with
-  | nil => simpa using h₂
-  | terminal a _ ih => exact .terminal a ih
-  | state q t ht _ ih =>
-    rw [List.cons_append, List.append_assoc]
-    exact .state q t ht ih
-
-private theorem NFTA.SententialRealizes.append_inv {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] {N : NFTA (A.withLeaves T)}
-    {u₁ u₂ : List (Symbol T (Option N.State))} {w : List T}
-    (h : N.SententialRealizes (u₁ ++ u₂) w) :
-    ∃ w₁ w₂, w = w₁ ++ w₂ ∧ N.SententialRealizes u₁ w₁ ∧ N.SententialRealizes u₂ w₂ := by
-  induction u₁ generalizing w with
-  | nil => exact ⟨[], w, rfl, .nil, h⟩
-  | cons s u₁ ih =>
-    cases h with
-    | terminal a h' =>
-      obtain ⟨w₁, w₂, rfl, h₁, h₂⟩ := ih h'
-      exact ⟨a :: w₁, w₂, rfl, .terminal a h₁, h₂⟩
-    | state q t ht h' =>
-      obtain ⟨w₁, w₂, rfl, h₁, h₂⟩ := ih h'
-      exact ⟨t.yield ++ w₁, w₂, (List.append_assoc _ _ _).symm, .state q t ht h₁, h₂⟩
-
-private theorem NFTA.SententialRealizes.of_ofFn {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] {N : NFTA (A.withLeaves T)} :
-    ∀ {n : ℕ} {qs : Fin n → N.State} {w : List T},
-      N.SententialRealizes (List.ofFn fun i => .nonterminal (some (qs i))) w →
-      ∃ ch : Fin n → RTree (A.withLeaves T),
-        (∀ i, N.Reaches (ch i) (qs i)) ∧ (List.ofFn fun i => (ch i).yield).flatten = w
-  | 0, _, _, h => by
-    cases h
-    exact ⟨Fin.elim0, fun i => i.elim0, rfl⟩
-  | _ + 1, qs, w, h => by
-    rw [List.ofFn_succ] at h
-    cases h with
-    | state _ t ht htail =>
-      obtain ⟨ch, hch, hflat⟩ := of_ofFn htail
-      refine ⟨Fin.cases t ch, Fin.cases ht hch, ?_⟩
-      simp [List.ofFn_succ, hflat]
-
-private theorem NFTA.sententialRealizes_of_derives {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T))
-    {u : List (Symbol T (Option N.State))} {w : List T}
-    (hno : ∀ s ∈ u, s ≠ .nonterminal none)
-    (hder : N.toCFG.Derives u (w.map .terminal)) :
-    N.SententialRealizes u w := by
-  induction hder using Relation.ReflTransGen.head_induction_on with
-  | refl => exact .of_map_terminal w
-  | head hp _ ih =>
-    obtain ⟨r, hr, hrw⟩ := hp
-    obtain ⟨p, q, rfl, rfl⟩ := hrw.exists_parts
-    have hr_ne : r.input ≠ none := fun hnone =>
-      hno (.nonterminal r.input) (by simp) (congrArg Symbol.nonterminal hnone)
-    have hno_out : ∀ s ∈ r.output, s ≠ .nonterminal none := by
-      rcases (N.mem_toCFG_rules_iff r).mp hr with
-        ⟨s, _, rfl⟩ | ⟨a, s, _, rfl⟩ | ⟨f, qs, s, _, rfl⟩
-      · exact absurd rfl hr_ne
-      · intro sym hsym
-        rcases List.mem_singleton.mp hsym with rfl
-        simp
-      · intro sym hsym
-        rcases List.mem_ofFn.mp hsym with ⟨i, rfl⟩
-        simp
-    have hno' : ∀ s ∈ p ++ r.output ++ q, s ≠ .nonterminal none := by
-      intro s hs
-      simp only [List.mem_append] at hs
-      rcases hs with (hs | hs) | hs
-      · exact hno s (List.mem_append_left _ (List.mem_append_left _ hs))
-      · exact hno_out s hs
-      · exact hno s (List.mem_append_right _ hs)
-    obtain ⟨w₁₂, w₃, rfl, h₁₂, hq_r⟩ := (ih hno').append_inv
-    obtain ⟨w₁, w₂, rfl, hp_r, hr_r⟩ := h₁₂.append_inv
-    have htree : ∃ q₀ : N.State, r.input = some q₀ ∧
-        ∃ t : RTree (A.withLeaves T), N.Reaches t q₀ ∧ t.yield = w₂ := by
-      rcases (N.mem_toCFG_rules_iff r).mp hr with
-        ⟨s, _, rfl⟩ | ⟨a, s, hstep, rfl⟩ | ⟨f, qs, s, hstep, rfl⟩
-      · exact absurd rfl hr_ne
-      · cases hr_r with
-        | terminal _ hnil =>
-          cases hnil
-          exact ⟨s, rfl, .node (Sum.inr a) Fin.elim0,
-            .node (Sum.inr a) Fin.elim0 Fin.elim0 s (fun i => i.elim0) hstep, rfl⟩
-      · obtain ⟨ch, hch, hflat⟩ := hr_r.of_ofFn
-        have hreach : N.Reaches (.node (Sum.inl f) ch) s :=
-          @NFTA.Reaches.node _ N (Sum.inl f) ch qs s hch hstep
-        exact ⟨s, rfl, .node (Sum.inl f) ch, hreach, hflat⟩
-    obtain ⟨q₀, hq₀, t, ht, rfl⟩ := htree
-    rw [hq₀, List.append_assoc, List.append_assoc, List.singleton_append]
-    exact hp_r.append (.state q₀ t ht hq_r)
-
-/-- **Proposition 14.3 (automaton form)** [GecsegSteinby1997, Vol. III, Ch. 1, §14, p. 33]:
-the context-free grammar `N.toCFG` generates the exact yield language of `N`. -/
-@[simp] theorem NFTA.language_toCFG {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T)) :
-    N.toCFG.language = yieldLanguage N.language := by
-  ext w
-  rw [ContextFreeGrammar.mem_language_iff, mem_yieldLanguage_iff]
-  constructor
-  · intro hder
-    rcases ContextFreeGrammar.derives_nonterminal_iff.mp hder with hEq | ⟨r, hr, hinput, htail⟩
-    · cases w <;> simp at hEq
-    · rcases (N.mem_toCFG_rules_iff r).mp hr with
-        ⟨q, hq, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
-      · have hreal := N.sententialRealizes_of_derives (by simp) htail
-        cases hreal with
-        | state _ t ht hnil =>
-          cases hnil
-          exact ⟨t, ⟨q, hq, ht⟩, by simp⟩
-      · cases hinput
-      · cases hinput
-  · rintro ⟨t, ⟨q, hq, ht⟩, rfl⟩
-    have hr : ⟨none, [.nonterminal (some q)]⟩ ∈ N.toCFG.rules :=
-      (N.mem_toCFG_rules_iff _).mpr (.inl ⟨q, hq, rfl⟩)
-    have hprod : N.toCFG.Produces [.nonterminal none] [.nonterminal (some q)] :=
-      ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨_, hr, rfl, rfl⟩
-    exact hprod.trans_derives (N.derives_toCFG_of_reaches ht)
-
-/-- **Proposition 14.3** [GecsegSteinby1997, Vol. III, Ch. 1, §14, p. 33]:
-the yield of every recognizable (regular) tree language over a finite ranked alphabet `A` and
-finite frontier alphabet `T` is a context-free word language. -/
-theorem IsRegular.isContextFree_yieldLanguage {A : RankedAlphabet.{v}} {T : Type u}
-    [Fintype T] [DecidableEq T] {K : Set (RTree (A.withLeaves T))} (hK : IsRegular K) :
-    (yieldLanguage K).IsContextFree := by
-  rcases (isRegular_iff_exists_nfta K).mp hK with ⟨N, rfl⟩
-  exact ⟨N.toCFG, N.language_toCFG⟩
-
-/-! ### Production Trees, CFG Derivations, and Proposition 14.2 -/
-
 /-- The finite ranked alphabet of productions of a context-free grammar `g`, where each rule
 `r ∈ g.rules` has rank `r.output.length` (so `ε`-rules are nullary operator symbols of rank `0`)
-[GecsegSteinby1997, §14]. -/
+[GecsegSteinby1997]. -/
 abbrev ruleAlphabet {T : Type u} [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] : RankedAlphabet.{u} where
   Symbol := { r // r ∈ g.rules }
@@ -524,14 +316,13 @@ theorem derives_iff_exists_isDerivationTree {T : Type u} [Fintype T] [DecidableE
   · rintro ⟨t, ht, rfl⟩
     exact ht.derives
 
-/-- The tree language of derivation trees of `g` rooted at `g.initial`
-[GecsegSteinby1997, §14]. -/
+/-- The tree language of derivation trees of `g` rooted at `g.initial` [GecsegSteinby1997]. -/
 @[expose] def derivationTrees {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
     Set (RTree ((ruleAlphabet g).withLeaves T)) :=
   { t | IsDerivationTree g (.nonterminal g.initial) t }
 
-/-- The yield of `derivationTrees g` is `g.language` [GecsegSteinby1997, §14]. -/
+/-- The yield of `derivationTrees g` is `g.language` [GecsegSteinby1997]. -/
 @[simp] theorem yieldLanguage_derivationTrees {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
     yieldLanguage (derivationTrees g) = g.language := by
@@ -539,11 +330,12 @@ theorem derives_iff_exists_isDerivationTree {T : Type u} [Fintype T] [DecidableE
   simp [ContextFreeGrammar.mem_language_iff, derives_iff_exists_isDerivationTree,
     derivationTrees]
 
-/-- **Recognizability of derivation trees** [GecsegSteinby1997, §14, Proposition 14.2]:
+/-- **Bottom-up recognizability of derivation trees** [GecsegSteinby1997]:
 the set of derivation trees of any context-free grammar `g` over a finite alphabet `T` is a
 regular (recognizable) tree language, witnessed directly by a bottom-up deterministic finite tree
 automaton whose states track active nonterminals and terminals of `g` (without requiring `g.NT` to
-be finite). -/
+be finite). The deterministic top-down recognizer refinement remains tracked on #14909 (alongside
+#14869 and #15115). -/
 theorem isRegular_derivationTrees {T : Type u} [Fintype T] [DecidableEq T]
     (g : ContextFreeGrammar T) [DecidableEq g.NT] :
     IsRegular (derivationTrees g) := by
@@ -608,9 +400,11 @@ theorem isRegular_derivationTrees {T : Type u} [Fintype T] [DecidableEq T]
   rw [Finset.mem_singleton]
   exact heval t (.nonterminal g.initial) (by simp [enc, hinit])
 
-/-- **Proposition 14.2** [GecsegSteinby1997, Vol. III, Ch. 1, §14, p. 33]:
-every context-free language over a finite alphabet `T` is the yield of a recognizable (regular)
-tree language over `A.withLeaves T` for some finite ranked alphabet `A`. -/
+/-- **Context-free languages are yields of recognizable tree languages** [GecsegSteinby1997]:
+every context-free language over a finite alphabet `T` is the yield of a bottom-up recognizable
+(regular) tree language over `A.withLeaves T` for some finite ranked alphabet `A` (the aggregate
+yield direction; the deterministic top-down recognizer refinement remains tracked on #14909
+alongside #14869 and #15115). -/
 theorem exists_isRegular_yieldLanguage_of_isContextFree {T : Type u} [Fintype T] [DecidableEq T]
     {L : Language T} (hL : L.IsContextFree) :
     ∃ (A : RankedAlphabet.{u}) (K : Set (RTree (A.withLeaves T))),
@@ -620,8 +414,129 @@ theorem exists_isRegular_yieldLanguage_of_isContextFree {T : Type u} [Fintype T]
   exact ⟨ruleAlphabet g, derivationTrees g, isRegular_derivationTrees g,
     yieldLanguage_derivationTrees g⟩
 
-/-- **Context-free languages as yields of recognizable tree languages**
-[GecsegSteinby1997, Vol. III, Ch. 1, §14, Propositions 14.2–14.3, p. 33]:
+/-! ### Recognizable Tree Languages Have Context-Free Yields -/
+
+/-- Computable context-free grammar whose generated language is `yieldLanguage N.language`
+[GecsegSteinby1997].
+The nonterminals are `Option N.State` with fresh start symbol `none`, start rules
+`none → [some q]` for `q ∈ N.accept`, leaf rules `some q → [a]` for `q ∈ N.delta (.inr a) _`, and
+operator rules `some q → some (qs 0) ⋯ some (qs (k - 1))` for `q ∈ N.delta (.inl f) qs` (which
+become `ε`-rules `some q → []` when `A.rank f = 0`). -/
+abbrev NFTA.toCFG {A : RankedAlphabet.{v}} {T : Type u} [Fintype T] [DecidableEq T]
+    (N : NFTA (A.withLeaves T)) : ContextFreeGrammar T where
+  NT := Option N.State
+  initial := none
+  rules :=
+    (N.accept.image fun q => ⟨none, [.nonterminal (some q)]⟩) ∪
+    (Finset.univ.biUnion fun a : T =>
+      (N.delta (Sum.inr a) Fin.elim0).image fun q => ⟨some q, [.terminal a]⟩) ∪
+    (Finset.univ.biUnion fun f : A.Symbol =>
+      Finset.univ.biUnion fun qs : Fin (A.rank f) → N.State =>
+        (N.delta (Sum.inl f) qs).image fun q =>
+          ⟨some q, List.ofFn fun i => .nonterminal (some (qs i))⟩)
+
+private theorem NFTA.mem_toCFG_rules_iff {A : RankedAlphabet.{v}} {T : Type u}
+    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T))
+    (r : ContextFreeRule T (Option N.State)) :
+    r ∈ N.toCFG.rules ↔
+      (∃ q ∈ N.accept, r = ⟨none, [.nonterminal (some q)]⟩) ∨
+      (∃ (a : T) (q : N.State), q ∈ N.delta (Sum.inr a) Fin.elim0 ∧
+        r = ⟨some q, [.terminal a]⟩) ∨
+      (∃ (f : A.Symbol) (qs : Fin (A.rank f) → N.State) (q : N.State),
+        q ∈ N.delta (Sum.inl f) qs ∧
+        r = ⟨some q, List.ofFn fun i => .nonterminal (some (qs i))⟩) := by
+  simp only [Finset.mem_union, Finset.mem_image, Finset.mem_biUnion, Finset.mem_univ,
+    true_and, or_assoc]
+  refine or_congr (exists_congr fun _ => and_congr_right fun _ => eq_comm)
+    (or_congr (exists_congr fun _ => exists_congr fun _ => and_congr_right fun _ => eq_comm)
+      (exists_congr fun _ => exists_congr fun _ => exists_congr fun _ =>
+        and_congr_right fun _ => eq_comm))
+
+private theorem NFTA.derives_toCFG_of_reaches {A : RankedAlphabet.{v}} {T : Type u}
+    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T)) {t : RTree (A.withLeaves T)}
+    {q : N.State} (h : N.Reaches t q) :
+    N.toCFG.Derives [.nonterminal (some q)] (t.yield.map .terminal) := by
+  induction h with
+  | node s children qs q _ hstep ih =>
+    cases s with
+    | inr a =>
+      have hqs : qs = Fin.elim0 := funext fun i => i.elim0
+      exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
+        ⟨_, (N.mem_toCFG_rules_iff _).mpr (.inr (.inl ⟨a, q, hqs ▸ hstep, rfl⟩)), rfl, rfl⟩).single
+    | inl f =>
+      exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
+        ⟨_, (N.mem_toCFG_rules_iff _).mpr (.inr (.inr ⟨f, qs, q, hstep, rfl⟩)), rfl, rfl⟩
+        ).trans_derives (derives_ofFn_flatten _ (fun i => (children i).yield) ih)
+
+private theorem NFTA.reaches_of_isDerivationTree {A : RankedAlphabet.{v}} {T : Type u}
+    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T))
+    (d : RTree ((ruleAlphabet N.toCFG).withLeaves T)) :
+    ∀ q : N.State, IsDerivationTree N.toCFG (.nonterminal (some q)) d →
+      ∃ t : RTree (A.withLeaves T), N.Reaches t q ∧ t.yield = d.yield := by
+  induction d with
+  | node sym children ih =>
+    intro q hd
+    rcases sym with ⟨r, hr⟩ | a
+    · rcases isDerivationTree_rule_iff.mp hd with ⟨hq, hch⟩
+      rcases (N.mem_toCFG_rules_iff r).mp hr with
+        ⟨_, _, rfl⟩ | ⟨a, _, hstep, rfl⟩ | ⟨f, qs, _, hstep, rfl⟩
+      · cases hq
+      · cases hq
+        have hy0 : ∀ c, IsDerivationTree N.toCFG (.terminal a) c → c.yield = [a] := fun _ h => by
+          cases h
+          rfl
+        refine ⟨.node (Sum.inr a) Fin.elim0,
+          .node (Sum.inr a) Fin.elim0 Fin.elim0 q (fun i => i.elim0) hstep, ?_⟩
+        rw [RTree.yield_leaf, RTree.yield_node]
+        simpa [List.ofFn_succ] using (hy0 _ (hch 0)).symm
+      · cases hq
+        choose ch hreach hy using fun i : Fin (A.rank f) =>
+          ih (i.cast List.length_ofFn.symm) (qs i)
+            (by simpa using hch (i.cast List.length_ofFn.symm))
+        refine ⟨.node (Sum.inl f) ch,
+          @NFTA.Reaches.node _ N (Sum.inl f) ch qs q hreach hstep, ?_⟩
+        rw [RTree.yield_node, RTree.yield_node]
+        congr 1
+        refine List.ext_getElem (by simp) fun i h₁ _ => ?_
+        simpa [Fin.cast] using hy ⟨i, by simpa using h₁⟩
+    · cases isDerivationTree_leaf_iff.mp hd
+
+/-- The context-free grammar `N.toCFG` generates the exact yield language of `N`
+[GecsegSteinby1997]. -/
+@[simp] theorem NFTA.language_toCFG {A : RankedAlphabet.{v}} {T : Type u}
+    [Fintype T] [DecidableEq T] (N : NFTA (A.withLeaves T)) :
+    N.toCFG.language = yieldLanguage N.language := by
+  ext w
+  rw [ContextFreeGrammar.mem_language_iff, mem_yieldLanguage_iff]
+  constructor
+  · intro hder
+    obtain ⟨d, hd, rfl⟩ :=
+      (derives_iff_exists_isDerivationTree N.toCFG (.nonterminal none) w).mp hder
+    rcases d with ⟨⟨r, hr⟩ | a, children⟩
+    · rcases isDerivationTree_rule_iff.mp hd with ⟨hnone, hch⟩
+      rcases (N.mem_toCFG_rules_iff r).mp hr with
+        ⟨q, hq, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
+      · obtain ⟨t, ht, hy⟩ := N.reaches_of_isDerivationTree _ q (hch 0)
+        refine ⟨t, ⟨q, hq, ht⟩, ?_⟩
+        rw [RTree.yield_node]
+        simpa [List.ofFn_succ] using hy
+      · cases hnone
+      · cases hnone
+    · cases isDerivationTree_leaf_iff.mp hd
+  · rintro ⟨t, ⟨q, hq, ht⟩, rfl⟩
+    exact (ContextFreeGrammar.produces_nonterminal_iff.mpr
+      ⟨_, (N.mem_toCFG_rules_iff _).mpr (.inl ⟨q, hq, rfl⟩), rfl, rfl⟩).trans_derives
+      (N.derives_toCFG_of_reaches ht)
+
+/-- The yield of every recognizable (regular) tree language over a finite ranked alphabet `A` and
+finite frontier alphabet `T` is a context-free word language [GecsegSteinby1997]. -/
+theorem IsRegular.isContextFree_yieldLanguage {A : RankedAlphabet.{v}} {T : Type u}
+    [Fintype T] [DecidableEq T] {K : Set (RTree (A.withLeaves T))} (hK : IsRegular K) :
+    (yieldLanguage K).IsContextFree := by
+  rcases (isRegular_iff_exists_nfta K).mp hK with ⟨N, rfl⟩
+  exact ⟨N.toCFG, N.language_toCFG⟩
+
+/-- **Context-free languages as yields of recognizable tree languages** [GecsegSteinby1997]:
 a word language `L : Language T` over a finite alphabet `T` is context-free if and only if it is
 the yield of some recognizable (regular) `ΣX`-tree language over `A.withLeaves T` for a finite
 ranked alphabet `A`. -/
@@ -652,18 +567,8 @@ private example :
     (∀ (A : RankedAlphabet.{0}) (_ : ∀ f : A.Symbol, 0 < A.rank f)
       (K : Set (RTree (A.withLeaves Empty))), [] ∉ yieldLanguage K) := by
   refine ⟨?_, fun A hpos K ⟨t, _, ht⟩ => RTree.yield_ne_nil_of_pos_rank hpos t ht⟩
-  refine (isContextFree_iff_exists_isRegular_yield ({[]} : Language Empty)).mp ?_
-  refine ⟨⟨Unit, (), {⟨(), []⟩}⟩, Language.ext fun w => ?_⟩
-  rw [ContextFreeGrammar.mem_language_iff, ContextFreeGrammar.derives_nonterminal_iff]
-  change (_ ∨ _) ↔ w = []
-  constructor
-  · rintro (h | ⟨r, hr, _, hd⟩)
-    · cases w <;> simp at h
-    · obtain rfl := Finset.mem_singleton.mp hr
-      have hnil := (ContextFreeGrammar.derives_map_terminal_iff (w := [])).mp hd
-      exact List.map_eq_nil_iff.mp hnil
-  · rintro rfl
-    exact .inr ⟨⟨(), []⟩, Finset.mem_singleton_self _, rfl, .refl _⟩
+  exact (isContextFree_iff_exists_isRegular_yield ({[]} : Language Empty)).mp
+    (Language.IsContextFree.of_finite (Set.finite_singleton []))
 
 -- Witness 3: CFG with `S → a S b | ε` accepts `[]` and `[true, false]` via `derivationTrees`
 -- and rejects `[false, true]`.
