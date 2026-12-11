@@ -404,6 +404,7 @@ section Rows
 
 variable {K : Type*} [Field K] [CharZero K] {n nb : ℕ} (φ : Fin n → K) (i : Fin nb → K)
 
+omit [CharZero K] in
 private theorem sum_indicator_eq_potential (p : ℕ) :
     ∑ j : Fin n, ((if p = j.val + 1 then 1 else 0 : ℚ) : K) * φ j = potential φ p := by
   rw [potential_eq_sum]
