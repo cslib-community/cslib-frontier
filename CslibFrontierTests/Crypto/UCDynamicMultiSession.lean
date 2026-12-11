@@ -928,7 +928,7 @@ example :
   rw [advantage, hreal, hid, Game.advantage_pure_false]
   simp [Game.succProbability]
 
-/-! ### Concrete call budgets, composed upper bounds, and OR-hybrid sharpness witnesses -/
+/-! ### Composed upper bounds and OR-hybrid sharpness witnesses -/
 
 open scoped NNReal in
 /-- `composeFamily_coinOutput_emulatesDummyWithin` composes nontrivial per-session rational coins

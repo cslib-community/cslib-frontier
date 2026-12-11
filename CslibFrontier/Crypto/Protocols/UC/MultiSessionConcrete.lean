@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.ZeroCoin
 import CslibFrontier.Tactic.ENNRealToNNReal
 
