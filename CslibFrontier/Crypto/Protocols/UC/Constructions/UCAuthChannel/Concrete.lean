@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Secu
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Handlers
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
 # Concrete UC security and boundary separations for `UCAuthChannel`
@@ -632,44 +631,47 @@ private theorem authChanStep_invalidKey_none (D : AuthChanDomains) (κ : ℕ)
     dsimp only [List.foldl_cons, List.foldl_nil] at hfold ⊢
     rw [hs₁, hfold]
 
-private theorem authState_input_sec_slot_ne (dom' : ℕ → List Bool → Bool) (κ : ℕ)
-    (i : Fin 2) (x : AuthInput) (sA : AuthState) (m : List Bool) (hdm' : dom' κ m = false)
-    (hs : sA.secParam = κ ∧ sA.slot.msg ≠ some m) :
-    (AuthState.input dom' i x sA).2.secParam = κ ∧
-      (AuthState.input dom' i x sA).2.slot.msg ≠ some m := by
-  have hf := AuthState.input_facts dom' i x sA
-  refine ⟨hf.1.trans hs.1, fun hsome => ?_⟩
-  rcases hf.2.2.2 m hsome with hprev | ⟨_, _, hdom⟩
-  · exact hs.2 hprev
-  · rw [hs.1, hdm'] at hdom
-    exact Bool.false_ne_true hdom
-
-private theorem fauth_corruptRouter_liftNet_inv {α : Type} (dom' : ℕ → List Bool → Bool)
-    (κ : ℕ) (C : Finset (Fin 2)) (m : List Bool) (hdm' : dom' κ m = false)
-    (prog : ProbOracleComp (netSpec (RoutedNetQ 2 AuthInput AuthBackdoor)
-      (RoutedNetR (List Bool) (Option (List Bool)))) α)
-    (sF : AuthState) (hs : sF.secParam = κ ∧ sF.slot.msg ≠ some m) {y : α × AuthState}
-    (hy : y ∈ (Machine.closeEval
-      ((corruptRouter C ((fauth dom').toProtocol κ C)).runFrom (liftNet prog) sF)).support) :
-    y.2.secParam = κ ∧ y.2.slot.msg ≠ some m := by
-  refine ProbOracleComp.runWith_invariant _ (fun sA => sA.secParam = κ ∧ sA.slot.msg ≠ some m)
-    (fun q sA hinv r yA hyA => ?_) prog sF hs y.1 y.2 <|
-    (congrArg (fun p => y ∈ p.support)
-      (closeEval_runFrom_liftNet (corruptRouter C ((fauth dom').toProtocol κ C)) prog sF)).mp hy
-  have hyA' : (r, yA) ∈ (PMF.pure (authRouted dom' C q sA)).support := by
-    rw [← Machine.closeEval_pure]
-    exact (congrArg (fun p => (r, yA) ∈ (Machine.closeEval p).support)
-      (fauth_corruptRouter_handle_inr dom' κ C q sA)).mp hyA
-  replace hyA' : yA = (routedPure C (AuthState.input dom') AuthState.backdoor q sA).2 :=
-    (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hyA')).2
-  rw [hyA']
-  rcases q with ⟨i, x⟩ | b
-  · rw [routedPure_inl]
-    by_cases hi : i ∈ C
-    · simpa [hi] using authState_input_sec_slot_ne dom' κ i x sA m hdm' hinv
-    · simp [hi, hinv]
-  · rw [routedPure_inr]
-    cases b with
+private theorem fauth_exec_runFrom_slot_ne {α : Type} (dom' : ℕ → List Bool → Bool) (κ : ℕ)
+    (C : Finset (Fin 2))
+    (S : ExecAdversary 2 AuthInput (List Bool) AuthBackdoor
+      (Option (List Bool)) AuthChanRealQ AuthChanRealR)
+    (m : List Bool) (hdm' : dom' κ m = false)
+    (prog : ProbOracleComp (execSpec 2 AuthInput (List Bool) AuthChanRealQ AuthChanRealR) α)
+    {st₀ st₁ : (execMachine (fauth dom').toProtocol S κ C).State}
+    (hst₀ : st₀ ∈ (execMachine (fauth dom').toProtocol S κ C).init.eval.support)
+    {a : α}
+    (hx : (a, st₁) ∈ (Machine.closeEval
+      ((execMachine (fauth dom').toProtocol S κ C).runFrom prog st₀)).support) :
+    st₁.2.secParam = κ ∧ st₁.2.slot.msg ≠ some m := by
+  have hinit2 : st₀.2 = { secParam := κ } :=
+    (PMF.mem_support_pure_iff _ _).mp (mem_support_execMachine_init hst₀).2
+  refine (execMachine_invariant_of_mem_support_runFrom (fauth dom').toProtocol S κ C
+    (fun s₀ s₁ => (s₀.secParam = κ ∧ s₀.slot.msg ≠ some m) →
+      s₁.secParam = κ ∧ s₁.slot.msg ≠ some m)
+    (fun _ h => h) (fun h1 h2 hs => h2 (h1 hs)) (fun q₀ s r hr => ?_) prog st₀ hx)
+    (hinit2 ▸ ⟨rfl, by simp⟩)
+  intro hinv
+  rcases q₀ with ⟨i, x⟩ | q
+  · let r' : Option (List Bool) × AuthState := r
+    let s' : AuthState := s
+    change r' ∈ (Machine.closeEval
+      (ProbOracleComp.sample (pure (AuthState.input dom' i x s')))).support at hr
+    rw [ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hr
+    obtain ⟨f1, _, _, f4⟩ := AuthState.input_facts dom' i x s'
+    change r'.2.secParam = κ ∧ r'.2.slot.msg ≠ some m
+    rw [hr]
+    refine ⟨f1.trans hinv.1, fun hsome => ?_⟩
+    rcases f4 m hsome with hprev | ⟨_, _, hdom⟩
+    · exact hinv.2 hprev
+    · rw [hinv.1, hdm'] at hdom; exact Bool.false_ne_true hdom
+  · let r' : Option (List Bool) × AuthState := r
+    let s' : AuthState := s
+    change r' ∈ (Machine.closeEval
+      (ProbOracleComp.sample (pure (AuthState.backdoor q s')))).support at hr
+    rw [ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hr
+    change r'.2.secParam = κ ∧ r'.2.slot.msg ≠ some m
+    rw [hr]
+    cases q with
     | leak => exact hinv
     | release => exact ⟨hinv.1, by simpa [AuthState.backdoor, AuthSlot.release_msg] using hinv.2⟩
 
@@ -685,56 +687,6 @@ private def honestDeliverPrefixBody (m pk σ : List Bool) (ok : Bool) :
   ProbOracleComp.query (.inr (.inr (.inr (.inr (.deliverVerify ok))))) >>= fun _ =>
   ProbOracleComp.query (.inr (.inr (.inl (.inr .tickReceiver)))) >>= fun _ =>
   pure ()
-
-private theorem fauth_exec_honestDeliverPrefix_slot_ne (dom' : ℕ → List Bool → Bool) (κ : ℕ)
-    (C : Finset (Fin 2))
-    (S : ExecAdversary 2 AuthInput (List Bool) AuthBackdoor
-      (Option (List Bool)) AuthChanRealQ AuthChanRealR)
-    (m pk σ : List Bool) (ok : Bool) (hdm' : dom' κ m = false)
-    {st₀ st₉ : (execMachine (fauth dom').toProtocol S κ C).State}
-    (hst₀ : st₀ ∈ (execMachine (fauth dom').toProtocol S κ C).init.eval.support)
-    (hst₉ : ((), st₉) ∈ (Machine.closeEval
-      ((execMachine (fauth dom').toProtocol S κ C).runFrom
-        (honestDeliverPrefixBody m pk σ ok) st₀)).support) :
-    st₉.2.secParam = κ ∧ st₉.2.slot.msg ≠ some m := by
-  have hinit2 : st₀.2 = { secParam := κ } :=
-    (PMF.mem_support_pure_iff _ _).mp (mem_support_execMachine_init hst₀).2
-  have hsat : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun _ => True))
-      (honestDeliverPrefixBody m pk σ ok) := by
-    dsimp only [honestDeliverPrefixBody]
-    repeat refine .bind (.query trivial) fun _ => ?_
-    exact .pure _
-  refine (Machine.mem_support_closeEval_runFrom_invariant
-    (execMachine (fauth dom').toProtocol S κ C) (fun _ => True)
-    (fun a b => (a.2.secParam = κ ∧ a.2.slot.msg ≠ some m) →
-      b.2.secParam = κ ∧ b.2.slot.msg ≠ some m)
-    (fun _ h => h) (fun h1 h2 hs => h2 (h1 hs)) _ hsat st₀ hst₉ fun q s' y _ hy => ?_)
-    (hinit2 ▸ ⟨rfl, by simp⟩)
-  intro hinv
-  rcases q with ⟨i, x⟩ | a
-  · by_cases hi : i ∈ C
-    · rw [execMachine_handle_inl_of_mem _ _ κ C hi, StateT.run_pure,
-        Machine.mem_support_closeEval_pure] at hy
-      subst hy; exact hinv
-    · rw [execMachine_handle_inl_of_notMem _ _ κ C hi] at hy
-      obtain ⟨r, st1, st2⟩ := y
-      let st2' : AuthState := st2
-      have hp : (r, (st1, st2')) ∈ (Machine.closeEval (pure ((AuthState.input dom' i x s'.2).1,
-          (s'.1, (AuthState.input dom' i x s'.2).2)))).support :=
-        (congrArg (fun p => (r, (st1, st2')) ∈ (Machine.closeEval p).support)
-          (map_pure (fun p : Option (List Bool) × AuthState => (p.1, s'.1, p.2))
-            (AuthState.input dom' i x s'.2))).mp hy
-      have hst2 : st2' = (AuthState.input dom' i x s'.2).2 := congrArg (fun p => p.2.2)
-        ((PMF.mem_support_pure_iff _ _).mp
-          ((congrArg (fun μ => (r, (st1, st2')) ∈ μ.support) (Machine.closeEval_pure _)).mp hp))
-      change st2'.secParam = κ ∧ st2'.slot.msg ≠ some m
-      rw [hst2]
-      exact authState_input_sec_slot_ne dom' κ i x s'.2 m hdm' hinv
-  · rw [execMachine_handle_inr, Machine.mem_support_closeEval_map] at hy
-    rcases hy with ⟨⟨_, sF'⟩, hz, hy⟩
-    have hp : y.2.2 = sF' := (congrArg (fun p => p.2.2) hy).symm
-    rw [hp]
-    exact fauth_corruptRouter_liftNet_inv dom' κ C m hdm' _ s'.2 hinv hz
 
 end PrivateEnvHelpers
 
@@ -878,7 +830,7 @@ theorem succProbability_fauth_honestDeliver_eq_zero (dom' : ℕ → List Bool �
     by_cases hx : Machine.closeEval
         (M.runFrom (honestDeliverPrefixBody m pk σ ok) st₀) ((), st₉) = 0
     · simp [hx]
-    · have hne := (fauth_exec_honestDeliverPrefix_slot_ne dom' κ C S m pk σ ok hdm'
+    · have hne := (fauth_exec_runFrom_slot_ne dom' κ C S m hdm' (honestDeliverPrefixBody m pk σ ok)
         ((PMF.mem_support_iff _ _).mpr hst₀) ((PMF.mem_support_iff _ _).mpr hx)).2
       have hclose : (Machine.closeEval (M.runFrom
           (ProbOracleComp.query (.inl ((1 : Fin 2), .recv)) >>= fun r =>
