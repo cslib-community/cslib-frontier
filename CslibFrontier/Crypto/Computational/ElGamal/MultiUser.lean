@@ -39,7 +39,7 @@ The adaptive LR-oracle formalization achieves **factor-`1`** tight reductions to
 single-instance `DDH` (factor `2` on left-vs-right two-world `Game.advantage`, with zero
 `users n * challenges n` hybrid-argument loss):
 
-* **Adaptive LR-oracle multi-user, multi-challenge IND-CPA (`WordOracleComp Unit Bool`):** an
+* **Adaptive LR-oracle multi-user, multi-challenge IND-CPA (`FunctionOracleComp Unit Bool`):** an
   oracle adversary receives `(d, pks)` and adaptively queries a left-or-right encryption oracle on
   encoded `MultiUserChallengeQuery` requests (either capped at `challenges n` queries or uncapped
   with the query cap derived from `IsOraclePPT` and polynomially bounded description length).
@@ -161,10 +161,11 @@ private noncomputable def adaptiveElGamalOracle (u q : ℕ) (d : F.Desc)
   else
     PMF.pure ([], cnt)
 
-/-- Adaptive LR-oracle multi-user, multi-challenge ElGamal IND-CPA game (`WordOracleComp Unit Bool`)
-enforcing at most `challenges n` oracle queries via the stateful counter `cnt`. -/
+/-- Adaptive LR-oracle multi-user, multi-challenge ElGamal IND-CPA game
+(`FunctionOracleComp Unit Bool`) enforcing at most `challenges n` oracle queries via the stateful
+counter `cnt`. -/
 private noncomputable def multiUserAdaptiveGame (setup : ℕ → PMF F.Desc)
-    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit Bool)
     (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) (users n)
@@ -231,7 +232,7 @@ private def adaptiveMultiDDHOracle (users challenges : ℕ → ℕ) (bit : Bool)
 /-- Multi-DDH distinguisher realizing the tight factor-`1` adaptive LR-oracle reduction
 (after [BonehShoup2023], Exercise 10.11, and [BellareBoldyrevaMicali2000]). -/
 noncomputable def adaptiveToMultiDDH (users challenges : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool) (bit : Bool) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (bit : Bool) :
     F.toPrimeOrderGroupFamily.MultiDDHDistinguisher :=
   fun n d blocks => do
     let x : F.MultiDDHInput := ⟨n, d, blocks⟩
@@ -276,7 +277,7 @@ call against `q` and answering with `([], cnt)` once exhausted. -/
 /-- Executable `ProbComp` query-capped adaptive LR-oracle multi-user, multi-challenge ElGamal
 IND-CPA game sampling user keys with `F.sampleExp` and encrypting via `F.elGamalEncryptProb`. -/
 @[expose] noncomputable def multiUserAdaptiveProbGame (d : ℕ → F.Desc)
-    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit Bool)
     (bit : Bool) (n : ℕ) : ProbComp Bool := do
   let α ← OracleComp.replicate (users n) (F.sampleExp n (d n))
   let pks := α.map fun a => (a : ZMod (F.order (d n))) • F.generator (d n)
@@ -288,7 +289,7 @@ IND-CPA game sampling user keys with `F.sampleExp` and encrypting via `F.elGamal
 /-- Executable `ProbComp` uncapped adaptive LR-oracle multi-user, multi-challenge ElGamal IND-CPA
 game sampling user keys with `F.sampleExp` and encrypting via `F.elGamalEncryptProb`. -/
 @[expose] noncomputable def multiUserAdaptiveUncappedProbGame (d : ℕ → F.Desc) (users : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool) (bit : Bool) (n : ℕ) : ProbComp Bool := do
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (bit : Bool) (n : ℕ) : ProbComp Bool := do
   let α ← OracleComp.replicate (users n) (F.sampleExp n (d n))
   let pks := α.map fun a => (a : ZMod (F.order (d n))) • F.generator (d n)
   let inp : MultiUserPKInput F.toPrimeOrderGroupFamily := ⟨n, d n, pks⟩
@@ -362,7 +363,7 @@ private theorem computableInPolyTime_rawAdaptiveMultiDDHOracle (F : DecodablePri
 theorem isPPT_adaptiveToMultiDDH {users challenges : ℕ → ℕ}
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary)
-    {A : ℕ → List Bool → WordOracleComp Unit Bool} (hA : IsOraclePPT encBool A) (bit : Bool) :
+    {A : ℕ → List Bool → FunctionOracleComp Unit Bool} (hA : IsOraclePPT encBool A) (bit : Bool) :
     (F.adaptiveToMultiDDH users challenges A bit).IsPPT := by
   have hprepare : ComputableInPolyTime
       (fun x : F.MultiDDHInput =>
@@ -451,7 +452,7 @@ private theorem runWith_adaptiveMultiDDH_blocks_congr (users challenges : ℕ �
     (cnt : ℕ)
     (hagree : ∀ i s, cnt ≤ s → (bl1.getD i (0, [])).2.getD s (0, 0) =
       (bl2.getD i (0, [])).2.getD s (0, 0))
-    (p : WordOracleComp Unit Bool) :
+    (p : FunctionOracleComp Unit Bool) :
     ∀ s, cnt ≤ s →
       (ProbOracleComp.runWith (fun req st =>
         ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl1⟩ req st)) p s) =
@@ -523,7 +524,7 @@ private theorem runWith_adaptiveMultiDDH_eq_of_valid_step {V : Type*} [Fintype V
       target req cnt = PMF.pure ([], cnt + 1))
     (hexhaust : ∀ req cnt, ¬ cnt < challenges n → target req cnt = PMF.pure ([], cnt))
     (hvalid : ∀ (q : Unit × List Bool) (qry : MultiUserChallengeQuery)
-      (cont : List Bool → WordOracleComp Unit Bool) (cnt : ℕ),
+      (cont : List Bool → FunctionOracleComp Unit Bool) (cnt : ℕ),
       cnt < challenges n → decodeQueryWord q.2 = some qry →
       (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg)) = true →
       (∀ a cnt',
@@ -537,7 +538,7 @@ private theorem runWith_adaptiveMultiDDH_eq_of_valid_step {V : Type*} [Fintype V
           ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks T⟩
             req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
       (ProbOracleComp.runWith target (ProbOracleComp.query q >>= cont) cnt).map Prod.fst)
-    (p : WordOracleComp Unit Bool) :
+    (p : FunctionOracleComp Unit Bool) :
     ∀ cnt,
       ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → V)).bind fun T =>
         (ProbOracleComp.runWith (fun req st =>
@@ -628,7 +629,7 @@ private theorem adaptiveMultiDDHOracle_real_valid_eval (users challenges : ℕ �
 private theorem runWith_adaptiveMultiDDH_real_valid_step (users challenges : ℕ → ℕ)
     (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
     (q : Unit × List Bool) (qry : MultiUserChallengeQuery)
-    (cont : List Bool → WordOracleComp Unit Bool) (cnt : ℕ)
+    (cont : List Bool → FunctionOracleComp Unit Bool) (cnt : ℕ)
     (hcnt : cnt < challenges n) (hdec : decodeQueryWord q.2 = some qry)
     (hguard : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
       F.isElem (d, qry.rightMsg)) = true)
@@ -695,7 +696,7 @@ private theorem runWith_adaptiveMultiDDH_real_valid_step (users challenges : ℕ
 /-- Exact distributional identity between `multiDDHRealGame` on `adaptiveToMultiDDH` and
 `multiUserAdaptiveGame`. -/
 private theorem multiDDHRealGame_adaptiveToMultiDDH (setup : ℕ → PMF F.Desc)
-    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit Bool)
     (bit : Bool) (n : ℕ) :
     F.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
       (F.adaptiveToMultiDDH users challenges A bit) n =
@@ -754,7 +755,7 @@ private noncomputable def adaptiveRandomElGamalOracle (F : DecodablePrimeOrderGr
 private theorem runWith_adaptiveMultiDDH_random_valid_step (users challenges : ℕ → ℕ)
     (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
     (q : Unit × List Bool) (qry : MultiUserChallengeQuery)
-    (cont : List Bool → WordOracleComp Unit Bool) (cnt : ℕ)
+    (cont : List Bool → FunctionOracleComp Unit Bool) (cnt : ℕ)
     (hcnt : cnt < challenges n) (hdec : decodeQueryWord q.2 = some qry)
     (hguard : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
       F.isElem (d, qry.rightMsg)) = true)
@@ -830,7 +831,7 @@ private theorem runWith_adaptiveMultiDDH_random_valid_step (users challenges : �
 /-- Exact bit-independence of `multiDDHRandomGame` on `adaptiveToMultiDDH`: challenge
 ciphertexts mask the bit unconditionally when tuples come from `multiDDHRandomBlockLaw`. -/
 private theorem multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true (setup : ℕ → PMF F.Desc)
-    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
       (F.adaptiveToMultiDDH users challenges A false) n =
     F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
@@ -874,7 +875,7 @@ private theorem multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true (setup : ℕ
 
 private theorem runWith_capped_eq_uncapped_of_isQueryBounded
     (q : ℕ) (reply : List Bool → PMF (List Bool))
-    {p : WordOracleComp Unit Bool} {k : ℕ} (hk : p.IsQueryBounded k) :
+    {p : FunctionOracleComp Unit Bool} {k : ℕ} (hk : p.IsQueryBounded k) :
     ∀ cnt, cnt + k ≤ q →
       (ProbOracleComp.runWith
         (fun (req : Unit × List Bool) cnt =>
@@ -910,7 +911,7 @@ private theorem runWith_capped_eq_uncapped_of_isQueryBounded
 multi-user ElGamal reduction to `MultiDDH`, tight factor-`2` bound on
 left-vs-right `advantage` with zero `users n * challenges n` hybrid loss. -/
 private theorem advantage_multiUserAdaptiveGame_le_multiDDH (setup : ℕ → PMF F.Desc)
-    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game.advantage (F.multiUserAdaptiveGame setup users challenges A false n)
         (F.multiUserAdaptiveGame setup users challenges A true n) ≤
       Game.advantage
@@ -935,7 +936,7 @@ private theorem advantage_multiUserAdaptiveGame_le_multiDDH (setup : ℕ → PMF
 multi-user ElGamal reduction to single-instance `DDH`, tight factor-`2`
 bound on left-vs-right `advantage` with zero `users n * challenges n` hybrid loss. -/
 private theorem advantage_multiUserAdaptiveGame_le_ddh (setup : ℕ → PMF F.Desc)
-    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game.advantage (F.multiUserAdaptiveGame setup users challenges A false n)
         (F.multiUserAdaptiveGame setup users challenges A true n) ≤
       Game.advantage
@@ -969,7 +970,7 @@ private theorem DDH.multiUserAdaptive_indcpa_ideal {setup : ℕ → PMF F.Desc}
     (hDDH : F.DDH setup)
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
-    ∀ A : ℕ → List Bool → WordOracleComp Unit Bool, IsOraclePPT encBool A →
+    ∀ A : ℕ → List Bool → FunctionOracleComp Unit Bool, IsOraclePPT encBool A →
       Negligible (fun n => Game.advantage
         (F.multiUserAdaptiveGame setup users challenges A false n)
         (F.multiUserAdaptiveGame setup users challenges A true n)) := by
@@ -985,7 +986,7 @@ private theorem DDH.multiUserAdaptive_indcpa_ideal {setup : ℕ → PMF F.Desc}
 
 private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
     (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool)
     {ce ke cq dq : ℕ}
     (hele : ∀ desc : F.Desc, ∀ y : F.Carrier desc,
       (F.encode desc y).length ≤ ce * ((F.encDesc desc).length + 1) ^ ke)
@@ -1042,7 +1043,7 @@ private theorem isQueryBounded_uncapped_pk {F : DecodablePrimeOrderGroupFamily}
 private theorem exists_uncapped_challenges {d : ℕ → F.Desc} {users : ℕ → ℕ}
     (hd : PolynomiallyBounded fun n => (F.encDesc (d n)).length)
     (husers : ComputableInPolyTime users encUnary encUnary)
-    {A : ℕ → List Bool → WordOracleComp Unit Bool} (hA : IsOraclePPT encBool A) :
+    {A : ℕ → List Bool → FunctionOracleComp Unit Bool} (hA : IsOraclePPT encBool A) :
     ∃ challenges : ℕ → ℕ, ComputableInPolyTime challenges encUnary encUnary ∧
       ∀ n, ∀ desc ∈ (PMF.pure (d n)).support, ∀ pks : List (F.Carrier desc),
         pks.length = users n →
@@ -1097,7 +1098,7 @@ private theorem advantage_adaptiveElGamalProbReply_le (u : ℕ) (d : ℕ → F.D
     · simp [hg, ProbComp.eval_pure]
 
 private theorem advantage_runWith_adaptiveProb_le (u q : ℕ) (d : ℕ → F.Desc) (n : ℕ)
-    (pks : List (F.Carrier (d n))) (bit : Bool) (p : WordOracleComp Unit Bool) :
+    (pks : List (F.Carrier (d n))) (bit : Bool) (p : FunctionOracleComp Unit Bool) :
     ∀ cnt ≤ q,
       Game.advantage
         ((ProbOracleComp.runWith
@@ -1142,7 +1143,7 @@ private theorem advantage_runWith_adaptiveProb_le (u q : ℕ) (d : ℕ → F.Des
 /-- Explicit sampling-error distance between executable `ProbComp` `multiUserAdaptiveProbGame`
 (using `F.sampleExp` and `F.elGamalEncryptProb`) and ideal `multiUserAdaptiveGame`. -/
 private theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d : ℕ → F.Desc)
-    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → WordOracleComp Unit Bool)
+    (users challenges : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit Bool)
     (bit : Bool) (n : ℕ) :
     Game.advantage (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n))
       (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A bit n) ≤
@@ -1176,7 +1177,7 @@ private theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d 
 
 private theorem advantage_multiUserAdaptiveProbGame_le_ideal (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game.advantage
         (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A false n))
         (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A true n)) ≤
@@ -1195,7 +1196,7 @@ multi-user ElGamal (`multiUserAdaptiveProbGame`, using `F.sampleExp` and `F.elGa
 to single-instance `DDH`, with factor `2` on left-vs-right `advantage` and zero
 `users n * challenges n` hybrid loss. -/
 theorem advantage_multiUserAdaptiveProbGame_le_ddh (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool) (n : ℕ) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (n : ℕ) :
     Game.advantage
         (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A false n))
         (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A true n)) ≤
@@ -1222,7 +1223,7 @@ theorem advantage_multiUserAdaptiveProbGame_le_ddh (d : ℕ → F.Desc) (users c
 `ProbComp` adaptive LR game agrees identically with `multiUserAdaptiveProbGame`. -/
 theorem multiUserAdaptiveUncappedProbGame_eq_multiUserAdaptiveProbGame_of_isQueryBounded
     (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
-    (A : ℕ → List Bool → WordOracleComp Unit Bool) (bit : Bool) (n : ℕ)
+    (A : ℕ → List Bool → FunctionOracleComp Unit Bool) (bit : Bool) (n : ℕ)
     (hq : ∀ pks : List (F.Carrier (d n)), pks.length = users n →
       (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily ⟨n, d n, pks⟩)).IsQueryBounded
         (challenges n)) :
@@ -1275,7 +1276,7 @@ theorem DDH.multiUserAdaptiveProb_indcpa {d : ℕ → F.Desc} {users challenges 
     (hDDH : F.DDH (PMF.pure ∘ d))
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary) :
-    ∀ A : ℕ → List Bool → WordOracleComp Unit Bool, IsOraclePPT encBool A →
+    ∀ A : ℕ → List Bool → FunctionOracleComp Unit Bool, IsOraclePPT encBool A →
       Negligible (fun n => Game.advantage
         (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A false n))
         (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A true n))) := by
@@ -1293,7 +1294,7 @@ theorem DDH.multiUserAdaptiveUncappedProb_indcpa {d : ℕ → F.Desc} {users : �
     (hd : PolynomiallyBounded fun n => (F.encDesc (d n)).length)
     (hDDH : F.DDH (PMF.pure ∘ d))
     (husers : ComputableInPolyTime users encUnary encUnary) :
-    ∀ A : ℕ → List Bool → WordOracleComp Unit Bool, IsOraclePPT encBool A →
+    ∀ A : ℕ → List Bool → FunctionOracleComp Unit Bool, IsOraclePPT encBool A →
       Negligible (fun n => Game.advantage
         (ProbComp.eval (F.multiUserAdaptiveUncappedProbGame d users A false n))
         (ProbComp.eval (F.multiUserAdaptiveUncappedProbGame d users A true n))) := by
