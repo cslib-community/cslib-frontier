@@ -37,7 +37,7 @@ UC security bounds in `Game.IndistinguishableWithin` and `Game.SuccWithin`:
    spend against `fact`.
 
 Broken-variant `succProbability = 1` separations live in
-`CslibFrontierTests/Crypto/UCAnonymousCreditToken.lean`.
+`CslibFrontierTests.Crypto.UCAnonymousCreditToken`.
 
 ## Main definitions
 
