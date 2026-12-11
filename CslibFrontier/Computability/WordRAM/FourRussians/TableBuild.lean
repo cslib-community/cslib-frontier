@@ -173,7 +173,7 @@ private theorem buildScr_lt {qTab : ℕ} (B : BankSpec qTab) {k : ℕ} (hk : k <
   omega
 
 /-- Compute sub-table `t`'s runtime capacity bound `B.cap Lc Lf t` into `rDst`. -/
-private def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
+@[expose] def bankCapCode {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
     (rDst rLc rLf rTmp1 rTmp2 : Fin r) : Code .standard r :=
   if B.isCompat t then .op (.copy rDst rLc)
   else
@@ -307,7 +307,8 @@ theorem buildBankCode_not_readsWidth {qTab r : ℕ} (B : BankSpec qTab)
   simp only [buildBankCode, buildBankPass1Code, Code.ReadsWidth, Op.ReadsWidth, not_or]
   exact ⟨⟨id, id, hp1 qTab le_rfl, id⟩, hp2 qTab le_rfl⟩
 
-private theorem bankCapCode_execBounded {qTab r w L Lc Lf : ℕ} (B : BankSpec qTab)
+/-- Execute `bankCapCode` to compute `B.cap Lc Lf t` into `rDst` within `4` bounded instructions. -/
+theorem bankCapCode_execBounded {qTab r w L Lc Lf : ℕ} (B : BankSpec qTab)
     (t : Fin qTab) (rDst rLc rLf rTmp1 rTmp2 : Fin r)
     (hw0 : B.w₀ ≤ w) (h13 : rDst ≠ rTmp2) (ht1Lf : rTmp1 ≠ rLf)
     {x : Data r} (hxLc : x.regs rLc = Lc) (hxLf : x.regs rLf = Lf)
