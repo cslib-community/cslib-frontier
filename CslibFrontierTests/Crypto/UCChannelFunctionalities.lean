@@ -368,12 +368,7 @@ private theorem test_fsmt_mapSmtEnv_nontrivial_and_invariant :
             let _ ← queryAdv (.inr SmtBackdoor.deliver)
             let got ← queryParty 1 .recv
             return got == some [true, false]) := by
-      dsimp only [mapSmtEnv, mapChannelEnv, smtHonestDeliverEnv, queryParty, queryAdv,
-        ProbOracleComp.query]
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, OracleComp.interpret_query,
-        OracleComp.sumHandler, mapChannelQuery, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide,
-        Option.map_id, id_eq, map_eq_pure_bind, bind_assoc, pure_bind]
-      rfl
+      simp [mapSmtEnv, smtHonestDeliverEnv, queryParty, queryAdv, mapChannelQuery]
     rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl, hinter]
     uc_norm [queryParty, queryAdv, corruptRouter, routeNet, IdealFunctionality.toProtocol, fsmt,
       SmtState.input, SmtState.backdoor, exactLenDom, flipBits, Finset.notMem_empty, ↓reduceIte,
