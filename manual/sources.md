@@ -350,6 +350,16 @@ The finite Sylvester–Hadamard rank and off-band edit bounds are steps toward [
 The asymptotic estimates in Lemmas 3.1 and 3.3 and the non-rigidity bound in Theorem 1.1 remain open in this development.
 [Independent agent source check of §§1–3](https://github.com/cslib-community/cslib-frontier/pull/7803#pullrequestreview-6016309173).
 
+<a id="almeidaetal2024"></a>
+## almeidaetal2024
+
+José Bacelar Almeida, Santiago Arranz Olmos, Manuel Barbosa, Gilles Barthe, François Dupressoir, Benjamin Grégoire, Vincent Laporte, Jean-Christophe Léchenet, Cameron Low, Tiago Oliveira, Hugo Pacheco, Miguel Quaresma, Peter Schwabe and Pierre-Yves Strub.
+*Formally Verifying Kyber: Episode V: Machine-Checked IND-CCA Security and Correctness of ML-KEM in EasyCrypt*.
+Author version dated 29 May 2024, https://cryptojedi.org/papers/hakyberv-20240529.pdf (bibliography key `AlmeidaEtAl2024`).
+Checked against that version on 2026-11-14 (SHA-256 `a5ed0be5587f26b6849657bd571d364dffd2342972e6520056d79bf5e76fcddc`): Section 4.2, Figure 3 and the following paragraph (pp. 10–12) give the message-independent core-noise failure event and its inclusion of K-PKE decryption failure; Appendix A, Correctness and Figure 14 (p. 26) quantify correctness over every, possibly unbounded, adversary and give it the secret key.
+`CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness` formalizes the exact deterministic inclusion and probability bridge for the library's current uniform-matrix and centered-binomial samplers.
+It does not formalize the source's heuristic replacement of the vector-compression error by an independent uniform term, finite numerical failure estimates, the seeded FIPS matrix sampler, MLWE reductions, IND-CCA security, the quantum random-oracle model or resource bounds.
+
 <a id="alon2000"></a>
 ## alon2000
 
@@ -3313,7 +3323,7 @@ Cited in [DiasDaSilvaHamidouneAndRestrictedSumsets.lean](../CslibFrontier/Founda
 Leonard Eugene Dickson.
 *Linear Groups: With an Exposition of the Galois Field Theory*.
 B. G. Teubner, Leipzig, 1901 (bibliography key `Dickson1901`).
-Checked firsthand on 2026-12-07 against the public-domain Internet Archive OCR text (`lineargroupswith00dickuoft_djvu.txt`, SHA-256 prefix `3ce412ec7e6b9c1e`): Part II, Chapter I, §§103–106 (pp. 82–87) for the center order of `SL₂(F)`, the order of `PSL₂(F)`, and simplicity of `PSL₂(F)` for `|F| ≥ 4` versus solvability for `|F| = 2, 3`.
+Checked firsthand on 2026-12-07 and re-checked on 2026-12-11 against the public-domain Internet Archive OCR text (`lineargroupswith00dickuoft_djvu.txt`, SHA-256 prefix `3ce412ec7e6b9c1e`): Part II, Chapter I, §§103–108 (pp. 81–88) for the center order of `SL₂(F)`, the order of `PSL₂(F)` (`LF(2, p^n)`), and simplicity of `PSL₂(F)` for `|F| ≥ 4` versus solvability for `|F| = 2, 3`.
 Cited in [HallSubgroupsAndPSL2Dichotomy.lean](../CslibFrontier/Foundations/GroupTheory/HallSubgroupsAndPSL2Dichotomy.lean) for the Jordan–Dickson `PSL₂(F)` simplicity/solvability dichotomy.
 
 <a id="diekertgastin2008"></a>
@@ -4228,6 +4238,14 @@ D. R. Fulkerson.
 *Proceedings of the American Mathematical Society* 7(4), 701–702, 1956. https://doi.org/10.1090/S0002-9939-1956-0078334-6 . Bibliographic metadata from search summaries, checked on 2026-11-08.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
+
+<a id="furstenberg1967"></a>
+## furstenberg1967
+
+Harry Furstenberg.
+"Algebraic functions over finite fields."
+*Journal of Algebra* 7(2), 271–277, October 1967 (bibliography key `Furstenberg1967`). https://doi.org/10.1016/0021-8693(67)90061-0 . Bibliographic metadata verified via Crossref on 2026-12-10; the publisher PDF was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [FurstenbergDiagonal.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/FurstenbergDiagonal.lean) as background for the diagonal extraction identities (`furstenberg_diagonal` and `furstenberg_diagonal_charP`), which formalize the factored bivariate power-series diagonal step rather than the full rational-diagonalization theorem for algebraic power series.
 
 <a id="furstsaxesipser1984"></a>
 ## furstsaxesipser1984
@@ -5914,6 +5932,14 @@ Volker Kaibel and Stefan Weltge.
 "A Short Proof that the Extension Complexity of the Correlation Polytope Grows Exponentially."
 *Discrete & Computational Geometry* 53(2), 397–401, 2015. https://doi.org/10.1007/s00454-014-9655-9 ; arXiv:1307.3543, https://arxiv.org/abs/1307.3543 . Checked against arXiv:1307.3543v6 (25 Feb 2016) on 2026-11-11 UTC: Section 2 (valid subsets of `D(n)`, Lemma 1 for the valid face `F_a`, Lemma 2 for the covering of `D(n)` of size `f`, Theorem 1 proving `xc(CORR(n)) ≥ 1.5^n` via `̺(n) ≤ 2^n`) and Section 3 (the rectangle covering number of `UDISJ(n)` and nondeterministic communication lower bound `log₂(1.5^n)`).
 Journal pagination was taken from bibliographic search records.
+
+<a id="kaltofen1987"></a>
+## kaltofen1987
+
+Erich Kaltofen.
+"Single-Factor Hensel Lifting and Its Application to the Straight-Line Complexity of Certain Polynomials."
+*Proceedings of the Nineteenth Annual ACM Symposium on Theory of Computing (STOC '87)*, ACM, 443–452, 1987 (bibliography key `Kaltofen1987`). https://doi.org/10.1145/28395.28443 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [PolyMulTransfer.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/PolyMulTransfer.lean), [BivarSeries.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/BivarSeries.lean), and [HenselPrep.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Kaltofen/HenselPrep.lean) at paper level for single-factor Hensel lifting and straight-line polynomial factorization complexity.
 
 <a id="karchmerrazwigderson1995"></a>
 ## karchmerrazwigderson1995
@@ -9038,7 +9064,7 @@ Sections 4–6 were not checked.
 
 Chris Peikert.
 *A Decade of Lattice Cryptography*.
-Foundations and Trends in Theoretical Computer Science 10(4), 283–424, 2016. https://doi.org/10.1561/0400000074 ; author PDF dated February 17, 2016 at https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf . Consulted in the February 17, 2016 author PDF: Section 4.2.1, unnumbered "Normal form" paragraph, printed p. 23, for the sample transformation from `(n + m)`-sample uniform-secret LWE to `m`-sample error-secret (normal-form) LWE by inverting the top `n × n` block, losing the singular-block probability (`NormalForm.lean` formalizes these finite probability steps on framed-integer `ProbComp` callers toward the hardness reductions in #3673, without certifying polynomial-time inversion).
+Foundations and Trends in Theoretical Computer Science 10(4), 283–424, 2016. https://doi.org/10.1561/0400000074 ; author PDF dated February 17, 2016 at https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf . Consulted in the February 17, 2016 author PDF: Section 4.2.1, unnumbered "Normal form" paragraph, printed p. 23, for the sample transformation from `(n + m)`-sample uniform-secret LWE to `m`-sample error-secret (normal-form) LWE by inverting the top `n × n` block, losing the singular-block probability ([NormalForm.lean](../CslibFrontier/Crypto/Computational/LWE/NormalForm.lean) certifies uniform strict-PPT Gauss–Jordan realization `isPPT_reduceNormalDecision` and `isPPT_reduceNormalSearch`, reuses the `1 / 4` nonsingularity lower bound from `Probability/PMF/NonsingularMatrix.lean`, and proves concrete bounds `decisionNormalForm` and `searchNormalForm` plus unregistered asymptotic steps `decisionNormalForm_of_primeDecisionLWE` and `searchNormalForm_of_primeSearchLWE`).
 
 <a id="pellegrino1970"></a>
 ## pellegrino1970
@@ -9540,8 +9566,9 @@ The module does not claim pseudorandomness, constant-time execution, RSA functio
 
 David Richardson, Mike Rosulek, and Jiayu Xu.
 "Fuzzy PSI via Oblivious Protocol Routing."
-*Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642 . Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover verbatim.
+*Cryptology ePrint Archive*, Paper 2024/1642, 2024 (bibliography key `RichardsonRosulekXu2024`). https://eprint.iacr.org/2024/1642 . Sections 4.1 and 4.4 of ePrint 2024/1642 describe bucket hashing and garbled distance comparisons rather than defining this maximal dyadic cover or these routers verbatim.
 [ObliviousRoutingPSI/DyadicCover.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/DyadicCover.lean) provides a standalone canonical maximal dyadic interval decomposition (`DyadicBlock`, `dyadicCover`, `dyadicCover_partition`, `card_dyadicCover_le_log`) toward `#14000` (motivated by RRX24), bounding both candidate enumeration and output cardinality by `2 * (Nat.log 2 (hi - lo + 1) + 1)`.
+[ObliviousRoutingPSI/Router.lean](../CslibFrontier/Crypto/Protocols/ObliviousRoutingPSI/Router.lean) builds the abstract key-masked `ObliviousRouter` / `NatInterval` / `prefixRouter` / `ballRouter` cover layer over `DyadicCover` (ideal routing-slot uniformity without interactive OPRF, OKVS, or OT).
 
 <a id="robertsonseymour1986"></a>
 ## robertsonseymour1986
@@ -11517,8 +11544,10 @@ The incremental parsing rule (each phrase is the shortest new prefix) is attribu
 Mingxun Zhou, Andrew Park, Wenting Zheng and Elaine Shi.
 "Piano: Extremely Simple, Single-Server PIR with Sublinear Server Computation."
 *2024 IEEE Symposium on Security and Privacy (SP)*, 4296–4314, 2024. https://doi.org/10.1109/SP54263.2024.00055 ; full version (author order Mingxun Zhou, Andrew Park, Elaine Shi and Wenting Zheng): Cryptology ePrint Archive, Paper 2023/452, https://eprint.iacr.org/2023/452.pdf . Checked against the full ePrint version on 2026-11-12: Section 2 and Section 3.1–3.2 (Figure 1 on p. 6, Definition 3.1 on pp. 7–8, Theorems 3.2–3.4 on pp. 8–9), Appendix A (pp. 20–21, Figure 3 compacted query offsets and `√n`-parity server replies), and Appendix C.1–C.2 (pp. 24–26, Theorem C.1 and Lemma C.2).
+Outside-fleet [agent source check](https://github.com/cslib-community/cslib-frontier/pull/10929#pullrequestreview-6211186466) on 2026-12-06 against the 12 November 2023 revision of ePrint 2023/452: §3.2 (pp. 8–9) and Appendix C (pp. 24–27, including Lemma C.2 on pp. 24–26 and Theorem C.3 on pp. 26–27).
 The library packages the Figure 1 `HintTable` client as a single ideal-random-set `Preprocessing.Scheme` (`pianoIdealScheme`, with replacement and backup entries sharing one per-chunk counter `used` that advances on every query while `used x.1 < M₂`, and a fresh uniform dummy query once `used x.1 ≥ M₂`), proving both availability-conditioned deterministic correctness (`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` under `CanAnswerSeq`) and exact adaptive multi-query perfect privacy (`isPerfectlyPrivateWith_pianoIdealScheme`) on that same scheme, together with the exact bit-alphabet online communication counts.
-The Theorem 3.3 probabilistic failure-rate bound over `M₁` and `M₂`, the computational PRF privacy reduction of Theorems 3.2 and C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain open ([#6041](https://github.com/cslib-community/cslib-frontier/issues/6041)).
+In `CslibFrontier/Crypto/Protocols/PIR/Preprocessing/PianoFailure.lean`, the library further proves fixed-list marginal primary-table uniformity (`eval_primarySets_runOnlineSteps_pianoIdealScheme`), single-step and deterministic chunk-capped failure bounds (`toOuterMeasure_noHint_uniform_toReal`, `toOuterMeasure_not_canAnswerSeq_pianoIdealScheme_le`, `toOuterMeasure_runQueries_pianoIdealScheme_ne_le`), and the ideal-random-set with-replacement joint `(M₁, M₂)` failure-rate bound over `Q` independent uniform queries (`toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le`, `toOuterMeasure_runQueries_replicate_pianoIdealScheme_ne_le_exp`).
+The adaptive primary-table uniformity conditional on seen server messages (Lemma C.2), the distinct without-replacement query analysis after a random-permutation hybrid (Theorem C.3), PRF/PRP-instantiated Theorem 3.3, the computational PRF privacy reduction of Theorems 3.2 and C.1, pipelining, the Appendix A server algorithm, and Theorem 3.4 storage and runtime bounds remain open ([#6041](https://github.com/cslib-community/cslib-frontier/issues/6041)).
 
 <a id="zre15"></a>
 ## zre15
