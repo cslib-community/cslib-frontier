@@ -492,7 +492,7 @@ example :
       .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
     let ordinary := (sys D).body (((((coefficient, none), none), []), 5), ())
     let child : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
-      .inr (.inr ⟨D.toNat 2 2, 1⟩)
+      .inr (.inr ⟨D.toNat 2 2, 1, none⟩)
     let unowned := (sys D).body (((((child, none), none), [(q, none)]), 5), ())
     let replay (waiting : List (sys D).Frame) :=
       RowOutputStack.ValueOperand.waitingPlace (base D) row p 3 0 2 32 id arithmetic waiting
@@ -3577,6 +3577,45 @@ example :
       numericOwner [(entry, none), (ordinary, none)] () = none := by
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+  ForwardTerminal ForwardTerminal.ContributionStack in
+-- A relative copy read reuses the ordinary root and exposes its scope to
+-- descendants. An offset below digit zero rejects before entering the host.
+example :
+    let descriptor := copyActionDescriptor.toNat 2 2
+    let ctx : Context 3 := ⟨11, copyActionParams.roof,
+      some ⟨copyActionTask, env, ⟨3, 0, 0⟩⟩⟩
+    let invocation : Invocation 3 3 := ⟨ctx, .row .enter, none, .test, [], 3⟩
+    let i : Parameters 3 3 :=
+      ⟨invocation, operandRoute 9 true 7, some ⟨0, descriptor, 9⟩, none⟩
+    let expr : NumExpr RowOutputInput := .leaf .first
+    let layout := RowOutputStack.ValueOperand.rowLayout expr 3
+    let base := operandTestBase expr i
+    let sys := RowOutputStack.ValueOperand.dispatchSystem base layout copyActionParams 3 0 2 32
+      id (budget_id (.refl _)) true none
+    let origin : ContributionStack.Call := ⟨0, descriptor, 9⟩
+    let waiting : List sys.Frame :=
+      [(RowOutputStack.ValueOperand.copyNumericRoot false, none),
+       (RowOutputStack.ValueOperand.copyAction .read, none),
+       (.inr (.inl (.inl true)), none),
+       (.inl (.inl (.inr (.inr (operandRoute 9 true 7)))), none),
+       (.inl (.inl (.inr (.inr (.inr (.inl origin))))), none)]
+    let copyPort := RowOutputStack.ValueOperand.ScopedPort.copy descriptor 0 7 11
+    let child : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
+      .inr (.inr copyPort)
+    let underflow : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
+      .inr (.inr ⟨descriptor, 0, some ⟨1, false, 8⟩⟩)
+    let older := RowOutputStack.ValueOperand.ordinaryWaiting base layout copyActionParams
+      3 0 2 32 id (budget_id (.refl _))
+    let frames := (copyValueScope (K := 3) descriptor 0).map fun r =>
+      (layout.scope r, none)
+    copyPort.placeAt 7 = some 11 ∧
+      older ((child, none) :: waiting) = (layout.entry ⟨descriptor, 0, 11⟩, none) ::
+        (frames ++ older waiting) ∧
+      older ((underflow, none) :: waiting) = older waiting ∧
+      (sys.par ((underflow, waiting), ())).2 = some none := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 open NumExpr ForwardTerminal.ContributionStack in
 -- A weighted copy replays a forward displacement into the copied row leaf.
 -- A tag for the root in the same operand slot is rejected.
@@ -3642,23 +3681,23 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 example :
     let e := copyWeightedExpr true 3
     let row : RowCallData 3 := ⟨copyActionTask, 1, env, 2⟩
-    let host : ProcSystem encUnit encUnit encBool encDig encNat :=
+    let host : ProcSystem encUnit encBool encBool encDig encNat :=
       { κ := Empty
         finite := inferInstance
         kind _ := none
         proc k := k.elim
-        par _ := ()
+        par x := x.1.1
         leaf x := (toDig 1, x.1.2)
         kind_space := budget_const none
-        par_space := budget_const ()
+        par_space := (budget_registers (.refl _)).fst'
         leaf_space := budget_prod (budget_const _) (snd _ encNat |> fun h =>
           budget_comp_linear h (budget_registers (.refl _))) }
     let entry : Bool → Bool := id
-    let lower (x : (RowCallData 3 ⊕ VecCallData) × ℕ) := x.2 != 9
-    let lowerSpace : ComputableInSpace lower
-        (encPair (encSum (encRowCallData (m := 3)) encVecCallData) encNat) encBool
-        (fun x => (encPair (encSum (encRowCallData (m := 3)) encVecCallData) encNat x).length) :=
-      budget_boolNot (budget_natEq (snd _ encNat) (budget_const 9))
+    let encAddress := encPair (encSum (encRowCallData (m := 3)) encVecCallData) encNat
+    let lower (x : Bool × ((RowCallData 3 ⊕ VecCallData) × ℕ)) := x.2.2 != 9
+    let lowerSpace : ComputableInSpace lower (encPair encBool encAddress) encBool
+        (fun x => (encPair encBool encAddress x).length) :=
+      budget_boolNot (budget_natEq (snd encBool encAddress).snd' (budget_const 9))
     let ec := encScheduleContext e
     let init := ScheduleContext.root e 20 7
     let configEnc := encPair (encPair (encList host.encFrame)
@@ -3675,7 +3714,7 @@ example :
         trail (fun _ => by decide) (fun _ => by decide)
       budget_optionSome (budget_prod (budget_const (encB := encRowCallData) row) replay)
     let sys := RowOutputStack.ValueOperand.CopySchedule.withSchedule true 3 entry
-      (budget_id (.refl _)) host false some (budget_optionSome (budget_id (.refl _)))
+      (budget_id (.refl _)) host true some (budget_optionSome (budget_id (.refl _)))
       id (budget_id (.refl _)) lower lowerSpace config configSpace
     let node : e.ScheduledNode := ⟨.main (.leaf .value), by
       apply Set.mem_insert_of_mem
@@ -3683,10 +3722,11 @@ example :
     let request : Bool ⊕ Option e.RelativeOperandCall :=
       .inr (some ⟨node, ⟨0, true, 2⟩⟩)
     let nested := sys.par ((request,
-      [(.inl true, none), (request, none), (.inl true, none)]), ())
+      [(.inl true, none), (.inl false, none), (request, none), (.inl true, none)]), ())
     let orphan := sys.body (((((request, none), none), []), 5), ())
     sys.kind (.inl true) = some (.inr ⟨.main e, e.main_mem_nodes⟩) ∧
       sys.kind request = some (.inr node) ∧
-      nested.2 = (sys.par ((request, [(.inl true, none)]), ())).2 ∧
+      nested.1 = false ∧
+      nested.2 = (sys.par ((request, [(.inl true, none), (.inl false, none)]), ())).2 ∧
       orphan.1.elim (fun _ => false) (fun _ => true) = true := by
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩

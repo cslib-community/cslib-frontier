@@ -1985,29 +1985,56 @@ end ClampedRowEntry
 namespace ValueOperand
 
 /-- The selected descriptor and port ordinal stored on the shared stack.
-The waiting contribution and operand request determine the digit place. -/
+Copy reads additionally carry the displacement from the waiting copy root. -/
 structure ScopedPort where
   /-- Index of the descriptor that supplies the row scope. -/
   descriptor : ℕ
   /-- Ordinal of the port in the child row. -/
   ordinal : ℕ
+  /-- The copy digit's displacement. An absent displacement selects a single-port scope. -/
+  copyOffset : Option IndexedDigitOffset
 
-/-- Frame the binary descriptor before the binary ordinal. -/
+/-- Frame the binary descriptor and ordinal before the optional relative copy digit. -/
 enc_structure encScopedPort : ScopedPort where
-  descriptor : encNat, ordinal : encNat
+  descriptor : encNat, ordinal : encNat, copyOffset : (encOption encIndexedDigitOffset)
 
 /-- Attach the digit place recovered during replay. -/
 def ScopedPort.atPlace (q : ScopedPort) (place : ℕ) : SinglePortOperand :=
   ⟨q.descriptor, q.ordinal, place⟩
 
 /-- Keep the scope and port from an operand whose place will be replayed. -/
-def ScopedPort.ofOperand (q : SinglePortOperand) : ScopedPort := ⟨q.descriptor, q.ordinal⟩
+def ScopedPort.ofOperand (q : SinglePortOperand) : ScopedPort := ⟨q.descriptor, q.ordinal, none⟩
+
+/-- Address a copy's child row at a displacement from the copy read's own digit. -/
+def ScopedPort.copy (descriptor ordinal base place : ℕ) : ScopedPort :=
+  ⟨descriptor, ordinal, IndexedDigitOffset.ofRequest base (some (1, place))⟩
 
 private theorem scopedPort_space {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
     {q : γ → SinglePortOperand} (hq : ComputableInSpace q e encSinglePortOperand V) :
     ComputableInSpace (fun x => ScopedPort.ofOperand (q x)) e encScopedPort V :=
   encScopedPort_mk_budget (encSinglePortOperand_descriptor_budget hq)
-    (encSinglePortOperand_ordinal_budget hq)
+    (encSinglePortOperand_ordinal_budget hq) (budget_const none)
+
+/-- The copy's relative request can be constructed within the scheduler's register budget. -/
+theorem ScopedPort.budget_copy {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
+    {descriptor ordinal base place : γ → ℕ} (hd : ComputableInSpace descriptor e encNat V)
+    (hi : ComputableInSpace ordinal e encNat V) (hb : ComputableInSpace base e encNat V)
+    (hp : ComputableInSpace place e encNat V) :
+    ComputableInSpace (fun x => ScopedPort.copy (descriptor x) (ordinal x) (base x) (place x))
+      e encScopedPort V :=
+  encScopedPort_mk_budget hd hi
+    (IndexedDigitOffset.budget_ofRequest hb (budget_optionSome (budget_prod (budget_const 1) hp)))
+
+/-- The copy request pays for its addresses and displacement. The absolute
+digit place is reconstructed from the caller's saved request. -/
+theorem ScopedPort.length_copy (descriptor ordinal base place gap : ℕ)
+    (ht : place ≤ base + gap) (hb : base ≤ place + gap) :
+    (encScopedPort (ScopedPort.copy descriptor ordinal base place)).length ≤
+      2 * (encNat descriptor).length + 2 * (encNat ordinal).length + gap.size + 10 := by
+  have offset := IndexedDigitOffset.length_ofRequest base 1 place gap ht hb
+  norm_num at offset
+  simp only [ScopedPort.copy, encScopedPort_apply, length_encPair]
+  omega
 
 private theorem atPlace_space {γ : Type} {e : γ ↪ List Bool} {V : γ → ℕ}
     {q : γ → ScopedPort} {place : γ → ℕ} (hq : ComputableInSpace q e encScopedPort V)
@@ -2249,24 +2276,23 @@ private abbrev Frame := Call Q × Saved P layout
 
 private abbrev encTrace := ProcSystem.encRequestStack (encCall eq) (encSaved P layout)
 
-/-- The ordinary waiting frames that replay the operand's earlier row. -/
-def scopeFrames (q : SinglePortOperand) : List P.Frame :=
-  (q.scope K).map fun r => (layout.scope r, none)
+/-- The ordinary waiting frames replay a selected row. A copy starts a fresh
+endpoint scope inside its child, as required for reading the value there. -/
+def scopeFrames (isCopy : Bool) (q : SinglePortOperand) : List P.Frame :=
+  (if isCopy then copyValueScope q.descriptor q.ordinal else q.scope K).map
+    fun r => (layout.scope r, none)
+
+private abbrev encScopedEntry := encPair encBool encSinglePortOperand
 
 private theorem scopeFrames_space :
-    ComputableInSpace (scopeFrames P layout) encSinglePortOperand (encList P.encFrame)
-      fun q => (encSinglePortOperand q).length :=
-  budget_listMap (budget_prod layout.scope_space (budget_const none))
-    (SinglePortOperand.scope_inSpace K)
-
-private theorem scopeFrames_append_space :
-    ComputableInSpace (fun x : List P.Frame × SinglePortOperand => scopeFrames P layout x.2 ++ x.1)
-      (encPair (encList P.encFrame) encSinglePortOperand) (encList P.encFrame)
-      fun x => (encPair (encList P.encFrame) encSinglePortOperand x).length := by
-  let el := encList P.encFrame
-  have scope := budget_comp_linear (scopeFrames_space P layout) (snd el encSinglePortOperand)
-  exact (scope.append (fst el encSinglePortOperand) (fun x => encList_append _ _ _)).weaken
-    (.add (.refl _) (.refl _))
+    ComputableInSpace (fun x : Bool × SinglePortOperand => scopeFrames P layout x.1 x.2)
+      encScopedEntry (encList P.encFrame) fun q => (encScopedEntry q).length := by
+  let entry := snd encBool encSinglePortOperand
+  have copy := budget_copyValueScope (K := K) (encSinglePortOperand_descriptor_budget entry)
+    (encSinglePortOperand_ordinal_budget entry)
+  exact budget_listMap (budget_prod layout.scope_space (budget_const none))
+    (budget_ite (fst encBool encSinglePortOperand) copy
+      (budget_comp_linear (SinglePortOperand.scope_inSpace K) entry))
 
 private abbrev ReplayClock := Option (ℕ ⊕ ℕ)
 
@@ -2350,50 +2376,93 @@ private theorem clockAdvance_length (clock : ReplayClock) (part : Option (ℕ �
         omega
     · exact Nat.zero_le _
 
-private def resolvedChild (q : ScopedPort) (clock : ReplayClock) : Option SinglePortOperand :=
-  (valueClock clock).map q.atPlace
+/-- Resolve the requested digit at the waiting value place. -/
+def ScopedPort.placeAt (q : ScopedPort) (base : ℕ) : Option ℕ :=
+  q.copyOffset.elim (some base) (replayValuePlace base)
+
+private theorem ScopedPort.placeAt_space :
+    ComputableInSpace (fun x : ℕ × ScopedPort => x.2.placeAt x.1)
+      (encPair encNat encScopedPort) (encOption encNat)
+      fun x => (encPair encNat encScopedPort x).length := by
+  let origin := fst encNat encScopedPort
+  let off := encScopedPort_copyOffset_budget (snd encNat encScopedPort)
+  exact budget_comp_linear (optionElimSnd
+    (budget_optionSome (budget_id (.refl _)))
+    (replayValuePlace_inSpace (fst encNat encIndexedDigitOffset)
+      (snd encNat encIndexedDigitOffset))) (budget_prod origin off)
+
+private def resolvedChild (q : ScopedPort) (clock : ReplayClock) :
+    Option (Bool × SinglePortOperand) :=
+  ((valueClock clock).bind q.placeAt).map fun place => (q.copyOffset.isSome, q.atPlace place)
 
 private theorem resolvedChild_space :
     ComputableInSpace (fun x : ScopedPort × ReplayClock => resolvedChild x.1 x.2)
-      (encPair encScopedPort encReplayClock) (encOption encSinglePortOperand)
+      (encPair encScopedPort encReplayClock) (encOption encScopedEntry)
       fun x => (encPair encScopedPort encReplayClock x).length := by
   let e := encScopedPort
-  have h := optionElimSnd (budget_const none) (budget_optionSome
-    (atPlace_space (fst e encNat) (snd e encNat)))
-  refine (budget_comp_linear h (budget_prod (fst e encReplayClock)
-    (budget_comp_linear valueClock_space (snd e encReplayClock)))).of_enc_eq ?_
+  let address := fst e encNat
+  let place := budget_comp_linear ScopedPort.placeAt_space (budget_prod (snd e encNat) address)
+  let pick := optionElimSnd (budget_const none) (budget_optionSome
+    (budget_prod (budget_optionIsSome (encScopedPort_copyOffset_budget (fst e encNat)))
+      (atPlace_space (fst e encNat) (snd e encNat))))
+  have read := budget_comp_linear pick (budget_prod address place)
+  refine (budget_comp_linear (optionElimSnd (budget_const none) read)
+    (budget_prod (fst e encReplayClock)
+      (budget_comp_linear valueClock_space (snd e encReplayClock)))).of_enc_eq ?_
   rintro ⟨q, clock⟩
-  cases h : valueClock clock <;> simp [resolvedChild, h]
+  cases h : valueClock clock with
+  | none => simp [resolvedChild, h]
+  | some base => cases hplace : q.placeAt base <;> simp [resolvedChild, h, hplace]
 
 private theorem resolvedChild_length {q : ScopedPort} {clock : ReplayClock}
-    {child : SinglePortOperand} (h : resolvedChild q clock = some child) :
-    (encSinglePortOperand child).length + 1 ≤
-      2 * ((encScopedPort q).length + 1) + (encReplayClock clock).length := by
-  rcases clock with _ | (_ | place)
+    {child : Bool × SinglePortOperand} (h : resolvedChild q clock = some child) :
+    (encScopedEntry child).length + 1 ≤
+      2 * ((encScopedPort q).length + 1) + (encReplayClock clock).length + 6 := by
+  rcases clock with _ | (_ | base)
   · cases h
   · cases h
-  obtain rfl : q.atPlace place = child := Option.some.inj h
-  simp only [ScopedPort.atPlace, encSinglePortOperand_apply, encScopedPort_apply, length_encPair,
-    encReplayClock, encOption_some, encSum_inr, List.length_cons]
+  have decoded : (q.placeAt base).map
+      (fun place => (q.copyOffset.isSome, q.atPlace place)) = some child := h
+  obtain ⟨place, hplace, rfl⟩ := Option.map_eq_some_iff.mp decoded
+  have bits : (encNat place).length ≤ (encNat base).length +
+      (encOption encIndexedDigitOffset q.copyOffset).length + 1 := by
+    cases off : q.copyOffset with
+    | none =>
+      have eq : base = place := Option.some.inj (by simpa [ScopedPort.placeAt, off] using hplace)
+      simp [eq]
+    | some offset =>
+      have read : replayValuePlace base offset = some place := by
+        simpa [ScopedPort.placeAt, off] using hplace
+      simpa only [length_encNat_eq_size, off] using replayValuePlace_size_le read
+  simp only [encScopedEntry, ScopedPort.atPlace, encSinglePortOperand_apply, encScopedPort_apply,
+    length_encPair, encReplayClock, encOption_some, encSum_inr, List.length_cons] at *
+  have bit : (encBool q.copyOffset.isSome).length = 1 := rfl
   omega
 
 private abbrev ReplayState := ReplayClock × List P.Frame
 private noncomputable abbrev encReplayState := encPair encReplayClock (encList P.encFrame)
 
-private def scopedTrace (child : SinglePortOperand) (waiting : List P.Frame) : Q × List P.Frame :=
-  (layout.entry child, scopeFrames P layout child ++ waiting)
+private def scopedTrace (child : Bool × SinglePortOperand) (waiting : List P.Frame) :
+    Q × List P.Frame :=
+  (layout.entry child.2, scopeFrames P layout child.1 child.2 ++ waiting)
 
 private theorem scopedTrace_space :
-    ComputableInSpace (fun x : List P.Frame × SinglePortOperand => scopedTrace P layout x.2 x.1)
-      (encPair (encList P.encFrame) encSinglePortOperand)
+    ComputableInSpace (fun x : List P.Frame × (Bool × SinglePortOperand) =>
+      scopedTrace P layout x.2 x.1) (encPair (encList P.encFrame) encScopedEntry)
       (ProcSystem.encRequestStack eq (encOption P.encZ))
-      fun x => (encPair (encList P.encFrame) encSinglePortOperand x).length :=
-  budget_prod (budget_comp_linear layout.entry_space (snd _ _)) (scopeFrames_append_space P layout)
+      fun x => (encPair (encList P.encFrame) encScopedEntry x).length := by
+  let el := encList P.encFrame
+  let args := snd el encScopedEntry
+  let scope := budget_comp_linear (scopeFrames_space P layout) args
+  exact budget_prod (budget_comp_linear layout.entry_space args.snd')
+    ((scope.append (fst el encScopedEntry) (fun x => encList_append _ _ _)).weaken
+      (.add (.refl _) (.refl _)))
 
 private def pushScope (q : Call Q) (waiting : ReplayState P) : ReplayState P :=
   match q with
   | .inl r => (advanceClock waiting.1 (layout.digitReplay r), (r, none) :: waiting.2)
-  | .inr (.inl _) => (none, waiting.2)
+  -- Copy entry, motion and arithmetic control tags keep the waiting value place.
+  | .inr (.inl _) => waiting
   | .inr (.inr r) =>
     (none, (resolvedChild r waiting.1).elim waiting.2 fun child =>
       let call := scopedTrace P layout child waiting.2
@@ -2410,15 +2479,14 @@ private theorem pushScope_space :
       (fst e eq).fst' (budget_comp_linear layout.digitReplay_space (snd e eq))))
     (budget_cons (budget_prod (snd e eq) (budget_const (encB := encOption P.encZ) none))
       (fst e eq).snd')
-  let call := budget_comp_linear (scopedTrace_space P layout)
-    (budget_prod (fst el encSinglePortOperand) (snd el encSinglePortOperand))
+  let call := scopedTrace_space P layout
   let frames := budget_cons (budget_prod call.fst' (budget_const (encB := encOption P.encZ) none))
     call.snd'
   let child := budget_comp_linear (optionElimSnd (budget_id (.refl _)) frames)
     (budget_prod (fst e ec).snd'
       (budget_comp_linear resolvedChild_space (budget_prod (snd e ec) (fst e ec).fst')))
   refine (sumElimSnd ordinary (sumElimSnd
-    (budget_prod (budget_const none) (fst e encLocalCall).snd')
+    (fst e encLocalCall)
     (budget_prod (budget_const none) child))).of_enc_eq ?_
   rintro ⟨waiting, (r | u | q)⟩
   · rfl
@@ -2459,7 +2527,7 @@ private theorem replayWaiting_space :
       length_encPair, encOption_none, List.length_nil]
     omega
   have emptyLength : (encReplayClock none).length = 0 := rfl
-  let growth := credit * L + 4 * credit + 7
+  let growth := credit * L + 8 * credit + 7
   have hgrow (x : Frame P layout) (rest : ReplayState P) :
       measure (pushScope P layout x.1 rest) ≤ measure rest + growth * ((ef x).length + 1) := by
     obtain ⟨r, z⟩ := x
@@ -2481,10 +2549,7 @@ private theorem replayWaiting_space :
       simp only [measure, growth, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
         at saved input ⊢
       omega
-    · change (el rest.2).length + credit * (encReplayClock none).length + 1 ≤ _
-      rw [emptyLength, Nat.mul_zero]
-      dsimp only [measure]
-      omega
+    · exact Nat.le_add_right _ _
     · change (encScopedPort q).length + 2 ≤ (ef (.inr (.inr q), z)).length at request
       cases h : resolvedChild q rest.1 with
       | none =>
@@ -2493,29 +2558,32 @@ private theorem replayWaiting_space :
       | some child =>
         have shape := resolvedChild_length h
         have size := hC child
-        change (el (scopeFrames P layout child)).length ≤
-          C * ((encSinglePortOperand child).length + 1) at size
-        have root : (eq (layout.entry child)).length ≤
-            D * ((encSinglePortOperand child).length + 1) := hD child
-        have expansion : (el ((layout.entry child, none) ::
-            (scopeFrames P layout child ++ rest.2))).length ≤
-            (el rest.2).length + credit * ((encSinglePortOperand child).length + 1) := by
-          rw [consLength, show el (scopeFrames P layout child ++ rest.2) =
-            el (scopeFrames P layout child) ++ el rest.2 from encList_append _ _ _,
+        change (el (scopeFrames P layout child.1 child.2)).length ≤
+          C * ((encScopedEntry child).length + 1) at size
+        have leEntry : (encSinglePortOperand child.2).length ≤ (encScopedEntry child).length :=
+          length_le_encPair_right encBool encSinglePortOperand child
+        have root : (eq (layout.entry child.2)).length ≤
+            D * ((encScopedEntry child).length + 1) :=
+          (hD child.2).trans (Nat.mul_le_mul_left D (Nat.add_le_add_right leEntry 1))
+        have expansion : (el ((layout.entry child.2, none) ::
+            (scopeFrames P layout child.1 child.2 ++ rest.2))).length ≤
+            (el rest.2).length + credit * ((encScopedEntry child).length + 1) := by
+          rw [consLength, show el (scopeFrames P layout child.1 child.2 ++ rest.2) =
+            el (scopeFrames P layout child.1 child.2) ++ el rest.2 from encList_append _ _ _,
             List.length_append]
           have padding := Nat.le_mul_of_pos_right 4
-            (Nat.succ_pos (encSinglePortOperand child).length)
+            (Nat.succ_pos (encScopedEntry child).length)
           simp only [credit, Nat.add_mul, Nat.mul_assoc]
           omega
-        have rootAllowance : credit * ((encSinglePortOperand child).length + 1) ≤
-            (2 * credit) * ((ef (.inr (.inr q), z)).length + 1) +
+        have rootAllowance : credit * ((encScopedEntry child).length + 1) ≤
+            (8 * credit) * ((ef (.inr (.inr q), z)).length + 1) +
               credit * (encReplayClock rest.1).length := by
-          have fit : (encSinglePortOperand child).length + 1 ≤
-              2 * ((ef (.inr (.inr q), z)).length + 1) + (encReplayClock rest.1).length := by
+          have fit : (encScopedEntry child).length + 1 ≤
+              8 * ((ef (.inr (.inr q), z)).length + 1) + (encReplayClock rest.1).length := by
             omega
-          simpa only [Nat.mul_add credit (2 * ((ef (.inr (.inr q), z)).length + 1)),
-            ← Nat.mul_assoc, Nat.mul_comm credit 2] using Nat.mul_le_mul_left credit fit
-        have scale : 2 * credit ≤ growth := by dsimp only [growth]; omega
+          simpa only [Nat.mul_add credit (8 * ((ef (.inr (.inr q), z)).length + 1)),
+            ← Nat.mul_assoc, Nat.mul_comm credit 8] using Nat.mul_le_mul_left credit fit
+        have scale : 8 * credit ≤ growth := by dsimp only [growth]; omega
         have input := Nat.mul_le_mul_right ((ef (.inr (.inr q), z)).length + 1) scale
         simp only [pushScope, h, Option.elim_some, scopedTrace, measure, emptyLength, Nat.mul_zero]
         omega
@@ -2546,8 +2614,7 @@ private theorem projectChild_space :
       fun x => (encPair (encReplayState P) encScopedPort x).length := by
   let e := encReplayState P
   let el := encList P.encFrame
-  let h := budget_comp_linear (scopedTrace_space P layout)
-    (budget_prod (fst el encSinglePortOperand) (snd el encSinglePortOperand))
+  let h := scopedTrace_space P layout
   refine (budget_comp_linear (optionElimSnd (budget_const none) (budget_optionSome h))
     (budget_prod (fst e encScopedPort).snd'
       (budget_comp_linear resolvedChild_space
@@ -2981,8 +3048,11 @@ noncomputable def copyReadLeaf (primary : Bool) (rounds : ℕ)
       (input.lowerCall row, ctx.place)
 
 /-- Frame the lower row or source-detector call before its binary digit place. -/
-abbrev encCopyReadLeaf (m : ℕ) :=
-  encOption (encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat)
+abbrev encCopyReadAddress (m : ℕ) :=
+  encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat
+
+/-- An empty request or the framed lower read address. -/
+abbrev encCopyReadLeaf (m : ℕ) := encOption (encCopyReadAddress m)
 
 /-- Select the lower evaluator and its place within the weighted read's
 register budget. -/
@@ -3182,10 +3252,10 @@ variable
   (decodeSpace : ComputableInSpace decode eb (encOption encDig) fun x => (eb x).length)
   (encode : Dig → B)
   (encodeSpace : ComputableInSpace encode encDig eb fun x => (encDig x).length)
-  (lower : (RowCallData m ⊕ VecCallData) × ℕ → Q)
+  (lower : Par × ((RowCallData m ⊕ VecCallData) × ℕ) → Q)
   (lowerSpace : ComputableInSpace lower
-    (encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat) eq
-    fun x => (encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat x).length)
+    (encPair ep (encCopyReadAddress m)) eq
+    fun x => (encPair ep (encCopyReadAddress m) x).length)
 
 /-- Frame the ordinary host parameters before the optional copy schedule registers. -/
 abbrev encArgs (ep : Par ↪ List Bool) (m : ℕ) (primary : Bool) (rounds : ℕ) :=
@@ -3211,12 +3281,13 @@ private noncomputable def leafProc (n : (expr).ScheduledNode) :
   classical
   let leaf := copyReadLeaf (m := m) primary rounds
   let candidate := budget_comp_linear (copyReadLeaf_space m primary rounds) (snd ep registers)
-  let select := optionElim (encE := er) (.inl idle) (budget_sumInl lowerSpace)
-  let ask := budget_comp_linear select candidate
+  let select := optionElimSnd (encE := er) (budget_const (.inl idle))
+    (budget_sumInl lowerSpace)
   have route : ComputableInSpace (fun x : Par × Option (RowCallData m × (expr).ScheduleContext) =>
-      (leaf x.2).elim (.inl idle) (Sum.inl ∘ lower))
+      (leaf x.2).elim (.inl idle) (fun address => .inl (lower (x.1, address))))
       (encArgs ep m primary rounds) er
-      fun x => (encArgs ep m primary rounds x).length := ask
+      fun x => (encArgs ep m primary rounds x).length :=
+    budget_comp_linear select (budget_prod (fst ep registers) candidate)
   have node := encScheduleContext_node_budget expr
     (nodeArgs_space (m := m) (ep := ep) primary rounds).snd'
   have matchNode := budget_decideEq node
@@ -3249,12 +3320,12 @@ private theorem leaf_runsTo
     (oracle : Req → S → B × S) (s : S) :
     let k := controller primary rounds P idle decode decodeSpace encode encodeSpace
       lower lowerSpace (.inr n)
-    k.RunsTo args oracle (k.start args, none) s (oracle (.inl (lower address)) s) := by
+    k.RunsTo args oracle (k.start args, none) s (oracle (.inl (lower (args.1, address))) s) := by
   intro k
   let proc := leafProc (ep := ep) (eb := eb) (eq := eq)
     primary rounds idle encode lower lowerSpace n
   have identified : k = proc.raw := by simp [k, proc, controller, isLeaf]
-  have result : (proc.script args).run oracle s = oracle (.inl (lower address)) s := by
+  have result : (proc.script args).run oracle s = oracle (.inl (lower (args.1, address))) s := by
     dsimp only [proc, leafProc]
     simp [Proc.run_guard, Proc.run_ask, hnode, selected]
   rw [identified]
@@ -3288,10 +3359,23 @@ private theorem kind_space :
   · rfl
   · rfl
 
+-- The host's read frame and its ordinary caller recover the original value
+-- parameters for numeric nodes. A lower route can then encode a relative request.
+private def numericOwnerTrace (frames : List P.Frame) : Q × List P.Frame :=
+  ((frames.headD (idle, none)).1, frames.tail)
+
+private theorem numericOwnerTrace_space :
+    ComputableInSpace (numericOwnerTrace P idle) (encList P.encFrame)
+      (ProcSystem.encRequestStack eq (encOption P.encZ))
+      fun fs => (encList P.encFrame fs).length := by
+  let fs := budget_id (enc := encList P.encFrame) (.refl _)
+  exact budget_prod (budget_headD (idle, none) fs).fst' (budget_tail fs)
+
 /-- Run one copy expression on the host's evaluator. Numeric calls carry only
 a destination and relative displacement. The configuration replays the
 selected root and its arithmetic frames. Numeric leaves ask the host to read the
-selected lower row or detector using the same live state. The host reconstructs
+selected lower row or detector using the same live state. The lower route
+receives the host parameters of the suspended read. The host reconstructs
 its parameters and leaves from ordinary requests, with saved locals erased. -/
 noncomputable def withSchedule
   (configure : (List P.Frame × List (Option (expr).RelativeOperandCall)) × α →
@@ -3316,8 +3400,9 @@ noncomputable def withSchedule
     proc := proc
     par := fun (t, a) =>
       let scope := numericTrace primary rounds entry P idle t
-      (P.par (hostTrace primary rounds P idle t, a),
-        if scope.1 then configure (scope.2, a) else none)
+      let host := if scope.1 then numericOwnerTrace P idle scope.2.1
+        else hostTrace primary rounds P idle t
+      (P.par (host, a), if scope.1 then configure (scope.2, a) else none)
     leaf := fun ((t, s), a) => match t.1 with
       | .inl _ => P.leaf ((hostTrace primary rounds P idle t, s), a)
       | .inr _ => (encode zeroDig, s)
@@ -3345,7 +3430,9 @@ noncomputable def withSchedule
     have old := budget_comp_linear (hostTrace_space primary rounds P idle saved) regs
     have scope := budget_comp_linear (numericTrace_space primary rounds entry entrySpace P idle
       saved) regs
-    have host := budget_let (S := fun a => (ea a).length.log2) old P.par_space cover input
+    let trace := budget_ite scope.fst'
+      (budget_comp_linear (numericOwnerTrace_space P idle) scope.snd'.fst') old
+    have host := budget_let (S := fun a => (ea a).length.log2) trace P.par_space cover input
     have num := budget_let (S := fun a => (ea a).length.log2) scope.snd' configureSpace cover input
     exact budget_prod host (budget_ite scope.fst' num (budget_const none))
 
@@ -3371,7 +3458,8 @@ theorem withSchedule_leaf_runsTo
       (∀ r : (expr).RelativeOperandCall, r.node = n →
         installed.kind (.inr (some r)) = some k) ∧
       let proc := installed.proc k
-      proc.RunsTo args oracle (proc.start args, none) s (oracle (.inl (lower address)) s) := by
+      proc.RunsTo args oracle (proc.start args, none) s
+        (oracle (.inl (lower (args.1, address))) s) := by
   intro installed
   have node : (nodeArgs primary rounds args).2.node = some n := by
     rcases args with ⟨_, _ | _⟩ <;> exact hnode
@@ -3396,23 +3484,125 @@ private theorem isNumericRoot_space (primary : Bool) :
     (sumElim (budget_const false) check)) (budget_const false))).of_enc_eq ?_
   rintro (_ | ((_ | (_ | _)) | _)) <;> rfl
 
-/-- Add one weighted-copy expression to the value-operand evaluator. The
-root replays its numbered copy, and a leaf sends a lower request on the same
-host stack. The caller supplies the host route for that lower request. -/
+private def copyLowerIdle : Call Q := .inr (.inl (.inl false))
+
+private noncomputable def copyLowerRoute (detector : VecCallData × ℕ → Call Q)
+    (arg : (Par × Decision) × ((RowCallData m ⊕ VecCallData) × ℕ)) : Call Q :=
+  let (params, addr) := arg
+  let q := arithmetic params.1
+  let (task, place) := addr
+  task.elim (fun row =>
+    let route := q.call.bind fun origin => (q.copyValueRead p rounds l N rate).map fun read =>
+      .inr (.inr (ScopedPort.copy origin.descriptor row.port read.place place))
+    route.getD copyLowerIdle)
+    (fun vec => detector (vec, place))
+
+include hArithmetic in
+private theorem copyLowerRoute_space (detector : VecCallData × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
+      fun x => (encPair encVecCallData encNat x).length) :
+    ComputableInSpace (copyLowerRoute (m := m) p rounds l N rate arithmetic detector)
+      (encPair (encParameters ep) (encCopyReadAddress m))
+      (encCall eq) fun x =>
+        (encPair (encParameters ep) (encCopyReadAddress m) x).length := by
+  let er := encRowCallData (m := m)
+  let ec := ContributionStack.encParameters m K
+  let read := encCopyValueRead m
+  let work := encPair (encPair ec encNat) er
+  let args := fst (encPair ec encNat) er
+  let q := args.fst'
+  let requested := args.snd'
+  let port := encRowCallData_port_budget (snd (encPair ec encNat) er)
+  let owner := encParameters_call_budget m K q
+  let base := budget_comp_linear (Parameters.copyValueRead_inSpace p m K rounds l N rate) q
+  let which := encCall_descriptor_budget (budget_optionGetD (⟨0, 0, 0⟩ : ContributionStack.Call)
+    owner)
+  let root := budget_comp_linear (optionElim 0
+    (encCopyValueRead_place_budget m (budget_id (enc := read) (.refl _)))) base
+  have yes : ComputableInSpace (fun x : (Parameters m K × ℕ) × RowCallData m =>
+      let ((q, place), row) := x
+      let origin := q.call.getD ⟨0, 0, 0⟩
+      let base := (q.copyValueRead p rounds l N rate).elim 0 CopyValueRead.place
+      .inr (.inr (ScopedPort.copy origin.descriptor row.port base place)))
+      work (encCall eq) fun x => (work x).length :=
+    budget_sumInr (budget_sumInr (ScopedPort.budget_copy which port root requested))
+  have row := budget_ite (budget_boolAnd (budget_optionIsSome owner) (budget_optionIsSome base))
+    yes (budget_const (encB := encCall eq) copyLowerIdle)
+  have vec := budget_comp_linear detectorSpace
+    (budget_prod (snd (encPair ec encNat) encVecCallData)
+      (fst (encPair ec encNat) encVecCallData).snd')
+  let el := encPair (encSum er encVecCallData) encNat
+  let par := (fst (encParameters ep) el).fst'
+  let address := snd (encParameters ep) el
+  let projected := budget_prod (budget_prod (budget_comp_linear hArithmetic par) address.snd')
+    address.fst'
+  refine (budget_comp_linear (sumElimSnd row vec) projected).of_enc_eq ?_
+  rintro ⟨⟨args, _⟩, ⟨row | vec, place⟩⟩
+  · cases h : (arithmetic args).call <;>
+      cases hr : (arithmetic args).copyValueRead p rounds l N rate <;>
+        simp [copyLowerRoute, h, hr]
+  · rfl
+
+/-- Add one copy expression to the value-operand evaluator. A row digit
+enters the ordinary numeric controller under a compact copy scope. The detector
+route supplies the source-detector reads used by the weighted expression. -/
 noncomputable def withCopySchedule (primary : Bool) (cap : α → ℕ)
     (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
     (decode : B → Option Dig)
     (decodeSpace : ComputableInSpace decode eb (encOption encDig) fun x => (eb x).length)
     (encode : Dig → B)
     (encodeSpace : ComputableInSpace encode encDig eb fun x => (encDig x).length)
-    (lower : (RowCallData m ⊕ VecCallData) × ℕ → Call Q)
-    (lowerSpace : ComputableInSpace lower
-      (encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat) (encCall eq)
-      fun x => (encPair (encSum (encRowCallData (m := m)) encVecCallData) encNat x).length) :=
+    (detector : VecCallData × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
+      fun x => (encPair encVecCallData encNat x).length) :=
   CopySchedule.withSchedule primary rounds (isNumericRoot primary) (isNumericRoot_space primary)
-    (sys) (.inr (.inl (.inl false))) decode decodeSpace encode encodeSpace lower lowerSpace
+    (sys) copyLowerIdle decode decodeSpace encode encodeSpace
+    (copyLowerRoute p rounds l N rate arithmetic detector)
+    (copyLowerRoute_space p rounds l N rate arithmetic hArithmetic detector detectorSpace)
     (copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic primary cap)
     (copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic primary cap capSpace)
+
+/-- A scheduled copy value leaf issues the relative child-row request on the
+same stack. Its digit and live state are those returned by that request. -/
+theorem withCopySchedule_row_leaf_runsTo (primary : Bool) (cap : α → ℕ)
+    (capSpace : ComputableInSpace cap ea encUnary fun a => (ea a).length.log2)
+    (decode : B → Option Dig)
+    (decodeSpace : ComputableInSpace decode eb (encOption encDig) fun x => (eb x).length)
+    (encode : Dig → B)
+    (encodeSpace : ComputableInSpace encode encDig eb fun x => (encDig x).length)
+    (detector : VecCallData × ℕ → Call Q)
+    (detectorSpace : ComputableInSpace detector (encPair encVecCallData encNat) (encCall eq)
+      fun x => (encPair encVecCallData encNat x).length)
+    (n : (copyWeightedExpr primary rounds).ScheduledNode) (isLeaf : n.val.leaf?.isSome = true)
+    (params : Par × Decision)
+    (state : Option (RowCallData m × (copyWeightedExpr primary rounds).ScheduleContext))
+    (hnode : state.bind (fun x => x.2.node) = some n)
+    (row : RowCallData m) (place : ℕ)
+    (selected : copyReadLeaf primary rounds state = some (.inl row, place))
+    {origin : ContributionStack.Call} {read : CopyValueRead m}
+    (howner : (arithmetic params.1).call = some origin)
+    (hread : (arithmetic params.1).copyValueRead p rounds l N rate = some read)
+    (oracle : (Call Q ⊕ Option (copyWeightedExpr primary rounds).RelativeOperandCall) →
+      S → B × S)
+    (s : S) :
+    let installed := withCopySchedule P layout p rounds l N rate arithmetic hArithmetic primary
+      cap capSpace decode decodeSpace encode encodeSpace detector detectorSpace
+    ∃ k : installed.κ,
+      (∀ r : (copyWeightedExpr primary rounds).RelativeOperandCall, r.node = n →
+        installed.kind (.inr (some r)) = some k) ∧
+      let proc := installed.proc k
+      let args := (params, state)
+      let addr := ScopedPort.copy origin.descriptor row.port read.place place
+      proc.RunsTo args oracle (proc.start args, none) s (oracle (.inl (.inr (.inr addr))) s) := by
+  have ran := CopySchedule.withSchedule_leaf_runsTo primary rounds (isNumericRoot primary)
+    (isNumericRoot_space primary) (sys) copyLowerIdle decode decodeSpace encode encodeSpace
+    (copyLowerRoute p rounds l N rate arithmetic detector)
+    (copyLowerRoute_space p rounds l N rate arithmetic hArithmetic detector detectorSpace)
+    (copyReadConfigure P layout p rounds l N rate arithmetic hArithmetic primary cap)
+    (copyReadConfigure_space P layout p rounds l N rate arithmetic hArithmetic primary cap capSpace)
+    n isLeaf (params, state) hnode (.inl row, place) selected oracle s
+  simpa only [withCopySchedule, copyLowerRoute, howner, hread, Sum.elim_inl,
+    Option.bind_some, Option.map_some, Option.getD_some] using ran
 
 /-- A recognized value request that was a leaf starts the operand dispatcher. -/
 theorem system_operand_kind (ordinary : Q) (value : layout.intercept ordinary = true)
@@ -3549,27 +3739,30 @@ theorem waitingPlace_operand (first second : (sys).Frame) (waiting : List (sys).
 /-- A selected child executes an ordinary numeric root under its expanded descriptor
 scope. Both the root and its arithmetic descendants replay the same waiting scope. -/
 theorem system_child_parameters (a : α) (waiting : List (sys).Frame) (child : ScopedPort)
-    (place : ℕ) (replay : waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting =
-      some place) :
+    (place : ℕ)
+    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting).bind
+      child.placeAt = some place) :
     ((sys).par ((.inr (.inr child), waiting), a)).1 =
       P.par ((layout.entry (child.atPlace place),
-        scopeFrames P layout (child.atPlace place) ++ older waiting), a) := by
-  change valueClock (replayWaiting P layout waiting).1 = some place at replay
+        scopeFrames P layout child.copyOffset.isSome (child.atPlace place) ++ older waiting),
+        a) := by
+  change (valueClock (replayWaiting P layout waiting).1).bind child.placeAt = some place at replay
   simp [dispatchSystem, project, projectChild, resolvedChild, replay, scopedTrace,
     ordinaryWaiting, waitingFrames]
 
 /-- An arithmetic descendant sees the same replay scope after its numeric root
 is suspended, with the numeric entry ahead of the two scope requests. -/
 theorem system_child_waiting (waiting : List (sys).Frame) (child : ScopedPort) (place : ℕ)
-    (replay : waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting = some place)
+    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting).bind
+      child.placeAt = some place)
     (saved : Option (Σ k, ((sys).proc k).Z)) :
     older ((.inr (.inr child), saved) :: waiting) =
       (layout.entry (child.atPlace place), none) ::
-        (scopeFrames P layout (child.atPlace place) ++ older waiting) := by
-  change valueClock (replayWaiting P layout waiting).1 = some place at replay
+        (scopeFrames P layout child.copyOffset.isSome (child.atPlace place) ++ older waiting) := by
+  change (valueClock (replayWaiting P layout waiting).1).bind child.placeAt = some place at replay
   change (pushScope P layout (.inr (.inr child)) (replayWaiting P layout waiting)).2 = _
   change (resolvedChild child (replayWaiting P layout waiting).1).elim _
-    (fun q => (layout.entry q, none) :: (scopeFrames P layout q ++ _)) = _
+    (fun q => (layout.entry q.2, none) :: (scopeFrames P layout q.1 q.2 ++ _)) = _
   rw [resolvedChild, replay]
   rfl
 
@@ -3583,7 +3776,8 @@ def childKind (k : P.κ) : (sys).κ := by
 operand scope. All outgoing calls execute on the extended stack, so descendants
 can dispatch further operands. Each call pays the actual encoded frame. -/
 theorem system_child_calls (a : α) (waiting : List (sys).Frame) (child : ScopedPort) (place : ℕ)
-    (replay : waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting = some place)
+    (replay : (waitingPlace P layout p rounds l N rate arithmetic hArithmetic waiting).bind
+      child.placeAt = some place)
     (k : P.κ) (native : P.kind (layout.entry (child.atPlace 0)) = some k)
     (oracle : Call Q → S → B × S) (s : S) (out : B × S) (W budget : ℕ)
     (Inv : S → Prop) (AnswerOk : B → Prop) :
@@ -3592,7 +3786,7 @@ theorem system_child_calls (a : α) (waiting : List (sys).Frame) (child : Scoped
     let proc := (sys).proc tag
     let args := (sys).par ((route, waiting), a)
     let base := P.par ((layout.entry (child.atPlace place),
-      scopeFrames P layout (child.atPlace place) ++ older waiting), a)
+      scopeFrames P layout child.copyOffset.isSome (child.atPlace place) ++ older waiting), a)
     (P.proc k).RunsTo base (fun q => oracle (.inl q)) ((P.proc k).start base, none) s out →
     ((sys).encFrame (route, none)).length ≤ W →
     (∀ state, Inv state → (es state).length ≤ W) →
@@ -3614,7 +3808,7 @@ theorem system_child_calls (a : α) (waiting : List (sys).Frame) (child : Scoped
     system_child_parameters P layout p rounds l N rate arithmetic hArithmetic a waiting child
       place replay
   have ready : ordinaryReady args = true := by
-    change valueClock (replayWaiting P layout waiting).1 = some place at replay
+    change (valueClock (replayWaiting P layout waiting).1).bind child.placeAt = some place at replay
     simp [args, route, dispatchSystem, ordinaryReady, project, projectChild, resolvedChild, replay,
       operandDispatch, isCopyRead]
   rw [← parameters] at run
@@ -3693,7 +3887,7 @@ theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
     (∀ (z : ((sys).proc operandTag).Z) (state : S), Inv state →
       let frame : (sys).Frame := (route, some ⟨operandTag, z⟩)
       ((sys).par ((child, frame :: owner :: waiting), a)).1 =
-        P.par ((layout.entry port, scopeFrames P layout port ++
+        P.par ((layout.entry port, scopeFrames P layout false port ++
           (ordinary, none) :: older (owner :: waiting)), a) →
       Calls (sys).body (sys).encFrame es a W (frame :: owner :: waiting)
         (((child, none), none), state) remaining (reply state, state) AnswerOk) →
@@ -3735,7 +3929,8 @@ theorem system_selectedOperand_calls (a : α) (ordinary contribution : Q)
     frame owner waiting rfl howner hoperand hcontribution
   apply runChild z state hstate
   · rw [system_child_parameters P layout p rounds l N rate arithmetic hArithmetic
-      a (frame :: owner :: waiting) (ScopedPort.ofOperand port) port.place (replay.trans hplace)]
+      a (frame :: owner :: waiting) (ScopedPort.ofOperand port) port.place
+      (by rw [replay.trans hplace]; rfl)]
     cases port
     rfl
 
