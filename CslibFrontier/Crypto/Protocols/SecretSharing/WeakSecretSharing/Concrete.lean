@@ -29,7 +29,7 @@ exact threshold-violation attacks (`t + 1 ≤ corrupt.card` or `honestCore.card 
   and `wssWeakBinding_succWithin` model only deterministic `n > 3t` reconstruction under a
   supplied dispute set `disputed`, common broadcast `w`, accusation matrix `accuse`, and assumed
   sharing/reconstruction hypotheses (`hw`, `hquiet`, `hcatch`). Full Rabin–Ben-Or (STOC 1989)
-  honest-majority WSS (`n ≥ 2t + 1` with interactive IC vectors) remains open.
+  honest-majority WSS (`n ≥ 2t + 1` with interactive IC vectors) remains open (#5684).
 * **No interactive verification transcript in privacy:** `sharingPrivacyGame` and
   `wss_privacy_indistinguishableWithin` cover `corrupt`'s Shamir shares paired with a
   deterministic `corruptDispute : (corrupt → F) → Finset Party` map, omitting interactive
