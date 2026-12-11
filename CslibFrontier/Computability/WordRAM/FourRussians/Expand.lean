@@ -111,6 +111,15 @@ theorem embedData_bounded {r s w : ℕ} {extra : Fin s → ℕ} {x : Data r}
   ⟨Fin.addCases (fun i => by simpa [embedData] using hx.1 i)
     (fun j => by simpa [embedData] using he j), hx.2⟩
 
+/-- Reconstruct `d` as `embedData aux (d.comap _)` when its auxiliary register tail equals
+`aux`. -/
+theorem embedData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : Data (r + nAux)}
+    (h : ∀ j, d.regs (Fin.natAdd r j) = aux j) :
+    d = embedData aux (d.comap (Fin.castAdd nAux)) :=
+  Data.ext (funext fun reg => Fin.addCases
+    (fun _ => by simp only [embedData, Fin.append_left, Data.comap, Function.comp_apply])
+    (fun j => by simp only [embedData, Fin.append_right, h j]) reg) rfl
+
 /-- Open a gap `[base, base + len)` in addresses while keeping `[0, base)` unchanged. -/
 @[expose] def shiftAddr (base len a : ℕ) : ℕ :=
   if a < base then a else a + len
