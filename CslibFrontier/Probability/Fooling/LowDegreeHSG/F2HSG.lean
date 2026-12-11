@@ -61,20 +61,21 @@ theorem or section locators are claimed):
   `(1 - (1 - ((1 - ε) / 2) * (1 - 1 / C)) ^ k * C ^ d) * (1 / 2) ^ d`).
 * **Powering-instantiated `𝔽₂`-HSG with `O((d + t) * log n)` seed** →
   `Cslib.BitString.f2HSGNumDirs`, `Cslib.BitString.f2HSGSmallBiasExp`,
-  `Cslib.BitString.f2HSGSeedLen`, `Cslib.BitString.f2HSGSeedEquiv`,
-  `Cslib.BitString.f2LowDegreeHSG`, `Cslib.BitString.f2LowDegreeHSG_density_ge`,
+  `Cslib.BitString.f2HSGSeedLen`, `Cslib.BitString.f2LowDegreeHSG`,
+  `Cslib.BitString.f2LowDegreeHSG_density_ge`,
   `Cslib.BitString.exists_f2_lowDegree_hitting_point`.
-* **Modeling choices and scope limits:** `linearCombGen`, `f2HSGSeedEquiv`, and `f2LowDegreeHSG`
-  are concrete computable maps: `f2LowDegreeHSG` unpacks `BitString (f2HSGSeedLen n d t)` via the
-  constructive equivalence `f2HSGSeedEquiv` and evaluates each `(1 / 4)`-biased direction in the
-  canonical binary field `Cslib.BinaryField (f2HSGSmallBiasExp n)` via
+* **Modeling choices and scope limits:** `linearCombGen` and `f2LowDegreeHSG` are concrete
+  computable maps: `f2LowDegreeHSG` unpacks `BitString (f2HSGSeedLen n d t)` directly into `k`
+  seed blocks of length `2 * f2HSGSmallBiasExp n + 1` and evaluates each `(1 / 4)`-biased
+  direction in the canonical binary field `Cslib.BinaryField (f2HSGSmallBiasExp n)` via
   `Cslib.BinaryField.fieldTable` and `Cslib.BinaryField.powerWordBinary` (computable definition,
-  no noncomputable `Fintype.equivOfCardEq`). Machine-level
-  `ComputableInPolyTime` / `WordRAM` / circuit evaluation complexity of `f2LowDegreeHSG` is not
-  certified here (polynomial-time certificates for small-bias spaces and their clients are tracked
-  in `#2935`, matching `Powering.lean` and `ViolaLowDegree.lean`). For `t = 0`, the bound
-  `(1 - 1) * (1 / 2) ^ d = 0` is trivial; nontrivial strictly positive density holds for all
-  `t ≥ 1` (`exists_f2_lowDegree_hitting_point`).
+  no noncomputable `Fintype.equivOfCardEq`). While
+  `CslibFrontier/Computability/PolyTime/BitString/SmallBias.lean` (`poweringWord_polyTime`,
+  `poweringMasks_polyTime`) already certifies polynomial-time evaluation of the underlying AGHP
+  powering small-bias generator, machine-level `ComputableInPolyTime` / `WordRAM` / circuit
+  evaluation certification of `f2LowDegreeHSG` (and `LargeFieldHSG`) remains tracked in `#14454`.
+  For `t = 0`, the bound `(1 - 1) * (1 / 2) ^ d = 0` is trivial; nontrivial strictly positive
+  density holds for all `t ≥ 1` (`exists_f2_lowDegree_hitting_point`).
 
 ## Mathematical overview
 
@@ -97,8 +98,8 @@ theorem or section locators are claimed):
    reduction. If each independent step drops a positive degree `r` with conditional
    probability at least `p`, then for any `C ≥ 1` and `β = 1 - p * (1 - 1 / C)`, the probability of
    failing to reach degree `0` in `k` steps is at most `β ^ k * C ^ d`.
-4. **Linear-subspace `𝔽₂`-HSG** (`linearCombGen`, `f2HSGSeedLen`, `f2HSGSeedEquiv`,
-   `f2LowDegreeHSG`, `f2LowDegreeHSG_density_ge`, `exists_f2_lowDegree_hitting_point`): taking
+4. **Linear-subspace `𝔽₂`-HSG** (`linearCombGen`, `f2HSGSeedLen`, `f2LowDegreeHSG`,
+   `f2LowDegreeHSG_density_ge`, `exists_f2_lowDegree_hitting_point`): taking
    `k = 4 * d + 3 * t` independent `(1 / 4)`-biased vectors `a₁, …, aₖ` from the canonical binary
    field powering construction (`2 * max 1 (Nat.clog 2 (4 * n))` bits each) and outputting
    `∑ j : Fin k, if y j then a j else 0` for uniform `y : BitString k` uses
@@ -113,8 +114,6 @@ theorem or section locators are claimed):
 * `Cslib.BitString.f2HSGNumDirs`, `Cslib.BitString.f2HSGSmallBiasExp`,
   `Cslib.BitString.f2HSGSeedLen`: direction count, powering exponent, and total seed length of
   `f2LowDegreeHSG`.
-* `Cslib.BitString.f2HSGSeedEquiv`: constructive computable equivalence unpacking
-  `k * (2 * m + 1)` seed bits into `k` direction seed pairs and `k` selector bits.
 * `Cslib.BitString.f2LowDegreeHSG`: concrete computable powering-backed `𝔽₂`-polynomial hitting
   set generator.
 
@@ -789,104 +788,40 @@ powering-backed `𝔽₂`-polynomial hitting set generator `f2LowDegreeHSG`. -/
 @[expose] def f2HSGSeedLen (n d t : ℕ) : ℕ :=
   f2HSGNumDirs d t * (2 * f2HSGSmallBiasExp n + 1)
 
-/-- Constructive computable equivalence unpacking `k * (2 * m + 1)` seed bits into `k` direction
-seed pairs `(x_j, y_j) : BitString m × BitString m` and `k` selector bits `c : BitString k`:
-block `j` occupies indices `j * (2 * m + 1)` through `j * (2 * m + 1) + 2 * m`, with the first
-`m` bits encoding `x_j`, the next `m` bits encoding `y_j`, and the final bit encoding `c j`. -/
-@[expose] def f2HSGSeedEquiv (k m : ℕ) :
-    BitString (k * (2 * m + 1)) ≃ (Fin k → BitString m × BitString m) × BitString k where
-  toFun s :=
-    (fun j =>
-      (fun i => s ⟨j.val * (2 * m + 1) + i.val, by
-          calc j.val * (2 * m + 1) + i.val
-              < j.val * (2 * m + 1) + (2 * m + 1) := by omega
-            _ = (j.val + 1) * (2 * m + 1) := (Nat.succ_mul j.val (2 * m + 1)).symm
-            _ ≤ k * (2 * m + 1) := Nat.mul_le_mul_right _ j.isLt⟩,
-       fun i => s ⟨j.val * (2 * m + 1) + m + i.val, by
-          calc j.val * (2 * m + 1) + m + i.val
-              < j.val * (2 * m + 1) + (2 * m + 1) := by omega
-            _ = (j.val + 1) * (2 * m + 1) := (Nat.succ_mul j.val (2 * m + 1)).symm
-            _ ≤ k * (2 * m + 1) := Nat.mul_le_mul_right _ j.isLt⟩),
-     fun j => s ⟨j.val * (2 * m + 1) + 2 * m, by
-        calc j.val * (2 * m + 1) + 2 * m
-            < j.val * (2 * m + 1) + (2 * m + 1) := by omega
-          _ = (j.val + 1) * (2 * m + 1) := (Nat.succ_mul j.val (2 * m + 1)).symm
-          _ ≤ k * (2 * m + 1) := Nat.mul_le_mul_right _ j.isLt⟩)
-  invFun p idx :=
-    let q := idx.val / (2 * m + 1)
-    let r := idx.val % (2 * m + 1)
-    have hq : q < k := Nat.div_lt_of_lt_mul (Nat.mul_comm k (2 * m + 1) ▸ idx.isLt)
-    if hr : r < m then (p.1 ⟨q, hq⟩).1 ⟨r, hr⟩
-    else if hr2 : r < 2 * m then (p.1 ⟨q, hq⟩).2 ⟨r - m, by omega⟩
-    else p.2 ⟨q, hq⟩
-  left_inv s := by
-    funext idx
-    dsimp only
-    have hmod : idx.val / (2 * m + 1) * (2 * m + 1) + idx.val % (2 * m + 1) = idx.val := by
-      rw [Nat.mul_comm]
-      exact Nat.div_add_mod idx.val (2 * m + 1)
-    have hlt : idx.val % (2 * m + 1) < 2 * m + 1 := Nat.mod_lt _ (by omega)
-    split_ifs with hr hr2
-    · congr 1
-      apply Fin.ext
-      dsimp only
-      omega
-    · congr 1
-      apply Fin.ext
-      dsimp only
-      omega
-    · congr 1
-      apply Fin.ext
-      dsimp only
-      omega
-  right_inv p := by
-    rcases p with ⟨xy, c⟩
-    ext j i
-    · have hd : (j.val * (2 * m + 1) + i.val) / (2 * m + 1) = j.val := by
-        rw [Nat.mul_comm j.val, Nat.mul_add_div (by omega), Nat.div_eq_of_lt (by omega), add_zero]
-      have hm : (j.val * (2 * m + 1) + i.val) % (2 * m + 1) = i.val := by
-        rw [Nat.mul_comm j.val, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
-      dsimp only
-      rw [dite_eq_left (by omega)]
-      exact congr (congrArg (fun a => (xy a).1) (Fin.ext hd)) (Fin.ext hm)
-    · have hd : (j.val * (2 * m + 1) + m + i.val) / (2 * m + 1) = j.val := by
-        rw [add_assoc, Nat.mul_comm j.val, Nat.mul_add_div (by omega),
-          Nat.div_eq_of_lt (by omega), add_zero]
-      have hm : (j.val * (2 * m + 1) + m + i.val) % (2 * m + 1) = m + i.val := by
-        rw [add_assoc, Nat.mul_comm j.val, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
-      dsimp only
-      rw [dite_eq_right (by omega), dite_eq_left (by omega)]
-      exact congr (congrArg (fun a => (xy a).2) (Fin.ext hd))
-        (Fin.ext (by
-          dsimp only
-          rw [hm]
-          omega))
-    · have hd : (j.val * (2 * m + 1) + 2 * m) / (2 * m + 1) = j.val := by
-        rw [Nat.mul_comm j.val, Nat.mul_add_div (by omega), Nat.div_eq_of_lt (by omega), add_zero]
-      have hm : (j.val * (2 * m + 1) + 2 * m) % (2 * m + 1) = 2 * m := by
-        rw [Nat.mul_comm j.val, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
-      dsimp only
-      rw [dite_eq_right (by omega), dite_eq_right (by omega)]
-      exact congrArg c (Fin.ext hd)
+private def f2HSGSeedEquiv (k m : ℕ) :
+    BitString (k * (2 * m + 1)) ≃ (Fin k → BitString m × BitString m) × BitString k :=
+  blocksEquiv.trans
+    ((Equiv.piCongrRight fun _ =>
+      ((Fin.snocEquiv fun _ : Fin (2 * m + 1) => Bool).symm.trans (Equiv.prodComm _ _)).trans
+        (Equiv.prodCongr
+          ((((finCongr (two_mul m)).trans finSumFinEquiv.symm).arrowCongr (Equiv.refl Bool)).trans
+            (Equiv.sumArrowEquivProdArrow (Fin m) (Fin m) Bool))
+          (Equiv.refl Bool))).trans
+      (Equiv.arrowProdEquivProdArrow _ _ _))
 
 /-- **Computable powering-backed `𝔽₂`-polynomial hitting set generator**: unpacks
-`f2HSGSeedLen n d t = f2HSGNumDirs d t * (2 * f2HSGSmallBiasExp n + 1)` seed bits constructively
-via `f2HSGSeedEquiv` into `k = 4 * d + 3 * t` coordinate pairs `(x_j, y_j)` in the canonical
-binary field `Cslib.BinaryField (f2HSGSmallBiasExp n)` and `k` selector bits, evaluates each
-`(1 / 4)`-biased direction via `Cslib.BinaryField.fieldTable` and
+`f2HSGSeedLen n d t = f2HSGNumDirs d t * (2 * f2HSGSmallBiasExp n + 1)` seed bits into
+`k = 4 * d + 3 * t` blocks of `2 * m + 1` bits—giving coordinate pairs `(x_j, y_j)` in the
+canonical binary field `Cslib.BinaryField (f2HSGSmallBiasExp n)` and `k` selector bits—evaluates
+each `(1 / 4)`-biased direction via `Cslib.BinaryField.fieldTable` and
 `Cslib.BinaryField.powerWordBinary`, and outputs their `𝔽₂`-linear combination `linearCombGen`.
 
 This is a concrete executable Lean function (no noncomputable `Fintype.equivOfCardEq`);
 machine-level `ComputableInPolyTime` / `WordRAM` / circuit evaluation complexity is not certified
-here (tracked in `#2935`). -/
+here (tracked in `#14454`). -/
 @[expose] def f2LowDegreeHSG (n d t : ℕ) (s : BitString (f2HSGSeedLen n d t)) : BitString n :=
   let m := f2HSGSmallBiasExp n
+  let k := f2HSGNumDirs d t
+  have hlen : f2HSGSeedLen n d t = k * (2 * m + 1) := rfl
   let tab := BinaryField.fieldTable m
   linearCombGen
     (fun p : BitString m × BitString m =>
       fun i : Fin n =>
         (fun j : Fin m => (BinaryField.powerWordBinary tab (List.ofFn p.1) i).getD j false) ⬝ᵥ p.2)
-    (f2HSGSeedEquiv (f2HSGNumDirs d t) m s)
+    (fun j : Fin k =>
+      (fun r : Fin m => s ⟨j.val * (2 * m + 1) + r.val, by nlinarith [j.isLt, r.isLt, hlen]⟩,
+       fun r : Fin m => s ⟨j.val * (2 * m + 1) + m + r.val, by nlinarith [j.isLt, r.isLt, hlen]⟩),
+     fun j : Fin k => s ⟨j.val * (2 * m + 1) + 2 * m, by nlinarith [j.isLt, hlen]⟩)
 
 /-- Adaptive degree-reduction state for `𝔽₂` polynomials: carries the current nonzero iterated
 derivative `poly` along a sequence of directions. -/
@@ -1106,7 +1041,7 @@ BitString n` of seed length
 hits every nonzero `P ∈ lowDegree (ZMod 2) (Fin n) d` on at least a
 `(1 - (1 / 2) ^ t) * (1 / 2) ^ d` fraction of all seeds. This is a distributional density theorem
 for the concrete computable generator `f2LowDegreeHSG`; machine-level `ComputableInPolyTime` /
-`WordRAM` evaluation complexity is not certified here (tracked in `#2935`). -/
+`WordRAM` evaluation complexity is not certified here (tracked in `#14454`). -/
 theorem f2LowDegreeHSG_density_ge (n d t : ℕ) {P : BitString n → ZMod 2}
     (hP : P ∈ lowDegree (ZMod 2) (Fin n) d) (hP0 : P ≠ 0) :
     (1 - (1 / 2 : ℝ) ^ t) * (1 / 2 : ℝ) ^ d ≤
@@ -1119,12 +1054,11 @@ theorem f2LowDegreeHSG_density_ge (n d t : ℕ) {P : BitString n → ZMod 2}
   have hm_ne : m ≠ 0 := Nat.ne_of_gt (lt_of_lt_of_le zero_lt_one (le_max_left 1 _))
   let g : BitString m × BitString m → BitString n := fun p i =>
     (fun j : Fin m => (BinaryField.powerWordBinary tab (List.ofFn p.1) i).getD j false) ⬝ᵥ p.2
-  let eF : BitString m × BitString m ≃ BinaryField m × BinaryField m :=
-    Equiv.prodCongr (BinaryField.equivBits hm_ne).toEquiv.symm
-      (BinaryField.equivBits hm_ne).toEquiv.symm
-  have hg_eq : g = powering (BinaryField.equivBits hm_ne) n ∘ eF := by
-    funext ⟨x, y⟩ i
-    simp only [Function.comp_apply, g, eF, powering, Equiv.prodCongr_apply, Prod.map_apply]
+  let eb := BinaryField.equivBits hm_ne
+  let eF := Equiv.prodCongr eb.toEquiv.symm eb.toEquiv.symm
+  have hg_eq : ∀ p, g p = powering eb n (eF p) := fun ⟨x, y⟩ => by
+    funext i
+    simp only [g, eF, powering, Equiv.prodCongr_apply, Prod.map_apply]
     congr 1
     · funext j
       rw [← BinaryField.equivBits_fieldOfBits hm_ne,
@@ -1132,19 +1066,17 @@ theorem f2LowDegreeHSG_density_ge (n d t : ℕ) {P : BitString n → ZMod 2}
           (BinaryField.isMulTable_fieldTable hm_ne) (BinaryField.fieldOfBits_one hm_ne),
         BinaryField.fieldOfBits_ofFn hm_ne]
       rfl
-    · exact ((BinaryField.equivBits hm_ne).apply_symm_apply y).symm
+    · exact (eb.apply_symm_apply y).symm
   have hbias_le : ((n - 1 : ℕ) : ℝ) / (2 : ℝ) ^ m ≤ 1 / 4 := by
-    have h4n_le : 4 * n ≤ 2 ^ m :=
-      (Nat.le_pow_clog one_lt_two (4 * n)).trans (Nat.pow_le_pow_right two_pos (le_max_right 1 _))
     rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-    cast_linarith [h4n_le, Nat.sub_le n 1]
+    cast_linarith [show 4 * n ≤ 2 ^ m from (Nat.le_pow_clog one_lt_two (4 * n)).trans
+      (Nat.pow_le_pow_right two_pos (le_max_right 1 _)), Nat.sub_le n 1]
   have hg : IsSmallBias (1 / 4 : ℝ) ((PMF.uniformOfFintype (BitString m × BitString m)).map g) := by
     intro S hS
-    have h := isSmallBias_powering (BinaryField.equivBits hm_ne) (n := n) S hS
+    have h := isSmallBias_powering eb (n := n) S hS
     rw [bias_uniformOfFintype_map, BinaryField.card hm_ne] at h
-    rw [hg_eq, bias_uniformOfFintype_map, Fintype.expect_equiv eF
-      (fun s => chi ℝ S ((powering (BinaryField.equivBits hm_ne) n ∘ eF) s))
-      (fun s => chi ℝ S (powering (BinaryField.equivBits hm_ne) n s)) (fun _ => rfl)]
+    rw [bias_uniformOfFintype_map,
+      Fintype.expect_equiv eF _ (fun s => chi ℝ S (powering eb n s)) fun s => by rw [hg_eq]]
     exact (by exact_mod_cast h : _ ≤ ((n - 1 : ℕ) : ℝ) / (2 : ℝ) ^ m).trans hbias_le
   have hdens := linearCombGen_density_ge (C := 3) (k := k) g (by norm_num) (by norm_num) hg hP hP0
   rw [show (1 - ((1 - (1 / 4 : ℝ)) / 2) * (1 - 1 / 3)) = (3 / 4 : ℝ) by norm_num] at hdens
@@ -1159,13 +1091,18 @@ theorem f2LowDegreeHSG_density_ge (n d t : ℕ) {P : BitString n → ZMod 2}
       #{p : (Fin k → BitString m × BitString m) × BitString k | P (linearCombGen g p) = 1} :=
     Finset.card_equiv (f2HSGSeedEquiv k m) fun s => by
       simp only [mem_filter, mem_univ, true_and]
-      rfl
+      refine iff_of_eq (congrArg (fun p => P (linearCombGen g p) = 1) ?_)
+      ext j r <;>
+        · refine congrArg s (Fin.ext ?_)
+          simp only [finProdFinEquiv_apply_val, Equiv.symm_trans_apply, Equiv.symm_symm,
+            finCongr_symm, finCongr_apply, Fin.val_cast, Fin.val_castSucc, Fin.val_last,
+            finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.val_castAdd, Fin.val_natAdd]
+          ring
   have hdenom : ((Fintype.card (BitString m × BitString m) : ℝ) ^ k * 2 ^ k) =
       (2 : ℝ) ^ f2HSGSeedLen n d t := by
-    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_pow, Nat.cast_ofNat, ← pow_add, ← pow_mul, f2HSGSeedLen, m, k]
-    congr 1
-    ring
+    have hcard := congrArg (Nat.cast (R := ℝ)) (Fintype.card_congr (f2HSGSeedEquiv k m))
+    simpa only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, f2HSGSeedLen, m, k] using hcard.symm
   rw [hcard_hits, ← hdenom]
   exact (mul_le_mul_of_nonneg_right (by linarith) (by positivity)).trans hdens
 

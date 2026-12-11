@@ -63,7 +63,7 @@ register_result "f2-low-degree-hsg-almost-optimal-density" where
     powering-backed linear-combination generator f2LowDegreeHSG hitting every nonzero n-variate \
     degree-≤ d polynomial over ZMod 2 with density ≥ (1 - 2^(-t)) * 2^(-d) and seed length \
     f2HSGSeedLen n d t = O((d + t) log n). Machine-level polynomial-time or circuit evaluation \
-    complexity of the generator is not certified (#2935)."
+    complexity of the generator is not certified (#14454)."
 
 register_result "large-field-low-degree-hsg-almost-optimal-density" where
   title := "Elementary large-field low-degree polynomial HSG matching Schwartz–Zippel density"

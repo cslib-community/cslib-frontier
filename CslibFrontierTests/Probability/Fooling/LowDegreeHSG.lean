@@ -331,8 +331,8 @@ end CslibFrontierTests.Probability.Fooling.LowDegreeHSG
 /-!
 # Tests for `CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG`
 
-Concrete checks on `f2HSGNumDirs`, `f2HSGSmallBiasExp`, `f2HSGSeedLen`, `f2HSGSeedEquiv`,
-`f2LowDegreeHSG`, `iterState`, `linearCombGen`, `card_filter_lowDegree_ne_zero_ge`,
+Concrete checks on `f2HSGNumDirs`, `f2HSGSmallBiasExp`, `f2HSGSeedLen`, `f2LowDegreeHSG`,
+`iterState`, `linearCombGen`, `card_filter_lowDegree_ne_zero_ge`,
 `exists_lowDegree_density_le`, `prob_pos_iterState_le`, `linearCombGen_density_ge`,
 `f2LowDegreeHSG_density_ge`, and `exists_f2_lowDegree_hitting_point`.
 -/
@@ -353,6 +353,15 @@ example : f2HSGSeedLen 4 2 1 = 99 := by decide
 example :
     f2LowDegreeHSG 1 0 1 (fun _ => false) 0 = false ∧
       f2LowDegreeHSG 1 0 1 (fun i => i.val = 0 || i.val = 2 || i.val = 4) 0 = true := by
+  decide
+
+/-- Concrete executable evaluation at coordinate `i = 1 : Fin 2` for `n = 2, d = 0, t = 1`
+(`f2HSGSmallBiasExp 2 = 3`, `f2HSGSeedLen 2 0 1 = 21`), exercising `fieldMul (fieldTable 3)` in
+kernel reduction: activating block 0 with `y_0 = [false, true, false]` and `c_0 = true`
+distinguishes `x_0 = [false, true, false]` (`true`) from `x_0 = [true, false, false]` (`false`). -/
+example :
+    f2LowDegreeHSG 2 0 1 (fun i => i.val = 1 || i.val = 4 || i.val = 6) 1 = true ∧
+      f2LowDegreeHSG 2 0 1 (fun i => i.val = 0 || i.val = 4 || i.val = 6) 1 = false := by
   decide
 
 example : iterState (fun (n : ℕ) (b : Bool) => if b then n - 1 else n) 2 ![true, false, true] =

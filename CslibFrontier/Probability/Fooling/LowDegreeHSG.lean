@@ -40,10 +40,9 @@ registration is deferred):
 
 * `𝔽₂` low-degree HSG with density `(1 - 2 ^ (-t)) * 2 ^ (-d)` and seed `O((d + t) log n)` →
   `Cslib.BitString.linearCombGen`, `Cslib.BitString.linearCombGen_density_ge`,
-  `Cslib.BitString.f2HSGSeedLen`, `Cslib.BitString.f2HSGSeedEquiv`,
-  `Cslib.BitString.f2LowDegreeHSG`, `Cslib.BitString.f2LowDegreeHSG_density_ge`,
-  `Cslib.BitString.exists_f2_lowDegree_hitting_point`, with optimality barrier
-  `Cslib.BitString.exists_lowDegree_density_le`.
+  `Cslib.BitString.f2HSGSeedLen`, `Cslib.BitString.f2LowDegreeHSG`,
+  `Cslib.BitString.f2LowDegreeHSG_density_ge`, `Cslib.BitString.exists_f2_lowDegree_hitting_point`,
+  with optimality barrier `Cslib.BitString.exists_lowDegree_density_le`.
 * Elementary large-field (`d < |F|`) HSG with density `(1 - 2 ^ (-t)) * (1 - d / |F|)` and
   polynomial-in-`n` hitting-set size → `Cslib.Circuits.Arithmetic.largeFieldLinearGen`,
   `Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge`,
@@ -52,12 +51,12 @@ registration is deferred):
   `Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet`,
   `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`, with optimality barrier
   `Cslib.Circuits.Arithmetic.exists_largeField_density_le`.
-* **Scope limits:** `linearCombGen`, `f2HSGSeedEquiv`, and `f2LowDegreeHSG` are concrete
-  computable maps (no noncomputable `Fintype.equivOfCardEq` in `f2LowDegreeHSG`), while
+* **Scope limits:** `linearCombGen` and `f2LowDegreeHSG` are concrete computable maps (no
+  noncomputable `Fintype.equivOfCardEq` in `f2LowDegreeHSG`), while
   `exists_largeField_lowDegree_hsg` packages `largeFieldLinearGen` into an existential generator
   over `Fin (largeFieldSeedExp |F| n d t) → F` using finite-field existence and
   `Fintype.equivOfCardEq`. Machine-level `ComputableInPolyTime` or circuit evaluation complexity
-  of the generators is not certified here (tracked in `#2935`).
+  of the generators is not certified here (tracked in `#14454`).
 
 ## References
 
