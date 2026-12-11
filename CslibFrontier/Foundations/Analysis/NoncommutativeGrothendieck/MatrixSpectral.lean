@@ -267,10 +267,12 @@ private theorem posSemidef_sq_le_self {S : Matrix m m ℂ} (hS0 : S.PosSemidef) 
     nlinarith
 
 /-- Scalar threshold clamp function `max (-a) (min a t)`. -/
-private def clampFun (a t : ℝ) : ℝ := max (-a) (min a t)
+@[expose]
+noncomputable def clampFun (a t : ℝ) : ℝ := max (-a) (min a t)
 
 /-- Scalar tail remainder `t - clampFun a t`. -/
-private def tailFun (a t : ℝ) : ℝ := t - clampFun a t
+@[expose]
+noncomputable def tailFun (a t : ℝ) : ℝ := t - clampFun a t
 
 private theorem continuous_clampFun (a : ℝ) : Continuous (clampFun a) := by
   unfold clampFun
@@ -336,11 +338,13 @@ private theorem tailFun_sq_le {a : ℝ} (ha : 0 < a) (t : ℝ) :
 
 /-- Spectral clamp of a Hermitian matrix `H` at threshold `a`:
 `cfc (fun t => max (-a) (min a t)) H`. -/
+@[expose]
 noncomputable def hermitianClamp (a : ℝ) (H : Matrix m m ℂ) : Matrix m m ℂ :=
   cfc (clampFun a) H
 
 /-- Spectral tail of a Hermitian matrix `H` at threshold `a`:
 `cfc (fun t => t - max (-a) (min a t)) H`. -/
+@[expose]
 noncomputable def hermitianTail (a : ℝ) (H : Matrix m m ℂ) : Matrix m m ℂ :=
   cfc (tailFun a) H
 
