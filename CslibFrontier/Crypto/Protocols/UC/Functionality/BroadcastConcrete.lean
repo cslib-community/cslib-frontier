@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Zero-Error Security and Sharpness for Ideal Broadcast (`fbc`)
@@ -210,9 +213,9 @@ theorem exec_fbcAudit_strict_eq_fbc {n : ℕ} {M AdvQ AdvR : Type} [DecidableEq 
         (by cases (s.bc.onInput sender i x).1 <;> simp)
         (by cases (s.bc.onInput sender i x).1 <;> rfl)
     · rfl
-  erw [handle_corruptRouter_map_state C ((fbc n sender M).toProtocol κ C)
-      ((fbcAudit (M := M) .strict n sender).toProtocol κ C) BroadcastAuditState.bc
-      hStep q s₀, bind_map_left]
+  have hmap := handle_corruptRouter_map_state C ((fbc n sender M).toProtocol κ C)
+    ((fbcAudit (M := M) .strict n sender).toProtocol κ C) BroadcastAuditState.bc hStep q s₀
+  uc_norm [hmap]
   exact bind_congr fun ⟨r, s'⟩ => hcont r s' s'.bc rfl
 
 /-- Distribution of final `BroadcastAuditState` after running `test.env` against `fbcAudit` and
@@ -267,37 +270,32 @@ private theorem broadcastAuditInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
   cases x with
   | broadcast m =>
     dsimp only [BroadcastAuditState.onInput, BroadcastState.onInput]
-    split_ifs with h
-    · refine ⟨hs.equivocated_false, hs.validityBroken_false, fun o ho => ?_, fun hhon v hv => ?_⟩
-      · obtain ⟨v, rfl, hout⟩ := hs.firstDelivered_eq o ho
-        simp_all
-      · have : s.bc.outcome = none := by simpa [Option.isNone_iff_eq_none] using h.2.2
-        simp_all
-    · exact hs
+    split_ifs with h <;> try exact hs
+    refine ⟨hs.equivocated_false, hs.validityBroken_false, fun o ho =>
+      absurd (hs.firstDelivered_eq o ho) (by simp_all [Option.isNone_iff_eq_none]), ?_⟩
+    intro hhon v hv
+    have : s.bc.outcome = none := by simpa [Option.isNone_iff_eq_none] using h.2.2
+    simp_all
   | poll =>
     dsimp only [BroadcastAuditState.onInput, BroadcastState.onInput]
-    split_ifs with hmem
-    · cases hout : s.bc.outcome with
-      | none => simpa [hout] using hs
-      | some v =>
-        simp only [Option.map_some]
-        refine ⟨?_, ?_, ?_, fun hhon w hw => hs.honest_outcome hhon w (hout ▸ hw)⟩
-        · cases hf : s.firstDelivered with
-          | none => simp [hs.equivocated_false]
-          | some o₀ =>
-            obtain ⟨v₀, rfl, hfv⟩ := hs.firstDelivered_eq o₀ hf
-            simp [hs.equivocated_false, Option.some.inj (hfv.symm.trans hout)]
-        · cases hcorr : s.bc.senderCorrupt with
-          | true => simp [hs.validityBroken_false]
-          | false =>
-            obtain ⟨m, hsub, rfl⟩ := hs.honest_outcome hcorr v hout
-            simp [hs.validityBroken_false, hsub]
-        · intro o ho
-          cases hf : s.firstDelivered <;> rw [hf] at ho <;> cases ho
-          · exact ⟨v, rfl, hout⟩
-          · obtain ⟨v₀, rfl, hfv⟩ := hs.firstDelivered_eq _ hf
-            exact ⟨v₀, rfl, hout ▸ hfv⟩
-    · exact hs
+    split_ifs <;> try exact hs
+    cases hout : s.bc.outcome with
+    | none => simpa [hout] using hs
+    | some v =>
+      simp only [Option.map_some]
+      have hfd : ∀ o₀, s.firstDelivered = some o₀ → o₀ = .delivered v := fun o₀ hf => by
+        obtain ⟨v₀, rfl, hfv⟩ := hs.firstDelivered_eq o₀ hf
+        exact congrArg BroadcastOutput.delivered (Option.some.inj (hfv.symm.trans hout))
+      refine ⟨?_, ?_, fun o ho => ?_, fun hhon w hw => hs.honest_outcome hhon w (hout ▸ hw)⟩
+      · cases hf : s.firstDelivered with
+        | none => simp [hs.equivocated_false]
+        | some o₀ => simp [hs.equivocated_false, hfd o₀ hf]
+      · cases hcorr : s.bc.senderCorrupt with
+        | true => simp [hs.validityBroken_false]
+        | false =>
+          obtain ⟨m, hsub, rfl⟩ := hs.honest_outcome hcorr v hout
+          simp [hs.validityBroken_false, hsub]
+      · cases hf : s.firstDelivered <;> simp_all
 
 private theorem broadcastAuditInv_onBackdoor {n : ℕ} {M : Type}
     (q : BroadcastBackQ n M) {s : BroadcastAuditState n M} (hs : BroadcastAuditInv s) :
@@ -306,26 +304,15 @@ private theorem broadcastAuditInv_onBackdoor {n : ℕ} {M : Type}
   | poll => exact hs
   | finalize =>
     dsimp only [BroadcastAuditState.onBackdoor, BroadcastState.onBackdoor]
-    cases hsub : s.bc.submitted with
-    | none => exact hs
-    | some m =>
-      split_ifs with h
-      · have hnone : s.bc.outcome = none := by simpa [Option.isNone_iff_eq_none] using h.2
-        refine ⟨hs.equivocated_false, hs.validityBroken_false, fun o ho => ?_, fun _ v hv => ?_⟩
-        · obtain ⟨v, rfl, hout⟩ := hs.firstDelivered_eq o ho
-          simp_all
-        · simp only [Option.some.injEq] at hv
-          exact ⟨m, by simp, hv.symm⟩
-      · exact hs
+    cases hsub : s.bc.submitted <;> try exact hs
+    split_ifs with h <;> try exact hs
+    refine ⟨hs.equivocated_false, hs.validityBroken_false, fun o ho =>
+      absurd (hs.firstDelivered_eq o ho) (by simp_all), by simp_all⟩
   | corruptBroadcast m =>
     dsimp only [BroadcastAuditState.onBackdoor, BroadcastState.onBackdoor]
-    split_ifs with h
-    · have hnone : s.bc.outcome = none := by simpa [Option.isNone_iff_eq_none] using h.2
-      refine ⟨hs.equivocated_false, hs.validityBroken_false, fun o ho => ?_,
-        fun hhon => by dsimp only at hhon; simp [hhon] at h⟩
-      obtain ⟨v, rfl, hout⟩ := hs.firstDelivered_eq o ho
-      simp_all
-    · exact hs
+    split_ifs with h <;> try exact hs
+    refine ⟨hs.equivocated_false, hs.validityBroken_false, fun o ho =>
+      absurd (hs.firstDelivered_eq o ho) (by simp_all), by simp_all⟩
   | deliver i =>
     dsimp only [BroadcastAuditState.onBackdoor, BroadcastState.onBackdoor]
     split_ifs <;> exact ⟨hs.equivocated_false, hs.validityBroken_false,
@@ -340,22 +327,15 @@ private theorem broadcastAuditInv_of_mem_support_execAuditState {n : ℕ} {M Adv
     BroadcastAuditInv s := by
   let P := (fbcAudit (M := M) .strict n sender).toProtocol
   change s ∈ (Machine.closeEval _).support at hs
-  rw [Machine.closeEval_bind, PMF.mem_support_bind_iff] at hs
-  rcases hs with ⟨st₀, hst₀, hs⟩
-  rw [Machine.closeEval_sample] at hst₀
-  erw [Machine.closeEval_map, PMF.mem_support_map_iff] at hs
-  rcases hs with ⟨⟨a, st₁⟩, hrun, rfl⟩
-  have hinit : st₀.2 ∈ (P κ test.corrupted).init.eval.support :=
-    (mem_support_execMachine_init hst₀).2
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hinit
+  uc_norm at hs
+  supp_cases hs with ⟨st₀, hst₀, ⟨a, st₁⟩, hrun, rfl⟩
+  have hinit := (mem_support_execMachine_init hst₀).2
+  supp_cases hinit [IdealFunctionality.toProtocol, fbcAudit]
   refine execMachine_invariant_of_mem_support_runFrom P A κ test.corrupted
     (fun a b => BroadcastAuditInv a → BroadcastAuditInv b) (fun _ h => h)
     (fun hab hbc h => hbc (hab h)) (fun q s' r hr hinv => ?_)
     (test.env κ test.aux) st₀ hrun (hinit ▸ ⟨rfl, rfl, by simp, by simp⟩)
-  rcases q with ⟨i, x⟩ | bq <;>
-    change r ∈ (Machine.closeEval (ProbOracleComp.sample (pure _))).support at hr <;>
-    erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr <;>
-    subst hr
+  rcases q with ⟨i, x⟩ | bq <;> rw [Machine.mem_support_closeEval_pure.mp hr]
   · exact broadcastAuditInv_onInput sender i x hinv
   · exact broadcastAuditInv_onBackdoor bq hinv
 
@@ -380,8 +360,8 @@ theorem fbc_agreement_succWithin {n : ℕ} {M AdvQ AdvR : Type} {Resource : Type
       (BroadcastBackQ n M) (BroadcastBackR n M) AdvQ AdvR)
     (Within : ℕ → Resource → UCTest n (BroadcastInput M) (BroadcastOutput M) AdvQ AdvR → Prop) :
     Game.SuccWithin (broadcastAgreementGame .strict sender A) Within (fun _ _ => 0) :=
-  fun κ _ test _ => by
-    simp [broadcastAgreementGame_strict_eq_pure_false, Game.succProbability]
+  fun _ _ _ _ => (Game.succProbability_eq_zero_iff.mpr
+    (broadcastAgreementGame_strict_eq_pure_false sender A _ _)).le
 
 /-- **Exact `0`-error validity distribution for `fbc`:** for all adversaries `A` and all tests
 `test`, `broadcastValidityGame` against `.strict` returns `false` almost surely. -/
@@ -403,8 +383,8 @@ theorem fbc_validity_succWithin {n : ℕ} {M AdvQ AdvR : Type} {Resource : Type*
       (BroadcastBackQ n M) (BroadcastBackR n M) AdvQ AdvR)
     (Within : ℕ → Resource → UCTest n (BroadcastInput M) (BroadcastOutput M) AdvQ AdvR → Prop) :
     Game.SuccWithin (broadcastValidityGame .strict sender A) Within (fun _ _ => 0) :=
-  fun κ _ test _ => by
-    simp [broadcastValidityGame_strict_eq_pure_false, Game.succProbability]
+  fun _ _ _ _ => (Game.succProbability_eq_zero_iff.mpr
+    (broadcastValidityGame_strict_eq_pure_false sender A _ _)).le
 
 /-! ### Sharpness attacks against equivocating and tampering variants -/
 
@@ -415,11 +395,9 @@ private theorem closeEval_execMachine_dummy_inl {n : ℕ} {M : Type} [DecidableE
         (((execMachine (fbcAudit (M := M) mode n sender).toProtocol
           (dummyAdversary n _ _) κ ∅).handle (.inl (i, x))).run (PUnit.unit, s)) =
       PMF.pure ((s.onInput sender i x).1, (PUnit.unit, (s.onInput sender i x).2)) := by
-  erw [execMachine_handle_inl_of_notMem _ _ κ ∅ hi x]
-  dsimp only [IdealFunctionality.toProtocol, fbcAudit, StateT.run]
-  simp only [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.map,
-    PMF.pure_bind]
-  rfl
+  have hinl := execMachine_handle_inl_of_notMem (fbcAudit (M := M) mode n sender).toProtocol
+    (dummyAdversary n _ _) κ ∅ hi x
+  uc_norm [hinl, IdealFunctionality.toProtocol, fbcAudit]
 
 private theorem closeEval_execMachine_dummy_inr {n : ℕ} {M : Type} [DecidableEq M]
     (mode : BroadcastAuditMode) (sender : Fin n) (κ : ℕ)
@@ -428,16 +406,10 @@ private theorem closeEval_execMachine_dummy_inr {n : ℕ} {M : Type} [DecidableE
         (((execMachine (fbcAudit (M := M) mode n sender).toProtocol
           (dummyAdversary n _ _) κ ∅).handle (.inr (.inr q))).run (PUnit.unit, s)) =
       PMF.pure (Sum.inr (s.onBackdoor mode q).1, (PUnit.unit, (s.onBackdoor mode q).2)) := by
-  erw [execMachine_handle_inr]
-  dsimp only [dummyAdversary, Machine.id, liftNet]
-  erw [StateT.run_lift, bind_pure_comp, Machine.liftRightProgram_map,
-    Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
-    corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map, Machine.closeEval_map]
-  dsimp only [IdealFunctionality.toProtocol, fbcAudit, StateT.run]
-  erw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure]
-  dsimp only [PMF.map]
-  erw [PMF.pure_bind, PMF.pure_bind, PMF.pure_bind]
-  rfl
+  have hinr := execMachine_handle_inr (fbcAudit (M := M) mode n sender).toProtocol
+    (dummyAdversary n _ _) κ ∅ (.inr q)
+  uc_norm [hinr, dummyAdversary, Machine.id, liftNet, corruptRouter_handle_inr_inr,
+    IdealFunctionality.toProtocol, fbcAudit]
 
 private theorem eval_execAuditState_dummy_empty {n : ℕ} {M : Type} [DecidableEq M]
     (mode : BroadcastAuditMode) (sender : Fin n) (κ : ℕ)
@@ -448,23 +420,59 @@ private theorem eval_execAuditState_dummy_empty {n : ℕ} {M : Type} [DecidableE
       (Machine.closeEval
         ((execMachine (fbcAudit (M := M) mode n sender).toProtocol
           (dummyAdversary n _ _) κ ∅).runFrom (env κ z)
-          (PUnit.unit, { bc := { senderCorrupt := false } }))).map (fun (_, (_, st')) => st') := by
-  have hinit : Machine.closeEval
-      (ProbOracleComp.sample
-        (execMachine (fbcAudit (M := M) mode n sender).toProtocol
-          (dummyAdversary n _ _) κ ∅).init) =
+          (PUnit.unit, { bc := { senderCorrupt := false } }))).map
+        (fun x : Bool × PUnit × BroadcastAuditState n M => x.2.2) := by
+  have hinit : (execMachine (fbcAudit (M := M) mode n sender).toProtocol
+      (dummyAdversary n _ _) κ ∅).init.eval =
       PMF.pure (PUnit.unit, ({ bc := { senderCorrupt := false } } : BroadcastAuditState n M)) := by
     simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
       Machine.id, corruptRouter, IdealFunctionality.toProtocol, fbcAudit]
   dsimp only [execAuditState]
-  change Machine.closeEval _ = _
-  erw [Machine.closeEval_bind, hinit, PMF.pure_bind, Machine.closeEval_map]
-  rfl
+  uc_norm [hinit]
+
+private theorem closeEval_runFrom_dummy_queryParty {n : ℕ} {M α : Type} [DecidableEq M]
+    (mode : BroadcastAuditMode) (sender : Fin n) (κ : ℕ) {i : Fin n}
+    (hi : i ∉ (∅ : Finset (Fin n))) (x : BroadcastInput M) (s : BroadcastAuditState n M)
+    (cont : Option (BroadcastOutput M) →
+      ProbOracleComp (execSpec n (BroadcastInput M) (BroadcastOutput M)
+        (RoutedNetQ n (BroadcastInput M) (BroadcastBackQ n M))
+        (RoutedNetR (BroadcastOutput M) (BroadcastBackR n M))) α) :
+    Machine.closeEval ((execMachine (fbcAudit (M := M) mode n sender).toProtocol
+      (dummyAdversary n _ _) κ ∅).runFrom
+      (do let r ← queryParty i x; cont r) (PUnit.unit, s)) =
+      Machine.closeEval ((execMachine (fbcAudit (M := M) mode n sender).toProtocol
+        (dummyAdversary n _ _) κ ∅).runFrom
+        (cont (s.onInput sender i x).1) (PUnit.unit, (s.onInput sender i x).2)) :=
+  Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
+    (closeEval_execMachine_dummy_inl mode sender κ hi x s)
+
+private theorem closeEval_runFrom_dummy_queryAdv {n : ℕ} {M α : Type} [DecidableEq M]
+    (mode : BroadcastAuditMode) (sender : Fin n) (κ : ℕ)
+    (q : BroadcastBackQ n M) (s : BroadcastAuditState n M)
+    (cont : RoutedNetR (BroadcastOutput M) (BroadcastBackR n M) →
+      ProbOracleComp (execSpec n (BroadcastInput M) (BroadcastOutput M)
+        (RoutedNetQ n (BroadcastInput M) (BroadcastBackQ n M))
+        (RoutedNetR (BroadcastOutput M) (BroadcastBackR n M))) α) :
+    Machine.closeEval ((execMachine (fbcAudit (M := M) mode n sender).toProtocol
+      (dummyAdversary n _ _) κ ∅).runFrom
+      (do let r ← queryAdv (.inr q); cont r) (PUnit.unit, s)) =
+      Machine.closeEval ((execMachine (fbcAudit (M := M) mode n sender).toProtocol
+        (dummyAdversary n _ _) κ ∅).runFrom
+        (cont (Sum.inr (s.onBackdoor mode q).1)) (PUnit.unit, (s.onBackdoor mode q).2)) :=
+  Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
+    (closeEval_execMachine_dummy_inr mode sender κ q s)
+
+private theorem closeEval_runFrom_dummy_pure {n : ℕ} {M α : Type} [DecidableEq M]
+    (mode : BroadcastAuditMode) (sender : Fin n) (κ : ℕ) (a : α) (s : BroadcastAuditState n M) :
+    Machine.closeEval ((execMachine (fbcAudit (M := M) mode n sender).toProtocol
+      (dummyAdversary n _ _) κ ∅).runFrom (pure a) (PUnit.unit, s)) =
+      PMF.pure (a, (PUnit.unit, s)) := by
+  uc_norm
 
 /-- `6`-query UC attack environment breaking agreement against `fbcAudit .equivocating`:
 latches `some false`, delivers and polls at party `0`, overwrites `outcome` to `some true`,
 and delivers and polls at party `1`. -/
-def equivAttack :
+@[expose] def equivAttack :
     Environment 2 (BroadcastInput Bool) (BroadcastOutput Bool)
       (RoutedNetQ 2 (BroadcastInput Bool) (BroadcastBackQ 2 Bool))
       (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 2 Bool)) :=
@@ -494,31 +502,21 @@ theorem succProbability_broadcastAgreementGame_equivocating_equivAttack (κ : �
     Game.succProbability
       (broadcastAgreementGame .equivocating 0 (dummyAdversary 2 _ _)
         ⟨∅, equivAttack, z⟩ κ) = 1 := by
-  have hgame : broadcastAgreementGame .equivocating 0 (dummyAdversary 2 _ _)
-      ⟨∅, equivAttack, z⟩ κ = PMF.pure true := by
-    dsimp only [broadcastAgreementGame, equivAttack]
-    rw [eval_execAuditState_dummy_empty]
-    erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inr _ _ _ _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inr _ _ _ _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inl _ _ κ (Finset.notMem_empty 0) _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inr _ _ _ _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inr _ _ _ _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inl _ _ κ (Finset.notMem_empty 1) _ _),
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp [BroadcastAuditState.onBackdoor, BroadcastAuditState.onInput,
-      BroadcastState.onBackdoor, BroadcastState.onInput]
-  simp [hgame, Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  dsimp only [broadcastAgreementGame]
+  rw [eval_execAuditState_dummy_empty]
+  dsimp only [equivAttack]
+  rw [closeEval_runFrom_dummy_queryAdv, closeEval_runFrom_dummy_queryAdv,
+    closeEval_runFrom_dummy_queryParty _ _ _ (Finset.notMem_empty 0),
+    closeEval_runFrom_dummy_queryAdv, closeEval_runFrom_dummy_queryAdv,
+    closeEval_runFrom_dummy_queryParty _ _ _ (Finset.notMem_empty 1),
+    closeEval_runFrom_dummy_pure, PMF.pure_map, PMF.pure_map]
+  exact congrArg PMF.pure (by decide)
 
 /-- `4`-query UC attack environment breaking honest-sender validity against `fbcAudit .tampering`:
 honest sender `0` broadcasts `false`, the backdoor substitutes `some true` via `corruptBroadcast`,
 and receiver `1` delivers and polls `.delivered (some true)`. -/
-def tamperAttack :
+@[expose] def tamperAttack :
     Environment 2 (BroadcastInput Bool) (BroadcastOutput Bool)
       (RoutedNetQ 2 (BroadcastInput Bool) (BroadcastBackQ 2 Bool))
       (RoutedNetR (BroadcastOutput Bool) (BroadcastBackR 2 Bool)) :=
@@ -545,21 +543,14 @@ theorem succProbability_broadcastValidityGame_tampering_tamperAttack (κ : ℕ)
     Game.succProbability
       (broadcastValidityGame .tampering 0 (dummyAdversary 2 _ _)
         ⟨∅, tamperAttack, z⟩ κ) = 1 := by
-  have hgame : broadcastValidityGame .tampering 0 (dummyAdversary 2 _ _)
-      ⟨∅, tamperAttack, z⟩ κ = PMF.pure true := by
-    dsimp only [broadcastValidityGame, tamperAttack]
-    rw [eval_execAuditState_dummy_empty]
-    erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inl _ _ κ (Finset.notMem_empty 0) _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inr _ _ _ _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inr _ _ _ _ _),
-      Machine.closeEval_runFrom_query_pure _ _ _ _ _ _
-        (closeEval_execMachine_dummy_inl _ _ κ (Finset.notMem_empty 1) _ _),
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp [BroadcastAuditState.onBackdoor, BroadcastAuditState.onInput,
-      BroadcastState.onBackdoor, BroadcastState.onInput]
-  simp [hgame, Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  dsimp only [broadcastValidityGame]
+  rw [eval_execAuditState_dummy_empty]
+  dsimp only [tamperAttack]
+  rw [closeEval_runFrom_dummy_queryParty _ _ _ (Finset.notMem_empty 0),
+    closeEval_runFrom_dummy_queryAdv, closeEval_runFrom_dummy_queryAdv,
+    closeEval_runFrom_dummy_queryParty _ _ _ (Finset.notMem_empty 1),
+    closeEval_runFrom_dummy_pure, PMF.pure_map, PMF.pure_map]
+  exact congrArg PMF.pure (by decide)
 
 end Cslib.Crypto.Protocols.UC

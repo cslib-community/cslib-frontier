@@ -13,7 +13,7 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete UC Tests for Ideal Broadcast (`fbc`)
 
-Standalone private `module` client exercising all public definitions and theorems in
+Standalone private `module` client exercising all `19` public definitions and theorems in
 `CslibFrontier/Crypto/Protocols/UC/Functionality/BroadcastConcrete.lean` with concrete
 non-vacuous witnesses (no `public import`s outside `Init`, `0` user test exports).
 -/
@@ -66,86 +66,95 @@ private theorem strict_preserves_fbc_exec (κ : ℕ) (C : Finset (Fin 3)) (z : L
   exec_fbcAudit_strict_eq_fbc 0 taggedTagAdv honestPollEnv C κ z
 
 private theorem audit_step_concrete_check :
-    (({ bc := { senderCorrupt := false } } : BroadcastAuditState 2 Bool).onInput
-        0 0 (.broadcast true)).2.bc.submitted = some true ∧
-      (({ bc := { senderCorrupt := true } } : BroadcastAuditState 2 Bool).onBackdoor
-        .strict (.corruptBroadcast (some false))).2.bc.outcome = some (some false) := by
+    let mStrict : BroadcastAuditMode := .strict
+    let mEquiv : BroadcastAuditMode := .equivocating
+    let mTamper : BroadcastAuditMode := .tampering
+    mStrict ≠ mEquiv ∧ mEquiv ≠ mTamper ∧
+      (({ bc := { senderCorrupt := false } } : BroadcastAuditState 2 Bool).onInput
+          0 0 (.broadcast true)).2.bc.submitted = some true ∧
+        (({ bc := { senderCorrupt := true } } : BroadcastAuditState 2 Bool).onBackdoor
+          mStrict (.corruptBroadcast (some false))).2.bc.outcome = some (some false) ∧
+        (({ bc := { senderCorrupt := false } } : BroadcastAuditState 2 Bool).onBackdoor
+          mTamper (.corruptBroadcast (some true))).2.bc.outcome = some (some true) := by
   decide
 
-private theorem honest_agreement_eq_pure_false (κ : ℕ) :
-    broadcastAgreementGame .strict (0 : Fin 3) taggedTagAdv ⟨∅, honestPollEnv, []⟩ κ =
-      PMF.pure false :=
-  broadcastAgreementGame_strict_eq_pure_false 0 taggedTagAdv ⟨∅, honestPollEnv, []⟩ κ
-
-private theorem corrupt_agreement_succWithin :
-    Game.SuccWithin (broadcastAgreementGame (M := Bool) .strict (0 : Fin 3)
-        (dummyAdversary 3 _ _))
-      (fun (_ : ℕ) (r : Finset (Fin 3)) test => test.corrupted = r) (fun _ _ => 0) :=
-  fbc_agreement_succWithin 0 _ _
+private theorem strict_execAuditState_clean_flags (κ : ℕ) :
+    ∀ s ∈ (execAuditState .strict (0 : Fin 3) taggedTagAdv ⟨∅, honestPollEnv, []⟩ κ).eval.support,
+      s.equivocated = false ∧ s.validityBroken = false := fun s hs => by
+  have h1 := broadcastAgreementGame_strict_eq_pure_false 0 taggedTagAdv ⟨∅, honestPollEnv, []⟩ κ
+  have h2 := broadcastValidityGame_strict_eq_pure_false 0 taggedTagAdv ⟨∅, honestPollEnv, []⟩ κ
+  have ha : s.equivocated = false := by
+    have hmem : s.equivocated ∈
+        (broadcastAgreementGame .strict (0 : Fin 3) taggedTagAdv
+          ⟨∅, honestPollEnv, []⟩ κ).support := by
+      rw [broadcastAgreementGame]
+      exact (PMF.mem_support_map_iff _ _ _).mpr ⟨s, hs, rfl⟩
+    rw [h1, PMF.mem_support_pure_iff] at hmem
+    exact hmem
+  have hv : s.validityBroken = false := by
+    have hmem : s.validityBroken ∈
+        (broadcastValidityGame .strict (0 : Fin 3) taggedTagAdv
+          ⟨∅, honestPollEnv, []⟩ κ).support := by
+      rw [broadcastValidityGame]
+      exact (PMF.mem_support_map_iff _ _ _).mpr ⟨s, hs, rfl⟩
+    rw [h2, PMF.mem_support_pure_iff] at hmem
+    exact hmem
+  exact ⟨ha, hv⟩
 
 private theorem corrupt_agreement_instance (κ : ℕ) :
     Game.succProbability
         (broadcastAgreementGame (M := Bool) .strict (0 : Fin 3) (dummyAdversary 3 _ _)
-          ⟨{0}, corruptSenderPollEnv, []⟩ κ) ≤ 0 :=
-  corrupt_agreement_succWithin κ {0} ⟨{0}, corruptSenderPollEnv, []⟩ rfl
-
-private theorem honest_validity_eq_pure_false (κ : ℕ) :
-    broadcastValidityGame .strict (0 : Fin 3) taggedTagAdv ⟨{1}, honestPollEnv, []⟩ κ =
-      PMF.pure false :=
-  broadcastValidityGame_strict_eq_pure_false 0 taggedTagAdv ⟨{1}, honestPollEnv, []⟩ κ
-
-private theorem honest_validity_succWithin :
-    Game.SuccWithin (broadcastValidityGame .strict (0 : Fin 3) taggedTagAdv)
-      (fun (_ : ℕ) (_ : Unit) test => (0 : Fin 3) ∉ test.corrupted) (fun _ _ => 0) :=
-  fbc_validity_succWithin 0 taggedTagAdv _
+          ⟨{0}, corruptSenderPollEnv, []⟩ κ) = 0 :=
+  nonpos_iff_eq_zero.mp
+    (fbc_agreement_succWithin 0 (dummyAdversary 3 _ _)
+      (fun (_ : ℕ) (r : Finset (Fin 3)) test => test.corrupted = r)
+      κ {0} ⟨{0}, corruptSenderPollEnv, []⟩ rfl)
 
 private theorem honest_validity_instance (κ : ℕ) :
     Game.succProbability
-        (broadcastValidityGame .strict (0 : Fin 3) taggedTagAdv ⟨{2}, honestPollEnv, []⟩ κ) ≤ 0 :=
-  honest_validity_succWithin κ () ⟨{2}, honestPollEnv, []⟩ (by simp)
+        (broadcastValidityGame .strict (0 : Fin 3) taggedTagAdv ⟨{2}, honestPollEnv, []⟩ κ) = 0 :=
+  nonpos_iff_eq_zero.mp
+    (fbc_validity_succWithin 0 taggedTagAdv
+      (fun (_ : ℕ) (_ : Unit) test => (0 : Fin 3) ∉ test.corrupted)
+      κ () ⟨{2}, honestPollEnv, []⟩ (by simp))
 
-private theorem equivAttack_calls (κ : ℕ) (z : List Bool) :
-    ucWithinCalls κ 6 ⟨∅, equivAttack, z⟩ :=
-  equivAttack_isQueryBounded κ z
-
-private theorem not_equivocating_ucWithinCalls :
+private theorem not_equivocating_ucWithinCalls_half :
     ¬ Game.SuccWithin (broadcastAgreementGame (M := Bool) .equivocating 0
           (dummyAdversary 2 _ _))
         ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) :=
-  Game.SuccWithin.not_of_lt 128 6 ⟨∅, equivAttack, []⟩ (equivAttack_calls 128 []) <| by
+  Game.SuccWithin.not_of_lt 128 6 ⟨∅, equivAttack, []⟩ (equivAttack_isQueryBounded 128 []) <| by
     rw [succProbability_broadcastAgreementGame_equivocating_equivAttack]
     norm_num
 
-private theorem not_equivocating_customWithin :
+private theorem not_equivocating_ucWithinCalls_three_quarters :
     ¬ Game.SuccWithin (broadcastAgreementGame (M := Bool) .equivocating 0
           (dummyAdversary 2 _ _))
-        (fun (_ : ℕ) (_ : Unit) test => test = ⟨∅, equivAttack, []⟩) (fun _ _ => 0) :=
-  Game.SuccWithin.not_of_lt 0 () ⟨∅, equivAttack, []⟩ rfl <| by
+        ucWithinCalls (fun _ _ => (3 : ℝ≥0) / 4) :=
+  Game.SuccWithin.not_of_lt 256 8 ⟨∅, equivAttack, [true, false]⟩
+    ((equivAttack_isQueryBounded 256 [true, false]).mono (by decide)) <| by
     rw [succProbability_broadcastAgreementGame_equivocating_equivAttack]
     norm_num
 
-private theorem tamperAttack_calls (κ : ℕ) (z : List Bool) :
-    ucWithinCalls κ 4 ⟨∅, tamperAttack, z⟩ :=
-  tamperAttack_isQueryBounded κ z
-
-private theorem not_tampering_ucWithinCalls :
+private theorem not_tampering_ucWithinCalls_half :
     ¬ Game.SuccWithin (broadcastValidityGame (M := Bool) .tampering 0
           (dummyAdversary 2 _ _))
         ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) :=
-  Game.SuccWithin.not_of_lt 128 4 ⟨∅, tamperAttack, [true]⟩ (tamperAttack_calls 128 [true]) <| by
+  Game.SuccWithin.not_of_lt 128 4 ⟨∅, tamperAttack, [true]⟩
+    (tamperAttack_isQueryBounded 128 [true]) <| by
     rw [succProbability_broadcastValidityGame_tampering_tamperAttack]
     norm_num
 
-private theorem not_tampering_customWithin :
+private theorem not_tampering_ucWithinCalls_three_quarters :
     ¬ Game.SuccWithin (broadcastValidityGame (M := Bool) .tampering 0
           (dummyAdversary 2 _ _))
-        (fun (_ : ℕ) (_ : Unit) test => test = ⟨∅, tamperAttack, []⟩) (fun _ _ => 0) :=
-  Game.SuccWithin.not_of_lt 0 () ⟨∅, tamperAttack, []⟩ rfl <| by
+        ucWithinCalls (fun _ _ => (3 : ℝ≥0) / 4) :=
+  Game.SuccWithin.not_of_lt 256 6 ⟨∅, tamperAttack, [false]⟩
+    ((tamperAttack_isQueryBounded 256 [false]).mono (by decide)) <| by
     rw [succProbability_broadcastValidityGame_tampering_tamperAttack]
     norm_num
 
-example : (BroadcastAuditMode.strict ≠ BroadcastAuditMode.equivocating) ∧
-    (BroadcastAuditMode.equivocating ≠ BroadcastAuditMode.tampering) := by
-  decide
+example :
+    (equivAttack 0 []).support = {true} ∧ (tamperAttack 0 []).support = {true} :=
+  ⟨by ext x; simp [equivAttack], by ext x; simp [tamperAttack]⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcBroadcast
