@@ -1,0 +1,159 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.Fintype.BigOperators
+
+/-!
+# Reusing a terminal tensor across independent inputs
+
+A transition reads a state and a fresh input and assigns weights to successor states.
+Contracting it against a terminal table multiplies that table by the answer on the
+fresh input. Chaining transitions then realizes a tensor power using just one terminal
+network, even when the state is as large as a fresh input.
+
+## Main results
+
+* `OpenBitNetwork.exists_contract_pair` connects two trivalent networks along a shared
+  bit index and counts the resulting wires exactly.
+* `OpenBitNetwork.minTrivalentVolume_le_of_state_transfer` bounds the joint volume from
+  the one-step identity. Read backwards, a joint volume lower bound charges each step
+  after the single terminal cost is deducted.
+
+These are original finite network results. Volume counts vertices and all wires.
+-/
+
+namespace Cslib.Circuits.Frontier.OpenBitNetwork
+
+variable {R : Type*} [CommSemiring R] {S I J V E W F : Type}
+  [Fintype S] [DecidableEq S] [Finite I] [Finite J]
+  [Fintype V] [Fintype E] [DecidableEq E] [Fintype W] [Fintype F] [DecidableEq F]
+
+/-- Join the first group of exterior bits of two networks. Each joined pair becomes
+one internal edge, and the two remaining groups of exterior bits are independent. -/
+public theorem exists_contract_pair (A : OpenBitNetwork R (S ⊕ I) V E)
+    (B : OpenBitNetwork R (S ⊕ J) W F) (hA : A.Trivalent) (hB : B.Trivalent) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (M : OpenBitNetwork R (I ⊕ J) U G), M.Trivalent ∧
+        M.volume + Nat.card S = A.volume + B.volume ∧
+        ∀ x, M.contraction x = ∑ z : S → Bool,
+          A.contraction (Sum.elim z (x ∘ Sum.inl)) *
+          B.contraction (Sum.elim z (x ∘ Sum.inr)) := by
+  classical
+  let L (b : Bool) := bif b then S ⊕ J else S ⊕ I
+  let U (b : Bool) := bif b then W else V
+  let G (b : Bool) := bif b then F else E
+  letI : ∀ b, Finite (L b) := Bool.rec (inferInstanceAs (Finite (S ⊕ I)))
+    (inferInstanceAs (Finite (S ⊕ J)))
+  letI : ∀ b, Fintype (U b) := Bool.rec (inferInstanceAs (Fintype V))
+    (inferInstanceAs (Fintype W))
+  letI : ∀ b, Fintype (G b) := Bool.rec (inferInstanceAs (Fintype E))
+    (inferInstanceAs (Fintype F))
+  letI : ∀ b, DecidableEq (G b) := Bool.rec (inferInstanceAs (DecidableEq E))
+    (inferInstanceAs (DecidableEq F))
+  let N : ∀ b, OpenBitNetwork R (L b) (U b) (G b) := Bool.rec A B
+  have ht : ∀ b, (N b).Trivalent := Bool.rec hA hB
+  let e := (Equiv.sumSumSumComm S S I J).trans (Equiv.sumEquivSigmaBool (S ⊕ I) (S ⊕ J))
+  refine ⟨_, _, inferInstance, inferInstance, inferInstance, (disjointUnion N).connect e,
+    Trivalent.connect _ _ (trivalent_disjointUnion N ht), ?_, fun x => ?_⟩
+  · rw [volume_connect, volume_disjointUnion, Fintype.sum_bool]
+    exact add_comm B.volume A.volume
+  · rw [contraction_connect]
+    refine Finset.sum_congr rfl fun z _ => ?_
+    rw [contraction_disjointUnion, Fintype.prod_bool, mul_comm]
+    refine congrArg₂ (· * ·) (congrArg A.contraction ?_) (congrArg B.contraction ?_)
+    all_goals funext i <;> cases i <;> rfl
+
+private def prependEquiv (S I : Type) (t : ℕ) :
+    (S ⊕ I) ⊕ Fin t × I ≃ S ⊕ Fin (t + 1) × I where
+  toFun
+    | .inl (.inl s) => .inl s
+    | .inl (.inr i) => .inr (0, i)
+    | .inr (j, i) => .inr (j.succ, i)
+  invFun
+    | .inl s => .inl (.inl s)
+    | .inr (j, i) => Fin.cases (.inl (.inr i)) (fun k => .inr (k, i)) j
+  left_inv := by
+    rintro ((s | i) | ⟨j, i⟩) <;> simp
+  right_inv := by
+    rintro (s | ⟨j, i⟩)
+    · rfl
+    · cases j using Fin.cases <;> simp
+
+section Transfer
+
+variable (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F)
+    (hA : A.Trivalent) (hB : B.Trivalent) (f : (I → Bool) → R)
+    (step : ∀ z x, (∑ y : S → Bool, A.contraction (Sum.elim y (Sum.elim z x)) *
+      B.contraction y) = B.contraction z * f x)
+
+include hA hB step in
+private theorem exists_chain (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (M : OpenBitNetwork R (S ⊕ Fin t × I) U G), M.Trivalent ∧
+        M.volume + t * Nat.card S = t * A.volume + B.volume ∧
+        ∀ u, M.contraction u = B.contraction (u ∘ Sum.inl) *
+          ∏ j : Fin t, f (fun i => u (.inr (j, i))) := by
+  classical
+  induction t with
+  | zero =>
+    obtain ⟨M, hm, hv, hc⟩ := B.exists_reindex hB (Equiv.sumEmpty S (Fin 0 × I))
+    refine ⟨_, _, inferInstance, inferInstance, inferInstance, M, hm, by simpa using hv, ?_⟩
+    intro u
+    simpa using hc u
+  | succ t ih =>
+    obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := ih
+    obtain ⟨_, _, _, _, _, N, hn, hw, hd⟩ := exists_contract_pair A M hA hm
+    obtain ⟨P, hp, he, hg⟩ := N.exists_reindex hn (prependEquiv S I t).symm
+    refine ⟨_, _, inferInstance, inferInstance, inferInstance, P, hp, ?_, fun u => ?_⟩
+    · rw [he, Nat.succ_mul, Nat.succ_mul]
+      lia
+    · rw [hg, hd, Fin.prod_univ_succ, ← mul_assoc, ← step, Finset.sum_mul]
+      refine Finset.sum_congr rfl fun y _ => ?_
+      rw [hc, mul_assoc]
+      refine congrArg₂ (· * ·) (congrArg A.contraction ?_) rfl
+      funext i
+      rcases i with (s | s | i) <;> rfl
+
+include hA hB step in
+/-- A transition has three groups of exterior bits, in order the successor state, incoming
+state and fresh input. If contracting the successor against the terminal network multiplies
+the terminal answer by `f`, one copy per input and just one terminal network suffice.
+Each step saves one wire per state bit by joining, and pinning the initial state saves
+one further group. The minimum on the left allows arbitrary sharing between inputs. -/
+public theorem minTrivalentVolume_le_of_state_transfer [Fintype I]
+    (z : S → Bool) (hz : B.contraction z = 1) (t : ℕ) :
+    minTrivalentVolume (fun u : Fin t × I → Bool =>
+      ∏ j : Fin t, f (fun i => u (j, i))) + (t + 1) * Nat.card S ≤
+        t * A.volume + B.volume := by
+  classical
+  obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := exists_chain A B hA hB f step t
+  let e : Fin t × I ↪ S ⊕ Fin t × I := ⟨Sum.inr, Sum.inr_injective⟩
+  let fill := Sum.elim z (fun _ : Fin t × I => false)
+  obtain ⟨N, _, _, hn, _, hd⟩ := M.exists_pin hm e fill
+  have hpin (u : Fin t × I → Bool) : Function.extend e u fill = Sum.elim z u := by
+    funext i
+    cases i with
+    | inl s => exact Function.extend_apply' _ _ _ (by simp [e])
+    | inr i => exact e.injective.extend_apply u fill i
+  have hN (u) : N.contraction u = ∏ j : Fin t, f (fun i => u (j, i)) := by
+    rw [hd, hpin, hc]
+    change B.contraction z * _ = _
+    rw [hz, one_mul]
+  have hvol : N.volume + Nat.card S = M.volume := by
+    simp only [volume, Nat.card_sum]
+    lia
+  have hmin := minTrivalentVolume_le _ N hn hN
+  rw [Nat.succ_mul]
+  lia
+
+end Transfer
+end Cslib.Circuits.Frontier.OpenBitNetwork
