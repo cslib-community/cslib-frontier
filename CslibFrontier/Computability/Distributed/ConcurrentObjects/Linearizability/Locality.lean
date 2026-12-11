@@ -173,8 +173,8 @@ theorem IsLinearizable.objSubhistory {P Obj : Type*} {Op Resp : Obj → Type*}
       exact (History.prec_append_resp_iff (hwfH.objSubhistory x) hresp_x hwf'_x hc₁).mpr hprec_x
     have h₂ : History.prec (H ++ R) (liftOp (H ++ R) x e₀) (liftOp (H ++ R) x e₁) :=
       (prec_objSubhistory_iff hwf' hc₀ hc₁).mp h₁
-    obtain ⟨hc₀_HR, _⟩ := liftOp_spec hwf' hc₀
-    obtain ⟨hc₁_HR, _⟩ := liftOp_spec hwf' hc₁
+    have hc₀_HR := isCompletedOp_liftOp hwf' hc₀
+    have hc₁_HR := isCompletedOp_liftOp hwf' hc₁
     have h₄ : History.prec S (liftOp (H ++ R) x e₀) (liftOp (H ++ R) x e₁) :=
       hprecS _ _ hc₀_HR hc₁_HR
         ((History.prec_append_resp_iff hwfH hresp hwf' hc₁_HR).mp h₂)
@@ -398,10 +398,6 @@ theorem History.finite_isCompletedOp {P Obj : Type*} {Op Resp : Obj → Type*} [
 extension of per-process program order on the completed operations of a well-formed history `H'`. -/
 theorem History.exists_sequential_of_acyclic {P Obj : Type*} {Op Resp : Obj → Type*}
     [DecidableEq P] {H' : History P Op Resp} (hwf' : History.WellFormed H')
-    (pCalls : P → List (OpCall P Op Resp))
-    (hpCalls_eq : ∀ p, History.complete (History.procSubhistory H' p) =
-      (pCalls p).flatMap OpCall.toEvents)
-    (hpCalls_proc : ∀ p, ∀ c ∈ pCalls p, c.proc = p)
     (rel : { e : OpId P // History.IsCompletedOp H' e } →
       { e : OpId P // History.IsCompletedOp H' e } → Prop)
     (hacyc : Acyclic rel)
@@ -411,6 +407,7 @@ theorem History.exists_sequential_of_acyclic {P Obj : Type*} {Op Resp : Obj → 
       History.Equivalent (History.complete H') (calls.flatMap OpCall.toEvents) ∧
       ∀ a b : { e : OpId P // History.IsCompletedOp H' e },
         rel a b → History.prec (calls.flatMap OpCall.toEvents) a.val b.val := by
+  choose pCalls hpCalls_eq hpCalls_proc using exists_complete_proc_calls hwf'
   let α := { e : OpId P // History.IsCompletedOp H' e }
   have hcomp_op_iff := isCompletedOp_iff_lt_pCalls hwf' hpCalls_eq
   let callOf : α → OpCall P Op Resp := fun a =>
@@ -503,7 +500,7 @@ theorem isLinearizable_iff_forall_obj {P Obj : Type*} {Op Resp : Obj → Type*}
         (hRx_out x (fun hm => hx (List.mem_dedup.mpr hm))).symm]
   have hwf' : History.WellFormed H' :=
     wellFormed_append_flatMap_resp hwf hobjs_nd Rx hRx_resp hRx_obj hwf_x
-  choose pCalls hpCalls_eq hpCalls_proc using exists_complete_proc_calls hwf'
+  choose pCalls hpCalls_eq _ using exists_complete_proc_calls hwf'
   let α := { e : OpId P // History.IsCompletedOp H' e }
   let objOf : α → Obj := fun a =>
     ((pCalls a.val.proc)[a.val.idx]'((isCompletedOp_iff_lt_pCalls hwf' hpCalls_eq a.val).mp
@@ -530,8 +527,8 @@ theorem isLinearizable_iff_forall_obj {P Obj : Type*} {Op Resp : Obj → Type*}
     exact hprec_x (objOf a) (localOp a) (localOp b) hc_ax hc_bx
       ((History.prec_append_resp_iff (hwf.objSubhistory (objOf a)) (hRx_resp _)
         (hwf_x _) hc_bx).mp hpr_H'x)
-  obtain ⟨calls, heq_S, hprec_S⟩ := History.exists_sequential_of_acyclic hwf' pCalls hpCalls_eq
-    hpCalls_proc (loc ⊔ rt) hacyc fun a b hp hidx =>
+  obtain ⟨calls, heq_S, hprec_S⟩ := History.exists_sequential_of_acyclic hwf'
+    (loc ⊔ rt) hacyc fun a b hp hidx =>
       Or.inr (History.prec_of_same_proc_lt hp hidx a.property b.property)
   let S := calls.flatMap OpCall.toEvents
   have hS_leg : History.IsLegal spec S := by

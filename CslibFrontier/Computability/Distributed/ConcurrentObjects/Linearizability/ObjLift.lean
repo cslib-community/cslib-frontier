@@ -19,24 +19,23 @@ history `M` to those in a single-object projection `History.objSubhistory M x` (
 
 ## Main definitions
 
-* `Cslib.Distributed.ConcurrentObjects.nthObjPos`,
-  `Cslib.Distributed.ConcurrentObjects.objProjPos`: filtered positions of events on object `x` and
-  projected index counts in `M | x`.
 * `Cslib.Distributed.ConcurrentObjects.liftOp`,
-  `Cslib.Distributed.ConcurrentObjects.countObjCalls`: lifting a per-object operation identifier
-  from `M | x` to its global `OpId P` in `M`, and per-object call counts in sequential call lists.
+  `Cslib.Distributed.ConcurrentObjects.localOpOf`: lifting a per-object operation identifier
+  from `M | x` to its global `OpId P` in `M`, and mapping a global completed operation of `M` to
+  its local `OpId P` in its target object's subhistory.
 
 ## Main results
 
-* `Cslib.Distributed.ConcurrentObjects.liftOp_spec`,
-  `Cslib.Distributed.ConcurrentObjects.liftOp_inj_of_isCompletedOp`,
+* `Cslib.Distributed.ConcurrentObjects.isCompletedOp_liftOp`,
   `Cslib.Distributed.ConcurrentObjects.prec_objSubhistory_iff`,
-  `Cslib.Distributed.ConcurrentObjects.prec_objSubhistory_of_prec_liftOp`: preservation and
-  reflection of completion, event positions, and real-time precedence across `liftOp`.
-* `Cslib.Distributed.ConcurrentObjects.liftOp_localOpOf`,
+  `Cslib.Distributed.ConcurrentObjects.prec_objSubhistory_of_prec_liftOp`: completion preservation
+  and real-time precedence transfer across `liftOp`.
+* `Cslib.Distributed.ConcurrentObjects.exists_complete_proc_calls`,
+  `Cslib.Distributed.ConcurrentObjects.isCompletedOp_iff_lt_pCalls`,
+  `Cslib.Distributed.ConcurrentObjects.liftOp_localOpOf`,
   `Cslib.Distributed.ConcurrentObjects.exists_liftOp_eq_of_isCompletedOp_objSubhistory`:
-  correspondence between completed operations of `M` and completed operations of its per-object
-  subhistories `M | x`.
+  per-process completed-call decomposition and correspondence between completed operations of `M`
+  and completed operations of its per-object subhistories `M | x`.
 -/
 
 public section
@@ -46,13 +45,11 @@ namespace Cslib.Distributed.ConcurrentObjects
 variable {P Obj : Type*} {Op Resp : Obj → Type*}
 
 /-- Position in `L` of the `n`-th event whose object is `x`. -/
-@[expose]
-def nthObjPos [DecidableEq Obj] (x : Obj) (L : History P Op Resp) (n : ℕ) : Option ℕ :=
+private def nthObjPos [DecidableEq Obj] (x : Obj) (L : History P Op Resp) (n : ℕ) : Option ℕ :=
   List.nthFilterPos (fun e => decide (e.obj = x)) L n
 
 /-- Number of events on object `x` strictly preceding index `pos` in `M`. -/
-@[expose]
-def objProjPos [DecidableEq Obj] (x : Obj) (M : History P Op Resp) (pos : ℕ) : ℕ :=
+private def objProjPos [DecidableEq Obj] (x : Obj) (M : History P Op Resp) (pos : ℕ) : ℕ :=
   (History.objSubhistory (M.take pos) x).length
 
 private theorem objProjPos_cons_succ [DecidableEq Obj] (x : Obj) (e : Event P Op Resp)
@@ -64,7 +61,7 @@ private theorem objProjPos_cons_succ [DecidableEq Obj] (x : Obj) (e : Event P Op
 
 /-- Projected positions on object `x` preserve and reflect index order when `M[pos₁]` targets `x`.
 -/
-theorem objProjPos_lt_iff [DecidableEq Obj] (x : Obj) {M : History P Op Resp}
+private theorem objProjPos_lt_iff [DecidableEq Obj] (x : Obj) {M : History P Op Resp}
     {pos₁ pos₂ : ℕ} (h₁ : pos₁ < M.length) (hobj : M[pos₁]?.map Event.obj = some x) :
     objProjPos x M pos₁ < objProjPos x M pos₂ ↔ pos₁ < pos₂ := by
   constructor
@@ -88,12 +85,12 @@ theorem objProjPos_lt_iff [DecidableEq Obj] (x : Obj) {M : History P Op Resp}
     exact Nat.lt_of_lt_of_le hlt' hlen
 
 /-- `nthObjPos x L n` is `some` iff `n < (L | x).length`. -/
-theorem nthObjPos_isSome_iff [DecidableEq Obj] (x : Obj) (L : History P Op Resp) (n : ℕ) :
+private theorem nthObjPos_isSome_iff [DecidableEq Obj] (x : Obj) (L : History P Op Resp) (n : ℕ) :
     (nthObjPos x L n).isSome = true ↔ n < (History.objSubhistory L x).length :=
   List.nthFilterPos_isSome_iff (fun e : Event P Op Resp => decide (e.obj = x)) L n
 
 /-- Bounds and object projection at `nthObjPos x L n = some m`. -/
-theorem nthObjPos_lt_length [DecidableEq Obj] {x : Obj} {L : History P Op Resp}
+private theorem nthObjPos_lt_length [DecidableEq Obj] {x : Obj} {L : History P Op Resp}
     {n m : ℕ} (h : nthObjPos x L n = some m) : m < L.length ∧ L[m]?.map Event.obj = some x := by
   obtain ⟨hlt, _, hpr⟩ := List.nthFilterPos_lt_length h
   rw [List.getElem?_eq_getElem hlt] at hpr ⊢
@@ -101,7 +98,7 @@ theorem nthObjPos_lt_length [DecidableEq Obj] {x : Obj} {L : History P Op Resp}
 
 /-- In a sequential history, the `(2 * k_x + 1)`-th event on object `x` sits at an odd index
 `2 * k + 1` paired with the `(2 * k_x)`-th event on `x` at `2 * k`. -/
-theorem nthObjPos_pair_of_isSequential [DecidableEq Obj] {x : Obj}
+private theorem nthObjPos_pair_of_isSequential [DecidableEq Obj] {x : Obj}
     {L : History P Op Resp} (hseq : History.IsSequential L) {k_x m : ℕ}
     (h : nthObjPos x L (2 * k_x + 1) = some m) :
     ∃ k : ℕ, m = 2 * k + 1 ∧ nthObjPos x L (2 * k_x) = some (2 * k) := by
@@ -152,7 +149,7 @@ theorem nthObjPos_pair_of_isSequential [DecidableEq Obj] {x : Obj}
 
 /-- Object event positions in `complete L` agree with those in `L` for any sequential history `L`.
 -/
-theorem nthObjPos_complete_eq [DecidableEq P] [DecidableEq Obj] {x : Obj}
+private theorem nthObjPos_complete_eq [DecidableEq P] [DecidableEq Obj] {x : Obj}
     {L : History P Op Resp} (hseq : History.IsSequential L) {n m : ℕ}
     (h : nthObjPos x (History.complete L) n = some m) :
     nthObjPos x L n = some m := by
@@ -163,7 +160,7 @@ theorem nthObjPos_complete_eq [DecidableEq P] [DecidableEq Obj] {x : Obj}
 
 /-- Composing `nthObjPos` on `M | p` with `nthProcPos` on `M` locates the exact event on object `x`
 and its projected position in `M | x`. -/
-theorem nthProcPos_objSubhistory_eq [DecidableEq P] [DecidableEq Obj]
+private theorem nthProcPos_objSubhistory_eq [DecidableEq P] [DecidableEq Obj]
     {p : P} {x : Obj} :
     ∀ {M : History P Op Resp} {n_x n pos : ℕ},
       nthObjPos x (History.procSubhistory M p) n_x = some n →
@@ -222,7 +219,6 @@ theorem nthProcPos_objSubhistory_eq [DecidableEq P] [DecidableEq Obj]
 
 /-- Lift a local operation identifier `e_x` of `M | x` to its global `OpId P` in `M`, computed from
 `complete (M | e_x.proc)` so equivalent completions induce the identical lift. -/
-@[expose]
 def liftOp [DecidableEq P] [DecidableEq Obj] (M : History P Op Resp) (x : Obj)
     (e_x : OpId P) : OpId P :=
   match nthObjPos x (History.complete (History.procSubhistory M e_x.proc)) (2 * e_x.idx) with
@@ -230,7 +226,7 @@ def liftOp [DecidableEq P] [DecidableEq Obj] (M : History P Op Resp) (x : Obj)
   | none => e_x
 
 /-- Equivalent complete histories induce identical `liftOp` maps. -/
-theorem liftOp_eq_of_equivalent_complete [DecidableEq P] [DecidableEq Obj]
+private theorem liftOp_eq_of_equivalent_complete [DecidableEq P] [DecidableEq Obj]
     {M₁ M₂ : History P Op Resp} (heq : History.Equivalent (History.complete M₁) M₂)
     (hseq₂ : History.IsSequential M₂) (hwf₁ : History.WellFormed M₁) (x : Obj) (e_x : OpId P) :
     liftOp M₁ x e_x = liftOp M₂ x e_x := by
@@ -247,7 +243,7 @@ theorem liftOp_eq_of_equivalent_complete [DecidableEq P] [DecidableEq Obj]
 /-- Specification of `liftOp M x e_x` for a completed operation `e_x` of `M | x`: the lifted
 operation is completed in `M`, has the same process, and its invocation and response positions
 project via `objProjPos` to those of `e_x` in `M | x`. -/
-theorem liftOp_spec [DecidableEq P] [DecidableEq Obj] {M : History P Op Resp}
+private theorem liftOp_spec [DecidableEq P] [DecidableEq Obj] {M : History P Op Resp}
     (hwf : History.WellFormed M) {x : Obj} {e_x : OpId P}
     (hc : History.IsCompletedOp (History.objSubhistory M x) e_x) :
     History.IsCompletedOp M (liftOp M x e_x) ∧
@@ -287,8 +283,15 @@ theorem liftOp_spec [DecidableEq P] [DecidableEq Obj] {M : History P Op Resp}
   obtain ⟨hr_obj, hr_proj⟩ := nthProcPos_objSubhistory_eq hm hr
   exact ⟨hc_M, rfl, ⟨i, hi, hi_obj, hi_proj⟩, ⟨r, hr, hr_obj, hr_proj⟩⟩
 
+/-- Lifting a completed operation of `M | x` yields a completed operation of `M`. -/
+theorem isCompletedOp_liftOp [DecidableEq P] [DecidableEq Obj] {M : History P Op Resp}
+    (hwf : History.WellFormed M) {x : Obj} {e_x : OpId P}
+    (hc : History.IsCompletedOp (History.objSubhistory M x) e_x) :
+    History.IsCompletedOp M (liftOp M x e_x) :=
+  (liftOp_spec hwf hc).1
+
 /-- `liftOp M x` is injective on completed operations of `M | x`. -/
-theorem liftOp_inj_of_isCompletedOp [DecidableEq P] [DecidableEq Obj]
+private theorem liftOp_inj_of_isCompletedOp [DecidableEq P] [DecidableEq Obj]
     {M : History P Op Resp} (hwf : History.WellFormed M) {x : Obj} {u₁ u₂ : OpId P}
     (hc₁ : History.IsCompletedOp (History.objSubhistory M x) u₁)
     (hc₂ : History.IsCompletedOp (History.objSubhistory M x) u₂)
@@ -359,13 +362,12 @@ theorem prec_objSubhistory_of_prec_liftOp [DecidableEq P] [DecidableEq Obj]
       hc₁)).mpr hS
 
 /-- Number of calls in `calls` targeting object `x`. -/
-@[expose]
-def countObjCalls [DecidableEq Obj] (x : Obj) (calls : List (OpCall P Op Resp)) : ℕ :=
+private def countObjCalls [DecidableEq Obj] (x : Obj) (calls : List (OpCall P Op Resp)) : ℕ :=
   (calls.filter fun c => decide (c.obj = x)).length
 
 /-- Object-filtered positions of the invocation and response of `calls[k]` in
 `calls.flatMap OpCall.toEvents`. -/
-theorem nthObjPos_flatMap_toEvents [DecidableEq Obj] (calls : List (OpCall P Op Resp))
+private theorem nthObjPos_flatMap_toEvents [DecidableEq Obj] (calls : List (OpCall P Op Resp))
     (k : ℕ) (hk : k < calls.length) :
     nthObjPos calls[k].obj (calls.flatMap OpCall.toEvents)
         (2 * countObjCalls calls[k].obj (calls.take k)) = some (2 * k) ∧
@@ -378,7 +380,8 @@ theorem nthObjPos_flatMap_toEvents [DecidableEq Obj] (calls : List (OpCall P Op 
 
 /-- The even index `2 * k` of a sequential process subhistory whose completion is
 `cs.flatMap OpCall.toEvents` holds the invocation of `cs[k]`. -/
-theorem procSubhistory_getElem?_even_of_complete [DecidableEq P] {M : History P Op Resp} {p : P}
+private theorem procSubhistory_getElem?_even_of_complete [DecidableEq P]
+    {M : History P Op Resp} {p : P}
     (hseq : History.IsSequential (M.procSubhistory p)) {cs : List (OpCall P Op Resp)}
     (hcomp : History.complete (M.procSubhistory p) = cs.flatMap OpCall.toEvents) {k : ℕ}
     (hk : k < cs.length) :
@@ -417,7 +420,6 @@ theorem isCompletedOp_iff_lt_pCalls [DecidableEq P] {M : History P Op Resp}
 
 /-- Local operation identifier of a completed operation `a` within its target object's subhistory,
 given per-process completed calls `pCalls`. -/
-@[expose]
 def localOpOf [DecidableEq P] [DecidableEq Obj] {M : History P Op Resp}
     (hwf : History.WellFormed M) {pCalls : P → List (OpCall P Op Resp)}
     (hpCalls_eq : ∀ p, History.complete (History.procSubhistory M p) =
