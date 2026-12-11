@@ -13382,6 +13382,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.TimeInSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
 public import CslibFrontier.Computability.Circuit.Pointwise
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.Discharge
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.WeightedKernel
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderson
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpBufferTrie
@@ -13777,6 +13778,7 @@ public import CslibFrontier.Probability.RejectionSampling
 public import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenAndZeroPatterns
 public import CslibFrontier.Computability.Communication.Lifting.Complexity
 public import CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMLayout
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Exact
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.HasseDavenport
 public import CslibFrontier.Foundations.Data.Code.Singleton
