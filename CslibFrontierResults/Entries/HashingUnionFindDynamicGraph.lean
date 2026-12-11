@@ -61,11 +61,11 @@ register_result "simple-tabulation-kwise-and-four-tuple-dichotomy" where
   review := .recorded
   reviewNote := "Bibliographic metadata only; not yet checked against the primary source by a \
     non-author."
-  scope := "Zero-Real finite counting over table families: exact k-wise independence of simple \
-    tabulation hashing for k ≤ 3 and c ≥ 1 characters over every finite AddCommGroup \
-    (isExactKWiseSimpleTab_of_le_three), exact IsEvenQuad 4-tuple independence dichotomy over \
-    elementary abelian 2-groups (simpleTab_fourTuple_dichotomy), and exact 4-wise classification \
-    c ≤ 1 ∨ Fintype.card α ≤ 1 over every nontrivial finite AddCommGroup \
+  scope := "Zero-Real finite counting over table families: downward-closed exact k-wise \
+    independence of simple tabulation hashing for k ≤ 3 and c ≥ 1 characters over every finite \
+    AddCommGroup (isExactKWiseSimpleTab_of_le_three), exact IsEvenQuad 4-tuple independence \
+    dichotomy over elementary abelian 2-groups (simpleTab_fourTuple_dichotomy), and exact 4-wise \
+    classification 1 ≤ c ∧ (c = 1 ∨ Fintype.card α ≤ 1) over every nontrivial finite AddCommGroup \
     (isExactFourWiseSimpleTab_iff). Concentration bounds and Word-RAM runtime are not claimed."
 
 register_result "three-wise-linear-probing-log-lower-bound" where
