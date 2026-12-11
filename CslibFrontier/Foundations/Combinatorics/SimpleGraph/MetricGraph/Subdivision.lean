@@ -328,12 +328,9 @@ theorem vertexDist_subdivide [Finite V] {B : Finset (MetricGraph W)}
   refine le_antisymm ?_ ?_
   · have hcomm (a b : { z : MetricGraph W // z ∈ B }) : D a b = D b a :=
       congrArg ENNReal.toReal (vertexDist_comm a b)
-    have htri (a b c : { z : MetricGraph W // z ∈ B }) : D a c ≤ D a b + D b c :=
-      (ENNReal.toReal_mono (ENNReal.add_ne_top.mpr
-          ⟨(subdivide W B hV).vertexDist_ne_top a b, (subdivide W B hV).vertexDist_ne_top b c⟩)
-        vertexDist_triangle).trans_eq
-        (ENNReal.toReal_add ((subdivide W B hV).vertexDist_ne_top a b)
-          ((subdivide W B hV).vertexDist_ne_top b c))
+    have htri (a b c : { z : MetricGraph W // z ∈ B }) : D a c ≤ D a b + D b c := by
+      simpa only [D, ← dist_vertex] using
+        dist_triangle (vertex a : MetricGraph (subdivide W B hV)) (vertex b) (vertex c)
     have hVdist (u v : V) :
         D ⟨vertex u, hV u⟩ ⟨vertex v, hV v⟩ ≤ dist (vertex u : MetricGraph W) (vertex v) := by
       obtain ⟨p, -, hp⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)

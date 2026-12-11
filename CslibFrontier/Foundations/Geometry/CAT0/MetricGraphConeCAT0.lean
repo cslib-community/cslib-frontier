@@ -830,27 +830,23 @@ private lemma cutVertDist_snd {U : Type u} [Finite U] {W : SimpleGraph.WeightedG
   · rw [(SimpleGraph.vertexDist_eq_top_iff d.fst d.snd).mpr hr, min_eq_left le_top,
       ENNReal.toReal_ofReal hM]
 
-private lemma ell_le_cutVertDist_of_ne {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
+private lemma ell_le_cutVertDist_of_ne {U : Type u} {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) {v : U} (hv : v ≠ d.fst) :
     ℓ ≤ cutVertDist ℓ d v := by
   have hM : ℓ ≤ cutCap ℓ := (by linarith : ℓ ≤ 2 * ℓ).trans (le_max_right _ _)
   have hne : min (ENNReal.ofReal (cutCap ℓ))
       (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst v) ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.ofReal_ne_top (min_le_left _ _)
-  refine (ENNReal.ofReal_le_iff_le_toReal hne).mp (le_min (ENNReal.ofReal_le_ofReal hM) ?_)
-  by_cases hr : (W.graph.deleteEdges {d.edge}).Reachable d.fst v
-  · obtain ⟨q, -, hq⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
-      (G := W.graph.deleteEdges {d.edge}) (w := fun _ => ℓ) (fun _ _ _ => hℓ.le) hr
-    rw [← hq, walkLength_const]
-    cases q with
-    | nil => exact absurd rfl hv
-    | cons _ q' =>
-      rw [SimpleGraph.Walk.length_cons, Nat.cast_add, Nat.cast_one]
-      exact ENNReal.ofReal_le_ofReal (by nlinarith [Nat.cast_nonneg (α := ℝ) q'.length])
-  · rw [(SimpleGraph.vertexDist_eq_top_iff d.fst v).mpr hr]
-    exact le_top
+  refine (ENNReal.ofReal_le_iff_le_toReal hne).mp
+    (le_min (ENNReal.ofReal_le_ofReal hM) (SimpleGraph.le_vertexDist_iff.2 fun q => ?_))
+  rw [walkLength_const]
+  cases q with
+  | nil => exact absurd rfl hv
+  | cons _ q' =>
+    rw [SimpleGraph.Walk.length_cons, Nat.cast_add, Nat.cast_one]
+    exact ENNReal.ofReal_le_ofReal (by nlinarith [Nat.cast_nonneg (α := ℝ) q'.length])
 
-private lemma cutVertDist_adj_fst {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
+private lemma cutVertDist_adj_fst {U : Type u} {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) {v : U} (hadj : W.graph.Adj d.fst v)
     (hne : s(d.fst, v) ≠ d.edge) : cutVertDist ℓ d v = ℓ := by
   refine le_antisymm ?_ (ell_le_cutVertDist_of_ne hℓ d hadj.ne.symm)

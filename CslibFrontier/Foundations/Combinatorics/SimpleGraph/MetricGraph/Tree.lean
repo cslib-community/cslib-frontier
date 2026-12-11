@@ -349,13 +349,12 @@ private lemma walkLength_split_cut {G : SimpleGraph V} (w : Sym2 V → ℝ)
       ring
     · exact ⟨x, y, hadj, hu, hy, Walk.nil, q, by simp [walkLength_cons]⟩
 
-theorem vertexDist_eq_of_deleteEdges_cut [Finite V] (hT : W.graph.IsTree) (d : W.graph.Dart)
+theorem vertexDist_eq_of_deleteEdges_cut (d : W.graph.Dart)
     {u v : V} (hu : (W.graph.deleteEdges {d.edge}).Reachable u d.fst)
     (hv : ¬ (W.graph.deleteEdges {d.edge}).Reachable v d.fst) :
     vertexDist W.graph W.weight u v =
       vertexDist W.graph W.weight u d.fst + ENNReal.ofReal (W.weight d.edge) +
         vertexDist W.graph W.weight d.snd v := by
-  have _ := hT
   refine le_antisymm ?_ ?_
   · calc vertexDist W.graph W.weight u v
         ≤ vertexDist W.graph W.weight u d.fst + vertexDist W.graph W.weight d.fst v :=
@@ -368,7 +367,7 @@ theorem vertexDist_eq_of_deleteEdges_cut [Finite V] (hT : W.graph.IsTree) (d : W
           add_le_add le_rfl (add_le_add (vertexDist_adj_le d.adj) le_rfl)
       _ = vertexDist W.graph W.weight u d.fst + ENNReal.ofReal (W.weight d.edge) +
             vertexDist W.graph W.weight d.snd v := (add_assoc _ _ _).symm
-  · obtain ⟨q, -, hq⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
+  · refine le_vertexDist_iff.2 fun q => ?_
     obtain ⟨a, b, hab, ha, hb, p₁, p₂, hsum⟩ :=
       walkLength_split_cut W.weight
         {x | (W.graph.deleteEdges {d.edge}).Reachable x d.fst} hu hv q
@@ -381,26 +380,28 @@ theorem vertexDist_eq_of_deleteEdges_cut [Finite V] (hT : W.graph.IsTree) (d : W
       have hp₂ := walkLength_nonneg W.weight W.weight_nonneg p₂
       change walkLength W.weight p₁ + W.weight d.edge + walkLength W.weight p₂ =
         walkLength W.weight q at hsum
-      rw [← hq, ← hsum, ENNReal.ofReal_add (add_nonneg hp₁ (W.dart_weight_nonneg d)) hp₂,
+      rw [← hsum, ENNReal.ofReal_add (add_nonneg hp₁ (W.dart_weight_nonneg d)) hp₂,
         ENNReal.ofReal_add hp₁ (W.dart_weight_nonneg d)]
       exact add_le_add (add_le_add (vertexDist_le p₁) le_rfl) (vertexDist_le p₂)
     · exact absurd (Reachable.refl d.fst) hb
 
-theorem vertexDist_adj [Finite V] (hT : W.graph.IsTree) {u v : V} (h : W.graph.Adj u v) :
+theorem vertexDist_adj (hT : W.graph.IsTree) {u v : V} (h : W.graph.Adj u v) :
     vertexDist W.graph W.weight u v = ENNReal.ofReal (W.weight s(u, v)) := by
   let d : W.graph.Dart := ⟨(u, v), h⟩
-  have hcut := vertexDist_eq_of_deleteEdges_cut hT d (.refl u)
+  have hcut := vertexDist_eq_of_deleteEdges_cut d (.refl u)
     (fun hrev => bridge_deleteEdges hT d hrev.symm)
   simpa [d] using hcut
 
 /-- In a tree, every path between two vertices is a shortest path. -/
-theorem walkLength_eq_vertexDist_of_isPath [Finite V] (hT : W.graph.IsTree) {a b : V}
+theorem walkLength_eq_vertexDist_of_isPath (hT : W.graph.IsTree) {a b : V}
     (p : W.graph.Walk a b) (hp : p.IsPath) :
     ENNReal.ofReal (walkLength W.weight p) = vertexDist W.graph W.weight a b := by
-  obtain ⟨q, hqp, hq⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected a b)
-  have heq : (⟨p, hp⟩ : W.graph.Path a b) = ⟨q, hqp⟩ :=
+  classical
+  refine le_antisymm (le_vertexDist_iff.2 fun q => ?_) (vertexDist_le p)
+  have heq : (⟨p, hp⟩ : W.graph.Path a b) = ⟨q.bypass, q.bypass_isPath⟩ :=
     (hT.isAcyclic.subsingleton_path a b).elim _ _
-  exact (congrArg (fun x => ENNReal.ofReal (walkLength W.weight x.val)) heq).trans hq
+  rw [congrArg (fun x => ENNReal.ofReal (walkLength W.weight x.val)) heq]
+  exact ENNReal.ofReal_le_ofReal (walkLength_bypass_le W.weight W.weight_nonneg q)
 
 /-- In a tree, the vertices of a path from `a` to `b` lie on the interval between `a` and `b`. -/
 theorem vertex_mem_interval_of_mem_support [Finite V] (hT : W.graph.IsTree) {a b w : V}
@@ -462,7 +463,7 @@ theorem dist_edgePoint_of_edgeProj_zero [Finite V] (hT : W.graph.IsTree) (d : W.
   have hcut : ∀ {u : V}, (W.graph.deleteEdges {d.edge}).Reachable u d.fst →
       (vertexDist W.graph W.weight u d.snd).toReal =
         (vertexDist W.graph W.weight u d.fst).toReal + W.weight d.edge := fun hu => by
-    rw [vertexDist_eq_of_deleteEdges_cut hT d hu hns, vertexDist_self, add_zero,
+    rw [vertexDist_eq_of_deleteEdges_cut d hu hns, vertexDist_self, add_zero,
       ENNReal.toReal_add (W.vertexDist_ne_top _ d.fst) ENNReal.ofReal_ne_top,
       ENNReal.toReal_ofReal (W.dart_weight_nonneg d)]
   have ht1 : (t : ℝ) * W.weight d.edge ≤ W.weight d.edge + (1 - t) * W.weight d.edge := by
@@ -498,7 +499,7 @@ theorem dist_of_edgeProj_zero_eq_weight [Finite V] (hT : W.graph.IsTree) (d : W.
       (vertexDist W.graph W.weight u v).toReal =
         (vertexDist W.graph W.weight u d.fst).toReal + W.weight d.edge +
           (vertexDist W.graph W.weight d.snd v).toReal := fun hu hv => by
-    rw [vertexDist_eq_of_deleteEdges_cut hT d hu hv,
+    rw [vertexDist_eq_of_deleteEdges_cut d hu hv,
       ENNReal.toReal_add
         (ENNReal.add_ne_top.mpr ⟨W.vertexDist_ne_top _ _, ENNReal.ofReal_ne_top⟩)
         (W.vertexDist_ne_top _ _),

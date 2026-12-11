@@ -129,6 +129,10 @@ theorem vertexDist_le {u v : V} (p : G.Walk u v) :
     vertexDist G w u v ≤ ENNReal.ofReal (walkLength w p) :=
   iInf_le _ p
 
+theorem le_vertexDist_iff {u v : V} {c : ℝ≥0∞} :
+    c ≤ vertexDist G w u v ↔ ∀ p : G.Walk u v, c ≤ ENNReal.ofReal (walkLength w p) :=
+  le_iInf_iff
+
 /-- `vertexDist G w u v` is `⊤` if and only if `u` and `v` are unreachable in `G`. -/
 theorem vertexDist_eq_top_iff (u v : V) : vertexDist G w u v = ⊤ ↔ ¬ G.Reachable u v := by
   constructor
@@ -629,18 +633,13 @@ private theorem viaEndpoints_le_branch_add_branch (W : WeightedGraph V)
         r.endOff W e) := by
   refine (viaEndpoints_le W p r a e).trans ?_
   have hne := W.vertexDist_ne_top
-  have h1 : (vertexDist W.graph W.weight (p.endV a) (r.endV e)).toReal ≤
-      (vertexDist W.graph W.weight (p.endV a) (q.endV b)).toReal +
-      (vertexDist W.graph W.weight (q.endV b) (r.endV e)).toReal :=
-    (ENNReal.toReal_le_toReal (hne _ _) (ENNReal.add_ne_top.mpr ⟨hne _ _, hne _ _⟩) |>.mpr
-      vertexDist_triangle).trans_eq (ENNReal.toReal_add (hne _ _) (hne _ _))
-  have h2 : (vertexDist W.graph W.weight (q.endV b) (r.endV e)).toReal ≤
-      (vertexDist W.graph W.weight (q.endV b) (q.endV c)).toReal +
-      (vertexDist W.graph W.weight (q.endV c) (r.endV e)).toReal :=
-    (ENNReal.toReal_le_toReal (hne _ _) (ENNReal.add_ne_top.mpr ⟨hne _ _, hne _ _⟩) |>.mpr
-      vertexDist_triangle).trans_eq (ENNReal.toReal_add (hne _ _) (hne _ _))
-  have h3 := RawPoint.vertexDist_endV_le W b c q
-  linarith
+  have htri (u v x : V) :
+      (vertexDist W.graph W.weight u x).toReal ≤
+        (vertexDist W.graph W.weight u v).toReal + (vertexDist W.graph W.weight v x).toReal :=
+    (ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hne u v, hne v x⟩)
+      vertexDist_triangle).trans_eq (ENNReal.toReal_add (hne u v) (hne v x))
+  linarith [htri (p.endV a) (q.endV b) (r.endV e), htri (q.endV b) (q.endV c) (r.endV e),
+    RawPoint.vertexDist_endV_le W b c q]
 
 open Classical in
 private noncomputable def directDist (W : WeightedGraph V)
@@ -925,8 +924,7 @@ private theorem rel_of_rawDist_eq_zero [Finite V] (W : WeightedGraph V)
     have h2 : (vertexDist W.graph W.weight (a.endV ba) (b.endV bb)).toReal = 0 := by linarith
     have h3 : b.endOff W bb = 0 := by linarith
     have h2' : vertexDist W.graph W.weight (a.endV ba) (b.endV bb) = 0 :=
-      (ENNReal.toReal_eq_zero_iff _).mp h2 |>.resolve_right
-        ((vertexDist_eq_top_iff _ _).not.mpr (not_not.mpr (W.connected _ _)))
+      (ENNReal.toReal_eq_zero_iff _).mp h2 |>.resolve_right (W.vertexDist_ne_top _ _)
     have heqV : a.endV ba = b.endV bb :=
       (vertexDist_eq_zero_iff W.weight_pos).mp h2'
     have toVertex_of_endOff : ∀ (r : RawPoint W.graph) (br : Bool), r.endOff W br = 0 →

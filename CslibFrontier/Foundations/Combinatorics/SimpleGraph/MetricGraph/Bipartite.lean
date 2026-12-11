@@ -82,7 +82,7 @@ private theorem walkLength_eq_of_const_weight {G : SimpleGraph V} {w : Sym2 V �
     push_cast
     ring
 
-theorem vertexDist_eq_of_const_weight [Finite V] {W : WeightedGraph V} {ℓ : ℝ}
+theorem vertexDist_eq_of_const_weight {W : WeightedGraph V} {ℓ : ℝ}
     (hconst : ∀ e ∈ W.graph.edgeSet, W.weight e = ℓ) (u v : V) :
     vertexDist W.graph W.weight u v = ENNReal.ofReal (ℓ * (W.graph.dist u v : ℝ)) := by
   by_cases huv : u = v
@@ -95,11 +95,10 @@ theorem vertexDist_eq_of_const_weight [Finite V] {W : WeightedGraph V} {ℓ : �
       | cons hadj _ =>
         rw [← hconst _ (W.graph.mem_edgeSet.mpr hadj)]
         exact W.weight_pos hadj
-    refine le_antisymm ?_ ?_
+    refine le_antisymm ?_ (le_vertexDist_iff.2 fun q => ?_)
     · refine (vertexDist_le p).trans_eq ?_
       rw [walkLength_eq_of_const_weight hconst p, hp, mul_comm]
-    · obtain ⟨q, -, hq⟩ := exists_isPath_walkLength_eq_vertexDist W.weight_nonneg (W.connected u v)
-      rw [← hq, walkLength_eq_of_const_weight hconst q, mul_comm ℓ]
+    · rw [walkLength_eq_of_const_weight hconst q, mul_comm ℓ]
       exact ENNReal.ofReal_le_ofReal
         (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (W.graph.dist_le q)) hℓ.le)
 
