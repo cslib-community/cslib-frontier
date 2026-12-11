@@ -4814,6 +4814,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.OddForm
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+public import CslibFrontier.Algorithms.Lean.KMP.Automaton
 public import CslibFrontier.Computability.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.Probability.OptimalStopping.Basic
 public import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
@@ -5704,6 +5705,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Sacrifice.Concrete
 public import CslibFrontier.Foundations.NumberTheory.DirichletLegendreThreeSquares.TwoSquaresAndHermite
 public import CslibFrontier.Algorithms.WordRAM.AKS
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBorelWeyl
+public import CslibFrontier.Foundations.Data.List.Factors
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.QuadPTFMinimax
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Layout
 public import CslibFrontier.Computability.Circuit.Rational.EncodingBounds
@@ -8563,6 +8565,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Training
 public import CslibFrontier.Computability.Complexity.Problems.STCON
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingPolyTime
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
+public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SizeBounds
 public import CslibFrontier.Foundations.Computability.SpectorExactPair
 public import CslibFrontier.Algorithms.Reachability.ShortestWalk
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteOccurrence
@@ -12734,6 +12737,7 @@ public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.HierarchyCollapse
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
+public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.Basic
 public import CslibFrontier.Computability.Communication.Discrepancy.Transport
 public import CslibFrontier.Computability.QueryComplexity.Restriction
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical
