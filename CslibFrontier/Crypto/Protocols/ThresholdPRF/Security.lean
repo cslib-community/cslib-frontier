@@ -216,7 +216,7 @@ otherwise. -/
   ((PartialDecoder.ofDecoder (Decoder.pair Decoder.nat Decoder.bits)).decode payload).filter
     fun ix => parties.contains ix.1
 
-@[simp] theorem decodePartialQuery_encProd (parties : List ℕ) (i : ℕ) (x : List Bool) :
+theorem decodePartialQuery_encProd (parties : List ℕ) (i : ℕ) (x : List Bool) :
     decodePartialQuery parties (encProd encNat encBits (i, x)) =
       if parties.contains i then some (i, x) else none := by
   simp only [decodePartialQuery, PartialDecoder.decode_enc, Option.filter_some]
