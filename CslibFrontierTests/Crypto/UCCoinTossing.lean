@@ -525,7 +525,7 @@ private theorem isPPT_constQuery {Op α : Type} [DecidableEq Op] [Finite Op]
 
 private theorem isPPT_ignoreThen {Op α β : Type} [DecidableEq Op] [Finite Op]
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} (op : Op) (req : List Bool) {lim : α → ℕ}
-    (hlim : ComputableInPolyTime lim encIn encUnary) {k : α → WordOracleComp Op β}
+    (hlim : ComputableInPolyTime lim encIn encUnary) {k : α → FunctionOracleComp Op β}
     (hk : IsOraclePPTOn (Operation := Op) encIn encOut k) :
     IsOraclePPTOn (Operation := Op) encIn encOut (fun a => do
       let _ ← List.take (lim a) <$>
@@ -551,7 +551,7 @@ private theorem scheduleAdv_isPPT : scheduleAdv.IsPPT coinTossRealNetPort bitCtl
   have hlim' : ComputableInPolyTime (fun p : CallT × Bool => p.1.1.replyBound)
       (encProd encCall encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encCall encBool)
-  let cont : CallT → Bool → WordOracleComp Unit (List Bool × List Bool) := fun x b => do
+  let cont : CallT → Bool → FunctionOracleComp Unit (List Bool × List Bool) := fun x b => do
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
       ((), coinTossRealNetPort.query (.inr (.inl (.deliverBit b))))
     let _ ← List.take x.1.replyBound <$> ProbOracleComp.query
@@ -635,7 +635,7 @@ private theorem honestDummyEnv_isPPT (target : Bool) :
   have hlim' : ComputableInPolyTime (fun p : EnvParam × Bool => p.1.replyBound)
       (encProd encEnvParam encBool) encUnary :=
     hlim.comp (ComputableInPolyTime.fst encEnvParam encBool)
-  let cont : EnvParam → Bool → WordOracleComp (Unit ⊕ Unit) Bool := fun e b => do
+  let cont : EnvParam → Bool → FunctionOracleComp (Unit ⊕ Unit) Bool := fun e b => do
     let _ ← List.take e.replyBound <$> ProbOracleComp.query
       (chAdv, coinTossRealNetPort.query (.inr (.inl (.deliverBit b))))
     let _ ← List.take e.replyBound <$> ProbOracleComp.query

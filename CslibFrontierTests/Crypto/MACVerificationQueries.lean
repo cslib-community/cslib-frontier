@@ -389,7 +389,7 @@ example :
   · intro h
     exact False.elim (h (Finset.mem_univ _))
 
-private def wordReplayAtKey (slot : Fin 2) : WordOracleComp Bool Unit := do
+private def wordReplayAtKey (slot : Fin 2) : FunctionOracleComp Bool Unit := do
   let missing ← ProbOracleComp.query
     (true, encProd encUnary encBits (2, encProd encBits encBits ([], [])))
   let wrongLength ← ProbOracleComp.query

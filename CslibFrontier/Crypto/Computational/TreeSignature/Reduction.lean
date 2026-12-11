@@ -330,7 +330,7 @@ abbrev PlantedState := TreeState PlantedCaches
 
 /-- Assign `path` its cached slot or the next available slot `min visited.length cap`. -/
 @[expose] def visitNodeM (cap : ℕ) (path : List Bool) (visited : NodeSlotCache) :
-    WordOracleComp Unit (ℕ × NodeSlotCache) :=
+    FunctionOracleComp Unit (ℕ × NodeSlotCache) :=
   memoize (fun _ => pure (min visited.length cap)) path visited
 
 /-- Produce an edge signature at slot `idx` and index `u` on `msg`, querying the external indexed
@@ -338,7 +338,7 @@ signing oracle when `idx = target` and running `S.sign` locally otherwise, cappe
 bits. -/
 @[expose] noncomputable def signEdgeRaw (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap idx u : ℕ) (msg : List Bool) :
-    WordOracleComp Unit (List Bool) :=
+    FunctionOracleComp Unit (List Bool) :=
   if idx = target then
     List.take sigCap <$> ProbOracleComp.query ((), encProd encUnary encBits (u, msg))
   else
@@ -348,7 +348,7 @@ bits. -/
 @[expose] noncomputable def signEdgeM (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap : ℕ) (path : List Bool) (idx u : ℕ)
     (msg : List Bool) (edges : EdgeSigCache) :
-    WordOracleComp Unit (List Bool × EdgeSigCache) :=
+    FunctionOracleComp Unit (List Bool × EdgeSigCache) :=
   memoize (fun _ => signEdgeRaw S keys target sigCap idx u msg) (path, u) edges
 
 /-- Certification-chain prefix state referencing node keys by their slot index `slot`. -/
@@ -374,7 +374,7 @@ structure PlantedCertState where
 /-- One step of planted certification along `leaf`. -/
 @[expose] noncomputable def certifyStepPlanted (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap : ℕ) (leaf : List Bool)
-    (state : PlantedCertState) : WordOracleComp Unit PlantedCertState := do
+    (state : PlantedCertState) : FunctionOracleComp Unit PlantedCertState := do
   let ⟨⟨node, idx, certs⟩, ⟨visited, edges⟩⟩ := state
   let bit := leaf.getD node.length false
   let childPath := node ++ [bit]
@@ -386,7 +386,7 @@ structure PlantedCertState where
 /-- Certify `depth n - 1` steps from the root `[]` at slot `0` using planted keys. -/
 @[expose] noncomputable def certifyPlanted (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (target sigCap n : ℕ) (leaf : List Bool)
-    (caches : PlantedCaches) : WordOracleComp Unit PlantedCertState :=
+    (caches : PlantedCaches) : FunctionOracleComp Unit PlantedCertState :=
   OracleComp.iterate (depth n - 1) (certifyStepPlanted S keys target sigCap leaf)
     ⟨⟨[], 0, []⟩, caches⟩
 
@@ -395,7 +395,7 @@ aborting with `[]` on leaf collisions, and delegating signatures at slot `target
 indexed signing oracle. -/
 @[expose] noncomputable def plantedTreeHandler (S : IndexedSignatureScheme) (depth : ℕ → ℕ)
     (keys : List (List Bool × List Bool)) (target sigCap n : ℕ) (request : Unit × List Bool) :
-    StateT PlantedState (WordOracleComp Unit) (List Bool) := fun state =>
+    StateT PlantedState (FunctionOracleComp Unit) (List Bool) := fun state =>
   let msg := request.2
   let ⟨⟨visited, edges⟩, ⟨queried, seenLeaves, bad⟩⟩ := state
   if msg.length = n then
