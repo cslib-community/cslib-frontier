@@ -337,6 +337,37 @@ theorem re_eq_zero_of_aeval_charPoly (hc : c.isLC = true) (h0 : c.charPoly ≠ 0
   rw [← Fin.append_castAdd_natAdd (f := z)] at hMz hz
   exact h0 (charPoly_eq_zero_of_branch_eq_zero hc hz (branch_eq_zero_of_kernel hc hre hMz))
 
+/-! ### Witnesses -/
+
+/-- `χ (t)` as the determinant of the rational matrix `t E - F`. -/
+private theorem eval_charPoly (c : Netlist) (t : ℚ) :
+    c.charPoly.eval t =
+      (Matrix.of fun r j : Fin c.size => t * c.eEntry r j - c.fEntry r j).det := by
+  rw [charPoly, ← coe_evalRingHom, RingHom.map_det]
+  refine congrArg Matrix.det (Matrix.ext fun r j => ?_)
+  simp only [RingHom.mapMatrix_apply, Matrix.map_apply, pencil, coe_evalRingHom,
+    eval_sub, eval_mul, eval_C, eval_X, Matrix.of_apply]
+  ring
+
+/-- A `1 H` inductor and a `1 F` capacitor in parallel: `χ (0) = -1` and `χ (1) = -2`
+(`χ = -(1 + s²)`), so `χ ≠ 0` and its natural frequencies `± i` lie on the imaginary axis. -/
+private example {s : ℂ}
+    (hs : aeval s (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly = 0) :
+    s.re = 0 := by
+  have h :
+      (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly.eval 0 = -1 := by
+    rw [eval_charPoly]; erw [Matrix.det_fin_three]; decide +kernel
+  exact re_eq_zero_of_aeval_charPoly (by decide) (fun h0 => by rw [h0] at h; simp at h) hs
+
+/-- Two `1 H` inductors in parallel (an inductor-only loop): `χ (0) = 0` and `χ (1) = 2`
+(`χ = 2 s`, odd), a natural frequency at `0` with `χ ≠ 0`. "An LC network has even order" is
+false. -/
+private example :
+    (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly.eval 0 = 0 ∧
+      (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly.eval 1 = 2 := by
+  rw [eval_charPoly, eval_charPoly]
+  constructor <;> erw [Matrix.det_fin_three] <;> decide +kernel
+
 end Netlist
 
 end Cslib.Electrical
