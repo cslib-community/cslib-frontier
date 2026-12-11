@@ -346,7 +346,8 @@ theorem isOraclePPTOn_macToPrfOnDistinguisher_encryptedMACBirthdayForger
   change ProbOracleComp.runWith oracle
     (macToPrfOnDistinguisher (fun m => valid (index m)) (outLen ∘ index)
       adversary (Nat.pair n q) []) state = _
-  simp only [macToPrfOnDistinguisher_reindex, index, adversary, valid, Nat.unpair_pair]
+  unfold macToPrfOnDistinguisher macLogHandlerOn macChannelLogHandlerOn
+  simp only [index, adversary, valid, Function.comp_apply, Nat.unpair_pair]
 
 open scoped NNReal in
 /-- A finite guarded word-game lower bound by fresh-message forgery, a step toward the
@@ -429,8 +430,12 @@ private example (q : ℕ) (hq : q = 5) :
         ((ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => 4) valid D (1, []))).map
           Prod.fst) := by
   have hChoose : q.choose 2 = 10 := hq ▸ (by decide : Nat.choose 5 2 = 10)
-  have hQuerySize : q.choose 2 ≤ 16 := by rw [hChoose]; decide
-  have hReplySize : 128 ≤ q.choose 2 * 16 := by rw [hChoose]; decide
+  have hQuerySize : q.choose 2 ≤ 16 := by
+    rw [hChoose]
+    decide
+  have hReplySize : 128 ≤ q.choose 2 * 16 := by
+    rw [hChoose]
+    decide
   have hQueries : q + 2 = 7 := by rw [hq]
   have h := choose_div_eight_le_advantage_encryptedMACBirthdayForger
     (n := 1) (d := 4) (q := q) (width := fun _ => 4) (cap := fun _ => 3) (outLen := fun _ => 4)

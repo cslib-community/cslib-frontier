@@ -1373,13 +1373,6 @@ def macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (outLen : ℕ �
     else
       pure false
 
-/-- The MAC-to-PRF wrapper uses the guard and reply length at the selected index. -/
-theorem macToPrfOnDistinguisher_reindex
-    (valid : ℕ → List Bool → Bool) (outLen index : ℕ → ℕ) (adversary : Forger)
-    (m : ℕ) (aux : List Bool) :
-    macToPrfOnDistinguisher (fun k => valid (index k)) (outLen ∘ index) adversary m aux =
-      macToPrfOnDistinguisher valid outLen (fun _ _ => adversary m []) (index m) aux := rfl
-
 /-- `macToPrfOnDistinguisher valid outLen adversary` is uniform strict oracle PPT whenever
 `valid` is computable in polynomial time on `(1ⁿ, msg)`, `outLen` is polynomial time on unary
 inputs, and `adversary` is uniform strict oracle PPT. -/

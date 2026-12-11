@@ -31,9 +31,8 @@ This bounded-bit-word step toward [#5801](https://github.com/cslib-community/csl
 proves finite fresh-message MAC success in the guarded `forgeExperiment`. The sampler queries
 two-block words and then queries a three-block extension, so the aligned domain needs a cap
 of at least three. Digest injectivity replaces the source's block cipher with equal input and
-output spaces. The companion
-[word-game module](CslibFrontier/Crypto/Computational/MAC/EncryptedBirthdayWord.html) gives
-the polynomial-budget MAC consequence with independent uniform keys. The full PRF tightness
+output spaces. The companion module `CslibFrontier.Crypto.Computational.MAC.EncryptedBirthdayWord`
+gives the polynomial-budget MAC consequence with independent uniform keys. The full PRF tightness
 comparison in (6.18) remains tracked in #5801.
 
 ## Main definitions
