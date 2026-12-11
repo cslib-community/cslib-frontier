@@ -10,26 +10,34 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 public import CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete View Indistinguishability for Access-Structure Secret Sharing
 
-Resource-indexed concrete `Game.IndistinguishableWithin` games and distinguishing bounds for
-families of `Cslib.Crypto.Protocols.SecretSharing.AccessScheme`s (Part of #4088).
+Resource-indexed concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` games, privacy
+transfers, guessing bounds, and distinguishing separations for
+`Cslib.Crypto.Protocols.SecretSharing.AccessScheme`s and unbundled sharing families (Part of #4088).
 
-Given a family of schemes `S`, key-source distributions `P`, observed party coalitions `I`, and a
-secret pair `(m₀, m₁)`, `accessSchemeViewGame S P I m₀ m₁ b D κ` samples a view under challenge bit
-`b` (`m₁ κ` when `true`, `m₀ κ` when `false`) and passes it to a Boolean distinguisher
-`D κ : ((i : I κ) → Share κ i.val) → Game` (`PMF Bool`), aligning directly with
+Given key-source distributions `P`, observed party coalitions `I`, and a secret pair `(m₀, m₁)`,
+`shareViewGame share P I m₀ m₁ b D κ` samples a view under challenge bit `b` (`m₁ κ` when `true`,
+`m₀ κ` when `false`) and passes it to a Boolean distinguisher
+`D κ : ((i : I κ) → Share κ i.val) → Game` (`PMF Bool`); `accessSchemeViewGame S` specializes this
+to `fun κ => (S κ).share`, aligning directly with
 `Cslib.Crypto.StatisticallyIndistinguishable.indistinguishable` and `Cslib.Crypto.Distributional`.
 
-Because view privacy of an `AccessScheme` is information-theoretic
-(`AccessScheme.viewDist_eq_of_not_authorized`), `accessSchemeView_indistinguishableWithin` gives a
-zero concrete advantage bound uniformly over every adversary admissibility predicate `Within`
-without encoded machine-cost certificates. Conversely, the negative advantage bounds
+Because view privacy and statistical privacy of an `AccessScheme` are information-theoretic
+(`AccessScheme.viewDist_eq_of_not_authorized`, `StatisticallyPrivate`),
+`accessSchemeView_indistinguishableWithin`, `statisticallyPrivate_indistinguishableWithin`, and
+`accessScheme_guess_succWithin` yield uniform bounds over every adversary admissibility predicate
+`Within` without encoded machine-cost certificates. Conversely, the negative advantage bounds
 `advantage_accessSchemeViewGame_reconstruct` and `advantage_accessSchemeViewGame_authorized`
 evaluate the explicit distinguisher `accessSchemeReconstructDistinguisher` using a supplied
 reconstruction map `rec` (or `(S κ).reconstruct` on an authorized coalition); callers refuting
@@ -40,8 +48,10 @@ certificate (note also that individual schemes' `reconstruct` maps, such as `lin
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SecretSharing.accessSchemeViewGame`: concrete Boolean view game for
-  families of `AccessScheme`s.
+* `Cslib.Crypto.Protocols.SecretSharing.shareViewGame`: concrete Boolean view game for unbundled
+  sharing families `share`.
+* `Cslib.Crypto.Protocols.SecretSharing.accessSchemeViewGame`: specialization of `shareViewGame`
+  to families of `AccessScheme`s.
 * `Cslib.Crypto.Protocols.SecretSharing.accessSchemeReconstructDistinguisher`: computable
   `ProbComp Bool` distinguisher running a supplied coalition reconstructor `rec`.
 
@@ -50,6 +60,12 @@ certificate (note also that individual schemes' `reconstruct` maps, such as `lin
 * `Cslib.Crypto.Protocols.SecretSharing.accessSchemeView_indistinguishableWithin`: unauthorized
   coalitions under allowed key sources have zero concrete `Game.IndistinguishableWithin` advantage
   for arbitrary `Within`.
+* `Cslib.Crypto.Protocols.SecretSharing.statisticallyPrivate_indistinguishableWithin`:
+  `StatisticallyPrivate` sharing families satisfy concrete `δ κ`-advantage
+  `Game.IndistinguishableWithin` for arbitrary `Within`.
+* `Cslib.Crypto.Protocols.SecretSharing.accessScheme_guess_succWithin`: unauthorized coalitions
+  have concrete `Game.SuccWithin` uniform-secret guessing probability at most `|Secret κ|⁻¹` for
+  arbitrary `Within`.
 * `Cslib.Crypto.Protocols.SecretSharing.advantage_accessSchemeViewGame_reconstruct`: any
   reconstructor recovering distinct secrets `m₀ κ ≠ m₁ κ` across `(P κ).support` yields concrete
   distinguishing advantage `1`.
@@ -66,9 +82,20 @@ open scoped ENNReal NNReal
 
 section ConcreteViewGame
 
+/-- Concrete Boolean view-distinguishing experiment for an unbundled sharing family `share`, key
+distributions `P`, observed coalitions `I`, secrets `(m₀, m₁)`, and challenge bit `b`. -/
+@[expose] noncomputable def shareViewGame
+    {Secret Key Party : ℕ → Type*} {Share : ∀ κ, Party κ → Type*}
+    (share : ∀ κ, Key κ → Secret κ → (i : Party κ) → Share κ i)
+    (P : ∀ κ, PMF (Key κ))
+    (I : ∀ κ, Finset (Party κ))
+    (m₀ m₁ : ∀ κ, Secret κ) (b : Bool)
+    (D : ∀ κ, ((i : I κ) → Share κ i.val) → Game) (κ : ℕ) : Game :=
+  (AccessStructure.viewDistOf (P κ) (share κ) (I κ) (if b then m₁ κ else m₀ κ)).bind (D κ)
+
 /-- Concrete Boolean view-distinguishing experiment for a family of `AccessScheme`s `S`, key
 distributions `P`, observed coalitions `I`, challenge secret pair `(m₀, m₁)`, and challenge bit
-`b`. -/
+`b` (`shareViewGame` specialized to `fun κ => (S κ).share`). -/
 @[expose] noncomputable def accessSchemeViewGame
     {Secret Key Party : ℕ → Type*} {Share : ∀ κ, Party κ → Type*}
     (S : ∀ κ, AccessScheme (Secret κ) (Key κ) (Party κ) (Share κ))
@@ -76,7 +103,7 @@ distributions `P`, observed coalitions `I`, challenge secret pair `(m₀, m₁)`
     (I : ∀ κ, Finset (Party κ))
     (m₀ m₁ : ∀ κ, Secret κ) (b : Bool)
     (D : ∀ κ, ((i : I κ) → Share κ i.val) → Game) (κ : ℕ) : Game :=
-  ((S κ).viewDist (P κ) (I κ) (if b then m₁ κ else m₀ κ)).bind (D κ)
+  shareViewGame (fun κ => (S κ).share) P I m₀ m₁ b D κ
 
 /-- Unauthorized coalitions `I` under allowed key distributions `P` achieve zero concrete
 `Game.IndistinguishableWithin` advantage in `accessSchemeViewGame` for every adversary predicate
@@ -96,8 +123,11 @@ theorem accessSchemeView_indistinguishableWithin
       (accessSchemeViewGame S P I m₀ m₁ true)
       Within (fun _ _ => 0) := by
   intro κ _ D _
-  simp only [accessSchemeViewGame, Bool.false_eq_true, ↓reduceIte,
-    (S κ).viewDist_eq_of_not_authorized (hP κ) (hI κ) (m₀ κ) (m₁ κ),
+  simp only [accessSchemeViewGame, shareViewGame, Bool.false_eq_true, ↓reduceIte]
+  change Game.advantage
+      (((S κ).viewDist (P κ) (I κ) (m₀ κ)).bind (D κ))
+      (((S κ).viewDist (P κ) (I κ) (m₁ κ)).bind (D κ)) ≤ 0
+  simp only [(S κ).viewDist_eq_of_not_authorized (hP κ) (hI κ) (m₀ κ) (m₁ κ),
     Game.advantage_self, le_refl]
 
 /-- Distinguishing `ProbComp Bool` test running a reconstructor `rec` on a view `v` and checking
@@ -129,7 +159,7 @@ theorem advantage_accessSchemeViewGame_reconstruct
       rec ((S κ).view (I κ) key (if b then m₁ κ else m₀ κ)) = if b then m₁ κ else m₀ κ) :
       accessSchemeViewGame S P I m₀ m₁ b D κ =
         PMF.pure (decide ((if b then m₁ κ else m₀ κ) = m₁ κ)) := by
-    simp only [accessSchemeViewGame, AccessScheme.viewDist, AccessStructure.viewDistOf,
+    simp only [accessSchemeViewGame, shareViewGame, AccessStructure.viewDistOf,
       PMF.bind_map]
     refine PMF.bind_eq_pure_of_forall_mem_support fun key hkey => ?_
     change D κ ((S κ).view (I κ) key (if b then m₁ κ else m₀ κ)) = _
@@ -156,6 +186,59 @@ theorem advantage_accessSchemeViewGame_authorized
   advantage_accessSchemeViewGame_reconstruct S P I m₀ m₁ κ ((S κ).reconstruct (I κ)) D hD hm
     (fun key _ => (S κ).reconstruct_view_eq_secret key (m₀ κ) hauth)
     (fun key _ => (S κ).reconstruct_view_eq_secret key (m₁ κ) hauth)
+
+/-- **`StatisticallyPrivate` implies concrete `Game.IndistinguishableWithin` with bound `δ κ`**
+across every resource type `Resource` and predicate `Within`. -/
+theorem statisticallyPrivate_indistinguishableWithin
+    {Secret Key Party : ℕ → Type} {Share : ∀ κ, Party κ → Type} {Resource : Type*}
+    [∀ κ, DecidableEq (Party κ)] [∀ κ i, Fintype (Share κ i)]
+    {A : ∀ κ, AccessStructure (Party κ)} {sources : ∀ κ, SourceClass (Key κ)}
+    {share : ∀ κ, Key κ → Secret κ → (i : Party κ) → Share κ i} {δ : ℕ → ℝ≥0}
+    (h : ∀ κ, StatisticallyPrivate (A κ) (sources κ) (share κ) (δ κ))
+    (P : ∀ κ, PMF (Key κ)) (hP : ∀ κ, P κ ∈ sources κ)
+    (I : ∀ κ, Finset (Party κ)) (hI : ∀ κ, ¬ (A κ).authorized (I κ))
+    (m₀ m₁ : ∀ κ, Secret κ)
+    (Within : ℕ → Resource →
+      (∀ κ, ((i : I κ) → Share κ i.val) → Game) → Prop) :
+    Game.IndistinguishableWithin
+      (shareViewGame share P I m₀ m₁ false)
+      (shareViewGame share P I m₀ m₁ true)
+      Within (fun κ _ => δ κ) := fun κ _ D _ => by
+  have hle := Game.advantage_bind_le_of_closeTo
+    (Probability.closeTo_of_dist_le (h κ (P κ) (hP κ) (I κ) (hI κ) (m₀ κ) (m₁ κ))) (D κ)
+  simpa only [shareViewGame, Bool.false_eq_true, ↓reduceIte] using hle
+
+/-- On unauthorized coalitions `I` under allowed key distributions `P`, every guessing strategy
+`guess` recovers a uniform secret with success probability at most `|Secret κ|⁻¹`
+(`Game.SuccWithin`). -/
+theorem accessScheme_guess_succWithin
+    {Secret Key Party : ℕ → Type*} {Share : ∀ κ, Party κ → Type*} {Resource : Type*}
+    [∀ κ, Fintype (Secret κ)] [∀ κ, Nonempty (Secret κ)] [∀ κ, DecidableEq (Secret κ)]
+    (S : ∀ κ, AccessScheme (Secret κ) (Key κ) (Party κ) (Share κ))
+    (P : ∀ κ, PMF (Key κ)) (hP : ∀ κ, P κ ∈ (S κ).sources)
+    (I : ∀ κ, Finset (Party κ)) (hI : ∀ κ, ¬ (S κ).access.authorized (I κ))
+    (Within : ℕ → Resource →
+      (∀ κ, ((i : I κ) → Share κ i.val) → Secret κ) → Prop) :
+    Game.SuccWithin
+      (fun guess κ => (PMF.uniformOfFintype (Secret κ)).bind fun secret =>
+        ((S κ).viewDist (P κ) (I κ) secret).map fun v =>
+          decide (guess κ v = secret))
+      Within (fun κ _ => (Fintype.card (Secret κ) : ℝ≥0)⁻¹) := by
+  intro κ _ guess _
+  have hprob :
+      ((PMF.uniformOfFintype (Secret κ)).bind fun secret =>
+        ((S κ).viewDist (P κ) (I κ) secret).map fun v =>
+          decide (guess κ v = secret)) true =
+        (Fintype.card (Secret κ) : ℝ≥0∞)⁻¹ :=
+    (S κ).bind_viewDist_map_decide_eq_true_of_not_authorized
+      (hP κ) (hI κ) (guess κ)
+  have hsucc : Game.succProbability
+      ((PMF.uniformOfFintype (Secret κ)).bind fun secret =>
+        ((S κ).viewDist (P κ) (I κ) secret).map fun v =>
+          decide (guess κ v = secret)) =
+      (Fintype.card (Secret κ) : ℝ≥0)⁻¹ := by
+    ennreal_to_nnreal [Game.succProbability] using hprob
+  exact hsucc.le
 
 end ConcreteViewGame
 
