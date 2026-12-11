@@ -11,10 +11,8 @@ public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Concrete Security for Pietrzak's Halving VDF

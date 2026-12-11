@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Rewinding
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal

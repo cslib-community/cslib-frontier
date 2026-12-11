@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BulletproofIPA
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.GroupWithZero.Units.Fintype
 
 /-!
 # Concrete Security and Knowledge Extraction for Bulletproofs IPA
