@@ -81,6 +81,9 @@ once, parameterized by an arbitrary observation map `view : ∀ i : ι, Ω → V
 * `Cslib.Communication.ViewProtocol.depth_bind_le`,
   `Cslib.Communication.ViewProtocol.depth_runAll_le_sum`,
   `Cslib.Communication.ViewProtocol.depth_runAll_le`: depth bounds for sequential composition.
+* `Cslib.Communication.ViewProtocol.PublicCoin.ecomplexity_reindex_le`,
+  `Cslib.Communication.ViewProtocol.PublicCoin.ecomplexityFun_not`: view-map restriction
+  monotonicity and Boolean negation invariance for public-coin complexity.
 * `Cslib.Communication.ViewProtocol.PublicCoin.ecomplexity_eq_iSup_distributionalComplexity`,
   `Cslib.Communication.ViewProtocol.PublicCoin.ecomplexityFun_eq_iSup_distributionalComplexity`:
   Yao minimax characterization for arbitrary view-indexed communication models.
@@ -687,6 +690,46 @@ theorem ecomplexity_mono (hA : A' ⊆ A) :
 theorem ecomplexity_le_protocol (hε : 0 ≤ ε) :
     ecomplexity view ε R A ≤ ViewProtocol.ecomplexity view R A :=
   RandomizedCost.ecomplexity_le_detComplexity hε
+
+/-- Pulling a relation back along a commuting view-system map `(e, g, h)` does not increase
+public-coin communication complexity. -/
+theorem ecomplexity_reindex_le {ι' : Type u'} {V' : ι' → Type v'} {Ω' : Type r'}
+    {view' : ∀ i', Ω' → V' i'} (e : ι → ι') (g : ∀ i, V' (e i) → V i) (h : Ω' → Ω)
+    (hcomm : ∀ i ω', g i (view' (e i) ω') = view i (h ω'))
+    {A' : Set Ω'} (hA : Set.MapsTo h A' A) :
+    ecomplexity view' ε (fun ω' z => R (h ω') z) A' ≤ ecomplexity view ε R A :=
+  RandomizedCost.ecomplexity_comap_le (C := randomizedCost view' Z) (C' := randomizedCost view Z)
+    (ViewProtocol.reindex e g) h (fun p ω' => run_reindex view view' e g h hcomm p ω')
+    (fun p => (depth_reindex e g p).le) hA
+
+/-- Negating a Boolean function leaves its public-coin communication complexity unchanged. -/
+theorem ecomplexityFun_not (view : ∀ i, Ω → V i) (ε : ℝ) (f : Ω → Bool) :
+    ecomplexityFun view ε (fun ω => !(f ω)) = ecomplexityFun view ε f := by
+  have hle (g : Ω → Bool) :
+      ecomplexityFun view ε (fun ω => !(g ω)) ≤ ecomplexityFun view ε g := by
+    rw [ecomplexityFun, ecomplexityFun, le_ecomplexity_iff]
+    intro μ hμ
+    let F : ViewProtocol V Bool → ViewProtocol V Bool := fun p => p.bind fun b => .output (!b)
+    let μ' : PublicCoin V Bool := μ.map F
+    have hsol : PublicCoin.Solves view μ' ε (fun ω b => (!g ω) = b) Set.univ :=
+      solves_iff.mpr fun ω _ => by
+        rw [errorProb_eq, PMF.errorProb_map]
+        have hAcc :
+            (fun (p : ViewProtocol V Bool) ω => (!g ω) = (F p).run view ω) =
+              fun p ω => g ω = p.run view ω := by
+          funext p ω
+          simp [F]
+        rw [hAcc]
+        exact solves_iff.mp hμ ω trivial
+    have hd : PublicCoin.depth μ' ≤ μ.depth := by
+      rw [depth_le_iff]
+      intro p' hp'
+      obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp'
+      have hdp : (F p).depth ≤ p.depth := by
+        simpa [F] using depth_bind_le (p := p) (q := fun b => .output (!b)) (d := 0) fun _ => le_rfl
+      exact (Nat.cast_le.mpr hdp).trans (depth_le_depth hp)
+    exact (ecomplexity_le_depth hsol).trans hd
+  exact le_antisymm (hle f) (by simpa only [Bool.not_not] using hle (fun ω => !(f ω)))
 
 theorem distributionalComplexity_le_ecomplexity (hν : ∀ ω ∈ ν.support, ω ∈ A) :
     ViewProtocol.distributionalComplexity view ε R ν ≤ ecomplexity view ε R A :=

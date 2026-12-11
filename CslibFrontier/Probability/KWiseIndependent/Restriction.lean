@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -41,6 +42,8 @@ This module provides exact natural-number fiber-cardinality identities for restr
   `{z : X // z ≠ x}`.
 * `Cslib.Probability.IsKWiseIndependentHash.expect_eq_expect_fiber`: law of total expectation
   `(𝔼 s, f s) = 𝔼 a : Y, 𝔼 s : {s // h s x = a}, f s.val` across single-point hash fibers.
+* `Cslib.Probability.IsKWiseIndependentHash.pi_sigma`: dependent product of `k`-wise
+  independent hash families over disjoint index fibers `Σ j, W j`.
 * `Cslib.Probability.dens_le_of_hash_fiber`: uniform fiber-wise upper bound on `(dens {θ | Bad θ})`
   under `(k + 1)`-wise independence by conditioning on `h θ x = v₀`.
 -/
@@ -186,6 +189,37 @@ theorem expect_eq_expect_fiber {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {
   have : Nonempty Y := ⟨a⟩
   simp only [Equiv.sigmaFiberEquiv_apply, div_div]
   rw [mul_comm, ← Nat.cast_mul, hh.card_fiber_eq x a]
+
+omit [Nonempty Y] in
+/-- Dependent product of `k`-wise independent hash families on disjoint index fibers `W j`:
+evaluating `(θ, ⟨j, w⟩) ↦ H j (θ j) w` across `Σ j, W j` is `k`-wise independent. -/
+theorem pi_sigma {J : Type*} [Fintype J] [DecidableEq J]
+    {Bot : Type*} [Fintype Bot] {W : J → Type*}
+    {k : ℕ} {H : ∀ j : J, Bot → W j → Y} (hh : ∀ j, IsKWiseIndependentHash k (H j)) :
+    IsKWiseIndependentHash k
+      (fun (θ : J → Bot) (p : Σ j : J, W j) => H p.1 (θ p.1) p.2) where
+  dens_filter_restrict_eq {T} hT y := by
+    classical
+    let Tj (j : J) : Finset (W j) := T.preimage (Sigma.mk j) sigma_mk_injective.injOn
+    let yj (j : J) (w : Tj j) : Y := y ⟨⟨j, w.val⟩, Finset.mem_preimage.mp w.property⟩
+    have hcard_sum : ∑ j : J, #(Tj j) = #T := by
+      rw [← Finset.card_sigma, T.sigma_preimage_mk_of_subset (Finset.subset_univ _)]
+    have hset : ({θ : J → Bot | T.restrict (fun p => H p.1 (θ p.1) p.2) = y} :
+          Finset (J → Bot)) =
+        piFinset fun j => {b : Bot | (Tj j).restrict (H j b) = yj j} := by
+      ext θ
+      simp only [mem_filter, mem_univ, true_and, mem_piFinset, funext_iff, Finset.restrict]
+      exact ⟨fun hθ j ⟨w, hw⟩ => hθ ⟨⟨j, w⟩, Finset.mem_preimage.mp hw⟩,
+        fun hθ ⟨⟨j, w⟩, hmem⟩ => hθ j ⟨w, Finset.mem_preimage.mpr hmem⟩⟩
+    rw [hset, Fintype.dens_piFinset]
+    have hprod :
+        ∏ j : J, (Finset.dens {b : Bot | (Tj j).restrict (H j b) = yj j} : ℚ≥0) =
+          ∏ j : J, ((card Y : ℚ≥0) ^ #(Tj j))⁻¹ :=
+      prod_congr rfl fun j _ =>
+        (hh j).dens_filter_restrict_eq
+          ((single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ j)).trans (hcard_sum ▸ hT))
+          (yj j)
+    rw [hprod, prod_inv_distrib, prod_pow_eq_pow_sum, hcard_sum]
 
 end Cslib.Probability.IsKWiseIndependentHash
 

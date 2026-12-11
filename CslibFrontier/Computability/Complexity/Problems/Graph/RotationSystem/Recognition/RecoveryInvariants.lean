@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 
@@ -186,9 +187,7 @@ theorem length_enc_advance (I : FixedRotationInput) (v : ℕ) (state : Option (L
         have hb : (encNat d).length ≤ 2 * I.graph.edges.length := by
           rw [encNat_apply, Nat.size_eq_bits_len]
           exact (Nat.size_le_self _).trans hlt.le
-        simp only [encSilentOption_some, List.length_cons, length_encList, List.map_append,
-          List.sum_append, List.map_singleton, List.sum_singleton]
-        omega
+        enc_len [encList_append]
 
 /-- Prescribing an order keeps the original graph unchanged. -/
 @[simp] theorem graph_prescribe (I : FixedRotationInput) (v : ℕ) (word : List ℕ) :
@@ -208,7 +207,7 @@ theorem length_enc_prescribe_le (I : FixedRotationInput) (v : ℕ) (word : List 
       size (if entry.2 = v then some word else entry.1) ≤
         size entry.1 + 2 * ((encList encNat word).length + 1) := by
     intro entry _
-    split <;> simp only [size, encSilentOption_some, List.length_cons] <;> omega
+    split <;> enc_len [size]
   have hbase : (I.orders.zipIdx.map fun entry => size entry.1).sum =
       (I.orders.map size).sum := by
     change (I.orders.zipIdx.map (size ∘ Prod.fst)).sum = _

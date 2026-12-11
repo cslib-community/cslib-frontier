@@ -9,35 +9,33 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 
 /-!
 # Concrete security for the Boolean-PRF `2n - 2` circuit lower bound
 
 Query-bounded concrete counterparts of
-`CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound`, using
+`CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound` for arbitrary Boolean
+function ensembles `D : ∀ n, PMF (BooleanFunction n)`, using
 `Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.WithinQueries`:
 
-* **Concrete first-bit PRF transfer**: `indistinguishableWithin_booleanPRF_withinQueries_of_prf`
-  transfers any `q`-query `Game.WithinQueries` bound for `prfRealGame id family` to
-  `booleanPRFRealGame (prfFirstBitEnsemble family)` using `isQueryBounded_firstBitDistinguisher`.
-  Note that `Game.WithinQueries` leaves runtime unbounded, so keyed length-preserving word PRFs
-  with `n`-bit keys are only non-trivial for `q ≤ 1`, whereas Boolean ensembles `D` admit
-  unbounded-time query-bounded instantiations (such as uniform or `4 * n ^ 3`-wise independent
-  functions).
 * **Finite-`n` `B₂`-circuit complexity bounds**: the unconditional advantage inequality
   `prob_complexity_lt_two_mul_sub_two_le_advantage` (`5 ≤ n`), plus the query-bounded concrete
   counterparts after [FanLiYang2022], §7.1, Theorem 7.5:
   `prob_complexity_lt_two_mul_sub_two_le_withinQueries` and
   `exists_mem_support_two_mul_sub_two_le_complexity_withinQueries` (discharging query counts via
-  `isQueryBounded_isolatedVarDistinguisher` and `isQueryBounded_criticalPathDistinguisher`; because
-  `Game.WithinQueries` leaves runtime unbounded, these cover query-bounded Boolean ensembles rather
-  than computational PRFs, whose registered endpoint is
-  `BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity`). Note that the
-  `criticalPathDistinguisher` ideal-game slack `n ^ 2 * ((1 / 2) ^ n + (7 / 8) ^ n)` drops below
-  `1` only for `n ≥ 62` (`≈ 0.976` at `n = 62`, compared to `≈ 13.604` at `n = 5`).
+  `isQueryBounded_isolatedVarDistinguisher` and `isQueryBounded_criticalPathDistinguisher`). Because
+  `Game.WithinQueries` leaves runtime unbounded, these cover information-theoretic / query-bounded
+  Boolean ensembles (such as uniform or `(4 * n ^ 3)`-wise independent functions) rather than
+  `n`-bit-key computational word PRFs, whose computational bridge is
+  `PseudorandomFunction.booleanPRF` and whose registered endpoint is
+  `BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity` in `CircuitLowerBound`
+  (and whose finite-`n` first-bit games connect directly to
+  `prob_complexity_lt_two_mul_sub_two_le_advantage` via `booleanPRFRealGame_prfFirstBitEnsemble_eq`
+  and `booleanPRFIdealGame_eq_prfIdealGame`). Note that the `criticalPathDistinguisher` ideal-game
+  slack `n ^ 2 * ((1 / 2) ^ n + (7 / 8) ^ n)` drops below `1` only for `n ≥ 62` (`≈ 0.976` at
+  `n = 62`, compared to `≈ 13.604` at `n = 5`).
 * **Exact concrete distinguishing attacks**: `zeroInputDistinguisher` (querying `List.replicate n
   false` once, genuinely rejecting empty oracle replies, and achieving advantage `1 / 2`) together
   with subtraction-free positive additive advantage lower bounds and `Game.WithinQueries`
@@ -50,8 +48,6 @@ Query-bounded concrete counterparts of
 
 ## Main results
 
-* `Cslib.Crypto.indistinguishableWithin_booleanPRF_withinQueries_of_prf`: `Game.WithinQueries`
-  first-bit PRF transfer.
 * `Cslib.Crypto.prob_complexity_lt_two_mul_sub_two_le_advantage`,
   `Cslib.Crypto.prob_complexity_lt_two_mul_sub_two_le_withinQueries`,
   `Cslib.Crypto.exists_mem_support_two_mul_sub_two_le_complexity_withinQueries`: unconditional
@@ -83,29 +79,6 @@ namespace Cslib.Crypto
 
 open Probability Circuits Circuits.Boolean
 open scoped BigOperators ENNReal NNReal
-
-/-! ### Concrete first-bit PRF transfer -/
-
-/-- Query-bounded concrete first-bit PRF transfer (`Game.WithinQueries`): every `q`-query bound
-`ε n q` on `prfRealGame id family` transfers verbatim to
-`booleanPRFRealGame (prfFirstBitEnsemble family)` at every `0 < n` (and `1` at `n = 0`) using
-`isQueryBounded_firstBitDistinguisher`. -/
-theorem indistinguishableWithin_booleanPRF_withinQueries_of_prf
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (prfRealGame id family adversary n))
-      (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
-      Game.WithinQueries ε) :
-    Game.IndistinguishableWithin (booleanPRFRealGame (prfFirstBitEnsemble family))
-      booleanPRFIdealGame Game.WithinQueries (fun n q => if n = 0 then 1 else ε n q) := by
-  intro n q adversary hw
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simpa only [↓reduceIte] using Game.advantage_le_one _ _
-  · simp only [hn.ne', ↓reduceIte, booleanPRFRealGame_prfFirstBitEnsemble_eq hlen adversary hn,
-      booleanPRFIdealGame_eq_prfIdealGame adversary hn]
-    exact hprf n q (firstBitDistinguisher adversary) (isQueryBounded_firstBitDistinguisher hw)
 
 /-! ### Finite-`n` `2 * n - 2` `B₂`-circuit lower bounds -/
 
@@ -231,15 +204,13 @@ theorem advantage_booleanPRFRealGame_zeroInputDistinguisher_eq_half
     (hconst : ∀ f ∈ (D n).support, f (BitString.ofList n (List.replicate n false)) = b) :
     Game.advantage (booleanPRFRealGame D (zeroInputDistinguisher b) n)
         (booleanPRFIdealGame (zeroInputDistinguisher b) n) = (1 / 2 : ℝ≥0) := by
-  have hreal : booleanPRFRealGame D (zeroInputDistinguisher b) n = PMF.pure true := by
-    rw [booleanPRFRealGame]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun f hf => ?_
-    rw [evalBooleanOracle_zeroInputDistinguisher, hconst f hf, decide_eq_true rfl]
-  have hsreal : Game.succProbability (booleanPRFRealGame D (zeroInputDistinguisher b) n) = 1 := by
-    simp only [hreal, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
-  apply NNReal.coe_injective
-  rw [Game.coe_advantage, hsreal, succProbability_booleanPRFIdealGame_zeroInputDistinguisher]
-  norm_num
+  have hsreal : Game.succProbability (booleanPRFRealGame D (zeroInputDistinguisher b) n) = 1 :=
+    Game.succProbability_bind_eq_of_support (D n) fun f hf =>
+      Game.succProbability_eq_one_iff.mpr (by
+        rw [evalBooleanOracle_zeroInputDistinguisher, hconst f hf, decide_eq_true rfl])
+  rw [Game.advantage_eq_tsub_of_le (hsreal ▸ Game.succProbability_le_one _), hsreal,
+    succProbability_booleanPRFIdealGame_zeroInputDistinguisher]
+  exact tsub_eq_of_eq_add (by norm_num)
 
 /-- Every ensemble supported on functions with an isolated coordinate (`1 ≤ n`) makes
 `isolatedVarDistinguisher` accept with exact probability `1` in `booleanPRFRealGame`. -/
@@ -248,21 +219,9 @@ theorem succProbability_booleanPRFRealGame_isolatedVar_eq_one
     (hiso : ∀ f ∈ (D n).support, ∃ C : Circuit (fullSignature 2 Bool) n 1,
       C.Computes fullInterpretation (single f) ∧ C.HasIsolatedVar) :
     Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) = 1 :=
-  le_antisymm (Game.succProbability_le_one _)
-    (Game.le_succProbability_bind_of_support (D n) _ fun f hf => by
-      obtain ⟨C, hcomp, hi⟩ := hiso f hf
-      exact (succProbability_isolatedVarDistinguisher_of_hasIsolatedVar hn hcomp hi).ge)
-
-private theorem one_le_advantage_add_of_succProbability {g₁ g₂ : Game} {q : ℝ≥0}
-    (h1 : Game.succProbability g₁ = 1) (h2 : Game.succProbability g₂ ≤ q) :
-    1 ≤ Game.advantage g₁ g₂ + q := by
-  calc
-    (1 : ℝ≥0) = Game.succProbability g₁ := h1.symm
-    _ ≤ Game.succProbability g₂ + Game.advantage g₁ g₂ :=
-      Game.succProbability_le_add_of_advantage_le le_rfl
-    _ ≤ Game.advantage g₁ g₂ + q := by
-      rw [add_comm]
-      exact add_le_add le_rfl h2
+  Game.succProbability_bind_eq_of_support (D n) fun f hf => by
+    obtain ⟨C, hcomp, hi⟩ := hiso f hf
+    exact succProbability_isolatedVarDistinguisher_of_hasIsolatedVar hn hcomp hi
 
 /-- Subtraction-free advantage lower bound for isolated-variable ensembles (`2 ≤ n`):
 `1 ≤ Adv(isolatedVarDistinguisher) + n * (1 / 2) ^ n`. -/
@@ -273,8 +232,8 @@ theorem one_le_advantage_booleanPRFRealGame_isolatedVar_add
     1 ≤ Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
         (booleanPRFIdealGame isolatedVarDistinguisher n) +
       (n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n :=
-  one_le_advantage_add_of_succProbability
-    (succProbability_booleanPRFRealGame_isolatedVar_eq_one (by omega) hiso)
+  tsub_le_iff_right.mp <| Game.tsub_le_advantage_of_le
+    (succProbability_booleanPRFRealGame_isolatedVar_eq_one (by omega) hiso).ge
     (succProbability_booleanPRFIdealGame_isolatedVarDistinguisher_le hn)
 
 /-- Query-bounded refutation of `Game.IndistinguishableWithin _ _ Game.WithinQueries ε` for
@@ -299,11 +258,10 @@ theorem succProbability_booleanPRFRealGame_criticalPath_eq_one
       C.Computes fullInterpretation (single f) ∧ C.NoDeadGates ∧
       ¬ Pairwise fun x y => Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset) :
     Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) = 1 :=
-  le_antisymm (Game.succProbability_le_one _)
-    (Game.le_succProbability_bind_of_support (D n) _ fun f hf => by
-      obtain ⟨C, hcomp, hnd, hndisj⟩ := hcrit f hf
-      exact (succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
-        hn hcomp hnd hndisj).ge)
+  Game.succProbability_bind_eq_of_support (D n) fun f hf => by
+    obtain ⟨C, hcomp, hnd, hndisj⟩ := hcrit f hf
+    exact succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
+      hn hcomp hnd hndisj
 
 /-- Subtraction-free advantage lower bound for critical-path-intersecting ensembles (`5 ≤ n`):
 `1 ≤ Adv(criticalPathDistinguisher) + n ^ 2 * ((1 / 2) ^ n + (7 / 8) ^ n)`. -/
@@ -315,8 +273,8 @@ theorem one_le_advantage_booleanPRFRealGame_criticalPath_add
     1 ≤ Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
         (booleanPRFIdealGame criticalPathDistinguisher n) +
       (n : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ n + (7 / 8 : ℝ≥0) ^ n) :=
-  one_le_advantage_add_of_succProbability
-    (succProbability_booleanPRFRealGame_criticalPath_eq_one (by omega) hcrit)
+  tsub_le_iff_right.mp <| Game.tsub_le_advantage_of_le
+    (succProbability_booleanPRFRealGame_criticalPath_eq_one (by omega) hcrit).ge
     (succProbability_booleanPRFIdealGame_criticalPathDistinguisher_le hn)
 
 /-- Query-bounded refutation of `Game.IndistinguishableWithin _ _ Game.WithinQueries ε` for

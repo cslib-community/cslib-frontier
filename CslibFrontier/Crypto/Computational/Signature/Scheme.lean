@@ -20,9 +20,9 @@ The security experiments are instances of the forgery experiment `forgeExperimen
 receives the public key, queries a signing oracle and outputs a candidate `(m, σ)`. In
 `eufCmaExperiment` the oracle signs every query and `m` must never have been signed
 ([BonehShoup2023], Attack Game 13.1). `sufCmaExperiment` only asks that `(m, σ)` was never an
-answer ([BonehShoup2023], Section 13.1.1). `oneTimeEufCmaExperiment` is the one-time variant of
-Attack Game 13.1, whose oracle answers the first query only. Asymptotic security over a family of
-schemes and the efficiency of the forger are stated on top of these experiments.
+answer ([BonehShoup2023], Section 13.1.1). `oneTimeEufCmaExperiment` and `oneTimeSufCmaExperiment`
+are the one-time variants, whose oracle answers the first query only. Asymptotic security over a
+family of schemes and the efficiency of the forger are stated on top of these experiments.
 
 An indexed scheme `Signature.IndexedScheme` signs a message at an index below its capacity
 ([BonehShoup2023], Definition 14.6). In `IndexedScheme.eufCmaExperiment` the forger picks the index
@@ -37,7 +37,8 @@ uses its own counter as the index ([BonehShoup2023], Section 14.6.4).
 * `Cslib.Crypto.Signature.Scheme.restrict`: the scheme on a message space, which signs and accepts
   signatures only on admissible messages.
 * `Cslib.Crypto.Signature.Scheme.eufCmaExperiment`, `sufCmaExperiment`,
-  `oneTimeEufCmaExperiment`: the existential, strong and one-time forgery experiments.
+  `oneTimeEufCmaExperiment`, `oneTimeSufCmaExperiment`: the existential, strong and one-time
+  forgery experiments.
 * `Cslib.Crypto.Signature.IndexedScheme`, with `eufCmaExperiment` and `counterEufCmaExperiment`: an
   indexed signature scheme and its forgery experiments with forger-chosen and counter indices.
 
@@ -123,6 +124,12 @@ answers only the first query and refuses every later one. -/
 abbrev oneTimeEufCmaExperiment [DecidableEq M] (S : Scheme PK SK M Sig) (A : Forger PK M Sig) :
     Experiment :=
   forgeExperiment S.keyGen (Signer.ofSign S.sign).oneTime (fun pk _ => S.verify pk) freshMessage A
+
+/-- The one-time strong forgery experiment: as `sufCmaExperiment`, but the signing oracle answers
+only the first query and refuses every later one. -/
+abbrev oneTimeSufCmaExperiment [DecidableEq M] [DecidableEq Sig] (S : Scheme PK SK M Sig)
+    (A : Forger PK M Sig) : Experiment :=
+  forgeExperiment S.keyGen (Signer.ofSign S.sign).oneTime (fun pk _ => S.verify pk) freshPair A
 
 /-- **Strong unforgeability implies existential unforgeability**: a forger wins the existential
 experiment at most as often as the strong one. -/

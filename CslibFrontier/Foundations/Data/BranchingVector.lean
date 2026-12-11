@@ -12,6 +12,8 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Forall2
+import CslibFrontier.Foundations.Data.List.SumBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Ring.GeomSum
 
 /-!
@@ -88,46 +90,44 @@ namespace Cslib.BranchingVector
     charSum (s₁ ++ s₂) r = charSum s₁ r + charSum s₂ r := by
   simp only [charSum, List.map_append, List.sum_append]
 
-/-- For `r ≥ 0`, `r ^ (-(d : ℝ))` agrees with `(r⁻¹) ^ d`. -/
-theorem rpow_neg_natCast_eq_inv_pow {r : ℝ} (hr : 0 ≤ r) (d : ℕ) :
+/-- For `r > 0`, `r ^ (-(d : ℝ))` agrees with `(r⁻¹) ^ d`. -/
+theorem rpow_neg_natCast_eq_inv_pow {r : ℝ} (hr : 0 < r) (d : ℕ) :
     r ^ (-(d : ℝ)) = (r⁻¹) ^ d := by
-  rw [Real.rpow_neg hr, Real.rpow_natCast, inv_pow]
+  rw [Real.rpow_neg hr.le, Real.rpow_natCast, inv_pow]
 
-/-- For `r ≥ 0`, `charSum steps r` rewrites as the elementary inverse-power sum `∑ (r⁻¹) ^ d`. -/
-theorem charSum_eq_sum_inv_pow (steps : List ℕ) {r : ℝ} (hr : 0 ≤ r) :
+/-- For `r > 0`, `charSum steps r` rewrites as the elementary inverse-power sum `∑ (r⁻¹) ^ d`. -/
+theorem charSum_eq_sum_inv_pow (steps : List ℕ) {r : ℝ} (hr : 0 < r) :
     charSum steps r = (steps.map fun d : ℕ => (r⁻¹) ^ d).sum := by
   unfold charSum
   congr 1
   exact List.map_congr_left fun d _ => rpow_neg_natCast_eq_inv_pow hr d
 
-/-- Characteristic sums are nonnegative at nonnegative bases. -/
-theorem charSum_nonneg (steps : List ℕ) {r : ℝ} (hr : 0 ≤ r) : 0 ≤ charSum steps r := by
+/-- Characteristic sums are nonnegative at positive bases. -/
+theorem charSum_nonneg (steps : List ℕ) {r : ℝ} (hr : 0 < r) : 0 ≤ charSum steps r := by
   rw [charSum_eq_sum_inv_pow steps hr]
-  exact List.sum_nonneg fun x hx => by
-    obtain ⟨d, -, rfl⟩ := List.mem_map.mp hx
-    positivity
+  exact List.sum_map_nonneg fun _ _ => by positivity
 
-/-- Taking a sublist of branches can only decrease the characteristic sum for `r ≥ 0`. -/
-theorem charSum_sublist {s₁ s₂ : List ℕ} (hsub : List.Sublist s₁ s₂) {r : ℝ} (hr : 0 ≤ r) :
+/-- Taking a sublist of branches can only decrease the characteristic sum for `r > 0`. -/
+theorem charSum_sublist {s₁ s₂ : List ℕ} (hsub : List.Sublist s₁ s₂) {r : ℝ} (hr : 0 < r) :
     charSum s₁ r ≤ charSum s₂ r := by
   induction hsub with
   | slnil => exact le_rfl
   | cons d _ ih =>
     rw [charSum_cons, rpow_neg_natCast_eq_inv_pow hr]
-    linarith [pow_nonneg (inv_nonneg.mpr hr) d]
+    linarith [pow_nonneg (inv_nonneg.mpr hr.le) d]
   | cons_cons _ _ ih =>
     rw [charSum_cons, charSum_cons]
     linarith
 
-/-- Filtering a branching vector does not increase its characteristic sum for `r ≥ 0`. -/
-theorem charSum_filter_le (p : ℕ → Bool) (steps : List ℕ) {r : ℝ} (hr : 0 ≤ r) :
+/-- Filtering a branching vector does not increase its characteristic sum for `r > 0`. -/
+theorem charSum_filter_le (p : ℕ → Bool) (steps : List ℕ) {r : ℝ} (hr : 0 < r) :
     charSum (steps.filter p) r ≤ charSum steps r :=
   charSum_sublist List.filter_sublist hr
 
 /-- `charSum steps` is antitone on `(0, ∞)`. -/
 theorem charSum_antitone (steps : List ℕ) {r₁ r₂ : ℝ} (hr₁ : 0 < r₁) (hle : r₁ ≤ r₂) :
     charSum steps r₂ ≤ charSum steps r₁ := by
-  rw [charSum_eq_sum_inv_pow steps (hr₁.trans_le hle).le, charSum_eq_sum_inv_pow steps hr₁.le]
+  rw [charSum_eq_sum_inv_pow steps (hr₁.trans_le hle), charSum_eq_sum_inv_pow steps hr₁]
   induction steps with
   | nil => simp
   | cons d _ ih =>
@@ -166,7 +166,7 @@ theorem of_step {T : ℕ → ℝ} {steps : List ℕ} {C : ℝ}
 private theorem sum_pow_sub_eq {steps : List ℕ} {r : ℝ} (hr : 0 < r) (n : ℕ)
     (hle : ∀ d ∈ steps, d ≤ n) :
     (steps.map fun d : ℕ => r ^ (n - d)).sum = r ^ n * charSum steps r := by
-  rw [charSum_eq_sum_inv_pow steps hr.le, ← List.sum_map_mul_left]
+  rw [charSum_eq_sum_inv_pow steps hr, ← List.sum_map_mul_left]
   refine congrArg List.sum (List.map_congr_left fun d hd => ?_)
   calc r ^ (n - d)
       = r ^ (n - d) * (r ^ d * (r⁻¹) ^ d) := by
@@ -185,7 +185,7 @@ theorem le_mul_pow {T : ℕ → ℝ} {steps : List ℕ} {C : ℝ}
     refine (hrec.step_le n (fun m => C * r ^ m) ih).trans (max_le ?_ ?_)
     · simpa only [mul_one] using mul_le_mul_of_nonneg_left (one_le_pow₀ hr) hrec.base_nonneg
     · have hfilt : charSum (steps.filter (· ≤ n)) r ≤ 1 :=
-        (charSum_filter_le (· ≤ n) steps hr_pos.le).trans hchar
+        (charSum_filter_le (· ≤ n) steps hr_pos).trans hchar
       calc ((steps.filter (· ≤ n)).map fun d => C * r ^ (n - d)).sum
           = C * r ^ n * charSum (steps.filter (· ≤ n)) r := by
             rw [List.sum_map_mul_left,
@@ -416,7 +416,7 @@ private theorem sum_children_pow_le {r : ℝ} (hr : 1 ≤ r) {m : ℕ}
     have hpow : f child ≤ r ^ (m - d) :=
       (hf child List.mem_cons_self).trans (pow_le_pow_right₀ hr (by omega))
     have hterm : r ^ (m - d) = r ^ m * r ^ (-(d : ℝ)) := by
-      rw [rpow_neg_natCast_eq_inv_pow hr0.le]
+      rw [rpow_neg_natCast_eq_inv_pow hr0]
       calc r ^ (m - d)
           = r ^ (m - d) * (r ^ d * (r⁻¹) ^ d) := by
             rw [← mul_pow, mul_inv_cancel₀ hr0.ne', one_pow, mul_one]
@@ -455,9 +455,8 @@ theorem nodeCount_le_mul_pow {r : ℝ} (hr : 1 ≤ r) (hchar : charSum T.steps r
       rw [← List.sum_map_mul_left]
       refine List.sum_le_sum fun c hc => ?_
       have hlt : T.measure c < m := hm ▸ T.measure_child_lt hleaf hc
-      have hle_m : (T.measure c + 1 : ℝ) ≤ m := by exact_mod_cast hlt
       exact (nodeCount_le_mul_pow hr hchar c).trans
-        (mul_le_mul_of_nonneg_right hle_m (by positivity))
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast hlt) (by positivity))
     have hsum2 := T.sum_children_pow_le hr (hm ▸ hrel) (f := fun c => r ^ T.measure c)
       fun _ _ => le_rfl
     have hchar' : charSum steps' r ≤ 1 := (charSum_sublist hsub (by linarith)).trans hchar
@@ -470,7 +469,7 @@ theorem nodeCount_le_mul_pow {r : ℝ} (hr : 1 ≤ r) (hchar : charSum T.steps r
         _ ≤ (m : ℝ) * r ^ m := mul_le_of_le_one_right (by positivity) hchar'
     linarith
   · rw [T.nodeCount_of_isLeaf hleaf, Nat.cast_one]
-    nlinarith [Nat.cast_nonneg (α := ℝ) m]
+    cast_nlinarith
 termination_by T.measure s
 
 /-- **Separating per-node overhead.** If `nodeWork u ≤ W` at every state reachable from `s`, then
@@ -493,11 +492,10 @@ theorem workCost_le_mul_pow {nodeWork : σ → ℕ} {W : ℕ} {s : σ}
     (hwork : ∀ u, T.Reachable s u → nodeWork u ≤ W) {r : ℝ} (hr : 1 ≤ r)
     (hchar : charSum T.steps r ≤ 1) :
     (T.workCost nodeWork s : ℝ) ≤ (W : ℝ) * (T.measure s + 1 : ℝ) * r ^ T.measure s := by
-  have h1 : (T.workCost nodeWork s : ℝ) ≤ (W : ℝ) * (T.nodeCount s : ℝ) := by
-    exact_mod_cast T.workCost_le_mul_nodeCount hwork
   have h2 := mul_le_mul_of_nonneg_left (T.nodeCount_le_mul_pow hr hchar s) (Nat.cast_nonneg W)
-  linarith [show (W : ℝ) * ((T.measure s + 1 : ℝ) * r ^ T.measure s) =
-    (W : ℝ) * (T.measure s + 1 : ℝ) * r ^ T.measure s by ring]
+  cast_linarith [T.workCost_le_mul_nodeCount hwork,
+    show (W : ℝ) * ((T.measure s + 1 : ℝ) * r ^ T.measure s) =
+      (W : ℝ) * (T.measure s + 1 : ℝ) * r ^ T.measure s by ring]
 
 end BranchingTree
 
@@ -528,7 +526,7 @@ theorem goldenBranchFactor_lt_two : goldenBranchFactor < 2 := by
 /-- Fibonacci `[1, 2]` branching has exact characteristic sum `1` at `goldenBranchFactor`. -/
 theorem charSum_fibonacci : charSum [1, 2] goldenBranchFactor = 1 := by
   have hg_pos : 0 < goldenBranchFactor := by linarith [one_lt_goldenBranchFactor]
-  rw [charSum_eq_sum_inv_pow [1, 2] hg_pos.le]
+  rw [charSum_eq_sum_inv_pow [1, 2] hg_pos]
   simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, pow_one]
   have hsq : goldenBranchFactor ^ 2 = goldenBranchFactor + 1 := by
     unfold goldenBranchFactor
@@ -585,7 +583,7 @@ theorem charSum_prefixSteps_le_one {k : ℕ} (hk : 1 ≤ k) :
   set r := prefixBranchFactor k
   have hr1 : 1 < r := one_lt_prefixBranchFactor hk
   have hr0 : 0 < r := by linarith
-  rw [charSum_eq_sum_inv_pow (prefixSteps k) hr0.le, prefixSteps]
+  rw [charSum_eq_sum_inv_pow (prefixSteps k) hr0, prefixSteps]
   have hgeom := geom_inv_sum_mul_sub_one r hr0.ne' k
   have hpow : (1 / 2 : ℝ) ^ k ≤ (r⁻¹) ^ k := pow_le_pow_left₀ (by norm_num)
     (one_div (2 : ℝ) ▸ inv_anti₀ hr0 (prefixBranchFactor_lt_two k).le) k

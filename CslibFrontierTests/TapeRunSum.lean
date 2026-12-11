@@ -7,10 +7,7 @@ Authors: Anthropic
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunCount
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunRename
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunValue
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.WordCode
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.LetterSubst
 
 /-! Tests of the clause sums of automaton runs under ordinary imports:
 

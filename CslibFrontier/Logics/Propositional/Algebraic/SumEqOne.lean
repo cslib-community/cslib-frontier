@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import Mathlib.Algebra.MvPolynomial.CommRing
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Polynomial for a sum-to-one constraint
@@ -46,8 +46,7 @@ variable {ι V R : Type*} [CommRing R]
 
 /-- A sum-to-one polynomial has total degree at most one. -/
 theorem totalDegree_sumEqOnePoly_le (s : Finset ι) (v : ι → V) :
-    (sumEqOnePoly (R := R) s v).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans
-    (max_le (by simp) (totalDegree_finsetSum_le fun j _ => totalDegree_X_le (v j)))
+    (sumEqOnePoly (R := R) s v).totalDegree ≤ 1 := by
+  total_degree [sumEqOnePoly]
 
 end Cslib.Logic.PL.Algebraic

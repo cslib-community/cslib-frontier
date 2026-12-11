@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Single
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -105,9 +106,7 @@ theorem two_mul_sum_oddForm (f : (ι → Bool) → ℝ) :
     2 * ∑ S, oddForm f S = 2 ^ Fintype.card ι * (∑ c, f c - f 0) := by
   have hexp : 2 * ∑ S, oddForm f S =
       ∑ c, f c * (2 * ∑ S, ((parityOn S c).toNat : ℝ)) := by
-    simp only [oddForm, mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun c _ => sum_congr rfl fun S _ => by ring
+    sum_ring [oddForm]
   rw [hexp]
   simp_rw [two_mul_sum_toNat_parityOn, mul_sub, mul_ite, mul_one, mul_zero, sum_sub_distrib,
     sum_ite_eq', mem_univ, ite_true, ← sum_mul]
@@ -121,19 +120,7 @@ theorem four_mul_sum_oddForm_mul_oddForm (f h : (ι → Bool) → ℝ) :
       2 ^ Fintype.card ι * ((∑ c, f c - f 0) * (∑ c, h c - h 0) + ∑ c, f c * h c - f 0 * h 0) := by
   have hexp : 4 * ∑ S, oddForm f S * oddForm h S =
       ∑ c, ∑ d, f c * h d * (4 * ∑ S, ((parityOn S c).toNat : ℝ) * (parityOn S d).toNat) := by
-    calc 4 * ∑ S, oddForm f S * oddForm h S
-        = ∑ S, ∑ c, ∑ d, f c * h d * (4 * (((parityOn S c).toNat : ℝ) * (parityOn S d).toNat)) := by
-          rw [mul_sum]
-          refine sum_congr rfl fun S _ => ?_
-          rw [oddForm, oddForm, sum_mul_sum, mul_sum]
-          exact sum_congr rfl fun c _ => by
-            rw [mul_sum]; exact sum_congr rfl fun d _ => by ring
-      _ = _ := by
-          rw [sum_comm]
-          refine sum_congr rfl fun c _ => ?_
-          rw [sum_comm]
-          refine sum_congr rfl fun d _ => ?_
-          simp only [mul_sum]
+    sum_ring [oddForm]
   rw [hexp]
   simp_rw [four_mul_sum_toNat_parityOn_mul]
   set N : ℝ := 2 ^ Fintype.card ι

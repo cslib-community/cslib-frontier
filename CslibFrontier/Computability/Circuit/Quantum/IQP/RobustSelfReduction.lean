@@ -18,8 +18,10 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Data.Fintype.BigOperators
@@ -507,11 +509,8 @@ theorem bwLineRecover_repeat_fail_prob_le {F V : Type*} [Field F] [Fintype F] [D
 (via `Matrix.permanentLinePoly` from `CslibFrontier.Foundations.Data.Matrix.Permanent.Line`). -/
 theorem permanent_hasLineDegree (F : Type*) [Field F] (n : ℕ) :
     HasLineDegree (Matrix.permanent : Matrix (Fin n) (Fin n) F → F) n := fun A R => by
-  have hdeg : (Matrix.permanentLinePoly A R).natDegree ≤ n := by
-    simpa only [Fintype.card_fin] using Matrix.natDegree_permanentLinePoly_le A R
-  exact ⟨Matrix.permanentLinePoly A R,
-    Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.2 (Nat.lt_succ_of_le hdeg)),
-    Matrix.eval_permanentLinePoly A R⟩
+  have := Matrix.natDegree_permanentLinePoly_le A R
+  exact ⟨Matrix.permanentLinePoly A R, by nat_degree, Matrix.eval_permanentLinePoly A R⟩
 
 /-- **Berlekamp–Welch high-noise permanent self-reduction over `ZMod p`.**
 For prime `p` with `n + 2 ≤ p` and any oracle with uniform error rate
@@ -551,17 +550,6 @@ theorem berlekampWelch_permanent_selfReduction_two_thirds {p n : ℕ} [Fact p.Pr
   exact bwLineRecover_prob_ge_two_thirds (permanent_hasLineDegree (ZMod p) n) hd hδ' A
 
 /-! ### 3. Quadratic and Cubic Ising Partition Function Self-Reduction over `ZMod p` -/
-
-/-- Helper: every linear polynomial `C a + X * C b` has degree at most `1`. -/
-private theorem degree_C_add_X_mul_C_le_one {R : Type*} [CommRing R] (a b : R) :
-    (Polynomial.C a + Polynomial.X * Polynomial.C b).degree ≤ (1 : WithBot ℕ) := by
-  refine (Polynomial.degree_add_le _ _).trans (max_le ?_ ?_)
-  · exact Polynomial.degree_C_le.trans (WithBot.coe_le_coe.2 (Nat.zero_le 1))
-  · calc (Polynomial.X * Polynomial.C b).degree
-        ≤ Polynomial.X.degree + (Polynomial.C b).degree := Polynomial.degree_mul_le _ _
-      _ ≤ (1 : WithBot ℕ) + (0 : WithBot ℕ) :=
-          add_le_add Polynomial.degree_X_le Polynomial.degree_C_le
-      _ = (1 : WithBot ℕ) := rfl
 
 /-- An ordered pair of spin indices for a quadratic Ising interaction. -/
 @[ext]
@@ -817,74 +805,16 @@ theorem isingPartitionLinePoly_eval {R : Type*} [CommRing R] {n m₂ m₃ : ℕ}
       Pi.add_apply, Pi.smul_apply, smul_eq_mul, Polynomial.coe_evalRingHom,
       Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
 
-/-- Helper: each affine-line Ising factor `1 + (C a + X * C b) * (-1) ^ k` has degree at most `1`.
--/
-private theorem degree_ising_factor_le_one {R : Type*} [CommRing R] (a b : R) (k : ℕ) :
-    (1 + (Polynomial.C a + Polynomial.X * Polynomial.C b) * (-1 : R[X]) ^ k).degree ≤
-      (1 : WithBot ℕ) := by
-  have hsign : ((-1 : R[X]) ^ k).degree ≤ (0 : WithBot ℕ) := by
-    have hC : (-1 : R[X]) ^ k = Polynomial.C ((-1 : R) ^ k) := by
-      simp only [map_pow, map_neg, map_one]
-    rw [hC]
-    exact Polynomial.degree_C_le
-  refine (Polynomial.degree_add_le _ _).trans (max_le ?_ ?_)
-  · exact Polynomial.degree_one_le.trans (WithBot.coe_le_coe.2 (Nat.zero_le 1))
-  · calc ((Polynomial.C a + Polynomial.X * Polynomial.C b) * (-1 : R[X]) ^ k).degree
-        ≤ (Polynomial.C a + Polynomial.X * Polynomial.C b).degree + ((-1 : R[X]) ^ k).degree :=
-          Polynomial.degree_mul_le _ _
-      _ ≤ (1 : WithBot ℕ) + (0 : WithBot ℕ) :=
-          add_le_add (degree_C_add_X_mul_C_le_one a b) hsign
-      _ = (1 : WithBot ℕ) := rfl
-
-/-- Helper: a product of `m` polynomials each of degree `≤ 1` has degree `≤ m`. -/
-private theorem degree_fin_prod_le {R : Type*} [CommRing R] {m : ℕ} (f : Fin m → R[X])
-    (hf : ∀ i : Fin m, (f i).degree ≤ (1 : WithBot ℕ)) :
-    (∏ i : Fin m, f i).degree ≤ (m : WithBot ℕ) := by
-  calc (∏ i : Fin m, f i).degree
-      ≤ ∑ i : Fin m, (f i).degree := Polynomial.degree_prod_le _ _
-    _ ≤ ∑ _i : Fin m, (1 : WithBot ℕ) := Finset.sum_le_sum fun i _ => hf i
-    _ = (m : WithBot ℕ) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-
 /-- `isingPartitionLinePoly G c r` has degree strictly less than `n + m₂ + m₃ + 1`. -/
 theorem isingPartitionLinePoly_degree_lt {R : Type*} [CommRing R] {n m₂ m₃ : ℕ}
     (G : IsingHypergraph n m₂ m₃) (c r : IsingCouplings R n m₂ m₃) :
     (isingPartitionLinePoly G c r).degree < ((n + m₂ + m₃) + 1 : ℕ) := by
   unfold isingPartitionLinePoly isingPartition
-  set L : IsingCouplings R[X] n m₂ m₃ :=
-    c.map Polynomial.C + (Polynomial.X : R[X]) • r.map Polynomial.C
-  refine lt_of_le_of_lt (Polynomial.degree_sum_le Finset.univ _) ?_
-  refine (Finset.sup_lt_iff (WithBot.bot_lt_coe ((n + m₂ + m₃) + 1))).2 fun z _ => ?_
-  have h1 : (∏ i : Fin n, (1 + L.field i * (-1 : R[X]) ^ (z i).toNat)).degree ≤
-      (n : WithBot ℕ) :=
-    degree_fin_prod_le _ fun i => by
-      simp only [L, IsingCouplings.add_field, IsingCouplings.smul_field, IsingCouplings.map_field,
-        Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      exact degree_ising_factor_le_one (c.field i) (r.field i) _
-  have h2 : (∏ e : Fin m₂, (1 + L.edge e *
-      (-1 : R[X]) ^ ((z (G.edges e).v₁) ^^ (z (G.edges e).v₂)).toNat)).degree ≤
-      (m₂ : WithBot ℕ) :=
-    degree_fin_prod_le _ fun e => by
-      simp only [L, IsingCouplings.add_edge, IsingCouplings.smul_edge, IsingCouplings.map_edge,
-        Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      exact degree_ising_factor_le_one (c.edge e) (r.edge e) _
-  have h3 : (∏ t : Fin m₃, (1 + L.triple t *
-      (-1 : R[X]) ^ ((z (G.triples t).v₁) ^^ (z (G.triples t).v₂) ^^
-        (z (G.triples t).v₃)).toNat)).degree ≤ (m₃ : WithBot ℕ) :=
-    degree_fin_prod_le _ fun t => by
-      simp only [L, IsingCouplings.add_triple, IsingCouplings.smul_triple,
-        IsingCouplings.map_triple, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      exact degree_ising_factor_le_one (c.triple t) (r.triple t) _
-  have hterm : ((∏ i : Fin n, (1 + L.field i * (-1 : R[X]) ^ (z i).toNat)) *
-      (∏ e : Fin m₂, (1 + L.edge e *
-        (-1 : R[X]) ^ ((z (G.edges e).v₁) ^^ (z (G.edges e).v₂)).toNat)) *
-      (∏ t : Fin m₃, (1 + L.triple t *
-        (-1 : R[X]) ^ ((z (G.triples t).v₁) ^^ (z (G.triples t).v₂) ^^
-          (z (G.triples t).v₃)).toNat))).degree ≤ ((n + m₂ + m₃ : ℕ) : WithBot ℕ) := by
-    refine (Polynomial.degree_mul_le _ _).trans ?_
-    refine (add_le_add (Polynomial.degree_mul_le _ _) h3).trans ?_
-    exact (add_le_add (add_le_add h1 h2) le_rfl).trans_eq rfl
-  exact lt_of_le_of_lt hterm (WithBot.coe_lt_coe.2 (Nat.lt_succ_self (n + m₂ + m₃)))
+  simp only [IsingCouplings.add_field, IsingCouplings.add_edge, IsingCouplings.add_triple,
+    IsingCouplings.smul_field, IsingCouplings.smul_edge, IsingCouplings.smul_triple,
+    IsingCouplings.map_field, IsingCouplings.map_edge, IsingCouplings.map_triple,
+    Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+  nat_degree
 
 /-- The quadratic and cubic Ising partition function over any field `F` has affine-line degree at
 most `n + m₂ + m₃`. -/
@@ -951,21 +881,11 @@ theorem anticoncentration_additive_to_mult_approx {Ω : Type*} [Fintype Ω]
     let A : Finset Ω := {ω | α * scale ≤ p ω}
     let B : Finset Ω := {ω | μ * α * scale ≤ |q ω - p ω|}
     let G : Finset Ω := {ω | |q ω - p ω| < μ * p ω}
-    have hsub : A ⊆ G ∪ B := by
-      intro ω hω
-      simp only [A, mem_filter, mem_univ, true_and] at hω
-      by_cases hB : μ * α * scale ≤ |q ω - p ω|
-      · exact Finset.mem_union_right G (by simp only [B, mem_filter, mem_univ, true_and]; exact hB)
-      · push Not at hB
-        refine Finset.mem_union_left B ?_
-        simp only [G, mem_filter, mem_univ, true_and]
-        have hmul : μ * α * scale ≤ μ * p ω := by
-          rw [mul_assoc]
-          exact mul_le_mul_of_nonneg_left hω hμ.le
-        exact lt_of_lt_of_le hB hmul
     have hdens_union : (Finset.dens A : ℝ) ≤ (Finset.dens G : ℝ) + (Finset.dens B : ℝ) := by
-      have hcard : A.card ≤ G.card + B.card :=
-        (Finset.card_le_card hsub).trans (Finset.card_union_le G B)
+      have hcard : A.card ≤ G.card + B.card := Finset.card_filter_le_add Finset.univ fun ω _ hω =>
+        (lt_or_ge |q ω - p ω| (μ * α * scale)).imp
+          (fun hB => lt_of_lt_of_le hB (mul_assoc μ α scale ▸ mul_le_mul_of_nonneg_left hω hμ.le))
+          id
       have hΩ : (0 : ℝ) < Fintype.card Ω := Nat.cast_pos.2 Fintype.card_pos
       rw [Finset.nnratCast_dens, Finset.nnratCast_dens, Finset.nnratCast_dens, ← add_div]
       exact div_le_div_of_nonneg_right (by exact_mod_cast hcard) hΩ.le

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Primitives
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Scales
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -52,13 +53,8 @@ private theorem packedWords_eq_wordOffset_add {len k w : ℕ} (hw : 0 < w) :
   set W := wordOffset k w len
   set B := bitOffset k w len
   split_ifs with hB0
-  · have heq : W * w + B + w - 1 = (w - 1) + W * w := by omega
-    rw [heq, Nat.add_mul_div_right _ _ hw, Nat.div_eq_of_lt (Nat.sub_lt hw zero_lt_one),
-      Nat.zero_add]
-  · have heq : W * w + B + w - 1 = (B - 1) + (W + 1) * w := by
-      rw [Nat.add_one_mul]; omega
-    have hB_lt : B - 1 < w := (Nat.sub_lt (Nat.pos_of_ne_zero hB0) zero_lt_one).trans hb_lt
-    rw [heq, Nat.add_mul_div_right _ _ hw, Nat.div_eq_of_lt hB_lt, Nat.zero_add]
+  · stride_omega [Nat.mul_comm w ((W * w + B + w - 1) / w)]
+  · stride_omega [Nat.add_one_mul W w, Nat.mul_comm w ((W * w + B + w - 1) / w)]
 
 private def compPackedWordsProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
   | ((len, k), wVal) => do
@@ -248,21 +244,17 @@ private theorem realizesBounded_computeMetaWords :
       | exact hmax_fit.of_le (totalMicroBuckets_le N)
       | exact hgmLen_fit
       | exact hU.of_le ((maxTailItems_le N).trans hNU)
-    · refine hfit_dst.of_le ?_
-      (try change lmSubWords N w ≤ _)
-      unfold offCompItems offDenseToTail offTailToDense offCompGM
-      omega)
+    · stride_omega)
   all_goals (
     have hgmBits_le : globalPtrBits N ≤ w := globalPtrBits_le_of_lt_pow hNU hU
     first
-    | exact h225.of_le (by decide)
-    | exact hw_fit.of_le (by omega)
+    | fits
     | exact hmax_fit.of_le (totalMicroBuckets_le N)
     | (by_cases hb0 : bucketBits N = 0
        · simp only [gmSlabMetaBase, gmTailOwnerBase, gmTailPtrBase, gmSlabDirBase, maxTailItems,
            tailCapPerBucket, dirSlabsPerBucket, maxFullSlabs, numBuckets, hb0, ↓reduceIte,
            pow_zero, mul_zero, add_zero]
-         exact h225.of_le (by decide)
+         fits
        · simpa only [← globalMetaLen_cond_eq N, hb0, ↓reduceIte] using hgmLen_fit))
 
 /-! ## Sub-Block Writers (`SubA`..`SubE`, `writeCompScalesGmDProg`, `writeCompABProg`) -/
@@ -307,7 +299,7 @@ private theorem writeCompSubAProg_spec {w U V dstMetaBase N : ℕ} {s : Memory.S
     ring
   obtain ⟨hv, hres, hfr, hmem, hframe, hc⟩ :=
     writeTwoBlock4FinRet_spec (dstMetaBase + 27) cp 0 (by decide) (offCompLMSub U w N 3) (s := s)
-      (by omega) (hfit63.of_le (by omega)) hcp
+      (by omega) (by fits) hcp
   refine ⟨⟨U, V, dstMetaBase, hw, hN, hNU, hU, hV, rfl, rfl, rfl, rfl, rfl, rfl, h63, hfit_dst⟩, ?_⟩
   dsimp only [s', prog, d, writeCompSubAProg]
   rw [ho 3, ho 2, ← mul_one (lmSubWords N w), ho 1, ← add_zero (225 + epochHashSpace U w N),
@@ -329,15 +321,12 @@ private theorem realizesBounded_writeCompSubA :
     have h225 : Fits w 225 := fits_const_of_offCompItems hfit_dst le_rfl
     have hN_fit : Fits w N := hU.of_le hNU
     have hfit63 : Fits w (dstMetaBase + 63) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact hfit63.of_le (by omega)
+  all_goals try fits
   all_goals try exact hN
   all_goals (
     first
-    | (refine hfit_dst.of_le ?_
-       unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM epochHdrWords
-       omega)
-    | (refine ⟨?_, hfit63.of_le (by omega)⟩
+    | stride_omega
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))
@@ -386,7 +375,7 @@ private theorem writeCompSubBProg_spec {w U V dstMetaBase N : ℕ} {s : Memory.S
     ring
   obtain ⟨hv, hres, hfr, hmem, hframe, hc⟩ :=
     writeTwoBlock4FinRet_spec (dstMetaBase + 35) cp 8 (by decide) (offCompGM U w N) (s := s)
-      (by omega) (hfit63.of_le (by omega)) hcp
+      (by omega) (by fits) hcp
   have hb35 : dstMetaBase + 27 + 8 = dstMetaBase + 35 := by omega
   have hb39 : dstMetaBase + 27 + 12 = dstMetaBase + 35 + 4 := by omega
   refine ⟨⟨U, V, dstMetaBase, N, hw, hN, hNU, hU, hV, rfl, rfl, rfl, rfl, h63, hfit_dst⟩, ?_⟩
@@ -405,14 +394,11 @@ private theorem realizesBounded_writeCompSubB :
     try dsimp only at *
     have h225 : Fits w 225 := fits_const_of_offCompItems hfit_dst le_rfl
     have hfit63 : Fits w (dstMetaBase + 63) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact hfit63.of_le (by omega)
+  all_goals try fits
   all_goals (
     first
-    | (refine hfit_dst.of_le ?_
-       unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLMSub
-       omega)
-    | (refine ⟨?_, hfit63.of_le (by omega)⟩
+    | stride_omega
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))
@@ -460,7 +446,7 @@ private theorem writeCompSubCProg_spec {w U V dstMetaBase N : ℕ} {s : Memory.S
   set cp := mkCompParams U V w N
   obtain ⟨hv, hres, hfr, hmem, hframe, hc⟩ :=
     writeTwoBlock4FinRet_spec (dstMetaBase + 43) cp 16 (by decide) (offCompItems U w N) (s := s)
-      (by omega) (hfit63.of_le (by omega)) hcp
+      (by omega) (by fits) hcp
   have hb43 : dstMetaBase + 27 + 16 = dstMetaBase + 43 := by omega
   have hb47 : dstMetaBase + 27 + 20 = dstMetaBase + 43 + 4 := by omega
   refine ⟨⟨U, V, dstMetaBase, N, hw, hN, hNU, hU, hV, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -484,20 +470,18 @@ private theorem realizesBounded_writeCompSubC :
     have hmax_fit : Fits w (max N 1) := max_n_one_lt_two_pow_w hw hNU hU
     have hlogN_lt : Nat.log 2 N < w := (computeLogScales_arith hN hNU hU h225).1
     have hfit63 : Fits w (dstMetaBase + 63) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact hfit63.of_le (by omega)
+  all_goals try fits
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
   all_goals (
     first
     | exact (by unfold slabSize; exact Nat.one_le_two_pow : 1 ≤ slabSize N)
-    | exact hw_fit.of_le (by omega)
     | (rw [Nat.shiftLeft_eq, one_mul]
        have h2b : 2 ^ bucketBits N ≤ max N 1 :=
          (Nat.pow_le_pow_right two_pos (bucketBits_le_totalMicroBits N)).trans
            (totalMicroBuckets_le N)
-       exact hmax_fit.of_le (by omega))
-    | (refine hfit_dst.of_le ?_
-       unfold offCompItems offDenseToTail offTailToDense offCompGM; omega)
-    | (refine ⟨?_, hfit63.of_le (by omega)⟩
+       fits)
+    | stride_omega
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))
@@ -542,7 +526,7 @@ private theorem writeCompSubDProg_spec {w U V dstMetaBase N : ℕ} {s : Memory.S
   have h24 : slabSize N + slabSize N = 2 * slabSize N := by ring
   obtain ⟨hv, hfr, hmem, hframe, hc⟩ :=
     writeTwoBlock4Fin_spec (dstMetaBase + 51) cp 24 (by decide) (s := s)
-      (by omega) (hfit63.of_le (by omega)) hcp
+      (by omega) (by fits) hcp
   have hb51 : dstMetaBase + 27 + 24 = dstMetaBase + 51 := by omega
   have hb55 : dstMetaBase + 27 + 28 = dstMetaBase + 51 + 4 := by omega
   dsimp only [s', prog, d, writeCompSubDProg]
@@ -569,12 +553,10 @@ private theorem realizesBounded_writeCompSubD :
     obtain ⟨_, _, _, _, h2s_fit⟩ := computeCompScales_arith hw hN hNU hU h225
     repeat rw [clientState_subSatProg]
     repeat rw [clientResult_subSatProg])
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact hfit63.of_le (by omega)
+  all_goals try fits
   all_goals (
     first
-    | exact h2s_fit.of_le (by omega)
-    | (refine ⟨?_, hfit63.of_le (by omega)⟩
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))
@@ -611,7 +593,7 @@ private theorem writeCompSubEProg_spec {w U V dstMetaBase N : ℕ} {s : Memory.S
   obtain ⟨_, hv, hfr, hm, hframe, hc⟩ :=
     writeBlock4Prog_spec (dstMetaBase + 27 + 32)
       (numMicroPerBucket N) (min N (effBucketCap N)) (offCompItems U w N) (epochHashSpace U w N)
-      (s := s) (by omega) (hfit63.of_le (by omega))
+      (s := s) (by omega) (by fits)
       (hcp 32) (hcp 33) (hcp 34) (hcp 35)
   refine ⟨⟨U, dstMetaBase, N, rfl, h63, hfit_dst⟩, hv, hfr, fun j hj => ?_,
     fun a ha => hframe a (by omega), hc⟩
@@ -629,7 +611,7 @@ private theorem realizesBounded_writeCompSubE :
     obtain ⟨U, dstMetaBase, N, rfl, h63, hfit_dst⟩ := h
     dsimp only at *
     have hfit63 : Fits w (dstMetaBase + 63) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals first | exact hfit63.of_le (by omega) | exact ⟨by omega, hfit63.of_le (by omega)⟩
+  all_goals first | fits | exact ⟨by omega, by fits⟩
 
 private def writeCompScalesGmDProg :
     Tup4 → Memory.Prog ((ℕ × ℕ) × ((ℕ × ℕ) × (ℕ × (ℕ × ℕ))))
@@ -707,7 +689,7 @@ private theorem realizesBounded_writeCompScalesGmD :
       computeCompScalesProg_exec (s := s) hw hN hNU hU hdst_lt h225
     obtain ⟨_, _, hst_gm, hres_gm, _⟩ :=
       computeGmBasesProg_spec (s := s) hw hN hNU hU hfit_dst)
-  all_goals try (refine hfit63.of_le ?_; omega)
+  all_goals try fits
   · exact ⟨U, hw, hN, hNU, hU, rfl, rfl, hdst_lt, h225⟩
   · rw [hst_sc, hres_sc]; dsimp only
     exact ⟨U, dstMetaBase, N, hw, hN, hNU, hU, rfl, rfl, rfl, hfit_dst⟩
@@ -890,7 +872,7 @@ theorem realizesBounded_writeCompParamsSub :
     subst wVal
     dsimp only at *
     have hfit63 : Fits w (dstMetaBase + 63) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact hfit63.of_le (by omega)
+  all_goals try fits
   · exact ⟨U, hw, hN, hNU, hU, rfl, rfl, h63, hfit_dst⟩
   all_goals (
     obtain ⟨_, _, hresD, hfrD, _, _, _⟩ :=

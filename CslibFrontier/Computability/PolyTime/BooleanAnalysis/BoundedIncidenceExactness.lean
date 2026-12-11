@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Combinatorics.SharedSummaries
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.List.GetD
 
 /-!
@@ -49,7 +50,7 @@ The proofs build on the Stage-1 and Stage-2 scope and local-assignment lemmas of
   Proposition 5.3, and Appendix B.2–B.3.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
 
@@ -93,26 +94,15 @@ private theorem map_formalEqParityFactor {n' : ℕ} (dDen : ℤ) (k' ℓ : ℕ)
 private noncomputable def gradedDegSubring (n' : ℕ) :
     Subring (Polynomial (MvPolynomial (Fin n') ℤ)) where
   carrier := {Q | ∀ j, (Q.coeff j).totalDegree ≤ j}
-  mul_mem' {P Q} hP hQ j := by
-    rw [Polynomial.coeff_mul]
-    refine MvPolynomial.totalDegree_finsetSum_le fun ab hab =>
-      (MvPolynomial.totalDegree_mul _ _).trans ?_
-    have := Finset.HasAntidiagonal.mem_antidiagonal.mp hab
-    have := hP ab.1
-    have := hQ ab.2
-    omega
-  one_mem' j := by rw [Polynomial.coeff_one]; split_ifs <;> simp
-  add_mem' {P Q} hP hQ j := by
-    rw [Polynomial.coeff_add]
-    exact (MvPolynomial.totalDegree_add _ _).trans (max_le (hP j) (hQ j))
+  mul_mem' {P Q} hP hQ j := by total_degree [Polynomial.coeff_mul]
+  one_mem' j := by total_degree [Polynomial.coeff_one]
+  add_mem' {P Q} hP hQ j := by total_degree [Polynomial.coeff_add]
   zero_mem' j := by simp
-  neg_mem' {P} hP j := by rw [Polynomial.coeff_neg, MvPolynomial.totalDegree_neg]; exact hP j
+  neg_mem' {P} hP j := by total_degree [Polynomial.coeff_neg]
 
 private theorem const_mem_gradedDegSubring (n' : ℕ) (c : ℤ) :
     Polynomial.C (MvPolynomial.C c) ∈ gradedDegSubring n' := fun j => by
-  by_cases hj : j = 0
-  · subst hj; simp only [Polynomial.coeff_C_zero, MvPolynomial.totalDegree_C, le_rfl]
-  · simp only [Polynomial.coeff_C, hj, ↓reduceIte, MvPolynomial.totalDegree_zero, Nat.zero_le]
+  total_degree [Polynomial.coeff_C]
 
 private theorem formalClearedMonomialSum_mem_gradedDegSubring {n' : ℕ} (dDen : ℤ) (k' : ℕ)
     (rows : Fin n' → Fin n' → Polynomial ℤ) (node : ℤ) (x : BitString n')
@@ -856,8 +846,8 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
       evalJetHom n' J ℓ (fun i => bitVal ℤ (decide (i ∈ U)))
         (∏ f : Fin eqs'.length, formalEqParityFactor dDen k' ℓ (eqDesignRows D f) node x (P_eq f))
   let mobBody : SubsetPairFold.DecodedPair × JetTable J ℓ ℤ → JetTable J ℓ ℤ := fun p =>
-    let term := G (supportOfList n' p.1.1) (supportOfList n' p.1.2.1)
-    if p.1.2.2 = true then p.2 - term else p.2 + term
+    let term := G (supportOfList n' p.1.indE) (supportOfList n' p.1.indU)
+    if p.1.negSign = true then p.2 - term else p.2 + term
   -- One step adds or subtracts the measurement-fold jet of its decoded subset pair.
   have hstep (acc : JetRows) (item : SubsetPairFold.DecodedPair) :
       (subsetPairStepBody (item, (subCtx, acc))).1 = subCtx ∧
@@ -874,12 +864,12 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
              node := node, denom := dDen,
              varGroups := data.varGroups.getD t.val [],
              groupMeasMatrices := data.groupMeasurementMatrices.getD t.val [],
-             indE := item.1, indU := item.2.1, groupEqLists := grpEqLists },
+             indE := item.indE, indU := item.indU, groupEqLists := grpEqLists },
             zeroJet J ℓ)).2.2.2 =
-        G (supportOfList n' item.1) (supportOfList n' item.2.1) :=
+        G (supportOfList n' item.indE) (supportOfList n' item.indU) :=
       toJetTable_measurementFold_eq (J := J) (ℓ := ℓ) hcan hvars hk_deg hdata
-        href t item.1 item.2.1
-    cases item.2.2 <;> simp only [Bool.false_eq_true, ↓reduceIte,
+        href t item.indE item.indU
+    cases item.negSign <;> simp only [Bool.false_eq_true, ↓reduceIte,
       CommonCountingAccum.toJetTable_smulJet, hm, neg_one_smul, sub_eq_add_neg]
   rw [SubsetPairFold.run_eq_foldl_map,
     foldl_fixedContext (fun st item => subsetPairStepBody (item, st))

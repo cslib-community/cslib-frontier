@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Markov's inequality for discrete distributions
@@ -62,12 +63,9 @@ theorem toOuterMeasure_toReal_le_tsum_div (p : PMF ι) {f : ι → ℝ} (hf₀ :
         ≤ ∑' i, p i :=
           tsum_le_tsum fun i => mul_le_of_le_one_right' (ENNReal.ofReal_le_one.mpr (hf₁ i))
       _ = 1 := p.tsum_coe
-  have hreal := ENNReal.toReal_mono hne hmarkov
-  rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal ht.le,
-    ENNReal.tsum_toReal_eq fun i => ENNReal.mul_ne_top (p.apply_ne_top i) ENNReal.ofReal_ne_top]
-    at hreal
+  ennreal_to_real at hmarkov
   rw [le_div_iff₀ ht, mul_comm]
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_ofReal (hf₀ _)] using hreal
+  exact hmarkov
 
 /-- **One-step integer Markov bound**: if an integer potential `f : ι → ℕ` vanishes on supported
 states only where the next step `step` never lands in `bad`, then the probability of `bad` after

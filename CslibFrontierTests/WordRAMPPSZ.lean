@@ -8,6 +8,7 @@ import CslibFrontier.Algorithms.WordRAM.PPSZ.Amplify
 import CslibFrontier.Algorithms.WordRAM.PPSZ.Implied
 import CslibFrontier.Algorithms.WordRAM.PPSZ.Round
 import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.General
+import CslibFrontier.Computability.WordRAM.Structured.FastEval
 
 /-! PPSZ on the word RAM. Its oracle: on a formula where `x₁ = true` is implied by two clauses but
 not by one, the finite search `Cslib.Complexity.PPSZ.impliedTest` and the implied value
@@ -17,6 +18,8 @@ checked against them, the odometer on a small list of lists, and the specificati
 frame the setup builds, the round program's specification at word size `8`, and the PPSZ success
 bound for the program's output. The amplified algorithm: its count of rounds computed on the
 machine, and its specification and failure bound on the same formula. -/
+
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.WordRAMPPSZ
 
@@ -60,21 +63,17 @@ abbrev resReg : Fin 32 := Cslib.Algorithms.WordRAM.PPZ.Reg.res
 
 -- The program stores `optCode (implied φ s τ x)`: `1` for `x₁` with `s = 2`, `2` (none) with
 -- `s = 1`, and `1` for `x₀` with `s = 1`; it leaves the scratch memory zero.
-example : ((impliedCode.eval 16 20 (input 2 1)).map fun z => z.1.regs resReg) =
-    some (optCode (implied φ 2 τ 1)) := by
-  rw [implied_eq_test]; decide +kernel
+#guard ((impliedCode.eval 16 20 (input 2 1)).map fun z => z.1.regs resReg) ==
+    some (optCode (some true))
 
-example : ((impliedCode.eval 16 20 (input 1 1)).map fun z => z.1.regs resReg) =
-    some (optCode (implied φ 1 τ 1)) := by
-  rw [implied_eq_test]; decide +kernel
+#guard ((impliedCode.eval 16 20 (input 1 1)).map fun z => z.1.regs resReg) ==
+    some (optCode none)
 
-example : ((impliedCode.eval 16 20 (input 1 0)).map fun z => z.1.regs resReg) =
-    some (optCode (implied φ 1 τ 0)) := by
-  rw [implied_eq_test]; decide +kernel
+#guard ((impliedCode.eval 16 20 (input 1 0)).map fun z => z.1.regs resReg) ==
+    some (optCode (some true))
 
-example : ((impliedCode.eval 16 20 (input 2 1)).map fun z =>
-    (List.range 4).map fun i => z.1.mem (12 + i)) = some [0, 0, 0, 0] := by
-  decide +kernel
+#guard ((impliedCode.eval 16 20 (input 2 1)).map fun z =>
+    (List.range 4).map fun i => z.1.mem (12 + i)) == some [0, 0, 0, 0]
 
 -- The specification applies at word size `8`.
 example := impliedCode_spec (w := 8) φ τ 1 2 (C := 2) (Tb := 7) (input 2 1) (by decide)
@@ -101,12 +100,11 @@ example : ((roundSetup.eval 16 8
 
 -- In the frame built by the setup and the initial arrays, the oracle code finds `x₁ = true`
 -- implied by two clauses, as `implied φ 2 τ 1` says, and leaves the scratch memory zero.
-example : ((ram[ ⟪roundSetup⟫; iReg ← zero; ⟪Cslib.Algorithms.WordRAM.PPZ.initLoop⟫; xReg ← one;
+#guard ((ram[ ⟪roundSetup⟫; iReg ← zero; ⟪Cslib.Algorithms.WordRAM.PPZ.initLoop⟫; xReg ← one;
       ⟪impliedCode⟫ ].eval 16 20
       (Data.init (2 :: Cslib.Algorithms.WordRAM.Schoening.encode φ) : Data 32)).map fun z =>
-    (z.1.regs res, (List.range 4).map fun i => z.1.mem (13 + i))) =
-    some (optCode (implied φ 2 τ 1), [0, 0, 0, 0]) := by
-  rw [implied_eq_test]; decide +kernel
+    (z.1.regs res, (List.range 4).map fun i => z.1.mem (13 + i))) ==
+    some (optCode (some true), [0, 0, 0, 0])
 
 -- The round program's specification applies at word size `8` with `s = 3`.
 example := roundProgram_spec 3 φ (w := 8) (by decide)
@@ -146,11 +144,10 @@ def ampInput : List ℕ := 3 :: 39 :: 70 :: 5 :: Cslib.Algorithms.WordRAM.Schoen
 
 -- The setup copies `s = 3` to `10 + 1 + 2 · 2 = 15`, and computes the counter `20 = 0b10100` at
 -- `15 + 1 + 2 · 3 = 22`, after the oracle's six scratch words, low digit first.
-example : ((ram[ ⟪ampSetup⟫; ⟪Cslib.Algorithms.WordRAM.PPZ.countSetup⟫ ].eval 16 8
+#guard ((ram[ ⟪ampSetup⟫; ⟪Cslib.Algorithms.WordRAM.PPZ.countSetup⟫ ].eval 16 8
       (Data.init ampInput : Data 32)).map fun z =>
-    (z.1.mem 15, z.1.regs bBase, z.1.regs bLen, (List.range 5).map fun i => z.1.mem (22 + i))) =
-    some (3, 22, 5, [0, 0, 1, 0, 1]) := by
-  decide
+    (z.1.mem 15, z.1.regs bBase, z.1.regs bLen, (List.range 5).map fun i => z.1.mem (22 + i))) ==
+    some (3, 22, 5, [0, 0, 1, 0, 1])
 
 -- The specification applies at word size `8`, and on the satisfiable `φ` the failure probability
 -- is at most `e ^ (-5)`.

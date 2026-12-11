@@ -281,7 +281,7 @@ private theorem realize_tableauMatrix_sound {B : ℕ} [L₀.Structure (Fin B)]
 
 omit [Fintype State] [DecidableEq State] in
 /-- Canonical witness interpretation of `TableauVar m State` on `Fin B` for certificate `w`. -/
-private def canonicalTableauR (B : ℕ) (u w : List Bool) :
+def canonicalTableauR (B : ℕ) (u w : List Bool) :
     ∀ idx : TableauVar m State, Set (Fin (tableauArity m State idx) → Fin B)
   | .inl (.inl ()) => {x : Fin 1 → Fin B | (x 0 : ℕ) = u.length + w.length}
   | .inl (.inr (.inl ())) =>

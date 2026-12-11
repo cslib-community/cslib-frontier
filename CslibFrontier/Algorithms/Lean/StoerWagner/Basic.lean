@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Contraction
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MAOrdering
-import Mathlib.Tactic.Linarith
 
 /-!
 # The Stoer–Wagner minimum cut algorithm
@@ -194,11 +193,11 @@ theorem minCut_eq_min_contractMatrix {k : ℕ} {W : Fin (k + 3) → Fin (k + 3) 
 `min (λ(s, t)) (minCut (contractMatrix W s t))`. -/
 theorem minCut_eq_min_minCutBetween {k : ℕ} {W : Fin (k + 3) → Fin (k + 3) → ℕ}
     (hW : IsMultigraph W) {s t : Fin (k + 3)} (hst : s ≠ t) :
-    minCut W = min (minCutBetween W s t) (minCut (contractMatrix W s t)) := by
+    (minCut W : ℕ∞) = min (minCutBetween W s t) (minCut (contractMatrix W s t) : ℕ∞) := by
   obtain ⟨X, hs, ht, hX⟩ := exists_cutWeight_eq_minCutBetween W hst
-  rw [← hX]
+  rw [← hX, ← Monotone.map_min (fun _ _ => ENat.natCast_le_natCast.mpr), ENat.natCast_inj]
   refine minCut_eq_min_contractMatrix hW hst (by tauto) fun Y hY => ?_
-  rw [hX]
+  rw [← ENat.natCast_le_natCast, hX]
   by_cases hsY : s ∈ Y
   · exact minCutBetween_le_cutWeight W hsY (hY.mp hsY)
   · rw [minCutBetween_comm hW]

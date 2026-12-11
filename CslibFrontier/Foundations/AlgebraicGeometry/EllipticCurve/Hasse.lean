@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.ManinTwi
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoOrdinary
 import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.VariableChange
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Hasse's bound via Manin's proof
@@ -167,21 +168,9 @@ private lemma natDegree_d1Num (hF : ringChar F ≠ 2) :
   have hodd := FiniteField.odd_card_of_char_ne_two hF
   have h3 : 3 ≤ Fintype.card F := by have := Fintype.one_lt_card (α := F); omega
   rw [d1Num_eq α β γ hF, natDegree_add_eq_left_of_natDegree_lt] <;> rw [natDegree_X_pow]
-  have hD : (cubicPoly α β γ ^ (Fintype.card F / 2 + 1)).natDegree ≤
-      3 * (Fintype.card F / 2 + 1) := natDegree_pow_le.trans (by rw [natDegree_cubicPoly, mul_comm])
-  have hc := natDegree_cubicPoly α β γ
-  have hsub {f g : F[X]} {n : ℕ} (hf : f.natDegree ≤ n) (hg : g.natDegree ≤ n) :
-      (f - g).natDegree ≤ n := by
-    simpa only [max_self] using natDegree_sub_le_of_le hf hg
-  refine lt_of_le_of_lt (b := 2 * Fintype.card F) ?_ (by omega)
-  repeat' first
-    | with_reducible apply hsub
-    | with_reducible apply natDegree_add_le_of_degree_le
-  all_goals first
-    | omega
-    | compute_degree
-      omega
-    | exact natDegree_mul_le.trans (by rw [natDegree_ofNat]; omega)
+  have := natDegree_cubicPoly α β γ
+  have _ : (2 : F[X]).natDegree = 0 := natDegree_ofNat 2
+  nat_degree
 
 /-- If `g(c) = 0`, then `(T - c)²` does not divide `D (D^m + 1)²`: `c` is a simple root of `D`
 and `(D^m + 1)(c) = 1`. -/
