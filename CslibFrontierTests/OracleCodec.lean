@@ -54,29 +54,34 @@ private noncomputable def sampledWordAdversary :
   let _ ← ProbOracleComp.sample (ProbComp.unifFin 1)
   wordAdversary
 
--- Private sample costs (`coinCost`) and total call budgets (`IsQueryBounded` over samples and
--- queries) carry through `isCostBounded_adapt` and `isQueryBounded_adapt_total`.
+-- Non-zero private sample costs (`coinCost = 2`) pass through `isCostBounded_adapt`, while the
+-- rejected 1-bit query costs `0` in the adapted program (`2 + 0 + 1 = 3`, strictly below `4` and
+-- tight against `2`).
 example :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 2) (fun _ : BitString 2 => 1))
-        ((OracleCodec.bitString 2).adapt sampledWordAdversary) 4 ∧
-      OracleComp.IsQueryBounded ((OracleCodec.bitString 2).adapt sampledWordAdversary) 3 := by
-  have hCoin : OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 2) (fun _ : Unit × List Bool => 1)) sampledWordAdversary 4 :=
-    (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2)
-        (fun _ : Unit × List Bool => 1)) (Sum.inl 1)).bind fun _ =>
-      (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2)
-          (fun _ : Unit × List Bool => 1)) (Sum.inr ((), [true]))).bind fun _ =>
-        (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2)
-            (fun _ : Unit × List Bool => 1)) (Sum.inr ((), [true, false]))).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0
-  have hTot : OracleComp.IsQueryBounded sampledWordAdversary 3 :=
-    (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inl 1)).bind fun _ =>
-      (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+        ((OracleCodec.bitString 2).adapt sampledWordAdversary) 3 ∧
+      ¬ OracleComp.IsCostBounded (Sum.elim (fun _ => 2) (fun _ : BitString 2 => 1))
+        ((OracleCodec.bitString 2).adapt sampledWordAdversary) 2 := by
+  let wordCost : Unit × List Bool → ℕ := fun p => if p.2.length = 2 then 1 else 0
+  have hCoin : OracleComp.IsCostBounded (Sum.elim (fun _ => 2) wordCost) sampledWordAdversary 3 :=
+    (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2) wordCost)
+        (Sum.inl 1)).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2) wordCost)
           (Sum.inr ((), [true]))).bind fun _ =>
-        (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+        (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 2) wordCost)
             (Sum.inr ((), [true, false]))).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0
-  exact ⟨(OracleCodec.bitString 2).isCostBounded_adapt (fun _ => le_rfl) hCoin,
-    (OracleCodec.bitString 2).isQueryBounded_adapt_total hTot⟩
+  refine ⟨(OracleCodec.bitString 2).isCostBounded_adapt
+      (fun q => by simp [wordCost, OracleCodec.bitString]) hCoin, fun h => ?_⟩
+  have heq : (OracleCodec.bitString 2).adapt sampledWordAdversary = (do
+      let _ ← ProbOracleComp.sample (ProbComp.unifFin 1)
+      let r ← ProbOracleComp.query (spec := fun _ : BitString 2 => BitString 2)
+        (BitString.ofList 2 [true, false])
+      return ([], List.ofFn r)) := by
+    simp [sampledWordAdversary, wordAdversary, OracleCodec.wordOracle, OracleCodec.bitString]
+  rw [heq] at h
+  obtain ⟨_, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
+  obtain ⟨hle, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (hcont ⟨0, by decide⟩)
+  simp at hle
 
 end CslibFrontierTests.OracleCodec

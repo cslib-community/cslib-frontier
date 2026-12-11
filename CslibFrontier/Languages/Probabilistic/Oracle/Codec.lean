@@ -192,15 +192,6 @@ theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool 
     {n : ℕ} (h : program.IsQueryBounded n) : (c.adapt program).IsQueryBounded n :=
   c.isCostBounded_adapt (fun _ => le_rfl) h
 
-/-- Adapting preserves total call budgets `OracleComp.IsQueryBounded` (counting external oracle
-queries and private random samples together), without requiring request normalization. -/
-theorem isQueryBounded_adapt_total
-    {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α} {n : ℕ}
-    (h : OracleComp.IsQueryBounded program n) : OracleComp.IsQueryBounded (c.adapt program) n :=
-  (c.isCostBounded_adapt (coinCost := fun _ => 1) (wordCost := fun _ => 1)
-    (fun _ => le_rfl) (h.of_le fun q => by cases q <;> rfl)).of_le
-      fun q => by cases q <;> rfl
-
 /-! ### Standard codecs -/
 
 /-- Word requests as their own queries, with word replies. -/
