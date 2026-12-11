@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Spec
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.DenseRect
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Fast
@@ -19,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
@@ -80,6 +82,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
+open Cslib.Algorithms.MatrixMultiplication.Schonhage.DenseRect
 open ComputableInPolyTime
 
 /-! ### Schoolbook fallback and unconditional `computableInO_rectMatMul` -/
@@ -94,31 +97,28 @@ private def schoolbookProds (inp : RectMatMulInput) : List ℤ :=
 
 private def schoolbookMatMul (inp : RectMatMulInput) : List ℤ :=
   if inp.D = 0 then (List.range (inp.N * inp.N)).map fun _ => (0 : ℤ)
-  else chunkSumLoop inp.D 0 0 (schoolbookProds inp)
+  else radixLinearPass inp.D (fun _ => 1) (schoolbookProds inp)
 
 private theorem schoolbookMatMul_eq_rectMatMul (inp : RectMatMulInput) :
     schoolbookMatMul inp = rectMatMul inp := by
   by_cases hD0 : inp.D = 0
   · simp [schoolbookMatMul, rectMatMul, hD0]
   · rw [schoolbookMatMul, ite_eq_right hD0]
-    obtain ⟨hlen, hget⟩ := chunkSumLoop_spec (Q := inp.N * inp.N) (Nat.pos_of_ne_zero hD0)
-      (schoolbookProds inp) (by simp [schoolbookProds])
+    obtain ⟨hlen, hget⟩ := radixLinearPass_spec (Q := inp.N * inp.N) (Nat.pos_of_ne_zero hD0)
+      (fun _ => 1) (schoolbookProds inp) (by simp [schoolbookProds, mul_comm])
     refine List.ext_getElem? fun idx => ?_
     by_cases hidx : idx < inp.N * inp.N
     · rw [hget idx hidx]
-      simp only [rectMatMul, List.getElem?_map, List.getElem?_range hidx, Option.map_some]
-      refine congrArg (some ∘ List.sum) (List.ext_getElem? fun k => ?_)
-      by_cases hk : k < inp.D
-      · have hdiv : (idx * inp.D + k) / inp.D = idx := Nat.mul_add_div_of_lt idx hk
-        have hmod : (idx * inp.D + k) % inp.D = k := by
-          rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hk]
-        rw [List.getElem?_take_of_lt hk, List.getElem?_drop, schoolbookProds,
-          List.getElem?_zipWith, List.getElem?_map, List.getElem?_map, List.getElem?_map,
-          List.getElem?_map, List.getElem?_range (by nlinarith), List.getElem?_map,
-          List.getElem?_range hk]
-        simp [hdiv, hmod]
-      · rw [List.getElem?_eq_none (by simp [List.length_take]; omega),
-          List.getElem?_eq_none (by simp; omega)]
+      simp only [rectMatMul, List.getElem?_map, List.getElem?_range hidx, Option.map_some,
+        List.sum_map_range, one_mul]
+      refine congrArg some (Finset.sum_congr rfl fun k _ => ?_)
+      have hdiv : (idx * inp.D + k.val) / inp.D = idx := Nat.mul_add_div_of_lt idx k.isLt
+      have hmod : (idx * inp.D + k.val) % inp.D = k.val := by
+        rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt k.isLt]
+      rw [List.getD_eq_getElem?_getD, schoolbookProds, mul_comm inp.D idx, List.getElem?_zipWith,
+        List.getElem?_map, List.getElem?_map, List.getElem?_map, List.getElem?_map,
+        List.getElem?_range (by nlinarith [k.isLt])]
+      simp [hdiv, hmod]
     · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
 
 private def schoolLen (inp : RectMatMulInput) : ℕ :=
@@ -235,7 +235,7 @@ private theorem computableInO_schoolbookProds :
     (mem_map_getD_len_le encIntBin 0 (inputSide_mem_len_le true))
 
 private theorem computableInO_schoolbookSum :
-    ∃ d, ComputableInO (fun inp => chunkSumLoop inp.D 0 0 (schoolbookProds inp))
+    ∃ d, ComputableInO (fun inp => radixLinearPass inp.D (fun _ => 1) (schoolbookProds inp))
       encRectMatMulInput (encList encIntBin) (schoolBox d) (schoolBox d) := by
   obtain ⟨dp, hp⟩ := computableInO_schoolbookProds
   exact computableInO_chunkSum_box (inputD_box (Lfn := schoolLen) (Wfn := fastWidth)) hp

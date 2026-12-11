@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -108,18 +109,6 @@ theorem rectMatMul_eq_mul (inp : RectMatMulInput) (i j : Fin inp.N) :
     inp.N ^ 2 * (inp.D + 1) + inp.A.length + inp.B.length + 1) *
   (inp.N.size + inp.D.size + inp.A.length.size + inp.B.length.size + maxEntryBits inp + 1) ^ c
 
-private theorem four_pow_clog_four_le (D : ℕ) (hD : 1 ≤ D) : 4 ^ Nat.clog 4 D ≤ 4 * D := by
-  by_cases h1 : D ≤ 1
-  · have hD1 : D = 1 := by omega
-    subst hD1
-    decide
-  · have hpos : 1 ≤ Nat.clog 4 D := (Nat.lt_clog_iff_pow_lt (by decide : 1 < 4)).mpr (by omega)
-    have hlt : 4 ^ (Nat.clog 4 D - 1) < D :=
-      (Nat.lt_clog_iff_pow_lt (by decide : 1 < 4)).mp (by omega)
-    calc 4 ^ Nat.clog 4 D = 4 * 4 ^ (Nat.clog 4 D - 1) := by
-          rw [← pow_succ', Nat.sub_add_cancel hpos]
-      _ ≤ 4 * D := Nat.mul_le_mul_left 4 hlt.le
-
 /-- In the dense rectangular regime `(4 * D) ^ 9 ≤ N` with valid matrix lengths `|A|, |B| ≤ N * D`,
 `rectMatMulTime c inp` simplifies to `O((N ^ 2 + 1) * (N.size + maxEntryBits inp + 1) ^ c)`. -/
 theorem rectMatMulTime_le_of_regime (c : ℕ) {inp : RectMatMulInput}
@@ -157,7 +146,8 @@ theorem rectMatMulTime_le_of_regime (c : ℕ) {inp : RectMatMulInput}
         · simp only [hD0]
           exact hNpos
         · rw [max_eq_right hDpos]
-          exact (Nat.pow_le_pow_left (four_pow_clog_four_le inp.D hDpos) 9).trans hreg
+          exact (Nat.pow_le_pow_left (Nat.pow_clog_le_mul (by decide : 1 < 4) hDpos.ne') 9).trans
+            hreg
       rw [ite_eq_left hfast]
       omega
   calc rectMatMulTime c inp

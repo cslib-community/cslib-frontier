@@ -69,22 +69,16 @@ open ComputableInPolyTime
 
 /-! ### 1. Base-4 log, digit decomposition, query packing, and coefficient tables -/
 
-private theorem clog4_eq (k : ℕ) : Nat.clog 4 k = (Nat.clog 2 k + 1) / 2 := by
-  have hiff (t : ℕ) : Nat.clog 4 k ≤ t ↔ (Nat.clog 2 k + 1) / 2 ≤ t := by
-    rw [Nat.clog_le_iff_le_pow (by decide : 1 < 4),
-      show (4 : ℕ) ^ t = 2 ^ (2 * t) by rw [pow_mul]; norm_num,
-      ← Nat.clog_le_iff_le_pow (by decide : 1 < 2)]
-    omega
-  exact Nat.le_antisymm ((hiff _).mpr le_rfl) ((hiff _).mp le_rfl)
-
 /-- Base-4 ceiling logarithm from binary `ℕ` to unary `ℕ` is polynomial-time computable. -/
 theorem polyTime_clog4 : ComputableInPolyTime (Nat.clog 4) encNat encUnary :=
   ((unary_div_const 2).comp (unary_add.comp (binary_clog_two.prod (const 1)))).of_enc_eq
-    fun k => congrArg encUnary (clog4_eq k)
+    fun k => congrArg encUnary (by simpa using Nat.clog_pow_left 2 2 k)
 
 /-- `Nat.clog 4 (max 1 D)` is bounded by the binary bit-width `D.size`. -/
 theorem clog4_max_le_size (D : ℕ) : Nat.clog 4 (max 1 D) ≤ D.size := by
-  rw [clog4_eq]
+  have h4 : Nat.clog 4 (max 1 D) = (Nat.clog 2 (max 1 D) + 1) / 2 := by
+    simpa using Nat.clog_pow_left 2 2 (max 1 D)
+  rw [h4]
   have h1 : Nat.clog 2 (max 1 D) ≤ D.size := by
     rcases Nat.eq_zero_or_pos D with rfl | hpos
     · decide
@@ -678,12 +672,10 @@ theorem length_encFastParams_le (N D : ℕ) :
   have hband : (Nat.sqrt ((10 * m).choose m) * 3 ^ (9 * m)).size ≤ 28 * m + 2 :=
     (Nat.size_mul_le _ _).trans (by omega)
   have hT : ((N + Nat.sqrt ((10 * m).choose m) * 3 ^ (9 * m) - 1) /
-      (Nat.sqrt ((10 * m).choose m) * 3 ^ (9 * m))).size ≤ N.size + 2 := by
+      (Nat.sqrt ((10 * m).choose m) * 3 ^ (9 * m))).size ≤ N.size := by
     have hpos : 0 < bandSize (10 * m) m := bandSize_pos (by omega : m ≤ 10 * m)
     rw [bandSize, N0_ten_mul] at hpos
-    have h1s : (1 : ℕ).size = 1 := by decide
-    have hadd := Nat.size_add_le N 1
-    exact (Nat.size_le_size (Nat.add_sub_one_div_le_succ N hpos)).trans (by omega)
+    exact Nat.size_le_size (Nat.add_sub_one_div_le N hpos)
   have hp2 : (2 ^ (10 * m)).size ≤ 10 * m + 1 :=
     Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _))
   have hp7 : (7 ^ (10 * m)).size ≤ 30 * m + 1 :=

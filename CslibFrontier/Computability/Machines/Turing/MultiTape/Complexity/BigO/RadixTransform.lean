@@ -40,19 +40,15 @@ Provides reusable `Turing.MultiTapeTM.ComputableInO` building blocks parameteriz
 * Streaming `L`-pass cyclic-radix transform (`computableInO_radixTransform_box`) realizing
   `Schonhage.DenseRect.radixTransform` in `O((bOut ^ L * T + 1) * poly(W))` native multi-tape TM
   time and space.
-* Streaming fixed-chunk integer summation (`chunkSumLoop`, `chunkSumLoop_spec`,
-  `computableInO_chunkSum_box`) summing consecutive `D`-element blocks in a single linear pass.
-
-## Main definitions
-
-* `Turing.MultiTapeTM.chunkSumLoop`: single-pass streaming sum of consecutive `D`-element chunks.
+* Streaming fixed-chunk integer summation (`computableInO_chunkSum_box`) realizing
+  `DenseRect.radixLinearPass (DFn x) (fun _ => 1)` in a single linear pass.
 
 ## Main results
 
 * `Turing.MultiTapeTM.computableInO_radixTransform_box`: `linearPolyBox` native `MultiTapeTM`
   realization of `DenseRect.radixTransform`.
-* `Turing.MultiTapeTM.computableInO_chunkSum_box`, `.chunkSumLoop_spec`: specification and
-  `linearPolyBox` native `MultiTapeTM` realization of `chunkSumLoop`.
+* `Turing.MultiTapeTM.computableInO_chunkSum_box`: `linearPolyBox` native `MultiTapeTM`
+  realization of fixed-chunk summation `DenseRect.radixLinearPass (DFn x) (fun _ => 1)`.
 -/
 
 public section
@@ -116,24 +112,16 @@ theorem mem_zipWith_mk_len_le {ι α β : Type} (encA : α ↪ List Bool) (encB 
   rw [length_encProd]
   nlinarith
 
-private theorem polyTime_bounded_table (f : ℕ → ℤ) :
-    ∀ k : ℕ, ComputableInPolyTime (fun n => if n < k then f n else 0) encNat encIntBin
-  | 0 => (const (encIn := encNat) (encOut := encIntBin) (0 : ℤ)).of_enc_eq fun _ => by simp
-  | k + 1 =>
-    (((id' (encIn := encNat)).beq (const k)).ite' (const (f k))
-      (polyTime_bounded_table f k)).of_enc_eq fun n => by
-        congr 1
-        by_cases h : n = k
-        · subst h
-          simp
-        · simp only [beq_iff_eq, h, ↓reduceIte, Nat.lt_succ_iff]
-          by_cases hlt : n < k <;> simp [hlt, show (n ≤ k) ↔ n < k by omega]
-
 /-- Any periodic integer table `f s = f (s % b)` with `0 < b` is polynomial-time computable. -/
 theorem polyTime_mod_table {b : ℕ} (hb : 0 < b) (f : ℕ → ℤ)
-    (hmod : ∀ s, f s = f (s % b)) : ComputableInPolyTime f encNat encIntBin :=
-  ((polyTime_bounded_table f b).comp (binary_mod' (id' (encIn := encNat)) (const b))).of_enc_eq
-    fun s => by simp [Nat.mod_lt s hb, hmod s]
+    (hmod : ∀ s, f s = f (s % b)) : ComputableInPolyTime f encNat encIntBin := by
+  let encFinB : Fin b ↪ List Bool :=
+    ⟨fun i => encNat i.val, fun _ _ h => Fin.ext (encNat.injective h)⟩
+  have hrem : ComputableInPolyTime (fun s : ℕ => (⟨s % b, Nat.mod_lt s hb⟩ : Fin b))
+      encNat encFinB :=
+    (binary_mod' (id' (encIn := encNat)) (const b)).of_enc_eq fun _ => rfl
+  exact ((of_finite (encIn := encFinB) (encOut := encIntBin) fun i : Fin b => f i.val).comp hrem
+    ).of_enc_eq fun s => congrArg encIntBin (hmod s)
 
 /-! ### 2. Composable `linearPolyBox` combinators -/
 
@@ -319,6 +307,49 @@ theorem computableInO_listZipWith_box {ι α β γ : Type}
       (hpair.add (BigOLe.mul_pow_linearPolyBox (hlen.add (BigOLe.const 1 N)) hW (by omega)))
   exact ⟨D, (hz.comp (computableInO_prod_box h1 h2)).weaken hstep hstep⟩
 
+private theorem streamFold_box_of_enc {ι δ σ α γ : Type}
+    {encIn : ι ↪ List Bool} {encSt : δ ↪ List Bool}
+    {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
+    {E N W : ι → ℕ} {dI dX dsf : ℕ} {argFn : ι → δ} {initFn : ι → σ} {xsFn : ι → List α}
+    {elems : δ → List α} {f : δ → γ} {Wst : δ → ℕ}
+    (hf : ComputableInO f encSt encOut
+      (fun q => (encSt q).length + ((elems q).length + 1) * (Wst q + 1) ^ dsf)
+      (fun q => (Wst q + 1) ^ dsf + ((elems q).length + 1) * (Wst q + 1)))
+    (hinit : ComputableInO initFn encIn encS
+      (fun x => linearPolyBox (E x) (N x) (W x) dI)
+      (fun x => linearPolyBox (E x) (N x) (W x) dI))
+    (hxs : ComputableInO xsFn encIn (encList encA)
+      (fun x => linearPolyBox (E x) (N x) (W x) dX)
+      (fun x => linearPolyBox (E x) (N x) (W x) dX))
+    (harg : ∀ x, encSt (argFn x) = encStreamInput encS encA (initFn x, xsFn x))
+    (helems : ∀ x, elems (argFn x) = xsFn x)
+    (hinit_len : (fun x => (encS (initFn x)).length) ≼ W)
+    (hxs_len : (fun x => (xsFn x).length) ≼ N)
+    (hxs_mem : ∃ c, ∀ x, ∀ a ∈ xsFn x, (encA a).length ≤ c * (W x + 1))
+    (hWst : (fun x => Wst (argFn x)) ≼ W) :
+    ∃ d, ComputableInO (fun x => f (argFn x)) encIn encOut
+      (fun x => linearPolyBox (E x) (N x) (W x) d)
+      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
+  obtain ⟨cX, hcX⟩ := hxs_mem
+  let D := max (max dI dX) (max dsf 1)
+  have hD1 : 1 ≤ D := (le_max_right dsf 1).trans (le_max_right _ _)
+  have hpair := (computableInO_prod_box hinit hxs).of_enc_eq (encC := encSt) (g := argFn) harg
+  have hstream_len : (fun x => (encSt (argFn x)).length) ≼
+      fun x => linearPolyBox (E x) (N x) (W x) D :=
+    (BigOLe.of_le fun x => by
+      rw [harg x]; exact (length_encProd encS (encList encA) (initFn x, xsFn x)).le).trans
+      ((((BigOLe.width_linearPolyBox hinit_len hD1).const_mul 2).add (BigOLe.const 1 _)).add
+        (BigOLe.encList_linearPolyBox encA hxs_len ⟨cX, hcX⟩ hD1))
+  have hlen' : (fun x => (elems (argFn x)).length + 1) ≼ N := by
+    simpa only [helems] using hxs_len.add (BigOLe.const 1 N)
+  exact ⟨D, (hf.comp hpair).weaken
+    ((BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
+      (hstream_len.add (BigOLe.mul_pow_linearPolyBox hlen' (hWst.add (BigOLe.const 1 W))
+        (by omega))))
+    ((BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
+      ((BigOLe.pow_linearPolyBox (hWst.add (BigOLe.const 1 W)) (by omega)).add
+        (BigOLe.mul_linearPolyBox hlen' (hWst.add (BigOLe.const 1 W)) hD1)))⟩
+
 /-- Lift a `ComputableInO.streamFold` certificate into a `linearPolyBox` certificate. -/
 theorem computableInO_streamFold_box {ι σ α γ : Type}
     {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
@@ -339,23 +370,9 @@ theorem computableInO_streamFold_box {ι σ α γ : Type}
     (hWst : (fun x => Wst (initFn x, xsFn x)) ≼ W) :
     ∃ d, ComputableInO (fun x => f (initFn x, xsFn x)) encIn encOut
       (fun x => linearPolyBox (E x) (N x) (W x) d)
-      (fun x => linearPolyBox (E x) (N x) (W x) d) := by
-  obtain ⟨cX, hcX⟩ := hxs_mem
-  let D := max (max dI dX) (max dsf 1)
-  have hD1 : 1 ≤ D := (le_max_right dsf 1).trans (le_max_right _ _)
-  have hstream_len : (fun x => (encStreamInput encS encA (initFn x, xsFn x)).length) ≼
-      fun x => linearPolyBox (E x) (N x) (W x) D :=
-    (BigOLe.of_le fun x => by dsimp only [encStreamInput]; enc_len).trans
-      (((BigOLe.width_linearPolyBox hinit_len hD1).const_mul 2).add
-        ((BigOLe.encList_linearPolyBox encA hxs_len ⟨cX, hcX⟩ hD1).add (BigOLe.const 1 _)))
-  exact ⟨D, (hf.comp (computableInO_prod_box hinit hxs)).weaken
-    ((BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
-      (hstream_len.add (BigOLe.mul_pow_linearPolyBox (hxs_len.add (BigOLe.const 1 N))
-        (hWst.add (BigOLe.const 1 W)) (by omega))))
-    ((BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (by omega)).add
-      ((BigOLe.pow_linearPolyBox (hWst.add (BigOLe.const 1 W)) (by omega)).add
-        (BigOLe.mul_linearPolyBox (hxs_len.add (BigOLe.const 1 N))
-          (hWst.add (BigOLe.const 1 W)) hD1)))⟩
+      (fun x => linearPolyBox (E x) (N x) (W x) d) :=
+  streamFold_box_of_enc (argFn := fun x => (initFn x, xsFn x)) (elems := Prod.snd)
+    hf hinit hxs (fun _ => rfl) (fun _ => rfl) hinit_len hxs_len hxs_mem hWst
 
 /-! ### 3. Streaming cyclic-radix transform (`DenseRect.radixTransform`) -/
 
@@ -611,93 +628,7 @@ theorem computableInO_radixTransform_box {ι : Type} {encIn : ι ↪ List Bool}
     ((((hbox_d dL (by omega)).add (hbox_d dX (by omega))).add hRnd_box).add
       hBnd_box |>.add (BigOLe.width_linearPolyBox hLenc_W (by omega)))⟩
 
-/-! ### 4. Streaming fixed-chunk integer summation (`chunkSumLoop`) -/
-
-/-- Sum consecutive `D`-element blocks of an integer list in one left-to-right pass. -/
-@[expose] def chunkSumLoop (D : ℕ) : ℕ → ℤ → List ℤ → List ℤ
-  | _, _, [] => []
-  | r, acc, x :: xs =>
-    let acc' := acc + x
-    if r + 1 = D then acc' :: chunkSumLoop D 0 0 xs
-    else chunkSumLoop D (r + 1) acc' xs
-
-private theorem chunkSumLoop_chunk {D : ℕ} :
-    ∀ {k r : ℕ}, 1 ≤ k → r + k = D → ∀ (acc : ℤ) (ys rest : List ℤ), ys.length = k →
-      chunkSumLoop D r acc (ys ++ rest) = (acc + ys.sum) :: chunkSumLoop D 0 0 rest
-  | 0, _, hk, _, _, _, _, _ => by omega
-  | 1, r, _, hkr, acc, ys, rest, hys => by
-    rcases ys with _ | ⟨y, _ | ⟨_, _⟩⟩
-    · simp at hys
-    · simp [chunkSumLoop, hkr]
-    · simp at hys
-  | k + 2, r, _, hkr, acc, ys, rest, hys => by
-    rcases ys with _ | ⟨y, ys'⟩
-    · simp at hys
-    · rw [List.cons_append, chunkSumLoop, ite_eq_right (by omega : r + 1 ≠ D),
-        chunkSumLoop_chunk (k := k + 1) (r := r + 1) (by omega) (by omega)
-          (acc + y) ys' rest (by simpa using hys), List.sum_cons, add_assoc]
-
-/-- Exact block-sum specification of `chunkSumLoop D 0 0` on a list of length `Q * D`. -/
-theorem chunkSumLoop_spec {D Q : ℕ} (hD : 0 < D) (xs : List ℤ) (hxs : xs.length = Q * D) :
-    (chunkSumLoop D 0 0 xs).length = Q ∧
-      ∀ q < Q, (chunkSumLoop D 0 0 xs)[q]? = some ((xs.drop (q * D)).take D).sum := by
-  induction Q generalizing xs with
-  | zero =>
-    have hnil : xs = [] := List.eq_nil_of_length_eq_zero (by simpa using hxs)
-    subst hnil
-    exact ⟨rfl, fun q hq => by omega⟩
-  | succ Q ih =>
-    have htake : (xs.take D).length = D := by
-      rw [List.length_take, hxs]
-      exact Nat.min_eq_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos Q))
-    have hdrop : (xs.drop D).length = Q * D := by
-      rw [List.length_drop, hxs, Nat.succ_mul, Nat.add_sub_cancel]
-    have hstep : chunkSumLoop D 0 0 xs = (xs.take D).sum :: chunkSumLoop D 0 0 (xs.drop D) := by
-      conv_lhs => rw [← List.take_append_drop D xs]
-      rw [chunkSumLoop_chunk hD (Nat.zero_add D) 0 (xs.take D) (xs.drop D) htake, zero_add]
-    obtain ⟨hlen, hget⟩ := ih (xs.drop D) hdrop
-    rw [hstep]
-    refine ⟨by simp [hlen], fun q hq => ?_⟩
-    cases q with
-    | zero => simp
-    | succ q =>
-      simp only [List.getElem?_cons_succ, hget q (by omega), List.drop_drop,
-        show D + q * D = (q + 1) * D by ring]
-
-private theorem chunkSumLoop_length_le (D r : ℕ) (acc : ℤ) (xs : List ℤ) :
-    (chunkSumLoop D r acc xs).length ≤ xs.length := by
-  induction xs generalizing r acc with
-  | nil => simp [chunkSumLoop]
-  | cons x t ih =>
-    rw [chunkSumLoop]
-    split_ifs <;> simp only [List.length_cons]
-    · exact Nat.succ_le_succ (ih 0 0)
-    · exact (ih _ _).trans (Nat.le_succ _)
-
-private theorem chunkSumLoop_abs_le (D r : ℕ) (acc : ℤ) (xs : List ℤ) {A : ℤ}
-    (hA : 0 ≤ A) (hxs : ∀ x ∈ xs, |x| ≤ A) :
-    ∀ y ∈ chunkSumLoop D r acc xs, |y| ≤ |acc| + (xs.length : ℤ) * A := by
-  induction xs generalizing r acc with
-  | nil =>
-    intro _ hy
-    simp [chunkSumLoop] at hy
-  | cons x t ih =>
-    intro y hy
-    have hx := hxs x (List.mem_cons_self ..)
-    have ht : ∀ a ∈ t, |a| ≤ A := fun a ha => hxs a (List.mem_cons_of_mem _ ha)
-    have hadd := abs_add_le acc x
-    rw [chunkSumLoop] at hy
-    split_ifs at hy
-    · rcases List.mem_cons.mp hy with rfl | hy'
-      · simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
-        nlinarith
-      · have hrec := ih 0 0 ht y hy'
-        have := abs_nonneg acc
-        simp only [abs_zero, zero_add, List.length_cons, Nat.cast_add, Nat.cast_one] at hrec ⊢
-        nlinarith
-    · have hrec := ih (r + 1) (acc + x) ht y hy
-      simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
-      linarith
+/-! ### 4. Streaming fixed-chunk integer summation (`radixLinearPass _ (fun _ => 1)`) -/
 
 private structure ChunkSumState where
   chunkLen : ℕ
@@ -706,6 +637,13 @@ private structure ChunkSumState where
 
 private enc_structure encChunkSumState : ChunkSumState where
   chunkLen : encNat, rem : encNat, acc : encIntBin
+
+private def encChunkSumIn : (ℕ × List ℤ) ↪ List Bool :=
+  ⟨fun q => encStreamInput encChunkSumState encIntBin (⟨q.1, 0, 0⟩, q.2),
+    fun _ _ h => by
+      have h' := (encStreamInput encChunkSumState encIntBin).injective h
+      exact Prod.ext (congrArg (fun p => p.1.chunkLen) h')
+        (congrArg (fun p : ChunkSumState × List ℤ => p.2) h')⟩
 
 private def chunkSumNext (q : ChunkSumState × ℤ) : ChunkSumState :=
   let (st, x) := q
@@ -716,113 +654,88 @@ private def chunkSumEmit (q : ChunkSumState × ℤ) : List ℤ :=
   let (st, x) := q
   if st.rem + 1 = st.chunkLen then [st.acc + x] else []
 
-private theorem chunkSum_streamState_inv (s : ChunkSumState) (xs : List ℤ) (j : ℕ)
-    (hj : j ≤ xs.length) :
-    let st := streamState s chunkSumNext xs j
-    st.chunkLen = s.chunkLen ∧ st.rem ≤ s.rem + j ∧
-      |st.acc| ≤ |s.acc| + (j : ℤ) * 2 ^ listMax (fun z => (encIntBin z).length) xs := by
+private theorem chunkSum_streamState_inv (D : ℕ) (xs : List ℤ) (j : ℕ) (hj : j ≤ xs.length) :
+    let st := streamState ⟨D, 0, 0⟩ chunkSumNext xs j
+    st.chunkLen = D ∧ st.rem ≤ j ∧
+      |st.acc| ≤ (j : ℤ) * 2 ^ listMax (fun z => (encIntBin z).length) xs := by
   induction j with
   | zero => simp
   | succ j ih =>
     obtain ⟨hD, hr, ha⟩ := ih (by omega)
     rw [streamState_succ (hj := hj)]
     revert hD hr ha
-    generalize streamState s chunkSumNext xs j = st
+    generalize streamState ⟨D, 0, 0⟩ chunkSumNext xs j = st
     intro hD hr ha
     have hx := abs_le_two_pow_listMax_encIntBin (List.getElem_mem hj)
     dsimp only [chunkSumNext]
     split_ifs
-    · exact ⟨hD, Nat.zero_le _, by have := abs_nonneg s.acc; positivity⟩
+    · exact ⟨hD, Nat.zero_le _, by positivity⟩
     · exact ⟨hD, Nat.succ_le_succ hr, (abs_add_le _ _).trans ((add_le_add ha hx).trans_eq
         (by push_cast; ring))⟩
 
-private theorem chunkSum_int_len_le (q : ChunkSumState × List ℤ) (z : ℤ)
-    (hz : |z| ≤ |q.1.acc| + (q.2.length : ℤ) * 2 ^ listMax (fun x => (encIntBin x).length) q.2) :
-    (encIntBin z).length ≤
-      ((encNat q.1.chunkLen).length + (encNat q.1.rem).length + (encIntBin q.1.acc).length +
-        q.2.length.size + listMax (fun x => (encIntBin x).length) q.2) + 3 := by
-  set W := (encNat q.1.chunkLen).length + (encNat q.1.rem).length + (encIntBin q.1.acc).length +
-    q.2.length.size + listMax (fun x => (encIntBin x).length) q.2
-  have h1 : |q.1.acc| ≤ (2 : ℤ) ^ W :=
-    (int_abs_le_two_pow_size q.1.acc).trans (pow_le_pow_right₀ (by decide)
-      (by have := length_encIntBin q.1.acc; dsimp only [W]; omega))
-  have h2 : (q.2.length : ℤ) * 2 ^ listMax (fun x => (encIntBin x).length) q.2 ≤ (2 : ℤ) ^ W :=
-    (mul_le_mul_of_nonneg_right (by exact_mod_cast (Nat.lt_size_self q.2.length).le)
-      (by positivity)).trans ((pow_add ..).symm.le.trans
-        (pow_le_pow_right₀ (by decide) (by dsimp only [W]; omega)))
-  have h3 : |z| ≤ ((2 : ℕ) : ℤ) * 2 ^ W := by push_cast; linarith
-  have hsz := int_size_of_abs_le_mul_two_pow h3
-  have h2s : (2 : ℕ).size = 2 := by decide
-  rw [length_encIntBin]
-  omega
-
-private theorem chunkSumLoop_eq_streamEmit (D r : ℕ) (acc : ℤ) (xs : List ℤ) :
-    encList encIntBin (chunkSumLoop D r acc xs) =
+private theorem radixPassLoop_one_eq_streamEmit (D r : ℕ) (acc : ℤ) (xs : List ℤ) :
+    encList encIntBin (radixPassLoop D (fun _ => 1) r acc xs) =
       streamEmit chunkSumNext (fun q => encList encIntBin (chunkSumEmit q)) ⟨D, r, acc⟩ xs := by
   induction xs generalizing r acc with
   | nil => rfl
   | cons x t ih =>
-    rw [chunkSumLoop, streamEmit]
+    rw [radixPassLoop, streamEmit]
     by_cases h : r + 1 = D
     · rw [ite_eq_left h, show chunkSumNext _ = ⟨D, 0, 0⟩ by simp [chunkSumNext, h],
         show chunkSumEmit _ = [acc + x] by simp [chunkSumEmit, h], ← ih, ← encList_append]
-      rfl
+      simp
     · rw [ite_eq_right h, show chunkSumNext _ = ⟨D, r + 1, acc + x⟩ by simp [chunkSumNext, h],
         show chunkSumEmit _ = [] by simp [chunkSumEmit, h], ← ih, ← encList_append]
-      rfl
+      simp
 
 private theorem computableInO_chunkSum_raw :
-    let Wst (q : ChunkSumState × List ℤ) :=
-      (encNat q.1.chunkLen).length + (encNat q.1.rem).length + (encIntBin q.1.acc).length +
-        q.2.length.size + listMax (fun z => (encIntBin z).length) q.2
-    ∃ d, ComputableInO (fun q : ChunkSumState × List ℤ =>
-        chunkSumLoop q.1.chunkLen q.1.rem q.1.acc q.2)
-      (encStreamInput encChunkSumState encIntBin) (encList encIntBin)
-      (fun q => (encStreamInput encChunkSumState encIntBin q).length +
-        (q.2.length + 1) * (Wst q + 1) ^ d)
+    let Wst (q : ℕ × List ℤ) :=
+      q.1.size + q.2.length.size + listMax (fun z => (encIntBin z).length) q.2
+    ∃ d, ComputableInO (fun q : ℕ × List ℤ => radixLinearPass q.1 (fun _ => 1) q.2)
+      encChunkSumIn (encList encIntBin)
+      (fun q => (encChunkSumIn q).length + (q.2.length + 1) * (Wst q + 1) ^ d)
       (fun q => (Wst q + 1) ^ d + (q.2.length + 1) * (Wst q + 1)) := by
   have hnext : ComputableInPolyTime chunkSumNext (encProd encChunkSumState encIntBin)
       encChunkSumState := by polytime [chunkSumNext]
   have hemit : ComputableInPolyTime chunkSumEmit (encProd encChunkSumState encIntBin)
       (encList encIntBin) := by polytime [chunkSumEmit]
-  let Wst (q : ChunkSumState × List ℤ) :=
-    (encNat q.1.chunkLen).length + (encNat q.1.rem).length + (encIntBin q.1.acc).length +
-      q.2.length.size + listMax (fun z => (encIntBin z).length) q.2
-  exact ComputableInO.streamFold (encIn := encStreamInput encChunkSumState encIntBin)
-    (init := Prod.fst) (elems := Prod.snd) (fun _ => rfl) hnext hemit
-    (fun ⟨⟨D, r, acc⟩, xs⟩ => chunkSumLoop_eq_streamEmit D r acc xs) (lMax := Wst)
+  let Wst (q : ℕ × List ℤ) :=
+    q.1.size + q.2.length.size + listMax (fun z => (encIntBin z).length) q.2
+  exact ComputableInO.streamFold (encIn := encChunkSumIn) (init := fun q => ⟨q.1, 0, 0⟩)
+    (elems := Prod.snd) (fun _ => rfl) hnext hemit
+    (fun ⟨D, xs⟩ => radixPassLoop_one_eq_streamEmit D 0 0 xs) (lMax := Wst)
     (B := fun q => (q.2.length + 1) * (Wst q + 1)) 12
     (fun q j hj => by
       obtain ⟨hD, hr, ha⟩ := chunkSum_streamState_inv q.1 q.2 j hj
-      have hr' :
-          (streamState q.1 chunkSumNext q.2 j).rem.size ≤ q.1.rem.size + q.2.length.size + 1 :=
-        (Nat.size_le_size (hr.trans (Nat.add_le_add_left hj _))).trans
-          (by have := Nat.size_add_le_max q.1.rem q.2.length; omega)
-      have ha' := chunkSum_int_len_le q (streamState q.1 chunkSumNext q.2 j).acc (by
-        have hmul := mul_le_mul_of_nonneg_right (by exact_mod_cast hj : (j : ℤ) ≤ q.2.length)
-          (by positivity : (0 : ℤ) ≤ 2 ^ listMax (fun z => (encIntBin z).length) q.2)
-        linarith)
-      rw [length_encNat_eq_size, length_encNat_eq_size] at ha'
-      have hst_len : (encChunkSumState (streamState q.1 chunkSumNext q.2 j)).length ≤
-          4 * (encNat q.1.chunkLen).length + 4 * (streamState q.1 chunkSumNext q.2 j).rem.size +
-            (encIntBin (streamState q.1 chunkSumNext q.2 j).acc).length + 3 := by
-        enc_len [encChunkSumState_apply, encChunkSumStateFields, hD, length_encNat_eq_size]
-      dsimp only [Wst] at ha' ⊢
-      simp only [length_encNat_eq_size] at hst_len ⊢
+      have hr' : (streamState ⟨q.1, 0, 0⟩ chunkSumNext q.2 j).rem.size ≤ q.2.length.size :=
+        Nat.size_le_size (hr.trans hj)
+      have ha' : (streamState ⟨q.1, 0, 0⟩ chunkSumNext q.2 j).acc.natAbs.size ≤
+          q.2.length.size + listMax (fun z => (encIntBin z).length) q.2 :=
+        int_size_of_abs_le_mul_two_pow
+          (ha.trans (mul_le_mul_of_nonneg_right (by exact_mod_cast hj) (by positivity)))
+      have hst_len : (encChunkSumState (streamState ⟨q.1, 0, 0⟩ chunkSumNext q.2 j)).length ≤
+          2 * q.1.size + 2 * (streamState ⟨q.1, 0, 0⟩ chunkSumNext q.2 j).rem.size +
+            (streamState ⟨q.1, 0, 0⟩ chunkSumNext q.2 j).acc.natAbs.size + 3 := by
+        enc_len [encChunkSumState_apply, encChunkSumStateFields, hD, length_encNat_eq_size,
+          length_encIntBin]
+      dsimp only [Wst]
       omega)
     (fun q j hj => by
       have := le_listMax (f := fun z => (encIntBin z).length) (List.getElem_mem hj)
       dsimp only [Wst]; omega)
-    ⟨10, fun q => by
-      have hmem : ∀ y ∈ chunkSumLoop q.1.chunkLen q.1.rem q.1.acc q.2,
-          (encIntBin y).length ≤ Wst q + 3 :=
-        fun y hy => chunkSum_int_len_le q y (chunkSumLoop_abs_le _ _ _ _ (by positivity)
-          (fun _ hx => abs_le_two_pow_listMax_encIntBin hx) y hy)
-      have hl := length_encList_le_mul encIntBin (chunkSumLoop_length_le ..) hmem
+    ⟨4, fun q => by
+      have hmem : ∀ y ∈ radixLinearPass q.1 (fun _ => 1) q.2,
+          (encIntBin y).length ≤ Wst q + 1 := fun y hy => by
+        have ha := abs_mem_radixLinearPass_le (w := fun _ => 1) (fun _ _ => by simp)
+          (fun _ hx => abs_le_two_pow_listMax_encIntBin hx) hy
+        rw [length_encIntBin]
+        have := int_size_of_abs_le_mul_two_pow ha
+        dsimp only [Wst]; omega
+      have hl := length_encList_le_mul encIntBin (length_radixLinearPass_le q.1 _ q.2) hmem
       nlinarith⟩
 
-/-- Realizes `chunkSumLoop (DFn x) 0 0 (xsFn x)` in `linearPolyBox` native `MultiTapeTM` time and
-space. -/
+/-- Realizes fixed-chunk summation `radixLinearPass (DFn x) (fun _ => 1) (xsFn x)` in
+`linearPolyBox` native `MultiTapeTM` time and space. -/
 theorem computableInO_chunkSum_box {ι : Type} {encIn : ι ↪ List Bool}
     {N W DFn : ι → ℕ} {dD dX : ℕ} {xsFn : ι → List ℤ}
     (hD : ComputableInO DFn encIn encNat
@@ -835,7 +748,8 @@ theorem computableInO_chunkSum_box {ι : Type} {encIn : ι ↪ List Bool}
     (hD_sz : (fun x => (encNat (DFn x)).length) ≼ W)
     (hxs_len : (fun x => (xsFn x).length) ≼ N)
     (hxs_mem : ∃ c, ∀ x, ∀ z ∈ xsFn x, (encIntBin z).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => chunkSumLoop (DFn x) 0 0 (xsFn x)) encIn (encList encIntBin)
+    ∃ d, ComputableInO (fun x => radixLinearPass (DFn x) (fun _ => 1) (xsFn x))
+      encIn (encList encIntBin)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
   obtain ⟨dcs, hcs⟩ := computableInO_chunkSum_raw
@@ -843,19 +757,21 @@ theorem computableInO_chunkSum_box {ι : Type} {encIn : ι ↪ List Bool}
   have hzeroN := computableInO_const_box (encIn := encIn) (encA := encNat) (N := N) (W := W) dD 0
   have hzeroZ := computableInO_const_box (encIn := encIn) (encA := encIntBin) (N := N) (W := W) dD
     (0 : ℤ)
-  have hlen_sz := BigOLe.size_of_le_bound hxs_len hNsz
+  have hinit_box : ComputableInO (fun x => (⟨DFn x, 0, 0⟩ : ChunkSumState)) encIn encChunkSumState
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dD)
+      (fun x => linearPolyBox (encIn x).length (N x) (W x) dD) :=
+    (encChunkSumState_mk_inO hD hzeroN hzeroZ).weaken
+      ⟨3, fun _ => by dsimp only; omega⟩ ⟨3, fun _ => by dsimp only; omega⟩
   have hinit_len : (fun x => (encChunkSumState ⟨DFn x, 0, 0⟩).length) ≼ W :=
     (BigOLe.of_le (v := fun x => 4 * (encNat (DFn x)).length + 10) fun x => by
       enc_len [encChunkSumState_apply, encChunkSumStateFields, length_encNat_eq_size,
         length_encIntBin, Nat.size_zero, Int.natAbs_zero]).trans (by bigO)
+  have hD_sz' : (fun x => (DFn x).size) ≼ W := by simpa only [length_encNat_eq_size] using hD_sz
+  have hlen_sz := BigOLe.size_of_le_bound hxs_len hNsz
   have hmax := BigOLe.listMax_of_mem_le hcX
-  have hWst : (fun x => (encNat (DFn x)).length + (encNat 0).length + (encIntBin 0).length +
-      (xsFn x).length.size + listMax (fun z => (encIntBin z).length) (xsFn x)) ≼ W := by bigO
-  have hinit_box : ComputableInO (fun x => (⟨DFn x, 0, 0⟩ : ChunkSumState)) encIn encChunkSumState
-      (fun x => linearPolyBox (encIn x).length (N x) (W x) dD)
-      (fun x => linearPolyBox (encIn x).length (N x) (W x) dD) := by
-    have hmk := encChunkSumState_mk_inO hD hzeroN hzeroZ
-    exact hmk.weaken ⟨3, fun _ => by dsimp only; omega⟩ ⟨3, fun _ => by dsimp only; omega⟩
-  exact computableInO_streamFold_box hcs hinit_box hxs hinit_len hxs_len ⟨cX, hcX⟩ hWst
+  have hWst : (fun x => (DFn x).size + (xsFn x).length.size +
+      listMax (fun z => (encIntBin z).length) (xsFn x)) ≼ W := by bigO
+  exact streamFold_box_of_enc (argFn := fun x => (DFn x, xsFn x)) (elems := Prod.snd)
+    hcs hinit_box hxs (fun _ => rfl) (fun _ => rfl) hinit_len hxs_len ⟨cX, hcX⟩ hWst
 
 end Turing.MultiTapeTM

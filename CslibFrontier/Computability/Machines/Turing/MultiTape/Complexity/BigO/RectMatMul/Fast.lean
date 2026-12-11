@@ -396,26 +396,21 @@ private theorem fastLen_size_le (inp : RectMatMulInput) :
     (fastLen inp).size ≤ 60 * (fastWidth inp + 1) := by
   set m := Nat.clog 4 (max 1 inp.D)
   have hm : m ≤ inp.D.size := clog4_max_le_size inp.D
-  have hT_le : numBands (10 * m) m inp.N ≤ inp.N + 1 :=
-    Nat.add_sub_one_div_le_succ inp.N (bandSize_pos (by omega : m ≤ 10 * m))
+  have hT_le : numBands (10 * m) m inp.N ≤ inp.N :=
+    Nat.add_sub_one_div_le inp.N (bandSize_pos (by omega : m ≤ 10 * m))
   have h10 : 10 ^ (10 * m) < 2 ^ (40 * m + 1) :=
     Nat.size_le.mp ((Nat.size_pow_le 10 (10 * m)).trans
       (by rw [show (10 : ℕ).size = 4 by decide]; omega))
-  have hTsq : numBands (10 * m) m inp.N ^ 2 < 2 ^ (2 * inp.N.size + 2) := by
-    have h1 : numBands (10 * m) m inp.N < 2 ^ (inp.N.size + 1) :=
-      hT_le.trans_lt (by rw [pow_succ]; have := Nat.lt_size_self inp.N; omega)
-    calc numBands (10 * m) m inp.N ^ 2 < (2 ^ (inp.N.size + 1)) ^ 2 :=
-          Nat.pow_lt_pow_left h1 (by decide)
-      _ = 2 ^ (2 * inp.N.size + 2) := by
-          rw [← pow_mul, show (inp.N.size + 1) * 2 = 2 * inp.N.size + 2 by ring]
-  have hterm1 : numBands (10 * m) m inp.N ^ 2 * 10 ^ (10 * m) <
-      2 ^ (2 * inp.N.size + 40 * m + 3) := by
-    rw [show 2 * inp.N.size + 40 * m + 3 = (2 * inp.N.size + 2) + (40 * m + 1) by omega, pow_add]
-    exact Nat.mul_lt_mul_of_lt_of_lt hTsq h10
   have hNsq : inp.N ^ 2 < 2 ^ (2 * inp.N.size) := by
     calc inp.N ^ 2 < (2 ^ inp.N.size) ^ 2 :=
           Nat.pow_lt_pow_left (Nat.lt_size_self inp.N) (by decide)
       _ = 2 ^ (2 * inp.N.size) := by rw [← pow_mul, mul_comm]
+  have hTsq : numBands (10 * m) m inp.N ^ 2 < 2 ^ (2 * inp.N.size) :=
+    (Nat.pow_le_pow_left hT_le 2).trans_lt hNsq
+  have hterm1 : numBands (10 * m) m inp.N ^ 2 * 10 ^ (10 * m) <
+      2 ^ (2 * inp.N.size + (40 * m + 1)) := by
+    rw [pow_add]
+    exact Nat.mul_lt_mul_of_lt_of_lt hTsq h10
   refine Nat.size_le.mpr ?_
   have hpow_le (k : ℕ) (hk : k ≤ 60 * (fastWidth inp + 1) - 4) :
       2 ^ k ≤ 2 ^ (60 * (fastWidth inp + 1) - 4) := Nat.pow_le_pow_right (by decide) hk
