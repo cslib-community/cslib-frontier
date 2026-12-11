@@ -364,17 +364,17 @@ theorem irrationalThreePlayerGame_cost_int (i : Fin 3) (s : Fin 3 → Bool) :
   · refine ⟨if s 0 then 2 * (if s 1 then (1 : ℤ) else 0) +
         (if s 1 then (1 : ℤ) else 0) * (if s 2 then (1 : ℤ) else 0) - 1 else 0, ?_, ?_⟩
     · simp only [irrationalThreePlayerGame]
-      split_ifs <;> push_cast <;> rfl
+      split_ifs <;> push_cast <;> norm_num
     · split_ifs <;> decide
   · refine ⟨if s 1 then 1 - 2 * (if s 2 then (1 : ℤ) else 0) -
         (if s 0 then (1 : ℤ) else 0) * (if s 2 then (1 : ℤ) else 0) else 0, ?_, ?_⟩
     · simp only [irrationalThreePlayerGame]
-      split_ifs <;> push_cast <;> rfl
+      split_ifs <;> push_cast <;> norm_num
     · split_ifs <;> decide
   · refine ⟨if s 2 then 1 - 2 * (if s 0 then (1 : ℤ) else 0) -
         (if s 0 then (1 : ℤ) else 0) * (if s 1 then (1 : ℤ) else 0) else 0, ?_, ?_⟩
     · simp only [irrationalThreePlayerGame]
-      split_ifs <;> push_cast <;> rfl
+      split_ifs <;> push_cast <;> norm_num
     · split_ifs <;> decide
 
 /-- Every cost entry of `irrationalThreePlayerGame` is rational. -/
@@ -434,7 +434,7 @@ theorem isMixedNash_irrationalThreePlayerGame_iff {p : Fin 3 → Bool → ℝ} :
     have hpos (i : Fin 3) : 0 < p i true ∧ 0 < p i false :=
       ⟨lt_of_le_of_ne ((hp.1 i).nonneg true) (hnb i false).symm,
        lt_of_le_of_ne ((hp.1 i).nonneg false) fun h =>
-         hnb i true (by rw [if_pos rfl]; linarith [(hp.1 i).bool_apply_false])⟩
+         hnb i true (by rw [ite_eq_left rfl]; linarith [(hp.1 i).bool_apply_false])⟩
     have heq (i : Fin 3) : p (i + 1) true * (2 + p (i + 2) true) = 1 := by
       have h := (hp.deviationCost_eq_of_pos i (hpos i).1).trans
         (hp.deviationCost_eq_of_pos i (hpos i).2).symm
