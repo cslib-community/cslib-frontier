@@ -39,11 +39,12 @@ public section
 namespace Polynomial
 
 open scoped BigOperators
+open Cslib.ForMathlib.Polynomial (derivativeSign)
 
 /-- Weight the signs of derivative orders one through `D` by the least residues of powers
 of `t` modulo `p`. In particular, order one has weight `1 % p`. -/
 @[expose] noncomputable def derivativeFingerprint (q : Polynomial ℝ) (D p t : ℕ) (x : ℝ) : ℤ :=
-  ∑ i : Fin D, ((t ^ i.val % p : ℕ) : ℤ) * (q.derivativeSign x (i.val + 1) : ℤ)
+  ∑ i : Fin D, ((t ^ i.val % p : ℕ) : ℤ) * (derivativeSign q x (i.val + 1) : ℤ)
 
 /-- At a positive modulus, the target magnitude is at most the degree bound times the modulus. -/
 theorem natAbs_derivativeFingerprint_le (q : Polynomial ℝ) (D p t : ℕ) (x : ℝ)
@@ -55,8 +56,8 @@ theorem natAbs_derivativeFingerprint_le (q : Polynomial ℝ) (D p t : ℕ) (x : 
       apply Finset.sum_le_sum
       intro i _
       rw [Int.natAbs_mul, Int.natAbs_natCast]
-      have hs : (q.derivativeSign x (i.val + 1) : ℤ).natAbs ≤ 1 := by
-        cases q.derivativeSign x (i.val + 1) <;> decide
+      have hs : (derivativeSign q x (i.val + 1) : ℤ).natAbs ≤ 1 := by
+        cases derivativeSign q x (i.val + 1) <;> decide
       exact (Nat.mul_le_mul (Nat.mod_lt _ hp).le hs).trans_eq (Nat.mul_one _)
     _ = D * p := by simp
 
@@ -110,10 +111,10 @@ theorem exists_derivativeFingerprint_injOn_roots (q : Polynomial ℝ) (hq : q �
   have hcard : Fintype.card S ≤ D := by
     rw [Fintype.card_coe]
     exact (q.roots.toFinset_card_le.trans (card_roots' q)).trans hD
-  let signs (x : S) (i : Fin D) : ℤ := q.derivativeSign x (i.val + 1)
+  let signs (x : S) (i : Fin D) : ℤ := derivativeSign q x (i.val + 1)
   have hb (x : S) (i : Fin D) : -1 ≤ signs x i ∧ signs x i ≤ 1 := by
     dsimp only [signs]
-    cases q.derivativeSign x (i.val + 1) <;> decide
+    cases derivativeSign q x (i.val + 1) <;> decide
   have hcast {u v : ℤ} (hu' : -1 ≤ u ∧ u ≤ 1) (hv : -1 ≤ v ∧ v ≤ 1)
       (he : (u : ZMod p) = (v : ZMod p)) : u = v := by
     have hd := (ZMod.intCast_eq_intCast_iff_dvd_sub u v p).mp he
@@ -129,9 +130,9 @@ theorem exists_derivativeFingerprint_injOn_roots (q : Polynomial ℝ) (hq : q �
     funext i
     have hs := hcast (hb x i) (hb y i) (congrFun he i)
     dsimp only [signs] at hs
-    change q.derivativeSign x (i.val + 1) = q.derivativeSign y (i.val + 1)
-    generalize q.derivativeSign x (i.val + 1) = s at hs ⊢
-    generalize q.derivativeSign y (i.val + 1) = u at hs ⊢
+    change derivativeSign q x (i.val + 1) = derivativeSign q y (i.val + 1)
+    generalize derivativeSign q x (i.val + 1) = s at hs ⊢
+    generalize derivativeSign q y (i.val + 1) = u at hs ⊢
     cases s <;> cases u <;> norm_num at hs <;> rfl
   have hK : D * Fintype.card S ^ 2 < Fintype.card (ZMod p) := by
     rw [ZMod.card]
