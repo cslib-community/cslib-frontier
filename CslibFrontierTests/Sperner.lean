@@ -139,13 +139,37 @@ private def σSimplex2 : Simplex.KuhnSimplex 2 2 :=
     fun j => by fin_cases j <;> decide,
     fun j hj _ => by obtain rfl : j = 0 := by omega; decide +revert⟩
 
+private lemma σSimplex2_vertex (k : Fin 3) :
+    σSimplex2.vertex k = ![![0, 0, 2], ![0, 1, 1], ![1, 0, 1]] k := by
+  ext i
+  fin_cases i
+  · rw [Simplex.KuhnSimplex.vertex_eq, Simplex.cumToBary_zero,
+      Simplex.KuhnSimplex.cumVertex_apply]
+    fin_cases k <;> decide
+  · rw [Simplex.KuhnSimplex.vertex_eq]
+    change Simplex.cumToBary 2 (σSimplex2.cumVertex k) (0 : Fin 2).succ.castSucc = _
+    rw [Simplex.cumToBary_succ_castSucc, Simplex.KuhnSimplex.cumVertex_apply,
+      Simplex.KuhnSimplex.cumVertex_apply]
+    fin_cases k <;> decide
+  · rw [Simplex.KuhnSimplex.vertex_eq]
+    change Simplex.cumToBary 2 (σSimplex2.cumVertex k) (Fin.last 2) = _
+    rw [Simplex.cumToBary_last, Simplex.KuhnSimplex.cumVertex_apply]
+    fin_cases k <;> decide
+
 -- Concrete simplex checks: rainbow witness, `vertex_diff_le_one`, parity, and boundary sharpness.
 example :
     σSimplex2.IsRainbow cSimplex2 ∧
     σSimplex2.vertex 0 2 = 2 ∧ σSimplex2.vertex 1 1 = 1 ∧ σSimplex2.vertex 2 0 = 1 ∧
     |((σSimplex2.vertex 0 2 : ℤ) - (σSimplex2.vertex 2 2 : ℤ))| ≤ 1 := by
-  refine ⟨by decide, by decide, by decide, by decide, ?_⟩
-  exact σSimplex2.vertex_diff_le_one 0 2 2
+  have hcol : ∀ k : Fin 3, cSimplex2 (σSimplex2.vertex k) = ![2, 1, 0] k := fun k => by
+    rw [σSimplex2_vertex]
+    fin_cases k <;> decide
+  refine ⟨?_, ?_, ?_, ?_, σSimplex2.vertex_diff_le_one 0 2 2⟩
+  · simp only [Simplex.KuhnSimplex.IsRainbow, hcol]
+    decide
+  · simp only [σSimplex2_vertex]; decide
+  · simp only [σSimplex2_vertex]; decide
+  · simp only [σSimplex2_vertex]; decide
 
 example :
     Odd ((Simplex.allKuhnSimplices 0 2).filter (Simplex.KuhnSimplex.IsRainbow cSimplex0)).card ∧

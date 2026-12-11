@@ -15,6 +15,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.Group.Int
 
 /-!
 # Sperner's lemma on the Kuhn-triangulated standard simplex
@@ -465,7 +466,7 @@ private lemma isPanchromatic_toKuhn_iff {d N : ℕ}
   · obtain ⟨k, hk⟩ := h b
     exact ⟨k.rev, hk⟩
   · obtain ⟨k, hk⟩ := h b
-    exact ⟨k.rev, by rw [Fin.rev_rev]; exact hk⟩
+    exact ⟨k.rev, by dsimp only; rw [Fin.rev_rev]; exact hk⟩
 
 /-- **Sperner's Lemma (Freudenthal / Kuhn Triangulation):**
 For any dimension `d : ℕ`, subdivision `N : ℕ`, and proper Sperner coloring
@@ -480,9 +481,9 @@ theorem odd_card_isRainbow (d : ℕ) {N : ℕ}
     refine Finset.card_bij
       (fun σ _ => (⟨σ.base, σ.perm.symm.trans Fin.revPerm⟩ : Cslib.Sperner.KuhnSimplex d))
       (fun σ hσ => ?_) (fun σ₁ _ σ₂ _ heq => ?_) (fun s hs => ?_)
-    · rw [mem_filter, mem_allKuhnSimplices, true_and] at hσ
+    · rw [mem_filter] at hσ
       rw [mem_filter, Cslib.Sperner.mem_kuhnSimplices, isPanchromatic_toKuhn_iff]
-      exact ⟨σ.lt_N, hσ⟩
+      exact ⟨σ.lt_N, hσ.2⟩
     · simp only [Cslib.Sperner.KuhnSimplex.mk.injEq] at heq
       refine KuhnSimplex.ext heq.1 ?_
       have hsymm : σ₁.perm.symm = σ₂.perm.symm := Equiv.ext fun i => by
@@ -515,7 +516,10 @@ one rainbow Kuhn simplex. (When `N = 0`, `hc` is vacuously unsatisfiable.) -/
 theorem exists_isRainbow (d : ℕ) {N : ℕ}
     (c : (Fin (d + 1) → ℕ) → Fin (d + 1)) (hc : IsSpernerColoring d N c) :
     ∃ σ : KuhnSimplex d N, σ.IsRainbow c := by
-  obtain ⟨σ, hσ⟩ := Finset.card_pos.mp (odd_card_isRainbow d c hc).pos
+  have hpos : 0 < ((allKuhnSimplices d N).filter (KuhnSimplex.IsRainbow c)).card := by
+    obtain ⟨k, hk⟩ := odd_card_isRainbow d c hc
+    omega
+  obtain ⟨σ, hσ⟩ := Finset.card_pos.mp hpos
   exact ⟨σ, (mem_filter.mp hσ).2⟩
 
 end HypergridReduction
