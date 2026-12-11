@@ -60,8 +60,9 @@ on `#13297`. Source-width space fit bounds `hfit₀_w₁` and `hpeak_w₁` are g
   multi-limb state initialization, operation-input preparation, and decoding helpers for
   `rRandBidirRegs`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.FiberExecRProgramDist`, `haltedDataPMF`,
-  `FiberStateSteps`, `FiberOblivSteps`: adaptive-adversary flat `RProgram` execution predicates and
-  limiting halted-state distribution modulo `rBidirHaltedFiber`.
+  `FiberStateSteps`, `FiberOblivSteps` (specializing `SeedCoupled.PrefixExecSteps`):
+  adaptive-adversary flat `RProgram` execution predicates and limiting halted-state distribution
+  modulo `rBidirHaltedFiber`.
 
 ## Main results
 
@@ -69,6 +70,8 @@ on `#13297`. Source-width space fit bounds `hfit₀_w₁` and `hpeak_w₁` are g
   for `rInitMultiData`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.haltedDataPMF_apply`, `haltedDataPMF_spec`:
   point-mass formula, decoded pushforward, and support invariants for `haltedDataPMF`.
+* `Cslib.DataStructure.WordRAM.Resizable.WordSize.FiberStateSteps.caller_mem`: preserves the caller
+  memory prefix `[0, base)` across `FiberStateSteps`.
 * `Cslib.DataStructure.WordRAM.Resizable.WordSize.not_fiberExecRProgramDist_halt`,
   `not_fiberStateSteps_halt`, `not_fiberOblivSteps_halt`: soundness checks rejecting trivial
   one-instruction `[.halt out]` stubs.
@@ -126,7 +129,8 @@ private theorem peakFitsOpSeq_of_packed {D : StateTransitionSpec.{u, v, z}}
   | nil => trivial
   | cons o os ih =>
     refine ⟨?_, fun s' a hst => ih (h.2 s' a hst)⟩
-    simpa using fits_src_of_packed_guard hw₂ h.1 (fun hlt => absurd hlt (Nat.not_lt.mpr hge))
+    simpa using fits_src_of_packed_guard (by omega) h.1
+      (fun hlt => absurd hlt (Nat.not_lt.mpr hge))
 
 private theorem obliviousPeakFits_of_packed {Op : Type u}
     {base w₁ w₂ : ℕ} {peak : List Op → Op → ℕ} {pref ops : List Op}
@@ -138,7 +142,8 @@ private theorem obliviousPeakFits_of_packed {Op : Type u}
   | nil => trivial
   | cons o os ih =>
     refine ⟨?_, ih h.2⟩
-    simpa using fits_src_of_packed_guard hw₂ h.1 (fun hlt => absurd hlt (Nat.not_lt.mpr hge))
+    simpa using fits_src_of_packed_guard (by omega) h.1
+      (fun hlt => absurd hlt (Nat.not_lt.mpr hge))
 
 /-- Canonical initial empty-frontier target state encoding `srcRegs : Fin r → ℕ` in multi-limb
 form above `bgMem` on `[0, base)`, delegating to `initBidirData` at `S = 0`. -/
@@ -151,7 +156,7 @@ form above `bgMem` on `[0, base)`, delegating to `initBidirData` at `S = 0`. -/
 
 /-- `rInitMultiData` is `w₂`-bounded and satisfies `RMultiRel` for `⟨srcRegs, fun _ => 0, 0⟩`. -/
 theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r → ℕ} {bgMem : ℕ → ℕ}
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : Fits w₂ w₁) (hbase : Fits w₂ base)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hw₁_fit : w₂ < w₁ → Fits w₂ w₁) (hbase : Fits w₂ base)
     (hsrc : ∀ i, Fits w₁ (srcRegs i)) (hbg : ∀ addr < base, Fits w₂ (bgMem addr)) :
     let tgt₀ := rInitMultiData C a base w₁ w₂ srcRegs bgMem
     tgt₀.Bounded w₂ ∧
@@ -161,6 +166,8 @@ theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r
   let cap := oversampleCap C a
   let bg := fun addr => if addr < base then bgMem addr else 0
   let z := initBidirData r (3 * cap) base 0 w₁ w₂ ⟨srcRegs, fun _ => 0⟩ bg
+  have hw₁' : Fits w₂ w₁ := (le_or_gt w₁ w₂).elim (fun h => lt_of_le_of_lt h Nat.lt_two_pow_self)
+    hw₁_fit
   have hbg' : ∀ addr, Fits w₂ (bg addr) := fun addr => by
     dsimp only [bg]
     split_ifs with h
@@ -169,7 +176,7 @@ theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r
   have hcap : 2 ^ w₁ ≤ radix w₂ ^ (3 * cap) :=
     two_pow_le_radix_pow (width_le_three_mul_half hw₂ (cap_mul_le (a := a) hC))
   obtain ⟨hzb, hzr, hzm⟩ := initBidirData_multiRel (x₀ := ⟨srcRegs, fun _ => 0⟩) hw₂ hcap hbase
-    hw₁_fit ⟨hsrc, fun _ => fits_zero w₁⟩ hbg'
+    hw₁' ⟨hsrc, fun _ => fits_zero w₁⟩ hbg'
   have hzmem : z.mem = bg := funext fun a => hzm a (by
     rw [packedWords_zero, Nat.add_zero]
     exact lt_or_ge a base)
@@ -177,7 +184,7 @@ theorem rInitMultiData_rel {r : ℕ} (C a base w₁ w₂ : ℕ) {srcRegs : Fin r
     (x := ⟨fun _ => 0, bg, base⟩) (z := z)
     ⟨⟨hsrc, fun _ => fits_zero w₁⟩, fits_zero w₁, fun _ _ => rfl⟩
     ⟨⟨fun _ => fits_zero w₂, hbg'⟩, hbase, fun addr ha => ite_eq_right (Nat.not_lt.mpr ha)⟩
-    hzb hzmem hzr (by simp [packedWords_zero]) rfl rfl
+    hzb hzmem hzr (by simp [packedWords_zero]) rfl
   have hext : rInitMultiData C a base w₁ w₂ srcRegs bgMem =
       ⟨(z.extend (Fin.castAdd 3) ⟨fun _ => 0, bg⟩).regs, z.mem, base⟩ := by
     refine RData.ext (funext fun q => ?_) rfl rfl
@@ -308,45 +315,30 @@ private theorem haltedPair_mass_eq_one {B : Basis} {r C a base w₁ w₂ : ℕ}
     evalRandDemonic_halted_mono w₂ adv p ⟨0, tgt⟩ q.1 q.2
   have hle_one : (∑' q, f q) ≤ 1 := by
     rw [ENNReal.tsum_iSup_of_monotone hmono]
-    refine iSup_le fun t => ?_
-    let hfn := (Set.range mkH).indicator (evalRandDemonic w₂ adv p t ⟨0, tgt⟩)
-    have hbij : (∑' q, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (mkH q)) = ∑' cfg, hfn cfg :=
-      (tsum_congr fun q => by simp [hfn]).trans
-        (hinj.tsum_eq fun _ hx => by_contra fun hn => hx (Set.indicator_of_notMem hn _))
-    exact hbij.le.trans ((tsum_le_tsum (Set.indicator_le_self _ _)).trans (PMF.tsum_coe _).le)
+    exact iSup_le fun t => (tsum_comp_le_tsum_of_injective hinj _).trans (PMF.tsum_coe _).le
   have hby_y (y) : (∑' q, if good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y then f q else 0) =
       μ y := by
     rw [← hfib.2.2.2.2 adv y]
     have hiff (q : ℕ × RData (rRandBidirRegs r C a)) :
         mkH q ∈ rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y ↔
-          good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y := by
-      constructor
-      · rintro ⟨_, _, h, hrel, hmem⟩
-        cases h
-        have hdeq : rRandDecode r C a base w₁ w₂ q.2 = y := rDecode_eq hrel
-        exact ⟨⟨hdeq.symm ▸ hrel, hmem⟩, hdeq⟩
-      · exact fun hq => ⟨q.1, q.2, rfl, hq.2 ▸ hq.1.1, hq.1.2⟩
+          good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y :=
+      ⟨fun ⟨_, _, h, hrel, hmem⟩ => by
+          cases h
+          have hd : rRandDecode r C a base w₁ w₂ q.2 = y := rDecode_eq hrel
+          exact ⟨⟨hd.symm ▸ hrel, hmem⟩, hd⟩,
+        fun hq => ⟨q.1, q.2, rfl, hq.2 ▸ hq.1.1, hq.1.2⟩⟩
     have hstep (t) : (evalRandDemonic w₂ adv p t ⟨0, tgt⟩).toOuterMeasure
         (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y) =
         ∑' q, if good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y then
           evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (mkH q) else 0 := by
-      let g := (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y).indicator
-        (evalRandDemonic w₂ adv p t ⟨0, tgt⟩)
-      have hsupp_g : ∀ cfg ∈ Function.support g, cfg ∈ Set.range mkH := fun cfg hx => by_contra
-        fun hc => hx (Set.indicator_of_notMem (fun hm => by
-          obtain ⟨v, d, h, _⟩ := hm
-          exact hc ⟨(v, d), h.symm⟩) _)
-      rw [PMF.toOuterMeasure_apply, ← hinj.tsum_eq hsupp_g]
-      exact tsum_congr fun q => by simp [g, Set.indicator, hiff q]
+      rw [PMF.toOuterMeasure_apply, ← hinj.tsum_eq fun cfg hne => by
+        obtain ⟨v, d, h, _⟩ := Set.mem_of_indicator_ne_zero hne
+        exact ⟨(v, d), h.symm⟩]
+      exact tsum_congr fun q => by simp [Set.indicator, hiff q]
     simp_rw [hstep]
     rw [← ENNReal.tsum_iSup_of_monotone fun q => by
-      split_ifs
-      · exact hmono q
-      · exact monotone_const]
-    exact tsum_congr fun q => by
-      split_ifs
-      · rfl
-      · exact (iSup_const (a := (0 : ℝ≥0∞)) (ι := ℕ)).symm
+      split_ifs <;> [exact hmono q; exact monotone_const]]
+    exact tsum_congr fun q => by split_ifs <;> [rfl; exact iSup_const.symm]
   have hgood_sum : (∑' q, if good q.2 then f q else 0) = 1 :=
     (tsum_congr fun q => by by_cases hg : good q.2 <;> simp [hg]).trans <|
       tsum_comm.trans ((tsum_congr hby_y).trans (PMF.tsum_coe μ))
@@ -355,18 +347,22 @@ private theorem haltedPair_mass_eq_one {B : Basis} {r C a base w₁ w₂ : ℕ}
     exact tsum_congr fun q => by split_ifs <;> simp
   have hbad_zero : (∑' q, if ¬good q.2 then f q else 0) = 0 := by_contra fun hne =>
     not_lt_of_ge (hsplit ▸ hle_one) (ENNReal.lt_add_right ENNReal.one_ne_top hne)
-  have hsupp_good (q) (hne : f q ≠ 0) : good q.2 := by_contra fun hng => by
-    have h0 := tsum_eq_zero_iff.mp hbad_zero q
-    simp only [hng, not_false_eq_true, ↓reduceIte] at h0
-    exact hne h0
-  refine ⟨CompleteLattice.summable.hasSum_iff.mpr (by rw [hsplit, hbad_zero, add_zero]),
-    hsupp_good, fun y => (tsum_congr fun q => ?_).trans (hby_y y)⟩
-  change (if rRandDecode r C a base w₁ w₂ q.2 = y then f q else 0) =
-    if good q.2 ∧ rRandDecode r C a base w₁ w₂ q.2 = y then f q else 0
-  by_cases hg : good q.2
-  · simp [hg]
-  · have hfq : f q = 0 := not_not.mp fun hne => hg (hsupp_good q hne)
-    simp [hfq]
+  have hsupp_good (q) (hne : f q ≠ 0) : good q.2 := by_contra fun hng =>
+    hne (by simpa [hng] using tsum_eq_zero_iff.mp hbad_zero q)
+  exact ⟨CompleteLattice.summable.hasSum_iff.mpr (by rw [hsplit, hbad_zero, add_zero]),
+    hsupp_good, fun y => (tsum_congr fun q =>
+      if hg : good q.2 then by simp [f, mkH, hg]
+      else by
+        have h0 : f q = 0 := by_contra fun hne => hg (hsupp_good q hne)
+        simpa [f, mkH, hg] using fun _ => ENNReal.iSup_eq_zero.mp h0).trans (hby_y y)⟩
+
+private noncomputable def haltedPairPMF {B : Basis} {r C a base w₁ w₂ : ℕ}
+    {p : RProgram B (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
+    {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ}
+    (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
+    (adv : RAdv (rRandBidirRegs r C a)) : PMF (ℕ × RData (rRandBidirRegs r C a)) :=
+  ⟨fun q => ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2),
+    (haltedPair_mass_eq_one hfib adv).1⟩
 
 /-- Limiting halted physical-state distribution of `p` under adaptive adversary `adv` for any
 `FiberExecRProgramDist` witness. -/
@@ -375,9 +371,7 @@ noncomputable def haltedDataPMF {B : Basis} {r C a base w₁ w₂ : ℕ}
     {μ : PMF (RData r)} {T : ℝ≥0∞} {S_peak : ℕ}
     (hfib : FiberExecRProgramDist C a base w₁ w₂ p tgt μ T S_peak)
     (adv : RAdv (rRandBidirRegs r C a)) : PMF (RData (rRandBidirRegs r C a)) :=
-  PMF.map Prod.snd ⟨fun q : ℕ × RData (rRandBidirRegs r C a) =>
-      ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2),
-    (haltedPair_mass_eq_one hfib adv).1⟩
+  (haltedPairPMF hfib adv).map Prod.snd
 
 /-- Point-mass formula for `haltedDataPMF`: the mass at physical state `d` sums the limiting
 halting probability over all halted return values `v : ℕ`. -/
@@ -389,10 +383,7 @@ theorem haltedDataPMF_apply {B : Basis} {r C a base w₁ w₂ : ℕ}
     haltedDataPMF hfib adv d =
       ∑' v : ℕ, ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted v d) := by
   classical
-  let p0 : PMF (ℕ × RData (rRandBidirRegs r C a)) :=
-    ⟨fun q => ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2),
-      (haltedPair_mass_eq_one hfib adv).1⟩
-  change (p0.map Prod.snd) d = _
+  change ((haltedPairPMF hfib adv).map Prod.snd) d = _
   rw [PMF.map_apply, tsum_prod']
   exact tsum_congr fun v => tsum_ite_eq' d _
 
@@ -413,10 +404,7 @@ theorem haltedDataPMF_spec {B : Basis} {r C a base w₁ w₂ : ℕ}
   obtain ⟨_, hgood, hmap⟩ := haltedPair_mass_eq_one hfib adv
   refine ⟨?_, fun d hd => ?_⟩
   · ext y
-    let p0 : PMF (ℕ × RData (rRandBidirRegs r C a)) :=
-      ⟨fun q => ⨆ t : ℕ, evalRandDemonic w₂ adv p t ⟨0, tgt⟩ (.halted q.1 q.2),
-        (haltedPair_mass_eq_one hfib adv).1⟩
-    change (p0.map Prod.snd |>.map (rRandDecode r C a base w₁ w₂)) y = μ y
+    change (((haltedPairPMF hfib adv).map Prod.snd).map (rRandDecode r C a base w₁ w₂)) y = μ y
     rw [PMF.map_comp, PMF.map_apply, ← hmap y]
     exact tsum_congr fun q => by
       by_cases h : rRandDecode r C a base w₁ w₂ q.2 = y
@@ -644,7 +632,9 @@ theorem not_fiberStateSteps_halt {B B_src : Basis} {r_ds k_init C a w₁ base w�
     · exact not_fiberExecRProgramDist_halt
         ((PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩) hdeq hfib
 
-private theorem FiberStateSteps.caller_mem {B B_src : Basis} {r_ds k_init C a w₁ base w₂ : ℕ}
+/-- Every physical state reachable through `FiberStateSteps` preserves caller prefix memory on
+`[0, base)`. -/
+theorem FiberStateSteps.caller_mem {B B_src : Basis} {r_ds k_init C a w₁ base w₂ : ℕ}
     {P : SubroutineCode B_src r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     {cert : Resizable.Randomized.StateTransitionImpl P D w₁ 0 params s₀}
@@ -790,50 +780,47 @@ theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a
           F_op * ∑' q, ν_final q * (cert.potential q.seed (rRandDecode r_ds C a base w₁ w₂ q.data) :
             ℝ≥0∞) ≤
         F_op * ((cert.initPotential : ℝ≥0∞) + C_ops) + (ops.length : ℝ≥0∞) * ov_op := by
-  have hmap {r₁ : ℕ} {μ : PMF (cert.Seed × RData r₁)}
-      {Q : CoupledState cert.Seed D.State (RData r₁) → Prop}
-      (h : ∀ p ∈ μ.support, Q ⟨p.1, s₀, p.2⟩) :
-      ∀ t ∈ (μ.map fun p => ⟨p.1, s₀, p.2⟩).support, Q t := fun _ ht => by
-    supp_cases ht with ⟨p, hp, rfl⟩
-    exact h p hp
   have hpeak' := (lt_or_ge w₁ w₂).elim hpeak_w₁ fun hge => peakFitsOpSeq_of_packed hw₂ hge hpeak_w₂
   obtain ⟨ν₀_s, he_init, hseed₀_s, hsupp₀_all⟩ := cert.init_exec hrel₀.src_bounded hsfr₀ hpar₀
-    (by simpa using fits_src_of_packed_guard hw₂ hfit₀_w₂ hfit₀_w₁)
-  obtain ⟨ν_sf, T_ops, C_ops, hsteps, hseed, hrep_f, hamort⟩ := cert.steps_expected_amortized ops
-    (ν₀_s.map fun p => ⟨p.1, s₀, p.2⟩) (hmap fun _ _ => hv) (hmap fun _ _ => hpeak')
-    (fun s hs θ => by
-      obtain ⟨p, hp⟩ := ν₀_s.support_nonempty
-      cases hs _ ((PMF.mem_support_map_iff ..).mpr ⟨p, hp, rfl⟩)
-      simpa [PMF.map_comp, Function.comp_def] using hseed₀_s θ)
-    (hmap fun p hp => (hsupp₀_all p hp).1) (fun _ => ⟨s₀, hmap fun _ _ => rfl⟩)
+    (by simpa using fits_src_of_packed_guard (by omega) hfit₀_w₂ hfit₀_w₁)
+  obtain ⟨_, ν_sf, T_ops, C_ops, hsteps, hseed, hrep_f, hamort⟩ :=
+    SeedCoupled.steps_expected_amortized_of_single (.stateConditional cert.seedLaw cert.seedSlack)
+      cert.rep cert.potential cert.ExecSteps cert.singleState ops ν₀_s hseed₀_s
+      (fun p hp => (hsupp₀_all p hp).1) fun ν_rel hs₀ hseed_r hrep_r hsingle_r =>
+        cert.steps_expected_amortized ops ν_rel (fun t ht => (hs₀ t ht).symm ▸ hv)
+          (fun t ht => (hs₀ t ht).symm ▸ hpeak') hseed_r hrep_r hsingle_r
   obtain ⟨ν₀, hν₀_fst, hfib₀, hν₀_snd, hν₀_raw⟩ := liftFiberInit
     (proj := (Prod.snd : cert.Seed × RData r_ds → RData r_ds))
     (fun p d => (p.1, d)) (fun p => (p.1, rRandDecode r_ds C a base w₁ w₂ p.2)) Prod.snd
     (fun ⟨_, _⟩ _ h => Prod.ext rfl h.symm) (fun _ _ => rfl) (fun _ => rfl)
     hw₂ hC hfit₀_w₂ out htb₀ hrel₀ (by simpa using he_init) advInit
-  have hcs_map : (ν₀.map fun p => (⟨p.1, s₀, p.2⟩ : CoupledState _ _ _)).map
-      (fun t => (⟨t.seed, t.state, rRandDecode r_ds C a base w₁ w₂ t.data⟩ : CoupledState _ _ _)) =
-      ν₀_s.map fun p => (⟨p.1, s₀, p.2⟩ : CoupledState _ _ _) := by
-    rw [← hν₀_fst, PMF.map_comp, PMF.map_comp]
-    rfl
   obtain ⟨ν_final, hsteps_t, hfmap, hfsupp⟩ := lift_fiberStateSteps cert out advOp hw₂ hC 0 hsteps
-    hcs_map (hmap fun p hp => ⟨(hν₀_raw p hp).1, (hν₀_raw p hp).2.1, hv, hpeak_w₂⟩)
-  have hcaller_f := hsteps_t.caller_mem (hmap fun p hp => (hν₀_raw p hp).2.2)
+    (show (ν₀.map (CoupledState.lift s₀)).map
+      (fun t => (⟨t.seed, t.state, rRandDecode r_ds C a base w₁ w₂ t.data⟩ : CoupledState _ _ _)) =
+      ν₀_s.map (CoupledState.lift s₀) from
+      (PMF.map_comp ..).trans ((PMF.map_comp _ ν₀ (CoupledState.lift s₀)).symm.trans
+        (congrArg _ hν₀_fst)))
+    fun _ ht => by
+      supp_cases ht with ⟨p, hp, rfl⟩
+      exact ⟨(hν₀_raw p hp).1, (hν₀_raw p hp).2.1, hv, hpeak_w₂⟩
+  have hcaller_f := hsteps_t.caller_mem fun _ ht => by
+    supp_cases ht with ⟨p, hp, rfl⟩
+    exact (hν₀_raw p hp).2.2
   have mkInv {θ s d} (hb : d.Bounded w₂)
       (hr : RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ d)
         (d.comap (rBidirMultiMap r_ds (oversampleCap C a))))
       (hrep : cert.rep θ s (rRandDecode r_ds C a base w₁ w₂ d))
       (hm : ∀ addr < base, d.mem addr = tgt₀.mem addr) :=
-    let hfb := packed_frontier_bounds hr (cert.frontier_le hrep).2.1
+    let hfb := packed_frontier_bounds (S := cert.spaceBound s) hr
+      (by simpa using (cert.frontier_le hrep).2.1)
     And.intro hb (And.intro hrep (And.intro hfb.1 (And.intro hfb.2 hm)))
   refine ⟨ν₀, ν_final, _, C_ops, hfib₀, hν₀_snd, fun p hp => ?_, hsteps_t,
     fun s_fin hsf θ => ?_, fun q hq => ?_, ?_⟩
   · exact mkInv (hν₀_raw p hp).1 (hν₀_raw p hp).2.1
       (hsupp₀_all _ (hν₀_fst ▸ (PMF.mem_support_map_iff ..).mpr ⟨p, hp, rfl⟩)).1 (hν₀_raw p hp).2.2
-  · exact (show ν_final.map CoupledState.seed = ν_sf.map CoupledState.seed by
-      rw [← hfmap, PMF.map_comp]
-      rfl) ▸ hseed s_fin (fun _ hq =>
-        ((PMF.mem_support_map_iff ..).mp (hfmap ▸ hq)).elim fun t ⟨ht, h⟩ => h ▸ hsf t ht) θ
+  · have hsf' := hseed s_fin (fun _ hq =>
+      ((PMF.mem_support_map_iff ..).mp (hfmap ▸ hq)).elim fun t ⟨ht, h⟩ => h ▸ hsf t ht) θ
+    rwa [← hfmap, PMF.map_comp] at hsf'
   · exact mkInv (hfsupp q hq).1 (hfsupp q hq).2
       (hrep_f _ (hfmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)) (hcaller_f q hq)
   · have hpot_eq : (∑' q, ν_final q *
@@ -841,17 +828,16 @@ theorem adjustRRandStateTransition_seq_program {isExact : Bool} {r_ds k_init C a
         ∑' q, ν_sf q * (cert.potential q.seed q.data : ℝ≥0∞) :=
       (tsum_map_mul ν_final _ (fun u : CoupledState _ _ _ =>
         (cert.potential u.seed u.data : ℝ≥0∞))).symm.trans (by rw [hfmap])
-    have hinit_pot : (∑' t, (ν₀_s.map fun p => (⟨p.1, s₀, p.2⟩ : CoupledState _ _ _)) t *
-        (cert.potential t.seed t.data : ℝ≥0∞)) ≤ (cert.initPotential : ℝ≥0∞) := by
-      rw [tsum_map_mul]
-      exact tsum_mul_le_of_support ν₀_s fun p hp => Nat.cast_le.mpr (hsupp₀_all p hp).2.1
+    have hinit_pot := tsum_mul_le_of_support ν₀_s fun p hp =>
+      Nat.cast_le.mpr (hsupp₀_all p hp).2.1
     rw [hpot_eq, add_right_comm, ← mul_add]
     exact add_le_add_left (mul_le_mul_right ((hamort.trans (add_le_add_right hinit_pot _)).trans_eq
       (add_comm _ _)) _) _
 
 /-- Multi-operation adaptive-adversary flat-`RProgram` execution relation lifting
-`Resizable.Randomized.ObliviousSequenceImpl` modulo `rBidirHaltedFiber`. -/
-inductive FiberOblivSteps {B B_src : Basis} {r_ds k_init C a : ℕ} (base w₁ w₂ : ℕ)
+`Resizable.Randomized.ObliviousSequenceImpl` modulo `rBidirHaltedFiber`, specializing
+`SeedCoupled.PrefixExecSteps` with step index `prefOps.length`. -/
+abbrev FiberOblivSteps {B B_src : Basis} {r_ds k_init C a : ℕ} (base w₁ w₂ : ℕ)
     (P : SubroutineCode B_src r_ds k_init)
     (S : DataStructure.ObliviousSequenceSpec.{u, v})
     (Latent : Type z) (spaceBound : List S.Op → ℕ) (peakSpaceBound : List S.Op → S.Op → ℕ)
@@ -859,35 +845,20 @@ inductive FiberOblivSteps {B B_src : Basis} {r_ds k_init C a : ℕ} (base w₁ w
     (decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o))
     (opProg : RProgram B (rRandBidirRegs r_ds C a))
     (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)) :
-    ℕ → List S.Op → List S.Op →
+    List S.Op → List S.Op →
       PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))) →
-      PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))) → ℝ≥0∞ → Prop where
-  | nil (idx : ℕ) (prefOps : List S.Op)
-      (ν : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))) :
-      FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg advOp
-        idx prefOps [] ν ν 0
-  | cons {idx : ℕ} {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
-      {ν ν_final : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))}
-      {μ_step : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)) →
-        PMF (StepOutcome Latent (S.Result o) (RData (rRandBidirRegs r_ds C a)))}
-      {T_step : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)) → ℝ≥0∞}
-      {T_rest : ℝ≥0∞} :
-      (∀ t ∈ ν.support,
-        let tgtIn := rPrepareMulti C a w₂ P.input encode o t.data
-        ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
-            ((μ_step t).map (rRandDecode r_ds C a base w₁ w₂ ∘ StepOutcome.data))
-            (T_step t) (peakSpaceBound prefOps o),
-          (μ_step t).map StepOutcome.data = haltedDataPMF hfib (advOp idx tgtIn) ∧
-          ∀ q ∈ (μ_step t).support, q.data.Bounded w₂ ∧
-            base ≤ q.data.frontier ∧
-            q.data.frontier ≤ base + packedWords (spaceBound (prefOps ++ [o])) w₁ w₂ ∧
-            decode o (rRandDecode r_ds C a base w₁ w₂ q.data).regs = some q.result ∧
-            ∀ addr < base, q.data.mem addr = t.data.mem addr) →
-      FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg advOp
-        (idx + 1) (prefOps ++ [o]) ops (ν.bind fun t => (μ_step t).map (t.appendStep o)) ν_final
-        T_rest →
-      FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg advOp
-        idx prefOps (o :: ops) ν ν_final ((∑' t, ν t * T_step t) + T_rest)
+      PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))) → ℝ≥0∞ → Prop :=
+  SeedCoupled.PrefixExecSteps fun prefOps o x μ T =>
+    let tgtIn := rPrepareMulti C a w₂ P.input encode o x
+    ∃ hfib : FiberExecRProgramDist C a base w₁ w₂ opProg tgtIn
+        (μ.map (rRandDecode r_ds C a base w₁ w₂ ∘ StepOutcome.data))
+        T (peakSpaceBound prefOps o),
+      μ.map StepOutcome.data = haltedDataPMF hfib (advOp prefOps.length tgtIn) ∧
+      ∀ q ∈ μ.support, q.data.Bounded w₂ ∧
+        base ≤ q.data.frontier ∧
+        q.data.frontier ≤ base + packedWords (spaceBound (prefOps ++ [o])) w₁ w₂ ∧
+        decode o (rRandDecode r_ds C a base w₁ w₂ q.data).regs = some q.result ∧
+        ∀ addr < base, q.data.mem addr = x.mem addr
 
 /-- **Soundness check (`not_fiberOblivSteps_halt`):** `[.halt out]` cannot satisfy
 `FiberOblivSteps` on `o :: ops` whenever some `t ∈ ν.support` has no decoded observation from the
@@ -899,7 +870,7 @@ theorem not_fiberOblivSteps_halt {B B_src : Basis} {r_ds k_init C a : ℕ} {base
     {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
     (out : Fin (rRandBidirRegs r_ds C a))
     {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
-    {idx : ℕ} {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
+    {prefOps : List S.Op} {o : S.Op} {ops : List S.Op}
     {ν ν_final : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))}
     {T_ops : ℝ≥0∞}
     {t : SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a))} (ht : t ∈ ν.support)
@@ -908,10 +879,10 @@ theorem not_fiberOblivSteps_halt {B B_src : Basis} {r_ds k_init C a : ℕ} {base
         (rPrepareMulti C a w₂ P.input encode o t.data)
       ∀ res, decode o srcIn.regs = some res → False) :
     ¬FiberOblivSteps (B := B) base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode
-      [.halt out] advOp idx prefOps (o :: ops) ν ν_final T_ops := by
+      [.halt out] advOp prefOps (o :: ops) ν ν_final T_ops := by
   intro h
   cases h with
-  | @cons _ _ _ _ _ _ μ_step _ _ hstep _ =>
+  | @cons _ _ _ _ _ μ_step _ _ hstep _ =>
     obtain ⟨hfib, _, hq_all⟩ := hstep t ht
     obtain ⟨q, hq⟩ := (μ_step t).support_nonempty
     obtain ⟨_, _, _, hdec, _⟩ := hq_all q hq
@@ -922,27 +893,6 @@ theorem not_fiberOblivSteps_halt {B B_src : Basis} {r_ds k_init C a : ℕ} {base
     · exact not_fiberExecRProgramDist_halt
         ((PMF.mem_support_map_iff _ _ _).mpr ⟨q, hq, rfl⟩) hdeq hfib
 
-private theorem FiberOblivSteps.caller_mem {B B_src : Basis} {r_ds k_init C a base w₁ w₂ : ℕ}
-    {P : SubroutineCode B_src r_ds k_init} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
-    {Latent : Type z} {spaceBound : List S.Op → ℕ} {peakSpaceBound : List S.Op → S.Op → ℕ}
-    {encode : S.Op → Fin r_ds → ℕ}
-    {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
-    {opProg : RProgram B (rRandBidirRegs r_ds C a)}
-    {advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a)}
-    {bg : ℕ → ℕ} {idx : ℕ} {pref rem : List S.Op}
-    {ν₁ ν₂ : PMF (SeqOutcome Latent S.Result (RData (rRandBidirRegs r_ds C a)))} {T₁ : ℝ≥0∞}
-    (h : FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg advOp
-      idx pref rem ν₁ ν₂ T₁)
-    (h₀ : ∀ t ∈ ν₁.support, ∀ addr < base, t.data.mem addr = bg addr) :
-    ∀ t ∈ ν₂.support, ∀ addr < base, t.data.mem addr = bg addr := by
-  induction h with
-  | nil _ _ _ => exact h₀
-  | cons hs _ ih =>
-    refine ih fun t ht => ?_
-    supp_cases ht with ⟨u, hu, ⟨s, hs', rfl⟩⟩
-    obtain ⟨_, _, hq'⟩ := hs u hu
-    exact fun addr ha => (hq' s hs').2.2.2.2 addr ha |>.trans (h₀ u hu addr ha)
-
 private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init}
     {S : DataStructure.ObliviousSequenceSpec.{u, v}} {Latent : Type z}
@@ -951,7 +901,7 @@ private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁
     {decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)}
     (out : Fin (rRandBidirRegs r_ds C a))
     (advOp : ℕ → RData (rRandBidirRegs r_ds C a) → RAdv (rRandBidirRegs r_ds C a))
-    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (idx : ℕ) {prefOps remOps : List S.Op}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) {prefOps remOps : List S.Op}
     {ν_s ν_sf : PMF (SeqOutcome Latent S.Result (RData r_ds))} {T_s : ℝ≥0∞}
     (hsteps : Resizable.Randomized.ExecSteps P S Latent w₁ 0 spaceBound peakSpaceBound encode
       decode prefOps remOps ν_s ν_sf T_s)
@@ -967,7 +917,7 @@ private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁
     let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
     let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
     ∃ ν_tf, FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode opProg
-        advOp idx prefOps remOps ν_t ν_tf (F * T_s + (remOps.length : ℝ≥0∞) * ov) ∧
+        advOp prefOps remOps ν_t ν_tf (F * T_s + (remOps.length : ℝ≥0∞) * ov) ∧
       ν_tf.map (fun t => ⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data, t.transcript⟩) = ν_sf ∧
       ∀ q ∈ ν_tf.support, q.data.Bounded w₂ ∧
         RMultiRel r_ds (3 * oversampleCap C a) base w₁ w₂ (rRandDecode r_ds C a base w₁ w₂ q.data)
@@ -977,15 +927,15 @@ private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁
     ⟨t.latent, rRandDecode r_ds C a base w₁ w₂ t.data, t.transcript⟩
   let F := (rRandStepFactor C a w₁ w₂ (rMaxConstBits P.code) : ℝ≥0∞)
   let ov := (rRandBodyOverhead r_ds C a w₁ w₂ : ℝ≥0∞)
-  induction hsteps generalizing idx ν_t with
-  | nil pref _ => exact ⟨ν_t, by simpa using FiberOblivSteps.nil idx pref ν_t, hmap, hsupp⟩
+  induction hsteps generalizing ν_t with
+  | nil pref _ => exact ⟨ν_t, by simpa using SeedCoupled.PrefixExecSteps.nil pref ν_t, hmap, hsupp⟩
   | @cons pref o os ν _ μ_s T_st T_r hst _ ih =>
     let decSt (q : StepOutcome Latent (S.Result o) (RData (rRandBidirRegs r_ds C a))) :
         StepOutcome Latent (S.Result o) (RData r_ds) :=
       ⟨q.latent, rRandDecode r_ds C a base w₁ w₂ q.data, q.result⟩
     have hts {t} (ht : t ∈ ν_t.support) : decSO t ∈ ν.support :=
       hmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩
-    obtain ⟨μ_t, hμ⟩ := liftFiberStep encode o out (advOp idx) hw₂ hC
+    obtain ⟨μ_t, hμ⟩ := liftFiberStep encode o out (advOp pref.length) hw₂ hC
       SeqOutcome.data decSO StepOutcome.data StepOutcome.data
       (fun x d => ⟨x.latent, d, x.result⟩) decSt
       (fun ⟨_, _, _⟩ _ h => by simpa [decSt] using h.symm) (fun _ _ => rfl) (fun _ => rfl)
@@ -999,18 +949,20 @@ private theorem lift_fiberOblivSteps {isExact : Bool} {r_ds k_init C a base w₁
         dsimp only [Function.comp_apply]
         rw [← (hμ t ht).1, PMF.map_comp, PMF.map_comp]
         rfl
-    obtain ⟨ν_tf, hrest, hfmap, hfsupp⟩ := ih (idx + 1) hbind (fun q hq => by
+    obtain ⟨ν_tf, hrest, hfmap, hfsupp⟩ := ih hbind (fun q hq => by
       supp_cases hq with ⟨t, ht, ⟨s, hs, rfl⟩⟩
       exact ⟨((hμ t ht).2.choose_spec.2 s hs).1, ((hμ t ht).2.choose_spec.2 s hs).2.1⟩) hpeak_w₂.2
-    have hcons := FiberOblivSteps.cons (base := base) (w₁ := w₁) (w₂ := w₂)
-      (T_step := fun t => F * T_st (decSO t) + ov) (fun t ht => by
+    have hcons : FiberOblivSteps base w₁ w₂ P S Latent spaceBound peakSpaceBound encode decode _
+        advOp pref (o :: os) ν_t ν_tf
+        ((∑' t, ν_t t * (F * T_st (decSO t) + ov)) + (F * T_r + (os.length : ℝ≥0∞) * ov)) :=
+      SeedCoupled.PrefixExecSteps.cons (fun t ht => by
         obtain ⟨hmd, hfib, hdm, hqd⟩ := hμ t ht
         refine ⟨hfib, hdm, fun q hq => ?_⟩
         obtain ⟨_, ⟨_, hfr, _⟩, hdec, _⟩ := (hst _ (hts ht)).2.2.2.2 (decSt q)
           (hmd ▸ (PMF.mem_support_map_iff ..).mpr ⟨q, hq, rfl⟩)
         obtain ⟨hqb, hqr, hcm⟩ := hqd q hq
-        exact ⟨hqb, (packed_frontier_bounds hqr hfr).1, (packed_frontier_bounds hqr hfr).2,
-          hdec, hcm⟩) hrest
+        have hfb := packed_frontier_bounds (S := spaceBound (pref ++ [o])) hqr (by simpa using hfr)
+        exact ⟨hqb, hfb.1, hfb.2, hdec, hcm⟩) hrest
     exact ⟨ν_tf, tsum_affine_cons ν_t ν decSO hmap T_st F ov T_r os.length ▸ hcons, hfmap, hfsupp⟩
 
 /-- End-to-end adaptive-adversary flat-`RProgram` sequence lifting for
@@ -1063,7 +1015,7 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
         t.data.frontier ≤ base + packedWords (cert.spaceBound []) w₁ w₂ ∧
         ∀ addr < base, t.data.mem addr = tgt₀.mem addr) ∧
       FiberOblivSteps base w₁ w₂ P S cert.Latent cert.spaceBound cert.peakSpaceBound cert.encode
-        cert.decode opProg advOp 0 [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops' ∧
+        cert.decode opProg advOp [] ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops' ∧
       (∀ t ∈ ν_final.support, t.data.Bounded w₂ ∧
         base ≤ t.data.frontier ∧
         t.data.frontier ≤ base + packedWords (cert.spaceBound ops) w₁ w₂ ∧
@@ -1072,7 +1024,7 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
       T_ops' ≤
         F_op * ((cert.initPotential : ℝ≥0∞) + (cert.totalCharge ops : ℝ≥0∞)) +
           (ops.length : ℝ≥0∞) * ov_op := by
-  have hfit₀' := fits_src_of_packed_guard hw₂ hfit₀_w₂ hfit₀_w₁
+  have hfit₀' := fits_src_of_packed_guard (by omega) hfit₀_w₂ hfit₀_w₁
   have hpeak' := (lt_or_ge w₁ w₂).elim hpeak_w₁ fun hge =>
     obliviousPeakFits_of_packed hw₂ hge hpeak_w₂
   obtain ⟨ν₀_s, he_init, hinv₀, _⟩ := cert.init_exec hrel₀.src_bounded hsfr₀ hpar₀
@@ -1088,16 +1040,18 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
         SeqOutcome cert.Latent S.Result (RData r_ds))) = ν₀_s.map SeqOutcome.ofLatentState := by
     rw [← hν₀_fst, PMF.map_comp, PMF.map_comp]
     rfl
-  obtain ⟨ν_final, hsteps_t, hfmap, hfsupp⟩ := lift_fiberOblivSteps out advOp hw₂ hC 0 hsteps
+  obtain ⟨ν_final, hsteps_t, hfmap, hfsupp⟩ := lift_fiberOblivSteps out advOp hw₂ hC hsteps
     hso_map (fun t ht => by
       supp_cases ht with ⟨u, hu, rfl⟩
       exact ⟨(hν₀_supp u hu).1, (hν₀_supp u hu).2.1⟩) hpeak_w₂
   have hfr_src := hsteps.frontier_le fun t ht => by
     supp_cases ht with ⟨u, hu, rfl⟩
     exact cert.frontier_le hinv₀ u hu
-  have hcaller_f := hsteps_t.caller_mem fun t ht => by
-    supp_cases ht with ⟨u, hu, rfl⟩
-    exact (hν₀_supp u hu).2.2
+  have hcaller_f := hsteps_t.preserve (fun _ d => ∀ addr < base, d.mem addr = tgt₀.mem addr)
+    (fun h₀ ⟨_, _, hq'⟩ q hq addr ha => (hq' q hq).2.2.2.2 addr ha |>.trans (h₀ addr ha))
+    fun t ht => by
+      supp_cases ht with ⟨u, hu, rfl⟩
+      exact (hν₀_supp u hu).2.2
   have htr : ν_final.map SeqOutcome.transcript = ν_sf.map SeqOutcome.transcript := by
     rw [← hfmap, PMF.map_comp]
     rfl
@@ -1106,10 +1060,12 @@ theorem adjustRObliviousSequence_seq_program {isExact : Bool} {r_ds k_init C a b
   · obtain ⟨hb, hr, hm⟩ := hν₀_supp t ht
     have hfr := (cert.frontier_le hinv₀ _
       (hν₀_fst ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩)).2.1
-    exact ⟨hb, (packed_frontier_bounds hr hfr).1, (packed_frontier_bounds hr hfr).2, hm⟩
+    have hfb := packed_frontier_bounds (S := cert.spaceBound []) hr (by simpa using hfr)
+    exact ⟨hb, hfb.1, hfb.2, hm⟩
   · obtain ⟨hb, hr⟩ := hfsupp t ht
     have hfr := (hfr_src _ (hfmap ▸ (PMF.mem_support_map_iff ..).mpr ⟨t, ht, rfl⟩)).2.1
-    exact ⟨hb, (packed_frontier_bounds hr hfr).1, (packed_frontier_bounds hr hfr).2, hcaller_f t ht⟩
+    have hfb := packed_frontier_bounds (S := cert.spaceBound ops) hr (by simpa using hfr)
+    exact ⟨hb, hfb.1, hfb.2, hcaller_f t ht⟩
   · gcongr
     simpa [Resizable.Randomized.ObliviousSequenceImpl.totalCharge] using hcost
 
