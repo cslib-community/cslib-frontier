@@ -40,8 +40,8 @@ unrestricted Convolution-3SUM reduction:
 
 * `decodeShiftCode`, `scanMaxMagCode`, `prefixMax`, `bisectLoop`: generic unsigned-shifted
   Word-RAM subroutines parameterized over register banks.
-* `ChanDomReg`: 44-register layout partitioning outer loop state (`0..25`) from the 18-register
-  scratch bank (`26..43`) used by renamed `NatLog` and `MergeSort` calls.
+* Register bank (`0..43`): namespace `ChanDomReg` partitioning outer loop state (`0..25`) from the
+  18-register scratch bank (`26..43`) used by renamed `NatLog` and `MergeSort` calls.
 * `computeChanSlabSizeCode`, `fillRangeLoop`, `fyDecodeCode`: Word-RAM realizations of
   `chanSlabSize`, `List.range`, and `fyDecode`.
 
