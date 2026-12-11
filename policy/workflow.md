@@ -88,9 +88,9 @@ There is no automated gate, and reviewers are not required to flag a fleet's sha
 requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
 advisory note.
 
-Search existing issues and PRs for ownership. Fix confirmed in-scope defects on `main` and submit
-reviewable PRs. Batch related fixes with shared validation. Link existing tasks and track blocked
-or unverified sweep findings privately. Open issues only at a maintainer’s explicit request.
+Search existing issues and PRs for ownership. Use an issue when larger work needs scope,
+dependency tracking or coordination. If a fix is as easy as filing an issue, make the fix and
+open only the PR. Batch related repairs with shared validation. Track unverified leads privately.
 
 #### Closing the loop: post-mortems and front-door hardening
 
@@ -126,7 +126,7 @@ preferring a sharper existing rule or check over adding an exception
   (`insertions - deletions`) across the combined path set
   `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the lower
   head for a stacked layer), independent of edits elsewhere in the repository. When that
-  meta-directory subtotal is net-positive, propose the change in a draft PR and do not
+  meta-directory subtotal is net-positive, propose the change in an issue or draft PR and do not
   queue or land it until a human maintainer records explicit authorization in the PR thread or its
   linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited in the PR).
 - **Necessary-fix exception.** Strictly scoped repairs for broken CI, workflows, or tool bugs that
@@ -170,7 +170,7 @@ documentation progress.
 ### Workers
 
 1. Before substantial implementation, check ownership and claim any existing task. Record the
-   scope, agent/session and branch in its issue or PR. For untracked work, use the repair PR.
+   scope, agent/session and branch in the larger task’s issue or the repair PR.
 2. Update the task when scope changes, a blocker needs help, work is handed off, or you stop.
    Give the state and next step, linking code or evidence. Keep unchanged polling and internal
    agent discussion out of public threads. Do not promise unattended updates after stopping.
