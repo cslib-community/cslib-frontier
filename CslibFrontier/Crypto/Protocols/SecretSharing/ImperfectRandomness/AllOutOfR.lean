@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.Z
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -22,7 +23,7 @@ import Mathlib.Tactic.SplitIfs
 /-!
 # All-out-of-r sharing with imperfect randomness
 
-The construction of STOC submission 886 [Aggarwal2026], Section 5, equations
+The construction of STOC submission 886 [Aggarwal2026STOC], Section 5, equations
 (7)–(9), Theorem 5.1 and Lemmas 5.2–5.4 (PDF pp. 10–11). An active subset is
 nonempty, the pads are the actual zero-sum pads on `V^n`, and the source is the
 common `OddSources.source`, with odd active subsets at indices in `T`.

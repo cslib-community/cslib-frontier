@@ -22,6 +22,7 @@ import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Crypto.Negligible.Basic

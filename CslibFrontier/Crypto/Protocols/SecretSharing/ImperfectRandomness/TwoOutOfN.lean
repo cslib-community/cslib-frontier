@@ -21,7 +21,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Two-out-of-n sharing from imperfect randomness
 
-The actual construction in STOC submission 886, [Aggarwal2026], Section 4, equations (5)–(6),
+The actual construction in STOC submission 886, [Aggarwal2026STOC], Section 4, equations (5)–(6),
 PDF pp. 8–9. There are `n - 1` central branches and `n` side branches. Only the owner of a
 side branch receives a tagged index. Sources are exactly `OddSources.source`, with all central
 branches chosen at indices in `T` and all side branches elsewhere.
@@ -43,7 +43,7 @@ no bit-operation running time is asserted.
 
 ## References
 
-* [Aggarwal2026], Theorem 4.1 and Lemmas 4.2–4.3.
+* [Aggarwal2026STOC], Theorem 4.1 and Lemmas 4.2–4.3.
 -/
 
 public section
@@ -480,7 +480,7 @@ theorem binary_theorem4_1 (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
   let V := GaloisField 2 b
   let : Fintype V := Fintype.ofFinite _
   obtain ⟨scheme, haccess, hsources, hk, hs, he⟩ := binary_construction n b hn hb
-  have hev : Even (Fintype.card V) := (binary_index_parameters n b hn hb).2.1
+  obtain ⟨_, hev, _⟩ := binary_index_parameters n b hn hb
   obtain ⟨g, _, hu, ht⟩ := exists_tight_index_extractor hn hev
   exact ⟨scheme, haccess, hsources, hk,
     fun T => ⟨source_flat hn T, (hs T).1, (hs T).2⟩, he,

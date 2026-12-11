@@ -18,7 +18,7 @@ import CslibFrontier.Probability.PMF.Map
 /-!
 # Source classes from complementary branch sets
 
-The common source family in [Aggarwal2026], Sections 4 and 5: at each index,
+The common source family in [Aggarwal2026STOC], Sections 4 and 5: at each index,
 a source includes either every branch in a fixed set or every branch outside it.
 These definitions specify actual uniform laws. They do not assume the extraction
 or privacy conclusions of the threshold constructions.
@@ -48,7 +48,7 @@ Threshold schemes and their privacy are separate consumers of this source API.
 
 ## References
 
-* [Aggarwal2026], equations (6) and (8), Lemmas 4.4 and 5.4,
+* [Aggarwal2026STOC], equations (6) and (8), Lemmas 4.4 and 5.4,
   submission PDF pp. 8–11.
 -/
 
@@ -173,7 +173,7 @@ private theorem odd_signed_sum (A : Finset B) (hodd : Odd (Fintype.card B))
   exact_mod_cast hab
 
 /-- Full odd-parity obstruction, independent of the sizes of the two branch classes.
-This is the common argument of [Aggarwal2026], Lemmas 4.4 and 5.4. -/
+This is the common argument of [Aggarwal2026STOC], Lemmas 4.4 and 5.4. -/
 theorem exists_signed_imbalance (A : Finset B) (hodd : Odd (Fintype.card B))
     (ext : B × I → Bool) :
     ∃ T : Finset I, (keys A T).card / (Fintype.card B : ℝ) ≤
@@ -352,7 +352,7 @@ theorem balanced_index_upper [Nonempty I] (A : Finset B) (hA : A.Nonempty)
 /-- On every even nonempty index space, an actual balanced index extractor has error
 at most `1/(2*|B|)` on every source and exactly this error on some source.
 Together with `no_string_extractor`, this is the tightness assertion of
-[Aggarwal2026], Lemmas 4.4 and 5.4, for either orientation of the two classes. -/
+[Aggarwal2026STOC], Lemmas 4.4 and 5.4, for either orientation of the two classes. -/
 theorem exists_tight_index_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     (hAc : (univ \ A).Nonempty) (a : ℕ)
     (hclasses : (A.card = a ∧ (univ \ A).card = a + 1) ∨

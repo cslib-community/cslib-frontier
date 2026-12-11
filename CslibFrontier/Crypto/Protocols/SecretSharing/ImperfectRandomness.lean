@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformImage
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -21,7 +22,7 @@ import Mathlib.Tactic.SplitIfs
 /-!
 # Secret sharing from nonextractable randomness
 
-The three-key construction of [Aggarwal2026], Section 3, separates perfect two-party secret
+The three-key construction of [Aggarwal2026STOC], Section 3, separates perfect two-party secret
 sharing from deterministic extraction. Keys at each index are central, left, or right. A source
 chooses either the central key or both side keys independently at every index, then samples
 uniformly from the resulting set. The source choice is arbitrary, rather than randomized.
@@ -49,7 +50,7 @@ sharing maps and these source PMFs. No parallel scheme interface is introduced.
 
 ## References
 
-* [D. Aggarwal, *Secret Sharing Despite Non-Extractable Randomness*][Aggarwal2026],
+* [D. Aggarwal, *Secret Sharing Despite Non-Extractable Randomness*][Aggarwal2026STOC],
   Theorem 1.1 and Section 3, submission PDF pp. 2 and 6–7.
 -/
 
@@ -309,7 +310,8 @@ theorem no_product_extractor [Fintype V] [DecidableEq V] [Nonempty V]
 
 /-- The source-class separation: one fixed scheme is perfectly correct and perfectly private
 for every source, while each deterministic bit extractor fails on one of those sources.
-The finite-field formulation is Section 3 of [Aggarwal2026], before the bit encoding in §3.2. -/
+The finite-field formulation is Section 3 of [Aggarwal2026STOC], before the bit encoding
+in §3.2. -/
 theorem sharing_without_extraction [Field V] [Fintype V] [DecidableEq V]
     (hcard : 2 < Fintype.card V) :
     ∃ α : V, (∀ m k, reconstruct α (first m k) (second α m k) = m) ∧
@@ -327,6 +329,9 @@ abbrev PaddedKey (V : Type*) := Option Branch × V
 
 /-- Include the three used branches in the four-branch ambient key alphabet. -/
 def pad (k : Key V) : PaddedKey V := (some k.1, k.2)
+
+/-- Padding the branch leaves the field index unchanged. -/
+theorem pad_snd (k : Key V) : (pad k).2 = k.2 := by rw [pad]
 
 private theorem pad_injective : Function.Injective (pad : Key V → PaddedKey V) := by
   rintro ⟨b, i⟩ ⟨b', i'⟩ h
@@ -422,9 +427,10 @@ theorem padded_no_product_extractor [Fintype V] [DecidableEq V] [Nonempty V]
   obtain ⟨T, hT⟩ := no_product_extractor (ext ∘ pad)
   exact ⟨T, by simpa only [paddedSource_eq_map, PMF.map_comp] using hT⟩
 
-/-- Exact alphabet sizes and the source-class separation of [Aggarwal2026], Theorem 1.1.
+/-- Exact alphabet sizes and the source-class separation of [Aggarwal2026STOC], Theorem 1.1.
 The alphabets are finite-field alphabets of the indicated cardinalities, before choosing
-bijections to bit strings. No cost bound for field operations is asserted here. -/
+bijections to bit strings. The constant field-operation bound is tracked in
+[issue #2524](https://github.com/cslib-community/cslib-frontier/issues/2524). -/
 theorem sharing_at_bit_size [Field V] [Fintype V] [DecidableEq V]
     {b : ℕ} (hb : 2 ≤ b) (hV : Fintype.card V = 2 ^ b) :
     Fintype.card (PaddedKey V) = 2 ^ (b + 2) ∧

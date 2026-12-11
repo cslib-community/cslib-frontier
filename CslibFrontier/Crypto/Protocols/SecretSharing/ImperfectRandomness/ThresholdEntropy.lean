@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.A
 /-!
 # Threshold sources lose at most log₂ 3 bits of entropy
 
-Theorem 1.2 of [Aggarwal2026], PDF p. 3, states the key-relative entropy bound
+Theorem 1.2 of [Aggarwal2026STOC], PDF p. 3, states the key-relative entropy bound
 for both threshold families. Their sharper bounds are already proved in the
 construction modules; these corollaries give the advertised common statement
 on the actual key alphabets and source laws, without padding the alphabet.

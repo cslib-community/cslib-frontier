@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomnessBinary
-import all CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
 
 /-!
 # Exact two-party extraction error
 
-The `1/6` lower bound for the original source laws of [Aggarwal2026], Section 3,
+The `1/6` lower bound for the original source laws of [Aggarwal2026STOC], Section 3,
 is sharp. This module identifies those laws with the common complementary-branch
 family and transports its balanced-index extractor, including the padded ambient
 key alphabet. No source law is replaced by a different gadget.
@@ -27,7 +26,7 @@ key alphabet. No source law is replaced by a different gadget.
 
 ## References
 
-* [Aggarwal2026], Theorem 4.1 with `n = 2` and Lemma 4.4, submission PDF pp. 8–9.
+* [Aggarwal2026STOC], Theorem 4.1 with `n = 2` and Lemma 4.4, submission PDF pp. 8–9.
 -/
 
 public section
@@ -69,8 +68,8 @@ theorem exists_tight_padded_bit_extractor (heven : Even (Fintype.card V)) :
   obtain ⟨g, hu, T, ht⟩ := exists_tight_bit_extractor (V := V) heven
   refine ⟨g, ?_, T, ?_⟩
   · intro S
-    simpa only [paddedSource_eq_map, PMF.map_comp, Function.comp_def, pad] using hu S
-  · simpa only [paddedSource_eq_map, PMF.map_comp, Function.comp_def, pad] using ht
+    simpa only [paddedSource_eq_map, PMF.map_comp, Function.comp_def, pad_snd] using hu S
+  · simpa only [paddedSource_eq_map, PMF.map_comp, Function.comp_def, pad_snd] using ht
 
 open scoped Classical in
 /-- In particular, every field used by Theorem 1.1 has exact optimal error `1/6`.

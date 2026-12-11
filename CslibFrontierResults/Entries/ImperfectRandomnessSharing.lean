@@ -17,7 +17,7 @@ register_result "aggarwal-imperfect-randomness-two-out-of-n" where
   title := "Two-out-of-n sharing despite non-extractable randomness"
   topic := "cryptography"
   sources := [
-    { paper := Aggarwal2026, theorem := "Theorem 4.1",
+    { paper := Aggarwal2026STOC, theorem := "Theorem 4.1",
       locator := "STOC 2027 submission 886, Section 4, PDF pp. 8–9" }
   ]
   theorems := [TwoOutOfN.binary_theorem4_1]
@@ -33,7 +33,7 @@ register_result "aggarwal-imperfect-randomness-all-out-of-r" where
   title := "All-out-of-r sharing despite non-extractable randomness"
   topic := "cryptography"
   sources := [
-    { paper := Aggarwal2026, theorem := "Theorem 5.1",
+    { paper := Aggarwal2026STOC, theorem := "Theorem 5.1",
       locator := "STOC 2027 submission 886, Section 5, PDF p. 11" }
   ]
   theorems := [AllOutOfR.binary_separation]
@@ -49,7 +49,7 @@ register_result "aggarwal-imperfect-randomness-threshold-entropy" where
   title := "Key-relative min-entropy in threshold sharing"
   topic := "cryptography"
   sources := [
-    { paper := Aggarwal2026, theorem := "Theorem 1.2",
+    { paper := Aggarwal2026STOC, theorem := "Theorem 1.2",
       locator := "STOC 2027 submission 886, PDF p. 3, min-entropy clause" }
   ]
   theorems := [TwoOutOfN.minEntropy_key_relative, AllOutOfR.minEntropy_key_relative]

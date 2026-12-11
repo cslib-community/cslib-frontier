@@ -21,8 +21,7 @@ register_result "fang-wang-thinning" where
   theorems := [
     Cslib.Probability.Thinning.exists_thinning_coupling,
     Cslib.Probability.Thinning.exists_thinning_coupling_explicit_density,
-    Cslib.Probability.Thinning.exists_thinning_coupling_of_alpha,
-    Cslib.Probability.Thinning.conjecture78At_of_alpha_sq_le
+    Cslib.Probability.Thinning.exists_thinning_coupling_of_alpha
   ]
   scope := "Finite ground type including the empty type. The parent is a spread PMF, and the \
     retention mask is independent of it. The joint PMF has the thinned and Bernoulli laws as \

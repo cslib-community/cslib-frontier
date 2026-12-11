@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
 public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformImage
 
 /-!
 # Binary-size imperfect-randomness sharing
@@ -23,9 +24,10 @@ transports the actual scheme and source laws through fixed bijections onto liter
 including every positive extractor output length. The bijections are chosen noncomputably;
 no bit-level running-time claim is made.
 
-This proves the statistical component of [Aggarwal2026], Theorem 1.1, Sections 3–3.2.
+This proves the statistical component of [Aggarwal2026STOC], Theorem 1.1, Sections 3–3.2.
 The theorem also asserts a constant field-operation bound for sharing and reconstruction,
-which remains open in this formalization.
+which remains open and is tracked in
+[issue #2524](https://github.com/cslib-community/cslib-frontier/issues/2524).
 
 ## Main results
 
@@ -34,7 +36,8 @@ which remains open in this formalization.
 
 ## References
 
-* [D. Aggarwal, *Secret Sharing Despite Non-Extractable Randomness*][Aggarwal2026], Theorem 1.1.
+* [D. Aggarwal, *Secret Sharing Despite Non-Extractable Randomness*][Aggarwal2026STOC],
+  Theorem 1.1.
 -/
 
 public section
@@ -88,10 +91,11 @@ private noncomputable def paddedScheme {V : Type*} [Field V] [Fintype V] [Decida
     · exact congrArg (PMF.map _) (hprivacy T m m').1
     · exact congrArg (PMF.map _) (hprivacy T m m').2
 
-/-- Statistical component of [Aggarwal2026], Theorem 1.1, on literal bit-string alphabets.
+/-- Statistical component of [Aggarwal2026STOC], Theorem 1.1, on literal bit-string alphabets.
 The theorem gives the flat support sizes and covers every positive extractor output length.
 The fixed bit bijections are noncomputable. The cited constant field-operation bound for
-sharing and reconstruction remains open. -/
+sharing and reconstruction remains open in
+[issue #2524](https://github.com/cslib-community/cslib-frontier/issues/2524). -/
 theorem binary_string_separation (b : ℕ) (hb : 2 ≤ b) :
     ∃ (sources : Finset (GaloisField 2 b) → PMF (Fin (b + 2) → Bool))
       (scheme : AccessScheme (Fin b → Bool) (Fin (b + 2) → Bool) Bool

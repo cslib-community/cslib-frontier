@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -18,6 +18,10 @@ import CslibFrontier.GameTheory.FairDivision.Indivisible.NashWelfare
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Algebra.Order.Ring.Int
+import CslibFrontier.GameTheory.FairDivision.EFX
+import CslibFrontier.GameTheory.FairDivision.EFXApproximation
+import Mathlib.Algebra.BigOperators.Fin
+import Lean.Elab.Tactic.Omega
 
 /-!
 # Fair division tests (cake-cutting and indivisible goods)
@@ -641,3 +645,75 @@ theorem degenMarket_two_stage_mnw :
   exact ⟨by decide, by decide, by decide, by decide, by decide, hmnw.2.1, hmnw.2.2⟩
 
 end CslibFrontierTests.FairDivisionIndivisible
+
+/-! ### Positive EFX counterexample witnesses -/
+
+section
+
+namespace CslibFrontierTests.FairDivision
+
+open Cslib.FairDivision Cslib.FairDivision.PositiveCounterexample
+
+/-- Figure 2's allocation `(x,y,cdp,abq)`, as ownership of `x,y,a,b,c,d,p,q`. -/
+private def initial : Fin 8 → Fin 4 := ![0, 1, 3, 3, 2, 2, 2, 3]
+
+/-- Figure 2's dominating allocation `(x,bcq,yp,ad)`. -/
+private def improvement : Fin 8 → Fin 4 := ![0, 2, 3, 1, 1, 3, 2, 1]
+
+example : EFX values initial := by decide
+
+private theorem improvement_dominates : ParetoDominates values improvement initial := by decide
+
+example : (fun i : Fin 4 => bundleValue values initial i i) = ![7, 7, 8, 6] := by decide
+example : (fun i : Fin 4 => bundleValue values improvement i i) = ![7, 8, 8, 6] := by decide
+
+example : ¬ ParetoOptimal values initial := by
+  intro h
+  exact h ⟨improvement, improvement_dominates⟩
+
+end CslibFrontierTests.FairDivision
+
+end
+
+/-! ### Approximate-EFX counterexample witnesses -/
+
+section
+
+namespace CslibFrontierTests.FairDivision.Approximation
+
+open Cslib.FairDivision Cslib.FairDivision.ApproximateCounterexample
+
+/-- Complete allocation `(x,y,abcpq,de)` in the nine-good order. -/
+private def initial : Fin 9 → Fin 4 := ![0, 1, 2, 2, 2, 3, 3, 2, 2]
+
+/-- The paper's trade `(x,bce,yp,adq)`. -/
+private def improvement : Fin 9 → Fin 4 := ![0, 2, 3, 1, 1, 3, 1, 2, 3]
+
+/-- At the smallest permitted parameter, the figure's allocation satisfies EFX. -/
+example : ApproximateEFX 1 (values 6) initial := by
+  apply (approximateEFX_one_iff _ _).mpr
+  decide
+
+example : (fun i : Fin 4 => bundleValue (values 6) initial i i) = ![18, 18, 11, 12] := by
+  decide
+
+example : (fun i : Fin 4 => bundleValue (values 6) improvement i i) = ![18, 18, 16, 14] := by
+  decide
+
+/-- This is an actual strict Pareto improvement of the checked EFX allocation. -/
+private theorem improvement_dominates : ParetoDominates (values 6) improvement initial := by
+  decide
+
+example : ¬ ParetoOptimal (values 6) initial := by
+  intro h
+  exact h ⟨improvement, improvement_dominates⟩
+
+/-- Giving everything to one agent fails the ordinary factor-one removal test. -/
+example : ¬ ApproximateEFX 1 (values 6) (fun _ => 0) := by
+  intro h
+  have hc := h 1 0 0 (by decide) rfl
+  norm_num [bundleValue, values, Fin.sum_univ_succ] at hc
+
+end CslibFrontierTests.FairDivision.Approximation
+
+end
