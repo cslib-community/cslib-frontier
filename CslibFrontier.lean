@@ -646,6 +646,7 @@ public import CslibFrontier.Computability.PointerMachine.SymbolicExec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadCorrect
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Verify
 public import CslibFrontier.Computability.MCSP.MultiNPHard.WindowCount
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Algorithms.Lean.Matrix.SMAWK
@@ -6422,6 +6423,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ArithmeticRing
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Extract
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Protocol
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
@@ -6692,6 +6694,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram.PolyTime
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Basic
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.SourceBounds
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.PSPACE
@@ -10543,6 +10546,7 @@ public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Prove
 public import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformBipartite
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.TriangleFree
