@@ -13,17 +13,10 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import Mathlib.Data.Nat.Prime.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Algebra.Polynomial.Eval.Algebra
-import Mathlib.Analysis.Complex.Norm
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -377,68 +370,6 @@ theorem iterAddDeriv_eq_sum_powerset {G A : Type*} [AddCommMonoid G] [AddCommGro
         neg_zsmul]
       simp [Fin.coe_succEmb]
 
-/-- Shifting a multivariate polynomial by a constant vector drops its total degree by at least
-one after subtracting the original polynomial. -/
-private theorem totalDegree_shift_sub_le {R : Type*} [CommRing R] {ι : Type*} {d : ℕ}
-    (u : ι → R) (Q : MvPolynomial ι R) (hQ : Q.totalDegree ≤ d + 1) :
-    (MvPolynomial.aeval (fun i => MvPolynomial.X i + MvPolynomial.C (u i)) Q - Q).totalDegree ≤
-      d := by
-  classical
-  have hpow (i : ι) (e : ℕ) :
-      ((MvPolynomial.X i + MvPolynomial.C (u i)) ^ e - (MvPolynomial.X i) ^ e).totalDegree ≤
-        e - 1 := by
-    induction e with
-    | zero => simp
-    | succ e ih =>
-      rcases e with _ | e
-      · simp
-      · have hid :
-            (MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 2) - (MvPolynomial.X i) ^ (e + 2)
-            = MvPolynomial.X i * ((MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 1) -
-                (MvPolynomial.X i) ^ (e + 1)) +
-              MvPolynomial.C (u i) * (MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 1) := by ring
-        total_degree [hid]
-  have hprod (s : ι →₀ ℕ) (T : Finset ι) :
-      (∏ i ∈ T, (MvPolynomial.X i + MvPolynomial.C (u i)) ^ s i -
-        ∏ i ∈ T, (MvPolynomial.X i) ^ s i).totalDegree ≤ (∑ i ∈ T, s i) - 1 := by
-    induction T using Finset.induction_on with
-    | empty => simp
-    | insert a T ha ih =>
-      rw [prod_insert ha, prod_insert ha, sum_insert ha]
-      set A := (MvPolynomial.X a + MvPolynomial.C (u a)) ^ s a
-      set B := (MvPolynomial.X a : MvPolynomial ι R) ^ s a
-      set P := ∏ i ∈ T, (MvPolynomial.X i + MvPolynomial.C (u i)) ^ s i
-      set Qp := ∏ i ∈ T, (MvPolynomial.X i : MvPolynomial ι R) ^ s i
-      have hid : A * P - B * Qp = (A - B) * P + B * (P - Qp) := by ring
-      rw [hid]
-      refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-      · rcases Nat.eq_zero_or_pos (s a) with h0 | hpos
-        · have : A - B = 0 := by simp [A, B, h0]
-          simp [this]
-        · have hAB : (A - B).totalDegree ≤ s a - 1 := hpow a (s a)
-          total_degree
-      · rcases Nat.eq_zero_or_pos (∑ i ∈ T, s i) with h0 | hpos
-        · have hzero : ∀ i ∈ T, s i = 0 := fun i hi =>
-            Nat.eq_zero_of_le_zero (h0 ▸ single_le_sum (fun _ _ => Nat.zero_le _) hi)
-          have hP1 : P = 1 := prod_eq_one fun i hi => by simp [hzero i hi]
-          have hQ1 : Qp = 1 := prod_eq_one fun i hi => by simp [hzero i hi]
-          simp [hP1, hQ1]
-        · total_degree
-  have hrewrite : MvPolynomial.aeval (fun i => MvPolynomial.X i + MvPolynomial.C (u i)) Q - Q =
-      ∑ s ∈ Q.support, MvPolynomial.C (Q.coeff s) *
-        (∏ i ∈ s.support, (MvPolynomial.X i + MvPolynomial.C (u i)) ^ s i -
-          ∏ i ∈ s.support, (MvPolynomial.X i) ^ s i) := by
-    conv_lhs => rw [Q.as_sum]
-    rw [map_sum, ← sum_sub_distrib]
-    refine sum_congr rfl fun s _ => ?_
-    rw [MvPolynomial.aeval_monomial, MvPolynomial.monomial_eq]
-    change MvPolynomial.C (Q.coeff s) * _ - MvPolynomial.C (Q.coeff s) * _ = _
-    rw [Finsupp.prod, Finsupp.prod, mul_sub]
-  rw [hrewrite]
-  refine MvPolynomial.totalDegree_finsetSum_le fun s hs => ?_
-  have hsub := hprod s s.support
-  total_degree
-
 /-- The `d`-th iterated formal shift derivative of a degree-`≤ d` multivariate polynomial is a
 constant polynomial. -/
 private theorem mvPoly_iterDeriv_eq_const {R : Type*} [CommRing R] {ι : Type*} :
@@ -466,7 +397,8 @@ private theorem mvPoly_iterDeriv_eq_const {R : Type*} [CommRing R] {ι : Type*} 
       simp only [Pi.add_apply, map_add, MvPolynomial.aeval_X, MvPolynomial.aeval_C, add_assoc]
       rfl
     let Q' : MvPolynomial ι R := sh (v 0) Q - Q
-    have hQ' : Q'.totalDegree ≤ d := totalDegree_shift_sub_le (v 0) Q hQ
+    have hQ' : Q'.totalDegree ≤ d :=
+      (MvPolynomial.totalDegree_shift_sub_le (v 0) Q).trans (by omega)
     obtain ⟨c, hc⟩ := mvPoly_iterDeriv_eq_const Q' hQ' (fun j => v j.succ) w
     refine ⟨c, ?_⟩
     have hderiv := iterAddDeriv_eq_sum_powerset (G := ι → R) (A := MvPolynomial ι R) v

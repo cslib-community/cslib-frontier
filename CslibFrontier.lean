@@ -344,6 +344,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.SizeDegree
 public import CslibFrontier.Probability.CorrelatedSampling
 public import CslibFrontier.Computability.Circuit.Rational.SmallExpansion
+public import CslibFrontier.Probability.SmallBias.Modular
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
 public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit
 public import CslibFrontier.Probability.LocalLemma

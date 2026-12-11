@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.Basic
-public import CslibFrontier.Probability.Extractor.Trevisan
-public import CslibFrontier.Probability.KWiseIndependent.Trinomial
+public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.Extractor.Trevisan
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.PMF.Expect
@@ -42,8 +42,8 @@ every size-`S` branching program to within additive error `1 / (invEps + 1)`:
    nodes, fixing all inputs outside `B_j` compresses `P` into a transition summary of at most
    `(M_light + 2) ^ ((2 * M_light + 1) * 2 ^ t_heavy)` possibilities, and `P` depends on at most
    `M_light + t_heavy` variables inside `B_j`.
-2. **IMZ12 PRG construction and hybrid fooling proof (`IMZParams`, `imzSeedLength`, `imzPRG`,
-   `imzPRGBits`, `imzPRG_fools_branchingProgram`):**
+2. **IMZ12 PRG construction and hybrid fooling proof (`imzSeedLength`, `imzPRG`, `imzPRGBits`,
+   `imzPRG_fools_branchingProgram`):**
    Partitions `Fin n` into `r = 2 ^ ⌈log₂(B · 2 ^ s_sqrt)⌉` buckets via a `6 * L`-wise independent
    `trinomialPolyHash`, extracts per-bucket `(M_light + t_heavy)`-wise independent hash seeds from
    a shared uniform source `X` using independent seeds `Y_0, …, Y_{r - 1}` of
@@ -59,26 +59,12 @@ every size-`S` branching program to within additive error `1 / (invEps + 1)`:
 
 ## Main definitions
 
-* `Cslib.BranchingPrograms.BranchingProgram.Nodes.queryVar`,
-  `Cslib.BranchingPrograms.BranchingProgram.queryVar`,
-  `Cslib.BranchingPrograms.BranchingProgram.varDegree`, `Cslib.BranchingPrograms.residualSummary`,
-  `Cslib.BranchingPrograms.evalFromSummary`: branching-program variable degrees and compressed
-  bucket residual transition summaries.
-* `Cslib.BranchingPrograms.IMZParams`, `Cslib.BranchingPrograms.imzSeedLength`,
-  `Cslib.BranchingPrograms.imzPRG`, `Cslib.BranchingPrograms.imzPRGBits`: IMZ12 PRG parameters and
-  typed/word-level evaluators.
+* `Cslib.BranchingPrograms.imzSeedLength`, `Cslib.BranchingPrograms.imzPRG`,
+  `Cslib.BranchingPrograms.imzPRGBits`: IMZ12 seed length and typed/word-level PRG evaluators.
 
 ## Main results
 
-* `Cslib.BranchingPrograms.BranchingProgram.sum_varDegree_le`,
-  `Cslib.BranchingPrograms.residualSummary_congr_outside`,
-  `Cslib.BranchingPrograms.eval_eq_evalFromSummary`,
-  `Cslib.BranchingPrograms.card_residualSummary`: reusable branching-program bucket compression
-  API.
 * `Cslib.BranchingPrograms.imzPRGBits_eq`: executable word-level PRG agrees with `imzPRG`.
-* `Cslib.BranchingPrograms.imzPRG_fools_of_bucketSummary`: generic IMZ12 fooling theorem for any
-  Boolean function admitting a heavy/light incidence split and bounded-cardinality per-bucket
-  residual summaries.
 * `Cslib.BranchingPrograms.imzPRG_fools_branchingProgram`: `imzPRG` fools every
   `BranchingProgram (Fin n) Bool` of size `≤ S` within `1 / (invEps + 1)`.
 * `Cslib.BranchingPrograms.imzSeedLength_le`,
@@ -94,8 +80,6 @@ every size-`S` branching program to within additive error `1 / (invEps + 1)`:
   Trevisan's Extractors*][RazReingoldVadhan2002].
 * [L. Trevisan, *Extractors and Pseudorandom Generators*][Trevisan2001].
 -/
-
-public section
 
 namespace Cslib.BranchingPrograms
 
@@ -113,7 +97,7 @@ private def BranchingProgram.Nodes.stepAt {ι α : Type*} :
   | _, .node P step, v => Fin.lastCases step (fun w => P.stepAt w) v
 
 /-- Optional variable queried by node `v : Fin s` of `Nodes ι α s`. -/
-@[expose] def BranchingProgram.Nodes.queryVar {ι α : Type*} :
+private def BranchingProgram.Nodes.queryVar {ι α : Type*} :
     {s : ℕ} → BranchingProgram.Nodes ι α s → Fin s → Option ι
   | _, .empty, v => v.elim0
   | _, .node P step, v =>
@@ -159,7 +143,7 @@ private theorem BranchingProgram.Nodes.eval_eq_stepAt {ι α : Type*} (x : ι �
         exact (BranchingProgram.Nodes.eval_node_castSucc P step x _).symm
 
 /-- Optional variable queried by node `v` of `P`. -/
-@[expose] def BranchingProgram.queryVar {ι α : Type*} (P : BranchingProgram ι α) (v : Fin P.size) :
+private def BranchingProgram.queryVar {ι α : Type*} (P : BranchingProgram ι α) (v : Fin P.size) :
     Option ι :=
   P.nodes.queryVar v
 
@@ -171,12 +155,12 @@ private theorem BranchingProgram.queryVar_eq_stepAt {ι α : Type*} (P : Branchi
   cases P.nodes.stepAt v <;> rfl
 
 /-- Number of nodes of `P` that query coordinate `i : Fin n`. -/
-@[expose] def BranchingProgram.varDegree {n : ℕ} (P : BranchingProgram (Fin n) Bool) (i : Fin n) :
+private def BranchingProgram.varDegree {n : ℕ} (P : BranchingProgram (Fin n) Bool) (i : Fin n) :
     ℕ :=
   #(Finset.univ.filter fun v : Fin P.size => P.queryVar v = some i)
 
 /-- The sum of variable degrees is at most `P.size`. -/
-theorem BranchingProgram.sum_varDegree_le {n : ℕ} (P : BranchingProgram (Fin n) Bool) :
+private theorem BranchingProgram.sum_varDegree_le {n : ℕ} (P : BranchingProgram (Fin n) Bool) :
     ∑ i : Fin n, P.varDegree i ≤ P.size := by
   have hdisj : Set.PairwiseDisjoint (↑(Finset.univ : Finset (Fin n)))
       (fun i => Finset.univ.filter fun v : Fin P.size => P.queryVar v = some i) :=
@@ -244,7 +228,7 @@ decreasing_by exact (next bit).isLt
 `x_out`: maps each heavy-variable assignment `α : H_j → Bool` and each entry point
 (`none` = `P.start`, `some (v, b)` = leaving `v ∈ V_j` on bit `b`) to the next stop in
 `V_j ⊕ Bool`. -/
-def residualSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool) (V_j : Finset (Fin P.size))
+private def residualSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool) (V_j : Finset (Fin P.size))
     (H_j : Finset (Fin n)) (x_out : BitString n) :
     (H_j → Bool) → Option (V_j × Bool) → V_j ⊕ Bool :=
   fun α e =>
@@ -290,7 +274,7 @@ private theorem nextStop_congr_outside {n : ℕ} (P : BranchingProgram (Fin n) B
         exact ih (next _).val (next _).isLt _ rfl
 
 /-- `residualSummary` depends only on `x_out` outside `B_j`. -/
-theorem residualSummary_congr_outside {n : ℕ} (P : BranchingProgram (Fin n) Bool)
+private theorem residualSummary_congr_outside {n : ℕ} (P : BranchingProgram (Fin n) Bool)
     (B_j H_j : Finset (Fin n)) (V_j : Finset (Fin P.size))
     (hV : ∀ v : Fin P.size, ∀ i ∈ B_j, i ∉ H_j → P.queryVar v = some i → v ∈ V_j)
     {x y : BitString n} (hxy : ∀ i ∉ B_j, x i = y i) :
@@ -323,7 +307,7 @@ private def evalFromSummaryAux {n : ℕ} (P : BranchingProgram (Fin n) Bool)
 
 /-- Reconstruct `P.eval x` deterministically from `residualSummary P V_j H_j x` and
 `B_j.restrict x`. -/
-def evalFromSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
+private def evalFromSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
     (B_j H_j : Finset (Fin n)) (hHB : H_j ⊆ B_j) (V_j : Finset (Fin P.size))
     (σ : (H_j → Bool) → Option (V_j × Bool) → V_j ⊕ Bool) (z : B_j → Bool) : Bool :=
   let α : H_j → Bool := fun i => z ⟨i.val, hHB i.property⟩
@@ -365,7 +349,7 @@ private theorem eval_eq_evalFromSummaryAux {n : ℕ} (P : BranchingProgram (Fin 
         exact ih (next (x i)).val (next (x i)).isLt _ rfl fuel (by omega)
 
 /-- Exact reconstruction of `P.eval x` from `residualSummary P V_j H_j x` and `B_j.restrict x`. -/
-theorem eval_eq_evalFromSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
+private theorem eval_eq_evalFromSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
     (B_j H_j : Finset (Fin n)) (hHB : H_j ⊆ B_j) (V_j : Finset (Fin P.size))
     (hV_in : ∀ v ∈ V_j, ∀ i, P.queryVar v = some i → i ∈ B_j) (x : BitString n) :
     P.eval x =
@@ -397,7 +381,7 @@ private theorem eval_eq_of_eqOn_queried {n : ℕ} (P : BranchingProgram (Fin n) 
       exact ih (next (y i)).val (next (y i)).isLt _ rfl
 
 /-- Exact cardinality of the residual summary type. -/
-theorem card_residualSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
+private theorem card_residualSummary {n : ℕ} (P : BranchingProgram (Fin n) Bool)
     (V_j : Finset (Fin P.size)) (H_j : Finset (Fin n)) :
     Fintype.card ((H_j → Bool) → Option (V_j × Bool) → V_j ⊕ Bool) =
       (#V_j + 2) ^ ((2 * #V_j + 1) * 2 ^ #H_j) := by
@@ -449,7 +433,7 @@ abbrev numBuckets : ℕ := 2 ^ p.numBucketsLog
 abbrev heavyCap : ℕ := 2 * p.sqrtLog + 2
 
 /-- Moment order `m_h = 3 * L` for light-variable concentration. -/
-private abbrev hashMoment : ℕ := 3 * p.logScale
+abbrev hashMoment : ℕ := 3 * p.logScale
 
 /-- Independence `k_hash = 6 * L` of the bucket hash `h : Fin n → Fin r`. -/
 abbrev hashIndep : ℕ := 6 * p.logScale
@@ -461,7 +445,7 @@ abbrev hashTrinStep : ℕ := trinomialStep p.n p.numBucketsLog
 abbrev hashTrinDeg : ℕ := 2 * 3 ^ p.hashTrinStep
 
 /-- Maximum light-variable degree bound `W_max = max 1 (S / B)`. -/
-private abbrev lightDegCap : ℕ := max 1 (p.S / p.heavyCutoff)
+abbrev lightDegCap : ℕ := max 1 (p.S / p.heavyCutoff)
 
 /-- Light query-node cap per bucket `M_light = max 1 (S / B) * (12 * L + 2)`. -/
 abbrev lightNodeCap : ℕ := max 1 (p.S / p.heavyCutoff) * (12 * p.logScale + 2)
@@ -584,33 +568,27 @@ end IMZParams
 
 /-- Explicit IMZ12 seed length `s_seed(n, S, invEps)` (bounded by
 `O((⌊√S⌋ + 1) · 2 ^ (O(√(log₂(n + S + invEps + 16)))))`). -/
-@[expose] def imzSeedLength (n S invEps : ℕ) : ℕ :=
+public def imzSeedLength (n S invEps : ℕ) : ℕ :=
   (IMZParams.mk n S invEps).seedLength
 
 /-- Unpack a flat bit string of length `k * d` into `k` `d`-bit integers `< 2 ^ d`. -/
-private abbrev unpackWordsEquiv (k d : ℕ) : BitString (k * d) ≃ (Fin k → Fin (2 ^ d)) :=
+abbrev unpackWordsEquiv (k d : ℕ) : BitString (k * d) ≃ (Fin k → Fin (2 ^ d)) :=
   BitString.blocksEquiv.trans (Equiv.piCongrRight fun _ => BitString.equivFin d)
 
-private abbrev unpackFinVec {k d : ℕ} (s : BitString (k * d)) : Fin k → Fin (2 ^ d) :=
+abbrev unpackFinVec {k d : ℕ} (s : BitString (k * d)) : Fin k → Fin (2 ^ d) :=
   unpackWordsEquiv k d s
-
-private theorem imzSeedLength_eq_add (p : IMZParams) :
-    imzSeedLength p.n p.S p.invEps = p.hashSeedLen + p.sourceLen + p.numBuckets * p.extSeedLen := by
-  cases p
-  rfl
 
 /-- Split a typed IMZ12 seed into `(h_seed, X, Y_0..Y_{r-1})`. -/
 private def imzSeedSplitEquiv (p : IMZParams) :
-    BitString (imzSeedLength p.n p.S p.invEps) ≃
+    BitString p.seedLength ≃
       (Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg)) ×
       BitString p.sourceLen ×
       (Fin p.numBuckets → BitString p.extSeedLen) :=
-  (Equiv.cast (congrArg BitString (imzSeedLength_eq_add p))).trans
-    ((((Fin.appendEquiv (p.hashSeedLen + p.sourceLen) (p.numBuckets * p.extSeedLen)).symm.trans
-      (Equiv.prodCongr (Fin.appendEquiv p.hashSeedLen p.sourceLen).symm (Equiv.refl _))).trans
-      (Equiv.prodAssoc _ _ _)).trans
-      (Equiv.prodCongr (unpackWordsEquiv p.hashIndep p.hashTrinDeg)
-        (Equiv.prodCongr (Equiv.refl _) BitString.blocksEquiv)))
+  ((((Fin.appendEquiv (p.hashSeedLen + p.sourceLen) (p.numBuckets * p.extSeedLen)).symm.trans
+    (Equiv.prodCongr (Fin.appendEquiv p.hashSeedLen p.sourceLen).symm (Equiv.refl _))).trans
+    (Equiv.prodAssoc _ _ _)).trans
+    (Equiv.prodCongr (unpackWordsEquiv p.hashIndep p.hashTrinDeg)
+      (Equiv.prodCongr (Equiv.refl _) BitString.blocksEquiv)))
 
 /-- Per-bucket `K_buck`-wise independent Boolean hash evaluated from an `extOutLen`-bit seed. -/
 private noncomputable def imzBucketHash (p : IMZParams)
@@ -649,25 +627,28 @@ private noncomputable def imzPRGOfParts (p : IMZParams)
     imzBucketHash p Z_j i
 
 /-- **The Impagliazzo–Meka–Zuckerman (FOCS 2012) PRG** on typed bit strings. -/
-noncomputable def imzPRG (n S invEps : ℕ) :
+public noncomputable def imzPRG (n S invEps : ℕ) :
     BitString (imzSeedLength n S invEps) → BitString n :=
   fun s =>
     let p := IMZParams.mk n S invEps
     let ⟨h_seed, X, Y⟩ := imzSeedSplitEquiv p s
     imzPRGOfParts p h_seed X Y
 
-/-- Executable word-level IMZ12 PRG returning an `n`-bit `List Bool` from raw seed bits. -/
-@[expose] def imzPRGBits (n S invEps : ℕ) (seedBits : List Bool) : List Bool :=
-  let p := IMZParams.mk n S invEps
+/-- Parameterized executable word-level IMZ12 PRG. -/
+private def imzPRGBitsOfParams (p : IMZParams) (seedBits : List Bool) : List Bool :=
   let hCoeffs := bitListToCodes p.hashTrinDeg p.hashIndep (seedBits.take p.hashSeedLen)
   let xBits := (seedBits.drop p.hashSeedLen).take p.sourceLen
   let yAll := seedBits.drop (p.hashSeedLen + p.sourceLen)
-  (List.range n).map fun i =>
+  (List.range p.n).map fun i =>
     let j := (trinomialHorner p.hashTrinStep hCoeffs i) % p.numBuckets
     let yjBits := (yAll.drop (j * p.extSeedLen)).take p.extSeedLen
     let zjBits := trevisanExtractorBits p.rsTrinStep p.sourceLen p.extOutLen xBits yjBits
     let gCoeffs := bitListToCodes p.buckTrinDeg p.bucketIndep zjBits
     decide ((trinomialHorner p.buckTrinStep gCoeffs i) % 2 = 1)
+
+/-- Executable word-level IMZ12 PRG returning an `n`-bit `List Bool` from raw seed bits. -/
+public def imzPRGBits (n S invEps : ℕ) (seedBits : List Bool) : List Bool :=
+  imzPRGBitsOfParams (IMZParams.mk n S invEps) seedBits
 
 private theorem trinomialHorner_eq_val_trinomialPolyEval (t k U : ℕ)
     (hU : U ≤ 2 ^ (2 * 3 ^ t))
@@ -708,50 +689,29 @@ private theorem ofFn_drop_take {α : Type*} {N a b : ℕ} (h : a + b ≤ N) (s :
   List.ext_getElem (by simp only [List.length_take, List.length_drop, List.length_ofFn]; omega)
     fun _ _ _ => by simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
 
-/-- Executable `imzPRGBits` agrees bit-for-bit with typed `imzPRG`. -/
-theorem imzPRGBits_eq (n S invEps : ℕ) (s : BitString (imzSeedLength n S invEps)) :
-    imzPRGBits n S invEps (List.ofFn s) = List.ofFn (imzPRG n S invEps s) := by
-  set p := IMZParams.mk n S invEps
-  have hseed : imzSeedLength n S invEps =
-      p.hashSeedLen + p.sourceLen + p.numBuckets * p.extSeedLen := rfl
-  let sh : BitString p.hashSeedLen := fun i => s ⟨i.val, by rw [hseed]; omega⟩
-  let sx : BitString p.sourceLen := fun i => s ⟨p.hashSeedLen + i.val, by rw [hseed]; omega⟩
-  let sy : BitString (p.numBuckets * p.extSeedLen) := fun i =>
-    s ⟨p.hashSeedLen + p.sourceLen + i.val, by rw [hseed]; omega⟩
+private theorem imzPRGBitsOfParams_eq (p : IMZParams) (s : BitString p.seedLength) :
+    imzPRGBitsOfParams p (List.ofFn s) =
+      List.ofFn (let ⟨h_seed, X, Y⟩ := imzSeedSplitEquiv p s; imzPRGOfParts p h_seed X Y) := by
+  have hseed : p.seedLength = p.hashSeedLen + p.sourceLen + p.numBuckets * p.extSeedLen := rfl
+  let sh : BitString p.hashSeedLen := fun k => s ⟨k.val, by omega⟩
+  let sx : BitString p.sourceLen := fun k => s ⟨p.hashSeedLen + k.val, by omega⟩
+  let sy : BitString (p.numBuckets * p.extSeedLen) := fun k =>
+    s ⟨p.hashSeedLen + p.sourceLen + k.val, by omega⟩
   have htake_h : (List.ofFn s).take p.hashSeedLen = List.ofFn sh :=
-    List.ext_getElem
-      (by
-        simp only [List.length_take, List.length_ofFn, hseed]
-        omega)
+    List.ext_getElem (by simp only [List.length_take, List.length_ofFn]; omega)
       fun _ _ _ => by simp only [List.getElem_take, List.getElem_ofFn, sh]
   have hx_eq : ((List.ofFn s).drop p.hashSeedLen).take p.sourceLen = List.ofFn sx :=
     ofFn_drop_take (a := p.hashSeedLen) (b := p.sourceLen) (by omega) s
   have hy_eq : (List.ofFn s).drop (p.hashSeedLen + p.sourceLen) = List.ofFn sy := by
     have := ofFn_drop_take (a := p.hashSeedLen + p.sourceLen)
       (b := p.numBuckets * p.extSeedLen) (by omega) s
-    rwa [List.take_of_length_le (by
-      simp only [List.length_drop, List.length_ofFn, hseed]
-      omega)] at this
-  refine List.ext_getElem (by simp [imzPRGBits]) fun i hi1 _ => ?_
-  have hi : i < n := by simpa [imzPRGBits] using hi1
-  simp only [imzPRGBits, List.getElem_map, List.getElem_range, List.getElem_ofFn, imzPRG]
-  change decide
-      ((trinomialHorner p.buckTrinStep
-        (bitListToCodes p.buckTrinDeg p.bucketIndep
-          (trevisanExtractorBits p.rsTrinStep p.sourceLen p.extOutLen
-            (((List.ofFn s).drop p.hashSeedLen).take p.sourceLen)
-            ((((List.ofFn s).drop (p.hashSeedLen + p.sourceLen)).drop
-              (((trinomialHorner p.hashTrinStep
-                (bitListToCodes p.hashTrinDeg p.hashIndep ((List.ofFn s).take p.hashSeedLen)) i) %
-                p.numBuckets) * p.extSeedLen)).take p.extSeedLen))) i) % 2 = 1) =
-    imzBucketHash p
-      (trevisanExtractor p.rsTrinStep p.sourceLen p.extOutLen
-        (imzSeedSplitEquiv p s).2.1
-        ((imzSeedSplitEquiv p s).2.2
-          (trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog
-            (imzSeedSplitEquiv p s).1 ⟨i, hi⟩))) ⟨i, hi⟩
-  have hh_eq : (imzSeedSplitEquiv p s).1 = unpackFinVec sh := rfl
-  have hx_split : (imzSeedSplitEquiv p s).2.1 = sx := rfl
+    rwa [List.take_of_length_le (by simp only [List.length_drop, List.length_ofFn]; omega)] at this
+  have hsplit : imzSeedSplitEquiv p s = (unpackFinVec sh, sx, BitString.blocksEquiv sy) := rfl
+  rw [hsplit]
+  refine List.ext_getElem (by simp [imzPRGBitsOfParams]) fun i hi1 _ => ?_
+  have hi : i < p.n := by simpa [imzPRGBitsOfParams] using hi1
+  simp only [imzPRGBitsOfParams, List.getElem_map, List.getElem_range, List.getElem_ofFn,
+    imzPRGOfParts]
   have hj_val :
       (trinomialHorner p.hashTrinStep
         (bitListToCodes p.hashTrinDeg p.hashIndep ((List.ofFn s).take p.hashSeedLen)) i) %
@@ -766,13 +726,18 @@ theorem imzPRGBits_eq (n S invEps : ℕ) (s : BitString (imzSeedLength n S invEp
     trinomialPolyHash p.hashTrinStep p.hashIndep p.n p.numBucketsLog (unpackFinVec sh) ⟨i, hi⟩
   have hyj : (((List.ofFn s).drop (p.hashSeedLen + p.sourceLen)).drop
       (j.val * p.extSeedLen)).take p.extSeedLen =
-      List.ofFn ((imzSeedSplitEquiv p s).2.2 j) := by
+      List.ofFn (BitString.blocksEquiv sy j) := by
     rw [hy_eq]
     exact BitString.listBlock_ofFn sy j
-  rw [hh_eq, hx_split, hx_eq, hj_val, hyj, trevisanExtractorBits_eq, bitListToCodes_ofFn_eq,
+  rw [hx_eq, hj_val, hyj, trevisanExtractorBits_eq, bitListToCodes_ofFn_eq,
     trinomialHorner_eq_val_trinomialPolyEval p.buckTrinStep p.bucketIndep p.n
       (le_two_pow_trinomialDeg p.n 1) _ ⟨i, hi⟩]
-  rfl
+  simp only [imzBucketHash, trinomialPolyHash, pow_one]
+
+/-- Executable `imzPRGBits` agrees bit-for-bit with typed `imzPRG`. -/
+public theorem imzPRGBits_eq (n S invEps : ℕ) (s : BitString (imzSeedLength n S invEps)) :
+    imzPRGBits n S invEps (List.ofFn s) = List.ofFn (imzPRG n S invEps s) :=
+  imzPRGBitsOfParams_eq (IMZParams.mk n S invEps) s
 
 end IMZParametersAndPRG
 
@@ -1172,25 +1137,18 @@ private theorem dist_trevisanBucketHybridPMF_succ_le
       have hval_ne : (h i).val ≠ t := fun hv => hne (Fin.ext hv)
       rcases hk with rfl | rfl <;> omega
     simp [trevisanBucketHybridOutput, outBits, hne, hlt_iff, eY, eU, Equiv.piSplitAt]
-  have hhyb_t (env : Env) (X : BitString sourceLen) (yj : BitString extSeedLen)
-      (uj : BitString extOutLen) :
-      eval (trevisanBucketHybridOutput h bucketEval t X (eY.symm (yj, env.1))
+  have hhyb (k : ℕ) (hk : k = t ∨ k = t + 1) (env : Env) (X : BitString sourceLen)
+      (yj : BitString extSeedLen) (uj : BitString extOutLen) :
+      eval (trevisanBucketHybridOutput h bucketEval k X (eY.symm (yj, env.1))
           (eU.symm (uj, env.2))) =
-        evalWith (leakFn env X) (trevisanExtractor rsTrinStep sourceLen extOutLen X yj) := by
-    rw [heval_from, hleak_eq t (Or.inl rfl) env X yj uj]
+        evalWith (leakFn env X)
+          (if k = t then trevisanExtractor rsTrinStep sourceLen extOutLen X yj else uj) := by
+    rw [heval_from, hleak_eq k hk env X yj uj]
     congr 1
     funext ⟨i, hi⟩
     have heq : h i = j := (Finset.mem_filter.mp hi).2
-    simp [Finset.restrict, trevisanBucketHybridOutput, heq, j, eY, Equiv.piSplitAt]
-  have hhyb_t1 (env : Env) (X : BitString sourceLen) (yj : BitString extSeedLen)
-      (uj : BitString extOutLen) :
-      eval (trevisanBucketHybridOutput h bucketEval (t + 1) X (eY.symm (yj, env.1))
-          (eU.symm (uj, env.2))) = evalWith (leakFn env X) uj := by
-    rw [heval_from, hleak_eq (t + 1) (Or.inr rfl) env X yj uj]
-    congr 1
-    funext ⟨i, hi⟩
-    have heq : h i = j := (Finset.mem_filter.mp hi).2
-    simp [Finset.restrict, trevisanBucketHybridOutput, heq, j, eU, Equiv.piSplitAt]
+    rcases hk with rfl | rfl <;>
+      simp [Finset.restrict, trevisanBucketHybridOutput, heq, j, eY, eU, Equiv.piSplitAt]
   have hdecomp (k : ℕ) :
       trevisanBucketHybridPMF rsTrinStep sourceLen eval h bucketEval k =
         (PMF.uniformOfFintype Env).bind fun env =>
@@ -1201,25 +1159,13 @@ private theorem dist_trevisanBucketHybridPMF_succ_le
                   (eY.symm (yj, env.1)) (eU.symm (uj, env.2))) := by
     rw [trevisanBucketHybridPMF]
     relabel_uniform eAll.symm
-  have hL_env :
-      trevisanBucketHybridPMF rsTrinStep sourceLen eval h bucketEval t =
-        (PMF.uniformOfFintype Env).bind fun env =>
-          (PMF.uniformOfFintype (BitString sourceLen)).bind fun X =>
-            (PMF.uniformOfFintype (BitString extSeedLen)).map fun yj =>
-              evalWith (leakFn env X) (trevisanExtractor rsTrinStep sourceLen extOutLen X yj) := by
-    rw [hdecomp t]
-    simp_rw [hhyb_t]
-    exact congrArg _ (funext fun env => congrArg _ (funext fun X =>
-      congrArg _ (funext fun yj => PMF.map_const _ _)))
-  have hR_env :
-      trevisanBucketHybridPMF rsTrinStep sourceLen eval h bucketEval (t + 1) =
-        (PMF.uniformOfFintype Env).bind fun env =>
-          (PMF.uniformOfFintype (BitString sourceLen)).bind fun X =>
-            (PMF.uniformOfFintype (BitString extOutLen)).map fun uj =>
-              evalWith (leakFn env X) uj := by
-    rw [hdecomp (t + 1)]
-    simp_rw [hhyb_t1, PMF.bind_const]
-  rw [hL_env, hR_env]
+  rw [hdecomp t, hdecomp (t + 1)]
+  have hconst (p : PMF (BitString extOutLen)) (b : Bool) : p.map (fun _ => b) = PMF.pure b :=
+    PMF.bind_const p (PMF.pure b)
+  have hbp (p : PMF (BitString extSeedLen)) (g : BitString extSeedLen → Bool) :
+      p.bind (fun x => PMF.pure (g x)) = p.map g := rfl
+  simp_rw [hhyb t (Or.inl rfl), hhyb (t + 1) (Or.inr rfl)]
+  simp only [↓reduceIte, Nat.add_one_ne_self, hconst, hbp, PMF.bind_const]
   exact (PMF.dist_bind_le_of_compl_le (PMF.uniformOfFintype Env) _ _ Set.univ (δ := 0)
     (by positivity) (by simp) fun env _ _ =>
       dist_trevisan_leak_le hExtOut hInvEps hTrin hMinEnt hSrc (leakFn env) hcard_S evalWith
@@ -1287,15 +1233,15 @@ private theorem imzHybridPMF_final_eq_uniform (p : IMZParams) (f : BitString p.n
       rw [Fintype.expect_equiv eU _ (fun q => 𝔼 x, if f (mix m (eU.symm q) x) = b then (1 : ℝ)
         else 0) (fun _ => by simp), Fintype.expect_prod_type, Finset.expect_comm]
       refine Finset.expect_congr rfl fun ur _ => ?_
-      have hex (uj : BitString p.extOutLen) :
-          (𝔼 x : BitString p.n,
-              if f (mix m (eU.symm (uj, ur)) x) = b then (1 : ℝ) else 0) =
-          𝔼 xr, 𝔼 xq,
-            if f (mix m (eU.symm (uj, ur)) (eX.symm (xq, xr))) = b then (1 : ℝ) else 0 := by
-        rw [Fintype.expect_equiv eX _ (fun q => if f (mix m (eU.symm (uj, ur)) (eX.symm q)) = b
-          then (1 : ℝ) else 0) (fun _ => by simp), Fintype.expect_prod_type, Finset.expect_comm]
-      simp_rw [hex]
-      exact Finset.expect_comm Finset.univ Finset.univ _
+      have hinner (uj : BitString p.extOutLen) :
+          (𝔼 x : BitString p.n, if f (mix m (eU.symm (uj, ur)) x) = b then (1 : ℝ) else 0) =
+            𝔼 xq, 𝔼 xr,
+              if f (mix m (eU.symm (uj, ur)) (eX.symm (xq, xr))) = b then (1 : ℝ) else 0 :=
+        (Fintype.expect_equiv eX _ (fun q =>
+          if f (mix m (eU.symm (uj, ur)) (eX.symm q)) = b then (1 : ℝ) else 0)
+          (fun _ => by simp)).trans (Fintype.expect_prod_type _)
+      simp_rw [hinner]
+      rw [Finset.expect_congr rfl fun _ _ => Finset.expect_comm _ _ _, Finset.expect_comm]
     rw [hsplit k, hsplit (k + 1)]
     refine Finset.expect_congr rfl fun ur _ => Finset.expect_congr rfl fun xr _ => ?_
     let evalQ (y : Q j → Bool) : ℝ :=
@@ -1305,14 +1251,10 @@ private theorem imzHybridPMF_final_eq_uniform (p : IMZParams) (f : BitString p.n
     have hpt (m : ℕ) (hm : m = k ∨ m = k + 1) (uj : BitString p.extOutLen) (xq : Q j → Bool) :
         (if f (mix m (eU.symm (uj, ur)) (eX.symm (xq, xr))) = b then (1 : ℝ) else 0) =
           evalQ (if m = k then (Q j).restrict (imzBucketHash p uj) else xq) := by
-      dsimp only [evalQ]
-      congr 1
-      refine congrArg (· = b) (hdep _ _ fun i hact => ?_)
+      refine congrArg (fun c => if c = b then (1 : ℝ) else 0) (hdep _ _ fun i hact => ?_)
       by_cases hij : h i = j
       · have hiQ : i ∈ Q j := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hij, hact⟩
-        rcases hm with rfl | rfl
-        · simp [mix, hiQ, hij, j, eU, Finset.restrict]
-        · simp [mix, hiQ, hij, j, eX]
+        rcases hm with rfl | rfl <;> simp [mix, hiQ, hij, j, eU, eX, Finset.restrict]
       · have hiQ : i ∉ Q j := fun hmem => hij (Finset.mem_filter.mp hmem).2.1
         have hlt_iff : (h i).val < m ↔ (h i).val < k := by
           have : (h i).val ≠ k := fun hv => hij (Fin.ext hv)
@@ -1348,7 +1290,7 @@ coordinate incidence weights `deg` bounded by `W` on `Hᶜ` with total light wei
 and `lightCap ≤ p.lightNodeCap`, dependence only on `H ∪ {i | 0 < deg i}`, and per-bucket residual
 summaries of cardinality `≤ 2 ^ p.leakBits` on every good hash `h`, `imzPRG` fools `f` to within
 additive error `1 / (p.invEps + 1)`. -/
-theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n → Bool)
+private theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n → Bool)
     (H : Finset (Fin p.n)) (deg : Fin p.n → ℕ) (W lightCap : ℕ)
     (hH_lt : #H < p.heavyCutoff)
     (hdeg_light : ∀ i ∈ (Finset.univ : Finset (Fin p.n)) \ H, deg i ≤ W)
@@ -1395,7 +1337,8 @@ theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n → Boo
       trevisanBucketHybridPMF_zero p.rsTrinStep p.sourceLen f (h hs)
         (fun _ seed i => imzBucketHash p seed i)
     simp_rw [h0]
-    relabel_uniform (imzSeedSplitEquiv p)
+    have hlen : imzSeedLength p.n p.S p.invEps = p.seedLength := by cases p; rfl
+    relabel_uniform ((Equiv.cast (congrArg BitString hlen)).trans (imzSeedSplitEquiv p))
   rw [hmix]
   set U_f := (PMF.uniformOfFintype (BitString p.n)).map f
   rw [← PMF.bind_const (PMF.uniformOfFintype (Fin p.hashIndep → Fin (2 ^ p.hashTrinDeg))) U_f]
@@ -1461,7 +1404,7 @@ theorem imzPRG_fools_of_bucketSummary (p : IMZParams) (f : BitString p.n → Boo
 /-- **Impagliazzo–Meka–Zuckerman PRG fooling theorem** [ImpagliazzoMekaZuckerman2012]:
 for every `n S invEps : ℕ` and every deterministic `BranchingProgram (Fin n) Bool` of size `≤ S`,
 `imzPRG n S invEps` fools `P` to within additive error `1 / (invEps + 1)`. -/
-theorem imzPRG_fools_branchingProgram (n S invEps : ℕ)
+public theorem imzPRG_fools_branchingProgram (n S invEps : ℕ)
     (P : BranchingProgram (Fin n) Bool) (hS : P.size ≤ S) :
     |((Finset.univ.filter fun s => P.eval (imzPRG n S invEps s) = true).card : ℝ) /
         (2 ^ imzSeedLength n S invEps : ℝ) -
@@ -1761,7 +1704,7 @@ private theorem imz_extSeedLen_le (p : IMZParams) : p.extSeedLen ≤ 28800 * p.l
     _ = 28800 * p.logScale ^ 2 := by ring
 
 /-- Explicit polynomial-in-`√S` and `2^{O(√log)}` upper bound on `imzSeedLength n S invEps`. -/
-theorem imzSeedLength_le (n S invEps : ℕ) :
+public theorem imzSeedLength_le (n S invEps : ℕ) :
     let L := Nat.log 2 (n + S + invEps + 16) + 4
     imzSeedLength n S invEps ≤
       2 ^ 16 * (Nat.sqrt S + 1) * 2 ^ (2 * (Nat.sqrt L + 1)) * L ^ 2 := by
@@ -1796,7 +1739,7 @@ theorem imzSeedLength_le (n S invEps : ℕ) :
 /-- Explicit polynomial-savings bound
 `imzSeedLength n ⌊n ^ (2 - ε)⌋₊ (n ^ c) ≤ 2 ^ 19 * n ^ (1 - δ)` for `δ = min (ε / 4) (1 / 4)` and
 all sufficiently large `n`. -/
-theorem imzSeedLength_le_rpow_of_subquadratic {ε : ℝ} (hε : 0 < ε) (c : ℕ) :
+public theorem imzSeedLength_le_rpow_of_subquadratic {ε : ℝ} (hε : 0 < ε) (c : ℕ) :
     ∃ n₀ : ℕ, ∀ n ≥ n₀,
       (imzSeedLength n (Nat.floor ((n : ℝ) ^ (2 - ε))) (n ^ c) : ℝ) ≤
         (2 : ℝ) ^ 19 * (n : ℝ) ^ (1 - min (ε / 4) (1 / 4)) := by
@@ -1804,124 +1747,101 @@ theorem imzSeedLength_le_rpow_of_subquadratic {ε : ℝ} (hε : 0 < ε) (c : ℕ
   have hδ_pos : 0 < δ := lt_min (by positivity) (by positivity)
   have hδ_le_eps : 4 * δ ≤ ε := by linarith [min_le_left (ε / 4) (1 / 4)]
   have hδ_le_quarter : δ ≤ 1 / 4 := min_le_right _ _
-  have hlim : Filter.Tendsto (fun n : ℕ => Real.log (n : ℝ) / (n : ℝ) ^ (δ / 4))
-      Filter.atTop (nhds 0) :=
-    ((isLittleO_log_rpow_atTop (show (0 : ℝ) < δ / 4 by positivity)).tendsto_div_nhds_zero.comp
-      tendsto_natCast_atTop_atTop).congr fun _ => by simp
   have hev_log : ∀ᶠ n : ℕ in Filter.atTop,
       Real.log (n : ℝ) / (n : ℝ) ^ (δ / 4) < 1 / (2 * ((c + 4 : ℕ) : ℝ)) :=
-    hlim.eventually (Iio_mem_nhds (by positivity))
+    (((isLittleO_log_rpow_atTop (show (0 : ℝ) < δ / 4 by positivity)).tendsto_div_nhds_zero.comp
+      tendsto_natCast_atTop_atTop).congr fun _ => by simp).eventually (Iio_mem_nhds (by positivity))
   let M₂ : ℕ := Nat.ceil (16 * ((c + 4 : ℕ) : ℝ) / δ ^ 2) + 1
-  have hev : ∀ᶠ n : ℕ in Filter.atTop,
-      (imzSeedLength n (Nat.floor ((n : ℝ) ^ (2 - ε))) (n ^ c) : ℝ) ≤
-        (2 : ℝ) ^ 19 * (n : ℝ) ^ (1 - δ) := by
-    filter_upwards [hev_log, Filter.eventually_ge_atTop (max (2 ^ M₂) 16)] with n hlog_small hn
-    have hn16 : 16 ≤ n := (le_max_right _ _).trans hn
-    have hnM₂ : 2 ^ M₂ ≤ n := (le_max_left _ _).trans hn
-    have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-    have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
-    set S := Nat.floor ((n : ℝ) ^ (2 - ε))
-    set L := Nat.log 2 (n + S + n ^ c + 16) + 4
-    have hS_le_r : (S : ℝ) ≤ (n : ℝ) ^ (2 - ε) := Nat.floor_le (by positivity)
-    have hS_le_n2 : S ≤ n ^ 2 := by
-      have h2 : (S : ℝ) ≤ ((n ^ 2 : ℕ) : ℝ) := by
-        simpa [Real.rpow_natCast] using
-          hS_le_r.trans
-            (Real.rpow_le_rpow_of_exponent_le hn1 (show (2 - ε : ℝ) ≤ (2 : ℝ) by linarith))
-      exact_mod_cast h2
-    have hsqrt_le_of_sq {k : ℕ} {x : ℝ} (hx : 0 ≤ x) (h : (k : ℝ) ≤ x ^ 2) :
-        (Nat.sqrt k : ℝ) ≤ x := by
-      have hk : (Nat.sqrt k : ℝ) ^ 2 ≤ (k : ℝ) := by
-        simpa only [sq, Nat.cast_mul] using (Nat.cast_le (α := ℝ).mpr (Nat.sqrt_le k))
-      nlinarith [show (0 : ℝ) ≤ (Nat.sqrt k : ℝ) by positivity]
+  refine Filter.eventually_atTop.mp ?_
+  filter_upwards [hev_log, Filter.eventually_ge_atTop (max (2 ^ M₂) 16)] with n hlog_small hn
+  have hn16 : 16 ≤ n := (le_max_right _ _).trans hn
+  have hnM₂ : 2 ^ M₂ ≤ n := (le_max_left _ _).trans hn
+  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
+  have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
+  set S := Nat.floor ((n : ℝ) ^ (2 - ε))
+  set L := Nat.log 2 (n + S + n ^ c + 16) + 4
+  have hS_le_r : (S : ℝ) ≤ (n : ℝ) ^ (2 - ε) := Nat.floor_le (by positivity)
+  have hS_le_n2 : S ≤ n ^ 2 := by
+    exact_mod_cast (show (S : ℝ) ≤ ((n ^ 2 : ℕ) : ℝ) by
+      simpa [Real.rpow_natCast] using hS_le_r.trans
+        (Real.rpow_le_rpow_of_exponent_le hn1 (show (2 - ε : ℝ) ≤ 2 by linarith)))
+  have hsqrt_le {k : ℕ} {x : ℝ} (hx : 0 ≤ x) (h : (k : ℝ) ≤ x ^ 2) : (Nat.sqrt k : ℝ) ≤ x :=
+    (Real.le_sqrt_of_sq_le (by
+      simpa only [sq, Nat.cast_mul] using (Nat.cast_le (α := ℝ).mpr (Nat.sqrt_le k)))).trans
+      ((Real.sqrt_le_left hx).mpr h)
+  have hlog2_ge4 : (4 : ℝ) ≤ Real.logb 2 (n : ℝ) :=
+    (Real.le_logb_iff_rpow_le one_lt_two hn_pos).mpr (by
+      rw [show (2 : ℝ) ^ (4 : ℝ) = 16 by norm_num]
+      exact_mod_cast hn16)
+  have hL_le : (L : ℝ) ≤ ((c + 4 : ℕ) : ℝ) * Real.logb 2 (n : ℝ) := by
     have hsum_le : n + S + n ^ c + 16 ≤ 4 * n ^ (c + 2) := by
-      have h1 : n ≤ n ^ (c + 2) := Nat.le_self_pow (by omega) n
-      have h2 : n ^ 2 ≤ n ^ (c + 2) := Nat.pow_le_pow_right (by omega) (by omega)
-      have h3 : n ^ c ≤ n ^ (c + 2) := Nat.pow_le_pow_right (by omega) (by omega)
+      have := Nat.le_self_pow (by omega : c + 2 ≠ 0) n
+      have := Nat.pow_le_pow_right (by omega : 1 ≤ n) (by omega : 2 ≤ c + 2)
+      have := Nat.pow_le_pow_right (by omega : 1 ≤ n) (by omega : c ≤ c + 2)
       omega
-    have hlog2_ge4 : (4 : ℝ) ≤ Real.logb 2 (n : ℝ) := by
-      rw [Real.le_logb_iff_rpow_le one_lt_two hn_pos]
-      norm_num
-      cast_linarith [hn16]
-    have hL_le : (L : ℝ) ≤ ((c + 4 : ℕ) : ℝ) * Real.logb 2 (n : ℝ) := by
-      have h1 : (2 : ℝ) ^ (Nat.log 2 (n + S + n ^ c + 16) : ℝ) ≤ 4 * (n : ℝ) ^ (c + 2 : ℕ) := by
+    have h2 := (Real.le_logb_iff_rpow_le one_lt_two (by positivity)).mpr
+      (show (2 : ℝ) ^ (Nat.log 2 (n + S + n ^ c + 16) : ℝ) ≤ 4 * (n : ℝ) ^ (c + 2 : ℕ) by
         rw [Real.rpow_natCast]
-        exact_mod_cast (Nat.pow_log_le_self 2 (by omega)).trans hsum_le
-      have h2 := (Real.le_logb_iff_rpow_le one_lt_two (by positivity)).mpr h1
-      rw [Real.logb_mul (by norm_num) (by positivity), Real.logb_pow,
-        show Real.logb 2 4 = 2 by
-          rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow,
-            Real.logb_self_eq_one one_lt_two, mul_one, Nat.cast_ofNat]] at h2
-      dsimp only [L]
-      cast_linarith [h2, hlog2_ge4]
-    have hL_sq : (L : ℝ) ^ 2 ≤ (n : ℝ) ^ (δ / 2) := by
-      have hlogb_le : Real.logb 2 (n : ℝ) ≤ 2 * Real.log (n : ℝ) := by
-        rw [Real.logb, div_le_iff₀ (Real.log_pos one_lt_two)]
-        nlinarith [Real.log_two_gt_d9, Real.log_nonneg hn1]
-      have hL1 : (L : ℝ) ≤ (n : ℝ) ^ (δ / 4) := by
-        have hmul := (div_lt_iff₀ (by positivity)).mp hlog_small
-        have hc4_pos : (0 : ℝ) < ((c + 4 : ℕ) : ℝ) := by positivity
-        calc (L : ℝ) ≤ 2 * ((c + 4 : ℕ) : ℝ) * Real.log (n : ℝ) := by nlinarith
-          _ ≤ 2 * ((c + 4 : ℕ) : ℝ) * (1 / (2 * ((c + 4 : ℕ) : ℝ)) * (n : ℝ) ^ (δ / 4)) := by
-              gcongr
-          _ = (n : ℝ) ^ (δ / 4) := by field_simp
-      calc (L : ℝ) ^ 2 ≤ ((n : ℝ) ^ (δ / 4)) ^ 2 := pow_le_pow_left₀ (by positivity) hL1 2
-        _ = (n : ℝ) ^ (δ / 2) := by
-            rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le]
-            exact congrArg ((n : ℝ) ^ ·) (by ring)
-    have h2sqrt_le : (2 : ℝ) ^ (2 * (Nat.sqrt L + 1) : ℕ) ≤ 4 * (n : ℝ) ^ (δ / 2) := by
-      have hlog2_geM : 16 * ((c + 4 : ℕ) : ℝ) / δ ^ 2 ≤ Real.logb 2 (n : ℝ) := by
-        have hM : (M₂ : ℝ) ≤ Real.logb 2 (n : ℝ) := by
-          rw [Real.le_logb_iff_rpow_le one_lt_two hn_pos, Real.rpow_natCast]
-          exact_mod_cast hnM₂
-        exact ((Nat.le_ceil _).trans (Nat.cast_le.mpr (Nat.le_succ _))).trans hM
-      have hmul : 16 * ((c + 4 : ℕ) : ℝ) ≤ Real.logb 2 (n : ℝ) * δ ^ 2 :=
-        (div_le_iff₀ (by positivity)).mp hlog2_geM
-      have hlin : (2 * (Nat.sqrt L : ℝ)) ≤ (δ / 2) * Real.logb 2 (n : ℝ) := by
-        have hmul2 := mul_le_mul_of_nonneg_right hmul (by linarith : (0 : ℝ) ≤ Real.logb 2 (n : ℝ))
-        have h := hsqrt_le_of_sq (k := L) (x := (δ / 4) * Real.logb 2 (n : ℝ))
-          (by nlinarith) (by nlinarith)
-        linarith
-      have hpow_le : (2 : ℝ) ^ (2 * Nat.sqrt L : ℕ) ≤ (n : ℝ) ^ (δ / 2) := by
-        rw [← Real.rpow_natCast, Nat.cast_mul, Nat.cast_ofNat]
-        calc (2 : ℝ) ^ (2 * (Nat.sqrt L : ℝ))
-            ≤ (2 : ℝ) ^ ((δ / 2) * Real.logb 2 (n : ℝ)) :=
-              Real.rpow_le_rpow_of_exponent_le (by norm_num) hlin
-          _ = (n : ℝ) ^ (δ / 2) := by
-              rw [mul_comm, Real.rpow_mul (by norm_num),
-                Real.rpow_logb two_pos (by norm_num) hn_pos]
-      calc (2 : ℝ) ^ (2 * (Nat.sqrt L + 1) : ℕ) = 4 * (2 : ℝ) ^ (2 * Nat.sqrt L : ℕ) := by
-            rw [mul_add, pow_add]
-            ring
-        _ ≤ 4 * (n : ℝ) ^ (δ / 2) := by gcongr
-    have hsqrtS_le : (Nat.sqrt S + 1 : ℝ) ≤ 2 * (n : ℝ) ^ (1 - 2 * δ) := by
-      have hsqrt_le : (Nat.sqrt S : ℝ) ≤ (n : ℝ) ^ (1 - 2 * δ) :=
-        hsqrt_le_of_sq (by positivity) (by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, Nat.cast_ofNat,
-            show (1 - 2 * δ) * 2 = 2 - 4 * δ by ring]
-          exact hS_le_r.trans (Real.rpow_le_rpow_of_exponent_le hn1 (by linarith)))
-      linarith [Real.one_le_rpow hn1 (show (0 : ℝ) ≤ 1 - 2 * δ by linarith)]
-    have hseed_base : (imzSeedLength n S (n ^ c) : ℝ) ≤
-        (2 : ℝ) ^ 16 * (Nat.sqrt S + 1 : ℝ) * (2 : ℝ) ^ (2 * (Nat.sqrt L + 1) : ℕ) *
-          (L : ℝ) ^ 2 := by
-      exact_mod_cast imzSeedLength_le n S (n ^ c)
-    calc (imzSeedLength n S (n ^ c) : ℝ)
-        ≤ (2 : ℝ) ^ 16 * (2 * (n : ℝ) ^ (1 - 2 * δ)) * (4 * (n : ℝ) ^ (δ / 2)) *
-            (n : ℝ) ^ (δ / 2) := hseed_base.trans (by gcongr)
-      _ = (2 : ℝ) ^ 19 * ((n : ℝ) ^ (1 - 2 * δ) * (n : ℝ) ^ (δ / 2) * (n : ℝ) ^ (δ / 2)) := by
-          ring
-      _ = (2 : ℝ) ^ 19 * (n : ℝ) ^ (1 - δ) := by
-          congr 1
-          rw [← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]
-          congr 1
-          ring
-  exact Filter.eventually_atTop.mp hev
+        exact_mod_cast (Nat.pow_log_le_self 2 (by omega)).trans hsum_le)
+    have hlog4 : Real.logb 2 4 = 2 := by
+      rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_pow]
+      norm_num
+    rw [Real.logb_mul (by norm_num) (by positivity), Real.logb_pow, hlog4] at h2
+    dsimp only [L]
+    cast_linarith [h2, hlog2_ge4]
+  have hL_sq : (L : ℝ) ^ 2 ≤ (n : ℝ) ^ (δ / 2) := by
+    have hlogb_le : Real.logb 2 (n : ℝ) ≤ 2 * Real.log (n : ℝ) :=
+      (div_le_iff₀ (Real.log_pos one_lt_two)).mpr
+        (by nlinarith [Real.log_two_gt_d9, Real.log_nonneg hn1])
+    have hL1 : (L : ℝ) ≤ (n : ℝ) ^ (δ / 4) := by
+      have hmul := (div_lt_iff₀ (by positivity)).mp hlog_small
+      have hc4_pos : (0 : ℝ) < ((c + 4 : ℕ) : ℝ) := by positivity
+      calc (L : ℝ) ≤ 2 * ((c + 4 : ℕ) : ℝ) * Real.log (n : ℝ) := by nlinarith
+        _ ≤ 2 * ((c + 4 : ℕ) : ℝ) * (1 / (2 * ((c + 4 : ℕ) : ℝ)) * (n : ℝ) ^ (δ / 4)) := by gcongr
+        _ = (n : ℝ) ^ (δ / 4) := by field_simp
+    calc (L : ℝ) ^ 2 ≤ ((n : ℝ) ^ (δ / 4)) ^ 2 := pow_le_pow_left₀ (by positivity) hL1 2
+      _ = (n : ℝ) ^ (δ / 2) := by
+          rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, show δ / 4 * (2 : ℕ) = δ / 2 by ring]
+  have h2sqrt_le : (2 : ℝ) ^ (2 * (Nat.sqrt L + 1) : ℕ) ≤ 4 * (n : ℝ) ^ (δ / 2) := by
+    have hlog2_geM : 16 * ((c + 4 : ℕ) : ℝ) / δ ^ 2 ≤ Real.logb 2 (n : ℝ) :=
+      ((Nat.le_ceil _).trans
+          (show _ ≤ (M₂ : ℝ) from Nat.cast_le.mpr (Nat.le_add_right _ 1))).trans
+        ((Real.le_logb_iff_rpow_le one_lt_two hn_pos).mpr (by
+          rw [Real.rpow_natCast]
+          exact_mod_cast hnM₂))
+    have hmul := (div_le_iff₀ (by positivity)).mp hlog2_geM
+    have hlin : (2 * (Nat.sqrt L : ℝ)) ≤ (δ / 2) * Real.logb 2 (n : ℝ) := by
+      have hmul2 := mul_le_mul_of_nonneg_right hmul (by linarith : (0 : ℝ) ≤ Real.logb 2 (n : ℝ))
+      have hsq := hsqrt_le (k := L) (x := (δ / 4) * Real.logb 2 (n : ℝ))
+        (by nlinarith) (by nlinarith)
+      linarith
+    have hpow_le : (2 : ℝ) ^ (2 * Nat.sqrt L : ℕ) ≤ (n : ℝ) ^ (δ / 2) := by
+      rw [← Real.rpow_natCast, Nat.cast_mul, Nat.cast_ofNat]
+      exact (Real.rpow_le_rpow_of_exponent_le (by norm_num) hlin).trans_eq (by
+        rw [mul_comm, Real.rpow_mul (by norm_num), Real.rpow_logb two_pos (by norm_num) hn_pos])
+    rw [mul_add, pow_add, mul_comm _ ((2 : ℝ) ^ (2 * 1)), show (2 : ℝ) ^ (2 * 1) = 4 by norm_num]
+    exact mul_le_mul_of_nonneg_left hpow_le (by norm_num)
+  have hsqrtS_le : (Nat.sqrt S + 1 : ℝ) ≤ 2 * (n : ℝ) ^ (1 - 2 * δ) := by
+    have hsqrtS : (Nat.sqrt S : ℝ) ≤ (n : ℝ) ^ (1 - 2 * δ) := hsqrt_le (by positivity) (by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, Nat.cast_ofNat,
+        show (1 - 2 * δ) * 2 = 2 - 4 * δ by ring]
+      exact hS_le_r.trans (Real.rpow_le_rpow_of_exponent_le hn1 (by linarith)))
+    linarith [Real.one_le_rpow hn1 (show (0 : ℝ) ≤ 1 - 2 * δ by linarith)]
+  calc (imzSeedLength n S (n ^ c) : ℝ)
+      ≤ (2 : ℝ) ^ 16 * (Nat.sqrt S + 1 : ℝ) * (2 : ℝ) ^ (2 * (Nat.sqrt L + 1) : ℕ) * (L : ℝ) ^ 2 :=
+        by exact_mod_cast imzSeedLength_le n S (n ^ c)
+    _ ≤ (2 : ℝ) ^ 16 * (2 * (n : ℝ) ^ (1 - 2 * δ)) * (4 * (n : ℝ) ^ (δ / 2)) * (n : ℝ) ^ (δ / 2) :=
+        by gcongr
+    _ = (2 : ℝ) ^ 19 * ((n : ℝ) ^ (1 - 2 * δ) * (n : ℝ) ^ (δ / 2) * (n : ℝ) ^ (δ / 2)) := by ring
+    _ = (2 : ℝ) ^ 19 * (n : ℝ) ^ (1 - δ) := by
+        rw [← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos,
+          show 1 - 2 * δ + δ / 2 + δ / 2 = 1 - δ by ring]
 
 /-- **Sublinear seed length for subquadratic branching programs:**
 for every `ε > 0`, polynomial inverse-error exponent `c : ℕ`, and linear slope `α > 0`, eventually
-for all large `n`, `imzSeedLength n ⌊n ^ (2 - ε)⌋₊ (n ^ c) ≤ α * n` (i.e., seed length `o(n)`, so
-enumerating all seeds runs in `2 ^ (o(n))` time). -/
-theorem imzSeedLength_sublinear_of_subquadratic {ε : ℝ} (hε : 0 < ε) (c : ℕ) :
+for all large `n`, `imzSeedLength n ⌊n ^ (2 - ε)⌋₊ (n ^ c) ≤ α * n` (i.e., seed length `o(n)`,
+yielding `2 ^ (o(n))` seeds; no evaluation running-time bound is certified here). -/
+public theorem imzSeedLength_sublinear_of_subquadratic {ε : ℝ} (hε : 0 < ε) (c : ℕ) :
     ∀ α : ℝ, 0 < α → ∃ n₀ : ℕ, ∀ n ≥ n₀,
       (imzSeedLength n (Nat.floor ((n : ℝ) ^ (2 - ε))) (n ^ c) : ℝ) ≤ α * (n : ℝ) := by
   intro α hα
