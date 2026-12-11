@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.Nat.Radix.Measurement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Int.Basic
 
@@ -39,8 +40,21 @@ namespace Cslib.GenericRAM.MeasurementFold
 
 open Turing.MultiTapeTM
 
-/-- The actual number of signed measurement tuples in dimension `c` and radius `D`. -/
-def count (p : ℕ × ℕ) : ℕ := (2 * p.2 + 1) ^ p.1
+/-- Box parameters `(dim, radius)` of a signed measurement enumeration `[-radius, radius]^dim`. -/
+@[ext] structure Params where
+  /-- Number of coordinates (dimension `c`), encoded in unary. -/
+  dim : ℕ
+  /-- Per-coordinate radius bound `D` (`-D ≤ v ≤ D`), encoded in binary. -/
+  radius : ℕ
+  deriving DecidableEq, Inhabited
+
+/-- Native encoding of `Params`: unary `dim` framed before binary `radius`
+(`encProd encUnary encNat`). -/
+enc_structure encParams : Params where
+  dim : encUnary, radius : encNat
+
+/-- The actual number of signed measurement tuples in dimension `p.dim` and radius `p.radius`. -/
+def count (p : Params) : ℕ := (2 * p.radius + 1) ^ p.dim
 
 private theorem radix_polyTime :
     ComputableInPolyTime (fun D : ℕ => 2 * D + 1) encNat encNat :=
@@ -48,13 +62,13 @@ private theorem radix_polyTime :
     (ComputableInPolyTime.of_eq (f := Nat.bits) fun _ => rfl)).of_enc_eq Nat.bit1_bits
 
 /-- Prepare the visit count in binary, charging the unary dimension and binary radius. -/
-theorem count_polyTime : ComputableInPolyTime count (encProd encUnary encNat) encNat := by
+theorem count_polyTime : ComputableInPolyTime count encParams encNat := by
   have _ := radix_polyTime
-  exact ComputableInPolyTime.binary_pow.comp' (g := fun p : ℕ × ℕ => (2 * p.2 + 1, p.1))
+  exact ComputableInPolyTime.binary_pow.comp' (g := fun p : Params => (2 * p.radius + 1, p.dim))
     (by polytime)
 
 /-- An actual fixed native count-preparation machine; no unary exponential count is produced. -/
-noncomputable def clock : NativeCertificate count (encProd encUnary encNat) encNat :=
+noncomputable def clock : NativeCertificate count encParams encNat :=
   NativeCertificate.ofPolyTime count_polyTime
 
 /-- Both preparation bounds are polynomial in the complete runtime pair encoding. -/
@@ -62,31 +76,31 @@ theorem clock_isPolynomial : clock.IsPolynomial :=
   NativeCertificate.ofPolyTime_isPolynomial count_polyTime
 
 /-- The binary count has polynomial bit length, rather than polynomial numeric value. -/
-theorem length_count_le (c D : ℕ) :
-    (encNat (count (c, D))).length ≤ c * (D.size + 1) + 1 := by
-  change ((2 * D + 1) ^ c).bits.length ≤ _
+theorem length_count_le (p : Params) :
+    (encNat (count p)).length ≤ p.dim * (p.radius.size + 1) + 1 := by
+  change ((2 * p.radius + 1) ^ p.dim).bits.length ≤ _
   rw [Nat.size_eq_bits_len]
-  have hb := Nat.size_bit (b := true) (n := D) (by simp [Nat.bit])
+  have hb := Nat.size_bit (b := true) (n := p.radius) (by simp [Nat.bit])
   simp only [Nat.bit_val, Bool.toNat_true, Nat.succ_eq_add_one] at hb
-  simpa only [hb] using Nat.size_pow_le (2 * D + 1) c
+  simpa only [hb] using Nat.size_pow_le (2 * p.radius + 1) p.dim
 
 /-- Decode the actual signed measurement values with unary dimension and binary radius/index.
 No fitting-index hypothesis is needed for this total polynomial-time decoder. -/
 theorem decoder_polyTime :
-    ComputableInPolyTime (fun (((c, D), j) : (ℕ × ℕ) × ℕ) =>
-      Cslib.Radix.measurementValues c D j)
-      (encProd (encProd encUnary encNat) encNat) (encList encIntBin) := by
-  let ei := encProd (encProd encUnary encNat) encNat
+    ComputableInPolyTime (fun p : Params × ℕ =>
+      Cslib.Radix.measurementValues p.1.dim p.1.radius p.2)
+      (encProd encParams encNat) (encList encIntBin) := by
+  let ei := encProd encParams encNat
   have _ := radix_polyTime
   have _ := ComputableInPolyTime.radix_digit.comp' (encIn := encProd ei encUnary)
-    (g := fun p : ((ℕ × ℕ) × ℕ) × ℕ => ((2 * p.1.1.2 + 1, p.1.2), p.2)) (by polytime)
+    (g := fun (((par, j), i) : (Params × ℕ) × ℕ) => ((2 * par.radius + 1, j), i)) (by polytime)
   have _ := ComputableInPolyTime.intBin_subNatNat.comp' (encIn := encProd ei encUnary)
-    (g := fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
-      (Cslib.Radix.digit (2 * p.1.1.2 + 1) p.1.2 p.2, p.1.1.2)) (by polytime)
+    (g := fun (((par, j), i) : (Params × ℕ) × ℕ) =>
+      (Cslib.Radix.digit (2 * par.radius + 1) j i, par.radius)) (by polytime)
   have hm : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ =>
-        (List.range p.1.1).map fun i =>
-          Int.subNatNat (Cslib.Radix.digit (2 * p.1.2 + 1) p.2 i) p.1.2)
+      (fun ((par, j) : Params × ℕ) =>
+        (List.range par.dim).map fun i =>
+          Int.subNatNat (Cslib.Radix.digit (2 * par.radius + 1) j i) par.radius)
       ei (encList encIntBin) := by polytime
   convert hm using 1
   funext ⟨⟨c, D⟩, j⟩
@@ -94,9 +108,9 @@ theorem decoder_polyTime :
 
 /-- The fixed signed-tuple decoder has an actual polynomial native implementation. -/
 noncomputable def decoder :
-    NativeCertificate (fun (((c, D), j) : (ℕ × ℕ) × ℕ) =>
-      Cslib.Radix.measurementValues c D j)
-      (encProd (encProd encUnary encNat) encNat) (encList encIntBin) :=
+    NativeCertificate (fun p : Params × ℕ =>
+      Cslib.Radix.measurementValues p.1.dim p.1.radius p.2)
+      (encProd encParams encNat) (encList encIntBin) :=
   NativeCertificate.ofPolyTime decoder_polyTime
 
 /-- The two selected decoder bounds are polynomial in its complete encoded runtime input. -/
@@ -119,136 +133,160 @@ theorem length_values_le (c D j : ℕ) :
 
 variable {β : Type}
 
-/-- Persistent streaming state `(index, (params, acc))` of `MeasurementFold`. -/
-abbrev StreamState (β : Type) : Type := ℕ × ((ℕ × ℕ) × β)
+/-- Retained streaming accumulator of `MeasurementFold`, pairing invariant measurement-box
+parameters with the caller's fold accumulator `acc`. -/
+@[ext (flat := false)] structure StreamAcc (β : Type) extends Params where
+  /-- Caller's running fold accumulator. -/
+  acc : β
+  deriving DecidableEq, Inhabited
 
-/-- Retained `(params, acc)` payload of a `MeasurementFold` state. -/
-abbrev StreamState.payload (s : StreamState β) : (ℕ × ℕ) × β := s.2
+/-- Encoding of `StreamAcc β`, framing `encParams` before the caller's accumulator under `encB`
+(`encProd (encProd encUnary encNat) encB`). -/
+enc_structure encStreamAcc (encB : β ↪ List Bool) : StreamAcc β where
+  toParams : encParams, acc : encB
+
+/-- Decoded measurement-box visit `(params, values)` pairing box parameters with the decoded signed
+integer tuple `values`. -/
+structure VisitItem extends Params where
+  /-- Signed measurement tuple of length `dim` with entries in `[-radius, radius]`. -/
+  values : List ℤ
+  deriving DecidableEq, Inhabited
+
+/-- Encoding of `VisitItem`, framing `encParams` before the signed integer list
+(`encProd (encProd encUnary encNat) (encList encIntBin)`). -/
+enc_structure encVisitItem : VisitItem where
+  toParams : encParams, values : (encList encIntBin)
+
+/-- Input to one `MeasurementFold` callback, pairing the decoded `VisitItem` with the caller's
+running fold accumulator `acc`. -/
+structure CallbackInput (β : Type) extends VisitItem where
+  /-- Caller's running fold accumulator. -/
+  acc : β
+  deriving DecidableEq, Inhabited
+
+/-- Encoding of `CallbackInput β`, framing `encVisitItem` before the caller's accumulator under
+`encB` (`encProd (encProd (encProd encUnary encNat) (encList encIntBin)) encB`). -/
+enc_structure encCallbackInput (encB : β ↪ List Bool) : CallbackInput β where
+  toVisitItem : encVisitItem, acc : encB
 
 /-- Decode the current index while retaining the full runtime parameters outside the user body. -/
-def visit (body : ((ℕ × ℕ) × List ℤ) × β → β) (p : ℕ × ((ℕ × ℕ) × β)) : (ℕ × ℕ) × β :=
-  let (j, (c, D), acc) := p
-  ((c, D), body (((c, D), Cslib.Radix.measurementValues c D j), acc))
+def visit (body : CallbackInput β → β) (p : ℕ × StreamAcc β) : StreamAcc β :=
+  let (j, st) := p
+  ⟨st.toParams, body ⟨⟨st.toParams, Cslib.Radix.measurementValues st.dim st.radius j⟩, st.acc⟩⟩
 
 /-- A streaming prefix stores only the binary index, complete parameters and captured state. -/
-def runPrefix (body : ((ℕ × ℕ) × List ℤ) × β → β) (p : ℕ × ℕ) (j : ℕ) (initial : β) :
-    ℕ × ((ℕ × ℕ) × β) := IndexFold.run (visit body) j (p, initial)
+def runPrefix (body : CallbackInput β → β) (p : Params) (j : ℕ) (initial : β) :
+    ℕ × StreamAcc β :=
+  IndexFold.run (visit body) j ⟨p, initial⟩
 
 /-- Traverse the signed measurement-value box by increasing binary index. -/
-def run (body : ((ℕ × ℕ) × List ℤ) × β → β) (p : ℕ × ℕ) (initial : β) : ℕ × ((ℕ × ℕ) × β) :=
+def run (body : CallbackInput β → β) (p : Params) (initial : β) : ℕ × StreamAcc β :=
   runPrefix body p (count p) initial
 
 /-- Neither dimension nor radius can be overwritten by the callback. -/
-@[simp] theorem prefix_parameters (body : ((ℕ × ℕ) × List ℤ) × β → β)
-    (p : ℕ × ℕ) (j : ℕ) (initial : β) :
-    (StreamState.payload (runPrefix body p j initial)).1 = p := by
+@[simp] theorem prefix_parameters (body : CallbackInput β → β)
+    (p : Params) (j : ℕ) (initial : β) :
+    (runPrefix body p j initial).2.toParams = p := by
   induction j with
   | zero => rfl
   | succ j ih =>
-    change (IndexFold.run (visit body) (j + 1) (p, initial)).2.1 = p
+    change (IndexFold.run (visit body) (j + 1) ⟨p, initial⟩).2.toParams = p
     rw [IndexFold.run_succ]
     exact ih
 
 /-- All prefixes follow the increasing-index order, with full parameters and captured state. -/
-theorem prefix_accumulator (body : ((ℕ × ℕ) × List ℤ) × β → β)
-    (p : ℕ × ℕ) (j : ℕ) (initial : β) :
-    (StreamState.payload (runPrefix body p j initial)).2 = (List.range j).foldl
-      (fun acc i => body ((p, Cslib.Radix.measurementValues p.1 p.2 i), acc)) initial := by
+theorem prefix_accumulator (body : CallbackInput β → β)
+    (p : Params) (j : ℕ) (initial : β) :
+    (runPrefix body p j initial).2.acc = (List.range j).foldl
+      (fun acc i => body ⟨⟨p, Cslib.Radix.measurementValues p.dim p.radius i⟩, acc⟩) initial := by
   induction j with
   | zero => rfl
   | succ j ih =>
-    change (IndexFold.run (visit body) (j + 1) (p, initial)).2.2 = _
+    change (IndexFold.run (visit body) (j + 1) ⟨p, initial⟩).2.acc = _
     rw [IndexFold.run_succ]
-    change body (((StreamState.payload (runPrefix body p j initial)).1,
-      Cslib.Radix.measurementValues (StreamState.payload (runPrefix body p j initial)).1.1
-        (StreamState.payload (runPrefix body p j initial)).1.2 (runPrefix body p j initial).1),
-      (StreamState.payload (runPrefix body p j initial)).2) = _
+    change body ⟨⟨(runPrefix body p j initial).2.toParams,
+      Cslib.Radix.measurementValues (runPrefix body p j initial).2.toParams.dim
+        (runPrefix body p j initial).2.toParams.radius (runPrefix body p j initial).1⟩,
+      (runPrefix body p j initial).2.acc⟩ = _
     rw [prefix_parameters,
       show (runPrefix body p j initial).1 = j from IndexFold.run_index _ _ _, ih]
     simp [List.range_succ, List.foldl_append]
 
 /-- Exact ordered-fold specification. With `measurementValues_coverage`, every fitting signed
 word is visited once. The materialized index/word lists occur only in this specification. -/
-theorem run_accumulator (body : ((ℕ × ℕ) × List ℤ) × β → β) (p : ℕ × ℕ) (initial : β) :
-    (StreamState.payload (run body p initial)).2 =
-      ((List.range (count p)).map (Cslib.Radix.measurementValues p.1 p.2)).foldl
-        (fun acc word => body ((p, word), acc)) initial := by
+theorem run_accumulator (body : CallbackInput β → β) (p : Params) (initial : β) :
+    (run body p initial).2.acc =
+      ((List.range (count p)).map (Cslib.Radix.measurementValues p.dim p.radius)).foldl
+        (fun acc word => body ⟨⟨p, word⟩, acc⟩) initial := by
   rw [run, prefix_accumulator]
-  exact (List.foldl_map (f := Cslib.Radix.measurementValues p.1 p.2)
-    (g := fun acc word => body ((p, word), acc))
+  exact (List.foldl_map (f := Cslib.Radix.measurementValues p.dim p.radius)
+    (g := fun acc word => body ⟨⟨p, word⟩, acc⟩)
     (l := List.range (count p)) (init := initial)).symm
 
-/-- Streaming state `(j, ((c, D), acc))` of `runPrefix`, a `StreamState β`: the current index `j`
-in binary, then the dimension `c` in unary and the radius `D` in binary, then the captured
-accumulator under `encB`. The index, the parameter pair and `c` inside it are framed; `D` and
-the accumulator are not. -/
-abbrev encStreamState (encB : β ↪ List Bool) : ℕ × ((ℕ × ℕ) × β) ↪ List Bool :=
-  encProd encNat (encProd (encProd encUnary encNat) encB)
-
-/-- Input `(((c, D), values), acc)` of one callback: the dimension `c` in unary and the radius `D`
-in binary, then the signed measurement values as a list of binary integers (`encIntBin`), then the
-captured accumulator under `encB`. The triple `((c, D), values)` is framed, and inside it so are
-the parameter pair, `c` and each value; `D` and the accumulator are not. -/
-abbrev encCallbackInput (encB : β ↪ List Bool) : ((ℕ × ℕ) × List ℤ) × β ↪ List Bool :=
-  encProd (encProd (encProd encUnary encNat) (encList encIntBin)) encB
+/-- Streaming state `(j, st)` of `runPrefix`: the current index `j` in binary framed before the
+retained `StreamAcc β` (`encProd encNat (encStreamAcc encB)`). -/
+abbrev encStreamState (encB : β ↪ List Bool) : ℕ × StreamAcc β ↪ List Bool :=
+  encProd encNat (encStreamAcc encB)
 
 variable {encB : β ↪ List Bool}
 
 /-- Full encoded persistent-state bound under the actual prefix accumulator bound. It includes
 both retained parameters and the final binary counter, including at base one/dimension zero. -/
-theorem length_prefix_le (body : ((ℕ × ℕ) × List ℤ) × β → β)
-    (c D j B : ℕ) (initial : β) (hj : j ≤ count (c, D))
-    (hB : (encB (StreamState.payload (runPrefix body (c, D) j initial)).2).length ≤ B) :
-    (encStreamState encB (runPrefix body (c, D) j initial)).length ≤
-      2 * (c * (D.size + 1) + 1) + 4 * c + 2 * D.size + 4 + B := by
-  have hs : (encProd (encProd encUnary encNat) encB
-      (runPrefix body (c, D) j initial).2).length ≤
-      2 * (encProd encUnary encNat (c, D)).length + 1 + B := by
-    rw [length_encProd]
-    change 2 * (encProd encUnary encNat
-      (StreamState.payload (runPrefix body (c, D) j initial)).1).length + 1 +
-      (encB (StreamState.payload (runPrefix body (c, D) j initial)).2).length ≤ _
+theorem length_prefix_le (body : CallbackInput β → β)
+    (p : Params) (j B : ℕ) (initial : β) (hj : j ≤ count p)
+    (hB : (encB (runPrefix body p j initial).2.acc).length ≤ B) :
+    (encStreamState encB (runPrefix body p j initial)).length ≤
+      2 * (p.dim * (p.radius.size + 1) + 1) + 4 * p.dim + 2 * p.radius.size + 4 + B := by
+  have hs : (encStreamAcc encB (runPrefix body p j initial).2).length ≤
+      2 * (encParams p).length + 1 + B := by
+    rw [encStreamAcc_apply, encStreamAccFields, length_encProd]
+    dsimp only
     rw [prefix_parameters]
     omega
-  have hi := IndexFold.length_run_le (visit body) ((c, D), initial) hj hs
-  have hp : (encProd encUnary encNat (c, D)).length = 2 * c + 1 + D.size := by
-    simp [Nat.size_eq_bits_len]
-  have hn := length_count_le c D
+  have hi := IndexFold.length_run_le (encB := encStreamAcc encB) (visit body) ⟨p, initial⟩ hj hs
+  have hp : (encParams p).length = 2 * p.dim + 1 + p.radius.size := by
+    simp [encParams_apply, encParamsFields, Nat.size_eq_bits_len]
+  have hn := length_count_le p
   rw [hp] at hi
   exact hi.trans (by omega)
 
 /-- Preparing a callback charges both parameters, every signed coordinate and the full captured
 accumulator. This bound is about the encoded input, not uncharged machine scratch. -/
-theorem length_callback_input_le (c D j : ℕ) (acc : β) :
-    (encCallbackInput encB (((c, D), Cslib.Radix.measurementValues c D j), acc)).length ≤
-      4 * (2 * c + 1 + D.size) + 2 * (c * (2 * (D.size + 1) + 1)) + 3 +
+theorem length_callback_input_le (p : Params) (j : ℕ) (acc : β) :
+    (encCallbackInput encB ⟨⟨p, Cslib.Radix.measurementValues p.dim p.radius j⟩, acc⟩).length ≤
+      4 * (2 * p.dim + 1 + p.radius.size) + 2 * (p.dim * (2 * (p.radius.size + 1) + 1)) + 3 +
         (encB acc).length := by
-  simp only [length_encProd, encUnary_apply, List.length_replicate]
-  have hd : (encNat D).length = D.size := by simp [Nat.size_eq_bits_len]
-  rw [hd]
-  have ht := length_values_le c D j
+  have ht := length_values_le p.dim p.radius j
+  simp only [encCallbackInput_apply, encCallbackInputFields, encVisitItem_apply,
+    encVisitItemFields, encParams_apply, encParamsFields, length_encProd, encUnary_apply,
+    List.length_replicate, encNat_apply, Nat.size_eq_bits_len] at ht ⊢
   omega
 
 /-- Prepare the complete runtime parameter/tuple/captured-state input to the callback. -/
 theorem prepare_polyTime :
-    ComputableInPolyTime (fun ((j, (c, D), acc) : ℕ × ((ℕ × ℕ) × β)) =>
-      (((c, D), Cslib.Radix.measurementValues c D j), acc))
-      (encStreamState encB) (encCallbackInput encB) := by
-  have _ := decoder_polyTime
-  polytime [encStreamState, encCallbackInput]
+    ComputableInPolyTime (fun p : ℕ × StreamAcc β =>
+      CallbackInput.mk ⟨p.2.toParams, Cslib.Radix.measurementValues p.2.dim p.2.radius p.1⟩
+        p.2.acc)
+      (encStreamState encB) (encCallbackInput encB) :=
+  encCallbackInput_mk_polyTime encB
+    (encVisitItem_mk_polyTime (by fun_prop)
+      (decoder_polyTime.comp (g := fun p : ℕ × StreamAcc β => (p.2.toParams, p.1)) (by fun_prop)))
+    (by fun_prop)
 
 /-- The actual captured callback uses the proved direct decoder, retaining both parameters. -/
-noncomputable def visitCertificate {body : ((ℕ × ℕ) × List ℤ) × β → β}
+noncomputable def visitCertificate {body : CallbackInput β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
-    NativeCertificate (visit body) (encStreamState encB) (encProd (encProd encUnary encNat) encB) :=
-  (NativeCertificate.linear ((ComputableInO.fst (encProd encUnary encNat) encB).comp_linear
-    (ComputableInO.snd encNat (encProd (encProd encUnary encNat) encB)))).prod
-      (cb.comp (NativeCertificate.ofPolyTime prepare_polyTime))
+    NativeCertificate (visit body) (encStreamState encB) (encStreamAcc encB) :=
+  ((NativeCertificate.linear ((encStreamAcc_toParams_inO encB).comp_linear
+    (ComputableInO.snd encNat (encStreamAcc encB)))).prod
+      (cb.comp (NativeCertificate.ofPolyTime prepare_polyTime))).post
+    (encStreamAcc_mk_deg encB).inO_one
 
 /-- Polynomial per-visit bounds are derived from the actual callback and decoder machines. -/
-theorem visitCertificate_isPolynomial {body : ((ℕ × ℕ) × List ℤ) × β → β}
+theorem visitCertificate_isPolynomial {body : CallbackInput β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB)
     (hcb : cb.IsPolynomial) : (visitCertificate cb).IsPolynomial := by
+  apply NativeCertificate.post_isPolynomial
   apply NativeCertificate.prod_isPolynomial
   · exact NativeCertificate.linear_isPolynomial _
   · exact NativeCertificate.comp_isPolynomial cb _ hcb
@@ -258,11 +296,12 @@ theorem visitCertificate_isPolynomial {body : ((ℕ × ℕ) × List ℤ) × β �
 time retains the visit-count factor, and workspace uses the existing all-prefix maxima.
 No whole-loop polynomial-time bound or polynomial accumulator invariant is assumed. -/
 noncomputable def certificate {α : Type} {encIn : α ↪ List Bool}
-    {parameters : α → ℕ × ℕ} {initial : α → β} {body : ((ℕ × ℕ) × List ℤ) × β → β}
-    (cp : NativeCertificate parameters encIn (encProd encUnary encNat))
+    {parameters : α → Params} {initial : α → β} {body : CallbackInput β → β}
+    (cp : NativeCertificate parameters encIn encParams)
     (ci : NativeCertificate initial encIn encB)
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
     NativeCertificate (fun a => run body (parameters a) (initial a)) encIn (encStreamState encB) :=
-  IndexFold.certificate (clock.comp cp) (cp.prod ci) (visitCertificate cb)
+  IndexFold.certificate (clock.comp cp)
+    ((cp.prod ci).post (encStreamAcc_mk_deg encB).inO_one) (visitCertificate cb)
 
 end Cslib.GenericRAM.MeasurementFold

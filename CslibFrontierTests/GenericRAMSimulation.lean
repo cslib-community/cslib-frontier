@@ -36,9 +36,11 @@ open BoundedNat
 def initial (a v default : ℕ) : FiniteState model 2 :=
   ⟨0, ![a, v], default, ∅⟩
 
-/-- Fixed four-instruction store/load/branch/halt client program. -/
+/-- Fixed five-instruction store/load/branch/halt client program: the branch at `pc = 2` jumps
+to `.halt 1` at `pc = 4` when register `0` is strictly less than register `1`, and otherwise
+falls through to `.halt 0` at `pc = 3`. -/
 def client : Program model 2 :=
-  [.op (.store 0 1), .op (.load 1 0), .branch (.test () ![0, 1]) 3, .halt 1]
+  [.op (.store 0 1), .op (.load 1 0), .branch (.test () ![0, 1]) 4, .halt 0, .halt 1]
 
 -- No eager fault for invalid registers unrelated to an instruction.
 example : FiniteState.step (M := model) 8 [.jump 1] (initial 99 99 99) =
@@ -58,15 +60,19 @@ example (k : ℕ) (hk : 4 ≤ k) :
 def stored : FiniteState model 2 := { (initial 0 3 0).write 0 3 with pc := 1 }
 /-- State reached after clearing register 1 and loading address 0 back into register 1. -/
 def loaded : FiniteState model 2 := { (stored.set 1 0).set 1 3 with pc := 2 }
-/-- State reached after taking the false branch to the halt instruction. -/
-def halting : FiniteState model 2 := { loaded with pc := 3 }
+/-- State reached after taking the true branch (`0 < 3`) to `.halt 1` at `pc = 4`. -/
+def halting : FiniteState model 2 := { loaded with pc := 4 }
 
 example :
     FiniteState.step (M := model) 4 client (stored.set 1 0) = some (.inl loaded) ∧
     FiniteState.step (M := model) 8 client (stored.set 1 0) = some (.inl loaded) ∧
-    FiniteState.step (M := model) 4 client loaded = some (.inl halting) ∧
-    FiniteState.step (M := model) 8 client halting = some (.inr 3) :=
-  ⟨rfl, rfl, rfl, rfl⟩
+    FiniteState.step (M := model) 5 client loaded = some (.inl halting) ∧
+    FiniteState.step (M := model) 8 client halting = some (.inr 3) ∧
+    FiniteState.step (M := model) 5 client { loaded with regs := ![2, 1] } =
+      some (.inl { loaded with regs := ![2, 1], pc := 3 }) ∧
+    FiniteState.step (M := model) 8 client { loaded with regs := ![2, 1], pc := 3 } =
+      some (.inr 2) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- A valid jump beyond the program faults on the next fetch, not on the jump; an invalid
 -- current or continuing label faults immediately; and halt does not validate a successor label.
@@ -126,7 +132,7 @@ theorem all_states (k : ℕ) (p : Program model 2) (s : FiniteState model 2) :
     FiniteState.denoteResult (FiniteState.step (M := model) k p s) = step k p s.denote :=
   FiniteState.denote_step k p s
 
-/-- Concrete native step certificate for the four-instruction store/load/branch/halt client. -/
+/-- Concrete native step certificate for the five-instruction store/load/branch/halt client. -/
 noncomputable def clientCertificate :
     NativeCertificate (fun q : ℕ × FiniteState model 2 => FiniteState.step q.1 client q.2)
       (FiniteState.inputEncoding encoding) (FiniteState.resultEncoding encoding) :=
@@ -227,31 +233,34 @@ theorem retained_sparse_write_bound (k : ℕ) (hk : 4 ≤ k) :
 -- Multi-step execution across step budgets, early halting, and faulting.
 /-- State reached after storing 3 at address 0 and loading address 0 back into register 1. -/
 def clientLoaded : FiniteState model 2 := { stored.set 1 3 with pc := 2 }
-/-- State reached after taking the false branch to the halt instruction. -/
-def clientHalting : FiniteState model 2 := { clientLoaded with pc := 3 }
+/-- State reached after taking the true branch (`0 < 3`) to `.halt 1` at `pc = 4`. -/
+def clientHalting : FiniteState model 2 := { clientLoaded with pc := 4 }
 
 example :
-    FiniteState.run (M := model) 4 client 0 (initial 0 3 0) = some (.inl (initial 0 3 0)) ∧
-    FiniteState.run (M := model) 4 client 1 (initial 0 3 0) = some (.inl stored) ∧
-    FiniteState.run (M := model) 4 client 2 (initial 0 3 0) = some (.inl clientLoaded) ∧
-    FiniteState.run (M := model) 4 client 3 (initial 0 3 0) = some (.inl clientHalting) ∧
-    FiniteState.run (M := model) 4 client 4 (initial 0 3 0) = some (.inr 3) ∧
-    FiniteState.run (M := model) 4 client 5 (initial 0 3 0) = some (.inr 3) ∧
-    FiniteState.eval (M := model) 4 client 3 (initial 0 3 0) = none ∧
-    FiniteState.eval (M := model) 4 client 4 (initial 0 3 0) = some 3 ∧
-    FiniteState.eval (M := model) 4 client 5 (initial 0 3 0) = some 3 ∧
+    FiniteState.run (M := model) 5 client 0 (initial 0 3 0) = some (.inl (initial 0 3 0)) ∧
+    FiniteState.run (M := model) 5 client 1 (initial 0 3 0) = some (.inl stored) ∧
+    FiniteState.run (M := model) 5 client 2 (initial 0 3 0) = some (.inl clientLoaded) ∧
+    FiniteState.run (M := model) 5 client 3 (initial 0 3 0) = some (.inl clientHalting) ∧
+    FiniteState.run (M := model) 5 client 4 (initial 0 3 0) = some (.inr 3) ∧
+    FiniteState.run (M := model) 5 client 5 (initial 0 3 0) = some (.inr 3) ∧
+    FiniteState.eval (M := model) 5 client 3 (initial 0 3 0) = none ∧
+    FiniteState.eval (M := model) 5 client 4 (initial 0 3 0) = some 3 ∧
+    FiniteState.eval (M := model) 5 client 5 (initial 0 3 0) = some 3 ∧
+    FiniteState.run (M := model) 5 client 3 (initial 2 1 0) =
+      some (.inl { ((initial 2 1 0).write 2 1).set 1 1 with pc := 3 }) ∧
+    FiniteState.run (M := model) 5 client 4 (initial 2 1 0) = some (.inr 2) ∧
     FiniteState.run (M := model) 2 client 1 (initial 0 3 0) = none :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- Finite multi-step runs refine operational `Executes` and bound sparse-memory growth.
 example :
-    (∃ m ≤ 4, Executes (M := model) 4 client (initial 0 3 0).denote 3 m) ∧
+    (∃ m ≤ 4, Executes (M := model) 5 client (initial 0 3 0).denote 3 m) ∧
     (SparseMemory.entries stored.memory).length ≤
       (SparseMemory.entries (initial 0 3 0).memory).length + 1 :=
-  ⟨FiniteState.executes_of_run_eq_inr (M := model) (k := 4) (p := client) (n := 4)
+  ⟨FiniteState.executes_of_run_eq_inr (M := model) (k := 5) (p := client) (n := 4)
     (s := initial 0 3 0) rfl,
    FiniteState.length_entries_run_le
-    (rfl : FiniteState.run (M := model) 4 client 1 (initial 0 3 0) = some (.inl stored))⟩
+    (rfl : FiniteState.run (M := model) 5 client 1 (initial 0 3 0) = some (.inl stored))⟩
 
 /-- `runTime` and `runSpace` dominate every active intermediate step's `stepTime` and `stepSpace`,
 preserving nonpolynomial primitive bounds across multi-step runs. -/

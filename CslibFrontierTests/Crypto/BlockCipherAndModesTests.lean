@@ -546,9 +546,9 @@ example :
      (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1)
      (fun n => isProbCallBounded_sampleProbDistinguisher (BitString n))⟩
 
-/-! ### Word-oracle (`EvenMansourDistinguisher`) checks -/
+/-! ### Function-oracle (`EvenMansourDistinguisher`) checks -/
 
-/-- A concrete word-oracle distinguisher that queries cipher encryption on `0^n` and primitive
+/-- A concrete function-oracle distinguisher that queries cipher encryption on `0^n` and primitive
 inverse on the returned ciphertext, and checks whether the result is `0^n`. -/
 private def sampleWordDistinguisher : EvenMansourDistinguisher := fun n _ => do
   let z := List.replicate n false
@@ -640,7 +640,7 @@ open scoped NNReal ENNReal
 
 /-- Zero-query boundaries for Even–Mansour: `0` cipher queries or `0` primitive queries yield
 exact `0` distinguishing advantage directly from `indistinguishableWithin_*_callBudgets` for both
-word-oracle and typed `ProbOracleComp` distinguishers. -/
+function-oracle and typed `ProbOracleComp` distinguishers. -/
 private theorem em_zero_query_boundaries (adv₁ adv₂ : EvenMansourDistinguisher)
     (prog₁ prog₂ : (m : ℕ) → ProbOracleComp (EvenMansourSpec (BitString m)) Bool) (n p q : ℕ)
     (hc : IsWordCallBounded (adv₁ n []) 0 p) (hp : IsWordCallBounded (adv₂ n []) q 0)

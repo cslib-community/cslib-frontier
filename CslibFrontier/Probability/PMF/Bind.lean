@@ -56,10 +56,15 @@ Adapted from the cslib `crypto` branch at `5ff69ca`. -/
 theorem bind_sigma_apply {β : α → Type*} (p : PMF α) (f : (a : α) → PMF (β a))
     (a : α) (b : β a) :
     (p.bind (fun a => (f a).map (Sigma.mk a))) ⟨a, b⟩ = p a * f a b := by
-  classical
-  simp only [PMF.bind_apply, PMF.map_apply, ← ENNReal.tsum_mul_left, mul_ite, mul_zero]
-  rw [← tsum_sigma]
-  simp
+  rw [PMF.bind_apply, tsum_eq_single a]
+  · rw [PMF.map_apply, tsum_eq_single b]
+    · rw [ite_eq_left rfl]
+    · intro b' hb'
+      exact ite_eq_right fun h => hb' (eq_of_heq (Sigma.mk.inj h).2).symm
+  · intro a' ha'
+    rw [PMF.map_apply,
+      (tsum_congr fun b' => ite_eq_right fun h => ha' (Sigma.mk.inj h).1.symm).trans tsum_zero,
+      mul_zero]
 
 /-- A continuation only needs to agree on outcomes the preceding distribution can produce. -/
 theorem bind_congr_on_support (p : PMF α) (f g : α → PMF β)
@@ -130,16 +135,12 @@ theorem tsum_mul_le_of_forall_le (μ : PMF α) {f : α → ℝ≥0∞} {B : ℝ�
 theorem tsum_mul_le_card_mul_add [DecidableEq α] (μ : PMF α) {ε : ℝ≥0∞} (hμ : ∀ a, μ a ≤ ε)
     (T : Finset α) {f : α → ℝ≥0∞} {B : ℝ≥0∞} (h : ∀ a, f a ≤ (if a ∈ T then 1 else 0) + B) :
     ∑' a, μ a * f a ≤ T.card * ε + B := by
-  calc ∑' a, μ a * f a ≤ ∑' a, (μ a * (if a ∈ T then 1 else 0) + μ a * B) :=
-        tsum_le_tsum fun a => (mul_le_mul_right (h a) _).trans_eq (mul_add _ _ _)
-    _ = ∑ a ∈ T, μ a + B := by
-        rw [tsum_add, tsum_mul_const,
-          tsum_eq_sum (s := T) fun a ha => by simp only [ha, ↓reduceIte, mul_zero]]
-        congr 1
-        exact Finset.sum_congr rfl fun a ha => by simp only [ha, ↓reduceIte, mul_one]
-    _ ≤ T.card * ε + B := by
-        gcongr
-        calc ∑ a ∈ T, μ a ≤ ∑ _a ∈ T, ε := Finset.sum_le_sum fun a _ => hμ a
-          _ = T.card * ε := by rw [Finset.sum_const, nsmul_eq_mul]
+  refine (tsum_le_tsum fun a => (mul_le_mul_right (h a) _).trans_eq (mul_add _ _ _)).trans ?_
+  rw [tsum_add, tsum_mul_const,
+    tsum_eq_sum (s := T) fun a ha => by simp only [ha, ↓reduceIte, mul_zero]]
+  refine add_le_add_left ?_ B
+  calc ∑ a ∈ T, μ a * (if a ∈ T then 1 else 0)
+      = ∑ a ∈ T, μ a := Finset.sum_congr rfl fun a ha => by simp only [ha, ↓reduceIte, mul_one]
+    _ ≤ T.card * ε := (Finset.sum_le_card_nsmul T μ ε fun a _ => hμ a).trans_eq (nsmul_eq_mul _ _)
 
 end Cslib.Probability.PMF

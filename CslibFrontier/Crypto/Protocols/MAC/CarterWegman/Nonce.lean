@@ -749,7 +749,7 @@ given a polynomial-time message-length schedule `msgLen : ℕ → ℕ`, a strict
 
 private def cwNonceLogHandler (msgLen : ℕ → ℕ) (hash : ℕ → List Bool → List Bool → List Bool)
     (n : ℕ) (k : List Bool) (request : Unit × List Bool) :
-    StateT (List ((List Bool × List Bool) × List Bool)) (WordOracleComp Unit) (List Bool) :=
+    StateT (List ((List Bool × List Bool) × List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun queriedTriples =>
     let msg := undelimit request.2
     let nonce := dropDelimited request.2

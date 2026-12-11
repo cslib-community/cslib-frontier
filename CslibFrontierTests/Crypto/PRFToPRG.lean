@@ -58,7 +58,7 @@ example (g : BitString 1 → BitString 2 × Bool) :
       (fun t => pure (PRF.label (PRF.atLevel xorWordFamily 2) ![true, false] t)) = pure true ∧
     ((labelCodec 1).adapt (checkReply [true, false] [] 1 [])).run (fun t => pure (g t)) =
       pure true := by
-  exact ⟨rfl, by simp [checkReply, OracleCodec.wordOracle, labelCodec, OracleCodec.bitString]⟩
+  exact ⟨rfl, by simp [checkReply, OracleCodec.functionOracle, labelCodec, OracleCodec.bitString]⟩
 
 -- Out-of-range channels and wrong-length queries are rejected with `[]` in poly-key games.
 example (family : List Bool → List Bool → List Bool) :

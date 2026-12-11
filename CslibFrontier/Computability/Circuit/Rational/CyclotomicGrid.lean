@@ -158,7 +158,8 @@ theorem simultaneous (P : List (MvPolynomial (Fin k) K))
     (S : Finset K) (hS : P.length * d < S.card) :
     ∃ x : Fin k → K, (∀ i, x i ∈ S) ∧ ∀ p ∈ P, eval x p ≠ 0 := by
   have hprod : P.prod ≠ 0 := List.prod_ne_zero (by intro hz; exact hP 0 hz rfl)
-  obtain ⟨x, hx, hxp⟩ := exists_eval_ne_zero_of_totalDegree_lt_card hprod
+  obtain ⟨x, hx, hxp⟩ :=
+    Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hprod
     (((totalDegree_list_prod P).trans (List.sum_map_le_length_mul hd)).trans_lt hS)
   refine ⟨x, hx, fun p hp hz => hxp ?_⟩
   change eval₂Hom (RingHom.id K) x P.prod = 0
