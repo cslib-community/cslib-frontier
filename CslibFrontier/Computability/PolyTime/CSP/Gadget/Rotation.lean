@@ -105,7 +105,6 @@ theorem computableInPolyTime_incidenceBlock [Finite Src]
       incidenceBlock templates freeBlocks p.1 p.2)
       (encProd (encCSP encSrc encNat) encNat) (encList encUnary) := by
   have hocc := computableInPolyTime_occurrences encSrc encNat
-  unfold encOccurrenceRecord at hocc
   have _ := computableInPolyTime_blockAtRecord encSrc templates freeBlocks
   polytime [incidenceBlock]
 
@@ -121,7 +120,6 @@ theorem computableInPolyTime_variableBlock [Finite Src]
       variableBlock templates freeBlocks p.1.1 p.1.2 p.2)
       (encVariableBlockInput encSrc) (encList encUnary) := by
   have hocc := computableInPolyTime_occurrences encSrc encNat
-  unfold encOccurrenceRecord at hocc
   have _ := computableInPolyTime_cycleWord
   have _ := computableInPolyTime_incidenceBlock encSrc templates freeBlocks
   polytime [variableBlock, encVariableBlockInput, encCSPRotationCertificate]
@@ -158,23 +156,22 @@ private theorem successorPairs_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × List (List ℕ) => successorPairs p.1 p.2)
       (encTargetCycles encRel) (encList (encProd encUnary encUnary)) := by
   have hocc := computableInPolyTime_occurrences encRel encNat
-  unfold encOccurrenceRecord at hocc
   unfold successorPairs encTargetCycles
   refine ComputableInPolyTime.mapWithInput ((ComputableInPolyTime.zipIdx _).comp (by polytime)) ?_
   let encE := encProd (encProd (encCSP encRel encNat) (encList (encList encUnary)))
-    (encProd (encProd encUnary (encProd encUnary encNat)) encUnary)
+    (encProd (encOccurrenceRecord encNat) encUnary)
   have _ : ComputableInPolyTime
-      (fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) =>
+      (fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) =>
         List.nextInCycles p.1.2 p.2.2) encE encUnary := by
     refine computableInPolyTime_nextInCycles.comp'
-      (g := fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) => (p.1.2, p.2.2)) ?_
+      (g := fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) => (p.1.2, p.2.2)) ?_
     polytime [encE]
   have _ : ComputableInPolyTime
-      (fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) =>
-        argumentNextIndex p.1.1 p.2.1.1 p.2.1.2.1) encE encUnary := by
+      (fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) =>
+        argumentNextIndex p.1.1 p.2.1.constraint p.2.1.pos) encE encUnary := by
     refine (argumentNextIndex_polyTime encRel encNat).comp'
-      (g := fun p : (CSP Rel ℕ × List (List ℕ)) × ((ℕ × ℕ × ℕ) × ℕ) =>
-        ((p.1.1, p.2.1.1), p.2.1.2.1)) ?_
+      (g := fun p : (CSP Rel ℕ × List (List ℕ)) × (CSP.OccurrenceRecord ℕ × ℕ) =>
+        ((p.1.1, p.2.1.constraint), p.2.1.pos)) ?_
     polytime [encE]
   polytime
 

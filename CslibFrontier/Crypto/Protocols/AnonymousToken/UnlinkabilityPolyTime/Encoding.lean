@@ -793,7 +793,8 @@ theorem length_encCommitMsg_le (nf ctx : List Bool) (bal : ℕ) :
       2 * nf.length + 2 * ctx.length + (encNat bal).length + 3 := by
   enc_len [encCommitMsg_apply]
 
-private theorem length_encProofQuery_le (pk ctx nf : List Bool)
+/-- Encoded bit-length bound for a spend `ProofQuery` under `encProofQuery`. -/
+theorem length_encProofQuery_le (pk ctx nf : List Bool)
     (d : ℕ) (cPrime : List Bool) (bal : ℕ) (r : List Bool) (ref : ℕ)
     (sig nfPrime : List Bool) (tPrime : ℕ) (rPrime : List Bool) :
     (encProofQuery ⟨.spend ⟨pk, ctx, nf, d, cPrime⟩,
@@ -831,7 +832,8 @@ noncomputable def queryProofWord (proofBound : ℕ → ℕ → ℕ) (n : ℕ) (c
     ProbOracleComp.query ((), qWord)
   return (Decoder.option Decoder.bits).decode raw
 
-private theorem mem_support_queryProofWord_length_le (proofBound : ℕ → ℕ → ℕ) (n : ℕ)
+/-- Every proof returned by `queryProofWord` satisfies the truncation length bound. -/
+theorem mem_support_queryProofWord_length_le (proofBound : ℕ → ℕ → ℕ) (n : ℕ)
     (ck : List Bool)
     (stmt : ProofStatement (List Bool) (List Bool) (List Bool) (List Bool))
     (wit : ProofWitness (List Bool) (List Bool) (List Bool)) (pi : List Bool)
@@ -843,7 +845,8 @@ private theorem mem_support_queryProofWord_length_le (proofBound : ℕ → ℕ �
   obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hraw
   exact (length_decode_option_bits_le hdec.symm).trans (List.length_take_le _ _)
 
-private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪ List Bool}
+/-- `queryProofWord` is uniform strict oracle PPT in its caller input. -/
+theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪ List Bool}
     {proofBound : ℕ → ℕ → ℕ}
     (hproofBound : ComputableInPolyTime (fun p : ℕ × ℕ => proofBound p.1 p.2)
       encNatPair encUnary)
@@ -882,7 +885,9 @@ private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
   rw [htake]
   exact (Decoder.option Decoder.bits).decode_enc (some pi)
 
-private theorem run_queryProofWord_proofWordOracle
+/-- Running `queryProofWord` against `proofWordOracle` matches `realProofOracle` / `simProofOracle`
+whenever `proofBound` bounds supported proofs. -/
+theorem run_queryProofWord_proofWordOracle
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
     (proofBound : ℕ → ℕ → ℕ)
