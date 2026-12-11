@@ -556,7 +556,7 @@ theorem toOuterMeasure_colQuery_withRep_le {ι : Type*} [Fintype ι] [Nonempty �
 
 /-- **Hypergeometric vs. with-replacement monotonicity (`ℝ≥0∞`)**: for `g ≤ n` and `t ≤ n`,
 `C(g, t) / C(n, t) ≤ (g / n) ^ t` in `ℝ≥0∞` (including the `n = g = t = 0` boundary where
-`(0 / 0) ^ 0 = 1`). Derived from `Nat.choose_mul_pow_le`. -/
+`(0 / 0) ^ 0 = 1`), lifting `Nat.choose_div_choose_le_pow` from `ℝ` to `ℝ≥0∞`. -/
 theorem choose_div_choose_le_pow {g n t : ℕ} (hgn : g ≤ n) (htn : t ≤ n) :
     (Nat.choose g t : ℝ≥0∞) / (Nat.choose n t : ℝ≥0∞) ≤
       ((g : ℝ≥0∞) / (n : ℝ≥0∞)) ^ t := by
@@ -564,20 +564,14 @@ theorem choose_div_choose_le_pow {g n t : ℕ} (hgn : g ≤ n) (htn : t ≤ n) :
   · obtain rfl : g = 0 := Nat.eq_zero_of_le_zero hgn
     obtain rfl : t = 0 := Nat.eq_zero_of_le_zero htn
     simp only [Nat.choose_self, Nat.cast_one, div_one, pow_zero, le_rfl]
-  · conv_rhs => rw [div_eq_mul_inv, mul_pow, ← ENNReal.inv_pow, ← div_eq_mul_inv]
-    have hcn0 : (Nat.choose n t : ℝ≥0∞) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (Nat.ne_of_gt (Nat.choose_pos htn))
-    have hcn_top : (Nat.choose n t : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hn0 : (n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hn)
-    have hnt0 : (n : ℝ≥0∞) ^ t ≠ 0 := pow_ne_zero t hn0
-    have hnt_top : (n : ℝ≥0∞) ^ t ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
-    rw [ENNReal.div_le_iff_le_mul (Or.inl hcn0) (Or.inl hcn_top),
-      div_eq_mul_inv, mul_right_comm, ← div_eq_mul_inv,
-      ENNReal.le_div_iff_mul_le (Or.inl hnt0) (Or.inl hnt_top)]
-    have hnat : Nat.choose g t * n ^ t ≤ g ^ t * Nat.choose n t := by
-      rw [Nat.mul_comm (g ^ t)]
-      exact Nat.choose_mul_pow_le hgn t
-    exact_mod_cast hnat
+  · have hreal := Nat.choose_div_choose_le_pow hgn hn t htn
+    have hcn : (0 : ℝ) < (Nat.choose n t : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos htn)
+    have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
+    have hmono := ENNReal.ofReal_le_ofReal hreal
+    rw [ENNReal.ofReal_div_of_pos hcn, ENNReal.ofReal_pow (div_nonneg (Nat.cast_nonneg g) hnR.le),
+      ENNReal.ofReal_div_of_pos hnR, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast,
+      ENNReal.ofReal_natCast, ENNReal.ofReal_natCast] at hmono
+    exact hmono
 
 /-- **Shared column-query bound (distinct without replacement)**: for a uniform `t`-subset `Q` of
 `ι` and any passing set `Pass` with `#Pass ≤ g`, `Pr[Q ⊆ Pass] ≤ C(g, t) / C(|ι|, t)` (which
@@ -585,17 +579,13 @@ composes with `choose_div_choose_le_pow` for `(g / |ι|) ^ t` when `g ≤ |ι|`)
 theorem toOuterMeasure_colQuery_distinct_le {ι : Type*} [Fintype ι]
     (Pass : Finset ι) {g t : ℕ} (hg : Pass.card ≤ g) (htn : t ≤ Fintype.card ι) :
     (uniformOfFinset (Finset.powersetCard t (Finset.univ : Finset ι))
-        (Finset.powersetCard_nonempty.mpr (by
-          rw [Finset.card_univ]
-          exact htn))).toOuterMeasure
+        (Finset.powersetCard_nonempty.mpr ((Finset.card_univ (α := ι)).symm ▸ htn))).toOuterMeasure
         {Q | Q ⊆ Pass} ≤
       (Nat.choose g t : ℝ≥0∞) / (Nat.choose (Fintype.card ι) t : ℝ≥0∞) := by
   classical
   let Dom := Finset.powersetCard t (Finset.univ : Finset ι)
   have hDom_ne : Dom.Nonempty :=
-    Finset.powersetCard_nonempty.mpr (by
-      rw [Finset.card_univ]
-      exact htn)
+    Finset.powersetCard_nonempty.mpr ((Finset.card_univ (α := ι)).symm ▸ htn)
   rw [toOuterMeasure_uniformOfFinset Dom hDom_ne, div_eq_mul_inv]
   have hDom_card : Dom.card = Nat.choose (Fintype.card ι) t := by
     rw [Finset.card_powersetCard, Finset.card_univ]

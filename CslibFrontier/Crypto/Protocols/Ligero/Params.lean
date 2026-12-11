@@ -140,7 +140,6 @@ namespace LigeroLayout
   2 * p.nreq ≤ p.block ∧
   p.block = (p.blockEnc + 1) / (2 + p.rateInv) ∧
   p.dblock = 2 * p.block - 1 ∧
-  p.dblock < p.blockEnc ∧
   p.blockExt = p.blockEnc - p.dblock ∧
   p.nreq ≤ p.blockExt ∧
   p.blockExt ≤ 2 ^ p.merkleDepth ∧
@@ -169,7 +168,7 @@ namespace LigeroLayout
 /-- Exact tableau rate guarantee: `p.rateInv * p.block ≤ p.blockExt`. -/
 theorem rateInv_mul_block_le_blockExt {p : LigeroLayout} (h : p.WellFormed) :
     p.rateInv * p.block ≤ p.blockExt := by
-  rcases h with ⟨hnreq, _, h2n, hdiv, hdblk, hlt, hext, _, _, _⟩
+  rcases h with ⟨hnreq, _, h2n, hdiv, hdblk, hext, hnle, _, _⟩
   have hmul : (2 + p.rateInv) * p.block ≤ p.blockEnc + 1 := by
     rw [hdiv]
     exact Nat.mul_div_le (p.blockEnc + 1) (2 + p.rateInv)
@@ -203,9 +202,6 @@ theorem gJohnson_le_gLdtFar_of_rate_ge_six {p : LigeroLayout} (h : p.WellFormed)
     (hRate : 6 ≤ p.rateInv) : p.gJohnson ≤ p.gLdtFar := by
   have hnk : 6 * p.block ≤ p.blockExt :=
     (Nat.mul_le_mul_right p.block hRate).trans (rateInv_mul_block_le_blockExt h)
-  have hblk : 0 < p.block := by
-    rcases h with ⟨hnreq, _, h2n, _⟩
-    omega
   set a := p.blockExt - p.udrRadius
   have ha2 : p.blockExt + p.block ≤ 2 * a := by
     dsimp only [a, udrRadius]
