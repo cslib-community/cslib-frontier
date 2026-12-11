@@ -48,7 +48,7 @@ sh tools/hw/ctr-drbg8/build.sh [output-directory]
 CTR_DRBG8_INSTALL=1 sh tools/hw/ctr-drbg8/build.sh   # also copy the Lean data into the tests
 ```
 
-Needs sv2v, Yosys, Python 3, nextpnr-ice40 and icestorm (`icepack`, `icetime`). The pipeline:
+Needs sv2v, Yosys, Python 3, nextpnr-ice40 and icestorm's `icetime`. The pipeline:
 
 1. sv2v and Yosys (`synth.ys`) map the core to plain flip-flops and two-input gates;
 2. `../opentitan-aes/wddl.py --precharge` makes it WDDL: two lookup tables per gate, a
@@ -59,7 +59,8 @@ Needs sv2v, Yosys, Python 3, nextpnr-ice40 and icestorm (`icepack`, `icetime`). 
    and as iCE40 primitives (`SB_LUT4`, `SB_DFF`);
 3. Yosys reads the primitives unchanged (`pnr.ys`, no optimisation, so no rails are merged), and
    nextpnr-ice40 places and routes them for `--hx8k --package ct256` (I/O pins unconstrained);
-   icepack writes a bitstream and icetime checks the timing. Nothing is uploaded to a device.
+   icetime checks the timing of the placed and routed design. No bitstream is built (no
+   icepack), and nothing is uploaded to a device.
 
 Recorded results (sv2v 0.0.13.1, Yosys 0.62, nextpnr-ice40 0.11.1, icestorm 2025-06-03, seed 1):
 
@@ -70,7 +71,6 @@ Recorded results (sv2v 0.0.13.1, Yosys 0.62, nextpnr-ice40 0.11.1, icestorm 2025
 | HX8K utilisation | 4,792 / 7,680 logic cells (62 %), 48 / 206 I/O, 1 global buffer |
 | Fmax (nextpnr) | 21.19 MHz clock to clock; 49.9 ns from the `pc` input to the flip-flops |
 | icetime | 50.37 ns critical path (19.85 MHz) |
-| bitstream | 135,100 bytes |
 
 In the hardware a cycle is a precharge phase (`pc` low) followed by an evaluation phase (`pc`
 high) in which the slowest path, from `pc` through the gated register outputs and the S-box to a
