@@ -990,9 +990,11 @@ theorem isCorrectable_toricBox {D L r ρ n d : ℕ}
 @[expose] def bptConst (D r ρ : ℕ) : ℕ :=
   (ρ * (2 * D * r + 1)) ^ 2 * (192 * D * (D - 1) * (r + 1) ^ 2) ^ (D - 1)
 
-private def toricCellStart (P u : ℕ) : ℕ := u * P
+/-- Start coordinate of 1D cell `u` in a `P`-scale torus partition. -/
+@[expose] def toricCellStart (P u : ℕ) : ℕ := u * P
 
-private def toricCellEnd (L P m u : ℕ) : ℕ :=
+/-- Exclusive end coordinate of 1D cell `u` in an `m`-cell `P`-scale partition of `Fin L`. -/
+@[expose] def toricCellEnd (L P m u : ℕ) : ℕ :=
   if u + 1 < m then (u + 1) * P else L
 
 private lemma toricCell_bounds {L P m u : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
@@ -1121,17 +1123,38 @@ theorem real_tradeoff_of_nat_pow {k d M C n m e : ℕ} (hm : 0 < m)
   rwa [hL, hR] at hrpow
 
 /-- 1D wall of width `w` at the right edge of cell `u` in an `m`-cell `P`-scale torus partition. -/
-def toricWall1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
+@[expose] def toricWall1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
   Finset.univ.filter fun a =>
     toricCellEnd L P m u.val - w ≤ a.val ∧ a.val < toricCellEnd L P m u.val
 
-private def toricCore1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
+/-- Membership in `toricWall1D`. -/
+@[simp]
+theorem mem_toricWall1D {L P m w : ℕ} {u : Fin m} {a : Fin L} :
+    a ∈ toricWall1D L P m w u ↔
+      toricCellEnd L P m u.val - w ≤ a.val ∧ a.val < toricCellEnd L P m u.val := by
+  simp [toricWall1D]
+
+/-- 1D core domain of width `P - w` in cell `u`. -/
+@[expose] def toricCore1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
   Finset.univ.filter fun a =>
     toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val - w
 
+/-- Membership in `toricCore1D`. -/
+@[simp]
+theorem mem_toricCore1D {L P m w : ℕ} {u : Fin m} {a : Fin L} :
+    a ∈ toricCore1D L P m w u ↔
+      toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val - w := by
+  simp [toricCore1D]
+
 /-- `D`-dimensional core hypercube indexed by cell tuple `u : Fin D → Fin m`. -/
-def toricCellA (D L P m w : ℕ) (u : Fin D → Fin m) : Finset (Fin D → Fin L) :=
+@[expose] def toricCellA (D L P m w : ℕ) (u : Fin D → Fin m) : Finset (Fin D → Fin L) :=
   Finset.univ.filter fun x => ∀ i : Fin D, x i ∈ toricCore1D L P m w (u i)
+
+/-- Membership in `toricCellA`. -/
+@[simp]
+theorem mem_toricCellA {D L P m w : ℕ} {u : Fin D → Fin m} {x : Fin D → Fin L} :
+    x ∈ toricCellA D L P m w u ↔ ∀ i : Fin D, x i ∈ toricCore1D L P m w (u i) := by
+  simp [toricCellA]
 
 private lemma subset_toricBox_two_mul_of_cell {D L P m : ℕ} (hm : m = L / P) (hPL : P ≤ L)
     (hPpos : 1 ≤ P) (u : Fin D → Fin m) {S : Finset (Fin D → Fin L)}
