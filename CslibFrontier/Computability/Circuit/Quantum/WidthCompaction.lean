@@ -16,26 +16,25 @@ import Mathlib.Tactic.FinCases
 /-!
 # Active-qubit width compaction for quantum circuits
 
-This leaf module extracts the active-qubit register-width compaction theorems for arbitrary
-arity-`≤ 3` gate-code families (`Cslib.Quantum.FiniteField.compactCircuitCodes_exists`) and for the
-library's native `{H, NOT, CNOT, Toffoli}` gate codes
-(`Cslib.Quantum.FiniteField.compactGateCodes_exists`) directly from the core quantum-circuit
-primitives (`Code`, `Parallel`, `Input`), with zero dependence on tensor-network contraction or
-subexponential simulators.
+This module proves active-qubit register-width compaction theorems for arbitrary arity-`≤ 3`
+gate-code families (`Cslib.Quantum.compactCircuitCodes_exists`) and for the library's native
+`{H, NOT, CNOT, Toffoli}` gate codes (`Cslib.Quantum.compactGateCodes_exists`): any well-formed
+circuit of `S` gates on arbitrary register width `width ≥ max N 1` can be relabelled off qubits
+`0, …, max N 1 - 1` into width `width' ≤ max N 1 + 3 * S` while preserving gate count,
+well-formedness, and acceptance probabilities on all `N`-bit inputs.
 
 ## Main results
 
-* `Cslib.Quantum.FiniteField.compactCircuitCodes_exists`: generic active-qubit width compaction
+* `Cslib.Quantum.compactCircuitCodes_exists`: generic active-qubit width compaction
   from arbitrary register width `width ≥ max N 1` to `width' ≤ max N 1 + 3 * gs.length`.
-* `Cslib.Quantum.FiniteField.compactGateCodes_exists`: specialization to native `GateCode`
+* `Cslib.Quantum.compactGateCodes_exists`: specialization to native `GateCode`
   circuits preserving gate count, well-formedness, and `onesProb _ _ [0] u` on all `N`-bit inputs.
 -/
 
 public section
 
-namespace Cslib.Quantum.FiniteField
+namespace Cslib.Quantum
 
-open Cslib.Quantum
 open scoped Finset
 
 /-- **Generic active-qubit width compaction:** for any gate-code type `G` whose well-formed gates
@@ -340,4 +339,4 @@ theorem compactGateCodes_exists {N width : ℕ} (hN : max N 1 ≤ width) {gs : L
         · rw [hwf.2] at hcs; cases hcs)
     (fun {_ _} e f {_} h hf_lt hf_inv => toPlacedGate?_relabel e f h hf_lt hf_inv) hgs
 
-end Cslib.Quantum.FiniteField
+end Cslib.Quantum

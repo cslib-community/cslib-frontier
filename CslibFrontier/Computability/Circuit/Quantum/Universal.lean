@@ -93,11 +93,6 @@ open Finset GateCode Turing.MultiTapeTM
 @[expose] def oneHot (W idx : ℕ) : List Bool :=
   (List.range W).map fun i => decide (i = idx)
 
-/-- Optional one-hot bitmask of length `W` (all `false` for `none`). -/
-@[expose] def optOneHot (W : ℕ) : Option ℕ → List Bool
-  | none => List.replicate W false
-  | some idx => oneHot W idx
-
 /-- Encode a single optional `GateCode` into `slotWidth W` classical bits. -/
 @[expose] def encodeSlot (W : ℕ) : Option GateCode → List Bool
   | none => List.replicate (slotWidth W) false
@@ -1163,8 +1158,8 @@ theorem computableInPolyTime_codes {γ : Type} {enc : γ ↪ List Bool}
 /-! ### 4. Exact operational semantics of `Universal.codes` -/
 
 /-- Action of a well-formed Fredkin gate on basis strings. -/
-private theorem readBit_classicalRun_fredkin {N c a b : ℕ} (_hc : c < N) (ha : a < N) (hb : b < N)
-    (hca : c ≠ a) (_hcb : c ≠ b) (hab : a ≠ b) (X : Fin N → Bool) (p : ℕ) :
+private theorem readBit_classicalRun_fredkin {N c a b : ℕ} (ha : a < N) (hb : b < N)
+    (hca : c ≠ a) (hab : a ≠ b) (X : Fin N → Bool) (p : ℕ) :
     readBit (classicalRun (fredkinCodes c a b) X) p =
       if readBit X c then
         if p = a then readBit X b else if p = b then readBit X a else readBit X p
@@ -1516,7 +1511,7 @@ private theorem classicalRun_swapLayer_iter {N slotOff regOff hAnc sc0 W : ℕ}
         else if q = hAnc then readBit X (regOff + i)
         else readBit Y q
       else readBit Y q := by
-    rw [readBit_classicalRun_fredkin hsc1 hri L.hAnc_lt h1 h2 h3 Y q, hY (sc0 + 1), ite_eq_left rfl,
+    rw [readBit_classicalRun_fredkin hri L.hAnc_lt h1 h3 Y q, hY (sc0 + 1), ite_eq_left rfl,
       hY (regOff + i), ite_eq_right h1.symm, hY hAnc, ite_eq_right h2.symm]
   have hZsc0 : readBit Z sc0 = readBit X sc0 := by
     rw [hZ sc0, ite_eq_right h6, ite_eq_right h7, hY sc0, ite_eq_right h4]; split_ifs <;> rfl

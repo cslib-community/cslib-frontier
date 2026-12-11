@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
-public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
@@ -55,7 +54,7 @@ finite Hadamard–Toffoli gate set `Cslib.Quantum.GateCode` (`{H, NOT, CNOT, Tof
 * `Cslib.Complexity.BQPSIZE_compl`, `Cslib.Complexity.BQPPoly.compl`,
   `Cslib.Complexity.BQPPolyOn.compl`: complement closure.
 * `Cslib.Complexity.exists_compact_gateCodes_of_mem_BQPSIZE`: width compaction to
-  `w ≤ max n 1 + 3 * s n` via `Cslib.Quantum.FiniteField.compactGateCodes_exists`.
+  `w ≤ max n 1 + 3 * s n` via `Cslib.Quantum.compactGateCodes_exists`.
 * `Cslib.Complexity.exists_amplified_gateCodes`: non-uniform error reduction to `≤ 2 ^ (-m)` via
   `Cslib.Quantum.Amplify.codes`.
 * `Cslib.Complexity.paddedLang_mem_BQPPoly`: fixed-length prefix-padded union `paddedLang A` lies
@@ -267,7 +266,7 @@ theorem exists_compact_gateCodes_of_mem_BQPSIZE {s : ℕ → ℕ} {L : Language 
         (x ∉ L → Quantum.acceptProb w gs x ≤ 1 / 3) := by
   obtain ⟨w, gs, hw, hlen, hwf, hdec⟩ := hL n
   obtain ⟨w', gs', hw'1, hw'2, hglen, hwf', hprob⟩ :=
-    Quantum.FiniteField.compactGateCodes_exists hw hwf
+    Quantum.compactGateCodes_exists hw hwf
   refine ⟨w', gs', hw'1, hw'2.trans (by omega), hglen.symm ▸ hlen, hwf', fun x hx => ?_⟩
   have heq : Quantum.acceptProb w' gs' x = Quantum.acceptProb w gs x := hprob x hx
   rw [heq]
@@ -1188,7 +1187,7 @@ theorem computableInPolyTime_padSelect :
   exact bitsCons hsel (const [])
 
 theorem padSelect_eq_of_padWord {n : ℕ} {w res : List Bool} {k : ℕ}
-    (hu : (w ++ true :: List.replicate k false).length = n) (hres : res.length = n) :
+    (hu : (w ++ true :: List.replicate k false).length = n) :
     padSelect n ((w ++ true :: List.replicate k false) ++ res) = res.getD w.length false := by
   set u := w ++ true :: List.replicate k false
   have hwlt : w.length < n := by simp [u] at hu; omega
@@ -1246,9 +1245,13 @@ theorem padSelect_eq_of_padWord {n : ℕ} {w res : List Bool} {k : ℕ}
     · have hj' := List.mem_range.mp hj
       rw [hpred j (by omega), decide_eq_false (by omega)]; rfl
   unfold padSelect
-  rw [hfind, Option.elim_some, List.getD_eq_getElem _ _ (by simp [hu, hres]; omega),
-    List.getElem_append_right (by omega), List.getD_eq_getElem _ _ (by omega)]
-  congr 1; omega
+  rw [hfind, Option.elim_some]
+  by_cases hwr : w.length < res.length
+  · rw [List.getD_eq_getElem _ _ (by simp [hu]; omega),
+      List.getElem_append_right (by omega), List.getD_eq_getElem _ _ hwr]
+    congr 1; omega
+  · rw [List.getD_eq_default _ _ (by simp [hu]; omega),
+      List.getD_eq_default _ _ (by omega)]
 
 theorem padSelect_eq_false_of_all_false {n : ℕ} {u res : List Bool}
     (hu : u.length = n) (hfalse : ∀ i < n, u.getD i false = false) :
@@ -1557,7 +1560,7 @@ theorem paddedLang_mem_BQPPoly {A : Language Bool} (hA : A ∈ BQPPoly) :
           hpost_eval X hXu (fun p hp1 hp2 => hXws p (by simpa only [Nat.sub_zero] using hp1) hp2)]
         have hps := padSelect_eq_of_padWord (w := w) (k := k)
           (res := List.ofFn fun ℓ : Fin n => readBit X (n + ℓ.val))
-          (hu_eq ▸ hu) (List.length_ofFn)
+          (hu_eq ▸ hu)
         rw [hu_eq, hps, List.getD_eq_getElem _ _ (by simp only [List.length_ofFn]; exact hwlt),
           List.getElem_ofFn]
       | succ m ih =>

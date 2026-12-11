@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
 public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Weight
-public import CslibFrontier.Foundations.Quantum.Measurement
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -82,25 +81,26 @@ open Finset Matrix Cslib.BitString
 @[expose] def blockSlice {m B : ℕ} (y : Fin (m * B) → Bool) (i : Fin m) : Fin B → Bool :=
   fun j => y ⟨i.val * B + j.val, by have hi := i.isLt; have hj := j.isLt; nlinarith⟩
 
-/-- Repeat each bit of `x : BitString m` across `B` consecutive coordinates (`0 < B`). -/
-@[expose] def repeatInput (m B : ℕ) (_hB : 0 < B) (x : BitString m) : BitString (m * B) :=
+/-- Repeat each bit of `x : BitString m` across `B` consecutive coordinates. -/
+@[expose] def repeatInput (m B : ℕ) (x : BitString m) : BitString (m * B) :=
   fun q => x ⟨q.val / B, Nat.div_lt_of_lt_mul (mul_comm m B ▸ q.isLt)⟩
 
-/-- Indexing `repeatInput m B hB x` at coordinate `i * B + j` recovers `x i`. -/
-theorem repeatInput_block_idx {m B : ℕ} (hB : 0 < B) (x : BitString m) (i : Fin m) (j : Fin B)
+/-- Indexing `repeatInput m B x` at coordinate `i * B + j` recovers `x i`. -/
+theorem repeatInput_block_idx {m B : ℕ} (x : BitString m) (i : Fin m) (j : Fin B)
     (h : i.val * B + j.val < m * B := by have hi := i.isLt; have hj := j.isLt; nlinarith) :
-    repeatInput m B hB x ⟨i.val * B + j.val, h⟩ = x i := by
+    repeatInput m B x ⟨i.val * B + j.val, h⟩ = x i := by
+  have hB : 0 < B := Nat.lt_of_le_of_lt (Nat.zero_le j.val) j.isLt
   unfold repeatInput
   congr 1
   apply Fin.ext
   change (i.val * B + j.val) / B = i.val
   rw [mul_comm, Nat.mul_add_div hB, Nat.div_eq_of_lt j.isLt, add_zero]
 
-/-- Slicing `repeatInput m B hB x` on block `i` yields the constant string `x i`. -/
-theorem blockSlice_repeatInput {m B : ℕ} (hB : 0 < B) (x : BitString m) (i : Fin m) :
-    blockSlice (repeatInput m B hB x) i = fun _ => x i := by
+/-- Slicing `repeatInput m B x` on block `i` yields the constant string `x i`. -/
+theorem blockSlice_repeatInput {m B : ℕ} (x : BitString m) (i : Fin m) :
+    blockSlice (repeatInput m B x) i = fun _ => x i := by
   funext j
-  exact repeatInput_block_idx hB x i j
+  exact repeatInput_block_idx x i j
 
 /-- Extract the `r`-th level-`k` sub-block of length `7 ^ k` from a `7 ^ (k + 1)`-bit string. -/
 @[expose] def steaneSubSlice (k : ℕ) (y : Fin (7 ^ (k + 1)) → Bool) (r : Fin 7) :
@@ -379,58 +379,34 @@ theorem hamming7_hadamard_sum (b : Bool) (v : BitString 7) :
   have hf_iff := mem_hamming7Code_iff false v
   have ht_iff := mem_hamming7Code_iff true v
   dsimp only [s0, s1, s2, sp] at *
-  by_cases h0 : ((v 3 ^^ v 4) ^^ (v 5 ^^ v 6)) = false <;>
-    by_cases h1 : ((v 1 ^^ v 2) ^^ (v 5 ^^ v 6)) = false <;>
-    by_cases h2 : ((v 0 ^^ v 2) ^^ (v 4 ^^ v 6)) = false
-  · by_cases hsp : ((((((v 0 ^^ v 1) ^^ v 2) ^^ v 3) ^^ v 4) ^^ v 5) ^^ v 6) = false
-    · have hvf : v ∈ hamming7Code false := hf_iff.mpr ⟨h0, h1, h2, hsp⟩
-      rw [ite_eq_left hvf]
-      simp only [h0, h1, h2, hsp, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-      norm_num
-    · have hspt : ((((((v 0 ^^ v 1) ^^ v 2) ^^ v 3) ^^ v 4) ^^ v 5) ^^ v 6) = true :=
-        Bool.eq_true_of_not_eq_false hsp
-      have hvt : v ∈ hamming7Code true := ht_iff.mpr ⟨h0, h1, h2, hspt⟩
-      have hvnf : v ∉ hamming7Code false := fun hf =>
-        Finset.disjoint_left.mp hamming7Code_disjoint hf hvt
-      rw [ite_eq_right hvnf, ite_eq_left hvt]
-      simp only [h0, h1, h2, hspt, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
-      cases b <;> norm_num
-  · have hvnf : v ∉ hamming7Code false := fun h => h2 (hf_iff.mp h).2.2.1
-    have hvnt : v ∉ hamming7Code true := fun h => h2 (ht_iff.mp h).2.2.1
-    have h2t : ((v 0 ^^ v 2) ^^ (v 4 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h2
-    rw [ite_eq_right hvnf, ite_eq_right hvnt]
-    simp only [h2t, ↓reduceIte]
-    ring
-  · have hvnf : v ∉ hamming7Code false := fun h => h1 (hf_iff.mp h).2.1
-    have hvnt : v ∉ hamming7Code true := fun h => h1 (ht_iff.mp h).2.1
-    have h1t : ((v 1 ^^ v 2) ^^ (v 5 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h1
-    rw [ite_eq_right hvnf, ite_eq_right hvnt]
-    simp only [h1t, ↓reduceIte]
-    ring
-  · have hvnf : v ∉ hamming7Code false := fun h => h1 (hf_iff.mp h).2.1
-    have hvnt : v ∉ hamming7Code true := fun h => h1 (ht_iff.mp h).2.1
-    have h1t : ((v 1 ^^ v 2) ^^ (v 5 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h1
-    rw [ite_eq_right hvnf, ite_eq_right hvnt]
-    simp only [h1t, ↓reduceIte]
-    ring
-  · have hvnf : v ∉ hamming7Code false := fun h => h0 (hf_iff.mp h).1
-    have hvnt : v ∉ hamming7Code true := fun h => h0 (ht_iff.mp h).1
-    have h0t : ((v 3 ^^ v 4) ^^ (v 5 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h0
-    rw [ite_eq_right hvnf, ite_eq_right hvnt]
-    simp only [h0t, ↓reduceIte]
-    ring
-  · have hvnf : v ∉ hamming7Code false := fun h => h0 (hf_iff.mp h).1
-    have hvnt : v ∉ hamming7Code true := fun h => h0 (ht_iff.mp h).1
-    have h0t : ((v 3 ^^ v 4) ^^ (v 5 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h0
-    rw [ite_eq_right hvnf, ite_eq_right hvnt]
-    simp only [h0t, ↓reduceIte]
-    ring
-  · have hvnf : v ∉ hamming7Code false := fun h => h0 (hf_iff.mp h).1
-    have hvnt : v ∉ hamming7Code true := fun h => h0 (ht_iff.mp h).1
-    have h0t : ((v 3 ^^ v 4) ^^ (v 5 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h0
-    rw [ite_eq_right hvnf, ite_eq_right hvnt]
-    simp only [h0t, ↓reduceIte]
-    ring
+  by_cases h0 : ((v 3 ^^ v 4) ^^ (v 5 ^^ v 6)) = false
+  · by_cases h1 : ((v 1 ^^ v 2) ^^ (v 5 ^^ v 6)) = false
+    · by_cases h2 : ((v 0 ^^ v 2) ^^ (v 4 ^^ v 6)) = false
+      · by_cases hsp : ((((((v 0 ^^ v 1) ^^ v 2) ^^ v 3) ^^ v 4) ^^ v 5) ^^ v 6) = false
+        · have hvf : v ∈ hamming7Code false := hf_iff.mpr ⟨h0, h1, h2, hsp⟩
+          rw [ite_eq_left hvf]
+          simp only [h0, h1, h2, hsp, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+          norm_num
+        · have hspt : ((((((v 0 ^^ v 1) ^^ v 2) ^^ v 3) ^^ v 4) ^^ v 5) ^^ v 6) = true :=
+            Bool.eq_true_of_not_eq_false hsp
+          have hvt : v ∈ hamming7Code true := ht_iff.mpr ⟨h0, h1, h2, hspt⟩
+          have hvnf : v ∉ hamming7Code false := fun hf =>
+            Finset.disjoint_left.mp hamming7Code_disjoint hf hvt
+          rw [ite_eq_right hvnf, ite_eq_left hvt]
+          simp only [h0, h1, h2, hspt, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
+          cases b <;> norm_num
+      · have hvnf : v ∉ hamming7Code false := fun h => h2 (hf_iff.mp h).2.2.1
+        have hvnt : v ∉ hamming7Code true := fun h => h2 (ht_iff.mp h).2.2.1
+        have h2t : ((v 0 ^^ v 2) ^^ (v 4 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h2
+        rw [ite_eq_right hvnf, ite_eq_right hvnt]
+        simp only [h2t, ↓reduceIte]
+        ring
+    · have hvnf : v ∉ hamming7Code false := fun h => h1 (hf_iff.mp h).2.1
+      have hvnt : v ∉ hamming7Code true := fun h => h1 (ht_iff.mp h).2.1
+      have h1t : ((v 1 ^^ v 2) ^^ (v 5 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h1
+      rw [ite_eq_right hvnf, ite_eq_right hvnt]
+      simp only [h1t, ↓reduceIte]
+      ring
   · have hvnf : v ∉ hamming7Code false := fun h => h0 (hf_iff.mp h).1
     have hvnt : v ∉ hamming7Code true := fun h => h0 (ht_iff.mp h).1
     have h0t : ((v 3 ^^ v 4) ^^ (v 5 ^^ v 6)) = true := Bool.eq_true_of_not_eq_false h0
@@ -1238,12 +1214,11 @@ private theorem matrix_steanePhaseLayer (m k : ℕ) (y u : Fin (m * 7 ^ k + m * 
 multiplies the logical `|b_L⟩^{⊗ m}` branch by `(if b then Complex.I else 1) ^ (weight x)`. -/
 private theorem eval_steanePhaseLayer_logicalProd (m k : ℕ) (x : BitString m) (b : Bool) :
     Circuit.eval (steanePhaseLayer m k)
-        (tensorInputState (repeatInput m (7 ^ k) (by positivity) x) (steaneLogicalProd m k b)) =
+        (tensorInputState (repeatInput m (7 ^ k) x) (steaneLogicalProd m k b)) =
       (if b then Complex.I ^ (BitString.weight x) else 1) •
-        tensorInputState (repeatInput m (7 ^ k) (by positivity) x) (steaneLogicalProd m k b) := by
+        tensorInputState (repeatInput m (7 ^ k) x) (steaneLogicalProd m k b) := by
   let N := m * 7 ^ k
-  set x_rep := repeatInput m (7 ^ k) (by positivity) x
-  have hpos : 0 < 7 ^ k := by positivity
+  set x_rep := repeatInput m (7 ^ k) x
   ext y
   rw [Circuit.eval, unitaryEquiv_apply, Matrix.mulVec, dotProduct, WithLp.ofLp_smul,
     Pi.smul_apply, smul_eq_mul]
@@ -1282,7 +1257,7 @@ private theorem eval_steanePhaseLayer_logicalProd (m k : ℕ) (x : BitString m) 
           if x i then (if b then Complex.I else 1) else 1 := fun i => by
         have hxrep : ∀ j : Fin (7 ^ k),
             x_rep (blockIdxEquiv m (7 ^ k) (i, j)) = x i := fun j =>
-          repeatInput_block_idx hpos x i j
+          repeatInput_block_idx x i j
         simp only [hxrep]
         cases x i
         · simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, Finset.prod_const_one]
@@ -1533,19 +1508,19 @@ private theorem prod_sign_eq_parity {m : ℕ} (z : BitString m) :
     simp only [h, decide_true, ↓reduceIte]
 
 /-- **Exact noiseless output support characterization for transversal Steane Parity Halving**:
-for every `1 ≤ m`, concatenation level `k`, and even-weight input `x : BitString m`, every
+for every `m`, concatenation level `k`, and even-weight input `x : BitString m`, every
 computational-basis outcome `v` with nonzero amplitude in the output state of
 `steaneParityHalvingLayeredCircuit m k` decodes blockwise to a codeword tuple `z : BitString m`
 whose parity equals `decide ((BitString.weight x / 2) % 2 = 1)`. -/
-theorem ideal_steaneParityHalving_support {m : ℕ} (_hm : 1 ≤ m) (k : ℕ) (x : BitString m)
+theorem ideal_steaneParityHalving_support {m : ℕ} (k : ℕ) (x : BitString m)
     (hx : Cslib.parity m x = false) (v : Fin (m * 7 ^ k + m * 7 ^ k) → Bool)
     (hv : (Circuit.eval (steaneParityHalvingLayeredCircuit m k).flatten
-        (tensorInputState (repeatInput m (7 ^ k) (by positivity) x) (steaneGHzState m k))).ofLp v ≠
+        (tensorInputState (repeatInput m (7 ^ k) x) (steaneGHzState m k))).ofLp v ≠
       0) :
     ∃ z : BitString m,
       Cslib.parity m z = decide ((BitString.weight x / 2) % 2 = 1) ∧
       ∀ i : Fin m, blockSlice (v ∘ blockEmb (m * 7 ^ k) le_rfl) i ∈ steaneCode k (z i) := by
-  set x_rep := repeatInput m (7 ^ k) (by positivity) x
+  set x_rep := repeatInput m (7 ^ k) x
   set v_data := v ∘ blockEmb (m * 7 ^ k) le_rfl
   have hghz : steaneGHzState m k =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • (steaneLogicalProd m k false + steaneLogicalProd m k true) := by

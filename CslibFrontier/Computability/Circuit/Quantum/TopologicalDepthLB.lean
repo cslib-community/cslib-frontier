@@ -1522,7 +1522,6 @@ theorem bhv_state_prep_time_lower_bound {n q Δ r N_site : ℕ} {J : ℝ}
     {φ : Fin n → EuclideanSpace ℂ (Fin q)} (hφ : ∀ i, ‖φ i‖ = 1)
     {X Y : Finset (Fin n)} {A B : QuditOp n q}
     (hA : IsSupportedOn X A) (hB : IsSupportedOn Y B)
-    (hA_pos : 0 < ‖A‖) (hB_pos : 0 < ‖B‖) (hXY_pos : 0 < X.card + Y.card)
     {L : ℕ} (hL1 : 1 ≤ L) (hL : (L : ℕ∞) ≤ setEdist G X Y)
     {μ : ℝ} (hμ : 0 ≤ μ) (hv_pos : 0 < bhvVelocity Δ r J N_site μ)
     {ψ_target : EuclideanSpace ℂ (QuditConfig n q)} (hψ_norm : ‖ψ_target‖ = 1)
@@ -1535,6 +1534,34 @@ theorem bhv_state_prep_time_lower_bound {n q Δ r N_site : ℕ} {J : ℝ}
         Real.log (2 * ‖A‖ * ‖B‖ * ((X.card : ℝ) + (Y.card : ℝ)) /
           (‖connectedCorr ψ_target A B‖ - 6 * ‖A‖ * ‖B‖ * Real.sqrt (2 * ε)))) /
       bhvVelocity Δ r J N_site μ ≤ |t| := by
+  have hcorr_ne : connectedCorr ψ_target A B ≠ 0 := by
+    intro h0
+    rw [h0, norm_zero] at hcorr_pos
+    have hnn : 0 ≤ 6 * ‖A‖ * ‖B‖ * Real.sqrt (2 * ε) := by positivity
+    linarith
+  have hA_pos : 0 < ‖A‖ := by
+    refine lt_of_le_of_ne (norm_nonneg A) (Ne.symm fun h0 => hcorr_ne ?_)
+    rw [norm_eq_zero.mp h0]
+    simp only [connectedCorr, expectVal, Matrix.zero_mulVec, dotProduct_zero,
+      zero_mul, sub_self]
+  have hB_pos : 0 < ‖B‖ := by
+    refine lt_of_le_of_ne (norm_nonneg B) (Ne.symm fun h0 => hcorr_ne ?_)
+    rw [norm_eq_zero.mp h0]
+    simp only [connectedCorr, expectVal, Matrix.zero_mulVec, dotProduct_zero,
+      mul_zero, sub_self]
+  have hXY_pos : 0 < X.card + Y.card := by
+    by_contra h0
+    have hX : X = ∅ := Finset.card_eq_zero.mp (by omega)
+    rw [hX] at hA
+    obtain ⟨c, rfl⟩ := isSupportedOn_empty_exists_smul hA
+    apply hcorr_ne
+    have h1 : expectVal ψ_target (1 : QuditOp n q) = 1 := by
+      simp only [expectVal, Matrix.one_mulVec]
+      exact star_dotProduct_self_eq_one hψ_norm
+    simp only [connectedCorr, expectVal, Matrix.smul_mul, Matrix.one_mul, Matrix.smul_mulVec,
+      dotProduct_smul, smul_eq_mul]
+    change c * expectVal ψ_target B - c * expectVal ψ_target 1 * expectVal ψ_target B = 0
+    rw [h1, mul_one, sub_self]
   let ψ_t : EuclideanSpace ℂ (QuditConfig n q) :=
     WithLp.toLp 2 (unitaryEvol H.hamiltonian t *ᵥ (quditProdState φ).ofLp)
   have hψt_norm : ‖ψ_t‖ = 1 := by
@@ -1577,7 +1604,6 @@ theorem bhv_state_prep_time_linear_lb {n q Δ r N_site : ℕ} {J : ℝ}
     {φ : Fin n → EuclideanSpace ℂ (Fin q)} (hφ : ∀ i, ‖φ i‖ = 1)
     {X Y : Finset (Fin n)} {A B : QuditOp n q}
     (hA : IsSupportedOn X A) (hB : IsSupportedOn Y B)
-    (hA_pos : 0 < ‖A‖) (hB_pos : 0 < ‖B‖) (hXY_pos : 0 < X.card + Y.card)
     {L : ℕ} (hL1 : 1 ≤ L) (hL : (L : ℕ∞) ≤ setEdist G X Y)
     {μ : ℝ} (hμ : 0 ≤ μ) (hv_pos : 0 < bhvVelocity Δ r J N_site μ)
     {ψ_target : EuclideanSpace ℂ (QuditConfig n q)} (hψ_norm : ‖ψ_target‖ = 1)
@@ -1590,7 +1616,7 @@ theorem bhv_state_prep_time_linear_lb {n q Δ r N_site : ℕ} {J : ℝ}
     (hfid : 1 - ε ≤
       ‖⟪WithLp.toLp 2 (unitaryEvol H.hamiltonian t *ᵥ (quditProdState φ).ofLp), ψ_target⟫_ℂ‖ ^ 2) :
     (μ / (2 * bhvVelocity Δ r J N_site μ)) * (((L - 1) / 2 : ℕ) : ℝ) ≤ |t| := by
-  have hbase := bhv_state_prep_time_lower_bound hΔ H hφ hA hB hA_pos hB_pos hXY_pos
+  have hbase := bhv_state_prep_time_lower_bound hΔ H hφ hA hB
     hL1 hL hμ hv_pos hψ_norm hε hcorr_pos hfid
   have h1 : (μ / (2 * bhvVelocity Δ r J N_site μ)) * (((L - 1) / 2 : ℕ) : ℝ) ≤
       (μ * (((L - 1) / 2 : ℕ) : ℝ) -
@@ -1638,8 +1664,6 @@ theorem bhv_ghz_time_lower_bound {n r N_site : ℕ} {J : ℝ} (hn : 2 ≤ n)
     (degree_pathGraph_le_two n) H hφ
     (qubitSupportedOn_singleQubitOp ⟨0, by omega⟩ pauliZ)
     (qubitSupportedOn_singleQubitOp ⟨n - 1, by omega⟩ pauliZ)
-    (by rw [hA_norm]; norm_num) (by rw [hB_norm]; norm_num)
-    (by simp only [Finset.card_singleton]; omega)
     (by omega : 1 ≤ n - 1) (le_of_eq (setEdist_pathGraph_endpoints hn).symm)
     hμ hv_pos (by rw [norm_qubitToQuditState, norm_ghzState (by omega)])
     hε (by rw [hcorr, norm_one, hA_norm, hB_norm]; linarith) hfid
