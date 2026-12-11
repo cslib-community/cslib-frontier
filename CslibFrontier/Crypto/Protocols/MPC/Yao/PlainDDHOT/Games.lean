@@ -89,9 +89,8 @@ variable {Fn : Type} {Gs : Scheme Fn}
 the group description `d` of `F`, Yao's protocol `Yao.protocol Gs n (c n)` with its batched
 transfer run by `seqBatchOT`, every single transfer run by `maskedOT` with the key-derivation mask
 `F.kdfMask H d` and the fair-coin pads `F.kdfPadsProb n d`, and the pad transfer run by the
-fair-coin DDH transfer `F.ddhOTProbProtocol n d`, with no oracle, for the functionality
-`Yao.functionality Gs (c n)`. The exponents of the pads and of the DDH transfer are reduced
-fair-coin bit strings. -/
+fair-coin DDH transfer `F.ddhOTProbProtocol n d`, with oracle specification `noOracleSpec`. The
+exponents of the pads and of the DDH transfer are reduced fair-coin bit strings. -/
 noncomputable abbrev kdfDDHProbFamily (Gs : Scheme Fn) (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs) : ProtocolFamily 2 where
   Desc := F.Desc
