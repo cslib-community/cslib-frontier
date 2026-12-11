@@ -149,7 +149,7 @@ structure BHSimState : Type where
 /-- Simulator handler for `.net (.deliverC w)`. -/
 @[expose] def bhSimDeliverC (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (w : List Bool) (st : BHSimState) :
-    ProbOracleComp FsmtNetSpec (AdaptiveNetR (List Bool) BHNetR BHView × BHSimState) := do
+    ProbOracleComp FsmtNetSpec (AdaptiveNetR (List Bool) BHNetR BHView × BHSimState) :=
   if st.simDelivered then pure (.net .ack, st)
   else if st.lazyRecvKey then
     if st.bh.delivered.isNone && decide (st.bh.pubC = some w) then do
@@ -428,6 +428,12 @@ private theorem fsmtRun_pure {α : Type} (F : DecodablePrimeOrderGroupFamily) (d
     fsmtRun F d κ (pure a) s tr = pure (a, { inner := s, corrupted := ∅, trace := tr }) :=
   Machine.runFrom_pure _ a _
 
+local macro "fsmt_step" : tactic =>
+  `(tactic| uc_norm [SmtState.input, SmtState.backdoor, Finset.notMem_empty,
+    not_false_eq_true, decide_true, Option.isNone_some, Option.isNone_none, Option.isSome_some,
+    Option.bind_some, Bool.not_false, Bool.not_true, Bool.true_or, Bool.true_and, Bool.and_true,
+    Bool.and_false, Bool.false_and, Bool.and_self, Bool.false_eq_true, ↓reduceIte, queryNet])
+
 local macro "fsmt_step" "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| uc_norm [$xs,*, SmtState.input, SmtState.backdoor, Finset.notMem_empty,
     not_false_eq_true, decide_true, Option.isNone_some, Option.isNone_none, Option.isSome_some,
@@ -476,16 +482,16 @@ theorem eval_adaptiveExec_fsmt_bhOTPSim_honest_complete (F : DecodablePrimeOrder
   rw [fsmtRun_backdoor]
   fsmt_step [bhDeliverB, F.isElem_encode]
   rw [fsmtRun_backdoor]
-  fsmt_step [SmtState.backdoor]
+  fsmt_step
   rw [fsmtRun_party]
-  fsmt_step [SmtState.input]
+  fsmt_step
   rw [fsmtRun_backdoor]
   fsmt_step [fsmtRun_sample]
   drop_uniform with c
   rw [fsmtRun_backdoor]
   fsmt_step [bhSimDeliverC]
   rw [fsmtRun_backdoor]
-  fsmt_step [SmtState.backdoor]
+  fsmt_step
   rw [fsmtRun_party]
   fsmt_step [hne, fsmtRun_pure]
 

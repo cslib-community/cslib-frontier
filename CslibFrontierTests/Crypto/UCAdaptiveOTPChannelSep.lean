@@ -303,58 +303,53 @@ example :
     change ((11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2 = (10 / 121 : ℝ≥0)
     norm_num] at hddh
 
-/-! ### `ErasingSim`: concrete lazy `c - m` equivocation and `bhMidPlainMachine` trace on `d23` -/
+/-! ### `ErasingSim`: concrete lazy `c - m` equivocation against live `adaptiveRouter` on `d23` -/
 
--- Concrete lazy equivocation (`lazyRecvKey = true`) on `d23`: given simulated ciphertext `c = 7•g`
--- and ideal-functionality revealed plaintext `m = 3•g`, `bhSimBody (.corrupt 1)` computes
--- `recvKey = some (encode (4•g))` and clears `lazyRecvKey := false`; and `bhMidPlainMachine`
--- matches `bhMidMachine true` on `bhZeroPadEnv` (`11 / 121` acceptance through `bhPlainFinish`).
+-- Concrete lazy equivocation (`lazyRecvKey = true`) on `d23` (`q = 11`) against the real
+-- `adaptiveRouter .adaptive (fsmtGroupAdaptive ...)` from a live undelivered `SmtState`: given
+-- simulated ciphertext `c = 2•g` and live ideal plaintext `m = 7•g`, `bhSimBody (.corrupt 1)`
+-- corrupts party `1` on the router, triggers `.net .deliver`, reads `m` via `.party 1 .recv`
+-- (exercising both `1 ∈ corrupted` and `delivered = true`), computes the wrap-around key
+-- `2•g - 7•g = 6•g (mod 11)`, clears `lazyRecvKey := false`, and leaves `corrupted = {1}` and
+-- `delivered = true` on the router.
 example :
     let g := schnorrDecodableGroups.generator d23
     let q := schnorrDecodableGroups.order d23
-    let wC := schnorrDecodableGroups.encode d23 ((7 : ZMod q) • g)
-    let wM := schnorrDecodableGroups.encode d23 ((3 : ZMod q) • g)
-    let wK := schnorrDecodableGroups.encode d23 ((4 : ZMod q) • g)
+    let wC := schnorrDecodableGroups.encode d23 ((2 : ZMod q) • g)
+    let wM := schnorrDecodableGroups.encode d23 ((7 : ZMod q) • g)
+    let wK := schnorrDecodableGroups.encode d23 ((6 : ZMod q) • g)
     let stLazy : BHSimState :=
       { bh := { pubC := some wC, senderSent := true }, lazyRecvKey := true }
-    let mockFsmt : Machine OracleSpec.empty FsmtNetSpec :=
-      { State := Unit
-        init := pure ()
-        handle := fun q () => match q with
-          | .party 1 .recv => pure (.party (some wM), ())
-          | .corrupt _ => pure (.corrupt (some { current := none, history := none }), ())
-          | .net _ => pure (.net { submitted := true, live := true, receiverActive := true }, ())
-          | .party _ _ => pure (.party none, ()) }
-    (mockFsmt.run (bhSimBody schnorrDecodableGroups d23 (.corrupt 1) stLazy)).eval =
+    let smt0 : SmtState :=
+      { secParam := 0, msg := some wM, armed := true, live := true,
+        receiverActive := true, delivered := false }
+    let rs0 : AdaptiveRouterState
+        ((fsmtGroupAdaptive schnorrDecodableGroups constD23).machine 0).State
+        (Option (List Bool)) 2 :=
+      { inner := smt0, corrupted := ∅, trace := fun _ => [] }
+    (Machine.closeEval
+      ((adaptiveRouter .adaptive (fsmtGroupAdaptive schnorrDecodableGroups constD23) 0 ∅).runFrom
+        (liftAdaptiveNet (bhSimBody schnorrDecodableGroups d23 (.corrupt 1) stLazy))
+        rs0)).map (fun (res, rs') => (res, rs'.corrupted, rs'.inner.delivered)) =
       PMF.pure
-        (.corrupt (some { current := .receiver (some wK) none, history := none }),
-         { bh := { pubC := some wC, senderSent := true, corrupted := {1}, recvKey := some wK },
-           lazyRecvKey := false }) ∧
-    (((bhMidPlainMachine schnorrDecodableGroups d23 ∅).run
-        (bhZeroPadEnv schnorrDecodableGroups constD23 0 [])).eval true).toReal = 11 / 121 := by
-  intro g q wC wM wK stLazy mockFsmt
+        ((.corrupt (some { current := .receiver (some wK) none, history := none }),
+          { bh := { pubC := some wC, senderSent := true, corrupted := {1}, recvKey := some wK },
+            lazyRecvKey := false }),
+         ({1} : Finset (Fin 2)), true) := by
+  intro g q wC wM wK stLazy smt0 rs0
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  have hsub : ((7 : ZMod q) • g) - ((3 : ZMod q) • g) = ((4 : ZMod q) • g) := by
+  have hsub : ((2 : ZMod q) • g) - ((7 : ZMod q) • g) = ((6 : ZMod q) • g) := by
     rw [← sub_smul]
     congr 1
-  refine ⟨?_, ?_⟩
-  · change Machine.closeEval (mockFsmt.link _) = _
-    simp only [Machine.link, mockFsmt, bhSimBody, stLazy, bhViewOf, queryNet, StateT.run,
-      Finset.notMem_empty, Finset.insert_empty, h10, ↓reduceIte, Machine.runFrom_bind,
-      Machine.runFrom_query, Machine.runFrom_pure, ProbOracleComp.sample_pure, pure_bind,
-      Option.bind_some, schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
-      Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
-  · rw [← eval_bhMid_true_eq_plain schnorrDecodableGroups d23 ∅ _]
-    have hrandS : Game.succProbability
-        (bhMidWorld schnorrDecodableGroups constD23 (fun _ => ∅) true
-          ⟨bhZeroPadEnv schnorrDecodableGroups constD23, []⟩ 0) = (11 / 121 : ℝ≥0) := by
-      rw [bhZeroPadEnv_mid_true_succProbability schnorrDecodableGroups constD23 [] 0]
-      change (11 : ℝ≥0)⁻¹ = (11 / 121 : ℝ≥0)
-      norm_num
-    change ((bhMidWorld schnorrDecodableGroups constD23 (fun _ => ∅) true
-        ⟨bhZeroPadEnv schnorrDecodableGroups constD23, []⟩ 0) true).toReal = 11 / 121
-    rw [← Game.coe_succProbability, hrandS]
-    norm_num
+  simp only [bhSimBody, stLazy, rs0, smt0, bhViewOf, queryNet, liftAdaptiveNet,
+    Machine.liftRightProgram_bind, Machine.liftRightProgram_pure, Machine.liftRightProgram_query,
+    Finset.notMem_empty, Finset.insert_empty, Finset.mem_singleton,
+    h10, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
+    adaptiveRouter, fsmtGroupAdaptive, fsmt, IdealFunctionality.toAdaptive,
+    AdaptiveProtocol.recordSnapshot, SmtState.backdoor, SmtState.input, StateT.run,
+    ProbOracleComp.sample_pure, pure_bind, Option.bind_some,
+    schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
+    Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingDDH
 
