@@ -17,8 +17,9 @@ Operational definition and unconditional pre-`GST` safety proofs for the three-s
 rotating-coordinator crash/omission quorum-locking consensus protocol (`omissionQuorumProtocol`)
 for the basic round model of [Dwork, Lynch and Stockmeyer, §3.1][DworkLynchStockmeyer1988].
 
-Post-`GST` bounded termination lives in
-`CslibFrontier.Computability.Distributed.PartialSynchrony.Termination`.
+Single-honest-view termination lives in
+`CslibFrontier.Computability.Distributed.PartialSynchrony.Termination`, and post-`GST` bounded
+termination lives in `CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness`.
 
 ## Main definitions
 

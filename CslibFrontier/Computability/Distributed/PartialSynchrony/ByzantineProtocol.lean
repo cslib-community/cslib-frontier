@@ -17,8 +17,10 @@ quorum-locking consensus protocol (`byzQuorumProtocol`) for the basic round mode
 [Dwork, Lynch and Stockmeyer, §3.1][DworkLynchStockmeyer1988].
 
 Unconditional pre-`GST` safety proofs live in
-`CslibFrontier.Computability.Distributed.PartialSynchrony.ByzantineSafety`, and post-`GST` bounded
-termination lives in `CslibFrontier.Computability.Distributed.PartialSynchrony.Termination`.
+`CslibFrontier.Computability.Distributed.PartialSynchrony.ByzantineSafety`, single-honest-view
+termination lives in `CslibFrontier.Computability.Distributed.PartialSynchrony.Termination`, and
+post-`GST` bounded termination lives in
+`CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness`.
 
 ## Main definitions
 

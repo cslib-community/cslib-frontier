@@ -21,8 +21,8 @@ in the basic round model of partial synchrony introduced by
 
 The unauthenticated Byzantine 6-subround protocol and its safety proof live in
 `ByzantineProtocol.lean` and `ByzantineSafety.lean`; the 3-subround crash/omission protocol and
-safety proof live in `OmissionSafety.lean`; lower bounds live in `Impossibility.lean`; and
-post-`GST` bounded termination lives in `Termination.lean`.
+safety proof live in `OmissionSafety.lean`; single-honest-view termination lives in
+`Termination.lean`; and post-`GST` bounded termination and lower bounds live in `Liveness.lean`.
 
 ## Main definitions
 
