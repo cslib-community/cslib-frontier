@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance
 
@@ -125,11 +126,7 @@ theorem exists_surprisal_eq_minEntropy [Finite α] (p : PMF α) :
 theorem minEntropy_le_entropy [Finite α] (p : PMF α) : minEntropy p ≤ entropy p := by
   let := Fintype.ofFinite α
   rw [entropy_eq_sum_surprisal]
-  calc
-    minEntropy p = ∑ a, (p a).toReal * minEntropy p := by
-      rw [← Finset.sum_mul, sum_toReal, one_mul]
-    _ ≤ ∑ a, (p a).toReal * surprisal p a :=
-      sum_toReal_mul_mono_support p fun _ ha => minEntropy_le_surprisal p ha
+  exact le_sum_toReal_mul_of_support p fun _ ha => minEntropy_le_surprisal p ha
 
 /-- Min-entropy is at most the logarithm of the size of a finite type. -/
 theorem minEntropy_le_logb_card [Fintype α] (p : PMF α) :

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Asymptoti
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.CircuitRank
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.ImmRank
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A lower bound for homogeneous depth-five circuits computing `IMM`
@@ -105,15 +106,12 @@ theorem rpow_le_size_of_good (hp : p.Good) (hn : Real.exp 29200 ≤ p.n) {K : Ty
         _ = p.D * (2 * c.upper * max (c.lower : ℝ) 1 * Real.exp (132 * x)) := by
           rw [mul_assoc _ A⁻¹ A, inv_mul_cancel₀ hA0.ne']; ring
     have h'' := le_of_mul_le_mul_left h' hD
-    have he : Real.exp (145 * x) = Real.exp (132 * x) * Real.exp ((8 + 5) * x) := by
-      rw [← Real.exp_add]; congr 1; ring
-    have he' : Real.exp (-(8 + 5) * x) * Real.exp ((8 + 5) * x) = 1 := by
-      rw [← Real.exp_add, show -(8 + 5) * x + (8 + 5) * x = 0 by ring, Real.exp_zero]
-    calc A = A * Real.exp (-(8 + 5) * x) * Real.exp ((8 + 5) * x) := by
-          rw [mul_assoc, he', mul_one]
+    calc A = A * Real.exp (-(8 + 5) * x) * Real.exp ((8 + 5) * x) := by real_log
       _ ≤ 2 * c.upper * max (c.lower : ℝ) 1 * Real.exp (132 * x) * Real.exp ((8 + 5) * x) :=
           mul_le_mul_of_nonneg_right h'' (Real.exp_pos _).le
-      _ = _ := by rw [he]; ring
+      _ = _ := by
+          rw [mul_assoc _ (Real.exp (132 * x)), show Real.exp (132 * x) * Real.exp ((8 + 5) * x) =
+            Real.exp (145 * x) by real_log]
   -- the gate counts are at most the size
   have hU : 0 < c.upper :=
     Nat.pos_of_ne_zero fun h => not_le.2 hA0 (by simpa [h] using hmain)
@@ -131,20 +129,11 @@ theorem rpow_le_size_of_good (hp : p.Good) (hn : Real.exp 29200 ≤ p.n) {K : Ty
   -- absorb the exponential
   set B := (p.n : ℝ) ^ (x / 400) with hB
   have hB0 : 0 < B := Real.rpow_pos_of_pos hn0 _
-  have hAB : A = B ^ 2 * B ^ 2 := by
-    rw [← pow_add, hA, hB, ← Real.rpow_natCast, ← Real.rpow_mul hn0.le]; congr 1; push_cast; ring
-  have hlog : 29200 ≤ Real.log (p.n : ℝ) := (Real.le_log_iff_exp_le hn0).2 hn
+  have hAB : A = B ^ 2 * B ^ 2 := by real_log [A, B]
   have hexp : 2 * Real.exp (145 * x) ≤ B ^ 2 := by
     have h2 : (2 : ℝ) ≤ Real.exp x :=
       (by linarith : (2 : ℝ) ≤ x + 1).trans (Real.add_one_le_exp x)
-    calc 2 * Real.exp (145 * x) ≤ Real.exp x * Real.exp (145 * x) := by gcongr
-      _ = Real.exp (146 * x) := by rw [← Real.exp_add]; congr 1; ring
-      _ ≤ Real.exp (Real.log (p.n : ℝ) * (x / 400 * 2)) := by
-          apply Real.exp_le_exp.2
-          nlinarith
-      _ = B ^ 2 := by
-          rw [hB, ← Real.rpow_natCast, ← Real.rpow_mul hn0.le, Real.rpow_def_of_pos hn0]
-          norm_num
+    real_log [B, h2, hn]
   have hsq : B ^ 2 ≤ (c.size : ℝ) ^ 2 := by
     have h : B ^ 2 * B ^ 2 ≤ B ^ 2 * (c.size : ℝ) ^ 2 :=
       hAB ▸ hmain'.trans (mul_le_mul_of_nonneg_right hexp (sq_nonneg _))
@@ -159,10 +148,7 @@ theorem rpow_le_size {n : ℕ} [NeZero n] (hn : Real.exp 29200 ≤ n) {K : Type*
     (n : ℝ) ^ (√(n : ℝ) / 400) ≤ c.size := by
   have h20 : 2 ^ 20 ≤ n := by
     have h : ((2 : ℝ) ^ 20) ≤ Real.exp 29200 := by
-      have h₁ : Real.exp 29200 = Real.exp 1460 ^ 20 := by
-        rw [← Real.exp_natCast_mul]; norm_num
-      rw [h₁]
-      exact pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp 1460]) 20
+      real_log [show (2 : ℝ) ≤ Real.exp 1460 by linarith [Real.add_one_le_exp 1460]]
     exact_mod_cast h.trans hn
   have : NeZero (paramsOf n).n := ‹NeZero n›
   exact rpow_le_size_of_good (p := paramsOf n) (good_paramsOf h20) hn c hc

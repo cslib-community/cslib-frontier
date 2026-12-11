@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Order.Monotone.Defs
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Brackets of selected positions
@@ -146,25 +142,16 @@ theorem exists_pair_know {kk : ℕ} {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.
     have h0 : kk - 1 = 0 := by omega
     rw [h0] at hhigh
     exact hne 0 hk (le_antisymm hlow hhigh)
-  have hex : ∃ j, j + 1 < kk ∧ s < u (j + 1) := by
-    refine ⟨kk - 2, by omega, ?_⟩
-    rw [show kk - 2 + 1 = kk - 1 by omega]
-    exact lt_of_le_of_ne hhigh fun h => hne (kk - 1) (by omega) h.symm
-  classical
-  let j₁ := Nat.find hex
-  have hj₁ : j₁ + 1 < kk ∧ s < u (j₁ + 1) := Nat.find_spec hex
-  have hj₀ : u j₁ < s := by
-    rcases Nat.eq_zero_or_pos j₁ with h0 | h0
-    · rw [h0]; exact lt_of_le_of_ne hlow (hne 0 hk)
-    · have hmin := not_and_or.1 (Nat.find_min hex (show j₁ - 1 < j₁ by omega))
-      have hle : u j₁ ≤ s := not_lt.1 (Nat.sub_add_cancel h0 ▸ hmin.resolve_left (by omega))
-      exact lt_of_le_of_ne hle (hne j₁ (by omega))
+  obtain ⟨j₁, -, hj₁_lt, hj₀_le, hj₁_gt⟩ := Nat.exists_not_and_succ (P := (s < u ·))
+    (Nat.zero_le (kk - 1)) (Nat.not_lt_of_ge hlow)
+    (lt_of_le_of_ne hhigh fun h => hne (kk - 1) (by omega) h.symm)
+  have hj₀ : u j₁ < s := lt_of_le_of_ne (not_lt.1 hj₀_le) (hne j₁ (by omega))
   refine ⟨{j₁, j₁ + 1}, Finset.card_le_two, fun j hj => by
     simp only [Finset.mem_insert, Finset.mem_singleton] at hj; omega, fun P hP => ?_⟩
   have h : P.any (fun p => P.any fun q =>
       q.1 == p.1 + 1 && decide (p.2 < s) && decide (s < q.2)) = true :=
     List.any_eq_true.2 ⟨_, hP j₁ (by simp),
-      List.any_eq_true.2 ⟨_, hP (j₁ + 1) (by simp), by simp [hj₀, hj₁.2]⟩⟩
+      List.any_eq_true.2 ⟨_, hP (j₁ + 1) (by simp), by simp [hj₀, hj₁_gt]⟩⟩
   simp only [know, h, ↓reduceIte]; split_ifs <;> simp
 
 /-- **Covering a set of positions.** For every set `S` of positions there is a set of at most

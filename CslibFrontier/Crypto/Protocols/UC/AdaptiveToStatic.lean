@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Static emulation from adaptive emulation (`AdaptiveToStatic`)
@@ -183,20 +184,14 @@ private theorem runFrom_adaptiveRouter_clampNetProgram_static {α β : Type}
       exact bind_congr fun ⟨out, _⟩ => by erw [pure_bind]; exact hcont (.party out) _ _ ⟨rfl, hrs₁⟩
     · erw [pure_bind]; exact hcont (.party none) _ _ ⟨rfl, hrs₁⟩
   | net nq =>
-    dsimp only [clampRouterHandler]
-    erw [Machine.runFrom_query]; dsimp only [adaptiveRouter, StateT.run]
-    erw [bind_assoc, bind_assoc]
-    exact bind_congr fun ⟨r, _⟩ => by erw [pure_bind]; exact hcont (.net r) _ _ ⟨rfl, hrs₁⟩
+    uc_norm [clampRouterHandler, adaptiveRouter, StateT.run]
+    exact bind_congr fun ⟨r, _⟩ => hcont (.net r) _ _ ⟨rfl, hrs₁⟩
   | corrupt i =>
     dsimp only [clampRouterHandler]
     by_cases hi : i ∈ C₀ <;> simp only [hi, ↓reduceIte]
-    · have hi' : i ∈ rs₁.corrupted := hrs₁ ▸ hi
-      erw [Machine.runFrom_query]; dsimp only [adaptiveRouter, StateT.run]
-      simp only [hi', ↓reduceIte]; erw [pure_bind]
+    · uc_norm [adaptiveRouter, StateT.run, show i ∈ rs₁.corrupted from hrs₁ ▸ hi, ↓reduceIte]
       exact hcont (.corrupt (some (P.corruptionReport κ i rs₁))) _ _ ⟨rfl, hrs₁⟩
-    · have hi' : i ∉ rs₁.corrupted := hrs₁ ▸ hi
-      erw [Machine.runFrom_pure, Machine.runFrom_query]; dsimp only [adaptiveRouter, StateT.run]
-      simp only [hi', ↓reduceIte]; erw [pure_bind]
+    · uc_norm [adaptiveRouter, StateT.run, show i ∉ rs₁.corrupted from hrs₁ ▸ hi, ↓reduceIte]
       exact hcont (.corrupt none) _ _ ⟨rfl, hrs₁⟩
 
 /-- Clamping `A` does not change `.static` execution. -/
@@ -249,8 +244,7 @@ private theorem eval_adaptiveExec_eq_execState_map (mode : CorruptionMode)
     (Z : AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     (adaptiveExec mode P A Z κ z).eval = (execState mode P A (Z κ z) κ).map Prod.fst := by
   change closeEval _ = (closeEval _).map Prod.fst
-  erw [closeEval_bind, closeEval_bind, PMF.map_bind]
-  exact congrArg (PMF.bind _) (funext fun _ => closeEval_map _ _)
+  uc_norm [Machine.link]
 
 private theorem eval_adaptiveExec_status_post (mode : CorruptionMode)
     (P : AdaptiveProtocol n In Out NetQ NetR View)
@@ -271,11 +265,8 @@ private theorem eval_adaptiveExec_status_post (mode : CorruptionMode)
     rcases s with ⟨sA, rs⟩
     erw [Machine.runFrom_bind, map_bind, map_eq_pure_bind]
     refine bind_congr fun ⟨b, sA', rs'⟩ => ?_
-    erw [Machine.runFrom_bind, queryStatus, Machine.runFrom_query,
-      adaptiveExecMachine_handle_inl_status, pure_bind, Machine.runFrom_pure]
-    rfl
-  erw [closeEval_bind, closeEval_bind, PMF.map_bind]
-  exact congrArg _ (funext fun s => (congrArg closeEval (hrun s)).trans (closeEval_map _ _))
+    uc_norm [queryStatus, adaptiveExecMachine_handle_inl_status]
+  uc_norm [Machine.link, hrun]
 
 private theorem queriesSatisfy_liftAdaptiveNet {C₀ : Finset (Fin n)} {α : Type}
     {netProg : ProbOracleComp (netSpec (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR View)) α}
@@ -446,9 +437,7 @@ private theorem closeEval_router_adaptive_le_clamp {α β : Type}
   | corrupt i =>
     dsimp only [clampRouterHandler]
     by_cases hi : i ∈ C₀ <;> simp only [hi, ↓reduceIte]
-    · have hi' : i ∈ rs₁.corrupted := hrs₁ ▸ hi
-      erw [Machine.runFrom_query]; dsimp only [adaptiveRouter, StateT.run]
-      simp only [hi', ↓reduceIte]; erw [pure_bind]
+    · uc_norm [adaptiveRouter, StateT.run, show i ∈ rs₁.corrupted from hrs₁ ▸ hi, ↓reduceIte]
       exact hcont (.corrupt (some (P.corruptionReport κ i rs₁))) _ _ ⟨rfl, hrs₁⟩
     · have hi' : i ∉ rs₁.corrupted := hrs₁ ▸ hi
       erw [Machine.runFrom_query, Machine.runFrom_pure]
@@ -569,19 +558,13 @@ private theorem eval_Z_status_eq_pure
       pure (decide (C = C₀))
     (adaptiveExec .adaptive P A Z_status κ z).eval = PMF.pure (decide (A.initial κ = C₀)) := by
   intro Z_status
-  have hstep (sA : (A.machine κ).State) (rs : AdaptiveRouterState (P.machine κ).State View n) :
-      Prod.fst <$> (adaptiveExecMachine .adaptive P A κ).runFrom (Z_status κ z) (sA, rs) =
-        pure (decide (rs.corrupted = C₀)) := by
-    erw [Machine.runFrom_bind, queryStatus, Machine.runFrom_query,
-      adaptiveExecMachine_handle_inl_status, pure_bind, Machine.runFrom_pure]
-    rfl
   change closeEval (_ >>= _) = _
   erw [sample_adaptiveExecMachine_init]
-  rw [closeEval_bind]
-  refine (congrArg (PMF.bind _) (funext fun _ => ?_)).trans (PMF.bind_const _ _)
-  rw [closeEval_bind]
+  uc_norm [Z_status, queryStatus, adaptiveExecMachine_handle_inl_status]
   exact (congrArg (PMF.bind _) (funext fun _ =>
-    (congrArg closeEval (hstep _ _)).trans (closeEval_pure _))).trans (PMF.bind_const _ _)
+    (congrArg (PMF.bind _) (funext fun _ => by
+      erw [adaptiveExecMachine_handle_inl_status]
+      uc_norm)).trans (PMF.bind_const _ _))).trans (PMF.bind_const _ _)
 
 private theorem static_advantage_le_of_adaptive_clampStatic
     (P : AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁)

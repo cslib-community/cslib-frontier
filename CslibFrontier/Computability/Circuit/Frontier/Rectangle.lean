@@ -16,8 +16,6 @@ import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Logic.Equiv.Prod
 import Mathlib.SetTheory.Cardinal.Finite
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -259,11 +257,8 @@ variable [Finite ι] [Finite U]
 
 /-- A signed count is at most the size of the set counted. -/
 theorem abs_signedCount_le (S R : Set (ι → U)) : |signedCount S R| ≤ R.ncard := by
-  have : ((R ∩ S).ncard : ℝ) + (R \ S).ncard = R.ncard := by
-    exact_mod_cast ncard_inter_add_ncard_sdiff_eq_ncard R S
   rw [signedCount, abs_le]
-  constructor <;> linarith [Nat.cast_nonneg (α := ℝ) (R ∩ S).ncard,
-    Nat.cast_nonneg (α := ℝ) (R \ S).ncard]
+  constructor <;> cast_linarith [ncard_inter_add_ncard_sdiff_eq_ncard R S]
 
 /-- Signed counts add over a set `R` and its complement in a larger set `D`. -/
 theorem signedCount_eq_add_sdiff (S : Set (ι → U)) {R D : Set (ι → U)} (h : R ⊆ D) :
@@ -305,10 +300,9 @@ def RectangleBias (S : Set (ι → U)) (K : ℕ) (b : ℝ) : Prop :=
 theorem rectangleBias_one_half [Finite ι] [Finite U] (S : Set (ι → U)) (K : ℕ) :
     RectangleBias S K (1 / 2) := by
   intro X A B _ _
-  have h₁ : ((rectangle X A B ∩ S).ncard : ℝ) ≤ (rectangle X A B).ncard := by
-    exact_mod_cast ncard_le_ncard inter_subset_left (toFinite _)
   rw [abs_le]
-  constructor <;> linarith [Nat.cast_nonneg (α := ℝ) (rectangle X A B ∩ S).ncard]
+  constructor <;>
+    cast_linarith [ncard_le_ncard (s := rectangle X A B ∩ S) inter_subset_left (toFinite _)]
 
 namespace RectangleBias
 
@@ -357,9 +351,8 @@ theorem abs_signedCount_le_of_dependsOn [Nonempty U] (hS : RectangleBias S K b) 
   rcases exists_thick_or_ncard_lt hR hK hle with ⟨X, A, B, rfl, hA, hB⟩ | h
   · exact (hS.abs_signedCount_rectangle_le hA hB).trans
       (le_add_of_nonneg_right (Nat.cast_nonneg _))
-  · have : (T.ncard : ℝ) ≤ (Nat.card U * K ^ 2 : ℕ) := by exact_mod_cast h.le
-    linarith [abs_signedCount_le S T, mul_nonneg (by linarith : (0 : ℝ) ≤ 2 * b)
-      (Nat.cast_nonneg (α := ℝ) T.ncard)]
+  · cast_linarith [abs_signedCount_le S T,
+      mul_nonneg (by linarith : (0 : ℝ) ≤ 2 * b) (Nat.cast_nonneg (α := ℝ) T.ncard), h.le]
 
 end RectangleBias
 

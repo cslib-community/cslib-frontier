@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.TM2.SingleTapeSpace
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0WindowEncoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial finite windows for standard PSPACE machines
@@ -185,11 +185,7 @@ theorem computableInPolyTime_ofList {Γ Q α : Type} [Inhabited Γ] {encIn : α 
       encIn (encCfg (Γ := Γ) (Q := Q)) := by
   have hs : ComputableInPolyTime (fun a => (input a).headI) encIn (encFinite Γ) :=
     (listHeadDWithInput hi (const default)).of_enc_eq fun a => by cases input a <;> rfl
-  let ht := (listTail (encFinite Γ)).comp hi
-  have hpad := replicate (encA := encFinite Γ)
-    (unary_sub' hr ((length_list (encFinite Γ)).comp ht)) (const (default : Γ))
-  exact encCfg_mk_polyTime hq hs (const [default])
-    ((listAppend (encFinite Γ)).comp (ht.prod hpad))
+  polytime [Cfg.ofList]
 
 end Turing.TM0Window
 
@@ -203,12 +199,7 @@ namespace Turing.FinTM2
 private theorem computableInPolyTime_windowRadius (tm : FinTM2) (p : Polynomial ℕ) :
     MultiTapeTM.ComputableInPolyTime (tm.windowRadius p) MultiTapeTM.encUnary
       MultiTapeTM.encUnary := by
-  change MultiTapeTM.ComputableInPolyTime
-    (fun n => n + p.eval n + TM2to1.headOverhead tm.m + 1) _ _
-  exact MultiTapeTM.ComputableInPolyTime.unary_add'
-    (MultiTapeTM.ComputableInPolyTime.unary_add'
-      (MultiTapeTM.ComputableInPolyTime.unary_add' .id' (.unary_eval p))
-      (.const (TM2to1.headOverhead tm.m))) (.const 1)
+  polytime [windowRadius]
 
 end Turing.FinTM2
 

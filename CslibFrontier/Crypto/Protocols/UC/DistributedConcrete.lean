@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.DistributedProtocol
 public import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.StatisticalDistance.Product
 
@@ -77,11 +78,7 @@ private theorem eval_toMachine_init (P : DistributedProtocol n In Out NetQ NetR)
     ((P.toMachine κ).init.eval : PMF (DistributedState n P.PartyState P.NetState)) =
       (PMF.piFin fun i => (P.initParty κ i).eval).bind fun ps =>
         (P.initNet κ).eval.bind fun ns => PMF.pure ⟨ps, ns⟩ := by
-  change ProbComp.eval ((OracleComp.pi (P.initParty κ)) >>= fun parties =>
-    P.initNet κ >>= fun net =>
-      pure (⟨parties, net⟩ : DistributedState n P.PartyState P.NetState)) = _
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_eq_piFin]
-  rfl
+  uc_norm [DistributedProtocol.toMachine, ProbComp.eval_pi_eq_piFin]
 
 /-- **Close initial states.** If each party's initial state is `εP`-close and the initial network
 state is `εN`-close, along `fP` and `fN`, then the initial states of the compiled machines are
@@ -107,8 +104,8 @@ theorem closeTo_toMachine_init (κ : ℕ) {εP εN : ℝ≥0∞}
         (DistributedState.map fP fN))
       ((PMF.piFin fun i => (P₂.initParty κ i).eval).bind fun ps =>
         (P₂.initNet κ).eval.bind fun ns => PMF.pure ⟨ps, ns⟩) (n * εP + εN) := by
-    simp only [PMF.bind_map, Function.comp_def] at h
-    simp only [PMF.map_bind, PMF.pure_map]
+    uc_norm at h
+    uc_norm
     exact h
   rw [eval_toMachine_init P₁, eval_toMachine_init P₂]
   exact h'
@@ -119,23 +116,14 @@ private theorem closeEval_toMachine_handle_inl (P : DistributedProtocol n In Out
     Machine.closeEval (((P.toMachine κ).handle (.inl (i, x))).run s) =
       ((P.onInput κ i x).run (s.parties i, s.net)).eval.map fun r =>
         (r.1, ⟨Function.update s.parties i r.2.1, r.2.2⟩) := by
-  change Machine.closeEval (ProbOracleComp.sample ((P.onInput κ i x).run (s.parties i, s.net))
-    >>= fun (out, (ps', ns')) =>
-      pure (out, (⟨Function.update s.parties i ps', ns'⟩ :
-        DistributedState n P.PartyState P.NetState))) = _
-  rw [Machine.closeEval_bind, Machine.closeEval_sample, ← PMF.bind_pure_comp]
-  rfl
+  uc_norm [DistributedProtocol.toMachine, StateT.run, ← PMF.bind_pure_comp]
 
 /-- The law of a network activation of the compiled machine. -/
 private theorem closeEval_toMachine_handle_inr (P : DistributedProtocol n In Out NetQ NetR)
     (κ : ℕ) (q : NetQ) (s : DistributedState n P.PartyState P.NetState) :
     Machine.closeEval (((P.toMachine κ).handle (.inr q)).run s) =
       ((P.onNet κ q).run s.net).eval.map fun r => (r.1, ⟨s.parties, r.2⟩) := by
-  change Machine.closeEval (ProbOracleComp.sample ((P.onNet κ q).run s.net)
-    >>= fun (r, ns') =>
-      pure (r, (⟨s.parties, ns'⟩ : DistributedState n P.PartyState P.NetState))) = _
-  rw [Machine.closeEval_bind, Machine.closeEval_sample, ← PMF.bind_pure_comp]
-  rfl
+  uc_norm [DistributedProtocol.toMachine, StateT.run, ← PMF.bind_pure_comp]
 
 /-- **Close activations.** If every input activation and every network activation is `ε`-close
 along `fP` and `fN`, then every activation of the compiled machines is `ε`-close along

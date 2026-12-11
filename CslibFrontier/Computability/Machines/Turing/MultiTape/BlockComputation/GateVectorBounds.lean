@@ -52,7 +52,7 @@ theorem prefixState_encoding_le (params : Params) (values : ℕ → ℕ) (j : �
   simp only [List.length_ofFn] at hl
   have hmul := Nat.mul_le_mul_right (2 * (encNat p).length + 1) hj
   dsimp only at hc hmul
-  enc_len [prefixState, encCaller, encParams, callerSpace]
+  enc_len [prefixState, encCaller_apply, encCallerFields, encParams, callerSpace]
 
 /-- Every clock of one call pays for one suspended vector prefix and one actual callee. -/
 theorem runFrom_one_encoding_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
@@ -134,7 +134,7 @@ theorem exists_runFrom_gateExtension_bounded {p q r m : ℕ} [Fact p.Prime]
     let maxContext : Interpolation.Context :=
         (⟨w.length, b, σ, i.val, m, r, r * m⟩ : Interpolation.Context)
     let maxParams := QueryGate.gateParams (s := 2 ^ m) maxContext x
-    ∃ T values, (machine M e).runFrom w (initial params) T = .inl (params, r, values) ∧
+    ∃ T values, (machine M e).runFrom w (initial params) T = .inl ⟨params, r, values⟩ ∧
       values.length = r ∧ (∀ value ∈ values, value < p) ∧
       (∀ j : Fin r, (values.getD j.val 0 : ZMod p) =
         Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb) f x j) ∧
@@ -207,7 +207,7 @@ theorem exists_runFrom_gateExtension {p q r m : ℕ} [Fact p.Prime]
       (Encoding.encode e) (Encoding.decode e) (i.val + 1)
     let params : Params := (QueryGate.gateParams (s := 2 ^ m)
       (⟨w.length, b, σ, i.val, m, 0, r * m⟩ : Interpolation.Context) x, r)
-    ∃ T values, (machine M e).runFrom w (initial params) T = .inl (params, r, values) ∧
+    ∃ T values, (machine M e).runFrom w (initial params) T = .inl ⟨params, r, values⟩ ∧
       values.length = r ∧ (∀ value ∈ values, value < p) ∧
       (∀ j : Fin r, (values.getD j.val 0 : ZMod p) =
         Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb) f x j) ∧

@@ -36,7 +36,7 @@ searched for, and the kernel need not check the padded one: the theorem says it 
 
 `P = diag(0, P₂)` does **not** work in general: the residual has the off-diagonal blocks `P₂ K`
 and `Kᵀ P₂` next to a zero block, so it is semidefinite only if `P₂ K = 0`
-(`CslibFrontierTests.CascadeInstability` has a case where every certificate with this `P` is
+(`CslibFrontierTests.BoundedRealCertificate` has a case where every certificate with this `P` is
 rejected; `InstabilityCert.not_exists_check_of_quadForm_neg`, in
 `CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate`, turns a rational vector with a
 negative residual form into such a rejection). Instability carries over as a theorem instead:

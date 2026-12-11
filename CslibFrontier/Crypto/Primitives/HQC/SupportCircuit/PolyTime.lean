@@ -16,12 +16,10 @@ public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Sampler
 import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of the HQC support-sampler circuit
@@ -160,6 +158,13 @@ theorem supportSamplerCode_eq_code (width bits n count : ℕ) :
     supportCandidateCode_eq_code, compCode_code, compCode_code]
   rfl
 
+attribute [local fun_prop, local program_certificate]
+  computableInPolyTime_compCode computableInPolyTime_appendCode
+  computableInPolyTime_balancedCode computableInPolyTime_appendCodes
+  computableInPolyTime_carryLookaheadAdd Modular.computableInPolyTime_multiply
+  computableInPolyTime_wordConstCode
+
+@[local fun_prop]
 private theorem computableInPolyTime_supportLiteralCode {α : Type} {enc : α ↪ List Bool}
     {inputCount wire : α → ℕ} {expected : α → Bool}
     (hinput : ComputableInPolyTime inputCount enc encNat)
@@ -167,9 +172,9 @@ private theorem computableInPolyTime_supportLiteralCode {α : Type} {enc : α �
     (hexpected : ComputableInPolyTime expected enc encBool) :
     ComputableInPolyTime
       (fun a => supportLiteralCode (inputCount a) (wire a) (expected a)) enc encCode := by
-  unfold supportLiteralCode
-  fun_prop
+  polytime [supportLiteralCode]
 
+@[local fun_prop]
 private theorem computableInPolyTime_constGateCode {α : Type} {enc : α ↪ List Bool}
     {inputCount : α → ℕ} (b : Bool)
     (hinput : ComputableInPolyTime inputCount enc encNat) :
@@ -178,6 +183,7 @@ private theorem computableInPolyTime_constGateCode {α : Type} {enc : α ↪ Lis
         (.const b) Fin.elim0).code) enc encCode :=
   (const [(Op.const b, [])]).prod (hinput.cons' (const []))
 
+@[local fun_prop]
 private theorem computableInPolyTime_supportWordCode {α : Type} {enc : α ↪ List Bool}
     {bits count : α → ℕ} {value word : α → ℕ}
     (hbits : ComputableInPolyTime bits enc encUnary)
@@ -186,25 +192,9 @@ private theorem computableInPolyTime_supportWordCode {α : Type} {enc : α ↪ L
     (hword : ComputableInPolyTime word enc encNat) :
     ComputableInPolyTime
       (fun a => supportWordCode (bits a) (count a) (value a) (word a)) enc encCode := by
-  have hinput : ComputableInPolyTime (fun a => count a * bits a) enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hleaves : ComputableInPolyTime
-      (fun a => (List.range (bits a)).map fun k =>
-        supportLiteralCode (count a * bits a) (k + bits a * word a)
-          ((value a).testBit k)) enc (encList encCode) := by
-    apply mapWithInput (range.comp hbits)
-    have hpar := fst enc encUnary
-    have hindex := unary_to_binary.comp (snd enc encUnary)
-    exact computableInPolyTime_supportLiteralCode
-      (hinput.comp hpar)
-      (binary_add' hindex
-        (binary_mul' (unary_to_binary.comp (hbits.comp hpar)) (hword.comp hpar)))
-      (binary_testBit (hvalue.comp hpar) (snd enc encUnary))
-  have hunit := computableInPolyTime_constGateCode true hinput
-  exact computableInPolyTime_balancedCode hinput
-    (const (Circuit.oneGate (σ := signature) .and id).code)
-    hunit hleaves
+  polytime [supportWordCode]
 
+@[local fun_prop]
 private theorem computableInPolyTime_supportValueCode {α : Type} {enc : α ↪ List Bool}
     {bits count : α → ℕ} {value : α → ℕ}
     (hbits : ComputableInPolyTime bits enc encUnary)
@@ -212,19 +202,7 @@ private theorem computableInPolyTime_supportValueCode {α : Type} {enc : α ↪ 
     (hvalue : ComputableInPolyTime value enc encNat) :
     ComputableInPolyTime
       (fun a => supportValueCode (bits a) (count a) (value a)) enc encCode := by
-  have hinput : ComputableInPolyTime (fun a => count a * bits a) enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hleaves : ComputableInPolyTime
-      (fun a => (List.range (count a)).map fun j =>
-        supportWordCode (bits a) (count a) (value a) j) enc (encList encCode) := by
-    apply mapWithInput (range.comp hcount)
-    have hpar := fst enc encUnary
-    exact computableInPolyTime_supportWordCode (hbits.comp hpar) (hcount.comp hpar)
-      (hvalue.comp hpar) (unary_to_binary.comp (snd enc encUnary))
-  have hunit := computableInPolyTime_constGateCode false hinput
-  exact computableInPolyTime_balancedCode hinput
-    (const (Circuit.oneGate (σ := signature) .or id).code)
-    hunit hleaves
+  polytime [supportValueCode]
 
 /-- Native uniform generation of the complete support-membership indicator from unary
 dimensions. -/
@@ -235,19 +213,10 @@ dimensions. -/
     (hcount : ComputableInPolyTime count enc encUnary) :
     ComputableInPolyTime
       (fun a => (supportIndicatorCircuit (bits a) (n a) (count a)).code) enc encCode := by
-  have hinput : ComputableInPolyTime (fun a => count a * bits a) enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hvalues : ComputableInPolyTime
-      (fun a => (List.range (n a)).map fun i =>
-        supportValueCode (bits a) (count a) i) enc (encList encCode) := by
-    apply mapWithInput (range.comp hn)
-    have hpar := fst enc encUnary
-    exact computableInPolyTime_supportValueCode (hbits.comp hpar) (hcount.comp hpar)
-      (unary_to_binary.comp (snd enc encUnary))
-  have hcode : ComputableInPolyTime
-      (fun a => supportIndicatorCode (bits a) (n a) (count a)) enc encCode :=
-    computableInPolyTime_appendCodes hinput hvalues
-  simpa only [supportIndicatorCode_eq_code] using hcode
+  simp only [← supportIndicatorCode_eq_code]
+  change ComputableInPolyTime (fun a => appendCodes (count a * bits a)
+    ((List.range (n a)).map fun i => supportValueCode (bits a) (count a) i)) enc encCode
+  polytime
 
 /-- Native uniform generation of the complete candidate circuit from unary parameters.
 The separate gate bound is `size_candidateCircuit_le`. -/
@@ -257,28 +226,9 @@ The separate gate bound is `size_candidateCircuit_le`. -/
     (ho : ComputableInPolyTime offset enc encUnary) :
     ComputableInPolyTime (fun a => (candidateCircuit (width a) (bits a) (n a) (offset a)).code)
       enc encCode := by
-  have hw' := unary_to_binary.comp hw
-  have hwide : ComputableInPolyTime (fun a => width a + bits a) enc encUnary := by fun_prop
-  have hid : ComputableInPolyTime (fun a => ([], List.range (width a))) enc encCode := by
-    exact (const (encOut := encList encGate) []).prod ((range.comp hw).reencodeList unary_to_binary)
-  have hhigh : ComputableInPolyTime
-      (fun a => ([], (List.range (bits a)).map (width a + ·))) enc encCode := by
-    have hi : ComputableInPolyTime (fun p : α × ℕ => width p.1 + p.2)
-        (encProd enc encUnary) encNat := unary_to_binary.comp (by fun_prop)
-    exact (const (encOut := encList encGate) []).prod (mapWithInput (range.comp hb) hi)
-  have hdiff : ComputableInPolyTime (fun a => n a - offset a) enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  simpa only [← candidateCode_eq_code, candidateCode, Function.comp_def] using
-    computableInPolyTime_compCode hw'
-      (computableInPolyTime_carryLookaheadAdd.comp hb)
-      (computableInPolyTime_appendCode hw'
-        (computableInPolyTime_compCode hw' hhigh
-          (computableInPolyTime_compCode hw' (Modular.computableInPolyTime_multiply.comp hwide)
-            (computableInPolyTime_appendCode hw'
-              (computableInPolyTime_appendCode hw' hid
-                (computableInPolyTime_wordConstCode hw' hb (const 0)))
-              (computableInPolyTime_wordConstCode hw' hwide hdiff))))
-        (computableInPolyTime_wordConstCode hw' hb (unary_to_binary.comp ho)))
+  have _ := (range.comp hw).reencodeList unary_to_binary
+  simp only [← candidateCode_eq_code]
+  polytime [candidateCode]
 
 private theorem supportCandidateFold_prefix (width bits n count i : ℕ)
     (hi : i ≤ ((List.range count).map fun j => candidateCode width bits n j).length) :
@@ -352,11 +302,8 @@ unary dimensions. The bounded fold charges the complete encoded prefix circuit. 
   have hlist : ComputableInPolyTime
       (fun a => (List.range (count a)).map fun j =>
         candidateCode (width a) (bits a) (n a) j) enc (encList encCode) := by
-    apply mapWithInput (range.comp hcount)
-    have hpar := fst enc encUnary
-    simpa only [candidateCode_eq_code, Function.comp_def] using
-      computableInPolyTime_candidateCircuit
-        (hwidth.comp hpar) (hbits.comp hpar) (hn.comp hpar) (snd enc encUnary)
+    simp only [candidateCode_eq_code]
+    polytime
   have hfold := foldlWith (step := parallelFamilyCodeStep)
     (hwidth.prod hbits) hlist
     (const (encOut := stateEnc) ((0, ([], [])) : ℕ × Code))
@@ -377,13 +324,7 @@ schedules. -/
     ComputableInPolyTime
       (fun a => (supportSamplerCircuit (width a) (bits a) (n a) (count a)).code)
       enc encCode := by
-  have hinput : ComputableInPolyTime (fun a => count a * width a) enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  simpa only [compCode_code, supportSamplerCircuit] using
-    computableInPolyTime_compCode hinput
-      (computableInPolyTime_supportIndicatorCircuit hbits hn hcount)
-      (computableInPolyTime_compCode hinput
-        (computableInPolyTime_supportScanCircuit hbits (const 0) hcount)
-        (computableInPolyTime_supportCandidateCircuit hwidth hbits hn hcount))
+  simp only [supportSamplerCircuit, ← compCode_code]
+  polytime
 
 end Cslib.Crypto.HQC

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
 import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Noncommutative interval decomposition and `{0, ±1}` permanent/determinant projections
@@ -326,10 +327,7 @@ private theorem exists_mulGate_linear_comb (c : Circuit (arithSignature K) q 1)
       obtain ⟨c₀, hc₀⟩ := ih 0
       obtain ⟨c₁, hc₁⟩ := ih 1
       refine ⟨fun u => c₀ u + c₁ u, fun v hv => ?_⟩
-      rw [tracePoly_gate_add hl, map_add, hc₀ v hv, hc₁ v hv, ← sum_add_distrib]
-      refine sum_congr rfl fun u _ => ?_
-      push_cast
-      ring
+      sum_ring [tracePoly_gate_add hl, map_add, hc₀ v hv, hc₁ v hv, Nat.cast_add]
     | mul =>
       refine ⟨fun u => if u = g then 1 else 0, fun v _ => ?_⟩
       have hmem : g ∈ mulGateSet c := by
@@ -590,12 +588,7 @@ private theorem hwy_wire_decomp_mul {d k : ℕ} (hd : 3 ≤ d) (hk : 2 * d / 3 <
     rw [tracePoly, c.program.trace_gate, hl]
     rfl
   rw [hgate, coeff_mul, FreeMonoid.toList_ofList, hv, ← Fin.sum_univ_eq_sum_range]
-  simp_rw [henv_j _ v hv]
-  rw [sum_comm]
-  refine sum_congr rfl fun p _ => ?_
-  rw [sum_comm]
-  refine sum_congr rfl fun g _ => ?_
-  rw [mul_sum]
+  sum_ring [henv_j _ v hv]
 
 /-- Inductive HWY decomposition for every wire `w` and every degree `k` with `2 * d / 3 < k ≤ d`
 (`d ≥ 3`): every length-`k` word coefficient of `tracePoly c w` splits into balanced middle slices
@@ -639,11 +632,7 @@ private theorem hwy_wire_decomp {d : ℕ} (hd : 3 ≤ d) (c : Circuit (arithSign
       obtain ⟨e₀, he₀⟩ := ih 0 k hk hkd
       obtain ⟨e₁, he₁⟩ := ih 1 k hk hkd
       refine ⟨fun g p pre suf => e₀ g p pre suf + e₁ g p pre suf, fun v hv => ?_⟩
-      rw [tracePoly_gate_add hl, map_add, he₀ v hv, he₁ v hv, ← sum_add_distrib]
-      refine sum_congr rfl fun p _ => ?_
-      rw [← sum_add_distrib]
-      refine sum_congr rfl fun g _ => ?_
-      ring
+      sum_ring [tracePoly_gate_add hl, map_add, he₀ v hv, he₁ v hv]
     | mul =>
       exact hwy_wire_decomp_mul hd hk hkd c hl ih
 
