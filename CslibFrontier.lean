@@ -13459,6 +13459,7 @@ public import CslibFrontier.Probability.PMF.ConditionalBool
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.AffineController
 public import CslibFrontier.Computability.Complexity.Classes.GameShape
+public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow128
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 public import CslibFrontier.GameTheory.PredictionMarket.BayesianNetworkMarket
 public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.DepthFourBound
