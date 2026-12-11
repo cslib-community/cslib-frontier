@@ -390,7 +390,7 @@ map as blocks, preserves a fixed minimum cut with probability at least
 theorem trackedSurvives_contractTimes {n t : ℕ} (ht : 2 ≤ t) {W₀ : Fin n → Fin n → ℕ}
     (hmin : 0 < minCut W₀) (s : ℕ) {W : Fin (t + s) → Fin (t + s) → ℕ}
     {part : Fin n → Fin (t + s)} (hC : IsContractionOf W₀ part W) {B : Finset (Fin (t + s))}
-    (hB : IsNonTrivialCut B) (hBmin : cutWeight W₀ (pullbackCut part B) = minCut W₀) :
+    (hB : IsNonTrivialCut B) (hBmin : ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀) :
     ((t * (t - 1) : ℕ) : ℝ≥0∞) / (((t + s) * (t + s - 1) : ℕ) : ℝ≥0∞) ≤
       ((trackedSpec n).toRandomized.withCoins.run (contractTimes s)
         ⟨t + s, W, fun i => pullbackCut part {i}⟩).toOuterMeasure
@@ -405,7 +405,7 @@ theorem trackedSurvives_contractTimes {n t : ℕ} (ht : 2 ≤ t) {W₀ : Fin n �
       ite_eq_left ⟨W, part, B, rfl, hC, rfl⟩]
   | succ s ih =>
     have hcard : 2 ≤ Fintype.card (Fin (t + s + 1)) := by rw [Fintype.card_fin]; omega
-    have hminW : minCut W₀ ≤ minCut W := minCut_le_of_isContractionOf hcard hC
+    have hminW : minCut W₀ ≤ minCut W := minCut_le_of_isContractionOf hC
     have hS : 0 < totalDoubledWeight W :=
       totalDoubledWeight_pos_of_minCut_pos hcard hC.multigraph (lt_of_lt_of_le hmin hminW)
     change _ ≤ ((trackedSpec n).toRandomized.withCoins.run
@@ -416,8 +416,8 @@ theorem trackedSurvives_contractTimes {n t : ℕ} (ht : 2 ≤ t) {W₀ : Fin n �
     let castFin : Fin (totalDoubledWeight W - 1 + 1) ≃ Fin (totalDoubledWeight W) :=
       finCongr (by omega)
     have hdeg : (t + s + 1) * cutWeight W B ≤ totalDoubledWeight W := by
-      rw [← cutWeight_pullbackCut hC B, hBmin]
-      exact (Nat.mul_le_mul_left _ hminW).trans
+      rw [← ENat.natCast_le_natCast, Nat.cast_mul, ← cutWeight_pullbackCut hC B, hBmin]
+      exact (mul_le_mul_right hminW _).trans
         (by simpa only [Fintype.card_fin] using
           mul_minCut_le_totalDoubledWeight hcard hC.multigraph)
     have hstep : ((t + s - 1 : ℕ) : ℝ≥0∞) / (t + s + 1 : ℕ) ≤
@@ -459,7 +459,7 @@ with the blocks forgotten. -/
 theorem survives_contractTimes {n t : ℕ} (ht : 2 ≤ t) {W₀ : Fin n → Fin n → ℕ}
     (hmin : 0 < minCut W₀) (s : ℕ) {W : Fin (t + s) → Fin (t + s) → ℕ}
     {part : Fin n → Fin (t + s)} (hC : IsContractionOf W₀ part W) {B : Finset (Fin (t + s))}
-    (hB : IsNonTrivialCut B) (hBmin : cutWeight W₀ (pullbackCut part B) = minCut W₀) :
+    (hB : IsNonTrivialCut B) (hBmin : ↑(cutWeight W₀ (pullbackCut part B)) = minCut W₀) :
     ((t * (t - 1) : ℕ) : ℝ≥0∞) / (((t + s) * (t + s - 1) : ℕ) : ℝ≥0∞) ≤
       (spec.toRandomized.withCoins.run (contractTimes s) ⟨t + s, W⟩).toOuterMeasure
         {x | Survives W₀ (pullbackCut part B) t x.2} := by
@@ -542,23 +542,26 @@ theorem minCut_eq_zero_of_mem_support_contractTimes {t : ℕ} (ht : 2 ≤ t) (s 
       have hle0 := minCut_le_cutWeight (contractMatrix W 0 (Fin.last (t + s)))
         (isNonTrivialCut_singleton (by rw [Fintype.card_fin]; omega) z)
       have h2 := two_mul_cutWeight_le_totalDoubledWeight hW' {z}
-      exact ih hW' (by omega) hx
+      have hcw0 : cutWeight (contractMatrix W 0 (Fin.last (t + s))) {z} = 0 := by omega
+      exact ih hW' (le_antisymm (by simpa [hcw0] using hle0) zero_le) hx
     · supp_cases hx [run_contractStep_bind (m := t + s) _ W hS, ProbComp.unifOracle] with ⟨r, hx⟩
       obtain ⟨B, hB, hB0⟩ := exists_minCut_achiever (by rw [Fintype.card_fin]; omega) W
+      have hB0' : cutWeight W B = 0 := ENat.natCast_inj.mp (hB0.trans hmin)
       let r' : Fin (totalDoubledWeight W) := ⟨r, by have := r.isLt; omega⟩
       have hsurv : SampleSurvives W B r' := by
         have hcard := crossing_card_eq hW B
-        rw [hB0, hmin, mul_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hcard
+        rw [hB0', mul_zero, Finset.card_eq_zero, Finset.filter_eq_empty_iff] at hcard
         exact Classical.not_not.mp (hcard (Finset.mem_univ r'))
       obtain ⟨u, v, hsamp, hsame⟩ := hsurv
       have huv : u ≠ v := isSampledPair_ne hW hsamp
       rw [sampledPair_eq hsamp, contractGraph_fin] at hx
       have hpb := (pullbackCut_contractCut id huv hsame).trans (pullbackCut_id B)
       have hcw : cutWeight (contractMatrix W u v) (contractCut v B) = 0 :=
-        (cutWeight_contractCut hW huv hsame).trans (hB0.trans hmin)
+        (cutWeight_contractCut hW huv hsame).trans hB0'
       have hle := minCut_le_cutWeight (contractMatrix W u v)
         (isNonTrivialCut_of_pullbackCut _ (hpb ▸ hB))
-      exact ih (isMultigraph_contractMatrix hW u v) (by omega) hx
+      exact ih (isMultigraph_contractMatrix hW u v)
+        (le_antisymm (by simpa [hcw] using hle) zero_le) hx
 
 /-! ## The output cut -/
 
@@ -653,7 +656,7 @@ theorem isNonTrivialCut_of_mem_support_cutLaw {n : ℕ} (hn : 2 ≤ n) {W₀ : F
 `2 / (n (n - 1)) = 1 / C(n, 2)`. (`C` non-trivial forces `n ≥ 2`.) -/
 theorem two_div_le_cutLaw {n : ℕ} {W₀ : Fin n → Fin n → ℕ} (hW₀ : IsMultigraph W₀)
     (hmin : 0 < minCut W₀) {C : Finset (Fin n)} (hC : IsNonTrivialCut C)
-    (hCmin : cutWeight W₀ C = minCut W₀) :
+    (hCmin : ↑(cutWeight W₀ C) = minCut W₀) :
     (2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞) ≤
       (cutLaw W₀).toOuterMeasure {C, Finset.univ \ C} := by
   have hcard := Fintype.card_fin n ▸ (isNonTrivialCut_iff_card C).mp hC
@@ -683,17 +686,19 @@ answers the minimum cut weight with probability at least `2 / (n (n - 1))`. -/
 theorem two_div_le_toOuterMeasure_karger {n : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → Fin n → ℕ}
     (hW₀ : IsMultigraph W₀) (hmin : 0 < minCut W₀) :
     (2 : ℝ≥0∞) / ((n * (n - 1) : ℕ) : ℝ≥0∞) ≤
-      (spec.toRandomized.withCoins.run karger ⟨n, W₀⟩).toOuterMeasure {x | x.1 = minCut W₀} := by
+      (spec.toRandomized.withCoins.run karger ⟨n, W₀⟩).toOuterMeasure
+        {x | (x.1 : ℕ∞) = minCut W₀} := by
   obtain ⟨C, hC, hCmin⟩ := exists_minCut_achiever (by rw [Fintype.card_fin]; omega) W₀
   refine (two_div_le_cutLaw hW₀ hmin hC hCmin).trans ?_
   change _ ≤
     (spec.toRandomized.withCoins.run karger (TrackedGraph.init W₀).toGraph).toOuterMeasure _
   rw [← map_run_trackedSpec, PMF.toOuterMeasure_map_apply, cutLaw, PMF.toOuterMeasure_map_apply]
   refine PMF.toOuterMeasure_mono _ fun x ⟨hx, hsupp⟩ => ?_
-  exact (answer_eq_cutWeight_side hn hW₀ hsupp).2.trans <| (Set.mem_insert_iff.mp hx).elim
-    (fun h => (congrArg (cutWeight W₀) h).trans hCmin)
-    fun h => (congrArg (cutWeight W₀) (Set.mem_singleton_iff.mp h)).trans
-      ((cutWeight_compl hW₀ C).trans hCmin)
+  exact (congrArg Nat.cast (answer_eq_cutWeight_side hn hW₀ hsupp).2).trans <|
+    (Set.mem_insert_iff.mp hx).elim
+      (fun h => (congrArg (fun S => ((cutWeight W₀ S : ℕ) : ℕ∞)) h).trans hCmin)
+      fun h => (congrArg (fun S => ((cutWeight W₀ S : ℕ) : ℕ∞)) (Set.mem_singleton_iff.mp h)).trans
+        ((congrArg Nat.cast (cutWeight_compl hW₀ C)).trans hCmin)
 
 /-- Every answer of `karger` on a multigraph with `n ≥ 2` vertices is the weight of a non-trivial
 cut. -/
@@ -715,8 +720,9 @@ theorem eq_zero_of_mem_support_answerLaw {n : ℕ} (hn : 2 ≤ n) {W₀ : Fin n 
   rw [hW'eq]
   change totalDoubledWeight W' / 2 = 0
   obtain ⟨B, hB, hB0⟩ := exists_minCut_achiever (by decide) W'
-  rw [hmin', cutWeight_fin_two hW' hB] at hB0
-  rw [totalDoubledWeight_fin_two hW', hB0]
+  have hB0' : cutWeight W' B = 0 := ENat.natCast_inj.mp (hB0.trans hmin')
+  rw [cutWeight_fin_two hW' hB] at hB0'
+  rw [totalDoubledWeight_fin_two hW', hB0']
 
 /-- **One-sided error.** Every answer of `karger` on a multigraph with `n ≥ 2` vertices is the
 weight of a non-trivial cut, so it is never below the minimum cut weight. -/
@@ -814,13 +820,22 @@ it, with probability at most `(1 - 2 / (n (n - 1))) ^ R`. -/
 theorem minRuns_ne_minCut_le {n : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → Fin n → ℕ}
     (hW₀ : IsMultigraph W₀) (hmin : 0 < minCut W₀) (R : ℕ) :
     (OracleComp.evalWith (fun _ => answerLaw ⟨n, W₀⟩) (minRuns R)).toOuterMeasure
-        {v | v ≠ minCut W₀} ≤ (1 - 2 / ((n * (n - 1) : ℕ) : ℝ≥0∞)) ^ R := by
+        {v | (v : ℕ∞) ≠ minCut W₀} ≤ (1 - 2 / ((n * (n - 1) : ℕ) : ℝ≥0∞)) ^ R := by
+  have hcard : 2 ≤ Fintype.card (Fin n) := by
+    rw [Fintype.card_fin]
+    exact hn
+  obtain ⟨C, _, hCmin⟩ := exists_minCut_achiever hcard W₀
+  have hset : {v : ℕ | (v : ℕ∞) ≠ minCut W₀} = {v : ℕ | v ≠ cutWeight W₀ C} := by
+    ext v
+    simp [← hCmin]
+  rw [hset]
   refine minRuns_ne_le (fun v hv => ?_) (Probability.PMF.toOuterMeasure_compl_le_one_sub _
-    {v | v = minCut W₀} ?_) R
-  · obtain ⟨C, hC, rfl⟩ := exists_cut_of_mem_support_answerLaw hn hW₀ hv
-    exact minCut_le_cutWeight W₀ hC
+    {v | v = cutWeight W₀ C} ?_) R
+  · obtain ⟨D, hD, rfl⟩ := exists_cut_of_mem_support_answerLaw hn hW₀ hv
+    exact ENat.natCast_le_natCast.mp (hCmin.trans_le (minCut_le_cutWeight W₀ hD))
   · rw [answerLaw, PMF.toOuterMeasure_map_apply]
-    exact two_div_le_toOuterMeasure_karger hn hW₀ hmin
+    simpa only [← hCmin, ENat.natCast_inj, Set.preimage_ofPred_eq] using
+      two_div_le_toOuterMeasure_karger hn hW₀ hmin
 
 /-! ## Calls -/
 

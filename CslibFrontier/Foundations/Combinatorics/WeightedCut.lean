@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Order.Lattice.Nat
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -187,29 +187,55 @@ theorem totalDoubledWeight_fin_two {W : Fin 2 → Fin 2 → ℕ} (hW : IsMultigr
   omega
 
 /-- Global minimum cut weight of a multigraph `W`, defined as the greatest lower bound of
-`cutWeight W C` over all non-trivial cuts `C`. -/
-noncomputable def minCut (W : V → V → ℕ) : ℕ :=
-  sInf {k | ∃ C : Finset V, IsNonTrivialCut C ∧ cutWeight W C = k}
+`cutWeight W C` over all non-trivial cuts `C` in `ℕ∞` (`⊤` when `Fintype.card V ≤ 1`, where no
+non-trivial cut exists). -/
+noncomputable def minCut (W : V → V → ℕ) : ℕ∞ :=
+  ⨅ (C : Finset V) (_ : IsNonTrivialCut C), ((cutWeight W C : ℕ) : ℕ∞)
 
 theorem minCut_le_cutWeight (W : V → V → ℕ) {C : Finset V} (hC : IsNonTrivialCut C) :
     minCut W ≤ cutWeight W C :=
-  Nat.sInf_le ⟨C, hC, rfl⟩
+  iInf_le_of_le C (iInf_le _ hC)
 
 theorem exists_minCut_achiever (hV : 2 ≤ Fintype.card V) (W : V → V → ℕ) :
-    ∃ C : Finset V, IsNonTrivialCut C ∧ cutWeight W C = minCut W := by
+    ∃ C : Finset V, IsNonTrivialCut C ∧ ↑(cutWeight W C) = minCut W := by
   obtain ⟨C₀, hC₀⟩ := exists_isNonTrivialCut hV
-  exact Nat.sInf_mem (s := {k | ∃ C : Finset V, IsNonTrivialCut C ∧ cutWeight W C = k})
-    ⟨_, C₀, hC₀, rfl⟩
+  obtain ⟨C, hC, hEq⟩ := Nat.sInf_mem
+    (s := {k | ∃ C : Finset V, IsNonTrivialCut C ∧ cutWeight W C = k}) ⟨_, C₀, hC₀, rfl⟩
+  refine ⟨C, hC, le_antisymm ?_ (minCut_le_cutWeight W hC)⟩
+  simp only [minCut, le_iInf_iff]
+  exact fun B hB => ENat.natCast_le_natCast.mpr (hEq ▸ Nat.sInf_le ⟨B, hB, rfl⟩)
 
-theorem le_minCut_iff (hV : 2 ≤ Fintype.card V) (W : V → V → ℕ) (m : ℕ) :
+/-- `minCut W` is `⊤` if and only if `Fintype.card V ≤ 1` (no non-trivial cut exists). -/
+theorem minCut_eq_top_iff (W : V → V → ℕ) : minCut W = ⊤ ↔ Fintype.card V ≤ 1 := by
+  constructor
+  · intro h
+    by_contra hlt
+    obtain ⟨C, _, hC⟩ := exists_minCut_achiever (by omega) W
+    exact ENat.natCast_ne_top (cutWeight W C) (hC.trans h)
+  · intro hle
+    simp only [minCut, iInf_eq_top]
+    intro C hC
+    have hcard := (isNonTrivialCut_iff_card C).mp hC
+    omega
+
+theorem le_minCut_iff (W : V → V → ℕ) (m : ℕ∞) :
     m ≤ minCut W ↔ ∀ C : Finset V, IsNonTrivialCut C → m ≤ cutWeight W C := by
-  refine ⟨fun hm _ hC => hm.trans (minCut_le_cutWeight W hC), fun h => ?_⟩
-  obtain ⟨C, hC, hEq⟩ := exists_minCut_achiever hV W
-  exact hEq ▸ h C hC
+  simp only [minCut, le_iInf_iff]
 
-theorem minCut_pos_iff (hV : 2 ≤ Fintype.card V) (W : V → V → ℕ) :
-    0 < minCut W ↔ ∀ C : Finset V, IsNonTrivialCut C → 0 < cutWeight W C :=
-  le_minCut_iff hV W 1
+theorem minCut_pos_iff (W : V → V → ℕ) :
+    0 < minCut W ↔ ∀ C : Finset V, IsNonTrivialCut C → 0 < cutWeight W C := by
+  have h1 (x : ℕ∞) : (0 : ℕ∞) < x ↔ 1 ≤ x := by
+    cases x with
+    | top => simp
+    | coe k =>
+      change ((0 : ℕ) : ℕ∞) < k ↔ ((1 : ℕ) : ℕ∞) ≤ k
+      rw [ENat.natCast_lt_natCast, ENat.natCast_le_natCast]
+      omega
+  rw [h1, le_minCut_iff]
+  refine forall₂_congr fun C _ => ?_
+  rw [← h1]
+  change ((0 : ℕ) : ℕ∞) < ↑(cutWeight W C) ↔ 0 < cutWeight W C
+  exact ENat.natCast_lt_natCast
 
 theorem minCut_le_rowDeg (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ} (hW : IsMultigraph W)
     (a : V) :
@@ -218,16 +244,24 @@ theorem minCut_le_rowDeg (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ} (hW :
 
 theorem mul_minCut_le_totalDoubledWeight (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ}
     (hW : IsMultigraph W) :
-    Fintype.card V * minCut W ≤ totalDoubledWeight W := by
+    (Fintype.card V : ℕ∞) * minCut W ≤ totalDoubledWeight W := by
   unfold totalDoubledWeight
+  rw [Nat.cast_sum]
   calc
-    Fintype.card V * minCut W = ∑ _u : V, minCut W := by simp
-    _ ≤ ∑ u : V, rowDeg W u := Finset.sum_le_sum fun u _ => minCut_le_rowDeg hV hW u
+    (Fintype.card V : ℕ∞) * minCut W = ∑ _u : V, minCut W := by simp
+    _ ≤ ∑ u : V, (rowDeg W u : ℕ∞) := Finset.sum_le_sum fun u _ => minCut_le_rowDeg hV hW u
 
 theorem totalDoubledWeight_pos_of_minCut_pos (hV : 2 ≤ Fintype.card V) {W : V → V → ℕ}
     (hW : IsMultigraph W) (hpos : 0 < minCut W) :
-    0 < totalDoubledWeight W :=
-  (Nat.mul_pos (by omega) hpos).trans_le (mul_minCut_le_totalDoubledWeight hV hW)
+    0 < totalDoubledWeight W := by
+  have h1 : (1 : ℕ∞) ≤ minCut W :=
+    (le_minCut_iff W 1).mpr fun C hC => by
+      have h := (minCut_pos_iff W).mp hpos C hC
+      exact_mod_cast h
+  have hle : (Fintype.card V : ℕ∞) ≤ totalDoubledWeight W :=
+    (mul_one _).symm.trans_le
+      ((mul_le_mul_right h1 _).trans (mul_minCut_le_totalDoubledWeight hV hW))
+  exact (by omega : 0 < Fintype.card V).trans_le (ENat.natCast_le_natCast.mp hle)
 
 end Cut
 
@@ -315,10 +349,10 @@ theorem cutWeight_pullbackCut {W₀ : V → V → ℕ} {part : V → U} {W : U �
         Finset.sum_congr rfl fun b hb =>
           (hC.offDiag a b fun h => (Finset.mem_sdiff.1 hb).2 (h ▸ ha)).symm
 
-theorem minCut_le_of_isContractionOf (hU : 2 ≤ Fintype.card U) {W₀ : V → V → ℕ}
+theorem minCut_le_of_isContractionOf {W₀ : V → V → ℕ}
     {part : V → U} {W : U → U → ℕ} (hC : IsContractionOf W₀ part W) :
     minCut W₀ ≤ minCut W :=
-  (le_minCut_iff hU W _).2 fun B hB =>
+  (le_minCut_iff W _).2 fun B hB =>
     cutWeight_pullbackCut hC B ▸ minCut_le_cutWeight W₀ (isNonTrivialCut_pullbackCut hC.surj hB)
 
 theorem two_vertex_contraction_output {W₀ : V → V → ℕ} {part : V → Fin 2}
