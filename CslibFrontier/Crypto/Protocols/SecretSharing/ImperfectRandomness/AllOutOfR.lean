@@ -262,25 +262,8 @@ private def viewEquiv (V : Type*) (j : Fin (n + 1)) :
 /-- A nonempty activation set invisible to the coalition is exactly the omitted singleton. -/
 private theorem pattern_eq_empty_iff (j : Fin (n + 1)) (S : Branch n) :
     S.val.subtype (· ≠ j) = ∅ ↔ S.val = {j} := by
-  constructor
-  · intro h
-    apply subset_antisymm
-    · intro i hi
-      by_cases hij : i = j
-      · simp [hij]
-      · have hm : (⟨i, hij⟩ : Others j) ∈ S.val.subtype (· ≠ j) := by simpa using hi
-        rw [h] at hm
-        exact False.elim (notMem_empty _ hm)
-    · obtain ⟨i, hi⟩ := S.property
-      have hij : i = j := by
-        by_contra hij
-        have hm : (⟨i, hij⟩ : Others j) ∈ S.val.subtype (· ≠ j) := by simpa using hi
-        rw [h] at hm
-        exact notMem_empty _ hm
-      simpa [hij] using hi
-  · intro h
-    ext i
-    simp [h, i.property]
+  rw [subtype_eq_empty, ← S.property.subset_singleton_iff, subset_singleton_iff']
+  exact forall_congr' fun _ => not_imp_not
 
 /-- A supported key is uniquely determined by the entire joint view. -/
 theorem view_injective_on [Field V] [Fintype V] [DecidableEq V]
