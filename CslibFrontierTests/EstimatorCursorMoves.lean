@@ -373,12 +373,38 @@ example {enc : Unit ↪ List Bool}
     let selected := inheritedUpdateRoute (K := 1) (some 9) 0
     let quarter := relativeExpressionRoute (RowExprProgram.root .quarterDefault) 0 40 38
     let threshold := relativeExpressionRoute (RowExprProgram.root (.threshold false)) 0 38 41
+    let input := operandExpressionRoute (K := 1) .input 1 38 45
     let underflow := relativeExpressionRoute (RowExprProgram.root .quarterDefault) 0 80 38
     (replayWaiting P 0 1 4 [(threshold, none), (quarter, none), (selected, none),
         (owner, none)]).2 = some 41 ∧
       (replayWaiting P 0 1 4 [(threshold, none), (quarter, none)]).2 = none ∧
-      (replayWaiting P 0 1 4 [(underflow, none), (selected, none), (owner, none)]).2 = none :=
-  ⟨rfl, rfl, rfl⟩
+      (replayWaiting P 0 1 4 [(underflow, none), (selected, none), (owner, none)]).2 = none ∧
+      (replayWaiting P 0 1 4 [(input, none), (quarter, none), (selected, none),
+        (owner, none)]).2 = some 45 ∧
+      (replayWaiting P 0 1 4 [(input, none)]).2 = none ∧
+      ContributionStack.kind P input = some (.inr (.row false)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+open ForwardTerminal ForwardTerminal.ContributionStack
+  Cslib.StreamArithmetic Turing.MultiTapeTM in
+-- A relative input with no waiting expression returns zero without querying the row.
+example :
+    let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
+    let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 7⟩⟩
+    let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
+    let route := operandExpressionRoute (K := 1) .input 1 4 5
+    let replayed := replayRowPlace route (.inl (.inr none), none)
+    let arg : Parameters 3 1 :=
+      ⟨inv, route, none, packRowPlace route replayed (invalidClampPlace 4 inv)⟩
+    arg.validRowRead 0 1 4 8 = false := by
+  intro task row inv route replayed arg
+  cases h : arg.validRowRead 0 1 4 8
+  · rfl
+  · unfold Parameters.validRowRead at h
+    dsimp only at h
+    have room := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
+    have place : arg.signalRead.place = 7 * arg.row.query.slack + 12 := rfl
+    omega
 
 open ForwardTerminal ForwardTerminal.ContributionStack Turing.MultiTapeTM in
 -- A resolved update replaces the retained ordinal. Its input and quarter-default requests
@@ -389,7 +415,8 @@ example (p : EstimatorParams) :
     let ctx : Context 3 := ⟨3, 5, some row⟩
     let call : RowSignalRead := ⟨1, 3⟩
     let addressed : Route 1 := resolvedUpdateRoute (some 7) call
-    let child (op : RowReadKind) : Route 1 := .inr (.inr (.inl op, call))
+    let child (op : RowReadKind) : Route 1 :=
+      operandExpressionRoute op call.signal call.place call.place
     let reconstruct (active : Route 1) :=
       ProcSystem.reconstruct (fun (_ : Unit) => ctx) (fun c q => c.step p 0 1 q)
         ((active.replay.getD (.row .enter), [(addressed.replay.getD (.row .enter), ())]), ())
@@ -439,7 +466,7 @@ example :
     let node : program.expr.ScheduledNode := ⟨.main (.leaf (1 : Fin 2)), by
       simp [program, RowExprProgram.expr, retentionSizeExpr, sizeExpr, NumExpr.nodes]⟩
     expressionAsk (K := 1) program 8 (some ⟨node, false, 5⟩) =
-      .inr (.inr (.inl .input, ⟨1, 5⟩)) := rfl
+      .inr (.inr (.inl (.relativeInput false), ⟨1, 3⟩)) := rfl
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
 -- Both versions of the threshold go through the same group-rank route, with the
