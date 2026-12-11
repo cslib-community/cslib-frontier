@@ -63,30 +63,22 @@ and sharp separation witnesses for the empty coalition (`∅`) of `ProtocolFamil
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.advantage_empty_eq_forgetViews`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.closeTo_emptyGame_of_forgetViews`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.indistinguishableWithin_empty_of_forgetViews`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.indistinguishableWithin_empty_of_forall`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_forgetViews`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_forall`: concrete `∅`
+  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_forgetViews`: concrete `∅`
   transfers from `Environment.forgetViews` over arbitrary resource classes.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.realJoint_empty_eq_map_outputs`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.idealJoint_empty_eq_map_outputs`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.closeTo_emptyGame_of_output_closeTo`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_output_closeTo`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_output_eq`: empty-coalition
-  security from output closeness and exact output correctness.
-* `Cslib.Crypto.Protocols.MPC.advantage_wrongOutputFamily_empty_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.not_wrongOutputFamily_empty_indistinguishableWithin_lt_one`,
-  `Cslib.Crypto.Protocols.MPC.not_wrongOutputFamily_empty_semiHonestWithin_lt_one`: exact `1`
-  empty-coalition failure separation.
+  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_output_closeTo`:
+  empty-coalition security from concrete output closeness.
+* `Cslib.Crypto.Protocols.MPC.advantage_wrongOutputFamily_empty_eq_one`: exact `1`
+  empty-coalition distinguishing advantage for `wrongOutputFamily`.
 * `Cslib.Crypto.Protocols.MPC.leakyCorrectFamily_empty_semiHonestWithin_zero`,
   `Cslib.Crypto.Protocols.MPC.realGame_leakyCorrectEnv_eq_pure_true`,
   `Cslib.Crypto.Protocols.MPC.idealGame_leakyCorrectEnv_succProbability`,
   `Cslib.Crypto.Protocols.MPC.advantage_leakyCorrectEnv_eq`,
-  `Cslib.Crypto.Protocols.MPC.not_leakyCorrectFamily_indistinguishableWithin_lt`,
-  `Cslib.Crypto.Protocols.MPC.not_leakyCorrectFamily_semiHonestWithin_lt`,
-  `Cslib.Crypto.Protocols.MPC.advantage_leakyFixedEnv_zeroSim_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.not_leakyCorrectFamily_fixed_indistinguishableWithin_lt_one`:
+  `Cslib.Crypto.Protocols.MPC.advantage_leakyFixedEnv_zeroSim_eq_one`:
   `0`-error empty-coalition security alongside `k / (k + 1)` universal and `1` fixed-simulator
-  non-lifting separations at `{1}`.
+  distinguishing advantages at `{1}`.
 -/
 
 public section
