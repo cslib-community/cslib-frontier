@@ -11049,7 +11049,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABP
 public import CslibFrontier.Computability.RandomizedCost
 public import CslibFrontier.Foundations.Combinatorics.Words.Zimin
-public import CslibFrontier.Foundations.Combinatorics.Additive.FiniteFieldSumProduct
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA.Concrete
 public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement
