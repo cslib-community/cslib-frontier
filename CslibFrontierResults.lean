@@ -21,6 +21,7 @@ import CslibFrontierResults.Entries.ApproximateCaratheodory
 import CslibFrontierResults.Entries.NewtonHomogenize
 import CslibFrontierResults.Entries.HastadFormula
 import CslibFrontierResults.Entries
+import CslibFrontierResults.Entries.TreeAutomata
 import CslibFrontierResults.Entries.PointerChasing
 import CslibFrontierResults.Entries.MinimumSpanningTree
 import CslibFrontierResults.Entries.FactoringPPP

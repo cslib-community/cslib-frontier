@@ -2670,6 +2670,7 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.Predecessor
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.CRT
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 public import CslibFrontier.Computability.QueryComplexity.DirectSum
+public import CslibFrontier.Computability.Automata.Tree.Homomorphism
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
@@ -14118,6 +14119,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Slab
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.IdealModel
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Normalization
 public import CslibFrontier.Algorithms.Lean.HousingMarket.Incentives
+public import CslibFrontier.Computability.Automata.Tree.TopDown
 public import CslibFrontier.Computability.Kolmogorov.MKtP
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 public import CslibFrontier.Algorithms.Lean.OnlineMatching.AdWords
