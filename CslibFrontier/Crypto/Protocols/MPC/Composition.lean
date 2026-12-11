@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -274,6 +275,20 @@ theorem eval_pi_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
     (eval_pi_single (parties s) (sample_k s)).trans (ProbComp.eval_map _ _).symm
   rw [hpi, ProbComp.eval_pi_map, PMF.map_comp]
   rfl
+
+/-- Sampling embedded slot coins along `parties : Fin k ↪ Fin m` preserves uniform per-slot coin
+budgets (`k * cCoin`, in particular `0` when `sampleCoins` is pure). -/
+theorem isCostBounded_sampleSlotCoins {k m : ℕ} (parties : Fin k ↪ Fin m)
+    {Coins : Fin k → Type} (sampleCoins : (s : Fin k) → ProbComp (Coins s))
+    (coinCost : ℕ → ℕ) {cCoin : ℕ}
+    (hc : ∀ s, OracleComp.IsCostBounded coinCost (sampleCoins s) cCoin) (i : Fin m) :
+    OracleComp.IsCostBounded coinCost (sampleSlotCoins parties sampleCoins i) (k * cCoin) := by
+  dsimp only [sampleSlotCoins]
+  refine OracleComp.isCostBounded_pi fun s => ?_
+  split_ifs
+  · rw [OracleComp.isCostBounded_map_iff]
+    exact hc s
+  · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le cCoin)
 
 /-- Sample party `i`'s sequence of subprotocol coins along an outer schedule `sc₁`. -/
 @[expose] noncomputable def sampleSubCoins {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
