@@ -213,6 +213,148 @@ theorem Desc.copyPortParentRead_runsTo {α S : Type} {enc : α ↪ List Bool}
       simp only [Option.elim_some, ↓reduceIte]
       rw [agree row parent selected lower move, restore]
 
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
+/-- Execute the selected copy value on an encoded host stack. The three
+scheduled actions call host procedures, including the weighted digit read.
+The suspended controller's frame and delimiter use fixed credit in addition
+to the incoming request and kind. -/
+private theorem Desc.copyPortParentRead_calls
+    {α Par Q B S : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
+    {eq : Q ↪ List Bool} {eb : B ↪ List Bool} {es : ℕ × S ↪ List Bool}
+    (sys : ProcSystem ea ep eq eb es) (route : CopyParentRead.Request → Q)
+    (decode : B → CopyParentRead.Answer Dig)
+    (decodeSpace : ComputableInSpace decode eb (encFinite (CopyParentRead.Answer Dig))
+      fun b => (eb b).length)
+    (encode : Dig → B)
+    (encodeSpace : ComputableInSpace encode (encFinite Dig) eb fun d => (encFinite Dig d).length)
+    (D : Desc concreteParams.m) (F : PairedTimeLayerFamily ea) (a : α) (c : ℕ)
+    (p : EstimatorParams) (τ : RowTaskData concreteParams.m) (N M d P : ℕ) (σ : EnvData 3)
+    {i j : Fin (concreteParams.m + 1)} (hk : D.kind = .copy i j) (x : ℕ) (hx : x < P)
+    (digit : DescriptorRead concreteParams.m) (t : ℕ) (s : S)
+    (read : RowCallData concreteParams.m → (ℕ × S) → Dig × (ℕ × S)) :
+    let first := D.firstRowCall p τ concreteParams.k N M d P σ
+    let proc := CopyParentRead.hostProc (ep := ep) (eq := eq)
+      zeroDig route decode decodeSpace encode encodeSpace
+    (∀ row parent, first = some row → row.clock + d ≤ M →
+      copyEnter concreteParams.m i x = (true, parent) →
+      read row (parent, s) = (copyWeightedDigits (decide (i = 0)) concreteParams.k
+        (digit.row row parent) (fun l => digit.vector (row.sourceDetectorCall l) parent) t,
+        parent, s)) →
+    ∃ C : ℕ, ∀ (entry : Q) (kind : sys.κ) (waiting : List sys.Frame)
+      (W budget remaining : ℕ) (Inv : ℕ × S → Prop) (AnswerOk : B → Prop)
+      (oracle : Q → (ℕ × S) → B × (ℕ × S)),
+      let args := sys.par ((entry, waiting), a)
+      let _ := sys.finite
+      let charge := 2 * (eq entry).length + 2 * (encFinite sys.κ kind).length + C + 4
+      sys.kind entry = some kind → sys.proc kind = proc.raw →
+      (∀ action state, (oracle (route action) state).map decode id =
+        copyPortParentOracle P i first read action state) →
+      (sys.encFrame (entry, none)).length ≤ W → charge ≤ W →
+      charge + remaining ≤ budget →
+      (∀ state, Inv state → (es state).length ≤ W) → Inv (x, s) →
+      AnswerOk (encode (D.portDigits F a c p τ N M d P σ x digit t)) →
+      (∀ (z : (sys.proc kind).Z) action state,
+        (sys.proc kind).Saves args z (route action) → Inv state →
+        let frame : sys.Frame := (entry, some ⟨kind, z⟩)
+        Inv (oracle (route action) state).2 ∧
+          Calls sys.body sys.encFrame es a W (frame :: waiting)
+            (((route action, none), none), state) remaining (oracle (route action) state)
+            AnswerOk) →
+      Calls sys.body sys.encFrame es a W waiting (((entry, none), none), (x, s)) budget
+        (encode (D.portDigits F a c p τ N M d P σ x digit t), x, s) AnswerOk := by
+  intro first proc readEq
+  have ran := D.copyPortParentRead_runsTo F a c p τ N M d P σ hk x hx digit t s read readEq
+  obtain ⟨C, hC⟩ := CopyParentRead.hostProc_saves (ep := ep) (eq := eq)
+    zeroDig route decode decodeSpace encode encodeSpace
+  refine ⟨C, ?_⟩
+  intro entry kind waiting W budget remaining Inv AnswerOk oracle args finite charge
+    hkind hproc agrees hentry hspace hw hstate hlive hanswer call
+  have run := CopyParentRead.hostProc_runsTo (ep := ep) (eq := eq)
+    zeroDig route decode decodeSpace encode encodeSpace args (x, s) _
+    (copyPortParentOracle P i first read) oracle agrees ran
+  have lifted : (sys.proc kind).RunsTo args oracle ((sys.proc kind).start args, none) (x, s)
+      (encode (D.portDigits F a c p τ N M d P σ x digit t), x, s) := by
+    rw [hproc]
+    exact run
+  have savedBound (k : RawProc ep eq eb eb) (hk : k = proc.raw) {z : k.Z} {q : Q}
+      (saved : k.Saves args z q) : (k.enc z).length ≤ C ∧ ∃ action, q = route action := by
+    subst k
+    exact hC saved
+  have paid (z : (sys.proc kind).Z) (h : ((sys.proc kind).enc z).length ≤ C) :
+      (sys.encFrame (entry, some ⟨kind, z⟩)).length + 1 ≤ charge := by
+    rw [sys.length_encFrame_some]
+    dsimp only [charge]
+    omega
+  refine sys.calls_raw hkind rfl lifted hentry ?_ hstate ?_ hlive hanswer
+  · intro z q saved
+    have pay := paid z (savedBound _ hproc saved).1
+    omega
+  · intro z q state saved live
+    obtain ⟨hlen, action, rfl⟩ := savedBound _ hproc saved
+    obtain ⟨keeps, child⟩ := call z action state saved live
+    exact ⟨keeps, remaining, Nat.add_le_add_right (paid z hlen) _ |>.trans hw, child⟩
+
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
+/-- The added copy entry runs the descriptor's weighted digit on the same
+stack as the host's three copy actions, restoring the source registers. -/
+theorem Desc.copyPortEntry_calls
+    {α Par Q B S : Type} {ea : α ↪ List Bool} {ep : Par ↪ List Bool}
+    {eq : Q ↪ List Bool} {eb : B ↪ List Bool} {es : ℕ × S ↪ List Bool}
+    (host : ProcSystem ea ep eq eb es) (idle : Q) (route : CopyParentRead.Request → Q)
+    (decode : B → CopyParentRead.Answer Dig)
+    (decodeSpace : ComputableInSpace decode eb (encFinite (CopyParentRead.Answer Dig))
+      fun b => (eb b).length)
+    (encode : Dig → B)
+    (encodeSpace : ComputableInSpace encode (encFinite Dig) eb fun d => (encFinite Dig d).length)
+    (D : Desc concreteParams.m) (F : PairedTimeLayerFamily ea) (a : α) (c : ℕ)
+    (p : EstimatorParams) (τ : RowTaskData concreteParams.m) (N M d P : ℕ) (σ : EnvData 3)
+    {i j : Fin (concreteParams.m + 1)} (hk : D.kind = .copy i j) (x : ℕ) (hx : x < P)
+    (digit : DescriptorRead concreteParams.m) (t : ℕ) (s : S)
+    (read : RowCallData concreteParams.m → (ℕ × S) → Dig × (ℕ × S)) :
+    let first := D.firstRowCall p τ concreteParams.k N M d P σ
+    let sys := CopyParentRead.withHostStack host idle zeroDig route
+      decode decodeSpace encode encodeSpace
+    (∀ row parent, first = some row → row.clock + d ≤ M →
+      copyEnter concreteParams.m i x = (true, parent) →
+      read row (parent, s) = (copyWeightedDigits (decide (i = 0)) concreteParams.k
+        (digit.row row parent) (fun l => digit.vector (row.sourceDetectorCall l) parent) t,
+        parent, s)) →
+    ∃ (kind : sys.κ) (C : ℕ), sys.kind (.inr ()) = some kind ∧
+      ∀ (waiting : List sys.Frame) (W budget remaining : ℕ) (Inv : ℕ × S → Prop)
+        (AnswerOk : B → Prop) (oracle : Q ⊕ Unit → (ℕ × S) → B × (ℕ × S)),
+        let args := sys.par ((.inr (), waiting), a)
+        (∀ action state, (oracle (.inl (route action)) state).map decode id =
+          copyPortParentOracle P i first read action state) →
+        C ≤ W → C + remaining ≤ budget →
+        (∀ state, Inv state → (es state).length ≤ W) → Inv (x, s) →
+        AnswerOk (encode (D.portDigits F a c p τ N M d P σ x digit t)) →
+        (∀ (z : (sys.proc kind).Z) action state,
+          (sys.proc kind).Saves args z (.inl (route action)) → Inv state →
+          let frame : sys.Frame := (.inr (), some ⟨kind, z⟩)
+          Inv (oracle (.inl (route action)) state).2 ∧
+            Calls sys.body sys.encFrame es a W (frame :: waiting)
+              (((.inl (route action), none), none), state) remaining
+              (oracle (.inl (route action)) state) AnswerOk) →
+        Calls sys.body sys.encFrame es a W waiting (((.inr (), none), none), (x, s)) budget
+          (encode (D.portDigits F a c p τ N M d P σ x digit t), x, s) AnswerOk := by
+  intro first sys readEq
+  obtain ⟨kind, hkind, hproc⟩ := CopyParentRead.withHostStack_entry host idle zeroDig route
+    decode decodeSpace encode encodeSpace
+  obtain ⟨overhead, calls⟩ := D.copyPortParentRead_calls sys (Sum.inl ∘ route)
+    decode decodeSpace encode encodeSpace F a c p τ N M d P σ hk x hx digit t s read readEq
+  let _ := sys.finite
+  let charge := 2 * (encSum eq encUnit (.inr ())).length +
+    2 * (encFinite sys.κ kind).length + overhead + 4
+  let C := (sys.encFrame (.inr (), none)).length + charge
+  refine ⟨kind, C, hkind, ?_⟩
+  intro waiting W budget remaining Inv AnswerOk oracle args agrees space pay stateSize live
+    answer child
+  refine calls (.inr ()) kind waiting W budget remaining Inv AnswerOk oracle
+    hkind hproc agrees ?_ ?_ ?_ stateSize live answer child
+  · exact (Nat.le_add_right ..).trans space
+  · exact (Nat.le_add_left ..).trans space
+  · exact (Nat.add_le_add_right (Nat.le_add_left ..) _).trans pay
+
 /-- The exact descriptor's operand is read directly from the base port. -/
 theorem Desc.portDigits_of_exact {α : Type} {enc : α ↪ List Bool}
     (D : Desc concreteParams.m) (F : PairedTimeLayerFamily enc) (a : α) (c : ℕ)

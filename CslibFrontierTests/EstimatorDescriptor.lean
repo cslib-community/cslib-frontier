@@ -3431,3 +3431,28 @@ example :
   dsimp only [copyPortParentOracle]
   simp only [CopyParentRead.run_proc]
   decide
+
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
+-- The added root suspends on the ordinary host's entry request. An accepted
+-- entry updates the live cursor before the copy controller resumes.
+example :
+    let host : ProcSystem encUnit encUnit (encFinite CopyParentRead.Request)
+        (encFinite (CopyParentRead.Answer Bool)) encNat :=
+      { κ := Empty
+        finite := inferInstance
+        kind _ := none
+        proc k := k.elim
+        par _ := ()
+        leaf x := (.inl true, x.1.2 + 1)
+        kind_space := budget_const none
+        par_space := budget_const ()
+        leaf_space := budget_prod (budget_const _) (budget_natAdd
+          (budget_registers (.refl _ : CoversContext _ _ _)).snd' (budget_const 1)) }
+    let sys := CopyParentRead.withHostStack host .enter false id id
+      (budget_id (.refl _)) Sum.inr
+      (budget_finite Sum.inr (budget_id (.refl _)))
+    let start := sys.body (((((.inr (), none), none), []), 5), ())
+    let outgoing := start.1.elim (fun next => some next.2.1) (fun _ => none)
+    let moved := sys.body (((((.inl .enter, none), none), [(.inr (), none)]), 5), ())
+    outgoing = some (.inl .enter) ∧ start.2 = 5 ∧ moved.2 = 6 := by
+  exact ⟨rfl, rfl, rfl⟩
