@@ -257,6 +257,72 @@ theorem scoreProc_runsTo {S : Type} (e : NumExpr RowOutputInput) (m walk capacit
   exact RawProc.RunsTo.mapAsk (oracle' := oracle)
     (budget_comp_linear (scoreRequest_space e capacity) args) h'
 
+private theorem gatedOrdinalOutput {R : Type} (resolved : Option ℕ) (count : ℕ)
+    (admit : ℕ → Prop) [DecidablePred admit] (output : ℕ → R) (zero : R) :
+    let selected := if resolved.getD count < count then resolved else none
+    (if selected.any (fun i => decide (admit i)) then resolved.elim zero output else zero) =
+      selected.elim zero (fun i => if admit i then output i else zero) := by
+  dsimp only
+  cases resolved with
+  | none => simp only [Option.getD_none, lt_self_iff_false, ite_false, Option.any_none,
+      Bool.false_eq_true, Option.elim_none]
+  | some i =>
+    simp only [Option.getD_some]
+    by_cases hi : i < count
+    · simp only [hi, ite_true, Option.any_some, decide_eq_true_eq, Option.elim_some]
+    · simp only [hi, ite_false, Option.any_none, Bool.false_eq_true, Option.elim_none]
+
+open Classical Cslib.LogSpaceEstimation TerminalFrame NormalizedMoments in
+/-- A retained score uses the row output at its selected ordinal and digit place.
+The ordinal and access checks use the same clamped row and padded rank as the
+retained exposure procedure. Every request in the run restores the shared state. -/
+theorem scoreProc_runsTo_of_row {S ι : Type} (e : NumExpr RowOutputInput)
+    (m walk capacity N K : ℕ) (c : RowAccessClass) {θ : ℝ} (hθ : 0 ≤ θ)
+    (b precision : ℕ) (q : KeptVisitInput) (node : SourceTour.Node K) (place : ℕ)
+    (oracle : Request e capacity → S → OrdinalStack.Reply capacity × S)
+    (s : S) (keep : ℕ → ℕ → Bool) (x : RetentionInputDigits ι) (pos : ℕ → Option ι) :
+    let count := compatibleCapacity capacity 1 0
+    let resolved := SourceTour.retainedOrdinal m walk capacity N q node keep
+    let output (i : ℕ) :=
+      x.rowOutputDigits e pos capacity count (pos i) place
+    (∀ r, oracle (.inl (.inr (.inl r))) s =
+      (ordinalRetentionReply m walk capacity N q
+        (fun req i live => (i.elim false (keep (q.producingGroup - req.lag)), live)) r s).map
+          (fun answer => .inr (.inl answer)) id) →
+    oracle (.inl (.inr (.inr (.inl (.inr none))))) s = (.inr (.inr (.inr zeroDig)), s) →
+    (∀ i < count, ∀ j ≤ precision,
+      oracle (.inl (.inr (.inr (clampedReadRoute (some i) ⟨0, j⟩ true)))) s =
+        (.inr (.inr (.inr (x.firstRankOperand pos i j))), s)) →
+    (∀ j ≤ precision, oracle (.inl (.inr (.inr (finalRankRoute false j)))) s =
+      (.inr (.inr (.inr (x.finalRankDigits pos capacity count j))), s)) →
+    (∀ i < count, oracle (.inr (.inl ⟨i, place⟩)) s = (.inr (.inr (.inr (output i))), s)) →
+    let score := scoreProc e m walk capacity N K c θ b precision
+    let digit := if SourceTour.retainedExposure m walk capacity N q node c θ b precision
+      keep x pos then (resolved.bind pos).elim zeroDig
+        (fun y => x.rowOutputDigits e pos capacity count (some y) place) else zeroDig
+    score.raw.RunsTo ((q, node), place) oracle (score.start ((q, node), place), none) s
+      (digit, s) := by
+  intro count resolved output hgroup hidle hentry hrank houtput score digit
+  apply scoreProc_runsTo
+  have run := SourceTour.routedRetainedScoreProc_runsTo m walk capacity N q node c hθ
+    b precision s keep x pos output (fun r => oracle (scoreRequest place r))
+    hgroup hidle hentry hrank houtput
+  convert run using 2
+  have equal : digit = (if SourceTour.retainedExposure m walk capacity N q node c θ b precision
+        keep x pos then resolved.elim zeroDig output else zeroDig) := by
+    dsimp only [digit]
+    split
+    · rename_i h
+      obtain ⟨i, y, hi, hy⟩ := SourceTour.retainedExposure_endpoint m walk capacity N q node
+        c hθ b precision keep x pos h
+      have hr : resolved = some i := hi
+      simp only [hr, Option.bind_some, hy, Option.elim_some, output]
+    · rfl
+  rw [equal]
+  dsimp only [resolved]
+  unfold SourceTour.retainedExposure
+  exact gatedOrdinalOutput _ _ _ output zeroDig
+
 /-- The score reader retains its local frame under request translation. Only the
 numeric entry adds a digit place and reframes the ordinal. -/
 theorem scoreProc_saves (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
@@ -805,23 +871,24 @@ theorem system_output_runsTo (q : Request e K) (n : e.ScheduledNode)
 /-- A score entry returns the row expression's prescribed signed digit. The shared
 oracle supplies the restoring clamped and numeric operand replies for this entry. -/
 theorem system_entry_runsTo {ι : Type} (entry : Entry) (waiting : List (sys).Frame)
-    (a : α) (s : σ) (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (y : ι)
+    (a : α) (s : σ) (x : RetentionInputDigits ι) (pos : ℕ → Option ι)
+    (count : ℕ) (endpoint : Option ι)
     (hplace : entry.place + e.height * gapBound e ≤ cap a) (hleaf : (NumNode.main e).leaf? = none)
     (read : RowOutputRequest e K → σ → Reply K × σ)
     (oracle : Request e K → σ → OrdinalStack.Reply K × σ)
     (hroute : ∀ r live,
       oracle (outputRequest r) live = (read r live).map (fun v => .inr (.inr v)) id) :
     let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
-    let digit := x.rowOutputOperand pos K count y
+    let digit := x.rowOutputOperand pos K count endpoint
     let i := (sys).par ((.inr (.inl entry), waiting), a)
     let p := (sys).proc (numericKind P cap hcap root)
     (∀ q live, read (rowOutputAsk entry.ordinal q) live =
       (ScheduledNode.answer root entry.place 0 (fun i j u => (digit i j, u)) q live).map
         Sum.inr id) →
     p.RunsTo i oracle (p.start i, none) s
-      (.inr (.inr (.inr (x.rowOutputDigits e pos K count y entry.place))), s) := by
+      (.inr (.inr (.inr (x.rowOutputDigits e pos K count endpoint entry.place))), s) := by
   intro root digit i p hread
-  let result := ((.inr (x.rowOutputDigits e pos K count y entry.place) : Reply K), s)
+  let result := ((.inr (x.rowOutputDigits e pos K count endpoint entry.place) : Reply K), s)
   change p.RunsTo i oracle (p.start i, none) s (result.map (fun v => .inr (.inr v)) id)
   apply system_output_runsTo P cap hcap (.inr (.inl entry)) root waiting a s result
     read oracle hroute
@@ -1113,9 +1180,9 @@ uniform frame coefficient covers every internal numeric level. Row operand
 certificates are used at their routed places in the original row context. -/
 theorem system_entry_calls {ι : Type} :
     ∃ C : ℕ, ∀ (a : α) (entry : Entry) (waiting : List (sys).Frame)
-      (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (y : ι)
+      (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (endpoint : Option ι)
       (readLeaf : Route K → Dig) (s : σ) (W leafFuel : ℕ),
-      let digits := x.rowOutputOperand pos K count y
+      let digits := x.rowOutputOperand pos K count endpoint
       let req : Request e K := .inr (.inl entry)
       let limit := entry.place + e.height * gapBound e
       let fuel := 2 * (encRequest e K req).length +
@@ -1131,10 +1198,11 @@ theorem system_entry_calls {ι : Type} :
           (2 * (encRequest e K child).length + leafFuel)
           (.inr (.inr (.inr (digits input j))), s)) →
       Calls (sys).body (sys).encFrame encS a W waiting (((req, none), none), s) fuel
-        (.inr (.inr (.inr (x.rowOutputDigits e pos K count y entry.place))), s) := by
+        (.inr (.inr (.inr (x.rowOutputDigits e pos K count endpoint entry.place))), s) := by
   obtain ⟨C, hC⟩ := system_numeric_calls P cap hcap
   refine ⟨C, ?_⟩
-  intro a entry waiting x pos count y readLeaf s W leafFuel digits req limit fuel hplace hleaf hs hW
+  intro a entry waiting x pos count endpoint readLeaf s W leafFuel digits req limit fuel
+    hplace hleaf hs hW
     hreadLeaf hleafCalls
   let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
   let p := ((sys).par ((req, waiting), a)).1
@@ -1182,9 +1250,9 @@ suffice to execute a row-output entry. Each certificate uses the projected
 row context and its budget is lifted into the numeric stack once per call. -/
 theorem system_entry_calls_of_base {ι : Type} :
     ∃ C : ℕ, ∀ (a : α) (entry : Entry) (waiting : List (sys).Frame)
-      (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (y : ι)
+      (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (endpoint : Option ι)
       (s : σ) (W baseBound baseFuel : ℕ),
-      let digits := x.rowOutputOperand pos K count y
+      let digits := x.rowOutputOperand pos K count endpoint
       let req : Request e K := .inr (.inl entry)
       let limit := entry.place + e.height * gapBound e
       let fuel := 2 * (encRequest e K req).length +
@@ -1200,10 +1268,10 @@ theorem system_entry_calls_of_base {ι : Type} :
         Calls P.body P.encFrame encS a baseBound (baseWaiting P cap hcap waiting)
           (((child, none), none), s) baseFuel (.inr (.inr (.inr (digits input j))), s)) →
       Calls (sys).body (sys).encFrame encS a W waiting (((req, none), none), s) fuel
-        (.inr (.inr (.inr (x.rowOutputDigits e pos K count y entry.place))), s) := by
+        (.inr (.inr (.inr (x.rowOutputDigits e pos K count endpoint entry.place))), s) := by
   obtain ⟨C, hC⟩ := system_entry_calls (e := e) P cap hcap (ι := ι)
   refine ⟨C, ?_⟩
-  intro a entry waiting x pos count y s W baseBound baseFuel digits req limit fuel
+  intro a entry waiting x pos count endpoint s W baseBound baseFuel digits req limit fuel
     hlimit hleaf hs hfuel hsize hpar hleafBase hread
   let _ : Nonempty (RowOutputInput × ℕ) := ⟨(.first, 0)⟩
   let route := fun (request : RowOutputInput × ℕ) =>
@@ -1215,7 +1283,7 @@ theorem system_entry_calls_of_base {ι : Type} :
       readLeaf (rowOutputLeafRoute entry.ordinal i j) = digits i j := by
     exact congrArg (fun request : RowOutputInput × ℕ => digits request.1 request.2)
       (Function.leftInverse_invFun (rowOutputLeafRoute_injective (K := K) entry.ordinal) (i, j))
-  refine hC a entry waiting x pos count y readLeaf s W (baseFactor * baseFuel)
+  refine hC a entry waiting x pos count endpoint readLeaf s W (baseFactor * baseFuel)
     hlimit hleaf hs hfuel hreadLeaf ?_
   intro input j stack hj hscope child
   let route : OrdinalStack.Request K := .inr (.inr (rowOutputLeafRoute entry.ordinal input j))
@@ -1271,9 +1339,9 @@ theorem system_entry_calls_of_meaning {ι : Type} :
         (P.proc k).RunsTo p (fun q => X.value (X.step p q))
           ((P.proc k).start p, none) s t) →
       ∀ (entry : Entry) (waiting : List (rowSys).Frame) (x : RetentionInputDigits ι)
-        (pos : ℕ → Option ι) (count : ℕ) (y : ι) (s : ℕ × VertexMemory)
+        (pos : ℕ → Option ι) (count : ℕ) (endpoint : Option ι) (s : ℕ × VertexMemory)
         (W leafFuel : ℕ),
-      let digits := x.rowOutputOperand pos K count y
+      let digits := x.rowOutputOperand pos K count endpoint
       let req : Request e K := .inr (.inl entry)
       let limit := entry.place + e.height * gapBound e
       let rowFrames := OrdinalStack.sharedWaiting (m := m) (walk := walk) (K := K) (N := N)
@@ -1287,17 +1355,19 @@ theorem system_entry_calls_of_meaning {ι : Type} :
       arithmeticFactor * (D * (X.W + 1) + 1) ≤ W →
       (∀ input j, j ≤ limit →
         let p := P.par ((rowOutputLeafRoute entry.ordinal input j, rowFrames), a)
-        X.Legal p ∧ X.need p ≤ leafFuel ∧ X.value p s = (.inr (digits input j), s)) →
+        X.Legal p ∧ X.need p ≤ leafFuel ∧
+          (X.Occurs p → X.value p s = (.inr (digits input j), s))) →
       Calls (rowSys).body (rowSys).encFrame encState a W waiting (((req, none), none), s) fuel
-        (.inr (.inr (.inr (x.rowOutputDigits e pos K count y entry.place))), s) := by
+        (.inr (.inr (.inr (x.rowOutputDigits e pos K count endpoint entry.place))), s) := by
   obtain ⟨C, hC⟩ := system_entry_calls_of_base (e := e) (ordSys) cap hcap (ι := ι)
   obtain ⟨D, _, hD⟩ :=
     OrdinalStack.sharedSystem_calls_of_base (m := m) (walk := walk) (K := K) (N := N)
       init hinit P rowContext hcontext
   refine ⟨C, D, ?_⟩
-  intro a X hX entry waiting x pos count y s W leafFuel digits req limit rowFrames arithmeticFactor
+  intro a X hX entry waiting x pos count endpoint s W leafFuel digits req limit rowFrames
+    arithmeticFactor
     fuel hlimit hleaf hstate hs hfuel hsize hread
-  refine hC a entry waiting x pos count y s W (D * (X.W + 1)) (D * leafFuel)
+  refine hC a entry waiting x pos count endpoint s W (D * (X.W + 1)) (D * leafFuel)
     hlimit hleaf hs hfuel hsize ?_ ?_ ?_
   · intro r stack
     exact OrdinalStack.sharedSystem_par_erase (m := m) (walk := walk) (K := K) (N := N)
@@ -1310,7 +1380,7 @@ theorem system_entry_calls_of_meaning {ι : Type} :
     have hc := hD a X hX (AnswerOk := fun _ => True) (fun _ _ _ _ => trivial)
       (rowOutputLeafRoute entry.ordinal input j)
       (baseWaiting (ordSys) cap hcap waiting) s hlegal hstate
-    rw [hvalue] at hc
+    rw [hvalue ⟨hlegal, _, _, rfl⟩] at hc
     exact hc.weaken_budget (Nat.mul_le_mul_left D hbudget)
 
 end OrdinalSystem

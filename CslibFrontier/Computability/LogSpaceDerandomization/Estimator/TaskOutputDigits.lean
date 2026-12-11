@@ -118,11 +118,11 @@ theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionIn
     (hcQ : 2 * concreteParams.Q concreteParams.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c)
     (y : ι) :
     let expr := (RowTaskData.ofTask τ).outputExpr (b + 3) c ζBits concreteParams.k
-    (2 : ℝ) ^ c * streamVal (fun t => (x.rowOutputDigits expr pos K count y t).val) =
+    (2 : ℝ) ^ c * streamVal (fun t => (x.rowOutputDigits expr pos K count (some y) t).val) =
       taskFn p τ (w y 0) (w y 1) (firstRank mask K z w) := by
   intro expr
   obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0 hnorm hw hzNorm hz
-  let a i := streamVal fun t => (x.rowOutputOperand pos K count y i t).val
+  let a i := streamVal fun t => (x.rowOutputOperand pos K count (some y) i t).val
   have ha (i : RowOutputInput) : |a i| ≤ 1 := by
     cases i
     · exact hnorm y 0
@@ -130,7 +130,7 @@ theorem RetentionInputDigits.taskOutputDigits_value {ι : Type} (x : RetentionIn
     · exact hrNorm
   obtain ⟨hvalid, hval⟩ := RowTaskData.outputExpr_spec τ p (b + 3) c ζBits hζ ha hs hrounds hc hcQ
   change (2 : ℝ) ^ c * streamVal (fun t =>
-    (NumCtx.dig (x.rowOutputOperand pos K count y) ⟨.main expr, t, 0⟩).val) = _
+    (NumCtx.dig (x.rowOutputOperand pos K count (some y)) ⟨.main expr, t, 0⟩).val) = _
   rw [NumExpr.streamVal_dig _ hvalid, hval]
   rw [show (2 : ℝ) ^ (b + 3) * a .first = _ from hw y 0,
     show (2 : ℝ) ^ (b + 3) * a .second = _ from hw y 1,

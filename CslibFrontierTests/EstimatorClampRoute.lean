@@ -12,6 +12,7 @@ import all CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoreSt
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ScoredTallyStack
 import all CslibFrontier.Computability.StreamArithmetic.ScoreTerminalTour
 import all CslibFrontier.Computability.StreamArithmetic.ScoreWordTour
+import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 
 /-! # Clamped row replay at the first producing group -/
 
@@ -447,3 +448,87 @@ example :
     cases previous <;> rfl
 
 end ScoreStackChecks
+
+open Cslib.StreamArithmetic Turing.MultiTapeTM Cslib.SignedDigitStream in
+-- A retained source whose first digit is below the exposure threshold returns
+-- zero and restores the shared state, even when its later row digit is nonzero.
+example :
+    let origin : ExactOrigin := ⟨[⟨0, 9⟩, ⟨1, 0⟩], ⟨0, 4⟩⟩
+    let node := SourceTour.atSource (K := 4) origin [some 1, some 2]
+    let q : KeptVisitInput := ⟨7, 1, 0⟩
+    let x : RetentionInputDigits Unit :=
+      ⟨fun _ _ t => if t = 4 then toDig 1 else zeroDig, fun _ => zeroDig⟩
+    let pos : ℕ → Option Unit := fun i => if i = 0 then some () else none
+    let count := NormalizedMoments.compatibleCapacity 3 1 0
+    let expr : NumExpr RowOutputInput := .leaf .first
+    let retention (_ : TerminalFrame.OrdinalRequest) (i : Option ℕ) (s : ℕ) :=
+      (i.elim false (· == 0), s)
+    let oracle : RowOutputStack.Request expr 3 → ℕ → OrdinalStack.Reply 3 × ℕ
+      | .inl (.inr (.inl r)), s =>
+        (TerminalFrame.ordinalRetentionReply 3 2 3 2 q retention r s).map
+          (fun answer => .inr (.inl answer)) id
+      | .inl (.inr (.inr (.inr (.inr (.inl (.finalRank false), call))))), s =>
+        (.inr (.inr (.inr (x.finalRankDigits pos 3 count call.place))), s)
+      | .inl (.inr (.inr (.inr (.inr (.inr (.inr ⟨.currentClamp, i⟩), call))))), s =>
+        (.inr (.inr (.inr (x.firstRankOperand pos i call.place))), s)
+      | .inr (.inl entry), s =>
+        let output := x.rowOutputDigits expr pos 3 count (pos entry.ordinal) entry.place
+        (.inr (.inr (.inr output)), s)
+      | _, s => (.inr (.inr (.inr zeroDig)), s)
+    let score := RowOutputStack.scoreProc expr 3 2 3 2 4 .auxiliary 1 0 0
+    x.rowOutputDigits expr pos 3 count (some ()) 4 = toDig 1 ∧
+      score.raw.RunsTo ((q, node), 4) oracle (score.start ((q, node), 4), none) 11
+        (zeroDig, 11) := by
+  intro origin node q x pos count expr retention oracle score
+  have ordinal : SourceTour.retainedOrdinal 3 2 3 2 q node (fun _ i => i == 0) = some 0 := by
+    decide
+  have positive : 0 < count := by
+    dsimp only [count, NormalizedMoments.compatibleCapacity]
+    positivity
+  have run := RowOutputStack.scoreProc_runsTo_of_row expr 3 2 3 2 4 .auxiliary (θ := 1)
+    (by norm_num) 0 0 q node 4 oracle 11 (fun _ i => i == 0) x pos
+    (fun _ => rfl) rfl (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+  have exposed : SourceTour.retainedExposure 3 2 3 2 q node .auxiliary 1 0 0
+      (fun _ i => i == 0) x pos = false := by
+    rw [SourceTour.retainedExposure, ordinal]
+    norm_num [count, positive, streamPrefix_zero, RowAccessClass.Admits,
+      RowAccessClass.entryThreshold, RetentionInputDigits.firstRankOperand, pos, x, zeroDig]
+  refine ⟨?_, ?_⟩
+  · rw [RetentionInputDigits.rowOutputDigits, NumCtx.dig_leaf]
+    rfl
+  · simpa only [exposed, Bool.false_eq_true, ↓reduceIte] using run
+
+open Cslib.StreamArithmetic Turing.MultiTapeTM Cslib.SignedDigitStream in
+-- The sole ordinal is a hole. Its coordinates are zero while the expression
+-- still sees the positive default through the padded rank.
+example :
+    let x : RetentionInputDigits Unit := ⟨fun _ _ _ => toDig 1, unitBitDigit 0⟩
+    let pos : ℕ → Option Unit := fun _ => none
+    x.rowOutputDigits (.leaf .first) pos 2 1 none 0 = zeroDig ∧
+      (streamVal fun t => (x.rowOutputDigits (.leaf .rank) pos 2 1 none t).val) = 1 := by
+  intro x pos
+  constructor
+  · rw [RetentionInputDigits.rowOutputDigits, NumCtx.dig_leaf]
+    rfl
+  · simp only [RetentionInputDigits.rowOutputDigits, NumCtx.dig_leaf,
+      RetentionInputDigits.rowOutputOperand]
+    unfold RetentionInputDigits.finalRankDigits
+    let operand : Bool → ℕ → Dig := fun useRank =>
+      if useRank then rankDigits 2 1 (x.firstRankOperand pos) else x.oldDefault
+    have hzero : (streamVal fun t => (rankDigits 2 1 (x.firstRankOperand pos) t).val) = 0 := by
+      rw [streamVal_rankDigits _ _ _ (by
+        intro i _
+        simp [RetentionInputDigits.firstRankOperand, pos, zeroDig, streamVal])]
+      exact Finset.kthLargest_eq_zero_of_card_lt (by simp only [Finset.card_range]; decide) _
+    have hone : (streamVal fun t => (x.oldDefault t).val) = 1 := by
+      simpa only [x, pow_zero, inv_one] using streamVal_unitBitDigit 0
+    change (streamVal fun t => (NumCtx.dig operand ⟨.main finalRankExpr, t, 0⟩).val) = 1
+    have hv : finalRankExpr.Valid (fun i => streamVal fun t => (operand i t).val) := by
+      change |streamVal fun t => (x.oldDefault t).val| ≤ 1 ∧
+        |streamVal fun t => (rankDigits 2 1 (x.firstRankOperand pos) t).val| ≤ 1
+      rw [hzero, hone]
+      norm_num
+    rw [NumExpr.streamVal_dig _ hv]
+    change max (streamVal fun t => (x.oldDefault t).val)
+      (streamVal fun t => (rankDigits 2 1 (x.firstRankOperand pos) t).val) = 1
+    rw [hzero, hone, max_eq_left (by norm_num)]

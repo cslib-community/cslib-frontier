@@ -236,16 +236,16 @@ theorem rowOutputRoot_legal (e : NumExpr RowOutputInput) (ordinal place : ℕ) :
 The internal operands are answered at their reconstructed contexts. Each leaf reads
 its supplied clamped coordinate or padded rank at the requested digit place. -/
 theorem run_rowOutputRoot {S ι : Type} (e : NumExpr RowOutputInput) (K : ℕ)
-    (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (y : ι)
+    (x : RetentionInputDigits ι) (pos : ℕ → Option ι) (count : ℕ) (endpoint : Option ι)
     (ordinal place : ℕ)
     (hleaf : (NumNode.main e).leaf? = none)
     (oracle : RowOutputRequest e K → S → Reply K × S) (s : S) :
     let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
-    let digit := x.rowOutputOperand pos K count y
+    let digit := x.rowOutputOperand pos K count endpoint
     (∀ q live, oracle (rowOutputAsk ordinal q) live =
       (ScheduledNode.answer root place 0 (fun i j u => (digit i j, u)) q live).map Sum.inr id) →
     ((rowOutputProc K root).script (rowOutputRoot e ordinal place)).run oracle s =
-      (.inr (x.rowOutputDigits e pos K count y place), s) := by
+      (.inr (x.rowOutputDigits e pos K count endpoint place), s) := by
   intro root digit hread
   have h := run_rowOutputProc root (rowOutputRoot e ordinal place) hleaf
     (Nat.le_add_right ..) (Nat.zero_le _) (fun i j live => (digit i j, live)) oracle s hread

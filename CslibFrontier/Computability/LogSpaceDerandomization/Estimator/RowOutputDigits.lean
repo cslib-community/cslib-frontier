@@ -253,17 +253,18 @@ namespace RetentionInputDigits
 
 variable {ι : Type} (x : RetentionInputDigits ι)
 
-/-- The three leaves read the last clamped row and its padded rank, all in the last clamp unit. -/
-@[expose] noncomputable def rowOutputOperand (pos : ℕ → Option ι) (K count : ℕ) (y : ι) :
-    RowOutputInput → ℕ → Dig
-  | .first => x.entry y 0
-  | .second => x.entry y 1
-  | .rank => x.finalRankDigits pos K count
+/-- Read both coordinates and the padded rank in the last clamp unit. A hole
+has zero coordinates and uses the same padded rank as every present ordinal. -/
+@[expose] noncomputable def rowOutputOperand (pos : ℕ → Option ι) (K count : ℕ)
+    (endpoint : Option ι) : RowOutputInput → ℕ → Dig
+  | .first, t => endpoint.elim zeroDig fun y => x.entry y 0 t
+  | .second, t => endpoint.elim zeroDig fun y => x.entry y 1 t
+  | .rank, t => x.finalRankDigits pos K count t
 
 /-- The arithmetic digits of the row output. -/
 @[expose] noncomputable def rowOutputDigits (expr : NumExpr RowOutputInput) (pos : ℕ → Option ι)
-    (K count : ℕ) (y : ι) (t : ℕ) : Dig :=
-  NumCtx.dig (x.rowOutputOperand pos K count y) ⟨.main expr, t, 0⟩
+    (K count : ℕ) (endpoint : Option ι) (t : ℕ) : Dig :=
+  NumCtx.dig (x.rowOutputOperand pos K count endpoint) ⟨.main expr, t, 0⟩
 
 /-- The final clamped row supplies the digit streams for a detector score, preparation row,
 or auxiliary row. This describes the row output before any column operation. -/
@@ -275,14 +276,14 @@ theorem unitRowDigits_value (b : ℕ) (kind : UnitRowOutput) {mask : Finset ι}
     (hzNorm : |streamVal (fun t => (x.oldDefault t).val)| ≤ 1)
     (hz : (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.oldDefault t).val) = z) (y : ι) :
     let q := firstRank mask K z w
-    (streamVal fun t => (x.rowOutputDigits (unitRowExpr (b + 3) kind) pos K count y t).val) =
+    (streamVal fun t => (x.rowOutputDigits (unitRowExpr (b + 3) kind) pos K count (some y) t).val) =
       match kind with
       | .score => concreteParams.ϕ (w y 0) * concreteParams.ρ q
       | .preparation => polynomialPrepCutoff4 concreteParams.θ (w y 0) * concreteParams.ρ q
       | .auxiliary => polynomialAuxCutoff4 concreteParams.θ (w y 0) q := by
   intro q
   obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0 hnorm hw hzNorm hz
-  let a i := streamVal fun t => (x.rowOutputOperand pos K count y i t).val
+  let a i := streamVal fun t => (x.rowOutputOperand pos K count (some y) i t).val
   have hx : |a .first| ≤ 1 := hnorm y 0
   have hr' : |a .rank| ≤ 1 := hrNorm
   obtain ⟨hvalid, hval⟩ := unitRowExpr_spec (b + 3) kind hx hr'
@@ -302,11 +303,11 @@ theorem rowDecoderDigits_value (b c ζBits : ℕ) {mask : Finset ι}
     (hzNorm : |streamVal (fun t => (x.oldDefault t).val)| ≤ 1)
     (hz : (2 : ℝ) ^ (b + 3) * streamVal (fun t => (x.oldDefault t).val) = z)
     (y : ι) (φ : ℝ → ℝ) (entry : NumExpr RowOutputInput) :
-    let a i := streamVal fun t => (x.rowOutputOperand pos K count y i t).val
+    let a i := streamVal fun t => (x.rowOutputOperand pos K count (some y) i t).val
     let ζ : ℝ := ((2 : ℝ) ^ ζBits)⁻¹
     entry.Valid a → |entry.eval a| ≤ 1 / 2 → (2 : ℝ) ^ c * entry.eval a = φ (w y 0) →
       (2 : ℝ) ^ c * streamVal (fun t =>
-        (x.rowOutputDigits (rowDecoderExpr (b + 3) ζBits entry) pos K count y t).val) =
+        (x.rowOutputDigits (rowDecoderExpr (b + 3) ζBits entry) pos K count (some y) t).val) =
         entryOutput concreteParams φ ζ (w y 0) (w y 1) (firstRank mask K z w) := by
   intro a ζ he hb hentry
   obtain ⟨hrNorm, hr⟩ := x.finalRankDigits_spec hlist hK (by positivity) hz0 hnorm hw hzNorm hz

@@ -24415,12 +24415,12 @@ theorem system_finalRank_value (rate t : ℕ) {a : α} {ι : Type}
   exact evaluate false t waiting le_rfl hi hrow (fun _ => hstat)
 
 /-- The score controller's three operands follow from the same clamped row reads.
-The selected ordinal supplies both coordinates, and the rank also reads the default and
-padded ordinals of that producing group. -/
+The ordinal supplies both coordinates, with zero at holes. The rank reads the default
+and padded ordinals of that producing group. -/
 theorem system_rowOutputOperand_value (rate limit : ℕ) {a : α} {ι : Type}
-    (x : ClampedRowDigits ι) {r : Row m} (ordinal : ℕ) {y : ι}
+    (x : ClampedRowDigits ι) {r : Row m} (ordinal : ℕ)
     (hordinal : ordinal < NormalizedMoments.compatibleCapacity K 1 0)
-    (hselected : x.position ordinal = some y) (state : ℕ × VertexMemory)
+    (state : ℕ × VertexMemory)
     (ht : limit + 24 ≤ rate * r.slack)
     (hnorm : ∀ v ν, |streamVal (fun j => (x.coordinate v ν j).val)| ≤ 1) :
     let sys := system (P) l N rate readOperand hoperand
@@ -24439,7 +24439,8 @@ theorem system_rowOutputOperand_value (rate limit : ℕ) {a : α} {ι : Type}
       ∀ input t, t ≤ limit →
         let p := sys.par ((rowOutputLeafRoute ordinal input t, waiting), a)
         A.Occurs p →
-        A.value p state = (.inr (streams.rowOutputOperand x.position K size y input t), state) := by
+        let digit := streams.rowOutputOperand x.position K size (x.position ordinal) input t
+        A.value p state = (.inr digit, state) := by
   intro sys size streams A waiting hstate hrow hclamp input t ht' child hchild
   have room : t + 24 ≤ rate * r.slack := (Nat.add_le_add_right ht' 24).trans ht
   have rankRow : (sys.par ((finalRankRoute false t, waiting), a)).forward.context.row = some r :=
@@ -24447,15 +24448,15 @@ theorem system_rowOutputOperand_value (rate limit : ℕ) {a : α} {ι : Type}
   have coordinate (ν : Fin 2)
       (ho : A.Occurs (sys.par ((clampedReadRoute (some ordinal) ⟨ν, t⟩ true, waiting), a))) :
       A.value (sys.par ((clampedReadRoute (some ordinal) ⟨ν, t⟩ true, waiting), a)) state =
-        (.inr (x.coordinate y ν t), state) := by
+        (.inr (x.read (some ordinal) ν t), state) := by
     have replay := (system_currentClamped_replay F m l K N b ηBits rounds p
       widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
       (hoperand := hoperand) rate (.finalRank false) ⟨0, t⟩ ⟨ν, t⟩ (some ordinal)
       a waiting (finalRankRoute false t, none) rfl rankRow).2
     have bound (c : ℕ) (hc : some ordinal = some c) : c < size :=
       (Option.some.inj hc) ▸ hordinal
-    simpa only [ClampedRowDigits.read, hselected, Option.elim_some] using
-      hclamp (some ordinal) ⟨ν, t⟩ waiting (ht'.trans (Nat.le_add_right ..)) bound ho replay
+    exact hclamp (some ordinal) ⟨ν, t⟩ waiting
+      (ht'.trans (Nat.le_add_right ..)) bound ho replay
   cases input with
   | first => exact coordinate 0 hchild
   | second => exact coordinate 1 hchild
