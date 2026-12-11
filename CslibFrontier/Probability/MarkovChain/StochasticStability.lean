@@ -172,6 +172,10 @@ theorem radius_le_of_path {cost : S → S → ℕ∞} {B : Set S} {x : S} {xs : 
     (h : pathLast x xs ∉ B) : radius cost B x ≤ pathResistance cost x xs :=
   iInf₂_le xs h
 
+theorem le_radius_iff {cost : S → S → ℕ∞} {B : Set S} {x : S} {r : ℕ∞} :
+    r ≤ radius cost B x ↔ ∀ xs : List S, pathLast x xs ∉ B → r ≤ pathResistance cost x xs :=
+  le_iInf₂_iff
+
 theorem radius_le_cost_of_notMem {cost : S → S → ℕ∞} {B : Set S} {x y : S} (hy : y ∉ B) :
     radius cost B x ≤ cost x y := by
   refine (radius_le_of_path (xs := [y]) (by simpa using hy)).trans_eq ?_

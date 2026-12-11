@@ -61,13 +61,15 @@ example :
   refine ⟨?_, ?_, by norm_num⟩
   · simpa only [linDuopoly, show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
       isWalrasianOutput_linearCournot le_rfl duopolyGrid_nonempty duopolyGrid_nonneg one_pos
-        (by simpa [show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
-          three_mem_duopolyGrid)
+        (by
+          rw [show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num]
+          exact three_mem_duopolyGrid)
   · simpa only [linDuopoly, show ((7 : ℝ) - 1) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num]
       using isSymmetricCournotNash_linearCournot le_rfl duopolyGrid_nonempty duopolyGrid_nonneg
         one_pos
-        (by simpa [show ((7 : ℝ) - 1) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num] using
-          two_mem_duopolyGrid)
+        (by
+          rw [show ((7 : ℝ) - 1) / (1 * (((2 : ℕ) : ℝ) + 1)) = 2 by norm_num]
+          exact two_mem_duopolyGrid)
 
 /-- Relative-profit advantage in `linDuopoly`: at `(3, 2)` and `(3, 4)`, the Walrasian firm
 earns strictly higher profit than its competitor. -/
@@ -83,8 +85,9 @@ example :
   have hW : linDuopoly.IsWalrasianOutput 3 := by
     simpa only [linDuopoly, show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
       isWalrasianOutput_linearCournot le_rfl duopolyGrid_nonempty duopolyGrid_nonneg one_pos
-        (by simpa [show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
-          three_mem_duopolyGrid)
+        (by
+          rw [show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num]
+          exact three_mem_duopolyGrid)
   refine ⟨?_, ?_⟩
   · refine linDuopoly.profit_lt_walrasian_of_two_output hW two_mem_duopolyGrid (by norm_num)
       (fun i => by fin_cases i <;> simp [s23, q3, q2]) (by simp [s23, q3]) (by simp [s23, q2])
@@ -112,8 +115,9 @@ example :
   have hW : linDuopoly.IsWalrasianOutput 3 := by
     simpa only [linDuopoly, show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
       isWalrasianOutput_linearCournot le_rfl duopolyGrid_nonempty duopolyGrid_nonneg one_pos
-        (by simpa [show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num] using
-          three_mem_duopolyGrid)
+        (by
+          rw [show ((7 : ℝ) - 1) / (1 * ((2 : ℕ) : ℝ)) = 3 by norm_num]
+          exact three_mem_duopolyGrid)
   refine ⟨linDuopoly.unperturbedChain_monomorphic_eq_pure (1 / 2) (by norm_num) (by norm_num) q3,
     ?_, ?_⟩
   · intro h
@@ -170,14 +174,16 @@ example :
   have hW : linTriopoly.IsWalrasianOutput 4 := by
     simpa only [linTriopoly, show ((13 : ℝ) - 1) / (1 * ((3 : ℕ) : ℝ)) = 4 by norm_num] using
       isWalrasianOutput_linearCournot (by decide) triopolyGrid_nonempty triopolyGrid_nonneg one_pos
-        (by simpa [show ((13 : ℝ) - 1) / (1 * ((3 : ℕ) : ℝ)) = 4 by norm_num] using
-          four_mem_triopolyGrid)
+        (by
+          rw [show ((13 : ℝ) - 1) / (1 * ((3 : ℕ) : ℝ)) = 4 by norm_num]
+          exact four_mem_triopolyGrid)
   have hCN : linTriopoly.IsSymmetricCournotNash 3 := by
     simpa only [linTriopoly, show ((13 : ℝ) - 1) / (1 * (((3 : ℕ) : ℝ) + 1)) = 3 by norm_num]
       using isSymmetricCournotNash_linearCournot (by decide) triopolyGrid_nonempty
         triopolyGrid_nonneg one_pos
-        (by simpa [show ((13 : ℝ) - 1) / (1 * (((3 : ℕ) : ℝ) + 1)) = 3 by norm_num] using
-          three_mem_triopolyGrid)
+        (by
+          rw [show ((13 : ℝ) - 1) / (1 * (((3 : ℕ) : ℝ) + 1)) = 3 by norm_num]
+          exact three_mem_triopolyGrid)
   refine ⟨hW, hCN, by norm_num, ?_, ?_⟩
   · refine linTriopoly.profit_lt_walrasian_of_two_output hW three_mem_triopolyGrid (by norm_num)
       (fun i => by fin_cases i <;> simp [s433, q4, q3]) (by simp [s433, q4]) (by simp [s433, q3])
