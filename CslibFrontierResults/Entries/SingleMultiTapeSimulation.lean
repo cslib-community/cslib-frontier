@@ -21,9 +21,9 @@ register_result "single-multi-tape-tm-simulation" where
   topic := "time complexity"
   sources := [
     { paper := AroraBarak07,
-      theorem := "Section 1.2 Example 1.6, Section 1.2.2 Claim 1.9, and Exercise 1.10",
-      locator := "Princeton web draft (book.pdf), printed p1.8–p1.11 and p1.23 \
-        (PDF pp. 34–37 and 49)" }
+      theorem := "Section 1.2.1 Example 1.6, Section 1.2.2 Claim 1.9, and Exercise 1.10",
+      locator := "Princeton web draft (book.pdf), printed p1.7–p1.11 and p1.23 \
+        (PDF pp. 33–37 and 49)" }
   ]
   theorems := [
     Turing.MultiTapeTM.outputsWithinTime_toSingleTape,
@@ -38,7 +38,7 @@ register_result "single-multi-tape-tm-simulation" where
     reviewer-t1-1c-shard2 (not human review). Checked both theorems and both corollaries in \
     SingleMultiTapeSimulation.lean for faithfulness and non-vacuity. Verified AroraBarak07 \
     against Princeton web draft (https://theory.cs.princeton.edu/complexity/book.pdf, SHA-256 \
-    da0881782a35bde6) at §1.2 Ex. 1.6 (p1.8–p1.9 / PDF pp. 34–35), §1.2.2 Claim 1.9 \
+    da0881782a35bde6) at §1.2.1 Ex. 1.6 (p1.7–p1.9 / PDF pp. 33–35), §1.2.2 Claim 1.9 \
     (p1.10–p1.11 / PDF pp. 36–37), and Exer. 1.10 (p1.23 / PDF p. 49). Moved paywalled \
     Hennie1965, Sipser2013, and AroraBarak09 credits to scope."
   scope := "Deterministic Turing machine simulation bridges between SingleTapeTM and MultiTapeTM: \

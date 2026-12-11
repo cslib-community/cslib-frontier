@@ -70,7 +70,8 @@ register_result "integer-determinant-singularity-nl-hard" where
   topic := "space complexity"
   sources := [
     { paper := AllenderOgihara1996,
-      theorem := "Section 1 Theorem 1 and Section 5 Theorem 14 (with 0-1 matrix remark)",
+      theorem := "Section 1 Theorem 1 and Section 5 Theorem 14 (NL ⊆ C=L via logspace many-one \
+        reduction to singular integer matrices)",
       locator := "RAIRO ITA 30(1):1–21 (1996), NUMDAM PDF (ITA_1996__30_1_1_0.pdf), \
         §1 Thm. 1 p. 2 (PDF p. 3), §5 Thm. 14 & remark p. 12 (PDF p. 13)" }
   ]
@@ -87,7 +88,7 @@ register_result "integer-determinant-singularity-nl-hard" where
     reviewer-t1-1c-shard2 (not human review). Checked both theorems, both corollaries, and \
     LogSpaceReducible/intMatDetZero definitions for faithfulness and non-vacuity. Verified \
     AllenderOgihara1996 (https://www.numdam.org/item/ITA_1996__30_1_1_0.pdf, SHA-256 \
-    087687af0e0856d8) at §1 Thm. 1 (p. 2 / PDF p. 3) and §5 Thm. 14 & 0-1 matrix remark \
+    087687af0e0856d8) at §1 Thm. 1 (p. 2 / PDF p. 3) and §5 Thm. 14 & NL ⊆ C=L remark \
     (p. 12 / PDF p. 13)."
   scope := "Proves STCONᶜ ≤_L intMatDetZero and hence LogSpaceReducible enc encBits A \
     intMatDetZero for every A ∈ NL enc via the N × N (N = I.n ^ 2) rank-1 layered-DAG cofactor \

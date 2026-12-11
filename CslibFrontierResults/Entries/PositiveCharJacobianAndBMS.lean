@@ -47,8 +47,9 @@ register_result "bms-positive-char-jacobian-and-faithful-reductions" where
     m × m minor, matching BMS Theorem 6 with Perron's 1927 annihilator degree bound proved inline; \
     Perron1927 uninspected locally), and existential n → #B degree-nonincreasing faithful variable \
     reductions over explicit Schwartz–Zippel grids Sc, Sv preserving all polynomial relations on f \
-    (exists_coordFreezeHom_aeval_eq_zero_iff, cf. BMS Lemma 14; and \
-    exists_bmsVandermondeHom_aeval_eq_zero_iff via bmsVandermondeHom sending \
+    (exists_coordFreezeHom_aeval_eq_zero_iff, assuming p = 0 ∨ ∏ i ∈ B, max 1 (f i).totalDegree \
+    < p, unlike BMS §3.1 Lemma 14 which holds in arbitrary characteristic over infinite fields; \
+    and exists_bmsVandermondeHom_aeval_eq_zero_iff via bmsVandermondeHom sending \
     X j ↦ c j + ∑ l, v j ^ (l + 1) * X l, an affine grid-parametrized counterpart of BMS §3.2 \
     Lemma 16 rather than the univariate mod-(t^p - 1) blackbox hitting-set construction Ψ_{D,p,c} \
     for PIT Theorems 1–3)."

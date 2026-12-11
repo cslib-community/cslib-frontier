@@ -49,7 +49,7 @@ register_result "gajulapalli-li-volkovich-o2e-eq-s2e" where
   topic := "structural complexity"
   sources := [
     { paper := GajulapalliLiVolkovich2024,
-      theorem := "Section 3 Definitions 8 and 10 and Section 5 Corollary 37",
+      theorem := "Section 2.1 Definitions 8 and 10 and Section 4.1 Corollary 37",
       locator := "LIPIcs 323 (FSTTCS 2024), pp. 23:9 and 23:15" }
   ]
   theorems := [Cslib.Complexity.O2E_eq_S2E]
@@ -68,5 +68,5 @@ register_result "gajulapalli-li-volkovich-o2e-eq-s2e" where
     mem_S2P_iff_exists_mem_S2TIME, mem_O2P_iff_exists_mem_O2TIME, and S2TIME/O2TIME/S2E/O2E \
     definitions for faithfulness and non-vacuity. Verified GajulapalliLiVolkovich2024 against \
     LIPIcs PDF (https://drops.dagstuhl.de/storage/00lipics/lipics-vol323-fsttcs2024/\
-    LIPIcs.FSTTCS.2024.23/LIPIcs.FSTTCS.2024.23.pdf, SHA-256 89419b1dc96a2498) at §3 Defs. 8 \
-    & 10 (p. 23:9) and §5 Cor. 37 (p. 23:15)."
+    LIPIcs.FSTTCS.2024.23/LIPIcs.FSTTCS.2024.23.pdf, SHA-256 89419b1dc96a2498) at §2.1 Defs. 8 \
+    & 10 (p. 23:9) and §4.1 Cor. 37 (p. 23:15)."

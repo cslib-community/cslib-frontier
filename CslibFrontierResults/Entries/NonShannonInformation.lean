@@ -104,7 +104,7 @@ register_result "matus-second-infinite-family" where
     { paper := DoughertyFreilingZeger2011,
       theorem := "Section V Theorem 5 eq. (38), Section VI Theorem 6 eq. (48), and Section IX \
         eq. (81)",
-      locator := "arXiv:1104.3602v1, pp. 9–10 and p. 21" },
+      locator := "arXiv:1104.3602v1, pp. 8–10 and p. 21" },
     { paper := CsirmazCsirmaz2025,
       theorem := "Section 9 Theorem 22 eq. (29)",
       locator := "arXiv:2512.23316v2, p. 34" }
@@ -131,7 +131,7 @@ register_result "matus-second-infinite-family" where
     entropy expressions (ingletonExpr, matusFiveExpr, matusFiveAltExpr, matusSecondExpr, \
     matusSecondExpr_eq_classic) term-by-term. Verified DoughertyFreilingZeger2011 \
     (https://arxiv.org/pdf/1104.3602v1.pdf, SHA-256 0e46a1700e59d99a) at §V Thm. 5 eq. (38) \
-    (p. 9), §VI Thm. 6 eq. (48) (p. 10), and §IX eq. (81) (p. 21), and CsirmazCsirmaz2025 \
+    (pp. 8–9), §VI Thm. 6 eq. (48) (pp. 9–10), and §IX eq. (81) (p. 21), and CsirmazCsirmaz2025 \
     (https://arxiv.org/pdf/2512.23316v2.pdf, SHA-256 9dda45a1169f2edb) at §9 Thm. 22 eq. (29) \
     (p. 34). Moved paywalled Matus2007 (IEEE ISIT 2007) credit to scope."
   scope := "Finite-alphabet random variables over Cslib.Probability.PMF. Proves Matúš's \
