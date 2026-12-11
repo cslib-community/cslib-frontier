@@ -194,6 +194,23 @@ theorem l2OpNorm_conj_unitary {U : Matrix ι ι ℂ} (hU : U ∈ unitaryGroup ι
     simpa only [star_eq_conjTranspose] using Unitary.star_mem hU
   rw [l2OpNorm_mul_unitary hU, l2OpNorm_unitary_mul hUstar]
 
+/-- Every unitary matrix on a nonempty finite index type has L2 operator norm `1`. -/
+theorem l2OpNorm_eq_one_of_mem_unitaryGroup [Nonempty ι]
+    {U : Matrix ι ι ℂ} (hU : U ∈ unitaryGroup ι ℂ) : ‖U‖ = 1 := by
+  have h1 : Matrix.toEuclideanCLM (n := ι) (𝕜 := ℂ) (1 : Matrix ι ι ℂ) =
+      ContinuousLinearMap.id ℂ (EuclideanSpace ℂ ι) := by
+    ext v i
+    change (1 *ᵥ v.ofLp) i = v.ofLp i
+    rw [Matrix.one_mulVec]
+  have : Nontrivial (EuclideanSpace ℂ ι) := by
+    obtain ⟨i₀⟩ := ‹Nonempty ι›
+    exact ⟨⟨WithLp.toLp 2 (fun _ => (1 : ℂ)), 0, fun h =>
+      one_ne_zero (congrFun (congrArg WithLp.ofLp h) i₀)⟩⟩
+  calc ‖U‖ = ‖U * 1‖ := by rw [Matrix.mul_one]
+    _ = ‖(1 : Matrix ι ι ℂ)‖ := l2OpNorm_unitary_mul hU 1
+    _ = ‖Matrix.toEuclideanCLM (n := ι) (𝕜 := ℂ) (1 : Matrix ι ι ℂ)‖ := Matrix.l2_opNorm_def 1
+    _ = 1 := by rw [h1, ContinuousLinearMap.norm_id]
+
 /-- The L2 operator norm of a commutator satisfies `‖[A, B]‖ ≤ 2 ‖A‖ ‖B‖`. -/
 theorem l2OpNorm_commutator_le (A B : Matrix ι ι ℂ) :
     ‖commutator A B‖ ≤ 2 * ‖A‖ * ‖B‖ := by

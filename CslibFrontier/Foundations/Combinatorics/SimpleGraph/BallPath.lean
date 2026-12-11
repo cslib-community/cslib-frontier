@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, `Mathlib/Combinatorics/SimpleGraph/Metric.lean`)
 
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GraphBall
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
@@ -307,6 +308,61 @@ theorem edist_pathGraph {N : ℕ} (i j : Fin N) :
       |>.exists_walk_length_eq_edist
     rw [← hp]
     exact_mod_cast pathGraph_length_walk p
+
+/-- Every vertex of `SimpleGraph.pathGraph n` has degree at most `2`. -/
+theorem degree_pathGraph_le_two (n : ℕ) [DecidableRel (pathGraph n).Adj] (v : Fin n) :
+    (pathGraph n).degree v ≤ 2 := by
+  have hsub : ((pathGraph n).neighborFinset v).image Fin.val ⊆
+      ({v.val + 1, v.val - 1} : Finset ℕ) := by
+    intro k hk
+    obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp hk
+    rw [mem_neighborFinset, pathGraph_adj] at hw
+    simp only [Finset.mem_insert, Finset.mem_singleton]
+    rcases hw with h | h
+    · exact Or.inl h.symm
+    · exact Or.inr (by omega)
+  calc (pathGraph n).degree v
+      = ((pathGraph n).neighborFinset v).card := rfl
+    _ = (((pathGraph n).neighborFinset v).image Fin.val).card :=
+        (Finset.card_image_of_injective _ Fin.val_injective).symm
+    _ ≤ ({v.val + 1, v.val - 1} : Finset ℕ).card := Finset.card_le_card hsub
+    _ ≤ 2 := Finset.card_le_two
+
+/-- A closed `R`-ball around a single vertex in `SimpleGraph.pathGraph n` has cardinality at most
+`2 * R + 1`. -/
+theorem card_graphBall_pathGraph_singleton_le (n : ℕ) (i : Fin n) (R : ℕ) :
+    (graphBall (pathGraph n) {i} R).card ≤ 2 * R + 1 := by
+  have hsub : (graphBall (pathGraph n) {i} R).image Fin.val ⊆
+      Finset.Icc (i.val - R) (i.val + R) := by
+    intro k hk
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hk
+    rw [mem_graphBall_iff] at hv
+    obtain ⟨u, hu, huv⟩ := hv
+    rw [Finset.mem_singleton.mp hu, edist_pathGraph] at huv
+    have hnat : (v.val - i.val) + (i.val - v.val) ≤ R := by exact_mod_cast huv
+    exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
+  calc (graphBall (pathGraph n) {i} R).card
+      = ((graphBall (pathGraph n) {i} R).image Fin.val).card :=
+        (Finset.card_image_of_injective _ Fin.val_injective).symm
+    _ ≤ (Finset.Icc (i.val - R) (i.val + R)).card := Finset.card_le_card hsub
+    _ = i.val + R + 1 - (i.val - R) := Nat.card_Icc _ _
+    _ ≤ 2 * R + 1 := by omega
+
+/-- The extended graph distance between the two endpoints of `SimpleGraph.pathGraph n` (`n ≥ 1`)
+is `n - 1`. -/
+theorem setEdist_pathGraph_endpoints {n : ℕ} (hn : 1 ≤ n) :
+    setEdist (pathGraph n) {⟨0, by omega⟩} {⟨n - 1, by omega⟩} = ((n - 1 : ℕ) : ℕ∞) := by
+  refine le_antisymm ?_ ?_
+  · calc setEdist (pathGraph n) {⟨0, by omega⟩} {⟨n - 1, by omega⟩}
+        ≤ (pathGraph n).edist ⟨0, by omega⟩ ⟨n - 1, by omega⟩ :=
+          setEdist_le_of_mem _ (Finset.mem_singleton_self _) (Finset.mem_singleton_self _)
+      _ = ((n - 1 : ℕ) : ℕ∞) := by
+          rw [edist_pathGraph]
+          simp only [Nat.sub_zero, Nat.zero_sub, add_zero]
+  · rw [le_setEdist_iff]
+    intro u hu v hv
+    rw [Finset.mem_singleton.mp hu, Finset.mem_singleton.mp hv, edist_pathGraph]
+    simp only [Nat.sub_zero, Nat.zero_sub, add_zero, le_rfl]
 
 end Path
 
