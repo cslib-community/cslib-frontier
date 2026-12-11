@@ -221,81 +221,62 @@ private theorem balancedSchedule_construct_of_scopes {n' Q r b w : ℕ}
   have hb_edge : ∀ e : Fin edges.length,
       #{e' : Fin edges.length | (edge e').2 = (edge e).2} ≤ b := fun e =>
     (Finset.card_le_card_of_injOn (fun e' => (edge e').1)
-      (fun e' he' => by
-        rw [mem_coe, mem_filter] at he'
-        exact mem_filter.mpr ⟨mem_univ _, by
-          rw [← he'.2]
-          exact (finToScopeIncidence n' augScopes e').2.property⟩)
-      (fun e₁ he₁ e₂ he₂ hf_eq => by
-        rw [mem_coe, mem_filter] at he₁ he₂
-        exact hinj_edge (Prod.ext hf_eq (he₁.2.trans he₂.2.symm)))).trans (hb (edge e).2)
+      (fun e' he' => mem_filter.mpr ⟨mem_univ _,
+        (mem_filter.mp he').2 ▸ (finToScopeIncidence n' augScopes e').2.property⟩)
+      (fun _ he₁ _ he₂ hf_eq => hinj_edge (Prod.ext hf_eq
+        ((mem_filter.mp he₁).2.trans (mem_filter.mp he₂).2.symm)))).trans (hb (edge e).2)
   have hw_edge : ∀ e : Fin edges.length,
       #{e' : Fin edges.length | (edge e').1 = (edge e).1} ≤ w := fun e =>
     (Finset.card_le_card_of_injOn (fun e' => (edge e').2)
-      (fun e' he' => by
-        rw [mem_coe, mem_filter] at he'
-        rw [← he'.2]
-        exact (finToScopeIncidence n' augScopes e').2.property)
-      (fun e₁ he₁ e₂ he₂ hv_eq => by
-        rw [mem_coe, mem_filter] at he₁ he₂
-        exact hinj_edge (Prod.ext (he₁.2.trans he₂.2.symm) hv_eq))).trans (hw (edge e).1)
+      (fun e' he' => (mem_filter.mp he').2 ▸ (finToScopeIncidence n' augScopes e').2.property)
+      (fun _ he₁ _ he₂ hv_eq => hinj_edge (Prod.ext
+        ((mem_filter.mp he₁).2.trans (mem_filter.mp he₂).2.symm) hv_eq))).trans (hw (edge e).1)
   have hpow : (r ^ Q) ^ 2 = r ^ (2 * Q) := by rw [← pow_mul, mul_comm Q 2]
   have hinc' : 2 * (b + w) * ((r ^ Q) ^ 2) ^ 2 ≤ edges.length := by
     rwa [length_scopeIncidencesList, hpow]
   obtain ⟨hempty, hocc_inc, hocc_grp⟩ :=
     BalancedSchedules.constructBalancedSchedules_balanced hr hQ hn edge hb_edge hw_edge hbw
       hinc' hgrp
+  rw [hedges_eq] at hempty hocc_inc hocc_grp
   have hwf := BalancedSchedules.wf_constructBalancedSchedules n' augScopes.length Q r (b + w) edges
   let a := BalancedSchedules.constructedVarSchedule hr n' augScopes.length Q (b + w) edges
   let d := BalancedSchedules.constructedFactorSchedule hr n' augScopes.length Q (b + w) edges
   have ha_eq : varAssignOfList hr n' Q scheds.1 = a := by
     funext v t
     apply Fin.ext
-    have hv_lt : v.val < scheds.1.length := by
-      rw [BalancedSchedules.length_fst_constructBalancedSchedules]
-      exact v.isLt
+    have hv_lt : v.val < scheds.1.length :=
+      (BalancedSchedules.length_fst_constructBalancedSchedules ..).symm ▸ v.isLt
     rw [val_varAssignOfList, normalizeVarSchedules, List.getD_map_range _ [] v.isLt]
     dsimp only [scheds]
-    rw [getD_normalizeScheduleWord_eq_wordToSchedule hr (hwf.1 _ (List.getD_mem [] hv_lt)).2 t]
-    simp only [a, BalancedSchedules.constructedVarSchedule]
+    exact getD_normalizeScheduleWord_eq_wordToSchedule hr (hwf.1 _ (List.getD_mem [] hv_lt)).2 t
   have hd_eq : factorAssignOfList hr n' Q augScopes scheds.2 = d := by
     funext f t
     apply Fin.ext
     by_cases hemp : scope f = ∅
     · have hno_e : ¬ ∃ e : Fin edges.length, (edge e).1 = f := by
         rintro ⟨e, rfl⟩
-        have hmem : (edge e).2 ∈ scope (edge e).1 := (finToScopeIncidence n' augScopes e).2.property
-        rw [hemp] at hmem
-        exact notMem_empty _ hmem
-      have hd0 : d f = fun _ => ⟨0, hr⟩ := by
-        dsimp only [d]
-        rw [← hedges_eq]
-        exact hempty f hno_e
-      rw [factorAssignOfList_of_empty hr n' Q augScopes _ hemp t, hd0]
-    · have hf_lt : f.val < scheds.2.length := by
-        rw [BalancedSchedules.length_snd_constructBalancedSchedules]
-        exact f.isLt
+        exact notMem_empty _ (hemp ▸ show (edge e).2 ∈ scope (edge e).1 from
+          (finToScopeIncidence n' augScopes e).2.property)
+      rw [factorAssignOfList_of_empty hr n' Q augScopes _ hemp t,
+        show d f = _ from hempty f hno_e]
+    · have hf_lt : f.val < scheds.2.length :=
+        (BalancedSchedules.length_snd_constructBalancedSchedules ..).symm ▸ f.isLt
       have hfalse : (canonicalScopeVars n' (augScopes.getD f.val [])).isEmpty = false :=
         Bool.eq_false_iff.mpr fun h => hemp ((canonicalScopeVars_isEmpty_iff n' augScopes f).mp h)
       rw [val_factorAssignOfList, normalizeScopeSchedules, List.getD_map_range _ [] f.isLt]
       simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
       dsimp only [scheds]
-      rw [getD_normalizeScheduleWord_eq_wordToSchedule hr (hwf.2 _ (List.getD_mem [] hf_lt)).2 t]
-      simp only [d, BalancedSchedules.constructedFactorSchedule]
-  refine ⟨fun u => ?_, fun t g => ?_⟩
-  · rw [ha_eq, hd_eq]
-    have hcard_inc : Fintype.card (ScopeIncidence scope) = edges.length := by
-      simpa only [Fintype.card_fin] using Fintype.card_congr (scopeIncidenceEquivFin n' augScopes)
-    have hocc_eq : occupancy (incidenceLabel (scopeVarOf scope) (scopeFactorOf scope) a d) u =
-        occupancy (fun i : Fin edges.length => (a (edge i).2, d (edge i).1)) u :=
-      Fintype.card_congr ((scopeIncidenceEquivFin n' augScopes).subtypeEquiv fun e => by
-        simp only [edge, incidenceLabel, finToScopeIncidence_scopeIncidenceEquivFin])
-    have hu := hocc_inc u
-    rw [hedges_eq] at hu
-    rwa [hcard_inc, hocc_eq, ← hpow]
-  · rw [ha_eq]
-    have hg := hocc_grp t g
-    rwa [hedges_eq] at hg
+      exact getD_normalizeScheduleWord_eq_wordToSchedule hr (hwf.2 _ (List.getD_mem [] hf_lt)).2 t
+  refine ⟨fun u => ?_, fun t g => ha_eq ▸ hocc_grp t g⟩
+  rw [ha_eq, hd_eq]
+  have hcard_inc : Fintype.card (ScopeIncidence scope) = edges.length := by
+    simpa only [Fintype.card_fin] using Fintype.card_congr (scopeIncidenceEquivFin n' augScopes)
+  have hocc_eq : occupancy (incidenceLabel (scopeVarOf scope) (scopeFactorOf scope) a d) u =
+      occupancy (fun i : Fin edges.length => (a (edge i).2, d (edge i).1)) u :=
+    Fintype.card_congr ((scopeIncidenceEquivFin n' augScopes).subtypeEquiv fun e => by
+      simp only [edge, incidenceLabel, finToScopeIncidence_scopeIncidenceEquivFin])
+  rw [hcard_inc, hocc_eq, ← hpow]
+  exact hocc_inc u
 
 /-- Under `checkBranchFeasible N₀_branch (n', eqs') = true`, the clamped schedule parameters in
 `evalBoundedIncidenceBranch (prepareBranchEvalInput (n', eqs'))` equal the unclamped schedule

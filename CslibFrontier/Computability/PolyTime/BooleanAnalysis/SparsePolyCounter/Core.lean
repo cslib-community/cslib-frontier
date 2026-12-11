@@ -46,7 +46,8 @@ replacement-design or parity-context build chains.
   `checkCanonicalEquation_eq_true_iff`, `checkCanonicalSystem_eq_true_iff`: boolean checker specs.
 * `countSystemExhaustive_eq_rootCount`: unconditional agreement between `countSystemExhaustive`
   and `HeavyBranchFold.rootCount`.
-* `card_equationScope_toFinsetEquation`, `scopeWidthOn_eq_length_equationVars`,
+* `card_equationScope_toFinsetEquation`, `varIncidence_toFinsetEquation_eq_varDegree`,
+  `scopeWidthOn_eq_length_equationVars`,
   `length_mem_le_sysMaxDegree`, `sysMaxDegree_le_iff`, `one_le_branchMaxFactorIncidence`,
   `one_le_branchMaxFactorWidth`, `le_branchAugmentedIncidence`, `branchAugmentedIncidence_le_mul`,
   `feasible_of_checkBranchFeasible`, `exists_threshold_checkBranchFeasible_eq_true`:
@@ -347,33 +348,32 @@ theorem one_le_branchMaxFactorWidth (n' : ℕ) (eqs' : List (List (List ℕ))) :
 theorem le_branchAugmentedIncidence (n' : ℕ) (eqs' : List (List (List ℕ))) :
     n' ≤ branchAugmentedIncidence n' eqs' := Nat.le_add_left _ _
 
+/-- Variable incidence in the `Finset` equation scopes of `eqs'` equals `varDegree v eqs'`. -/
+theorem varIncidence_toFinsetEquation_eq_varDegree (n' : ℕ) (eqs' : List (List (List ℕ)))
+    (v : Fin n') :
+    varIncidence (univ : Finset (Fin eqs'.length))
+      (fun i : Fin eqs'.length => equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])) v =
+      varDegree (v : ℕ) eqs' := by
+  simp only [varIncidence, varDegree, List.countP_eq_card_filter_getElem,
+    decide_eq_true_eq, HeavyBranchFold.mem_equationScope_toFinsetEquation, List.any_eq_true,
+    mem_equationVars]
+
 /-- Total neutral-augmented incidence is bounded by `branchMaxFactorIncidence n' eqs' * n'`. -/
 theorem branchAugmentedIncidence_le_mul (n' : ℕ) (eqs' : List (List (List ℕ))) :
     branchAugmentedIncidence n' eqs' ≤ branchMaxFactorIncidence n' eqs' * n' := by
-  unfold branchAugmentedIncidence branchMaxFactorIncidence
-  rw [Nat.add_one_mul]
+  rw [branchAugmentedIncidence, branchMaxFactorIncidence, Nat.add_one_mul]
   refine Nat.add_le_add_right ?_ n'
-  have hsum : (eqs'.map (scopeWidthOn n')).sum = ∑ v : Fin n', varDegree v.val eqs' := by
-    rw [← Fin.sum_univ_fun_getElem (f := fun eq => scopeWidthOn n' eq)]
-    trans ∑ i : Fin eqs'.length,
-        ∑ v : Fin n', if v ∈ equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])
-          then (1 : ℕ) else 0
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      rw [← card_equationScope_toFinsetEquation, Finset.sum_ite_mem, Finset.univ_inter,
-        Finset.sum_const, smul_eq_mul, mul_one, Fin.getElem_fin]
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_boole, Nat.cast_id]
-      simp only [varDegree, List.countP_eq_card_filter_getElem, decide_eq_true_eq,
-        HeavyBranchFold.mem_equationScope_toFinsetEquation, List.any_eq_true, mem_equationVars]
+  let sc (i : Fin eqs'.length) := equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])
+  have hsum : (eqs'.map (scopeWidthOn n')).sum = ∑ v : Fin n', varIncidence univ sc v := by
+    rw [sum_varIncidence_eq_totalIncidence univ univ sc fun _ _ => Finset.subset_univ _,
+      totalIncidence, ← Fin.sum_univ_fun_getElem (f := fun eq => scopeWidthOn n' eq)]
+    exact Finset.sum_congr rfl fun i _ => (card_equationScope_toFinsetEquation n' eqs'[i]).symm
   rw [hsum]
-  calc ∑ v : Fin n', varDegree v.val eqs'
-      ≤ ∑ _v : Fin n', ((List.range n').map fun v => varDegree v eqs').foldl max 0 :=
-        Finset.sum_le_sum fun v _ =>
-          List.le_max_of_mem (l := 0 :: (List.range n').map (varDegree · eqs'))
-            (List.mem_cons_of_mem 0 (List.mem_map_of_mem (List.mem_range.mpr v.isLt)))
-    _ = ((List.range n').map fun v => varDegree v eqs').foldl max 0 * n' := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_comm]
+  exact (Finset.sum_le_card_nsmul univ _ _ fun v _ =>
+    (varIncidence_toFinsetEquation_eq_varDegree n' eqs' v).trans_le <|
+      List.le_max_of_mem (l := 0 :: (List.range n').map (varDegree · eqs'))
+        (List.mem_cons_of_mem 0 (List.mem_map_of_mem (List.mem_range.mpr v.isLt)))).trans_eq
+    (by rw [Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_comm])
 
 /-- Soundness of `checkBranchFeasible`: passing certifies `N₀_branch ≤ n'`, canonical `< n'`
 equations, and `ReplacementParams.Feasible` at `prepareBranchEvalInput`. -/

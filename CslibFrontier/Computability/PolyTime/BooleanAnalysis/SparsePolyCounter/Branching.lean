@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.FineGrained.ReplacementSche
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Ring
 
@@ -62,18 +61,9 @@ public section
 /-! ### 1. Branch Scope Invariants and `ReplacementDesign` Bridge -/
 
 /-- Neutral-augmented scope family on `Fin eqs'.length ⊕ Fin n'` associated to `(n', eqs')`. -/
-def branchNeutralScope (n' : ℕ) (eqs' : List (List (List ℕ))) :
+@[expose] def branchNeutralScope (n' : ℕ) (eqs' : List (List (List ℕ))) :
     Fin eqs'.length ⊕ Fin n' → Finset (Fin n') :=
   withNeutralScope fun i => equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])
-
-private theorem varIncidence_toFinsetEquation_eq_varDegree (n' : ℕ) (eqs' : List (List (List ℕ)))
-    (v : Fin n') :
-    varIncidence (univ : Finset (Fin eqs'.length))
-      (fun i : Fin eqs'.length => equationScope (HeavyBranchFold.toFinsetEquation n' eqs'[i])) v =
-      varDegree (v : ℕ) eqs' := by
-  simp only [varIncidence, varDegree, List.countP_eq_card_filter_getElem,
-    decide_eq_true_eq, HeavyBranchFold.mem_equationScope_toFinsetEquation, List.any_eq_true,
-    mem_equationVars]
 
 /-- The total incidence of `branchNeutralScope n' eqs'` equals `branchAugmentedIncidence`. -/
 theorem sum_card_branchNeutralScope (n' : ℕ) (eqs' : List (List (List ℕ))) :
@@ -278,29 +268,21 @@ theorem checkTopFeasible_mkPaperSparseInput_of_le {N₀_top n k_deg : ℕ}
     (hdeg : ∀ eq ∈ eqs, ∀ m ∈ eq, m.length ≤ k_deg) :
     checkTopFeasible N₀_top (mkPaperSparseInput n k_deg eqs) = true := by
   have hn2 : 2 ≤ n := le_trans (le_max_right _ _) hn
-  have hlam_nz : ¬Nat.clog 2 n = 0 := by
-    have := Nat.clog_pos Nat.one_lt_two (by omega : 1 < n)
-    omega
+  have hlam_nz : Nat.clog 2 n ≠ 0 := (Nat.clog_pos Nat.one_lt_two (by omega)).ne'
   set M := branchAugmentedIncidence n eqs
   set s := max 1 (ParameterCheck.heavyIncidenceCutoff 1 n)
   set b₀ := max 1 (ParameterCheck.heavyIncidenceCutoff M n)
   have hs_eq : s = (Nat.clog 2 n - 1).sqrt + 1 := by
-    have hc : ParameterCheck.heavyIncidenceCutoff 1 n = (Nat.clog 2 n - 1).sqrt + 1 := by
-      unfold ParameterCheck.heavyIncidenceCutoff
-      simp only [hlam_nz, ↓reduceIte]
-      rw [show 1 + n - 1 = n by omega, Nat.div_self (by omega : 0 < n), one_mul]
-    dsimp only [s]
-    rw [hc]
+    simp only [s, ParameterCheck.heavyIncidenceCutoff, hlam_nz, ↓reduceIte,
+      show 1 + n - 1 = n by omega, Nat.div_self (by omega : 0 < n), one_mul]
     omega
   have hM_le : M ≤ ((M + n - 1) / n) * n := by
-    have := Nat.div_add_mod (M + n - 1) n
-    have := Nat.mod_lt (M + n - 1) (by omega : 0 < n)
-    rw [Nat.mul_comm]
+    have := Nat.lt_mul_div_succ (M + n - 1) (by omega : 0 < n)
+    rw [Nat.mul_add_one, Nat.mul_comm] at this
     omega
   have hb₀_ge : ((M + n - 1) / n) * s ≤ b₀ := by
     refine le_trans ?_ (le_max_right 1 (ParameterCheck.heavyIncidenceCutoff M n))
-    unfold ParameterCheck.heavyIncidenceCutoff
-    simp only [hlam_nz, ↓reduceIte, ← hs_eq, le_rfl]
+    simp only [ParameterCheck.heavyIncidenceCutoff, hlam_nz, ↓reduceIte, ← hs_eq, le_rfl]
   have hinc : (eqs.map (scopeWidthOn n)).sum * s ≤ b₀ * n :=
     calc (eqs.map (scopeWidthOn n)).sum * s ≤ M * s := Nat.mul_le_mul_right s (Nat.le_add_right _ _)
       _ ≤ (((M + n - 1) / n) * n) * s := Nat.mul_le_mul_right s hM_le

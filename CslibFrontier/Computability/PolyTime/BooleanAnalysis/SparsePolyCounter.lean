@@ -329,14 +329,8 @@ theorem exists_real_exp_bound_countSparsePolySystem {ι : Type} {encI : ι ↪ L
   obtain ⟨_, e, S, hS, _, hcomp⟩ :=
     ExhaustiveCountFallback.exists_real_exp_bound_of_guarded_fallback hok cFast cEx
       (f := fun x => countSparsePolySystem N₀_top N₀_branch branchEval (mk x))
-      (fun x hx => by
-        simp only [Function.comp_apply] at hx
-        simp only [countSparsePolySystem, hx, ↓reduceIte]
-        rfl)
-      (fun x hx => by
-        simp only [Function.comp_apply] at hx
-        simp only [countSparsePolySystem, hx, Bool.false_eq_true, ↓reduceIte]
-        rfl)
+      (fun x hx => (ite_eq_left hx).symm)
+      (fun x hx => (ite_eq_right (Bool.eq_false_iff.mp hx)).symm)
       hs_fast hs_ex hthresh (hP0.comp hproj_len) hQ hE ht_fast'
       (fun x _ => by
         have ht := ht_ex0 ((mk x).numVars, (mk x).equations)
@@ -431,40 +425,30 @@ theorem countContextParity_eq_numPassing {N₀_top N₀_branch k_deg : ℕ}
     (hk : ∀ c ∈ φFin, c.length ≤ k_deg) :
     countContextParity N₀_top N₀_branch k_deg nOf sDivOf b₀Of φOf branchEval (ctx, rows) =
       numPassing φFin.violations (rows.map (ofList φFin.length)) := by
-  have hk_nat : ∀ c ∈ φOf ctx, c.length ≤ k_deg := by
-    rw [hφ_eq]
-    intro c hc
-    obtain ⟨c₀, hc₀, rfl⟩ := List.mem_map.mp hc
-    simpa only [List.length_map] using hk c₀ hc₀
-  have hlen : (φOf ctx).length = φFin.length := by rw [hφ_eq, List.length_map]
+  have hk_nat : ∀ c ∈ φOf ctx, c.length ≤ k_deg := hφ_eq ▸ fun _ hc =>
+    let ⟨c₀, hc₀, h⟩ := List.mem_map.mp hc
+    h ▸ (List.length_map _).trans_le (hk c₀ hc₀)
+  have hlen : (φOf ctx).length = φFin.length := hφ_eq ▸ List.length_map _
   rw [countContextParity, countSparsePolySystem_eq_rootCount hbranch]
   dsimp only [compileContextParityInput]
   rw [compileParitySystemBounded_eq_compileParitySystem hk_nat, HeavyBranchFold.rootCount,
     numPassing]
   congr 1
   ext σ
-  simp only [mem_filter, mem_univ, true_and]
-  rw [evalSystem_compileParitySystem_iff_passesTests]
-  change PassesTests (φOf ctx).violations (rows.map (ofList (φOf ctx).length))
-      (HeavyBranchFold.extendAssignment σ) ↔
-    PassesTests φFin.violations (rows.map (ofList φFin.length)) σ
-  simp only [PassesTests, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  simp only [mem_filter, mem_univ, true_and, evalSystem_compileParitySystem_iff_passesTests,
+    PassesTests, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
   have hdot (r : List Bool) :
       ofList (φOf ctx).length r ⬝ᵥ (φOf ctx).violations (HeavyBranchFold.extendAssignment σ) =
         ofList φFin.length r ⬝ᵥ φFin.violations σ := by
     unfold dotProduct
     rw [← (finCongr hlen.symm).sum_comp]
     refine sum_congr rfl fun e _ => ?_
-    simp only [finCongr_apply, ofList, Fin.val_cast, Logic.PL.CNF.violations]
+    simp only [finCongr_apply, ofList, Fin.val_cast, Logic.PL.CNF.violations, List.get_eq_getElem,
+      hφ_eq, List.getElem_map, Logic.PL.Clause.eval, List.any_map]
     congr 2
-    have hget : (φOf ctx).get (e.cast hlen.symm) =
-        (φFin.get e).map (fun l => ((l.1 : ℕ), l.2)) := by
-      simp only [List.get_eq_getElem, Fin.val_cast, hφ_eq, List.getElem_map]
-    rw [hget]
-    simp only [Logic.PL.Clause.eval, List.any_map]
     exact List.any_congr rfl fun l => by
       simp only [Function.comp_apply, Logic.PL.Literal.eval, HeavyBranchFold.extendAssignment_coe]
-  exact forall_congr' fun r => imp_congr_right fun _ => by rw [hdot r]
+  exact forall_congr' fun r => imp_congr_right fun _ => (congrArg (· = false) (hdot r)).to_iff
 
 end ContextWrapper
 

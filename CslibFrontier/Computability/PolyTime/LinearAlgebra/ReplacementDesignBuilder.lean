@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.ExchangeReplacement
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
@@ -67,6 +66,9 @@ scopes normalized to `List.replicate Q 0`; auxiliary tables cap at `min D_cap (r
   `Cslib.LinearAlgebra.computableInPolyTime_buildReplacementDesignData`,
   `Cslib.LinearAlgebra.computableInPolyTime_lookupReplacementRow`,
   `Cslib.LinearAlgebra.buildReplacementDesignData_spec`,
+  `Cslib.LinearAlgebra.length_lookupReplacementRow_le`,
+  `Cslib.LinearAlgebra.groupMeasurementMatrices_getD_eq`,
+  `Cslib.LinearAlgebra.groupMeasurementMatrices_spec`,
   `Cslib.LinearAlgebra.exists_replacementDesign_of_buildReplacementDesignData`,
   `Cslib.LinearAlgebra.exists_replacementDesign_withNeutralScopesList`.
 
@@ -962,6 +964,85 @@ def ReplacementDesignData.Refines {n_free Q r A₀ R : ℕ} {τ : ℚ}
     ∀ e : ScopeIncidence scope, g ≠ D.factorAssign (scopeFactorOf scope e) t →
       evalVarReplacementRow Q r A₀ R D.place (scopeVarOf scope) e (nodePoint t) ξ = 0)
 
+/-- Every looked-up replacement-row coefficient table from `buildReplacementDesignData` has at most
+`n_free` rows (`n_free` on present incidences and `0` on absent ones). -/
+theorem length_lookupReplacementRow_le {n_free D_cap Q r A₀ R : ℕ}
+    (scopes schedVar schedScope : List (List ℕ)) (f v : ℕ) :
+    let data := buildReplacementDesignData n_free D_cap Q r A₀ R scopes schedVar schedScope
+    (data.lookupReplacementRow f v).length ≤ n_free := by
+  intro data
+  change (data.replacementRows.getD (data.incidences.idxOf (f, v)) []).length ≤ n_free
+  by_cases hlt : data.incidences.idxOf (f, v) < data.replacementRows.length
+  · rw [List.getD_eq_getElem _ [] hlt]
+    obtain ⟨e, _, he⟩ := List.mem_map.mp (show _ ∈ List.map _ _ from List.getElem_mem hlt)
+    simpa only [← he, pullbackReplacementRow] using (isTableShape_tabulateTable n_free R _).1.le
+  · rw [List.getD_eq_default _ [] (Nat.not_lt.mp hlt)]
+    simp
+
+/-- Each per-group measurement matrix entry `(t, g)` of `buildReplacementDesignData` restricts
+`data.measurementMatrix` to the columns of the corresponding variable group `(t, g)`. -/
+theorem groupMeasurementMatrices_getD_eq {n_free D_cap Q r A₀ R : ℕ}
+    (scopes schedVar schedScope : List (List ℕ)) (t : Fin Q) (g : Fin r) :
+    let data := buildReplacementDesignData n_free D_cap Q r A₀ R scopes schedVar schedScope
+    (data.groupMeasurementMatrices.getD t.val []).getD g.val [] =
+      restrictGroupColumns ((data.varGroups.getD t.val []).getD g.val [])
+        data.measurementMatrix := by
+  simp only [buildReplacementDesignData, List.map_map, List.getD_map_range _ [] t.isLt,
+    Function.comp_apply, List.getD_map_range _ [] g.isLt]
+
+/-- Shape and `ℓ₁`-norm bounds on the per-group restricted measurement matrices built by
+`buildReplacementDesignData`. -/
+theorem groupMeasurementMatrices_spec {n_free D_cap Q r A₀ R : ℕ}
+    (scopes schedVar schedScope : List (List ℕ)) (hD_cap : r ^ (2 * Q) ≤ D_cap)
+    (t : Fin Q) (g : Fin r) :
+    let data := buildReplacementDesignData n_free D_cap Q r A₀ R scopes schedVar schedScope
+    let Vg := (data.varGroups.getD t.val []).getD g.val []
+    let Ctg := (data.groupMeasurementMatrices.getD t.val []).getD g.val []
+    (∀ w ∈ Vg, w < n_free) ∧ Ctg.length = data.measurementMatrix.length ∧
+      ∀ row ∈ Ctg, row.length = Vg.length ∧ (row.map Int.natAbs).sum ≤ r ^ (2 * Q) := by
+  intro data Vg Ctg
+  have hr : 1 ≤ r := Nat.succ_le_of_lt (Nat.zero_le g.val |>.trans_lt g.isLt)
+  have hVg_eq : Vg = varGroupList (normalizeVarSchedules n_free Q r schedVar) t.val g.val := by
+    dsimp only [Vg, data, buildReplacementDesignData]
+    rw [List.getD_map_range _ [] t.isLt, List.getD_map_range _ [] g.isLt]
+  have hVg_lt : ∀ w ∈ Vg, w < n_free := fun w hw => by
+    rw [hVg_eq, mem_varGroupList] at hw
+    simpa only [length_normalizeVarSchedules] using hw.1
+  have hCtg_eq : Ctg = restrictGroupColumns Vg data.measurementMatrix :=
+    groupMeasurementMatrices_getD_eq scopes schedVar schedScope t g
+  refine ⟨hVg_lt, by rw [hCtg_eq, restrictGroupColumns, List.length_map], fun row hrow => ?_⟩
+  rw [hCtg_eq, restrictGroupColumns, List.mem_map] at hrow
+  obtain ⟨fullRow, hfull, rfl⟩ := hrow
+  refine ⟨List.length_map _,
+    (sum_natAbs_restrictGroupRow_le (hVg_eq ▸ nodup_varGroupList _ t.val g.val) fullRow).trans ?_⟩
+  dsimp only [data, buildReplacementDesignData] at hfull
+  rw [pullbackMeasurementMatrix, List.mem_flatMap] at hfull
+  obtain ⟨c, _, hfull_map⟩ := hfull
+  obtain ⟨auxRow, haux, rfl⟩ := List.mem_map.mp hfull_map
+  have haux_abs : ∀ z ∈ auxRow, |z| ≤ 1 := fun z hz =>
+    abs_mem_auxMeasurementRowsBounded_le_one haux hz
+  rw [auxMeasurementRowsBounded_eq_auxMeasurementRows hD_cap] at haux
+  have haux_len : auxRow.length = r ^ (2 * Q) :=
+    (isTableShape_auxMeasurementRows Q r A₀ R).2 auxRow haux
+  let labels := incidenceLabelsList n_free Q r scopes schedVar schedScope
+  have hpls_lt : ∀ p ∈ (fiberRanks labels).zip labels, p.2 < auxRow.length := by
+    intro p hp
+    obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hp
+    have hl : idx < labels.length := by
+      simpa only [List.length_zip, length_fiberRanks, Nat.min_self] using hidx
+    have hmem : labels[idx] ∈ incidenceLabelsList n_free Q r scopes schedVar schedScope :=
+      List.getElem_mem hl
+    rw [haux_len, List.getElem_zip]
+    rw [incidenceLabelsList_eq_ofFn hr] at hmem
+    obtain ⟨i, hi_eq⟩ := List.mem_ofFn.mp hmem
+    exact hi_eq ▸ encodeAuxLabel_lt _
+  have haux_sum := List.sum_le_length_nsmul (auxRow.map Int.natAbs) 1 fun _ hz => by
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hz
+    exact Int.ofNat_le.mp (Int.natCast_natAbs y ▸ haux_abs y hy)
+  rw [List.length_map, smul_eq_mul, mul_one] at haux_sum
+  exact (sum_natAbs_pullbackMeasurementRow_le (nodup_zip_fiberRanks labels) hpls_lt c).trans
+    (haux_sum.trans_eq haux_len)
+
 /-- **Main Lemma 4.7 semantic specification (`buildReplacementDesignData_spec`)**:
 under Lemma 4.7's cap, interval, binomial-tail, and `BalancedSchedule` hypotheses,
 `buildReplacementDesignData` refines `constructedReplacementDesign`. -/
@@ -1081,10 +1162,9 @@ theorem buildReplacementDesignData_spec {n_free D_cap Q r A₀ R b : ℕ} {τ : 
     exact hvarOf_comp ▸ (varReplacementRowScaledInt_comp_equiv Q r A₀ R eqv plFin varOfFin e i).symm
   · let Vtg := varGroupList (normalizeVarSchedules n_free Q r schedVar) t.val g.val
     have hCtg_d : (data.groupMeasurementMatrices.getD t.val []).getD g.val [] =
-        restrictGroupColumns Vtg data.measurementMatrix := by
-      dsimp only [data, buildReplacementDesignData, Vtg]
-      rw [List.map_map, List.getD_map_range _ [] t.isLt, Function.comp_apply, List.map_map,
-        List.getD_map_range _ [] g.isLt, Function.comp_apply]
+        restrictGroupColumns Vtg data.measurementMatrix :=
+      (groupMeasurementMatrices_getD_eq scopes schedVar schedScope t g).trans
+        (congrArg (fun V => restrictGroupColumns V data.measurementMatrix) (hVtg_eq t g))
     rw [hVtg_eq t g, hCtg_d] at hker_ctg
     have hVtg_lt : ∀ v ∈ Vtg, v < n_free := fun v hv => by
       simpa only [length_normalizeVarSchedules] using (mem_varGroupList.mp hv).1
