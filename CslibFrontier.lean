@@ -11575,6 +11575,7 @@ public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.Sig
 public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 public import CslibFrontier.Crypto.Computational.Pairing.SOK
+public import CslibFrontier.Computability.WordRAM.FourRussians.AlgoReduce
 public import CslibFrontier.Crypto.Primitives.HQC.SupportProbability
 public import CslibFrontier.Computability.PolyTime.CSP.CrossAdjacentTransposition
 public import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
