@@ -65,9 +65,10 @@ local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n
   (Fin n → A) (Fin n → B) ι κ
 
 /-- Alice's full-question law, conditional on the shared questions and noisy messages. -/
-noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) :=
+@[expose] noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) :=
   (pi fun j : Free => aliceGivenMessage G.questions α (t.halves j)).map
-    (appendQuestions C (Prod.fst ∘ t.questions))
+    (fun x => (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Option X).symm
+      (Prod.fst ∘ t.questions, x))
 
 /-- The independent Bob question law at a free coordinate of the retained information. -/
 @[expose] noncomputable def bobQuestionGivenInfo (t : Info) (j : Free) : PMF (Option Y) :=
@@ -77,6 +78,13 @@ noncomputable def aliceQuestionsGivenInfo (t : Info) : PMF (Fin n → Option X) 
 def completeBobQuestions (e : Fin m ≃ Free) (t : Info) (y : Fin m → Option Y) :
     Fin n → Option Y :=
   appendQuestions C (Prod.snd ∘ t.questions) (y ∘ e.symm)
+
+omit [Fintype X] [Fintype Y] in
+/-- On a checked coordinate, `completeBobQuestions` reads the revealed checked Bob question. -/
+theorem completeBobQuestions_apply_mem (e : Fin m ≃ Free) (t : Info)
+    (y : Fin m → Option Y) {i : Fin n} (hi : i ∈ C) :
+    completeBobQuestions C e t y i = (t.questions ⟨i, hi⟩).2 := by
+  simp [completeBobQuestions, appendQuestions, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
 
 omit [Fintype X] [Fintype Y] in
 /-- On an unchecked coordinate, `completeBobQuestions` reads the renumbered free tuple. -/
@@ -211,7 +219,7 @@ theorem map_transcriptLaw_eq_checkedAnswersWithLabel (S : RepeatedStrategy) (e :
     pi_map_comp_injective (bobQuestionGivenInfo G α C t) e.injective
   rw [← hmap, PMF.bind_map]
   congr 1 with y
-  simp only [read, completeBobQuestions, Function.comp_def, Equiv.apply_symm_apply]
+  simp only [read, completeBobQuestions, appendQuestions, Function.comp_def, Equiv.apply_symm_apply]
 
 /-- Retain the shared transcript and a function of the question pair at each unchecked
 coordinate. -/
@@ -455,14 +463,22 @@ private theorem preimage_winsOnChecked_swap :
   cases (t.questions i).1 <;> cases (t.questions i).2 <;> rfl
 
 /-- Bob's full-question law, conditional on the shared questions and noisy messages. -/
-noncomputable def bobQuestionsGivenInfo (t : Info) : PMF (Fin n → Option Y) :=
+@[expose] noncomputable def bobQuestionsGivenInfo (t : Info) : PMF (Fin n → Option Y) :=
   (pi fun j : Free => bobGivenMessage G.questions α (t.halves j)).map
-    (appendQuestions C (Prod.snd ∘ t.questions))
+    (fun y => (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Option Y).symm
+      (Prod.snd ∘ t.questions, y))
 
 /-- Insert the checked Alice questions into the renumbered free tuple. -/
 def completeAliceQuestions (e : Fin m ≃ Free) (t : Info) (x : Fin m → Option X) :
     Fin n → Option X :=
   appendQuestions C (Prod.fst ∘ t.questions) (x ∘ e.symm)
+
+omit [Fintype X] [Fintype Y] in
+/-- On a checked coordinate, `completeAliceQuestions` reads the revealed checked Alice question. -/
+theorem completeAliceQuestions_apply_mem (e : Fin m ≃ Free) (t : Info)
+    (x : Fin m → Option X) {i : Fin n} (hi : i ∈ C) :
+    completeAliceQuestions C e t x i = (t.questions ⟨i, hi⟩).1 := by
+  simp [completeAliceQuestions, appendQuestions, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
 
 omit [Fintype X] [Fintype Y] in
 /-- On an unchecked coordinate, `completeAliceQuestions` reads the renumbered free tuple. -/
