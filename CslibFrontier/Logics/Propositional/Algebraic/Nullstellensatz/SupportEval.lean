@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 
 /-!
 # Support-weighted linear functionals for Nullstellensatz lower bounds
@@ -17,8 +18,10 @@ Given a weight function `w : Finset V → R` depending only on the variable supp
 `Cslib.Logic.PL.NS.supportEval w` defines the `R`-linear functional on `MvPolynomial V R` mapping
 each monomial `monomial μ c` to `c * w μ.support`. Because multiplication by `X v ^ 2` and `X v`
 produce identical supports, `supportEval w` automatically annihilates every ideal multiple of a
-Boolean axiom `boolAxiom v * P` (`supportEval_boolAxiom_mul`), and annihilates `X u * X v * P`
-whenever `w` vanishes on supports containing both `u` and `v` (`supportEval_X_mul_X_mul_eq_zero`).
+Boolean axiom `boolAxiom v * P` (`supportEval_boolAxiom_mul`), annihilates `X u * X v * P` whenever
+`w` vanishes on supports containing both `u` and `v` (`supportEval_X_mul_X_mul_eq_zero`), and
+annihilates `sumEqOnePoly s v * P` up to degree `< D` whenever `w` satisfies the design balance
+equation on variable sets of size `< D` (`supportEval_sumEqOnePoly_mul_eq_zero`).
 
 This shared design-functional infrastructure powers both the tight Nullstellensatz degree lower
 bound for `Lonely` (`Nullstellensatz.Lonely`) and the matching-factorial Nullstellensatz degree
@@ -33,11 +36,10 @@ lower bound for `algFPHP` (`Nullstellensatz.FunctionalPigeonhole`).
 
 * `Cslib.Logic.PL.NS.supportEval_monomial`, `Cslib.Logic.PL.NS.supportEval_one`: evaluation on
   monomials and `1`.
-* `Cslib.Logic.PL.NS.support_add_single_eq`: inserting a nonzero power of a variable adds it to the
-  exponent support.
 * `Cslib.Logic.PL.NS.supportEval_boolAxiom_mul`: vanishing on ideal multiples of Boolean axioms.
 * `Cslib.Logic.PL.NS.supportEval_X_mul_X_mul_eq_zero`: vanishing on conflict-axiom multiples.
-* `Cslib.Logic.PL.NS.card_support_le_degree`: support cardinality is at most monomial degree.
+* `Cslib.Logic.PL.NS.supportEval_sumEqOnePoly_mul_eq_zero`: vanishing on low-degree multiples of
+  sum-to-one axioms under the design balance equation.
 -/
 
 public section
@@ -50,53 +52,20 @@ variable {V R : Type*} [CommRing R]
 
 /-- The `R`-linear functional on `MvPolynomial V R` assigning weight `w μ.support` to each
 monomial `monomial μ c`. -/
-noncomputable def supportEval (w : Finset V → R) : MvPolynomial V R →ₗ[R] R where
-  toFun p := ∑ μ ∈ p.support, p.coeff μ * w μ.support
-  map_add' p q := by
-    classical
-    have hsub (r : MvPolynomial V R) (hr : r.support ⊆ p.support ∪ q.support) :
-        ∑ μ ∈ r.support, r.coeff μ * w μ.support =
-          ∑ μ ∈ p.support ∪ q.support, r.coeff μ * w μ.support :=
-      Finset.sum_subset hr fun μ _ h => by rw [notMem_support_iff.mp h, zero_mul]
-    rw [hsub (p + q) support_add, hsub p Finset.subset_union_left,
-      hsub q Finset.subset_union_right, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun μ _ => by
-      rw [show (p + q).coeff μ = p.coeff μ + q.coeff μ from (lcoeff R μ).map_add p q, add_mul]
-  map_smul' r p := by
-    classical
-    rw [RingHom.id_apply, smul_eq_mul, Finset.mul_sum]
-    have hsub : (r • p).support ⊆ p.support := fun μ hμ => by
-      rw [mem_support_iff] at hμ ⊢
-      intro h0
-      exact hμ (by simp [h0])
-    rw [Finset.sum_subset hsub fun μ _ h => by rw [notMem_support_iff.mp h, zero_mul]]
-    refine Finset.sum_congr rfl fun μ _ => by
-      rw [AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul, mul_assoc]
+noncomputable def supportEval (w : Finset V → R) : MvPolynomial V R →ₗ[R] R :=
+  (Finsupp.lsum R fun μ : V →₀ ℕ => (LinearMap.id (R := R) (M := R)).smulRight (w μ.support)).comp
+    (AddMonoidAlgebra.coeffLinearEquiv R).toLinearMap
 
 /-- `supportEval w` evaluates `monomial μ c` to `c * w μ.support`. -/
 @[simp] theorem supportEval_monomial (w : Finset V → R) (μ : V →₀ ℕ) (c : R) :
     supportEval w (monomial μ c) = c * w μ.support := by
-  classical
-  dsimp only [supportEval, LinearMap.coe_mk, AddHom.coe_mk]
-  rw [Finset.sum_subset support_monomial_subset fun s _ h => by
-    rw [notMem_support_iff.mp h, zero_mul], Finset.sum_singleton, coeff_monomial, ite_eq_left rfl]
+  simp [supportEval, monomial, AddMonoidAlgebra.lsingle]
 
 /-- `supportEval w` evaluates `1` to `w ∅`. -/
 @[simp] theorem supportEval_one (w : Finset V → R) :
     supportEval w (1 : MvPolynomial V R) = w ∅ := by
   rw [show (1 : MvPolynomial V R) = monomial 0 1 from rfl, supportEval_monomial, one_mul,
     Finsupp.support_zero]
-
-/-- Adding a nonzero exponent `k` at variable `v` inserts `v` into the support of `μ`. -/
-theorem support_add_single_eq [DecidableEq V] {k : ℕ} (hk : k ≠ 0) (v : V) (μ : V →₀ ℕ) :
-    (Finsupp.single v k + μ).support = insert v μ.support := by
-  ext u
-  simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.single_apply, Finset.mem_insert]
-  by_cases hvu : v = u
-  · subst hvu
-    simp only [↓reduceIte, true_or, iff_true]
-    omega
-  · simp [hvu, eq_comm]
 
 /-- Every support-weighted linear functional vanishes on multiples of the Boolean axioms
 `X v ^ 2 - X v`. -/
@@ -110,7 +79,9 @@ theorem supportEval_boolAxiom_mul (w : Finset V → R) (v : V) (P : MvPolynomial
       rw [boolAxiom, sq, sub_mul, mul_assoc, X, monomial_mul_monomial, one_mul,
         monomial_mul_monomial, one_mul, ← add_assoc, ← Finsupp.single_add]
     rw [hmul, map_sub, supportEval_monomial, supportEval_monomial,
-      support_add_single_eq (by decide), support_add_single_eq one_ne_zero, sub_self]
+      Finsupp.support_add_eq_union, Finsupp.support_add_eq_union,
+      Finsupp.support_single _ (by decide : (2 : ℕ) ≠ 0),
+      Finsupp.support_single _ one_ne_zero, sub_self]
   | add p q hp hq => rw [mul_add, map_add, hp, hq, add_zero]
 
 /-- If `w` vanishes on every variable set containing both `u` and `v`, then `supportEval w` vanishes
@@ -124,18 +95,41 @@ theorem supportEval_X_mul_X_mul_eq_zero {w : Finset V → R} {u v : V}
     have hmul : X u * X v * monomial μ c =
         monomial (Finsupp.single u 1 + (Finsupp.single v 1 + μ)) c := by
       rw [X, X, mul_assoc, monomial_mul_monomial, one_mul, monomial_mul_monomial, one_mul]
-    rw [hmul, supportEval_monomial, support_add_single_eq one_ne_zero,
-      support_add_single_eq one_ne_zero,
+    rw [hmul, supportEval_monomial, Finsupp.support_add_eq_union, Finsupp.support_add_eq_union,
+      Finsupp.support_single _ one_ne_zero, Finsupp.support_single _ one_ne_zero,
+      Finset.singleton_union, Finset.singleton_union,
       h _ (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)),
       mul_zero]
   | add p q hp hq => rw [mul_add, map_add, hp, hq, add_zero]
 
-/-- The number of variables in a monomial's support is at most its total degree. -/
-theorem card_support_le_degree (μ : V →₀ ℕ) : μ.support.card ≤ μ.degree := by
-  change μ.support.card ≤ μ.sum fun _ k => k
-  rw [Finsupp.sum]
-  calc μ.support.card = ∑ _v ∈ μ.support, 1 := by simp
-    _ ≤ ∑ v ∈ μ.support, μ v := Finset.sum_le_sum fun v hv =>
-        Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hv)
+/-- If `w` satisfies the design balance equation `w S = ∑ j ∈ s, w (insert (v j) S)` on every
+variable set `S` of cardinality strictly less than `D`, then `supportEval w` vanishes on
+`sumEqOnePoly s v * P` for every polynomial `P` of total degree strictly less than `D`. -/
+theorem supportEval_sumEqOnePoly_mul_eq_zero {ι : Type*} [DecidableEq V]
+    {w : Finset V → R} {s : Finset ι} {v : ι → V} {D : ℕ}
+    (hbal : ∀ S : Finset V, S.card < D → w S = ∑ j ∈ s, w (insert (v j) S))
+    {P : MvPolynomial V R} (hdeg : P.totalDegree < D) :
+    supportEval w (sumEqOnePoly s v * P) = 0 := by
+  classical
+  rw [P.as_sum, Finset.mul_sum, map_sum]
+  refine Finset.sum_eq_zero fun μ hμ => ?_
+  have hmul : sumEqOnePoly s v * monomial μ (P.coeff μ) =
+      monomial μ (P.coeff μ) - ∑ j ∈ s, monomial (Finsupp.single (v j) 1 + μ) (P.coeff μ) := by
+    rw [sumEqOnePoly, sub_mul, one_mul, Finset.sum_mul]
+    congr 1
+    exact Finset.sum_congr rfl fun j _ => by simp only [X, monomial_mul_monomial, one_mul]
+  have hcard : μ.support.card < D := by
+    have hle : μ.support.card ≤ μ.degree := by
+      simpa [Finsupp.degree_apply] using
+        Finset.sum_le_sum fun u hu => Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 hu)
+    exact lt_of_le_of_lt (hle.trans (MvPolynomial.le_totalDegree hμ)) hdeg
+  rw [hmul, map_sub, map_sum, supportEval_monomial]
+  have hsum : ∑ j ∈ s, supportEval w (monomial (Finsupp.single (v j) 1 + μ) (P.coeff μ)) =
+      P.coeff μ * ∑ j ∈ s, w (insert (v j) μ.support) := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [supportEval_monomial, Finsupp.support_add_eq_union,
+      Finsupp.support_single _ one_ne_zero, Finset.singleton_union]
+  rw [hsum, ← hbal μ.support hcard, sub_self]
 
 end Cslib.Logic.PL.NS

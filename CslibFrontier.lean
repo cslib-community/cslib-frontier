@@ -2923,6 +2923,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.P
 public import CslibFrontier.Computability.Distributed.RingElection.Peterson
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Compactness
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Callee
+public import CslibFrontier.Foundations.Data.PFunctor.Free.Depth
 public import CslibFrontier.Algorithms.Lean.CDCL.VSIDS
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.Compression
 public import CslibFrontier.Languages.Probabilistic.Iteration.Chain
@@ -10008,7 +10009,6 @@ public import CslibFrontier.Computability.Circuit.SpanProgram.Composition
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RelabelToFront
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorProgram
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Garble
-public import CslibFrontier.Computability.DecisionTree.Query
 public import CslibFrontier.Crypto.Primitives.HQC.SupportDensity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.DivConq
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Input

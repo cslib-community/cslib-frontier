@@ -13,15 +13,19 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.SupportEval
 
 /-!
-# Sharp Nullstellensatz degree lower bound for `algFPHP`
+# Nullstellensatz degree lower bound for `algFPHP`
 
-This module proves that over every commutative ring `R` in which `(n.factorial : R) ≠ 0` (in
-particular every `CharZero` ring such as `ℚ` or `ℤ`), with `n ≥ 1` holes and any number `m` of
-pigeons, the algebraic functional pigeonhole system `algFPHP m n R` has no Nullstellensatz
-refutation of degree at most `n` (`Cslib.Logic.PL.NS.not_refutableInDegree_algFPHP`).
+This module proves an original ring-general Nullstellensatz degree lower bound for the algebraic
+functional pigeonhole system `algFPHP m n R`: over every commutative ring `R` in which
+`(n.factorial : R) ≠ 0` (in particular every `CharZero` ring such as `ℚ` or `ℤ`), with `n ≥ 1`
+holes and any number `m` of pigeons, `algFPHP m n R` has no Nullstellensatz refutation of degree at
+most `n` (`Cslib.Logic.PL.NS.not_refutableInDegree_algFPHP`), so any refutation requires degree at
+least `n + 1`. (For `m ≤ n`, `algFPHP m n R` is satisfiable; no matching degree-`n + 1` upper bound
+is proved here.)
 
-The proof applies the Nullstellensatz design-functional method ([BeameEtAl1996];
-[BeameRiis1998]; [BeameEtAl1998]) via `NS.supportEval`: a monomial whose support `ρ` is a partial
+The proof applies the Nullstellensatz design-functional method ([Beame and Riis, §8, Definition 8.2
+& Lemma 8.3][BeameRiis1998]; cf. [Beame, Cook, Edmonds, Impagliazzo and Pitassi, §3.3 Definition 3.2
+& §4 Lemma 13][BeameEtAl1998]) via `NS.supportEval`: a monomial whose support `ρ` is a partial
 bijection on `Fin m × Fin n` receives weight `(n - ρ.card)!`, and conflicting supports receive
 weight `0`. This linear functional maps `1` to `n! ≠ 0` while vanishing on every degree-`≤ n`
 axiom multiple of `algFPHP m n R`.
@@ -33,11 +37,11 @@ axiom multiple of `algFPHP m n R`.
 
 ## References
 
-* [P. Beame, R. Impagliazzo, J. Krajíček, T. Pitassi, P. Pudlák, *Lower Bounds on Hilbert's
-  Nullstellensatz and Propositional Proofs*][BeameEtAl1996]
-* [P. Beame and S. Riis, *More on the Relative Strength of Counting Principles*][BeameRiis1998]
+* [P. Beame and S. Riis, *More on the Relative Strength of Counting Principles*, DIMACS vol. 39,
+  §8, Definition 8.2 & Lemma 8.3 (author copy pp. 15–16)][BeameRiis1998]
 * [P. Beame, S. Cook, J. Edmonds, R. Impagliazzo, T. Pitassi, *The Relative Complexity of NP
-  Search Problems*][BeameEtAl1998]
+  Search Problems*, J. Comput. Syst. Sci. 57(1), §3.3 Definition 3.2 & §4 Lemma 13 (author copy
+  `NPsearch.ps`, pp. 18–21)][BeameEtAl1998]
 -/
 
 public section
@@ -90,102 +94,51 @@ private theorem isFPHPMatch_insert_iff {ρ : Finset (Fin m × Fin n)} {i : Fin m
         (fun h2 => hj (Finset.mem_image.2 ⟨p, hp', h2⟩))).elim
     · exact hρ p hp' q hq' hor
 
-private theorem supportEval_fphp_pigeonPoly_mul_monomial (i : Fin m)
-    {μ : (Fin m × Fin n) →₀ ℕ} (hdeg : μ.degree + 1 ≤ n) (c : R) :
-    supportEval (fphpMatchWeight (m := m) n R) (algPHPPigeonPoly i * monomial μ c) = 0 := by
+private theorem fphpMatchWeight_balance (i : Fin m) {ρ : Finset (Fin m × Fin n)}
+    (hcard_lt : ρ.card < n) :
+    fphpMatchWeight n R ρ = ∑ j : Fin n, fphpMatchWeight n R (insert (i, j) ρ) := by
   classical
-  have hmul : algPHPPigeonPoly i * monomial μ c =
-      monomial μ c - ∑ j : Fin n, monomial (Finsupp.single (i, j) 1 + μ) c := by
-    rw [algPHPPigeonPoly, sumEqOnePoly, sub_mul, one_mul, Finset.sum_mul]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => by simp only [X, monomial_mul_monomial, one_mul]
-  rw [hmul, map_sub, map_sum, supportEval_monomial]
-  have hsum : ∑ j : Fin n, supportEval (fphpMatchWeight (m := m) n R)
-        (monomial (Finsupp.single (i, j) 1 + μ) c) =
-      c * ∑ j : Fin n, fphpMatchWeight n R (insert (i, j) μ.support) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => by
-      rw [supportEval_monomial, support_add_single_eq one_ne_zero]
-  rw [hsum, ← mul_sub]
-  suffices h : fphpMatchWeight n R μ.support -
-      ∑ j : Fin n, fphpMatchWeight n R (insert (i, j) μ.support) = 0 by
-    rw [h, mul_zero]
-  by_cases hρ : IsFPHPMatch μ.support
-  · by_cases hi : i ∈ μ.support.image Prod.fst
+  by_cases hρ : IsFPHPMatch ρ
+  · by_cases hi : i ∈ ρ.image Prod.fst
     · obtain ⟨p, hp, hpi⟩ := Finset.mem_image.1 hi
-      have hsingle : ∑ j : Fin n, fphpMatchWeight n R (insert (i, j) μ.support) =
-          fphpMatchWeight n R μ.support := by
-        rw [Finset.sum_eq_single p.2]
-        · rw [show (i, p.2) = p from Prod.ext hpi.symm rfl, Finset.insert_eq_of_mem hp]
-        · intro j _ hne
-          rw [fphpMatchWeight]
-          refine ite_eq_right fun hm => hne ?_
-          exact (Prod.mk.inj (hm (i, j) (Finset.mem_insert_self _ _) p
-            (Finset.mem_insert_of_mem hp) (Or.inl hpi.symm))).2
-        · intro hnot
-          exact absurd (Finset.mem_univ p.2) hnot
-      rw [hsingle, sub_self]
-    · have hcard_lt : μ.support.card < n :=
-        lt_of_le_of_lt (card_support_le_degree μ) (by omega)
-      have hsum_free : ∑ j : Fin n, fphpMatchWeight n R (insert (i, j) μ.support) =
-          ∑ _j ∈ (Finset.univ : Finset (Fin n)) \ μ.support.image Prod.snd,
-            ((n - (μ.support.card + 1)).factorial : R) := by
+      symm
+      rw [Finset.sum_eq_single p.2]
+      · rw [show (i, p.2) = p from Prod.ext hpi.symm rfl, Finset.insert_eq_of_mem hp]
+      · intro j _ hne
+        rw [fphpMatchWeight]
+        exact ite_eq_right fun hm => hne (Prod.mk.inj (hm (i, j) (Finset.mem_insert_self _ _) p
+          (Finset.mem_insert_of_mem hp) (Or.inl hpi.symm))).2
+      · intro hnot; exact absurd (Finset.mem_univ p.2) hnot
+    · have hsum_free : ∑ j : Fin n, fphpMatchWeight n R (insert (i, j) ρ) =
+          ∑ _j ∈ (Finset.univ : Finset (Fin n)) \ ρ.image Prod.snd,
+            ((n - (ρ.card + 1)).factorial : R) := by
         rw [← Finset.sum_subset (Finset.subset_univ _)]
         · refine Finset.sum_congr rfl fun j hj => ?_
-          have hins : IsFPHPMatch (insert (i, j) μ.support) :=
+          have hnotmem : (i, j) ∉ ρ := fun hmem => hi (Finset.mem_image.2 ⟨(i, j), hmem, rfl⟩)
+          have hins : IsFPHPMatch (insert (i, j) ρ) :=
             (isFPHPMatch_insert_iff hρ hi).2 (Finset.mem_sdiff.1 hj).2
-          have hnotmem : (i, j) ∉ μ.support := fun hmem =>
-            hi (Finset.mem_image.2 ⟨(i, j), hmem, rfl⟩)
           rw [fphpMatchWeight, ite_eq_left hins, Finset.card_insert_of_notMem hnotmem]
         · intro j _ hnot
-          have hjmem : j ∈ μ.support.image Prod.snd :=
+          have hjmem : j ∈ ρ.image Prod.snd :=
             Classical.byContradiction fun hjnot =>
               hnot (Finset.mem_sdiff.2 ⟨Finset.mem_univ j, hjnot⟩)
           rw [fphpMatchWeight, ite_eq_right fun hm => ((isFPHPMatch_insert_iff hρ hi).1 hm) hjmem]
       rw [hsum_free, Finset.sum_const, nsmul_eq_mul, Finset.card_sdiff, Finset.inter_univ,
         Finset.card_univ, Fintype.card_fin, card_ran_eq_of_isFPHPMatch hρ, fphpMatchWeight,
-        ite_eq_left hρ, ← Nat.cast_mul,
-        show (n - μ.support.card) * (n - (μ.support.card + 1)).factorial =
-            (n - μ.support.card).factorial by
-          rw [show n - μ.support.card = (n - (μ.support.card + 1)) + 1 by omega,
-            Nat.factorial_succ],
-        sub_self]
-  · have hzero : ∑ j : Fin n, fphpMatchWeight n R (insert (i, j) μ.support) = 0 :=
-      Finset.sum_eq_zero fun j _ => by
-        rw [fphpMatchWeight,
-          ite_eq_right fun hm => hρ (isFPHPMatch_mono hm (Finset.subset_insert _ _))]
-    rw [fphpMatchWeight, ite_eq_right hρ, hzero, sub_self]
+        ite_eq_left hρ, ← Nat.cast_mul]
+      congr 1
+      rw [show n - ρ.card = (n - (ρ.card + 1)) + 1 by omega, Nat.factorial_succ]
+  · rw [fphpMatchWeight, ite_eq_right hρ]
+    exact (Finset.sum_eq_zero fun j _ => by
+      rw [fphpMatchWeight,
+        ite_eq_right fun hm => hρ (isFPHPMatch_mono hm (Finset.subset_insert _ _))]).symm
 
-private theorem one_le_totalDegree_algPHPPigeonPoly [Nontrivial R] (hn : 0 < n) (i : Fin m) :
-    1 ≤ (algPHPPigeonPoly (m := m) (n := n) (R := R) i).totalDegree := by
-  classical
-  let j₀ : Fin n := ⟨0, hn⟩
-  have hcoeff : (algPHPPigeonPoly (m := m) (n := n) (R := R) i).coeff
-      (Finsupp.single (i, j₀) 1) = -1 := by
-    simp only [algPHPPigeonPoly, sumEqOnePoly, AddMonoidAlgebra.coeff_sub_apply, coeff_one,
-      coeff_sum, coeff_X]
-    have h0ne : (0 : (Fin m × Fin n) →₀ ℕ) ≠ Finsupp.single (i, j₀) 1 := fun h0 => by
-      have := congrArg (fun s : (Fin m × Fin n) →₀ ℕ => s (i, j₀)) h0
-      simp at this
-    rw [ite_eq_right h0ne, zero_sub]
-    congr 1
-    rw [Finset.sum_eq_single j₀]
-    · exact ite_eq_left rfl
-    · intro j _ hne
-      exact ite_eq_right fun heq =>
-        hne (Prod.mk.inj (Finsupp.single_left_injective one_ne_zero heq)).2
-    · intro hnot
-      exact absurd (Finset.mem_univ j₀) hnot
-  have hmem : Finsupp.single (i, j₀) 1 ∈
-      (algPHPPigeonPoly (m := m) (n := n) (R := R) i).support := by
-    rw [mem_support_iff, hcoeff]
-    exact neg_ne_zero.2 one_ne_zero
-  simpa only [Finsupp.sum_single_index] using MvPolynomial.le_totalDegree hmem
-
-/-- **Sharp `n + 1` Nullstellensatz degree lower bound for `algFPHP`**: over every commutative ring
-`R` in which `(n.factorial : R) ≠ 0` (in particular every `CharZero` ring such as `ℚ` or `ℤ`), for
-`0 < n` holes and any number `m` of pigeons, `algFPHP m n R` admits no Nullstellensatz refutation
-of degree at most `n`. -/
+/-- **Nullstellensatz degree lower bound for `algFPHP`**: over every commutative ring `R` in which
+`(n.factorial : R) ≠ 0` (in particular every `CharZero` ring such as `ℚ` or `ℤ`), for `0 < n`
+holes and any number `m` of pigeons, `algFPHP m n R` admits no Nullstellensatz refutation of
+degree at most `n` (so every refutation has degree at least `n + 1`). Proved by the
+design-functional method ([BeameRiis1998, §8, Definition 8.2 & Lemma 8.3]) using the partial
+matching weight `(n - ρ.card)!`. -/
 theorem not_refutableInDegree_algFPHP (hn : 0 < n) (hfac : (n.factorial : R) ≠ 0) :
     ¬ NS.RefutableInDegree (algFPHP m n R) n := by
   have : Nontrivial R := ⟨⟨(n.factorial : R), 0, hfac⟩⟩
@@ -202,12 +155,11 @@ theorem not_refutableInDegree_algFPHP (hn : 0 < n) (hfac : (n.factorial : R) ≠
       · rcases mem_algFPHPConstraints.1 hc with ⟨i, hi⟩ | ⟨i, j, j', hjj', hfn⟩ |
             ⟨i, i', j, hii', hhl⟩
         · rw [← hi] at hk_deg ⊢
-          have h1 := one_le_totalDegree_algPHPPigeonPoly (m := m) (n := n) (R := R) hn i
-          classical
-          rw [(P k).as_sum, Finset.mul_sum, map_sum]
-          refine Finset.sum_eq_zero fun μ hμ => ?_
-          have hμdeg : μ.degree ≤ (P k).totalDegree := MvPolynomial.le_totalDegree hμ
-          exact supportEval_fphp_pigeonPoly_mul_monomial i (by omega) ((P k).coeff μ)
+          have h1 : (algPHPPigeonPoly (m := m) (n := n) (R := R) i).totalDegree = 1 :=
+            totalDegree_sumEqOnePoly_eq_one ⟨⟨0, hn⟩, Finset.mem_univ _⟩
+              fun _ _ _ _ h => (Prod.mk.inj h).2
+          exact supportEval_sumEqOnePoly_mul_eq_zero (s := Finset.univ) (v := fun j => (i, j))
+            (fun _ hlt => fphpMatchWeight_balance i hlt) (by omega)
         · rw [← hfn]
           exact supportEval_X_mul_X_mul_eq_zero
             (fun S h₁ h₂ => by
