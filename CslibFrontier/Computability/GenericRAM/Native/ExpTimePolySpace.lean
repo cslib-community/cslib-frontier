@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Anton Kovsharov, Christian Reitwiessner
 -/
 
 module
@@ -60,6 +60,15 @@ theorem polyBounded_length_of_space {c : NativeCertificate f enc eβ}
     (hs : PolyBounded (fun a => (enc a).length) c.space) :
     PolyBounded (fun a => (enc a).length) (fun a => (eβ (f a)).length) :=
   let ⟨k, _, hl⟩ := c.computes; ((PolyBounded.const k).mul (hs.add (.const 1))).mono hl
+
+/-- Sequential composition preserves polynomial workspace by bounding the encoded intermediate
+result in terms of the producer’s workspace. -/
+theorem polyBounded_comp_space {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
+    {eo : γ ↪ List Bool} {f : α → β} {g : β → γ} (d : NativeCertificate g em eo)
+    (c : NativeCertificate f ei em) (hd : PolyBounded (fun b => (em b).length) d.space)
+    (hc : PolyBounded (fun a => (ei a).length) c.space) :
+    PolyBounded (fun a => (ei a).length) (d.comp c).space :=
+  hc.add (hd.comp (NativeCertificate.polyBounded_length_of_space (c := c) hc))
 
 /-- A native certificate with polynomially bounded workspace witnesses `ComputableInPolySpace`,
 regardless of its running time. -/

@@ -473,13 +473,6 @@ most `6 * NOf x.1` equations and polynomial encoded length produced on the Secti
         polySys (encProd encP encCNF x).length →
       cPoly.time (NOf x.1, sys) ≤ R x
 
-private theorem polyBounded_comp_space {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
-    {eo : γ ↪ List Bool} {f : α → β} {g : β → γ} (d : NativeCertificate g em eo)
-    (c : NativeCertificate f ei em) (hd : PolyBounded (fun b => (em b).length) d.space)
-    (hc : PolyBounded (fun a => (ei a).length) c.space) :
-    PolyBounded (fun a => (ei a).length) (d.comp c).space :=
-  hc.add (hd.comp (NativeCertificate.polyBounded_length_of_space (c := c) hc))
-
 private theorem polyBounded_prod_space {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
     {eo : γ ↪ List Bool} {f : α → β} {g : α → γ} (c : NativeCertificate f ei em)
     (d : NativeCertificate g ei eo) (hc : PolyBounded (fun a => (ei a).length) c.space)
@@ -522,7 +515,8 @@ private theorem polyBounded_compiledRowCertificate_space (k : ℕ)
     PolyBounded (fun q => (encCandIn q).length) (compiledRowCertificate k cPoly).space :=
   polyBounded_branch_space _ _ _
     (NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_rowLenGuard).2
-    (polyBounded_comp_space cPoly (NativeCertificate.ofPolyTime (computableInPolyTime_toSysInput k))
+    (NativeCertificate.polyBounded_comp_space cPoly
+      (NativeCertificate.ofPolyTime (computableInPolyTime_toSysInput k))
       hSpace (NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_toSysInput k)).2)
     PolyBounded.self
 
@@ -658,7 +652,7 @@ private theorem isPolynomial_nonFastFallbackCertificate (k N₀ : ℕ)
   have hDir := NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_nonExhDirect k hNOf)
   have hExhIn := NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_exhInput hNOf)
   have hExhLen := (computableInPolyTime_exhInput hNOf).polyBounded_length
-  have hExhSpace := polyBounded_comp_space countCNFExhaustiveCertificate
+  have hExhSpace := NativeCertificate.polyBounded_comp_space countCNFExhaustiveCertificate
     (NativeCertificate.ofPolyTime (computableInPolyTime_exhInput hNOf))
     polyBounded_countCNFExhaustive_space hExhIn.2
   obtain ⟨P_ex, Q_ex, hP_ex, hQ_ex, hExhT⟩ := exists_countCNFExhaustive_time_le
@@ -763,7 +757,7 @@ private theorem polyBounded_withInputPost_space {β γ : Type} {em : β ↪ List
     (hs : PolyBounded (fun x => (encProd encP encCNF x).length) c.space) :
     PolyBounded (fun x => (encProd encP encCNF x).length)
       (withInputPost (encP := encP) c hg).space :=
-  polyBounded_comp_space _ _ (NativeCertificate.ofPolyTime_isPolynomial hg).2
+  NativeCertificate.polyBounded_comp_space _ _ (NativeCertificate.ofPolyTime_isPolynomial hg).2
     (polyBounded_prod_space _ _ PolyBounded.self hs)
 
 private theorem exists_withInputPost_time {β γ : Type} {em : β ↪ List Bool}
@@ -819,7 +813,7 @@ private theorem polyBounded_fastPathFinalCandCert_space (k : ℕ)
     (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (fastPathFinalCandCert k hNOf hBOf cPoly).space :=
-  polyBounded_withInputPost_space _ _ (polyBounded_comp_space _ _
+  polyBounded_withInputPost_space _ _ (NativeCertificate.polyBounded_comp_space _ _
     (polyBounded_greedyBoundedCertificate_space k cPoly hSpace)
     (polyBounded_fastPathGreedyInCert_space hNOf hBOf))
 
@@ -829,7 +823,7 @@ private theorem polyBounded_fastPathCertificate_space (k : ℕ)
     (hSpace : PolyBounded (fun y => (encProd encUnary encSparseSystem y).length) cPoly.space) :
     PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length)
       (fastPathCertificate k hNOf hBOf cPoly).space :=
-  polyBounded_withInputPost_space _ _ (polyBounded_comp_space _ _
+  polyBounded_withInputPost_space _ _ (NativeCertificate.polyBounded_comp_space _ _
     (polyBounded_compiledRowCertificate_space k cPoly hSpace)
     (polyBounded_fastPathFinalCandCert_space k hNOf hBOf cPoly hSpace))
 
@@ -985,12 +979,12 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
   obtain ⟨pAsmF, hpAsmF, hAsmF⟩ := exists_withInputPost_time
     ((greedyBoundedCertificate k cPoly).comp (fastPathGreedyInCert hNOf hBOf))
     (computableInPolyTime_assembleFinalCand hNOf)
-    (polyBounded_comp_space _ _ (polyBounded_greedyBoundedCertificate_space k cPoly hSpace)
-      hGreedyInSpace)
+    (NativeCertificate.polyBounded_comp_space _ _
+      (polyBounded_greedyBoundedCertificate_space k cPoly hSpace) hGreedyInSpace)
   obtain ⟨pCap, hpCap, hCap⟩ := exists_withInputPost_time
     ((compiledRowCertificate k cPoly).comp (fastPathFinalCandCert k hNOf hBOf cPoly))
     (computableInPolyTime_capByTwoPow hNOf)
-    (polyBounded_comp_space _ _ hCandSpace
+    (NativeCertificate.polyBounded_comp_space _ _ hCandSpace
       (polyBounded_fastPathFinalCandCert_space k hNOf hBOf cPoly hSpace))
   let poly (L : ℕ) : ℕ :=
     pSp L + pGuard L + pFall L + pMB L + pAsmG L + pGC L + pAsmF L + pCap L + pCandOver L
@@ -1122,7 +1116,7 @@ theorem polyBounded_normalizeDeclaredLeafCertificate_space
   unfold normalizeDeclaredLeafCertificate
   have hSh := NativeCertificate.ofPolyTime_isPolynomial (computableInPolyTime_shiftAmount hNOf)
   have hSr := NativeCertificate.ofPolyTime_isPolynomial ComputableInPolyTime.binary_shiftRight
-  exact polyBounded_comp_space _ _ hSr.2 (polyBounded_prod_space _ _ hSpace hSh.2)
+  exact NativeCertificate.polyBounded_comp_space _ _ hSr.2 (polyBounded_prod_space _ _ hSpace hSh.2)
 
 /-- Explicit certificate-level workspace and additive polynomial-time overhead bounds for
 `normalizeDeclaredLeafCertificate`. -/
