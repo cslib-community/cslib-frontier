@@ -364,7 +364,6 @@ example :
       ElasticRoutingGame.setLoad_singleton]
     simp only [ElasticRoutingGame.usesEdge_some, ElasticRoutingGame.nonMonotoneWitness,
       Finset.mem_singleton, eq_self, ↓reduceIte]
-    norm_num
   have hload1 : ElasticRoutingGame.nonMonotoneWitness.profileLoad s₁ () = 1 := by
     rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
     simp only [hs1_0, hs1_1, ElasticRoutingGame.usesEdge_some, ElasticRoutingGame.usesEdge_none,
@@ -373,12 +372,12 @@ example :
     rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
     simp only [hs2_0, hs2_1, ElasticRoutingGame.usesEdge_some,
       ElasticRoutingGame.nonMonotoneWitness, Finset.mem_singleton, eq_self, ↓reduceIte]
-    norm_num
   refine ⟨ElasticRoutingGame.nonMonotoneWitness.setLoad_empty (), ?_, hset2, hload1, hload2,
     ElasticRoutingGame.nonMonotoneWitness.socialValue_empty, ?_⟩
   · rw [ElasticRoutingGame.setLoad_singleton]
     simp only [ElasticRoutingGame.usesEdge_none, ↓reduceIte]
-  · rw [ElasticRoutingGame.socialValue_def, Fintype.sum_unique, hset2, Finset.sum_pair hne]
+  · rw [ElasticRoutingGame.socialValue_def, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, hset2, Finset.sum_pair hne]
     simp only [Option.elim_some, ElasticRoutingGame.nonMonotoneWitness]
     norm_num
 
@@ -406,11 +405,10 @@ example :
     ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_none hs1_1
   refine ⟨hu1_0, hu1_1, ?_, ?_, ?_⟩
   · rw [ElasticRoutingGame.toUtilityGame_profileValue, ElasticRoutingGame.socialValue_def,
-      sum_profileSet, Fintype.sum_unique, ElasticRoutingGame.setLoad_profileSet, hload1,
-      Fin.sum_univ_two]
-    simp only [hs1_0, hs1_1, Option.elim_some, Option.elim_none,
-      ElasticRoutingGame.nonMonotoneWitness]
-    norm_num
+      sum_profileSet, Fin.sum_univ_two, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, ElasticRoutingGame.setLoad_profileSet, hload1,
+      hs1_0, hs1_1, Option.elim_some, Option.elim_none]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
   · rw [ElasticRoutingGame.toCostGame_cost, hu1_0]
   · rw [CostGame.socialCost, Fin.sum_univ_two, ElasticRoutingGame.toCostGame_cost,
       ElasticRoutingGame.toCostGame_cost, hu1_0, hu1_1]
@@ -436,7 +434,6 @@ example :
     rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
     simp only [hs2_0, hs2_1, ElasticRoutingGame.usesEdge_some,
       ElasticRoutingGame.nonMonotoneWitness, Finset.mem_singleton, eq_self, ↓reduceIte]
-    norm_num
   have hres : ∀ i : Fin 2, ElasticRoutingGame.nonMonotoneWitness.resources i () = {()} :=
     fun _ => rfl
   have hu2_0 : ElasticRoutingGame.nonMonotoneWitness.utility 0 s₂ = 0 := by
@@ -448,23 +445,26 @@ example :
       Finset.sum_singleton, hload2]
     norm_num [ElasticRoutingGame.nonMonotoneWitness]
   refine ⟨?_, ?_, ?_⟩
-  · rw [ElasticRoutingGame.potential_def, Fintype.sum_unique, hload1, Finset.sum_range_one,
-      Fin.sum_univ_two]
-    simp only [hs1_0, hs1_1, Option.elim_some, Option.elim_none,
-      ElasticRoutingGame.nonMonotoneWitness]
-    norm_num
-  · rw [ElasticRoutingGame.potential_def, Fintype.sum_unique, hload2,
-      show (2 : ℕ) = 1 + 1 from rfl, Finset.sum_range_succ, Finset.sum_range_one,
-      Fin.sum_univ_two]
-    simp only [hs2_0, hs2_1, Option.elim_some, ElasticRoutingGame.nonMonotoneWitness]
-    norm_num
+  · rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, hload1, Finset.sum_range_one, Fin.sum_univ_two,
+      hs1_0, hs1_1, Option.elim_some, Option.elim_none]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  · rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, hload2, show Finset.range 2 = {0, 1} from rfl,
+      Finset.sum_pair (by decide), Fin.sum_univ_two, hs2_0, hs2_1, Option.elim_some,
+      Option.elim_some]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
   · rw [ElasticRoutingGame.nonMonotoneWitness.toCostGame_eq, isPureNash_toCostGame_iff]
     intro i a
     cases a with
     | none =>
-      simp only [ElasticRoutingGame.toUtilityGame_utility,
-        ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_none Function.update_self]
-      fin_cases i <;> linarith [hu2_0, hu2_1]
+      simp only [ElasticRoutingGame.toUtilityGame_utility, ElasticRoutingGame.utility_of_eq_none,
+        Function.update_self]
+      rcases eq_or_ne i 0 with rfl | hne
+      · rw [hu2_0]
+      · have hi1 : i = 1 := by omega
+        subst hi1
+        rw [hu2_1]
     | some u =>
       rcases u with ⟨⟩
       have heq : Function.update s₂ i (some ()) = s₂ := by
@@ -474,7 +474,6 @@ example :
           fin_cases k <;> rfl
         · rw [Function.update_of_ne hki]
       rw [heq]
-      exact le_rfl
 
 /-- Module-isolated evaluation, `profileLoad_update`, `IsValid`, and `IsExactPotential` checks on
 `twoEdgeRouting`. -/
@@ -516,28 +515,30 @@ example :
       have hk1 : k = 1 := by omega
       subst hk1
       rfl
+  have hres0 : twoEdgeRouting.resources 0 true = {0} := rfl
+  have hres0' : twoEdgeRouting.resources 0 false = {1} := rfl
   have hload0' : twoEdgeRouting.profileLoad ![some false, some false] 0 = 0 := by
     have h := twoEdgeRouting.profileLoad_update s 0 (some false) 0
     rw [hupd, hload0] at h
-    simp only [hs0, ElasticRoutingGame.usesEdge_some, twoEdgeRouting, Bool.false_eq_true,
-      ↓reduceIte, Finset.mem_singleton, eq_self, h01] at h
+    simp only [hs0, ElasticRoutingGame.usesEdge_some, hres0, hres0', Finset.mem_singleton,
+      eq_self, h01, ↓reduceIte] at h
     omega
-  have hres0 : twoEdgeRouting.resources 0 true = {0} := rfl
   have hu0 : twoEdgeRouting.utility 0 s = 2 := by
     rw [twoEdgeRouting.utility_of_eq_some hs0, hres0, Finset.sum_singleton, hload0]
     norm_num [twoEdgeRouting]
   have hprof : twoEdgeRouting.toUtilityGame.profileValue s = 4 := by
     rw [twoEdgeRouting.toUtilityGame_profileValue, twoEdgeRouting.socialValue_def,
       sum_profileSet, Fin.sum_univ_two, Fin.sum_univ_two]
-    simp only [ElasticRoutingGame.setLoad_profileSet, hload0, hload1, hs0, hs1, Option.elim_some,
-      twoEdgeRouting]
-    norm_num
+    simp only [ElasticRoutingGame.setLoad_profileSet]
+    rw [hload0, hload1, hs0, hs1, Option.elim_some, Option.elim_some]
+    norm_num [twoEdgeRouting]
   have hcost0 : twoEdgeRouting.toCostGame.cost 0 s = -2 := by
     rw [twoEdgeRouting.toCostGame_cost, hu0]
   have hpot : twoEdgeRouting.potential s = -4 := by
     rw [twoEdgeRouting.potential_def, Fin.sum_univ_two, hload0, hload1]
-    simp only [Finset.sum_range_one, Fin.sum_univ_two, hs0, hs1, Option.elim_some, twoEdgeRouting]
-    norm_num
+    simp only [Finset.sum_range_one, Fin.sum_univ_two]
+    rw [hs0, hs1, Option.elim_some, Option.elim_some]
+    norm_num [twoEdgeRouting]
   have hexact := twoEdgeRouting.isExactPotential_potential s 0 (some false)
   rw [hupd] at hexact
   exact ⟨hvalid, hload0, hload0', hu0, hprof, hcost0, hpot, hexact⟩
