@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.Chernoff
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
