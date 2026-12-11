@@ -2577,6 +2577,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIO
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolyTime
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingPathBounds
 public import CslibFrontier.Computability.RAM.Cost
+public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness.Helpers
 public import CslibFrontier.Probability.PairwiseIndependentHash.ConditionalAveraging
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.NRUnitCollision
 public import CslibFrontier.Computability.Interactive.Debate.CopyChain
@@ -6701,6 +6702,7 @@ public import CslibFrontier.Computability.TreeEval.Reader.Encode
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedProgram
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerReplay
+public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter.Branching
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Padding
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.ListDecoding
 public import CslibFrontier.Computability.GenericRAM.Native.Degree
@@ -8241,6 +8243,7 @@ public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Transfer
 public import CslibFrontier.Foundations.Data.Polynomial.DescartesWronskianSPS
 public import CslibFrontier.GameTheory.Mechanism.PostedPrice
 public import CslibFrontier.Computability.Streaming.CountSketch
+public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics.Defs
 public import CslibFrontier.Tactic.LRATTauto
 public import CslibFrontier.Logics.Propositional.CNF.Coding
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Word
@@ -9462,6 +9465,7 @@ public import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyPartition
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingRouteContacts
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Generator
+public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter.Core
 public import CslibFrontier.Foundations.Data.Fin.CardFilter
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntersectionParity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability
