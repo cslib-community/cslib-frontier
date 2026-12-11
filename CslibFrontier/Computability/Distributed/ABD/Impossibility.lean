@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Distributed.ABD.Basic
 import CslibFrontier.Computability.Distributed.ABD.Protocol
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # The `2t + 1` resilience threshold for asynchronous linearizable atomic registers
@@ -224,12 +223,11 @@ the initial value `v₀`. -/
 private lemma read_eq_init_of_singleton_linearizable {v₀ r : V} {b₀ : P} {stp : ℕ}
     (hlin : Linearizable v₀ ([⟨b₀, .read, 0, .doneRead stp r⟩] : List (OpRecord P V))) :
     r = v₀ := by
-  obtain ⟨seq, hnd, hcomp, _, hvalid⟩ := hlin
-  obtain ⟨hin_bounds, _⟩ := (seqValid_iff_registerValAfter v₀ _ seq).mp hvalid
-  have hperm : seq.Perm [0] :=
-    (List.perm_ext_iff_of_nodup hnd (by decide)).mpr fun x =>
-      ⟨fun hx => by have := (hin_bounds x hx).1; simp at this ⊢; omega,
-       fun hx => (List.mem_singleton.mp hx) ▸ hcomp 0 (by simp) rfl⟩
+  obtain ⟨seq, hlin⟩ := hlin
+  have hperm : seq.Perm [0] := hlin.perm_range_of_all_completed fun i hi => by
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
+    rfl
+  have hvalid := hlin.valid
   rw [List.perm_singleton.mp hperm] at hvalid
   simpa [seqValid] using hvalid
 
@@ -242,22 +240,22 @@ private lemma not_linearizable_write_then_stale_read {v₀ v₁ : V} (hne : v₁
     ¬ Linearizable v₀
       ([⟨a₀, .write v₁, 0, .doneWrite stp₁⟩, ⟨b₀, .read, inv₂, .doneRead stp₂ v₀⟩] :
         List (OpRecord P V)) := by
-  rintro ⟨seq, hnd, hcomp, hprec_ord, hvalid⟩
-  let hist : List (OpRecord P V) :=
-    [⟨a₀, .write v₁, 0, .doneWrite stp₁⟩, ⟨b₀, .read, inv₂, .doneRead stp₂ v₀⟩]
-  obtain ⟨hin_bounds, _⟩ := (seqValid_iff_registerValAfter v₀ hist seq).mp hvalid
-  have h0 : 0 ∈ seq := hcomp 0 (by simp) rfl
-  have h1 : 1 ∈ seq := hcomp 1 (by simp) rfl
+  rintro ⟨seq, hlin⟩
+  have h0 : 0 ∈ seq := hlin.complete 0 (by simp) rfl
+  have h1 : 1 ∈ seq := hlin.complete 1 (by simp) rfl
   have hidx01 : seq.idxOf 0 < seq.idxOf 1 :=
-    hprec_ord 0 h0 1 h1 ⟨by simp, by simp, stp₁, rfl, hlt⟩
-  have hperm : seq.Perm [0, 1] :=
-    (List.perm_ext_iff_of_nodup hnd (by decide)).mpr fun x =>
-      ⟨fun hx => by have := (hin_bounds x hx).1; simp [hist] at this ⊢; omega,
-       by simp only [List.mem_cons, List.not_mem_nil, or_false]; rintro (rfl | rfl) <;> assumption⟩
+    hlin.respects_prec 0 h0 1 h1 ⟨by simp, by simp, stp₁, rfl, hlt⟩
+  have hperm : seq.Perm [0, 1] := hlin.perm_range_of_all_completed fun i hi => by
+    rcases i with _ | _ | i
+    · rfl
+    · rfl
+    · simp at hi
   obtain ⟨a, b, rfl⟩ := List.length_eq_two.mp hperm.length_eq
-  have hab : (a = 0 ∧ b = 1) ∨ (a = 1 ∧ b = 0) := by simp at h0 h1; omega
+  have hab : (a = 0 ∧ b = 1) ∨ (a = 1 ∧ b = 0) := by
+    simp at h0 h1
+    omega
   rcases hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · have hv : v₀ = v₁ := by simpa [seqValid] using hvalid
+  · have hv : v₀ = v₁ := by simpa [seqValid] using hlin.valid
     exact hne hv.symm
   · simp at hidx01
 
