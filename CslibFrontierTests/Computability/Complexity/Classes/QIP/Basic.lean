@@ -443,15 +443,73 @@ example :
     (qipUnitaryValue_hadamardCoinVerifier 4).le
   have hhalf : qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
       (1 + Real.sqrt (1 / 2)) / 2 :=
-    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) (by norm_num) hle
+    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) hle
   have hsqrt : Real.sqrt (1 / 2 : ℝ) < 1 := by
     rw [Real.sqrt_lt' one_pos]
     norm_num
   have hcomp : qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
       1 - (1 - 1 / 2) / (4 : ℝ) ^ 2 :=
-    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2
-      (by norm_num) (by norm_num) hle
+    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2 hle
   refine ⟨hhalf, hhalf.trans_lt (by linarith), hcomp.trans (by norm_num)⟩
+
+/-- External-`module` transparency checks: `CompressedVReg`, `CompressedMReg`, all 8
+`Fintype`/`DecidableEq` instances, `halveVerifier`, and `compressToThreeVerifier` unfold
+definitionally under ordinary imports without `import all`. -/
+example :
+    CompressedVReg Bool Bool 2 = (Bool × Bool) ∧
+    CompressedVReg Bool Bool 3 = Bool ∧
+    CompressedMReg Bool Bool 3 = Bool ∧
+    @Fintype.card (HalveVReg Bool) instFintypeHalveVReg = 16 ∧
+    @Fintype.card (HalveMReg Bool Bool) instFintypeHalveMReg = 8 ∧
+    @Fintype.card (CompressedVReg Bool Bool 2) instFintypeCompressedVReg = 4 ∧
+    @Fintype.card (CompressedVReg Bool Bool 3) instFintypeCompressedVReg = 2 ∧
+    @Fintype.card (CompressedMReg Bool Bool 3) instFintypeCompressedMReg = 2 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example :
+    @decide (((false, true, false, true) : HalveVReg Bool) = (false, false, false, true))
+      (instDecidableEqHalveVReg _ _) = false ∧
+    @decide (((false, true, false) : HalveMReg Bool Bool) = (false, true, false))
+      (instDecidableEqHalveMReg _ _) = true ∧
+    @decide ((true : CompressedVReg Bool Bool 3) = true)
+      (instDecidableEqCompressedVReg (VReg := Bool) (MReg := Bool) (m := 3) _ _) = true ∧
+    @decide ((false : CompressedMReg Bool Bool 3) = false)
+      (instDecidableEqCompressedMReg (VReg := Bool) (MReg := Bool) (m := 3) _ _) = true :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+example :
+    Fintype.card (CompressedVReg Bool Bool 4) = 16 ∧
+    Fintype.card (CompressedMReg Bool Bool 4) = 8 := by
+  have hd : halvingDepth 4 = 1 := by
+    rw [halvingDepth_of_ge_four (by decide)]
+    change 1 + halvingDepth 3 = 1
+    rw [halvingDepth_of_lt_four (by decide)]
+  change Fintype.card (IterHalveVReg Bool (halvingDepth 4)) = 16 ∧
+    Fintype.card (IterHalveMReg Bool Bool (halvingDepth 4)) = 8
+  rw [hd]
+  exact ⟨rfl, rfl⟩
+
+example (V₁ : QIPVerifier 1 Bool Bool) (V₂ : QIPVerifier 2 Bool Bool)
+    (V₃ : QIPVerifier 3 Bool Bool) (V₄ : QIPVerifier 4 Bool Bool) :
+    (halveVerifier V₄ (by decide)).v0 = (false, false, false, V₄.v0) ∧
+    (halveVerifier V₄ (by decide)).m0 = (false, V₄.v0, V₄.m0) ∧
+    (halveVerifier V₄ (by decide)).acc = Finset.univ.filter (fun s => halveVRegOk s = true) ∧
+    (halveVerifier V₄ (by decide)).step ⟨0, by decide⟩ = halveStep0 V₄ (by decide) ∧
+    (halveVerifier V₄ (by decide)).step ⟨1, by decide⟩ =
+      halveStepSucc V₄ 1 (by decide) (by decide) ∧
+    compressToThreeVerifier V₁ (by decide) = padOneToThreeVerifier V₁ ∧
+    compressToThreeVerifier V₂ (by decide) = padTwoToThreeVerifier V₂ ∧
+    compressToThreeVerifier V₃ (by decide) = V₃ :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `kitaevWatrous_m_to_three` soundness applies without `0 ≤ s` or `s ≤ 1`, including `s = 2`. -/
+example :
+    qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      17 / 16 := by
+  have hle : qipUnitaryValue (hadamardCoinVerifier 4) ≤ 2 :=
+    (qipUnitaryValue_le_one _).trans (by norm_num)
+  have h := (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2 hle
+  exact h.trans (by norm_num)
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization
 
