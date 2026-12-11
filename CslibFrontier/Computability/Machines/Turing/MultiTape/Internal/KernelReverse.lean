@@ -51,7 +51,7 @@ variable {Symbol : Type*} {input : List Symbol}
 /-- The input-reversal machine: two states (`Bool`) and no work tapes. State `false` scans right to
 the blank after the input and steps left into state `true`; state `true` walks left emitting each
 input symbol until the blank before the input, then steps right to position `1` and halts. -/
-public def reverseInput (Symbol : Type*) : MultiTapeTM 0 Symbol Bool :=
+@[expose] public def reverseInput (Symbol : Type*) : MultiTapeTM 0 Symbol Bool :=
   ofTr false fun q s _ =>
     match q, s with
     | false, some _ =>

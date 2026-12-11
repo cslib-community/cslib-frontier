@@ -10,16 +10,21 @@ module
 public import CslibFrontier.Init
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
+public import Mathlib.LinearAlgebra.Matrix.ProjectiveSpecialLinearGroup
 
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.GroupTheory.GroupAction.Iwasawa
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
-import Mathlib.LinearAlgebra.Matrix.SchurComplement
+import Mathlib.LinearAlgebra.Projectivization.Action
+import Mathlib.LinearAlgebra.Projectivization.PSL.PSL2
+import Mathlib.LinearAlgebra.Projectivization.PSL.Stabilizer
+import Mathlib.LinearAlgebra.SymplecticGroup
+import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Positivity.Finset
 import Mathlib.Tactic.TypeStar
 
 /-!
@@ -46,9 +51,12 @@ arbitrary fields `K` (including characteristic `2`):
    `g = u * P_π * b`, finite-field cell cardinality `|B| * q ^ inv(π)`, and the Mahonian flag
    Poincaré factorization.
 
-Unlike `Mathlib.LinearAlgebra.SymplecticGroup` (which indexes `2m × 2m` matrices over
-`Fin m ⊕ Fin m`), this module works over contiguous `Fin (2 * m)` Darboux coordinates for direct
-compatibility with `darbouxNormalMat`, `ProjSp`, and `Sp_4(ZMod 2) ≃* S_6`.
+The public symplectic API indexes `2m × 2m` matrices over contiguous `Fin (2 * m)` Darboux
+coordinates for direct compatibility with `darbouxNormalMat`, `ProjSp`, and `Sp_4(ZMod 2) ≃* S_6`,
+bridging internally via `Fin m ⊕ Fin m ≃ Fin (2 * m)` to `Mathlib.LinearAlgebra.SymplecticGroup`.
+Projective special linear groups, projective space actions, and Iwasawa's simplicity criterion
+reuse `Mathlib.LinearAlgebra.Matrix.ProjectiveSpecialLinearGroup`,
+`Mathlib.LinearAlgebra.Projectivization`, and `Mathlib.GroupTheory.GroupAction.Iwasawa`.
 
 ## Main definitions
 
@@ -70,7 +78,7 @@ compatibility with `darbouxNormalMat`, `ProjSp`, and `Sp_4(ZMod 2) ≃* S_6`.
 * `darboux_alternating_normal_form`: Darboux's alternating-matrix normal form over every field `K`.
 * `sympMatGroup_eq_closure_transvec`: symplectic transvection generation and nonzero-vector
   transitivity.
-* `isSympMatrix_det_eq_one`: every symplectic matrix over a field has determinant `1`.
+* `isSympMatrix_det_eq_one`: every symplectic matrix over a commutative ring has determinant `1`.
 * `mem_center_sympMatGroup_iff`: exact center `{±1}` of `Sp_{2m}(K)` for `1 ≤ m`.
 * `sympMatGroup_card`: Dickson's exact finite-field order formula for `Sp_{2m}(F)`.
 * `sympMatGroup_two_zmod2_card_and_derived`: order `720`, non-simplicity, and derived subgroup
@@ -114,7 +122,7 @@ assert_not_exists Complex
 
 namespace Cslib.GroupTheory.SymplecticPSLAndBruhat
 
-open scoped BigOperators Matrix
+open scoped BigOperators LinearAlgebra.Projectivization Matrix Pointwise
 
 universe u v
 
@@ -144,13 +152,6 @@ private lemma matrix_eq_smul_one_of_scale {n : ℕ} {K : Type u} [Field K] (hn :
       rw [hi, hj]
   refine ⟨cvec ⟨0, by omega⟩, Matrix.ext_of_mulVec_single fun j => ?_⟩
   rw [Matrix.smul_mulVec, Matrix.one_mulVec, hcvec j, hceq j ⟨0, by omega⟩]
-
-private lemma det_diagonal_single_ite {n : ℕ} {K : Type u} [CommRing K] (idx : Fin n) (c : K) :
-    (Matrix.diagonal fun k : Fin n => if k = idx then c else 1).det = c := by
-  rw [Matrix.det_diagonal, Finset.prod_eq_single idx]
-  · simp only [↓reduceIte]
-  · intro k _ hk; simp only [hk, ↓reduceIte]
-  · intro h; exact absurd (Finset.mem_univ _) h
 
 /-! ### 1. Darboux normal form, `Sp_{2m}(K)`, transvections, center, order, & `Sp_4(𝔽_2) ≃* S_6` -/
 
@@ -182,6 +183,62 @@ private lemma det_diagonal_single_ite {n : ℕ} {K : Type u} [CommRing K] (idx :
 @[expose] def IsSympMatrix {m : ℕ} {K : Type u} [CommRing K]
     (M : Matrix (Fin (2 * m)) (Fin (2 * m)) K) : Prop :=
   M.transpose * darbouxSympForm m K * M = darbouxSympForm m K
+
+private def darbouxEquiv (m : ℕ) : Fin m ⊕ Fin m ≃ Fin (2 * m) :=
+  finSumFinEquiv.trans (finCongr (Nat.two_mul m).symm)
+
+private lemma darbouxEquiv_inl {m : ℕ} (i : Fin m) :
+    darbouxEquiv m (Sum.inl i) = ⟨i.val, by omega⟩ :=
+  Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_left,
+    finCongr_apply, Fin.val_cast, Fin.val_castAdd])
+
+private lemma darbouxEquiv_inr {m : ℕ} (i : Fin m) :
+    darbouxEquiv m (Sum.inr i) = ⟨m + i.val, by omega⟩ :=
+  Fin.ext (by simp only [darbouxEquiv, Equiv.trans_apply, finSumFinEquiv_apply_right,
+    finCongr_apply, Fin.val_cast, Fin.val_natAdd])
+
+private lemma darbouxSympForm_submatrix (m : ℕ) (K : Type u) [CommRing K] :
+    (darbouxSympForm m K).submatrix (darbouxEquiv m) (darbouxEquiv m) = -Matrix.J (Fin m) K := by
+  ext (i | i) (j | j) <;>
+    simp only [Matrix.submatrix_apply, darbouxSympForm, Matrix.of_apply, darbouxEquiv_inl,
+      darbouxEquiv_inr, Matrix.neg_apply, Matrix.J, Matrix.fromBlocks_apply₁₁,
+      Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂,
+      Matrix.zero_apply, Matrix.one_apply, neg_neg, neg_zero]
+  · have h1 : i.val + m ≠ j.val := by omega
+    have h2 : j.val + m ≠ i.val := by omega
+    simp only [h1, h2, ↓reduceIte]
+  · have h1 : i.val + m = m + j.val ↔ i = j :=
+      ⟨fun h => Fin.ext (by omega), fun h => by subst h; omega⟩
+    have h2 : m + j.val + m ≠ i.val := by omega
+    simp only [h1, h2, ↓reduceIte]
+  · have h1 : m + i.val + m ≠ j.val := by omega
+    have h2 : j.val + m = m + i.val ↔ i = j :=
+      ⟨fun h => Fin.ext (by omega), fun h => by subst h; omega⟩
+    simp only [h1, h2, ↓reduceIte]
+    split_ifs <;> simp only [neg_zero]
+  · have h1 : m + i.val + m ≠ m + j.val := by omega
+    have h2 : m + j.val + m ≠ m + i.val := by omega
+    simp only [h1, h2, ↓reduceIte]
+
+private lemma isSympMatrix_iff_mem_symplecticGroup {m : ℕ} {K : Type u} [CommRing K]
+    (M : Matrix (Fin (2 * m)) (Fin (2 * m)) K) :
+    IsSympMatrix M ↔
+      M.submatrix (darbouxEquiv m) (darbouxEquiv m) ∈ Matrix.symplecticGroup (Fin m) K := by
+  rw [IsSympMatrix, SymplecticGroup.mem_iff',
+    ← (Matrix.reindex (darbouxEquiv m).symm (darbouxEquiv m).symm).injective.eq_iff,
+    Matrix.reindex_apply, Matrix.reindex_apply, Equiv.symm_symm,
+    ← Matrix.submatrix_mul_equiv _ _ _ (darbouxEquiv m),
+    ← Matrix.submatrix_mul_equiv _ _ _ (darbouxEquiv m),
+    ← Matrix.transpose_submatrix, darbouxSympForm_submatrix, Matrix.mul_neg, Matrix.neg_mul,
+    neg_inj]
+
+/-- Cartan–Liouville determinant theorem: every symplectic matrix over a commutative ring has
+`det = 1`. -/
+theorem isSympMatrix_det_eq_one {m : ℕ} {K : Type u} [CommRing K]
+    {M : Matrix (Fin (2 * m)) (Fin (2 * m)) K} (hM : IsSympMatrix M) :
+    M.det = 1 := by
+  rw [← Matrix.det_submatrix_equiv_self (darbouxEquiv m)]
+  exact SymplecticGroup.det_eq_one ((isSympMatrix_iff_mem_symplecticGroup M).mp hM)
 
 private lemma darbouxSympForm_isAlternating (m : ℕ) (K : Type u) [Ring K] :
     IsAlternatingMat (darbouxSympForm m K) := by
@@ -226,28 +283,12 @@ private lemma darbouxSympForm_mulVec_apply {m : ℕ} {K : Type u} [CommRing K]
 
 private lemma darbouxSympForm_mul_self (m : ℕ) (K : Type u) [CommRing K] :
     darbouxSympForm m K * darbouxSympForm m K = -1 := by
-  ext i j
-  rw [Matrix.mul_apply]
-  change (darbouxSympForm m K *ᵥ fun k => darbouxSympForm m K k j) i = (-1 : Matrix _ _ K) i j
-  rw [darbouxSympForm_mulVec_apply]
-  simp only [Matrix.neg_apply, Matrix.one_apply]
-  by_cases hi : i.val < m
-  · simp only [hi, ↓reduceDIte, darbouxSympForm, Matrix.of_apply]
-    by_cases hij : i = j
-    · subst hij
-      have h1 : i.val + m + m ≠ i.val := by omega
-      simp only [h1, ↓reduceIte]
-    · have h1 : i.val + m + m ≠ j.val := by omega
-      have h2 : j.val + m ≠ i.val + m := fun h => hij (Fin.ext (by omega))
-      simp only [h1, h2, hij, ↓reduceIte, neg_zero]
-  · simp only [hi, ↓reduceDIte, darbouxSympForm, Matrix.of_apply]
-    by_cases hij : i = j
-    · subst hij
-      have h1 : i.val - m + m = i.val := by omega
-      simp only [h1, ↓reduceIte]
-    · have h1 : i.val - m + m ≠ j.val := fun h => hij (Fin.ext (by omega))
-      have h2 : j.val + m ≠ i.val - m := by omega
-      simp only [h1, h2, hij, ↓reduceIte, neg_zero]
+  apply (Matrix.reindex (darbouxEquiv m).symm (darbouxEquiv m).symm).injective
+  rw [Matrix.reindex_apply, Matrix.reindex_apply, Equiv.symm_symm,
+    ← Matrix.submatrix_mul_equiv _ _ _ (darbouxEquiv m), darbouxSympForm_submatrix,
+    Matrix.neg_mul, Matrix.mul_neg, neg_neg, Matrix.J_squared]
+  ext x y
+  simp only [Matrix.submatrix_apply, Matrix.neg_apply, Matrix.one_apply, Equiv.apply_eq_iff_eq]
 
 private lemma fin_two_mul_sum {m : ℕ} {M : Type*} [AddCommMonoid M] (f : Fin (2 * m) → M) :
     ∑ i : Fin (2 * m), f i =
@@ -296,11 +337,6 @@ private lemma sympFormPair_add_right {m : ℕ} {K : Type u} [CommRing K]
     sympFormPair u (v₁ + v₂) = sympFormPair u v₁ + sympFormPair u v₂ := by
   simp only [sympFormPair, Matrix.mulVec_add, dotProduct_add]
 
-private lemma sympFormPair_smul_left {m : ℕ} {K : Type u} [CommRing K]
-    (c : K) (u v : Fin (2 * m) → K) :
-    sympFormPair (c • u) v = c * sympFormPair u v := by
-  simp only [sympFormPair, smul_dotProduct, smul_eq_mul]
-
 private lemma sympFormPair_smul_right {m : ℕ} {K : Type u} [CommRing K]
     (c : K) (u v : Fin (2 * m) → K) :
     sympFormPair u (c • v) = c * sympFormPair u v := by
@@ -319,227 +355,59 @@ private lemma sympFormPair_mulVec {m : ℕ} {K : Type u} [CommRing K]
   simp only [sympFormPair, Matrix.dotProduct_mulVec, Matrix.vecMul_mulVec, Matrix.mulVec_mulVec]
   rw [← Matrix.mul_assoc M.transpose, hM]
 
-private def darbouxSwapPerm (m : ℕ) : Equiv.Perm (Fin (2 * m)) where
-  toFun i := if h : i.val < m then ⟨i.val + m, by omega⟩ else ⟨i.val - m, by omega⟩
-  invFun i := if h : i.val < m then ⟨i.val + m, by omega⟩ else ⟨i.val - m, by omega⟩
-  left_inv i := by
-    ext
-    dsimp only
-    by_cases h1 : i.val < m
-    · have h2 : ¬ i.val + m < m := by omega
-      simp only [h1, h2, ↓reduceDIte]
-      omega
-    · have h2 : i.val - m < m := by omega
-      simp only [h1, h2, ↓reduceDIte]
-      omega
-  right_inv i := by
-    ext
-    dsimp only
-    by_cases h1 : i.val < m
-    · have h2 : ¬ i.val + m < m := by omega
-      simp only [h1, h2, ↓reduceDIte]
-      omega
-    · have h2 : i.val - m < m := by omega
-      simp only [h1, h2, ↓reduceDIte]
-      omega
-
-private lemma darbouxSwapPerm_eq_prod_swaps (m : ℕ) :
-    darbouxSwapPerm m =
-      ((List.finRange m).map fun k : Fin m =>
-        Equiv.swap (⟨k.val, by omega⟩ : Fin (2 * m)) ⟨k.val + m, by omega⟩).prod := by
-  suffices h : ∀ r (hr : r ≤ m) (x : Fin (2 * m)),
-      (((List.finRange r).map fun k : Fin r =>
-        Equiv.swap (⟨k.val, by omega⟩ : Fin (2 * m)) ⟨k.val + m, by omega⟩).prod) x =
-      if h1 : x.val < r then ⟨x.val + m, by omega⟩
-      else if h2 : m ≤ x.val ∧ x.val < m + r then ⟨x.val - m, by omega⟩
-      else x by
-    ext x
-    have hx := h m le_rfl x
-    simp only [darbouxSwapPerm, Equiv.coe_fn_mk]
-    rw [hx]
-    by_cases h1 : x.val < m
-    · simp only [h1, ↓reduceDIte]
-    · have h2 : m ≤ x.val ∧ x.val < m + m := by omega
-      simp only [h1, h2, and_self, ↓reduceDIte]
-  intro r
-  induction r with
-  | zero =>
-    intro _ x
-    simp only [List.finRange_zero, List.map_nil, List.prod_nil, Equiv.Perm.coe_one, id_eq]
-    have h1 : ¬ x.val < 0 := Nat.not_lt_zero _
-    have h2 : ¬ (m ≤ x.val ∧ x.val < m + 0) := by omega
-    simp only [h1, h2, ↓reduceDIte]
-  | succ r ih =>
-    intro hr x
-    rw [List.finRange_succ_last, List.map_append, List.map_singleton, List.prod_append,
-      List.prod_singleton, Equiv.Perm.mul_apply]
-    have hprev :
-        ((List.finRange r).map (fun k : Fin r =>
-          Equiv.swap (⟨k.val, by omega⟩ : Fin (2 * m)) ⟨k.val + m, by omega⟩)) =
-        ((List.finRange r).map Fin.castSucc).map (fun k : Fin (r + 1) =>
-          Equiv.swap (⟨k.val, by omega⟩ : Fin (2 * m)) ⟨k.val + m, by omega⟩) := by
-      rw [List.map_map]
-      rfl
-    rw [← hprev, ih (Nat.le_of_succ_le hr)]
-    set a : Fin (2 * m) := ⟨r, by omega⟩
-    set b : Fin (2 * m) := ⟨r + m, by omega⟩
-    have hsw : Equiv.swap (⟨(Fin.last r).val, by omega⟩ : Fin (2 * m))
-        ⟨(Fin.last r).val + m, by omega⟩ = Equiv.swap a b := rfl
-    rw [hsw]
-    set y : Fin (2 * m) := Equiv.swap a b x
-    by_cases hxa : x = a
-    · subst hxa
-      have hy : y = b := Equiv.swap_apply_left a b
-      rw [hy]
-      have h1 : ¬ b.val < r := by simp only [b]; omega
-      have h2 : ¬ (m ≤ b.val ∧ b.val < m + r) := by simp only [b]; omega
-      have h3 : a.val < r + 1 := by simp only [a]; omega
-      simp only [h1, h2, h3, ↓reduceDIte]
-      rfl
-    · by_cases hxb : x = b
-      · subst hxb
-        have hy : y = a := Equiv.swap_apply_right a b
-        rw [hy]
-        have h1 : ¬ a.val < r := by simp only [a]; omega
-        have h2 : ¬ (m ≤ a.val ∧ a.val < m + r) := by simp only [a]; omega
-        have h3 : ¬ b.val < r + 1 := by simp only [b]; omega
-        have h4 : m ≤ b.val ∧ b.val < m + (r + 1) := by simp only [b]; omega
-        simp only [h1, h2, h3, h4, and_self, ↓reduceDIte]
-        exact Fin.ext (by simp only [a, b]; omega)
-      · have hy : y = x := Equiv.swap_apply_of_ne_of_ne hxa hxb
-        rw [hy]
-        have hne1 : x.val ≠ r := fun h => hxa (Fin.ext h)
-        have hne2 : x.val ≠ r + m := fun h => hxb (Fin.ext h)
-        by_cases h1 : x.val < r
-        · have h1' : x.val < r + 1 := by omega
-          simp only [h1, h1', ↓reduceDIte]
-        · have h1' : ¬ x.val < r + 1 := by omega
-          by_cases h2 : m ≤ x.val ∧ x.val < m + r
-          · have h2' : m ≤ x.val ∧ x.val < m + (r + 1) := by omega
-            simp only [h1, h1', h2, h2', ↓reduceDIte]
-          · have h2' : ¬ (m ≤ x.val ∧ x.val < m + (r + 1)) := by omega
-            simp only [h1, h1', h2, h2', ↓reduceDIte]
-
-private lemma sign_darbouxSwapPerm (m : ℕ) :
-    Equiv.Perm.sign (darbouxSwapPerm m) = (-1 : ℤˣ) ^ m := by
-  rw [darbouxSwapPerm_eq_prod_swaps, Equiv.Perm.sign_prod_list_swap]
-  · simp only [List.length_map, List.length_finRange]
-  · intro g hg
-    rw [List.mem_map] at hg
-    obtain ⟨k, _, rfl⟩ := hg
-    exact ⟨⟨k.val, by omega⟩, ⟨k.val + m, by omega⟩, fun h => by
-      have := congrArg Fin.val h; dsimp only at this; omega, rfl⟩
-
 private lemma darbouxSympForm_det (m : ℕ) (K : Type u) [CommRing K] :
     (darbouxSympForm m K).det = 1 := by
-  rw [Matrix.det_apply]
-  rw [Finset.sum_eq_single (darbouxSwapPerm m)]
-  · rw [sign_darbouxSwapPerm]
-    have hprod : ∏ i : Fin (2 * m), darbouxSympForm m K (darbouxSwapPerm m i) i = (-1 : K) ^ m := by
-      have h2m : 2 * m = m + m := Nat.two_mul m
-      let e : Fin (m + m) ≃ Fin (2 * m) := finCongr h2m.symm
-      rw [← Equiv.prod_comp e, Fin.prod_univ_add]
-      have h1 : ∏ j : Fin m, darbouxSympForm m K (darbouxSwapPerm m (e (Fin.castAdd m j)))
-          (e (Fin.castAdd m j)) = (-1 : K) ^ m := by
-        have hconst : ∀ j : Fin m, darbouxSympForm m K (darbouxSwapPerm m (e (Fin.castAdd m j)))
-            (e (Fin.castAdd m j)) = (-1 : K) := by
-          intro j
-          simp only [e, finCongr_apply, darbouxSwapPerm, Equiv.coe_fn_mk, darbouxSympForm,
-            Matrix.of_apply, Fin.val_cast, Fin.val_castAdd, j.isLt, ↓reduceDIte]
-          have ha : j.val + m + m ≠ j.val := by omega
-          simp only [ha, ↓reduceIte]
-        simp only [hconst, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-      have h2 : ∏ j : Fin m, darbouxSympForm m K (darbouxSwapPerm m (e (Fin.natAdd m j)))
-          (e (Fin.natAdd m j)) = 1 := by
-        refine Finset.prod_eq_one fun j _ => ?_
-        simp only [e, finCongr_apply, darbouxSwapPerm, Equiv.coe_fn_mk, darbouxSympForm,
-          Matrix.of_apply, Fin.val_cast, Fin.val_natAdd]
-        have ha : ¬ m + j.val < m := by omega
-        simp only [ha, ↓reduceDIte]
-        have hb : m + j.val - m + m = m + j.val := by omega
-        simp only [hb, ↓reduceIte]
-      rw [h1, h2, mul_one]
-    rw [hprod, Units.smul_def, zsmul_eq_mul]
-    push_cast
-    rw [← mul_pow]
-    norm_num
-  · intro σ _ hne
-    have hex : ∃ i : Fin (2 * m), σ i ≠ darbouxSwapPerm m i := by
-      by_contra h
-      push Not at h
-      exact hne (Equiv.ext h)
-    obtain ⟨i, hi⟩ := hex
-    have hzero : darbouxSympForm m K (σ i) i = 0 := by
-      simp only [darbouxSympForm, Matrix.of_apply]
-      have h1 : (σ i).val + m ≠ i.val := by
-        intro heq
-        apply hi
-        ext
-        simp only [darbouxSwapPerm, Equiv.coe_fn_mk]
-        have hlt : ¬ i.val < m := by omega
-        simp only [hlt, ↓reduceDIte]
-        omega
-      have h2 : i.val + m ≠ (σ i).val := by
-        intro heq
-        apply hi
-        ext
-        simp only [darbouxSwapPerm, Equiv.coe_fn_mk]
-        have hlt : i.val < m := by omega
-        simp only [hlt, ↓reduceDIte]
-        omega
-      simp only [h1, h2, ↓reduceIte]
-    rw [Finset.prod_eq_zero (f := fun j : Fin (2 * m) => darbouxSympForm m K (σ j) j)
-      (Finset.mem_univ i) hzero, smul_zero]
-  · intro h; exact absurd (Finset.mem_univ _) h
+  rw [← Matrix.det_submatrix_equiv_self (darbouxEquiv m), darbouxSympForm_submatrix,
+    Matrix.det_neg, Fintype.card_sum, Fintype.card_fin, ← two_mul, pow_mul, neg_one_sq,
+    one_pow, one_mul]
+  exact SymplecticGroup.det_eq_one (SymplecticGroup.J_mem (Fin m) K)
 
 /-- Symplectic group `Sp_{2m}(K) := {g : GL_{2m}(K) | IsSympMatrix g.val}`. -/
 def SympMatGroup (m : ℕ) (K : Type u) [CommRing K] :
     Subgroup (Matrix.GeneralLinearGroup (Fin (2 * m)) K) where
   carrier := {g | IsSympMatrix g.val}
   one_mem' := by
-    change (1 : Matrix (Fin (2 * m)) (Fin (2 * m)) K).transpose *
-      darbouxSympForm m K * 1 = darbouxSympForm m K
-    simp only [Matrix.transpose_one, Matrix.one_mul, Matrix.mul_one]
+    change IsSympMatrix (1 : Matrix (Fin (2 * m)) (Fin (2 * m)) K)
+    rw [isSympMatrix_iff_mem_symplecticGroup, Matrix.submatrix_one_equiv]
+    exact one_mem _
   mul_mem' {a b} ha hb := by
-    change (a.val * b.val).transpose * darbouxSympForm m K * (a.val * b.val) = darbouxSympForm m K
-    calc
-      (a.val * b.val).transpose * darbouxSympForm m K * (a.val * b.val)
-          = b.val.transpose * (a.val.transpose * darbouxSympForm m K * a.val) * b.val := by
-            rw [Matrix.transpose_mul]; simp only [Matrix.mul_assoc]
-      _ = b.val.transpose * darbouxSympForm m K * b.val := by rw [ha]
-      _ = darbouxSympForm m K := hb
+    change IsSympMatrix (a.val * b.val)
+    rw [isSympMatrix_iff_mem_symplecticGroup,
+      ← Matrix.submatrix_mul_equiv _ _ _ (darbouxEquiv m)]
+    exact mul_mem ((isSympMatrix_iff_mem_symplecticGroup a.val).mp ha)
+      ((isSympMatrix_iff_mem_symplecticGroup b.val).mp hb)
   inv_mem' {a} ha := by
-    change (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val.transpose *
-      darbouxSympForm m K * (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val =
-      darbouxSympForm m K
-    have h2 : a.val * (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val = 1 := a.val_inv
-    have h3 : (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val.transpose *
-        a.val.transpose = 1 := by
-      rw [← Matrix.transpose_mul, h2, Matrix.transpose_one]
-    calc
-      (a⁻¹).val.transpose * darbouxSympForm m K * (a⁻¹).val
-          = (a⁻¹).val.transpose * (a.val.transpose * darbouxSympForm m K * a.val) * (a⁻¹).val := by
-            rw [ha]
-      _ = ((a⁻¹).val.transpose * a.val.transpose) * darbouxSympForm m K * (a.val * (a⁻¹).val) := by
-            simp only [Matrix.mul_assoc]
-      _ = darbouxSympForm m K := by
-            rw [h3, h2, Matrix.one_mul, Matrix.mul_one]
+    change IsSympMatrix (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val
+    rw [isSympMatrix_iff_mem_symplecticGroup]
+    let g : Matrix.symplecticGroup (Fin m) K :=
+      ⟨a.val.submatrix (darbouxEquiv m) (darbouxEquiv m),
+        (isSympMatrix_iff_mem_symplecticGroup a.val).mp ha⟩
+    have hmul : (a⁻¹ : Matrix.GeneralLinearGroup (Fin (2 * m)) K).val.submatrix
+        (darbouxEquiv m) (darbouxEquiv m) * g.val = 1 := by
+      rw [Matrix.submatrix_mul_equiv]
+      change (a⁻¹ * a).val.submatrix (darbouxEquiv m) (darbouxEquiv m) = 1
+      rw [inv_mul_cancel, Units.val_one, Matrix.submatrix_one_equiv]
+    rw [left_inv_eq_right_inv hmul (congrArg Subtype.val (mul_inv_cancel g))]
+    exact g⁻¹.property
+
+private lemma sympMatrix_inv_mul_self {m : ℕ} {K : Type u} [CommRing K]
+    {M : Matrix (Fin (2 * m)) (Fin (2 * m)) K} (hM : IsSympMatrix M) :
+    (-darbouxSympForm m K * M.transpose * darbouxSympForm m K) * M = 1 := by
+  calc
+    (-darbouxSympForm m K * M.transpose * darbouxSympForm m K) * M
+        = -(darbouxSympForm m K * (M.transpose * darbouxSympForm m K * M)) := by
+          simp only [Matrix.neg_mul, Matrix.mul_assoc]
+    _ = -(darbouxSympForm m K * darbouxSympForm m K) := by rw [hM]
+    _ = 1 := by rw [darbouxSympForm_mul_self, neg_neg]
 
 /-- Computable unit constructor for any symplectic matrix using `-J * Mᵀ * J`. -/
 private def sympMatrixToUnit {m : ℕ} {K : Type u} [CommRing K]
     (M : Matrix (Fin (2 * m)) (Fin (2 * m)) K) (hM : IsSympMatrix M) :
     Matrix.GeneralLinearGroup (Fin (2 * m)) K :=
-  have hinv_left : (-darbouxSympForm m K * M.transpose * darbouxSympForm m K) * M = 1 := by
-    calc
-      (-darbouxSympForm m K * M.transpose * darbouxSympForm m K) * M
-          = -(darbouxSympForm m K * (M.transpose * darbouxSympForm m K * M)) := by
-            simp only [Matrix.neg_mul, Matrix.mul_assoc]
-      _ = -(darbouxSympForm m K * darbouxSympForm m K) := by rw [hM]
-      _ = 1 := by rw [darbouxSympForm_mul_self, neg_neg]
   { val := M
     inv := -darbouxSympForm m K * M.transpose * darbouxSympForm m K
-    val_inv := mul_eq_one_comm.mp hinv_left
-    inv_val := hinv_left }
+    val_inv := mul_eq_one_comm.mp (sympMatrix_inv_mul_self hM)
+    inv_val := sympMatrix_inv_mul_self hM }
 
 /-- Explicit computable `Fintype` instance on `SympMatGroup m F`. -/
 instance instFintypeSympMatGroup (m : ℕ) (F : Type u) [CommRing F] [Fintype F] [DecidableEq F] :
@@ -550,25 +418,8 @@ instance instFintypeSympMatGroup (m : ℕ) (F : Type u) [CommRing F] [Fintype F]
     { toFun := fun M =>
         ⟨{ val := M.val
            inv := -darbouxSympForm m F * M.val.transpose * darbouxSympForm m F
-           val_inv := by
-             have hinv_left :
-                 (-darbouxSympForm m F * M.val.transpose * darbouxSympForm m F) * M.val = 1 := by
-               calc
-                 (-darbouxSympForm m F * M.val.transpose * darbouxSympForm m F) * M.val
-                     = -(darbouxSympForm m F *
-                         (M.val.transpose * darbouxSympForm m F * M.val)) := by
-                       simp only [Matrix.neg_mul, Matrix.mul_assoc]
-                 _ = -(darbouxSympForm m F * darbouxSympForm m F) := by rw [M.property]
-                 _ = 1 := by rw [darbouxSympForm_mul_self, neg_neg]
-             exact mul_eq_one_comm.mp hinv_left
-           inv_val := by
-             calc
-               (-darbouxSympForm m F * M.val.transpose * darbouxSympForm m F) * M.val
-                   = -(darbouxSympForm m F *
-                       (M.val.transpose * darbouxSympForm m F * M.val)) := by
-                     simp only [Matrix.neg_mul, Matrix.mul_assoc]
-               _ = -(darbouxSympForm m F * darbouxSympForm m F) := by rw [M.property]
-               _ = 1 := by rw [darbouxSympForm_mul_self, neg_neg] },
+           val_inv := by exact mul_eq_one_comm.mp (sympMatrix_inv_mul_self M.property)
+           inv_val := by exact sympMatrix_inv_mul_self M.property },
          by exact M.property⟩
       invFun := fun g => ⟨g.val.val, by exact g.property⟩
       left_inv := fun _ => Subtype.ext rfl
@@ -656,21 +507,6 @@ private lemma sympTransvecMat_isSymp {m : ℕ} {K : Type u} [CommRing K]
   rw [hRJR, hRJ]
   abel
 
-private lemma sympTransvecMat_det {m : ℕ} {K : Type u} [CommRing K]
-    (u : Fin (2 * m) → K) (c : K) : (sympTransvecMat u c).det = 1 := by
-  have heq : sympTransvecMat u c =
-      1 + Matrix.replicateCol Unit (c • u) *
-        Matrix.replicateRow Unit (darbouxSympForm m K *ᵥ u) := by
-    ext i j
-    simp only [sympTransvecMat, Matrix.add_apply, Matrix.of_apply, Matrix.mul_apply,
-      Fintype.univ_punit, Finset.sum_singleton, Matrix.replicateCol_apply,
-      Matrix.replicateRow_apply, Pi.smul_apply, smul_eq_mul]
-  rw [heq, Matrix.det_one_add_replicateCol_mul_replicateRow]
-  have hdot : (darbouxSympForm m K *ᵥ u) ⬝ᵥ (c • u) = c * sympFormPair u u := by
-    rw [dotProduct_comm]
-    exact sympFormPair_smul_left c u u
-  rw [hdot, sympFormPair_self, mul_zero, add_zero]
-
 /-- Computable symplectic transvection `τ_{u, c} : SympMatGroup m K`. -/
 def sympTransvec {m : ℕ} {K : Type u} [CommRing K]
     (u : Fin (2 * m) → K) (c : K) : SympMatGroup m K :=
@@ -699,7 +535,7 @@ theorem darbouxSympForm_and_sympTransvec_basic (m : ℕ) (K : Type u) [CommRing 
         g * sympTransvec u c * g⁻¹ = sympTransvec (g.val.val *ᵥ u) c) := by
   refine ⟨fun _ => Iff.rfl, darbouxSympForm_isAlternating m K, darbouxSympForm_mul_self m K,
     darbouxSympForm_det m K, fun _ _ => rfl, fun u x c => sympTransvecMat_mulVec u x c,
-    fun u c => sympTransvecMat_det u c, ?_, ?_⟩
+    fun u c => isSympMatrix_det_eq_one (sympTransvecMat_isSymp u c), ?_, ?_⟩
   · intro u c d
     apply Subtype.ext
     apply Units.ext
@@ -2103,30 +1939,6 @@ theorem sympMatGroup_eq_closure_transvec (m : ℕ) (K : Type u) [Field K] :
   obtain ⟨t, _, htv⟩ := transvec_closure_trans_nonzero hu hv
   exact ⟨t, htv⟩
 
-/-- Cartan–Liouville determinant theorem: every symplectic matrix over any field has `det = 1`. -/
-theorem isSympMatrix_det_eq_one {m : ℕ} {K : Type u} [Field K]
-    {M : Matrix (Fin (2 * m)) (Fin (2 * m)) K} (hM : IsSympMatrix M) :
-    M.det = 1 := by
-  let g : SympMatGroup m K := ⟨sympMatrixToUnit M hM, hM⟩
-  have hg : g ∈ Subgroup.closure {t : SympMatGroup m K |
-      ∃ (u : Fin (2 * m) → K) (c : K), t = sympTransvec u c} := by
-    rw [(sympMatGroup_eq_closure_transvec m K).left]; trivial
-  have hdet : g.val.val.det = 1 := by
-    refine Subgroup.closure_induction (p := fun x _ => x.val.val.det = 1) ?_ ?_ ?_ ?_ hg
-    · rintro _ ⟨u, c, rfl⟩; exact sympTransvecMat_det u c
-    · exact Matrix.det_one
-    · intro x y _ _ hx hy
-      change (x.val.val * y.val.val).det = 1
-      rw [Matrix.det_mul, hx, hy, mul_one]
-    · intro x _ hx
-      have h1 : (x⁻¹).val.val.det * x.val.val.det = 1 := by
-        rw [← Matrix.det_mul]
-        have : (x⁻¹).val.val * x.val.val = 1 := x.val.inv_val
-        rw [this, Matrix.det_one]
-      rw [hx, mul_one] at h1
-      exact h1
-  exact hdet
-
 private lemma symp_eq_one_or_neg_one_of_scale {m : ℕ} {K : Type u} [Field K] (hm : 1 ≤ m)
     (g : SympMatGroup m K)
     (hscale : ∀ u : Fin (2 * m) → K, u ≠ 0 → ∃ c : K, g.val.val *ᵥ u = c • u) :
@@ -2740,691 +2552,155 @@ theorem sympMatGroup_two_zmod2_card_and_derived :
 
 /-- Projective special linear group `PSL_n(K) := SL_n(K) ⧸ Z(SL_n(K))`. -/
 abbrev ProjSL (n : ℕ) (K : Type u) [CommRing K] : Type u :=
-  Matrix.SpecialLinearGroup (Fin n) K ⧸
-    Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K)
+  Matrix.ProjectiveSpecialLinearGroup (Fin n) K
 
 /-- Projective symplectic group `PSp_{2m}(K) := Sp_{2m}(K) ⧸ Z(Sp_{2m}(K))`. -/
 abbrev ProjSp (m : ℕ) (K : Type u) [CommRing K] : Type u :=
   SympMatGroup m K ⧸ Subgroup.center (SympMatGroup m K)
 
-/-- K. Iwasawa's primitive-action simplicity criterion (1941). -/
+/-- K. Iwasawa's primitive-action simplicity criterion (1941), delegated to Mathlib's
+`MulAction.IwasawaStructure.isSimpleGroup`. As in Mathlib's criterion, `A` need only be an abelian
+subgroup normalized by `MulAction.stabilizer G x₀` whose conjugates generate `G` (inclusion
+`A ≤ MulAction.stabilizer G x₀` is not required). -/
 theorem iwasawa_primitive_simplicity {G : Type u} {Ω : Type v} [Group G] [MulAction G Ω]
     (hfaith : ∀ g : G, (∀ x : Ω, g • x = x) → g = 1)
     (x₀ : Ω) (htrans : ∀ x : Ω, ∃ g : G, g • x₀ = x)
     (hmax : MulAction.stabilizer G x₀ ≠ ⊤ ∧
       ∀ H : Subgroup G, MulAction.stabilizer G x₀ < H → H = ⊤)
     (hperf : ⁅(⊤ : Subgroup G), (⊤ : Subgroup G)⁆ = ⊤)
-    (A : Subgroup G) (hAS : A ≤ MulAction.stabilizer G x₀)
+    (A : Subgroup G)
     (hAnorm : ∀ s ∈ MulAction.stabilizer G x₀, ∀ a ∈ A, s * a * s⁻¹ ∈ A)
     (hAab : ∀ a ∈ A, ∀ b ∈ A, a * b = b * a)
     (hAgen : Subgroup.closure {y : G | ∃ g : G, ∃ a ∈ A, y = g * a * g⁻¹} = ⊤) :
     IsSimpleGroup G := by
-  have hnt : Nontrivial G := by
-    by_contra hsub
-    rw [not_nontrivial_iff_subsingleton] at hsub
-    apply hmax.left
-    rw [eq_top_iff]
-    intro g _
-    rw [Subsingleton.elim g 1]
-    exact Subgroup.one_mem _
-  refine ⟨fun N hN => ?_⟩
-  by_cases hbot : N = ⊥
-  · exact Or.inl hbot
-  · right
-    have hnot_le : ¬ N ≤ MulAction.stabilizer G x₀ := by
-      intro hle
-      have hex : ∃ n ∈ N, n ≠ 1 := by
-        by_contra hall
-        push Not at hall
-        apply hbot
-        rw [eq_bot_iff]
-        intro n hn
-        exact Subgroup.mem_bot.mpr (hall n hn)
-      obtain ⟨n, hnN, hn1⟩ := hex
-      have hmove : ∃ x : Ω, n • x ≠ x := by
-        by_contra hfix
-        push Not at hfix
-        exact hn1 (hfaith n hfix)
-      obtain ⟨x, hx⟩ := hmove
-      obtain ⟨g, rfl⟩ := htrans x
-      have hconj : g⁻¹ * n * g ∈ N := by
-        have := hN.conj_mem n hnN g⁻¹
-        simpa only [inv_inv] using this
-      have hstab : (g⁻¹ * n * g) • x₀ = x₀ := hle hconj
-      apply hx
-      calc
-        n • (g • x₀) = g • ((g⁻¹ * n * g) • x₀) := by
-          simp only [mul_smul, smul_inv_smul]
-        _ = g • x₀ := by rw [hstab]
-    have hlt : MulAction.stabilizer G x₀ < MulAction.stabilizer G x₀ ⊔ N :=
-      lt_of_le_of_ne le_sup_left (fun heq => hnot_le (heq ▸ le_sup_right))
-    have hsup_top : (MulAction.stabilizer G x₀ ⊔ A) ⊔ N = ⊤ := by
-      rw [sup_eq_left.mpr hAS]
-      exact hmax.right _ hlt
-    rw [sup_eq_left.mpr hAS] at hsup_top
-    have hNA_top : N ⊔ A = ⊤ := by
-      rw [eq_top_iff, ← hAgen, Subgroup.closure_le]
-      rintro y ⟨g, a, haA, rfl⟩
-      have hg : g ∈ ((MulAction.stabilizer G x₀ ⊔ N : Subgroup G) : Set G) := by
-        change g ∈ MulAction.stabilizer G x₀ ⊔ N
-        rw [hsup_top]; trivial
-      rw [Subgroup.mul_normal] at hg
-      obtain ⟨s, hsS, n, hnN, rfl⟩ := Set.mem_mul.mp hg
-      have hsa : s * a * s⁻¹ ∈ A := hAnorm s hsS a haA
-      have hn' : s * n * s⁻¹ ∈ N := hN.conj_mem n hnN s
-      have heq : (s * n) * a * (s * n)⁻¹ = (s * n * s⁻¹) * (s * a * s⁻¹) * (s * n * s⁻¹)⁻¹ := by
-        simp only [mul_inv_rev, inv_inv, mul_assoc, inv_mul_cancel_left]
-      rw [heq]
-      exact (N ⊔ A).mul_mem
-        ((N ⊔ A).mul_mem (Subgroup.mem_sup_left hn') (Subgroup.mem_sup_right hsa))
-        ((N ⊔ A).inv_mem (Subgroup.mem_sup_left hn'))
-    have hquot_comm : ∀ q₁ q₂ : G ⧸ N, q₁ * q₂ = q₂ * q₁ := by
-      intro q₁ q₂
-      obtain ⟨g₁, rfl⟩ := QuotientGroup.mk_surjective q₁
-      obtain ⟨g₂, rfl⟩ := QuotientGroup.mk_surjective q₂
-      have hg₁ : g₁ ∈ ((A ⊔ N : Subgroup G) : Set G) := by
-        change g₁ ∈ A ⊔ N; rw [sup_comm, hNA_top]; trivial
-      have hg₂ : g₂ ∈ ((A ⊔ N : Subgroup G) : Set G) := by
-        change g₂ ∈ A ⊔ N; rw [sup_comm, hNA_top]; trivial
-      rw [Subgroup.mul_normal] at hg₁ hg₂
-      obtain ⟨a₁, ha₁, n₁, hn₁, rfl⟩ := Set.mem_mul.mp hg₁
-      obtain ⟨a₂, ha₂, n₂, hn₂, rfl⟩ := Set.mem_mul.mp hg₂
-      have hmk : ∀ a : G, ∀ n ∈ N, (QuotientGroup.mk (a * n) : G ⧸ N) = QuotientGroup.mk a := by
-        intro a n hn
-        rw [QuotientGroup.mk_mul, (QuotientGroup.eq_one_iff n).mpr hn, mul_one]
-      rw [hmk a₁ n₁ hn₁, hmk a₂ n₂ hn₂, ← QuotientGroup.mk_mul, ← QuotientGroup.mk_mul,
-        hAab a₁ ha₁ a₂ ha₂]
-    have hcomm_le : (⁅(⊤ : Subgroup G), (⊤ : Subgroup G)⁆ : Subgroup G) ≤ N := by
-      rw [Subgroup.commutator_le]
-      intro x _ y _
-      rw [← QuotientGroup.eq_one_iff]
-      change QuotientGroup.mk (x * y * x⁻¹ * y⁻¹) = (1 : G ⧸ N)
-      rw [QuotientGroup.mk_mul, QuotientGroup.mk_mul, QuotientGroup.mk_mul,
-        QuotientGroup.mk_inv, QuotientGroup.mk_inv, hquot_comm (QuotientGroup.mk x),
-        mul_inv_cancel_right, mul_inv_cancel]
-    rw [hperf] at hcomm_le
-    exact top_le_iff.mp hcomm_le
-
-/-! #### Shared projective space `ProjLine d K` and quotient action -/
-
-private def projLineSetoid (d : ℕ) (K : Type u) [Field K] :
-    Setoid {v : Fin d → K // v ≠ 0} where
-  r u v := ∃ c : K, c ≠ 0 ∧ u.val = c • v.val
-  iseqv :=
-    { refl := fun _ => ⟨1, one_ne_zero, (one_smul K _).symm⟩
-      symm := by
-        rintro u v ⟨c, hc, h⟩
-        exact ⟨c⁻¹, inv_ne_zero hc, by rw [h, inv_smul_smul₀ hc]⟩
-      trans := by
-        rintro u v w ⟨c₁, hc₁, h₁⟩ ⟨c₂, hc₂, h₂⟩
-        exact ⟨c₁ * c₂, mul_ne_zero hc₁ hc₂, by rw [h₁, h₂, mul_smul]⟩ }
-
-private abbrev ProjLine (d : ℕ) (K : Type u) [Field K] : Type u :=
-  Quotient (projLineSetoid d K)
-
-private def mkProjLine {d : ℕ} {K : Type u} [Field K] (v : Fin d → K) (hv : v ≠ 0) :
-    ProjLine d K :=
-  Quotient.mk (projLineSetoid d K) ⟨v, hv⟩
-
-private lemma mkProjLine_eq_iff {d : ℕ} {K : Type u} [Field K]
-    {u v : Fin d → K} (hu : u ≠ 0) (hv : v ≠ 0) :
-    mkProjLine u hu = mkProjLine v hv ↔ ∃ c : K, c ≠ 0 ∧ u = c • v :=
-  Quotient.eq (r := projLineSetoid d K)
-
-private lemma gl_mulVec_ne_zero {d : ℕ} {K : Type u} [Field K]
-    (g : Matrix.GeneralLinearGroup (Fin d) K) {v : Fin d → K} (hv : v ≠ 0) :
-    g.val *ᵥ v ≠ 0 := by
-  intro h0
-  apply hv
-  have h1 := congrArg (g.inv *ᵥ ·) h0
-  rw [Matrix.mulVec_mulVec, g.inv_val, Matrix.one_mulVec, Matrix.mulVec_zero] at h1
-  exact h1
-
-@[instance_reducible]
-private def glProjAction (d : ℕ) (K : Type u) [Field K] :
-    MulAction (Matrix.GeneralLinearGroup (Fin d) K) (ProjLine d K) where
-  smul g x := Quotient.liftOn x
-    (fun v => mkProjLine (g.val *ᵥ v.val) (gl_mulVec_ne_zero g v.property))
-    (fun u v ⟨c, hc, huv⟩ =>
-      (mkProjLine_eq_iff _ _).mpr ⟨c, hc, by rw [huv, Matrix.mulVec_smul]⟩)
-  one_smul x := by
-    induction x using Quotient.ind with
-    | _ v =>
-      change mkProjLine _ _ = mkProjLine v.val v.property
-      exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by
-        simp only [Units.val_one, Matrix.one_mulVec, one_smul]⟩
-  mul_smul g₁ g₂ x := by
-    induction x using Quotient.ind with
-    | _ v =>
-      change mkProjLine _ _ = mkProjLine _ _
-      exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by
-        simp only [Units.val_mul, Matrix.mulVec_mulVec, one_smul]⟩
-
-@[instance_reducible]
-private def quotMulAction {G : Type u} {Ω : Type v} [Group G] (Z : Subgroup G) [Z.Normal]
-    [MulAction G Ω] (hZ : ∀ z ∈ Z, ∀ x : Ω, z • x = x) :
-    MulAction (G ⧸ Z) Ω where
-  smul q x := Quotient.liftOn q (fun g : G => g • x) (fun g₁ g₂ hrel => by
-    have hmem : g₁⁻¹ * g₂ ∈ Z := (QuotientGroup.leftRel_apply).mp hrel
-    have heq : g₂ = g₁ * (g₁⁻¹ * g₂) := by simp only [mul_inv_cancel_left]
-    rw [heq, mul_smul, hZ _ hmem x])
-  one_smul x := one_smul G x
-  mul_smul q₁ q₂ x := by
-    induction q₁ using Quotient.ind with
-    | _ g₁ =>
-      induction q₂ using Quotient.ind with
-      | _ g₂ => exact mul_smul g₁ g₂ x
+  have : FaithfulSMul G Ω := ⟨fun {g₁ g₂} h => eq_of_inv_mul_eq_one (hfaith _ fun x => by
+    rw [mul_smul, ← h x, inv_smul_smul])⟩
+  have : MulAction.IsPretransitive G Ω := (MulAction.isPretransitive_iff_base x₀).mpr htrans
+  have hex_move : ∃ g : G, g • x₀ ≠ x₀ := by
+    by_contra hall
+    push Not at hall
+    exact hmax.left (eq_top_iff.mpr fun g _ => hall g)
+  obtain ⟨g₀, hg₀⟩ := hex_move
+  have : Nontrivial Ω := ⟨⟨g₀ • x₀, x₀, hg₀⟩⟩
+  have : Nontrivial G := ⟨⟨g₀, 1, fun h => hg₀ (by rw [h, one_smul])⟩⟩
+  have : MulAction.IsPreprimitive G Ω :=
+    (MulAction.isCoatom_stabilizer_iff_preprimitive G x₀).mp ⟨hmax.left, hmax.right⟩
+  have : IsMulCommutative A := ⟨⟨fun a b => Subtype.ext (hAab a.val a.property b.val b.property)⟩⟩
+  have hconj_stab : ∀ s ∈ MulAction.stabilizer G x₀, MulAut.conj s • A = A := fun s hs => by
+    ext y
+    rw [Subgroup.mem_pointwise_smul_iff_inv_smul_mem, MulAut.smul_def, MulAut.inv_apply,
+      MulAut.conj_symm_apply]
+    refine ⟨fun hy => ?_, fun hy => ?_⟩
+    · have := hAnorm s hs _ hy
+      simpa only [mul_assoc, mul_inv_cancel_left, mul_inv_cancel, mul_one] using this
+    · have := hAnorm s⁻¹ ((MulAction.stabilizer G x₀).inv_mem hs) y hy
+      simpa only [inv_inv] using this
+  let T : Ω → Subgroup G := fun x =>
+    A.map ((MulDistribMulAction.toMonoidEnd (MulAut G) G) (MulAut.conj (htrans x).choose))
+  have hT_def : ∀ x : Ω, T x = MulAut.conj (htrans x).choose • A := fun x =>
+    (Subgroup.pointwise_smul_def A).symm
+  have hT_eq : ∀ g : G, T (g • x₀) = MulAut.conj g • A := fun g => by
+    rw [hT_def]
+    let h := (htrans (g • x₀)).choose
+    have hs : g⁻¹ * h ∈ MulAction.stabilizer G x₀ := by
+      rw [MulAction.mem_stabilizer_iff, mul_smul, (htrans (g • x₀)).choose_spec, inv_smul_smul]
+    change MulAut.conj h • A = MulAut.conj g • A
+    rw [show h = g * (g⁻¹ * h) by simp only [mul_inv_cancel_left], map_mul, mul_smul,
+      hconj_stab _ hs]
+  let iwa : MulAction.IwasawaStructure G Ω :=
+    { T := T
+      is_comm := fun _ => Subgroup.map_isMulCommutative _ _
+      is_conj := fun g x => by
+        have hx : x = (htrans x).choose • x₀ := (htrans x).choose_spec.symm
+        conv_lhs => rw [hx, ← mul_smul, hT_eq]
+        rw [hT_def, map_mul, mul_smul]
+      is_generator := by
+        rw [eq_top_iff, ← hAgen, Subgroup.closure_le]
+        rintro _ ⟨g, a, ha, rfl⟩
+        exact Subgroup.mem_iSup_of_mem (g • x₀) (by rw [hT_eq g]; exact ⟨a, ha, rfl⟩) }
+  exact MulAction.IwasawaStructure.isSimpleGroup (by rw [_root_.commutator_def]; exact hperf)
+    iwa inferInstance
 
 /-! #### `SL_n(K)` perfectness, center, and `PSL_n(K)` simplicity (`3 ≤ n`) -/
 
-private def slTransvec {n : ℕ} {K : Type u} [CommRing K]
-    (i j : Fin n) (hij : i ≠ j) (c : K) : Matrix.SpecialLinearGroup (Fin n) K :=
-  ⟨Matrix.transvection i j c, Matrix.det_transvection_of_ne i j hij c⟩
-
-private lemma slTransvec_add {n : ℕ} {K : Type u} [CommRing K]
-    (i j : Fin n) (hij : i ≠ j) (c d : K) :
-    slTransvec i j hij c * slTransvec i j hij d = slTransvec i j hij (c + d) := by
-  apply Subtype.ext
-  exact Matrix.transvection_mul_transvection_same i j hij c d
-
-private lemma slTransvec_zero {n : ℕ} {K : Type u} [CommRing K]
-    (i j : Fin n) (hij : i ≠ j) :
-    slTransvec i j hij (0 : K) = 1 := by
-  apply Subtype.ext
-  change Matrix.transvection i j (0 : K) = 1
-  exact Matrix.transvection_zero i j
-
-private lemma slTransvec_inv {n : ℕ} {K : Type u} [CommRing K]
-    (i j : Fin n) (hij : i ≠ j) (c : K) :
-    (slTransvec i j hij c)⁻¹ = slTransvec i j hij (-c) := by
-  rw [inv_eq_iff_mul_eq_one, slTransvec_add, add_neg_cancel, slTransvec_zero]
-
-private lemma matrix_single_mul_single_ne {n : ℕ} {K : Type u} [CommRing K]
-    {i j k l : Fin n} (h : j ≠ k) (a b : K) :
-    Matrix.single i j a * Matrix.single k l b = 0 := by
-  ext r s
-  simp only [Matrix.mul_apply, Matrix.single_apply, Matrix.zero_apply]
-  refine Finset.sum_eq_zero fun t _ => ?_
-  by_cases ht : j = t
-  · subst ht; simp only [h.symm, false_and, ↓reduceIte, mul_zero]
-  · simp only [ht, and_false, ↓reduceIte, zero_mul]
-
-private lemma slTransvec_commutator {n : ℕ} {K : Type u} [CommRing K]
+private lemma sl_transvection_commutator {n : ℕ} {K : Type u} [Field K]
     {i j k : Fin n} (hij : i ≠ j) (hik : i ≠ k) (hkj : k ≠ j) (c : K) :
-    slTransvec i k hik c * slTransvec k j hkj 1 *
-      (slTransvec i k hik c)⁻¹ * (slTransvec k j hkj 1)⁻¹ = slTransvec i j hij c := by
-  rw [slTransvec_inv, slTransvec_inv]
+    Matrix.SpecialLinearGroup.transvection hik c *
+      Matrix.SpecialLinearGroup.transvection hkj 1 *
+      (Matrix.SpecialLinearGroup.transvection hik c)⁻¹ *
+      (Matrix.SpecialLinearGroup.transvection hkj 1)⁻¹ =
+    Matrix.SpecialLinearGroup.transvection hij c := by
+  rw [Matrix.SpecialLinearGroup.transvection_inv, Matrix.SpecialLinearGroup.transvection_inv]
   apply Subtype.ext
-  change Matrix.transvection i k c * Matrix.transvection k j 1 *
-      Matrix.transvection i k (-c) * Matrix.transvection k j (-1) = Matrix.transvection i j c
-  have h1 : Matrix.transvection i k c * Matrix.transvection k j 1 =
-      1 + Matrix.single i k c + Matrix.single k j 1 + Matrix.single i j c := by
-    simp only [Matrix.transvection, Matrix.add_mul, Matrix.mul_add, Matrix.one_mul,
-      Matrix.single_mul_single_same, mul_one]
-    abel
-  have h2 : Matrix.transvection i k (-c) * Matrix.transvection k j (-1) =
-      1 + Matrix.single i k (-c) + Matrix.single k j (-1) + Matrix.single i j c := by
-    simp only [Matrix.transvection, Matrix.add_mul, Matrix.mul_add, Matrix.one_mul,
-      Matrix.single_mul_single_same, mul_neg, mul_one, neg_neg]
-    abel
-  rw [Matrix.mul_assoc, h1, h2]
-  simp only [Matrix.add_mul, Matrix.mul_add, Matrix.one_mul, Matrix.mul_one,
-    Matrix.single_mul_single_same,
-    matrix_single_mul_single_ne hik.symm,
-    matrix_single_mul_single_ne hij.symm, matrix_single_mul_single_ne hkj.symm]
+  rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul,
+    Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.transvection_coe,
+    Matrix.SpecialLinearGroup.transvection_coe, Matrix.SpecialLinearGroup.transvection_coe,
+    Matrix.SpecialLinearGroup.transvection_coe, Matrix.SpecialLinearGroup.transvection_coe]
+  simp only [Matrix.add_mul, Matrix.mul_add, Matrix.single_mul_single_same,
+    Matrix.single_mul_single_of_ne _ _ _ _ hik.symm,
+    Matrix.single_mul_single_of_ne _ _ _ _ hij.symm,
+    Matrix.single_mul_single_of_ne _ _ _ _ hkj.symm,
+    mul_neg, mul_one, one_mul, neg_neg, add_zero]
   ext a b
-  simp only [Matrix.transvection, Matrix.add_apply, Matrix.one_apply, Matrix.single_apply,
-    Matrix.zero_apply]
+  simp only [Matrix.add_apply, Matrix.one_apply, Matrix.single_apply]
   split_ifs <;> ring
 
-private lemma sl_diag_two_in_transvec_closure {n : ℕ} {K : Type u} [Field K]
-    {i j : Fin n} (hij : i ≠ j) {a : K} (ha : a ≠ 0) :
-    (⟨Matrix.diagonal fun k => if k = i then a else if k = j then a⁻¹ else 1, by
-      rw [Matrix.det_diagonal, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
-        ← Finset.mul_prod_erase _ _ (Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ j⟩)]
-      have hrest : ∏ k ∈ (Finset.univ.erase i).erase j,
-          (if k = i then a else if k = j then a⁻¹ else 1) = 1 := by
-        refine Finset.prod_eq_one fun k hk => ?_
-        have hkj : k ≠ j := (Finset.mem_erase.mp hk).left
-        have hki : k ≠ i := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-        simp only [hki, hkj, ↓reduceIte]
-      rw [hrest, mul_one]
-      simp only [↓reduceIte, hij.symm, mul_inv_cancel₀ ha]⟩ :
-      Matrix.SpecialLinearGroup (Fin n) K) ∈
-      Subgroup.closure {t : Matrix.SpecialLinearGroup (Fin n) K |
-        ∃ (p q : Fin n) (hpq : p ≠ q) (c : K), t = slTransvec p q hpq c} := by
-  set T := Subgroup.closure {t : Matrix.SpecialLinearGroup (Fin n) K |
-    ∃ (p q : Fin n) (hpq : p ≠ q) (c : K), t = slTransvec p q hpq c}
-  let W (x : K) : Matrix.SpecialLinearGroup (Fin n) K :=
-    slTransvec i j hij x * slTransvec j i hij.symm (-x⁻¹) * slTransvec i j hij x
-  have hW_mem : ∀ x : K, W x ∈ T := fun x =>
-    T.mul_mem (T.mul_mem (Subgroup.subset_closure ⟨i, j, hij, x, rfl⟩)
-      (Subgroup.subset_closure ⟨j, i, hij.symm, -x⁻¹, rfl⟩))
-      (Subgroup.subset_closure ⟨i, j, hij, x, rfl⟩)
-  have hW_val : ∀ x : K, x ≠ 0 → (W x).val =
-      Matrix.of fun r s =>
-        if r = i ∧ s = j then x
-        else if r = j ∧ s = i then -x⁻¹
-        else if r = s ∧ r ≠ i ∧ r ≠ j then 1
-        else 0 := by
-    intro x hx
+private lemma sl_transvection_induction {ι : Type*} {K : Type u} [Fintype ι] [DecidableEq ι]
+    [Nontrivial ι] [Field K] (P : Matrix.SpecialLinearGroup ι K → Prop)
+    (htransvec : ∀ (i j : ι) (hij : i ≠ j) (a : K),
+      P (Matrix.SpecialLinearGroup.transvection hij a))
+    (hmul : ∀ A B, P A → P B → P (A * B)) (M : Matrix.SpecialLinearGroup ι K) : P M := by
+  refine Matrix.SpecialLinearGroup.diagonal_transvection_induction' P M
+    (fun i j hij c hc => ?_) htransvec hmul
+  have hW : ∀ (x : K) (hx : x ≠ 0),
+      (Matrix.SpecialLinearGroup.transvection hij x *
+        Matrix.SpecialLinearGroup.transvection hij.symm (-x⁻¹) *
+        Matrix.SpecialLinearGroup.transvection hij x).val =
+      1 + Matrix.single i j x + Matrix.single j i (-x⁻¹) -
+        Matrix.single i i 1 - Matrix.single j j 1 := fun x hx => by
+    simp only [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.transvection_coe,
+      Matrix.add_mul, Matrix.mul_add, Matrix.one_mul, Matrix.mul_one,
+      Matrix.single_mul_single_same, Matrix.single_mul_single_of_ne _ _ _ _ hij.symm,
+      mul_neg, neg_mul, mul_inv_cancel₀ hx, inv_mul_cancel₀ hx, add_zero]
     ext r s
-    change (Matrix.transvection i j x * Matrix.transvection j i (-x⁻¹) *
-      Matrix.transvection i j x) r s = _
-    simp only [Matrix.transvection, Matrix.mul_add, Matrix.add_mul, Matrix.one_mul, Matrix.mul_one,
-      Matrix.single_mul_single_same, matrix_single_mul_single_ne hij.symm,
-      Matrix.add_apply, Matrix.one_apply, Matrix.single_apply, Matrix.zero_apply, Matrix.of_apply]
-    by_cases hri : r = i
-    · subst hri
-      by_cases hsj : s = j
-      · subst hsj
-        simp only [hij, hij.symm, ↓reduceIte, and_self, false_and, and_false,
-          mul_neg, neg_mul, mul_inv_cancel₀ hx]
-        ring
-      · by_cases hsi : s = r
-        · subst hsi
-          simp only [hij, hij.symm, ne_eq, not_true_eq_false, ↓reduceIte, and_self, false_and,
-            and_false, mul_neg, mul_inv_cancel₀ hx]
-          ring
-        · simp only [hij, hij.symm, hsj, Ne.symm hsj, hsi, Ne.symm hsi, ↓reduceIte, and_false,
-            false_and]
-          ring
-    · by_cases hrj : r = j
-      · subst hrj
-        by_cases hsi : s = i
-        · subst hsi
-          simp only [hij, hij.symm, ↓reduceIte, and_self, false_and, and_false]
-          ring
-        · by_cases hsj : s = r
-          · subst hsj
-            simp only [hij, hij.symm, ne_eq, not_true_eq_false, ↓reduceIte, and_self, false_and,
-              and_false, neg_mul, inv_mul_cancel₀ hx]
-            ring
-          · simp only [hij, hij.symm, hsi, Ne.symm hsi, hsj, Ne.symm hsj, ↓reduceIte, and_false,
-              false_and]
-            ring
-      · simp only [hri, hrj, Ne.symm hri, Ne.symm hrj, ne_eq, not_false_eq_true, false_and,
-          ↓reduceIte, and_true]
-        ring
-  have hdet_diag : (Matrix.diagonal fun k => if k = i then a else if k = j then a⁻¹ else 1).det =
-      1 := by
-    rw [Matrix.det_diagonal, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
-      ← Finset.mul_prod_erase _ _ (Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ j⟩)]
-    have hrest : ∏ k ∈ (Finset.univ.erase i).erase j,
-        (if k = i then a else if k = j then a⁻¹ else 1) = 1 := by
-      refine Finset.prod_eq_one fun k hk => ?_
-      have hkj : k ≠ j := (Finset.mem_erase.mp hk).left
-      have hki : k ≠ i := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-      simp only [hki, hkj, ↓reduceIte]
-    rw [hrest, mul_one]
-    simp only [↓reduceIte, hij.symm, mul_inv_cancel₀ ha]
-  have hprod : W a * W (-1) =
-      ⟨Matrix.diagonal fun k => if k = i then a else if k = j then a⁻¹ else 1, hdet_diag⟩ := by
+    simp only [Matrix.add_apply, Matrix.sub_apply, Matrix.one_apply, Matrix.single_apply]
+    split_ifs <;> ring
+  have hdiag : Matrix.SpecialLinearGroup.diag2n hij c hc =
+      (Matrix.SpecialLinearGroup.transvection hij c *
+        Matrix.SpecialLinearGroup.transvection hij.symm (-c⁻¹) *
+        Matrix.SpecialLinearGroup.transvection hij c) *
+      (Matrix.SpecialLinearGroup.transvection hij (-1) *
+        Matrix.SpecialLinearGroup.transvection hij.symm (-(-1 : K)⁻¹) *
+        Matrix.SpecialLinearGroup.transvection hij (-1)) := by
     apply Subtype.ext
-    change (W a).val * (W (-1)).val = _
-    rw [hW_val a ha, hW_val (-1) (neg_ne_zero.mpr one_ne_zero)]
+    rw [Matrix.SpecialLinearGroup.diag2n_coe, Matrix.SpecialLinearGroup.coe_mul,
+      hW c hc, hW (-1) (neg_ne_zero.mpr one_ne_zero)]
+    simp only [Matrix.add_mul, Matrix.mul_add, Matrix.sub_mul, Matrix.mul_sub,
+      Matrix.single_mul_single_same,
+      Matrix.single_mul_single_of_ne _ _ _ _ hij, Matrix.single_mul_single_of_ne _ _ _ _ hij.symm,
+      mul_neg, mul_one, one_mul, inv_neg, inv_one, neg_neg, add_zero, sub_zero]
     ext r s
-    simp only [Matrix.mul_apply, Matrix.of_apply, Matrix.diagonal_apply]
-    by_cases hri : r = i
-    · subst hri
-      rw [Finset.sum_eq_single j]
-      · simp only [hij.symm, ↓reduceIte, and_self, true_and, false_and, inv_neg, inv_one, neg_neg]
-        by_cases hsr : r = s
-        · subst hsr; simp only [↓reduceIte, mul_one]
-        · simp only [hsr, Ne.symm hsr, ne_eq, not_true_eq_false, and_false, ↓reduceIte, mul_zero]
-      · intro k _ hkj
-        simp only [hij, hkj, and_false, false_and, ↓reduceIte]
-        simp only [ne_eq, not_true_eq_false, and_false, false_and, ↓reduceIte, zero_mul]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    · by_cases hrj : r = j
-      · subst hrj
-        rw [Finset.sum_eq_single i]
-        · simp only [hij, hij.symm, ↓reduceIte, and_self, true_and, false_and]
-          by_cases hsr : r = s
-          · subst hsr; simp only [↓reduceIte, mul_neg, mul_one, neg_neg]
-          · simp only [hsr, Ne.symm hsr, ne_eq, not_true_eq_false, and_false, false_and, ↓reduceIte,
-              mul_zero]
-        · intro k _ hki
-          simp only [hij.symm, hki, and_false, false_and, ↓reduceIte]
-          simp only [ne_eq, not_true_eq_false, and_false, ↓reduceIte, zero_mul]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      · rw [Finset.sum_eq_single r]
-        · simp only [hri, hrj, ne_eq, not_false_eq_true, false_and, and_self, and_true, ↓reduceIte,
-            one_mul]
-        · intro k _ hkr
-          simp only [hri, hrj, false_and, hkr.symm, ↓reduceIte, zero_mul]
-        · intro h; exact absurd (Finset.mem_univ _) h
-  rw [← hprod]
-  exact T.mul_mem (hW_mem a) (hW_mem (-1))
-
-private lemma sl_eq_closure_transvec {n : ℕ} {K : Type u} [Field K] :
-    Subgroup.closure {t : Matrix.SpecialLinearGroup (Fin n) K |
-      ∃ (i j : Fin n) (hij : i ≠ j) (c : K), t = slTransvec i j hij c} = ⊤ := by
-  set T := Subgroup.closure {t : Matrix.SpecialLinearGroup (Fin n) K |
-    ∃ (i j : Fin n) (hij : i ≠ j) (c : K), t = slTransvec i j hij c}
-  rw [eq_top_iff]
-  intro g _
-  obtain ⟨L₁, L₂, D, hg⟩ := Matrix.Pivot.exists_list_transvec_mul_diagonal_mul_list_transvec g.val
-  have hL_in : ∀ L : List (Matrix.TransvectionStruct (Fin n) K),
-      (⟨(L.map Matrix.TransvectionStruct.toMatrix).prod,
-        Matrix.TransvectionStruct.det_toMatrix_prod L⟩ :
-        Matrix.SpecialLinearGroup (Fin n) K) ∈ T := by
-    intro L
-    induction L with
-    | nil => exact T.one_mem
-    | cons t L ih =>
-      have heq : (⟨((t :: L).map Matrix.TransvectionStruct.toMatrix).prod,
-          Matrix.TransvectionStruct.det_toMatrix_prod (t :: L)⟩ :
-          Matrix.SpecialLinearGroup (Fin n) K) =
-          slTransvec t.i t.j t.hij t.c *
-            ⟨(L.map Matrix.TransvectionStruct.toMatrix).prod,
-              Matrix.TransvectionStruct.det_toMatrix_prod L⟩ := Subtype.ext rfl
-      rw [heq]
-      exact T.mul_mem (Subgroup.subset_closure ⟨t.i, t.j, t.hij, t.c, rfl⟩) ih
-  have hDdet : (Matrix.diagonal D).det = 1 := by
-    have h1 := g.property
-    rw [hg, Matrix.det_mul, Matrix.det_mul, Matrix.TransvectionStruct.det_toMatrix_prod,
-      Matrix.TransvectionStruct.det_toMatrix_prod, one_mul, mul_one] at h1
-    exact h1
-  let dSL : Matrix.SpecialLinearGroup (Fin n) K := ⟨Matrix.diagonal D, hDdet⟩
-  have hdSL_in : dSL ∈ T := by
-    have hind : ∀ k ≤ n, ∀ (f : Fin n → K) (hf : (Matrix.diagonal f).det = 1),
-        (∀ i : Fin n, i.val < k → f i = 1) →
-        (⟨Matrix.diagonal f, hf⟩ : Matrix.SpecialLinearGroup (Fin n) K) ∈ T := by
-      intro k hk
-      suffices h : ∀ r, r ≤ n → ∀ (f : Fin n → K) (hf : (Matrix.diagonal f).det = 1),
-          (∀ i : Fin n, i.val < n - r → f i = 1) →
-          (⟨Matrix.diagonal f, hf⟩ : Matrix.SpecialLinearGroup (Fin n) K) ∈ T by
-        exact fun f hf h1 => h (n - k) (Nat.sub_le n k) f hf
-          (by intro i hi; exact h1 i (by omega))
-      intro r
-      induction r with
-      | zero =>
-        intro _ f hf h1
-        have hfeq : f = fun _ => 1 := funext fun i => h1 i (by omega)
-        have heq : (⟨Matrix.diagonal f, hf⟩ : Matrix.SpecialLinearGroup (Fin n) K) =
-            (1 : Matrix.SpecialLinearGroup (Fin n) K) := by
-          apply Subtype.ext
-          change Matrix.diagonal f = 1
-          rw [hfeq, Matrix.diagonal_one]
-        rw [heq]; exact T.one_mem
-      | succ r ih =>
-        intro hr f hf h1
-        by_cases hr0 : r = 0
-        · subst hr0
-          have hfeq : f = fun _ => 1 := by
-            ext i
-            by_cases hi : i.val < n - 1
-            · exact h1 i hi
-            · have hlast : i = ⟨n - 1, by omega⟩ := Fin.ext (by dsimp only; omega)
-              have hprod : ∏ j : Fin n, f j = 1 := by rw [← Matrix.det_diagonal]; exact hf
-              rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i)] at hprod
-              have hrest : ∏ j ∈ Finset.univ.erase i, f j = 1 := by
-                refine Finset.prod_eq_one fun j hj => h1 j ?_
-                have hne : j ≠ i := (Finset.mem_erase.mp hj).left
-                have : j.val ≠ n - 1 := fun hv => hne (hlast ▸ Fin.ext hv)
-                omega
-              rw [hrest, mul_one] at hprod
-              exact hprod
-          have heq : (⟨Matrix.diagonal f, hf⟩ : Matrix.SpecialLinearGroup (Fin n) K) =
-              (1 : Matrix.SpecialLinearGroup (Fin n) K) := by
-            apply Subtype.ext
-            change Matrix.diagonal f = 1
-            rw [hfeq, Matrix.diagonal_one]
-          rw [heq]; exact T.one_mem
-        · let i₀ : Fin n := ⟨n - (r + 1), by omega⟩
-          let j₀ : Fin n := ⟨n - 1, by omega⟩
-          have hij : i₀ ≠ j₀ := fin_ne_of_val_ne (by dsimp only [i₀, j₀]; omega)
-          have hfi₀ : f i₀ ≠ 0 := by
-            intro h0
-            have hprod : ∏ j : Fin n, f j = 1 := by rw [← Matrix.det_diagonal]; exact hf
-            rw [Finset.prod_eq_zero (Finset.mem_univ i₀) h0] at hprod
-            exact zero_ne_one hprod
-          let step : Matrix.SpecialLinearGroup (Fin n) K :=
-            ⟨Matrix.diagonal fun k => if k = i₀ then f i₀ else if k = j₀ then (f i₀)⁻¹ else 1, by
-              rw [Matrix.det_diagonal, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i₀),
-                ← Finset.mul_prod_erase _ _
-                  (Finset.mem_erase.mpr ⟨hij.symm, Finset.mem_univ j₀⟩)]
-              have hrest : ∏ k ∈ (Finset.univ.erase i₀).erase j₀,
-                  (if k = i₀ then f i₀ else if k = j₀ then (f i₀)⁻¹ else 1) = 1 := by
-                refine Finset.prod_eq_one fun k hk => ?_
-                have hkj : k ≠ j₀ := (Finset.mem_erase.mp hk).left
-                have hki : k ≠ i₀ := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-                simp only [hki, hkj, ↓reduceIte]
-              rw [hrest, mul_one]
-              simp only [↓reduceIte, hij.symm, mul_inv_cancel₀ hfi₀]⟩
-          have hstep_in : step ∈ T := sl_diag_two_in_transvec_closure hij hfi₀
-          let f' : Fin n → K := fun k =>
-            if k = i₀ then 1 else if k = j₀ then f i₀ * f j₀ else f k
-          have hf'_mul : step.val * Matrix.diagonal f' = Matrix.diagonal f := by
-            change Matrix.diagonal _ * Matrix.diagonal f' = Matrix.diagonal f
-            rw [Matrix.diagonal_mul_diagonal]
-            congr 1; ext k
-            by_cases hki : k = i₀
-            · subst hki; simp only [f', ↓reduceIte, mul_one]
-            · by_cases hkj : k = j₀
-              · subst hkj; simp only [f', hki, ↓reduceIte, inv_mul_cancel_left₀ hfi₀]
-              · simp only [f', hki, hkj, ↓reduceIte, one_mul]
-          have hf'_det : (Matrix.diagonal f').det = 1 := by
-            have := congrArg Matrix.det hf'_mul
-            rw [Matrix.det_mul, step.property, one_mul, hf] at this
-            exact this
-          have hf'_in : (⟨Matrix.diagonal f', hf'_det⟩ : Matrix.SpecialLinearGroup (Fin n) K) ∈ T :=
-            ih (by omega) f' hf'_det fun k hk => by
-              by_cases hki : k = i₀
-              · subst hki; simp only [f', ↓reduceIte]
-              · have hkj : k ≠ j₀ := fin_ne_of_val_ne (by dsimp only [j₀]; omega)
-                have hklt : k.val < n - (r + 1) := by
-                  have hne : k.val ≠ n - (r + 1) := fun h => hki (Fin.ext h)
-                  omega
-                simp only [f', hki, hkj, ↓reduceIte, h1 k hklt]
-          have hmul_eq : (⟨Matrix.diagonal f, hf⟩ : Matrix.SpecialLinearGroup (Fin n) K) =
-              step * ⟨Matrix.diagonal f', hf'_det⟩ := Subtype.ext hf'_mul.symm
-          rw [hmul_eq]
-          exact T.mul_mem hstep_in hf'_in
-    exact hind 0 (Nat.zero_le n) D hDdet (fun _ hi => absurd hi (Nat.not_lt_zero _))
-  have hg_eq : g =
-      ⟨(L₁.map Matrix.TransvectionStruct.toMatrix).prod,
-        Matrix.TransvectionStruct.det_toMatrix_prod L₁⟩ * dSL *
-      ⟨(L₂.map Matrix.TransvectionStruct.toMatrix).prod,
-        Matrix.TransvectionStruct.det_toMatrix_prod L₂⟩ := Subtype.ext hg
-  rw [hg_eq]
-  exact T.mul_mem (T.mul_mem (hL_in L₁) hdSL_in) (hL_in L₂)
-
-private lemma mem_center_sl_iff {n : ℕ} {K : Type u} [Field K] (hn : 1 ≤ n)
-    (g : Matrix.SpecialLinearGroup (Fin n) K) :
-    g ∈ Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K) ↔
-      ∃ c : K, c ^ n = 1 ∧ g.val = c • 1 := by
-  constructor
-  · intro hg
-    rw [Subgroup.mem_center_iff] at hg
-    have hoff : ∀ i j : Fin n, i ≠ j → g.val i j = 0 := by
-      intro i j hij
-      have hcomm := congrArg Subtype.val (hg (slTransvec j i hij.symm 1))
-      change Matrix.transvection j i 1 * g.val = g.val * Matrix.transvection j i 1 at hcomm
-      have hji := congrFun (congrFun hcomm i) i
-      rw [Matrix.transvection_mul_apply_of_ne j i i i hij 1 g.val,
-        Matrix.mul_transvection_apply_same j i i 1 g.val, one_mul] at hji
-      linear_combination -hji
-    have hdiag : ∀ i j : Fin n, g.val i i = g.val j j := by
-      intro i j
-      by_cases hij : i = j
-      · rw [hij]
-      · have hcomm := congrArg Subtype.val (hg (slTransvec i j hij 1))
-        change Matrix.transvection i j 1 * g.val = g.val * Matrix.transvection i j 1 at hcomm
-        have hij_eq := congrFun (congrFun hcomm i) j
-        rw [Matrix.transvection_mul_apply_same i j j 1 g.val,
-          Matrix.mul_transvection_apply_same i j i 1 g.val, one_mul, one_mul] at hij_eq
-        linear_combination -hij_eq
-    let c : K := g.val ⟨0, by omega⟩ ⟨0, by omega⟩
-    have hmat : g.val = c • 1 := by
-      ext i j
-      simp only [Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
-      by_cases hij : i = j
-      · subst hij; simp only [↓reduceIte, c, hdiag i ⟨0, by omega⟩]
-      · simp only [hij, ↓reduceIte, hoff i j hij]
-    refine ⟨c, ?_, hmat⟩
-    have hdet := g.property
-    rw [hmat, Matrix.det_smul, Fintype.card_fin, Matrix.det_one, mul_one] at hdet
-    exact hdet
-  · rintro ⟨c, _, hmat⟩
-    rw [Subgroup.mem_center_iff]
-    intro k
-    apply Subtype.ext
-    change k.val * g.val = g.val * k.val
-    rw [hmat, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, Matrix.one_mul]
-
-private lemma sl_exists_map_pair {n : ℕ} {K : Type u} [Field K] (hn : 3 ≤ n)
-    {u v : Fin n → K} (hu : u ≠ 0) (hlin : ∀ c : K, v ≠ c • u) :
-    ∃ g : Matrix.SpecialLinearGroup (Fin n) K,
-      g.val *ᵥ Pi.single ⟨0, by omega⟩ 1 = u ∧ g.val *ᵥ Pi.single ⟨1, by omega⟩ 1 = v := by
-  let idx0 : Fin n := ⟨0, by omega⟩
-  let idx1 : Fin n := ⟨1, by omega⟩
-  let idx2 : Fin n := ⟨2, by omega⟩
-  have h01 : idx0 ≠ idx1 := fin_ne_of_val_ne (by dsimp only [idx0, idx1]; omega)
-  have h02 : idx0 ≠ idx2 := fin_ne_of_val_ne (by dsimp only [idx0, idx2]; omega)
-  have h12 : idx1 ≠ idx2 := fin_ne_of_val_ne (by dsimp only [idx1, idx2]; omega)
-  have hex0 : ∃ i₀ : Fin n, u i₀ ≠ 0 := by
-    by_contra hall; push Not at hall; exact hu (funext hall)
-  have hperm_swap : ∀ (idx i : Fin n) (w : Fin n → K),
-      ((permMatrixUnit K (Equiv.swap idx i)).val *ᵥ w) idx = w i := fun idx i w => by
-    simp only [permMatrixUnit, Matrix.mulVec, dotProduct, Matrix.of_apply]
-    rw [Finset.sum_eq_single i]
-    · simp only [Equiv.swap_apply_right, ↓reduceIte, one_mul]
-    · intro k _ hk
-      have hne : idx ≠ Equiv.swap idx i k := fun h => hk (by
-        have := Equiv.swap_apply_right idx i
-        exact (Equiv.swap idx i).injective (h.symm.trans this.symm))
-      simp only [hne, ↓reduceIte, zero_mul]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  have hcol_elim : ∀ (idx : Fin n) (w : Fin n → K) (hw : w idx ≠ 0),
-      ∃ L : Matrix.GeneralLinearGroup (Fin n) K,
-        L.val *ᵥ w = Pi.single idx 1 ∧
-        ∀ j : Fin n, j ≠ idx → L.val *ᵥ Pi.single j 1 = Pi.single j 1 := fun idx w hw => by
-    let colMat : K → (Fin n → K) → Matrix (Fin n) (Fin n) K := fun d c => Matrix.of fun a b =>
-      if a = b then if a = idx then d else 1 else if b = idx then c a else 0
-    have hmul_id : ∀ (d₁ d₂ : K) (c₁ c₂ : Fin n → K), d₁ * d₂ = 1 →
-        (∀ a ≠ idx, c₂ a + c₁ a * d₂ = 0) → colMat d₁ c₁ * colMat d₂ c₂ = 1 :=
-      fun d₁ d₂ c₁ c₂ hd hc => by
-        ext a b; simp only [colMat, Matrix.mul_apply, Matrix.of_apply, Matrix.one_apply]
-        by_cases ha : a = idx
-        · subst a; rw [Finset.sum_eq_single idx]
-          · by_cases hb : idx = b
-            · subst b; simp only [↓reduceIte, hd]
-            · simp only [hb, Ne.symm hb, ↓reduceIte, mul_zero]
-          · intro k _ hk; simp only [hk, Ne.symm hk, ↓reduceIte, zero_mul]
-          · intro h; exact absurd (Finset.mem_univ _) h
-        · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a),
-            ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨Ne.symm ha, Finset.mem_univ idx⟩)]
-          have hrest : ∑ k ∈ (Finset.univ.erase a).erase idx,
-              (if a = k then if a = idx then d₁ else 1 else if k = idx then c₁ a else 0) *
-              (if k = b then if k = idx then d₂ else 1 else if b = idx then c₂ k else 0) = 0 := by
-            refine Finset.sum_eq_zero fun k hk => ?_
-            have hk0 : k ≠ idx := (Finset.mem_erase.mp hk).left
-            have hka : k ≠ a := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-            simp only [hka.symm, hk0, ↓reduceIte, zero_mul]
-          rw [hrest, add_zero]
-          by_cases hb : b = idx
-          · subst hb; simp only [ha, ↓reduceIte, one_mul, hc a ha]
-          · by_cases hab : a = b
-            · subst hab; simp only [ha, Ne.symm ha, ↓reduceIte, one_mul, mul_zero, add_zero]
-            · simp only [ha, hb, hab, Ne.symm hb, ↓reduceIte, mul_zero, add_zero]
-    let L : Matrix.GeneralLinearGroup (Fin n) K :=
-      { val := colMat (w idx)⁻¹ (fun a => -w a * (w idx)⁻¹)
-        inv := colMat (w idx) w
-        val_inv := hmul_id _ _ _ _ (inv_mul_cancel₀ hw) fun a _ => by
-          rw [mul_assoc, inv_mul_cancel₀ hw, mul_one, add_neg_cancel]
-        inv_val := hmul_id _ _ _ _ (mul_inv_cancel₀ hw) fun a _ => by
-          rw [mul_comm (w a), neg_mul, mul_comm (w idx)⁻¹, neg_add_cancel] }
-    refine ⟨L, ?_, fun j hj => by
-      ext a; simp only [L, colMat, Matrix.mulVec_single_one, Matrix.col_apply, Matrix.of_apply,
-        Pi.single_apply, hj, ↓reduceIte]
-      by_cases ha : a = j
-      · subst ha; simp only [hj, ↓reduceIte]
-      · simp only [ha, ↓reduceIte]⟩
-    ext a; simp only [L, colMat, Matrix.mulVec, dotProduct, Matrix.of_apply, Pi.single_apply]
-    by_cases ha : a = idx
-    · subst a; rw [Finset.sum_eq_single idx]
-      · simp only [↓reduceIte, inv_mul_cancel₀ hw]
-      · intro k _ hk; simp only [hk, Ne.symm hk, ↓reduceIte, zero_mul]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a),
-        ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨Ne.symm ha, Finset.mem_univ idx⟩)]
-      have hrest : ∑ k ∈ (Finset.univ.erase a).erase idx,
-          (if a = k then if a = idx then (w idx)⁻¹ else 1
-            else if k = idx then -w a * (w idx)⁻¹ else 0) * w k = 0 := by
-        refine Finset.sum_eq_zero fun k hk => ?_
-        have hk0 : k ≠ idx := (Finset.mem_erase.mp hk).left
-        have hka : k ≠ a := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-        simp only [hka.symm, hk0, ↓reduceIte, zero_mul]
-      rw [hrest, add_zero]; simp only [ha, ↓reduceIte, one_mul]
-      rw [mul_assoc, inv_mul_cancel₀ hw, mul_one, add_neg_cancel]
-  obtain ⟨i₀, hi₀⟩ := hex0
-  let P₀ : Matrix.GeneralLinearGroup (Fin n) K := permMatrixUnit K (Equiv.swap idx0 i₀)
-  let u₁ : Fin n → K := P₀.val *ᵥ u
-  have hu₁0 : u₁ idx0 ≠ 0 := by rw [show u₁ idx0 = u i₀ from hperm_swap idx0 i₀ u]; exact hi₀
-  obtain ⟨L₁, hL₁u, _⟩ := hcol_elim idx0 u₁ hu₁0
-  let A₁ : Matrix.GeneralLinearGroup (Fin n) K := L₁ * P₀
-  have hA₁u : A₁.val *ᵥ u = Pi.single idx0 1 := by
-    change (L₁.val * P₀.val) *ᵥ u = Pi.single idx0 1; rw [← Matrix.mulVec_mulVec]; exact hL₁u
-  let v₁ : Fin n → K := A₁.val *ᵥ v
-  have hex1 : ∃ i₁ : Fin n, i₁ ≠ idx0 ∧ v₁ i₁ ≠ 0 := by
-    by_contra hall; push Not at hall; apply hlin (v₁ idx0)
-    have hv1_eq : v₁ = v₁ idx0 • Pi.single idx0 1 := by
-      ext k; by_cases hk : k = idx0
-      · subst hk; simp only [Pi.smul_apply, Pi.single_eq_same, smul_eq_mul, mul_one]
-      · simp only [Pi.smul_apply, Pi.single_eq_of_ne hk, smul_eq_mul, mul_zero, hall k hk]
-    have hmul := congrArg (A₁.inv *ᵥ ·) hv1_eq
-    rw [Matrix.mulVec_mulVec, A₁.inv_val, Matrix.one_mulVec, Matrix.mulVec_smul, ← hA₁u,
-      Matrix.mulVec_mulVec, A₁.inv_val, Matrix.one_mulVec] at hmul
-    exact hmul
-  obtain ⟨i₁, hi₁0, hi₁⟩ := hex1
-  let P₁ : Matrix.GeneralLinearGroup (Fin n) K := permMatrixUnit K (Equiv.swap idx1 i₁)
-  have hP₁e0 : P₁.val *ᵥ Pi.single idx0 1 = Pi.single idx0 1 := by
-    ext a
-    simp only [P₁, permMatrixUnit, Matrix.mulVec_single_one, Matrix.col_apply, Matrix.of_apply,
-      Pi.single_apply, Equiv.swap_apply_of_ne_of_ne h01 hi₁0.symm]
-  let v₂ : Fin n → K := P₁.val *ᵥ v₁
-  have hv₂1 : v₂ idx1 ≠ 0 := by rw [show v₂ idx1 = v₁ i₁ from hperm_swap idx1 i₁ v₁]; exact hi₁
-  obtain ⟨L₂, hL₂v₂, hL₂e⟩ := hcol_elim idx1 v₂ hv₂1
-  have hL₂e0 : L₂.val *ᵥ Pi.single idx0 1 = Pi.single idx0 1 := hL₂e idx0 h01
-  let M : Matrix.GeneralLinearGroup (Fin n) K := (L₂ * P₁ * A₁)⁻¹
-  have hMe0 : M.val *ᵥ Pi.single idx0 1 = u := by
-    have h : (L₂ * P₁ * A₁).val *ᵥ u = Pi.single idx0 1 := by
-      simp only [Units.val_mul, ← Matrix.mulVec_mulVec, hA₁u, hP₁e0, hL₂e0]
-    rw [← h, Matrix.mulVec_mulVec]
-    change (M * (L₂ * P₁ * A₁)).val *ᵥ u = u
-    rw [inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
-  have hMe1 : M.val *ᵥ Pi.single idx1 1 = v := by
-    have h : (L₂ * P₁ * A₁).val *ᵥ v = Pi.single idx1 1 := by
-      simp only [Units.val_mul, ← Matrix.mulVec_mulVec]
-      exact hL₂v₂
-    rw [← h, Matrix.mulVec_mulVec]
-    change (M * (L₂ * P₁ * A₁)).val *ᵥ v = v
-    rw [inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
-  have hMdet : M.val.det ≠ 0 := (Matrix.isUnit_iff_isUnit_det M.val).mp M.isUnit |>.ne_zero
-  let Dscale : Matrix (Fin n) (Fin n) K :=
-    Matrix.diagonal fun k => if k = idx2 then (M.val.det)⁻¹ else 1
-  have hDdet : Dscale.det = (M.val.det)⁻¹ := det_diagonal_single_ite idx2 (M.val.det)⁻¹
-  refine ⟨⟨M.val * Dscale, by rw [Matrix.det_mul, hDdet, mul_inv_cancel₀ hMdet]⟩, ?_, ?_⟩
-  · change (M.val * Dscale) *ᵥ Pi.single idx0 1 = u
-    rw [← Matrix.mulVec_mulVec]
-    have hd0 : Dscale *ᵥ Pi.single idx0 1 = Pi.single idx0 1 := by
-      ext a
-      simp only [Dscale, Matrix.mulVec_diagonal, Pi.single_apply]
-      by_cases ha : a = idx0
-      · subst ha; simp only [h02, ↓reduceIte, mul_one]
-      · simp only [ha, ↓reduceIte, mul_zero]
-    rw [hd0, hMe0]
-  · change (M.val * Dscale) *ᵥ Pi.single idx1 1 = v
-    rw [← Matrix.mulVec_mulVec]
-    have hd1 : Dscale *ᵥ Pi.single idx1 1 = Pi.single idx1 1 := by
-      ext a
-      simp only [Dscale, Matrix.mulVec_diagonal, Pi.single_apply]
-      by_cases ha : a = idx1
-      · subst ha; simp only [h12, ↓reduceIte, mul_one]
-      · simp only [ha, ↓reduceIte, mul_zero]
-    rw [hd1, hMe1]
+    simp only [Matrix.diagonal_apply, Matrix.add_apply, Matrix.sub_apply, Matrix.one_apply,
+      Matrix.single_apply]
+    rcases eq_or_ne r s with rfl | hrs
+    · by_cases hri : r = i
+      · subst hri
+        simp only [hij.symm, ↓reduceIte, and_self, false_and]
+        ring
+      · by_cases hrj : r = j
+        · subst hrj
+          simp only [hri, hij, ↓reduceIte, and_self, false_and]
+          ring
+        · simp only [hri, hrj, Ne.symm hri, Ne.symm hrj, ↓reduceIte, and_self]
+          ring
+    · have hri : ¬ (i = r ∧ i = s) := fun h => hrs (h.left.symm.trans h.right)
+      have hrj : ¬ (j = r ∧ j = s) := fun h => hrs (h.left.symm.trans h.right)
+      simp only [hrs, hri, hrj, ↓reduceIte]
+      ring
+  rw [hdiag]
+  exact hmul _ _
+    (hmul _ _ (hmul _ _ (htransvec _ _ _ _) (htransvec _ _ _ _)) (htransvec _ _ _ _))
+    (hmul _ _ (hmul _ _ (htransvec _ _ _ _) (htransvec _ _ _ _)) (htransvec _ _ _ _))
 
 /-- Jordan–Dickson–Iwasawa all-field simplicity of `PSL_n(K)` for every `3 ≤ n`. -/
 theorem projSL_isSimpleGroup_all_fields (n : ℕ) (K : Type u) [Field K] (hn : 3 ≤ n) :
@@ -3434,157 +2710,36 @@ theorem projSL_isSimpleGroup_all_fields (n : ℕ) (K : Type u) [Field K] (hn : 3
       g ∈ Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K) ↔
         ∃ c : K, c ^ n = 1 ∧ g.val = c • 1) ∧
     IsSimpleGroup (ProjSL n K) := by
+  have : Nontrivial (Fin n) :=
+    ⟨⟨⟨0, by omega⟩, ⟨1, by omega⟩, fin_ne_of_val_ne (by dsimp only; omega)⟩⟩
   have hperf_SL :
       (⁅(⊤ : Subgroup (Matrix.SpecialLinearGroup (Fin n) K)),
         (⊤ : Subgroup (Matrix.SpecialLinearGroup (Fin n) K))⁆ :
         Subgroup (Matrix.SpecialLinearGroup (Fin n) K)) = ⊤ := by
     rw [eq_top_iff]
     intro g _
-    have hg : g ∈ Subgroup.closure {t : Matrix.SpecialLinearGroup (Fin n) K |
-        ∃ (i j : Fin n) (hij : i ≠ j) (c : K), t = slTransvec i j hij c} := by
-      rw [sl_eq_closure_transvec]; trivial
-    refine Subgroup.closure_induction (p := fun x _ => x ∈
+    refine sl_transvection_induction (fun x => x ∈
         (⁅(⊤ : Subgroup (Matrix.SpecialLinearGroup (Fin n) K)),
           (⊤ : Subgroup (Matrix.SpecialLinearGroup (Fin n) K))⁆ :
           Subgroup (Matrix.SpecialLinearGroup (Fin n) K)))
-      ?_ (Subgroup.one_mem _) (fun _ _ _ _ hx hy => Subgroup.mul_mem _ hx hy)
-      (fun _ _ hx => Subgroup.inv_mem _ hx) hg
-    rintro _ ⟨i, j, hij, c, rfl⟩
-    have hex_k : ∃ k : Fin n, k ≠ i ∧ k ≠ j := by
-      by_cases h0 : (⟨0, by omega⟩ : Fin n) ≠ i ∧ (⟨0, by omega⟩ : Fin n) ≠ j
-      · exact ⟨⟨0, by omega⟩, h0⟩
-      · by_cases h1 : (⟨1, by omega⟩ : Fin n) ≠ i ∧ (⟨1, by omega⟩ : Fin n) ≠ j
-        · exact ⟨⟨1, by omega⟩, h1⟩
-        · refine ⟨⟨2, by omega⟩, ?_, ?_⟩
-          · intro h; apply h0; constructor
-            · intro h'; have := congrArg Fin.val (h.trans h'.symm); dsimp only at this; omega
-            · intro h'; apply h1; constructor
-              · intro h''; have := congrArg Fin.val (h.trans h''.symm); dsimp only at this; omega
-              · intro h''; have := congrArg Fin.val (h'.trans h''.symm); dsimp only at this; omega
-          · intro h; apply h0; constructor
-            · intro h'; apply h1; constructor
-              · intro h''; have := congrArg Fin.val (h'.trans h''.symm); dsimp only at this; omega
-              · intro h''; have := congrArg Fin.val (h.trans h''.symm); dsimp only at this; omega
-            · intro h'; have := congrArg Fin.val (h.trans h'.symm); dsimp only at this; omega
-    obtain ⟨k, hki, hkj⟩ := hex_k
-    rw [← slTransvec_commutator hij hki.symm hkj c]
+      (fun i j hij c => ?_) (fun _ _ hx hy => Subgroup.mul_mem _ hx hy) g
+    have hlt : ({i, j} : Finset (Fin n)).card < (Finset.univ : Finset (Fin n)).card := by
+      have hle : ({i, j} : Finset (Fin n)).card ≤ 2 := Finset.card_le_two
+      rw [Finset.card_univ, Fintype.card_fin]
+      omega
+    obtain ⟨k, _, hk⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
+    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hk
+    rw [← sl_transvection_commutator hij (Ne.symm hk.left) hk.right c]
     exact Subgroup.commutator_mem_commutator (Subgroup.mem_top _) (Subgroup.mem_top _)
-  have hcenter := mem_center_sl_iff (by omega : 1 ≤ n) (K := K)
+  have hcenter : ∀ g : Matrix.SpecialLinearGroup (Fin n) K,
+      g ∈ Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K) ↔
+        ∃ c : K, c ^ n = 1 ∧ g.val = c • 1 := fun g => by
+    rw [Matrix.SpecialLinearGroup.mem_center_iff, Fintype.card_fin]
+    exact exists_congr fun c => and_congr_right fun _ => by
+      rw [Matrix.scalar_apply, ← Matrix.smul_one_eq_diagonal, eq_comm]
   refine ⟨hperf_SL, hcenter, ?_⟩
-  let _ : MulAction (Matrix.GeneralLinearGroup (Fin n) K) (ProjLine n K) := glProjAction n K
-  let _ : MulAction (Matrix.SpecialLinearGroup (Fin n) K) (ProjLine n K) :=
-    MulAction.compHom (ProjLine n K) Matrix.SpecialLinearGroup.toGL
-  have hZ_act : ∀ z ∈ Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K),
-      ∀ x : ProjLine n K, z • x = x := by
-    intro z hz x
-    obtain ⟨c, hcn, hmat⟩ := (hcenter z).mp hz
-    have hc0 : c ≠ 0 := fun h0 => by
-      rw [h0, zero_pow (by omega : n ≠ 0)] at hcn; exact zero_ne_one hcn
-    induction x using Quotient.ind with
-    | _ v =>
-      change mkProjLine (z.val *ᵥ v.val) _ = mkProjLine v.val v.property
-      exact (mkProjLine_eq_iff _ _).mpr ⟨c, hc0, by
-        rw [hmat, Matrix.smul_mulVec, Matrix.one_mulVec]⟩
-  let _ : MulAction (ProjSL n K) (ProjLine n K) :=
-    quotMulAction (Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K)) hZ_act
-  have hfaith : ∀ q : ProjSL n K, (∀ x : ProjLine n K, q • x = x) → q = 1 := by
-    intro q hq
-    obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective q
-    rw [QuotientGroup.eq_one_iff, hcenter]
-    have hscale : ∀ v : Fin n → K, v ≠ 0 → ∃ c : K, g.val *ᵥ v = c • v := by
-      intro v hv
-      have hqv := hq (mkProjLine v hv)
-      change mkProjLine (g.val *ᵥ v) _ = mkProjLine v hv at hqv
-      obtain ⟨c, _, hc⟩ := (mkProjLine_eq_iff _ _).mp hqv
-      exact ⟨c, hc⟩
-    obtain ⟨c, hmat⟩ := matrix_eq_smul_one_of_scale (by omega) g.val hscale
-    refine ⟨c, ?_, hmat⟩
-    have hdet := g.property
-    rw [hmat, Matrix.det_smul, Fintype.card_fin, Matrix.det_one, mul_one] at hdet
-    exact hdet
-  let idx0 : Fin n := ⟨0, by omega⟩
-  let idx1 : Fin n := ⟨1, by omega⟩
-  have h01 : idx0 ≠ idx1 := fin_ne_of_val_ne (by dsimp only [idx0, idx1]; omega)
-  have he0_ne : (Pi.single idx0 (1 : K) : Fin n → K) ≠ 0 := fun h => by
-    have := congrFun h idx0; simp only [Pi.single_eq_same, Pi.zero_apply] at this
-    exact one_ne_zero this
-  have he1_ne : (Pi.single idx1 (1 : K) : Fin n → K) ≠ 0 := fun h => by
-    have := congrFun h idx1; simp only [Pi.single_eq_same, Pi.zero_apply] at this
-    exact one_ne_zero this
-  let x₀ : ProjLine n K := mkProjLine (Pi.single idx0 1) he0_ne
-  let x₁ : ProjLine n K := mkProjLine (Pi.single idx1 1) he1_ne
-  have hx01 : x₀ ≠ x₁ := by
-    intro h
-    obtain ⟨c, _, hc⟩ := (mkProjLine_eq_iff he0_ne he1_ne).mp h
-    have h0 := congrFun hc idx0
-    simp only [Pi.smul_apply, Pi.single_apply, ↓reduceIte, h01, smul_eq_mul, mul_zero] at h0
-    exact one_ne_zero h0
-  have h2trans : ∀ y : ProjLine n K, y ≠ x₀ →
-      ∃ g : Matrix.SpecialLinearGroup (Fin n) K,
-        (QuotientGroup.mk g : ProjSL n K) • x₀ = x₀ ∧
-        (QuotientGroup.mk g : ProjSL n K) • x₁ = y := by
-    intro y hy
-    induction y using Quotient.ind with
-    | _ v =>
-      have hlin : ∀ c : K, v.val ≠ c • Pi.single idx0 1 := by
-        intro c hc
-        apply hy
-        have hc0 : c ≠ 0 := fun h0 => v.property (by rw [hc, h0, zero_smul])
-        exact (mkProjLine_eq_iff v.property he0_ne).mpr ⟨c, hc0, hc⟩
-      obtain ⟨g, hg0, hg1⟩ := sl_exists_map_pair hn he0_ne hlin
-      refine ⟨g, ?_, ?_⟩
-      · change mkProjLine (g.val *ᵥ Pi.single idx0 1) _ = x₀
-        exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hg0, one_smul]⟩
-      · change mkProjLine (g.val *ᵥ Pi.single idx1 1) _ = mkProjLine v.val v.property
-        exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hg1, one_smul]⟩
-  have htrans : ∀ x : ProjLine n K, ∃ q : ProjSL n K, q • x₀ = x := by
-    intro x
-    by_cases hx : x = x₀
-    · exact ⟨1, by rw [one_smul, hx]⟩
-    · induction x using Quotient.ind with
-      | _ v =>
-        have hlin : ∀ c : K, Pi.single idx0 (1 : K) ≠ c • v.val := by
-          intro c hc
-          apply hx
-          have hc0 : c ≠ 0 := fun h0 => he0_ne (by rw [hc, h0, zero_smul])
-          exact ((mkProjLine_eq_iff he0_ne v.property).mpr ⟨c, hc0, hc⟩).symm
-        obtain ⟨g, hg0, _⟩ := sl_exists_map_pair hn v.property hlin
-        refine ⟨QuotientGroup.mk g, ?_⟩
-        change mkProjLine (g.val *ᵥ Pi.single idx0 1) _ = mkProjLine v.val v.property
-        exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hg0, one_smul]⟩
-  have hmax : MulAction.stabilizer (ProjSL n K) x₀ ≠ ⊤ ∧
-      ∀ H : Subgroup (ProjSL n K), MulAction.stabilizer (ProjSL n K) x₀ < H → H = ⊤ := by
-    constructor
-    · intro htop
-      obtain ⟨q, hq⟩ := htrans x₁
-      have hfix : q • x₀ = x₀ := (MulAction.mem_stabilizer_iff.mp (htop.symm ▸ trivial))
-      exact hx01 (hfix.symm.trans hq)
-    · intro H hlt
-      obtain ⟨h, hhH, hhS⟩ : ∃ h ∈ H, h ∉ MulAction.stabilizer (ProjSL n K) x₀ := by
-        by_contra hall
-        push Not at hall
-        exact hlt.ne (le_antisymm hlt.le hall)
-      have hhne : h • x₀ ≠ x₀ := hhS
-      rw [eq_top_iff]
-      intro q _
-      by_cases hq : q • x₀ = x₀
-      · exact hlt.le hq
-      · obtain ⟨g₁, hg₁0, hg₁1⟩ := h2trans (h • x₀) hhne
-        obtain ⟨g₂, hg₂0, hg₂1⟩ := h2trans (q • x₀) hq
-        let s : ProjSL n K := QuotientGroup.mk g₂ * (QuotientGroup.mk g₁)⁻¹
-        have hsS : s ∈ MulAction.stabilizer (ProjSL n K) x₀ :=
-          Subgroup.mul_mem _ hg₂0 (Subgroup.inv_mem _ hg₁0)
-        have hsh : (s * h) • x₀ = q • x₀ := by
-          rw [mul_smul]
-          change (QuotientGroup.mk g₂ * (QuotientGroup.mk g₁)⁻¹) • (h • x₀) = q • x₀
-          rw [mul_smul, ← hg₁1, inv_smul_smul, hg₂1]
-        have hrest : (s * h)⁻¹ * q ∈ MulAction.stabilizer (ProjSL n K) x₀ := by
-          rw [MulAction.mem_stabilizer_iff, mul_smul, ← hsh, inv_smul_smul]
-        have hqeq : q = s * h * ((s * h)⁻¹ * q) := by simp only [mul_inv_cancel_left]
-        rw [hqeq]
-        exact H.mul_mem (H.mul_mem (hlt.le hsS) hhH) (hlt.le hrest)
-  have hperf_PSL :
-      (⁅(⊤ : Subgroup (ProjSL n K)), (⊤ : Subgroup (ProjSL n K))⁆ : Subgroup (ProjSL n K)) = ⊤ := by
+  have hperf_PSL : commutator (ProjSL n K) = ⊤ := by
+    rw [_root_.commutator_def]
     have hmap : ((⁅(⊤ : Subgroup (Matrix.SpecialLinearGroup (Fin n) K)),
         (⊤ : Subgroup (Matrix.SpecialLinearGroup (Fin n) K))⁆ :
         Subgroup (Matrix.SpecialLinearGroup (Fin n) K))).map
@@ -3594,369 +2749,57 @@ theorem projSL_isSimpleGroup_all_fields (n : ℕ) (K : Type u) [Field K] (hn : 3
         Subgroup.map_top_of_surjective _ QuotientGroup.mk_surjective]
     rw [hperf_SL, Subgroup.map_top_of_surjective _ QuotientGroup.mk_surjective] at hmap
     exact hmap.symm
-  let A_SL : Subgroup (Matrix.SpecialLinearGroup (Fin n) K) :=
-    { carrier := {a | a.val idx0 idx0 = 1 ∧
-        ∀ i j : Fin n, i ≠ idx0 → a.val i j = if i = j then 1 else 0}
-      one_mem' := ⟨Matrix.one_apply_eq idx0, fun i j _ => Matrix.one_apply⟩
-      mul_mem' := by
-        rintro a b ⟨ha0, ha⟩ ⟨hb0, hb⟩
-        refine ⟨?_, fun i j hi => ?_⟩
-        · change (a.val * b.val) idx0 idx0 = 1
-          rw [Matrix.mul_apply, Finset.sum_eq_single idx0]
-          · rw [ha0, hb0, mul_one]
-          · intro k _ hk; rw [hb k idx0 hk, ite_eq_right_of_eq_false _ _ (eq_false hk), mul_zero]
-          · intro h; exact absurd (Finset.mem_univ _) h
-        · change (a.val * b.val) i j = if i = j then 1 else 0
-          rw [Matrix.mul_apply, Finset.sum_eq_single i]
-          · rw [ha i i hi, ite_eq_left_of_eq_true _ _ (eq_true rfl), one_mul, hb i j hi]
-          · intro k _ hk
-            rw [ha i k hi, ite_eq_right_of_eq_false _ _ (eq_false hk.symm), zero_mul]
-          · intro h; exact absurd (Finset.mem_univ _) h
-      inv_mem' := by
-        rintro a ⟨ha0, ha⟩
-        have hinv : a⁻¹.val = Matrix.of fun i j =>
-            if i = j then 1 else if i = idx0 then -a.val idx0 j else 0 := by
-          have hmul : (Matrix.of fun i j =>
-              if i = j then 1 else if i = idx0 then -a.val idx0 j else 0) * a.val = 1 := by
-            ext i j
-            simp only [Matrix.mul_apply, Matrix.of_apply, Matrix.one_apply]
-            by_cases hi : i = idx0
-            · subst hi
-              by_cases hj : idx0 = j
-              · subst hj
-                rw [Finset.sum_eq_single idx0]
-                · simp only [↓reduceIte, one_mul, ha0]
-                · intro k _ hk
-                  rw [ha k idx0 hk, ite_eq_right_of_eq_false _ _ (eq_false hk), mul_zero]
-                · intro h; exact absurd (Finset.mem_univ _) h
-              · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ idx0),
-                  ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨Ne.symm hj, Finset.mem_univ j⟩)]
-                have hrest : ∑ k ∈ (Finset.univ.erase idx0).erase j,
-                    (if idx0 = k then 1 else if idx0 = idx0 then -a.val idx0 k else 0) *
-                      a.val k j = 0 := by
-                  refine Finset.sum_eq_zero fun k hk => ?_
-                  have hkj : k ≠ j := (Finset.mem_erase.mp hk).left
-                  have hk0 : k ≠ idx0 := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-                  rw [ha k j hk0, ite_eq_right_of_eq_false _ _ (eq_false hkj), mul_zero]
-                rw [hrest, add_zero]
-                simp only [hj, ↓reduceIte, one_mul, ha j j (Ne.symm hj), mul_one, add_neg_cancel]
-            · rw [Finset.sum_eq_single i]
-              · simp only [↓reduceIte, one_mul, ha i j hi]
-              · intro k _ hk; simp only [hk.symm, hi, ↓reduceIte, zero_mul]
-              · intro h; exact absurd (Finset.mem_univ _) h
-          have heq := congrArg (· * a⁻¹.val) hmul
-          rw [Matrix.mul_assoc, Matrix.one_mul] at heq
-          have haa : a.val * a⁻¹.val = 1 := congrArg Subtype.val (mul_inv_cancel a)
-          rw [haa, Matrix.mul_one] at heq
-          exact heq.symm
-        refine ⟨?_, fun i j hi => ?_⟩
-        · rw [hinv]; simp only [Matrix.of_apply, ↓reduceIte]
-        · rw [hinv]; simp only [Matrix.of_apply, hi, ↓reduceIte] }
-  let π := QuotientGroup.mk' (Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K))
-  let A : Subgroup (ProjSL n K) := A_SL.map π
-  have hAS : A ≤ MulAction.stabilizer (ProjSL n K) x₀ := by
-    rintro _ ⟨a, ⟨ha0, ha⟩, rfl⟩
-    change mkProjLine (a.val *ᵥ Pi.single idx0 1) _ = x₀
-    refine (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, ?_⟩
-    rw [one_smul]
-    ext i
-    simp only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.single_apply]
-    by_cases hi : i = idx0
-    · subst hi; simp only [↓reduceIte, ha0]
-    · simp only [hi, ↓reduceIte, ha i idx0 hi]
-  have hAnorm : ∀ s ∈ MulAction.stabilizer (ProjSL n K) x₀, ∀ a ∈ A, s * a * s⁻¹ ∈ A := by
-    rintro s hs _ ⟨a, ⟨ha0, ha⟩, rfl⟩
-    obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective s
-    have hge0 : ∃ c : K, c ≠ 0 ∧ g.val *ᵥ Pi.single idx0 1 = c • Pi.single idx0 1 :=
-      (mkProjLine_eq_iff _ _).mp hs
-    obtain ⟨c, hc0, hgc⟩ := hge0
-    have hgcol : ∀ i : Fin n, g.val i idx0 = if i = idx0 then c else 0 := by
-      intro i
-      have h := congrFun hgc i
-      simp only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.smul_apply, Pi.single_apply,
-        smul_eq_mul, mul_ite, mul_one, mul_zero] at h
-      exact h
-    have hginv_col : ∀ i : Fin n, g⁻¹.val i idx0 = if i = idx0 then c⁻¹ else 0 := by
-      have hinv_e0 : g⁻¹.val *ᵥ Pi.single idx0 1 = c⁻¹ • Pi.single idx0 1 := by
-        have h1 := congrArg (g⁻¹.val *ᵥ ·) hgc
-        have hgg : g⁻¹.val * g.val = 1 := congrArg Subtype.val (inv_mul_cancel g)
-        rw [Matrix.mulVec_mulVec, hgg, Matrix.one_mulVec, Matrix.mulVec_smul] at h1
-        have h2 := congrArg (c⁻¹ • ·) h1
-        rw [inv_smul_smul₀ hc0] at h2
-        exact h2.symm
-      intro i
-      have h := congrFun hinv_e0 i
-      simp only [Matrix.mulVec_single_one, Matrix.col_apply, Pi.smul_apply, Pi.single_apply,
-        smul_eq_mul, mul_ite, mul_one, mul_zero] at h
-      exact h
-    refine ⟨g * a * g⁻¹, ?_, by simp only [π, map_mul, map_inv]; rfl⟩
-    have hga : ∀ i j : Fin n, (g.val * a.val) i j =
-        g.val i j + if i = idx0 ∧ j ≠ idx0 then c * a.val idx0 j else 0 := by
-      intro i j
-      rw [Matrix.mul_apply]
-      by_cases hj : j = idx0
-      · subst hj
-        rw [Finset.sum_eq_single idx0]
-        · simp only [ha0, mul_one, ne_eq, not_true_eq_false, and_false, ↓reduceIte, add_zero]
-        · intro k _ hk; rw [ha k idx0 hk, ite_eq_right_of_eq_false _ _ (eq_false hk), mul_zero]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ idx0),
-          ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hj, Finset.mem_univ j⟩)]
-        have hrest : ∑ k ∈ (Finset.univ.erase idx0).erase j, g.val i k * a.val k j = 0 := by
-          refine Finset.sum_eq_zero fun k hk => ?_
-          have hkj : k ≠ j := (Finset.mem_erase.mp hk).left
-          have hk0 : k ≠ idx0 := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-          rw [ha k j hk0, ite_eq_right_of_eq_false _ _ (eq_false hkj), mul_zero]
-        rw [hrest, add_zero, ha j j hj, ite_eq_left_of_eq_true _ _ (eq_true rfl), mul_one, hgcol i]
-        by_cases hi : i = idx0
-        · subst hi
-          have hcond : idx0 = idx0 ∧ j ≠ idx0 := ⟨rfl, hj⟩
-          rw [ite_eq_left_of_eq_true _ _ (eq_true rfl),
-            ite_eq_left_of_eq_true _ _ (eq_true hcond), add_comm]
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hi),
-            ite_eq_right_of_eq_false _ _ (eq_false (fun h => hi h.left)),
-            zero_mul, zero_add, add_zero]
-    have hgg : g.val * g⁻¹.val = 1 := congrArg Subtype.val (mul_inv_cancel g)
-    refine ⟨?_, fun i j hi => ?_⟩
-    · change ((g.val * a.val) * g⁻¹.val) idx0 idx0 = 1
-      rw [Matrix.mul_apply]
-      have hga0 : ∀ k : Fin n, (g.val * a.val) idx0 k =
-          g.val idx0 k + if k ≠ idx0 then c * a.val idx0 k else 0 := fun k => by
-        rw [hga idx0 k]; simp only [true_and]
-      simp_rw [hga0]
-      have hsum : ∑ k : Fin n,
-          (g.val idx0 k + if k ≠ idx0 then c * a.val idx0 k else 0) *
-            g⁻¹.val k idx0 = (g.val * g⁻¹.val) idx0 idx0 := by
-        rw [Matrix.mul_apply]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        by_cases hk : k = idx0
-        · subst hk; simp only [ne_eq, not_true_eq_false, ↓reduceIte, add_zero]
-        · have hgk0 : g⁻¹.val k idx0 = 0 := by
-            rw [hginv_col k, ite_eq_right_of_eq_false _ _ (eq_false hk)]
-          rw [hgk0, mul_zero, mul_zero]
-      rw [hsum, hgg, Matrix.one_apply_eq]
-    · change ((g.val * a.val) * g⁻¹.val) i j = if i = j then 1 else 0
-      rw [Matrix.mul_apply]
-      simp_rw [hga i]
-      have hsum : ∑ k : Fin n,
-          (g.val i k + if i = idx0 ∧ k ≠ idx0 then c * a.val idx0 k else 0) *
-            g⁻¹.val k j = (g.val * g⁻¹.val) i j := by
-        rw [Matrix.mul_apply]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [ite_eq_right_of_eq_false _ _ (eq_false (fun h => hi h.left)), add_zero]
-      rw [hsum, hgg, Matrix.one_apply]
-  have hAab : ∀ a ∈ A, ∀ b ∈ A, a * b = b * a := by
-    rintro _ ⟨a, ⟨ha0, ha⟩, rfl⟩ _ ⟨b, ⟨hb0, hb⟩, rfl⟩
-    rw [← map_mul, ← map_mul]
-    congr 1
-    apply Subtype.ext
-    ext i j
-    change (a.val * b.val) i j = (b.val * a.val) i j
-    by_cases hi : i = idx0
-    · subst hi
-      by_cases hj : j = idx0
-      · subst hj
-        rw [Matrix.mul_apply, Matrix.mul_apply,
-          Finset.sum_eq_single idx0, Finset.sum_eq_single idx0]
-        · rw [ha0, hb0]
-        · intro k _ hk; rw [ha k idx0 hk, ite_eq_right_of_eq_false _ _ (eq_false hk), mul_zero]
-        · intro h; exact absurd (Finset.mem_univ _) h
-        · intro k _ hk; rw [hb k idx0 hk, ite_eq_right_of_eq_false _ _ (eq_false hk), mul_zero]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      · have hpair : ∀ x y : Matrix.SpecialLinearGroup (Fin n) K,
-            x.val idx0 idx0 = 1 → (∀ r s, r ≠ idx0 → x.val r s = if r = s then 1 else 0) →
-            y.val idx0 idx0 = 1 → (∀ r s, r ≠ idx0 → y.val r s = if r = s then 1 else 0) →
-            (x.val * y.val) idx0 j = x.val idx0 j + y.val idx0 j := by
-          intro x y hx0 hx hy0 hy
-          rw [Matrix.mul_apply, ← Finset.add_sum_erase _ _ (Finset.mem_univ idx0),
-            ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hj, Finset.mem_univ j⟩)]
-          have hrest : ∑ k ∈ (Finset.univ.erase idx0).erase j, x.val idx0 k * y.val k j = 0 := by
-            refine Finset.sum_eq_zero fun k hk => ?_
-            have hkj : k ≠ j := (Finset.mem_erase.mp hk).left
-            have hk0 : k ≠ idx0 := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-            rw [hy k j hk0, ite_eq_right_of_eq_false _ _ (eq_false hkj), mul_zero]
-          rw [hrest, add_zero, hx0, one_mul, hy j j hj, ite_eq_left_of_eq_true _ _ (eq_true rfl),
-            mul_one, add_comm]
-        rw [hpair a b ha0 ha hb0 hb, hpair b a hb0 hb ha0 ha, add_comm]
-    · rw [Matrix.mul_apply, Matrix.mul_apply, Finset.sum_eq_single i, Finset.sum_eq_single i]
-      · rw [ha i i hi, hb i i hi, ite_eq_left_of_eq_true _ _ (eq_true rfl), one_mul, one_mul,
-          ha i j hi, hb i j hi]
-      · intro k _ hk; rw [hb i k hi, ite_eq_right_of_eq_false _ _ (eq_false hk.symm), zero_mul]
-      · intro h; exact absurd (Finset.mem_univ _) h
-      · intro k _ hk; rw [ha i k hi, ite_eq_right_of_eq_false _ _ (eq_false hk.symm), zero_mul]
-      · intro h; exact absurd (Finset.mem_univ _) h
-  have hAgen : Subgroup.closure {y : ProjSL n K | ∃ g : ProjSL n K, ∃ a ∈ A, y = g * a * g⁻¹} =
-      ⊤ := by
+  have hiSup_SL : (⨆ p : ℙ K (Fin n → K),
+      Matrix.SpecialLinearGroup.lineStab (F := K) (ι := Fin n) p.submodule) = ⊤ := by
     rw [eq_top_iff]
-    intro q _
-    obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective q
-    have hg_mem : g ∈ Subgroup.closure {t : Matrix.SpecialLinearGroup (Fin n) K |
-        ∃ (i j : Fin n) (hij : i ≠ j) (c : K), t = slTransvec i j hij c} := by
-      rw [sl_eq_closure_transvec]; trivial
-    refine Subgroup.closure_induction
-      (p := fun x _ => (QuotientGroup.mk x : ProjSL n K) ∈
-        Subgroup.closure {y : ProjSL n K | ∃ p : ProjSL n K, ∃ a ∈ A, y = p * a * p⁻¹})
-      ?_ ?_ ?_ ?_ hg_mem
-    · rintro _ ⟨i, j, hij, c, rfl⟩
-      have hmem01 : slTransvec idx0 idx1 h01 c ∈ A_SL := by
-        refine ⟨?_, fun r s hr => ?_⟩
-        · change (Matrix.transvection idx0 idx1 c) idx0 idx0 = 1
-          simp only [Matrix.transvection, Matrix.add_apply, Matrix.one_apply_eq,
-            Matrix.single_apply, h01.symm, and_false, ↓reduceIte, add_zero]
-        · change (Matrix.transvection idx0 idx1 c) r s = if r = s then 1 else 0
-          simp only [Matrix.transvection, Matrix.add_apply, Matrix.one_apply, Matrix.single_apply,
-            hr.symm, false_and, ↓reduceIte, add_zero]
-      let σ₁ : Equiv.Perm (Fin n) := Equiv.swap idx0 i
-      let j₁ : Fin n := σ₁ j
-      have hj₁0 : j₁ ≠ idx0 := fun h => hij (σ₁.injective (by
-        change σ₁ i = σ₁ j; rw [Equiv.swap_apply_right, ← h]))
-      let σ₂ : Equiv.Perm (Fin n) := Equiv.swap idx1 j₁
-      let σ : Equiv.Perm (Fin n) := σ₁ * σ₂
-      have hσ0 : σ idx0 = i := by
-        change σ₁ (σ₂ idx0) = i
-        rw [Equiv.swap_apply_of_ne_of_ne h01 hj₁0.symm, Equiv.swap_apply_left]
-      have hσ1 : σ idx1 = j := by
-        change σ₁ (σ₂ idx1) = j
-        rw [Equiv.swap_apply_left]
-        exact Equiv.swap_apply_self idx0 i j
-      let idx2 : Fin n := ⟨2, by omega⟩
-      have h02 : idx0 ≠ idx2 := fin_ne_of_val_ne (by dsimp only [idx0, idx2]; omega)
-      have h12 : idx1 ≠ idx2 := fin_ne_of_val_ne (by dsimp only [idx1, idx2]; omega)
-      let P := permMatrixUnit K σ
-      set dP : K := P.val.det
-      have hPdet : dP ≠ 0 := (Matrix.isUnit_iff_isUnit_det P.val).mp P.isUnit |>.ne_zero
-      let D : Matrix (Fin n) (Fin n) K :=
-        Matrix.diagonal fun k => if k = idx2 then dP⁻¹ else 1
-      have hDdet : D.det = dP⁻¹ := det_diagonal_single_ite idx2 dP⁻¹
-      let hSL : Matrix.SpecialLinearGroup (Fin n) K :=
-        ⟨P.val * D, by rw [Matrix.det_mul, hDdet, mul_inv_cancel₀ hPdet]⟩
-      have hconj : hSL * slTransvec idx0 idx1 h01 c * hSL⁻¹ = slTransvec i j hij c := by
-        rw [mul_inv_eq_iff_eq_mul]
-        apply Subtype.ext
-        change (P.val * D) * Matrix.transvection idx0 idx1 c =
-          Matrix.transvection i j c * (P.val * D)
-        simp only [Matrix.transvection, Matrix.mul_add, Matrix.add_mul, Matrix.mul_one,
-          Matrix.one_mul]
-        congr 1
-        ext r s
-        have hPapply : ∀ a b : Fin n, P.val a b = if a = σ b then 1 else 0 := fun _ _ => rfl
-        simp only [Matrix.mul_apply, D, Matrix.diagonal_apply, Matrix.single_apply, hPapply]
-        have hLHS : ∑ k : Fin n,
-            (∑ l : Fin n, (if r = σ l then 1 else 0) *
-              (if l = k then if l = idx2 then dP⁻¹ else 1 else 0)) *
-            (if idx0 = k ∧ idx1 = s then c else 0) =
-            if r = i ∧ idx1 = s then c else 0 := by
-          by_cases hs : idx1 = s
-          · subst hs
-            rw [Finset.sum_eq_single idx0]
-            · simp only [↓reduceIte, and_self, and_true]
-              rw [Finset.sum_eq_single idx0]
-              · simp only [hσ0, h02, ↓reduceIte, mul_one, ite_mul, one_mul, zero_mul]
-              · intro l _ hl; simp only [hl, ↓reduceIte, mul_zero]
-              · intro h; exact absurd (Finset.mem_univ _) h
-            · intro k _ hk; simp only [hk.symm, false_and, ↓reduceIte, mul_zero]
-            · intro h; exact absurd (Finset.mem_univ _) h
-          · simp only [hs, and_false, ↓reduceIte, mul_zero, Finset.sum_const_zero]
-        have hRHS : ∑ k : Fin n, (if i = r ∧ j = k then c else 0) *
-            ∑ l : Fin n, (if k = σ l then 1 else 0) *
-              (if l = s then if l = idx2 then dP⁻¹ else 1 else 0) =
-            if r = i ∧ idx1 = s then c else 0 := by
-          by_cases hr : r = i
-          · subst hr
-            rw [Finset.sum_eq_single j]
-            · simp only [↓reduceIte, and_self, true_and]
-              rw [Finset.sum_eq_single s]
-              · by_cases hs : idx1 = s
-                · subst hs; simp only [hσ1, h12, ↓reduceIte, mul_one]
-                · have hne : j ≠ σ s := fun h => hs (σ.injective (hσ1.trans h))
-                  simp only [hne, hs, ↓reduceIte, zero_mul, mul_zero]
-              · intro l _ hl; simp only [hl, ↓reduceIte, mul_zero]
-              · intro h; exact absurd (Finset.mem_univ _) h
-            · intro k _ hk; simp only [hk.symm, and_false, ↓reduceIte, zero_mul]
-            · intro h; exact absurd (Finset.mem_univ _) h
-          · simp only [hr, Ne.symm hr, false_and, ↓reduceIte, zero_mul, Finset.sum_const_zero]
-        rw [hLHS, hRHS]
-      apply Subgroup.subset_closure
-      refine ⟨π hSL, π (slTransvec idx0 idx1 h01 c), ⟨slTransvec idx0 idx1 h01 c, hmem01, rfl⟩, ?_⟩
-      change π (slTransvec i j hij c) = π hSL * π (slTransvec idx0 idx1 h01 c) * (π hSL)⁻¹
-      rw [← map_inv π, ← map_mul π, ← map_mul π, hconj]
-    · exact Subgroup.one_mem _
-    · intro x y _ _ hx hy; rw [QuotientGroup.mk_mul]; exact Subgroup.mul_mem _ hx hy
-    · intro x _ hx; rw [QuotientGroup.mk_inv]; exact Subgroup.inv_mem _ hx
-  exact iwasawa_primitive_simplicity hfaith x₀ htrans hmax hperf_PSL A hAS hAnorm hAab hAgen
+    intro g _
+    refine sl_transvection_induction (fun x => x ∈ ⨆ p : ℙ K (Fin n → K),
+        Matrix.SpecialLinearGroup.lineStab (F := K) (ι := Fin n) p.submodule)
+      (fun i j hij c => ?_) (fun _ _ hx hy => Subgroup.mul_mem _ hx hy) g
+    let p : ℙ K (Fin n → K) :=
+      Projectivization.mk K (Pi.single i 1) (Pi.single_ne_zero_iff.mpr one_ne_zero)
+    exact Subgroup.mem_iSup_of_mem p (SL2Gen.transvection_mem_lineStab hij c)
+  let iwa : MulAction.IwasawaStructure (ProjSL n K) (ℙ K (Fin n → K)) :=
+    { T := PSL.iwasawaT
+      is_comm := fun p => by
+        have : IsMulCommutative
+            (Matrix.SpecialLinearGroup.lineStab (F := K) (ι := Fin n) p.submodule) := by
+          rw [← Projectivization.mk_rep p, Projectivization.submodule_mk]
+          exact Matrix.SpecialLinearGroup.lineStab_isMulCommutative_of_span p.rep
+        exact Subgroup.map_isMulCommutative _ _
+      is_conj := fun g p => by
+        obtain ⟨g_SL, rfl⟩ := QuotientGroup.mk_surjective g
+        rw [Matrix.ProjectiveSpecialLinearGroup.smul_proj_mk]
+        change Subgroup.map _ _ = _
+        rw [PSL.smul_submodule, Matrix.SpecialLinearGroup.lineStab_smul, PSL.iwasawaT_map_conj]
+      is_generator := by
+        change iSup (fun p : ℙ K (Fin n → K) => Subgroup.map
+          (QuotientGroup.mk' (Subgroup.center (Matrix.SpecialLinearGroup (Fin n) K)))
+          (Matrix.SpecialLinearGroup.lineStab p.submodule)) = ⊤
+        rw [← Subgroup.map_iSup, hiSup_SL]
+        exact Subgroup.map_top_of_surjective _ (QuotientGroup.mk'_surjective _) }
+  exact MulAction.IwasawaStructure.isSimpleGroup hperf_PSL iwa inferInstance
 
-private lemma nat_card_units_pow_eq_one {F : Type u} [Field F] [Fintype F] (n : ℕ) :
-    Nat.card {c : Fˣ // c ^ n = 1} = Nat.gcd n (Fintype.card F - 1) := by
+private lemma nat_card_rootsOfUnity_eq_gcd {F : Type u} [Field F] [Fintype F] (n : ℕ) :
+    Nat.card (rootsOfUnity n F) = Nat.gcd n (Fintype.card F - 1) := by
   let _ : DecidableEq F := Classical.decEq F
   set m := Fintype.card F - 1
-  have hm_card : Fintype.card Fˣ = m := Fintype.card_units F
-  have hm_pos : 0 < m := by rw [← hm_card]; exact Fintype.card_pos
-  obtain ⟨g, hg⟩ := IsCyclic.exists_generator (α := Fˣ)
-  have hord : orderOf g = m := by
-    rw [← hm_card, ← Nat.card_eq_fintype_card]
-    exact orderOf_eq_card_of_forall_mem_zpowers hg
-  let e : Fin m ≃ Fˣ :=
-    Equiv.ofBijective (fun k : Fin m => g ^ k.val)
-      (by
-        rw [Fintype.bijective_iff_injective_and_card]
-        refine ⟨fun a b hab => Fin.ext ?_, by rw [Fintype.card_fin, hm_card]⟩
-        exact (pow_injOn_Iio_orderOf (x := g) (by rw [hord]; exact a.isLt)
-          (by rw [hord]; exact b.isLt) hab))
-  set d := Nat.gcd n m
-  set t := m / d
-  have hd_pos : 0 < d := Nat.gcd_pos_of_pos_right n hm_pos
-  have htd : t * d = m := Nat.div_mul_cancel (Nat.gcd_dvd_right n m)
-  have ht_pos : 0 < t := Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, zero_mul] at htd; exact hm_pos.ne' htd.symm
-  have hdvd_iff : ∀ k : ℕ, m ∣ k * n ↔ t ∣ k := by
-    intro k
-    have hnd : n = (n / d) * d := (Nat.div_mul_cancel (Nat.gcd_dvd_left n m)).symm
-    have hcop : Nat.Coprime (n / d) t := Nat.coprime_div_gcd_div_gcd hd_pos
-    constructor
-    · intro h
-      have h1 : t * d ∣ k * (n / d) * d := by
-        rw [htd, mul_assoc, ← hnd]; exact h
-      have h2 : t ∣ k * (n / d) := (Nat.mul_dvd_mul_iff_right hd_pos).mp h1
-      exact hcop.symm.dvd_of_dvd_mul_right h2
-    · rintro ⟨q, rfl⟩
-      refine ⟨q * (n / d), ?_⟩
-      calc
-        t * q * n = t * q * ((n / d) * d) := by rw [← hnd]
-        _ = (t * d) * (q * (n / d)) := by ring
-        _ = m * (q * (n / d)) := by rw [htd]
-  let eSub : Fin d ≃ {c : Fˣ // c ^ n = 1} :=
-    { toFun := fun j =>
-        ⟨g ^ (j.val * t), by
-          rw [← pow_mul, ← orderOf_dvd_iff_pow_eq_one, hord, hdvd_iff]
-          exact dvd_mul_left t j.val⟩
-      invFun := fun c =>
-        ⟨(e.symm c.val).val / t, by
-          have hlt : (e.symm c.val).val < m := (e.symm c.val).isLt
-          rw [Nat.div_lt_iff_lt_mul ht_pos, mul_comm, htd]
-          exact hlt⟩
-      left_inv := fun j => by
-        apply Fin.ext
-        have hlt : j.val * t < m := by
-          have h1 : j.val * t + t ≤ d * t := by
-            rw [← Nat.succ_mul]
-            exact Nat.mul_le_mul_right t j.isLt
-          have hmul : d * t = m := by rw [mul_comm, htd]
-          omega
-        have he_eq : e.symm (g ^ (j.val * t)) = ⟨j.val * t, hlt⟩ := by
-          apply e.injective
-          rw [Equiv.apply_symm_apply]
-          rfl
-        dsimp only
-        rw [he_eq]
-        exact Nat.mul_div_cancel j.val ht_pos
-      right_inv := fun c => by
-        apply Subtype.ext
-        have hc_eq : g ^ (e.symm c.val).val = c.val := e.apply_symm_apply c.val
-        have hpow : (g ^ (e.symm c.val).val) ^ n = 1 := by rw [hc_eq]; exact c.property
-        rw [← pow_mul, ← orderOf_dvd_iff_pow_eq_one, hord, hdvd_iff] at hpow
-        dsimp only
-        rw [Nat.div_mul_cancel hpow, hc_eq] }
-  rw [Nat.card_congr eSub.symm, Nat.card_eq_fintype_card, Fintype.card_fin]
+  have hm : Nat.card Fˣ = m := by rw [Nat.card_eq_fintype_card, Fintype.card_units]
+  have hm_pos : 0 < m := hm ▸ Nat.card_pos
+  have : NeZero (Nat.gcd n m) := ⟨(Nat.gcd_pos_of_pos_right n hm_pos).ne'⟩
+  have htop : rootsOfUnity m F = ⊤ := eq_top_iff.mpr fun u _ => by
+    rw [mem_rootsOfUnity, ← hm]
+    exact pow_card_eq_one'
+  have heq : rootsOfUnity n F = rootsOfUnity (Nat.gcd n m) F := by
+    rw [← rootsOfUnity_inf_rootsOfUnity, htop, inf_top_eq]
+  obtain ⟨g, hg⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := Fˣ)
+  have hord : orderOf (g ^ (m / Nat.gcd n m)) = Nat.gcd n m := by
+    rw [orderOf_pow_of_dvd (Nat.div_pos (Nat.le_of_dvd hm_pos (Nat.gcd_dvd_right n m))
+        (Nat.gcd_pos_of_pos_right n hm_pos)).ne'
+      (by rw [hg, hm]; exact Nat.div_dvd_of_dvd (Nat.gcd_dvd_right n m)),
+      hg, hm, Nat.div_div_self (Nat.gcd_dvd_right n m) hm_pos.ne']
+  rw [heq]
+  exact (IsPrimitiveRoot.iff_orderOf.mpr hord).card_rootsOfUnity'
 
 /-- Finite-field orders of `SL_n(F)`, its center, and `PSL_n(F)` (`1 ≤ n`). -/
 theorem projSL_finite_card (n : ℕ) (F : Type u) [Field F] [Fintype F]
@@ -4005,40 +2848,9 @@ theorem projSL_finite_card (n : ℕ) (F : Type u) [Field F] [Fintype F]
     rw [hrew, Nat.mul_div_cancel _ (by omega : 0 < q - 1)]
   have hcard_Z :
       Nat.card (Subgroup.center (Matrix.SpecialLinearGroup (Fin n) F)) = Nat.gcd n (q - 1) := by
-    let eZ : Subgroup.center (Matrix.SpecialLinearGroup (Fin n) F) ≃ {c : Fˣ // c ^ n = 1} :=
-      { toFun := fun g =>
-          let c : F := g.val.val ⟨0, by omega⟩ ⟨0, by omega⟩
-          have hc : c ^ n = 1 ∧ g.val.val = c • 1 := by
-            obtain ⟨c', hc', hmat⟩ := (mem_center_sl_iff hn g.val).mp g.property
-            have hcc : c = c' := by
-              have h0 := congrFun (congrFun hmat ⟨0, by omega⟩) ⟨0, by omega⟩
-              simp only [Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul, mul_one] at h0
-              exact h0
-            exact ⟨hcc ▸ hc', hcc ▸ hmat⟩
-          ⟨Units.mk0 c (fun h0 => by
-            have := hc.left; rw [h0, zero_pow (by omega : n ≠ 0)] at this
-            exact zero_ne_one this),
-            Units.ext (by
-              simp only [Units.val_pow_eq_pow_val, Units.val_mk0, Units.val_one]
-              exact hc.left)⟩
-        invFun := fun c =>
-          ⟨⟨c.val.val • 1, by
-            rw [Matrix.det_smul, Fintype.card_fin, Matrix.det_one, mul_one]
-            exact congrArg Units.val c.property⟩,
-            (mem_center_sl_iff hn _).mpr ⟨c.val.val, congrArg Units.val c.property, rfl⟩⟩
-        left_inv := fun g => by
-          apply Subtype.ext; apply Subtype.ext
-          obtain ⟨c', _, hmat⟩ := (mem_center_sl_iff hn g.val).mp g.property
-          have h0 := congrFun (congrFun hmat ⟨0, by omega⟩) ⟨0, by omega⟩
-          simp only [Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul, mul_one] at h0
-          change (g.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) • 1 = g.val.val
-          rw [h0, ← hmat]
-        right_inv := fun c => by
-          apply Subtype.ext; apply Units.ext
-          change (c.val.val • (1 : Matrix (Fin n) (Fin n) F)) ⟨0, by omega⟩ ⟨0, by omega⟩ =
-            c.val.val
-          simp only [Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul, mul_one] }
-    rw [Nat.card_congr eZ, nat_card_units_pow_eq_one n]
+    rw [Nat.card_congr
+      (Matrix.SpecialLinearGroup.center_equiv_rootsOfUnity' (⟨0, by omega⟩ : Fin n)).toEquiv,
+      Fintype.card_fin, nat_card_rootsOfUnity_eq_gcd n]
   have hlagrange : Nat.card (ProjSL n F) * Nat.gcd n (q - 1) =
       Nat.card (Matrix.SpecialLinearGroup (Fin n) F) := by
     rw [← hcard_Z]
@@ -4066,319 +2878,46 @@ theorem projSL_three_zmod2_klein_168 :
 
 private def sympBlockDiag {m : ℕ} {K : Type u} [CommRing K]
     (A : Matrix.GeneralLinearGroup (Fin m) K) : SympMatGroup m K :=
+  let e := darbouxEquiv m
   let mkB (X Y : Matrix (Fin m) (Fin m) K) : Matrix (Fin (2 * m)) (Fin (2 * m)) K :=
-    Matrix.of fun i j =>
-      if hi : i.val < m then
-        if hj : j.val < m then X ⟨i.val, hi⟩ ⟨j.val, hj⟩ else 0
-      else if hj : j.val < m then 0
-      else Y ⟨i.val - m, by omega⟩ ⟨j.val - m, by omega⟩
+    (Matrix.fromBlocks X 0 0 Y).submatrix e.symm e.symm
   have hBmul : ∀ X₁ Y₁ X₂ Y₂ : Matrix (Fin m) (Fin m) K,
-      mkB X₁ Y₁ * mkB X₂ Y₂ = mkB (X₁ * X₂) (Y₁ * Y₂) := by
-    intro X₁ Y₁ X₂ Y₂
-    ext i j
-    simp only [Matrix.mul_apply]
-    rw [fin_two_mul_sum]
-    by_cases hi : i.val < m <;> by_cases hj : j.val < m
-    · simp only [mkB, Matrix.of_apply, hi, hj, ↓reduceDIte]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      have hk1 : k.val < m := k.isLt
-      have hk2 : ¬ k.val + m < m := by omega
-      simp only [hk1, hk2, ↓reduceDIte, mul_zero, add_zero]
-    · simp only [mkB, Matrix.of_apply, hi, hj, ↓reduceDIte]
-      refine Finset.sum_eq_zero fun k _ => ?_
-      have hk1 : k.val < m := k.isLt
-      have hk2 : ¬ k.val + m < m := by omega
-      simp only [hk1, hk2, ↓reduceDIte, mul_zero, zero_mul, add_zero]
-    · simp only [mkB, Matrix.of_apply, hi, hj, ↓reduceDIte]
-      refine Finset.sum_eq_zero fun k _ => ?_
-      have hk1 : k.val < m := k.isLt
-      have hk2 : ¬ k.val + m < m := by omega
-      simp only [hk1, hk2, ↓reduceDIte, mul_zero, zero_mul, add_zero]
-    · simp only [mkB, Matrix.of_apply, hi, hj, ↓reduceDIte]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      have hk1 : k.val < m := k.isLt
-      have hk2 : ¬ k.val + m < m := by omega
-      simp only [hk1, hk2, ↓reduceDIte, mul_zero, zero_add]
-      have hksub : (⟨k.val + m - m, by omega⟩ : Fin m) = k := Fin.ext (Nat.add_sub_cancel k.val m)
-      rw [hksub]
-  have hBone : mkB 1 1 = 1 := by
-    ext i j
-    simp only [mkB, Matrix.of_apply, Matrix.one_apply]
-    by_cases hi : i.val < m <;> by_cases hj : j.val < m
-    · simp only [hi, hj, ↓reduceDIte]
-      have hiff : (⟨i.val, hi⟩ : Fin m) = ⟨j.val, hj⟩ ↔ i = j :=
-        ⟨fun h => Fin.ext (by have hv := congrArg Fin.val h; dsimp only at hv; exact hv),
-         fun h => Fin.ext (by have hv := congrArg Fin.val h; dsimp only; exact hv)⟩
-      simp only [hiff]
-    · have hij : i ≠ j := fun h => hj (h ▸ hi)
-      simp only [hi, hj, hij, ↓reduceDIte, ↓reduceIte]
-    · have hij : i ≠ j := fun h => hi (h ▸ hj)
-      simp only [hi, hj, hij, ↓reduceDIte, ↓reduceIte]
-    · simp only [hi, hj, ↓reduceDIte]
-      have hiff : (⟨i.val - m, by omega⟩ : Fin m) = ⟨j.val - m, by omega⟩ ↔ i = j :=
-        ⟨fun h => Fin.ext (by have hv := congrArg Fin.val h; dsimp only at hv; omega),
-         fun h => Fin.ext (by have hv := congrArg Fin.val h; dsimp only; omega)⟩
-      simp only [hiff]
+      mkB X₁ Y₁ * mkB X₂ Y₂ = mkB (X₁ * X₂) (Y₁ * Y₂) := fun X₁ Y₁ X₂ Y₂ => by
+    simp only [mkB, Matrix.submatrix_mul_equiv,
+      Matrix.fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add]
   have hAt : A.val.transpose * A.inv.transpose = 1 := by
     rw [← Matrix.transpose_mul, A.inv_val, Matrix.transpose_one]
   have hAt' : A.inv.transpose * A.val.transpose = 1 := by
     rw [← Matrix.transpose_mul, A.val_inv, Matrix.transpose_one]
   ⟨{ val := mkB A.val A.inv.transpose
      inv := mkB A.inv A.val.transpose
-     val_inv := by rw [hBmul, A.val_inv, hAt', hBone]
-     inv_val := by rw [hBmul, A.inv_val, hAt, hBone] },
+     val_inv := by
+       rw [hBmul, A.val_inv, hAt']
+       simp only [mkB, Matrix.fromBlocks_one, Matrix.submatrix_one_equiv]
+     inv_val := by
+       rw [hBmul, A.inv_val, hAt]
+       simp only [mkB, Matrix.fromBlocks_one, Matrix.submatrix_one_equiv] },
    by
-     change (mkB A.val A.inv.transpose).transpose * darbouxSympForm m K *
-       mkB A.val A.inv.transpose = darbouxSympForm m K
-     ext i j
-     simp only [Matrix.mul_apply, Matrix.transpose_apply]
-     rw [fin_two_mul_sum]
-     have hJrow : ∀ l k : Fin (2 * m), darbouxSympForm m K l k =
-         if hl : l.val < m then if k.val = l.val + m then 1 else 0
-         else if k.val + m = l.val then -1 else 0 := by
-       intro l k
-       simp only [darbouxSympForm, Matrix.of_apply]
-       by_cases hl : l.val < m
-       · have h2 : k.val + m ≠ l.val := by omega
-         have h1 : l.val + m = k.val ↔ k.val = l.val + m := eq_comm
-         simp only [hl, h1, h2, ↓reduceDIte, ↓reduceIte]
-       · have h1 : l.val + m ≠ k.val := by omega
-         simp only [hl, h1, ↓reduceDIte, ↓reduceIte]
-     by_cases hi : i.val < m <;> by_cases hj : j.val < m
-     · have hJ0 : darbouxSympForm m K i j = 0 := by
-         rw [hJrow]; simp only [hi, ↓reduceDIte]
-         exact ite_eq_right_of_eq_false _ _ (eq_false (by omega))
-       rw [hJ0]
-       refine Finset.sum_eq_zero fun k _ => ?_
-       have hk1 : k.val < m := k.isLt
-       have hk2 : ¬ k.val + m < m := by omega
-       have hmid : ∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-           darbouxSympForm m K l ⟨k.val, by omega⟩ = 0 := by
-         rw [fin_two_mul_sum]
-         refine Finset.sum_eq_zero fun l _ => ?_
-         have hl1 : l.val < m := l.isLt
-         have hl2 : ¬ l.val + m < m := by omega
-         simp only [mkB, Matrix.of_apply, hl1, hl2, hi, ↓reduceDIte, zero_mul, add_zero]
-         rw [hJrow]; simp only [hl1, ↓reduceDIte]
-         have hne : k.val ≠ l.val + m := by omega
-         simp only [hne, ↓reduceIte, mul_zero]
-       rw [hmid, zero_mul, zero_add]
-       simp only [mkB, Matrix.of_apply, hk2, hj, ↓reduceDIte, mul_zero]
-     · have hJij : darbouxSympForm m K i j = if j.val = i.val + m then 1 else 0 := by
-         rw [hJrow]; simp only [hi, ↓reduceDIte]
-       rw [hJij]
-       have hsum : ∑ k : Fin m,
-           ((∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-               darbouxSympForm m K l ⟨k.val, by omega⟩) *
-             mkB A.val A.inv.transpose ⟨k.val, by omega⟩ j +
-           (∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-               darbouxSympForm m K l ⟨k.val + m, by omega⟩) *
-             mkB A.val A.inv.transpose ⟨k.val + m, by omega⟩ j) =
-           (A.val.transpose * A.inv.transpose) ⟨i.val, hi⟩ ⟨j.val - m, by omega⟩ := by
-         rw [Matrix.mul_apply]
-         refine Finset.sum_congr rfl fun k _ => ?_
-         have hk1 : k.val < m := k.isLt
-         have hk2 : ¬ k.val + m < m := by omega
-         have hzero1 : mkB A.val A.inv.transpose ⟨k.val, by omega⟩ j = 0 := by
-           simp only [mkB, Matrix.of_apply, hk1, hj, ↓reduceDIte]
-         rw [hzero1, mul_zero, zero_add]
-         have hleft : ∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-             darbouxSympForm m K l ⟨k.val + m, by omega⟩ = A.val k ⟨i.val, hi⟩ := by
-           rw [fin_two_mul_sum, Finset.sum_eq_single k]
-           · have hl1 : k.val < m := k.isLt
-             have hl2 : ¬ k.val + m < m := by omega
-             simp only [mkB, Matrix.of_apply, hl1, hl2, hi, ↓reduceDIte, zero_mul, add_zero]
-             rw [hJrow]; simp only [hl1, ↓reduceDIte, ↓reduceIte, mul_one]
-           · intro l _ hlk
-             have hl1 : l.val < m := l.isLt
-             have hl2 : ¬ l.val + m < m := by omega
-             simp only [mkB, Matrix.of_apply, hl1, hl2, hi, ↓reduceDIte, zero_mul, add_zero]
-             rw [hJrow]; simp only [hl1, ↓reduceDIte]
-             have hne : k.val + m ≠ l.val + m := fun h => hlk (Fin.ext (by omega))
-             simp only [hne, ↓reduceIte, mul_zero]
-           · intro h; exact absurd (Finset.mem_univ _) h
-         rw [hleft]
-         simp only [mkB, Matrix.of_apply, hk2, hj, ↓reduceDIte, Matrix.transpose_apply]
-         have hksub : (⟨k.val + m - m, by omega⟩ : Fin m) = k :=
-           Fin.ext (Nat.add_sub_cancel k.val m)
-         rw [hksub]
-       rw [hsum, hAt, Matrix.one_apply]
-       have hiff : (⟨i.val, hi⟩ : Fin m) = ⟨j.val - m, by omega⟩ ↔ j.val = i.val + m :=
-         ⟨fun h => by have hv := congrArg Fin.val h; dsimp only at hv; omega,
-          fun h => Fin.ext (by dsimp only; omega)⟩
-       simp only [hiff]
-     · have hJij : darbouxSympForm m K i j = if j.val + m = i.val then -1 else 0 := by
-         rw [hJrow]; simp only [hi, ↓reduceDIte]
-       rw [hJij]
-       have hsum : ∑ k : Fin m,
-           ((∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-               darbouxSympForm m K l ⟨k.val, by omega⟩) *
-             mkB A.val A.inv.transpose ⟨k.val, by omega⟩ j +
-           (∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-               darbouxSympForm m K l ⟨k.val + m, by omega⟩) *
-             mkB A.val A.inv.transpose ⟨k.val + m, by omega⟩ j) =
-           -(A.inv * A.val) ⟨i.val - m, by omega⟩ ⟨j.val, hj⟩ := by
-         rw [Matrix.mul_apply, ← Finset.sum_neg_distrib]
-         refine Finset.sum_congr rfl fun k _ => ?_
-         have hk1 : k.val < m := k.isLt
-         have hk2 : ¬ k.val + m < m := by omega
-         have hzero2 : mkB A.val A.inv.transpose ⟨k.val + m, by omega⟩ j = 0 := by
-           simp only [mkB, Matrix.of_apply, hk2, hj, ↓reduceDIte]
-         rw [hzero2, mul_zero, add_zero]
-         have hleft : ∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-             darbouxSympForm m K l ⟨k.val, by omega⟩ = -A.inv ⟨i.val - m, by omega⟩ k := by
-           rw [fin_two_mul_sum, Finset.sum_eq_single k]
-           · have hl1 : k.val < m := k.isLt
-             have hl2 : ¬ k.val + m < m := by omega
-             simp only [mkB, Matrix.of_apply, hl1, hl2, hi, ↓reduceDIte, zero_mul, zero_add]
-             rw [hJrow]; simp only [hl2, ↓reduceDIte, ↓reduceIte, mul_neg, mul_one,
-               Matrix.transpose_apply]
-             have hksub : (⟨k.val + m - m, by omega⟩ : Fin m) = k :=
-               Fin.ext (Nat.add_sub_cancel k.val m)
-             rw [hksub]
-           · intro l _ hlk
-             have hl1 : l.val < m := l.isLt
-             have hl2 : ¬ l.val + m < m := by omega
-             simp only [mkB, Matrix.of_apply, hl1, hl2, hi, ↓reduceDIte, zero_mul, zero_add]
-             rw [hJrow]; simp only [hl2, ↓reduceDIte]
-             have hne : k.val + m ≠ l.val + m := fun h => hlk (Fin.ext (by omega))
-             simp only [hne, ↓reduceIte, mul_zero]
-           · intro h; exact absurd (Finset.mem_univ _) h
-         rw [hleft]
-         simp only [mkB, Matrix.of_apply, hk1, hj, ↓reduceDIte, neg_mul]
-       rw [hsum, A.inv_val, Matrix.one_apply]
-       have hiff : (⟨i.val - m, by omega⟩ : Fin m) = ⟨j.val, hj⟩ ↔ j.val + m = i.val :=
-         ⟨fun h => by have hv := congrArg Fin.val h; dsimp only at hv; omega,
-          fun h => Fin.ext (by dsimp only; omega)⟩
-       by_cases h : j.val + m = i.val
-       · rw [ite_eq_left_of_eq_true _ _ (eq_true (hiff.mpr h)),
-           ite_eq_left_of_eq_true _ _ (eq_true h)]
-       · rw [ite_eq_right_of_eq_false _ _ (eq_false (fun h' => h (hiff.mp h'))),
-           ite_eq_right_of_eq_false _ _ (eq_false h), neg_zero]
-     · have hJ0 : darbouxSympForm m K i j = 0 := by
-         rw [hJrow]; simp only [hi, ↓reduceDIte]
-         exact ite_eq_right_of_eq_false _ _ (eq_false (by omega))
-       rw [hJ0]
-       refine Finset.sum_eq_zero fun k _ => ?_
-       have hk1 : k.val < m := k.isLt
-       have hk2 : ¬ k.val + m < m := by omega
-       have hzero1 : mkB A.val A.inv.transpose ⟨k.val, by omega⟩ j = 0 := by
-         simp only [mkB, Matrix.of_apply, hk1, hj, ↓reduceDIte]
-       rw [hzero1, mul_zero, zero_add]
-       have hmid : ∑ l : Fin (2 * m), mkB A.val A.inv.transpose l i *
-           darbouxSympForm m K l ⟨k.val + m, by omega⟩ = 0 := by
-         rw [fin_two_mul_sum]
-         refine Finset.sum_eq_zero fun l _ => ?_
-         have hl1 : l.val < m := l.isLt
-         have hl2 : ¬ l.val + m < m := by omega
-         simp only [mkB, Matrix.of_apply, hl1, hl2, hi, ↓reduceDIte, zero_mul, zero_add]
-         rw [hJrow]; simp only [hl2, ↓reduceDIte]
-         have hne : k.val + m + m ≠ l.val + m := by omega
-         simp only [hne, ↓reduceIte, mul_zero]
-       rw [hmid, zero_mul]⟩
+     change IsSympMatrix (mkB A.val A.inv.transpose)
+     rw [isSympMatrix_iff_mem_symplecticGroup]
+     simp only [mkB, e, Matrix.submatrix_submatrix, Equiv.symm_comp_self, Matrix.submatrix_id_id,
+       SymplecticGroup.fromBlocks_mem_iff, Matrix.mul_zero, Matrix.zero_mul,
+       Matrix.transpose_zero, sub_zero, hAt, and_self]⟩
 
 private def sympBlockSiegelMat {m : ℕ} {K : Type u} [CommRing K]
     (S : Matrix (Fin m) (Fin m) K) : Matrix (Fin (2 * m)) (Fin (2 * m)) K :=
-  Matrix.of fun i j =>
-    (if i = j then 1 else 0) +
-      if hi : i.val < m then
-        if hj : j.val < m then 0 else S ⟨i.val, hi⟩ ⟨j.val - m, by omega⟩
-      else 0
+  (Matrix.fromBlocks 1 S 0 1).submatrix (darbouxEquiv m).symm (darbouxEquiv m).symm
 
 private lemma sympBlockSiegelMat_mul {m : ℕ} {K : Type u} [CommRing K]
     (S₁ S₂ : Matrix (Fin m) (Fin m) K) :
     sympBlockSiegelMat S₁ * sympBlockSiegelMat S₂ = sympBlockSiegelMat (S₁ + S₂) := by
-  ext i j
-  simp only [Matrix.mul_apply, sympBlockSiegelMat, Matrix.of_apply, Matrix.add_apply]
-  rw [fin_two_mul_sum]
-  by_cases hi : i.val < m <;> by_cases hj : j.val < m
-  · simp only [hi, hj, ↓reduceDIte, add_zero]
-    rw [Finset.sum_eq_single ⟨i.val, hi⟩]
-    · have hk1 : i.val < m := hi
-      have hk2 : ¬ i.val + m < m := by omega
-      have hne : i ≠ ⟨i.val + m, by omega⟩ := fin_ne_of_val_ne (by dsimp only; omega)
-      have hne2 : (⟨i.val + m, by omega⟩ : Fin (2 * m)) ≠ j :=
-        fin_ne_of_val_ne (by dsimp only; omega)
-      simp only [hk1, hk2, hne, hne2, ↓reduceDIte, ↓reduceIte, add_zero, zero_add, one_mul,
-        mul_zero]
-    · intro k _ hk
-      have hk1 : k.val < m := k.isLt
-      have hk2 : ¬ k.val + m < m := by omega
-      have hne1 : i ≠ ⟨k.val, by omega⟩ := fun h => hk (Fin.ext (by
-        have hv := congrArg Fin.val h; dsimp only at hv; exact hv.symm))
-      have hne2 : i ≠ ⟨k.val + m, by omega⟩ := fin_ne_of_val_ne (by dsimp only; omega)
-      have hne3 : (⟨k.val + m, by omega⟩ : Fin (2 * m)) ≠ j :=
-        fin_ne_of_val_ne (by dsimp only; omega)
-      simp only [hk1, hk2, hne1, hne2, hne3, ↓reduceDIte, ↓reduceIte, add_zero, zero_add,
-        zero_mul, mul_zero]
-    · intro h; exact absurd (Finset.mem_univ _) h
-  · have hij : i ≠ j := fun h => hj (h ▸ hi)
-    simp only [hi, hj, hij, ↓reduceDIte, ↓reduceIte, zero_add]
-    have hsum1 : ∑ k : Fin m,
-        ((if i = ⟨k.val, by omega⟩ then (1 : K) else 0) +
-          if h : k.val < m then 0 else S₁ ⟨i.val, hi⟩ ⟨k.val - m, by omega⟩) *
-        ((if (⟨k.val, by omega⟩ : Fin (2 * m)) = j then 1 else 0) +
-          if h : k.val < m then S₂ ⟨k.val, h⟩ ⟨j.val - m, by omega⟩ else 0) =
-        S₂ ⟨i.val, hi⟩ ⟨j.val - m, by omega⟩ := by
-      rw [Finset.sum_eq_single ⟨i.val, hi⟩]
-      · have hne : (⟨i.val, by omega⟩ : Fin (2 * m)) ≠ j := fun h => hj (by
-          have hv := congrArg Fin.val h; dsimp only at hv; omega)
-        simp only [hi, hne, ↓reduceDIte, ↓reduceIte, add_zero, zero_add, one_mul]
-      · intro k _ hk
-        have hk1 : k.val < m := k.isLt
-        have hne : i ≠ ⟨k.val, by omega⟩ := fun h => hk (Fin.ext (by
-          have hv := congrArg Fin.val h; dsimp only at hv; exact hv.symm))
-        simp only [hk1, hne, ↓reduceDIte, ↓reduceIte, add_zero, zero_mul]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    have hsum2 : ∑ k : Fin m,
-        ((if i = ⟨k.val + m, by omega⟩ then (1 : K) else 0) +
-          if h : k.val + m < m then 0 else S₁ ⟨i.val, hi⟩ ⟨k.val + m - m, by omega⟩) *
-        ((if (⟨k.val + m, by omega⟩ : Fin (2 * m)) = j then 1 else 0) +
-          if h : k.val + m < m then S₂ ⟨k.val + m, h⟩ ⟨j.val - m, by omega⟩ else 0) =
-        S₁ ⟨i.val, hi⟩ ⟨j.val - m, by omega⟩ := by
-      rw [Finset.sum_eq_single ⟨j.val - m, by omega⟩]
-      · have hne : i ≠ ⟨j.val - m + m, by omega⟩ := fin_ne_of_val_ne (by dsimp only; omega)
-        have hge : ¬ j.val - m + m < m := by omega
-        have heq : (⟨j.val - m + m, by omega⟩ : Fin (2 * m)) = j := Fin.ext (by dsimp only; omega)
-        simp only [hge, heq, hij, ↓reduceDIte, ↓reduceIte, zero_add, add_zero, mul_one]
-        congr 1; exact Fin.ext (Nat.add_sub_cancel _ m)
-      · intro k _ hk
-        have hge : ¬ k.val + m < m := by omega
-        have hne : (⟨k.val + m, by omega⟩ : Fin (2 * m)) ≠ j := fun h => hk (Fin.ext (by
-          have hv := congrArg Fin.val h; dsimp only at hv; dsimp only; omega))
-        simp only [hge, hne, ↓reduceDIte, ↓reduceIte, add_zero, mul_zero]
-      · intro h; exact absurd (Finset.mem_univ _) h
-    rw [Finset.sum_add_distrib, hsum1, hsum2, add_comm]
-  · have hij : i ≠ j := fun h => hi (h ▸ hj)
-    simp only [hi, hj, hij, ↓reduceDIte, ↓reduceIte, add_zero]
-    refine Finset.sum_eq_zero fun k _ => ?_
-    have hk1 : k.val < m := k.isLt
-    have hk2 : ¬ k.val + m < m := by omega
-    have hne1 : i ≠ ⟨k.val, by omega⟩ := fun h => hi (by
-      have hv := congrArg Fin.val h; dsimp only at hv; omega)
-    have hne2 : (⟨k.val + m, by omega⟩ : Fin (2 * m)) ≠ j := fin_ne_of_val_ne (by dsimp only; omega)
-    simp only [hk1, hk2, hne1, hne2, ↓reduceDIte, ↓reduceIte, add_zero, zero_mul, mul_zero]
-  · simp only [hi, hj, ↓reduceDIte, add_zero]
-    rw [Finset.sum_eq_single ⟨i.val - m, by omega⟩]
-    · have hlt : ¬ i.val - m + m < m := by omega
-      have hne1 : i ≠ ⟨i.val - m, by omega⟩ := fun h => hi (by
-        have hv := congrArg Fin.val h; dsimp only at hv; omega)
-      have heq : (⟨i.val - m + m, by omega⟩ : Fin (2 * m)) = i := Fin.ext (by dsimp only; omega)
-      simp only [hlt, hne1, heq, ↓reduceDIte, ↓reduceIte, add_zero, zero_mul, zero_add, one_mul]
-    · intro k _ hk
-      have hne1 : i ≠ ⟨k.val, by omega⟩ := fun h => hi (by
-        have hv := congrArg Fin.val h; dsimp only at hv; omega)
-      have hne2 : i ≠ ⟨k.val + m, by omega⟩ := fun h => hk (Fin.ext (by
-        have hv := congrArg Fin.val h; dsimp only at hv; dsimp only; omega))
-      simp only [hne1, hne2, ↓reduceIte, add_zero, zero_mul]
-    · intro h; exact absurd (Finset.mem_univ _) h
+  simp only [sympBlockSiegelMat, Matrix.submatrix_mul_equiv,
+    Matrix.fromBlocks_multiply, Matrix.one_mul, Matrix.mul_one, Matrix.mul_zero,
+    Matrix.zero_mul, add_zero, zero_add, add_comm S₂ S₁]
 
 private lemma sympBlockSiegelMat_zero {m : ℕ} {K : Type u} [CommRing K] :
     sympBlockSiegelMat (0 : Matrix (Fin m) (Fin m) K) = 1 := by
-  ext i j
-  simp only [sympBlockSiegelMat, Matrix.of_apply, Matrix.zero_apply, Matrix.one_apply]
-  by_cases hi : i.val < m <;> by_cases hj : j.val < m <;>
-    simp only [hi, hj, ↓reduceDIte, add_zero]
+  simp only [sympBlockSiegelMat, Matrix.fromBlocks_one, Matrix.submatrix_one_equiv]
 
 private def sympBlockSiegel {m : ℕ} {K : Type u} [CommRing K]
     (S : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S) : SympMatGroup m K :=
@@ -4387,120 +2926,12 @@ private def sympBlockSiegel {m : ℕ} {K : Type u} [CommRing K]
      val_inv := by rw [sympBlockSiegelMat_mul, add_neg_cancel, sympBlockSiegelMat_zero]
      inv_val := by rw [sympBlockSiegelMat_mul, neg_add_cancel, sympBlockSiegelMat_zero] },
    by
-     change (sympBlockSiegelMat S).transpose * darbouxSympForm m K * sympBlockSiegelMat S =
-       darbouxSympForm m K
-     let U : Matrix (Fin (2 * m)) (Fin (2 * m)) K :=
-       Matrix.of fun i j =>
-         if hi : i.val < m then
-           if hj : j.val < m then 0 else S ⟨i.val, hi⟩ ⟨j.val - m, by omega⟩
-         else 0
-     have hU : sympBlockSiegelMat S = 1 + U := by
-       ext i j; simp only [sympBlockSiegelMat, U, Matrix.add_apply, Matrix.one_apply,
-         Matrix.of_apply]
-     rw [hU, Matrix.transpose_add, Matrix.transpose_one, Matrix.add_mul, Matrix.one_mul,
-       Matrix.mul_add, Matrix.add_mul, Matrix.add_mul, Matrix.mul_one, Matrix.mul_one]
-     have hUJ : U.transpose * darbouxSympForm m K = -(darbouxSympForm m K * U) := by
-       ext i j
-       simp only [U, Matrix.mul_apply, Matrix.transpose_apply, Matrix.of_apply, Matrix.neg_apply]
-       by_cases hi : i.val < m
-       · have hL : ∑ k : Fin (2 * m),
-             (if hk : k.val < m then
-               if hi' : i.val < m then 0 else S ⟨k.val, hk⟩ ⟨i.val - m, by omega⟩
-             else 0) * darbouxSympForm m K k j = 0 := by
-           refine Finset.sum_eq_zero fun k _ => ?_
-           by_cases hk : k.val < m <;> simp only [hk, hi, ↓reduceDIte, zero_mul]
-         have hR : ∑ k : Fin (2 * m), darbouxSympForm m K i k *
-             (if hk : k.val < m then
-               if hj : j.val < m then 0 else S ⟨k.val, hk⟩ ⟨j.val - m, by omega⟩
-             else 0) = 0 := by
-           refine Finset.sum_eq_zero fun k _ => ?_
-           by_cases hk : k.val < m
-           · have hJ0 : darbouxSympForm m K i k = 0 := by
-               simp only [darbouxSympForm, Matrix.of_apply]
-               have h1 : i.val + m ≠ k.val := by omega
-               have h2 : k.val + m ≠ i.val := by omega
-               simp only [h1, h2, ↓reduceIte]
-             rw [hJ0, zero_mul]
-           · simp only [hk, ↓reduceDIte, mul_zero]
-         rw [hL, hR, neg_zero]
-       · by_cases hj : j.val < m
-         · have hL : ∑ k : Fin (2 * m),
-               (if hk : k.val < m then
-                 if hi' : i.val < m then 0 else S ⟨k.val, hk⟩ ⟨i.val - m, by omega⟩
-               else 0) * darbouxSympForm m K k j = 0 := by
-             refine Finset.sum_eq_zero fun k _ => ?_
-             by_cases hk : k.val < m
-             · have hJ0 : darbouxSympForm m K k j = 0 := by
-                 simp only [darbouxSympForm, Matrix.of_apply]
-                 have h1 : k.val + m ≠ j.val := by omega
-                 have h2 : j.val + m ≠ k.val := by omega
-                 simp only [h1, h2, ↓reduceIte]
-               rw [hJ0, mul_zero]
-             · simp only [hk, ↓reduceDIte, zero_mul]
-           have hR : ∑ k : Fin (2 * m), darbouxSympForm m K i k *
-               (if hk : k.val < m then
-                 if hj' : j.val < m then 0 else S ⟨k.val, hk⟩ ⟨j.val - m, by omega⟩
-               else 0) = 0 := by
-             refine Finset.sum_eq_zero fun k _ => ?_
-             by_cases hk : k.val < m <;> simp only [hk, hj, ↓reduceDIte, mul_zero]
-           rw [hL, hR, neg_zero]
-         · have hL : ∑ k : Fin (2 * m),
-               (if hk : k.val < m then
-                 if hi' : i.val < m then 0 else S ⟨k.val, hk⟩ ⟨i.val - m, by omega⟩
-               else 0) * darbouxSympForm m K k j =
-               S ⟨j.val - m, by omega⟩ ⟨i.val - m, by omega⟩ := by
-             rw [Finset.sum_eq_single ⟨j.val - m, by omega⟩]
-             · have hlt : j.val - m < m := by omega
-               simp only [hlt, hi, ↓reduceDIte, darbouxSympForm, Matrix.of_apply]
-               have heq : j.val - m + m = j.val := by omega
-               simp only [heq, ↓reduceIte, mul_one]
-             · intro k _ hk
-               by_cases hlt : k.val < m
-               · have hJ0 : darbouxSympForm m K k j = 0 := by
-                   simp only [darbouxSympForm, Matrix.of_apply]
-                   have h1 : k.val + m ≠ j.val := fun h => hk (Fin.ext (by dsimp only; omega))
-                   have h2 : j.val + m ≠ k.val := by omega
-                   simp only [h1, h2, ↓reduceIte]
-                 rw [hJ0, mul_zero]
-               · simp only [hlt, ↓reduceDIte, zero_mul]
-             · intro h; exact absurd (Finset.mem_univ _) h
-           have hR : ∑ k : Fin (2 * m), darbouxSympForm m K i k *
-               (if hk : k.val < m then
-                 if hj' : j.val < m then 0 else S ⟨k.val, hk⟩ ⟨j.val - m, by omega⟩
-               else 0) = -S ⟨i.val - m, by omega⟩ ⟨j.val - m, by omega⟩ := by
-             rw [Finset.sum_eq_single ⟨i.val - m, by omega⟩]
-             · have hlt : i.val - m < m := by omega
-               simp only [hlt, hj, ↓reduceDIte, darbouxSympForm, Matrix.of_apply]
-               have h1 : i.val + m ≠ i.val - m := by omega
-               have h2 : i.val - m + m = i.val := by omega
-               simp only [h1, h2, ↓reduceIte, neg_one_mul]
-             · intro k _ hk
-               by_cases hlt : k.val < m
-               · have hJ0 : darbouxSympForm m K i k = 0 := by
-                   simp only [darbouxSympForm, Matrix.of_apply]
-                   have h1 : i.val + m ≠ k.val := by omega
-                   have h2 : k.val + m ≠ i.val := fun h => hk (Fin.ext (by dsimp only; omega))
-                   simp only [h1, h2, ↓reduceIte]
-                 rw [hJ0, zero_mul]
-               · simp only [hlt, ↓reduceDIte, mul_zero]
-             · intro h; exact absurd (Finset.mem_univ _) h
-           rw [hL, hR, neg_neg]
-           exact congrFun (congrFun hS ⟨i.val - m, by omega⟩) ⟨j.val - m, by omega⟩
-     have hUJU : U.transpose * darbouxSympForm m K * U = 0 := by
-       ext i j
-       rw [hUJ, Matrix.neg_mul, Matrix.neg_apply, Matrix.mul_apply]
-       have h0 : ∑ k : Fin (2 * m), (darbouxSympForm m K * U) i k * U k j = 0 := by
-         refine Finset.sum_eq_zero fun k _ => ?_
-         by_cases hk : k.val < m
-         · have hJU0 : (darbouxSympForm m K * U) i k = 0 := by
-             simp only [U, Matrix.mul_apply, Matrix.of_apply]
-             refine Finset.sum_eq_zero fun l _ => ?_
-             by_cases hl : l.val < m <;> simp only [hl, hk, ↓reduceDIte, mul_zero]
-           rw [hJU0, zero_mul]
-         · simp only [U, Matrix.of_apply, hk, ↓reduceDIte, mul_zero]
-       rw [h0, neg_zero]; rfl
-     rw [hUJU, hUJ]
-     abel⟩
+     change IsSympMatrix (sympBlockSiegelMat S)
+     rw [isSympMatrix_iff_mem_symplecticGroup]
+     simp only [sympBlockSiegelMat, Matrix.submatrix_submatrix, Equiv.symm_comp_self,
+       Matrix.submatrix_id_id, SymplecticGroup.fromBlocks_mem_iff, Matrix.mul_zero,
+       Matrix.zero_mul, Matrix.transpose_zero, Matrix.transpose_one, Matrix.one_mul,
+       Matrix.mul_one, sub_zero, hS, and_self]⟩
 
 private lemma sympBlockDiag_conj_siegel {m : ℕ} {K : Type u} [CommRing K]
     (A : Matrix.GeneralLinearGroup (Fin m) K) (S : Matrix (Fin m) (Fin m) K)
@@ -4509,191 +2940,54 @@ private lemma sympBlockDiag_conj_siegel {m : ℕ} {K : Type u} [CommRing K]
       sympBlockSiegel (A.val * S * A.val.transpose - S)
         (by rw [Matrix.transpose_sub, Matrix.transpose_mul, Matrix.transpose_mul,
           Matrix.transpose_transpose, hS, Matrix.mul_assoc]) := by
-  have hconj : sympBlockDiag A * sympBlockSiegel S hS * (sympBlockDiag A)⁻¹ =
-      sympBlockSiegel (A.val * S * A.val.transpose)
-        (by rw [Matrix.transpose_mul, Matrix.transpose_mul, Matrix.transpose_transpose, hS,
-          Matrix.mul_assoc]) := by
-    rw [mul_inv_eq_iff_eq_mul]
-    apply Subtype.ext; apply Units.ext
-    ext i j
-    change ((sympBlockDiag A).val.val * sympBlockSiegelMat S) i j =
-      (sympBlockSiegelMat (A.val * S * A.val.transpose) * (sympBlockDiag A).val.val) i j
-    simp only [Matrix.mul_apply]
-    rw [fin_two_mul_sum, fin_two_mul_sum]
-    by_cases hi : i.val < m <;> by_cases hj : j.val < m
-    · have hL : ∑ k : Fin m,
-          ((sympBlockDiag A).val.val i ⟨k.val, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val, by omega⟩ j +
-            (sympBlockDiag A).val.val i ⟨k.val + m, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val + m, by omega⟩ j) =
-          A.val ⟨i.val, hi⟩ ⟨j.val, hj⟩ := by
-        rw [Finset.sum_eq_single ⟨j.val, hj⟩]
-        · have hk2 : ¬ j.val + m < m := by omega
-          have hne : (⟨j.val + m, by omega⟩ : Fin (2 * m)) ≠ j :=
-            fin_ne_of_val_ne (by dsimp only; omega)
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk2, hne,
-            ↓reduceDIte, ↓reduceIte, add_zero, mul_one, zero_mul]
-        · intro k _ hk
-          have hk1 : k.val < m := k.isLt
-          have hk2 : ¬ k.val + m < m := by omega
-          have hne1 : (⟨k.val, by omega⟩ : Fin (2 * m)) ≠ j := fun h => hk (Fin.ext (by
-            have hv := congrArg Fin.val h; dsimp only at hv; exact hv))
-          have hne2 : (⟨k.val + m, by omega⟩ : Fin (2 * m)) ≠ j :=
-            fin_ne_of_val_ne (by dsimp only; omega)
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2,
-            hne1, hne2, ↓reduceDIte, ↓reduceIte, add_zero, mul_zero]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      have hR : ∑ k : Fin m,
-          (sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val, by omega⟩ j +
-            sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val + m, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val + m, by omega⟩ j) =
-          A.val ⟨i.val, hi⟩ ⟨j.val, hj⟩ := by
-        rw [Finset.sum_eq_single ⟨i.val, hi⟩]
-        · have hk2 : ¬ i.val + m < m := by omega
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk2,
-            ↓reduceDIte, ↓reduceIte, add_zero, one_mul, mul_zero]
-        · intro k _ hk
-          have hk1 : k.val < m := k.isLt
-          have hk2 : ¬ k.val + m < m := by omega
-          have hne : i ≠ ⟨k.val, by omega⟩ := fun h => hk (Fin.ext (by
-            have hv := congrArg Fin.val h; dsimp only at hv; exact hv.symm))
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2, hne,
-            ↓reduceDIte, ↓reduceIte, add_zero, zero_mul, mul_zero]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      rw [hL, hR]
-    · have hL : ∑ k : Fin m,
-          ((sympBlockDiag A).val.val i ⟨k.val, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val, by omega⟩ j +
-            (sympBlockDiag A).val.val i ⟨k.val + m, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val + m, by omega⟩ j) =
-          (A.val * S) ⟨i.val, hi⟩ ⟨j.val - m, by omega⟩ := by
-        rw [Matrix.mul_apply]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        have hk1 : k.val < m := k.isLt
-        have hk2 : ¬ k.val + m < m := by omega
-        have hne : (⟨k.val, by omega⟩ : Fin (2 * m)) ≠ j := fun h => hj (by
-          have hv := congrArg Fin.val h; dsimp only at hv; omega)
-        simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2, hne,
-          ↓reduceDIte, ↓reduceIte, zero_add, zero_mul, add_zero]
-      have hR : ∑ k : Fin m,
-          (sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val, by omega⟩ j +
-            sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val + m, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val + m, by omega⟩ j) =
-          ((A.val * S * A.val.transpose) * A.inv.transpose) ⟨i.val, hi⟩ ⟨j.val - m, by omega⟩ := by
-        rw [Matrix.mul_apply]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        have hk1 : k.val < m := k.isLt
-        have hk2 : ¬ k.val + m < m := by omega
-        have hne : i ≠ ⟨k.val + m, by omega⟩ := fin_ne_of_val_ne (by dsimp only; omega)
-        simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2, hne,
-          ↓reduceDIte, ↓reduceIte, mul_zero, zero_add]
-        have hksub : (⟨k.val + m - m, by omega⟩ : Fin m) = k := Fin.ext (Nat.add_sub_cancel k.val m)
-        rw [hksub]
-      rw [hL, hR, Matrix.mul_assoc (A.val * S), ← Matrix.transpose_mul, A.inv_val,
-        Matrix.transpose_one, Matrix.mul_one]
-    · have hL : ∑ k : Fin m,
-          ((sympBlockDiag A).val.val i ⟨k.val, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val, by omega⟩ j +
-            (sympBlockDiag A).val.val i ⟨k.val + m, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val + m, by omega⟩ j) = 0 := by
-        refine Finset.sum_eq_zero fun k _ => ?_
-        have hk1 : k.val < m := k.isLt
-        have hk2 : ¬ k.val + m < m := by omega
-        have hne : (⟨k.val + m, by omega⟩ : Fin (2 * m)) ≠ j :=
-          fin_ne_of_val_ne (by dsimp only; omega)
-        simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2, hne,
-          ↓reduceDIte, ↓reduceIte, add_zero, zero_mul, mul_zero]
-      have hR : ∑ k : Fin m,
-          (sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val, by omega⟩ j +
-            sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val + m, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val + m, by omega⟩ j) = 0 := by
-        refine Finset.sum_eq_zero fun k _ => ?_
-        have hk1 : k.val < m := k.isLt
-        have hk2 : ¬ k.val + m < m := by omega
-        have hne : i ≠ ⟨k.val, by omega⟩ := fun h => hi (by
-          have hv := congrArg Fin.val h; dsimp only at hv; omega)
-        simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2, hne,
-          ↓reduceDIte, ↓reduceIte, add_zero, zero_mul, mul_zero]
-      rw [hL, hR]
-    · have hL : ∑ k : Fin m,
-          ((sympBlockDiag A).val.val i ⟨k.val, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val, by omega⟩ j +
-            (sympBlockDiag A).val.val i ⟨k.val + m, by omega⟩ *
-              sympBlockSiegelMat S ⟨k.val + m, by omega⟩ j) =
-          A.inv.transpose ⟨i.val - m, by omega⟩ ⟨j.val - m, by omega⟩ := by
-        rw [Finset.sum_eq_single ⟨j.val - m, by omega⟩]
-        · have hk1 : j.val - m < m := by omega
-          have heq : (⟨j.val - m + m, by omega⟩ : Fin (2 * m)) = j := Fin.ext (by dsimp only; omega)
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, heq,
-            ↓reduceDIte, ↓reduceIte, zero_mul, zero_add, add_zero, mul_one]
-        · intro k _ hk
-          have hk1 : k.val < m := k.isLt
-          have hk2 : ¬ k.val + m < m := by omega
-          have hne : (⟨k.val + m, by omega⟩ : Fin (2 * m)) ≠ j := fun h => hk (Fin.ext (by
-            have hv := congrArg Fin.val h; dsimp only at hv; dsimp only; omega))
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2, hne,
-            ↓reduceDIte, ↓reduceIte, zero_mul, add_zero, mul_zero]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      have hR : ∑ k : Fin m,
-          (sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val, by omega⟩ j +
-            sympBlockSiegelMat (A.val * S * A.val.transpose) i ⟨k.val + m, by omega⟩ *
-              (sympBlockDiag A).val.val ⟨k.val + m, by omega⟩ j) =
-          A.inv.transpose ⟨i.val - m, by omega⟩ ⟨j.val - m, by omega⟩ := by
-        rw [Finset.sum_eq_single ⟨i.val - m, by omega⟩]
-        · have hk1 : i.val - m < m := by omega
-          have heq : (⟨i.val - m + m, by omega⟩ : Fin (2 * m)) = i := Fin.ext (by dsimp only; omega)
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, heq,
-            ↓reduceDIte, ↓reduceIte, mul_zero, zero_add, add_zero, one_mul]
-        · intro k _ hk
-          have hk1 : k.val < m := k.isLt
-          have hk2 : ¬ k.val + m < m := by omega
-          have hne : i ≠ ⟨k.val + m, by omega⟩ := fun h => hk (Fin.ext (by
-            have hv := congrArg Fin.val h; dsimp only at hv; dsimp only; omega))
-          simp only [sympBlockDiag, sympBlockSiegelMat, Matrix.of_apply, hi, hj, hk1, hk2, hne,
-            ↓reduceDIte, ↓reduceIte, mul_zero, add_zero, zero_mul]
-        · intro h; exact absurd (Finset.mem_univ _) h
-      rw [hL, hR]
-  rw [hconj]
-  apply Subtype.ext; apply Units.ext
-  change sympBlockSiegelMat (A.val * S * A.val.transpose) * sympBlockSiegelMat (-S) =
-    sympBlockSiegelMat (A.val * S * A.val.transpose - S)
-  rw [sympBlockSiegelMat_mul, sub_eq_add_neg]
+  apply Subtype.ext
+  apply Units.ext
+  have hAt : A.inv.transpose * A.val.transpose = 1 := by
+    rw [← Matrix.transpose_mul, A.val_inv, Matrix.transpose_one]
+  change (Matrix.fromBlocks A.val 0 0 A.inv.transpose).submatrix
+      (darbouxEquiv m).symm (darbouxEquiv m).symm *
+    sympBlockSiegelMat S *
+    (Matrix.fromBlocks A.inv 0 0 A.val.transpose).submatrix
+      (darbouxEquiv m).symm (darbouxEquiv m).symm *
+    sympBlockSiegelMat (-S) = sympBlockSiegelMat (A.val * S * A.val.transpose - S)
+  simp only [sympBlockSiegelMat, Matrix.submatrix_mul_equiv,
+    Matrix.fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul, Matrix.one_mul,
+    Matrix.mul_one, add_zero, zero_add, A.val_inv, hAt, Matrix.mul_neg, neg_zero,
+    sub_eq_add_neg, add_comm (-S)]
 
 private lemma sympTransvec_e0_eq_siegel {m : ℕ} {K : Type u} [CommRing K] (hm : 1 ≤ m) (c : K) :
     sympTransvec (Pi.single (⟨0, by omega⟩ : Fin (2 * m)) (1 : K)) c =
       sympBlockSiegel (Matrix.single (⟨0, by omega⟩ : Fin m) ⟨0, by omega⟩ (-c))
         (by ext i j; simp only [Matrix.transpose_apply, Matrix.single_apply, and_comm]) := by
-  apply Subtype.ext; apply Units.ext
-  ext i j
-  change sympTransvecMat (Pi.single ⟨0, by omega⟩ 1) c i j =
-    sympBlockSiegelMat (Matrix.single ⟨0, by omega⟩ ⟨0, by omega⟩ (-c)) i j
-  simp only [sympTransvecMat, sympBlockSiegelMat, Matrix.add_apply, Matrix.one_apply,
-    Matrix.of_apply, Pi.single_apply, Matrix.mulVec_single_one, Matrix.col_apply,
-    darbouxSympForm, Matrix.single_apply]
-  congr 1
-  by_cases hi : i.val < m
-  · by_cases hj : j.val < m
-    · have h1 : j.val + m ≠ 0 := by omega
-      have h2 : 0 + m ≠ j.val := by omega
-      simp only [hi, hj, h1, h2, ↓reduceDIte, ↓reduceIte, mul_zero]
-    · by_cases hi0 : i = ⟨0, by omega⟩
-      · have hi0' : (⟨0, by omega⟩ : Fin m) = ⟨i.val, hi⟩ :=
-          Fin.ext (by have hv := congrArg Fin.val hi0; dsimp only at hv ⊢; exact hv.symm)
-        have h1 : j.val + m ≠ 0 := by omega
-        have h2 : 0 + m = j.val ↔ (⟨0, by omega⟩ : Fin m) = ⟨j.val - m, by omega⟩ :=
-          ⟨fun h => Fin.ext (by dsimp only; omega),
-           fun h => by have hv := congrArg Fin.val h; dsimp only at hv; omega⟩
-        simp only [hj, hi0, hi0', h1, h2, (by omega : 0 < m), ↓reduceDIte, ↓reduceIte, true_and,
-          mul_one, mul_ite, mul_neg, mul_zero]
-      · have hne : (⟨0, by omega⟩ : Fin m) ≠ ⟨i.val, hi⟩ := fun h =>
-          hi0 (Fin.ext (by have hv := congrArg Fin.val h; dsimp only at hv; exact hv.symm))
-        simp only [hi, hj, hi0, hne, ↓reduceDIte, ↓reduceIte, false_and, mul_zero, zero_mul]
-  · have hne : i ≠ ⟨0, by omega⟩ := fun h => hi (by rw [h]; exact hm)
-    simp only [hi, hne, ↓reduceDIte, ↓reduceIte, mul_zero, zero_mul]
+  apply Subtype.ext
+  apply Units.ext
+  apply (Matrix.reindex (darbouxEquiv m).symm (darbouxEquiv m).symm).injective
+  have he0 : darbouxEquiv m (Sum.inl ⟨0, hm⟩) = ⟨0, by omega⟩ := darbouxEquiv_inl ⟨0, hm⟩
+  have hf0 : darbouxEquiv m (Sum.inr ⟨0, hm⟩) = ⟨m, by omega⟩ := darbouxEquiv_inr ⟨0, hm⟩
+  have hJe0 : darbouxSympForm m K *ᵥ Pi.single (⟨0, by omega⟩ : Fin (2 * m)) (1 : K) =
+      -Pi.single ⟨m, by omega⟩ 1 := by
+    funext b
+    rw [darbouxSympForm_mulVec_apply, Pi.neg_apply]
+    split_ifs with hb
+    · have hne : (⟨b.val + m, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
+        fin_ne_of_val_ne (by dsimp only; omega)
+      have hne' : b ≠ ⟨m, by omega⟩ := fin_ne_of_val_ne (by dsimp only; omega)
+      simp only [Pi.single_eq_of_ne hne, Pi.single_eq_of_ne hne', neg_zero]
+    · simp only [Pi.single_apply, Fin.ext_iff, show b.val - m = 0 ↔ b.val = m by omega]
+  change (sympTransvecMat (Pi.single ⟨0, by omega⟩ 1) c).submatrix (darbouxEquiv m)
+      (darbouxEquiv m) =
+    (sympBlockSiegelMat (Matrix.single ⟨0, hm⟩ ⟨0, hm⟩ (-c))).submatrix (darbouxEquiv m)
+      (darbouxEquiv m)
+  simp only [sympBlockSiegelMat, sympTransvecMat, hJe0, Matrix.submatrix_submatrix,
+    Equiv.symm_comp_self, Matrix.submatrix_id_id]
+  ext (i | i) (j | j) <;>
+    simp only [Matrix.submatrix_apply, Matrix.add_apply, Matrix.one_apply,
+      Matrix.of_apply, Pi.neg_apply, ← he0, ← hf0, Pi.single_apply, Equiv.apply_eq_iff_eq,
+      Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁,
+      Matrix.fromBlocks_apply₂₂, Matrix.zero_apply, Matrix.single_apply,
+      Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, ↓reduceIte, neg_zero, mul_zero, zero_mul,
+      add_zero, zero_add]
+  by_cases hi : i = ⟨0, hm⟩ <;> by_cases hj : j = ⟨0, hm⟩ <;> simp [hi, hj, eq_comm]
 
 private lemma sympTransvec_zero {m : ℕ} {K : Type u} [CommRing K] (c : K) :
     sympTransvec (0 : Fin (2 * m) → K) c = 1 := by
@@ -4761,14 +3055,15 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} {K : Type u} [Field K] (hm 
         have hAS : A.val * S = Matrix.single i0 i0 t + Matrix.single i0 i1 t +
             Matrix.single i1 i0 t := by
           simp only [A, S, Matrix.transvection, Matrix.add_mul, Matrix.mul_add,
-            Matrix.single_mul_single_same, matrix_single_mul_single_ne h01.symm, one_mul, add_zero]
+            Matrix.single_mul_single_same, Matrix.single_mul_single_of_ne _ _ _ _ h01.symm, one_mul,
+            add_zero]
           abel
         have hAt : A.val.transpose = 1 + Matrix.single i1 i0 1 := by
           ext a b; simp only [A, Matrix.transvection, Matrix.transpose_apply, Matrix.add_apply,
             Matrix.one_apply, Matrix.single_apply, eq_comm, and_comm]
         rw [hAS, hAt, Matrix.mul_add, Matrix.mul_one, Matrix.add_mul, Matrix.add_mul,
-          Matrix.single_mul_single_same, matrix_single_mul_single_ne h01,
-          matrix_single_mul_single_ne h01, mul_one, add_zero, zero_add]
+          Matrix.single_mul_single_same, Matrix.single_mul_single_of_ne _ _ _ _ h01,
+          Matrix.single_mul_single_of_ne _ _ _ _ h01, mul_one, add_zero, zero_add]
         simp only [S, Matrix.sub_apply, Matrix.add_apply, Matrix.single_apply]
         by_cases hr : r = i0 <;> by_cases hs : s = i0
         · subst hr hs
@@ -4843,15 +3138,15 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} {K : Type u} [Field K] (hm 
             Matrix.single i0 i1 c + Matrix.single i1 i0 c := by
           have hA₁S : A₁.val * S₁ = S₁ + Matrix.single i0 i1 c := by
             simp only [A₁, S₁, Matrix.transvection, Matrix.add_mul, Matrix.mul_add,
-              Matrix.single_mul_single_same, matrix_single_mul_single_ne h12.symm, one_mul,
-              add_zero]
+              Matrix.single_mul_single_same, Matrix.single_mul_single_of_ne _ _ _ _ h12.symm,
+              one_mul, add_zero]
             abel
           have hA₁t : A₁.val.transpose = 1 + Matrix.single i2 i0 1 := by
             ext a b; simp only [A₁, Matrix.transvection, Matrix.transpose_apply, Matrix.add_apply,
               Matrix.one_apply, Matrix.single_apply, eq_comm, and_comm]
           rw [hA₁S, hA₁t, Matrix.mul_add, Matrix.mul_one, Matrix.add_mul]
           simp only [S₁, Matrix.add_mul, Matrix.single_mul_single_same,
-            matrix_single_mul_single_ne h12, mul_one, add_zero]
+            Matrix.single_mul_single_of_ne _ _ _ _ h12, mul_one, add_zero]
           ext r s; simp only [Matrix.sub_apply, Matrix.add_apply, Matrix.single_apply]; ring
         let A₂ : Matrix.GeneralLinearGroup (Fin m) K :=
           { val := Matrix.transvection i0 i1 1
@@ -5037,59 +3332,51 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
   have hgood_imp : (m = 2 → ∃ a : K, a ≠ 0 ∧ a ≠ 1) → IsSimpleGroup (ProjSp m K) := by
     intro hcond
     have hperf_Sp := sympMatGroup_perfect_of_cond hm hcond
-    let _ : MulAction (Matrix.GeneralLinearGroup (Fin (2 * m)) K) (ProjLine (2 * m) K) :=
-      glProjAction (2 * m) K
-    let _ : MulAction (SympMatGroup m K) (ProjLine (2 * m) K) :=
-      MulAction.compHom (ProjLine (2 * m) K) (SympMatGroup m K).subtype
-    have hZ_act : ∀ z ∈ Subgroup.center (SympMatGroup m K),
-        ∀ x : ProjLine (2 * m) K, z • x = x := by
-      intro z hz x
-      rcases (mem_center_sympMatGroup_iff (by omega) z).mp hz with h1 | h1
-      · induction x using Quotient.ind with
-        | _ v =>
-          change mkProjLine (z.val.val *ᵥ v.val) _ = mkProjLine v.val v.property
-          exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by
-            rw [h1, Matrix.one_mulVec, one_smul]⟩
-      · induction x using Quotient.ind with
-        | _ v =>
-          change mkProjLine (z.val.val *ᵥ v.val) _ = mkProjLine v.val v.property
-          exact (mkProjLine_eq_iff _ _).mpr ⟨-1, neg_ne_zero.mpr one_ne_zero, by
-            rw [h1, Matrix.neg_mulVec, Matrix.one_mulVec, neg_one_smul]⟩
-    let _ : MulAction (ProjSp m K) (ProjLine (2 * m) K) :=
-      quotMulAction (Subgroup.center (SympMatGroup m K)) hZ_act
-    have hfaith : ∀ q : ProjSp m K, (∀ x : ProjLine (2 * m) K, q • x = x) → q = 1 := by
+    let actHom : ProjSp m K →* Equiv.Perm (ℙ K (Fin (2 * m) → K)) :=
+      QuotientGroup.lift _ (MulAction.toPermHom (SympMatGroup m K) (ℙ K (Fin (2 * m) → K)))
+        fun z hz => by
+          rw [MonoidHom.mem_ker]
+          ext x
+          induction x using Projectivization.ind with
+          | h v hv =>
+            rw [MulAction.toPermHom_apply, MulAction.toPerm_apply, Equiv.Perm.one_apply,
+              Subgroup.smul_def, Projectivization.smul_mk, Projectivization.mk_eq_mk_iff']
+            rcases (mem_center_sympMatGroup_iff (by omega) z).mp hz with h1 | h1
+            · exact ⟨1, by
+                change (1 : K) • v = z.val.val *ᵥ v
+                rw [h1, Matrix.one_mulVec, one_smul]⟩
+            · exact ⟨-1, by
+                change (-1 : K) • v = z.val.val *ᵥ v
+                rw [h1, Matrix.neg_mulVec, Matrix.one_mulVec, neg_one_smul]⟩
+    let _ : MulAction (ProjSp m K) (ℙ K (Fin (2 * m) → K)) := MulAction.compHom _ actHom
+    have hsmul_mk : ∀ (g : SympMatGroup m K) (v : Fin (2 * m) → K) (hv : v ≠ 0),
+        (QuotientGroup.mk g : ProjSp m K) • Projectivization.mk K v hv =
+          Projectivization.mk K (g.val.val *ᵥ v) ((smul_ne_zero_iff_ne g).mpr hv) :=
+      fun _ _ _ => rfl
+    have hfaith : ∀ q : ProjSp m K, (∀ x : ℙ K (Fin (2 * m) → K), q • x = x) → q = 1 := by
       intro q hq
       obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective q
       rw [QuotientGroup.eq_one_iff, mem_center_sympMatGroup_iff (by omega)]
       refine symp_eq_one_or_neg_one_of_scale (by omega) g fun v hv => ?_
-      have hqv := hq (mkProjLine v hv)
-      change mkProjLine (g.val.val *ᵥ v) _ = mkProjLine v hv at hqv
-      obtain ⟨c, _, hc⟩ := (mkProjLine_eq_iff _ _).mp hqv
-      exact ⟨c, hc⟩
+      have hqv := hq (Projectivization.mk K v hv)
+      rw [hsmul_mk, Projectivization.mk_eq_mk_iff'] at hqv
+      obtain ⟨c, hc⟩ := hqv
+      exact ⟨c, hc.symm⟩
     let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
     let e1 : Fin (2 * m) → K := Pi.single ⟨1, by omega⟩ 1
     let f0 : Fin (2 * m) → K := Pi.single ⟨m, by omega⟩ 1
-    have he0_ne : e0 ≠ 0 := fun h => by
-      have h0 := congrFun h ⟨0, by omega⟩
-      simp only [e0, Pi.single_eq_same, Pi.zero_apply] at h0
-      exact one_ne_zero h0
-    have he1_ne : e1 ≠ 0 := fun h => by
-      have h0 := congrFun h ⟨1, by omega⟩
-      simp only [e1, Pi.single_eq_same, Pi.zero_apply] at h0
-      exact one_ne_zero h0
-    have hf0_ne : f0 ≠ 0 := fun h => by
-      have h0 := congrFun h ⟨m, by omega⟩
-      simp only [f0, Pi.single_eq_same, Pi.zero_apply] at h0
-      exact one_ne_zero h0
-    let x₀ : ProjLine (2 * m) K := mkProjLine e0 he0_ne
-    have htrans : ∀ x : ProjLine (2 * m) K, ∃ q : ProjSp m K, q • x₀ = x := by
+    have he0_ne : e0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
+    have he1_ne : e1 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
+    have hf0_ne : f0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
+    let x₀ : ℙ K (Fin (2 * m) → K) := Projectivization.mk K e0 he0_ne
+    have htrans : ∀ x : ℙ K (Fin (2 * m) → K), ∃ q : ProjSp m K, q • x₀ = x := by
       intro x
-      induction x using Quotient.ind with
-      | _ v =>
-        obtain ⟨g, hg⟩ := (sympMatGroup_eq_closure_transvec m K).right e0 v.val he0_ne v.property
+      induction x using Projectivization.ind with
+      | h v hv =>
+        obtain ⟨g, hg⟩ := (sympMatGroup_eq_closure_transvec m K).right e0 v he0_ne hv
         refine ⟨QuotientGroup.mk g, ?_⟩
-        change mkProjLine (g.val.val *ᵥ e0) _ = mkProjLine v.val v.property
-        exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hg, one_smul]⟩
+        rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
+        exact ⟨1, by rw [one_smul, hg]⟩
     have hef0 : sympFormPair e0 f0 = 1 := by
       simp only [sympFormPair, dotProduct, e0, f0, Pi.single_apply, ite_mul, one_mul, zero_mul,
         Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, darbouxSympForm_mulVec_apply,
@@ -5100,21 +3387,23 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
         Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, darbouxSympForm_mulVec_apply,
         (by omega : 0 < m), ↓reduceDIte, zero_add]
     have hO2_trans : ∀ v : Fin (2 * m) → K, (hv : v ≠ 0) → sympFormPair e0 v ≠ 0 →
-        ∃ s ∈ MulAction.stabilizer (ProjSp m K) x₀, s • mkProjLine f0 hf0_ne = mkProjLine v hv := by
+        ∃ s ∈ MulAction.stabilizer (ProjSp m K) x₀,
+          s • Projectivization.mk K f0 hf0_ne = Projectivization.mk K v hv := by
       intro v hv hpair
       have h1 : sympFormPair e0 ((sympFormPair e0 v)⁻¹ • v) = 1 := by
         rw [sympFormPair_smul_right, inv_mul_cancel₀ hpair]
       obtain ⟨g, _, hge, hgv⟩ := transvec_closure_trans_hyperbolic hef0 h1
       refine ⟨QuotientGroup.mk g, ?_, ?_⟩
-      · change mkProjLine (g.val.val *ᵥ e0) _ = x₀
-        exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hge, one_smul]⟩
-      · change mkProjLine (g.val.val *ᵥ f0) _ = mkProjLine v hv
-        exact (mkProjLine_eq_iff _ _).mpr ⟨(sympFormPair e0 v)⁻¹, inv_ne_zero hpair, hgv⟩
-    have hO1_trans : ∀ v : Fin (2 * m) → K, (hv : v ≠ 0) → mkProjLine v hv ≠ x₀ →
+      · rw [MulAction.mem_stabilizer_iff, hsmul_mk, Projectivization.mk_eq_mk_iff']
+        exact ⟨1, by rw [one_smul, hge]⟩
+      · rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
+        exact ⟨(sympFormPair e0 v)⁻¹, hgv.symm⟩
+    have hO1_trans : ∀ v : Fin (2 * m) → K, (hv : v ≠ 0) → Projectivization.mk K v hv ≠ x₀ →
         sympFormPair e0 v = 0 →
-        ∃ s ∈ MulAction.stabilizer (ProjSp m K) x₀, s • mkProjLine e1 he1_ne = mkProjLine v hv := by
+        ∃ s ∈ MulAction.stabilizer (ProjSp m K) x₀,
+          s • Projectivization.mk K e1 he1_ne = Projectivization.mk K v hv := by
       intro v hv hvx0 hpair0
-      have hfind_f : ∀ w : Fin (2 * m) → K, (hw : w ≠ 0) → mkProjLine w hw ≠ x₀ →
+      have hfind_f : ∀ w : Fin (2 * m) → K, (hw : w ≠ 0) → Projectivization.mk K w hw ≠ x₀ →
           sympFormPair e0 w = 0 →
           ∃ f : Fin (2 * m) → K, sympFormPair e0 f = 1 ∧ sympFormPair w f = 0 := by
         intro w hw hwx0 hwp
@@ -5125,67 +3414,46 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
             ext k
             by_cases hk : k.val = 0
             · have hk' : k = ⟨0, by omega⟩ := Fin.ext hk
-              rw [hk']; simp only [e0, Pi.smul_apply, Pi.single_eq_same, smul_eq_mul, mul_one]
+              rw [hk']
+              simp only [e0, Pi.smul_apply, Pi.single_eq_same, smul_eq_mul, mul_one]
             · have hne : k ≠ ⟨0, by omega⟩ := fun h => hk (by rw [h])
               simp only [e0, Pi.smul_apply, Pi.single_eq_of_ne hne, smul_eq_mul, mul_zero,
                 hall k hk]
-          have hc0 : w ⟨0, by omega⟩ ≠ 0 := fun h0 => hw (by rw [hw_eq, h0, zero_smul])
-          exact hwx0 ((mkProjLine_eq_iff hw he0_ne).mpr ⟨w ⟨0, by omega⟩, hc0, hw_eq⟩)
+          exact hwx0 ((Projectivization.mk_eq_mk_iff' K w e0 hw he0_ne).mpr
+            ⟨w ⟨0, by omega⟩, hw_eq.symm⟩)
         obtain ⟨k, hk0, hwk⟩ := hex_k
-        have hkm : k.val ≠ m := fun h => by
-          rw [hBe0] at hwp
-          have hk' : k = ⟨m, by omega⟩ := Fin.ext h
-          exact hwk (hk' ▸ hwp)
-        let x : Fin (2 * m) → K := Pi.single (darbouxSwapPerm m k) 1
+        let j : Fin (2 * m) :=
+          if h : k.val < m then ⟨k.val + m, by omega⟩ else ⟨k.val - m, by omega⟩
+        let x : Fin (2 * m) → K := Pi.single j 1
+        have hj_ne_m : j ≠ ⟨m, by omega⟩ := fin_ne_of_val_ne (by
+          dsimp only [j]
+          split_ifs <;> dsimp only <;> omega)
         have hBex : sympFormPair e0 x = 0 := by
           rw [hBe0]
-          have hne : (⟨m, by omega⟩ : Fin (2 * m)) ≠ darbouxSwapPerm m k := by
-            intro h
-            have h1 := congrArg (fun z => darbouxSwapPerm m z) h
-            have h2 : darbouxSwapPerm m (darbouxSwapPerm m k) = k :=
-              (darbouxSwapPerm m).left_inv k
-            rw [h2] at h1
-            have h3 : (darbouxSwapPerm m ⟨m, by omega⟩).val = 0 := by
-              simp only [darbouxSwapPerm, Equiv.coe_fn_mk, lt_irrefl, ↓reduceDIte, Nat.sub_self]
-            exact hk0 ((congrArg Fin.val h1).symm.trans h3)
-          simp only [x, Pi.single_eq_of_ne hne]
+          exact Pi.single_eq_of_ne hj_ne_m.symm 1
         have hBwx : sympFormPair w x ≠ 0 := by
-          have hval : sympFormPair w x =
-              if k.val < m then w k else -w k := by
-            simp only [sympFormPair, dotProduct, x, Matrix.mulVec_single_one, Matrix.col_apply]
-            rw [Finset.sum_eq_single k]
-            · by_cases hk : k.val < m
-              · have hs : darbouxSwapPerm m k = ⟨k.val + m, by omega⟩ := by
-                  simp only [darbouxSwapPerm, Equiv.coe_fn_mk, hk, ↓reduceDIte]
-                rw [hs]; simp only [darbouxSympForm, Matrix.of_apply, hk, ↓reduceIte, mul_one]
-              · have hs : darbouxSwapPerm m k = ⟨k.val - m, by omega⟩ := by
-                  simp only [darbouxSwapPerm, Equiv.coe_fn_mk, hk, ↓reduceDIte]
-                rw [hs]; simp only [darbouxSympForm, Matrix.of_apply, hk, ↓reduceIte]
-                have h1 : k.val + m ≠ k.val - m := by omega
-                have h2 : k.val - m + m = k.val := by omega
-                simp only [h1, h2, ↓reduceIte, mul_neg, mul_one]
-            · intro l _ hlk
-              have hJ0 : darbouxSympForm m K l (darbouxSwapPerm m k) = 0 := by
-                simp only [darbouxSympForm, Matrix.of_apply]
-                by_cases hk : k.val < m
-                · have hs : (darbouxSwapPerm m k).val = k.val + m := by
-                    simp only [darbouxSwapPerm, Equiv.coe_fn_mk, hk, ↓reduceDIte]
-                  rw [hs]
-                  have h1 : l.val + m ≠ k.val + m := fun h => hlk (Fin.ext (by omega))
-                  have h2 : k.val + m + m ≠ l.val := by omega
-                  simp only [h1, h2, ↓reduceIte]
-                · have hs : (darbouxSwapPerm m k).val = k.val - m := by
-                    simp only [darbouxSwapPerm, Equiv.coe_fn_mk, hk, ↓reduceDIte]
-                  rw [hs]
-                  have h1 : l.val + m ≠ k.val - m := by omega
-                  have h2 : k.val - m + m ≠ l.val := fun h => hlk (Fin.ext (by omega))
-                  simp only [h1, h2, ↓reduceIte]
-              rw [hJ0, mul_zero]
-            · intro h; exact absurd (Finset.mem_univ _) h
-          rw [hval]
-          split_ifs
-          · exact hwk
-          · exact neg_ne_zero.mpr hwk
+          rw [sympFormPair_antisymm]
+          have hxw : sympFormPair x w = (darbouxSympForm m K *ᵥ w) j := by
+            simp only [sympFormPair, dotProduct, x, Pi.single_apply, ite_mul, one_mul, zero_mul,
+              Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+          rw [hxw, darbouxSympForm_mulVec_apply]
+          by_cases hk : k.val < m
+          · have hj : ¬ j.val < m := by
+              simp only [j, hk, ↓reduceDIte]
+              omega
+            have hjk : (⟨j.val - m, by omega⟩ : Fin (2 * m)) = k := Fin.ext (by
+              simp only [j, hk, ↓reduceDIte]
+              omega)
+            simp only [hj, ↓reduceDIte, hjk, neg_neg]
+            exact hwk
+          · have hj : j.val < m := by
+              simp only [j, hk, ↓reduceDIte]
+              omega
+            have hjk : (⟨j.val + m, by omega⟩ : Fin (2 * m)) = k := Fin.ext (by
+              simp only [j, hk, ↓reduceDIte]
+              omega)
+            simp only [hj, ↓reduceDIte, hjk]
+            exact neg_ne_zero.mpr hwk
         refine ⟨f0 - (sympFormPair w f0 * (sympFormPair w x)⁻¹) • x, ?_, ?_⟩
         · rw [sympFormPair_sub_right, sympFormPair_smul_right, hef0, hBex, mul_zero, sub_zero]
         · rw [sympFormPair_sub_right, sympFormPair_smul_right, mul_assoc, inv_mul_cancel₀ hBwx,
@@ -5275,58 +3543,53 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
       let s : SympMatGroup (m' + 1) K := t⁻¹ * sympLift m' K h'
       have hfix_l := (mem_range_sympLift_iff (sympLift m' K h')).mp ⟨h', rfl⟩
       refine ⟨QuotientGroup.mk s, ?_, ?_⟩
-      · change mkProjLine (s.val.val *ᵥ e0) _ = x₀
-        refine (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, ?_⟩
+      · rw [MulAction.mem_stabilizer_iff, hsmul_mk, Projectivization.mk_eq_mk_iff']
+        refine ⟨1, ?_⟩
         rw [one_smul]
-        change (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e0 = e0
+        change e0 = (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e0
         have hfe : (sympLift m' K h').val.val *ᵥ e0 = e0 := hfix_l.left
         rw [← Matrix.mulVec_mulVec, hfe]
-        conv_lhs => rw [← hte]
+        conv_rhs => rw [← hte]
         rw [Matrix.mulVec_mulVec]
-        change (t⁻¹.val * t.val).val *ᵥ e0 = e0
+        change e0 = (t⁻¹.val * t.val).val *ᵥ e0
         rw [Subgroup.coe_inv, inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
-      · change mkProjLine (s.val.val *ᵥ e1) _ = mkProjLine v hv
-        refine (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, ?_⟩
+      · rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
+        refine ⟨1, ?_⟩
         rw [one_smul]
-        change (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e1 = v
+        change v = (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e1
         rw [← Matrix.mulVec_mulVec, hlift_e1, Matrix.mulVec_mulVec]
-        change (t⁻¹.val * t.val).val *ᵥ v = v
+        change v = (t⁻¹.val * t.val).val *ᵥ v
         rw [Subgroup.coe_inv, inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
     have hmax : MulAction.stabilizer (ProjSp m K) x₀ ≠ ⊤ ∧
         ∀ H : Subgroup (ProjSp m K), MulAction.stabilizer (ProjSp m K) x₀ < H → H = ⊤ := by
-      have hxf0 : mkProjLine f0 hf0_ne ≠ x₀ := by
+      have hxf0 : Projectivization.mk K f0 hf0_ne ≠ x₀ := by
         intro h
-        obtain ⟨c, _, hc⟩ := (mkProjLine_eq_iff hf0_ne he0_ne).mp h
+        obtain ⟨c, hc⟩ := (Projectivization.mk_eq_mk_iff' K f0 e0 hf0_ne he0_ne).mp h
         have hm0 := congrFun hc ⟨m, by omega⟩
         have hne : (⟨m, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
           fin_ne_of_val_ne (by dsimp only; omega)
         simp only [f0, e0, Pi.smul_apply, Pi.single_eq_same, Pi.single_eq_of_ne hne,
           smul_eq_mul, mul_zero] at hm0
-        exact one_ne_zero hm0
-      have hxe1 : mkProjLine e1 he1_ne ≠ x₀ := by
-        intro h
-        obtain ⟨c, _, hc⟩ := (mkProjLine_eq_iff he1_ne he0_ne).mp h
-        have h10 := congrFun hc ⟨1, by omega⟩
-        have hne : (⟨1, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
-          fin_ne_of_val_ne (by dsimp only; omega)
-        simp only [e1, e0, Pi.smul_apply, Pi.single_eq_same, Pi.single_eq_of_ne hne,
-          smul_eq_mul, mul_zero] at h10
-        exact one_ne_zero h10
+        exact one_ne_zero hm0.symm
       constructor
       · intro htop
-        obtain ⟨q, hq⟩ := htrans (mkProjLine f0 hf0_ne)
+        obtain ⟨q, hq⟩ := htrans (Projectivization.mk K f0 hf0_ne)
         have hfix : q • x₀ = x₀ := MulAction.mem_stabilizer_iff.mp (htop.symm ▸ trivial)
         exact hxf0 (hq.symm.trans hfix)
       · intro H hlt
         obtain ⟨h, hhH, hhS⟩ : ∃ h ∈ H, h ∉ MulAction.stabilizer (ProjSp m K) x₀ := by
-          by_contra hall; push Not at hall; exact hlt.ne (le_antisymm hlt.le hall)
-        have hit_O1_to_O2 : (∃ h₁ ∈ H, h₁ • x₀ = mkProjLine e1 he1_ne) →
-            ∃ h₂ ∈ H, h₂ • x₀ = mkProjLine f0 hf0_ne := by
+          by_contra hall
+          push Not at hall
+          exact hlt.ne (le_antisymm hlt.le hall)
+        have hit_O1_to_O2 : (∃ h₁ ∈ H, h₁ • x₀ = Projectivization.mk K e1 he1_ne) →
+            ∃ h₂ ∈ H, h₂ • x₀ = Projectivization.mk K f0 hf0_ne := by
           rintro ⟨h₁, hh₁H, hh₁e1⟩
           let τf : ProjSp m K := QuotientGroup.mk (sympTransvec f0 1)
-          have hτf_fix : τf • mkProjLine e1 he1_ne = mkProjLine e1 he1_ne := by
-            change mkProjLine (sympTransvecMat f0 1 *ᵥ e1) _ = mkProjLine e1 he1_ne
-            refine (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, ?_⟩
+          have hτf_fix : τf • Projectivization.mk K e1 he1_ne =
+              Projectivization.mk K e1 he1_ne := by
+            rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
+            refine ⟨1, ?_⟩
+            change (1 : K) • e1 = sympTransvecMat f0 1 *ᵥ e1
             rw [sympTransvecMat_mulVec, one_smul]
             have hB : sympFormPair e1 f0 = 0 := by
               simp only [sympFormPair, dotProduct, e1, f0, Pi.single_apply, ite_mul, one_mul,
@@ -5354,16 +3617,19 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
               add_zero, Pi.zero_apply] at h
             exact one_ne_zero h
           have hB_hit : sympFormPair e0 (e0 + f0) ≠ 0 := by
-            rw [sympFormPair_add_right, sympFormPair_self, zero_add, hef0]; exact one_ne_zero
+            rw [sympFormPair_add_right, sympFormPair_self, zero_add, hef0]
+            exact one_ne_zero
           obtain ⟨s, hsS, hs_map⟩ := hO2_trans (e0 + f0) he0f0_ne hB_hit
           refine ⟨s⁻¹ * τf, H.mul_mem (H.inv_mem (hlt.le hsS)) hτf_H, ?_⟩
           rw [mul_smul]
-          have hτx0 : τf • x₀ = mkProjLine (e0 + f0) he0f0_ne := by
-            change mkProjLine (sympTransvecMat f0 1 *ᵥ e0) _ = mkProjLine (e0 + f0) he0f0_ne
-            exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hact, one_smul]⟩
+          have hτx0 : τf • x₀ = Projectivization.mk K (e0 + f0) he0f0_ne := by
+            rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
+            exact ⟨1, by
+              change (1 : K) • (e0 + f0) = sympTransvecMat f0 1 *ᵥ e0
+              rw [one_smul, hact]⟩
           rw [hτx0, ← hs_map, inv_smul_smul]
-        have hit_O2_to_O1 : (∃ h₂ ∈ H, h₂ • x₀ = mkProjLine f0 hf0_ne) →
-            ∃ h₁ ∈ H, h₁ • x₀ = mkProjLine e1 he1_ne := by
+        have hit_O2_to_O1 : (∃ h₂ ∈ H, h₂ • x₀ = Projectivization.mk K f0 hf0_ne) →
+            ∃ h₁ ∈ H, h₁ • x₀ = Projectivization.mk K e1 he1_ne := by
           rintro ⟨h₂, hh₂H, hh₂f0⟩
           let i0 : Fin m := ⟨0, by omega⟩
           let i1 : Fin m := ⟨1, by omega⟩
@@ -5376,29 +3642,27 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
               inv_val := by rw [Matrix.transvection_mul_transvection_same i1 i0 h10,
                 neg_add_cancel, Matrix.transvection_zero] }
           let bD : ProjSp m K := QuotientGroup.mk (sympBlockDiag A)
+          have he0_eq : darbouxEquiv m (Sum.inl i0) = ⟨0, by omega⟩ := darbouxEquiv_inl i0
+          have he1_eq : darbouxEquiv m (Sum.inl i1) = ⟨1, by omega⟩ := darbouxEquiv_inl i1
+          have hf0_eq : darbouxEquiv m (Sum.inr i0) = ⟨m, by omega⟩ := darbouxEquiv_inr i0
           have hbD_f0 : (sympBlockDiag A).val.val *ᵥ f0 = f0 := by
-            ext k
-            simp only [f0, Matrix.mulVec_single_one, Matrix.col_apply, sympBlockDiag,
-              Matrix.of_apply, Pi.single_apply]
-            have hm_ge : ¬ m < m := lt_irrefl m
-            by_cases hk : k.val < m
-            · have hne : k ≠ ⟨m, by omega⟩ := fin_ne_of_val_ne (by dsimp only; omega)
-              simp only [hk, hm_ge, hne, ↓reduceDIte, ↓reduceIte]
-            · simp only [hk, hm_ge, ↓reduceDIte, Matrix.transpose_apply, A, Matrix.transvection,
-                Matrix.add_apply, Matrix.one_apply, Matrix.single_apply]
-              have hm0 : (⟨m - m, by omega⟩ : Fin m) = i0 := Fin.ext (Nat.sub_self m)
-              rw [hm0]
-              have hne1 : i1 ≠ i0 := h10
-              have hiff : i0 = ⟨k.val - m, by omega⟩ ↔ k = ⟨m, by omega⟩ :=
-                ⟨fun h => Fin.ext (by
-                    have hv := congrArg Fin.val h; dsimp only [i0] at hv ⊢; omega),
-                 fun h => Fin.ext (by
-                    have hv := congrArg Fin.val h; dsimp only [i0] at hv ⊢; omega)⟩
-              simp only [hne1, false_and, ↓reduceIte, add_zero, hiff]
+            funext k
+            obtain ⟨x, rfl⟩ := (darbouxEquiv m).surjective k
+            simp only [f0, ← hf0_eq, Matrix.mulVec_single_one, Matrix.col_apply, sympBlockDiag,
+              Matrix.submatrix_apply, Equiv.symm_apply_apply, Pi.single_apply,
+              Equiv.apply_eq_iff_eq]
+            cases x with
+            | inl j => simp only [Matrix.fromBlocks_apply₁₂, Matrix.zero_apply, reduceCtorEq,
+                ↓reduceIte]
+            | inr j =>
+              simp only [Matrix.fromBlocks_apply₂₂, Matrix.transpose_apply, A, Matrix.transvection,
+                Matrix.add_apply, Matrix.one_apply, Matrix.single_apply, h10, false_and,
+                ↓reduceIte, add_zero, Sum.inr.injEq, eq_comm]
           have hbD_H : bD ∈ H := by
-            have hfix : bD • mkProjLine f0 hf0_ne = mkProjLine f0 hf0_ne := by
-              change mkProjLine ((sympBlockDiag A).val.val *ᵥ f0) _ = mkProjLine f0 hf0_ne
-              exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hbD_f0, one_smul]⟩
+            have hfix : bD • Projectivization.mk K f0 hf0_ne =
+                Projectivization.mk K f0 hf0_ne := by
+              rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
+              exact ⟨1, by rw [one_smul, hbD_f0]⟩
             have hconjS : h₂⁻¹ * bD * h₂ ∈ MulAction.stabilizer (ProjSp m K) x₀ := by
               rw [MulAction.mem_stabilizer_iff, mul_smul, mul_smul, hh₂f0, hfix, ← hh₂f0,
                 inv_smul_smul]
@@ -5407,28 +3671,18 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
             rw [heq]
             exact H.mul_mem (H.mul_mem hh₂H (hlt.le hconjS)) (H.inv_mem hh₂H)
           have hbD_e0 : (sympBlockDiag A).val.val *ᵥ e0 = e0 + e1 := by
-            ext k
-            simp only [e0, e1, Matrix.mulVec_single_one, Matrix.col_apply, sympBlockDiag,
-              Matrix.of_apply, Pi.add_apply, Pi.single_apply]
-            have h0m : 0 < m := by omega
-            by_cases hk : k.val < m
-            · simp only [hk, h0m, ↓reduceDIte, A, Matrix.transvection, Matrix.add_apply,
-                Matrix.one_apply, Matrix.single_apply]
-              have hiff0 : (⟨k.val, hk⟩ : Fin m) = i0 ↔ k = ⟨0, by omega⟩ :=
-                ⟨fun h => Fin.ext (by
-                    have hv := congrArg Fin.val h; dsimp only [i0] at hv; exact hv),
-                 fun h => Fin.ext (by have hv := congrArg Fin.val h; dsimp only [i0]; exact hv)⟩
-              have hiff1 : i1 = (⟨k.val, hk⟩ : Fin m) ↔ k = ⟨1, by omega⟩ :=
-                ⟨fun h => Fin.ext (by
-                    have hv := congrArg Fin.val h; dsimp only [i1] at hv; exact hv.symm),
-                 fun h => Fin.ext (by
-                    have hv := congrArg Fin.val h; dsimp only [i1]; exact hv.symm)⟩
-              have h00 : (⟨0, h0m⟩ : Fin m) = i0 := rfl
-              simp only [h00, and_true, hiff0, hiff1]
-            · have hne0 : k ≠ ⟨0, by omega⟩ := fun h => hk (by rw [h]; exact h0m)
-              have hne1 : k ≠ ⟨1, by omega⟩ := fun h => hk (by
-                have hv := congrArg Fin.val h; dsimp only at hv; omega)
-              simp only [hk, h0m, hne0, hne1, ↓reduceDIte, ↓reduceIte, add_zero]
+            funext k
+            obtain ⟨x, rfl⟩ := (darbouxEquiv m).surjective k
+            simp only [e0, e1, ← he0_eq, ← he1_eq, Matrix.mulVec_single_one, Matrix.col_apply,
+              sympBlockDiag, Matrix.submatrix_apply, Equiv.symm_apply_apply, Pi.add_apply,
+              Pi.single_apply, Equiv.apply_eq_iff_eq]
+            cases x with
+            | inl j =>
+              simp only [Matrix.fromBlocks_apply₁₁, A, Matrix.transvection, Matrix.add_apply,
+                Matrix.one_apply, Matrix.single_apply, Sum.inl.injEq, and_true, eq_comm]
+            | inr j =>
+              simp only [Matrix.fromBlocks_apply₂₁, Matrix.zero_apply, reduceCtorEq, ↓reduceIte,
+                add_zero]
           have he01_ne : e0 + e1 ≠ 0 := fun h0 => by
             have h := congrFun h0 ⟨0, by omega⟩
             have hne : (⟨0, by omega⟩ : Fin (2 * m)) ≠ ⟨1, by omega⟩ := fun heq => by
@@ -5436,15 +3690,15 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
             simp only [Pi.add_apply, e0, e1, Pi.single_eq_same, Pi.single_eq_of_ne hne,
               add_zero, Pi.zero_apply] at h
             exact one_ne_zero h
-          have he01_x0 : mkProjLine (e0 + e1) he01_ne ≠ x₀ := by
+          have he01_x0 : Projectivization.mk K (e0 + e1) he01_ne ≠ x₀ := by
             intro h
-            obtain ⟨c, _, hc⟩ := (mkProjLine_eq_iff he01_ne he0_ne).mp h
+            obtain ⟨c, hc⟩ := (Projectivization.mk_eq_mk_iff' K (e0 + e1) e0 he01_ne he0_ne).mp h
             have h1 := congrFun hc ⟨1, by omega⟩
             have hne : (⟨1, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ := fun heq => by
               have hv := congrArg Fin.val heq; dsimp only at hv; omega
             simp only [Pi.add_apply, Pi.smul_apply, e0, e1, Pi.single_eq_same,
               Pi.single_eq_of_ne hne, zero_add, smul_eq_mul, mul_zero] at h1
-            exact one_ne_zero h1
+            exact one_ne_zero h1.symm
           have hBe01 : sympFormPair e0 (e0 + e1) = 0 := by
             rw [hBe0]
             have hne0 : (⟨m, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
@@ -5456,23 +3710,24 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
           obtain ⟨s, hsS, hs_map⟩ := hO1_trans (e0 + e1) he01_ne he01_x0 hBe01
           refine ⟨s⁻¹ * bD, H.mul_mem (H.inv_mem (hlt.le hsS)) hbD_H, ?_⟩
           rw [mul_smul]
-          have hbDx0 : bD • x₀ = mkProjLine (e0 + e1) he01_ne := by
-            change mkProjLine ((sympBlockDiag A).val.val *ᵥ e0) _ = mkProjLine (e0 + e1) he01_ne
-            exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by rw [hbD_e0, one_smul]⟩
+          have hbDx0 : bD • x₀ = Projectivization.mk K (e0 + e1) he01_ne := by
+            rw [hsmul_mk, Projectivization.mk_eq_mk_iff']
+            exact ⟨1, by rw [one_smul, hbD_e0]⟩
           rw [hbDx0, ← hs_map, inv_smul_smul]
-        have hboth : (∃ h₁ ∈ H, h₁ • x₀ = mkProjLine e1 he1_ne) ∧
-            (∃ h₂ ∈ H, h₂ • x₀ = mkProjLine f0 hf0_ne) := by
-          obtain ⟨v, hv⟩ : ∃ v : {w : Fin (2 * m) → K // w ≠ 0},
-              mkProjLine v.val v.property = h • x₀ := Quotient.exists_rep (h • x₀)
-          by_cases hBv : sympFormPair e0 v.val = 0
-          · have hvx0 : mkProjLine v.val v.property ≠ x₀ := hv.symm ▸ hhS
-            obtain ⟨s, hsS, hs_map⟩ := hO1_trans v.val v.property hvx0 hBv
-            have h1 : ∃ h₁ ∈ H, h₁ • x₀ = mkProjLine e1 he1_ne :=
+        have hboth : (∃ h₁ ∈ H, h₁ • x₀ = Projectivization.mk K e1 he1_ne) ∧
+            (∃ h₂ ∈ H, h₂ • x₀ = Projectivization.mk K f0 hf0_ne) := by
+          let v := (h • x₀).rep
+          have hv_ne : v ≠ 0 := (h • x₀).rep_ne_zero
+          have hv : Projectivization.mk K v hv_ne = h • x₀ := Projectivization.mk_rep (h • x₀)
+          by_cases hBv : sympFormPair e0 v = 0
+          · have hvx0 : Projectivization.mk K v hv_ne ≠ x₀ := hv.symm ▸ hhS
+            obtain ⟨s, hsS, hs_map⟩ := hO1_trans v hv_ne hvx0 hBv
+            have h1 : ∃ h₁ ∈ H, h₁ • x₀ = Projectivization.mk K e1 he1_ne :=
               ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by
                 rw [mul_smul, ← hv, ← hs_map, inv_smul_smul]⟩
             exact ⟨h1, hit_O1_to_O2 h1⟩
-          · obtain ⟨s, hsS, hs_map⟩ := hO2_trans v.val v.property hBv
-            have h2 : ∃ h₂ ∈ H, h₂ • x₀ = mkProjLine f0 hf0_ne :=
+          · obtain ⟨s, hsS, hs_map⟩ := hO2_trans v hv_ne hBv
+            have h2 : ∃ h₂ ∈ H, h₂ • x₀ = Projectivization.mk K f0 hf0_ne :=
               ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by
                 rw [mul_smul, ← hv, ← hs_map, inv_smul_smul]⟩
             exact ⟨hit_O2_to_O1 h2, h2⟩
@@ -5480,15 +3735,16 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
         intro q _
         by_cases hqx : q • x₀ = x₀
         · exact hlt.le hqx
-        · obtain ⟨v, hv⟩ : ∃ v : {w : Fin (2 * m) → K // w ≠ 0},
-              mkProjLine v.val v.property = q • x₀ := Quotient.exists_rep (q • x₀)
+        · let v := (q • x₀).rep
+          have hv_ne : v ≠ 0 := (q • x₀).rep_ne_zero
+          have hv : Projectivization.mk K v hv_ne = q • x₀ := Projectivization.mk_rep (q • x₀)
           have hexH : ∃ h' ∈ H, h' • x₀ = q • x₀ := by
-            by_cases hBv : sympFormPair e0 v.val = 0
+            by_cases hBv : sympFormPair e0 v = 0
             · obtain ⟨h₁, hh₁H, hh₁⟩ := hboth.left
-              obtain ⟨s, hsS, hs_map⟩ := hO1_trans v.val v.property (hv.symm ▸ hqx) hBv
+              obtain ⟨s, hsS, hs_map⟩ := hO1_trans v hv_ne (hv.symm ▸ hqx) hBv
               exact ⟨s * h₁, H.mul_mem (hlt.le hsS) hh₁H, by rw [mul_smul, hh₁, hs_map, hv]⟩
             · obtain ⟨h₂, hh₂H, hh₂⟩ := hboth.right
-              obtain ⟨s, hsS, hs_map⟩ := hO2_trans v.val v.property hBv
+              obtain ⟨s, hsS, hs_map⟩ := hO2_trans v hv_ne hBv
               exact ⟨s * h₂, H.mul_mem (hlt.le hsS) hh₂H, by rw [mul_smul, hh₂, hs_map, hv]⟩
           obtain ⟨h', hh'H, hh'q⟩ := hexH
           have hrest : h'⁻¹ * q ∈ MulAction.stabilizer (ProjSp m K) x₀ := by
@@ -5523,15 +3779,11 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
           rw [← hadd e0 c (-c), add_neg_cancel]
           apply Subtype.ext; apply Units.ext; exact sympTransvecMat_zero e0 }
     let A : Subgroup (ProjSp m K) := A_Sp.map π
-    have hAS : A ≤ MulAction.stabilizer (ProjSp m K) x₀ := by
-      rintro _ ⟨_, ⟨c, rfl⟩, rfl⟩
-      change mkProjLine (sympTransvecMat e0 c *ᵥ e0) _ = x₀
-      exact (mkProjLine_eq_iff _ _).mpr ⟨1, one_ne_zero, by
-        rw [sympTransvecMat_mulVec, sympFormPair_self, mul_zero, zero_smul, add_zero, one_smul]⟩
     have hAnorm : ∀ s ∈ MulAction.stabilizer (ProjSp m K) x₀, ∀ a ∈ A, s * a * s⁻¹ ∈ A := by
       rintro s hs _ ⟨_, ⟨c, rfl⟩, rfl⟩
       obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective s
-      obtain ⟨r, _, hgr⟩ := (mkProjLine_eq_iff _ _).mp hs
+      rw [MulAction.mem_stabilizer_iff, hsmul_mk, Projectivization.mk_eq_mk_iff'] at hs
+      obtain ⟨r, hgr⟩ := hs
       obtain ⟨_, _, _, _, _, _, _, _, hconj⟩ := darbouxSympForm_and_sympTransvec_basic m K
       have hconj := hconj g e0 c
       have hscale_t : sympTransvec (r • e0) c = sympTransvec e0 (c * r * r) := by
@@ -5542,7 +3794,7 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
         ring
       refine ⟨sympTransvec e0 (c * r * r), ⟨c * r * r, rfl⟩, ?_⟩
       change π (sympTransvec e0 (c * r * r)) = π g * π (sympTransvec e0 c) * (π g)⁻¹
-      have hgr' : g.val.val *ᵥ e0 = r • e0 := hgr
+      have hgr' : g.val.val *ᵥ e0 = r • e0 := hgr.symm
       rw [← hscale_t, ← hgr', ← map_inv π, ← map_mul π, ← map_mul π, hconj]
     have hAab : ∀ a ∈ A, ∀ b ∈ A, a * b = b * a := by
       rintro _ ⟨_, ⟨c, rfl⟩, rfl⟩ _ ⟨_, ⟨d, rfl⟩, rfl⟩
@@ -5577,7 +3829,7 @@ theorem projSp_isSimpleGroup_all_fields_iff (m : ℕ) (K : Type u) [Field K] (hm
       · exact Subgroup.one_mem _
       · intro x y _ _ hx hy; rw [QuotientGroup.mk_mul]; exact Subgroup.mul_mem _ hx hy
       · intro x _ hx; rw [QuotientGroup.mk_inv]; exact Subgroup.inv_mem _ hx
-    exact iwasawa_primitive_simplicity hfaith x₀ htrans hmax hperf_PSp A hAS hAnorm hAab hAgen
+    exact iwasawa_primitive_simplicity hfaith x₀ htrans hmax hperf_PSp A hAnorm hAab hAgen
   refine ⟨⟨fun hS => by by_contra hneg; exact (hbad_imp hneg).left hS, hgood_imp⟩,
     ⟨fun hP => by by_contra hneg; exact (hbad_imp hneg).right hP,
       fun hcond => sympMatGroup_perfect_of_cond hm hcond⟩⟩
@@ -5588,59 +3840,40 @@ theorem projSp_finite_card (m : ℕ) (F : Type u) [Field F] [Fintype F]
     Nat.card (ProjSp m F) * Nat.gcd 2 (Fintype.card F - 1) = Fintype.card (SympMatGroup m F) := by
   have hcard_Z :
       Nat.card (Subgroup.center (SympMatGroup m F)) = Nat.gcd 2 (Fintype.card F - 1) := by
-    let eZ : Subgroup.center (SympMatGroup m F) ≃ {c : Fˣ // c ^ 2 = 1} :=
+    let eZ : Subgroup.center (SympMatGroup m F) ≃ rootsOfUnity 2 F :=
       { toFun := fun g =>
-          let c : F := g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩
-          have hc : c = 1 ∨ c = -1 := by
+          rootsOfUnity.mkOfPowEq (g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) (by
             rcases (mem_center_sympMatGroup_iff hm g.val).mp g.property with h | h
-            · left; simp only [c, h, Matrix.one_apply_eq]
-            · right; simp only [c, h, Matrix.neg_apply, Matrix.one_apply_eq]
-          ⟨Units.mk0 c (by
-            rcases hc with h | h
-            · rw [h]; exact one_ne_zero
-            · rw [h]; exact neg_ne_zero.mpr one_ne_zero),
-            Units.ext (by
-              simp only [Units.val_pow_eq_pow_val, Units.val_mk0, Units.val_one]
-              rcases hc with h | h <;> rw [h] <;> ring)⟩
+            · simp only [h, Matrix.one_apply_eq, one_pow]
+            · simp only [h, Matrix.neg_apply, Matrix.one_apply_eq, neg_one_sq])
         invFun := fun c =>
-          ⟨⟨{ val := c.val.val • 1
-              inv := c.val.val • 1
-              val_inv := by
-                rw [Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul, smul_smul, ← sq]
-                have hsq : c.val.val ^ 2 = 1 := congrArg Units.val c.property
-                rw [hsq, one_smul]
-              inv_val := by
-                rw [Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul, smul_smul, ← sq]
-                have hsq : c.val.val ^ 2 = 1 := congrArg Units.val c.property
-                rw [hsq, one_smul] },
-            by
-              change (c.val.val • (1 : Matrix (Fin (2 * m)) (Fin (2 * m)) F)).transpose *
-                darbouxSympForm m F * (c.val.val • (1 : Matrix (Fin (2 * m)) (Fin (2 * m)) F)) =
-                darbouxSympForm m F
-              rw [Matrix.transpose_smul, Matrix.transpose_one, Matrix.smul_mul, Matrix.mul_smul,
-                Matrix.one_mul, Matrix.mul_one, smul_smul, ← sq]
-              have hsq : c.val.val ^ 2 = 1 := congrArg Units.val c.property
-              rw [hsq, one_smul]⟩,
+          have hsq : (c.val.val : F) ^ 2 = 1 := by
+            have := congrArg Units.val ((mem_rootsOfUnity 2 c.val).mp c.property)
+            simpa only [Units.val_pow_eq_pow_val, Units.val_one] using this
+          have hsymp : IsSympMatrix (c.val.val • (1 : Matrix (Fin (2 * m)) (Fin (2 * m)) F)) := by
+            rw [IsSympMatrix, Matrix.transpose_smul, Matrix.transpose_one, Matrix.smul_mul,
+              Matrix.mul_smul, Matrix.one_mul, Matrix.mul_one, smul_smul, ← sq, hsq, one_smul]
+          ⟨⟨sympMatrixToUnit _ hsymp, hsymp⟩,
             (mem_center_sympMatGroup_iff hm _).mpr (by
-              have hsq : c.val.val ^ 2 = 1 := congrArg Units.val c.property
-              have hfac : (c.val.val - 1) * (c.val.val + 1) = 0 := by linear_combination hsq
-              rcases mul_eq_zero.mp hfac with h1 | h2
-              · left; change c.val.val • 1 = 1; rw [sub_eq_zero.mp h1, one_smul]
-              · right; change c.val.val • 1 = -1
-                rw [eq_neg_of_add_eq_zero_left h2, neg_one_smul])⟩
+              rcases sq_eq_one_iff.mp hsq with h1 | h2
+              · left; change c.val.val • 1 = 1; rw [h1, one_smul]
+              · right; change c.val.val • 1 = -1; rw [h2, neg_one_smul])⟩
         left_inv := fun g => by
-          apply Subtype.ext; apply Subtype.ext; apply Units.ext
+          apply Subtype.ext
+          apply Subtype.ext
+          apply Units.ext
           rcases (mem_center_sympMatGroup_iff hm g.val).mp g.property with h | h
           · change (g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) • 1 = g.val.val.val
             rw [h, Matrix.one_apply_eq, one_smul]
           · change (g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) • 1 = g.val.val.val
             rw [h, Matrix.neg_apply, Matrix.one_apply_eq, neg_one_smul]
         right_inv := fun c => by
-          apply Subtype.ext; apply Units.ext
+          apply Subtype.ext
+          apply Units.ext
           change (c.val.val • (1 : Matrix (Fin (2 * m)) (Fin (2 * m)) F))
             ⟨0, by omega⟩ ⟨0, by omega⟩ = c.val.val
           simp only [Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul, mul_one] }
-    rw [Nat.card_congr eZ, nat_card_units_pow_eq_one 2]
+    rw [Nat.card_congr eZ, nat_card_rootsOfUnity_eq_gcd 2]
   have hlag : Nat.card (ProjSp m F) * Nat.gcd 2 (Fintype.card F - 1) =
       Fintype.card (SympMatGroup m F) := by
     rw [← hcard_Z, ← Nat.card_eq_fintype_card]

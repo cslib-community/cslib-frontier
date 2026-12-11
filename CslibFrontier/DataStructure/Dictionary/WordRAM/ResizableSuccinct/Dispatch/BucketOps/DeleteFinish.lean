@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSwap
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
@@ -135,7 +134,7 @@ private def compDeleteFoundGenProg :
     (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | ((((cp, (metaBase, itemBase)), (b, j_del)), phys_del), (m, m_last)) => do
     compUnlinkIfIndexedGenProg (((cp, metaBase), (b, m)), j_del)
-    let c_b ← readCompBucketCountGenProg ((cp, metaBase), b)
+    let c_b ← gmReadBucketCountProg ((cpToGmParams cp, metaBase), b)
     compDeleteFoundTailProg ((((((cp, (metaBase, itemBase)), (b, j_del)), phys_del), m_last), c_b))
 
 /-- Precondition for `compDeleteFoundGenProg`. -/
@@ -248,9 +247,10 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
   let tailProg := compDeleteFoundTailProg
     ((((((mkCompParams U V w N, (metaBase, itemBase)), (b, j_del)), phys_del), m_last), c_b))
   have hs'_tail : s' = (Memory.spec 0).clientState s₁ tailProg := by
-    simp only [s', d, compDeleteFoundGenProg, s₁, tailProg, c_b]
+    simp only [s', d, compDeleteFoundGenProg, cpToGmParams_mk, s₁, tailProg, c_b]
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb, hgm1]
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s₁ hb,
+      gmSliceAt_comp_eq, hgm1]
   have hs_fix'_tail : s_fix' = (Memory.spec 0).clientState sf₁
       (if j_del < j_last then do
         deleteSwapProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
@@ -260,19 +260,20 @@ private theorem compDeleteFoundGenProg_effect {metaBase itemBase U V w N m_cap b
       else
         popBackSlotProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)) := by
     simp only [s_fix', sf₁, j_last, c_b, deleteFoundProg, deleteFoundGenProg,
-      unlinkIfIndexedGenProg_mk, readBucketCountGenProg_mk, deleteSwapGenProg_mk,
+      unlinkIfIndexedGenProg_mk, succinct_param_simps, deleteSwapGenProg_mk,
       popBackSlotGenProg_mk, pure_bind]
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      clientState_readBucketCountProg, clientResult_readBucketCountProg (0, b) sf₁ hb,
-      ← hcpl1.gm_eq, hgm1]
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg sf₁ hb,
+      gmSliceAt_dict_eq, ← hcpl1.gm_eq, hgm1]
   have hcost_pre : memoryCost (compDeleteFoundGenProg d) s ≤ 16 + memoryCost tailProg s₁ := by
-    simp only [d, compDeleteFoundGenProg, tailProg, c_b]
+    simp only [d, compDeleteFoundGenProg, cpToGmParams_mk, tailProg, c_b]
     rw [Realization.memoryCost_bind',
-      memoryCost_bind_of_clientState_eq (clientState_readCompBucketCountGenProg _ s₁) _,
-      clientResult_readCompBucketCountGenProg hb, hgm1]
+      memoryCost_bind_of_clientState_eq (clientState_gmReadBucketCountProg _ s₁) _,
+      clientResult_gmReadBucketCountProg s₁ hb, gmSliceAt_comp_eq, hgm1]
     have hc1 := memoryCost_compUnlinkIfIndexedGenProg_le
       (((mkCompParams U V w N, metaBase), (b, m)), j_del) s
-    wram_omega [memoryCost_readCompBucketCountGenProg_le ((mkCompParams U V w N, metaBase), b) s₁]
+    wram_omega [memoryCost_gmReadBucketCountProg_le
+      ((mkGmParams w N (offCompGM U w N), metaBase), b) s₁]
   simp only [tailProg, compDeleteFoundTailProg, pure_bind, ← hj_last] at hs'_tail hcost_pre
   by_cases hlt : j_del < j_last
   · have hj_last_bc1 : j_last < bCount N (compGmAt metaBase U w N s₁.mem) b :=
@@ -311,7 +312,7 @@ private theorem realizesBounded_compDeleteFoundGen :
       (WordEncoding.encode (α := Unit))
       CompDeleteFoundPre (fun _ _ => 0) := by
   have hu := realizesBounded_compUnlinkIfIndexedGen
-  have hbc := realizesBounded_readCompBucketCountGen
+  have hbc := realizesBounded_gmReadBucketCount
   have htl := realizesBounded_compDeleteFoundTail
   realize
   all_goals (
@@ -322,9 +323,12 @@ private theorem realizesBounded_compDeleteFoundGen :
       compUnlinkIfIndexed_step henv hcpl hslot hm_cap hb hm hm_last hj_del_bc hval
         hmem_del hmem_last)
   · exact hpre_u
-  · exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-      rfl, henv1.meta_le_frontier, hslot1, hb⟩
-  · rw [clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb]
+  · exact henv.toGmEnv hmem
+  · exact hslot1
+  · exact hb
+  · simp only [cpToGmParams_mk]
+    rw [clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg _ hb,
+      gmSliceAt_comp_eq]
     exact ⟨U, V, N, m_cap, _, L₁, rfl, henv1, hcpl1,
       hslot1, hm_cap1, hb, hm_last, rfl, hgm1.symm ▸ hj_del_bc,
       by rw [hgm1], hval₁, hgm1.symm ▸ hmem_last₁⟩
@@ -337,11 +341,12 @@ private theorem validProg_compDeleteFoundGen {w : ℕ}
     hb, hm, hm_last, hj_del_bc, rfl, hval, hmem_del, hmem_last⟩ := h
   obtain ⟨hpre_u, _, henv1, hcpl1, hgm1, hslot1, hm_cap1, hbc_pos, L₁, hval₁, hmem_last₁⟩ :=
     compUnlinkIfIndexed_step henv hcpl hslot hm_cap hb hm hm_last hj_del_bc hval hmem_del hmem_last
-  simp only [compDeleteFoundGenProg, compDeleteFoundTailProg]
+  simp only [compDeleteFoundGenProg, compDeleteFoundTailProg, cpToGmParams_mk]
   valid_prog [validProg_compUnlinkIfIndexedGen hpre_u]
-    with [clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb, hgm1]
-  · exact validProg_readCompBucketCountGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U,
-      henv.lt_pow_U, henv.le_pow_V, rfl, henv1.meta_le_frontier, hslot1, hb⟩
+    with [clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg _ hb,
+      gmSliceAt_comp_eq, hgm1]
+  · exact (validProg_gmReadBucketCount henv.pos_w hb).of_frontier_le
+      ((gmFrontier_comp_le U w N metaBase).trans henv1.meta_le_frontier)
   · rename_i hlt
     exact validProg_compDeleteSwapGen ⟨U, V, N, m_cap, _, L₁, rfl, henv1, hcpl1, hslot1, hm_cap1,
       hb, hm_last, hlt, hgm1.symm ▸ Nat.sub_lt hbc_pos Nat.one_pos, by rw [hgm1], hval₁,

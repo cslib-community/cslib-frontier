@@ -585,9 +585,9 @@ private theorem secant_sq_eq_cosRay {p a b : Y} (ha : a ≠ p) (hb : b ≠ p)
   have hra : t * dist p a ≤ dist p a := mul_le_of_le_one_left hda.le ht1
   have hrb : t * dist p b ≤ dist p b := mul_le_of_le_one_left hdb.le ht1
   have hga : geod p a t = ray p a (t * dist p a) := by
-    rw [ray_eq_geod p a hra, mul_div_cancel_right₀ _ hda.ne']
+    rw [ray_eq_geod ha.symm hra, mul_div_cancel_right₀ _ hda.ne']
   have hgb : geod p b t = ray p b (t * dist p b) := by
-    rw [ray_eq_geod p b hrb, mul_div_cancel_right₀ _ hdb.ne']
+    rw [ray_eq_geod hb.symm hrb, mul_div_cancel_right₀ _ hdb.ne']
   rw [hga, hgb, div_pow, dist_ray_ray_sq p a b (mul_pos ht0 hda) hra (mul_pos ht0 hdb) hrb]
   field_simp [ht0.ne']
 

@@ -64,7 +64,7 @@ example : ¬ BlackPebblable (bitRevDAG 0) 1 (bitRevSink 0) ∧
   refine ⟨fun h => ?_, blackPebblingPrice_bitRevDAG_zero⟩
   have hle := blackPebblingPrice_le h
   rw [blackPebblingPrice_bitRevDAG_zero] at hle
-  omega
+  exact absurd hle (by decide)
 
 /-! ## `BitRev_1` (`k = 1`, `n = 2`): explicit `S = 3` (`T = 5`) and linear `T = 4` walks -/
 

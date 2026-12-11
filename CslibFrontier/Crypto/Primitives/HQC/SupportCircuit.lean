@@ -67,7 +67,7 @@ theorem val_eval_candidateCircuit {width bits n offset : ℕ} (hoff : offset < n
   have hc (r a : ℕ) : (equivFin r (fun i : Fin r => a.testBit i.val) : ℕ) = a % 2 ^ r := by
     simpa using val_equivFin_eq_div_mod_of_testBit (s := 0) (N := a) (by simp)
   have hlow := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
-    (by positivity) (by omega) (equivFin width x).isLt
+    (by omega) (equivFin width x).isLt
   let product := (Modular.multiply (width + bits)).eval interpretation
     (Fin.append (zeroExtend (d' := width + bits) x)
       fun i : Fin (width + bits) => (n - offset).testBit i.val)

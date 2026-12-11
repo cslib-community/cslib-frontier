@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.GomoryHu.Construction
-import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
 import CslibFrontier.Algorithms.WordRAM.GomoryHu
 
 /-!
@@ -66,7 +65,11 @@ example : minCutBetween W 0 3 = 4 := by
     unfold IsMinCutBetween
     decide
   rw [← ((isMinCutBetween_cutWeight_iff W).mp h).2.2]
-  decide
+  exact congrArg Nat.cast (by decide : cutWeight W {0, 1} = 4)
+
+/-- No cut separates a vertex from itself, so `λ(0, 0) = ⊤` (not `0`), whereas `λ(0, 3) ≠ ⊤`. -/
+example : minCutBetween W 0 0 = ⊤ ∧ minCutBetween W 0 3 ≠ ⊤ :=
+  ⟨minCutBetween_self W 0, (minCutBetween_eq_top_iff W).not.mpr (by decide)⟩
 
 /-- The singleton `{0}` is not a minimum `0`–`3` cut. -/
 example : ¬ IsMinCutBetween (cutWeight W) 0 3 {0} := by
@@ -175,7 +178,7 @@ example : ∃ T : SimpleGraph (Fin 4), IsGomoryHuTree (fun X => ((cutWeight W X 
 /-- `λ(0, 1) = 5 > 4 = λ(1, 3)`, so the minimum is attained twice: `λ(0, 3) = λ(1, 3)`. -/
 example : minCutBetween W 0 3 = minCutBetween W 3 1 := by
   rw [minCutBetween_comm hW 0 3]
-  refine minCutBetween_eq_of_lt hW (by decide) ?_
+  refine minCutBetween_eq_of_lt hW ?_
   have h13 : IsMinCutBetween (cutWeight W) 1 0 {1, 2, 3} := by
     unfold IsMinCutBetween
     decide
@@ -184,7 +187,7 @@ example : minCutBetween W 0 3 = minCutBetween W 3 1 := by
     decide
   rw [← ((isMinCutBetween_cutWeight_iff W).mp h31).2.2,
     ← ((isMinCutBetween_cutWeight_iff W).mp h13).2.2]
-  decide
+  exact Nat.cast_lt.mpr (by decide)
 
 /-- On a single vertex, the one-vertex tree is a Gomory–Hu tree of every set function. -/
 example (f : Finset (Fin 1) → ℕ) : IsGomoryHuTree f (SimpleGraph.pathGraph 1) :=
@@ -231,9 +234,9 @@ example : SimpleGraph.parentTree (vget (gomoryHu W adjW 0).parent) =
     parentGraph_gomoryHu_zero]
 
 example : minCutBetween W 1 0 = 5 ∧ minCutBetween W 2 1 = 4 ∧ minCutBetween W 3 2 = 4 := by
-  have h1 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 1
-  have h2 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 2
-  have h3 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 3
+  have h1 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 (u := 1) (by decide)
+  have h2 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 (u := 2) (by decide)
+  have h3 := vget_gomoryHu_weight_eq_minCutBetween hW hadjW 0 (u := 3) (by decide)
   rw [gomoryHu_zero_weight, gomoryHu_zero_parent] at h1 h2 h3
   exact ⟨h1.symm, h2.symm, h3.symm⟩
 
@@ -331,25 +334,34 @@ private theorem minCut_eq {s t : Fin 4} {X : Finset (Fin 4)}
 
 private theorem minCut_two (x : Fin 4) (hx : x ≠ 2) : minCutBetween W 2 x = 4 := by
   fin_cases x
-  · rw [minCut_eq (X := {2, 3}) (by unfold IsMinCutBetween; decide)]; decide
-  · rw [minCut_eq (X := {2, 3}) (by unfold IsMinCutBetween; decide)]; decide
+  · rw [minCut_eq (X := {2, 3}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {2, 3} = 4)
+  · rw [minCut_eq (X := {2, 3}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {2, 3} = 4)
   · exact absurd rfl hx
-  · rw [minCut_eq (X := {0, 1, 2}) (by unfold IsMinCutBetween; decide)]; decide
+  · rw [minCut_eq (X := {0, 1, 2}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {0, 1, 2} = 4)
 
 private theorem minCut_three (x : Fin 4) (hx : x ≠ 3) : minCutBetween W 3 x = 4 := by
   fin_cases x
-  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]; decide
-  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]; decide
-  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]; decide
+  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {3} = 4)
+  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {3} = 4)
+  · rw [minCut_eq (X := {3}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {3} = 4)
   · exact absurd rfl hx
 
 private theorem minCut_one (x : Fin 4) (hx : x ≠ 1) :
     minCutBetween W 1 x = 5 ∨ minCutBetween W 1 x = 4 := by
   fin_cases x
-  · left; rw [minCut_eq (X := {1, 2, 3}) (by unfold IsMinCutBetween; decide)]; decide
+  · left; rw [minCut_eq (X := {1, 2, 3}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {1, 2, 3} = 5)
   · exact absurd rfl hx
-  · right; rw [minCut_eq (X := {0, 1}) (by unfold IsMinCutBetween; decide)]; decide
-  · right; rw [minCut_eq (X := {0, 1, 2}) (by unfold IsMinCutBetween; decide)]; decide
+  · right; rw [minCut_eq (X := {0, 1}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {0, 1} = 4)
+  · right; rw [minCut_eq (X := {0, 1, 2}) (by unfold IsMinCutBetween; decide)]
+    exact congrArg Nat.cast (by decide : cutWeight W {0, 1, 2} = 4)
 
 private theorem ne_self_of_isTree {n : ℕ} {p : Fin n → Fin n} {r : Fin n}
     (hT : (parentGraph p).IsTree) (hr : p r = r) {u : Fin n} (hu : u ≠ r) : p u ≠ u := by
@@ -394,20 +406,20 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
       (y.mem (wtAddr 4 1) = 5 ∨ y.mem (wtAddr 4 1) = 4) ∧
       y.mem (wtAddr 4 2) = 4 ∧ y.mem (wtAddr 4 3) = 4 := by
   obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_gomoryHu_program
-  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, htree, hwt⟩ :=
+  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, htree, hw0, hwt⟩ :=
     hprog W 0 4 8 hW hWB (by decide) (by decide)
   have hne : ∀ u : Fin 4, u ≠ 0 → p u ≠ u := fun u hu => ne_self_of_isTree htree.isTree hroot hu
   have h0 : y.mem (parAddr 4 0) = (p 0).val := hpar 0
-  have hw0 : y.mem (wtAddr 4 0) = minCutBetween W 0 (p 0) := hwt 0
-  have hw1 : y.mem (wtAddr 4 1) = minCutBetween W 1 (p 1) := hwt 1
-  have hw2 : y.mem (wtAddr 4 2) = minCutBetween W 2 (p 2) := hwt 2
-  have hw3 : y.mem (wtAddr 4 3) = minCutBetween W 3 (p 3) := hwt 3
-  refine ⟨R, C, pc, hC, prog, y, steps, res, p, hruns, hhalt, htime, htree, ?_, ?_, ?_, ?_, ?_⟩
+  have hw1 : (y.mem (wtAddr 4 1) : ℕ∞) = minCutBetween W 1 (p 1) := hwt 1 (by decide)
+  have hw2 : (y.mem (wtAddr 4 2) : ℕ∞) = minCutBetween W 2 (p 2) := hwt 2 (by decide)
+  have hw3 : (y.mem (wtAddr 4 3) : ℕ∞) = minCutBetween W 3 (p 3) := hwt 3 (by decide)
+  refine ⟨R, C, pc, hC, prog, y, steps, res, p, hruns, hhalt, htime, htree, ?_, hw0, ?_, ?_, ?_⟩
   · rw [h0, hroot]; rfl
-  · rw [hw0, hroot, minCutBetween_self]
-  · rw [hw1]; exact minCut_one _ (hne 1 (by decide))
-  · rw [hw2]; exact minCut_two _ (hne 2 (by decide))
-  · rw [hw3]; exact minCut_three _ (hne 3 (by decide))
+  · rcases minCut_one _ (hne 1 (by decide)) with h | h
+    · left; exact Nat.cast_injective (hw1.trans h)
+    · right; exact Nat.cast_injective (hw1.trans h)
+  · exact Nat.cast_injective (hw2.trans (minCut_two _ (hne 2 (by decide))))
+  · exact Nat.cast_injective (hw3.trans (minCut_three _ (hne 3 (by decide))))
 
 example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
     ∃ (y : Data R) (steps res : ℕ),
@@ -415,14 +427,12 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
       step 4 prog ⟨pc, y⟩ = .halt res ∧ steps + 1 ≤ C * 2 ^ 6 ∧
       y.mem (parAddr 1 0) = 0 ∧ y.mem (wtAddr 1 0) = 0 := by
   obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_gomoryHu_program
-  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, -, hwt⟩ :=
+  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, -, hw0, -⟩ :=
     hprog (fun _ _ : Fin 1 => 0) 0 0 4 ⟨fun _ _ => rfl, fun _ => rfl⟩ (fun _ _ => le_rfl)
       (by decide) (by decide)
   have h0 : y.mem (parAddr 1 0) = (p 0).val := hpar 0
-  have hw0 : y.mem (wtAddr 1 0) = minCutBetween (fun _ _ : Fin 1 => 0) 0 (p 0) := hwt 0
-  refine ⟨R, C, pc, hC, prog, y, steps, res, hruns, hhalt, htime, ?_, ?_⟩
-  · rw [h0, hroot]; rfl
-  · rw [hw0, hroot, minCutBetween_self]
+  refine ⟨R, C, pc, hC, prog, y, steps, res, hruns, hhalt, htime, ?_, hw0⟩
+  rw [h0, hroot]; rfl
 
 example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
     ∃ (y : Data R) (steps res : ℕ) (p : Fin 3 → Fin 3),
@@ -432,19 +442,19 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
       y.mem (parAddr 3 0) = 0 ∧
       ∀ u : Fin 3, y.mem (wtAddr 3 u.val) = 0 := by
   obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_gomoryHu_program
-  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, htree, hwt⟩ :=
+  obtain ⟨y, steps, res, p, hruns, hhalt, htime, hpar, hroot, htree, hw0, hwt⟩ :=
     hprog (fun _ _ : Fin 3 => 0) 0 0 6 ⟨fun _ _ => rfl, fun _ => rfl⟩ (fun _ _ => le_rfl)
       (by decide) (by decide)
   have h0 : y.mem (parAddr 3 0) = (p 0).val := hpar 0
   refine ⟨R, C, pc, hC, prog, y, steps, res, p, hruns, hhalt, htime, htree,
     by rw [h0, hroot]; rfl, fun u => ?_⟩
-  rw [hwt u]
-  by_cases hup : u = p u
-  · rw [← hup, minCutBetween_self]
-  · have hmin : IsMinCutBetween (cutWeight fun _ _ : Fin 3 => 0) u (p u) {u} :=
+  obtain rfl | hu0 := eq_or_ne u 0
+  · exact hw0
+  · have hup : u ≠ p u := (ne_self_of_isTree htree.isTree hroot hu0).symm
+    have hmin : IsMinCutBetween (cutWeight fun _ _ : Fin 3 => 0) u (p u) {u} :=
       ⟨by simp, by simpa using Ne.symm hup, fun _ _ _ => by simp [cutWeight]⟩
-    rw [← ((isMinCutBetween_cutWeight_iff _).mp hmin).2.2]
-    simp [cutWeight]
+    have h := (hwt u hu0).trans ((isMinCutBetween_cutWeight_iff _).mp hmin).2.2.symm
+    simpa [cutWeight] using h
 
 end WordRAM
 

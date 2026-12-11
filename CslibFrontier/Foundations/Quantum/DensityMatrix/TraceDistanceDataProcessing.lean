@@ -33,22 +33,33 @@ total variation distance. Using `Matrix.traceNorm_eq_max_re_trace`
   `traceDistance` exactly, partial trace over either factor contracts `traceNorm` and
   `traceDistance`, and Stinespring dilation yields contractivity under arbitrary CPTP Kraus
   families `{Kⱼ}_{j ∈ s}` with `∑_{j ∈ s} Kⱼᴴ Kⱼ = 1`.
-* **Operational POVM characterization and Holevo–Helstrom theorem**
-  (`Cslib.Quantum.POVM.half_sum_abs_densityProb_sub_le_traceDistance`,
-  `Cslib.Quantum.helstromPOVM`, `Cslib.Quantum.helstromPOVM_half_sum_abs_densityProb_sub`,
+* **Variational characterization and Holevo–Helstrom theorem**
+  (`Matrix.re_trace_mul_le_half_re_trace_add_traceNorm`,
+  `Matrix.IsHermitian.nonnegProj`, `Matrix.IsHermitian.re_trace_nonnegProj_mul`,
+  `Cslib.Quantum.re_trace_mul_sub_le_traceDistance`,
+  `Cslib.Quantum.re_trace_nonnegProj_mul_sub`,
+  `Cslib.Quantum.POVM.half_sum_abs_densityProb_sub_le_traceDistance`,
+  `Cslib.Quantum.helstromPOVM`, `Cslib.Quantum.isProjective_helstromPOVM`,
+  `Cslib.Quantum.helstromPOVM_half_sum_abs_densityProb_sub`,
+  `Cslib.Quantum.helstrom_weighted_success_le`, `Cslib.Quantum.helstromPOVM_weighted_success`,
   `Cslib.Quantum.helstrom_success_le`, `Cslib.Quantum.helstromPOVM_success`,
-  [de Wolf][deWolf2019], Chapter 15): for every finite-outcome `M : POVM A ι`, the classical total
-  variation distance `½ ∑_a |M.densityProb ρ a - M.densityProb σ a|` between outcome distributions
-  is at most `traceDistance ρ σ`. For Hermitian `ρ - σ` with `ρ.trace.re = σ.trace.re` (in
-  particular any two density matrices), the two-outcome projective measurement `helstromPOVM`
-  built from the spectral sign observable of `ρ - σ` attains `traceDistance ρ σ`, achieving the
-  optimal equal-prior discrimination probability `½ + ½ traceDistance ρ σ`.
+  [Watrous][Watrous2018], §1.1, §3.1, Theorem 3.4; [de Wolf][deWolf2019], Chapter 15): for every
+  effect `0 ≤ E ≤ 1` and square matrix `A`, `re Tr(E A) ≤ (re Tr A + ‖A‖₁) / 2`, attained for
+  Hermitian `A` by its nonnegative-eigenspace projector `hA.nonnegProj`. For every finite-outcome
+  `M : POVM A ι`, the classical total variation distance
+  `½ ∑_a |M.densityProb ρ a - M.densityProb σ a|` between outcome distributions is at most
+  `traceDistance ρ σ`. For density matrices `ρ, σ` and any real prior `p` (in particular
+  `p ∈ [0, 1]`), every two-outcome POVM has discrimination probability at most
+  `½ + ½ ‖p • ρ - (1 - p) • σ‖₁`, attained by the projective measurement `helstromPOVM` of
+  `p • ρ - (1 - p) • σ`; at `p = ½` this specializes to `½ + ½ traceDistance ρ σ`.
 
 ## Main definitions
 
-* `Cslib.Quantum.helstromObservable`: the `±1` spectral sign observable of Hermitian `ρ - σ`.
-* `Cslib.Quantum.helstromPOVM`: the two-outcome projective Helstrom measurement distinguishing `ρ`
-  from `σ`.
+* `Matrix.IsHermitian.nonnegProj`: the orthogonal projector onto the nonnegative eigenspace of a
+  Hermitian matrix.
+* `Cslib.Quantum.helstromObservable`: the `±1` spectral sign observable of a Hermitian matrix.
+* `Cslib.Quantum.helstromPOVM`: the two-outcome projective Helstrom measurement of a Hermitian
+  matrix.
 
 ## Main results
 
@@ -57,6 +68,9 @@ total variation distance. Using `Matrix.traceNorm_eq_max_re_trace`
 * `Matrix.traceNorm_isometry_conj`: `(V * A * Vᴴ).traceNorm = A.traceNorm` when `Vᴴ * V = 1`.
 * `Matrix.IsHermitian.traceNorm_eq_sum_abs_eigenvalues`: for Hermitian `H`, `H.traceNorm` is the sum
   of absolute eigenvalues.
+* `Matrix.re_trace_mul_le_half_re_trace_add_traceNorm`,
+  `Matrix.IsHermitian.re_trace_nonnegProj_mul`: variational upper bound over effects `0 ≤ E ≤ 1`
+  and attainment by the nonnegative-eigenspace projector for Hermitian matrices.
 * `Cslib.Quantum.traceDistance_eq_zero_iff`, `Cslib.Quantum.traceDistance_comm`,
   `Cslib.Quantum.traceDistance_triangle`, `Cslib.Quantum.traceDistance_le_one`,
   `Cslib.Quantum.traceDistance_sum_smul_le`: metric and joint-convexity laws for `traceDistance`.
@@ -64,13 +78,19 @@ total variation distance. Using `Matrix.traceNorm_eq_max_re_trace`
   `Cslib.Quantum.traceDistance_partialTraceLeft_le`, `Cslib.Quantum.traceDistance_kraus_le`:
   invariance under rectangular isometries and data processing under partial trace and CPTP Kraus
   channels.
+* `Cslib.Quantum.re_trace_mul_sub_le_traceDistance`, `Cslib.Quantum.re_trace_nonnegProj_mul_sub`:
+  variational characterization of `traceDistance` as the maximum of `re Tr(E (ρ - σ))` over
+  effects `0 ≤ E ≤ 1`.
 * `Cslib.Quantum.POVM.half_sum_abs_densityProb_sub_le_traceDistance`,
   `Cslib.Quantum.helstromPOVM_half_sum_abs_densityProb_sub`,
+  `Cslib.Quantum.isProjective_helstromPOVM`,
+  `Cslib.Quantum.helstrom_weighted_success_le`, `Cslib.Quantum.helstromPOVM_weighted_success`,
   `Cslib.Quantum.helstrom_success_le`, `Cslib.Quantum.helstromPOVM_success`: operational POVM
-  characterization of `traceDistance` and Holevo–Helstrom optimal state discrimination.
+  characterization of `traceDistance` and the arbitrary- and equal-prior Holevo–Helstrom theorem.
 
 ## References
 
+* [J. Watrous, *The Theory of Quantum Information*][Watrous2018]
 * [R. de Wolf, *Quantum Computing: Lecture Notes*][deWolf2019]
 -/
 
@@ -147,6 +167,86 @@ theorem IsHermitian.traceNorm_eq_sum_abs_eigenvalues [DecidableEq n] {H : Matrix
   change (CFC.abs H).trace.re = _
   rw [CFC.abs_eq_cfc_norm H hH.isSelfAdjoint]
   exact hH.re_trace_cfc fun x => |x|
+
+/-- Orthogonal projector onto the nonnegative eigenspace (`λ ≥ 0`) of a Hermitian matrix `A`.
+Its trace pairing with `A` attains `(re Tr A + ‖A‖₁) / 2`
+(`Matrix.IsHermitian.re_trace_nonnegProj_mul`). -/
+@[expose] noncomputable def IsHermitian.nonnegProj [DecidableEq n] {A : Matrix n n ℂ}
+    (hA : A.IsHermitian) : Matrix n n ℂ :=
+  Unitary.conjStarAlgAut ℂ _ hA.eigenvectorUnitary
+    (diagonal fun i : n => if 0 ≤ hA.eigenvalues i then (1 : ℂ) else 0)
+
+private theorem IsHermitian.nonnegProj_eq_cfc [DecidableEq n] {A : Matrix n n ℂ}
+    (hA : A.IsHermitian) :
+    hA.nonnegProj = cfc (fun x : ℝ => if 0 ≤ x then (1 : ℝ) else 0) A := by
+  rw [hA.cfc_eq, IsHermitian.cfc, IsHermitian.nonnegProj]
+  congr 1
+  ext i j
+  by_cases hij : i = j
+  · subst hij
+    by_cases hi : 0 ≤ hA.eigenvalues i <;> simp [hi]
+  · simp [hij]
+
+/-- The nonnegative-eigenspace projector of a Hermitian matrix is Hermitian. -/
+theorem IsHermitian.isHermitian_nonnegProj [DecidableEq n] {A : Matrix n n ℂ}
+    (hA : A.IsHermitian) : hA.nonnegProj.IsHermitian := by
+  rw [hA.nonnegProj_eq_cfc]
+  exact isHermitian_iff_isSelfAdjoint.mpr (cfc_predicate _ A)
+
+/-- The nonnegative-eigenspace projector of a Hermitian matrix is idempotent. -/
+theorem IsHermitian.nonnegProj_mul_self [DecidableEq n] {A : Matrix n n ℂ}
+    (hA : A.IsHermitian) : hA.nonnegProj * hA.nonnegProj = hA.nonnegProj := by
+  unfold IsHermitian.nonnegProj
+  rw [← map_mul, diagonal_mul_diagonal]
+  congr 2
+  funext i
+  by_cases hi : 0 ≤ hA.eigenvalues i <;> simp [hi]
+
+/-- The nonnegative-eigenspace projector is positive semidefinite (`0 ≤ P`). -/
+theorem IsHermitian.nonnegProj_nonneg [DecidableEq n] {A : Matrix n n ℂ}
+    (hA : A.IsHermitian) : 0 ≤ hA.nonnegProj := by
+  rw [hA.nonnegProj_eq_cfc, ← cfc_zero ℝ A]
+  exact hA.cfc_le_cfc_iff.mpr fun i => by split_ifs <;> norm_num
+
+/-- The nonnegative-eigenspace projector is bounded above by the identity (`P ≤ 1`). -/
+theorem IsHermitian.nonnegProj_le_one [DecidableEq n] {A : Matrix n n ℂ}
+    (hA : A.IsHermitian) : hA.nonnegProj ≤ 1 := by
+  rw [hA.nonnegProj_eq_cfc, ← cfc_const_one ℝ A (ha := hA.isSelfAdjoint)]
+  exact hA.cfc_le_cfc_iff.mpr fun i => by split_ifs <;> norm_num
+
+/-- **Variational attainment for the trace norm** ([Watrous][Watrous2018], §1.1 / §3.1): for any
+Hermitian matrix `A`, the nonnegative-eigenspace projector `hA.nonnegProj` attains
+`re Tr(P A) = (re Tr A + ‖A‖₁) / 2`. -/
+theorem IsHermitian.re_trace_nonnegProj_mul [DecidableEq n] {A : Matrix n n ℂ}
+    (hA : A.IsHermitian) :
+    (hA.nonnegProj * A).trace.re = (A.trace.re + A.traceNorm) / 2 := by
+  have hcont : ContinuousOn (fun x : ℝ => if 0 ≤ x then (1 : ℝ) else 0) (spectrum ℝ A) := by
+    rw [continuousOn_iff_continuous_domRestrict]
+    fun_prop
+  have hmul : hA.nonnegProj * A = cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x) A := by
+    calc
+      hA.nonnegProj * A
+        = cfc (fun x : ℝ => if 0 ≤ x then (1 : ℝ) else 0) A * cfc (fun x : ℝ => x) A := by
+            rw [hA.nonnegProj_eq_cfc, cfc_id' ℝ A (ha := hA.isSelfAdjoint)]
+      _ = cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x) A :=
+            (cfc_mul (fun x : ℝ => if 0 ≤ x then (1 : ℝ) else 0) (fun x : ℝ => x) A hcont
+              continuousOn_id).symm
+  have htr : A.trace.re = ∑ i : n, hA.eigenvalues i := by
+    have h := hA.re_trace_cfc (fun x : ℝ => x)
+    rw [cfc_id' ℝ A (ha := hA.isSelfAdjoint)] at h
+    exact h
+  have hre : (hA.nonnegProj * A).trace.re =
+      ∑ i : n, (if 0 ≤ hA.eigenvalues i then (1 : ℝ) else 0) * hA.eigenvalues i := by
+    rw [hmul]
+    exact hA.re_trace_cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x)
+  rw [hre, htr, hA.traceNorm_eq_sum_abs_eigenvalues, ← Finset.sum_add_distrib, Finset.sum_div]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  by_cases hi : 0 ≤ hA.eigenvalues i
+  · simp only [hi, ↓reduceIte, one_mul, abs_of_nonneg hi]
+    ring
+  · have hlt : hA.eigenvalues i < 0 := lt_of_not_ge hi
+    simp only [hi, ↓reduceIte, zero_mul, abs_of_neg hlt]
+    ring
 
 end TraceNorm
 
@@ -450,81 +550,148 @@ theorem POVM.abs_sum_densityProb_sub_le_traceDistance (M : POVM A ι) (S : Finse
   rw [hrew]
   linarith
 
-/-- The `±1` spectral sign observable of Hermitian `ρ - σ`, equal to `+1` on the nonnegative
-eigenspace of `ρ - σ` and `-1` on the negative eigenspace. -/
-@[expose] noncomputable def helstromObservable {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ - σ).IsHermitian) :
+/-- **Variational upper bound for the trace norm** ([Watrous][Watrous2018], §1.1 / §3.1): for any
+square matrix `A` and any effect `0 ≤ E ≤ 1`, `re Tr(E A) ≤ (re Tr A + ‖A‖₁) / 2`. -/
+theorem _root_.Matrix.re_trace_mul_le_half_re_trace_add_traceNorm {E : Matrix ι ι ℂ}
+    (hE₀ : 0 ≤ E) (hE₁ : E ≤ 1) (A : Matrix ι ι ℂ) :
+    (E * A).trace.re ≤ (A.trace.re + A.traceNorm) / 2 := by
+  let M : POVM Bool ι :=
+    { effect b := bif b then 1 - E else E
+      posSemidef b := by
+        cases b
+        · exact Matrix.nonneg_iff_posSemidef.mp hE₀
+        · exact Matrix.le_iff.mp hE₁
+      sum_effect := by
+        rw [Fintype.sum_bool]
+        simp }
+  have hub := M.half_sum_abs_densityProb_sub_le_traceDistance A 0
+  rw [Fintype.sum_bool] at hub
+  simp only [POVM.densityProb, M, Bool.cond_true, Bool.cond_false, Matrix.mul_zero, trace_zero,
+    Complex.zero_re, sub_zero, traceDistance] at hub
+  have hsum : ((1 - E) * A).trace.re + (E * A).trace.re = A.trace.re := by
+    rw [← Complex.add_re, ← trace_add, ← add_mul, sub_add_cancel, Matrix.one_mul]
+  linarith [le_abs_self (E * A).trace.re, neg_le_abs ((1 - E) * A).trace.re]
+
+/-- **Variational upper bound for trace distance** ([Watrous][Watrous2018], §3.1): for any matrices
+`ρ, σ` with equal real trace (in particular density matrices) and any effect `0 ≤ E ≤ 1`,
+`re Tr(E (ρ - σ)) ≤ traceDistance ρ σ`. -/
+theorem re_trace_mul_sub_le_traceDistance {E ρ σ : Matrix ι ι ℂ} (hE₀ : 0 ≤ E) (hE₁ : E ≤ 1)
+    (htr : ρ.trace.re = σ.trace.re) :
+    (E * (ρ - σ)).trace.re ≤ traceDistance ρ σ := by
+  have h := Matrix.re_trace_mul_le_half_re_trace_add_traceNorm hE₀ hE₁ (ρ - σ)
+  have hsub : (ρ - σ).trace.re = 0 := by rw [trace_sub, Complex.sub_re, htr, sub_self]
+  rw [hsub, zero_add] at h
+  exact h
+
+/-- **Variational attainment for trace distance** ([Watrous][Watrous2018], §3.1): for matrices
+`ρ, σ` with Hermitian difference and equal real trace (in particular density matrices), the
+nonnegative-eigenspace projector of `ρ - σ` attains `re Tr(E (ρ - σ)) = traceDistance ρ σ`. -/
+theorem re_trace_nonnegProj_mul_sub {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ - σ).IsHermitian)
+    (htr : ρ.trace.re = σ.trace.re) :
+    (hΔ.nonnegProj * (ρ - σ)).trace.re = traceDistance ρ σ := by
+  have hsub : (ρ - σ).trace.re = 0 := by rw [trace_sub, Complex.sub_re, htr, sub_self]
+  rw [hΔ.re_trace_nonnegProj_mul, hsub, zero_add]
+  rfl
+
+/-- The `±1` spectral sign observable of a Hermitian matrix `A`, equal to `+1` on the nonnegative
+eigenspace of `A` and `-1` on the negative eigenspace. -/
+@[expose] noncomputable def helstromObservable {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
     Matrix ι ι ℂ :=
-  Unitary.conjStarAlgAut ℂ _ hΔ.eigenvectorUnitary
-    (diagonal fun i : ι => if 0 ≤ hΔ.eigenvalues i then (1 : ℂ) else -1)
+  Unitary.conjStarAlgAut ℂ _ hA.eigenvectorUnitary
+    (diagonal fun i : ι => if 0 ≤ hA.eigenvalues i then (1 : ℂ) else -1)
 
 /-- `helstromObservable` is Hermitian. -/
-theorem isHermitian_helstromObservable {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ - σ).IsHermitian) :
-    (helstromObservable hΔ).IsHermitian := by
+theorem isHermitian_helstromObservable {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
+    (helstromObservable hA).IsHermitian := by
   unfold helstromObservable
   rw [Unitary.conjStarAlgAut_apply]
-  change ((hΔ.eigenvectorUnitary : Matrix ι ι ℂ) * _ *
-    ((hΔ.eigenvectorUnitary : Matrix ι ι ℂ))ᴴ).IsHermitian
+  change ((hA.eigenvectorUnitary : Matrix ι ι ℂ) * _ *
+    ((hA.eigenvectorUnitary : Matrix ι ι ℂ))ᴴ).IsHermitian
   have hdiag :
-      (diagonal fun i : ι => if 0 ≤ hΔ.eigenvalues i then (1 : ℂ) else -1).IsHermitian := by
+      (diagonal fun i : ι => if 0 ≤ hA.eigenvalues i then (1 : ℂ) else -1).IsHermitian := by
     rw [IsHermitian, diagonal_conjTranspose]
     congr 1
     funext i
-    by_cases hi : 0 ≤ hΔ.eigenvalues i <;> simp [hi]
+    by_cases hi : 0 ≤ hA.eigenvalues i <;> simp [hi]
   rw [IsHermitian, conjTranspose_mul, conjTranspose_mul, conjTranspose_conjTranspose, hdiag.eq,
     Matrix.mul_assoc]
 
 /-- `helstromObservable` squares to the identity. -/
-theorem helstromObservable_mul_self {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ - σ).IsHermitian) :
-    helstromObservable hΔ * helstromObservable hΔ = 1 := by
+theorem helstromObservable_mul_self {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
+    helstromObservable hA * helstromObservable hA = 1 := by
   unfold helstromObservable
   rw [← map_mul]
-  have hdiag : (diagonal fun i : ι => if 0 ≤ hΔ.eigenvalues i then (1 : ℂ) else -1) *
-      (diagonal fun i : ι => if 0 ≤ hΔ.eigenvalues i then (1 : ℂ) else -1) = 1 := by
+  have hdiag : (diagonal fun i : ι => if 0 ≤ hA.eigenvalues i then (1 : ℂ) else -1) *
+      (diagonal fun i : ι => if 0 ≤ hA.eigenvalues i then (1 : ℂ) else -1) = 1 := by
     rw [diagonal_mul_diagonal, ← diagonal_one]
     congr 1
     funext i
-    by_cases hi : 0 ≤ hΔ.eigenvalues i <;> simp [hi]
+    by_cases hi : 0 ≤ hA.eigenvalues i <;> simp [hi]
   rw [hdiag, map_one]
 
-/-- The two-outcome projective **Helstrom POVM** distinguishing `ρ` (outcome `false`) from `σ`
-(outcome `true`), built as `POVM.ofObservable` of `helstromObservable`. -/
-@[expose] noncomputable def helstromPOVM {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ - σ).IsHermitian) :
+/-- The two-outcome projective **Helstrom POVM** of a Hermitian matrix `A` (outcome `false` on the
+nonnegative eigenspace, outcome `true` on the negative eigenspace), built as `POVM.ofObservable`
+of `helstromObservable`. -/
+@[expose] noncomputable def helstromPOVM {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
     POVM Bool ι :=
-  POVM.ofObservable (helstromObservable hΔ)
-    (isHermitian_helstromObservable hΔ) (helstromObservable_mul_self hΔ)
+  POVM.ofObservable (helstromObservable hA)
+    (isHermitian_helstromObservable hA) (helstromObservable_mul_self hA)
 
-@[simp] theorem helstromPOVM_effect {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ - σ).IsHermitian) (b : Bool) :
-    (helstromPOVM hΔ).effect b =
-      bif b then (2⁻¹ : ℂ) • (1 - helstromObservable hΔ)
-      else (2⁻¹ : ℂ) • (1 + helstromObservable hΔ) :=
+@[simp] theorem helstromPOVM_effect {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (b : Bool) :
+    (helstromPOVM hA).effect b =
+      bif b then (2⁻¹ : ℂ) • (1 - helstromObservable hA)
+      else (2⁻¹ : ℂ) • (1 + helstromObservable hA) :=
   POVM.ofObservable_effect _ _ _ b
 
-/-- Pairing `helstromObservable` with `ρ - σ` recovers the trace norm `(ρ - σ).traceNorm`. -/
-theorem re_trace_helstromObservable_mul_sub {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ - σ).IsHermitian) :
-    (helstromObservable hΔ * (ρ - σ)).trace.re = (ρ - σ).traceNorm := by
-  let U := hΔ.eigenvectorUnitary
-  let e := hΔ.eigenvalues
-  let S : Matrix ι ι ℂ := diagonal fun i => if 0 ≤ e i then (1 : ℂ) else -1
-  have hinv : Unitary.conjStarAlgAut ℂ _ (star U) (helstromObservable hΔ) = S := by
-    unfold helstromObservable
-    rw [Unitary.conjStarAlgAut_apply, Unitary.conjStarAlgAut_apply, Unitary.coe_star, star_star]
-    change star (U : Matrix ι ι ℂ) * ((U : Matrix ι ι ℂ) * S * star (U : Matrix ι ι ℂ)) *
-      (U : Matrix ι ι ℂ) = S
-    simp only [← Matrix.mul_assoc, Unitary.coe_star_mul_self, Matrix.one_mul]
-    rw [Matrix.mul_assoc, Unitary.coe_star_mul_self, Matrix.mul_one]
-  rw [← trace_conjStarAlgAut (star U) (helstromObservable hΔ * (ρ - σ)), map_mul, hinv,
-    hΔ.conjStarAlgAut_star_eigenvectorUnitary]
-  change (S * diagonal fun i => (e i : ℂ)).trace.re = _
-  rw [hΔ.traceNorm_eq_sum_abs_eigenvalues]
-  unfold S
-  rw [diagonal_mul_diagonal, trace_diagonal, Complex.re_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  by_cases hi : 0 ≤ e i
-  · simp only [hi, ↓reduceIte, one_mul, Complex.ofReal_re]
-    exact (abs_of_nonneg hi).symm
-  · have hlt : e i < 0 := lt_of_not_ge hi
-    simp only [hi, ↓reduceIte, neg_mul, one_mul, Complex.neg_re, Complex.ofReal_re]
-    exact (abs_of_neg hlt).symm
+/-- The `false` effect of `helstromPOVM hA` is the nonnegative-eigenspace projector
+`hA.nonnegProj`. -/
+theorem helstromPOVM_effect_false {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
+    (helstromPOVM hA).effect false = hA.nonnegProj := by
+  rw [helstromPOVM_effect, Bool.cond_false, helstromObservable, IsHermitian.nonnegProj,
+    ← map_one (Unitary.conjStarAlgAut ℂ _ hA.eigenvectorUnitary), ← map_add, ← map_smul]
+  congr 1
+  ext i j
+  by_cases hij : i = j
+  · subst hij
+    by_cases hi : 0 ≤ hA.eigenvalues i
+    · simp only [hi, ↓reduceIte, diagonal_apply_eq, Matrix.add_apply, Matrix.one_apply_eq,
+        Matrix.smul_apply, smul_eq_mul]
+      ring
+    · simp [hi]
+  · simp [hij]
+
+/-- The `true` effect of `helstromPOVM hA` is `1 - hA.nonnegProj`. -/
+theorem helstromPOVM_effect_true {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
+    (helstromPOVM hA).effect true = 1 - hA.nonnegProj := by
+  have hsum := (helstromPOVM hA).sum_effect
+  rw [Fintype.sum_bool, helstromPOVM_effect_false] at hsum
+  exact eq_sub_of_add_eq hsum
+
+/-- `helstromPOVM hA` is a projective measurement. -/
+theorem isProjective_helstromPOVM {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
+    (helstromPOVM hA).toMeasurement.IsProjective := by
+  intro b
+  cases b
+  · simp only [POVM.toMeasurement_effect, helstromPOVM_effect_false]
+    exact hA.nonnegProj_mul_self
+  · simp only [POVM.toMeasurement_effect, helstromPOVM_effect_true, sub_mul, mul_sub,
+      Matrix.one_mul, Matrix.mul_one, hA.nonnegProj_mul_self]
+    abel
+
+/-- Pairing `helstromObservable hA` with `A` recovers the trace norm `A.traceNorm`. -/
+theorem re_trace_helstromObservable_mul {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
+    (helstromObservable hA * A).trace.re = A.traceNorm := by
+  have hobs : helstromObservable hA = (2 : ℂ) • hA.nonnegProj - 1 := by
+    rw [← helstromPOVM_effect_false, helstromPOVM_effect, Bool.cond_false, smul_smul]
+    norm_num
+  have hmul :
+      (helstromObservable hA * A).trace.re =
+        2 * (hA.nonnegProj * A).trace.re - A.trace.re := by
+    rw [hobs, sub_mul, Matrix.smul_mul, Matrix.one_mul, trace_sub, trace_smul, Complex.sub_re,
+      smul_eq_mul]
+    simp [Complex.mul_re]
+  rw [hmul, hA.re_trace_nonnegProj_mul]
+  ring
 
 /-- On Hermitian matrices with equal real trace (in particular density matrices), `helstromPOVM`
 achieves probability gap `traceDistance ρ σ` on outcome `false`. -/
@@ -532,16 +699,9 @@ theorem helstromPOVM_densityProb_sub_false {ρ σ : Matrix ι ι ℂ} (hΔ : (ρ
     (htr : ρ.trace.re = σ.trace.re) :
     (helstromPOVM hΔ).densityProb ρ false - (helstromPOVM hΔ).densityProb σ false =
       traceDistance ρ σ := by
-  have hsub : (ρ - σ).trace.re = 0 := by rw [trace_sub, Complex.sub_re, htr, sub_self]
-  simp only [POVM.densityProb, helstromPOVM_effect, Bool.cond_false]
-  rw [← Complex.sub_re, ← trace_sub, ← Matrix.mul_sub, Matrix.smul_mul, Matrix.add_mul,
-    Matrix.one_mul, trace_smul, trace_add]
-  have hre : ((2⁻¹ : ℂ) * ((ρ - σ).trace + (helstromObservable hΔ * (ρ - σ)).trace)).re =
-      ((ρ - σ).trace.re + (helstromObservable hΔ * (ρ - σ)).trace.re) / 2 := by
-    simp [Complex.mul_re]
-    ring
-  rw [smul_eq_mul, hre, hsub, zero_add, re_trace_helstromObservable_mul_sub]
-  rfl
+  simp only [POVM.densityProb, helstromPOVM_effect_false]
+  rw [← Complex.sub_re, ← trace_sub, ← Matrix.mul_sub]
+  exact re_trace_nonnegProj_mul_sub hΔ htr
 
 /-- **Attainment in the operational POVM characterization of trace distance**: on Hermitian
 matrices with equal real trace (in particular density matrices), `helstromPOVM` attains
@@ -561,6 +721,64 @@ theorem helstromPOVM_half_sum_abs_densityProb_sub {ρ σ : Matrix ι ι ℂ}
   rw [hfalse, htrue, abs_of_nonneg hnn, abs_neg, abs_of_nonneg hnn]
   ring
 
+private theorem weighted_success_eq_re_trace (M : POVM Bool ι) (p : ℝ) {ρ σ : Matrix ι ι ℂ}
+    (hσ : IsDensityMatrix σ) :
+    p * M.densityProb ρ false + (1 - p) * M.densityProb σ true =
+      (1 - p) + (M.effect false * (p • ρ - (1 - p) • σ)).trace.re := by
+  have hEtrue : M.effect true = 1 - M.effect false := by
+    have hsum := M.sum_effect
+    rw [Fintype.sum_bool] at hsum
+    exact eq_sub_of_add_eq hsum
+  simp only [POVM.densityProb, hEtrue, sub_mul, Matrix.one_mul, trace_sub, Complex.sub_re,
+    hσ.trace_eq_one, Complex.one_re, Matrix.mul_sub, Matrix.mul_smul, trace_smul,
+    Complex.smul_re, smul_eq_mul]
+  ring
+
+/-- **Holevo–Helstrom upper bound for arbitrary priors** ([Watrous][Watrous2018], Theorem 3.4):
+for any two density matrices `ρ, σ`, any real weight `p` (in particular any prior `p ∈ [0, 1]`),
+and any two-outcome `M : POVM Bool ι` guessing `false` for `ρ` and `true` for `σ`,
+`p * P_ρ(false) + (1 - p) * P_σ(true) ≤ ½ + ½ ‖p • ρ - (1 - p) • σ‖₁`. -/
+theorem helstrom_weighted_success_le (M : POVM Bool ι) (p : ℝ) {ρ σ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) (hσ : IsDensityMatrix σ) :
+    p * M.densityProb ρ false + (1 - p) * M.densityProb σ true ≤
+      1 / 2 + (p • ρ - (1 - p) • σ).traceNorm / 2 := by
+  have hEtrue : M.effect true = 1 - M.effect false := by
+    have hsum := M.sum_effect
+    rw [Fintype.sum_bool] at hsum
+    exact eq_sub_of_add_eq hsum
+  have hE₀ : 0 ≤ M.effect false := (M.posSemidef false).nonneg
+  have hE₁ : M.effect false ≤ 1 := Matrix.le_iff.mpr (hEtrue ▸ M.posSemidef true)
+  have htrA : (p • ρ - (1 - p) • σ).trace.re = 2 * p - 1 := by
+    simp only [trace_sub, trace_smul, Complex.sub_re, Complex.smul_re, smul_eq_mul,
+      hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
+    ring
+  have hub := Matrix.re_trace_mul_le_half_re_trace_add_traceNorm hE₀ hE₁ (p • ρ - (1 - p) • σ)
+  rw [weighted_success_eq_re_trace M p hσ]
+  rw [htrA] at hub
+  linarith
+
+/-- **Holevo–Helstrom attainment for arbitrary priors** ([Watrous][Watrous2018], Theorem 3.4): for
+any two density matrices `ρ, σ` and any real weight `p` (in particular any prior `p ∈ [0, 1]`), the
+two-outcome projective measurement `helstromPOVM` of `p • ρ - (1 - p) • σ` (projective by
+`isProjective_helstromPOVM`) achieves
+`p * P_ρ(false) + (1 - p) * P_σ(true) = ½ + ½ ‖p • ρ - (1 - p) • σ‖₁`. -/
+theorem helstromPOVM_weighted_success (p : ℝ) {ρ σ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) (hσ : IsDensityMatrix σ) :
+    let hΔ : (p • ρ - (1 - p) • σ).IsHermitian :=
+      (hρ.posSemidef.isHermitian.smul (IsSelfAdjoint.all p)).sub
+        (hσ.posSemidef.isHermitian.smul (IsSelfAdjoint.all (1 - p)))
+    p * (helstromPOVM hΔ).densityProb ρ false +
+        (1 - p) * (helstromPOVM hΔ).densityProb σ true =
+      1 / 2 + (p • ρ - (1 - p) • σ).traceNorm / 2 := by
+  intro hΔ
+  have htrA : (p • ρ - (1 - p) • σ).trace.re = 2 * p - 1 := by
+    simp only [trace_sub, trace_smul, Complex.sub_re, Complex.smul_re, smul_eq_mul,
+      hρ.trace_eq_one, hσ.trace_eq_one, Complex.one_re]
+    ring
+  rw [weighted_success_eq_re_trace (helstromPOVM hΔ) p hσ, helstromPOVM_effect_false,
+    hΔ.re_trace_nonnegProj_mul, htrA]
+  ring
+
 /-- **Holevo–Helstrom upper bound** ([de Wolf][deWolf2019], Chapter 15): for any two density
 matrices `ρ, σ` and any two-outcome `M : POVM Bool ι` guessing `false` for `ρ` and `true` for `σ`,
 the equal-prior success probability is at most `½ + ½ traceDistance ρ σ`. -/
@@ -568,12 +786,14 @@ theorem helstrom_success_le (M : POVM Bool ι) {ρ σ : Matrix ι ι ℂ}
     (hρ : IsDensityMatrix ρ) (hσ : IsDensityMatrix σ) :
     (1 / 2 : ℝ) * (M.densityProb ρ false + M.densityProb σ true) ≤
       1 / 2 + traceDistance ρ σ / 2 := by
-  have hsum_σ := M.sum_densityProb σ
-  rw [Fintype.sum_bool, hσ.trace_eq_one, Complex.one_re] at hsum_σ
-  have hub := M.abs_sum_densityProb_sub_le_traceDistance {false} hρ hσ
-  simp only [Finset.sum_singleton] at hub
-  have hle : M.densityProb ρ false - M.densityProb σ false ≤ traceDistance ρ σ :=
-    (le_abs_self _).trans hub
+  have hub := helstrom_weighted_success_le M (1 / 2) hρ hσ
+  have hnorm : ((1 / 2 : ℝ) • ρ - (1 - 1 / 2 : ℝ) • σ).traceNorm = traceDistance ρ σ := by
+    have hrew : (1 / 2 : ℝ) • ρ - (1 - 1 / 2 : ℝ) • σ = ((1 / 2 : ℝ) : ℂ) • (ρ - σ) := by
+      rw [show (1 - 1 / 2 : ℝ) = 1 / 2 by norm_num, ← smul_sub, Complex.coe_smul]
+    rw [hrew, traceNorm_smul, Complex.norm_of_nonneg (by norm_num)]
+    unfold traceDistance
+    ring
+  rw [hnorm] at hub
   linarith
 
 /-- **Holevo–Helstrom attainment**: for any two density matrices `ρ, σ`, `helstromPOVM` achieves
