@@ -1482,8 +1482,7 @@ noncomputable def zmodChar (p : ℕ) [NeZero p] (z : ZMod p) : ℂ :=
 
 theorem zmodChar_eq_exp (p : ℕ) [NeZero p] (z : ZMod p) :
     zmodChar p z = Complex.exp (2 * Real.pi * Complex.I * (z.val : ℂ) / (p : ℂ)) := by
-  conv_lhs => rw [zmodChar, ← ZMod.natCast_zmod_val z, AddChar.zmodChar_apply']
-  rw [← Complex.exp_natCast_mul]
+  rw [zmodChar, AddChar.zmodChar_apply, ← Complex.exp_natCast_mul]
   congr 1
   ring
 
@@ -1495,53 +1494,25 @@ theorem zmodChar_add [NeZero p] (a b : ZMod p) :
   AddChar.map_add_eq_mul _ a b
 
 theorem norm_zmodChar (p : ℕ) [NeZero p] (a : ZMod p) : ‖zmodChar p a‖ = 1 := by
-  rw [zmodChar_eq_exp]
-  have harg : 2 * Real.pi * Complex.I * (a.val : ℂ) / (p : ℂ) =
-      ((2 * Real.pi * (a.val : ℝ) / (p : ℝ)) : ℝ) * Complex.I := by
-    push_cast
-    ring
-  rw [harg, Complex.norm_exp_ofReal_mul_I]
+  rw [zmodChar, AddChar.zmodChar_apply, norm_pow,
+    (Complex.isPrimitiveRoot_exp p (NeZero.ne p)).norm'_eq_one (NeZero.ne p), one_pow]
 
 theorem zmodChar_neg [NeZero p] (a : ZMod p) :
     zmodChar p (-a) = starRingEnd ℂ (zmodChar p a) := by
-  have hmul : zmodChar p (-a) * zmodChar p a = 1 := by
-    rw [← zmodChar_add, neg_add_cancel, zmodChar_zero]
-  have hnorm : ‖zmodChar p a‖ = 1 := norm_zmodChar p a
-  have hconj : starRingEnd ℂ (zmodChar p a) * zmodChar p a = 1 := by
-    rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, hnorm]
-    norm_num
-  have hne : zmodChar p a ≠ 0 := by
-    intro h0
-    rw [h0] at hnorm
-    norm_num at hnorm
-  exact mul_right_cancel₀ hne (hmul.trans hconj.symm)
+  rw [zmodChar, AddChar.map_neg_eq_inv, ← zmodChar, Complex.inv_eq_conj (norm_zmodChar p a)]
 
 theorem zmodChar_ne_one [NeZero p] {a : ZMod p} (ha : a ≠ 0) :
-    zmodChar p a ≠ 1 := by
-  have hz : a = (a.val : ZMod p) := (ZMod.natCast_zmod_val a).symm
-  rw [zmodChar, hz, AddChar.zmodChar_apply']
-  intro h1
-  have hdvd : p ∣ a.val :=
-    ((Complex.isPrimitiveRoot_exp p (NeZero.ne p)).pow_eq_one_iff_dvd a.val).mp h1
-  have hpos : 0 < a.val := Nat.pos_of_ne_zero fun h0 => ha ((ZMod.val_eq_zero a).mp h0)
-  exact absurd (Nat.le_of_dvd hpos hdvd) (not_le_of_gt (ZMod.val_lt a))
+    zmodChar p a ≠ 1 :=
+  ((AddChar.zmodChar_primitive_of_primitive_root p
+    (Complex.isPrimitiveRoot_exp p (NeZero.ne p))).zmod_char_eq_one_iff p a).not.mpr ha
 
 /-- Single-coordinate character orthogonality on `ZMod p`. -/
 theorem sum_zmodChar [NeZero p] (c : ZMod p) :
     ∑ a : ZMod p, zmodChar p (a * c) = if c = 0 then (p : ℂ) else 0 := by
-  split_ifs with hc
-  · subst hc
-    simp [zmodChar_zero, ZMod.card]
-  · set S := ∑ a : ZMod p, zmodChar p (a * c)
-    have hshift : zmodChar p c * S = S := by
-      calc zmodChar p c * S
-          = ∑ a : ZMod p, zmodChar p c * zmodChar p (a * c) := Finset.mul_sum ..
-        _ = ∑ a : ZMod p, zmodChar p ((a + 1) * c) :=
-            Fintype.sum_congr _ _ fun a => by rw [← zmodChar_add, add_mul, one_mul, add_comm]
-        _ = S := Fintype.sum_equiv (Equiv.addRight (1 : ZMod p)) _ _ fun _ => rfl
-    have hne : zmodChar p c - 1 ≠ 0 := sub_ne_zero.mpr (zmodChar_ne_one hc)
-    have h0 : (zmodChar p c - 1) * S = 0 := by linear_combination hshift
-    exact (mul_eq_zero.mp h0).resolve_left hne
+  simpa only [zmodChar, mul_comm _ c, ZMod.card, Nat.cast_ite, Nat.cast_zero] using
+    AddChar.sum_mulShift c
+      (AddChar.zmodChar_primitive_of_primitive_root p
+        (Complex.isPrimitiveRoot_exp p (NeZero.ne p)))
 
 /-- Vector character orthogonality over `ZMod p`. -/
 private theorem sum_zmodChar_dotProduct [Fact p.Prime] [Fintype α] [DecidableEq α]
