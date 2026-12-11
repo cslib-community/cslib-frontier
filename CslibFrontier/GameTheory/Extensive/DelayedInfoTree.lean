@@ -339,76 +339,76 @@ private theorem concatMoves_snoc {d r : ℕ} (hist : Fin d → Bool) (rem : Fin 
       concatMoves hist rem k := by
   dsimp only [concatMoves]
   by_cases hk1 : k.val < d + 1
-  · rw [dif_pos hk1]
-    by_cases hk : k.val < d
-    · rw [dif_pos hk, snocBool_lt hist (rem 0) ⟨k.val, hk1⟩ hk]
+  · by_cases hk : k.val < d
+    · simp only [hk1, hk, ↓reduceDIte]
+      exact snocBool_lt hist (rem 0) ⟨k.val, hk1⟩ hk
     · have hkd : k.val = d := by omega
-      rw [dif_neg hk, snocBool_eq_of_eq hist (rem 0) hkd]
+      simp only [hk1, hk, ↓reduceDIte, snocBool_eq_of_eq hist (rem 0) hkd]
       congr 1
       exact Fin.ext (by simp only [Fin.val_zero]; omega)
   · have hk : ¬ k.val < d := by omega
-    rw [dif_neg hk1, dif_neg hk]
+    simp only [hk1, hk, ↓reduceDIte]
     dsimp only [Fin.tail]
     congr 1
     exact Fin.ext (by simp only [Fin.val_succ]; omega)
 
-private theorem terminal_payoff_cast {L : ℕ}
+private def terminalEquivOfEq {L : ℕ}
+    {T₁ T₂ : ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)}
+    (h : T₁ = T₂) : Terminal T₁ ≃ Terminal T₂ where
+  toFun := fun z => h ▸ z
+  invFun := fun z => h.symm ▸ z
+  left_inv := fun z => by subst h; rfl
+  right_inv := fun z => by subst h; rfl
+
+private theorem terminalEquivOfEq_symm_payoff {L : ℕ}
     {T₁ T₂ : ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)}
     (h : T₁ = T₂) (z : Terminal T₂) :
-    (h ▸ z).payoff = z.payoff := by
+    ((terminalEquivOfEq h).symm z).payoff = z.payoff := by
   subst h
   rfl
+
+private def terminalLeafEquiv {L : ℕ} (w : Bool → ℝ) :
+    Terminal (.leaf w : ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)) ≃
+      (Fin 0 → Bool) where
+  toFun := fun _ => Fin.elim0
+  invFun := fun _ => .leaf
+  left_inv := fun z => by cases z; rfl
+  right_inv := fun _ => funext fun k => Fin.elim0 k
+
+private def terminalDecisionEquiv {L : ℕ} (i : Bool) (h : DelayedInfoSet L i)
+    (next : Bool → ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)) :
+    Terminal (.decision i h next) ≃ Σ a : Bool, Terminal (next a) where
+  toFun := fun | .decision a sub => ⟨a, sub⟩
+  invFun := fun p => .decision p.1 p.2
+  left_inv := fun | .decision _ _ => rfl
+  right_inv := fun ⟨_, _⟩ => rfl
+
+private def boolProdFinEquiv (r : ℕ) : (Σ _ : Bool, Fin r → Bool) ≃ (Fin (r + 1) → Bool) where
+  toFun := fun p => Fin.cons p.1 p.2
+  invFun := fun f => ⟨f 0, Fin.tail f⟩
+  left_inv := fun ⟨a, f⟩ => by simp only [Fin.cons_zero, Fin.tail_cons]
+  right_inv := fun f => Fin.cons_self_tail f
+
+private theorem delayedInfoSubtree_of_add_zero (L : ℕ)
+    (payoff : (Fin L → Bool) → Bool → ℝ) {d : ℕ} (hdr : d + 0 = L) (hist : Fin d → Bool) :
+    delayedInfoSubtree L payoff d (by omega) hist =
+      .leaf (payoff (fun k => hist ⟨k.val, by have := k.isLt; omega⟩)) := by
+  subst hdr
+  exact delayedInfoSubtree_of_eq d payoff hist
 
 private def delayedInfoSubtreeTerminalEquiv (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ) :
     ∀ (r d : ℕ) (hdr : d + r = L) (hist : Fin d → Bool),
       Terminal (delayedInfoSubtree L payoff d (by omega) hist) ≃ (Fin r → Bool)
   | 0, d, hdr, hist =>
-      let htree : delayedInfoSubtree L payoff d (by omega) hist =
-          .leaf (payoff (fun k => hist ⟨k.val, by have := k.isLt; omega⟩)) := by
-        subst hdr
-        exact delayedInfoSubtree_of_eq d payoff hist
-      { toFun := fun _ => Fin.elim0
-        invFun := fun _ => htree ▸ Terminal.leaf
-        left_inv := fun z => by
-          generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at z htree
-          subst htree
-          cases z
-          rfl
-        right_inv := fun _ => funext fun k => Fin.elim0 k }
+      (terminalEquivOfEq (delayedInfoSubtree_of_add_zero L payoff hdr hist)).trans
+        (terminalLeafEquiv _)
   | r + 1, d, hdr, hist =>
-      have hlt : d < L := by omega
-      let htree : delayedInfoSubtree L payoff d (by omega) hist =
-          .decision (decide (d % 2 = 1))
-            ⟨d, hlt, rfl, fun k => hist ⟨k.val, by have := k.isLt; omega⟩⟩
-            (fun a => delayedInfoSubtree L payoff (d + 1) hlt (snocBool hist a)) :=
-        delayedInfoSubtree_of_lt L payoff hlt hist
-      let ih := fun a =>
-        delayedInfoSubtreeTerminalEquiv L payoff r (d + 1) (by omega) (snocBool hist a)
-      { toFun := fun z =>
-          match htree ▸ z with
-          | .decision a sub => Fin.cons a (ih a sub)
-        invFun := fun rem =>
-          htree ▸ Terminal.decision (rem 0) ((ih (rem 0)).symm (Fin.tail rem))
-        left_inv := fun z => by
-          generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at z htree
-          subst htree
-          cases z with
-          | decision a sub =>
-            dsimp only
-            set rem := Fin.cons a (ih a sub)
-            have h0 : rem 0 = a := Fin.cons_zero a (ih a sub)
-            have htail : Fin.tail rem = ih a sub := Fin.tail_cons a (ih a sub)
-            rw [htail]
-            generalize hrem0 : rem 0 = a'
-            rw [h0] at hrem0
-            subst hrem0
-            rw [Equiv.symm_apply_apply]
-        right_inv := fun rem => by
-          generalize hT : delayedInfoSubtree L payoff d (by omega) hist = T at htree
-          subst htree
-          dsimp only
-          rw [Equiv.apply_symm_apply]
-          exact Fin.cons_self_tail rem }
+      (terminalEquivOfEq (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist)).trans
+        ((terminalDecisionEquiv _ _ _).trans
+          ((Equiv.sigmaCongrRight fun a =>
+            delayedInfoSubtreeTerminalEquiv L payoff r (d + 1) (by omega)
+              (snocBool hist a)).trans
+            (boolProdFinEquiv r)))
 
 private theorem delayedInfoSubtreeTerminalEquiv_symm_payoff (L : ℕ)
     (payoff : (Fin L → Bool) → Bool → ℝ) :
@@ -416,16 +416,19 @@ private theorem delayedInfoSubtreeTerminalEquiv_symm_payoff (L : ℕ)
       ((delayedInfoSubtreeTerminalEquiv L payoff r d hdr hist).symm rem).payoff =
         payoff (fun k => concatMoves hist rem ⟨k.val, by have := k.isLt; omega⟩)
   | 0, d, hdr, hist, rem => by
-      dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.coe_fn_symm_mk]
-      rw [terminal_payoff_cast, Terminal.payoff_leaf]
+      change ((terminalEquivOfEq (delayedInfoSubtree_of_add_zero L payoff hdr hist)).symm
+        Terminal.leaf).payoff = _
+      rw [terminalEquivOfEq_symm_payoff, Terminal.payoff_leaf]
       congr 1
       funext k
       have hk : k.val < d := by have := k.isLt; omega
-      dsimp only [concatMoves]
-      rw [dif_pos hk]
+      simp only [concatMoves, hk, ↓reduceDIte]
   | r + 1, d, hdr, hist, rem => by
-      dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.coe_fn_symm_mk]
-      rw [terminal_payoff_cast, Terminal.payoff_decision,
+      change ((terminalEquivOfEq (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist)).symm
+        (Terminal.decision (rem 0)
+          ((delayedInfoSubtreeTerminalEquiv L payoff r (d + 1) (by omega)
+            (snocBool hist (rem 0))).symm (Fin.tail rem)))).payoff = _
+      rw [terminalEquivOfEq_symm_payoff, Terminal.payoff_decision,
         delayedInfoSubtreeTerminalEquiv_symm_payoff L payoff r (d + 1) (by omega)
           (snocBool hist (rem 0)) (Fin.tail rem)]
       congr 1
@@ -446,10 +449,11 @@ theorem delayedInfoTree_terminal_payoff (L : ℕ) (payoff : (Fin L → Bool) →
     z.payoff = payoff (delayedInfoTreeTerminalEquiv L payoff z) := by
   have h := delayedInfoSubtreeTerminalEquiv_symm_payoff L payoff L 0 (Nat.zero_add L)
     Fin.elim0 (delayedInfoTreeTerminalEquiv L payoff z)
+  change ((delayedInfoTreeTerminalEquiv L payoff).symm
+    (delayedInfoTreeTerminalEquiv L payoff z)).payoff = _ at h
   rw [Equiv.symm_apply_apply] at h
   refine h.trans (congrArg payoff (funext fun k => ?_))
-  dsimp only [concatMoves]
-  rw [dif_neg (Nat.not_lt_zero k.val)]
+  simp only [concatMoves, Nat.not_lt_zero, ↓reduceDIte]
   congr 1
   exact Fin.ext (by dsimp only; omega)
 
