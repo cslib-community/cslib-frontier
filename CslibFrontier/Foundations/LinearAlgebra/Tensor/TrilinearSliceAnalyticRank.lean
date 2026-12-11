@@ -81,14 +81,16 @@ open Finset
 
 /-! ### Section 1: Trilinear slice rank and analytic rank -/
 
-/-- Slice rank of a trilinear form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F`: minimum codimension sum
+/-- Slice rank of a trilinear form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` on finite-dimensional
+vector spaces: minimum codimension sum
 `(finrank F U - finrank F U') + (finrank F V - finrank F V') + (finrank F W - finrank F W')`
-over subspaces `U' ≤ U`, `V' ≤ V`, `W' ≤ W` on whose product `T` vanishes identically
-(for finite-dimensional `U, V, W`, each term is the exact subspace codimension). -/
-@[expose] noncomputable def trilinearSliceRank {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+over subspaces `U' ≤ U`, `V' ≤ V`, `W' ≤ W` on whose product `T` vanishes identically. -/
+-- Finite-dimensionality restricts the public domain so `Module.finrank` cannot return its
+-- infinite-dimensional `0` junk value.
+@[expose, nolint unusedArguments] noncomputable def trilinearSliceRank {F U V W : Type*} [Field F]
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) : ℕ :=
   sInf {r : ℕ | ∃ (U' : Submodule F U) (V' : Submodule F V) (W' : Submodule F W),
     (Module.finrank F U - Module.finrank F U') +
@@ -97,11 +99,15 @@ over subspaces `U' ≤ U`, `V' ≤ V`, `W' ≤ W` on whose product `T` vanishes 
     ∀ u ∈ U', ∀ v ∈ V', ∀ w ∈ W', T u v w = 0}
 
 /-- Mode-1 analytic rank `-Real.logb |F| ((∑ u : U, |F| ^ (-rank (T u))) / |U|)` of a trilinear
-form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` over a finite field `F`. -/
-@[expose] noncomputable def trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
+form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` over a finite field `F` and finite-dimensional spaces
+`V, W` (finiteness of `U` implies finite-dimensionality of `U`). -/
+-- Finite-dimensionality restricts the public domain so `Module.finrank (range (T u))` cannot
+-- collapse to its infinite-dimensional `0` junk value.
+@[expose, nolint unusedArguments] noncomputable def trilinearAnalyticRank {F U V W : Type*}
+    [Field F] [Fintype F]
     [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) : ℝ :=
   -Real.logb (Fintype.card F)
     ((∑ u : U, (Fintype.card F : ℝ) ^ (-(Module.finrank F (LinearMap.range (T u)) : ℤ))) /
@@ -109,9 +115,9 @@ form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` over a finite field `F`. -/
 
 /-- Upper-bound witness criterion for `trilinearSliceRank`. -/
 theorem trilinearSliceRank_le {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     {T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F} {r : ℕ}
     (U' : Submodule F U) (V' : Submodule F V) (W' : Submodule F W)
     (hcod : (Module.finrank F U - Module.finrank F U') +
@@ -121,11 +127,12 @@ theorem trilinearSliceRank_le {F U V W : Type*} [Field F]
     trilinearSliceRank T ≤ r :=
   Nat.sInf_le ⟨U', V', W', hcod, hzero⟩
 
-/-- Every trilinear form admits vanishing subspaces witnessing `trilinearSliceRank T`. -/
+/-- Every trilinear form on finite-dimensional spaces admits vanishing subspaces witnessing
+`trilinearSliceRank T`. -/
 theorem exists_submodules_trilinearSliceRank {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) :
     ∃ (U' : Submodule F U) (V' : Submodule F V) (W' : Submodule F W),
       (Module.finrank F U - Module.finrank F U') +
@@ -148,9 +155,9 @@ theorem exists_submodules_trilinearSliceRank {F U V W : Type*} [Field F]
 /-- The zero trilinear form has slice rank `0`. -/
 @[simp]
 theorem trilinearSliceRank_zero {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W] :
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W] :
     trilinearSliceRank (0 : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) = 0 := by
   refine Nat.eq_zero_of_le_zero (trilinearSliceRank_le ⊤ ⊤ ⊤ ?_ ?_)
   · simp only [finrank_top, Nat.sub_self, add_zero, le_refl]
@@ -196,8 +203,8 @@ private theorem analyticAvg_le_one {F U V W : Type*} [Field F] [Fintype F]
 /-- Exponential identity `|F| ^ (-trilinearAnalyticRank T) = |U|⁻¹ * ∑ u, |F| ^ (-rank (T u))`. -/
 theorem rpow_neg_trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
     [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) :
     (Fintype.card F : ℝ) ^ (-trilinearAnalyticRank T) =
       (∑ u : U, (Fintype.card F : ℝ) ^ (-(Module.finrank F (LinearMap.range (T u)) : ℤ))) /
@@ -210,8 +217,8 @@ theorem rpow_neg_trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
 /-- Mode-1 analytic rank is nonnegative. -/
 theorem trilinearAnalyticRank_nonneg {F U V W : Type*} [Field F] [Fintype F]
     [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) :
     0 ≤ trilinearAnalyticRank T := by
   unfold trilinearAnalyticRank
@@ -222,8 +229,8 @@ theorem trilinearAnalyticRank_nonneg {F U V W : Type*} [Field F] [Fintype F]
 @[simp]
 theorem trilinearAnalyticRank_zero {F U V W : Type*} [Field F] [Fintype F]
     [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W] :
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W] :
     trilinearAnalyticRank (0 : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) = 0 := by
   unfold trilinearAnalyticRank
   have hU : (Fintype.card U : ℝ) ≠ 0 := by
@@ -282,46 +289,27 @@ theorem card_mul_finrank_quotient_le_of_pencil_rank_le {F V W : Type*} [Field F]
     qA.comp (B.domRestrict (LinearMap.ker A))
   let s : ℕ := Module.finrank F (LinearMap.range Btilde)
   let r₀ : ℕ := Module.finrank F (LinearMap.range A)
+  let Au : U →ₗ[F] W := A.domRestrict U
   let AU : Submodule F W := U.map A
-  -- Step 1: Dimension identity `finrank AU + finrank (range P) = r₀ + s`.
+  have hAU_eq : AU = LinearMap.range Au := by
+    ext w
+    exact ⟨fun ⟨u, hu, h⟩ => ⟨⟨u, hu⟩, h⟩, fun ⟨⟨u, hu⟩, h⟩ => ⟨u, hu, h⟩⟩
   have hdimAU : Module.finrank F AU + Module.finrank F (LinearMap.range P) = r₀ + s := by
-    let Au : U →ₗ[F] W := A.domRestrict U
-    have hAU_eq : AU = LinearMap.range Au := by
-      ext w
-      constructor
-      · rintro ⟨u, hu, rfl⟩
-        exact ⟨⟨u, hu⟩, rfl⟩
-      · rintro ⟨⟨u, hu⟩, rfl⟩
-        exact ⟨u, hu, rfl⟩
-    have hrnAu : Module.finrank F (LinearMap.range Au) + Module.finrank F (LinearMap.ker Au) =
-        Module.finrank F U := LinearMap.finrank_range_add_finrank_ker Au
-    have hrnP : Module.finrank F (LinearMap.range P) + Module.finrank F U = Module.finrank F V :=
-      LinearMap.finrank_range_add_finrank_ker P
-    have hrnA : r₀ + Module.finrank F (LinearMap.ker A) = Module.finrank F V :=
-      LinearMap.finrank_range_add_finrank_ker A
-    have hrnBtilde : s + Module.finrank F (LinearMap.ker Btilde) =
-        Module.finrank F (LinearMap.ker A) :=
-      LinearMap.finrank_range_add_finrank_ker Btilde
-    have hkerEq :
-        Module.finrank F (LinearMap.ker Au) = Module.finrank F (LinearMap.ker Btilde) := by
-      have e : LinearMap.ker Au ≃ₗ[F] LinearMap.ker Btilde :=
-        { toFun := fun x => ⟨⟨x.val.val, by simpa only [Au, LinearMap.mem_ker,
-              LinearMap.domRestrict_apply] using x.property⟩, by
-            have hxU : x.val.val ∈ U := x.val.property
-            simpa only [Btilde, P, U, LinearMap.mem_ker, LinearMap.comp_apply,
-              LinearMap.domRestrict_apply] using hxU⟩
-          invFun := fun y => ⟨⟨y.val.val, by
-            simpa only [Btilde, P, U, LinearMap.mem_ker, LinearMap.comp_apply,
-              LinearMap.domRestrict_apply] using y.property⟩, by
-            simpa only [Au, LinearMap.mem_ker, LinearMap.domRestrict_apply] using y.val.property⟩
+    have hrnAu := LinearMap.finrank_range_add_finrank_ker Au
+    have hrnP := LinearMap.finrank_range_add_finrank_ker P
+    have hrnA := LinearMap.finrank_range_add_finrank_ker A
+    have hrnB := LinearMap.finrank_range_add_finrank_ker Btilde
+    have hkerEq : Module.finrank F (LinearMap.ker Au) = Module.finrank F (LinearMap.ker Btilde) :=
+      LinearEquiv.finrank_eq
+        { toFun := fun x => ⟨⟨x.val.val, x.property⟩, x.val.property⟩
+          invFun := fun y => ⟨⟨y.val.val, y.property⟩, y.val.property⟩
           map_add' := fun _ _ => rfl
           map_smul' := fun _ _ => rfl
           left_inv := fun _ => rfl
           right_inv := fun _ => rfl }
-      exact e.finrank_eq
     rw [hAU_eq]
+    dsimp only [r₀, s, U] at *
     omega
-  -- Step 2: For every `t : F`, `finrank ((t • A + B) '' U) + s ≤ finrank AU`.
   have hslice_le : ∀ t : F,
       Module.finrank F (U.map (t • A + B)) + s ≤ Module.finrank F AU := by
     intro t
@@ -330,169 +318,131 @@ theorem card_mul_finrank_quotient_le_of_pencil_rank_le {F V W : Type*} [Field F]
       ext v
       simp only [qA, Lt, P, LinearMap.comp_apply, LinearMap.add_apply, LinearMap.smul_apply,
         map_add, map_smul, Submodule.mkQ_apply]
-      rw [(Submodule.Quotient.mk_eq_zero (LinearMap.range A)).mpr (LinearMap.mem_range_self A v),
-        smul_zero, zero_add]
+      rw [(Submodule.Quotient.mk_eq_zero _).mpr (LinearMap.mem_range_self A v), smul_zero, zero_add]
     let f : LinearMap.range Lt →ₗ[F] W ⧸ LinearMap.range A := qA.domRestrict (LinearMap.range Lt)
     have hrange_f : LinearMap.range f = LinearMap.range P := by
       ext z
       simp only [f, LinearMap.mem_range, LinearMap.domRestrict_apply, Subtype.exists]
-      constructor
-      · rintro ⟨w, ⟨v, rfl⟩, rfl⟩
-        exact ⟨v, (LinearMap.congr_fun hqLt v).symm⟩
-      · rintro ⟨v, rfl⟩
-        exact ⟨Lt v, ⟨v, rfl⟩, LinearMap.congr_fun hqLt v⟩
-    have hker_f : Module.finrank F (LinearMap.ker f) = Module.finrank F (U.map Lt) := by
-      have e : LinearMap.ker f ≃ₗ[F] U.map Lt :=
+      exact ⟨fun ⟨_, ⟨v, rfl⟩, hz⟩ => ⟨v, hz ▸ (LinearMap.congr_fun hqLt v).symm⟩,
+        fun ⟨v, hz⟩ => ⟨Lt v, ⟨v, rfl⟩, hz ▸ LinearMap.congr_fun hqLt v⟩⟩
+    have hker_f : Module.finrank F (LinearMap.ker f) = Module.finrank F (U.map Lt) :=
+      LinearEquiv.finrank_eq
         { toFun := fun x => ⟨x.val.val, by
             obtain ⟨v, hv⟩ := x.val.property
             refine ⟨v, ?_, hv⟩
-            have h0 : qA (Lt v) = 0 := by
-              rw [hv]
-              exact x.property
             have hPv : P v = 0 := by
               rw [← hqLt]
-              exact h0
+              change qA (Lt v) = 0
+              rw [hv]
+              exact x.property
             exact hPv⟩
           invFun := fun y => ⟨⟨y.val, by
             obtain ⟨v, _, hv⟩ := y.property
-            rw [← hv]
-            exact LinearMap.mem_range_self Lt v⟩, by
+            exact ⟨v, hv⟩⟩, by
             obtain ⟨v, hvU, hv⟩ := y.property
             change qA y.val = 0
-            rw [← hv]
-            have h0 : (qA.comp Lt) v = 0 := by rw [hqLt]; exact hvU
-            exact h0⟩
+            rw [← hv, ← LinearMap.comp_apply, hqLt]
+            exact hvU⟩
           map_add' := fun _ _ => rfl
           map_smul' := fun _ _ => rfl
           left_inv := fun _ => rfl
           right_inv := fun _ => rfl }
-      exact e.finrank_eq
     have hrnf := LinearMap.finrank_range_add_finrank_ker f
     rw [hrange_f, hker_f] at hrnf
     have hpen : Module.finrank F (LinearMap.range Lt) ≤ r₀ := hpencil t
     have hlt_eq : Module.finrank F (U.map (t • A + B)) = Module.finrank F (U.map Lt) := rfl
     omega
-  -- Step 3: Choose a complement `V' ≤ U` of `ker (A|_U)` and a projection `π : range A →ₗ AU`.
-  let Au : U →ₗ[F] W := A.domRestrict U
   obtain ⟨V', hV'compl⟩ := Submodule.exists_isCompl (LinearMap.ker Au)
   let AUinR : Submodule F (LinearMap.range A) := AU.comap (LinearMap.range A).subtype
   obtain ⟨C, hCcompl⟩ := Submodule.exists_isCompl AUinR
   let proj : LinearMap.range A →ₗ[F] AUinR := Submodule.projectionOnto AUinR C hCcompl
-  have hAU_le_R : AU ≤ LinearMap.range A := by
-    rintro _ ⟨u, _, rfl⟩
-    exact LinearMap.mem_range_self A u
-  have hAUinR_finrank : Module.finrank F AUinR = Module.finrank F AU := by
-    have e : AUinR ≃ₗ[F] AU :=
+  have hAU_le_R : AU ≤ LinearMap.range A := fun _ ⟨u, _, h⟩ => ⟨u, h⟩
+  have hAUinR_finrank : Module.finrank F AUinR = Module.finrank F AU :=
+    LinearEquiv.finrank_eq
       { toFun := fun x => ⟨x.val.val, x.property⟩
         invFun := fun y => ⟨⟨y.val, hAU_le_R y.property⟩, y.property⟩
         map_add' := fun _ _ => rfl
         map_smul' := fun _ _ => rfl
         left_inv := fun _ => rfl
         right_inv := fun _ => rfl }
-    exact e.finrank_eq
-  -- `A` restricts to a linear equivalence `eA : V' ≃ₗ[F] AUinR`.
   let fV' : V' →ₗ[F] AUinR :=
     { toFun := fun v => ⟨⟨A v.val.val, LinearMap.mem_range_self A v.val.val⟩, ⟨v.val.val,
         v.val.property, rfl⟩⟩
       map_add' := fun x y => by ext; exact map_add A x.val.val y.val.val
       map_smul' := fun c x => by ext; exact map_smul A c x.val.val }
-  have hfV'_inj : Function.Injective fV' := by
-    rw [← LinearMap.ker_eq_bot, Submodule.eq_bot_iff]
-    intro v hv
-    have hvker : v.val ∈ LinearMap.ker Au := by
-      have h0 : A v.val.val = 0 := congrArg (fun z => z.val.val) hv
-      exact h0
-    have hbot : v.val ∈ V' ⊓ LinearMap.ker Au := ⟨v.property, hvker⟩
-    rw [hV'compl.symm.inf_eq_bot, Submodule.mem_bot] at hbot
-    exact Subtype.ext hbot
-  have hfV'_surj : Function.Surjective fV' := by
-    rintro ⟨⟨w, hw⟩, ⟨u, huU, hwu⟩⟩
-    have hsup : (⟨u, huU⟩ : U) ∈ LinearMap.ker Au ⊔ V' := by
-      rw [hV'compl.sup_eq_top]
-      exact Submodule.mem_top
-    obtain ⟨k, hk, v, hv, hkv⟩ := Submodule.mem_sup.mp hsup
-    refine ⟨⟨v, hv⟩, ?_⟩
-    apply Subtype.ext
-    apply Subtype.ext
-    change A v.val = w
-    have hu_eq : u = k.val + v.val := (congrArg Subtype.val hkv).symm
-    have hk0 : A k.val = 0 := hk
-    have hwu' : A u = w := hwu
-    rw [← hwu', hu_eq, map_add, hk0, zero_add]
-  let eA : V' ≃ₗ[F] AUinR := LinearEquiv.ofBijective fV' ⟨hfV'_inj, hfV'_surj⟩
-  -- Step 4: Build the endomorphism `T : V' →ₗ[F] V'` via `proj` and `eA.symm`.
-  have hBU_mem : ∀ u : U, B u.val ∈ LinearMap.range A := by
-    intro u
-    have h0 : qA (B u.val) = 0 := u.property
-    exact (Submodule.Quotient.mk_eq_zero (LinearMap.range A)).mp h0
+  let eA : V' ≃ₗ[F] AUinR := LinearEquiv.ofBijective fV'
+    ⟨by
+      rw [← LinearMap.ker_eq_bot, Submodule.eq_bot_iff]
+      intro v hv
+      have hvker : v.val ∈ LinearMap.ker Au := by
+        have h0 : A v.val.val = 0 := congrArg (fun z => z.val.val) hv
+        exact h0
+      have hbot : v.val ∈ V' ⊓ LinearMap.ker Au := ⟨v.property, hvker⟩
+      rw [hV'compl.symm.inf_eq_bot, Submodule.mem_bot] at hbot
+      exact Subtype.ext hbot,
+     by
+      rintro ⟨⟨w, _⟩, ⟨u, huU, hwu⟩⟩
+      have hsup : (⟨u, huU⟩ : U) ∈ LinearMap.ker Au ⊔ V' :=
+        hV'compl.sup_eq_top.symm ▸ Submodule.mem_top
+      obtain ⟨k, hk, v, hv, hkv⟩ := Submodule.mem_sup.mp hsup
+      refine ⟨⟨v, hv⟩, Subtype.ext (Subtype.ext ?_)⟩
+      have hu_eq : u = k.val + v.val := (congrArg Subtype.val hkv).symm
+      have hwu' : A u = w := hwu
+      change A v.val = w
+      rw [← hwu', hu_eq, map_add, show A k.val = 0 from hk, zero_add]⟩
+  have hBU_mem : ∀ u : U, B u.val ∈ LinearMap.range A :=
+    fun u => (Submodule.Quotient.mk_eq_zero _).mp u.property
   let BU : U →ₗ[F] LinearMap.range A :=
     { toFun := fun u => ⟨B u.val, hBU_mem u⟩
       map_add' := fun x y => by ext; exact map_add B x.val y.val
       map_smul' := fun c x => by ext; exact map_smul B c x.val }
   let T : Module.End F V' := eA.symm.toLinearMap.comp (proj.comp (BU.comp V'.subtype))
-  -- For every `t : F`, `s ≤ finrank (T.eigenspace (-t))`.
   have heigen_ge : ∀ t : F, s ≤ Module.finrank F (T.eigenspace (-t)) := by
     intro t
     let M : V' →ₗ[F] V' := T - (-t) • (1 : Module.End F V')
     have heig_eq : T.eigenspace (-t) = LinearMap.ker M := Module.End.eigenspace_def
     rw [heig_eq]
-    -- Show `eA ∘ M` factors through `(t • A + B)|_U`.
     have hfactor : ∀ v : V',
-        eA (M v) = proj ⟨(t • A + B) v.val.val, by
-          simp only [LinearMap.add_apply, LinearMap.smul_apply]
-          exact Submodule.add_mem _ (Submodule.smul_mem _ t (LinearMap.mem_range_self A v.val.val))
+        eA (M v) = proj ⟨(t • A + B) v.val.val,
+          Submodule.add_mem _ (Submodule.smul_mem _ t (LinearMap.mem_range_self A v.val.val))
             (hBU_mem v.val)⟩ := by
       intro v
       have hM : M v = T v + t • v := by
         simp only [M, LinearMap.sub_apply, LinearMap.smul_apply, neg_smul, sub_neg_eq_add]
         rfl
-      rw [hM, map_add, map_smul]
       have h1 : eA (T v) = proj (BU v.val) := eA.apply_symm_apply (proj (BU v.val))
-      have h2 : proj ⟨A v.val.val, LinearMap.mem_range_self A v.val.val⟩ = eA v :=
-        Submodule.projectionOnto_apply_left hCcompl (eA v)
-      rw [h1, ← h2, ← map_smul, ← map_add]
+      rw [hM, map_add, map_smul, h1, ← Submodule.projectionOnto_apply_left hCcompl (eA v),
+        ← map_smul, ← map_add]
       congr 1
       apply Subtype.ext
       simp only [BU, LinearMap.coe_mk, AddHom.coe_mk, Submodule.coe_add, Submodule.coe_smul,
         LinearMap.add_apply, LinearMap.smul_apply, add_comm]
-    -- Bound `finrank (range M) ≤ finrank (U.map (t • A + B))`.
+      rfl
+    let incl : U.map (t • A + B) →ₗ[F] LinearMap.range A :=
+      { toFun := fun w => ⟨w.val, by
+          obtain ⟨u, huU, hwu⟩ := w.property
+          rw [← hwu]
+          exact Submodule.add_mem _ (Submodule.smul_mem _ t (LinearMap.mem_range_self A u))
+            (hBU_mem ⟨u, huU⟩)⟩
+        map_add' := fun _ _ => rfl
+        map_smul' := fun _ _ => rfl }
+    have hsub : (LinearMap.range M).map eA.toLinearMap ≤ LinearMap.range (proj.comp incl) := by
+      rintro _ ⟨_, ⟨v, rfl⟩, rfl⟩
+      exact ⟨⟨(t • A + B) v.val.val, ⟨v.val.val, v.val.property, rfl⟩⟩, (hfactor v).symm⟩
     have hrkM : Module.finrank F (LinearMap.range M) ≤ Module.finrank F (U.map (t • A + B)) := by
-      let incl : U.map (t • A + B) →ₗ[F] LinearMap.range A :=
-        { toFun := fun w => ⟨w.val, by
-            obtain ⟨u, huU, hwu⟩ := w.property
-            rw [← hwu]
-            simp only [LinearMap.add_apply, LinearMap.smul_apply]
-            exact Submodule.add_mem _ (Submodule.smul_mem _ t (LinearMap.mem_range_self A u))
-              (hBU_mem ⟨u, huU⟩)⟩
-          map_add' := fun _ _ => rfl
-          map_smul' := fun _ _ => rfl }
-      have hsub : (LinearMap.range M).map eA.toLinearMap ≤ LinearMap.range (proj.comp incl) := by
-        rintro _ ⟨_, ⟨v, rfl⟩, rfl⟩
-        refine ⟨⟨(t • A + B) v.val.val, ⟨v.val.val, v.val.property, rfl⟩⟩, ?_⟩
-        exact (hfactor v).symm
-      calc Module.finrank F (LinearMap.range M)
-          = Module.finrank F ((LinearMap.range M).map eA.toLinearMap) :=
-            (LinearEquiv.finrank_map_eq eA (LinearMap.range M)).symm
-        _ ≤ Module.finrank F (LinearMap.range (proj.comp incl)) := Submodule.finrank_mono hsub
-        _ ≤ Module.finrank F (U.map (t • A + B)) := LinearMap.finrank_range_le (proj.comp incl)
+      rw [← LinearEquiv.finrank_map_eq eA (LinearMap.range M)]
+      exact (Submodule.finrank_mono hsub).trans (LinearMap.finrank_range_le (proj.comp incl))
     have hrnM := LinearMap.finrank_range_add_finrank_ker M
-    have hV'dim : Module.finrank F V' = Module.finrank F AU := by
-      rw [eA.finrank_eq, hAUinR_finrank]
+    have hV'dim : Module.finrank F V' = Module.finrank F AU := eA.finrank_eq.trans hAUinR_finrank
     have hsl := hslice_le t
     omega
-  -- Step 5: Sum over `t : F` using independence of eigenspaces.
   have hsum : Fintype.card F * s ≤ Module.finrank F V' := by
-    have h1 : Fintype.card F * s = ∑ _t : F, s := by
-      simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul]
-    rw [h1]
-    calc ∑ t : F, s
-        ≤ ∑ t : F, Module.finrank F (T.eigenspace (-t)) :=
-          Finset.sum_le_sum fun t _ => heigen_ge t
-      _ ≤ Module.finrank F V' :=
-          sum_finrank_le_of_iSupIndep (T.eigenspaces_iSupIndep.comp neg_injective) Finset.univ
-  have hV'le : Module.finrank F V' ≤ r₀ := by
-    rw [eA.finrank_eq, hAUinR_finrank]
-    exact Submodule.finrank_mono hAU_le_R
+    rw [show Fintype.card F * s = ∑ _t : F, s by
+      simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul]]
+    exact (Finset.sum_le_sum fun t _ => heigen_ge t).trans
+      (sum_finrank_le_of_iSupIndep (T.eigenspaces_iSupIndep.comp neg_injective) Finset.univ)
+  have hV'le : Module.finrank F V' ≤ r₀ :=
+    (eA.finrank_eq.trans hAUinR_finrank).le.trans (Submodule.finrank_mono hAU_le_R)
   exact hsum.trans hV'le
 
 /-! ### Section 3: Even alternating rank and alternating pencil division -/
@@ -904,12 +854,13 @@ private theorem dense_rank_division_iter {F U₁ V W : Type*} [Field F] [Fintype
       exact h1
 
 /-- Parametric discrete slice-rank upper bound from analytic rank over any finite field `F` and
-finite-dimensional `F`-vector spaces `U, V, W`: for any `L, ρ₀ : ℕ` with `ρ₀ < |F| ^ L` and
+finite-dimensional `F`-vector spaces `V, W` (with `[Fintype U]`): for any `L, ρ₀ : ℕ` with
+`ρ₀ < |F| ^ L` and
 `|F| ^ (-(ρ₀ + 1 : ℤ)) < (1 - |F|⁻¹) ^ 2 * |F| ^ (-(trilinearAnalyticRank T + L))`,
 `trilinearSliceRank T ≤ ⌈trilinearAnalyticRank T⌉₊ + 2 * ∑ j ∈ Finset.range L, ρ₀ / |F| ^ j`. -/
 theorem trilinearSliceRank_le_ceil_add_two_mul_sum_div
     {F U V W : Type*} [Field F] [Fintype F]
-    [AddCommGroup U] [Module F U] [Fintype U] [FiniteDimensional F U]
+    [AddCommGroup U] [Module F U] [Fintype U]
     [AddCommGroup V] [Module F V] [FiniteDimensional F V]
     [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) {L ρ₀ : ℕ}
@@ -920,6 +871,7 @@ theorem trilinearSliceRank_le_ceil_add_two_mul_sum_div
     trilinearSliceRank T ≤
       ⌈trilinearAnalyticRank T⌉₊ + 2 * ∑ j ∈ Finset.range L, ρ₀ / Fintype.card F ^ j := by
   classical
+  have : FiniteDimensional F U := Module.Finite.of_finite
   have : Finite V := Finite.of_surjective _ (Module.finBasis F V).equivFun.symm.surjective
   have : Fintype V := Fintype.ofFinite V
   let q : ℕ := Fintype.card F
@@ -932,100 +884,61 @@ theorem trilinearSliceRank_le_ceil_add_two_mul_sum_div
     exact_mod_cast Fintype.card_pos_iff.mpr ⟨(0 : U)⟩
   have hVpos : (0 : ℝ) < (Fintype.card V : ℝ) := by
     exact_mod_cast Fintype.card_pos_iff.mpr ⟨(0 : V)⟩
-  -- Define mode-2 slices `M v : U →ₗ[F] W →ₗ[F] F := fun u => T u v`.
   let M : V →ₗ[F] U →ₗ[F] W →ₗ[F] F := T.flip
   let G : Finset V := Finset.univ.filter fun v =>
     Module.finrank F U - Module.finrank F (LinearMap.ker (M v)) ≤ k
   let B : Finset U := Finset.univ.filter fun u => ρ₀ < Module.finrank F (LinearMap.range (T u))
-  -- Step 1: Double-counting `∑ v : V, |ker (M v)| = |V| * |U| * q ^ (-a)`.
   have hdouble : (∑ v : V, (Fintype.card (LinearMap.ker (M v)) : ℝ)) =
       (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a) := by
     have hcount : ∑ v : V, (Finset.univ.filter fun u : U => T u v = 0).card =
         ∑ u : U, (Finset.univ.filter fun v : V => T u v = 0).card := by
       simp_rw [Finset.card_filter]
       exact Finset.sum_comm
-    have hL : ∀ v : V, Fintype.card (LinearMap.ker (M v)) =
-        (Finset.univ.filter fun u : U => T u v = 0).card := by
-      intro v
-      rw [Fintype.card_subtype]
-      congr 1
-    have hR : ∀ u : U, (Fintype.card (LinearMap.ker (T u)) : ℝ) =
-        ((Finset.univ.filter fun v : V => T u v = 0).card : ℝ) := by
-      intro u
-      exact_mod_cast (Fintype.card_subtype (p := fun v : V => T u v = 0))
     calc (∑ v : V, (Fintype.card (LinearMap.ker (M v)) : ℝ))
-        = (∑ v : V, ((Finset.univ.filter fun u : U => T u v = 0).card : ℝ)) := by
-          refine Finset.sum_congr rfl fun v _ => by exact_mod_cast hL v
-      _ = (∑ u : U, ((Finset.univ.filter fun v : V => T u v = 0).card : ℝ)) := by
+        = ∑ v : V, ((Finset.univ.filter fun u : U => T u v = 0).card : ℝ) :=
+          Finset.sum_congr rfl fun v _ => by exact_mod_cast Fintype.card_subtype _
+      _ = ∑ u : U, ((Finset.univ.filter fun v : V => T u v = 0).card : ℝ) := by
           exact_mod_cast hcount
-      _ = ∑ u : U, (Fintype.card (LinearMap.ker (T u)) : ℝ) := by
-          refine Finset.sum_congr rfl fun u _ => (hR u).symm
-      _ = ∑ u : U, (Fintype.card V : ℝ) *
-            qR ^ (-(Module.finrank F (LinearMap.range (T u)) : ℤ)) := by
-          refine Finset.sum_congr rfl fun u _ => card_ker_eq_mul_zpow_neg_finrank (T u)
+      _ = ∑ u : U, (Fintype.card (LinearMap.ker (T u)) : ℝ) :=
+          Finset.sum_congr rfl fun u _ => by exact_mod_cast (Fintype.card_subtype _).symm
       _ = (Fintype.card V : ℝ) *
             ∑ u : U, qR ^ (-(Module.finrank F (LinearMap.range (T u)) : ℤ)) := by
-          rw [← Finset.mul_sum]
+          rw [Finset.mul_sum]
+          exact Finset.sum_congr rfl fun u _ => card_ker_eq_mul_zpow_neg_finrank (T u)
       _ = (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a) := by
           dsimp only [qR, q, a]
           rw [rpow_neg_trilinearAnalyticRank T]
           field_simp [hUpos.ne']
-  -- Step 2: Lower bound on `∑ v ∈ G, |ker (M v)|`.
   have hGsum : (1 - qR⁻¹) * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a) ≤
       ∑ v ∈ G, (Fintype.card (LinearMap.ker (M v)) : ℝ) := by
+    have hterm : ∀ v ∈ Finset.univ \ G, (Fintype.card (LinearMap.ker (M v)) : ℝ) ≤
+        (Fintype.card U : ℝ) * (qR⁻¹ * qR ^ (-a)) := by
+      intro v hv
+      have hgt : k < Module.finrank F (LinearMap.range (M v)) := by
+        have hrn := LinearMap.finrank_range_add_finrank_ker (M v)
+        simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, G, Finset.mem_filter, not_le] at hv
+        omega
+      rw [card_ker_eq_mul_zpow_neg_finrank (M v), ← Real.rpow_intCast]
+      refine mul_le_mul_of_nonneg_left ?_ hUpos.le
+      rw [← Real.rpow_neg_one, ← Real.rpow_add hqpos]
+      refine Real.rpow_le_rpow_of_exponent_le hq1.le ?_
+      have hkge : a ≤ (k : ℝ) := Nat.le_ceil a
+      cast_linarith [hkge, hgt]
     have hnotG : ∑ v ∈ Finset.univ \ G, (Fintype.card (LinearMap.ker (M v)) : ℝ) ≤
-        qR⁻¹ * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a) := by
-      have hterm : ∀ v ∈ Finset.univ \ G, (Fintype.card (LinearMap.ker (M v)) : ℝ) ≤
-          (Fintype.card U : ℝ) * (qR⁻¹ * qR ^ (-a)) := by
-        intro v hv
-        have hgt : k < Module.finrank F U - Module.finrank F (LinearMap.ker (M v)) := by
-          simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, G, Finset.mem_filter,
-            not_le] at hv
-          exact hv
-        have hker_le : Module.finrank F (LinearMap.ker (M v)) ≤ Module.finrank F U :=
-          Submodule.finrank_le _
-        have hUcard : (Fintype.card U : ℝ) = qR ^ Module.finrank F U := by
-          dsimp only [qR, q]
-          exact_mod_cast Module.card_eq_pow_finrank (K := F) (V := U)
-        have hKcard : (Fintype.card (LinearMap.ker (M v)) : ℝ) =
-            qR ^ Module.finrank F (LinearMap.ker (M v)) := by
-          dsimp only [qR, q]
-          exact_mod_cast card_submodule_eq_pow (LinearMap.ker (M v))
-        let c : ℕ := Module.finrank F U - Module.finrank F (LinearMap.ker (M v))
-        have hKeq : (Fintype.card (LinearMap.ker (M v)) : ℝ) =
-            (Fintype.card U : ℝ) * qR ^ (-(c : ℝ)) := by
-          rw [hUcard, hKcard, Real.rpow_neg hqpos.le, Real.rpow_natCast]
-          have hadd : Module.finrank F (LinearMap.ker (M v)) + c = Module.finrank F U :=
-            Nat.add_sub_of_le hker_le
-          rw [← hadd, pow_add, mul_assoc, mul_inv_cancel₀ (pow_ne_zero _ hqpos.ne'), mul_one]
-        rw [hKeq]
-        refine mul_le_mul_of_nonneg_left ?_ hUpos.le
-        have hexp : -(c : ℝ) ≤ -(1 : ℝ) + (-a) := by
-          have hkge : a ≤ (k : ℝ) := Nat.le_ceil a
-          cast_linarith [hkge, hgt]
-        calc qR ^ (-(c : ℝ))
-            ≤ qR ^ (-(1 : ℝ) + (-a)) := Real.rpow_le_rpow_of_exponent_le hq1.le hexp
-          _ = qR⁻¹ * qR ^ (-a) := by rw [Real.rpow_add hqpos, Real.rpow_neg_one]
-      calc ∑ v ∈ Finset.univ \ G, (Fintype.card (LinearMap.ker (M v)) : ℝ)
-          ≤ ∑ _v ∈ Finset.univ \ G, (Fintype.card U : ℝ) * (qR⁻¹ * qR ^ (-a)) :=
-            Finset.sum_le_sum hterm
-        _ = ((Finset.univ \ G).card : ℝ) * ((Fintype.card U : ℝ) * (qR⁻¹ * qR ^ (-a))) := by
-            simp only [Finset.sum_const, nsmul_eq_mul]
-        _ ≤ (Fintype.card V : ℝ) * ((Fintype.card U : ℝ) * (qR⁻¹ * qR ^ (-a))) := by
-            refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-            exact_mod_cast (Finset.card_le_univ (Finset.univ \ G))
-        _ = qR⁻¹ * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a) := by ring
+        qR⁻¹ * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a) :=
+      (Finset.sum_le_sum hterm).trans <| by
+        rw [Finset.sum_const, nsmul_eq_mul]
+        have hle : ((Finset.univ \ G).card : ℝ) ≤ (Fintype.card V : ℝ) := by
+          exact_mod_cast Finset.card_le_univ (Finset.univ \ G)
+        have hnn : 0 ≤ (Fintype.card U : ℝ) * (qR⁻¹ * qR ^ (-a)) := by positivity
+        linarith [mul_le_mul_of_nonneg_right hle hnn]
     have hsplit : (∑ v ∈ G, (Fintype.card (LinearMap.ker (M v)) : ℝ)) +
         (∑ v ∈ Finset.univ \ G, (Fintype.card (LinearMap.ker (M v)) : ℝ)) =
         ∑ v : V, (Fintype.card (LinearMap.ker (M v)) : ℝ) :=
       Finset.sum_add_sum_compl G _
     linarith
-  -- Step 3: Upper bound on `∑ v ∈ G, |ker (M v) ∩ B|`.
   have hBsum : ∑ v ∈ G, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ) ≤
       (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ)) := by
-    have hsub : ∑ v ∈ G, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ) ≤
-        ∑ v : V, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ) :=
-      Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _
     have hswap : ∑ v : V, (Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card =
         ∑ u ∈ B, (Finset.univ.filter fun v : V => T u v = 0).card := by
       simp_rw [Finset.card_filter]
@@ -1036,41 +949,30 @@ theorem trilinearSliceRank_le_ceil_add_two_mul_sum_div
           simp only [hu, and_true, and_false, ↓reduceIte, Finset.sum_const_zero]
       simp_rw [h1, Finset.sum_ite_mem, Finset.univ_inter]
     calc ∑ v ∈ G, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ)
-        ≤ ∑ v : V, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ) := hsub
-      _ = ∑ u ∈ B, ((Finset.univ.filter fun v : V => T u v = 0).card : ℝ) := by
-          exact_mod_cast hswap
+        ≤ ∑ v : V, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ) :=
+          Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.cast_nonneg _
       _ = ∑ u ∈ B, (Fintype.card (LinearMap.ker (T u)) : ℝ) := by
-          refine Finset.sum_congr rfl fun u _ => ?_
-          exact_mod_cast (Fintype.card_subtype (p := fun v : V => T u v = 0)).symm
-      _ = ∑ u ∈ B, (Fintype.card V : ℝ) *
-            qR ^ (-(Module.finrank F (LinearMap.range (T u)) : ℤ)) := by
-          refine Finset.sum_congr rfl fun u _ => card_ker_eq_mul_zpow_neg_finrank (T u)
-      _ ≤ ∑ _u ∈ B, (Fintype.card V : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ)) := by
-          refine Finset.sum_le_sum fun u hu => ?_
-          refine mul_le_mul_of_nonneg_left ?_ hVpos.le
-          have hgt : ρ₀ + 1 ≤ Module.finrank F (LinearMap.range (T u)) :=
-            (Finset.mem_filter.mp hu).2
-          have hexp : -(Module.finrank F (LinearMap.range (T u)) : ℤ) ≤ -(ρ₀ + 1 : ℤ) := by
-            omega
-          exact zpow_le_zpow_right₀ hq1.le hexp
-      _ = (B.card : ℝ) * ((Fintype.card V : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ))) := by
-          simp only [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ (Fintype.card U : ℝ) * ((Fintype.card V : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ))) := by
-          refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-          exact_mod_cast Finset.card_le_univ B
-      _ = (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ)) := by ring
-  -- Step 4: Extract `v₀ ∈ G` with `|ker (M v₀) ∩ B| < α * |ker (M v₀)|`,
-  -- where `α = (1 - q⁻¹) * q ^ (-L)`.
+          rw [show (∑ v : V, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ)) =
+            ∑ u ∈ B, ((Finset.univ.filter fun v : V => T u v = 0).card : ℝ) by exact_mod_cast hswap]
+          exact Finset.sum_congr rfl fun u _ => by exact_mod_cast (Fintype.card_subtype _).symm
+      _ ≤ ∑ _u ∈ B, (Fintype.card V : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ)) :=
+          Finset.sum_le_sum fun u hu => by
+            rw [card_ker_eq_mul_zpow_neg_finrank (T u)]
+            have hgt : ρ₀ + 1 ≤ Module.finrank F (LinearMap.range (T u)) :=
+              (Finset.mem_filter.mp hu).2
+            exact mul_le_mul_of_nonneg_left (zpow_le_zpow_right₀ hq1.le (by omega)) hVpos.le
+      _ ≤ (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ)) := by
+          rw [Finset.sum_const, nsmul_eq_mul]
+          have hBcard : (B.card : ℝ) ≤ (Fintype.card U : ℝ) := by
+            exact_mod_cast Finset.card_le_univ B
+          have hnn : 0 ≤ (Fintype.card V : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ)) := by positivity
+          linarith [mul_le_mul_of_nonneg_right hBcard hnn]
   let α : ℝ := (1 - qR⁻¹) * qR ^ (-(L : ℝ))
   have hstrict :
       ∑ v ∈ G, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ) <
         α * ∑ v ∈ G, (Fintype.card (LinearMap.ker (M v)) : ℝ) := by
-    have hαpos : 0 < α := by
-      have h1 : (0 : ℝ) < 1 - qR⁻¹ := by
-        rw [sub_pos, inv_lt_one_iff₀]
-        exact Or.inr hq1
-      exact mul_pos h1 (Real.rpow_pos_of_pos hqpos _)
-    have hprod_pos : 0 < (Fintype.card V : ℝ) * (Fintype.card U : ℝ) := mul_pos hVpos hUpos
+    have hαpos : 0 < α :=
+      mul_pos (sub_pos.mpr (inv_lt_one_iff₀.mpr (Or.inr hq1))) (Real.rpow_pos_of_pos hqpos _)
     have htail' : (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-(ρ₀ + 1 : ℤ)) <
         α * ((1 - qR⁻¹) * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a)) := by
       have hrhs : α * ((1 - qR⁻¹) * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a)) =
@@ -1080,93 +982,66 @@ theorem trilinearSliceRank_le_ceil_add_two_mul_sum_div
           rw [← Real.rpow_add hqpos]
           congr 1
           ring
-        simp only [α]
-        calc (1 - qR⁻¹) * qR ^ (-(L : ℝ)) *
-              ((1 - qR⁻¹) * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * qR ^ (-a))
-            = (Fintype.card V : ℝ) * (Fintype.card U : ℝ) *
-                ((1 - qR⁻¹) ^ 2 * (qR ^ (-(L : ℝ)) * qR ^ (-a))) := by ring
-          _ = (Fintype.card V : ℝ) * (Fintype.card U : ℝ) *
-                ((1 - qR⁻¹) ^ 2 * qR ^ (-(a + (L : ℝ)))) := by rw [hpow]
+        dsimp only [α]
+        linear_combination
+          (1 - qR⁻¹) ^ 2 * (Fintype.card V : ℝ) * (Fintype.card U : ℝ) * hpow
       rw [hrhs]
-      exact mul_lt_mul_of_pos_left htail hprod_pos
+      exact mul_lt_mul_of_pos_left htail (mul_pos hVpos hUpos)
     exact (hBsum.trans_lt htail').trans_le (mul_le_mul_of_nonneg_left hGsum hαpos.le)
   have hex_v : ∃ v₀ ∈ G,
       ((Finset.univ.filter fun u : U => T u v₀ = 0 ∧ u ∈ B).card : ℝ) <
         α * (Fintype.card (LinearMap.ker (M v₀)) : ℝ) := by
     by_contra hall
     push Not at hall
-    have hge : α * ∑ v ∈ G, (Fintype.card (LinearMap.ker (M v)) : ℝ) ≤
-        ∑ v ∈ G, ((Finset.univ.filter fun u : U => T u v = 0 ∧ u ∈ B).card : ℝ) := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_le_sum hall
-    linarith
+    linarith [Finset.mul_sum G (fun v : V => (Fintype.card (LinearMap.ker (M v)) : ℝ)) α,
+      Finset.sum_le_sum hall]
   obtain ⟨v₀, hv₀G, hv₀bad⟩ := hex_v
   let U₁ : Submodule F U := LinearMap.ker (M v₀)
   have hU₁cod : Module.finrank F U - Module.finrank F U₁ ≤ k := (Finset.mem_filter.mp hv₀G).2
-  -- Step 5: Run `L` rounds of dense-subset pencil rank division on `U₁`.
   let T₁ : U₁ →ₗ[F] V →ₗ[F] W →ₗ[F] F := T.domRestrict U₁
   let S₀ : Finset U₁ := Finset.univ.filter fun u => Module.finrank F (LinearMap.range (T₁ u)) ≤ ρ₀
   have hbad_eq : (Finset.univ \ S₀).card =
       (Finset.univ.filter fun u : U => T u v₀ = 0 ∧ u ∈ B).card := by
-    refine Finset.card_bij (fun (u : U₁) _ => u.val) ?_ ?_ ?_
+    refine Finset.card_bij (fun (u : U₁) _ => u.val) ?_ (fun _ _ _ _ h => Subtype.ext h) ?_
     · intro u hu
-      simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, S₀, Finset.mem_filter,
-        not_le] at hu
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, B]
-      exact ⟨u.property, hu⟩
-    · intro u₁ _ u₂ _ h
-      exact Subtype.ext h
+      simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, S₀, Finset.mem_filter, not_le] at hu
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, u.property,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hu⟩⟩
     · intro u hu
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, B] at hu
-      refine ⟨⟨u, hu.1⟩, ?_, rfl⟩
-      simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, S₀, Finset.mem_filter, not_le]
-      exact hu.2
+      obtain ⟨_, hu1, hu2⟩ := Finset.mem_filter.mp hu
+      exact ⟨⟨u, hu1⟩, by
+        simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, S₀, Finset.mem_filter, not_le]
+        exact (Finset.mem_filter.mp hu2).2, rfl⟩
   have hbad_lt_real : (q ^ L : ℝ) * ((Finset.univ \ S₀).card : ℝ) <
       (1 - qR⁻¹) * (Fintype.card U₁ : ℝ) := by
-    have hqLpos : (0 : ℝ) < qR ^ (L : ℝ) := Real.rpow_pos_of_pos hqpos _
-    have h1 := mul_lt_mul_of_pos_left hv₀bad hqLpos
+    have h1 := mul_lt_mul_of_pos_left hv₀bad (Real.rpow_pos_of_pos hqpos (L : ℝ))
     have hcancel : qR ^ (L : ℝ) * α = 1 - qR⁻¹ := by
-      simp only [α]
+      dsimp only [α]
       rw [mul_left_comm, ← Real.rpow_add hqpos, add_neg_cancel, Real.rpow_zero, mul_one]
-    rw [← mul_assoc, hcancel] at h1
-    rw [hbad_eq]
+    rw [← mul_assoc, hcancel, ← hbad_eq] at h1
     simpa only [Real.rpow_natCast, Nat.cast_pow] using h1
   have hbad0 : q ^ L * (Finset.univ \ S₀).card < Fintype.card U₁ := by
-    have h1 : (q ^ L : ℝ) * ((Finset.univ \ S₀).card : ℝ) < (Fintype.card U₁ : ℝ) := by
-      have hU₁pos : (0 : ℝ) < (Fintype.card U₁ : ℝ) := by
-        exact_mod_cast Fintype.card_pos_iff.mpr ⟨(0 : U₁)⟩
-      have hlt : 1 - qR⁻¹ < 1 := by
-        have : (0 : ℝ) < qR⁻¹ := inv_pos.mpr hqpos
-        linarith
-      exact hbad_lt_real.trans (by nlinarith)
+    have hU₁pos : (0 : ℝ) < (Fintype.card U₁ : ℝ) := by
+      exact_mod_cast Fintype.card_pos_iff.mpr ⟨(0 : U₁)⟩
+    have h1 : (q ^ L : ℝ) * ((Finset.univ \ S₀).card : ℝ) < (Fintype.card U₁ : ℝ) :=
+      hbad_lt_real.trans (by nlinarith [inv_pos.mpr hqpos])
     exact_mod_cast (by simpa only [Nat.cast_mul, Nat.cast_pow] using h1 :
       ((q ^ L * (Finset.univ \ S₀).card : ℕ) : ℝ) < (Fintype.card U₁ : ℝ))
-  have hS₀ : ∀ u ∈ S₀, Module.finrank F (LinearMap.range (T₁ u)) ≤ ρ₀ :=
-    fun u hu => (Finset.mem_filter.mp hu).2
   obtain ⟨VL, WL, SL, hVLcod, hWLcod, hSLbad, hSLrk⟩ :=
-    dense_rank_division_iter T₁ S₀ ρ₀ L hS₀ hbad0
-  -- Step 6: Since `ρ₀ < q ^ L`, every `u ∈ SL` vanishes on `VL × WL`;
-  -- since `|SL| > |U₁| / q`, the vanishing kernel subspace equals all of `U₁`.
+    dense_rank_division_iter T₁ S₀ ρ₀ L (fun _ hu => (Finset.mem_filter.mp hu).2) hbad0
   let TL : U₁ →ₗ[F] VL →ₗ[F] WL →ₗ[F] F := restrictTrilinear T₁ VL WL
-  have hSL_ker : ∀ u ∈ SL, u ∈ LinearMap.ker TL := by
-    intro u hu
-    have h0 : Module.finrank F (LinearMap.range (TL u)) = 0 := by
-      have hle := hSLrk u hu
-      rw [Nat.div_eq_of_lt hρL] at hle
-      exact Nat.le_zero.mp hle
-    have hbot : LinearMap.range (TL u) = ⊥ := Submodule.finrank_eq_zero.mp h0
+  have hSL_ker : ∀ u ∈ SL, u ∈ LinearMap.ker TL := fun u hu => by
+    have hbot : LinearMap.range (TL u) = ⊥ :=
+      Submodule.finrank_eq_zero.mp (Nat.le_zero.mp (Nat.div_eq_of_lt hρL ▸ hSLrk u hu))
     rw [LinearMap.mem_ker]
     ext v w
-    have hmem : TL u v ∈ LinearMap.range (TL u) := LinearMap.mem_range_self (TL u) v
-    rw [hbot, Submodule.mem_bot] at hmem
-    exact LinearMap.congr_fun hmem w
+    have hmem : TL u v ∈ (⊥ : Submodule F (WL →ₗ[F] F)) := hbot ▸ LinearMap.mem_range_self (TL u) v
+    exact LinearMap.congr_fun ((Submodule.mem_bot F).mp hmem) w
   have hker_top : LinearMap.ker TL = ⊤ := by
     by_contra hne
-    have hlt_dim : Module.finrank F (LinearMap.ker TL) < Module.finrank F U₁ :=
-      Submodule.finrank_lt hne
     have hker_card : q * Fintype.card (LinearMap.ker TL) ≤ Fintype.card U₁ := by
       rw [card_submodule_eq_pow (LinearMap.ker TL), card_submodule_eq_pow U₁, ← pow_succ']
-      exact Nat.pow_le_pow_right Fintype.card_pos hlt_dim
+      exact Nat.pow_le_pow_right Fintype.card_pos (Submodule.finrank_lt hne)
     have hSL_le_ker : SL.card ≤ Fintype.card (LinearMap.ker TL) := by
       rw [Fintype.card_subtype]
       exact Finset.card_le_card fun u hu => Finset.mem_filter.mpr ⟨Finset.mem_univ u, hSL_ker u hu⟩
@@ -1176,28 +1051,23 @@ theorem trilinearSliceRank_le_ceil_add_two_mul_sum_div
     have hSLbad_real : ((Finset.univ \ SL).card : ℝ) < (1 - qR⁻¹) * (Fintype.card U₁ : ℝ) :=
       (by exact_mod_cast hSLbad : ((Finset.univ \ SL).card : ℝ) ≤
         (q ^ L : ℝ) * ((Finset.univ \ S₀).card : ℝ)).trans_lt hbad_lt_real
-    have hSL_gt : qR⁻¹ * (Fintype.card U₁ : ℝ) < (SL.card : ℝ) := by
-      have hcast : (SL.card : ℝ) + ((Finset.univ \ SL).card : ℝ) = (Fintype.card U₁ : ℝ) := by
-        exact_mod_cast hSL_compl
-      linarith
+    have hmul : qR * (SL.card : ℝ) ≤ (Fintype.card U₁ : ℝ) := by
+      have hnat : q * SL.card ≤ Fintype.card U₁ :=
+        (Nat.mul_le_mul_left q hSL_le_ker).trans hker_card
+      dsimp only [qR]
+      exact_mod_cast hnat
     have hSL_le_real : (SL.card : ℝ) ≤ qR⁻¹ * (Fintype.card U₁ : ℝ) := by
-      have hmul : qR * (SL.card : ℝ) ≤ (Fintype.card U₁ : ℝ) := by
-        have hnat : q * SL.card ≤ Fintype.card U₁ :=
-          (Nat.mul_le_mul_left q hSL_le_ker).trans hker_card
-        dsimp only [qR]
-        exact_mod_cast hnat
       rw [inv_mul_eq_div, le_div_iff₀' hqpos]
       exact hmul
-    linarith
-  refine trilinearSliceRank_le U₁ VL WL ?_ ?_
+    cast_linarith [hSL_compl, hSLbad_real, hSL_le_real]
+  refine trilinearSliceRank_le U₁ VL WL ?_ fun u hu v hv w hw => ?_
   · change (Module.finrank F U - Module.finrank F U₁) +
         (Module.finrank F V - Module.finrank F VL) +
         (Module.finrank F W - Module.finrank F WL) ≤
         k + 2 * ∑ j ∈ Finset.range L, ρ₀ / Fintype.card F ^ j
     omega
-  · intro u hu v hv w hw
-    have hmem : (⟨u, hu⟩ : U₁) ∈ LinearMap.ker TL := by rw [hker_top]; exact Submodule.mem_top
-    exact LinearMap.congr_fun (LinearMap.congr_fun hmem ⟨v, hv⟩) ⟨w, hw⟩
+  have hmem : (⟨u, hu⟩ : U₁) ∈ LinearMap.ker TL := hker_top.symm ▸ Submodule.mem_top
+  exact LinearMap.congr_fun (LinearMap.congr_fun hmem ⟨v, hv⟩) ⟨w, hw⟩
 
 /-- Elementary digit-tail upper bound: for `q ≥ 2`, `1 ≤ r`, and `r < q ^ L`,
 `(q - 1) * ∑ j ∈ Finset.range L, r / q ^ j ≤ q * r - 1`. -/
@@ -1254,13 +1124,25 @@ private theorem add_one_lt_mul_pow {q : ℕ} (hq : 3 ≤ q) (m : ℕ) :
   have h2 : 2 ≤ q * (q - 1) := by nlinarith
   nlinarith
 
+private theorem tail_bound_of_rpow_le {q ρ₀ L δ : ℕ} {a : ℝ} (hq : 2 ≤ q)
+    (hsq : (q : ℝ) ^ (-(δ : ℝ)) ≤ (1 - (q : ℝ)⁻¹) ^ 2) (hexp : a + (L : ℝ) + (δ : ℝ) < ρ₀ + 1) :
+    (q : ℝ) ^ (-(ρ₀ + 1 : ℤ)) < (1 - (q : ℝ)⁻¹) ^ 2 * (q : ℝ) ^ (-(a + (L : ℝ))) := by
+  have hq1 : (1 : ℝ) < (q : ℝ) := by exact_mod_cast hq
+  have hqpos : (0 : ℝ) < (q : ℝ) := by linarith
+  have hlt : (q : ℝ) ^ (-(ρ₀ + 1 : ℤ)) < (q : ℝ) ^ (-(δ : ℝ)) * (q : ℝ) ^ (-(a + (L : ℝ))) := by
+    rw [← Real.rpow_add hqpos, ← Real.rpow_intCast]
+    refine Real.rpow_lt_rpow_of_exponent_lt hq1 ?_
+    cast_linarith [hexp]
+  exact hlt.trans_le (mul_le_mul_of_nonneg_right hsq (Real.rpow_pos_of_pos hqpos _).le)
+
 /-- All-finite-field trilinear slice-vs-analytic rank bound: over every finite field `F` of size
-`q = Fintype.card F` and finite-dimensional `F`-vector spaces `U, V, W`, every trilinear form
-`T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` of analytic rank `a = trilinearAnalyticRank T` satisfies
+`q = Fintype.card F` and finite-dimensional `F`-vector spaces `V, W` (with `[Fintype U]`), every
+trilinear form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` of analytic rank `a = trilinearAnalyticRank T`
+satisfies
 `(trilinearSliceRank T : ℝ) ≤ (4 + 2 / (q - 1)) * a + (2 + 2 / (q - 1)) * Real.logb q (a + 1) + Cq`
 with `Cq = 19` for `q = 2`, `Cq = 9` for `q = 3`, and `Cq = 8` for `q ≥ 4`. -/
 theorem trilinearSliceRank_le_of_analyticRank {F U V W : Type*} [Field F] [Fintype F]
-    [AddCommGroup U] [Module F U] [Fintype U] [FiniteDimensional F U]
+    [AddCommGroup U] [Module F U] [Fintype U]
     [AddCommGroup V] [Module F V] [FiniteDimensional F V]
     [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) :
@@ -1269,225 +1151,152 @@ theorem trilinearSliceRank_le_of_analyticRank {F U V W : Type*} [Field F] [Finty
     let Cq : ℝ := if q = 2 then 19 else if q = 3 then 9 else 8
     (trilinearSliceRank T : ℝ) ≤
       (4 + 2 / ((q : ℝ) - 1)) * a + (2 + 2 / ((q : ℝ) - 1)) * Real.logb q (a + 1) + Cq := by
+  have : FiniteDimensional F U := Module.Finite.of_finite
   intro q a Cq
   have hq2 : 2 ≤ q := Fintype.one_lt_card
   have hq1 : (1 : ℝ) < (q : ℝ) := one_lt_card_field F
   have hqpos : (0 : ℝ) < (q : ℝ) := by linarith
   have hqm1 : (0 : ℝ) < (q : ℝ) - 1 := by linarith
   have ha : 0 ≤ a := trilinearAnalyticRank_nonneg T
-  have hlog_nonneg : 0 ≤ Real.logb (q : ℝ) (a + 1) :=
-    Real.logb_nonneg hq1 (by linarith)
-  by_cases hqeq2 : q = 2
-  · -- Case `q = 2`: `Cq = 19`, bound is `6 * a + 4 * log₂(a + 1) + 19`.
-    have hCq : Cq = 19 := by simp only [Cq, hqeq2, ↓reduceIte]
-    have hqR : (q : ℝ) = 2 := by exact_mod_cast hqeq2
-    rw [hCq, hqR]
-    by_cases ha1 : a < 1
-    · -- Subcase `a < 1`: take `L = 3, ρ₀ = 5 < 8`.
-      have hdisc := trilinearSliceRank_le_ceil_add_two_mul_sum_div T (L := 3) (ρ₀ := 5)
-        (by rw [show Fintype.card F = 2 from hqeq2]; decide)
-        (by
-          rw [show (Fintype.card F : ℝ) = 2 from hqR]
-          have h1 : (1 - (2 : ℝ)⁻¹) ^ 2 = (2 : ℝ) ^ (-(2 : ℝ)) := by norm_num
-          rw [h1, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2), ← Real.rpow_intCast]
-          refine Real.rpow_lt_rpow_of_exponent_lt (by norm_num) ?_
-          cast_linarith [ha1])
-      have hceil : ⌈a⌉₊ ≤ 1 := Nat.ceil_le.mpr (by cast_linarith [ha1])
-      have hsum : ∑ j ∈ Finset.range 3, 5 / Fintype.card F ^ j = 8 := by
-        rw [show Fintype.card F = 2 from hqeq2]
-        decide
-      have hsrk : trilinearSliceRank T ≤ 17 := by
-        have hd : trilinearSliceRank T ≤ ⌈a⌉₊ + 2 * ∑ j ∈ Finset.range 3, 5 / Fintype.card F ^ j :=
-          hdisc
-        omega
-      have hlog2 : 0 ≤ Real.logb 2 (a + 1) := by simpa only [hqR] using hlog_nonneg
-      cast_linarith [hsrk, ha, hlog2]
-    · -- Subcase `1 ≤ a`: `n = ⌊a⌋₊ ≥ 1`, `m = Nat.log 2 (n + 1) ≥ 1`, `L = m + 2`, `ρ₀ = n+m+4`.
-      push Not at ha1
-      let n : ℕ := ⌊a⌋₊
-      have hn1 : 1 ≤ n := Nat.le_floor (by exact_mod_cast ha1)
-      have hn_le : (n : ℝ) ≤ a := Nat.floor_le ha
-      have ha_lt : a < (n : ℝ) + 1 := Nat.lt_floor_add_one a
-      let m : ℕ := Nat.log 2 (n + 1)
-      have hm1 : 1 ≤ m := Nat.le_log_of_pow_le (by decide : 1 < 2) (by omega : 2 ^ 1 ≤ n + 1)
-      have hm_pow : 2 ^ m ≤ n + 1 := Nat.pow_log_le_self 2 (by omega)
-      have hn_lt : n + 1 < 2 ^ (m + 1) := Nat.lt_pow_succ_log_self (by decide) (n + 1)
-      let L : ℕ := m + 2
-      let ρ₀ : ℕ := n + m + 4
-      have hρL : ρ₀ < Fintype.card F ^ L := by
-        rw [show Fintype.card F = 2 from hqeq2]
-        have hstep := add_two_lt_pow_two_succ m hm1
-        have hpow : 2 ^ (m + 2) = 2 ^ (m + 1) + 2 ^ (m + 1) := by rw [pow_succ, mul_two]
-        change n + m + 4 < 2 ^ (m + 2)
-        omega
-      have hdisc := trilinearSliceRank_le_ceil_add_two_mul_sum_div T (L := L) (ρ₀ := ρ₀) hρL
-        (by
-          rw [show (Fintype.card F : ℝ) = 2 from hqR]
-          have h1 : (1 - (2 : ℝ)⁻¹) ^ 2 = (2 : ℝ) ^ (-(2 : ℝ)) := by norm_num
-          rw [h1, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2), ← Real.rpow_intCast]
-          refine Real.rpow_lt_rpow_of_exponent_lt (by norm_num) ?_
-          push_cast [ρ₀, L]
-          change -((n : ℝ) + (m : ℝ) + 4 + 1) < -(2 : ℝ) + -(a + ((m : ℝ) + 2))
-          linarith)
-      have hsum_le : ∑ j ∈ Finset.range L, ρ₀ / Fintype.card F ^ j ≤ 2 * ρ₀ - 1 := by
-        have h := mul_sum_div_pow_le (q := Fintype.card F) (r := ρ₀) (L := L) hq2 (by omega) hρL
-        rw [show Fintype.card F = 2 from hqeq2] at h ⊢
-        omega
-      have hsrk_nat : trilinearSliceRank T ≤ ⌈a⌉₊ + 2 * (2 * ρ₀ - 1) := by
-        have hd : trilinearSliceRank T ≤
-            ⌈a⌉₊ + 2 * ∑ j ∈ Finset.range L, ρ₀ / Fintype.card F ^ j := hdisc
-        omega
-      have hsrk_real : (trilinearSliceRank T : ℝ) ≤ (⌈a⌉₊ : ℝ) + 4 * (ρ₀ : ℝ) - 2 := by
-        have h2 : 1 ≤ 2 * ρ₀ := by omega
-        have hc : (trilinearSliceRank T : ℝ) ≤ ((⌈a⌉₊ + 2 * (2 * ρ₀ - 1) : ℕ) : ℝ) := by
-          exact_mod_cast hsrk_nat
-        rw [Nat.cast_add, Nat.cast_mul, Nat.cast_sub h2, Nat.cast_mul] at hc
-        push_cast at hc
-        linarith
-      have hceil_le : (⌈a⌉₊ : ℝ) ≤ a + 1 := (Nat.ceil_lt_add_one ha).le
-      have hm_le : (m : ℝ) ≤ Real.logb 2 (a + 1) := by
-        rw [Real.le_logb_iff_rpow_le (by norm_num : (1 : ℝ) < 2) (by linarith), Real.rpow_natCast]
-        have : ((2 ^ m : ℕ) : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast hm_pow
-        push_cast at this
-        linarith
-      have hρR : (ρ₀ : ℝ) ≤ a + Real.logb 2 (a + 1) + 4 := by
-        simp only [ρ₀, Nat.cast_add, Nat.cast_ofNat]
-        linarith
-      linarith
-  · -- Case `q ≥ 3`: `Cq = if q = 3 then 9 else 8`.
-    have hq3 : 3 ≤ q := by omega
-    have hqR3 : (3 : ℝ) ≤ (q : ℝ) := by exact_mod_cast hq3
-    have hsq : (q : ℝ)⁻¹ < (1 - (q : ℝ)⁻¹) ^ 2 := by
-      have h1 : 0 < ((q : ℝ) ^ 2 - 3 * (q : ℝ) + 1) := by nlinarith
-      have h2 : (1 - (q : ℝ)⁻¹) ^ 2 - (q : ℝ)⁻¹ =
+  have hlog_nonneg : 0 ≤ Real.logb (q : ℝ) (a + 1) := Real.logb_nonneg hq1 (by linarith)
+  let δ : ℕ := if q = 2 then 2 else 1
+  have hsq : (q : ℝ) ^ (-(δ : ℝ)) ≤ (1 - (q : ℝ)⁻¹) ^ 2 := by
+    by_cases hqeq2 : q = 2
+    · have hqR : (q : ℝ) = 2 := by exact_mod_cast hqeq2
+      have hδ : (δ : ℝ) = 2 := by simp only [δ, hqeq2, ↓reduceIte, Nat.cast_ofNat]
+      rw [hqR, hδ]
+      norm_num
+    · have hqR3 : (3 : ℝ) ≤ (q : ℝ) := by exact_mod_cast (show 3 ≤ q by omega)
+      have hδ : (δ : ℝ) = 1 := by simp only [δ, hqeq2, ↓reduceIte, Nat.cast_one]
+      rw [hδ, Real.rpow_neg_one]
+      have hdiff : (1 - (q : ℝ)⁻¹) ^ 2 - (q : ℝ)⁻¹ =
           ((q : ℝ) ^ 2 - 3 * (q : ℝ) + 1) / (q : ℝ) ^ 2 := by
         field_simp [hqpos.ne']
         ring
-      linarith [div_pos h1 (sq_pos_of_pos hqpos)]
-    have hCq_ge : (8 : ℝ) ≤ Cq := by
-      simp only [Cq, hqeq2, ↓reduceIte]
-      split_ifs <;> norm_num
-    by_cases ha1 : a < 1
-    · -- Subcase `a < 1`: take `L = 1, ρ₀ = 2 < q`.
-      have hρL : 2 < Fintype.card F ^ 1 := by
-        simp only [pow_one]
-        exact hq3
-      have hdisc := trilinearSliceRank_le_ceil_add_two_mul_sum_div T (L := 1) (ρ₀ := 2) hρL
-        (by
-          have hexp :
-              (Fintype.card F : ℝ) ^ (-((2 : ℕ) + 1 : ℤ)) <
-                (Fintype.card F : ℝ)⁻¹ *
-                  (Fintype.card F : ℝ) ^ (-(trilinearAnalyticRank T + ((1 : ℕ) : ℝ))) := by
-            rw [← Real.rpow_neg_one, ← Real.rpow_add hqpos, ← Real.rpow_intCast]
-            refine Real.rpow_lt_rpow_of_exponent_lt hq1 ?_
-            push_cast
-            linarith
-          have hpos2 : 0 < (Fintype.card F : ℝ) ^ (-(trilinearAnalyticRank T + ((1 : ℕ) : ℝ))) :=
-            Real.rpow_pos_of_pos hqpos _
-          exact hexp.trans (mul_lt_mul_of_pos_right hsq hpos2))
-      have hceil : ⌈a⌉₊ ≤ 1 := Nat.ceil_le.mpr (by cast_linarith [ha1])
+      have hnum : 0 < (q : ℝ) ^ 2 - 3 * (q : ℝ) + 1 := by nlinarith
+      linarith [div_pos hnum (sq_pos_of_pos hqpos)]
+  by_cases ha1 : a < 1
+  · have hceil : ⌈a⌉₊ ≤ 1 := Nat.ceil_le.mpr (by cast_linarith [ha1])
+    have hca : 0 ≤ (4 + 2 / ((q : ℝ) - 1)) * a := mul_nonneg (by positivity) ha
+    have hcl : 0 ≤ (2 + 2 / ((q : ℝ) - 1)) * Real.logb (q : ℝ) (a + 1) :=
+      mul_nonneg (by positivity) hlog_nonneg
+    by_cases hqeq2 : q = 2
+    · have hdisc := trilinearSliceRank_le_ceil_add_two_mul_sum_div T (L := 3) (ρ₀ := 5)
+        (by rw [show Fintype.card F = 2 from hqeq2]; decide)
+        (tail_bound_of_rpow_le hq2 hsq (by simp only [δ, hqeq2, ↓reduceIte]; cast_linarith [ha1]))
+      have hsum : ∑ j ∈ Finset.range 3, 5 / Fintype.card F ^ j = 8 := by
+        rw [show Fintype.card F = 2 from hqeq2]
+        decide
+      have hd : trilinearSliceRank T ≤ ⌈a⌉₊ + 2 * ∑ j ∈ Finset.range 3, 5 / Fintype.card F ^ j :=
+        hdisc
+      have hsrk : trilinearSliceRank T ≤ 17 := by omega
+      have hCq : Cq = 19 := by simp only [Cq, hqeq2, ↓reduceIte]
+      rw [hCq]
+      cast_linarith [hsrk, hca, hcl]
+    · have hdisc := trilinearSliceRank_le_ceil_add_two_mul_sum_div T (L := 1) (ρ₀ := 2)
+        (by simp only [pow_one]; change 2 < q; omega)
+        (tail_bound_of_rpow_le hq2 hsq (by simp only [δ, hqeq2, ↓reduceIte]; cast_linarith [ha1]))
       have hsum : ∑ j ∈ Finset.range 1, 2 / Fintype.card F ^ j = 2 := by
         simp only [Finset.range_one, Finset.sum_singleton, pow_zero, Nat.div_one]
-      have hsrk : trilinearSliceRank T ≤ 5 := by
-        have hd : trilinearSliceRank T ≤ ⌈a⌉₊ + 2 * ∑ j ∈ Finset.range 1, 2 / Fintype.card F ^ j :=
-          hdisc
+      have hd : trilinearSliceRank T ≤ ⌈a⌉₊ + 2 * ∑ j ∈ Finset.range 1, 2 / Fintype.card F ^ j :=
+        hdisc
+      have hsrk : trilinearSliceRank T ≤ 5 := by omega
+      have hCq : (8 : ℝ) ≤ Cq := by
+        simp only [Cq, hqeq2, ↓reduceIte]
+        split_ifs <;> norm_num
+      cast_linarith [hsrk, hca, hcl, hCq]
+  · push Not at ha1
+    let n : ℕ := ⌊a⌋₊
+    have hn1 : 1 ≤ n := Nat.le_floor (by exact_mod_cast ha1)
+    have hn_le : (n : ℝ) ≤ a := Nat.floor_le ha
+    have ha_lt : a < (n : ℝ) + 1 := Nat.lt_floor_add_one a
+    let m : ℕ := Nat.log q (n + 1)
+    have hm_pow : q ^ m ≤ n + 1 := Nat.pow_log_le_self q (by omega)
+    have hn_lt : n + 1 < q ^ (m + 1) := Nat.lt_pow_succ_log_self (by omega) (n + 1)
+    let L : ℕ := m + 2
+    let ρ₀ : ℕ := n + m + δ + 2
+    have hρL : ρ₀ < q ^ L := by
+      by_cases hqeq2 : q = 2
+      · have hm1 : 1 ≤ m :=
+          Nat.le_log_of_pow_le (by omega) (by rw [hqeq2]; omega : q ^ 1 ≤ n + 1)
+        have hstep := add_two_lt_pow_two_succ m hm1
+        have hpow : 2 ^ (m + 2) = 2 ^ (m + 1) + 2 ^ (m + 1) := by rw [pow_succ, mul_two]
+        simp only [ρ₀, L, δ, hqeq2, ↓reduceIte] at hn_lt ⊢
         omega
-      have hsrkR : (trilinearSliceRank T : ℝ) ≤ 5 := by exact_mod_cast hsrk
-      have hca : 0 ≤ (4 + 2 / ((q : ℝ) - 1)) * a := mul_nonneg (by positivity) ha
-      have hcl : 0 ≤ (2 + 2 / ((q : ℝ) - 1)) * Real.logb (q : ℝ) (a + 1) :=
-        mul_nonneg (by positivity) hlog_nonneg
-      linarith
-    · -- Subcase `1 ≤ a`: `n = ⌊a⌋₊ ≥ 1`, `m = Nat.log q (n + 1)`, `L = m + 2`, `ρ₀ = n + m + 3`.
-      push Not at ha1
-      let n : ℕ := ⌊a⌋₊
-      have hn1 : 1 ≤ n := Nat.le_floor (by exact_mod_cast ha1)
-      have hn_le : (n : ℝ) ≤ a := Nat.floor_le ha
-      have ha_lt : a < (n : ℝ) + 1 := Nat.lt_floor_add_one a
-      let m : ℕ := Nat.log q (n + 1)
-      have hm_pow : q ^ m ≤ n + 1 := Nat.pow_log_le_self q (by omega)
-      have hn_lt : n + 1 < q ^ (m + 1) := Nat.lt_pow_succ_log_self (by omega) (n + 1)
-      let L : ℕ := m + 2
-      let ρ₀ : ℕ := n + m + 3
-      have hρL : ρ₀ < Fintype.card F ^ L := by
-        change ρ₀ < q ^ (m + 2)
+      · have hq3 : 3 ≤ q := by omega
         have hstep := add_one_lt_mul_pow hq3 m
         have hpow : q ^ (m + 2) = q ^ (m + 1) + q * (q - 1) * q ^ m := by
-          have h1 : q ^ (m + 2) = q * q * q ^ m := by rw [pow_add, pow_two]; ring
-          have h2 : q ^ (m + 1) = q * q ^ m := by rw [pow_succ']
+          have h1 : q ^ (m + 2) = q * q * q ^ m := by
+            rw [pow_add, pow_two]
+            ring
           have hsub : q * (q - 1) = q * q - q := by rw [Nat.mul_sub, mul_one]
-          have hle : q ≤ q * q := Nat.le_mul_self q
-          rw [h1, h2, hsub, Nat.sub_mul, Nat.add_sub_cancel' (Nat.mul_le_mul_right _ hle)]
+          rw [h1, pow_succ', hsub, Nat.sub_mul,
+            Nat.add_sub_cancel' (Nat.mul_le_mul_right _ (Nat.le_mul_self q))]
+        simp only [ρ₀, L, δ, hqeq2, ↓reduceIte]
         omega
-      have hdisc := trilinearSliceRank_le_ceil_add_two_mul_sum_div T (L := L) (ρ₀ := ρ₀) hρL
-        (by
-          have hexp : (q : ℝ) ^ (-(ρ₀ + 1 : ℤ)) < (q : ℝ)⁻¹ * (q : ℝ) ^ (-(a + (L : ℝ))) := by
-            rw [← Real.rpow_neg_one, ← Real.rpow_add hqpos, ← Real.rpow_intCast]
-            refine Real.rpow_lt_rpow_of_exponent_lt hq1 ?_
-            push_cast [ρ₀, L]
-            linarith
-          have hpos2 : 0 < (q : ℝ) ^ (-(a + (L : ℝ))) := Real.rpow_pos_of_pos hqpos _
-          exact hexp.trans (mul_lt_mul_of_pos_right hsq hpos2))
-      have hsum_mul := mul_sum_div_pow_le (q := q) (r := ρ₀) (L := L) hq2 (by omega) hρL
-      have hsum_real : ((∑ j ∈ Finset.range L, ρ₀ / Fintype.card F ^ j : ℕ) : ℝ) ≤
-          ((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1) := by
-        rw [le_div_iff₀' hqm1]
-        have h1 : 1 ≤ q * ρ₀ := Nat.mul_pos (by omega) (by omega)
-        have hc : (((q - 1) * ∑ j ∈ Finset.range L, ρ₀ / q ^ j : ℕ) : ℝ) ≤
-            ((q * ρ₀ - 1 : ℕ) : ℝ) := by exact_mod_cast hsum_mul
-        rw [Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ q), Nat.cast_sub h1, Nat.cast_mul,
-          Nat.cast_one] at hc
-        exact hc
-      have hsrk_real : (trilinearSliceRank T : ℝ) ≤
-          (⌈a⌉₊ : ℝ) + 2 * (((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1)) := by
-        have hc : (trilinearSliceRank T : ℝ) ≤
-            ((⌈a⌉₊ + 2 * ∑ j ∈ Finset.range L, ρ₀ / Fintype.card F ^ j : ℕ) : ℝ) := by
-          exact_mod_cast hdisc
-        rw [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] at hc
+    have hdisc := trilinearSliceRank_le_ceil_add_two_mul_sum_div T (L := L) (ρ₀ := ρ₀) hρL
+      (tail_bound_of_rpow_le hq2 hsq (by dsimp only [ρ₀, L]; cast_linarith [ha_lt]))
+    have hsum_mul := mul_sum_div_pow_le (q := q) (r := ρ₀) (L := L) hq2 (by omega) hρL
+    have hsum_real : ((∑ j ∈ Finset.range L, ρ₀ / q ^ j : ℕ) : ℝ) ≤
+        ((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1) := by
+      rw [le_div_iff₀' hqm1]
+      have h1 : 1 ≤ q * ρ₀ := Nat.mul_pos (by omega) (by omega)
+      have hc : (((q - 1) * ∑ j ∈ Finset.range L, ρ₀ / q ^ j : ℕ) : ℝ) ≤
+          ((q * ρ₀ - 1 : ℕ) : ℝ) := by exact_mod_cast hsum_mul
+      rw [Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ q), Nat.cast_sub h1, Nat.cast_mul,
+        Nat.cast_one] at hc
+      exact hc
+    have hsrk_real : (trilinearSliceRank T : ℝ) ≤
+        (⌈a⌉₊ : ℝ) + 2 * (((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1)) := by
+      cast_linarith [hdisc, hsum_real]
+    have hceil_le : (⌈a⌉₊ : ℝ) ≤ a + 1 := (Nat.ceil_lt_add_one ha).le
+    have hm_le : (m : ℝ) ≤ Real.logb (q : ℝ) (a + 1) := by
+      rw [Real.le_logb_iff_rpow_le hq1 (by linarith), Real.rpow_natCast]
+      cast_linarith [hm_pow, hn_le]
+    have hρR : (ρ₀ : ℝ) ≤ a + Real.logb (q : ℝ) (a + 1) + (δ : ℝ) + 2 := by
+      dsimp only [ρ₀]
+      cast_linarith [hn_le, hm_le]
+    have hcoeff : (2 * (q : ℝ)) / ((q : ℝ) - 1) = 2 + 2 / ((q : ℝ) - 1) := by
+      field_simp [hqm1.ne']
+      ring
+    have hbound1 : (trilinearSliceRank T : ℝ) ≤
+        (3 + 2 / ((q : ℝ) - 1)) * a + (2 + 2 / ((q : ℝ) - 1)) * Real.logb (q : ℝ) (a + 1) +
+          (5 + 2 * (δ : ℝ) + (2 + 2 * (δ : ℝ)) / ((q : ℝ) - 1)) := by
+      have h2q : 0 ≤ (2 * (q : ℝ)) / ((q : ℝ) - 1) := by positivity
+      have hstep : 2 * (((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1)) ≤
+          (2 + 2 / ((q : ℝ) - 1)) * (a + Real.logb (q : ℝ) (a + 1) + (δ : ℝ) + 2) -
+            2 / ((q : ℝ) - 1) := by
+        rw [← hcoeff]
+        have heq : 2 * (((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1)) =
+            (2 * (q : ℝ)) / ((q : ℝ) - 1) * (ρ₀ : ℝ) - 2 / ((q : ℝ) - 1) := by ring
+        rw [heq]
+        linarith [mul_le_mul_of_nonneg_left hρR h2q]
+      linarith [show (a + 1) + ((2 + 2 / ((q : ℝ) - 1)) *
+          (a + Real.logb (q : ℝ) (a + 1) + (δ : ℝ) + 2) - 2 / ((q : ℝ) - 1)) =
+        (3 + 2 / ((q : ℝ) - 1)) * a + (2 + 2 / ((q : ℝ) - 1)) * Real.logb (q : ℝ) (a + 1) +
+          (5 + 2 * (δ : ℝ) + (2 + 2 * (δ : ℝ)) / ((q : ℝ) - 1)) by ring]
+    have hmargin : 5 + 2 * (δ : ℝ) + (2 + 2 * (δ : ℝ)) / ((q : ℝ) - 1) ≤ a + Cq := by
+      by_cases hqeq2 : q = 2
+      · have hqR : (q : ℝ) = 2 := by exact_mod_cast hqeq2
+        have hCq2 : Cq = 19 := by simp only [Cq, hqeq2, ↓reduceIte]
+        have hδ2 : (δ : ℝ) = 2 := by simp only [δ, hqeq2, ↓reduceIte, Nat.cast_ofNat]
+        rw [hCq2, hδ2, hqR]
         linarith
-      have hceil_le : (⌈a⌉₊ : ℝ) ≤ a + 1 := (Nat.ceil_lt_add_one ha).le
-      have hm_le : (m : ℝ) ≤ Real.logb (q : ℝ) (a + 1) := by
-        rw [Real.le_logb_iff_rpow_le hq1 (by linarith), Real.rpow_natCast]
-        have : ((q ^ m : ℕ) : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast hm_pow
-        push_cast at this
-        linarith
-      have hρR : (ρ₀ : ℝ) ≤ a + Real.logb (q : ℝ) (a + 1) + 3 := by
-        simp only [ρ₀, Nat.cast_add, Nat.cast_ofNat]
-        linarith
-      have hcoeff : (2 * (q : ℝ)) / ((q : ℝ) - 1) = 2 + 2 / ((q : ℝ) - 1) := by
-        field_simp [hqm1.ne']
-        ring
-      have hbound1 : (trilinearSliceRank T : ℝ) ≤
-          (3 + 2 / ((q : ℝ) - 1)) * a + (2 + 2 / ((q : ℝ) - 1)) * Real.logb (q : ℝ) (a + 1) +
-            (7 + 4 / ((q : ℝ) - 1)) := by
-        have h2q : 0 ≤ (2 * (q : ℝ)) / ((q : ℝ) - 1) := by positivity
-        have hstep : 2 * (((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1)) ≤
-            (2 * (q : ℝ)) / ((q : ℝ) - 1) * (a + Real.logb (q : ℝ) (a + 1) + 3) -
-              2 / ((q : ℝ) - 1) := by
-          have : 2 * (((q : ℝ) * (ρ₀ : ℝ) - 1) / ((q : ℝ) - 1)) =
-              (2 * (q : ℝ)) / ((q : ℝ) - 1) * (ρ₀ : ℝ) - 2 / ((q : ℝ) - 1) := by ring
-          rw [this]
-          linarith [mul_le_mul_of_nonneg_left hρR h2q]
-        have halg : (a + 1) + ((2 + 2 / ((q : ℝ) - 1)) * (a + Real.logb (q : ℝ) (a + 1) + 3) -
-            2 / ((q : ℝ) - 1)) =
-            (3 + 2 / ((q : ℝ) - 1)) * a + (2 + 2 / ((q : ℝ) - 1)) * Real.logb (q : ℝ) (a + 1) +
-              (7 + 4 / ((q : ℝ) - 1)) := by ring
-        rw [hcoeff] at hstep
-        linarith
-      -- Finally check `7 + 4 / (q - 1) ≤ a + Cq` since `1 ≤ a` and `q ≥ 3`.
-      have hmargin : 7 + 4 / ((q : ℝ) - 1) ≤ a + Cq := by
+      · have hδ : (δ : ℝ) = 1 := by simp only [δ, hqeq2, ↓reduceIte, Nat.cast_one]
+        rw [hδ]
         by_cases hqeq3 : q = 3
-        · have hCq3 : Cq = 9 := by
-            simp only [Cq, hqeq3]
-            norm_num
-          have hqR3' : (q : ℝ) = 3 := by exact_mod_cast hqeq3
-          rw [hCq3, hqR3']
+        · have hqR : (q : ℝ) = 3 := by exact_mod_cast hqeq3
+          have hCq3 : Cq = 9 := by simp only [Cq, hqeq3]; norm_num
+          rw [hCq3, hqR]
           linarith
-        · have hq4 : (4 : ℝ) ≤ (q : ℝ) := by exact_mod_cast (by omega : 4 ≤ q)
-          have h4div : 4 / ((q : ℝ) - 1) ≤ 4 / 3 := by
+        · have hCq8 : Cq = 8 := by simp only [Cq, hqeq2, hqeq3, ↓reduceIte]
+          have h4div : (2 + 2 * (1 : ℝ)) / ((q : ℝ) - 1) ≤ 4 / 3 := by
             rw [div_le_div_iff₀ hqm1 (by norm_num)]
-            linarith
+            have hq4 : 4 ≤ q := by omega
+            cast_linarith
+          rw [hCq8]
           linarith
-      linarith
+    linarith
 
 end Cslib.Tensor
 

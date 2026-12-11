@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Aviv Bar Natan, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
@@ -9,33 +9,31 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
-public import Mathlib.Order.Lattice.Nat
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Indicator
 
 /-!
-# Zero-`Real` Direct Sums of Matrix-Multiplication Tensors and Tensor Rank
+# Zero-`Real` Tensor Rank and Direct Sums of Matrix-Multiplication Tensors
 
 Shared strictly zero-`Real`, zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`)
-definitions and basic lemmas for sigma-typed direct sums of rectangular matrix-multiplication
-tensors (`dsumMM`) and minimum bilinear tensor rank (`tensorRank`), supporting Schönhage's
-asymptotic sum inequality, group-algebra matrix multiplication, and bilinear rank bounds.
+definitions and basic lemmas for the minimum bilinear rank of a finite-input order-3 tensor
+(`Cslib.Tensor.rank`, factored out of `Foundations.LinearAlgebra.Tensor.AsymptoticRank` so
+algebraic clients avoid pulling in `Real`) and sigma-typed direct sums of rectangular
+matrix-multiplication tensors (`Cslib.Tensor.dsumMM`).
 
 ## Main definitions
 
+* `Cslib.Tensor.rank`: least number of rank-one terms in a bilinear decomposition of a tensor with
+  finite input index sets `[Finite X] [Finite Y]`.
 * `Cslib.Tensor.dsumMM`: sigma-typed direct sum of a family of matrix-multiplication tensors
   `⟨a i, b i, c i⟩`.
-* `Cslib.Tensor.tensorRank`: minimum bilinear rank `R_K(T)` of an order-3 tensor over a commutative
-  semiring.
 
 ## Main results
 
+* `Cslib.Tensor.rank_spec`, `Cslib.Tensor.rank_le_iff`, `Cslib.Tensor.rank_reindex`,
+  `Cslib.Tensor.rank_le_of_isRestriction`: attainment, upper-bound characterization, reindexing
+  invariance, and restriction monotonicity for `Cslib.Tensor.rank`.
 * `Cslib.Tensor.dsumMM_apply`, `Cslib.Tensor.dsumMM_apply_same`: pointwise formulas for `dsumMM`.
-* `Cslib.Tensor.rank_card_mul_card`: every finite tensor `T : Tensor R X Y Z` has rank at most
-  `|X| * |Y|`.
-* `Cslib.Tensor.rank_tensorRank`, `Cslib.Tensor.tensorRank_le_of_rank`,
-  `Cslib.Tensor.tensorRank_le_of_isRestriction`: attainment, upper bound, and restriction
-  monotonicity for `tensorRank`.
-* `Cslib.Tensor.rank_dsumMM`: rank subadditivity across blocks of `dsumMM`.
+* `Cslib.Tensor.rank_dsumMM`: block-diagonal rank subadditivity across blocks of `dsumMM`.
 -/
 
 public section
@@ -46,6 +44,48 @@ assert_not_exists Complex
 namespace Cslib.Tensor
 
 open Matrix Finset
+
+/-! ### Minimum bilinear tensor rank -/
+
+section Rank
+
+variable {R X Y Z : Type*} [CommSemiring R] [Finite X] [Finite Y]
+
+private theorem exists_rank (T : Tensor R X Y Z) : ∃ r, Rank r T := by
+  let _ := Fintype.ofFinite X
+  let _ := Fintype.ofFinite Y
+  exact ⟨Fintype.card X * Fintype.card Y, rank_of_factors_left_mid id id T⟩
+
+open scoped Classical in
+/-- The least number of simple terms in a rank decomposition of a tensor with finite inputs. -/
+noncomputable def rank (T : Tensor R X Y Z) : ℕ := Nat.find (exists_rank T)
+
+/-- A tensor admits a rank decomposition with the minimum number of terms. -/
+theorem rank_spec (T : Tensor R X Y Z) : Rank (rank T) T := by
+  classical
+  exact Nat.find_spec (exists_rank T)
+
+/-- The numerical rank is at most `r` exactly when the tensor has an `r`-term decomposition. -/
+theorem rank_le_iff {T : Tensor R X Y Z} {r : ℕ} : rank T ≤ r ↔ Rank r T := by
+  classical
+  exact ⟨(rank_spec T).mono, Nat.find_min' (exists_rank T)⟩
+
+/-- Reindexing a tensor along equivalences preserves its bilinear rank. -/
+@[simp] theorem rank_reindex {X' Y' Z' : Type*} [Finite X'] [Finite Y']
+    (e₁ : X ≃ X') (e₂ : Y ≃ Y') (e₃ : Z ≃ Z') (T : Tensor R X Y Z) :
+    rank (reindex e₁ e₂ e₃ T) = rank T := by
+  apply le_antisymm
+  · exact rank_le_iff.mpr ((rank_spec T).reindex e₁ e₂ e₃)
+  · have h := (rank_spec (reindex e₁ e₂ e₃ T)).reindex e₁.symm e₂.symm e₃.symm
+    exact rank_le_iff.mpr (by simpa only [reindex_symm_reindex] using h)
+
+/-- Tensor rank is monotone under tensor restriction. -/
+theorem rank_le_of_isRestriction {X' Y' Z' : Type*} [Fintype X'] [Fintype Y'] [Fintype Z']
+    {T : Tensor R X Y Z} {S : Tensor R X' Y' Z'}
+    (h : IsRestriction T S) : rank T ≤ rank S :=
+  rank_le_iff.mpr ((rank_spec S).of_isRestriction h)
+
+end Rank
 
 /-! ### Direct sums of matrix-multiplication tensors -/
 
@@ -75,43 +115,6 @@ theorem dsumMM_apply_same {R : Type*} [Zero R] [One R] {ι : Type*} [DecidableEq
   obtain ⟨q₂, r₁⟩ := v
   obtain ⟨p₂, r₂⟩ := w
   simp only [dsumMM_apply, mm_apply, true_and, Fin.ext_iff]
-
-/-! ### Minimum bilinear tensor rank -/
-
-/-- Minimum bilinear rank `R_R(T)` of an order-3 tensor `T` over a commutative semiring.
-By the `Nat.sInf ∅ = 0` convention, this returns `0` if no finite-rank decomposition exists;
-every tensor on finite index types `X, Y` has finite rank (`rank_card_mul_card`,
-`rank_tensorRank`). -/
-@[expose] noncomputable def tensorRank {R X Y Z : Type*} [CommSemiring R]
-    (T : Tensor R X Y Z) : ℕ :=
-  sInf {r : ℕ | Rank r T}
-
-/-- Every finite order-3 tensor `T : Tensor R X Y Z` has rank at most `|X| * |Y|`. -/
-theorem rank_card_mul_card {R X Y Z : Type*} [CommSemiring R]
-    [Fintype X] [Fintype Y] (T : Tensor R X Y Z) :
-    Rank (Fintype.card X * Fintype.card Y) T :=
-  rank_of_factors_left_mid id id T
-
-/-- `tensorRank T` is achieved by a bilinear decomposition. -/
-theorem rank_tensorRank {R X Y Z : Type*} [CommSemiring R]
-    [Finite X] [Finite Y] (T : Tensor R X Y Z) :
-    Rank (tensorRank T) T := by
-  have := Fintype.ofFinite X
-  have := Fintype.ofFinite Y
-  exact show tensorRank T ∈ {r : ℕ | Rank r T} from
-    Nat.sInf_mem ⟨Fintype.card X * Fintype.card Y, rank_card_mul_card T⟩
-
-/-- Any rank witness bounds `tensorRank T` from above. -/
-theorem tensorRank_le_of_rank {R X Y Z : Type*} [CommSemiring R]
-    {T : Tensor R X Y Z} {r : ℕ}
-    (h : Rank r T) : tensorRank T ≤ r :=
-  Nat.sInf_le h
-
-/-- Tensor rank is monotone under tensor restriction. -/
-theorem tensorRank_le_of_isRestriction {R X Y Z X' Y' Z' : Type*} [CommSemiring R]
-    [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Tensor R X Y Z} {S : Tensor R X' Y' Z'}
-    (h : IsRestriction T S) : tensorRank T ≤ tensorRank S :=
-  tensorRank_le_of_rank ((rank_tensorRank S).of_isRestriction h)
 
 /-- Block-diagonal bilinear rank witness for `dsumMM`: if each block `mm (a i) (b i) (c i)` has
 rank at most `r i`, then `dsumMM a b c` has rank at most `∑ i, r i`. -/

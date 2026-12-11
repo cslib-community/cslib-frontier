@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RepresentationTheory.MatrixFourierConvolution
 public import CslibFrontier.Foundations.RepresentationTheory.SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer
-public import Mathlib.Algebra.MonoidAlgebra.Basic
 public import Mathlib.Algebra.Star.Module
-public import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -37,7 +35,19 @@ Strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`, `assert_not_e
 non-Abelian harmonic analysis for arbitrary finite groups `G` over arbitrary fields `K` of coprime
 characteristic `(|G| : K) ≠ 0`, reusing `CompleteIrrepSystem`, `exists_completeIrrepSystem`, and
 `charInner` from `SchurOrthogonalityFrobeniusReciprocityMackeyAndBrauer` and `Cslib.fourierMat`,
-`Cslib.groupConv`, and `Cslib.frobNormSq` from `MatrixFourierConvolution`.
+`Cslib.groupConv`, `Cslib.frobNormSq`, and `Cslib.MatrixFourier.matrixRepStd` from
+`MatrixFourierConvolution`.
+
+Compared with existing library modules:
+* `PeterWeyl.centralIdempotent` is a function `G → K` weighted by the natural-number Schur weight
+  `irrepWeight (S.rep i)` (valid over arbitrary non-split coprime fields, including positive
+  characteristic where `(d_i : K)` can vanish), whereas `Cslib.GroupTheory.centralIdempotent` in
+  `Foundations.GroupTheory.CentralPrimitiveIdempotents` is a `MonoidAlgebra k G` element scaled by
+  `finrank k V / |G|` for split / characteristic-zero settings.
+* `PeterWeyl.plancherel_inner`, `plancherel_split`, and the star-Hermitian / unitary / orthogonal
+  Parseval theorems work over arbitrary (non-split or split) coprime fields with zero `Real` or
+  `Complex` imports, generalizing `GroupL2Convolution.plancherel_of_completeIrrepSystem` (which
+  assumes `[IsAlgClosed K]` and sits in a module importing `ℝ`/`ℂ`).
 
 The formalization covers three tiers:
 
@@ -75,7 +85,7 @@ The formalization covers three tiers:
    * unconditional `[IsAlgClosed K]` instantiation (`exists_splitPeterWeyl_of_isAlgClosed`).
 3. **Star-Hermitian, weighted-invariant, unitary, and ordered-field SPD Parseval:**
    Over any `[Field K] [StarRing K]`, given invertible `ρ_i`-invariant forms `H_i`
-   (`(repMat ρ_i g)ᴴ * H_i * repMat ρ_i g = H_i`):
+   (`(matrixRepStd ρ_i g)ᴴ * H_i * matrixRepStd ρ_i g = H_i`):
    * exact non-split conjugate Schur orthogonality (`schur_matrixCoeff_conj_self_nonsplit`),
    * weighted Hermitian Plancherel and Parseval (`plancherel_star_weighted`,
      `parseval_star_weighted`),
@@ -111,33 +121,16 @@ open scoped BigOperators Matrix
 
 universe u v
 
-/-! ### 1. Matrix representation adapter, Schur weights, and Maschke decomposition -/
+/-! ### 1. Schur weights and Maschke decomposition -/
 
-/-- Matrix homomorphism `G →* Matrix (Fin d) (Fin d) K` associated to a representation on
-`Fin d → K` via the standard basis (`LinearMap.toMatrix'`). -/
-@[expose] noncomputable def repMat {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
-    (ρ : Representation K G (Fin d → K)) : G →* Matrix (Fin d) (Fin d) K where
-  toFun g := LinearMap.toMatrix' (ρ g)
-  map_one' := by rw [map_one]; exact LinearMap.toMatrix'_id
-  map_mul' g h := by rw [map_mul, Module.End.mul_eq_comp, LinearMap.toMatrix'_comp]
-
-/-- The trace of `repMat ρ g` coincides with `ρ.character g`. -/
-@[simp] theorem trace_repMat {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
+private theorem matrixRepOfBasis_inv_mul {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
     (ρ : Representation K G (Fin d → K)) (g : G) :
-    (repMat ρ g).trace = ρ.character g := by
-  have h := LinearMap.trace_eq_matrix_trace K (Pi.basisFun K (Fin d)) (ρ g)
-  exact h.symm
-
-/-- The left inverse of `repMat ρ g` is `repMat ρ g⁻¹`. -/
-@[simp] theorem repMat_inv_mul {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
-    (ρ : Representation K G (Fin d → K)) (g : G) :
-    repMat ρ g⁻¹ * repMat ρ g = 1 := by
+    matrixRepStd ρ g⁻¹ * matrixRepStd ρ g = 1 := by
   rw [← map_mul, inv_mul_cancel, map_one]
 
-/-- The right inverse of `repMat ρ g` is `repMat ρ g⁻¹`. -/
-@[simp] theorem repMat_mul_inv {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
+private theorem matrixRepOfBasis_mul_inv {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
     (ρ : Representation K G (Fin d → K)) (g : G) :
-    repMat ρ g * repMat ρ g⁻¹ = 1 := by
+    matrixRepStd ρ g * matrixRepStd ρ g⁻¹ = 1 := by
   rw [← map_mul, mul_inv_cancel, map_one]
 
 /-- Exact natural-number Schur weight `w_V := finrank K V / finrank K (End_G(V))` of a
@@ -158,14 +151,14 @@ structure DualIntertwinerBasis {K : Type u} {G : Type v} {d : ℕ} [Field K] [Gr
   /-- Dual basis matrices in `End_G(ρ)`. -/
   dual : Fin k → Matrix (Fin d) (Fin d) K
   /-- Each primal matrix commutes with the `G`-action. -/
-  basis_comm : ∀ (α : Fin k) (g : G), basis α * repMat ρ g = repMat ρ g * basis α
+  basis_comm : ∀ (α : Fin k) (g : G), basis α * matrixRepStd ρ g = matrixRepStd ρ g * basis α
   /-- Each dual matrix commutes with the `G`-action. -/
-  dual_comm : ∀ (α : Fin k) (g : G), dual α * repMat ρ g = repMat ρ g * dual α
+  dual_comm : ∀ (α : Fin k) (g : G), dual α * matrixRepStd ρ g = matrixRepStd ρ g * dual α
   /-- Trace biorthogonality `Tr(basis α * dual β) = δ_{α, β}`. -/
   trace_biorth : ∀ α β : Fin k, (basis α * dual β).trace = if α = β then 1 else 0
   /-- Every matrix commuting with the `G`-action lies in the span of `basis`. -/
   span_eq : ∀ M : Matrix (Fin d) (Fin d) K,
-    (∀ g : G, M * repMat ρ g = repMat ρ g * M) →
+    (∀ g : G, M * matrixRepStd ρ g = matrixRepStd ρ g * M) →
     M = ∑ α : Fin k, (M * dual α).trace • basis α
 
 section PrivateHelpers
@@ -523,29 +516,30 @@ private theorem leftRegRep_character {K : Type u} {G : Type v} [Field K] [Group 
 private noncomputable def avgMat {K : Type u} {G : Type v} {d₁ d₂ : ℕ} [Field K] [Group G]
     [Fintype G] (ρ₁ : Representation K G (Fin d₁ → K)) (ρ₂ : Representation K G (Fin d₂ → K))
     (T : Matrix (Fin d₁) (Fin d₂) K) : Matrix (Fin d₁) (Fin d₂) K :=
-  (Fintype.card G : K)⁻¹ • ∑ g : G, repMat ρ₁ g * T * repMat ρ₂ g⁻¹
+  (Fintype.card G : K)⁻¹ • ∑ g : G, matrixRepStd ρ₁ g * T * matrixRepStd ρ₂ g⁻¹
 
 private theorem avgMat_intertwine {K : Type u} {G : Type v} {d₁ d₂ : ℕ} [Field K] [Group G]
     [Fintype G] (ρ₁ : Representation K G (Fin d₁ → K)) (ρ₂ : Representation K G (Fin d₂ → K))
     (T : Matrix (Fin d₁) (Fin d₂) K) (h : G) :
-    avgMat ρ₁ ρ₂ T * repMat ρ₂ h = repMat ρ₁ h * avgMat ρ₁ ρ₂ T := by
+    avgMat ρ₁ ρ₂ T * matrixRepStd ρ₂ h = matrixRepStd ρ₁ h * avgMat ρ₁ ρ₂ T := by
   simp only [avgMat, Matrix.smul_mul, Matrix.mul_smul, Matrix.sum_mul, Matrix.mul_sum]
   congr 1
   refine Fintype.sum_equiv (Equiv.mulLeft h⁻¹) _ _ fun g => ?_
   simp only [Equiv.coe_mulLeft, Matrix.mul_assoc, ← map_mul]
-  rw [← Matrix.mul_assoc (repMat ρ₁ h), ← map_mul, show h * (h⁻¹ * g) = g by group,
+  rw [← Matrix.mul_assoc (matrixRepStd ρ₁ h), ← map_mul, show h * (h⁻¹ * g) = g by group,
     show (h⁻¹ * g)⁻¹ = g⁻¹ * h by group]
 
 private theorem trace_mul_avgMat {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) (ρ : Representation K G (Fin d → K))
-    {A : Matrix (Fin d) (Fin d) K} (hA : ∀ g : G, A * repMat ρ g = repMat ρ g * A)
+    {A : Matrix (Fin d) (Fin d) K} (hA : ∀ g : G, A * matrixRepStd ρ g = matrixRepStd ρ g * A)
     (T : Matrix (Fin d) (Fin d) K) :
     (A * avgMat ρ ρ T).trace = (A * T).trace := by
   simp only [avgMat, Matrix.mul_smul, Matrix.mul_sum, Matrix.trace_smul, Matrix.trace_sum,
     smul_eq_mul]
-  have hterm : ∀ g : G, (A * (repMat ρ g * T * repMat ρ g⁻¹)).trace = (A * T).trace := fun g => by
-    rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hA g, Matrix.mul_assoc (repMat ρ g),
-      Matrix.trace_mul_comm, ← Matrix.mul_assoc, repMat_inv_mul, Matrix.one_mul]
+  have hterm : ∀ g : G,
+      (A * (matrixRepStd ρ g * T * matrixRepStd ρ g⁻¹)).trace = (A * T).trace := fun g => by
+    rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hA g, Matrix.mul_assoc (matrixRepStd ρ g),
+      Matrix.trace_mul_comm, ← Matrix.mul_assoc, matrixRepOfBasis_inv_mul, Matrix.one_mul]
   simp_rw [hterm, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hcard]
 
 private theorem mul_single_mul_entry {K : Type u} {d₁ d₂ : ℕ} [Semiring K]
@@ -579,7 +573,7 @@ private theorem trace_single_mul {K : Type u} {d : ℕ} [Semiring K]
 private theorem toMatrix'_intertwine_iff {K : Type u} {G : Type v} {d₁ d₂ : ℕ} [Field K] [Group G]
     (ρ₁ : Representation K G (Fin d₁ → K)) (ρ₂ : Representation K G (Fin d₂ → K))
     (M : Matrix (Fin d₁) (Fin d₂) K) :
-    (∀ g : G, M * repMat ρ₂ g = repMat ρ₁ g * M) ↔
+    (∀ g : G, M * matrixRepStd ρ₂ g = matrixRepStd ρ₁ g * M) ↔
       ∃ T : ρ₂.IntertwiningMap ρ₁, LinearMap.toMatrix' T.toLinearMap = M := by
   constructor
   · intro hM
@@ -685,9 +679,9 @@ over any field `K` with `(|G| : K) ≠ 0`, if `A ∈ End_G(ρ)` satisfies `Tr(A 
 `B ∈ End_G(ρ)`, then `A = 0`. -/
 theorem trace_intertwiner_nondegenerate {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) (ρ : Representation K G (Fin d → K))
-    {A : Matrix (Fin d) (Fin d) K} (hA : ∀ g : G, A * repMat ρ g = repMat ρ g * A)
+    {A : Matrix (Fin d) (Fin d) K} (hA : ∀ g : G, A * matrixRepStd ρ g = matrixRepStd ρ g * A)
     (hperp : ∀ B : Matrix (Fin d) (Fin d) K,
-      (∀ g : G, B * repMat ρ g = repMat ρ g * B) → (A * B).trace = 0) :
+      (∀ g : G, B * matrixRepStd ρ g = matrixRepStd ρ g * B) → (A * B).trace = 0) :
     A = 0 := by
   ext i j
   have h0 := hperp (avgMat ρ ρ (Matrix.single j i 1)) (avgMat_intertwine ρ ρ _)
@@ -754,13 +748,13 @@ theorem exists_dualIntertwinerBasis {K : Type u} {G : Type v} {d : ℕ} [Field K
     Nonempty (DualIntertwinerBasis ρ (Module.finrank K (ρ.IntertwiningMap ρ))) := by
   let b := Module.finBasis K (ρ.IntertwiningMap ρ)
   let e := fun α => LinearMap.toMatrix' (b α).toLinearMap
-  have he_comm : ∀ α g, e α * repMat ρ g = repMat ρ g * e α := fun α =>
+  have he_comm : ∀ α g, e α * matrixRepStd ρ g = matrixRepStd ρ g * e α := fun α =>
     (toMatrix'_intertwine_iff ρ ρ (e α)).mpr ⟨b α, rfl⟩
   let Gmat : Matrix (Fin _) (Fin _) K := Matrix.of fun α β => (e α * e β).trace
   obtain ⟨Ginv, hGR, _⟩ := exists_inv_of_mulVec_injective Gmat
     (gramIntertwiner_mulVec_injective hcard ρ b)
   let e' : Fin _ → Matrix (Fin d) (Fin d) K := fun β => ∑ γ, Ginv γ β • e γ
-  have he'_comm : ∀ β g, e' β * repMat ρ g = repMat ρ g * e' β := fun β g => by
+  have he'_comm : ∀ β g, e' β * matrixRepStd ρ g = matrixRepStd ρ g * e' β := fun β g => by
     simp only [e', Matrix.sum_mul, Matrix.mul_sum, Matrix.smul_mul, Matrix.mul_smul]
     exact Finset.sum_congr rfl fun γ _ => congrArg (Ginv γ β • ·) (he_comm γ g)
   have hbiorth : ∀ α β, (e α * e' β).trace = if α = β then 1 else 0 := fun α β => by
@@ -781,19 +775,19 @@ theorem exists_dualIntertwinerBasis {K : Type u} {G : Type v} {d : ℕ} [Field K
 
 /-- **Cross Schur matrix-coefficient orthogonality** over an arbitrary field `K` (no
 `[IsAlgClosed K]` needed): for non-isomorphic irreps `ρ₁, ρ₂`,
-`∑ g : G, repMat ρ₁ g a b * repMat ρ₂ g⁻¹ c d = 0`. -/
+`∑ g : G, matrixRepStd ρ₁ g a b * matrixRepStd ρ₂ g⁻¹ c d = 0`. -/
 theorem schur_matrixCoeff_cross_eq_zero {K : Type u} {G : Type v} {d₁ d₂ : ℕ} [Field K]
     [Group G] [Fintype G] {ρ₁ : Representation K G (Fin d₁ → K)}
     {ρ₂ : Representation K G (Fin d₂ → K)} (h₁ : ρ₁.IsIrreducible) (h₂ : ρ₂.IsIrreducible)
     (hnon : ¬ Nonempty (ρ₁.Equiv ρ₂)) (a b : Fin d₁) (c d : Fin d₂) :
-    ∑ g : G, repMat ρ₁ g a b * repMat ρ₂ g⁻¹ c d = 0 := by
+    ∑ g : G, matrixRepStd ρ₁ g a b * matrixRepStd ρ₂ g⁻¹ c d = 0 := by
   let M : Matrix (Fin d₁) (Fin d₂) K :=
-    ∑ g : G, repMat ρ₁ g * Matrix.single b c (1 : K) * repMat ρ₂ g⁻¹
-  have hM : ∀ h : G, M * repMat ρ₂ h = repMat ρ₁ h * M := fun h => by
+    ∑ g : G, matrixRepStd ρ₁ g * Matrix.single b c (1 : K) * matrixRepStd ρ₂ g⁻¹
+  have hM : ∀ h : G, M * matrixRepStd ρ₂ h = matrixRepStd ρ₁ h * M := fun h => by
     simp only [M, Matrix.sum_mul, Matrix.mul_sum]
     refine Fintype.sum_equiv (Equiv.mulLeft h⁻¹) _ _ fun g => ?_
     simp only [Equiv.coe_mulLeft, Matrix.mul_assoc, ← map_mul]
-    rw [← Matrix.mul_assoc (repMat ρ₁ h), ← map_mul, show h * (h⁻¹ * g) = g by group,
+    rw [← Matrix.mul_assoc (matrixRepStd ρ₁ h), ← map_mul, show h * (h⁻¹ * g) = g by group,
       show (h⁻¹ * g)⁻¹ = g⁻¹ * h by group]
   obtain ⟨T, hT⟩ := (toMatrix'_intertwine_iff ρ₁ ρ₂ M).mp hM
   have := h₁
@@ -811,16 +805,17 @@ theorem schur_matrixCoeff_cross_eq_zero {K : Type u} {G : Type v} {d₁ d₂ : �
 
 /-- **Non-split self Schur matrix-coefficient orthogonality:** for any representation `ρ` over a
 field `K` with `(|G| : K) ≠ 0` and any trace-dual basis `B` of `End_G(ρ)`,
-`(|G| : K)⁻¹ * ∑ g : G, repMat ρ g a b * repMat ρ g⁻¹ c d' = ∑ α, B.basis α a d' * B.dual α c b`. -/
+`(|G| : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ c d' =`
+`∑ α, B.basis α a d' * B.dual α c b`. -/
 theorem schur_matrixCoeff_self_nonsplit {K : Type u} {G : Type v} {d k : ℕ} [Field K] [Group G]
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {ρ : Representation K G (Fin d → K)}
     (B : DualIntertwinerBasis ρ k) (a b c d' : Fin d) :
-    (Fintype.card G : K)⁻¹ * ∑ g : G, repMat ρ g a b * repMat ρ g⁻¹ c d' =
+    (Fintype.card G : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ c d' =
       ∑ α : Fin k, B.basis α a d' * B.dual α c b := by
   have hexp := B.span_eq (avgMat ρ ρ (Matrix.single b c 1)) (avgMat_intertwine ρ ρ _)
   have hent := congrFun (congrFun hexp a) d'
   rw [show (avgMat ρ ρ (Matrix.single b c 1)) a d' =
-      (Fintype.card G : K)⁻¹ * ∑ g : G, repMat ρ g a b * repMat ρ g⁻¹ c d' by
+      (Fintype.card G : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ c d' by
     simp only [avgMat, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul, mul_single_mul_entry]]
     at hent
   rw [hent]
@@ -839,13 +834,13 @@ theorem peterWeyl_inversion {K : Type u} {G : Type v} [Field K] [Group G] [Finty
     (S : CompleteIrrepSystem K G r d) (f : G → K) (g : G) :
     f g = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (irrepWeight (S.rep i) : K) *
-        (fourierMat (repMat (S.rep i)) f * repMat (S.rep i) g⁻¹).trace := by
+        (fourierMat (matrixRepStd (S.rep i)) f * matrixRepStd (S.rep i) g⁻¹).trace := by
   classical
   have hstep : ∀ i : Fin r,
-      (fourierMat (repMat (S.rep i)) f * repMat (S.rep i) g⁻¹).trace =
+      (fourierMat (matrixRepStd (S.rep i)) f * matrixRepStd (S.rep i) g⁻¹).trace =
         ∑ x : G, f x * (S.rep i).character (x * g⁻¹) := fun i => by
     simp only [fourierMat, Matrix.sum_mul, Matrix.smul_mul, Matrix.trace_sum, Matrix.trace_smul,
-      smul_eq_mul, ← map_mul, trace_repMat]
+      smul_eq_mul, ← map_mul, trace_matrixRepOfBasis]
   simp_rw [hstep, Finset.mul_sum]
   rw [Finset.sum_comm]
   have hinner : ∀ x : G,
@@ -867,7 +862,8 @@ coprime characteristic. -/
 theorem fourierMat_injective {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) {f h : G → K}
-    (heq : ∀ i : Fin r, fourierMat (repMat (S.rep i)) f = fourierMat (repMat (S.rep i)) h) :
+    (heq : ∀ i : Fin r,
+      fourierMat (matrixRepStd (S.rep i)) f = fourierMat (matrixRepStd (S.rep i)) h) :
     f = h := by
   funext g
   rw [peterWeyl_inversion hcard S f g, peterWeyl_inversion hcard S h g]
@@ -880,7 +876,8 @@ theorem plancherel_inner {K : Type u} {G : Type v} [Field K] [Group G] [Fintype 
     (S : CompleteIrrepSystem K G r d) (f h : G → K) :
     ∑ g : G, f g * h g = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (irrepWeight (S.rep i) : K) *
-        (fourierMat (repMat (S.rep i)) f * fourierMat (repMat (S.rep i)) (fun x => h x⁻¹)).trace :=
+        (fourierMat (matrixRepStd (S.rep i)) f *
+          fourierMat (matrixRepStd (S.rep i)) (fun x => h x⁻¹)).trace :=
   by
   conv_lhs =>
     arg 2; ext g
@@ -889,8 +886,8 @@ theorem plancherel_inner {K : Type u} {G : Type v} [Field K] [Group G] [Fintype 
   simp_rw [Finset.sum_mul]; rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun i _ => ?_
   simp_rw [mul_assoc, ← Finset.mul_sum]; congr 1
-  have hrev : fourierMat (repMat (S.rep i)) (fun x => h x⁻¹) =
-      ∑ g : G, h g • repMat (S.rep i) g⁻¹ :=
+  have hrev : fourierMat (matrixRepStd (S.rep i)) (fun x => h x⁻¹) =
+      ∑ g : G, h g • matrixRepStd (S.rep i) g⁻¹ :=
     Fintype.sum_equiv (Equiv.inv G) _ _ fun x => by simp only [Equiv.inv_apply, inv_inv]
   rw [hrev, Matrix.mul_sum, Matrix.trace_sum]
   exact Finset.sum_congr rfl fun g _ => by rw [Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul,
@@ -903,7 +900,7 @@ theorem plancherel_inv {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (S : CompleteIrrepSystem K G r d) (f h : G → K) :
     ∑ g : G, f g * h g⁻¹ = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (irrepWeight (S.rep i) : K) *
-        (fourierMat (repMat (S.rep i)) f * fourierMat (repMat (S.rep i)) h).trace := by
+        (fourierMat (matrixRepStd (S.rep i)) f * fourierMat (matrixRepStd (S.rep i)) h).trace := by
   have hrev : (fun x : G => (fun y : G => h y⁻¹) x⁻¹) = h := funext fun x => by
     change h x⁻¹⁻¹ = h x; rw [inv_inv]
   have hp := plancherel_inner hcard S f (fun y => h y⁻¹)
@@ -941,18 +938,20 @@ theorem sum_centralIdempotent_eq_single_one {K : Type u} {G : Type v} [Field K] 
 theorem fourierMat_centralIdempotent {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) (i j : Fin r) :
-    fourierMat (repMat (S.rep j)) (centralIdempotent S i) = if j = i then 1 else 0 := by
+    fourierMat (matrixRepStd (S.rep j)) (centralIdempotent S i) = if j = i then 1 else 0 := by
   classical
   have hne_zero : ∀ k : Fin r, j ≠ k →
-      fourierMat (repMat (S.rep j)) (centralIdempotent S k) = 0 := fun k hjk => by
+      fourierMat (matrixRepStd (S.rep j)) (centralIdempotent S k) = 0 := fun k hjk => by
     ext a b
     simp only [fourierMat, centralIdempotent, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
-      Matrix.zero_apply, ← trace_repMat, Matrix.trace, Matrix.diag_apply]
+      Matrix.zero_apply, ← trace_matrixRepOfBasis (Pi.basisFun K _), Matrix.trace,
+      Matrix.diag_apply]
     have hre : ∑ g : G,
         ((Fintype.card G : K)⁻¹ * (irrepWeight (S.rep k) : K) *
-          ∑ c : Fin (d k), repMat (S.rep k) g⁻¹ c c) * repMat (S.rep j) g a b =
+          ∑ c : Fin (d k), matrixRepStd (S.rep k) g⁻¹ c c) * matrixRepStd (S.rep j) g a b =
         (Fintype.card G : K)⁻¹ * (irrepWeight (S.rep k) : K) *
-          ∑ c : Fin (d k), ∑ g : G, repMat (S.rep j) g a b * repMat (S.rep k) g⁻¹ c c := by
+          ∑ c : Fin (d k), ∑ g : G,
+            matrixRepStd (S.rep j) g a b * matrixRepStd (S.rep k) g⁻¹ c c := by
       simp_rw [Finset.mul_sum, Finset.sum_mul]; rw [Finset.sum_comm]
       exact Finset.sum_congr rfl fun g _ => Finset.sum_congr rfl fun c _ => by ring
     rw [hre]
@@ -961,9 +960,9 @@ theorem fourierMat_centralIdempotent {K : Type u} {G : Type v} [Field K] [Group 
         (S.pairwise_noniso j k hjk) a b c c)
   by_cases hji : j = i
   · subst hji; rw [ite_eq_left rfl]
-    have hsum : ∑ k : Fin r, fourierMat (repMat (S.rep j)) (centralIdempotent S k) = 1 := by
-      have hlin : ∑ k : Fin r, fourierMat (repMat (S.rep j)) (centralIdempotent S k) =
-          fourierMat (repMat (S.rep j)) (∑ k : Fin r, centralIdempotent S k) := by
+    have hsum : ∑ k : Fin r, fourierMat (matrixRepStd (S.rep j)) (centralIdempotent S k) = 1 := by
+      have hlin : ∑ k : Fin r, fourierMat (matrixRepStd (S.rep j)) (centralIdempotent S k) =
+          fourierMat (matrixRepStd (S.rep j)) (∑ k : Fin r, centralIdempotent S k) := by
         simp only [fourierMat, Finset.sum_apply, Finset.sum_smul]; rw [Finset.sum_comm]
       rw [hlin, sum_centralIdempotent_eq_single_one hcard S, fourierMat_single, one_smul, map_one]
     rwa [Finset.sum_eq_single j (fun k _ hkj => hne_zero k (Ne.symm hkj))
@@ -1095,8 +1094,8 @@ theorem groupConv_centralIdempotent_mul {K : Type u} {G : Type v} [Field K] [Gro
 theorem fourierMat_groupConv_centralIdempotent {K : Type u} {G : Type v} [Field K] [Group G]
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) (i j : Fin r) (f : G → K) :
-    fourierMat (repMat (S.rep j)) (groupConv (centralIdempotent S i) f) =
-      if h : j = i then h ▸ fourierMat (repMat (S.rep i)) f else 0 := by
+    fourierMat (matrixRepStd (S.rep j)) (groupConv (centralIdempotent S i) f) =
+      if h : j = i then h ▸ fourierMat (matrixRepStd (S.rep i)) f else 0 := by
   rw [fourierMat_groupConv, fourierMat_centralIdempotent hcard S i j]
   by_cases hji : j = i
   · subst hji; simp only [↓reduceIte, ↓reduceDIte, one_mul]
@@ -1106,7 +1105,8 @@ theorem fourierMat_groupConv_centralIdempotent {K : Type u} {G : Type v} [Field 
 case (`finrank K (End_G(ρ)) = 1`), this equals the full matrix algebra `⊤`. -/
 @[expose] noncomputable def intertwinerCentralizer {K : Type u} {G : Type v} {d : ℕ} [Field K]
     [Group G] (ρ : Representation K G (Fin d → K)) : Subalgebra K (Matrix (Fin d) (Fin d) K) :=
-  Subalgebra.centralizer K {T : Matrix (Fin d) (Fin d) K | ∀ g : G, T * repMat ρ g = repMat ρ g * T}
+  Subalgebra.centralizer K
+    {T : Matrix (Fin d) (Fin d) K | ∀ g : G, T * matrixRepStd ρ g = matrixRepStd ρ g * T}
 
 /-- Casimir trace-dual identity: `(w_i : K) • ∑ α, B.basis α * B.dual α = 1` for every dual basis
 `B` of `End_G(S.rep i)`. -/
@@ -1119,11 +1119,13 @@ theorem dualBasis_sum_mul_eq_one {K : Type u} {G : Type v} [Field K] [Group G] [
   rw [ite_eq_left rfl] at he; rw [← he]
   ext a b
   simp only [Matrix.smul_apply, Matrix.sum_apply, Matrix.mul_apply, smul_eq_mul, fourierMat,
-    centralIdempotent, ← trace_repMat, Matrix.trace, Matrix.diag_apply]
+    centralIdempotent, ← trace_matrixRepOfBasis (Pi.basisFun K _), Matrix.trace,
+    Matrix.diag_apply]
   rw [Finset.sum_comm]
   have hterm : ∀ c : Fin (d i),
       ∑ α : Fin k, B.basis α a c * B.dual α c b =
-        (Fintype.card G : K)⁻¹ * ∑ g : G, repMat (S.rep i) g a b * repMat (S.rep i) g⁻¹ c c :=
+        (Fintype.card G : K)⁻¹ *
+          ∑ g : G, matrixRepStd (S.rep i) g a b * matrixRepStd (S.rep i) g⁻¹ c c :=
     fun c => (schur_matrixCoeff_self_nonsplit hcard B a b c c).symm
   simp_rw [hterm, Finset.mul_sum]; rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun g _ => ?_
@@ -1149,13 +1151,13 @@ private noncomputable def wedderburnInvFun {K : Type u} {G : Type v} [Field K] [
     [Fintype G] {r : ℕ} {d : Fin r → ℕ} (S : CompleteIrrepSystem K G r d)
     (M : ∀ i : Fin r, intertwinerCentralizer (S.rep i)) : G → K := fun g =>
   (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
-    (irrepWeight (S.rep i) : K) * ((M i).val * repMat (S.rep i) g⁻¹).trace
+    (irrepWeight (S.rep i) : K) * ((M i).val * matrixRepStd (S.rep i) g⁻¹).trace
 
 private theorem fourierMat_wedderburnInvFun {K : Type u} {G : Type v} [Field K] [Group G]
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) (M : ∀ i : Fin r, intertwinerCentralizer (S.rep i))
     (j : Fin r) :
-    fourierMat (repMat (S.rep j)) (wedderburnInvFun S M) = (M j).val := by
+    fourierMat (matrixRepStd (S.rep j)) (wedderburnInvFun S M) = (M j).val := by
   obtain ⟨B⟩ := exists_dualIntertwinerBasis hcard (S.rep j)
   ext a b
   simp only [fourierMat, wedderburnInvFun, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
@@ -1164,10 +1166,10 @@ private theorem fourierMat_wedderburnInvFun {K : Type u} {G : Type v} [Field K] 
   · simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Finset.mul_sum, Finset.sum_mul]
     have hre : ∑ g : G, ∑ e₁ : Fin (d j), ∑ e₂ : Fin (d j),
         (Fintype.card G : K)⁻¹ * ((irrepWeight (S.rep j) : K) *
-          ((M j).val e₁ e₂ * repMat (S.rep j) g⁻¹ e₂ e₁)) * repMat (S.rep j) g a b =
+          ((M j).val e₁ e₂ * matrixRepStd (S.rep j) g⁻¹ e₂ e₁)) * matrixRepStd (S.rep j) g a b =
         (irrepWeight (S.rep j) : K) * ∑ e₁ : Fin (d j), ∑ e₂ : Fin (d j), (M j).val e₁ e₂ *
           ((Fintype.card G : K)⁻¹ *
-            ∑ g : G, repMat (S.rep j) g a b * repMat (S.rep j) g⁻¹ e₂ e₁) := by
+            ∑ g : G, matrixRepStd (S.rep j) g a b * matrixRepStd (S.rep j) g⁻¹ e₂ e₁) := by
       rw [Finset.sum_comm, Finset.mul_sum]
       refine Finset.sum_congr rfl fun e₁ _ => ?_
       rw [Finset.sum_comm, Finset.mul_sum]
@@ -1203,9 +1205,9 @@ private theorem fourierMat_wedderburnInvFun {K : Type u} {G : Type v} [Field K] 
     rw [Finset.sum_comm]; refine Finset.sum_eq_zero fun e₁ _ => ?_
     rw [Finset.sum_comm]; refine Finset.sum_eq_zero fun e₂ _ => ?_
     have hfac : ∑ g : G, (Fintype.card G : K)⁻¹ * ((irrepWeight (S.rep i) : K) *
-          ((M i).val e₁ e₂ * repMat (S.rep i) g⁻¹ e₂ e₁)) * repMat (S.rep j) g a b =
+          ((M i).val e₁ e₂ * matrixRepStd (S.rep i) g⁻¹ e₂ e₁)) * matrixRepStd (S.rep j) g a b =
         ((Fintype.card G : K)⁻¹ * (irrepWeight (S.rep i) : K) * (M i).val e₁ e₂) *
-          ∑ g : G, repMat (S.rep j) g a b * repMat (S.rep i) g⁻¹ e₂ e₁ := by
+          ∑ g : G, matrixRepStd (S.rep j) g a b * matrixRepStd (S.rep i) g⁻¹ e₂ e₁ := by
       rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun g _ => by ring
     rw [hfac, schur_matrixCoeff_cross_eq_zero (S.irred j) (S.irred i)
       (S.pairwise_noniso j i (Ne.symm hij)) a b e₂ e₁, mul_zero]
@@ -1213,7 +1215,7 @@ private theorem fourierMat_wedderburnInvFun {K : Type u} {G : Type v} [Field K] 
 
 private theorem fourierMat_coeff_one {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     {d : ℕ} (ρ : Representation K G (Fin d → K)) :
-    fourierMat (repMat ρ) (fun g => (1 : MonoidAlgebra K G).coeff g) = 1 := by
+    fourierMat (matrixRepStd ρ) (fun g => (1 : MonoidAlgebra K G).coeff g) = 1 := by
   classical
   have h1 : (fun g : G => (1 : MonoidAlgebra K G).coeff g) = Pi.single 1 1 := by
     funext g
@@ -1226,7 +1228,8 @@ private theorem fourierMat_coeff_one {K : Type u} {G : Type v} [Field K] [Group 
 
 private theorem fourierMat_coeff_algebraMap {K : Type u} {G : Type v} [Field K] [Group G]
     [Fintype G] {d : ℕ} (ρ : Representation K G (Fin d → K)) (c : K) :
-    fourierMat (repMat ρ) (fun g => (algebraMap K (MonoidAlgebra K G) c).coeff g) = c • 1 := by
+    fourierMat (matrixRepStd ρ)
+      (fun g => (algebraMap K (MonoidAlgebra K G) c).coeff g) = c • 1 := by
   classical
   have hc : (fun g : G => (algebraMap K (MonoidAlgebra K G) c).coeff g) = Pi.single 1 c := by
     funext g
@@ -1240,20 +1243,20 @@ private theorem fourierMat_coeff_algebraMap {K : Type u} {G : Type v} [Field K] 
 private noncomputable def wedderburnFwdHom {K : Type u} {G : Type v} [Field K] [Group G]
     [Fintype G] {r : ℕ} {d : Fin r → ℕ} (S : CompleteIrrepSystem K G r d) :
     MonoidAlgebra K G →ₐ[K] ∀ i : Fin r, intertwinerCentralizer (S.rep i) where
-  toFun x i := ⟨fourierMat (repMat (S.rep i)) (fun g => x.coeff g), fun T hT => by
+  toFun x i := ⟨fourierMat (matrixRepStd (S.rep i)) (fun g => x.coeff g), fun T hT => by
       simp only [fourierMat, Matrix.sum_mul, Matrix.mul_sum, Matrix.smul_mul, Matrix.mul_smul]
       exact Finset.sum_congr rfl fun g _ => congrArg (x.coeff g • ·) (hT g)⟩
   map_one' := funext fun i => Subtype.ext (fourierMat_coeff_one (S.rep i))
   map_mul' x y := funext fun i => Subtype.ext <| by
-    change fourierMat (repMat (S.rep i)) (fun g => (x * y).coeff g) =
-      fourierMat (repMat (S.rep i)) (fun g => x.coeff g) *
-        fourierMat (repMat (S.rep i)) (fun g => y.coeff g)
+    change fourierMat (matrixRepStd (S.rep i)) (fun g => (x * y).coeff g) =
+      fourierMat (matrixRepStd (S.rep i)) (fun g => x.coeff g) *
+        fourierMat (matrixRepStd (S.rep i)) (fun g => y.coeff g)
     rw [monoidAlgebra_coeff_mul_eq_groupConv, fourierMat_groupConv]
   map_zero' := funext fun i => Subtype.ext <| by
-    change fourierMat (repMat (S.rep i)) (fun g => (0 : MonoidAlgebra K G).coeff g) = 0
+    change fourierMat (matrixRepStd (S.rep i)) (fun g => (0 : MonoidAlgebra K G).coeff g) = 0
     simp only [MonoidAlgebra.coeff_zero]; exact fourierMat_zero _
   map_add' x y := funext fun i => Subtype.ext <| by
-    change fourierMat (repMat (S.rep i)) (fun g => (x + y).coeff g) = _
+    change fourierMat (matrixRepStd (S.rep i)) (fun g => (x + y).coeff g) = _
     simp only [MonoidAlgebra.coeff_add]; exact fourierMat_add _ _ _
   commutes' c := funext fun i => Subtype.ext <| by
     rw [show (algebraMap K (∀ j : Fin r, intertwinerCentralizer (S.rep j)) c i).val =
@@ -1276,7 +1279,7 @@ private theorem wedderburnFwdHom_bijective {K : Type u} {G : Type v} [Field K] [
     exact congrFun (fourierMat_injective hcard S fun i =>
       congrArg Subtype.val (congrFun hxy i)) g
   · funext j; apply Subtype.ext
-    change fourierMat (repMat (S.rep j)) (fun g => (invM M).coeff g) = (M j).val
+    change fourierMat (matrixRepStd (S.rep j)) (fun g => (invM M).coeff g) = (M j).val
     simp_rw [hinvC]
     exact fourierMat_wedderburnInvFun hcard S M j
 
@@ -1297,7 +1300,7 @@ noncomputable def wedderburnArtinEquiv {K : Type u} {G : Type v} [Field K] [Grou
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d) (x : MonoidAlgebra K G) (i : Fin r) :
     (wedderburnArtinEquiv hcard S x i).val =
-      fourierMat (repMat (S.rep i)) (fun g => x.coeff g) := by
+      fourierMat (matrixRepStd (S.rep i)) (fun g => x.coeff g) := by
   rfl
 
 /-- Inverse coefficient formula for `wedderburnArtinEquiv`. -/
@@ -1307,10 +1310,11 @@ theorem wedderburnArtinEquiv_symm_coeff {K : Type u} {G : Type v} [Field K] [Gro
     (g : G) :
     ((wedderburnArtinEquiv hcard S).symm M).coeff g =
       (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
-        (irrepWeight (S.rep i) : K) * ((M i).val * repMat (S.rep i) g⁻¹).trace := by
+        (irrepWeight (S.rep i) : K) * ((M i).val * matrixRepStd (S.rep i) g⁻¹).trace := by
   have h := peterWeyl_inversion hcard S (fun x => ((wedderburnArtinEquiv hcard S).symm M).coeff x) g
   have hfw : ∀ i : Fin r,
-      fourierMat (repMat (S.rep i)) (fun x => ((wedderburnArtinEquiv hcard S).symm M).coeff x) =
+      fourierMat (matrixRepStd (S.rep i))
+        (fun x => ((wedderburnArtinEquiv hcard S).symm M).coeff x) =
         (M i).val := fun i => by
     rw [← wedderburnArtinEquiv_apply hcard S ((wedderburnArtinEquiv hcard S).symm M) i,
       AlgEquiv.apply_symm_apply]
@@ -1346,13 +1350,16 @@ theorem isIrreducible_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} {V
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1) :
     ρ.IsIrreducible := by
   have hnt : Nontrivial V := by
-    by_contra hnot; rw [not_nontrivial_iff_subsingleton] at hnot
+    by_contra hnot
+    rw [not_nontrivial_iff_subsingleton] at hnot
     have : Subsingleton (ρ.IntertwiningMap ρ) := ⟨fun _ _ =>
       Representation.IntertwiningMap.ext (LinearMap.ext fun _ => Subsingleton.elim _ _)⟩
-    rw [Module.finrank_zero_of_subsingleton] at h1; exact zero_ne_one h1
+    rw [Module.finrank_zero_of_subsingleton] at h1
+    exact zero_ne_one h1
   have : Nontrivial (Subrepresentation ρ) := nontrivial_subrep_of_nontrivial ρ
   refine ⟨fun S => ?_⟩
-  by_contra hboth; push Not at hboth
+  by_contra hboth
+  push Not at hboth
   obtain ⟨S', hcomplS⟩ := subrep_exists_isCompl hcard S
   have hcompl : IsCompl S.toSubmodule S'.toSubmodule := toSubmodule_isCompl hcomplS
   have hW_ne : S.toSubmodule ≠ ⊥ := fun h => hboth.1 (Subrepresentation.toSubmodule_injective h)
@@ -1362,7 +1369,8 @@ theorem isIrreducible_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} {V
     (fun g _ hw => S'.apply_mem_toSubmodule g hw) hcompl
   let p₂ := Representation.IntertwiningMap.id ρ - p₁
   have hli : LinearIndependent K ![p₁, p₂] := by
-    rw [Fintype.linearIndependent_iff]; intro c hc
+    rw [Fintype.linearIndependent_iff]
+    intro c hc
     obtain ⟨w, hw, hwn⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hW_ne
     obtain ⟨w', hw', hw'n⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hW'_ne
     have hp1w : p₁ w = w :=
@@ -1374,14 +1382,20 @@ theorem isIrreducible_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} {V
       rw [Fin.sum_univ_two] at h
       exact h
     have hc0 : c 0 • w = 0 := by
-      have := hev w; rw [hp1w, sub_self, smul_zero, add_zero] at this; exact this
+      have := hev w
+      rw [hp1w, sub_self, smul_zero, add_zero] at this
+      exact this
     have hc1 : c 1 • w' = 0 := by
-      have := hev w'; rw [hp1w', smul_zero, zero_add, sub_zero] at this; exact this
-    intro i; fin_cases i
+      have := hev w'
+      rw [hp1w', smul_zero, zero_add, sub_zero] at this
+      exact this
+    intro i
+    fin_cases i
     · exact (smul_eq_zero.mp hc0).resolve_right hwn
     · exact (smul_eq_zero.mp hc1).resolve_right hw'n
   have hle := hli.fintype_card_le_finrank
-  rw [Fintype.card_fin, h1] at hle; omega
+  rw [Fintype.card_fin, h1] at hle
+  omega
 
 private theorem pos_dim_of_finrank_intertwiner_eq_one {K : Type u} {G : Type v} {d : ℕ} [Field K]
     [Group G] {ρ : Representation K G (Fin d → K)}
@@ -1398,7 +1412,7 @@ scalar multiple of the identity matrix. -/
 theorem end_eq_smul_one_of_finrank_eq_one {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
     {ρ : Representation K G (Fin d → K)}
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1)
-    {M : Matrix (Fin d) (Fin d) K} (hM : ∀ g : G, M * repMat ρ g = repMat ρ g * M) :
+    {M : Matrix (Fin d) (Fin d) K} (hM : ∀ g : G, M * matrixRepStd ρ g = matrixRepStd ρ g * M) :
     ∃ c : K, M = c • (1 : Matrix (Fin d) (Fin d) K) := by
   have hd_pos : 0 < d := pos_dim_of_finrank_intertwiner_eq_one h1
   have hid_ne : Representation.IntertwiningMap.id ρ ≠ 0 := fun h => by
@@ -1433,16 +1447,17 @@ theorem sum_dim_sq_eq_card_of_split {K : Type u} {G : Type v} [Field K] [Group G
   exact h
 
 /-- **Split self Schur matrix-coefficient orthogonality** (no `[IsAlgClosed K]`):
-`(|G| : K)⁻¹ * ∑ g, repMat ρ g a b * repMat ρ g⁻¹ c d' = if a = d' ∧ b = c then (d : K)⁻¹ else 0`.
+`(|G| : K)⁻¹ * ∑ g, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ c d' =`
+`if a = d' ∧ b = c then (d : K)⁻¹ else 0`.
 Also proves `(d : K) ≠ 0`. -/
 theorem schur_matrixCoeff_self_split {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {ρ : Representation K G (Fin d → K)}
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1) :
     (d : K) ≠ 0 ∧ ∀ a b c d' : Fin d,
-      (Fintype.card G : K)⁻¹ * ∑ g : G, repMat ρ g a b * repMat ρ g⁻¹ c d' =
+      (Fintype.card G : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ c d' =
         if a = d' ∧ b = c then (d : K)⁻¹ else 0 := by
   have hmul : ∀ a b c d' : Fin d,
-      (d : K) * ((Fintype.card G : K)⁻¹ * ∑ g : G, repMat ρ g a b * repMat ρ g⁻¹ c d') =
+      (d : K) * ((Fintype.card G : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ c d') =
         if a = d' ∧ b = c then 1 else 0 := fun a b c d' => by
     obtain ⟨s, hs⟩ := end_eq_smul_one_of_finrank_eq_one h1
       (avgMat_intertwine ρ ρ (Matrix.single b c 1))
@@ -1460,7 +1475,7 @@ theorem schur_matrixCoeff_self_split {K : Type u} {G : Type v} {d : ℕ} [Field 
       exact h0.symm
     have hent := congrFun (congrFun hs a) d'
     have havg : (avgMat ρ ρ (Matrix.single b c 1)) a d' =
-        (Fintype.card G : K)⁻¹ * ∑ g : G, repMat ρ g a b * repMat ρ g⁻¹ c d' := by
+        (Fintype.card G : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ c d' := by
       simp only [avgMat, Matrix.smul_apply, Matrix.sum_apply, smul_eq_mul, mul_single_mul_entry]
     rw [havg, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul] at hent
     rw [hent]
@@ -1483,7 +1498,7 @@ theorem peterWeyl_inversion_split {K : Type u} {G : Type v} [Field K] [Group G] 
     (hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1)
     (f : G → K) (g : G) :
     f g = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
-      (d i : K) * (fourierMat (repMat (S.rep i)) f * repMat (S.rep i) g⁻¹).trace := by
+      (d i : K) * (fourierMat (matrixRepStd (S.rep i)) f * matrixRepStd (S.rep i) g⁻¹).trace := by
   simpa only [irrepWeight_eq_dim_of_split (hsplit _)] using peterWeyl_inversion hcard S f g
 
 /-- **Split Plancherel identity** (no `[IsAlgClosed K]`): weights simplify to `(d i : K)`. -/
@@ -1494,7 +1509,8 @@ theorem plancherel_split {K : Type u} {G : Type v} [Field K] [Group G] [Fintype 
     (f h : G → K) :
     ∑ g : G, f g * h g = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (d i : K) *
-        (fourierMat (repMat (S.rep i)) f * fourierMat (repMat (S.rep i)) (fun x => h x⁻¹)).trace :=
+        (fourierMat (matrixRepStd (S.rep i)) f *
+          fourierMat (matrixRepStd (S.rep i)) (fun x => h x⁻¹)).trace :=
   by
   simpa only [irrepWeight_eq_dim_of_split (hsplit _)] using plancherel_inner hcard S f h
 
@@ -1504,16 +1520,16 @@ theorem fourierMat_classFun_eq_smul_one {K : Type u} {G : Type v} {d : ℕ} [Fie
     [Fintype G] (hcard : (Fintype.card G : K) ≠ 0) {ρ : Representation K G (Fin d → K)}
     (h1 : Module.finrank K (ρ.IntertwiningMap ρ) = 1) {f : G → K}
     (hf : ∀ x g : G, f (x * g * x⁻¹) = f g) :
-    fourierMat (repMat ρ) f =
+    fourierMat (matrixRepStd ρ) f =
       ((Fintype.card G : K) * (d : K)⁻¹ * charInner f (fun x => ρ.character x⁻¹)) •
         (1 : Matrix (Fin d) (Fin d) K) := by
-  have hcomm : ∀ h : G, fourierMat (repMat ρ) f * repMat ρ h =
-      repMat ρ h * fourierMat (repMat ρ) f := fun h =>
-    (commute_fourierMat_of_isConjInvariant (repMat ρ) f hf h).symm
+  have hcomm : ∀ h : G, fourierMat (matrixRepStd ρ) f * matrixRepStd ρ h =
+      matrixRepStd ρ h * fourierMat (matrixRepStd ρ) f := fun h =>
+    (commute_fourierMat_of_isConjInvariant (matrixRepStd ρ) f hf h).symm
   obtain ⟨c, hc⟩ := end_eq_smul_one_of_finrank_eq_one h1 hcomm
   have hd_ne := (schur_matrixCoeff_self_split hcard h1).1
   have htr := congrArg Matrix.trace hc
-  simp only [fourierMat, Matrix.trace_sum, Matrix.trace_smul, smul_eq_mul, trace_repMat,
+  simp only [fourierMat, Matrix.trace_sum, Matrix.trace_smul, smul_eq_mul, trace_matrixRepOfBasis,
     Matrix.trace_one, Fintype.card_fin] at htr
   have hc_eq : c = (Fintype.card G : K) * (d : K)⁻¹ * charInner f (fun x => ρ.character x⁻¹) := by
     apply mul_left_cancel₀ hd_ne
@@ -1541,12 +1557,13 @@ theorem classFun_fourier_inversion_split {K : Type u} {G : Type v} [Field K] [Gr
   simp only [inv_inv] at hinv'
   rw [hinv']
   have hterm' : ∀ i : Fin r,
-      (d i : K) * (fourierMat (repMat (S.rep i)) (fun x => f x⁻¹) * repMat (S.rep i) g).trace =
+      (d i : K) * (fourierMat (matrixRepStd (S.rep i)) (fun x => f x⁻¹) *
+        matrixRepStd (S.rep i) g).trace =
         (Fintype.card G : K) * (charInner f (S.rep i).character * (S.rep i).character g) :=
     fun i => by
       have hd_ne := (schur_matrixCoeff_self_split hcard (hsplit i)).1
       rw [fourierMat_classFun_eq_smul_one hcard (hsplit i) hf_inv, Matrix.smul_mul, Matrix.one_mul,
-        Matrix.trace_smul, smul_eq_mul, trace_repMat]
+        Matrix.trace_smul, smul_eq_mul, trace_matrixRepOfBasis]
       have hci : charInner (fun x => f x⁻¹) (fun x => (S.rep i).character x⁻¹) =
           charInner f (S.rep i).character := by
         simp only [charInner, inv_inv]; congr 1
@@ -1564,31 +1581,31 @@ private theorem matrixCoeffBasis_linearIndependent {K : Type u} {G : Type v} [Fi
     (S : CompleteIrrepSystem K G r d)
     (hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1) :
     LinearIndependent K (fun (⟨i, a, b⟩ : Σ i : Fin r, Fin (d i) × Fin (d i)) (g : G) =>
-      repMat (S.rep i) g a b) := by
+      matrixRepStd (S.rep i) g a b) := by
   rw [Fintype.linearIndependent_iff]; rintro c hc ⟨i, a, b⟩
   have hd_ne := (schur_matrixCoeff_self_split hcard (hsplit i)).1
   have h0 : (Fintype.card G : K)⁻¹ *
       ∑ g : G, (∑ q : Σ i : Fin r, Fin (d i) × Fin (d i),
         c q • (fun (⟨j, a', b'⟩ : Σ i : Fin r, Fin (d i) × Fin (d i)) (g : G) =>
-          repMat (S.rep j) g a' b') q) g *
-        repMat (S.rep i) g⁻¹ b a = 0 := by
+          matrixRepStd (S.rep j) g a' b') q) g *
+        matrixRepStd (S.rep i) g⁻¹ b a = 0 := by
     rw [hc]; simp only [Pi.zero_apply, zero_mul, Finset.sum_const_zero, mul_zero]
   simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_mul] at h0
   rw [Finset.sum_comm, Finset.mul_sum, Finset.sum_eq_single ⟨i, a, b⟩] at h0
   · have hself := (schur_matrixCoeff_self_split hcard (hsplit i)).2 a b b a
     rw [ite_eq_left ⟨rfl, rfl⟩] at hself
     have hfac : (Fintype.card G : K)⁻¹ *
-          ∑ g : G, c ⟨i, a, b⟩ * repMat (S.rep i) g a b * repMat (S.rep i) g⁻¹ b a =
+          ∑ g : G, c ⟨i, a, b⟩ * matrixRepStd (S.rep i) g a b * matrixRepStd (S.rep i) g⁻¹ b a =
         c ⟨i, a, b⟩ * ((Fintype.card G : K)⁻¹ *
-          ∑ g : G, repMat (S.rep i) g a b * repMat (S.rep i) g⁻¹ b a) := by
+          ∑ g : G, matrixRepStd (S.rep i) g a b * matrixRepStd (S.rep i) g⁻¹ b a) := by
       simp only [mul_assoc, ← Finset.mul_sum]; ring
     rw [hfac, hself] at h0
     exact (mul_eq_zero.mp h0).resolve_right (inv_ne_zero hd_ne)
   · rintro ⟨j, a', b'⟩ _ hne
     have hfac : (Fintype.card G : K)⁻¹ *
-          ∑ g : G, c ⟨j, a', b'⟩ * repMat (S.rep j) g a' b' * repMat (S.rep i) g⁻¹ b a =
+          ∑ g : G, c ⟨j, a', b'⟩ * matrixRepStd (S.rep j) g a' b' * matrixRepStd (S.rep i) g⁻¹ b a =
         c ⟨j, a', b'⟩ * ((Fintype.card G : K)⁻¹ *
-          ∑ g : G, repMat (S.rep j) g a' b' * repMat (S.rep i) g⁻¹ b a) := by
+          ∑ g : G, matrixRepStd (S.rep j) g a' b' * matrixRepStd (S.rep i) g⁻¹ b a) := by
       simp only [mul_assoc, ← Finset.mul_sum]; ring
     rw [hfac]
     by_cases hji : j = i
@@ -1606,7 +1623,7 @@ private theorem matrixCoeffBasis_span_ge {K : Type u} {G : Type v} [Field K] [Gr
     (hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1) :
     ⊤ ≤ Submodule.span K (Set.range
       (fun (⟨i, a, b⟩ : Σ i : Fin r, Fin (d i) × Fin (d i)) (g : G) =>
-        repMat (S.rep i) g a b)) := by
+        matrixRepStd (S.rep i) g a b)) := by
   refine (Submodule.eq_top_of_finrank_eq ?_).ge
   rw [finrank_span_eq_card (matrixCoeffBasis_linearIndependent hcard S hsplit), Fintype.card_sigma,
     Module.finrank_pi, ← sum_dim_sq_eq_card_of_split hcard S hsplit]
@@ -1614,7 +1631,7 @@ private theorem matrixCoeffBasis_span_ge {K : Type u} {G : Type v} [Field K] [Gr
 
 /-- **Peter–Weyl matrix-coefficient basis of `G → K`** for any split complete irrep system in
 coprime characteristic (no `[IsAlgClosed K]`): the `∑ i, d i ^ 2 = |G|` matrix entries
-`g ↦ repMat (S.rep i) g a b` form a `K`-basis of `G → K`. -/
+`g ↦ matrixRepStd (S.rep i) g a b` form a `K`-basis of `G → K`. -/
 noncomputable def matrixCoeffBasis {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d)
@@ -1624,13 +1641,13 @@ noncomputable def matrixCoeffBasis {K : Type u} {G : Type v} [Field K] [Group G]
     (matrixCoeffBasis_linearIndependent hcard S hsplit)
     (matrixCoeffBasis_span_ge hcard S hsplit)
 
-/-- The `⟨i, a, b⟩`-th element of `matrixCoeffBasis` is `g ↦ repMat (S.rep i) g a b`. -/
+/-- The `⟨i, a, b⟩`-th element of `matrixCoeffBasis` is `g ↦ matrixRepStd (S.rep i) g a b`. -/
 @[simp] theorem matrixCoeffBasis_apply {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d)
     (hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1)
     (i : Fin r) (a b : Fin (d i)) (g : G) :
-    matrixCoeffBasis hcard S hsplit ⟨i, a, b⟩ g = repMat (S.rep i) g a b := by
+    matrixCoeffBasis hcard S hsplit ⟨i, a, b⟩ g = matrixRepStd (S.rep i) g a b := by
   unfold matrixCoeffBasis
   simp only [Module.Basis.coe_mk]
 
@@ -1660,7 +1677,7 @@ noncomputable def splitWedderburnArtinEquiv {K : Type u} {G : Type v} [Field K] 
     (hsplit : ∀ i : Fin r, Module.finrank K ((S.rep i).IntertwiningMap (S.rep i)) = 1)
     (x : MonoidAlgebra K G) (i : Fin r) :
     splitWedderburnArtinEquiv hcard S hsplit x i =
-      fourierMat (repMat (S.rep i)) (fun g => x.coeff g) := by
+      fourierMat (matrixRepStd (S.rep i)) (fun g => x.coeff g) := by
   rfl
 
 /-- **Unconditional algebraically closed Peter–Weyl existence:** for every finite group `G` and
@@ -1683,14 +1700,14 @@ theorem exists_splitPeterWeyl_of_isAlgClosed (K : Type u) (G : Type v) [Field K]
 
 /-! ### 5. Star-Hermitian, weighted-invariant, unitary, and orthogonal Parseval -/
 
-/-- A matrix `H` is a `ρ`-invariant sesquilinear/bilinear form when `(repMat ρ g)ᴴ * H * repMat ρ g
-= H` for every `g : G`. -/
+/-- A matrix `H` is a `ρ`-invariant sesquilinear/bilinear form when
+`(matrixRepStd ρ g)ᴴ * H * matrixRepStd ρ g = H` for every `g : G`. -/
 @[expose] def IsInvariantForm {K : Type u} {G : Type v} {d : ℕ} [Field K] [StarRing K] [Group G]
     (ρ : Representation K G (Fin d → K)) (H : Matrix (Fin d) (Fin d) K) : Prop :=
-  ∀ g : G, (repMat ρ g)ᴴ * H * repMat ρ g = H
+  ∀ g : G, (matrixRepStd ρ g)ᴴ * H * matrixRepStd ρ g = H
 
 /-- **Non-split conjugate Schur orthogonality for invertible invariant forms** (`[StarRing K]`):
-`(|G| : K)⁻¹ * ∑ g, repMat ρ g a b * star (repMat ρ g c d') =
+`(|G| : K)⁻¹ * ∑ g, matrixRepStd ρ g a b * star (matrixRepStd ρ g c d') =
   ∑ α, (B.basis α * Hinv) a c * (H * B.dual α) d' b`.
 Note the non-commuting factor order `(e_α H⁻¹)_{a,c} (H e^α)_{d',b}` when `[e_α, H] ≠ 0`. -/
 theorem schur_matrixCoeff_conj_self_nonsplit {K : Type u} {G : Type v} {d k : ℕ} [Field K]
@@ -1698,24 +1715,26 @@ theorem schur_matrixCoeff_conj_self_nonsplit {K : Type u} {G : Type v} {d k : �
     {ρ : Representation K G (Fin d → K)} (B : DualIntertwinerBasis ρ k)
     {H Hinv : Matrix (Fin d) (Fin d) K} (hinvR : H * Hinv = 1)
     (hH : IsInvariantForm ρ H) (a b c d' : Fin d) :
-    (Fintype.card G : K)⁻¹ * ∑ g : G, repMat ρ g a b * star (repMat ρ g c d') =
+    (Fintype.card G : K)⁻¹ * ∑ g : G, matrixRepStd ρ g a b * star (matrixRepStd ρ g c d') =
       ∑ α : Fin k, (B.basis α * Hinv) a c * (H * B.dual α) d' b := by
-  have hconj : ∀ g : G, (repMat ρ g)ᴴ = H * repMat ρ g⁻¹ * Hinv := fun g => by
-    have h1 := congrArg (· * repMat ρ g⁻¹) (hH g)
-    simp only [Matrix.mul_assoc, repMat_mul_inv, Matrix.mul_one] at h1
+  have hconj : ∀ g : G, (matrixRepStd ρ g)ᴴ = H * matrixRepStd ρ g⁻¹ * Hinv := fun g => by
+    have h1 := congrArg (· * matrixRepStd ρ g⁻¹) (hH g)
+    simp only [Matrix.mul_assoc, matrixRepOfBasis_mul_inv, Matrix.mul_one] at h1
     have h2 := congrArg (· * Hinv) h1
     simp only [Matrix.mul_assoc, hinvR, Matrix.mul_one] at h2
     rw [Matrix.mul_assoc]; exact h2
-  have hstar : ∀ g : G, star (repMat ρ g c d') =
-      ∑ p : Fin d, ∑ q : Fin d, H d' p * repMat ρ g⁻¹ p q * Hinv q c := fun g => by
+  have hstar : ∀ g : G, star (matrixRepStd ρ g c d') =
+      ∑ p : Fin d, ∑ q : Fin d, H d' p * matrixRepStd ρ g⁻¹ p q * Hinv q c := fun g => by
     have := congrFun (congrFun (hconj g) d') c
     simp only [Matrix.conjTranspose_apply, Matrix.mul_apply, Finset.sum_mul] at this
     rw [this, Finset.sum_comm]
   simp_rw [hstar, Finset.mul_sum]; rw [Finset.sum_comm]
   have hre : ∑ p : Fin d, ∑ g : G, ∑ q : Fin d,
-        (Fintype.card G : K)⁻¹ * (repMat ρ g a b * (H d' p * repMat ρ g⁻¹ p q * Hinv q c)) =
+        (Fintype.card G : K)⁻¹ *
+          (matrixRepStd ρ g a b * (H d' p * matrixRepStd ρ g⁻¹ p q * Hinv q c)) =
       ∑ p : Fin d, ∑ q : Fin d, H d' p *
-        ((Fintype.card G : K)⁻¹ * ∑ g : G, repMat ρ g a b * repMat ρ g⁻¹ p q) * Hinv q c := by
+        ((Fintype.card G : K)⁻¹ *
+          ∑ g : G, matrixRepStd ρ g a b * matrixRepStd ρ g⁻¹ p q) * Hinv q c := by
     refine Finset.sum_congr rfl fun p _ => ?_
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun q _ => ?_
@@ -1747,18 +1766,18 @@ theorem plancherel_star_weighted {K : Type u} {G : Type v} [Field K] [StarRing K
     (hH : ∀ i : Fin r, IsInvariantForm (S.rep i) (H i)) (f h : G → K) :
     ∑ g : G, f g * star (h g) = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (irrepWeight (S.rep i) : K) *
-        (fourierMat (repMat (S.rep i)) f * Hinv i *
-          (fourierMat (repMat (S.rep i)) h)ᴴ * H i).trace := by
+        (fourierMat (matrixRepStd (S.rep i)) f * Hinv i *
+          (fourierMat (matrixRepStd (S.rep i)) h)ᴴ * H i).trace := by
   rw [plancherel_inner hcard S f (fun x => star (h x))]
   congr 1; refine Finset.sum_congr rfl fun i _ => congrArg _ (congrArg Matrix.trace ?_)
-  have hrev : fourierMat (repMat (S.rep i)) (fun x => star (h x⁻¹)) =
-      Hinv i * (fourierMat (repMat (S.rep i)) h)ᴴ * H i := by
-    calc fourierMat (repMat (S.rep i)) (fun x => star (h x⁻¹))
-        = Hinv i * (H i * fourierMat (repMat (S.rep i)) (fun x => star (h x⁻¹))) := by
+  have hrev : fourierMat (matrixRepStd (S.rep i)) (fun x => star (h x⁻¹)) =
+      Hinv i * (fourierMat (matrixRepStd (S.rep i)) h)ᴴ * H i := by
+    calc fourierMat (matrixRepStd (S.rep i)) (fun x => star (h x⁻¹))
+        = Hinv i * (H i * fourierMat (matrixRepStd (S.rep i)) (fun x => star (h x⁻¹))) := by
             rw [← Matrix.mul_assoc, hinvL i, Matrix.one_mul]
-      _ = Hinv i * ((fourierMat (repMat (S.rep i)) h)ᴴ * H i) := by
-            rw [mul_fourierMat_starRev_of_hermitian_inv (repMat (S.rep i)) (H i) (hH i) h]
-      _ = Hinv i * (fourierMat (repMat (S.rep i)) h)ᴴ * H i := by
+      _ = Hinv i * ((fourierMat (matrixRepStd (S.rep i)) h)ᴴ * H i) := by
+            rw [mul_fourierMat_starRev_of_hermitian_inv (matrixRepStd (S.rep i)) (H i) (hH i) h]
+      _ = Hinv i * (fourierMat (matrixRepStd (S.rep i)) h)ᴴ * H i := by
             rw [Matrix.mul_assoc]
   rw [hrev]; simp only [Matrix.mul_assoc]
 
@@ -1773,20 +1792,22 @@ theorem parseval_star_weighted {K : Type u} {G : Type v} [Field K] [StarRing K] 
     (hH : ∀ i : Fin r, IsInvariantForm (S.rep i) (H i)) (f : G → K) :
     ∑ g : G, f g * star (f g) = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (irrepWeight (S.rep i) : K) *
-        (fourierMat (repMat (S.rep i)) f * Hinv i *
-          (fourierMat (repMat (S.rep i)) f)ᴴ * H i).trace :=
+        (fourierMat (matrixRepStd (S.rep i)) f * Hinv i *
+          (fourierMat (matrixRepStd (S.rep i)) f)ᴴ * H i).trace :=
   plancherel_star_weighted hcard S H Hinv hinvL hH f f
 
-/-- **Unitary Plancherel identity** (`H_i = 1`, i.e. `(repMat ρ_i g)ᴴ * repMat ρ_i g = 1`):
+/-- **Unitary Plancherel identity** (`H_i = 1`, i.e.
+`(matrixRepStd ρ_i g)ᴴ * matrixRepStd ρ_i g = 1`):
 `∑ g, f g * star (h g) = |G|⁻¹ ∑ i, w_i * Tr(f̂(ρ_i) * ĥ(ρ_i)ᴴ)`. -/
 theorem plancherel_unitary {K : Type u} {G : Type v} [Field K] [StarRing K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d)
-    (hunit : ∀ (i : Fin r) (g : G), (repMat (S.rep i) g)ᴴ * repMat (S.rep i) g = 1)
+    (hunit : ∀ (i : Fin r) (g : G), (matrixRepStd (S.rep i) g)ᴴ * matrixRepStd (S.rep i) g = 1)
     (f h : G → K) :
     ∑ g : G, f g * star (h g) = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (irrepWeight (S.rep i) : K) *
-        (fourierMat (repMat (S.rep i)) f * (fourierMat (repMat (S.rep i)) h)ᴴ).trace := by
+        (fourierMat (matrixRepStd (S.rep i)) f *
+          (fourierMat (matrixRepStd (S.rep i)) h)ᴴ).trace := by
   simpa only [Matrix.mul_one] using plancherel_star_weighted hcard S (fun _ => 1) (fun _ => 1)
     (fun _ => Matrix.one_mul 1) (fun i g => by rw [Matrix.mul_one, hunit i g]) f h
 
@@ -1795,40 +1816,41 @@ theorem plancherel_unitary {K : Type u} {G : Type v} [Field K] [StarRing K] [Gro
 theorem parseval_unitary {K : Type u} {G : Type v} [Field K] [StarRing K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d)
-    (hunit : ∀ (i : Fin r) (g : G), (repMat (S.rep i) g)ᴴ * repMat (S.rep i) g = 1)
+    (hunit : ∀ (i : Fin r) (g : G), (matrixRepStd (S.rep i) g)ᴴ * matrixRepStd (S.rep i) g = 1)
     (f : G → K) :
     ∑ g : G, f g * star (f g) = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
       (irrepWeight (S.rep i) : K) *
         ∑ a : Fin (d i), ∑ b : Fin (d i),
-          fourierMat (repMat (S.rep i)) f a b * star (fourierMat (repMat (S.rep i)) f a b) := by
+          fourierMat (matrixRepStd (S.rep i)) f a b *
+            star (fourierMat (matrixRepStd (S.rep i)) f a b) := by
   rw [plancherel_unitary hcard S hunit f f]
   simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.conjTranspose_apply]
 
-/-- **Orthogonal Frobenius Parseval identity** (no `[StarRing K]` needed): if every `repMat ρ_i g`
-is orthogonal (`(repMat ρ_i g)ᵀ * repMat ρ_i g = 1`), then
+/-- **Orthogonal Frobenius Parseval identity** (no `[StarRing K]` needed): if every
+`matrixRepStd ρ_i g` is orthogonal (`(matrixRepStd ρ_i g)ᵀ * matrixRepStd ρ_i g = 1`), then
 `∑ g, f g * f g = |G|⁻¹ ∑ i, w_i * frobNormSq (f̂(ρ_i))`. -/
 theorem parseval_orthogonal {K : Type u} {G : Type v} [Field K] [Group G] [Fintype G]
     (hcard : (Fintype.card G : K) ≠ 0) {r : ℕ} {d : Fin r → ℕ}
     (S : CompleteIrrepSystem K G r d)
-    (horth : ∀ (i : Fin r) (g : G), (repMat (S.rep i) g)ᵀ * repMat (S.rep i) g = 1)
+    (horth : ∀ (i : Fin r) (g : G), (matrixRepStd (S.rep i) g)ᵀ * matrixRepStd (S.rep i) g = 1)
     (f : G → K) :
     ∑ g : G, f g * f g = (Fintype.card G : K)⁻¹ * ∑ i : Fin r,
-      (irrepWeight (S.rep i) : K) * frobNormSq (fourierMat (repMat (S.rep i)) f) := by
+      (irrepWeight (S.rep i) : K) * frobNormSq (fourierMat (matrixRepStd (S.rep i)) f) := by
   let : StarRing K := starRingOfComm
   have : TrivialStar K := ⟨fun _ => rfl⟩
   have h := parseval_unitary hcard S (fun i g => by
-    have hct : (repMat (S.rep i) g)ᴴ = (repMat (S.rep i) g)ᵀ := by ext a b; rfl
+    have hct : (matrixRepStd (S.rep i) g)ᴴ = (matrixRepStd (S.rep i) g)ᵀ := by ext a b; rfl
     rw [hct]; exact horth i g) f
   simpa only [frobNormSq, star_trivial] using h
 
 /-! ### 6. Zero-`Real` Weyl averaging and SPD Hilbert–Schmidt positivity over ordered fields -/
 
-/-- Weyl's averaged Gram matrix `H_ρ = ∑ g : G, (repMat ρ g)ᵀ * repMat ρ g`. Over any linearly
-ordered field `K` (e.g. `ℚ`), `gramAvg ρ` is symmetric, `ρ`-invariant, positive-definite, and
-invertible, giving a canonical rational weighted Parseval identity without square roots. -/
+/-- Weyl's averaged Gram matrix `H_ρ = ∑ g : G, (matrixRepStd ρ g)ᵀ * matrixRepStd ρ g`. Over any
+linearly ordered field `K` (e.g. `ℚ`), `gramAvg ρ` is symmetric, `ρ`-invariant, positive-definite,
+and invertible, giving a canonical rational weighted Parseval identity without square roots. -/
 @[expose] noncomputable def gramAvg {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G]
     [Fintype G] (ρ : Representation K G (Fin d → K)) : Matrix (Fin d) (Fin d) K :=
-  ∑ g : G, (repMat ρ g)ᵀ * repMat ρ g
+  ∑ g : G, (matrixRepStd ρ g)ᵀ * matrixRepStd ρ g
 
 /-- `gramAvg ρ` is symmetric: `(gramAvg ρ)ᵀ = gramAvg ρ`. -/
 theorem gramAvg_transpose {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G] [Fintype G]
@@ -1836,10 +1858,11 @@ theorem gramAvg_transpose {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G
     (gramAvg ρ)ᵀ = gramAvg ρ := by
   simp only [gramAvg, Matrix.transpose_sum, Matrix.transpose_mul, Matrix.transpose_transpose]
 
-/-- `gramAvg ρ` is `ρ`-invariant: `(repMat ρ h)ᵀ * gramAvg ρ * repMat ρ h = gramAvg ρ`. -/
+/-- `gramAvg ρ` is `ρ`-invariant:
+`(matrixRepStd ρ h)ᵀ * gramAvg ρ * matrixRepStd ρ h = gramAvg ρ`. -/
 theorem gramAvg_invariant {K : Type u} {G : Type v} {d : ℕ} [Field K] [Group G] [Fintype G]
     (ρ : Representation K G (Fin d → K)) (h : G) :
-    (repMat ρ h)ᵀ * gramAvg ρ * repMat ρ h = gramAvg ρ := by
+    (matrixRepStd ρ h)ᵀ * gramAvg ρ * matrixRepStd ρ h = gramAvg ρ := by
   simp only [gramAvg, Matrix.mul_sum, Matrix.sum_mul]
   refine Fintype.sum_equiv (Equiv.mulRight h) _ _ fun g => ?_
   simp only [Equiv.coe_mulRight, map_mul, Matrix.transpose_mul, Matrix.mul_assoc]
@@ -1850,14 +1873,14 @@ theorem gramAvg_posDef {K : Type u} {G : Type v} {d : ℕ} [Field K] [LinearOrde
     {v : Fin d → K} (hv : v ≠ 0) :
     0 < dotProduct v (gramAvg ρ *ᵥ v) := by
   have hsum : dotProduct v (gramAvg ρ *ᵥ v) =
-      ∑ g : G, ∑ i : Fin d, (repMat ρ g *ᵥ v) i ^ 2 := by
+      ∑ g : G, ∑ i : Fin d, (matrixRepStd ρ g *ᵥ v) i ^ 2 := by
     simp only [gramAvg, Matrix.sum_mulVec, dotProduct_sum]
     refine Finset.sum_congr rfl fun g _ => ?_
     rw [← Matrix.mulVec_mulVec, Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
     simp only [dotProduct, sq]
   rw [hsum]
   obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hv
-  have h1 : 0 < ∑ i : Fin d, (repMat ρ 1 *ᵥ v) i ^ 2 := by
+  have h1 : 0 < ∑ i : Fin d, (matrixRepStd ρ 1 *ᵥ v) i ^ 2 := by
     rw [map_one, Matrix.one_mulVec]
     exact Finset.sum_pos' (fun _ _ => sq_nonneg _) ⟨i₀, Finset.mem_univ _, sq_pos_of_ne_zero hi₀⟩
   exact Finset.sum_pos' (fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
