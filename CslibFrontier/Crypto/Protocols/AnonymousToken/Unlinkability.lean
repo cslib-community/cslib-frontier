@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
