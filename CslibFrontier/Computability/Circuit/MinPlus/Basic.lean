@@ -642,45 +642,51 @@ abbrev NonemptyForms (N : ℕ) :=
         obtain ⟨g, hg⟩ := (args 1).property
         exact ⟨f.add g, Finset.mem_biUnion.mpr ⟨f, hf, Finset.mem_image_of_mem _ hg⟩⟩⟩
 
+private theorem evalFormsHom_homomorphic (N : ℕ) (x : Fin N → ℝ)
+    (op : signature.Op) (args : Fin (signature.Arity op) → NonemptyForms N) :
+    (formsInterpretation N op args).val.inf' (formsInterpretation N op args).property
+        (fun f => f.eval x) =
+      interpretation op
+        ((fun S : NonemptyForms N => S.val.inf' S.property (fun f => f.eval x)) ∘ args) := by
+  cases op with
+  | const c =>
+    simp [formsInterpretation, interpretation]
+  | min =>
+    classical
+    simp only [formsInterpretation, interpretation, Function.comp_apply]
+    apply le_antisymm
+    · refine le_min ?_ ?_
+      · refine Finset.le_inf' _ _ fun f hf => ?_
+        exact Finset.inf'_le (fun g : LinearForm N => g.eval x) (Finset.mem_union_left _ hf)
+      · refine Finset.le_inf' _ _ fun f hf => ?_
+        exact Finset.inf'_le (fun g : LinearForm N => g.eval x) (Finset.mem_union_right _ hf)
+    · refine Finset.le_inf' _ _ fun f hf => ?_
+      rcases Finset.mem_union.mp hf with h0 | h1
+      · exact (min_le_left _ _).trans (Finset.inf'_le (fun g : LinearForm N => g.eval x) h0)
+      · exact (min_le_right _ _).trans (Finset.inf'_le (fun g : LinearForm N => g.eval x) h1)
+  | add =>
+    classical
+    simp only [formsInterpretation, interpretation, Function.comp_apply]
+    apply le_antisymm
+    · obtain ⟨f₀, hf₀, hf₀eq⟩ := Finset.exists_mem_eq_inf' (args 0).property (fun f => f.eval x)
+      obtain ⟨g₀, hg₀, hg₀eq⟩ := Finset.exists_mem_eq_inf' (args 1).property (fun g => g.eval x)
+      rw [hf₀eq, hg₀eq, ← LinearForm.eval_add]
+      exact Finset.inf'_le (fun h : LinearForm N => h.eval x)
+        (Finset.mem_biUnion.mpr ⟨f₀, hf₀, Finset.mem_image_of_mem _ hg₀⟩)
+    · refine Finset.le_inf' _ _ fun h hh => ?_
+      obtain ⟨f, hf, hmem⟩ := Finset.mem_biUnion.mp hh
+      obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hmem
+      rw [LinearForm.eval_add]
+      exact add_le_add
+        (Finset.inf'_le (fun u : LinearForm N => u.eval x) hf)
+        (Finset.inf'_le (fun u : LinearForm N => u.eval x) hg)
+
 /-- Pointwise minimum evaluation is a `Cslib.Circuits.Homomorphism` from `formsInterpretation N` to
 `interpretation`. -/
 private noncomputable def evalFormsHom (N : ℕ) (x : Fin N → ℝ) :
     Homomorphism (formsInterpretation N) interpretation where
   map S := S.val.inf' S.property (fun f => f.eval x)
-  homomorphic := by
-    intro op args
-    cases op with
-    | const c =>
-      simp [formsInterpretation, interpretation]
-    | min =>
-      classical
-      simp only [formsInterpretation, interpretation, Function.comp_apply]
-      apply le_antisymm
-      · refine le_min ?_ ?_
-        · refine Finset.le_inf' _ _ fun f hf => ?_
-          exact Finset.inf'_le (fun g : LinearForm N => g.eval x) (Finset.mem_union_left _ hf)
-        · refine Finset.le_inf' _ _ fun f hf => ?_
-          exact Finset.inf'_le (fun g : LinearForm N => g.eval x) (Finset.mem_union_right _ hf)
-      · refine Finset.le_inf' _ _ fun f hf => ?_
-        rcases Finset.mem_union.mp hf with h0 | h1
-        · exact (min_le_left _ _).trans (Finset.inf'_le (fun g : LinearForm N => g.eval x) h0)
-        · exact (min_le_right _ _).trans (Finset.inf'_le (fun g : LinearForm N => g.eval x) h1)
-    | add =>
-      classical
-      simp only [formsInterpretation, interpretation, Function.comp_apply]
-      apply le_antisymm
-      · obtain ⟨f₀, hf₀, hf₀eq⟩ := Finset.exists_mem_eq_inf' (args 0).property (fun f => f.eval x)
-        obtain ⟨g₀, hg₀, hg₀eq⟩ := Finset.exists_mem_eq_inf' (args 1).property (fun g => g.eval x)
-        rw [hf₀eq, hg₀eq, ← LinearForm.eval_add]
-        exact Finset.inf'_le (fun h : LinearForm N => h.eval x)
-          (Finset.mem_biUnion.mpr ⟨f₀, hf₀, Finset.mem_image_of_mem _ hg₀⟩)
-      · refine Finset.le_inf' _ _ fun h hh => ?_
-        obtain ⟨f, hf, hmem⟩ := Finset.mem_biUnion.mp hh
-        obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hmem
-        rw [LinearForm.eval_add]
-        exact add_le_add
-          (Finset.inf'_le (fun u : LinearForm N => u.eval x) hf)
-          (Finset.inf'_le (fun u : LinearForm N => u.eval x) hg)
+  homomorphic := evalFormsHom_homomorphic N x
 
 /-- The finite set of syntactic linear forms associated with wire `w` in program `P`. -/
 @[expose] noncomputable def wireForms {N g : ℕ} (P : Program signature N g)

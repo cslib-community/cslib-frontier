@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.BitSlice
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -81,7 +81,6 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 private theorem div_add_one_lt_packedWords_one {totalBits w bitPos : ℕ} (hw : 0 < w)
     (hpos : bitPos < totalBits) :

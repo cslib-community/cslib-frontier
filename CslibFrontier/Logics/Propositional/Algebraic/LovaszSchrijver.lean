@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.ChvatalRank
 public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.Algebraic.Boolean
@@ -25,6 +24,8 @@ import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.TseitinExpander
 import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Finset.SymmDiff
@@ -70,7 +71,7 @@ bounds and separations.
      Positivstellensatz coincides with static `SOS.Psatz.RefutableInDegree` at every degree and
      inherits the unconditional `Ω(n)` degree lower bound on expander Tseitin systems.
    - `DynamicPsatz.exists_dynamicPsatz_two_and_not_static_two`: fixed-degree separation
-     `DynamicPsatz (deg 2) ⊊ StaticPsatz (deg 2)`.
+     `StaticPsatz (deg 2) ⊊ DynamicPsatz (deg 2)`.
 
 3. **Unconditional rank, degree, and size lower bounds and separations:**
    - `halfCubeCornerSysPolys`, `halfCubeCornerSysPolys_rank_exact_n`,
@@ -499,9 +500,7 @@ private noncomputable def litPoly {V R : Type*} [CommRing R] (l : Literal V) :
 omit [DecidableEq V] [LinearOrder R] in
 private theorem litPoly_totalDegree_le (l : Literal V) :
     (litPoly (R := R) l).totalDegree ≤ 1 := by
-  rcases l with ⟨v, _ | _⟩
-  · exact totalDegree_one_sub_X_le v
-  · exact totalDegree_X_le v
+  rcases l with ⟨v, _ | _⟩ <;> simp only [litPoly, Bool.cond_false, Bool.cond_true] <;> total_degree
 
 omit [DecidableEq V] in
 private theorem litPoly_grows {k : Variant} {Γ : Set (MvPolynomial V R)}
@@ -910,8 +909,7 @@ private theorem Summand.degree_mulComb_le [DecidableEq (MvPolynomial σ R)]
   simp only [mulComb, Summand.degree_def]
   have hmul : (t₁.base * t₂.base * ∏ f ∈ t₁.factors ∩ t₂.factors, f).totalDegree ≤
       t₁.base.totalDegree + t₂.base.totalDegree +
-        ∑ f ∈ t₁.factors ∩ t₂.factors, f.totalDegree :=
-    totalDegree_mul_le (totalDegree_mul _ _) (totalDegree_finsetProd _ _)
+        ∑ f ∈ t₁.factors ∩ t₂.factors, f.totalDegree := by total_degree
   have hsum := deg_inter_symmDiff t₁.factors t₂.factors
   omega
 
@@ -1057,7 +1055,7 @@ theorem IsProof.totalDegree_le {I E : Set (MvPolynomial σ R)} {d : ℕ}
   refine LineProof.holds h (fun _ hf => hf.2) fun r hr hp => ?_
   cases hr with
   | eqMul _ _ hd => exact hd
-  | const _ => rw [totalDegree_C]; omega
+  | const _ => simp
   | sq s hd => exact (totalDegree_pow _ _).trans (by omega)
   | add a b => exact totalDegree_add_le (hp a (by simp)) (hp b (by simp))
   | smul _ a => exact (totalDegree_C_mul_le _ _).trans (hp a (by simp))
@@ -1136,8 +1134,6 @@ private theorem lsRule_toDynamicPsatz {k : LS.Variant} {Γ : Set (MvPolynomial �
     let Γ₀ := {f | f ∈ I' ∧ f.totalDegree ≤ 2} ∪ {y | y ∈ r.premises.map id}
     ∃ m, LineProof (rules I' E' 2) Γ₀ m ∧ r.concl ∈ m ∧ m.length ≤ 3 := by
   intro I' E' Γ₀
-  have hbooldeg (v : σ) : (X v ^ 2 - X v : MvPolynomial σ R).totalDegree ≤ 2 :=
-    totalDegree_sub_le (totalDegree_X_pow_le v 2) ((totalDegree_X_le v).trans (by omega))
   cases hr with
   | nonneg v =>
     exact ⟨[X v], LineProof.nil.hyp (Or.inl ⟨Or.inr ⟨v, Or.inl rfl⟩,
@@ -1149,19 +1145,14 @@ private theorem lsRule_toDynamicPsatz {k : LS.Variant} {Γ : Set (MvPolynomial �
     exact ⟨[C _], LineProof.step (R := rules I' E' 2) LineProof.nil (Rule.const hc) (by simp),
       List.mem_cons_self, by simp⟩
   | boolPos _ v =>
-    have h1mul : (1 * (X v ^ 2 - X v) : MvPolynomial σ R).totalDegree ≤ 2 := by
-      simpa using hbooldeg v
     refine ⟨[X v ^ 2 - X v], ?_, List.mem_cons_self, by simp⟩
     simpa using LineProof.step (R := rules I' E' 2) LineProof.nil
-      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) 1 h1mul) (by simp)
+      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) 1 (by total_degree)) (by simp)
   | boolNeg _ v =>
-    have h1mul : ((-1 : MvPolynomial σ R) * (X v ^ 2 - X v)).totalDegree ≤ 2 := by
-      rw [neg_one_mul, totalDegree_neg]
-      exact hbooldeg v
     refine ⟨[X v - X v ^ 2], ?_, List.mem_cons_self, by simp⟩
     rw [show (X v - X v ^ 2 : MvPolynomial σ R) = (-1) * (X v ^ 2 - X v) by ring]
     exact LineProof.step (R := rules I' E' 2) LineProof.nil
-      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) (-1) h1mul) (by simp)
+      (Rule.eqMul (SOS.Psatz.X_sq_sub_X_mem_booleanAxioms v) (-1) (by total_degree)) (by simp)
   | @sq _ c s hc hs =>
     have hs1 : LineProof (rules I' E' 2) Γ₀ [s ^ 2] :=
       LineProof.step (R := rules I' E' 2) LineProof.nil (Rule.sq s (by omega)) (by simp)
@@ -1540,13 +1531,11 @@ private noncomputable abbrev sepM1 : Fin 2 →₀ ℕ := Finsupp.single 1 1
 
 private theorem sepI_dynamicPsatz_two :
     RefutableInDegree (sepI R) ∅ 2 := by
-  have hdeg1 : (sepF₁ R).totalDegree ≤ 2 :=
-    totalDegree_add_le (totalDegree_X_pow_le 0 2) ((totalDegree_X_le 0).trans (by omega))
-  have hdeg2 : (sepF₂ R).totalDegree ≤ 2 := by
-    rw [sepF₂, totalDegree_neg]; exact totalDegree_X_pow_le 0 2
-  have hdeg3 : (sepF₃ R).totalDegree ≤ 1 := totalDegree_sub_le (totalDegree_X_le 1) (by simp)
-  have hdeg4 : (sepF₄ R).totalDegree ≤ 2 :=
-    totalDegree_sub_le ((totalDegree_neg _).trans_le (totalDegree_X_mul_X_le 0 1)) (by simp)
+  have ⟨hdeg1, hdeg2, hdeg3, hdeg4⟩ :
+      (sepF₁ R).totalDegree ≤ 2 ∧ (sepF₂ R).totalDegree ≤ 2 ∧
+      (sepF₃ R).totalDegree ≤ 1 ∧ (sepF₄ R).totalDegree ≤ 2 := by
+    dsimp only [sepF₁, sepF₂, sepF₃, sepF₄]
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> total_degree
   have h1 : IsProof (sepI R) ∅ 2 [X 0, sepF₂ R, sepF₁ R] := by
     have := (((IsProof.nil (I := sepI R) (E := ∅) (d := 2)).hyp (Or.inl rfl) hdeg1).hyp
       (Or.inr (Or.inl rfl)) hdeg2).add (List.mem_cons_of_mem _ List.mem_cons_self)
@@ -1878,7 +1867,7 @@ private theorem sepI_not_static_two [IsStrictOrderedRing R] :
 
 end DynamicVsStaticSep
 
-/-- **Fixed-degree separation (`DynamicPsatz deg 2 ⊊ StaticPsatz deg 2`)** over every strictly
+/-- **Fixed-degree separation (`StaticPsatz (deg 2) ⊊ DynamicPsatz (deg 2)`)** over every strictly
 ordered commutative ring `R`: cancelling quadratic terms dynamically (`(X₀² + X₀) + (-X₀²) = X₀`)
 lets degree-`2` dynamic Positivstellensatz refute `{X₀² + X₀, -X₀², X₁ - 1, -(X₀ X₁) - 1}` via
 `X₀ (X₁ - 1) + X₀ + (-(X₀ X₁) - 1) = -1`, whereas static degree-`2` Positivstellensatz cannot
@@ -2092,28 +2081,13 @@ private theorem evalDegTwo_one_sub_X_mul_of_totalDegree_le_one [Finite V]
 private theorem linear_sq_expand [Fintype V] (c₀ : R) (c : V → R) :
     (C c₀ + ∑ v : V, C (c v) * X v) ^ 2 = C (c₀ ^ 2) + ∑ v : V, C (2 * c₀ * c v) * X v +
       ∑ u : V, ∑ v : V, C (c u * c v) * (X u * X v) := by
-  rw [pow_two, add_mul, mul_add, mul_add]
-  have h1 : (∑ v : V, C (c v) * X v) * C c₀ + C c₀ * ∑ v : V, C (c v) * X v =
-      ∑ v : V, C (2 * c₀ * c v) * X v := by
-    rw [Finset.sum_mul, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    simp only [map_mul, map_ofNat]; ring
-  have h2 : (∑ u : V, C (c u) * X u) * (∑ v : V, C (c v) * X v) =
-      ∑ u : V, ∑ v : V, C (c u * c v) * (X u * X v) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    simp only [map_mul]; ring
-  have h0 : (C c₀ : MvPolynomial V R) * C c₀ = C (c₀ ^ 2) := by simp [pow_two]
-  linear_combination h0 + h1 + h2
+  sum_ring [map_mul, map_pow, map_ofNat]
 
 private theorem sum_diag_sq_split [Fintype V] [DecidableEq V] (y c : V → R) :
     ∑ u : V, ∑ v : V, c u * c v * (if u = v then y u else y u * y v) =
       (∑ v : V, c v * y v) ^ 2 + ∑ v : V, c v ^ 2 * y v * (1 - y v) := by
   have hmulp : (∑ x : V, c x * y x) ^ 2 = ∑ u : V, ∑ v : V, c u * y u * (c v * y v) := by
-    rw [pow_two, Finset.sum_mul]
-    exact Finset.sum_congr rfl fun u _ => by rw [Finset.mul_sum]
+    sum_ring
   rw [hmulp, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun u _ => ?_
   have hdiff : ∑ v : V, (c u * c v * (if u = v then y u else y u * y v) -
@@ -2143,13 +2117,7 @@ private theorem evalDegTwo_diag_sq [Fintype V] [DecidableEq V] (y : V → R)
   conv_lhs => rw [hs_eq, linear_sq_expand]
   simp only [map_add, map_sum, evalDegTwo_C, evalDegTwo_C_mul, evalDegTwo_X,
     evalDegTwo_X_mul_X y hY]
-  have hcross : 2 * c₀ * ∑ v : V, c v * y v = ∑ v : V, 2 * c₀ * c v * y v := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun v _ => by ring
-  rw [hcross]
-  dsimp only [Y]
-  rw [sum_diag_sq_split y c]
-  ring
+  sum_ring [Y, sum_diag_sq_split y c]
 
 end DegTwoEval
 
@@ -2216,14 +2184,8 @@ private theorem prefixCornerPoly_self {n : ℕ} {R : Type*} [CommRing R] (a : Fi
 
 private theorem prefixCornerPoly_totalDegree_le {n : ℕ} {R : Type*} [CommRing R]
     (a : Fin n → Bool) (k : ℕ) : (prefixCornerPoly (R := R) a k).totalDegree ≤ 1 := by
-  refine totalDegree_sub_le ((totalDegree_mul _ _).trans ?_) (by simp)
-  rw [← map_ofNat (C : R →+* MvPolynomial (Fin n) R) 2, totalDegree_C, zero_add]
-  refine totalDegree_finsetSum_le fun i _ => ?_
-  split_ifs
-  · rcases a i with _ | _
-    · exact totalDegree_X_le _
-    · exact totalDegree_one_sub_X_le _
-  · simp
+  total_degree [prefixCornerPoly, (map_ofNat (C : R →+* MvPolynomial (Fin n) R) 2).symm]
+  cases a _ <;> simp only [Bool.cond_true, Bool.cond_false] <;> total_degree
 
 private theorem prefixCornerPoly_step_identity {n : ℕ} {R : Type*} [CommRing R]
     (a : Fin n → Bool) {k : ℕ} (hk : k < n) :
@@ -2537,13 +2499,6 @@ private theorem php_combine_identity {R : Type*} [CommRing R] {m n : ℕ} (hnm :
     (∑ i : Fin m, (∑ j : Fin n, (X (i, j) : MvPolynomial (Fin m × Fin n) R) - 1)) +
       (∑ j : Fin n, (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R))) +
       C ((m - n - 1 : ℕ) : R) = -1 := by
-  have h1 : (∑ i : Fin m, (∑ j : Fin n, (X (i, j) : MvPolynomial (Fin m × Fin n) R) - 1)) =
-      (∑ i : Fin m, ∑ j : Fin n, X (i, j)) - (m : MvPolynomial (Fin m × Fin n) R) := by
-    simp [Finset.sum_sub_distrib]
-  have h2 : (∑ j : Fin n, (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R))) =
-      (n : MvPolynomial (Fin m × Fin n) R) - ∑ i : Fin m, ∑ j : Fin n, X (i, j) := by
-    rw [Finset.sum_sub_distrib, Finset.sum_comm]
-    simp
   have hcast : (m - n - 1 : ℕ) + n + 1 = m := by omega
   have hC : C ((m - n - 1 : ℕ) : R) =
       (m : MvPolynomial (Fin m × Fin n) R) - (n : MvPolynomial (Fin m × Fin n) R) - 1 := by
@@ -2554,17 +2509,9 @@ private theorem php_combine_identity {R : Type*} [CommRing R] {m n : ℕ} (hnm :
       simpa using this
     rw [map_natCast]
     linear_combination -hm
-  rw [h1, h2, hC]
-  ring
-
-private theorem php_hole_sum_totalDegree_le {R : Type*} [CommRing R] {m n : ℕ} (j : Fin n) :
-    (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R)).totalDegree ≤ 1 :=
-  totalDegree_sub_le (by simp) (totalDegree_finsetSum_le fun i _ => totalDegree_X_le _)
-
-private theorem php_hole_pair_totalDegree_le {R : Type*} [CommRing R] {m n : ℕ}
-    (i i' : Fin m) (j : Fin n) :
-    (1 - X (i, j) - X (i', j) : MvPolynomial (Fin m × Fin n) R).totalDegree ≤ 1 :=
-  totalDegree_sub_le (totalDegree_one_sub_X_le _) (totalDegree_X_le _)
+  simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul, mul_one]
+  sum_ring [hC]
 
 /-- **`LS_+` refutes `PHP^m_n` (`m > n`) in round `1`** [GrigorievHirschPasechnik2002]:
 multiplying `X (i, j) * (1 - X (i, j) - X (i', j))` once from `cnfIneqs`, adding the
@@ -2589,11 +2536,11 @@ theorem pigeonhole_inRound_lsPlus_one {R : Type*} [CommRing R] [LinearOrder R]
         simpa using (LS.InRound.const (R := R) le_rfl).lift
       · simp only [hii', ↓reduceIte]
         exact (LS.InRound.hyp (SOS.Psatz.holePoly_mem_cnfIneqs hii' j)).mulX (i, j)
-          (php_hole_pair_totalDegree_le i i' j)
+          (by total_degree)
     have hsq : LS.InRound .lsPlus Γ 1 ((1 - ∑ i : Fin m, X (i, j)) ^ 2) := by
       simpa using (LS.InRound.sq (k := .lsPlus) (Γ := Γ) rfl
         (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R)) zero_le_one
-        (php_hole_sum_totalDegree_le j)).lift
+        (by total_degree)).lift
     have hbool : LS.InRound .lsPlus Γ 1
         (C ((m : R) - 2) * ∑ i : Fin m, (X (i, j) ^ 2 - X (i, j))) :=
       ((LS.InRound.sum Finset.univ fun i _ =>
@@ -2661,7 +2608,7 @@ private theorem lsIsProof_php_hole_pairs {R : Type*} [CommRing R] [LinearOrder R
       · simp only [hii', ↓reduceIte]
         exact ⟨[X (i, j) * (1 - X (i, j) - X (i', j)), 1 - X (i, j) - X (i', j)],
           (LS.IsProof.nil.hyp (SOS.Psatz.holePoly_mem_cnfIneqs hii' j)).mulX (i, j)
-            (php_hole_pair_totalDegree_le i i' j) List.mem_cons_self,
+            (by total_degree) List.mem_cons_self,
           List.mem_cons_self, le_rfl⟩
   have hsum : pairs.sum = ∑ i : Fin m, ∑ i' : Fin m,
       (if i = i' then 0 else X (i, j) * (1 - X (i, j) - X (i', j))) := by
@@ -2684,7 +2631,7 @@ private theorem lsIsProof_php_hole_single {R : Type*} [CommRing R] [LinearOrder 
   have hsq : LS.IsProof .lsPlus Γ [sqp] := by
     simpa [sqp] using LS.IsProof.nil.sq (k := .lsPlus) (Γ := Γ) rfl
       (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R)) zero_le_one
-      (php_hole_sum_totalDegree_le j)
+      (by total_degree)
   let bterms : List (MvPolynomial (Fin m × Fin n) R) :=
     (Finset.univ : Finset (Fin m)).toList.map fun i => C ((m : R) - 2) * (X (i, j) ^ 2 - X (i, j))
   obtain ⟨lsB, hB, hmB, hlenB⟩ := lsIsProof_add_list_len (k := .lsPlus) (Γ := Γ) (B := 2)
@@ -3119,12 +3066,8 @@ private theorem evalDegTwo_match_mulX_of_free {n : ℕ} {R : Type*} [Field R]
     {q : MvPolynomial (Fin (n + 1) × Fin n) R} (hq : q.totalDegree ≤ 1) :
     evalDegTwo (matchVal (R := R) M) (matchPairVal M) (X (i, j) * q) =
       matchVal M (i, j) * eval (matchVal (M.extend i j hi hj)) q := by
-  rw [evalDegTwo_X_mul_of_totalDegree_le_one (matchVal M) (matchPairVal_symm M) (i, j) hq,
-    eval_eq_coeff_zero_add_sum _ hq, mul_add, Finset.mul_sum]
-  congr 1
-  · ring
-  · refine Finset.sum_congr rfl fun v _ => ?_
-    rw [matchPairVal_eq_mul_extend M hi hj v]; ring
+  sum_ring [evalDegTwo_X_mul_of_totalDegree_le_one (matchVal M) (matchPairVal_symm M) (i, j) hq,
+    eval_eq_coeff_zero_add_sum _ hq, matchPairVal_eq_mul_extend M hi hj]
 
 private theorem evalDegTwo_match_mulOneSubX_of_free {n : ℕ} {R : Type*} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] (M : PartialMatching n) (hM : M.size + 1 ≤ n - 2)

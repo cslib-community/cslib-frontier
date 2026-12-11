@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -1026,11 +1027,8 @@ private theorem boppana_bootstrap_pow_bound {d G : ℕ} (hd2 : 2 ≤ d) :
     68 * G * (16 * s + 1) ^ (d - 2) ≤ 2 ^ s := by
   intro W s
   have hG : 68 * G ≤ 2 ^ (Nat.clog 2 (G + 4) + 7) := by
-    have hc : G + 4 ≤ 2 ^ Nat.clog 2 (G + 4) := Nat.le_pow_clog one_lt_two _
-    rw [pow_add]
-    calc 68 * G ≤ 128 * (G + 4) := by omega
-      _ ≤ 128 * 2 ^ Nat.clog 2 (G + 4) := Nat.mul_le_mul_left 128 hc
-      _ = 2 ^ Nat.clog 2 (G + 4) * 2 ^ 7 := by ring
+    have : G ≤ G + 4 := by omega
+    nat_log
   have hbase : 16 * s + 1 ≤ (32 * d) * 2 ^ ((16 * s + 1) / (32 * d)) :=
     nat_le_mul_two_pow_div (16 * s + 1) (32 * d) (by omega)
   have hdiv : (d - 2) * ((16 * s + 1) / (32 * d)) ≤ W := by
@@ -1042,25 +1040,12 @@ private theorem boppana_bootstrap_pow_bound {d G : ℕ} (hd2 : 2 ≤ d) :
         _ ≤ 16 * s + 1 := Nat.mul_div_le (16 * s + 1) (32 * d)
         _ = 32 * W + 1 := by dsimp only [s]; ring
     omega
-  have hpow2 : (16 * s + 1) ^ (d - 2) ≤ 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by
-    calc (16 * s + 1) ^ (d - 2)
-        ≤ ((32 * d) * 2 ^ ((16 * s + 1) / (32 * d))) ^ (d - 2) :=
-          Nat.pow_le_pow_left hbase (d - 2)
-      _ = (32 * d) ^ (d - 2) * 2 ^ ((d - 2) * ((16 * s + 1) / (32 * d))) := by
-          rw [mul_pow, ← pow_mul, mul_comm _ (d - 2)]
-      _ ≤ (2 ^ Nat.clog 2 (32 * d)) ^ (d - 2) * 2 ^ W :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) _)
-            (Nat.pow_le_pow_right (by decide) hdiv)
-      _ = 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by
-          rw [← pow_mul, ← pow_add, mul_comm _ (d - 2)]
-  calc 68 * G * (16 * s + 1) ^ (d - 2)
-      ≤ 2 ^ (Nat.clog 2 (G + 4) + 7) * 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) :=
-        Nat.mul_le_mul hG hpow2
-    _ = 2 ^ s := by
-        rw [← pow_add]
-        congr 1
-        dsimp only [s, W]
-        ring
+  have hexp : (Nat.clog 2 (32 * d) + (16 * s + 1) / (32 * d)) * (d - 2) ≤
+      (d - 2) * Nat.clog 2 (32 * d) + W := by
+    rw [Nat.add_mul, Nat.mul_comm _ (d - 2), Nat.mul_comm _ (d - 2)]
+    omega
+  have hpow2 : (16 * s + 1) ^ (d - 2) ≤ 2 ^ ((d - 2) * Nat.clog 2 (32 * d) + W) := by nat_log
+  nat_log
 
 private theorem totalInfluence_signVal_le_n {n : ℕ} (f : BooleanFunction n) :
     totalInfluence (fun x => signVal (f x)) ≤ n := by
@@ -1380,17 +1365,9 @@ theorem exists_polylog_totalInfluence_of_mem_AC0 {L : Language Bool} (hL : L ∈
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   have hlog_le : Nat.clog 2 (C.size + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7 ≤
       A * (Nat.clog 2 (n + 2) + 1) := by
-    have hpow_M : M ≤ 2 ^ Nat.clog 2 M := Nat.le_pow_clog one_lt_two M
-    have hpow_n : n + 2 ≤ 2 ^ Nat.clog 2 (n + 2) := Nat.le_pow_clog one_lt_two (n + 2)
-    have hprod : C.size + 4 ≤ 2 ^ (Nat.clog 2 M + m * Nat.clog 2 (n + 2)) := by
-      calc C.size + 4 ≤ size n + 4 := Nat.add_le_add_right hCs 4
-        _ ≤ M * (n + 2) ^ m := hsize_le n
-        _ ≤ 2 ^ Nat.clog 2 M * (2 ^ Nat.clog 2 (n + 2)) ^ m :=
-            Nat.mul_le_mul hpow_M (Nat.pow_le_pow_left hpow_n m)
-        _ = 2 ^ (Nat.clog 2 M + m * Nat.clog 2 (n + 2)) := by
-            rw [← pow_mul, ← pow_add, mul_comm (Nat.clog 2 (n + 2)) m]
-    have hclog_bd : Nat.clog 2 (C.size + 4) ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) :=
-      Nat.clog_le_of_le_pow hprod
+    have hclog_bd : Nat.clog 2 (C.size + 4) ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) := by
+      have : C.size + 4 ≤ M * (n + 2) ^ m := (Nat.add_le_add_right hCs 4).trans (hsize_le n)
+      nat_log
     have hge1 : 1 ≤ Nat.clog 2 (n + 2) + 1 := Nat.succ_pos _
     calc Nat.clog 2 (C.size + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7
         ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) + (d - 2) * Nat.clog 2 (32 * d) + 7 := by omega
@@ -1441,17 +1418,9 @@ theorem notMem_AC0_of_sqrt_le_totalInfluence {L : Language Bool} {c : ℝ} (hc :
   obtain ⟨r, hr_lt, hr_ge⟩ :=
     (hpoly.eventually_lt_two_pow.and (Filter.eventually_ge_atTop (N₀ + 2))).exists
   refine ⟨2 ^ (2 * r), ?_⟩
-  have h2r_ge : N₀ ≤ 2 ^ (2 * r) := by
-    have : r < 2 ^ r := Nat.lt_two_pow_self
-    have : 2 ^ r ≤ 2 ^ (2 * r) := Nat.pow_le_pow_right two_pos (by omega)
-    omega
+  have h2r_ge : N₀ ≤ 2 ^ (2 * r) := by nat_log
   have hlog : Nat.clog 2 (2 ^ (2 * r) + 2) + 1 ≤ 2 * r + 2 := by
-    have hle : 2 ^ (2 * r) + 2 ≤ 2 ^ (2 * r + 1) := by
-      have : 2 ≤ 2 ^ (2 * r) :=
-        (show 2 ^ 1 ≤ 2 ^ (2 * r) from Nat.pow_le_pow_right two_pos (by omega))
-      rw [pow_succ]
-      omega
-    have := Nat.clog_le_of_le_pow hle
+    have : Nat.clog 2 (2 ^ (2 * r) + 2) ≤ 2 * r + 1 := by nat_log
     omega
   have hsqrt : Real.sqrt ((2 ^ (2 * r) : ℕ) : ℝ) = (2 : ℝ) ^ r := by
     rw [Nat.cast_pow, Nat.cast_ofNat, mul_comm 2 r, pow_mul, Real.sqrt_sq (by positivity)]

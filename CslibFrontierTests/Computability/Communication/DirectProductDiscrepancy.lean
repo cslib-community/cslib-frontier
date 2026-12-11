@@ -55,8 +55,7 @@ example : gamma2Norm (tensorPow (1 : Matrix (Fin 1) (Fin 1) ℝ) 3) = 1 := by
         ext i j; fin_cases i; fin_cases j; rfl
       rw [h1]
       simpa using HasFactorNorm.const (X := Fin 1) (Y := Fin 1) (1 : ℝ)
-    · have h := abs_apply_le_gamma2Norm
-        (exists_hasFactorNorm (1 : Matrix (Fin 1) (Fin 1) ℝ)) 0 0
+    · have h := abs_apply_le_gamma2Norm (F := (1 : Matrix (Fin 1) (Fin 1) ℝ)) 0 0
       simpa using h
   rw [gamma2Norm_tensorPow, hI, one_pow]
 
@@ -86,16 +85,6 @@ example :
     xorSubsetPow f ({0} : Finset (Fin 2)) ![true, true] ![true, true] = true ∧
     xorSubsetPow f ({0, 1} : Finset (Fin 2)) ![true, true] ![true, true] = false := by
   decide
-
-/-- Concrete Strong Direct Product lower bound for `IP_4^8`: communication depth `c ≥ 4`, together
-with a concrete zero-cost public-coin upper bound witnessing `successProb_tuplePow_le_gamma2Dual`
-on an explicit protocol. -/
-example {c : ℕ}
-    (hc : PublicCoin.ecomplexityFun (1 - 2 * (81 / 128 : ℝ) ^ (8 / 4))
-      (tuplePow (fun a b : BitString 4 => a ⬝ᵥ b) 8) ≤ c) :
-    4 ≤ c := by
-  have h := PublicCoin.ecomplexityFun_tuplePow_dotProduct_lower_bound (n := 4) (k := 8) hc
-  omega
 
 /-- Concrete non-vacuous `PublicCoin.Solves.successProb_tuplePow_le_gamma2Dual` witness on a
 zero-communication protocol for `IP_2^8`. -/

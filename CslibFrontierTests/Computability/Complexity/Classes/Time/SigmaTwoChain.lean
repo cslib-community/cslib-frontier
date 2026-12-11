@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: local-only (test driver)
 
--- `import all` reads the private test `refuteTest` and the universal choice `pickCert`.
+-- `import all` reads the private test `refuteTest`, the universal choice `pickCert`, and the
+-- private `enc_structure` encoding `eV`.
 import all CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 
 /-!
@@ -26,6 +27,11 @@ example {π σ : Type} (eP : π ↪ List Bool) (eS : σ ↪ List Bool) (p : π) 
     (c : List Bool) :
     encChainClaim eP eS ⟨p, s, j, c⟩ =
       encProd eP (encProd eS (encProd encUnary encBits)) (p, (s, (j, c))) :=
+  rfl
+
+-- The code of a verifier input agrees bit-for-bit with the former nested-pair tuple encoding.
+example {α : Type} (enc : α ↪ List Bool) (a : α) (u v : List Bool) :
+    eV enc ⟨a, u, v⟩ = encProd enc (encProd encBits encBits) (a, (u, v)) :=
   rfl
 
 -- The step keeping the state `true`: the framed word of the next state starts with `true`.

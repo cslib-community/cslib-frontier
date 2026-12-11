@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.ChiSquare
 public import CslibFrontier.Probability.Divergence.Pi
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Pinsker
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -212,15 +213,11 @@ theorem leCam_randomized_max_ge [Fintype T] (p₀ p₁ : PMF X) {loss : T → Θ
       max (∑ x, (p₀ x).toReal * ∑ t, (est x t).toReal * loss t θ₀)
         (∑ x, (p₁ x).toReal * ∑ t, (est x t).toReal * loss t θ₁) := by
   refine leCam_max_ge p₀ p₁ (loss := fun (q : PMF T) θ => ∑ t, (q t).toReal * loss t θ)
-    (fun q => Finset.sum_nonneg fun t _ => mul_nonneg ENNReal.toReal_nonneg (hloss₀ t))
-    (fun q => Finset.sum_nonneg fun t _ => mul_nonneg ENNReal.toReal_nonneg (hloss₁ t))
+    (fun q => sum_toReal_mul_nonneg q fun t _ => hloss₀ t)
+    (fun q => sum_toReal_mul_nonneg q fun t _ => hloss₁ t)
     (fun q => ?_) est
-  rw [← Finset.sum_add_distrib]
-  calc sep = ∑ t, (q t).toReal * sep := by rw [← Finset.sum_mul, sum_toReal, one_mul]
-    _ ≤ ∑ t, ((q t).toReal * loss t θ₀ + (q t).toReal * loss t θ₁) := by
-        refine Finset.sum_le_sum fun t _ => ?_
-        rw [← mul_add]
-        exact mul_le_mul_of_nonneg_left (hsep t) ENNReal.toReal_nonneg
+  simpa only [mul_add, Finset.sum_add_distrib] using
+    le_sum_toReal_mul_of_support q fun t _ => hsep t
 
 /-- **Le Cam–Pinsker minimax bound** on `PMF`: when `p₀.support ⊆ p₁.support` and `0 ≤ sep`,
 worst-case expected loss is at least `(sep / 2) · (1 - √(D(p₀ ‖ p₁) / 2))`. -/

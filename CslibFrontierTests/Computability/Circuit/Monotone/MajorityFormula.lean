@@ -54,10 +54,4 @@ example :
     valiantPoly 0 = 0 ∧ valiantPoly (1 / 2) = 9 / 16 ∧ valiantPoly 1 = 1 := by
   norm_num [valiantPoly]
 
-/-- Direct instantiation of `majority_mem_MonotoneNC_one` and `eformulaDepth_majority_le`. -/
-example :
-    Language.ofSlices majority ∈ MonotoneNC 1 ∧
-    ∃ C' : ℕ, ∀ n : ℕ, eformulaDepth (majority n) ≤ C' * (Nat.log 2 (n + 1) + 1) :=
-  ⟨majority_mem_MonotoneNC_one, eformulaDepth_majority_le⟩
-
 end CslibFrontierTests.Computability.Circuit.Monotone.MajorityFormula

@@ -1087,10 +1087,8 @@ theorem queryWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
   have hspec := queryBodyProg_bucket_spec hb_inv henv hb_lt (q_target := q) (m := m) rfl hm_lt
   have hprobe := (chain_and_overflow_le_probeExcess θ hb_inv u).2.2
   rw [hprog_eq]
-  refine ⟨hpre, hspec.1,
-    hspec.2.2.trans (bucketMapOfState_feistelBucket hwf.2.1 h1 s_abs u), ?_⟩
-  have hcost := hspec.2.1
-  dsimp only [b, q, m, h1] at hcost hprobe ⊢; omega
+  exact ⟨hpre, hspec.1,
+    hspec.2.2.trans (bucketMapOfState_feistelBucket hwf.2.1 h1 s_abs u), by wram_omega [hspec.2.1]⟩
 
 /-- Dictionary-level specification of `insertWithHashProg`: establishes `InsertWithHashPre`,
 preserves `DictStateInv` for `Function.update s_abs u (some v)`, preserves memory outside the
@@ -1144,12 +1142,11 @@ theorem insertWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
   have hprobe := (chain_and_overflow_le_probeExcess θ hb_inv u).2.2
   dsimp only [gm', s']
   rw [hprog_eq]
-  refine ⟨hpre, hf, hout, ⟨⟨L', hinv'⟩, ?_⟩, ?_⟩
-  · rw [htot', hB_eq, hinv.htot]
-    split_ifs with his
-    · exact (Dictionary.card_dom_insert_eq_of_isSome his v).symm
-    · exact (Dictionary.card_dom_insert_eq_of_eq_none (Option.not_isSome_iff_eq_none.mp his) v).symm
-  · dsimp only [b, q, m, h1, gm₀] at hcost hprobe ⊢; omega
+  refine ⟨hpre, hf, hout, ⟨⟨L', hinv'⟩, ?_⟩, by wram_omega⟩
+  rw [htot', hB_eq, hinv.htot]
+  split_ifs with his
+  · exact (Dictionary.card_dom_insert_eq_of_isSome his v).symm
+  · exact (Dictionary.card_dom_insert_eq_of_eq_none (Option.not_isSome_iff_eq_none.mp his) v).symm
 
 /-- Dictionary-level specification of the two-phase `delete` (`deletePrepWithHashProg` followed by
 `deleteFinishWithHashProg`): establishes both preconditions, preserves `DictStateInv` for
@@ -1221,12 +1218,11 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
   dsimp only [gm', s']
   rw [hprep_eq, hfin_eq]
   refine ⟨hprep_val, hpre_prep, hprep_st, hq_last_lt, hpre_fin, hf, hout,
-    ⟨⟨L', hinv'⟩, ?_⟩, ?_⟩
-  · rw [htot', hB_eq, hinv.htot]
-    split_ifs with his
-    · exact (Dynamic.card_dom_delete_eq_of_isSome his).symm
-    · exact (Dynamic.card_dom_delete_eq_of_eq_none (Option.not_isSome_iff_eq_none.mp his)).symm
-  · dsimp only [b, q, m, h1, gm₀] at hcost_prep hcost_fin hprobe ⊢; omega
+    ⟨⟨L', hinv'⟩, ?_⟩, by wram_omega⟩
+  rw [htot', hB_eq, hinv.htot]
+  split_ifs with his
+  · exact (Dynamic.card_dom_delete_eq_of_isSome his).symm
+  · exact (Dynamic.card_dom_delete_eq_of_eq_none (Option.not_isSome_iff_eq_none.mp his)).symm
 
 end
 

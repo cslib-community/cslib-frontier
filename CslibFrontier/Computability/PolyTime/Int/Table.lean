@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time lookup and tabulation on rectangular integer row tables
@@ -146,10 +145,8 @@ theorem computableInPolyTime_rowEntry {rows : α → List (List ℤ)} {i j : α 
     (hrows : ComputableInPolyTime rows encIn encIntTable)
     (hi : ComputableInPolyTime i encIn encUnary)
     (hj : ComputableInPolyTime j encIn encUnary) :
-    ComputableInPolyTime (fun x => rowEntry (rows x) (i x) (j x)) encIn encIntBin :=
-  ((ComputableInPolyTime.listGetD (encA := encIntBin) 0).comp
-    (((ComputableInPolyTime.listGetD (encA := encList encIntBin) []).comp
-      (hrows.prod hi)).prod hj))
+    ComputableInPolyTime (fun x => rowEntry (rows x) (i x) (j x)) encIn encIntBin := by
+  polytime [rowEntry]
 
 /-- Input triple `((x, i), j)` for `computableInPolyTime_tabulateTable`: outer context `x`, row
 index `i`, and column index `j`. -/
@@ -178,11 +175,8 @@ theorem computableInPolyTime_tabulateTable {r c : α → ℕ} {g : α → ℕ �
       (encProd (encProd encIn encUnary) encUnary) encIntBin) :
     ComputableInPolyTime (fun x => tabulateTable (r x) (c x) (g x))
       encIn encIntTable :=
-  ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.range.comp hr)
-    (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp
-        (hc.comp (ComputableInPolyTime.fst encIn encUnary))) hg)
+  ComputableInPolyTime.mapWithInput (by polytime)
+    (ComputableInPolyTime.mapWithInput (by polytime) hg)
 
 end PolyTime
 

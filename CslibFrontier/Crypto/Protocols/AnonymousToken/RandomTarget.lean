@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Basic
 public import CslibFrontier.Crypto.Protocols.Signature.OneMore
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -139,16 +138,15 @@ theorem extractedRedemption_succProbability_le [DecidableEq Message]
     Experiment.succProbability (extractedRedemptionExperiment S targets slot budget A) ≤
       Experiment.succProbability
         (Signature.oneMoreExperiment S targets budget (reduceRedemptions slot budget A)) := by
-  apply Game.succProbability_mono
-  simp only [extractedRedemptionExperiment, Signature.oneMoreExperiment, reduceRedemptions,
-    ProbOracleComp.runLog, ProbOracleComp.runState_map, StateT.run_map,
+  simp only [Experiment.succProbability, extractedRedemptionExperiment, Signature.oneMoreExperiment,
+    reduceRedemptions, ProbOracleComp.runLog, ProbOracleComp.runState_map, StateT.run_map,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map]
-  refine PMF.bind_apply_mono_on_support _ _ fun keys _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun ys _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun result _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun keys _ =>
+    Game.succProbability_bind_mono_on_support _ fun ys _ =>
+      Game.succProbability_bind_mono_on_support _ fun result _ => ?_
   dsimp only [Function.comp_def]
   cases h : extractedRedemptionAccept S keys.1 ys slot budget result.1 result.2
-  · simp
+  · simp [Game.succProbability]
   · rw [extractedRedemptionAccept_implies_oneMore S keys.1 ys slot budget result.1 result.2 h]
 
 end Cslib.Crypto.AnonymousToken

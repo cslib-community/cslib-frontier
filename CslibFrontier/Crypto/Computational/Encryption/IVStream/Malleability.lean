@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Malleability of stream encryption under a random initial value
@@ -71,9 +68,8 @@ theorem computableInPolyTime_ivStreamXorBody {α : Type} {input : α ↪ List Bo
     (hn : ComputableInPolyTime n input encUnary)
     (hdelta : ComputableInPolyTime delta input encBits)
     (hct : ComputableInPolyTime ct input encBits) :
-    ComputableInPolyTime (fun a => ivStreamXorBody (n a) (delta a) (ct a)) input encBits :=
-  ComputableInPolyTime.bitsAppend (by fun_prop)
-    (ComputableInPolyTime.bitsZipWithInput xor (by fun_prop) hdelta)
+    ComputableInPolyTime (fun a => ivStreamXorBody (n a) (delta a) (ct a)) input encBits := by
+  realize_ppt [ivStreamXorBody]
 
 /-- **Malleability of stream encryption** ([BonehShoup2023], Section 9.2.1 and Section 9.10,
 Attack 3): XORing a mask `delta` at least as long as `msg` into an encryption of `msg` after its

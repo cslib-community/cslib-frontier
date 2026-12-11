@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Linear.ToeplitzComplexity
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.BitMatrixPrinter
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Conditional superlinear circuit lower bound for an explicit binary Toeplitz family
@@ -72,10 +73,7 @@ theorem binaryToeplitz_polyTime :
     ComputableInPolyTime (fun m => Cslib.Matrix.toBinary (w := 1) (binaryToeplitz m))
       encUnary encBits := by
   apply ComputableInPolyTime.matrixToBinary_one binaryToeplitz
-    ComputableInPolyTime.id' ComputableInPolyTime.id'
-    (entryBit_polyTime ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _))
+    (by polytime) (by polytime) (entryBit_polyTime (by polytime) (by polytime) (by polytime))
   intro m i j
   change entryBit m i.val j.val = (BitString.bitEquiv.symm (entryBit m i.val j.val)).val.testBit 0
   cases entryBit m i.val j.val <;> decide

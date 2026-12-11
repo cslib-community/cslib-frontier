@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Logics.SecondOrder.WordMSO.OfRegular
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Büchi's theorem for ω-words (`S1S = ω-regular`) and computable `S1S` decidability
@@ -1585,12 +1586,9 @@ private theorem profileClass_next_visit (A : FinBuchi Symbol) (P Q : BuchiProfil
         exact Bool.noConfusion hstep
       | inr Rb => exact ⟨Rb.1, Rb.2, rfl⟩
   obtain ⟨m, hm_ge, hm_acc⟩ := Filter.frequently_atTop.1 hinf' (a + 1)
-  classical
-  have hex_b : ∃ b, a < b ∧
-      (profileClassStateEquiv A.numStates).symm (ss b) = .inr (A.profOne, true) :=
-    ⟨m, by omega, hm_acc⟩
-  let b := Nat.find hex_b
-  obtain ⟨hab, hss_b⟩ := Nat.find_spec hex_b
+  obtain ⟨b, hab, -, hss_b, hb_min⟩ := Nat.exists_least_between
+    (P := fun b => (profileClassStateEquiv A.numStates).symm (ss b) = .inr (A.profOne, true))
+    hm_ge hm_acc
   have hmid : ∀ d, a + d < b →
       (profileClassStateEquiv A.numStates).symm (ss (a + d)) =
         .inr (A.evalProfile (w.extract a (a + d)), decide (d = 0)) := by
@@ -1609,8 +1607,8 @@ private theorem profileClass_next_visit (A : FinBuchi Symbol) (P Q : BuchiProfil
       · rw [← Nat.add_assoc, ωSequence.extract_succ_right (Nat.le_add_right a d),
           evalProfile_append_singleton]
         simpa [hR', hb'] using hnext
-      · exact absurd ⟨by omega, by rw [← Nat.add_assoc, hnext, hR', hb']⟩
-          (Nat.find_min hex_b (by omega))
+      · exact absurd (by rw [hnext, hR', hb'])
+          (hb_min (a + d + 1) (by omega) (by omega))
   refine ⟨b, hab, hss_b, ?_⟩
   obtain ⟨d, hd_eq⟩ : ∃ d, b = a + d + 1 := ⟨b - a - 1, by omega⟩
   have hprev := hmid d (by omega)

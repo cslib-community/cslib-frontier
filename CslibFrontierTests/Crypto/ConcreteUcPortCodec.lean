@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PortCodecConcrete
 import Mathlib.Tactic.NormNum
 
@@ -17,24 +17,28 @@ import Mathlib.Tactic.NormNum
 Checks on `CslibFrontier/Crypto/Protocols/UC/PortCodecConcrete.lean` exercising consequences its
 lemmas do not already state:
 
-* concrete `Decoder.bool` and `boolWordCodec` clamping round-trips (`WordCodec.decode_clampWord_eq`)
-  and strict inequality above the length bound;
+* concrete `boolPort` and `boolWordCodec` clamping round-trips via `clampWord_eq_self_iff` /
+  `clampWord_of_le` and strict inequality above the length bound;
 * composition of `isQueryBounded_lowerQuery`, `isQueryBounded_lowerQuery_ext`,
-  `isCostBounded_lowerWith`, `isQueryBounded_netCall`, `lowerWith`, `normalizeRequests`
-  (`isQueryBounded_normalizeRequests_total`), and `adapt` on a multi-query program, plus
-  `WordInterface.isQueryBounded_wordHandle` and `WordInterface.isQueryBounded_wordStep` on concrete
-  `1`-state / closed machines;
-* concrete UC protocol + non-reflexive adversary transport (`ucLoweredGame_indistinguishableWithin`
-  and `ucLoweredGame_indistinguishableWithin_of_ucGame` between `dummyAdversary` and `bitFlipAdv`)
+  `isCostBounded_lowerWith`, `lowerWith`, `normalizeRequests`
+  (`isQueryBounded_normalizeRequests_total`), and `Cslib.OracleCodec.isQueryBounded_adapt_total`
+  (both with and without `normalizeRequests`) across `twoQueryProg`;
+* concrete `wordHandle` (`1`-call `oneCallMachine` over non-empty `unitInterface`) and `wordStep`
+  (`1`-sample `sampleStep` calling `ProbComp.unifFin 1` over `boolWordCodec`) preserving budget `1`;
+* concrete UC protocol + non-reflexive adversary transport (`ucLoweredGame_eq_ucGame` and
+  `ucLoweredGame_indistinguishableWithin_of_ucGame` between `dummyAdversary` and `bitFlipAdv`)
   with reply cap `limit := fun _ => 3`;
 * `{Resource : Type*}`-general `WordInterface.indistinguishableWithin_lowerWith`,
-  `WordInterface.indistinguishableWithin_lowerWith_vs_typed`,
-  `WordInterface.indistinguishableWithin_encodeOracle_normalizeRequests`, and
-  `WordInterface.indistinguishableWithin_clampWord_of_le` alongside concrete `PMF.pure` evaluation
-  and `eval_lowerWith_truncOracle_eq` collapse;
+  `WordInterface.eval_wordOracleGame_lowerWith_eq`,
+  `WordInterface.runWith_encodeOracle_eq_wordOracle_normalizeRequests`, and
+  `WordInterface.indistinguishableWithin_clampWord_of_le` alongside concrete `PMF.pure`
+  evaluations on `twoQueryProg` and normalized off-image `((), [false])`;
 * `Game.IndistinguishableWithin.not_of_lt` refutations under `Game.WithinQueries` at budget `1`
-  for clamping overflow (`bound + 1`), reply truncation (`limit` vs `limit + 1`), `0`-vs-`1`
-  query separation, and un-normalized off-image queries.
+  via `exists_clampWord_exceed_advantage_one`,
+  `exists_truncOracle_lowerWith_collapse_and_separation`,
+  `exists_oneQuery_wordOracle_advantage_one` (paired with distinct-state
+  `indistinguishableWithin_zeroQuery_encodeOracle`), and
+  `exists_offImage_encodeOracle_vs_wordCodec_advantage_one`.
 
 Every check is a `private` helper or `example`; the module exports nothing.
 -/
@@ -60,8 +64,10 @@ private def twoQueryProg : ProbOracleComp (netSpec Bool Bool) Bool := do
   let b ← queryNet false
   return a && b
 
-private def echoStep : Bool → StateT Bool ProbComp Bool :=
-  fun q s => pure (q ^^ s, !s)
+private def sampleStep : Bool → StateT Bool ProbComp Bool :=
+  fun q s => do
+    let r ← ProbComp.unifFin 1
+    return (q ^^ s ^^ (r.val == 0), !s)
 
 private def echoFunc : IdealFunctionality 1 Bool Bool Unit Bool where
   State := Bool
@@ -69,10 +75,10 @@ private def echoFunc : IdealFunctionality 1 Bool Bool Unit Bool where
   onInput _ x s := pure (some (x ^^ s), !s)
   onBackdoor _ s := pure (s, s)
 
-private def trivialClosedMachine : Machine OracleSpec.empty (netSpec Unit Bool) where
+private def oneCallMachine : Machine (netSpec Unit Bool) (netSpec Bool Bool) where
   State := Unit
   init := pure ()
-  handle _ s := pure (true, s)
+  handle _ s := queryNet () >>= fun b => pure (b, s)
 
 private def partyPort : WordPort (Fin 1 × Bool) (Option Bool) :=
   WordPort.ofDecoder (Decoder.pair (WordPort.finDecoder 1) Decoder.bool)
@@ -89,36 +95,36 @@ private def bitFlipAdv :
       init := pure false
       handle := fun q b => (·, !b) <$> ProbOracleComp.query q }
 
-/-- Concrete `boolPort` and `boolWordCodec` clamping fit in `1` bit, while `clampWordSepWord 2`
-fails at bound `2`. -/
+/-- Concrete `boolPort` and `boolWordCodec` clamping fit in `1` bit, while `List.replicate 3 true`
+is not fixed at bound `2`. -/
 example (b : Bool) :
     clampWord 1 (boolPort.query b) = boolPort.query b ∧
       boolPort.queryDecoder.decode (clampWord 1 (boolPort.query b)) = b ∧
       boolPort.replyDecoder.decode (clampWord 1 (boolPort.reply b)) = b ∧
       boolWordCodec.decode (clampWord 1 (boolWordCodec.enc b)) = b ∧
-      clampWord 2 (clampWordSepWord 2) ≠ clampWordSepWord 2 := by
+      clampWord 2 (List.replicate 3 true) ≠ List.replicate 3 true := by
   have hqLen : (boolPort.query b).length ≤ 1 := by cases b <;> decide
   have hrLen : (boolPort.reply b).length ≤ 1 := by cases b <;> decide
   have hwcLen : (boolWordCodec.enc b).length ≤ 1 := by cases b <;> decide
-  have hlt : 2 < (clampWordSepWord 2).length := by decide
-  refine ⟨(clampWord_eq_self_iff 1 (boolPort.query b)).mpr hqLen,
-    WordPort.decode_clampWord_query_eq boolPort hqLen,
-    WordPort.decode_clampWord_reply_eq boolPort hrLen,
-    WordCodec.decode_clampWord_eq boolWordCodec hwcLen,
-    clampWord_ne_self_of_lt hlt⟩
+  refine ⟨(clampWord_eq_self_iff 1 (boolPort.query b)).mpr hqLen, ?_, ?_, ?_, ?_⟩
+  · rw [clampWord_of_le hqLen, boolPort.queryDecoder.decode_enc]
+  · rw [clampWord_of_le hrLen, boolPort.replyDecoder.decode_enc]
+  · rw [clampWord_of_le hwcLen, boolWordCodec.decode_enc]
+  · exact (clampWord_eq_self_iff 2 (List.replicate 3 true)).not.mpr (by decide)
 
-/-- Single `lowerQuery` / `queryNet` lowering, weighted cost bounds under
-`isCostBounded_lowerWith`, multi-query `lowerWith`, `normalizeRequests`, and `toOracleCodec.adapt`
-compose across `twoQueryProg`. -/
+/-- Single `lowerQuery` lowering, weighted cost bounds under `isCostBounded_lowerWith`, multi-query
+`lowerWith`, `normalizeRequests`, and `Cslib.OracleCodec.isQueryBounded_adapt_total` (both directly
+on un-normalized lowered programs and after `normalizeRequests`) compose across `twoQueryProg`. -/
 example :
     OracleComp.IsQueryBounded ((WordInterface.net boolPort).lowerQuery 4 true) 1 ∧
       ProbOracleComp.IsQueryBounded ((WordInterface.net boolPort).lowerQuery 4 false) 1 ∧
-      OracleComp.IsQueryBounded (ProbOracleComp.lowerWith (WordInterface.net boolPort) 4
-        (queryNet (NetQ := Bool) (NetR := Bool) true)) 1 ∧
       OracleComp.IsCostBounded (Sum.elim (fun _ => 2) fun _ => 1)
         (twoQueryProg.lowerWith (WordInterface.net boolPort) 4) 3 ∧
       OracleComp.IsQueryBounded (twoQueryProg.lowerWith (WordInterface.net boolPort) 4) 2 ∧
       (twoQueryProg.lowerWith (WordInterface.net boolPort) 4).IsQueryBounded 2 ∧
+      OracleComp.IsQueryBounded
+        ((WordInterface.net boolPort).toOracleCodec.adapt
+          (twoQueryProg.lowerWith (WordInterface.net boolPort) 4)) 2 ∧
       OracleComp.IsQueryBounded
         ((WordInterface.net boolPort).normalizeRequests
           (twoQueryProg.lowerWith (WordInterface.net boolPort) 4)) 2 ∧
@@ -152,28 +158,39 @@ example :
   have hLow : OracleComp.IsQueryBounded
       (twoQueryProg.lowerWith (WordInterface.net boolPort) 4) 2 :=
     (WordInterface.net boolPort).isQueryBounded_lowerWith 4 h1
+  have hNorm : OracleComp.IsQueryBounded
+      ((WordInterface.net boolPort).normalizeRequests
+        (twoQueryProg.lowerWith (WordInterface.net boolPort) 4)) 2 :=
+    (WordInterface.net boolPort).isQueryBounded_normalizeRequests_total hLow
   refine ⟨WordInterface.isQueryBounded_lowerQuery (WordInterface.net boolPort) 4 true,
     WordInterface.isQueryBounded_lowerQuery_ext (WordInterface.net boolPort) 4 false,
-    (WordInterface.isQueryBounded_netCall boolPort 4 true).1,
     (WordInterface.net boolPort).isCostBounded_lowerWith 4 hCostBound hCost,
-    hLow, (WordInterface.net boolPort).isQueryBounded_lowerWith_ext 4 h2,
-    (WordInterface.net boolPort).isQueryBounded_normalizeRequests_total hLow,
-    (WordInterface.net boolPort).isQueryBounded_adapt_normalizeRequests hLow⟩
+    hLow, (WordInterface.net boolPort).isCostBounded_lowerWith 4 (fun _ => le_rfl) h2,
+    (WordInterface.net boolPort).toOracleCodec.isQueryBounded_adapt_total hLow,
+    hNorm,
+    (WordInterface.net boolPort).toOracleCodec.isQueryBounded_adapt_total hNorm⟩
 
-/-- Concrete `wordHandle` (`0`-call `trivialClosedMachine`) and `wordStep` (`0`-external-query
-`echoStep` over `boolWordCodec`) preserve activation budgets across `(request, state)` pairs. -/
-example (req : unitInterface.Channel × List Bool) (state : List Bool) (p : List Bool × List Bool) :
+/-- Concrete `wordHandle` (`1`-query `oneCallMachine` over non-empty `unitInterface`) and `wordStep`
+(`1`-sample `sampleStep` calling `ProbComp.unifFin 1` over `boolWordCodec`) preserve budget `1`. -/
+example (req : (WordInterface.net boolPort).Channel × List Bool) (state : List Bool)
+    (p : List Bool × List Bool) :
     OracleComp.IsQueryBounded
-        (wordHandle (fun (_ : ℕ) (_ : Finset (Fin 1)) => trivialClosedMachine)
-          WordInterface.empty unitInterface (fun _ _ => punitWordCodec)
-          { secParam := 0, replyBound := 1, corrupted := (∅ : Finset (Fin 1)) } req state) 0 ∧
-      (IdealFunctionality.wordStep boolPort boolWordCodec echoStep p).IsQueryBounded 0 := by
-  have hM : trivialClosedMachine.IsBounded 0 :=
-    ⟨OracleComp.IsCostBounded.pure () 0, fun _ s => OracleComp.IsCostBounded.pure (true, s) 0⟩
-  have hStep : ∀ q s, ((echoStep q).run s).IsQueryBounded 0 := fun q s =>
-    OracleComp.IsCostBounded.pure (q ^^ s, !s) 0
+        (wordHandle (fun (_ : ℕ) (_ : Finset (Fin 1)) => oneCallMachine)
+          unitInterface (WordInterface.net boolPort) (fun _ _ => punitWordCodec)
+          { secParam := 0, replyBound := 1, corrupted := (∅ : Finset (Fin 1)) } req state) 1 ∧
+      (IdealFunctionality.wordStep boolPort boolWordCodec sampleStep p).IsQueryBounded 1 := by
+  have hM : oneCallMachine.IsBounded 1 := by
+    refine ⟨(OracleComp.IsCostBounded.pure () 0).mono (Nat.zero_le 1), fun _ s => ?_⟩
+    dsimp only [oneCallMachine, queryNet, ProbOracleComp.query, OracleComp.IsQueryBounded]
+    exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr ())).bind (m := 0)
+      fun r => OracleComp.IsCostBounded.pure (r, s) 0
+  have hStep : ∀ q s, ((sampleStep q).run s).IsQueryBounded 1 := by
+    intro q s
+    dsimp only [sampleStep, StateT.run, ProbComp.unifFin, OracleComp.IsQueryBounded]
+    exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) 1).bind (m := 0)
+      fun (r : Fin 2) => OracleComp.IsCostBounded.pure (q ^^ s ^^ (r.val == 0), !s) 0
   exact ⟨WordInterface.isQueryBounded_wordHandle (n := 1)
-      (M := fun _ _ => trivialClosedMachine) (fun _ _ => punitWordCodec) hM req state,
+      (M := fun _ _ => oneCallMachine) (fun _ _ => punitWordCodec) hM req state,
     WordInterface.isQueryBounded_wordStep boolPort boolWordCodec hStep p⟩
 
 private theorem echo_ucGame_dummy_eq_bitFlip
@@ -209,22 +226,18 @@ private theorem echo_ucGame_dummy_eq_bitFlip
           s₁) >>= k₂
       rw [Machine.runFrom_map, Machine.runFrom_query]
       simp only [← bind_pure_comp, Equiv.prodAssoc_apply]
-      conv_rhs =>
-        erw [bind_assoc (m := ProbOracleComp OracleSpec.empty),
-          bind_assoc (m := ProbOracleComp OracleSpec.empty)]
+      uc_norm
       refine @bind_congr (ProbOracleComp OracleSpec.empty) _ _ _ _ _ _ fun a => ?_
-      erw [pure_bind, pure_bind]; exact hcont a.1 a.2 (b, a.2) rfl
+      exact hcont a.1 a.2 (b, a.2) rfl
     · change (P.handle (.inr q)).run s₁ >>= k₁ =
         (Equiv.prodAssoc _ _ _ <$> P.runFrom (Machine.liftRightProgram (partySpec 1 Bool Bool)
           ((·, !b) <$> ProbOracleComp.query q)) s₁) >>= k₂
       rw [Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
         Machine.runFrom_query]
       simp only [← bind_pure_comp, Equiv.prodAssoc_apply]
-      conv_rhs =>
-        erw [bind_assoc (m := ProbOracleComp OracleSpec.empty),
-          bind_assoc (m := ProbOracleComp OracleSpec.empty)]
+      uc_norm
       refine @bind_congr (ProbOracleComp OracleSpec.empty) _ _ _ _ _ _ fun a => ?_
-      erw [pure_bind, pure_bind]; exact hcont a.1 a.2 (!b, a.2) rfl
+      exact hcont a.1 a.2 (!b, a.2) rfl
   have hclose : (Machine.closeEval (P.runFrom (test.env κ test.aux) sP)).bind
         (fun x => PMF.pure x.1) =
       (Machine.closeEval (M₂.runFrom (test.env κ test.aux) (false, sP))).bind
@@ -233,36 +246,31 @@ private theorem echo_ucGame_dummy_eq_bitFlip
       congrArg Machine.closeEval hrun
   exact hclose
 
-/-- Concrete UC lowering (`limit := fun _ => 3`) is indistinguishable with advantage `0` from
-`ucGame` for `echoFunc.toProtocol` against `dummyAdversary` over arbitrary `Within`, and lowers
-`ucWithinCalls` environments cleanly against the distinct state-toggling adversary `bitFlipAdv`. -/
+/-- Concrete UC lowering (`limit := fun _ => 3`) matches `ucGame` exactly via
+`ucLoweredGame_eq_ucGame` for `echoFunc.toProtocol` against `dummyAdversary`, and transfers
+`Game.IndistinguishableWithin` against the distinct state-toggling adversary `bitFlipAdv` over
+arbitrary `Within`. -/
 example {Resource : Type*} (Within : ℕ → Resource →
     UCTest 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool) → Prop) :
-    Game.IndistinguishableWithin
+    (∀ test κ,
+      ucLoweredGame echoFunc.toProtocol
+          (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool))
+          partyPort advPort (fun _ => 3) test κ =
+        ucGame echoFunc.toProtocol
+          (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool)) test κ) ∧
+      Game.IndistinguishableWithin
         (ucLoweredGame echoFunc.toProtocol
           (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool))
           partyPort advPort (fun _ => 3))
-        (ucGame echoFunc.toProtocol
-          (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool)))
-        Within (fun _ _ => 0) ∧
-      ((∀ κ qZ test, ucWithinCalls κ qZ test →
-        OracleComp.IsQueryBounded
-          (ProbOracleComp.lowerWith (WordInterface.exec partyPort advPort) 3
-            (test.env κ test.aux)) qZ) ∧
-        Game.IndistinguishableWithin
-          (ucLoweredGame echoFunc.toProtocol
-            (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool))
-            partyPort advPort (fun _ => 3))
-          (ucLoweredGame echoFunc.toProtocol bitFlipAdv partyPort advPort (fun _ => 3))
-          Within (fun _ _ => 0)) := by
+        (ucLoweredGame echoFunc.toProtocol bitFlipAdv partyPort advPort (fun _ => 3))
+        Within (fun _ _ => 0) := by
   have hfit : ∀ (A : ExecAdversary 1 Bool Bool Unit Bool (RoutedNetQ 1 Bool Unit)
-        (RoutedNetR Bool Bool)) κ r
-      (test : UCTest 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool)),
-      Within κ r test → ∀ q s,
+        (RoutedNetR Bool Bool)) κ
+      (test : UCTest 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool)) q s,
         ∀ x ∈ (Machine.closeEval (((execMachine echoFunc.toProtocol A κ
           test.corrupted).handle q).run s)).support,
           ((WordInterface.exec partyPort advPort).reply q x.1).length ≤ 3 := by
-    intro _ _ _ _ _ q _ x _
+    intro _ _ _ q _ x _
     rcases q with ⟨i, b⟩ | q
     · dsimp only [WordInterface.exec, WordInterface.sum, WordInterface.net, partyPort,
         WordPort.ofDecoder, Decoder.option, Decoder.bool]
@@ -270,25 +278,27 @@ example {Resource : Type*} (Within : ℕ → Resource →
     · dsimp only [WordInterface.exec, WordInterface.sum, WordInterface.net, advPort, partyPort,
         WordPort.sum, WordPort.ofDecoder, Decoder.option, Decoder.bool]
       rcases x with ⟨(_ | (_ | _)) | (_ | _), _⟩ <;> dsimp only <;> exact of_decide_eq_true rfl
-  refine ⟨ucLoweredGame_indistinguishableWithin echoFunc.toProtocol
+  refine ⟨fun test κ => ucLoweredGame_eq_ucGame echoFunc.toProtocol
       (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Bool))
-      partyPort advPort (fun _ => 3) Within (hfit _),
+      partyPort advPort (fun _ => 3) test κ (hfit _ κ test),
     ucLoweredGame_indistinguishableWithin_of_ucGame partyPort advPort (fun _ => 3)
-      (hfit _) (hfit bitFlipAdv) fun κ _ test _ => by
+      (fun κ _ test _ => hfit _ κ test) (fun κ _ test _ => hfit bitFlipAdv κ test)
+      fun κ _ test _ => by
         rw [echo_ucGame_dummy_eq_bitFlip test κ, Game.advantage_self]⟩
 
-/-- Under `Game.WithinQueries`, `1`-query `clampWordSepDist bound` refutes every error bound `< 1`
-between the unclamped and `clampWord bound` bitstring oracles. -/
+/-- Under `Game.WithinQueries`, `exists_clampWord_exceed_advantage_one bound` exhibits a
+`(bound + 1)`-bit oracle and `1`-query adversary refuting every error bound `< 1` between the
+unclamped and `clampWord bound` bitstring oracles. -/
 example (bound : ℕ) :
-    ¬ Game.IndistinguishableWithin
-      (clampWordOracleGame (fun _ => id) (fun _ => constWordOracle (clampWordSepWord bound))
-        (fun adv κ => adv κ []) (fun _ => ()))
-      (clampWordOracleGame clampWord (fun _ => constWordOracle (clampWordSepWord bound))
-        (fun adv κ => adv κ []) (fun _ => ()))
-      Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  Game.IndistinguishableWithin.not_of_lt bound 1 (fun _ _ => clampWordSepDist bound)
-    (isQueryBounded_clampWordSepDist bound).2
-    (lt_of_lt_of_eq (by norm_num) (advantage_clampWord_exceed_eq_one bound).symm)
+    ∃ (oracle : ℕ → Unit → StateT Unit PMF (List Bool)),
+      (∀ κ q s, ∀ x ∈ (oracle κ q s).support, x.1.length = bound + 1) ∧
+      ¬ Game.IndistinguishableWithin
+        (clampWordOracleGame (fun _ => id) oracle (fun adv κ => adv κ []) (fun _ => ()))
+        (clampWordOracleGame clampWord oracle (fun adv κ => adv κ []) (fun _ => ()))
+        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨oracle, dist, hlen, hq, hadv⟩ := exists_clampWord_exceed_advantage_one bound
+  exact ⟨oracle, hlen, Game.IndistinguishableWithin.not_of_lt bound 1 (fun _ _ => dist) hq
+    (lt_of_lt_of_eq (by norm_num) hadv.symm)⟩
 
 /-- Concrete `{Resource : Type*}`-general `WordInterface.indistinguishableWithin_lowerWith` across
 distinct state spaces (`Unit` vs state-toggling `Bool`). -/
@@ -350,88 +360,55 @@ example {Resource : Type*}
     (fun _ _ b => PMF.pure (true, !b)) (fun adv κ => adv κ) (fun _ => ()) (fun _ => false)
     (fun _ => 1) hfit₁ hfit₂ Within (fun _ _ => 0) htyped
 
-/-- Concrete `{Resource : Type*}`-general `WordInterface.indistinguishableWithin_lowerWith_vs_typed`
-on a state-toggling `Bool` oracle, together with exact `PMF.pure true` evaluation on
-`twoQueryProg`. -/
-example {Resource : Type*}
-    (Within : ℕ → Resource → (ℕ → ProbOracleComp (netSpec Bool Bool) Bool) → Prop) :
-    Game.IndistinguishableWithin
-        (wordOracleGame (WordInterface.net boolPort) (fun _ _ b => PMF.pure (true, !b))
-          (fun adv κ => (adv κ).lowerWith (WordInterface.net boolPort) 1) (fun _ => false))
-        (wordTypedGame (fun _ _ b => PMF.pure (true, !b)) (fun adv κ => adv κ) (fun _ => false))
-        Within (fun _ _ => 0) ∧
-      wordOracleGame (WordInterface.net boolPort) (fun _ _ b => PMF.pure (true, !b))
-          (fun _ _ => twoQueryProg.lowerWith (WordInterface.net boolPort) 1)
-          (fun _ => false) () 0 = PMF.pure true := by
-  have hfit : ∀ (κ : ℕ) (q : Bool) (b : Bool) x, x ∈ (PMF.pure (true, !b)).support →
+/-- Concrete `WordInterface.eval_wordOracleGame_lowerWith_eq` reduction followed by exact
+`PMF.pure true` evaluation on `twoQueryProg` against a state-toggling `Bool` oracle. -/
+example :
+    wordOracleGame (WordInterface.net boolPort) (fun _ _ b => PMF.pure (true, !b))
+        (fun _ _ => twoQueryProg.lowerWith (WordInterface.net boolPort) 1)
+        (fun _ => false) () 0 = PMF.pure true := by
+  have hfit : ∀ (q b : Bool) x, x ∈ (PMF.pure (true, !b)).support →
       ((WordInterface.net boolPort).reply q x.1).length ≤ 1 := by
-    intro _ q _ x hx
+    intro q _ x hx
     rw [PMF.mem_support_pure_iff] at hx
     rw [hx]
     dsimp only
     cases q <;> decide
-  have h2eval : wordOracleGame (WordInterface.net boolPort) (fun _ _ b => PMF.pure (true, !b))
-      (fun _ _ => twoQueryProg.lowerWith (WordInterface.net boolPort) 1)
-      (fun _ => false) () 0 = PMF.pure true := by
-    rw [(WordInterface.net boolPort).eval_wordOracleGame_lowerWith_eq
-      (fun _ _ b => PMF.pure (true, !b)) (fun _ _ => twoQueryProg) (fun _ => false) (fun _ => 1)
-      hfit () 0]
-    let M₂ : Machine OracleSpec.empty (netSpec Bool Bool) :=
-      { State := Bool, init := pure false, handle := fun _ s => pure (true, !s) }
-    have h2q : ProbOracleComp.runWith (fun _ (s : Bool) => PMF.pure (true, !s))
-        twoQueryProg false = Machine.closeEval (M₂.runFrom twoQueryProg false) := by
-      rw [Machine.closeEval_runFrom]
-      rfl
-    dsimp only [wordTypedGame]
-    rw [h2q]
-    dsimp only [twoQueryProg, queryNet]
-    erw [Machine.runFrom_bind, Machine.runFrom_query]
-    dsimp only [M₂, StateT.run]
-    rw [pure_bind]
-    erw [Machine.runFrom_bind, Machine.runFrom_query]
-    dsimp only [StateT.run]
-    rw [pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    rfl
-  exact And.intro
-    (@WordInterface.indistinguishableWithin_lowerWith_vs_typed Bool Bool
-      (ℕ → ProbOracleComp (netSpec Bool Bool) Bool) Resource (netSpec Bool Bool)
-      (WordInterface.net boolPort) (fun _ _ b => PMF.pure (true, !b)) (fun adv κ => adv κ)
-      (fun _ => false) (fun _ => 1) hfit Within)
-    h2eval
+  rw [(WordInterface.net boolPort).eval_wordOracleGame_lowerWith_eq
+    (fun _ _ b => PMF.pure (true, !b)) (fun _ _ => twoQueryProg) (fun _ => false) (fun _ => 1)
+    hfit]
+  dsimp only [wordTypedGame, twoQueryProg, queryNet]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  simp only [PMF.pure_bind]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  simp only [PMF.pure_bind, Bool.and_self, ProbOracleComp.runWith_pure, PMF.pure_map]
 
-/-- Concrete `{Resource : Type*}`-general
-`WordInterface.indistinguishableWithin_encodeOracle_normalizeRequests` on `unaryBoolInterface`
-(reconciling off-image `[true, true]` queries) and
-`WordInterface.indistinguishableWithin_clampWord_of_le` at `bound = 1`, contrasted with the
-`2`-bit `clampWordSepWord 1` refutation. -/
+/-- Off-image request normalization (`runWith_encodeOracle_eq_wordOracle_normalizeRequests`)
+evaluated explicitly to `PMF.pure true` on `((), [false])` against a state-toggling `Bool` oracle,
+together with `{Resource : Type*}`-general `WordInterface.indistinguishableWithin_clampWord_of_le`
+at `bound = 1` vs a `2`-bit clamping refutation. -/
 example {Resource : Type*}
     (Within : ℕ → Resource →
-      (ℕ → Probability.WordOracleComp unaryBoolInterface.Channel Bool) → Prop)
-    (WithinC : ℕ → Resource →
       (ℕ → ProbOracleComp (fun _ : Unit => List Bool) Bool) → Prop) :
-    Game.IndistinguishableWithin
-        (wordOracleGame unaryBoolInterface (fun _ _ (s : Bool) => PMF.pure (!s, !s))
-          (fun adv κ => adv κ) (fun _ => false))
-        (wordCodecOracleGame unaryBoolInterface (fun _ _ (s : Bool) => PMF.pure (!s, !s))
-          (fun adv κ => unaryBoolInterface.normalizeRequests (adv κ)) (fun _ => false))
-        Within (fun _ _ => 0) ∧
-      wordOracleGame unaryBoolInterface (fun _ _ (s : Bool) => PMF.pure (!s, !s))
-          (fun _ _ => offImageWordDist) (fun _ => false) () 0 =
-        wordCodecOracleGame unaryBoolInterface (fun _ _ (s : Bool) => PMF.pure (!s, !s))
-          (fun _ _ => unaryBoolInterface.normalizeRequests offImageWordDist)
-          (fun _ => false) () 0 ∧
+    let uI := WordInterface.net (WordPort.ofDecoder Decoder.unary Decoder.bool)
+    let offDist : Probability.WordOracleComp uI.Channel Bool := do
+      let r : List Bool ← ProbOracleComp.query (uI.channel 0, [false])
+      return r.headD false
+    wordOracleGame uI (fun _ _ (s : Bool) => PMF.pure (!s, !s))
+        (fun _ _ => offDist) (fun _ => false) () 0 = PMF.pure true ∧
+      wordCodecOracleGame uI (fun _ _ (s : Bool) => PMF.pure (!s, !s))
+        (fun _ _ => uI.normalizeRequests offDist) (fun _ => false) () 0 = PMF.pure true ∧
       Game.IndistinguishableWithin
         (clampWordOracleGame (fun _ => id)
           (fun _ _ (s : Unit) => PMF.pure ([false], s)) (fun adv κ => adv κ) (fun _ => ()))
         (clampWordOracleGame (fun _ => clampWord 1)
           (fun _ _ (s : Unit) => PMF.pure ([false], s)) (fun adv κ => adv κ) (fun _ => ()))
-        WithinC (fun _ _ => 0) ∧
-      ¬ Game.IndistinguishableWithin
-        (clampWordOracleGame (fun _ => id) (fun _ => constWordOracle (clampWordSepWord 1))
-          (fun adv κ => adv κ []) (fun _ => ()))
-        (clampWordOracleGame clampWord (fun _ => constWordOracle (clampWordSepWord 1))
-          (fun adv κ => adv κ []) (fun _ => ()))
-        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+        Within (fun _ _ => 0) ∧
+      ∃ (oracle : ℕ → Unit → StateT Unit PMF (List Bool)),
+        ¬ Game.IndistinguishableWithin
+          (clampWordOracleGame (fun _ => id) oracle (fun adv κ => adv κ []) (fun _ => ()))
+          (clampWordOracleGame clampWord oracle (fun adv κ => adv κ []) (fun _ => ()))
+          Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro uI offDist
   have hfitC : ∀ (κ : ℕ) (q : Unit) (s : Unit) x, x ∈ (PMF.pure ([false], s)).support →
       x.1.length ≤ 1 := by
     intro _ _ _ x hx
@@ -439,85 +416,99 @@ example {Resource : Type*}
     rw [hx]
     dsimp only
     decide
-  have hen := WordInterface.indistinguishableWithin_encodeOracle_normalizeRequests
-    unaryBoolInterface (fun _ _ (s : Bool) => PMF.pure (!s, !s)) (fun adv κ => adv κ)
-    (fun _ => false) Within
-  have heval : wordOracleGame unaryBoolInterface (fun _ _ (s : Bool) => PMF.pure (!s, !s))
-        (fun _ _ => offImageWordDist) (fun _ => false) () 0 =
-      wordCodecOracleGame unaryBoolInterface (fun _ _ (s : Bool) => PMF.pure (!s, !s))
-        (fun _ _ => unaryBoolInterface.normalizeRequests offImageWordDist)
-        (fun _ => false) () 0 := by
-    dsimp only [wordOracleGame, wordCodecOracleGame]
-    exact congrArg (PMF.map Prod.fst)
-      (unaryBoolInterface.runWith_encodeOracle_eq_wordOracle_normalizeRequests
-        (fun _ (s : Bool) => PMF.pure (!s, !s)) offImageWordDist false)
+  have hevalL : wordOracleGame uI (fun _ _ (s : Bool) => PMF.pure (!s, !s))
+      (fun _ _ => offDist) (fun _ => false) () 0 = PMF.pure true := by
+    have hstep :
+        uI.encodeOracle (fun _ (s : Bool) => PMF.pure (!s, !s))
+          (uI.channel 0, [false]) false =
+          PMF.pure ([true], true) := by
+      simpa [uI, WordInterface.net, WordPort.ofDecoder, Decoder.unary, Decoder.bool,
+        encBool_apply] using
+        WordInterface.encodeOracle_apply uI (fun _ (s : Bool) => PMF.pure (!s, !s))
+          (uI.channel 0) [false] false
+    dsimp only [wordOracleGame, wordTypedGame, offDist]
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep]
+    simp only [PMF.pure_bind, List.headD_cons, ProbOracleComp.runWith_pure, PMF.pure_map]
+  have hevalR : wordCodecOracleGame uI (fun _ _ (s : Bool) => PMF.pure (!s, !s))
+      (fun _ _ => uI.normalizeRequests offDist) (fun _ => false) () 0 = PMF.pure true := by
+    dsimp only [wordCodecOracleGame, wordTypedGame]
+    rw [← uI.runWith_encodeOracle_eq_wordOracle_normalizeRequests
+      (fun _ (s : Bool) => PMF.pure (!s, !s)) offDist false]
+    exact hevalL
   have hcw := WordInterface.indistinguishableWithin_clampWord_of_le
     (fun _ _ (s : Unit) => PMF.pure ([false], s)) (fun adv κ => adv κ) (fun _ => ())
-    (fun _ => 1) hfitC WithinC
+    (fun _ => 1) hfitC Within
+  obtain ⟨oracle, dist, _, hq, hadv⟩ := exists_clampWord_exceed_advantage_one 1
   have hsep : ¬ Game.IndistinguishableWithin
-      (clampWordOracleGame (fun _ => id) (fun _ => constWordOracle (clampWordSepWord 1))
-        (fun adv κ => adv κ []) (fun _ => ()))
-      (clampWordOracleGame clampWord (fun _ => constWordOracle (clampWordSepWord 1))
-        (fun adv κ => adv κ []) (fun _ => ()))
+      (clampWordOracleGame (fun _ => id) oracle (fun adv κ => adv κ []) (fun _ => ()))
+      (clampWordOracleGame clampWord oracle (fun adv κ => adv κ []) (fun _ => ()))
       Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-    Game.IndistinguishableWithin.not_of_lt 1 1 (fun _ _ => clampWordSepDist 1)
-      (isQueryBounded_clampWordSepDist 1).2
-      (lt_of_lt_of_eq (by norm_num) (advantage_clampWord_exceed_eq_one 1).symm)
-  exact ⟨hen, heval, hcw, hsep⟩
+    Game.IndistinguishableWithin.not_of_lt 1 1 (fun _ _ => dist) hq
+      (lt_of_lt_of_eq (by norm_num) hadv.symm)
+  exact ⟨hevalL, hevalR, hcw, oracle, hsep⟩
 
-/-- Under `Game.WithinQueries`, `1`-query `truncTypedDist limit` refutes every error bound `< 1`
-against the `limit`-truncated lowered oracle (`truncWord1 limit` has `limit + 1` bits), whereas
-after `limit = 2` truncation `truncWord0 2` and `truncWord1 2` have advantage `0`. -/
+/-- Under `Game.WithinQueries`, `exists_truncOracle_lowerWith_collapse_and_separation limit κ`
+exhibits two deterministic `(limit + 1)`-bit oracles that collapse to `0` advantage under
+`lowerWith ... limit` while refuting every error bound `< 1` between the typed game and the
+`limit`-truncated lowered game. -/
 example (limit κ : ℕ) :
-    Game.advantage
-        (wordOracleGame bitWordInterface (fun _ => constWordOracle (truncWord0 2))
-          (fun _ _ => (truncTypedDist 2).lowerWith bitWordInterface 2) (fun _ => ()) () 0)
-        (wordOracleGame bitWordInterface (fun _ => constWordOracle (truncWord1 2))
-          (fun _ _ => (truncTypedDist 2).lowerWith bitWordInterface 2) (fun _ => ()) () 0) =
-        0 ∧
+    ∃ (iface : WordInterface (netSpec Unit (List Bool)))
+      (oracle₀ oracle₁ : ℕ → Unit → StateT Unit PMF (List Bool))
+      (dist : ProbOracleComp (netSpec Unit (List Bool)) Bool),
+      Game.advantage
+          (wordOracleGame iface oracle₀ (fun _ _ => dist.lowerWith iface limit)
+            (fun _ => ()) () κ)
+          (wordOracleGame iface oracle₁ (fun _ _ => dist.lowerWith iface limit)
+            (fun _ => ()) () κ) = 0 ∧
+        ¬ Game.IndistinguishableWithin
+          (wordTypedGame oracle₁ (fun adv κ => adv κ []) (fun _ => ()))
+          (wordOracleGame iface oracle₁ (fun adv κ => (adv κ []).lowerWith iface limit)
+            (fun _ => ()))
+          Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨iface, oracle₀, oracle₁, dist, hq, _, _, hcoll, hadv⟩ :=
+    exists_truncOracle_lowerWith_collapse_and_separation limit κ
+  exact ⟨iface, oracle₀, oracle₁, dist, by rw [hcoll, Game.advantage_self],
+    Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ _ => dist) hq
+      (lt_of_lt_of_eq (by norm_num) hadv.symm)⟩
+
+/-- Comparing `0` vs `1` queries across distinct state spaces (`Unit` vs `Bool`): while
+`indistinguishableWithin_zeroQuery_encodeOracle` gives `0` advantage at `q = 0`, at `q = 1`
+`exists_oneQuery_wordOracle_advantage_one κ` refutes every error bound `< 1`. -/
+example (κ : ℕ) :
+    ∃ (iface : WordInterface (netSpec Unit (List Bool)))
+      (oracle₀ oracle₁ : ℕ → Unit → StateT Unit PMF (List Bool)),
+      Game.IndistinguishableWithin
+          (wordOracleGame iface oracle₀ (fun adv _ => adv) (fun _ => ()))
+          (wordOracleGame iface (fun k q (b : Bool) => (oracle₁ k q ()).map (·.1, !b))
+            (fun adv _ => adv) (fun _ => false))
+          (fun _ (q : ℕ) adv => ProbOracleComp.IsQueryBounded adv q ∧ q = 0) (fun _ _ => 0) ∧
+        ¬ Game.IndistinguishableWithin
+          (wordOracleGame iface oracle₀ (fun adv κ => (adv κ []).lowerWith iface 1)
+            (fun _ => ()))
+          (wordOracleGame iface oracle₁ (fun adv κ => (adv κ []).lowerWith iface 1)
+            (fun _ => ()))
+          Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨iface, oracle₀, oracle₁, dist, hq, hadv⟩ := exists_oneQuery_wordOracle_advantage_one κ
+  exists iface, oracle₀, oracle₁
+  constructor
+  · apply indistinguishableWithin_zeroQuery_encodeOracle
+    exact fun _ _ _ h => by rw [h.2] at h; exact h.1
+  · exact Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ _ => dist) hq
+      (lt_of_lt_of_eq (by norm_num) hadv.symm)
+
+/-- Off-image sharpness under `Game.WithinQueries`: without `normalizeRequests`,
+`exists_offImage_encodeOracle_vs_wordCodec_advantage_one κ` refutes every error bound `< 1` between
+`encodeOracle` and `wordOracle`. -/
+example (κ : ℕ) :
+    ∃ (iface : WordInterface (netSpec ℕ Bool)),
       ¬ Game.IndistinguishableWithin
-        (wordTypedGame (fun _ => constWordOracle (truncWord1 limit))
+        (wordOracleGame iface (fun _ _ s => PMF.pure (true, s))
           (fun adv κ => adv κ []) (fun _ => ()))
-        (wordOracleGame bitWordInterface (fun _ => constWordOracle (truncWord1 limit))
-          (fun adv κ => (adv κ []).lowerWith bitWordInterface limit) (fun _ => ()))
-        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  ⟨by rw [eval_lowerWith_truncOracle_eq 2 0, Game.advantage_self],
-    Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ _ => truncTypedDist limit)
-      (isQueryBounded_truncTypedDist limit).2
-      (lt_of_lt_of_eq (by norm_num) (advantage_truncOracle_lowerWith_eq_one limit κ).symm)⟩
-
-/-- Comparing `0` vs `1` queries: while `indistinguishableWithin_zeroQuery_encodeOracle` gives `0`
-advantage at `q = 0`, at `q = 1` under `Game.WithinQueries` no error bound `< 1` holds. -/
-example (κ : ℕ) :
-    Game.IndistinguishableWithin
-        (wordOracleGame bitWordInterface (fun _ => constWordOracle (truncWord0 0))
-          (fun adv _ => adv) (fun _ => ()))
-        (wordOracleGame bitWordInterface (fun _ => constWordOracle (truncWord1 0))
-          (fun adv _ => adv) (fun _ => ()))
-        (fun _ (q : ℕ) adv => ProbOracleComp.IsQueryBounded adv q ∧ q = 0) (fun _ _ => 0) ∧
-      ¬ Game.IndistinguishableWithin
-        (wordOracleGame bitWordInterface (fun _ => constWordOracle (truncWord0 0))
-          (fun adv κ => (adv κ []).lowerWith bitWordInterface 1) (fun _ => ()))
-        (wordOracleGame bitWordInterface (fun _ => constWordOracle (truncWord1 0))
-          (fun adv κ => (adv κ []).lowerWith bitWordInterface 1) (fun _ => ()))
+        (wordCodecOracleGame iface (fun _ _ s => PMF.pure (true, s))
+          (fun adv κ => adv κ []) (fun _ => ()))
         Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine ⟨indistinguishableWithin_zeroQuery_encodeOracle bitWordInterface _ _ _ _
-      (fun _ _ _ h => by rw [h.2] at h; exact h.1), ?_⟩
-  exact Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ _ => truncTypedDist 0)
-    (isQueryBounded_truncTypedDist 0).2
-    (lt_of_lt_of_eq (by norm_num) (advantage_oneQuery_bitWord_eq_one κ).symm)
-
-/-- Off-image sharpness under `Game.WithinQueries`: without `normalizeRequests`, `1`-query
-`offImageWordDist` refutes every error bound `< 1` between `encodeOracle` and `wordOracle`. -/
-example (κ : ℕ) :
-    ¬ Game.IndistinguishableWithin
-      (wordOracleGame unaryBoolInterface (fun _ _ s => PMF.pure (true, s))
-        (fun adv κ => adv κ []) (fun _ => ()))
-      (wordCodecOracleGame unaryBoolInterface (fun _ _ s => PMF.pure (true, s))
-        (fun adv κ => adv κ []) (fun _ => ()))
-      Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ _ => offImageWordDist)
-    isQueryBounded_offImageWordDist.2
-    (lt_of_lt_of_eq (by norm_num) (advantage_offImage_encodeOracle_vs_wordCodec_eq_one κ).symm)
+  obtain ⟨iface, dist, hq, hadv⟩ := exists_offImage_encodeOracle_vs_wordCodec_advantage_one κ
+  exact ⟨iface, Game.IndistinguishableWithin.not_of_lt κ 1 (fun _ _ => dist) hq
+    (lt_of_lt_of_eq (by norm_num) hadv.symm)⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcPortCodec

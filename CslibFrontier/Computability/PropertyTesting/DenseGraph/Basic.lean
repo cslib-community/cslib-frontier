@@ -16,6 +16,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Triangle.Basic
 public import Mathlib.Order.SymmDiff
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Property testing in the dense graph model
@@ -260,22 +261,16 @@ theorem isFar_of_deleteFar (hP : ∀ ⦃H H' : SimpleGraph V⦄, H ≤ H' → P 
   have h₁ := h (s := G.edgeFinset \ H.edgeFinset) Finset.sdiff_subset <| hP (fun u v huv => by
     obtain ⟨hG, hn⟩ := SimpleGraph.deleteEdges_adj.mp huv
     exact Classical.byContradiction fun hH' => hn (by simp [hG, hH'])) hH
-  have h₂ : (#(G.edgeFinset \ H.edgeFinset) : ℝ) ≤ editDist G H := by
-    rw [editDist_eq_card]
-    exact_mod_cast Finset.card_le_card fun _ he =>
-      Finset.mem_symmDiff.mpr (.inl (Finset.mem_sdiff.mp he))
-  linarith
+  rw [editDist_eq_card]
+  cast_linarith [Finset.card_le_card (s := G.edgeFinset \ H.edgeFinset) fun _ he =>
+    Finset.mem_symmDiff.mpr (.inl (Finset.mem_sdiff.mp he))]
 
 /-- On a nonempty vertex set, being `ε'`-far from triangle-free in the sense of Mathlib implies
 being `ε`-far from triangle-free for every `ε < ε'`. -/
 theorem isFar_of_farFromTriangleFree [Nonempty V] {ε ε' : ℝ} (h : G.FarFromTriangleFree ε')
     (hεε' : ε < ε') : IsFar G (fun H => H.CliqueFree 3) ε := by
   refine isFar_of_deleteFar (fun _ _ hle hH' => hH'.anti hle) h ?_
-  have hn : (0 : ℝ) < (Fintype.card V ^ 2 : ℕ) := by
-    have := Fintype.card_pos (α := V)
-    positivity
-  push_cast at hn ⊢
-  nlinarith
+  cast_nlinarith [Nat.pow_pos (n := 2) (Fintype.card_pos (α := V))]
 
 end Far
 

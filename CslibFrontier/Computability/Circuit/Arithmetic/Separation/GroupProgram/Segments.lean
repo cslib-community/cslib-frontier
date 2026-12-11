@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupPro
 public import CslibFrontier.Foundations.Data.List.Weighted
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ListPrograms
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Typed
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -337,14 +337,13 @@ theorem exists_formula_cutTapes (sep : List Bool) : ∃ F, ∀ (c N : ℕ) (item
     (Gives.id _).tl (Gives.id _).hd (fun it _ accs hit _ =>
       ⟨tapeF_does hsep it accs (hc it hit).2, fun _ _ => trivial⟩) trivial
   refine h.mono ?_
-  have h1 := List.sum_le_length_nsmul (items.map fun it =>
-    (62 * c + 700) * (it.flags.length + it.letters.length + 1) + 30)
-    ((62 * c + 700) * (N + 1) + 30) fun y hy => by
-      obtain ⟨it, hit, rfl⟩ := List.mem_map.1 hy
-      exact Nat.add_le_add_right (Nat.mul_le_mul_left _ (by have := (hc it hit).1; omega)) 30
+  have h1 : (items.map fun it =>
+      (62 * c + 700) * (it.flags.length + it.letters.length + 1) + 30).sum ≤
+      items.length * ((62 * c + 700) * (N + 1) + 30) :=
+    List.sum_map_le_length_mul fun it hit =>
+      Nat.add_le_add_right (Nat.mul_le_mul_left _ (by have := (hc it hit).1; omega)) 30
   have h2 : items.length * ((62 * c + 700) * (N + 1) + 30) ≤
       (62 * c + 800) * (items.length * (N + 1)) := by nlinarith
-  rw [List.length_map, smul_eq_mul] at h1
   rw [mul_add_one]
   omega
 

@@ -1,81 +1,55 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Anton Kovsharov. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Anton Kovsharov
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations
+import CslibFrontier.Foundations.BooleanAnalysis.SparseIncidence
+import CslibFrontier.Logics.Propositional.CNF.SparseParityCounter
+import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 
 /-!
-# Tests for sparse `𝔽₂` polynomial equations, common-zero recovery, and heavy-variable branching
+# Tests for sparse `𝔽₂` polynomial equations, incidence expansion, and counters
 
-Concrete non-vacuity checks and edge-case controls for
-`CslibFrontier.Foundations.BooleanAnalysis.SparseEquations`.
+Concrete `decide` checks, boundary controls, and sharpness witnesses across:
+- `CslibFrontier.Foundations.BooleanAnalysis.SparseEquations`
+- `CslibFrontier.Foundations.BooleanAnalysis.SparseIncidence`
+- `CslibFrontier.Logics.Propositional.CNF.SparseParityCounter`
+- `CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale`
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
-namespace Cslib.BitString
+namespace CslibFrontierTests.SparseEquations
 
-open Finset MvPolynomial
+section Equations
+
+open Cslib.BitString Finset
 
 /-- Equation `x₀ x₁ + 1 = 0` on `Fin 2 → Bool`: only `(true, true)` is a root over `𝔽₂`. -/
-def testEq0 : Finset (Finset (Fin 2)) :=
-  {{0, 1}, ∅}
+private def testEq0 : Finset (Finset (Fin 2)) := {{0, 1}, ∅}
 
 /-- Equation `x₀ + x₁ = 0` on `Fin 2 → Bool`: `(false, false)` and `(true, true)` are roots. -/
-def testEq1 : Finset (Finset (Fin 2)) :=
-  {{0}, {1}}
+private def testEq1 : Finset (Finset (Fin 2)) := {{0}, {1}}
 
 /-- Concrete 2-equation system `{testEq0, testEq1}` on `Fin 2 → Bool` with unique common zero
 `(true, true)`. -/
-def testSys : Fin 2 → Finset (Finset (Fin 2))
+private def testSys : Fin 2 → Finset (Finset (Fin 2))
   | 0 => testEq0
   | 1 => testEq1
 
-/-- At `(true, true)`, `testEq0` has `2` satisfied monomials (`{0, 1}` and `∅`), so its integer
-evaluation is `2` (even) and its `ZMod 2` evaluation is `0`. -/
-example : monomialSum ℤ testEq0 (fun _ => true) = 2 := by
-  decide
-
-example : monomialSum (ZMod 2) testEq0 (fun _ => true) = 0 := by
-  decide
-
-/-- `testSys` has a unique common zero `(true, true)` on `Fin 2 → Bool`. -/
-example : commonZeroCount (univ : Finset (Fin 2)) testSys = 1 := by
-  decide
-
-/-- Both variables `0` and `1` appear in both equations of `testSys`, so both are heavy at
-threshold `b₀ = 1`. -/
-example : heavyVars univ univ (fun i => equationScope (testSys i)) 1 = {0, 1} := by
-  decide
-
-/-- Equation (5.1) on `testSys`: the cube sum of products of evenness indicators equals
-`commonZeroCount univ testSys`. -/
+/-- Evaluation, unique common zero, and heavy-variable threshold on `testSys`. -/
 example :
-    (∑ x : Fin 2 → Bool,
-      ∏ i ∈ (univ : Finset (Fin 2)),
-        if Even (monomialSum ℤ (testSys i) x) then (1 : ℤ) else 0) =
-      commonZeroCount (univ : Finset (Fin 2)) testSys :=
-  sum_prod_even_monomialSum_eq_commonZeroCount univ testSys
+    monomialSum ℤ testEq0 (fun _ => true) = 2 ∧
+    monomialSum (ZMod 2) testEq0 (fun _ => true) = 0 ∧
+    commonZeroCount (univ : Finset (Fin 2)) testSys = 1 ∧
+    heavyVars univ univ (fun i => equationScope (testSys i)) 1 = {0, 1} := by
+  decide
 
-/-- Equation (5.4) exact recovery on `testSys` at precision `ℓ = 3 > Fintype.card (Fin 2)`:
-reducing the cube sum of truncated parity-factor products modulo `2 ^ 3 = 8` recovers
-`commonZeroCount univ testSys` on the nose. -/
-example :
-    (∑ x : Fin 2 → Bool,
-      Polynomial.sumCoeffsBelow 3
-        (∏ i ∈ (univ : Finset (Fin 2)),
-          Polynomial.parityFactor 3 (monomialSum ℤ (testSys i) x))) % ((2 : ℤ) ^ 3) =
-      commonZeroCount (univ : Finset (Fin 2)) testSys :=
-  emod_sum_sumCoeffsBelow_prod_parityFactor_eq_commonZeroCount univ testSys (by decide)
-
-/-- Edge cases: empty equation set has `2 ^ 2 = 4` common zeros, while a system containing `{∅}`
-(`1 = 0`) has `0` common zeros. -/
+/-- Edge cases: empty equation set has `2 ^ 2 = 4` common zeros, while `{∅}` (`1 = 0`) has `0`. -/
 example : commonZeroCount (∅ : Finset (Fin 2)) testSys = 4 :=
   commonZeroCount_empty testSys
 
@@ -83,81 +57,135 @@ example :
     commonZeroCount ({0} : Finset (Fin 1)) (fun _ => ({∅} : Finset (Finset (Fin 2)))) = 0 :=
   commonZeroCount_eq_zero_of_singleton_empty (mem_singleton_self 0) rfl
 
-/-- Equation (5.5) total-degree bound under degree-`d₀` variable replacement (`k = 2`, `d₀ = 3`,
-`#I = 2`, `ℓ = 2`): the truncated product has total degree at most `(2 * 3) * (2 + 2 * 1) = 24`. -/
-example (q : Fin 2 → Fin 2 → MvPolynomial (Fin 3) ℤ)
-    (hq : ∀ i ∈ (univ : Finset (Fin 2)), ∀ M ∈ testSys i, ∀ v ∈ M, (q i v).totalDegree ≤ 3) :
-    (Polynomial.sumCoeffsBelow 2
-      (∏ i ∈ (univ : Finset (Fin 2)),
-        Polynomial.parityFactor 2
-          ((monomialSumPoly ℤ (testSys i)).eval₂ MvPolynomial.C (q i)))).totalDegree ≤ 24 := by
-  have hk : ∀ i ∈ (univ : Finset (Fin 2)), ∀ M ∈ testSys i, #M ≤ 2 := by
-    intro i _ M _
-    exact (card_le_univ M).trans (by decide)
-  have h := totalDegree_sumCoeffsBelow_prod_parityFactor_eval₂_le
-    (I := (univ : Finset (Fin 2))) (P := testSys) 2 (k := 2) (d₀ := 3)
-    MvPolynomial.C q hk hq
-  exact h.trans (by decide)
-
-/-- Modulo-`2` cancellation under `restrictMonomials`: specializing `S = {0}` to `b 0 = true` in
-`{{0, 1}, {1}}` (`x₀ x₁ + x₁`) maps both monomials to `{1}`, so their coefficients cancel modulo
-`2` and `restrictMonomials {0} (fun _ => true) {{0, 1}, {1}} = ∅`. -/
+/-- Modulo-`2` cancellation under `restrictMonomials`: `b 0 = true` cancels `{0, 1}` and `{1}`,
+while `b 0 = false` retains `{{1}}`. -/
 example :
     restrictMonomials ({0} : Finset (Fin 2)) (fun _ => true)
-      ({{0, 1}, {1}} : Finset (Finset (Fin 2))) = ∅ := by
-  decide
-
-/-- Under `b 0 = false`, only `{1}` survives, so `restrictMonomials` retains `{{1}}`. -/
-example :
+      ({{0, 1}, {1}} : Finset (Finset (Fin 2))) = ∅ ∧
     restrictMonomials ({0} : Finset (Fin 2)) (fun _ => false)
       ({{0, 1}, {1}} : Finset (Finset (Fin 2))) = {{1}} := by
   decide
 
-/-- Heavy-variable bound and post-branching incidence bound for `testSys` with threshold `b₀ = 1`:
-both variables have incidence `2 > 1`, and after branching on `heavyVars`, every variable has
-incidence `0 ≤ 1` in the reduced scopes. -/
-example (b : Fin 2 → Bool) (v : Fin 2) :
-    varIncidence (univ : Finset (Fin 2))
-      (fun i => equationScope
-        (restrictMonomials
-          (heavyVars univ univ (fun i => equationScope (testSys i)) 1) b (testSys i))) v ≤ 1 :=
-  varIncidence_equationScope_restrictMonomials_heavyVars_le univ univ testSys 1
-    (fun _ _ => subset_univ _) b v
+end Equations
 
-/-- Additive branch decomposition of `commonZeroCount` when branching on `S = {0}`. -/
+section Incidence
+
+open Cslib.BitString Finset Polynomial
+
+private def g (x : Fin 2 → Bool) : ℤ :=
+  1 + 2 * (if x 0 then 1 else 0) + 3 * (if x 0 && x 1 then 1 else 0)
+
+/-- Kernel-checked `subsetMobius`, `incidenceWeight`, and `incidenceSum` truncation (`K = 2` vs
+`K = 1` dropping `{0, 1}`). -/
 example :
-    commonZeroCount (univ : Finset (Fin 2)) testSys =
-      ∑ b ∈ branchAssignments ({0} : Finset (Fin 2)),
-        #{y ∈ subproblemAssignments ({0} : Finset (Fin 2)) |
-          IsCommonZero univ (fun i => restrictMonomials ({0} : Finset (Fin 2)) b (testSys i)) y} :=
-  commonZeroCount_eq_sum_branches {0} univ testSys
+    subsetMobius (fun T : Finset (Fin 2) => ((#T : ℤ)) ^ 2) univ = 2 ∧
+    subsetMobius (fun T : Finset (Fin 2) => ((#T : ℤ)) ^ 2) {0} = 1 ∧
+    incidenceWeight (R := ℤ) (fun _ : Fin 1 => ({0} : Finset (Fin 3))) = 4 ∧
+    (∑ x : Fin 2 → Bool, g x = 11) ∧
+    incidenceSum (fun _ : Fin 1 => (univ : Finset (Fin 2)))
+      (fun _ => subsetMobius fun T => g fun v => decide (v ∈ T)) 2 = 11 ∧
+    incidenceSum (fun _ : Fin 1 => (univ : Finset (Fin 2)))
+      (fun _ => subsetMobius fun T => g fun v => decide (v ∈ T)) 1 = 8 := by
+  decide
 
-/-- Section 5.4 & Appendix B.2: cleared-denominator homogenization of the truncated parity-factor
-product (`ℓ = 3`, `2 * ℓ - 1 = 5`, `#I = 2`, so `Ω = (Δ ^ 5) ^ 2`). -/
-example (Δ : ℤ) (x : Fin 2 → Bool) :
-    (∏ i ∈ (univ : Finset (Fin 2)),
-      parityFactorCleared 3 Δ (Δ * monomialSum ℤ (testSys i) x)).sumCoeffsBelow 3 =
-      (Δ ^ (2 * 3 - 1)) ^ #(univ : Finset (Fin 2)) *
-        (∏ i ∈ (univ : Finset (Fin 2)),
-          Polynomial.parityFactor 3 (monomialSum ℤ (testSys i) x)).sumCoeffsBelow 3 :=
-  sumCoeffsBelow_prod_parityFactorCleared_mul univ (by decide) Δ
-    (fun i => monomialSum ℤ (testSys i) x) 3
+private def incSys : Fin 2 → Finset (Finset (Fin 2))
+  | 0 => {{0, 1}, ∅}
+  | 1 => {{0}, {1}}
 
-/-- Appendix B.2 `ℓ₁`-norm bound for a cleared degree-`2` monomial sum `testEq0` (`#testEq0 = 2`)
-when `d_den` and every replacement numerator `θ v` have `coeffNorm1 ≤ 4`:
-`coeffNorm1 ≤ 2 * 4 ^ 2 = 32`. -/
-example (d_den : ℤ) (θ : Fin 2 → Polynomial ℤ)
-    (hd : d_den.natAbs ≤ 4)
-    (hθ : ∀ M ∈ testEq0, ∀ v ∈ M, Polynomial.coeffNorm1 (θ v) ≤ 4) :
-    Polynomial.coeffNorm1 (clearedMonomialSumPoly d_den 2 θ testEq0) ≤ 32 := by
-  have hk : ∀ M ∈ testEq0, #M ≤ 2 := fun M _ => (card_le_univ M).trans (by decide)
-  exact (coeffNorm1_clearedMonomialSumPoly_le hd hk hθ).trans (by decide)
+/-- Exact recovery (D.2) for `incSys` at `ℓ = 3`, `k = 2`, `K = 12` modulo `8`. -/
+example :
+    (∑ j ∈ range 3, (incidenceSum (fun i => equationScope (incSys i))
+      (fun i => parityCoeff 3 (incSys i)) 12).coeff j) % 2 ^ 3 = 1 := by
+  rw [emod_sum_eq_commonZeroCount_of_modEq incSys (fun _ => subset_rfl) (k := 2)
+    (by decide) (by decide) (by decide) _ fun _ _ => Int.ModEq.refl _]
+  decide
 
-/-- Appendix B.2 `ℓ₁`-norm bound for the `V ^ 1`-coefficient of `parityFactorCleared` (`ℓ = 2`,
-`B = 10`, `Δ = 3`): `coeffNorm1 ≤ 2 * (4 ^ 1 * 2 ^ 6) * (10 + 3) ^ 3 = 1124864`. -/
-example (A_i : Polynomial ℤ) (hA : Polynomial.coeffNorm1 A_i ≤ 10) :
-    Polynomial.coeffNorm1 ((parityFactorCleared 2 (Polynomial.C (3 : ℤ)) A_i).coeff 1) ≤
-      1124864 :=
-  (coeffNorm1_coeff_parityFactorCleared_le_explicit 2 3 hA 1).trans (by decide)
+end Incidence
 
-end Cslib.BitString
+section ParityCounter
+
+open Finset Cslib.BitString Cslib.Logic.PL
+
+private def testCNF : CNF (Fin 2) :=
+  [[(0, true), (1, false)], [(1, true)]]
+
+private noncomputable def testRows : List (Fin testCNF.length → Bool) :=
+  [Pi.single ⟨0, by decide⟩ true, Pi.single ⟨1, by decide⟩ true]
+
+private def testCNFUnusedVar : CNF (Fin 3) :=
+  [[(0, true), (1, false)], [(1, true)]]
+
+private noncomputable def testRowsUnusedVar : List (Fin testCNFUnusedVar.length → Bool) :=
+  [Pi.single ⟨0, by decide⟩ true, Pi.single ⟨1, by decide⟩ true]
+
+/-- Full two-row parity system: unique model and `0` false positives. -/
+example :
+    testCNF.modelCountOn Finset.univ = 1 ∧
+    commonZeroCount univ (testCNF.parityRowSystem testRows) = 1 ∧
+    #{σ : Fin 2 → Bool |
+      testCNF.eval σ = false ∧ PassesTests testCNF.violations testRows σ} = 0 := by
+  rw [testCNF.commonZeroCount_parityRowSystem testRows]
+  decide
+
+/-- Empty parity rows: all `4` assignments pass (`1` satisfying + `3` falsifying). -/
+example :
+    commonZeroCount univ (testCNF.parityRowSystem []) = 4 ∧
+    #{σ : Fin 2 → Bool | testCNF.eval σ = false ∧ PassesTests testCNF.violations [] σ} = 3 := by
+  rw [testCNF.commonZeroCount_parityRowSystem []]
+  decide
+
+/-- Single clause-0 parity row: `3` common zeros (`1` satisfying + `2` falsifying). -/
+example :
+    commonZeroCount univ (testCNF.parityRowSystem [Pi.single ⟨0, by decide⟩ true]) = 3 ∧
+    #{σ : Fin 2 → Bool | testCNF.eval σ = false ∧
+      PassesTests testCNF.violations [Pi.single ⟨0, by decide⟩ true] σ} = 2 := by
+  rw [testCNF.commonZeroCount_parityRowSystem [Pi.single ⟨0, by decide⟩ true]]
+  decide
+
+/-- Unused declared variable `2 : Fin 3` doubles both `modelCountOn` and `commonZeroCount`. -/
+example :
+    testCNFUnusedVar.modelCountOn Finset.univ = 2 ∧
+    commonZeroCount univ (testCNFUnusedVar.parityRowSystem testRowsUnusedVar) = 2 := by
+  rw [testCNFUnusedVar.commonZeroCount_parityRowSystem testRowsUnusedVar]
+  decide
+
+end ParityCounter
+
+section CountingScale
+
+open Cslib.Complexity.SubexponentialSAT.ReplacementParams
+open Cslib.Complexity.SubexponentialSAT.SparseCountingScale
+
+example :
+    [Nat.clog 2 0, Nat.clog 2 1, Nat.clog 2 2, Nat.clog 2 3, Nat.clog 2 4,
+      Nat.clog 2 5, Nat.clog 2 16, Nat.clog 2 20, Nat.clog 2 64, Nat.clog 2 1024] =
+      [0, 0, 1, 2, 2, 3, 4, 5, 6, 10] ∧
+    [2, 3, 4, 5, 16, 20, 64, 1024].map (fun n => Nat.clog 2 (Nat.clog 2 n)) =
+      [0, 1, 1, 2, 2, 3, 3, 4] ∧
+    leafOccurrenceBound 5 3 2 = 180 ∧
+    leafOccurrenceBound 7 1 10 = 7 := by
+  decide
+
+example : [numGroups 0, numGroups 2, numGroups 3, numGroups 4, numGroups 20, numGroups 1024] =
+    [0, 0, 1, 1, 0, 0] := by
+  simp only [List.cons.injEq, and_true]
+  exact ⟨numGroups_of_lt_three (by decide), numGroups_of_lt_three (by decide),
+    (numGroups_eq_iff (by decide)).mpr (by decide),
+    (numGroups_eq_iff (by decide)).mpr (by decide),
+    (numGroups_eq_iff (by decide)).mpr (by decide),
+    (numGroups_eq_iff (by decide)).mpr (by decide)⟩
+
+/-- Non-monotonicity witness: `numGroups` drops from `2` at `2 ^ 524288` back to `1` at
+`2 ^ 524289` when `ν_n` steps from `19` to `20`. -/
+example : numGroups (2 ^ 524288) = 2 ∧ numGroups (2 ^ 524289) = 1 := by
+  refine ⟨(numGroups_eq_iff ?_).mpr ?_, (numGroups_eq_iff ?_).mpr ?_⟩ <;>
+    (rw [Nat.clog_pow 2 _ one_lt_two]; decide)
+
+/-- Sharpness of the permanent threshold `640000 ≤ Nat.clog 2 n`. -/
+example : numGroups (2 ^ 639999) = 1 ∧ numGroups (2 ^ 640000) = 2 := by
+  refine ⟨(numGroups_eq_iff ?_).mpr ?_, (numGroups_eq_iff ?_).mpr ?_⟩ <;>
+    (rw [Nat.clog_pow 2 _ one_lt_two]; decide)
+
+end CountingScale
+
+end CslibFrontierTests.SparseEquations

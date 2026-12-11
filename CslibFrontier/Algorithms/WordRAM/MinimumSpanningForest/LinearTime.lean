@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Linear
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Linear-Time Word-Sized Natural-Weight Minimum Spanning Forest and Tree on the Word RAM
@@ -112,15 +113,9 @@ theorem linearMSF_wordRAM_spec :
   refine ⟨r, C₀ * (C₁ + 1), prog, hnw, hrf, fun n es w hw_fit hfit => ?_⟩
   obtain ⟨steps, msfEs, hex, hmsf, hst⟩ := hspec n es w hw_fit hfit
   refine ⟨steps, msfEs, hex, hmsf, hst.trans ?_⟩
-  have hlin : optDepthMN es.length n + es.length + n + 1 ≤ (C₁ + 1) * (es.length + n + 1) := by
-    have hd := hdepth es.length n
-    have hle : C₁ * es.length ≤ C₁ * (es.length + n + 1) :=
-      Nat.mul_le_mul_left C₁ (by omega)
-    have hmul : (C₁ + 1) * (es.length + n + 1) =
-        C₁ * (es.length + n + 1) + (es.length + n + 1) := Nat.succ_mul C₁ _
-    omega
   rw [Nat.mul_assoc]
-  exact Nat.mul_le_mul_left C₀ hlin
+  exact Nat.mul_le_mul_left C₀
+    (by stride_omega [hdepth es.length n, Nat.succ_mul C₁ (es.length + n + 1)])
 
 /-- **Word-sized natural-weight `O(m + 1)` Word-RAM Minimum Spanning Tree on connected
 multigraphs** (word-sized natural-weight realization toward #8624, without an opaque-key
@@ -158,12 +153,8 @@ theorem linearMSF_connected_multigraph_wordRAM_spec :
     have hlen_le : msfEs.length ≤ es.length := hmsf.1.1.length_le
     rw [Fintype.card_fin] at htree_card
     omega
-  have hsum_le : es.length + n + 1 ≤ 2 * (es.length + 1) := by omega
   refine ⟨steps, msfEs, hex, hmsf, htree, hst.trans ?_⟩
-  calc
-    C * (es.length + n + 1) ≤ C * (2 * (es.length + 1)) := Nat.mul_le_mul_left C hsum_le
-    _ = (2 * C) * (es.length + 1) := by
-      rw [← Nat.mul_assoc, Nat.mul_comm C 2]
+  stride_omega [show (2 * C) * (es.length + 1) = C * (2 * (es.length + 1)) by ac_rfl]
 
 /-- **Word-sized natural-weight `O(m + 1)` Word-RAM Minimum Spanning Tree on connected simple
 graphs** (specializing `linearMSF_connected_multigraph_wordRAM_spec` via

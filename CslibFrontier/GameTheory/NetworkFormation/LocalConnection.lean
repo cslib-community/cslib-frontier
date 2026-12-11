@@ -1637,12 +1637,14 @@ theorem IsPureNash.socialECost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0 ≤ 
 
 /-! ### Theorem 19.5 and Theorem 19.6: Equilibrium diameter and Price of Anarchy -/
 
+omit [Fintype V] in
 /-- Deviation profile in which player `x` adds an undirected link to `y`. -/
-private def addLink (s : Profile V) (x y : V) : Profile V :=
+def addLink (s : Profile V) (x y : V) : Profile V :=
   Function.update s x (LinkSet.ofFinset x (insert y (s x).neighbors))
 
 omit [Fintype V] in
-private theorem formedGraph_le_addLink (s : Profile V) (x y : V) :
+/-- Adding a link can only enlarge the formed graph. -/
+theorem formedGraph_le_addLink (s : Profile V) (x y : V) :
     formedGraph s ≤ formedGraph (addLink s x y) := by
   intro a b hab
   have hab_ne : a ≠ b := hab.ne
@@ -1659,7 +1661,8 @@ private theorem formedGraph_le_addLink (s : Profile V) (x y : V) :
     · rwa [Function.update_of_ne hax, Function.update_of_ne hbx]
 
 omit [Fintype V] in
-private theorem adj_addLink {s : Profile V} {x y : V} (hxy : x ≠ y) :
+/-- Adding a link from `x` to a distinct vertex `y` makes `x` and `y` adjacent. -/
+theorem adj_addLink {s : Profile V} {x y : V} (hxy : x ≠ y) :
     (formedGraph (addLink s x y)).Adj x y := by
   rw [formedGraph_adj]
   left
@@ -1680,35 +1683,41 @@ private theorem dist_addLink_le_one_add {s : Profile V} (hc : (formedGraph s).Co
 
 /-- At any pure Nash equilibrium `s` (`0 ≤ α`), adding a single link `(x, y)` saves at most `α` in
 total distance from `x` over any subset `S : Finset V` of targets. -/
-private theorem sum_dist_sub_addLink_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
+theorem sum_dist_sub_addLink_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
+    (hs : IsPureNash α s) (x y : V) (S : Finset V) :
+    ∑ w ∈ S, (((formedGraph s).dist x w : ℝ) - ((formedGraph (addLink s x y)).dist x w : ℝ)) ≤
+      α := by
+  let s' := addLink s x y
+  have hmono : formedGraph s ≤ formedGraph s' := formedGraph_le_addLink s x y
+  have hreach' : ∀ w, (formedGraph s').Reachable x w :=
+    fun w => (hs.preconnected x w).mono hmono
+  have hsub : ∑ w ∈ S, (((formedGraph s).dist x w : ℝ) - ((formedGraph s').dist x w : ℝ)) ≤
+      (∑ w : V, ((formedGraph s).dist x w : ℝ)) - ∑ w : V, ((formedGraph s').dist x w : ℝ) := by
+    rw [← sum_sub_distrib]
+    exact sum_le_univ_sum_of_nonneg fun w =>
+      sub_nonneg.mpr (Nat.cast_le.mpr ((hs.preconnected x w).dist_anti hmono))
+  have hne_cost := hs.playerCost_le hα₀ hreach'
+  rw [playerCost_def, playerCost_def] at hne_cost
+  have hcard : ((s' x).neighbors.card : ℝ) ≤ ((s x).neighbors.card : ℝ) + 1 := by
+    simp only [s', addLink, Function.update_self, LinkSet.neighbors_ofFinset]
+    exact_mod_cast (card_erase_le (a := x)).trans (card_insert_le y (s x).neighbors)
+  dsimp only [s', addLink] at hsub hcard ⊢
+  nlinarith
+
+private theorem sum_dist_sub_addLink_nat_le {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) (x y : V) (S : Finset V) :
     ((∑ w ∈ S, ((formedGraph s).dist x w - (formedGraph (addLink s x y)).dist x w) : ℕ) : ℝ) ≤
       α := by
-  have : Nonempty V := ⟨x⟩
-  let G := formedGraph s
-  let s' := addLink s x y
-  let G' := formedGraph s'
-  have hc : G.Connected := hs.connected
-  have hle_G : G ≤ G' := formedGraph_le_addLink s x y
-  have hsum_eq : (∑ w : V, (G.dist x w - G'.dist x w)) + ∑ w : V, G'.dist x w =
-      ∑ w : V, G.dist x w := by
-    rw [← sum_add_distrib]
-    exact sum_congr rfl fun w _ => Nat.sub_add_cancel ((hc x w).dist_anti hle_G)
-  have hcard_le : (s' x).neighbors.card ≤ (s x).neighbors.card + 1 := by
-    simp only [s', addLink, Function.update_self, LinkSet.neighbors_ofFinset]
-    exact card_erase_le.trans (card_insert_le y (s x).neighbors)
-  have hne : playerCost α s x ≤ playerCost α s' x := hs.playerCost_le hα₀ ((hc.mono hle_G) x)
-  have hsub_nat := sum_le_univ_sum_of_nonneg (s := S)
-    (f := fun w => G.dist x w - G'.dist x w) fun _ => Nat.zero_le _
-  rw [playerCost_def, playerCost_def] at hne
-  cast_nlinarith only [hα₀, hne, hcard_le, hsum_eq, hsub_nat]
+  have hle := formedGraph_le_addLink s x y
+  simpa only [Nat.cast_sum, Nat.cast_sub ((hs.preconnected x _).dist_anti hle)] using
+    sum_dist_sub_addLink_le hα₀ hs x y S
 
 private theorem card_mul_le_of_addLink_savings {α : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) {x y : V} {S : Finset V} {c : ℕ}
     (hsave : ∀ w ∈ S, c ≤ (formedGraph s).dist x w - (formedGraph (addLink s x y)).dist x w) :
     ((#S * c : ℕ) : ℝ) ≤ α :=
   (Nat.cast_le.mpr (by simpa only [sum_const, smul_eq_mul] using sum_le_sum hsave)).trans
-    (sum_dist_sub_addLink_le hα₀ hs x y S)
+    (sum_dist_sub_addLink_nat_le hα₀ hs x y S)
 
 private theorem socialECost_le_of_diam_le {α B : ℝ} (hα₀ : 0 ≤ α) {s : Profile V}
     (hs : IsPureNash α s) (s' : Profile V) (hB : 3 * ((formedGraph s).diam : ℝ) ≤ B) :
@@ -1736,7 +1745,7 @@ theorem IsPureNash.diam_le_sqrt_four_mul_add_one {α : ℝ} (hα₀ : 0 ≤ α) 
   obtain ⟨hc, u, v, huv, huv_dist⟩ := exists_diam_pair_of_ne_zero hs (by omega)
   have hsum := sum_dist_sub_le_of_shortcut hc (formedGraph_le_addLink s u v) (adj_addLink huv)
   rw [huv_dist] at hsum
-  exact (Nat.cast_le.mpr hsum).trans (sum_dist_sub_addLink_le hα₀ hs u v univ)
+  exact (Nat.cast_le.mpr hsum).trans (sum_dist_sub_addLink_nat_le hα₀ hs u v univ)
 
 /-- **Diameter bound `2√α + 1` at Nash equilibrium**
 ([FabrikantLuthraManevaPapadimitriouShenker2003]; [TardosWexler2007], Theorem 19.5,
