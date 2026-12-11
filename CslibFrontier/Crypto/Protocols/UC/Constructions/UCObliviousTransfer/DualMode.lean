@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!

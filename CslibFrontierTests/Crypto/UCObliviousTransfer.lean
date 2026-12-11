@@ -184,15 +184,17 @@ example (crs : PVWCRS) (msgs : OTMessages Bool) (κ : ℕ) :
   refine ⟨?_, ?_, fun p hp => ?_⟩
   · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
       Option.map_none, h0, h1, hgood1, hbad1, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
-      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+      Prod.map_apply, id_eq]
   · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
       Option.map_none, h0, h1, hbad2, hgood2, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+      Prod.map_apply, id_eq]
   · dsimp only [pvwFixedCRSMachineSampled] at p hp ⊢
     simp only [pvwStep, StateT.run, sanitizePVWState,
       Option.map_none, h0, h1, hgood1, hgood2, Bool.and_self, ↓reduceIte,
       Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map] at hp
+      PMF.map_bind, PMF.pure_map, Prod.map_apply, id_eq] at hp
     have hp' : p ∈ PMF.support _ := hp
     simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp'
     rcases hp' with ⟨_, _, _, _, _, _, _, _, rfl⟩
@@ -219,6 +221,7 @@ example (crs : PVWCRS) (κ : ℕ) :
     simp only [clampWord, hnotle, ↓reduceIte]
   simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, Finset.notMem_empty, ↓reduceIte,
     sanitizePVWState, pvwClampSendMsg, pvwClampCiphertext, Option.map_some, Option.map_none, hbig,
-    hnil, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    hnil, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+    Prod.map_apply, id_eq]
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer

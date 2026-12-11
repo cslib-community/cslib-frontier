@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfe
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.CorruptSender
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.HonestSender
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Sampling
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -160,13 +161,10 @@ private theorem runFrom_fixedCRSSampled_honest (F : DecodablePrimeOrderGroupFami
   change Machine.closeEval ((pvwFixedCRSMachineSampled F desc
     (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)) κ ∅).link
     (honestPVWOTEnv msgs b 0 [])) = _
-  simp only [Machine.link, honestPVWOTEnv, Machine.runFrom_bind, Machine.runFrom_query,
-    Machine.runFrom_pure, pvwFixedCRSMachineSampled, pvwStep, Finset.notMem_empty, h10,
-    ↓reduceIte, StateT.run, sanitizePVWState, pvwClampCRS_crsOfExponents,
-    Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure, Machine.closeEval_map,
-    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-    Option.map_none, Option.map_some, pvwClampRecvMsg_idem, pvwClampSendMsg_idem, beq_self_eq_true,
-    Bool.or_true, PMF.map_bind, PMF.pure_map, Nat.mod_mod]
+  uc_norm [Machine.link, honestPVWOTEnv, pvwFixedCRSMachineSampled, pvwStep, Finset.notMem_empty,
+    h10, ↓reduceIte, StateT.run, sanitizePVWState, pvwClampCRS_crsOfExponents, Option.map_none,
+    Option.map_some, pvwClampRecvMsg_idem, pvwClampSendMsg_idem, beq_self_eq_true, Bool.or_true,
+    Nat.mod_mod]
   have hconst : ∀ r s₀ t₀ s₁ t₁ : ℕ,
       let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
       let pk := pvwClampRecvMsg (F.toPrimeOrderGroupFamily.elemLenBound desc)
@@ -270,12 +268,9 @@ theorem eval_exec_pvwOT_abort_complete (F : DecodablePrimeOrderGroupFamily)
     intro crs
     change Machine.closeEval ((pvwFixedCRSMachineSampled F (d κ) crs κ ∅).link
       (abortPVWOTEnv msgs b κ z)) = _
-    simp only [Machine.link, abortPVWOTEnv, Machine.runFrom_bind, Machine.runFrom_query,
-      Machine.runFrom_pure, pvwFixedCRSMachineSampled, pvwStep, Finset.notMem_empty, h10,
-      ↓reduceIte, StateT.run, sanitizePVWState, Option.map_none, Machine.closeEval_bind,
-      Machine.closeEval_sample, Machine.closeEval_pure, Machine.closeEval_map, ProbComp.eval_map,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-      PMF.pure_map, eq_self, decide_true, PMF.bind_const]
+    uc_norm [Machine.link, abortPVWOTEnv, pvwFixedCRSMachineSampled, pvwStep, Finset.notMem_empty,
+      h10, ↓reduceIte, StateT.run, sanitizePVWState, Option.map_none, eq_self, decide_true,
+      PMF.bind_const]
   simp only [h, PMF.bind_const]
 
 /-! ### Unified four-corruption concrete advantage bounds -/

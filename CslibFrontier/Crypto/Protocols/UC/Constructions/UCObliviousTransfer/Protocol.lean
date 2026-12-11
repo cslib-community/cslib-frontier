@@ -447,59 +447,58 @@ protocol `pvwOTHybridAt` and the fixed-CRS closed machine `pvwFixedCRSMachineSam
   let B := Fp.elemLenBound desc
   let qOrd := F.order desc
   let st := sanitizePVWState B qOrd stRaw
-  let ret {α : Type} (r : α) (st' : PVWState) : ProbComp (α × PVWState) :=
-    pure (r, sanitizePVWState B qOrd st')
-  match q with
-  | .inl (i, x) =>
-    if i ∈ C then ret none st
-    else if i = 0 then
-      match x, st.senderMsgs with
-      | .send msgs, none => ret none { st with senderMsgs := some msgs }
-      | _, _ => ret none st
-    else match x with
-      | .choose b => match st.recvChoice, ocrs with
-        | none, some crs => do
-          let r ← Fp.sampleExp κ desc
-          let r' := r % qOrd
-          let pk := pvwChoosePK Fp desc (pvwClampCRS B crs) b r'
-          ret none { st with recvChoice := some ⟨b, r', pk⟩ }
-        | _, _ => ret none st
-      | .query => ret st.recvOut st
-      | .send _ => ret none st
-  | .inr nq =>
-    match nq with
-    | .readPK => ret (.pk (if (1 : Fin 2) ∈ C then none else st.recvChoice.map (·.pk))) st
-    | .deliverPK pk =>
-      if (0 : Fin 2) ∈ C then ret .ack st
-      else match st.senderMsgs, st.senderCT, ocrs with
-      | some msgs, none, some crs =>
-        let ok : Bool := if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
-          else st.recvChoice.map (·.pk) == some pk
-        if ok then do
-          let s₀ ← Fp.sampleExp κ desc
-          let t₀ ← Fp.sampleExp κ desc
-          let s₁ ← Fp.sampleExp κ desc
-          let t₁ ← Fp.sampleExp κ desc
-          let ct := pvwEncryptPair Fp desc (pvwClampCRS B crs) (pvwClampRecvMsg B pk)
-            s₀ t₀ s₁ t₁ msgs
-          ret .ack { st with senderCT := some ct }
-        else ret .ack st
-      | _, _, _ => ret .ack st
-    | .readCT => ret (.ct (if (0 : Fin 2) ∈ C then none else st.senderCT)) st
-    | .deliverCT ct =>
-      if (1 : Fin 2) ∈ C then ret .ack st
-      else match st.recvOut, st.recvChoice with
-      | none, some rc =>
-        if decide ((0 : Fin 2) ∈ C) || (st.senderCT == some ct) then
-          let m := pvwDecrypt Fp desc rc.bit rc.rand ct
-          ret .ack { st with recvOut := some (.delivered m) }
-        else ret .ack st
-      | _, _ => ret .ack st
-    | .abort =>
-      if (1 : Fin 2) ∈ C then ret .ack st
-      else match st.recvOut with
-      | none => ret .ack { st with recvOut := some .aborted }
-      | some _ => ret .ack st
+  Prod.map id (sanitizePVWState B qOrd) <$>
+    match q with
+    | .inl (i, x) =>
+      if i ∈ C then pure (none, st)
+      else if i = 0 then
+        match x, st.senderMsgs with
+        | .send msgs, none => pure (none, { st with senderMsgs := some msgs })
+        | _, _ => pure (none, st)
+      else match x with
+        | .choose b => match st.recvChoice, ocrs with
+          | none, some crs => do
+            let r ← Fp.sampleExp κ desc
+            let r' := r % qOrd
+            let pk := pvwChoosePK Fp desc (pvwClampCRS B crs) b r'
+            pure (none, { st with recvChoice := some ⟨b, r', pk⟩ })
+          | _, _ => pure (none, st)
+        | .query => pure (st.recvOut, st)
+        | .send _ => pure (none, st)
+    | .inr nq =>
+      match nq with
+      | .readPK => pure (.pk (if (1 : Fin 2) ∈ C then none else st.recvChoice.map (·.pk)), st)
+      | .deliverPK pk =>
+        if (0 : Fin 2) ∈ C then pure (.ack, st)
+        else match st.senderMsgs, st.senderCT, ocrs with
+        | some msgs, none, some crs =>
+          let ok : Bool := if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
+            else st.recvChoice.map (·.pk) == some pk
+          if ok then do
+            let s₀ ← Fp.sampleExp κ desc
+            let t₀ ← Fp.sampleExp κ desc
+            let s₁ ← Fp.sampleExp κ desc
+            let t₁ ← Fp.sampleExp κ desc
+            let ct := pvwEncryptPair Fp desc (pvwClampCRS B crs) (pvwClampRecvMsg B pk)
+              s₀ t₀ s₁ t₁ msgs
+            pure (.ack, { st with senderCT := some ct })
+          else pure (.ack, st)
+        | _, _, _ => pure (.ack, st)
+      | .readCT => pure (.ct (if (0 : Fin 2) ∈ C then none else st.senderCT), st)
+      | .deliverCT ct =>
+        if (1 : Fin 2) ∈ C then pure (.ack, st)
+        else match st.recvOut, st.recvChoice with
+        | none, some rc =>
+          if decide ((0 : Fin 2) ∈ C) || (st.senderCT == some ct) then
+            let m := pvwDecrypt Fp desc rc.bit rc.rand ct
+            pure (.ack, { st with recvOut := some (.delivered m) })
+          else pure (.ack, st)
+        | _, _ => pure (.ack, st)
+      | .abort =>
+        if (1 : Fin 2) ∈ C then pure (.ack, st)
+        else match st.recvOut with
+        | none => pure (.ack, { st with recvOut := some .aborted })
+        | some _ => pure (.ack, st)
 
 /-- Fair-coin (`F.sampleExp`) sanitized dual-mode DDH 1-out-of-2 OT hybrid protocol at
 `(desc, κ)`. On `deliverPK`, queries `fcrs` at `(0, ())` whenever `0 ∉ C`, `senderMsgs.isSome`,

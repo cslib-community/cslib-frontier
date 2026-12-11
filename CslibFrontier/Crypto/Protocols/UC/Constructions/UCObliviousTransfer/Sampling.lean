@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.SuppCases
 
@@ -144,10 +143,8 @@ private theorem fixedCRSS_step_inl (F : DecodablePrimeOrderGroupFamily) (d : ℕ
       Machine.closeEval (((fixedCRSWithSampleS F d κ C).handle (.inl (i, x))).run (st, crs)) := by
   by_cases hi : i ∈ C
   · rw [corruptRouter_handle_inl_of_mem _ _ hi]
-    simp only [fixedCRSWithSampleS, paramInitMachine, pvwFixedCRSMachineSampled, pvwStep, hi,
-      ↓reduceIte, StateT.run, hst, Machine.closeEval_map, Machine.closeEval_sample,
-      ProbComp.eval_pure, PMF.pure_map]
-    rfl
+    uc_norm [fixedCRSWithSampleS, paramInitMachine, pvwFixedCRSMachineSampled, pvwStep, hi,
+      ↓reduceIte, StateT.run, hst]
   · refine (closeEval_corruptRouter_compose_fcrs_inl_of_notMem (pvwOTHybrid F d)
       (pvwCRS F.toPrimeOrderGroupFamily d) κ hi x st crs).trans ?_
     change (evalFcrs (pvwCRS F.toPrimeOrderGroupFamily d) κ C
@@ -216,58 +213,15 @@ private theorem fixedCRSS_step_net (F : DecodablePrimeOrderGroupFamily) (d : ℕ
     simp only [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_map, PMF.map_comp,
       Function.comp_def]
 
-private theorem mem_support_eval_pure_sanitized {β : Type} (B q : ℕ) (r : β) (st : PVWState)
-    {y : β × PVWState} (hy : y ∈ (pure (r, sanitizePVWState B q st) : ProbComp _).eval.support) :
-    sanitizePVWState B q y.2 = y.2 := by
-  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
-  subst hy
-  exact sanitizePVWState_idem B q st
-
 private theorem pvwStep_sanitized (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (κ : ℕ) (C : Finset (Fin 2)) (ocrs : Option PVWCRS) (q) (st : PVWState)
     {y : protocolSpec 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR q × PVWState}
     (hy : y ∈ (pvwStep F desc κ C ocrs q st).eval.support) :
     sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc) y.2 = y.2 := by
   dsimp only [pvwStep] at hy
-  generalize sanitizePVWState (F.toPrimeOrderGroupFamily.elemLenBound desc) (F.order desc)
-    st = stS at hy
-  rcases stS with ⟨sm, ct, rc, ro⟩
-  rcases q with ⟨i, inp⟩ | (⟨⟩ | pk | ⟨⟩ | ctq | ⟨⟩) <;> dsimp only at hy
-  · split_ifs at hy
-    · exact mem_support_eval_pure_sanitized _ _ _ _ hy
-    · cases inp <;> cases sm <;> exact mem_support_eval_pure_sanitized _ _ _ _ hy
-    · cases inp with
-      | query | send _ => exact mem_support_eval_pure_sanitized _ _ _ _ hy
-      | choose b =>
-        cases rc with
-        | some _ => exact mem_support_eval_pure_sanitized _ _ _ _ hy
-        | none =>
-          cases ocrs with
-          | none => exact mem_support_eval_pure_sanitized _ _ _ _ hy
-          | some crs =>
-            supp_cases hy with ⟨-, -, rfl⟩
-            exact sanitizePVWState_idem _ _ _
-  · exact mem_support_eval_pure_sanitized _ _ _ _ hy
-  · by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte] at hy
-    · exact mem_support_eval_pure_sanitized _ _ _ _ hy
-    · cases sm <;> cases ct <;> cases ocrs <;>
-        try exact mem_support_eval_pure_sanitized _ _ _ _ hy
-      dsimp only at hy
-      by_cases hok : (if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
-          else rc.map (·.pk) == some pk) = true
-      · simp only [hok, ↓reduceIte] at hy
-        supp_cases hy with ⟨-, -, -, -, -, -, -, -, rfl⟩
-        exact sanitizePVWState_idem _ _ _
-      · simp only [hok] at hy
-        exact mem_support_eval_pure_sanitized _ _ _ _ hy
-  · exact mem_support_eval_pure_sanitized _ _ _ _ hy
-  · by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte] at hy
-    · exact mem_support_eval_pure_sanitized _ _ _ _ hy
-    · cases ro <;> cases rc <;> try exact mem_support_eval_pure_sanitized _ _ _ _ hy
-      split_ifs at hy <;> exact mem_support_eval_pure_sanitized _ _ _ _ hy
-  · split_ifs at hy
-    · exact mem_support_eval_pure_sanitized _ _ _ _ hy
-    · cases ro <;> exact mem_support_eval_pure_sanitized _ _ _ _ hy
+  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
+  rcases hy with ⟨z, -, rfl⟩
+  exact sanitizePVWState_idem _ _ z.2
 
 private theorem pvwFixedCRSMachineSampled_handle_sanitized (F : DecodablePrimeOrderGroupFamily)
     (desc : F.Desc) (crs : PVWCRS) (κ : ℕ) (C : Finset (Fin 2)) (q) (st : PVWState)
@@ -482,12 +436,12 @@ private theorem closeTo_fixedCRSS_choose {β : Type} (F : DecodablePrimeOrderGro
       CloseTo (k₁ (a, s₁)) (k₂ (a, s₂)) (pvwSampleBudget C κ s₁)) :
     let Fp := F.toPrimeOrderGroupFamily
     let crs := pvwCRSOfExponents Fp desc α y z
-    CloseTo ((Machine.closeEval (ProbOracleComp.sample (do
+    CloseTo ((Machine.closeEval (ProbOracleComp.sample (Prod.map id
+        (sanitizePVWState (Fp.elemLenBound desc) (F.order desc)) <$> do
         let r ← Fp.sampleExp κ desc
         let r' := r % F.order desc
         let pk := pvwChoosePK Fp desc (pvwClampCRS (Fp.elemLenBound desc) crs) b r'
-        pure (none, sanitizePVWState (Fp.elemLenBound desc) (F.order desc)
-          { st with recvChoice := some ⟨b, r', pk⟩ })))).bind k₁)
+        pure (none, { st with recvChoice := some ⟨b, r', pk⟩ })))).bind k₁)
       ((Machine.closeEval (do
         let r ← ProbOracleComp.sample (pvwUnifExp (F.order desc))
         let pk := pvwChoosePK Fp desc crs b r
@@ -537,15 +491,15 @@ private theorem closeTo_fixedCRSS_deliverPK_ok {β : Type} (F : DecodablePrimeOr
     let Fp := F.toPrimeOrderGroupFamily
     let crs := pvwCRSOfExponents Fp desc α y z
     CloseTo ((Machine.closeEval (ProbOracleComp.sample ((fun p =>
-        ((.inr (.inl p.1) : RoutedNetR (OTOutput Bool) PVWFullNetR), p.2)) <$> do
+        ((.inr (.inl p.1) : RoutedNetR (OTOutput Bool) PVWFullNetR), p.2)) <$>
+        (Prod.map id (sanitizePVWState (Fp.elemLenBound desc) (F.order desc)) <$> do
         let s₀ ← Fp.sampleExp κ desc
         let t₀ ← Fp.sampleExp κ desc
         let s₁ ← Fp.sampleExp κ desc
         let t₁ ← Fp.sampleExp κ desc
         let ct := pvwEncryptPair Fp desc (pvwClampCRS (Fp.elemLenBound desc) crs)
           (pvwClampRecvMsg (Fp.elemLenBound desc) pk) s₀ t₀ s₁ t₁ msgs
-        pure (PVWNetR.ack, sanitizePVWState (Fp.elemLenBound desc) (F.order desc)
-          { st with senderCT := some ct })))).bind k₁)
+        pure (PVWNetR.ack, { st with senderCT := some ct }))))).bind k₁)
       ((Machine.closeEval (do
         let ct ← ProbOracleComp.sample (pvwSampleEncPair Fp desc crs pk msgs)
         pure (.inr (.inl .ack), { st with senderCT := some ct }))).bind k₂)
