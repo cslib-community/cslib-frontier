@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Sampling Bridge between Fair-Coin (`sampleExp`) and Ideal-Sampling PVW08 OT Protocol
