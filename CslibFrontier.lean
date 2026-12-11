@@ -1599,6 +1599,7 @@ public import CslibFrontier.Probability.MarkovChain.LampHistory
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.ProgramSize
 public import CslibFrontier.Foundations.Combinatorics.IntervalBundling
 public import CslibFrontier.Foundations.Data.Code.InterleavedCurve
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListsUpTo
 public import CslibFrontier.Computability.MCSP.Magnification.MaskOracle
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Containments
