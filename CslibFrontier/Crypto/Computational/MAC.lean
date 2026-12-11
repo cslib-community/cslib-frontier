@@ -1509,36 +1509,44 @@ theorem eval_run_macChannelLogHandlerOn {K L α : Type}
   rw [PMF.map_comp]
   exact (congrArg (PMF.map · _) (funext fun _ => rfl : _ = id)).trans (PMF.map_id _)
 
-private theorem run_macLogHandlerOn_eq_macSigningOracleOn
-    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} {tagFamily : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, valid key.length query = true →
-      (tagFamily key query).length = outLen key.length)
-    (n : ℕ) (sk : List Bool) (hsk : sk.length = n)
-    (prog : WordOracleComp Unit (List Bool × List Bool)) :
-    ProbComp.eval (OracleComp.interpret
-      (OracleComp.sumHandler ProbComp.unifFin (fun request =>
-        pure (prfOracleOn (valid n) tagFamily sk request.2)))
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (macLogHandlerOn valid outLen n))
-        prog).run [])) =
-    ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (macSigningOracleOn valid tagFamily n sk)) prog).run []) := by
-  have htag : macChannelSigningOracleOn valid
-      (fun request : Unit × List Bool => prfOracleOn (valid n) tagFamily sk request.2)
-      Prod.snd n = macSigningOracleOn valid tagFamily n sk := by
-    funext request queried
-    unfold macSigningOracleOn macChannelSigningOracleOn
-    by_cases hv : valid n request.2 = true <;> simp [prfOracleOn, hv]
-  rw [← htag]
-  exact eval_run_macChannelLogHandlerOn Prod.snd n
-    (fun request : Unit × List Bool => prfOracleOn (valid n) tagFamily sk request.2)
-    (fun request hv => by
-      simpa only [prfOracleOn, hv, ↓reduceIte, hsk] using
-        (hlen sk request.2 (hsk.symm ▸ hv)).le)
-    prog []
+/-- Against a deterministic guarded reply function, the MAC-to-PRF distinguisher accepts
+exactly when the forger run with the corresponding signing oracle returns a valid fresh
+message with the correct tag. The reply length bound makes truncation immaterial. -/
+theorem eval_run_macToPrfOnDistinguisher
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    (adversary : Forger) (n : ℕ) (tag : List Bool → List Bool)
+    (hLength : ∀ msg, valid n msg = true → (tag msg).length ≤ outLen n) :
+    ProbComp.eval ((macToPrfOnDistinguisher valid outLen adversary n []).run
+      (fun req => pure (if valid n req.2 then tag req.2 else []))) =
+      (ProbComp.eval (((adversary n []).runState
+        (macChannelSigningOracleOn valid (fun req => tag req.2) Prod.snd n)).run [])).map
+        (fun ((msg, reply), log) => valid n msg && !log.contains msg && (tag msg == reply)) := by
+  simp only [macToPrfOnDistinguisher, ProbOracleComp.run_bind, ProbComp.eval_bind]
+  let oracle (req : Unit × List Bool) := if valid n req.2 then tag req.2 else []
+  have hOracleLength (req : Unit × List Bool) (hv : valid n req.2 = true) :
+      (oracle req).length ≤ outLen n := by
+    simpa only [oracle, hv, ↓reduceIte] using hLength req.2 hv
+  have hSigning : macChannelSigningOracleOn valid oracle Prod.snd n =
+      macChannelSigningOracleOn valid (fun req : Unit × List Bool => tag req.2) Prod.snd n := by
+    funext req log
+    by_cases hv : valid n req.2 = true <;> simp [macChannelSigningOracleOn, oracle, hv]
+  have hRun := eval_run_macChannelLogHandlerOn Prod.snd n oracle hOracleLength (adversary n []) []
+  change ProbComp.eval ((OracleComp.interpret
+    (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (macLogHandlerOn valid outLen n)) (adversary n []) |>.run []).run
+      (fun req => pure (oracle req))) = _ at hRun
+  rw [hSigning] at hRun
+  rw [hRun, ← PMF.bind_pure_comp]
+  congr 1
+  funext out
+  obtain ⟨⟨msg, reply⟩, log⟩ := out
+  by_cases h : (valid n msg && !log.contains msg) = true
+  · obtain ⟨hv, hf⟩ := Bool.and_eq_true_iff.mp h
+    simp only [↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
+      hv, List.take_of_length_le (hLength msg hv), ProbComp.eval_pure, hf, Bool.true_and,
+      Function.comp_apply]
+  · simp only [Function.comp_apply, Bool.eq_false_iff.mpr h, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.run_pure, ProbComp.eval_pure, Bool.false_and]
 
 /-- Against `prfRealGameOn valid tagFamily`, `macToPrfOnDistinguisher valid outLen adversary`
 has the exact output law of `macEufCmaGameOn valid tagFamily adversary`. -/
@@ -1551,21 +1559,17 @@ theorem eval_prfRealGameOn_macToPrfOnDistinguisher
     ProbComp.eval
       (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid outLen adversary) n) =
       ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n) := by
-  simp only [prfRealGameOn, ProbOracleComp.run, macEufCmaGameOn, macToPrfOnDistinguisher,
-    OracleComp.interpret_bind, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
+  simp only [prfRealGameOn, macEufCmaGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
   refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
-  rw [run_macLogHandlerOn_eq_macSigningOracleOn hlen n sk hskLen (adversary n [])]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), queried⟩ _ => ?_
-  dsimp only
-  by_cases hcond : (valid n msg && !queried.contains msg) = true
-  · obtain ⟨hv, hfresh⟩ := (Bool.and_eq_true _ _).mp hcond
-    have htagLen : (tagFamily sk msg).length = outLen n := hskLen ▸ hlen sk msg (hskLen.symm ▸ hv)
-    simp only [hv, hfresh, Bool.true_and, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
-      ProbOracleComp.interpret_query, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
-      prfOracleOn, List.take_of_length_le htagLen.le]
-  · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, Bool.false_and,
-      OracleComp.interpret_pure, ProbComp.eval_pure]
+  have hskLen := BitString.length_of_mem_support_uniformList hsk
+  have hLength (msg : List Bool) (hv : valid n msg = true) :
+      (tagFamily sk msg).length ≤ outLen n := by
+    rw [← hskLen] at hv ⊢
+    exact (hlen sk msg hv).le
+  unfold macSigningOracleOn
+  simpa only [prfOracleOn, ProbComp.eval_pure, ← PMF.bind_pure_comp, ProbOracleComp.runState,
+    Function.comp_def] using
+    eval_run_macToPrfOnDistinguisher adversary n (tagFamily sk) hLength
 
 private theorem eval_macEufCmaGameOn_length_eq
     {inLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
