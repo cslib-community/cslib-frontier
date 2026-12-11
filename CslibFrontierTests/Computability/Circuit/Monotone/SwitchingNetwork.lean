@@ -8,14 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork
-import CslibFrontier.Computability.Circuit.Monotone.Formula
-import CslibFrontier.Computability.Circuit.Unfolding
 
 /-!
 # Tests for Monotone Switching Networks (`mL ⊊ mNL`)
 
 Concrete finite witnesses for monotone switching networks (series-parallel evaluation, directed
-vs. reversed `s-t` path separation, formula simulation, and Potechin's finite lower bound).
+vs. reversed `s-t` path separation, and Potechin's finite lower bound).
 -/
 
 set_option linter.privateModule false
