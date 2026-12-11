@@ -227,6 +227,13 @@ theorem block_periodicSeq_zero (w : List A) (hw : 0 < w.length) :
     rw [Int.emod_eq_of_lt (Int.natCast_nonneg k) (Int.ofNat_lt.mpr hk)]
     exact Int.toNat_natCast k
 
+theorem periodicSeq_natCast {w : List A} (hw : 0 < w.length) {k : ℕ} (hk : k < w.length) :
+    periodicSeq w hw k = w[k]'hk := by
+  have h := congrArg (fun l => l[k]?) (block_periodicSeq_zero w hw)
+  rw [List.getElem?_eq_getElem (by rw [length_block]; exact hk),
+    List.getElem?_eq_getElem hk, getElem_block, zero_add] at h
+  exact Option.some.inj h
+
 /-- A two-sided sequence `x` is periodic with period `p` if `p > 0` and `x (i + p) = x i` for
 all `i : ℤ`. -/
 @[expose] def IsPeriodic (x : ℤ → A) (p : ℕ) : Prop :=
@@ -441,45 +448,43 @@ def fullShift (A : Type*) : Subshift A :=
 @[simp] theorem mem_fullShift (x : ℤ → A) : x ∈ fullShift A := by
   simp [fullShift]
 
+private theorem union_closed_of_blocks (X Y : Subshift A) (x : ℤ → A)
+    (hx : ∀ (i : ℤ) (n : ℕ),
+      ∃ y ∈ (X : Set (ℤ → A)) ∪ (Y : Set (ℤ → A)), block y i n = block x i n) :
+    x ∈ (X : Set (ℤ → A)) ∪ (Y : Set (ℤ → A)) := by
+  by_contra hnot
+  rw [Set.mem_union, not_or] at hnot
+  rcases hnot with ⟨hX, hY⟩
+  change x ∉ X at hX
+  change x ∉ Y at hY
+  rw [X.mem_iff_forall_block_mem_language] at hX
+  rw [Y.mem_iff_forall_block_mem_language] at hY
+  push Not at hX hY
+  rcases hX with ⟨i₁, n₁, h₁⟩
+  rcases hY with ⟨i₂, n₂, h₂⟩
+  let lo : ℤ := min i₁ i₂
+  let hi : ℤ := max (i₁ + n₁) (i₂ + n₂)
+  let len : ℕ := (hi - lo).toNat
+  have hinf : ∀ (i : ℤ) (n : ℕ), lo ≤ i → i + n ≤ hi → block x i n <:+: block x lo len := by
+    intro i n hlo hhi
+    refine ⟨block x lo (i - lo).toNat, block x (i + n) (hi - (i + n)).toNat, ?_⟩
+    have hsum : (i - lo).toNat + n + (hi - (i + n)).toNat = len := by dsimp [len]; omega
+    rw [← hsum, block_add, block_add]
+    have ha : lo + ((i - lo).toNat : ℤ) = i := by omega
+    have hb : lo + (((i - lo).toNat + n : ℕ) : ℤ) = i + n := by omega
+    rw [ha, hb]
+  rcases hx lo len with ⟨y, hyX | hyY, hyx⟩
+  · exact h₁ (X.mem_language_of_infix (hinf i₁ n₁ (min_le_left _ _) (le_max_left _ _))
+      ⟨y, hyX, lo, by simpa using hyx⟩)
+  · exact h₂ (Y.mem_language_of_infix (hinf i₂ n₂ (min_le_right _ _) (le_max_right _ _))
+      ⟨y, hyY, lo, by simpa using hyx⟩)
+
 /-- The union of two subshifts over the same alphabet. -/
 def union (X Y : Subshift A) : Subshift A where
   carrier := (X : Set (ℤ → A)) ∪ (Y : Set (ℤ → A))
   shift_mem_iff' x := by
     simp [SetLike.mem_coe, X.shift_mem_iff, Y.shift_mem_iff]
-  closed_of_blocks' x hx := by
-    by_contra hnot
-    rw [Set.mem_union, not_or] at hnot
-    rcases hnot with ⟨hX, hY⟩
-    change x ∉ X at hX
-    change x ∉ Y at hY
-    rw [X.mem_iff_forall_block_mem_language] at hX
-    rw [Y.mem_iff_forall_block_mem_language] at hY
-    push Not at hX hY
-    rcases hX with ⟨i₁, n₁, h₁⟩
-    rcases hY with ⟨i₂, n₂, h₂⟩
-    let lo : ℤ := min i₁ i₂
-    let hi : ℤ := max (i₁ + n₁) (i₂ + n₂)
-    let len : ℕ := (hi - lo).toNat
-    rcases hx lo len with ⟨y, hy, hyx⟩
-    have hinf₁ : block x i₁ n₁ <:+: block x lo len := by
-      refine ⟨block x lo (i₁ - lo).toNat, block x (i₁ + n₁) (hi - (i₁ + n₁)).toNat, ?_⟩
-      have h1 : (i₁ - lo).toNat + n₁ + (hi - (i₁ + n₁)).toNat = len := by
-        dsimp [len, lo, hi]; omega
-      rw [← h1, block_add, block_add]
-      have ha : lo + ((i₁ - lo).toNat : ℤ) = i₁ := by dsimp [lo]; omega
-      have hb : lo + (((i₁ - lo).toNat + n₁ : ℕ) : ℤ) = i₁ + n₁ := by dsimp [lo]; omega
-      rw [ha, hb]
-    have hinf₂ : block x i₂ n₂ <:+: block x lo len := by
-      refine ⟨block x lo (i₂ - lo).toNat, block x (i₂ + n₂) (hi - (i₂ + n₂)).toNat, ?_⟩
-      have h2 : (i₂ - lo).toNat + n₂ + (hi - (i₂ + n₂)).toNat = len := by
-        dsimp [len, lo, hi]; omega
-      rw [← h2, block_add, block_add]
-      have ha : lo + ((i₂ - lo).toNat : ℤ) = i₂ := by dsimp [lo]; omega
-      have hb : lo + (((i₂ - lo).toNat + n₂ : ℕ) : ℤ) = i₂ + n₂ := by dsimp [lo]; omega
-      rw [ha, hb]
-    rcases hy with hyX | hyY
-    · exact h₁ (X.mem_language_of_infix hinf₁ ⟨y, hyX, lo, by simpa using hyx⟩)
-    · exact h₂ (Y.mem_language_of_infix hinf₂ ⟨y, hyY, lo, by simpa using hyx⟩)
+  closed_of_blocks' := union_closed_of_blocks X Y
 
 @[simp] theorem mem_union {X Y : Subshift A} {x : ℤ → A} :
     x ∈ X.union Y ↔ x ∈ X ∨ x ∈ Y := Iff.rfl
@@ -535,6 +540,52 @@ section Topology
 
 variable [TopologicalSpace A] [DiscreteTopology A]
 
+/-- Every cylinder set fixing a finite block is open in the discrete product topology. -/
+theorem isOpen_block_eq (i : ℤ) (n : ℕ) (w : List A) :
+    IsOpen {y : ℤ → A | block y i n = w} := by
+  by_cases hw : w.length = n
+  · have heq : {y : ℤ → A | block y i n = w} =
+        ⋂ k : Fin n, (fun y : ℤ → A => y (i + k)) ⁻¹' {w[k.val]'(hw.symm ▸ k.isLt)} := by
+      ext y
+      simp only [Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_preimage, Set.mem_singleton_iff]
+      constructor
+      · intro h k
+        have hget := congrArg (fun l => l[k.val]?) h
+        rw [List.getElem?_eq_getElem (by rw [length_block]; exact k.isLt),
+          List.getElem?_eq_getElem (hw.symm ▸ k.isLt), getElem_block] at hget
+        exact Option.some.inj hget
+      · intro h
+        apply List.ext_getElem (by simp [hw])
+        intro k hk₁ _
+        simp only [getElem_block]
+        exact h ⟨k, by simpa using hk₁⟩
+    rw [heq]
+    exact isOpen_iInter_of_finite fun k => (isOpen_discrete _).preimage (continuous_apply _)
+  · have hempty : {y : ℤ → A | block y i n = w} = ∅ := by
+      ext y
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+      intro h
+      exact hw (by rw [← h, length_block])
+    rw [hempty]
+    exact isOpen_empty
+
+omit [DiscreteTopology A] in
+private theorem exists_radius_subset_of_isOpen {U : Set (ℤ → A)} (hU : IsOpen U) {x : ℤ → A}
+    (hxU : x ∈ U) :
+    ∃ r : ℕ, ∀ y : ℤ → A,
+      block y (-(r : ℤ)) (2 * r + 1) = block x (-(r : ℤ)) (2 * r + 1) → y ∈ U := by
+  rw [isOpen_pi_iff] at hU
+  rcases hU x hxU with ⟨I, u, hu, hIu⟩
+  let r : ℕ := I.sup fun j => j.natAbs
+  refine ⟨r, fun y hblk => hIu fun j hj => ?_⟩
+  have hjr : j.natAbs ≤ r := Finset.le_sup (f := fun j : ℤ => j.natAbs) hj
+  have hklt : (j + r).toNat < 2 * r + 1 := by omega
+  have heq := (block_eq_iff y x (-(r : ℤ)) (-(r : ℤ)) (2 * r + 1)).mp hblk (j + r).toNat hklt
+  have hj_eq : -(r : ℤ) + ((j + r).toNat : ℤ) = j := by omega
+  rw [hj_eq] at heq
+  rw [heq]
+  exact (hu j hj).right
+
 /-- Every subshift is closed in the product of the discrete topology on `A`. -/
 theorem isClosed (X : Subshift A) : IsClosed (X : Set (ℤ → A)) := by
   rw [← isOpen_compl_iff, isOpen_iff_forall_mem_open]
@@ -543,17 +594,8 @@ theorem isClosed (X : Subshift A) : IsClosed (X : Set (ℤ → A)) := by
     hx (X.closed_of_blocks h)
   push Not at hnot
   rcases hnot with ⟨i, n, hne⟩
-  refine ⟨{y : ℤ → A | block y i n = block x i n}, ?_, ?_, rfl⟩
-  · intro y hy hyX
-    exact hne y hyX hy
-  · have heq : {y : ℤ → A | block y i n = block x i n} =
-        ⋂ k : Fin n, (fun y : ℤ → A => y (i + k)) ⁻¹' {x (i + k)} := by
-      ext y
-      simp only [Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_preimage, Set.mem_singleton_iff,
-        block_eq_iff]
-      exact ⟨fun h k => h k.val k.isLt, fun h k hk => h ⟨k, hk⟩⟩
-    rw [heq]
-    exact isOpen_iInter_of_finite fun k => (isOpen_discrete _).preimage (continuous_apply _)
+  exact ⟨{y : ℤ → A | block y i n = block x i n}, fun y hy hyX => hne y hyX hy,
+    isOpen_block_eq i n (block x i n), rfl⟩
 
 /-- Over a finite alphabet with the discrete topology, every subshift is compact. -/
 theorem isCompact [Finite A] (X : Subshift A) : IsCompact (X : Set (ℤ → A)) :=
@@ -567,20 +609,14 @@ def ofIsClosed (S : Set (ℤ → A)) (hclosed : IsClosed S)
   closed_of_blocks' x hx := by
     rw [← hclosed.closure_eq, mem_closure_iff]
     intro U hU hxU
-    rw [isOpen_pi_iff] at hU
-    rcases hU x hxU with ⟨I, u, hu, hIu⟩
-    let r : ℕ := I.sup fun j => j.natAbs
+    rcases exists_radius_subset_of_isOpen hU hxU with ⟨r, hr⟩
     rcases hx (-(r : ℤ)) (2 * r + 1) with ⟨y, hyS, hyblk⟩
-    refine ⟨y, ?_, hyS⟩
-    apply hIu
-    intro j hj
-    have hjr : j.natAbs ≤ r := Finset.le_sup (f := fun j : ℤ => j.natAbs) hj
-    have hklt : (j + r).toNat < 2 * r + 1 := by omega
-    have heq := (block_eq_iff y x (-(r : ℤ)) (-(r : ℤ)) (2 * r + 1)).mp hyblk (j + r).toNat hklt
-    have hj_eq : -(r : ℤ) + ((j + r).toNat : ℤ) = j := by omega
-    rw [hj_eq] at heq
-    rw [heq]
-    exact (hu j hj).right
+    exact ⟨y, hr y hyblk, hyS⟩
+
+omit [DiscreteTopology A] in
+@[simp] theorem mem_ofIsClosed {S : Set (ℤ → A)} (hclosed : IsClosed S)
+    (hshift : ∀ x, shift x ∈ S ↔ x ∈ S) {x : ℤ → A} :
+    x ∈ ofIsClosed S hclosed hshift ↔ x ∈ S := Iff.rfl
 
 end Topology
 
@@ -625,18 +661,11 @@ theorem IsSlidingBlockCode.continuous [TopologicalSpace A] [DiscreteTopology A]
   rw [isOpen_iff_forall_mem_open]
   intro x hx
   let V : Set (ℤ → A) :=
-    ⋂ k : Fin (m + a + 1),
-      (fun y : ℤ → A => y (i - m + k)) ⁻¹' {x.val (i - m + k)}
-  have hVopen : IsOpen V :=
-    isOpen_iInter_of_finite fun k => (isOpen_discrete _).preimage (continuous_apply _)
-  refine ⟨Subtype.val ⁻¹' V, ?_, hVopen.preimage continuous_subtypeVal, by simp [V]⟩
+    {y : ℤ → A | block y (i - m) (m + a + 1) = block x.val (i - m) (m + a + 1)}
+  refine ⟨Subtype.val ⁻¹' V, ?_,
+    (Subshift.isOpen_block_eq _ _ _).preimage continuous_subtypeVal, rfl⟩
   intro y hy
-  have hblk : block y.val (i - m) (m + a + 1) = block x.val (i - m) (m + a + 1) := by
-    rw [block_eq_iff]
-    intro k hk
-    have := Set.mem_iInter.mp hy ⟨k, hk⟩
-    simpa using this
-  have hval : (φ y).val i = (φ x).val i := hrule y x i i hblk
+  have hval : (φ y).val i = (φ x).val i := hrule y x i i hy
   simpa [Set.mem_preimage, hval] using hx
 
 /-- **Curtis–Hedlund–Lyndon Theorem** for finite alphabets: a map `φ : X → Y` between subshifts
@@ -703,41 +732,18 @@ theorem isSlidingBlockCode_iff_continuous_shiftComm [Finite A]
         have hxmem : x ∈ (fun y : X => (φ y).val 0) ⁻¹' {(φ x).val 0} := rfl
         rw [← hWeq] at hxmem
         exact hxmem
-      rw [isOpen_pi_iff] at hWopen
-      rcases hWopen x.val hxW with ⟨I, u, hu, hIu⟩
-      let r : ℕ := I.sup fun j => j.natAbs
+      rcases Subshift.exists_radius_subset_of_isOpen hWopen hxW with ⟨r, hr⟩
       refine ⟨r, fun y hblk => ?_⟩
-      have hyW : y.val ∈ W := by
-        apply hIu
-        intro j hj
-        have hjr : j.natAbs ≤ r := Finset.le_sup (f := fun j : ℤ => j.natAbs) hj
-        have hklt : (j + r).toNat < 2 * r + 1 := by omega
-        have heq := (block_eq_iff y.val x.val (-(r : ℤ)) (-(r : ℤ)) (2 * r + 1)).mp hblk
-          (j + r).toNat hklt
-        have hj_eq : -(r : ℤ) + ((j + r).toNat : ℤ) = j := by omega
-        rw [hj_eq] at heq
-        rw [heq]
-        exact (hu j hj).right
       have hyPre : y ∈ (fun z : X => (φ z).val 0) ⁻¹' {(φ x).val 0} := by
         rw [← hWeq]
-        exact hyW
+        exact hr y.val hblk
       exact hyPre
     choose rad hrad using hloc
     let openCov : X → Set X := fun x =>
       {y : X | block y.val (-(rad x : ℤ)) (2 * rad x + 1) =
         block x.val (-(rad x : ℤ)) (2 * rad x + 1)}
-    have hopen : ∀ x : X, IsOpen (openCov x) := by
-      intro x
-      have heq : openCov x =
-          ⋂ k : Fin (2 * rad x + 1),
-            (fun y : X => y.val (-(rad x : ℤ) + k)) ⁻¹' {x.val (-(rad x : ℤ) + k)} := by
-        ext y
-        simp only [openCov, Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_preimage,
-          Set.mem_singleton_iff, block_eq_iff]
-        exact ⟨fun h k => h k.val k.isLt, fun h k hk => h ⟨k, hk⟩⟩
-      rw [heq]
-      exact isOpen_iInter_of_finite fun k =>
-        (isOpen_discrete _).preimage ((continuous_apply _).comp continuous_subtypeVal)
+    have hopen : ∀ x : X, IsOpen (openCov x) := fun x =>
+      (Subshift.isOpen_block_eq _ _ _).preimage continuous_subtypeVal
     have : CompactSpace X := isCompact_iff_compactSpace.mp X.isCompact
     rcases isCompact_univ.elim_finite_subcover openCov hopen
       (fun x _ => Set.mem_iUnion.mpr ⟨x, rfl⟩) with ⟨t, ht⟩
@@ -803,12 +809,6 @@ theorem isSlidingBlockCode {X : Subshift A} {Y : Subshift B} (f : ShiftHom X Y) 
 theorem map_shiftBy {X : Subshift A} {Y : Subshift B} (f : ShiftHom X Y) (x : X) (k : ℤ) :
     (f (X.shiftBySub k x)).val = shiftBy k (f x).val :=
   f.isSlidingBlockCode.shiftBy x k
-
-/-- Construct a `ShiftHom` from an explicit local block rule `Φ : List A → B`. -/
-def ofLocalRule (X : Subshift A) (Y : Subshift B) (m a : ℕ) (Φ : List A → B)
-    (hmem : ∀ x ∈ X, (fun i => Φ (block x (i - m) (m + a + 1))) ∈ Y) : ShiftHom X Y where
-  toFun x := ⟨fun i => Φ (block x.val (i - m) (m + a + 1)), hmem x.val x.property⟩
-  isSlidingBlockCode' := ⟨m, a, fun _ _ _ _ h => congrArg Φ h⟩
 
 /-- The identity sliding block code. -/
 def id (X : Subshift A) : ShiftHom X X where
@@ -925,11 +925,17 @@ structure ShiftEquiv (X : Subshift A) (Y : Subshift B) where
 namespace ShiftEquiv
 
 /-- The inverse conjugacy. -/
-def symm {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) : ShiftEquiv Y X where
+@[expose] def symm {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) : ShiftEquiv Y X where
   toFun := e.invFun
   invFun := e.toFun
   left_inv := e.right_inv
   right_inv := e.left_inv
+
+@[simp] theorem symm_toFun {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) :
+    e.symm.toFun = e.invFun := rfl
+
+@[simp] theorem symm_invFun {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) :
+    e.symm.invFun = e.toFun := rfl
 
 theorem toFun_injective {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) :
     Function.Injective e.toFun :=

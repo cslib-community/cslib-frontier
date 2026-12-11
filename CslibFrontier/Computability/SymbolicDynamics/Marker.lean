@@ -116,16 +116,8 @@ theorem HasWindowRadius.isClosed [TopologicalSpace A] [DiscreteTopology A]
   refine ⟨{y : ℤ → A | block y (-(R : ℤ)) (2 * R + 1) = block x (-(R : ℤ)) (2 * R + 1)},
     fun y hy => by
       simp only [Set.mem_compl_iff, Set.mem_ofPred_eq] at hx ⊢
-      rwa [hP y x hy], ?_, rfl⟩
-  have heq : {y : ℤ → A | block y (-(R : ℤ)) (2 * R + 1) = block x (-(R : ℤ)) (2 * R + 1)} =
-      ⋂ k : Fin (2 * R + 1),
-        (fun y : ℤ → A => y (-(R : ℤ) + k)) ⁻¹' {x (-(R : ℤ) + k)} := by
-    ext y
-    simp only [Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_preimage, Set.mem_singleton_iff,
-      block_eq_iff]
-    exact ⟨fun h k => h k.val k.isLt, fun h k hk => h ⟨k, hk⟩⟩
-  rw [heq]
-  exact isOpen_iInter_of_finite fun k => (isOpen_discrete _).preimage (continuous_apply _)
+      rwa [hP y x hy],
+    Subshift.isOpen_block_eq _ _ _, rfl⟩
 
 end WindowPredicates
 
@@ -164,17 +156,7 @@ private theorem exists_uniform_aperiodic_radius [Finite A] {X : Subshift A} {n R
   let U : ∀ x : S, Set (ℤ → A) := fun x =>
     {y : ℤ → A | block y (-(rad x.val x.property + n : ℤ)) (2 * (rad x.val x.property + n) + 1) =
       block x.val (-(rad x.val x.property + n : ℤ)) (2 * (rad x.val x.property + n) + 1)}
-  have hUopen : ∀ x : S, IsOpen (U x) := by
-    intro x
-    let R := rad x.val x.property + n
-    have heq : U x = ⋂ k : Fin (2 * R + 1),
-        (fun y : ℤ → A => y (-(R : ℤ) + k)) ⁻¹' {x.val (-(R : ℤ) + k)} := by
-      ext y
-      simp only [U, R, Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_preimage, Set.mem_singleton_iff,
-        block_eq_iff, Nat.cast_add]
-      exact ⟨fun h k => h k.val k.isLt, fun h k hk => h ⟨k, hk⟩⟩
-    rw [heq]
-    exact isOpen_iInter_of_finite fun k => (isOpen_discrete _).preimage (continuous_apply _)
+  have hUopen : ∀ x : S, IsOpen (U x) := fun x => Subshift.isOpen_block_eq _ _ _
   rcases hScompact.elim_finite_subcover U hUopen
     (fun x hx => Set.mem_iUnion.mpr ⟨⟨x, hx⟩, rfl⟩) with ⟨t, ht⟩
   let R₀ : ℕ := max R_C (t.sup fun x : S => rad x.val x.property)
@@ -482,35 +464,24 @@ theorem isPeriodic_eq_of_block_eq_add {x y : ℤ → V} {p q : ℕ}
   have hgpos : 0 < g := Nat.gcd_pos_of_pos_left q hx.left
   have hgp : g ≤ p := Nat.le_of_dvd hx.left (Nat.gcd_dvd_left p q)
   have hgq : g ≤ q := Nat.le_of_dvd hy.left (Nat.gcd_dvd_right p q)
-  have hxg : IsPeriodic x g := by
+  have hper_g : ∀ {z : ℤ → V} {r : ℕ}, IsPeriodic z r → r + g ≤ p + q →
+      block z i (p + q) = w → IsPeriodic z g := by
+    intro z r hz hrg hzw
     refine ⟨hgpos, fun j => ?_⟩
-    have hppos : (0 : ℤ) < p := Int.natCast_pos.mpr hx.left
-    let r : ℤ := (j - i) % p
-    let k : ℤ := (j - i) / p
-    have hr0 : 0 ≤ r := Int.emod_nonneg (j - i) (ne_of_gt hppos)
-    have hrlt : r < p := Int.emod_lt_of_pos (j - i) hppos
-    have hdiv : (p : ℤ) * k + r = j - i := Int.mul_ediv_add_emod (j - i) p
-    have hrnat : (r.toNat : ℤ) = r := Int.toNat_of_nonneg hr0
-    have hj : j = (i + r.toNat) + k * p := by linarith
-    have hjg : j + g = (i + (r.toNat + g : ℕ)) + k * p := by push_cast; linarith
-    rw [hjg, isPeriodic_add_mul hx, hj, isPeriodic_add_mul hx]
-    have hstep := hwg r.toNat (r.toNat + g) (by simp [w]; omega) (by simp [w]; omega) rfl
-    simpa [w, getElem_block] using hstep.symm
-  have hyg : IsPeriodic y g := by
-    refine ⟨hgpos, fun j => ?_⟩
-    have hqpos : (0 : ℤ) < q := Int.natCast_pos.mpr hy.left
-    let r : ℤ := (j - i) % q
-    let k : ℤ := (j - i) / q
-    have hr0 : 0 ≤ r := Int.emod_nonneg (j - i) (ne_of_gt hqpos)
-    have hrlt : r < q := Int.emod_lt_of_pos (j - i) hqpos
-    have hdiv : (q : ℤ) * k + r = j - i := Int.mul_ediv_add_emod (j - i) q
-    have hrnat : (r.toNat : ℤ) = r := Int.toNat_of_nonneg hr0
-    have hj : j = (i + r.toNat) + k * q := by linarith
-    have hjg : j + g = (i + (r.toNat + g : ℕ)) + k * q := by push_cast; linarith
-    rw [hjg, isPeriodic_add_mul hy, hj, isPeriodic_add_mul hy]
-    have hstep := hwg r.toNat (r.toNat + g) (by simp [w]; omega) (by simp [w]; omega) rfl
-    have hwy : w = block y i (p + q) := hblk
-    simpa [hwy, getElem_block] using hstep.symm
+    have hrpos : (0 : ℤ) < r := Int.natCast_pos.mpr hz.left
+    let rem : ℤ := (j - i) % r
+    let k : ℤ := (j - i) / r
+    have hrem0 : 0 ≤ rem := Int.emod_nonneg (j - i) (ne_of_gt hrpos)
+    have hremlt : rem < r := Int.emod_lt_of_pos (j - i) hrpos
+    have hdiv : (r : ℤ) * k + rem = j - i := Int.mul_ediv_add_emod (j - i) r
+    have hremnat : (rem.toNat : ℤ) = rem := Int.toNat_of_nonneg hrem0
+    have hj : j = (i + rem.toNat) + k * r := by linarith
+    have hjg : j + g = (i + (rem.toNat + g : ℕ)) + k * r := by push_cast; linarith
+    rw [hjg, isPeriodic_add_mul hz, hj, isPeriodic_add_mul hz]
+    have hstep := hwg rem.toNat (rem.toNat + g) (by simp [w]; omega) (by simp [w]; omega) rfl
+    simpa [← hzw, getElem_block] using hstep.symm
+  have hxg : IsPeriodic x g := hper_g hx (by omega) rfl
+  have hyg : IsPeriodic y g := hper_g hy (by omega) hblk.symm
   refine isPeriodic_eq_of_block_eq hxg hyg i ?_
   have htake := congrArg (List.take g) hblk
   rw [block_take, block_take, Nat.min_eq_left (by omega : g ≤ p + q)] at htake

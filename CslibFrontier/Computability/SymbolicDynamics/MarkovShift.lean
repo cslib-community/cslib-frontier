@@ -108,6 +108,45 @@ theorem isWalk_of_infix {T : V → V → Prop} {u w : List V} (hinf : u <:+: w) 
   rcases hinf with ⟨p, s, rfl⟩
   exact (isWalk_append_iff.mp (isWalk_append_iff.mp hw).left).right.left
 
+theorem isWalk_append_bridge_append {T : V → V → Prop} {u b v : List V}
+    (hu : IsWalk T u) (hv : IsWalk T v) (hupos : 0 < u.length) (hvpos : 0 < v.length)
+    (hb : IsWalk T ([u[u.length - 1]'(by omega)] ++ b ++ [v[0]'hvpos])) :
+    IsWalk T (u ++ b ++ v) := by
+  have h1 : IsWalk T (u ++ b) := by
+    rw [isWalk_append_iff]
+    refine ⟨hu, isWalk_of_infix ⟨[u[u.length - 1]'(by omega)], [v[0]'hvpos], rfl⟩ hb,
+      fun _ hbpos => ?_⟩
+    have hstep := (isWalk_append_iff.mp (isWalk_append_iff.mp hb).left).right.right
+      (by simp) hbpos
+    simpa using hstep
+  rw [isWalk_append_iff]
+  refine ⟨h1, hv, fun _ _ => ?_⟩
+  by_cases hbe : b.length = 0
+  · have hbnil : b = [] := List.eq_nil_of_length_eq_zero hbe
+    have hstep := (isWalk_append_iff.mp hb).right.right (by simp [hbnil]) (by simp)
+    simpa [hbnil] using hstep
+  · have hstep := (isWalk_append_iff.mp hb).right.right (by simp) (by simp)
+    have hlast1 : (u ++ b)[(u ++ b).length - 1]'(by simp; omega) = b[b.length - 1]'(by omega) := by
+      rw [List.getElem_append_right (by simp; omega)]
+      congr 1; simp; omega
+    have hlast2 : ([u[u.length - 1]'(by omega)] ++ b)[
+        ([u[u.length - 1]'(by omega)] ++ b).length - 1]'(by simp) =
+        b[b.length - 1]'(by omega) := by
+      rw [List.getElem_append_right (by simp; omega)]
+      congr 1
+    rw [hlast1, ← hlast2]
+    exact hstep
+
+theorem isClosedWalk_append_bridge_closed {T : V → V → Prop} {u b : List V}
+    (hu : IsWalk T u) (hupos : 0 < u.length)
+    (hb : IsWalk T ([u[u.length - 1]'(by omega)] ++ b ++ [u[0]'hupos])) :
+    IsClosedWalk T (u ++ b) := by
+  have hw := isWalk_append_bridge_append hu (isWalk_singleton T (u[0]'hupos)) hupos (by simp)
+    (by simpa using hb)
+  rcases isWalk_append_iff.mp hw with ⟨hwalk, _, hclose⟩
+  refine ⟨by simp; omega, hwalk, ?_⟩
+  simpa [List.getElem_append_left hupos] using hclose (by simp; omega) (by simp)
+
 /-- The one-step Markov shift (vertex shift) associated with a transition relation `T`. -/
 def markovShift (T : V → V → Prop) : Subshift V where
   carrier := {x : ℤ → V | ∀ i : ℤ, T (x i) (x (i + 1))}
@@ -578,35 +617,6 @@ private theorem length_insertGadgets (bridge : V → V → List V) (N : ℕ)
 termination_by cs => cs.length
 decreasing_by simp
 
-private theorem isWalk_append_bridge_append {T : V → V → Prop} {u b v : List V}
-    (hu : IsWalk T u) (hv : IsWalk T v) (hupos : 0 < u.length) (hvpos : 0 < v.length)
-    (hb : IsWalk T ([u[u.length - 1]'(by omega)] ++ b ++ [v[0]'hvpos])) :
-    IsWalk T (u ++ b ++ v) := by
-  have h1 : IsWalk T (u ++ b) := by
-    rw [isWalk_append_iff]
-    refine ⟨hu, isWalk_of_infix ⟨[u[u.length - 1]'(by omega)], [v[0]'hvpos], rfl⟩ hb,
-      fun _ hbpos => ?_⟩
-    have hstep := (isWalk_append_iff.mp (isWalk_append_iff.mp hb).left).right.right
-      (by simp) hbpos
-    simpa using hstep
-  rw [isWalk_append_iff]
-  refine ⟨h1, hv, fun _ _ => ?_⟩
-  by_cases hbe : b.length = 0
-  · have hbnil : b = [] := List.eq_nil_of_length_eq_zero hbe
-    have hstep := (isWalk_append_iff.mp hb).right.right (by simp [hbnil]) (by simp)
-    simpa [hbnil] using hstep
-  · have hstep := (isWalk_append_iff.mp hb).right.right (by simp) (by simp)
-    have hlast1 : (u ++ b)[(u ++ b).length - 1]'(by simp; omega) = b[b.length - 1]'(by omega) := by
-      rw [List.getElem_append_right (by simp; omega)]
-      congr 1; simp; omega
-    have hlast2 : ([u[u.length - 1]'(by omega)] ++ b)[
-        ([u[u.length - 1]'(by omega)] ++ b).length - 1]'(by simp) =
-        b[b.length - 1]'(by omega) := by
-      rw [List.getElem_append_right (by simp; omega)]
-      congr 1
-    rw [hlast1, ← hlast2]
-    exact hstep
-
 private theorem isWalk_insertGadgets {T : V → V → Prop} (bridge : V → V → List V)
     (hbwalk : ∀ u v, IsWalk T ([u] ++ bridge u v ++ [v]))
     (w : List V) (hwpos : 0 < w.length) (hwwalk : IsWalk T w) :
@@ -705,6 +715,19 @@ private theorem card_preimage_insertGadgets
     exact Prod.ext (hz₁.trans hz₂.symm) (hnil₁.trans hnil₂.symm)
   | succ m ih =>
     intro r y S hS
+    have hw_at_c : ∀ {z : List V} {c : ℕ} {cs' : List ℕ} (hc : 0 < c ∧ c < z.length),
+        ((insertGadgets bridge w hwpos z (c :: cs')).drop (c + N)).take w.length = w := by
+      intro z c cs' hc
+      rw [insertGadgets_cons bridge w hwpos z c cs' hc]
+      have hpref : (z.take c ++ bridge (z[c - 1]'(by omega)) (w[0]'hwpos)).length = c + N := by
+        simp [hblen, Nat.min_eq_left hc.right.le]
+      rw [List.append_assoc, List.append_assoc, List.append_assoc,
+        ← List.append_assoc (z.take c), List.drop_left' hpref, List.take_left]
+    have htake_c : ∀ {z : List V} {c : ℕ} {cs' : List ℕ} (hc : 0 < c ∧ c < z.length),
+        (insertGadgets bridge w hwpos z (c :: cs')).take c = z.take c := by
+      intro z c cs' hc
+      rw [insertGadgets_cons bridge w hwpos z c cs' hc, List.append_assoc]
+      exact List.take_left' (by simp [Nat.min_eq_left hc.right.le])
     by_cases hSne : S.Nonempty
     · have hexW : ∃ k : ℕ, (y.drop k).take w.length = w := by
         rcases hSne with ⟨⟨z, cs⟩, hmem⟩
@@ -715,12 +738,7 @@ private theorem card_preimage_insertGadgets
         | cons c cs' =>
           have hc : 0 < c ∧ c < z.length := by
             have := hbounds c List.mem_cons_self; omega
-          refine ⟨c + N, ?_⟩
-          rw [← heq, insertGadgets_cons bridge w hwpos z c cs' hc]
-          have hpref : (z.take c ++ bridge (z[c - 1]'(by omega)) (w[0]'hwpos)).length = c + N := by
-            simp [hblen, Nat.min_eq_left hc.right.le]
-          rw [List.append_assoc, List.append_assoc, List.append_assoc,
-            ← List.append_assoc (z.take c), List.drop_left' hpref, List.take_left]
+          exact ⟨c + N, heq ▸ hw_at_c hc⟩
       let p₁ : ℕ := Nat.find hexW
       have hp₁_spec : (y.drop p₁).take w.length = w := Nat.find_spec hexW
       have hp₁_min : ∀ k < p₁, (y.drop k).take w.length ≠ w := fun k hk => Nat.find_min hexW hk
@@ -737,19 +755,10 @@ private theorem card_preimage_insertGadgets
           refine ⟨c, cs', rfl, ?_, ?_⟩
           · by_contra hlt
             push Not at hlt
-            refine hp₁_min (c + N) hlt ?_
-            rw [← heq, insertGadgets_cons bridge w hwpos z c cs' hc]
-            have hpref : (z.take c ++ bridge (z[c - 1]'(by omega)) (w[0]'hwpos)).length =
-                c + N := by
-              simp [hblen, Nat.min_eq_left hc.right.le]
-            rw [List.append_assoc, List.append_assoc, List.append_assoc,
-              ← List.append_assoc (z.take c), List.drop_left' hpref, List.take_left]
+            exact hp₁_min (c + N) hlt (heq ▸ hw_at_c hc)
           · by_contra hge
             push Not at hge
-            have hprefix : y.take c = z.take c := by
-              rw [← heq, insertGadgets_cons bridge w hwpos z c cs' hc, List.append_assoc]
-              have hlen : (z.take c).length = c := by simp [Nat.min_eq_left hc.right.le]
-              exact List.take_left' hlen
+            have hprefix : y.take c = z.take c := heq ▸ htake_c hc
             have hw_in_z : w <:+: z := by
               have hsub : w = ((z.take c).drop p₁).take w.length := by
                 rw [← hprefix, List.drop_take, List.take_take]
@@ -798,14 +807,8 @@ private theorem card_preimage_insertGadgets
                 have := hbd₁ c (by simp [hcs₁]); omega
               have hc₂ : 0 < c ∧ c < p₂'.fst.length := by
                 have := hbd₂ c (by simp [hcs₂]); omega
-              have htake₁ : p₁'.fst.take c = y.take c := by
-                rw [← heq₁, hcs₁, insertGadgets_cons bridge w hwpos p₁'.fst c cs₁' hc₁,
-                  List.append_assoc]
-                exact (List.take_left' (by simp [Nat.min_eq_left hc₁.right.le])).symm
-              have htake₂ : p₂'.fst.take c = y.take c := by
-                rw [← heq₂, hcs₂, insertGadgets_cons bridge w hwpos p₂'.fst c cs₂' hc₂,
-                  List.append_assoc]
-                exact (List.take_left' (by simp [Nat.min_eq_left hc₂.right.le])).symm
+              have htake₁ : p₁'.fst.take c = y.take c := (heq₁ ▸ hcs₁ ▸ htake_c hc₁).symm
+              have htake₂ : p₂'.fst.take c = y.take c := (heq₂ ▸ hcs₂ ▸ htake_c hc₂).symm
               have hdrop_eq : p₁'.fst.drop c = p₂'.fst.drop c := congrArg Prod.fst hmap
               have hz_eq : p₁'.fst = p₂'.fst := by
                 rw [← List.take_append_drop c p₁'.fst, ← List.take_append_drop c p₂'.fst,
@@ -897,7 +900,7 @@ private theorem tendsto_log_blockCount_linear {X : Subshift V} {h : ℝ}
 
 /-- Combinatorial strict entropy drop for any proper subshift of an essential mixing one-step
 Markov shift (requiring no Perron–Frobenius spectral theory). -/
-theorem topEntropy_lt_of_ssubset_markovShift [Finite V] {T : V → V → Prop}
+private theorem topEntropy_lt_of_ssubset_markovShift [Finite V] {T : V → V → Prop}
     (hEss : IsEssential T) (hMix : (markovShift T).IsMixing) {Z : Subshift V}
     (hsub : (Z : Set (ℤ → V)) ⊂ (markovShift T : Set (ℤ → V))) :
     Z.topEntropy < (markovShift T).topEntropy := by
@@ -947,16 +950,13 @@ theorem topEntropy_lt_of_ssubset_markovShift [Finite V] {T : V → V → Prop}
           have h2 : (p₁.snd.sort (· ≤ ·)).map (fun i : Fin (r - 1) => i.val + 1) =
               (p₂.snd.sort (· ≤ ·)).map (fun i : Fin (r - 1) => i.val + 1) := (Prod.mk.inj h).right
           have hset : p₁.snd = p₂.snd := by
+            have hmem_sort : ∀ (S : Finset (Fin (r - 1))) (x : Fin (r - 1)),
+                x.val + 1 ∈ (S.sort (· ≤ ·)).map (fun i : Fin (r - 1) => i.val + 1) ↔ x ∈ S := by
+              intro S x
+              simp only [List.mem_map, Finset.mem_sort, Nat.add_right_cancel_iff]
+              exact ⟨fun ⟨y, hy, hyx⟩ => by rwa [← Fin.ext hyx], fun hx => ⟨x, hx, rfl⟩⟩
             ext x
-            have hx1 : x.val + 1 ∈ (p₁.snd.sort (· ≤ ·)).map (fun i : Fin (r - 1) => i.val + 1) ↔
-                x ∈ p₁.snd := by
-              simp only [List.mem_map, Finset.mem_sort, Nat.add_right_cancel_iff]
-              exact ⟨fun ⟨y, hy, hyx⟩ => by rwa [← Fin.ext hyx], fun hx => ⟨x, hx, rfl⟩⟩
-            have hx2 : x.val + 1 ∈ (p₂.snd.sort (· ≤ ·)).map (fun i : Fin (r - 1) => i.val + 1) ↔
-                x ∈ p₂.snd := by
-              simp only [List.mem_map, Finset.mem_sort, Nat.add_right_cancel_iff]
-              exact ⟨fun ⟨y, hy, hyx⟩ => by rwa [← Fin.ext hyx], fun hx => ⟨x, hx, rfl⟩⟩
-            rw [← hx1, ← hx2, h2]
+            rw [← hmem_sort p₁.snd x, ← hmem_sort p₂.snd x, h2]
           exact Prod.ext h1 hset
         rw [Finset.card_image_of_injOn hinj, Finset.card_product]
         have hZcard : Zfin.card = Z.blockCount r := Z.card_toFinset_blocks r
@@ -1020,7 +1020,7 @@ theorem topEntropy_lt_of_ssubset_markovShift [Finite V] {T : V → V → Prop}
     rcases Subshift.tendsto_log_blockCount_div hYne with ⟨hY, hhY, htY⟩
     rw [hhZ, hhY, WithBot.coe_lt_coe]
     have hY_le_logV : hY ≤ Real.log (Nat.card V) := by
-      have := Subshift.topEntropy_le_log_card hYne
+      have := (markovShift T).topEntropy_le_log_card
       rwa [hhY, WithBot.coe_le_coe] at this
     have htZ_sub := tendsto_log_blockCount_linear htZ Q 1 hQ1
     have htY_sub := tendsto_log_blockCount_linear htY (Q + G) 1 (by omega)
@@ -1060,7 +1060,7 @@ theorem topEntropy_lt_of_ssubset_markovShift [Finite V] {T : V → V → Prop}
       rw [hQcast, Real.log_mul (mul_pos hNLpos hV1pos).ne' (by norm_num),
         Real.log_mul hNLpos.ne' hV1pos.ne', Real.log_pow]
     have hlogV_lt : Real.log (Nat.card V : ℝ) ≤ Real.log ((Nat.card V + 1 : ℕ) : ℝ) :=
-      Real.log_le_log hVpos (by push_cast; linarith)
+      Real.log_le_log hVpos (Nat.cast_le.mpr (Nat.le_succ _))
     have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
     have hQpos : (0 : ℝ) < Q := Nat.cast_pos.mpr (by omega)
     have hG : (G : ℝ) * hY ≤ (G : ℝ) * Real.log ((Nat.card V + 1 : ℕ) : ℝ) :=

@@ -7,9 +7,9 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.SymbolicDynamics.MarkerCode
+public import CslibFrontier.Computability.SymbolicDynamics.Entropy
 
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Computability.SymbolicDynamics.MarkerCode
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -46,8 +46,6 @@ equal topological entropy `Real.log 2` (`fullTwoShift_properlyEmbeds_reducible_e
 * [W. Krieger, *On the subsystems of topological Markov chains*][Krieger1982]
 * [D. Lind and B. Marcus, *An Introduction to Symbolic Dynamics and Coding*][LindMarcus1995]
 -/
-
-public section
 
 namespace Cslib.SymbolicDynamics
 
@@ -238,6 +236,13 @@ private theorem mem_perSet_shiftBy {X : Subshift A} {n : ℕ} {p : ℤ → A} (h
     rcases hp.right with ⟨q, hq1, hqn, hlp⟩
     exact ⟨q, hq1, hqn, (hasLeastPeriod_shiftBy_iff k p q).mpr hlp⟩⟩
 
+private theorem hasLeastPeriod_unique {α : Type*} {x : ℤ → α} {q₁ q₂ : ℕ}
+    (h₁ : HasLeastPeriod x q₁) (h₂ : HasLeastPeriod x q₂) : q₁ = q₂ := by
+  by_contra hne
+  rcases lt_or_gt_of_ne hne with hlt | hgt
+  · exact h₂.right q₁ h₁.left.left hlt h₁.left
+  · exact h₁.right q₂ h₂.left.left hgt h₂.left
+
 /-- Assemble the shift-commuting periodic injection `φ₀` on all periodic points of `X` of least
 period `< n`, routing periods `< D.Q₀` into `markovShift T` and periods `D.Q₀ ≤ q < n` into
 `SafePeriodic`. -/
@@ -297,21 +302,26 @@ private theorem exists_periodic_orbit_injection [Finite A] [Finite V]
       let hq := hx.right.choose_spec
       (g q hq.left ⟨x, hx.left, hq.right.right⟩).val
     else fun _ => D.v₀
-  have hlp_uniq : ∀ {x : ℤ → A} {q₁ q₂ : ℕ},
-      HasLeastPeriod x q₁ → HasLeastPeriod x q₂ → q₁ = q₂ :=
-    fun {x q₁ q₂} h₁ h₂ => by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · exact h₂.right q₁ h₁.left.left hlt h₁.left
-      · exact h₁.right q₂ h₂.left.left hgt h₂.left
   have hφ₀_at : ∀ {x : ℤ → A} (hx : x ∈ perSet X n) {q : ℕ} (hq1 : 1 ≤ q)
       (hlp : HasLeastPeriod x q), φ₀ x = (g q hq1 ⟨x, hx.left, hlp⟩).val := by
     intro x hx q hq1 hlp
     simp only [φ₀, hx, ↓reduceDIte]
-    have hqeq : hx.right.choose = q := hlp_uniq hx.right.choose_spec.right.right hlp
+    have hqeq : hx.right.choose = q := hasLeastPeriod_unique hx.right.choose_spec.right.right hlp
     subst hqeq
     rfl
-  refine ⟨φ₀, ?_, ?_, ?_, ?_, ?_⟩
+  have hφ₀_lp : ∀ x ∈ perSet X n, ∀ q, HasLeastPeriod x q → HasLeastPeriod (φ₀ x) q := by
+    intro x hx q hlp
+    rcases hx.right with ⟨q', hq'1, _, hlp'⟩
+    have hqeq : q' = q := hasLeastPeriod_unique hlp' hlp
+    subst hqeq
+    rw [hφ₀_at hx hq'1 hlp]
+    have hmem := (g q' hq'1 ⟨x, hx.left, hlp⟩).property
+    by_cases hQ : D.Q₀ ≤ q'
+    · simp only [SY, hQ, ↓reduceIte] at hmem
+      exact hmem.right.left
+    · simp only [SY, hQ, ↓reduceIte] at hmem
+      exact hmem.right
+  refine ⟨φ₀, ?_, ?_, ?_, hφ₀_lp, ?_⟩
   · intro x hx
     rcases hx.right with ⟨q, hq1, _, hlp⟩
     rw [hφ₀_at hx hq1 hlp]
@@ -329,44 +339,14 @@ private theorem exists_periodic_orbit_injection [Finite A] [Finite V]
   · intro x₁ hx₁ x₂ hx₂ heq
     rcases hx₁.right with ⟨q₁, hq₁1, _, hlp₁⟩
     rcases hx₂.right with ⟨q₂, hq₂1, _, hlp₂⟩
-    have hy₁ : HasLeastPeriod (φ₀ x₁) q₁ := by
-      rw [hφ₀_at hx₁ hq₁1 hlp₁]
-      have hmem := (g q₁ hq₁1 ⟨x₁, hx₁.left, hlp₁⟩).property
-      by_cases hQ : D.Q₀ ≤ q₁
-      · simp only [SY, hQ, ↓reduceIte] at hmem
-        exact hmem.right.left
-      · simp only [SY, hQ, ↓reduceIte] at hmem
-        exact hmem.right
-    have hy₂ : HasLeastPeriod (φ₀ x₂) q₂ := by
-      rw [hφ₀_at hx₂ hq₂1 hlp₂]
-      have hmem := (g q₂ hq₂1 ⟨x₂, hx₂.left, hlp₂⟩).property
-      by_cases hQ : D.Q₀ ≤ q₂
-      · simp only [SY, hQ, ↓reduceIte] at hmem
-        exact hmem.right.left
-      · simp only [SY, hQ, ↓reduceIte] at hmem
-        exact hmem.right
-    have hqeq : q₁ = q₂ := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · exact hy₂.right q₁ hy₁.left.left hlt (heq ▸ hy₁.left)
-      · exact hy₁.right q₂ hy₂.left.left hgt (heq.symm ▸ hy₂.left)
+    have hqeq : q₁ = q₂ :=
+      hasLeastPeriod_unique (hφ₀_lp x₁ hx₁ q₁ hlp₁) (heq ▸ hφ₀_lp x₂ hx₂ q₂ hlp₂)
     subst hqeq
     rw [hφ₀_at hx₁ hq₁1 hlp₁, hφ₀_at hx₂ hq₁1 hlp₂] at heq
     exact congrArg Subtype.val (hg_inj q₁ hq₁1 (Subtype.ext heq))
-  · intro x hx q hlp
-    rcases hx.right with ⟨q', hq'1, _, hlp'⟩
-    have hqeq : q' = q := hlp_uniq hlp' hlp
-    subst hqeq
-    rw [hφ₀_at hx hq'1 hlp]
-    have hmem := (g q' hq'1 ⟨x, hx.left, hlp⟩).property
-    by_cases hQ : D.Q₀ ≤ q'
-    · simp only [SY, hQ, ↓reduceIte] at hmem
-      exact hmem.right.left
-    · simp only [SY, hQ, ↓reduceIte] at hmem
-      exact hmem.right
   · intro x hx q hlp hQ
     rcases hx.right with ⟨q', hq'1, _, hlp'⟩
-    have hqeq : q' = q := hlp_uniq hlp' hlp
+    have hqeq : q' = q := hasLeastPeriod_unique hlp' hlp
     subst hqeq
     rw [hφ₀_at hx hq'1 hlp]
     have hmem := (g q' hq'1 ⟨x, hx.left, hlp⟩).property
@@ -856,55 +836,29 @@ private theorem shortWord_spec (C : KriegerCoder D) {L : ℕ} (hL : C.n ≤ L)
     rw [hsw_eq]
     simp only [List.length_append, D.hblen, hclen]
     omega
-  have hm_b1_c : IsWalk T
-      (D.m ++ D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀ ++ C.encode L w) := by
-    have h1 : IsWalk T (D.m ++ D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀) := by
-      rw [isWalk_append_iff]
-      refine ⟨D.hm_closed.choose_spec.left,
-        isWalk_of_infix ⟨[D.m[D.m.length - 1]'(by omega)], [D.v₀], rfl⟩ (D.hbwalk _ _),
-        fun _ _ => bridge_first D _ _⟩
-    rw [isWalk_append_iff]
-    refine ⟨h1, hcl.choose_spec.left, fun _ _ => ?_⟩
-    rw [hc0]
-    have hlast1 : (D.m ++ D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀)[
-        (D.m ++ D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀).length - 1]'(by
-          simp [D.hblen]; omega) =
-        (D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀)[D.N - 1]'(by rw [D.hblen]; omega) := by
-      rw [List.getElem_append_right (by simp [D.hblen]; omega)]
-      congr 1
-      simp [D.hblen]
-      omega
-    rw [hlast1]
-    exact bridge_last D _ _
-  have hwalk : IsWalk T (C.shortWord L w) := by
-    rw [hsw_eq, isWalk_append_iff]
-    refine ⟨hm_b1_c,
-      isWalk_of_infix ⟨[(C.encode L w)[(C.encode L w).length - 1]'(by omega)],
-        [D.m[0]'hLm_pos], rfl⟩ (D.hbwalk _ _),
-      fun _ _ => ?_⟩
-    have hlast : (D.m ++ D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀ ++ C.encode L w)[
-        (D.m ++ D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀ ++ C.encode L w).length - 1]'(by
-          simp; omega) =
-        (C.encode L w)[(C.encode L w).length - 1]'(by omega) := by
-      rw [List.getElem_append_right (by simp; omega)]
-      congr 1
-      simp
-      omega
-    rw [hlast]
-    exact bridge_first D _ _
-  have hclose : T ((C.shortWord L w)[(C.shortWord L w).length - 1]'(by rw [hlen]; omega))
-      (D.m[0]'hLm_pos) := by
-    have hlast1 : (C.shortWord L w)[(C.shortWord L w).length - 1]'(by rw [hlen]; omega) =
-        (D.bridge ((C.encode L w)[(C.encode L w).length - 1]'(by omega))
-          (D.m[0]'hLm_pos))[D.N - 1]'(by rw [D.hblen]; omega) := by
-      simp only [hsw_eq]
-      rw [List.getElem_append_right (by simp [D.hblen]; omega)]
-      congr 1
-      simp [D.hblen]
-      omega
-    rw [hlast1]
-    exact bridge_last D _ _
-  refine ⟨hlen, hwalk, ?_, ?_, by rw [hlen]; omega, hclose⟩
+  let pre := D.m ++ D.bridge (D.m[D.m.length - 1]'(by omega)) D.v₀ ++ C.encode L w
+  have hm_b1_c : IsWalk T pre :=
+    isWalk_append_bridge_append D.hm_closed.choose_spec.left hcl.choose_spec.left hLm_pos hcpos
+      (by rw [hc0]; exact D.hbwalk _ _)
+  have hpre_pos : 0 < pre.length := by simp [pre]; omega
+  have hpre_0 : pre[0]'hpre_pos = D.m[0]'hLm_pos := by
+    dsimp only [pre]
+    rw [List.getElem_append_left (by simp; omega), List.getElem_append_left hLm_pos]
+  have hpre_last : pre[pre.length - 1]'(by omega) =
+      (C.encode L w)[(C.encode L w).length - 1]'(by omega) := by
+    dsimp only [pre]
+    rw [List.getElem_append_right (by simp; omega)]
+    congr 1; simp; omega
+  have hclosed : IsClosedWalk T (C.shortWord L w) := by
+    rw [hsw_eq]
+    refine isClosedWalk_append_bridge_closed hm_b1_c hpre_pos ?_
+    rw [hpre_last, hpre_0]
+    exact D.hbwalk _ _
+  have hsw_0 : (C.shortWord L w)[0]'hclosed.choose = D.m[0]'hLm_pos := by
+    simp only [hsw_eq]
+    rw [List.getElem_append_left hpre_pos]
+    exact hpre_0
+  refine ⟨hlen, hclosed.choose_spec.left, ?_, ?_, hclosed.choose, hsw_0 ▸ hclosed.choose_spec.right⟩
   · rw [hsw_eq]
     simp only [List.append_assoc]
     exact List.take_left
@@ -931,48 +885,35 @@ private theorem localOut_window (C : KriegerCoder D) {y₁ y₂ : ℤ → A}
     have hc : -(C.windowRadius : ℤ) + ((k + (C.windowRadius - R) : ℕ) : ℤ) = -(R : ℤ) + k := by
       omega
     rwa [hc] at h1
+  have hfind_congr : ∀ {P Q : ℕ → Prop} [DecidablePred P] [DecidablePred Q]
+      [Decidable (∃ d, P d)] [Decidable (∃ d, Q d)] (f : ℕ → ℤ),
+      (∀ d, P d ↔ Q d) →
+      (if h : ∃ d, P d then some (f (Nat.find h)) else none) =
+      (if h : ∃ d, Q d then some (f (Nat.find h)) else none) := by
+    intro P Q _ _ _ _ f hiff
+    have hex : (∃ d, P d) ↔ (∃ d, Q d) := exists_congr hiff
+    by_cases h1 : ∃ d, P d
+    · have h2 := hex.mp h1
+      simp only [h1, h2, ↓reduceDIte]
+      congr 2
+      exact le_antisymm
+        (Nat.find_min' h1 ((hiff _).mpr (Nat.find_spec h2)))
+        (Nat.find_min' h2 ((hiff _).mp (Nat.find_spec h1)))
+    · have h2 : ¬ ∃ d, Q d := mt hex.mpr h1
+      simp only [h1, h2, ↓reduceDIte]
+  have hblkF := hsub (C.R_F + 3 * C.n) (le_max_left _ _)
+  have hF_iff : ∀ k : ℤ, k.natAbs ≤ 3 * C.n →
+      (C.F (shiftBy k y₁) ↔ C.F (shiftBy k y₂)) := fun k hk =>
+    (C.hF_win.shiftBy k).mono (by omega) y₁ y₂ hblkF
   have hpm : C.prevMarker y₁ = C.prevMarker y₂ := by
-    have hblkF := hsub (C.R_F + 3 * C.n) (le_max_left _ _)
-    have hiff : ∀ d : ℕ, d ≤ 3 * C.n →
-        (C.F (shiftBy (-(d : ℤ)) y₁) ↔ C.F (shiftBy (-(d : ℤ)) y₂)) := fun d hd =>
-      (C.hF_win.shiftBy (-(d : ℤ))).mono
-        (show C.R_F + (-(d : ℤ)).natAbs ≤ C.R_F + 3 * C.n by omega) y₁ y₂ hblkF
-    have hex : (∃ d : ℕ, d ≤ 3 * C.n ∧ C.F (shiftBy (-(d : ℤ)) y₁)) ↔
-        (∃ d : ℕ, d ≤ 3 * C.n ∧ C.F (shiftBy (-(d : ℤ)) y₂)) :=
-      exists_congr fun d => and_congr_right (hiff d)
     simp only [prevMarker]
-    by_cases h1 : ∃ d : ℕ, d ≤ 3 * C.n ∧ C.F (shiftBy (-(d : ℤ)) y₁)
-    · have h2 := hex.mp h1
-      simp only [h1, h2, ↓reduceDIte]
-      have hfind : Nat.find h1 = Nat.find h2 := le_antisymm
-        (Nat.find_min' h1 ⟨(Nat.find_spec h2).left,
-          (hiff _ (Nat.find_spec h2).left).mpr (Nat.find_spec h2).right⟩)
-        (Nat.find_min' h2 ⟨(Nat.find_spec h1).left,
-          (hiff _ (Nat.find_spec h1).left).mp (Nat.find_spec h1).right⟩)
-      rw [hfind]
-    · have h2 : ¬ ∃ d : ℕ, d ≤ 3 * C.n ∧ C.F (shiftBy (-(d : ℤ)) y₂) := mt hex.mpr h1
-      simp only [h1, h2, ↓reduceDIte]
+    exact hfind_congr (fun d => -(d : ℤ)) fun d =>
+      and_congr_right fun (hd : d ≤ 3 * C.n) => hF_iff (-(d : ℤ)) (by omega)
   have hnm : C.nextMarker y₁ = C.nextMarker y₂ := by
-    have hblkF := hsub (C.R_F + 3 * C.n) (le_max_left _ _)
-    have hiff : ∀ d : ℕ, d ≤ 3 * C.n →
-        (C.F (shiftBy (d : ℤ) y₁) ↔ C.F (shiftBy (d : ℤ) y₂)) := fun d hd =>
-      (C.hF_win.shiftBy (d : ℤ)).mono
-        (show C.R_F + (d : ℤ).natAbs ≤ C.R_F + 3 * C.n by omega) y₁ y₂ hblkF
-    have hex : (∃ d : ℕ, 1 ≤ d ∧ d ≤ 3 * C.n ∧ C.F (shiftBy (d : ℤ) y₁)) ↔
-        (∃ d : ℕ, 1 ≤ d ∧ d ≤ 3 * C.n ∧ C.F (shiftBy (d : ℤ) y₂)) :=
-      exists_congr fun d => and_congr_right fun _ => and_congr_right (hiff d)
     simp only [nextMarker]
-    by_cases h1 : ∃ d : ℕ, 1 ≤ d ∧ d ≤ 3 * C.n ∧ C.F (shiftBy (d : ℤ) y₁)
-    · have h2 := hex.mp h1
-      simp only [h1, h2, ↓reduceDIte]
-      have hfind : Nat.find h1 = Nat.find h2 := le_antisymm
-        (Nat.find_min' h1 ⟨(Nat.find_spec h2).left, (Nat.find_spec h2).right.left,
-          (hiff _ (Nat.find_spec h2).right.left).mpr (Nat.find_spec h2).right.right⟩)
-        (Nat.find_min' h2 ⟨(Nat.find_spec h1).left, (Nat.find_spec h1).right.left,
-          (hiff _ (Nat.find_spec h1).right.left).mp (Nat.find_spec h1).right.right⟩)
-      rw [hfind]
-    · have h2 : ¬ ∃ d : ℕ, 1 ≤ d ∧ d ≤ 3 * C.n ∧ C.F (shiftBy (d : ℤ) y₂) := mt hex.mpr h1
-      simp only [h1, h2, ↓reduceDIte]
+    exact hfind_congr (fun d => (d : ℤ)) fun d =>
+      and_congr_right fun (_ : 1 ≤ d) => and_congr_right fun (hd : d ≤ 3 * C.n) =>
+        hF_iff (d : ℤ) (by omega)
   have hpa : ∀ d : ℤ, d.natAbs ≤ C.n → C.perAt y₁ d = C.perAt y₂ d := by
     intro d hd
     have hblkK := hsub (perRadius C.n + C.n) (le_max_right _ _)
@@ -1496,6 +1437,23 @@ private theorem gap_cases (C : KriegerCoder D) (x : ℤ → A) (s : ℤ) :
     (∃ j : ℤ, s < j ∧ C.F (shiftBy j x) ∧ ∀ t, t < j → ¬ C.F (shiftBy t x)) ∨
     (∃ i : ℤ, i ≤ s ∧ C.F (shiftBy i x) ∧ ∀ t, i < t → ¬ C.F (shiftBy t x)) := by
   classical
+  have hright :
+      (∃ j : ℤ, s < j ∧ C.F (shiftBy j x) ∧ ∀ t, s < t → t < j → ¬ C.F (shiftBy t x)) ∨
+      (∀ t : ℤ, s < t → ¬ C.F (shiftBy t x)) := by
+    by_cases hR : ∃ j : ℤ, s < j ∧ C.F (shiftBy j x)
+    · have hexR : ∃ d : ℕ, 1 ≤ d ∧ C.F (shiftBy (s + d) x) := by
+        rcases hR with ⟨j, hj, hFj⟩
+        refine ⟨(j - s).toNat, by omega, ?_⟩
+        have hEq : s + ((j - s).toNat : ℤ) = j := by omega
+        rwa [hEq]
+      let j : ℤ := s + (Nat.find hexR : ℤ)
+      refine Or.inl ⟨j, by have := (Nat.find_spec hexR).left; dsimp only [j]; omega,
+        (Nat.find_spec hexR).right, fun t ht1 ht2 hFt => ?_⟩
+      have hlt : (t - s).toNat < Nat.find hexR := by dsimp only [j] at ht2; omega
+      have hEq : s + ((t - s).toNat : ℤ) = t := by omega
+      exact Nat.find_min hexR hlt ⟨by omega, by rwa [hEq]⟩
+    · push Not at hR
+      exact Or.inr hR
   by_cases hL : ∃ i : ℤ, i ≤ s ∧ C.F (shiftBy i x)
   · have hexL : ∃ d : ℕ, C.F (shiftBy (s - d) x) := by
       rcases hL with ⟨i, hi, hFi⟩
@@ -1508,50 +1466,20 @@ private theorem gap_cases (C : KriegerCoder D) (x : ℤ → A) (s : ℤ) :
       have hlt : (s - t).toNat < Nat.find hexL := by dsimp only [i] at ht1; omega
       have hEq : s - ((s - t).toNat : ℤ) = t := by omega
       exact Nat.find_min hexL hlt (by rwa [hEq])
-    by_cases hR : ∃ j : ℤ, s < j ∧ C.F (shiftBy j x)
-    · have hexR : ∃ d : ℕ, 1 ≤ d ∧ C.F (shiftBy (s + d) x) := by
-        rcases hR with ⟨j, hj, hFj⟩
-        refine ⟨(j - s).toNat, by omega, ?_⟩
-        have hEq : s + ((j - s).toNat : ℤ) = j := by omega
-        rwa [hEq]
-      let j : ℤ := s + (Nat.find hexR : ℤ)
-      have hFj : C.F (shiftBy j x) := (Nat.find_spec hexR).right
-      have hj1 : s < j := by have := (Nat.find_spec hexR).left; dsimp only [j]; omega
-      have hnoR : ∀ t : ℤ, s < t → t < j → ¬ C.F (shiftBy t x) := fun t ht1 ht2 hFt => by
-        have hlt : (t - s).toNat < Nat.find hexR := by dsimp only [j] at ht2; omega
-        have hEq : s + ((t - s).toNat : ℤ) = t := by omega
-        exact Nat.find_min hexR hlt ⟨by omega, by rwa [hEq]⟩
-      have hno : ∀ t : ℤ, i < t → t < j → ¬ C.F (shiftBy t x) := fun t ht1 ht2 => by
-        by_cases hts : t ≤ s
-        · exact hnoL t ht1 hts
-        · exact hnoR t (by omega) ht2
+    rcases hright with ⟨j, hj1, hFj, hnoR⟩ | hR
+    · have hno : ∀ t : ℤ, i < t → t < j → ¬ C.F (shiftBy t x) := fun t ht1 ht2 =>
+        if hts : t ≤ s then hnoL t ht1 hts else hnoR t (by omega) ht2
       by_cases hgap : j - i < 3 * C.n
       · exact Or.inr (Or.inl ⟨i, j, by dsimp only [i]; omega, hj1, hgap, hFi, hFj, hno⟩)
       · exact Or.inr (Or.inr (Or.inl
           ⟨i, j, by dsimp only [i]; omega, hj1, by omega, hFi, hFj, hno⟩))
-    · push Not at hR
-      refine Or.inr (Or.inr (Or.inr (Or.inr ⟨i, by dsimp only [i]; omega, hFi, fun t ht => ?_⟩)))
-      by_cases hts : t ≤ s
-      · exact hnoL t ht hts
-      · exact hR t (by omega)
+    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨i, by dsimp only [i]; omega, hFi, fun t ht =>
+        if hts : t ≤ s then hnoL t ht hts else hR t (by omega)⟩)))
   · push Not at hL
-    by_cases hR : ∃ j : ℤ, s < j ∧ C.F (shiftBy j x)
-    · have hexR : ∃ d : ℕ, 1 ≤ d ∧ C.F (shiftBy (s + d) x) := by
-        rcases hR with ⟨j, hj, hFj⟩
-        refine ⟨(j - s).toNat, by omega, ?_⟩
-        have hEq : s + ((j - s).toNat : ℤ) = j := by omega
-        rwa [hEq]
-      let j : ℤ := s + (Nat.find hexR : ℤ)
-      have hFj : C.F (shiftBy j x) := (Nat.find_spec hexR).right
-      have hj1 : s < j := by have := (Nat.find_spec hexR).left; dsimp only [j]; omega
-      refine Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hj1, hFj, fun t ht => ?_⟩)))
-      by_cases hts : t ≤ s
-      · exact hL t hts
-      · have hlt : (t - s).toNat < Nat.find hexR := by dsimp only [j] at ht; omega
-        have hEq : s + ((t - s).toNat : ℤ) = t := by omega
-        exact fun hFt => Nat.find_min hexR hlt ⟨by omega, by rwa [hEq]⟩
-    · push Not at hR
-      exact Or.inl fun t => if hts : t ≤ s then hL t hts else hR t (by omega)
+    rcases hright with ⟨j, hj1, hFj, hnoR⟩ | hR
+    · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hj1, hFj, fun t ht =>
+        if hts : t ≤ s then hL t hts else hnoR t (by omega) ht⟩)))
+    · exact Or.inl fun t => if hts : t ≤ s then hL t hts else hR t (by omega)
 
 /-- At every marker position `j`, the encoded sequence writes the marker word `D.m`. -/
 private theorem marker_block (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈ X) (j : ℤ)
@@ -1724,27 +1652,32 @@ private theorem marker_recovery (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈
   have ha_len := D.ha_len
   refine ⟨fun hblk => ?_, C.marker_block hx s⟩
   by_contra hnotF
-  have h_aL : block (C.codeFun x) (s + D.offL) D.a.length = D.a := by
-    have h1 := congrArg (fun l => (l.drop D.offL).take D.a.length) hblk
+  have hslice_m : ∀ {off len : ℕ} {w : List V}, off + len ≤ D.m.length →
+      (D.m.drop off).take len = w → block (C.codeFun x) (s + off) len = w := by
+    intro off len w hle heq
+    have h1 := congrArg (fun l => (l.drop off).take len) hblk
     rw [block_drop, block_take, Nat.min_eq_left (by omega)] at h1
-    exact h1.trans D.hm_aL
-  have h_uR : block (C.codeFun x) (s + D.offU) (D.R * D.u.length) = repeatWord D.u D.R := by
-    have h1 := congrArg (fun l => (l.drop D.offU).take (D.R * D.u.length)) hblk
-    rw [block_drop, block_take, Nat.min_eq_left (by omega)] at h1
-    exact h1.trans D.hm_uR
-  have h_aR : block (C.codeFun x) (s + D.offR) D.a.length = D.a := by
-    have h1 := congrArg (fun l => (l.drop D.offR).take D.a.length) hblk
-    rw [block_drop, block_take, Nat.min_eq_left (by omega)] at h1
-    exact h1.trans D.hm_aR
+    exact h1.trans heq
+  have h_aL := hslice_m (by omega) D.hm_aL
+  have h_uR := hslice_m (by omega) D.hm_uR
+  have h_aR := hslice_m (by omega) D.hm_aR
   have hN_offU : D.N ≤ D.offU := by omega
   have hN_end : D.offU + D.R * D.u.length + D.N ≤ D.m.length := by omega
+  have hper_contra : ∀ (p : ℤ → A), p ∈ perSet X C.n →
+      (∀ k < D.R * D.u.length, C.codeFun x (s + D.offU + k) = C.φ₀ p (s + D.offU + k)) →
+      ∀ (sa : ℤ), block (C.codeFun x) sa D.a.length = D.a →
+      (∀ k < D.a.length, C.codeFun x (sa + k) = C.φ₀ p (sa + k)) → False := by
+    intro p hp hu_eq sa ha_blk ha_eq
+    rcases hp.right with ⟨q, _, _, hlp⟩
+    have huR_p : block (C.φ₀ p) (s + D.offU) (D.R * D.u.length) = repeatWord D.u D.R :=
+      ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hu_eq k hk).symm).trans h_uR
+    have ha_p : block (C.φ₀ p) sa D.a.length = D.a :=
+      ((block_eq_iff _ _ _ _ _).mpr fun k hk => (ha_eq k hk).symm).trans ha_blk
+    exact not_uR_and_a_in_periodic D (C.hφ₀_lp p hp q hlp) (C.hφ₀_safe p hp q hlp) huR_p ha_p
   rcases C.gap_cases x s with hnone | ⟨i, j, hi, hj, hgap, hFi, hFj, hno⟩ |
     ⟨i, j, hi, hj, hgap, hFi, hFj, hno⟩ | ⟨j, hj, hFj, hno⟩ | ⟨i, hi, hFi, hno⟩
   · rcases C.codeFun_markerless hx hnone with ⟨hp, heval⟩
-    rcases hp.right with ⟨q, _, _, hlp⟩
-    have hφeq : C.codeFun x = C.φ₀ x := funext heval
-    rw [hφeq] at h_uR h_aL
-    exact not_uR_and_a_in_periodic D (C.hφ₀_lp x hp q hlp) (C.hφ₀_safe x hp q hlp) h_uR h_aL
+    exact hper_contra x hp (fun _ _ => heval _) (s + D.offL) h_aL (fun _ _ => heval _)
   · have his : i < s := lt_of_le_of_ne hi fun heq => hnotF (heq ▸ hFi)
     have h1 : i + D.m.length ≤ s :=
       isUnbordered_no_overlap D.hm_unbordered (C.marker_block hx i hFi) hblk his
@@ -1803,35 +1736,22 @@ private theorem marker_recovery (C : KriegerCoder D) {x : ℤ → A} (hx : x ∈
     have h2 : s + D.m.length ≤ j :=
       isUnbordered_no_overlap D.hm_unbordered hblk (C.marker_block hx j hFj) hj
     rcases C.codeFun_longGap hx hgap hFi hFj hno with ⟨p, hp, _, _, _, hp_eq, _⟩
-    rcases hp.right with ⟨q, _, _, hlp⟩
-    have huR_p : block (C.φ₀ p) (s + D.offU) (D.R * D.u.length) = repeatWord D.u D.R :=
-      ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hp_eq _ (by omega) (by omega)).symm).trans h_uR
     by_cases hL_in : i + D.m.length + D.N ≤ s + D.offL
-    · have haL_p : block (C.φ₀ p) (s + D.offL) D.a.length = D.a :=
-        ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hp_eq _ (by omega) (by omega)).symm).trans h_aL
-      exact not_uR_and_a_in_periodic D (C.hφ₀_lp p hp q hlp) (C.hφ₀_safe p hp q hlp) huR_p haL_p
-    · have haR_p : block (C.φ₀ p) (s + D.offR) D.a.length = D.a :=
-        ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hp_eq _ (by omega) (by omega)).symm).trans h_aR
-      exact not_uR_and_a_in_periodic D (C.hφ₀_lp p hp q hlp) (C.hφ₀_safe p hp q hlp) huR_p haR_p
+    · exact hper_contra p hp (fun _ _ => hp_eq _ (by omega) (by omega))
+        (s + D.offL) h_aL (fun _ _ => hp_eq _ (by omega) (by omega))
+    · exact hper_contra p hp (fun _ _ => hp_eq _ (by omega) (by omega))
+        (s + D.offR) h_aR (fun _ _ => hp_eq _ (by omega) (by omega))
   · have h2 : s + D.m.length ≤ j :=
       isUnbordered_no_overlap D.hm_unbordered hblk (C.marker_block hx j hFj) hj
     rcases C.codeFun_leftGap hx hFj hno with ⟨p, hp, _, hp_eq, _⟩
-    rcases hp.right with ⟨q, _, _, hlp⟩
-    have huR_p : block (C.φ₀ p) (s + D.offU) (D.R * D.u.length) = repeatWord D.u D.R :=
-      ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hp_eq _ (by omega)).symm).trans h_uR
-    have haL_p : block (C.φ₀ p) (s + D.offL) D.a.length = D.a :=
-      ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hp_eq _ (by omega)).symm).trans h_aL
-    exact not_uR_and_a_in_periodic D (C.hφ₀_lp p hp q hlp) (C.hφ₀_safe p hp q hlp) huR_p haL_p
+    exact hper_contra p hp (fun _ _ => hp_eq _ (by omega))
+      (s + D.offL) h_aL (fun _ _ => hp_eq _ (by omega))
   · have his : i < s := lt_of_le_of_ne hi fun heq => hnotF (heq ▸ hFi)
     have h1 : i + D.m.length ≤ s :=
       isUnbordered_no_overlap D.hm_unbordered (C.marker_block hx i hFi) hblk his
     rcases C.codeFun_rightGap hx hFi hno with ⟨p, hp, _, _, _, hp_eq⟩
-    rcases hp.right with ⟨q, _, _, hlp⟩
-    have huR_p : block (C.φ₀ p) (s + D.offU) (D.R * D.u.length) = repeatWord D.u D.R :=
-      ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hp_eq _ (by omega)).symm).trans h_uR
-    have haR_p : block (C.φ₀ p) (s + D.offR) D.a.length = D.a :=
-      ((block_eq_iff _ _ _ _ _).mpr fun k hk => (hp_eq _ (by omega)).symm).trans h_aR
-    exact not_uR_and_a_in_periodic D (C.hφ₀_lp p hp q hlp) (C.hφ₀_safe p hp q hlp) huR_p haR_p
+    exact hper_contra p hp (fun _ _ => hp_eq _ (by omega))
+      (s + D.offR) h_aR (fun _ _ => hp_eq _ (by omega))
 
 /-- `C.codeFun` defines an injective sliding block code from `X` into `markovShift T`. -/
 private theorem embeds_markovShift (C : KriegerCoder D) : X.Embeds (markovShift T) := by
@@ -1925,12 +1845,16 @@ private theorem embeds_markovShift (C : KriegerCoder D) : X.Embeds (markovShift 
 
 end KriegerCoder
 
+end KriegerSufficiency
+
+public section
+
 /-- **Krieger's Embedding Theorem** ([Krieger 1982, Theorem 3][Krieger1982];
 [Lind and Marcus, Theorem 10.1.1][LindMarcus1995]): a subshift `X` over a finite alphabet
 embeds properly into a mixing shift of finite type `Y` over a finite alphabet if and only if
 `X.topEntropy < Y.topEntropy` and for every `p ≥ 1`,
 `X.leastPeriodCount p ≤ Y.leastPeriodCount p`. -/
-theorem Subshift.properlyEmbeds_iff_of_isMixing_isSFT {B : Type*} [Finite A] [Finite B]
+theorem Subshift.properlyEmbeds_iff_of_isMixing_isSFT {A B : Type*} [Finite A] [Finite B]
     (X : Subshift A) (Y : Subshift B) (hMix : Y.IsMixing) (hSFT : Y.IsSFT) :
     X.ProperlyEmbeds Y ↔
       X.topEntropy < Y.topEntropy ∧
@@ -1975,14 +1899,17 @@ theorem Subshift.properlyEmbeds_iff_of_isMixing_isSFT {B : Type*} [Finite A] [Fi
       rcases hsurj ⟨y₀, hy₀⟩ with ⟨x, _⟩
       exact hEmpty x
 
-end KriegerSufficiency
-
 section BoundaryExample
 
 /-- The reducible shift of finite type over `Fin 3` obtained as the disjoint union of the full
 two-shift on `{0, 1}` with the isolated fixed point `2^∞`. -/
 def fullTwoShiftWithFixedPoint : Subshift (Fin 3) :=
   markovShift fun a b : Fin 3 => (a.val < 2 ∧ b.val < 2) ∨ (a.val = 2 ∧ b.val = 2)
+
+@[simp] theorem mem_fullTwoShiftWithFixedPoint {x : ℤ → Fin 3} :
+    x ∈ fullTwoShiftWithFixedPoint ↔
+      ∀ i : ℤ, ((x i).val < 2 ∧ (x (i + 1)).val < 2) ∨ ((x i).val = 2 ∧ (x (i + 1)).val = 2) := by
+  rw [fullTwoShiftWithFixedPoint, mem_markovShift]
 
 /-- **Boundary example for the mixing hypothesis** ([Béal and Perrin, Volume II, Chapter 10,
 §12, Theorem 12.2, p. 503][BealPerrin1997]): `fullTwoShiftWithFixedPoint` is a reducible
@@ -2057,66 +1984,39 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
     have hlt : ((x.val 0).castSucc).val < 2 := (x.val 0).isLt
     rw [h0] at hlt
     exact (by decide : ¬ ((2 : Fin 3).val < 2)) hlt
-  let fixedSub : Subshift (Fin 3) :=
-    { carrier := {fun _ : ℤ => (2 : Fin 3)}
-      shift_mem_iff' := fun x => by
-        simp only [Set.mem_singleton_iff]
-        constructor <;> intro h <;> funext i
-        · simpa [shift] using congrFun h (i - 1)
-        · simp [shift, h]
-      closed_of_blocks' := fun x hx => by
-        funext i
-        rcases hx i 1 with ⟨y, hy, hyx⟩
-        have hy2 : y = fun _ => 2 := Set.mem_singleton_iff.mp hy
-        have h0 := (block_eq_iff y x i i 1).mp hyx 0 (by omega)
-        simpa [hy2] using h0.symm }
+  let fixedSub : Subshift (Fin 3) := markovShift fun a b : Fin 3 => a = 2 ∧ b = 2
+  have hinv : ∀ {P : Fin 3 → Prop},
+      (∀ a b, ((a.val < 2 ∧ b.val < 2) ∨ (a.val = 2 ∧ b.val = 2)) → (P a ↔ P b)) →
+      ∀ y ∈ fullTwoShiftWithFixedPoint, P (y 0) → ∀ i : ℤ, P (y i) := by
+    intro P hstep y hy h0 i
+    rw [mem_fullTwoShiftWithFixedPoint] at hy
+    induction i using Int.induction_on with
+    | zero => exact h0
+    | succ k ih => exact (hstep _ _ (hy (k : ℤ))).mp ih
+    | pred k ih =>
+      have h := hy (-(k : ℤ) - 1)
+      have heq : -(k : ℤ) - 1 + 1 = -(k : ℤ) := by ring
+      rw [heq] at h
+      exact (hstep _ _ h).mpr ih
   have hunion : fullTwoShiftWithFixedPoint = emb.image.union fixedSub := by
     ext y
     rw [Subshift.mem_union, emb.mem_image]
     constructor
     · intro hy
-      rw [fullTwoShiftWithFixedPoint, mem_markovShift] at hy
       by_cases h0 : (y 0).val < 2
-      · left
-        have hall : ∀ i : ℤ, (y i).val < 2 := by
-          intro i
-          induction i using Int.induction_on with
-          | zero => exact h0
-          | succ k ih =>
-            rcases hy (k : ℤ) with ⟨_, hb⟩ | ⟨ha, _⟩
-            · exact hb
-            · omega
-          | pred k ih =>
-            rcases hy (-(k : ℤ) - 1) with ⟨ha, _⟩ | ⟨_, hb⟩
-            · exact ha
-            · have : -(k : ℤ) - 1 + 1 = -(k : ℤ) := by ring
-              rw [this] at hb
-              omega
-        refine ⟨⟨fun i => ⟨(y i).val, hall i⟩, Subshift.mem_fullShift _⟩, ?_⟩
-        funext i
-        exact Fin.ext rfl
-      · right
-        have h02 : (y 0).val = 2 := by
-          have := (y 0).isLt
-          omega
-        change y = fun _ => 2
-        funext i
-        apply Fin.ext
-        induction i using Int.induction_on with
-        | zero => exact h02
-        | succ k ih =>
-          rcases hy (k : ℤ) with ⟨ha, _⟩ | ⟨_, hb⟩
-          · omega
-          · exact hb
-        | pred k ih =>
-          rcases hy (-(k : ℤ) - 1) with ⟨_, hb⟩ | ⟨ha, _⟩
-          · have : -(k : ℤ) - 1 + 1 = -(k : ℤ) := by ring
-            rw [this] at hb
-            omega
-          · exact ha
+      · have hall : ∀ i : ℤ, (y i).val < 2 :=
+          hinv (P := fun a => a.val < 2)
+            (fun a b h => by rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega) y hy h0
+        exact Or.inl ⟨⟨fun i => ⟨(y i).val, hall i⟩, Subshift.mem_fullShift _⟩,
+          funext fun _ => Fin.ext rfl⟩
+      · have h02 : (y 0).val = 2 := by have := (y 0).isLt; omega
+        have hall : ∀ i : ℤ, (y i).val = 2 :=
+          hinv (P := fun a => a.val = 2)
+            (fun a b h => by rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega) y hy h02
+        exact Or.inr (mem_markovShift.mpr fun i => ⟨Fin.ext (hall i), Fin.ext (hall (i + 1))⟩)
     · rintro (⟨x, rfl⟩ | hy)
       · exact (emb x).property
-      · have hy2 : y = fun _ => 2 := hy
+      · have hy2 : y = fun _ => 2 := funext fun i => (mem_markovShift.mp hy i).left
         exact hy2 ▸ hfixed
   have hfullEnt : (Subshift.fullShift (Fin 2)).topEntropy = ((Real.log 2 : ℝ) : WithBot ℝ) := by
     rw [Subshift.topEntropy_fullShift]
@@ -2125,7 +2025,10 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
     rcases emb.exists_equiv_image_of_injective hemb_inj with ⟨e⟩
     rw [← e.topEntropy_eq, hfullEnt]
   have hfixEnt : fixedSub.topEntropy = ((0 : ℝ) : WithBot ℝ) :=
-    Subshift.topEntropy_of_finite ⟨fun _ => 2, rfl⟩ (Set.finite_singleton _)
+    Subshift.topEntropy_of_finite
+      ⟨fun _ => 2, mem_markovShift.mpr fun _ => ⟨rfl, rfl⟩⟩
+      ((Set.finite_singleton (fun _ : ℤ => (2 : Fin 3))).subset fun y hy =>
+        funext fun i => (mem_markovShift.mp hy i).left)
   have htargetEnt : fullTwoShiftWithFixedPoint.topEntropy = ((Real.log 2 : ℝ) : WithBot ℝ) := by
     rw [hunion, Subshift.topEntropy_union, himEnt, hfixEnt, ← WithBot.coe_max]
     congr 1
@@ -2133,5 +2036,7 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
   exact ⟨hSFT, hnotMix, ⟨emb, hemb_inj, hemb_nsurj⟩, hfullEnt.trans htargetEnt.symm, hfullEnt⟩
 
 end BoundaryExample
+
+end
 
 end Cslib.SymbolicDynamics

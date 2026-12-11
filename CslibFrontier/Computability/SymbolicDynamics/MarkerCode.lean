@@ -206,40 +206,35 @@ theorem isClosedWalk_rotate {T : V → V → Prop} {w : List V} (hw : IsClosedWa
         rwa [Nat.add_mod_right] at h3
       simpa [r, hreq, hkmod] using hclose
 
-theorem isClosedWalk_append_bridge_closed {T : V → V → Prop} {u b : List V}
-    (hu : IsWalk T u) (hupos : 0 < u.length)
-    (hb : IsWalk T ([u[u.length - 1]'(by omega)] ++ b ++ [u[0]'hupos])) :
-    IsClosedWalk T (u ++ b) := by
-  have h1 : IsWalk T (u ++ b) := by
-    rw [isWalk_append_iff]
-    refine ⟨hu, isWalk_of_infix ⟨[u[u.length - 1]'(by omega)], [u[0]'hupos], rfl⟩ hb,
-      fun _ hbpos => ?_⟩
-    have hstep := (isWalk_append_iff.mp (isWalk_append_iff.mp hb).left).right.right
-      (by simp) hbpos
-    simpa using hstep
-  refine ⟨by simp; omega, h1, ?_⟩
-  rw [List.getElem_append_left hupos]
-  by_cases hbe : b.length = 0
-  · have hbnil : b = [] := List.eq_nil_of_length_eq_zero hbe
-    have hstep := (isWalk_append_iff.mp hb).right.right (by simp [hbnil]) (by simp)
-    simpa [hbnil] using hstep
-  · have hstep := (isWalk_append_iff.mp hb).right.right (by simp) (by simp)
-    have hlast1 : (u ++ b)[(u ++ b).length - 1]'(by simp; omega) = b[b.length - 1]'(by omega) := by
-      rw [List.getElem_append_right (by simp; omega)]
-      congr 1; simp; omega
-    have hlast2 : ([u[u.length - 1]'(by omega)] ++ b)[
-        ([u[u.length - 1]'(by omega)] ++ b).length - 1]'(by simp) =
-        b[b.length - 1]'(by omega) := by
-      rw [List.getElem_append_right (by simp; omega)]
-      congr 1
-    rw [hlast1, ← hlast2]
-    exact hstep
-
 end RepeatAndWalks
 
 section Construction
 
 variable {A V : Type*}
+
+private theorem isPeriodic_periodicSeq_of_rotate_eq {w : List V} (hw : 0 < w.length)
+    {k : ℕ} (hk0 : 0 < k) (hrot : w.rotate k = w) :
+    IsPeriodic (periodicSeq w hw) k := by
+  refine ⟨hk0, fun i => ?_⟩
+  have hpos_z : (0 : ℤ) < w.length := Int.natCast_pos.mpr hw
+  let r := (i % (w.length : ℤ)).toNat
+  have hr0 : 0 ≤ i % (w.length : ℤ) := Int.emod_nonneg i (ne_of_gt hpos_z)
+  have hrlt : r < w.length := by
+    have := Int.emod_lt_of_pos i hpos_z
+    dsimp only [r]
+    omega
+  have hmod : ((i + k) % (w.length : ℤ)).toNat = (r + k) % w.length := by
+    have hdiv := Int.mul_ediv_add_emod i (w.length : ℤ)
+    have hrZ : (r : ℤ) = i % (w.length : ℤ) := Int.toNat_of_nonneg hr0
+    have h1 : i + k = (w.length : ℤ) * (i / (w.length : ℤ)) + ((r + k : ℕ) : ℤ) := by
+      push_cast
+      linarith
+    rw [h1, Int.mul_add_emod_self_left, ← Int.natCast_emod, Int.toNat_natCast]
+  have hget := congrArg (fun l => l[r]?) hrot
+  rw [List.getElem?_eq_getElem (by rw [List.length_rotate]; exact hrlt),
+    List.getElem?_eq_getElem hrlt, List.getElem_rotate] at hget
+  simp only [periodicSeq, hmod]
+  exact Option.some.inj hget
 
 /-- The shift-invariant set of periodic points of least period `q` in `markovShift T` that avoid
 every length-`M` factor of `periodicSeq u hu`. -/
@@ -318,29 +313,12 @@ private theorem exists_primitive_and_escape [Finite V] {T : V → V → Prop}
     refine isPeriodic_eq_of_block_eq (isPeriodic_periodicSeq u hu_closed.choose)
       (hulen ▸ hlp.left) 0 ?_
     rw [block_periodicSeq_zero, hulen]
-  have hu_prim : IsPrimitive u := by
-    refine ⟨hupos, fun k hk0 hkl hrot => ?_⟩
-    have hper_k : IsPeriodic yc k := by
-      refine ⟨hk0, fun i => ?_⟩
-      rw [← hyc_eq]
-      have hpos_i : (0 : ℤ) < u.length := Int.natCast_pos.mpr hupos
-      let r := (i % (u.length : ℤ)).toNat
-      have hr0 : 0 ≤ i % (u.length : ℤ) := Int.emod_nonneg i (ne_of_gt hpos_i)
-      have hrlt : r < u.length := by
-        have := Int.emod_lt_of_pos i hpos_i; dsimp only [r]; omega
-      have hmod : ((i + k) % (u.length : ℤ)).toNat = (r + k) % u.length := by
-        have hdiv := Int.mul_ediv_add_emod i (u.length : ℤ)
-        have hrZ : (r : ℤ) = i % (u.length : ℤ) := Int.toNat_of_nonneg hr0
-        have h1 : i + k = (u.length : ℤ) * (i / (u.length : ℤ)) + ((r + k : ℕ) : ℤ) := by
-          push_cast; linarith
-        rw [h1, Int.mul_add_emod_self_left, ← Int.natCast_emod, Int.toNat_natCast]
-      have hget := congrArg (fun l => l[r]?) hrot
-      rw [List.getElem?_eq_getElem (by rw [List.length_rotate]; exact hrlt),
-        List.getElem?_eq_getElem hrlt, List.getElem_rotate] at hget
-      have hval := Option.some.inj hget
-      simp only [periodicSeq, hmod]
-      exact hval
-    exact hlp.right k hk0 (hulen ▸ hkl) hper_k
+  have hu_prim : IsPrimitive u :=
+    ⟨hupos, fun k hk0 hkl hrot =>
+      hlp.right k hk0 (hulen ▸ hkl) (by
+        change IsPeriodic yc k
+        rw [← hyc_eq]
+        exact isPeriodic_periodicSeq_of_rotate_eq hu_closed.choose hk0 hrot)⟩
   -- Pick a block `z` of length `K` in `markovShift T` that does not occur in `periodicSeq u`.
   rcases Subshift.tendsto_log_blockCount_div (X := markovShift T)
     ⟨yc, hyc_mem⟩ with ⟨hY, hhY, _⟩
@@ -388,14 +366,9 @@ private theorem exists_primitive_and_escape [Finite V] {T : V → V → Prop}
     rw [isPeriodic_add_mul hlp.left]
   -- Build closed walk `a := [v₀] ++ bridge v₀ z[0] ++ z ++ bridge z.last v₀`.
   let aPre : List V := [v₀] ++ bridge v₀ (z[0]'hzpos) ++ z
-  have haPre_walk : IsWalk T aPre := by
-    have h1 : IsWalk T ([v₀] ++ bridge v₀ (z[0]'hzpos)) :=
-      isWalk_of_infix ⟨[], [z[0]'hzpos], by simp⟩ (hbwalk v₀ (z[0]'hzpos))
-    rw [isWalk_append_iff]
-    refine ⟨h1, hzwalk, fun _ _ => ?_⟩
-    have hstep := (isWalk_append_iff.mp (hbwalk v₀ (z[0]'hzpos))).right.right
-      (by simp) (by simp)
-    simpa using hstep
+  have haPre_walk : IsWalk T aPre :=
+    isWalk_append_bridge_append (isWalk_singleton T v₀) hzwalk (by simp) hzpos
+      (by simpa using hbwalk v₀ (z[0]'hzpos))
   have haPre_pos : 0 < aPre.length := by simp [aPre]
   have haPre_0 : aPre[0]'haPre_pos = v₀ := by simp [aPre]
   have haPre_last : aPre[aPre.length - 1]'(by omega) = z[z.length - 1]'(by omega) := by
@@ -451,42 +424,8 @@ private theorem card_closedWalks_prefix [Finite V] {T : V → V → Prop}
       rw [hbm.right]
       omega
     have hbwalk_b : IsWalk T b := isWalk_of_mem_language_markovShift hbm.left
-    have hpre_walk : IsWalk T (a ++ bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos) ++ b) := by
-      have h1 : IsWalk T (a ++ bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos)) := by
-        rw [isWalk_append_iff]
-        refine ⟨ha.choose_spec.left,
-          isWalk_of_infix ⟨[a[a.length - 1]'(by omega)], [b[0]'hbpos], rfl⟩ (hbwalk _ _),
-          fun _ hbp => ?_⟩
-        have hstep := (isWalk_append_iff.mp (isWalk_append_iff.mp (hbwalk
-          (a[a.length - 1]'(by omega)) (b[0]'hbpos))).left).right.right (by simp) hbp
-        simpa using hstep
-      rw [isWalk_append_iff]
-      refine ⟨h1, hbwalk_b, fun _ _ => ?_⟩
-      have hstep := (isWalk_append_iff.mp (hbwalk (a[a.length - 1]'(by omega))
-        (b[0]'hbpos))).right.right (by simp) (by simp)
-      by_cases hN0 : N = 0
-      · have hnil : bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos) = [] :=
-          List.eq_nil_of_length_eq_zero (by rw [hblen, hN0])
-        simpa [hnil] using hstep
-      · have hlast1 : (a ++ bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos))[
-            (a ++ bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos)).length - 1]'(by
-            simp; omega) = (bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos))[N - 1]'(by
-            rw [hblen]; omega) := by
-          rw [List.getElem_append_right (by simp [hblen]; omega)]
-          congr 1
-          simp only [List.length_append, hblen]
-          omega
-        have hlast2 : ([a[a.length - 1]'(by omega)] ++
-            bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos))[
-            ([a[a.length - 1]'(by omega)] ++
-              bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos)).length - 1]'(by simp) =
-            (bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos))[N - 1]'(by
-            rw [hblen]; omega) := by
-          rw [List.getElem_append_right (by simp [hblen]; omega)]
-          congr 1
-          simp [hblen]
-        rw [hlast1, ← hlast2]
-        exact hstep
+    have hpre_walk : IsWalk T (a ++ bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos) ++ b) :=
+      isWalk_append_bridge_append ha.choose_spec.left hbwalk_b hapos hbpos (hbwalk _ _)
     have hpre_pos : 0 < (a ++ bridge (a[a.length - 1]'(by omega)) (b[0]'hbpos) ++ b).length := by
       simp only [List.length_append]
       omega
@@ -588,6 +527,26 @@ private theorem flatten_uniform_inj {d : ℕ} (hd : 0 < d) {ws₁ ws₂ : List (
         exact hd'
       rw [hhead, ih (fun u hu => h1 u (List.mem_cons_of_mem w₁ hu))
         (fun u hu => h2 u (List.mem_cons_of_mem w₂ hu)) htail]
+
+private theorem ofFn_flatten_length {d q : ℕ} {S : Finset (List V)}
+    (hlen : ∀ w ∈ S, w.length = d) (f : Fin q → S) :
+    (List.ofFn fun i => (f i).val).flatten.length = q * d := by
+  rw [length_flatten_uniform _ (fun w hw => by
+    rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
+    exact hlen _ (f i).property), List.length_ofFn]
+
+private theorem ofFn_flatten_inj {d q : ℕ} (hd : 0 < d) {S : Finset (List V)}
+    (hlen : ∀ w ∈ S, w.length = d) {f₁ f₂ : Fin q → S}
+    (heq : (List.ofFn fun i => (f₁ i).val).flatten =
+      (List.ofFn fun i => (f₂ i).val).flatten) : f₁ = f₂ := by
+  have hlist := flatten_uniform_inj hd
+    (fun w hw => by rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩; exact hlen _ (f₁ i).property)
+    (fun w hw => by rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩; exact hlen _ (f₂ i).property)
+    heq
+  funext i
+  apply Subtype.ext
+  have := congrArg (fun l => l[i.val]?) hlist
+  simpa [i.isLt] using this
 
 private theorem isClosedWalk_flatten_at {T : V → V → Prop} {v₀ : V} (ws : List (List V))
     (hne : ws ≠ [])
@@ -724,27 +683,7 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
   refine ⟨hw₀pos, fun k hk0 hkl hrot => ?_⟩
   let y₀ := periodicSeq w₀ hw₀pos
   have hy₀_perP : IsPeriodic y₀ w₀.length := isPeriodic_periodicSeq w₀ hw₀pos
-  have hy₀_perK : IsPeriodic y₀ k := by
-    refine ⟨hk0, fun i => ?_⟩
-    have hpos_z : (0 : ℤ) < w₀.length := Int.natCast_pos.mpr hw₀pos
-    let r := (i % (w₀.length : ℤ)).toNat
-    have hr0 : 0 ≤ i % (w₀.length : ℤ) := Int.emod_nonneg i (ne_of_gt hpos_z)
-    have hrlt : r < w₀.length := by
-      have := Int.emod_lt_of_pos i hpos_z
-      dsimp only [r]
-      omega
-    have hmod : ((i + k) % (w₀.length : ℤ)).toNat = (r + k) % w₀.length := by
-      have hdiv := Int.mul_ediv_add_emod i (w₀.length : ℤ)
-      have hrZ : (r : ℤ) = i % (w₀.length : ℤ) := Int.toNat_of_nonneg hr0
-      have h1 : i + k = (w₀.length : ℤ) * (i / (w₀.length : ℤ)) + ((r + k : ℕ) : ℤ) := by
-        push_cast
-        linarith
-      rw [h1, Int.mul_add_emod_self_left, ← Int.natCast_emod, Int.toNat_natCast]
-    have hget := congrArg (fun l => l[r]?) hrot
-    rw [List.getElem?_eq_getElem (by rw [List.length_rotate]; exact hrlt),
-      List.getElem?_eq_getElem hrlt, List.getElem_rotate] at hget
-    simp only [y₀, periodicSeq, hmod]
-    exact Option.some.inj hget
+  have hy₀_perK : IsPeriodic y₀ k := isPeriodic_periodicSeq_of_rotate_eq hw₀pos hk0 hrot
   -- Replace `k` by `g = Nat.gcd k w₀.length` (so `g ∣ w₀.length` and `g ≤ w₀.length / 2`).
   let g := Nat.gcd k w₀.length
   have hgpos : 0 < g := Nat.gcd_pos_of_pos_left w₀.length hk0
@@ -837,50 +776,25 @@ private theorem isPrimitive_triple_marker {u a : List V} (hu : 0 < u.length)
       exact ⟨0, by
         rw [length_repeatWord]
         exact block_periodicSeq_repeatWord u hu (2 * R)⟩
+    have hcontra_at : ∀ t : ℕ, pos₃ + g ≤ t → t + L ≤ pos₃ + g + 2 * Rp →
+        block y₀ (t : ℤ) L = a → False := by
+      intro t ht1 ht2 hblk
+      let off : ℕ := t - (pos₃ + g)
+      have hinf : block y₀ (t : ℤ) L <:+: block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp) := by
+        have heq : block y₀ (t : ℤ) L =
+            ((block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp)).drop off).take L := by
+          rw [block_drop, block_take, Nat.min_eq_left (by dsimp only [off]; omega)]
+          have hidx : ((pos₃ + g : ℕ) : ℤ) + off = (t : ℤ) := by dsimp only [off]; omega
+          rw [hidx]
+        rw [heq]
+        exact (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
+      exact ha_not_u (occursIn_of_infix (hblk ▸ hinf) hsh_in_u)
     by_cases hg2 : g ≤ 2 * Rp
-    · -- Case 2: copy 1 of `a` at `w₀.length` lies inside `[pos₃ + g, pos₃ + g + 2 * Rp)`.
-      have hinf : block y₀ (w₀.length : ℤ) L <:+: block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp) := by
-        let off : ℕ := w₀.length - (pos₃ + g)
-        have hoff : pos₃ + g + off = w₀.length := by
-          rw [hw₀len]
-          dsimp only [pos₃, off]
-          omega
-        have hrem : off + L ≤ 2 * Rp := by
-          rw [hw₀len] at *
-          dsimp only [pos₃, off]
-          omega
-        have heq : block y₀ (w₀.length : ℤ) L =
-            ((block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp)).drop off).take L := by
-          rw [block_drop, block_take, Nat.min_eq_left (by omega)]
-          have hidx : ((pos₃ + g : ℕ) : ℤ) + off = (w₀.length : ℤ) := by exact_mod_cast hoff
-          rw [hidx]
-        rw [heq]
-        exact (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
-      rw [ha_at_P] at hinf
-      exact ha_not_u (occursIn_of_infix hinf hsh_in_u)
-    · -- Case 3: `2 * Rp < g ≤ w₀.length / 2`: copy 2 of `a` lies inside `[pos₃ + g, ...)`.
-      have hinf : block y₀ ((w₀.length + L + Rp : ℕ) : ℤ) L <:+:
-          block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp) := by
-        let off : ℕ := (w₀.length + L + Rp) - (pos₃ + g)
-        have hgle' : 2 * g ≤ 3 * L + 4 * Rp := hw₀len ▸ hgle
-        have hoff : pos₃ + g + off = w₀.length + L + Rp := by
-          dsimp only [pos₃, off]
-          rw [hw₀len]
-          omega
-        have hrem : off + L ≤ 2 * Rp := by
-          dsimp only [pos₃, off]
-          rw [hw₀len]
-          omega
-        have heq : block y₀ ((w₀.length + L + Rp : ℕ) : ℤ) L =
-            ((block y₀ ((pos₃ + g : ℕ) : ℤ) (2 * Rp)).drop off).take L := by
-          rw [block_drop, block_take, Nat.min_eq_left (by omega)]
-          have hidx : ((pos₃ + g : ℕ) : ℤ) + off = ((w₀.length + L + Rp : ℕ) : ℤ) := by
-            exact_mod_cast hoff
-          rw [hidx]
-        rw [heq]
-        exact (List.take_prefix _ _).isInfix.trans (List.drop_suffix _ _).isInfix
-      rw [ha_at_P2] at hinf
-      exact ha_not_u (occursIn_of_infix hinf hsh_in_u)
+    · exact hcontra_at w₀.length (by rw [hw₀len]; dsimp only [pos₃]; omega)
+        (by rw [hw₀len]; dsimp only [pos₃]; omega) ha_at_P
+    · have hgle' : 2 * g ≤ 3 * L + 4 * Rp := hw₀len ▸ hgle
+      exact hcontra_at (w₀.length + L + Rp) (by rw [hw₀len]; dsimp only [pos₃]; omega)
+        (by rw [hw₀len]; dsimp only [pos₃]; omega) ha_at_P2
 
 /-- Any cyclic rotation of `a u^R a u^R a u^{2R}` contains `a`, `u^R`, and `a` in order. -/
 private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
@@ -937,6 +851,17 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
     simp [List.append_assoc]
   have hRp_eq : R * u.length = Rp := rfl
   have hL_eq : a.length = L := rfl
+  have hA₃_pref : ((w₀ ++ w₀).drop (2 * L + 2 * Rp)).take L = a := by
+    rw [hw₂]
+    simp only [List.append_assoc, A₃]
+    have hpre : (A₁ ++ A₂).length = 2 * L + 2 * Rp := by
+      rw [List.length_append, hA₁len]
+      ring
+    rw [← List.append_assoc A₁ A₂, List.drop_left' hpre, List.take_left]
+  have hw₀_pref : ((w₀ ++ w₀).drop w₀.length).take L = a := by
+    rw [List.drop_left' rfl]
+    simp only [w₀, List.append_assoc]
+    exact List.take_left
   -- Helper: check subwords of `w₀ ++ w₀` at explicit offsets.
   by_cases hc1 : k₀ ≤ L + Rp
   · -- Arc `A₂ ++ a` sits at `[L + Rp, 3 * L + 2 * Rp)` inside `w₀`.
@@ -953,24 +878,12 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
         rw [List.length_append, hA₁len, hL_eq]
         ring
       rw [← List.append_assoc A₁ a, List.drop_left' hpre, List.take_left' (by simp [p, Rp])]
-    · refine hsub (2 * L + 2 * Rp) L a (by omega) (by omega) ?_
-      rw [hw₂]
-      simp only [List.append_assoc, A₃]
-      have hpre : (A₁ ++ A₂).length = 2 * L + 2 * Rp := by
-        rw [List.length_append, hA₁len]
-        ring
-      rw [← List.append_assoc A₁ A₂, List.drop_left' hpre, List.take_left]
+    · exact hsub (2 * L + 2 * Rp) L a (by omega) (by omega) hA₃_pref
   · by_cases hc2 : k₀ ≤ 2 * L + 2 * Rp
     · -- Arc `A₃ ++ a` sits at `[2 * L + 2 * Rp, 4 * L + 4 * Rp)` inside `w₀ ++ w₀`.
       refine ⟨2 * L + 2 * Rp - k₀, 3 * L + 2 * Rp - k₀, 3 * L + 4 * Rp - k₀,
         by omega, by omega, by omega, ?_, ?_, ?_⟩
-      · refine hsub (2 * L + 2 * Rp) L a (by omega) (by omega) ?_
-        rw [hw₂]
-        simp only [List.append_assoc, A₃]
-        have hpre : (A₁ ++ A₂).length = 2 * L + 2 * Rp := by
-          rw [List.length_append, hA₁len]
-          ring
-        rw [← List.append_assoc A₁ A₂, List.drop_left' hpre, List.take_left]
+      · exact hsub (2 * L + 2 * Rp) L a (by omega) (by omega) hA₃_pref
       · refine hsub (3 * L + 2 * Rp) Rp (repeatWord u R) (by omega) (by omega) ?_
         rw [hw₂]
         simp only [List.append_assoc, A₃, show 2 * R = R + R by ring, repeatWord_add]
@@ -979,18 +892,12 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
           ring
         rw [← List.append_assoc A₁ A₂, ← List.append_assoc (A₁ ++ A₂) a,
           List.drop_left' hpre, List.take_left' (by simp [p, Rp])]
-      · refine hsub (3 * L + 4 * Rp) L a (by omega) (by omega) ?_
-        rw [List.drop_left' hw₀len]
-        simp only [w₀, List.append_assoc]
-        exact List.take_left
+      · exact hsub (3 * L + 4 * Rp) L a (by omega) (by omega) (hw₀len ▸ hw₀_pref)
     · -- Arc `A₁ ++ a` (in second copy of `w₀`) sits at `[w₀.length, w₀.length + 2 * L + Rp)`.
       have hk₀_bd : k₀ < 3 * L + 4 * Rp := hw₀len ▸ hk₀lt
       refine ⟨w₀.length - k₀, w₀.length + L - k₀, w₀.length + L + Rp - k₀,
         by omega, by omega, by omega, ?_, ?_, ?_⟩
-      · refine hsub w₀.length L a (by omega) (by omega) ?_
-        rw [List.drop_left' rfl]
-        simp only [w₀, List.append_assoc]
-        exact List.take_left
+      · exact hsub w₀.length L a (by omega) (by omega) hw₀_pref
       · refine hsub (w₀.length + L) Rp (repeatWord u R) (by omega) (by omega) ?_
         have hsplit : w₀ ++ w₀ = (w₀ ++ a) ++ (repeatWord u R ++ A₂ ++ A₃) := by
           calc w₀ ++ w₀ = w₀ ++ (A₁ ++ A₂ ++ A₃) := by rw [hw₀eq]
@@ -1027,16 +934,12 @@ structure MarkerCodeData {A V : Type*} (X : Subshift A) (T : V → V → Prop) w
   hu : IsClosedWalk T u
   /-- Escape closed walk `a` at `v₀` of length `≥ N` avoiding `u^∞`. -/
   a : List V
-  /-- `a` is a closed walk. -/
-  ha : IsClosedWalk T a
   /-- `N ≤ a.length`. -/
   ha_len : N ≤ a.length
   /-- `a` does not occur in `periodicSeq u`. -/
   ha_not_u : ¬ OccursIn a (periodicSeq u hu.choose)
   /-- Base codeword length `D`. -/
   D : ℕ
-  /-- `a.length ≤ D`. -/
-  hDa : a.length ≤ D
   /-- Exponential growth rate `η₂ > h(X)`. -/
   η₂ : ℝ
   /-- Strict gap `X.topEntropy < η₂`. -/
@@ -1089,13 +992,13 @@ structure MarkerCodeData {A V : Type*} (X : Subshift A) (T : V → V → Prop) w
 in an essential Markov shift with uniform mixing bridges: each codeword is a closed walk starting
 at `v₀` avoiding `(D + 1 + a.length)`-factors of `u^∞` both internally and periodically, with
 cardinality at least `exp (η₂ * L)`. -/
-theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
+private theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
     (hEss : IsEssential T) {N : ℕ} (bridge : V → V → List V)
     (hblen : ∀ x y, (bridge x y).length = N)
     (hbwalk : ∀ x y, IsWalk T ([x] ++ bridge x y ++ [y]))
-    {v₀ : V} {u a : List V} (hu : IsClosedWalk T u) (ha : IsClosedWalk T a)
-    (ha0 : a[0]'ha.choose = v₀) (ha_not_u : ¬ OccursIn a (periodicSeq u hu.choose))
-    {η₂ : ℝ} (hη₂_nonneg : 0 ≤ η₂) (hη₂_lt : (η₂ : WithBot ℝ) < (markovShift T).topEntropy) :
+    {v₀ : V} {u a : List V} (hu : 0 < u.length) (ha : IsClosedWalk T a)
+    (ha0 : a[0]'ha.choose = v₀) (ha_not_u : ¬ OccursIn a (periodicSeq u hu))
+    {η₂ : ℝ} (hη₂_lt : (η₂ : WithBot ℝ) < (markovShift T).topEntropy) :
     ∃ (D : ℕ) (codewords : ℕ → Finset (List V)),
       a.length ≤ D ∧ 2 ≤ D ∧
       (∀ {L : ℕ}, D * D ≤ L → ∀ c ∈ codewords L,
@@ -1103,9 +1006,9 @@ theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
         ∃ hc : IsClosedWalk T c,
           c[0]'hc.choose = v₀ ∧
           (∀ s : ℕ, s + (D + 1 + a.length) ≤ c.length →
-            ¬ OccursIn ((c.drop s).take (D + 1 + a.length)) (periodicSeq u hu.choose)) ∧
+            ¬ OccursIn ((c.drop s).take (D + 1 + a.length)) (periodicSeq u hu)) ∧
           (∀ s : ℤ, ¬ OccursIn (block (periodicSeq c hc.choose) s (D + 1 + a.length))
-            (periodicSeq u hu.choose))) ∧
+            (periodicSeq u hu))) ∧
       (∀ {L : ℕ}, D * D ≤ L → Real.exp (η₂ * L) ≤ ((codewords L).card : ℝ)) := by
   classical
   have _ : Fintype V := Fintype.ofFinite V
@@ -1118,34 +1021,25 @@ theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
   rcases Subshift.tendsto_log_blockCount_div hYne with ⟨hY, hhY, _⟩
   have hη₂Y : η₂ < hY := by rwa [hhY, WithBot.coe_lt_coe] at hη₂_lt
   let η₃ : ℝ := (η₂ + hY) / 2
-  have hη₂η₃ : η₂ < η₃ := by
-    dsimp only [η₃]
-    linarith
-  have hη₃Y : η₃ < hY := by
-    dsimp only [η₃]
-    linarith
+  have hη₂η₃ : η₂ < η₃ := by dsimp only [η₃]; linarith
+  have hη₃Y : η₃ < hY := by dsimp only [η₃]; linarith
   let offset : ℕ := a.length + 2 * N
   have hevY := Subshift.eventually_exp_le_blockCount (X := markovShift T) (r := η₃)
     (by rw [hhY, WithBot.coe_lt_coe]; exact hη₃Y)
   have hevD : ∀ᶠ D : ℕ in Filter.atTop,
       Real.exp (η₂ * (D : ℝ)) ≤ Real.exp (η₃ * ((D - offset : ℕ) : ℝ)) ∧
       Real.exp (η₂ * ((D + 1 : ℕ) : ℝ)) ≤ Real.exp (η₃ * (((D + 1) - offset : ℕ) : ℝ)) := by
-    have hDlim : ∀ᶠ D : ℕ in Filter.atTop, η₂ * (D + 1 : ℝ) ≤ η₃ * ((D : ℝ) - offset) := by
-      have hpos : 0 < η₃ - η₂ := by linarith
-      have hlim : Filter.Tendsto (fun D : ℕ => (η₃ - η₂) * D) Filter.atTop Filter.atTop :=
-        Filter.Tendsto.const_mul_atTop hpos tendsto_natCast_atTop_atTop
-      filter_upwards [hlim.eventually_ge_atTop (η₂ + η₃ * offset)] with D hD
-      linarith
-    filter_upwards [hDlim, Filter.eventually_ge_atTop (offset + 2)] with D hD hDoff
+    have hlim : Filter.Tendsto (fun D : ℕ => (η₃ - η₂) * D) Filter.atTop Filter.atTop :=
+      Filter.Tendsto.const_mul_atTop (by linarith) tendsto_natCast_atTop_atTop
+    filter_upwards [hlim.eventually_ge_atTop (η₃ * offset),
+      Filter.eventually_ge_atTop (offset + 2)] with D hD hDoff
     have hcast1 : ((D - offset : ℕ) : ℝ) = (D : ℝ) - offset := Nat.cast_sub (by omega)
     have hcast2 : (((D + 1) - offset : ℕ) : ℝ) = ((D : ℝ) + 1) - offset := by
       have h1 : D + 1 - offset = (D - offset) + 1 := by omega
       rw [h1, Nat.cast_add, Nat.cast_one, hcast1]
       ring
-    have hη₃pos : 0 ≤ η₃ := by linarith
-    constructor
-    · exact Real.exp_le_exp.mpr (by rw [hcast1]; nlinarith)
-    · exact Real.exp_le_exp.mpr (by rw [hcast2, Nat.cast_add, Nat.cast_one]; nlinarith)
+    exact ⟨Real.exp_le_exp.mpr (by rw [hcast1]; linarith),
+      Real.exp_le_exp.mpr (by rw [hcast2, Nat.cast_add, Nat.cast_one]; linarith)⟩
   have hevY_shift : ∀ᶠ D : ℕ in Filter.atTop,
       Real.exp (η₃ * ((D - offset : ℕ) : ℝ)) ≤ ((markovShift T).blockCount (D - offset) : ℝ) ∧
       Real.exp (η₃ * (((D + 1) - offset : ℕ) : ℝ)) ≤
@@ -1246,17 +1140,9 @@ theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
       dsimp only [ws, concatPieces]
       rw [List.flatten_append]
     have hclen : ws.flatten.length = L := by
-      have hl1 : ws₁.flatten.length = q₁ * D := by
-        rw [length_flatten_uniform ws₁ (fun w hw => by
-          rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-          exact (hpiece_spec (f₁ i).property).left)]
-        simp [ws₁]
-      have hl2 : ws₂.flatten.length = q₂ * (D + 1) := by
-        rw [length_flatten_uniform ws₂ (fun w hw => by
-          rcases List.mem_ofFn.mp hw with ⟨j, rfl⟩
-          exact (hpiece_spec (f₂ j).property).left)]
-        simp [ws₂]
-      rw [List.flatten_append, List.length_append, hl1, hl2]
+      rw [List.flatten_append, List.length_append,
+        ofFn_flatten_length (fun _ hw => (hpiece_spec hw).left),
+        ofFn_flatten_length (fun _ hw => (hpiece_spec hw).left)]
       exact hsum
     rcases isClosedWalk_flatten_at ws hne (fun w hw => by
       rcases (hws w hw).right with ⟨h1, h2, _⟩
@@ -1276,45 +1162,21 @@ theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
     have hsum : q₁ * D + q₂ * (D + 1) = L := (hdecomp hL).right
     have hinj : Function.Injective (concatPieces q₁ q₂) := by
       intro p₁ p₂ heq
-      have hl1 : ∀ f : Fin q₁ → WD, (List.ofFn fun i => (f i).val).flatten.length = q₁ * D := by
-        intro f
-        rw [length_flatten_uniform _ (fun w hw => by
-          rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-          exact (hpiece_spec (f i).property).left)]
-        simp
+      have hl1 : ∀ f : Fin q₁ → WD, (List.ofFn fun i => (f i).val).flatten.length = q₁ * D :=
+        ofFn_flatten_length fun _ hw => (hpiece_spec hw).left
       have hfst_flat : (List.ofFn fun i => (p₁.fst i).val).flatten =
           (List.ofFn fun i => (p₂.fst i).val).flatten := by
         have ht := congrArg (List.take (q₁ * D)) heq
         simp only [concatPieces] at ht
-        rw [List.take_left' (hl1 p₁.fst), List.take_left' (hl1 p₂.fst)] at ht
-        exact ht
+        rwa [List.take_left' (hl1 p₁.fst), List.take_left' (hl1 p₂.fst)] at ht
       have hsnd_flat : (List.ofFn fun j => (p₁.snd j).val).flatten =
           (List.ofFn fun j => (p₂.snd j).val).flatten := by
         have hd := congrArg (List.drop (q₁ * D)) heq
         simp only [concatPieces] at hd
-        rw [List.drop_left' (hl1 p₁.fst), List.drop_left' (hl1 p₂.fst)] at hd
-        exact hd
-      have hfst_list := flatten_uniform_inj (d := D) (by omega)
-        (fun w hw => by
-          rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-          exact (hpiece_spec (p₁.fst i).property).left)
-        (fun w hw => by
-          rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-          exact (hpiece_spec (p₂.fst i).property).left)
-        hfst_flat
-      have hsnd_list := flatten_uniform_inj (d := D + 1) (by omega)
-        (fun w hw => by
-          rcases List.mem_ofFn.mp hw with ⟨j, rfl⟩
-          exact (hpiece_spec (p₁.snd j).property).left)
-        (fun w hw => by
-          rcases List.mem_ofFn.mp hw with ⟨j, rfl⟩
-          exact (hpiece_spec (p₂.snd j).property).left)
-        hsnd_flat
-      refine Prod.ext (funext fun i => Subtype.ext ?_) (funext fun j => Subtype.ext ?_)
-      · have := congrArg (fun l => l[i.val]?) hfst_list
-        simpa [i.isLt] using this
-      · have := congrArg (fun l => l[j.val]?) hsnd_list
-        simpa [j.isLt] using this
+        rwa [List.drop_left' (hl1 p₁.fst), List.drop_left' (hl1 p₂.fst)] at hd
+      exact Prod.ext
+        (ofFn_flatten_inj (by omega) (fun _ hw => (hpiece_spec hw).left) hfst_flat)
+        (ofFn_flatten_inj (by omega) (fun _ hw => (hpiece_spec hw).left) hsnd_flat)
     have hcard_eq : (codewords L).card = WD.card ^ q₁ * WD1.card ^ q₂ := by
       simp only [codewords, hL, ↓reduceIte]
       rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_prod,
@@ -1333,9 +1195,9 @@ theorem exists_safeCodewords [Finite V] {T : V → V → Prop}
       (pow_le_pow_left₀ (Real.exp_pos _).le hWD1_card q₂)
       (pow_nonneg (Real.exp_pos _).le q₂) (pow_nonneg (Nat.cast_nonneg _) q₁)
 
-/-- Among any finite set `S` of length-`q` closed walks in `markovShift T` (`1 ≤ q`), at most
+/-- Among any finite set `S` of length-`q` closed walks in `markovShift T`, at most
 `q * (markovShift T).blockCount (q / 2)` words fail to have exact least period `q`. -/
-theorem card_nonPrimitive_closedWalks_le [Finite V] {T : V → V → Prop} {q : ℕ} (hq : 1 ≤ q)
+private theorem card_nonPrimitive_closedWalks_le [Finite V] {T : V → V → Prop} {q : ℕ}
     (S : Finset (List V)) (hS : ∀ c ∈ S, c.length = q ∧ IsClosedWalk T c) :
     open Classical in
     (S.filter fun c => ¬ ∃ hc : 0 < c.length, HasLeastPeriod (periodicSeq c hc) q).card ≤
@@ -1348,7 +1210,8 @@ theorem card_nonPrimitive_closedWalks_le [Finite V] {T : V → V → Prop} {q : 
     intro c hc
     rcases Finset.mem_filter.mp hc with ⟨hcS, hnotLP⟩
     rcases hS c hcS with ⟨hclen, hcl⟩
-    have hcpos : 0 < c.length := hclen ▸ hq
+    have hcpos : 0 < c.length := hcl.choose
+    have hq : 1 ≤ q := hclen ▸ hcpos
     have hper : IsPeriodic (periodicSeq c hcpos) q := hclen ▸ isPeriodic_periodicSeq c hcpos
     rcases exists_hasLeastPeriod_of_isPeriodic hper with ⟨d, hdvd, hdlp⟩
     have hdlt : d < q := by
@@ -1377,17 +1240,8 @@ theorem card_nonPrimitive_closedWalks_le [Finite V] {T : V → V → Prop} {q : 
     have hk' : k % d < q := lt_of_lt_of_le (Nat.mod_lt k hdlp.left.left) (by omega)
     rw [List.getElem?_eq_getElem (hclen.symm ▸ hk), List.getElem?_eq_getElem (hclen.symm ▸ hk')]
     congr 1
-    have h1 : periodicSeq c hcpos k = c[k]'(hclen.symm ▸ hk) := by
-      have := congrArg (fun l => l[k]?) (block_periodicSeq_zero c hcpos)
-      rw [List.getElem?_eq_getElem (by rw [length_block, hclen]; exact hk),
-        List.getElem?_eq_getElem (hclen.symm ▸ hk), getElem_block, zero_add] at this
-      exact Option.some.inj this
-    have h2 : periodicSeq c hcpos ((k % d : ℕ) : ℤ) = c[k % d]'(hclen.symm ▸ hk') := by
-      have := congrArg (fun l => l[k % d]?) (block_periodicSeq_zero c hcpos)
-      rw [List.getElem?_eq_getElem (by rw [length_block, hclen]; exact hk'),
-        List.getElem?_eq_getElem (hclen.symm ▸ hk'), getElem_block, zero_add] at this
-      exact Option.some.inj this
-    rw [← h1, ← h2]
+    rw [← periodicSeq_natCast hcpos (hclen.symm ▸ hk),
+      ← periodicSeq_natCast hcpos (hclen.symm ▸ hk')]
     have hdiv : d * (k / d) + k % d = k := Nat.div_add_mod k d
     have hcast : (k : ℤ) = ((k % d : ℕ) : ℤ) + ((k / d : ℕ) : ℤ) * (d : ℤ) := by
       have : (d : ℤ) * (k / d : ℕ) + (k % d : ℕ) = (k : ℤ) := by exact_mod_cast hdiv
@@ -1414,11 +1268,9 @@ theorem card_nonPrimitive_closedWalks_le [Finite V] {T : V → V → Prop} {q : 
       intro k hk₁ _
       have hk : k < q := hl₁ ▸ hk₁
       have hmodlt : k % d < d := Nat.mod_lt k (by omega)
-      have h1 := hper₁ k hk
-      have h2 := hper₂ k hk
       have htk := congrArg (fun l => l[k % d]?) heq
       simp only [List.getElem?_take, hmodlt, ↓reduceIte] at htk
-      have hopt : c₁[k]? = c₂[k]? := h1.trans (htk.trans h2.symm)
+      have hopt : c₁[k]? = c₂[k]? := (hper₁ k hk).trans (htk.trans (hper₂ k hk).symm)
       rw [List.getElem?_eq_getElem hk₁, List.getElem?_eq_getElem (hl₂.symm ▸ hk)] at hopt
       exact Option.some.inj hopt
     have hfinD : ((markovShift T).blocks d).Finite := (markovShift T).blocks_finite d
@@ -1426,28 +1278,11 @@ theorem card_nonPrimitive_closedWalks_le [Finite V] {T : V → V → Prop} {q : 
       intro w hw
       rcases Finset.mem_image.mp hw with ⟨c, hc, rfl⟩
       exact (Set.Finite.mem_toFinset hfinD).mpr (Finset.mem_filter.mp hc).right.left
-    have hcardD : hfinD.toFinset.card = (markovShift T).blockCount d :=
-      (markovShift T).card_toFinset_blocks d
-    have hmono : (markovShift T).blockCount d ≤ (markovShift T).blockCount (q / 2) := by
-      have _ : Finite ((markovShift T).blocks (q / 2)) :=
-        ((markovShift T).blocks_finite (q / 2)).to_subtype
-      have hex : ∀ w : (markovShift T).blocks d,
-          ∃ w' : (markovShift T).blocks (q / 2), w'.val.take d = w.val := by
-        intro w
-        rcases (markovShift T).mem_language_iff.mp w.property.left with ⟨y, hy, hy0⟩
-        refine ⟨⟨block y 0 (q / 2), (markovShift T).block_mem_language hy 0 (q / 2),
-          length_block _ _ _⟩, ?_⟩
-        rw [block_take, Nat.min_eq_left hdle]
-        rwa [w.property.right] at hy0
-      choose ext hext using hex
-      rw [Subshift.blockCount_eq_card, Subshift.blockCount_eq_card]
-      refine Nat.card_le_card_of_injective ext fun w₁ w₂ heq => Subtype.ext ?_
-      rw [← hext w₁, ← hext w₂, heq]
     calc (bucket' d).card
         = ((bucket' d).image (fun c => c.take d)).card := (Finset.card_image_of_injOn hinj).symm
       _ ≤ hfinD.toFinset.card := Finset.card_le_card hsubD
-      _ = (markovShift T).blockCount d := hcardD
-      _ ≤ (markovShift T).blockCount (q / 2) := hmono
+      _ = (markovShift T).blockCount d := (markovShift T).card_toFinset_blocks d
+      _ ≤ (markovShift T).blockCount (q / 2) := (markovShift T).blockCount_le_of_le hdle
   calc badC.card
       ≤ ((Finset.Icc 1 (q / 2)).biUnion bucket').card := Finset.card_le_card hbad_sub
     _ ≤ ∑ d ∈ Finset.Icc 1 (q / 2), (bucket' d).card := Finset.card_biUnion_le
@@ -1458,6 +1293,47 @@ theorem card_nonPrimitive_closedWalks_le [Finite V] {T : V → V → Prop} {q : 
         refine Nat.mul_le_mul_right _ ?_
         simp only [Nat.card_Icc]
         omega
+
+/-- Elementary asymptotic dominance: whenever `α < η` and `β < η`, eventually
+`exp (α * q) + q * exp (β * q) ≤ exp (η * q)`. -/
+private theorem eventually_exp_add_mul_exp_le {α β η : ℝ} (hα : α < η) (hβ : β < η) :
+    ∀ᶠ q : ℕ in Filter.atTop,
+      Real.exp (α * q) + (q : ℝ) * Real.exp (β * q) ≤ Real.exp (η * q) := by
+  have h1 : Filter.Tendsto (fun q : ℕ => Real.exp ((η - α) * q)) Filter.atTop Filter.atTop :=
+    Real.tendsto_exp_atTop.comp
+      (Filter.Tendsto.const_mul_atTop (by linarith) tendsto_natCast_atTop_atTop)
+  have h2 : ∀ᶠ q : ℕ in Filter.atTop, 2 * (q : ℝ) ≤ Real.exp ((η - β) * q) := by
+    have hc : 0 < η - β := by linarith
+    have hlim : Filter.Tendsto (fun q : ℕ => ((η - β) ^ 2 / 4) * (q : ℝ))
+        Filter.atTop Filter.atTop :=
+      Filter.Tendsto.const_mul_atTop (by positivity) tendsto_natCast_atTop_atTop
+    filter_upwards [hlim.eventually_ge_atTop 2] with q hq
+    let x : ℝ := (η - β) * (q : ℝ) / 2
+    have hx0 : 0 ≤ x := by dsimp only [x]; positivity
+    have hexp1 : x ≤ Real.exp x := le_trans (by linarith) (Real.add_one_le_exp x)
+    have hexp2 : x ^ 2 ≤ Real.exp ((η - β) * (q : ℝ)) := by
+      calc x ^ 2
+          ≤ (Real.exp x) ^ 2 := pow_le_pow_left₀ hx0 hexp1 2
+        _ = Real.exp (x + x) := by rw [sq, Real.exp_add]
+        _ = Real.exp ((η - β) * (q : ℝ)) := by congr 1; dsimp only [x]; ring
+    have hquad : 2 * (q : ℝ) ≤ x ^ 2 := by
+      have hsq : x ^ 2 = (((η - β) ^ 2 / 4) * (q : ℝ)) * (q : ℝ) := by dsimp only [x]; ring
+      rw [hsq]
+      exact mul_le_mul_of_nonneg_right hq (Nat.cast_nonneg q)
+    exact hquad.trans hexp2
+  filter_upwards [h1.eventually_ge_atTop 2, h2] with q hq1 hq2'
+  have hpart1 : 2 * Real.exp (α * q) ≤ Real.exp (η * q) := by
+    calc 2 * Real.exp (α * q)
+        ≤ Real.exp ((η - α) * q) * Real.exp (α * q) :=
+          mul_le_mul_of_nonneg_right hq1 (Real.exp_pos _).le
+      _ = Real.exp (η * q) := by rw [← Real.exp_add]; congr 1; ring
+  have hpart2 : 2 * ((q : ℝ) * Real.exp (β * q)) ≤ Real.exp (η * q) := by
+    calc 2 * ((q : ℝ) * Real.exp (β * q))
+        = (2 * (q : ℝ)) * Real.exp (β * q) := by ring
+      _ ≤ Real.exp ((η - β) * q) * Real.exp (β * q) :=
+          mul_le_mul_of_nonneg_right hq2' (Real.exp_pos _).le
+      _ = Real.exp (η * q) := by rw [← Real.exp_add]; congr 1; ring
+  linarith
 
 /-- Existence of `MarkerCodeData X T` whenever `X` is nonempty and
 `X.topEntropy < (markovShift T).topEntropy` for an essential mixing Markov shift. -/
@@ -1495,79 +1371,21 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
     linarith
   have hXη₂ : hX < η₂ := lt_of_le_of_lt (le_max_left _ _) hμη₂
   have h23η₂ : 2 / 3 * hY < η₂ := lt_of_le_of_lt (le_max_right _ _) hμη₂
-  have hη₂_nonneg : 0 ≤ η₂ := by linarith
   -- Step 2: obtain `D` and safe codewords of cardinality `≥ exp(η₂ * L)`.
-  rcases exists_safeCodewords hEss bridge hblen hbwalk hu ha ha0 ha_not_u hη₂_nonneg
+  rcases exists_safeCodewords hEss bridge hblen hbwalk hu.choose ha ha0 ha_not_u
       (by rw [hhY, WithBot.coe_lt_coe]; exact hη₂Y) with
-    ⟨D, codewords, hDa, hD2, hcode_all, hcode_card⟩
+    ⟨D, codewords, _, hD2, hcode_all, hcode_card⟩
   -- Step 3: find `Q₀ ≥ D * D` so `X.leastPeriodCount q ≤ Nat.card (SafePeriodic ...)` for `q ≥ Q₀`.
   let lamX : ℝ := (hX + η₂) / 2
-  have hXlamX : hX < lamX := by
-    dsimp only [lamX]
-    linarith
+  have hXlamX : hX < lamX := by dsimp only [lamX]; linarith
   let γ : ℝ := (hY / 2 + η₂) / 2
-  have hY2γ : hY / 2 < γ := by
-    dsimp only [γ]
-    linarith
-  have hγη₂ : γ < η₂ := by
-    dsimp only [γ]
-    linarith
+  have hY2γ : hY / 2 < γ := by dsimp only [γ]; linarith
+  have hγη₂ : γ < η₂ := by dsimp only [γ]; linarith
   have hevX := Subshift.eventually_blockCount_le_exp (X := X) (r := lamX)
     (by rw [hhX, WithBot.coe_lt_coe]; exact hXlamX)
   have hevY_up := Subshift.eventually_blockCount_le_exp (X := markovShift T) (r := 2 * γ)
     (by rw [hhY, WithBot.coe_lt_coe]; linarith)
-  have hev_dom : ∀ᶠ q : ℕ in Filter.atTop,
-      Real.exp (lamX * q) + (q : ℝ) * Real.exp (γ * q) ≤ Real.exp (η₂ * q) := by
-    have h1 : Filter.Tendsto (fun q : ℕ => Real.exp ((η₂ - lamX) * q)) Filter.atTop Filter.atTop :=
-      Real.tendsto_exp_atTop.comp
-        (Filter.Tendsto.const_mul_atTop (by dsimp only [lamX]; linarith)
-          tendsto_natCast_atTop_atTop)
-    have h2 : ∀ᶠ q : ℕ in Filter.atTop, 2 * (q : ℝ) ≤ Real.exp ((η₂ - γ) * q) := by
-      have hc : 0 < η₂ - γ := by linarith
-      have hlim : Filter.Tendsto (fun q : ℕ => ((η₂ - γ) ^ 2 / 4) * (q : ℝ))
-          Filter.atTop Filter.atTop :=
-        Filter.Tendsto.const_mul_atTop (by positivity) tendsto_natCast_atTop_atTop
-      filter_upwards [hlim.eventually_ge_atTop 2] with q hq
-      let x : ℝ := (η₂ - γ) * (q : ℝ) / 2
-      have hx0 : 0 ≤ x := by
-        dsimp only [x]
-        positivity
-      have hexp1 : x ≤ Real.exp x := le_trans (by linarith) (Real.add_one_le_exp x)
-      have hexp2 : x ^ 2 ≤ Real.exp ((η₂ - γ) * (q : ℝ)) := by
-        calc x ^ 2
-            ≤ (Real.exp x) ^ 2 := pow_le_pow_left₀ hx0 hexp1 2
-          _ = Real.exp x * Real.exp x := sq _
-          _ = Real.exp (x + x) := (Real.exp_add x x).symm
-          _ = Real.exp ((η₂ - γ) * (q : ℝ)) := by
-              congr 1
-              dsimp only [x]
-              ring
-      have hquad : 2 * (q : ℝ) ≤ x ^ 2 := by
-        have hsq : x ^ 2 = (((η₂ - γ) ^ 2 / 4) * (q : ℝ)) * (q : ℝ) := by
-          dsimp only [x]
-          ring
-        rw [hsq]
-        exact mul_le_mul_of_nonneg_right hq (Nat.cast_nonneg q)
-      exact hquad.trans hexp2
-    filter_upwards [h1.eventually_ge_atTop 2, h2] with q hq1 hq2'
-    have hpart1 : 2 * Real.exp (lamX * q) ≤ Real.exp (η₂ * q) := by
-      calc 2 * Real.exp (lamX * q)
-          ≤ Real.exp ((η₂ - lamX) * q) * Real.exp (lamX * q) :=
-            mul_le_mul_of_nonneg_right hq1 (Real.exp_pos _).le
-        _ = Real.exp (η₂ * q) := by
-            rw [← Real.exp_add]
-            congr 1
-            ring
-    have hpart2 : 2 * ((q : ℝ) * Real.exp (γ * q)) ≤ Real.exp (η₂ * q) := by
-      calc 2 * ((q : ℝ) * Real.exp (γ * q))
-          = (2 * (q : ℝ)) * Real.exp (γ * q) := by ring
-        _ ≤ Real.exp ((η₂ - γ) * q) * Real.exp (γ * q) :=
-            mul_le_mul_of_nonneg_right hq2' (Real.exp_pos _).le
-        _ = Real.exp (η₂ * q) := by
-            rw [← Real.exp_add]
-            congr 1
-            ring
-    linarith
+  have hev_dom := eventually_exp_add_mul_exp_le (α := lamX) (by dsimp only [lamX]; linarith) hγη₂
   have hevY_half : ∀ᶠ q : ℕ in Filter.atTop,
       ((markovShift T).blockCount (q / 2) : ℝ) ≤ Real.exp (2 * γ * ((q / 2 : ℕ) : ℝ)) := by
     have ht : Filter.Tendsto (fun q : ℕ => q / 2) Filter.atTop Filter.atTop :=
@@ -1584,7 +1402,6 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
       X.leastPeriodCount q ≤ Nat.card (SafePeriodic T u hu.choose (D + 1 + a.length) q) := by
     intro q hq
     rcases hQ₀ q hq with ⟨hqDD, hXle, hYhalf, hdom⟩
-    have hqpos : 1 ≤ q := by nlinarith
     let goodC : Finset (List V) := (codewords q).filter fun c =>
       ∃ hc : 0 < c.length, HasLeastPeriod (periodicSeq c hc) q
     let badC : Finset (List V) := (codewords q).filter fun c =>
@@ -1593,7 +1410,7 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
       simpa [goodC, badC] using (Finset.card_filter_add_card_filter_not (s := codewords q)
         (p := fun c => ∃ hc : 0 < c.length, HasLeastPeriod (periodicSeq c hc) q)).symm
     have hbad_le : badC.card ≤ q * (markovShift T).blockCount (q / 2) :=
-      card_nonPrimitive_closedWalks_le hqpos (codewords q) fun c hc => by
+      card_nonPrimitive_closedWalks_le (codewords q) fun c hc => by
         rcases hcode_all hqDD c hc with ⟨hl, hcl, _⟩
         exact ⟨hl, hcl⟩
     have hgood_le : goodC.card ≤ Nat.card (SafePeriodic T u hu.choose (D + 1 + a.length) q) := by
@@ -1609,35 +1426,24 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
       have hinj : Function.Injective inj := by
         intro c₁ c₂ heq
         apply Subtype.ext
-        have hseq := congrArg Subtype.val heq
         have h1 := (hcode_all hqDD c₁.val (Finset.mem_filter.mp c₁.property).left).left
         have h2 := (hcode_all hqDD c₂.val (Finset.mem_filter.mp c₂.property).left).left
-        have hblk := congrArg (fun y => block y 0 q) hseq
+        have hblk := congrArg (fun y => block y.val 0 q) heq
         dsimp only [inj] at hblk
-        have hblk_aux : ∀ (w : List V) (hw : 0 < w.length), w.length = q →
-            block (periodicSeq w hw) 0 q = w := by
-          intro w hw hlen
-          rw [← hlen]
-          exact block_periodicSeq_zero w hw
-        have hblk1 := hblk_aux c₁.val (Finset.mem_filter.mp c₁.property).right.choose h1
-        have hblk2 := hblk_aux c₂.val (Finset.mem_filter.mp c₂.property).right.choose h2
+        have hblk1 := (congrArg (block (periodicSeq c₁.val
+          (Finset.mem_filter.mp c₁.property).right.choose) 0) h1.symm).trans
+            (block_periodicSeq_zero c₁.val _)
+        have hblk2 := (congrArg (block (periodicSeq c₂.val
+          (Finset.mem_filter.mp c₂.property).right.choose) 0) h2.symm).trans
+            (block_periodicSeq_zero c₂.val _)
         exact hblk1.symm.trans (hblk.trans hblk2)
-      have hcard_eq : goodC.card = Nat.card goodC := by
-        rw [Nat.card_eq_fintype_card, Fintype.card_coe]
-      rw [hcard_eq]
+      rw [← Fintype.card_coe, ← Nat.card_eq_fintype_card]
       exact Nat.card_le_card_of_injective inj hinj
-    have hXper_le : X.leastPeriodCount q ≤ X.blockCount q := by
-      rw [Subshift.leastPeriodCount_eq_card, Subshift.blockCount_eq_card]
-      have _ : Finite (X.blocks q) := (X.blocks_finite q).to_subtype
-      let f : {x : ℤ → A // x ∈ X ∧ HasLeastPeriod x q} → X.blocks q :=
-        fun x => ⟨block x.val 0 q, X.block_mem_language x.property.left 0 q, length_block _ _ _⟩
-      refine Nat.card_le_card_of_injective f fun x₁ x₂ heq => Subtype.ext ?_
-      exact isPeriodic_eq_of_block_eq x₁.property.right.left x₂.property.right.left 0
-        (congrArg (fun w => w.val) heq)
+    have hXper_le : X.leastPeriodCount q ≤ X.blockCount q := X.leastPeriodCount_le_blockCount q
     have hγhalf : 2 * γ * ((q / 2 : ℕ) : ℝ) ≤ γ * q := by
-      have hγpos : 0 ≤ γ := by linarith
       have hle : (2 : ℝ) * ((q / 2 : ℕ) : ℝ) ≤ (q : ℝ) := by exact_mod_cast Nat.mul_div_le q 2
-      nlinarith
+      rw [show 2 * γ * ((q / 2 : ℕ) : ℝ) = γ * ((2 : ℝ) * ((q / 2 : ℕ) : ℝ)) by ring]
+      exact mul_le_mul_of_nonneg_left hle (by linarith)
     have hYhalf' : ((markovShift T).blockCount (q / 2) : ℝ) ≤ Real.exp (γ * q) :=
       hYhalf.trans (Real.exp_le_exp.mpr hγhalf)
     have hineqR : (X.blockCount q : ℝ) + (badC.card : ℝ) ≤ ((codewords q).card : ℝ) := by
@@ -1662,19 +1468,21 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
   have huR_cl := isClosedWalk_repeatWord hu hR_pos
   have hu2R_cl := isClosedWalk_repeatWord hu (by omega : 1 ≤ 2 * R)
   have hw₀_cl : IsClosedWalk T w₀ := by
-    have h1 := isClosedWalk_append ha huR_cl.left (huR_cl.right.trans (hu0.trans ha0.symm))
-    have h10 : (a ++ repeatWord u R)[0]'h1.choose = v₀ := by
-      rw [List.getElem_append_left ha.choose, ha0]
-    have h2 := isClosedWalk_append h1 ha (ha0.trans h10.symm)
-    have h20 : (a ++ repeatWord u R ++ a)[0]'h2.choose = v₀ := by
-      rw [List.getElem_append_left h1.choose, h10]
-    have h3 := isClosedWalk_append h2 huR_cl.left (huR_cl.right.trans (hu0.trans h20.symm))
-    have h30 : (a ++ repeatWord u R ++ a ++ repeatWord u R)[0]'h3.choose = v₀ := by
-      rw [List.getElem_append_left h2.choose, h20]
-    have h4 := isClosedWalk_append h3 ha (ha0.trans h30.symm)
-    have h40 : (a ++ repeatWord u R ++ a ++ repeatWord u R ++ a)[0]'h4.choose = v₀ := by
-      rw [List.getElem_append_left h3.choose, h30]
-    exact isClosedWalk_append h4 hu2R_cl.left (hu2R_cl.right.trans (hu0.trans h40.symm))
+    have hflat : w₀ = [a, repeatWord u R, a, repeatWord u R, a, repeatWord u (2 * R)].flatten := by
+      simp [w₀, List.append_assoc]
+    rw [hflat]
+    have ⟨hcl, _⟩ := isClosedWalk_flatten_at (T := T) (v₀ := v₀)
+      [a, repeatWord u R, a, repeatWord u R, a, repeatWord u (2 * R)] (List.cons_ne_nil _ _)
+      fun w hw => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+        rcases hw with rfl | rfl | rfl | rfl | rfl | rfl
+        · exact ⟨ha, ha0⟩
+        · exact ⟨huR_cl.left, huR_cl.right.trans hu0⟩
+        · exact ⟨ha, ha0⟩
+        · exact ⟨huR_cl.left, huR_cl.right.trans hu0⟩
+        · exact ⟨ha, ha0⟩
+        · exact ⟨hu2R_cl.left, hu2R_cl.right.trans hu0⟩
+    exact hcl
   have hw₀_prim : IsPrimitive w₀ :=
     isPrimitive_triple_marker hu.choose ha_not_u (by dsimp only [M_R] at hRp_ge; omega)
   let _ : LinearOrder V := LinearOrder.lift' (Fintype.equivFin V) (Fintype.equivFin V).injective
@@ -1693,11 +1501,9 @@ theorem exists_markerCodeData [Finite A] [Finite V] {X : Subshift A} {T : V → 
     u := u
     hu := hu
     a := a
-    ha := ha
     ha_len := ha_len
     ha_not_u := ha_not_u
     D := D
-    hDa := hDa
     η₂ := η₂
     hη₂_gt := by rw [hhX, WithBot.coe_lt_coe]; exact hXη₂
     codewords := codewords

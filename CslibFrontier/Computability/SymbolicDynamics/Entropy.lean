@@ -128,6 +128,29 @@ theorem blockCount_mono [Finite A] {X Y : Subshift A}
     ⟨w.val, by rcases w.property.left with ⟨x, hx, hocc⟩; exact ⟨x, hXY hx, hocc⟩, w.property.right⟩
   exact Nat.card_le_card_of_injective incl fun _ _ h => Subtype.ext (congrArg (fun z => z.val) h)
 
+theorem blockCount_le_of_le [Finite A] (X : Subshift A) {m n : ℕ} (hmn : m ≤ n) :
+    X.blockCount m ≤ X.blockCount n := by
+  have _ : Finite (X.blocks n) := (X.blocks_finite n).to_subtype
+  have hex : ∀ w : X.blocks m, ∃ w' : X.blocks n, w'.val.take m = w.val := fun w => by
+    rcases X.mem_language_iff.mp w.property.left with ⟨y, hy, hy0⟩
+    refine ⟨⟨block y 0 n, X.block_mem_language hy 0 n, length_block _ _ _⟩, ?_⟩
+    rw [block_take, Nat.min_eq_left hmn]
+    rwa [w.property.right] at hy0
+  choose ext hext using hex
+  rw [blockCount_eq_card, blockCount_eq_card]
+  refine Nat.card_le_card_of_injective ext fun w₁ w₂ heq => Subtype.ext ?_
+  rw [← hext w₁, ← hext w₂, heq]
+
+theorem leastPeriodCount_le_blockCount [Finite A] (X : Subshift A) (q : ℕ) :
+    X.leastPeriodCount q ≤ X.blockCount q := by
+  rw [leastPeriodCount_eq_card, blockCount_eq_card]
+  have _ : Finite (X.blocks q) := (X.blocks_finite q).to_subtype
+  let f : {x : ℤ → A // x ∈ X ∧ HasLeastPeriod x q} → X.blocks q :=
+    fun x => ⟨block x.val 0 q, X.block_mem_language x.property.left 0 q, length_block _ _ _⟩
+  refine Nat.card_le_card_of_injective f fun x₁ x₂ heq => Subtype.ext ?_
+  exact isPeriodic_eq_of_block_eq x₁.property.right.left x₂.property.right.left 0
+    (congrArg (fun w => w.val) heq)
+
 theorem blockCount_le_card_of_finite {X : Subshift A}
     (hfin : (X : Set (ℤ → A)).Finite) (n : ℕ) :
     X.blockCount n ≤ Nat.card X := by
@@ -261,24 +284,23 @@ theorem topEntropy_nonneg [Finite A] {X : Subshift A} (hX : (X : Set (ℤ → A)
     div_nonneg (Real.log_nonneg (by exact_mod_cast X.blockCount_pos_of_nonempty hX n))
       (Nat.cast_nonneg n)
 
-theorem topEntropy_le_log_card [Finite A] {X : Subshift A} (hX : (X : Set (ℤ → A)).Nonempty) :
+theorem topEntropy_le_log_card [Finite A] (X : Subshift A) :
     X.topEntropy ≤ ((Real.log (Nat.card A) : ℝ) : WithBot ℝ) := by
-  rcases tendsto_log_blockCount_div hX with ⟨r, hr, ht⟩
-  rw [hr, WithBot.coe_le_coe]
-  have hA : (0 : ℝ) < Nat.card A := by
-    rcases hX with ⟨x, _⟩
-    have _ : Nonempty A := ⟨x 0⟩
-    exact Nat.cast_pos.mpr Nat.card_pos
-  refine le_of_tendsto ht ?_
-  filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-  have hpos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
-  have hbc : (0 : ℝ) < X.blockCount n := Nat.cast_pos.mpr (X.blockCount_pos_of_nonempty hX n)
-  have hle : Real.log (X.blockCount n) ≤ n * Real.log (Nat.card A) := by
-    calc Real.log (X.blockCount n)
-        ≤ Real.log (((Nat.card A : ℝ)) ^ n) :=
-          Real.log_le_log hbc (by exact_mod_cast X.blockCount_le_pow n)
-      _ = n * Real.log (Nat.card A) := Real.log_pow _ n
-  exact (div_le_iff₀ hpos).mpr (by linarith)
+  by_cases hX : (X : Set (ℤ → A)).Nonempty
+  · rcases tendsto_log_blockCount_div hX with ⟨r, hr, ht⟩
+    rw [hr, WithBot.coe_le_coe]
+    refine le_of_tendsto ht ?_
+    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    have hpos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+    have hbc : (0 : ℝ) < X.blockCount n := Nat.cast_pos.mpr (X.blockCount_pos_of_nonempty hX n)
+    have hle : Real.log (X.blockCount n) ≤ n * Real.log (Nat.card A) := by
+      calc Real.log (X.blockCount n)
+          ≤ Real.log (((Nat.card A : ℝ)) ^ n) :=
+            Real.log_le_log hbc (by exact_mod_cast X.blockCount_le_pow n)
+        _ = n * Real.log (Nat.card A) := Real.log_pow _ n
+    exact (div_le_iff₀ hpos).mpr (by linarith)
+  · rw [(topEntropy_eq_bot_iff X).mpr (Set.not_nonempty_iff_eq_empty.mp hX)]
+    exact bot_le
 
 theorem topEntropy_mono [Finite A] {X Y : Subshift A}
     (hXY : (X : Set (ℤ → A)) ⊆ (Y : Set (ℤ → A))) :
@@ -300,9 +322,9 @@ theorem topEntropy_mono [Finite A] {X Y : Subshift A}
 
 theorem blockCount_image_le [Finite A] {X : Subshift A} {Y : Subshift B}
     (f : ShiftHom X Y) :
-    ∃ C : ℕ, ∀ n : ℕ, 1 ≤ n → f.image.blockCount n ≤ X.blockCount (n + C) := by
+    ∃ C : ℕ, ∀ n : ℕ, f.image.blockCount n ≤ X.blockCount (n + C) := by
   rcases f.isSlidingBlockCode with ⟨m, a, hrule⟩
-  refine ⟨m + a, fun n hn => ?_⟩
+  refine ⟨m + a, fun n => ?_⟩
   have _ : Finite (X.blocks (n + (m + a))) := (X.blocks_finite _).to_subtype
   have hpre : ∀ w : f.image.blocks n, ∃ u : X.blocks (n + (m + a)),
       ∀ x : X, block x.val (-(m : ℤ)) (n + (m + a)) = u.val → block (f x).val 0 n = w.val := by
@@ -369,7 +391,7 @@ theorem topEntropy_image_le [Finite A] [Finite B] {X : Subshift A} {Y : Subshift
     have hposI : (0 : ℝ) < f.image.blockCount n :=
       Nat.cast_pos.mpr (f.image.blockCount_pos_of_nonempty hIm n)
     have hlog : Real.log (f.image.blockCount n) ≤ Real.log (X.blockCount (n + C)) :=
-      Real.log_le_log hposI (by exact_mod_cast hC n hn)
+      Real.log_le_log hposI (by exact_mod_cast hC n)
     have hsimp : Real.log (X.blockCount (n + C)) / (n + C) * (((n + C : ℕ) : ℝ) / n) =
         Real.log (X.blockCount (n + C)) / n := by
       rw [Nat.cast_add] at hnc0 ⊢

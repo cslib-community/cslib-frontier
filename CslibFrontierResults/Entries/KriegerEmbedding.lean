@@ -8,6 +8,8 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.SymbolicDynamics.KriegerEmbedding
+import CslibFrontier.Computability.SymbolicDynamics.Marker
+import CslibFrontier.Computability.SymbolicDynamics.MarkovShift
 
 /-! # Krieger's embedding theorem for mixing shifts of finite type -/
 
