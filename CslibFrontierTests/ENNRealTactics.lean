@@ -105,6 +105,25 @@ example {q : ℕ} [Fact q.Prime] [Fintype α] [Nonempty α] (k : ℕ+) (p : PMF 
       (p true).toNNReal ≤ ((k : ℕ) : ℝ≥0)⁻¹ :=
   ⟨by ennreal_to_nnreal using hq, by ennreal_to_nnreal using hc, by ennreal_to_nnreal using hk⟩
 
+-- `(1 : ℝ≥0∞)⁻¹` exercises `1 ≠ 0` without leaving an unassigned type metavariable.
+example (p : PMF Bool) (h : p true ≤ (1 : ℝ≥0∞)⁻¹ + 1 / 1) :
+    (p true).toNNReal ≤ (1 : ℝ≥0)⁻¹ + 1 / 1 := by
+  ennreal_to_nnreal using h
+
+-- Non-canonical `HAdd ℝ≥0∞` is rejected by the fast prover and falls back cleanly.
+example : (2 : ℝ≥0∞) ≤ @HAdd.hAdd ℝ≥0∞ ℝ≥0∞ ℝ≥0∞ ⟨fun _ _ => ⊤⟩ 1 1 := by
+  fail_if_success ennreal_to_nnreal
+  exact le_top
+
+-- Repeated subexpressions and nested/sibling `Finset.sum`/`Finset.prod` binders never leak fvars.
+example (f : ι → PMF α) (s t : Finset ι) (a : α) (x : ℝ≥0∞) (hx : x < 1)
+    (h : ((∑ i ∈ s, ∏ j ∈ t, (f i a + f j a)) + (∑ i ∈ s, ∏ j ∈ t, (f i a + f j a))) +
+      (∑ i ∈ t, f i a) ≤ x) :
+    ((∑ i ∈ s, (∏ j ∈ t, (f i a + f j a)).toNNReal) +
+      (∑ i ∈ s, (∏ j ∈ t, (f i a + f j a)).toNNReal)) + (∑ i ∈ t, (f i a).toNNReal) ≤
+      x.toNNReal := by
+  ennreal_to_nnreal using h
+
 end CslibFrontierTests.ENNRealToNNReal
 end Section_ENNRealToNNReal
 
