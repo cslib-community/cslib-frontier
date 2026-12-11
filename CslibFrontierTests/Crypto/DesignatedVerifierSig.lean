@@ -501,7 +501,6 @@ theorem dleqVRFVerify_rejects_outOfRange_and_tampered_response
     simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, hne, decide_false,
       Bool.and_false, Bool.false_and]
 
-
 end CslibFrontierTests.Crypto.Protocols.DLEQVRF
 
 end

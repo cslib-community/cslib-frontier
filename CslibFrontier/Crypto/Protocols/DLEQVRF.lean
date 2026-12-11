@@ -216,7 +216,7 @@ end FiatShamirVRF
 
 section DDHPseudorandomness
 
-variable {q : ℕ} {G C : Type} [AddCommGroup G] [Module (ZMod q) G]
+variable {q : ℕ} {G : Type} [AddCommGroup G] [Module (ZMod q) G]
 
 /-- Pre-output real DLEQ-VRF experiment: draw `sk ← $ᵗ ZMod q` and `u ← $ᵗ G`, and run `D` on
 `(sk • g, u, sk • u)`. -/

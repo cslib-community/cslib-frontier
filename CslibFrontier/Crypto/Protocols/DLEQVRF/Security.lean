@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
@@ -15,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -96,7 +96,7 @@ random-input, non-adaptive programmable-ROM pseudorandomness**:
   19.10, pp. 777–778) for the Chaum–Pedersen protocol.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.DLEQVRF
 
@@ -194,14 +194,14 @@ enc_structure encDLEQVRFChallenge (F : PrimeOrderGroupFamily) : DLEQVRFChallenge
 
 /-- Lazy word random oracle answering every `List Bool` query with a memoized uniform `m`-bit
 string sampled by `BitString.sampleList m`. -/
-noncomputable def dleqWordRO (m : ℕ) (req : Unit × List Bool) :
+@[expose] noncomputable def dleqWordRO (m : ℕ) (req : Unit × List Bool) :
     StateT (List (List Bool × List Bool)) ProbComp (List Bool) :=
   Cslib.memoize (fun _ => BitString.sampleList m) req.2
 
 /-- Fair-coin word-level key generation for the DLEQ-VRF over `F`: sample `sk ← F.sampleExp n d`
 (within statistical distance `1 / 2 ^ n` of uniform on `ZMod (F.order d)`) and compute the encoded
 public key `F.smul (d, sk, F.encode d (F.generator d))`. -/
-noncomputable def dleqVRFKeyGen (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+@[expose] noncomputable def dleqVRFKeyGen (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
     ProbComp DLEQVRFKeyPair := do
   let sk ← F.sampleExp n d
   return { secretKey := sk, publicKey := F.smul (d, sk, F.encode d (F.generator d)) }
@@ -210,7 +210,7 @@ noncomputable def dleqVRFKeyGen (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Des
 compute `pk = sk • g` and `output = sk • input`, sample commitment nonce `r ← F.sampleExp n d`,
 query the word random oracle at `encDLEQHashQuery` reading `chalLen n` bits, and return `output`
 with `response = (r + ofBits cWord * sk) % F.order d`. -/
-noncomputable def dleqVRFEval (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ)
+@[expose] noncomputable def dleqVRFEval (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ)
     (d : F.Desc) (sk : ℕ) (input : List Bool) : WordOracleComp Unit DLEQVRFEvalOutput := do
   let q := F.order d
   let pk := F.smul (d, sk, F.encode d (F.generator d))
@@ -228,7 +228,7 @@ noncomputable def dleqVRFEval (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ
 /-- Word-level ROM verification for the DLEQ-VRF over `F`: query the random oracle at
 `encDLEQHashQuery` reading `chalLen n` bits and check canonical range `proof.response < F.order d`
 together with the two Chaum–Pedersen equations `z • g = t₁ + c • pk` and `z • u = t₂ + c • γ`. -/
-def dleqVRFVerify (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+@[expose] def dleqVRFVerify (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (pk input output : List Bool) (proof : DLEQVRFProof) : WordOracleComp Unit Bool := do
   let q := F.order d
   let query := encDLEQHashQuery F
@@ -246,7 +246,7 @@ def dleqVRFVerify (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ) 
 /-- Fair-coin witness-free Chaum–Pedersen proof simulator on words: sample `z ← F.sampleExp n d`
 and compute `commitBase = z • g - c • pk` and `commitInput = z • input - c • output` using
 `negC = F.order d - ofBits cWord % F.order d`. -/
-noncomputable def dleqVRFSimProof (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+@[expose] noncomputable def dleqVRFSimProof (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (pk input output cWord : List Bool) : ProbComp DLEQVRFProof := do
   let q := F.order d
   let z ← F.sampleExp n d
@@ -257,16 +257,12 @@ noncomputable def dleqVRFSimProof (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.D
 
 /-! ### Completeness of honest and simulated proofs -/
 
-private theorem natCast_sub_mod_eq_neg {q : ℕ} [NeZero q] (c : ℕ) :
-    ((q - c % q : ℕ) : ZMod q) = -(c : ZMod q) := by
-  have hle : c % q ≤ q := (Nat.mod_lt c (NeZero.pos q)).le
-  rw [Nat.cast_sub hle, ZMod.natCast_self, zero_sub, ZMod.natCast_mod]
-
 private theorem add_smul_sub_mod {F : PrimeOrderGroupFamily} (d : F.Desc) (z c : ℕ)
     (x y : F.Carrier d) :
     F.add (d, F.smul (d, z, F.encode d x), F.smul (d, F.order d - c % F.order d, F.encode d y)) =
       F.encode d ((z : ZMod (F.order d)) • x - (c : ZMod (F.order d)) • y) := by
-  rw [F.smul_encode, F.smul_encode, F.add_encode, natCast_sub_mod_eq_neg, neg_smul, sub_eq_add_neg]
+  rw [F.smul_encode, F.smul_encode, F.add_encode, ZMod.natCast_sub_mod_eq_neg, neg_smul,
+    sub_eq_add_neg]
 
 private theorem run_dleqWordRO (m : ℕ) (q : List Bool)
     (cache : List (List Bool × List Bool)) :
@@ -403,10 +399,10 @@ theorem dleqVRFVerify_of_simProof (F : PrimeOrderGroupFamily) (chalLen : ℕ →
     (PMF.bind_const _ _)
   have hzlt : z < F.order d := F.lt_order_of_mem_support_sampleExp hz
   have hcons : ∀ q, ((q, cWord) :: cache).lookup q = some cWord := fun q => by simp [List.lookup]
-  rw [runState_dleqVRFVerify_of_lookup _ _ _ _ _ _ _ _ _ _ (hcons _)]
-  simp only [List.take_of_length_le hc, F.smul_encode, F.add_encode, natCast_sub_mod_eq_neg,
-    neg_smul, add_assoc, neg_add_cancel, add_zero, hzlt, decide_true, Bool.and_self,
-    ProbComp.eval_pure, PMF.pure_bind]
+  rw [runState_dleqVRFVerify_of_lookup _ _ _ _ _ _ _ _ _ _ (hcons _), add_smul_sub_mod,
+    add_smul_sub_mod]
+  simp only [List.take_of_length_le hc, F.smul_encode, F.add_encode, sub_add_cancel, hzlt,
+    decide_true, Bool.and_self, ProbComp.eval_pure, PMF.pure_bind]
 
 /-! ### Uniform strict-(oracle-)PPT certificates for the scheme algorithms -/
 
@@ -471,7 +467,7 @@ DLEQ-VRF: draw `d ← setup n`, generate `(sk, pk)` via `dleqVRFKeyGen`, sample 
 `u = inputExp • g` via `F.sampleExp n d`, run `dleqVRFEval` against `dleqWordRO (chalLen n)` from
 the empty cache, and run `A` on `encDLEQVRFChallenge` with the resulting lazy random-oracle
 cache. -/
-noncomputable def dleqVRFRealWordGame (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+@[expose] noncomputable def dleqVRFRealWordGame (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (chalLen : ℕ → ℕ) (A : OracleDistinguisher) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
     let keyPair ← dleqVRFKeyGen F n d
@@ -493,8 +489,8 @@ independent random group elements `u = inputExp • g` and `γ = outputExp • g
 draw a uniform challenge word `cWord ← BitString.sampleList (chalLen n)`, simulate a proof via
 `dleqVRFSimProof`, program the lazy random oracle at the challenge query with `cWord`, and run `A`
 on `encDLEQVRFChallenge`. -/
-noncomputable def dleqVRFRandomWordGame (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    (chalLen : ℕ → ℕ) (A : OracleDistinguisher) (n : ℕ) : Game :=
+@[expose] noncomputable def dleqVRFRandomWordGame (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (chalLen : ℕ → ℕ) (A : OracleDistinguisher) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => do
     let keyPair ← dleqVRFKeyGen F n d
     let inputExp ← F.sampleExp n d
@@ -597,27 +593,32 @@ private def mkRunInput (F : PrimeOrderGroupFamily)
   { secParam := x.secParam, challengeWord := encDLEQVRFChallenge F challenge,
     programmedQuery := query, programmedReply := cWord }
 
+attribute [local fun_prop] PrimeOrderGroupFamily.encDDHInput_secParam_polyTime
+  PrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime
+  PrimeOrderGroupFamily.encDDHInput_leftPublic_polyTime
+  PrimeOrderGroupFamily.encDDHInput_rightPublic_polyTime
+  PrimeOrderGroupFamily.encDDHInput_candidateShared_polyTime
+
 private theorem computableInPolyTime_mkRunInput (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun p : DLEQChalStage F × DLEQVRFProof => mkRunInput F p.1.ddh p.1.cWord p.2)
       (encProd (encDLEQChalStage F) encDLEQVRFProof) encDLEQRunInput := by
-  have hs : ComputableInPolyTime (Prod.fst : DLEQChalStage F × DLEQVRFProof → DLEQChalStage F)
-      (encProd (encDLEQChalStage F) encDLEQVRFProof) (encDLEQChalStage F) := .fst _ _
-  have hproof : ComputableInPolyTime (Prod.snd : DLEQChalStage F × DLEQVRFProof → DLEQVRFProof)
-      (encProd (encDLEQChalStage F) encDLEQVRFProof) encDLEQVRFProof := .snd _ _
-  have hx := encDLEQChalStage_ddh_polyTime F hs
-  have hcWord := encDLEQChalStage_cWord_polyTime F hs
-  have hd := F.encDDHInput_groupParameters_polyTime hx
-  have hpk := F.encDDHInput_leftPublic_polyTime hx
-  have hin := F.encDDHInput_rightPublic_polyTime hx
-  have hout := F.encDDHInput_candidateShared_polyTime hx
-  have hquery := (encDLEQHashQuery_mk_polyTime F hd hin hpk hout
-    (encDLEQVRFProof_commitBase_polyTime hproof)
-    (encDLEQVRFProof_commitInput_polyTime hproof)).of_enc_eq (encD := encBits)
-    fun _ => encBits_apply _
-  have hchall := (encDLEQVRFChallenge_mk_polyTime F hd hpk hin hout hproof).of_enc_eq
-    (encD := encBits) fun _ => encBits_apply _
-  exact encDLEQRunInput_mk_polyTime (F.encDDHInput_secParam_polyTime hx) hchall hquery hcWord
+  have hquery : ComputableInPolyTime (fun p : DLEQChalStage F × DLEQVRFProof =>
+      encDLEQHashQuery F ⟨p.1.ddh.groupParameters,
+        F.encode p.1.ddh.groupParameters p.1.ddh.rightPublic,
+        F.encode p.1.ddh.groupParameters p.1.ddh.leftPublic,
+        F.encode p.1.ddh.groupParameters p.1.ddh.candidateShared,
+        p.2.commitBase, p.2.commitInput⟩)
+      (encProd (encDLEQChalStage F) encDLEQVRFProof) encBits :=
+    (by fun_prop : ComputableInPolyTime _ _ (encDLEQHashQuery F)).encoding_comp
+  have hchall : ComputableInPolyTime (fun p : DLEQChalStage F × DLEQVRFProof =>
+      encDLEQVRFChallenge F ⟨p.1.ddh.groupParameters,
+        F.encode p.1.ddh.groupParameters p.1.ddh.leftPublic,
+        F.encode p.1.ddh.groupParameters p.1.ddh.rightPublic,
+        F.encode p.1.ddh.groupParameters p.1.ddh.candidateShared, p.2⟩)
+      (encProd (encDLEQChalStage F) encDLEQVRFProof) encBits :=
+    (by fun_prop : ComputableInPolyTime _ _ (encDLEQVRFChallenge F)).encoding_comp
+  exact encDLEQRunInput_mk_polyTime (by fun_prop) hchall hquery (by fun_prop)
 
 private noncomputable def runDLEQWordRO (chalLen : ℕ → ℕ) (A : OracleDistinguisher)
     (r : DLEQRunInput) : ProbComp Bool :=
@@ -635,29 +636,14 @@ private theorem isPPTOn_simAndRun {F : PrimeOrderGroupFamily} {chalLen : ℕ →
           (F.encode s.ddh.groupParameters s.ddh.rightPublic)
           (F.encode s.ddh.groupParameters s.ddh.candidateShared) s.cWord
       runDLEQWordRO chalLen A r) := by
-  have hx := encDLEQChalStage_ddh_polyTime F (.id' (encIn := encDLEQChalStage F))
-  have hc := encDLEQChalStage_cWord_polyTime F (.id' (encIn := encDLEQChalStage F))
   have hsim : IsPPTOn (encDLEQChalStage F) encDLEQVRFProof
       fun s => dleqVRFSimProof F s.ddh.secParam s.ddh.groupParameters
         (F.encode s.ddh.groupParameters s.ddh.leftPublic)
         (F.encode s.ddh.groupParameters s.ddh.rightPublic)
-        (F.encode s.ddh.groupParameters s.ddh.candidateShared) s.cWord :=
-    isPPTOn_dleqVRFSimProof
-      (F.encDDHInput_secParam_polyTime hx)
-      (F.encDDHInput_groupParameters_polyTime hx)
-      (F.encDDHInput_leftPublic_polyTime hx)
-      (F.encDDHInput_rightPublic_polyTime hx)
-      (F.encDDHInput_candidateShared_polyTime hx) hc
-  have hrun : IsPPTOn encDLEQRunInput encBool (runDLEQWordRO chalLen A) :=
-    (isPPTOn_run_dleqWordRO hchal hA).map (.fst _ _)
-  have h1 : IsPPTOn (encDLEQChalStage F) encDLEQRunInput
-      (fun s => (fun proof => mkRunInput F s.ddh s.cWord proof) <$>
-        dleqVRFSimProof F s.ddh.secParam s.ddh.groupParameters
-          (F.encode s.ddh.groupParameters s.ddh.leftPublic)
-          (F.encode s.ddh.groupParameters s.ddh.rightPublic)
-          (F.encode s.ddh.groupParameters s.ddh.candidateShared) s.cWord) :=
-    hsim.map_with (computableInPolyTime_mkRunInput F)
-  exact h1.bind hrun
+        (F.encode s.ddh.groupParameters s.ddh.candidateShared) s.cWord := by
+    realize_ppt
+  exact (hsim.map_with (computableInPolyTime_mkRunInput F)).bind
+    ((isPPTOn_run_dleqWordRO hchal hA).map (by fun_prop))
 
 /-- `dleqVRFToDDH` is uniform strict PPT whenever `chalLen` is unary-polytime and `A` is uniform
 strict oracle-PPT. -/
@@ -667,7 +653,6 @@ theorem isPPT_dleqVRFToDDH {F : PrimeOrderGroupFamily} {chalLen : ℕ → ℕ}
     (dleqVRFToDDH F chalLen A).IsPPT := by
   have hchalStep : IsPPTOn F.encDDHInput (encDLEQChalStage F)
       fun x => (DLEQChalStage.mk x) <$> BitString.sampleList (chalLen x.secParam) := by
-    have _ := F.encDDHInput_secParam_polyTime .id'
     realize_ppt
   refine (hchalStep.bind (isPPTOn_simAndRun hchal hA)).congr fun x => ?_
   simp only [dleqVRFToDDH, runDLEQWordRO, mkRunInput, ProbComp.eval_bind, ProbComp.eval_map,
@@ -751,77 +736,53 @@ private theorem realWordGameAt_eq (F : PrimeOrderGroupFamily) (chalLen : ℕ →
     congrArg (PMF.bind _) (funext fun b =>
       congrArg (PMF.bind _) (funext fun r =>
         PMF.bind_congr_on_support _ _ _ fun cWord hcWord => ?_)))
-  have hlen : cWord.length = chalLen n := BitString.length_of_mem_support_uniformList hcWord
   have hval : ((r : ZMod (F.order d)) + (ofBits cWord : ZMod (F.order d)) * sk).val =
       (r + ofBits cWord * sk) % F.order d := by
     rw [← Nat.cast_mul, ← Nat.cast_add, ZMod.val_natCast]
-  have hbase : ((r : ZMod (F.order d)) + (ofBits cWord : ZMod (F.order d)) * sk) • F.generator d -
-      (ofBits cWord : ZMod (F.order d)) • ((sk : ZMod (F.order d)) • F.generator d) =
-      (r : ZMod (F.order d)) • F.generator d := by
+  have hcancel (x : F.Carrier d) :
+      ((r : ZMod (F.order d)) + (ofBits cWord : ZMod (F.order d)) * sk) • x -
+        (ofBits cWord : ZMod (F.order d)) • ((sk : ZMod (F.order d)) • x) =
+      (r : ZMod (F.order d)) • x := by
     rw [add_smul, mul_smul, add_sub_cancel_right]
-  have hinput : ((r : ZMod (F.order d)) + (ofBits cWord : ZMod (F.order d)) * sk) •
-        ((b : ZMod (F.order d)) • F.generator d) -
-      (ofBits cWord : ZMod (F.order d)) •
-        ((sk : ZMod (F.order d)) • ((b : ZMod (F.order d)) • F.generator d)) =
-      (r : ZMod (F.order d)) • ((b : ZMod (F.order d)) • F.generator d) := by
-    rw [add_smul, mul_smul, add_sub_cancel_right]
-  simp only [simContinuation, List.take_of_length_le hlen.le, hval, hbase, mul_smul, hinput,
-    PMF.map, Function.comp_def]
+  simp only [simContinuation,
+    List.take_of_length_le (BitString.length_of_mem_support_uniformList hcWord).le,
+    hval, mul_smul, hcancel, PMF.map, Function.comp_def]
 
 private theorem advantage_dleqVRFRealWordGame_ddhRealGame_le (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (chalLen : ℕ → ℕ) (A : OracleDistinguisher) (n : ℕ) :
     Game.advantage (dleqVRFRealWordGame F setup chalLen A n)
       (F.ddhRealGame setup (dleqVRFToDDH F chalLen A) n) ≤ 4 / 2 ^ n := by
   refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  let idealMid : Game :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (BitString.uniformList (chalLen n)).bind fun cWord =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun z =>
-            simContinuation F chalLen A n d (sk • F.generator d) (b • F.generator d)
-              ((sk * b) • F.generator d) cWord z
-  have hleft : Game.advantage
-      (ProbComp.eval (do
-        let keyPair ← dleqVRFKeyGen F n d
-        let inputExp ← F.sampleExp n d
-        let input := F.encode d ((inputExp : ZMod (F.order d)) • F.generator d)
-        let (evalOut, cache) ←
-          ((dleqVRFEval F chalLen n d keyPair.secretKey input).runState
-            (dleqWordRO (chalLen n))).run []
-        let challenge : DLEQVRFChallenge F :=
-          { groupParameters := d, publicKey := keyPair.publicKey, input,
-            output := evalOut.output, proof := evalOut.proof }
-        let (guess, _) ←
-          ((A n (encDLEQVRFChallenge F challenge)).runState (dleqWordRO (chalLen n))).run cache
-        return guess)) idealMid ≤ 3 / 2 ^ n := by
-    rw [realWordGameAt_eq]
-    have hideal : idealMid =
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-              (BitString.uniformList (chalLen n)).bind fun cWord =>
-                simContinuation F chalLen A n d (sk • F.generator d) (b • F.generator d)
-                  ((sk * b) • F.generator d) cWord
-                  (r + (ofBits cWord : ZMod (F.order d)) * sk) := by
-      dsimp only [idealMid]
-      pmf_swap with sk b cWord
-      relabel_uniform (Equiv.subRight ((ofBits cWord : ZMod (F.order d)) * sk))
-      simp only [Equiv.subRight_apply, sub_add_cancel]
-    rw [hideal]
-    exact F.advantage_bind_sampleExp_triple_le n d fun sk b r =>
-      (BitString.uniformList (chalLen n)).bind fun cWord =>
-        simContinuation F chalLen A n d (sk • F.generator d) (b • F.generator d)
-          ((sk * b) • F.generator d) cWord (r + (ofBits cWord : ZMod (F.order d)) * sk)
-  have hright : Game.advantage idealMid
+  rw [realWordGameAt_eq]
+  let k (sk b r : ZMod (F.order d)) : Game :=
+    (BitString.uniformList (chalLen n)).bind fun cWord =>
+      simContinuation F chalLen A n d (sk • F.generator d) (b • F.generator d)
+        ((sk * b) • F.generator d) cWord (r + (ofBits cWord : ZMod (F.order d)) * sk)
+  have hleft := F.advantage_bind_sampleExp_triple_le n d k
+  have hright : Game.advantage
+      ((PMF.uniformOfFintype _).bind fun sk => (PMF.uniformOfFintype _).bind fun b =>
+        (PMF.uniformOfFintype _).bind fun r => k sk b r)
       (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
         (dleqVRFToDDH F chalLen A n d))) ≤ 1 / 2 ^ n := by
-    rw [Game.advantage_comm]
+    have hswap :
+        ((PMF.uniformOfFintype _).bind fun sk => (PMF.uniformOfFintype _).bind fun b =>
+          (PMF.uniformOfFintype _).bind fun r => k sk b r) =
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+            (BitString.uniformList (chalLen n)).bind fun cWord =>
+              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun z =>
+                simContinuation F chalLen A n d (sk • F.generator d) (b • F.generator d)
+                  ((sk * b) • F.generator d) cWord z := by
+      dsimp only [k]
+      pmf_swap with sk b cWord
+      relabel_uniform (Equiv.addRight ((ofBits cWord : ZMod (F.order d)) * sk))
+    rw [hswap, Game.advantage_comm]
     simp only [ddhRealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
     peel_binds
     exact advantage_dleqVRFToDDH_ideal_le F chalLen A n d _ _ _
   calc Game.advantage _ _
       ≤ 3 / (2 : ℝ≥0) ^ n + 1 / 2 ^ n :=
-        (Game.advantage_triangle _ idealMid _).trans (add_le_add hleft hright)
+        (Game.advantage_triangle _ _ _).trans (add_le_add hleft hright)
     _ = 4 / 2 ^ n := by rw [← add_div]; norm_num
 
 private theorem advantage_dleqVRFRandomWordGame_ddhRandomGame_le (F : PrimeOrderGroupFamily)
@@ -829,34 +790,9 @@ private theorem advantage_dleqVRFRandomWordGame_ddhRandomGame_le (F : PrimeOrder
     Game.advantage (dleqVRFRandomWordGame F setup chalLen A n)
       (F.ddhRandomGame setup (dleqVRFToDDH F chalLen A) n) ≤ 3 / 2 ^ n := by
   refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  have hlhs : ProbComp.eval (do
-      let keyPair ← dleqVRFKeyGen F n d
-      let inputExp ← F.sampleExp n d
-      let outputExp ← F.sampleExp n d
-      let input := F.encode d ((inputExp : ZMod (F.order d)) • F.generator d)
-      let output := F.encode d ((outputExp : ZMod (F.order d)) • F.generator d)
-      let cWord ← BitString.sampleList (chalLen n)
-      let proof ← dleqVRFSimProof F n d keyPair.publicKey input output cWord
-      let query := encDLEQHashQuery F
-        { groupParameters := d, input, publicKey := keyPair.publicKey, output,
-          commitBase := proof.commitBase, commitInput := proof.commitInput }
-      let challenge : DLEQVRFChallenge F :=
-        { groupParameters := d, publicKey := keyPair.publicKey, input, output, proof }
-      let (guess, _) ←
-        ((A n (encDLEQVRFChallenge F challenge)).runState (dleqWordRO (chalLen n))).run
-          [(query, cWord)]
-      return guess) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun sk =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun b =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun rγ =>
-            ProbComp.eval (dleqVRFToDDH F chalLen A n d
-              ((sk : ZMod (F.order d)) • F.generator d)
-              ((b : ZMod (F.order d)) • F.generator d)
-              ((rγ : ZMod (F.order d)) • F.generator d)) := by
-    simp only [dleqVRFKeyGen, dleqVRFToDDH, F.smul_encode, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind]
-  rw [hlhs]
-  simpa only [ddhRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform] using
+  simpa only [dleqVRFKeyGen, dleqVRFToDDH, ddhRandomExperiment, F.smul_encode,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
+    PMF.pure_bind] using
     F.advantage_bind_sampleExp_triple_le n d fun sk b rγ =>
       ProbComp.eval (dleqVRFToDDH F chalLen A n d
         (sk • F.generator d) (b • F.generator d) (rγ • F.generator d))
