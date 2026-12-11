@@ -30,7 +30,14 @@ register_result "jain-klauck-santha-decision-tree-direct-sum" where
     Cslib.QueryComplexity.le_randomizedComplexity_tensor,
     Cslib.QueryComplexity.le_randomizedComplexityOn_tensor
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit by reviewer-t1-1c-shard5 on 2026-12-11 at \
+    commit 6234d7e3c2 (not human review). Checked all six theorems and opened totalizeRel, \
+    relProj, IsCoordIndependent, tensorRel, DecisionTree.relComplexity, relRandComplexity, \
+    randomizedComplexity, and randomizedComplexityOn against JainKlauckSantha2010 \
+    arXiv:1004.0105v1 (https://arxiv.org/pdf/1004.0105v1.pdf, SHA-256 253b1cd0): Section 3 \
+    Theorem 1 (p. 3), Corollary 1 (p. 5), and Section 4 Theorem 2 (p. 5). IPL 110(20) journal \
+    pagination was not inspected."
   scope := "Proves the deterministic direct-sum lower bound ∑ j, D(R^{(j)}) ≤ D(R) for \
     coordinate-independent relations, exact additivity D(R^{⊗ J}) = |J| · D(R) for finite tensor \
     powers of (possibly partial) relations and total functions, and the bounded-error randomized \
