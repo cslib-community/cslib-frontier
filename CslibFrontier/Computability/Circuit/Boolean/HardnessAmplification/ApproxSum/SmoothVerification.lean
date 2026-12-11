@@ -194,24 +194,11 @@ theorem abs_clauseViol3_sub_roundBit_le (u : Fin 3 → ℝ) (s : Fin 3 → Bool)
       mul_nonneg (by linarith [abs_nonneg (δ 0), abs_nonneg (δ 1), abs_nonneg (δ 2)])
         (by positivity)
     linarith [hcub 0, hcub 1, hcub 2]
-  have hmul3 (x y z ax ay az : ℝ) (hx : |x| ≤ ax) (hy : |y| ≤ ay) (hz : |z| ≤ az) :
+  have hmul3 {x y z ax ay az : ℝ} (hx : |x| ≤ ax) (hy : |y| ≤ ay) (hz : |z| ≤ az) :
       |x * y * z| ≤ ax * ay * az := by
     rw [abs_mul, abs_mul]
     exact mul_le_mul (mul_le_mul hx hy (abs_nonneg _) ((abs_nonneg _).trans hx)) hz (abs_nonneg _)
       (mul_nonneg ((abs_nonneg _).trans hx) ((abs_nonneg _).trans hy))
-  have hm1 : |δ 0 * a 1 * a 2| ≤ |δ 0| := by
-    simpa only [mul_one] using hmul3 _ _ _ _ _ _ le_rfl (ha_abs 1) (ha_abs 2)
-  have hm2 : |a 0 * δ 1 * a 2| ≤ |δ 1| := by
-    simpa only [one_mul, mul_one] using hmul3 _ _ _ _ _ _ (ha_abs 0) le_rfl (ha_abs 2)
-  have hm3 : |a 0 * a 1 * δ 2| ≤ |δ 2| := by
-    simpa only [one_mul] using hmul3 _ _ _ _ _ _ (ha_abs 0) (ha_abs 1) le_rfl
-  have hm4 : |δ 0 * δ 1 * a 2| ≤ |δ 0| * |δ 1| := by
-    simpa only [mul_one] using hmul3 _ _ _ _ _ _ le_rfl le_rfl (ha_abs 2)
-  have hm5 : |δ 0 * a 1 * δ 2| ≤ |δ 0| * |δ 2| := by
-    simpa only [mul_one] using hmul3 _ _ _ _ _ _ le_rfl (ha_abs 1) le_rfl
-  have hm6 : |a 0 * δ 1 * δ 2| ≤ |δ 1| * |δ 2| := by
-    simpa only [one_mul] using hmul3 _ _ _ _ _ _ (ha_abs 0) le_rfl le_rfl
-  have hm7 : |δ 0 * δ 1 * δ 2| = |δ 0| * |δ 1| * |δ 2| := by rw [abs_mul, abs_mul]
   have hnn (j : Fin 3) : 0 ≤ boolDefect (u j) := sq_nonneg _
   rw [hid, Fin.sum_univ_three]
   linarith [
@@ -224,19 +211,27 @@ theorem abs_clauseViol3_sub_roundBit_le (u : Fin 3 → ℝ) (s : Fin 3 → Bool)
     abs_add_le (δ 0 * a 1 * a 2 + a 0 * δ 1 * a 2 + a 0 * a 1 * δ 2) (δ 0 * δ 1 * a 2),
     abs_add_le (δ 0 * a 1 * a 2 + a 0 * δ 1 * a 2) (a 0 * a 1 * δ 2),
     abs_add_le (δ 0 * a 1 * a 2) (a 0 * δ 1 * a 2),
+    hmul3 (le_refl |δ 0|) (ha_abs 1) (ha_abs 2),
+    hmul3 (ha_abs 0) (le_refl |δ 1|) (ha_abs 2),
+    hmul3 (ha_abs 0) (ha_abs 1) (le_refl |δ 2|),
+    hmul3 (le_refl |δ 0|) (le_refl |δ 1|) (ha_abs 2),
+    hmul3 (le_refl |δ 0|) (ha_abs 1) (le_refl |δ 2|),
+    hmul3 (ha_abs 0) (le_refl |δ 1|) (le_refl |δ 2|),
+    show |δ 0 * δ 1 * δ 2| = |δ 0| * |δ 1| * |δ 2| by rw [abs_mul, abs_mul],
     hlin 0, hlin 1, hlin 2, hpair 0 1, hpair 0 2, hpair 1 2, htrip, hnn 0, hnn 1, hnn 2]
 
 /-- **Completeness of degree-4 `ApproxSum` local verification**: if `w : BitString r → Bool`
 satisfies every clause `(addr i, sign i)` (`i : BitString q`) and `G : BitString r → ℝ`
-approximates `w` pointwise within `ε ∈ [0, 1]`, then the average Booleanity defect is at most
+approximates `w` pointwise within `ε ≤ 1`, then the average Booleanity defect is at most
 `4 * ε ^ 2` and the average degree-3 clause violation is at most `7 * ε`. -/
 theorem approxSum_smooth_bounds_of_sat {q r : ℕ}
     (addr : BitString q → Fin 3 → BitString r) (sign : BitString q → Fin 3 → Bool)
-    (w : BitString r → Bool) (G : BitString r → ℝ) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
+    (w : BitString r → Bool) (G : BitString r → ℝ) {ε : ℝ} (hε1 : ε ≤ 1)
     (hsat : ∀ i : BitString q, ∃ j : Fin 3, w (addr i j) = sign i j)
     (happrox : ∀ y : BitString r, |G y - ((w y).toNat : ℝ)| ≤ ε) :
     (∑ y : BitString r, boolDefect (G y)) / (2 : ℝ) ^ r ≤ 4 * ε ^ 2 ∧
     (∑ i : BitString q, clauseViol3 (fun j => G (addr i j)) (sign i)) / (2 : ℝ) ^ q ≤ 7 * ε := by
+  have hε0 : 0 ≤ ε := (abs_nonneg _).trans (happrox (fun _ => false))
   constructor
   · rw [div_le_iff₀ (by positivity)]
     have hpt (y : BitString r) : boolDefect (G y) ≤ 4 * ε ^ 2 := by
@@ -386,36 +381,16 @@ theorem exists_low_unsat_of_approxSum_smooth {q r : ℕ}
 
 /-! ### Exact `AND_4` / `AND_3` `#SAT` monomial expansion for `boolDefect` and `clauseViol3` -/
 
-/-- Monomial expansion of `((∑ t, u_t h_t) * (D - ∑ t, u_t h_t)) ^ 2 = D ^ 4 * boolDefect (G y)`
-into integer-weighted conjunctions of at most 4 basis elements `B`. -/
-@[expose] def boolDefectMonomials {B : Type*} (D : ℤ) (terms : List (ℤ × B)) :
-    List (ℤ × List B) :=
-  let gP : List (ℤ × List B) := terms.map fun t => (t.1, [t.2])
-  let oneSubG : List (ℤ × List B) := (D, []) :: terms.map fun t => (-t.1, [t.2])
-  let prod2 : List (ℤ × List B) :=
-    gP.flatMap fun m₁ => oneSubG.map fun m₂ => (m₁.1 * m₂.1, m₁.2 ++ m₂.2)
-  prod2.flatMap fun m₁ => prod2.map fun m₂ => (m₁.1 * m₂.1, m₁.2 ++ m₂.2)
+private def zPolyMul {B : Type*} (p q : List (ℤ × List B)) : List (ℤ × List B) :=
+  p.flatMap fun m₁ => q.map fun m₂ => (m₁.1 * m₂.1, m₁.2 ++ m₂.2)
 
-/-- Every monomial emitted by `boolDefectMonomials` is a conjunction of at most 4 basis elements. -/
-theorem forall_length_mem_boolDefectMonomials_le_four {B : Type*} (D : ℤ) (terms : List (ℤ × B)) :
-    ∀ m ∈ boolDefectMonomials D terms, m.2.length ≤ 4 := by
+private lemma length_mem_zPolyMul {B : Type*} {p q : List (ℤ × List B)} {d₁ d₂ : ℕ}
+    (hp : ∀ m ∈ p, m.2.length ≤ d₁) (hq : ∀ m ∈ q, m.2.length ≤ d₂) :
+    ∀ m ∈ zPolyMul p q, m.2.length ≤ d₁ + d₂ := by
   intro m hm
-  dsimp only [boolDefectMonomials] at hm
-  rcases List.mem_flatMap.mp hm with ⟨p₁, hp₁, hm'⟩
-  rcases List.mem_map.mp hm' with ⟨p₂, hp₂, rfl⟩
-  have h2 : ∀ p ∈ (terms.map fun t => (t.1, [t.2])).flatMap
-      (fun m₁ => ((D, []) :: terms.map fun t => (-t.1, [t.2])).map fun m₂ =>
-        (m₁.1 * m₂.1, m₁.2 ++ m₂.2)),
-      p.2.length ≤ 2 := by
-    intro p hp
-    rcases List.mem_flatMap.mp hp with ⟨a, ha, hb⟩
-    rcases List.mem_map.mp ha with ⟨_, _, rfl⟩
-    rcases List.mem_map.mp hb with ⟨b, hb', rfl⟩
-    rcases List.mem_cons.mp hb' with rfl | hb''
-    · simp
-    · rcases List.mem_map.mp hb'' with ⟨_, _, rfl⟩
-      simp
-  simpa only [List.length_append] using Nat.add_le_add (h2 p₁ hp₁) (h2 p₂ hp₂)
+  rcases List.mem_flatMap.mp hm with ⟨m₁, hm₁, hm'⟩
+  rcases List.mem_map.mp hm' with ⟨m₂, hm₂, rfl⟩
+  simpa only [List.length_append] using Nat.add_le_add (hp m₁ hm₁) (hq m₂ hm₂)
 
 private def zPolyEval {X B : Type*} (ev : B → X → Bool) (p : List (ℤ × List B)) (x : X) : ℤ :=
   (p.map fun m => m.1 * ((m.2.all fun b => ev b x).toNat : ℤ)).sum
@@ -427,12 +402,11 @@ private lemma zPolyEval_append {X B : Type*} (ev : B → X → Bool)
 
 private lemma zPolyEval_mul {X B : Type*} (ev : B → X → Bool)
     (p q : List (ℤ × List B)) (x : X) :
-    zPolyEval ev (p.flatMap fun m₁ => q.map fun m₂ => (m₁.1 * m₂.1, m₁.2 ++ m₂.2)) x =
-      zPolyEval ev p x * zPolyEval ev q x := by
+    zPolyEval ev (zPolyMul p q) x = zPolyEval ev p x * zPolyEval ev q x := by
   induction p with
-  | nil => simp only [List.flatMap_nil, zPolyEval, List.map_nil, List.sum_nil, zero_mul]
+  | nil => simp only [zPolyMul, List.flatMap_nil, zPolyEval, List.map_nil, List.sum_nil, zero_mul]
   | cons m₁ p ih =>
-    simp only [List.flatMap_cons] at ih ⊢
+    simp only [zPolyMul, List.flatMap_cons] at ih ⊢
     rw [zPolyEval_append, ih]
     have hterm : zPolyEval ev (q.map fun m₂ => (m₁.1 * m₂.1, m₁.2 ++ m₂.2)) x =
         (m₁.1 * ((m₁.2.all fun b => ev b x).toNat : ℤ)) * zPolyEval ev q x := by
@@ -464,72 +438,78 @@ private lemma sum_zPolyEval_eq_sum_counts {X B : Type*} [Fintype X] (ev : B → 
     rw [Finset.card_filter, Nat.cast_sum]
     refine Finset.sum_congr rfl fun x _ => by cases m.2.all fun b => ev b x <;> simp
 
-/-- **Exact `AND_4` `#SAT` expansion of the Booleanity defect**: for integer denominator `D ≠ 0`
-and integer-weighted terms `terms : List (ℤ × B)` representing `G(y) = (∑ t, t.1 * ev t.2 y) / D`,
+/-- Monomial expansion of `(P * (D - P)) ^ 2 = D ^ 4 * boolDefect (G y)` into integer-weighted
+conjunctions of basis elements `B`, where `gPoly : List (ℤ × List B)` represents the numerator
+polynomial `P` (allowing constant terms `(c₀, [])` as well as single-element terms `(c₁, [b])`). -/
+def boolDefectMonomials {B : Type*} (D : ℤ) (gPoly : List (ℤ × List B)) :
+    List (ℤ × List B) :=
+  let oneSubG : List (ℤ × List B) := (D, []) :: gPoly.map fun m => (-m.1, m.2)
+  let prod2 := zPolyMul gPoly oneSubG
+  zPolyMul prod2 prod2
+
+/-- If every term in `gPoly` has degree at most `1`, every monomial emitted by
+`boolDefectMonomials` is a conjunction of at most 4 basis elements. -/
+theorem forall_length_mem_boolDefectMonomials_le_four {B : Type*} (D : ℤ)
+    (gPoly : List (ℤ × List B)) (hdeg : ∀ m ∈ gPoly, m.2.length ≤ 1) :
+    ∀ m ∈ boolDefectMonomials D gPoly, m.2.length ≤ 4 := by
+  have h1 : ∀ m ∈ (D, ([] : List B)) :: gPoly.map fun m => (-m.1, m.2), m.2.length ≤ 1 := by
+    intro m hm
+    rcases List.mem_cons.mp hm with rfl | hm'
+    · simp
+    · rcases List.mem_map.mp hm' with ⟨m₀, hm₀, rfl⟩
+      exact hdeg m₀ hm₀
+  have h2 := length_mem_zPolyMul hdeg h1
+  exact length_mem_zPolyMul h2 h2
+
+/-- **Exact `AND_4` `#SAT` expansion of the Booleanity defect**: for integer denominator `D` and
+integer-weighted polynomial `gPoly : List (ℤ × List B)` (supporting constant terms `(c₀, [])`),
 `D ^ 4 * ∑ y, boolDefect (G y)` equals the exact `#SAT`-weighted sum over `boolDefectMonomials`. -/
 theorem sum_boolDefect_eq_sum_monomials {r : ℕ} {B : Type*} (ev : B → BitString r → Bool)
-    (D : ℤ) (terms : List (ℤ × B)) :
+    (D : ℤ) (gPoly : List (ℤ × List B)) :
     (∑ y : BitString r,
-        (((terms.map fun t => t.1 * ((ev t.2 y).toNat : ℤ)).sum *
-          (D - (terms.map fun t => t.1 * ((ev t.2 y).toNat : ℤ)).sum)) ^ 2 : ℤ)) =
-      ((boolDefectMonomials D terms).map fun m =>
+        (((gPoly.map fun m => m.1 * ((m.2.all fun b => ev b y).toNat : ℤ)).sum *
+          (D - (gPoly.map fun m => m.1 * ((m.2.all fun b => ev b y).toNat : ℤ)).sum)) ^ 2 : ℤ)) =
+      ((boolDefectMonomials D gPoly).map fun m =>
         m.1 *
           ((Finset.univ.filter fun y : BitString r => m.2.all fun b => ev b y).card : ℤ)).sum := by
   rw [← sum_zPolyEval_eq_sum_counts ev]
   refine Finset.sum_congr rfl fun y _ => ?_
   dsimp only [boolDefectMonomials]
   rw [zPolyEval_mul, zPolyEval_mul, sq]
-  have hg : zPolyEval ev (terms.map fun t => (t.1, [t.2])) y =
-      (terms.map fun t => t.1 * ((ev t.2 y).toNat : ℤ)).sum := by
-    simp only [zPolyEval, List.map_map]
-    congr 1
-    exact List.map_congr_left fun t _ => by simp
-  have hone : zPolyEval ev ((D, []) :: terms.map fun t => (-t.1, [t.2])) y =
-      D - (terms.map fun t => t.1 * ((ev t.2 y).toNat : ℤ)).sum := by
+  have hone : zPolyEval ev ((D, []) :: gPoly.map fun m => (-m.1, m.2)) y =
+      D - zPolyEval ev gPoly y := by
     simp only [zPolyEval, List.map_cons, List.all_nil, Bool.toNat_true, Nat.cast_one, mul_one,
-      List.sum_cons]
-    have hmap : (terms.map fun t => (-t.1, [t.2])).map
-        (fun m => m.1 * ((m.2.all fun b => ev b y).toNat : ℤ)) =
-        terms.map fun t => (-t.1) * ((ev t.2 y).toNat : ℤ) := by
-      rw [List.map_map]
-      exact List.map_congr_left fun t _ => by simp
-    have hneg : (terms.map fun t => (-t.1) * ((ev t.2 y).toNat : ℤ)).sum =
-        -(terms.map fun t => t.1 * ((ev t.2 y).toNat : ℤ)).sum := by
-      clear hg hmap
-      induction terms with
+      List.sum_cons, List.map_map]
+    have hneg : ∀ l : List (ℤ × List B),
+        (l.map fun m => (-m.1) * ((m.2.all fun b => ev b y).toNat : ℤ)).sum =
+          -(l.map fun m => m.1 * ((m.2.all fun b => ev b y).toNat : ℤ)).sum := by
+      intro l
+      induction l with
       | nil => simp
-      | cons t ts ih =>
+      | cons m l ih =>
         simp only [List.map_cons, List.sum_cons] at ih ⊢
         rw [ih]
         ring
-    rw [hmap, hneg]
+    rw [show (List.map ((fun m : ℤ × List B => m.1 * ((m.2.all fun b => ev b y).toNat : ℤ)) ∘
+        fun m => (-m.1, m.2)) gPoly).sum =
+        -(gPoly.map fun m => m.1 * ((m.2.all fun b => ev b y).toNat : ℤ)).sum from hneg gPoly]
     ring
-  rw [hg, hone]
+  rw [hone]
+  rfl
 
 /-- Monomial expansion of `D ^ 3 * clauseViol3` into integer-weighted conjunctions of at most 3
 basis elements `B` (where `litPoly j` encodes `D * (1 - litReal (G (addr i j)) (sign i j))`). -/
-@[expose] def clauseViol3Monomials {B : Type*}
+def clauseViol3Monomials {B : Type*}
     (litPoly : Fin 3 → List (ℤ × List B)) : List (ℤ × List B) :=
-  let p01 := (litPoly 0).flatMap fun m₁ => (litPoly 1).map fun m₂ => (m₁.1 * m₂.1, m₁.2 ++ m₂.2)
-  p01.flatMap fun m₁ => (litPoly 2).map fun m₂ => (m₁.1 * m₂.1, m₁.2 ++ m₂.2)
+  zPolyMul (zPolyMul (litPoly 0) (litPoly 1)) (litPoly 2)
 
 /-- If each literal polynomial has degree at most `1`, every monomial in `clauseViol3Monomials` has
 degree at most `3`. -/
 theorem forall_length_mem_clauseViol3Monomials_le_three {B : Type*}
     (litPoly : Fin 3 → List (ℤ × List B))
     (hdeg : ∀ j : Fin 3, ∀ m ∈ litPoly j, m.2.length ≤ 1) :
-    ∀ m ∈ clauseViol3Monomials litPoly, m.2.length ≤ 3 := by
-  intro m hm
-  dsimp only [clauseViol3Monomials] at hm
-  rcases List.mem_flatMap.mp hm with ⟨p01, hp01, hm'⟩
-  rcases List.mem_map.mp hm' with ⟨m2, hm2, rfl⟩
-  rcases List.mem_flatMap.mp hp01 with ⟨m0, hm0, hp1⟩
-  rcases List.mem_map.mp hp1 with ⟨m1, hm1, rfl⟩
-  simp only [List.length_append]
-  have h0 := hdeg 0 m0 hm0
-  have h1 := hdeg 1 m1 hm1
-  have h2 := hdeg 2 m2 hm2
-  omega
+    ∀ m ∈ clauseViol3Monomials litPoly, m.2.length ≤ 3 :=
+  length_mem_zPolyMul (length_mem_zPolyMul (hdeg 0) (hdeg 1)) (hdeg 2)
 
 /-- **Exact `AND_3` `#SAT` expansion of the degree-3 clause violation sum**. -/
 theorem sum_clauseViol3_eq_sum_monomials {q : ℕ} {B : Type*} (ev : B → BitString q → Bool)

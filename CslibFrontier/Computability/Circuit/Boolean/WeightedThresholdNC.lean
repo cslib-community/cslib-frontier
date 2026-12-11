@@ -9,11 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -75,9 +80,30 @@ private theorem Op.toIntOp_spec (op : Op) :
   have hspec := (exists_intLtfEval_eq_ltfEval op.weight op.threshold).choose_spec.choose_spec
   refine ⟨fun x => hspec.2.1 x, fun i => ?_, ?_⟩
   · rw [Int.abs_eq_natAbs]
-    exact_mod_cast hspec.2.2.1 i
+    exact_mod_cast hspec.2.2.2.1 i
   · rw [Int.abs_eq_natAbs]
-    exact_mod_cast hspec.2.2.2.1
+    exact_mod_cast hspec.2.2.2.2.1
+
+private theorem size_mul_factorial_succ_le_sq (k : ℕ) :
+    Nat.size ((2 * k + 2) * ((k + 1).factorial + 1)) ≤ (k + 2) ^ 2 := by
+  rw [Nat.size_le]
+  have hfact : (k + 1).factorial ≤ (k + 1) ^ (k + 1) := Nat.factorial_le_pow _
+  have hpow : k + 1 < 2 ^ (k + 1) := Nat.lt_two_pow_self
+  have h1 : (k + 1) ^ (k + 1) ≤ 2 ^ ((k + 1) * (k + 1)) := by
+    rw [pow_mul]
+    exact Nat.pow_le_pow_left hpow.le _
+  have h2 : (k + 1).factorial + 1 ≤ 2 ^ (1 + (k + 1) * (k + 1)) := by
+    have : 0 < 2 ^ ((k + 1) * (k + 1)) := by positivity
+    rw [pow_add, pow_one]
+    omega
+  have h4 : 2 * k + 2 ≤ 2 ^ (k + 1) := by
+    have : k < 2 ^ k := Nat.lt_two_pow_self
+    rw [pow_succ]
+    omega
+  calc (2 * k + 2) * ((k + 1).factorial + 1)
+      ≤ 2 ^ (k + 1) * 2 ^ (1 + (k + 1) * (k + 1)) := Nat.mul_le_mul h4 h2
+    _ = 2 ^ (k + 1 + (1 + (k + 1) * (k + 1))) := by rw [← pow_add]
+    _ < 2 ^ ((k + 2) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
 
 private theorem Op.width_toIntOp_le (op : Op) : op.toIntOp.width ≤ (op.arity + 2) ^ 2 := by
   obtain ⟨_, hw, hb⟩ := op.toIntOp_spec
@@ -207,12 +233,8 @@ noncomputable def dedup (C : Circuit signature n m) : Circuit signature n m :=
 theorem depth_dedup_le (C : Circuit signature n m) : (dedup C).depth ≤ C.depth :=
   Circuit.depth_mapLines_le depth_dedupLine_le C
 
-theorem arity_lines_dedup_le (C : Circuit signature n m) (k : Fin (dedup C).size) :
-    ((dedup C).program.lines k).op.arity ≤ n + C.size :=
-  arity_lines_mapLines_dedupLine_le C.program k
-
 theorem fanInAtMost_dedup (C : Circuit signature n m) : (dedup C).FanInAtMost (n + C.size) :=
-  Program.fanInAtMost_iff.2 (arity_lines_dedup_le C)
+  Program.fanInAtMost_iff.2 (arity_lines_mapLines_dedupLine_le C.program)
 
 /-- **Unrestricted-fan-in De Morgan simulation of real-weight threshold circuits**: any real-weight
 threshold circuit of `n` inputs, `s` gates, depth `d`, and arbitrary fan-in and real weights has an
@@ -231,12 +253,13 @@ theorem exists_deMorgan_simulation (C : Circuit signature n m) :
     refine (sum_le_sum (g := fun _ => 70 * (n + C.size + 1) * ((n + C.size + 2) ^ 2 + 2) ^ 2)
       fun k _ => ?_).trans_eq
       (by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, size_dedup])
-    have hk := arity_lines_dedup_le C k
+    have hk := Program.fanInAtMost_iff.1 (fanInAtMost_dedup C) k
     exact (Op.size_deMorganCircuit_le _).trans (by gcongr)
   · refine (Circuit.depth_simulate_le _ _).trans
       (((dedup C).depthWith_le_mul_depth fun k => ?_).trans
         (Nat.mul_le_mul_left _ (depth_dedup_le C)))
-    have hk := arity_lines_dedup_le C k
+    have hk : ((dedup C).program.lines k).op.arity ≤ n + C.size :=
+      Program.fanInAtMost_iff.1 (fanInAtMost_dedup C) k
     have h1 := Nat.clog_mono_right 2
       (Nat.add_le_add_right (Nat.pow_le_pow_left (Nat.add_le_add_right hk 2) 2) 2)
     have h2 := Nat.clog_mono_right 2 (Nat.add_le_add_right hk 1)

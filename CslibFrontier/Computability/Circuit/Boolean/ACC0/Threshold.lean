@@ -499,7 +499,8 @@ variable {n m_out : ℕ}
 /-- **Small-integer discretization of `RealAccThrCircuit`**: every real-weight `ACC⁰ ∘ THR`
 circuit has an equivalent integer-weight `AccThrCircuit` with the same `bottomCount`, `size`, and
 `topDepth`, and all bottom weights and thresholds bounded in absolute value by `(n + 1)!` via
-Muroga's theorem (`WeightedThreshold.exists_intLtfEval_eq_ltfEval`, [Muroga, §9.3.2][Muroga1971]). -/
+Muroga's theorem (`WeightedThreshold.exists_intLtfEval_eq_ltfEval`,
+[Muroga, §9.3.2][Muroga1971]). -/
 theorem exists_intLTF_equiv (C : RealAccThrCircuit n m_out) :
     ∃ C' : AccThrCircuit n m_out,
       (∀ m x, C'.eval m x = C.eval m x) ∧
@@ -508,22 +509,25 @@ theorem exists_intLTF_equiv (C : RealAccThrCircuit n m_out) :
       C'.topDepth = C.topDepth ∧
       (∀ j i, |(C'.bottom j).weights i| ≤ (n + 1).factorial) ∧
       (∀ j, |(C'.bottom j).threshold| ≤ (n + 1).factorial) := by
-  choose w t heq _ hw ht _ using fun j =>
+  choose w t heq _ _ hw ht _ using fun j =>
     WeightedThreshold.exists_intLtfEval_eq_ltfEval (C.bottom j).weights (C.bottom j).threshold
   refine ⟨⟨C.bottomCount, fun j => ⟨w j, t j⟩, C.top⟩, fun m x => ?_, rfl, rfl, rfl,
-    fun j i => by rw [Int.abs_eq_natAbs]; exact_mod_cast hw j i,
-    fun j => by rw [Int.abs_eq_natAbs]; exact_mod_cast ht j⟩
-  simp only [AccThrCircuit.eval, eval]
-  congr 1
-  funext j
-  have hsumZ : (∑ i : Fin n, if x i then w j i else 0) =
-      ∑ i : Fin n, w j i * ((x i).toNat : ℤ) :=
-    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-  have hsumR : (∑ i : Fin n, if x i then (C.bottom j).weights i else 0) =
-      ∑ i : Fin n, (C.bottom j).weights i * ((x i).toNat : ℝ) :=
-    Finset.sum_congr rfl fun i _ => by cases x i <;> simp
-  simpa only [IntLTF.eval, RealLTF.eval, WeightedThreshold.intLtfEval, WeightedThreshold.ltfEval,
-    hsumZ, hsumR] using heq j x
+    fun j i => ?_, fun j => ?_⟩
+  · simp only [AccThrCircuit.eval, eval]
+    congr 1
+    funext j
+    have hsumZ : (∑ i : Fin n, if x i then w j i else 0) =
+        ∑ i : Fin n, w j i * ((x i).toNat : ℤ) :=
+      Finset.sum_congr rfl fun i _ => by cases x i <;> simp
+    have hsumR : (∑ i : Fin n, if x i then (C.bottom j).weights i else 0) =
+        ∑ i : Fin n, (C.bottom j).weights i * ((x i).toNat : ℝ) :=
+      Finset.sum_congr rfl fun i _ => by cases x i <;> simp
+    simpa only [IntLTF.eval, RealLTF.eval, WeightedThreshold.intLtfEval, WeightedThreshold.ltfEval,
+      hsumZ, hsumR] using heq j x
+  · rw [Int.abs_eq_natAbs]
+    exact_mod_cast hw j i
+  · rw [Int.abs_eq_natAbs]
+    exact_mod_cast ht j
 
 end RealAccThrCircuit
 
