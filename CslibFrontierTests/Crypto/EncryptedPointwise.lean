@@ -17,12 +17,8 @@ import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Probability.BitString.UniformSplit
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Finset.Card
 import Mathlib.InformationTheory.Coding.PrefixFree
-import Mathlib.Logic.Equiv.Fintype
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -39,9 +35,11 @@ The outer key is the table of a uniform function on ten-bit inputs. The inner ke
 random labels to classes, with an injective fallback for duplicate tables. Relabeling gives
 a comparison for arbitrary adaptive prefix-free tests, with the label-sampling error included.
 
-At 10,240-bit keys, the three-query composite test has advantage at least 1022/1024 while
-both component advantages plus the birthday term total at most 830/1024. The proof also
-checks the length, efficiency, query, and extendability conditions of the concrete bound.
+At 10,240-bit keys, the three-query composite test has advantage at least 2044/2048.
+The two component advantages plus the quadratic birthday term `Q²/(2·|Y|)` in
+[BonehShoup2023], v0.6, (6.18), printed p. 232, total at most 1663/2048.
+The proof also checks the length, efficiency, query, and extendability conditions of the
+concrete bound.
 -/
 
 set_option linter.privateModule false
@@ -238,6 +236,12 @@ private noncomputable def labeledTrace {I Y α : Type} [Fintype I] [Fintype Y]
 private noncomputable def withMode {α : Type} (trace : Bool → PMF α) : PMF (Bool × α) :=
   (PMF.uniformOfFintype Bool).bind fun b => (trace b).map (b, ·)
 
+private theorem withMode_map_snd {α : Type} (trace : Bool → PMF α) :
+    (withMode trace).map Prod.snd = (PMF.uniformOfFintype Bool).bind trace := by
+  simp only [withMode, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  change (PMF.uniformOfFintype Bool).bind (fun b => (trace b).map id) = _
+  simp only [PMF.map_id]
+
 -- Choosing a hidden mode and assigning uniformly permuted labels to its classes
 -- changes the joint mode-and-trace law by at most one half.
 open Classical in
@@ -354,9 +358,7 @@ private theorem class_trace_closeTo_randomFunction {Y α : Type} [Fintype Y] [De
   have hjoint := (binary_class_trace_closeTo h label hlen).symm.map Prod.snd
   have hmarginal (μ : PMF (α × List (List Bool))) :
       ((withMode fun _ => μ).map Prod.snd) = μ := by
-    simp only [withMode, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    change (PMF.uniformOfFintype Bool).bind (fun _ => μ.map id) = μ
-    rw [PMF.map_id, PMF.bind_const]
+    rw [withMode_map_snd, PMF.bind_const]
   rw [hmarginal] at hjoint
   refine hjoint.trans ?_
   have hdist := closeTo_of_dist_le_ofReal (dist_uniform_embedding_to_fun hcard)
@@ -464,7 +466,6 @@ private theorem repairedHash_extendable (width : ℕ) (fallback : Fin 15 ↪ Bit
   exact congrArg (fun input => List.ofFn (table (wordIndex input))) hext
 
 private theorem repairedHash_trace_closeTo {n width : ℕ} {α : Type}
-    [Nonempty (Fin 15 ↪ BitString width)]
     (fallback : Fin 15 ↪ BitString width) (hn : 1 + 15 * width ≤ n)
     {program : WordOracleComp Unit α} (h : IsPrefixFreeOn extendedValid width program) :
     CloseTo
@@ -474,6 +475,7 @@ private theorem repairedHash_trace_closeTo {n width : ℕ} {α : Type}
       (randomFunctionTrace (List.ofFn (n := width)) program)
       (1 / 2 + 3 * ENNReal.ofReal (((15 * (15 - 1) : ℕ) : ℝ) /
         (2 * Fintype.card (BitString width)))) := by
+  let : Nonempty (Fin 15 ↪ BitString width) := ⟨fallback⟩
   let run (mode : Bool) (table : Fin 15 → BitString width) :=
     wordQueryRunDist (labeledOracle (wordIndex ∘ classWord mode) List.ofFn table) program
   let finish (data : Bool × (Fin 15 → BitString width)) :=
@@ -500,11 +502,7 @@ private theorem repairedHash_trace_closeTo {n width : ℕ} {α : Type}
       (PMF.uniformOfFintype Bool).bind fun b =>
         (PMF.uniformOfFintype (Fin 15 ↪ BitString width)).bind
           (fun table => run b table) := by
-    simp only [withMode, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    change (PMF.uniformOfFintype Bool).bind (fun b =>
-      (labeledTrace (wordIndex ∘ classWord b) (List.ofFn (n := width)) program).map id) = _
-    rw [show (fun b => (labeledTrace (wordIndex ∘ classWord b) (List.ofFn (n := width))
-      program).map id) = _ from funext fun _ => PMF.map_id _]
+    rw [withMode_map_snd]
     rfl
   have hfixed (b : Bool) := (repaired_table_closeTo_uniform_embedding fallback).bind_left (run b)
   have hmix := CloseTo.bind_right (PMF.uniformOfFintype Bool) (fun b _ => hfixed b)
@@ -634,10 +632,11 @@ private theorem compositeCollisionTest_advantage_ge (width n : ℕ)
   simpa only [ENNReal.toReal_add hterm hterm, ENNReal.toReal_div, ENNReal.toReal_one,
     ENNReal.toReal_pow, ENNReal.toReal_ofNat, ← add_div, one_add_one_eq_two] using h
 
+private def outerWord (width : ℕ) (key query : List Bool) : List Bool :=
+  List.ofFn (outerKeyTable width key (BitString.ofList width query))
+
 private theorem outerKeyTable_prfGame_eq (width : ℕ) (A : OracleDistinguisher) :
-    ProbComp.eval (prfRealGame (fun _ => width)
-      (fun key query => List.ofFn (outerKeyTable width key (BitString.ofList width query)))
-      A (2 ^ width * width)) =
+    ProbComp.eval (prfRealGame (fun _ => width) (outerWord width) A (2 ^ width * width)) =
     ProbComp.eval (prfIdealGame (fun _ => width) (fun _ => width) A (2 ^ width * width)) := by
   simp only [prfRealGame, prfIdealGame, ProbComp.eval_bind, BitString.eval_sampleList,
     ProbComp.eval_uniform]
@@ -648,7 +647,6 @@ private theorem outerKeyTable_prfGame_eq (width : ℕ) (A : OracleDistinguisher)
   rw [← PMF.bind_map, outerKeyTable_uniform]
 
 private theorem repairedHash_realGame_closeTo {n width : ℕ}
-    [Nonempty (Fin 15 ↪ BitString width)]
     (fallback : Fin 15 ↪ BitString width) (hn : 1 + 15 * width ≤ n)
     {A : OracleDistinguisher} (h : IsPrefixFreeOn extendedValid width (A n [])) :
     CloseTo
@@ -708,32 +706,27 @@ private theorem randomFunctionTrace_output_eq_idealGameOn (n width : ℕ) (A : O
 private def fallbackTen : Fin 15 ↪ BitString 10 :=
   (Fin.castLEEmb (by decide : 15 ≤ 2 ^ 10)).trans (BitString.equivFin 10).symm.toEmbedding
 
-private abbrev outerTen (key query : List Bool) : List Bool :=
-  List.ofFn (outerKeyTable 10 key (BitString.ofList 10 query))
-
 -- The outer advantage is zero. Even allowing the inner reduction unlimited
 -- adaptive prefix-free queries, its advantage plus the birthday term is too small.
 private theorem no_pointwise_bound_with_prefixFree_witnesses
     (outer inner : OracleDistinguisher)
     (hinner : IsPrefixFreeOn extendedValid 10 (inner (2 ^ 10 * 10) [])) :
     (Game.advantage
-      (ProbComp.eval (prfRealGame (fun _ => 10)
-        (fun key query => List.ofFn (outerKeyTable 10 key (BitString.ofList 10 query)))
-        outer (2 ^ 10 * 10)))
+      (ProbComp.eval (prfRealGame (fun _ => 10) (outerWord 10) outer (2 ^ 10 * 10)))
       (ProbComp.eval (prfIdealGame (fun _ => 10) (fun _ => 10) outer (2 ^ 10 * 10))) : ℝ) +
       (Game.advantage
         (ProbComp.eval (prfRealGameOn (fun _ => extendedValid) (repairedHash 10 fallbackTen)
           inner (2 ^ 10 * 10)))
         (ProbComp.eval (prfIdealGameOn (fun _ => extendedValid) (fun _ => 10)
-          inner (2 ^ 10 * 10))) : ℝ) + (3 : ℝ) / 2 ^ 10 <
+          inner (2 ^ 10 * 10))) : ℝ) + (3 : ℝ) ^ 2 / 2 / 2 ^ 10 <
     (Game.advantage
       (ProbComp.eval (PRF.hashThenPRFWordRealGame id
         (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2))
-        (fun _ => repairedHash 10 fallbackTen) outerTen (compositeCollisionTest 10) (2 ^ 10 * 10)))
+        (fun _ => repairedHash 10 fallbackTen) (outerWord 10) (compositeCollisionTest 10)
+        (2 ^ 10 * 10)))
       ((ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => 10)
         (PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 2))
         (compositeCollisionTest 10) (2 ^ 10 * 10, []))).map Prod.fst) : ℝ) := by
-  let : Nonempty (Fin 15 ↪ BitString 10) := ⟨fallbackTen⟩
   have hkey : 1 + 15 * 10 ≤ 2 ^ 10 * 10 := by decide
   have hi := repairedHash_realGame_closeTo (A := inner) fallbackTen hkey hinner
   rw [randomFunctionTrace_output_eq_idealGameOn] at hi
@@ -752,15 +745,15 @@ private theorem no_pointwise_bound_with_prefixFree_witnesses
       (ENNReal.mul_ne_top (by norm_num) ENNReal.ofReal_ne_top)]
     norm_num [ENNReal.toReal_div, ENNReal.toReal_mul, ENNReal.toReal_ofReal, BitString.card]
   rw [hnum] at hupper
-  have hlower := compositeCollisionTest_advantage_ge 10 (2 ^ 10 * 10) fallbackTen outerTen
+  have hlower := compositeCollisionTest_advantage_ge 10 (2 ^ 10 * 10) fallbackTen (outerWord 10)
   have ho := outerKeyTable_prfGame_eq 10 outer
   have zeroGain {real ideal : Game} (heq : real = ideal) :
       (Game.advantage real ideal : ℝ) = 0 := by
     subst real
     simp only [Game.advantage_self, NNReal.coe_zero]
-  have hnums : (0 : ℝ) + (1 / 2 + 315 / 2 ^ 10) + 3 / 2 ^ 10 < 1 - 2 / 2 ^ 10 := by
+  have hnums : (0 : ℝ) + (1 / 2 + 315 / 2 ^ 10) + 3 ^ 2 / 2 / 2 ^ 10 < 1 - 2 / 2 ^ 10 := by
     norm_num
-  have hsum := add_le_add_left (add_le_add (zeroGain ho).le hupper) ((3 : ℝ) / 2 ^ 10)
+  have hsum := add_le_add_left (add_le_add (zeroGain ho).le hupper) ((3 : ℝ) ^ 2 / 2 / 2 ^ 10)
   have hlt := lt_of_le_of_lt hsum (lt_of_lt_of_le hnums hlower)
   exact hlt
 
@@ -834,7 +827,7 @@ private theorem pointwise_counterexample_premises :
     let digest : ℕ → ℕ := fun _ => 10
     let valid := PRF.boundedBlockWordValid width cap
     let PF := repairedHash 10 fallbackTen
-    let F := outerTen
+    let F := outerWord 10
     let A := compositeCollisionTest 10
     ComputableInPolyTime width encUnary encUnary ∧
     ComputableInPolyTime cap encUnary encUnary ∧

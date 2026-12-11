@@ -174,6 +174,23 @@ noncomputable def binaryAffineCanonicalPairedReedSolomonRandomCheck {α : Type}
     (fun x => nativeCutoff (prepare x) -
       (prepare x).slots.length * answerDegree x * ((prepare x).roots.length - 1)) a
 
+/-- The canonical paired verifier uses only the prepared affine input and answer degree at
+the supplied argument. -/
+theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_congr {α β : Type}
+    {prepare : α → BinaryAffineVerifierInput} {prepare' : β → BinaryAffineVerifierInput}
+    {answerDegree : α → ℕ} {answerDegree' : β → ℕ} {a : α} {b : β}
+    (hprepare : prepare a = prepare' b) (hdegree : answerDegree a = answerDegree' b) :
+    binaryAffineCanonicalPairedReedSolomonRandomCheck prepare answerDegree a =
+      binaryAffineCanonicalPairedReedSolomonRandomCheck prepare' answerDegree' b := by
+  unfold binaryAffineCanonicalPairedReedSolomonRandomCheck binaryAffinePairedReedSolomonRandomCheck
+  apply binaryAffineRandomCheck_congr
+  · exact congrArg canonicalPreparation hprepare
+  · intro tape
+    simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, Function.comp_apply, hprepare]
+  · intro tape
+    simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, Function.comp_apply, hprepare,
+      hdegree]
+
 /-- The full-field verifier is strict oracle PPT in the encoded affine data and binary answer
 degree bound. The field-size power is kept in binary when computing the shifts. -/
 theorem isOraclePPTOn_binaryAffineCanonicalPairedReedSolomonRandomCheck
