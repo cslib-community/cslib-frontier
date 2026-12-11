@@ -11266,7 +11266,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Spli
 public import CslibFrontier.Computability.PropertyTesting.Majority
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-public import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSeries
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ROABPMonomials
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
