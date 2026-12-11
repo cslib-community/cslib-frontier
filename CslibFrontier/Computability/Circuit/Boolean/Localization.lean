@@ -28,6 +28,7 @@ of accepting traces. The uniform law there maximizes entropy.
 
 * `isKLocal_acceptingTrace` proves locality of order two, even with fan-out or repeated wires.
 * `localizationComplexity_uniformOfFinset_le` charges one hidden bit per gate.
+* `localizationComplexity_le_complexity` compares the two minima.
 * `localizationComplexity_witnessLaw_le` additionally charges the guessed bits.
 * `witnessLaw_apply` counts witnesses. `mem_support_witnessLaw_iff` recovers existential
   acceptance. For example, the verifier `x || r` accepts both inputs, with masses 1/3 and 2/3.
@@ -153,6 +154,17 @@ theorem localizationComplexity_uniformOfFinset_le (c : Circuit signature n 1)
   rw [PMF.map_comp, PMF.map_comp, Nat.card_eq_fintype_card, Fintype.card_fin] at h
   change localizationComplexity 2 ((uniformOfFinset A hA).map id) ≤ _ at h
   rwa [PMF.map_id] at h
+
+/-- A lower bound on the pairwise localization cost of the uniform accepting law is a
+lower bound on the De Morgan complexity of its membership function. -/
+theorem localizationComplexity_le_complexity (A : Finset (BitString n)) (hA : A.Nonempty)
+    (f : BooleanFunction n) (hf : ∀ x, x ∈ A ↔ f x = true) :
+    localizationComplexity 2 (uniformOfFinset A hA) ≤ ↑(complexity interpretation (single f)) := by
+  obtain ⟨c, hc, hs⟩ := exists_computes_size_eq_complexity (I := interpretation) (f := single f)
+  rw [← hs]
+  refine localizationComplexity_uniformOfFinset_le c A hA fun x => ?_
+  rw [Circuit.computes_single_iff.mp hc x]
+  exact hf x
 
 /-- Draw a uniform accepting input-witness pair and forget the witness. -/
 noncomputable def witnessLaw (A : Finset (BitString (n + w))) (hA : A.Nonempty) :
