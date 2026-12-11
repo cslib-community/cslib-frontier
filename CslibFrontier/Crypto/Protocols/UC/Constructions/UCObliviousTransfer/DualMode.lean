@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -97,9 +96,6 @@ not verified):
   `Cslib.Crypto.Protocols.UC.pvwClampRecvMsg_encode`,
   `Cslib.Crypto.Protocols.UC.pvwClampRecvMsg_choosePK`,
   `Cslib.Crypto.Protocols.UC.pvwClampSendMsg_encryptPair`: clamping invariants on canonical words.
-* `Cslib.Crypto.Protocols.UC.advantage_bind_pvwCRS_pvwRealCRS_le`: concrete statistical switching
-  bound from `pvwCRS` (`PrimeOrderGroupFamily.sampleExp`) to exact uniform `pvwRealCRS`
-  (`pvwUnifExp`).
 * `Cslib.Crypto.Protocols.UC.exists_exponents_of_mem_support_pvwCRS`: one-directional support
   characterization for `pvwCRS`.
 
@@ -411,15 +407,12 @@ open scoped NNReal
 /-- Clamping a receiver message is idempotent. -/
 theorem pvwClampRecvMsg_idem (B : ℕ) (pk : PVWRecvMsg) :
     pvwClampRecvMsg B (pvwClampRecvMsg B pk) = pvwClampRecvMsg B pk := by
-  simp only [pvwClampRecvMsg, PVWRecvMsg.mk.injEq]
-  exact ⟨clampWord_of_le (length_clampWord_le B _), clampWord_of_le (length_clampWord_le B _)⟩
+  simp only [pvwClampRecvMsg, clampWord_clampWord]
 
 /-- Clamping a sender message is idempotent. -/
 theorem pvwClampSendMsg_idem (B : ℕ) (sm : PVWSendMsg) :
     pvwClampSendMsg B (pvwClampSendMsg B sm) = pvwClampSendMsg B sm := by
-  simp only [pvwClampSendMsg, pvwClampCiphertext, PVWSendMsg.mk.injEq, PVWCiphertext.mk.injEq]
-  exact ⟨⟨clampWord_of_le (length_clampWord_le B _), clampWord_of_le (length_clampWord_le B _)⟩,
-    ⟨clampWord_of_le (length_clampWord_le B _), clampWord_of_le (length_clampWord_le B _)⟩⟩
+  simp only [pvwClampSendMsg, pvwClampCiphertext, clampWord_clampWord]
 
 /-- Clamping is the identity on every canonical CRS triple `pvwCRSOfExponents`. -/
 theorem pvwClampCRS_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -465,21 +458,6 @@ theorem pvwClampSendMsg_encryptPair (F : PrimeOrderGroupFamily) (desc : F.Desc)
   let wg := F.encode desc (F.generator desc)
   let wh := F.smul (desc, α, wg)
   return { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
-
-/-- Switching `pvwCRS` (`F.sampleExp`) to `pvwRealCRS` (`pvwUnifExp`) changes `Game.advantage` by
-at most `2 / 2 ^ κ`. -/
-theorem advantage_bind_pvwCRS_pvwRealCRS_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
-    (k : PVWCRS → Game) :
-    Game.advantage ((pvwCRS F d κ).eval.bind k) ((pvwRealCRS F d κ).eval.bind k) ≤ 2 / 2 ^ κ := by
-  have h : (pvwCRS F d κ).eval.bind k =
-      (F.sampleExp κ (d κ)).eval.bind fun a => (F.sampleExp κ (d κ)).eval.bind fun b =>
-        k (pvwCRSOfExponents F (d κ) (a : ZMod _) (b : ZMod _) ((a : ZMod _) * (b : ZMod _))) := by
-    simp only [pvwCRS, pvwCRSOfExponents, F.smul_encode, smul_smul, mul_comm,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  rw [h, pvwRealCRS_eval]
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  exact F.advantage_bind_sampleExp_pair_le κ (d κ)
-    fun α β => k (pvwCRSOfExponents F (d κ) α β (α * β))
 
 /-- Every CRS triple in the support of `pvwCRS F d κ` has the canonical exponent form
 `pvwCRSOfExponents F (d κ) α y (α * y)`. -/

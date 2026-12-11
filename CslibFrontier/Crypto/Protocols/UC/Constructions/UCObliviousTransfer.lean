@@ -176,22 +176,17 @@ private theorem runFrom_fixedCRSSampled_honest (F : DecodablePrimeOrderGroupFami
       PMF.pure (decide (some (OTOutput.delivered
         (pvwDecrypt F.toPrimeOrderGroupFamily desc b (r % F.order desc) ct)) =
         some (.delivered (msgs.select b)))) = PMF.pure true := fun r s₀ t₀ s₁ t₁ => by
+    let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
     have hpk := pvwClampRecvMsg_choosePK F.toPrimeOrderGroupFamily desc α y (α * y) b
       (r % F.order desc)
     have hct : pvwClampSendMsg (F.toPrimeOrderGroupFamily.elemLenBound desc)
-        (pvwEncryptPair F.toPrimeOrderGroupFamily desc
-          (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y))
-          (pvwChoosePK F.toPrimeOrderGroupFamily desc
-            (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)) b (r % F.order desc))
+        (pvwEncryptPair F.toPrimeOrderGroupFamily desc crs
+          (pvwChoosePK F.toPrimeOrderGroupFamily desc crs b (r % F.order desc))
           s₀ t₀ s₁ t₁ msgs) =
-        pvwEncryptPair F.toPrimeOrderGroupFamily desc
-          (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y))
-          (pvwChoosePK F.toPrimeOrderGroupFamily desc
-            (pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)) b (r % F.order desc))
+        pvwEncryptPair F.toPrimeOrderGroupFamily desc crs
+          (pvwChoosePK F.toPrimeOrderGroupFamily desc crs b (r % F.order desc))
           s₀ t₀ s₁ t₁ msgs := by
-      have hpk' := pvwChoosePK_crsOfExponents F.toPrimeOrderGroupFamily desc α y (α * y) b
-        (r % F.order desc)
-      rw [hpk']
+      rw [pvwChoosePK_crsOfExponents]
       cases b <;>
         exact pvwClampSendMsg_encryptPair F.toPrimeOrderGroupFamily desc α y (α * y) _ _
           s₀ t₀ s₁ t₁ msgs
