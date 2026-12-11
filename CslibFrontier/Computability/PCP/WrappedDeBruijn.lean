@@ -353,6 +353,16 @@ theorem wrappedDeBruijnVerifierModulusTail_canonical {queries degree points : �
     _ = (leastIrreducibleCode (2 ^ (d + 1)) d).bits := congrArg Nat.bits hcanon
     _ = (leastIrreducibleCode (2 ^ (tail.length + 1)) tail.length).bits := by rw [hlen]
 
+/-- The packed modulus width is the degree of the smallest binary field whose cardinality
+strictly exceeds the consistency threshold. -/
+theorem length_wrappedDeBruijnVerifierModulusTail {queries degree points : ℕ}
+    (hpoints : 1 < points) :
+    (wrappedDeBruijnVerifierModulusTail queries degree points).length =
+      Nat.log 2 (100 * (queries * degree + 1) * (points - 1)) + 1 := by
+  have hpos : 0 < points - 1 := Nat.sub_pos_of_lt hpoints
+  rw [← natDegree_polyOfBits_append_true, (wrappedDeBruijnVerifierModulusTail_spec hpoints).1]
+  exact (wrappedDeBruijnTargetCode_spec (by positivity)).2.1
+
 open Turing.MultiTapeTM ComputableInPolyTime in
 /-- The verifier modulus code is polynomial-time in all three unary parameters. -/
 @[fun_prop]

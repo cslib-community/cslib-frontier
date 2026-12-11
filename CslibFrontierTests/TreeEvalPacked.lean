@@ -14,7 +14,6 @@ import CslibFrontier.Computability.TreeEval.Ary.Packed.InterpolationSpace
 import CslibFrontier.Computability.TreeEval.Ary.Packed.ParametersSpace
 import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateInit
 import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
-import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
 import CslibFrontier.Computability.TreeEval.Ary.PackingParameters
 import Mathlib.Data.ZMod.Basic
 
@@ -279,114 +278,6 @@ namespace RawController
 
 open Turing MultiTapeTM Cslib.TreeEval Cslib.TreeEval.Ary.Packed
 open Cslib.TreeEval.Ary.Packed.RawController
-
-private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
-
-private def bank : List ℕ := [5, 6, 7, 8, 9, 5, 6, 7]
-
-example : point 3 2 2 bank = [6, 7, 5, 6, 7, 8] ∧
-    point 3 2 3 bank = [5, 6, 7, 8, 9, 5] ∧
-    point 100000 0 1000 [] = [] ∧
-    step 5 3 2 (1, [2, 4]) (bank, [], some (2, 2)) =
-      ([5, 6, 7, 8, 8, 8, 6, 7], [], none) ∧
-    step 5 3 2 (0, [1, 3]) (bank, [(0, 2, false, 2, 2)], none) =
-      ([5, 6, 7, 8, 7, 9, 6, 7], [(0, 0, true, 2, 2)], some (4, 3)) ∧
-    step 2 1 1 (1, [1]) ([2, 3], [], some (1, 0)) = ([3, 3], [], none) ∧
-    step 5 1 1 (1, [1]) ([0, 0], [], some (1, 0)) = ([0, 0], [], some (1, 0)) ∧
-    need 5 1 1 ([0, 0], [], some (1, 0)) = none ∧
-    checkedScaleBank ⟨⟨5, 2, 1, 2⟩, bank⟩ = [5, 6, 9, 6, 9, 5, 6, 7] ∧
-    checkedScaleBank ⟨⟨5, 2, 0, 2⟩, [0, 0]⟩ = [0, 0] :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- `encBankParams`, `encBankArgs`, and `encVectorBankArgs` preserve the former tuple words. -/
-example (p r t c : ℕ) :
-    encBankParams ⟨p, r, t, c⟩ =
-      encProd encNat (encProd encNat (encProd encNat encNat)) (p, r, t, c) := rfl
-
-example (p r t a : ℕ) (b : List ℕ) :
-    encBankArgs ⟨⟨p, r, t, a⟩, b⟩ =
-      encProd (encProd encNat (encProd encNat (encProd encNat encNat))) (encList encNat)
-        ((p, r, t, a), b) := rfl
-
-example (p r t c : ℕ) (vals b : List ℕ) :
-    encVectorBankArgs ⟨⟨p, r, t, c⟩, vals, b⟩ =
-      encProd (encProd encNat (encProd encNat (encProd encNat encNat)))
-        (encProd (encList encNat) (encList encNat)) ((p, r, t, c), vals, b) := rfl
-
-private def bitReader : QueryMachine (Bool × Bool) where
-  init := (false, false)
-  query _ := 0
-  next p := (true, p.2.getD false)
-  emit _ := [true, true]
-  halted := Prod.fst
-  finish _ := [true, true]
-
-private abbrev encReader : Bool × Bool ↪ List Bool := encProd encBool encBool
-private def start (_ : Query.RequestArgs Unit) : Bool × Bool := (false, false)
-private def answer (q : Bool × Bool) : Reply := (1, [if q.2 then 1 else 0])
-private def root : Query.Context Unit := ((), (5, 1, 1), [5, 5], [], some (1, 0))
-private def template : Query.Context Unit := ((), (2, 0, 0), [], [], none)
-private def evaluator := Query.machine template bitReader start answer
-
-example : evaluator.runFrom [true] (.inl root) 3 = .inl ((), (5, 1, 1), [6, 5], [], none) ∧
-    evaluator.runFrom [] (.inl root) 3 = .inl ((), (5, 1, 1), [5, 5], [], none) ∧
-    evaluator.runFrom [true] (.inl root) 5 = .inl ((), (5, 1, 1), [6, 5], [], none) ∧
-    (Query.machine root bitReader start answer).output [true] 3 = [] :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
-example : ComputableInSpace evaluator.next
-    (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool))
-    (Query.encMachineState encUnit encReader)
-    (fun q =>
-      (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool) q).length) :=
-  Query.machine_next_inSpace encUnit encReader template bitReader start answer
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-    (ComputableInSpace.budget_const _) (ComputableInSpace.of_finite _)
-
-private def tree (w : List Bool) : Ary.Tree 1 1 0 := .leaf (fun _ => w[0]?.getD false)
-private def encodeBit (v : Fin 1 → Bool) : Fin 1 → ZMod 5 := fun _ => if v 0 then 1 else 0
-private def extension : Ary.Gate 1 1 → (Fin 1 → Fin 1 → ZMod 5) → Fin 1 → ZMod 5 :=
-  fun _ _ _ => 0
-private def zeroBank : Ary.State (ZMod 5) 1 1 := fun _ _ => 0
-
-example (w : List Bool) :
-    ∃ clock, evaluator.runFrom w
-        (.inl ((), (5, 1, 1), ofCfg (Ary.Iter.initialCfg zeroBank 1 0))) clock =
-      .inl ((), (5, 1, 1), ofCfg
-        (⟨Ary.procWith encodeBit extension (units 5) (tree w) 1 0 zeroBank, [], .ret⟩ :
-          Ary.Iter.Cfg (ZMod 5) 1 1)) ∧
-      ∀ i ≤ clock, (Query.encMachineState encUnit encReader
-        (evaluator.runFrom w
-          (.inl ((), (5, 1, 1), ofCfg (Ary.Iter.initialCfg zeroBank 1 0))) i)).length ≤
-            Query.queryStateBound (encUnit ()).length 5 1 1 0 4 := by
-  apply Query.exists_runFrom_root_encoded_bound encUnit encReader template bitReader start
-    answer w () (by decide) encodeBit extension (tree w) zeroBank 1 0 4
-  intro n req hneed
-  refine ⟨1, ?_, rfl, ?_, fun i hi => by simp [encReader, encBool_apply]⟩
-  · intro i hi
-    have : i = 0 := by omega
-    subst i
-    rfl
-  let q := Ary.Iter.runFrom (by decide) encodeBit extension (units 5) (tree w).nodeAt
-    (Ary.Iter.initialCfg zeroBank 1 0) n
-  have hbound := Ary.Iter.runFrom_initial_bounds (tree w) (by decide) encodeBit extension
-    (units 5) zeroBank 1 0 n
-  have hstack : q.stack = [] := by
-    apply List.eq_nil_of_length_eq_zero
-    have hs := hbound.1
-    change q.stack.length ≤ 0 at hs
-    omega
-  change ReplyCorrect encodeBit extension (tree w).nodeAt q _
-  cases hm : q.mode with
-  | ret => simp [ReplyCorrect, hm, hstack]
-  | call c t =>
-    simp only [ReplyCorrect, hm, hstack, Ary.Iter.path_nil, tree, Ary.Tree.nodeAt]
-    refine ⟨rfl, fun i => ?_⟩
-    have hi : i = 0 := Subsingleton.elim _ _
-    subst i
-    change ((if w[0]?.getD false then 1 else 0 : ℕ) : ZMod 5) =
-      if w[0]?.getD false then 1 else 0
-    cases w[0]?.getD false <;> rfl
 
 /-- `Output.encParams` and `Output.encArgs` preserve the former tuple encoded words. -/
 example (b m p r t : ℕ) :

@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.WeightedCut.RealCut
 public import Mathlib.Logic.Relation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Matrix.ColumnRowPartitioned
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -321,31 +319,34 @@ theorem not_resReachable_of_isMaxRealFlow (hf : IsFeasibleRealFlow W s t f)
 
 /-- **Max-flow min-cut theorem** over a linearly ordered field ([Schrijver2003], Theorem 10.3,
 p. 150, extended from `ℝ` to `K`; [FordFulkerson1962], Chapter I, Sections 4–8): for non-negative
-capacities `W` and distinct `s` and `t`, the greatest value of a feasible `s`–`t` flow is the
-minimum `s`–`t` cut weight. The maximum is attained (`exists_isMaxRealFlow`). -/
-theorem isMaxRealFlow_minRealCutBetween (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t) :
-    IsMaxRealFlow W s t (minRealCutBetween W s t) := by
+capacities `W` and distinct `s` and `t`, a value `v : K` is the greatest value of a feasible
+`s`–`t` flow if and only if `(v : WithTop K)` equals the minimum `s`–`t` cut weight
+`minRealCutBetween W s t`. The maximum is attained (`exists_isMaxRealFlow`). -/
+theorem isMaxRealFlow_minRealCutBetween (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t) {v : K} :
+    IsMaxRealFlow W s t v ↔ (v : WithTop K) = minRealCutBetween W s t := by
   classical
   obtain ⟨f, hf, hmax⟩ := exists_isMaxRealFlow hW s t
-  suffices h : realNetOut f s = minRealCutBetween W s t from h ▸ hmax
-  apply le_antisymm
-  · obtain ⟨X, hs, ht, hX⟩ := exists_cutWeight_eq_minRealCutBetween W hst
-    exact hX ▸ hf.realNetOut_le_cutWeight hs ht
-  -- The vertices reachable from `s` in the residual graph form a cut of weight `realNetOut f s`.
-  let X : Finset V := univ.filter (Relation.ReflTransGen (Residual W f) s)
-  have hsX : s ∈ X := mem_filter.mpr ⟨mem_univ s, Relation.ReflTransGen.refl⟩
-  have htX : t ∉ X := fun htX =>
-    not_resReachable_of_isMaxRealFlow hf hmax hst (mem_filter.mp htX).2
-  have hsat : ∀ u ∈ X, ∀ v ∈ univ \ X, f (u, v) = W u v ∧ f (v, u) = 0 := by
-    intro u hu v hv
-    have hres : ¬ Residual W f u v := fun h =>
-      (mem_sdiff.mp hv).2 (mem_filter.mpr ⟨mem_univ v, (mem_filter.mp hu).2.tail h⟩)
-    simp only [Residual, not_or, not_lt] at hres
-    exact ⟨le_antisymm (hf.2.1 u v) hres.1, le_antisymm hres.2 (hf.1 v u)⟩
-  rw [hf.realNetOut_eq_sub hsX htX,
-    sum_congr rfl fun u hu => sum_congr rfl fun v hv => (hsat u hu v hv).1,
-    sum_eq_zero fun u hu => sum_eq_zero fun v hv => (hsat u hu v hv).2, sub_zero, ← cutWeight]
-  exact minRealCutBetween_le_cutWeight W hsX htX
+  have hval : ↑(realNetOut f s) = minRealCutBetween W s t := by
+    apply le_antisymm
+    · obtain ⟨X, hs, ht, hX⟩ := exists_cutWeight_eq_minRealCutBetween W hst
+      exact hX ▸ WithTop.coe_le_coe.mpr (hf.realNetOut_le_cutWeight hs ht)
+    -- The vertices reachable from `s` in the residual graph form a cut of weight `realNetOut f s`.
+    let X : Finset V := univ.filter (Relation.ReflTransGen (Residual W f) s)
+    have hsX : s ∈ X := mem_filter.mpr ⟨mem_univ s, Relation.ReflTransGen.refl⟩
+    have htX : t ∉ X := fun htX =>
+      not_resReachable_of_isMaxRealFlow hf hmax hst (mem_filter.mp htX).2
+    have hsat : ∀ u ∈ X, ∀ v ∈ univ \ X, f (u, v) = W u v ∧ f (v, u) = 0 := by
+      intro u hu v hv
+      have hres : ¬ Residual W f u v := fun h =>
+        (mem_sdiff.mp hv).2 (mem_filter.mpr ⟨mem_univ v, (mem_filter.mp hu).2.tail h⟩)
+      simp only [Residual, not_or, not_lt] at hres
+      exact ⟨le_antisymm (hf.2.1 u v) hres.1, le_antisymm hres.2 (hf.1 v u)⟩
+    rw [hf.realNetOut_eq_sub hsX htX,
+      sum_congr rfl fun u hu => sum_congr rfl fun v hv => (hsat u hu v hv).1,
+      sum_eq_zero fun u hu => sum_eq_zero fun v hv => (hsat u hu v hv).2, sub_zero, ← cutWeight]
+    exact minRealCutBetween_le_cutWeight W hsX htX
+  exact ⟨fun hv => (IsGreatest.unique hv hmax).symm ▸ hval,
+    fun hv => WithTop.coe_injective (hv.trans hval.symm) ▸ hmax⟩
 
 /-! ### Maximal minimum `s`–`t` cut from the residual graph -/
 
@@ -387,7 +388,7 @@ theorem sat_of_maxMinCut (hf : IsFeasibleRealFlow W s t f) {u v : V}
 /-- For any maximum `s`–`t` flow `f`, `maxMinCut W f t` is a minimum `s`–`t` cut. -/
 theorem cutWeight_maxMinCut (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t)
     (hf : IsFeasibleRealFlow W s t f) (hmax : IsMaxRealFlow W s t (realNetOut f s)) :
-    cutWeight W (maxMinCut W f t) = minRealCutBetween W s t := by
+    ↑(cutWeight W (maxMinCut W f t)) = minRealCutBetween W s t := by
   have hs := source_mem_maxMinCut hf hmax hst
   have ht := sink_notMem_maxMinCut W f t
   have hval : realNetOut f s = cutWeight W (maxMinCut W f t) := by
@@ -398,18 +399,17 @@ theorem cutWeight_maxMinCut (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t)
         (sat_of_maxMinCut hf hu (mem_sdiff.1 hv).2).2,
       sub_zero, ← cutWeight]
   rw [← hval]
-  exact IsGreatest.unique hmax (isMaxRealFlow_minRealCutBetween hW hst)
+  exact (isMaxRealFlow_minRealCutBetween hW hst).mp hmax
 
 /-- **Maximality of `maxMinCut`**: for any maximum `s`–`t` flow `f`, every minimum `s`–`t` cut `X`
 is contained in `maxMinCut W f t`. -/
 theorem subset_maxMinCut_of_minCut (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t)
     (hf : IsFeasibleRealFlow W s t f) (hmax : IsMaxRealFlow W s t (realNetOut f s))
     {X : Finset V} (hs : s ∈ X) (ht : t ∉ X)
-    (hX : cutWeight W X = minRealCutBetween W s t) :
+    (hX : ↑(cutWeight W X) = minRealCutBetween W s t) :
     X ⊆ maxMinCut W f t := by
-  have hval_eq : realNetOut f s = cutWeight W X := by
-    rw [hX]
-    exact IsGreatest.unique hmax (isMaxRealFlow_minRealCutBetween hW hst)
+  have hval_eq : realNetOut f s = cutWeight W X :=
+    WithTop.coe_injective (((isMaxRealFlow_minRealCutBetween hW hst).mp hmax).trans hX.symm)
   have hno_cross : ∀ u ∈ X, ∀ v ∉ X, ¬ Residual W f u v := by
     intro u hu v hv hres
     have hv_sd : v ∈ univ \ X := mem_sdiff.2 ⟨mem_univ _, hv⟩

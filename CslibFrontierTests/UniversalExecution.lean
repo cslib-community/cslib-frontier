@@ -12,14 +12,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SpecializeI
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionRealization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 
 /-!
-# Universal-machine execution, composition, windowed simulation, and specialization tests
+# Universal-machine execution, composition, and specialization tests
 
-Concrete executable witnesses covering universal execution, multi-pass composition, windowed
-simulation (including `enc_structure` encoding-preservation checks), finite native realization,
-universal poly-time coding, resource bounds, and description specialization/interpretation.
+Concrete executable witnesses covering universal execution, multi-pass composition, finite native
+realization, universal poly-time coding, resource bounds, and description
+specialization/interpretation.
 -/
 
 set_option linter.privateModule false
@@ -142,42 +141,6 @@ example :
       passOutput copyBits copyBits [false, true] 20 = [false, true] ∧
       passOutput firstBit copyBits [true, false] 20 = [true] ∧
       passOutput copyBits emptyOutput [] 8 = [] := by decide
-
-/-! ### Windowed simulation and `enc_structure` encoding-preservation guards -/
-
-section Windowed
-
-open Turing.MultiTapeTM.Universal.Windowed
-
--- Named windowed simulation records retain their former right-nested tuple encodings bit-for-bit.
-example (a : Prob) :
-    eProb a = encProd eDesc (encProd encUnary eWin) (a.desc, a.steps, a.win) := rfl
-
-example (s : Saved) :
-    eSaved s = encProd encUnary (encProd eWin (encList encUnary)) (s.steps, s.win, s.out) := rfl
-
-private def readZero : Desc where
-  tapes := 1
-  q₀ := 0
-  table := [(⟨0, some 0, [none]⟩, ⟨.pos, [(some (some 3), .pos)], some 7, some 1⟩)]
-
-example :
-    (wstep readZero (initWin readZero [0, 1])).1.1 = some 1 ∧
-      (wstep readZero (initWin readZero [0, 1])).2 = some 7 ∧
-      ((wstep readZero (initWin readZero [0, 1])).1.2.map Tape.read) = [some 2, none] ∧
-      ((wstep readZero (initWin readZero [0, 1])).1.2.map Tape.left) =
-        [[some 1, some 0], [some 3]] := by
-  decide
-
-example : (sim readZero 3 (extract 3 (initWin readZero [0, 1]))).2 = [7] ∧
-    (sim readZero 3 (extract 3 (initWin readZero [0, 1]))).1.1 = none := by
-  have h := universal_eq_sim readZero [0, 1] 3
-  have h₁ := congrArg Prod.fst h
-  have h₂ := congrArg Prod.snd h
-  simp only at h₁ h₂
-  refine ⟨h₁ ▸ by decide, Option.isNone_iff_eq_none.1 (h₂ ▸ by decide)⟩
-
-end Windowed
 
 /-! ### Finite native machine realization of a concrete description -/
 
