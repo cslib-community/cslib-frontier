@@ -359,7 +359,8 @@ private theorem walsh_off_band_hoeffding_le {n : ℕ} {τ : ℝ} (hτ0 : 0 < τ)
         dsimp only [t]; cast_linarith
       have hj_gt : (1 / 4 + 2 * τ) * (n : ℝ) < (j : ℝ) := by cast_linarith
       rw [abs_of_pos (by nlinarith)]; nlinarith
-  have hhoeff := Cslib.sum_filter_le_abs_sub_choose_mul_pow_le n (p := 1 / 4) (t := τ * n)
+  have hhoeff := Cslib.sum_filter_le_abs_sub_choose_mul_pow_le n (Nat.cast_pos.mp hn_pos)
+    (p := 1 / 4) (t := τ * n)
     (by norm_num) (by norm_num) (by positivity)
   rw [sum_congr rfl hfactor, ← mul_sum]
   have hbound := mul_le_mul_of_nonneg_left
@@ -1354,7 +1355,7 @@ private theorem sum_choose_mul_pow_le_qpow_mul_exp {q n D : ℕ} {γ : ℝ} (hq 
     have hmD : m ≤ D := Nat.lt_succ_iff.mp (mem_range.mp hm)
     exact mem_filter.mpr ⟨mem_range.mpr (Nat.lt_succ_of_le (hmD.trans hDn)), by cast_linarith⟩
   have hhoeff :=
-    Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n hp0 hp1 (t := γ * n) (by positivity)
+    Cslib.sum_filter_le_mul_sub_choose_mul_pow_le n hn hp0 hp1 (t := γ * n) (by positivity)
   refine (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by
     have : 0 ≤ 1 - p := sub_nonneg.mpr hp1
     positivity).trans (hhoeff.trans_eq ?_)

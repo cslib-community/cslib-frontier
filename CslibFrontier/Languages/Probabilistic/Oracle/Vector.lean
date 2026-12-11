@@ -28,7 +28,8 @@ Execution (`ProbOracleComp.run`), simulation (`ProbOracleComp.simulate`), syntac
 
 * `Cslib.OracleComp.evalPure_pi`: deterministic evaluation reads each tuple coordinate.
 * `Cslib.OracleComp.pi_pure`: `OracleComp.pi` of pure coordinate programs is `pure`.
-* `Cslib.OracleComp.isCostBounded_pi`: cost budgets add along `OracleComp.pi`.
+* `Cslib.OracleComp.isCostBounded_pi_sum`, `Cslib.OracleComp.isCostBounded_pi`: heterogeneous
+  and uniform cost budgets add along `OracleComp.pi`.
 * `Cslib.ProbOracleComp.run_pi`, `Cslib.ProbOracleComp.run_pi_query`: running `OracleComp.pi`
   against a probabilistic or deterministic oracle.
 * `Cslib.ProbOracleComp.simulate_pi`, `Cslib.ProbOracleComp.simulate_mapM`: simulating
@@ -69,18 +70,27 @@ theorem pi_pure {m : ℕ} {ι : Type*} {spec : OracleSpec ι} {α : Fin m → Ty
     rw [OracleComp.pi_succ, pure_bind, ih (fun i => a i.succ), map_pure]
     exact congrArg pure (funext fun i => by cases i using Fin.cases <;> rfl)
 
+/-- Heterogeneous budgets add along `OracleComp.pi`: if coordinate program `i` costs at most
+`c i`, the tuple costs at most `∑ i, c i`. -/
+theorem isCostBounded_pi_sum {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {m : ℕ}
+    {β : Fin m → Type} {programs : (i : Fin m) → OracleComp spec (β i)} {c : Fin m → ℕ}
+    (h : ∀ i, OracleComp.IsCostBounded cost (programs i) (c i)) :
+    OracleComp.IsCostBounded cost (OracleComp.pi programs) (∑ i : Fin m, c i) := by
+  induction m with
+  | zero => exact .pure _ _
+  | succ m ih =>
+    rw [OracleComp.pi_succ, Fin.sum_univ_succ]
+    exact (h 0).bind fun _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ih fun i => h i.succ)
+
 /-- Budgets add along `OracleComp.pi`: if each of `m` coordinate programs costs at most `c`, the
 tuple costs at most `m * c`. -/
 theorem isCostBounded_pi {ι : Type} {spec : ι → Type} {cost : ι → ℕ} {m : ℕ}
     {β : Fin m → Type} {programs : (i : Fin m) → OracleComp spec (β i)} {c : ℕ}
     (h : ∀ i, OracleComp.IsCostBounded cost (programs i) c) :
     OracleComp.IsCostBounded cost (OracleComp.pi programs) (m * c) := by
-  induction m with
-  | zero => exact .pure _ _
-  | succ m ih =>
-    rw [OracleComp.pi_succ]
-    exact ((h 0).bind fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ih fun i => h i.succ)).mono (by rw [Nat.succ_mul, Nat.add_comm])
+  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
+    isCostBounded_pi_sum h
 
 end Cslib.OracleComp
 

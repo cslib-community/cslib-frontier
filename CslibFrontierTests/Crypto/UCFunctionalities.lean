@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Karn Seth
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Crypto.Protocols.UC.Functionality.BroadcastConcrete
 import CslibFrontier.Crypto.Protocols.UC.SFE
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
@@ -29,6 +30,10 @@ Checked witnesses for `CslibFrontier/Crypto/Protocols/UC/ObliviousTransfer.lean`
 4. Concrete 2-party (`otSFE`) and 3-party (`xor3SFE`) `fsfe` examples checking honest evaluation,
    abort, repeated-write rejection, early delivery rejection, selective abort, and pre- and
    post-output honest-input privacy.
+5. Concrete `0`-error agreement and honest-sender validity witnesses for `fbc`
+   (`CslibFrontier/Crypto/Protocols/UC/Functionality/BroadcastConcrete.lean`), paired with
+   sharpness counterexamples (`< 1` `Game.SuccWithin` failure for faulty broadcast variants that
+   equivocate or tamper on `.poll`).
 -/
 
 namespace CslibFrontierTests.Crypto.UCFunctionalities
@@ -615,3 +620,225 @@ example (C : Finset (Fin 1)) (b : Bool) :
     absorbHybrid_polyBounded C relay_polyBounded askParty_polyBounded, fun κ => by simp⟩
 
 end CslibFrontierTests.Crypto.UCComposition
+
+/-! ## Concrete `0`-error UC broadcast checks and sharpness -/
+
+namespace CslibFrontierTests.Crypto.ConcreteUcBroadcast
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+private inductive BroadcastFaultMode
+  | equivocating
+  | tampering
+
+private def recordFaultyPoll {n : ℕ} (v : Bool) (s : BroadcastAuditState n Bool) :
+    Option (BroadcastOutput Bool) × BroadcastAuditState n Bool :=
+  let o : BroadcastOutput Bool := .delivered (some v)
+  let equiv' := s.equivocated ||
+    match s.firstDelivered with
+    | some o₀ => decide (o₀ ≠ o)
+    | none => false
+  let badValid' := s.validityBroken ||
+    (!s.bc.senderCorrupt && decide (some v ≠ s.bc.submitted))
+  (some o,
+    { bc := s.bc
+      firstDelivered := s.firstDelivered.or (some o)
+      equivocated := equiv'
+      validityBroken := badValid' })
+
+private def fbcFaulty (mode : BroadcastFaultMode) (n : ℕ) (sender : Fin n) :
+    IdealFunctionality n (BroadcastInput Bool) (BroadcastOutput Bool)
+      (BroadcastBackQ n Bool) (BroadcastBackR n Bool) where
+  State := BroadcastAuditState n Bool
+  init _ C := pure { bc := { senderCorrupt := decide (sender ∈ C) } }
+  onInput i x s :=
+    match x with
+    | .broadcast _ => pure (s.onInput sender i x)
+    | .poll =>
+      pure (recordFaultyPoll (match mode with
+        | .equivocating => decide (i.val = 1)
+        | .tampering => true) s)
+  onBackdoor q s := pure (s.onBackdoor q)
+
+private noncomputable def execFaultyAuditState (mode : BroadcastFaultMode) {n : ℕ}
+    {AdvQ AdvR : Type} (sender : Fin n)
+    (A : ExecAdversary n (BroadcastInput Bool) (BroadcastOutput Bool)
+      (BroadcastBackQ n Bool) (BroadcastBackR n Bool) AdvQ AdvR)
+    (test : UCTest n (BroadcastInput Bool) (BroadcastOutput Bool) AdvQ AdvR)
+    (κ : ℕ) : ProbComp (BroadcastAuditState n Bool) :=
+  Machine.closeProgram
+    (ProbOracleComp.sample
+        (execMachine (fbcFaulty mode n sender).toProtocol A κ test.corrupted).init >>=
+      fun st =>
+        (fun (_, (_, st')) => st') <$>
+          (execMachine (fbcFaulty mode n sender).toProtocol A κ test.corrupted).runFrom
+            (test.env κ test.aux) st)
+
+private noncomputable def faultyAgreementGame (mode : BroadcastFaultMode) {n : ℕ}
+    {AdvQ AdvR : Type} (sender : Fin n)
+    (A : ExecAdversary n (BroadcastInput Bool) (BroadcastOutput Bool)
+      (BroadcastBackQ n Bool) (BroadcastBackR n Bool) AdvQ AdvR)
+    (test : UCTest n (BroadcastInput Bool) (BroadcastOutput Bool) AdvQ AdvR)
+    (κ : ℕ) : Game :=
+  (execFaultyAuditState mode sender A test κ).eval.map BroadcastAuditState.equivocated
+
+private noncomputable def faultyValidityGame (mode : BroadcastFaultMode) {n : ℕ}
+    {AdvQ AdvR : Type} (sender : Fin n)
+    (A : ExecAdversary n (BroadcastInput Bool) (BroadcastOutput Bool)
+      (BroadcastBackQ n Bool) (BroadcastBackR n Bool) AdvQ AdvR)
+    (test : UCTest n (BroadcastInput Bool) (BroadcastOutput Bool) AdvQ AdvR)
+    (κ : ℕ) : Game :=
+  (execFaultyAuditState mode sender A test κ).eval.map BroadcastAuditState.validityBroken
+
+private noncomputable def taggedTagAdv (n : ℕ) :
+    ExecAdversary n (BroadcastInput Bool) (BroadcastOutput Bool)
+      (BroadcastBackQ n Bool) (BroadcastBackR n Bool) Bool Bool :=
+  fun _ _ =>
+    { State := Unit
+      init := pure ()
+      handle := fun _ => pure false }
+
+private noncomputable def corruptSenderPollEnv :
+    Environment 3 (BroadcastInput Bool) (BroadcastOutput Bool) Bool Bool :=
+  fun _ _ => do
+    let _ ← queryParty (In := BroadcastInput Bool) (Out := BroadcastOutput Bool)
+      (AdvQ := Bool) (AdvR := Bool) 0 .poll
+    let _ ← queryParty (In := BroadcastInput Bool) (Out := BroadcastOutput Bool)
+      (AdvQ := Bool) (AdvR := Bool) 1 .poll
+    pure true
+
+private noncomputable def honestPollEnv :
+    Environment 1 (BroadcastInput Bool) (BroadcastOutput Bool) Bool Bool :=
+  fun _ _ => do
+    let _ ← queryParty (In := BroadcastInput Bool) (Out := BroadcastOutput Bool)
+      (AdvQ := Bool) (AdvR := Bool) 0 .poll
+    pure false
+
+private theorem succProbability_equivocating_equivAttack (κ : ℕ) :
+    (faultyAgreementGame .equivocating (2 : Fin 3) (taggedTagAdv 3)
+      { corrupted := {2}, env := corruptSenderPollEnv, aux := [] } κ).succProbability = 1 := by
+  have heval : (execFaultyAuditState .equivocating (2 : Fin 3) (taggedTagAdv 3)
+      { corrupted := {2}, env := corruptSenderPollEnv, aux := [] } κ).eval =
+      PMF.pure
+        { bc := { senderCorrupt := true }
+          firstDelivered := some (.delivered (some false))
+          equivocated := true
+          validityBroken := false } := by
+    simp only [execFaultyAuditState, corruptSenderPollEnv, queryParty,
+      execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+      IdealFunctionality.toProtocol, fbcFaulty, taggedTagAdv,
+      Machine.closeProgram_bind, Machine.closeProgram_map, Machine.runFrom_bind,
+      Machine.runFrom_query, Machine.runFrom_map, StateT.run_lift, StateT.run_pure,
+      interp_norm, ProbOracleComp.sample_pure, bind_pure_comp, map_pure, pure_bind,
+      Finset.mem_singleton, decide_true, Fin.isValue]
+    rfl
+  rw [Game.succProbability_eq_one_iff]
+  change ((execFaultyAuditState .equivocating (2 : Fin 3) (taggedTagAdv 3)
+      { corrupted := {2}, env := corruptSenderPollEnv, aux := [] } κ).eval.map
+      BroadcastAuditState.equivocated) = PMF.pure true
+  rw [heval]
+  simp [PMF.map]
+
+private theorem succProbability_tampering_tamperAttack (κ : ℕ) :
+    (faultyValidityGame .tampering (0 : Fin 1) (taggedTagAdv 1)
+      { corrupted := ∅, env := honestPollEnv, aux := [] } κ).succProbability = 1 := by
+  have heval : (execFaultyAuditState .tampering (0 : Fin 1) (taggedTagAdv 1)
+      { corrupted := ∅, env := honestPollEnv, aux := [] } κ).eval =
+      PMF.pure
+        { bc := { senderCorrupt := false }
+          firstDelivered := some (.delivered (some true))
+          equivocated := false
+          validityBroken := true } := by
+    simp only [execFaultyAuditState, honestPollEnv, queryParty,
+      execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+      IdealFunctionality.toProtocol, fbcFaulty, taggedTagAdv,
+      Machine.closeProgram_map, Machine.runFrom_query, Machine.runFrom_map,
+      StateT.run_lift, StateT.run_pure, interp_norm, ProbOracleComp.sample_pure,
+      bind_pure_comp, map_pure, pure_bind, Finset.notMem_empty, decide_false,
+      Fin.isValue]
+    rfl
+  rw [Game.succProbability_eq_one_iff]
+  change ((execFaultyAuditState .tampering (0 : Fin 1) (taggedTagAdv 1)
+      { corrupted := ∅, env := honestPollEnv, aux := [] } κ).eval.map
+      BroadcastAuditState.validityBroken) = PMF.pure true
+  rw [heval]
+  simp [PMF.map]
+
+/-- Step-level audit transition check for `BroadcastAuditState`: honest delivery sets
+`firstDelivered`, mismatched `.poll` sets `equivocated`, `.onBackdoor` forwards unchanged,
+and delivering `none` to an honest sender raises `validityBroken`. -/
+example :
+    let s0 : BroadcastAuditState 3 Bool := { bc := { senderCorrupt := false } }
+    let (_, s1) := s0.onInput 0 0 (.broadcast true)
+    let (_, s2) := s1.onBackdoor (.finalize (n := 3) (M := Bool))
+    let (_, s2d) := s2.onBackdoor (.deliver 1)
+    let (o1, s3) := s2d.onInput 0 1 .poll
+    let s3Bad : BroadcastAuditState 3 Bool :=
+      { s3 with
+        bc := { s3.bc with outcome := some (some false), delivered := insert 2 s3.bc.delivered } }
+    let (_, s4) := s3Bad.onInput 0 2 .poll
+    let sNone : BroadcastAuditState 1 Bool :=
+      { bc := { senderCorrupt := false, outcome := some none, delivered := {0} } }
+    let (_, s5) := sNone.onInput 0 0 .poll
+    o1 = some (.delivered (some true)) ∧
+      s3.firstDelivered = some (.delivered (some true)) ∧
+      s3.equivocated = false ∧ s3.validityBroken = false ∧
+      s4.equivocated = true ∧ s5.validityBroken = true := by
+  decide
+
+/-- Concrete `0`-error agreement, validity, faithfulness (`exec_fbcAudit_eq_fbc`), and
+exact `PMF.pure false` audit games under both corrupt-sender and honest-sender tests. -/
+example :
+    let A3 := taggedTagAdv 3
+    let A1 := taggedTagAdv 1
+    let test3 : UCTest 3 (BroadcastInput Bool) (BroadcastOutput Bool) Bool Bool :=
+      { corrupted := {2}, env := corruptSenderPollEnv, aux := [] }
+    let test1 : UCTest 1 (BroadcastInput Bool) (BroadcastOutput Bool) Bool Bool :=
+      { corrupted := ∅, env := honestPollEnv, aux := [] }
+    exec (fbcAudit (M := Bool) 3 2).toProtocol A3 {2} corruptSenderPollEnv 0 [] =
+        exec (fbc 3 2 Bool).toProtocol A3 {2} corruptSenderPollEnv 0 [] ∧
+      broadcastAgreementGame (M := Bool) 2 A3 test3 0 = PMF.pure false ∧
+      broadcastValidityGame (M := Bool) 0 A1 test1 0 = PMF.pure false ∧
+      Game.SuccWithin (broadcastAgreementGame (M := Bool) 2 A3)
+        (fun _ (b : Bool) t => t.corrupted = {2} ∧ b = true) (fun _ _ => 0) ∧
+      Game.SuccWithin (broadcastValidityGame (M := Bool) 0 A1)
+        (fun _ (b : Bool) t => t.corrupted = ∅ ∧ b = false) (fun _ _ => 0) ∧
+      (∀ s ∈ (execAuditState (M := Bool) 2 A3 test3 0).eval.support,
+        s.equivocated = false ∧ s.validityBroken = false) := by
+  intro A3 A1 test3 test1
+  refine ⟨exec_fbcAudit_eq_fbc 2 A3 corruptSenderPollEnv {2} 0 [],
+    broadcastAgreementGame_eq_pure_false 2 A3 test3 0,
+    broadcastValidityGame_eq_pure_false 0 A1 test1 0,
+    fbc_agreement_succWithin 2 A3 _,
+    fbc_validity_succWithin 0 A1 _,
+    fun s hs => ?_⟩
+  have h1 := broadcastAgreementGame_eq_pure_false (M := Bool) 2 A3 test3 0
+  have h2 := broadcastValidityGame_eq_pure_false (M := Bool) 2 A3 test3 0
+  dsimp only [broadcastAgreementGame, broadcastValidityGame] at h1 h2
+  have he : s.equivocated ∈ (PMF.pure false).support :=
+    h1 ▸ (PMF.support_map BroadcastAuditState.equivocated _ ▸ Set.mem_image_of_mem _ hs)
+  have hv : s.validityBroken ∈ (PMF.pure false).support :=
+    h2 ▸ (PMF.support_map BroadcastAuditState.validityBroken _ ▸ Set.mem_image_of_mem _ hs)
+  simp only [PMF.support_pure, Set.mem_singleton_iff] at he hv
+  exact ⟨he, hv⟩
+
+/-- Sharpness witnesses for `BroadcastConcrete`: neither equivocating nor tampering faulty
+broadcast protocols satisfy `Game.SuccWithin` with error `< 1`. -/
+example (κ : ℕ) :
+    ¬ Game.SuccWithin
+        (faultyAgreementGame .equivocating (2 : Fin 3) (taggedTagAdv 3))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 1 / 2) ∧
+      ¬ Game.SuccWithin
+        (faultyValidityGame .tampering (0 : Fin 1) (taggedTagAdv 1))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 1 / 2) :=
+  ⟨Game.SuccWithin.not_of_lt κ ()
+      ({ corrupted := {2}, env := corruptSenderPollEnv, aux := [] } :
+        UCTest 3 (BroadcastInput Bool) (BroadcastOutput Bool) Bool Bool) trivial
+      (by rw [succProbability_equivocating_equivAttack]; norm_num),
+    Game.SuccWithin.not_of_lt κ ()
+      ({ corrupted := ∅, env := honestPollEnv, aux := [] } :
+        UCTest 1 (BroadcastInput Bool) (BroadcastOutput Bool) Bool Bool) trivial
+      (by rw [succProbability_tampering_tamperAttack]; norm_num)⟩
+
+end CslibFrontierTests.Crypto.ConcreteUcBroadcast

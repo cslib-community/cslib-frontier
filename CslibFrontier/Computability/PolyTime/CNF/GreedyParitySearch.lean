@@ -154,9 +154,8 @@ theorem encodeTestTuple_lt {m : ℕ} {γ : List (ℕ × Bool)} (hγ : ∀ p ∈ 
   rcases γ with _ | ⟨p, tl⟩
   · simp only [encodeTestTuple, List.map_nil, Nat.ofDigits_nil, List.length_nil,
       candidateTupleCount_zero_right, zero_lt_one]
-  · have hp : p.1 < m := hγ p List.mem_cons_self
-    simpa only [encodeTestTuple, candidateTupleCount, List.length_map] using
-      Nat.ofDigits_lt_base_pow_length_of_pos (B := 2 * m) (by omega)
+  · simpa only [encodeTestTuple, candidateTupleCount, List.length_map] using
+      Nat.ofDigits_lt_base_pow_length_of_pos (B := 2 * m)
         ((p :: tl).map fun q => 2 * q.1 + q.2.toNat) (fun a ha => by
           obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
           have := hγ q hq; have := Bool.toNat_le q.2; omega)
@@ -168,7 +167,7 @@ theorem decodeTestTuple_encodeTestTuple {m : ℕ} {γ : List (ℕ × Bool)} (hγ
   have hi_lt : γ[i].1 < m := hγ γ[i] (List.getElem_mem h2)
   have hm0 : m ≠ 0 := by omega
   have hdig : Cslib.Radix.digit (2 * m) (encodeTestTuple m γ) i = 2 * γ[i].1 + γ[i].2.toNat := by
-    rw [encodeTestTuple, Cslib.Radix.digit_ofDigits (B := 2 * m) (by omega)
+    rw [encodeTestTuple, Cslib.Radix.digit_ofDigits (B := 2 * m)
       (γ.map fun p => 2 * p.1 + p.2.toNat)
       (fun a ha => by
         obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
@@ -193,7 +192,7 @@ theorem encodeTestTuple_decodeTestTuple {m P j : ℕ} (hj : j < candidateTupleCo
     intro i _ h2
     have hi : i < P := by simpa only [List.length_ofFn] using h2
     have hdig : Cslib.Radix.digit (2 * m) (Nat.ofDigits (2 * m) (List.ofFn x)) i = x ⟨i, hi⟩ := by
-      rw [Cslib.Radix.digit_ofDigits hB (List.ofFn x)
+      rw [Cslib.Radix.digit_ofDigits (List.ofFn x)
         (fun a ha => by obtain ⟨r, rfl⟩ := List.mem_ofFn.mp ha; exact hx r)
         i (by simp only [List.length_ofFn]; exact hi), List.getElem_ofFn]
     simp only [decodeTestTuple, List.getElem_map, List.getElem_range, hm0, ↓reduceIte, hdig,

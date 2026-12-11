@@ -110,7 +110,6 @@ theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) := by
   have := Motion.valid_inSpace (k := k) (Q := Q)
   have := rawResult_inSpace (k := k) (Q := Q)
-  have := width_inSpace (k := k) (Q := Q)
   have := Encoding.NativeEncode.serialize_bits_inSpace (k := k) e
   space [machine]
 

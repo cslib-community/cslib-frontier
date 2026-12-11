@@ -41,12 +41,17 @@ abstract hash hypothesis:
    circuit size at most `2 * n + n / (32 * LL) + 1` and collision probability at most
    `3 * Real.exp (-ℓ / 20480)`.
 3. **Unconditional sharp magnification (`exists_hard_hashedImage_of_hard_probabilisticB2_sharp`,
-   `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`):**
+   `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`,
+   `gapMCSP_sharp_magnification_of_subquadratic`):**
    Direct instantiations of `SharpMagnification.lean`'s contrapositive magnification theorems at the
-   unconditional `2n + O(n / log log n)` circuit-size threshold. Non-trivial instantiation on a
-   sparse language such as `MCSP[s(m)]` requires sparsity `S` satisfying
-   `S * (3 * Real.exp (-ℓ / 20480)) < 1` (i.e., `s(m) = o(m ^ 2 / log ^ 2 m)` rather than
-   `mcspSquare`).
+   unconditional `2n + O(n / log log n)` circuit-size threshold. The collision bound
+   `3 * Real.exp (-ℓ / 20480)` drops strictly below `1` once `20480 * 2 ≤ ℓ` (for instance, for all
+   `n ≥ 2 ^ 8192`). Non-trivial instantiation on a sparse language such as `GapMCSP[s₁, s₂]`
+   requires sparsity `S` satisfying `S * (3 * Real.exp (-ℓ / 20480)) < 1`;
+   `gapMCSP_sharp_error_lt_one_of_subquadratic` and `gapMCSP_sharp_magnification_of_subquadratic`
+   verify this strictly-below-`1` error regime unconditionally for all `m ≥ 2 ^ 17` and
+   sub-quadratic cutoffs `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)` (e.g., linear `s₂ m = m`
+   for `m ≥ 2 ^ 32`, or `s₂ m = 3` at `m = 2 ^ 17`).
 
 ## References
 
@@ -490,7 +495,9 @@ theorem exists_sharpAlmostUniversalHashB2 {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (h�
 /-- **CLY22 Theorem 1.1 instantiation at `ℓ = L ^ 2 / (64 * LL)`:**
 unconditional linear `AlmostUniversalHashB2` family of `B₂` circuit size at most
 `2 * n + n / (32 * LL) + 1` and super-polynomially small collision probability
-`3 * Real.exp (-ℓ / 20480)`. -/
+`3 * Real.exp (-ℓ / 20480)`. Note that at the minimum input length `n = 2 ^ 128` (`ℓ = 36`) the
+bound is `> 1`; it drops strictly below `1` once `20480 * 2 ≤ ℓ` (in particular for all
+`n ≥ 2 ^ 8192`, where `3 * Real.exp (-ℓ / 20480) < 3 / 8 < 1`). -/
 theorem exists_sharpAlmostUniversalHashB2_logSq {n : ℕ} (hn : 2 ^ 128 ≤ n) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
@@ -526,7 +533,9 @@ section UnconditionalMagnification
 if a `S`-sparse function `f : BitString n → Bool` (`n ≥ 2 ^ 128`) has no `ProbabilisticB2Circuit`
 of size `2 * n + n / (32 * LL) + 1 + sizeD` with one-sided error `≤ S * (3 * exp (-ℓ / 20480))`,
 then some `ℓ`-bit hashed image of `f` requires De Morgan circuits of size strictly greater than
-`sizeD`. -/
+`sizeD`. Callers applying this theorem must ensure the error bound `S * (3 * exp (-ℓ / 20480))` is
+strictly less than `1` (otherwise a constant-`true` circuit makes `hHard` vacuous); see
+`sharpHash_two_pow_mul_error_lt_one` and `gapMCSP_sharp_magnification_of_subquadratic`. -/
 theorem exists_hard_hashedImage_of_hard_probabilisticB2_sharp {n sizeD S : ℕ} (hn : 2 ^ 128 ≤ n)
     {f : BitString n → Bool} (hSparse : (acceptingTables f).card ≤ S)
     (hHard :
@@ -574,6 +583,148 @@ theorem exists_hard_hashedObstruction_of_isB2Obstruction_sharp {n sizeD : ℕ} (
   obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
   obtain ⟨v, hB2, hDM⟩ := exists_seed_hashedObstruction_hard H hObs hEps
   exact ⟨H, v, hB2, hDM⟩
+
+/-- Sufficient arithmetic condition for the CLY22 sharp-hash union bound
+`2 ^ B * (3 * Real.exp (-ℓ / 20480))` to be strictly less than `1`: whenever
+`20480 * (B + 2) ≤ ℓ`, `2 ^ B * 3 < 2 ^ (B + 2) ≤ exp (B + 2) ≤ exp (ℓ / 20480)`. -/
+theorem sharpHash_two_pow_mul_error_lt_one {B ℓ : ℕ} (h : 20480 * (B + 2) ≤ ℓ) :
+    ((2 ^ B : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 := by
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hpow : (2 : ℝ) ^ (B + 2) ≤ Real.exp ((B + 2 : ℕ) : ℝ) := by
+    calc (2 : ℝ) ^ (B + 2)
+        ≤ (Real.exp 1) ^ (B + 2) := pow_le_pow_left₀ (by norm_num) h2e (B + 2)
+      _ = Real.exp ((B + 2 : ℕ) : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
+  have h3lt : ((2 ^ B : ℕ) : ℝ) * 3 < (2 : ℝ) ^ (B + 2) := by
+    push_cast
+    rw [pow_add]
+    have hpos : (0 : ℝ) < (2 : ℝ) ^ B := by positivity
+    linarith
+  have hexp_le : Real.exp ((B + 2 : ℕ) : ℝ) ≤ Real.exp ((ℓ : ℝ) / 20480) := by
+    apply Real.exp_le_exp.mpr
+    rw [le_div_iff₀ (by norm_num : (0 : ℝ) < 20480)]
+    have hmul : (B + 2) * 20480 ≤ ℓ := by linarith
+    exact_mod_cast hmul
+  have hlt : ((2 ^ B : ℕ) : ℝ) * 3 < Real.exp ((ℓ : ℝ) / 20480) :=
+    h3lt.trans_le (hpow.trans hexp_le)
+  have hrew : ((2 ^ B : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)) =
+      (((2 ^ B : ℕ) : ℝ) * 3) / Real.exp ((ℓ : ℝ) / 20480) := by
+    rw [neg_div, Real.exp_neg]
+    ring
+  rw [hrew, div_lt_one (Real.exp_pos _)]
+  exact hlt
+
+private theorem pow23_mul_sq_le_two_pow_sub_one :
+    ∀ k : ℕ, 17 ≤ k → 2 ^ 23 * k ^ 2 ≤ 2 ^ (2 * k - 1)
+  | 0, hk => by omega
+  | k + 1, hk => by
+    by_cases hk17 : k + 1 = 17
+    · rw [hk17]
+      norm_num
+    · have ih := pow23_mul_sq_le_two_pow_sub_one k (by omega)
+      have hpow : 2 ^ (2 * (k + 1) - 1) = 4 * 2 ^ (2 * k - 1) := by
+        rw [show 2 * (k + 1) - 1 = (2 * k - 1) + 2 by omega, pow_add]
+        ring
+      rw [hpow]
+      nlinarith
+
+/-- In the sub-quadratic regime `2 ^ 17 ≤ m` and `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`,
+the `GapMCSP` one-sided error threshold
+`2 ^ computableFunctionsLogBound m (s₂ m) * (3 * Real.exp (-ℓ / 20480))` at
+`ℓ = m ^ 2 / (64 * Nat.log 2 m)` is strictly less than `1`. -/
+theorem gapMCSP_sharp_error_lt_one_of_subquadratic {s₂ : ℕ → ℕ} {m : ℕ}
+    (hm : 2 ^ 17 ≤ m) (hs : s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)) :
+    let LL : ℕ := Nat.log 2 m
+    let ℓ : ℕ := m ^ 2 / (64 * LL)
+    ((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+      (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 := by
+  intro LL ℓ
+  apply sharpHash_two_pow_mul_error_lt_one
+  have hLL : 17 ≤ LL := by nat_log
+  have h2LL : 2 ^ LL ≤ m := by nat_log
+  have hmlt : m < 2 ^ (LL + 1) := by nat_log
+  have hs_mul : s₂ m * (2 ^ 24 * LL ^ 2) ≤ m ^ 2 :=
+    (Nat.mul_le_mul_right _ hs).trans (Nat.div_mul_le_self _ _)
+  have hs_le_div : 4 * s₂ m ≤ m ^ 2 := by nlinarith [show 4 ≤ 2 ^ 24 * LL ^ 2 by nlinarith]
+  have hsum_le : m + s₂ m + 1 ≤ m ^ 2 := by nlinarith
+  have hmsq_le : m ^ 2 ≤ 2 ^ (2 * LL + 2) := by
+    calc m ^ 2
+        ≤ (2 ^ (LL + 1)) ^ 2 := Nat.pow_le_pow_left hmlt.le 2
+      _ = 2 ^ (2 * LL + 2) := by rw [← pow_mul]; congr 1; ring
+  have hclog : Nat.clog 2 (m + s₂ m + 1) ≤ 2 * LL + 2 := by
+    calc Nat.clog 2 (m + s₂ m + 1)
+        ≤ Nat.clog 2 (2 ^ (2 * LL + 2)) := Nat.clog_mono_right 2 (hsum_le.trans hmsq_le)
+      _ = 2 * LL + 2 := Nat.clog_pow 2 (2 * LL + 2) (by decide)
+  have hB_le : computableFunctionsLogBound m (s₂ m) ≤ (s₂ m + 1) * (5 * LL) := by
+    rw [computableFunctionsLogBound]
+    exact Nat.mul_le_mul_left _ (by omega)
+  have hpow2LL : 2 ^ (2 * LL) ≤ m ^ 2 := by
+    calc 2 ^ (2 * LL) = (2 ^ LL) ^ 2 := by rw [← pow_mul, mul_comm]
+      _ ≤ m ^ 2 := Nat.pow_le_pow_left h2LL 2
+  have h23 := pow23_mul_sq_le_two_pow_sub_one LL hLL
+  have hhalf : 2 * 2 ^ (2 * LL - 1) = 2 ^ (2 * LL) := by
+    rw [← pow_succ']
+    congr 1
+    omega
+  have hterm2 : 64 * LL * 20480 * (5 * LL + 2) ≤ 2 ^ 23 * LL ^ 2 := by nlinarith
+  have hprod : 20480 * (computableFunctionsLogBound m (s₂ m) + 2) * (64 * LL) ≤ m ^ 2 := by
+    have h1 : 20480 * (computableFunctionsLogBound m (s₂ m) + 2) * (64 * LL) ≤
+        64 * 20480 * 5 * LL ^ 2 * s₂ m + 64 * LL * 20480 * (5 * LL + 2) := by
+      have hmul := Nat.mul_le_mul_left 20480 (Nat.add_le_add_right hB_le 2)
+      have hmul2 := Nat.mul_le_mul_right (64 * LL) hmul
+      linarith
+    have h2 : 2 * (64 * 20480 * 5 * LL ^ 2 * s₂ m) ≤ m ^ 2 := by
+      have : 2 * (64 * 20480 * 5) ≤ 2 ^ 24 := by norm_num
+      nlinarith
+    linarith
+  exact (Nat.le_div_iff_mul_le (by omega : 0 < 64 * LL)).mpr hprod
+
+/-- **Unconditional CLY22 Theorem 4.1 for sub-quadratic `GapMCSP`:**
+for `m ≥ 2 ^ 17` and any sub-quadratic upper size cutoff
+`s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`, the one-sided error threshold
+`ε_err := 2 ^ computableFunctionsLogBound m (s₂ m) * (3 * Real.exp (-ℓ / 20480))` is strictly less
+than `1` (so `hHard` is non-vacuous), and if no `ProbabilisticB2Circuit` of size
+`2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD` computes a `GapMCSP.noSet s₂`-rejecting function `F`
+within one-sided error `ε_err`, then some `ℓ`-bit hashed slice `hashedImage F H v` requires
+De Morgan circuits of size strictly greater than `sizeD`. -/
+theorem gapMCSP_sharp_magnification_of_subquadratic {s₂ : ℕ → ℕ} {m sizeD : ℕ}
+    (hm : 2 ^ 17 ≤ m) (hs : s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2))
+    {F : BitString (2 ^ m) → Bool}
+    (hNo : ∀ T : BitString (2 ^ m), List.ofFn T ∈ GapMCSP.noSet s₂ → F T = false)
+    (hHard :
+      let LL : ℕ := Nat.log 2 m
+      let ℓ : ℕ := m ^ 2 / (64 * LL)
+      ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
+        ¬ ComputesWithOneSidedError P F
+          (((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+            (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
+    let LL : ℕ := Nat.log 2 m
+    let ℓ : ℕ := m ^ 2 / (64 * LL)
+    ((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+        (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
+      ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
+          ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
+        sizeD < complexity Boolean.interpretation (single (hashedImage F H v)) := by
+  have hm128 : 128 ≤ m := le_trans (by norm_num) hm
+  have hn : 2 ^ 128 ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm128
+  have hlog : Nat.log 2 (2 ^ m) = m := Nat.log_pow (by decide : 1 < 2) m
+  refine ⟨gapMCSP_sharp_error_lt_one_of_subquadratic hm hs, ?_⟩
+  have helper : ∀ (L : ℕ), L = Nat.log 2 (2 ^ m) →
+      (let LL : ℕ := Nat.log 2 L
+       let ℓ : ℕ := L ^ 2 / (64 * LL)
+       ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
+         ¬ ComputesWithOneSidedError P F
+           (((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+             (3 * Real.exp (-(ℓ : ℝ) / 20480)))) →
+      (let LL : ℕ := Nat.log 2 L
+       let ℓ : ℕ := L ^ 2 / (64 * LL)
+       ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
+           ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
+         sizeD < complexity Boolean.interpretation (single (hashedImage F H v))) := by
+    intro L hL hHardL
+    subst hL
+    exact exists_hard_hashedImage_of_hard_probabilisticB2_sharp hn
+      (card_accepting_le_of_rejects_noSet hNo) hHardL
+  exact helper m hlog.symm hHard
 
 end UnconditionalMagnification
 
