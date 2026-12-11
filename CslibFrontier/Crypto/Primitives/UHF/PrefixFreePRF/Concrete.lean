@@ -138,7 +138,7 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
     (hBudget : ∀ n r guessBatch, TargetWithin n r guessBatch →
       ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ q n r)
     (hAlphabet : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      q n r < 2 ^ width n)
+      q n r ≤ 2 ^ width n)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hExtend : PRF.IsBlockExtendableOn width valid family) :

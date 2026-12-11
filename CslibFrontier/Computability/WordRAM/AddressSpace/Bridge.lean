@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Resizable.Basic
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
-import CslibFrontier.Computability.WordRAM.Resizable.Clocked
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!
@@ -789,17 +788,20 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
 /-- Reverse transport from `CodeExecPeak` on `liftRCode c` back to
 `Cslib.WordRAM.Resizable.RDemonicExec` with identical step bound and peak frontier bound `L_peak`,
 preserving zeroed cells at or above the final frontier. Requires address space cell width `w`,
-zeroed cells at or above the initial frontier, and the peak bound `hpeak`, with no `Fits` or
+zeroed cells at or above the initial frontier, and the peak bound `hpeak` (which may assume width
+`w` and zeroed cells at or above the post-state frontier), with no `Fits` or
 `Resizable.RCode.IsRandFree` hypothesis. -/
 theorem codeExecPeak_to_rDemonicExec {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x : Data Unit r} {post : Data Unit r → (Unit → ℕ) → Prop}
     (hw : (x.addressSpaces ()).width = w)
     (hz : ∀ a, (x.addressSpaces ()).frontier ≤ a → (x.addressSpaces ()).mem a = 0)
     (h : CodeExecPeak w (liftRCode c) x post n)
-    (hpeak : ∀ y peak, post y peak → peak () ≤ L_peak) :
+    (hpeak : ∀ y peak, post y peak → (y.addressSpaces ()).width = w →
+      (∀ a, (y.addressSpaces ()).frontier ≤ a → (y.addressSpaces ()).mem a = 0) →
+      peak () ≤ L_peak) :
     Resizable.RDemonicExec w L_peak c (toRData x) n fun y =>
       (∃ peak, post (ofRData w y) peak) ∧ ∀ a, y.frontier ≤ a → y.mem a = 0 :=
-  codeExecPeak_to_rDemonicExec_aux h rfl hw hz fun y peak hy _ _ => hpeak y peak hy
+  codeExecPeak_to_rDemonicExec_aux h rfl hw hz hpeak
 
 end AddressSpace
 

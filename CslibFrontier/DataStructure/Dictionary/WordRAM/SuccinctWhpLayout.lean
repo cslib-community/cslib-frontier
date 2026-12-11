@@ -832,6 +832,13 @@ large-regime entries (`10 .. 67`) are `0` so every entry fits in `w` bits for al
       BitPackedDoubleTabulation.mkHashParams w (w0Whp U) (rRedWhp c n_max)
         (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max)))
 
+/-- The core-parameter block of `mkWhpParams c U V w n_max` is `mkWhpCoreParams c U V w n_max`
+in both the small and large regimes. -/
+theorem mkWhpParams_fst (c U V w n_max : ℕ) :
+    (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
+  unfold mkWhpParams
+  split <;> rfl
+
 /-- Bucket-hash runtime parameter block in `WhpParams`. -/
 abbrev wpHash1 (wp : WhpParams) : BitPackedDoubleTabulation.HashParams := wp.2.1
 /-- Fingerprint-hash runtime parameter block in `WhpParams`. -/

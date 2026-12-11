@@ -11,18 +11,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordMachines
 
 /-!
 # Bit words within a fixed workspace budget
 
-Budget-preserving `fun_prop` rules for words of bits held in registers: a test of every bit, the
-binary counter `Cslib.BitString.increment`, the word that repeats a bit to a width given in unary,
-the value of a word and a unary number in binary (bit-word concatenation `budget_bitsAppend` is
-re-exported from `InSpace.FunPropFinite`). Each costs space linear in its
+Budget-preserving `fun_prop` rules for words of bits held in registers: prepending a bit, a test of
+every bit, the binary counter `Cslib.BitString.increment`, the word that repeats a bit to a width
+given in unary, the value of a word and a unary number in binary (bit-word concatenation
+`budget_bitsAppend` is re-exported from `InSpace.FunPropFinite`). Each costs space linear in its
 arguments, which the caller's certificates already pay for, so a body of
 `Turing.MultiTapeTM.ComputableInSpace.loopWith` or
 `Turing.MultiTapeTM.ComputableInSpace.recWith` that steps a counter or compares stored words is
@@ -31,6 +28,7 @@ composed by `space` without a hand-written certificate. Stored words are compare
 
 ## Main results
 
+* `Turing.MultiTapeTM.ComputableInSpace.budget_bitsCons`: prepending a bit to a bit word.
 * `Turing.MultiTapeTM.ComputableInSpace.budget_bitsAll`,
   `Turing.MultiTapeTM.ComputableInSpace.budget_bitsIncrement`: a test of every bit, such as the
   overflow test, and the successor of a binary counter.
@@ -47,6 +45,13 @@ public section
 namespace ComputableInSpace
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+
+/-- Prepending a bit to a bit word, within the budget. -/
+@[fun_prop]
+theorem budget_bitsCons {b : α → Bool} {l : α → List Bool}
+    (hb : ComputableInSpace b encIn encBool Bs) (hl : ComputableInSpace l encIn encBits Bs) :
+    ComputableInSpace (fun x => b x :: l x) encIn encBits Bs :=
+  budget_bitsAppend (hb.of_enc_eq fun _ => rfl) hl
 
 /-- Whether every bit of a word satisfies `p`, within the budget. With `p := id` this is the
 overflow test of a binary counter. -/
