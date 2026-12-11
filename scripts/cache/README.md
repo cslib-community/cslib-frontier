@@ -529,10 +529,10 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   does not cancel a run whose entry has left the queue: the entry landed inside a later group, or
   its group was rebuilt after an ejection. The *Merge-queue cleanup* workflow
   (`scripts/ci/cancel_stale_merge_groups.py`) cancels such runs after each push to `main` and every
-  10 minutes. On `main` it uses `CONTROL_RUNNER` when set so a full hosted PR pool does not
-  delay cleanup. Other refs use `ubuntu-latest`. It skips runs under a minute old and the current
-  `main` commit. It cancels only after confirming the queue branch is gone or has moved. Other
-  errors keep the run. Run the script without `--apply` for a dry-run list.
+  10 minutes. These automatic runs on `main` use `CONTROL_RUNNER` when set. Manual runs keep
+  `ubuntu-latest`. Cleanup skips runs under a minute old and the current `main` commit. It
+  cancels only after confirming the queue branch is gone or has moved. Other errors keep the
+  run. Run the script without `--apply` for a dry-run list.
 
 ## Automatic restoration
 
