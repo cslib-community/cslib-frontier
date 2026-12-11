@@ -271,6 +271,20 @@ noncomputable def uniformBids (M : LinearFisherMarket I G) (i : I) (g : G) : ℝ
   else 0
 
 omit [Fintype I] in
+theorem uniformBids_apply (M : LinearFisherMarket I G) (i : I) (g : G)
+    [Decidable (0 < M.utility i g)] [DecidablePred fun h : G => 0 < M.utility i h] :
+    uniformBids M i g =
+      if 0 < M.utility i g then
+        M.budget i / ((Finset.univ.filter fun h : G => 0 < M.utility i h).card : ℝ)
+      else 0 := by
+  dsimp only [uniformBids]
+  by_cases hc : 0 < M.utility i g
+  · rw [ite_eq_left hc, ite_eq_left hc]
+    exact congrArg (fun S : Finset G => M.budget i / (S.card : ℝ))
+      (Finset.filter_congr fun _ _ => Iff.rfl)
+  · rw [ite_eq_right hc, ite_eq_right hc]
+
+omit [Fintype I] in
 theorem uniformBids_mem_bidPolytope {M : LinearFisherMarket I G}
     (hbuyer : ∀ i : I, ∃ g : G, 0 < M.utility i g) :
     uniformBids M ∈ bidPolytope M := by
