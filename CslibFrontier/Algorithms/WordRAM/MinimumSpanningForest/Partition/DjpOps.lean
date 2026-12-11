@@ -71,30 +71,24 @@ def partTryInsertEdgeSafe (w : ℕ) (d : PartTryInsertArgs) (s : Memory.State) :
         shInsertSafe w (d.sh, d.eIdx, s.mem (d.edgeBase + 4 * d.eIdx + 2),
           500 * (2 * d.m + 1)) s))
 
-private theorem realizes_partTryInsertEdge_history : Realizes .exact
+/-- `partTryInsertEdge` is uniformly realized with `work = 0`. -/
+theorem realizes_partTryInsertEdge : Realizes .exact
     partTryInsertEdge WordEncoding.encode WordEncoding.encode
-    (fun w d s => partTryInsertEdgeSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (partTryInsertEdge d)))
-    (fun _ _ => 0) := by
+    partTryInsertEdgeSafe (fun _ _ => 0) := by
   unfold partTryInsertEdge
-  realize [realizes_shInsert]
+  realize [realizes_shInsert] with hv
   all_goals
-    obtain ⟨⟨h16, hfuel, hbuf_fit, hst_lt, hbr⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
+    obtain ⟨h16, hfuel, hbuf_fit, hst_lt, hbr⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ne_eq, ite_true, not_false_eq_true,
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid]
   all_goals first
-    | (have := (hbr trivial).1; fits)
-    | (have := ((hbr trivial).2 trivial).1; fits)
+    | have := (hbr trivial).1
+      fits
+    | have := ((hbr trivial).2 trivial).1
+      fits
     | fits
-
-/-- `partTryInsertEdge` is uniformly realized with `work = 0`. -/
-theorem realizes_partTryInsertEdge : Realizes .exact
-    partTryInsertEdge WordEncoding.encode WordEncoding.encode
-    partTryInsertEdgeSafe (fun _ _ => 0) :=
-  realizes_partTryInsertEdge_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
 /-- Unfolding equation for `partTryInsertEdge`. -/
 theorem partTryInsertEdge_def (d : PartTryInsertArgs) : partTryInsertEdge d =
@@ -141,27 +135,19 @@ def partExpandStepSafe (w : ℕ) (d : PartAdjEnv × PartExpandState) (s : Memory
       ⟨env.edgeBase, env.bufBase, env.n, env.m, env.cid,
         s.mem (env.adjBase + 2 * st.idx), s.mem (env.adjBase + 2 * st.idx + 1), st.sh⟩ s
 
-private theorem realizes_partExpandStep_history : Realizes .exact
+/-- `partExpandStep` is uniformly realized with `work = 0`. -/
+theorem realizes_partExpandStep : Realizes .exact
     partExpandStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
-    (fun w d s => partExpandStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (partExpandStep d)))
-    (fun _ _ => 0) := by
+    partExpandStepSafe (fun _ _ => 0) := by
   unfold partExpandStep
-  realize [realizes_partTryInsertEdge]
+  realize [realizes_partTryInsertEdge] with hv
   all_goals
-    obtain ⟨⟨h16, hj1, hadj_lt, htry⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
+    obtain ⟨h16, hj1, hadj_lt, htry⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.read, Memory.step_read, Memory.valid]
   all_goals fits
-
-/-- `partExpandStep` is uniformly realized with `work = 0`. -/
-theorem realizes_partExpandStep : Realizes .exact
-    partExpandStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
-    partExpandStepSafe (fun _ _ => 0) :=
-  realizes_partExpandStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
 /-- Unfolding equation for `partExpandStep`. -/
 theorem partExpandStep_def (d : PartAdjEnv × PartExpandState) : partExpandStep d =
@@ -202,27 +188,19 @@ def partExpandVertexSafe (w : ℕ) (d : PartExpandVertexArgs) (s : Memory.State)
       ⟨d.env.adjBase, d.env.edgeBase, d.env.bufBase, d.env.n, d.env.m, d.cid⟩
       (endJ - startJ) ⟨startJ, d.sh⟩ s
 
-private theorem realizes_partExpandVertex_history : Realizes .exact
+/-- `partExpandVertex` is uniformly realized with `work = 0`. -/
+theorem realizes_partExpandVertex : Realizes .exact
     partExpandVertex WordEncoding.encode WordEncoding.encode
-    (fun w d s => partExpandVertexSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (partExpandVertex d)))
-    (fun _ _ => 0) := by
+    partExpandVertexSafe (fun _ _ => 0) := by
   unfold partExpandVertex
-  realize [realizes_partExpandStep]
+  realize [realizes_partExpandStep] with hv
   all_goals
-    obtain ⟨⟨h16, hoff_lt, hle, hiter⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
+    obtain ⟨h16, hoff_lt, hle, hiter⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.read, Memory.step_read, Memory.valid]
   all_goals fits
-
-/-- `partExpandVertex` is uniformly realized with `work = 0`. -/
-theorem realizes_partExpandVertex : Realizes .exact
-    partExpandVertex WordEncoding.encode WordEncoding.encode
-    partExpandVertexSafe (fun _ _ => 0) :=
-  realizes_partExpandVertex_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
 /-- Unfolding equation for `partExpandVertex`. -/
 theorem partExpandVertex_def (d : PartExpandVertexArgs) : partExpandVertex d =
@@ -267,7 +245,6 @@ theorem realizes_partWriteStride4 : Realizes .exact
   all_goals
     have h16 := h.1
     have hlt := h.2
-    have hfront := hmem.frontier_fits
     fits
 
 /-- Unfolding equation for `partWriteStride4`. -/
@@ -308,7 +285,6 @@ theorem realizes_partCopyIndexedEdge : Realizes .exact
     have h16 := h.1
     have hs := h.2.1
     have hd := h.2.2
-    have hfront := hmem.frontier_fits
     first | exact ⟨h16, hd⟩ | fits
 
 /-- Unfolding equation for `partCopyIndexedEdge`. -/
@@ -401,25 +377,17 @@ def partDjpAddVertSafe (w : ℕ) (d : PartDjpAddVertArgs) (s : Memory.State) : P
       (bufBase + 2 * n + d.vOut) d.size, s₁.frontier⟩
     partDjpMaybeExpandSafe w ⟨d.env, d.cid, d.sh, d.vOut, dOut, d.size + 1, d.tLen + 1⟩ s₂
 
-private theorem realizes_partDjpAddVert_history : Realizes .exact
-    partDjpAddVert WordEncoding.encode WordEncoding.encode
-    (fun w d s => partDjpAddVertSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (partDjpAddVert d)))
-    (fun _ _ => 0) := by
-  unfold partDjpAddVert
-  realize [realizes_partCopyIndexedEdge, realizes_partDjpMaybeExpand]
-  all_goals
-    obtain ⟨⟨h16, hsz, htl, _, hcopy, hlt1, hlt2, hlt3, hlt4, hme⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [Memory.write]
-  all_goals fits
-
 /-- `partDjpAddVert` is uniformly realized with `work = 0`. -/
 theorem realizes_partDjpAddVert : Realizes .exact
     partDjpAddVert WordEncoding.encode WordEncoding.encode
-    partDjpAddVertSafe (fun _ _ => 0) :=
-  realizes_partDjpAddVert_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
+    partDjpAddVertSafe (fun _ _ => 0) := by
+  unfold partDjpAddVert
+  realize [realizes_partCopyIndexedEdge, realizes_partDjpMaybeExpand] with hv
+  all_goals
+    obtain ⟨h16, hsz, htl, _, hcopy, hlt1, hlt2, hlt3, hlt4, hme⟩ := h
+    dsimp only [StateTransitionSpec.clientHistory] at hv
+    simp_all only [Memory.write]
+  all_goals fits
 
 /-- Unfolding equation for `partDjpAddVert`. -/
 theorem partDjpAddVert_def (d : PartDjpAddVertArgs) : partDjpAddVert d =
@@ -485,27 +453,19 @@ def partDjpDispatchSafe (w : ℕ) (d : PartDjpDispatchArgs) (s : Memory.State) :
       let vOut := if cu = d.cid then v else u
       partDjpAddVertSafe w ⟨d.env, d.cid, d.sh, d.eIdx, vOut, d.size, d.tLen⟩ s)
 
-private theorem realizes_partDjpDispatch_history : Realizes .exact
+/-- `partDjpDispatch` is uniformly realized with `work = 0`. -/
+theorem realizes_partDjpDispatch : Realizes .exact
     partDjpDispatch WordEncoding.encode WordEncoding.encode
-    (fun w d s => partDjpDispatchSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (partDjpDispatch d)))
-    (fun _ _ => 0) := by
+    partDjpDispatchSafe (fun _ _ => 0) := by
   unfold partDjpDispatch
-  realize [realizes_partDjpAddVert]
+  realize [realizes_partDjpAddVert] with hv
   all_goals
-    obtain ⟨⟨h16, he_lt, hu_lt, hv_lt, hadd⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
+    obtain ⟨h16, he_lt, hu_lt, hv_lt, hadd⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ite_true, ite_false, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.read, Memory.step_read, Memory.valid]
   all_goals first | exact hadd (by simp_all) | fits
-
-/-- `partDjpDispatch` is uniformly realized with `work = 0`. -/
-theorem realizes_partDjpDispatch : Realizes .exact
-    partDjpDispatch WordEncoding.encode WordEncoding.encode
-    partDjpDispatchSafe (fun _ _ => 0) :=
-  realizes_partDjpDispatch_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
 /-- Unfolding equation for `partDjpDispatch`. -/
 theorem partDjpDispatch_def (d : PartDjpDispatchArgs) : partDjpDispatch d =
@@ -557,16 +517,14 @@ def partDjpStepSafe (w : ℕ) (d : PartDjpEnv × PartDjpState) (s : Memory.State
       partDjpDispatchSafe w
         ⟨d.1.env, d.1.cid, ext.handle, ext.val, d.2.hitPrev, d.2.size, d.2.tLen⟩ s₁)
 
-private theorem realizes_partDjpStep_history : Realizes .exact
+/-- `partDjpStep` is uniformly realized with `work = 0`. -/
+theorem realizes_partDjpStep : Realizes .exact
     partDjpStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
-    (fun w d s => partDjpStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (partDjpStep d)))
-    (fun _ _ => 0) := by
+    partDjpStepSafe (fun _ _ => 0) := by
   unfold partDjpStep
-  realize [realizes_shExtractMin, realizes_partDjpDispatch]
+  realize [realizes_shExtractMin, realizes_partDjpDispatch] with hv
   all_goals
-    obtain ⟨⟨h16, hfuel, hbuf_lt, hext, hdisp⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
+    obtain ⟨h16, hfuel, hbuf_lt, hext, hdisp⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -574,12 +532,6 @@ private theorem realizes_partDjpStep_history : Realizes .exact
   all_goals first
     | exact hdisp (by assumption)
     | fits
-
-/-- `partDjpStep` is uniformly realized with `work = 0`. -/
-theorem realizes_partDjpStep : Realizes .exact
-    partDjpStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
-    partDjpStepSafe (fun _ _ => 0) :=
-  realizes_partDjpStep_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
 /-- Unfolding equation for `partDjpStep`. -/
 theorem partDjpStep_def (d : PartDjpEnv × PartDjpState) : partDjpStep d =
@@ -628,27 +580,19 @@ def partRoundInitSafe (w : ℕ) (d : PartExpandVertexArgs) (s : Memory.State) : 
     bufBase + 2 * n + d.u < s.frontier ∧
     (¬(d.env.maxsize ≤ 1) → partExpandVertexSafe w d s₁)
 
-private theorem realizes_partRoundInit_history : Realizes .exact
+/-- `partRoundInit` is uniformly realized with `work = 0`. -/
+theorem realizes_partRoundInit : Realizes .exact
     partRoundInit WordEncoding.encode WordEncoding.encode
-    (fun w d s => partRoundInitSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (partRoundInit d)))
-    (fun _ _ => 0) := by
+    partRoundInitSafe (fun _ _ => 0) := by
   unfold partRoundInit
-  realize [realizes_partExpandVertex]
+  realize [realizes_partExpandVertex] with hv
   all_goals
-    obtain ⟨⟨h16, h1, h2, h3, hexp⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
+    obtain ⟨h16, h1, h2, h3, hexp⟩ := h
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.write, Memory.step_write, Memory.valid]
   all_goals first | exact hexp (by omega) | fits
-
-/-- `partRoundInit` is uniformly realized with `work = 0`. -/
-theorem realizes_partRoundInit : Realizes .exact
-    partRoundInit WordEncoding.encode WordEncoding.encode
-    partRoundInitSafe (fun _ _ => 0) :=
-  realizes_partRoundInit_history.consequence_valid fun _ _ _ _ _ hv h => ⟨h, hv⟩
 
 /-- Unfolding equation for `partRoundInit`. -/
 theorem partRoundInit_def (d : PartExpandVertexArgs) : partRoundInit d =
@@ -747,7 +691,6 @@ theorem realizes_partSetup : Realizes .exact
   realize [realizes_buildUndirCSR, realizes_allocPool, realizes_fillConstProg]
   all_goals
     obtain ⟨h16, hin_lt, hfit_csr, hedges, hfit_pool, hfit_buf, h2n, hm⟩ := h
-    have hfront := hmem.frontier_fits
     have hrt : partRankThreshold = 8 := rfl
     let s₁ := (Memory.spec 0).clientState s (buildUndirCSR ⟨d.n, d.m, d.edgeBase⟩)
     let s₂ := (Memory.spec 0).clientState s₁ (allocPool (2 * d.m) (4 * d.m))

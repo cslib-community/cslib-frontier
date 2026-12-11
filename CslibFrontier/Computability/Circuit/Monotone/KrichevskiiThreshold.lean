@@ -14,18 +14,11 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.FanIn
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Krichevskii–Hansel Exact Monotone Formula Complexity and Linear Circuit Separation
@@ -1114,24 +1107,14 @@ private theorem eval_th2FormulaAux_eq_true_iff {n : ℕ} (vs : List (Fin n)) (x 
       rw [hLpos, hRpos]
       omega
 
-private theorem countP_finRange_eq_weight {n : ℕ} (x : BitString n) :
-    (List.finRange n).countP (fun i => x i) = BitString.weight x := by
-  have h1 : (List.finRange n).countP (fun i => x i) =
-      ((List.finRange n).filter fun i => x i).length := List.countP_eq_length_filter
-  rw [h1, BitString.weight]
-  have hnodup : ((List.finRange n).filter fun i => x i).Nodup :=
-    (List.nodup_finRange n).filter _
-  rw [← List.toFinset_card_of_nodup hnodup]
-  congr 1
-  ext i
-  simp
-
 /-- `th2Formula n` computes `Cslib.threshold n 2` for every `n : ℕ`. -/
 theorem th2Formula_computes (n : ℕ) :
     (th2Formula n).Computes interpretation (threshold n 2) := by
   intro x
-  rw [Bool.eq_iff_iff, th2Formula, eval_th2FormulaAux_eq_true_iff,
-    countP_finRange_eq_weight, threshold_eq_true_iff]
+  have hcnt : (List.finRange n).countP (fun i => x i) = BitString.weight x := by
+    rw [List.countP_eq_length_filter, BitString.weight]
+    exact ((List.nodup_finRange n).filter _).length_eq_card_of_mem_iff fun i => by simp
+  rw [Bool.eq_iff_iff, th2Formula, eval_th2FormulaAux_eq_true_iff, hcnt, threshold_eq_true_iff]
 
 /-- **Krichevskii–Hansel exact monotone formula leaf size** ([Hansel1964], [Krichevskii1964]):
 for every `n : ℕ`, the minimum monotone formula leaf size `eformulaSize (threshold n 2)` equals

@@ -39,6 +39,8 @@ abstract `k`-tuple statistical-distance contraction and intra-shard suffix bijec
 
 * `Cslib.DataStructure.Dictionary.KickTree.nrHalfLow`,
   `Cslib.DataStructure.Dictionary.KickTree.nrHalfHigh`,
+  `Cslib.DataStructure.Dictionary.KickTree.nrHalfLow_six_mul`,
+  `Cslib.DataStructure.Dictionary.KickTree.nrHalfHigh_six_mul`,
   `Cslib.DataStructure.Dictionary.KickTree.nrSplitEquiv`,
   `Cslib.DataStructure.Dictionary.KickTree.NRBlockFuncs`,
   `Cslib.DataStructure.Dictionary.KickTree.nrBlockEquiv`,
@@ -96,6 +98,12 @@ theorem nrHalfLow_add_nrHalfHigh (a' : ℕ) : nrHalfLow a' + nrHalfHigh a' = a' 
   Nat.add_sub_of_le (nrHalfLow_le a')
 
 theorem nrHalfLow_le_nrHalfHigh (a' : ℕ) : nrHalfLow a' ≤ nrHalfHigh a' := by wram_omega
+
+/-- Even-width lower NR half width `nrHalfLow (6 * ell) = 3 * ell`. -/
+theorem nrHalfLow_six_mul (ell : ℕ) : nrHalfLow (6 * ell) = 3 * ell := by wram_omega
+
+/-- Even-width upper NR half width `nrHalfHigh (6 * ell) = 3 * ell`. -/
+theorem nrHalfHigh_six_mul (ell : ℕ) : nrHalfHigh (6 * ell) = 3 * ell := by wram_omega
 
 /-- Split `Fin (2 ^ a') ≃ Fin (2 ^ ⌊a' / 2⌋) × Fin (2 ^ ⌈a' / 2⌉)` into low and high halves. -/
 @[expose] def nrSplitEquiv (a' : ℕ) :

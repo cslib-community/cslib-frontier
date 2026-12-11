@@ -67,8 +67,8 @@ The implementation and proof are organized into focused submodules under
 
 * `VariableElimination.Instance`: public `encodeFactor`, `ElimInstance`, bounds, and `ofCSP`.
 * `VariableElimination.Memory`: append-only memory predicates, `memScan`, and `writeDesc`.
-* `VariableElimination.CopyFilter`: block copy (`copyWords`) and inequality filter (`filterNe`).
-* `VariableElimination.Radix`: integer power (`powProg`) and radix assignment `lookupAssign`.
+* `VariableElimination.CopyFilter`: inequality filter (`filterNe`).
+* `VariableElimination.Radix`: radix assignment `lookupAssign`.
 * `VariableElimination.Horner`: multiplicative `capFactor`/`stateCap` bounds and `evalScopeIdx`.
 * `VariableElimination.BucketProd`: bucket-product evaluator `evalBucketProd`.
 * `VariableElimination.SumDomain`: domain summation `sumDomainValues`.

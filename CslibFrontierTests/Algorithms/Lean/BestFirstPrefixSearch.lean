@@ -92,13 +92,6 @@ private theorem tiedCost_winner_spec :
     rw [h] at hle0
     norm_num [tiedCost, tiedCostNat] at hle0
 
-/-- On the tied-cost instance, `bestFirstSearch` returns one of the two optimal branches `0` or
-`1` with cost `5`. -/
-example :
-    let res := bestFirstSearch (Finset.univ : Finset (Fin 3)) Finset.univ_nonempty 3 tiedCost
-    (res.winner = 0 ∨ res.winner = 1) ∧ tiedCost 3 res.winner = 5 :=
-  tiedCost_winner_spec
-
 /-- On the tied-cost instance, the pruning sandwich yields `7 ≤ visited ≤ 8` (strictly separating
 the `< d*` and `≤ d*` counts due to the depth-`1` tie on branch `2`) and `4 ≤ expansions ≤ 5`. -/
 example :

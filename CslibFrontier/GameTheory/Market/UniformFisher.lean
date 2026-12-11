@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.GameTheory.Market.BalancedFlow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Rat.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -834,10 +835,7 @@ theorem nonzero_degree_sdiff_maxTightSet [Finite I] [Finite G] {M : UniformFishe
     have hpos : (0 : ℝ) < ∑ i ∈ B \ TStar, LinearFisherMarket.ofRealFlow F g i := by
       rw [hsat_rem g hg]
       exact mul_pos hx_pos (hsup g hgA)
-    have hlt : ∑ _i ∈ B \ TStar, (0 : ℝ) <
-        ∑ i ∈ B \ TStar, LinearFisherMarket.ofRealFlow F g i := by
-      simpa using hpos
-    obtain ⟨i, hi, hfi⟩ := Finset.exists_lt_of_sum_lt hlt
+    obtain ⟨i, hi, hfi⟩ := Finset.exists_pos_of_sum_pos hpos
     exact ⟨i, hi, (hf_bip.2.1 g i hfi).2.2⟩
   · intro i hi
     obtain ⟨hiB, hiNot⟩ := Finset.mem_sdiff.1 hi
@@ -1122,8 +1120,7 @@ theorem findCriticalPriceProgram_spec {M : UniformFisherMarket I G}
         _ ≤ mTot := by exact_mod_cast hp₀_le
         _ < hi / D2 := by
           rw [lt_div_iff₀ hD2_real, show hi = D2 * mTot + 1 from rfl]
-          push_cast
-          linarith
+          cast_linarith
   obtain ⟨hrec_val, hrec_den⟩ := recoverRat_spec hq₀_pos hq₀_le hlo_bracket hhi_bracket
   have heval_eq : xQ = recoverRat aTot (kHi - 1) := by
     simp only [xQ, findCriticalPriceProgram, FreeM.eval_bind, eval_lowerBoundBy, FreeM.eval_pure]

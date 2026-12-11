@@ -116,13 +116,12 @@ def triangleGadgetOrderedWitness {R : Set (Fin 3 → Bool)}
     [DecidablePred (· ∈ R)] {r : PPGadget ar s R} {d : PPGadget ar s nand}
     (wr : GadgetWitness r) (wd : GadgetWitness d)
     (hz : (0 : Fin 3 → Bool) ∉ R) (hu : ∀ i, Pi.single i true ∈ R) :
-    GadgetWitness (triangleGadget r d hz hu) := by
-  let w := GadgetWitness.expand (g := triangle R hz hu) triangleBoundary
+    GadgetWitness (triangleGadget r d hz hu) :=
+  (GadgetWitness.expand (g := triangle R hz hu) triangleBoundary
     (triangleReplacements r d) (triangleReplacementWitnesses r d wr wd)
     (r.numAux + d.numAux) (fun t => by
-      cases t <;> simp only [triangleReplacements, PPGadget.retarget] <;> omega)
-  exact w.relabelAux (finCongr (triangleExpanded_numAux r d hz hu))
-    (triangleExpanded_body r d hz hu)
+      cases t <;> simp only [triangleReplacements, PPGadget.retarget] <;> omega)).relabelAux
+    (finCongr (triangleExpanded_numAux r d hz hu)) (triangleExpanded_body r d hz hu)
 
 /-- Failure of the six Schaefer operations and of common complement supplies an actual
 original-language one-in-three gadget and its full checked ordered witness. Enabling trees

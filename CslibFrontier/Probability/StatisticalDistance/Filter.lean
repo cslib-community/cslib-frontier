@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Statistical closeness under conditioning (`PMF.filter`)
@@ -33,10 +34,8 @@ theorem closeTo_self_filter_of_le {α : Type*} (μ : PMF α) (s : Set α)
     (hs : ∃ a ∈ s, a ∈ μ.support) {ε : ℝ≥0∞} (hle : μ.toOuterMeasure sᶜ ≤ ε) :
     CloseTo μ (μ.filter s hs) ε := by
   refine (CloseTo.of_one_sub_mul_le (ε := μ.toOuterMeasure sᶜ) fun a => ?_).mono hle
-  have hsum : μ.toOuterMeasure s + μ.toOuterMeasure sᶜ = 1 :=
-    PMF.toOuterMeasure_add_compl_ennreal μ s
   have h1sub : 1 - μ.toOuterMeasure sᶜ = μ.toOuterMeasure s := by
-    rw [← hsum, ENNReal.add_sub_cancel_right (PMF.toOuterMeasure_ne_top μ _)]
+    simpa only [compl_compl] using (PMF.toOuterMeasure_compl μ sᶜ).symm
   have hs0 : μ.toOuterMeasure s ≠ 0 := by
     obtain ⟨a, ha, has⟩ := hs
     rw [ne_eq, PMF.toOuterMeasure_apply_eq_zero_iff, Set.not_disjoint_iff]

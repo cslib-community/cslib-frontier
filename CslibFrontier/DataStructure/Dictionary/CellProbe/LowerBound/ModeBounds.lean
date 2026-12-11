@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.TreeParams
 import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Base
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Mode-Generic Iterated-Log and Sublinear-Redundancy Lower Bounds
@@ -249,16 +250,15 @@ theorem det_expectedSeqProbes_mode_ge_sublinear (withQueries : Bool)
           (mul_pos (Nat.cast_pos.mpr (by omega)) (by positivity)) hℓ_ge
           ((T.nodeStop_le_horizon hb).trans_eq (geomMetaTree_horizon n m₁_half)) hfan.ge h11_logU
           (probeThresh_le_gamma_logb hγ.le hH_logU)
-          (by linarith only [hm₁_n, hbℓ_ge, Nat.cast_nonneg (α := ℝ) m₁_half])
+          (by cast_linarith only [hm₁_n, hbℓ_ge])
           (hfan.symm ▸ hM_fan.trans (mul_le_mul_of_nonneg_left hM_logU (by positivity))) hR_outer
           ((one_mul R₁).symm.trans_le ((mul_le_mul hγU
-            (by linarith only [hm₁_R, hbℓ_ge, Nat.cast_nonneg (α := ℝ) m₁_half])
+            (by cast_linarith only [hm₁_R, hbℓ_ge])
             (by positivity) (by positivity)).trans_eq (by ring)))
-    have hH_sub : (H : ℝ) - 1 = ((H - 1 : ℕ) : ℝ) := by rw [Nat.cast_sub (by omega), Nat.cast_one]
-    have hH2 : (2 : ℝ) ≤ (H : ℝ) := by exact_mod_cast hH_ge
     have hlog_H1 : Real.logb 2 ((n : ℝ) / R₁) ≤ (262 / γ) * ((H - 1 : ℕ) : ℝ) :=
       hlog_H.trans ((mul_le_mul_of_nonneg_left
-        (show 3 + 64 * (H : ℝ) ≤ 131 * ((H - 1 : ℕ) : ℝ) by linarith only [hH_sub, hH2])
+        (show 3 + 64 * (H : ℝ) ≤ 131 * ((H - 1 : ℕ) : ℝ) by
+          cast_linarith only [show (H - 1) + 1 = H by omega, hH_ge])
         (by positivity)).trans_eq (by ring))
     refine le_trans ?_ htree
     calc c * (n : ℝ) * Real.logb 2 ((n : ℝ) / R₁)
@@ -270,11 +270,9 @@ theorem det_expectedSeqProbes_mode_ge_sublinear (withQueries : Bool)
       by_cases hn_lt : n < 2 ^ M_exp
       · exact (logb_le_real_of_le_two_pow (by positivity)
           ((div_le_self hn_pos.le hR1_ge).trans (by exact_mod_cast hn_lt.le))).trans hK_M
-      · have hH_le1 : (H : ℝ) ≤ 1 := by
-          exact_mod_cast Nat.lt_succ_iff.mp
-            (Nat.lt_of_not_ge fun hge => hbig ⟨Nat.not_lt.mp hn_lt, hge⟩)
-        exact hlog_H.trans ((mul_le_mul_of_nonneg_left
-          (show 3 + 64 * (H : ℝ) ≤ 67 by linarith only [hH_le1])
+      · exact hlog_H.trans ((mul_le_mul_of_nonneg_left
+          (show 3 + 64 * (H : ℝ) ≤ 67 by
+            cast_linarith only [Nat.lt_of_not_ge fun hge => hbig ⟨Nat.not_lt.mp hn_lt, hge⟩])
           (by positivity)).trans ((by ring : (2 / γ) * 67 = 134 / γ).symm ▸ hK_γ))
     exact (mul_le_linear_of_le_half hn_pos.le hlog_div_nn (min_le_left _ _) hK_pos hlog_le_K).trans
       (det_expectedSeqProbes_ge_linear withQueries hU hV (D_det := D_det) hcorr)

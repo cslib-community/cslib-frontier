@@ -8,9 +8,9 @@ module
 
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Crypto.Protocols.FAEST.Conversion
-import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck
+import CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck
 import CslibFrontier.Crypto.Protocols.VOLE.MulCheck
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Probability.PMF.Uniform
@@ -24,7 +24,7 @@ import Mathlib.Tactic.NormNum
 
 Exercises `CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck` across:
 - Completeness, full honest-receiver view simulation, and adaptive-receiver simulation at
-  `d = 1`, `d = 2` (parity with `MaskedMulCheck`, `AdaptiveMulCheck`, `MulCheck`, and
+  `d = 1`, `d = 2` (parity with `MaskedMulCheck`, `MulCheck`, and
   `Circuit`), and `d = actSpendDegree = 9` over prime fields (`ZMod 5`, `ZMod 11`), binary
   fields (`BinaryField 2`, `BinaryField 4`), and a non-field ring with zero divisors
   (`ZMod 4`).

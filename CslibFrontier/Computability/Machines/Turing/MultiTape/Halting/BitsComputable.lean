@@ -9,13 +9,13 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
 public import Mathlib.Computability.Partrec
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable
 import CslibFrontier.Computability.Machines.Turing.TM2.Computable
 import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
 import CslibFrontier.Foundations.Data.Nat.Primrec
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Encoding-Level `Computable → IsComputable` Bridge
@@ -51,19 +51,12 @@ private lemma primrec_natToBits : Primrec natToBits :=
     Turing.PartrecToTM2.primrec_bits).of_eq fun n ↦ by
     simp [natToBits, List.tail_reverse]
 
-private lemma poly_bitsToNat : ComputableInPolyTime bitsToNat encBits encNat := by
-  have h1 : ComputableInPolyTime (fun w : List Bool ↦ w ++ [true]) encBits encBits :=
-    ComputableInPolyTime.bitsAppend ComputableInPolyTime.id'
-      (ComputableInPolyTime.const [true])
-  exact ComputableInPolyTime.bitsToNat.comp h1
+private lemma poly_bitsToNat : ComputableInPolyTime bitsToNat encBits encNat :=
+  ComputableInPolyTime.bitsToNat.comp (by polytime)
 
-private lemma poly_natToBits : ComputableInPolyTime natToBits encNat encBits := by
-  have hbits : ComputableInPolyTime Nat.bits encNat encBits :=
-    ComputableInPolyTime.of_eq fun _ ↦ rfl
-  exact (ComputableInPolyTime.bitsReverse.comp
-    (ComputableInPolyTime.bitsTail.comp
-      (ComputableInPolyTime.bitsReverse.comp hbits))).of_enc_eq fun n ↦ by
-    simp [natToBits, List.tail_reverse]
+private lemma poly_natToBits : ComputableInPolyTime natToBits encNat encBits :=
+  (by polytime : ComputableInPolyTime (fun n : ℕ ↦ n.bits.reverse.tail.reverse)
+    encNat encBits).of_enc_eq fun n ↦ by simp [natToBits, List.tail_reverse]
 
 /-- Any function `f : α → β` whose encoded bitstring action is implemented by a Mathlib-`Computable`
 function `g : List Bool → List Bool` is multi-tape Turing-machine `IsComputable`. -/

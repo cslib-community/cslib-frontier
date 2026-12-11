@@ -16,15 +16,11 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Rat.Defs
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -1196,9 +1192,6 @@ private theorem computableInPolyTime_sliceFold {γ π : Type} {encIn : γ ↪ Li
     (hrem : ∀ p st val, (step p st val).rem.length ≤ st.rem.length)
     (hacc : ∀ p st val, (step p st val).acc.length ≤ st.acc.length + val.2) :
     ComputableInPolyTime (fun x => ((g x).foldl (step (par x)) ⟨w x, []⟩).acc) encIn encBits := by
-  have hbound : PolyBounded (fun x => (encIn x).length)
-      (fun x => 2 * (encBits (w x)).length + (encGameShape (g x)).length + 1) :=
-    (((PolyBounded.const 2).mul hw.polyBounded_length).add hg.polyBounded_length).add (.const 1)
   have hspec := ComputableInPolyTime.foldlWith_spec
     (encP := encP) (encB := encSliceState)
     (encA := encProd encGamePlayer encUnary) (encL := encGameShape)
@@ -1211,7 +1204,8 @@ private theorem computableInPolyTime_sliceFold {γ π : Type} {encIn : γ ↪ Li
         simp only [transcriptLength, List.map_append, List.map_cons, List.map_nil, List.sum_append,
           List.sum_cons, List.sum_nil, add_zero] at ha ⊢
         omega)⟩)
-    hbound
+    (size := fun x => 2 * (encBits (w x)).length + (encGameShape (g x)).length + 1)
+    (by growth_poly)
     (fun x pre st hpre ⟨hr, ha⟩ => by
       have hlen : transcriptLength pre ≤ (encGameShape (g x)).length :=
         (transcriptLength_le_of_prefix hpre).trans (transcriptLength_le_length_encGameShape (g x))
@@ -1236,20 +1230,8 @@ theorem computableInPolyTime_copyTranscript {γ : Type} {encIn : γ ↪ List Boo
     (hm : ComputableInPolyTime m encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary)
     (hg : ComputableInPolyTime g encIn encGameShape) (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => copyTranscript (m x) (i x) (g x) (w x)) encIn encBits := by
-  let eP := encProd encCopyParam encSliceState
-  let eX := encProd encGamePlayer encUnary
-  have hstep : ComputableInPolyTime
-      (fun q : (CopyParam × SliceState) × (GamePlayer × ℕ) => copyStep q.1.1 q.1.2 q.2)
-      (encProd eP eX) encSliceState := by
-    have hp := (fst eP eX).fst'
-    have hs := (fst eP eX).snd'
-    have hn := (snd eP eX).snd'
-    have hrem := encSliceState_rem_polyTime hs
-    exact encSliceState_mk_polyTime
-      (bitsDropWithInput hrem (unary_mul' (encCopyParam_copies_polyTime hp) hn))
-      (bitsAppend (encSliceState_acc_polyTime hs)
-        (bitsRowWithInput hn (encCopyParam_copyIdx_polyTime hp) hrem))
-  exact (computableInPolyTime_sliceFold (encCopyParam_mk_polyTime hm hi) hg hw hstep
+  exact (computableInPolyTime_sliceFold (encCopyParam_mk_polyTime hm hi) hg hw
+    (step := copyStep) (by polytime [copyStep])
     (fun _ _ _ => List.length_drop ▸ Nat.sub_le _ _)
     (fun _ _ _ => by simp [copyStep])).of_enc_eq fun x => by
     simp only [foldl_copyStep, List.nil_append]
@@ -1273,16 +1255,7 @@ theorem computableInPolyTime_stripPad {γ : Type} {encIn : γ ↪ List Bool}
     (hg : ComputableInPolyTime g encIn encGameShape)
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => stripPad (P x) (g x) (w x)) encIn encBits := by
-  let eP := encProd encUnary encSliceState
-  let eX := encProd encGamePlayer encUnary
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × SliceState) × (GamePlayer × ℕ) => stripStep q.1.1 q.1.2 q.2)
-      (encProd eP eX) encSliceState := by
-    have hs := (fst eP eX).snd'
-    have hrem := encSliceState_rem_polyTime hs
-    exact encSliceState_mk_polyTime (bitsDropWithInput hrem (fst eP eX).fst')
-      (bitsAppend (encSliceState_acc_polyTime hs) (bitsTakeWithInput hrem (snd eP eX).snd'))
-  exact (computableInPolyTime_sliceFold hP hg hw hstep
+  exact (computableInPolyTime_sliceFold hP hg hw (step := stripStep) (by polytime [stripStep])
     (fun _ _ _ => List.length_drop ▸ Nat.sub_le _ _)
     (fun _ _ _ => by simp only [stripStep, List.length_append, List.length_take]; omega)).of_enc_eq
     fun x => by simp only [foldl_stripStep, List.nil_append]
@@ -1311,20 +1284,12 @@ private theorem foldl_mergeCons_reverse (g : GameShape) :
 private theorem computableInPolyTime_mergeCons :
     ComputableInPolyTime (fun q : GameShape × (GamePlayer × ℕ) => mergeCons q.1 q.2)
       (encProd encGameShape (encProd encGamePlayer encUnary)) encGameShape := by
-  let eM := encProd encGameShape (encProd encGamePlayer encUnary)
-  have hacc : ComputableInPolyTime (fun q : GameShape × (GamePlayer × ℕ) => q.1)
-      eM encGameShape := .fst _ _
-  have hx : ComputableInPolyTime (fun q : GameShape × (GamePlayer × ℕ) => q.2)
-      eM (encProd encGamePlayer encUnary) := .snd _ _
-  have hhd := ComputableInPolyTime.listHeadDWithInput hacc (.const (GamePlayer.verifier, 0))
-  have hcond := ((hx.fst'.decide_eq' (.const GamePlayer.prover)).bool_and'
-    (ComputableInPolyTime.bool_not.comp
-      ((ComputableInPolyTime.listIsEmpty' (encProd encGamePlayer encUnary)).comp hacc))).bool_and'
-    (hhd.fst'.decide_eq' (.const GamePlayer.prover))
-  have hmerge := ((ComputableInPolyTime.const GamePlayer.prover).prod
-    (hx.snd'.unary_add' hhd.snd')).cons'
-    ((ComputableInPolyTime.listTail (encProd encGamePlayer encUnary)).comp hacc)
-  exact (hcond.ite hmerge (hx.cons' hacc)).of_enc_eq fun _ => rfl
+  have hcond : ComputableInPolyTime (fun q : GameShape × (GamePlayer × ℕ) =>
+      decide (q.2.1 = GamePlayer.prover) && !q.1.isEmpty &&
+        decide ((q.1.headD (GamePlayer.verifier, 0)).1 = GamePlayer.prover))
+      (encProd encGameShape (encProd encGamePlayer encUnary)) encBool := by
+    polytime
+  exact (hcond.ite (by polytime) (by polytime)).of_enc_eq fun _ => rfl
 
 /-- `mergeProver` on a polynomial-time shape is polynomial-time. -/
 theorem computableInPolyTime_mergeProver {γ : Type} {encIn : γ ↪ List Bool}
@@ -1349,7 +1314,7 @@ theorem computableInPolyTime_mergeProver {γ : Type} {encIn : γ ↪ List Bool}
       | cons y t =>
         obtain ⟨_ | _, n⟩ := x <;> obtain ⟨_ | _, m⟩ := y <;>
           simp [mergeCons, transcriptLength] at hl ht ⊢ <;> omega)
-    ((PolyBounded.const 10).mul hrev.polyBounded_length)
+    (size := fun x => 10 * (encGameShape (g x).reverse).length) (by growth_poly)
     (fun x pre acc hpre ⟨hl, ht⟩ => by
       have hgL : pre.length ≤ (encGameShape (g x).reverse).length :=
         hpre.length_le.trans

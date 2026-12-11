@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Basic
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Security from a single self-encrypted key
@@ -88,11 +87,8 @@ theorem negligible_publicKeyGame {E : Scheme}
         publicKeyGame E adversary bit n))) := by
   have hgame := isPPTOn_publicKeyGame hencrypt hadversary bit
   have htest : IsPPT encBool (fun n word =>
-      publicKeyGame E adversary bit n (publicKeyDecoder.decode word)) :=
-    hgame.preprocess
-      ((ComputableInPolyTime.fst encUnary encBits).prod
-        (publicKeyDecoder.computableInPolyTime.comp
-          (ComputableInPolyTime.snd encUnary encBits)))
+      publicKeyGame E adversary bit n (publicKeyDecoder.decode word)) := by
+    realize_ppt
   have h := hcircular _ htest
   simpa only [pmf_norm, distinguishingGame_eq_bind, publicKeyDecoder.decode_enc] using h
 

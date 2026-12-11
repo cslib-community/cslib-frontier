@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -116,8 +117,7 @@ theorem eval_encrypt_eq_toOuterMeasure (P : ExplicitCoinPKE PK SK M R CT) (pk : 
   have h : ProbComp.eval (P.encrypt pk m) =
       (ProbComp.eval P.sampleCoins).map (P.encDet pk m) := by
     simp [encrypt, PMF.map, Function.comp_def]
-  rw [h, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  rfl
+  rw [h, PMF.map_apply_eq_toOuterMeasure]
 
 /-- The randomized public-key encryption scheme `(Gen, Enc, Dec)` of `P`: key generation
 `P.keyGen`, encryption `P.encrypt` with fresh coins, and decryption `P.dec`. -/
@@ -170,10 +170,8 @@ theorem msgFailProb_eq_zero_of_support
     (hdec : ∀ r ∈ (ProbComp.eval P.sampleCoins).support, P.dec sk (P.encDet pk m r) = some m) :
     P.msgFailProb pk sk m = 0 := by
   rw [msgFailProb, ENNReal.toReal_eq_zero_iff]
-  left
-  rw [_root_.PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-  intro r hr hne
-  exact hne (hdec r hr)
+  exact Or.inl
+    (PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun r hr hne => hne (hdec r hr))
 
 /-- Worst-case-over-messages decryption failure probability
 `max_{m ∈ M} Pr_{r ← sampleCoins}[Dec(sk, Enc(pk, m; r)) ≠ m]` for a fixed key pair `(pk, sk)`

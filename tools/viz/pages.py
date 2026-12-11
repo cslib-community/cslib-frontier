@@ -95,6 +95,7 @@ theorem, lemma, and exercise across each book. Headline percentages measure cove
 <em>formalizable</em> (in-scope) items, while explicitly accounting for items classified as
 <strong>Not reusable</strong> (routine drills, prose remarks, or concrete illustrations) with
 per-item rationales. Click any book, kind, or chapter to inspect its items and Lean API links.</p>
+<div id="citation-indexes"></div>
 <div id="scorecard"></div>
 <div id="books"></div>
 """),
@@ -283,6 +284,7 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
             for r in results["results"]
         ],
     }
+    textbooks = sd.textbooks(H, audit_rows, results, audit_daily, chapter_titles, ctx=ctx)
     payloads = {
         "index": {
             "daily": daily,
@@ -305,9 +307,7 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
         },
         "results": {"results": results, "books": books},
         "textbooks": {
-            "textbooks": sd.textbooks(
-                H, audit_rows, results, audit_daily, chapter_titles, ctx=ctx
-            ),
+            "textbooks": textbooks,
             "results": {
                 "results": [{"id": r["id"], "title": r["title"]} for r in results["results"]]
             },
@@ -341,7 +341,8 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
         written.append(p)
     sidx_path = out / "search-index.json"
     sidx_path.write_text(
-        json.dumps(sd.search_index(meta, modules, results, audit_books), separators=(",", ":"))
+        json.dumps(sd.search_index(meta, modules, results, audit_books, textbooks["citation_indexes"]),
+                   separators=(",", ":"))
     )
     written.append(sidx_path)
     return written

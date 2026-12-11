@@ -12,6 +12,8 @@ public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Ideal $\text{OT}_1^4$, 2-Party Shared Multiplication, and Pairwise $m$-Party Reduction
@@ -1000,46 +1002,24 @@ private theorem uniform_bind_tildeR {m : ℕ} [NeZero m] {α : Type} (ℓ : Fin 
       exact congrArg (· + realOut x r₁ i) h1
     rw [hrest]
   simp_rw [htilde]
-  have hswap1 :
-      ((PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).bind fun sub =>
-        (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r₁ =>
-          F (r₁ + deltaErase ℓ (sub + (Finset.univ.erase ℓ).restrict (realOut x r₁)))) =
-      (PMF.uniformOfFintype (OrderedPair m → Bool)).bind fun r₁ =>
-        (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).map fun sub =>
-          F (r₁ + deltaErase ℓ (sub + (Finset.univ.erase ℓ).restrict (realOut x r₁))) := by
-    simp only [PMF.map]
-    exact PMF.bind_comm _ _ _
-  rw [hswap1]
+  pmf_hoist (PMF.uniformOfFintype (OrderedPair m → Bool))
   have hshift1 : ∀ r₁ : OrderedPair m → Bool,
-      (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).map (fun sub =>
-        F (r₁ + deltaErase ℓ (sub + (Finset.univ.erase ℓ).restrict (realOut x r₁)))) =
+      ((PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).bind fun sub =>
+        PMF.pure (F (r₁ + deltaErase ℓ (sub + (Finset.univ.erase ℓ).restrict (realOut x r₁))))) =
       (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).map (fun u =>
         F (r₁ + deltaErase ℓ u)) := by
     intro r₁
-    conv_rhs =>
-      rw [← PMF.uniformOfFintype_map_add_right ((Finset.univ.erase ℓ).restrict (realOut x r₁)),
-        PMF.map_comp]
-    rfl
+    relabel_uniform (· + (Finset.univ.erase ℓ).restrict (realOut x r₁))
   simp_rw [hshift1]
-  have hswap2 :
-      ((PMF.uniformOfFintype (OrderedPair m → Bool)).bind fun r₁ =>
-        (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).map fun u =>
-          F (r₁ + deltaErase ℓ u)) =
-      (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).bind fun u =>
-        (PMF.uniformOfFintype (OrderedPair m → Bool)).map fun r₁ =>
-          F (r₁ + deltaErase ℓ u) := by
-    simp only [PMF.map]
-    exact PMF.bind_comm _ _ _
-  rw [hswap2]
+  pmf_hoist (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool))
   have hshift2 : ∀ u : (i : Finset.univ.erase ℓ) → Bool,
-      (PMF.uniformOfFintype (OrderedPair m → Bool)).map (fun r₁ =>
-        F (r₁ + deltaErase ℓ u)) =
+      ((PMF.uniformOfFintype (OrderedPair m → Bool)).bind fun r₁ =>
+        PMF.pure (F (r₁ + deltaErase ℓ u))) =
       (PMF.uniformOfFintype (OrderedPair m → Bool)).map F := by
     intro u
-    conv_rhs =>
-      rw [← PMF.uniformOfFintype_map_add_right (deltaErase ℓ u), PMF.map_comp]
-    rfl
-  simp_rw [hshift2, PMF.bind_const]
+    relabel_uniform (· + deltaErase ℓ u)
+  simp_rw [hshift2]
+  pmf_swap
 
 end MultiPartyMul
 
@@ -1077,12 +1057,12 @@ theorem perfectSemiHonestPrivate_multiPartyMul (m : ℕ) [NeZero m] :
   have hsum : ∑ i : Fin m, y i = (∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2) :=
     ProbComp.sum_sampleAdditiveShares _ hy
   conv_rhs =>
-    rw [← PMF.uniformOfFintype_map_add_right (sigmaShift I x), PMF.map_comp]
+    rw [← PMF.uniformOfFintype_map_equiv (Equiv.addRight (sigmaShift I x)), PMF.map_comp]
   refine congrArg (PMF.map · (PMF.uniformOfFintype (OrderedPair m → Bool))) (funext fun r => ?_)
-  dsimp [F, Function.comp]
-  refine Prod.ext (funext fun i => ?_) ?_
-  · dsimp only
-    rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property]
-  · exact (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x) hsum).symm
+  dsimp only [Function.comp_apply, F, Equiv.coe_addRight]
+  exact Prod.ext (funext fun i => by
+    dsimp only
+    rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property])
+    (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x) hsum).symm
 
 end Cslib.Crypto.Protocols.MPC

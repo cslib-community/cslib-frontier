@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Circuit.CompositionDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -62,10 +63,7 @@ theorem Circuit.exists_seed_forall {σ : Signature} {I : Interpretation σ Bool}
   set bad : BitString n → Finset (BitString p) :=
     fun x => {r : BitString p | ¬Correct x (C.eval I (Fin.append x r))}
   have hsum : 2 ^ n * ∑ x, #(bad x) < 2 ^ n * 2 ^ p := by
-    rw [mul_sum]
-    calc ∑ x, 2 ^ n * #(bad x) < ∑ _x : BitString n, 2 ^ p :=
-          sum_lt_sum_of_nonempty univ_nonempty fun x _ => h x
-      _ = 2 ^ n * 2 ^ p := by simp
+    simpa [mul_sum, BitString.card] using sum_lt_card_mul univ_nonempty fun x _ => h x
   have hunion : #(univ.biUnion bad) < Fintype.card (BitString p) := by
     rw [BitString.card]
     exact card_biUnion_le.trans_lt (Nat.lt_of_mul_lt_mul_left hsum)
@@ -91,8 +89,7 @@ theorem exists_circuit_of_card_bad_lt (C : Circuit signature (n + p) m)
   · rw [Circuit.eval_comp, eval_substituteCircuit, substitute_appendInputs]
     exact hr x
   · rw [Circuit.size_comp, size_substituteCircuit, Nat.add_comm]
-  · exact (Circuit.depth_comp_le _ _).trans
-      (Nat.add_le_add_left (depth_substituteCircuit_le _) _)
+  · circuit_bound
 
 /-- **Fixing the seed of a De Morgan circuit computing a function.** If, at every input `x` of `n`
 bits, the outputs on `x ++ r` differ from `f x` for fewer than a `2 ^ (-n)` fraction of the seeds
