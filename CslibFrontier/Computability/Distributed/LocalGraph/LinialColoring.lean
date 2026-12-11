@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Computability.Distributed.LocalGraph.Coloring
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Foundations.Data.Nat.Clog
+import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
+import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.NumberTheory.Bertrand
 
@@ -23,8 +22,8 @@ import Mathlib.NumberTheory.Bertrand
 # Linial's `O(Δ²)` Coloring and Kuhn–Wattenhofer `O(Δ log Δ + log* C)` `(Δ + 1)`-Coloring
 
 Deterministic synchronous `LOCAL` vertex-coloring protocols (`BroadcastProtocol`) on finite simple
-graphs `G : SimpleGraph V` of maximum degree `G.maxDegree ≤ Δ` with injective initial node
-identifiers below `C` (`#7505`, after [Linial][Linial1992] and
+graphs `G : SimpleGraph V` of maximum degree `G.maxDegree ≤ Δ` from a proper initial coloring
+`x : V → ℕ` bounded below `C` (`#7505`, steps after [Linial][Linial1992] and
 [Kuhn and Wattenhofer][KuhnWattenhofer2006], §5, Theorem 5.1 & Corollary 5.2, pp. 12–13).
 
 1. **One-round Linial polynomial cover-free step (`linialStepProtocol`):** using Bertrand's
@@ -34,15 +33,17 @@ identifiers below `C` (`#7505`, after [Linial][Linial1992] and
    `m` colors in one broadcast round to `p ^ 2` (`O(Δ² log² m)`, and `≤ 64 * Δ²` once
    `m ≤ (4 * Δ + 1) ^ 5`).
 2. **Iterated Linial `O(Δ²)` coloring (`linialColoring`):** running `linialRounds C`
-   (`= 2 * Nat.logStar C + 4`) rounds of `linialStepColor` reduces unique identifiers `< C` to
+   (`= 2 * Nat.logStar C + 4`) rounds of `linialStepColor` reduces any proper coloring `< C` to
    a proper coloring in `< max 1 (64 * Δ²)` colors (`linialColoring_isProperColoring`).
 3. **Iterated Kuhn–Wattenhofer compression & `(Δ + 1)`-coloring (`kwDeltaPlusOneColoring`):**
-   iterating `kwCompressProtocol` from `Coloring.lean` halves the excess `m - (Δ + 1)` every
-   `Δ + 1` rounds, reducing any proper `m`-coloring to `Δ + 1` colors in
+   iterating `kwCompressProtocol` from
+   `CslibFrontier/Computability/Distributed/LocalGraph/Coloring.lean`
+   ([Kuhn and Wattenhofer][KuhnWattenhofer2006], §5, Theorem 5.1) halves the excess `m - (Δ + 1)`
+   every `Δ + 1` rounds, reducing any proper `m`-coloring to `Δ + 1` colors in
    `(Δ + 1) * Nat.clog 2 (m - Δ)` rounds. Composing `linialColoring` with `kwCompress` yields a
    proper `Fin (Δ + 1)`-coloring in `O(Δ log Δ + log* C)` rounds
-   (`kwDeltaPlusOneColoring_isProperColoring`, `kwDeltaPlusOneRounds_le`), matching Corollary 5.2
-   of [Kuhn and Wattenhofer][KuhnWattenhofer2006].
+   (`kwDeltaPlusOneColoring_isProperColoring`, `kwDeltaPlusOneRounds_le`), as a step toward
+   Corollary 5.2 of [Kuhn and Wattenhofer][KuhnWattenhofer2006] (`#7505`).
 
 ## Main definitions
 
@@ -63,12 +64,13 @@ identifiers below `C` (`#7505`, after [Linial][Linial1992] and
 * `Cslib.Distributed.LocalGraph.kwDeltaPlusOneRounds_le`,
   `kwDeltaPlusOneColoring_isProperColoring`, `kwDeltaPlusOneGraphColoring`: explicit
   `O(Δ log Δ + log* C)` round bound, proper `Fin (Δ + 1)`-coloring correctness, and bundled
-  `G.Coloring (Fin (Δ + 1))` constructor (after `[KuhnWattenhofer2006]`, §5, Corollary 5.2).
+  `G.Coloring (Fin (Δ + 1))` constructor (steps toward `[KuhnWattenhofer2006]`, §5,
+  Corollary 5.2, `#7505`).
 
 ## References
 
 * [F. Kuhn and R. Wattenhofer, *On the complexity of distributed graph
-  coloring*][KuhnWattenhofer2006], §5, Theorem 5.1 & Corollary 5.2 (pp. 12–13)
+  coloring*][KuhnWattenhofer2006], §5, Theorem 5.1 (`Coloring.lean`) & Corollary 5.2 (pp. 12–13)
 * [N. Linial, *Locality in distributed graph algorithms*][Linial1992]
 -/
 
@@ -125,18 +127,8 @@ private theorem linialPoly_ne_of_ne {p d c₁ c₂ : ℕ} (hp : 1 < p)
   apply hne
   refine eq_of_div_pow_mod_eq (by omega) hc₁ hc₂ fun i hi => ?_
   have hcoeff := congrArg (fun f => f.coeff i) heq
-  have hsum_coeff : ∀ (s : Finset ℕ) (g : ℕ → ZMod p),
-      (∑ j ∈ s, C (g j) * X ^ j).coeff i = if i ∈ s then g i else 0 := by
-    intro s g
-    induction s using Finset.induction with
-    | empty => simp only [Finset.sum_empty, coeff_zero, Finset.notMem_empty, ↓reduceIte]
-    | insert a s ha ih =>
-      simp only [Finset.sum_insert ha, coeff_add, coeff_C_mul_X_pow, Finset.mem_insert, ih]
-      by_cases hi_a : i = a
-      · subst hi_a; simp only [↓reduceIte, ha, or_false, add_zero]
-      · simp only [hi_a, ↓reduceIte, false_or, zero_add]
-  have hid : i ∈ Finset.range (d + 1) := Finset.mem_range.2 hi
-  simp only [linialPoly, hsum_coeff, hid, ↓reduceIte] at hcoeff
+  simp only [linialPoly, finsetSum_coeff, coeff_C_mul_X_pow, Finset.sum_ite_eq,
+    Finset.mem_range.2 hi, ↓reduceIte] at hcoeff
   have hval := congrArg ZMod.val hcoeff
   rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
     ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega))] at hval
@@ -179,6 +171,17 @@ using Bertrand's postulate (`p ∈ (n, 2 * n]` for `n = Δ * linialDeg Δ m`). -
 @[expose] def linialNextPalette (Δ m : ℕ) : ℕ :=
   (linialPrimeOf Δ m) ^ 2
 
+private theorem list_range_find?_getD_spec {n d₀ : ℕ} {P : ℕ → Bool}
+    (hex : ∃ a < n, P a = true) :
+    let k := ((List.range n).find? P).getD d₀
+    k < n ∧ P k = true := by
+  cases h : (List.range n).find? P with
+  | none =>
+    obtain ⟨a₀, ha₀_lt, ha₀_p⟩ := hex
+    exact absurd ha₀_p (List.find?_eq_none.1 h a₀ (List.mem_range.2 ha₀_lt))
+  | some a =>
+    exact ⟨List.mem_range.1 (List.mem_of_find?_eq_some h), List.find?_some h⟩
+
 private theorem linialPrimeOf_spec {Δ m : ℕ} (hΔ : 1 ≤ Δ) :
     Nat.Prime (linialPrimeOf Δ m) ∧ Δ * linialDeg Δ m < linialPrimeOf Δ m ∧
       linialPrimeOf Δ m ≤ 2 * (Δ * linialDeg Δ m) ∧
@@ -192,21 +195,15 @@ private theorem linialPrimeOf_spec {Δ m : ℕ} (hΔ : 1 ≤ Δ) :
       exact Nat.clog_pos one_lt_two (by omega)
   have hmul_ne : Δ * linialDeg Δ m ≠ 0 := Nat.mul_ne_zero hΔ0 (by omega)
   obtain ⟨p₀, hp₀_prime, hnp₀, hp₀_le⟩ := Nat.exists_prime_lt_and_le_two_mul _ hmul_ne
+  have ⟨hp_lt, hp_true⟩ := list_range_find?_getD_spec
+    (n := 2 * (Δ * linialDeg Δ m) + 1) (d₀ := 2 * (Δ * linialDeg Δ m))
+    (P := fun p => decide (Nat.Prime p ∧ Δ * linialDeg Δ m < p))
+    ⟨p₀, Nat.lt_succ_of_le hp₀_le, decide_eq_true ⟨hp₀_prime, hnp₀⟩⟩
+  simp only [decide_eq_true_eq] at hp_true
   have hspec : Nat.Prime (linialPrimeOf Δ m) ∧ Δ * linialDeg Δ m < linialPrimeOf Δ m ∧
       linialPrimeOf Δ m ≤ 2 * (Δ * linialDeg Δ m) := by
-    simp only [linialPrimeOf, hΔ0, ↓reduceIte]
-    cases h : (List.range (2 * (Δ * linialDeg Δ m) + 1)).find?
-        fun p => decide (Nat.Prime p ∧ Δ * linialDeg Δ m < p) with
-    | none =>
-      have hfalse := List.find?_eq_none.1 h p₀ (List.mem_range.2 (by omega))
-      simp only [decide_eq_true_eq, not_and, not_lt] at hfalse
-      exact absurd hnp₀ (not_lt_of_ge (hfalse hp₀_prime))
-    | some p =>
-      have hp_mem : p ∈ List.range (2 * (Δ * linialDeg Δ m) + 1) := List.mem_of_find?_eq_some h
-      have hp_spec : Nat.Prime p ∧ Δ * linialDeg Δ m < p := by
-        have htrue := List.find?_some h
-        simpa only [decide_eq_true_eq] using htrue
-      exact ⟨hp_spec.1, hp_spec.2, Nat.lt_succ_iff.1 (List.mem_range.1 hp_mem)⟩
+    simpa only [linialPrimeOf, hΔ0, ↓reduceIte] using
+      ⟨hp_true.1, hp_true.2, Nat.lt_succ_iff.1 hp_lt⟩
   refine ⟨hspec.1, hspec.2.1, hspec.2.2, ?_⟩
   by_cases hm : m ≤ (4 * Δ + 1) ^ 5
   · have hd : linialDeg Δ m = 4 := by simp only [linialDeg, hm, ↓reduceIte]
@@ -266,89 +263,60 @@ private theorem linialStepColor_spec {V : Type*} [Fintype V]
     set d := linialDeg Δ m
     set p := linialPrimeOf Δ m
     have hp_pos : 0 < p := hp_prime.pos
-    let pred (own : ℕ) (nbrs : Finset ℕ) (a : ℕ) : Bool :=
-      decide (∀ b ∈ nbrs, b < p ^ (d + 1) → b ≠ own →
-        linialEval p d own a ≠ linialEval p d b a)
-    have hexists (u : V) : ∃ a ∈ Finset.range p,
-        pred (x u) ((G.neighborFinset u).image x) a = true := by
-      let bad : Finset ℕ := ((G.neighborFinset u).image x).biUnion fun b =>
-        if h : b < p ^ (d + 1) ∧ b ≠ x u then
-          (Finset.range p).filter fun a => linialEval p d (x u) a = linialEval p d b a
-        else ∅
-      have hbad_lt : bad.card < (Finset.range p).card := by
-        rw [Finset.card_range]
-        calc bad.card
-          _ ≤ ∑ b ∈ (G.neighborFinset u).image x,
-                (if h : b < p ^ (d + 1) ∧ b ≠ x u then
-                  (Finset.range p).filter fun a => linialEval p d (x u) a = linialEval p d b a
-                else ∅).card := Finset.card_biUnion_le
-          _ ≤ ∑ _b ∈ (G.neighborFinset u).image x, d := by
-            refine Finset.sum_le_sum fun b _ => ?_
-            split_ifs with hb
-            · exact card_linialEval_eq_le hp_prime ((hm u).trans_le hmp) hb.1 hb.2.symm
-            · simp only [Finset.card_empty, Nat.zero_le]
-          _ = ((G.neighborFinset u).image x).card * d := by rw [Finset.sum_const, smul_eq_mul]
-          _ ≤ Δ * d := Nat.mul_le_mul_right d
-              (Finset.card_image_le.trans ((G.degree_le_maxDegree u).trans hΔ))
-          _ < p := hdp
-      have hsub : bad ⊆ Finset.range p := Finset.biUnion_subset.2 fun b _ => by
-        split_ifs
-        · exact Finset.filter_subset _ _
-        · exact Finset.empty_subset _
-      obtain ⟨a, ha_r, ha_not⟩ := Finset.exists_of_ssubset (Finset.ssubset_iff_subset_ne.2
-        ⟨hsub, fun heq => by rw [heq] at hbad_lt; omega⟩)
-      refine ⟨a, ha_r, decide_eq_true fun b hb hbp hbne heval => ?_⟩
-      apply ha_not
-      refine Finset.mem_biUnion.2 ⟨b, hb, ?_⟩
-      rw [dite_eq_left ⟨hbp, hbne⟩, Finset.mem_filter]
-      exact ⟨ha_r, heval⟩
+    let aOf (w : V) : ℕ :=
+      ((List.range p).find? fun a =>
+        decide (∀ b ∈ (G.neighborFinset w).image x, b < p ^ (d + 1) → b ≠ x w →
+          linialEval p d (x w) a ≠ linialEval p d b a)).getD 0
     have ha_spec (u : V) :
-        let a := ((List.range p).find? (pred (x u) ((G.neighborFinset u).image x))).getD 0
-        a < p ∧ ∀ b ∈ (G.neighborFinset u).image x, b < p ^ (d + 1) → b ≠ x u →
-          linialEval p d (x u) a ≠ linialEval p d b a := by
-      cases h : (List.range p).find? (pred (x u) ((G.neighborFinset u).image x)) with
-      | none =>
-        obtain ⟨a₀, ha₀_r, ha₀_p⟩ := hexists u
-        exact absurd ha₀_p (List.find?_eq_none.1 h a₀
-          (List.mem_range.2 (Finset.mem_range.1 ha₀_r)))
-      | some a =>
-        have ha_mem : a < p := List.mem_range.1 (List.mem_of_find?_eq_some h)
-        have ha_pred : ∀ b ∈ (G.neighborFinset u).image x, b < p ^ (d + 1) → b ≠ x u →
-            linialEval p d (x u) a ≠ linialEval p d b a := by
-          have htrue := List.find?_some h
-          simpa only [pred, decide_eq_true_eq] using htrue
-        exact ⟨ha_mem, ha_pred⟩
+        aOf u < p ∧ ∀ b ∈ (G.neighborFinset u).image x, b < p ^ (d + 1) → b ≠ x u →
+          linialEval p d (x u) (aOf u) ≠ linialEval p d b (aOf u) := by
+      have ⟨ha_lt, ha_true⟩ := list_range_find?_getD_spec (n := p) (d₀ := 0) (P := fun a =>
+        decide (∀ b ∈ (G.neighborFinset u).image x, b < p ^ (d + 1) → b ≠ x u →
+          linialEval p d (x u) a ≠ linialEval p d b a)) ?_
+      · exact ⟨ha_lt, by simpa only [decide_eq_true_eq] using ha_true⟩
+      · have hbad : (((G.neighborFinset u).image x).biUnion fun b =>
+            (Finset.range p).filter fun a => linialEval p d (x u) a = linialEval p d b a).card <
+              (Finset.range p).card := by
+          rw [Finset.card_range]
+          calc _ ≤ ∑ b ∈ (G.neighborFinset u).image x,
+                ((Finset.range p).filter fun a =>
+                  linialEval p d (x u) a = linialEval p d b a).card := Finset.card_biUnion_le
+            _ ≤ ∑ _b ∈ (G.neighborFinset u).image x, d := Finset.sum_le_sum fun b hb => by
+              obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 hb
+              exact card_linialEval_eq_le hp_prime ((hm u).trans_le hmp) ((hm v).trans_le hmp)
+                (hx u v ((G.mem_neighborFinset u v).1 hv))
+            _ ≤ Δ * d := by
+              rw [Finset.sum_const, smul_eq_mul]
+              exact Nat.mul_le_mul_right d
+                (Finset.card_image_le.trans ((G.degree_le_maxDegree u).trans hΔ))
+            _ < p := hdp
+        obtain ⟨a, ha_r, ha_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hbad
+        exact ⟨a, Finset.mem_range.1 ha_r, decide_eq_true fun b hb _ _ heval =>
+          ha_not (Finset.mem_biUnion.2 ⟨b, hb, Finset.mem_filter.2 ⟨ha_r, heval⟩⟩)⟩
     refine ⟨fun u v huv heq => ?_, fun u => ?_⟩
     · simp only [linialStepColor, hΔ0, ↓reduceIte] at heq
-      obtain ⟨hau_lt, hau_ne⟩ := ha_spec u
-      obtain ⟨hav_lt, _⟩ := ha_spec v
-      set au := ((List.range p).find? (pred (x u) ((G.neighborFinset u).image x))).getD 0
-      set av := ((List.range p).find? (pred (x v) ((G.neighborFinset v).image x))).getD 0
-      have hevu := linialEval_lt (d := d) (c := x u) (a := au) hp_pos
-      have hevv := linialEval_lt (d := d) (c := x v) (a := av) hp_pos
-      change au * p + linialEval p d (x u) au = av * p + linialEval p d (x v) av at heq
-      have hauv : au = av := by
-        have hdiv := congrArg (· / p) heq
-        rwa [Nat.mul_comm au p, Nat.mul_comm av p, Nat.mul_add_div hp_pos,
-          Nat.mul_add_div hp_pos, Nat.div_eq_of_lt hevu, Nat.div_eq_of_lt hevv,
-          Nat.add_zero, Nat.add_zero] at hdiv
-      have heval_eq : linialEval p d (x u) au = linialEval p d (x v) au := by
-        rw [← hauv] at heq
-        exact Nat.add_left_cancel heq
-      exact hau_ne (x v) (Finset.mem_image.2 ⟨v, (G.mem_neighborFinset u v).2 huv, rfl⟩)
+      change aOf u * p + linialEval p d (x u) (aOf u) =
+        aOf v * p + linialEval p d (x v) (aOf v) at heq
+      have hevu := linialEval_lt (d := d) (c := x u) (a := aOf u) hp_pos
+      have hevv := linialEval_lt (d := d) (c := x v) (a := aOf v) hp_pos
+      have hauv : aOf u = aOf v := by
+        simpa only [Nat.mul_comm _ p, Nat.mul_add_div hp_pos, Nat.div_eq_of_lt hevu,
+          Nat.div_eq_of_lt hevv, Nat.add_zero] using congrArg (· / p) heq
+      have heval_eq : linialEval p d (x u) (aOf u) = linialEval p d (x v) (aOf u) :=
+        Nat.add_left_cancel (by simpa only [hauv] using heq)
+      exact (ha_spec u).2 (x v) (Finset.mem_image.2 ⟨v, (G.mem_neighborFinset u v).2 huv, rfl⟩)
         ((hm v).trans_le hmp) (hx u v huv).symm heval_eq
     · simp only [linialStepColor, hΔ0, ↓reduceIte, linialNextPalette]
-      obtain ⟨hau_lt, _⟩ := ha_spec u
-      have hevu := linialEval_lt (d := d) (c := x u)
-        (a := ((List.range p).find? (pred (x u) ((G.neighborFinset u).image x))).getD 0) hp_pos
+      have hevu := linialEval_lt (d := d) (c := x u) (a := aOf u) hp_pos
       calc _ < _ * p + p := Nat.add_lt_add_left hevu _
         _ = (_ + 1) * p := by rw [Nat.add_one_mul]
-        _ ≤ p * p := Nat.mul_le_mul_right p hau_lt
+        _ ≤ p * p := Nat.mul_le_mul_right p (ha_spec u).1
         _ = p ^ 2 := by rw [Nat.pow_two]
 
-/-- One round of Linial's protocol (`linialStepProtocol Δ m`, after [Linial][Linial1992]): on any
-finite simple graph `G` with `G.maxDegree ≤ Δ`, turns a proper `m`-coloring into a proper
-`(linialNextPalette Δ m)`-coloring (`≤ 64 * Δ²` when `1 ≤ Δ` and `m ≤ (4 * Δ + 1) ^ 5`). -/
+/-- Step towards `#7505` (not the cited endpoint, after [Linial][Linial1992]): one round of
+`linialStepProtocol Δ m` on any finite simple graph `G` with `G.maxDegree ≤ Δ` turns a proper
+`m`-coloring into a proper `(linialNextPalette Δ m)`-coloring (`≤ 64 * Δ²` when `1 ≤ Δ` and
+`m ≤ (4 * Δ + 1) ^ 5`). -/
 theorem linialStepProtocol_run {V : Type*} [Fintype V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {Δ m : ℕ} (hΔ : G.maxDegree ≤ Δ)
     {x : V → ℕ} (hx : ∀ u v, G.Adj u v → x u ≠ x v) (hm : ∀ u, x u < m) :
@@ -358,36 +326,18 @@ theorem linialStepProtocol_run {V : Type*} [Fintype V]
   have hrun (w) : (linialStepProtocol Δ m).run G x 1 w =
       linialStepColor Δ m (x w) ((G.neighborFinset w).image x) := by
     change linialStepColor Δ m (x w) (((G.neighborFinset w).val.map x).toFinset) = _
-    rw [show ((G.neighborFinset w).val.map x).toFinset = (G.neighborFinset w).image x from
-      Finset.ext fun a => by
-        simp only [Multiset.mem_toFinset, Multiset.mem_map, Finset.mem_val, Finset.mem_image]]
+    rw [multiset_map_toFinset_eq_image]
   simp only [hrun]
   exact linialStepColor_spec G hΔ hx hm
 
 /-! ### Iterated Linial `O(log* C)` coloring down to `O(Δ²)` colors -/
-
-private theorem clog_two_le_self (n : ℕ) : Nat.clog 2 n ≤ n :=
-  Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
-
-private theorem two_le_pow_clog_two_self {n : ℕ} (hn : 2 ≤ n) : 2 ^ Nat.clog 2 n < 2 * n := by
-  have hlt := Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n)
-  have hpos : 1 ≤ Nat.clog 2 n := Nat.clog_pos one_lt_two (by omega)
-  calc 2 ^ Nat.clog 2 n = 2 ^ (Nat.clog 2 n - 1 + 1) := by congr 1; omega
-    _ = 2 * 2 ^ (Nat.clog 2 n - 1) := by rw [Nat.pow_succ, Nat.mul_comm]
-    _ < 2 * n := Nat.mul_lt_mul_of_pos_left hlt (by decide)
 
 private theorem linial_poly_step_bound {Δ m : ℕ} (hΔ : 1 ≤ Δ) (hm : (4 * Δ + 1) ^ 5 < m) :
     Nat.clog 2 ((linialNextPalette Δ)^[1] m) ≤
       2 * Nat.clog 2 (2 * Δ) + 2 * Nat.clog 2 (Nat.clog 2 m) := by
   rw [Function.iterate_one]
   have hpal := (linialNextPalette_le (m := m) hΔ).2 hm
-  refine Nat.clog_le_of_le_pow (hpal.trans ?_)
-  calc (2 * Δ * Nat.clog 2 m) ^ 2
-    _ ≤ (2 ^ Nat.clog 2 (2 * Δ) * 2 ^ Nat.clog 2 (Nat.clog 2 m)) ^ 2 := by
-        refine Nat.pow_le_pow_left (Nat.mul_le_mul (Nat.le_pow_clog one_lt_two _)
-          (Nat.le_pow_clog one_lt_two _)) 2
-    _ = 2 ^ (2 * Nat.clog 2 (2 * Δ) + 2 * Nat.clog 2 (Nat.clog 2 m)) := by
-        rw [← Nat.pow_add, ← Nat.pow_mul]; ring_nf
+  exact (Nat.clog_mono_right 2 hpal).trans (by nat_log)
 
 private theorem two_step_clog_drop {Δ m : ℕ} (hΔ : 1 ≤ Δ)
     (hm₀ : (4 * Δ + 1) ^ 5 < m) (hm₁ : (4 * Δ + 1) ^ 5 < (linialNextPalette Δ)^[1] m)
@@ -414,7 +364,7 @@ private theorem two_step_clog_drop {Δ m : ℕ} (hΔ : 1 ≤ Δ)
   have h3w_v : 3 * w ≤ v := (h3w_lt_pow w (by omega)).le.trans hv_gt.le
   have hu₁ : Nat.clog 2 (linialNextPalette Δ m) ≤ 3 * v := by
     have h1 := linial_poly_step_bound (m := m) hΔ hm₀
-    have hw_le_v : w ≤ v := clog_two_le_self v
+    have hw_le_v : w ≤ v := Nat.clog_le_self 2 v
     rw [Function.iterate_one] at h1
     dsimp only [u, v, w, L] at h1 h3w_v hw hw_le_v ⊢
     omega
@@ -485,13 +435,16 @@ private theorem tail_poly_threshold {B L : ℕ} (hB2 : 2 ≤ B) (hL : L = Nat.cl
           Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) 2) h3
       _ = (2 * B + 1) ^ 5 := by ring
 
+private theorem sixtyFour_mul_sq_le {Δ : ℕ} (hΔ : 1 ≤ Δ) :
+    64 * Δ ^ 2 ≤ (4 * Δ + 1) ^ 5 := by
+  have h1 : 64 * Δ ^ 2 ≤ 1024 * Δ ^ 5 := by nlinarith [Nat.one_le_pow 3 Δ hΔ]
+  have h2 : (4 * Δ) ^ 5 ≤ (4 * Δ + 1) ^ 5 := Nat.pow_le_pow_left (by omega) 5
+  linarith [show 1024 * Δ ^ 5 = (4 * Δ) ^ 5 by ring]
+
 private theorem iterate_linialNextPalette_le_of_le {Δ m : ℕ} (hΔ : 1 ≤ Δ)
     (hm : m ≤ (4 * Δ + 1) ^ 5) :
     ∀ t, (linialNextPalette Δ)^[t + 1] m ≤ 64 * Δ ^ 2 := by
-  have h64 : 64 * Δ ^ 2 ≤ (4 * Δ + 1) ^ 5 := by
-    have h1 : 64 * Δ ^ 2 ≤ 1024 * Δ ^ 5 := by nlinarith [Nat.one_le_pow 3 Δ hΔ]
-    have h2 : (4 * Δ) ^ 5 ≤ (4 * Δ + 1) ^ 5 := Nat.pow_le_pow_left (by omega) 5
-    linarith [show 1024 * Δ ^ 5 = (4 * Δ) ^ 5 by ring]
+  have h64 := sixtyFour_mul_sq_le hΔ
   intro t
   induction t generalizing m with
   | zero => exact (linialNextPalette_le (m := m) hΔ).1 hm
@@ -515,17 +468,17 @@ private theorem tail_linialNextPalette_le {Δ m : ℕ} (hΔ : 1 ≤ Δ)
         have hv_bound : Nat.clog 2 (Nat.clog 2 m) ≤ 32 * B ^ 2 := by
           have hv1 : Nat.clog 2 (Nat.clog 2 m) ≤ 2 ^ (2 * L + 3) :=
             (Nat.clog_le_iff_le_pow one_lt_two).1 (by omega)
-          have h2L : 2 ^ L < 2 * B := two_le_pow_clog_two_self hB2
+          have h2L : 2 ^ L ≤ 2 * B := Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
           have hpow : 2 ^ (2 * L + 3) = 8 * (2 ^ L) ^ 2 := by
             calc 2 ^ (2 * L + 3) = 2 ^ (L * 2) * 2 ^ 3 := by rw [Nat.pow_add, Nat.mul_comm 2 L]
               _ = 8 * (2 ^ L) ^ 2 := by rw [Nat.pow_mul]; ring
           calc Nat.clog 2 (Nat.clog 2 m)
             _ ≤ 8 * (2 ^ L) ^ 2 := hpow ▸ hv1
-            _ ≤ 8 * (2 * B) ^ 2 := Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left h2L.le 2)
+            _ ≤ 8 * (2 * B) ^ 2 := Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left h2L 2)
             _ = 32 * B ^ 2 := by ring
         have hu₁ : Nat.clog 2 ((linialNextPalette Δ)^[1] m) ≤ 66 * B ^ 2 := by
           have h1 := linial_poly_step_bound hΔ (not_le.1 hm₀)
-          have hL_le_B : L ≤ B := clog_two_le_self B
+          have hL_le_B : L ≤ B := Nat.clog_le_self 2 B
           have hB_sq : B ≤ B ^ 2 := Nat.le_self_pow (by decide) B
           dsimp only [B, L] at *
           omega
@@ -570,10 +523,7 @@ private theorem iterate_linialNextPalette_le {Δ : ℕ} (hΔ : 1 ≤ Δ) :
     · exact iterate_linialNextPalette_le_of_le hΔ hm₀ (2 * (k + 1) + 3)
     · by_cases hw : Nat.clog 2 (Nat.clog 2 (Nat.clog 2 m)) < 2 * Nat.clog 2 (2 * Δ) + 4
       · have h4 := tail_linialNextPalette_le hΔ hw
-        have h64 : 64 * Δ ^ 2 ≤ M₀ := by
-          have h1 : 64 * Δ ^ 2 ≤ 1024 * Δ ^ 5 := by nlinarith [Nat.one_le_pow 3 Δ hΔ]
-          have h2 : (4 * Δ) ^ 5 ≤ M₀ := Nat.pow_le_pow_left (by omega) 5
-          linarith [show 1024 * Δ ^ 5 = (4 * Δ) ^ 5 by ring]
+        have h64 := sixtyFour_mul_sq_le hΔ
         rw [show 2 * (k + 1) + 4 = (2 * k + 1 + 1) + 4 by omega, Function.iterate_add_apply]
         exact iterate_linialNextPalette_le_of_le hΔ (h4.trans h64) (2 * k + 1)
       · by_cases hm₁ : (linialNextPalette Δ)^[1] m ≤ M₀
@@ -606,25 +556,17 @@ when `Δ = 0`, and `kwCompressRounds Δ (64 * Δ ^ 2)` (`O(Δ log Δ)`) when `1 
   linialRounds C + kwPhaseRounds Δ
 
 /-- Explicit `O(Δ log Δ + log* C)` round bound for `kwDeltaPlusOneColoring Δ C`:
-`kwDeltaPlusOneRounds Δ C ≤ (Δ + 1) * (2 * Nat.clog 2 (Δ + 1) + 7) + 2 * Nat.logStar C + 4`. -/
+`kwDeltaPlusOneRounds Δ C ≤ (Δ + 1) * (2 * Nat.clog 2 (Δ + 1) + 6) + 2 * Nat.logStar C + 4`. -/
 theorem kwDeltaPlusOneRounds_le (Δ C : ℕ) :
     kwDeltaPlusOneRounds Δ C ≤
-      (Δ + 1) * (2 * Nat.clog 2 (Δ + 1) + 7) + 2 * Nat.logStar C + 4 := by
+      (Δ + 1) * (2 * Nat.clog 2 (Δ + 1) + 6) + 2 * Nat.logStar C + 4 := by
   unfold kwDeltaPlusOneRounds linialRounds kwPhaseRounds kwCompressRounds
   split_ifs with h0
   · omega
-  · have hclog : Nat.clog 2 (64 * Δ ^ 2 - Δ) ≤ 2 * Nat.clog 2 (Δ + 1) + 7 := by
-      refine Nat.clog_le_of_le_pow ?_
-      have hsq : 64 * Δ ^ 2 ≤ 128 * (Δ + 1) ^ 2 :=
-        calc 64 * Δ ^ 2 ≤ 64 * (Δ + 1) ^ 2 :=
-              Nat.mul_le_mul_left 64 (Nat.pow_le_pow_left (Nat.le_succ Δ) 2)
-          _ ≤ 128 * (Δ + 1) ^ 2 := by omega
-      calc 64 * Δ ^ 2 - Δ ≤ 64 * Δ ^ 2 := Nat.sub_le _ _
-        _ ≤ 128 * (Δ + 1) ^ 2 := hsq
-        _ ≤ 2 ^ 7 * (2 ^ Nat.clog 2 (Δ + 1)) ^ 2 :=
-            Nat.mul_le_mul_left 128 (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) 2)
-        _ = 2 ^ (2 * Nat.clog 2 (Δ + 1) + 7) := by
-            rw [← Nat.pow_mul, ← Nat.pow_add, Nat.mul_comm _ 2, Nat.add_comm 7]
+  · have hclog : Nat.clog 2 (64 * Δ ^ 2 - Δ) ≤ 2 * Nat.clog 2 (Δ + 1) + 6 := by
+      have hsq : 64 * Δ ^ 2 - Δ ≤ 64 * (Δ + 1) ^ 2 :=
+        (Nat.sub_le _ _).trans (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_left (Nat.le_succ Δ) 2))
+      exact (Nat.clog_mono_right 2 hsq).trans (by nat_log)
     have hmul := Nat.mul_le_mul_left (Δ + 1) hclog
     omega
 
@@ -644,22 +586,10 @@ private theorem kwBound_sub_eq (Δ m : ℕ) :
 
 private theorem two_mul_pow_le_succ_pow (Δ : ℕ) :
     2 * (Δ + 1) ^ (Δ + 1) ≤ (Δ + 2) ^ (Δ + 1) := by
-  have hgen : ∀ n : ℕ, (Δ + 1) ^ n + n * (Δ + 1) ^ (n - 1) ≤ (Δ + 2) ^ n := by
-    intro n
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      cases n with
-      | zero => simp
-      | succ n =>
-        rw [Nat.add_sub_cancel] at ih ⊢
-        calc (Δ + 1) ^ (n + 2) + (n + 2) * (Δ + 1) ^ (n + 1)
-          _ ≤ (Δ + 2) * ((Δ + 1) ^ (n + 1) + (n + 1) * (Δ + 1) ^ n) := by
-              rw [Nat.pow_succ (Δ + 1) (n + 1), Nat.pow_succ (Δ + 1) n]
-              nlinarith [Nat.zero_le ((Δ + 1) ^ n)]
-          _ ≤ (Δ + 2) * (Δ + 2) ^ (n + 1) := Nat.mul_le_mul_left (Δ + 2) ih
-          _ = (Δ + 2) ^ (n + 2) := by rw [← Nat.pow_succ']
-  simpa only [Nat.add_sub_cancel, ← Nat.pow_succ', two_mul] using hgen (Δ + 1)
+  have h := pow_add_mul_le_add_pow (a := Δ + 1) (b := 1) (Nat.zero_le _) (Nat.zero_le _) (Δ + 1)
+  simp only [Nat.add_sub_cancel, Nat.cast_id, mul_one, ← Nat.pow_succ', Nat.succ_eq_add_one,
+    ← two_mul] at h
+  exact h
 
 private theorem kwBound_iterate_half (Δ m : ℕ) :
     2 * ((kwBound Δ)^[Δ + 1] m - (Δ + 1)) ≤ m - (Δ + 1) := by
@@ -689,20 +619,12 @@ private theorem kwBound_iterate_le {Δ m : ℕ} :
     (kwBound Δ)^[kwCompressRounds Δ m] m ≤ Δ + 1 := by
   unfold kwCompressRounds
   set s := Nat.clog 2 (m - Δ)
-  have h2s : ∀ t n, 2 ^ t * ((kwBound Δ)^[t * (Δ + 1)] n - (Δ + 1)) ≤ n - (Δ + 1) := by
-    intro t
-    induction t with
-    | zero => intro n; simp
-    | succ t ih =>
-      intro n
-      rw [Nat.add_one_mul, Function.iterate_add_apply, Nat.pow_succ]
-      calc 2 ^ t * 2 * ((kwBound Δ)^[t * (Δ + 1)] ((kwBound Δ)^[Δ + 1] n) - (Δ + 1))
-        _ = 2 * (2 ^ t * ((kwBound Δ)^[t * (Δ + 1)] ((kwBound Δ)^[Δ + 1] n) - (Δ + 1))) := by
-            ring
-        _ ≤ 2 * ((kwBound Δ)^[Δ + 1] n - (Δ + 1)) := Nat.mul_le_mul_left 2 (ih _)
-        _ ≤ n - (Δ + 1) := kwBound_iterate_half Δ n
-  have hle := h2s s m
-  rw [Nat.mul_comm s (Δ + 1)] at hle
+  have hle : 2 ^ s * ((kwBound Δ)^[(Δ + 1) * s] m - (Δ + 1)) ≤ m - (Δ + 1) := by
+    rw [Nat.mul_comm (Δ + 1) s]
+    simpa using Nat.pow_mul_le_of_step (C := fun t => (kwBound Δ)^[t * (Δ + 1)] m - (Δ + 1))
+      (fun k => by
+        rw [Nat.add_one_mul k (Δ + 1), Nat.add_comm (k * (Δ + 1)), Function.iterate_add_apply]
+        exact kwBound_iterate_half Δ _) s
   have hlt : m - (Δ + 1) < 2 ^ s := by
     have hpow := Nat.le_pow_clog one_lt_two (m - Δ)
     have h2pos : 0 < 2 ^ s := Nat.pow_pos Nat.two_pos
@@ -719,7 +641,7 @@ private theorem kwBound_iterate_le {Δ m : ℕ} :
 /-- Local state for both `linialColoring` and `kwDeltaPlusOneColoring`: pairs the node's current
 color with the common global palette upper bound `palette` (updated identically at all nodes). -/
 structure KWColoringState where
-  /-- Current proper color (initialized to node UID). -/
+  /-- Current proper color (initialized to the vertex's initial color). -/
   color : ℕ
   /-- Common global upper bound on all nodes' colors. -/
   palette : ℕ
@@ -740,7 +662,7 @@ structure KWColoringState where
     s
 
 /-- Iterated Linial `O(log* C)`-round `O(Δ²)`-coloring protocol (`BroadcastProtocol`) from
-injective node identifiers below `C` on graphs of maximum degree `≤ Δ`. -/
+a proper initial coloring below `C` on graphs of maximum degree `≤ Δ`. -/
 @[expose] def linialColoring (Δ C : ℕ) :
     BroadcastProtocol ℕ KWColoringState KWColoringState ℕ :=
   BroadcastProtocol.fullInfo
@@ -768,8 +690,11 @@ private abbrev kwRawProto (useKW : Bool) (Δ C : ℕ) :
     (kwStep useKW Δ C)
     KWColoringState.color
 
+private abbrev kwRawRounds (useKW : Bool) (Δ C : ℕ) : ℕ :=
+  if useKW then kwDeltaPlusOneRounds Δ C else linialRounds C
+
 private theorem state_phase1 {useKW : Bool} {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
-    {x : V → ℕ} (hx : Function.Injective x) (hC : ∀ u, x u < C) :
+    {x : V → ℕ} (hx : ∀ u v, G.Adj u v → x u ≠ x v) (hC : ∀ u, x u < C) :
     ∀ r ≤ linialRounds C,
       (∀ u, ((kwRawProto useKW Δ C).state G x r u).palette = (linialNextPalette Δ)^[r] C) ∧
       (∀ u v, G.Adj u v →
@@ -779,7 +704,7 @@ private theorem state_phase1 {useKW : Bool} {Δ C : ℕ} (hΔ : G.maxDegree ≤ 
   intro r hr
   induction r with
   | zero =>
-    exact ⟨fun _ => rfl, fun u v huv heq => G.ne_of_adj huv (hx heq), hC⟩
+    exact ⟨fun _ => rfl, hx, hC⟩
   | succ r ih =>
     obtain ⟨ih_pal, ih_prop, ih_lt⟩ := ih (Nat.le_of_succ_le hr)
     have hr_lt : r < linialRounds C := hr
@@ -791,14 +716,8 @@ private theorem state_phase1 {useKW : Bool} {Δ C : ℕ} (hΔ : G.maxDegree ≤ 
       change kwStep useKW Δ C r ((kwRawProto useKW Δ C).state G x r w)
           ((G.neighborFinset w).val.map ((kwRawProto useKW Δ C).state G x r)) = _
       dsimp only [kwStep]
-      simp only [hr_lt, ↓reduceIte, ih_pal w, Multiset.map_map]
-      refine congrArg (fun nbrs =>
-          ({ color := linialStepColor Δ ((linialNextPalette Δ)^[r] C)
-              ((kwRawProto useKW Δ C).state G x r w).color nbrs
-             palette := linialNextPalette Δ ((linialNextPalette Δ)^[r] C) } : KWColoringState))
-        (Finset.ext fun a => ?_)
-      simp only [Multiset.mem_toFinset, Multiset.mem_map, Finset.mem_val, Finset.mem_image,
-        Function.comp_apply]
+      simp only [hr_lt, ↓reduceIte, ih_pal w, Multiset.map_map, Function.comp_def,
+        multiset_map_toFinset_eq_image]
     have hstep := linialStepColor_spec G hΔ ih_prop ih_lt
     refine ⟨fun u => ?_, fun u v huv => ?_, fun u => ?_⟩
     · rw [hst u, Function.iterate_succ_apply']
@@ -806,7 +725,7 @@ private theorem state_phase1 {useKW : Bool} {Δ C : ℕ} (hΔ : G.maxDegree ≤ 
     · rw [hst u, Function.iterate_succ_apply']; exact hstep.2 u
 
 private theorem state_phase1_bound {useKW : Bool} {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
-    {x : V → ℕ} (hx : Function.Injective x) (hC : ∀ u, x u < C) :
+    {x : V → ℕ} (hx : ∀ u v, G.Adj u v → x u ≠ x v) (hC : ∀ u, x u < C) :
     (∀ u, ((kwRawProto useKW Δ C).state G x (linialRounds C) u).palette =
       (linialNextPalette Δ)^[linialRounds C] C) ∧
     (∀ u v, G.Adj u v →
@@ -827,24 +746,32 @@ private theorem state_phase1_bound {useKW : Bool} {Δ C : ℕ} (hΔ : G.maxDegre
       exact (iterate_linialNextPalette_le hΔ1 (Nat.logStar C) C le_rfl).trans (le_max_right _ _)
   exact ⟨hpal, hprop, fun u => (hlt u).trans_le hbound, hbound⟩
 
-private theorem linialColoring_state_add (Δ C : ℕ) (x : V → ℕ) (t : ℕ) (u : V) :
-    (linialColoring Δ C).state G x (linialRounds C + t) u =
-      (linialColoring Δ C).state G x (linialRounds C) u := by
+private theorem kwRawProto_state_add (useKW : Bool) (Δ C : ℕ) (x : V → ℕ) (t : ℕ) (u : V) :
+    (kwRawProto useKW Δ C).state G x (kwRawRounds useKW Δ C + t) u =
+      (kwRawProto useKW Δ C).state G x (kwRawRounds useKW Δ C) u := by
   induction t generalizing u with
   | zero => rfl
   | succ t ih =>
-    have hnlt : ¬ linialRounds C + t < linialRounds C := by omega
+    have h1 : ¬ kwRawRounds useKW Δ C + t < linialRounds C := by
+      cases useKW
+      · simp [kwRawRounds]
+      · simp [kwRawRounds, kwDeltaPlusOneRounds]; omega
+    have h2 : ¬ (useKW = true ∧ kwRawRounds useKW Δ C + t < linialRounds C + kwPhaseRounds Δ) := by
+      cases useKW
+      · simp
+      · simp [kwRawRounds, kwDeltaPlusOneRounds]
     rw [← Nat.add_assoc, BroadcastProtocol.state_succ]
-    change kwStep false Δ C (linialRounds C + t) _ _ = _
+    change kwStep useKW Δ C (kwRawRounds useKW Δ C + t) _ _ = _
     dsimp only [kwStep]
-    simp only [hnlt, ↓reduceIte, Bool.false_eq_true, false_and]
+    simp only [h1, h2, ↓reduceIte]
     exact ih u
 
-/-- After `r ≥ linialRounds C = 2 * Nat.logStar C + 4` rounds on a finite simple graph `G`
-with `G.maxDegree ≤ Δ` and injective identifiers `< C`, `linialColoring Δ C` outputs a proper
-coloring with every color strictly below `max 1 (64 * Δ²)` (`O(Δ²)`). -/
+/-- Step towards `#7505` (not the cited endpoint, after [Linial][Linial1992]): after
+`r ≥ linialRounds C = 2 * Nat.logStar C + 4` rounds on a finite simple graph `G` with
+`G.maxDegree ≤ Δ` and a proper initial coloring `x : V → ℕ` below `C`, `linialColoring Δ C`
+outputs a proper coloring with every color strictly below `max 1 (64 * Δ²)` (`O(Δ²)`). -/
 theorem linialColoring_isProperColoring {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
-    {x : V → ℕ} (hx : Function.Injective x) (hC : ∀ u, x u < C)
+    {x : V → ℕ} (hx : ∀ u v, G.Adj u v → x u ≠ x v) (hC : ∀ u, x u < C)
     {r : ℕ} (hr : linialRounds C ≤ r) :
     (∀ u v, G.Adj u v → (linialColoring Δ C).run G x r u ≠
       (linialColoring Δ C).run G x r v) ∧
@@ -852,16 +779,17 @@ theorem linialColoring_isProperColoring {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
   obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le hr
   obtain ⟨_, hprop, hlt, _⟩ := state_phase1_bound G (useKW := false) hΔ hx hC
   refine ⟨fun u v huv => ?_, fun u => ?_⟩
-  · change ((linialColoring Δ C).state G x (linialRounds C + t) u).color ≠
-      ((linialColoring Δ C).state G x (linialRounds C + t) v).color
-    rw [linialColoring_state_add G Δ C x t u, linialColoring_state_add G Δ C x t v]
+  · change ((kwRawProto false Δ C).state G x (kwRawRounds false Δ C + t) u).color ≠
+      ((kwRawProto false Δ C).state G x (kwRawRounds false Δ C + t) v).color
+    rw [kwRawProto_state_add G false Δ C x t u, kwRawProto_state_add G false Δ C x t v]
     exact hprop u v huv
-  · change ((linialColoring Δ C).state G x (linialRounds C + t) u).color < max 1 (64 * Δ ^ 2)
-    rw [linialColoring_state_add G Δ C x t u]
+  · change ((kwRawProto false Δ C).state G x (kwRawRounds false Δ C + t) u).color <
+      max 1 (64 * Δ ^ 2)
+    rw [kwRawProto_state_add G false Δ C x t u]
     exact hlt u
 
 private theorem state_phase2 {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
-    {x : V → ℕ} (hx : Function.Injective x) (hC : ∀ u, x u < C) :
+    {x : V → ℕ} (hx : ∀ u v, G.Adj u v → x u ≠ x v) (hC : ∀ u, x u < C) :
     let M₁ := (linialNextPalette Δ)^[linialRounds C] C
     ∀ t ≤ kwPhaseRounds Δ,
       (∀ u, ((kwRawProto true Δ C).state G x (linialRounds C + t) u).palette =
@@ -899,31 +827,13 @@ private theorem state_phase2 {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
     · rw [hst u, hst v]; exact hkw.1 u v huv
     · rw [hst u, Function.iterate_succ_apply']; exact hkw.2 u
 
-private theorem kwRawProto_state_add (Δ C : ℕ) (x : V → ℕ) (t : ℕ) (u : V) :
-    (kwRawProto true Δ C).state G x (kwDeltaPlusOneRounds Δ C + t) u =
-      (kwRawProto true Δ C).state G x (kwDeltaPlusOneRounds Δ C) u := by
-  induction t generalizing u with
-  | zero => rfl
-  | succ t ih =>
-    have hnlt₁ : ¬ kwDeltaPlusOneRounds Δ C + t < linialRounds C := by
-      unfold kwDeltaPlusOneRounds; omega
-    have hnlt₂ : ¬ kwDeltaPlusOneRounds Δ C + t <
-        linialRounds C + kwPhaseRounds Δ := by
-      unfold kwDeltaPlusOneRounds; omega
-    rw [← Nat.add_assoc, BroadcastProtocol.state_succ]
-    change kwStep true Δ C (kwDeltaPlusOneRounds Δ C + t) _ _ = _
-    dsimp only [kwStep]
-    simp only [hnlt₁, hnlt₂, and_false, ↓reduceIte]
-    exact ih u
-
-/-- **Kuhn–Wattenhofer `O(Δ log Δ + log* C)` `(Δ + 1)`-coloring**
-([Kuhn and Wattenhofer][KuhnWattenhofer2006], §5, Corollary 5.2, pp. 12–13): on any finite simple
-graph `G` with `G.maxDegree ≤ Δ` and injective node identifiers `x : V → ℕ` bounded below `C`,
-`kwDeltaPlusOneColoring Δ C` outputs a proper `Fin (Δ + 1)`-coloring (`G.IsProperColoring`) in
-every round `r ≥ kwDeltaPlusOneRounds Δ C`
-(`≤ (Δ + 1) * (2 * Nat.clog 2 (Δ + 1) + 7) + 2 * Nat.logStar C + 4`). -/
+/-- Step towards `#7505` (not the cited endpoint, after [Kuhn and Wattenhofer][KuhnWattenhofer2006],
+§5, Corollary 5.2, pp. 12–13): on any finite simple graph `G` with `G.maxDegree ≤ Δ` and a proper
+initial coloring `x : V → ℕ` bounded below `C`, `kwDeltaPlusOneColoring Δ C` outputs a proper
+`Fin (Δ + 1)`-coloring (`G.IsProperColoring`) in every round `r ≥ kwDeltaPlusOneRounds Δ C`
+(`≤ (Δ + 1) * (2 * Nat.clog 2 (Δ + 1) + 6) + 2 * Nat.logStar C + 4`). -/
 theorem kwDeltaPlusOneColoring_isProperColoring {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
-    {x : V → ℕ} (hx : Function.Injective x) (hC : ∀ u, x u < C)
+    {x : V → ℕ} (hx : ∀ u v, G.Adj u v → x u ≠ x v) (hC : ∀ u, x u < C)
     {r : ℕ} (hr : kwDeltaPlusOneRounds Δ C ≤ r) :
     G.IsProperColoring ((kwDeltaPlusOneColoring Δ C).run G x r) := by
   obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le hr
@@ -960,17 +870,19 @@ theorem kwDeltaPlusOneColoring_isProperColoring {Δ C : ℕ} (hΔ : G.maxDegree 
         ((kwRawProto true Δ C).state G x (kwDeltaPlusOneRounds Δ C) w).color := by
     rw [kwDeltaPlusOneColoring, BroadcastProtocol.mapOutput_run]
     change (Fin.clamp ((kwRawProto true Δ C).run G x (kwDeltaPlusOneRounds Δ C + t) w) Δ).val = _
-    rw [BroadcastProtocol.run, kwRawProto_state_add, Fin.coe_clamp]
+    rw [BroadcastProtocol.run, show kwDeltaPlusOneRounds Δ C = kwRawRounds true Δ C from rfl,
+      kwRawProto_state_add, Fin.val_clamp]
     dsimp only [kwRawProto, BroadcastProtocol.fullInfo]
     exact Nat.min_eq_left (Nat.le_of_lt_succ (hlt w))
   have hval := congrArg Fin.val heq
   rw [hrun_eq u, hrun_eq v] at hval
   exact hprop₂ u v huv hval
 
-/-- Construct a `SimpleGraph.Coloring` directly from `kwDeltaPlusOneColoring Δ C` after
-`r ≥ kwDeltaPlusOneRounds Δ C` synchronous `LOCAL` rounds. -/
+/-- Step towards `#7505` (not the cited endpoint, after [Kuhn and Wattenhofer][KuhnWattenhofer2006],
+§5, Corollary 5.2, pp. 12–13): construct a `SimpleGraph.Coloring` directly from
+`kwDeltaPlusOneColoring Δ C` after `r ≥ kwDeltaPlusOneRounds Δ C` synchronous `LOCAL` rounds. -/
 @[expose] def kwDeltaPlusOneGraphColoring {Δ C : ℕ} (hΔ : G.maxDegree ≤ Δ)
-    {x : V → ℕ} (hx : Function.Injective x) (hC : ∀ u, x u < C)
+    {x : V → ℕ} (hx : ∀ u v, G.Adj u v → x u ≠ x v) (hC : ∀ u, x u < C)
     {r : ℕ} (hr : kwDeltaPlusOneRounds Δ C ≤ r) :
     G.Coloring (Fin (Δ + 1)) :=
   SimpleGraph.Coloring.mk ((kwDeltaPlusOneColoring Δ C).run G x r) fun {_ _} huv =>

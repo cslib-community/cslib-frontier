@@ -44,8 +44,8 @@ Three reusable building blocks are provided on `BroadcastProtocol` (and hence al
    `deltaPlusOneRounds Δ C = 1 + Nat.logStar C + 5 * Δ * (Δ + 1)` rounds (`O(log* C + Δ²)`, hence
    `O(Δ log* C + Δ²)`), stabilizing for all later rounds (`deltaPlusOneColoring_isProperColoring`).
    Polynomial cover-free set-system reduction (`O(log* C + Δ log Δ)`) is formalized in
-   `Cslib.Distributed.LocalGraph.LinialColoring`, while linear-in-`Δ` coloring remains open under
-   `#7505`.
+   `CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring`, while linear-in-`Δ`
+   coloring remains open under `#7505`.
 
 ## Main definitions
 
@@ -160,7 +160,8 @@ theorem greedyStep_lt {V : Type*} {H : SimpleGraph V} [H.LocallyFinite]
 @[expose] def greedyColorReduction (Δ : ℕ) : BroadcastProtocol ℕ ℕ ℕ ℕ :=
   BroadcastProtocol.fullInfo id (fun _ own ms => greedyStep Δ own ms.toFinset) id
 
-private theorem multiset_map_toFinset_eq_image {V α : Type*} [DecidableEq α]
+/-- Mapping `f` over a `Finset`'s underlying multiset and taking `toFinset` equals `s.image f`. -/
+theorem multiset_map_toFinset_eq_image {V α : Type*} [DecidableEq α]
     (s : Finset V) (f : V → α) :
     (s.val.map f).toFinset = s.image f := by
   ext a
