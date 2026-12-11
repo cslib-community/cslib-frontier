@@ -14,10 +14,10 @@ import Mathlib.Data.ZMod.Basic
 # Nonvacuity and boundary sources for imperfect-randomness sharing
 
 The four-element Galois field gives an actual two-bit-message instance. The empty and full
-source choices attain the two cardinality endpoints. The sharing functions also expose their
-concrete algebraic rules to clients.
+source choices attain the two cardinality endpoints.
 -/
 
+open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Probability
 open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
 open scoped Cslib.Probability.PMF
@@ -40,17 +40,6 @@ example : (keys (Finset.univ : Finset V4)).card = 4 := by
   classical
   rw [card_keys, Finset.card_univ, card_v4]
 
-example (i m : V4) : first m (.central, i) = Sum.inl (i + m) := rfl
-example (α i m : V4) : second α m (.central, i) = Sum.inl (α * i + m) := rfl
-example (α x i : V4) : reconstruct α (Sum.inl x) (Sum.inr i) = x - i := rfl
-
-/-- The main hypotheses hold at the smallest admitted binary message size. -/
-example : ∃ α : V4, ∀ m k,
-    reconstruct α (paddedFirst m k) (paddedSecond α m k) = m := by
-  classical
-  obtain ⟨_, _, α, hcorrect, _, _, _⟩ := binary_field_separation 2 (by decide)
-  exact ⟨α, hcorrect⟩
-
 example : Fintype.card (PaddedKey V4) = 16 ∧ Fintype.card (Share V4) = 8 := by
   exact alphabet_cardinalities (b := 2) card_v4
 
@@ -66,16 +55,13 @@ example : ¬∃ α : ZMod 2, α ≠ 0 ∧ α ≠ 1 := by decide
 /-- One two-bit scheme works for all sixteen dealer inputs, hides every message,
 and defeats every three-bit extractor on one of its flat high-entropy sources. -/
 example : ∃ (sources : Finset V4 → PMF (Fin 4 → Bool))
-    (shr₁ shr₂ : (Fin 2 → Bool) → (Fin 4 → Bool) → (Fin 3 → Bool))
-    (rec : (Fin 3 → Bool) → (Fin 3 → Bool) → (Fin 2 → Bool)),
-    (∀ m k, rec (shr₁ m k) (shr₂ m k) = m) ∧
-    (∀ T m m', (sources T).map (shr₁ m) = (sources T).map (shr₁ m') ∧
-      (sources T).map (shr₂ m) = (sources T).map (shr₂ m')) ∧
+    (scheme : AccessScheme (Fin 2 → Bool) (Fin 4 → Bool) Bool (fun _ => Fin 3 → Bool)),
+    scheme.access = AccessStructure.all Bool ∧ scheme.sources = Set.range sources ∧
     (∀ T, (2 : ℝ) ≤ PMF.minEntropy (sources T)) ∧
     (∀ ext : (Fin 4 → Bool) → (Fin 3 → Bool), ∃ T,
       (1 : ℝ) / 6 ≤ dist ((sources T).map ext) (PMF.uniformOfFintype (Fin 3 → Bool))) := by
-  obtain ⟨sources, shr₁, shr₂, rec, hc, hp, _, he, hx⟩ :=
+  obtain ⟨sources, scheme, ha, hs, _, he, hx⟩ :=
     binary_string_separation 2 (by decide)
-  exact ⟨sources, shr₁, shr₂, rec, hc, hp, he, hx 3 (by decide)⟩
+  exact ⟨sources, scheme, ha, hs, he, hx 3 (by decide)⟩
 
 end CslibFrontierTests.ImperfectRandomness

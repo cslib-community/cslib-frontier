@@ -7,10 +7,13 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.ZeroSumPads
 public import Mathlib.FieldTheory.Finite.GaloisField
 public import CslibFrontier.Probability.MinEntropy
+import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -28,7 +31,6 @@ common `OddSources.source`, with odd active subsets at indices in `T`.
 
 * `source`, `share`, `reconstruct`: the source family and the tagged sharing scheme.
 * `view`, `viewKeys`, `coalitionView`: complete joint observations and equation (9).
-* `encodedShare`, `encodedReconstruct`: sharing on literal bit-string alphabets.
 
 ## Main results
 
@@ -388,31 +390,10 @@ theorem view_law [Field V] [Fintype V] [DecidableEq V]
     (T : Finset (Index V n)) :
     (source hn T).map (view γ m j) =
       PMF.uniformOfFinset (viewKeys j T) (viewKeys_nonempty hn j T) := by
-  classical
-  have hc : (viewKeys j T).card = (OddSources.keys (oddBranches n) T).card := by
-    rw [← image_view_keys γ m j T]
-    exact card_image_of_injOn (view_injective_on γ m j T)
+  rw [source, OddSources.source, PMF.map_uniformOfFinset_of_injOn _ _
+    (view_injective_on γ m j T)]
   ext x
-  rw [PMF.map_apply, tsum_fintype, PMF.uniformOfFinset_apply, hc]
-  by_cases hx : x ∈ viewKeys j T
-  · obtain ⟨k, hk, rfl⟩ := exists_key_of_mem_viewKeys γ m j T x hx
-    rw [ite_eq_left hx, sum_eq_single k]
-    · simp [source, OddSources.source, hk]
-    · intro k' _ hne
-      by_cases hk' : k' ∈ OddSources.keys (oddBranches n) T
-      · have hneq : view γ m j k ≠ view γ m j k' := fun he =>
-          hne (view_injective_on γ m j T hk' hk he.symm)
-        simp [hneq]
-      · simp [source, OddSources.source, hk']
-    · simp
-  · rw [ite_eq_right hx]
-    apply sum_eq_zero
-    intro k _
-    by_cases hk : k ∈ OddSources.keys (oddBranches n) T
-    · have hneq : x ≠ view γ m j k := fun he =>
-        hx (he ▸ view_mem_viewKeys γ m j T k hk)
-      simp [hneq]
-    · simp [source, OddSources.source, hk]
+  simp only [PMF.uniformOfFinset_apply, image_view_keys]
 
 /-- The joint view of any `n` parties is independent of the message. -/
 theorem view_privacy [Field V] [Fintype V] [DecidableEq V]
@@ -532,13 +513,6 @@ theorem source_minEntropy_at_bit_size [Field V] [Fintype V] [DecidableEq V]
     Real.logb_self_eq_one (by norm_num), mul_one, add_comm] at h
   exact h
 
-/-- The visible support has the same exact size as the source, as stated in Lemma 5.3. -/
-theorem card_viewKeys [Field V] [Fintype V] [DecidableEq V]
-    (j : Fin (n + 1)) (T : Finset (Index V n)) :
-    (viewKeys j T).card = (2 ^ n - 1) * Fintype.card (Index V n) + T.card := by
-  rw [← image_view_keys (fun _ => (0 : V)) 0 j T,
-    card_image_of_injOn (view_injective_on _ _ _ _), card_keys]
-
 open Cslib.Probability in
 /-- Exact source sizes and flatness on binary fields (Theorem 5.1, items 1–2). -/
 theorem flat_sources_at_bit_size [Field V] [Fintype V] [DecidableEq V]
@@ -638,14 +612,8 @@ theorem exists_tight_one_bit_index_extractor [Field V] [Fintype V] [DecidableEq 
   let e : Bool ≃ (Fin 1 → Bool) := (Equiv.funUnique (Fin 1) Bool).symm
   have hd (p : PMF Bool) : dist (p.map e) (PMF.uniformOfFintype (Fin 1 → Bool)) =
       dist p (PMF.uniformOfFintype Bool) := by
-    have h₁ := PMF.dist_map_le p (PMF.uniformOfFintype Bool) e
-    rw [PMF.uniformOfFintype_map_equiv] at h₁
-    have h₂ := PMF.dist_map_le (p.map e)
-      (PMF.uniformOfFintype (Fin 1 → Bool)) e.symm
-    rw [PMF.uniformOfFintype_map_equiv, PMF.map_comp] at h₂
-    have hid : e.symm ∘ e = id := funext e.symm_apply_apply
-    rw [hid, PMF.map_id] at h₂
-    exact le_antisymm h₁ h₂
+    rw [← PMF.uniformOfFintype_map_equiv e]
+    exact PMF.dist_map_of_injective p _ e.injective
   refine ⟨fun u _ => g u, hbalance, ?_, T, ?_⟩
   · intro S
     have h := hd ((source hn S).map (fun k => g k.2))
@@ -655,36 +623,24 @@ theorem exists_tight_one_bit_index_extractor [Field V] [Fintype V] [DecidableEq 
     rw [PMF.map_comp] at h
     exact h.trans ht
 
-/-- Actual bit-string sharing through fixed message and share bijections. -/
-@[expose] def encodedShare [Field V] {b : ℕ}
-    (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    (γ : Fin (n + 1) → V) (m : Fin b → Bool) (k : Key V n)
-    (j : Fin (n + 1)) : Fin (b + 1) → Bool := es (share γ (em.symm m) k j)
-
-/-- Decode all shares using the same fixed bijections. -/
-@[expose] def encodedReconstruct [Field V] {b : ℕ}
-    (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    (γ : Fin (n + 1) → V) (x : Fin (n + 1) → (Fin (b + 1) → Bool)) :
-    Fin b → Bool := em (reconstruct γ (fun j => es.symm (x j)))
-
-/-- Literal bit-string encoding preserves correctness on every ambient key. -/
-theorem encoded_correct [Field V] [Algebra (ZMod 2) V] {b : ℕ}
-    (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    {γ : Fin (n + 1) → V} (hγ : LinearIndependent (ZMod 2) γ)
-    (m : Fin b → Bool) (k : Key V n) :
-    encodedReconstruct em es γ (encodedShare em es γ m k) = m := by
-  simp [encodedShare, encodedReconstruct, reconstruct_shares hγ]
-
-/-- Literal bit-string encoding preserves joint privacy of every proper coalition. -/
-theorem encoded_privacy [Field V] [Fintype V] [DecidableEq V] {b : ℕ}
-    (hn : 1 ≤ n) (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    (γ : Fin (n + 1) → V) (T : Finset (Index V n))
-    (J : Finset (Fin (n + 1))) (hJ : J ≠ univ) (m m' : Fin b → Bool) :
-    (source hn T).map (fun k => fun i : J => encodedShare em es γ m k i.val) =
-      (source hn T).map (fun k => fun i : J => encodedShare em es γ m' k i.val) := by
-  have h := congrArg (fun p : PMF (J → Share V) => p.map (fun x i => es (x i)))
-    (coalition_privacy hn γ T J hJ (em.symm m) (em.symm m'))
-  simpa only [PMF.map_comp, Function.comp_def, coalitionView, encodedShare] using h
+private noncomputable def fieldScheme [Field V] [Algebra (ZMod 2) V]
+    [Fintype V] [DecidableEq V] (hn : 1 ≤ n) (γ : Fin (n + 1) → V)
+    (hγ : LinearIndependent (ZMod 2) γ) :
+    AccessScheme V (Key V n) (Fin (n + 1)) (fun _ => Share V) where
+  access := AccessStructure.all (Fin (n + 1))
+  sources := Set.range (source (V := V) hn)
+  share k m := share γ m k
+  reconstruct J x := if hJ : J = univ then
+    reconstruct γ fun j => x ⟨j, hJ.symm ▸ mem_univ j⟩ else 0
+  correct k m J hJ := by
+    have h := (AccessStructure.all_authorized_iff_eq_univ J).mp hJ
+    subst J
+    rw [dite_eq_left (rfl : (univ : Finset (Fin (n + 1))) = univ)]
+    exact reconstruct_shares hγ m k
+  view_indist P hP J hJ m m' := by
+    obtain ⟨T, rfl⟩ := hP
+    exact coalition_privacy hn γ T J
+      (hJ ∘ (AccessStructure.all_authorized_iff_eq_univ J).mpr) m m'
 
 /-- Independent coefficients exist in the specified Galois field for every `b ≥ n+1`.
 They are selected from an actual finite-dimensional basis. -/
@@ -706,15 +662,11 @@ also includes the extraction lower bound and its attained matching upper bound. 
 theorem binary_construction (n b : ℕ) (hn : 1 ≤ n) (hb : n + 1 ≤ b) :
     let V := GaloisField 2 b
     let : Fintype V := Fintype.ofFinite _
-    ∃ (γ : Fin (n + 1) → V) (em : V ≃ (Fin b → Bool))
-      (es : Share V ≃ (Fin (b + 1) → Bool)),
-      LinearIndependent (ZMod 2) γ ∧
+    ∃ scheme : AccessScheme (Fin b → Bool) (Key V n) (Fin (n + 1))
+        (fun _ => Fin (b + 1) → Bool),
+      scheme.access = AccessStructure.all (Fin (n + 1)) ∧
+      scheme.sources = Set.range (source hn) ∧
       Fintype.card (Key V n) = (2 ^ (n + 1) - 1) * 2 ^ (n * b) ∧
-      (∀ m k, encodedReconstruct em es γ (encodedShare em es γ m k) = m) ∧
-      (∀ (T : Finset (Index V n)) (J : Finset (Fin (n + 1))), J ≠ univ →
-        ∀ m m',
-        (source hn T).map (fun k => fun i : J => encodedShare em es γ m k i.val) =
-          (source hn T).map (fun k => fun i : J => encodedShare em es γ m' k i.val)) ∧
       (∀ T : Finset (Index V n),
         (n * b : ℕ) + Real.logb 2 (2 ^ n - 1 : ℕ) ≤ PMF.minEntropy (source hn T)) := by
   classical
@@ -726,9 +678,9 @@ theorem binary_construction (n b : ℕ) (hn : 1 ≤ n) (hb : n + 1 ≤ b) :
   let em : V ≃ (Fin b → Bool) := Fintype.equivOfCardEq (by simpa using hV)
   let es : Share V ≃ (Fin (b + 1) → Bool) :=
     Fintype.equivOfCardEq (by simpa using card_share_at_bit_size hV)
-  exact ⟨γ, em, es, hγ, card_key_at_bit_size hV, encoded_correct em es hγ,
-    fun T J hJ => encoded_privacy hn em es γ T J hJ,
-    source_minEntropy_at_bit_size hn hV⟩
+  let scheme := fieldScheme hn γ hγ
+  let bits := (scheme.restrictSecret em.symm em em.apply_symm_apply).mapShare fun _ => es
+  exact ⟨bits, rfl, rfl, card_key_at_bit_size hV, source_minEntropy_at_bit_size hn hV⟩
 
 open scoped Classical in
 open Cslib.Probability in
@@ -740,15 +692,11 @@ by the extraction lower bound; the matching one-bit upper bound is attained. -/
 theorem binary_separation (n b : ℕ) (hn : 1 ≤ n) (hb : n + 1 ≤ b) :
     let V := GaloisField 2 b
     let : Fintype V := Fintype.ofFinite _
-    ∃ (γ : Fin (n + 1) → V) (em : V ≃ (Fin b → Bool))
-      (es : Share V ≃ (Fin (b + 1) → Bool)),
-      LinearIndependent (ZMod 2) γ ∧
+    ∃ scheme : AccessScheme (Fin b → Bool) (Key V n) (Fin (n + 1))
+        (fun _ => Fin (b + 1) → Bool),
+      scheme.access = AccessStructure.all (Fin (n + 1)) ∧
+      scheme.sources = Set.range (source hn) ∧
       Fintype.card (Key V n) = (2 ^ (n + 1) - 1) * 2 ^ (n * b) ∧
-      (∀ m k, encodedReconstruct em es γ (encodedShare em es γ m k) = m) ∧
-      (∀ (T : Finset (Index V n)) (J : Finset (Fin (n + 1))), J ≠ univ →
-        ∀ m m',
-        (source hn T).map (fun k => fun i : J => encodedShare em es γ m k i.val) =
-          (source hn T).map (fun k => fun i : J => encodedShare em es γ m' k i.val)) ∧
       (∀ T : Finset (Index V n), ∃ (K : Finset (Key V n)) (hK : K.Nonempty),
         source hn T = PMF.uniformOfFinset K hK ∧
         K.card = (2 ^ n - 1) * 2 ^ (n * b) + T.card ∧
@@ -770,8 +718,8 @@ theorem binary_separation (n b : ℕ) (hn : 1 ≤ n) (hb : n + 1 ≤ b) :
   let : Fintype V := Fintype.ofFinite _
   have hV : Fintype.card V = 2 ^ b := by
     rw [← Nat.card_eq_fintype_card, GaloisField.card 2 b (by omega)]
-  obtain ⟨γ, em, es, hγ, hk, hc, hp, he⟩ := binary_construction n b hn hb
-  exact ⟨γ, em, es, hγ, hk, hc, hp, flat_sources_at_bit_size hn hV, he,
+  obtain ⟨scheme, haccess, hsources, hk, he⟩ := binary_construction n b hn hb
+  exact ⟨scheme, haccess, hsources, hk, flat_sources_at_bit_size hn hV, he,
     no_string_extractor hn, exists_tight_one_bit_index_extractor hn (by omega) hV⟩
 
 end Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness.AllOutOfR

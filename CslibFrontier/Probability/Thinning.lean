@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.MonotoneCoupling
-public import CslibFrontier.Probability.Spread.Basic
+public import CslibFrontier.Probability.Spread.Talagrand
+import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -30,7 +31,7 @@ whose coordinates need not be independent. `thinning_le_bernoulli_explicit_densi
 the paper's density `t q / (1 - t + t q)`, and `thinning_le_bernoulli_of_alpha` gives
 Corollary 1.3 with the algebraic threshold `α² ≤ 1 - α`.
 
-`thin` is the actual law of independent retention and `bernoulliSet` the actual product law.
+`thin` is the actual law of independent retention and `bernoulliSubsetPMF` the actual product law.
 `exists_thinning_coupling` proves the source's containing-coupling conclusion: a joint PMF
 with these marginals, supported on pairs `(A, B)` with `A ⊆ B`. The proof uses the general
 finite upper-event characterization in `Probability/PMF/MonotoneCoupling`, proved by convex
@@ -46,13 +47,12 @@ may be negative when `p < t`; no positivity or probabilistic interpretation of i
 ## Main definitions
 
 * `retain`: restriction of a deterministic parent to a Boolean retention mask.
-* `thin`, `bernoulliSet`: the actual independent thinning and product Bernoulli laws.
+* `thin`, `bernoulliSubsetPMF`: the actual independent thinning and product Bernoulli laws.
 * `coordinateKernel`, `kernel`, `lift`: the signed kernel and its action on real scores.
 
 ## Main results
 
 * `indicator_retain_le_lift_sq`: pointwise square majorant for increasing events.
-* `centered_parseval`: Parseval for unnormalized biased centered products.
 * `pmf_thinning_le_bernoulli`: domination after independent thinning, in increasing-event form.
 * `thinning_le_bernoulli_of_alpha`: the thinning-conjecture corollary for increasing events.
 * `exists_thinning_coupling`: Theorem 1.2 with an actual containing joint PMF.
@@ -178,46 +178,40 @@ theorem bernoulliAverage_indicator_retain_le {t p : ℝ} (ht : 0 ≤ t) (ht' : t
 @[expose] noncomputable def centeredProduct (p : ℝ) (s : Finset ι) (x : ι → Bool) : ℝ :=
   ∏ i ∈ s, if x i then 1 - p else -p
 
-/-- Distinct centered products are orthogonal for the biased product measure. -/
-theorem centeredProduct_orthogonal (p : ℝ) (s r : Finset ι) :
+omit [Fintype ι] [DecidableEq ι] in
+private theorem centeredProduct_eq_scaled_chi {p : ℝ} (hp : 0 < p) (hp' : p < 1)
+    (s : Finset ι) (x : ι → Bool) :
+    centeredProduct p s x = (-√(p * (1 - p))) ^ s.card * BitString.biasedChi p s x := by
+  have hn : √(p * (1 - p)) ≠ 0 := (Real.sqrt_pos.2 (mul_pos hp (sub_pos.2 hp'))).ne'
+  rw [← prod_const, BitString.biasedChi, ← prod_mul_distrib]
+  apply prod_congr rfl
+  intro i _
+  cases x i <;>
+    simp only [BitString.biasedBasis, BitString.biasedStd, BitString.signVal_false,
+      BitString.signVal_true, ite_true, Bool.false_eq_true, ite_false] <;> field_simp <;> ring
+
+private theorem centeredProduct_orthogonal {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1)
+    (s r : Finset ι) :
     BitString.bernoulliAverage p (fun x => centeredProduct p s x * centeredProduct p r x) =
       if s = r then (p * (1 - p)) ^ s.card else 0 := by
-  have hc (x : ι → Bool) : centeredProduct p s x * centeredProduct p r x =
-      ∏ i, ((if i ∈ s then (if x i then 1 - p else -p) else 1) *
-        (if i ∈ r then (if x i then 1 - p else -p) else 1)) := by
-    rw [prod_mul_distrib]
-    simp only [centeredProduct, Fintype.prod_ite_mem]
-  simp_rw [hc]
-  rw [BitString.bernoulliAverage_prod p (fun i b =>
-    ((if i ∈ s then (if b then 1 - p else -p) else 1) *
-      (if i ∈ r then (if b then 1 - p else -p) else 1)))]
-  have hlocal (i : ι) :
-      (1 - p) * ((if i ∈ s then -p else 1) * (if i ∈ r then -p else 1)) +
-        p * ((if i ∈ s then 1 - p else 1) * (if i ∈ r then 1 - p else 1)) =
-      if i ∈ s then (if i ∈ r then p * (1 - p) else 0)
-        else (if i ∈ r then 0 else 1) := by
-    split_ifs <;> ring
-  simp only [Bool.false_eq_true, ite_false, ite_true]
-  simp_rw [hlocal]
-  by_cases hsr : s = r
-  · subst r
-    simp only [ite_true]
-    calc
-      _ = ∏ i, if i ∈ s then p * (1 - p) else 1 := by
-        apply prod_congr rfl
-        intro i _
-        split_ifs <;> rfl
-      _ = _ := by rw [Fintype.prod_ite_mem]; simp
-  · simp only [hsr, ite_false]
-    obtain ⟨i, hi⟩ : ∃ i, (i ∈ s ∧ i ∉ r) ∨ (i ∉ s ∧ i ∈ r) := by
-      by_contra! h
-      apply hsr
-      ext i
-      exact ⟨(h i).1, fun hi => by
-        by_contra hn
-        exact (h i).2 hn hi⟩
-    apply prod_eq_zero (mem_univ i)
-    rcases hi with ⟨hs, hr⟩ | ⟨hs, hr⟩ <;> simp [hs, hr]
+  rcases eq_or_lt_of_le hp with rfl | hp
+  · rw [BitString.bernoulliAverage_zero]
+    by_cases hs : s = ∅ <;> by_cases hr : r = ∅ <;>
+      simp_all [centeredProduct, zero_pow]
+  · simp_rw [centeredProduct_eq_scaled_chi hp hp']
+    rw [show (fun x => ((-√(p * (1 - p))) ^ s.card * BitString.biasedChi p s x) *
+          ((-√(p * (1 - p))) ^ r.card * BitString.biasedChi p r x)) =
+        (fun x => ((-√(p * (1 - p))) ^ s.card * (-√(p * (1 - p))) ^ r.card) *
+          (BitString.biasedChi p s x * BitString.biasedChi p r x)) from by
+          funext x
+          ring,
+      BitString.bernoulliAverage_const_mul,
+      BitString.bernoulliAverage_biasedChi_mul_biasedChi hp hp']
+    split_ifs with h
+    · subst r
+      rw [mul_one, ← mul_pow, ← pow_two, neg_sq,
+        Real.sq_sqrt (mul_nonneg hp.le (sub_nonneg.2 hp'.le))]
+    · exact mul_zero _
 
 /-- Biased, unnormalized Fourier coefficients. -/
 @[expose] noncomputable def centeredCoefficient (p : ℝ) (f : Finset ι → ℝ)
@@ -267,7 +261,8 @@ theorem lift_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
 
 
 /-- Orthogonality computes the second moment of a finite centered expansion. -/
-theorem bernoulliAverage_centered_sum_sq (p : ℝ) (j : Finset ι) (c : Finset ι → ℝ) :
+private theorem bernoulliAverage_centered_sum_sq {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1)
+    (j : Finset ι) (c : Finset ι → ℝ) :
     BitString.bernoulliAverage p (fun x =>
       (∑ s ∈ j.powerset, c s * centeredProduct p s x) ^ 2) =
       ∑ s ∈ j.powerset, c s ^ 2 * (p * (1 - p)) ^ s.card := by
@@ -282,7 +277,7 @@ theorem bernoulliAverage_centered_sum_sq (p : ℝ) (j : Finset ι) (c : Finset �
     intro r hr
     ring
   simp_rw [hexpand, BitString.bernoulliAverage_sum,
-    BitString.bernoulliAverage_const_mul, centeredProduct_orthogonal]
+    BitString.bernoulliAverage_const_mul, centeredProduct_orthogonal hp hp']
   apply sum_congr rfl
   intro s hs
   rw [sum_eq_single s]
@@ -292,18 +287,18 @@ theorem bernoulliAverage_centered_sum_sq (p : ℝ) (j : Finset ι) (c : Finset �
   · exact fun hn => (hn hs).elim
 
 /-- The squared norm of the lifted score, the unnormalized form of Lemma 3.2. -/
-theorem bernoulliAverage_lift_sq {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
+private theorem bernoulliAverage_lift_sq {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1) (hp : p ≠ 0)
     (j : Finset ι) (f : Finset ι → ℝ) :
     BitString.bernoulliAverage t (fun x => lift t p j f x ^ 2) =
       ∑ s ∈ j.powerset,
         centeredCoefficient p f s ^ 2 * (t / (p ^ 2 * (1 - t))) ^ s.card := by
-  simp_rw [lift_eq_sum ht hp]
-  rw [bernoulliAverage_centered_sum_sq]
+  simp_rw [lift_eq_sum ht'.ne hp]
+  rw [bernoulliAverage_centered_sum_sq ht ht']
   apply sum_congr rfl
   intro s hs
   have he : (1 / (p * (1 - t))) ^ 2 * (t * (1 - t)) =
       t / (p ^ 2 * (1 - t)) := by
-    have ht' : 1 - t ≠ 0 := sub_ne_zero.mpr (Ne.symm ht)
+    have ht₀ : 1 - t ≠ 0 := sub_ne_zero.mpr ht'.ne'
     field_simp
   rw [mul_pow, ← pow_mul, mul_comm s.card 2, pow_mul]
   calc
@@ -312,40 +307,24 @@ theorem bernoulliAverage_lift_sq {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     _ = _ := by rw [← mul_pow, he]
 
 
-/-- At equal densities the full kernel reproduces the input score. -/
-theorem lift_univ_self {p : ℝ} (hp : p ≠ 0) (hp' : p ≠ 1)
-    (f : Finset ι → ℝ) (x : ι → Bool) :
-    lift p p univ f x = f (univ.filter fun i => x i) := by
-  have hp1 : 1 - p ≠ 0 := sub_ne_zero.mpr (Ne.symm hp')
-  unfold lift BitString.bernoulliAverage
-  rw [sum_eq_single x]
-  · have hweight : BitString.bernoulliWeight p x * kernel p p univ x x = 1 := by
-      simp only [BitString.bernoulliWeight, kernel]
-      rw [← prod_mul_distrib]
-      have he (i : ι) : (if x i then p else 1 - p) * coordinateKernel p p (x i) (x i) = 1 := by
-        cases x i <;> simp [coordinateKernel, hp, hp1]
-      simp_rw [he]
-      simp
-    rw [← mul_assoc, hweight, one_mul]
-  · intro w hw hne
-    obtain ⟨i, hi⟩ : ∃ i, x i ≠ w i := by
-      by_contra! h
-      exact hne (funext h).symm
-    have hz : kernel p p univ x w = 0 := by
-      apply prod_eq_zero (mem_univ i)
-      cases hx : x i <;> cases hw : w i <;> simp_all [coordinateKernel]
-    simp [hz]
-  · simp
-
-/-- Biased Parseval in the unnormalized centered-product basis. -/
-theorem centered_parseval {p : ℝ} (hp : p ≠ 0) (hp' : p ≠ 1) (f : Finset ι → ℝ) :
+private theorem centered_parseval {p : ℝ} (hp : 0 < p) (hp' : p < 1)
+    (f : Finset ι → ℝ) :
     (∑ s : Finset ι, centeredCoefficient p f s ^ 2 *
       (1 / (p * (1 - p))) ^ s.card) =
       BitString.bernoulliAverage p (fun x => f (univ.filter fun i => x i) ^ 2) := by
-  have hn : p / (p ^ 2 * (1 - p)) = 1 / (p * (1 - p)) := by field_simp
-  have h := bernoulliAverage_lift_sq hp' hp univ f
-  simp_rw [lift_univ_self hp hp', hn] at h
-  simpa only [powerset_univ] using h.symm
+  have hv : 0 < p * (1 - p) := mul_pos hp (sub_pos.2 hp')
+  rw [BitString.bernoulliAverage_sq_eq_sum_biasedFourierCoeff_sq hp hp']
+  apply sum_congr rfl
+  intro s _
+  have hscale : centeredCoefficient p f s =
+      (-√(p * (1 - p))) ^ s.card *
+        BitString.biasedFourierCoeff p (fun x => f (univ.filter fun i => x i)) s := by
+    unfold centeredCoefficient BitString.biasedFourierCoeff
+    simp_rw [centeredProduct_eq_scaled_chi hp hp', ← mul_left_comm ((-√(p * (1 - p))) ^ s.card),
+      BitString.bernoulliAverage_const_mul]
+  rw [hscale, mul_pow, ← pow_mul, mul_comm s.card 2, pow_mul,
+    neg_sq, Real.sq_sqrt hv.le, mul_comm _ (_ ^ 2), mul_assoc, ← mul_pow,
+    mul_one_div_cancel hv.ne', one_pow, mul_one]
 
 /-- The positive coefficient majorant of Proposition 3.3. -/
 theorem bernoulliAverage_indicator_retain_le_sum {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
@@ -353,7 +332,7 @@ theorem bernoulliAverage_indicator_retain_le_sum {t p : ℝ} (ht : 0 ≤ t) (ht'
     BitString.bernoulliAverage t (fun x => U.indicator (1 : Finset ι → ℝ) (retain j x)) ≤
       ∑ s ∈ j.powerset, centeredCoefficient p (U.indicator 1) s ^ 2 *
         (t / (p ^ 2 * (1 - t))) ^ s.card := by
-  rw [← bernoulliAverage_lift_sq ht'.ne hp]
+  rw [← bernoulliAverage_lift_sq ht ht' hp]
   exact bernoulliAverage_indicator_retain_le ht ht' hp hU j
 
 
@@ -412,7 +391,7 @@ theorem thinning_le_bernoulli {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
         (sq_nonneg _)
     _ = BitString.bernoulliAverage p (fun w =>
         U.indicator (1 : Finset ι → ℝ) (univ.filter fun i => w i)) := by
-      rw [centered_parseval hp.ne' hp'.ne]
+      rw [centered_parseval hp hp']
       congr 1
       funext w
       by_cases hw : (univ.filter fun i => w i) ∈ U <;> simp [hw]
@@ -462,12 +441,15 @@ theorem thinning_le_bernoulli_of_alpha {α p : ℝ} (hα : 0 ≤ α) (hα' : α 
     nlinarith [mul_nonneg hp.le (sq_nonneg α)]
   nlinarith [mul_le_mul_of_nonneg_left hbound hp.le]
 
-/-! ### Actual laws and containing couplings -/
+/-- Fang and Wang's Corollary 1.3, STOC submission 1278, PDF p. 2, gives Talagrand's
+thinning assertion at every `α` within the golden-ratio threshold. -/
+theorem conjecture78At_of_alpha_sq_le {α : ℝ} (hα : 0 ≤ α) (hα' : α < 1)
+    (hαsq : α ^ 2 ≤ 1 - α) : Spread.Conjecture78At α := by
+  intro n p hp hp' ν hν A hA
+  exact thinning_le_bernoulli_of_alpha hα hα' hαsq hp hp'
+    (fun J => (ν J).toReal) (fun _ => ENNReal.toReal_nonneg) hν hA
 
-/-- The product Bernoulli law on subsets of the ground type. -/
-@[expose] noncomputable def bernoulliSet (p : ℝ) (hp : 0 ≤ p) (hp' : p ≤ 1) :
-    PMF (Finset ι) :=
-  (BitString.bernoulliPMF p hp hp').map (fun x => univ.filter fun i => x i)
+/-! ### Actual laws and containing couplings -/
 
 /-- Independent thinning of a parent law. The two draws explicitly express independence;
 the parent coordinates themselves need not be independent. -/
@@ -478,11 +460,13 @@ the parent coordinates themselves need not be independent. -/
   pure (retain j x)
 
 /-- Scores under the actual Bernoulli set law have the expected product average. -/
-theorem sum_bernoulliSet_mul (p : ℝ) (hp : 0 ≤ p) (hp' : p ≤ 1)
+theorem sum_bernoulliSubsetPMF_mul (p : ℝ) (hp : 0 ≤ p) (hp' : p ≤ 1)
     (f : Finset ι → ℝ) :
-    (∑ j, (bernoulliSet (ι := ι) p hp hp' j).toReal * f j) =
+    (∑ j, (bernoulliSubsetPMF ⟨p, hp, hp'⟩ j).toReal * f j) =
       BitString.bernoulliAverage p (fun x => f (univ.filter fun i => x i)) := by
-  rw [bernoulliSet, PMF.sum_map_mul, BitString.sum_bernoulliPMF_mul]
+  change (∑ j, ((BitString.bernoulliPMF p hp hp').map
+    (fun x : ι → Bool => univ.filter fun i => x i) j).toReal * f j) = _
+  rw [PMF.sum_map_mul, BitString.sum_bernoulliPMF_mul]
 
 /-- Scores under independent thinning are the iterated parent/mask expectation. -/
 theorem sum_thin_mul (μ : PMF (Finset ι)) (t : ℝ) (ht : 0 ≤ t) (ht' : t ≤ 1)
@@ -506,11 +490,11 @@ theorem exists_thinning_coupling {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
     (μ : PMF (Finset ι)) (hspread : Spread.IsSpreadLaw q μ) :
     ∃ γ : PMF (Finset ι × Finset ι),
       γ.map Prod.fst = thin μ t ht ht'.le ∧
-      γ.map Prod.snd = bernoulliSet p hp.le hp'.le ∧
+      γ.map Prod.snd = bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩ ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   apply PMF.exists_monotone_coupling
   intro U hU
-  rw [sum_thin_mul, sum_bernoulliSet_mul]
+  rw [sum_thin_mul, sum_bernoulliSubsetPMF_mul p hp.le hp'.le]
   exact pmf_thinning_le_bernoulli ht ht' hp hp' hq hcond μ hspread hU
 
 /-- **Theorem 1.2, equation (1.4)** of [FangWang2026], PDF page 2: an actual containing
@@ -520,7 +504,7 @@ theorem exists_thinning_coupling_explicit_density {t q : ℝ} (ht : 0 < t) (ht' 
     ∃ (hp : 0 ≤ t * q / (1 - t + t * q)) (hp' : t * q / (1 - t + t * q) ≤ 1)
       (γ : PMF (Finset ι × Finset ι)),
       γ.map Prod.fst = thin μ t ht.le ht'.le ∧
-      γ.map Prod.snd = bernoulliSet (t * q / (1 - t + t * q)) hp hp' ∧
+      γ.map Prod.snd = bernoulliSubsetPMF ⟨t * q / (1 - t + t * q), hp, hp'⟩ ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   have hd : 0 < 1 - t + t * q := by positivity
   have hp := div_pos (mul_pos ht hq) hd
@@ -538,11 +522,11 @@ theorem exists_thinning_coupling_of_alpha {α p : ℝ} (hα : 0 ≤ α) (hα' : 
     (μ : PMF (Finset ι)) (hspread : Spread.IsSpreadLaw (α * p) μ) :
     ∃ γ : PMF (Finset ι × Finset ι),
       γ.map Prod.fst = thin μ α hα hα'.le ∧
-      γ.map Prod.snd = bernoulliSet p hp.le hp'.le ∧
+      γ.map Prod.snd = bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩ ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   apply PMF.exists_monotone_coupling
   intro U hU
-  rw [sum_thin_mul, sum_bernoulliSet_mul]
+  rw [sum_thin_mul, sum_bernoulliSubsetPMF_mul p hp.le hp'.le]
   exact thinning_le_bernoulli_of_alpha hα hα' hαsq hp hp' _
     (fun _ => ENNReal.toReal_nonneg) hspread hU
 

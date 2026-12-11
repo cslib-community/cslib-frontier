@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
 public import Mathlib.FieldTheory.Finite.GaloisField
@@ -37,7 +38,7 @@ no bit-operation running time is asserted.
 * `binary_theorem4_1`: full Theorem 4.1 at every admissible `n,b`, including literal
   message/share bits, all four numbered items and tight extraction error.
 * `binary_construction`: the correctness/privacy and size/entropy part of this bundle.
-* `extraction_parameters`, `binary_index_parameters`: all actual constructor hypotheses
+* `binary_index_parameters`: the actual binary-field hypotheses
   for applying the generic odd-branch extraction lower bound and tight upper bound.
 
 ## References
@@ -325,17 +326,9 @@ theorem source_minEntropy {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Fintype V]
   · exact_mod_cast Nat.mul_pos (by omega : 0 < n - 1) (Fintype.card_pos (α := V))
   · exact_mod_cast (card_keys_bounds hn T).1
 
-/-- All branch hypotheses for the generic parity lower bound and balanced-index upper bound. -/
-theorem extraction_parameters {n : ℕ} (hn : 2 ≤ n) :
-    (central n).Nonempty ∧ (univ \ central n).Nonempty ∧
-      (central n).card = n - 1 ∧ (univ \ central n).card = n ∧
-      Odd (Fintype.card (Branch n)) ∧
-      (univ \ central n).card = (central n).card + 1 := by
-  refine ⟨central_nonempty hn, side_nonempty hn, card_central n, card_side n, ?_, ?_⟩
-  · rw [card_branch hn]
-    exact ⟨n - 1, by omega⟩
-  · rw [card_side, card_central]
-    omega
+private theorem odd_card_branch {n : ℕ} (hn : 2 ≤ n) : Odd (Fintype.card (Branch n)) := by
+  rw [card_branch hn]
+  exact ⟨n - 1, by omega⟩
 
 /-- Binary fields have the even index cardinality needed for a balanced extractor. -/
 theorem binary_index_parameters (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
@@ -355,65 +348,39 @@ theorem binary_index_parameters (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
   omega
 
 
-/-- Literal bit shares obtained by fixed bijections on messages and tagged field elements. -/
-@[expose] def bitShare {n b : ℕ} {V : Type*} [Field V] (α : Fin n → V)
-    (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    (j : Fin n) (m : Fin b → Bool) (k : Key n V) : Fin (b + 1) → Bool :=
-  es (share α j (em.symm m) k)
-
-/-- A coalition's complete view of the literal encoded shares. -/
-@[expose] def bitView {n b : ℕ} {V : Type*} [Field V] (α : Fin n → V)
-    (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    (J : Finset (Fin n)) (m : Fin b → Bool) (k : Key n V) : J → (Fin (b + 1) → Bool) :=
-  fun j => bitShare α em es j.val m k
-
-/-- Encoding preserves authorized reconstruction on all ambient keys. -/
-theorem bit_authorized_correctness {n b : ℕ} {V : Type*} [Field V]
-    {α : Fin n → V} (hα : Function.Injective α)
-    (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    (J : Finset (Fin n)) (hJ : 2 ≤ J.card) :
-    ∃ rec : (J → (Fin (b + 1) → Bool)) → (Fin b → Bool),
-      ∀ m k, rec (bitView α em es J m k) = m := by
-  obtain ⟨rec, hr⟩ := authorized_correctness hα J hJ
-  refine ⟨fun z => em (rec (fun j => es.symm (z j))), ?_⟩
-  intro m k
-  have hv : (fun j => es.symm (bitView α em es J m k j)) = view α J (em.symm m) k := by
-    funext j
-    exact es.symm_apply_apply _
-  change em (rec (fun j => es.symm (bitView α em es J m k j))) = m
-  rw [hv, hr, em.apply_symm_apply]
-
-/-- Encoding preserves the joint law of every unauthorized coalition. -/
-theorem bit_unauthorized_privacy {n b : ℕ} (hn : 2 ≤ n) {V : Type*}
-    [Field V] [Fintype V] [DecidableEq V] (α : Fin n → V) (hα : ∀ j, α j ≠ 0)
-    (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-    (J : Finset (Fin n)) (hJ : J.card < 2) (T : Finset V) (m m' : Fin b → Bool) :
-    (source hn T).map (bitView α em es J m) =
-      (source hn T).map (bitView α em es J m') := by
-  have h := congrArg (fun p : PMF (J → Share V) => p.map (fun z j => es (z j)))
-    (unauthorized_privacy hn α hα J hJ T (em.symm m) (em.symm m'))
-  change (source hn T).map (fun k (j : J) => es (share α j.val (em.symm m) k)) =
-    (source hn T).map (fun k (j : J) => es (share α j.val (em.symm m') k))
-  simpa only [PMF.map_comp, Function.comp_def, view] using h
+private noncomputable def fieldScheme {n : ℕ} (hn : 2 ≤ n) {V : Type*}
+    [Field V] [Fintype V] [DecidableEq V] (α : Fin n → V)
+    (hα : Function.Injective α) (hα0 : ∀ j, α j ≠ 0) :
+    AccessScheme V (Key n V) (Fin n) (fun _ => Share V) where
+  access := AccessStructure.threshold (Fin n) 2
+  sources := Set.range (source (V := V) hn)
+  share k m j := share α j m k
+  reconstruct J := if hJ : 2 ≤ J.card then
+    (authorized_correctness hα J hJ).choose else fun _ => 0
+  correct k m J hJ := by
+    have hcard := (AccessStructure.threshold_authorized_iff (Fin n) 2 J).mp hJ
+    rw [dite_eq_left hcard]
+    exact (authorized_correctness hα J hcard).choose_spec m k
+  view_indist P hP J hJ m m' := by
+    obtain ⟨T, rfl⟩ := hP
+    have hcard : J.card < 2 :=
+      Nat.lt_of_not_ge (hJ ∘ (AccessStructure.threshold_authorized_iff (Fin n) 2 J).mpr)
+    exact unauthorized_privacy hn α hα0 J hcard T m m'
 
 open scoped Classical in
 /-- The actual construction and items 1–2 of Theorem 4.1 at every permitted `n,b`.
 The source laws are unchanged by message/share encoding. Extraction items 3–4 are separate
 from this intermediate theorem; `binary_theorem4_1` includes all four items. The generic
-complementary-branch hypotheses are discharged by `extraction_parameters` and
+complementary-branch hypotheses are discharged by the branch counts, and
 `binary_index_parameters`. -/
 theorem binary_construction (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
     let V := GaloisField 2 b
     let : Fintype V := Fintype.ofFinite _
-    ∃ (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-      (α : Fin n → V), Function.Injective α ∧ (∀ j, α j ≠ 0) ∧
+    ∃ scheme : AccessScheme (Fin b → Bool) (Key n V) (Fin n)
+        (fun _ => Fin (b + 1) → Bool),
+      scheme.access = AccessStructure.threshold (Fin n) 2 ∧
+      scheme.sources = Set.range (source hn) ∧
       Fintype.card (Key n V) = (2 * n - 1) * 2 ^ b ∧
-      (∀ (J : Finset (Fin n)), 2 ≤ J.card →
-        ∃ rec : (J → (Fin (b + 1) → Bool)) → (Fin b → Bool),
-          ∀ m k, rec (bitView α em es J m k) = m) ∧
-      (∀ (J : Finset (Fin n)), J.card < 2 → ∀ T m m',
-        (source hn T).map (bitView α em es J m) =
-          (source hn T).map (bitView α em es J m')) ∧
       (∀ T : Finset V, (n - 1) * 2 ^ b ≤ (OddSources.keys (central n) T).card ∧
         (OddSources.keys (central n) T).card ≤ n * 2 ^ b) ∧
       (∀ T : Finset V, (b : ℝ) + Real.logb 2 (n - 1 : ℕ) ≤
@@ -428,10 +395,10 @@ theorem binary_construction (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
     simp only [Share, Fintype.card_sum, hc, Fintype.card_fun, Fintype.card_bool,
       Fintype.card_fin, pow_succ]
     omega)
-  refine ⟨em, es, α, hα, hα0, ?_, ?_, ?_, ?_, ?_⟩
+  let scheme := fieldScheme hn α hα hα0
+  let bits := (scheme.restrictSecret em.symm em em.apply_symm_apply).mapShare fun _ => es
+  refine ⟨bits, rfl, rfl, ?_, ?_, ?_⟩
   · rw [card_key hn, hc]
-  · exact fun J hJ => bit_authorized_correctness hα em es J hJ
-  · exact fun J hJ T m m' => bit_unauthorized_privacy hn α hα0 em es J hJ T m m'
   · intro T
     have hk := card_keys_bounds (V := V) hn T
     rw [hc] at hk
@@ -460,7 +427,7 @@ theorem no_string_extractor {n : ℕ} (hn : 2 ≤ n) {V : Type*} [Fintype V]
     ∃ T : Finset V, (1 : ℝ) / (4 * (n : ℝ) - 2) ≤
       dist ((source hn T).map ext) (PMF.uniformOfFintype (Fin ℓ → Bool)) := by
   have h := OddSources.no_string_extractor (central n) (central_nonempty hn)
-    (side_nonempty hn) (extraction_parameters hn).2.2.2.2.1 ℓ hℓ ext
+    (side_nonempty hn) (odd_card_branch hn) ℓ hℓ ext
   simpa only [source, extraction_constant hn] using h
 
 /-- Theorem 4.1, item 4: a balanced function of the actual index achieves the optimal bound
@@ -490,15 +457,11 @@ assumed. Fixed encoding bijections carry no bit-level runtime claim. -/
 theorem binary_theorem4_1 (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
     let V := GaloisField 2 b
     let : Fintype V := Fintype.ofFinite _
-    ∃ (em : V ≃ (Fin b → Bool)) (es : Share V ≃ (Fin (b + 1) → Bool))
-      (α : Fin n → V), Function.Injective α ∧ (∀ j, α j ≠ 0) ∧
+    ∃ scheme : AccessScheme (Fin b → Bool) (Key n V) (Fin n)
+        (fun _ => Fin (b + 1) → Bool),
+      scheme.access = AccessStructure.threshold (Fin n) 2 ∧
+      scheme.sources = Set.range (source hn) ∧
       Fintype.card (Key n V) = (2 * n - 1) * 2 ^ b ∧
-      (∀ (J : Finset (Fin n)), 2 ≤ J.card →
-        ∃ rec : (J → (Fin (b + 1) → Bool)) → (Fin b → Bool),
-          ∀ m k, rec (bitView α em es J m k) = m) ∧
-      (∀ (J : Finset (Fin n)), J.card < 2 → ∀ T m m',
-        (source hn T).map (bitView α em es J m) =
-          (source hn T).map (bitView α em es J m')) ∧
       (∀ T : Finset V, source hn T = PMF.uniformOfFinset (OddSources.keys (central n) T)
           (OddSources.keys_nonempty _ (central_nonempty hn) (side_nonempty hn) T) ∧
         (n - 1) * 2 ^ b ≤ (OddSources.keys (central n) T).card ∧
@@ -516,10 +479,10 @@ theorem binary_theorem4_1 (n b : ℕ) (hn : 2 ≤ n) (hb : n < 2 ^ b) :
   classical
   let V := GaloisField 2 b
   let : Fintype V := Fintype.ofFinite _
-  obtain ⟨em, es, α, hα, hα0, hk, hr, hp, hs, he⟩ := binary_construction n b hn hb
+  obtain ⟨scheme, haccess, hsources, hk, hs, he⟩ := binary_construction n b hn hb
   have hev : Even (Fintype.card V) := (binary_index_parameters n b hn hb).2.1
   obtain ⟨g, _, hu, ht⟩ := exists_tight_index_extractor hn hev
-  exact ⟨em, es, α, hα, hα0, hk, hr, hp,
+  exact ⟨scheme, haccess, hsources, hk,
     fun T => ⟨source_flat hn T, (hs T).1, (hs T).2⟩, he,
     fun ℓ hℓ ext => no_string_extractor hn ℓ hℓ ext, g, hu, ht⟩
 

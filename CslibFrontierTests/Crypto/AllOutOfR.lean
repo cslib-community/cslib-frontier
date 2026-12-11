@@ -23,6 +23,8 @@ open Finset Cslib.Probability
 open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
 open AllOutOfR
 
+open Cslib.Crypto.Protocols.SecretSharing
+
 namespace CslibFrontierTests.AllOutOfR
 
 public abbrev V := GaloisField 2 3
@@ -41,20 +43,13 @@ example : Fintype.card (AllOutOfR.Branch 2) = 7 ∧
     (oddBranches 2).card = 4 ∧ (univ \ oddBranches 2).card = 3 := by
   norm_num [card_branch, card_oddBranches, card_evenBranches]
 
-/-- At `r=2,b=2`, coefficients and bit encodings really exist and reconstruct all keys. -/
-example : ∃ (γ : Fin 2 → GaloisField 2 2)
-    (em : GaloisField 2 2 ≃ (Fin 2 → Bool))
-    (es : AllOutOfR.Share (GaloisField 2 2) ≃ (Fin 3 → Bool)),
-    ∀ m k, encodedReconstruct em es γ (encodedShare em es γ m k) = m := by
-  obtain ⟨γ, em, es, _, _, hc, _, _⟩ := binary_construction 1 2 (by decide) (by decide)
-  exact ⟨γ, em, es, hc⟩
-
-/-- At `r=3,b=3`, the same constructor produces a genuine three-party scheme. -/
-example : ∃ (γ : Fin 3 → V) (em : V ≃ (Fin 3 → Bool))
-    (es : AllOutOfR.Share V ≃ (Fin 4 → Bool)),
-    ∀ m k, encodedReconstruct em es γ (encodedShare em es γ m k) = m := by
-  obtain ⟨γ, em, es, _, _, hc, _, _⟩ := binary_construction 2 3 (by decide) (by decide)
-  exact ⟨γ, em, es, hc⟩
+/-- The three-party literal-bit scheme reconstructs for every key. -/
+example : ∃ scheme : AccessScheme (Fin 3 → Bool) (AllOutOfR.Key V 2) (Fin 3)
+    (fun _ => Fin 4 → Bool),
+    ∀ m k, scheme.reconstruct univ (fun j => scheme.share k m j.val) = m := by
+  obtain ⟨scheme, haccess, _, _, _⟩ := binary_construction 2 3 (by decide) (by decide)
+  refine ⟨scheme, fun m k => scheme.correct k m univ ?_⟩
+  rw [haccess, AccessStructure.all_authorized_iff_eq_univ]
 
 example : Fintype.card (AllOutOfR.Key V 2) = 448 := by
   norm_num [card_key, card_branch, card_v]
@@ -72,8 +67,10 @@ example (u : Index V 2) : pad u 0 = u 0 ∧ pad u 1 = u 1 ∧
     pad u 2 = u 0 + u 1 := by
   change pad u (0 : Fin 2).castSucc = u 0 ∧
     pad u (1 : Fin 2).castSucc = u 1 ∧ pad u (Fin.last 2) = u 0 + u 1
-  refine ⟨Fin.lastCases_castSucc _, Fin.lastCases_castSucc _, ?_⟩
-  rw [pad_last, Fin.sum_univ_two]
+  refine ⟨?_, ?_, ?_⟩
+  · rfl
+  · rfl
+  · rw [pad_last, Fin.sum_univ_two]
 
 example (j : Fin 3) : Function.Bijective (padProjection (V := V) j) :=
   padProjection_bijective j
@@ -139,9 +136,9 @@ example : ∃ g : Index V 2 → Bool,
 
 /-- The full bundle's same coefficients/encodings reconstruct and have sharp extraction
 bounds, with no leftover source, coefficient or pad assumptions. -/
-example : ∃ (γ : Fin 3 → V) (em : V ≃ (Fin 3 → Bool))
-    (es : AllOutOfR.Share V ≃ (Fin 4 → Bool)),
-    (∀ m k, encodedReconstruct em es γ (encodedShare em es γ m k) = m) ∧
+example : ∃ scheme : AccessScheme (Fin 3 → Bool) (AllOutOfR.Key V 2) (Fin 3)
+    (fun _ => Fin 4 → Bool),
+    (∀ m k, scheme.reconstruct univ (fun j => scheme.share k m j.val) = m) ∧
     (∀ ext : AllOutOfR.Key V 2 → (Fin 2 → Bool), ∃ T,
       (1 : ℝ) / 14 ≤ dist ((AllOutOfR.source (by decide : 1 ≤ 2) T).map ext)
         (PMF.uniformOfFintype (Fin 2 → Bool))) ∧
@@ -150,9 +147,12 @@ example : ∃ (γ : Fin 3 → V) (em : V ≃ (Fin 3 → Bool))
         (PMF.uniformOfFintype (Fin 1 → Bool)) ≤ (1 : ℝ) / 14) ∧
       (∃ T, dist ((AllOutOfR.source (by decide : 1 ≤ 2) T).map (fun k => g k.2))
         (PMF.uniformOfFintype (Fin 1 → Bool)) = (1 : ℝ) / 14)) := by
-  obtain ⟨γ, em, es, _, _, hc, _, _, _, hl, g, _, hu, ht⟩ :=
+  obtain ⟨scheme, haccess, _, _, _, _, hl, g, _, hu, ht⟩ :=
     binary_separation 2 3 (by decide) (by decide)
-  exact ⟨γ, em, es, hc, by have h := hl 2 (by decide); norm_num at h; exact h,
+  have hall : scheme.access.authorized univ := by
+    rw [haccess, AccessStructure.all_authorized_iff_eq_univ]
+  exact ⟨scheme, fun m k => scheme.correct k m univ hall,
+    by have h := hl 2 (by decide); norm_num at h; exact h,
     g, by norm_num at hu; exact hu, by norm_num at ht; exact ht⟩
 
 open scoped Classical in
@@ -166,7 +166,7 @@ example :
       (∃ T, dist ((AllOutOfR.source (by decide : 1 ≤ 1) T).map (fun k => g k.2))
         (PMF.uniformOfFintype (Fin 1 → Bool)) = (1 : ℝ) / 6) := by
   classical
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, g, _, hu, ht⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, g, _, hu, ht⟩ :=
     binary_separation 1 2 (by decide) (by decide)
   exact ⟨g, by norm_num at hu; exact hu, by norm_num at ht; exact ht⟩
 

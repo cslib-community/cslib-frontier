@@ -123,7 +123,7 @@ private theorem singletonPMF_spread : Spread.IsSpreadLaw (1 / 2) singletonPMF :=
 zero mass on a retained singleton paired with the empty target. -/
 example : ∃ γ : PMF (Finset Bool × Finset Bool),
     γ.map Prod.fst = thin singletonPMF (1 / 2) (by norm_num) (by norm_num) ∧
-    γ.map Prod.snd = bernoulliSet (1 / 3) (by norm_num) (by norm_num) ∧
+    γ.map Prod.snd = bernoulliSubsetPMF ⟨(1 / 3), by norm_num, by norm_num⟩ ∧
     γ ({false}, ∅) = 0 := by
   obtain ⟨γ, hl, hr, hs⟩ := exists_thinning_coupling
     (t := 1 / 2) (p := 1 / 3) (q := 1 / 2)
@@ -137,7 +137,7 @@ example : ∃ γ : PMF (Finset Bool × Finset Bool),
 /-- The exact-density endpoint on a correlated parent gives density `1/3`. -/
 example : ∃ γ : PMF (Finset Bool × Finset Bool),
     γ.map Prod.fst = thin singletonPMF (1 / 2) (by norm_num) (by norm_num) ∧
-    γ.map Prod.snd = bernoulliSet (1 / 3) (by norm_num) (by norm_num) ∧
+    γ.map Prod.snd = bernoulliSubsetPMF ⟨(1 / 3), by norm_num, by norm_num⟩ ∧
     ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   obtain ⟨hp, hp', γ, hl, hr, hs⟩ := exists_thinning_coupling_explicit_density
     (t := 1 / 2) (q := 1 / 2) (by norm_num) (by norm_num) (by norm_num)
@@ -150,7 +150,7 @@ example : ∃ γ : PMF (Finset Bool × Finset Bool),
 Here `α p = 1/2` and the golden-ratio inequality is strict. -/
 example : ∃ γ : PMF (Finset Bool × Finset Bool),
     γ.map Prod.fst = thin singletonPMF (3 / 5) (by norm_num) (by norm_num) ∧
-    γ.map Prod.snd = bernoulliSet (5 / 6) (by norm_num) (by norm_num) ∧
+    γ.map Prod.snd = bernoulliSubsetPMF ⟨(5 / 6), by norm_num, by norm_num⟩ ∧
     ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   apply exists_thinning_coupling_of_alpha (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num)
@@ -160,7 +160,7 @@ example : ∃ γ : PMF (Finset Bool × Finset Bool),
 /-- Empty ground sets and zero retention are included in the actual coupling theorem. -/
 example : ∃ γ : PMF (Finset (Fin 0) × Finset (Fin 0)),
     γ.map Prod.fst = thin (PMF.pure ∅) 0 (by norm_num) (by norm_num) ∧
-    γ.map Prod.snd = bernoulliSet (1 / 2) (by norm_num) (by norm_num) ∧
+    γ.map Prod.snd = bernoulliSubsetPMF ⟨(1 / 2), by norm_num, by norm_num⟩ ∧
     ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   apply exists_thinning_coupling (q := 0) (by norm_num) (by norm_num)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)

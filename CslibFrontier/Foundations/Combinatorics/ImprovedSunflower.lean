@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -180,12 +181,6 @@ theorem IsSpread.card_filter_le {κ : ℝ} {F : Finset (Finset α)} (h : IsSprea
   rw [zpow_neg, zpow_natCast, inv_mul_eq_div, le_div_iff₀ hpos, mul_comm]
   exact h T
 
-/-- The `q`-random subset of a finite ground type `α`: each element is included independently with
-probability `q ∈ [0, 1]`. -/
-noncomputable def bernoulliSubsetPMF [Fintype α] (q : Set.Icc (0 : ℝ) 1) :
-    PMF (Finset α) :=
-  (PMF.pi fun _ : α => PMF.coin q).map fun w => Finset.univ.filter fun a => w a = true
-
 /-- Explicit computable ALWZ spread threshold
 `κ(r, w) = 16 · r · s · L = Θ(r log(r w) log(r log(r w)))`, where
 `s = ⌈log₂(2 r · max 1 w)⌉` and `L = 2 · ⌈log₂(4 r · max 1 s)⌉`. -/
@@ -204,51 +199,6 @@ end Definitions
 section BernoulliSubset
 
 variable {α : Type*} [Fintype α]
-
-/-- Bijection between `Finset α` and Boolean indicators `α → Bool`. -/
-private def finsetEquivBoolFun [DecidableEq α] : Finset α ≃ (α → Bool) where
-  toFun S a := decide (a ∈ S)
-  invFun w := Finset.univ.filter fun a => w a = true
-  left_inv S := by
-    ext a
-    simp
-  right_inv w := by
-    funext a
-    cases h : w a <;> simp [h]
-
-private theorem bernoulliSubsetPMF_eq_pi [DecidableEq α] (q : Set.Icc (0 : ℝ) 1) (Z : Finset α) :
-    bernoulliSubsetPMF q Z = (PMF.pi fun _ : α => PMF.coin q) (finsetEquivBoolFun Z) := by
-  change ((PMF.pi fun _ : α => PMF.coin q).map finsetEquivBoolFun.symm) Z = _
-  conv_lhs => rw [← finsetEquivBoolFun.symm_apply_apply Z]
-  rw [PMF.map_apply_of_injective _ finsetEquivBoolFun.symm.injective]
-
-private theorem card_filter_mem_and_notMem [DecidableEq α] (Z : Finset α) :
-    (Finset.univ.filter fun a : α => a ∈ Z).card = Z.card ∧
-      (Finset.univ.filter fun a : α => a ∉ Z).card = Fintype.card α - Z.card := by
-  refine ⟨?_, ?_⟩
-  · congr 1
-    ext a
-    simp
-  · rw [← Finset.card_univ, ← Finset.card_sdiff_of_subset (Finset.subset_univ Z)]
-    congr 1
-    ext a
-    simp
-
-/-- Point-mass law of `bernoulliSubsetPMF`: each subset `Z ⊆ α` has probability
-`q ^ #Z * (1 - q) ^ (|α| - #Z)`. -/
-theorem bernoulliSubsetPMF_apply (q : Set.Icc (0 : ℝ) 1) (Z : Finset α) :
-    (bernoulliSubsetPMF q Z).toReal =
-      (q : ℝ) ^ Z.card * (1 - (q : ℝ)) ^ (Fintype.card α - Z.card) := by
-  classical
-  rw [bernoulliSubsetPMF_eq_pi, PMF.pi_apply, ENNReal.toReal_prod]
-  have hterm (a : α) :
-      (PMF.coin q (finsetEquivBoolFun Z a)).toReal = if a ∈ Z then (q : ℝ) else 1 - (q : ℝ) := by
-    by_cases ha : a ∈ Z
-    · simp [finsetEquivBoolFun, ha, PMF.coin_apply_toReal]
-    · simp [finsetEquivBoolFun, ha, PMF.coin_apply_toReal]
-  simp_rw [hterm]
-  rw [Finset.prod_ite, Finset.prod_const, Finset.prod_const,
-    (card_filter_mem_and_notMem Z).1, (card_filter_mem_and_notMem Z).2]
 
 private theorem mem_support_bernoulliSubsetPMF {q : Set.Icc (0 : ℝ) 1}
     (hq0 : 0 < (q : ℝ)) (hq1 : (q : ℝ) < 1) (Z : Finset α) :

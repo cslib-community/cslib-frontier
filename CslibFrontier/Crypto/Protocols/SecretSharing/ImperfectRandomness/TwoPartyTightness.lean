@@ -44,20 +44,6 @@ private theorem central_nonempty : ({Branch.central} : Finset Branch).Nonempty :
 private theorem sides_nonempty :
     (univ \ ({Branch.central} : Finset Branch)).Nonempty := by decide
 
-omit [Nonempty V] in
-/-- The generic branch family recovers precisely the original three-branch supports. -/
-theorem odd_keys_eq_keys (T : Finset V) :
-    OddSources.keys {Branch.central} T = keys T := by
-  ext ⟨b, i⟩
-  cases b <;> simp [OddSources.mem_keys, mem_keys]
-
-/-- Identification of actual uniform laws, rather than merely equal support sizes. -/
-theorem odd_source_eq_source (T : Finset V) :
-    OddSources.source {Branch.central} (by decide) (by decide) T = source T := by
-  unfold OddSources.source source
-  congr 1
-  exact odd_keys_eq_keys T
-
 /-- The original flat source family has exact optimal bit extraction error `1/6`
 whenever its index space has even cardinality. -/
 theorem exists_tight_bit_extractor (heven : Even (Fintype.card V)) :

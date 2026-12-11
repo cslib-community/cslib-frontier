@@ -18,6 +18,7 @@ STOC submission 886, Section 4. Slopes are obtained from the proved existence th
 -/
 
 open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness
+open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.SecretSharing.ImperfectRandomness.TwoOutOfN
 open Cslib.Probability Finset
 open scoped Cslib.Probability.PMF
@@ -40,20 +41,13 @@ private noncomputable def α : Fin 3 → V := Classical.choose slope_exists
 private theorem slope_injective : Function.Injective α := (Classical.choose_spec slope_exists).1
 private theorem slope_nonzero : ∀ j, α j ≠ 0 := (Classical.choose_spec slope_exists).2
 
--- Both n=2 and n=3 have actual literal-bit schemes at their smallest allowed b=2.
-example : ∃ (_em : V ≃ (Fin 2 → Bool)) (_es : Share V ≃ (Fin 3 → Bool))
-    (a : Fin 2 → V), Function.Injective a ∧ ∀ m k,
-    reconstruct (a 0) (a 1) (share a 0 m k) (share a 1 m k) = m := by
-  obtain ⟨em, es, a, ha, _, _, _⟩ := binary_construction 2 2 (by decide) (by decide)
-  exact ⟨em, es, a, ha, fun m k => reconstruct_share ha (by decide) m k⟩
-
-example : ∃ (em : V ≃ (Fin 2 → Bool)) (es : Share V ≃ (Fin 3 → Bool))
-    (a : Fin 3 → V), Function.Injective a ∧ ∀ m k,
-    (∃ rec : (({0, 2} : Finset (Fin 3)) → (Fin 3 → Bool)) → (Fin 2 → Bool),
-      rec (bitView a em es {0, 2} m k) = m) := by
-  obtain ⟨em, es, a, ha, _, _, hrec, _⟩ := binary_construction 3 2 (by decide) (by decide)
-  obtain ⟨rec, hr⟩ := hrec {0, 2} (by decide)
-  exact ⟨em, es, a, ha, fun m k => ⟨rec, hr m k⟩⟩
+-- An actual literal-bit scheme reconstructs from parties 0 and 2 at n=3, b=2.
+example : ∃ scheme : AccessScheme (Fin 2 → Bool) (Key 3 V) (Fin 3) (fun _ => Fin 3 → Bool),
+    ∀ m k, scheme.reconstruct {0, 2} (fun i => scheme.share k m i.val) = m := by
+  obtain ⟨scheme, haccess, _, _, _, _⟩ := binary_construction 3 2 (by decide) (by decide)
+  refine ⟨scheme, fun m k => scheme.correct k m {0, 2} ?_⟩
+  rw [haccess, AccessStructure.threshold_authorized_iff]
+  decide
 
 -- n=2,b=1 and n=3,b=1 lie outside the construction's field-size hypothesis.
 example : ¬ (2 < 2 ^ 1) ∧ ¬ (3 < 2 ^ 1) := by decide
@@ -143,7 +137,7 @@ example : ∃ g : V → Bool,
     (∀ ext : Key 3 V → (Fin 3 → Bool), ∃ T,
       1 / 10 ≤ dist ((source (by decide : 2 ≤ 3) T).map ext)
         (PMF.uniformOfFintype (Fin 3 → Bool))) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hlow, g, hu, ht⟩ :=
+  obtain ⟨_, _, _, _, _, _, hlow, g, hu, ht⟩ :=
     binary_theorem4_1 3 2 (by decide) (by decide)
   norm_num at hlow hu ht
   exact ⟨g, hu, ht, fun ext => hlow 3 (by decide) ext⟩

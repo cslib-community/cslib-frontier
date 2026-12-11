@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF.Uniform
-public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
-import all CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness
+public import CslibFrontier.Probability.MinEntropy
+public import CslibFrontier.Probability.StatisticalDistance
+public import CslibFrontier.Foundations.Data.BitString.Sign
 import Mathlib.Algebra.BigOperators.ModEq
+import CslibFrontier.Probability.Extractor.TwoSource
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Source classes from complementary branch sets
@@ -29,8 +32,6 @@ uses a half set whose existence is proved, rather than assumed.
 
 For Theorem 4.1 take `|B| = 2*n-1`; for Theorem 5.1 take `|B| = 2^r-1`.
 Threshold schemes and their privacy are separate consumers of this source API.
-The reused `bitSign` assigns `true` sign `+1`, the negative of the paper's convention;
-absolute bias and statistical distance are unchanged.
 
 ## Main definitions
 
@@ -142,9 +143,9 @@ theorem card_keys_add_compl (A : Finset B) (T : Finset I) :
 
 private theorem odd_signed_sum (A : Finset B) (hodd : Odd (Fintype.card B))
     (e : B → Bool) :
-    1 ≤ |(∑ b ∈ A, bitSign (e b)) - ∑ b ∈ univ \ A, bitSign (e b)| := by
-  let z : B → ℤ := fun b => if b ∈ A then (if e b then 1 else -1)
-    else -(if e b then 1 else -1)
+    1 ≤ |(∑ b ∈ A, BitString.signVal (e b)) - ∑ b ∈ univ \ A, BitString.signVal (e b)| := by
+  let z : B → ℤ := fun b => if b ∈ A then (if e b then -1 else 1)
+    else -(if e b then -1 else 1)
   have hz : ∀ b ∈ (univ : Finset B), z b ≡ 1 [ZMOD 2] := by
     intro b _
     dsimp [z]
@@ -155,18 +156,18 @@ private theorem odd_signed_sum (A : Finset B) (hodd : Odd (Fintype.card B))
   have hn : (∑ b, z b) ≠ 0 := by omega
   have hab : (1 : ℤ) ≤ |∑ b, z b| := Int.one_le_abs hn
   have heq : ((∑ b, z b : ℤ) : ℝ) =
-      (∑ b ∈ A, bitSign (e b)) - ∑ b ∈ univ \ A, bitSign (e b) := by
+      (∑ b ∈ A, BitString.signVal (e b)) - ∑ b ∈ univ \ A, BitString.signVal (e b) := by
     rw [← sum_filter_add_sum_filter_not (s := univ) (p := fun b => b ∈ A)]
     simp only [Int.cast_add, Int.cast_sum]
     have ha : univ.filter (fun b => b ∈ A) = A := by ext; simp
     have hc : univ.filter (fun b => b ∉ A) = univ \ A := by ext; simp
     rw [ha, hc]
-    have ha' : ∀ b ∈ A, (z b : ℝ) = bitSign (e b) := by
+    have ha' : ∀ b ∈ A, (z b : ℝ) = BitString.signVal (e b) := by
       intro b hb
-      simp [z, hb, bitSign]
-    have hc' : ∀ b ∈ univ \ A, (z b : ℝ) = -bitSign (e b) := by
+      simp [z, hb, BitString.signVal]
+    have hc' : ∀ b ∈ univ \ A, (z b : ℝ) = -BitString.signVal (e b) := by
       intro b hb
-      simp [z, (mem_sdiff.mp hb).2, bitSign]
+      simp [z, (mem_sdiff.mp hb).2, BitString.signVal]
     rw [sum_congr rfl ha', sum_congr rfl hc', sum_neg_distrib, sub_eq_add_neg]
   rw [← heq]
   exact_mod_cast hab
@@ -176,11 +177,11 @@ This is the common argument of [Aggarwal2026], Lemmas 4.4 and 5.4. -/
 theorem exists_signed_imbalance (A : Finset B) (hodd : Odd (Fintype.card B))
     (ext : B × I → Bool) :
     ∃ T : Finset I, (keys A T).card / (Fintype.card B : ℝ) ≤
-      |∑ k ∈ keys A T, bitSign (ext k)| := by
-  let v : I → ℝ := fun i => (∑ b ∈ A, bitSign (ext (b, i))) -
-    ∑ b ∈ univ \ A, bitSign (ext (b, i))
+      |∑ k ∈ keys A T, BitString.signVal (ext k)| := by
+  let v : I → ℝ := fun i => (∑ b ∈ A, BitString.signVal (ext (b, i))) -
+    ∑ b ∈ univ \ A, BitString.signVal (ext (b, i))
   let T := univ.filter fun i => 0 < v i
-  let H : Finset I → ℝ := fun S => ∑ k ∈ keys A S, bitSign (ext k)
+  let H : Finset I → ℝ := fun S => ∑ k ∈ keys A S, BitString.signVal (ext k)
   have hdiff : H T - H (univ \ T) = ∑ i, |v i| := by
     dsimp [H]
     rw [sum_keys, sum_keys, ← sum_sub_distrib]
@@ -226,20 +227,14 @@ theorem no_bit_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)
     exact_mod_cast (keys_nonempty A hA hAc T).card_pos
   have hB : (0 : ℝ) < Fintype.card B := by exact_mod_cast hodd.pos
   have hbias : (1 : ℝ) / Fintype.card B ≤
-      |∑ k, (source A hA hAc T k).toReal * bitSign (ext k)| := by
+      |∑ k, (source A hA hAc T k).toReal * BitString.signVal (ext k)| := by
     rw [source_expect, abs_div, abs_of_pos hcard]
     apply (le_div_iff₀ hcard).mpr
     nlinarith [(div_le_iff₀ hB).mp hT, div_mul_cancel₀ (1 : ℝ) (ne_of_gt hB)]
-  have hd := PMF.abs_sum_mul_sub_le ((source A hA hAc T).map ext)
-    (PMF.uniformOfFintype Bool) bitSign (bound := 1)
-    (by intro b; cases b <;> norm_num [bitSign])
-  have hu : (∑ b : Bool, (PMF.uniformOfFintype Bool b).toReal * bitSign b) = 0 := by
-    simp [PMF.uniformOfFintype_apply, bitSign]
-  rw [hu, sub_zero, PMF.sum_map_mul] at hd
   refine ⟨T, ?_⟩
   have he : (1 : ℝ) / (2 * Fintype.card B) = (1 / Fintype.card B) / 2 := by ring
-  rw [he]
-  linarith
+  rw [dist_map_uniformOfFintype_bool, he]
+  exact div_le_div_of_nonneg_right hbias (by norm_num)
 
 /-- The obstruction holds for every positive literal output length, by projecting a bit. -/
 theorem no_string_extractor [Nonempty I] (A : Finset B) (hA : A.Nonempty)

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Probability.PMF.Uniform
+public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.OddSources
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.Linarith
@@ -172,14 +173,6 @@ theorem card_keys_le [Fintype V] [DecidableEq V] (T : Finset V) :
   rw [card_keys]
   omega
 
-/-- Opposite sources partition all three keys at every index. -/
-theorem card_keys_add_compl [Fintype V] [DecidableEq V] (T : Finset V) :
-    (keys T).card + (keys (Finset.univ \ T)).card = 3 * Fintype.card V := by
-  rw [card_keys, card_keys, Finset.card_sdiff_of_subset (Finset.subset_univ T),
-    Finset.card_univ]
-  have := Finset.card_le_univ T
-  omega
-
 /-- Every source has min-entropy at least the logarithm of the field size. -/
 theorem source_minEntropy [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset V) :
     Real.logb 2 (Fintype.card V) ≤ PMF.minEntropy (source T) := by
@@ -277,78 +270,31 @@ theorem perfect_privacy [Field V] [Fintype V] [DecidableEq V]
   exact ⟨heq (fun score => by rw [sum_first, sum_first]),
     heq (fun score => by rw [sum_second T hα, sum_second T hα])⟩
 
-/-- The sign score of a candidate output bit. -/
-def bitSign (b : Bool) : ℝ := if b then 1 else -1
+/-- The generic branch family recovers precisely the original three-branch supports. -/
+theorem odd_keys_eq_keys [Fintype V] [DecidableEq V] (T : Finset V) :
+    OddSources.keys {Branch.central} T = keys T := by
+  ext ⟨b, i⟩
+  cases b <;> simp [OddSources.mem_keys, mem_keys]
 
-/-- No labelling of the three branches can balance both complementary source choices.
-This is the parity argument in [Aggarwal2026], Lemma 3.3. -/
-theorem exists_signed_imbalance [Fintype V] [DecidableEq V]
-    (ext : Key V → Bool) :
-    ∃ T : Finset V, (keys T).card / (3 : ℝ) ≤
-      |∑ k ∈ keys T, bitSign (ext k)| := by
-  classical
-  let v : V → ℝ := fun i => bitSign (ext (.central, i)) -
-    bitSign (ext (.left, i)) - bitSign (ext (.right, i))
-  let T := Finset.univ.filter fun i => 0 < v i
-  have hv (i : V) : 1 ≤ |v i| := by
-    dsimp [v, bitSign]
-    cases ext (.central, i) <;> cases ext (.left, i) <;>
-      cases ext (.right, i) <;> norm_num
-  let H : Finset V → ℝ := fun S => ∑ k ∈ keys S, bitSign (ext k)
-  have hdiff : H T - H (Finset.univ \ T) = ∑ i, |v i| := by
-    dsimp [H]
-    rw [sum_keys, sum_keys, ← Finset.sum_sub_distrib]
-    apply Finset.sum_congr rfl
-    intro i _
-    by_cases hi : 0 < v i
-    · have hit : i ∈ T := by simp [T, hi]
-      simp only [hit, Finset.mem_sdiff, Finset.mem_univ, not_true_eq_false, and_false,
-        ite_true, ite_false]
-      rw [abs_of_pos hi]
-      dsimp [v]
-      ring
-    · have hit : i ∉ T := by simp [T, hi]
-      simp only [hit, Finset.mem_sdiff, Finset.mem_univ, not_false_eq_true, and_self,
-        ite_true, ite_false]
-      rw [abs_of_nonpos (le_of_not_gt hi)]
-      dsimp [v]
-      ring
-  have hlower : (Fintype.card V : ℝ) ≤ H T - H (Finset.univ \ T) := by
-    rw [hdiff]
-    simpa using Finset.sum_le_sum (s := Finset.univ) (fun i _ => hv i)
-  have hcards : ((keys T).card : ℝ) + (keys (Finset.univ \ T)).card =
-      3 * Fintype.card V := by exact_mod_cast card_keys_add_compl T
-  by_cases hT : (keys T).card / (3 : ℝ) ≤ |H T|
-  · exact ⟨T, hT⟩
-  · refine ⟨Finset.univ \ T, ?_⟩
-    have ht := lt_of_not_ge hT
-    have habs := le_abs_self (H T)
-    have habsc := neg_abs_le (H (Finset.univ \ T))
-    dsimp [H] at *
-    linarith
+/-- Identification of actual uniform laws, rather than merely equal support sizes. -/
+theorem odd_source_eq_source [Fintype V] [DecidableEq V] [Nonempty V] (T : Finset V) :
+    OddSources.source {Branch.central} (by decide) (by decide) T = source T := by
+  unfold OddSources.source source
+  congr 1
+  exact odd_keys_eq_keys T
 
 /-- Every deterministic bit extractor has error at least `1 / 6` on an allowed flat source.
-This formalizes [Aggarwal2026], Lemma 3.3, using the library's statistical distance. -/
+This is the three-branch case of the common odd-branch obstruction. -/
 theorem no_bit_extractor [Fintype V] [DecidableEq V] [Nonempty V]
     (ext : Key V → Bool) :
     ∃ T : Finset V, (1 : ℝ) / 6 ≤
       dist ((source T).map ext) (PMF.uniformOfFintype Bool) := by
   classical
-  obtain ⟨T, hT⟩ := exists_signed_imbalance ext
-  have hcard : (0 : ℝ) < (keys T).card := by
-    exact_mod_cast (keys_nonempty T).card_pos
-  have hbias : (1 : ℝ) / 3 ≤
-      |∑ k, (source T k).toReal * bitSign (ext k)| := by
-    rw [source_expect, abs_div, abs_of_pos hcard]
-    apply (le_div_iff₀ hcard).mpr
-    linarith
-  have hdist := PMF.abs_sum_mul_sub_le ((source T).map ext)
-    (PMF.uniformOfFintype Bool) bitSign (bound := 1)
-    (by intro b; cases b <;> norm_num [bitSign])
-  have hunif : (∑ b : Bool, (PMF.uniformOfFintype Bool b).toReal * bitSign b) = 0 := by
-    simp [PMF.uniformOfFintype_apply, bitSign]
-  rw [hunif, sub_zero, PMF.sum_map_mul] at hdist
-  exact ⟨T, by linarith⟩
+  have hc : Fintype.card Branch = 3 := by decide
+  obtain ⟨T, hT⟩ := OddSources.no_bit_extractor
+    ({Branch.central} : Finset Branch) (by decide) (by decide) (by decide) ext
+  rw [odd_source_eq_source, hc] at hT
+  exact ⟨T, by norm_num at hT ⊢; exact hT⟩
 
 /-- Failure for one output bit also rules out extraction to any nonempty product of bits. -/
 theorem no_product_extractor [Fintype V] [DecidableEq V] [Nonempty V]
@@ -418,23 +364,7 @@ theorem paddedSource_apply [Fintype V] [DecidableEq V] [Nonempty V]
 theorem paddedSource_eq_map [Fintype V] [DecidableEq V] [Nonempty V]
     (T : Finset V) : paddedSource T = (source T).map pad := by
   classical
-  ext x
-  rw [PMF.map_apply, tsum_fintype]
-  rcases x with ⟨b, i⟩
-  cases b with
-  | none =>
-    simp [paddedSource, paddedKeys, pad, PMF.uniformOfFinset_apply]
-  | some b =>
-    rw [Finset.sum_eq_single (b, i)]
-    · simp [paddedSource, paddedKeys, pad, source,
-        Finset.card_image_of_injective _ pad_injective]
-    · intro k _ hk
-      have hne : (some b, i) ≠ pad k := by
-        intro heq
-        apply hk
-        exact pad_injective heq.symm
-      simp [hne]
-    · simp
+  exact (PMF.map_uniformOfFinset_of_injOn (keys T) (keys_nonempty T) pad_injective.injOn).symm
 
 /-- Perfect reconstruction also holds on the unused fourth branch. -/
 def paddedFirst [Field V] (m : V) (k : PaddedKey V) : Share V :=
