@@ -415,6 +415,7 @@ public import CslibFrontier.Computability.DecisionTree.Leaves
 public import CslibFrontier.Computability.Complexity.Reduction.Levin
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredCallback
+public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 public import CslibFrontier.MachineLearning.PACLearning.Compression.MoranYehudayoff
 public import CslibFrontier.Foundations.Analysis.Lattice.Schwartz
 public import CslibFrontier.Computability.Complexity.Classes.P.FirstOrder.ModelChecker
@@ -8317,6 +8318,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204ResponseBinding
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompKruskal
+public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Hashing
 public import CslibFrontier.Computability.Circuit.Boolean.Selection
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 public import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
@@ -11666,6 +11668,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Communication.Lifting.ExponentLifting
 public import CslibFrontier.Logics.SecondOrder.Grounding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetwork
+public import CslibFrontier.Algorithms.ThreeSum.SubsetConv.ErrorBound
 public import CslibFrontier.Computability.Machines.Memory.PointerMachine
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAcceptance
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP

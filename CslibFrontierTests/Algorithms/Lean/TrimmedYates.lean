@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Algorithms.Lean.TrimmedYates
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates
+import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Hashing
+import CslibFrontier.Algorithms.ThreeSum.SubsetConv.Parameters
 
 /-!
 # Tests for the trimmed Yates passes (pure and Word-RAM)
@@ -19,7 +21,9 @@ Concrete checks on both `CslibFrontier.Algorithms.Lean.TrimmedYates` and
 * pure `solve` on `Fin 4` with ranked inputs (`t = 1`, `s = 1`) and `solve_eq_subsetConvolution`;
 * separation between `coveringProduct` and `subsetConvolution` on unranked inputs;
 * concrete `ExecutesList` witnesses for `WordRAM.TrimmedYates.program` on positive-weight,
-  negative/duplicate-entry, empty-universe, and short-query (`#C < s`) boundary instances.
+  negative/duplicate-entry, empty-universe, and short-query (`#C < s`) boundary instances;
+* concrete §2.2 subset-convolution 3SUM hashing witnesses (`SubsetConv.trialAccepts`, modular
+  false-positive rejection by `τ > 0`, and `SubsetConv.executesList_trialInstance`).
 -/
 
 set_option linter.privateModule false
@@ -27,7 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Algorithms.Lean.TrimmedYates
 
 open Finset Cslib.BitString Cslib.Algorithms.Lean.TrimmedYates Cslib.WordRAM
-open Cslib.Algorithms.WordRAM.TrimmedYates
+open Cslib.Algorithms.WordRAM.TrimmedYates Cslib.Algorithms.ThreeSum.SubsetConv
 
 /-- Left input: weight `2` on `{0}` and `3` on `{1}`. -/
 def f : Finset (Fin 4) → ℤ := fun A => if A = {0} then 2 else if A = {1} then 3 else 0
@@ -273,5 +277,72 @@ example :
     decide +kernel
   exact ⟨y, (he₁.seq (he_prep.seq (he₂.seq (he_cpG.seq he_solve)))).mono htime,
     hy_out.trans hconv⟩
+
+/-! ### Concrete §2.2 subset-convolution 3SUM hashing witnesses -/
+
+/-- Identity affine scrambling modulo `p = 17` (`2^4 < 17`). -/
+def hash17 : HashParams 17 := ⟨1, 0, 0⟩
+
+/-- Concrete 3SUM sets `A = {1, 2}`, `B = {4, 19}` (`19 ≡ 2 (mod 17)`), `C = {5, 3, 6}`:
+`5 = 1 + 4` and `6 = 2 + 4` are true sums, while `3 ∉ A + B` collides with `1 + 19 = 20 ≡ 3`
+modulo `17` with disjoint weight-`1` bit-sets `{0}` and `{1}`. -/
+def sampleA : Finset ℤ := {1, 2}
+/-- Right input set for the modulo-`17` hashing witness. -/
+def sampleB : Finset ℤ := {4, 19}
+/-- Query set containing two true sums (`5, 6`) and one modular false positive (`3`). -/
+def sampleC : Finset ℤ := {5, 3, 6}
+
+/-- Second-moment filter check: `5` and `6` are accepted (`σ = 1`, `τ = 0`), while `3` has
+`σ = 1` from the modular collision `1 + 19 ≡ 3 (mod 17)` yet is rejected because
+`τ = (1 + 19 - 3)^2 = 289 ≠ 0`. -/
+example :
+    sigma 17 4 1 hash17 sampleA sampleB 5 = 1 ∧
+    tau 17 4 1 hash17 sampleA sampleB 5 = 0 ∧
+    trialAccepts 17 4 1 hash17 sampleA sampleB 5 ∧
+    sigma 17 4 1 hash17 sampleA sampleB 3 = 1 ∧
+    tau 17 4 1 hash17 sampleA sampleB 3 = 289 ∧
+    ¬trialAccepts 17 4 1 hash17 sampleA sampleB 3 ∧
+    trialAccepts 17 4 1 hash17 sampleA sampleB 6 := by
+  decide +kernel
+
+/-- Concrete Word-RAM bridge witness (`executesList_trialInstance`): running `TrimmedYates.program`
+on `trialInstance` for the linear cross-term `(a, b) ↦ a * b` halts with
+`[Signed.encode 4, Signed.encode 19, Signed.encode 8]` (`1*4`, `1*19`, `2*4`) within `112500`
+instructions at word width `64`. -/
+example :
+    ∃ n, ExecutesList 64 program
+        (.init (trialInstance 17 4 1 hash17 (fun a => a) (fun b => b)
+          [1, 2] [4, 19] [5, 3, 6]).encode)
+        [Signed.encode 4, Signed.encode 19, Signed.encode 8] n ∧
+      n ≤ 112500 := by
+  have hrun := executesList_trialInstance (p := 17) (d := 4) (t := 1) (s := 1) (w := 64)
+    (h := hash17) (wA := fun a => a) (wB := fun b => b)
+    (A := sampleA) (B := sampleB) (C := sampleC)
+    (as := [1, 2]) (bs := [4, 19]) (cs := [5, 3, 6])
+    (by decide) (by decide) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide) (by decide +kernel) (by decide +kernel)
+  have hout :
+      (([5, 3, 6].map fun c => subsetConvolution
+          (weightFn (activeA 17 4 1 hash17 sampleA) (fun a => bitSet 4 (hashA hash17 a))
+            (fun a => a))
+          (weightFn (activeB 17 4 1 hash17 sampleB) (fun b => bitSet 4 (hashB hash17 b))
+            (fun b => b))
+          (bitSet 4 (hashC hash17 c))).map Signed.encode) =
+        [Signed.encode 4, Signed.encode 19, Signed.encode 8] := by
+    decide +kernel
+  have hbnd :
+      250 * (4 + 1) ^ 2 *
+        (([1, 2] : List ℤ).length + ([4, 19] : List ℤ).length + lowCount 4 1 +
+          ([5, 3, 6] : List ℤ).length * highCount (2 * 1) 1) = 112500 := by
+    decide +kernel
+  rwa [hout, hbnd] at hrun
+
+/-- Non-vacuity check on computable Corollary 2.4 parameters (`paramT`, `paramS`, `paramD`,
+`paramTrials`, `paramRounds`). -/
+example :
+    paramS 1024 ≤ 2 * paramT 1024 ∧
+    2 ≤ paramD 1024 100 ∧
+    paramRounds 64 32 = 11 := by
+  decide +kernel
 
 end CslibFrontierTests.Algorithms.Lean.TrimmedYates
