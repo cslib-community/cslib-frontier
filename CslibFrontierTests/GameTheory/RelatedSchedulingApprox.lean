@@ -248,6 +248,17 @@ theorem boundary_single_machine :
 
 /-! ### 4. External-Module Unfolding & Computation Tests -/
 
+private theorem fin3_cases {P : Fin 3 → Prop} (h0 : P 0) (h1 : P 1) (h2 : P 2) (i : Fin 3) :
+    P i := by
+  rcases i with ⟨v, hv⟩
+  have h : v = 0 ∨ v = 1 ∨ v = 2 := by omega
+  rcases h with rfl | rfl | rfl <;> assumption
+
+private theorem fin2_cases {P : Fin 2 → Prop} (h0 : P 0) (h1 : P 1) (i : Fin 2) : P i := by
+  rcases i with ⟨v, hv⟩
+  have h : v = 0 ∨ v = 1 := by omega
+  rcases h with rfl | rfl <;> assumption
+
 /-- Downstream computation of `descOrderEquiv` on an unsorted vector `![1, 3, 2]` and a vector with
 ties `![2, 5, 5]`, verifying descending score ordering and smaller-index tie-breaking via
 `descOrderEquiv_eq_iff` and `descOrderEquiv_zero_eq_iff`. -/
@@ -261,37 +272,86 @@ theorem descOrderEquiv_unsorted_and_ties :
   let e : Fin 3 ≃ Fin 3 :=
     { toFun := ![1, 2, 0]
       invFun := ![2, 0, 1]
-      left_inv := fun i => by fin_cases i <;> rfl
-      right_inv := fun i => by fin_cases i <;> rfl }
-  have heu : descOrderEquiv u = e := by
+      left_inv := fin3_cases rfl rfl rfl
+      right_inv := fin3_cases rfl rfl rfl }
+  let e' : Fin (Fintype.card (Fin 3)) ≃ Fin 3 := (finCongr (Fintype.card_fin 3)).trans e
+  have heu : descOrderEquiv u = e' := by
     rw [descOrderEquiv_eq_iff]
     refine ⟨fun a b hab => ?_, fun a b hab heq => ?_⟩
-    · fin_cases a <;> fin_cases b <;>
-        first | exact absurd hab (by decide) | norm_num [u, e]
-    · fin_cases a <;> fin_cases b <;>
-        first | exact absurd hab (by decide) | exact absurd heq (by norm_num [u, e])
-  have het : descOrderEquiv t = e := by
+    · set a' : Fin 3 := finCongr (Fintype.card_fin 3) a
+      set b' : Fin 3 := finCongr (Fintype.card_fin 3) b
+      have hab' : a' ≤ b' := hab
+      change u (e b') ≤ u (e a')
+      revert hab'
+      refine fin3_cases ?_ ?_ ?_ a'
+      · refine fin3_cases (fun _ => by norm_num [u, e]) (fun _ => by norm_num [u, e])
+          (fun _ => by norm_num [u, e]) b'
+      · refine fin3_cases (fun h => absurd h (by decide)) (fun _ => by norm_num [u, e])
+          (fun _ => by norm_num [u, e]) b'
+      · refine fin3_cases (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+          (fun _ => by norm_num [u, e]) b'
+    · set a' : Fin 3 := finCongr (Fintype.card_fin 3) a
+      set b' : Fin 3 := finCongr (Fintype.card_fin 3) b
+      have hab' : a' < b' := hab
+      change u (e a') = u (e b') at heq
+      change e a' < e b'
+      revert hab' heq
+      refine fin3_cases ?_ ?_ ?_ a'
+      · refine fin3_cases (fun h _ => absurd h (by decide))
+          (fun _ h => absurd h (by norm_num [u, e]))
+          (fun _ h => absurd h (by norm_num [u, e])) b'
+      · refine fin3_cases (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
+          (fun _ h => absurd h (by norm_num [u, e])) b'
+      · refine fin3_cases (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
+          (fun h _ => absurd h (by decide)) b'
+  have het : descOrderEquiv t = e' := by
     rw [descOrderEquiv_eq_iff]
     refine ⟨fun a b hab => ?_, fun a b hab heq => ?_⟩
-    · fin_cases a <;> fin_cases b <;>
-        first | exact absurd hab (by decide) | norm_num [t, e]
-    · fin_cases a <;> fin_cases b <;>
-        first
-        | exact absurd hab (by decide)
-        | decide
-        | exact absurd heq (by norm_num [t, e])
+    · set a' : Fin 3 := finCongr (Fintype.card_fin 3) a
+      set b' : Fin 3 := finCongr (Fintype.card_fin 3) b
+      have hab' : a' ≤ b' := hab
+      change t (e b') ≤ t (e a')
+      revert hab'
+      refine fin3_cases ?_ ?_ ?_ a'
+      · refine fin3_cases (fun _ => by norm_num [t, e]) (fun _ => by norm_num [t, e])
+          (fun _ => by norm_num [t, e]) b'
+      · refine fin3_cases (fun h => absurd h (by decide)) (fun _ => by norm_num [t, e])
+          (fun _ => by norm_num [t, e]) b'
+      · refine fin3_cases (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+          (fun _ => by norm_num [t, e]) b'
+    · set a' : Fin 3 := finCongr (Fintype.card_fin 3) a
+      set b' : Fin 3 := finCongr (Fintype.card_fin 3) b
+      have hab' : a' < b' := hab
+      change t (e a') = t (e b') at heq
+      change e a' < e b'
+      revert hab' heq
+      refine fin3_cases ?_ ?_ ?_ a'
+      · refine fin3_cases (fun h _ => absurd h (by decide))
+          (fun _ _ => by decide)
+          (fun _ h => absurd h (by norm_num [t, e])) b'
+      · refine fin3_cases (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
+          (fun _ h => absurd h (by norm_num [t, e])) b'
+      · refine fin3_cases (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
+          (fun h _ => absurd h (by decide)) b'
   have ht0 : descOrderEquiv t ⟨0, Fintype.card_pos⟩ = 1 := by
     rw [descOrderEquiv_zero_eq_iff]
     refine ⟨fun x => ?_, fun x hx => ?_⟩
-    · fin_cases x <;> norm_num [t]
-    · fin_cases x <;> first | exact absurd hx (by norm_num [t]) | decide
+    · refine fin3_cases (by norm_num [t]) (by norm_num [t]) (by norm_num [t]) x
+    · rcases eq_or_ne x 0 with rfl | hne
+      · exact absurd hx (by norm_num [t])
+      · have hval : x.val ≠ 0 := fun h => hne (Fin.ext h)
+        change 1 ≤ x.val
+        omega
+  have hc0 : finCongr (Fintype.card_fin 3) 0 = 0 := Fin.ext (by simp)
+  have hc1 : finCongr (Fintype.card_fin 3) 1 = 1 := Fin.ext (by simp)
+  have hc2 : finCongr (Fintype.card_fin 3) 2 = 2 := Fin.ext (by simp)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ht0⟩
-  · rw [heu]; rfl
-  · rw [heu]; rfl
-  · rw [heu]; rfl
-  · rw [het]; rfl
-  · rw [het]; rfl
-  · rw [het]; rfl
+  · rw [heu]; simp only [e', Equiv.trans_apply, hc0]; rfl
+  · rw [heu]; simp only [e', Equiv.trans_apply, hc1]; rfl
+  · rw [heu]; simp only [e', Equiv.trans_apply, hc2]; rfl
+  · rw [het]; simp only [e', Equiv.trans_apply, hc0]; rfl
+  · rw [het]; simp only [e', Equiv.trans_apply, hc1]; rfl
+  · rw [het]; simp only [e', Equiv.trans_apply, hc2]; rfl
 
 /-- Downstream unfolding and evaluation of `fracJobWork`, `coupledRoundSorted`, `coupledRoundAlloc`,
 and `greedyRoundAlloc` from outside the defining `module` on `twoJobW = ![3, 2]`,
@@ -312,11 +372,11 @@ theorem fracJobWork_coupledRound_downstream_eval :
   have hjp : ∀ j : Fin 2, jobPrefix twoJobW j = (![3, 5] : Fin 2 → ℝ) j := fun j => by
     fin_cases j <;> simp [jobPrefix, Finset.sum_filter, Fin.sum_univ_two, twoJobW] <;> norm_num
   have hjb : ∀ j : Fin 2, jobBefore twoJobW j = (![0, 3] : Fin 2 → ℝ) j := fun j => by
-    fin_cases j <;> simp [jobBefore, Finset.sum_filter, Fin.sum_univ_two, twoJobW] <;> norm_num
+    fin_cases j <;> simp [jobBefore, Finset.sum_filter, twoJobW] <;> norm_num
   have hsp : ∀ i : Fin 2, speedPrefix s i = (![1, 3 / 2] : Fin 2 → ℝ) i := fun i => by
     fin_cases i <;> simp [speedPrefix, Finset.sum_filter, Fin.sum_univ_two, s] <;> norm_num
   have hsb : ∀ i : Fin 2, speedBefore s i = (![0, 1] : Fin 2 → ℝ) i := fun i => by
-    fin_cases i <;> simp [speedBefore, Finset.sum_filter, Fin.sum_univ_two, s] <;> norm_num
+    fin_cases i <;> simp [speedBefore, Finset.sum_filter, s] <;> norm_num
   have hfw00 : fracJobWork twoJobW s 0 0 = 3 := by
     rw [fracJobWork, hT, hjp, hjb, hsp, hsb]; norm_num
   have hfw01 : fracJobWork twoJobW s 0 1 = 0 := by
@@ -327,10 +387,10 @@ theorem fracJobWork_coupledRound_downstream_eval :
     rw [fracJobWork, hT, hjp, hjb, hsp, hsb]; norm_num
   have hfm0 : firstFracMachine twoJobW s 0 = 0 :=
     firstFracMachine_eq_of_pos (by rw [hfw00]; norm_num)
-      fun k hk => by fin_cases k <;> exact absurd hk (by decide)
+      fun _ hk => absurd hk (Nat.not_lt_zero _)
   have hfm1 : firstFracMachine twoJobW s 1 = 0 :=
     firstFracMachine_eq_of_pos (by rw [hfw10]; norm_num)
-      fun k hk => by fin_cases k <;> exact absurd hk (by decide)
+      fun _ hk => absurd hk (Nat.not_lt_zero _)
   have hfr0 : firstFracRatio twoJobW s 0 = 1 := by
     rw [firstFracRatio_of_pos s (by norm_num [twoJobW]), hfm0, hfw00]; norm_num [twoJobW]
   have hfr1 : firstFracRatio twoJobW s 1 = 1 / 2 := by
@@ -341,16 +401,17 @@ theorem fracJobWork_coupledRound_downstream_eval :
     rw [coupledRoundSorted_eq_firstFracMachine_of_le (by rw [hfr1]; norm_num), hfm1]
   have hcr1_gt : coupledRoundSorted twoJobW s (3 / 4) 1 = 1 := by
     rw [coupledRoundSorted, hfm1, hfr1]
-    rw [if_neg (by norm_num), dif_pos (by decide)]
+    rw [ite_eq_right (by norm_num), dite_eq_left (by decide)]
     rfl
   have hs_slow : (fun k : Fin 2 => (slowC k)⁻¹) = s := by
     funext k; fin_cases k <;> norm_num [slowC, s]
   have heJ : descOrderEquiv twoJobW = Equiv.refl (Fin 2) :=
     descOrderEquiv_fin2_eq_refl (by norm_num [twoJobW])
-  have heM_slow : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = Equiv.refl (Fin 2) :=
-    hs_slow ▸ descOrderEquiv_fin2_eq_refl (by norm_num [s])
+  have heM_id : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = finCongr (Fintype.card_fin 2) :=
+    hs_slow ▸ descOrderEquiv_of_antitone fun a b hab => by
+      fin_cases a <;> fin_cases b <;> first | exact absurd hab (by decide) | norm_num [s]
   have hcomp_s : (fun k : Fin 2 => (slowC k)⁻¹) ∘ descOrderEquiv (fun k => (slowC k)⁻¹) = s := by
-    rw [heM_slow]; exact hs_slow
+    rw [heM_id]; exact hs_slow
   have hcomp_w : twoJobW ∘ descOrderEquiv twoJobW = twoJobW := by
     rw [heJ]; rfl
   have hidx : (descOrderEquiv twoJobW).symm 1 = 1 := by
@@ -358,17 +419,19 @@ theorem fracJobWork_coupledRound_downstream_eval :
   have hca : coupledRoundAlloc twoJobW slowC (3 / 4) 1 = 1 := by
     rw [coupledRoundAlloc]
     dsimp only
-    rw [hcomp_w, hcomp_s, hidx, hcr1_gt, heM_slow]
-    rfl
+    rw [hcomp_w, hcomp_s, hidx, heM_id]
+    refine Fin.ext ?_
+    change (coupledRoundSorted (m := 2) (n := 2) twoJobW s (3 / 4) 1).val = (1 : Fin 2).val
+    rw [hcr1_gt]
   have hgr : greedyRoundAlloc twoJobW slowC 1 = 0 := by
     rw [greedyRoundAlloc, coupledRoundAlloc]
     dsimp only
-    rw [hcomp_w, hcomp_s, hidx,
-      coupledRoundSorted_zero_eq_firstFracMachine
-        (fun j => by fin_cases j <;> norm_num [twoJobW])
-        (fun i => by fin_cases i <;> norm_num [s]),
-      hfm1, heM_slow]
-    rfl
+    rw [hcomp_w, hcomp_s, hidx, heM_id]
+    refine Fin.ext ?_
+    change (coupledRoundSorted (m := 2) (n := 2) twoJobW s 0 1).val = (0 : Fin 2).val
+    rw [coupledRoundSorted_zero_eq_firstFracMachine
+      (fun j => by fin_cases j <;> norm_num [twoJobW])
+      (fun i => by fin_cases i <;> norm_num [s]), hfm1]
   exact ⟨hfw00, hfw01, hfw10, hfw11, hcr0, hcr1_le, hcr1_gt, hca, hgr⟩
 
 /-- Downstream unfolding and evaluation of `aasAlloc`, `aasWork`,
@@ -399,10 +462,9 @@ theorem aasAlloc_downstream_eval_and_bound :
     have hexp : aasExponent (s 0) (s 1) = 1 :=
       aasExponent_eq_one_of_ge (hs_pos 0) (hs_pos 1) (by norm_num [s])
     funext i
-    fin_cases i
-    · simp only [aasVirtualSpeedFrom, ↓reduceIte]; norm_num [s]
-    · simp only [aasVirtualSpeedFrom, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, hexp, pow_one]
-      norm_num [s]
+    refine fin2_cases ?_ ?_ i
+    · rw [aasVirtualSpeedFrom, ite_eq_left rfl]; norm_num [s]
+    · rw [aasVirtualSpeedFrom, ite_eq_right (by decide), hexp, pow_one]; norm_num [s]
   let d : Fin 2 → ℝ := ![8 / 5, 2 / 5]
   have hed : descOrderEquiv d = Equiv.refl (Fin 2) :=
     descOrderEquiv_fin2_eq_refl (by norm_num [d])
@@ -432,8 +494,9 @@ theorem aasAlloc_downstream_eval_and_bound :
   have hcap0 : cap 0 = 5 := by simp only [cap, hTd]; norm_num [d]
   have hps0 : prefixSumNat twoJobW 0 = 0 := prefixSumNat_zero twoJobW
   have hps1 : prefixSumNat twoJobW 1 = 3 := by
-    rw [show (1 : ℕ) = (0 : Fin 2).val + 1 by rfl, prefixSumNat_eq_jobPrefix, hjp]
-    norm_num
+    change prefixSumNat twoJobW (0 + 1) = 3
+    rw [prefixSumNat_succ twoJobW (by decide), hps0]
+    norm_num [twoJobW]
   have hend1 : aasEndIdx twoJobW cap 1 = 2 := by
     change aasNextEnd twoJobW (aasEndIdx twoJobW cap 0) (cap 0) = 2
     rw [show aasEndIdx twoJobW cap 0 = 0 from rfl, hcap0,
@@ -444,14 +507,18 @@ theorem aasAlloc_downstream_eval_and_bound :
     · rw [hps1, hps0]; norm_num
   have hasg0 : aasAssignSorted twoJobW cap 0 = 0 := by
     have hlt2 : (0 : Fin 2).val < aasEndIdx twoJobW cap 2 :=
-      lt_of_lt_of_le (by rw [hend1]; decide) (aasEndIdx_mono twoJobW cap (by decide))
-    exact (aasAssignSorted_eq_iff_lt twoJobW cap hlt2 0).mpr
-      ⟨Nat.zero_le _, by rw [hend1]; decide⟩
+      lt_of_lt_of_le (by change 0 < aasEndIdx twoJobW cap 1; rw [hend1]; decide)
+        (aasEndIdx_mono twoJobW cap (by decide))
+    refine (aasAssignSorted_eq_iff_lt twoJobW cap hlt2 0).mpr ⟨Nat.zero_le _, ?_⟩
+    change 0 < aasEndIdx twoJobW cap 1
+    rw [hend1]; decide
   have hasg1 : aasAssignSorted twoJobW cap 1 = 0 := by
     have hlt2 : (1 : Fin 2).val < aasEndIdx twoJobW cap 2 :=
-      lt_of_lt_of_le (by rw [hend1]; decide) (aasEndIdx_mono twoJobW cap (by decide))
-    exact (aasAssignSorted_eq_iff_lt twoJobW cap hlt2 0).mpr
-      ⟨Nat.zero_le _, by rw [hend1]; decide⟩
+      lt_of_lt_of_le (by change 1 < aasEndIdx twoJobW cap 1; rw [hend1]; decide)
+        (aasEndIdx_mono twoJobW cap (by decide))
+    refine (aasAssignSorted_eq_iff_lt twoJobW cap hlt2 0).mpr ⟨Nat.zero_le _, ?_⟩
+    change 1 < aasEndIdx twoJobW cap 1
+    rw [hend1]; decide
   have ha_eq : ∀ j : Fin 2, aasAlloc twoJobW slowC j = 0 := fun j => by
     rw [aasAlloc]
     dsimp only
@@ -464,9 +531,7 @@ theorem aasAlloc_downstream_eval_and_bound :
       (fun r => makespanLB (twoJobW ∘ Equiv.refl (Fin 2)) (d ∘ Equiv.refl (Fin 2)) *
         (d ∘ Equiv.refl (Fin 2)) r) ((Equiv.refl (Fin 2)).symm j)) = 0
     rw [hcomp_w, hcomp_d]
-    fin_cases j
-    · exact hasg0
-    · exact hasg1
+    exact fin2_cases hasg0 hasg1 j
   have ha0 : aasAlloc twoJobW slowC 0 = 0 := ha_eq 0
   have ha1 : aasAlloc twoJobW slowC 1 = 0 := ha_eq 1
   have hw0 : aasWork twoJobW slowC 0 = 5 := by
@@ -481,7 +546,7 @@ theorem aasAlloc_downstream_eval_and_bound :
     refine le_antisymm ?_ ?_
     · rw [relatedMakespan_le_iff]
       intro i
-      fin_cases i
+      refine fin2_cases ?_ ?_ i
       · rw [hwork0]; norm_num [slowC]
       · rw [hwork1]; norm_num [slowC]
     · calc (5 : ℝ) = slowC 0 * work twoJobW (aasAlloc twoJobW slowC) 0 := by

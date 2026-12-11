@@ -870,7 +870,7 @@ theorem fracJobWork_nonneg [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) (j
 /-- Fractional work of sorted job `j` on any single machine cannot exceed `p j`. -/
 theorem fracJobWork_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) (s : Fin m → ℝ)
     (j : Fin n) (i : Fin m) : fracJobWork p s j i ≤ p j := by
-  simp only [fracJobWork, intervalOverlap]
+  simp only [fracJobWork]
   have h1 := jobPrefix_eq_jobBefore_add p j
   have h2 := min_le_left (jobPrefix p j) (makespanLB p s * speedPrefix s i)
   have h3 := le_max_left (jobBefore p j) (makespanLB p s * speedBefore s i)
@@ -882,7 +882,7 @@ private theorem lt_of_fracJobWork_pos [NeZero m] {p : Fin n → ℝ} {s : Fin m 
     {i : Fin m} (h : 0 < fracJobWork p s j i) :
     jobBefore p j < makespanLB p s * speedPrefix s i ∧
       makespanLB p s * speedBefore s i < jobPrefix p j := by
-  simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or, sub_pos,
+  simp only [fracJobWork, lt_max_iff, lt_self_iff_false, false_or, sub_pos,
     max_lt_iff, lt_min_iff] at h
   exact ⟨h.2.1, h.1.2⟩
 
@@ -2446,7 +2446,7 @@ theorem aasAssignSorted_eq_last_of_le [NeZero m] (p : Fin n → ℝ) (cap : Fin 
     {j : Fin n} (hj : aasEndIdx p cap m ≤ j.val) :
     aasAssignSorted p cap j = ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩ := by
   unfold aasAssignSorted
-  refine dif_neg fun ⟨r, hr⟩ => ?_
+  refine dite_eq_right fun ⟨r, hr⟩ => ?_
   have hlt := (Finset.mem_filter.mp hr).2
   have hle := aasEndIdx_mono p cap (show r.val + 1 ≤ m from r.isLt)
   omega
