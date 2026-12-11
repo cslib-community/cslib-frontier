@@ -234,6 +234,15 @@ private theorem valid_transition {u : NumExpr ι} (hu : u.Valid a)
 def switch (α β : ℚ) (s : ℕ) (x : NumExpr ι) : NumExpr ι :=
   transition (clip (α / 2 ^ s) (2 ^ s / (β - α)) x)
 
+/-- The polynomial switch introduces no reciprocal node. -/
+theorem NoReciprocal.switch {x : NumExpr ι} (hx : x.NoReciprocal) (α β : ℚ) (s : ℕ) :
+    (NumExpr.switch α β s x).NoReciprocal := by
+  have ratFree (r : ℚ) : (rat r : NumExpr ι).NoReciprocal := by
+    unfold rat
+    split <;> trivial
+  simp [NumExpr.switch, transition, transitionFactor, clip, scale, halfSub, compl, NoReciprocal,
+    ratFree, hx]
+
 theorem eval_switch {α β : ℚ} (h : α < β) (s : ℕ) (x : NumExpr ι) :
     (switch α β s x).eval a = polynomialSwitch4 (α : ℝ) β (2 ^ s * x.eval a) := by
   have hc : (0 : ℚ) < 2 ^ s / (β - α) := div_pos (by positivity) (sub_pos.2 h)

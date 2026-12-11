@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.StreamArithmetic.NumProc
+public import CslibFrontier.Computability.StreamArithmetic.RelativeRequest
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystemEval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
@@ -536,6 +537,212 @@ theorem saved_call_charge (e : NumExpr ι) :
   have hrequest := length_request_le q (step_place p q ▸ hlegal.2.1)
   have hslack := slack_le n
   exact ⟨hlegal, hrank, by omega⟩
+
+/-- Keep the slot and displacement from the caller's place. The scheduled caller
+determines the destination node from the slot. -/
+def relativeRequest (p : e.ScheduleContext) (q : Option e.OperandCall) :
+    Option IndexedDigitOffset :=
+  IndexedDigitOffset.ofRequest p.place (q.map fun r => (if r.slot then 1 else 0, r.place))
+
+/-- Computing the slot and displacement uses linear register space. -/
+theorem relativeRequest_space (e : NumExpr ι) :
+    ComputableInSpace (fun x : e.ScheduleContext × Option e.OperandCall =>
+      relativeRequest x.1 x.2)
+      (encPair (encScheduleContext e) (encScheduledRequest e)) (encOption encIndexedDigitOffset)
+      fun x => (encPair (encScheduleContext e) (encScheduledRequest e) x).length := by
+  let ep := encScheduleContext e
+  let eq := encOperandCall e
+  let fields := snd ep eq
+  have slot := encOperandCall_slot_budget e fields
+  have index := budget_ite slot (budget_const (encB := encNat) 1) (budget_const 0)
+  have present := budget_optionSome
+    (budget_prod index (encOperandCall_place_budget e fields))
+  have pack := optionElimSnd
+    (budget_const (encIn := ep) (encB := encIndexedDigitRequest) none) present
+  refine IndexedDigitOffset.budget_ofRequest
+    (encScheduleContext_place_budget e (fst ep (encScheduledRequest e))) ?_
+  exact pack.of_enc_eq (by rintro ⟨_, _ | _⟩ <;> rfl)
+
+private def relativeSlot (p : e.ScheduleContext) (q : Option IndexedDigitOffset) :
+    Option (Bool × ℕ) :=
+  if q.any (fun r => decide (r.operand ≤ 1) &&
+      (r.forward || decide (r.distance ≤ p.place))) then
+    (IndexedDigitOffset.decodeRequest p.place q).map (fun ij => (decide (ij.1 = 1), ij.2))
+  else none
+
+/-- Recover the numeric child and its absolute place from the waiting caller.
+An unknown slot or a backward displacement beyond zero is rejected. -/
+def resolveRelative (p : e.ScheduleContext) (q : Option IndexedDigitOffset) :
+    Option e.OperandCall :=
+  p.node.bind fun n => n.route (p.relativeSlot q)
+
+/-- Reconstruct the child request in linear space from the caller and compact offset. -/
+theorem resolveRelative_space (e : NumExpr ι) :
+    ComputableInSpace (fun x : e.ScheduleContext × Option IndexedDigitOffset =>
+      x.1.resolveRelative x.2)
+      (encPair (encScheduleContext e) (encOption encIndexedDigitOffset)) (encScheduledRequest e)
+      fun x => (encPair (encScheduleContext e) (encOption encIndexedDigitOffset) x).length := by
+  let ep := encScheduleContext e
+  let eo := encOption encIndexedDigitOffset
+  let regs := encPair ep eo
+  let parent := fst ep eo
+  let offset := snd ep eo
+  let place := encScheduleContext_place_budget e parent
+  let r := budget_optionGetD (⟨0, false, 0⟩ : IndexedDigitOffset) offset
+  have index := encIndexedDigitOffset_operand_budget r
+  have positive := encIndexedDigitOffset_forward_budget r
+  have distance := encIndexedDigitOffset_distance_budget r
+  have guard := budget_boolAnd (budget_natLe index (budget_const 1))
+    (budget_boolOr positive (budget_natLe distance place))
+  have decode := IndexedDigitOffset.budget_decodeRequest place offset
+  have slot := budget_natEq (fst encNat encNat) (budget_const 1)
+  have changeSlot := optionElim (encE := encNumReq) none
+    (budget_optionSome (budget_prod slot (snd encNat encNat)))
+  let localRequest := budget_ite guard (budget_comp_linear changeSlot decode)
+    (budget_const (encB := encNumReq) none)
+  have hlocal : ComputableInSpace (fun x => x.1.relativeSlot x.2)
+      regs encNumReq fun x => (regs x).length :=
+    localRequest.of_enc_eq (by rintro ⟨p, _ | q⟩ <;> rfl)
+  have routed (node : Option e.ScheduledNode) : ComputableInSpace
+      (fun x => node.bind fun n => n.route (x.1.relativeSlot x.2)) regs (encScheduledRequest e)
+      fun x => (regs x).length := by
+    cases node with
+    | none => exact budget_const none
+    | some n =>
+      change ComputableInSpace (fun x => n.route (x.1.relativeSlot x.2))
+        regs (encScheduledRequest e) fun x => (regs x).length
+      have composed := budget_comp_linear
+        (g := fun x : (ℕ × ℕ) × Option (Bool × ℕ) => n.route x.2)
+        (ScheduledNode.budget_route n)
+        (budget_prod (budget_const (encB := encNumPar) (0, 0)) hlocal)
+      exact composed
+  exact finite_cases (tagEncoding := encOption (encFinite e.ScheduledNode))
+    (encScheduleContext_node_budget e parent) routed
+
+private theorem resolve_relativeRequest (p : e.ScheduleContext) (n : e.ScheduledNode)
+    (hn : p.node = some n) (q : Option (Bool × ℕ)) :
+    p.resolveRelative (p.relativeRequest (n.route q)) = n.route q := by
+  rcases q with _ | ⟨slot, place⟩
+  · simp [ScheduledNode.route, relativeRequest, resolveRelative, relativeSlot,
+      IndexedDigitOffset.ofRequest, hn]
+  · cases hchild : n.child slot with
+    | none => simp [ScheduledNode.route, hchild, relativeRequest, resolveRelative, relativeSlot,
+        IndexedDigitOffset.ofRequest]
+    | some child =>
+      have distance : p.place - place ≤ p.place := Nat.sub_le _ _
+      cases slot <;> by_cases h : p.place ≤ place
+      all_goals
+        first
+        | simp [ScheduledNode.route, hchild, relativeRequest, resolveRelative, relativeSlot,
+            IndexedDigitOffset.ofRequest, IndexedDigitOffset.decodeRequest, h, hn,
+            Nat.add_sub_of_le h]
+        | have hback : place ≤ p.place := by omega
+          simp [ScheduledNode.route, hchild, relativeRequest, resolveRelative, relativeSlot,
+            IndexedDigitOffset.ofRequest, IndexedDigitOffset.decodeRequest, h, hn, distance,
+            Nat.sub_sub_self hback]
+
+/-- Run a scheduled node with compact relative requests. A caller can replay the
+child from its own node and places, with no second copy of the absolute place. -/
+@[expose] noncomputable def relativeProc (n : e.ScheduledNode) :
+    Proc (encScheduleContext e) (encOption encIndexedDigitOffset) encDig encDig :=
+  (proc n).mapAsk (fun x => x.1.relativeRequest x.2) (relativeRequest_space e)
+
+/-- Saved relative requests reconstruct the same numeric child as the absolute
+schedule, including the empty administrative request. -/
+theorem relativeProc_saved {p : e.ScheduleContext} {n : e.ScheduledNode}
+    {z : (relativeProc n).Z} {req : Option IndexedDigitOffset}
+    (hn : p.node = some n) (saved : (relativeProc n).Saves p z req) :
+    let q := p.resolveRelative req
+    (proc n).Saves p z q ∧ req = p.relativeRequest q := by
+  obtain ⟨q, hq, rfl⟩ := saved
+  have routed : ∃ localRequest, (n.val.proc).Saves p.parameters z localRequest ∧
+      q = n.route localRequest := hq
+  obtain ⟨localRequest, _, hroute⟩ := routed
+  have replay : p.resolveRelative (p.relativeRequest q) = q := by
+    rw [hroute]
+    exact resolve_relativeRequest p n hn localRequest
+  change (proc n).Saves p z (p.resolveRelative (p.relativeRequest q)) ∧ _
+  exact ⟨replay.symm ▸ hq, congrArg p.relativeRequest replay.symm⟩
+
+/-- A relative schedule receives the same answers as the absolute schedule on
+requests actually issued by the procedure. -/
+theorem relativeProc_runsTo {S : Type} {p : e.ScheduleContext} {n : e.ScheduledNode}
+    (hn : p.node = some n) (oracle : Option e.OperandCall → S → Dig × S)
+    (s : S) (out : Dig × S)
+    (run : (proc n).raw.RunsTo p oracle ((proc n).start p, none) s out) :
+    (relativeProc n).raw.RunsTo p (fun req => oracle (p.resolveRelative req))
+      ((relativeProc n).start p, none) s out := by
+  let mapped (req : Option IndexedDigitOffset) := oracle (p.resolveRelative req)
+  have adjusted : (proc n).raw.RunsTo p (fun q => mapped (p.relativeRequest q))
+      ((proc n).start p, none) s out := (run.congr (Inv := fun _ => True) (by
+    intro z q state save _
+    obtain ⟨request, _, route⟩ := save
+    change q = n.route request at route
+    refine ⟨?_, trivial⟩
+    change oracle q state = oracle (p.resolveRelative (p.relativeRequest q)) state
+    rw [route, resolve_relativeRequest p n hn request]) trivial).1
+  exact adjusted.mapAsk (relativeRequest_space e)
+
+/-- For reciprocal-free schedules the encoded request and saved local state
+are paid by the relative change in place and a fixed allowance of the node.
+The unary cap still bounds legality, but need not be paid again at each call. -/
+theorem relativeProc_saved_charge (he : e.NoReciprocal)
+    {p : e.ScheduleContext} {n : e.ScheduledNode} {req : Option IndexedDigitOffset}
+    {z : (relativeProc n).Z}
+    (legal : p.Legal p.cap (gapBound e)) (hn : p.node = some n)
+    (saved : (relativeProc n).Saves p z req) :
+    let child := p.step (p.resolveRelative req)
+    child.Legal p.cap (gapBound e) ∧ child.rank < p.rank ∧
+      ((relativeProc n).enc z).length + 2 * (encOption encIndexedDigitOffset req).length +
+        66 * child.place ≤ 66 * p.place + n.val.slack + 4 * n.val.gap + 14 := by
+  obtain ⟨absolute, encoded⟩ := relativeProc_saved hn saved
+  let q := p.resolveRelative req
+  change (proc n).Saves p z q at absolute
+  obtain ⟨childLegal, childRank, _⟩ := saved_context legal hn (gap_le n) absolute
+  refine ⟨childLegal, childRank, ?_⟩
+  have clock_main (node : e.ScheduledNode) (place outer : ℕ) :
+      node.val.clock place outer = place := by
+    obtain ⟨f, hf, _, _⟩ := he.node_main node.property
+    rw [hf]
+    rfl
+  change req = p.relativeRequest q at encoded
+  have replay : p.resolveRelative (p.relativeRequest q) = q :=
+    congrArg p.resolveRelative encoded.symm
+  rw [encoded, replay]
+  change ((proc n).enc z).length + 2 *
+    (encOption encIndexedDigitOffset (p.relativeRequest q)).length + 66 * (p.step q).place ≤ _
+  generalize q = outgoing at absolute ⊢
+  cases outgoing with
+  | none =>
+    have bits := saved_idle_clock legal.2.1 legal.2.2.1 absolute
+    rw [clock_main] at bits
+    simp only [relativeRequest, IndexedDigitOffset.ofRequest, Option.map_none, step_place,
+      Option.getD_none, encOption_none, List.length_nil]
+    omega
+  | some r =>
+    obtain ⟨bits, gap⟩ := saved_call_clock legal.2.1 legal.2.2.1 absolute
+    change ((proc n).enc z).length + 64 * r.node.val.clock r.place
+      (n.val.outer r.slot p.place p.outer) ≤
+        n.val.slack + 64 * n.val.clock p.place p.outer at bits
+    change max r.place (r.node.val.clock r.place (n.val.outer r.slot p.place p.outer)) ≤
+      n.val.clock p.place p.outer + n.val.gap at gap
+    simp only [clock_main] at bits gap
+    let B := (p.place - r.place) + (r.place - p.place)
+    let slot := if r.slot then 1 else 0
+    have length := IndexedDigitOffset.length_ofRequest p.place slot r.place B
+      (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+    have hslot : slot.size ≤ 1 := by
+      by_cases h : r.slot = true <;> simp [slot, h]
+    have hB : B.size ≤ B := by rw [← length_encNat_eq_size]; exact length_encNat_le_self _
+    change ((proc n).enc z).length +
+      2 * (encOption encIndexedDigitOffset
+        (IndexedDigitOffset.ofRequest p.place (some (slot, r.place)))).length +
+      66 * r.place ≤ _
+    have hrequest : (encOption encIndexedDigitOffset
+        (IndexedDigitOffset.ofRequest p.place (some (slot, r.place)))).length ≤ B + 7 := by omega
+    have hlook := (le_max_left r.place r.place).trans gap
+    dsimp only [B] at hrequest
+    by_cases h : r.place ≤ p.place <;> omega
 
 end ScheduleContext
 

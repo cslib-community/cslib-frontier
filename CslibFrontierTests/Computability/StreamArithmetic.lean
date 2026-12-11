@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.StreamArithmetic.EstimatorRecipes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.StreamArithmetic.NumProc
+import all CslibFrontier.Computability.StreamArithmetic.NumSchedule
 import CslibFrontier.Computability.StreamArithmetic.RankProc
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 import Mathlib.Data.Rat.Floor
@@ -713,5 +713,18 @@ example :
   decide
 
 end RuntimeRank
+
+open NumExpr in
+-- A one-place displacement recovers the right child even at a large place.
+-- Out-of-range backward requests and unknown slots are rejected.
+example :
+    let e : NumExpr Bool := .mul (.leaf false) (.leaf true)
+    let p := ScheduleContext.root e 1024 1000
+    let read (offset : IndexedDigitOffset) :=
+      (p.resolveRelative (some offset)).map fun r => (r.node.val.leaf?, r.place)
+    read ⟨1, true, 1⟩ = some (some true, 1001) ∧
+      read ⟨0, false, 1⟩ = some (some false, 999) ∧
+      read ⟨0, false, 1001⟩ = none ∧ read ⟨2, true, 0⟩ = none := by
+  decide
 
 end CslibFrontierTests.StreamArithmetic

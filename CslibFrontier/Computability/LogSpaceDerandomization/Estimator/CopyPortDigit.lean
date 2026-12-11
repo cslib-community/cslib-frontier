@@ -21,7 +21,7 @@ A contributing copy descriptor reads the earlier row at the parent of its source
 parent it also obtains the source detectors used for the copy weight. A primary copy
 uses weight one, so its arithmetic expression has no detector leaves. The same weighted
 product is used for the parent line of a reward vector. The guarded numeric root
-reuses the signed-digit schedule and charges its local frame and outgoing request.
+reuses the signed-digit schedule with relative digit requests.
 
 ## Main results
 
@@ -98,6 +98,19 @@ private def copyWeightExpr (primary : Bool) (rounds : ℕ) : NumExpr CopyWeighte
 def copyWeightedExpr (primary : Bool) (rounds : ℕ) : NumExpr CopyWeightedInput :=
   .mul (.leaf .value) (copyWeightExpr primary rounds)
 
+private theorem copyWeightedExpr_noReciprocal (primary : Bool) (rounds : ℕ) :
+    (copyWeightedExpr primary rounds).NoReciprocal := by
+  have maxFree (r : ℕ) :
+      (detectorMaxExpr CopyWeightedInput.detector r).NoReciprocal := by
+    induction r with
+    | zero => trivial
+    | succ r ih => exact ⟨ih, trivial⟩
+  cases primary
+  · refine ⟨trivial, ?_⟩
+    change (exprκ 0 (detectorMaxExpr CopyWeightedInput.detector rounds)).NoReciprocal
+    exact exprκ_noReciprocal 0 _ (maxFree rounds)
+  · exact ⟨trivial, trivial⟩
+
 /-- Interpret the value and indexed detector leaves of the copy expression. -/
 def CopyWeightedInput.readDigit (value : ℕ → Dig) (detector : ℕ → ℕ → Dig) :
     CopyWeightedInput → ℕ → Dig
@@ -115,10 +128,10 @@ open NumExpr Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace in
 an earlier row. A rejected copy answers zero without any numeric or lower-row requests. -/
 noncomputable def copyWeightedRootProc (primary : Bool) (rounds : ℕ) :
     let e := copyWeightedExpr primary rounds
-    Proc (encPair encBool (encScheduleContext e)) (encScheduledRequest e) encDig encDig :=
+    Proc (encPair encBool (encScheduleContext e)) (encOption encIndexedDigitOffset) encDig encDig :=
   let e := copyWeightedExpr primary rounds
   let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
-  ((ScheduleContext.proc root).comap Prod.snd
+  ((ScheduleContext.relativeProc root).comap Prod.snd
     (snd encBool (encScheduleContext e))).guard zeroDig (fst encBool (encScheduleContext e))
 
 open NumExpr Turing.MultiTapeTM in
@@ -131,11 +144,11 @@ theorem copyWeightedRootProc_runsTo {S : Type} (primary enabled : Bool) (rounds 
     let ctx := ScheduleContext.root e cap t
     let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
     let proc := copyWeightedRootProc primary rounds
-    ∀ (oracle : Option e.OperandCall → S → Dig × S),
+    ∀ (oracle : Option IndexedDigitOffset → S → Dig × S),
       (enabled = true → ∀ z q, proc.Saves (enabled, ctx) z q →
         oracle q s = ScheduledNode.answer root t 0
           (fun input j state => (CopyWeightedInput.readDigit value detector input j, state))
-          q s) →
+          (ctx.resolveRelative q) s) →
       proc.raw.RunsTo (enabled, ctx) oracle (proc.start (enabled, ctx), none) s
         (if enabled then copyWeightedDigits primary rounds value detector t else zeroDig, s) := by
   intro e ctx root proc oracle agree
@@ -149,22 +162,30 @@ theorem copyWeightedRootProc_runsTo {S : Type} (primary enabled : Bool) (rounds 
     rfl
   | true =>
     let read := CopyWeightedInput.readDigit value detector
-    let answer := ScheduledNode.answer root t 0 (fun i j (state : S) => (read i j, state))
-    have restored (q : Option e.OperandCall) : (answer q s).2 = s := by
-      cases q with
+    let absolute := ScheduledNode.answer root t 0 (fun i j (state : S) => (read i j, state))
+    let answer := fun q state => absolute (ctx.resolveRelative q) state
+    have restored (q : Option IndexedDigitOffset) : (answer q s).2 = s := by
+      change (absolute (ctx.resolveRelative q) s).2 = s
+      cases ctx.resolveRelative q with
       | none => rfl
       | some r =>
         exact congrArg Prod.snd (NumCtx.run_eq_dig read (fun _ _ => rfl)
           (r.context ⟨root.val, t, 0⟩))
-    have run := proc.runsTo_raw (true, ctx) answer s
-    have result : (proc.script (true, ctx)).run answer s =
+    have same : ((ScheduleContext.proc root).script ctx).run absolute s =
         (copyWeightedDigits primary rounds value detector t, s) := by
-      dsimp only [proc, copyWeightedRootProc]
-      rw [Proc.run_guard, Proc.script_comap]
       change ((ScheduleContext.proc root).script ctx).run
         (ScheduledNode.answer root ctx.place ctx.outer (fun i j state => (read i j, state))) s = _
       rw [ScheduleContext.run_proc root ctx rfl ht (Nat.zero_le _)]
       exact NumCtx.run_eq_dig read (fun _ _ => rfl) _
+    have localRun := (ScheduleContext.proc root).runsTo_raw ctx absolute s
+    rw [same] at localRun
+    have relative := ScheduleContext.relativeProc_runsTo rfl absolute s _ localRun
+    have result : (proc.script (true, ctx)).run answer s =
+        (copyWeightedDigits primary rounds value detector t, s) := by
+      dsimp only [proc, copyWeightedRootProc]
+      rw [Proc.run_guard, Proc.script_comap]
+      exact ((ScheduleContext.relativeProc root).runsTo_raw ctx answer s).unique relative
+    have run := proc.runsTo_raw (true, ctx) answer s
     rw [result] at run
     exact (run.congr (Inv := fun live => live = s) (by
       intro z q live saved eqState
@@ -173,27 +194,27 @@ theorem copyWeightedRootProc_runsTo {S : Type} (primary enabled : Bool) (rounds 
 
 open NumExpr Turing.MultiTapeTM in
 /-- Each outgoing copy request descends in the numeric schedule and fits the unary
-cap. A disabled root cannot suspend. The charge includes the local saved state and
-twice the encoded operand request. -/
-theorem copyWeightedRootProc_charge (primary : Bool) (rounds : ℕ) :
+cap. A disabled root cannot suspend. Only the child's relative place and a fixed
+allowance are needed to account for the local frame and encoded operand request. -/
+theorem copyWeightedRootProc_charge (primary enabled : Bool) (rounds cap t : ℕ) :
     let e := copyWeightedExpr primary rounds
+    let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
+    let ctx := ScheduleContext.root e cap t
     let proc := copyWeightedRootProc primary rounds
-    ∃ C : ℕ, ∀ {enabled : Bool} {cap t : ℕ} {q : Option e.OperandCall} {z : proc.Z},
-      t + e.height * gapBound e ≤ cap →
-      proc.Saves (enabled, ScheduleContext.root e cap t) z q →
-      enabled = true ∧ ((ScheduleContext.root e cap t).step q).Legal cap (gapBound e) ∧
-        ((ScheduleContext.root e cap t).step q).rank < (ScheduleContext.root e cap t).rank ∧
-        (proc.enc z).length + 2 * (encScheduledRequest e q).length ≤ 66 * cap + C := by
-  intro e proc
-  obtain ⟨C, charge⟩ := ScheduleContext.saved_call_charge e
-  refine ⟨C, fun {enabled cap t q z} room saved => ?_⟩
-  let root : e.ScheduledNode := ⟨.main e, e.main_mem_nodes⟩
-  let ctx := ScheduleContext.root e cap t
-  change (if enabled then (ScheduleContext.proc root).Saves ctx z q else False) at saved
+    ∀ {q : Option IndexedDigitOffset} {z : proc.Z},
+      t + e.height * gapBound e ≤ cap → proc.Saves (enabled, ctx) z q →
+      let child := ctx.step (ctx.resolveRelative q)
+      enabled = true ∧ child.Legal cap (gapBound e) ∧ child.rank < ctx.rank ∧
+        (proc.enc z).length + 2 * (encOption encIndexedDigitOffset q).length +
+          66 * child.place ≤ 66 * t + root.val.slack + 4 * root.val.gap + 14 := by
+  intro e root ctx proc q z room saved
+  change (if enabled then (ScheduleContext.relativeProc root).Saves ctx z q else False) at saved
   cases enabled with
   | false => exact False.elim saved
   | true =>
-    exact ⟨rfl, charge (ScheduleContext.root_legal e room) rfl saved⟩
+    exact ⟨rfl, ScheduleContext.relativeProc_saved_charge
+      (copyWeightedExpr_noReciprocal primary rounds) (ScheduleContext.root_legal e room) rfl
+      saved⟩
 
 /-- The weighted digits represent a row port or a reward at the parent in its original unit.
 Detector streams need only agree for a nonprimary copy. -/

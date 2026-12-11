@@ -60,6 +60,10 @@ def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
 /-- The cutoff `κ`. -/
 def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
 
+/-- The copy cutoff adds only polynomial and clipping nodes. -/
+theorem exprκ_noReciprocal (hx : x.NoReciprocal) : (exprκ s x).NoReciprocal :=
+  hx.switch _ _ _
+
 variable {x} (hx : x.Valid a)
 include hx
 
