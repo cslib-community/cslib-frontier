@@ -12304,6 +12304,7 @@ public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.MaskTable
 public import CslibFrontier.Algorithms.Quantum.PeriodFinding
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Time
 public import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
+public import CslibFrontier.Foundations.LinearAlgebra.BirkhoffVonNeumannMajorizationAndPerronFrobenius
 public import CslibFrontier.DataStructure.SplayTree.WordRAMPatternLinear
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingScoping
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
