@@ -785,7 +785,8 @@ private theorem pairEmb_apply (M : ℕ) (r : Fin M) (q : Fin 2) :
 @[simp] theorem pairEmb_one (M : ℕ) (r : Fin M) :
     pairEmb M r 1 = ⟨M + r.val, by omega⟩ := rfl
 
-private theorem pairEmb_disjoint {M : ℕ} {r₁ r₂ : Fin M} (hne : r₁ ≠ r₂) (q₁ q₂ : Fin 2) :
+/-- Distinct pair embeddings act on disjoint wires. -/
+theorem pairEmb_disjoint {M : ℕ} {r₁ r₂ : Fin M} (hne : r₁ ≠ r₂) (q₁ q₂ : Fin 2) :
     pairEmb M r₁ q₁ ≠ pairEmb M r₂ q₂ := by
   intro h
   rw [pairEmb_apply, pairEmb_apply] at h
@@ -795,7 +796,8 @@ private theorem pairEmb_disjoint {M : ℕ} {r₁ r₂ : Fin M} (hne : r₁ ≠ r
   · have hv := congrArg Fin.val h; dsimp only at hv; omega
   · have hv := congrArg Fin.val h; dsimp only at hv; exact hne (Fin.ext (by omega))
 
-private theorem pairEmb_surj (M : ℕ) (q : Fin (M + M)) :
+/-- Every wire in `Fin (M + M)` lies in the range of some `pairEmb M r`. -/
+theorem pairEmb_surj (M : ℕ) (q : Fin (M + M)) :
     ∃ (r : Fin M) (b : Fin 2), pairEmb M r b = q := by
   by_cases hq : q.val < M
   · exact ⟨⟨q.val, hq⟩, 0, Fin.ext rfl⟩

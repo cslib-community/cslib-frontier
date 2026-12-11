@@ -399,4 +399,15 @@ theorem eval_ofPerm_ket (σ : Equiv.Perm (Fin k → Bool)) (A : Fin k ↪ Fin n)
 
 end PlacedGate
 
+/-- A list of placed gates forms a **disjoint layer** (depth 1) when every two distinct gates in
+the list act on pairwise disjoint sets of wires. -/
+def IsDisjointLayer {m : ℕ} (L : List (PlacedGate m)) : Prop :=
+  L.Pairwise fun g₁ g₂ => ∀ (i : Fin g₁.arity) (j : Fin g₂.arity), g₁.wires i ≠ g₂.wires j
+
+/-- Multiplicativity of the `±1` complex phase character under Boolean XOR. -/
+theorem sign_xor (a b : Bool) :
+    (if a ^^ b then (-1 : ℂ) else 1) =
+      (if a then (-1 : ℂ) else 1) * (if b then (-1 : ℂ) else 1) := by
+  cases a <;> cases b <;> simp
+
 end Cslib.Quantum

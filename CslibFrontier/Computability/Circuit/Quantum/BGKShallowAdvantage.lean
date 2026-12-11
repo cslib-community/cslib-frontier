@@ -289,11 +289,6 @@ def bgkAccepts (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
 
 /-! ### Elementary 1- and 2-qubit Clifford gates and depth-4 `QNC⁰` circuit -/
 
-/-- A list of placed gates forms a **disjoint layer** (depth 1) when every two distinct gates in
-the list act on pairwise disjoint sets of wires. -/
-@[expose] def IsDisjointLayer {m : ℕ} (L : List (PlacedGate m)) : Prop :=
-  L.Pairwise fun g₁ g₂ => ∀ (i : Fin g₁.arity) (j : Fin g₂.arity), g₁.wires i ≠ g₂.wires j
-
 /-- Two-qubit `SWAP` gate exchanging wire `0` and wire `1`. -/
 private noncomputable def swapGate : Gate 2 :=
   Gate.ofInvolutive (fun b : Fin 2 → Bool => ![b 1, b 0]) (fun b => by

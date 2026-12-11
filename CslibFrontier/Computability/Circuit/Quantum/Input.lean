@@ -229,4 +229,52 @@ theorem ofFn_inputState {x : List Bool} (hx : x.length ≤ m) :
   · simp [List.getD_eq_getElem?_getD, h]
   · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]
 
+/-- Tensor-product state `|x⟩ ⊗ |ψ⟩` on `n + m` qubits (input register `0 .. n - 1` in basis
+state `|x⟩`, data register `n .. n + m - 1` in state `ψ`). -/
+@[expose] noncomputable def tensorInputState {n m : ℕ} (x : Fin n → Bool) (ψ : Qubits m) :
+    Qubits (n + m) :=
+  WithLp.toLp 2 fun u =>
+    if u ∘ blockEmb 0 (by omega) = x then
+      ψ.ofLp (u ∘ blockEmb n le_rfl)
+    else 0
+
+/-- `tensorInputState x ψ` is `embedState` on the data block `n .. n + m - 1` with the input
+register fixed to `x`. -/
+theorem tensorInputState_eq_embedState {n m : ℕ} (x : Fin n → Bool) (ψ : Qubits m) :
+    tensorInputState x ψ =
+      embedState (blockEmb n le_rfl) (glue (blockEmb 0 (by omega)) x (fun _ => false)) ψ := by
+  ext u
+  rw [embedState_apply]
+  dsimp only [tensorInputState]
+  refine if_congr ⟨fun h q hq => ?_, fun h => funext fun i => ?_⟩ rfl rfl
+  · have hqn : q.val < n := by
+      by_contra hge
+      exact hq ⟨q.val - n, by omega⟩ (Fin.ext (by simp only [blockEmb_apply_val]; omega))
+    have hqe : q = blockEmb (m := n) 0 (by omega) ⟨q.val, hqn⟩ :=
+      Fin.ext (by simp only [blockEmb_apply_val, add_zero])
+    rw [hqe, glue_apply_emb]
+    exact congrFun h ⟨q.val, hqn⟩
+  · have hnot : ∀ j : Fin m, blockEmb n le_rfl j ≠ blockEmb (m := n) 0 (by omega) i :=
+      fun j hj => by
+        have hv := congrArg Fin.val hj
+        simp only [blockEmb_apply_val, add_zero] at hv
+        omega
+    simpa only [Function.comp_apply, glue_apply_emb] using h (blockEmb 0 (by omega) i) hnot
+
+/-- `tensorInputState x` is an isometry: `‖|x⟩ ⊗ |ψ⟩‖ = ‖ψ‖`. -/
+theorem norm_tensorInputState {n m : ℕ} (x : Fin n → Bool) (ψ : Qubits m) :
+    ‖tensorInputState x ψ‖ = ‖ψ‖ := by
+  rw [tensorInputState_eq_embedState, LinearIsometry.norm_map]
+
+/-- `tensorInputState x` is scalar-linear in the data state. -/
+theorem tensorInputState_smul {n m : ℕ} (x : Fin n → Bool) (c : ℂ) (ψ : Qubits m) :
+    tensorInputState x (c • ψ) = c • tensorInputState x ψ := by
+  rw [tensorInputState_eq_embedState, map_smul, ← tensorInputState_eq_embedState]
+
+/-- `tensorInputState x` is additive in the data state. -/
+theorem tensorInputState_add {n m : ℕ} (x : Fin n → Bool) (ψ₁ ψ₂ : Qubits m) :
+    tensorInputState x (ψ₁ + ψ₂) = tensorInputState x ψ₁ + tensorInputState x ψ₂ := by
+  rw [tensorInputState_eq_embedState, map_add, ← tensorInputState_eq_embedState,
+    ← tensorInputState_eq_embedState]
+
 end Cslib.Quantum

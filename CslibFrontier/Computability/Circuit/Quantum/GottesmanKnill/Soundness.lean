@@ -226,13 +226,6 @@ private theorem iPow_boolToZMod4 (b : Bool) :
   · simp only [Bool.false_eq_true, ite_false, iPow_zero]
   · simp only [ite_true, iPow_two]
 
-private theorem sign_xor (a b : Bool) :
-    (if a ^^ b then (-1 : ℂ) else 1) =
-      (if a then (-1 : ℂ) else 1) * (if b then (-1 : ℂ) else 1) := by
-  cases a <;> cases b <;>
-    simp only [Bool.false_xor, Bool.true_xor, Bool.not_false, Bool.not_true,
-      Bool.false_eq_true, ite_true, ite_false, mul_one, one_mul, neg_mul, neg_neg]
-
 private theorem sign_sq (b : Bool) :
     (if b then (-1 : ℂ) else 1) * (if b then (-1 : ℂ) else 1) = 1 := by
   cases b
