@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformSubset
 
@@ -240,9 +241,7 @@ theorem mutualInfo_bind_pair_indep [Finite α] [Finite β] [Finite γ] [Finite �
   let joint := source.bind fun ab => c₀.bind fun r₀ => c₁.map fun r₁ => ((ab.1, r₀), (ab.2, r₁))
   have hfst : joint.map Prod.fst =
       (source.map Prod.fst).bind fun a => c₀.map (a, ·) := by
-    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map]
-    exact congrArg source.bind (funext fun ab => congrArg c₀.bind (funext fun r₀ =>
-      c₁.map_const (ab.1, r₀)))
+    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map, bind_map_const]
   have hsnd : joint.map Prod.snd =
       (source.map Prod.snd).bind fun b => c₁.map (b, ·) := by
     simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const, PMF.bind_map]

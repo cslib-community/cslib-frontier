@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditTok
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # VOLE-ACT Protocol Machine Over Embedded `fanon` and Composed `fnizk`
@@ -1002,10 +1003,8 @@ private theorem isQB_sample_bind {Query α β : Type} {spec : Query → Type} {m
 private theorem isQB_query_pure {Query β : Type} {spec : Query → Type}
     (q : Query) (f : spec q → β) :
     OracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := spec) q >>= fun a => pure (f a)) 1 := by
-  have hq : OracleComp.IsQueryBounded (ProbOracleComp.query (spec := spec) q) 1 :=
-    OracleComp.IsCostBounded.query (Sum.inr q)
-  exact (hq.bind fun a => OracleComp.IsCostBounded.pure (f a) 0).mono (by omega)
+      (ProbOracleComp.query (spec := spec) q >>= fun a => pure (f a)) 1 :=
+  (OracleComp.IsCostBounded.query (Sum.inr q)).bind_pure
 
 private theorem voleACTOnInput_issuer_isQB (cfg : VOLEACTConfig) {n tSign tNf tOpen : ℕ}
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
@@ -1196,7 +1195,7 @@ theorem voleACTHybrid_isBounded_at (cfg : VOLEACTConfig) (n κ tCk tKg tOpen tSi
     refine hck.bind fun _ => ?_
     split_ifs
     · exact OracleComp.IsCostBounded.pure _ tKg
-    · simpa only [Nat.add_zero] using hkg.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    · exact hkg.bind_pure
   refine ⟨hinit.mono (le_max_left _ _), fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | qNet <;> dsimp only [voleACTHybrid, StateT.run] <;> split_ifs with hsec
   · exact (voleACTOnInput_isQB cfg hopen hsign hnull i x s hsec).mono (le_max_right _ _)

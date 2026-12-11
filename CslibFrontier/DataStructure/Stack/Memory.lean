@@ -212,68 +212,77 @@ theorem Inv.item_lt {s : Memory.State} (hs : Inv L s) {i : ℕ} (hi : i < L.item
     L.items.base + i < s.frontier :=
   hs.items_allocated.lt_frontier hi
 
+private theorem refinement_valid (hL : L.Valid w C) {s : Memory.State} (o : StackOp ℕ)
+    (hs : Inv L s) (hv : (Stack.spec w C).valid (abs L s) o) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (methods L w C o)) := by
+  have hcount := hs.count_lt hL
+  have hC := hL.items_length
+  cases o with
+  | push v =>
+    obtain ⟨hlen, hfit⟩ := hv
+    rw [length_abs] at hlen
+    simp only [methods, StateTransitionSpec.clientHistory, runClient_push]
+    simp only [StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
+      step_read, step_write, valid_read, valid_write]
+    exact ⟨hcount, ⟨hs.item_lt (by omega), hfit⟩, ⟨hcount,
+      hL.capacity_fits.of_le (by omega)⟩, trivial⟩
+  | pop =>
+    by_cases h0 : s.mem L.count.base = 0
+    · simp only [methods, StateTransitionSpec.clientHistory, runClient_pop_of_eq_zero L s h0]
+      exact ⟨hcount, trivial⟩
+    · simp only [methods, StateTransitionSpec.clientHistory, runClient_pop_of_pos L s h0]
+      simp only [StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
+        step_read, step_write, valid_read, valid_write]
+      have := hs.count_le
+      exact ⟨hcount, hs.item_lt (by omega), ⟨hcount,
+        hL.capacity_fits.of_le (by omega)⟩, trivial⟩
+  | size =>
+    simp only [methods, StateTransitionSpec.clientHistory, runClient_size]
+    exact ⟨hcount, trivial⟩
+
+private theorem refinement_correct (hL : L.Valid w C) {s : Memory.State} (o : StackOp ℕ)
+    (hs : Inv L s) (hv : (Stack.spec w C).valid (abs L s) o) :
+    (Stack.spec w C).stepFn (abs L s) o =
+        (abs L ((Memory.spec w).clientState s (methods L w C o)),
+          (Memory.spec w).clientResult s (methods L w C o)) ∧
+      Inv L ((Memory.spec w).clientState s (methods L w C o)) := by
+  have hle := hs.count_le
+  have hC := hL.items_length
+  cases o with
+  | push v =>
+    obtain ⟨hlen, -⟩ := hv
+    rw [length_abs] at hlen
+    simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+      runClient_push]
+    refine ⟨?_, ⟨hs.count_allocated, hs.items_allocated, by simp; omega⟩⟩
+    rw [abs_update_count hL _ _ (by omega), Block.entries_succ,
+      Block.entries_update_of_le _ le_rfl, Function.update_self]
+    simp [abs]
+  | pop =>
+    by_cases h0 : s.mem L.count.base = 0
+    · simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+        runClient_pop_of_eq_zero L s h0]
+      have he : abs L s = [] := List.eq_nil_of_length_eq_zero (by simp [h0])
+      simp [he, hs]
+    · simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+        runClient_pop_of_pos L s h0]
+      refine ⟨?_, ⟨hs.count_allocated, hs.items_allocated, by simp; omega⟩⟩
+      obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero h0
+      have habs : abs L s =
+          s.mem (L.items.base + n) :: (L.items.entries n s.mem).reverse := by
+        simp [abs, hn, Block.entries_succ]
+      rw [abs_update_count hL _ _ (by omega), habs]
+      simp [hn]
+  | size =>
+    simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+      runClient_size]
+    exact ⟨by simp, hs⟩
+
 /-- The array stack implements the bounded stack of capacity `C`. -/
 def refinement (hL : L.Valid w C) : Refinement (Stack.spec w C) (Memory.spec w) :=
   Refinement.ofFn (methods L w C) (Inv L) (abs L)
-    (by
-      intro s o hs hv
-      have hcount := hs.count_lt hL
-      have hC := hL.items_length
-      cases o with
-      | push v =>
-        obtain ⟨hlen, hfit⟩ := hv
-        rw [length_abs] at hlen
-        simp only [methods, StateTransitionSpec.clientHistory, runClient_push]
-        simp only [StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-          step_read, step_write, valid_read, valid_write]
-        exact ⟨hcount, ⟨hs.item_lt (by omega), hfit⟩, ⟨hcount,
-          hL.capacity_fits.of_le (by omega)⟩, trivial⟩
-      | pop =>
-        by_cases h0 : s.mem L.count.base = 0
-        · simp only [methods, StateTransitionSpec.clientHistory, runClient_pop_of_eq_zero L s h0]
-          exact ⟨hcount, trivial⟩
-        · simp only [methods, StateTransitionSpec.clientHistory, runClient_pop_of_pos L s h0]
-          simp only [StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-            step_read, step_write, valid_read, valid_write]
-          have := hs.count_le
-          exact ⟨hcount, hs.item_lt (by omega), ⟨hcount,
-            hL.capacity_fits.of_le (by omega)⟩, trivial⟩
-      | size =>
-        simp only [methods, StateTransitionSpec.clientHistory, runClient_size]
-        exact ⟨hcount, trivial⟩)
-    (by
-      intro s o hs hv
-      have hle := hs.count_le
-      have hC := hL.items_length
-      cases o with
-      | push v =>
-        obtain ⟨hlen, -⟩ := hv
-        rw [length_abs] at hlen
-        simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
-          runClient_push]
-        refine ⟨?_, ⟨hs.count_allocated, hs.items_allocated, by simp; omega⟩⟩
-        rw [abs_update_count hL _ _ (by omega), Block.entries_succ,
-          Block.entries_update_of_le _ le_rfl, Function.update_self]
-        simp [abs]
-      | pop =>
-        by_cases h0 : s.mem L.count.base = 0
-        · simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
-            runClient_pop_of_eq_zero L s h0]
-          have he : abs L s = [] := List.eq_nil_of_length_eq_zero (by simp [h0])
-          simp [he, hs]
-        · simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
-            runClient_pop_of_pos L s h0]
-          refine ⟨?_, ⟨hs.count_allocated, hs.items_allocated, by simp; omega⟩⟩
-          obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero h0
-          have habs : abs L s =
-              s.mem (L.items.base + n) :: (L.items.entries n s.mem).reverse := by
-            simp [abs, hn, Block.entries_succ]
-          rw [abs_update_count hL _ _ (by omega), habs]
-          simp [hn]
-      | size =>
-        simp only [methods, StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
-          runClient_size]
-        exact ⟨by simp, hs⟩)
+    (fun o hs hv => by exact refinement_valid hL o hs hv)
+    (fun o hs hv => by exact refinement_correct hL o hs hv)
 
 /-! ## The frame of a stack -/
 

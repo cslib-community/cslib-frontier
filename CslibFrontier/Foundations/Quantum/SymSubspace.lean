@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import Mathlib.Data.Fintype.Vector
+import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import Mathlib.Data.Fintype.Perm
 import Mathlib.LinearAlgebra.Matrix.Permutation
 
@@ -263,57 +264,15 @@ section SymIsometry
 @[expose] def tupleToSym {k : ℕ} (u : Fin k → ι) : Sym ι k :=
   ⟨Finset.univ.val.map u, by simp only [Multiset.card_map, Finset.card_val, Finset.card_fin]⟩
 
-private theorem count_tupleToSym [DecidableEq ι] {k : ℕ} (u : Fin k → ι) (a : ι) :
-    Multiset.count a (tupleToSym u : Multiset ι) = (Finset.univ.filter fun j => u j = a).card := by
-  change Multiset.count a (Finset.univ.val.map u) = _
-  rw [Multiset.count_map]
-  simp only [Finset.card_def, Finset.filter_val]
-  congr 1
-  ext j
-  simp only [eq_comm]
+theorem tupleToSym_eq_iff_exists_perm {k : ℕ} (u v : Fin k → ι) :
+    tupleToSym u = tupleToSym v ↔ ∃ π : Equiv.Perm (Fin k), u ∘ π = v := by
+  rw [← Sym.coe_injective.eq_iff]
+  simpa only [tupleToSym, Sym.coe_mk, eq_comm (a := Finset.univ.val.map u), funext_iff,
+    Function.comp_apply] using (Equiv.exists_apply_eq_iff_map_univ_eq (f := v) (g := u)).symm
 
 theorem tupleToSym_comp_perm {k : ℕ} (u : Fin k → ι) (π : Equiv.Perm (Fin k)) :
-    tupleToSym (u ∘ π) = tupleToSym u := by
-  classical
-  apply Sym.coe_injective
-  apply Multiset.ext.mpr
-  intro a
-  rw [count_tupleToSym, count_tupleToSym]
-  refine Finset.card_bij (fun j _ => π j) ?_ ?_ ?_
-  · intro j hj
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply] at hj ⊢
-    exact hj
-  · intro j₁ _ j₂ _ h
-    exact π.injective h
-  · intro j hj
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-    exact ⟨π.symm j, by simp only [Finset.mem_filter, Finset.mem_univ, true_and,
-      Function.comp_apply, Equiv.apply_symm_apply, hj], Equiv.apply_symm_apply π j⟩
-
-private theorem exists_perm_of_tupleToSym_eq {k : ℕ} {u v : Fin k → ι}
-    (h : tupleToSym u = tupleToSym v) :
-    ∃ π : Equiv.Perm (Fin k), u ∘ π = v := by
-  classical
-  have hcard : ∀ a : ι,
-      Fintype.card {j : Fin k // v j = a} = Fintype.card {j : Fin k // u j = a} := by
-    intro a
-    rw [Fintype.card_subtype, Fintype.card_subtype]
-    have h1 := count_tupleToSym v a
-    have h2 := count_tupleToSym u a
-    rw [← h1, ← h2, h]
-  let eFiber (a : ι) : {j : Fin k // v j = a} ≃ {j : Fin k // u j = a} :=
-    Fintype.equivOfCardEq (hcard a)
-  let π : Equiv.Perm (Fin k) :=
-    (Equiv.sigmaFiberEquiv v).symm.trans ((Equiv.sigmaCongrRight eFiber).trans
-      (Equiv.sigmaFiberEquiv u))
-  refine ⟨π, ?_⟩
-  funext j
-  change u (eFiber (v j) ⟨j, rfl⟩).val = v j
-  exact (eFiber (v j) ⟨j, rfl⟩).property
-
-theorem tupleToSym_eq_iff_exists_perm {k : ℕ} (u v : Fin k → ι) :
-    tupleToSym u = tupleToSym v ↔ ∃ π : Equiv.Perm (Fin k), u ∘ π = v :=
-  ⟨exists_perm_of_tupleToSym_eq, fun ⟨π, hπ⟩ => by rw [← hπ, tupleToSym_comp_perm]⟩
+    tupleToSym (u ∘ π) = tupleToSym u :=
+  ((tupleToSym_eq_iff_exists_perm u (u ∘ π)).mpr ⟨π, rfl⟩).symm
 
 variable [Fintype ι] [DecidableEq ι]
 
@@ -363,7 +322,7 @@ private theorem card_perm_comp_eq_mul_symFiber {k : ℕ} {u v : Fin k → ι}
       (Finset.univ.filter (fun π : Equiv.Perm (Fin k) => u ∘ π = v)).card := by
     intro w hw
     have hwv : tupleToSym w = tupleToSym v := (mem_symFiber.mp hw).trans h
-    obtain ⟨σ, hσ⟩ := exists_perm_of_tupleToSym_eq hwv
+    obtain ⟨σ, hσ⟩ := (tupleToSym_eq_iff_exists_perm w v).mp hwv
     refine Finset.card_bij (fun π _ => π * σ) ?_ ?_ ?_
     · intro π hπ
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hπ ⊢

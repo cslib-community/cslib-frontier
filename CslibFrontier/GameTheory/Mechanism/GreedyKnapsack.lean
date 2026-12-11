@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.Knapsack
-public import CslibFrontier.GameTheory.Mechanism.MultiUnit
+public import CslibFrontier.GameTheory.Mechanism.PriorityOrder
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Greedy 1/2-approximate DSIC knapsack auction
@@ -23,14 +22,14 @@ private nonnegative bid `b i ≥ 0`, and the seller has capacity `W ≥ 0` with 
 
 Because exact knapsack welfare maximization is NP-hard, Roughgarden's greedy allocation rule
 (`GreedyKnapsack.allocation w W`) trades exact optimality for a simple `1/2`-approximation,
-reusing the canonical tie-broken strict comparison `SingleParameter.MultiUnit.Beats`:
+reusing the canonical tie-broken strict comparison `PriorityOrder.Beats`:
 
 1. Order bidders by decreasing bang-per-buck `fun i => b i / w i`, breaking ties in favour of
-   smaller indices (`MultiUnit.Beats (fun i => b i / w i)`).
+   smaller indices (`PriorityOrder.Beats (fun i => b i / w i)`).
 2. Pack bidders in that order until the first bidder that does not fit and halt (`prefixWinners`:
    equivalently, when `w j > 0`, all bidders whose bang-per-buck prefix fits within `W`).
 3. Return whichever of `prefixWinners` and the highest feasible single bidder (`singleWinners`,
-   ordered by `MultiUnit.Beats b`) achieves larger reported surplus (`greedyWinners`).
+   ordered by `PriorityOrder.Beats b`) achieves larger reported surplus (`greedyWinners`).
 
 This module proves:
 
@@ -85,64 +84,15 @@ public section
 
 namespace Cslib.GameTheory.SingleParameter.GreedyKnapsack
 
-open MultiUnit (Beats beats_irrefl beats_trans beats_trichotomous le_of_beats)
+open PriorityOrder
 
 variable {ι : Type*}
-
-/-! ### Strict linear orders on finite sets -/
-
-private theorem exists_min_of_strictOrder {α : Type*} {r : α → α → Prop}
-    (htrans : ∀ {x y z}, r x y → r y z → r x z)
-    (htrich : ∀ {x y}, x ≠ y → r x y ∨ r y x) {s : Finset α} (hs : s.Nonempty) :
-    ∃ m ∈ s, ∀ x ∈ s, x ≠ m → r m x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => exact absurd hs Finset.not_nonempty_empty
-  | @insert a t ha ih =>
-    rcases t.eq_empty_or_nonempty with rfl | ht
-    · exact ⟨a, Finset.mem_singleton_self a, fun x hx hxa => absurd (Finset.mem_singleton.1 hx) hxa⟩
-    · obtain ⟨m, hm, hmin⟩ := ih ht
-      have ham : a ≠ m := fun h => ha (h ▸ hm)
-      rcases htrich ham with h | h
-      · refine ⟨a, Finset.mem_insert_self a t, fun x hx hxa => ?_⟩
-        have hxt : x ∈ t := (Finset.mem_insert.1 hx).resolve_left hxa
-        rcases eq_or_ne x m with rfl | hxm
-        · exact h
-        · exact htrans h (hmin x hxt hxm)
-      · refine ⟨m, Finset.mem_insert_of_mem hm, fun x hx hxm => ?_⟩
-        rcases Finset.mem_insert.1 hx with rfl | hxt
-        · exact h
-        · exact hmin x hxt hxm
 
 /-! ### Step 1 & Step 2: Bang-per-buck order and prefix packing -/
 
 section Order
 
 variable [LinearOrder ι]
-
-private theorem beats_update_of_ne {s : ι → ℝ} {i x y : ι} {v : ℝ} (hxi : x ≠ i) (hyi : y ≠ i) :
-    Beats (Function.update s i v) x y ↔ Beats s x y := by
-  simp only [Beats, Function.update_of_ne hxi, Function.update_of_ne hyi]
-
-private theorem beats_update_left {s : ι → ℝ} {i x : ι} {v : ℝ} (hv : s i ≤ v)
-    (h : Beats s i x) : Beats (Function.update s i v) i x := by
-  have hxi : x ≠ i := fun hEq => beats_irrefl s i (hEq ▸ h)
-  rw [Beats, Function.update_self, Function.update_of_ne hxi]
-  rcases h with hlt | ⟨heq, hlt⟩
-  · exact Or.inl (hlt.trans_le hv)
-  · rcases hv.lt_or_eq with hlt' | heq'
-    · exact Or.inl (heq ▸ hlt')
-    · exact Or.inr ⟨heq.trans heq', hlt⟩
-
-private theorem beats_of_update_right {s : ι → ℝ} {i x : ι} {v : ℝ} (hv : s i ≤ v)
-    (h : Beats (Function.update s i v) x i) : Beats s x i := by
-  have hxi : x ≠ i := fun hEq => beats_irrefl (Function.update s i v) i (hEq ▸ h)
-  rw [Beats, Function.update_self, Function.update_of_ne hxi] at h
-  rcases h with hlt | ⟨heq, hlt⟩
-  · exact Or.inl (hv.trans_lt hlt)
-  · rcases hv.lt_or_eq with hlt' | heq'
-    · exact Or.inl (heq ▸ hlt')
-    · exact Or.inr ⟨heq'.trans heq, hlt⟩
 
 private theorem div_update_eq (w b : ι → ℝ) (i : ι) (z : ℝ) :
     (fun k => Function.update b i z k / w k) =
@@ -155,7 +105,7 @@ private theorem div_update_eq (w b : ι → ℝ) (i : ι) (z : ℝ) :
 variable [Fintype ι]
 
 /-- Bidders ranked at or before `i` in the bang-per-buck order
-`MultiUnit.Beats (fun j => b j / w j)`. -/
+`PriorityOrder.Beats (fun j => b j / w j)`. -/
 @[expose] noncomputable def densityPrefix (w b : ι → ℝ) (i : ι) : Finset ι :=
   open Classical in insert i (Finset.univ.filter fun j => Beats (fun k => b k / w k) j i)
 
@@ -193,10 +143,7 @@ private theorem prefixWinners_sum_weight_le {w : ι → ℝ} (hw : ∀ k, 0 ≤ 
     (b : ι → ℝ) : ∑ j ∈ prefixWinners w W b, w j ≤ W := by
   rcases (prefixWinners w W b).eq_empty_or_nonempty with h | hne
   · rw [h, Finset.sum_empty]; exact hW
-  · obtain ⟨m, hm, hlast⟩ := exists_min_of_strictOrder
-      (r := fun x y => Beats (fun k => b k / w k) y x)
-      (fun hxy hyz => beats_trans hyz hxy)
-      (fun hne => (beats_trichotomous hne).symm) hne
+  · obtain ⟨m, hm, hlast⟩ := exists_beats_min (fun k => b k / w k) hne
     have hsub : prefixWinners w W b ⊆ densityPrefix w b m := fun x hx => by
       rw [mem_densityPrefix_iff]
       rcases eq_or_ne x m with rfl | hxm
@@ -208,7 +155,7 @@ private theorem prefixWinners_sum_weight_le {w : ι → ℝ} (hw : ∀ k, 0 ≤ 
 /-! ### Step 3: Best feasible single bidder and greedy knapsack rule -/
 
 /-- Bidder `i` is the unique highest-bidding feasible single bidder (`w i ≤ W`), breaking ties in
-favour of smaller indices (`MultiUnit.Beats b`). -/
+favour of smaller indices (`PriorityOrder.Beats b`). -/
 @[expose] def IsBestSingle (w : ι → ℝ) (W : ℝ) (b : ι → ℝ) (i : ι) : Prop :=
   w i ≤ W ∧ ∀ j, w j ≤ W → j ≠ i → Beats b i j
 
@@ -242,8 +189,7 @@ private theorem le_sum_singleWinners {w : ι → ℝ} {W : ℝ} {b : ι → ℝ}
   classical
   let F : Finset ι := Finset.univ.filter fun j => w j ≤ W
   have hF : F.Nonempty := ⟨k, Finset.mem_filter.2 ⟨Finset.mem_univ k, hk⟩⟩
-  obtain ⟨m, hm, hmin⟩ := exists_min_of_strictOrder
-    (r := Beats b) beats_trans beats_trichotomous hF
+  obtain ⟨m, hm, hmin⟩ := exists_beats_max b hF
   have hm_best : IsBestSingle w W b m :=
     ⟨(Finset.mem_filter.1 hm).2,
       fun j hj hjm => hmin j (Finset.mem_filter.2 ⟨Finset.mem_univ j, hj⟩) hjm⟩
@@ -496,8 +442,7 @@ private theorem welfare_le_prefix_add_cutoff {w : ι → ℝ} (hw : ∀ i, 0 < w
           (b k / w k) * (W - ∑ j ∈ prefixWinners w W b, w j) := by
   classical
   set S := prefixWinners w W b
-  obtain ⟨k, hk, hfirst⟩ := exists_min_of_strictOrder
-    (r := Beats (fun r => b r / w r)) beats_trans beats_trichotomous hne
+  obtain ⟨k, hk, hfirst⟩ := exists_beats_max (fun r => b r / w r) hne
   have hk_not : k ∉ S := (Finset.mem_sdiff.1 hk).2
   have hS_beats_k : ∀ j ∈ S, Beats (fun r => b r / w r) j k := fun j hj => by
     have hjk : j ≠ k := fun h => hk_not (h ▸ hj)
@@ -546,8 +491,7 @@ private theorem welfare_le_prefix_add_cutoff {w : ι → ℝ} (hw : ∀ i, 0 < w
       nlinarith [(hy01 j).1]
   have hsum := Finset.sum_le_sum fun j (_ : j ∈ Finset.univ) => hterm j
   simp only [sub_mul, Finset.sum_sub_distrib, Finset.sum_ite_mem, Finset.univ_inter] at hsum
-  have hmul_y : ∑ j : ι, ρ * w j * y j = ρ * ∑ j : ι, w j * y j := by
-    rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun j _ => by ring
+  have hmul_y : ∑ j : ι, ρ * w j * y j = ρ * ∑ j : ι, w j * y j := by sum_ring
   have hmul_S : ∑ j ∈ S, ρ * w j = ρ * ∑ j ∈ S, w j := by rw [Finset.mul_sum]
   rw [hmul_y, hmul_S] at hsum
   have hW_le : ρ * ∑ j : ι, w j * y j ≤ ρ * W := mul_le_mul_of_nonneg_left hy.2 hρ0

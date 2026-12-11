@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -508,20 +509,7 @@ private theorem sum_choose_div_le_rpow {s r k : ℕ} (hk : 1 ≤ k) (hr : k * r 
     rw [le_div_iff₀ hk_pos]
     cast_nlinarith
   have h1 := Cslib.sum_choose_le_exp_mul_pow s r k hk1
-  have hkr : (k : ℝ) ^ r ≤ (k : ℝ) ^ ((s : ℝ) / k) := by
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le hk1 hr_le
-  have hexp : Real.exp ((s : ℝ) / k) = (Real.exp 1) ^ ((s : ℝ) / k) := by
-    rw [← Real.exp_mul, one_mul]
-  calc ∑ j ∈ range (r + 1), (s.choose j : ℝ)
-      ≤ Real.exp ((s : ℝ) / k) * (k : ℝ) ^ r := h1
-    _ ≤ (Real.exp 1) ^ ((s : ℝ) / k) * (k : ℝ) ^ ((s : ℝ) / k) := by
-        rw [← hexp]
-        exact mul_le_mul_of_nonneg_left hkr (Real.exp_pos _).le
-    _ = (Real.exp 1 * k) ^ ((s : ℝ) / k) :=
-        (Real.mul_rpow (Real.exp_pos 1).le hk_pos.le).symm
-    _ ≤ (3 * (k : ℝ)) ^ ((s : ℝ) / k) :=
-        Real.rpow_le_rpow (by positivity) (by nlinarith [Real.exp_one_lt_three]) (by positivity)
+  exact h1.trans (by real_log [Real.exp_one_lt_three])
 
 private theorem packing_sep_of_image {N s k : ℕ} {β : Type*} [DecidableEq β]
     (hk : 1 ≤ k) (C : Finset (Fin s → β)) (embed : (Fin s → β) → (Fin N → ℝ))
@@ -575,36 +563,19 @@ private theorem gv_card_ge_rpow_half {s B c : ℕ} (hB12 : 12 ≤ B)
       have hB1 : ((B - 1 : ℕ) : ℝ) ≤ B := by exact_mod_cast Nat.sub_le B 1
       exact (pow_le_pow_left₀ (Nat.cast_nonneg _) hB1 j).trans
         (pow_le_pow_right₀ (by exact_mod_cast (show 1 ≤ B by omega)) hjr)
-    have h2 : ∑ j ∈ range (r + 1), (s.choose j : ℝ) ≤ (B : ℝ) ^ ((s : ℝ) / 4) := by
-      have h12 : (3 * (4 : ℝ)) ^ ((s : ℝ) / 4) ≤ (B : ℝ) ^ ((s : ℝ) / 4) :=
-        Real.rpow_le_rpow (by norm_num) (by cast_linarith) (by positivity)
-      have hsc : ∑ j ∈ range (r + 1), (s.choose j : ℝ) ≤ (3 * (4 : ℝ)) ^ ((s : ℝ) / 4) := by
-        simpa only [Nat.cast_ofNat] using
-          sum_choose_div_le_rpow (s := s) (r := r) (k := 4) (by omega) (by omega)
-      exact hsc.trans h12
+    have hsc : ∑ j ∈ range (r + 1), (s.choose j : ℝ) ≤ (3 * (4 : ℝ)) ^ ((s : ℝ) / 4) := by
+      simpa only [Nat.cast_ofNat] using
+        sum_choose_div_le_rpow (s := s) (r := r) (k := 4) (by omega) (by omega)
     have hr_le : (r : ℝ) ≤ (s : ℝ) / 4 := by
       have hr4 : 4 * r ≤ s := by omega
       cast_linarith
-    have hBr : (B : ℝ) ^ r ≤ (B : ℝ) ^ ((s : ℝ) / 4) := by
-      rw [← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (show 1 ≤ B by omega)) hr_le
-    calc ∑ j ∈ range (r + 1), ((s.choose j : ℝ) * ((B - 1 : ℕ) : ℝ) ^ j)
-        ≤ (∑ j ∈ range (r + 1), (s.choose j : ℝ)) * (B : ℝ) ^ r := h1
-      _ ≤ (B : ℝ) ^ ((s : ℝ) / 4) * (B : ℝ) ^ ((s : ℝ) / 4) :=
-          mul_le_mul h2 hBr (by positivity) (by positivity)
-      _ = (B : ℝ) ^ ((s : ℝ) / 2) := by
-          rw [← Real.rpow_add hB_pos]
-          congr 1
-          ring
-  have hmul : (B : ℝ) ^ ((s : ℝ) / 2) * (B : ℝ) ^ ((s : ℝ) / 2) ≤
-      (c : ℝ) * (B : ℝ) ^ ((s : ℝ) / 2) := by
-    calc (B : ℝ) ^ ((s : ℝ) / 2) * (B : ℝ) ^ ((s : ℝ) / 2)
-        = (B : ℝ) ^ s := by
-          rw [← Real.rpow_add hB_pos, show (s : ℝ) / 2 + (s : ℝ) / 2 = (s : ℝ) by ring,
-            Real.rpow_natCast]
-      _ ≤ (c : ℝ) * ∑ j ∈ range (r + 1), ((s.choose j : ℝ) * ((B - 1 : ℕ) : ℝ) ^ j) := hreal
-      _ ≤ (c : ℝ) * (B : ℝ) ^ ((s : ℝ) / 2) := mul_le_mul_of_nonneg_left hball (Nat.cast_nonneg _)
-  exact le_of_mul_le_mul_right hmul (Real.rpow_pos_of_pos hB_pos _)
+    exact h1.trans ((mul_le_mul_of_nonneg_right hsc (by positivity)).trans
+      (by real_log [show (3 * (4 : ℝ)) ≤ B by cast_linarith]))
+  have hmul : (B : ℝ) ^ s ≤ (c : ℝ) * (B : ℝ) ^ ((s : ℝ) / 2) :=
+    hreal.trans (mul_le_mul_of_nonneg_left hball (Nat.cast_nonneg _))
+  have hc_pos : (0 : ℝ) < c :=
+    pos_of_mul_pos_left (lt_of_lt_of_le (by positivity) hmul) (by positivity)
+  real_log [hmul]
 
 private noncomputable def blockEmbed (N s B : ℕ) (w : Fin s → Fin B) : Fin N → ℝ := fun j =>
   if h : j.val < s * B then
@@ -764,11 +735,8 @@ private theorem exists_sparse_l1_packing_large {N s : ℕ} (hs : 1 ≤ s) (hbig 
   refine ⟨C.image (blockEmbed N s B), ?_, ?_, ?_, ?_⟩
   · rw [card_image_of_injective C hembed_inj]
     have h2 : (2 : ℝ) ≤ (C.card : ℝ) := by
-      have h12 : (2 : ℝ) ≤ (B : ℝ) ^ ((1 : ℝ) / 2) := by
-        rw [← Real.sqrt_eq_rpow, ← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
-        exact Real.sqrt_le_sqrt (by cast_linarith)
-      exact h12.trans ((Real.rpow_le_rpow_of_exponent_le
-        (by exact_mod_cast (show 1 ≤ B by omega)) (by cast_linarith)).trans hCcard_ge)
+      have hC_pos : (0 : ℝ) < C.card := lt_of_lt_of_le (by positivity) hCcard_ge
+      real_log [hCcard_ge, show (4 : ℝ) ≤ B by cast_linarith, show (1 : ℝ) ≤ s by cast_linarith]
     exact_mod_cast h2
   · rw [card_image_of_injective C hembed_inj]
     have hbase : 1 + (N : ℝ) / (2 * s) ≤ B := by
@@ -781,11 +749,8 @@ private theorem exists_sparse_l1_packing_large {N s : ℕ} (hs : 1 ≤ s) (hbig 
         rw [div_le_div_iff₀ (by positivity) (by norm_num)]
         cast_nlinarith
       cast_linarith
-    calc (1 + (N : ℝ) / (2 * s)) ^ ((s : ℝ) / 8)
-        ≤ (B : ℝ) ^ ((s : ℝ) / 8) := Real.rpow_le_rpow (by positivity) hbase (by positivity)
-      _ ≤ (B : ℝ) ^ ((s : ℝ) / 2) :=
-          Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (show 1 ≤ B by omega)) (by linarith)
-      _ ≤ (C.card : ℝ) := hCcard_ge
+    have hC_pos : (0 : ℝ) < C.card := lt_of_lt_of_le (by positivity) hCcard_ge
+    real_log [hbase, hCcard_ge, show (1 : ℝ) ≤ B by cast_linarith]
   · intro z hz
     obtain ⟨w, _, rfl⟩ := mem_image.1 hz
     exact blockEmbed_norms hs hB_pos hSB w
@@ -813,12 +778,7 @@ private theorem gv_card_bool_ge_seven_pow {s c : ℕ}
     simpa only [Nat.cast_ofNat, show (3 : ℝ) * 8 = 24 by norm_num] using
       sum_choose_div_le_rpow (s := s) (r := r) (k := 8) (by omega) (by omega)
   have h256 : (7 : ℝ) ^ ((s : ℝ) / 8) * (24 : ℝ) ^ ((s : ℝ) / 8) ≤ (2 : ℝ) ^ s := by
-    rw [← Real.mul_rpow (by norm_num) (by norm_num)]
-    have h2s : (2 : ℝ) ^ s = (256 : ℝ) ^ ((s : ℝ) / 8) := by
-      rw [show (256 : ℝ) = (2 : ℝ) ^ (8 : ℝ) by norm_num, ← Real.rpow_mul (by norm_num),
-        show (8 : ℝ) * ((s : ℝ) / 8) = (s : ℝ) by ring, Real.rpow_natCast]
-    rw [h2s]
-    exact Real.rpow_le_rpow (by norm_num) (by norm_num) (by positivity)
+    real_log [show (7 : ℝ) * 24 ≤ 2 ^ 8 by norm_num]
   have hmul : (7 : ℝ) ^ ((s : ℝ) / 8) * (24 : ℝ) ^ ((s : ℝ) / 8) ≤
       (c : ℝ) * (24 : ℝ) ^ ((s : ℝ) / 8) :=
     h256.trans (hreal.trans (mul_le_mul_of_nonneg_left hball (Nat.cast_nonneg _)))
@@ -925,12 +885,9 @@ private theorem exists_sparse_l1_packing_small {N s : ℕ} (hs : 1 ≤ s) (hsN :
         (show 2 = 2 ^ 1 by norm_num).le.trans (Nat.pow_le_pow_right (by omega) hs)
       omega
     · have h7 : (2 : ℝ) ≤ (C.card : ℝ) := by
-        have h1 : (1 : ℝ) ≤ (s : ℝ) / 8 := by
-          have hs8' : 8 ≤ s := by omega
-          cast_linarith
-        have h71 := Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 7) h1
-        rw [Real.rpow_one] at h71
-        linarith
+        have hC_pos : (0 : ℝ) < C.card := lt_of_lt_of_le (by positivity) hCcard_ge
+        real_log [hCcard_ge, show (8 : ℝ) ≤ s by exact_mod_cast (by omega : 8 ≤ s),
+          show (2 : ℝ) ≤ 7 by norm_num]
       exact_mod_cast h7
   · rw [card_image_of_injective C hembed_inj]
     have hbase : 1 + (N : ℝ) / (2 * s) ≤ 7 := by
@@ -1264,11 +1221,9 @@ theorem instance_optimal_l1_l2_measurements_ge {m N s : ℕ} {C : ℝ}
     linarith
   have hcard_le : (1 + (N : ℝ) / (2 * s)) ^ ((s : ℝ) / 8) ≤ (11 + 20 * C) ^ m :=
     hPcard.trans (hpack.trans (pow_le_pow_left₀ (by positivity) hbase_le m))
-  have hlog := Real.log_le_log (Real.rpow_pos_of_pos (by positivity) _) hcard_le
-  rw [Real.log_rpow (by positivity), Real.log_pow] at hlog
   have hlog_pos : 0 < Real.log (11 + 20 * C) := Real.log_pos (by linarith)
   rw [div_le_iff₀ (by positivity)]
-  linarith
+  real_log [hcard_le]
 
 /-- The `m`-th **Gelfand width** `d^m(B₁^N, ℓ₂)` of the unit `ℓ₁` ball in Euclidean `ℓ₂` norm
 ([GarnaevGluskin1984], [FoucartRauhut2013]). -/
@@ -1409,17 +1364,7 @@ private theorem gelfandWidth_kernel_disjoint_packing {m N s : ℕ} {γ : ℝ}
   linarith [hker_scale v hAv]
 
 private theorem two_fifths_le_log_three_halves : (2 / 5 : ℝ) ≤ Real.log (3 / 2) := by
-  rw [Real.le_log_iff_exp_le (by norm_num)]
-  have hexp5 : Real.exp (2 / 5 : ℝ) ^ 5 ≤ (3 / 2 : ℝ) ^ 5 := by
-    rw [← Real.exp_natCast_mul, show (5 : ℕ) * (2 / 5 : ℝ) = (2 : ℕ) * (1 : ℝ) by norm_num,
-      Real.exp_natCast_mul]
-    have h2 : (Real.exp 1) ^ 2 ≤ (2.7182818286 : ℝ) ^ 2 :=
-      pow_le_pow_left₀ (Real.exp_pos 1).le Real.exp_one_lt_d9.le 2
-    norm_num at h2 ⊢
-    linarith
-  by_contra hlt
-  push Not at hlt
-  linarith [pow_lt_pow_left₀ hlt (by norm_num) (by decide : 5 ≠ 0)]
+  real_log [Real.exp_one_lt_d9, show (2.7182818286 : ℝ) ^ 2 ≤ (3 / 2 : ℝ) ^ 5 by norm_num]
 
 private theorem gelfandWidth_log_ratio_of_N_le {N m : ℕ} {γ : ℝ}
     (hm : 1 ≤ m) (hN : 1 ≤ N) (hγ_ge : 1 / Real.sqrt N ≤ γ)
@@ -1440,14 +1385,8 @@ private theorem gelfandWidth_log_ratio_of_N_le {N m : ℕ} {γ : ℝ}
         rw [div_le_div_iff₀ (by positivity) (by norm_num)]
         linarith
       linarith
-    have h47 : Real.log (47 / 2 : ℝ) ≤ 4 := by
-      rw [Real.log_le_iff_le_exp (by norm_num)]
-      have he4 : (2.7 : ℝ) ^ 4 ≤ Real.exp 4 := by
-        rw [show (4 : ℝ) = (4 : ℕ) * (1 : ℝ) by norm_num, Real.exp_natCast_mul]
-        exact pow_le_pow_left₀ (by norm_num) (by linarith [Real.exp_one_gt_d9]) 4
-      norm_num at he4 ⊢
-      linarith
-    exact (Real.log_le_log (by positivity) harg).trans h47
+    real_log [harg, show (47 / 2 : ℝ) ≤ (2.7 : ℝ) ^ 4 by norm_num,
+      show (2.7 : ℝ) ≤ Real.exp 1 by linarith [Real.exp_one_gt_d9]]
   have hγ2 : 1 / (N : ℝ) ≤ γ ^ 2 := by
     have h := pow_le_pow_left₀ (by positivity) hγ_ge 2
     rwa [div_pow, one_pow, Real.sq_sqrt hN_pos.le] at h
@@ -1617,16 +1556,8 @@ theorem gelfandWidth_l1_l2_ge {N m : ℕ} (hm : 1 ≤ m) (hmN : m < N) :
     (fun z hz => ⟨(hPprop z hz).2.1.le, (hPprop z hz).2.2.le⟩) (by norm_num : (0 : ℝ) < 1 / 8) hdisj
   have hcard_le : (1 + (N : ℝ) / (2 * s)) ^ ((s : ℝ) / 8) ≤ (9 : ℝ) ^ m := by
     simpa only [show (1 : ℝ) + 1 / (1 / 8 : ℝ) = 9 by norm_num] using hPcard.trans hpack
-  have hlog_raw := Real.log_le_log (Real.rpow_pos_of_pos (by positivity) _) hcard_le
-  rw [Real.log_rpow (by positivity), Real.log_pow] at hlog_raw
-  have hlog9 : 8 * Real.log 9 ≤ 18 := by
-    have h9 : Real.log 9 = 2 * Real.log 3 := by
-      rw [show (9 : ℝ) = 3 ^ (2 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    linarith [Real.log_three_lt_d9]
   have hmaster : (s : ℝ) * Real.log (1 + (N : ℝ) / (2 * s)) ≤ 18 * m := by
-    have hm_nn : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-    nlinarith [Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 9)]
+    real_log [hcard_le, Real.log_three_lt_d9]
   have hsq := gelfandWidth_log_ratio_of_master hm hs1 hsN hγ_pos hγ_ge_invSqrtN rfl hs₀_ge hmaster
   refine (mul_le_mul_of_nonneg_left (min_le_right _ _) (by norm_num)).trans ?_
   have h1 := Real.sqrt_le_sqrt hsq

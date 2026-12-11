@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.CopyFilter
+import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import Mathlib.Data.List.Flatten
@@ -141,7 +142,7 @@ theorem sumScopeLen_realizes :
   unfold sumScopeLen
   realize
   obtain ⟨bucket, hlen, hb, hfit_K⟩ := h
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j st t => t = s ∧ ∃ rem, rem.length = j ∧ HoldsFactorList st.1 rem s ∧
       st.2 + (rem.flatMap FactorTable.scope).length = (bucket.flatMap FactorTable.scope).length)
     (fun j st _ ⟨rfl, rem, hrem_l, hrem_h, hsum⟩ => ?_)
@@ -152,8 +153,8 @@ theorem sumScopeLen_realizes :
   simp only [List.length_cons, Nat.add_right_cancel_iff, List.flatMap_cons, List.length_append]
     at hrem_l hsum
   obtain ⟨hf, hrest⟩ := hrem_h
-  exact ⟨⟨hmem.frontier_fits.of_le (by have := hf.1; omega), hmem.frontier_fits.of_le hf.1,
-    hfit_K.of_le (by rw [hf.2.1]; omega)⟩, rfl, rest, hrem_l, hrest,
+  exact ⟨⟨by fits [hmem.frontier_fits, hf.1], by fits [hmem.frontier_fits, hf.1],
+    by fits [hf.2.1]⟩, rfl, rest, hrem_l, hrest,
     Nat.add_assoc .. ▸ hf.2.1 ▸ hsum⟩
 
 /-- Arguments for concatenating all bucket scopes into a scratch buffer. -/
@@ -174,7 +175,7 @@ instance : WordEncoding FlattenArgs := ⟨3, encFlattenArgs⟩
 private def flattenStep (p : Unit × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
   Memory.read p.2.1 >>= fun scPtr =>
   Memory.read (p.2.1 + 1) >>= fun scLen =>
-  copyWords ⟨scPtr, p.2.2, scLen⟩ >>= fun _ =>
+  Memory.copy scPtr p.2.2 scLen >>= fun _ =>
   pure (p.2.1 + 4, p.2.2 + scLen)
 
 /-- Concatenate every factor scope in a bucket into one flat word buffer. -/
@@ -182,18 +183,6 @@ def flattenScopes (args : FlattenArgs) : Memory.Prog ℕ :=
   Memory.allocDirty args.flatLen >>= fun flatPtr =>
   iterate flattenStep () args.bucketLen (args.bucketPtr, flatPtr) >>= fun _ =>
   pure flatPtr
-
-/-- `copyWords` as a framed triple, from its older specification. -/
-private theorem copyWords_framed {w : ℕ} (args : CopyArgs) {xs : List ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hxs : Block.HoldsList args.src xs s.mem)
-    (hlen : xs.length = args.len) (hsd : args.src + args.len ≤ args.dst)
-    (hdst : args.dst + args.len ≤ s.frontier) :
-    Memory.FramedTriple w s (copyWords args) (2 * args.len) (Set.Ici args.dst) fun _ t =>
-      t.frontier = s.frontier ∧ Block.HoldsList args.dst xs t.mem ∧ Memory.WellFormed w t := by
-  obtain ⟨hv, hfr, hpres, hh⟩ := copyWords_spec args hwf hxs hlen hsd le_rfl hdst
-  exact framedTriple_iff_realization.mpr ⟨hv, copyWords_cost args s,
-    ⟨hfr.ge, fun a _ ha => hpres.2.2 a (by simpa using ha)⟩, hfr, hh,
-    wellFormed_clientState hwf hv⟩
 
 /-- Invariant of the loop of `flattenScopes` after `k` descriptors, for the input state `s`: the
 scopes of the first `k` factors are concatenated at `s.frontier`. -/
@@ -237,17 +226,32 @@ private theorem flattenStep_framed {w L maxScope k : ℕ} {bucket : List (Factor
   have hsc1 := hsc.1
   have hm0 := hpres.2.2 cur (by omega)
   have hm1 := (hpres.2.2 (cur + 1) (by omega)).trans hsl
-  have hcw := copyWords_framed (w := w) ⟨t.mem cur,
-    s.frontier + ((bucket.take k).flatMap FactorTable.scope).length, t.mem (cur + 1)⟩ hwf_t
-    (xs := bucket[k].scope) (hm0 ▸ hsc.2.frame fun a _ ha => hpres.2.2 a (by omega)) hm1.symm
-    (by dsimp only; omega) (by dsimp only; omega)
-  obtain ⟨-, -, hmod', hfr', hh', hwf'⟩ := framedTriple_iff_realization.mp hcw
+  have hxs_t : Block.HoldsList (t.mem cur) bucket[k].scope t.mem :=
+    hm0 ▸ hsc.2.frame fun a _ ha => hpres.2.2 a (by omega)
+  let dstBase := s.frontier + ((bucket.take k).flatMap FactorTable.scope).length
+  have hcw : Memory.FramedTriple w t
+      (Memory.copy (t.mem cur) dstBase (t.mem (cur + 1)))
+      (2 * t.mem (cur + 1)) (Set.Ici dstBase)
+      fun _ t' => t'.frontier = t.frontier ∧
+        Block.HoldsList dstBase bucket[k].scope t'.mem ∧ Memory.WellFormed w t' :=
+    ((Memory.FramedTriple.copy (w := w) (s := t)
+      (src := t.mem cur) (dst := dstBase) (n := t.mem (cur + 1))
+      (Or.inl (by dsimp only [dstBase]; omega)) (by omega)
+      (by dsimp only [dstBase]; omega) (fun i _ => hwf_t.mem_fits _)
+      (Q := fun _ t' => t'.frontier = t.frontier ∧
+        Block.HoldsList dstBase bucket[k].scope t'.mem)
+      ⟨rfl, fun ⟨i, hi⟩ => by
+        dsimp only [Block.read]
+        rw [ArrayCopy.copyPrefix_read (hm1.symm ▸ hi)]
+        exact hxs_t ⟨i, hi⟩⟩).wellFormed hwf_t).weaken
+      (fun _ ha => ha.1) fun _ _ ⟨⟨hfr', hh'⟩, hwf'⟩ _ => ⟨hfr', hh', hwf'⟩
+  obtain ⟨_, t', -, -, hcw_eq, hmod', hfr', hh', hwf'⟩ := hcw.exists_eq
   have hfm := hmax _ (List.getElem_mem hk)
   dsimp only [flattenStep]
   framed_triple
-  · refine ⟨hwf', hfr'.trans hfr_t, by rw [htk, List.length_append, hm1, Nat.add_assoc], hrest,
-      htk ▸ Block.holdsList_append_iff.mpr
-        ⟨hacc.frame fun a _ ha => hmod'.2 a (by omega) (not_le.mpr ha), hh'⟩⟩
+  exact ⟨hwf', hfr'.trans hfr_t, by rw [htk, List.length_append, hm1, Nat.add_assoc], hrest,
+    htk ▸ Block.holdsList_append_iff.mpr
+      ⟨hacc.frame fun a _ ha => hmod'.2 a (by omega) (not_le.mpr ha), hh'⟩⟩
 
 theorem flattenScopes_spec {w : ℕ} {args : FlattenArgs} {bucket : List (FactorTable ℕ ℕ)}
     {maxScope : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w s)
@@ -274,16 +278,15 @@ theorem flattenScopes_spec {w : ℕ} {args : FlattenArgs} {bucket : List (Factor
       (fun k hk _ t hinv hmod => ⟨trivial, flattenStep_framed (by omega) hflat hmax
         (preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩) hinv⟩)
       fun _ _ h _ => h
+    obtain ⟨_, _, -, -, hloop_eq, -, _, hfr, _, _, hh⟩ := hloop.exists_eq
     unfold flattenScopes
-    exact Memory.FramedTriple.mono (c := (2 + 2 * maxScope) * args.bucketLen + 0 + 1)
-      (Memory.FramedTriple.allocDirty_bind hfit (Memory.FramedTriple.call hloop subset_rfl
-        fun _ t ⟨_, hfr, _, _, hh⟩ _ => Memory.FramedTriple.pure ⟨hfr, rfl, by
-          rw [← hlen, List.take_length] at hh
-          rw [HoldsIn, hfr, hflat]; exact ⟨le_rfl, hh⟩⟩)) (by rw [Nat.mul_comm]; omega)
-      fun _ _ => id
-  obtain ⟨hv, hc, hm, hfr, hres, hholds⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hres, hres ▸ hholds,
-    hc⟩
+    framed_triple
+    · rw [← hlen, List.take_length] at hh
+      exact ⟨hfr, rfl, ⟨by omega, hh⟩⟩
+    · rw [Nat.mul_comm]
+      omega
+  obtain ⟨hv, hc, hm, hfr, hres, hh⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hres, hres ▸ hh, hc⟩
 
 theorem flattenScopes_realizes :
     Realizes .exact flattenScopes WordEncoding.encode WordEncoding.encode
@@ -293,7 +296,7 @@ theorem flattenScopes_realizes :
           (bucket.flatMap FactorTable.scope).length = args.flatLen)
       (fun _ _ => 0) := by
   unfold flattenScopes
-  realize [copyWords_realizes]
+  realize [realizes_copy]
   obtain ⟨hfit, bucket, hlen, hb, hflat⟩ := h
   have hscK (f) (hf : f ∈ bucket) : f.scope.length ≤ d.flatLen := hflat ▸ by
     rw [List.length_flatMap]; exact List.le_sum_of_mem (List.mem_map_of_mem hf)
@@ -311,10 +314,10 @@ theorem flattenScopes_realizes :
   have hfl := (flatMap_take_succ (by omega : k < bucket.length)).2
   have hm0 : t.mem st.1 = s.mem st.1 := hpres.2.2 _ (by omega)
   have hm1 := (hpres.2.2 (st.1 + 1) (by omega)).trans hsl
-  have hfit1 : Fits w (st.2 + t.mem (st.1 + 1)) := hm1 ▸ hfit.of_le (by omega)
+  have hfit1 : Fits w (st.2 + t.mem (st.1 + 1)) := by fits [hm1]
   dsimp only
-  exact ⟨hfit.of_le (by omega),
-    ⟨hm0 ▸ hm1 ▸ hfit.of_le (hsc.1.trans (Nat.le_add_right _ _)), hfit1⟩,
-    hfit.of_le (by omega), hfit1⟩
+  exact ⟨by fits,
+    ⟨hm0 ▸ hm1 ▸ hsc.1.trans (by omega), by omega⟩,
+    by fits, hfit1⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

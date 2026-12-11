@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Grothendieck
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 public import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Tactic.Ring
 
 /-!
@@ -91,39 +92,18 @@ theorem min_eigenvalue_mul_card_le_card_mul_sq_matrixDiscrepancy {m n : Type*} [
     (hμ : ∀ k : n, μ ≤ (Matrix.isHermitian_conjTranspose_mul_self A).eigenvalues k) :
     μ * (Fintype.card n : ℝ) ≤ (Fintype.card m : ℝ) * (matrixDiscrepancy A) ^ 2 := by
   let hH : (Aᵀ * A).IsHermitian := Matrix.isHermitian_conjTranspose_mul_self A
+  let U : Matrix n n ℝ := hH.eigenvectorUnitary
+  have hUU : (Uᴴ)ᴴ * Uᴴ = 1 := by
+    rw [Matrix.conjTranspose_conjTranspose]
+    exact Unitary.coe_mul_star_self hH.eigenvectorUnitary
   refine mul_card_le_card_mul_sq_matrixDiscrepancy A fun v => ?_
-  let b := hH.eigenvectorBasis
-  let x : EuclideanSpace ℝ n := WithLp.toLp 2 v
-  have hspec_quad :
-      v ⬝ᵥ ((Aᵀ * A).mulVec v) = ∑ k : n, hH.eigenvalues k * (inner ℝ (b k) x) ^ 2 := by
-    have hx_eq : v = ∑ k : n, inner ℝ (b k) x • (b k).ofLp := by
-      have hrepr := (b.sum_repr' x).symm
-      ext j
-      have h1 := congrArg (fun u : EuclideanSpace ℝ n => u.ofLp j) hrepr
-      simpa only [x, WithLp.ofLp_sum, WithLp.ofLp_smul, Finset.sum_apply, Pi.smul_apply,
-        smul_eq_mul] using h1
-    have hmul :
-        (Aᵀ * A).mulVec v = ∑ k : n, (inner ℝ (b k) x * hH.eigenvalues k) • (b k).ofLp := by
-      conv_lhs => rw [hx_eq]
-      rw [Matrix.mulVec_sum]
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [Matrix.mulVec_smul, hH.mulVec_eigenvectorBasis k, smul_smul]
-    rw [hmul, dotProduct_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [dotProduct_smul, smul_eq_mul]
-    have hinner : v ⬝ᵥ (b k).ofLp = inner ℝ (b k) x := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct]
-      simp only [star_trivial, x]
-    rw [hinner]
-    ring
-  have hnorm_eq : ∑ j : n, v j ^ 2 = ∑ k : n, (inner ℝ (b k) x) ^ 2 := by
-    have h1 : ‖x‖ ^ 2 = ∑ j : n, v j ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq]
-      exact Finset.sum_congr rfl fun j _ => by simp only [x, Real.norm_eq_abs, sq_abs]
-    have h2 : ‖x‖ ^ 2 = ∑ k : n, ‖inner ℝ (b k) x‖ ^ 2 :=
-      (b.sum_sq_norm_inner_right x).symm
-    rw [← h1, h2]
-    exact Finset.sum_congr rfl fun k _ => by simp only [Real.norm_eq_abs, sq_abs]
+  have hspec_quad : v ⬝ᵥ ((Aᵀ * A).mulVec v) = ∑ k : n, hH.eigenvalues k * (Uᴴ *ᵥ v) k ^ 2 := by
+    have h := hH.re_star_dotProduct_cfc_mulVec id v
+    rw [cfc_id ℝ _ hH.isSelfAdjoint] at h
+    simpa only [U, RCLike.re_to_real, star_trivial, id_eq, Real.norm_eq_abs, sq_abs] using h
+  have hnorm_eq : ∑ j : n, v j ^ 2 = ∑ k : n, (Uᴴ *ᵥ v) k ^ 2 := by
+    simpa only [Real.norm_eq_abs, abs_mul_abs_self, RCLike.re_to_real, star_trivial, dotProduct,
+      sq] using (Matrix.sum_norm_sq_isometry_mulVec hUU v).symm
   rw [sum_sq_mulVec_eq_dotProduct_gram A v, hspec_quad, hnorm_eq, Finset.mul_sum]
   exact Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (hμ k) (sq_nonneg _)
 

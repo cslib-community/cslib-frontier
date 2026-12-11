@@ -44,6 +44,8 @@ is certified separately in `Computability.Probabilistic.Repeat`.
 * `Cslib.ProbComp.eval_replicate_of_uniform`: realize the joint law from independent finite seeds.
 * `Cslib.ProbComp.eval_replicate_of_uniformList`: collect independent draws from one flat bit list.
 * `Cslib.ProbComp.eval_replicate_sampleList`: independent fair-bit words form a uniform vector.
+* `Cslib.ProbComp.eval_replicate_sampleList_flatten`: flattening independent fair-bit words gives
+  a uniform word.
 * `Cslib.ProbComp.toOuterMeasure_replicate_forall`: all runs pass a test with the power of the
   one-run probability.
 
@@ -280,6 +282,26 @@ theorem eval_replicate_sampleList (count width : ℕ) :
         fun words => (List.ofFn words).map List.ofFn := by
   rw [eval_replicate_of_uniform count _ List.ofFn (BitString.eval_sampleList width)]
   simp only [List.map_ofFn, Function.comp_def]
+
+/-- Flattening `count` independent fair-bit words of length `width` gives a uniform word of
+length `count * width`. -/
+theorem eval_replicate_sampleList_flatten (count width : ℕ) :
+    (eval (OracleComp.replicate count (BitString.sampleList width))).map List.flatten =
+      BitString.uniformList (count * width) := by
+  induction count with
+  | zero => simp
+  | succ count ih =>
+    simp only [OracleComp.replicate_succ, eval_bind, BitString.eval_sampleList, eval_map,
+      PMF.map_bind]
+    rw [Nat.succ_mul, Nat.add_comm, BitString.uniformList_add]
+    refine congrArg _ (funext fun hd => ?_)
+    have hmap : PMF.map List.flatten (PMF.map (List.cons hd)
+          (eval (OracleComp.replicate count (BitString.sampleList width)))) =
+        ((eval (OracleComp.replicate count (BitString.sampleList width))).map List.flatten).map
+          (hd ++ ·) := by
+      rw [PMF.map_comp, PMF.map_comp]
+      rfl
+    rw [hmap, ih]
 
 /-- Every one of `n` independent runs satisfies a test with the `n`-th power of the probability
 of one run. -/

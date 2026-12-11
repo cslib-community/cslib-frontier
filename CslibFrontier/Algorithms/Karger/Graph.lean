@@ -16,6 +16,7 @@ import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Choose
 
 /-!
@@ -315,11 +316,7 @@ theorem surviving_card_eq {k : ℕ} {W : Fin k → Fin k → ℕ} (hW : IsMultig
     (B : Finset (Fin k)) :
     (Finset.univ.filter fun r : Fin (totalDoubledWeight W) => SampleSurvives W B r).card =
       totalDoubledWeight W - 2 * cutWeight W B := by
-  have hpart := Finset.card_filter_add_card_filter_not
-    (s := (Finset.univ : Finset (Fin (totalDoubledWeight W)))) (fun r => SampleSurvives W B r)
-  rw [Finset.card_univ, Fintype.card_fin, crossing_card_eq hW B] at hpart
-  have := two_mul_cutWeight_le_totalDoubledWeight hW B
-  omega
+  rw [Finset.card_filter_eq_sub, Finset.card_univ, Fintype.card_fin, crossing_card_eq hW B]
 
 /-- One-step survival probability lower bound: if `k ≥ 2`, `0 < totalDoubledWeight W`, and
 `k * cutWeight W B ≤ totalDoubledWeight W`, then a uniform sample `r : Fin (totalDoubledWeight W)`

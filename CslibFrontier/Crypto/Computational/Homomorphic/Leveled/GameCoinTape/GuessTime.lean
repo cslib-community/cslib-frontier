@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native costs of the tagged guessing stage
@@ -98,22 +96,19 @@ theorem exists_artifact_time_bound :
         (fun j => P (encModLinkGuessJob j).length * (L j + 1) + Q j) := by
   let ctx := fun j : ModLinkGuessJob => Scheme.linkStateDecoder.decode j.saved
   have hctx : ComputableInPolyTime ctx encModLinkGuessJob Scheme.encLinkState :=
-    Scheme.linkStateDecoder.computableInPolyTime.comp (by fun_prop)
-  dsimp only [Scheme.encLinkState] at hctx
-  have htarget := hctx.snd'.snd'.snd'.fst'.prod ((ComputableInPolyTime.bitsReplicate false).comp
-    (ComputableInPolyTime.length_bits.comp hctx.snd'.snd'.fst'.snd'))
+    Scheme.linkStateDecoder.computableInPolyTime.comp (by realize_ppt)
   have hpublic : ComputableInPolyTime (fun j => (keys (ctx j)).map Prod.fst)
-      encModLinkGuessJob (encList encBits) :=
-    (ComputableInPolyTime.map (ComputableInPolyTime.fst encBits encBits)).comp
-      ((ComputableInPolyTime.listAppend (encProd encBits encBits)).comp
-        (hctx.snd'.fst'.prod (ComputableInPolyTime.cons' hctx.snd'.snd'.fst'
-          (ComputableInPolyTime.cons' htarget hctx.snd'.snd'.snd'.snd'.fst'))))
+      encModLinkGuessJob (encList encBits) := by
+    realize_ppt [keys, replacement]
   obtain ⟨P, hP, hsplice⟩ := exists_spliceEncryptedKeyLinkCoins_time_bound
     (n := fun j : ModLinkGuessJob => j.primitive.n) (width := fun j => j.primitive.encCoins)
-    (capacity := fun j => j.primitive.capacity) (by fun_prop) (by fun_prop) (by fun_prop)
-    hctx.snd'.snd'.snd'.snd'.snd' hctx.snd'.fst' hctx.snd'.snd'.snd'.snd'.fst'
-    hctx.snd'.snd'.fst' htarget (challenge := ModLinkGuessJob.challenge)
-    (tape := ModLinkGuessJob.seed) (by fun_prop) (by fun_prop)
+    (capacity := fun j => j.primitive.capacity) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (cut := fun j => (ctx j).2.2.2.2.2) (before := fun j => (ctx j).2.1)
+    (after := fun j => (ctx j).2.2.2.2.1) (predecessor := fun j => (ctx j).2.2.1)
+    (next := fun j => replacement (ctx j))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt [replacement]) (challenge := ModLinkGuessJob.challenge)
+    (tape := ModLinkGuessJob.seed) (by realize_ppt) (by realize_ppt)
   obtain ⟨T, S, ⟨U, hU, hT⟩, ⟨V, hV, hS⟩, hpub⟩ := hpublic.exists_computableInO
   refine ⟨fun x => P x + U x + V x, by fun_prop, ?_⟩
   intro evalE TE SE he R Q L W hw ht hs hl
@@ -236,23 +231,27 @@ theorem artifact_size_of_exact_seed (E : Scheme)
 
 end ModLinkGuessJob
 
-/-- Raw input of the original tagged guessing stage. -/
-abbrev ModLeveledGuessInput := ModLeveledGameParameters × List Bool × List Bool × List Bool
-
 /-- The artifact and suffix supplied to the adaptive public-key game. -/
-abbrev ModLeveledGuessTestInput :=
-  (ℕ × List (List Bool) × List (List (List Bool))) × ℕ × ℕ × List Bool
+structure ModLeveledGuessTestInput where
+  /-- Security parameter and structured public artifact `(publicKeys, encryptedLinks)`. -/
+  instanceArg : ℕ × List (List Bool) × List (List (List Bool))
+  /-- Bits allocated to the adaptive choice stage. -/
+  chooseCoins : ℕ
+  /-- Bits allocated to one bit encryption. -/
+  encCoins : ℕ
+  /-- Remaining raw adversary tape suffix. -/
+  tape : List Bool
 
-/-- Encoding expected by the charged adaptive public-key game. -/
-abbrev encModLeveledGuessTestInput := encProd (encProd encUnary encPublicKey)
-  (encProd encUnary (encProd encUnary encBits))
+/-- Right-nested encoding of `(n, artifact)`, unary `chooseCoins` and `encCoins`, and raw `tape`. -/
+enc_structure encModLeveledGuessTestInput : ModLeveledGuessTestInput where
+  instanceArg : (encProd encUnary encPublicKey), chooseCoins : encUnary, encCoins : encUnary,
+  tape : encBits
 
 namespace ModLeveledGuessInput
 
 /-- Only primitive parameters and the untagged saved link state enter the decoder's polynomial. -/
-@[expose] def core (x : ModLeveledGuessInput) :=
-  let (p, state, _, _) := x
-  (p.primitive, state.tail.tail)
+@[expose] def core (x : ModLeveledGuessInput) : ModLeveledPrimitiveParameters × List Bool :=
+  (x.parameters.primitive, x.state.tail.tail)
 
 /-- Enabled flag and encryption prefix length decoded from the saved link context. -/
 @[expose] def spliceLayout (p : ModLeveledPrimitiveParameters × List Bool) : Bool × ℕ :=
@@ -262,31 +261,29 @@ namespace ModLeveledGuessInput
 
 /-- The splice consumes the designated prefix of the actual tape. -/
 @[expose] def job (x : ModLeveledGuessInput) : ModLinkGuessJob :=
-  let (p, state, challenge, tape) := x
-  ⟨p.primitive, state.tail.tail, challenge, tape.take (spliceLayout (core x)).2⟩
+  ⟨x.parameters.primitive, x.state.tail.tail, x.challenge,
+    x.tape.take (spliceLayout (core x)).2⟩
 
 /-- Active-world input retains the adversary suffix after the actual splice. -/
 @[expose] def testArg (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
     (x : ModLeveledGuessInput) : ModLeveledGuessTestInput :=
-  let (p, _, _, tape) := x
-  ((p.primitive.n, (job x).artifact evalE), p.chooseCoins, p.primitive.encCoins,
-    tape.drop (spliceLayout (core x)).2)
+  ⟨(x.parameters.primitive.n, (job x).artifact evalE), x.parameters.chooseCoins,
+    x.parameters.primitive.encCoins, x.tape.drop (spliceLayout (core x)).2⟩
 
 /-- The zero-link branch sends only the designated guessing prefix to the adversary. -/
 @[expose] def directArg (x : ModLeveledGuessInput) :=
-  let (p, state, challenge, tape) := x
-  ((p.primitive.n, state.tail.tail, false :: challenge), tape.take p.guessCoins)
+  ((x.parameters.primitive.n, x.state.tail.tail, false :: x.challenge),
+    x.tape.take x.parameters.guessCoins)
 
 /-- Branch-sensitive resource bound. The decoder runs only on link tags, and each enabled
 link charges the actual spliced artifact and the matching adaptive game. -/
 @[expose] def cost (P : ℕ → ℕ) (A : ModLinkGuessJob → ℕ)
     (G : (ℕ × List Bool × List Bool) × List Bool → ℕ) (H : Bool → ModLeveledGuessTestInput → ℕ)
     (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool) (x : ModLeveledGuessInput) : ℕ :=
-  let (_, state, _, _) := x
   (encModLeveledGuessReplay x).length +
-    if state.headD true then (if state.tail.headD true then 0 else G (directArg x))
+    if x.state.headD true then (if x.state.tail.headD true then 0 else G (directArg x))
     else P (encProd encModLeveledPrimitiveParameters encBits (core x)).length +
-      if (spliceLayout (core x)).1 then A (job x) + H (state.tail.headD true) (testArg evalE x)
+      if (spliceLayout (core x)).1 then A (job x) + H (x.state.tail.headD true) (testArg evalE x)
       else 0
 
 /-- Native tag dispatch. Only an enabled encrypted link computes its artifact, and the direct
@@ -303,30 +300,15 @@ theorem exists_dispatch_time_bound :
       ComputableInO (fun p => evalGu p.1 p.2) (encProd (encKeyedInput encBits) encBits)
         encBool TG SG →
       (∀ bit, ComputableInO (fun p : ModLeveledGuessTestInput =>
-        publicKeyGameCoins evalCh evalE evalGu bit p.2.1 p.2.2.1 p.1 p.2.2.2)
+        publicKeyGameCoins evalCh evalE evalGu bit p.chooseCoins p.encCoins p.instanceArg p.tape)
         encModLeveledGuessTestInput encBool (TH bit) (SH bit)) →
-      ComputableInO (fun x : ModLeveledGuessInput => x.1.guess evalCh evalE evalGu
-        x.2.1 x.2.2.1 x.2.2.2) encModLeveledGuessReplay encBool
+      ComputableInO (fun x : ModLeveledGuessInput =>
+        x.parameters.guess evalCh evalE evalGu x.state x.challenge x.tape)
+        encModLeveledGuessReplay encBool
         (cost P TA TG TH evalE) (cost P SA SG SH evalE) := by
   let coreEnc := encProd encModLeveledPrimitiveParameters encBits
-  let ctx := fun p : ModLeveledPrimitiveParameters × List Bool => Scheme.linkStateDecoder.decode p.2
-  have hd : ComputableInPolyTime ctx coreEnc Scheme.encLinkState :=
-    Scheme.linkStateDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
-  dsimp only [Scheme.encLinkState] at hd
-  have hb := (ComputableInPolyTime.length (encProd encBits encBits)).comp hd.snd'.fst'
-  have ha := (ComputableInPolyTime.length (encProd encBits encBits)).comp
-    hd.snd'.snd'.snd'.snd'.fst'
-  have hcap : ComputableInPolyTime (fun p => p.1.capacity) coreEnc encUnary := by
-    dsimp [coreEnc]
-    fun_prop
-  have hec : ComputableInPolyTime (fun p => p.1.encCoins) coreEnc encUnary := by
-    dsimp [coreEnc]
-    fun_prop
-  have hcount : ComputableInPolyTime
-      (fun p => (((ctx p).2.1.length + (ctx p).2.2.2.2.1.length + 1) * p.1.capacity - 1) *
-        p.1.encCoins) coreEnc encUnary := by fun_prop
-  have hlayout : ComputableInPolyTime spliceLayout coreEnc (encProd encBool encUnary) :=
-    hd.fst'.prod hcount
+  have hlayout : ComputableInPolyTime spliceLayout coreEnc (encProd encBool encUnary) := by
+    realize_ppt [spliceLayout, coreEnc]
   obtain ⟨T, S, ⟨U, hU, ht⟩, ⟨V, hV, hs⟩, hl⟩ := hlayout.exists_computableInO
   let P := fun n => U n + V n
   have hl' := hl.mono 1
@@ -335,9 +317,7 @@ theorem exists_dispatch_time_bound :
     (fun p => by have h := hs p; dsimp only [Function.comp_apply] at h; dsimp [P]; omega)
   refine ⟨P, by dsimp [P]; fun_prop, ?_⟩
   intro evalCh evalE evalGu TA SA TG SG TH SH hart hg htest
-  let payload := encProd encBits (encProd encBits encBits)
-  have hm := ComputableInO.fst encModLeveledGameParameters payload
-  have hrest := ComputableInO.snd encModLeveledGameParameters payload
+  have hm := encModLeveledGuessReplay_parameters_inO
   have hp := encModLeveledGameParameters_primitive_inO.comp_linear hm
   have hn := encModLeveledPrimitiveParameters_n_inO.comp_linear hp
   have hqe := encModLeveledPrimitiveParameters_encCoins_inO.comp_linear hp
@@ -346,28 +326,28 @@ theorem exists_dispatch_time_bound :
   have hhead := ComputableInO.of_linear
     (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) true)
   have htail := ComputableInO.of_linear (ComputableInDegree.tail (enc₁ := encBool) (enc := encBits))
-  have hfirst := hhead.comp_linear hrest.fst'
-  have htail1 := htail.comp_linear hrest.fst'
+  have hstate := encModLeveledGuessReplay_state_inO
+  have hfirst := hhead.comp_linear hstate
+  have htail1 := htail.comp_linear hstate
   have hsecond := hhead.comp_linear htail1
   have hsaved := htail.comp_linear htail1
-  have hct := hrest.snd'.fst'
-  have htape := hrest.snd'.snd'
+  have hct := encModLeveledGuessReplay_challenge_inO
+  have htape := encModLeveledGuessReplay_tape_inO
   have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
   have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
   have hlc := hl'.comp (hp.prod hsaved)
   have hjob := encModLinkGuessJob_mk_inO hp hsaved hct (htake.comp_linear (htape.prod hlc.snd'))
-  have harg := (hn.prod (hart.comp hjob)).prod
-    (hch.prod (hqe.prod (hdrop.comp_linear (htape.prod hlc.snd'))))
+  have harg := encModLeveledGuessTestInput_mk_inO (hn.prod (hart.comp hjob)) hch hqe
+    (hdrop.comp_linear (htape.prod hlc.snd'))
   have htag := (ComputableInO.constZero (encMid := encBits) [false]).append (encOut := encBits)
-    (g := fun x => false :: x.2.2.1) hct (fun _ => rfl)
+    (g := fun x : ModLeveledGuessInput => false :: x.challenge) hct (fun _ => rfl)
   have hdirect := hg.comp ((hn.prod (hsaved.prod htag)).prod (htake.comp_linear (htape.prod hgu)))
   have hfalse := ComputableInO.constZero
     (encIn := encModLeveledGuessReplay) (encMid := encBool) false
   have hlink (bit : Bool) := hlc.fst'.ite ((htest bit).comp harg) hfalse
   have hall := hfirst.ite (hsecond.ite hfalse hdirect) (hsecond.ite (hlink true) (hlink false))
   apply hall.mono 32 <;> rintro ⟨p, state, challenge, tape⟩ <;>
-    dsimp only [Function.comp_apply, cost, core, job, testArg, directArg, encModLeveledGuessReplay,
-      coreEnc, payload] <;>
+    dsimp only [Function.comp_apply, cost, core, job, testArg, directArg, coreEnc] <;>
     by_cases h₁ : state.headD true = true <;> by_cases h₂ : state.tail.headD true = true <;>
     by_cases h₃ : (spliceLayout (p.primitive, state.tail.tail)).1 = true <;>
     simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ h₃ <;>
@@ -380,12 +360,13 @@ theorem exists_dispatch_time_bound :
     (bit : Bool) (p : ModLeveledGuessTestInput)
     (use : ((ℕ × List Bool) × List Bool) → ((ℕ × List Bool × Bool) × List Bool) →
       ((ℕ × List Bool × List Bool) × List Bool) → α) : α :=
-  let ((n, artifact), qCh, qE, tape) := p
-  let c := ((n, encPublicKey artifact), tape.take qCh)
+  let (n, artifact) := p.instanceArg
+  let c := ((n, encPublicKey artifact), p.tape.take p.chooseCoins)
   let (messages, saved) := evalCh c.1 c.2
-  let rest := tape.drop qCh
-  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1), rest.take qE)
-  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop qE)
+  let rest := p.tape.drop p.chooseCoins
+  let e := ((n, artifact.1.getD 0 [], if bit then messages.2 else messages.1),
+    rest.take p.encCoins)
+  let g := ((n, saved, false :: evalE e.1 e.2), rest.drop p.encCoins)
   use c e g
 
 /-- Adaptive primitive, choice and guess clocks at the inputs actually evaluated in one
@@ -431,8 +412,9 @@ theorem exists_guess_time_bound :
         encBits TE SE →
       ComputableInO (fun p => evalGu p.1 p.2) (encProd (encKeyedInput encBits) encBits)
         encBool TG SG →
-      ComputableInO (fun x : ModLeveledGuessInput => x.1.guess evalCh evalE evalGu
-        x.2.1 x.2.2.1 x.2.2.2) encModLeveledGuessReplay encBool
+      ComputableInO (fun x : ModLeveledGuessInput =>
+        x.parameters.guess evalCh evalE evalGu x.state x.challenge x.tape)
+        encModLeveledGuessReplay encBool
         (componentCost P D true evalCh evalE TC TE TG)
         (componentCost P D false evalCh evalE SC SE SG) := by
   obtain ⟨P, hP, ha⟩ := ModLinkGuessJob.exists_artifact_time_bound
@@ -446,7 +428,10 @@ theorem exists_guess_time_bound :
     · exact fun _ _ h => le_listMax h
     · exact fun _ _ h => le_listMax h
     · exact fun _ _ h => le_listMax (f := fun x => (evalE x.1 x.2).length) h
-  · exact computableInO_publicKeyGameCoins evalCh evalE evalGu TC SC TE SE TG SG hc he hg
+  · intro bit
+    exact (computableInO_publicKeyGameCoins evalCh evalE evalGu TC SC TE SE TG SG hc he hg
+      bit).of_encIn_eq (encD := encModLeveledGuessTestInput)
+      (fun p => (p.instanceArg, p.chooseCoins, p.encCoins, p.tape)) (fun _ => rfl)
 
 end ModLeveledGuessInput
 

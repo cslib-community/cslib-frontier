@@ -75,8 +75,7 @@ theorem clock_le_savedCoinBudget (c d keyC keyD n : ℕ) {pk : List Bool}
       savedCoinBudget c d keyC keyD n := by
   apply Nat.mul_le_mul_left c
   apply Nat.pow_le_pow_left
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-  omega
+  enc_len
 
 /-- Bound the public input by `keyC * (n + 1) ^ keyD`, then use a coin law independent of that
 input. The prefix cutoff remains the original machine clock. The replay equality holds for every

@@ -27,7 +27,6 @@ and cost proofs.
 
 * `Tree`, `Tree.leaves`, `Tree.total`, `Tree.zero`: a complete binary tree with natural-number
   leaves, its leaf array, root aggregate, and all-zero tree.
-* `increment`: the shared point increment `PrefixSums.addAt` on natural-number arrays.
 * `Tree.words`, `Tree.Rep`: word count and contiguous memory representation, including every
   internal sum.
 * `Tree.prefixSum`, `Tree.add`: prefix queries and point increments.
@@ -55,12 +54,6 @@ inductive Tree : ℕ → Type where
   /-- Two equally sized consecutive subarrays. -/
   | node {h : ℕ} (left right : Tree h) : Tree (h + 1)
   deriving DecidableEq, Repr
-
-/-- Point increment on the natural-number array of the word-RAM interface: the shared
-`PrefixSums.addAt`. The name remains only for `Dynamic.spec`, which will use `addAt` directly once
-it moves to `PrefixSums.spec`. -/
-abbrev increment (s : List ℕ) (i δ : ℕ) : List ℕ :=
-  PrefixSums.addAt s i δ
 
 namespace Tree
 

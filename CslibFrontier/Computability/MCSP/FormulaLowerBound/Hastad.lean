@@ -76,43 +76,14 @@ theorem formulaSize_slice_lower_bound_hastad
       ((24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k)) ^ r *
         formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) +
       (computableFunctionsLogBound m (s m) : ℚ≥0) + 4 := by
-  let d : ℕ := 2 ^ (2 * k)
-  let b : Fin m := ⟨k, hm⟩
-  let a : ℚ≥0 := (24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k)
-  have hm0 : m ≠ 0 := by omega
-  have hd1 : 1 ≤ d := Nat.one_le_pow _ 2 (by decide)
-  let decode := decodeRestrictionWord b
-  let q : ℚ≥0 :=
-    𝔼 w : Cslib.BitString m, if decode w = some false then (1 : ℚ≥0) else 0
-  have hfree : (𝔼 w : Cslib.BitString m, if decode w = none then (1 : ℚ≥0) else 0) =
-      ((2 : ℚ≥0) ^ k)⁻¹ := by
-    simpa only [decode] using expect_decodeRestrictionWord_none b
-  have hfixed v : (𝔼 w : Cslib.BitString m,
-      if decode w = some v then (1 : ℚ≥0) else 0) = q :=
-    expect_decodeRestrictionWord_some_eq b v
-  have hround (f : BooleanFunction (2 ^ m)) :
-      (𝔼 j : Fin d → BinaryField m,
-        (formulaSize (f ∘ (polynomialRestriction hm0 j b).fill) : ℚ≥0)) ≤
-        a * formulaSize f + 2 := by
-    change (𝔼 j : Fin d → BinaryField m,
-        (formulaSize (f ∘ Cslib.BitString.PartialAssignment.fill
-          (fun i => decode (polynomialHashWord hm0 j ((Cslib.BitString.equivFin m).symm i)))) :
-          ℚ≥0)) ≤ _
-    simpa only [a] using
-      expect_formulaSize_comp_hashFill_hastad_le hk
-        (isKWiseIndependentHash_polynomialRestriction_words (d := d) hm0)
-        decode le_rfl hfree hfixed f
-  have ha : a ≤ 1 / 2 := by
-    change (24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k) ≤ 1 / 2
-    apply (div_le_iff₀ (by positivity)).mpr
-    have hmul : (24010 * k ^ 2 : ℚ≥0) * 2 ≤ (2 : ℚ≥0) ^ (2 * k) := by
-      exact_mod_cast (by simpa [mul_comm] using hshrink)
-    calc (24010 * k ^ 2 : ℚ≥0)
-      _ = ((24010 * k ^ 2 : ℚ≥0) * 2) * (1 / 2) := by ring
-      _ ≤ (2 : ℚ≥0) ^ (2 * k) * (1 / 2) := by gcongr
-      _ = (1 / 2 : ℚ≥0) * (2 : ℚ≥0) ^ (2 * k) := by ring
   simpa only [show (2 : ℚ≥0) * 2 = 4 by norm_num] using
-    formulaSize_slice_lower_bound_of_round s hm0 hd1 b a 2 ha hround r hcutoff
+    formulaSize_slice_lower_bound_of_hash_round s (d := 2 ^ (2 * k)) (by omega)
+      (Nat.one_le_pow _ 2 (by decide)) ⟨k, hm⟩
+      (by exact_mod_cast hshrink : 2 * (24010 * k ^ 2 : ℚ≥0) ≤ (2 : ℚ≥0) ^ (2 * k)) 2
+      (fun _ hfree hfixed hhash f =>
+        expect_formulaSize_comp_hashFill_hastad_le hk hhash (decodeRestrictionWord ⟨k, hm⟩)
+          le_rfl hfree hfixed f)
+      r hcutoff
 
 /-- Fixed quintic circuit-size cutoff covering `m` polynomial restriction rounds with
 `2 ^ (2 * Nat.log 2 m)` coefficients and prefix length `Nat.log 2 m`. -/

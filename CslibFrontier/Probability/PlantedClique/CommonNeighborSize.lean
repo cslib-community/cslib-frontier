@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Probability.PlantedClique.CommonNeighbors
 public import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -131,10 +131,8 @@ theorem prob_commonNeighborhood_card_ge_mean_add {n : ℕ} (S T : Finset (Fin n)
   congr 2
   ext ω
   simp only [Set.mem_ofPred_eq, Set.mem_preimage]
-  have hc := congrArg (fun k : ℕ => (k : ℝ)) (commonNeighborhood_card_eq S T hT ω)
-  push_cast at hc
   dsimp only [score]
-  constructor <;> intro hω <;> linarith
+  constructor <;> intro hω <;> cast_linarith only [hω, commonNeighborhood_card_eq S T hT ω]
 
 /-- A convenient uniform upper-tail bound for the common-neighbor reduction: except with
 probability `exp (-2 n / 4^|T|)`, the neighborhood has fewer than `|S| + 2 n / 2^|T|` vertices.
@@ -156,11 +154,9 @@ theorem prob_commonNeighborhood_card_ge_twice {n : ℕ} (S T : Finset (Fin n))
         (((sample S ω).commonNeighborhood T).card : ℝ)} = ∅ := by
       apply Set.eq_empty_iff_forall_notMem.mpr
       intro ω hω
-      have hcard : (((sample S ω).commonNeighborhood T).card : ℝ) ≤ n := by
-        exact_mod_cast (Finset.card_le_univ ((sample S ω).commonNeighborhood T)).trans_eq
-          (Fintype.card_fin n)
       simp only [Set.mem_ofPred_eq, hkn] at hω
-      nlinarith [mul_pos hnn hp]
+      cast_nlinarith only [hω, mul_pos hnn hp,
+        (Finset.card_le_univ ((sample S ω).commonNeighborhood T)).trans_eq (Fintype.card_fin n)]
     change ((PMF.uniformOfFintype (Coins n)).toOuterMeasure {ω |
       (S.card : ℝ) + 2 * n * p ≤ (((sample S ω).commonNeighborhood T).card : ℝ)}).toReal ≤ _
     rw [hevent]

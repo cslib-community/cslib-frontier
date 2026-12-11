@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.PlantedClique.Eigenvector
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -88,19 +88,13 @@ theorem secondEigenvector_bounds_of_residual_le
   let k : ℝ := S.card
   have hq0 : 0 ≤ q := Real.sqrt_nonneg _
   have hq_sq : q ^ 2 = n := Real.sq_sqrt (Nat.cast_nonneg n)
-  have hnreal : (18446744073709551616 : ℝ) ≤ n := by
-    norm_num at hnlarge
-    exact_mod_cast hnlarge
-  have hq : 4294967296 ≤ q := by nlinarith only [hq0, hq_sq, hnreal]
+  have hq : 4294967296 ≤ q := by cast_nlinarith only [hq0, hq_sq, hnlarge]
   have hqpos : 0 < q := by linarith only [hq]
   have hk : 51 / 7 * q ≤ k := hsize
   have hkpos : 0 < k := by linarith only [hk, hq]
   have hS : S.Nonempty := Finset.card_pos.mp (Nat.cast_pos.mp hkpos)
   have huniv : (univ : Finset (Fin n)).Nonempty := hS.mono (subset_univ S)
   have hnthree : 3 ≤ n := (by norm_num : 3 ≤ 2 ^ 64).trans hnlarge
-  have hsparse' : 4096 * k ≤ (n : ℝ) := by
-    change (4096 : ℝ) * S.card ≤ (n : ℝ)
-    exact_mod_cast hsparse
   let T := (G.adjMatrix ℝ).toEuclideanLin
   have hT : T.IsSymmetric := Matrix.isSymmetric_toEuclideanLin_iff.mpr
     (G.isHermitian_adjMatrix ℝ)
@@ -132,7 +126,7 @@ theorem secondEigenvector_bounds_of_residual_le
     rw [ht_eq]
     apply (div_le_iff₀ hqpos).mpr
     have hroot : 64 * Real.sqrt k ≤ q :=
-      (sq_le_sq₀ (by positivity) hq0).mp (by nlinarith only [hrootk, hq_sq, hsparse'])
+      (sq_le_sq₀ (by positivity) hq0).mp (by cast_nlinarith only [hrootk, hq_sq, hsparse])
     linarith only [hroot]
   have htsmall : k ≤ 16 * q → t ≤ 1 / 16384 := by
     intro hsmall
@@ -168,7 +162,7 @@ theorem secondEigenvector_bounds_of_residual_le
     apply hT.second_eigenvalue_separation_of_rank_two hn hnthree hw
       (by positivity : 0 ≤ k / 2)
     · change k / 2 - ε ≤ (n : ℝ) / 2 - ε - k / 2
-      linarith only [hsparse', hkpos]
+      cast_linarith only [hsparse, hkpos]
     · exact le_rfl
     · exact herr
   have hprojection := hT.gap_mul_sq_norm_sub_projection_le hn j x (k / 2) gap

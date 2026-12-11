@@ -11,13 +11,12 @@ public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Order.ConditionallyCompleteLattice.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Order.Compact
@@ -279,20 +278,13 @@ theorem sum_bernoulli_weight (n : ℕ) (p : ℝ) :
     have htrue : ∑ y : Fin n → Bool,
         p ^ (1 + hammingWeight y) * (1 - p) ^ (n + 1 - (1 + hammingWeight y)) =
         p * ∑ y : Fin n → Bool, p ^ hammingWeight y * (1 - p) ^ (n - hammingWeight y) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun y _ ↦ ?_
-      have hsub : n + 1 - (1 + hammingWeight y) = n - hammingWeight y := by omega
-      rw [hsub, pow_add, pow_one]
-      ring
+      sum_ring [Nat.add_comm n 1, Nat.add_sub_add_left, pow_add, pow_one]
     have hfalse : ∑ y : Fin n → Bool,
         p ^ hammingWeight y * (1 - p) ^ (n + 1 - hammingWeight y) =
         (1 - p) * ∑ y : Fin n → Bool, p ^ hammingWeight y * (1 - p) ^ (n - hammingWeight y) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun y _ ↦ ?_
-      have hle : hammingWeight y ≤ n := hammingWeight_le y
-      have hsub : n + 1 - hammingWeight y = (n - hammingWeight y) + 1 := by omega
-      rw [hsub, pow_succ]
-      ring
+      have hsub (y : Fin n → Bool) : n + 1 - hammingWeight y = (n - hammingWeight y) + 1 := by
+        have := hammingWeight_le y; omega
+      sum_ring [hsub, pow_succ]
     rw [htrue, hfalse, ih]
     ring
 
@@ -574,12 +566,7 @@ theorem evalMatrix_kronecker {R α₁ β₁ α₂ β₂ : Type*} [CommSemiring R
   ext ⟨i₁, i₂⟩ ⟨j₁, j₂⟩
   simp only [evalMatrix_apply, Matrix.kroneckerMap_apply, kronecker]
   rw [← Equiv.sum_comp finProdFinEquiv]
-  simp only [Equiv.symm_apply_apply]
-  rw [Fintype.sum_prod_type, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun k₁ _ ↦ ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k₂ _ ↦ ?_
-  ring
+  sum_ring [Equiv.symm_apply_apply, Fintype.sum_prod_type]
 
 theorem leftDegree_kronecker {R α₁ β₁ α₂ β₂ : Type*} [Semiring R] [NoZeroDivisors R]
     [DecidableEq R] (C₁ : Depth2LinearCircuit R α₁ β₁) (C₂ : Depth2LinearCircuit R α₂ β₂)

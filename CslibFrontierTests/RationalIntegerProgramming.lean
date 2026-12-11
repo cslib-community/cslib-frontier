@@ -68,11 +68,3 @@ example : (⟨0, [⟨[], -1/3⟩]⟩ : RationalIntegerProgram) ∉
   rintro ⟨x, _, hx⟩
   have h := hx ⟨[], -1/3⟩ (by simp)
   norm_num at h
-
-example (P : RationalIntegerProgram) (x : Fin P.numVars → ℤ)
-    (h : ∀ j, 0 ≤ x j)
-    (hc : ∀ c ∈ P.constraints, ∑ j : Fin P.numVars,
-      c.coeffs.getD j 0 * (x j : ℚ) ≤ c.rhs) :
-    ∀ c ∈ P.clearDenominators.constraints,
-      ∑ j : Fin P.numVars, c.coeffs.getD j 0 * x j ≤ c.rhs :=
-  (RationalIntegerProgram.satisfies_clearDenominators_iff P x).mpr ⟨h, hc⟩

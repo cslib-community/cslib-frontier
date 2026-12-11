@@ -53,46 +53,41 @@ namespace Drawing
     {sourceSpecs sinkSpecs : List (Vertex Label)}
     (S : Sources a xs sourceSpecs) (W : Wiring Cell a b xs ys) (T : Sinks b ys sinkSpecs)
     (hn : xs.Nodup) (hm : ∀ tag, tag ∈ xs) :
-    Drawing (closeDiagram S W T) (sourceSpecs ++ sinkSpecs) := by
+    Drawing (closeDiagram S W T) (sourceSpecs ++ sinkSpecs) :=
   let lower := W.diagram.comp T.diagram
   let D := closeDiagram S W T
   let L : Labeling D [] [] := S.labeling.comp (W.labeling.comp T.labeling)
   let ι : S.diagram.Edge → D.Edge := compLeft S.diagram lower
-  have hlow : IsEmpty lower.Inner := by
-    let := W.no_inner
-    let := T.no_inner
-    change IsEmpty (W.diagram.Inner ⊕ T.diagram.Inner)
-    infer_instance
-  have hι : Function.Bijective ι := by
-    refine ⟨compLeft_injective _ _, fun e => ?_⟩
-    rcases e with i | e | e
-    · exact ⟨.inl i, rfl⟩
-    · exact ⟨.inr e, rfl⟩
-    · exact (hlow.false e).elim
+  have hlow : IsEmpty lower.Inner :=
+    letI := W.no_inner
+    letI := T.no_inner
+    (inferInstance : IsEmpty (W.diagram.Inner ⊕ T.diagram.Inner))
+  have hι : Function.Bijective ι :=
+    ⟨compLeft_injective _ _, fun
+      | .inl i => ⟨.inl i, rfl⟩
+      | .inr (.inl e) => ⟨.inr e, rfl⟩
+      | .inr (.inr e) => (hlow.false e).elim⟩
   have hS := S.labeling.bijective_of_bottom S.bottom_surjective hn hm
   have hleft : L.label ∘ ι = S.labeling.label := Labeling.comp_label_left ..
-  have hlabel : Function.Bijective L.label := by
-    constructor
-    · intro e f hef
+  have hlabel : Function.Bijective L.label :=
+    ⟨fun e f hef => by
       obtain ⟨s, rfl⟩ := hι.2 e
       obtain ⟨t, rfl⟩ := hι.2 f
-      exact congrArg ι (hS.1 ((congrFun hleft s).symm.trans (hef.trans (congrFun hleft t))))
-    · intro tag
-      obtain ⟨e, he⟩ := hS.2 tag
-      exact ⟨ι e, (congrFun hleft e).trans he⟩
-  refine ⟨{ toFun := L.label
-            invFun := Fintype.bijInv hlabel
-            left_inv := Fintype.leftInverse_bijInv hlabel
-            right_inv := Fintype.rightInverse_bijInv hlabel }, fun u => ?_⟩
-  change (D.graph Cell.interp).Legal (u ∘ L.label) ↔ _
-  have hw : (W.diagram.graph Cell.interp).Legal (u ∘ W.labeling.label) := W.legal _ _
-  have ht : (lower.graph Cell.interp).Legal (u ∘ (W.labeling.comp T.labeling).label) ↔
-      ∀ v ∈ sinkSpecs, v.Sat u := by
-    have h := (Labeling.legal_comp Cell.interp W.labeling T.labeling u).trans
-      (and_congr Iff.rfl (T.legal_iff u))
-    simpa only [hw, true_and] using h
-  exact ((Labeling.legal_comp Cell.interp S.labeling (W.labeling.comp T.labeling) u).trans
-    (and_congr (S.legal_iff u) ht)).trans (by simp only [List.forall_mem_append])
+      exact congrArg ι (hS.1 ((congrFun hleft s).symm.trans (hef.trans (congrFun hleft t)))),
+     fun tag => let ⟨e, he⟩ := hS.2 tag; ⟨ι e, (congrFun hleft e).trans he⟩⟩
+  ⟨{ toFun := L.label
+     invFun := Fintype.bijInv hlabel
+     left_inv := Fintype.leftInverse_bijInv hlabel
+     right_inv := Fintype.rightInverse_bijInv hlabel }, fun u => by
+    change (D.graph Cell.interp).Legal (u ∘ L.label) ↔ _
+    have hw : (W.diagram.graph Cell.interp).Legal (u ∘ W.labeling.label) := W.legal _ _
+    have ht : (lower.graph Cell.interp).Legal (u ∘ (W.labeling.comp T.labeling).label) ↔
+        ∀ v ∈ sinkSpecs, v.Sat u := by
+      have h := (Labeling.legal_comp Cell.interp W.labeling T.labeling u).trans
+        (and_congr Iff.rfl (T.legal_iff u))
+      simpa only [hw, true_and] using h
+    exact ((Labeling.legal_comp Cell.interp S.labeling (W.labeling.comp T.labeling) u).trans
+      (and_congr (S.legal_iff u) ht)).trans (by simp only [List.forall_mem_append])⟩
 
 end Drawing
 

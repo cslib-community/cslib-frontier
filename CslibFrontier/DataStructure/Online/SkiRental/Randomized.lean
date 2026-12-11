@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Randomized ski rental: the ratio `1 / (1 - (1 - 1/B)^B) ≤ e/(e-1)`, tight
@@ -533,11 +534,7 @@ theorem not_isCompetitive_eventually_of_lt {c b : ℝ≥0∞}
     ∀ᶠ B in atTop, ∀ μ : RandStrategy (problem B), ¬ RandStrategy.IsCompetitive μ c b := by
   have hc_top : c ≠ ∞ := ne_top_of_lt hc
   have h1e_pos : 0 < 1 - Real.exp (-1) := sub_pos.mpr (Real.exp_lt_one_iff.mpr (by norm_num))
-  have hc_real : c.toReal < Real.exp 1 / (Real.exp 1 - 1) := by
-    have hpos : 0 < Real.exp 1 / (Real.exp 1 - 1) :=
-      div_pos (Real.exp_pos 1) (sub_pos.mpr (Real.one_lt_exp_iff.mpr one_pos))
-    rw [← ENNReal.ofReal_toReal hc_top] at hc
-    exact (ENNReal.ofReal_lt_ofReal_iff hpos).mp hc
+  have hc_real : c.toReal < Real.exp 1 / (Real.exp 1 - 1) := by ennreal_to_real using hc
   set L : ℝ := 1 - c.toReal * (1 - Real.exp (-1))
   have hL_pos : 0 < L := by
     have hmul : c.toReal * (1 - Real.exp (-1)) <
@@ -555,16 +552,8 @@ theorem not_isCompetitive_eventually_of_lt {c b : ℝ≥0∞}
       (eventually_gt_atTop (b.toReal / (L / 2)))] with B hB1 hgap hBbig
   intro μ hcomp
   have : NeZero B := ⟨by omega⟩
-  have hpow := pow_le_of_isCompetitive hcomp
-  have hfin : c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) ≠ ∞ :=
-    ENNReal.add_ne_top.mpr
-      ⟨ENNReal.mul_ne_top hc_top (ENNReal.natCast_ne_top _),
-        ENNReal.mul_ne_top hb (ENNReal.natCast_ne_top _)⟩
-  have hreal := ENNReal.toReal_mono hfin hpow
-  rw [ENNReal.toReal_add (ENNReal.mul_ne_top hc_top (ENNReal.natCast_ne_top _))
-      (ENNReal.mul_ne_top hb (ENNReal.natCast_ne_top _)),
-    ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ENNReal.toReal_natCast] at hreal
+  have hreal := pow_le_of_isCompetitive hcomp
+  ennreal_to_real at hreal
   have hlt : (B - 1) ^ B < B ^ B := Nat.pow_lt_pow_left (by omega) (by omega)
   have hcast : (((B ^ B - (B - 1) ^ B : ℕ)) : ℝ) = (B : ℝ) ^ B - ((B : ℝ) - 1) ^ B := by
     simp [Nat.cast_sub hlt.le, Nat.cast_sub hB1]

@@ -14,28 +14,19 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.BitString
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Nonce-based counter mode and Theorem 5.6
@@ -113,6 +104,9 @@ and differ only in the nonce-to-initial-counter map `toIV`:
   encryption and decryption.
 * `Cslib.Crypto.isOraclePPT_nonceCTRToPRF`: uniform strict oracle-PPT certificate for the PRF
   reduction.
+* `Cslib.Crypto.isQueryBounded_nonceCTRToPRF`: a CPA adversary making at most `Q` queries, each
+  with a left message of at most `B` blocks, yields a PRF distinguisher making at most `Q * B`
+  queries.
 * `Cslib.Crypto.advantage_cpaExperiment_nonceCTRCipher_eq_two_mul`: exact CPA-to-PRF advantage
   identity whose `.le` direction is `(5.32)` (printed p. 204).
 * `Cslib.Crypto.PseudorandomFunction.indcpa_nonceCTR`: nonce-based counter mode satisfies
@@ -263,25 +257,6 @@ def nonceCTRValidNonce (nonceLen : ℕ → ℕ) (n : ℕ) (nonce : List Bool) : 
 
 /-! ### Efficiency of the honest algorithms -/
 
-private theorem computableInPolyTime_nonceCTRCounter_zero {α : Type} {input : α ↪ List Bool}
-    {n s : α → ℕ} {nonce : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hs : ComputableInPolyTime s input encUnary)
-    (hnonce : ComputableInPolyTime nonce input encBits) :
-    ComputableInPolyTime (fun a => nonceCTRCounter (n a) (s a) (nonce a) 0) input encBits := by
-  unfold nonceCTRCounter
-  have hlow : ComputableInPolyTime (fun a => BitString.lowBits (n a - s a) 0) input encBits :=
-    ComputableInPolyTime.bitsLow (by polytime) (ComputableInPolyTime.const 0)
-  polytime
-
-private theorem computableInPolyTime_xorWithStream {α : Type} {input : α ↪ List Bool}
-    {msg stream : α → List Bool}
-    (hmsg : ComputableInPolyTime msg input encBits)
-    (hstream : ComputableInPolyTime stream input encBits) :
-    ComputableInPolyTime (fun a => xorWithStream (msg a) (stream a)) input encBits := by
-  unfold xorWithStream
-  polytime
-
 /-- Nonce-based counter-mode encryption is computable in polynomial time on `(n, k, msg, nonce)`. -/
 theorem computableInPolyTime_encrypt_nonceCTRCipher {family : List Bool → List Bool → List Bool}
     {nonceLen : ℕ → ℕ}
@@ -293,10 +268,15 @@ theorem computableInPolyTime_encrypt_nonceCTRCipher {family : List Bool → List
         (nonceCTRCipher family n (nonceLen n)).encrypt k msg () nonce)
       (encKeyedInput (encProd encBits encBits)) encBits := by
   simp only [nonceCTRCipher, nonceStreamCipher_encrypt_eq]
-  refine computableInPolyTime_xorWithStream (by polytime) ?_
-  exact computableInPolyTime_ctrWordKeystream hpoly (by polytime) (by polytime)
-    (computableInPolyTime_nonceCTRCounter_zero (by polytime) (by polytime) (by polytime))
-    (by polytime)
+  have _ : ComputableInPolyTime
+      (fun p : (ℕ × List Bool × List Bool × List Bool) =>
+        ctrWordKeystream family p.1 p.2.1
+          (nonceCTRCounter p.1 (nonceLen p.1) p.2.2.2 0)
+          ((p.2.2.1.length + p.1 - 1) / p.1))
+      (encKeyedInput (encProd encBits encBits)) encBits :=
+    computableInPolyTime_ctrWordKeystream hpoly (by realize_ppt) (by realize_ppt)
+      (by realize_ppt [nonceCTRCounter]) (by realize_ppt)
+  realize_ppt [xorWithStream]
 
 /-- Nonce-based counter-mode decryption is computable in polynomial time on `(n, k, ct, nonce)`. -/
 theorem computableInPolyTime_decrypt_nonceCTRCipher {family : List Bool → List Bool → List Bool}
@@ -323,10 +303,9 @@ private theorem computableInPolyTime_nonceCTRValid {nonceLen : ℕ → ℕ}
         decide (Nat.clog 2 ((m₀ a).length / n a) ≤ n a - nonceLen (n a)) := by
     funext a
     simp only [nonceCTRValid, Nat.clog_le_iff_le_pow Nat.one_lt_two]
-  have hclog : ComputableInPolyTime (fun a => Nat.clog 2 ((m₀ a).length / n a)) input encUnary :=
-    (ComputableInPolyTime.unary_clog_const 2).comp (by polytime)
+  have _ := ComputableInPolyTime.unary_clog_const 2
   rw [heq]
-  polytime [blockPairValid]
+  realize_ppt [blockPairValid]
 
 /-! ### The PRF reduction for Theorem 5.6 -/
 
@@ -410,47 +389,95 @@ private theorem nonceCTRHandler_eq_ite (nonceLen : ℕ → ℕ) (n : ℕ) (b : B
     simp only [undelimit_delimit_append, dropDelimited_delimit_append, List.append_assoc,
       beq_self_eq_true, ↓reduceIte]
 
-private abbrev HandlerCall :=
-  ((ℕ × List Bool) × Bool) × ((Unit × List Bool) × (Bool × List (List Bool)))
+/-- Input bundle for one `nonceCTRHandler` oracle call: caller pair `(secParam, bit)`, request, and
+state `(valid, seenNonces)`. -/
+private structure HandlerCall where
+  /-- Fixed caller data `(secParam, bit)` (unary security parameter and CPA challenge bit). -/
+  caller : ℕ × Bool
+  /-- Incoming unit port and raw CPA ciphertext-query word. -/
+  request : Unit × List Bool
+  /-- Current handler state `(valid, seenNonces)`. -/
+  state : Bool × List (List Bool)
 
-private abbrev encHandlerCallNonceCTR : HandlerCall ↪ List Bool :=
-  encProd (encProd (encProd encUnary encBits) encBool)
-    (encProd (encProd (encFinEnum Unit) encBits) (encProd encBool (encList encBits)))
+/-- Private encoding of `HandlerCall`: framed `(encUnary × encBool)` `caller`, framed
+`(Unit × List Bool)` `request`, then `(Bool × List (List Bool))` `state`. -/
+private enc_structure encHandlerCallNonceCTR : HandlerCall where
+  caller : (encProd encUnary encBool),
+  request : (encProd (encFinEnum Unit) encBits),
+  state : (encProd encBool (encList encBits))
 
 private theorem isOraclePPTOn_nonceCTRHandler {nonceLen : ℕ → ℕ}
     (hnonceLen : ComputableInPolyTime nonceLen encUnary encUnary) :
     IsOraclePPTOn encHandlerCallNonceCTR (encProd encBits (encProd encBool (encList encBits)))
-      (fun x : HandlerCall => nonceCTRHandler nonceLen x.1.1.1 x.1.2 x.2.1 x.2.2) := by
-  simp_rw [nonceCTRHandler_eq_ite]
-  have hm₀ : ComputableInPolyTime (fun x : HandlerCall => undelimit x.2.1.2)
-      encHandlerCallNonceCTR encBits := by fun_prop
-  have hm₁ : ComputableInPolyTime (fun x : HandlerCall => undelimit (dropDelimited x.2.1.2))
-      encHandlerCallNonceCTR encBits := by fun_prop
-  have hnonce : ComputableInPolyTime (fun x : HandlerCall => dropDelimited (dropDelimited x.2.1.2))
-      encHandlerCallNonceCTR encBits := by fun_prop
-  have hcondOuter : ComputableInPolyTime
       (fun x : HandlerCall =>
-        delimit (undelimit x.2.1.2) ++ delimit (undelimit (dropDelimited x.2.1.2)) ++
-          dropDelimited (dropDelimited x.2.1.2) == x.2.1.2)
-      encHandlerCallNonceCTR encBool := by
-    have henc3 : ComputableInPolyTime
-        (fun x : HandlerCall =>
-          delimit (undelimit x.2.1.2) ++ delimit (undelimit (dropDelimited x.2.1.2)) ++
-            dropDelimited (dropDelimited x.2.1.2))
-        encHandlerCallNonceCTR encBits := by
-      simpa only [encProd_apply, encBits_apply, List.append_assoc] using
-        ComputableInPolyTime.encoding_comp (hm₀.prod (hm₁.prod hnonce))
-    simpa only [beq_eq_decide] using ComputableInPolyTime.decide_eq' henc3 (by fun_prop)
-  have hvalid := computableInPolyTime_nonceCTRValid hnonceLen (n := fun x : HandlerCall => x.1.1.1)
-    (by fun_prop) hm₀ hm₁
-  refine IsOraclePPTOn.cond hcondOuter
-    (IsOraclePPTOn.cond (by unfold nonceCTRValidNonce; fun_prop) ?_ (by ppt)) (by ppt)
-  refine (isOraclePPTOn_ctrKeystreamQueries (by fun_prop)
-    (computableInPolyTime_nonceCTRCounter_zero (by fun_prop) (by fun_prop) hnonce)
-    (by fun_prop)).map_with ?_
+        nonceCTRHandler nonceLen x.caller.1 x.caller.2 x.request x.state) := by
+  simp_rw [nonceCTRHandler_eq_ite]
+  have _ := computableInPolyTime_nonceCTRValid hnonceLen (input := encHandlerCallNonceCTR)
+    (n := fun x : HandlerCall => x.caller.1) (m₀ := fun x => undelimit x.request.2)
+    (m₁ := fun x => undelimit (dropDelimited x.request.2))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ : IsOraclePPTOn encHandlerCallNonceCTR encBits (fun x : HandlerCall =>
+      ctrKeystreamQueries x.caller.1
+        (nonceCTRCounter x.caller.1 (nonceLen x.caller.1)
+          (dropDelimited (dropDelimited x.request.2)) 0)
+        ((undelimit x.request.2).length / x.caller.1)) :=
+    isOraclePPTOn_ctrKeystreamQueries (by realize_ppt) (by realize_ppt [nonceCTRCounter])
+      (by realize_ppt)
   simp only [MessagePair.select, Bool.cond_eq_ite]
-  exact (ComputableInPolyTime.bitsCons (.const true)
-    (computableInPolyTime_xorWithStream (by fun_prop) (by fun_prop))).prod (by fun_prop)
+  realize_ppt [nonceCTRValidNonce, xorWithStream]
+
+/-- Number of keystream blocks the reduction's handler requests for a CPA query: the block count
+of the left message of a decodable query, and `0` otherwise. -/
+private def nonceCTRBlockCost (n : ℕ) (request : Unit × List Bool) : ℕ :=
+  match NonceCipher.unitCPACodec.decodeQuery request with
+  | none => 0
+  | some (pair, _, _) => pair.msg₀.length / n
+
+/-- **Query count of the reduction.** If a CPA adversary makes at most `Q` queries and the left
+message of every decodable query has at most `B` blocks of `n` bits, then
+`nonceCTRToPRF nonceLen adversary` makes at most `Q * B` PRF queries. -/
+theorem isQueryBounded_nonceCTRToPRF (nonceLen : ℕ → ℕ) (aux : List Bool)
+    {adversary : OracleDistinguisher} {n Q B : ℕ}
+    (hq : (adversary n []).IsQueryBounded Q)
+    (hblocks : (adversary n []).QueriesSatisfy fun request => ∀ pair d nonce,
+      NonceCipher.unitCPACodec.decodeQuery request = some (pair, d, nonce) →
+        pair.msg₀.length / n ≤ B) :
+    (nonceCTRToPRF nonceLen adversary n aux).IsQueryBounded (Q * B) := by
+  have hhandler : ∀ (b : Bool) (request : Unit × List Bool) (s : Bool × List (List Bool)),
+      ((nonceCTRHandler nonceLen n b request).run s).IsQueryBounded
+        (nonceCTRBlockCost n request) := by
+    intro b request s
+    dsimp only [nonceCTRHandler, StateT.run]
+    cases hdec : NonceCipher.unitCPACodec.decodeQuery request with
+    | none => exact .pure _ _
+    | some dec =>
+      rcases dec with ⟨pair, ⟨⟩, nonce⟩
+      simp only [nonceCTRBlockCost, hdec]
+      split_ifs
+      · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (isQueryBounded_ctrKeystreamQueries n _ _)
+      · exact .pure _ _
+  have hcost : ∀ request : Unit × List Bool, (∀ pair d nonce,
+      NonceCipher.unitCPACodec.decodeQuery request = some (pair, d, nonce) →
+        pair.msg₀.length / n ≤ B) → nonceCTRBlockCost n request ≤ B := by
+    intro request h
+    unfold nonceCTRBlockCost
+    cases hdec : NonceCipher.unitCPACodec.decodeQuery request with
+    | none => exact Nat.zero_le _
+    | some dec =>
+      rcases dec with ⟨pair, d, nonce⟩
+      exact h pair d nonce hdec
+  have hview : ∀ b : Bool,
+      (nonceCTRSimView nonceLen adversary b n aux).IsQueryBounded (Q * B) := fun b =>
+    (ProbOracleComp.IsCostBounded.run_interpret (cost := nonceCTRBlockCost n) (hhandler b)
+      (hq.mul_of_le_of_queriesSatisfy hblocks fun q hq' => by
+        cases q with
+        | inl _ => exact Nat.zero_le _
+        | inr req => simpa using hcost req hq') (true, [])).bind_pure
+  dsimp only [nonceCTRToPRF]
+  refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨Nat.zero_le _, fun b => ?_⟩
+  simp only [Sum.elim_inl, Nat.sub_zero]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hview _)
 
 /-- **Efficiency of the Theorem 5.6 reduction.** When `nonceLen` is computable in polynomial time
 in unary and `adversary` is uniform strict oracle PPT, `nonceCTRToPRF nonceLen adversary` is
@@ -459,21 +486,25 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
     (hnonceLen : ComputableInPolyTime nonceLen encUnary encUnary)
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (nonceCTRToPRF nonceLen adversary) := by
-  have hhandler := isOraclePPTOn_nonceCTRHandler hnonceLen
-  have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBool)
+  have hhandler := (isOraclePPTOn_nonceCTRHandler hnonceLen).preprocess
+    (input := encHandlerCall (encProd encUnary encBool) (encFinEnum Unit)
+      (encProd encBool (encList encBits)))
+    (prepare := fun x => (⟨x.1, x.2.1, x.2.2⟩ : HandlerCall))
+    (by realize_ppt [encHandlerCall])
+  have hrun : IsOraclePPTOn (encProd encUnary encBool)
       (encProd encBool (encProd encBool (encList encBits)))
-      (fun cb : (ℕ × List Bool) × Bool =>
+      (fun cb : ℕ × Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
             (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (nonceCTRHandler nonceLen cb.1.1 cb.2))
-          (adversary cb.1.1 [])).run (true, [])) := by
+            (nonceCTRHandler nonceLen cb.1 cb.2))
+          (adversary cb.1 [])).run (true, [])) := by
     apply hadversary.run_interpret_preprocess_open
-      (prepare := fun cb : (ℕ × List Bool) × Bool => (cb.1.1, ([] : List Bool)))
+      (prepare := fun cb : ℕ × Bool => (cb.1, ([] : List Bool)))
       (initial := fun _ => (true, ([] : List (List Bool))))
       (resources := fun _ word => 2 * word.length + 2)
-      (by polytime) hhandler (ComputableInPolyTime.const _)
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
+      (by realize_ppt) hhandler (ComputableInPolyTime.const _)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro cb ⟨⟨⟩, word⟩ ⟨ok, seen⟩ _ result hresult
     unfold nonceCTRHandler at hresult
     cases hdec : NonceCipher.unitCPACodec.decodeQuery ((), word) with
@@ -496,7 +527,9 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
         enc_len [List.length_singleton]
       · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
         exact ⟨trivial, by simp, by enc_len [List.length_singleton]⟩
-  ppt [nonceCTRToPRF, nonceCTRSimView]
+  have _ := hrun.preprocess (input := encProd (encProd encUnary encBits) encBool)
+    (prepare := fun ((n, _), b) => (n, b)) (by realize_ppt)
+  realize_ppt [nonceCTRToPRF, nonceCTRSimView]
 
 /-! ### Real and ideal PRF worlds and Theorem 5.6 -/
 
@@ -853,7 +886,7 @@ def unscaledNonceCTRAdversary : OracleDistinguisher :=
 /-- `unscaledNonceCTRAdversary` is uniform strict oracle PPT (`IsOraclePPT encBool`). -/
 theorem isOraclePPT_unscaledNonceCTRAdversary :
     IsOraclePPT encBool unscaledNonceCTRAdversary := by
-  ppt [unscaledNonceCTRAdversary]
+  realize_ppt [unscaledNonceCTRAdversary]
 
 private theorem zipWith_xor_replicate_true_ne :
     ∀ w : List Bool, w ≠ [] → List.zipWith Bool.xor (List.replicate w.length true) w ≠ w
