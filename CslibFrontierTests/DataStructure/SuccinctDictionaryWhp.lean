@@ -232,13 +232,58 @@ noncomputable abbrev smallWhpImplStandard :
 example :
     smallWhpImpl.space = 51 ∧
     smallWhpImpl.initTime = 4 ∧
-    smallWhpImpl.initTime ≤ initTimeLinearFactor * 16 + initTimeLinearConst := by
+    smallWhpImpl.initTime ≤ initTimeLinearFactor * 16 + initTimeLinearConst ∧
+    smallWhpImplStandard.space = 51 ∧
+    smallWhpImplStandard.initTime = 4 ∧
+    smallWhpImplStandard.worstCaseTime = worstCaseTimeWhp 1 ∧
+    smallWhpImplStandard.failureProb = (16 : ℝ≥0∞)⁻¹ := by
   obtain ⟨heq, hle⟩ :=
     initTime_impl_le (by decide) (by decide) (by decide) (by decide) (by decide) (hfit_small_whp 1)
-  refine ⟨small_whpSpace_eq 1, ?_, heq.trans_le hle⟩
-  rw [heq]
-  unfold initSetupSteps
-  rw [ite_eq_left (sixteen_lt_whpThreshold 1)]
+  have hinit : smallWhpImpl.initTime = 4 := by
+    rw [heq]
+    unfold initSetupSteps
+    rw [ite_eq_left (sixteen_lt_whpThreshold 1)]
+  refine ⟨small_whpSpace_eq 1, hinit, heq.trans_le hle, small_whpSpace_eq 1, hinit, rfl, ?_⟩
+  change (max ((16 : ℕ) : ℝ≥0∞) 1)⁻¹ ^ 1 = (16 : ℝ≥0∞)⁻¹
+  rw [max_eq_left (by norm_num), pow_one, Nat.cast_ofNat]
+
+/-- End-to-end `seq_whp_ofFn` exercise directly on the `Basis.standard` certificate
+`smallWhpImplStandard` across the `module` boundary. -/
+example :
+    let h16 : 16 ≤ 2 ^ 32 := by decide
+    let ops := sampleOpsOf (2 ^ 32) h16
+    let x₀ : Data rWhp := ⟨fun _ => 100, sampleInitData.mem⟩
+    ∃ (ν₀ : PMF (SeedWhp 1 (2 ^ 32) 16 × Data rWhp))
+      (τ_final : PMF (WhpSeqOutcome (SeedWhp 1 (2 ^ 32) 16)
+        (Dynamic.spec (2 ^ 32) (2 ^ 16) 16) rWhp)),
+      smallWhpImplStandard.InitRun outReg x₀ ν₀ ∧
+      smallWhpImplStandard.ExecWhpSteps outReg ops
+        (ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, Dictionary.empty (2 ^ 32), p.2⟩) τ_final ∧
+      1 - (7 : ℝ≥0∞) * (16 : ℝ≥0∞)⁻¹ ≤
+        τ_final.toOuterMeasure
+          {tr | tr.maxSteps ≤ worstCaseTimeWhp 1 ∧
+            tr.transcript = sampleTranscriptOf (2 ^ 32) h16} := by
+  intro h16 ops x₀
+  have hx₀ : x₀.Bounded 64 :=
+    ⟨fun _ => (by decide : Fits 64 100), (bounded_sampleInitData (by decide)).2⟩
+  have hv := validHistory_sampleOpsOf (U := 2 ^ 32) (V := 2 ^ 16) (n_max := 16)
+    h16 (by decide) (by decide)
+  obtain ⟨ν₀, τ_final, hinit, hex, _, _, hprob⟩ :=
+    smallWhpImplStandard.seq_whp_ofFn outReg ops hx₀ rfl (fun j => Fin.elim0 j)
+      (zero_footprint_sampleInitData _) hv
+  obtain ⟨_, _, htr_eq⟩ := run_sampleOpsOf (U := 2 ^ 32) (V := 2 ^ 16) (n_max := 16) h16
+  have htr' : ((Dynamic.spec (2 ^ 32) (2 ^ 16) 16).run (Dictionary.empty (2 ^ 32)) ops).2 =
+      sampleTranscriptOf (2 ^ 32) h16 := htr_eq
+  have hlen : (ops.length : ℝ≥0∞) = 7 := by dsimp only [ops]; rw [length_sampleOpsOf]; norm_num
+  have hfp : smallWhpImplStandard.failureProb = (16 : ℝ≥0∞)⁻¹ := by
+    change (max ((16 : ℕ) : ℝ≥0∞) 1)⁻¹ ^ 1 = (16 : ℝ≥0∞)⁻¹
+    rw [max_eq_left (by norm_num), pow_one, Nat.cast_ofNat]
+  have hbound : 1 - (7 : ℝ≥0∞) * (16 : ℝ≥0∞)⁻¹ ≤
+      1 - (ops.length : ℝ≥0∞) * smallWhpImplStandard.failureProb := by
+    rw [hfp, hlen]
+  refine ⟨ν₀, τ_final, hinit, hex, hbound.trans ?_⟩
+  rw [htr'] at hprob
+  exact hprob
 
 /-- Concrete `Basis.exact` certificate in the small regime (`c = 2`, for `poly_seq_whp` at
 `c = 1, c₀ = 1`). -/
@@ -484,13 +529,25 @@ noncomputable abbrev largeWhpImplStandard :
 
 example :
     largeWhpImpl.space = largeSpaceWhp 1 nLarge (2 ^ 16) wLarge nLarge ∧
-    largeWhpImpl.initTime ≤ initTimeLinearFactor * nLarge + initTimeLinearConst := by
+    largeWhpImpl.initTime ≤ initTimeLinearFactor * nLarge + initTimeLinearConst ∧
+    largeWhpImplStandard.space = largeSpaceWhp 1 nLarge (2 ^ 16) wLarge nLarge ∧
+    largeWhpImplStandard.initTime = largeWhpImpl.initTime ∧
+    largeWhpImplStandard.worstCaseTime = worstCaseTimeWhp 1 ∧
+    largeWhpImplStandard.failureProb = (nLarge : ℝ≥0∞)⁻¹ := by
   obtain ⟨heq, hle⟩ :=
     initTime_impl_le (by decide) (by unfold wLarge; omega) le_rfl
       hU_large_whp hV_large_whp hfit_large_whp
-  refine ⟨?_, heq.trans_le hle⟩
-  change whpSpace 1 nLarge (2 ^ 16) wLarge nLarge = _
-  simp [whpSpace, nLarge]
+  have hsp : largeWhpImpl.space = largeSpaceWhp 1 nLarge (2 ^ 16) wLarge nLarge := by
+    change whpSpace 1 nLarge (2 ^ 16) wLarge nLarge = _
+    simp [whpSpace, nLarge]
+  refine ⟨hsp, heq.trans_le hle, hsp, rfl, rfl, ?_⟩
+  change (max (nLarge : ℝ≥0∞) 1)⁻¹ ^ 1 = (nLarge : ℝ≥0∞)⁻¹
+  have h1 : (1 : ℝ≥0∞) ≤ (nLarge : ℝ≥0∞) := by
+    have hlt := sixteen_lt_whpThreshold 1
+    dsimp only [nLarge]
+    norm_cast
+    omega
+  rw [max_eq_left h1, pow_one]
 
 /-- End-to-end `seq_whp` and `reachable_step_whp` verification on the 7-operation lifecycle in the
 large (`BitPackedDoubleTabulation` + SWAR B+-tree + `BufTrie`) regime at `n_max = whpThreshold 1`,

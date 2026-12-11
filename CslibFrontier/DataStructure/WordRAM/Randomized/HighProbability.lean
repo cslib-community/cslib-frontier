@@ -621,6 +621,8 @@ private theorem toHighProb_step_exec (C : StateTransitionImpl P D w base params 
 /-- Canonical embedding of an unamortized deterministic `StateTransitionImpl` (`potential = 0` and
 uniform per-operation step bound `worstCaseTime`) into `HighProbStateTransitionImpl` with
 `failureProb = 0`. -/
+@[expose, simps -fullyApplied Seed seedLaw seedSlack space spanTime setupTime setupRandCalls
+  worstCaseTime failureProb Ghost ghostInit ghostStep ghostRep encode argMatch decode singleState]
 noncomputable def toHighProb (C : StateTransitionImpl P D w base params s₀)
     (worstCaseTime : ℕ)
     (hpot : ∀ x, C.potential x = 0)
@@ -642,6 +644,7 @@ noncomputable def toHighProb (C : StateTransitionImpl P D w base params s₀)
   encode := C.encode
   argMatch := C.argMatch
   decode := C.decode
+  singleState := False
   bounded := C.bounded
   arguments_fit := C.arguments_fit
   encode_matches := C.encode_matches
@@ -650,8 +653,24 @@ noncomputable def toHighProb (C : StateTransitionImpl P D w base params s₀)
   params_not_clear := C.params_not_clear
   incCur_eval := C.incCur_eval
   span_exec := C.span_exec
-  setup_exec hx₁ hb hfr hpar hz := C.toHighProb_setup_exec hx₁ hb hfr hpar hz
-  step_exec _ o ν _ _ hsupp := C.toHighProb_step_exec worstCaseTime hpot hcharge o ν hsupp
+  setup_exec hx₁ hb hfr hpar hz := by
+    exact C.toHighProb_setup_exec hx₁ hb hfr hpar hz
+  step_exec _ o ν _ _ hsupp := by
+    exact C.toHighProb_step_exec worstCaseTime hpot hcharge o ν hsupp
+
+@[simp] theorem toHighProb_rep (C : StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime)
+    (θ : Unit) (s : D.State) (x : Data r_ds) :
+    (C.toHighProb worstCaseTime hpot hcharge).rep θ s x ↔ C.rep s x :=
+  ⟨fun ⟨_, h⟩ => h, fun h => ⟨(), h⟩⟩
+
+@[simp] theorem toHighProb_ghostRun (C : StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime)
+    (g : Unit) (ops : List D.Op) :
+    (C.toHighProb worstCaseTime hpot hcharge).ghostRun g ops = () :=
+  Subsingleton.elim (α := Unit) _ _
 
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
 
@@ -936,6 +955,8 @@ theorem step_exec_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
 
 /-- Lift a `HighProbStateTransitionImpl` certificate along any defined-evaluation basis simulation
 `φ : B.Simulates B'`. -/
+@[expose, simps -fullyApplied Seed seedLaw seedSlack space spanTime setupTime setupRandCalls
+  worstCaseTime failureProb Ghost ghostInit ghostStep ghostRep encode argMatch decode singleState]
 def mapSimulates (φ : B.Simulates B') (C : HighProbStateTransitionImpl P D w base params s₀) :
     HighProbStateTransitionImpl (P.mapSimulates φ) D w base params s₀ where
   Seed := C.Seed
@@ -982,11 +1003,50 @@ abbrev toStandard {P : SubroutineCode .exact r_ds k_init}
     HighProbStateTransitionImpl P.toStandard D w base params s₀ :=
   C.mapSimulates .exactStandard
 
+@[simp] theorem mapSimulates_rep (φ : B.Simulates B')
+    (C : HighProbStateTransitionImpl P D w base params s₀) :
+    (C.mapSimulates φ).rep = C.rep := rfl
+
+@[simp] theorem mapSimulates_ghostRun (φ : B.Simulates B')
+    (C : HighProbStateTransitionImpl P D w base params s₀) :
+    (C.mapSimulates φ).ghostRun = C.ghostRun := rfl
+
+@[simp] theorem mapSimulates_initTime (φ : B.Simulates B')
+    (C : HighProbStateTransitionImpl P D w base params s₀) :
+    (C.mapSimulates φ).initTime = C.initTime := rfl
+
+@[simp] theorem mapSimulates_initClearTime (φ : B.Simulates B')
+    (C : HighProbStateTransitionImpl P D w base params s₀) :
+    (C.mapSimulates φ).initClearTime = C.initClearTime := rfl
+
 /-- Deliver externally encoded arguments, preserving maintained memory and persistent registers.
 This mathematical register replacement is not a charged native instruction sequence. -/
 @[expose] def prepare (C : HighProbStateTransitionImpl P D w base params s₀)
     (o : D.Op) (x : Data r_ds) : Data r_ds :=
   P.prepare C.encode o x
+
+@[simp] theorem mapSimulates_prepare (φ : B.Simulates B')
+    (C : HighProbStateTransitionImpl P D w base params s₀) :
+    (C.mapSimulates φ).prepare = C.prepare := rfl
+
+@[simp] theorem _root_.Cslib.DataStructure.WordRAM.StateTransitionImpl.toHighProb_initTime
+    (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime) :
+    (C.toHighProb worstCaseTime hpot hcharge).initTime = C.initTime := rfl
+
+@[simp] theorem _root_.Cslib.DataStructure.WordRAM.StateTransitionImpl.toHighProb_initClearTime
+    (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime) :
+    (C.toHighProb worstCaseTime hpot hcharge).initClearTime =
+      C.initTime + (4 * C.space + 6) := rfl
+
+@[simp] theorem _root_.Cslib.DataStructure.WordRAM.StateTransitionImpl.toHighProb_prepare
+    (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime) :
+    (C.toHighProb worstCaseTime hpot hcharge).prepare = P.prepare C.encode := rfl
 
 theorem prepare_bounded (C : HighProbStateTransitionImpl P D w base params s₀)
     {o : D.Op} {x : Data r_ds} (hx : x.Bounded w)
