@@ -79,7 +79,7 @@ theorem IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici {v : E → E} {x : ℝ �
       (v (x s) - v e) (Icc t (t + 1)) s := fun s hs => by
     have hxs : HasDerivWithinAt x (v (x s)) (Icc t (t + 1)) s :=
       (hx s (ht0.trans hs.1)).mono fun u hu => ht0.trans hu.1
-    have hlin : HasDerivWithinAt (fun y : ℝ => y • v e) (1 • v e) (Icc t (t + 1)) s :=
+    have hlin : HasDerivWithinAt (fun y : ℝ => y • v e) ((1 : ℝ) • v e) (Icc t (t + 1)) s :=
       ((hasDerivAt_id' s).smul_const (v e)).hasDerivWithinAt
     rw [one_smul] at hlin
     exact hxs.fun_sub hlin
@@ -376,6 +376,7 @@ private lemma exists_uniform_step_of_isCompact {v : E → E} {U K : Set E}
       fun s hs => ⟨hs.1, hs.2.trans (by linarith)⟩
     exact ⟨α, hα0, hαd.mono hsub_Icc, fun s hs => hsubU x (hαball s (hsub_Icc hs))⟩
 
+omit [CompleteSpace E] in
 private lemma concat_integralCurveOn {v : E → E} {α β : ℝ → E} {T ε : ℝ} (hT : 0 ≤ T) (hε : 0 < ε)
     (hαd : IsIntegralCurveOn α (fun _ => v) (Icc 0 T))
     (hβd : IsIntegralCurveOn β (fun _ => v) (Icc T (T + ε))) (hβ0 : β T = α T) :
