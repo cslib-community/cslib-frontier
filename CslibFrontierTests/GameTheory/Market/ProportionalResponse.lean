@@ -120,7 +120,6 @@ theorem prBidStar_isMinOn_and_isEquilibrium :
 
 theorem uniformBids_prMarket2x2 :
     uniformBids prMarket2x2 = ![![1, 1], ![1 / 2, 1 / 2]] := by
-  classical
   ext i g
   have hcard : ∀ j : Fin 2,
       (Finset.univ.filter fun h : Fin 2 => 0 < prMarket2x2.utility j h).card = 2 := by
@@ -131,7 +130,7 @@ theorem uniformBids_prMarket2x2 :
         ext h
         fin_cases h <;> norm_num [prMarket2x2, unitSupply_utility]
   fin_cases i <;> fin_cases g <;>
-    · rw [uniformBids_apply, ite_eq_left (by norm_num [prMarket2x2, unitSupply_utility]), hcard]
+    · rw [uniformBids_apply_of_pos (by norm_num [prMarket2x2, unitSupply_utility]), hcard]
       norm_num [prMarket2x2, unitSupply_budget]
 
 private theorem shmyrevPrice_step0 :
@@ -271,7 +270,6 @@ theorem zeroUtilMarket2x2_nondegenerate : zeroUtilMarket2x2.IsNonDegenerate :=
 
 theorem uniformBids_zeroUtilMarket2x2 :
     uniformBids zeroUtilMarket2x2 = ![![2, 0], ![1 / 2, 1 / 2]] := by
-  classical
   ext i g
   have hcard0 : ∀ j : Fin 2, j = 0 →
       (Finset.univ.filter fun h : Fin 2 => 0 < zeroUtilMarket2x2.utility j h).card = 1 := by
@@ -288,15 +286,15 @@ theorem uniformBids_zeroUtilMarket2x2 :
     ext h
     fin_cases h <;> norm_num [zeroUtilMarket2x2, unitSupply_utility]
   fin_cases i <;> fin_cases g
-  · rw [uniformBids_apply, ite_eq_left (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
       hcard0 _ rfl]
     norm_num [zeroUtilMarket2x2, unitSupply_budget]
-  · rw [uniformBids_apply, ite_eq_right (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
+  · rw [uniformBids_apply_of_nonpos (by norm_num [zeroUtilMarket2x2, unitSupply_utility])]
     norm_num
-  · rw [uniformBids_apply, ite_eq_left (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
       hcard1 _ rfl]
     norm_num [zeroUtilMarket2x2, unitSupply_budget]
-  · rw [uniformBids_apply, ite_eq_left (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
+  · rw [uniformBids_apply_of_pos (by norm_num [zeroUtilMarket2x2, unitSupply_utility]),
       hcard1 _ rfl]
     norm_num [zeroUtilMarket2x2, unitSupply_budget]
 

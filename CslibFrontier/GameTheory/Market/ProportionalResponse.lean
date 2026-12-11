@@ -271,18 +271,21 @@ noncomputable def uniformBids (M : LinearFisherMarket I G) (i : I) (g : G) : ℝ
   else 0
 
 omit [Fintype I] in
-theorem uniformBids_apply (M : LinearFisherMarket I G) (i : I) (g : G)
-    [Decidable (0 < M.utility i g)] [DecidablePred fun h : G => 0 < M.utility i h] :
+theorem uniformBids_apply_of_pos {M : LinearFisherMarket I G} {i : I} {g : G}
+    (hu : 0 < M.utility i g) :
     uniformBids M i g =
-      if 0 < M.utility i g then
-        M.budget i / ((Finset.univ.filter fun h : G => 0 < M.utility i h).card : ℝ)
-      else 0 := by
+      M.budget i / ((Finset.univ.filter fun h : G => 0 < M.utility i h).card : ℝ) := by
   dsimp only [uniformBids]
-  by_cases hc : 0 < M.utility i g
-  · rw [ite_eq_left hc, ite_eq_left hc]
-    exact congrArg (fun S : Finset G => M.budget i / (S.card : ℝ))
-      (Finset.filter_congr fun _ _ => Iff.rfl)
-  · rw [ite_eq_right hc, ite_eq_right hc]
+  rw [ite_eq_left hu]
+  exact congrArg (fun S : Finset G => M.budget i / (S.card : ℝ))
+    (Finset.filter_congr fun _ _ => Iff.rfl)
+
+omit [Fintype I] in
+theorem uniformBids_apply_of_nonpos {M : LinearFisherMarket I G} {i : I} {g : G}
+    (hu : M.utility i g ≤ 0) :
+    uniformBids M i g = 0 := by
+  dsimp only [uniformBids]
+  exact ite_eq_right (not_lt.mpr hu)
 
 omit [Fintype I] in
 theorem uniformBids_mem_bidPolytope {M : LinearFisherMarket I G}
@@ -347,32 +350,85 @@ structure IsShmyrevKKT (M : LinearFisherMarket I G) (b : I → G → ℝ) : Prop
   bangPerBuck_le : ∀ (i : I) (g : G), 0 < b i g →
     ∀ g' : G, M.utility i g' / shmyrevPrice b g' ≤ M.utility i g / shmyrevPrice b g
 
-/-- Every Shmyrev KKT point globally minimizes `shmyrevObjective M` on `bidPolytope M`. -/
-theorem IsShmyrevKKT.isMinOn {M : LinearFisherMarket I G} {b : I → G → ℝ}
-    (hkkt : M.IsShmyrevKKT b) :
-    IsMinOn (shmyrevObjective M) (bidPolytope M) b := by
-  classical
-  intro b' hb'
+private theorem sum_price_sub_le_kl {M : LinearFisherMarket I G} {b b' : I → G → ℝ}
+    (hb : b ∈ bidPolytope M) (hb' : b' ∈ bidPolytope M)
+    (hpos : ∀ g : G, 0 < shmyrevPrice b' g → 0 < shmyrevPrice b g) :
+    0 ≤ ∑ g : G, shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
+  have hterm : ∀ g : G,
+      shmyrevPrice b' g - shmyrevPrice b g ≤
+        shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
+    intro g
+    rcases (shmyrevPrice_nonneg hb'.1 g).eq_or_lt with hp'0 | hp'pos
+    · rw [← hp'0]
+      simp only [zero_sub, zero_mul, Left.neg_nonpos_iff]
+      exact shmyrevPrice_nonneg hb.1 g
+    · have hlog := Real.one_sub_inv_le_log_of_pos (div_pos hp'pos (hpos g hp'pos))
+      rw [inv_div] at hlog
+      have hmul := mul_le_mul_of_nonneg_left hlog hp'pos.le
+      rw [mul_sub, mul_one, mul_div_cancel₀ _ hp'pos.ne'] at hmul
+      exact hmul
+  have hsum := Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => hterm g
+  rw [Finset.sum_sub_distrib, sum_shmyrevPrice_of_mem_bidPolytope hb',
+    sum_shmyrevPrice_of_mem_bidPolytope hb, sub_self] at hsum
+  exact hsum
+
+private theorem isShmyrevKKT_buyer_diff_nonneg {M : LinearFisherMarket I G} {b b' : I → G → ℝ}
+    (hkkt : M.IsShmyrevKKT b) (hb' : b' ∈ bidPolytope M) (i : I) :
+    0 ≤ ∑ g : G,
+      (b' i g - b i g) * (Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) := by
+  by_cases hex : ∃ g₀ : G, 0 < b i g₀
+  · obtain ⟨g₀, hg₀⟩ := hex
+    set p := shmyrevPrice b
+    set R := M.utility i g₀ / p g₀
+    have hterm : ∀ g : G,
+        (b' i g - b i g) * (-Real.log R) ≤
+          (b' i g - b i g) * (Real.log (p g) - Real.log (M.utility i g)) := by
+      intro g
+      rcases (M.utility_nonneg i g).eq_or_lt with hu0 | hu_pos
+      · have hb'0 : b' i g = 0 := hb'.2.2 i g hu0.symm
+        have hb0 : b i g = 0 := hkkt.mem.2.2 i g hu0.symm
+        simp [hb'0, hb0]
+      · have hlog_le : -Real.log R ≤ Real.log (p g) - Real.log (M.utility i g) := by
+          have hlog := Real.log_le_log (div_pos hu_pos (hkkt.price_pos g))
+            (hkkt.bangPerBuck_le i g₀ hg₀ g)
+          rw [Real.log_div hu_pos.ne' (hkkt.price_pos g).ne'] at hlog
+          linarith
+        have h1 : b' i g * (-Real.log R) ≤
+            b' i g * (Real.log (p g) - Real.log (M.utility i g)) :=
+          mul_le_mul_of_nonneg_left hlog_le (hb'.1 i g)
+        have h2 : b i g * (Real.log (p g) - Real.log (M.utility i g)) =
+            b i g * (-Real.log R) := by
+          rcases (hkkt.mem.1 i g).eq_or_lt with hb0 | hbg
+          · simp [← hb0]
+          · have hrat_eq : M.utility i g / p g = R :=
+              le_antisymm (hkkt.bangPerBuck_le i g₀ hg₀ g) (hkkt.bangPerBuck_le i g hbg g₀)
+            have hlog := congrArg Real.log hrat_eq
+            rw [Real.log_div hu_pos.ne' (hkkt.price_pos g).ne'] at hlog
+            have hmul := congrArg (b i g * ·) hlog
+            rw [mul_sub] at hmul
+            linarith
+        linarith
+    have hsum := Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => hterm g
+    rw [← Finset.sum_mul, Finset.sum_sub_distrib, hb'.2.1 i, hkkt.mem.2.1 i, sub_self,
+      zero_mul] at hsum
+    exact hsum
+  · push Not at hex
+    have hb0 : ∀ g, b i g = 0 := fun g => le_antisymm (hex g) (hkkt.mem.1 i g)
+    have hmi : M.budget i = 0 := by
+      simpa only [hb0, Finset.sum_const_zero] using (hkkt.mem.2.1 i).symm
+    have hb'0 : ∀ g, b' i g = 0 := fun g =>
+      le_antisymm ((Finset.single_le_sum (fun h _ => hb'.1 i h) (Finset.mem_univ g)).trans
+        (by linarith [hb'.2.1 i])) (hb'.1 i g)
+    simp [hb0, hb'0]
+
+private theorem shmyrevObjective_sub_eq_priceKL_add {M : LinearFisherMarket I G} {b b' : I → G → ℝ}
+    (hb : M.IsShmyrevKKT b) (hb' : b' ∈ bidPolytope M) :
+    shmyrevObjective M b' - shmyrevObjective M b =
+      ∑ g : G, shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) +
+        ∑ i : I, ∑ g : G,
+          (b' i g - b i g) * (Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) := by
   set p := shmyrevPrice b
   set p' := shmyrevPrice b'
-  have hp_pos : ∀ g, 0 < p g := hkkt.price_pos
-  have hp_kl : 0 ≤ ∑ g : G, p' g * Real.log (p' g / p g) := by
-    have hterm : ∀ g : G, p' g - p g ≤ p' g * Real.log (p' g / p g) := by
-      intro g
-      rcases (shmyrevPrice_nonneg hb'.1 g).eq_or_lt with hp'0 | hp'pos
-      · have h0 : p' g = 0 := hp'0.symm
-        rw [h0]
-        simp only [zero_sub, zero_mul, Left.neg_nonpos_iff]
-        exact (hp_pos g).le
-      · have hlog := Real.one_sub_inv_le_log_of_pos (div_pos hp'pos (hp_pos g))
-        rw [inv_div] at hlog
-        have hmul := mul_le_mul_of_nonneg_left hlog hp'pos.le
-        rw [mul_sub, mul_one, mul_div_cancel₀ _ hp'pos.ne'] at hmul
-        exact hmul
-    have hsum := Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => hterm g
-    rw [Finset.sum_sub_distrib, sum_shmyrevPrice_of_mem_bidPolytope hb',
-      sum_shmyrevPrice_of_mem_bidPolytope hkkt.mem, sub_self] at hsum
-    exact hsum
   have hprice_diff :
       ∑ g : G, (p' g * Real.log (p' g) - p g * Real.log (p g)) =
         ∑ g : G, p' g * Real.log (p' g / p g) +
@@ -380,90 +436,41 @@ theorem IsShmyrevKKT.isMinOn {M : LinearFisherMarket I G} {b : I → G → ℝ}
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun g _ => ?_
     rcases (shmyrevPrice_nonneg hb'.1 g).eq_or_lt with hp'0 | hp'pos
-    · have h0 : p' g = 0 := hp'0.symm
-      rw [h0]
+    · rw [← hp'0]
       simp only [zero_mul, zero_sub]
       ring
-    · rw [Real.log_div hp'pos.ne' (hp_pos g).ne']
+    · rw [Real.log_div hp'pos.ne' (hb.price_pos g).ne']
       ring
-  have hbuyer_diff : ∀ i : I,
-      0 ≤ ∑ g : G, (b' i g - b i g) * (Real.log (p g) - Real.log (M.utility i g)) := by
-    intro i
-    by_cases hex : ∃ g₀ : G, 0 < b i g₀
-    · obtain ⟨g₀, hg₀⟩ := hex
-      have hu₀ : 0 < M.utility i g₀ :=
-        lt_of_le_of_ne (M.utility_nonneg i g₀) fun h0 => by
-          linarith [hkkt.mem.2.2 i g₀ h0.symm]
-      set R := M.utility i g₀ / p g₀
-      have hR : 0 < R := div_pos hu₀ (hp_pos g₀)
-      have hterm : ∀ g : G,
-          (b' i g - b i g) * (-Real.log R) ≤
-            (b' i g - b i g) * (Real.log (p g) - Real.log (M.utility i g)) := by
-        intro g
-        rcases (M.utility_nonneg i g).eq_or_lt with hu0 | hu_pos
-        · have hb'0 : b' i g = 0 := hb'.2.2 i g hu0.symm
-          have hb0 : b i g = 0 := hkkt.mem.2.2 i g hu0.symm
-          simp [hb'0, hb0]
-        · have hlog_le : -Real.log R ≤ Real.log (p g) - Real.log (M.utility i g) := by
-            have hrat := hkkt.bangPerBuck_le i g₀ hg₀ g
-            have hlog := Real.log_le_log (div_pos hu_pos (hp_pos g)) hrat
-            rw [Real.log_div hu_pos.ne' (hp_pos g).ne'] at hlog
-            linarith
-          have h1 : b' i g * (-Real.log R) ≤
-              b' i g * (Real.log (p g) - Real.log (M.utility i g)) :=
-            mul_le_mul_of_nonneg_left hlog_le (hb'.1 i g)
-          have h2 : b i g * (Real.log (p g) - Real.log (M.utility i g)) =
-              b i g * (-Real.log R) := by
-            rcases (hkkt.mem.1 i g).eq_or_lt with hb0 | hbg
-            · simp [← hb0]
-            · have hrat_eq : M.utility i g / p g = R :=
-                le_antisymm (hkkt.bangPerBuck_le i g₀ hg₀ g) (hkkt.bangPerBuck_le i g hbg g₀)
-              have hlog := congrArg Real.log hrat_eq
-              rw [Real.log_div hu_pos.ne' (hp_pos g).ne'] at hlog
-              have hmul := congrArg (b i g * ·) hlog
-              rw [mul_sub] at hmul
-              linarith
-          linarith
-      have hsum := Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => hterm g
-      rw [← Finset.sum_mul, Finset.sum_sub_distrib, hb'.2.1 i, hkkt.mem.2.1 i, sub_self,
-        zero_mul] at hsum
-      exact hsum
-    · push Not at hex
-      have hb0 : ∀ g, b i g = 0 := fun g => le_antisymm (hex g) (hkkt.mem.1 i g)
-      have hmi : M.budget i = 0 := by
-        simpa only [hb0, Finset.sum_const_zero] using (hkkt.mem.2.1 i).symm
-      have hb'0 : ∀ g, b' i g = 0 := fun g =>
-        le_antisymm ((Finset.single_le_sum (fun h _ => hb'.1 i h) (Finset.mem_univ g)).trans
-          (by linarith [hb'.2.1 i])) (hb'.1 i g)
-      simp [hb0, hb'0]
-  have hobj_sub :
+  have hsplit :
       shmyrevObjective M b' - shmyrevObjective M b =
-        ∑ g : G, p' g * Real.log (p' g / p g) +
-          ∑ i : I, ∑ g : G, (b' i g - b i g) * (Real.log (p g) - Real.log (M.utility i g)) := by
-    simp only [shmyrevObjective]
-    have hsplit :
-        (∑ g : G, p' g * Real.log (p' g) - ∑ i : I, ∑ g : G, b' i g * Real.log (M.utility i g)) -
-          (∑ g : G, p g * Real.log (p g) - ∑ i : I, ∑ g : G, b i g * Real.log (M.utility i g)) =
         (∑ g : G, (p' g * Real.log (p' g) - p g * Real.log (p g))) -
           (∑ i : I, ∑ g : G, b' i g * Real.log (M.utility i g) -
             ∑ i : I, ∑ g : G, b i g * Real.log (M.utility i g)) := by
-      rw [Finset.sum_sub_distrib]
-      ring
-    rw [hsplit, hprice_diff]
-    have hswap :
-        ∑ g : G, (p' g - p g) * Real.log (p g) =
-          ∑ i : I, ∑ g : G, (b' i g - b i g) * Real.log (p g) := by
-      sum_ring [p, p', shmyrevPrice]
-    rw [add_sub_assoc, hswap]
-    congr 1
-    rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun g _ => by ring
-  change shmyrevObjective M b ≤ shmyrevObjective M b'
+    simp only [shmyrevObjective]
+    rw [Finset.sum_sub_distrib]
+    ring
+  have hswap :
+      ∑ g : G, (p' g - p g) * Real.log (p g) =
+        ∑ i : I, ∑ g : G, (b' i g - b i g) * Real.log (p g) := by
+    sum_ring [p, p', shmyrevPrice]
+  rw [hsplit, hprice_diff, add_sub_assoc, hswap]
+  congr 1
+  rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun g _ => by ring
+
+/-- Every Shmyrev KKT point globally minimizes `shmyrevObjective M` on `bidPolytope M`. -/
+theorem IsShmyrevKKT.isMinOn {M : LinearFisherMarket I G} {b : I → G → ℝ}
+    (hkkt : M.IsShmyrevKKT b) :
+    IsMinOn (shmyrevObjective M) (bidPolytope M) b := by
+  intro b' hb'
+  have hp_kl := sum_price_sub_le_kl hkkt.mem hb' fun g _ => hkkt.price_pos g
   have hsum_buyer : 0 ≤ ∑ i : I, ∑ g : G,
-      (b' i g - b i g) * (Real.log (p g) - Real.log (M.utility i g)) :=
-    Finset.sum_nonneg fun i _ => hbuyer_diff i
+      (b' i g - b i g) * (Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) :=
+    Finset.sum_nonneg fun i _ => isShmyrevKKT_buyer_diff_nonneg hkkt hb' i
+  have hobj_sub := shmyrevObjective_sub_eq_priceKL_add hkkt hb'
+  change shmyrevObjective M b ≤ shmyrevObjective M b'
   linarith
 
 private theorem sum_sub_eq_of_eq_outside {G : Type*} [Fintype G]
@@ -543,41 +550,26 @@ private theorem shmyrevObjective_bidTransfer_sub [DecidableEq I] [DecidableEq G]
         shmyrevPrice b h₀ * Real.log (shmyrevPrice b h₀)) -
       ε * Real.log (M.utility i₀ g₀) + ε * Real.log (M.utility i₀ h₀) := by
   let b' := bidTransfer b i₀ g₀ h₀ ε
-  have hp_g₀ : shmyrevPrice b' g₀ = shmyrevPrice b g₀ + ε := by
+  have hp_eq : ∀ g : G, shmyrevPrice b' g = shmyrevPrice b g + (b' i₀ g - b i₀ g) := fun g => by
     simp only [shmyrevPrice]
-    rw [← Finset.add_sum_erase Finset.univ (fun i => b' i g₀) (Finset.mem_univ i₀),
-      ← Finset.add_sum_erase Finset.univ (fun i => b i g₀) (Finset.mem_univ i₀)]
-    have hrest : ∑ i ∈ Finset.univ.erase i₀, b' i g₀ =
-        ∑ i ∈ Finset.univ.erase i₀, b i g₀ :=
+    rw [← Finset.add_sum_erase Finset.univ (fun i => b' i g) (Finset.mem_univ i₀),
+      ← Finset.add_sum_erase Finset.univ (fun i => b i g) (Finset.mem_univ i₀)]
+    have hrest : ∑ i ∈ Finset.univ.erase i₀, b' i g = ∑ i ∈ Finset.univ.erase i₀, b i g :=
       Finset.sum_congr rfl fun i hi => by
         simp only [b', bidTransfer, (Finset.mem_erase.mp hi).1, ↓reduceIte]
     rw [hrest]
-    have hi₀ : b' i₀ g₀ = b i₀ g₀ + ε := by simp [b', bidTransfer]
-    rw [hi₀]
     ring
-  have hp_h₀ : shmyrevPrice b' h₀ = shmyrevPrice b h₀ - ε := by
-    simp only [shmyrevPrice]
-    rw [← Finset.add_sum_erase Finset.univ (fun i => b' i h₀) (Finset.mem_univ i₀),
-      ← Finset.add_sum_erase Finset.univ (fun i => b i h₀) (Finset.mem_univ i₀)]
-    have hrest : ∑ i ∈ Finset.univ.erase i₀, b' i h₀ =
-        ∑ i ∈ Finset.univ.erase i₀, b i h₀ :=
-      Finset.sum_congr rfl fun i hi => by
-        simp only [b', bidTransfer, (Finset.mem_erase.mp hi).1, ↓reduceIte]
-    rw [hrest]
-    have hi₀ : b' i₀ h₀ = b i₀ h₀ - ε := by simp [b', bidTransfer, hgh.symm]
-    rw [hi₀]
-    ring
-  have hp_other : ∀ g : G, g ≠ g₀ → g ≠ h₀ → shmyrevPrice b' g = shmyrevPrice b g := by
-    intro g hg0 hh0
-    simp only [shmyrevPrice]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    by_cases hi : i = i₀
-    · simp [b', bidTransfer, hi, hg0, hh0]
-    · simp [b', bidTransfer, hi]
   have hsum_p := sum_sub_eq_of_eq_outside hgh
     (fun g => shmyrevPrice b g * Real.log (shmyrevPrice b g))
     (fun g => shmyrevPrice b' g * Real.log (shmyrevPrice b' g))
-    fun g hg0 hh0 => by rw [hp_other g hg0 hh0]
+    fun g hg0 hh0 => by rw [hp_eq]; simp [b', bidTransfer, hg0, hh0]
+  have hp_g₀ : shmyrevPrice b' g₀ = shmyrevPrice b g₀ + ε := by
+    rw [hp_eq]
+    simp [b', bidTransfer]
+  have hp_h₀ : shmyrevPrice b' h₀ = shmyrevPrice b h₀ - ε := by
+    rw [hp_eq]
+    simp [b', bidTransfer, hgh.symm]
+    ring
   rw [hp_g₀, hp_h₀] at hsum_p
   have hsum_u_i₀ := sum_sub_eq_of_eq_outside hgh
     (fun g => b i₀ g * Real.log (M.utility i₀ g))
@@ -608,71 +600,79 @@ private theorem shmyrevObjective_bidTransfer_sub [DecidableEq I] [DecidableEq G]
       ∑ i : I, ∑ g : G, b i g * Real.log (M.utility i g)) = _
   linarith
 
-/-- **Minimizers of Shmyrev's program satisfy Shmyrev KKT** ([Shmyrev2009];
-[BirnbaumDevanurXiao2011], Section 2): when budgets are positive and every good is desired by
-some buyer, every minimizer `b ∈ bidPolytope M` of `shmyrevObjective M` satisfies
-`M.IsShmyrevKKT b`. -/
-theorem IsMinOn.isShmyrevKKT {M : LinearFisherMarket I G}
+omit [Fintype I] [Fintype G] in
+private theorem mul_log_sub_mul_log_le {x δ : ℝ} (hx : 0 < x) (hxd : 0 < x + δ) :
+    (x + δ) * Real.log (x + δ) - x * Real.log x ≤ δ + δ ^ 2 / x + δ * Real.log x := by
+  have hlog := Real.log_le_sub_one_of_pos (div_pos hxd hx)
+  rw [Real.log_div hxd.ne' hx.ne'] at hlog
+  have hmul := mul_le_mul_of_nonneg_left hlog hxd.le
+  have hid : (x + δ) * ((x + δ) / x - 1) = δ + δ ^ 2 / x := by
+    field_simp [hx.ne']
+    ring
+  linarith
+
+private theorem isMinOn_shmyrevObjective_price_pos {M : LinearFisherMarket I G}
     (hbudget : ∀ i : I, 0 < M.budget i) (hgood : ∀ g : G, ∃ i : I, 0 < M.utility i g)
     {b : I → G → ℝ} (hb : b ∈ bidPolytope M)
-    (hmin : IsMinOn (shmyrevObjective M) (bidPolytope M) b) :
-    M.IsShmyrevKKT b := by
+    (hmin : IsMinOn (shmyrevObjective M) (bidPolytope M) b) (g₀ : G) :
+    0 < shmyrevPrice b g₀ := by
   classical
-  have hp_pos : ∀ g : G, 0 < shmyrevPrice b g := by
-    intro g₀
-    refine lt_of_le_of_ne (shmyrevPrice_nonneg hb.1 g₀) fun hg0 => ?_
-    have hb_g0 : ∀ i : I, b i g₀ = 0 := fun i =>
-      (Finset.sum_eq_zero_iff_of_nonneg fun k _ => hb.1 k g₀).mp hg0.symm i (Finset.mem_univ i)
-    obtain ⟨i₀, hi₀⟩ := hgood g₀
-    obtain ⟨h₀, -, hh₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ) (f := fun g => b i₀ g)
-      (by rw [hb.2.1 i₀]; exact hbudget i₀)
-    have hgh : g₀ ≠ h₀ := fun h => by
-      subst h
-      linarith [hb_g0 i₀]
-    have hph₀ : 0 < shmyrevPrice b h₀ :=
-      hh₀.trans_le (Finset.single_le_sum (fun i _ => hb.1 i h₀) (Finset.mem_univ i₀))
-    let C : ℝ := -Real.log (shmyrevPrice b h₀) -
-      Real.log (M.utility i₀ g₀) + Real.log (M.utility i₀ h₀)
-    let ε : ℝ := min (b i₀ h₀ / 2) (Real.exp (-(|C| + 1)))
-    have hε_pos : 0 < ε := lt_min (half_pos hh₀) (Real.exp_pos _)
-    have hε_lt : ε < b i₀ h₀ := lt_of_le_of_lt (min_le_left _ _) (half_lt_self hh₀)
-    have hε_le_ph₀ : ε < shmyrevPrice b h₀ :=
-      hε_lt.trans_le (Finset.single_le_sum (fun i _ => hb.1 i h₀) (Finset.mem_univ i₀))
-    have hph₀_sub_pos : 0 < shmyrevPrice b h₀ - ε := sub_pos.mpr hε_le_ph₀
-    have hlog_sub : Real.log (shmyrevPrice b h₀ - ε) ≤ Real.log (shmyrevPrice b h₀) :=
-      Real.log_le_log hph₀_sub_pos (by linarith)
-    have hterm_h₀ :
+  refine lt_of_le_of_ne (shmyrevPrice_nonneg hb.1 g₀) fun hg0 => ?_
+  have hb_g0 : ∀ i : I, b i g₀ = 0 := fun i =>
+    (Finset.sum_eq_zero_iff_of_nonneg fun k _ => hb.1 k g₀).mp hg0.symm i (Finset.mem_univ i)
+  obtain ⟨i₀, hi₀⟩ := hgood g₀
+  obtain ⟨h₀, -, hh₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ) (f := fun g => b i₀ g)
+    (by rw [hb.2.1 i₀]; exact hbudget i₀)
+  have hgh : g₀ ≠ h₀ := fun h => by
+    subst h
+    linarith [hb_g0 i₀]
+  have hph₀ : 0 < shmyrevPrice b h₀ :=
+    hh₀.trans_le (Finset.single_le_sum (fun i _ => hb.1 i h₀) (Finset.mem_univ i₀))
+  let C : ℝ := -Real.log (shmyrevPrice b h₀) -
+    Real.log (M.utility i₀ g₀) + Real.log (M.utility i₀ h₀)
+  let ε : ℝ := min (b i₀ h₀ / 2) (Real.exp (-(|C| + 1)))
+  have hε_pos : 0 < ε := lt_min (half_pos hh₀) (Real.exp_pos _)
+  have hε_lt : ε < b i₀ h₀ := lt_of_le_of_lt (min_le_left _ _) (half_lt_self hh₀)
+  have hph₀_sub_pos : 0 < shmyrevPrice b h₀ - ε :=
+    sub_pos.mpr (hε_lt.trans_le (Finset.single_le_sum (fun i _ => hb.1 i h₀) (Finset.mem_univ i₀)))
+  have hlog_sub : Real.log (shmyrevPrice b h₀ - ε) ≤ Real.log (shmyrevPrice b h₀) :=
+    Real.log_le_log hph₀_sub_pos (by linarith)
+  have hterm_h₀ :
+      (shmyrevPrice b h₀ - ε) * Real.log (shmyrevPrice b h₀ - ε) -
+          shmyrevPrice b h₀ * Real.log (shmyrevPrice b h₀) ≤
+        -ε * Real.log (shmyrevPrice b h₀) := by
+    have hid :
         (shmyrevPrice b h₀ - ε) * Real.log (shmyrevPrice b h₀ - ε) -
-            shmyrevPrice b h₀ * Real.log (shmyrevPrice b h₀) ≤
-          -ε * Real.log (shmyrevPrice b h₀) := by
-      have hid :
-          (shmyrevPrice b h₀ - ε) * Real.log (shmyrevPrice b h₀ - ε) -
-              shmyrevPrice b h₀ * Real.log (shmyrevPrice b h₀) =
-            (shmyrevPrice b h₀ - ε) * (Real.log (shmyrevPrice b h₀ - ε) -
-              Real.log (shmyrevPrice b h₀)) - ε * Real.log (shmyrevPrice b h₀) := by ring
-      rw [hid]
-      nlinarith [hph₀_sub_pos]
-    have hlog_ε : Real.log ε ≤ -(|C| + 1) := by
-      have h1 : ε ≤ Real.exp (-(|C| + 1)) := min_le_right _ _
-      exact (Real.log_le_log hε_pos h1).trans_eq (Real.log_exp _)
-    have hlog_neg : Real.log ε + C < 0 := by
-      linarith [le_abs_self C, neg_le_abs C]
-    have hsub := shmyrevObjective_bidTransfer_sub M b i₀ hgh ε
-    rw [← hg0, zero_add, zero_mul, sub_zero] at hsub
-    have hmem := bidTransfer_mem_bidPolytope hb hgh hε_pos.le hε_lt.le hi₀.ne'
-    have hge : 0 ≤ shmyrevObjective M (bidTransfer b i₀ g₀ h₀ ε) - shmyrevObjective M b :=
-      sub_nonneg.mpr (isMinOn_iff.mp hmin _ hmem)
-    have hC_eq :
-        ε * Real.log ε - ε * Real.log (shmyrevPrice b h₀) -
-            ε * Real.log (M.utility i₀ g₀) + ε * Real.log (M.utility i₀ h₀) =
-          ε * (Real.log ε + C) := by
-      dsimp only [C]
-      ring
-    have hlt : shmyrevObjective M (bidTransfer b i₀ g₀ h₀ ε) - shmyrevObjective M b < 0 := by
-      have hmul : ε * (Real.log ε + C) < 0 := mul_neg_of_pos_of_neg hε_pos hlog_neg
-      linarith
+            shmyrevPrice b h₀ * Real.log (shmyrevPrice b h₀) =
+          (shmyrevPrice b h₀ - ε) * (Real.log (shmyrevPrice b h₀ - ε) -
+            Real.log (shmyrevPrice b h₀)) - ε * Real.log (shmyrevPrice b h₀) := by ring
+    rw [hid]
+    nlinarith [hph₀_sub_pos]
+  have hlog_ε : Real.log ε ≤ -(|C| + 1) :=
+    (Real.log_le_log hε_pos (min_le_right _ _)).trans_eq (Real.log_exp _)
+  have hlog_neg : Real.log ε + C < 0 := by linarith [le_abs_self C, neg_le_abs C]
+  have hsub := shmyrevObjective_bidTransfer_sub M b i₀ hgh ε
+  rw [← hg0, zero_add, zero_mul, sub_zero] at hsub
+  have hge : 0 ≤ shmyrevObjective M (bidTransfer b i₀ g₀ h₀ ε) - shmyrevObjective M b :=
+    sub_nonneg.mpr
+      (isMinOn_iff.mp hmin _ (bidTransfer_mem_bidPolytope hb hgh hε_pos.le hε_lt.le hi₀.ne'))
+  have hC_eq :
+      ε * Real.log ε - ε * Real.log (shmyrevPrice b h₀) -
+          ε * Real.log (M.utility i₀ g₀) + ε * Real.log (M.utility i₀ h₀) =
+        ε * (Real.log ε + C) := by
+    dsimp only [C]
+    ring
+  have hlt : shmyrevObjective M (bidTransfer b i₀ g₀ h₀ ε) - shmyrevObjective M b < 0 := by
+    have hmul : ε * (Real.log ε + C) < 0 := mul_neg_of_pos_of_neg hε_pos hlog_neg
     linarith
-  refine ⟨hb, hp_pos, fun i g₁ hg₁ g₂ => ?_⟩
+  linarith
+
+private theorem isMinOn_shmyrevObjective_bangPerBuck_le {M : LinearFisherMarket I G}
+    {b : I → G → ℝ} (hb : b ∈ bidPolytope M) (hp_pos : ∀ g : G, 0 < shmyrevPrice b g)
+    (hmin : IsMinOn (shmyrevObjective M) (bidPolytope M) b)
+    (i : I) (g₁ : G) (hg₁ : 0 < b i g₁) (g₂ : G) :
+    M.utility i g₂ / shmyrevPrice b g₂ ≤ M.utility i g₁ / shmyrevPrice b g₁ := by
+  classical
   by_contra! hlt
   have hu₁ : 0 < M.utility i g₁ := lt_of_le_of_ne (M.utility_nonneg i g₁) fun h0 => by
     linarith [hb.2.2 i g₁ h0.symm]
@@ -687,51 +687,33 @@ theorem IsMinOn.isShmyrevKKT {M : LinearFisherMarket I G}
     subst h
     exact lt_irrefl _ hlt
   set p := shmyrevPrice b
-  have hp₁ : 0 < p g₁ := hp_pos g₁
-  have hp₂ : 0 < p g₂ := hp_pos g₂
-  have hΔ : 0 < Real.log (M.utility i g₂ / p g₂) - Real.log (M.utility i g₁ / p g₁) :=
-    sub_pos.mpr (Real.log_lt_log (div_pos hu₁ hp₁) hlt)
-  set K : ℝ := 1 / p g₁ + 1 / p g₂
-  have hK : 0 < K := add_pos (one_div_pos.mpr hp₁) (one_div_pos.mpr hp₂)
   let Δ := Real.log (M.utility i g₂ / p g₂) - Real.log (M.utility i g₁ / p g₁)
+  have hΔ : 0 < Δ := sub_pos.mpr (Real.log_lt_log (div_pos hu₁ (hp_pos g₁)) hlt)
+  set K : ℝ := 1 / p g₁ + 1 / p g₂
+  have hK : 0 < K := add_pos (one_div_pos.mpr (hp_pos g₁)) (one_div_pos.mpr (hp_pos g₂))
   let ε : ℝ := min (b i g₁ / 2) (Δ / (2 * K))
   have hε_pos : 0 < ε := lt_min (half_pos hg₁) (div_pos hΔ (mul_pos two_pos hK))
   have hε_lt : ε < b i g₁ := lt_of_le_of_lt (min_le_left _ _) (half_lt_self hg₁)
   have hε_le_p₁ : ε < p g₁ :=
     hε_lt.trans_le (Finset.single_le_sum (fun k _ => hb.1 k g₁) (Finset.mem_univ i))
-  have hp₁_sub : 0 < p g₁ - ε := sub_pos.mpr hε_le_p₁
-  have hp₂_add : 0 < p g₂ + ε := add_pos hp₂ hε_pos
   have hterm₁ : (p g₁ - ε) * Real.log (p g₁ - ε) - p g₁ * Real.log (p g₁) ≤
       -ε + ε ^ 2 / p g₁ - ε * Real.log (p g₁) := by
-    have hlog := Real.log_le_sub_one_of_pos (div_pos hp₁_sub hp₁)
-    rw [Real.log_div hp₁_sub.ne' hp₁.ne'] at hlog
-    have hmul := mul_le_mul_of_nonneg_left hlog hp₁_sub.le
-    have hid : (p g₁ - ε) * ((p g₁ - ε) / p g₁ - 1) = -ε + ε ^ 2 / p g₁ := by
-      field_simp [hp₁.ne']
-      ring
+    have h1 := mul_log_sub_mul_log_le (hp_pos g₁) (by linarith : 0 < p g₁ + -ε)
+    rw [show p g₁ + -ε = p g₁ - ε by ring, neg_sq] at h1
     linarith
-  have hterm₂ : (p g₂ + ε) * Real.log (p g₂ + ε) - p g₂ * Real.log (p g₂) ≤
-      ε + ε ^ 2 / p g₂ + ε * Real.log (p g₂) := by
-    have hlog := Real.log_le_sub_one_of_pos (div_pos hp₂_add hp₂)
-    rw [Real.log_div hp₂_add.ne' hp₂.ne'] at hlog
-    have hmul := mul_le_mul_of_nonneg_left hlog hp₂_add.le
-    have hid : (p g₂ + ε) * ((p g₂ + ε) / p g₂ - 1) = ε + ε ^ 2 / p g₂ := by
-      field_simp [hp₂.ne']
-      ring
-    linarith
+  have hterm₂ := mul_log_sub_mul_log_le (hp_pos g₂) (add_pos (hp_pos g₂) hε_pos)
   have hlog_diff : -Real.log (p g₁) + Real.log (p g₂) + Real.log (M.utility i g₁) -
       Real.log (M.utility i g₂) = -Δ := by
     dsimp only [Δ]
-    rw [Real.log_div hu₂.ne' hp₂.ne', Real.log_div hu₁.ne' hp₁.ne']
+    rw [Real.log_div hu₂.ne' (hp_pos g₂).ne', Real.log_div hu₁.ne' (hp_pos g₁).ne']
     ring
   have hεK : ε * K ≤ Δ / 2 := (le_div_iff₀ two_pos).mpr (by
     have hle : ε ≤ Δ / (2 * K) := min_le_right _ _
     rw [le_div_iff₀ (mul_pos two_pos hK)] at hle
     linarith)
   have hquad : -ε * Δ + ε ^ 2 * K < 0 := by
-    have h1 : ε ^ 2 * K = ε * (ε * K) := by ring
     have h2 : ε * (ε * K) ≤ ε * (Δ / 2) := mul_le_mul_of_nonneg_left hεK hε_pos.le
-    nlinarith
+    nlinarith [show ε ^ 2 * K = ε * (ε * K) by ring]
   have hsub := shmyrevObjective_bidTransfer_sub M b i hgh ε
   dsimp only [p] at hterm₁ hterm₂ hlog_diff
   have hquad_eq' : ε ^ 2 / shmyrevPrice b g₁ + ε ^ 2 / shmyrevPrice b g₂ = ε ^ 2 * K := by
@@ -740,10 +722,22 @@ theorem IsMinOn.isShmyrevKKT {M : LinearFisherMarket I G}
   have hlin_eq' : -ε * Real.log (shmyrevPrice b g₁) + ε * Real.log (shmyrevPrice b g₂) -
       ε * Real.log (M.utility i g₂) + ε * Real.log (M.utility i g₁) = -ε * Δ := by
     linear_combination ε * hlog_diff
-  have hmem := bidTransfer_mem_bidPolytope hb hgh hε_pos.le hε_lt.le hu₂.ne'
   have hge : 0 ≤ shmyrevObjective M (bidTransfer b i g₂ g₁ ε) - shmyrevObjective M b :=
-    sub_nonneg.mpr (isMinOn_iff.mp hmin _ hmem)
+    sub_nonneg.mpr
+      (isMinOn_iff.mp hmin _ (bidTransfer_mem_bidPolytope hb hgh hε_pos.le hε_lt.le hu₂.ne'))
   linarith
+
+/-- **Minimizers of Shmyrev's program satisfy Shmyrev KKT** ([Shmyrev2009];
+[BirnbaumDevanurXiao2011], Section 2): when budgets are positive and every good is desired by
+some buyer, every minimizer `b ∈ bidPolytope M` of `shmyrevObjective M` satisfies
+`M.IsShmyrevKKT b`. -/
+theorem IsMinOn.isShmyrevKKT {M : LinearFisherMarket I G}
+    (hbudget : ∀ i : I, 0 < M.budget i) (hgood : ∀ g : G, ∃ i : I, 0 < M.utility i g)
+    {b : I → G → ℝ} (hb : b ∈ bidPolytope M)
+    (hmin : IsMinOn (shmyrevObjective M) (bidPolytope M) b) :
+    M.IsShmyrevKKT b :=
+  have hp_pos := isMinOn_shmyrevObjective_price_pos hbudget hgood hb hmin
+  ⟨hb, hp_pos, isMinOn_shmyrevObjective_bangPerBuck_le hb hp_pos hmin⟩
 
 /-- **Shmyrev optimality equivalence**: when budgets are positive and every good is desired by
 some buyer, `b ∈ bidPolytope M` minimizes `shmyrevObjective M` on `bidPolytope M` iff
@@ -1166,6 +1160,69 @@ theorem bregmanDiv_bidNegEntropy_eq_bidKL {b' b : I → G → ℝ}
   · rw [Real.log_div hpos.ne' (hsupp i g hpos).ne']
     ring
 
+private theorem isOMDStep_buyer_sum_eq_zero {M : LinearFisherMarket I G} {b u_b : I → G → ℝ}
+    (hb : b ∈ bidPolytope M) (hu : u_b ∈ bidPolytope M)
+    (hsupp_u : ∀ i g, b i g = 0 → u_b i g = 0) (i : I) :
+    ∑ g : G, ((1 + Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) +
+        ((Real.log (proportionalResponseStep M b i g) + 1) - (Real.log (b i g) + 1))) *
+      (u_b i g - proportionalResponseStep M b i g) = 0 := by
+  set b' := proportionalResponseStep M b
+  have hb' : b' ∈ bidPolytope M := proportionalResponseStep_mem_bidPolytope hb
+  set p := shmyrevPrice b
+  set Z := ∑ h : G, M.utility i h * b i h / p h
+  have hp_nn : ∀ h, 0 ≤ p h := fun h => shmyrevPrice_nonneg hb.1 h
+  have hw_nn : ∀ h, 0 ≤ M.utility i h * b i h / p h := fun h =>
+    div_nonneg (mul_nonneg (M.utility_nonneg i h) (hb.1 i h)) (hp_nn h)
+  have hb'0_of : ∀ g, b i g = 0 → b' i g = 0 := fun g hb0 => by
+    by_contra hne
+    linarith [(proportionalResponseStep_pos_iff hb i g).mp
+      (lt_of_le_of_ne (hb'.1 i g) (Ne.symm hne))]
+  by_cases hZ0 : Z = 0
+  · refine Finset.sum_eq_zero fun g _ => ?_
+    have hb0 : b i g = 0 := by
+      by_contra hne
+      have hbg : 0 < b i g := lt_of_le_of_ne (hb.1 i g) (Ne.symm hne)
+      have hug : 0 < M.utility i g := lt_of_le_of_ne (M.utility_nonneg i g) fun h0 => by
+        linarith [hb.2.2 i g h0.symm]
+      have hpg : 0 < p g :=
+        hbg.trans_le (Finset.single_le_sum (fun k _ => hb.1 k g) (Finset.mem_univ i))
+      have hw_pos : 0 < M.utility i g * b i g / p g := div_pos (mul_pos hug hbg) hpg
+      linarith [hw_pos.trans_le (Finset.single_le_sum (fun h _ => hw_nn h) (Finset.mem_univ g))]
+    simp [hsupp_u i g hb0, hb'0_of g hb0]
+  · have hZ_pos : 0 < Z := lt_of_le_of_ne (Finset.sum_nonneg fun h _ => hw_nn h) (Ne.symm hZ0)
+    by_cases hm0 : M.budget i = 0
+    · refine Finset.sum_eq_zero fun g _ => ?_
+      have hb0 : b i g = 0 := le_antisymm
+        ((Finset.single_le_sum (fun h _ => hb.1 i h) (Finset.mem_univ g)).trans
+          (by linarith [hb.2.1 i])) (hb.1 i g)
+      simp [hsupp_u i g hb0, hb'0_of g hb0]
+    · have hm_pos : 0 < M.budget i := lt_of_le_of_ne (M.budget_nonneg i) (Ne.symm hm0)
+      have hconst : ∀ g : G,
+          ((1 + Real.log (p g) - Real.log (M.utility i g)) +
+            ((Real.log (b' i g) + 1) - (Real.log (b i g) + 1))) * (u_b i g - b' i g) =
+          (1 + Real.log (M.budget i / Z)) * (u_b i g - b' i g) := by
+        intro g
+        rcases (hb.1 i g).eq_or_lt with hb0 | hbg
+        · simp [hsupp_u i g hb0.symm, hb'0_of g hb0.symm]
+        · have hug : 0 < M.utility i g := lt_of_le_of_ne (M.utility_nonneg i g) fun h0 => by
+            linarith [hb.2.2 i g h0.symm]
+          have hpg : 0 < p g :=
+            hbg.trans_le (Finset.single_le_sum (fun k _ => hb.1 k g) (Finset.mem_univ i))
+          have hb'eq : b' i g = M.budget i * (M.utility i g * b i g / p g) / Z :=
+            proportionalResponseStep_apply_of_pos g hZ_pos
+          have hlog_eq : Real.log (b' i g) =
+              Real.log (M.budget i / Z) + Real.log (M.utility i g) + Real.log (b i g) -
+                Real.log (p g) := by
+            rw [hb'eq]
+            have hdiv : M.budget i * (M.utility i g * b i g / p g) / Z =
+                (M.budget i / Z) * M.utility i g * b i g / p g := by ring
+            rw [hdiv, Real.log_div (by positivity) hpg.ne', Real.log_mul (by positivity) hbg.ne',
+              Real.log_mul (div_pos hm_pos hZ_pos).ne' hug.ne']
+          rw [hlog_eq]
+          ring
+      rw [Finset.sum_congr rfl fun g _ => hconst g, ← Finset.mul_sum,
+        Finset.sum_sub_distrib, hu.2.1 i, hb'.2.1 i, sub_self, mul_zero]
+
 /-- **Proportional response is a unit-step KL mirror descent update** ([BirnbaumDevanurXiao2011],
 Lemma 1): on the support-compatible face `{v | ofBidSpace v ∈ bidPolytope M ∧ ∀ i g, b i g = 0 →
 ofBidSpace v i g = 0}`, `proportionalResponseStep M b` satisfies `IsOMDStep` with step size
@@ -1184,8 +1241,7 @@ theorem isOMDStep_proportionalResponseStep {M : LinearFisherMarket I G} {b : I �
   · simp only [ofBidSpace_toBidSpace]
     by_contra hne
     have hpos : 0 < b' i g := lt_of_le_of_ne (hb'.1 i g) (Ne.symm hne)
-    have hpos_b : 0 < b i g := (proportionalResponseStep_pos_iff hb i g).mp hpos
-    linarith
+    linarith [(proportionalResponseStep_pos_iff hb i g).mp hpos]
   · set u_b := ofBidSpace u
     have hu_eq : u = toBidSpace u_b := (toBidSpace_ofBidSpace u).symm
     have hgradΦ : shmyrevGradEuc M (toBidSpace b) =
@@ -1208,79 +1264,8 @@ theorem isOMDStep_proportionalResponseStep {M : LinearFisherMarket I G} {b : I �
       ext p
       simp only [toBidSpace, WithLp.ofLp_add, Pi.add_apply, WithLp.ofLp_toLp]
     rw [hadd, inner_toBidSpace]
-    refine le_of_eq (Eq.symm (Finset.sum_eq_zero fun i _ => ?_))
-    set p := shmyrevPrice b
-    set Z := ∑ h : G, M.utility i h * b i h / p h
-    have hp_nn : ∀ h, 0 ≤ p h := fun h => shmyrevPrice_nonneg hb.1 h
-    have hw_nn : ∀ h, 0 ≤ M.utility i h * b i h / p h := fun h =>
-      div_nonneg (mul_nonneg (M.utility_nonneg i h) (hb.1 i h)) (hp_nn h)
-    by_cases hZ0 : Z = 0
-    · refine Finset.sum_eq_zero fun g _ => ?_
-      have hb0 : b i g = 0 := by
-        by_contra hne
-        have hbg : 0 < b i g := lt_of_le_of_ne (hb.1 i g) (Ne.symm hne)
-        have hug : 0 < M.utility i g := lt_of_le_of_ne (M.utility_nonneg i g) fun h0 => by
-          linarith [hb.2.2 i g h0.symm]
-        have hpg : 0 < p g :=
-          hbg.trans_le (Finset.single_le_sum (fun k _ => hb.1 k g) (Finset.mem_univ i))
-        have hw_pos : 0 < M.utility i g * b i g / p g := div_pos (mul_pos hug hbg) hpg
-        have hZ_pos : 0 < Z :=
-          hw_pos.trans_le (Finset.single_le_sum (fun h _ => hw_nn h) (Finset.mem_univ g))
-        linarith
-      have hu0 : u_b i g = 0 := hu.2 i g hb0
-      have hb'0 : b' i g = 0 := by
-        by_contra hne
-        have hpos := (proportionalResponseStep_pos_iff hb i g).mp
-          (lt_of_le_of_ne (hb'.1 i g) (Ne.symm hne))
-        linarith
-      simp [hu0, hb'0]
-    · have hZ_pos : 0 < Z :=
-        lt_of_le_of_ne (Finset.sum_nonneg fun h _ => hw_nn h) (Ne.symm hZ0)
-      by_cases hm0 : M.budget i = 0
-      · refine Finset.sum_eq_zero fun g _ => ?_
-        have hb0 : b i g = 0 := le_antisymm
-          ((Finset.single_le_sum (fun h _ => hb.1 i h) (Finset.mem_univ g)).trans
-            (by linarith [hb.2.1 i])) (hb.1 i g)
-        have hu0 : u_b i g = 0 := hu.2 i g hb0
-        have hb'0 : b' i g = 0 := le_antisymm
-          ((Finset.single_le_sum (fun h _ => hb'.1 i h) (Finset.mem_univ g)).trans
-            (by linarith [hb'.2.1 i])) (hb'.1 i g)
-        simp [hu0, hb'0]
-      · have hm_pos : 0 < M.budget i :=
-          lt_of_le_of_ne (M.budget_nonneg i) (Ne.symm hm0)
-        have hconst : ∀ g : G,
-            ((1 + Real.log (p g) - Real.log (M.utility i g)) +
-              ((Real.log (b' i g) + 1) - (Real.log (b i g) + 1))) * (u_b i g - b' i g) =
-            (1 + Real.log (M.budget i / Z)) * (u_b i g - b' i g) := by
-          intro g
-          rcases (hb.1 i g).eq_or_lt with hb0 | hbg
-          · have hu0 : u_b i g = 0 := hu.2 i g hb0.symm
-            have hb'0 : b' i g = 0 := by
-              by_contra hne
-              have hpos := (proportionalResponseStep_pos_iff hb i g).mp
-                (lt_of_le_of_ne (hb'.1 i g) (Ne.symm hne))
-              linarith
-            simp [hu0, hb'0]
-          · have hug : 0 < M.utility i g := lt_of_le_of_ne (M.utility_nonneg i g) fun h0 => by
-              linarith [hb.2.2 i g h0.symm]
-            have hpg : 0 < p g :=
-              hbg.trans_le (Finset.single_le_sum (fun k _ => hb.1 k g) (Finset.mem_univ i))
-            have hb'eq : b' i g = M.budget i * (M.utility i g * b i g / p g) / Z :=
-              proportionalResponseStep_apply_of_pos g hZ_pos
-            have hlog_eq : Real.log (b' i g) =
-                Real.log (M.budget i / Z) + Real.log (M.utility i g) + Real.log (b i g) -
-                  Real.log (p g) := by
-              rw [hb'eq]
-              have hdiv : M.budget i * (M.utility i g * b i g / p g) / Z =
-                  (M.budget i / Z) * M.utility i g * b i g / p g := by ring
-              rw [hdiv, Real.log_div (by positivity) hpg.ne',
-                Real.log_mul (by positivity) hbg.ne',
-                Real.log_mul (div_pos hm_pos hZ_pos).ne' hug.ne']
-            rw [hlog_eq]
-            ring
-        have hu_sum : ∑ g : G, u_b i g = M.budget i := hu.1.2.1 i
-        rw [Finset.sum_congr rfl fun g _ => hconst g, ← Finset.mul_sum,
-          Finset.sum_sub_distrib, hu_sum, hb'.2.1 i, sub_self, mul_zero]
+    exact le_of_eq (Eq.symm (Finset.sum_eq_zero fun i _ =>
+      isOMDStep_buyer_sum_eq_zero hb hu.1 hu.2 i))
 
 /-- On the full bid polytope `{v | ofBidSpace v ∈ bidPolytope M}`, every positive-support iterate
 satisfies `IsOMDStep` at unit step size. -/
@@ -1344,6 +1329,34 @@ section Convergence
 
 variable {I G : Type*} [Fintype I] [Fintype G]
 
+private theorem shmyrevGradEuc_inner_eq {M : LinearFisherMarket I G} {b b' : I → G → ℝ}
+    (hb : b ∈ bidPolytope M) (hb' : b' ∈ bidPolytope M) :
+    ⟪shmyrevGradEuc M (toBidSpace b), toBidSpace b' - toBidSpace b⟫ =
+      ∑ g : G, (shmyrevPrice b' g - shmyrevPrice b g) * Real.log (shmyrevPrice b g) -
+        (∑ i : I, ∑ g : G, b' i g * Real.log (M.utility i g) -
+          ∑ i : I, ∑ g : G, b i g * Real.log (M.utility i g)) := by
+  have hgrad : shmyrevGradEuc M (toBidSpace b) =
+      toBidSpace fun i g => 1 + Real.log (shmyrevPrice b g) - Real.log (M.utility i g) := by
+    ext p
+    simp only [shmyrevGradEuc, ofBidSpace_toBidSpace]
+    simp only [toBidSpace, WithLp.ofLp_toLp]
+  rw [hgrad, ← toBidSpace_sub, inner_toBidSpace]
+  have hbudget_diff : ∑ i : I, ∑ g : G, (b' i g - b i g) = 0 := by
+    simp only [Finset.sum_sub_distrib, hb'.2.1, hb.2.1, sub_self, Finset.sum_const_zero]
+  have hlogp_swap :
+      ∑ i : I, ∑ g : G, Real.log (shmyrevPrice b g) * (b' i g - b i g) =
+        ∑ g : G, (shmyrevPrice b' g - shmyrevPrice b g) * Real.log (shmyrevPrice b g) := by
+    sum_ring [shmyrevPrice]
+  have hexpand :
+      ∑ i : I, ∑ g : G,
+          (1 + Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) * (b' i g - b i g) =
+        (∑ i : I, ∑ g : G, (b' i g - b i g)) +
+          (∑ i : I, ∑ g : G, Real.log (shmyrevPrice b g) * (b' i g - b i g)) -
+          (∑ i : I, ∑ g : G, b' i g * Real.log (M.utility i g) -
+            ∑ i : I, ∑ g : G, b i g * Real.log (M.utility i g)) := by
+    sum_ring
+  rw [hexpand, hbudget_diff, zero_add, hlogp_swap]
+
 /-- **Exact Bregman residual of Shmyrev's objective**: for `b, b' ∈ bidPolytope M` with
 `supp(b') ⊆ supp(b)`, the first-order Taylor remainder of `shmyrevObjective M` equals the
 price-level KL divergence `∑ g, shmyrevPrice b' g * log (shmyrevPrice b' g / shmyrevPrice b g)`. -/
@@ -1354,35 +1367,7 @@ theorem shmyrevObjective_bregmanDiv_eq {M : LinearFisherMarket I G} {b b' : I �
         (shmyrevObjective M b +
           ⟪shmyrevGradEuc M (toBidSpace b), toBidSpace b' - toBidSpace b⟫) =
       ∑ g : G, shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
-  have hgrad : shmyrevGradEuc M (toBidSpace b) =
-      toBidSpace fun i g => 1 + Real.log (shmyrevPrice b g) - Real.log (M.utility i g) := by
-    ext p
-    simp only [shmyrevGradEuc, ofBidSpace_toBidSpace]
-    simp only [toBidSpace, WithLp.ofLp_toLp]
-  rw [hgrad, ← toBidSpace_sub, inner_toBidSpace]
-  have hbudget_diff :
-      ∑ i : I, ∑ g : G, (b' i g - b i g) = 0 := by
-    simp only [Finset.sum_sub_distrib, hb'.2.1, hb.2.1, sub_self, Finset.sum_const_zero]
-  have hlogp_swap :
-      ∑ i : I, ∑ g : G, Real.log (shmyrevPrice b g) * (b' i g - b i g) =
-        ∑ g : G, (shmyrevPrice b' g - shmyrevPrice b g) * Real.log (shmyrevPrice b g) := by
-    sum_ring [shmyrevPrice]
-  have hinner_split :
-      ∑ i : I, ∑ g : G,
-          (1 + Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) * (b' i g - b i g) =
-        ∑ g : G, (shmyrevPrice b' g - shmyrevPrice b g) * Real.log (shmyrevPrice b g) -
-          (∑ i : I, ∑ g : G, b' i g * Real.log (M.utility i g) -
-            ∑ i : I, ∑ g : G, b i g * Real.log (M.utility i g)) := by
-    have hexpand :
-        ∑ i : I, ∑ g : G,
-            (1 + Real.log (shmyrevPrice b g) - Real.log (M.utility i g)) * (b' i g - b i g) =
-          (∑ i : I, ∑ g : G, (b' i g - b i g)) +
-            (∑ i : I, ∑ g : G, Real.log (shmyrevPrice b g) * (b' i g - b i g)) -
-            (∑ i : I, ∑ g : G, b' i g * Real.log (M.utility i g) -
-              ∑ i : I, ∑ g : G, b i g * Real.log (M.utility i g)) := by
-      sum_ring
-    rw [hexpand, hbudget_diff, zero_add, hlogp_swap]
-  rw [hinner_split]
+  rw [shmyrevGradEuc_inner_eq hb hb']
   simp only [shmyrevObjective]
   have hprice_id :
       (∑ g : G, shmyrevPrice b' g * Real.log (shmyrevPrice b' g)) -
@@ -1416,28 +1401,66 @@ theorem shmyrevObjective_convex_firstOrder {M : LinearFisherMarket I G} {b b' : 
     shmyrevObjective M b + ⟪shmyrevGradEuc M (toBidSpace b), toBidSpace b' - toBidSpace b⟫ ≤
       shmyrevObjective M b' := by
   have heq := shmyrevObjective_bregmanDiv_eq hb hb' hsupp
-  have hterm : ∀ g : G,
-      shmyrevPrice b' g - shmyrevPrice b g ≤
-        shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
-    intro g
-    rcases (shmyrevPrice_nonneg hb'.1 g).eq_or_lt with hp'0 | hp'pos
-    · rw [← hp'0]
-      simp only [zero_sub, zero_mul, Left.neg_nonpos_iff]
-      exact shmyrevPrice_nonneg hb.1 g
-    · obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
-        (f := fun i => b' i g) hp'pos
-      have hp_pos : 0 < shmyrevPrice b g :=
-        (hsupp i₀ g hi₀).trans_le
-          (Finset.single_le_sum (fun i _ => hb.1 i g) (Finset.mem_univ i₀))
-      have hlog := Real.one_sub_inv_le_log_of_pos (div_pos hp'pos hp_pos)
-      rw [inv_div] at hlog
-      have hmul := mul_le_mul_of_nonneg_left hlog hp'pos.le
-      rw [mul_sub, mul_one, mul_div_cancel₀ _ hp'pos.ne'] at hmul
-      exact hmul
-  have hsum := Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => hterm g
-  rw [Finset.sum_sub_distrib, sum_shmyrevPrice_of_mem_bidPolytope hb',
-    sum_shmyrevPrice_of_mem_bidPolytope hb, sub_self] at hsum
+  have hkl := sum_price_sub_le_kl hb hb' fun g hp'pos => by
+    obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
+      (f := fun i => b' i g) hp'pos
+    exact (hsupp i₀ g hi₀).trans_le
+      (Finset.single_le_sum (fun i _ => hb.1 i g) (Finset.mem_univ i₀))
   linarith
+
+private theorem logSum_shmyrevPrice_le {M : LinearFisherMarket I G} {b b' : I → G → ℝ}
+    (hb : b ∈ bidPolytope M) (hb' : b' ∈ bidPolytope M)
+    (hsupp : ∀ i g, 0 < b' i g → 0 < b i g) (g : G) :
+    shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) ≤
+      ∑ i : I, b' i g * Real.log (b' i g / b i g) := by
+  rcases (shmyrevPrice_nonneg hb'.1 g).eq_or_lt with hp'0 | hp'pos
+  · have hb'0 : ∀ i : I, b' i g = 0 := fun i =>
+      (Finset.sum_eq_zero_iff_of_nonneg fun k _ => hb'.1 k g).mp hp'0.symm i (Finset.mem_univ i)
+    simp [← hp'0, hb'0]
+  · obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
+      (f := fun i => b' i g) hp'pos
+    have hp_pos : 0 < shmyrevPrice b g :=
+      (hsupp i₀ g hi₀).trans_le
+        (Finset.single_le_sum (fun i _ => hb.1 i g) (Finset.mem_univ i₀))
+    have hterm : ∀ i : I,
+        b' i g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) +
+            (b' i g - shmyrevPrice b' g * (b i g / shmyrevPrice b g)) ≤
+          b' i g * Real.log (b' i g / b i g) := by
+      intro i
+      rcases (hb'.1 i g).eq_or_lt with hb'0 | hb'pos
+      · rw [← hb'0, zero_mul, zero_mul, zero_add, zero_sub]
+        have hnn : 0 ≤ shmyrevPrice b' g * (b i g / shmyrevPrice b g) :=
+          mul_nonneg hp'pos.le (div_nonneg (hb.1 i g) hp_pos.le)
+        linarith
+      · have hbi_pos : 0 < b i g := hsupp i g hb'pos
+        have hratio_pos : 0 < (b' i g / shmyrevPrice b' g) / (b i g / shmyrevPrice b g) :=
+          div_pos (div_pos hb'pos hp'pos) (div_pos hbi_pos hp_pos)
+        have hlog := Real.one_sub_inv_le_log_of_pos hratio_pos
+        rw [inv_div] at hlog
+        have hmul := mul_le_mul_of_nonneg_left hlog hb'pos.le
+        have hid1 :
+            b' i g * (1 - (b i g / shmyrevPrice b g) / (b' i g / shmyrevPrice b' g)) =
+              b' i g - shmyrevPrice b' g * (b i g / shmyrevPrice b g) := by
+          field_simp [hb'pos.ne', hp'pos.ne', hp_pos.ne']
+        have hid2 :
+            b' i g * Real.log ((b' i g / shmyrevPrice b' g) / (b i g / shmyrevPrice b g)) =
+              b' i g * Real.log (b' i g / b i g) -
+                b' i g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
+          have hfrac : (b' i g / shmyrevPrice b' g) / (b i g / shmyrevPrice b g) =
+              (b' i g / b i g) / (shmyrevPrice b' g / shmyrevPrice b g) := by
+            field_simp [hp'pos.ne', hp_pos.ne', hbi_pos.ne']
+          rw [hfrac, Real.log_div (div_pos hb'pos hbi_pos).ne' (div_pos hp'pos hp_pos).ne']
+          ring
+        linarith
+    have hsum := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hterm i
+    have hlhs :
+        ∑ i : I, (b' i g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) +
+            (b' i g - shmyrevPrice b' g * (b i g / shmyrevPrice b g))) =
+          shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
+      rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← shmyrevPrice_eq_sum,
+        Finset.sum_sub_distrib, ← shmyrevPrice_eq_sum, ← Finset.mul_sum, ← Finset.sum_div,
+        ← shmyrevPrice_eq_sum, div_self hp_pos.ne', mul_one, sub_self, add_zero]
+    rwa [hlhs] at hsum
 
 /-- **1-relative smoothness of Shmyrev's objective w.r.t. KL divergence**
 ([BirnbaumDevanurXiao2011], Lemma 2): by the log-sum inequality,
@@ -1453,59 +1476,8 @@ theorem shmyrevObjective_relativeSmooth {M : LinearFisherMarket I G} {b b' : I �
   have heq := shmyrevObjective_bregmanDiv_eq hb hb' hsupp
   rw [one_mul, bregmanDiv_bidNegEntropy_eq_bidKL hb'.1 hsupp,
     bidKL_eq_sum_mul_log_div fun i => by rw [hb'.2.1 i, hb.2.1 i]]
-  have hlogsum : ∀ g : G,
-      shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) ≤
-        ∑ i : I, b' i g * Real.log (b' i g / b i g) := by
-    intro g
-    rcases (shmyrevPrice_nonneg hb'.1 g).eq_or_lt with hp'0 | hp'pos
-    · have hb'0 : ∀ i : I, b' i g = 0 := fun i =>
-        (Finset.sum_eq_zero_iff_of_nonneg fun k _ => hb'.1 k g).mp hp'0.symm i (Finset.mem_univ i)
-      simp [← hp'0, hb'0]
-    · obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
-        (f := fun i => b' i g) hp'pos
-      have hp_pos : 0 < shmyrevPrice b g :=
-        (hsupp i₀ g hi₀).trans_le
-          (Finset.single_le_sum (fun i _ => hb.1 i g) (Finset.mem_univ i₀))
-      have hterm : ∀ i : I,
-          b' i g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) +
-              (b' i g - shmyrevPrice b' g * (b i g / shmyrevPrice b g)) ≤
-            b' i g * Real.log (b' i g / b i g) := by
-        intro i
-        rcases (hb'.1 i g).eq_or_lt with hb'0 | hb'pos
-        · rw [← hb'0, zero_mul, zero_mul, zero_add, zero_sub]
-          have hnn : 0 ≤ shmyrevPrice b' g * (b i g / shmyrevPrice b g) :=
-            mul_nonneg hp'pos.le (div_nonneg (hb.1 i g) hp_pos.le)
-          linarith
-        · have hbi_pos : 0 < b i g := hsupp i g hb'pos
-          have hratio_pos : 0 < (b' i g / shmyrevPrice b' g) / (b i g / shmyrevPrice b g) :=
-            div_pos (div_pos hb'pos hp'pos) (div_pos hbi_pos hp_pos)
-          have hlog := Real.one_sub_inv_le_log_of_pos hratio_pos
-          rw [inv_div] at hlog
-          have hmul := mul_le_mul_of_nonneg_left hlog hb'pos.le
-          have hid1 :
-              b' i g * (1 - (b i g / shmyrevPrice b g) / (b' i g / shmyrevPrice b' g)) =
-                b' i g - shmyrevPrice b' g * (b i g / shmyrevPrice b g) := by
-            field_simp [hb'pos.ne', hp'pos.ne', hp_pos.ne']
-          have hid2 :
-              b' i g * Real.log ((b' i g / shmyrevPrice b' g) / (b i g / shmyrevPrice b g)) =
-                b' i g * Real.log (b' i g / b i g) -
-                  b' i g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
-            have hfrac : (b' i g / shmyrevPrice b' g) / (b i g / shmyrevPrice b g) =
-                (b' i g / b i g) / (shmyrevPrice b' g / shmyrevPrice b g) := by
-              field_simp [hp'pos.ne', hp_pos.ne', hbi_pos.ne']
-            rw [hfrac, Real.log_div (div_pos hb'pos hbi_pos).ne' (div_pos hp'pos hp_pos).ne']
-            ring
-          linarith
-      have hsum := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hterm i
-      have hlhs :
-          ∑ i : I, (b' i g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) +
-              (b' i g - shmyrevPrice b' g * (b i g / shmyrevPrice b g))) =
-            shmyrevPrice b' g * Real.log (shmyrevPrice b' g / shmyrevPrice b g) := by
-        rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← shmyrevPrice_eq_sum,
-          Finset.sum_sub_distrib, ← shmyrevPrice_eq_sum, ← Finset.mul_sum, ← Finset.sum_div,
-          ← shmyrevPrice_eq_sum, div_self hp_pos.ne', mul_one, sub_self, add_zero]
-      rwa [hlhs] at hsum
-  have hsum_all := Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => hlogsum g
+  have hsum_all := Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) =>
+    logSum_shmyrevPrice_le hb hb' hsupp g
   rw [Finset.sum_comm] at hsum_all
   linarith
 
@@ -1541,6 +1513,31 @@ theorem shmyrevObjective_proportionalResponseStep_le {M : LinearFisherMarket I G
     (isOMDStep_proportionalResponseStep hb)
   simpa only [shmyrevObjectiveEuc, ofBidSpace_toBidSpace] using hmono
 
+private theorem supportFace_eq_of_proportionalResponse {M : LinearFisherMarket I G}
+    {b₀ : I → G → ℝ} (hb₀ : b₀ ∈ bidPolytope M) (t : ℕ) :
+    {v : EuclideanSpace ℝ (I × G) |
+      ofBidSpace v ∈ bidPolytope M ∧
+        ∀ i g, proportionalResponse M b₀ t i g = 0 → ofBidSpace v i g = 0} =
+      {v : EuclideanSpace ℝ (I × G) |
+        ofBidSpace v ∈ bidPolytope M ∧ ∀ i g, b₀ i g = 0 → ofBidSpace v i g = 0} := by
+  ext v
+  have hpos_iff := proportionalResponse_pos_iff hb₀
+  have hmem := proportionalResponse_mem_bidPolytope hb₀ t
+  have hzero_iff : ∀ i g, proportionalResponse M b₀ t i g = 0 ↔ b₀ i g = 0 := fun i g => by
+    constructor
+    · intro hbt0
+      by_contra hne
+      linarith [(hpos_iff t i g).mpr (lt_of_le_of_ne (hb₀.1 i g) (Ne.symm hne))]
+    · intro hb0
+      by_contra hne
+      linarith [(hpos_iff t i g).mp (lt_of_le_of_ne (hmem.1 i g) (Ne.symm hne))]
+  simp only [Set.mem_ofPred_eq]
+  constructor
+  · rintro ⟨hv1, hv2⟩
+    exact ⟨hv1, fun i g h0 => hv2 i g ((hzero_iff i g).mpr h0)⟩
+  · rintro ⟨hv1, hv2⟩
+    exact ⟨hv1, fun i g h0 => hv2 i g ((hzero_iff i g).mp h0)⟩
+
 /-- **Birnbaum–Devanur–Xiao `O(1/T)` objective convergence** ([BirnbaumDevanurXiao2011],
 Theorem 3 / Theorem 10): for any initial bid `b₀ ∈ bidPolytope M` and comparator
 `bStar ∈ bidPolytope M` with `supp(bStar) ⊆ supp(b₀)`, and any horizon `T > 0`,
@@ -1573,30 +1570,9 @@ theorem shmyrevObjective_proportionalResponse_le_div {M : LinearFisherMarket I G
     by_contra hne
     linarith [hsupp i g (lt_of_le_of_ne (hbStar.1 i g) (Ne.symm hne))]
   have hstep : ∀ t < T,
-      IsOMDStep K bidNegEntropyGrad 1 (shmyrevGradEuc M (x t)) (x t) (x (t + 1)) := by
-    intro t _
+      IsOMDStep K bidNegEntropyGrad 1 (shmyrevGradEuc M (x t)) (x t) (x (t + 1)) := fun t _ => by
     have hbase := isOMDStep_proportionalResponseStep (hb_mem t)
-    have hK_eq :
-        {v : EuclideanSpace ℝ (I × G) |
-          ofBidSpace v ∈ bidPolytope M ∧ ∀ i g, b t i g = 0 → ofBidSpace v i g = 0} = K := by
-      ext v
-      have hzero_iff : ∀ i g, b t i g = 0 ↔ b₀ i g = 0 := fun i g => by
-        constructor
-        · intro hbt0
-          by_contra hne
-          have hpos := (hpos_iff t i g).mpr (lt_of_le_of_ne (hb₀.1 i g) (Ne.symm hne))
-          linarith
-        · intro hb0
-          by_contra hne
-          have hpos := (hpos_iff t i g).mp (lt_of_le_of_ne ((hb_mem t).1 i g) (Ne.symm hne))
-          linarith
-      simp only [K, Set.mem_ofPred_eq]
-      constructor
-      · rintro ⟨hv1, hv2⟩
-        exact ⟨hv1, fun i g h0 => hv2 i g ((hzero_iff i g).mpr h0)⟩
-      · rintro ⟨hv1, hv2⟩
-        exact ⟨hv1, fun i g h0 => hv2 i g ((hzero_iff i g).mp h0)⟩
-    rwa [hK_eq] at hbase
+    rwa [supportFace_eq_of_proportionalResponse hb₀ t] at hbase
   have hconv := bregman_relative_smooth_convergence_le (K := K) (ψ := bidNegEntropy)
     (gradψ := bidNegEntropyGrad) (f := shmyrevObjectiveEuc M)
     (gradf := fun v => shmyrevGradEuc M v) (L := 1) (η := 1) (x := x) (u := u) (T := T)
