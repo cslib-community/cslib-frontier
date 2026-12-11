@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 
 /-!
 # The asymptotic Gap-CDH assumption on decodable prime-order group families
@@ -87,14 +88,8 @@ structure DDHOracleQuery where
   deriving DecidableEq
 
 /-- Encoding of `DDHOracleQuery` as the framed pair of its two word fields. -/
-enc_structure encDDHOracleQuery : DDHOracleQuery where
-  base : encBits, target : encBits
-
-/-- Total polynomial-time decoder for `encDDHOracleQuery`. -/
-def ddhOracleQueryDecoder : Decoder encDDHOracleQuery :=
-  (Decoder.bits.pair Decoder.bits).map
-    (fun p => ⟨p.1, p.2⟩) (fun q => (q.base, q.target))
-    (fun ⟨_, _⟩ => rfl) (fun _ => rfl)
+dec_structure encDDHOracleQuery ddhOracleQueryDecoder : DDHOracleQuery where
+  base : Decoder.bits, target : Decoder.bits
 
 /-- Input `(1^n, d, u, v)` of a word-level Gap-CDH adversary over `F`: unary security parameter,
 group description `d`, and two candidate element words (`F.encode d (a • g)` and

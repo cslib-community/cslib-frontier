@@ -14,7 +14,8 @@ public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Probability.Minimax.Fano
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Nayak's bound for quantum random access codes
@@ -85,7 +86,7 @@ open Matrix Finset
 open scoped ComplexOrder
 open Cslib.Probability.PMF (uniformOfFintype uniformOfFintype_apply pi pi_map_eval
   pi_uniformOfFintype mutualInfo mutualInfo_map_swap fano_binEntropy_testing_bound
-  toOuterMeasure_toReal_add_compl toOuterMeasure_apply_toReal)
+  toOuterMeasure_toReal_compl map_apply_eq_of_unique map_apply_eq_zero_of_forall_ne)
 
 variable {n : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -106,14 +107,10 @@ private theorem bind_measureDensity_eval_eq_marginal {X : Fin n → Type*}
   have hterm (b : X i) :
       ((M.measureDensity (σ b) (hσ b)).map (b, ·)) (a, y) =
         if b = a then ENNReal.ofReal (M.densityProb (σ a) y) else 0 := by
-    rw [PMF.map_apply, tsum_fintype]
-    by_cases hba : b = a
+    split_ifs with hba
     · subst hba
-      simp only [↓reduceIte, Prod.mk.injEq, true_and]
-      rw [Finset.sum_eq_single y (fun z _ hz => by simp [hz.symm]) (by simp)]
-      simp only [↓reduceIte, POVM.measureDensity_apply]
-    · simp only [hba, ↓reduceIte, Prod.mk.injEq]
-      exact Finset.sum_eq_zero fun z _ => ite_eq_right fun h => absurd h.1.symm hba
+      rw [map_apply_eq_of_unique _ rfl fun _ _ h => (Prod.mk.inj h).2, POVM.measureDensity_apply]
+    · exact map_apply_eq_zero_of_forall_ne _ fun _ _ h => hba (Prod.mk.inj h).1
   have hsum_rhs :
       (∑ b : X i, (q i) b *
           ((M.measureDensity (quantumMarginalGivenMap (pi q) ρ (fun x => x i) b)
@@ -131,14 +128,11 @@ private theorem bind_measureDensity_eval_eq_marginal {X : Fin n → Type*}
     have hxterm (x : ∀ j, X j) :
         (pi q) x * ((M.measureDensity (ρ x) (hρ x)).map (x i, ·)) (a, y) =
           if x i = a then ENNReal.ofReal (((pi q) x).toReal * M.densityProb (ρ x) y) else 0 := by
-      rw [PMF.map_apply, tsum_fintype]
-      by_cases hxi : x i = a
-      · simp only [hxi, ↓reduceIte, Prod.mk.injEq, true_and]
-        rw [Finset.sum_eq_single y (fun z _ hz => by simp [hz.symm]) (by simp)]
-        simp only [↓reduceIte, POVM.measureDensity_apply,
-          ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal ((pi q).apply_ne_top x)]
-      · simp only [hxi, ↓reduceIte, Prod.mk.injEq]
-        rw [Finset.sum_eq_zero fun z _ => ite_eq_right fun h => absurd h.1.symm hxi, mul_zero]
+      split_ifs with hxi
+      · rw [hxi, map_apply_eq_of_unique _ rfl fun _ _ h => (Prod.mk.inj h).2,
+          POVM.measureDensity_apply, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+          ENNReal.ofReal_toReal ((pi q).apply_ne_top x)]
+      · rw [map_apply_eq_zero_of_forall_ne _ fun _ _ h => hxi (Prod.mk.inj h).1, mul_zero]
     simp_rw [hxterm, ← Finset.sum_filter]
     exact (ENNReal.ofReal_sum_of_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg
       (M.densityProb_nonneg (hρ x).posSemidef y)).symm
@@ -382,16 +376,9 @@ private theorem mutualInfo_coord_ge_one_sub_binEntropy (C : QuantumRandomAccessC
     have hcomp (b : Bool) :
         ((P b).toOuterMeasure {y : Bool | y ≠ b}).toReal =
           1 - (C.decode i).densityProb (σ b) b := by
-      have hc := toOuterMeasure_toReal_add_compl (P b) {y : Bool | y = b}
-      have hsing : ((P b).toOuterMeasure {y : Bool | y = b}).toReal =
-          (C.decode i).densityProb (σ b) b := by
-        rw [toOuterMeasure_apply_toReal]
-        simp only [Set.mem_ofPred_eq, Finset.sum_ite_eq', Finset.mem_univ, ite_true, P,
-          POVM.measureDensity_apply,
-          ENNReal.toReal_ofReal ((C.decode i).densityProb_nonneg (hσ b).posSemidef b)]
-      change ((P b).toOuterMeasure {y : Bool | y = b}).toReal +
-        ((P b).toOuterMeasure {y : Bool | y ≠ b}).toReal = 1 at hc
-      linarith
+      rw [show ({y : Bool | y ≠ b} : Set Bool) = {b}ᶜ from rfl, toOuterMeasure_toReal_compl,
+        PMF.toOuterMeasure_apply_singleton, POVM.measureDensity_apply,
+        ENNReal.toReal_ofReal ((C.decode i).densityProb_nonneg (hσ b).posSemidef b)]
     simp only [Pe, hcomp, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
       Fintype.card_bool, nsmul_eq_mul, mul_one, mul_sub]
     rw [densityProb_quantumMarginalGivenMap_coord C i]

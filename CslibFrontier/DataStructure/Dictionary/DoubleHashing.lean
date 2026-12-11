@@ -22,6 +22,7 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.List.GetD
 import Mathlib.Order.Interval.Finset.Nat
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -651,8 +652,7 @@ private theorem dichotomy_partialDepSet {U m : ℕ} {π : Fin U → Equiv.Perm (
     have hz_lt := (key z hz_ins <| not_le.mp fun hge_z => (hmin_x₀ z (Finset.mem_filter.mpr
       ⟨hz_ins, (hlt_z.trans_le hx₀_le_u).le, hge_z⟩)).not_gt hlt_z).2
     have hdep_z := card_depSet_eq T π (extRank s rank u) z
-    have hle_union := (Finset.card_le_card hsub_step).trans (Finset.card_union_le _ _)
-    exact ⟨x₀, hx₀_ins, hx₀_le_u, _, hr₀_pos, hr₀_le, hr₀_ge, by omega⟩
+    exact ⟨x₀, hx₀_ins, hx₀_le_u, _, hr₀_pos, hr₀_le, hr₀_ge, by finset_card⟩
 
 /-! ## Section 4: BFS Spanning-Tree Witness and `(2 * L + 1)`-Wise Independent Probe Bound -/
 

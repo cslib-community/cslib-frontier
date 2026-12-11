@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of carry-save circuits
@@ -108,30 +107,24 @@ theorem csa3to2Code_eq_code (w : ℕ) : csa3to2Code w = (csa3to2 w).code := by
 /-- The actual three-to-two reducer has a uniform native generator on unary widths. -/
 @[fun_prop] theorem computableInPolyTime_csa3to2 :
     ComputableInPolyTime (fun w => (csa3to2 w).code) encUnary encCode := by
-  have hw : ComputableInPolyTime (fun p : ℕ × ℕ => p.1)
-      (encProd encUnary encUnary) encNat := unary_to_binary.comp (fst _ _)
-  have hi : ComputableInPolyTime (fun p : ℕ × ℕ => p.2)
-      (encProd encUnary encUnary) encNat := unary_to_binary.comp (snd _ _)
   have htmpl (F : Formula signature 3) {f : ℕ × ℕ → ℕ}
       (hf : ComputableInPolyTime f (encProd encUnary encUnary) encNat) :
       ComputableInPolyTime
         (fun p : ℕ × ℕ => formulaCode (p.1 + (p.1 + p.1)) F ![f p, p.1 + f p, p.1 + (p.1 + f p)])
         (encProd encUnary encUnary) encCode := by
-    refine computableInPolyTime_formulaCode _ (by fun_prop) fun j => ?_
+    refine computableInPolyTime_formulaCode _ (by polytime) fun j => ?_
     fin_cases j
     · exact hf
-    · change ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + f p) _ encNat; fun_prop
-    · change ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + (p.1 + f p)) _ encNat; fun_prop
+    · change ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + f p) _ encNat
+      polytime
+    · change ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + (p.1 + f p)) _ encNat
+      polytime
   have hs : ComputableInPolyTime (fun p : ℕ × ℕ => csaSumCode p.1 p.2)
-      (encProd encUnary encUnary) encCode := htmpl sumTemplate hi
-  have hm := htmpl (maj3Formula (0 : Fin 3) 1 2)
-    (show ComputableInPolyTime (fun p : ℕ × ℕ => p.2 - 1) _ encNat from by fun_prop)
+      (encProd encUnary encUnary) encCode := htmpl sumTemplate (by polytime)
+  have hm := htmpl (maj3Formula (0 : Fin 3) 1 2) (f := fun p => p.2 - 1) (by polytime)
   have hc : ComputableInPolyTime (fun p : ℕ × ℕ => csaCarryCode p.1 p.2)
-      (encProd encUnary encUnary) encCode := by
-    unfold csaCarryCode
-    fun_prop
-  have hw' := unary_to_binary
-  have hn : ComputableInPolyTime (fun w : ℕ => w + (w + w)) encUnary encNat := by fun_prop
+      (encProd encUnary encUnary) encCode := by polytime [csaCarryCode]
+  have hn : ComputableInPolyTime (fun w : ℕ => w + (w + w)) encUnary encNat := by polytime
   simpa only [← csa3to2Code_eq_code, csa3to2Code] using computableInPolyTime_appendCode hn
     (computableInPolyTime_appendCodes hn (mapWithInput range hs))
     (computableInPolyTime_appendCodes hn (mapWithInput range hc))
@@ -171,22 +164,13 @@ theorem csa4to2Code_eq_code (w : ℕ) : csa4to2Code w = (csa4to2 w).code := by
 /-- The actual four-to-two reducer has a uniform native generator on unary widths. -/
 @[fun_prop] theorem computableInPolyTime_csa4to2 :
     ComputableInPolyTime (fun w => (csa4to2 w).code) encUnary encCode := by
-  have hw := unary_to_binary
-  have hn : ComputableInPolyTime
-      (fun w : ℕ => (w + w) + (w + w)) encUnary encNat := by fun_prop
+  have := range_binary
+  have hn : ComputableInPolyTime (fun w : ℕ => (w + w) + (w + w)) encUnary encNat := by polytime
   have hfirst : ComputableInPolyTime
-      (fun w : ℕ => ([], List.range (w + (w + w)))) encUnary encCode := by
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using (const []).prod
-      (unary_to_binary.map.comp (range.comp (show ComputableInPolyTime
-        (fun w : ℕ => w + (w + w)) encUnary encUnary from by fun_prop)))
+      (fun w : ℕ => ([], List.range (w + (w + w)))) encUnary encCode := by polytime
   have hlast : ComputableInPolyTime
       (fun w : ℕ => ([], (List.range w).map (fun i => (w + w) + (w + i))))
-      encUnary encCode := by
-    have hw' := unary_to_binary.comp (fst encUnary encUnary)
-    have hi := unary_to_binary.comp (snd encUnary encUnary)
-    exact (const []).prod (mapWithInput range (show ComputableInPolyTime
-      (fun p : ℕ × ℕ => (p.1 + p.1) + (p.1 + p.2)) (encProd encUnary encUnary) encNat
-      from by fun_prop))
+      encUnary encCode := by polytime
   have h3 : ComputableInPolyTime csa3to2Code encUnary encCode := by
     simpa only [← csa3to2Code_eq_code] using computableInPolyTime_csa3to2
   simpa only [← csa4to2Code_eq_code, csa4to2Code] using computableInPolyTime_compCode hn h3

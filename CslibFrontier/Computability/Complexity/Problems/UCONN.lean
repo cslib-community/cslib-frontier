@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 public import CslibFrontier.Computability.Complexity.Problems.UGraph
 import CslibFrontier.Computability.Complexity.Problems.UGraph.USTCONWriter
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Undirected connectivity of a whole graph is in logarithmic space
@@ -195,14 +196,6 @@ theorem adj_cv {v : ℕ} (hv : v < G.n) {x y : Fin G.n} (h : G.graph.Adj x y) :
 def copyHom {v : ℕ} (hv : v < G.n) : G.graph →g (chainInstance G).graph :=
   ⟨cv G hv, adj_cv G hv⟩
 
-/-- A map sending each edge to an edge or to a single vertex preserves reachability. -/
-private theorem reachable_map {V W : Type*} {H : SimpleGraph V} {K : SimpleGraph W} (f : V → W)
-    (hf : ∀ a b, H.Adj a b → f a = f b ∨ K.Adj (f a) (f b)) {a b : V} (h : H.Reachable a b) :
-    K.Reachable (f a) (f b) := by
-  rw [SimpleGraph.reachable_iff_reflTransGen] at h ⊢
-  exact h.lift' f fun a b hab =>
-    (hf a b hab).elim (fun e => (e ▸ .refl : Relation.ReflTransGen K.Adj (f a) (f b))) .single
-
 /-- The retraction onto the copy `w`: the source and the copies before `w` go to the vertex `0`,
 the target and the copies after `w` to the vertex `w`. -/
 private def retract (w : Fin G.n) (r : ℕ) : Fin G.n :=
@@ -261,8 +254,8 @@ theorem chainInstance_mem_iff : chainInstance G ∈ USTCON ↔ G ∈ UCONN := by
   refine ⟨fun hst a b => ?_, fun hG => ?_⟩
   · -- the retraction onto the copy `w` maps the path to a walk from `0` to `w`
     have h0 (w : Fin G.n) : G.graph.Reachable ⟨0, Nat.zero_lt_of_lt w.isLt⟩ w := by
-      have h := reachable_map (fun r : Fin (chainInstance G).n => retract G w r)
-        (retract_adj G w) hst
+      have h := hst.map_of_adj_reachable (fun r : Fin (chainInstance G).n => retract G w r)
+        fun a b hab => (retract_adj G w a b hab).elim (· ▸ .rfl) SimpleGraph.Adj.reachable
       have hs : retract G w (chainInstance G).s = ⟨0, Nat.zero_lt_of_lt w.isLt⟩ :=
         Fin.ext (by simp [val_retract, chainInstance])
       have ht : retract G w (chainInstance G).t = w :=

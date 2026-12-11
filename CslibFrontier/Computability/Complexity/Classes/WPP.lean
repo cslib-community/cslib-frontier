@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SPP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 import CslibFrontier.Computability.Complexity.Classes.SPP.FewP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Wide and length-dependent counting gaps
@@ -333,24 +332,14 @@ theorem mem_LWPP_of_polyTime_index {g : α → ℤ} {f : ℕ → ℤ} {k : α �
   obtain ⟨p, hp⟩ := hk.polyBounded.exists_polynomial
   have hlt (a : α) : k a < p.eval (enc a).length + 1 := Nat.lt_succ_of_le (hp a)
   let bound (n : ℕ) : ℕ := p.eval n + 1
-  have hbound : ComputableInPolyTime bound encUnary encUnary := by
-    dsimp only [bound]
-    fun_prop
   let F (n : ℕ) : ℤ := ((List.range (bound n)).map f).prod
-  have hF : ComputableInPolyTime F encUnary encIntBin :=
-    ComputableInPolyTime.intBin_prod.comp
-      ((ComputableInPolyTime.map hf).comp (ComputableInPolyTime.range.comp hbound))
+  have hF : ComputableInPolyTime F encUnary encIntBin := by polytime [F, bound]
   have hFn (n : ℕ) : F n ≠ 0 := List.prod_ne_zero (by simp [hn])
   let h (a : α) : ℤ :=
     (((List.range (bound (enc a).length)).filter (fun i => decide (i ≠ k a))).map f).prod
-  have htest : ComputableInPolyTime
-      (fun x : α × ℕ => decide (x.2 ≠ k x.1)) (encProd enc encUnary) encBool := by
-    simp only [ne_eq, decide_not]
-    fun_prop
-  have hh : ComputableInPolyTime h enc encIntBin :=
-    ComputableInPolyTime.intBin_prod.comp
-      ((ComputableInPolyTime.map hf).comp
-        (ComputableInPolyTime.filterWithInput (by fun_prop) htest))
+  have hh : ComputableInPolyTime h enc encIntBin := by
+    simp only [h, ne_eq, decide_not]
+    polytime [bound]
   have hmul (a : α) : f (k a) * h a = F (enc a).length := by
     have herase :
         (List.range (bound (enc a).length)).filter (fun i => decide (i ≠ k a)) =

@@ -53,6 +53,14 @@ example : halving.run (fun _ : Unit => 28) (fun _ => 8) () = some 4 := by decide
 -- Extra fuel changes nothing: the final state is fixed.
 example : halving.run (fun _ : Unit => 100) (fun _ => 8) () = some 8 := by decide
 
+-- Checked encoding-preservation witness: `encState` preserves the right-nested tuple encoded words.
+example {X A Y : Type} (encX : X ↪ List Bool) (encA : A ↪ List Bool) (encY : Y ↪ List Bool)
+    (σ : State X A Y) :
+    Scheme.encState encX encA encY σ =
+      encProd (encList (encProd encX encA))
+        (encProd (encSilentOption encX) (encSilentOption encY))
+        (σ.stack, σ.pending, σ.returned) := rfl
+
 /-- **Every node has a derivation**, with its leaves as value. -/
 theorem eval_halving (x : ℕ) : halving.Eval none x (leaves x) (nodes x) (height x) := by
   induction x using Nat.strong_induction_on with

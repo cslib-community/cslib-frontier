@@ -8,17 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Scheduling.Precedence
-public import Mathlib.Order.Lattice.Nat
+public import Mathlib.Data.ENat.Lattice
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Order.Lattice.Nat
 
 /-!
 # Work, Span and Brent's Theorem
 
-The span `span prec p` of a job system is the largest total processing time of a precedence chain
-(the critical-path length). For unit processing times, `Fintype.card J` is the work `W` (the
-number of nodes of the computation DAG) and `span prec (fun _ => 1)` is its depth `D`. This module
-proves the work and span laws, the greedy-scheduler bound and Brent's scheduling lemma.
+The span `span prec p : ℕ∞` of a job system is the largest total processing time of a precedence
+chain (the critical-path length), or `⊤` when chain processing times are unbounded. For unit
+processing times, `Fintype.card J` is the work `W` (the number of nodes of the computation DAG) and
+`span prec (fun _ => 1)` is its depth `D`. This module proves the work and span laws, the
+greedy-scheduler bound and Brent's scheduling lemma.
 
 ## Main definitions
 
@@ -77,10 +79,11 @@ theorem sum_chain_le_sum (hwf : WellFounded prec) (p : J → ℕ) {c : List J}
   exact sum_le_sum_of_subset (subset_univ _)
 
 variable (prec) in
-/-- The span (critical-path length) of a job system: the largest total processing time of a
-precedence chain. For unit processing times this is the number of jobs on a longest chain. -/
-noncomputable def span (p : J → ℕ) : ℕ :=
-  sSup {w | ∃ c : List J, c.IsChain prec ∧ (c.map p).sum = w}
+/-- The span (critical-path length) of a job system in `ℕ∞`: the supremum of total processing times
+of precedence chains (`⊤` when chain weights are unbounded, e.g. on a positive-weight cycle). For
+unit processing times on a finite DAG this is the number of jobs on a longest chain. -/
+noncomputable def span (p : J → ℕ) : ℕ∞ :=
+  ⨆ (c : List J) (_ : c.IsChain prec), ((c.map p).sum : ℕ∞)
 
 omit [Fintype J] in
 private theorem bddAbove_chainSums [Finite J] (hwf : WellFounded prec) (p : J → ℕ) :
@@ -90,30 +93,35 @@ private theorem bddAbove_chainSums [Finite J] (hwf : WellFounded prec) (p : J �
 
 omit [Fintype J] in
 /-- Every precedence chain has weighted length at most the span. -/
-theorem sum_chain_le_span [Finite J] (hwf : WellFounded prec) (p : J → ℕ) {c : List J}
-    (hc : c.IsChain prec) : (c.map p).sum ≤ span prec p :=
-  le_csSup (bddAbove_chainSums hwf p) ⟨c, hc, rfl⟩
+theorem sum_chain_le_span (p : J → ℕ) {c : List J}
+    (hc : c.IsChain prec) : ((c.map p).sum : ℕ∞) ≤ span prec p :=
+  le_iSup_of_le c (le_iSup_of_le hc le_rfl)
 
 omit [Fintype J] in
-/-- The span is attained by a precedence chain (a critical path). -/
+/-- On a finite well-founded job system, the span is finite and attained by a precedence chain
+(a critical path). -/
 theorem exists_chain_sum_eq_span [Finite J] (hwf : WellFounded prec) (p : J → ℕ) :
-    ∃ c : List J, c.IsChain prec ∧ (c.map p).sum = span prec p :=
-  Nat.sSup_mem (s := {w | ∃ c : List J, c.IsChain prec ∧ (c.map p).sum = w})
+    ∃ c : List J, c.IsChain prec ∧ ((c.map p).sum : ℕ∞) = span prec p := by
+  obtain ⟨c, hc, hmax⟩ := Nat.sSup_mem (s := {w | ∃ c : List J, c.IsChain prec ∧ (c.map p).sum = w})
     ⟨0, [], List.isChain_nil, rfl⟩ (bddAbove_chainSums hwf p)
+  exact ⟨c, hc, le_antisymm (sum_chain_le_span p hc) (iSup₂_le fun c' hc' =>
+    ENat.natCast_le_natCast.mpr (hmax.symm ▸ le_csSup (bddAbove_chainSums hwf p) ⟨c', hc', rfl⟩))⟩
 
 /-- Span law: every feasible schedule takes at least the span. -/
 theorem IsFeasible.span_le_makespan {m : ℕ} {p s : J → ℕ} (hf : IsFeasible m prec p s) :
-    span prec p ≤ makespan p s :=
-  csSup_le ⟨0, [], List.isChain_nil, rfl⟩ fun _ ⟨_, hc, hw⟩ =>
-    hw ▸ hf.sum_chain_le_makespan hc
+    span prec p ≤ (makespan p s : ℕ∞) :=
+  iSup₂_le fun _ hc => ENat.natCast_le_natCast.mpr (hf.sum_chain_le_makespan hc)
 
 /-- **Greedy-scheduler bound** ([CLRS2009], Theorem 27.1, with Graham's refinement):
 `m · C ≤ ∑ p + (m - 1) · span`. -/
 theorem IsGreedy.mul_makespan_le_sum_add_span {m : ℕ} {p s : J → ℕ}
     (hg : IsGreedy m prec p s) (hwf : WellFounded prec) :
-    m * makespan p s ≤ ∑ j, p j + (m - 1) * span prec p := by
+    ((m * makespan p s : ℕ) : ℕ∞) ≤ ((∑ j, p j : ℕ) : ℕ∞) + ((m - 1 : ℕ) : ℕ∞) * span prec p := by
   obtain ⟨c, hc, h⟩ := hg.exists_chain hwf
-  exact h.trans (by gcongr; exact sum_chain_le_span hwf p hc)
+  have hcast : ((m * makespan p s : ℕ) : ℕ∞) ≤
+      ((∑ j, p j : ℕ) : ℕ∞) + ((m - 1 : ℕ) : ℕ∞) * ((c.map p).sum : ℕ∞) := by
+    exact_mod_cast h
+  exact hcast.trans (by gcongr; exact sum_chain_le_span p hc)
 
 end Span
 
@@ -121,36 +129,44 @@ section Brent
 
 variable {prec : J → J → Prop}
 
-/-- **Brent's bound for a greedy schedule** of a unit-time DAG with `W = |J|` nodes and span `D`
-(the number of nodes on a longest chain): `m · T ≤ W + (m - 1) · D`, i.e.
-`T ≤ (W - D)/m + D` ([Brent1974], Lemma 2; [CLRS2009], Theorem 27.1). -/
-theorem IsGreedy.mul_makespan_le_card_add_span {m : ℕ} {s : J → ℕ}
-    (hg : IsGreedy m prec (fun _ => 1) s) (hwf : WellFounded prec) :
-    m * makespan (fun _ => 1) s ≤ Fintype.card J + (m - 1) * span prec (fun _ => 1) := by
-  have h := hg.mul_makespan_le_sum_add_span hwf
-  rw [sum_const, card_univ, nsmul_eq_mul, mul_one, Nat.cast_id] at h
-  exact h
-
-/-- Brent's bound in the form `T ≤ ⌊W/m⌋ + D`. -/
-theorem IsGreedy.makespan_le_card_div_add_span {m : ℕ} {s : J → ℕ}
-    (hg : IsGreedy m prec (fun _ => 1) s) (hwf : WellFounded prec) (hm : 0 < m) :
-    makespan (fun _ => 1) s ≤ Fintype.card J / m + span prec (fun _ => 1) := by
-  have h := hg.mul_makespan_le_card_add_span hwf
-  rw [← Nat.add_mul_div_right _ _ hm]
-  refine (Nat.le_div_iff_mul_le hm).mpr ?_
-  calc makespan (fun _ => 1) s * m = m * makespan (fun _ => 1) s := mul_comm _ _
-    _ ≤ Fintype.card J + (m - 1) * span prec (fun _ => 1) := h
-    _ ≤ Fintype.card J + span prec (fun _ => 1) * m := by
-        rw [mul_comm (m - 1)]
-        gcongr
-        exact Nat.sub_le m 1
-
 /-- A feasible schedule with positive processing times forces the precedences to be
 well-founded. -/
 theorem IsFeasible.wellFounded {m : ℕ} {p s : J → ℕ} (hf : IsFeasible m prec p s)
     (hp : ∀ j, 0 < p j) : WellFounded prec :=
   Subrelation.wf (fun {i j} h => (by have := hf.prec_le i j h; have := hp i; omega :
     s i < s j)) (InvImage.wf s wellFounded_lt)
+
+/-- **Brent's bound for a greedy schedule** of a unit-time DAG with `W = |J|` nodes and span `D`
+(the number of nodes on a longest chain): `m · T ≤ W + (m - 1) · D`, i.e.
+`T ≤ (W - D)/m + D` ([Brent1974], Lemma 2; [CLRS2009], Theorem 27.1). -/
+theorem IsGreedy.mul_makespan_le_card_add_span {m : ℕ} {s : J → ℕ}
+    (hg : IsGreedy m prec (fun _ => 1) s) :
+    ((m * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
+      (Fintype.card J : ℕ∞) + ((m - 1 : ℕ) : ℕ∞) * span prec (fun _ => 1) := by
+  have h := hg.mul_makespan_le_sum_add_span (hg.toIsFeasible.wellFounded fun _ => Nat.one_pos)
+  rw [sum_const, card_univ, nsmul_eq_mul, mul_one] at h
+  exact h
+
+/-- Brent's bound in the form `T ≤ ⌊W/m⌋ + D`. -/
+theorem IsGreedy.makespan_le_card_div_add_span {m : ℕ} {s : J → ℕ}
+    (hg : IsGreedy m prec (fun _ => 1) s) (hm : 0 < m) :
+    (makespan (fun _ => 1) s : ℕ∞) ≤ (Fintype.card J / m : ℕ) + span prec (fun _ => 1) := by
+  have hwf := hg.toIsFeasible.wellFounded fun _ => Nat.one_pos
+  obtain ⟨c, _, hspan⟩ := exists_chain_sum_eq_span hwf (fun _ => 1)
+  have h := hg.mul_makespan_le_card_add_span
+  rw [← hspan] at h ⊢
+  have hnat : m * makespan (fun _ => 1) s ≤ Fintype.card J + (m - 1) * (c.map fun _ => 1).sum := by
+    exact_mod_cast h
+  have hdiv : makespan (fun _ => 1) s ≤ Fintype.card J / m + (c.map fun _ => 1).sum := by
+    rw [← Nat.add_mul_div_right _ _ hm]
+    refine (Nat.le_div_iff_mul_le hm).mpr ?_
+    calc makespan (fun _ => 1) s * m = m * makespan (fun _ => 1) s := mul_comm _ _
+      _ ≤ Fintype.card J + (m - 1) * (c.map fun _ => 1).sum := hnat
+      _ ≤ Fintype.card J + (c.map fun _ => 1).sum * m := by
+          rw [mul_comm (m - 1)]
+          gcongr
+          exact Nat.sub_le m 1
+  exact_mod_cast hdiv
 
 end Brent
 
@@ -164,9 +180,10 @@ chain, i.e. the time needed with unboundedly many processors) has a feasible sch
 processors with `m · T ≤ W + (m - 1) · D`. -/
 theorem exists_isFeasible_mul_makespan_le (m : ℕ) (hm : 0 < m) (hwf : WellFounded prec) :
     ∃ s, IsFeasible m prec (fun _ => 1) s ∧
-      m * makespan (fun _ => 1) s ≤ Fintype.card J + (m - 1) * span prec (fun _ => 1) := by
+      ((m * makespan (fun _ => 1) s : ℕ) : ℕ∞) ≤
+        (Fintype.card J : ℕ∞) + ((m - 1 : ℕ) : ℕ∞) * span prec (fun _ => 1) := by
   obtain ⟨s, hs⟩ := exists_isGreedy m hm prec hwf (fun _ => 1) fun _ => Nat.one_pos
-  exact ⟨s, hs.toIsFeasible, hs.mul_makespan_le_card_add_span hwf⟩
+  exact ⟨s, hs.toIsFeasible, hs.mul_makespan_le_card_add_span⟩
 
 end BrentExistence
 

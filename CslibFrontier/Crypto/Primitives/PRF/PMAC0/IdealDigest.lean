@@ -47,13 +47,13 @@ private theorem boundedBlockWordRows {ℓ width : ℕ} {word : List Bool}
     (hword : boundedBlockWordValid (fun _ => width) (fun _ => ℓ) 0 word = true) :
     let rows := BitString.listRows (word.length / width) width word
     UHF.xorHashWordValid ℓ width rows = true ∧ rows.flatten = word := by
-  obtain ⟨halign, hcap⟩ := boundedBlockWordValid_spec hword
+  have halign := (boundedBlockWordValid_spec.mp hword).1
   intro rows
   refine ⟨?_, BitString.flatten_listRows_of_length (Nat.div_mul_cancel halign).symm⟩
   simp only [UHF.xorHashWordValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
   refine ⟨?_, fun _ hr => BitString.length_of_mem_listRows hr⟩
   simpa only [rows, BitString.length_listRows] using
-    Nat.div_le_of_le_mul (Nat.mul_comm ℓ width ▸ hcap)
+    boundedBlockWordValid_blockCount_le hword
 
 /-- With the fixed-table word oracle the digest program computes the table digest of
 the first `ℓ` complete blocks, including on words outside the PMAC0 message domain. -/

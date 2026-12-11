@@ -118,9 +118,9 @@ variable {p δ : ℕ}
 /-- The pairs of distinct monomials in `S l + S r` over the subtrees `node l r` of a bracketing
 of height at most `h + 1`. -/
 private noncomputable def levelPairs (S : Bracketing (Fin n) → Finset (Fin n →₀ ℕ))
-    (h : ℕ) (t : Bracketing (Fin n)) : Finset ((Fin n →₀ ℕ) × (Fin n →₀ ℕ)) := by
-  classical
-  exact (t.subtrees.toFinset.filter fun s => s.height ≤ h + 1).biUnion fun s =>
+    (h : ℕ) (t : Bracketing (Fin n)) : Finset ((Fin n →₀ ℕ) × (Fin n →₀ ℕ)) :=
+  open scoped Classical in
+  (t.subtrees.toFinset.filter fun s => s.height ≤ h + 1).biUnion fun s =>
     match s with
     | .node l r => (S l + S r).offDiag
     | .leaf _ => ∅

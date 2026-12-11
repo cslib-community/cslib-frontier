@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Order.Lattice.Nat
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Order.Interval.Finset.Nat
@@ -23,8 +22,7 @@ Defines the foundational objects for exponentially sharp monotone real circuit a
 lower bounds via deterministic locally-pruned weighted-max spread plucking (`WPluck`)
 [AlweissLovettWuZhang2021], [CavalarKumarRossman2022], [HrubesPudlak2018]:
 
-1. **Product Bernoulli measure and spread/unspread set families:** `bernoulliWeight`,
-   `bernoulliProb`, `bernoulliExpect`, `IsSpread`, and `IsUnspread` on `Finset U`.
+1. **Spread and unspread set families:** `IsSpread` and `IsUnspread` on `Finset U`.
 2. **Tropical weighted-max families and `WPluck` traces:** `WeightedFamily`,
    `WeightedFamily.eval`, `WeightedFamily.IsPruned`, `familyPotential`, `IsMonotoneGate`,
    `WeightedFamily.combine`, `WPluckTrace`, `pairUnionFamily`, `kUnionFamily`, `sizeLayer`,
@@ -36,10 +34,6 @@ lower bounds via deterministic locally-pruned weighted-max spread plucking (`WPl
 
 ## Main definitions
 
-* `Cslib.Circuits.Monotone.RealWPluck.bernoulliWeight`,
-  `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb`,
-  `Cslib.Circuits.Monotone.RealWPluck.bernoulliExpect`: product `Ber(p)^U` weight, event
-  probability, and expectation on `Finset U`.
 * `Cslib.Circuits.Monotone.RealWPluck.IsSpread`,
   `Cslib.Circuits.Monotone.RealWPluck.IsUnspread`: `r`-spread and `r`-unspread finite set families
   of width at most `ℓ`.
@@ -72,21 +66,7 @@ namespace Cslib.Circuits.Monotone.RealWPluck
 
 open scoped BigOperators
 
-/-! ### Product Bernoulli measure and spread / unspread set families -/
-
-/-- Product Bernoulli probability weight `μ_p(Y) = p^{|Y|} (1 - p)^{|U| - |Y|}` on `Finset U`. -/
-@[expose] def bernoulliWeight {U : Type*} [Fintype U] (p : ℝ) (Y : Finset U) : ℝ :=
-  p ^ Y.card * (1 - p) ^ (Fintype.card U - Y.card)
-
-/-- Probability of an event `E : Finset U → Prop` under `Y ~ Ber(p)^U`. -/
-@[expose] noncomputable def bernoulliProb {U : Type*} [Fintype U] (p : ℝ)
-    (E : Finset U → Prop) : ℝ :=
-  open Classical in
-  ∑ Y : Finset U, if E Y then bernoulliWeight p Y else 0
-
-/-- Expectation of a real function `f : Finset U → ℝ` under `Y ~ Ber(p)^U`. -/
-@[expose] def bernoulliExpect {U : Type*} [Fintype U] (p : ℝ) (f : Finset U → ℝ) : ℝ :=
-  ∑ Y : Finset U, bernoulliWeight p Y * f Y
+/-! ### Spread and unspread set families -/
 
 /-- A nonempty family `H ⊆ 2^U` of sets of size at most `ℓ` is `r`-spread if for every `S ⊆ U`,
 `|{A ∈ H : S ⊆ A}| ≤ r^{-|S|} * |H|`. -/
