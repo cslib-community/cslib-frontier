@@ -12,7 +12,7 @@ public import CslibFrontier.Languages.Electrical.PortImmittance
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 
 /-!
-# Foster's reactance theorem for lossless one-ports, and a negative certificate
+# The reactance slope of lossless one-ports, and a negative certificate
 
 ## Impedance of a one-port
 
@@ -27,7 +27,7 @@ rational impedance `F` (`Cslib.Electrical.Immittance`) is **realized** by the on
 leave the driven netlist without a unit-current solution there). The weaker this hypothesis, the
 stronger the impossibility results below.
 
-## Foster's reactance theorem
+## The reactance slope (a part of Foster's reactance theorem)
 
 For a lossless netlist (`Netlist.isLC`: capacitors and inductors with positive values), the energy
 identity `z = s Σ_L L |i|² + conj(s) Σ_C C |v|²` of a unit-current solution
@@ -104,12 +104,12 @@ current exists, and every phasor solution has port voltage `z` times its port cu
   c.PhasorPortBehavior (fun _ : Fin 1 => p) s (fun _ => z) (fun _ => 1) ∧
     ∀ V I : Fin 1 → ℂ, c.PhasorPortBehavior (fun _ : Fin 1 => p) s V I → V 0 = z * I 0
 
-/-- The one-port `c` with port `p` **realizes** the rational impedance `F`: it has impedance
-`F (s)` at every `s` of the closed right half-plane where `den (s) ≠ 0`, except at finitely many
-points. -/
+/-- The one-port `c` with port `p` **realizes** the rational impedance `F`: the denominator of `F`
+is not the zero polynomial, and `c` has impedance `F (s)` at every `s` of the closed right
+half-plane where `den (s) ≠ 0`, except at finitely many points. -/
 @[expose] def RealizesImpedance (p : Port) (F : Immittance) : Prop :=
-  ∃ T : Set ℂ, T.Finite ∧ ∀ s, 0 ≤ s.re → s ∉ T → aeval s (ofCoeffList F.den) ≠ 0 →
-    c.ImpedanceAt p s (F.eval s)
+  ofCoeffList F.den ≠ 0 ∧ ∃ T : Set ℂ, T.Finite ∧
+    ∀ s, 0 ≤ s.re → s ∉ T → aeval s (ofCoeffList F.den) ≠ 0 → c.ImpedanceAt p s (F.eval s)
 
 variable {c}
 
@@ -311,7 +311,7 @@ variable {c : Netlist} {p : Port} {F : Immittance}
 `den (i ω) ≠ 0`, including the finitely many exceptional points of the realization. -/
 theorem RealizesImpedance.re_eval_eq_zero (hc : c.isLC = true) (hR : c.RealizesImpedance p F)
     {ω : ℝ} (hden : aeval (ω * I) (ofCoeffList F.den) ≠ 0) : (F.eval (ω * I)).re = 0 := by
-  obtain ⟨T, hT, hTR⟩ := hR
+  obtain ⟨-, T, hT, hTR⟩ := hR
   have hcont : ContinuousAt (fun t : ℝ => (ω : ℂ) * I + t * I) 0 := by fun_prop
   have hden' : ∀ᶠ t : ℝ in 𝓝 0, aeval ((ω : ℂ) * I + t * I) (ofCoeffList F.den) ≠ 0 :=
     hcont.tendsto.eventually (by simpa using F.eventually_den_ne hden)
@@ -345,7 +345,7 @@ theorem RealizesImpedance.exists_hasDerivAt_reactance (hc : c.isLC = true)
     conv_lhs => rw [← Complex.re_add_im (F.eval (ω * I)), h0]
     simp
   rw [← hnorm]
-  obtain ⟨T, hT, hTR⟩ := hR
+  obtain ⟨-, T, hT, hTR⟩ := hR
   have hcont : ContinuousAt (fun t : ℝ => (ω : ℂ) * I + t) 0 := by fun_prop
   have hden' : ∀ᶠ t : ℝ in 𝓝 0, aeval ((ω : ℂ) * I + t) (ofCoeffList F.den) ≠ 0 :=
     hcont.tendsto.eventually (by simpa using F.eventually_den_ne hden)
@@ -357,7 +357,8 @@ theorem RealizesImpedance.exists_hasDerivAt_reactance (hc : c.isLC = true)
   have := ((hTR _ hre (by simpa using ht) hdt).re_bounds hc hre).1
   rwa [hs] at this
 
-/-- **Foster's reactance theorem on a pole-free band.** For a lossless realization of `F` and a
+/-- **The reactance increases on a pole-free band** (the monotonicity part of Foster's reactance
+theorem, not the full theorem). For a lossless realization of `F` and a
 band `[ω₁, ω₂]` of positive frequencies on which `den (i ω) ≠ 0`, the reactance
 `X (ω) = Im F (i ω)` increases strictly from `ω₁` to `ω₂`, unless it vanishes at both ends (and
 then on the whole band). -/
@@ -525,7 +526,8 @@ private theorem inductor_impedanceAt (s : ℂ) :
 /-- The realization hypothesis is satisfiable: a `2 H` inductor realizes `F (s) = 2 s`, with no
 exceptional points. -/
 private example : RealizesImpedance ⟨1, 0, [⟨1, 0, .inductor 2⟩]⟩ ⟨1, 0⟩ ⟨[0, 2], [1]⟩ :=
-  ⟨∅, Set.finite_empty, fun s _ _ _ => by
+  ⟨by simp [Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil], ∅, Set.finite_empty,
+    fun s _ _ _ => by
     have : Immittance.eval ⟨[0, 2], [1]⟩ s = 2 * s := by
       simp [Immittance.eval_def, Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil]
     rw [this]
@@ -540,6 +542,38 @@ private example {c : Netlist} (hc : c.isLC = true) (p : Port) :
 private example {c : Netlist} (hc : c.isLC = true) (p : Port) :
     ¬ c.RealizesImpedance p ⟨[0, -1], [1]⟩ :=
   not_realizesImpedance_of_fosterRefutes (w := .decrease 1 2) (by decide +kernel) hc p
+
+/-- A flat nonzero reactance is refuted: `F (s) = -s³ - 7 s` has `X (ω) = ω³ - 7 ω`, with
+`X (1) = X (2) = -6 ≠ 0` and no pole. -/
+private example {c : Netlist} (hc : c.isLC = true) (p : Port) :
+    ¬ c.RealizesImpedance p ⟨[0, -7, 0, -1], [1]⟩ :=
+  not_realizesImpedance_of_fosterRefutes (w := .decrease 1 2) (by decide +kernel) hc p
+
+/-- A resistance is refuted at `ω = 0`: `F (s) = 1` has `Re F (0) = 1`. -/
+private example {c : Netlist} (hc : c.isLC = true) (p : Port) :
+    ¬ c.RealizesImpedance p ⟨[1], [1]⟩ :=
+  not_realizesImpedance_of_fosterRefutes (w := .realPart 0) (by decide +kernel) hc p
+
+/-- The boundary case of `reactance_lt`: the empty netlist with the port `(0, 0)` realizes
+`F = 0`, whose reactance is `0` on every band. -/
+private example : RealizesImpedance ⟨0, 0, []⟩ ⟨0, 0⟩ ⟨[], [1]⟩ := by
+  refine ⟨by simp [Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil], ∅, Set.finite_empty,
+    fun s _ _ _ => ?_⟩
+  have : Immittance.eval ⟨[], [1]⟩ s = 0 := by
+    simp [Immittance.eval_def, Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil]
+  rw [this]
+  refine ⟨⟨![1], ![1], ⟨fun k => ?_, fun b => ?_⟩, fun _ => ?_⟩, fun V I ⟨φ, i, _, hV⟩ => ?_⟩
+  · fin_cases k
+    erw [Fin.sum_univ_one]
+    simp +decide [Branch.incidence]
+  · fin_cases b
+    change (1 : ℂ) = ((1 : ℚ) : ℂ) * (1 - 0)
+    push_cast
+    ring
+  · simp [potential, portNode, withPorts]
+  · obtain ⟨hV0, -⟩ := hV 0
+    rw [hV0]
+    simp
 
 end Netlist
 
