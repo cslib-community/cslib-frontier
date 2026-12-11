@@ -40,7 +40,7 @@ theorem eval_algFPHPWithTwins_eq_zero_iff {m n : ℕ} {R : Type*} [CommRing R]
 
 /-- Twin-variable `algFPHPWithTwins` has the exact same refutation degree as `algFPHP` over every
 commutative ring `R`. -/
-theorem refutableInDegree_algFPHPWithTwins_iff (m n d : ℕ) (R : Type*) [CommRing R] :
+theorem refutableInDegree_algFPHPWithTwins_iff {m n d : ℕ} {R : Type*} [CommRing R] :
     PC.RefutableInDegree (algFPHPWithTwins m n R) d ↔
       PC.RefutableInDegree (algFPHP m n R) d := by
   rw [algFPHPWithTwins, PC.refutableInDegree_toPCRSystem_iff, ← algFPHP_eq_append_boolAxioms]

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRTranslation
@@ -18,9 +17,9 @@ import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRTransl
 # Degree-preserving projection from PCR to PC and linear PCR Tseitin degree lower bounds
 
 The affine substitution `X (v, true) ↦ X v`, `X (v, false) ↦ 1 - X v`
-(`aeval (Literal.truthPoly R)`) projects any twin-variable `PCR` refutation of degree `d` of a
-duplicate-free CNF `φ` (`∀ c ∈ φ, c.Nodup`) onto a single-variable `PC` refutation of the exact
-same degree `d` over any commutative ring `R`
+(`aeval (Literal.truthPoly R)`) projects any twin-variable `PCR` refutation of degree at most `d` of
+a duplicate-free CNF `φ` (`∀ c ∈ φ, c.Nodup`) onto a single-variable `PC` refutation of degree at
+most `d` over any commutative ring `R`
 [AlekhnovichBenSassonRazborovWigderson2002] [BussNordstrom2021].
 
 Composing this projection with
@@ -31,8 +30,8 @@ expanders over fields with `2 ≠ 0` directly to twin-variable `PCR` for all `n 
 
 ## Main results
 
-* `Cslib.Logic.PL.PC.RefutableInDegree.of_pcr`: exact degree-`d` projection from `PCR` to `PC` for
-  duplicate-free CNFs.
+* `Cslib.Logic.PL.PC.RefutableInDegree.of_pcr`: degree-preserving (`≤ d`) projection from `PCR` to
+  `PC` for duplicate-free CNFs.
 * `Cslib.Logic.PL.Tseitin.minBalancedCut_le_two_mul_of_pcr_refutableInDegree`: graph-level `PCR`
   degree lower bound `minBalancedCut ends ≤ 2 * d` over every field with `2 ≠ 0`.
 * `Cslib.Logic.PL.CNF.exists_forall_pcr_refutableInDegree_le`: unconditional linear `PCR` degree
@@ -56,7 +55,7 @@ namespace Cslib.Logic.PL
 
 universe u
 
-open Finset MvPolynomial Cslib.Logic.PL.Algebraic
+open Finset Cslib.Logic.PL.Algebraic
 
 namespace PC
 
@@ -66,9 +65,9 @@ variable {V R : Type*} [DecidableEq V] [Fintype V] [CommRing R]
 
 /-- **Degree-preserving projection from `PCR` to `PC`**
 [AlekhnovichBenSassonRazborovWigderson2002] [BussNordstrom2021]: over any commutative ring `R`,
-substituting `X (v, true) ↦ X v` and `X (v, false) ↦ 1 - X v` converts any degree-`d` `PCR`
-refutation of a duplicate-free CNF `φ` (`∀ c ∈ φ, c.Nodup`) into a single-variable `PC` refutation
-of the exact same degree `d`. -/
+substituting `X (v, true) ↦ X v` and `X (v, false) ↦ 1 - X v` converts any `PCR` refutation of
+degree at most `d` of a duplicate-free CNF `φ` (`∀ c ∈ φ, c.Nodup`) into a single-variable `PC`
+refutation of degree at most `d`. -/
 theorem RefutableInDegree.of_pcr {φ : CNF V} {d : ℕ} (hnd : ∀ c ∈ φ, c.Nodup)
     (h : RefutableInDegree (φ.toPCRPolys R) d) :
     RefutableInDegree (φ.toBoolPolys R ++ boolAxioms V R) d := by

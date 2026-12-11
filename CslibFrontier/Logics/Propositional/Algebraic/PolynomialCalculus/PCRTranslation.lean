@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Ring
 
@@ -23,11 +22,11 @@ This module provides the general degree-preserving `PCR → PC` projection over 
 (`MvPolynomial.aeval (Literal.truthPoly R)` [AlekhnovichBenSassonRazborovWigderson2002, §4.1]),
 together with the general twin-variable `PCR` embedding `PC.toPCRSystem`:
 
-1. **General `aeval (Literal.truthPoly R)` projection:** any degree-`d` twin-variable `PC`
-   refutation of `G` translates directly to a degree-`d` single-variable `PC` refutation of `F`
-   whenever every degree-`≤ d` input of `G` projects to `0` or a degree-`≤ d` derivable polynomial
-   of `F` (`Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_truthPoly`,
-   `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_truthPoly_mem`).
+1. **General `aeval (Literal.truthPoly R)` projection:** any twin-variable `PC` refutation of `G`
+   of degree at most `d` translates directly to a single-variable `PC` refutation of `F` of degree
+   at most `d` whenever every degree-`≤ d` input of `G` projects to `0` or a degree-`≤ d` derivable
+   polynomial of `F` (with `Subsingleton R → G ≠ [] → F ≠ []` to handle the trivial ring)
+   (`Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_truthPoly`).
 2. **Twin-variable polynomial systems (`Cslib.Logic.PL.PC.toPCRSystem`):** embeds any
    single-variable polynomial list `F` via `v ↦ (v, true)` alongside `PCR.axioms V R`, with
    membership (`PC.mem_toPCRSystem`), Boolean-evaluation (`PC.eval_toPCRSystem_eq_zero_iff`), and
@@ -47,9 +46,8 @@ together with the general twin-variable `PCR` embedding `PC.toPCRSystem`:
 
 ## Main results
 
-* `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_truthPoly`,
-  `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_truthPoly_mem`: general degree-preserving
-  `PCR → PC` projection under `aeval (Literal.truthPoly R)`.
+* `Cslib.Logic.PL.PC.RefutableInDegree.of_aeval_truthPoly`: general degree-preserving `PCR → PC`
+  projection under `aeval (Literal.truthPoly R)`.
 * `Cslib.Logic.PL.PC.mem_toPCRSystem`, `Cslib.Logic.PL.PC.eval_toPCRSystem_eq_zero_iff`,
   `Cslib.Logic.PL.PC.refutableInDegree_toPCRSystem_iff`: membership, evaluation, and exact
   degree equivalence for `PC.toPCRSystem`.
@@ -69,23 +67,6 @@ namespace Cslib.Logic.PL
 
 open MvPolynomial Cslib.BitString Cslib.Logic.PL.Algebraic
 
-section SemiringHelpers
-
-private theorem totalDegree_add_one_le_of_X_mul_le {σ R : Type*} [CommSemiring R] {v : σ}
-    {p : MvPolynomial σ R} {d : ℕ} (hp : p ≠ 0) (h : (X v * p).totalDegree ≤ d) :
-    p.totalDegree + 1 ≤ d := by
-  classical
-  obtain ⟨m, hm, hdeg⟩ := p.support.exists_mem_eq_sup (support_nonempty.2 hp) Finsupp.degree
-  have hmem : Finsupp.single v 1 + m ∈ (X v * p).support := by
-    rw [mem_support_iff, X, coeff_monomial_mul', one_mul]
-    simp only [le_self_add, ↓reduceIte, add_tsub_cancel_left]
-    exact mem_support_iff.1 hm
-  have hle : (Finsupp.single v 1 + m).degree ≤ d := (le_totalDegree hmem).trans h
-  have hmd : (Finsupp.single v 1 + m).degree = 1 + m.degree := by
-    rw [map_add, Finsupp.degree_single]
-  have htot : p.totalDegree = m.degree := hdeg
-  omega
-
 private theorem eq_nil_of_isProof_nil {σ R : Type*} [CommSemiring R]
     {ls : List (MvPolynomial σ R)} (h : PC.IsProof [] ls) : ls = [] := by
   induction h with
@@ -98,16 +79,16 @@ private theorem eq_nil_of_isProof_nil {σ R : Type*} [CommSemiring R]
     subst ih
     simp at hp
 
-end SemiringHelpers
-
 section TwinProjection
 
 variable {V R : Type*} [CommRing R]
 
-/-- General degree-preserving projection for `PC.RefutableInDegree`: any degree-`d` proof from
-twin-variable polynomials `G` projects to a degree-`d` proof from `F` over any `[CommRing R]`
-provided every `g ∈ G` of degree `≤ d` projects via `aeval (Literal.truthPoly R)` to `0` or has a
-degree-`≤ d` derivation from `F`. -/
+/-- General degree-preserving projection for `PC.RefutableInDegree`: any twin-variable `PC`
+refutation of `G` of degree at most `d` projects to a single-variable `PC` refutation of `F` of
+degree at most `d` over any `[CommRing R]`, provided every `g ∈ G` of degree at most `d` projects
+via `aeval (Literal.truthPoly R)` to `0` or has a degree-`≤ d` derivation from `F` (with
+`hsub : Subsingleton R → G ≠ [] → F ≠ []` for the trivial ring, where refutability is equivalent to
+nonemptiness of the input list). -/
 theorem PC.RefutableInDegree.of_aeval_truthPoly
     {G : List (MvPolynomial (Literal V) R)} {F : List (MvPolynomial V R)} {d : ℕ}
     (hG : ∀ g ∈ G, g.totalDegree ≤ d →
@@ -116,61 +97,15 @@ theorem PC.RefutableInDegree.of_aeval_truthPoly
     (hsub : Subsingleton R → G ≠ [] → F ≠ [])
     (h : PC.RefutableInDegree G d) :
     PC.RefutableInDegree F d := by
-  obtain ⟨ls, hls, h1, hd⟩ := h
-  let ψ : MvPolynomial (Literal V) R →ₐ[R] MvPolynomial V R := aeval (Literal.truthPoly R)
-  have hmap_deg : ∀ p, (ψ p).totalDegree ≤ p.totalDegree := fun p =>
-    totalDegree_aeval_le Literal.totalDegree_truthPoly_le p
-  have hmem : ∀ p ∈ ls, p ∈ (PC.derivable F d).comap ψ.toLinearMap := by
-    refine hls.mem_of_degree_le hd ((PC.derivable F d).comap ψ.toLinearMap) (fun g hg hgd => ?_)
-      (fun l p hp hlp => ?_)
-    · exact PC.mem_derivable.2 (hG g hg hgd)
-    · change ψ (X l * p) ∈ PC.derivable F d
-      have hp' : ψ p ∈ PC.derivable F d := hp
-      rcases eq_or_ne p 0 with rfl | hp0
-      · simp
-      · obtain ⟨v, b⟩ := l
-        have hpdeg : p.totalDegree + 1 ≤ d := totalDegree_add_one_le_of_X_mul_le hp0 hlp
-        have hXdeg : (X v * ψ p).totalDegree ≤ d := by
-          have := hmap_deg p
-          total_degree
-        have hXp : X v * ψ p ∈ PC.derivable F d := PC.X_mul_mem_derivable hp' hXdeg
-        rw [map_mul, aeval_X]
-        cases b
-        · have : Literal.truthPoly R (v, false) * ψ p = ψ p - X v * ψ p := by
-            simp [Literal.truthPoly, sub_mul]
-          exact this ▸ Submodule.sub_mem _ hp' hXp
-        · simpa [Literal.truthPoly] using hXp
-  have h1_der : (1 : MvPolynomial V R) ∈ PC.derivable F d := by
-    simpa [ψ] using hmem 1 h1
-  rcases PC.mem_derivable.1 h1_der with h10 | hproof
-  · have h01 : (0 : R) = 1 := by
-      have := congrArg (fun p : MvPolynomial V R => p.coeff 0) h10
-      simpa using this.symm
-    have hss : Subsingleton R := subsingleton_of_zero_eq_one h01
+  rcases subsingleton_or_nontrivial R with hss | _
+  · obtain ⟨ls, hls, h1, -⟩ := h
     have hGne : G ≠ [] := fun hemp => by
       simp [eq_nil_of_isProof_nil (hemp ▸ hls)] at h1
     obtain ⟨f, hf⟩ := List.exists_mem_of_ne_nil F (hsub hss hGne)
-    let _ : Subsingleton R := hss
-    exact PC.exists_isProof_of_mem_derivable hf (by rw [Subsingleton.elim f 0]; simp) h1_der
-  · exact hproof
-
-/-- Membership specialization of `PC.RefutableInDegree.of_aeval_truthPoly`: when every `g ∈ G` of
-degree at most `d` has `aeval (Literal.truthPoly R) g = 0` or lies in `F`, `RefutableInDegree G d`
-implies `RefutableInDegree F d`. -/
-theorem PC.RefutableInDegree.of_aeval_truthPoly_mem
-    {G : List (MvPolynomial (Literal V) R)} {F : List (MvPolynomial V R)} {d : ℕ}
-    (hG : ∀ g ∈ G, g.totalDegree ≤ d →
-      aeval (Literal.truthPoly R) g = 0 ∨ aeval (Literal.truthPoly R) g ∈ F)
-    (hsub : Subsingleton R → G ≠ [] → F ≠ [])
-    (h : PC.RefutableInDegree G d) :
-    PC.RefutableInDegree F d := by
-  refine PC.RefutableInDegree.of_aeval_truthPoly (fun g hg hgd => ?_) hsub h
-  rcases hG g hg hgd with h0 | hmem
-  · exact Or.inl h0
-  · refine Or.inr ⟨[aeval (Literal.truthPoly R) g], PC.IsProof.nil.mem hmem,
-      List.mem_cons_self, ?_⟩
-    simp only [PC.degree_cons, PC.degree_nil, max_eq_left (Nat.zero_le _)]
-    exact (totalDegree_aeval_le Literal.totalDegree_truthPoly_le g).trans hgd
+    exact ⟨[f], PC.IsProof.nil.mem hf, by simp [Subsingleton.elim (1 : MvPolynomial V R) f],
+      by simp [Subsingleton.elim f 0]⟩
+  · exact h.aeval_of_totalDegree_le_one Literal.totalDegree_truthPoly_le
+      fun g hg hgd => PC.mem_derivable.2 (hG g hg hgd)
 
 /-- General embedding of any single-variable polynomial system `F` into twin-variable `PCR`,
 renaming `v` to `(v, true)` and adjoining all `PCR` complementarity and Boolean axioms. -/
@@ -198,101 +133,78 @@ theorem PC.eval_toPCRSystem_eq_zero_iff [Fintype V] (F : List (MvPolynomial V R)
 
 private theorem aeval_truthPoly_rename_pos (p : MvPolynomial V R) :
     aeval (Literal.truthPoly R) (MvPolynomial.rename (fun v => (v, true)) p) = p := by
-  have hcomp :
-      (aeval (R := R) (Literal.truthPoly R)).comp (MvPolynomial.rename fun v => (v, true)) =
-        AlgHom.id R (MvPolynomial V R) := by
-    ext v
-    simp [Literal.truthPoly]
-  exact AlgHom.congr_fun hcomp p
+  rw [aeval_rename]
+  simpa [Function.comp_def, Literal.truthPoly] using aeval_X_left_apply p
 
 /-- Shared `PCR → PC` projection helper mapping a base polynomial list `G` along
 `aeval (Literal.truthPoly R)` into `F`, discharging `PCR.axioms V R` via `boolAxioms V R`. -/
 private theorem of_pcr_list_projection [Fintype V]
     {G : List (MvPolynomial (Literal V) R)} {F : List (MvPolynomial V R)} {d : ℕ}
     (hmap : ∀ g ∈ G, aeval (Literal.truthPoly R) g ∈ F)
-    (hnonempty : F = [] → G = [])
     (h : PC.RefutableInDegree (G ++ PCR.axioms V R) d) :
     PC.RefutableInDegree (F ++ boolAxioms V R) d := by
-  refine PC.RefutableInDegree.of_aeval_truthPoly_mem (G := G ++ PCR.axioms V R)
-    (F := F ++ boolAxioms V R) (fun g hg _ => ?_) (fun _ hGne hE => ?_) h
-  · rcases List.mem_append.1 hg with hg | hg
-    · exact Or.inr (List.mem_append_left _ (hmap g hg))
+  refine h.of_aeval_truthPoly (fun g hg hgd => ?_) (fun _ hGne hE => ?_)
+  · have hdeg : (aeval (Literal.truthPoly R) g).totalDegree ≤ d := by
+      total_degree [Literal.totalDegree_truthPoly_le]
+    rcases List.mem_append.1 hg with hg | hg
+    · exact PC.mem_derivable.1 (PC.mem_derivable_of_mem (List.mem_append_left _ (hmap g hg)) hdeg)
     · rcases List.mem_append.1 hg with hg | hg
       · obtain ⟨v, -, rfl⟩ := List.mem_map.1 hg
         exact Or.inl (by simp [PCR.complementAxiom, Literal.truthPoly])
       · obtain ⟨⟨v, b⟩, rfl⟩ := mem_boolAxioms.1 hg
-        refine Or.inr (List.mem_append_right _ ?_)
         have hb : aeval (R := R) (Literal.truthPoly R) (boolAxiom (v, b)) = boolAxiom v := by
           cases b
           · simp [boolAxiom, Literal.truthPoly]
             ring
           · simp [boolAxiom, Literal.truthPoly]
-        rw [hb]
-        exact boolAxiom_mem_boolAxioms v
+        exact PC.mem_derivable.1
+          (PC.mem_derivable_of_mem (List.mem_append_right _ (hb ▸ boolAxiom_mem_boolAxioms v)) hdeg)
   · rcases List.append_eq_nil_iff.1 hE with ⟨hF0, hB0⟩
+    have hG0 : G = [] := List.eq_nil_iff_forall_not_mem.2 fun g hg => by
+      simpa [hF0] using hmap g hg
     have hVe : IsEmpty V := by
       refine ⟨fun v => ?_⟩
       have hm := boolAxiom_mem_boolAxioms (R := R) v
       rw [hB0] at hm
       simp at hm
     have hP0 : G ++ PCR.axioms V R = [] := by
-      simp only [hnonempty hF0, List.nil_append, PCR.axioms, boolAxioms, List.append_eq_nil_iff,
+      simp only [hG0, List.nil_append, PCR.axioms, boolAxioms, List.append_eq_nil_iff,
         List.map_eq_nil_iff, Finset.toList_eq_nil, Finset.univ_eq_empty_iff]
       exact ⟨hVe, isEmpty_prod.2 (Or.inl hVe)⟩
     exact hGne hP0
-
-/-- Projecting a degree-`d` twin-variable `PCR` refutation of `PC.toPCRSystem F` yields a
-degree-`d` single-variable `PC` refutation of `F ++ boolAxioms V R`, over any `[CommRing R]`. -/
-theorem PC.RefutableInDegree.of_toPCRSystem [Fintype V]
-    {F : List (MvPolynomial V R)} {d : ℕ}
-    (h : PC.RefutableInDegree (PC.toPCRSystem F) d) :
-    PC.RefutableInDegree (F ++ boolAxioms V R) d :=
-  of_pcr_list_projection
-    (fun _ hg => let ⟨f, hf, heq⟩ := List.mem_map.1 hg; heq ▸ (by rwa [aeval_truthPoly_rename_pos]))
-    (fun hF0 => by simp [hF0]) h
-
-/-- Embedding a single-variable `PC` refutation of `F ++ boolAxioms V R` via `v ↦ (v, true)` gives
-a twin-variable `PCR` refutation of `PC.toPCRSystem F` at the same degree `d`. -/
-theorem PC.RefutableInDegree.toPCRSystem_of_pc [Fintype V]
-    {F : List (MvPolynomial V R)} {d : ℕ}
-    (h : PC.RefutableInDegree (F ++ boolAxioms V R) d) :
-    PC.RefutableInDegree (PC.toPCRSystem F) d := by
-  let emb : V → Literal V := fun v => (v, true)
-  have hmap : ∀ {ls : List (MvPolynomial V R)},
-      PC.IsProof (F ++ boolAxioms V R) ls →
-        PC.IsProof (PC.toPCRSystem F) (ls.map (MvPolynomial.rename emb)) := by
-    intro ls hls
-    induction hls with
-    | nil => exact .nil
-    | @mem ms f _ hf ih =>
-      rcases List.mem_append.1 hf with hf | hf
-      · exact ih.mem (List.mem_append_left _ (List.mem_map.2 ⟨f, hf, rfl⟩))
-      · obtain ⟨v, rfl⟩ := mem_boolAxioms.1 hf
-        have hren : MvPolynomial.rename emb (boolAxiom v : MvPolynomial V R) =
-            boolAxiom (emb v) := by
-          simp [boolAxiom]
-        rw [List.map_cons, hren]
-        exact ih.mem (List.mem_append_right _ (PCR.boolAxiom_mem_axioms (emb v)))
-    | @linear ms p q a b _ hp hq ih =>
-      simpa [map_add, map_mul, rename_C] using
-        ih.linear a b (List.mem_map_of_mem hp) (List.mem_map_of_mem hq)
-    | @mulVar ms p v _ hp ih =>
-      simpa [map_mul, rename_X] using ih.mulVar (emb v) (List.mem_map_of_mem hp)
-  obtain ⟨ls, hls, h1, hd⟩ := h
-  refine ⟨ls.map (MvPolynomial.rename emb), hmap hls, ?_, ?_⟩
-  · simpa using List.mem_map_of_mem (f := MvPolynomial.rename emb) h1
-  · rw [PC.degree_le_iff]
-    intro q hq
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
-    exact (totalDegree_rename_le emb p).trans (PC.degree_le_iff.1 hd p hp)
 
 /-- **Exact degree equivalence between `PC.toPCRSystem F` and `F ++ boolAxioms V R`** over
 every commutative ring `R`. -/
 theorem PC.refutableInDegree_toPCRSystem_iff [Fintype V]
     {F : List (MvPolynomial V R)} {d : ℕ} :
     PC.RefutableInDegree (PC.toPCRSystem F) d ↔
-      PC.RefutableInDegree (F ++ boolAxioms V R) d :=
-  ⟨PC.RefutableInDegree.of_toPCRSystem, PC.RefutableInDegree.toPCRSystem_of_pc⟩
+      PC.RefutableInDegree (F ++ boolAxioms V R) d := by
+  constructor
+  · exact of_pcr_list_projection fun _ hg =>
+      let ⟨f, hf, heq⟩ := List.mem_map.1 hg
+      heq ▸ (by rwa [aeval_truthPoly_rename_pos])
+  · rintro ⟨ls, hls, h1, hd⟩
+    let emb : V → Literal V := fun v => (v, true)
+    have hren : aeval (R := R) (fun v => X (emb v)) = MvPolynomial.rename emb :=
+      (MvPolynomial.rename_eq_aeval emb).symm
+    have hsub : (F ++ boolAxioms V R).map (aeval (fun v => X (emb v))) ⊆ PC.toPCRSystem F := by
+      intro q hq
+      obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hq
+      rcases List.mem_append.1 hf with hf | hf
+      · exact PC.mem_toPCRSystem.2 (.inl ⟨f, hf, by rw [hren]⟩)
+      · obtain ⟨v, rfl⟩ := mem_boolAxioms.1 hf
+        have hbool : MvPolynomial.rename emb (boolAxiom v : MvPolynomial V R) =
+            boolAxiom (emb v) := by
+          simp [boolAxiom]
+        exact PC.mem_toPCRSystem.2 (.inr (by rw [hren, hbool]; exact PCR.boolAxiom_mem_axioms _))
+    refine ⟨ls.map (aeval fun v => X (emb v)),
+      (hls.map_aeval fun v => .inl ⟨emb v, rfl⟩).mono hsub,
+      by simpa using List.mem_map_of_mem (f := aeval fun v => X (emb v)) h1, ?_⟩
+    rw [PC.degree_le_iff]
+    intro q hq
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
+    rw [hren]
+    exact (totalDegree_rename_le emb p).trans (PC.degree_le_iff.1 hd p hp)
 
 /-! ### Arbitrary-CNF `PCR → PC` projection onto deduplicated clause polynomials -/
 
@@ -315,9 +227,9 @@ theorem Clause.aeval_truthPoly_toPCRPoly [DecidableEq V] (c : Clause V) :
   exact aeval_truthPoly_toPCRPoly_of_nodup (List.nodup_dedup c)
 
 /-- **Width-free, degree-preserving `PCR → PC` projection for arbitrary CNFs:** over any
-`[CommRing R]` and with no `Nodup` or clause-length assumption, every degree-`d` `PCR` refutation
-of `φ.toPCRPolys R` projects to a degree-`d` single-variable `PC` refutation of
-`CNF.toBoolPolys R (φ.map List.dedup) ++ boolAxioms V R`. -/
+`[CommRing R]` and with no `Nodup` or clause-length assumption, every `PCR` refutation of
+`φ.toPCRPolys R` of degree at most `d` projects to a single-variable `PC` refutation of
+`CNF.toBoolPolys R (φ.map List.dedup) ++ boolAxioms V R` of degree at most `d`. -/
 theorem PC.RefutableInDegree.of_pcr_dedup [DecidableEq V] [Fintype V] {φ : CNF V} {d : ℕ}
     (h : PC.RefutableInDegree (φ.toPCRPolys R) d) :
     PC.RefutableInDegree (CNF.toBoolPolys R (φ.map List.dedup) ++ boolAxioms V R) d :=
@@ -325,8 +237,7 @@ theorem PC.RefutableInDegree.of_pcr_dedup [DecidableEq V] [Fintype V] {φ : CNF 
     (fun _ hg => by
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hg
       rw [Clause.aeval_truthPoly_toPCRPoly]
-      exact List.mem_map.2 ⟨c.dedup, List.mem_map.2 ⟨c, hc, rfl⟩, rfl⟩)
-    (fun hS0 => by simpa [CNF.toBoolPolys] using hS0) h
+      exact List.mem_map.2 ⟨c.dedup, List.mem_map.2 ⟨c, hc, rfl⟩, rfl⟩) h
 
 end TwinProjection
 
