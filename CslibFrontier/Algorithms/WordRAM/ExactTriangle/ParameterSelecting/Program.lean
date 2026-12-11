@@ -15,8 +15,6 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.CodeSize
 import CslibFrontier.Computability.WordRAM.FlatEndpoint
-import CslibFrontier.Computability.WordRAM.Record
-import CslibFrontier.Computability.WordRAM.RegisterFrame
 
 /-!
 # Actual parameter-selecting native ExactTriangle code and basic stages

@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Input
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.NatLog
 
 /-!

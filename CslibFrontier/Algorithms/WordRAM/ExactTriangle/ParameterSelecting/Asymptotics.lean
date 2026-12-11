@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.DyadicCost
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Callee
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.SourceBounds
-import Mathlib.Data.List.OfFn
 
 /-!
 # Matrix-function interface, host callee, and strict-subcubic time bound

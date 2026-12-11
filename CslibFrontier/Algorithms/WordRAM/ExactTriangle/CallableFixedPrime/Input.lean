@@ -14,10 +14,7 @@ import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Computability.WordRAM.CodeSize
 import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
 import CslibFrontier.Computability.WordRAM.PreservesMask
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.FinIndex
 

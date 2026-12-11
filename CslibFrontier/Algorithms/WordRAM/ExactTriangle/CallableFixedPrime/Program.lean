@@ -16,13 +16,9 @@ public import CslibFrontier.Computability.WordRAM.Power
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.FlatEndpoint
 import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
-import CslibFrontier.Computability.WordRAM.Record
-import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.IntervalCases
 
 /-!
