@@ -14,6 +14,8 @@ public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 
 /-!
 # Query budget for uniform bit strings
@@ -79,7 +81,8 @@ open OracleComp
 and the external queries separately. -/
 theorem isCostBounded_sampleList_bind_liftRight {ι α : Type} {spec : OracleSpec ι}
     (n : ℕ) {verify : List Bool → OracleComp spec α} {q : ℕ}
-    (h : ∀ tape, (verify tape).IsQueryBounded q) (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
+    (h : ∀ tape, tape.length = n → (verify tape).IsQueryBounded q)
+    (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (do
         let tape ← sample (BitString.sampleList n)
@@ -87,8 +90,12 @@ theorem isCostBounded_sampleList_bind_liftRight {ι α : Type} {spec : OracleSpe
       (n * coinPrice 1 + q * queryPrice) := by
   rw [sample_eq_liftLeft]
   refine ((BitString.isCostBounded_sampleList coinPrice n).liftLeft
-    fun _ => le_rfl).bind fun tape => ?_
-  exact ((h tape).isCostBounded_mul_of_forall_le (cost := fun _ => queryPrice)
-    fun _ => le_rfl).liftRight fun _ => le_rfl
+    fun _ => le_rfl).bind_on_support fun tape htape => ?_
+  rw [support_liftLeft, ← ProbComp.support_eval] at htape
+  have hlen : tape.length = n :=
+    BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ htape)
+  exact ((h tape hlen).isCostBounded_mul_of_forall_le
+    (cost := fun _ => queryPrice) fun _ => le_rfl).liftRight
+    fun _ => le_rfl
 
 end Cslib.ProbOracleComp

@@ -13,9 +13,11 @@ public import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
@@ -275,19 +277,19 @@ theorem isCostBounded_affineProximityRandomCheck {k : ℕ}
     (checkLabeling : List Bool → OracleComp ((fun _ : F => F) ⊕ₒ labelSpec) Bool)
     (checkQuotient : List Bool → OracleComp ((fun _ : F => F) ⊕ₒ quotientSpec) Bool)
     {qLabel qQuotient : ℕ}
-    (hlabel : ∀ seed, seed.length ≤ rLabel → (checkLabeling seed).IsQueryBounded qLabel)
-    (hquotient : ∀ seed, seed.length ≤ rQuotient → (checkQuotient seed).IsQueryBounded qQuotient)
+    (hlabel : ∀ seed, seed.length = rLabel → (checkLabeling seed).IsQueryBounded qLabel)
+    (hquotient : ∀ seed, seed.length = rQuotient → (checkQuotient seed).IsQueryBounded qQuotient)
     (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (affineProximityRandomCheck constraint scale offset H rLabel rQuotient l point
         checkLabeling checkQuotient)
       (max rLabel (max rQuotient l) * coinPrice 1 + (qLabel + qQuotient + k + 3) * queryPrice) :=
   ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max rLabel (max rQuotient l))
-    (fun tape => isQueryBounded_affineProximityOracleCheck constraint scale offset H
+    (fun tape hlen => isQueryBounded_affineProximityOracleCheck constraint scale offset H
       (point ∘ List.take l) (checkLabeling ∘ List.take rLabel) (checkQuotient ∘ List.take rQuotient)
       tape
-      (hlabel (tape.take rLabel) (List.length_take_le rLabel tape))
-      (hquotient (tape.take rQuotient) (List.length_take_le rQuotient tape)))
+      (hlabel (tape.take rLabel) (by rw [List.length_take, hlen, min_eq_left (le_max_left ..)]))
+      (hquotient (tape.take rQuotient) (by rw [List.length_take, hlen, min_eq_left ((le_max_left ..).trans (le_max_right ..))])))
     coinPrice queryPrice
 
 /-- With deterministic replies, the randomized program has the law of the semantic
