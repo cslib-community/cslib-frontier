@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -107,8 +106,7 @@ theorem NQuasiPoly_eq_iUnion_log_add_two {α : Type*} (enc : α ↪ List Bool) :
     filter_upwards [eventually_ge_atTop (2 ^ (2 ^ c))] with n hn
     have hlog_ge : 2 ^ c ≤ Nat.log 2 (n + 2) :=
       (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (hn.trans (by omega))
-    have hlog1 : 1 ≤ Nat.log 2 (n + 2) :=
-      (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (by omega)
+    have hlog1 : 1 ≤ Nat.log 2 (n + 2) := Nat.log_pos Nat.one_lt_two (by omega)
     have hle : Nat.log 2 n + 1 ≤ 2 * Nat.log 2 (n + 2) := by
       have := Nat.log_mono_right (b := 2) (by omega : n ≤ n + 2)
       omega
@@ -123,21 +121,28 @@ theorem NQuasiPoly_eq_iUnion_log_add_two {α : Type*} (enc : α ↪ List Bool) :
     exact Nat.pow_le_pow_right Nat.one_lt_two.le
       (Nat.pow_le_pow_left (log_add_two_le n) k)
 
-/-- `NP ⊆ NQuasiPoly`. -/
-theorem NP_subset_NQuasiPoly {α : Type} {enc : α ↪ List Bool} : NP enc ⊆ NQuasiPoly enc := by
-  intro A hA
-  obtain ⟨k, hAk⟩ := mem_NP_iff_exists_mem_NTIME.1 hA
-  refine NTIME_two_pow_polylog_subset_NQuasiPoly (enc := enc) k 1 (NTIME_mono (fun n => ?_) hAk)
+private theorem pow_le_two_pow_mul_log_add (n k : ℕ) :
+    n ^ k ≤ 2 ^ (k * (Nat.log 2 (n + 2)) ^ 1 + k) := by
   have hn : n ≤ 2 ^ (Nat.log 2 (n + 2) + 1) :=
     (by omega : n ≤ n + 2).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 2)).le
   calc n ^ k ≤ (2 ^ (Nat.log 2 (n + 2) + 1)) ^ k := Nat.pow_le_pow_left hn k
     _ = 2 ^ ((Nat.log 2 (n + 2) + 1) * k) := (pow_mul _ _ _).symm
-    _ ≤ 2 ^ (k * (Nat.log 2 (n + 2)) ^ 1 + k) :=
-        Nat.pow_le_pow_right Nat.one_lt_two.le (by rw [pow_one]; nlinarith)
+    _ = 2 ^ (k * (Nat.log 2 (n + 2)) ^ 1 + k) := by
+        rw [pow_one, Nat.add_mul, Nat.one_mul, Nat.mul_comm]
+
+/-- `NP ⊆ NQuasiPoly`. -/
+theorem NP_subset_NQuasiPoly {α : Type} {enc : α ↪ List Bool} : NP enc ⊆ NQuasiPoly enc := by
+  intro A hA
+  obtain ⟨k, hAk⟩ := mem_NP_iff_exists_mem_NTIME.1 hA
+  exact NTIME_two_pow_polylog_subset_NQuasiPoly (enc := enc) k 1
+    (NTIME_mono (fun n => pow_le_two_pow_mul_log_add n k) hAk)
 
 /-- `P ⊆ NQuasiPoly`. -/
-theorem P_subset_NQuasiPoly {α : Type} {enc : α ↪ List Bool} : P enc ⊆ NQuasiPoly enc :=
-  P_subset_NP.trans NP_subset_NQuasiPoly
+theorem P_subset_NQuasiPoly {α : Type*} {enc : α ↪ List Bool} : P enc ⊆ NQuasiPoly enc := by
+  intro A hA
+  obtain ⟨k, hAk⟩ := mem_P_iff_exists_mem_DTIME.1 hA
+  exact NTIME_two_pow_polylog_subset_NQuasiPoly (enc := enc) k 1
+    (NTIME_mono (fun n => pow_le_two_pow_mul_log_add n k) (DTIME_subset_NTIME hAk))
 
 /-- `NQuasiPoly ⊆ NEXP`. -/
 theorem NQuasiPoly_subset_NEXP {α : Type*} {enc : α ↪ List Bool} :

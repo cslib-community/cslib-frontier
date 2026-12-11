@@ -8055,6 +8055,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.DirectedCycl
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Foundations.Combinatorics.Additive.ShelahHalesJewettAndRadoColumns
 public import CslibFrontier.Foundations.Data.Fin.Embedding
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Internal.OracleSim
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.InputTrie
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BridgeMath
@@ -13865,6 +13866,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.MatroidGreedy
 public import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
 public import CslibFrontier.Languages.Electrical.NetlistLines
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedBounds
+public import CslibFrontier.Computability.Circuit.Boolean.QuasiPPoly
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Graph
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity

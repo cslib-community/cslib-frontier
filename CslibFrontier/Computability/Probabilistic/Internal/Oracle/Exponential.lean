@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
@@ -81,6 +81,50 @@ private theorem preprocess_exp_bound (C c₂ d₂ X : ℕ) (hX : 1 ≤ X) :
     exact Nat.mul_le_mul_left _ hpow
   nlinarith
 
+/-- **General `2 ^ E`-time preparation followed by a strict oracle PPT program.** If `prepare` is
+computable within time `O(2 ^ E a)` and `program` is strict oracle PPT on the prepared instances,
+the composite computes tidily within clock `C_out * 2 ^ (D_out * E a)`. Shared by `preprocess_exp`,
+`preprocess_quasipoly`, and `preprocess_subexp`. -/
+theorem IsOraclePPTOn.exists_computesTidily_preprocess_two_pow
+    {program : β → FunctionOracleComp Operation γ} {prepare : α → β} {E S : α → ℕ}
+    (hprogram : IsOraclePPTOn middle output program)
+    (hprepare : ComputableInO prepare input middle (fun a => 2 ^ E a) S) :
+    Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : Turing.MultiTapePTM k Bool Control Operation) (C_out D_out : ℕ),
+      ∀ a, machine.ComputesTidily (input a) (C_out * 2 ^ (D_out * E a))
+        (output <$> program (prepare a)) := by
+  classical
+  obtain ⟨hops, k₂, Control₂, hfinite₂, target, c₂, d₂, htarget⟩ := hprogram.oraclePhase
+  obtain ⟨C, ⟨k₁, State₁, hfinite₁, tm, htm⟩, -⟩ := Internal.NormalForm.inO hprepare
+  let source : MultiTapePTM k₁ Bool State₁ Operation := ofDeterministic tm
+  let firstTime : α → ℕ := fun a => C * (2 ^ E a + 1)
+  have hsource (a : α) : source.ComputesTidily (input a) (firstTime a)
+      (pure (middle (prepare a))) :=
+    ComputesTidily.of_deterministic (htm a)
+  let continuation : List Bool → FunctionOracleComp Operation (List Bool) :=
+    Function.extend middle (fun b => output <$> program b) (fun _ => pure [])
+  have hcontinuation (b : β) : continuation (middle b) = output <$> program b :=
+    middle.injective.extend_apply _ _ b
+  refine ⟨hops, _, _, inferInstance, target.tidyComp source true,
+    5 * (2 * C) + c₂ * (2 * C + 1) ^ d₂ + 9, d₂ + 1, fun a => ?_⟩
+  have htime : 5 * firstTime a + c₂ * (firstTime a + 1) ^ d₂ + 9 ≤
+      (5 * (2 * C) + c₂ * (2 * C + 1) ^ d₂ + 9) * 2 ^ ((d₂ + 1) * E a) := by
+    refine (preprocess_exp_bound C c₂ d₂ _ (Nat.one_le_two_pow (n := E a))).trans (le_of_eq ?_)
+    rw [← Nat.pow_mul, mul_comm (E a)]
+  have hcomp := (hsource a).comp true (prog₂ := continuation)
+    (t₂ := c₂ * (firstTime a + 1) ^ d₂)
+    (fun word State oracle s s' hword => by
+      have hlen := (hsource a).length_output_le oracle s hword
+      simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hword
+      obtain ⟨rfl, -⟩ := hword
+      rw [hcontinuation]
+      exact (htarget (prepare a)).mono (Nat.mul_le_mul_left c₂
+        (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d₂)))
+  have hcomp' : (target.tidyComp source true).ComputesTidily (input a)
+      (5 * firstTime a + c₂ * (firstTime a + 1) ^ d₂ + 9) (output <$> program (prepare a)) := by
+    simpa only [pure_bind, hcontinuation] using hcomp
+  exact hcomp'.mono htime
+
 /-- **Exponential-time preparation, then a strict oracle PPT program.** If `prepare` is
 computable within time `O(2 ^ (d * n))` and `program` is strict oracle PPT on the prepared
 instances, the composite is realized within time `2 ^ O(n)`. The prepared word may be
@@ -90,36 +134,9 @@ theorem IsOraclePPTOn.preprocess_exp {program : β → FunctionOracleComp Operat
     (hprogram : IsOraclePPTOn middle output program)
     (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
     IsOracleExpTimeOn input output (fun a => program (prepare a)) := by
-  classical
-  obtain ⟨hops, k₂, Control₂, hfinite₂, target, c₂, d₂, htarget⟩ := hprogram.oraclePhase
-  obtain ⟨C, ⟨k₁, State₁, hfinite₁, tm, htm⟩, -⟩ := Internal.NormalForm.inO hprepare
-  let source : MultiTapePTM k₁ Bool State₁ Operation := ofDeterministic tm
-  let firstTime : α → ℕ := fun a => C * (2 ^ (d * (input a).length) + 1)
-  have hsource (a : α) : source.ComputesTidily (input a) (firstTime a)
-      (pure (middle (prepare a))) :=
-    ComputesTidily.of_deterministic (htm a)
-  let continuation : List Bool → FunctionOracleComp Operation (List Bool) :=
-    Function.extend middle (fun b => output <$> program b) (fun _ => pure [])
-  have hcontinuation (b : β) : continuation (middle b) = output <$> program b :=
-    middle.injective.extend_apply _ _ b
-  refine IsOracleExpTimeOn.of_computesTidily (target.tidyComp source true)
-    (5 * (2 * C) + c₂ * (2 * C + 1) ^ d₂ + 9) (d * (d₂ + 1))
-    (time := fun a => 5 * firstTime a + c₂ * (firstTime a + 1) ^ d₂ + 9)
-    (fun a => ?_) (fun a => ?_)
-  · refine (preprocess_exp_bound C c₂ d₂ _
-      (Nat.one_le_two_pow (n := d * (input a).length))).trans (le_of_eq ?_)
-    rw [← Nat.pow_mul]
-    congr 2
-    ring
-  · have hcomp := (hsource a).comp true (prog₂ := continuation)
-      (t₂ := c₂ * (firstTime a + 1) ^ d₂)
-      (fun word State oracle s s' hword => by
-        have hlen := (hsource a).length_output_le oracle s hword
-        simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hword
-        obtain ⟨rfl, -⟩ := hword
-        rw [hcontinuation]
-        exact (htarget (prepare a)).mono (Nat.mul_le_mul_left c₂
-          (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d₂)))
-    simpa only [pure_bind, hcontinuation] using hcomp
+  obtain ⟨_, k, Control, hfin, machine, C_out, D_out, htidy⟩ :=
+    hprogram.exists_computesTidily_preprocess_two_pow hprepare
+  exact IsOracleExpTimeOn.of_computesTidily machine C_out (D_out * d)
+    (fun a => le_of_eq (by rw [mul_assoc])) htidy
 
 end Cslib.Probability

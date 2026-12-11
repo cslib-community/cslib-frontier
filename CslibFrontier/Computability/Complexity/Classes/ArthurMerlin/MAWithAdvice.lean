@@ -13,10 +13,9 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # `PromiseMA` and input-length-clocked `MAWithAdvice`
@@ -27,6 +26,15 @@ strictly in `poly(|x|)` via `encMAWithAdviceInput` (delimited `(x, y ++ r)` befo
 advice `a`), together with exact zero-advice recovery (`MAWithAdvice_zero_eq_MA`) and
 superpolynomial dummy-advice non-inflation (`mem_MA_of_zeroAdvice_superpoly`,
 `mem_P_of_det_zeroAdvice_superpoly`).
+
+**Model boundary for superpolynomial `length`:** Because `encMAWithAdviceInput` places `(x, yr)`
+sequentially before `a` on the multi-tape input tape and clocks the machine in `t(|(x, yr)|)`
+independent of `|a|`, prefix locality (`adviceVerifier_eq_take_of_time_le`) forces every verifier
+in `MAWithAdvice length` to inspect at most a `poly(|x|)`-bit prefix of `adv |x|` — even for
+arbitrary high-entropy advice. Consequently, `MAWithAdvice length` faithfully models
+[Santhanam2009] Section 2 for `PolynomiallyBounded length` (including `MA/1` and `MA/poly`),
+whereas for superpolynomial `length` (e.g., `2 ^ n`) it collapses to `MA/poly` rather than
+random-access `MA/exp`.
 
 ## Main definitions
 
@@ -133,9 +141,14 @@ computed on `encMAWithAdviceInput` in time and space polynomial in `|(x, yr)|` (
 `poly(|x|)` on every valid `|yr| = q(|x|) + p(|x|)`, completely independent of `length |x|`),
 satisfying completeness and soundness on actual advice-input pairs `(adv |x|, x)`.
 
-Because `q`, `p`, and the verifier's time and space bounds depend only on `|x|` (and `|yr|`),
-superpolynomial zero-information advice cannot inflate `MA` (`mem_MA_of_zeroAdvice_superpoly`),
-while every polynomially bounded advice string is readable in full within `poly(|x|)` steps. -/
+**Sequential-tape model boundary:** Because `encMAWithAdviceInput` places `(x, yr)` sequentially
+before `a` and clocks the multi-tape machine in `t(|(x, yr)|)` independent of `|a|`, every verifier
+can read only a `poly(|x|)`-bit prefix of `adv |x|` (even for arbitrary high-entropy advice). Thus
+`MAWithAdvice length` faithfully models [Santhanam2009] Section 2 for `PolynomiallyBounded length`
+(every polynomially bounded advice string is readable in full), while for superpolynomial `length`
+(e.g. `2 ^ n`) it collapses to `MA/poly` rather than random-access `MA/exp` (in particular,
+superpolynomial zero-information dummy advice cannot inflate `MA`, as witnessed by
+`mem_MA_of_zeroAdvice_superpoly`). -/
 @[expose] def MAWithAdvice (length : ℕ → ℕ) : Set (Set (List Bool)) :=
   {L | ∃ adv : ℕ → List Bool, (∀ n, (adv n).length = length n) ∧
     ∃ (q p : Polynomial ℕ) (V : (List Bool × List Bool) × List Bool → Bool)
@@ -205,13 +218,9 @@ private theorem adviceVerifier_eq_take_of_time_le
     Cslib.ProbComp.eval (M.runClosed T (encMAWithAdviceInput (z, a))) at heval
   rw [_root_.Turing.MultiTapePTM.eval_runClosed_ofDeterministic, h2.2,
     _root_.Turing.MultiTapePTM.eval_runClosed_ofDeterministic, h1.2] at heval
-  have hpt := congrArg (fun μ => μ (encBool (V (z, a)))) heval
-  simp only [PMF.pure_apply, ↓reduceIte] at hpt
-  by_contra hne
-  have hne' : encBool (V (z, a)) ≠ encBool (V (z, a.take m)) :=
-    fun h => hne (encBool.injective h).symm
-  simp only [hne', ↓reduceIte] at hpt
-  exact zero_ne_one hpt
+  have hsupp := congrArg PMF.support heval
+  simp only [PMF.support_pure, Set.singleton_eq_singleton_iff] at hsupp
+  exact encBool.injective hsupp
 
 /-- Overriding a unary polynomial-time function on finitely many inputs `< N` remains unary
 polynomial-time. -/
@@ -276,6 +285,10 @@ private theorem not_boundedErrorAt_of_forall_ne {p : Polynomial ℕ}
   have hpos : 0 < 2 ^ p.eval (encBits w).length := Nat.pos_of_ne_zero (by positivity)
   omega
 
+private theorem ofFn_eq_nil_of_eq_zero {m : ℕ} (hm : m = 0) (f : Fin m → Bool) :
+    List.ofFn f = [] :=
+  List.length_eq_zero_iff.mp (by rw [List.length_ofFn, hm])
+
 /-- Zero-length semantic advice recovers ordinary `MA` on bit strings. -/
 theorem MAWithAdvice_zero_eq_MA : MAWithAdvice (fun _ => 0) = MA encBits := by
   ext L
@@ -300,19 +313,12 @@ theorem PWithAdvice_subset_MAWithAdvice {length : ℕ → ℕ} (hlen : Polynomia
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hlen
   let cap : List Bool × List Bool → ℕ := fun z => c * (z.1.length + 1) ^ d
   have hcap : ComputableInPolyTime cap (encProd encBits encBits) encUnary := by
-    open ComputableInPolyTime in
-    have hlen1 : ComputableInPolyTime (fun z : List Bool × List Bool => z.1.length)
-        (encProd encBits encBits) encUnary := length_bits.comp (fst encBits encBits)
-    convert (unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp hlen1 using 1
-    funext z
-    simp [cap]
+    have _ : ComputableInPolyTime (fun m : ℕ => m ^ d) encUnary encUnary :=
+      ComputableInPolyTime.unary_pow d
+    realize_ppt [cap]
   let V' : (List Bool × List Bool) × List Bool → Bool :=
     fun z => v (z.2.take (cap z.1 + 1), z.1.1)
-  have hV'_poly : ComputableInPolyTime V' encMAWithAdviceInput encBool := by
-    open ComputableInPolyTime in
-    have htake := bitsTakeWithInput (snd (encProd encBits encBits) encBits)
-      (unary_add.comp ((hcap.comp (fst _ _)).prod (const 1)))
-    exact hv.comp (htake.prod ((fst _ _).fst'))
+  have hV'_poly : ComputableInPolyTime V' encMAWithAdviceInput encBool := by realize_ppt [V']
   obtain ⟨k, State, hfin, tm, t, s, ht, hs, htm⟩ :=
     computableInTimeAndSpace_boundedPrefix (encA := encProd encBits encBits) (encB := encBool)
       hcap hV'_poly fun z raw => by
@@ -324,21 +330,21 @@ theorem PWithAdvice_subset_MAWithAdvice {length : ℕ → ℕ} (hlen : Polynomia
     exact (hcd x.length).trans (Nat.le_succ _)
   have hV'_eval : V' ((x, []), adv x.length) = v (adv x.length, x) := by
     simp only [V', htake_eq]
-  have hempty_ofFn (m : ℕ) (hm : m = 0) (f : Fin m → Bool) : List.ofFn f = [] :=
-    List.length_eq_zero_iff.mp (by rw [List.length_ofFn, hm])
   constructor
   · intro hxL
     refine ⟨fun i => False.elim (by simpa using i.isLt), ?_⟩
     have hvtrue : v (adv x.length, x) = true := (hvA (adv x.length, x)).1 ((hL x).1 hxL)
     exact boundedErrorAt_of_forall_eq fun r => by
       dsimp only
-      rw [hempty_ofFn _ (by simp), hempty_ofFn _ (by simp), List.nil_append, hV'_eval, hvtrue]
+      rw [ofFn_eq_nil_of_eq_zero (by simp), ofFn_eq_nil_of_eq_zero (by simp),
+        List.nil_append, hV'_eval, hvtrue]
   · intro hxL y
     have hvfalse : v (adv x.length, x) = false :=
       Bool.eq_false_iff.2 fun h => hxL ((hL x).2 ((hvA (adv x.length, x)).2 h))
     exact boundedErrorAt_of_forall_eq fun r => by
       dsimp only
-      rw [hempty_ofFn _ (by simp), hempty_ofFn _ (by simp), List.nil_append, hV'_eval, hvfalse]
+      rw [ofFn_eq_nil_of_eq_zero (by simp), ofFn_eq_nil_of_eq_zero (by simp),
+        List.nil_append, hV'_eval, hvfalse]
 
 /-- Given an advice verifier `V` clocked in polynomial time `t(|(x, yr)|)` and a superpolynomial
 advice length `length`, produces a polynomial-time advice generator `g` whose output agrees with
@@ -365,9 +371,7 @@ private theorem exists_polyTime_zeroAdvice_cap {length : ℕ → ℕ}
   have hcapLen : ComputableInPolyTime capLen encUnary encUnary :=
     computableInPolyTime_override_lt length Bpoly.eval (ComputableInPolyTime.unary_eval Bpoly) N
   let g : List Bool × List Bool → List Bool := fun z => List.replicate (capLen z.1.length) false
-  have hg : ComputableInPolyTime g (encProd encBits encBits) encBits := by
-    open ComputableInPolyTime in
-    exact (bitsReplicate false).comp (hcapLen.comp (length_bits.comp (fst encBits encBits)))
+  have hg : ComputableInPolyTime g (encProd encBits encBits) encBits := by realize_ppt [g]
   refine ⟨g, computableInPolyTime_of_advice_comp ht hs hV hg, fun x yr hyr => ?_⟩
   dsimp only [g, capLen]
   split_ifs with hxlt
@@ -427,8 +431,6 @@ theorem mem_P_of_det_zeroAdvice_superpoly {length : ℕ → ℕ} {L : Set (List 
   refine ⟨fun x => V ((x, []), g (x, [])), hV0, fun x => ?_⟩
   dsimp only
   rw [← hagree x [] (by simp)]
-  have hempty_ofFn (m : ℕ) (hm : m = 0) (f : Fin m → Bool) : List.ofFn f = [] :=
-    List.length_eq_zero_iff.mp (by rw [List.length_ofFn, hm])
   constructor
   · intro hxL
     obtain ⟨y, hy⟩ := (hMA x).1 hxL
@@ -437,14 +439,16 @@ theorem mem_P_of_det_zeroAdvice_superpoly {length : ℕ → ℕ} {L : Set (List 
       Bool.eq_false_iff.2 hfalse
     exact not_boundedErrorAt_of_forall_ne (fun r => by
       dsimp only
-      rw [hempty_ofFn _ (by simp), hempty_ofFn _ (by simp), List.nil_append, hbf]
+      rw [ofFn_eq_nil_of_eq_zero (by simp), ofFn_eq_nil_of_eq_zero (by simp),
+        List.nil_append, hbf]
       decide) hy
   · intro htrue
     by_contra hxL
     have hy := (hMA x).2 hxL (fun i => False.elim (by simpa using i.isLt))
     exact not_boundedErrorAt_of_forall_ne (fun r => by
       dsimp only
-      rw [hempty_ofFn _ (by simp), hempty_ofFn _ (by simp), List.nil_append, htrue]
+      rw [ofFn_eq_nil_of_eq_zero (by simp), ofFn_eq_nil_of_eq_zero (by simp),
+        List.nil_append, htrue]
       decide) hy
 
 end MAWithAdvice
