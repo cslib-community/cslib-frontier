@@ -262,9 +262,13 @@ example : ¬ ∃ γ : PMF (Fin 2 × Fin 2),
     γ.map Prod.fst = PMF.pure 1 ∧ γ.map Prod.snd = PMF.pure 0 ∧
       ∀ z ∈ γ.support, z.1 ≤ z.2 := by
   rintro ⟨γ, hl, hr, ho⟩
-  have hh := upperSet_le_of_monotone_coupling (PMF.pure 1) (PMF.pure 0) γ hl hr ho
-    (U := Set.Ici 1) (fun _ _ hxy hx => hx.trans hxy)
-  norm_num [PMF.pure_apply, Set.indicator, Set.mem_Ici] at hh
+  have hdom := stochasticallyDominates_of_monotone_coupling γ hl hr ho
+  have hh := hdom.toOuterMeasure_le (U := Set.Ici 1) (IsUpperSet.Ici 1)
+  have he : Set.Ici (1 : Fin 2) = {1} := by
+    ext x
+    fin_cases x <;> decide
+  rw [he, PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hh
+  norm_num [PMF.pure_apply] at hh
 
 end Cslib.Probability.PMF
 
@@ -379,6 +383,10 @@ example : ∃ γ : PMF (Finset Bool × Finset Bool),
     ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
   apply exists_thinning_coupling_of_alpha (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   exact Spread.isSpreadLaw_pure_empty (by norm_num)
+
+/-- The fixed-alpha bridge yields the universal constant in Talagrand's Conjecture 7.8. -/
+example : Spread.Conjecture78 :=
+  ⟨1 / 2, by norm_num, by norm_num, conjecture78At_of_alpha_sq_le (by norm_num) (by norm_num)⟩
 
 end Cslib.Probability.Thinning
 

@@ -16,7 +16,9 @@ register_result "fang-wang-thinning" where
   topic := "probability"
   sources := [
     { paper := FangWang2026, theorem := "Theorem 1.2 and Corollary 1.3",
-      locator := "STOC 2027 submission 1278, PDF p. 2, including equation (1.4)" }
+      locator := "STOC 2027 submission 1278, PDF p. 2, including equation (1.4)" },
+    { paper := Talagrand2010Small, theorem := "Conjecture 7.8",
+      locator := "Author manuscript, p. 10, Definition 7.7 and equations (7.8)–(7.9)" }
   ]
   theorems := [
     Cslib.Probability.Thinning.exists_thinning_coupling,
@@ -30,6 +32,6 @@ register_result "fang-wang-thinning" where
     positive denominators and also permits zero thinning. The alpha threshold is expressed as \
     alpha squared at most one minus alpha, including the upper-event formulation \
     of Talagrand Conjecture 7.8."
-  reviewNote := "Original submission PDF checked in the independent source review at \
-    https://github.com/cslib-community/cslib-frontier/pull/2525#issuecomment-7626566091. \
-    The alpha endpoints now derive alpha < 1 from the squared threshold."
+  reviewNote := "Independent source check at a36130b4d3 covers the September 12, 2026 \
+    submission (PDF p. 2 and proof pp. 3–5) and Talagrand's Conjecture 7.8 (author PDF p. 10). \
+    https://github.com/cslib-community/cslib-frontier/pull/14845#issuecomment-7626927308"

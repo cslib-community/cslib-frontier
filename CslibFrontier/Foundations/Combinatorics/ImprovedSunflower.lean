@@ -216,7 +216,7 @@ private theorem entropy_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) :
     PMF.entropy (bernoulliSubsetPMF (α := α) q) =
       (Fintype.card α : ℝ) * (Real.binEntropy q / Real.log 2) := by
   classical
-  rw [bernoulliSubsetPMF_eq_map, PMF.entropy_map_of_injective _ finsetEquivBoolFun.symm.injective,
+  rw [bernoulliSubsetPMF_eq_map, PMF.entropy_map_of_injective _ BitString.supportEquiv.injective,
     BitString.bernoulliPMF, PMF.entropy_pi]
   simp [PMF.entropy_coin]
 
@@ -433,8 +433,8 @@ private theorem entropy_inter_bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) (B : 
     funext w
     ext x
     simp only [Function.comp_apply, Finset.mem_inter, Finset.mem_filter, Finset.mem_univ,
-      true_and, finsetEquivBoolFun, subsetEquivBoolFun, Equiv.coe_fn_symm_mk, Finset.mem_map,
-      Function.Embedding.coeFn_mk, restrictBool]
+      true_and, BitString.supportEquiv_apply, subsetEquivBoolFun, Equiv.coe_fn_symm_mk,
+      Finset.mem_map, Function.Embedding.coeFn_mk, restrictBool]
     constructor
     · rintro ⟨hwx, hxb⟩
       exact ⟨⟨x, hxb⟩, hwx, rfl⟩

@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
+public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # The Bernoulli product law on bit strings
@@ -65,17 +67,6 @@ namespace Cslib
 
 variable {α : Type*} [Fintype α]
 
-/-- Bijection between `Finset α` and Boolean indicators `α → Bool`. -/
-@[expose] def finsetEquivBoolFun [DecidableEq α] : Finset α ≃ (α → Bool) where
-  toFun S a := decide (a ∈ S)
-  invFun w := Finset.univ.filter fun a => w a = true
-  left_inv S := by
-    ext a
-    simp
-  right_inv w := by
-    funext a
-    cases h : w a <;> simp [h]
-
 /-- The `q`-random subset of a finite ground type `α`: each element is included independently with
 probability `q ∈ [0, 1]`. -/
 noncomputable def bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) : PMF (Finset α) :=
@@ -86,9 +77,9 @@ noncomputable def bernoulliSubsetPMF (q : Set.Icc (0 : ℝ) 1) : PMF (Finset α)
 theorem bernoulliSubsetPMF_eq_map [DecidableEq α] (q : Set.Icc (0 : ℝ) 1) :
     bernoulliSubsetPMF (α := α) q =
       (BitString.bernoulliPMF (ι := α) q q.property.1 q.property.2).map
-        finsetEquivBoolFun.symm := by
+        BitString.supportEquiv := by
   unfold bernoulliSubsetPMF
-  rfl
+  congr 1
 
 /-- Scores under the Bernoulli subset law have the corresponding Bernoulli mask average. -/
 theorem sum_bernoulliSubsetPMF_mul [DecidableEq α] (q : Set.Icc (0 : ℝ) 1)
@@ -96,7 +87,7 @@ theorem sum_bernoulliSubsetPMF_mul [DecidableEq α] (q : Set.Icc (0 : ℝ) 1)
     (∑ j, (bernoulliSubsetPMF q j).toReal * f j) =
       BitString.bernoulliAverage q (fun x => f (Finset.univ.filter fun i => x i = true)) := by
   rw [bernoulliSubsetPMF_eq_map, PMF.sum_map_mul, BitString.sum_bernoulliPMF_mul]
-  rfl
+  simp only [BitString.supportEquiv_apply]
 
 /-- Point-mass law of `bernoulliSubsetPMF`: each subset `Z ⊆ α` has probability
 `q ^ #Z * (1 - q) ^ (|α| - #Z)`. -/
@@ -104,11 +95,8 @@ theorem bernoulliSubsetPMF_apply (q : Set.Icc (0 : ℝ) 1) (Z : Finset α) :
     (bernoulliSubsetPMF q Z).toReal =
       (q : ℝ) ^ Z.card * (1 - (q : ℝ)) ^ (Fintype.card α - Z.card) := by
   classical
-  conv_lhs => rw [bernoulliSubsetPMF_eq_map, ← finsetEquivBoolFun.symm_apply_apply Z]
-  rw [PMF.map_apply_of_injective _ finsetEquivBoolFun.symm.injective,
-    BitString.bernoulliPMF_apply_toReal, BitString.bernoulliWeight_eq_pow_mul_pow]
-  change (q : ℝ) ^ (finsetEquivBoolFun.symm (finsetEquivBoolFun Z)).card *
-    (1 - (q : ℝ)) ^ (Fintype.card α - (finsetEquivBoolFun.symm (finsetEquivBoolFun Z)).card) = _
-  rw [Equiv.symm_apply_apply]
+  rw [bernoulliSubsetPMF_eq_map, PMF.map_equiv_apply, BitString.bernoulliPMF_apply_toReal,
+    BitString.bernoulliWeight_eq_pow_mul_pow]
+  simp only [BitString.weight, ← BitString.supportEquiv_apply, Equiv.apply_symm_apply]
 
 end Cslib

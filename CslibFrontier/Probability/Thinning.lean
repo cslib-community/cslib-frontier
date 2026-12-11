@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.BernoulliPMF
 public import CslibFrontier.Probability.Spread.Talagrand
 public import Mathlib.Order.UpperLower.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.BiasedFourier
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.MonotoneCoupling
 import Mathlib.Tactic.FieldSimp
@@ -27,9 +28,8 @@ by a Bernoulli product set of density `p` whenever `t q (1 - p) ≤ p (1 - t)`.
 `thinning_le_bernoulli` proves this comparison for every increasing event on a finite ground
 set. `pmf_thinning_le_bernoulli` specializes the parent weights to a probability mass function.
 The left side is an iterated expectation: the retention mask is independent of the parent,
-whose coordinates need not be independent. `thinning_le_bernoulli_explicit_density` gives
-the paper's density `t q / (1 - t + t q)`, and `thinning_le_bernoulli_of_alpha` gives
-Corollary 1.3 with the algebraic threshold `α² ≤ 1 - α`.
+whose coordinates need not be independent. The exact density is `t q / (1 - t + t q)`,
+and Corollary 1.3 uses the algebraic threshold `α² ≤ 1 - α`.
 
 `thin` is the actual law of independent retention and `bernoulliSubsetPMF` the actual product law.
 `exists_thinning_coupling` proves the source's containing-coupling conclusion: a joint PMF
@@ -54,7 +54,6 @@ may be negative when `p < t`; no positivity or probabilistic interpretation of i
 
 * `indicator_retain_le_lift_sq`: pointwise square majorant for increasing events.
 * `pmf_thinning_le_bernoulli`: domination after independent thinning, in increasing-event form.
-* `thinning_le_bernoulli_of_alpha`: the thinning-conjecture corollary for increasing events.
 * `exists_thinning_coupling`: Theorem 1.2 with an actual containing joint PMF.
 * `exists_thinning_coupling_explicit_density`: the coupling at density `t q / (1 - t + t q)`.
 * `exists_thinning_coupling_of_alpha`: Corollary 1.3 with an actual containing joint PMF.
@@ -81,12 +80,8 @@ open scoped BigOperators
   | true, false => 0
   | true, true => 1 / p
 
-/-- The kernel vanishes on an excluded selected coordinate. -/
-@[simp] theorem coordinateKernel_true_false (t p : ℝ) :
-    coordinateKernel t p true false = 0 := rfl
-
 /-- Averaging in the target bit normalizes each row, including signed rows. -/
-theorem coordinateKernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0) (x : Bool) :
+private theorem coordinateKernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0) (x : Bool) :
     (1 - p) * coordinateKernel t p x false + p * coordinateKernel t p x true = 1 := by
   have ht' : 1 - t ≠ 0 := sub_ne_zero.mpr (Ne.symm ht)
   cases x <;> simp only [coordinateKernel] <;> field_simp <;> ring
@@ -102,7 +97,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 omit [DecidableEq ι] in
 /-- A nonzero product kernel forces containment of the retained parent in the target mask. -/
-theorem retain_subset_of_kernel_ne_zero {t p : ℝ} {j : Finset ι} {x w : ι → Bool}
+private theorem retain_subset_of_kernel_ne_zero {t p : ℝ} {j : Finset ι} {x w : ι → Bool}
     (h : kernel t p j x w ≠ 0) : retain j x ⊆ univ.filter (fun i => w i) := by
   intro i hi
   rcases mem_filter.mp hi with ⟨hij, hxi⟩
@@ -116,7 +111,7 @@ theorem retain_subset_of_kernel_ne_zero {t p : ℝ} {j : Finset ι} {x w : ι �
   · rfl
 
 /-- The product kernel has total target average one, although it may take negative values. -/
-theorem kernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
+private theorem kernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     (j : Finset ι) (x : ι → Bool) :
     BitString.bernoulliAverage p (kernel t p j x) = 1 := by
   have hk (w : ι → Bool) : kernel t p j x w =
@@ -141,7 +136,7 @@ theorem kernel_average {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
   BitString.bernoulliAverage p fun w => kernel t p j x w * f (univ.filter fun i => w i)
 
 /-- The lifted indicator is exactly one when the retained parent belongs to an increasing event. -/
-theorem lift_indicator_eq_one {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
+private theorem lift_indicator_eq_one {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     {U : Set (Finset ι)} (hU : IsUpperSet U) {j : Finset ι} {x : ι → Bool}
     (hx : retain j x ∈ U) : lift t p j (U.indicator 1) x = 1 := by
   have hf (w : ι → Bool) :
@@ -167,7 +162,7 @@ theorem indicator_retain_le_lift_sq {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
 
 /-- Averaging the square majorant in an independent retention mask. This is the first
 inequality of Proposition 3.3, before its Fourier expansion. -/
-theorem bernoulliAverage_indicator_retain_le {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
+private theorem bernoulliAverage_indicator_retain_le {t p : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
     (hp : p ≠ 0) {U : Set (Finset ι)} (hU : IsUpperSet U) (j : Finset ι) :
     BitString.bernoulliAverage t (fun x => U.indicator (1 : Finset ι → ℝ) (retain j x)) ≤
       BitString.bernoulliAverage t (fun x => lift t p j (U.indicator 1) x ^ 2) :=
@@ -176,7 +171,7 @@ theorem bernoulliAverage_indicator_retain_le {t p : ℝ} (ht : 0 ≤ t) (ht' : t
 
 
 /-- The unnormalized centered product on a set of coordinates. -/
-@[expose] noncomputable def centeredProduct (p : ℝ) (s : Finset ι) (x : ι → Bool) : ℝ :=
+private noncomputable def centeredProduct (p : ℝ) (s : Finset ι) (x : ι → Bool) : ℝ :=
   ∏ i ∈ s, if x i then 1 - p else -p
 
 omit [Fintype ι] [DecidableEq ι] in
@@ -215,12 +210,12 @@ private theorem centeredProduct_orthogonal {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1
     · exact mul_zero _
 
 /-- Biased, unnormalized Fourier coefficients. -/
-@[expose] noncomputable def centeredCoefficient (p : ℝ) (f : Finset ι → ℝ)
+noncomputable def centeredCoefficient (p : ℝ) (f : Finset ι → ℝ)
     (s : Finset ι) : ℝ :=
   BitString.bernoulliAverage p fun w => f (univ.filter fun i => w i) * centeredProduct p s w
 
 /-- The kernel as a constant plus a product of centered coordinates. -/
-theorem coordinateKernel_eq_centered {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0) (x w : Bool) :
+private theorem coordinateKernel_eq_centered {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0) (x w : Bool) :
     coordinateKernel t p x w =
       1 + (if x then 1 - t else -t) * (if w then 1 - p else -p) / (p * (1 - t)) := by
   have ht' : 1 - t ≠ 0 := sub_ne_zero.mpr (Ne.symm ht)
@@ -229,7 +224,7 @@ theorem coordinateKernel_eq_centered {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0) (
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- Expansion of the restricted product kernel in centered products. -/
-theorem kernel_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
+private theorem kernel_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     (j : Finset ι) (x w : ι → Bool) :
     kernel t p j x w = ∑ s ∈ j.powerset,
       (1 / (p * (1 - t))) ^ s.card * centeredProduct t s x * centeredProduct p s w := by
@@ -242,7 +237,7 @@ theorem kernel_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
   ring
 
 /-- The lifted function has the biased centered-product expansion. -/
-theorem lift_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
+private theorem lift_eq_sum {t p : ℝ} (ht : t ≠ 1) (hp : p ≠ 0)
     (j : Finset ι) (f : Finset ι → ℝ) (x : ι → Bool) :
     lift t p j f x = ∑ s ∈ j.powerset,
       (1 / (p * (1 - t))) ^ s.card * centeredCoefficient p f s * centeredProduct t s x := by
@@ -413,43 +408,21 @@ theorem pmf_thinning_le_bernoulli {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
   thinning_le_bernoulli ht ht' hp hp' hq hcond _
     (fun _ => ENNReal.toReal_nonneg) hspread hU
 
-/-- The explicit domination density `t q / (1 - t + t q)` of Theorem 1.2. -/
-theorem thinning_le_bernoulli_explicit_density {t q : ℝ} (ht : 0 < t) (ht' : t < 1)
-    (hq : 0 < q) (μ : Finset ι → ℝ) (hμ : ∀ j, 0 ≤ μ j) (hspread : Spread.IsSpread q μ)
-    {U : Set (Finset ι)} (hU : IsUpperSet U) :
-    (∑ j : Finset ι, μ j * BitString.bernoulliAverage t
-      (fun x => U.indicator (1 : Finset ι → ℝ) (retain j x))) ≤
-      BitString.bernoulliAverage (t * q / (1 - t + t * q)) (fun w =>
-        U.indicator (1 : Finset ι → ℝ) (univ.filter fun i => w i)) := by
-  have hd : 0 < 1 - t + t * q := by positivity
-  apply thinning_le_bernoulli ht.le ht' (div_pos (mul_pos ht hq) hd)
-    ((div_lt_one hd).mpr (by linarith)) hq.le _ μ hμ hspread hU
-  field_simp
-  nlinarith
-
-/-- The thinning-conjecture corollary for every admissible constant `α`, including `α = 1/2`.
-The condition `α² ≤ 1 - α` is the algebraic form of the paper's golden-ratio threshold. -/
-theorem thinning_le_bernoulli_of_alpha {α p : ℝ} (hα : 0 ≤ α)
-    (hαsq : α ^ 2 ≤ 1 - α) (hp : 0 < p) (hp' : p < 1)
-    (μ : Finset ι → ℝ) (hμ : ∀ j, 0 ≤ μ j) (hspread : Spread.IsSpread (α * p) μ)
-    {U : Set (Finset ι)} (hU : IsUpperSet U) :
-    (∑ j : Finset ι, μ j * BitString.bernoulliAverage α
-      (fun x => U.indicator (1 : Finset ι → ℝ) (retain j x))) ≤
-      BitString.bernoulliAverage p (fun w =>
-        U.indicator (1 : Finset ι → ℝ) (univ.filter fun i => w i)) := by
-  have hα' : α < 1 := by nlinarith [sq_nonneg (α - 1)]
-  apply thinning_le_bernoulli hα hα' hp hp' (mul_nonneg hα hp.le) _ μ hμ hspread hU
+/-- The squared alpha threshold implies the density inequality at `t = α, q = α * p`. -/
+private theorem alpha_density_condition {α p : ℝ} (hαsq : α ^ 2 ≤ 1 - α) (hp : 0 ≤ p) :
+    α * (α * p) * (1 - p) ≤ p * (1 - α) := by
   have hbound : α ^ 2 * (1 - p) ≤ 1 - α := by
-    nlinarith [mul_nonneg hp.le (sq_nonneg α)]
-  nlinarith [mul_le_mul_of_nonneg_left hbound hp.le]
+    nlinarith [mul_nonneg hp (sq_nonneg α)]
+  nlinarith [mul_le_mul_of_nonneg_left hbound hp]
 
 /-- Fang and Wang's Corollary 1.3, STOC submission 1278, PDF p. 2, gives Talagrand's
 thinning assertion at every `α` within the golden-ratio threshold. -/
 theorem conjecture78At_of_alpha_sq_le {α : ℝ} (hα : 0 ≤ α)
     (hαsq : α ^ 2 ≤ 1 - α) : Spread.Conjecture78At α := by
   intro n p hp hp' ν hν A hA
-  exact thinning_le_bernoulli_of_alpha hα hαsq hp hp'
-    (fun J => (ν J).toReal) (fun _ => ENNReal.toReal_nonneg) hν hA
+  have hα' : α < 1 := by nlinarith [sq_nonneg (α - 1)]
+  exact pmf_thinning_le_bernoulli hα hα' hp hp' (mul_nonneg hα hp.le)
+    (alpha_density_condition hαsq hp.le) ν hν hA
 
 /-! ### Actual laws and containing couplings -/
 
@@ -485,8 +458,13 @@ theorem exists_thinning_coupling {t p q : ℝ} (ht : 0 ≤ t) (ht' : t < 1)
       γ.map Prod.fst = thin μ t ht ht'.le ∧
       γ.map Prod.snd = bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩ ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
+  classical
   apply PMF.exists_monotone_coupling
   intro U hU
+  rw [← ENNReal.toReal_le_toReal (PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_ne_top _ _),
+    PMF.toOuterMeasure_toReal_eq_sum_ite, PMF.toOuterMeasure_toReal_eq_sum_ite]
+  change (∑ j, (thin μ t ht ht'.le j).toReal * U.indicator (1 : Finset ι → ℝ) j) ≤
+    ∑ j, (bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩ j).toReal * U.indicator (1 : Finset ι → ℝ) j
   rw [sum_thin_mul, sum_bernoulliSubsetPMF_mul ⟨p, hp.le, hp'.le⟩]
   exact pmf_thinning_le_bernoulli ht ht' hp hp' hq hcond μ hspread hU
 
@@ -517,10 +495,8 @@ theorem exists_thinning_coupling_of_alpha {α p : ℝ} (hα : 0 ≤ α)
       γ.map Prod.fst = thin μ α hα (by linarith [sq_nonneg α]) ∧
       γ.map Prod.snd = bernoulliSubsetPMF ⟨p, hp.le, hp'.le⟩ ∧
       ∀ z ∈ γ.support, z.1 ⊆ z.2 := by
-  apply PMF.exists_monotone_coupling
-  intro U hU
-  rw [sum_thin_mul, sum_bernoulliSubsetPMF_mul ⟨p, hp.le, hp'.le⟩]
-  exact thinning_le_bernoulli_of_alpha hα hαsq hp hp' _
-    (fun _ => ENNReal.toReal_nonneg) hspread hU
+  have hα' : α < 1 := by nlinarith [sq_nonneg (α - 1)]
+  exact exists_thinning_coupling hα hα' hp hp' (mul_nonneg hα hp.le)
+    (alpha_density_condition hαsq hp.le) μ hspread
 
 end Cslib.Probability.Thinning
