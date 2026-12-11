@@ -1420,10 +1420,64 @@ local notation "P" =>
     hN hdepth henv hgroup hkind read hread
 local notation "base" => ContributionStack.system (P) l N rate readOperand hoperand
 
+private theorem clampedEntryFuel_le (e : NumExpr RowOutputInput) (K C D factor charge : ℕ) :
+    ∃ B, ∀ (entry : Entry) (rank : ℕ),
+      entry.ordinal < NormalizedMoments.compatibleCapacity K 1 0 →
+      let limit := entry.place + e.height * e.gapBound
+      let req : Request e K := .inr (.inl entry)
+      let leafFuel := rowOutputLeafBudget entry.ordinal limit rank charge
+      2 * (encRequest e K req).length +
+          C * (limit + (encNat entry.ordinal).length + 1) * ((NumNode.main e).depth + 1) +
+          factor * (D * leafFuel) ≤ (factor * D * charge) * rank + B * (entry.place + 1) := by
+  let width := (encNat (NormalizedMoments.compatibleCapacity K 1 0)).length
+  let gap := e.height * e.gapBound
+  let tags := 4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16
+  let overhead := 2 * (2 * width + gap + tags + 1)
+  let depth := (NumNode.main e).depth + 1
+  refine ⟨2 * (2 * width + 4) + C * (gap + width + 1) * depth + factor * D * overhead, ?_⟩
+  intro entry rank hord limit req leafFuel
+  have hw : (encNat entry.ordinal).length ≤ width := Turing.MultiTapeTM.length_encNat_mono hord.le
+  have hplace (t : ℕ) : (encNat t).length ≤ t :=
+    length_encNat_eq_size _ ▸ Nat.size_le.mpr Nat.lt_two_pow_self
+  have hreq : (encRequest e K req).length ≤ 2 * width + entry.place + 3 := by
+    simp only [req, encRequest, encSum_inr, encSum_inl, List.length_cons, encEntry_apply,
+      length_encPair]
+    have hp := hplace entry.place
+    omega
+  have hnum : limit + (encNat entry.ordinal).length + 1 ≤ entry.place + (gap + width + 1) := by
+    change entry.place + gap + (encNat entry.ordinal).length + 1 ≤ _
+    omega
+  have hleaf : leafFuel ≤ 2 * entry.place + (overhead - 2) + charge * rank := by
+    have hl := hplace limit
+    change (encNat limit).length ≤ entry.place + gap at hl
+    dsimp only [leafFuel, rowOutputLeafBudget, overhead, tags]
+    omega
+  have hreqMul : 2 * width + entry.place + 3 ≤ (2 * width + 4) * (entry.place + 1) := by
+    rw [Nat.mul_add, Nat.mul_one]
+    have h := Nat.le_mul_of_pos_left entry.place (show 0 < 2 * width + 4 by omega)
+    omega
+  have hnumMul : entry.place + (gap + width + 1) ≤ (gap + width + 1) * (entry.place + 1) := by
+    rw [Nat.mul_add, Nat.mul_one]
+    have h := Nat.le_mul_of_pos_left entry.place (show 0 < gap + width + 1 by omega)
+    omega
+  have hleafMul : 2 * entry.place + (overhead - 2) ≤ overhead * (entry.place + 1) := by
+    rw [Nat.mul_add, Nat.mul_one]
+    have ho : 2 ≤ overhead := by dsimp only [overhead]; omega
+    have hprod := Nat.mul_le_mul_right entry.place ho
+    omega
+  have h₁ := Nat.mul_le_mul_left 2 (hreq.trans hreqMul)
+  have h₂ := Nat.mul_le_mul_right depth (Nat.mul_le_mul_left C (hnum.trans hnumMul))
+  have h₃ := Nat.mul_le_mul_left factor (Nat.mul_le_mul_left D
+    (hleaf.trans (Nat.add_le_add_right hleafMul (charge * rank))))
+  refine (Nat.add_le_add (Nat.add_le_add h₁ h₂) h₃).trans_eq ?_
+  ring
+
 /-- Run a numeric entry on the native clamped-row stack. The three operand
 values come from the projected clamped reads, whose lookahead adds 24 places
 to the expression's limit. The workspace bounds cover both the expression
-frames and the lower row calls. -/
+frames and the lower row calls. All numeric operands are admitted from one
+bound at the reconstructed row's padded-rank request and the digit limit. The
+outer stack can charge the entry's frame budget by rank and digit place separately. -/
 theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput)
     (rowContext : Parameters m K → Context m)
     (hcontext : ComputableInSpace rowContext (ContributionStack.encParameters m K) encContext
@@ -1432,26 +1486,32 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
       start hstart (base) rowContext hcontext
     let out := RowOutputStack.system (e := e) ord cap hcap
     let count := NormalizedMoments.compatibleCapacity K 1 0
-    ∃ C D : ℕ, ∀ (a : α) (X : (base).Meaning a)
+    let meaning := ContributionStack.systemMeaning F m l K N b ηBits rounds p widths hw
+      hwidth init hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
+    ∃ D placeCharge : ℕ, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ)
+      (hlive : ∀ s, Inv s → (encState s).length ≤ live)
+      (hforward : ∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none →
+        Inv s → Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
+      (hoperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
+        Inv (readOperand ((i, s), a)).2)
       (entry : Entry) (waiting : List out.Frame) (row : Row m) (digits : ClampedRowDigits ι)
-      (state : ℕ × VertexMemory) (W leafFuel : ℕ),
+      (state : ℕ × VertexMemory) (W : ℕ),
+      let X := (meaning.2 a Inv capacity live hlive hforward hoperandInv).val
       let limit := entry.place + e.height * e.gapBound
       let rowFrames := OrdinalStack.sharedWaiting (m := m) (walk := l) (K := K) (N := N)
         start hstart (base) rowContext hcontext (baseWaiting ord cap hcap waiting)
+      let root := (base).par ((finalRankRoute false 0, rowFrames), a)
+      let leafFuel := rowOutputLeafBudget entry.ordinal limit root.rank meaning.1
       let req : Request e K := .inr (.inl entry)
       let factor := 2 * Nat.card out.κ + 3
-      let fuel := 2 * (encRequest e K req).length +
-        C * (limit + (encNat entry.ordinal).length + 1) * ((NumNode.main e).depth + 1) +
-        factor * (D * leafFuel)
+      let fuel := (factor * D * meaning.1) * root.rank + placeCharge * (entry.place + 1)
       entry.ordinal < count → limit + 24 ≤ rate * row.slack →
       limit ≤ cap a → (NumNode.main e).leaf? = none →
-      X.Inv state → (encState state).length ≤ W → fuel ≤ W →
-      factor * (D * (X.W + 1) + 1) ≤ W →
+      Inv state → (encState state).length ≤ W → fuel ≤ W →
+      factor * (D * (max (capacity + 1) live + 1) + 1) ≤ W →
+      row.query.producingGroup < groups row.query.budget → leafFuel ≤ capacity →
       (∀ y i, |streamVal fun j => (digits.coordinate y i j).val| ≤ 1) →
-      ((base).par ((finalRankRoute false 0, rowFrames), a)).forward.context.row = some row →
-      (∀ input j, j ≤ limit →
-        let i := (base).par ((rowOutputLeafRoute entry.ordinal input j, rowFrames), a)
-        X.Legal i ∧ X.need i ≤ leafFuel) →
+      root.forward.context.row = some row →
       (∀ address (call : RowSignalRead) (stack : List (base).Frame), call.place ≤ limit + 24 →
         (∀ c, address = some c → c < count) →
         let i := (base).par ((clampedReadRoute address call true, stack), a)
@@ -1462,22 +1522,36 @@ theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput
       Calls out.body out.encFrame encState a W waiting (((req, none), none), state) fuel
         (.inr (.inr (.inr (stream.rowOutputDigits e digits.position K count
           (digits.position entry.ordinal) entry.place))), state) := by
-  intro ord out count
+  intro ord out count meaning
   obtain ⟨C, D, call⟩ := system_entry_calls_of_meaning (e := e) (ι := ι) (m := m) (walk := l)
     (K := K) (N := N) start hstart (base) rowContext hcontext cap hcap
-  refine ⟨C, D, ?_⟩
-  intro a X entry waiting row digits state W leafFuel limit rowFrames req factor fuel
-    hord hroom hlim hroot hInv hstate hW hsize hnorm hrow hbudget hclamp stream
+  obtain ⟨placeCharge, hcharge⟩ :=
+    clampedEntryFuel_le e K C D (2 * Nat.card out.κ + 3) meaning.1
+  refine ⟨D, placeCharge, ?_⟩
+  intro a Inv capacity live hlive hforward hoperandInv entry waiting row digits state W X
+    limit rowFrames root leafFuel req factor fuel hord hroom hlim hroot hInv hstate hW hsize
+    hgroupRow hcapacity hnorm hrow hclamp stream
+  obtain ⟨_, needEq, invEq, workspaceEq, legal⟩ :=
+    (meaning.2 a Inv capacity live hlive hforward hoperandInv).property
+  have validState : X.Inv state := by rw [invEq]; exact hInv
+  have workspace : factor * (D * (X.W + 1) + 1) ≤ W := by rw [workspaceEq]; exact hsize
   have run := ContributionStack.system_controller_runsTo F m l K N b ηBits rounds p widths
     hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate a X
-  refine call a X run entry waiting stream digits.position count (digits.position entry.ordinal)
-    state W leafFuel hlim hroot hInv hstate hW hsize ?_
+  have fuelBound := hcharge entry root.rank hord
+  refine (call a X run entry waiting stream digits.position count (digits.position entry.ordinal)
+    state W leafFuel hlim hroot validState hstate (fuelBound.trans hW) workspace ?_).weaken_budget
+    fuelBound
   intro input j hj i
-  obtain ⟨hl, hn⟩ := hbudget input j hj
-  refine ⟨hl, hn, ?_⟩
+  obtain ⟨valid, agrees, cost⟩ := ContributionStack.system_rowOutputLeaf_entry F m l K N b
+    ηBits rounds p widths hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread
+    (hoperand := hoperand) rate a entry.ordinal limit meaning.1 row input j hj rowFrames
+    hrow hgroupRow
+  refine ⟨(legal i).2 ⟨valid, cost.trans hcapacity, agrees⟩, ?_, ?_⟩
+  · rw [needEq]
+    exact cost
   exact ContributionStack.system_rowOutputOperand_value F m l K N b ηBits rounds p widths
     hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate limit digits
-    entry.ordinal hord state hroom hnorm X rowFrames hInv hrow hclamp input j hj
+    entry.ordinal hord state hroom hnorm X rowFrames validState hrow hclamp input j hj
 
 end ClampedRowEntry
 

@@ -20018,6 +20018,35 @@ ordinals, while each coordinate uses the requested ordinal. -/
   | .second => clampedReadRoute (some ordinal) ⟨1, place⟩ true
   | .rank => finalRankRoute false place
 
+private theorem length_rowOutputLeafRoute (K ordinal : ℕ) (input : RowOutputInput)
+    {place limit : ℕ} (hplace : place ≤ limit) :
+    (encRoute K (rowOutputLeafRoute ordinal input place)).length ≤
+      2 * (encNat ordinal).length + (encNat limit).length +
+        4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16 := by
+  have hlen := length_encNat_mono hplace
+  have hraw := (length_encFinite_lt RawRowReadKind.currentClamp).le
+  have hrank := (length_encFinite_lt (RowReadKind.finalRank false)).le
+  have coordinate (ν : Fin 2) :
+      (encRoute K (clampedReadRoute (some ordinal) ⟨ν, place⟩ true)).length ≤
+        2 * (encNat ordinal).length + (encNat limit).length +
+          4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16 := by
+    have hν := (length_encFinite_lt ν).le
+    have hcard : Nat.card (Fin 2) = 2 := by simp
+    let target : RowReadTarget := .inr (.inr ⟨.currentClamp, ordinal⟩)
+    change (encRowReadCall (target, ⟨ν, place⟩)).length + 2 ≤ _
+    simp only [target, encRowReadCall, length_encPair, encRowSignalRead_apply,
+      encRawRowAddress_apply, encRowReadTarget, encSum_inr, List.length_cons]
+    omega
+  cases input
+  · exact coordinate 0
+  · exact coordinate 1
+  · have hν := (length_encFinite_lt (0 : Fin 2)).le
+    have hcard : Nat.card (Fin 2) = 2 := by simp
+    change (encRowReadCall (.inl (.finalRank false), ⟨0, place⟩)).length + 2 ≤ _
+    simp only [encRowReadCall, length_encPair, encRowSignalRead_apply, encRowReadTarget,
+      encSum_inl, List.length_cons]
+    omega
+
 private def finalRankAsk (statistic : Bool) (t : ℕ) (q : Option IndexedDigitOffset) : Route K :=
   (IndexedDigitOffset.decodeRequest t q).elim (.inl (.inr none)) fun (i, j) =>
     if statistic then clampedReadRoute (some i) ⟨0, j⟩ true
@@ -27183,22 +27212,94 @@ private def leafAt (rate : ℕ) (a : α)
   | .inl (.inl _) => (P).leaf ((i.forward.requestStack, s), a)
   | _ => operandLeaf (m := m) (l := l) (K := K) (N := N) (rate := rate) a reader i s
 
+/-- The arithmetic stack charges twice the binary request length and a uniform
+multiple of the invocation's row rank. -/
+@[expose] def Parameters.need {m K : ℕ} (i : Parameters m K) (charge : ℕ) : ℕ :=
+  2 * (encRoute K i.current).length + charge * i.rank
+
+/-- A common workspace allowance for the three numeric operands. The encoded
+request is bounded through the digit limit. The row rank is that of its padded-rank request. -/
+@[expose] def rowOutputLeafBudget (ordinal limit rank charge : ℕ) : ℕ :=
+  2 * (2 * (encNat ordinal).length + (encNat limit).length +
+    4 * Nat.card RawRowReadKind + 2 * Nat.card RowReadKind + 16) + charge * rank
+
+/-- The selected numeric operand belongs to the replayed row. Its request and forward
+rank fit a common bound for all three operand tags and all places through the limit. -/
+theorem system_rowOutputLeaf_entry (rate : ℕ) (a : α) (ordinal limit charge : ℕ)
+    (r : Row m) (input : RowOutputInput) (place : ℕ) (hplace : place ≤ limit) :
+    let sys := system (P) l N rate readOperand hoperand
+    ∀ waiting : List sys.Frame,
+      let root := sys.par ((finalRankRoute false 0, waiting), a)
+      let route : Route K := rowOutputLeafRoute ordinal input place
+      let child := sys.par ((route, waiting), a)
+      root.forward.context.row = some r → r.query.producingGroup < groups r.query.budget →
+      child.forward.base.ValidGroup ∧
+        (∀ q, child.current = .inl (.inl q) → child.forward.request = q) ∧
+        child.need charge ≤ rowOutputLeafBudget ordinal limit root.rank charge := by
+  intro sys waiting root route child hrow hgroup
+  let r' := match input with
+    | .rank => r
+    | .first | .second => {r with query := {r.query with ordinal := ordinal}}
+  have replay : child.forward.base.row = some r' := by
+    have readRow (ν : Fin 2) :
+        let address := clampedReadRoute (some ordinal) ⟨ν, place⟩ true
+        (sys.par ((address, waiting), a)).forward.base.row =
+          some {r with query := {r.query with ordinal := ordinal}} := by
+      change (root.forward.context.step p rounds N (rawInputStep (K := K) ordinal)).row = _
+      exact Context.row_rawInputStep m ordinal hrow
+    cases input
+    · exact readRow 0
+    · exact readRow 1
+    · exact hrow
+  have budgetEq : r'.query.budget = r.query.budget := by cases input <;> rfl
+  have groupEq : r'.query.producingGroup = r.query.producingGroup := by cases input <;> rfl
+  have valid : child.forward.base.ValidGroup := by
+    rw [Context.validGroup_iff_of_row replay, budgetEq, groupEq]
+    exact hgroup
+  have agrees (q : Request K) : child.current = .inl (.inl q) → child.forward.request = q := by
+    cases input <;> intro h <;> cases h
+  have hlen := length_rowOutputLeafRoute K ordinal input hplace
+  have hrank : child.rank ≤ root.rank := by
+    have hbase : root.forward.base.row = some r := hrow
+    have hg : r'.query.producingGroup < groups r'.query.budget := by rwa [budgetEq, groupEq]
+    let higher : RowCallLevel 2048 :=
+      ⟨r.query.budget, ⟨r.query.producingGroup, hgroup⟩, routeTier m root.current⟩
+    let lower : RowCallLevel 2048 :=
+      ⟨r'.query.budget, ⟨r'.query.producingGroup, hg⟩, routeTier m child.current⟩
+    have htier : higher.tier.val ≤ lower.tier.val := by
+      cases input
+      · exact (show 224 ≤ 288 by decide)
+      · exact (show 224 ≤ 288 by decide)
+      · exact (show 224 ≤ 224 from le_rfl)
+    have hslack : lower.slack = higher.slack := by
+      simp only [lower, higher, RowCallLevel.slack, budgetEq, groupEq]
+    have hbudget : lower.budget = higher.budget := budgetEq
+    have hneed : lower.rank ≤ higher.rank := by
+      rw [RowCallLevel.rank, RowCallLevel.rank, hbudget, hslack]
+      apply Nat.sub_le_sub_left
+      exact Nat.mul_le_mul_right _ (by omega)
+    simpa only [Parameters.rank, Context.rankAt, replay, hbase, Option.elim_some,
+      dite_eq_left hg, dite_eq_left hgroup, lower, higher] using hneed
+  refine ⟨valid, agrees, ?_⟩
+  exact Nat.add_le_add (Nat.mul_le_mul_left 2 hlen) (Nat.mul_le_mul_left charge hrank)
+
 /-- Bounded call semantics for the forward and arithmetic controllers on one evaluator stack.
-Leaf readers must preserve the chosen cursor and memory invariant. -/
-noncomputable def systemMeaning (rate : ℕ) (a : α) (Inv : ℕ × VertexMemory → Prop)
-    (capacity live : ℕ) (hlive : ∀ s, Inv s → (encState s).length ≤ live)
-    (hForwardInv : ∀ (i : Invocation m K) s, i.base.ValidGroup →
-      (P).kind i.request = none → Inv s →
-      Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2)
-    (hOperandInv : ∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
-      Inv (readOperand ((i, s), a)).2) :
-    (system (P) l N rate readOperand hoperand).Meaning a := by
+The charge is uniform over the read-only input and the shared-register invariant. The entry
+conditions describe how to admit a reconstructed invocation at the chosen workspace bound. -/
+noncomputable def systemMeaning (rate : ℕ) :
+    Σ charge : ℕ, ∀ (a : α) (Inv : ℕ × VertexMemory → Prop) (capacity live : ℕ),
+      (∀ s, Inv s → (encState s).length ≤ live) →
+      (∀ (i : Invocation m K) s, i.base.ValidGroup → (P).kind i.request = none → Inv s →
+        Inv ((P).leaf (((i.request, i.waiting.map fun q => (q, none)), s), a)).2) →
+      (∀ (i : Parameters m K) s, i.forward.base.ValidGroup → Inv s →
+        Inv (readOperand ((i, s), a)).2) →
+      { X : (system (P) l N rate readOperand hoperand).Meaning a //
+        X.rank = Parameters.rank ∧ X.need = (fun i => i.need charge) ∧
+          X.Inv = Inv ∧ X.W = max (capacity + 1) live ∧
+          ∀ i, X.Legal i ↔ i.forward.base.ValidGroup ∧ i.need charge ≤ capacity ∧
+            ∀ q, i.current = .inl (.inl q) → i.forward.request = q } := by
   let base := (P)
   let sys := system base l N rate readOperand hoperand
-  let step := Parameters.stepAt F m l K N b ηBits rounds p widths hw hwidth init hinit depth
-    hN hdepth henv hgroup hkind read hread rate a
-  let leaf := leafAt F m l K N b ηBits rounds p widths hw hwidth init hinit depth
-    hN hdepth henv hgroup hkind read hread rate a readOperand
   let forward := system_forward_transition F m l K N b ηBits rounds p widths hw hwidth init
     hinit depth hN hdepth henv hgroup hkind read hread (hoperand := hoperand) rate
   let contribution := system_contribution_transition base (hread := hoperand) l N rate
@@ -27234,12 +27335,18 @@ noncomputable def systemMeaning (rate : ℕ) (a : α) (Inv : ℕ × VertexMemory
   let exprBound := Finset.univ.sup fun p : RowExprProgram => (exprCharge p).choose
   let C := max (max rowCharge rankCharges)
     (max operandCharge.choose (max finalRankCharge.choose exprBound))
-  let need (i : Parameters m K) := 2 * (encRoute K i.current).length + C * i.rank
+  refine ⟨C, ?_⟩
+  intro a Inv capacity live hlive hForwardInv hOperandInv
+  let step := Parameters.stepAt F m l K N b ηBits rounds p widths hw hwidth init hinit depth
+    hN hdepth henv hgroup hkind read hread rate a
+  let leaf := leafAt F m l K N b ηBits rounds p widths hw hwidth init hinit depth
+    hN hdepth henv hgroup hkind read hread rate a readOperand
+  let need (i : Parameters m K) := i.need C
   have hreplay (q : Route K) (f : sys.Frame) (stack : List sys.Frame) :
       sys.par ((q, f :: stack), a) = step (sys.par ((f.1, stack), a)) q :=
     parameters_cons F m l K N b ηBits rounds p widths hw hwidth init hinit depth
       hN hdepth henv hgroup hkind read hread rate a q f stack
-  refine {
+  refine ⟨{
     step := step
     kind := fun i => sys.kind i.current
     leaf := leaf
@@ -27255,7 +27362,7 @@ noncomputable def systemMeaning (rate : ℕ) (a : α) (Inv : ℕ × VertexMemory
     leaf_inv := ?_
     state_le := fun s hs => (hlive s hs).trans (Nat.le_max_right ..)
     entry_le := ?_
-    call := ?_ }
+    call := ?_ }, ⟨rfl, rfl, rfl, rfl, fun _ => Iff.rfl⟩⟩
   · rintro ((q | q) | (q | q)) waiting s _ _ _
     · exact system_leaf_reconstruct F m l K N b ηBits rounds p widths hw hwidth init hinit
         depth hN hdepth henv hgroup hkind read hread (project base l N rate (.inl (.inl q), waiting))
