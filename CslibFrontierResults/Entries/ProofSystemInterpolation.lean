@@ -25,12 +25,12 @@ register_result "bonet-pitassi-raz-weak-automatability-interpolation" where
     { paper := Pudlak2003,
       theorem := "Section 3, Lemmas 1–2 and Corollary 2 (weak automatizability via polynomial \
         separability of the canonical NP-pair)",
-      locator := "ECCC TR01-044 (SHA-256 39ce5e16), §3 PDF p. 6" },
+      locator := "Author manuscript nppairs.ps (SHA-256 5f2e88e7), §3 pp. 6–7" },
     { paper := AtseriasBonet2004,
-      theorem := "Section 1 (definition of weak automatizability) and Section 4 (canonical \
-        NP-pair equivalence and restriction-based interpolation in proof of Theorem 3)",
-      locator := "ECCC TR02-010 (2002-01-21, SHA-256 2b068226), §1 printed p. 1 (PDF p. 2), \
-        §4 printed p. 6 (PDF p. 7) & pp. 8–9 (PDF pp. 9–10)" }
+      theorem := "Section 2 Definitions 4 & 7, Section 3 Theorem 1 (weak automatizability \
+        characterization) and Theorem 3 (projection-closed weakly automatable systems have \
+        feasible interpolation)",
+      locator := "Author manuscript infocomp.pdf (SHA-256 577f8c19), §2 pp. 5–6, §3 pp. 6–8" }
   ]
   theorems := [
     Cslib.Complexity.ProofSystem.IsWeaklyAutomatable.hasPolyTimeInterpolation,
@@ -54,15 +54,14 @@ register_result "bonet-pitassi-raz-weak-automatability-interpolation" where
   reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
     (not human review) against BonetPitassiRaz2000 \
     (https://www.cs.upc.edu/~bonet/revistas/siam3.pdf, 29 pp., SHA-256 5a8a5c3f, §1.1 Thm. 1.1 \
-    p. 1941 / PDF p. 3), Pudlak2003 ECCC TR01-044 \
-    (https://eccc.weizmann.ac.il/report/2001/044/download/, 12 pp., SHA-256 39ce5e16, §3 Lemmas \
-    1–2 & Corollary 2 PDF p. 6), and AtseriasBonet2004 ECCC TR02-010 \
-    (https://eccc.weizmann.ac.il/report/2002/010/download/, 16 pp., SHA-256 2b068226, §1 printed \
-    p. 1 / PDF p. 2, §4 printed p. 6 / PDF p. 7 and proof of Theorem 3 printed pp. 8–9 / PDF \
-    pp. 9–10). Checked both primary theorems, all three corollaries, SplitCNFInstance, \
-    SharedBounded, HasFeasibleInterpolation, HasPolyTimeInterpolation, ClosedUnderRestrictions, \
-    and IsWeaklyAutomatable; journal pagination of Pudlak2003 (TCS) and AtseriasBonet2004 (IC) \
-    not inspected."
+    p. 1941 / PDF p. 3), Pudlak2003 author manuscript \
+    (https://users.math.cas.cz/~pudlak/nppairs.ps, 18 pp., SHA-256 5f2e88e7, §3 Lemma 1 p. 6, \
+    Lemma 2 & Corollary 2 p. 7), and AtseriasBonet2004 author manuscript \
+    (https://www.cs.upc.edu/~atserias/papers/autom/infocomp.pdf, 21 pp., SHA-256 577f8c19, \
+    §2 Definitions 4 & 7 pp. 5–6, §3 Theorem 1 pp. 6–7 & Theorem 3 p. 8). Checked both primary \
+    theorems, all three corollaries, SplitCNFInstance, SharedBounded, HasFeasibleInterpolation, \
+    HasPolyTimeInterpolation, ClosedUnderRestrictions, and IsWeaklyAutomatable; journal \
+    pagination of Pudlak2003 (TCS) and AtseriasBonet2004 (IC) not inspected."
 
 register_result "krajicek-pudlak-resolution-feasible-interpolation" where
   title := "Krajíček / Pudlák: canonical Cook–Reckhow Resolution has polynomial-time and \

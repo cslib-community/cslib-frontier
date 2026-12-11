@@ -61,7 +61,8 @@ register_result "raz-shpilka-noncommutative-pit" where
     spanning-basis row reduction. Multi-tape Turing machine P-membership theorems hold for each \
     fixed prime field ZMod p (p is a parameter, not part of the input; fields such as ℚ are not \
     certified in P), using unary structural encodings (encUnary) and binary ZMod p encodings \
-    (encZMod p)."
+    (encZMod p). The P-membership theorems certify deterministic polynomial time (∈ P) rather \
+    than Theorem 4's explicit O(s^5 + s · n^4) arithmetic operation count."
 
 register_result "nisan-constructive-abp-minimization" where
   title := "Constructive Nisan-optimal layered non-commutative ABP minimization over any field"
@@ -91,10 +92,11 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
   topic := "circuit complexity"
   sources := [
     { paper := Jukna2012,
-      theorem := "Section 1.7.1–1.7.2, Lemma 1.32 (Magnification Lemma), and Example 13.24 \
-        (Norm graphs)",
-      locator := "bool-V7.pdf (SHA-256 c8eef126), §1.7–1.7.2 printed pp. 40–44 (PDF pp. 47–51) \
-        and §13.6 Example 13.24 printed p. 380 (PDF p. 387)" }
+      theorem := "Section 1.7–1.7.2, Lemma 1.32 (Magnification Lemma), Section 11.1 Lemma 11.1, \
+        Section 11.6 Proposition 11.16 & Eq. (11.6), and Section 13.6 Example 13.24 (Norm graphs)",
+      locator := "bool-V7.pdf (SHA-256 c8eef126), §1.7–1.7.2 printed pp. 40–44 (PDF pp. 47–51), \
+        §11.1 printed pp. 298–299 (PDF pp. 305–306), §11.6 printed pp. 307–308 (PDF \
+        pp. 314–315), §13.6 printed p. 380 (PDF p. 387)" }
   ]
   theorems := [
     Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg,
@@ -108,23 +110,20 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
     Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_starCoverCost_lb,
     Cslib.Circuits.Boolean.depthThreeStronglyExpForP_of_starCoverCost_exp_lb
   ]
-  review := .agentReviewed
-  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
-    (not human review) against Jukna's author draft bool-V7.pdf \
-    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef126, §1.7–1.7.2 printed \
-    pp. 40–44 / PDF pp. 47–51 including Lemma 1.32 on printed p. 43, and §13.6 Example 13.24 \
-    printed p. 380 / PDF p. 387). Checked all 10 theorems and opened bicliqueCoverNumber, \
-    bipartiteStarCoverCost (Nat.find-based), and DepthThreeStronglyExpForP; historical originals \
-    PudlakRodlSavicky1988, Jukna2006, KollarRonyaiSzabo1996, Valiant1977, and \
-    PaturiSaksZane2000 were not inspected."
+  review := .recorded
   scope := "Proves degree-aware K_{s,t}-free biclique and co-biclique cover lower bounds, counting \
     existence of N × N matrices with bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4), unconditional \
     non-monotone DNF and bounded-middle-fan-in depth-3 AltFormula lower bounds instantiated on \
-    Kollár–Rónyai–Szabó projective norm graphs via Bertrand primes, and conditional reductions \
-    from bipartiteStarCoverCost lower bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and \
-    DepthThreeStronglyExpForP. Historical originals PudlakRodlSavicky1988, Jukna2006, \
-    KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are paywalled/uninspected locally \
-    and credited historically."
+    projective norm graphs NormVertex p s (size p^s (p - 1), K_{s+1, s!+1}-free, via Bertrand \
+    primes — contrasting with Jukna2012 §13.6 Example 13.24's affine norm graphs over GF(q^t), \
+    which are K_{t, t!+1}-free), and conditional reductions from bipartiteStarCoverCost lower \
+    bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and DepthThreeStronglyExpForP. Kept at \
+    .recorded because four theorems (boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg, \
+    boolMatrixWeight_le_min_pow_cobiclique_of_bipartiteFree, \
+    exists_bipartiteGraph_starCoverCost_ge, depthThreeStronglyExpForP_of_starCoverCost_exp_lb) \
+    are not proved in the cited Jukna2012 passages, and historical originals \
+    PudlakRodlSavicky1988, Jukna2006, KollarRonyaiSzabo1996, Valiant1977, and \
+    PaturiSaksZane2000 are paywalled/uninspected locally."
 
 register_result "pudlak-rodl-projective-dimension-branching-programs" where
   title := "Pudlák–Rödl projective-dimension branching-program lower bound, counting bound, and \
@@ -221,8 +220,8 @@ register_result "harnik-raz-monotone-real-circuit-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := CavalarKumarRossman2022,
-      theorem := "Section 2, Theorem 2.19 and Lemmas 2.3–2.5, 2.17–2.18",
-      locator := "arXiv:2012.03883v2 (2022-08-05, SHA-256 6fef00db), §2.2–2.7, pp. 5–12" },
+      theorem := "Section 2.7, Theorem 2.19 (monotone Boolean 2^{Ω(√N / log N)} analogue)",
+      locator := "arXiv:2012.03883v2 (2022-08-05, SHA-256 6fef00db), §2.7 p. 12" },
     { paper := Pudlak1997,
       theorem := "Section 4 Definition 1",
       locator := "Author manuscript interpol.ps (11.6.96, SHA-256 0e2217b2), \
@@ -244,20 +243,24 @@ register_result "harnik-raz-monotone-real-circuit-lower-bound" where
   review := .agentReviewed
   reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
     (not human review) against CavalarKumarRossman2022 arXiv:2012.03883v2 \
-    (https://arxiv.org/pdf/2012.03883.pdf, 2022-08-05, 29 pp., SHA-256 6fef00db, §2.3 Lemmas \
-    2.3–2.5 pp. 6–7, §2.7 Lemmas 2.17–2.18 pp. 11–12 & Theorem 2.19 p. 12) and Pudlak1997 \
+    (https://arxiv.org/pdf/2012.03883.pdf, 2022-08-05, 29 pp., SHA-256 6fef00db, §2.7 Theorem \
+    2.19 p. 12 as the monotone Boolean analogue) and Pudlak1997 \
     (https://users.math.cas.cz/~pudlak/interpol.ps, 11.6.96, SHA-256 0e2217b2, Sec. 4 Def. 1 \
     p. 9). Checked all 7 primary theorems, both asymptotic corollaries, MonotoneRealCircuit, \
-    ComputesBoolFn, and harnikRazFn; historical original HarnikRaz2000 (STOC 2000) was not \
-    inspected."
-  scope := "Defines the explicit k-dependent Harnik–Raz monotone Boolean family harnikRazFn k N \
-    and proves non-asymptotic pointwise threshold advantage ≤ S · 4^{-ℓ}, bounded-range \
-    expectation gap, finite-mixture randomized advantage, exact and weak-advantage size lower \
-    bounds for fan-in-k MonotoneRealCircuit and fan-in-2 MonRealDAG N ℝ, together with the \
-    explicit asymptotic exponent lower bounds (log₂ S ≥ (1 / (4√3) - ε) √N / log₂ N for k = 2) \
-    in HarnikRazAsymptotics. Extends Cavalar–Kumar–Rossman's robust-sunflower proof of the \
-    Harnik–Raz 2^{Ω(√N / log N)} bound from monotone Boolean circuits to fan-in-k monotone real \
-    circuits. Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and \
+    ComputesBoolFn, and harnikRazFn; polynomial-graph encoding, Bernoulli(1/4) negative \
+    distribution, and WPluck real-valued approximator differences from CKR §2.2–2.3 are \
+    documented in scope; historical original HarnikRaz2000 (STOC 2000) was not inspected."
+  scope := "Defines the explicit k-dependent bipartite polynomial-graph monotone Boolean family \
+    harnikRazFn k N on Fin (hrCol k ℓ) × Fin (hrQ k ℓ) over GF(2^{b_k(ℓ)}) padded into Fin N \
+    with no |S_P| ≥ k/2 truncation (so YES acceptance on polynomial graphs is identically 1), \
+    paired with a Bernoulli(1/4) negative distribution and real-valued WPluck spread-plucking \
+    approximators (unlike CavalarKumarRossman2022 §2.2–2.3's truncated sets and 1/2-biased \
+    negative distribution N). Proves non-asymptotic pointwise threshold advantage ≤ S · 4^{-ℓ}, \
+    bounded-range expectation gap, finite-mixture randomized advantage, exact and weak-advantage \
+    size lower bounds for fan-in-k MonotoneRealCircuit and fan-in-2 MonRealDAG N ℝ, and the \
+    asymptotic exponent lower bounds (log₂ S ≥ (1 / (4√3) - ε) √N / log₂ N for k = 2) in \
+    HarnikRazAsymptotics, giving a monotone-real analogue of CavalarKumarRossman2022 §2.7 \
+    Theorem 2.19. Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and \
     uninspected locally."
 
 register_result "harnik-raz-triangle-dag-lower-bound" where
