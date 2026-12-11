@@ -4,7 +4,8 @@
 #   Lean data, iCE40 primitives) -> nextpnr-ice40 -> icetime (timing only).
 # Usage: build.sh [output-directory]. With CTR_DRBG8_INSTALL=1 the Lean modules are also copied to
 # CslibFrontierTests/CtrDrbg8/. Needs sv2v, yosys, python3, nextpnr-ice40 and icetime.
-# No bitstream is built (no icepack), and nothing is uploaded to any device.
+# No bitstream is built (no icepack); nextpnr's .asc configuration is kept only while icetime
+# reads it and deleted right after. Nothing is uploaded to any device.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$here/../../.." && pwd)
@@ -59,6 +60,8 @@ python3 -I "$here/routing_sig.py" routed0.json "$npairs" "$nin" "$nreg" | sed 's
 python3 -I "$here/routing_sig.py" routed.json "$npairs" "$nin" "$nreg" lean/Routing.lean header.txt \
     | sed 's/^/symmetric: /'
 icetime -d hx8k -P ct256 -t -r icetime.rpt ctr_drbg8_wddl.asc > icetime.log 2>&1 || true
+# the .asc configuration is only icetime's input: delete it at once
+rm -f ctr_drbg8_wddl.asc
 {
     echo "$nextpnr_version"
     grep -E "ICESTORM_LC:|SB_IO:|Max frequency|Max delay" nextpnr.log | tail -n 6
