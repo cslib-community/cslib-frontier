@@ -61,8 +61,10 @@ decider `Cslib.Complexity.seedDecider` over it runs in polynomial time
   deciders within the same time and space bound, up to constant factors.
 * `Turing.MultiTapeTM.ComputableInO.computableInPolyTime_take`: evaluation of a
   function computable in time `T n` on words of polynomially bounded `T n`.
-* `Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_greedyMasks`,
-  `Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_listGenerator`: the greedy design
+* `Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_restrictMask`,
+  `Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_greedyMasks`,
+  `Cslib.Crypto.PRG.NisanWigderson.computableInPolyTime_listGenerator`: mask restriction, the greedy
+  design,
   and the generator in polynomial time, when `2 ^ ℓ` and `T n` are polynomially bounded.
 * `Cslib.Complexity.computableInPolyTime_listGenerator_greedyMasks`: the generator with computed
   parameters, on pairs of an instance and a seed, in polynomial time.
@@ -143,7 +145,7 @@ private theorem computableInPolyTime_overlapCount :
   fun_prop
 
 /-- Reading the bits of a word at the ones of a mask is polynomial-time. -/
-private theorem computableInPolyTime_restrictMask :
+theorem computableInPolyTime_restrictMask :
     ComputableInPolyTime (fun p : List Bool × List Bool => restrictMask p.1 p.2)
       (encProd encBits encBits) encBits := by
   unfold restrictMask

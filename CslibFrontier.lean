@@ -8723,6 +8723,7 @@ public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.NetworkProg
 public import CslibFrontier.Foundations.Computability.GrowingGrammar
 public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.Malicious
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir.Concrete
+public import CslibFrontier.Computability.Complexity.Classes.BPP.FPDeMorganTargetedHSG
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Program
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborProgram
