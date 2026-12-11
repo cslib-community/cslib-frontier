@@ -705,8 +705,7 @@ example :
 -- Root extraction from `eqv35` recovers a 5th root of `2` modulo `35`.
 example : extractRootMod 35 2 es35 0 0 1 eqv35.open₁ eqv35.open₂ ^ 5 ≡ 2 [MOD 35] :=
   extractRootMod_pow_modEq_of_prime (C := 1) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Non-vacuity witness: `PositionBinding` fails on the fixed small RSA key `desc35`. -/
 theorem not_positionBinding_desc35 :
@@ -719,7 +718,7 @@ theorem not_positionBinding_desc35 :
   rw [PMF.mem_support_pure_iff] at hdesc
   subst hdesc
   rw [hmod] at hcop ⊢
-  refine ⟨by decide, hcop, by decide, ?_, by decide⟩
+  refine ⟨by decide, ?_, by decide⟩
   have htot : desc35.modulus.totient = 24 := by decide
   exact htot ▸ Nat.ModEq.pow_totient hcop
 
