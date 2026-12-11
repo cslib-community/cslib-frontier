@@ -14,10 +14,8 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
-import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Quasipolynomial and subexponential deterministic time relative to an oracle (`QP^NP`, `SubexpNP`)
@@ -32,7 +30,7 @@ This module defines canonical deterministic oracle time classes strictly below `
 * **`SubexpNP t` (`Cslib.Complexity.SubexpNP t`)**: languages decided within a subexponential
   root-power clock `c * 2 ^ (d * Nat.nthRoot t n)` relative to some `A ∈ NP encBits`.
 
-Both classes share one clock-parametric preprocessing theorem (`preprocess_clock`), yielding
+Both classes share one clock-parametric preprocessing step (`exists_tidyComp_clock`), yielding
 `P_subset_QPNP`, `P_subset_SubexpNP`, `preimage_mem_QPWithOracle`,
 `preimage_mem_SubexpWithOracle`, `preimage_witnessBit_mem_QPNP`, and
 `preimage_witnessBit_mem_SubexpNP`.
@@ -173,40 +171,6 @@ theorem IsOraclePPTOn.isOracleQuasiPolyTimeOn {Operation α γ : Type} [Decidabl
   exact (((hmachine a).mono
     (Nat.mul_le_mul_left c (succ_pow_le_two_pow_mul_log _ d))).runOracle oracle s).symm
 
-/-- Any quasipolynomial bound `2 ^ (d * (Nat.log 2 (n + 2)) ^ k)` is bounded by a constant multiple
-of `2 ^ Nat.nthRoot t n` for every `t ≥ 1`. -/
-theorem exists_two_pow_mul_log_pow_le_two_pow_nthRoot (d k : ℕ) {t : ℕ} (ht : 1 ≤ t) :
-    ∃ C : ℕ, 1 ≤ C ∧ ∀ n : ℕ,
-      2 ^ (d * (Nat.log 2 (n + 2)) ^ k) ≤ C * 2 ^ Nat.nthRoot t n := by
-  have hlog := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) Nat.one_lt_two 2 1 k
-    (K := (d + 1 : ℝ)) (by positivity) (by positivity : (0 : ℝ) < (t : ℝ)⁻¹)
-  obtain ⟨M₀, hM₀⟩ := eventually_atTop.mp hlog
-  let C_fin : ℕ := 2 ^ (d * (Nat.log 2 (M₀ + 2)) ^ k)
-  refine ⟨C_fin + 1, Nat.succ_pos _, fun n => ?_⟩
-  by_cases hn : M₀ ≤ n
-  · have hln := hM₀ n hn
-    have hpow_nn : (0 : ℝ) ≤ (Nat.log 2 (n + 2) : ℝ) ^ k := by positivity
-    have hmono : (Nat.log 2 (n + 2) : ℝ) ^ k ≤ ((Nat.log 2 (n + 2) : ℝ) + 1) ^ k :=
-      pow_le_pow_left₀ (Nat.cast_nonneg _) (by linarith) k
-    have hreal : ((d * (Nat.log 2 (n + 2)) ^ k : ℕ) : ℝ) + 1 ≤ (n : ℝ) ^ ((t : ℝ)⁻¹) := by
-      have h1 : (1 : ℝ) ≤ (Nat.log 2 (n + 2) : ℝ) ^ k := by
-        have hlg : (1 : ℝ) ≤ (Nat.log 2 (n + 2) : ℝ) := by
-          exact_mod_cast (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (by omega)
-        exact one_le_pow₀ hlg
-      have hd_nn : (0 : ℝ) ≤ (d : ℝ) := Nat.cast_nonneg d
-      push_cast at hln ⊢
-      nlinarith only [hln, hmono, hpow_nn, h1, hd_nn]
-    have hlt := Real.rpow_lt_natCast_nthRoot_add_one t n (by omega)
-    have hle : d * (Nat.log 2 (n + 2)) ^ k ≤ Nat.nthRoot t n :=
-      (Nat.cast_lt (α := ℝ)).mp (by linarith) |>.le
-    exact (Nat.pow_le_pow_right Nat.one_lt_two.le hle).trans
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  · have h1 : 2 ^ (d * (Nat.log 2 (n + 2)) ^ k) ≤ C_fin :=
-      Nat.pow_le_pow_right Nat.one_lt_two.le
-        (Nat.mul_le_mul_left d (Nat.pow_le_pow_left (Nat.log_mono_right (by omega)) k))
-    have h2 : 1 ≤ 2 ^ Nat.nthRoot t n := Nat.one_le_two_pow
-    nlinarith
-
 /-- Every strict oracle PPT certificate is `2 ^ O(n^{1/t})` oracle time for any `t ≥ 1`. -/
 theorem IsOraclePPTOn.isOracleSubexpTimeOn {t : ℕ} (ht : 1 ≤ t)
     {Operation α γ : Type} [DecidableEq Operation]
@@ -214,7 +178,10 @@ theorem IsOraclePPTOn.isOracleSubexpTimeOn {t : ℕ} (ht : 1 ≤ t)
     {program : α → WordOracleComp Operation γ}
     (h : IsOraclePPTOn input output program) : IsOracleSubexpTimeOn t input output program := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, hmachine⟩ := h.oraclePhase
-  obtain ⟨C, _, hC⟩ := exists_two_pow_mul_log_pow_le_two_pow_nthRoot (2 * d) 1 ht
+  have hqb : QuasipolynomiallyBounded fun n => 2 ^ (2 * d * (Nat.log 2 (n + 2)) ^ 1) :=
+    ⟨2 * d, 1, fun n => Nat.pow_le_pow_right Nat.one_lt_two.le
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_succ _) 1))⟩
+  obtain ⟨C, hC⟩ := hqb.exists_le_mul_two_pow_nthRoot (by omega : 0 < t)
   refine ⟨hops, k, Control, hfinite, machine, c * C, 1, fun a _ oracle s => ?_⟩
   refine (((hmachine a).mono ?_).runOracle oracle s).symm
   rw [one_mul, Nat.mul_assoc]

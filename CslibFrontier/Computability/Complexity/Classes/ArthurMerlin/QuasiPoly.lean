@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Sam Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Sam Schlesinger
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -17,7 +17,6 @@ public import CslibFrontier.Computability.Complexity.Classes.HardTable
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.MCSP.NP
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -56,8 +55,7 @@ Buhrman–Fortnow–Thierauf lower bounds such as `MAEXP ⊄ QP/poly`:
 
 * `Cslib.Circuits.Boolean.QuasiPPoly`, `Cslib.Circuits.Boolean.QuasiPPolyOn`,
   `Cslib.Circuits.Boolean.QSIZEWithExp`.
-* `Cslib.Complexity.MAQP`, `Cslib.Complexity.QPSPACE`.
-* `Cslib.Complexity.IsFirstHardTable`, `Cslib.Complexity.qPadInEnc`,
+* `Cslib.Complexity.MAQP`, `Cslib.Complexity.QPSPACE`,
   `Cslib.Complexity.qShannonHardLanguage`.
 
 ## Main results
@@ -66,8 +64,9 @@ Buhrman–Fortnow–Thierauf lower bounds such as `MAEXP ⊄ QP/poly`:
   `Cslib.Circuits.Boolean.PPoly_subset_QSIZEWithExp_one`,
   `Cslib.Circuits.Boolean.QuasiPPoly_eq_iUnion_QSIZEWithExp`,
   `Cslib.Circuits.Boolean.QuasiPPoly.exists_evalAdvice`.
-* `Cslib.Complexity.PolyTimeReducible.mem_MAQP`, `Cslib.Complexity.MAQP_subset_MAEXP`,
-  `Cslib.Complexity.PSPACE_subset_QPSPACE`, `Cslib.Complexity.QPSPACE_subset_EXPSPACE`.
+* `Cslib.Complexity.P_subset_MAQP`, `Cslib.Complexity.PolyTimeReducible.mem_MAQP`,
+  `Cslib.Complexity.MAQP_subset_MAEXP`, `Cslib.Complexity.PSPACE_subset_QPSPACE`,
+  `Cslib.Complexity.QPSPACE_subset_EXPSPACE`.
 * `Cslib.Complexity.setOf_mem_QPSPACE_of_mem_PSPACE_pad`,
   `Cslib.Complexity.firstHardTableLanguage_mem_QPSPACE`: generic quasipolynomial space padding and
   `Σ₃^P ⊆ PSPACE` membership for lexicographically-first hard truth-table languages.
@@ -158,24 +157,26 @@ theorem exists_mul_two_pow_log_pow_ge (c d k : ℕ) :
         (Nat.mul_le_mul_left d (Nat.pow_le_pow_left hmono k)))
     exact hle.trans ((le_max_right 1 _).trans (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow))
 
+/-- Every polynomial power `(n + 1) ^ d` is bounded by `2 ^ (2 * d * Nat.log 2 (n + 2))`. -/
+private theorem succ_pow_le_two_pow_two_mul_log (n d : ℕ) :
+    (n + 1) ^ d ≤ 2 ^ (2 * d * Nat.log 2 (n + 2)) := by
+  have hlog1 : 1 ≤ Nat.log 2 (n + 2) :=
+    (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (by omega)
+  have hn1 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) :=
+    (Nat.le_succ _).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 2)).le
+  calc (n + 1) ^ d
+      ≤ (2 ^ (Nat.log 2 (n + 2) + 1)) ^ d := Nat.pow_le_pow_left hn1 d
+    _ = 2 ^ (d * (Nat.log 2 (n + 2) + 1)) := by rw [← pow_mul, Nat.mul_comm]
+    _ ≤ 2 ^ (2 * d * Nat.log 2 (n + 2)) := Nat.pow_le_pow_right two_pos (by nlinarith)
+
 /-- **`P/poly ⊆ QP/poly`**: polynomial-size circuits are quasipolynomial-size circuits. -/
 theorem PPoly_subset_QuasiPPoly : PPoly ⊆ QuasiPPoly := by
   intro L hL
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.1 (mem_PPoly.1 hL)
   obtain ⟨C, hC⟩ := exists_mul_two_pow_log_pow_ge c (2 * d) 1
   refine ⟨C, 2, fun n => (hcd n).trans ?_⟩
-  have hlog1 : 1 ≤ Nat.log 2 (n + 2) :=
-    (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (by omega)
-  have hn1 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) :=
-    (Nat.le_succ _).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 2)).le
   have hpow : (n + 1) ^ d ≤ 2 ^ (2 * d * (Nat.log 2 (n + 2)) ^ 1) := by
-    calc (n + 1) ^ d
-        ≤ (2 ^ (Nat.log 2 (n + 2) + 1)) ^ d := Nat.pow_le_pow_left hn1 d
-      _ = 2 ^ (d * (Nat.log 2 (n + 2) + 1)) := by rw [← pow_mul, Nat.mul_comm]
-      _ ≤ 2 ^ (2 * d * (Nat.log 2 (n + 2)) ^ 1) := by
-        refine Nat.pow_le_pow_right two_pos ?_
-        rw [pow_one]
-        nlinarith
+    simpa only [pow_one] using succ_pow_le_two_pow_two_mul_log n d
   exact (Nat.mul_le_mul_left c hpow).trans (hC n)
 
 /-- **`PPolyOn enc ⊆ QuasiPPolyOn enc`**. -/
@@ -333,10 +334,9 @@ theorem DSPACE_quasipoly_subset_QPSPACE (c d k : ℕ) :
   mem_QPSPACE_iff.mpr ⟨k + 1,
     DSPACE_mono_of_eventually_le (eventually_mul_two_pow_mul_log_pow_le c d k) hA⟩
 
-/-- **`MAQP ⊆ MAEXP`**: every quasipolynomial Merlin–Arthur time bound is subexponential. -/
-theorem MAQP_subset_MAEXP : MAQP enc ⊆ MAEXP enc := fun _ hA => by
-  obtain ⟨k, hk⟩ := mem_MAQP_iff.mp hA
-  refine mem_MAEXP_iff.mpr ⟨k, MATIME_mono_of_eventually_le ?_ hk⟩
+/-- Eventually `2 ^ (Nat.log 2 (n + 2)) ^ k ≤ 2 ^ n ^ k`. -/
+private theorem eventually_two_pow_log_pow_le (k : ℕ) :
+    ∀ᶠ n in atTop, 2 ^ (Nat.log 2 (n + 2)) ^ k ≤ 2 ^ n ^ k := by
   filter_upwards [eventually_ge_atTop 2] with n hn
   have hlog : Nat.log 2 (n + 2) ≤ n := by
     have hlt : n + 2 < 2 ^ (n + 1) := by
@@ -346,35 +346,40 @@ theorem MAQP_subset_MAEXP : MAQP enc ⊆ MAEXP enc := fun _ hA => by
     have := (Nat.log_lt_iff_lt_pow Nat.one_lt_two (by omega)).2 hlt
     omega
   exact Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left hlog k)
+
+/-- **`P ⊆ MAQP`**: every polynomial-time language lies in quasipolynomial Merlin–Arthur time. -/
+theorem P_subset_MAQP : P enc ⊆ MAQP enc := fun _ hA => by
+  obtain ⟨k, hk⟩ := mem_P_iff_exists_mem_DTIME.mp hA
+  refine MATIME_quasipoly_subset_MAQP 2 (2 * (k + 1)) 1
+    (MATIME_mono_of_eventually_le (Eventually.of_forall fun n => ?_) (DTIME_subset_MATIME hk))
+  rw [pow_one]
+  have h1 : n ^ k + n ≤ 2 * (n + 1) ^ (k + 1) := by
+    have ha : n ^ k ≤ (n + 1) ^ (k + 1) :=
+      (Nat.pow_le_pow_left (Nat.le_succ n) k).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.le_succ k))
+    have hb : n ≤ (n + 1) ^ (k + 1) :=
+      (Nat.le_succ n).trans (Nat.le_self_pow (Nat.succ_ne_zero k) (n + 1))
+    omega
+  exact h1.trans
+    (Nat.mul_le_mul_left 2 (Circuits.Boolean.succ_pow_le_two_pow_two_mul_log n (k + 1)))
+
+/-- **`MAQP ⊆ MAEXP`**: every quasipolynomial Merlin–Arthur time bound is subexponential. -/
+theorem MAQP_subset_MAEXP : MAQP enc ⊆ MAEXP enc := fun _ hA => by
+  obtain ⟨k, hk⟩ := mem_MAQP_iff.mp hA
+  exact mem_MAEXP_iff.mpr ⟨k, MATIME_mono_of_eventually_le (eventually_two_pow_log_pow_le k) hk⟩
 
 /-- **`PSPACE ⊆ QPSPACE`**. -/
 theorem PSPACE_subset_QPSPACE : PSPACE enc ⊆ QPSPACE enc := fun _ hA => by
   obtain ⟨k, hk⟩ := mem_PSPACE_iff_exists_mem_DSPACE.mp hA
   refine DSPACE_quasipoly_subset_QPSPACE 1 (2 * k) 1 (DSPACE_mono (fun n => ?_) hk)
-  have hlog1 : 1 ≤ Nat.log 2 (n + 2) :=
-    (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (by omega)
-  have hn1 : n ≤ 2 ^ (Nat.log 2 (n + 2) + 1) :=
-    (Nat.le_add_right n 2).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 2)).le
-  calc n ^ k
-      ≤ (2 ^ (Nat.log 2 (n + 2) + 1)) ^ k := Nat.pow_le_pow_left hn1 k
-    _ = 2 ^ (k * (Nat.log 2 (n + 2) + 1)) := by rw [← pow_mul, Nat.mul_comm]
-    _ ≤ 1 * 2 ^ (2 * k * (Nat.log 2 (n + 2)) ^ 1) := by
-      rw [one_mul, pow_one]
-      exact Nat.pow_le_pow_right two_pos (by nlinarith)
+  rw [one_mul, pow_one]
+  exact (Nat.pow_le_pow_left (Nat.le_succ n) k).trans
+    (Circuits.Boolean.succ_pow_le_two_pow_two_mul_log n k)
 
 /-- **`QPSPACE ⊆ EXPSPACE`**. -/
 theorem QPSPACE_subset_EXPSPACE : QPSPACE enc ⊆ EXPSPACE enc := fun _ hA => by
   obtain ⟨k, hk⟩ := mem_QPSPACE_iff.mp hA
-  refine mem_EXPSPACE_iff.mpr ⟨k, DSPACE_mono_of_eventually_le ?_ hk⟩
-  filter_upwards [eventually_ge_atTop 2] with n hn
-  have hlog : Nat.log 2 (n + 2) ≤ n := by
-    have hlt : n + 2 < 2 ^ (n + 1) := by
-      induction n, hn using Nat.le_induction with
-      | base => norm_num
-      | succ m hm ih => rw [pow_succ']; omega
-    have := (Nat.log_lt_iff_lt_pow Nat.one_lt_two (by omega)).2 hlt
-    omega
-  exact Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left hlog k)
+  exact mem_EXPSPACE_iff.mpr ⟨k, DSPACE_mono_of_eventually_le (eventually_two_pow_log_pow_le k) hk⟩
 
 /-- **`MAQP` is closed under polynomial-time many-one reductions**. -/
 theorem PolyTimeReducible.mem_MAQP {β : Type} {encB : β ↪ List Bool} {B : Set β}
@@ -397,14 +402,9 @@ theorem PolyTimeReducible.mem_MAQP {β : Type} {encB : β ↪ List Bool} {B : Se
       Nat.log 2 (cl * (n + 1) ^ dl + 2) ≤ C_log * Nat.log 2 (n + 2) := by
     have hL1 : 1 ≤ Nat.log 2 (n + 2) :=
       (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (by omega)
-    have hn1 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) :=
-      (Nat.le_succ _).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 2)).le
     have hcl2 : cl + 2 ≤ 2 ^ (cl + 2) := Nat.lt_two_pow_self.le
     have hpow : cl * (n + 1) ^ dl + 2 < 2 ^ (C_log * Nat.log 2 (n + 2) + 1) := by
-      have h1 : (n + 1) ^ dl ≤ 2 ^ (2 * dl * Nat.log 2 (n + 2)) := by
-        calc (n + 1) ^ dl ≤ (2 ^ (Nat.log 2 (n + 2) + 1)) ^ dl := Nat.pow_le_pow_left hn1 dl
-          _ = 2 ^ (dl * (Nat.log 2 (n + 2) + 1)) := by rw [← pow_mul, Nat.mul_comm]
-          _ ≤ 2 ^ (2 * dl * Nat.log 2 (n + 2)) := Nat.pow_le_pow_right two_pos (by nlinarith)
+      have h1 := Circuits.Boolean.succ_pow_le_two_pow_two_mul_log n dl
       have h2 : 1 ≤ (n + 1) ^ dl := Nat.one_le_pow _ _ (Nat.succ_pos n)
       calc cl * (n + 1) ^ dl + 2
           ≤ (cl + 2) * (n + 1) ^ dl := by nlinarith
@@ -682,17 +682,8 @@ theorem qShannonHardLanguage_one_notMem_PPoly : qShannonHardLanguage 1 ∉ PPoly
   intro hP
   obtain ⟨c, hc⟩ := mem_PPoly_iff_exists_mem_SIZE.mp hP
   refine qShannonHardLanguage_notMem_SIZE_quasipoly 1 c (2 * c) (SIZE_mono (fun n => ?_) hc)
-  have hlog1 : 1 ≤ Nat.log 2 (n + 2) :=
-    (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).2 (by omega)
-  have hn1 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) :=
-    (Nat.le_succ _).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 2)).le
-  refine Nat.mul_le_mul_left c ?_
-  calc (n + 1) ^ c
-      ≤ (2 ^ (Nat.log 2 (n + 2) + 1)) ^ c := Nat.pow_le_pow_left hn1 c
-    _ = 2 ^ (c * (Nat.log 2 (n + 2) + 1)) := by rw [← pow_mul, Nat.mul_comm]
-    _ ≤ 2 ^ (2 * c * (Nat.log 2 (n + 2)) ^ 1) := by
-        rw [pow_one]
-        exact Nat.pow_le_pow_right two_pos (by nlinarith)
+  rw [pow_one]
+  exact Nat.mul_le_mul_left c (Circuits.Boolean.succ_pow_le_two_pow_two_mul_log n c)
 
 /-- **`QPSPACE ⊄ P/poly`** unconditionally. -/
 theorem not_QPSPACE_subset_PPolyOn : ¬ QPSPACE encBits ⊆ PPolyOn encBits := fun hsub =>

@@ -598,7 +598,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGSurgery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
 public import CslibFrontier.Computability.Circuit.LinearSolve
-public import CslibFrontier.MachineLearning.UniformLearning.CircuitLowerBounds.BPE
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction.Concrete
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ImplFill
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Normalize
@@ -12934,6 +12933,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 public import CslibFrontier.Computability.Circuit.KernelVector
 public import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Exp
 public import CslibFrontier.Crypto.Computational.KeyExchange.Concrete
 public import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
 public import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists

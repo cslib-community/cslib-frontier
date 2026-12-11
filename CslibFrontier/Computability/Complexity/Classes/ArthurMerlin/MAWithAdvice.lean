@@ -22,11 +22,34 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 # `PromiseMA` and input-length-clocked `MAWithAdvice`
 
 Defines promise Merlin–Arthur (`PromiseMA`) and exact-length semantic advice for Merlin–Arthur
-(`MAWithAdvice`), clocking proof length, coin length, and verifier time/space strictly in
-`poly(|x|)` via `encMAWithAdviceInput` (delimited `(x, y ++ r)` before unframed advice `a`),
-together with exact zero-advice recovery (`MAWithAdvice_zero_eq_MA`) and superpolynomial
-dummy-advice non-inflation (`mem_MA_of_zeroAdvice_superpoly`,
+(`MAWithAdvice`) [Santhanam2009], clocking proof length, coin length, and verifier time/space
+strictly in `poly(|x|)` via `encMAWithAdviceInput` (delimited `(x, y ++ r)` before unframed
+advice `a`), together with exact zero-advice recovery (`MAWithAdvice_zero_eq_MA`) and
+superpolynomial dummy-advice non-inflation (`mem_MA_of_zeroAdvice_superpoly`,
 `mem_P_of_det_zeroAdvice_superpoly`).
+
+## Main definitions
+
+* `Cslib.Complexity.PromiseProblem.IsMerlinArthurVerifier`, `Cslib.Complexity.PromiseMA`:
+  promise Merlin–Arthur verifiers and class.
+* `Cslib.Complexity.encMAWithAdviceInput`: framed `(x, yr)` paired before unframed advice `a`.
+* `Cslib.Complexity.IsMerlinArthurAdviceVerifier`, `Cslib.Complexity.MAWithAdvice`: exact-length
+  semantic advice for Merlin–Arthur clocked strictly in `poly(|(x, yr)|)`.
+
+## Main results
+
+* `Cslib.Complexity.ofSet_mem_PromiseMA_iff`,
+  `Cslib.Complexity.promiseClass_MA_subset_PromiseMA`: embeddings of total `MA` into `PromiseMA`.
+* `Cslib.Complexity.MA_subset_MAWithAdvice`, `Cslib.Complexity.MAWithAdvice_zero_eq_MA`,
+  `Cslib.Complexity.PWithAdvice_subset_MAWithAdvice`: basic inclusions and zero-advice recovery.
+* `Cslib.Complexity.mem_MA_of_zeroAdvice_superpoly`,
+  `Cslib.Complexity.mem_P_of_det_zeroAdvice_superpoly`: superpolynomial zero-information dummy
+  advice does not inflate `MA` (or deterministic `P`).
+
+## References
+
+* [R. Santhanam, *Circuit Lower Bounds for Merlin–Arthur Classes*, SICOMP 2009][Santhanam2009],
+  Section 2.
 -/
 
 public section
@@ -79,14 +102,6 @@ theorem promiseClass_MA_subset_PromiseMA : promiseClass (MA enc) ⊆ PromiseMA e
 end PromiseMA
 
 section MAWithAdvice
-
-/-- The promise problem on advice-input pairs `(a, x)` induced by a language `L` and an advice
-family `adv`: the promise holds only on the actual advice pairs `(adv x.length, x)`. -/
-@[expose] def advicePromise (adv : ℕ → List Bool) (L : Set (List Bool)) :
-    PromiseProblem (List Bool × List Bool) where
-  yes := {p | p.1 = adv p.2.length ∧ p.2 ∈ L}
-  no := {p | p.1 = adv p.2.length ∧ p.2 ∉ L}
-  disjoint := Set.disjoint_left.2 fun _ h₁ h₂ => h₂.2 h₁.2
 
 /-- Input encoding for advice-taking Merlin–Arthur verifiers `V ((x, yr), a)`: the framed pair
 `(x, yr)` (input `x` framed before concatenated proof-and-coins `yr`) precedes the unframed advice
