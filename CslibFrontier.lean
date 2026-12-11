@@ -84,6 +84,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Toeplitz
 public import CslibFrontier.Computability.Complexity.Classes.UniformDiagonalization
 public import CslibFrontier.GameTheory.Strategic.NoRegret
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
+public import CslibFrontier.Algorithms.Lean.EditDistance.HuntSzymanski
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.DiscreteForrelation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
@@ -1699,6 +1700,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Ancestry
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 public import CslibFrontier.Computability.WordRAM.Signed.Comparison
 public import CslibFrontier.Foundations.RingTheory.AdjoinRoot
+public import CslibFrontier.Algorithms.WordRAM.EditDistance.HuntSzymanski
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.FingerprintIntegerRootLabel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
