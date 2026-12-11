@@ -105,12 +105,14 @@ register_result "tellegen-theorem" where
     Cslib.Electrical.Netlist.sum_branchVoltage_mul_eq_zero
   ]
   review := .recorded
-  reviewNote := "The author checked the locator against the book. The non-author review \
-    schoppmp-rev-14141-r2 checked the statements, hypotheses and sign conventions at \
-    9b9696d701 and spot-checked the chapter and sections by web search, not in the book. \
-    https://github.com/cslib-community/cslib-frontier/pull/14141"
+  reviewNote := "The author checked the locator against the book. The non-author reviews \
+    schoppmp-rev-14141-r2 and -r3 checked the statements, hypotheses and sign conventions (r3 at \
+    7033b3b5e9) and spot-checked the chapter and sections by web search, not in the book. The \
+    weakening from a field of characteristic 0 to a division ring was made after r3, at its \
+    request. \
+    https://github.com/cslib-community/cslib-frontier/pull/14141#pullrequestreview-6297075956"
   scope := "For a netlist (LinearCircuit.lean), any node potentials φ and any branch quantities \
-    j with values in a field of characteristic 0 that satisfy KCL at every non-ground node, \
+    j with values in a division ring (for example ℝ, ℂ or ZMod 2) that satisfy KCL at every non-ground node, \
     Σ_b (φ_pos - φ_neg) j_b = 0. The book states it for branch voltages satisfying KVL and \
     branch currents satisfying KCL in any lumped network; here KVL holds by construction \
     (branch voltages are potential differences), nodes outside the netlist count as ground, and \
@@ -130,10 +132,10 @@ register_result "rlc-complex-power-identity" where
     Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero
   ]
   review := .recorded
-  reviewNote := "The author checked the locators against the book. The non-author review \
-    schoppmp-rev-14141-r2 checked the statements, hypotheses and sign conventions at \
-    9b9696d701 and spot-checked the chapter and sections by web search, not in the book. \
-    https://github.com/cslib-community/cslib-frontier/pull/14141"
+  reviewNote := "The author checked the locators against the book. The non-author reviews \
+    schoppmp-rev-14141-r2 and -r3 checked the statements, hypotheses and sign conventions (r3 at \
+    7033b3b5e9) and spot-checked the chapter and sections by web search, not in the book. \
+    https://github.com/cslib-community/cslib-frontier/pull/14141#pullrequestreview-6297075956"
   scope := "For a netlist of positive resistors, capacitors and inductors with n driven ports \
     (withPorts) and a phasor solution at any complex frequency s (PhasorCircuit.lean, the \
     Laplace-domain form of the Kirchhoff semantics with constant sources dropped): \

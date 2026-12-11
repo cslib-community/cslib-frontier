@@ -227,36 +227,22 @@ end Netlist
 
 /-! ### Tellegen's theorem -/
 
-private theorem potential_eq_sum {K : Type*} [AddCommMonoid K] {n : ℕ} (φ : Fin n → K)
-    (p : ℕ) : potential φ p = ∑ k : Fin n, if p = k.val + 1 then φ k else 0 := by
-  unfold potential
-  split_ifs with h
-  · rw [Finset.sum_eq_single ⟨p - 1, h.2⟩]
-    · simp only [show (⟨p - 1, h.2⟩ : Fin n).val + 1 = p by simp only; omega, ↓reduceIte]
-    · intro j _ hj
-      have : p ≠ j.val + 1 := fun hp => hj (Fin.ext (by simp; omega))
-      simp [this]
-    · simp
-  · refine (Finset.sum_eq_zero fun j _ => ?_).symm
-    have : p ≠ j.val + 1 := fun hp => h ⟨by omega, by omega⟩
-    simp [this]
-
 namespace Netlist
 
 variable (c : Netlist)
 
 /-- A branch voltage is the incidence row times the potentials. -/
-private theorem branchVoltage_eq_sum {K : Type*} [Field K] [CharZero K]
+private theorem branchVoltage_eq_sum {K : Type*} [DivisionRing K]
     (φ : Fin c.nodes → K) (b : Fin c.branches.length) :
     c.branchVoltage φ b = ∑ k : Fin c.nodes, ((c.branches.get b).incidence (k + 1) : K) * φ k := by
   rw [branchVoltage, potential_eq_sum, potential_eq_sum, ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [Branch.incidence, Rat.cast_sub]
+  simp only [Branch.incidence]
   split_ifs <;> simp
 
 /-- **Tellegen's theorem.** For any potentials `φ` and any branch quantities `j` satisfying KCL at
 every non-ground node, `Σ_b (φ_pos - φ_neg) j_b = 0`. -/
-theorem sum_branchVoltage_mul_eq_zero {K : Type*} [Field K] [CharZero K] (φ : Fin c.nodes → K)
+theorem sum_branchVoltage_mul_eq_zero {K : Type*} [DivisionRing K] (φ : Fin c.nodes → K)
     (j : Fin c.branches.length → K)
     (hj : ∀ k : Fin c.nodes, ∑ b, ((c.branches.get b).incidence (k + 1) : K) * j b = 0) :
     ∑ b, c.branchVoltage φ b * j b = 0 := by
@@ -265,7 +251,10 @@ theorem sum_branchVoltage_mul_eq_zero {K : Type*} [Field K] [CharZero K] (φ : F
   refine Finset.sum_eq_zero fun k _ => ?_
   calc ∑ b, ((c.branches.get b).incidence (k + 1) : K) * φ k * j b
       = φ k * ∑ b, ((c.branches.get b).incidence (k + 1) : K) * j b := by
-        rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun b _ => by ring
+        rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun b _ => ?_
+        simp only [Branch.incidence]
+        split_ifs <;> simp
     _ = 0 := by rw [hj k, mul_zero]
 
 end Netlist
@@ -348,14 +337,6 @@ private theorem get_withPorts_port (k : Fin n) :
     (c.withPorts ports).branches.get ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ =
       ⟨(ports k).neg, (ports k).pos, .vccs 1 (c.portNode k) 0⟩ :=
   get_withPorts_right ports k _
-
-private theorem sum_withPorts {M : Type*} [AddCommMonoid M]
-    (f : Fin (c.withPorts ports).branches.length → M) :
-    ∑ b, f b = ∑ b : Fin c.branches.length, f ⟨b, lt_length_withPorts ports b⟩ +
-      ∑ k : Fin n, f ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ := by
-  rw [Fintype.sum_equiv (finCongr (length_withPorts ports)) f
-    (fun b => f (Fin.cast (length_withPorts ports).symm b)) fun b => rfl, Fin.sum_univ_add]
-  rfl
 
 private theorem branchVoltage_withPorts_port (φ : Fin (c.withPorts ports).nodes → ℂ) (k : Fin n) :
     (c.withPorts ports).branchVoltage φ ⟨c.branches.length + k, add_lt_length_withPorts ports k⟩ =
