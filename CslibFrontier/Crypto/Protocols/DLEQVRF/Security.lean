@@ -211,7 +211,7 @@ compute `pk = sk • g` and `output = sk • input`, sample commitment nonce `r 
 query the word random oracle at `encDLEQHashQuery` reading `chalLen n` bits, and return `output`
 with `response = (r + ofBits cWord * sk) % F.order d`. -/
 @[expose] noncomputable def dleqVRFEval (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ)
-    (d : F.Desc) (sk : ℕ) (input : List Bool) : WordOracleComp Unit DLEQVRFEvalOutput := do
+    (d : F.Desc) (sk : ℕ) (input : List Bool) : FunctionOracleComp Unit DLEQVRFEvalOutput := do
   let q := F.order d
   let pk := F.smul (d, sk, F.encode d (F.generator d))
   let output := F.smul (d, sk, input)
@@ -229,7 +229,7 @@ with `response = (r + ofBits cWord * sk) % F.order d`. -/
 `encDLEQHashQuery` reading `chalLen n` bits and check canonical range `proof.response < F.order d`
 together with the two Chaum–Pedersen equations `z • g = t₁ + c • pk` and `z • u = t₂ + c • γ`. -/
 @[expose] def dleqVRFVerify (F : PrimeOrderGroupFamily) (chalLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (pk input output : List Bool) (proof : DLEQVRFProof) : WordOracleComp Unit Bool := do
+    (pk input output : List Bool) (proof : DLEQVRFProof) : FunctionOracleComp Unit Bool := do
   let q := F.order d
   let query := encDLEQHashQuery F
     { groupParameters := d, input, publicKey := pk, output,

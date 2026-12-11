@@ -646,8 +646,8 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
         groupMeasMatrices := data.groupMeasurementMatrices.getD t.val [],
         indE := indE, indU := indU, groupEqLists := grpEqLists }
     CommonCountingAccum.toJetTable J ℓ
-        (MeasurementFold.run measurementStepBody (r * m_rows, r ^ (2 * Q))
-          (measCtx, zeroJet J ℓ)).2.2.2 =
+        (MeasurementFold.run measurementStepBody ⟨r * m_rows, r ^ (2 * Q)⟩
+          (measCtx, zeroJet J ℓ)).2.acc.2 =
       ∑ x ∈ univ.filter (fun x : Fin n' → Bool => ∀ i ∈ supportOfList n' indE, x i = true),
         evalJetHom n' J ℓ (fun i => bitVal ℤ (decide (i ∈ supportOfList n' indU)))
           (∏ f : Fin eqs'.length,
@@ -696,10 +696,10 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
         (Finset.mem_filter.mp hf).2 (listScopeFamily_eqScopeIndex n' eqs' f).symm.subset dDen
         x x' hm hg)
   -- One step adds the fiber contribution of the measurement tuple sliced from `word`.
-  have hstep (p_par : ℕ × ℕ) (word : List ℤ) (acc : JetRows) :
-      (measurementStepBody ((p_par, word), (measCtx, acc))).1 = measCtx ∧
+  have hstep (p_par : MeasurementFold.Params) (word : List ℤ) (acc : JetRows) :
+      (measurementStepBody ⟨⟨p_par, word⟩, (measCtx, acc)⟩).1 = measCtx ∧
       CommonCountingAccum.toJetTable J ℓ
-        (measurementStepBody ((p_par, word), (measCtx, acc))).2 =
+        (measurementStepBody ⟨⟨p_par, word⟩, (measCtx, acc)⟩).2 =
       CommonCountingAccum.toJetTable J ℓ acc + fiber (split word) := by
     unfold measurementStepBody
     dsimp only [measCtx]
@@ -773,7 +773,7 @@ private theorem toJetTable_measurementFold_eq {n' Q r A₀ R J ℓ k' : ℕ} {τ
   clear_value eqRowTables grpEqLists measCtx
   -- Fold the step over all decoded measurement words.
   rw [MeasurementFold.run_accumulator,
-    foldl_fixedContext (fun st w => measurementStepBody (((r * m_rows, r ^ (2 * Q)), w), st))
+    foldl_fixedContext (fun st w => measurementStepBody ⟨⟨⟨r * m_rows, r ^ (2 * Q)⟩, w⟩, st⟩)
       (CommonCountingAccum.toJetTable J ℓ) (fun T w => T + fiber (split w)) measCtx
       (fun acc w => hstep _ w acc),
     CommonCountingAccum.toJetTable_zeroJet, ← List.foldl_map, ← List.sum_eq_foldl, List.map_map,
@@ -858,14 +858,14 @@ private theorem toJetTable_subsetPairFold_eq {n' Q r A₀ R q ℓ k' : ℕ} {τ 
     dsimp only [subCtx, mobBody]
     rw [CommonCountingAccum.toJetTable_addJet]
     have hm : CommonCountingAccum.toJetTable J ℓ
-        (MeasurementFold.run measurementStepBody (r * m_rows, r ^ (2 * Q))
+        (MeasurementFold.run measurementStepBody ⟨r * m_rows, r ^ (2 * Q)⟩
           ({ numVars := n', numGroups := r, measRows := m_rows,
              jetOrder := J, precision := ℓ, maxDegree := k',
              node := node, denom := dDen,
              varGroups := data.varGroups.getD t.val [],
              groupMeasMatrices := data.groupMeasurementMatrices.getD t.val [],
              indE := item.indE, indU := item.indU, groupEqLists := grpEqLists },
-            zeroJet J ℓ)).2.2.2 =
+            zeroJet J ℓ)).2.acc.2 =
         G (supportOfList n' item.indE) (supportOfList n' item.indU) :=
       toJetTable_measurementFold_eq (J := J) (ℓ := ℓ) hcan hvars hk_deg hdata
         href t item.indE item.indU

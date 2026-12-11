@@ -68,7 +68,7 @@ example (n m : ℕ) :
 -- yields one fixed `(machine, C, D)` valid uniformly for all `n` and clocks `≥ 3` without
 -- quantifier inversion.
 private noncomputable def constEmptyWordForger :
-    ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool) :=
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun _ _ => pure ([], [])
 
 example {pkLen : ℕ → ℕ}
