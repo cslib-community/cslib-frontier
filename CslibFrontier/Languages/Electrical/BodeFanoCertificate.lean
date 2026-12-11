@@ -26,6 +26,13 @@ specification. More precisely, no positive-real rest of the circuit does.
 * `Immittance.bodeFanoImpossibleRL` is the series `R–L` load: `2 (f₂ - f₁) L ℓ > R`
   (`Immittance.not_forall_norm_le_of_bodeFanoImpossibleRL`).
 
+Clients (#11354, milestone 4): `Immittance.not_forall_norm_le_fiftyOhm_tenPicofarad` refutes every
+lossless match of `50 Ω ∥ 10 pF` with a `20 dB` return loss over `0–500 MHz`; for contrast, the
+L-section `Immittance.lSectionAdmittance` (a `25 nH` series inductor in front of the matched
+source, positive real by `Immittance.lSectionAdmittance_positiveReal`) meets `|ρ(iω)| ≤ 1/10` for
+`0 ≤ ω ≤ 8.7 · 10⁸ rad/s` (`Immittance.norm_reflection_lSection_le`), certified by the band check
+`Immittance.checkOn` of `CslibFrontier.Languages.Electrical.PortImmittance`.
+
 In hertz the factor `π` cancels: `(2πf₂ - 2πf₁) log x ≤ π / (RC)` is `2 (f₂ - f₁) R C log x ≤ 1`,
 so no rational bound on `π` is needed. When a check fails it proves nothing.
 -/
@@ -170,6 +177,137 @@ every `ℓ ≤ log 10` fails the last condition. -/
 private example : bodeFanoImpossible 50 (1 / 10 ^ 11) 0 (4 * 10 ^ 8) 10 (23 / 10) (10 ^ 6) 12
     = false := by
   decide +kernel
+
+/-! ### Clients (#11354, milestone 4) -/
+
+/-- **No lossless match of `50 Ω ∥ 10 pF` with a `20 dB` return loss over `0–500 MHz`.** For
+every positive-real admittance `Y'` of the rest of the circuit (a lossless matching network in
+front of a resistive source), `|ρ(i 2πf)| > 1/10` somewhere in the band. -/
+theorem not_forall_norm_le_fiftyOhm_tenPicofarad {Y : Immittance} (hY : Y.PositiveReal) :
+    ¬ ∀ f ∈ Icc (0 : ℝ) (5 * 10 ^ 8), ‖((50 : ℝ) - ((((2 * π * f : ℝ) : ℂ) * I) * (1 / 10 ^ 11 : ℝ)
+      + Y.eval (((2 * π * f : ℝ) : ℂ) * I))⁻¹) / ((50 : ℝ) + ((((2 * π * f : ℝ) : ℂ) * I)
+      * (1 / 10 ^ 11 : ℝ) + Y.eval (((2 * π * f : ℝ) : ℂ) * I))⁻¹)‖ ≤ 1 / 10 := by
+  have h := not_forall_norm_le_of_bodeFanoImpossible (R := 50) (C := 1 / 10 ^ 11) (f₁ := 0)
+    (f₂ := 5 * 10 ^ 8) (x := 10) (ℓ := 23 / 10) (D := 10 ^ 6) (r := 12) (by decide +kernel) hY
+  simpa using h
+
+/-- The admittance `1 / (50 + s L)` with `L = 25 nH`: a series inductor in front of a matched
+`50 Ω` source, the rest of the circuit of an L-section match. -/
+def lSectionAdmittance : Immittance := ⟨[1], [50, 25 / 10 ^ 9]⟩
+
+private theorem aeval_lSection_den (s : ℂ) :
+    Polynomial.aeval s (Polynomial.ofCoeffList lSectionAdmittance.den) = 50 + 25 / 10 ^ 9 * s := by
+  simp [lSectionAdmittance, Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil]
+
+private theorem lSection_eval (s : ℂ) :
+    lSectionAdmittance.eval s = 1 / (50 + 25 / 10 ^ 9 * s) := by
+  rw [eval_def, aeval_lSection_den]
+  simp [lSectionAdmittance, Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil]
+
+/-- The L-section admittance is positive real. -/
+theorem lSectionAdmittance_positiveReal : lSectionAdmittance.PositiveReal := fun s hs => by
+  have hre : 0 < (50 + 25 / 10 ^ 9 * s).re := by
+    rw [show (50 + 25 / 10 ^ 9 * s : ℂ) = ((50 : ℝ) : ℂ) + ((25 / 10 ^ 9 : ℝ) : ℂ) * s by
+      push_cast; ring, Complex.add_re, Complex.re_ofReal_mul, Complex.ofReal_re]
+    positivity
+  refine ⟨by rw [aeval_lSection_den]; exact fun h => by simp [h] at hre, ?_⟩
+  rw [lSection_eval, one_div, Complex.inv_re]
+  exact div_nonneg hre.le (Complex.normSq_nonneg _)
+
+/-- The reflection coefficient of the L-section match as an immittance:
+`ρ = (sτ)² / (2 + 2 sτ + (sτ)²)` with `τ = RC = 1/2 ns`, from `L = R² C`. -/
+private def lSectionReflection : Immittance :=
+  ⟨[0, 0, 1 / (4 * 10 ^ 18)], [2, 1 / 10 ^ 9, 1 / (4 * 10 ^ 18)]⟩
+
+/-- On `0 ≤ ω ≤ 8.7 · 10⁸ rad/s` (about `0–138 MHz`), `|ρ(iω)| ≤ 1/10`. -/
+private theorem lSectionReflection_checkOn :
+    lSectionReflection.checkOn ⟨0, some (87 * 10 ^ 7)⟩ { absHi := some (1 / 10) } = true := by
+  decide +kernel
+
+/-- With `L = R² C`, the reflection coefficient of the load `R ∥ C` behind the admittance
+`1 / (R + s L)` is `(sRC)² / (2 + 2 sRC + (sRC)²)`. -/
+private theorem reflection_lSection {R C s : ℂ} (hR : R ≠ 0) (hd : R + R ^ 2 * C * s ≠ 0)
+    (he : s * C * (R + R ^ 2 * C * s) + 1 ≠ 0) :
+    (R - (s * C + 1 / (R + R ^ 2 * C * s))⁻¹) / (R + (s * C + 1 / (R + R ^ 2 * C * s))⁻¹)
+      = (s * R * C) ^ 2 / (2 + 2 * (s * R * C) + (s * R * C) ^ 2) := by
+  set d := R + R ^ 2 * C * s
+  set e := s * C * d + 1
+  have hy : (s * C + 1 / d)⁻¹ = d / e := by
+    rw [show s * C + 1 / d = e / d by simp only [e]; field_simp, inv_div]
+  rw [hy, show R - d / e = (R * e - d) / e by field_simp,
+    show R + d / e = (R * e + d) / e by field_simp, div_div_div_cancel_right₀ he,
+    show R * e - d = R * (s * R * C) ^ 2 by simp only [e, d]; ring,
+    show R * e + d = R * (2 + 2 * (s * R * C) + (s * R * C) ^ 2) by simp only [e, d]; ring,
+    mul_div_mul_left _ _ hR]
+
+private theorem lSection_den_ne_zero {R C ω : ℝ} (hR : 0 < R) :
+    (R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I) ≠ 0 := fun h => by
+  rw [show (R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I) = (R : ℂ) + ((R ^ 2 * C * ω : ℝ) : ℂ) * I
+    by push_cast; ring] at h
+  have := congrArg Complex.re h
+  simp only [Complex.add_re, Complex.ofReal_re, Complex.re_ofReal_mul, Complex.I_re, mul_zero,
+    add_zero, Complex.zero_re] at this
+  linarith
+
+private theorem lSection_e_ne_zero {R C ω : ℝ} (hR : 0 < R) (hC : 0 < C) :
+    (ω : ℂ) * I * (C : ℂ) * ((R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I)) + 1 ≠ 0 := fun h => by
+  rw [show (ω : ℂ) * I * (C : ℂ) * ((R : ℂ) + (R : ℂ) ^ 2 * (C : ℂ) * ((ω : ℂ) * I)) + 1
+    = ((1 - R ^ 2 * C ^ 2 * ω ^ 2 : ℝ) : ℂ) + ((R * C * ω : ℝ) : ℂ) * I by
+      push_cast; ring_nf; rw [Complex.I_sq]; ring] at h
+  have h1 := congrArg Complex.re h
+  have h2 := congrArg Complex.im h
+  simp only [Complex.add_re, Complex.add_im, Complex.ofReal_re, Complex.ofReal_im,
+    Complex.re_ofReal_mul, Complex.im_ofReal_mul, Complex.I_re, Complex.I_im, mul_zero, mul_one,
+    add_zero, zero_add, Complex.zero_re, Complex.zero_im] at h1 h2
+  have hω : ω = 0 := (mul_eq_zero.mp h2).resolve_left (mul_pos hR hC).ne'
+  rw [hω] at h1
+  norm_num at h1
+
+private theorem norm_lSection_eq (ω : ℝ) :
+    ‖((50 : ℝ) - (((ω : ℂ) * I) * (1 / 10 ^ 11 : ℝ) + lSectionAdmittance.eval ((ω : ℂ) * I))⁻¹)
+      / ((50 : ℝ) + (((ω : ℂ) * I) * (1 / 10 ^ 11 : ℝ)
+        + lSectionAdmittance.eval ((ω : ℂ) * I))⁻¹)‖
+      = ‖lSectionReflection.eval ((ω : ℂ) * I)‖ := by
+  have hL : (25 / 10 ^ 9 : ℂ) = ((50 : ℝ) : ℂ) ^ 2 * ((1 / 10 ^ 11 : ℝ) : ℂ) := by
+    push_cast
+    norm_num
+  have hd := lSection_den_ne_zero (R := 50) (C := 1 / 10 ^ 11) (ω := ω) (by norm_num)
+  have he := lSection_e_ne_zero (R := 50) (C := 1 / 10 ^ 11) (ω := ω) (by norm_num) (by norm_num)
+  rw [lSection_eval, show (50 : ℂ) = ((50 : ℝ) : ℂ) by norm_num, hL,
+    reflection_lSection (by norm_num) hd he, eval_def]
+  simp only [lSectionReflection, Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil,
+    map_add, map_mul, Polynomial.aeval_C, Polynomial.aeval_X, mul_zero, add_zero, map_zero,
+    zero_add, eq_ratCast]
+  congr 1
+  push_cast
+  ring
+
+/-- **A feasible match, for contrast.** The L-section (`Y' = 1 / (50 + s · 25 nH)`, so `L = R² C`)
+keeps `|ρ(iω)| ≤ 1/10` for `0 ≤ ω ≤ 8.7 · 10⁸ rad/s`, about `0–138 MHz`: a return loss of
+`20 dB` over a band well below the `≈ 434 MHz` that the Bode–Fano limit allows (hand computation,
+untrusted). Here `ρ = (sτ)² / (2 + 2sτ + (sτ)²)` with `τ = RC`. -/
+theorem norm_reflection_lSection_le {ω : ℝ} (hω : ω ∈ Icc (0 : ℝ) (87 * 10 ^ 7)) :
+    ‖((50 : ℝ) - (((ω : ℂ) * I) * (1 / 10 ^ 11 : ℝ) + lSectionAdmittance.eval ((ω : ℂ) * I))⁻¹)
+      / ((50 : ℝ) + (((ω : ℂ) * I) * (1 / 10 ^ 11 : ℝ)
+        + lSectionAdmittance.eval ((ω : ℂ) * I))⁻¹)‖ ≤ 1 / 10 := by
+  rw [norm_lSection_eq]
+  have hmem : FreqBand.Mem ⟨0, some (87 * 10 ^ 7)⟩ ω :=
+    ⟨by simp, fun b hb => by
+      obtain rfl := Option.mem_some_iff.mp hb
+      rw [abs_of_nonneg hω.1]
+      exact_mod_cast hω.2⟩
+  obtain ⟨-, -, -, -, -, -, habs⟩ := encloses_of_checkOn lSectionReflection_checkOn hω.1 hmem
+  have := habs _ rfl
+  push_cast at this
+  exact this
+
+/-- In particular the L-section, which meets `20 dB` up to about `138 MHz`, does not meet it over
+`0–500 MHz`. -/
+private example : ¬ ∀ f ∈ Icc (0 : ℝ) (5 * 10 ^ 8), ‖((50 : ℝ) - ((((2 * π * f : ℝ) : ℂ) * I)
+    * (1 / 10 ^ 11 : ℝ) + lSectionAdmittance.eval (((2 * π * f : ℝ) : ℂ) * I))⁻¹)
+      / ((50 : ℝ) + ((((2 * π * f : ℝ) : ℂ) * I) * (1 / 10 ^ 11 : ℝ)
+        + lSectionAdmittance.eval (((2 * π * f : ℝ) : ℂ) * I))⁻¹)‖ ≤ 1 / 10 :=
+  not_forall_norm_le_fiftyOhm_tenPicofarad lSectionAdmittance_positiveReal
 
 end Immittance
 
