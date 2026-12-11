@@ -3456,3 +3456,26 @@ example :
     let moved := sys.body (((((.inl .enter, none), none), [(.inr (), none)]), 5), ())
     outgoing = some (.inl .enter) ∧ start.2 = 5 ∧ moved.2 = 6 := by
   exact ⟨rfl, rfl, rfl⟩
+
+open ForwardTerminal ForwardTerminal.ContributionStack in
+-- A numbered copy read recovers its symbol and digit through the waiting contribution.
+-- The restored cursor uses the same symbol. Missing owners and out-of-range moves reject.
+example :
+    let number := copyActionDescriptor.toNat 2 2
+    let context : Context 3 := ⟨11, copyActionParams.roof,
+      some ⟨copyActionTask, env, ⟨3, 0, number⟩⟩⟩
+    let pos : Invocation 3 3 := ⟨context, .row .enter, none, .test, [], 3⟩
+    let request (value : Bool) (owner : Option Call) : Parameters 3 3 :=
+      ⟨pos, operandRoute 9 value 7, owner, none⟩
+    let pick (i : Parameters 3 3) := i.copyValueRead copyActionParams 3 0 2 32
+    let owner : Option Call := some ⟨0, number, 9⟩
+    let move (i : Parameters 3 3) := i.copyValueMove copyActionParams 3 0 2 32
+    (pick (request true owner)).map (fun q => (q.symbol.val, q.place)) = some (1, 7) ∧
+      (pick (request false owner)).isNone ∧ (pick (request true none)).isNone ∧
+      move (request true owner) false 5 = (true, 1) ∧
+      move (request true owner) true 1 = (true, 5) ∧
+      move (request true owner) false 6 = (false, 6) ∧
+      move (request true owner) false 13 = (false, 13) ∧
+      move (request true owner) true 3 = (false, 3) ∧
+      move (request true none) true 1 = (false, 1) := by
+  decide +kernel

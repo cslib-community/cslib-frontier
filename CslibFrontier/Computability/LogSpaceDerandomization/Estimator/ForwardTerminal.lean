@@ -21776,6 +21776,54 @@ theorem Parameters.copyValueRead_spec (p : EstimatorParams) (rounds l N rate : �
           D.firstRowCall_budget_add_slack_le _ _ rounds N _ _ _ _ hchild⟩
   · simp [Parameters.copyValueRead, legal] at h
 
+/-- Move through the source symbol of the waiting copy operand. Without a legal
+owner the request rejects and preserves the cursor. Completion checks the
+reconstructed modulus before restoring the source. -/
+noncomputable def Parameters.copyValueMove (p : EstimatorParams) (rounds l N rate : ℕ)
+    (i : Parameters m K) (restore : Bool) (x : ℕ) : Bool × ℕ :=
+  (i.copyValueRead p rounds l N rate).elim (false, x) fun q =>
+    if restore then copyComplete m i.context.modulus q.symbol x
+    else if x < i.context.modulus then copyEnter m q.symbol x else (false, x)
+
+/-- A state-reading leaf can reconstruct the copy motion from the waiting owner
+within its register budget. Its request needs only the direction tag. -/
+theorem budget_copyValueMove (p : EstimatorParams) (rounds l N rate : ℕ)
+    {α : Type} {enc : α ↪ List Bool} {V : α → ℕ}
+    {args : α → Parameters m K} {restore : α → Bool} {cursor : α → ℕ}
+    (hi : ComputableInSpace args enc (encParameters m K) V)
+    (hr : ComputableInSpace restore enc encBool V)
+    (hx : ComputableInSpace cursor enc encNat V) :
+    ComputableInSpace (fun x => (args x).copyValueMove p rounds l N rate (restore x) (cursor x))
+      enc encCopyMove V := by
+  let selected := budget_comp_linear (Parameters.copyValueRead_inSpace p m K rounds l N rate) hi
+  let address := encCopyValueRead_symbol_budget m
+    (budget_optionGetD (⟨0, emptyRowCall m, 0⟩ : CopyValueRead m) selected)
+  let modulus := encContext_modulus_budget (budget_comp_linear (Parameters.context_inSpace m K) hi)
+  let reject := budget_prod (budget_const (encB := encBool) false) hx
+  let enter := budget_ite (budget_natLt hx modulus) (budget_copyEnter m hx address) reject
+  let complete := budget_copyComplete m modulus hx address
+  have move := budget_ite (budget_optionIsSome selected) (budget_ite hr complete enter) reject
+  refine move.of_enc_eq ?_
+  intro x
+  cases h : (args x).copyValueRead p rounds l N rate <;>
+    simp [Parameters.copyValueMove, h]
+
+/-- At the authorized source, entry followed by restoration recovers the cursor
+using the same replayed symbol. Neither move needs to save the source vertex. -/
+theorem Parameters.copyValueMove_roundTrip (p : EstimatorParams) (rounds l N rate : ℕ)
+    {i : Parameters m K} {q : CopyValueRead m}
+    (owner : i.copyValueRead p rounds l N rate = some q)
+    {x parent : ℕ}
+    (enter : i.copyValueMove p rounds l N rate false x = (true, parent)) :
+    i.copyValueMove p rounds l N rate true parent = (true, x) := by
+  by_cases hx : x < i.context.modulus
+  · have moved : copyEnter m q.symbol x = (true, parent) := by
+      simpa only [Parameters.copyValueMove, owner, Option.elim_some, Bool.false_eq_true,
+        ↓reduceIte, hx] using enter
+    simpa only [Parameters.copyValueMove, owner, Option.elim_some, ↓reduceIte] using
+      (copyEnter_eq_true_iff_copyComplete hx).mp moved
+  · simp [Parameters.copyValueMove, owner, hx] at enter
+
 /-- A resolved operand enters the very row specified by the descriptor's single-port value.
 The compact scope keeps the common field and roof. The lower clock leaves at least the
 producing group's slack for the suspended frames. -/
