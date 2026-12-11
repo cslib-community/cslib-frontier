@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionMachine
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Finset
 
@@ -464,7 +462,7 @@ theorem leafCertificate_le
 `2 ^ a` and distinct among its row ports. So it has at most `2 ^ (⌊log₂ s⌋ / 32768) p` target modes
 and at most `2 ^ (⌊log₂ s⌋ / 32768)` row ports (`modes_le_of_packetShape`,
 `rowPorts_le_of_packetShape`). -/
-def PacketShape (x : Call T) : Prop :=
+@[expose] def PacketShape (x : Call T) : Prop :=
   ∀ v ∈ x.net.vertices, ∀ d : PacketDesc, v.2 = .inr d →
     d.ctx.i < d.ctx.a ∧ d.ctx.a ≤ Nat.log 2 x.scale / 32768 ∧
       d.ctx.tiles = 2 ^ (d.ctx.i + 1) ∧ d.ctx.nb ≤ x.prec ∧

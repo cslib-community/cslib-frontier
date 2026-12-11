@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Local
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.SwitchedLayout
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Lattice
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -277,9 +274,9 @@ omit [Finite E] in
 /-- Canonical multiplicity-aware neighbor median `med₃(N(v))` at a degree-`3` vertex `v` (selected
 nonconstructively via `Classical.choose` from `exists_isMedianAt`, which is unique by
 `IsMedianAt.eq_of_ncard_eq_three`, and falling back to `y v` if `(G.incidenceSet v).ncard ≠ 3`). -/
-noncomputable def nbrMedian (G : Multigraph V E) (y : V → α) (v : V) : α := by
-  classical
-  exact if hv : (G.incidenceSet v).ncard = 3 then
+noncomputable def nbrMedian (G : Multigraph V E) (y : V → α) (v : V) : α :=
+  open scoped Classical in
+  if hv : (G.incidenceSet v).ncard = 3 then
     Classical.choose (G.exists_isMedianAt y hv)
   else y v
 
@@ -287,9 +284,14 @@ omit [Finite E] in
 /-- At any degree-`3` vertex, `nbrMedian` satisfies `IsMedianAt`. -/
 theorem isMedianAt_nbrMedian (G : Multigraph V E) (y : V → α) {v : V}
     (hv : (G.incidenceSet v).ncard = 3) : G.IsMedianAt y v (G.nbrMedian y v) := by
-  classical
-  rw [nbrMedian, dite_eq_left_of_eq_true (eq_true hv)]
+  rw [nbrMedian, dite_eq_left hv]
   exact Classical.choose_spec (G.exists_isMedianAt y hv)
+
+omit [Finite E] in
+/-- Away from degree `3`, `nbrMedian` falls back to `y v`. -/
+theorem nbrMedian_of_ncard_ne_three (G : Multigraph V E) (y : V → α) {v : V}
+    (hv : (G.incidenceSet v).ncard ≠ 3) : G.nbrMedian y v = y v := by
+  rw [nbrMedian, dite_eq_right hv]
 
 /-- Explicit formula for `nbrMedian` on any enumeration `{e₀, e₁, e₂}` of `G.incidenceSet v`. -/
 theorem nbrMedian_eq_median3 (G : Multigraph V E) (y : V → α) {v : V} {e₀ e₁ e₂ : E}

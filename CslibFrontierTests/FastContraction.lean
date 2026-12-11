@@ -4,11 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAlgorithm
-import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAnalysis
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionLeaf
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLeaves
 
 /-!
@@ -17,6 +15,8 @@ import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastLea
 Consolidated checked instances for the fast contraction algorithm, schedule
 analysis, packet leaves, and polynomial-time components.
 -/
+
+set_option linter.privateModule false
 
 /-! ## The fast contraction machine: checked instances -/
 namespace Section_FastContraction
