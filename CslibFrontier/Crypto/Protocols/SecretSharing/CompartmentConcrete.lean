@@ -242,12 +242,6 @@ theorem isCostBounded_sampleShamirRandomness {F Party : Type} [Field F] [Fintype
       (params.threshold * cost (Fintype.card F - 1)) :=
   isCostBounded_pi_uniform (F := F) params.threshold cost
 
-/-- `sampleShamirRandomness` makes at most `params.threshold` queries to `unifSpec`. -/
-theorem isQueryBounded_sampleShamirRandomness {F Party : Type} [Field F] [Fintype F]
-    [Fintype Party] (params : Shamir.Params F Party) :
-    (sampleShamirRandomness params).IsQueryBounded params.threshold := by
-  simpa using isCostBounded_sampleShamirRandomness params (fun _ => 1)
-
 /-- Sample uniform disjunctive compartment keys in `F : Type`. -/
 @[expose] noncomputable def sampleDisjKey {F : Type} {m : ℕ} {n : Fin m → ℕ} [Field F] [Fintype F]
     (comp : ∀ j : Fin m, Shamir.Params F (Fin (n j))) : ProbComp (DisjKey F n comp) :=
@@ -321,7 +315,10 @@ section ConcretePrivacy
 
 /-- Concrete `0`-advantage privacy for `conjAccessScheme` given a single starved compartment `j₀ κ`
 with `(compSlice (I κ) (j₀ κ)).card ≤ (comp κ (j₀ κ)).threshold`, even if `I κ` holds all shares
-of every other compartment `j ≠ j₀`. -/
+of every other compartment `j ≠ j₀`. Over finite fields (`[Fintype (F κ)]`),
+`SourceClass.translationInvariant` is inhabited by `PMF.uniformOfFintype`; over infinite fields it
+is empty whenever `2 ≤ m κ` or some compartment threshold is positive (matching
+`Compartment.conjView_eq_of_le`). -/
 theorem conjFullOtherLeak_indistinguishableWithin {F : ℕ → Type*} {Resource : Type*}
     {m : ℕ → ℕ} [∀ κ, NeZero (m κ)] {n : ∀ κ, Fin (m κ) → ℕ} [∀ κ, Field (F κ)]
     (comp : ∀ κ, ∀ j : Fin (m κ), Shamir.Params (F κ) (Fin (n κ j)))
