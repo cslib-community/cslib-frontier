@@ -636,24 +636,6 @@ private theorem fits_frontier_w₂ {base S_peak S w₁ w₂ : ℕ} (hw₂ : 0 < 
     have h2 : packedWords S w₁ w₂ ≤ packedWords S_peak w₁ w₂ := packedWords_mono hL le_rfl
     fits
 
-private theorem rdemonic_post_frontier_le {B : Basis} {r w L_peak T : ℕ} {c : RCode B r}
-    {x : RData r} {P : RData r → Prop} (h : RDemonicExec w L_peak c x T P) :
-    RDemonicExec w L_peak c x T fun y => P y ∧ y.frontier ≤ L_peak := by
-  induction h with
-  | skip hf hp => exact .skip hf ⟨hp, hf⟩
-  | op hf he hp => exact .op hf he ⟨hp, (evalResizable_eq_some he).2.2.le.trans hf⟩
-  | grow hf hfit hp => exact .grow hf hfit fun m hm => ⟨hp m hm, hf⟩
-  | shrink hf hk hp => exact .shrink hf hk ⟨hp, by dsimp; omega⟩
-  | rand hf hfit hp => exact .rand hf hfit fun v hv => ⟨hp v hv, hf⟩
-  | seq _ _ ih₁ ih₂ => exact .seq ih₁ fun y ⟨hq, _⟩ => ih₂ y hq
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hf hc hp => exact .loop_exit hf hc ⟨hp, hf⟩
-  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb fun y ⟨hq, _⟩ => ihl y hq
-  | loopUntil_exit hf hc hp => exact .loopUntil_exit hf hc ⟨hp, hf⟩
-  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb fun y ⟨hq, _⟩ => ihl y hq
-  | mono _ hT hPQ ih => exact ih.mono hT fun y ⟨hq, hf⟩ => ⟨hPQ y hq, hf⟩
-
 private theorem demonicGrow_update {w S newVal : ℕ} {mem : ℕ → ℕ} (hz : ∀ a, S ≤ a → mem a = 0)
     (hv : newVal < 2 ^ w) : DemonicGrow w S 1 mem (Function.update mem S newVal) := by
   refine ⟨fun a ha => Function.update_of_ne (by omega) _ _, fun a ha1 ha2 => ?_, fun a ha => ?_⟩
@@ -2141,7 +2123,7 @@ theorem compileRCodeWithRand_exec {isExact : Bool} {C r base S_peak w₁ w₂ T 
   · rw [ite_eq_left hle]
     obtain ⟨u, hrup, hub, hupm, hsu_rel⟩ := rBidir_unpackAllRegs_exec hw₂ hle ht1b hfr0 hrel1
     have hsim := (compileRCodeSingleWithRand_exec randSingle (by omega) hle hfitEnd (hrS hle)
-      hsu_rel (rdemonic_post_frontier_le h)).rename (rBidirSingleMap_injective r C)
+      hsu_rel h.post_frontier_le).rename (rBidirSingleMap_injective r C)
     refine (h1.seq_eq (RDemonicExec.branch_neg
       (by simp only [Cond.Holds, RData.toData_regs]; rw [ht1_w, hw_eq]; omega)
       (hrup.seq_eq (hsim.seq (T₂ := r * (3 * d + 8)) fun v ⟨sv, ⟨x', ⟨hp, hx'f⟩, hsvr, hsvm⟩, hv⟩ =>

@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Clocked randomized execution and adaptive-adversary expected time on the Resizable Word RAM
@@ -47,6 +48,9 @@ specification quantifies universally (or takes the supremum in `ℝ≥0∞`) ove
 
 ## Main results
 
+* `Cslib.WordRAM.Resizable.stepRandResizable_bounded`,
+  `Cslib.WordRAM.Resizable.evalRandDemonic_halted_bounded`: preservation of `RData.Bounded w`
+  under clocked randomized execution.
 * `Cslib.WordRAM.Resizable.ExecRProgramDist.iSup_evalRandDemonic_halted_eq`: `ExecRProgramDist`
   pins the limiting halting probability of every state `y` to `μ y` under every adversary `adv`.
 * `Cslib.WordRAM.Resizable.ExecRProgramDist.almostSurelyHaltsDemonic`: every `ExecRProgramDist`
@@ -351,6 +355,56 @@ theorem RCfg.SafeBounded.frontierLe {L_peak : ℕ} {cfg : RCfg r} (h : cfg.SafeB
 theorem RCfg.SafeBounded.mono {L₁ L₂ : ℕ} {cfg : RCfg r} (hL : L₁ ≤ L₂)
     (h : cfg.SafeBounded L₁) : cfg.SafeBounded L₂ := by
   cases cfg <;> first | exact h.trans hL | exact h
+
+/-- Configuration word- and frontier-boundedness invariant (`RData.Bounded w`). -/
+def RCfg.Bounded (w : ℕ) : RCfg r → Prop
+  | .running s => s.data.Bounded w
+  | .halted _ d => d.Bounded w
+  | .faulted => True
+
+/-- Single-step randomized execution preserves `RCfg.Bounded w`. -/
+theorem stepRandResizable_bounded {w : ℕ} (advStep : RState r → ℕ → ℕ) (p : RProgram B r)
+    {cfg cfg' : RCfg r} (hcfg : cfg.Bounded w)
+    (hmem : cfg' ∈ (stepRandResizable w advStep p cfg).eval.support) :
+    cfg'.Bounded w := by
+  cases cfg with
+  | faulted | halted _ _ =>
+    simp only [stepRandResizable, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
+    exact hmem ▸ hcfg
+  | running s =>
+    simp only [stepRandResizable] at hmem
+    split at hmem
+    all_goals try split at hmem
+    all_goals try simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
+    all_goals try subst hmem
+    all_goals try exact hcfg
+    all_goals try trivial
+    · exact hcfg.evalResizable ‹_›
+    · supp_cases hmem with ⟨k, _, rfl⟩
+      exact hcfg.set (lt_of_le_of_lt (Nat.le_of_lt_succ k.isLt) ‹_›)
+    · exact hcfg.grow ‹_› (demonicGrow_advGrowMem w (advStep s) s.data.frontier 1 s.data.mem)
+    · exact hcfg.shrink ‹_›
+
+/-- Every halting configuration reachable with positive probability from a `w`-bounded state stays
+`w`-bounded. -/
+theorem evalRandDemonic_halted_bounded {w : ℕ} (adv : RAdv r) (p : RProgram B r) (t : ℕ)
+    {s : RState r} (hs : s.data.Bounded w) {v : ℕ} {d : RData r}
+    (hpos : evalRandDemonic w adv p t s (.halted v d) ≠ 0) :
+    d.Bounded w := by
+  suffices ∀ (t : ℕ) (adv : RAdv r) (cfg cfg' : RCfg r), cfg.Bounded w →
+      cfg' ∈ (runRandResizable w adv p t cfg).eval.support → cfg'.Bounded w from
+    this t adv (.running s) (.halted v d) hs ((PMF.mem_support_iff _ _).mpr hpos)
+  intro t
+  induction t with
+  | zero =>
+    intro _ _ _ hc hm
+    simp only [runRandResizable, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
+    exact hm ▸ hc
+  | succ t ih =>
+    intro adv cfg cfg' hc hm
+    dsimp only [runRandResizable] at hm
+    supp_cases hm with ⟨mid, hmid, hrest⟩
+    exact ih (adv.shift 1) mid cfg' (stepRandResizable_bounded (adv 0) p hc hmid) hrest
 
 /-- Zero-fault invariant across all adaptive adversaries `adv : RAdv r` and all horizons `t : ℕ`. -/
 def RDemonicFaultFree (w : ℕ) (p : RProgram B r) (s : RState r) : Prop :=
