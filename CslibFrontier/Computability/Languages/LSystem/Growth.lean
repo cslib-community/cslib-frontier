@@ -8,16 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.LSystem.Basic
+public import CslibFrontier.Computability.Languages.Parikh
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 
 /-!
 # Parikh vectors, growth matrices, and decidability of D0L growth equivalence
 
-For a D0L system `G` over a finite alphabet `α`, the Parikh vector `parikh w : α → ℕ` counts the
-occurrences of each letter in `w`, and the growth matrix `G.growthMatrix : Matrix α α ℕ` has
-`(a, b)`-entry `(G.morphism [a]).count b` [KariRozenbergSalomaa1997, §3]. Applying the morphism
-multiplies Parikh vectors on the right by `G.growthMatrix`, so `G.growth n` equals the matrix
-product `π(ω) · M^n · η`, where `η` is the all-ones vector.
+For a D0L system `G` over a finite alphabet `α`, the Parikh vector `parikh w : α → ℕ` (from
+`CslibFrontier.Computability.Languages.Parikh`) counts the occurrences of each letter in `w`, and
+the growth matrix `G.growthMatrix : Matrix α α ℕ` has `(a, b)`-entry `(G.morphism [a]).count b`
+[KariRozenbergSalomaa1997, §5]. Applying the morphism multiplies Parikh vectors on the right by
+`G.growthMatrix`, so `G.growth n` equals the matrix product `π(ω) · M^n · η`, where `η` is the
+all-ones vector.
 
 By the Cayley–Hamilton theorem (`Matrix.aeval_self_charpoly`), `G.growth` satisfies the monic
 integer linear recurrence of order `Fintype.card α` determined by the characteristic polynomial
@@ -29,7 +31,7 @@ equivalence.
 
 ## Main definitions
 
-* `Cslib.Language.parikh`: the Parikh (letter-count) vector of a word.
+* `Cslib.Language.homGrowthMatrix`: the incidence matrix of a word morphism.
 * `Cslib.Language.D0LSystem.growthMatrix`: the `ℕ`-valued growth (incidence) matrix of a D0L system.
 * `Cslib.Language.D0LSystem.growthMatrixInt`: the `ℤ`-valued growth matrix of a D0L system.
 
@@ -38,7 +40,6 @@ equivalence.
 * `Cslib.Language.parikh_hom_eq_vecMul`, `Cslib.Language.D0LSystem.parikh_word_eq_vecMul_pow`:
   Parikh vectors transform by right-multiplication with the growth matrix.
 * `Cslib.Language.D0LSystem.growth_eq_dotProduct`: matrix formula `G.growth n = π(ω) · M^n · η`.
-* `Cslib.Language.D0LSystem.growth_le_mul_pow`: exponential upper bound on D0L growth functions.
 * `Cslib.Language.D0LSystem.growth_charpoly_recurrence`,
   `Cslib.Language.D0LSystem.growth_add_card`: every D0L growth function satisfies the monic linear
   recurrence of its characteristic polynomial over `ℤ`.
@@ -62,18 +63,9 @@ section Parikh
 
 variable {α β : Type*}
 
-/-- The Parikh vector of a word `w`, recording the multiplicity of each letter. -/
-@[expose] def parikh [DecidableEq α] (w : List α) (a : α) : ℕ := w.count a
-
-@[simp] theorem parikh_nil [DecidableEq α] (a : α) : parikh ([] : List α) a = 0 := rfl
-
-@[simp] theorem parikh_append [DecidableEq α] (u v : List α) (a : α) :
-    parikh (u ++ v) a = parikh u a + parikh v a :=
-  List.count_append
-
 theorem parikh_cons [DecidableEq α] (c : α) (u : List α) (a : α) :
     parikh (c :: u) a = (if c = a then 1 else 0) + parikh u a := by
-  simp only [parikh, List.count_cons, beq_iff_eq]
+  simp only [parikh_apply, List.count_cons, beq_iff_eq]
   split_ifs with h <;> omega
 
 /-- The sum of the entries of the Parikh vector equals the word length. -/
@@ -99,11 +91,10 @@ theorem parikh_hom_eq_vecMul [Fintype α] [DecidableEq α] [DecidableEq β]
   induction w with
   | nil => simp [Matrix.vecMul, dotProduct]
   | cons c u ih =>
-    rw [h.map_cons, parikh_append, ih]
+    rw [h.map_cons, parikh_append, Pi.add_apply, ih, parikh_apply]
     simp only [Matrix.vecMul, dotProduct, parikh_cons, add_mul, Finset.sum_add_distrib,
       ite_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
       homGrowthMatrix, Matrix.of_apply]
-    rfl
 
 end Parikh
 
@@ -217,24 +208,13 @@ theorem growth_add_card (n : ℕ) :
     (G.growth (n + Fintype.card α) : ℤ) =
       - ∑ i ∈ Finset.range (Fintype.card α),
         G.growthMatrixInt.charpoly.coeff i * (G.growth (n + i) : ℤ) := by
-  have hrec := G.growth_charpoly_recurrence n
-  rw [Finset.sum_range_succ] at hrec
-  have hlead : G.growthMatrixInt.charpoly.coeff (Fintype.card α) = 1 := by
-    rw [← G.growthMatrixInt.charpoly_natDegree_eq_dim]
-    exact G.growthMatrixInt.charpoly_monic.leadingCoeff
-  rw [hlead, one_mul] at hrec
-  omega
+  rw [← G.growthMatrixInt.charpoly_natDegree_eq_dim]
+  exact G.growth_add_natDegree_of_monic_aeval_eq_zero
+    G.growthMatrixInt.charpoly_monic G.growthMatrixInt.aeval_self_charpoly n
 
 end MatrixFormula
 
-/-! ### Exponential upper bound and decidability of D0L growth equivalence -/
-
-/-- Exponential upper bound on D0L growth: if every letter image has length at most `K`, then
-`G.growth n ≤ G.axiomWord.length * K ^ n`. -/
-theorem growth_le_mul_pow {α : Type*} (G : D0LSystem α) {K : ℕ}
-    (hK : ∀ a, (G.morphism [a]).length ≤ K) (n : ℕ) :
-    G.growth n ≤ G.axiomWord.length * K ^ n :=
-  G.morphism.length_iterate_le_mul_pow hK G.axiomWord n
+/-! ### Decidability of D0L growth equivalence -/
 
 /-- **Paz–Salomaa growth-equivalence bound**: two D0L systems over finite alphabets `α₁` and `α₂`
 have identical growth functions if and only if their growth functions agree on all

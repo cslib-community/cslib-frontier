@@ -10,20 +10,20 @@ module
 public import CslibFrontier.Computability.Languages.LSystem.Basic
 public import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 public import Mathlib.Computability.DFA
-import Mathlib.Data.Fintype.Pigeonhole
+import CslibFrontier.Computability.Languages.RegularLanguage
 
 /-!
 # Extended L systems, language-family inclusions, and anti-AFL separations
 
 An **E0L system** over a terminal alphabet `T` consists of a finite nonterminal alphabet `NT` and
 a 0L system over `Symbol T NT`; its language consists of the terminal words derivable from the
-axiom [KariRozenbergSalomaa1997, §2.1, §5]. An **ED0L system** is the deterministic counterpart.
+axiom [KariRozenbergSalomaa1997, §2.2]. An **ED0L system** is the deterministic counterpart.
 
 This file defines the language families `IsPD0L`, `IsD0L`, `IsP0L`, `Is0L`, `IsED0L`, and `IsE0L`,
 proves the hierarchy inclusions including `CF ⊆ E0L`, proves incomparability of 0L/PD0L languages
-with regular languages, and establishes the classical anti-AFL non-closure properties of 0L/D0L
-languages (union, concatenation, intersection with regular languages, and propagating homomorphic
-images).
+with regular languages, and establishes the classical anti-AFL non-closure properties of 0L, D0L,
+P0L, and PD0L languages (union, concatenation, intersection with regular languages, and propagating
+homomorphic images).
 
 ## Main definitions
 
@@ -67,7 +67,7 @@ open _root_.Language
 /-! ### Extended L systems and language-family predicates -/
 
 /-- An extended 0L (E0L) system over a terminal alphabet `T`, with a finite nonterminal alphabet
-`NT` [KariRozenbergSalomaa1997, §2.1]. -/
+`NT` [KariRozenbergSalomaa1997, §2.2]. -/
 structure E0LSystem (T : Type*) where
   /-- The nonterminal alphabet. -/
   NT : Type
@@ -85,7 +85,7 @@ namespace E0LSystem
 end E0LSystem
 
 /-- An extended D0L (ED0L) system over a terminal alphabet `T`, with a finite nonterminal alphabet
-`NT` [KariRozenbergSalomaa1997, §2.1]. -/
+`NT` [KariRozenbergSalomaa1997, §2.2]. -/
 structure ED0LSystem (T : Type*) where
   /-- The nonterminal alphabet. -/
   NT : Type
@@ -337,7 +337,7 @@ private noncomputable def ofContextFreeOL {T : Type*} (G : ContextFreeGrammar T)
   finite_rules := ofContextFree_rules_finite G
   axiomWord := [.nonterminal ⟨G.initial, Finset.mem_insert_self _ _⟩]
 
-/-- The E0L system associated with a context-free grammar `G` [KariRozenbergSalomaa1997, §5]:
+/-- The E0L system associated with a context-free grammar `G` [KariRozenbergSalomaa1997]:
 its nonterminals are those occurring in `G.initial` and `G.rules`, terminals have identity rules
 `a → a`, and each nonterminal `A` has `A → A` together with all productions of `G` from `A`. -/
 noncomputable def E0LSystem.ofContextFree {T : Type*} (G : ContextFreeGrammar T) : E0LSystem T where
@@ -395,13 +395,13 @@ theorem E0LSystem.ofContextFree_language {T : Type*} (G : ContextFreeGrammar T) 
   change (ofContextFreeOL G).Derives (ofContextFreeOL G).axiomWord (w.map Symbol.terminal) ↔ _
   constructor
   · intro hd
-    have hmap : ∀ {u v}, (ofContextFreeOL G).Derives u v →
-        G.Derives (u.map embedSymbol) (v.map embedSymbol) := fun h' => by
-      induction h' with
-      | refl => exact .refl _
-      | tail _ hs ih => exact ih.trans (hstep hs)
-    have hres := hmap hd
-    rwa [hterm] at hres
+    generalize hv : (w.map Symbol.terminal :
+        List (Symbol T {A : G.NT // A ∈ usedNonterminals G})) = v at hd
+    rw [← hterm w, hv]
+    clear hv
+    induction hd with
+    | refl => exact .refl _
+    | tail _ hs ih => exact ih.trans (hstep hs)
   · intro hd
     have hlift_der : ∀ {v}, G.Derives ((ofContextFreeOL G).axiomWord.map embedSymbol) v →
         ∃ v' : List (Symbol T {A : G.NT // A ∈ usedNonterminals G}), v'.map embedSymbol = v ∧
@@ -430,7 +430,7 @@ theorem E0LSystem.ofContextFree_language {T : Type*} (G : ContextFreeGrammar T) 
     obtain ⟨v', hv', hdv'⟩ := hlift_der (by simpa [ofContextFreeOL, embedSymbol] using hd)
     exact (List.map_injective_iff.mpr embedSymbol_injective (hv'.trans (hterm w).symm)) ▸ hdv'
 
-/-- Every context-free language is an E0L language (`CF ⊆ E0L`) [KariRozenbergSalomaa1997, §5]. -/
+/-- Every context-free language is an E0L language (`CF ⊆ E0L`) [KariRozenbergSalomaa1997]. -/
 theorem isE0L_of_isContextFree {T : Type*} {L : _root_.Language T} (hL : L.IsContextFree) :
     IsE0L L :=
   let ⟨G, hG⟩ := hL
@@ -450,24 +450,11 @@ theorem pow2D0L_word (n : ℕ) : pow2D0L.word n = List.replicate (2 ^ n) () := b
   induction n with
   | zero => rfl
   | succ n ih =>
-    rw [pow2D0L.word_succ, ih, pow_succ, Nat.mul_two, List.replicate_add]
-    have hrep : ∀ k, pow2D0L.morphism (List.replicate k ()) =
-        List.replicate k () ++ List.replicate k () := by
-      intro k
-      induction k with
-      | zero => rfl
-      | succ k ihk =>
-        rw [List.replicate_succ, pow2D0L.morphism.map_cons, ihk]
-        simp only [pow2D0L, Hom.lift_eq_flatMap, List.flatMap_cons, List.flatMap_nil,
-          List.append_nil, List.cons_append, List.nil_append]
-        have hlen : (List.replicate k () ++ List.replicate k ()).length =
-            (List.replicate k ()).length + (List.replicate k ()).length := List.length_append
-        apply List.ext_getElem
-        · simp [List.length_append]
-          omega
-        · intro i h₁ h₂
-          rfl
-    exact hrep (2 ^ n)
+    rw [pow2D0L.word_succ, ih]
+    apply List.ext_getElem
+    · simp [pow2D0L, Hom.lift_eq_flatMap, List.length_flatMap, pow_succ, Nat.mul_comm]
+    · intro _ _ _
+      rfl
 
 theorem pow2D0L_language : pow2D0L.language = {w : List Unit | ∃ n, w.length = 2 ^ n} := by
   ext w
@@ -516,6 +503,26 @@ theorem exists_isPD0L_not_isRegular : ∃ L : _root_.Language Unit, IsPD0L L ∧
 
 /-! ### The finite regular language `{a, aa}` is not 0L, and anti-AFL consequences -/
 
+private theorem eq_of_rules_eq_singleton_unit {G : OLSystem Unit}
+    (hrules : ∀ r ∈ G.rules (), r = [()]) {w₁ w₂ : List Unit}
+    (h₁ : w₁ ∈ G.language) (h₂ : w₂ ∈ G.language) : w₁ = w₂ := by
+  have hstep : ∀ u v, G.Step u v → v = u := by
+    intro u v hst
+    induction u generalizing v with
+    | nil => exact G.step_nil_iff.mp hst
+    | cons a u ih =>
+      cases a
+      rw [← List.singleton_append, OLSystem.step_append_iff] at hst
+      obtain ⟨x, y, hx, hy, rfl⟩ := hst
+      rw [hrules x hx, ih y hy]
+      rfl
+  have hder : ∀ u v, G.Derives u v → v = u := by
+    intro u v hd
+    induction hd with
+    | refl => rfl
+    | tail _ hst ih => rw [hstep _ _ hst, ih]
+  exact (hder _ _ h₁).trans (hder _ _ h₂).symm
+
 /-- The two-word unary language `{[()], [(), ()]}` is not a 0L language. -/
 theorem not_is0L_one_two : ¬ Is0L ({[()], [(), ()]} : _root_.Language Unit) := by
   rintro ⟨G, hG⟩
@@ -542,52 +549,13 @@ theorem not_is0L_one_two : ¬ Is0L ({[()], [(), ()]} : _root_.Language Unit) := 
         · have := congrArg List.length h; simp at this
         · change (x :: y :: zs) ++ (x :: y :: zs) = [(), ()] at h
           have := congrArg List.length h; simp at this
-  have hstep_eq : ∀ u v, G.Step u v → v = u := by
-    intro u v hst
-    induction u generalizing v with
-    | nil => exact G.step_nil_iff.mp hst
-    | cons a u ih =>
-      cases a
-      rw [← List.singleton_append, OLSystem.step_append_iff] at hst
-      obtain ⟨x, y, hx, hy, rfl⟩ := hst
-      rw [hrules_eq x hx, ih y hy]
-      rfl
-  have hder_eq : ∀ u v, G.Derives u v → v = u := by
-    intro u v hd
-    induction hd with
-    | refl => rfl
-    | tail _ hst ih => rw [hstep_eq _ _ hst, ih]
-  have h1' : [()] = G.axiomWord := hder_eq _ _ h1
-  have h2' : [(), ()] = G.axiomWord := hder_eq _ _ h2
-  have := h1'.trans h2'.symm
-  cases this
-
-/-- The two-word unary language `{[()], [(), ()]}` is regular. -/
-theorem isRegular_one_two : ({[()], [(), ()]} : _root_.Language Unit).IsRegular := by
-  let M : DFA Unit (Fin 4) :=
-    ⟨fun s () => if s = 0 then 1 else if s = 1 then 2 else 3, 0, {1, 2}⟩
-  have h3 : ∀ w : List Unit, M.evalFrom 3 w = 3 := by
-    intro w
-    induction w with
-    | nil => rfl
-    | cons a w ih => cases a; simpa [M, DFA.evalFrom_cons] using ih
-  refine ⟨Fin 4, inferInstance, M, ?_⟩
-  ext w
-  rw [DFA.mem_accepts, DFA.eval]
-  change M.evalFrom M.start w ∈ M.accept ↔ w = [()] ∨ w = [(), ()]
-  rcases w with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
-  · simp [M]
-  · cases a; simp [M]
-  · cases a; cases b; simp [M]
-  · cases a; cases b; cases c
-    have hev : M.evalFrom M.start (() :: () :: () :: rest) = 3 := by
-      simpa [M, DFA.evalFrom_cons] using h3 rest
-    rw [hev]
-    simp [M]
+  exact absurd (eq_of_rules_eq_singleton_unit hrules_eq h1 h2) (by decide)
 
 /-- Some regular (in fact finite) language is not 0L (`Reg ⊈ 0L`). -/
 theorem exists_isRegular_not_is0L : ∃ L : _root_.Language Unit, L.IsRegular ∧ ¬ Is0L L :=
-  ⟨{[()], [(), ()]}, isRegular_one_two, not_is0L_one_two⟩
+  ⟨{[()], [(), ()]},
+    IsRegular.of_finite ((Set.finite_singleton [()]).union (Set.finite_singleton [(), ()])),
+    not_is0L_one_two⟩
 
 /-- Some E0L language is not 0L (`0L ⊊ E0L`). -/
 theorem exists_isE0L_not_is0L : ∃ L : _root_.Language Unit, IsE0L L ∧ ¬ Is0L L :=
@@ -615,76 +583,56 @@ theorem not_is0L_closed_add :
   rw [hsum]
   exact not_is0L_one_two
 
-/-- Neither 0L nor D0L is closed under concatenation. -/
+/-- Neither 0L nor any of P0L, D0L, PD0L is closed under concatenation. -/
 theorem not_is0L_closed_mul :
-    ∃ L₁ L₂ : _root_.Language Unit, IsD0L L₁ ∧ IsD0L L₂ ∧ ¬ Is0L (L₁ * L₂) := by
-  let G₂ : D0LSystem Unit := ⟨Hom.lift fun () => [], [()]⟩
-  have hG₂ : G₂.language = {[], [()]} := by
-    ext w
-    simp only [D0LSystem.mem_language_iff]
-    constructor
-    · rintro ⟨n, rfl⟩
-      cases n with
-      | zero => exact Or.inr rfl
-      | succ n =>
-        left
-        rw [D0LSystem.word, Function.iterate_succ_apply]
-        have h1 : G₂.morphism G₂.axiomWord = [] := rfl
-        rw [h1, G₂.morphism.iterate_nil]
-    · rintro (rfl | rfl)
-      · exact ⟨1, rfl⟩
-      · exact ⟨0, rfl⟩
-  refine ⟨{[()]}, {[], [()]}, (isPD0L_singleton [()]).isD0L, ⟨G₂, hG₂⟩, ?_⟩
-  have hmul : ({[()]} * {[], [()]} : _root_.Language Unit) = {[()], [(), ()]} := by
-    ext w
-    rw [_root_.Language.mem_mul]
-    constructor
-    · rintro ⟨x, hx, y, hy, rfl⟩
-      have hx' : x = [()] := hx
-      subst hx'
-      rcases hy with hy' | hy'
-      · have : y = [] := hy'; subst this; exact Or.inl rfl
-      · have : y = [()] := hy'; subst this; exact Or.inr rfl
-    · rintro (rfl | rfl)
-      · exact ⟨[()], rfl, [], Or.inl rfl, rfl⟩
-      · exact ⟨[()], rfl, [()], Or.inr rfl, rfl⟩
-  rw [hmul]
-  exact not_is0L_one_two
+    ∃ L₁ L₂ : _root_.Language Unit, IsPD0L L₁ ∧ IsPD0L L₂ ∧ ¬ Is0L (L₁ * L₂) := by
+  refine ⟨{[()]}, pow2D0L.language, isPD0L_singleton [()],
+    ⟨pow2D0L, pow2D0L_isPropagating, rfl⟩, ?_⟩
+  rintro ⟨G, hG⟩
+  have h2 : [(), ()] ∈ G.language :=
+    hG.symm ▸ _root_.Language.mem_mul.mpr ⟨[()], rfl, [()], ⟨0, rfl⟩, rfl⟩
+  have h3 : [(), (), ()] ∈ G.language :=
+    hG.symm ▸ _root_.Language.mem_mul.mpr ⟨[()], rfl, [(), ()], ⟨1, rfl⟩, rfl⟩
+  have hrules_eq : ∀ r ∈ G.rules (), r = [()] := by
+    intro r hr
+    have hstep : G.Step [(), ()] (r ++ r) := by
+      rw [show ([(), ()] : List Unit) = [()] ++ [()] from rfl, OLSystem.step_append_iff]
+      exact ⟨r, r, hr, hr, rfl⟩
+    have hrr : r ++ r ∈ ({[()]} * pow2D0L.language : _root_.Language Unit) := hG ▸ h2.tail hstep
+    obtain ⟨x, hx, y, hy, hxy⟩ := _root_.Language.mem_mul.mp hrr
+    rw [pow2D0L_language] at hy
+    obtain ⟨m, hm⟩ := hy
+    have hlen : r.length + r.length = 2 ^ m + 1 := by
+      have := congrArg List.length hxy
+      rw [List.length_append, List.length_append, show x = [()] from hx, hm] at this
+      simp at this
+      omega
+    cases m with
+    | zero =>
+      rcases r with _ | ⟨⟨⟩, _ | _⟩
+      · simp at hlen
+      · rfl
+      · simp at hlen
+        omega
+    | succ k =>
+      rw [pow_succ] at hlen
+      omega
+  exact absurd (eq_of_rules_eq_singleton_unit hrules_eq h2 h3) (by decide)
 
-/-- 0L languages are not closed under intersection with regular languages. -/
+/-- Neither 0L nor any of P0L, D0L, PD0L is closed under intersection with regular languages. -/
 theorem not_is0L_closed_inter_regular :
-    ∃ L R : _root_.Language Unit, Is0L L ∧ R.IsRegular ∧ ¬ Is0L (L ⊓ R) := by
-  let G : OLSystem Unit :=
-    ⟨fun () => {[], [()], [(), ()]},
-      fun () => ⟨[], Or.inl rfl⟩,
-      fun () => (Set.finite_singleton []).union
-        ((Set.finite_singleton [()]).union (Set.finite_singleton [(), ()])),
-      [()]⟩
-  have htop : G.language = ⊤ := by
+    ∃ L R : _root_.Language Unit, IsPD0L L ∧ R.IsRegular ∧ ¬ Is0L (L ⊓ R) := by
+  refine ⟨pow2D0L.language, {[()], [(), ()]}, ⟨pow2D0L, pow2D0L_isPropagating, rfl⟩,
+    IsRegular.of_finite ((Set.finite_singleton [()]).union (Set.finite_singleton [(), ()])), ?_⟩
+  have hinter :
+      pow2D0L.language ⊓ ({[()], [(), ()]} : _root_.Language Unit) = {[()], [(), ()]} := by
     ext w
-    refine ⟨fun _ => trivial, fun _ => ?_⟩
-    have hlen : ∀ n, G.Derives [()] (List.replicate n ()) := by
-      intro n
-      induction n with
-      | zero => exact Relation.ReflTransGen.single (Or.inl rfl)
-      | succ n ih =>
-        cases n with
-        | zero => exact .refl
-        | succ n =>
-          refine ih.tail ?_
-          rw [List.replicate_succ, ← List.singleton_append, OLSystem.step_append_iff]
-          have hself : ∀ k, G.Step (List.replicate k ()) (List.replicate k ()) := by
-            intro k
-            induction k with
-            | zero => exact G.step_nil_iff.mpr rfl
-            | succ k ihk =>
-              rw [List.replicate_succ, ← List.singleton_append, OLSystem.step_append_iff]
-              exact ⟨[()], List.replicate k (), Or.inr (Or.inl rfl), ihk, rfl⟩
-          exact ⟨[(), ()], List.replicate n (), Or.inr (Or.inr rfl), hself n, rfl⟩
-    have hw : w = List.replicate w.length () := List.ext_getElem (by simp) fun _ _ _ => rfl
-    exact hw ▸ hlen w.length
-  refine ⟨⊤, {[()], [(), ()]}, ⟨G, htop⟩, isRegular_one_two, ?_⟩
-  simpa using not_is0L_one_two
+    refine ⟨And.right, ?_⟩
+    rintro (rfl | rfl)
+    · exact ⟨⟨0, rfl⟩, Or.inl rfl⟩
+    · exact ⟨⟨1, rfl⟩, Or.inr rfl⟩
+  rw [hinter]
+  exact not_is0L_one_two
 
 /-- Neither 0L nor any of P0L, D0L, PD0L is closed under propagating word morphisms. -/
 theorem not_is0L_closed_image :
