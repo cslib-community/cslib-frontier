@@ -8791,6 +8791,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCro
 public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
+public import CslibFrontier.Foundations.Combinatorics.Additive.CyclicBasis
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootValuation
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayout
@@ -10315,6 +10316,7 @@ public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.EndpointCh
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolSteps
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.BalancedEncoding
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingExecute
+public import CslibFrontier.Foundations.Combinatorics.Additive.CyclicLabels
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.SharpFilterOrder
 public import CslibFrontier.Languages.Electrical.NetlistEdit
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.BlockBounds
@@ -11906,6 +11908,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reingold
+public import CslibFrontier.Foundations.Combinatorics.Additive.CyclicBasisBounds
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.Layout
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.RecordRun
 public import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
