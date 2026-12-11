@@ -437,7 +437,7 @@ theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
   exact ⟨hff, ⟨hff, hash⟩, hprog.faultFree, hprog.peakFrontierLe, hexp,
     (expectedRandCalls_le_expectedTime w₂ p ⟨0, tgt⟩).trans hexp, heq_fib⟩
 
-/-! ## Section 6: Adaptive-adversary resizable lifting (`compileRCodeRand`) -/
+/-! ## Adaptive-adversary resizable lifting (`compileRCodeRand`) -/
 
 private noncomputable def haltedReachSet {B : Basis} {n : ℕ} (w : ℕ) (p : RProgram B n)
     (E : Set (RCfg n)) (pc : ℕ) (y : RData n) : ℝ≥0∞ :=
@@ -1592,31 +1592,6 @@ private theorem rMulti_rSimPred {isExact : Bool} {C a r base S_peak w₁ w₂ ma
       fun isU cond body heq x b r hs => rSim_mono ((ih hbits).2 isU cond body heq x b r hs)
         (tsub_le_tsub_right hle sC) fun _ _ _ ⟨y, hy, h⟩ => ⟨y, hPQ y hy, h⟩⟩
 
-private theorem rSingleRel_set {r base w₁ w₂ : ℕ} (hle : w₁ ≤ w₂) {d s : Fin r}
-    {x₀ : RData r} {t : RData (rSingleRegs r)} (hr : RSingleRel r base w₁ w₂ x₀ t)
-    (hfit : Fits w₁ (x₀.regs s)) (v : ℕ) (hv : v ≤ x₀.regs s) :
-    RSingleRel r base w₁ w₂ (x₀.set d v) (t.set (Fin.castAdd 3 (singleReg r d)) v) := by
-  have hv1 : Fits w₁ v := hfit.of_le hv
-  refine ⟨hr.src_bounded.set hv1, hr.tgt_bounded.set (hv1.mono hle), ?_, hr.frontier_eq, ?_⟩
-  · have hcm : (t.set (Fin.castAdd 3 (singleReg r d)) v).toData.comap (Fin.castAdd 3) =
-        (t.toData.comap (Fin.castAdd 3)).set (singleReg r d) v := by
-      ext i
-      · change Function.update t.regs (Fin.castAdd 3 (singleReg r d)) v (Fin.castAdd 3 i) =
-          Function.update (fun j => t.regs (Fin.castAdd 3 j)) (singleReg r d) v i
-        rcases eq_or_ne i (singleReg r d) with rfl | hne
-        · simp
-        · rw [Function.update_of_ne hne, Function.update_of_ne fun he =>
-            hne (Fin.castAdd_injective _ _ he)]
-      · rfl
-    rw [hcm]
-    exact singleRel_set hle hr.data_rel d hv1
-  · change Function.update t.regs _ v (rSingleSizeReg r) = x₀.frontier
-    rw [Function.update_of_ne fun he => by
-      have := congrArg Fin.val he
-      simp [singleReg, singleRegs] at this
-      omega]
-    exact hr.size_eq
-
 private theorem rSingle_cond_iff {r base w₁ w₂ n : ℕ} {f : Fin (rSingleRegs r) → Fin n}
     (cond : Cond r) {y : RData r} {u : RData n} (hru : RSingleRel r base w₁ w₂ y (u.comap f)) :
     ((cond.rename (Fin.castAdd 3 ∘ singleReg r)).rename f).Holds u.toData ↔ cond.Holds y.toData :=
@@ -1645,7 +1620,7 @@ private theorem rSingle_of_demonic {isExact : Bool} {r base L_pk S_out k w₁ w�
         hrt.frontier_eq.trans_le (Nat.add_le_add_left (packedWords_mono hx₁ le_rfl) base)
       have hreg1 : t₁.regs (Fin.castAdd 3 (singleReg r s)) = x₁.regs s := hrt.data_rel.reg_eq s
       exact (RDemonicExec.rand hfr1 (hreg1 ▸ hfit₁.mono hle) fun v hv =>
-        ⟨x₁.set d v, hQ v (hreg1 ▸ hv), rSingleRel_set hle hrt hfit₁ v (hreg1 ▸ hv),
+        ⟨x₁.set d v, hQ v (hreg1 ▸ hv), rSingle_set_reg hle hrt d (hfit₁.of_le (hreg1 ▸ hv)),
           fun _ _ => rfl⟩).mono (by norm_num [rSingleStepFactor]) fun _ h => h) hr hd
   have hs : RSim w₂ (base + packedWords S_out w₁ w₂)
       (fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
@@ -1751,7 +1726,7 @@ private theorem rSingle_rSim {isExact : Bool} {r base S_peak w₁ w₂ n : ℕ}
       · rfl
       · rfl
     rw [hcm]
-    exact rSingleRel_set hle hr hfit k.val (Nat.le_of_lt_succ k.isLt)
+    exact rSingle_set_reg hle hr d (hfit.of_le (Nat.le_of_lt_succ k.isLt))
   | mono _ hT ih =>
     intro S_out hSo hfitO x hxb hr
     exact rSim_mono (ih S_out hSo hfitO x hxb hr) (mul_le_mul_right hT _) fun _ _ _ h => h
@@ -2004,12 +1979,6 @@ private theorem compileRCodeRand_sim_grow {isExact : Bool} {C a r base S_peak w�
       t₁ μ (rSingleStepFactor * T + (r * (13 * D + 25) : ℕ)) := by
   let cap := oversampleCap C a
   let D := 3 * cap
-  have hszIdxS : rBidirSingleMap r cap (rSingleSizeReg r) =
-      ⟨bidirRegs r cap, by dsimp [rBidirRegs]; omega⟩ :=
-    Fin.ext (by dsimp [rBidirSingleMap, rSingleSizeReg]; simp)
-  have hszIdxM : rBidirMultiMap r cap (rMultiSizeReg r D) =
-      ⟨bidirRegs r cap, by dsimp [rBidirRegs]; omega⟩ :=
-    Fin.ext (by simp [rBidirMultiMap, rMultiSizeReg, D])
   obtain ⟨u, hrup, hub, hupm, hsu⟩ := rBidir_unpackAllRegs_exec hw₂ hle ht₁b hfr0 hrel₁
   let RelOut (y : RData r) (w : RData (rBidirRegs r cap)) : Prop :=
     w.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (w.comap (rBidirMultiMap r cap)) ∧
@@ -2022,32 +1991,12 @@ private theorem compileRCodeRand_sim_grow {isExact : Bool} {C a r base S_peak w�
     rSim_seq (rSingle_rSim (rBidirSingleMap_injective r cap) (by omega) hle hfitEnd h u hub hsu)
       (μ₂ := fun y => PMF.pure y) (T₂ := fun _ => (r * (3 * D + 8) : ℕ)) fun y hy v
         ⟨hvb, hvr, hvm⟩ => by
-      have hcm : (v.comap (rBidirSingleMap r cap)).toData.comap (Fin.castAdd 3) =
-          (v.comap (Fin.castAdd 3)).toData.comap (bidirSingleMap r cap) :=
-        Data.ext (funext fun k => by simp [rBidirSingleMap, k.isLt]) rfl
-      obtain ⟨pk, hpk, hpkb, hpkm, hpkrel⟩ :=
-        packAllRegsCode_exec hw₂ (cap_mul_le hC) (hvb.1.comap (Fin.castAdd 3)) (hcm ▸ hvr.data_rel)
-      obtain ⟨hrpk, hwb, hwsz⟩ := rBidir_lift_regOnly (packAllRegsCode_isRegOnlyCode r D) hvb
+      obtain ⟨wFin, hrpk, hwb, hpkm, hwrel⟩ := rBidir_packAllRegs_exec hw₂ (cap_mul_le hC) hvb
         (hvr.frontier_eq ▸ Nat.add_le_add_left
-          (packedWords_mono (h.post_frontier_le y hy) le_rfl) base)
-        hpk hpkb hpkm
-      refine rSim_of_demonic (Rel := RelOut) (hrpk.mono le_rfl fun w hw => ?_)
-      subst hw
-      have hcm2 : ((RData.extend (Fin.castAdd 3) ⟨pk.regs, pk.mem, v.frontier⟩ v).comap
-          (rBidirMultiMap r cap)).toData.comap (Fin.castAdd 1) = pk.comap (Fin.castAdd r) :=
-        Data.ext (funext fun k => by
-          have hkeq : rBidirMultiMap r cap (Fin.castAdd 1 k) = Fin.castAdd 3 (Fin.castAdd r k) :=
-            Fin.ext (by simp [rBidirMultiMap, k.isLt])
-          change (RData.extend (Fin.castAdd 3) _ v).regs _ = _
-          rw [hkeq]
-          exact RData.extend_regs_apply (Fin.castAdd_injective (bidirRegs r cap) 3) _ _ _) rfl
-      exact ⟨hwb, ⟨hvr.src_bounded, hwb.comap _, hcm2 ▸ hpkrel, hvr.frontier_eq, by
-        change (RData.extend (Fin.castAdd 3) _ v).regs (rBidirMultiMap r cap (rMultiSizeReg r D)) =
-          y.frontier
-        rw [hszIdxM]
-        exact hwsz.trans (hszIdxS ▸ hvr.size_eq)⟩,
+          (packedWords_mono (h.post_frontier_le y hy) le_rfl) base) hvr
+      exact rSim_of_demonic (Rel := RelOut) (hrpk.mono le_rfl fun w hw => hw ▸ ⟨hwb, hwrel,
         fun addr ha => (congrFun hpkm addr).trans
-          ((hvm addr ha).trans ((congrFun hupm addr).trans (congrFun ht₁m addr)))⟩
+          ((hvm addr ha).trans ((congrFun hupm addr).trans (congrFun ht₁m addr)))⟩)
   have hseq : RSim w₂ (base + packedWords S_peak w₁ w₂) RelOut _ t₁
       ((PMF.pure src).bind fun _ => μ.bind PMF.pure) _ :=
     rSim_seq (rSim_of_demonic (Rel := fun _ v => v = u) (y := src) hrup) fun _ _ v hv => by
