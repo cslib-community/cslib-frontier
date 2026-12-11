@@ -45,8 +45,9 @@ Abe–Okamoto scheme (`pbsWordROMScheme`) over a `PrimeOrderGroupFamily` `F`.
   `PbsForkPassInput`, `encPbsForkPassInput`: transcript, bank, and pass-input records with
   `enc_structure` encodings (reusing `SchnorrForkEntry` and `SchnorrForkState` from
   `SchnorrSignature.ForkPass`).
-* `pbsTranscriptWords`, `pbsSampledTranscript`, `pbsSampledSimulate`, `pbsForkPass`:
-  simulated-transcript sampler and single native strict-PPT forking pass.
+* `pbsTranscriptWords`, `pbsSampledTranscript`, `pbsSampledSimulate`, `pbsForkStep`,
+  `pbsForkRun`, `pbsForkFinish`, `pbsForkPass`: simulated-transcript sampler and single native
+  strict-PPT forking pass (mirroring `SchnorrSignature.ForkPass`).
 
 ## Main results
 
@@ -118,14 +119,14 @@ enc_structure encPbsForkPassInput : PbsForkPassInput where
 /-! ### Simulated transcripts -/
 
 /-- Canonical word encoding of a typed `pbsWordSigma` transcript. -/
-def pbsTranscriptWords (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ} :
+@[expose] def pbsTranscriptWords (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ} :
     ((F.Carrier d × CommitPair (F.Carrier d)) × BitString m × PbsSignatureWord) →
       PbsForkTranscript
   | ((z, cm), chal, sig) =>
     ⟨F.toPbsCommitPairWord d cm, F.encode d z, List.ofFn chal, encPbsSignatureWord sig⟩
 
 /-- Strict-PPT sampler of simulated `PbsForkTranscript` on public `(pk, z)` word pair. -/
-noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+@[expose] noncomputable def pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (pkz : List Bool) (w : ℕ) : ProbComp PbsForkTranscript := do
   let sc ← F.pbsSampleSignerCoins n d
   let eps ← BitString.sampleList w
@@ -143,7 +144,7 @@ theorem isPPTOn_pbsSampledTranscript (F : PrimeOrderGroupFamily) :
   realize_ppt [pbsSampledTranscript]
 
 /-- Typed simulator law induced by `pbsSampleSignerCoins`. -/
-noncomputable def pbsSampledSimulate (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+@[expose] noncomputable def pbsSampledSimulate (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {m : ℕ} (hm : 2 ^ m ≤ F.order d) (y : F.Carrier d × F.Carrier d) (eps : BitString m) :
     PMF ((F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord) :=
   (ProbComp.eval (F.pbsSampleSignerCoins n d)).map fun scW =>
@@ -241,7 +242,7 @@ theorem eval_pbsSampledTranscript (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.D
 /-- One step of the native forking pass. Signing calls program
 `encPbsHashInput (tr.cm, tr.tag, msg)` with `tr.challenge`, log `msg`, and return `tr.signature`.
 Hash calls delegate to `schnorrForkStep`. Every call increments `used`. -/
-private def pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
+@[expose] def pbsForkStep (banks : PbsForkBanks) (request : Bool × List Bool)
     (state : SchnorrForkState) : List Bool × SchnorrForkState :=
   if request.1 then
     schnorrForkStep ⟨[], banks.answers⟩ (true, request.2) state
@@ -260,7 +261,7 @@ private theorem computableInPolyTime_pbsForkStep :
   realize_ppt [pbsForkStep]
 
 /-- Run the guarded saved-coin replay against `pbsForkStep` from the empty state. -/
-private noncomputable def pbsForkRun {k : ℕ} {Control : Type}
+@[expose] noncomputable def pbsForkRun {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (input : PbsForkPassInput) : ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
   (OracleComp.interpret
@@ -375,7 +376,10 @@ private theorem isPPTOn_pbsForkRun {k : ℕ} {Control : Type} [Finite Control]
 
 /-! ### Final check and native pass -/
 
-private def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List Bool)
+/-- Final check of one Abe–Okamoto native forking pass: decode the output pair, reconstruct the
+commitment and hash point, look up or draw the challenge, verify the signature on a fresh message,
+and return the fork index code (`0` on failure), challenge, and signature word. -/
+@[expose] def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List Bool)
     (answers : List (List Bool)) (out : (List Bool × List Bool) × SchnorrForkState) :
     ℕ × List Bool × PbsSignatureWord :=
   let ((msg, rawSig), state) := out
@@ -392,7 +396,7 @@ private def pbsForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pkz : List B
     challenge, sigW)
 
 /-- One native pass of the Abe–Okamoto forking reduction. -/
-noncomputable def pbsForkPass (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
+@[expose] noncomputable def pbsForkPass (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (d : F.Desc) (input : PbsForkPassInput) : ProbComp (ℕ × List Bool × PbsSignatureWord) :=
   pbsForkFinish F d input.publicKey input.banks.answers <$>

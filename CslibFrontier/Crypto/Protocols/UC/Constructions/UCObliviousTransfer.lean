@@ -115,10 +115,10 @@ receiver `1` submits `b`, the adversary aborts, and receiver `1` checks for `som
 
 private theorem runFrom_fixedCRS_honest (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (α y : ZMod (F.order desc)) (msgs : OTMessages Bool) (b : Bool) :
-    let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
+    let crs := crsOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
     ((pvwFixedCRSMachine F desc crs ∅).run (honestPVWOTEnv msgs b 0 [])).eval = PMF.pure true := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  let crs := pvwCRSOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
+  let crs := crsOfExponents F.toPrimeOrderGroupFamily desc α y (α * y)
   let M := pvwFixedCRSMachine F desc crs ∅
   change Machine.closeEval (M.link (honestPVWOTEnv msgs b 0 [])) = _
   simp only [Machine.link, honestPVWOTEnv, Machine.runFrom_bind, Machine.runFrom_query,
@@ -150,7 +150,7 @@ theorem eval_exec_pvwOT_honest_complete_ideal (F : DecodablePrimeOrderGroupFamil
   simp only [PMF.bind_bind, PMF.pure_bind]
   have h : ∀ α y : ZMod (F.order (d κ)),
       ((pvwFixedCRSMachine F (d κ)
-        (pvwCRSOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) ∅).run
+        (crsOfExponents F.toPrimeOrderGroupFamily (d κ) α y (α * y)) ∅).run
           (honestPVWOTEnv msgs b κ z)).eval = PMF.pure true :=
     fun α y => runFrom_fixedCRS_honest F (d κ) α y msgs b
   simp only [h, PMF.bind_const]
@@ -166,7 +166,7 @@ theorem eval_exec_pvwOT_abort_complete_ideal (F : DecodablePrimeOrderGroupFamily
       PMF.pure true := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   rw [exec_dummyAdversary, eval_exec_pvwOTProtocolIdeal_eq_fixedCRS]
-  have h : ∀ crs : PVWCRS,
+  have h : ∀ crs : CRSTriple,
       ((pvwFixedCRSMachine F (d κ) crs ∅).run (abortPVWOTEnv msgs b κ z)).eval = PMF.pure true := by
     intro crs
     change Machine.closeEval ((pvwFixedCRSMachine F (d κ) crs ∅).link
