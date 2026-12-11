@@ -1065,16 +1065,6 @@ theorem PerfectSemiHonestPrivateLe.toPerfectMaliciousSecure {m : ℕ} {spec : Mu
     patchOptInput_some_self, Option.getD_some, pmf_norm]
   rfl
 
-/-- Statistical semi-honest privacy with error `ε : ℝ≥0∞` for all static coalitions `I`
-(matching `PerfectSemiHonestPrivate`'s `(idealJoint, realJoint)` order). -/
-@[expose] def StatisticallySemiHonestPrivate {m : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule m spec} {In Coins Out : Fin m → Type}
-    (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec)
-    (f : MPC.Functionality m In Out)
-    (S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I) (ε : ℝ≥0∞) : Prop :=
-  ∀ (I : Finset (Fin m)) (x : (i : Fin m) → In i),
-    CloseTo (ProbComp.eval (idealJoint f I (S I) x)) (proto.realJoint W I x) ε
-
 /-- Threshold (`t`-private) statistical semi-honest privacy with error `ε : ℝ≥0∞`. -/
 @[expose] def StatisticallySemiHonestPrivateLe {m : ℕ} {spec : MultiOracleSpec}
     {sc : Schedule m spec} {In Coins Out : Fin m → Type} (t : ℕ)
@@ -1083,26 +1073,6 @@ theorem PerfectSemiHonestPrivateLe.toPerfectMaliciousSecure {m : ℕ} {spec : Mu
     (S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I) (ε : ℝ≥0∞) : Prop :=
   ∀ (I : Finset (Fin m)), I.card ≤ t → ∀ (x : (i : Fin m) → In i),
     CloseTo (ProbComp.eval (idealJoint f I (S I) x)) (proto.realJoint W I x) ε
-
-/-- Perfect semi-honest privacy implies `0`-statistical semi-honest privacy. -/
-theorem PerfectSemiHonestPrivate.statisticallyPrivate {m : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule m spec} {In Coins Out : Fin m → Type}
-    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : MPC.Functionality m In Out}
-    {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
-    (h : PerfectSemiHonestPrivate proto W f S) :
-    StatisticallySemiHonestPrivate proto W f S 0 :=
-  fun I x => by rw [h I x]; exact CloseTo.refl _
-
-/-- Threshold perfect semi-honest privacy implies threshold `0`-statistical privacy. -/
-theorem PerfectSemiHonestPrivateLe.statisticallyPrivateLe {m : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule m spec} {In Coins Out : Fin m → Type} {t : ℕ}
-    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : MPC.Functionality m In Out}
-    {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
-    (h : PerfectSemiHonestPrivateLe t proto W f S) :
-    StatisticallySemiHonestPrivateLe t proto W f S 0 :=
-  fun I hI x => by rw [h I hI x]; exact CloseTo.refl _
 
 end PassiveBridge
 

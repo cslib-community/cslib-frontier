@@ -56,7 +56,7 @@ intermediate idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid step motivated by
   19th Annual ACM Symposium on Theory of Computing (STOC '87), pp. 218–229, ACM (1987),
   doi:10.1145/28395.28420 [GoldreichMicaliWigderson1987].
 * O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*, Cambridge University
-  Press (2004), Section 7.4.3 and Section 7.5.3, doi:10.1017/CBO9780511721656 [Goldreich2004].
+  Press (2004), Chapter 7, doi:10.1017/CBO9780511721656 [Goldreich2004].
 -/
 
 public section

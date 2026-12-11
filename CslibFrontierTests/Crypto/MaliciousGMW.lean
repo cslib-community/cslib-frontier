@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
-
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
@@ -16,8 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 
 Concrete boundary and cheating witnesses for `Cslib.Crypto.Protocols.MPC.MaliciousGMW`:
 
-1. Positive `(true, true)` delivery (`honestOut 1 = some true`) and empty-coalition `C = ∅`
-   delivery (`o.Delivered`) for `realHybridExec twoPartyAndProtocol ot14World`.
+1. Positive `(true, true)` honest delivery (`honestOut 1 = some true`) for `twoPartyAndProtocol`.
 2. Concrete cheating adversary failing `fZKProveVerify` (`= false`) on `twoPartyMulProtocol`,
    triggering unanimous `o.Aborted` (`witness_maliciousGMW_cheating_zk_abort`).
 3. Concrete Phase-1 `none` refusal abort and Phase-2 `ok2 = false` coin-toss abort triggering
@@ -85,18 +83,13 @@ noncomputable def phase2AbortAdversary :
       (fun _ => PMF.pure ()) (fun _ _ => PMF.pure ())
       (.done fun _ => PMF.pure (fun _ => false, ()))
 
-/-- Witness 1: positive `(true, true)` honest delivery (`honestOut 1 = some true`) and `C = ∅`
-unconditional delivery (`o.Delivered`) for `twoPartyAndProtocol`. -/
+/-- Witness 1: positive `(true, true)` honest delivery (`honestOut 1 = some true`) for
+`twoPartyAndProtocol`. -/
 theorem witness_maliciousGMW_honest_delivery :
-    (∀ o ∈ (realHybridExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
+    ∀ o ∈ (realHybridExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
         (honestAdversary twoPartyAndProtocol ({0} : Finset (Fin 2))) (fun _ => true)).support,
-      o.honestOut 1 (by decide) = some true) ∧
-    (∀ (A : ActiveAdversary twoPartyAndProtocol (∅ : Finset (Fin 2)) Unit)
-        (o : ExecutionOutcome (Fin 2) (fun _ => Bool) (∅ : Finset (Fin 2)) Unit),
-      o ∈ (realHybridExec twoPartyAndProtocol ot14World ∅ A (fun _ => true)).support →
-      o.Delivered) := by
-  refine ⟨fun o ho => ?_,
-    fun A o ho => idealHybrid_correct_empty twoPartyAndProtocol ot14World A _ ho⟩
+      o.honestOut 1 (by decide) = some true := by
+  intro o ho
   rw [realHybridExec_honestAdversary, PMF.mem_support_map_iff] at ho
   rcases ho with ⟨⟨_, outs⟩, hsup, rfl⟩
   have hmem :
@@ -120,54 +113,42 @@ theorem witness_maliciousGMW_cheating_zk_abort :
         cheatingZKAdversary (fun _ => (false, false))).support, o.Aborted := by
   intro o ho
   rw [realHybridExec_eq] at ho
-  simp only [cheatingZKAdversary] at ho
+  simp only [cheatingZKAdversary, Option.isSome_some, implies_true, ↓reduceDIte,
+    allCorruptTrue, decide_true, ↓reduceIte, pmf_norm] at ho
   rw [PMF.mem_support_bind_iff] at ho
-  rcases ho with ⟨⟨comC, st1⟩, h1, ho⟩
-  rw [PMF.mem_support_pure_iff] at h1
-  rcases h1 with ⟨rfl, rfl⟩
-  split_ifs at ho with hcom
-  · rw [PMF.mem_support_bind_iff] at ho
-    rcases ho with ⟨comR, _, ho⟩
-    rw [PMF.mem_support_bind_iff] at ho
-    rcases ho with ⟨⟨ok2, st2⟩, h2, ho⟩
-    rw [PMF.mem_support_pure_iff] at h2
-    rcases h2 with ⟨rfl, rfl⟩
-    split_ifs at ho with hok2
-    · dsimp only [twoPartyMulProtocol] at ho
-      rw [execSteps_oracle, PMF.pure_bind] at ho
-      dsimp only at ho
-      split_ifs at ho with hhall
-      · exfalso
-        have h00 : (Function.Embedding.refl (Fin 2)) 0 ∈ ({0} : Finset (Fin 2)) := by decide
-        have h0 := hhall.2 0
-        dsimp only [resolveGuard] at h0
-        simp only [h00, ↓reduceDIte] at h0
-        erw [verifyHybrid_apply] at h0
-        have hp0 : patchInput ({0} : Finset (Fin 2)) (fun _ => (false, false))
-            (fun i => (some (false, false)).get (hcom i))
-            ((Function.Embedding.refl (Fin 2)) 0) = (false, false) := by
-          rw [Function.Embedding.refl_apply, patchInput_mem _ _ _ (by decide)]
-          rfl
-        erw [hp0] at h0
-        have hne : ∀ b : Bool,
-            (fun _ : Fin 4 => true) ≠ twoPartyMulQuery 0 ((false, false), b) := by
-          intro b heq
-          cases b
-          · have h := congrFun heq 0
-            simp only [twoPartyMulQuery, twoPartyMulResidual, fin4ToBoolPair] at h
-            erw [Fin.cases_zero] at h
-            exact absurd h (by decide)
-          · have h := congrFun heq 3
-            simp only [twoPartyMulQuery, twoPartyMulResidual, fin4ToBoolPair] at h
-            erw [Fin.cases_zero] at h
-            exact absurd h (by decide)
-        erw [fZKProveVerify_eq_false_of_ne (hne _)] at h0
-        simp at h0
-      · rw [PMF.mem_support_map_iff] at ho
-        rcases ho with ⟨a, _, rfl⟩
-        exact fun _ _ => rfl
-    · exfalso; exact hok2 (by simp)
-  · exfalso; exact hcom fun _ => rfl
+  rcases ho with ⟨comR, _, ho⟩
+  dsimp only [twoPartyMulProtocol] at ho
+  rw [execSteps_oracle, PMF.pure_bind] at ho
+  dsimp only at ho
+  split_ifs at ho with hhall
+  · exfalso
+    have h00 : (Function.Embedding.refl (Fin 2)) 0 ∈ ({0} : Finset (Fin 2)) := by decide
+    have h0 := hhall.2 0
+    dsimp only [resolveGuard] at h0
+    simp only [h00, ↓reduceDIte] at h0
+    erw [verifyHybrid_apply] at h0
+    have hp0 : patchInput ({0} : Finset (Fin 2)) (fun _ => (false, false))
+        (fun i => (some (false, false)).get (by rfl))
+        ((Function.Embedding.refl (Fin 2)) 0) = (false, false) := by
+      rw [Function.Embedding.refl_apply, patchInput_mem _ _ _ (by decide)]
+      rfl
+    erw [hp0] at h0
+    have hne : ∀ b : Bool, (fun _ : Fin 4 => true) ≠ twoPartyMulQuery 0 ((false, false), b) := by
+      intro b heq
+      cases b
+      · have h := congrFun heq 0
+        simp only [twoPartyMulQuery, twoPartyMulResidual, fin4ToBoolPair] at h
+        erw [Fin.cases_zero] at h
+        exact absurd h (by decide)
+      · have h := congrFun heq 3
+        simp only [twoPartyMulQuery, twoPartyMulResidual, fin4ToBoolPair] at h
+        erw [Fin.cases_zero] at h
+        exact absurd h (by decide)
+    erw [fZKProveVerify_eq_false_of_ne (hne _)] at h0
+    simp at h0
+  · rw [PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨a, _, rfl⟩
+    exact fun _ _ => rfl
 
 /-- Witness 2b: both Phase-1 refusal (`phase1AbortAdversary`) and Phase-2 coin-toss abort
 (`phase2AbortAdversary`) trigger `o.Aborted`. -/
@@ -176,36 +157,22 @@ theorem witness_maliciousGMW_phase12_abort :
         phase1AbortAdversary (fun _ => (false, false))).support, o.Aborted) ∧
     (∀ o ∈ (realHybridExec twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
         phase2AbortAdversary (fun _ => (false, false))).support, o.Aborted) := by
+  have : Nonempty ({0} : Finset (Fin 2)) := ⟨⟨0, by decide⟩⟩
   refine ⟨fun o ho => ?_, fun o ho => ?_⟩
   · rw [realHybridExec_eq] at ho
-    simp only [phase1AbortAdversary] at ho
-    rw [PMF.mem_support_bind_iff] at ho
-    rcases ho with ⟨⟨comC, st1⟩, h1, ho⟩
-    rw [PMF.mem_support_pure_iff] at h1
-    rcases h1 with ⟨rfl, rfl⟩
-    split_ifs at ho with hcom
-    · exfalso; simp at hcom
-    · rw [PMF.mem_support_map_iff] at ho
-      rcases ho with ⟨a, _, rfl⟩
-      exact fun _ _ => rfl
+    simp only [phase1AbortAdversary, PMF.pure_bind, Option.isSome_none, Bool.false_eq_true,
+      forall_const, ↓reduceDIte] at ho
+    rw [PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨_, _, rfl⟩
+    exact fun _ _ => rfl
   · rw [realHybridExec_eq] at ho
-    simp only [phase2AbortAdversary] at ho
+    simp only [phase2AbortAdversary, PMF.pure_bind, Option.isSome_some, implies_true,
+      ↓reduceDIte] at ho
     rw [PMF.mem_support_bind_iff] at ho
-    rcases ho with ⟨⟨comC, st1⟩, h1, ho⟩
-    rw [PMF.mem_support_pure_iff] at h1
-    rcases h1 with ⟨rfl, rfl⟩
-    split_ifs at ho with hcom
-    · rw [PMF.mem_support_bind_iff] at ho
-      rcases ho with ⟨comR, _, ho⟩
-      rw [PMF.mem_support_bind_iff] at ho
-      rcases ho with ⟨⟨ok2, st2⟩, h2, ho⟩
-      rw [PMF.mem_support_pure_iff] at h2
-      rcases h2 with ⟨rfl, rfl⟩
-      split_ifs at ho with hok2
-      · exfalso; simp at hok2
-      · rw [PMF.mem_support_map_iff] at ho
-        rcases ho with ⟨a, _, rfl⟩
-        exact fun _ _ => rfl
-    · exfalso; exact hcom fun _ => rfl
+    rcases ho with ⟨_, _, ho⟩
+    simp only [allCorruptTrue, Bool.false_eq_true, forall_const, decide_false, ↓reduceIte] at ho
+    rw [PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨_, _, rfl⟩
+    exact fun _ _ => rfl
 
 end CslibFrontierTests.Crypto.MaliciousGMW

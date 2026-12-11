@@ -56,12 +56,16 @@ hybrid-model step motivated by [GoldreichMicaliWigderson1987] and [Goldreich2004
   `i`'s delivered history `recon i` (including received point-to-point messages and `Ω` outputs) as
   an authenticated statement parameter, and enforces `F_ZK^Ω` on point-to-point messages iff
   `sender ∈ C ∧ receiver ∉ C` (so co-corrupted point-to-point messages between corrupted parties
-  never trigger global honest-party aborts). Instantiating authenticated/broadcast channels and
-  authenticated oracle outputs as in [Goldreich2004] Vol. 2 §§7.4.3, 7.5.3 remains open under
-  `#1212`.
+  never trigger global honest-party aborts). By contrast, `.oracle` checks `parties s ∈ C`
+  unconditionally, so an invalid candidate on a purely corrupted oracle call aborts honest parties;
+  `UncompiledAdversary` also reuses `ActiveStrategy`, excluding corrupted-to-corrupted `.message`
+  deviations. Compiling authenticated/broadcast channels, commitments, coin tossing, and ZK proofs
+  down to oblivious transfer (`ot14Spec`) remains open under `#1212`.
 * Enforces **unanimous** abort (`fun _ _ => none`), excluding selective abort on `m ≥ 3` parties.
-* Citations to [GoldreichMicaliWigderson1987] rest on DOI bibliographic metadata only; internal
-  section or theorem numbers of the conference proceedings are not claimed.
+* Citations to [GoldreichMicaliWigderson1987] and [Goldreich2004] rest on metadata and
+  chapter-level background only; internal subsection or theorem locators in [Goldreich2004]
+  Chapter 7 are not independently audited here (`F_ZK^Ω` authentication is a model choice, not a
+  claim of [Goldreich2004]).
 
 ## References
 
@@ -69,7 +73,7 @@ hybrid-model step motivated by [GoldreichMicaliWigderson1987] and [Goldreich2004
   19th Annual ACM Symposium on Theory of Computing (STOC '87), pp. 218–229, ACM (1987),
   doi:10.1145/28395.28420 [GoldreichMicaliWigderson1987].
 * O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*, Cambridge University
-  Press (2004), Section 7.4.3 and Section 7.5.3, doi:10.1017/CBO9780511721656 [Goldreich2004].
+  Press (2004), Chapter 7, doi:10.1017/CBO9780511721656 [Goldreich2004].
 -/
 
 public section
@@ -285,7 +289,8 @@ theorem verifyHybrid_apply {m : ℕ} (In Coins : Fin m → Type) (i : Fin m) {St
     (val : Val) (extra : In i × Coins i) :
     verifyHybrid In Coins i xi ri recon nextFn val extra =
       fZKProveVerify xi ri recon nextFn val extra.1 extra.2 := by
-  unfold verifyHybrid; rfl
+  unfold verifyHybrid
+  rfl
 
 /-- Vacuous verification predicate for uncompiled `Ω`-only active execution. -/
 def verifyUncompiled {m : ℕ} (In Coins : Fin m → Type) : StepVerify In Coins (fun _ => Unit) :=
@@ -295,7 +300,8 @@ def verifyUncompiled {m : ℕ} (In Coins : Fin m → Type) : StepVerify In Coins
 theorem verifyUncompiled_eq {m : ℕ} (In Coins : Fin m → Type) (i : Fin m) {StateI Val : Type}
     (xi : In i) (ri : Coins i) (recon : In i → Coins i → StateI) (nextFn : StateI → Val) :
     verifyUncompiled In Coins i xi ri recon nextFn = fun _ _ => true := by
-  unfold verifyUncompiled; rfl
+  unfold verifyUncompiled
+  rfl
 
 /-- Unified Phase-3 active step evaluator for `steps : Steps State Out sc` parameterized by
 verification predicate `verify`. -/
@@ -455,7 +461,8 @@ theorem realHybridExec_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m sp
                 (A.onAbort2 st2).map fun a => ⟨fun _ _ => none, a⟩
         else
           (A.onAbort1 st1).map fun a => ⟨fun _ _ => none, a⟩ := by
-  unfold realHybridExec; rfl
+  unfold realHybridExec
+  rfl
 
 /-- Packaging `realHybridExec` directly as an `MPC.Malicious.RealModel.{0, 1}`. -/
 @[expose] noncomputable def idealHybridRealModel {m : ℕ} {spec : MultiOracleSpec}
@@ -494,7 +501,8 @@ theorem realHybridExecNoCT_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule 
               (patchInput C rHon r'C) (fun _ xi ri => (xi, ri)) A.phase3 st
         else
           (A.onAbort st).map fun a => ⟨fun _ _ => none, a⟩ := by
-  unfold realHybridExecNoCT; rfl
+  unfold realHybridExecNoCT
+  rfl
 
 /-- Real execution of an uncompiled protocol in the `Ω`-only model
 (without `F_Com`/`F_CT`/`F_ZK^Ω`). -/
@@ -517,7 +525,8 @@ theorem uncompiledRealExec_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule 
         (A.init (C.restrict x) (C.restrict r)).bind fun stA =>
           execSteps (verifyUncompiled In Coins) proto.steps W x r (fun _ xi ri => (xi, ri))
             A.strategy stA := by
-  unfold uncompiledRealExec; rfl
+  unfold uncompiledRealExec
+  rfl
 
 /-! ### Canonical Honest Strategy (`honestAdversary`) -/
 
@@ -569,6 +578,15 @@ noncomputable def honestAdversary {m : ℕ} {spec : MultiOracleSpec} {sc : Sched
   onAbort2 _ := PMF.pure ()
   phase3 := honestRoundStrategy proto.steps C
 
+private theorem resolveGuard_honest {m : ℕ} {In Coins : Fin m → Type} (i : Fin m)
+    {StateI Val : Type} (p : Prop) [Decidable p]
+    (xi : In i) (ri : Coins i) (recon : In i → Coins i → StateI) (nextFn : StateI → Val) :
+    resolveGuard p (nextFn (recon xi ri))
+      (fun _ => some (nextFn (recon xi ri), xi, ri))
+      (verifyHybrid In Coins i xi ri recon nextFn) =
+      some (nextFn (recon xi ri)) := by
+  by_cases hp : p <;> simp [resolveGuard, verifyHybrid, fZKProveVerify, hp]
+
 /-- Honest Phase-3 execution (`honestRoundStrategy`) passes every `F_ZK^Ω` proof with probability
 `1`, never aborts, and matches `steps.evalWith W` on `(comX, comR)` identically. -/
 theorem realSteps_honestRoundStrategy {m : ℕ} {spec : MultiOracleSpec}
@@ -587,52 +605,23 @@ theorem realSteps_honestRoundStrategy {m : ℕ} {spec : MultiOracleSpec}
     rename_i sender receiver Msg sc'
     dsimp only [honestRoundStrategy]
     rw [execSteps_message, PMF.pure_bind]
-    dsimp only
-    have hall : allCorruptTrue C (fun _ => true) = true := by simp
-    have hopt : resolveGuard (sender ∈ C ∧ receiver ∉ C)
-        (send (recon sender (comX sender) (comR sender)))
-        (fun h => some (send (recon sender (comX sender) (comR sender)), comX sender, comR sender))
-        (verifyHybrid In Coins sender (comX sender) (comR sender) (recon sender) send) =
-        some (send (recon sender (comX sender) (comR sender))) := by
-      by_cases h : sender ∈ C ∧ receiver ∉ C <;> simp [resolveGuard, verifyHybrid, h]
-    split_ifs with h
-    · have hget : (resolveGuard (sender ∈ C ∧ receiver ∉ C)
-          (send (recon sender (comX sender) (comR sender)))
-          (fun _ => some (send (recon sender (comX sender) (comR sender)),
-            comX sender, comR sender))
-          (verifyHybrid In Coins sender (comX sender) (comR sender) (recon sender) send)).get h.2 =
-          send (recon sender (comX sender) (comR sender)) :=
-        resolveGuard_sound (fun _ _ hv => fZKProveVerify_sound hv)
-      simp only [hget, PMF.pure_bind, Steps.evalWith_message, PMF.map_comp]
-      exact ih (fun i xi ri => (recon i xi ri,
-        Round.deliverMessage (send (recon sender (comX sender) (comR sender))) i))
-    · exfalso; exact h ⟨hall, by rw [hopt]; rfl⟩
+    have hopt := resolveGuard_honest sender (sender ∈ C ∧ receiver ∉ C)
+      (comX sender) (comR sender) (recon sender) send
+    simp only [allCorruptTrue, implies_true, decide_true, hopt, Option.isSome_some,
+      Option.get_some, and_self, ↓reduceDIte, PMF.pure_bind, Steps.evalWith_message, PMF.map_comp]
+    exact ih (fun i xi ri => (recon i xi ri,
+      Round.deliverMessage (send (recon sender (comX sender) (comR sender))) i))
   | oracle query next ih =>
     rename_i op parties sc'
     dsimp only [honestRoundStrategy]
     rw [execSteps_oracle, PMF.pure_bind]
-    dsimp only
-    have hall : allCorruptTrue C (fun _ => true) = true := by simp
-    have hslotEq (s : Fin (spec.arity op)) :
-        resolveGuard (parties s ∈ C)
-          (query s (recon (parties s) (comX (parties s)) (comR (parties s))))
-          (fun hs => some (query s (recon (parties s) (comX (parties s)) (comR (parties s))),
-            comX (parties s), comR (parties s)))
-          (verifyHybrid In Coins (parties s) (comX (parties s)) (comR (parties s))
-            (recon (parties s)) (query s)) =
-          some (query s (recon (parties s) (comX (parties s)) (comR (parties s)))) := by
-      by_cases hs : parties s ∈ C <;> simp [resolveGuard, verifyHybrid, hs]
-    have hslot : ∀ s, (resolveGuard (parties s ∈ C) _ _ _).isSome := fun s => by
-      rw [hslotEq s]; rfl
-    split_ifs with hall'
-    · have hq : (fun s => (resolveGuard _ _ _ _).get (hall'.2 s)) =
-          fun s => query s (recon (parties s) (comX (parties s)) (comR (parties s))) :=
-        funext fun s => resolveGuard_sound (fun _ _ hv => fZKProveVerify_sound hv)
-      rw [hq, Steps.evalWith_oracle, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun ans => ?_)
-      rw [PMF.pure_bind, PMF.map_comp]
-      exact ih (fun i xi ri => (recon i xi ri, Round.deliverOracle parties ans i))
-    · exfalso; exact hall' ⟨hall, hslot⟩
+    have hopt (s : Fin (spec.arity op)) := resolveGuard_honest (parties s) (parties s ∈ C)
+      (comX (parties s)) (comR (parties s)) (recon (parties s)) (query s)
+    simp only [allCorruptTrue, implies_true, decide_true, hopt, Option.isSome_some,
+      Option.get_some, and_self, ↓reduceDIte, Steps.evalWith_oracle, PMF.map_bind,
+      PMF.pure_bind, PMF.map_comp]
+    exact congrArg (PMF.bind _) (funext fun ans =>
+      ih (fun i xi ri => (recon i xi ri, Round.deliverOracle parties ans i)))
 
 /-- Honest `(F_CT, F_Com, F_ZK^Ω)`-hybrid execution matches `proto.evalWith W x` cleanly. -/
 theorem realHybridExec_honestAdversary {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
