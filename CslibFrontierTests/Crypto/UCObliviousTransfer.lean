@@ -181,7 +181,6 @@ example (crs : PVWCRS) (msgs : OTMessages Bool) (κ : ℕ) :
     schnorrDecodableGroups.isElem_encode d23 (sg.generator d23)
   have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
-  dsimp only
   refine ⟨?_, ?_, fun p hp => ?_⟩
   · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
       Option.map_none, h0, h1, hgood1, hbad1, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
@@ -189,12 +188,14 @@ example (crs : PVWCRS) (msgs : OTMessages Bool) (κ : ℕ) :
   · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
       Option.map_none, h0, h1, hbad2, hgood2, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-  · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
+  · dsimp only [pvwFixedCRSMachineSampled] at p hp ⊢
+    simp only [pvwStep, StateT.run, sanitizePVWState,
       Option.map_none, h0, h1, hgood1, hgood2, Bool.and_self, ↓reduceIte,
       Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hp
-    rcases hp with ⟨_, _, _, _, _, _, _, _, rfl⟩
+      PMF.map_bind, PMF.pure_map] at hp
+    have hp' : p ∈ PMF.support _ := hp
+    simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp'
+    rcases hp' with ⟨_, _, _, _, _, _, _, _, rfl⟩
     rfl
 
 -- Boundary check (`C = ∅`): an overlength stored `senderCT` (exceeding `sg.elemLenBound d23`)

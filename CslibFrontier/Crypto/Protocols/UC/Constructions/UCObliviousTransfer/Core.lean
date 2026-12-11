@@ -480,8 +480,8 @@ private theorem fixedCRS_step_fcrs (F : DecodablePrimeOrderGroupFamily) (d : ℕ
 
 /-- Running `pvwOTProtocolIdeal` with `dummyAdversary` is identically distributed to sampling `crs`
 from `pvwRealCRS` and running `pvwFixedCRSMachine` on that fixed `crs`. -/
-theorem eval_exec_pvwOTProtocolIdeal_eq_fixedCRS (F : DecodablePrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (prog : ProbOracleComp PVWExecSpec Bool) :
+theorem eval_exec_pvwOTProtocolIdeal_eq_fixedCRS {α : Type} (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (prog : ProbOracleComp PVWExecSpec α) :
     ((corruptRouter C (pvwOTProtocolIdeal F d κ C)).run prog).eval =
       (pvwRealCRS F.toPrimeOrderGroupFamily d κ).eval.bind fun crs =>
         ((pvwFixedCRSMachine F (d κ) crs C).run prog).eval := by

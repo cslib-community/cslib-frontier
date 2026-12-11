@@ -162,7 +162,7 @@ private theorem runFrom_fixedCRSSampled_honest (F : DecodablePrimeOrderGroupFami
     (honestPVWOTEnv msgs b 0 [])) = _
   simp only [Machine.link, honestPVWOTEnv, Machine.runFrom_bind, Machine.runFrom_query,
     Machine.runFrom_pure, pvwFixedCRSMachineSampled, pvwStep, Finset.notMem_empty, h10,
-    ↓reduceIte, StateT.run, pure_bind, bind_assoc, sanitizePVWState, pvwClampCRS_crsOfExponents,
+    ↓reduceIte, StateT.run, sanitizePVWState, pvwClampCRS_crsOfExponents,
     Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure, Machine.closeEval_map,
     ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
     Option.map_none, Option.map_some, pvwClampRecvMsg_idem, pvwClampSendMsg_idem, beq_self_eq_true,
