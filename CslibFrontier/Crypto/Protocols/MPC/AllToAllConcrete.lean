@@ -12,9 +12,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
--- `import all` only to unfold unexposed `oracleBroadcastProtocol` and `broadcastSteps`
--- inside cost proofs.
-import all CslibFrontier.Crypto.Protocols.MPC.Broadcast
 
 /-!
 # Concrete Communication Budgets, Closeness, and Separations for `MPC.AllToAll` and `Broadcast`
@@ -54,18 +51,13 @@ broadcast equivocation and coalition-inbox separations:
      `Game.IndistinguishableWithin`, and adds at most `ε` to `semiHonestAdvantage`.
 3. **Sharp equivocation and distinct-inbox separations
    (`equivocateDistinguisher`, `coalitionDiffDistinguisher`,
-   `isCostBounded_equivocateDistinguisher`, `isCostBounded_coalitionDiffDistinguisher`,
    `advantage_allToAllStepsWith_equivocate_eq_one`,
-   `not_broadcastSteps_indistinguishableWithin_of_equivocate`,
-   `advantage_allToAll_coalition_diff_eq_one`,
-   `not_allToAll_coalition_indistinguishableWithin_of_diff`,
-   `m2_equivocate_not_broadcastSteps`):**
-   * Whenever any sender `s` equivocates between `r₁` and `r₂` (`send κ s (st κ s) r₁ ≠
-     send κ s (st κ s) r₂`), `equivocateDistinguisher s r₁ r₂` (using `0` private samples under
-     any `cost`) achieves exact advantage `1` against **every** `broadcastSteps` schedule and
-     payload, refuting any `Game.IndistinguishableWithin` bound `< 1` for `0`-cost distinguishers;
-     we also record the minimal `m = 2`, `Msg := ℕ` witness (`m2_equivocate_not_broadcastSteps`)
-     and the dual `r ∈ I` distinct-inbox coalition separation (`= 1` advantage once `r ∈ I`).
+   `advantage_allToAll_coalition_diff_eq_one`):**
+   * Whenever any sender `s` equivocates between `r₁` and `r₂` (`send s (st s) r₁ ≠
+     send s (st s) r₂`), `equivocateDistinguisher s r₁ r₂` (which is `pure (decide ...)`, using
+     `0` private samples under any `cost`) achieves exact `Game.advantage = 1` against **every**
+     `broadcastSteps` schedule and payload; `coalitionDiffDistinguisher` similarly gives exact
+     advantage `1` whenever receiver `r ∈ I` sees distinct messages from `s`.
 
 ## Scope and gaps
 
@@ -93,9 +85,7 @@ broadcast equivocation and coalition-inbox separations:
 * `Cslib.Crypto.Protocols.MPC.receivedScheduleOfInbox_eq_iff`,
   `Cslib.Crypto.Protocols.MPC.receivedAt_receivedScheduleOfInbox`
 * `Cslib.Crypto.Protocols.MPC.isCostBounded_msgStepsWith_run`,
-  `Cslib.Crypto.Protocols.MPC.isCostBounded_oracleBroadcastProtocol_run`,
-  `Cslib.Crypto.Protocols.MPC.isCostBounded_equivocateDistinguisher`,
-  `Cslib.Crypto.Protocols.MPC.isCostBounded_coalitionDiffDistinguisher`
+  `Cslib.Crypto.Protocols.MPC.isCostBounded_oracleBroadcastProtocol_run`
 * `Cslib.Crypto.Protocols.MPC.allToAllStepsWith_restrict_evalWith_eq_of_eq_on`,
   `Cslib.Crypto.Protocols.MPC.allToAllStepsWith_restrict_indistinguishableWithin`
 * `Cslib.Crypto.Protocols.MPC.exists_broadcastSteps_evalWith_eq_iff`,
@@ -104,10 +94,7 @@ broadcast equivocation and coalition-inbox separations:
   `Cslib.Crypto.Protocols.MPC.oracleBroadcastProtocol_indistinguishableWithin_of_closeTo`,
   `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_oracleBroadcastProtocol_le_add`
 * `Cslib.Crypto.Protocols.MPC.advantage_allToAllStepsWith_equivocate_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.not_broadcastSteps_indistinguishableWithin_of_equivocate`,
-  `Cslib.Crypto.Protocols.MPC.advantage_allToAll_coalition_diff_eq_one`,
-  `Cslib.Crypto.Protocols.MPC.not_allToAll_coalition_indistinguishableWithin_of_diff`,
-  `Cslib.Crypto.Protocols.MPC.m2_equivocate_not_broadcastSteps`
+  `Cslib.Crypto.Protocols.MPC.advantage_allToAll_coalition_diff_eq_one`
 -/
 
 public section
@@ -506,28 +493,12 @@ theorem semiHonestAdvantage_oracleBroadcastProtocol_le_add {spec : MultiOracleSp
   pure (decide (receivedAt (spec := spec) s r₁ (allPairs m) (v r₁) =
     receivedAt (spec := spec) s r₂ (allPairs m) (v r₂)))
 
-/-- `equivocateDistinguisher` uses zero sampling calls under every `cost`. -/
-theorem isCostBounded_equivocateDistinguisher {m : ℕ} {spec : MultiOracleSpec} {Msg : Type}
-    [DecidableEq Msg] (cost : ℕ → ℕ) (s r₁ r₂ : Fin m) (κ : ℕ)
-    (v : (i : Fin m) → (allToAllSchedule m (spec := spec) Msg).Received i) :
-    OracleComp.IsCostBounded cost (equivocateDistinguisher (spec := spec) s r₁ r₂ κ v) 0 :=
-  OracleComp.IsCostBounded.pure _ 0
-
 /-- Explicit `0`-sample coalition distinguisher checking whether receiver `r ∈ I` received
 `expected` from sender `s` along `allPairs m`. -/
 @[expose] def coalitionDiffDistinguisher {m : ℕ} {spec : MultiOracleSpec} {Msg : Type}
     [DecidableEq Msg] (I : Finset (Fin m)) (s r : Fin m) (hr : r ∈ I) (expected : Msg)
     (_ : ℕ) (v : (i : I) → (allToAllSchedule m (spec := spec) Msg).Received i) : ProbComp Bool :=
   pure (decide (receivedAt (spec := spec) s r (allPairs m) (v ⟨r, hr⟩) = some expected))
-
-/-- `coalitionDiffDistinguisher` uses zero sampling calls under every `cost`. -/
-theorem isCostBounded_coalitionDiffDistinguisher {m : ℕ} {spec : MultiOracleSpec} {Msg : Type}
-    [DecidableEq Msg] (cost : ℕ → ℕ) (I : Finset (Fin m)) (s r : Fin m) (hr : r ∈ I)
-    (expected : Msg) (κ : ℕ)
-    (v : (i : I) → (allToAllSchedule m (spec := spec) Msg).Received i) :
-    OracleComp.IsCostBounded cost
-      (coalitionDiffDistinguisher (spec := spec) I s r hr expected κ v) 0 :=
-  OracleComp.IsCostBounded.pure _ 0
 
 private theorem advantage_of_pure_bool {p₁ p₂ : PMF Bool} {b₁ b₂ : Bool} (hb : b₁ ≠ b₂)
     (h1 : p₁ = PMF.pure b₁) (h2 : p₂ = PMF.pure b₂) :
@@ -578,39 +549,6 @@ theorem advantage_allToAllStepsWith_equivocate_eq_one {m : ℕ} {spec : MultiOra
     simp only [decide_true]
   exact advantage_of_pure_bool Bool.false_ne_true h1 h2
 
-/-- **Sharp arbitrary-`m` equivocation separation (`allToAllStepsWith` vs every `broadcastSteps`):**
-whenever sender `s` equivocates (`send κ s (st κ s) r₁ ≠ send κ s (st κ s) r₂`), `0`-sample
-`equivocateDistinguisher s r₁ r₂` refutes `Game.IndistinguishableWithin` at any `ε κ res < 1`
-against every `broadcastSteps` schedule and payload. -/
-theorem not_broadcastSteps_indistinguishableWithin_of_equivocate {Resource : Type*} {m : ℕ}
-    {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg]
-    {State : ℕ → Fin m → Type} {Out₁ Out₂ : ℕ → Fin m → Type}
-    (cost : ℕ → ℕ) (send : ∀ κ (i : Fin m), State κ i → Fin m → Msg)
-    (payload : ∀ κ (i : Fin m), State κ i → Msg)
-    (finish₁ : ∀ κ (i : Fin m), State κ i → (Fin m → Msg) → Out₁ κ i)
-    (finish₂ : ∀ κ (i : Fin m), State κ i → (Fin m → Msg) → Out₂ κ i)
-    (W₁ W₂ : ℕ → MultiOracleWorld spec) (st : ∀ κ (i : Fin m), State κ i)
-    (κ : ℕ) (res : Resource) (s r₁ r₂ : Fin m)
-    (hne : send κ s (st κ s) r₁ ≠ send κ s (st κ s) r₂)
-    (ε : ℕ → Resource → ℝ≥0) (hε : ε κ res < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun (D : ∀ _ : ℕ, ((i : Fin m) → (allToAllSchedule m (spec := spec) Msg).Received i) →
-          ProbComp Bool) κ' =>
-        ((allToAllStepsWith m (send κ') (finish₁ κ')).evalWith (W₁ κ') (st κ')).bind
-          (fun r => ProbComp.eval (D κ' r)))
-      (fun D κ' =>
-        ((broadcastSteps m (payload κ') (finish₂ κ')).evalWith (W₂ κ') (st κ')).bind
-          (fun r => ProbComp.eval (D κ' r)))
-      (fun _ _ D => ∀ κ' v, OracleComp.IsCostBounded cost (D κ' v) 0) ε := by
-  classical
-  exact Game.IndistinguishableWithin.not_of_lt κ res
-    (equivocateDistinguisher (spec := spec) s r₁ r₂)
-    (fun κ' v => isCostBounded_equivocateDistinguisher cost s r₁ r₂ κ' v)
-    (by
-      rw [advantage_allToAllStepsWith_equivocate_eq_one (send κ) (payload κ) (finish₁ κ)
-        (finish₂ κ) (W₁ κ) (W₂ κ) (st κ) s r₁ r₂ κ hne]
-      exact hε)
-
 private theorem eval_coalitionDiffDistinguisher {m : ℕ} {spec : MultiOracleSpec} {Msg : Type}
     [AddCommMonoid Msg] [DecidableEq Msg] {State Out : Fin m → Type}
     (send : (i : Fin m) → State i → Fin m → Msg)
@@ -651,62 +589,5 @@ theorem advantage_allToAll_coalition_diff_eq_one {m : ℕ} {spec : MultiOracleSp
     (by
       rw [eval_coalitionDiffDistinguisher]
       simp only [decide_eq_false hne.symm])
-
-/-- **Sharp coalition distinct-inbox separation (`r ∈ I`):** matching
-`allToAllStepsWith_restrict_indistinguishableWithin` on the complement, whenever any `r ∈ I`
-receives distinct messages (`send₁ κ s (st κ s) r ≠ send₂ κ s (st κ s) r`), `0`-sample
-`coalitionDiffDistinguisher` refutes any bound `ε κ res < 1` for `0`-cost distinguishers. -/
-theorem not_allToAll_coalition_indistinguishableWithin_of_diff {Resource : Type*} {m : ℕ}
-    {spec : MultiOracleSpec} {Msg : Type} [AddCommMonoid Msg]
-    {State : ℕ → Fin m → Type} {Out₁ Out₂ : ℕ → Fin m → Type}
-    (cost : ℕ → ℕ) (send₁ send₂ : ∀ κ (i : Fin m), State κ i → Fin m → Msg)
-    (finish₁ : ∀ κ (i : Fin m), State κ i → (Fin m → Msg) → Out₁ κ i)
-    (finish₂ : ∀ κ (i : Fin m), State κ i → (Fin m → Msg) → Out₂ κ i)
-    (W₁ W₂ : ℕ → MultiOracleWorld spec) (st : ∀ κ (i : Fin m), State κ i)
-    (I : Finset (Fin m)) (κ : ℕ) (res : Resource) (s r : Fin m) (hr : r ∈ I)
-    (hne : send₁ κ s (st κ s) r ≠ send₂ κ s (st κ s) r)
-    (ε : ℕ → Resource → ℝ≥0) (hε : ε κ res < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun (D : ∀ _ : ℕ, ((i : I) → (allToAllSchedule m (spec := spec) Msg).Received i) →
-          ProbComp Bool) κ' =>
-        (((allToAllStepsWith m (send₁ κ') (finish₁ κ')).evalWith (W₁ κ') (st κ')).map
-          I.restrict).bind (fun r' => ProbComp.eval (D κ' r')))
-      (fun D κ' =>
-        (((allToAllStepsWith m (send₂ κ') (finish₂ κ')).evalWith (W₂ κ') (st κ')).map
-          I.restrict).bind (fun r' => ProbComp.eval (D κ' r')))
-      (fun _ _ D => ∀ κ' v, OracleComp.IsCostBounded cost (D κ' v) 0) ε := by
-  classical
-  exact Game.IndistinguishableWithin.not_of_lt κ res
-    (coalitionDiffDistinguisher (spec := spec) I s r hr (send₁ κ s (st κ s) r))
-    (fun κ' v => isCostBounded_coalitionDiffDistinguisher cost I s r hr _ κ' v)
-    (by
-      rw [advantage_allToAll_coalition_diff_eq_one (send₁ κ) (send₂ κ) (finish₁ κ) (finish₂ κ)
-        (W₁ κ) (W₂ κ) (st κ) I s r hr κ hne]
-      exact hε)
-
-/-- **Minimal `m = 2` concrete separation witness (`Msg := ℕ`):** `send s _ r := r.val`
-separates `allToAllStepsWith 2` from **every** `broadcastSteps 2 payload finish` at every `ε < 1`
-under unrestricted distinguishers. -/
-theorem m2_equivocate_not_broadcastSteps (payload : ∀ _ (_ : Fin 2), Unit → ℕ)
-    (finish : ∀ _ (_ : Fin 2), Unit → (Fin 2 → ℕ) → Unit)
-    (κ : ℕ) (ε : ℕ → Unit → ℝ≥0) (hε : ε κ () < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun (D : ∀ _ : ℕ, ((i : Fin 2) → (allToAllSchedule 2 (spec := noOracleSpec) ℕ).Received i) →
-          ProbComp Bool) κ' =>
-        ((allToAllStepsWith 2 (spec := noOracleSpec) (fun _ _ r => r.val)
-          (fun _ _ _ => ())).evalWith noOracleWorld (fun _ => ())).bind
-          (fun r => ProbComp.eval (D κ' r)))
-      (fun D κ' =>
-        ((broadcastSteps 2 (spec := noOracleSpec) (payload κ') (finish κ')).evalWith noOracleWorld
-          (fun _ => ())).bind
-          (fun r => ProbComp.eval (D κ' r)))
-      (fun _ (_ : Unit) _ => True) ε :=
-  Game.IndistinguishableWithin.not_of_lt κ () (equivocateDistinguisher 0 0 1) trivial
-    (by
-      rw [advantage_allToAllStepsWith_equivocate_eq_one
-        (send := fun _ _ r => r.val) (payload := payload κ)
-        (finish₁ := fun _ _ _ => ()) (finish₂ := finish κ)
-        noOracleWorld noOracleWorld (fun _ => ()) 0 0 1 κ (by decide)]
-      exact hε)
 
 end Cslib.Crypto.Protocols.MPC
