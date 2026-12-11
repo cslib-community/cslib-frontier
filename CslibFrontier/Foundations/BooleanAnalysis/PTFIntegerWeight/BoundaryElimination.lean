@@ -2275,4 +2275,67 @@ theorem exists_ptf_all_n_unitMargin_ge {d n : ℕ} (hd : 1 ≤ d) (hn : 24 * d �
 
 end
 
+/-- Tight hypothesis boundary at `d = 1, t = 2` (`k = 4, n = 16`): `exists_ptf_unitMargin_ge`
+witnesses a degree-`1` LTF `f` and singleton monomial `S` whose Fourier and `{0, 1}ⁿ` bit-basis
+coefficients satisfy `1 / 2 ≤ |fourierCoeff q S|` and `1 / 2 ≤ |(a S : ℝ)|` (forcing `a S ≠ 0`). -/
+private example :
+    ∃ (f : (Fin 16 → Bool) → Bool) (S : Finset (Fin 16)),
+      IsPTF 1 f ∧
+      #S = 1 ∧
+      (∀ q : (Fin 16 → Bool) → ℝ,
+        IsUnitMarginPTF 1 f q →
+        (1 / 2 : ℝ) ≤ |fourierCoeff q S|) ∧
+      (∀ (a : Finset (Fin 16) → ℤ) (θ : ℤ),
+        IsBitPTFRep 1 f a θ →
+        (1 / 2 : ℝ) ≤ |(a S : ℝ)|) := by
+  obtain ⟨f, S, hptf, hS, hum, hbit⟩ :=
+    exists_ptf_unitMargin_ge (d := 1) (t := 2) le_rfl le_rfl
+  have hnum : (((2 ^ 2 / 4 : ℕ) : ℝ) ^ (1 * (2 ^ 2) ^ 1) / (2 : ℝ) ^ 1) = (1 / 2 : ℝ) := by
+    norm_num
+  have hnum2 : (((2 ^ 2 / 4 : ℕ) : ℝ) ^ (1 * (2 ^ 2) ^ 1) / 2) = (1 / 2 : ℝ) := by
+    norm_num
+  refine ⟨f, S, hptf, hS, ?_, ?_⟩
+  · intro q hq
+    simpa only [hnum] using hum q hq
+  · intro a θ hrep
+    simpa only [hnum2] using hbit a θ hrep
+
+/-- Padding boundary at `d = 2, n = 79` (`31` dummy coordinates): `(79 - 16) / 4 = 15` rounds down
+to `t = Nat.log 2 15 = 3`, `k = 8`, exercising `48 ≤ 79` and the tight upper bound
+`79 - 16 = 63 < 64 = 4 * 2 * 8` alongside the transferred real (`2 ^ 126`) and `{0, 1}ⁿ` bit-basis
+(`2 ^ 127`) coefficient bounds from `exists_ptf_all_n_unitMargin_ge`. -/
+private example :
+    ∃ (f : (Fin 79 → Bool) → Bool) (S : Finset (Fin 79)),
+      IsPTF 2 f ∧
+      #S = 2 ∧
+      2 * 2 * 8 + 8 * 2 ≤ 79 ∧
+      79 - 8 * 2 < 4 * 2 * 8 ∧
+      (∀ q : (Fin 79 → Bool) → ℝ,
+        IsUnitMarginPTF 2 f q →
+        (2 : ℝ) ^ 126 ≤ |fourierCoeff q S|) ∧
+      (∀ (a : Finset (Fin 79) → ℤ) (θ : ℤ),
+        IsBitPTFRep 2 f a θ →
+        (2 : ℝ) ^ 127 ≤ |(a S : ℝ)|) := by
+  obtain ⟨f, S, hptf, hS, hle, hlt, -, hum, hbit⟩ :=
+    exists_ptf_all_n_unitMargin_ge (d := 2) (n := 79) (by decide) (by decide)
+  have ht : Nat.log 2 ((79 - 8 * 2) / (2 * 2)) = 3 := by decide
+  have hk : 2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2)) = 8 := by
+    rw [ht]
+    norm_num
+  have hnum1 :
+      (((2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2)) / 4 : ℕ) : ℝ) ^
+          (2 * (2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2))) ^ 2) / (2 : ℝ) ^ 2) = (2 : ℝ) ^ 126 := by
+    rw [ht]
+    norm_num
+  have hnum2 :
+      (((2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2)) / 4 : ℕ) : ℝ) ^
+          (2 * (2 ^ Nat.log 2 ((79 - 8 * 2) / (2 * 2))) ^ 2) / 2) = (2 : ℝ) ^ 127 := by
+    rw [ht]
+    norm_num
+  refine ⟨f, S, hptf, hS, hk ▸ hle, hk ▸ hlt, ?_, ?_⟩
+  · intro q hq
+    simpa only [hnum1] using hum q hq
+  · intro a θ hrep
+    simpa only [hnum2] using hbit a θ hrep
+
 end Cslib.BitString
