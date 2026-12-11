@@ -10,14 +10,15 @@ module
 public import CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Batch
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.FourHop
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -185,28 +186,59 @@ private noncomputable def multiUserAdaptiveGame (setup : ℕ → PMF F.Desc)
     (F.adaptiveElGamalOracle (users n) (challenges n) d pks bit)
     (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily inp)) 0).map Prod.fst
 
+/-- Structured oracle handler call `(raw, req, cnt)` carrying a `RawMultiDDHInput`, an adaptive
+oracle request, and the unary query counter. -/
+private structure RawAdaptiveCall (F : PrimeOrderGroupFamily) where
+  /-- Raw Multi-DDH input `(secParam, groupParameters, rawBlocks)`. -/
+  raw : RawMultiDDHInput F
+  /-- Adaptive oracle request `((), queryWord)`. -/
+  req : Unit × List Bool
+  /-- Unary query counter `cnt`. -/
+  cnt : ℕ
+
+/-- Bit-for-bit encoding of `RawAdaptiveCall F` matching
+`encHandlerCall (encRawMultiDDHInput F) encUnit encUnary`. -/
+private enc_structure encRawAdaptiveCall (F : PrimeOrderGroupFamily) :
+    RawAdaptiveCall F where
+  raw : (encRawMultiDDHInput F),
+  req : (encProd encUnit encBits),
+  cnt : encUnary
+
+/-- Boolean validity guard for `rawAdaptiveMultiDDHOracle`: well-formed canonical query,
+in-bounds user and challenge indices, and valid group-element challenge messages. -/
+private def rawAdaptiveValid (users : ℕ → ℕ)
+    (call : RawAdaptiveCall F.toPrimeOrderGroupFamily) : Bool :=
+  let oq := decodeQueryWord call.req.2
+  let qry := oq.getD ⟨0, [], []⟩
+  let block := call.raw.rawBlocks.getD qry.userIdx ([], [])
+  oq.isSome && decide (qry.userIdx < users call.raw.secParam) &&
+    decide (qry.userIdx < call.raw.rawBlocks.length) &&
+    decide (call.cnt < block.2.length) &&
+    F.isElem (call.raw.groupParameters, qry.leftMsg) &&
+    F.isElem (call.raw.groupParameters, qry.rightMsg)
+
+/-- Deterministic raw oracle step answering the `cnt`-th adaptive query from `call.raw.rawBlocks`,
+returning `([], cnt + 1)` on invalid or out-of-bounds queries and `([], cnt)` once exhausted. -/
+private def rawAdaptiveMultiDDHOracle (users challenges : ℕ → ℕ) (bit : Bool)
+    (call : RawAdaptiveCall F.toPrimeOrderGroupFamily) : List Bool × ℕ :=
+  if call.cnt < challenges call.raw.secParam then
+    if F.rawAdaptiveValid users call then
+      let qry := (decodeQueryWord call.req.2).getD ⟨0, [], []⟩
+      let pair := (call.raw.rawBlocks.getD qry.userIdx ([], [])).2.getD call.cnt ([], [])
+      let msg := if bit then qry.rightMsg else qry.leftMsg
+      (encProd encBits encBits (pair.1, F.add (call.raw.groupParameters, pair.2, msg)),
+        call.cnt + 1)
+    else
+      ([], call.cnt + 1)
+  else
+    ([], call.cnt)
+
 /-- Stateful Multi-DDH oracle handler used by `adaptiveToMultiDDH`: answers the `cnt`-th query for
-user `i` using the `cnt`-th challenge pair `(x.blocks.getD i (0, [])).2.getD cnt (0, 0)`. -/
+user `i` using the `cnt`-th challenge pair of block `i`. -/
 private def adaptiveMultiDDHOracle (users challenges : ℕ → ℕ) (bit : Bool)
     (x : F.MultiDDHInput) (req : Unit × List Bool) : StateT ℕ ProbComp (List Bool) :=
-  fun cnt =>
-    if cnt < challenges x.secParam then
-      match decodeQueryWord req.2 with
-      | some qry =>
-        if qry.userIdx < users x.secParam &&
-            F.isElem (x.groupParameters, qry.leftMsg) &&
-            F.isElem (x.groupParameters, qry.rightMsg) then
-          let pair := (x.blocks.getD qry.userIdx (0, [])).2.getD cnt (0, 0)
-          let msg := if bit then qry.rightMsg else qry.leftMsg
-          let reply := encProd encBits encBits
-            (F.encode x.groupParameters pair.1,
-              F.add (x.groupParameters, F.encode x.groupParameters pair.2, msg))
-          pure (reply, cnt + 1)
-        else
-          pure ([], cnt + 1)
-      | none => pure ([], cnt + 1)
-    else
-      pure ([], cnt)
+  fun cnt => pure (F.rawAdaptiveMultiDDHOracle users challenges bit
+    ⟨rawMultiDDHInput F x, req, cnt⟩)
 
 /-- Multi-DDH distinguisher realizing the tight factor-`1` adaptive LR-oracle reduction
 (after [BonehShoup2023], Exercise 10.11, and [BellareBoldyrevaMicali2000]). -/
@@ -214,10 +246,8 @@ noncomputable def adaptiveToMultiDDH (users challenges : ℕ → ℕ)
     (A : ℕ → List Bool → WordOracleComp Unit Bool) (bit : Bool) :
     F.toPrimeOrderGroupFamily.MultiDDHDistinguisher :=
   fun n d blocks => do
-    let pks := blocks.map Prod.fst
-    let inp : MultiUserPKInput F.toPrimeOrderGroupFamily := ⟨n, d, pks⟩
     let x : F.MultiDDHInput := ⟨n, d, blocks⟩
-    let res ← ((A n (encMultiUserPKInput F.toPrimeOrderGroupFamily inp)).runState
+    let res ← ((A n (encMultiUserPKInput F.toPrimeOrderGroupFamily (multiDDHPKInput F x))).runState
       (F.adaptiveMultiDDHOracle users challenges bit x)).run 0
     return res.1
 
@@ -284,258 +314,61 @@ section AdaptiveReductions
 
 variable {F : DecodablePrimeOrderGroupFamily}
 
-private abbrev RawDDHArgs (F : PrimeOrderGroupFamily) : Type :=
-  ℕ × F.Desc × List (List Bool × List (List Bool × List Bool))
+attribute [local fun_prop]
+  encRawAdaptiveCall_raw_polyTime encRawAdaptiveCall_req_polyTime encRawAdaptiveCall_cnt_polyTime
+  encRawAdaptiveCall_mk_polyTime
 
-private def encRawDDHArgs (F : PrimeOrderGroupFamily) : RawDDHArgs F ↪ List Bool :=
-  encProd encUnary (encProd F.encDesc
-    (encList (encProd encBits (encList (encProd encBits encBits)))))
-
-private def multiDDHToRaw (F : PrimeOrderGroupFamily) (x : F.MultiDDHInput) : RawDDHArgs F :=
-  (x.secParam, x.groupParameters, x.blocks.map fun b =>
-    (F.encode x.groupParameters b.1,
-      b.2.map fun pr => (F.encode x.groupParameters pr.1, F.encode x.groupParameters pr.2)))
-
-private theorem computableInPolyTime_multiDDHToRaw (F : PrimeOrderGroupFamily) :
-    ComputableInPolyTime (multiDDHToRaw F) F.encMultiDDHInput (encRawDDHArgs F) :=
-  ComputableInPolyTime.of_eq fun x => by
-    simp [multiDDHToRaw, encRawDDHArgs, F.encMultiDDHInput_apply, encProd_apply,
-      F.encList_encMultiDDHBlock]
-
-private def rawAdaptiveMultiDDHOracle (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (bit : Bool)
-    (call : RawDDHArgs F.toPrimeOrderGroupFamily × (Unit × List Bool) × ℕ) :
-    List Bool × ℕ :=
-  match call with
-  | ((n, d, rawBlocks), (_, reqWord), cnt) =>
-    if cnt < challenges n then
-      let oq := decodeQueryWord reqWord
-      let qry := oq.getD ⟨0, [], []⟩
-      if oq.isSome && decide (qry.userIdx < users n) &&
-          F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg) then
-        let zeroWord := F.smul (d, 0, F.encode d (F.generator d))
-        let block := (rawBlocks[qry.userIdx]?).getD (zeroWord, [])
-        let pair := (block.2[cnt]?).getD (zeroWord, zeroWord)
-        let msg := if bit then qry.rightMsg else qry.leftMsg
-        (encProd encBits encBits (pair.1, F.add (d, pair.2, msg)), cnt + 1)
-      else
-        ([], cnt + 1)
-    else
-      ([], cnt)
-
-private theorem adaptiveMultiDDHOracle_eq_raw (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (bit : Bool) (x : F.MultiDDHInput)
-    (req : Unit × List Bool) (cnt : ℕ) :
-    F.adaptiveMultiDDHOracle users challenges bit x req cnt =
-      pure (rawAdaptiveMultiDDHOracle F users challenges bit
-        (multiDDHToRaw F.toPrimeOrderGroupFamily x, req, cnt)) := by
-  unfold adaptiveMultiDDHOracle rawAdaptiveMultiDDHOracle multiDDHToRaw
-  dsimp only
-  have hzero : F.smul (x.groupParameters, 0, F.encode x.groupParameters
-      (F.generator x.groupParameters)) = F.encode x.groupParameters 0 := by
-    rw [F.smul_encode, Nat.cast_zero, zero_smul]
-  by_cases hcnt : cnt < challenges x.secParam
-  · simp only [hcnt, ↓reduceIte]
-    cases decodeQueryWord req.2 with
-    | none => simp
-    | some qry =>
-      simp only [Option.isSome_some, Bool.true_and, Option.getD_some]
-      by_cases hguard : (qry.userIdx < users x.secParam &&
-          F.isElem (x.groupParameters, qry.leftMsg) &&
-          F.isElem (x.groupParameters, qry.rightMsg)) = true
-      · have hpair :
-            (((x.blocks.map fun b => (F.encode x.groupParameters b.1,
-              b.2.map fun pr => (F.encode x.groupParameters pr.1,
-                F.encode x.groupParameters pr.2)))[qry.userIdx]?).getD
-              (F.encode x.groupParameters 0, [])).2[cnt]?.getD
-              (F.encode x.groupParameters 0, F.encode x.groupParameters 0) =
-              (F.encode x.groupParameters
-                ((x.blocks.getD qry.userIdx (0, [])).2.getD cnt (0, 0)).1,
-                F.encode x.groupParameters
-                  ((x.blocks.getD qry.userIdx (0, [])).2.getD cnt (0, 0)).2) := by
-          rw [List.getElem?_map, List.getD_eq_getElem?_getD]
-          cases hbi : x.blocks[qry.userIdx]? with
-          | none => simp [hbi]
-          | some b =>
-            simp only [Option.map_some, Option.getD_some, List.getD_eq_getElem?_getD,
-              List.getElem?_map]
-            cases hpi : b.2[cnt]? <;> simp [hbi, hpi]
-        simp only [hguard, ↓reduceIte, hzero, hpair]
-      · have hgf : (qry.userIdx < users x.secParam &&
-            F.isElem (x.groupParameters, qry.leftMsg) &&
-            F.isElem (x.groupParameters, qry.rightMsg)) = false :=
-          Bool.eq_false_iff.mpr hguard
-        simp only [hgf, Bool.false_eq_true, ↓reduceIte]
-  · simp [hcnt]
-
-private theorem computableInPolyTime_rawAdaptiveValid (F : DecodablePrimeOrderGroupFamily)
-    {users : ℕ → ℕ} (husers : ComputableInPolyTime users encUnary encUnary) :
-    ComputableInPolyTime
-      (fun call : RawDDHArgs F.toPrimeOrderGroupFamily × (Unit × List Bool) × ℕ =>
-        let oq := decodeQueryWord call.2.1.2
-        let qry := oq.getD ⟨0, [], []⟩
-        oq.isSome && decide (qry.userIdx < users call.1.1) &&
-          F.isElem (call.1.2.1, qry.leftMsg) && F.isElem (call.1.2.1, qry.rightMsg))
-      (encProd (encRawDDHArgs F.toPrimeOrderGroupFamily)
-        (encProd (encProd encUnit encBits) encUnary))
-      encBool := by
-  let encCall := encProd (encRawDDHArgs F.toPrimeOrderGroupFamily)
-    (encProd (encProd encUnit encBits) encUnary)
-  have hn : ComputableInPolyTime (fun p : _ => p.1.1) encCall encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun p : _ => p.1.2.1) encCall F.encDesc := by fun_prop
-  have hreq : ComputableInPolyTime (fun p : _ => p.2.1.2) encCall encBits := by fun_prop
-  have hoq : ComputableInPolyTime (fun p => decodeQueryWord p.2.1.2) encCall
-      (encSilentOption encMultiUserChallengeQuery) :=
-    computableInPolyTime_decodeQueryWord.comp hreq
-  have hqry : ComputableInPolyTime (fun p => (decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩)
-      encCall encMultiUserChallengeQuery :=
-    ComputableInPolyTime.optionGetDWithInput hoq
-      (ComputableInPolyTime.const (⟨0, [], []⟩ : MultiUserChallengeQuery))
-  have hu_bin : ComputableInPolyTime (fun p => users p.1.1) encCall encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (husers.comp hn)
-  have hlt := ComputableInPolyTime.binary_lt'
-    (by fun_prop : ComputableInPolyTime
-      (fun p => ((decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩).userIdx) encCall encNat) hu_bin
-  have his := ComputableInPolyTime.optionIsSome hoq
-  have he1 : ComputableInPolyTime
-      (fun p => F.isElem (p.1.2.1, ((decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩).leftMsg))
-      encCall encBool := F.computableInPolyTime_isElem.comp (by fun_prop)
-  have he2 : ComputableInPolyTime
-      (fun p => F.isElem (p.1.2.1, ((decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩).rightMsg))
-      encCall encBool := F.computableInPolyTime_isElem.comp (by fun_prop)
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp ((ComputableInPolyTime.bool_and.comp
-      (his.prod hlt)).prod he1)).prod he2)
-
-private theorem computableInPolyTime_rawAdaptiveReply (F : DecodablePrimeOrderGroupFamily)
-    (bit : Bool) :
-    ComputableInPolyTime
-      (fun call : RawDDHArgs F.toPrimeOrderGroupFamily × (Unit × List Bool) × ℕ =>
-        let qry := (decodeQueryWord call.2.1.2).getD ⟨0, [], []⟩
-        let zeroWord := F.smul (call.1.2.1, 0, F.encode call.1.2.1 (F.generator call.1.2.1))
-        let block := (call.1.2.2[qry.userIdx]?).getD (zeroWord, [])
-        let pair := (block.2[call.2.2]?).getD (zeroWord, zeroWord)
-        let msg := if bit then qry.rightMsg else qry.leftMsg
-        encProd encBits encBits (pair.1, F.add (call.1.2.1, pair.2, msg)))
-      (encProd (encRawDDHArgs F.toPrimeOrderGroupFamily)
-        (encProd (encProd encUnit encBits) encUnary))
-      encBits := by
-  let encCall := encProd (encRawDDHArgs F.toPrimeOrderGroupFamily)
-    (encProd (encProd encUnit encBits) encUnary)
-  have hd : ComputableInPolyTime (fun p : _ => p.1.2.1) encCall F.encDesc := by fun_prop
-  have hraw : ComputableInPolyTime (fun p : _ => p.1.2.2) encCall
-      (encList (encProd encBits (encList (encProd encBits encBits)))) := by fun_prop
-  have hcnt : ComputableInPolyTime (fun p : _ => p.2.2) encCall encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hqry : ComputableInPolyTime
-      (fun p : _ => (decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩)
-      encCall encMultiUserChallengeQuery :=
-    ComputableInPolyTime.optionGetDWithInput
-      (computableInPolyTime_decodeQueryWord.comp (by fun_prop))
-      (ComputableInPolyTime.const (⟨0, [], []⟩ : MultiUserChallengeQuery))
-  have hzero : ComputableInPolyTime
-      (fun p : _ => F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1)))
-      encCall encBits := by fun_prop
-  have hblock : ComputableInPolyTime
-      (fun p : _ => (p.1.2.2[(decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩ |>.userIdx]?).getD
-        (F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1)), []))
-      encCall (encProd encBits (encList (encProd encBits encBits))) :=
-    ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.listGetElem?_binary_with hraw (by fun_prop))
-      (hzero.prod (ComputableInPolyTime.const []))
-  have hpair : ComputableInPolyTime
-      (fun p : _ =>
-        (((p.1.2.2[(decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩ |>.userIdx]?).getD
-          (F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1)), [])).2[p.2.2]?).getD
-          (F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1)),
-            F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1))))
-      encCall (encProd encBits encBits) :=
-    ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.listGetElem?_binary_with
-        ((ComputableInPolyTime.snd _ _).comp hblock) hcnt)
-      (hzero.prod hzero)
-  have hmsg : ComputableInPolyTime
-      (fun p : _ => if bit then ((decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩).rightMsg else
-        ((decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩).leftMsg)
-      encCall encBits := by
-    cases bit <;> simp only [ite_true, ite_false, Bool.false_eq_true] <;> fun_prop
-  have hadd : ComputableInPolyTime
-      (fun p : _ => F.add (p.1.2.1,
-        ((((p.1.2.2[(decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩ |>.userIdx]?).getD
-          (F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1)), [])).2[p.2.2]?).getD
-          (F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1)),
-            F.smul (p.1.2.1, 0, F.encode p.1.2.1 (F.generator p.1.2.1)))).2,
-        if bit then ((decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩).rightMsg else
-          ((decodeQueryWord p.2.1.2).getD ⟨0, [], []⟩).leftMsg))
-      encCall encBits :=
-    F.computableInPolyTime_add.comp
-      (hd.prod (((ComputableInPolyTime.snd _ _).comp hpair).prod hmsg))
-  exact ComputableInPolyTime.encoding_comp
-    (((ComputableInPolyTime.fst _ _).comp hpair).prod hadd)
-
-private theorem computableInPolyTime_adaptiveMultiDDHOracle (F : DecodablePrimeOrderGroupFamily)
+private theorem computableInPolyTime_rawAdaptiveMultiDDHOracle (F : DecodablePrimeOrderGroupFamily)
     {users challenges : ℕ → ℕ}
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary) (bit : Bool) :
-    ComputableInPolyTime
-      (fun call : F.MultiDDHInput × (Unit × List Bool) × ℕ =>
-        rawAdaptiveMultiDDHOracle F users challenges bit
-          (multiDDHToRaw F.toPrimeOrderGroupFamily call.1, call.2.1, call.2.2))
-      (encHandlerCall F.encMultiDDHInput encUnit encUnary)
-      (encProd encBits encUnary) := by
-  let encRaw := encProd (encRawDDHArgs F.toPrimeOrderGroupFamily)
-    (encProd (encProd encUnit encBits) encUnary)
-  have hprep : ComputableInPolyTime
-      (fun call : F.MultiDDHInput × (Unit × List Bool) × ℕ =>
-        (multiDDHToRaw F.toPrimeOrderGroupFamily call.1, call.2.1, call.2.2))
-      (encHandlerCall F.encMultiDDHInput encUnit encUnary) encRaw :=
-    ((computableInPolyTime_multiDDHToRaw F.toPrimeOrderGroupFamily).comp
-      (ComputableInPolyTime.fst F.encMultiDDHInput
-        (encProd (encProd encUnit encBits) encUnary))).prod
-      (ComputableInPolyTime.snd F.encMultiDDHInput
-        (encProd (encProd encUnit encBits) encUnary))
-  have hcnt_lt : ComputableInPolyTime
-      (fun p : RawDDHArgs F.toPrimeOrderGroupFamily × (Unit × List Bool) × ℕ =>
-        decide (p.2.2 < challenges p.1.1))
-      encRaw encBool :=
-    ComputableInPolyTime.unary_lt' (by fun_prop) (hchallenges.comp (by fun_prop))
-  have hval := computableInPolyTime_rawAdaptiveValid F husers
-  have hrep := computableInPolyTime_rawAdaptiveReply F bit
-  have hcnt_raw : ComputableInPolyTime
-      (fun p : RawDDHArgs F.toPrimeOrderGroupFamily × (Unit × List Bool) × ℕ => p.2.2)
-      encRaw encUnary :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd
-      (encRawDDHArgs F.toPrimeOrderGroupFamily) (encProd (encProd encUnit encBits) encUnary))
-  have hsucc : ComputableInPolyTime
-      (fun p : RawDDHArgs F.toPrimeOrderGroupFamily × (Unit × List Bool) × ℕ => p.2.2 + 1)
-      encRaw encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      (hcnt_raw.prod (ComputableInPolyTime.const (encOut := encUnary) 1))
-  have hbranch := hval.ite' (hrep.prod hsucc)
-    ((ComputableInPolyTime.const []).prod hsucc)
-  have hfull := hcnt_lt.ite' hbranch ((ComputableInPolyTime.const []).prod hcnt_raw)
-  have hraw_full : ComputableInPolyTime
-      (rawAdaptiveMultiDDHOracle F users challenges bit)
-      encRaw (encProd encBits encUnary) := by
-    refine hfull.of_enc_eq fun p => congrArg (encProd encBits encUnary) ?_
-    cases p with
-    | mk rd rest =>
-      cases rd with | mk n drb => cases drb with | mk d rb =>
-      cases rest with | mk req cnt => cases req with | mk u rw =>
-      by_cases hc : cnt < challenges n
-      · by_cases hg : ((decodeQueryWord rw).isSome &&
-            decide (((decodeQueryWord rw).getD ⟨0, [], []⟩).userIdx < users n) &&
-            F.isElem (d, ((decodeQueryWord rw).getD ⟨0, [], []⟩).leftMsg) &&
-            F.isElem (d, ((decodeQueryWord rw).getD ⟨0, [], []⟩).rightMsg)) = true
-        · simp [rawAdaptiveMultiDDHOracle, hc, hg]
-        · have hgf : ((decodeQueryWord rw).isSome &&
-              decide (((decodeQueryWord rw).getD ⟨0, [], []⟩).userIdx < users n) &&
-              F.isElem (d, ((decodeQueryWord rw).getD ⟨0, [], []⟩).leftMsg) &&
-              F.isElem (d, ((decodeQueryWord rw).getD ⟨0, [], []⟩).rightMsg)) = false :=
-            Bool.eq_false_iff.mpr hg
-          simp [rawAdaptiveMultiDDHOracle, hc, hgf]
-      · simp [rawAdaptiveMultiDDHOracle, hc]
-  exact hraw_full.comp hprep
+    ComputableInPolyTime (F.rawAdaptiveMultiDDHOracle users challenges bit)
+      (encRawAdaptiveCall F.toPrimeOrderGroupFamily) (encProd encBits encUnary) := by
+  let encCall := encRawAdaptiveCall F.toPrimeOrderGroupFamily
+  have hraw := encRawAdaptiveCall_raw_polyTime F.toPrimeOrderGroupFamily .id'
+  have hsec := encRawMultiDDHInput_secParam_polyTime F.toPrimeOrderGroupFamily hraw
+  have hrb := encRawMultiDDHInput_rawBlocks_polyTime F.toPrimeOrderGroupFamily hraw
+  have hcnt := encRawAdaptiveCall_cnt_polyTime F.toPrimeOrderGroupFamily .id'
+  have hoq := computableInPolyTime_decodeQueryWord.comp
+    (by polytime : ComputableInPolyTime
+      (fun p : RawAdaptiveCall F.toPrimeOrderGroupFamily => p.req.2) encCall encBits)
+  have hqry := ComputableInPolyTime.optionGetDWithInput hoq
+    (ComputableInPolyTime.const (⟨0, [], []⟩ : MultiUserChallengeQuery))
+  have huser : ComputableInPolyTime (fun p : RawAdaptiveCall F.toPrimeOrderGroupFamily =>
+      ((decodeQueryWord p.req.2).getD ⟨0, [], []⟩).userIdx) encCall encNat := by polytime
+  have hblk : ComputableInPolyTime (fun p : RawAdaptiveCall F.toPrimeOrderGroupFamily =>
+      p.raw.rawBlocks.getD ((decodeQueryWord p.req.2).getD ⟨0, [], []⟩).userIdx ([], []))
+      encCall (encProd encBits (encList (encProd encBits encBits))) :=
+    ComputableInPolyTime.listGetD_binary ([], []) hrb huser
+  have hpair := ComputableInPolyTime.listGetDWithInput hblk.snd' hcnt ([], [])
+  have his := ComputableInPolyTime.optionIsSome hoq
+  have hlt1 := ComputableInPolyTime.binary_lt' huser
+    (ComputableInPolyTime.unary_to_binary.comp (husers.comp hsec))
+  have hlt2 := ComputableInPolyTime.binary_lt' huser
+    (ComputableInPolyTime.unary_to_binary.comp ((ComputableInPolyTime.length_list _).comp hrb))
+  have hlt3 := ComputableInPolyTime.unary_lt' hcnt
+    ((ComputableInPolyTime.length_list _).comp hblk.snd')
+  have hval : ComputableInPolyTime (F.rawAdaptiveValid users) encCall encBool := by
+    unfold rawAdaptiveValid; polytime
+  have hmsg : ComputableInPolyTime (fun p : RawAdaptiveCall F.toPrimeOrderGroupFamily =>
+      if bit then ((decodeQueryWord p.req.2).getD ⟨0, [], []⟩).rightMsg else
+        ((decodeQueryWord p.req.2).getD ⟨0, [], []⟩).leftMsg) encCall encBits := by
+    cases bit <;> polytime
+  have hrep := ComputableInPolyTime.encoding_comp
+    (hpair.fst'.prod (F.computableInPolyTime_add_comp
+      (encRawMultiDDHInput_groupParameters_polyTime F.toPrimeOrderGroupFamily hraw)
+      hpair.snd' hmsg))
+  have hcnt_lt := ComputableInPolyTime.unary_lt' hcnt (hchallenges.comp hsec)
+  have hsucc : ComputableInPolyTime (fun p : RawAdaptiveCall F.toPrimeOrderGroupFamily =>
+      p.cnt + 1) encCall encUnary := by polytime
+  have hfull := hcnt_lt.ite'
+    (hval.ite' (hrep.prod hsucc) ((ComputableInPolyTime.const []).prod hsucc))
+    ((ComputableInPolyTime.const []).prod hcnt)
+  refine hfull.of_enc_eq fun p => congrArg (encProd encBits encUnary) ?_
+  unfold rawAdaptiveMultiDDHOracle
+  by_cases hcnt : p.cnt < challenges p.raw.secParam
+  · cases hvg : F.rawAdaptiveValid users p <;> simp [hcnt]
+  · simp [hcnt]
 
 private theorem adaptiveMultiDDHOracle_preserve (F : DecodablePrimeOrderGroupFamily)
     (users challenges : ℕ → ℕ) (bit : Bool) (c k : ℕ)
@@ -551,46 +384,48 @@ private theorem adaptiveMultiDDHOracle_preserve (F : DecodablePrimeOrderGroupFam
           (encUnary cnt).length +
             (3 * (c * ((F.encDesc x.groupParameters).length + 1) ^ k) + 2) := by
   intro result hres
-  unfold adaptiveMultiDDHOracle at hres
-  dsimp only at hres
+  rw [adaptiveMultiDDHOracle, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
+  subst hres
+  unfold rawAdaptiveMultiDDHOracle
   by_cases hcnt : cnt < challenges x.secParam
-  · cases hdec : decodeQueryWord req.2 with
-    | none =>
-      simp only [hcnt, ite_true, hdec, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-      subst hres
-      refine ⟨hcnt, Nat.zero_le _, ?_⟩
+  · simp only [rawMultiDDHInput, hcnt, ↓reduceIte]
+    by_cases hguard : F.rawAdaptiveValid users ⟨rawMultiDDHInput F x, req, cnt⟩ = true
+    · simp only [show F.rawAdaptiveValid users
+        ⟨⟨x.secParam, x.groupParameters, encodeMultiDDHBlocks F x.groupParameters x.blocks⟩,
+          req, cnt⟩ = true from hguard, ↓reduceIte]
+      refine ⟨hcnt, ?_, by enc_len⟩
+      simp only [rawAdaptiveValid, rawMultiDDHInput, Bool.and_eq_true, decide_eq_true_eq,
+        encodeMultiDDHBlocks, List.length_map] at hguard
+      obtain ⟨⟨⟨⟨⟨_, _⟩, hi⟩, hj⟩, hm0⟩, hm1⟩ := hguard
+      set qry := (decodeQueryWord req.2).getD ⟨0, [], []⟩
+      have hm : F.isElem (x.groupParameters, if bit then qry.rightMsg else qry.leftMsg) = true := by
+        cases bit <;> simp [hm0, hm1]
+      obtain ⟨mx, _, hmx⟩ := F.exists_decode_eq_some_of_isElem hm
+      have hj' : cnt < x.blocks[qry.userIdx].2.length := by
+        simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, List.length_map, hi,
+          Option.getD_some, List.getElem_map, decide_eq_true_eq] using hj
+      have hpair :
+          (((encodeMultiDDHBlocks F x.groupParameters x.blocks).getD qry.userIdx ([], [])).2.getD
+            cnt ([], [])) =
+            (F.encode x.groupParameters x.blocks[qry.userIdx].2[cnt].1,
+              F.encode x.groupParameters x.blocks[qry.userIdx].2[cnt].2) := by
+        simp only [encodeMultiDDHBlocks, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem,
+          List.length_map, hi, hj', Option.getD_some, List.getElem_map]
+      have h1 := hlen x.groupParameters x.blocks[qry.userIdx].2[cnt].1
+      have h2 : (F.add (x.groupParameters,
+          F.encode x.groupParameters x.blocks[qry.userIdx].2[cnt].2,
+          if bit then qry.rightMsg else qry.leftMsg)).length ≤
+          c * ((F.encDesc x.groupParameters).length + 1) ^ k := by
+        rw [← hmx, F.add_encode]
+        exact hlen x.groupParameters (x.blocks[qry.userIdx].2[cnt].2 + mx)
+      simp only [hpair]
       enc_len
-    | some qry =>
-      by_cases hguard : (qry.userIdx < users x.secParam &&
-          F.isElem (x.groupParameters, qry.leftMsg) &&
-          F.isElem (x.groupParameters, qry.rightMsg)) = true
-      · simp only [hcnt, ite_true, hdec, hguard, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at hres
-        subst hres
-        refine ⟨hcnt, ?_, by enc_len⟩
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard
-        have hm : F.isElem (x.groupParameters, if bit then qry.rightMsg else qry.leftMsg) =
-            true := by cases bit <;> simp [hguard]
-        obtain ⟨mx, _, hmx⟩ := F.exists_decode_eq_some_of_isElem hm
-        set pair := (x.blocks.getD qry.userIdx (0, [])).2.getD cnt (0, 0)
-        have h1 := hlen x.groupParameters pair.1
-        have h2 : (F.add (x.groupParameters, F.encode x.groupParameters pair.2,
-            if bit then qry.rightMsg else qry.leftMsg)).length ≤
-            c * ((F.encDesc x.groupParameters).length + 1) ^ k := by
-          rw [← hmx, F.add_encode]
-          exact hlen x.groupParameters (pair.2 + mx)
-        enc_len
-      · have hgf : (qry.userIdx < users x.secParam && F.isElem (x.groupParameters, qry.leftMsg) &&
-            F.isElem (x.groupParameters, qry.rightMsg)) = false := Bool.eq_false_iff.mpr hguard
-        simp only [hcnt, ite_true, hdec, hgf, Bool.false_eq_true, ite_false, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at hres
-        subst hres
-        refine ⟨hcnt, Nat.zero_le _, ?_⟩
-        enc_len
-  · simp only [hcnt, ite_false, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-    subst hres
-    refine ⟨hinv, Nat.zero_le _, ?_⟩
-    enc_len
+    · simp only [show F.rawAdaptiveValid users
+        ⟨⟨x.secParam, x.groupParameters, encodeMultiDDHBlocks F x.groupParameters x.blocks⟩,
+          req, cnt⟩ = false from Bool.eq_false_iff.mpr hguard, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨hcnt, Nat.zero_le _, by enc_len⟩
+  · simp only [rawMultiDDHInput, hcnt, ↓reduceIte]
+    exact ⟨hinv, Nat.zero_le _, by enc_len⟩
 
 /-- Concrete polynomial-time multi-DDH reduction efficiency witness for `adaptiveToMultiDDH`. -/
 theorem isPPT_adaptiveToMultiDDH {users challenges : ℕ → ℕ}
@@ -603,60 +438,95 @@ theorem isPPT_adaptiveToMultiDDH {users challenges : ℕ → ℕ}
     fun x _ => 3 * (c * ((F.encDesc x.groupParameters).length + 1) ^ k) + 2
   have hprepare : ComputableInPolyTime
       (fun x : F.MultiDDHInput =>
-        (x.secParam, encMultiUserPKInput F.toPrimeOrderGroupFamily
-          ⟨x.secParam, x.groupParameters, x.blocks.map Prod.fst⟩))
-      F.encMultiDDHInput (encProd encUnary encBits) := by
-    have hp1 : ComputableInPolyTime (fun x : F.MultiDDHInput => x.secParam)
-        F.encMultiDDHInput encUnary :=
-      (ComputableInPolyTime.fst _ _).comp
-        (computableInPolyTime_multiDDHToRaw F.toPrimeOrderGroupFamily)
-    have hproj : ComputableInPolyTime
-        (fun p : RawDDHArgs F.toPrimeOrderGroupFamily => (p.1, p.2.1, p.2.2.map Prod.fst))
-        (encRawDDHArgs F.toPrimeOrderGroupFamily)
-        (encProd encUnary (encProd F.encDesc (encList encBits))) := by
-      fun_prop
-    have hp2 : ComputableInPolyTime
-        (fun x : F.MultiDDHInput =>
-          encMultiUserPKInput F.toPrimeOrderGroupFamily
-            ⟨x.secParam, x.groupParameters, x.blocks.map Prod.fst⟩)
-        F.encMultiDDHInput encBits :=
-      (hproj.comp (computableInPolyTime_multiDDHToRaw F.toPrimeOrderGroupFamily)).of_enc_eq
-        fun x => by
-          simp [encMultiUserPKInput_apply, encProd_apply, encList, List.flatMap_map,
-            multiDDHToRaw, Function.comp_def]
-    exact hp1.prod hp2
+        (x.secParam, encMultiUserPKInput F.toPrimeOrderGroupFamily (multiDDHPKInput F x)))
+      F.encMultiDDHInput (encProd encUnary encBits) :=
+    (encRawMultiDDHInput_secParam_polyTime F.toPrimeOrderGroupFamily
+        (computableInPolyTime_rawMultiDDHInput F)).prod
+      ((computableInPolyTime_multiDDHPKInput F).of_enc_eq fun _ => rfl)
+  have hprepCall : ComputableInPolyTime
+      (fun call : F.MultiDDHInput × (Unit × List Bool) × ℕ =>
+        (⟨rawMultiDDHInput F call.1, call.2.1, call.2.2⟩ :
+          RawAdaptiveCall F.toPrimeOrderGroupFamily))
+      (encHandlerCall F.encMultiDDHInput encUnit encUnary)
+      (encRawAdaptiveCall F.toPrimeOrderGroupFamily) :=
+    encRawAdaptiveCall_mk_polyTime F.toPrimeOrderGroupFamily
+      ((computableInPolyTime_rawMultiDDHInput F).comp (ComputableInPolyTime.fst _ _))
+      (by polytime) (by polytime)
   have horacle : IsPPTOn (encHandlerCall F.encMultiDDHInput encUnit encUnary)
       (encProd encBits encUnary)
       (fun call => F.adaptiveMultiDDHOracle users challenges bit call.1 call.2.1 call.2.2) :=
-    (computableInPolyTime_adaptiveMultiDDHOracle F husers hchallenges bit).isPPTOn.congr
-      fun call => by rw [adaptiveMultiDDHOracle_eq_raw]
-  have hinitial : ComputableInPolyTime (fun _ : F.MultiDDHInput => 0)
-      F.encMultiDDHInput encUnary := ComputableInPolyTime.const 0
+    ((computableInPolyTime_rawAdaptiveMultiDDHOracle F husers hchallenges bit).comp
+      hprepCall).isPPTOn.congr fun _ => rfl
+  have hdLen : ComputableInPolyTime
+      (fun pair : F.MultiDDHInput × List Bool => (F.encDesc pair.1.groupParameters).length)
+      (encProd F.encMultiDDHInput encBits) encUnary :=
+    (ComputableInPolyTime.encoding_length F.encDesc).comp
+      (encRawMultiDDHInput_groupParameters_polyTime F.toPrimeOrderGroupFamily
+        ((computableInPolyTime_rawMultiDDHInput F).comp (ComputableInPolyTime.fst _ _)))
   have hresources : ComputableInPolyTime
       (fun pair : F.MultiDDHInput × List Bool => resources pair.1 pair.2)
       (encProd F.encMultiDDHInput encBits) encUnary := by
-    open Turing.MultiTapeTM.ComputableInPolyTime in
-    have hdLen : ComputableInPolyTime
-        (fun pair : F.MultiDDHInput × List Bool => (F.encDesc pair.1.groupParameters).length)
-        (encProd F.encMultiDDHInput encBits) encUnary :=
-      (encoding_length F.encDesc).comp ((fst _ _).comp ((snd _ _).comp
-        ((computableInPolyTime_multiDDHToRaw F.toPrimeOrderGroupFamily).comp (fst _ _))))
-    exact unary_add' (unary_mul' (const 3) (unary_mul' (const c)
-      ((unary_pow k).comp (unary_add' hdLen (const 1))))) (const 2)
-  have hrun := hA.isPPTOn_runState hprepare horacle hinitial
+    unfold resources
+    polytime
+  have hrun := hA.isPPTOn_runState hprepare horacle (ComputableInPolyTime.const 0)
     (fun x cnt => cnt ≤ challenges x.secParam) (fun _ => Nat.zero_le _) hresources
     (adaptiveMultiDDHOracle_preserve F users challenges bit c k hlen)
   refine (MultiDDHDistinguisher.isPPT_iff _).mpr
     ((hrun.map (ComputableInPolyTime.fst encBool encUnary)).congr fun x => ?_)
   simp [adaptiveToMultiDDH, ProbComp.eval_map]
 
-private theorem ofFn_getD_lt {α : Type*} {n : ℕ} (f : Fin n → α) (d : α) {i : ℕ}
-    (hi : i < n) : (List.ofFn f).getD i d = f ⟨i, hi⟩ := by
-  simp [List.getD_eq_getElem?_getD, hi]
+private theorem adaptiveMultiDDHOracle_eval_of_len (users challenges : ℕ → ℕ) (bit : Bool)
+    (n : ℕ) (d : F.Desc)
+    (bl : List (F.Carrier d × List (F.Carrier d × F.Carrier d)))
+    (hbl : bl.length = users n) (hbl2 : ∀ b ∈ bl, b.2.length = challenges n)
+    (req : Unit × List Bool) (cnt : ℕ) :
+    ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl⟩ req cnt) =
+      if cnt < challenges n then
+        match decodeQueryWord req.2 with
+        | some qry =>
+          if qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg) then
+            let pair := (bl.getD qry.userIdx (0, [])).2.getD cnt (0, 0)
+            let msg := if bit then qry.rightMsg else qry.leftMsg
+            PMF.pure (encProd encBits encBits
+              (F.encode d pair.1, F.add (d, F.encode d pair.2, msg)), cnt + 1)
+          else PMF.pure ([], cnt + 1)
+        | none => PMF.pure ([], cnt + 1)
+      else PMF.pure ([], cnt) := by
+  simp only [adaptiveMultiDDHOracle, rawAdaptiveMultiDDHOracle, rawAdaptiveValid, rawMultiDDHInput,
+    ProbComp.eval_pure]
+  by_cases hcnt : cnt < challenges n
+  · simp only [hcnt, ↓reduceIte]
+    cases hdec : decodeQueryWord req.2 with
+    | none => simp
+    | some qry =>
+      simp only [Option.isSome_some, Option.getD_some, Bool.true_and, encodeMultiDDHBlocks,
+        List.length_map, hbl]
+      by_cases hu : qry.userIdx < users n
+      · have hbi : qry.userIdx < bl.length := hbl ▸ hu
+        have hlen2 : bl[qry.userIdx].2.length = challenges n := hbl2 _ (List.getElem_mem hbi)
+        have hgetb : (bl.map fun b => (F.encode d b.1,
+            b.2.map fun pr => (F.encode d pr.1, F.encode d pr.2))).getD qry.userIdx ([], []) =
+            (F.encode d bl[qry.userIdx].1,
+              bl[qry.userIdx].2.map fun pr => (F.encode d pr.1, F.encode d pr.2)) := by
+          simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, List.length_map, hbi,
+            Option.getD_some, List.getElem_map]
+        have hpair :
+            (bl[qry.userIdx].2.map fun pr => (F.encode d pr.1, F.encode d pr.2)).getD cnt ([], []) =
+              (F.encode d ((bl.getD qry.userIdx (0, [])).2.getD cnt (0, 0)).1,
+                F.encode d ((bl.getD qry.userIdx (0, [])).2.getD cnt (0, 0)).2) := by
+          have hci : cnt < bl[qry.userIdx].2.length := hlen2 ▸ hcnt
+          simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, List.length_map, hbi,
+            hci, Option.getD_some, List.getElem_map]
+        simp only [hu, decide_true, Bool.true_and, hgetb, List.length_map, hlen2, hcnt, hpair]
+        cases hguard : (F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg)) <;> simp
+      · simp [hu]
+  · simp [hcnt]
 
 private theorem runWith_adaptiveMultiDDH_blocks_congr (users challenges : ℕ → ℕ) (bit : Bool)
     (n : ℕ) (d : F.Desc)
     (bl1 bl2 : List (F.Carrier d × List (F.Carrier d × F.Carrier d)))
+    (hbl1 : bl1.length = users n) (hbl12 : ∀ b ∈ bl1, b.2.length = challenges n)
+    (hbl2 : bl2.length = users n) (hbl22 : ∀ b ∈ bl2, b.2.length = challenges n)
     (cnt : ℕ)
     (hagree : ∀ i s, cnt ≤ s → (bl1.getD i (0, [])).2.getD s (0, 0) =
       (bl2.getD i (0, [])).2.getD s (0, 0))
@@ -672,49 +542,27 @@ private theorem runWith_adaptiveMultiDDH_blocks_congr (users challenges : ℕ �
   | sample_bind m cont ih =>
     intro s hs
     simp only [ProbOracleComp.runWith_sample_bind]
-    congr 1; funext a; exact ih a s hs
+    exact congrArg _ (funext fun a => ih a s hs)
   | query_bind q cont ih =>
     intro s hs
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      adaptiveMultiDDHOracle_eval_of_len users challenges bit n d bl1 hbl1 hbl12 q s,
+      adaptiveMultiDDHOracle_eval_of_len users challenges bit n d bl2 hbl2 hbl22 q s]
     by_cases hlt : s < challenges n
-    · cases hdec : decodeQueryWord q.2 with
+    · simp only [hlt, ↓reduceIte]
+      cases decodeQueryWord q.2 with
       | none =>
-        have h1 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl1⟩ q s) =
-            PMF.pure ([], s + 1) := by simp [adaptiveMultiDDHOracle, hlt, hdec]
-        have h2 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl2⟩ q s) =
-            PMF.pure ([], s + 1) := by simp [adaptiveMultiDDHOracle, hlt, hdec]
-        rw [h1, h2, PMF.pure_bind, PMF.pure_bind]
+        simp only [PMF.pure_bind]
         exact ih [] (s + 1) (by omega)
       | some qry =>
-        by_cases hguard : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
+        by_cases hguard : (decide (qry.userIdx < users n) && F.isElem (d, qry.leftMsg) &&
             F.isElem (d, qry.rightMsg)) = true
-        · have h1 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl1⟩ q s) =
-              PMF.pure (encProd encBits encBits
-                (F.encode d ((bl1.getD qry.userIdx (0, [])).2.getD s (0, 0)).1,
-                  F.add (d, F.encode d ((bl1.getD qry.userIdx (0, [])).2.getD s (0, 0)).2,
-                    if bit then qry.rightMsg else qry.leftMsg)), s + 1) := by
-            simp [adaptiveMultiDDHOracle, hlt, hdec, hguard]
-          have h2 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl2⟩ q s) =
-              PMF.pure (encProd encBits encBits
-                (F.encode d ((bl2.getD qry.userIdx (0, [])).2.getD s (0, 0)).1,
-                  F.add (d, F.encode d ((bl2.getD qry.userIdx (0, [])).2.getD s (0, 0)).2,
-                    if bit then qry.rightMsg else qry.leftMsg)), s + 1) := by
-            simp [adaptiveMultiDDHOracle, hlt, hdec, hguard]
-          rw [h1, h2, PMF.pure_bind, PMF.pure_bind, hagree qry.userIdx s hs]
+        · simp only [hguard, ↓reduceIte, PMF.pure_bind, hagree qry.userIdx s hs]
           exact ih _ (s + 1) (by omega)
-        · have hgf : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
-              F.isElem (d, qry.rightMsg)) = false := Bool.eq_false_iff.mpr hguard
-          have h1 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl1⟩ q s) =
-              PMF.pure ([], s + 1) := by simp [adaptiveMultiDDHOracle, hlt, hdec, hgf]
-          have h2 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl2⟩ q s) =
-              PMF.pure ([], s + 1) := by simp [adaptiveMultiDDHOracle, hlt, hdec, hgf]
-          rw [h1, h2, PMF.pure_bind, PMF.pure_bind]
+        · simp only [hguard, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
           exact ih [] (s + 1) (by omega)
-    · have h1 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl1⟩ q s) =
-          PMF.pure ([], s) := by simp [adaptiveMultiDDHOracle, hlt]
-      have h2 : ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, bl2⟩ q s) =
-          PMF.pure ([], s) := by simp [adaptiveMultiDDHOracle, hlt]
-      rw [h1, h2, PMF.pure_bind, PMF.pure_bind]
+    · simp only [hlt, ↓reduceIte, PMF.pure_bind]
       exact ih [] s hs
 
 private noncomputable def realDDHBlocks (F : PrimeOrderGroupFamily) (u q : ℕ) (d : F.Desc)
@@ -725,33 +573,111 @@ private noncomputable def realDDHBlocks (F : PrimeOrderGroupFamily) (u q : ℕ) 
       (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d))
 
 private noncomputable def randDDHBlocks (F : PrimeOrderGroupFamily) (u q : ℕ) (d : F.Desc)
-    (α : Fin u → ZMod (F.order d)) (β γ : Fin u × Fin q → ZMod (F.order d)) :
+    (α : Fin u → ZMod (F.order d))
+    (B : Fin u × Fin q → ZMod (F.order d) × ZMod (F.order d)) :
     List (F.Carrier d × List (F.Carrier d × F.Carrier d)) :=
   List.ofFn fun i : Fin u =>
     (α i • F.generator d, List.ofFn fun j : Fin q =>
-      (β (i, j) • F.generator d, γ (i, j) • F.generator d))
+      ((B (i, j)).1 • F.generator d, (B (i, j)).2 • F.generator d))
 
-private theorem ofFn_blocks_agree_update_lt (F : PrimeOrderGroupFamily) (u q : ℕ) (d : F.Desc)
-    (α : Fin u → ZMod (F.order d)) (f₁ f₂ : Fin u × Fin q → ZMod (F.order d))
-    (g₁ g₂ : Fin u → Fin q → ZMod (F.order d) → F.Carrier d × F.Carrier d)
-    (idx₀ : Fin u × Fin q)
-    (hagree_fn : ∀ i j, j ≠ idx₀.2 → g₁ i j (f₁ (i, j)) = g₂ i j (f₂ (i, j))) :
+private theorem ofFn_blocks_mem_snd_len {u q : ℕ} {α β : Type*}
+    (f : Fin u → α) (g : Fin u → Fin q → β) :
+    ∀ b ∈ List.ofFn (fun i : Fin u => (f i, List.ofFn (g i))), b.2.length = q := by
+  intro b hb
+  rw [List.mem_ofFn] at hb
+  obtain ⟨_, rfl⟩ := hb
+  simp
+
+private theorem runWith_adaptiveMultiDDH_eq_of_valid_step {V : Type*} [Fintype V] [Nonempty V]
+    (users challenges : ℕ → ℕ) (bit : Bool) (n : ℕ) (d : F.Desc)
+    (mkBlocks : (Fin (users n) × Fin (challenges n) → V) →
+      List (F.Carrier d × List (F.Carrier d × F.Carrier d)))
+    (hbl : ∀ T, (mkBlocks T).length = users n)
+    (hbl2 : ∀ T, ∀ b ∈ mkBlocks T, b.2.length = challenges n)
+    (target : Unit × List Bool → ℕ → PMF (List Bool × ℕ))
+    (hnone : ∀ req cnt, cnt < challenges n → decodeQueryWord req.2 = none →
+      target req cnt = PMF.pure ([], cnt + 1))
+    (hinvalid : ∀ req qry cnt, cnt < challenges n → decodeQueryWord req.2 = some qry →
+      (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg)) = false →
+      target req cnt = PMF.pure ([], cnt + 1))
+    (hexhaust : ∀ req cnt, ¬ cnt < challenges n → target req cnt = PMF.pure ([], cnt))
+    (hvalid : ∀ (q : Unit × List Bool) (qry : MultiUserChallengeQuery)
+      (cont : List Bool → WordOracleComp Unit Bool) (cnt : ℕ),
+      cnt < challenges n → decodeQueryWord q.2 = some qry →
+      (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg)) = true →
+      (∀ a cnt',
+        ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → V)).bind fun T =>
+          (ProbOracleComp.runWith (fun req st =>
+            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks T⟩
+              req st)) (cont a) cnt').map Prod.fst) =
+        (ProbOracleComp.runWith target (cont a) cnt').map Prod.fst) →
+      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → V)).bind fun T =>
+        (ProbOracleComp.runWith (fun req st =>
+          ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks T⟩
+            req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
+      (ProbOracleComp.runWith target (ProbOracleComp.query q >>= cont) cnt).map Prod.fst)
+    (p : WordOracleComp Unit Bool) :
+    ∀ cnt,
+      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → V)).bind fun T =>
+        (ProbOracleComp.runWith (fun req st =>
+          ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks T⟩
+            req st)) p cnt).map Prod.fst) =
+      (ProbOracleComp.runWith target p cnt).map Prod.fst := by
+  induction p using ProbOracleComp.induction with
+  | pure a =>
+    intro cnt; simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.bind_const]
+  | sample_bind m cont ih =>
+    intro cnt
+    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
+    simp only [← ih _ cnt]
+    pmf_swap
+  | query_bind q cont ih =>
+    intro cnt
+    have heval := fun T => adaptiveMultiDDHOracle_eval_of_len users challenges bit n d
+      (mkBlocks T) (hbl T) (hbl2 T) q cnt
+    have hstep_pure (step : ℕ) (ht : target q cnt = PMF.pure ([], step))
+        (hd : ∀ T, ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks T⟩
+          q cnt) = PMF.pure ([], step)) :
+        ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → V)).bind fun T =>
+          (ProbOracleComp.runWith (fun req st =>
+            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks T⟩
+              req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
+        (ProbOracleComp.runWith target (ProbOracleComp.query q >>= cont) cnt).map Prod.fst := by
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hd, ht, PMF.pure_bind]
+      exact ih [] step
+    by_cases hcnt : cnt < challenges n
+    · cases hdec : decodeQueryWord q.2 with
+      | none =>
+        exact hstep_pure (cnt + 1) (hnone q cnt hcnt hdec) (fun T => by simp [heval T, hcnt, hdec])
+      | some qry =>
+        cases hguard :
+            (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg)) with
+        | true => exact hvalid q qry cont cnt hcnt hdec hguard ih
+        | false =>
+          exact hstep_pure (cnt + 1) (hinvalid q qry cnt hcnt hdec hguard)
+            (fun T => by simp [heval T, hcnt, hdec, hguard])
+    · exact hstep_pure cnt (hexhaust q cnt hcnt) (fun T => by simp [heval T, hcnt])
+
+private theorem ofFn_blocks_agree_update_lt {V : Type*} (F : PrimeOrderGroupFamily) (u q : ℕ)
+    (d : F.Desc) (α : Fin u → ZMod (F.order d)) (f₁ f₂ : Fin u × Fin q → V)
+    (g : Fin u → Fin q → V → F.Carrier d × F.Carrier d) (idx₀ : Fin u × Fin q)
+    (hagree_fn : ∀ i j, j ≠ idx₀.2 → f₁ (i, j) = f₂ (i, j)) :
     ∀ i s, idx₀.2.val + 1 ≤ s →
       ((List.ofFn fun a : Fin u =>
-          (α a • F.generator d, List.ofFn fun j : Fin q => g₁ a j (f₁ (a, j)))).getD
+          (α a • F.generator d, List.ofFn fun j : Fin q => g a j (f₁ (a, j)))).getD
         i (0, [])).2.getD s (0, 0) =
       ((List.ofFn fun a : Fin u =>
-          (α a • F.generator d, List.ofFn fun j : Fin q => g₂ a j (f₂ (a, j)))).getD
+          (α a • F.generator d, List.ofFn fun j : Fin q => g a j (f₂ (a, j)))).getD
         i (0, [])).2.getD s (0, 0) := by
   intro i s hs
   by_cases hi : i < u
   · by_cases hs' : s < q
-    · rw [ofFn_getD_lt _ _ hi, ofFn_getD_lt _ _ hs',
-        ofFn_getD_lt _ _ hi, ofFn_getD_lt _ _ hs']
+    · rw [List.getD_ofFn_of_lt _ hi, List.getD_ofFn_of_lt _ hs',
+        List.getD_ofFn_of_lt _ hi, List.getD_ofFn_of_lt _ hs']
       have hne : (⟨s, hs'⟩ : Fin q) ≠ idx₀.2 := fun h => by
         have := congrArg Fin.val h; dsimp only at this; omega
-      exact hagree_fn ⟨i, hi⟩ ⟨s, hs'⟩ hne
-    · rw [ofFn_getD_lt _ _ hi, ofFn_getD_lt _ _ hi]
+      rw [hagree_fn ⟨i, hi⟩ ⟨s, hs'⟩ hne]
+    · rw [List.getD_ofFn_of_lt _ hi, List.getD_ofFn_of_lt _ hi]
       simp [List.getD_eq_getElem?_getD, Nat.le_of_not_lt hs']
   · simp [List.getD_eq_getElem?_getD, Nat.le_of_not_lt hi]
 
@@ -771,15 +697,10 @@ private theorem adaptiveMultiDDHOracle_real_valid_eval (users challenges : ℕ �
       PMF.pure (encProd encBits encBits
         (F.encode d (b • F.generator d), F.add (d, F.encode d (b • pk), msg)), cnt + 1) := by
   dsimp only
-  simp only [adaptiveMultiDDHOracle, hcnt, ite_true, hdec, hguard, ProbComp.eval_pure]
-  have hget : ((realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β).getD
-      qry.userIdx (0, [])).2.getD cnt (0, 0) =
-      (β (⟨qry.userIdx, hu⟩, ⟨cnt, hcnt⟩) • F.generator d,
-        (α ⟨qry.userIdx, hu⟩ * β (⟨qry.userIdx, hu⟩, ⟨cnt, hcnt⟩)) • F.generator d) := by
-    unfold realDDHBlocks
-    rw [ofFn_getD_lt _ _ hu]
-    exact ofFn_getD_lt _ _ hcnt
-  simp only [hget, ofFn_getD_lt _ _ hu]
+  rw [adaptiveMultiDDHOracle_eval_of_len users challenges bit n d _ (by simp [realDDHBlocks])
+    (fun _ hb => by unfold realDDHBlocks at hb; exact ofFn_blocks_mem_snd_len _ _ _ hb)]
+  simp only [hcnt, ite_true, hdec, hguard, realDDHBlocks, List.getD_ofFn_of_lt _ hu,
+    List.getD_ofFn_of_lt _ hcnt]
   congr 3
   rw [mul_comm, mul_smul]
 
@@ -842,106 +763,13 @@ private theorem runWith_adaptiveMultiDDH_real_valid_step (users challenges : ℕ
   simp only [Function.update_self, reply, pk, msg, idx₀]
   refine congrArg (PMF.map Prod.fst) ?_
   unfold realDDHBlocks
-  exact runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _ (cnt + 1)
+  exact runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _
+    (by simp) (ofFn_blocks_mem_snd_len _ _) (by simp) (ofFn_blocks_mem_snd_len _ _) (cnt + 1)
     (ofFn_blocks_agree_update_lt F.toPrimeOrderGroupFamily (users n) (challenges n) d α
       (Function.update β idx₀ b) β
       (fun a _ v => (v • F.generator d, (α a * v) • F.generator d))
-      (fun a _ v => (v • F.generator d, (α a * v) • F.generator d))
-      idx₀ fun i j hj => by
-        rw [Function.update_of_ne (fun h => hj (congrArg Prod.snd h))])
+      idx₀ fun i j hj => Function.update_of_ne (fun h => hj (congrArg Prod.snd h)) _ _)
     (cont (reply b)) (cnt + 1) le_rfl
-
-private theorem runWith_adaptiveMultiDDH_real_invalid_step (users challenges : ℕ → ℕ)
-    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
-    (q : Unit × List Bool) (cont : List Bool → WordOracleComp Unit Bool) (cnt step : ℕ)
-    (hor : F.adaptiveElGamalOracle (users n) (challenges n) d
-      (List.ofFn fun i => α i • F.generator d) bit q cnt = PMF.pure ([], step))
-    (hddh : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-        ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-        q cnt) = PMF.pure ([], step))
-    (ih : ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-      fun β => (ProbOracleComp.runWith (fun req st =>
-        ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-          ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-          req st)) (cont []) step).map Prod.fst) =
-      (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
-        (List.ofFn fun i => α i • F.generator d) bit) (cont []) step).map Prod.fst) :
-    ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-      fun β => (ProbOracleComp.runWith (fun req st =>
-        ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-          ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-          req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
-      (ProbOracleComp.runWith (F.adaptiveElGamalOracle (users n) (challenges n) d
-        (List.ofFn fun i => α i • F.generator d) bit)
-        (ProbOracleComp.query q >>= cont) cnt).map Prod.fst := by
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    hddh, hor, PMF.pure_bind]
-  exact ih
-
-private theorem runWith_adaptiveMultiDDH_real_eq (users challenges : ℕ → ℕ) (bit : Bool)
-    (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
-    (p : WordOracleComp Unit Bool) :
-    ∀ cnt,
-      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-        fun β =>
-          (ProbOracleComp.runWith (fun req st =>
-            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-              ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β⟩
-              req st)) p cnt).map Prod.fst) =
-      (ProbOracleComp.runWith
-        (F.adaptiveElGamalOracle (users n) (challenges n) d
-          (List.ofFn fun i => α i • F.generator d) bit) p cnt).map Prod.fst := by
-  induction p using ProbOracleComp.induction with
-  | pure a =>
-    intro cnt; simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.bind_const]
-  | sample_bind m cont ih =>
-    intro cnt
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-    simp only [← ih _ cnt]
-    pmf_swap
-  | query_bind q cont ih =>
-    intro cnt
-    by_cases hcnt : cnt < challenges n
-    · cases hdec : decodeQueryWord q.2 with
-      | none =>
-        exact runWith_adaptiveMultiDDH_real_invalid_step users challenges bit n d α q cont cnt
-          (cnt + 1) (by simp [adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, hdec])
-          (fun _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec]) (ih [] (cnt + 1))
-      | some qry =>
-        by_cases hguard :
-            (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg))
-              = true
-        · exact runWith_adaptiveMultiDDH_real_valid_step users challenges bit n d α q qry cont cnt
-            hcnt hdec hguard ih
-        · have hgf : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
-              F.isElem (d, qry.rightMsg)) = false := Bool.eq_false_iff.mpr hguard
-          exact runWith_adaptiveMultiDDH_real_invalid_step users challenges bit n d α q cont cnt
-            (cnt + 1) (by simp [adaptiveElGamalOracle, adaptiveElGamalReply, hcnt, hdec, hgf])
-            (fun _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec, hgf]) (ih [] (cnt + 1))
-    · exact runWith_adaptiveMultiDDH_real_invalid_step users challenges bit n d α q cont cnt cnt
-        (by simp [adaptiveElGamalOracle, hcnt])
-        (fun _ => by simp [adaptiveMultiDDHOracle, hcnt]) (ih [] cnt)
-
-private theorem iid_multiDDHRealBlockLaw_eq (d : F.Desc) (u q : ℕ) :
-    PMF.iid (F.multiDDHRealBlockLaw d q) u =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
-        (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun β i =>
-          (α i • F.generator d,
-            List.ofFn fun j => (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d)) := by
-  let pairLaw : PMF (ZMod (F.order d) × (Fin q → ZMod (F.order d))) :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-      (PMF.uniformOfFintype (Fin q → ZMod (F.order d))).map (a, ·)
-  have hlaw : F.multiDDHRealBlockLaw d q = pairLaw.map fun p =>
-      (p.1 • F.generator d,
-        List.ofFn fun j => (p.2 j • F.generator d, (p.1 * p.2 j) • F.generator d)) := by
-    unfold multiDDHRealBlockLaw multiDDHRealTupleLaw
-    simp only [pairLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  rw [hlaw, PMF.iid_map, PMF.iid_bind, PMF.map_bind]
-  simp only [PMF.pi_map, PMF.pi_uniformOfFintype, PMF.map_comp]
-  congr 1; funext α
-  relabel_uniform (Equiv.curry (Fin u) (Fin q) (ZMod (F.order d))).symm
 
 /-- Exact distributional identity between `multiDDHRealGame` on `adaptiveToMultiDDH` and
 `multiUserAdaptiveGame`. -/
@@ -954,21 +782,27 @@ private theorem multiDDHRealGame_adaptiveToMultiDDH (setup : ℕ → PMF F.Desc)
   unfold multiDDHRealGame adaptiveToMultiDDH multiUserAdaptiveGame
   simp only [PMF.monad_bind_eq_bind]
   congr 1; funext d
-  rw [iid_multiDDHRealBlockLaw_eq]
+  rw [F.iid_multiDDHRealBlockLaw_eq]
   simp only [pmf_norm]
   congr 1; funext α
   have hpks : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      List.map Prod.fst
-        (realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β) =
-      List.ofFn fun i => α i • F.generator d := fun _ => by
-    simp [realDDHBlocks, Function.comp_def]
+      multiDDHPKInput F ⟨n, d, realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n)
+          d α β⟩ =
+        ⟨n, d, List.ofFn fun i => α i • F.generator d⟩ := fun _ => by
+    simp [multiDDHPKInput, realDDHBlocks, Function.comp_def]
   simp only [show ∀ β, List.ofFn (fun i : Fin (users n) =>
       (α i • F.generator d, List.ofFn fun j : Fin (challenges n) =>
         (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d))) =
       realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β from fun _ => rfl,
     hpks, ← PMF.bind_pure_comp,
     ProbOracleComp.eval_runState, Function.comp_def]
-  exact runWith_adaptiveMultiDDH_real_eq users challenges bit n d α _ 0
+  exact runWith_adaptiveMultiDDH_eq_of_valid_step users challenges bit n d
+    (realDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α)
+    (fun _ => by simp [realDDHBlocks]) (fun _ _ hb => ofFn_blocks_mem_snd_len _ _ _ hb) _
+    (fun _ _ hc hd => by simp [adaptiveElGamalOracle, adaptiveElGamalReply, hc, hd])
+    (fun _ _ _ hc hd hg => by simp [adaptiveElGamalOracle, adaptiveElGamalReply, hc, hd, hg])
+    (fun _ _ hc => by simp [adaptiveElGamalOracle, hc])
+    (runWith_adaptiveMultiDDH_real_valid_step users challenges bit n d α) _ 0
 
 private theorem uniform_add_encode_eq (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (m : List Bool) (hm : F.isElem (d, m) = true) {α : Type*}
@@ -987,117 +821,14 @@ private noncomputable def adaptiveRandomElGamalOracle (F : DecodablePrimeOrderGr
     match decodeQueryWord req.2 with
     | some qry =>
       if qry.userIdx < u && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg) then
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-            PMF.pure (encProd encBits encBits
-              (F.encode d (b • F.generator d), F.encode d (c • F.generator d)), cnt + 1)
+        (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun pr =>
+          PMF.pure (encProd encBits encBits
+            (F.encode d (pr.1 • F.generator d), F.encode d (pr.2 • F.generator d)), cnt + 1)
       else
         PMF.pure ([], cnt + 1)
     | none => PMF.pure ([], cnt + 1)
   else
     PMF.pure ([], cnt)
-
-private theorem uniform_pi_double_swap {ι κ ε : Type*} [Fintype ι] [DecidableEq ι]
-    [Fintype κ] [Nonempty κ] (idx : ι)
-    (H : κ → κ → (ι → κ) → (ι → κ) → PMF ε)
-    (hcongr₁ : ∀ b c β γ v, H b c (Function.update β idx v) γ = H b c β γ)
-    (hcongr₂ : ∀ b c β γ v, H b c β (Function.update γ idx v) = H b c β γ) :
-    ((PMF.uniformOfFintype (ι → κ)).bind fun β =>
-      (PMF.uniformOfFintype κ).bind fun b =>
-        (PMF.uniformOfFintype (ι → κ)).bind fun γ =>
-          (PMF.uniformOfFintype κ).bind fun c => H b c β γ) =
-    (PMF.uniformOfFintype (ι → κ)).bind fun β =>
-      (PMF.uniformOfFintype (ι → κ)).bind fun γ => H (β idx) (γ idx) β γ := by
-  have h1 : ∀ β b,
-      ((PMF.uniformOfFintype (ι → κ)).bind fun γ =>
-        (PMF.uniformOfFintype κ).bind fun c => H b c β γ) =
-      (PMF.uniformOfFintype (ι → κ)).bind fun γ => H b (γ idx) β γ := fun β b => by
-    rw [← PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => idx) (fun _ _ => rfl)
-      (fun γ => H b (γ idx) β γ)]
-    congr 1; funext γ; congr 1; funext c
-    simp only [Function.update_self, hcongr₂]
-  simp only [h1]
-  rw [← PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => idx) (fun _ _ => rfl)
-    (fun β => (PMF.uniformOfFintype (ι → κ)).bind fun γ => H (β idx) (γ idx) β γ)]
-  congr 1; funext β; congr 1; funext b; congr 1; funext γ
-  simp only [Function.update_self, hcongr₁]
-
-private theorem runWith_adaptiveMultiDDH_random_swap_prep (users challenges : ℕ → ℕ)
-    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
-    (msg : List Bool) (hm : F.isElem (d, msg) = true)
-    (cont : List Bool → WordOracleComp Unit Bool) (cnt : ℕ)
-    (ih : ∀ a cnt',
-      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-        fun β =>
-          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-            fun γ =>
-              (ProbOracleComp.runWith (fun req st =>
-                ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                  ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                  req st)) (cont a) cnt').map Prod.fst) =
-      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-        (cont a) cnt').map Prod.fst) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-        (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-          (cont (encProd encBits encBits
-            (F.encode d (b • F.generator d), F.encode d (c • F.generator d))))
-          (cnt + 1)).map Prod.fst) =
-    (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-      fun β => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          fun γ => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-            (ProbOracleComp.runWith (fun req st =>
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                req st))
-              (cont (encProd encBits encBits (F.encode d (b • F.generator d),
-                F.add (d, F.encode d (c • F.generator d), msg))))
-              (cnt + 1)).map Prod.fst := by
-  let reply : List Bool → List Bool → List Bool := fun w1 w2 => encProd encBits encBits (w1, w2)
-  have hshift :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-            (cont (reply (F.encode d (b • F.generator d)) (F.encode d (c • F.generator d))))
-            (cnt + 1)).map Prod.fst) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-            (cont (reply (F.encode d (b • F.generator d))
-              (F.add (d, F.encode d (c • F.generator d), msg))))
-            (cnt + 1)).map Prod.fst := by
-    congr 1; funext b
-    exact (uniform_add_encode_eq F d msg hm fun w2 =>
-      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-        (cont (reply (F.encode d (b • F.generator d)) w2)) (cnt + 1)).map Prod.fst).symm
-  rw [hshift]
-  simp only [← ih _ (cnt + 1)]
-  pmf_swap
-
-private theorem randDDHBlocks_runWith_update (users challenges : ℕ → ℕ)
-    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
-    (idx₀ : Fin (users n) × Fin (challenges n))
-    (f f' : Fin (users n) × Fin (challenges n) → ZMod (F.order d))
-    (pair : Fin (users n) × Fin (challenges n) →
-      (Fin (users n) × Fin (challenges n) → ZMod (F.order d)) →
-      F.Carrier d × F.Carrier d)
-    (hcongr : ∀ a j, (a, j) ≠ idx₀ → pair (a, j) f' = pair (a, j) f)
-    (prog : WordOracleComp Unit Bool) (cnt : ℕ) (hidx : (idx₀.2 : ℕ) = cnt) :
-    let mkBlocks := fun g =>
-      List.ofFn fun a : Fin (users n) =>
-        (α a • F.generator d, List.ofFn fun j : Fin (challenges n) => pair (a, j) g)
-    (ProbOracleComp.runWith (fun req st =>
-      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks f'⟩ req st))
-      prog (cnt + 1)).map Prod.fst =
-    (ProbOracleComp.runWith (fun req st =>
-      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit ⟨n, d, mkBlocks f⟩ req st))
-      prog (cnt + 1)).map Prod.fst :=
-  congrArg (PMF.map Prod.fst) (runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _
-    (cnt + 1) (hidx ▸ ofFn_blocks_agree_update_lt F.toPrimeOrderGroupFamily (users n)
-      (challenges n) d α f' f (fun a j _ => pair (a, j) f') (fun a j _ => pair (a, j) f) idx₀
-      fun i j hj => hcongr i j fun h => hj (congrArg Prod.snd h))
-    prog (cnt + 1) le_rfl)
 
 private theorem runWith_adaptiveMultiDDH_random_valid_step (users challenges : ℕ → ℕ)
     (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
@@ -1107,189 +838,73 @@ private theorem runWith_adaptiveMultiDDH_random_valid_step (users challenges : �
     (hguard : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
       F.isElem (d, qry.rightMsg)) = true)
     (ih : ∀ a cnt',
-      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-        fun β =>
-          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-            fun γ =>
-              (ProbOracleComp.runWith (fun req st =>
-                ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                  ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                  req st)) (cont a) cnt').map Prod.fst) =
+      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) →
+          ZMod (F.order d) × ZMod (F.order d))).bind fun B =>
+        (ProbOracleComp.runWith (fun req st =>
+          ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+            ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α B⟩
+            req st)) (cont a) cnt').map Prod.fst) =
       (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
         (cont a) cnt').map Prod.fst) :
-    ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-      fun β =>
-        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          fun γ =>
-            (ProbOracleComp.runWith (fun req st =>
-              ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
+    ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) →
+        ZMod (F.order d) × ZMod (F.order d))).bind fun B =>
+      (ProbOracleComp.runWith (fun req st =>
+        ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+          ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α B⟩
+          req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
     (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
       (ProbOracleComp.query q >>= cont) cnt).map Prod.fst := by
-  have hu : qry.userIdx < users n := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard; exact hguard.1.1
+  have hu : qry.userIdx < users n :=
+    of_decide_eq_true (Bool.and_eq_true _ _ ▸ (Bool.and_eq_true _ _ ▸ hguard).1).1
   let idx₀ : Fin (users n) × Fin (challenges n) := (⟨qry.userIdx, hu⟩, ⟨cnt, hcnt⟩)
   let msg := if bit then qry.rightMsg else qry.leftMsg
   have hm : F.isElem (d, msg) = true := by
-    simp only [Bool.and_eq_true] at hguard; cases bit <;> simp [msg, hguard]
-  let reply : List Bool → List Bool → List Bool := fun w1 w2 => encProd encBits encBits (w1, w2)
-  have hstep : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
+    simp only [Bool.and_eq_true] at hguard
+    cases bit <;> simp [msg, hguard]
+  let reply : ZMod (F.order d) × ZMod (F.order d) → List Bool := fun pr =>
+    encProd encBits encBits
+      (F.encode d (pr.1 • F.generator d), F.add (d, F.encode d (pr.2 • F.generator d), msg))
+  have hstep : ∀ B : Fin (users n) × Fin (challenges n) → ZMod (F.order d) × ZMod (F.order d),
       ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-        ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-        q cnt) =
-        PMF.pure (reply (F.encode d (β idx₀ • F.generator d))
-          (F.add (d, F.encode d (γ idx₀ • F.generator d), msg)), cnt + 1) := fun β γ => by
-    unfold adaptiveMultiDDHOracle
-    simp only [hcnt, ite_true, hdec, hguard, ProbComp.eval_pure]
-    have hget : ((randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ).getD
-        qry.userIdx (0, [])).2.getD cnt (0, 0) =
-        (β idx₀ • F.generator d, γ idx₀ • F.generator d) := by
-      unfold randDDHBlocks; rw [ofFn_getD_lt _ _ hu]; exact ofFn_getD_lt _ _ hcnt
-    rw [hget]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.map_bind,
-    PMF.pure_bind]
-  have hrhs_step :
-      F.adaptiveRandomElGamalOracle (users n) (challenges n) d q cnt =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-          PMF.pure (reply (F.encode d (b • F.generator d)) (F.encode d (c • F.generator d)),
-            cnt + 1) := by
-    simp only [adaptiveRandomElGamalOracle, hcnt, ite_true, hdec, hguard]; rfl
-  rw [hrhs_step, PMF.bind_bind]
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  rw [runWith_adaptiveMultiDDH_random_swap_prep users challenges bit n d α msg hm cont cnt ih]
-  refine (uniform_pi_double_swap idx₀
-    (fun b c β γ =>
-      (ProbOracleComp.runWith (fun req st =>
-        ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-          ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-          req st))
-        (cont (reply (F.encode d (b • F.generator d))
-          (F.add (d, F.encode d (c • F.generator d), msg)))) (cnt + 1)).map Prod.fst)
-    (fun b c β γ v =>
-      randDDHBlocks_runWith_update users challenges bit n d α idx₀
-        β (Function.update β idx₀ v)
-        (fun ij g => (g ij • F.generator d, γ ij • F.generator d))
-        (fun _ _ hne => by simp [Function.update_of_ne hne]) _ cnt rfl)
-    (fun b c β γ v =>
-      randDDHBlocks_runWith_update users challenges bit n d α idx₀
-        γ (Function.update γ idx₀ v)
-        (fun ij g => (β ij • F.generator d, g ij • F.generator d))
-        (fun _ _ hne => by simp [Function.update_of_ne hne]) _ cnt rfl)).symm
-
-private theorem runWith_adaptiveMultiDDH_random_invalid_step (users challenges : ℕ → ℕ)
-    (bit : Bool) (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
-    (q : Unit × List Bool) (cont : List Bool → WordOracleComp Unit Bool) (cnt step : ℕ)
-    (hor : F.adaptiveRandomElGamalOracle (users n) (challenges n) d q cnt = PMF.pure ([], step))
-    (hddh : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-        ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-        q cnt) = PMF.pure ([], step))
-    (ih : ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-      fun β =>
-        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          fun γ => (ProbOracleComp.runWith (fun req st =>
-            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-              ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-              req st)) (cont []) step).map Prod.fst) =
+        ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α B⟩ q cnt) =
+        PMF.pure (reply (B idx₀), cnt + 1) := fun B => by
+    rw [adaptiveMultiDDHOracle_eval_of_len users challenges bit n d _ (by simp [randDDHBlocks])
+      (fun _ hb => by unfold randDDHBlocks at hb; exact ofFn_blocks_mem_snd_len _ _ _ hb)]
+    simp only [hcnt, ite_true, hdec, hguard, randDDHBlocks, List.getD_ofFn_of_lt _ hu,
+      List.getD_ofFn_of_lt _ hcnt, reply, idx₀, msg]
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep,
+    adaptiveRandomElGamalOracle, hcnt, ite_true, hdec, hguard, pmf_norm]
+  have hshift :
+      ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun pr =>
+        (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+          (cont (encProd encBits encBits
+            (F.encode d (pr.1 • F.generator d), F.encode d (pr.2 • F.generator d))))
+          (cnt + 1)).map Prod.fst) =
+      (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun pr =>
+        (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
+          (cont (reply pr)) (cnt + 1)).map Prod.fst := by
+    rw [← PMF.uniformOfFintype_prod, PMF.bind_bind, PMF.bind_bind]
+    refine congrArg _ (funext fun b => ?_)
+    simp only [PMF.bind_map, Function.comp_def, reply]
+    exact (uniform_add_encode_eq F d msg hm fun w2 =>
       (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-        (cont []) step).map Prod.fst) :
-    ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-      fun β =>
-        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          fun γ => (ProbOracleComp.runWith (fun req st =>
-            ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-              ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-              req st)) (ProbOracleComp.query q >>= cont) cnt).map Prod.fst) =
-      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-        (ProbOracleComp.query q >>= cont) cnt).map Prod.fst := by
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    hddh, hor, PMF.pure_bind]
-  exact ih
-
-private theorem runWith_adaptiveMultiDDH_random_eq (users challenges : ℕ → ℕ) (bit : Bool)
-    (n : ℕ) (d : F.Desc) (α : Fin (users n) → ZMod (F.order d))
-    (p : WordOracleComp Unit Bool) :
-    ∀ cnt,
-      ((PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-        fun β =>
-          (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-            fun γ =>
-              (ProbOracleComp.runWith (fun req st =>
-                ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
-                  ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ⟩
-                  req st)) p cnt).map Prod.fst) =
-      (ProbOracleComp.runWith (adaptiveRandomElGamalOracle F (users n) (challenges n) d)
-        p cnt).map Prod.fst := by
-  induction p using ProbOracleComp.induction with
-  | pure a =>
-    intro cnt; simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.bind_const]
-  | sample_bind m cont ih =>
-    intro cnt
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-    simp only [← ih _ cnt]
-    pmf_swap
-  | query_bind q cont ih =>
-    intro cnt
-    by_cases hcnt : cnt < challenges n
-    · cases hdec : decodeQueryWord q.2 with
-      | none =>
-        exact runWith_adaptiveMultiDDH_random_invalid_step users challenges bit n d α q cont cnt
-          (cnt + 1) (by simp [adaptiveRandomElGamalOracle, hcnt, hdec])
-          (fun _ _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec]) (ih [] (cnt + 1))
-      | some qry =>
-        by_cases hguard :
-            (qry.userIdx < users n && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg))
-              = true
-        · exact runWith_adaptiveMultiDDH_random_valid_step users challenges bit n d α q qry cont
-            cnt hcnt hdec hguard ih
-        · have hgf : (qry.userIdx < users n && F.isElem (d, qry.leftMsg) &&
-              F.isElem (d, qry.rightMsg)) = false := Bool.eq_false_iff.mpr hguard
-          exact runWith_adaptiveMultiDDH_random_invalid_step users challenges bit n d α q cont cnt
-            (cnt + 1) (by simp [adaptiveRandomElGamalOracle, hcnt, hdec, hgf])
-            (fun _ _ => by simp [adaptiveMultiDDHOracle, hcnt, hdec, hgf]) (ih [] (cnt + 1))
-    · exact runWith_adaptiveMultiDDH_random_invalid_step users challenges bit n d α q cont cnt cnt
-        (by simp [adaptiveRandomElGamalOracle, hcnt])
-        (fun _ _ => by simp [adaptiveMultiDDHOracle, hcnt]) (ih [] cnt)
-
-private theorem iid_multiDDHRandomBlockLaw_eq (d : F.Desc) (u q : ℕ) :
-    PMF.iid (F.multiDDHRandomBlockLaw d q) u =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
-        (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).bind fun β =>
-          (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun γ i =>
-            (α i • F.generator d,
-              List.ofFn fun j => (β (i, j) • F.generator d, γ (i, j) • F.generator d)) := by
-  let pairLaw : PMF (ZMod (F.order d) × (Fin q → ZMod (F.order d) × ZMod (F.order d))) :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-      (PMF.uniformOfFintype (Fin q → ZMod (F.order d) × ZMod (F.order d))).map (a, ·)
-  have hlaw : F.multiDDHRandomBlockLaw d q = pairLaw.map fun p =>
-      (p.1 • F.generator d,
-        List.ofFn fun j => ((p.2 j).1 • F.generator d, (p.2 j).2 • F.generator d)) := by
-    unfold multiDDHRandomBlockLaw multiDDHRandomTupleLaw
-    simp only [pairLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  rw [hlaw, PMF.iid_map, PMF.iid_bind, PMF.map_bind]
-  simp only [PMF.pi_map, PMF.pi_uniformOfFintype, PMF.map_comp]
-  congr 1; funext α
-  let e : (Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d)) ≃
-      (Fin u × Fin q → ZMod (F.order d)) × (Fin u × Fin q → ZMod (F.order d)) :=
-    ⟨fun B => (fun p => (B p.1 p.2).1, fun p => (B p.1 p.2).2),
-     fun p i j => (p.1 (i, j), p.2 (i, j)), fun _ => rfl, fun ⟨_, _⟩ => rfl⟩
-  have hrhs :
-      ((PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).bind fun β =>
-        (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun γ i =>
-          (α i • F.generator d,
-            List.ofFn fun j => (β (i, j) • F.generator d, γ (i, j) • F.generator d))) =
-      (PMF.uniformOfFintype ((Fin u × Fin q → ZMod (F.order d)) ×
-        (Fin u × Fin q → ZMod (F.order d)))).map fun p i =>
-        (α i • F.generator d,
-          List.ofFn fun j => (p.1 (i, j) • F.generator d, p.2 (i, j) • F.generator d)) := by
-    rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.map_comp]
-    rfl
-  rw [hrhs]
-  relabel_uniform e.symm
+        (cont (encProd encBits encBits (F.encode d (b • F.generator d), w2)))
+        (cnt + 1)).map Prod.fst).symm
+  rw [hshift]
+  simp only [← ih _ (cnt + 1)]
+  conv_lhs =>
+    rw [← PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => idx₀) (fun _ _ => rfl)]
+  pmf_swap with pr B
+  simp only [Function.update_self, idx₀]
+  refine congrArg (PMF.map Prod.fst) ?_
+  unfold randDDHBlocks
+  exact runWith_adaptiveMultiDDH_blocks_congr users challenges bit n d _ _
+    (by simp) (ofFn_blocks_mem_snd_len _ _) (by simp) (ofFn_blocks_mem_snd_len _ _) (cnt + 1)
+    (ofFn_blocks_agree_update_lt F.toPrimeOrderGroupFamily (users n) (challenges n) d α
+      (Function.update B idx₀ pr) B
+      (fun _ _ v => (v.1 • F.generator d, v.2 • F.generator d))
+      idx₀ fun i j hj => Function.update_of_ne (fun h => hj (congrArg Prod.snd h)) _ _)
+    (cont (reply pr)) (cnt + 1) le_rfl
 
 /-- Exact bit-independence of `multiDDHRandomGame` on `adaptiveToMultiDDH`: challenge
 ciphertexts mask the bit unconditionally when tuples come from `multiDDHRandomBlockLaw`. -/
@@ -1311,22 +926,29 @@ private theorem multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true (setup : ℕ
     unfold multiDDHRandomGame adaptiveToMultiDDH
     simp only [PMF.monad_bind_eq_bind]
     congr 1; funext d
-    rw [iid_multiDDHRandomBlockLaw_eq]
+    rw [F.iid_multiDDHRandomBlockLaw_eq]
     simp only [pmf_norm]
     congr 1; funext α
-    have hpks : ∀ β γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-        List.map Prod.fst
-          (randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ) =
-        List.ofFn fun i => α i • F.generator d := fun _ _ => by
-      simp [randDDHBlocks, Function.comp_def]
-    simp only [show ∀ β γ, List.ofFn (fun i : Fin (users n) =>
-        (α i • F.generator d, List.ofFn fun j : Fin (challenges n) =>
-          (β (i, j) • F.generator d, γ (i, j) • F.generator d))) =
-        randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α β γ from
-          fun _ _ => rfl,
-      hpks, ← PMF.bind_pure_comp,
-      ProbOracleComp.eval_runState, Function.comp_def]
-    exact runWith_adaptiveMultiDDH_random_eq users challenges bit n d α _ 0
+    let prog := A n (encMultiUserPKInput F.toPrimeOrderGroupFamily
+      ⟨n, d, List.ofFn fun i => α i • F.generator d⟩)
+    simp only [multiDDHPKInput, List.map_ofFn, Function.comp_def, ProbOracleComp.eval_runState]
+    refine (?_ : _ = (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) →
+        ZMod (F.order d) × ZMod (F.order d))).bind fun B =>
+      (ProbOracleComp.runWith (fun req st =>
+        ProbComp.eval (F.adaptiveMultiDDHOracle users challenges bit
+          ⟨n, d, randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α B⟩
+          req st)) prog 0).map Prod.fst).trans ?_
+    · simp only [← PMF.bind_pure_comp, Function.comp_def]
+      relabel_uniform (Equiv.curry (Fin (users n)) (Fin (challenges n))
+        (ZMod (F.order d) × ZMod (F.order d))).symm
+    · simpa only [← PMF.bind_pure_comp, Function.comp_def] using
+        runWith_adaptiveMultiDDH_eq_of_valid_step users challenges bit n d
+          (randDDHBlocks F.toPrimeOrderGroupFamily (users n) (challenges n) d α)
+          (fun _ => by simp [randDDHBlocks]) (fun _ _ hb => ofFn_blocks_mem_snd_len _ _ _ hb) _
+          (fun _ _ hc hd => by simp [adaptiveRandomElGamalOracle, hc, hd])
+          (fun _ _ _ hc hd hg => by simp [adaptiveRandomElGamalOracle, hc, hd, hg])
+          (fun _ _ hc => by simp [adaptiveRandomElGamalOracle, hc])
+          (runWith_adaptiveMultiDDH_random_valid_step users challenges bit n d α) prog 0
   exact (hbit false).trans (hbit true).symm
 
 private theorem runWith_capped_eq_uncapped_of_isQueryBounded
@@ -1380,29 +1002,13 @@ private theorem advantage_multiUserAdaptiveGame_le_multiDDH (setup : ℕ → PMF
           (F.adaptiveToMultiDDH users challenges A true) n)
         (F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
           (F.adaptiveToMultiDDH users challenges A true) n) := by
-  rw [← F.multiDDHRealGame_adaptiveToMultiDDH setup users challenges A false n,
-    ← F.multiDDHRealGame_adaptiveToMultiDDH setup users challenges A true n]
-  calc Game.advantage
-        (F.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
-          (F.adaptiveToMultiDDH users challenges A false) n)
-        (F.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
-          (F.adaptiveToMultiDDH users challenges A true) n)
-      ≤ Game.advantage
-          (F.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
-            (F.adaptiveToMultiDDH users challenges A false) n)
-          (F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
-            (F.adaptiveToMultiDDH users challenges A false) n) +
-        Game.advantage
-          (F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
-            (F.adaptiveToMultiDDH users challenges A false) n)
-          (F.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
-            (F.adaptiveToMultiDDH users challenges A true) n) :=
-        Game.advantage_triangle _ _ _
-    _ = _ := by
-        rw [F.multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true setup users challenges A n,
-          Game.advantage_comm
-            (F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
-              (F.adaptiveToMultiDDH users challenges A true) n)]
+  rw [← F.multiDDHRealGame_adaptiveToMultiDDH, ← F.multiDDHRealGame_adaptiveToMultiDDH]
+  game_trans [F.toPrimeOrderGroupFamily.multiDDHRandomGame setup users challenges
+      (F.adaptiveToMultiDDH users challenges A false) n]
+    using [le_rfl, le_of_eq (congrArg
+      (Game.advantage (F.toPrimeOrderGroupFamily.multiDDHRealGame setup users challenges
+        (F.adaptiveToMultiDDH users challenges A true) n))
+      (F.multiDDHRandomGame_adaptiveToMultiDDH_false_eq_true setup users challenges A n))]
 
 /-- Ideal-sampling step (not an executable-scheme endpoint): tight concrete adaptive
 multi-user ElGamal reduction to single-instance `DDH`, tight factor-`2`
@@ -1623,8 +1229,7 @@ private theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d 
     Game.advantage (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n))
       (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A bit n) ≤
       (users n + challenges n : ℝ≥0) / 2 ^ n := by
-  let k_α : List (ZMod (F.order (d n))) → Game := fun α =>
-    let pks := α.map fun a => a • F.generator (d n)
+  let k_pks : List (F.Carrier (d n)) → Game := fun pks =>
     (ProbOracleComp.runWith
       (fun req st =>
         ProbComp.eval (F.adaptiveElGamalProbOracle (users n) (challenges n) d n pks bit req st))
@@ -1632,25 +1237,19 @@ private theorem advantage_multiUserAdaptiveProbGame_multiUserAdaptiveGame_le (d 
   have hkeys : Game.advantage
       (ProbComp.eval (F.multiUserAdaptiveProbGame d users challenges A bit n))
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind
-        fun α => k_α (List.ofFn α)) ≤ (users n : ℝ≥0) / 2 ^ n := by
-    refine le_of_eq_of_le (congrArg (Game.advantage · _) ?_)
-      (F.advantage_bind_iid_sampleExp_le n (d n) (users n) fun α => k_α (List.ofFn α))
-    simp only [multiUserAdaptiveProbGame, k_α, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbOracleComp.eval_runState, ProbComp.eval_replicate_iid, PMF.bind_map, Function.comp_def]
-    congr 1; funext x
-    have hdo : (do let a ← List.ofFn x; pure (↑a : ZMod (F.order (d n)))) =
-        List.ofFn fun i => (x i : ZMod (F.order (d n))) := by
-      simpa [List.map_eq_flatMap] using (show List.map (Nat.cast : ℕ → ZMod (F.order (d n)))
-        (List.ofFn x) = List.ofFn fun i => (x i : ZMod (F.order (d n))) from List.map_ofFn)
-    simp only [hdo, ← PMF.bind_pure_comp, Function.comp_def]
+        fun α => k_pks (List.ofFn fun i => α i • F.generator (d n))) ≤
+      (users n : ℝ≥0) / 2 ^ n := by
+    simpa only [multiUserAdaptiveProbGame, k_pks, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbOracleComp.eval_runState, ← PMF.bind_pure_comp, Function.comp_def] using
+      F.advantage_bind_replicate_sampleExp_pks_le n (d n) (users n) k_pks
   have hq : Game.advantage
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind
-        fun α => k_α (List.ofFn α))
+        fun α => k_pks (List.ofFn fun i => α i • F.generator (d n)))
       (F.multiUserAdaptiveGame (PMF.pure ∘ d) users challenges A bit n) ≤
       (challenges n : ℝ≥0) / 2 ^ n := by
     simp only [multiUserAdaptiveGame, Function.comp_apply, PMF.monad_bind_eq_bind, PMF.pure_bind]
     refine Game.advantage_bind_le_nnreal _ _ _ fun α => ?_
-    simpa only [k_α, List.map_ofFn, Function.comp_def, Nat.sub_zero, mul_one_div] using
+    simpa only [k_pks, Nat.sub_zero, mul_one_div] using
       F.advantage_runWith_adaptiveProb_le (users n) (challenges n) d n
         (List.ofFn fun i => α i • F.generator (d n)) bit
         (A n (encMultiUserPKInput F.toPrimeOrderGroupFamily
