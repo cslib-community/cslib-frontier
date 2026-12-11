@@ -62,6 +62,25 @@ example {ct : List Bool}
     ctrWordDecrypt xorFamily 2 [true, false] ct = some [true, true, false, true] :=
   ctrWordDecrypt_ctrWordEncrypt (n := 2) (k := [true, false]) xorFamily_length rfl (by decide) hct
 
+/-- Downstream `module` callers can unfold `ctrWordDecrypt` through `ivStreamDecrypt` and
+`ivModeDecrypt` to reject malformed ciphertexts. -/
+example (family : List Bool → List Bool → List Bool) (k : List Bool) :
+    ctrWordDecrypt family 1 k [] = none := by
+  simp [ctrWordDecrypt, ivStreamDecrypt, ivModeDecrypt]
+
+/-- Downstream `module` callers can kernel-reduce `ctrWordDecrypt` on concrete ciphertexts. -/
+example : ctrWordDecrypt xorFamily 2 [true, false] [false, false, true, false] =
+    some [false, false] := by
+  decide
+
+/-- Downstream `module` callers can unfold `ctrWordEncrypt` through `ivStreamEncrypt` to
+`ivModeEncrypt`. -/
+example (family : List Bool → List Bool → List Bool) (n : ℕ) (k msg : List Bool) :
+    ctrWordEncrypt family n k msg = ivModeEncrypt
+      (fun n k iv msg => List.zipWith xor (ctrWordKeystream family n k iv (msg.length / n)) msg)
+      n k msg := by
+  simp only [ctrWordEncrypt, ivStreamEncrypt]
+
 /-! ### The notion -/
 
 /-- `SymmetricCipher.INDCPA` of `prfCipher` is, by definition, `SymmetricINDCPAOn` on `n`-bit

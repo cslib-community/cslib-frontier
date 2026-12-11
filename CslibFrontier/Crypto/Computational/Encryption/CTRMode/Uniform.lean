@@ -116,12 +116,14 @@ def ctrWordKeystream (family : List Bool → List Bool → List Bool) (n : ℕ) 
 /-- Randomized counter-mode encryption ([BonehShoup2023], Section 5.4.2): draw a uniform `n`-bit
 initial value `iv` and output `iv` followed by the message XORed with the keystream of
 `msg.length / n` blocks. -/
+@[expose]
 noncomputable def ctrWordEncrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   ivStreamEncrypt (ctrWordKeystream family)
 
 /-- Counter-mode decryption: accept an `n`-bit initial value followed by whole blocks, and XOR the
 blocks with the keystream from that initial value. -/
+@[expose]
 def ctrWordDecrypt (family : List Bool → List Bool → List Bool) :
     ℕ → List Bool → List Bool → Option (List Bool) :=
   ivStreamDecrypt (ctrWordKeystream family)
