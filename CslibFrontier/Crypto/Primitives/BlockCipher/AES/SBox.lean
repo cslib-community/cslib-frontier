@@ -29,14 +29,15 @@ The standard also lists the S-box as a table (FIPS 197, Table 4), transcribed in
 `Cslib.Crypto.AES.sboxTable`; the kernel checks that the definition and the table agree on all
 bytes (`Cslib.Crypto.AES.sbox_eq_sboxTable`), so neither is trusted alone.
 
-**Why not `Cslib.GF256`.** The library's `Cslib.GF256` (`BinaryField/Native.lean`) implements the
-same field, with refinement theorems to `Cslib.BinaryField 8`, but computes on lists of bits and
-imports the Turing-machine compiler. In the kernel, checking that `Cslib.Crypto.AES.inv` agrees
-with `Cslib.GF256.inv` on the 256 bytes takes about 86 s and 10 GB, and the products of 16 × 256
-pairs over 3 minutes; the checks here, and the netlist checks built on them, need the natural-number
-arithmetic, which checks all 256 bytes in seconds. `mul` and `inv` are validated by
-`Cslib.Crypto.AES.mul_inv`, `Cslib.Crypto.AES.inv_zero` and the agreement with Table 4, not by an
-isomorphism to `Cslib.BinaryField 8`.
+**Why not `Cslib.GF256`.** The library's `Cslib.GF256`
+(`CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native`) implements the same field,
+with refinement theorems to `Cslib.BinaryField 8`, but computes on lists of bits and imports the
+Turing-machine compiler. In the kernel, checking that `Cslib.Crypto.AES.inv` agrees with
+`Cslib.GF256.inv` on the 256 bytes takes about 86 s and 10 GB, and the products of 16 × 256 pairs
+take over 3 minutes; the checks here, and the netlist checks built on them, need the
+natural-number arithmetic, which checks all 256 bytes in seconds. `mul` and `inv` are validated
+by `Cslib.Crypto.AES.mul_inv`, `Cslib.Crypto.AES.inv_zero` and the agreement with Table 4, not by
+an isomorphism to `Cslib.BinaryField 8`.
 
 Every operation reads only the low 8 bits of a byte (`Cslib.Crypto.AES.sbox_mod`), so statements
 about all natural numbers follow from the 256 bytes.
