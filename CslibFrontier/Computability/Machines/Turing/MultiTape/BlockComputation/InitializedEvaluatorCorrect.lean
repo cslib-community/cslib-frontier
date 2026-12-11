@@ -135,7 +135,7 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
     let ctx : ConcreteSupplier.Context := (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ (d * r))
     ∃ clock bank,
       (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) clock =
-        .inr (.inl (ctx, (p, d, r), bank, [], none)) ∧
+        .inr (.inl ⟨ctx, ⟨p, d, r⟩, ⟨bank, [], none⟩⟩) ∧
       RawController.Output.decode ⟨⟨B, m, p, r, 0⟩, bank⟩ =
         List.ofFn (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).eval ∧
@@ -168,20 +168,20 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
     (q := q) M e w b σ hcapacity hb hm hsp (alphabetEmbedding hd hB) (fun _ => rfl)
     (gateDegree_lt d B) (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 0 rfl
   have hentry : (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) (cells + 1) =
-      .inr (.inl (ctx, (p, d, r), RawController.ofCfg
-        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1))))) := by
+      .inr (.inl ⟨ctx, ⟨p, d, r⟩, RawController.ofCfg
+        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1)))⟩) := by
     simp only [cells, d, r, B, m, p, limit, ctx, runFrom_entry, resume,
       Initializer.result_runFrom_prepare]
   have hfin : (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) (cells + 1 + T) =
-      .inr (.inl (ctx, (p, d, r), bank, [], none)) := by
+      .inr (.inl ⟨ctx, ⟨p, d, r⟩, ⟨bank, [], none⟩⟩) := by
     rw [QueryMachine.runFrom_add, hentry, runFrom_inr, hrun]
   refine ⟨cells + 1 + T, bank, hfin, hdecode, ?_, ?_⟩
   · rw [hfin]
     change !RawController.validBank p d r bank || (true && true) = true
     simp
   · exact length_runFrom_entry_le M e ⟨w.length, b, σ, q⟩ w
-      (.inl (ctx, (p, d, r), RawController.ofCfg
-        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 0))) T
+      (.inl ⟨ctx, ⟨p, d, r⟩, RawController.ofCfg
+        (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 0)⟩) T
       (RawController.Query.queryStateBound (ConcreteSupplier.encContext ctx).length
         p d r q (ConcreteSupplier.replySpace k s Q w.length b σ q m (2 ^ m)
           limit p d r)) hentry hspace

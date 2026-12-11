@@ -8,50 +8,278 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
-public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.BalancedProducts
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkTensor
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.EndPoints
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.LowerNumbers
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkProjection
+public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjection
+import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
+import CslibFrontier.Tactic.SumRing
 
 /-!
-# The lower bound in the flat case: Proposition E.5 and Theorem E.6
+# Balanced products and the first flat-case lower bound: Lemma E.4 and Proposition E.5
 
-A set `S` of the `k` nodes of the complete network is *balanced* (`Flat.balancedSets`) if
-`k ≤ 3 |S| ≤ 2 k`. Let a polynomial `P` in the variables of the network polynomial `f_{k,ℓ}` be
-computed by a circuit with at most `s` nodes. By Lemma E.4 (`Flat.exists_balanced_products`) and
-Lemma A.3 (`PartyTensor.push_le_prod_wire_hubs`), the tensor on the ends of the wires of the
-coefficients of `P` at the views of the nodes is covered by the tensors `Flat.hubTensor` of the
-balanced sets, with a wire of dimension `s` between the hubs (`Flat.coveredBy_hubTensor`). For
-`P = f_{k,ℓ}` this tensor is `T_{k,ℓ}` (`Flat.networkTensor`), which is then covered by the hub
-tensors (`Flat.networkTensor_coveredBy_hubTensor`).
+Balanced product decompositions of small arithmetic circuits (`Flat.exists_balanced_products`,
+Lemma E.4 of [AnthropicVPVNP2026], also proving the exact-size claim of
+[OpenAI2026HamiltonianPermanent], Lemma 3.3, while degree-component border size remains open in
+#8623), the numerical wire-sum bound (`Flat.lower_numbers`), hub-tensor coverings of small circuits
+(`Flat.coveredBy_hubTensor`, `Flat.networkTensor_coveredBy_hubTensor`), and Proposition E.5
+(`Flat.networkPolynomial_size_ge`): for every `k ≥ 2` and sufficiently large `ℓ`, every circuit for
+`f_{k,ℓ}` has at least `2 ^ (ℓ k^{3/2} / 6)` nodes.
 
-In the flat case (`TwoCases.FlatCase`) the ends and two hubs for every balanced set, placed in
-`ℝ ^ k` as in `Flat.exists_norm_eq_sum_dist_endPoint_le`, have their distances close to the wire
-exponents of one spectral point, up to a factor `c`. Comparing the values of this spectral point
-at `T_{k,ℓ}` and at the hub tensors (`Flat.lower_numbers`) gives Proposition E.5: for every
-`k ≥ 2` there is `ℓ₀` such that for `ℓ ≥ ℓ₀` every circuit for `f_{k,ℓ}` has at least
-`2 ^ (ℓ k^{3/2} / 6)` nodes (`Flat.networkPolynomial_size_ge`). With Lemma E.3
-(`Flat.computedWithin_networkPolynomial`) this gives Theorem E.6: when `2 ≠ 0`, the permanent has
-no circuits of polynomial size (`Flat.not_computedWithin_permFamily`).
+## Main definitions
+
+* `Flat.balancedSets`: balanced sets of blocks `k ≤ 3 |S| ≤ 2 k`.
 
 ## Main results
 
-* `Flat.coveredBy_hubTensor`: the tensor of a polynomial with a small circuit is covered by the
-  hub tensors of the balanced sets.
-* `Flat.networkTensor_coveredBy_hubTensor`: so is `T_{k,ℓ}` when `f_{k,ℓ}` has a small circuit.
-* `Flat.networkPolynomial_size_ge`: Proposition E.5.
-* `Flat.not_computedWithin_permFamily`: Theorem E.6.
+* `Flat.card_balancedSets_le`, `Flat.balancedSets_nonempty`,
+  `Flat.exists_balanced_products_of_steps`, `Flat.exists_balanced_products`: Lemma E.4
+  (balanced products).
+* `Flat.sum_pair_add_add_swap`, `Flat.lower_numbers`: numerical inequalities for Proposition E.5.
+* `Flat.coveredBy_hubTensor`, `Flat.networkTensor_coveredBy_hubTensor`,
+  `Flat.networkPolynomial_size_ge`: hub-tensor covering and Proposition E.5.
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
-  Proposition E.5 and its proof (pp. 33–34), Theorem E.6 (p. 35); module `Paper.Flat`
+  Lemma E.4 and Proposition E.5 (pp. 33–34); modules `Nc.CaseI.Multi`, `Nc.CaseI.Lower`, and
+  `Paper.Flat`
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.3
+  ][OpenAI2026HamiltonianPermanent] (balanced cuts), the claim for exact circuit size
 -/
+
+/-! ## Balanced products -/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flat
+
+open Finset MvPolynomial
+
+variable {σ K : Type*} [CommSemiring K] {k : ℕ}
+
+/-- The balanced subsets of a set of blocks. -/
+private def bal (S : Finset (Fin k)) : Finset (Finset (Fin k)) :=
+  S.powerset.filter fun A => k ≤ 3 * A.card ∧ 3 * A.card ≤ 2 * k
+
+private theorem mem_bal {S A : Finset (Fin k)} :
+    A ∈ bal S ↔ A ⊆ S ∧ k ≤ 3 * A.card ∧ 3 * A.card ≤ 2 * k := by
+  rw [bal, mem_filter, mem_powerset]
+
+/-! ### Balanced sets -/
+
+/-- The balanced sets of nodes: the sets `S` of nodes with `k ≤ 3 |S| ≤ 2 k`. -/
+def balancedSets (k : ℕ) : Finset (Finset (Fin k)) := {S | k ≤ 3 * #S ∧ 3 * #S ≤ 2 * k}
+
+/-- The balanced sets are those with `k ≤ 3 |S| ≤ 2 k`. -/
+@[simp] theorem mem_balancedSets {S : Finset (Fin k)} :
+    S ∈ balancedSets k ↔ k ≤ 3 * #S ∧ 3 * #S ≤ 2 * k := by
+  simp [balancedSets]
+
+/-- There are at most `2 ^ k` balanced sets. -/
+theorem card_balancedSets_le (k : ℕ) : #(balancedSets k) ≤ 2 ^ k :=
+  (card_filter_le _ _).trans_eq (by simp)
+
+/-- There is a balanced set of `k ≥ 2` nodes. -/
+theorem balancedSets_nonempty (hk : 2 ≤ k) : (balancedSets k).Nonempty := by
+  obtain ⟨S, -, hS⟩ := exists_subset_card_eq (s := (univ : Finset (Fin k))) (n := k / 2)
+    (by simp only [card_univ, Fintype.card_fin]; omega)
+  exact ⟨S, mem_balancedSets.2 (by omega)⟩
+
+/-- `f` is a sum, over the gates `δ < s` and the balanced sets `A ⊆ S`, of the part of the gate
+on `A` times a polynomial that is set-multilinear on the rest of `S`. -/
+private def Dec (blk : σ → Fin k) (l : ℕ → MvPolynomial σ K) (s : ℕ) (S : Finset (Fin k))
+    (f : MvPolynomial σ K) : Prop :=
+  ∃ h : Fin s → Finset (Fin k) → MvPolynomial σ K,
+    (∀ δ, ∀ A ∈ bal S, IsSetMultilinear blk (S \ A) (h δ A)) ∧
+      f = ∑ δ : Fin s, ∑ A ∈ bal S, smProj blk A (l δ) * h δ A
+
+section Dec
+
+variable {blk : σ → Fin k} {l : ℕ → MvPolynomial σ K} {s : ℕ} {S : Finset (Fin k)}
+
+private theorem Dec.zero : Dec blk l s S 0 :=
+  ⟨fun _ _ => 0, fun _ _ _ => .zero, by simp⟩
+
+private theorem Dec.add {f g : MvPolynomial σ K} (hf : Dec blk l s S f) (hg : Dec blk l s S g) :
+    Dec blk l s S (f + g) := by
+  obtain ⟨h, h1, rfl⟩ := hf
+  obtain ⟨h', h1', rfl⟩ := hg
+  refine ⟨fun δ A => h δ A + h' δ A, fun δ A hA => (h1 δ A hA).add (h1' δ A hA), ?_⟩
+  simp only [mul_add, sum_add_distrib]
+
+private theorem Dec.sum {ι : Type*} (B : Finset ι) {f : ι → MvPolynomial σ K}
+    (hf : ∀ i ∈ B, Dec blk l s S (f i)) : Dec blk l s S (∑ i ∈ B, f i) := by
+  classical
+  induction B using Finset.induction_on with
+  | empty => simpa using Dec.zero
+  | insert i B hi ih =>
+    rw [sum_insert hi]
+    exact (hf i (mem_insert_self i B)).add (ih fun j hj => hf j (mem_insert_of_mem hj))
+
+/-- One product: the part of a gate on a balanced set, times a polynomial on the rest. -/
+private theorem Dec.single {A : Finset (Fin k)} (hA : A ∈ bal S) {δ : ℕ} (hδ : δ < s)
+    {q : MvPolynomial σ K} (hq : IsSetMultilinear blk (S \ A) q) :
+    Dec blk l s S (smProj blk A (l δ) * q) := by
+  classical
+  refine ⟨fun δ' A' => if δ' = ⟨δ, hδ⟩ ∧ A' = A then q else 0, fun δ' A' _ => ?_, ?_⟩
+  · dsimp only
+    split_ifs with h
+    · exact h.2 ▸ hq
+    · exact .zero
+  · simp [ite_and, mul_ite, hA]
+
+/-- A decomposition on `S` times a polynomial on the rest of a larger set `S'`. -/
+private theorem Dec.mul {S' : Finset (Fin k)} (hS : S ⊆ S') {f q : MvPolynomial σ K}
+    (hf : Dec blk l s S f) (hq : IsSetMultilinear blk (S' \ S) q) :
+    Dec blk l s S' (f * q) := by
+  classical
+  obtain ⟨h, h1, rfl⟩ := hf
+  have hsub : bal S ⊆ bal S' := fun A hA =>
+    mem_bal.2 ⟨(mem_bal.1 hA).1.trans hS, (mem_bal.1 hA).2⟩
+  refine ⟨fun δ A => if A ∈ bal S then h δ A * q else 0, fun δ A _ => ?_, ?_⟩
+  · dsimp only
+    split_ifs with hA
+    · have hSA : S' \ A = S \ A ∪ S' \ S := by
+        have := (mem_bal.1 hA).1
+        ext i
+        simp only [mem_union, mem_sdiff]
+        grind
+      rw [hSA]
+      exact (h1 δ A hA).mul hq (disjoint_left.2 fun i hi hi' =>
+        (mem_sdiff.1 hi').2 (mem_sdiff.1 hi).1)
+    · exact .zero
+  · rw [sum_mul]
+    refine sum_congr rfl fun δ _ => ?_
+    rw [sum_mul, ← sum_subset hsub fun A _ hA => by simp only [ite_eq_right hA, mul_zero]]
+    exact sum_congr rfl fun A hA => by simp only [ite_eq_left hA, mul_assoc]
+
+end Dec
+
+/-- The induction over the gates: the part of a gate on more than `2 k / 3` blocks is a sum of
+balanced products. -/
+private theorem dec_gate {s : ℕ} {l : ℕ → MvPolynomial σ K} (blk : σ → Fin k)
+    (hl : ∀ γ < s, (∃ i, l γ = X i) ∨ (∃ a, l γ = C a) ∨
+      (∃ i < γ, ∃ j < γ, l γ = l i + l j) ∨ (∃ i < γ, ∃ j < γ, l γ = l i * l j))
+    (hk : 2 ≤ k) (γ : Fin s) (S : Finset (Fin k)) (hS : 2 * k < 3 * S.card) :
+    Dec blk l s S (smProj blk S (l γ)) := by
+  induction γ using (measure (Fin.val : Fin s → ℕ)).wf.induction generalizing S with
+  | h γ ih =>
+    have prev (i : ℕ) (hi : i < γ.val) := ih ⟨i, hi.trans γ.isLt⟩ hi
+    rcases hl γ γ.isLt with ⟨i, h1⟩ | ⟨c, h1⟩ | ⟨i, hi, j, hj, h1⟩ | ⟨i, hi, j, hj, h1⟩
+    · rw [h1, smProj_X, ite_eq_right fun h => by rw [h, card_singleton] at hS; omega]
+      exact Dec.zero
+    · rw [h1, smProj_C, ite_eq_right fun h => by rw [h, card_empty] at hS; omega]
+      exact Dec.zero
+    · rw [h1, map_add]
+      exact (prev i hi S hS).add (prev j hj S hS)
+    · rw [h1, smProj_mul]
+      refine Dec.sum _ fun A hA => ?_
+      have hAS := mem_powerset.1 hA
+      have hcard : (S \ A).card + A.card = S.card := card_sdiff_add_card_eq_card hAS
+      have hSA : S \ (S \ A) = A := Finset.sdiff_sdiff_eq_self hAS
+      by_cases c1 : 2 * k < 3 * A.card
+      · exact (prev i hi A c1).mul hAS (isSetMultilinear_smProj blk _ _)
+      by_cases c2 : k ≤ 3 * A.card
+      · exact Dec.single (mem_bal.2 ⟨hAS, c2, by omega⟩) (by omega)
+          (isSetMultilinear_smProj blk _ _)
+      rw [mul_comm]
+      by_cases c3 : 2 * k < 3 * (S \ A).card
+      · exact (prev j hj _ c3).mul sdiff_subset
+          (hSA.symm ▸ isSetMultilinear_smProj blk _ _)
+      · exact Dec.single (mem_bal.2 ⟨sdiff_subset, by omega, by omega⟩) (by omega)
+          (hSA.symm ▸ isSetMultilinear_smProj blk _ _)
+
+/-- **Balanced products, for a list of gates** ([AnthropicVPVNP2026], Lemma E.4). If every entry
+`l γ`, `γ < s`, of a list of polynomials is a variable, a constant, or the sum or product of two
+earlier entries, then the set-multilinear part of an entry on all of `k ≥ 2` blocks is a sum, over
+the sets `S` of blocks with `k ≤ 3 |S| ≤ 2 k`, of `s` products of a polynomial that is
+set-multilinear on `S` and one that is set-multilinear on the other blocks. -/
+theorem exists_balanced_products_of_steps {s : ℕ} {l : ℕ → MvPolynomial σ K} (blk : σ → Fin k)
+    (hl : ∀ γ < s, (∃ i, l γ = X i) ∨ (∃ a, l γ = C a) ∨
+      (∃ i < γ, ∃ j < γ, l γ = l i + l j) ∨ (∃ i < γ, ∃ j < γ, l γ = l i * l j))
+    (hk : 2 ≤ k) {γ : ℕ} (hγ : γ < s) :
+    ∃ g h : Finset (Fin k) → Fin s → MvPolynomial σ K,
+      (∀ S δ, IsSetMultilinear blk S (g S δ)) ∧ (∀ S δ, IsSetMultilinear blk Sᶜ (h S δ)) ∧
+      smProj blk univ (l γ) =
+        ∑ S ∈ balancedSets k, ∑ δ, g S δ * h S δ := by
+  classical
+  obtain ⟨h, h1, h2⟩ := dec_gate blk hl hk ⟨γ, hγ⟩ univ (by simp; omega)
+  have hbal : bal (univ : Finset (Fin k)) = balancedSets k := by
+    ext S
+    simp [mem_bal]
+  refine ⟨fun S δ => smProj blk S (l δ), fun S δ => if S ∈ bal univ then h δ S else 0,
+    fun S δ => isSetMultilinear_smProj blk S _, fun S δ => ?_, ?_⟩
+  · dsimp only
+    split_ifs with hS
+    · exact compl_eq_univ_sdiff S ▸ h1 δ S hS
+    · exact .zero
+  · rw [h2, sum_comm, ← hbal]
+    exact sum_congr rfl fun S hS => sum_congr rfl fun δ _ => by simp only [ite_eq_left hS]
+
+/-- **Balanced products** ([AnthropicVPVNP2026], Lemma E.4). If a polynomial is computed by a
+circuit with at most `s` nodes, then its set-multilinear part on all of `k ≥ 2` blocks of
+variables is a sum, over the sets `S` of blocks with `k ≤ 3 |S| ≤ 2 k`, of `s` products of a
+polynomial that is set-multilinear on `S` and one that is set-multilinear on the other blocks. -/
+theorem exists_balanced_products {P : MvPolynomial σ K} {s : ℕ} (hP : ComputedWithin P s)
+    (blk : σ → Fin k) (hk : 2 ≤ k) :
+    ∃ g h : Finset (Fin k) → Fin s → MvPolynomial σ K,
+      (∀ S δ, IsSetMultilinear blk S (g S δ)) ∧ (∀ S δ, IsSetMultilinear blk Sᶜ (h S δ)) ∧
+      smProj blk univ P =
+        ∑ S ∈ balancedSets k, ∑ δ, g S δ * h S δ := by
+  obtain ⟨l, hl, γ, hγ, rfl⟩ := hP.exists_steps
+  exact exists_balanced_products_of_steps blk hl hk hγ
+
+end Cslib.Circuits.Arithmetic.Separation.Flat
+
+end
+
+/-! ## Numerical inequalities for Proposition E.5 -/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flat
+
+open Finset
+
+variable {k : ℕ}
+
+/-- A sum over the ends of the wires, with an error `δ` at each end, is the sum over the ordered
+pairs of distinct nodes plus `δ` for each of the `k (k - 1)` ends. -/
+theorem sum_pair_add_add_swap (G : Fin k → Fin k → ℝ) (δ : ℝ) :
+    ∑ e : Pair k, ((G e.low e.high + δ) + (G e.high e.low + δ)) =
+      (∑ a, ∑ b, if a = b then 0 else G a b) + 2 * ((k : ℝ) * (k - 1) / 2) * δ := by
+  sum_ring [← sum_pair_add_swap, ← sum_pair_one]
+
+/-- **The numbers of the lower bound.** -/
+theorem lower_numbers {k ℓ c N δ S1 S2 S3 lg : ℝ} (hk1 : 1 ≤ k) (hℓ0 : 0 ≤ ℓ) (hc : 0 ≤ c)
+    (hN : N = k * (k - 1) / 2) (hδ : δ = 1 / (150 * k)) (hlog : 0 ≤ lg) (hℓc : 100 * c ≤ ℓ)
+    (hw : N * (1 - δ) ≤ c * S1) (hh : c * S2 ≤ N - k / 12 + 2 * N * δ)
+    (hm : c * S3 ≤ 1 / (3 * √k) + δ) (h1 : ℓ * S1 ≤ k + ℓ * S2 + S3 * lg) :
+    ℓ * (k * √k) / 6 ≤ lg := by
+  have h3 : ℓ * (N * (1 - δ)) ≤
+      c * k + ℓ * (N - k / 12 + 2 * N * δ) + (1 / (3 * √k) + δ) * lg := by
+    nlinarith [mul_le_mul_of_nonneg_left h1 hc, mul_le_mul_of_nonneg_left hw hℓ0,
+      mul_le_mul_of_nonneg_left hh hℓ0, mul_le_mul_of_nonneg_right hm hlog]
+  obtain ⟨s, hs, rfl⟩ : ∃ s, 1 ≤ s ∧ s ^ 2 = k :=
+    ⟨√k, Real.one_le_sqrt.2 hk1, Real.sq_sqrt (by linarith)⟩
+  rw [Real.sqrt_sq (by linarith)] at h3 ⊢
+  subst hN hδ
+  have hs0 : 0 < s := by linarith
+  field_simp at h3
+  -- `h3` says `ℓ (792 s⁴ + 108 s²) ≤ 10800 s⁴ c + (3600 s + 72) lg`.
+  have h4 : 612 * (ℓ * s ^ 4) ≤ 3672 * (s * lg) := by
+    nlinarith [mul_le_mul_of_nonneg_left hℓc (by positivity : (0 : ℝ) ≤ s ^ 4),
+      mul_le_mul_of_nonneg_right hs hlog, mul_nonneg hℓ0 (sq_nonneg s)]
+  by_contra h
+  nlinarith [mul_lt_mul_of_pos_left (not_le.1 h) hs0]
+
+end Cslib.Circuits.Arithmetic.Separation.Flat
+
+end
+
+/-! ## Hub-tensor coverings and Proposition E.5 -/
 
 public section
 
@@ -144,11 +372,6 @@ private theorem exists_le_add_of_two_rpow_le_sum {ι : Type*} {B : Finset ι} (h
         exact_mod_cast hcard
     _ = 2 ^ ((k : ℝ) + f A) := by rw [Real.rpow_add two_pos, Real.rpow_natCast]
 
-/-- `x ^ (3 / 2) = x √x` for `x ≥ 0`. -/
-private theorem rpow_three_halves {x : ℝ} (hx : 0 ≤ x) : x ^ (3 / 2 : ℝ) = x * √x := by
-  rw [show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num, Real.rpow_add' hx (by norm_num), Real.rpow_one,
-    ← Real.sqrt_eq_rpow]
-
 /-- **Paper: Proposition E.5** (a first lower bound for the network polynomial, p. 33). In the flat
 case, for every `k ≥ 2` there is `ℓ₀` such that for `ℓ ≥ ℓ₀` every circuit over `K` for
 `f_{k,ℓ}` has at least `2 ^ (ℓ k^{3/2} / 6)` nodes. The polynomial here is `networkPolynomial`,
@@ -226,55 +449,10 @@ theorem networkPolynomial_size_ge {K : Type} [Field K] (hK : FlatCase K) (hk : 2
   have key := lower_numbers hk1 (Nat.cast_nonneg ℓ) hc rfl hδ
     (Real.logb_nonneg one_lt_two (by exact_mod_cast hs)) (hℓ₀.trans (by exact_mod_cast hℓ))
     hw hh hm (h2.trans_eq (add_assoc _ _ _).symm)
-  rwa [rpow_three_halves (Nat.cast_nonneg k),
+  rwa [show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num,
+    Real.rpow_add' (Nat.cast_nonneg k) (by norm_num), Real.rpow_one, ← Real.sqrt_eq_rpow,
     ← Real.le_logb_iff_rpow_le one_lt_two (by exact_mod_cast hs)]
 
-/-! ### Theorem E.6 -/
-
-/-- **Paper: Theorem E.6** (no circuits of polynomial size in the flat case, p. 35). In the flat
-case, if `2 ≠ 0` in `K`, then for every `C` there is `m₀` such that for `m ≥ m₀` no circuit over
-`K` with at most `m ^ C` nodes computes the permanent `PERM_m`. The hypothesis `2 ≠ 0` is that of
-Lemma E.3, on which the paper's proof rests. -/
-theorem not_computedWithin_permFamily {K : Type} [Field K] (hK : FlatCase K) (h2 : (2 : K) ≠ 0)
-    (C : ℕ) : ∃ m₀ : ℕ, ∀ m ≥ m₀, ¬ ComputedWithin ((permFamily K).poly m) (m ^ C) := by
-  -- `k = n ^ 2` with `n = 30 (C + 1)`, and `ℓ = ⌊log_{4^k} m⌋`
-  set n := 30 * (C + 1) with hn
-  have hk : 2 ≤ n ^ 2 := by nlinarith
-  obtain ⟨ℓ₀, hℓ₀⟩ := networkPolynomial_size_ge hK hk
-  set ℓ₁ := ℓ₀ + 3 * (n ^ 2) ^ 3 + 1
-  have hb : 1 < 2 ^ (2 * n ^ 2) := Nat.one_lt_two_pow (by omega)
-  refine ⟨(2 ^ (2 * n ^ 2)) ^ ℓ₁, fun m hm hP => ?_⟩
-  set ℓ := Nat.log (2 ^ (2 * n ^ 2)) m
-  have hℓ : ℓ₁ ≤ ℓ := Nat.le_log_of_pow_le hb hm
-  have hm0 : m ≠ 0 := ((pow_pos (pow_pos two_pos _) ℓ₁).trans_le hm).ne'
-  have hlow := Nat.pow_log_le_self (2 ^ (2 * n ^ 2)) hm0
-  have hhigh := Nat.lt_pow_succ_log_self hb m
-  -- Lemma E.3 applies at `ℓ`
-  have hsize : 3 * (n ^ 2) ^ 3 * ℓ * 2 ^ (n ^ 2 * ℓ) ≤ m := by
-    have h3 : 3 * (n ^ 2) ^ 3 * ℓ ≤ 2 ^ (n ^ 2 * ℓ) :=
-      calc 3 * (n ^ 2) ^ 3 * ℓ ≤ 2 ^ ℓ * 2 ^ ℓ :=
-            Nat.mul_le_mul ((Nat.lt_two_pow_self).le.trans' (by omega)) Nat.lt_two_pow_self.le
-        _ = 2 ^ (2 * ℓ) := by rw [← pow_add, two_mul]
-        _ ≤ _ := Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right ℓ hk)
-    calc _ ≤ 2 ^ (n ^ 2 * ℓ) * 2 ^ (n ^ 2 * ℓ) := Nat.mul_le_mul_right _ h3
-      _ = (2 ^ (2 * n ^ 2)) ^ ℓ := by rw [← pow_add, ← pow_mul]; ring_nf
-      _ ≤ m := hlow
-  have h1 := hℓ₀ ℓ (by omega) _ (computedWithin_networkPolynomial h2 hk (by omega) hsize hP)
-  -- and `5 m ^ C < 2 ^ (3 + 2 n² (ℓ + 1) C)`
-  have h5 : 5 * m ^ C ≤ 2 ^ (3 + 2 * n ^ 2 * (ℓ + 1) * C) := by
-    rw [pow_add, pow_mul, pow_mul 2]
-    exact Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left hhigh.le C)
-  -- so `ℓ n³ / 6 ≤ 3 + 2 n² (ℓ + 1) C`, which is false for `n = 30 (C + 1)`
-  have h6 := h1.trans (Nat.cast_le.2 h5)
-  push_cast [hn] at h6
-  rw [rpow_three_halves (by positivity), Real.sqrt_sq (by positivity), ← Real.rpow_natCast 2,
-    Real.rpow_le_rpow_left_iff one_lt_two] at h6
-  push_cast at h6
-  have hℓ1 : (1 : ℝ) ≤ ℓ := by exact_mod_cast (by omega : 1 ≤ ℓ)
-  linarith [mul_nonneg (mul_nonneg (sq_nonneg ((C : ℝ) + 1)) (Nat.cast_nonneg C))
-      (sub_nonneg.2 hℓ1),
-    mul_nonneg (sq_nonneg ((C : ℝ) + 1)) (Nat.cast_nonneg C),
-    one_le_mul_of_one_le_of_one_le
-      (one_le_pow₀ (n := 2) (le_add_of_nonneg_left (Nat.cast_nonneg C))) hℓ1]
-
 end Cslib.Circuits.Arithmetic.Separation.Flat
+
+end

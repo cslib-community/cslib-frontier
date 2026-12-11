@@ -828,7 +828,9 @@ private theorem nw_stretching_fooling_witness :
       simpa using hslack.le
   have h2 := NisanWigderson.nwGenerator_averageCaseHard_indistinguishableWithin
     (fun _ => D) (fun _ => f) (fun _ => 2000) (fun _ => (1 / 10 : ℝ≥0))
-    (fun _ _ g hg => (hf g hg).le) (fun _ _ => hneed2) (fun _ => hslack.le)
+    (fun _ _ => (Cslib.Circuits.Boolean.isAverageCaseHard_iff_of_pos (by omega)).2 fun g hg =>
+      (hf g hg).le)
+    (fun _ _ => hneed2) (fun _ => hslack.le)
   exact ⟨D, f, h1, h2⟩
 
 private theorem table_poly_lt_exp (c k : ℕ) :

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ParseLoop
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Util
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.WordCode
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.LetterSubst
 import CslibFrontier.Foundations.Data.BitString.Binary
 
 /-!

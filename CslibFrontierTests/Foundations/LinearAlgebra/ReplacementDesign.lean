@@ -101,12 +101,11 @@ theorem nonempty_replacementDesign_singletonScope16384 :
     decide
   refine exists_replacementDesign singletonScope16384
     (b := 1) (w := 1)
-    (by decide) (by decide) (by decide)
+    (by decide)
     (by decide) (by decide) (by decide) (by norm_num)
     (by omega)
     var_deg_singletonScope16384
     (fun f => by simp [singletonScope16384])
-    (by rw [sum_card_singletonScope16384])
     (by rw [sum_card_singletonScope16384]; decide)
     (by decide)
     ?_

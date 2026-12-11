@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Core
-import CslibFrontier.Computability.WordRAM.SymbolicExec -- shake: keep
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call -- shake: keep
 import CslibFrontier.Foundations.Data.List.Forall2
+import CslibFrontier.Tactic.StrideOmega -- shake: keep
 
 /-!
 # Loop execution lemmas for `CostedIR` compilation
@@ -281,8 +282,7 @@ theorem compile_take {Γ : List (Ty B)} {t : Ty B} (n : Expr O Γ .nat)
       compileSpaceFactor R M * (n.costAt OI ρ + l.costAt OI ρ) +
         compileSpaceFactor R M * d + compileSpaceFactor R M := by
     rw [hcost, Nat.mul_add, Nat.mul_add, Nat.mul_one]
-  have hSd : 6 * d ≤ compileSpaceFactor R M * d := Nat.mul_le_mul_right d hS
-  have hTd : 43 * d ≤ compileTimeFactor R M * d := Nat.mul_le_mul_right d (by omega)
+  have hSd : 6 * d ≤ compileSpaceFactor R M * d := by stride_omega
   have hSp' := hSall ▸ hSp
   have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 → i ≠ s0 :=
     fun _ hi => lt_ten_ne_slot hi next hnext
@@ -340,7 +340,9 @@ theorem compile_take {Γ : List (Ty B)} {t : Ty B} (n : Expr O Γ .nat)
             fits) (hrevLen ▸ hfitD)
       rw [hrevLen] at hzHp
       simp only [List.reverse_reverse] at hzAcc hzAccV
-      refine WP.of_execWithin heTake (WP.of_execWithin heRev ⟨by
+      wram_call heTake
+      wram_call heRev
+      exact ⟨by
           rw [hdEq, hrevLen]
           omega,
         vl'.take vn', (hexty.trans_frontier hext4).trans_frontier hext6,
@@ -350,8 +352,8 @@ theorem compile_take {Γ : List (Ty B)} {t : Ty B} (n : Expr O Γ .nat)
           exact List.forall₂_take _ heql,
         Ty.fits_mono (by simp only [Expr.widthAt]; exact le_max_right ..) _ _
           (Ty.fits_of_sublist (List.take_sublist _ _) hfitl),
-        hzAcc, hzAccV⟩))
-  exact ⟨z, he.mono (by rw [hcost]; simp only [Nat.mul_add, Nat.mul_one]; linarith), hpost⟩
+        hzAcc, hzAccV⟩)
+  exact ⟨z, he.mono (by rw [hcost]; simp only [Nat.mul_add, Nat.mul_one]; stride_omega), hpost⟩
 
 /-- Compiled `.appendL` satisfies `CompileSpec`. -/
 theorem compile_appendL {Γ : List (Ty B)} {t : Ty B} (a b : Expr O Γ (.list t))
@@ -1205,23 +1207,20 @@ private theorem foldrB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
   have hT : 64 ≤ compileTimeFactor R M := le_max_left ..
   have hbelowA : (RegEnv.cons (t := u) sAcc env).Below (next + 3) :=
     RegEnv.Below.cons (hbelow.mono (by omega)) hnext1 (by omega)
-  have hneCur : ∀ {s} (v : Var (u :: Γ) s), (RegEnv.cons sAcc env).get v ≠ sCur := by
-    rintro _ (_ | v)
-    · exact slotReg_ne_of_ne hnext1 hnext (by omega)
-    · exact below_ne_slot hbelow hnext le_rfl v
-  have hneElem : ∀ {s} (v : Var (u :: Γ) s), (RegEnv.cons sAcc env).get v ≠ sElem := by
-    rintro _ (_ | v)
-    · exact slotReg_ne_of_ne hnext1 hnext2 (by omega)
-    · exact below_ne_slot hbelow hnext2 (by omega) v
+  have hneCur : ∀ {s} (v : Var (u :: Γ) s), (RegEnv.cons sAcc env).get v ≠ sCur
+    | _, .zero => slotReg_ne_of_ne hnext1 hnext (by omega)
+    | _, .succ v => below_ne_slot hbelow hnext le_rfl v
+  have hneElem : ∀ {s} (v : Var (u :: Γ) s), (RegEnv.cons sAcc env).get v ≠ sElem
+    | _, .zero => slotReg_ne_of_ne hnext1 hnext2 (by omega)
+    | _, .succ v => below_ne_slot hbelow hnext2 (by omega) v
   induction rs with
   | nil =>
     intro W' acc' st _ _ hz _ _ _ hwfAcc hfitAcc hcur _ hacc haccVal _ _ hroom
     have hcur0 : st.regs sCur = 0 := valRep_list_nil_eq_zero hcur
-    have hroom' : st.regs rHp ≤ hpBound := by
-      simpa only [List.reverse_nil, foldrCostAt, List.length_nil, Nat.mul_zero, Nat.add_zero]
-        using hroom
     exact ⟨st, 2, acc', ExecWithin.loop_exit (by simp [Cond.Holds, hz, hcur0]),
-      by simp [foldrCostAt], PrefixFrame.refl le_rfl, hroom',
+      by simp [foldrCostAt], PrefixFrame.refl le_rfl,
+      by simpa only [List.reverse_nil, foldrCostAt, List.length_nil, Nat.mul_zero, Nat.add_zero]
+        using hroom,
       hwfAcc, SemEquiv.refl hwfAcc, hfitAcc, hacc, haccVal⟩
   | cons a rs' ih =>
     intro W' acc' st hbdd hpos hz ho hfitEnv hrs hwfAcc hfitAcc hcur hcurVal hacc haccVal
@@ -1235,10 +1234,9 @@ private theorem foldrB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
     have hCrev : foldrCostAt fVal fCost acc' (a :: rs').reverse =
         fCost a acc' + 1 + foldrCostAt fVal fCost (fVal a acc') rs'.reverse := by
       rw [List.reverse_cons, foldrCostAt_append_singleton]
-    have hWf : fW W' a acc' ≤ w := by
-      rw [hWrev] at hW
-      exact (le_foldrWidthAt (fun W'' x b => f.le_widthAt OI W'' (.cons x (.cons b ρ))) _ _
-        _).trans hW
+    have hWf : fW W' a acc' ≤ w :=
+      (le_foldrWidthAt (fun W'' x b => f.le_widthAt OI W'' (.cons x (.cons b ρ))) _ _ _).trans
+        (hWrev ▸ hW)
     have hlenCost : rs'.length ≤ foldrCostAt fVal fCost (fVal a acc') rs'.reverse := by
       simpa only [List.length_reverse] using length_le_foldrCostAt (fVal := fVal) (fCost := fCost)
         (fVal a acc') rs'.reverse
@@ -1296,14 +1294,12 @@ private theorem foldrB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
                 omega)
           refine ⟨_, heS, y, T', final, heTail, hCcong ▸ hT',
             hext3.trans_frontier (hhp4 ▸ hmem4 ▸ hextT), hhpY, hwfFin,
-            by
-              rw [List.reverse_cons, List.foldr_append, List.foldr_cons, List.foldr_nil]
-              exact heqFin.trans hfoldEq,
+            by simpa only [List.reverse_cons, List.foldr_append, List.foldr_cons, List.foldr_nil]
+              using heqFin.trans hfoldEq,
             hWrev.symm ▸ hWcong ▸ hfitFin, hyAcc, hyAccVal⟩)
     exact ⟨y, _, final, ExecWithin.loop_iter hcond heBody heTail,
       by
-        dsimp only [fVal, fCost] at hCrev hT' ⊢
-        simp only [hCrev, List.length_cons, Nat.mul_add, Nat.mul_one]
+        simp only [fVal, fCost, hCrev, List.length_cons, Nat.mul_add, Nat.mul_one] at hT' ⊢
         omega,
       hextZ, hhpY, hwfFin, heqFin, hfitFin, hyAcc, hyAccVal⟩
 
@@ -1363,12 +1359,9 @@ theorem compile_foldrB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCom
         foldrB_congr hord hcompat f hu.right.right hwf
           (max (l.widthAt OI W ρ) (z.widthAt OI W ρ)) hwfP hwfz
           (Expr.eval_wellFormed hord hcompat z hu.right.left hwf) heqz
-      have hlenLe : vl'.length ≤ foldrCostAt fVal fCost vz' vl' := length_le_foldrCostAt vz' vl'
       have h3l : 3 * vl'.length ≤ compileSpaceFactor R M *
-          foldrCostAt fVal fCost (z.eval OI ρ) (l.eval OI ρ) := by
-        dsimp only [fVal, fCost]
-        rw [← hCeq]
-        exact Nat.mul_le_mul (by omega) hlenLe
+          foldrCostAt fVal fCost (z.eval OI ρ) (l.eval OI ρ) :=
+        hCeq ▸ Nat.mul_le_mul (by omega) (length_le_foldrCostAt vz' vl')
       have hfitLen : Fits w vl'.length := fits_of_bitLength_le (hfitl.1.trans (by omega))
       obtain ⟨heS, hbdd1, hy1hp, hy1z, hy1o, hy1mem, -, hy1acc, hy1accV, hy1env, hy1slots⟩ :=
         save_res_slot (hbelow.mono (by omega)) hnext1 hbddY hzY hoY hrepY hrepz hvalz
@@ -1394,17 +1387,14 @@ theorem compile_foldrB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCom
           (hy₄accEq.symm ▸ ValMapValid.frame hext4 hy1acc hy1accV)
           (hy1env.frame_regs hbelow hext4 fun k hk hlt =>
             hy₄slots k hk (slotReg_ne_of_ne hk hnext (by omega)))
+          (by simpa only [List.reverse_reverse, hWeq, Expr.widthAt] using hW)
           (by
-            rw [List.reverse_reverse, hWeq]
-            exact hW)
-          (by
-            dsimp only [fVal, fCost] at hCeq hSall ⊢
-            rw [List.reverse_reverse, List.length_reverse, hy₄hp, hy1hp, hCeq, hSall]
+            simp only [fVal, fCost, List.reverse_reverse, List.length_reverse, hy₄hp, hy1hp, hCeq,
+              hSall] at *
             omega)
       obtain ⟨heC, hy₆hp, hy₆res, hy₆mem⟩ := copy_to_res (w := w) y₅ sAcc
       refine ⟨_, (heS.seq (heRevCont (heLoop.seq heC))).mono (by
-          dsimp only [fVal, fCost] at hCeq hTloop ⊢
-          rw [List.reverse_reverse, List.length_reverse, hCeq] at hTloop
+          simp only [fVal, fCost, List.reverse_reverse, List.length_reverse, hCeq] at hTloop ⊢
           omega),
         final, (hextY.trans_frontier (hy1hp ▸ hy1mem ▸ hext4)).trans_frontier
           (hy₆hp ▸ hy₆mem ▸ hext5),
@@ -1457,8 +1447,8 @@ private theorem whileB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
         ValMapValid OI keyOrd (BRep w) (y.regs rHp) y.mem s final (y.regs sState) := by
   intro sCount sState sVal sCost sW loopCode n
   have hT : 64 ≤ compileTimeFactor R M := le_max_left ..
-  have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 →
-      ∀ (k : ℕ) (hk : k < totalSlots), i ≠ slotReg k hk := fun _ hi k hk => lt_ten_ne_slot hi k hk
+  have hten (i : Fin (totalRegs rOp rMap totalSlots)) (hi : i.val < 10) (k : ℕ)
+      (hk : k < totalSlots) : i ≠ slotReg k hk := lt_ten_ne_slot hi k hk
   have hs01 : sCount ≠ sState := slotReg_ne_of_ne hnext hnext1 (by omega)
   have hbelowS : (RegEnv.cons (t := s) sState env).Below (next + 2) :=
     RegEnv.Below.cons (hbelow.mono (by omega)) hnext1 (by omega)
@@ -1474,26 +1464,19 @@ private theorem whileB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
     have hfitM : Fits w m := by fits
     have hWstep : sW W' cur ≤ w := by
       simp only [whileWidthAt] at hW
-      cases hval : sVal cur with
-      | none =>
-        rw [hval] at hW
-        exact hW
-      | some _ =>
-        rw [hval] at hW
-        exact (le_whileWidthAt (fun W'' a => step.le_widthAt OI W'' (.cons a ρ)) m _ _).trans hW
-    have hsub : Fits w (BinOp.sub.eval (st.regs sCount) (st.regs rOne)) := by
-      rw [BinOp.eval, hcnt, ho, Nat.add_sub_cancel]
-      exact hfitM
+      cases hval : sVal cur <;> rw [hval] at hW
+      · exact hW
+      · exact (le_whileWidthAt (fun W'' a => step.le_widthAt OI W'' (.cons a ρ)) m _ _).trans hW
     set st₁ := st.set sCount (BinOp.sub.eval (st.regs sCount) (st.regs rOne))
-    have he1 : ExecWithin w (.op (.bin .sub sCount sCount rOne)) st st₁ 1 := (Exec.bin hsub).within
+    have he1 : ExecWithin w (.op (.bin .sub sCount sCount rOne)) st st₁ 1 :=
+      (Exec.bin (by simpa only [BinOp.eval, hcnt, ho, Nat.add_sub_cancel] using hfitM)).within
     have hst₁hp : st₁.regs rHp = st.regs rHp := by wram_simp [st₁, hten, sCount]
     have hst₁z : st₁.regs rZero = 0 := by wram_simp [st₁, hten, sCount, hz]
     have hst₁o : st₁.regs rOne = 1 := by wram_simp [st₁, hten, sCount, ho]
     have hst₁st : st₁.regs sState = st.regs sState := by wram_simp [st₁, hs01.symm]
     have hrep₁ : EnvRep OI keyOrd (BRep w) (st₁.regs rHp) st₁.mem (RegEnv.cons sState env)
-        st₁.regs (.cons cur ρ) :=
-      EnvRep.cons (hst₁hp ▸ hst₁st ▸ hcurRep) (hst₁hp ▸ hst₁st ▸ hcurVal)
-        (hst₁hp ▸ hrepEnv.set_slot hbelow hnext le_rfl _)
+        st₁.regs (.cons cur ρ) := EnvRep.cons (hst₁hp ▸ hst₁st ▸ hcurRep)
+      (hst₁hp ▸ hst₁st ▸ hcurVal) (hst₁hp ▸ hrepEnv.set_slot hbelow hnext le_rfl _)
     have hSpStep : Fits w (st₁.regs rHp + compileSpaceFactor R M * sCost cur) := by
       rw [hst₁hp]
       cases hval : sVal cur <;> simp only [whileCostAt, hval, Nat.add_zero, Nat.mul_add] at hSp <;>
@@ -1522,68 +1505,47 @@ private theorem whileB_loop_ind (hord : LawfulMapEqFamily OI keyOrd)
         hhp3 ▸ hext2',
         by simp only [whileCostAt, hnone, Nat.add_zero, Nat.mul_add, Nat.mul_one] at hsp2 ⊢; omega,
         hcurWf,
-        by
-          simp only [whileEval, hnone]
-          exact SemEquiv.refl hcurWf,
-        by
-          simp only [whileWidthAt, hnone]
-          exact Ty.fits_mono (step.le_widthAt OI W' (.cons cur ρ)) _ _ hcurFit,
+        by simpa only [whileEval, hnone] using SemEquiv.refl hcurWf,
+        by simpa only [whileWidthAt, hnone] using
+          Ty.fits_mono (step.le_widthAt OI W' (.cons cur ρ)) _ _ hcurFit,
         hhp3 ▸ hst3 ▸ (hrep2 .zero).1, hhp3 ▸ hst3 ▸ (hrep2 .zero).2⟩
     | some cur' =>
-      obtain ⟨nextSpec, hsome, heqNext⟩ : ∃ nextSpec, sVal cur = some nextSpec ∧
-          SemEquiv OI keyOrd s cur' nextSpec := by
-        rcases heqOpt with ⟨h1, _⟩ | ⟨_, b, h1, h2, hab⟩
-        · exact nomatch h1
-        · cases h1
-          exact ⟨b, h2, hab⟩
-      have hresNe : st₂.regs rRes ≠ 0 := by
-        obtain ⟨hposR, _⟩ := hrepOpt
-        omega
+      obtain ⟨_, nextSpec, ⟨⟩, hsome, heqNext⟩ := heqOpt.resolve_left fun ⟨h1, _⟩ => nomatch h1
       obtain ⟨heLoad, hcur'Rep⟩ := ValRep.load_some (BRep := BRep w) sState rRes st₂ hrepOpt
       set st₃ := st₂.set sState (st₂.mem (st₂.regs rRes))
       have hhp3 : st₃.regs rHp = st₂.regs rHp := by wram_simp [st₃, hten, sState]
-      have hcnt3 : st₃.regs sCount = m := by
-        rw [show st₃.regs sCount = st₂.regs sCount by wram_simp [st₃, hs01],
-          hslots2 next hnext (by omega)]
-        wram_simp [st₁, BinOp.eval, hcnt, ho]
-      have hwfSpec : WellFormedVal OI keyOrd s nextSpec :=
-        Expr.eval_wellFormed hord hcompat step hus (ρ := .cons cur ρ) ⟨hcurWf, hwf⟩ nextSpec hsome
-      obtain ⟨hWcong, hCcong, hEcong⟩ :=
-        whileB_congr hord hcompat step hus hwf m (sW W' cur) (hwfOpt cur' rfl) hwfSpec heqNext
-      have henv2 : EnvRep OI keyOrd (BRep w) (st₂.regs rHp) st₂.mem env st₂.regs ρ :=
-        fun v => hrep2 (.succ v)
-      simp only [whileWidthAt, hsome] at hW
-      simp only [whileCostAt, hsome, Nat.mul_add, Nat.mul_one] at hSp
-      dsimp only [sVal, sCost, sW] at hsome hW hSp hWcong hCcong ⊢
+      obtain ⟨hWcong, hCcong, hEcong⟩ := whileB_congr hord hcompat step hus hwf m (sW W' cur)
+        (hwfOpt cur' rfl)
+        (Expr.eval_wellFormed hord hcompat step hus (ρ := .cons cur ρ) ⟨hcurWf, hwf⟩ nextSpec hsome)
+        heqNext
+      simp only [whileWidthAt, hsome, sVal, sW] at hW
+      simp only [whileCostAt, hsome, Nat.mul_add, Nat.mul_one, sVal, sCost] at hSp
       obtain ⟨y, final, heTail, hextT, hspT, hwfFin, heqFin, hfitFin, hyRep, hyVal⟩ :=
         ih (step.widthAt OI W' (.cons cur ρ)) cur' st₃ (heLoad.within.bounded hbdd2)
           (hhp3 ▸ hpos.trans hext2'.le) (by wram_simp [st₃, hten, sState, hz2])
-          (by wram_simp [st₃, hten, sState, ho2]) hcnt3 hfitM
-          (Env.fits_mono (step.le_widthAt OI W' (.cons cur ρ)) ρ hfitEnv) (hwfOpt cur' rfl)
+          (by wram_simp [st₃, hten, sState, ho2])
+          (by wram_simp [st₃, hs01, sCount, hslots2 next hnext (by omega), st₁, BinOp.eval, hcnt,
+            ho])
+          hfitM (Env.fits_mono (step.le_widthAt OI W' (.cons cur ρ)) ρ hfitEnv) (hwfOpt cur' rfl)
           hfitOpt (hhp3 ▸ (Data.set_regs_self st₂ sState _).symm ▸ hcur'Rep)
           (hhp3 ▸ (Data.set_regs_self st₂ sState _).symm ▸ hvalOpt)
-          (hhp3 ▸ henv2.set_slot hbelow hnext1 (by omega) _) (hWcong.trans_le hW)
+          (hhp3 ▸ EnvRep.set_slot (h := fun v => hrep2 (.succ v)) hbelow hnext1 (by omega) _)
+          (hWcong.trans_le hW)
           (by
             rw [hhp3, hCcong]
             fits)
       refine ⟨y, final, (ExecWithin.loop_iter hcond
-          (he1.seq (he2.seq (ExecWithin.branch_neg (by simp [Cond.Holds, hresNe, hz2])
-            heLoad.within))) heTail).mono (by
-          rw [hCcong]
-          simp only [whileCostAt, hsome, Nat.mul_add, Nat.mul_one]
+          (he1.seq (he2.seq (ExecWithin.branch_neg
+            (by simp [Cond.Holds, Nat.ne_of_gt hrepOpt.1, hz2]) heLoad.within))) heTail).mono (by
+          simp only [sVal, sCost, whileCostAt, hsome, Nat.mul_add, Nat.mul_one, hCcong]
           omega),
         hext2'.trans_frontier (hhp3 ▸ hextT),
         by
-          rw [hCcong] at hspT
-          simp only [whileCostAt, hsome, Nat.mul_add]
+          simp only [sVal, sCost, whileCostAt, hsome, Nat.mul_add, hCcong] at hspT ⊢
           omega,
         hwfFin,
-        by
-          simp only [whileEval, hsome]
-          exact heqFin.trans hEcong,
-        by
-          simp only [whileWidthAt, hsome, ← hWcong]
-          exact hfitFin,
+        by simpa only [sVal, whileEval, hsome] using heqFin.trans hEcong,
+        by simpa only [sVal, sW, whileWidthAt, hsome, ← hWcong] using hfitFin,
         hyRep, hyVal⟩
 
 /-- Compiled `.whileB` satisfies `CompileSpec`. -/
@@ -1645,22 +1607,18 @@ theorem compile_whileB (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCom
           hy₁z hy₁o ((hy₁slots next hnext (by omega)).trans hrepB.1) hrepB.2
           (Env.fits_mono ((b.le_widthAt OI W ρ).trans (le_max_left ..)) ρ hfit)
           hwfInit (Ty.fits_mono (le_max_right ..) _ _ hfitInit) hy₁st hy₁stV hy₁env
-          (by
-            rw [heqB, hWcong]
-            exact hW)
+          (by simpa only [heqB, hWcong, Expr.widthAt] using hW)
           (by
             rw [hy₁hp, heqB, hCcong]
             fits)
       obtain ⟨heC, hy₃hp, hy₃res, hy₃mem⟩ := copy_to_res (w := w) y₂ sState
       exact ⟨_, (heS.seq (heLoop.seq heC)).mono (by
-          dsimp only [sVal, sCost] at hCcong ⊢
-          rw [heqB, hCcong]
+          simp only [sVal, sCost, heqB, hCcong] at *
           omega),
         final, hextY.trans_frontier (hy₁hp ▸ hy₁mem ▸ hy₃hp ▸ hy₃mem ▸ hextL),
         by
-          dsimp only [sVal, sCost] at hSall
-          rw [hy₁hp, heqB, hCcong] at hspL
-          rw [hy₃hp, hSall]
+          simp only [hy₁hp, heqB, hCcong] at hspL
+          simp only [sVal, sCost, hy₃hp, hSall]
           omega,
         hwfFin, SemEquiv.trans (by simpa only [heqB] using heqFin) hEcong,
         by simpa only [heqB, Expr.widthAt, hWcong] using hfitFin,

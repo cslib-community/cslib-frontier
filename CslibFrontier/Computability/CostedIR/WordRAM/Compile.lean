@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Ops
 import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Loops
 import CslibFrontier.Computability.WordRAM.SymbolicExec -- shake: keep
-import CslibFrontier.Computability.WordRAM.Turing.Overhead
 
 /-!
 # End-to-end compilation of `CostedIR.Expr` to flat `Cslib.WordRAM.Program`
@@ -269,8 +268,6 @@ theorem compileNatProgram_computesInTime (R : UniformOpsRealization OI BRep rOp)
         Fits w (2 + compileSpaceFactor R M * e.costAt OI (.cons n .nil)))
       (fun n => e.eval OI (.cons n .nil)) := by
   refine (compileNatCode R M e hu).computesInTime_program rRes fun n w ⟨hW, hSp⟩ hin => ?_
-  have hS : 6 ≤ compileSpaceFactor R M := le_max_left ..
-  have hcPos : 1 ≤ e.costAt OI (.cons n .nil) := e.costAt_pos (.cons n .nil)
   let sIn := slotReg (rOp := rOp) (rMap := rMap) (totalSlots := 1 + e.regSlots) 0 (by omega)
   obtain ⟨x₄, he4, hbdd4, hz4, ho4, hhp4, hsIn4⟩ :=
     compileNatInit_exec (rOp := rOp) (rMap := rMap) (totalSlots := 1 + e.regSlots) (by omega)
@@ -548,11 +545,9 @@ theorem compileBitListProgram_uniformComputableInPolyTime (R : UniformOpsRealiza
           _ = (bs.length + 1) ^ (Mconst + D) := (pow_add ..).symm
           _ ≤ (bs.length + 1) ^ k := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
       exact (fits_of_lt_pow (lt_of_le_of_lt hlt1 hltPow)).mono hw
-  have hadmit : InputAdmissible (fun _ => List.map Bool.toNat)
-      (fun bs w => logWidth k bs.length ≤ w) := fun bs =>
-    ⟨_, logWidth_le_mul_size_succ k bs.length, inputFits_map_toNat (by omega) bs⟩
   refine UniformComputableInPolyTime.of_program (compileListProgram R M e hu) hT k (by omega)
-    hadmit ?_
+    (inputAdmissible_of_widthIndependent (List.map Bool.toNat)
+      (fun bs => logWidth k bs.length)) ?_
   refine (compileListProgram_computesInTime R M hO hord hresp hOpValid e hu).recode
     (List.map Bool.toNat) (fun _ _ => rfl) (fun _ => rfl) (fun bs _ => ?_) hallow
   have hm := Nat.mul_le_mul_left (compileTimeFactor R M) (hC bs)

@@ -80,10 +80,10 @@ theorem result_runFrom_complete {p : ℕ} [Fact p.Prime]
     (k N b σ q m r alphabet : ℕ) (w : List Bool) :
     result k ((machine k).runFrom w ⟨⟨⟨N, b, σ, q⟩, m, r, alphabet, p⟩, 0, [], 1⟩
       (((k * 3 + 1) + 1) * r)) =
-      ((N, b, σ, q, m, alphabet, alphabet ^ ((k * 3 + 1) * r)),
-        (p, k * 3 + 1, r), RawController.ofCfg
+      ⟨(N, b, σ, q, m, alphabet, alphabet ^ ((k * 3 + 1) * r)),
+        ⟨p, k * 3 + 1, r⟩, RawController.ofCfg
           (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) (k * 3 + 1) r)
-            1 (0 : Fin ((k * 3 + 1) + 1)))) := by
+            1 (0 : Fin ((k * 3 + 1) + 1)))⟩ := by
   rw [runFrom_complete, RawController.ofCfg_initial_zero]
   rfl
 
@@ -97,9 +97,9 @@ theorem result_runFrom_prepare (k s N b σ q : ℕ) (w : List Bool) :
     let alphabet := 2 ^ m
     let p := fieldModulus d B
     result k ((machine k).runFrom w (prepare k s ⟨N, b, σ, q⟩) ((d + 1) * r)) =
-      ((N, b, σ, q, m, alphabet, alphabet ^ (d * r)), (p, d, r),
+      ⟨(N, b, σ, q, m, alphabet, alphabet ^ (d * r)), ⟨p, d, r⟩,
         RawController.ofCfg (Iter.initialCfg
-          (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1)))) := by
+          (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1)))⟩ := by
   have : Fact (fieldModulus (k * 3 + 1) (Encoding.width k s b)).Prime :=
     ⟨fieldModulus_prime _ _⟩
   exact result_runFrom_complete k N b σ q _ _ _ w

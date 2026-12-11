@@ -130,15 +130,7 @@ theorem compile_var {Γ : List (Ty B)} {t : Ty B} (v : Var Γ t)
     CompileSpec R M (.var v) hu env next h := by
   intro w W x ρ _ _ _ _ _ hwf hfit hrep _ _
   have hT : 64 ≤ compileTimeFactor R M := le_max_left ..
-  have hwfV : WellFormedVal OI keyOrd t (ρ.get v) := by
-    clear * - hwf v
-    induction v with
-    | zero =>
-      cases ρ
-      exact hwf.1
-    | succ _ ih =>
-      cases ρ
-      exact ih _ hwf.2
+  have hwfV : WellFormedVal OI keyOrd t (ρ.get v) := EnvWellFormed.get v hwf
   obtain ⟨he, hyHp, hyRes, hyMem⟩ := copy_to_res x (env.get v)
   exact ⟨_, he.mono (by simp only [Expr.costAt]; omega), ρ.get v,
     hyHp ▸ hyMem ▸ PrefixFrame.refl le_rfl, by rw [hyHp]; omega, hwfV, SemEquiv.refl hwfV,
@@ -1189,19 +1181,19 @@ theorem compile_len {Γ : List (Ty B)} {t : Ty B} (l : Expr O Γ (.list t))
     trivial, heql.length_eq, Ty.fits_length hfitl,
     ⟨hzRes, fits_of_bitLength_le (hfitl.1.trans hW)⟩, trivial⟩
 
-private theorem mapBank_ne {i j : Fin rMap} (h : i ≠ j) :
-    mapBank (rOp := rOp) (totalSlots := totalSlots) i ≠ mapBank j :=
-  fun heq => h (mapBank_injective heq)
-
 private theorem exec_mapBank_call {w Tcode : ℕ}
     (code : Code .standard rMap) (y : Data (totalRegs rOp rMap totalSlots))
+    (rM rK : Fin (totalRegs rOp rMap totalSlots))
+    (rV : Option (Fin (totalRegs rOp rMap totalSlots)))
+    (hrK : ∀ j : Fin rMap, rK ≠ mapBank j)
+    (hrV : ∀ v, rV = some v → ∀ j : Fin rMap, v ≠ mapBank j)
     (hbdd : y.Bounded w) (hyz : y.regs rZero = 0) (hyo : y.regs rOne = 1)
     {P : Data (totalRegs rOp rMap totalSlots) → Prop}
     (hcall : ∀ yB : Data (totalRegs rOp rMap totalSlots),
       yB.Bounded w → yB.mem = y.mem →
-      yB.regs (mapBank M.mapReg) = y.regs (mapBank M.mapReg) →
-      yB.regs (mapBank M.keyReg) = y.regs (mapBank M.keyReg) →
-      yB.regs (mapBank M.valReg) = y.regs (mapBank M.valReg) →
+      yB.regs (mapBank M.mapReg) = y.regs rM →
+      yB.regs (mapBank M.keyReg) = y.regs rK →
+      (∀ v, rV = some v → yB.regs (mapBank M.valReg) = y.regs v) →
       yB.regs (mapBank M.hpReg) = y.regs rHp →
       yB.regs (mapBank M.zeroReg) = 0 →
       yB.regs (mapBank M.oneReg) = 1 →
@@ -1211,33 +1203,66 @@ private theorem exec_mapBank_call {w Tcode : ℕ}
           z.regs rHp = yM.regs (mapBank M.hpReg) →
           z.regs rRes = yM.regs (mapBank M.resReg) →
           z.mem = yM.mem → P z) :
+    let mMap : Fin (totalRegs rOp rMap totalSlots) := mapBank M.mapReg
+    let mKey : Fin (totalRegs rOp rMap totalSlots) := mapBank M.keyReg
+    let mVal : Fin (totalRegs rOp rMap totalSlots) := mapBank M.valReg
     let mHp : Fin (totalRegs rOp rMap totalSlots) := mapBank M.hpReg
     let mZero : Fin (totalRegs rOp rMap totalSlots) := mapBank M.zeroReg
     let mOne : Fin (totalRegs rOp rMap totalSlots) := mapBank M.oneReg
     let mRes : Fin (totalRegs rOp rMap totalSlots) := mapBank M.resReg
-    ∃ z, ExecWithin w
-      (ram[ mHp ← rHp; mZero ← rZero; mOne ← rOne; ⟪code.rename mapBank⟫;
-            rHp ← mHp; rRes ← mRes ]) y z (3 + Tcode + 2) ∧ P z := by
-  intro mHp mZero mOne mRes
+    let tail := ram[ mHp ← rHp; mZero ← rZero; mOne ← rOne; ⟪code.rename mapBank⟫;
+                     rHp ← mHp; rRes ← mRes ]
+    let full := match rV with
+      | none => ram[ mMap ← rM; mKey ← rK; ⟪tail⟫ ]
+      | some v => ram[ mMap ← rM; mKey ← rK; mVal ← v; ⟪tail⟫ ]
+    ∃ z, ExecWithin w full y z (Tcode + (if rV.isSome then 8 else 7)) ∧ P z := by
+  intro mMap mKey mVal mHp mZero mOne mRes tail full
   have hnd := M.inputRegs_nodup.map (mapBank_injective (rOp := rOp) (rMap := rMap)
     (totalSlots := totalSlots))
   simp only [List.map_cons, List.map_nil, List.nodup_cons, List.mem_cons, List.not_mem_nil,
     or_false, not_or, ← ne_eq] at hnd
   have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 →
       ∀ j : Fin rMap, i ≠ mapBank j := fun _ hi j => lt_ten_ne_mapBank hi j
+  have hrun : ∀ (yB : Data _) {f : ℕ → ℕ → Prop}, (∀ t₁ t₂, t₁ ≤ Tcode → t₂ ≤ 2 → f t₁ t₂) →
+      yB.Bounded w → yB.mem = y.mem →
+      yB.regs mMap = y.regs rM → yB.regs mKey = y.regs rK →
+      (∀ v, rV = some v → yB.regs mVal = y.regs v) →
+      yB.regs mHp = y.regs rHp → yB.regs mZero = 0 → yB.regs mOne = 1 →
+      WP w (code.rename mapBank) yB fun yM t₁ =>
+        WP (B := .standard) w (ram[ rHp ← mHp; rRes ← mRes ]) yM fun z t₂ => f t₁ t₂ ∧ P z := by
+    intro yB f hf hbddB hmem hM hK hV hHp hZ hO
+    obtain ⟨yM, heM, hfinish⟩ := hcall yB hbddB hmem hM hK hV hHp hZ hO
+    refine WP.of_execWithin heM ?_
+    wram_exec [hten]
+    exact ⟨hf _ _ le_rfl (by omega),
+      hfinish _ (by wram_simp [hten, mHp]) (by wram_simp [hten, mRes]) rfl⟩
   apply WP.exists_execWithin
-  wram_exec [hnd, hten]
-  refine WP.name fun yB hyB => ?_
-  have hbddB : yB.Bounded w := by
-    rw [hyB]
-    wram_bounded
-  obtain ⟨yM, heM, hfinish⟩ := hcall yB hbddB (by rw [hyB]; rfl)
-    (by wram_simp [hyB, hnd, hten]) (by wram_simp [hyB, hnd, hten])
-    (by wram_simp [hyB, hnd, hten]) (by wram_simp [hyB, hnd, hten])
-    (by wram_simp [hyB, hyz, hnd, hten]) (by wram_simp [hyB, hyo, hnd, hten])
-  refine WP.of_execWithin heM ?_
-  wram_exec [hten]
-  exact hfinish _ (by wram_simp [hten, mHp]) (by wram_simp [hten, mRes]) rfl
+  cases rV with
+  | none =>
+    wram_exec [hnd, hten, hrK]
+    refine WP.name fun yB hyB =>
+      hrun yB (fun _ _ _ _ => by
+        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+        omega)
+        (by rw [hyB]; wram_bounded) (by rw [hyB]; rfl)
+        (by wram_simp [hyB, hnd, hten, hrK]) (by wram_simp [hyB, hnd, hten, hrK])
+        (by simp) (by wram_simp [hyB, hnd, hten, hrK])
+        (by wram_simp [hyB, hyz, hnd, hten, hrK])
+        (by wram_simp [hyB, hyo, hnd, hten, hrK])
+  | some v =>
+    have hv := hrV v rfl
+    wram_exec [hnd, hten, hrK, hv]
+    refine WP.name fun yB hyB =>
+      hrun yB (fun _ _ _ _ => by
+        simp only [Option.isSome_some, ↓reduceIte]
+        omega)
+        (by rw [hyB]; wram_bounded) (by rw [hyB]; rfl)
+        (by wram_simp [hyB, hnd, hten, hrK, hv])
+        (by wram_simp [hyB, hnd, hten, hrK, hv])
+        (fun _ hv' => by cases hv'; wram_simp [hyB, hnd, hten, hrK, hv])
+        (by wram_simp [hyB, hnd, hten, hrK, hv])
+        (by wram_simp [hyB, hyz, hnd, hten, hrK, hv])
+        (by wram_simp [hyB, hyo, hnd, hten, hrK, hv])
 
 /-- Compiled `.mGet` satisfies `CompileSpec`. -/
 theorem compile_mGet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompatible OI keyOrd)
@@ -1258,12 +1283,6 @@ theorem compile_mGet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
   have hTM : M.timeFactor + 10 ≤ compileTimeFactor R M := (le_max_right ..).trans (le_max_right ..)
   have hov : 1 ≤ mapGetOverhead cap eqE.cost ltE.cost := by simp [mapGetOverhead]
   let s0 : Fin (totalRegs rOp rMap totalSlots) := slotReg next hnext
-  let mMap : Fin (totalRegs rOp rMap totalSlots) := mapBank M.mapReg
-  let mKey : Fin (totalRegs rOp rMap totalSlots) := mapBank M.keyReg
-  let mHp : Fin (totalRegs rOp rMap totalSlots) := mapBank M.hpReg
-  let mZero : Fin (totalRegs rOp rMap totalSlots) := mapBank M.zeroReg
-  let mOne : Fin (totalRegs rOp rMap totalSlots) := mapBank M.oneReg
-  let mRes : Fin (totalRegs rOp rMap totalSlots) := mapBank M.resReg
   let M' := M.rename mapBank (mapBank_injective (rOp := rOp) (rMap := rMap)
     (totalSlots := totalSlots))
   have hspMul : M.spaceFactor * mapGetOverhead cap eqE.cost ltE.cost ≤
@@ -1275,53 +1294,33 @@ theorem compile_mGet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
       compileTimeFactor R M * (m.costAt OI ρ + key.costAt OI ρ) +
         compileTimeFactor R M * mapGetOverhead cap eqE.cost ltE.cost := Nat.mul_add ..
   have hSp' := hspSum ▸ hSp
-  have hmMK : mMap ≠ mKey := mapBank_ne (by
-    have hnd := M.inputRegs_nodup
-    simp only [List.nodup_cons, List.mem_cons, not_or] at hnd
-    exact hnd.1.1)
-  have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 →
-      ∀ j : Fin rMap, i ≠ mapBank j := fun _ hi j => lt_ten_ne_mapBank hi j
   obtain ⟨z, he, hpost⟩ := eval_two_seq_cont R M
-    (Tpost := 1 + (1 + (3 + M.timeFactor * mapGetOverhead cap eqE.cost ltE.cost + 2))) hnext hbelow
-    specM specK
-    (ram[ mMap ← s0; mKey ← rRes; mHp ← rHp; mZero ← rZero; mOne ← rOne;
-          ⟪(M.getCode cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko)).rename mapBank⟫;
-          rHp ← mHp; rRes ← mRes ])
+    (Tpost := M.timeFactor * mapGetOverhead cap eqE.cost ltE.cost + 7) hnext hbelow
+    specM specK _
     (P := fun y => CompilePost R M (.mGet eqE ltE m key) w W x y ρ)
     hbdd hpos hz ho hwf hfit hrep
     (by simp only [Expr.widthAt] at hW; omega) (by simp only [Expr.widthAt] at hW; omega) (by fits)
     (fun y vm vk hbddy hposy hzy hoy hext hsp hwfm hwfk heqm heqk hfitm hfitk hrepm hvalm hrepk
         _ _ => by
-      set y1 := y.set mMap (y.regs s0)
-      set y2 := y1.set mKey (y1.regs rRes)
-      have hy2lt : ∀ i : Fin _, i.val < 10 → y2.regs i = y.regs i := fun i hi =>
-        (Data.set_regs_of_ne (hten i hi M.keyReg) _).trans
-          (Data.set_regs_of_ne (hten i hi M.mapReg) _)
-      have hy2Hp : y2.regs rHp = y.regs rHp := hy2lt rHp (by simp)
-      have hy2M : y2.regs mMap = y.regs s0 :=
-        (Data.set_regs_of_ne hmMK _).trans (Data.set_regs_self y mMap _)
-      have hy2K : y2.regs mKey = y.regs rRes :=
-        (Data.set_regs_self y1 mKey _).trans (Data.set_regs_of_ne (hten rRes (by simp) M.mapReg) _)
-      have hbdd1 : y1.Bounded w := hbddy.set (hbddy.1 s0)
-      obtain ⟨z, heCall, hPz⟩ := exec_mapBank_call M
-        (M.getCode cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko)) y2 (hbdd1.set (hbdd1.1 rRes))
-        ((hy2lt rZero (by simp)).trans hzy) ((hy2lt rOne (by simp)).trans hoy)
+      exact exec_mapBank_call M
+        (M.getCode cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko)) y s0 rRes none
+        (fun j => lt_ten_ne_mapBank (by simp) j) (by simp) hbddy hzy hoy
         (P := fun z => CompilePost R M (.mGet eqE ltE m key) w W x z ρ)
         (fun yB hbddB hyBMem hyBM hyBK _ hyBHp hyBZ hyBO => by
           obtain ⟨yG, res, heG, hextG, hspG, hwfR, heqR, hfitR, hrepR⟩ :=
             M'.get_exec w cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko) yB vm vk
-              (max (m.widthAt OI W ρ) (key.widthAt OI W ρ)) hkf hvf hbddB (hyBHp ▸ hy2Hp ▸ hposy)
+              (max (m.widthAt OI W ρ) (key.widthAt OI W ρ)) hkf hvf hbddB (hyBHp ▸ hposy)
               hyBZ hyBO hwfm (Ty.fits_mono (le_max_left ..) _ _ hfitm)
               (Ty.fits_mono (le_max_right ..) _ _ hfitk) hW
-              (hyBHp ▸ hy2Hp ▸ hyBM ▸ hy2M ▸ hyBMem ▸ hrepm)
-              (hyBHp ▸ hy2Hp ▸ hyBM ▸ hy2M ▸ hyBMem ▸ hvalm)
-              (hyBHp ▸ hy2Hp ▸ hyBK ▸ hy2K ▸ hyBMem ▸ hrepk)
+              (hyBHp ▸ hyBM ▸ hyBMem ▸ hrepm)
+              (hyBHp ▸ hyBM ▸ hyBMem ▸ hvalm)
+              (hyBHp ▸ hyBK ▸ hyBMem ▸ hrepk)
               (by
                 dsimp only [M', MapOpsRealization.rename]
-                rw [hyBHp, hy2Hp]
+                rw [hyBHp]
                 fits)
           dsimp only [M', MapOpsRealization.rename] at heG hextG hspG hrepR
-          rw [hyBHp, hy2Hp] at hspG
+          rw [hyBHp] at hspG
           have hsyn : SemEquiv OI keyOrd (.opt v)
               (mapLookup OI eqE (vm.take cap) vk) ((Expr.mGet eqE ltE m key).eval OI ρ) :=
             Expr.eval_congr_envEquiv hord hcompat
@@ -1334,13 +1333,12 @@ theorem compile_mGet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
                Expr.eval_wellFormed hord hcompat key huk hwf, trivial⟩
               ⟨heqm, heqk, trivial⟩
           exact ⟨yG, heG, fun z hzHp hzRes hzMem => ⟨res,
-            hext.trans_frontier (hzHp ▸ hzMem ▸ hy2Hp ▸ hyBHp ▸ hyBMem ▸ hextG),
+            hext.trans_frontier (hzHp ▸ hzMem ▸ hyBHp ▸ hyBMem ▸ hextG),
             by
               rw [hzHp, hspSum]
               omega,
             hwfR, heqR.trans hsyn, hfitR, hzHp ▸ hzRes ▸ hzMem ▸ hrepR,
-            ValMapValid.of_mapFree (t := .opt v) hvf res (z.regs rRes)⟩⟩)
-      exact ⟨z, ExecWithin.copy.seq (ExecWithin.copy.seq heCall), hPz⟩)
+            ValMapValid.of_mapFree (t := .opt v) hvf res (z.regs rRes)⟩⟩))
   have htm := Nat.mul_le_mul_right (mapGetOverhead cap eqE.cost ltE.cost) hTM
   exact ⟨z, he.mono (by
     rw [htmSum]
@@ -1370,13 +1368,6 @@ theorem compile_mSet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
   have hov : 1 ≤ mapSetOverhead cap eqE.cost ltE.cost := by simp [mapSetOverhead]
   let s0 : Fin (totalRegs rOp rMap totalSlots) := slotReg next hnext
   let s1 : Fin (totalRegs rOp rMap totalSlots) := slotReg (next + 1) hnext1
-  let mMap : Fin (totalRegs rOp rMap totalSlots) := mapBank M.mapReg
-  let mKey : Fin (totalRegs rOp rMap totalSlots) := mapBank M.keyReg
-  let mVal : Fin (totalRegs rOp rMap totalSlots) := mapBank M.valReg
-  let mHp : Fin (totalRegs rOp rMap totalSlots) := mapBank M.hpReg
-  let mZero : Fin (totalRegs rOp rMap totalSlots) := mapBank M.zeroReg
-  let mOne : Fin (totalRegs rOp rMap totalSlots) := mapBank M.oneReg
-  let mRes : Fin (totalRegs rOp rMap totalSlots) := mapBank M.resReg
   let M' := M.rename mapBank (mapBank_injective (rOp := rOp) (rMap := rMap)
     (totalSlots := totalSlots))
   have hcostMul : ∀ f : ℕ, f * (Expr.mSet eqE ltE m key val).costAt OI ρ =
@@ -1389,17 +1380,10 @@ theorem compile_mSet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
   have hspSum := hcostMul (compileSpaceFactor R M)
   have htmSum := hcostMul (compileTimeFactor R M)
   have hSp' := hspSum ▸ hSp
-  have hten : ∀ (i : Fin (totalRegs rOp rMap totalSlots)), i.val < 10 →
-      ∀ j : Fin rMap, i ≠ mapBank j := fun _ hi j => lt_ten_ne_mapBank hi j
   obtain ⟨z, he, hpost⟩ := eval_two_seq_cont R M
     (Tpost := 1 + (compileTimeFactor R M * val.costAt OI ρ +
-      (1 + (1 + (1 + (3 + M.timeFactor * mapSetOverhead cap eqE.cost ltE.cost + 2)))))) hnext hbelow
-    specM specK
-    (ram[ s1 ← rRes;
-          ⟪compileExpr R M val huv env (next + 2) (by simp only [Expr.regSlots] at h; omega)⟫;
-          mMap ← s0; mKey ← s1; mVal ← rRes; mHp ← rHp; mZero ← rZero; mOne ← rOne;
-          ⟪(M.setCode cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko)).rename mapBank⟫;
-          rHp ← mHp; rRes ← mRes ])
+      (M.timeFactor * mapSetOverhead cap eqE.cost ltE.cost + 8))) hnext hbelow
+    specM specK _
     (P := fun y => CompilePost R M (.mSet eqE ltE m key val) w W x y ρ)
     hbdd hpos hz ho hwf hfit hrep
     (by simp only [Expr.widthAt] at hW; omega) (by simp only [Expr.widthAt] at hW; omega) (by fits)
@@ -1419,53 +1403,29 @@ theorem compile_mSet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
       have hmValB := hslotsB next hnext (by omega) ▸
         ValMapValid.frame hextV (hyAHp ▸ hyAs0 ▸ hrepm) (hyAHp ▸ hyAs0 ▸ hvalm)
       have hkB := hslotsB (next + 1) hnext1 (by omega) ▸ ValRep.frame hextV hs1Rep
-      set y1 := yB.set mMap (yB.regs s0)
-      set y2 := y1.set mKey (y1.regs s1)
-      set y3 := y2.set mVal (y2.regs rRes)
-      have hy3lt : ∀ i : Fin _, i.val < 10 → y3.regs i = yB.regs i := fun i hi =>
-        (Data.set_regs_of_ne (hten i hi M.valReg) _).trans
-          ((Data.set_regs_of_ne (hten i hi M.keyReg) _).trans
-            (Data.set_regs_of_ne (hten i hi M.mapReg) _))
-      have hy3Hp : y3.regs rHp = yB.regs rHp := hy3lt rHp (by simp)
-      have hy3M : y3.regs mMap = yB.regs s0 := by
-        have hnd := M.inputRegs_nodup
-        simp only [List.nodup_cons, List.mem_cons, not_or] at hnd
-        exact (Data.set_regs_of_ne (mapBank_ne hnd.1.2.1) _).trans
-          ((Data.set_regs_of_ne (mapBank_ne hnd.1.1) _).trans (Data.set_regs_self yB mMap _))
-      have hy3K : y3.regs mKey = yB.regs s1 := by
-        have hnd := M.inputRegs_nodup
-        simp only [List.nodup_cons, List.mem_cons, not_or] at hnd
-        exact (Data.set_regs_of_ne (mapBank_ne hnd.2.1.1) _).trans
-          ((Data.set_regs_self y1 mKey _).trans
-            (Data.set_regs_of_ne (mapBank_ne_slot M.mapReg (next + 1) hnext1).symm _))
-      have hy3V : y3.regs mVal = yB.regs rRes :=
-        (Data.set_regs_self y2 mVal _).trans
-          ((Data.set_regs_of_ne (hten rRes (by simp) M.keyReg) _).trans
-            (Data.set_regs_of_ne (hten rRes (by simp) M.mapReg) _))
-      have hbdd1 : y1.Bounded w := hbddB.set (hbddB.1 s0)
-      have hbdd2 : y2.Bounded w := hbdd1.set (hbdd1.1 s1)
       obtain ⟨z, heCall, hPz⟩ := exec_mapBank_call M
-        (M.setCode cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko)) y3 (hbdd2.set (hbdd2.1 rRes))
-        ((hy3lt rZero (by simp)).trans hyBz) ((hy3lt rOne (by simp)).trans hyBo)
+        (M.setCode cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko)) yB s0 s1 (some rRes)
+        (fun j => (mapBank_ne_slot j (next + 1) hnext1).symm)
+        (fun _ hv j => by cases hv; exact lt_ten_ne_mapBank (by simp) j) hbddB hyBz hyBo
         (P := fun z => CompilePost R M (.mSet eqE ltE m key val) w W x z ρ)
         (fun yC hbddC hyCMem hyCM hyCK hyCV hyCHp hyCZ hyCO => by
           obtain ⟨yS, res, heS, hextS, hspS, hwfR, heqR, hfitR, hrepR, hvalR⟩ :=
             M'.set_exec w cap k v ⟨eqE, ltE⟩ (keyOrd_eq_some_of_uses hko) yC vm vk vv
               (max (max (m.widthAt OI W ρ) (key.widthAt OI W ρ)) (val.widthAt OI W ρ)) hkf hvf
-              hbddC (hyCHp ▸ hy3Hp ▸ hpos.trans hextB.le) hyCZ hyCO hwfm
+              hbddC (hyCHp ▸ hpos.trans hextB.le) hyCZ hyCO hwfm
               (Ty.fits_mono (by omega) _ _ hfitm) (Ty.fits_mono (by omega) _ _ hfitk)
               (Ty.fits_mono (le_max_right ..) _ _ hfitv) hW
-              (hyCHp ▸ hy3Hp ▸ hyCM ▸ hy3M ▸ hyCMem ▸ hmB)
-              (hyCHp ▸ hy3Hp ▸ hyCM ▸ hy3M ▸ hyCMem ▸ hmValB)
-              (hyCHp ▸ hy3Hp ▸ hyCK ▸ hy3K ▸ hyCMem ▸ hkB)
-              (hyCHp ▸ hy3Hp ▸ hyCV ▸ hy3V ▸ hyCMem ▸ hrepv)
+              (hyCHp ▸ hyCM ▸ hyCMem ▸ hmB)
+              (hyCHp ▸ hyCM ▸ hyCMem ▸ hmValB)
+              (hyCHp ▸ hyCK ▸ hyCMem ▸ hkB)
+              (hyCHp ▸ hyCV rRes rfl ▸ hyCMem ▸ hrepv)
               (by
                 dsimp only [M', MapOpsRealization.rename]
-                rw [hyCHp, hy3Hp]
+                rw [hyCHp]
                 rw [hyAHp] at hspV
                 fits)
           dsimp only [M', MapOpsRealization.rename] at heS hextS hspS hrepR hvalR
-          rw [hyCHp, hy3Hp] at hspS
+          rw [hyCHp] at hspS
           have hsyn : SemEquiv OI keyOrd (.map cap k v)
               (mSetVal OI cap eqE vm vk vv) ((Expr.mSet eqE ltE m key val).eval OI ρ) :=
             Expr.eval_congr_envEquiv hord hcompat
@@ -1479,15 +1439,14 @@ theorem compile_mSet (hord : LawfulMapEqFamily OI keyOrd) (hcompat : OpsMapCompa
                Expr.eval_wellFormed hord hcompat val huv hwf, trivial⟩
               ⟨heqm, heqk, heqv, trivial⟩
           exact ⟨yS, heS, fun z hzHp hzRes hzMem => ⟨res,
-            hextB.trans_frontier (hzHp ▸ hzMem ▸ hy3Hp ▸ hyCHp ▸ hyCMem ▸ hextS),
+            hextB.trans_frontier (hzHp ▸ hzMem ▸ hyCHp ▸ hyCMem ▸ hextS),
             by
               rw [hzHp, hspSum]
               rw [hyAHp] at hspV
               omega,
             hwfR, heqR.trans hsyn, hfitR, hzHp ▸ hzRes ▸ hzMem ▸ hrepR,
             hzHp ▸ hzRes ▸ hzMem ▸ hvalR⟩⟩)
-      exact ⟨z, heS1.seq (heV.seq (ExecWithin.copy.seq (ExecWithin.copy.seq
-        (ExecWithin.copy.seq heCall)))), hPz⟩)
+      exact ⟨z, heS1.seq (heV.seq heCall), hPz⟩)
   have htm := Nat.mul_le_mul_right (mapSetOverhead cap eqE.cost ltE.cost) hTM
   exact ⟨z, he.mono (by
     rw [htmSum]

@@ -152,11 +152,12 @@ theorem compileNatProgram_turingComputableInPolyTime (R : UniformOpsRealization 
   refine hcomp.turingComputableInPolyTime_of_width WordRAM.checkedOp_polyTime hwidth
     (fun n => ?_) (fun n => ?_) henc htime
   · have hn := hge n
+    simp only [u] at hn
     have hw := e.widthAt_le_add_costAt hO (RAM.bitLength n) (.cons n .nil) ⟨le_rfl, trivial⟩
-    exact ⟨by simp only [u] at hn; omega,
-      (WordRAM.fits_self _).mono (by simp only [u] at hn; omega)⟩
-  · exact WordRAM.inputFits_of_length_encList_le
-      (by have hn := hge n; simp only [u] at hn; omega)
+    exact ⟨by omega, (WordRAM.fits_self _).mono (by omega)⟩
+  · have hn := hge n
+    simp only [u] at hn
+    exact WordRAM.inputFits_of_length_encList_le (by omega)
 
 /-- **Domain-encoded `CostedIR` expressions give Turing-machine polynomial time.**
 Any `e : Expr O [.list .nat] .nat` with polynomially bounded dynamic cost `e.costAt OI` on encoded
@@ -182,7 +183,8 @@ theorem compileListProgram_turingComputableInPolyTime_of_encode {α : Type} {enc
     have hw := e.widthAt_le_add_costAt hO (listInputBitWidth (encode a)) (.cons (encode a) .nil)
       ⟨listInputBitWidth_fits (encode a), trivial⟩
     exact ⟨by omega, (WordRAM.fits_self _).mono (by omega)⟩
-  · exact WordRAM.inputFits_of_length_encList_le (by have ha := hge a; omega)
+  · have ha := hge a
+    exact WordRAM.inputFits_of_length_encList_le (by omega)
 
 /-- **Word-list `CostedIR` expressions give Turing-machine polynomial time.**
 Any `e : Expr O [.list .nat] .nat` with polynomially bounded dynamic cost `e.costAt OI` compiles
@@ -227,8 +229,10 @@ theorem compileListProgram_turingDecider_polyTime (R : UniformOpsRealization OI 
         have hw := e.widthAt_le_add_costAt hO (listInputBitWidth xs) (.cons xs .nil)
           ⟨listInputBitWidth_fits xs, trivial⟩
         exact ⟨by omega, (WordRAM.fits_self _).mono (by omega)⟩)
-      (fun xs => WordRAM.inputFits_of_length_encList_le
-        (by have hx := hge xs; dsimp only [id] at hx; omega))
+      (fun xs => by
+        have hx := hge xs
+        dsimp only [id] at hx
+        exact WordRAM.inputFits_of_length_encList_le (by omega))
       hid htime
   have hBool := hInd.decide_eq' (ComputableInPolyTime.const 1)
   exact hBool.of_enc_eq fun xs => by

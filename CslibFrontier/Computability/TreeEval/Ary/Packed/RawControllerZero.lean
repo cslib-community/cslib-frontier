@@ -28,7 +28,7 @@ theorem ofRegs_zero {p d r : ℕ} :
 /-- The initial typed call has precisely the freshly allocated zero-bank representation. -/
 theorem ofCfg_initial_zero {p d r : ℕ} [Fact p.Prime] :
     ofCfg (Iter.initialCfg (0 : Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1))) =
-      (List.replicate ((d + 1) * r) p, [], some (1, 0)) := by
+      ⟨List.replicate ((d + 1) * r) p, [], some (1, 0)⟩ := by
   simp only [ofCfg, Iter.initialCfg, ofRegs_zero, List.map_nil, ofMode,
     ZMod.val_one_eq_one_mod, Nat.mod_eq_of_lt (Fact.out : p.Prime).one_lt, Fin.val_zero]
 
