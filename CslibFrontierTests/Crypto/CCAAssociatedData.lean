@@ -157,13 +157,7 @@ example (n : ℕ) :
   exact advantage_cca2GameOn_maulAdversary (fun _ _ => rfl)
     fun bit keys _ ct hct => echo_maul n bit keys ct hct
 
--- `maulAdversary` is exposed to `module` clients, and `maulAdversary_choose` is public.
-example {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
-    (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
-    (n : ℕ) (pk : List Bool) :
-    (maulAdversary msg₀ msg₁ maul target).choose n pk = pure ((msg₀ n pk, msg₁ n pk), pk) :=
-  maulAdversary_choose msg₀ msg₁ maul target n pk
-
+-- `maulAdversary` is exposed to `module` clients, so both `.choose` and `.guess` reduce by `rfl`.
 example {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
     (n : ℕ) (pk ct : List Bool) :

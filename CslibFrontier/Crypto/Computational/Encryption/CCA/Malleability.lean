@@ -112,9 +112,7 @@ theorem runWith_maulAdversary_guess {Msg State : Type} (msg₀ msg₁ : ℕ → 
       PMF.pure (decide (reply = target n pk), s) := by
   simp only [maulAdversary, runWith_norm, hquery, pmf_norm, List.take_length_succ_beq]
 
-/-- Phase 1 (`choose`) of `maulAdversary` makes no query, submits `(msg₀ n pk, msg₁ n pk)` and
-saves `pk` as its state. -/
-theorem maulAdversary_choose {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+private theorem maulAdversary_choose {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool)
     (n : ℕ) (pk : List Bool) :
     (maulAdversary msg₀ msg₁ maul target).choose n pk = pure ((msg₀ n pk, msg₁ n pk), pk) :=
