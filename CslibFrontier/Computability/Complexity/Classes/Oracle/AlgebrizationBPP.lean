@@ -60,7 +60,7 @@ finishes. The details supplied here are the following.
 Here one request returns one bit of a value of the extension. The source's machines receive whole
 values; the separation holds for them too, since a verifier with whole values is computable in
 polynomial time relative to the language
-(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`). It also gives `NP` not
+(`Cslib.Complexity.ExtensionOracle.PWithFunctionOracle_valueOracle_subset`). It also gives `NP` not
 contained in `P` with a multilinear extension, by
 `Cslib.Complexity.PWithOracle_subset_BPPWithOracle`.
 
@@ -93,7 +93,8 @@ theorem unaryIntersectionLanguage_mem_NPWithOracle (A : Set (List Bool)) :
       (encProd encBits encBits) encBool :=
     (computableInPolyTimeWithOracle_all_and_mem A).preprocess
       (g := fun xu : List Bool × List Bool => (xu.1, b :: xu.2)) (by fun_prop)
-  refine ⟨Polynomial.X, _, ((hquery false).prod (hquery true)).map ComputableInPolyTime.bool_and,
+  refine mem_NPWithOracle.2 ⟨Polynomial.X, _,
+    ((hquery false).prod (hquery true)).map ComputableInPolyTime.bool_and,
     fun x => ?_⟩
   simp only [unaryIntersectionLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits,
     Function.Embedding.refl_apply, Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]

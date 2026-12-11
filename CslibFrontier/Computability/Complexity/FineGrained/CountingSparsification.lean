@@ -17,19 +17,14 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Foundations.Data.List.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealLog
-import Mathlib.Data.Nat.Size
 
 /-!
 # Algorithmic counting sparsification on native machines
@@ -625,30 +620,6 @@ private theorem computableInPolyTime_init (k : ℕ) :
   unfold init root encCNF
   fun_prop
 
-/-- Separate step time and workspace: a polynomial in the encoded state and counter-output
-lengths, plus the corresponding resource of `g` when it runs on a sparse head formula. -/
-private theorem exists_computableInO_step (M K : ℕ) {g : CNF ℕ → ℕ} {t u : CNF ℕ → ℕ}
-    (hg : ComputableInO g encCNF encNat t u) :
-    ∃ d, ComputableInO (step M K g) encState encState
-      (fun s => ((encState s).length + 1) ^ d +
-        if s.stack.isEmpty = false ∧
-            isSparse (countingThreshold M) K (s.stack.headD []) = true then
-          t (s.stack.headD []) +
-            ((encState s).length + (encNat (g (s.stack.headD []))).length + 1) ^ d
-        else 0)
-      (fun s => ((encState s).length + 1) ^ d +
-        if s.stack.isEmpty = false ∧
-            isSparse (countingThreshold M) K (s.stack.headD []) = true then
-          u (s.stack.headD []) +
-            ((encState s).length + (encNat (g (s.stack.headD []))).length + 1) ^ d
-        else 0) := by
-  -- Elaborate the instance first: unifying it directly against `step M K g` times out.
-  have h := exists_computableInO_searchStep
-    (by fun_prop : ComputableInPolyTime (fun s : State => s.stack.isEmpty) encState encBool)
-    (computableInPolyTime_isSparse_head M K) computableInPolyTime_headCNF
-    (computableInPolyTime_inner M K) computableInPolyTime_leafUpdate hg
-  exact h
-
 end PolyTime
 
 /-! ### Encoded state sizes -/
@@ -900,209 +871,79 @@ theorem acceptCount_search_error_le (hM2 : 2 ≤ M) {k B L_coeff : ℕ}
 
 /-! ### Independent time and workspace of the counting-sparsification search -/
 
-/-- The time bound of the leaf counter on the sparse leaves of the tree. -/
-private noncomputable def leafTime (K M L_coeff : ℕ) (δ : ℝ) (c e : ℕ) (φ : CNF ℕ) : ℕ :=
-  ⌈(c : ℝ) * (2 ^ (δ * ((occBound K M * φ.numVars + 1 : ℕ) : ℝ)) *
-    ((nodeBound K L_coeff φ : ℝ) + 1) ^ e) + c⌉₊
-
 include hM hK in
 /-- The same prefix invariant bounds step time and workspace separately, including the terminal
-empty stack, capped accumulator, retained declared-variable count, and binary loop clock. -/
+empty stack, capped accumulator, retained declared-variable count, and binary loop clock, and
+combines the time bound via `search_exp_time_bound`. -/
 private theorem exists_computableInO_search_resources (hM2 : 2 ≤ M)
     {k B L_coeff : ℕ} (hkK : k ≤ K)
     (hTB : CountingTreeBound M K B L_coeff hM hK)
-    {g : CNF ℕ → ℕ} {t u R Q : CNF ℕ → ℕ}
+    {g : CNF ℕ → ℕ} {t u Q : CNF ℕ → ℕ}
     (hg : ComputableInO g encCNF encNat t u)
     (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
-    (ht : ∀ φ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
+    {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
+    (ht : ∀ ψ : CNF ℕ, (∀ C ∈ ψ, C.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true →
-      ψ.length ≤ occBound K M * φ.numVars + 1 →
-      (encCNF ψ).length ≤ nodeBound K L_coeff φ → t ψ ≤ R φ)
+      (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c)
     (hu : ∀ φ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true →
       ψ.length ≤ occBound K M * φ.numVars + 1 →
       (encCNF ψ).length ≤ nodeBound K L_coeff φ → u ψ ≤ Q φ) :
-    ∃ d dn di, ComputableInO (search M K k B g) encCNF encNat
+    ∃ d dn di C₀ E : ℕ, ComputableInO (search M K k B g) encCNF encNat
       (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (rounds B φ + 1) * (2 * (2 * stateBound K L_coeff φ + 1) ^ d +
-          R φ +
-          stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2))
+        (rounds B φ + 1) * ((2 * (2 * stateBound K L_coeff φ + 1) ^ d +
+          stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2) +
+          expLeafTime δ c e (occBound K M * φ.numVars + 1) (nodeBound K L_coeff φ)))
       (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
         (2 * (2 * stateBound K L_coeff φ + 1) ^ d + Q φ) +
-        stateBound K L_coeff φ + (encNat (rounds B φ)).length) := by
-  obtain ⟨d, hstep⟩ := exists_computableInO_step M K hg
-  obtain ⟨dn, en, hn⟩ := (computableInPolyTime_rounds B).exists_degree
-  obtain ⟨di, ei, hi⟩ := (computableInPolyTime_init k).exists_degree
-  have hround (v V : CNF ℕ → ℕ)
-      (hv : ∀ φ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
-        isSparse (countingThreshold M) K ψ = true →
-        ψ.length ≤ occBound K M * φ.numVars + 1 →
-        (encCNF ψ).length ≤ nodeBound K L_coeff φ → v ψ ≤ V φ) : ∀ φ, ∀ i ≤ rounds B φ,
-      (fun s : State => ((encState s).length + 1) ^ d +
-        if s.stack.isEmpty = false ∧
-            isSparse (countingThreshold M) K (s.stack.headD []) = true then
-          v (s.stack.headD []) +
-            ((encState s).length + (encNat (g (s.stack.headD []))).length + 1) ^ d
-        else 0) ((step M K g)^[i] (init k φ)) ≤
-        2 * (2 * stateBound K L_coeff φ + 1) ^ d + V φ := by
-    intro φ i _
-    obtain ⟨-, hS, hN_sb, hsp⟩ := iterate_step_prefix_bounds hM hK hM2 hkK hTB g φ i
-    dsimp only
-    have hpow1 : ((encState ((step M K g)^[i] (init k φ))).length + 1) ^ d ≤
-        (2 * stateBound K L_coeff φ + 1) ^ d := Nat.pow_le_pow_left (by omega) d
-    split_ifs with hc
-    · obtain ⟨hwidth, -, hnv, hlen, henc⟩ := hsp hc
-      set ψ := ((step M K g)^[i] (init k φ)).stack.headD []
-      have hglen : (encNat (g ψ)).length ≤ φ.numVars + 1 :=
-        length_encNat_le_of_le_two_pow
-          ((hg_le ψ hwidth hc.2).trans (Nat.pow_le_pow_right (by decide) hnv))
-      have hpow2 :
-          ((encState ((step M K g)^[i] (init k φ))).length + (encNat (g ψ)).length + 1) ^ d ≤
-            (2 * stateBound K L_coeff φ + 1) ^ d := Nat.pow_le_pow_left (by omega) d
-      have hv_le := hv φ ψ hwidth hc.2 hlen henc
-      omega
-    · omega
-  have hstate : ∀ φ, ∀ i ≤ rounds B φ,
-      (encState ((step M K g)^[i] (init k φ))).length ≤ stateBound K L_coeff φ :=
-    fun φ i _ => (iterate_step_prefix_bounds hM hK hM2 hkK hTB g φ i).2.1
-  exact ⟨d, dn, di,
-    ((ComputableInO.iterate hn.inO hi.inO hstep
-      (hround t R ht) (hround u Q hu) hstate).of_enc_eq
+        stateBound K L_coeff φ + (encNat (rounds B φ)).length) ∧
+      ∀ φ : CNF ℕ,
+        ((((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
+          (rounds B φ + 1) * ((2 * (2 * stateBound K L_coeff φ + 1) ^ d +
+            stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2) +
+            expLeafTime δ c e (occBound K M * φ.numVars + 1) (nodeBound K L_coeff φ)) : ℕ) : ℝ) ≤
+          C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) *
+            (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
+  obtain ⟨d, hstep⟩ := exists_computableInO_searchStep
+    (by fun_prop : ComputableInPolyTime (fun s : State => s.stack.isEmpty) encState encBool)
+    (computableInPolyTime_isSparse_head M K) computableInPolyTime_headCNF
+    (computableInPolyTime_inner M K) computableInPolyTime_leafUpdate hg
+  obtain ⟨dn, di, _, _, hloop, hT, hS⟩ := exists_computableInO_searchIterate
+    (Valid := fun _ => True) (B := stateBound K L_coeff)
+    (R := fun φ => expLeafTime δ c e (occBound K M * φ.numVars + 1) (nodeBound K L_coeff φ))
+    (Q := Q)
+    (computableInPolyTime_rounds B) (computableInPolyTime_init k) (step := step M K g) hstep
+    (fun φ _ i _ => (iterate_step_prefix_bounds hM hK hM2 hkK hTB g φ i).2.1)
+    (fun φ _ i _ hc => by
+      obtain ⟨-, -, hN_sb, hsp⟩ := iterate_step_prefix_bounds hM hK hM2 hkK hTB g φ i
+      obtain ⟨hwidth, -, hnv, -, -⟩ := hsp hc
+      exact (length_encNat_le_of_le_two_pow ((hg_le _ hwidth hc.2).trans
+        (Nat.pow_le_pow_right (by decide) hnv))).trans hN_sb)
+    (fun φ _ i _ hc => by
+      obtain ⟨hwidth, -, -, hlen, henc⟩ :=
+        (iterate_step_prefix_bounds hM hK hM2 hkK hTB g φ i).2.2.2 hc
+      exact le_expLeafTime hδ (ht _ hwidth hc.2) hlen henc)
+    (fun φ _ i _ hc => by
+      obtain ⟨hwidth, -, -, hlen, henc⟩ :=
+        (iterate_step_prefix_bounds hM hK hM2 hkK hTB g φ i).2.2.2 hc
+      exact hu φ _ hwidth hc.2 hlen henc)
+  obtain ⟨C₀, E, hbound⟩ := search_exp_time_bound hδ
+    (A := fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di)
+    (B := fun φ => 2 * (2 * stateBound K L_coeff φ + 1) ^ d + stateBound K L_coeff φ +
+      ((encNat (rounds B φ)).length + 1) ^ 2)
+    (by growth_poly)
+    (by
+      have := polyBounded_stateBound K L_coeff
+      have := polyBounded_length_encNat_rounds B
+      with_reducible growth_poly)
+    (polyBounded_nodeBound K L_coeff) (rounds_add_one_le B)
+  exact ⟨d, dn, di, C₀, E,
+    ((hloop.mono_le (fun φ => hT φ trivial) (fun φ => hS φ trivial)).of_enc_eq
       (encC := encStateFields)
       (g := fun φ => let s := (step M K g)^[rounds B φ] (init k φ); (s.numVars, (s.stack, s.acc)))
-      fun _ => rfl).snd'.snd'⟩
-
-
-private theorem le_leafTime {K M L_coeff : ℕ} {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
-    {t : CNF ℕ → ℕ} {φ ψ : CNF ℕ}
-    (ht : (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c)
-    (hlen : ψ.length ≤ occBound K M * φ.numVars + 1)
-    (henc : (encCNF ψ).length ≤ nodeBound K L_coeff φ) :
-    t ψ ≤ leafTime K M L_coeff δ c e φ := by
-  have h₁ : (2 : ℝ) ^ (δ * ψ.length) ≤
-      2 ^ (δ * ((occBound K M * φ.numVars + 1 : ℕ) : ℝ)) :=
-    Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (mul_le_mul_of_nonneg_left (by exact_mod_cast hlen) hδ)
-  have h₂ : (((encCNF ψ).length : ℝ) + 1) ^ e ≤ ((nodeBound K L_coeff φ : ℝ) + 1) ^ e := by gcongr
-  have h₃ := mul_le_mul h₁ h₂ (by positivity) (by positivity)
-  have h₄ := mul_le_mul_of_nonneg_left h₃ (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
-  exact Nat.cast_le.mp ((ht.trans (add_le_add h₄ le_rfl)).trans (Nat.le_ceil _))
-
-include hM hK in
-/-- **The time and space of the rounds.** Under `CountingTreeBound`, given a total leaf routine `g`
-with `hg : ComputableInO g encCNF encNat t t` and global bound `ht` holding for every
-`ψ : CNF ℕ`, `search M K k B g` runs within time equal to initialization plus `rounds B φ + 1`
-times the per-round bound (a polynomial in `stateBound`, plus `leafTime`, plus the binary
-round-counter step cost), and within space equal to initialization/round-count space plus the
-per-round bound (including `leafTime`, since `hg` bounds both time and space of `g` by `t`). -/
-private theorem exists_computableInO_search_rounds (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
-    (hTB : CountingTreeBound M K B L_coeff hM hK)
-    {g : CNF ℕ → ℕ} {t : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encNat t t)
-    (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
-      isSparse (countingThreshold M) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
-    {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
-    (ht : ∀ ψ : CNF ℕ, (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c) :
-    ∃ d dn di, ComputableInO (search M K k B g) encCNF encNat
-      (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (rounds B φ + 1) * (2 * (2 * stateBound K L_coeff φ + 1) ^ d +
-          leafTime K M L_coeff δ c e φ +
-          stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2))
-      (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (2 * (2 * stateBound K L_coeff φ + 1) ^ d + leafTime K M L_coeff δ c e φ) +
-        stateBound K L_coeff φ + (encNat (rounds B φ)).length) := by
-  apply exists_computableInO_search_resources hM hK hM2 hkK hTB hg hg_le <;>
-    intro φ ψ _ _ hlen henc <;> exact le_leafTime hδ (ht ψ) hlen henc
-
-/-- **The running time of the search.** Apart from the `rounds B φ + 1 ≤ 5 * 2 ^ (φ.numVars / B)`
-rounds and the leaf time, every term of the running time is polynomial in the encoded length of
-`φ`, so the whole running time is within `2 ^ ((1 / B + occBound K M * δ) * φ.numVars)` times a
-polynomial. -/
-private theorem search_time_bound (K M B L_coeff d dn di : ℕ)
-    {δ : ℝ} (hδ : 0 ≤ δ) (c e : ℕ) :
-    ∃ C₀ E : ℕ, ∀ φ : CNF ℕ,
-      (((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (rounds B φ + 1) * (2 * (2 * stateBound K L_coeff φ + 1) ^ d +
-          leafTime K M L_coeff δ c e φ + stateBound K L_coeff φ +
-          ((encNat (rounds B φ)).length + 1) ^ 2) : ℕ) ≤
-        C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) *
-          (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
-  -- Apart from the number of rounds and the leaves, the running time is polynomial.
-  have hstate := polyBounded_stateBound K L_coeff
-  have hnode := polyBounded_nodeBound K L_coeff
-  have hclock := polyBounded_length_encNat_rounds B
-  have hpoly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) fun φ =>
-      ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (2 * (2 * stateBound K L_coeff φ + 1) ^ d + stateBound K L_coeff φ +
-          ((encNat (rounds B φ)).length + 1) ^ 2) + (nodeBound K L_coeff φ + 1) ^ e := by
-    -- `with_reducible` keeps failed matches from unfolding the size bounds and encodings.
-    with_reducible growth_poly
-  obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
-  refine ⟨⌈(Cp + 5 * (Cp + c * 2 ^ δ * Cp + (c + 1)) : ℝ)⌉₊, E, fun φ => ?_⟩
-  -- The polynomial overheads, the number of rounds and the leaves, bounded separately.
-  have hP := hCp φ
-  have hA : ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di ≤
-      Cp * ((encCNF φ).length + 1) ^ E := by
-    omega
-  have hB : 2 * (2 * stateBound K L_coeff φ + 1) ^ d + stateBound K L_coeff φ +
-      ((encNat (rounds B φ)).length + 1) ^ 2 ≤ Cp * ((encCNF φ).length + 1) ^ E := by
-    omega
-  have hR : ((rounds B φ + 1 : ℕ) : ℝ) ≤ 5 * 2 ^ ((1 / B : ℝ) * φ.numVars) := by
-    have h₁ : rounds B φ + 1 ≤ 5 * 2 ^ (φ.numVars / B) := rounds_add_one_le B φ
-    have h₂ : ((2 ^ (φ.numVars / B) : ℕ) : ℝ) ≤ 2 ^ ((1 / B : ℝ) * φ.numVars) := by
-      real_log [Nat.cast_div_le (α := ℝ) (m := φ.numVars) (n := B)]
-    have h₃ : ((rounds B φ + 1 : ℕ) : ℝ) ≤ 5 * ((2 ^ (φ.numVars / B) : ℕ) : ℝ) := by
-      exact_mod_cast h₁
-    linarith
-  have hleaf : (leafTime K M L_coeff δ c e φ : ℝ) ≤
-      c * 2 ^ δ * Cp * 2 ^ ((occBound K M * δ) * φ.numVars) * ((encCNF φ).length + 1) ^ E +
-        (c + 1) := by
-    have hexp : (2 : ℝ) ^ (δ * ((occBound K M * φ.numVars + 1 : ℕ) : ℝ)) =
-        2 ^ δ * 2 ^ ((occBound K M * δ) * φ.numVars) := by
-      real_log
-    have hnd : ((nodeBound K L_coeff φ : ℝ) + 1) ^ e ≤ Cp * ((encCNF φ).length + 1) ^ E := by
-      exact_mod_cast (show (nodeBound K L_coeff φ + 1) ^ e ≤ Cp * ((encCNF φ).length + 1) ^ E by
-        omega)
-    have hceil := Nat.ceil_lt_add_one (show (0 : ℝ) ≤
-      c * (2 ^ (δ * ((occBound K M * φ.numVars + 1 : ℕ) : ℝ)) *
-        ((nodeBound K L_coeff φ : ℝ) + 1) ^ e) + c by positivity)
-    have := mul_le_mul_of_nonneg_left hnd
-      (by positivity : (0 : ℝ) ≤ c * (2 ^ δ * 2 ^ ((occBound K M * δ) * φ.numVars)))
-    unfold leafTime
-    rw [hexp] at hceil ⊢
-    linarith
-  -- Absorb the overheads, rounds and leaves into a constant times `X * Y * P`.
-  have hA' := Nat.cast_le (α := ℝ) |>.mpr hA
-  have hB' := Nat.cast_le (α := ℝ) |>.mpr hB
-  push_cast at hA' hB' hR
-  have hXY : (2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) =
-      2 ^ ((1 / B : ℝ) * φ.numVars) * 2 ^ ((occBound K M * δ) * φ.numVars) := by
-    real_log
-  rw [hXY]
-  push_cast
-  set X : ℝ := 2 ^ ((1 / B : ℝ) * φ.numVars)
-  set Y : ℝ := 2 ^ ((occBound K M * δ) * φ.numVars)
-  set P : ℝ := ((encCNF φ).length + 1) ^ E
-  have hX : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
-  have hY : 1 ≤ Y := Real.one_le_rpow (by norm_num) (by positivity)
-  have hP₁ : 1 ≤ P := one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _))
-  have hYP : 1 ≤ Y * P := one_le_mul_of_one_le_of_one_le hY hP₁
-  -- Each round costs at most `(Cp + c * 2 ^ δ * Cp + (c + 1)) * (Y * P)`.
-  have hround : 2 * (2 * (stateBound K L_coeff φ : ℝ) + 1) ^ d + leafTime K M L_coeff δ c e φ +
-      stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2 ≤
-      (Cp + c * 2 ^ δ * Cp + (c + 1)) * (Y * P) := by
-    have h₁ : (Cp : ℝ) * P ≤ Cp * (Y * P) := by
-      gcongr
-      exact le_mul_of_one_le_left (zero_le_one.trans hP₁) hY
-    have h₂ : (c + 1 : ℝ) ≤ (c + 1) * (Y * P) := le_mul_of_one_le_right (by positivity) hYP
-    linarith
-  have hrounds := mul_le_mul hR hround (by positivity) (by positivity)
-  have hCpP : (Cp : ℝ) * P ≤ Cp * (X * Y * P) := by
-    gcongr
-    exact le_mul_of_one_le_left (zero_le_one.trans hP₁) (one_le_mul_of_one_le_of_one_le hX hY)
-  refine (?_ : _ ≤ _).trans (le_add_of_nonneg_right (Nat.cast_nonneg _))
-  refine (?_ : _ ≤ _).trans (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity))
-  linarith
+      fun _ => rfl).snd'.snd',
+    fun φ => (hbound φ).trans (le_add_of_nonneg_right (Nat.cast_nonneg _))⟩
 
 include hM hK in
 /-- **The time and space of the counting-sparsification search.** Given a total leaf routine `g`
@@ -1126,15 +967,17 @@ theorem exists_computableInO_search (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
-  obtain ⟨d, dn, di, h⟩ :=
-    exists_computableInO_search_rounds hM hK hM2 hkK hTB hg hg_le hδ ht
-  obtain ⟨C₀, E, hT⟩ := search_time_bound K M B L_coeff d dn di hδ c e
+  obtain ⟨d, dn, di, C₀, E, h, hT⟩ := exists_computableInO_search_resources hM hK hM2 hkK hTB
+    hg hg_le hδ (fun ψ _ _ => ht ψ)
+    (Q := fun φ => expLeafTime δ c e (occBound K M * φ.numVars + 1) (nodeBound K L_coeff φ))
+    (fun _ ψ _ _ hlen henc => le_expLeafTime hδ (ht ψ) hlen henc)
   refine ⟨_, C₀, E, h.mono_le (fun _ => le_rfl) fun φ => ?_, hT⟩
   have h1 : (encNat (rounds B φ)).length ≤ ((encNat (rounds B φ)).length + 1) ^ 2 :=
     (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
   have h2 := Nat.le_mul_of_pos_left
-    (2 * (2 * stateBound K L_coeff φ + 1) ^ d + leafTime K M L_coeff δ c e φ +
-      stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2)
+    ((2 * (2 * stateBound K L_coeff φ + 1) ^ d + stateBound K L_coeff φ +
+      ((encNat (rounds B φ)).length + 1) ^ 2) +
+      expLeafTime δ c e (occBound K M * φ.numVars + 1) (nodeBound K L_coeff φ))
     (Nat.succ_pos (rounds B φ))
   simp only [Nat.succ_eq_add_one] at h2
   omega
@@ -1167,13 +1010,10 @@ theorem exists_computableInO_search_polySpace (hM2 : 2 ≤ M) {k B L_coeff : ℕ
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
-  obtain ⟨d, dn, di, h⟩ := exists_computableInO_search_resources hM hK hM2 hkK hTB
-    hg hg_le (R := leafTime K M L_coeff δ c e)
-    (Q := fun φ => a * (nodeBound K L_coeff φ + 1) ^ b)
-    (fun _ ψ hw hsp hlen henc => le_leafTime hδ (ht ψ hw hsp) hlen henc)
+  obtain ⟨_, _, _, C₀, E, h, hT⟩ := exists_computableInO_search_resources hM hK hM2 hkK hTB
+    hg hg_le hδ ht (Q := fun φ => a * (nodeBound K L_coeff φ + 1) ^ b)
     (fun _ ψ hw hsp _ henc => (hs ψ hw hsp).trans
       (Nat.mul_le_mul_left a (Nat.pow_le_pow_left (Nat.add_le_add_right henc 1) b)))
-  obtain ⟨C₀, E, hT⟩ := search_time_bound K M B L_coeff d dn di hδ c e
   refine ⟨_, _, C₀, E, h, ?_, hT⟩
   have hstate := polyBounded_stateBound K L_coeff
   have hnode := polyBounded_nodeBound K L_coeff

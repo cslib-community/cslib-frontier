@@ -102,9 +102,9 @@ theorem tendsto_agm_one_mul_log_add (c : ℝ) :
     exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_left h2 hH
       (by rw [← add_assoc]; exact Real.pi_div_two_agm_le h0 h1.le)) (by positivity)
   · filter_upwards [hev] with y hy
-    obtain ⟨h0, h1, h2, h3⟩ := hy
+    obtain ⟨h0, -, h2, h3⟩ := hy
     rw [Function.comp_apply, e y h0]
-    have := Real.log_one_div_sub_log_two_le h0 h1
+    have := Real.log_one_div_sub_log_two_le h0
     exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_left h2 (by linarith) (by linarith))
       (by positivity)
 
