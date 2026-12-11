@@ -155,7 +155,7 @@ instance instFinEnumVESOracleOp : FinEnum VESOracleOp :=
 `hash`, `createVES`, and `adjudicate`, outputting a candidate `(message, ves)` pair. -/
 abbrev VESForger (P : PairingGroupFamily) : Type :=
   ℕ → (d : P.G₀.Desc) → List Bool → List Bool → List Bool →
-    WordOracleComp VESOracleOp (List Bool × List Bool)
+    FunctionOracleComp VESOracleOp (List Bool × List Bool)
 
 /-- A VES forger is uniform strict oracle-PPT when one oracle-PPT program handles
 `encVESPublicInput P`. -/
@@ -251,7 +251,7 @@ private enc_structure encVESToBLSCaller (P : PairingGroupFamily) : VESToBLSCalle
 sign, `true` = hash) and the self-generated adjudicator key `caller.adjSK`. -/
 private noncomputable def vesToBlsHandler (P : DecodablePairingGroupFamily) (cL kL : ℕ)
     (caller : VESToBLSCaller P.toPairingGroupFamily) :
-    VESOracleOp × List Bool → WordOracleComp Bool (List Bool)
+    VESOracleOp × List Bool → FunctionOracleComp Bool (List Bool)
   | (.hash, m) =>
       List.take (vesReplyCap P.toPairingGroupFamily cL kL caller.groupParameters) <$>
         ProbOracleComp.query (true, m)
@@ -275,7 +275,7 @@ its own adjudicator key pair `(pkA₁, pkA₂, skA)`, simulates `hash`, `createV
 via the BLS signing and random oracles, and adjudicates the final forged VES using `skA`. -/
 noncomputable def vesToBlsForger (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) (cL kL : ℕ) (A : VESForger P.toPairingGroupFamily) :
-    ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool) :=
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun n pkS => do
     let d := description n
     let ((pkA₁, pkA₂), skA) ← ProbOracleComp.sample (vesAdjKeyGenWord P.toPairingGroupFamily n d)
@@ -377,7 +377,7 @@ private noncomputable def blsLoggedWordHandler (P : DecodablePairingGroupFamily)
 
 private theorem runWith_runLogged_routeWord_eq (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (skS : List Bool)
-    (prog : WordOracleComp Bool (List Bool × List Bool)) :
+    (prog : FunctionOracleComp Bool (List Bool × List Bool)) :
     let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
     ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) skS)
         (runLoggedForger (routeWordProgram digestEnc prog)) [] =
@@ -558,7 +558,7 @@ oracle `CreateVES` (channel `false`, including on the target message itself), wi
 adjudication oracle, and outputs a candidate ordinary BLS signature `(m*, σ*)`. -/
 abbrev VESOpacityNoAdjAdversary (P : PairingGroupFamily) : Type :=
   ℕ → (d : P.G₀.Desc) → List Bool → List Bool → List Bool →
-    WordOracleComp Bool (List Bool × List Bool)
+    FunctionOracleComp Bool (List Bool × List Bool)
 
 /-- A no-adjudication opacity adversary is uniform strict oracle-PPT when one oracle-PPT program
 handles `encVESPublicInput P`. -/

@@ -144,120 +144,22 @@ experiment immediately outputs `false`). -/
 
 private def SoundTraceInv {n : ℕ} (R : ℕ → List Bool → List Bool → Bool) (witBound : ℕ → ℕ)
     (κ : ℕ) (i₀ : Fin (n + 1)) (h : ℕ) (stmt : List Bool) (s : NIZKState n) : Prop :=
-  s.Inv R witBound ∧ s.secParam = κ ∧
-    ∃ e, s.verifyEntries[h]? = some e ∧ e.owner = i₀ ∧
-      match e.phase with
-      | .pending stmt' _ => stmt' = stmt
-      | .settled false => True
-      | .settled true => ∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true
-
-private theorem fnizkOnInput_secParam {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
-    (stmtBound witBound proofBound : ℕ → ℕ) (j : Fin (n + 1)) (x : NIZKInput)
-    (s : NIZKState n) :
-    (fnizkOnInput R stmtBound witBound proofBound j x s).2.secParam = s.secParam := by
-  cases x with
-  | prove _ _ | verify _ _ => dsimp only [fnizkOnInput]; split_ifs <;> rfl
-  | pollProof h =>
-    dsimp only [fnizkOnInput]; cases s.proveEntries[h]? with
-    | none => rfl | some e => dsimp only; split_ifs <;> [cases e.phase <;> rfl; rfl]
-  | pollVerify h =>
-    dsimp only [fnizkOnInput]; cases s.verifyEntries[h]? with
-    | none => rfl | some e => dsimp only; split_ifs <;> [cases e.phase <;> rfl; rfl]
-
-private theorem fnizkOnBackdoor_secParam {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
-    (witBound proofBound : ℕ → ℕ) (q : NIZKBackQ) (s : NIZKState n) :
-    (fnizkOnBackdoor R witBound proofBound q s).2.secParam = s.secParam := by
-  cases q with
-  | poll => rfl
-  | deliverProof h _ =>
-    dsimp only [fnizkOnBackdoor]
-    cases s.proveEntries[h]? with
-    | none => rfl
-    | some e =>
-      dsimp only
-      cases e.phase with
-      | delivered _ => rfl
-      | pending _ => dsimp only; split_ifs <;> rfl
-  | deliverVerify h _ =>
-    dsimp only [fnizkOnBackdoor]
-    cases s.verifyEntries[h]? with
-    | none => rfl
-    | some e =>
-      dsimp only
-      cases e.phase <;> rfl
+  s.Inv R witBound ∧ s.secParam = κ ∧ s.VerifyEntryOK R witBound κ i₀ h stmt
 
 private theorem soundTraceInv_onInput {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
     {stmtBound witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ}
     {stmt : List Bool} (j : Fin (n + 1)) (x : NIZKInput) (s : NIZKState n)
     (hs : SoundTraceInv R witBound κ i₀ h stmt s) :
     SoundTraceInv R witBound κ i₀ h stmt
-      (fnizkOnInput R stmtBound witBound proofBound j x s).2 := by
-  rcases hs with ⟨hInv, hsec, e, he, hown, hph⟩
-  refine ⟨hInv.onInput j x,
-    (fnizkOnInput_secParam _ _ _ _ j x s).trans hsec, e, ?_, hown, hph⟩
-  cases x with
-  | prove _ _ => dsimp only [fnizkOnInput]; split_ifs <;> exact he
-  | pollProof h' =>
-    dsimp only [fnizkOnInput]
-    cases s.proveEntries[h']? with
-    | none => exact he
-    | some ep => dsimp only; split_ifs <;> [cases ep.phase <;> exact he; exact he]
-  | verify _ _ =>
-    dsimp only [fnizkOnInput]
-    split_ifs
-    · dsimp only
-      rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1, he]
-    · exact he
-  | pollVerify h' =>
-    dsimp only [fnizkOnInput]
-    cases s.verifyEntries[h']? with
-    | none => exact he
-    | some ev => dsimp only; split_ifs <;> [cases ev.phase <;> exact he; exact he]
+      (fnizkOnInput R stmtBound witBound proofBound j x s).2 :=
+  ⟨hs.1.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs.2.1, hs.2.2.onInput j x⟩
 
 private theorem soundTraceInv_onBackdoor {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
     {witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ} {stmt : List Bool}
     (q : NIZKBackQ) (s : NIZKState n) (hs : SoundTraceInv R witBound κ i₀ h stmt s) :
-    SoundTraceInv R witBound κ i₀ h stmt (fnizkOnBackdoor R witBound proofBound q s).2 := by
-  rcases hs with ⟨hInv, hsec, e, he, hown, hph⟩
-  refine ⟨hInv.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hsec, ?_⟩
-  cases q with
-  | poll => exact ⟨e, he, hown, hph⟩
-  | deliverProof h' pf =>
-    dsimp only [fnizkOnBackdoor]
-    cases s.proveEntries[h']? with
-    | none => exact ⟨e, he, hown, hph⟩
-    | some ep =>
-      dsimp only
-      cases ep.phase with
-      | delivered _ => exact ⟨e, he, hown, hph⟩
-      | pending _ => dsimp only; split_ifs <;> exact ⟨e, he, hown, hph⟩
-  | deliverVerify h' wit? =>
-    dsimp only [fnizkOnBackdoor]
-    by_cases hEq : h' = h
-    · subst hEq
-      rw [he]
-      dsimp only
-      cases hph' : e.phase with
-      | settled ok => exact ⟨e, he, hown, hph⟩
-      | pending stmt' pf' =>
-        dsimp only
-        rw [hph'] at hph
-        refine ⟨{ e with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 }, ?_, hown, ?_⟩
-        · simp only [List.getElem?_set_self (List.getElem?_eq_some_iff.1 he).1]
-        · cases hv : (s.verdict R witBound stmt' pf' wit?).1
-          · trivial
-          · rw [← hph, ← hsec]
-            exact hInv.extractable_of_verdict_true hv
-    · cases hs' : s.verifyEntries[h']? with
-      | none => exact ⟨e, he, hown, hph⟩
-      | some e' =>
-        dsimp only
-        cases e'.phase with
-        | settled _ => exact ⟨e, he, hown, hph⟩
-        | pending _ _ =>
-          dsimp only
-          refine ⟨e, ?_, hown, hph⟩
-          rw [List.getElem?_set_ne hEq, he]
+    SoundTraceInv R witBound κ i₀ h stmt (fnizkOnBackdoor R witBound proofBound q s).2 :=
+  ⟨hs.1.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs.2.1,
+    hs.2.2.onBackdoor hs.1 hs.2.1 q⟩
 
 private theorem mem_support_execMachine_fnizk_preserves {n : ℕ}
     (R : ℕ → List Bool → List Bool → Bool) (stmtBound witBound proofBound : ℕ → ℕ)
