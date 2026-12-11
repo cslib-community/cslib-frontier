@@ -106,6 +106,22 @@ theorem singleQueryMachine_turingTime :
       Cslib.PolynomiallyBounded.id Cslib.PolynomiallyBounded.id Cslib.PolynomiallyBounded.id
     exact ⟨Q, hQ⟩⟩
 
+/-- Exposed encodings and Turing cost step equations are transparent across module boundaries. -/
+example (f : ℕ → ℕ) :
+    encOracleAction encNat (.halt 3) =
+      encSum encNat (encSum encNat (encProd encNat encNat)) (.inl 3) ∧
+    encOracleAction encNat (.compute 4) =
+      encSum encNat (encSum encNat (encProd encNat encNat)) (.inr (.inl 4)) ∧
+    encOracleAction encNat (.query 5 6) =
+      encSum encNat (encSum encNat (encProd encNat encNat)) (.inr (.inr (5, 6))) ∧
+    singleQueryMachine.turingCostFrom id id f 0 (singleQueryMachine.initialRunState 5) = 0 ∧
+    singleQueryMachine.turingCostFrom id id f 1 (singleQueryMachine.initialRunState 5) =
+      singleQueryMachine.turingStepCharge id id f (singleQueryMachine.initialRunState 5) := by
+  refine ⟨encOracleAction_halt encNat 3, encOracleAction_compute encNat 4,
+    encOracleAction_query encNat 5 6, FunctionOracleMachine.turingCostFrom_zero _ _ _ _ _, ?_⟩
+  rw [FunctionOracleMachine.turingCostFrom_succ, FunctionOracleMachine.turingCostFrom_zero,
+    add_zero]
+
 end CslibFrontierTests.Computability.Complexity.HigherType.FunctionOracleMachine
 
 namespace CslibFrontierTests.Computability.Complexity.HigherType.SecondOrderPoly

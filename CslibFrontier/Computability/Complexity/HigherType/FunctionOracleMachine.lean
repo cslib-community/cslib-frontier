@@ -44,8 +44,9 @@ lengths (`FunctionOracleMachine.ComputesInCost.exists_turingTime_secondOrderPoly
   `Cslib.Complexity.HigherType.FunctionOracleMachine.run`: clocked operational execution.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine.ComputesInCost`: type-2 computation within a
   second-order polynomial cost bound `P(|f|, |x|)`.
-* `Cslib.Complexity.HigherType.FunctionOracleMachine.turingCostFrom`: summed multi-tape Turing step
-  count plus output-length-dependent oracle charges along a run.
+* `Cslib.Complexity.HigherType.FunctionOracleMachine.turingStepCharge`,
+  `Cslib.Complexity.HigherType.FunctionOracleMachine.turingCostFrom`: single-step and summed
+  multi-tape Turing step count plus output-length-dependent oracle charges along a run.
 
 ## Main results
 
@@ -82,40 +83,66 @@ inductive OracleAction (State : Type) where
   deriving DecidableEq
 
 /-- Sum representation of `OracleAction State` used for polynomial-time encoding. -/
-private def OracleAction.toSum {State : Type} : OracleAction State → ℕ ⊕ (State ⊕ (ℕ × State))
+@[expose] def OracleAction.toSum {State : Type} :
+    OracleAction State → ℕ ⊕ (State ⊕ (ℕ × State))
   | .halt out => .inl out
   | .compute next => .inr (.inl next)
   | .query arg r => .inr (.inr (arg, r))
 
 /-- Inverse of `OracleAction.toSum`. -/
-private def OracleAction.ofSum {State : Type} : ℕ ⊕ (State ⊕ (ℕ × State)) → OracleAction State
+@[expose] def OracleAction.ofSum {State : Type} :
+    ℕ ⊕ (State ⊕ (ℕ × State)) → OracleAction State
   | .inl out => .halt out
   | .inr (.inl next) => .compute next
   | .inr (.inr (arg, r)) => .query arg r
 
-private theorem OracleAction.ofSum_toSum {State : Type} (a : OracleAction State) :
+/-- Left-inverse law for `OracleAction.ofSum` and `OracleAction.toSum`. -/
+theorem OracleAction.ofSum_toSum {State : Type} (a : OracleAction State) :
     OracleAction.ofSum a.toSum = a := by
   cases a <;> rfl
 
-private theorem OracleAction.toSum_ofSum {State : Type} (x : ℕ ⊕ (State ⊕ (ℕ × State))) :
+/-- Right-inverse law for `OracleAction.toSum` and `OracleAction.ofSum`. -/
+theorem OracleAction.toSum_ofSum {State : Type} (x : ℕ ⊕ (State ⊕ (ℕ × State))) :
     (OracleAction.ofSum x).toSum = x := by
   rcases x with _ | _ | ⟨_, _⟩ <;> rfl
 
 /-- Binary encoding of `OracleAction State` via its sum representation
 `ℕ ⊕ (State ⊕ (ℕ × State))`. -/
-def encOracleAction {State : Type} (encState : State ↪ List Bool) :
+@[expose] def encOracleAction {State : Type} (encState : State ↪ List Bool) :
     OracleAction State ↪ List Bool :=
   ⟨fun a => encSum encNat (encSum encState (encProd encNat encState)) a.toSum, fun a b h => by
     have h' := (encSum encNat (encSum encState (encProd encNat encState))).injective h
     simpa only [OracleAction.ofSum_toSum] using congrArg OracleAction.ofSum h'⟩
 
-private theorem computableInPolyTime_oracleAction_toSum {State : Type}
+/-- Encoding of `OracleAction.halt out` under `encOracleAction encState`. -/
+theorem encOracleAction_halt {State : Type} (encState : State ↪ List Bool) (out : ℕ) :
+    encOracleAction encState (.halt out) =
+      encSum encNat (encSum encState (encProd encNat encState)) (.inl out) :=
+  rfl
+
+/-- Encoding of `OracleAction.compute next` under `encOracleAction encState`. -/
+theorem encOracleAction_compute {State : Type} (encState : State ↪ List Bool) (next : State) :
+    encOracleAction encState (.compute next) =
+      encSum encNat (encSum encState (encProd encNat encState)) (.inr (.inl next)) :=
+  rfl
+
+/-- Encoding of `OracleAction.query arg r` under `encOracleAction encState`. -/
+theorem encOracleAction_query {State : Type} (encState : State ↪ List Bool)
+    (arg : ℕ) (r : State) :
+    encOracleAction encState (.query arg r) =
+      encSum encNat (encSum encState (encProd encNat encState)) (.inr (.inr (arg, r))) :=
+  rfl
+
+/-- Converting `OracleAction State` to its sum representation is computable in polynomial time. -/
+theorem computableInPolyTime_oracleAction_toSum {State : Type}
     (encState : State ↪ List Bool) :
     ComputableInPolyTime (OracleAction.toSum (State := State))
       (encOracleAction encState) (encSum encNat (encSum encState (encProd encNat encState))) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-private theorem computableInPolyTime_oracleAction_ofSum {State : Type}
+/-- Converting from the sum representation back to `OracleAction State` is computable in
+polynomial time. -/
+theorem computableInPolyTime_oracleAction_ofSum {State : Type}
     (encState : State ↪ List Bool) :
     ComputableInPolyTime (OracleAction.ofSum (State := State))
       (encSum encNat (encSum encState (encProd encNat encState))) (encOracleAction encState) :=
@@ -602,7 +629,7 @@ theorem ComputesInCost.dynamic_bound {M : FunctionOracleMachine State}
 
 /-- Single-transition multi-tape Turing step charge plus output-length-dependent oracle cost
 `(f arg).size + 1` with respect to transition and resumption time bounds `tStep` and `tResume`. -/
-private def turingStepCharge (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+@[expose] def turingStepCharge (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) (rs : RunState State) : ℕ :=
   match rs.current with
   | .inr _ => 0
@@ -615,12 +642,57 @@ private def turingStepCharge (M : FunctionOracleMachine State) (tStep tResume : 
 
 /-- Summed multi-tape Turing step cost plus output-length-dependent oracle charges along `fuel`
 transitions of `M` from `rs`. -/
-def turingCostFrom (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+@[expose] def turingCostFrom (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) : ℕ → RunState State → ℕ
   | 0, _ => 0
   | fuel + 1, rs =>
     M.turingStepCharge tStep tResume f rs +
       M.turingCostFrom tStep tResume f fuel (M.stepRunState f rs)
+
+/-- `turingStepCharge` vanishes on a halted configuration. -/
+@[simp]
+theorem turingStepCharge_halted (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) {rs : RunState State} {out : ℕ} (h : rs.current = .inr out) :
+    M.turingStepCharge tStep tResume f rs = 0 := by
+  simp only [turingStepCharge, h]
+
+/-- `turingStepCharge` on a halting transition. -/
+theorem turingStepCharge_halt (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) {rs : RunState State} {s : State} {out : ℕ}
+    (hcur : rs.current = .inl s) (hact : M.step s = .halt out) :
+    M.turingStepCharge tStep tResume f rs = tStep (M.encState s).length + 1 := by
+  simp only [turingStepCharge, hcur, hact]
+
+/-- `turingStepCharge` on an internal transition. -/
+theorem turingStepCharge_compute (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) {rs : RunState State} {s next : State}
+    (hcur : rs.current = .inl s) (hact : M.step s = .compute next) :
+    M.turingStepCharge tStep tResume f rs = tStep (M.encState s).length + 1 := by
+  simp only [turingStepCharge, hcur, hact]
+
+/-- `turingStepCharge` on an oracle query transition. -/
+theorem turingStepCharge_query (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) {rs : RunState State} {s r : State} {arg : ℕ}
+    (hcur : rs.current = .inl s) (hact : M.step s = .query arg r) :
+    M.turingStepCharge tStep tResume f rs =
+      tStep (M.encState s).length + ((f arg).size + 1) +
+        tResume (encProd M.encState encNat (r, f arg)).length + 1 := by
+  simp only [turingStepCharge, hcur, hact]
+
+/-- Base case of `turingCostFrom` with zero fuel. -/
+@[simp]
+theorem turingCostFrom_zero (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) (rs : RunState State) :
+    M.turingCostFrom tStep tResume f 0 rs = 0 :=
+  rfl
+
+/-- Recursive step of `turingCostFrom` with `fuel + 1` steps. -/
+theorem turingCostFrom_succ (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) (fuel : ℕ) (rs : RunState State) :
+    M.turingCostFrom tStep tResume f (fuel + 1) rs =
+      M.turingStepCharge tStep tResume f rs +
+        M.turingCostFrom tStep tResume f fuel (M.stepRunState f rs) :=
+  rfl
 
 private theorem poly_at_le_pow {t : ℕ → ℕ} {c d n U D : ℕ}
     (ht : ∀ m, t m ≤ c * (m + 1) ^ d) (hn : n + 1 ≤ U) (hU : 1 ≤ U) (hd : d ≤ D) :
@@ -629,7 +701,8 @@ private theorem poly_at_le_pow {t : ℕ → ℕ} {c d n U D : ℕ}
     _ ≤ c * U ^ d := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hn d)
     _ ≤ c * U ^ D := Nat.mul_le_mul_left c (Nat.pow_le_pow_right hU hd)
 
-private theorem turingStepCharge_le_of_halted_at {M : FunctionOracleMachine State}
+/-- Step-level polynomial bound on `turingStepCharge` along a halting run. -/
+theorem turingStepCharge_le_of_halted_at {M : FunctionOracleMachine State}
     {tStep tResume : ℕ → ℕ} {cS dS cR dR : ℕ}
     (hS : ∀ n, tStep n ≤ cS * (n + 1) ^ dS)
     (hR : ∀ n, tResume n ≤ cR * (n + 1) ^ dR)
