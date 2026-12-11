@@ -339,6 +339,11 @@ example {P : ℕ → ℕ} (hp0 : ∀ p : ℕ → ℕ, (p = fun n => P n) → Pol
   intro p _hp
   negligible
 
+example (F : (∀ (α : Type) [Add α], α → α) → ℕ → ℝ≥0)
+    (hF : Negligible (F (fun _ _ x => x + x))) :
+    Negligible (F (fun _ _ x => x + x)) := by
+  negligible
+
 end NegligibleTacticTests
 
 namespace CslibFrontierTests.NegligibleSqrt
