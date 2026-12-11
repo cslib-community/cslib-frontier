@@ -1232,7 +1232,7 @@ def largeChalIOP : PublicCoinIOP 2 1 Bool Bool Bool (Fin 64) where
   queries _ _ := [(⟨0, by decide⟩, ⟨0, by decide⟩), (⟨1, by decide⟩, ⟨0, by decide⟩)]
   decide x chals ans :=
     match ans with
-    | [a₀, a₁] => x && (a₀ || decide (chals ⟨0, by decide⟩ = 0)) && a₁
+    | [a₀, a₁] => (x && a₀ && a₁) || decide (chals ⟨0, by decide⟩ = 0)
     | _ => false
 
 theorem largeChalIOP_complete : IOPCompleteness largeChalIOP largeRel := by
@@ -1281,6 +1281,42 @@ theorem largeChalIOP_escape (x : Bool) (pref : List (OracleTable 1 Bool × Fin 6
             ((1 : ℝ≥0∞) / Fintype.card (Fin 64)) :=
           PMF.toOuterMeasure_uniformOfFintype_mem_list_le [0]
       _ = 1 / 64 := by simp [Fintype.card_fin]
+
+/-- At the false statement `x = false`, even an all-`false` prover escapes `largeChalIOP` on
+`c₀ = 0` with exact interactive acceptance probability `1 / 64`. -/
+example :
+    (¬ ∃ w, largeRel false w) ∧
+      iopInteractiveGame largeChalIOP false
+        (InteractiveIOPProver.ofCausal (r := 2) fun _ _ _ => false) true = 1 / 64 := by
+  constructor
+  · rintro ⟨w, hw, _⟩
+    cases hw
+  rw [iopInteractiveGame_ofCausal_eq]
+  have hacc :
+      (fun chals : Fin 2 → Fin 64 =>
+        iopVerify largeChalIOP false chals (fun _ _ => false)) =
+      fun chals => decide (chals ⟨0, by decide⟩ = 0) := by
+    funext chals
+    simp [iopVerify, iopAnswers, largeChalIOP]
+  rw [hacc, PMF.map_apply, tsum_fintype]
+  refine (Fintype.sum_equiv (Fin.consEquiv (fun _ : Fin 2 => Fin 64)).symm _
+    (fun p : Fin 64 × (Fin 1 → Fin 64) => if p.1 = 0 then ((4096 : ℝ≥0∞)⁻¹) else 0)
+    fun chals => ?_).trans ?_
+  · simp only [Fin.consEquiv, Equiv.coe_fn_symm_mk,
+      PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
+    have h4096 : ((64 ^ 2 : ℕ) : ℝ≥0∞) = 4096 := by norm_num
+    rw [h4096]
+    by_cases hc : chals ⟨0, by decide⟩ = 0
+    · have hc0 : chals 0 = 0 := hc
+      simp [hc0]
+    · have hc0 : chals 0 ≠ 0 := hc
+      simp [hc0]
+  · rw [Fintype.sum_prod_type, Finset.sum_comm]
+    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fun, Fintype.card_fin, nsmul_eq_mul]
+    rw [show (4096 : ℝ≥0∞) = 64 * 64 by norm_num, ENNReal.mul_inv (by simp) (by simp),
+      ← mul_assoc, pow_one, Nat.cast_ofNat, ENNReal.mul_inv_cancel (by simp) (by simp),
+      one_mul, one_div]
 
 /-- Adaptive out-of-order cheating prover over `Chal = Fin 64` (`t_FS = 2`, `t_MT = 2`). -/
 def largeChalCheater :
