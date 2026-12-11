@@ -98,9 +98,6 @@ private theorem padicValNat_eq_factorization {p : ℕ} (hp : p.Prime) (n : ℕ) 
     padicValNat p n = n.factorization p := by
   rw [Nat.padicValNat_def, Nat.multiplicity_eq_factorization hp]
 
-private theorem pow_padicValNat_dvd_self (p n : ℕ) : p ^ padicValNat p n ∣ n :=
-  ⟨n.divMaxPow p, (Nat.divMaxPow_mul_pow_padicValNat p n).symm.trans (mul_comm _ _)⟩
-
 private theorem digits_sum_rec {p : ℕ} (hp : 2 ≤ p) (x : ℕ) :
     (Nat.digits p x).sum = x % p + (Nat.digits p (x / p)).sum := by
   rcases Nat.eq_zero_or_pos x with rfl | hx
@@ -176,14 +173,9 @@ private theorem kummerCarryAux_digit_sum {p : ℕ} (hp : 2 ≤ p) :
       rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega)]
     omega
 
-section PrimeValuation
-
-variable {p : ℕ} (hp : p.Prime)
-include hp
-
 /-- E. E. Kummer's (1852) exact binomial carry theorem, base-`p` digit-sum identity, and
 threshold-carry characterization. -/
-theorem kummer_choose_padicVal_eq_carries (m n : ℕ) :
+theorem kummer_choose_padicVal_eq_carries {p : ℕ} (hp : p.Prime) (m n : ℕ) :
     padicValNat p ((m + n).choose m) = kummerCarryCount p m n ∧
       (p - 1) * padicValNat p ((m + n).choose m) + (Nat.digits p (m + n)).sum =
         (Nat.digits p m).sum + (Nat.digits p n).sum ∧
@@ -241,7 +233,8 @@ theorem kummer_choose_padicVal_eq_carries (m n : ℕ) :
 
 /-- E. E. Kummer's (1852) exact multinomial `p`-adic valuation formula in terms of base-`p` digit
 sums. -/
-theorem kummer_multinomial_padicVal {ι : Type u} (s : Finset ι) (a : ι → ℕ) :
+theorem kummer_multinomial_padicVal {ι : Type u} {p : ℕ} (hp : p.Prime)
+    (s : Finset ι) (a : ι → ℕ) :
     (p - 1) * padicValNat p (Nat.multinomial s a) + (Nat.digits p (∑ i ∈ s, a i)).sum =
       ∑ i ∈ s, (Nat.digits p (a i)).sum := by
   have hpos : Nat.multinomial s a ≠ 0 := (Nat.multinomial_pos s a).ne'
@@ -268,16 +261,10 @@ theorem kummer_multinomial_padicVal {ι : Type u} (s : Finset ι) (a : ι → �
   rw [padicValNat_eq_factorization hp _]
   omega
 
-end PrimeValuation
-
 /-! ### Bitwise parity criterion and Glaisher's odd-binomial count -/
 
 private theorem and_mod_two (a b : ℕ) : (a &&& b) % 2 = (a % 2) &&& (b % 2) := by
   simpa only [pow_one] using (Nat.and_mod_two_pow : (a &&& b) % 2 ^ 1 = a % 2 ^ 1 &&& b % 2 ^ 1)
-
-private theorem and_div_two (a b : ℕ) : (a &&& b) / 2 = (a / 2) &&& (b / 2) := by
-  rw [← Nat.shiftRight_eq_div_pow _ 1, ← Nat.shiftRight_eq_div_pow _ 1,
-    ← Nat.shiftRight_eq_div_pow _ 1, Nat.shiftRight_and_distrib]
 
 private theorem kummerCarryAux_zero_zero (p : ℕ) :
     ∀ k : ℕ, kummerCarryAux p k 0 0 0 = 0
@@ -310,7 +297,7 @@ private theorem kummerCarryAux_two_eq_zero_iff :
         rcases Nat.mod_two_eq_zero_or_one a with ha | ha <;>
           rcases Nat.mod_two_eq_zero_or_one b with hb | hb <;>
           rw [ha, hb] <;> decide
-      have hdiv : (a &&& b) / 2 = (a / 2) &&& (b / 2) := and_div_two a b
+      have hdiv : (a &&& b) / 2 = (a / 2) &&& (b / 2) := Nat.and_div_two
       have hstep : a / 2 + b / 2 ≤ k := by
         have h1 := Nat.div_add_mod a 2
         have h2 := Nat.div_add_mod b 2
@@ -345,7 +332,7 @@ private theorem and_sub_step_iff (n r j : ℕ) (hr : r ≤ n % 2) (hj : 2 * j + 
   have hdiv1 : (2 * j + r) / 2 = j := by omega
   have hdiv2 : (n - (2 * j + r)) / 2 = n / 2 - j := by omega
   have hdiv : ((2 * j + r) &&& (n - (2 * j + r))) / 2 = j &&& (n / 2 - j) := by
-    rw [and_div_two, hdiv1, hdiv2]
+    rw [Nat.and_div_two, hdiv1, hdiv2]
   have hdm := Nat.div_add_mod ((2 * j + r) &&& (n - (2 * j + r))) 2
   omega
 
@@ -494,12 +481,12 @@ private theorem div_pow_padicValNat_mul {a b : ℕ} (ha : a ≠ 0) (hb : b ≠ 0
     rw [padicValNat_eq_factorization hp, padicValNat_eq_factorization hp,
       padicValNat_eq_factorization hp, Nat.factorization_mul ha hb, Finsupp.add_apply]
   refine Nat.eq_of_mul_eq_mul_right (pow_pos hp.pos (padicValNat p (a * b))) ?_
-  rw [Nat.div_mul_cancel (pow_padicValNat_dvd_self p _), hv, pow_add]
+  rw [Nat.div_mul_cancel (Nat.padicValNat_def.symm ▸ pow_multiplicity_dvd p _), hv, pow_add]
   calc
     a * b = (a / p ^ padicValNat p a * p ^ padicValNat p a) *
         (b / p ^ padicValNat p b * p ^ padicValNat p b) := by
-      rw [Nat.div_mul_cancel (pow_padicValNat_dvd_self p a),
-        Nat.div_mul_cancel (pow_padicValNat_dvd_self p b)]
+      rw [Nat.div_mul_cancel (Nat.padicValNat_def.symm ▸ pow_multiplicity_dvd p a),
+        Nat.div_mul_cancel (Nat.padicValNat_def.symm ▸ pow_multiplicity_dvd p b)]
     _ = _ := by ring
 
 private theorem pFreeFactorial_step (n : ℕ) :
@@ -626,7 +613,8 @@ theorem stickelberger_and_anton_unit_modEq :
   have hndvd : ¬ p ∣ (m + n).choose m / p ^ e := by
     rw [he]
     rintro ⟨t, ht⟩
-    have hmul := Nat.div_mul_cancel (pow_padicValNat_dvd_self p ((m + n).choose m))
+    have hmul :=
+      Nat.div_mul_cancel (Nat.padicValNat_def.symm ▸ pow_multiplicity_dvd p ((m + n).choose m))
     have h1 : p ^ (padicValNat p ((m + n).choose m) + 1) ∣ (m + n).choose m := by
       refine ⟨t, ?_⟩
       symm

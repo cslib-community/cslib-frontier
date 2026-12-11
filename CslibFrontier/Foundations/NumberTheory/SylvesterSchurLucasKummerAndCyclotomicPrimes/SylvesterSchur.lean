@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.JacobsthalKazandzidis
 import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.PrimorialAndBertrand
 import Mathlib.Data.Nat.Choose.Factorization
 import Mathlib.Data.Nat.Factorial.BigOperators
@@ -60,23 +61,6 @@ namespace Cslib.NumberTheory.SylvesterSchurAndKummer
 open scoped BigOperators
 
 /-! ### Binomial upper and lower bounds -/
-
-section BinomialBounds
-
-private theorem choose_add_mul_factorial (x y : ℕ) :
-    (x + y).choose y * y.factorial = ∏ r ∈ Finset.Icc 1 y, (x + r) := by
-  induction y with
-  | zero => simp
-  | succ y ih =>
-    rw [Finset.prod_Icc_succ_top (Nat.succ_pos y), ← ih, Nat.factorial_succ]
-    have h1 : (x + (y + 1)).choose (y + 1) * (y + 1) = (x + y + 1) * (x + y).choose y := by
-      rw [← Nat.add_assoc]
-      exact (Nat.add_one_mul_choose_eq (x + y) y).symm
-    calc
-      (x + (y + 1)).choose (y + 1) * ((y + 1) * y.factorial)
-        = ((x + (y + 1)).choose (y + 1) * (y + 1)) * y.factorial := by ring
-      _ = (x + y + 1) * (x + y).choose y * y.factorial := by rw [h1]
-      _ = (x + y).choose y * y.factorial * (x + (y + 1)) := by ring
 
 private theorem choose_bound_A_and_B {m k : ℕ} (hk : 1 ≤ k) (hkm : k ≤ m)
     (hno : ∀ p : ℕ, p.Prime → k < p → ¬ p ∣ m.choose k) :
@@ -224,45 +208,19 @@ private theorem choose_gt_pow_of_le {k r m₁ m₂ : ℕ} (hr : r ≤ k) (hk : 1
   rw [mul_comm (m₁ ^ r) (m₂ ^ r)] at h2
   omega
 
-private theorem choose_mul_pow_ge {m k : ℕ} (hkm : k ≤ m) :
-    m ^ k ≤ k ^ k * m.choose k := by
-  have hdesc : k.factorial * m.choose k = ∏ j ∈ Finset.range k, (m - j) := by
-    rw [← Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_prod_range]
-  have hprod : ∏ j ∈ Finset.range k, (m * (k - j)) ≤ ∏ j ∈ Finset.range k, (k * (m - j)) := by
-    refine Finset.prod_le_prod fun j hj => ?_
-    have hjlt := Finset.mem_range.mp hj
-    have h1 : m * (k - j) + m * j = m * k := by rw [← Nat.mul_add, Nat.sub_add_cancel (by omega)]
-    have h2 : k * (m - j) + k * j = k * m := by rw [← Nat.mul_add, Nat.sub_add_cancel (by omega)]
-    have h3 : k * j ≤ m * j := Nat.mul_le_mul_right j hkm
-    have h4 : m * k = k * m := mul_comm m k
-    omega
-  have hfact : k.factorial = ∏ j ∈ Finset.range k, (k - j) := by
-    rw [← Nat.descFactorial_self, Nat.descFactorial_eq_prod_range]
-  rw [Finset.prod_mul_distrib, Finset.prod_mul_distrib, Finset.prod_const, Finset.prod_const,
-    Finset.card_range, ← hfact, ← hdesc] at hprod
-  refine Nat.le_of_mul_le_mul_right ?_ (Nat.factorial_pos k)
-  calc
-    m ^ k * k.factorial ≤ k ^ k * (k.factorial * m.choose k) := hprod
-    _ = k ^ k * m.choose k * k.factorial := by ring
-
 private theorem choose_ge_pow_of_mul_le {m k t : ℕ} (ht : t * k ≤ m) :
     t ^ k ≤ m.choose k := by
   rcases Nat.eq_zero_or_pos t with rfl | htpos
   · rcases Nat.eq_zero_or_pos k with rfl | hkpos
     · simp
-    · rw [zero_pow hkpos.ne']
-      exact Nat.zero_le _
+    · simp [zero_pow hkpos.ne']
   · rcases Nat.eq_zero_or_pos k with rfl | hkpos
     · simp
     · have hkm : k ≤ m := le_trans (Nat.le_mul_of_pos_left k htpos) ht
-      have h1 := choose_mul_pow_ge hkm
-      have hpow : (t * k) ^ k ≤ m ^ k := Nat.pow_le_pow_left ht k
-      rw [mul_pow] at hpow
+      have h1 : m ^ k ≤ m.choose k * k ^ k := by
+        simpa only [Nat.choose_self, one_mul] using choose_div_pow_mono le_rfl le_rfl hkm
       refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hkpos k)
-      calc
-        t ^ k * k ^ k ≤ m ^ k := hpow
-        _ ≤ k ^ k * m.choose k := h1
-        _ = m.choose k * k ^ k := mul_comm _ _
+      exact (mul_pow t k k ▸ Nat.pow_le_pow_left ht k).trans h1
 
 private theorem choose_mul_ge_pow_of_ratio {a C m k₀ : ℕ} (hm : 2 ≤ m)
     (hbase : ∀ k ≤ k₀, a ^ k ≤ C * (m * k).choose k)
@@ -275,7 +233,7 @@ private theorem choose_mul_ge_pow_of_ratio {a C m k₀ : ℕ} (hm : 2 ≤ m)
     have hmd : m = d + 1 := by omega
     have hfac_add : ∀ x r : ℕ, (x + r).factorial = (∏ j ∈ Finset.Icc 1 r, (x + j)) * x.factorial :=
       fun x r => by
-        rw [← choose_add_mul_factorial]
+        rw [← SylvesterSchurAndKummer.choose_add_mul_factorial]
         simpa only [Nat.add_sub_cancel] using
           (Nat.choose_mul_factorial_mul_factorial (Nat.le_add_left r x)).symm
     have hch : ∀ s : ℕ, (m * s).choose s * (s.factorial * (d * s).factorial) = (m * s).factorial :=
@@ -352,11 +310,7 @@ private theorem six_pow_four_mul_choose_three_ge (k : ℕ) :
   choose_mul_ge_pow_of_ratio (m := 3) (k₀ := 4) (by decide)
     (fun j hj => by interval_cases j <;> decide) (by decide) k
 
-end BinomialBounds
-
 /-! ### Asymptotic inequalities and prime ladder -/
-
-section AsymptoticBounds
 
 private theorem lin_le_two_pow_sub_two {a b m : ℕ} (hm : 8 ≤ m) (hbase : a * 8 + b ≤ 64)
     (ha : a ≤ 64) : a * m + b ≤ 2 ^ (m - 2) := by
@@ -691,11 +645,7 @@ private theorem ss_prime_ladder {k n : ℕ}
       (by rcases hreg with ⟨_, _, _, _⟩ | ⟨_, _, _, _⟩ <;> omega) hch
   exact ⟨p, hpr p hp, hnp, (of_decide_eq_true hple).trans (hstep_le lo hlo)⟩
 
-end AsymptoticBounds
-
 /-! ### Erdős's four analytic contradiction regimes and main theorem -/
-
-section ErdosRegimes
 
 private theorem sylvester_schur_large_m_le_2000 {k m : ℕ} (hk13 : 13 ≤ k) (hk2000 : k ≤ 2000)
     (hm8k : 8 * k ≤ m)
@@ -764,7 +714,9 @@ private theorem sylvester_schur_large_k_m_ge_8k {k m : ℕ} (hk2001 : 2001 ≤ k
   have hprim := (primorial_pow_five_lt_and_lt_four_pow (by omega : 1 ≤ k)).left
   by_cases hm3 : k ^ 3 ≤ m ^ 2
   · -- Sub-regime `m ^ 2 ≥ k ^ 3`: Bound A contradicts `m ^ k ≤ k ^ k * m.choose k`.
-    have hmk := choose_mul_pow_ge (show k ≤ m by omega)
+    have hmk : m ^ k ≤ k ^ k * m.choose k := by
+      simpa only [Nat.choose_self, one_mul, mul_comm (m.choose k)] using
+        choose_div_pow_mono le_rfl le_rfl (show k ≤ m by omega)
     have hA' : m.choose k ≤ m ^ (4 * k / 15 + 4) :=
       hA.trans (Nat.pow_le_pow_right (by omega) hpi_k)
     have hmk' : m ^ k ≤ k ^ k * m ^ (4 * k / 15 + 4) :=
@@ -951,7 +903,7 @@ theorem sylvester_schur_theorem {k n : ℕ} (hk : 1 ≤ k) (hkn : k ≤ n) :
   have hiff_dvd : ∀ p : ℕ, p.Prime → k < p →
       (p ∣ ∏ j ∈ Finset.Icc 1 k, (n + j) ↔ p ∣ (n + k).choose k) := by
     intro p hp hkp
-    rw [← choose_add_mul_factorial n k]
+    rw [← SylvesterSchurAndKummer.choose_add_mul_factorial n k]
     have hcop : Nat.Coprime p k.factorial :=
       hp.coprime_iff_not_dvd.mpr fun hd => by
         have := (Nat.Prime.dvd_factorial hp).mp hd
@@ -1049,7 +1001,5 @@ theorem sylvester_schur_theorem {k n : ℕ} (hk : 1 ≤ k) (hkn : k ≤ n) :
               · by_cases hm3k : 3 * k ≤ m
                 · exact sylvester_schur_mid_region (by omega) hm3k (by omega) hB
                 · exact sylvester_schur_low_region (by omega) hm2k (by omega) hB
-
-end ErdosRegimes
 
 end Cslib.NumberTheory.SylvesterSchurAndKummer

@@ -8,9 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.PadicValNat
 public import Mathlib.Data.Nat.Prime.Defs
+public import Mathlib.Order.Interval.Finset.Nat
 
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -55,7 +59,8 @@ reusable modular-arithmetic steps:
 
 Choosing whichever of `a`, `b`, `a - b` attains the maximum `p`-adic valuation
 (`padicValNat_add_min_eq`) aligns `choose_scaled_identity_one` or `choose_scaled_identity_two` with
-`jk_eval_sub_dvd`.
+`jk_eval_sub_dvd`. The binomial-to-interval product identity `choose_add_mul_factorial` is marked
+`protected` for reuse by `SylvesterSchur`.
 -/
 
 public section
@@ -75,9 +80,6 @@ private noncomputable def nonMultiplesPoly (p m : ℕ) : Polynomial ℤ :=
 
 private def invMod (p k r : ℕ) : ZMod (p ^ k) :=
   if h : Nat.Coprime r (p ^ k) then ((ZMod.unitOfCoprime r h)⁻¹ : (ZMod (p ^ k))ˣ) else 0
-
-private theorem pow_padicValNat_dvd_self (p n : ℕ) : p ^ padicValNat p n ∣ n :=
-  ⟨n.divMaxPow p, (Nat.divMaxPow_mul_pow_padicValNat p n).symm.trans (mul_comm _ _)⟩
 
 private theorem invMod_eq {p k r : ℕ} (h : Nat.Coprime r (p ^ k)) :
     invMod p k r = ((ZMod.unitOfCoprime r h)⁻¹ : (ZMod (p ^ k))ˣ) := by
@@ -117,20 +119,14 @@ private theorem prod_linear_coeff_zero_one_two {ι R : Type*} [CommRing R] (s : 
     refine ⟨rfl, by ring, ?_⟩
     linear_combination h2
 
-private theorem choose_add_mul_factorial (x y : ℕ) :
+/-- Rewrites `(x + y).choose y * y!` as the consecutive-integer product
+`∏ r ∈ Finset.Icc 1 y, (x + r)`. -/
+protected theorem choose_add_mul_factorial (x y : ℕ) :
     (x + y).choose y * y.factorial = ∏ r ∈ Finset.Icc 1 y, (x + r) := by
-  induction y with
-  | zero => simp
-  | succ y ih =>
-    rw [Finset.prod_Icc_succ_top (Nat.succ_pos y), ← ih, Nat.factorial_succ]
-    have h1 : (x + (y + 1)).choose (y + 1) * (y + 1) = (x + y + 1) * (x + y).choose y := by
-      rw [← Nat.add_assoc]
-      exact (Nat.add_one_mul_choose_eq (x + y) y).symm
-    calc
-      (x + (y + 1)).choose (y + 1) * ((y + 1) * y.factorial)
-        = ((x + (y + 1)).choose (y + 1) * (y + 1)) * y.factorial := by ring
-      _ = (x + y + 1) * (x + y).choose y * y.factorial := by rw [h1]
-      _ = (x + y).choose y * y.factorial * (x + (y + 1)) := by ring
+  rw [← Finset.Ico_succ_right_eq_Icc, Order.succ_eq_add_one, Finset.prod_Ico_eq_prod_range,
+    Nat.add_sub_cancel, mul_comm, ← Nat.ascFactorial_eq_factorial_mul_choose,
+    Nat.ascFactorial_eq_prod_range]
+  simp only [Nat.add_assoc]
 
 section OddPrime
 
@@ -269,7 +265,7 @@ private theorem sum_inv_sq_nonMultiples_three_mul (hp3 : 3 ≤ p) (m : ℕ) :
   have hps1_dvd : L ∣ p * m := by
     change p ^ (s + 1) ∣ p * m
     rw [pow_succ']
-    exact mul_dvd_mul_left p (pow_padicValNat_dvd_self p m)
+    exact mul_dvd_mul_left p (Dvd.intro_left _ (Nat.divMaxPow_mul_pow_padicValNat p m))
   obtain ⟨d, hd_eq⟩ := hps1_dvd
   -- Partition `U` into `d` consecutive unit blocks modulo `L = p ^ (s + 1)`.
   have hU_eq : U = (Finset.range d).biUnion fun b =>
@@ -387,7 +383,7 @@ private theorem two_mul_sum_inv_nonMultiples (m K : ℕ) (hK : K ≤ 2 * (padicV
   set M := p ^ K
   have hps1_dvd : p ^ (s + 1) ∣ p * m := by
     rw [pow_succ']
-    exact mul_dvd_mul_left p (pow_padicValNat_dvd_self p m)
+    exact mul_dvd_mul_left p (Dvd.intro_left _ (Nat.divMaxPow_mul_pow_padicValNat p m))
   obtain ⟨d, hd_eq⟩ := hps1_dvd
   have hq2_zero : ((p * m : ℕ) : ZMod M) ^ 2 = 0 := by
     rw [← Nat.cast_pow, ZMod.natCast_eq_zero_iff]
@@ -462,7 +458,7 @@ private theorem jk_coeff_dvd (hp3 : 3 ≤ p) (m : ℕ) :
   set s := padicValNat p m
   have hps1_dvd : p ^ (s + 1) ∣ p * m := by
     rw [pow_succ']
-    exact mul_dvd_mul_left p (pow_padicValNat_dvd_self p m)
+    exact mul_dvd_mul_left p (Dvd.intro_left _ (Nat.divMaxPow_mul_pow_padicValNat p m))
   obtain ⟨d, hd_eq⟩ := hps1_dvd
   have hS1_lift : ∀ {k₁ k₂ : ℕ} (hle : k₁ ≤ k₂),
       ZMod.castHom (pow_dvd_pow p hle) (ZMod (p ^ k₁)) (∑ r ∈ U, invMod p k₂ r) =
@@ -635,7 +631,8 @@ private theorem prod_Icc_mul_split (m : ℕ) (f : ℕ → ℕ) :
 private theorem factorial_mul_split (m : ℕ) :
     (p * m).factorial = p ^ m * m.factorial * ∏ r ∈ nonMultiplesUpTo p m, r := by
   have hprod_Icc : ∀ k : ℕ, k.factorial = ∏ r ∈ Finset.Icc 1 k, r := fun k => by
-    simpa only [zero_add, Nat.choose_self, one_mul] using choose_add_mul_factorial 0 k
+    simpa only [zero_add, Nat.choose_self, one_mul] using
+      SylvesterSchurAndKummer.choose_add_mul_factorial 0 k
   rw [hprod_Icc (p * m), prod_Icc_mul_split hp m (fun r => r)]
   congr 1
   rw [Finset.prod_mul_distrib, Finset.prod_const, Nat.card_Icc, Nat.add_sub_cancel,
@@ -779,10 +776,11 @@ private theorem choose_scaled_identity_two {a b : ℕ} (hba : b ≤ a) :
           ring
       _ = (p * b + p * c).choose (p * c) * (p * c).factorial := by
           rw [← factorial_mul_split hp c]
-      _ = ∏ r ∈ Finset.Icc 1 (p * c), (p * b + r) := choose_add_mul_factorial (p * b) (p * c)
+      _ = ∏ r ∈ Finset.Icc 1 (p * c), (p * b + r) :=
+          SylvesterSchurAndKummer.choose_add_mul_factorial (p * b) (p * c)
       _ = (p ^ c * ∏ j ∈ Finset.Icc 1 c, (b + j)) * ∏ r ∈ U, (p * b + r) := hIcc_split
       _ = p ^ c * ((b + c).choose c * c.factorial) * ∏ r ∈ U, (p * b + r) := by
-          rw [← choose_add_mul_factorial b c]
+          rw [← SylvesterSchurAndKummer.choose_add_mul_factorial b c]
       _ = p ^ c * c.factorial * (a.choose b * ∏ r ∈ U, (p * b + r)) := by
           rw [← hsymm0]
           ring
@@ -841,7 +839,7 @@ private theorem jacobsthal_kazandzidis_core (hp3 : 3 ≤ p) {a b δ : ℕ}
   have hc : 1 ≤ c := by omega
   have ha : b + c = a := Nat.add_sub_of_le (Nat.le_of_lt hba)
   have hpow_int : ∀ x : ℕ, (p : ℤ) ^ padicValNat p x ∣ (x : ℤ) := fun x => by
-    exact_mod_cast pow_padicValNat_dvd_self p x
+    exact_mod_cast Nat.padicValNat_def.symm ▸ pow_multiplicity_dvd p x
   have hle_ch : a.choose b ≤ (p * a).choose (p * b) :=
     (choose_scaled_identity_two hp (Nat.le_of_lt hba)).left
   have hfinish : ∀ (m : ℕ) (X : ℤ) (t : ℕ),

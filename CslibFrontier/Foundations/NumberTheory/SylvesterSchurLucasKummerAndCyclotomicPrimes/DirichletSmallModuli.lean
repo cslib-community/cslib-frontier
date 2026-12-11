@@ -60,10 +60,6 @@ private abbrev QuadZMod (q : ℕ) := QuadraticAlgebra (ZMod q) (-1) 0
 
 /-! ### Algebraic quadratic supplements in `QuadraticAlgebra (ZMod q) (-1) 0` -/
 
-section QuadraticSupplements
-
-variable {q : ℕ}
-
 private theorem quadAlg_charP (q : ℕ) : CharP (QuadZMod q) q := by
   refine ⟨fun n => ?_⟩
   constructor
@@ -75,28 +71,28 @@ private theorem quadAlg_charP (q : ℕ) : CharP (QuadZMod q) q := by
     · exact (ZMod.natCast_eq_zero_iff n q).mpr h
     · rfl
 
-private theorem quadAlg_pow_re (hq : q.Prime) (c : ZMod q) :
+private theorem quadAlg_pow_re {q : ℕ} (hq : q.Prime) (c : ZMod q) :
     (⟨c, 0⟩ : QuadZMod q) ^ q = ⟨c, 0⟩ := by
   have : Fact q.Prime := ⟨hq⟩
   have hC : (⟨c, 0⟩ : QuadZMod q) = algebraMap (ZMod q) (QuadZMod q) c := rfl
   rw [hC, ← map_pow, ZMod.pow_card]
 
-private theorem quadAlg_pow_mod {d : ℕ} {z : QuadZMod q} (hz : z ^ d = 1) (n : ℕ) :
+private theorem quadAlg_pow_mod {q d : ℕ} {z : QuadZMod q} (hz : z ^ d = 1) (n : ℕ) :
     z ^ n = z ^ (n % d) := by
   conv_lhs => rw [← Nat.div_add_mod n d]
   rw [pow_add, pow_mul, hz, one_pow, one_mul]
 
-private theorem quadAlg_mk_mul (a b c d : ZMod q) :
+private theorem quadAlg_mk_mul {q : ℕ} (a b c d : ZMod q) :
     (⟨a, b⟩ : QuadZMod q) * ⟨c, d⟩ = ⟨a * c - b * d, a * d + b * c⟩ := by
   ext
   · simp [sub_eq_add_neg]
   · simp
 
-private theorem quadAlg_neg_mk (a b : ZMod q) :
+private theorem quadAlg_neg_mk {q : ℕ} (a b : ZMod q) :
     -(⟨a, b⟩ : QuadZMod q) = ⟨-a, -b⟩ := by
   ext <;> simp
 
-private theorem quadAlg_pow_i {k : ℕ} {z : QuadZMod q} (hz : z ^ k = ⟨0, 1⟩) :
+private theorem quadAlg_pow_i {q k : ℕ} {z : QuadZMod q} (hz : z ^ k = ⟨0, 1⟩) :
     z ^ (2 * k) = -1 ∧ z ^ (4 * k) = 1 := by
   have h2 : z ^ (2 * k) = -1 := by
     calc
@@ -123,22 +119,19 @@ private theorem not_dvd_of_coprime_dvd {a d m : ℕ} (hcop : Nat.Coprime a m) (h
   have := Nat.le_of_dvd (by decide) h1
   omega
 
-private theorem prime_mod_ne_zero_of_ne {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hne : p ≠ q) :
-    p % q ≠ 0 := fun h0 =>
-  hne ((Nat.prime_dvd_prime_iff_eq hq hp).mp (Nat.dvd_of_mod_eq_zero h0)).symm
-
-private theorem zmod_natCast_ne_zero_of_lt {a : ℕ} (ha : 0 < a) (hlt : a < q) :
+private theorem zmod_natCast_ne_zero_of_lt {q a : ℕ} (ha : 0 < a) (hlt : a < q) :
     (a : ZMod q) ≠ 0 := fun h0 => by
   have := Nat.le_of_dvd ha ((ZMod.natCast_eq_zero_iff a q).mp h0)
   omega
 
-private theorem zmod_four_ne_zero (hq : q.Prime) (h2ne : (2 : ZMod q) ≠ 0) : (4 : ZMod q) ≠ 0 := by
+private theorem zmod_four_ne_zero {q : ℕ} (hq : q.Prime) (h2ne : (2 : ZMod q) ≠ 0) :
+    (4 : ZMod q) ≠ 0 := by
   have : Fact q.Prime := ⟨hq⟩
   have h4 : (4 : ZMod q) = 2 * 2 := by ring
   rw [h4]
   exact mul_ne_zero h2ne h2ne
 
-private theorem orderOf_dvd_sub_one_of_pow {n : ℕ} (hq : q.Prime) {x : ZMod q}
+private theorem orderOf_dvd_sub_one_of_pow {q n : ℕ} (hq : q.Prime) {x : ZMod q}
     (hx0 : x ≠ 0) (hn : 0 < n) (hpow : x ^ n = 1)
     (hmin : ∀ d, 0 < d → d < n → d ∣ n → x ^ d ≠ 1) : n ∣ q - 1 := by
   have : Fact q.Prime := ⟨hq⟩
@@ -151,7 +144,7 @@ private theorem orderOf_dvd_sub_one_of_pow {n : ℕ} (hq : q.Prime) {x : ZMod q}
     exact hmin (orderOf x) hpos (lt_of_le_of_ne hle hne) hdvd (pow_orderOf_eq_one x)
   exact hord ▸ orderOf_dvd_of_pow_eq_one (ZMod.pow_card_sub_one_eq_one hx0)
 
-private theorem quadAlg_frob_sum {d : ℕ} (hq : q.Prime) (ζ : QuadZMod q) (x : ZMod q)
+private theorem quadAlg_frob_sum {q d : ℕ} (hq : q.Prime) (ζ : QuadZMod q) (x : ZMod q)
     (hsum : ζ + ζ ^ d = ⟨x, 0⟩) : ζ ^ q + ζ ^ (d * q) = ⟨x, 0⟩ := by
   have : Fact q.Prime := ⟨hq⟩
   have : CharP (QuadZMod q) q := quadAlg_charP q
@@ -161,7 +154,7 @@ private theorem quadAlg_frob_sum {d : ℕ} (hq : q.Prime) (ζ : QuadZMod q) (x :
     _ = (⟨x, 0⟩ : QuadZMod q) ^ q := by rw [hsum]
     _ = ⟨x, 0⟩ := quadAlg_pow_re hq x
 
-private theorem quadAlg_frob_or_eq {k d m : ℕ} (hq : q.Prime) (h2ne : (2 : ZMod q) ≠ 0)
+private theorem quadAlg_frob_or_eq {q k d m : ℕ} (hq : q.Prime) (h2ne : (2 : ZMod q) ≠ 0)
     {ζ : QuadZMod q} {y : ZMod q} (hy : y ≠ 0) (hsum : ζ + ζ ^ d = ⟨y, 0⟩) (hk : ζ ^ k = -1)
     (hm : ζ ^ m = 1)
     (hcases : q % m = 1 ∨ q % m = d ∨ q % m = k + 1 ∨ q % m = (k + d) % m)
@@ -184,7 +177,7 @@ private theorem quadAlg_frob_or_eq {k d m : ℕ} (hq : q.Prime) (h2ne : (2 : ZMo
     have hre : -y = y := congrArg QuadraticAlgebra.re hfrob
     exact mul_ne_zero h2ne hy (by linear_combination -hre)
 
-private theorem prime_mod_three_of_sq_neg_three (hq : q.Prime) (hq3 : 3 < q) {x : ZMod q}
+private theorem prime_mod_three_of_sq_neg_three {q : ℕ} (hq : q.Prime) (hq3 : 3 < q) {x : ZMod q}
     (hx : x ^ 2 = -3) : q % 3 = 1 := by
   have : Fact q.Prime := ⟨hq⟩
   have h2ne : (2 : ZMod q) ≠ 0 := zmod_natCast_ne_zero_of_lt (a := 2) (by decide) (by omega)
@@ -222,101 +215,72 @@ private theorem prime_mod_three_of_sq_neg_three (hq : q.Prime) (hq3 : 3 < q) {x 
       exact hne1 hwd
   omega
 
-private theorem prime_mod_eight_of_sq_two (hq : q.Prime) (hq2 : q ≠ 2) {x : ZMod q}
-    (hx : x ^ 2 = 2) : q % 8 = 1 ∨ q % 8 = 7 := by
+private theorem prime_mod_eight_of_sq_two_sign {q : ℕ} (hq : q.Prime) (hq2 : q ≠ 2) (pos : Bool)
+    {x : ZMod q} (hx : x ^ 2 = cond pos 2 (-2)) :
+    q % 8 = 1 ∨ q % 8 = cond pos 7 3 := by
   have : Fact q.Prime := ⟨hq⟩
   have h2ne : (2 : ZMod q) ≠ 0 :=
     zmod_natCast_ne_zero_of_lt (by decide) (lt_of_le_of_ne hq.two_le hq2.symm)
+  let ε : ZMod q := cond pos 1 (-1)
+  have hε_sq : ε ^ 2 = 1 := by cases pos <;> simp [ε]
+  have hε_ne : ε ≠ 0 := by cases pos <;> simp [ε]
+  have hx2 : x ^ 2 = 2 * ε := by cases pos <;> simpa [ε] using hx
   have hxne : x ≠ 0 := fun h0 => by
-    rw [h0, zero_pow (by decide)] at hx
-    exact h2ne hx.symm
+    rw [h0, zero_pow (by decide)] at hx2
+    exact mul_ne_zero h2ne hε_ne hx2.symm
   let c : ZMod q := x * (2 : ZMod q)⁻¹
   have hc2 : 2 * c = x := by
     dsimp only [c]
     rw [mul_comm, mul_assoc, inv_mul_cancel₀ h2ne, mul_one]
-  have hcsq : 2 * c ^ 2 = 1 := by
+  have hcsq : 2 * c ^ 2 = ε := by
     apply mul_left_cancel₀ h2ne
     calc
       2 * (2 * c ^ 2) = (2 * c) ^ 2 := by ring
       _ = x ^ 2 := by rw [hc2]
-      _ = 2 * 1 := by rw [hx, mul_one]
-  let ζ : QuadZMod q := ⟨c, c⟩
+      _ = 2 * ε := hx2
+  let ζ : QuadZMod q := ⟨ε * c, c⟩
   have hζ2 : ζ ^ 2 = ⟨0, 1⟩ := by
     rw [sq, quadAlg_mk_mul]
     ext
-    · simp
     · dsimp only
-      linear_combination hcsq
+      linear_combination c ^ 2 * hε_sq
+    · dsimp only
+      linear_combination ε * hcsq + hε_sq
   obtain ⟨hζ4, hζ8⟩ := quadAlg_pow_i hζ2
-  have hsum : ζ + ζ ^ 7 = ⟨x, 0⟩ := by
-    have hζ7 : ζ ^ 7 = ⟨c, -c⟩ := by
-      calc
-        ζ ^ 7 = ζ ^ 4 * (ζ ^ 2 * ζ) := by ring
-        _ = -((⟨0, 1⟩ : QuadZMod q) * ⟨c, c⟩) := by rw [hζ4, hζ2, neg_one_mul]
-        _ = -⟨-c, c⟩ := by
-            rw [quadAlg_mk_mul]
-            simp
-        _ = ⟨c, -c⟩ := by
-            rw [quadAlg_neg_mk]
-            simp
-    rw [hζ7]
+  have hsum : ζ + ζ ^ (cond pos 7 3) = ⟨ε * x, 0⟩ := by
+    have hpow : ζ ^ (cond pos 7 3) = ⟨ε * c, -c⟩ := by
+      cases pos
+      · calc
+          ζ ^ 3 = ζ ^ 2 * ζ := by ring
+          _ = (⟨0, 1⟩ : QuadZMod q) * ⟨ε * c, c⟩ := by rw [hζ2]
+          _ = ⟨ε * c, -c⟩ := by
+              rw [quadAlg_mk_mul]
+              simp [ε]
+      · calc
+          ζ ^ 7 = ζ ^ 4 * (ζ ^ 2 * ζ) := by ring
+          _ = -((⟨0, 1⟩ : QuadZMod q) * ⟨ε * c, c⟩) := by rw [hζ4, hζ2, neg_one_mul]
+          _ = -⟨-c, ε * c⟩ := by
+              rw [quadAlg_mk_mul]
+              simp
+          _ = ⟨ε * c, -c⟩ := by
+              rw [quadAlg_neg_mk]
+              simp [ε]
+    rw [hpow]
     ext
     · simp only [ζ, QuadraticAlgebra.re_add]
-      linear_combination hc2
+      linear_combination ε * hc2
     · simp [ζ]
   have hqodd : q % 2 = 1 := by
     have := hq.eq_two_or_odd
     omega
-  exact quadAlg_frob_or_eq hq h2ne hxne hsum hζ4 hζ8 (by omega) (by decide) (by decide)
-
-private theorem prime_mod_eight_of_sq_neg_two (hq : q.Prime) (hq2 : q ≠ 2) {x : ZMod q}
-    (hx : x ^ 2 = -2) : q % 8 = 1 ∨ q % 8 = 3 := by
-  have : Fact q.Prime := ⟨hq⟩
-  have h2ne : (2 : ZMod q) ≠ 0 :=
-    zmod_natCast_ne_zero_of_lt (by decide) (lt_of_le_of_ne hq.two_le hq2.symm)
-  have hxne : x ≠ 0 := fun h0 => by
-    rw [h0, zero_pow (by decide)] at hx
-    exact h2ne (neg_eq_zero.mp hx.symm)
-  let c : ZMod q := x * (2 : ZMod q)⁻¹
-  have hc2 : 2 * c = x := by
-    dsimp only [c]
-    rw [mul_comm, mul_assoc, inv_mul_cancel₀ h2ne, mul_one]
-  have hcsq : 2 * c ^ 2 = -1 := by
-    apply mul_left_cancel₀ h2ne
-    calc
-      2 * (2 * c ^ 2) = (2 * c) ^ 2 := by ring
-      _ = x ^ 2 := by rw [hc2]
-      _ = 2 * (-1) := by
-          rw [hx]
-          ring
-  let ζ : QuadZMod q := ⟨-c, c⟩
-  have hζ2 : ζ ^ 2 = ⟨0, 1⟩ := by
-    rw [sq, quadAlg_mk_mul]
-    ext
-    · simp
-    · dsimp only
-      linear_combination -hcsq
-  obtain ⟨hζ4, hζ8⟩ := quadAlg_pow_i hζ2
-  have hsum : ζ + ζ ^ 3 = ⟨-x, 0⟩ := by
-    have hζ3 : ζ ^ 3 = ⟨-c, -c⟩ := by
-      calc
-        ζ ^ 3 = ζ ^ 2 * ζ := by ring
-        _ = (⟨0, 1⟩ : QuadZMod q) * ⟨-c, c⟩ := by rw [hζ2]
-        _ = ⟨-c, -c⟩ := by
-            rw [quadAlg_mk_mul]
-            simp
-    rw [hζ3]
-    ext
-    · simp only [ζ, QuadraticAlgebra.re_add]
-      linear_combination -hc2
-    · simp [ζ]
-  have hqodd : q % 2 = 1 := by
-    have := hq.eq_two_or_odd
+  cases pos <;>
+    refine quadAlg_frob_or_eq hq h2ne (mul_ne_zero hε_ne hxne) hsum hζ4 hζ8 ?_
+      (by decide) (by decide)
+  all_goals
+    dsimp only [cond]
     omega
-  exact quadAlg_frob_or_eq hq h2ne (neg_ne_zero.mpr hxne) hsum hζ4 hζ8 (by omega)
-    (by decide) (by decide)
 
-private theorem prime_mod_twelve_of_sq_three (hq : q.Prime) (hq3 : 3 < q) {x : ZMod q}
+private theorem prime_mod_twelve_of_sq_three {q : ℕ} (hq : q.Prime) (hq3 : 3 < q) {x : ZMod q}
     (hx : x ^ 2 = 3) : q % 12 = 1 ∨ q % 12 = 11 := by
   have : Fact q.Prime := ⟨hq⟩
   have h2ne : (2 : ZMod q) ≠ 0 := zmod_natCast_ne_zero_of_lt (a := 2) (by decide) (by omega)
@@ -386,17 +350,14 @@ private theorem prime_mod_twelve_of_sq_three (hq : q.Prime) (hq3 : 3 < q) {x : Z
   have hq2 : q % 2 = 1 := by
     have := hq.eq_two_or_odd
     omega
-  have hq3' : q % 3 ≠ 0 := prime_mod_ne_zero_of_ne hq Nat.prime_three (by omega)
+  have hq3' : q % 3 ≠ 0 :=
+    mt Nat.dvd_of_mod_eq_zero ((Nat.prime_dvd_prime_iff_eq Nat.prime_three hq).not.mpr (by omega))
   have hcases : q % 12 = 1 ∨ q % 12 = 11 ∨ q % 12 = 7 ∨ q % 12 = 5 := by
     clear c h hc2 hh2 h4ne hsq hdiff η hη2 hη3 hη6 hη12 hsum hx hxne h2ne h3ne
     omega
   exact quadAlg_frob_or_eq hq h2ne hxne hsum hη6 hη12 hcases (by decide) (by decide)
 
-end QuadraticSupplements
-
 /-! ### Euclid-style prime extraction and small-moduli progressions -/
-
-section SmallModuliProgressions
 
 private theorem exists_prime_dvd_mod_ne_one {M m : ℕ} (hm : 2 ≤ m) (hM : 1 ≤ M) (hmod : M % m ≠ 1)
     (hcop : Nat.Coprime M m) : ∃ p : ℕ, p.Prime ∧ p ∣ M ∧ p % m ≠ 1 := by
@@ -561,10 +522,10 @@ private theorem exists_prime_gt_mod_eight_classes (N : ℕ) :
   refine ⟨?_, ?_, ?_⟩
   · -- `3 [MOD 8]` via `Podd ^ 2 + 2`.
     obtain ⟨p, hp, hgt, hp2, hpmod, hx⟩ := hPodd_pick 2 (Or.inl rfl)
-    rcases prime_mod_eight_of_sq_neg_two hp hp2 (by simpa only [Nat.cast_ofNat] using hx)
-      with h1 | h3
+    rcases prime_mod_eight_of_sq_two_sign hp hp2 false
+        (by simpa only [Nat.cast_ofNat, Bool.cond_false] using hx) with h1 | h3
     · exact absurd h1 hpmod
-    · exact ⟨p, hp, hgt, by rw [Nat.ModEq, h3]⟩
+    · exact ⟨p, hp, hgt, by simpa only [Nat.ModEq, Bool.cond_false] using h3⟩
   · -- `5 [MOD 8]` via `Podd ^ 2 + 4`.
     obtain ⟨p, hp, hgt, hp2, hpmod, hx⟩ := hPodd_pick 4 (Or.inr rfl)
     have : Fact p.Prime := ⟨hp⟩
@@ -589,8 +550,10 @@ private theorem exists_prime_gt_mod_eight_classes (N : ℕ) :
     exact ⟨p, hp, hgt, by rw [Nat.ModEq, hp5]⟩
   · -- `7 [MOD 8]` via `8 * F ^ 2 - 1`.
     exact exists_prime_gt_of_four_mul_sq_sub_one (a := 2) (k := 3) le_rfl
-      (fun {_} hp hp3 {_} hx => prime_mod_eight_of_sq_two hp (by omega)
-        (by simpa only [Nat.cast_ofNat] using hx)) N
+      (fun {_} hp hp3 {_} hx => by
+        simpa only [Bool.cond_true] using
+          prime_mod_eight_of_sq_two_sign hp (by omega) true
+            (by simpa only [Nat.cast_ofNat, Bool.cond_true] using hx)) N
 
 private theorem exists_prime_gt_mod_twelve_classes (N : ℕ) :
     (∃ p : ℕ, p.Prime ∧ N < p ∧ p ≡ 5 [MOD 12]) ∧
@@ -659,7 +622,8 @@ private theorem exists_prime_gt_mod_twelve_classes (N : ℕ) :
     have hpodd : p % 2 = 1 := by
       have := hp.eq_two_or_odd
       omega
-    have hpm3 : p % 3 ≠ 0 := prime_mod_ne_zero_of_ne hp Nat.prime_three (by omega)
+    have hpm3 : p % 3 ≠ 0 :=
+      mt Nat.dvd_of_mod_eq_zero ((Nat.prime_dvd_prime_iff_eq Nat.prime_three hp).not.mpr (by omega))
     have hp5 : p % 12 = 5 := by
       clear K P5 hP5_not2 hP5_not3 hP5_sq hcop12 hgt_P5 hP5_pick hx
       omega
@@ -782,7 +746,5 @@ theorem dirichlet_small_moduli {m a : ℕ}
         · exact hlift h h125
         · exact hlift h h127
         · exact hlift h h1211
-
-end SmallModuliProgressions
 
 end Cslib.NumberTheory.SylvesterSchurAndKummer

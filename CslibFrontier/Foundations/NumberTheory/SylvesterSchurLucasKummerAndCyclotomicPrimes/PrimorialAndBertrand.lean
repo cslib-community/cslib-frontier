@@ -65,8 +65,6 @@ open scoped BigOperators
 
 /-! ### Three-term Hanson-style primorial bounds -/
 
-section HansonPrimorial
-
 private def hansonH (n : ℕ) : ℕ :=
   n.factorial / ((n / 2).factorial * (n / 3).factorial * (n / 6).factorial)
 
@@ -412,15 +410,7 @@ theorem primorial_pow_five_lt_and_lt_four_pow {n : ℕ} (hn : 1 ≤ n) :
   rw [← pow_mul, mul_comm n 5, pow_mul] at h1
   omega
 
-end HansonPrimorial
-
 /-! ### Elementary `π(x)` bounds, Ramanujan's two-primes `iff`, and Bertrand–Chebyshev -/
-
-section PrimeCountingAndBertrand
-
-private theorem prime_mod_ne_zero_of_ne {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hne : p ≠ q) :
-    p % q ≠ 0 := fun h0 =>
-  hne ((Nat.prime_dvd_prime_iff_eq hq hp).mp (Nat.dvd_of_mod_eq_zero h0)).symm
 
 /-- Sieving modulo `6` bounds the prime-counting function by `π(x) ≤ x / 3 + 2`. -/
 protected theorem card_primes_le_div_three_add_two (x : ℕ) :
@@ -436,7 +426,9 @@ protected theorem card_primes_le_div_three_add_two (x : ℕ) :
       · have hm2 : p % 2 = 1 := by
           have := hpr.eq_two_or_odd
           omega
-        have hm3 : p % 3 ≠ 0 := prime_mod_ne_zero_of_ne hpr Nat.prime_three h3
+        have hm3 : p % 3 ≠ 0 :=
+          mt Nat.dvd_of_mod_eq_zero
+            ((Nat.prime_dvd_prime_iff_eq Nat.prime_three hpr).not.mpr (Ne.symm h3))
         exact Or.inr (Or.inr ⟨hpr.ne_one, by omega⟩)
   let A1 := (Finset.Icc 1 (x / 6)).image (fun k => 6 * k + 1)
   let A5 := (Finset.range (if x % 6 = 5 then x / 6 + 1 else x / 6)).image (fun k => 6 * k + 5)
@@ -480,8 +472,12 @@ protected theorem card_primes_le_four_fifteenths_add_four (x : ℕ) :
         · have hm2 : p % 2 = 1 := by
             have := hpr.eq_two_or_odd
             omega
-          have hm3 : p % 3 ≠ 0 := prime_mod_ne_zero_of_ne hpr Nat.prime_three h3
-          have hm5 : p % 5 ≠ 0 := prime_mod_ne_zero_of_ne hpr (by decide) h5
+          have hm3 : p % 3 ≠ 0 :=
+            mt Nat.dvd_of_mod_eq_zero
+              ((Nat.prime_dvd_prime_iff_eq Nat.prime_three hpr).not.mpr (Ne.symm h3))
+          have hm5 : p % 5 ≠ 0 :=
+            mt Nat.dvd_of_mod_eq_zero
+              ((Nat.prime_dvd_prime_iff_eq (by decide) hpr).not.mpr (Ne.symm h5))
           refine Or.inr (Or.inr (Or.inr ⟨hpr.ne_one,
             h30_mem (p % 30) (Finset.mem_range.mpr (Nat.mod_lt p (by decide))) ?_ ?_ ?_⟩))
           · rw [Nat.mod_mod_of_dvd p (by decide)]
@@ -885,7 +881,5 @@ theorem bertrand_chebyshev_exists_prime {n : ℕ} (hn : 1 ≤ n) :
     · exact ⟨5, by norm_num, by omega, by omega⟩
     · exact ⟨5, by norm_num, by omega, by omega⟩
     · exact ⟨7, by norm_num, by omega, by omega⟩
-
-end PrimeCountingAndBertrand
 
 end Cslib.NumberTheory.SylvesterSchurAndKummer
