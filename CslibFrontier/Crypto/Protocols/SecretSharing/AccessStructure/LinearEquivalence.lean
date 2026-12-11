@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Equivalent monotone span programs
@@ -77,7 +78,7 @@ theorem shareDist_linearUniformAccessScheme_mulRight (P : MonotoneSpanProgram F 
       (linearUniformAccessScheme P).shareDist (uniformOfFintype (LinearKey P)) secret := by
   have hhead : ∀ x : Fin (P.tailDim + 1) → F, (R *ᵥ x) 0 = x 0 := by
     intro x
-    rw [Matrix.mulVec, htop, single_one_dotProduct]
+    rw [Matrix.mulVec_apply, Matrix.row_apply', htop, single_one_dotProduct]
   let T : LinearKey P → LinearKey P := fun k => Fin.tail (R *ᵥ Fin.cons secret k)
   have hcons : ∀ k : LinearKey P, R *ᵥ Fin.cons secret k = Fin.cons secret (T k) := by
     intro k
@@ -96,17 +97,10 @@ theorem shareDist_linearUniformAccessScheme_mulRight (P : MonotoneSpanProgram F 
     funext k i
     change (P.matrix i * R) *ᵥ Fin.cons secret k = P.matrix i *ᵥ Fin.cons secret (T k)
     rw [← Matrix.mulVec_mulVec, hcons]
-  have h₁ : (linearUniformAccessScheme (P.mulRight R)).shareDist
-      (uniformOfFintype (LinearKey P)) secret =
-        (uniformOfFintype (LinearKey P)).map ((fun k => linearShare P k secret) ∘ T) :=
-    congrArg (fun f => (uniformOfFintype (LinearKey P)).map f) hshare
-  have h₂ : (uniformOfFintype (LinearKey P)).map ((fun k => linearShare P k secret) ∘ T) =
-      (linearUniformAccessScheme P).shareDist (uniformOfFintype (LinearKey P)) secret := by
-    rw [← PMF.map_comp, show (uniformOfFintype (LinearKey P)).map T =
-      uniformOfFintype (LinearKey P) from
-        uniformOfFintype_map_equiv (Equiv.ofBijective T (Finite.injective_iff_bijective.1 hT))]
-    rfl
-  exact h₁.trans h₂
+  change (uniformOfFintype (LinearKey P)).map _ = (uniformOfFintype (LinearKey P)).map _
+  relabel_uniform T with k
+  · exact hT
+  · exact congrFun hshare k
 
 omit [Fintype F] in
 /-- A share whose matrix has left-most column zero does not depend on the secret
@@ -129,8 +123,8 @@ field-gate circuit for each shape of program; a uniform bound in bit operations 
 (#5293). -/
 theorem sum_recombination_dotProduct_linearShare (P : MonotoneSpanProgram F (Fin N))
     {s : Finset (Fin N)} (hs : P.Accepts s) (k : LinearKey P) (secret : F) :
-    ∑ i : s, P.recombination s i.1 ⬝ᵥ linearShare P k secret i.1 = secret :=
-  sum_dotProduct_linearShare_eq_secret P k secret (fun i => P.recombination s i.1)
+    ∑ i : s, P.recombination s i.val ⬝ᵥ linearShare P k secret i.val = secret :=
+  sum_dotProduct_linearShare_eq_secret P k secret (fun i => P.recombination s i.val)
     (P.sum_vecMul_recombination hs)
 
 /-- The equivalence of Theorem 22.14(b)(i), a step toward [BonehShoup2023], Theorem 22.14

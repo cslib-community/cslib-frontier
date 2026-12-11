@@ -37,7 +37,7 @@ private theorem computable_equation (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime
       (fun p : Constraint Rel ℕ × AffineEquation ℕ =>
         p.2.relabel (fun i => p.1.scope.getD i 0))
-      (encPair (encConstraint encRel encNat) (encAffineEquation encUnary))
+      (encProd (encConstraint encRel encNat) (encAffineEquation encUnary))
       (encAffineEquation encNat) := by
   fun_prop [AffineEquation.relabel]
 

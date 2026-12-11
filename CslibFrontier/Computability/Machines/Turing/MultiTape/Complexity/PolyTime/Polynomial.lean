@@ -39,9 +39,9 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 /-- Evaluate a list of binary natural coefficients at `2` by Horner's rule. -/
 @[fun_prop] theorem evalCoeffList_two :
     ComputableInPolyTime (Polynomial.evalCoeffList 2) (encList encNat) encNat := by
-  have hq := fst (encPair (encList encNat) encNat) encNat
+  have hq := fst (encProd (encList encNat) encNat) encNat
   have hacc := hq.snd'
-  have hval := snd (encPair (encList encNat) encNat) encNat
+  have hval := snd (encProd (encList encNat) encNat) encNat
   have hstep := binary_add.comp (hval.prod
     (binary_mul' (const 2) hacc))
   have h := foldlWith_of_bounded_growth (encA := encNat) (encL := encList encNat)

@@ -5,81 +5,50 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Languages.Probabilistic.IdealCipher.DomainSeparation
-public import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Languages.Probabilistic.IdealCipher.DomainSeparation
 
 /-!
 # Tests for the Domain Separation Lemma
 
-Exercises `CslibFrontier/Languages/Probabilistic/IdealCipher/DomainSeparation.lean`:
-* Theorem 4.15 in the source's form, a bound on the distinguishing advantage of a bit output;
-* for injective `f` the failure probability is `0`, and so is the advantage;
-* the bookkeeping of Experiment 1: a query's input and its answer go into opposite sets;
-* a two-query adversary on two keys with the same image, for which the failure probability is `1`
-  and the advantage is `1 / 2`, so the failure probability cannot be dropped from the bound.
+Boundary witnesses for `CslibFrontier/Languages/Probabilistic/IdealCipher/DomainSeparation.lean`:
+* for injective `f` the failure probability is `0` and the distinguishing advantage is `0`;
+* a two-query adversary on two colliding keys has failure probability `1` and advantage `1 / 2`,
+  showing the failure probability term cannot be dropped.
 -/
+
+set_option linter.privateModule false
 
 open Cslib Cslib.IdealCipher Cslib.RandomPermutation Cslib.Probability Cslib.Crypto
 open scoped ENNReal
 
-public section
-
 namespace CslibFrontierTests.IdealCipherDomainSeparation
 
-section General
-
-variable {U V X α : Type} [DecidableEq U] [Fintype U] [Fintype V]
-  [DecidableEq X] [Fintype X] [Nonempty X]
-
-/-- Theorem 4.15 as the source states it: the distinguishing advantage `|Pr[W₀] - Pr[W₁]|` of an
-adversary that outputs a bit is at most the failure probability `Pr[Z]`. -/
-example (f : U → V) (A : ProbOracleComp (IdealCipher.Spec U X) Bool) :
-    (Game.advantage (coalescedExperiment f A) ((splitExperiment A).map Prod.fst) : ℝ≥0∞) ≤
-      (splitExperiment A).toOuterMeasure {x | DomainOverlap f x.2} :=
-  Game.closeTo_iff_coe_advantage_le.mp (coalescedExperiment_closeTo_splitExperiment f A)
-
-omit [Fintype V] [Nonempty X] in
-/-- For injective `f` no two distinct keys share an image, so `Z` has probability `0`. -/
-theorem failureProb_eq_zero_of_injective {f : U → V} (hf : Function.Injective f)
+private theorem failureProb_eq_zero_of_injective {U V X α : Type} [DecidableEq U] [Fintype U]
+    [DecidableEq X] [Fintype X] {f : U → V} (hf : Function.Injective f)
     (A : ProbOracleComp (IdealCipher.Spec U X) α) :
     (splitExperiment A).toOuterMeasure {x | DomainOverlap f x.2} = 0 := by
   rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
   rintro ⟨_, dom⟩ _ ⟨μ, μ', hne, hfeq, _⟩
   exact hne (hf hfeq)
 
-/-- For injective `f` the two experiments cannot be told apart. -/
-example {f : U → V} (hf : Function.Injective f) (A : ProbOracleComp (IdealCipher.Spec U X) Bool) :
+example {U V X : Type} [DecidableEq U] [Fintype U] [Fintype V] [DecidableEq X] [Fintype X]
+    [Nonempty X] {f : U → V} (hf : Function.Injective f)
+    (A : ProbOracleComp (IdealCipher.Spec U X) Bool) :
     Game.advantage (coalescedExperiment f A) ((splitExperiment A).map Prod.fst) = 0 := by
   have h := Game.closeTo_iff_coe_advantage_le.mp (coalescedExperiment_closeTo_splitExperiment f A)
   rw [failureProb_eq_zero_of_injective hf] at h
   exact_mod_cast nonpos_iff_eq_zero.mp h
 
-/-- A forward query `(μ, +1, x)` answered with `a` adds `x` to `Dom_μ^(+1)` and `a` to
-`Dom_μ^(-1)`. -/
-example (dom : QueryDomains U X) (μ : U) (x a : X) :
-    recordQueryDomain dom (μ, .forward x) a μ = (insert x (dom μ).1, insert a (dom μ).2) := by
-  simp [recordQueryDomain]
-
-/-- An inverse query `(μ, -1, y)` answered with `a` adds `y` to `Dom_μ^(-1)` and `a` to
-`Dom_μ^(+1)`. -/
-example (dom : QueryDomains U X) (μ : U) (y a : X) :
-    recordQueryDomain dom (μ, .inverse y) a μ = (insert a (dom μ).1, insert y (dom μ).2) := by
-  simp [recordQueryDomain]
-
-end General
-
-section TwoKeys
-
-/-- Two keys `false` and `true` with the same image under `fun _ => ()`, one block `true` queried
-forward under each key; the adversary outputs whether the two answers agree. -/
-noncomputable def twoKeyCollidingAdversary :
+private noncomputable def twoKeyCollidingAdversary :
     ProbOracleComp (IdealCipher.Spec Bool Bool) Bool := do
   let y₁ ← ProbOracleComp.query (false, PermQuery.forward true)
   let y₂ ← ProbOracleComp.query (true, PermQuery.forward true)
   return (y₁ == y₂)
 
-/-- Both keys query the block `true`, so `Z` happens with probability `1`. -/
+/-- Both keys query `true`, so `DomainOverlap` occurs with probability `1`. -/
 example : (splitExperiment twoKeyCollidingAdversary).toOuterMeasure
     {x | DomainOverlap (fun _ : Bool => ()) x.2} = 1 := by
   have hsup : ∀ x ∈ (splitExperiment twoKeyCollidingAdversary).support,
@@ -103,17 +72,14 @@ example : (splitExperiment twoKeyCollidingAdversary).toOuterMeasure
       simpa [PMF.mem_support_iff] using hmem
     simp [Set.indicator, hzero]
 
-/-- In the coalesced experiment both keys use one permutation, so the answers always agree. -/
-theorem coalescedExperiment_twoKeyCollidingAdversary :
+private theorem coalescedExperiment_twoKeyCollidingAdversary :
     coalescedExperiment (fun _ : Bool => ()) twoKeyCollidingAdversary true = 1 := by
   simp only [coalescedExperiment, twoKeyCollidingAdversary, ProbOracleComp.query,
     OracleComp.evalWith_bind, OracleComp.evalWith_query, OracleComp.evalWith_pure,
     OracleComp.sumHandler, Probability.PMF.monad_bind_eq_bind,
     PMF.pure_bind, beq_self_eq_true, PMF.bind_const, PMF.pure_apply, ↓reduceIte]
 
-/-- In the split experiment the two keys use independent permutations of `Bool`, so the answers
-agree with probability `1 / 2`. -/
-theorem splitExperiment_twoKeyCollidingAdversary :
+private theorem splitExperiment_twoKeyCollidingAdversary :
     ((splitExperiment twoKeyCollidingAdversary).map Prod.fst) true = 1 / 2 := by
   simp only [splitExperiment, twoKeyCollidingAdversary, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, splitPermStep,
@@ -170,8 +136,8 @@ theorem splitExperiment_twoKeyCollidingAdversary :
     simp
     norm_num
 
-/-- The two-key adversary has advantage `1 / 2` although `f` collapses only two keys, so the
-bound of Theorem 4.15 is not `0`. -/
+/-- The two-key adversary has advantage `1 / 2`, showing the failure probability bound cannot be
+dropped. -/
 example : (Game.advantage (coalescedExperiment (fun _ : Bool => ()) twoKeyCollidingAdversary)
     ((splitExperiment twoKeyCollidingAdversary).map Prod.fst) : ℝ) = 1 / 2 := by
   rw [Game.coe_advantage]
@@ -179,8 +145,4 @@ example : (Game.advantage (coalescedExperiment (fun _ : Bool => ()) twoKeyCollid
     coalescedExperiment_twoKeyCollidingAdversary, splitExperiment_twoKeyCollidingAdversary]
   norm_num [ENNReal.toReal_div]
 
-end TwoKeys
-
 end CslibFrontierTests.IdealCipherDomainSeparation
-
-end

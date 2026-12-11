@@ -64,7 +64,7 @@ for the pair encoding of CNF formulas: the NP set of pairs with a satisfiable fi
 coNP set of pairs with an unsatisfiable second formula both separate the yes-instances from the
 no-instances. -/
 theorem xSAT_mem_PromiseNP_inter_promiseClass_coNP :
-    xSAT ∈ PromiseNP (encPair encCNF encCNF) ∩ promiseClass (coNP (encPair encCNF encCNF)) :=
+    xSAT ∈ PromiseNP (encProd encCNF encCNF) ∩ promiseClass (coNP (encProd encCNF encCNF)) :=
   ⟨⟨Prod.fst ⁻¹' SAT,
       PolyTimeReducible.mem_NP ⟨Prod.fst, .fst encCNF encCNF, fun _ => Iff.rfl⟩
         CookLevin.SAT_npComplete.1,

@@ -136,7 +136,7 @@ theorem AnchorAlignmentOnRestAt.transfer (S : RepeatedStrategy) (e : Fin m ≃ F
 /-- A single set of unchecked coordinates satisfies the three mean-error bounds with
 threshold `τ`. The failure probability is explicit in the summed alignment bound.
 Positive anchor rate, threshold and number of unchecked coordinates allow division. -/
-theorem exists_good_alignment_coordinates [NeZero m] [Nonempty A] [Nonempty B]
+theorem exists_good_alignment_coordinates [NeZero m]
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
     (hα : 0 < (α : ℝ)) {τ : ℝ} (hτ : 0 < τ) :

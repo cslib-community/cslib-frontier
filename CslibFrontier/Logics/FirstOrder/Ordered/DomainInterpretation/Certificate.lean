@@ -103,24 +103,26 @@ def constants : C.toInterpretation.WithConstants (NumericFunction 0) where
 
 variable {M : Structure L}
 
+private theorem realize_const_rank (c : NumericFunction 0) {x : Fin k → Fin M.size}
+    (hx : I.domain.Realize x) : (C.const c).Realize x ↔
+      (I.rank M x hx).val = c.index (I.card M) := by
+  conv_lhs => rw [← unrank_rank hx]
+  exact C.realize_const M c (I.rank M x hx)
+
 /-- Each certificate constant selects the domain tuple of its rank. -/
 theorem constants_valid (hI : I.Admissible) : C.constants.Valid (Fin M.size) := by
   intro c
   refine ⟨⟨I.unrank M ⟨c.index (I.card M), c.index_lt (hI M)⟩, realize_domain_unrank _⟩,
     (C.realize_const M c _).mpr rfl, ?_⟩
   intro x hx
-  apply Interpretation.Model.ext
-  change x.val = I.unrank M _
-  rw [← unrank_rank x.property] at hx ⊢
-  exact congrArg _ (Fin.ext ((C.realize_const M c _).mp hx))
+  exact Interpretation.Model.ext ((unrank_rank x.property).symm.trans
+    (congrArg _ (Fin.ext ((C.realize_const_rank c x.property).mp hx))))
 
 /-- The rank of the tuple selected by `C.constants` for `c` is `c.index (I.card M)`. -/
 theorem val_rank_value (hI : I.Admissible) (c : NumericFunction 0) :
     (I.rank M (C.constants.value (C.constants_valid hI) c).val
-      (C.constants.value (C.constants_valid hI) c).property).val = c.index (I.card M) := by
-  have h := C.constants.value_spec (C.constants_valid hI (M := M)) c
-  rw [← unrank_rank (C.constants.value (C.constants_valid hI) c).property] at h
-  exact (C.realize_const M c _).mp h
+      (C.constants.value (C.constants_valid hI) c).property).val = c.index (I.card M) :=
+  (C.realize_const_rank c _).mp (C.constants.value_spec (C.constants_valid hI) c)
 
 variable [L'.IsRelational]
 
@@ -135,44 +137,40 @@ noncomputable def modelStructure (hI : I.Admissible) :
 the canonical order, `BIT` and constants. -/
 noncomputable def modelEquiv (hI : I.Admissible) :
     letI := C.modelStructure hI (M := M)
-    C.toInterpretation.Model (Fin M.size) ≃[language L'] I.map hI M := by
+    C.toInterpretation.Model (Fin M.size) ≃[language L'] I.map hI M :=
   letI := C.modelStructure hI (M := M)
-  refine
-    { toFun := fun x => I.rank M x.val x.property
-      invFun := fun i => ⟨I.unrank M i, realize_domain_unrank i⟩
-      left_inv := fun x => Interpretation.Model.ext (unrank_rank x.property)
-      right_inv := rank_unrank
-      map_fun' := ?_
-      map_rel' := ?_ }
-  · intro r f x
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr f =>
-      cases f <;> apply Fin.ext
-      · exact C.val_rank_value hI .zero
-      · exact C.val_rank_value hI .one
-      · exact C.val_rank_value hI .max
-  · intro r R x
-    have hv : (fun p : Fin r × Fin k => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) =
-        fun p => (x p.1).val p.2 := by
-      funext p
-      exact congrFun (unrank_rank (x p.1).property) p.2
-    cases R with
-    | inl R =>
-      change (I.rel R).Realize (fun p => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) ↔
-        (I.rel R).Realize (fun p => (x p.1).val p.2)
-      rw [hv]
-    | inr R =>
-      cases R
-      · change I.rank M (x 0).val (x 0).property ≤ I.rank M (x 1).val (x 1).property ↔
-          C.le.Realize (fun p => (x p.1).val p.2)
-        rw [← hv]
-        exact (C.realize_le M fun a => I.rank M (x a).val (x a).property).symm
-      · change (I.rank M (x 0).val (x 0).property).val.testBit
-            (I.rank M (x 1).val (x 1).property).val = true ↔
-          C.bit.Realize (fun p => (x p.1).val p.2)
-        rw [← hv]
-        exact (C.realize_bit M fun a => I.rank M (x a).val (x a).property).symm
+  { toFun := fun x => I.rank M x.val x.property
+    invFun := fun i => ⟨I.unrank M i, realize_domain_unrank i⟩
+    left_inv := fun x => Interpretation.Model.ext (unrank_rank x.property)
+    right_inv := rank_unrank
+    map_fun' := fun {r} f x => by
+      cases f with
+      | inl f => exact isEmptyElim f
+      | inr f =>
+        cases f <;> apply Fin.ext
+        · exact C.val_rank_value hI .zero
+        · exact C.val_rank_value hI .one
+        · exact C.val_rank_value hI .max
+    map_rel' := fun {r} R x => by
+      have hv : (fun p : Fin r × Fin k => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) =
+          fun p => (x p.1).val p.2 :=
+        funext fun p => congrFun (unrank_rank (x p.1).property) p.2
+      cases R with
+      | inl R =>
+        change (I.rel R).Realize (fun p => I.unrank M (I.rank M (x p.1).val (x p.1).property) p.2) ↔
+          (I.rel R).Realize (fun p => (x p.1).val p.2)
+        rw [hv]
+      | inr R =>
+        cases R
+        · change I.rank M (x 0).val (x 0).property ≤ I.rank M (x 1).val (x 1).property ↔
+            C.le.Realize (fun p => (x p.1).val p.2)
+          rw [← hv]
+          exact (C.realize_le M fun a => I.rank M (x a).val (x a).property).symm
+        · change (I.rank M (x 0).val (x 0).property).val.testBit
+              (I.rank M (x 1).val (x 1).property).val = true ↔
+            C.bit.Realize (fun p => (x p.1).val p.2)
+          rw [← hv]
+          exact (C.realize_bit M fun a => I.rank M (x a).val (x a).property).symm }
 
 /-- `C.modelEquiv hI` maps a domain tuple to its rank in `I.map hI M`. -/
 theorem modelEquiv_apply (hI : I.Admissible)
@@ -198,10 +196,8 @@ theorem realize_onFormula (hI : I.Admissible) (φ : (language L').Formula α)
   change (C.constants.onFormula ((constantsLanguageMap L').onFormula φ)).Realize
       (fun p => (v' p.1).val p.2) ↔ _
   rw [C.constants.realize_onFormula (C.constants_valid hI), LHom.realize_onFormula]
-  refine (StrongHomClass.realize_formula (C.modelEquiv hI) φ).symm.trans ?_
-  apply iff_of_eq
-  congr 1 with a : 1
-  exact rank_unrank (v a)
+  exact (StrongHomClass.realize_formula (C.modelEquiv hI) φ).symm.trans
+    (iff_of_eq (congrArg φ.Realize (funext fun a => rank_unrank (v a))))
 
 /-- Pull back an ordered target sentence along a certified interpretation. -/
 noncomputable def onSentence (φ : (language L').Sentence) : (language L).Sentence :=
@@ -211,9 +207,8 @@ noncomputable def onSentence (φ : (language L').Sentence) : (language L).Senten
 theorem realize_onSentence (hI : I.Admissible) (φ : (language L').Sentence) :
     (C.onSentence φ).Realize M ↔ φ.Realize (I.map hI M) := by
   rw [onSentence, Sentence.Realize, Formula.realize_relabel, Sentence.Realize]
-  convert C.realize_onFormula hI φ (fun a => a.elim) using 1
-  · exact iff_of_eq (congrArg (C.onFormula φ).Realize (Subsingleton.elim _ _))
-  · exact iff_of_eq (congrArg (Formula.Realize (M := I.map hI M) φ) (Subsingleton.elim _ _))
+  convert C.realize_onFormula hI φ (fun a => a.elim) using 2
+  exact Subsingleton.elim _ _
 
 end Certificate
 

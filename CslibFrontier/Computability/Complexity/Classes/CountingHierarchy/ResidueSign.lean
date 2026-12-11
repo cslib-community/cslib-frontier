@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.P
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicSummation
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicFirstFlag
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.SignParameters
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Integer signs from uniform modular residues
@@ -91,27 +92,22 @@ theorem residueWindowNumerator_mem (D : Decoder enc) {Y L B : α → ℕ}
     (hY : ComputableInPolyTime Y enc encNat)
     (hL : ComputableInPolyTime L enc encNat)
     (hB : ComputableInPolyTime B enc encUnary)
-    (hresidue : residue ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hresidue : residue ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun (w, k) => residueWindowNumerator (Y w) (L w) (B w)
       (fun p => residue (w, p)) k) ∈
-        CountingFunction (max a 5 + 1) (encPair enc encNat) encNat := by
-  have hY' := hY.comp (ComputableInPolyTime.fst enc encNat)
-  have hL' := hL.comp (ComputableInPolyTime.fst enc encNat)
-  have hB' := hB.comp (ComputableInPolyTime.fst enc encNat)
-  have hY'' := hY'.comp (ComputableInPolyTime.fst (encPair enc encNat) encNat)
-  have hL'' := hL'.comp (ComputableInPolyTime.fst (encPair enc encNat) encNat)
-  have hr := preprocess (input := encPair (encPair enc encNat) encNat) hresidue
-    (g := fun x : (α × ℕ) × ℕ => (x.1.1, x.2)) (by fun_prop)
-  have hk : ComputableInPolyTime (fun x : (α × ℕ) × ℕ => x.1.2)
-      (encPair (encPair enc encNat) encNat) encNat := by fun_prop
+        CountingFunction (max a 5 + 1) (encProd enc encNat) encNat := by
+  have hr := preprocess (input := encProd (encProd enc encNat) encNat) hresidue
+    (g := fun x : (α × ℕ) × ℕ => (x.1.1, x.2)) (by polytime)
   have hc := primeWindowCoefficient_mem (Decoder.pair (Decoder.pair D Decoder.nat) Decoder.nat)
-    hY'' hL'' (ComputableInPolyTime.snd _ _) hk hr
-  have hwindow := primeWindowTest_mem hY'' hL'' (ComputableInPolyTime.snd _ _)
-  have hnum := ite (mono (by omega : 1 ≤ max a 5) hwindow) hc
-    (of_polyTime (ComputableInPolyTime.const 0))
+    (Y := fun x : (α × ℕ) × ℕ => Y x.1.1) (L := fun x => L x.1.1)
+    (p := Prod.snd) (k := fun x => x.1.2)
+    (by polytime) (by polytime) (by polytime) (by polytime) hr
+  have hnum := ite (mono (by omega : 1 ≤ max a 5)
+    (primeWindowTest_mem (Y := fun x : (α × ℕ) × ℕ => Y x.1.1) (L := fun x => L x.1.1)
+      (p := Prod.snd) (by polytime) (by polytime) (by polytime))) hc
+    (of_polyTime (f := fun _ => 0) (by polytime))
   exact dyadicRangeSum_mem (Decoder.pair D Decoder.nat) hnum
-    (of_polyTime (ComputableInPolyTime.snd _ _)) hB'
-    (ComputableInPolyTime.binary_add' hY' (ComputableInPolyTime.const 1))
+    (of_polyTime (f := Prod.snd) (by polytime)) (by polytime) (by polytime)
 
 /-- Uniform residue access, binary window/limit preparation and unary precision give the
 total window classifier in F_(max(a,5)+3). Correctness is independent of this cost certificate. -/
@@ -121,7 +117,7 @@ theorem residueWindowSign_mem (D : Decoder enc) {Y L B K : α → ℕ}
     (hL : ComputableInPolyTime L enc encNat)
     (hB : ComputableInPolyTime B enc encUnary)
     (hK : ComputableInPolyTime K enc encNat)
-    (hresidue : residue ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hresidue : residue ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => residueWindowSign (Y w) (L w) (B w) (K w)
       (fun p => residue (w, p))) ∈ CountingFunction (max a 5 + 3) enc encIntBin :=
   dyadicFirstFlagSign_mem D (residueWindowNumerator_mem D hY hL hB hresidue)
@@ -174,37 +170,26 @@ theorem primeWindowSign_eq_sign (R : IntegerResidueAccess X) (L : α → ℕ) (w
       Cslib.crtCircleApprox (Cslib.PrimeWindowSign.modulus m Lw) B (c k) :=
     residueWindowNumerator_eq_crt Y Lw B k _
   have hbound : |X w| ≤ (2 : ℤ) ^ m := by
-    have hb : ((X w).natAbs : ℤ) ≤ ((2 ^ m : ℕ) : ℤ) := by
-      exact_mod_cast R.magnitude_le w
-    simpa only [Int.natCast_natAbs, Nat.cast_pow, Nat.cast_ofNat] using hb
+    simpa only [Int.natCast_natAbs, Nat.cast_pow, Nat.cast_ofNat] using
+      Int.ofNat_le.mpr (R.magnitude_le w)
   change dyadicFirstFlagSign 8 B (K + 1) N = (X w).sign
   by_cases hzero : X w = 0
-  · rw [hzero, Int.sign_zero]
-    apply (dyadicFirstFlagSign_eq_zero_iff (by decide : 0 < 8) N).mpr
+  · rw [hzero, Int.sign_zero, dyadicFirstFlagSign_eq_zero_iff (by decide : 0 < 8) N]
     have hnone (k : ℕ) : ¬ Cslib.CircleFlag (1 / 8) ((N k : ℚ) / (2 : ℚ) ^ B) := by
       rw [happrox]
       apply Cslib.PrimeWindowSign.not_flag_zero_of_coefficients m Lw
-      intro p
-      simpa only [hzero, mul_zero] using hc k p
-    constructor <;> rintro ⟨k, _, hfirst, _⟩ <;> exact hnone k hfirst.1
+      exact fun p => by simpa only [hzero, mul_zero] using hc k p
+    exact ⟨fun ⟨k, _, hf, _⟩ => hnone k hf.1, fun ⟨k, _, hf, _⟩ => hnone k hf.1⟩
   · obtain ⟨k, hk, hfirst, hpos, hneg⟩ :=
       Cslib.PrimeWindowSign.firstCircleFlag_sign_of_coefficients m Lw c (X w)
-        hbound hzero (fun k _ p => hc k p)
-    have hf : Cslib.FirstCircleFlag (1 / 8)
-        (fun j => (N j : ℚ) / (2 : ℚ) ^ B) k := by
+        hbound hzero fun k _ p => hc k p
+    have hf : Cslib.FirstCircleFlag (1 / 8) (fun j => (N j : ℚ) / (2 : ℚ) ^ B) k := by
       simpa only [Cslib.FirstCircleFlag, happrox] using hfirst
-    have hk' : k < K + 1 := Nat.lt_succ_of_le hk
     rcases lt_or_gt_of_ne hzero with hn | hp
-    · rw [Int.sign_eq_neg_one_of_neg hn]
-      apply (dyadicFirstFlagSign_eq_neg_one_iff (by decide : 0 < 8) N).mpr
-      refine ⟨k, hk', hf, ?_⟩
-      rw [happrox]
-      exact hneg.mp hn
-    · rw [Int.sign_eq_one_of_pos hp]
-      apply (dyadicFirstFlagSign_eq_one_iff (by decide : 0 < 8) N).mpr
-      refine ⟨k, hk', hf, ?_⟩
-      rw [happrox]
-      exact hpos.mp hp
+    · rw [Int.sign_eq_neg_one_of_neg hn, dyadicFirstFlagSign_eq_neg_one_iff (by decide : 0 < 8) N]
+      exact ⟨k, Nat.lt_succ_of_le hk, hf, happrox k ▸ hneg.mp hn⟩
+    · rw [Int.sign_eq_one_of_pos hp, dyadicFirstFlagSign_eq_one_iff (by decide : 0 < 8) N]
+      exact ⟨k, Nat.lt_succ_of_le hk, hf, happrox k ▸ hpos.mp hp⟩
 
 /-- Sign from modular residues, with the manuscript's F_(max(a,5)+3) bound.
 The bound exponent and excluded cutoff are polynomial-time binary values and may be
@@ -215,11 +200,9 @@ theorem sign_mem_CountingFunction {enc : α ↪ List Bool} {a : ℕ}
     {L : α → ℕ} (hL : ComputableInPolyTime L enc encNat)
     (hcover : ∀ w p, p ∈ Cslib.PrimeWindowSign.primes (R.magnitudeExponent w) (L w) →
       R.admissible w p) :
-    (fun w => (X w).sign) ∈ CountingFunction (max a 5 + 3) enc encIntBin := by
-  have h := primeWindowSign_mem_CountingFunction D R hR hL
-  have heq : R.primeWindowSign L = (fun w => (X w).sign) :=
-    funext fun w => primeWindowSign_eq_sign R L w (hcover w)
-  exact heq ▸ h
+    (fun w => (X w).sign) ∈ CountingFunction (max a 5 + 3) enc encIntBin :=
+  (funext fun w => primeWindowSign_eq_sign R L w (hcover w)) ▸
+    primeWindowSign_mem_CountingFunction D R hR hL
 
 end IntegerResidueAccess
 end Cslib.Complexity

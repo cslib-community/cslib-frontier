@@ -8,15 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Family
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Stand-alone semi-honest security of fair-coin DDH oblivious transfer with PPT simulators
@@ -33,8 +30,8 @@ This module gives uniform strict-PPT simulator families for all four static coal
 and proves stand-alone `ProtocolFamily.SemiHonestSecure` of `ddhOTProbFamily` under `F.DDH setup`
 (`DDH.ddhOTProbFamily_semiHonestSecure`) as a step toward [BonehShoup2023], Section 23.5.7.2,
 Theorem 23.7 (p. 1058; #5829, #5293):
-* `I = ∅` (no corrupted parties): `ddhOTEmptySim` reproduces the real joint distribution with
-  zero advantage;
+* `I = ∅` (no corrupted parties): `SimulatorFamily.empty` reproduces the real joint distribution
+  with zero advantage;
 * `I = {0}` (corrupted sender): `ddhOTSenderSimProb` draws the sender's five raw bit strings from
   `sampleDDHOTSenderBitCoins n d` (matching the real sender's coin law with zero loss) and one
   receiver bit string from `sampleExpBits n d`, achieving unconditional statistical security with
@@ -80,6 +77,8 @@ conventions of `ProtocolFamily.SemiHonestSecure` documented in
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTSenderSimProb`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTReceiverSimProb`: the simulator families for `{0}` and
   `{1}` that draw raw fair-coin bit strings via `sampleExpBits`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTProbSimAll`: all-4-coalition simulator dispatcher for
+  `F.ddhOTProbProtocol n d`.
 
 ## Main results
 
@@ -89,10 +88,13 @@ conventions of `ProtocolFamily.SemiHonestSecure` documented in
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_ddhOTReceiverSimProb_le`: on every input,
   `ddhOTReceiverSimProb` is within statistical distance `5 / 2 ^ n` of `ddhOTReceiverSimOf`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_ddhOTProbSenderGame_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTProbFamily_semiHonestSecure_sender`: against a corrupted
-  sender, every environment (efficient or not) has advantage at most `2 / 2 ^ n`, giving
-  unconditional stand-alone semi-honest security of `ddhOTProbFamily` at `{0}` (step toward
-  Theorem 23.7).
+  `Cslib.Crypto.PrimeOrderGroupFamily.ddhOTProbFamily_semiHonestSecure_sender`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.semiHonestAdvantage_ddhOTProb_sender_le`: against a corrupted
+  sender, every environment or pointwise distinguisher (efficient or not) has advantage at most
+  `2 / 2 ^ n`, giving unconditional stand-alone semi-honest security of `ddhOTProbFamily` at `{0}`
+  (step toward Theorem 23.7).
+* `Cslib.Crypto.PrimeOrderGroupFamily.idealJoint_ddhOTProbSimAll_eq_realJoint_of_ne`: exact
+  real-vs-ideal joint equality for `ddhOTProbSimAll` at coalitions `J ∉ {{0}, {1}}`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_ddhOTProbReceiverGame_le`: against a corrupted
   receiver, every environment has advantage at most the DDH advantage of
   `ddhOTReceiverToDDHDistinguisher Z` plus `14 / 2 ^ n`.
@@ -167,26 +169,12 @@ theorem advantage_bind_ddhOTReceiverSimProb_le (n : ℕ) (d : F.Desc)
       ((ProbComp.eval (ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
         (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) xI yI)).bind k)
       ((ProbComp.eval (F.ddhOTReceiverSimProb n d xI yI)).bind k) ≤ 5 / 2 ^ n := by
-  simp only [ddhOTReceiverSimOf, ddhOTReceiverSimProb, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d))) (ProbComp.eval (F.sampleExpBits n d)),
-    PMF.bind_comm (ProbComp.eval (F.sampleExpBits n d)) (ProbComp.eval (F.sampleExpBits n d))
-      (fun aBits bBits => (ProbComp.eval (F.sampleExpBits n d)).bind fun rBits =>
-        (ProbComp.eval (F.sampleExpBits n d)).bind fun sBits =>
-          (ProbComp.eval (F.sampleExpBits n d)).bind fun kBits =>
-            (ProbComp.eval (F.sampleExpBits n d)).bind fun cBits =>
-              k (ddhOTReceiverSimWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
-                (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))
-                (BitString.binaryValue aBits : ZMod (F.order d)) bBits
-                (BitString.binaryValue rBits : ZMod (F.order d))
-                (BitString.binaryValue sBits : ZMod (F.order d))
-                (BitString.binaryValue kBits : ZMod (F.order d))
-                (BitString.binaryValue cBits : ZMod (F.order d)) xI yI))]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun bBits => ?_
+  simp only [ddhOTReceiverSimOf, ddhOTReceiverSimProb, pmf_norm, ProbComp.eval_uniform]
+  pmf_hoist (occ := 3) (ProbComp.eval (F.sampleExpBits n d))
+  peel_binds bBits
   rw [Game.advantage_comm]
   simpa only [sampleDDHOTSenderBitCoins, DDHOTSenderBitCoins.toSenderCoins, sampleDDHOTSenderCoins,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
-    PMF.pure_bind] using
+    ProbComp.eval_uniform, pmf_norm] using
     F.advantage_bind_sampleDDHOTSenderBitCoins_le n d fun ⟨a, r, s, k', c⟩ =>
       k (ddhOTReceiverSimWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
         (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))
@@ -194,44 +182,60 @@ theorem advantage_bind_ddhOTReceiverSimProb_le (n : ℕ) (d : F.Desc)
 
 /-! ### Efficiency of the simulator families -/
 
-/-- Six `sampleExpBits` draws followed by an efficiently computable function of the input and the
-six bit strings are uniform strict PPT. -/
-private theorem isPPTOn_sampleExpBits_six {α β : Type} {enc : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {n : α → ℕ} {d : α → F.Desc}
-    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc)
-    {W : α → List Bool → List Bool → List Bool → List Bool → List Bool → List Bool → β}
-    (hW : ∀ {γ : Type} {encγ : γ ↪ List Bool} {x : γ → α}
+/-- A simulator family for `ddhOTProbFamily` whose runs evaluate to six `sampleExpBits` draws
+followed by a view table encoding to an efficiently computable function `W` of the simulator input
+and the six bit strings is uniform strict PPT. -/
+private theorem isPPTOn_sampleExpBits_six {I : Finset (Fin 2)}
+    {S : SimulatorFamily F.ddhOTProbFamily I}
+    {W : SimInput F.ddhOTProbFamily I →
+      List Bool → List Bool → List Bool → List Bool → List Bool → List Bool → List Bool}
+    (hW : ∀ {γ : Type} {encγ : γ ↪ List Bool} {x : γ → SimInput F.ddhOTProbFamily I}
       {s₁ s₂ s₃ s₄ s₅ s₆ : γ → List Bool},
-      ComputableInPolyTime x encγ enc → ComputableInPolyTime s₁ encγ encBits →
-      ComputableInPolyTime s₂ encγ encBits → ComputableInPolyTime s₃ encγ encBits →
-      ComputableInPolyTime s₄ encγ encBits → ComputableInPolyTime s₅ encγ encBits →
-      ComputableInPolyTime s₆ encγ encBits →
+      ComputableInPolyTime x encγ (encSimInput F.ddhOTEncoding) →
+      ComputableInPolyTime (fun c => (x c).desc) encγ F.encDesc →
+      ComputableInPolyTime (fun c => F.encode (x c).desc (F.generator (x c).desc)) encγ encBits →
+      ComputableInPolyTime s₁ encγ encBits → ComputableInPolyTime s₂ encγ encBits →
+      ComputableInPolyTime s₃ encγ encBits → ComputableInPolyTime s₄ encγ encBits →
+      ComputableInPolyTime s₅ encγ encBits → ComputableInPolyTime s₆ encγ encBits →
       ComputableInPolyTime (fun c => W (x c) (s₁ c) (s₂ c) (s₃ c) (s₄ c) (s₅ c) (s₆ c)) encγ
-        encOut) :
-    IsPPTOn enc encOut (fun x => do
-      let s₁ ← F.sampleExpBits (n x) (d x)
-      let s₂ ← F.sampleExpBits (n x) (d x)
-      let s₃ ← F.sampleExpBits (n x) (d x)
-      let s₄ ← F.sampleExpBits (n x) (d x)
-      let s₅ ← F.sampleExpBits (n x) (d x)
-      let s₆ ← F.sampleExpBits (n x) (d x)
-      pure (W x s₁ s₂ s₃ s₄ s₅ s₆)) := by
-  have hsample {γ : Type} {encγ : γ ↪ List Bool} {x : γ → α}
-      (hx : ComputableInPolyTime x encγ enc) :
-      IsPPTOn encγ encBits fun c => F.sampleExpBits (n (x c)) (d (x c)) :=
-    F.isPPTOn_sampleExpBits (hn.comp hx) (hd.comp hx)
-  refine IsPPTOn.bind_with (hsample .id') ?_
-  refine IsPPTOn.bind_with (hsample (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (hsample (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (hsample (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (hsample (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (hsample (by fun_prop)) ?_
-  exact (hW (γ := ((((((α × List Bool) × List Bool) × List Bool) × List Bool) × List Bool) ×
-      List Bool))
-    (x := fun p => p.1.1.1.1.1.1)
-    (s₁ := fun p => p.1.1.1.1.1.2) (s₂ := fun p => p.1.1.1.1.2) (s₃ := fun p => p.1.1.1.2)
-    (s₄ := fun p => p.1.1.2) (s₅ := fun p => p.1.2) (s₆ := fun p => p.2) (by fun_prop)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)).isPPTOn
+        encBits)
+    {tail : (x : SimInput F.ddhOTProbFamily I) →
+      List Bool → List Bool → List Bool → List Bool → List Bool → List Bool →
+        ((i : I) → PartyView (OTIn (F.Carrier x.desc))
+          (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier x.desc)) i)}
+    (hS : ∀ x : SimInput F.ddhOTProbFamily I,
+      ProbComp.eval (S x.secParam x.desc x.inputs x.outputs) =
+        ProbComp.eval (do
+          let s₁ ← F.sampleExpBits x.secParam x.desc
+          let s₂ ← F.sampleExpBits x.secParam x.desc
+          let s₃ ← F.sampleExpBits x.secParam x.desc
+          let s₄ ← F.sampleExpBits x.secParam x.desc
+          let s₅ ← F.sampleExpBits x.secParam x.desc
+          let s₆ ← F.sampleExpBits x.secParam x.desc
+          pure (tail x s₁ s₂ s₃ s₄ s₅ s₆)))
+    (hW_eq : ∀ x s₁ s₂ s₃ s₄ s₅ s₆,
+      W x s₁ s₂ s₃ s₄ s₅ s₆ =
+        (encDPi fun i : I => F.ddhOTEncoding.view.enc i)
+          (fun i => F.ddhOTEncoding.view.rep x.secParam x.desc i
+            (tail x s₁ s₂ s₃ s₄ s₅ s₆ i))) :
+    S.IsPPT F.ddhOTEncoding := by
+  let eI := encSimInput (I := I) F.ddhOTEncoding
+  have _ := F.isPPTOn_sampleExpBits (encSimInput_secParam_polyTime _ (.id' (encIn := eI)))
+    (encSimInput_desc_polyTime _ (.id' (encIn := eI)))
+  have hget (k : ℕ) : ComputableInPolyTime
+      (fun q : SimInput F.ddhOTProbFamily I × List (List Bool) => q.2.getD k [])
+      (encProd eI (encList encBits)) encBits := by
+    realize_ppt
+  have hd := encSimInput_desc_polyTime _ (.fst eI (encList encBits))
+  have _ := hW (.fst eI (encList encBits)) hd (computableInPolyTime_encode_generator hd)
+    (hget 0) (hget 1) (hget 2) (hget 3) (hget 4) (hget 5)
+  refine isPPTOn_iff_encoded.mpr ((by realize_ppt : IsPPTOn eI encBits
+    (fun x : SimInput F.ddhOTProbFamily I => do
+      let ss ← OracleComp.replicate 6 (F.sampleExpBits x.secParam x.desc)
+      pure (W x (ss.getD 0 []) (ss.getD 1 []) (ss.getD 2 []) (ss.getD 3 [])
+        (ss.getD 4 []) (ss.getD 5 [])))).congr fun x => by
+    simp only [hS x, OracleComp.replicate_succ, OracleComp.replicate_zero, pmf_norm,
+      List.getD_cons_zero, List.getD_cons_succ, ← hW_eq])
 
 /-- The view words that `ddhOTSenderSimProb` writes at group parameters `d` on the sender's
 messages `m = (m₀, m₁)` and six raw bit strings `aBits, r₀Bits, s₀Bits, r₁Bits, s₁Bits, bBits`. -/
@@ -242,7 +246,7 @@ private def ddhOTSenderSimWords (d : F.Desc) (m : F.Carrier d × F.Carrier d)
   let a := BitString.binaryValue aBits
   let b := BitString.binaryValue bBits
   ⟨F.encode d m.1, F.encode d m.2, aBits, r₀Bits, s₀Bits, r₁Bits, s₁Bits,
-    F.encode d ((b : ZMod q) • g), F.encode d ((a : ZMod q) • g + ((q - b % q : ℕ) : ZMod q) • g)⟩
+    F.encode d ((b : ZMod q) • g), F.encode d ((a : ZMod q) • g - (b : ZMod q) • g)⟩
 
 /-- The party `0` of the coalition `{0}`. -/
 private abbrev sender : ({0} : Finset (Fin 2)) := ⟨0, Finset.mem_singleton_self 0⟩
@@ -250,52 +254,26 @@ private abbrev sender : ({0} : Finset (Fin 2)) := ⟨0, Finset.mem_singleton_sel
 /-- `ddhOTSenderSimProb` is uniform strict PPT for `ddhOTEncoding`. -/
 theorem isPPT_ddhOTSenderSimProb : F.ddhOTSenderSimProb.IsPPT F.ddhOTEncoding := by
   let E := F.ddhOTEncoding
-  refine isPPTOn_iff_encoded.mpr ((F.isPPTOn_sampleExpBits_six
-    (n := fun x : SimInput F.ddhOTProbFamily {0} => x.secParam) (d := fun x => x.desc)
-    (encSimInput_secParam_polyTime E .id')
-    (encSimInput_desc_polyTime E .id')
+  refine F.isPPTOn_sampleExpBits_six
     (W := fun x aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits =>
       encPi encBits fun _ : ({0} : Finset (Fin 2)) =>
         encDDHOTSenderViewWords
           (F.ddhOTSenderSimWords x.desc (x.inputs sender)
             aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits))
-    fun {γ encγ x _ _ _ _ _ _} hx haBits hr₀Bits hs₀Bits hr₁Bits hs₁Bits hbBits => ?_).congr
-      fun x => ?_)
-  · have hd : ComputableInPolyTime (fun c => (x c).desc) encγ F.encDesc :=
-      encSimInput_desc_polyTime E hx
-    have hm : ComputableInPolyTime (fun c => (F.encode (x c).desc ((x c).inputs sender).1,
-        F.encode (x c).desc ((x c).inputs sender).2)) encγ (encPair encBits encBits) :=
-      E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E hx) sender
-    have hq := F.computableInPolyTime_order.comp hd
-    have hg := computableInPolyTime_encode_generator hd
-    have ha := ComputableInPolyTime.bitsBinaryValue.comp haBits
-    have hb := ComputableInPolyTime.bitsBinaryValue.comp hbBits
-    exact (ComputableInPolyTime.pi fun _ => (encDDHOTSenderViewWords_mk_polyTime hm.fst' hm.snd'
-      haBits hr₀Bits hs₀Bits hr₁Bits hs₁Bits (computableInPolyTime_encode_natCast_smul hd hb hg)
-      (computableInPolyTime_encode_add hd (computableInPolyTime_encode_natCast_smul hd ha hg)
-        (computableInPolyTime_encode_natCast_smul hd (hq.binary_sub' (hb.binary_mod' hq))
-          hg))).encoding_comp).encoding_comp
-  · simp only [ddhOTSenderSimProb, sampleDDHOTSenderBitCoins, ProbComp.eval_bind,
-      ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-      PMF.pure_map]
-    refine congrArg (PMF.bind _) (funext fun aBits =>
-      congrArg (PMF.bind _) (funext fun r₀Bits =>
-        congrArg (PMF.bind _) (funext fun s₀Bits =>
-          congrArg (PMF.bind _) (funext fun r₁Bits =>
-            congrArg (PMF.bind _) (funext fun s₁Bits =>
-              congrArg (PMF.bind _) (funext fun bBits => congrArg PMF.pure ?_))))))
-    refine Eq.trans ?_ (E.view.encCoalition_singleton x.secParam x.desc 0 _).symm
+    (fun hx hd hg haBits hr₀Bits hs₀Bits hr₁Bits hs₁Bits hbBits => ?_)
+    (fun _ => by simp only [ddhOTSenderSimProb, sampleDDHOTSenderBitCoins, pmf_norm]; rfl)
+    fun x aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits => ?_
+  · have hm := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E hx) sender
+    refine (ComputableInPolyTime.pi fun _ => (encDDHOTSenderViewWords_mk_polyTime hm.fst' hm.snd'
+      ?_ ?_ ?_ ?_ ?_ ?_ ?_).encoding_comp).encoding_comp <;> fun_prop
+  · refine Eq.trans ?_ (E.view.encCoalition_singleton x.secParam x.desc 0 _).symm
     refine congrArg (encPi encBits) (funext fun _ => congrArg encDDHOTSenderViewWords ?_)
     obtain ⟨n, d, xs, ys⟩ := x
-    let q := F.order d
-    let g := F.generator d
-    let a := BitString.binaryValue aBits
-    let b := BitString.binaryValue bBits
     change _ = F.ddhOTSenderViewWords d (ddhOTSenderViewWith (xs sender)
       ⟨aBits, r₀Bits, s₀Bits, r₁Bits, s₁Bits⟩
-      ((b : ZMod q) • g, (a : ZMod q) • g - (b : ZMod q) • g))
-    simp only [ddhOTSenderSimWords, ddhOTSenderViewWords, ddhOTSenderViewWith,
-      ZMod.natCast_sub_mod_eq_neg, neg_smul, ← sub_eq_add_neg]
+      ((BitString.binaryValue bBits : ZMod (F.order d)) • F.generator d,
+        (BitString.binaryValue aBits : ZMod (F.order d)) • F.generator d -
+          (BitString.binaryValue bBits : ZMod (F.order d)) • F.generator d))
     rfl
 
 /-- The view words that `ddhOTReceiverSimProb` writes at group parameters `d` on the choice bit
@@ -325,100 +303,61 @@ private abbrev receiver : ({1} : Finset (Fin 2)) := ⟨1, Finset.mem_singleton_s
 /-- `ddhOTReceiverSimProb` is uniform strict PPT for `ddhOTEncoding`. -/
 theorem isPPT_ddhOTReceiverSimProb : F.ddhOTReceiverSimProb.IsPPT F.ddhOTEncoding := by
   let E := F.ddhOTEncoding
-  refine isPPTOn_iff_encoded.mpr ((F.isPPTOn_sampleExpBits_six
-    (n := fun x : SimInput F.ddhOTProbFamily {1} => x.secParam) (d := fun x => x.desc)
-    (encSimInput_secParam_polyTime E .id')
-    (encSimInput_desc_polyTime E .id')
+  refine F.isPPTOn_sampleExpBits_six
     (W := fun x aBits bBits rBits sBits kBits cBits =>
       encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
         encDDHOTReceiverViewWords
           (F.ddhOTReceiverSimWords x.desc (x.inputs receiver) (x.outputs receiver)
             aBits bBits rBits sBits kBits cBits))
-    fun {γ encγ x _ _ _ _ _ _} hx haBits hbBits hrBits hsBits hkBits hcBits => ?_).congr
-      fun x => ?_)
-  · have hd : ComputableInPolyTime (fun c => (x c).desc) encγ F.encDesc :=
-      encSimInput_desc_polyTime E hx
-    have hσ : ComputableInPolyTime (fun c => ((x c).inputs receiver : Bool)) encγ encBool :=
-      E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E hx) receiver
-    have hm : ComputableInPolyTime (fun c => F.encode (x c).desc ((x c).outputs receiver)) encγ
-        encBits :=
-      E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E hx) receiver
-    have hg := computableInPolyTime_encode_generator hd
-    have ha := ComputableInPolyTime.bitsBinaryValue.comp haBits
-    have hb := ComputableInPolyTime.bitsBinaryValue.comp hbBits
-    have hr := ComputableInPolyTime.bitsBinaryValue.comp hrBits
-    have hs := ComputableInPolyTime.bitsBinaryValue.comp hsBits
-    have hk := ComputableInPolyTime.bitsBinaryValue.comp hkBits
-    have hc := ComputableInPolyTime.bitsBinaryValue.comp hcBits
-    have hu := computableInPolyTime_encode_natCast_smul hd ha hg
-    have he := computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_natCast_smul hd hr hg)
-      (computableInPolyTime_encode_natCast_smul hd hs hu)
-    have hbody := computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_natCast_smul hd hb he) hm
-    have hk' := computableInPolyTime_encode_natCast_smul hd hk hg
-    have hc' := computableInPolyTime_encode_natCast_smul hd hc hg
-    exact (ComputableInPolyTime.pi fun _ => (encDDHOTReceiverViewWords_mk_polyTime hσ
-      hbBits hu (hσ.ite' hk' he) (hσ.ite' hc' hbody) (hσ.ite' he hk')
-      (hσ.ite' hbody hc')).encoding_comp).encoding_comp
-  · simp only [ddhOTReceiverSimProb, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    refine congrArg (PMF.bind _) (funext fun aBits =>
-      congrArg (PMF.bind _) (funext fun bBits =>
-        congrArg (PMF.bind _) (funext fun rBits =>
-          congrArg (PMF.bind _) (funext fun sBits =>
-            congrArg (PMF.bind _) (funext fun kBits =>
-              congrArg (PMF.bind _) (funext fun cBits => congrArg PMF.pure ?_))))))
-    refine Eq.trans ?_ (E.view.encCoalition_singleton x.secParam x.desc 1 _).symm
+    (fun hx hd hg haBits hbBits hrBits hsBits hkBits hcBits => ?_) (fun _ => rfl)
+    fun x aBits bBits rBits sBits kBits cBits => ?_
+  · have hσ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E hx) receiver
+    have hm := E.output.encCoalition_apply_polyTime (encSimInput_outputs_polyTime E hx) receiver
+    -- the receiver's output `m` enters only through `hm`
+    refine (ComputableInPolyTime.pi fun _ => (encDDHOTReceiverViewWords_mk_polyTime hσ hbBits ?_
+      (hσ.ite' ?_ ?_) (hσ.ite' ?_ (computableInPolyTime_encode_add hd ?_ hm)) (hσ.ite' ?_ ?_)
+      (hσ.ite' (computableInPolyTime_encode_add hd ?_ hm) ?_)).encoding_comp).encoding_comp <;>
+      fun_prop
+  · refine Eq.trans ?_ (E.view.encCoalition_singleton x.secParam x.desc 1 _).symm
     refine congrArg (encPi encBits) (funext fun _ => congrArg encDDHOTReceiverViewWords ?_)
     obtain ⟨n, d, xs, ys⟩ := x
-    let q := F.order d
-    let g := F.generator d
-    dsimp only
-    simp only [ddhOTReceiverSimWithCoinsOf]
     obtain ⟨σ, hσ⟩ : ∃ σ : Bool, xs receiver = σ := ⟨_, rfl⟩
     obtain ⟨m, hm⟩ : ∃ m : F.Carrier d, ys receiver = m := ⟨_, rfl⟩
-    rw [hσ, hm]
-    let a := BitString.binaryValue aBits
-    let b := BitString.binaryValue bBits
-    let r := BitString.binaryValue rBits
-    let s := BitString.binaryValue sBits
-    let k := BitString.binaryValue kBits
-    let c := BitString.binaryValue cBits
-    let e := (r : ZMod q) • g + (s : ZMod q) • (a : ZMod q) • g
-    change _ = F.ddhOTReceiverViewWords d (ddhOTReceiverViewWith σ bBits ((a : ZMod q) • g)
-      (if σ then (((k : ZMod q) • g, (c : ZMod q) • g), (e, (b : ZMod q) • e + m))
-        else ((e, (b : ZMod q) • e + m), ((k : ZMod q) • g, (c : ZMod q) • g))))
+    dsimp only; simp only [ddhOTReceiverSimWithCoinsOf]; rw [hσ, hm]
+    let q := F.order d
+    let g := F.generator d
+    let e := (BitString.binaryValue rBits : ZMod q) • g +
+      (BitString.binaryValue sBits : ZMod q) • (BitString.binaryValue aBits : ZMod q) • g
+    change _ = F.ddhOTReceiverViewWords d (ddhOTReceiverViewWith σ bBits
+      ((BitString.binaryValue aBits : ZMod q) • g)
+      (if σ then (((BitString.binaryValue kBits : ZMod q) • g,
+          (BitString.binaryValue cBits : ZMod q) • g),
+          (e, (BitString.binaryValue bBits : ZMod q) • e + m))
+        else ((e, (BitString.binaryValue bBits : ZMod q) • e + m),
+          (((BitString.binaryValue kBits : ZMod q) • g,
+            (BitString.binaryValue cBits : ZMod q) • g)))))
     cases σ <;> simp only [ddhOTReceiverSimWords, ddhOTReceiverViewWords, ddhOTReceiverViewWith,
       Bool.false_eq_true, ↓reduceIte] <;> rfl
 
 /-! ### Empty and full coalitions -/
 
-/-- Simulator for `I = ∅` (no corrupted parties): returns the unique empty view table. -/
-private def ddhOTEmptySim : SimulatorFamily F.ddhOTProbFamily ∅ :=
-  fun _ _ _ _ => pure fun i => nomatch i.2
-
-/-- `ddhOTEmptySim` is PPT for `ddhOTEncoding`. -/
-private theorem isPPT_ddhOTEmptySim : F.ddhOTEmptySim.IsPPT F.ddhOTEncoding :=
-  (ComputableInPolyTime.dpi fun i : (∅ : Finset (Fin 2)) => nomatch i.2).isPPTOn.congr fun _ => rfl
-
-/-- When no party is corrupted, `ddhOTEmptySim` reproduces `ddhOTProbProtocol`'s real joint law
-exactly. -/
-private theorem idealJoint_ddhOTProb_empty (n : ℕ) (d : F.Desc)
+/-- When no party is corrupted, `SimulatorFamily.empty` reproduces `ddhOTProbProtocol`'s real joint
+law exactly. -/
+theorem idealJoint_ddhOTProb_empty (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i) :
-    ProbComp.eval (idealJoint (otFunctionality (F.Carrier d)) ∅ (F.ddhOTEmptySim n d) x) =
+    ProbComp.eval (idealJoint (otFunctionality (F.Carrier d)) ∅
+        (SimulatorFamily.empty F.ddhOTProbFamily n d) x) =
       (F.ddhOTProbProtocol n d).realJoint noOracleWorld ∅ x := by
   simp only [ddhOTProbProtocol, evalWith_ddhOTProtocolWith, Protocol.realJoint, eval_idealJoint,
-    otFunctionality, Functionality.ofDeterministic, ddhOTEmptySim, ProbComp.eval_pure,
-    PMF.pure_bind, PMF.pure_map, PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map, id]
+    otFunctionality, Functionality.ofDeterministic, SimulatorFamily.empty, pmf_norm, Prod.map, id]
   have hconst (raw₀ : DDHOTSenderBitCoins) (bBits : List Bool) :
       (Finset.restrict ∅ (ddhOTViewsWith (F.generator d)
           (DDHOTSenderBitCoins.toSenderCoins (F.order d))
           (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) x raw₀ bBits),
         otOutputs x) =
-        ((fun i : (∅ : Finset (Fin 2)) => nomatch i.2), otOutputs x) :=
-    Prod.ext (funext fun i => nomatch i.2) rfl
-  simp only [hconst, ← PMF.bind_pure_comp, Function.comp_def, PMF.bind_const]
+        ((fun i : (∅ : Finset (Fin 2)) => isEmptyElim i), otOutputs x) :=
+    Prod.ext (funext fun i => nomatch i.property) rfl
+  simp only [hconst, PMF.bind_const]
 
 /-- Parties `0` and `1` as members of `Finset.univ`. -/
 private abbrev senderUniv : (Finset.univ : Finset (Fin 2)) := ⟨0, Finset.mem_univ 0⟩
@@ -426,7 +365,7 @@ private abbrev receiverUniv : (Finset.univ : Finset (Fin 2)) := ⟨1, Finset.mem
 
 /-- Simulator for `I = Finset.univ` (both parties corrupted): receives both parties' inputs and
 runs the honest fair-coin protocol `ddhOTProbProtocol` directly on raw bit-string coins. -/
-private noncomputable def ddhOTFullSimProb :
+@[expose] noncomputable def ddhOTFullSimProb :
     SimulatorFamily F.ddhOTProbFamily Finset.univ :=
   fun n d xI _ => do
     let c₀ ← F.sampleDDHOTSenderBitCoins n d
@@ -450,7 +389,7 @@ private def ddhOTFullSimWords (d : F.Desc) (m : F.Carrier d × F.Carrier d) (σ 
   let b := BitString.binaryValue bBits
   let u := (a : ZMod q) • g
   let v := (b : ZMod q) • g
-  let uSubV := u + ((q - b % q : ℕ) : ZMod q) • g
+  let uSubV := u - v
   let w₀ := cond σ uSubV v
   let w₁ := cond σ v uSubV
   let e₀ := (r₀ : ZMod q) • g + (s₀ : ZMod q) • u
@@ -462,97 +401,33 @@ private def ddhOTFullSimWords (d : F.Desc) (m : F.Carrier d × F.Carrier d) (σ 
       F.encode d w₀, F.encode d w₁⟩
     (fun _ => ⟨σ, bBits, F.encode d u, F.encode d e₀, F.encode d c₀, F.encode d e₁,
       F.encode d c₁⟩)
-    i.1
+    i.val
 
 /-- `ddhOTFullSimProb` is uniform strict PPT for `ddhOTEncoding`. -/
-private theorem isPPT_ddhOTFullSimProb : F.ddhOTFullSimProb.IsPPT F.ddhOTEncoding := by
+theorem isPPT_ddhOTFullSimProb : F.ddhOTFullSimProb.IsPPT F.ddhOTEncoding := by
   let E := F.ddhOTEncoding
-  refine isPPTOn_iff_encoded.mpr ((F.isPPTOn_sampleExpBits_six
-    (n := fun x : SimInput F.ddhOTProbFamily Finset.univ => x.secParam) (d := fun x => x.desc)
-    (encSimInput_secParam_polyTime E .id')
-    (encSimInput_desc_polyTime E .id')
+  refine F.isPPTOn_sampleExpBits_six
     (W := fun x aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits =>
-      encDPi (fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i.1)
+      encDPi (fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i.val)
         (F.ddhOTFullSimWords x.desc (x.inputs senderUniv) (x.inputs receiverUniv)
           aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits))
-    fun {γ encγ x aBits _ _ _ _ bBits} hx haBits hr₀Bits hs₀Bits hr₁Bits hs₁Bits hbBits =>
-      ?_).congr fun x => ?_)
-  · have hd : ComputableInPolyTime (fun c => (x c).desc) encγ F.encDesc :=
-      encSimInput_desc_polyTime E hx
-    have hm : ComputableInPolyTime (fun c => (F.encode (x c).desc ((x c).inputs senderUniv).1,
-        F.encode (x c).desc ((x c).inputs senderUniv).2)) encγ (encPair encBits encBits) :=
-      E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E hx) senderUniv
+    (fun {γ encγ x aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits}
+        hx hd hg haBits hr₀Bits hs₀Bits hr₁Bits hs₁Bits hbBits => ?_)
+    (fun _ => by simp only [ddhOTFullSimProb, sampleDDHOTSenderBitCoins, pmf_norm]; rfl)
+    fun x aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits => ?_
+  · have hm := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E hx) senderUniv
     have hσ : ComputableInPolyTime (fun c => ((x c).inputs receiverUniv : Bool)) encγ encBool :=
       E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E hx) receiverUniv
-    have hq := F.computableInPolyTime_order.comp hd
-    have hg := computableInPolyTime_encode_generator hd
-    have ha := ComputableInPolyTime.bitsBinaryValue.comp haBits
-    have hr₀ := ComputableInPolyTime.bitsBinaryValue.comp hr₀Bits
-    have hs₀ := ComputableInPolyTime.bitsBinaryValue.comp hs₀Bits
-    have hr₁ := ComputableInPolyTime.bitsBinaryValue.comp hr₁Bits
-    have hs₁ := ComputableInPolyTime.bitsBinaryValue.comp hs₁Bits
-    have hb := ComputableInPolyTime.bitsBinaryValue.comp hbBits
-    have hu := computableInPolyTime_encode_natCast_smul hd ha hg
-    have hv := computableInPolyTime_encode_natCast_smul hd hb hg
-    have huSubV := computableInPolyTime_encode_add hd hu
-      (computableInPolyTime_encode_natCast_smul hd (hq.binary_sub' (hb.binary_mod' hq)) hg)
-    have hw₀ : ComputableInPolyTime (fun c => F.encode (x c).desc
-        (cond ((x c).inputs receiverUniv : Bool)
-          ((BitString.binaryValue (aBits c) : ZMod (F.order (x c).desc)) • F.generator (x c).desc +
-            ((F.order (x c).desc - BitString.binaryValue (bBits c) % F.order (x c).desc : ℕ) :
-              ZMod (F.order (x c).desc)) • F.generator (x c).desc)
-          ((BitString.binaryValue (bBits c) : ZMod (F.order (x c).desc)) •
-            F.generator (x c).desc))) encγ encBits :=
-      .of_enc_eq (hσ.ite' huSubV hv) fun c => by
-        obtain ⟨b', hb'⟩ : ∃ b' : Bool, (x c).inputs receiverUniv = b' := ⟨_, rfl⟩
-        rw [hb']; cases b' <;> rfl
-    have hw₁ : ComputableInPolyTime (fun c => F.encode (x c).desc
-        (cond ((x c).inputs receiverUniv : Bool)
-          ((BitString.binaryValue (bBits c) : ZMod (F.order (x c).desc)) •
-            F.generator (x c).desc)
-          ((BitString.binaryValue (aBits c) : ZMod (F.order (x c).desc)) • F.generator (x c).desc +
-            ((F.order (x c).desc - BitString.binaryValue (bBits c) % F.order (x c).desc : ℕ) :
-              ZMod (F.order (x c).desc)) • F.generator (x c).desc))) encγ encBits :=
-      .of_enc_eq (hσ.ite' hv huSubV) fun c => by
-        obtain ⟨b', hb'⟩ : ∃ b' : Bool, (x c).inputs receiverUniv = b' := ⟨_, rfl⟩
-        rw [hb']; cases b' <;> rfl
-    have he₀ := computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_natCast_smul hd hr₀ hg)
-      (computableInPolyTime_encode_natCast_smul hd hs₀ hu)
-    have hc₀ := computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_add hd
-        (computableInPolyTime_encode_natCast_smul hd hr₀ hw₀)
-        (computableInPolyTime_encode_natCast_smul hd hs₀
-          (computableInPolyTime_encode_natCast_smul hd ha hw₀)))
-      hm.fst'
-    have he₁ := computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_natCast_smul hd hr₁ hg)
-      (computableInPolyTime_encode_natCast_smul hd hs₁ hu)
-    have hc₁ := computableInPolyTime_encode_add hd
-      (computableInPolyTime_encode_add hd
-        (computableInPolyTime_encode_natCast_smul hd hr₁ hw₁)
-        (computableInPolyTime_encode_natCast_smul hd hs₁
-          (computableInPolyTime_encode_natCast_smul hd ha hw₁)))
-      hm.snd'
-    refine (ComputableInPolyTime.dpi fun i => ?_).encoding_comp
-    obtain ⟨j, hj⟩ := i
+    refine (ComputableInPolyTime.dpi fun ⟨j, hj⟩ => ?_).encoding_comp
     fin_cases j
-    · exact encDDHOTSenderViewWords_mk_polyTime hm.fst' hm.snd' haBits hr₀Bits hs₀Bits hr₁Bits
-        hs₁Bits hw₀ hw₁
-    · exact encDDHOTReceiverViewWords_mk_polyTime hσ hbBits hu he₀ hc₀ he₁ hc₁
-  · simp only [ddhOTFullSimProb, sampleDDHOTSenderBitCoins, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
-    refine congrArg (PMF.bind _) (funext fun aBits =>
-      congrArg (PMF.bind _) (funext fun r₀Bits =>
-        congrArg (PMF.bind _) (funext fun s₀Bits =>
-          congrArg (PMF.bind _) (funext fun r₁Bits =>
-            congrArg (PMF.bind _) (funext fun s₁Bits =>
-              congrArg (PMF.bind _) (funext fun bBits => congrArg PMF.pure ?_))))))
-    change encDPi (fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i.1) _ =
-      encDPi (fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i.1) _
-    refine congrArg (encDPi _) (funext fun i => ?_)
+    · refine encDDHOTSenderViewWords_mk_polyTime hm.fst' hm.snd' ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> fun_prop
+    · refine encDDHOTReceiverViewWords_mk_polyTime hσ ?_ ?_ ?_
+        (computableInPolyTime_encode_add hd ?_ hm.fst') ?_
+        (computableInPolyTime_encode_add hd ?_ hm.snd') <;> fun_prop
+  · change encDPi (fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i.val) _ =
+      encDPi (fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i.val) _
+    refine congrArg (encDPi _) (funext fun ⟨j, hj⟩ => ?_)
     obtain ⟨n, d, xs, ys⟩ := x
-    obtain ⟨j, hj⟩ := i
     let q := F.order d
     let g := F.generator d
     obtain ⟨σ, hσ⟩ : ∃ σ : Bool, xs receiverUniv = σ := ⟨_, rfl⟩
@@ -562,36 +437,31 @@ private theorem isPPT_ddhOTFullSimProb : F.ddhOTFullSimProb.IsPPT F.ddhOTEncodin
           aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits ⟨0, hj⟩ =
         F.ddhOTSenderViewWords d (ddhOTSenderViewWith (xs senderUniv) c₀
           (ddhOTReceiverMsg g (xs receiverUniv) (BitString.binaryValue bBits : ZMod q)
-            ((c₀.toSenderCoins q).1 • g)))
+            ((c₀.toSenderCoins q).exponent • g)))
       rw [hσ]
       cases σ <;> simp only [ddhOTFullSimWords, ddhOTSenderViewWords, ddhOTSenderViewWith,
-        DDHOTSenderBitCoins.toSenderCoins, ddhOTReceiverMsg, Bool.false_eq_true, ↓reduceIte,
-        ZMod.natCast_sub_mod_eq_neg, neg_smul, ← sub_eq_add_neg] <;> rfl
+        DDHOTSenderBitCoins.toSenderCoins, ddhOTReceiverMsg, Bool.false_eq_true, ↓reduceIte] <;> rfl
     · change F.ddhOTFullSimWords d (xs senderUniv) (xs receiverUniv)
           aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits ⟨1, hj⟩ =
         F.ddhOTReceiverViewWords d (ddhOTReceiverViewWith (xs receiverUniv) bBits
-          ((c₀.toSenderCoins q).1 • g)
+          ((c₀.toSenderCoins q).exponent • g)
           (ddhOTSenderReplyUnchecked g (xs senderUniv) (c₀.toSenderCoins q)
             (ddhOTReceiverMsg g (xs receiverUniv) (BitString.binaryValue bBits : ZMod q)
-              ((c₀.toSenderCoins q).1 • g))))
+              ((c₀.toSenderCoins q).exponent • g))))
       rw [hσ]
       cases σ <;> simp only [ddhOTFullSimWords, ddhOTReceiverViewWords, ddhOTReceiverViewWith,
         DDHOTSenderBitCoins.toSenderCoins, ddhOTSenderReplyUnchecked, ddhOTEncryptBranch,
-        ddhOTReceiverMsg, Bool.false_eq_true, ↓reduceIte, ZMod.natCast_sub_mod_eq_neg, neg_smul,
-        ← sub_eq_add_neg] <;> rfl
+        ddhOTReceiverMsg, Bool.false_eq_true, ↓reduceIte] <;> rfl
 
 /-- When both parties are corrupted, `ddhOTFullSimProb` reproduces `ddhOTProbProtocol`'s real joint
 law exactly. -/
-private theorem idealJoint_ddhOTProb_univ (n : ℕ) (d : F.Desc)
+theorem idealJoint_ddhOTProb_univ (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i) :
     ProbComp.eval (idealJoint (otFunctionality (F.Carrier d)) Finset.univ
         (F.ddhOTFullSimProb n d) x) =
       (F.ddhOTProbProtocol n d).realJoint noOracleWorld Finset.univ x := by
-  simp only [ddhOTProbProtocol, evalWith_ddhOTProtocolWith,
-    Protocol.realJoint, eval_idealJoint, otFunctionality, Functionality.ofDeterministic,
-    ddhOTFullSimProb, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.pure_bind, PMF.pure_map, PMF.map_bind, PMF.map_comp,
-    Function.comp_def, Prod.map, id]
+  simp only [ddhOTProbProtocol, evalWith_ddhOTProtocolWith, Protocol.realJoint, eval_idealJoint,
+    otFunctionality, Functionality.ofDeterministic, ddhOTFullSimProb, pmf_norm, Prod.map, id]
   rfl
 
 /-! ### Security -/
@@ -608,11 +478,8 @@ theorem advantage_ddhOTProbSenderGame_le (setup : ℕ → PMF F.Desc)
       (F.ddhOTProbFamily.idealGame setup {0} F.ddhOTSenderSimProb Z n) ≤ 2 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, ddhOTProbProtocol,
     evalWith_ddhOTProtocolWith, Protocol.realJoint, eval_idealJoint, otFunctionality,
-    Functionality.ofDeterministic, ddhOTSenderSimProb, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, PMF.map_bind,
-    PMF.map_comp, Function.comp_def, Prod.map, id, restrict_singleton]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun d =>
-    Game.advantage_bind_le_nnreal _ _ _ fun c => ?_
+    Functionality.ofDeterministic, ddhOTSenderSimProb, pmf_norm, Prod.map, id, restrict_singleton]
+  peel_binds d c
   let q := F.order d
   let g := F.generator d
   let realMid : Game :=
@@ -620,7 +487,7 @@ theorem advantage_ddhOTProbSenderGame_le (setup : ℕ → PMF F.Desc)
       (PMF.uniformOfFintype (ZMod q)).bind fun b =>
         ProbComp.eval (Z.guess n d c.state
           (singletonView (ddhOTSenderViewWith (c.inputs 0) raw₀
-            (ddhOTReceiverMsg g (c.inputs 1) b ((raw₀.toSenderCoins q).1 • g))),
+            (ddhOTReceiverMsg g (c.inputs 1) b ((raw₀.toSenderCoins q).exponent • g))),
             otOutputs c.inputs))
   let idealMid : Game :=
     (ProbComp.eval (F.sampleDDHOTSenderBitCoins n d)).bind fun raw₀ =>
@@ -631,37 +498,24 @@ theorem advantage_ddhOTProbSenderGame_le (setup : ℕ → PMF F.Desc)
   have hmid : realMid = idealMid := by
     have h := idealJoint_ddhOT_sender_with (C₁ := List Bool) g q
       (F.sampleDDHOTSenderBitCoins n d) (DDHOTSenderBitCoins.toSenderCoins q) c.inputs
-    simpa only [realMid, idealMid, PMF.bind_bind, PMF.bind_map, Function.comp_def] using
+    simpa only [realMid, idealMid, pmf_norm] using
       congrArg (fun p => p.bind (Z.guess n d c.state · |>.eval)) h.symm
-  have h1 : Game.advantage
-      ((ProbComp.eval (F.sampleDDHOTSenderBitCoins n d)).bind fun raw₀ =>
-        (ProbComp.eval (F.sampleExpBits n d)).bind fun bBits =>
-          ProbComp.eval (Z.guess n d c.state
-            (singletonView (ddhOTViewsWith g (DDHOTSenderBitCoins.toSenderCoins q)
-              (fun bs => (BitString.binaryValue bs : ZMod q)) c.inputs raw₀ bBits 0),
-              otOutputs c.inputs))) realMid ≤ 1 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal _ _ _ fun raw₀ =>
-      F.advantage_bind_sampleExpBits_le n d fun b =>
-        ProbComp.eval (Z.guess n d c.state
-          (singletonView (ddhOTSenderViewWith (c.inputs 0) raw₀
-            (ddhOTReceiverMsg g (c.inputs 1) b ((raw₀.toSenderCoins q).1 • g))),
-            otOutputs c.inputs))
-  have h2 : Game.advantage idealMid
-      ((ProbComp.eval (F.sampleDDHOTSenderBitCoins n d)).bind fun raw₀ =>
-        (ProbComp.eval (F.sampleExpBits n d)).bind fun bBits =>
-          ProbComp.eval (Z.guess n d c.state
-            (ddhOTSenderSimWithCoinsOf (C₁ := List Bool) g (DDHOTSenderBitCoins.toSenderCoins q)
-              raw₀ (BitString.binaryValue bBits : ZMod q) (Finset.restrict {0} c.inputs),
-              otOutputs c.inputs))) ≤ 1 / 2 ^ n := by
+  game_trans [realMid, idealMid] using [_, hmid, _]
+  · refine (?_ : _ ≤ (1 : ℝ≥0) / 2 ^ n)
+    peel_binds raw₀
+    exact F.advantage_bind_sampleExpBits_le n d fun b =>
+      ProbComp.eval (Z.guess n d c.state
+        (singletonView (ddhOTSenderViewWith (c.inputs 0) raw₀
+          (ddhOTReceiverMsg g (c.inputs 1) b ((raw₀.toSenderCoins q).exponent • g))),
+          otOutputs c.inputs))
+  · refine (?_ : _ ≤ (1 : ℝ≥0) / 2 ^ n)
     rw [Game.advantage_comm]
-    exact Game.advantage_bind_le_nnreal _ _ _ fun raw₀ =>
-      F.advantage_bind_sampleExpBits_le n d fun b =>
-        ProbComp.eval (Z.guess n d c.state
-          (ddhOTSenderSimWithCoinsOf (C₁ := List Bool) g (DDHOTSenderBitCoins.toSenderCoins q)
-            raw₀ b (Finset.restrict {0} c.inputs), otOutputs c.inputs))
-  calc _ ≤ (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n :=
-        (Game.advantage_triangle _ realMid _).trans (add_le_add h1 (hmid ▸ h2))
-    _ = 2 / 2 ^ n := by rw [← add_div, one_add_one_eq_two]
+    peel_binds raw₀
+    exact F.advantage_bind_sampleExpBits_le n d fun b =>
+      ProbComp.eval (Z.guess n d c.state
+        (ddhOTSenderSimWithCoinsOf (C₁ := List Bool) g (DDHOTSenderBitCoins.toSenderCoins q)
+          raw₀ b (Finset.restrict {0} c.inputs), otOutputs c.inputs))
+  · exact le_of_eq (by ring)
 
 /-- Step toward the corrupted-sender case of [BonehShoup2023], Section 23.5.7.2, Theorem 23.7
 (pp. 1058, 1060), not the cited result: this proves two-stage stand-alone
@@ -686,14 +540,10 @@ theorem advantage_ddhOTProbReceiverGame_le (setup : ℕ → PMF F.Desc)
         (F.ddhOTProbFamily.idealGame setup {1} F.ddhOTReceiverSimProb Z n) ≤
       Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
         (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) + 14 / 2 ^ n := by
-  calc _ ≤ (Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n)
-          (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) + 9 / 2 ^ n) +
-        5 / 2 ^ n :=
-      (Game.advantage_triangle _ _ _).trans (add_le_add
-        (F.advantage_ddhOTReceiverGame_le setup Z n)
-        (ProtocolFamily.advantage_idealGame_le
-          (F.advantage_bind_ddhOTReceiverSimProb_le n) Z))
-    _ = _ := by ring
+  refine ((Game.advantage_triangle _ _ _).trans (add_le_add
+    (F.advantage_ddhOTReceiverGame_le setup Z n)
+    (ProtocolFamily.advantage_idealGame_le
+      (F.advantage_bind_ddhOTReceiverSimProb_le n) Z))).trans_eq (by ring)
 
 /-- Step toward [BonehShoup2023], Section 23.5.7.2, Theorem 23.7 (p. 1058), not the cited result:
 this proves two-stage stand-alone `ProtocolFamily.SemiHonestSecure` for the checked
@@ -706,7 +556,7 @@ Under `F.DDH setup`, `F.ddhOTProbFamily`—whose parties draw raw fair-coin bit 
 (p. 1059) and [Lindell2017], Section 4.2, Definition 4.1 (p. 7)—satisfies
 `ProtocolFamily.SemiHonestSecure` across every static coalition `I : Finset (Fin 2)` with
 certified uniform strict-PPT simulators and DDH reduction:
-* `I = ∅` (no corruption): exact simulation (`ddhOTEmptySim`, advantage `0`);
+* `I = ∅` (no corruption): exact simulation (`SimulatorFamily.empty`, advantage `0`);
 * `I = {0}` (corrupted sender): unconditional statistical simulation (`ddhOTSenderSimProb`,
   advantage `≤ 2 / 2 ^ n`);
 * `I = {1}` (corrupted receiver): computational simulation (`ddhOTReceiverSimProb`) via the
@@ -715,20 +565,93 @@ certified uniform strict-PPT simulators and DDH reduction:
 theorem DDH.ddhOTProbFamily_semiHonestSecure {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDDH : F.DDH setup) (I : Finset (Fin 2)) :
     F.ddhOTProbFamily.SemiHonestSecure setup I F.ddhOTEncoding := by
-  have hcases : I = ∅ ∨ I = {0} ∨ I = {1} ∨ I = Finset.univ := by
-    by_cases h0 : (0 : Fin 2) ∈ I <;> by_cases h1 : (1 : Fin 2) ∈ I
-    · right; right; right; ext i; fin_cases i <;> simp [h0, h1]
-    · right; left; ext i; fin_cases i <;> simp [h0, h1]
-    · right; right; left; ext i; fin_cases i <;> simp [h0, h1]
-    · left; ext i; fin_cases i <;> simp [h0, h1]
-  rcases hcases with rfl | rfl | rfl | rfl
+  have hcases : ∀ J : Finset (Fin 2), J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by decide
+  rcases hcases I with rfl | rfl | rfl | rfl
   · exact ProtocolFamily.SemiHonestSecure.of_perfect
-      F.isPPT_ddhOTEmptySim F.idealJoint_ddhOTProb_empty
+      (SimulatorFamily.isPPT_empty _) F.idealJoint_ddhOTProb_empty
   · exact F.ddhOTProbFamily_semiHonestSecure_sender setup
   · refine ⟨F.ddhOTReceiverSimProb, F.isPPT_ddhOTReceiverSimProb, fun Z hZ => ?_⟩
     have hB := hDDH _ (F.isPPT_ddhOTReceiverToDDHDistinguisher hZ)
     negligible using F.advantage_ddhOTProbReceiverGame_le setup Z
   · exact ProtocolFamily.SemiHonestSecure.of_perfect
       F.isPPT_ddhOTFullSimProb F.idealJoint_ddhOTProb_univ
+
+/-! ### All-coalition simulator dispatcher and pointwise sender bound -/
+
+/-- All-4-coalition simulator dispatcher for fair-coin `F.ddhOTProbProtocol n d`, reusing
+`ddhOTReceiverSimProb`, `ddhOTSenderSimProb`, `ddhOTFullSimProb`, and `SimulatorFamily.empty`. -/
+noncomputable def ddhOTProbSimAll (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+  if h1 : J = {1} then h1 ▸ F.ddhOTReceiverSimProb n d
+  else if h0 : J = {0} then h0 ▸ F.ddhOTSenderSimProb n d
+  else if hu : J = Finset.univ then hu ▸ F.ddhOTFullSimProb n d
+  else
+    ((show ∀ K : Finset (Fin 2), K ≠ {1} → K ≠ {0} → K ≠ Finset.univ → K = ∅ by decide)
+      J h1 h0 hu) ▸ SimulatorFamily.empty F.ddhOTProbFamily n d
+
+/-- Receiver-coalition branch of `ddhOTProbSimAll`. -/
+@[simp] theorem ddhOTProbSimAll_receiver (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    F.ddhOTProbSimAll n d {1} = F.ddhOTReceiverSimProb n d := by
+  simp [ddhOTProbSimAll]
+
+/-- Sender-coalition branch of `ddhOTProbSimAll`. -/
+@[simp] theorem ddhOTProbSimAll_sender (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    F.ddhOTProbSimAll n d {0} = F.ddhOTSenderSimProb n d := by
+  simp [ddhOTProbSimAll, show ({0} : Finset (Fin 2)) ≠ {1} by decide]
+
+/-- Full-coalition branch of `ddhOTProbSimAll`. -/
+@[simp] theorem ddhOTProbSimAll_univ (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    F.ddhOTProbSimAll n d Finset.univ = F.ddhOTFullSimProb n d := by
+  simp [ddhOTProbSimAll, show (Finset.univ : Finset (Fin 2)) ≠ {1} by decide,
+    show (Finset.univ : Finset (Fin 2)) ≠ {0} by decide]
+
+/-- Empty-coalition branch of `ddhOTProbSimAll`. -/
+@[simp] theorem ddhOTProbSimAll_empty (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    F.ddhOTProbSimAll n d ∅ = SimulatorFamily.empty F.ddhOTProbFamily n d := by
+  simp [ddhOTProbSimAll, show (∅ : Finset (Fin 2)) ≠ {1} by decide,
+    show (∅ : Finset (Fin 2)) ≠ {0} by decide,
+    show (∅ : Finset (Fin 2)) ≠ Finset.univ by decide]
+
+/-- For every coalition `J ∉ {{0}, {1}}`, `F.ddhOTProbSimAll n d J` reproduces the real joint
+distribution of `F.ddhOTProbProtocol n d` identically. -/
+theorem idealJoint_ddhOTProbSimAll_eq_realJoint_of_ne (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) {J : Finset (Fin 2)} (h1 : J ≠ {1}) (h0 : J ≠ {0})
+    (x : (i : Fin 2) → OTIn (F.Carrier d) i) :
+    ProbComp.eval (idealJoint (otFunctionality (F.Carrier d)) J (F.ddhOTProbSimAll n d J) x) =
+      (F.ddhOTProbProtocol n d).realJoint noOracleWorld J x := by
+  by_cases hu : J = Finset.univ
+  · subst hu
+    rw [ddhOTProbSimAll_univ]
+    exact F.idealJoint_ddhOTProb_univ n d x
+  · obtain rfl : J = ∅ :=
+      (show ∀ K : Finset (Fin 2), K ≠ {1} → K ≠ {0} → K ≠ Finset.univ → K = ∅ by decide)
+        J h1 h0 hu
+    rw [ddhOTProbSimAll_empty]
+    exact F.idealJoint_ddhOTProb_empty n d x
+
+/-- Pointwise statistical sender privacy of `F.ddhOTProbProtocol n d` (`≤ 2 / 2 ^ n`), derived
+directly from `F.advantage_ddhOTProbSenderGame_le`. -/
+theorem semiHonestAdvantage_ddhOTProb_sender_le (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (x : (i : Fin 2) → OTIn (F.Carrier d) i)
+    (D : ((i : ({0} : Finset (Fin 2))) →
+        PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (ddhOTSchedule (F.Carrier d)) i) ×
+      ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool) :
+    semiHonestAdvantage (F.ddhOTProbProtocol n d) noOracleWorld (otFunctionality (F.Carrier d))
+      {0} (F.ddhOTSenderSimProb n d) x D ≤ 2 / 2 ^ n := by
+  classical
+  let Z : Environment F.ddhOTProbFamily {0} :=
+    { choose := fun _ d' =>
+        if h : d' = d then pure ⟨h ▸ x, []⟩
+        else pure ⟨Fin.cases (motive := fun i => OTIn (F.Carrier d') i)
+          (0, 0) (fun _ => false), []⟩
+      guess := fun _ d' _ r =>
+        if h : d' = d then D (h ▸ r) else pure false }
+  have h := F.advantage_ddhOTProbSenderGame_le (fun _ => PMF.pure d) Z n
+  rw [Game.advantage_comm] at h
+  simpa only [ProtocolFamily.realGame, ProtocolFamily.idealGame,
+    PrimeOrderGroupFamily.ddhOTProbFamily, semiHonestAdvantage, Z, pmf_norm, ↓reduceDIte] using h
 
 end Cslib.Crypto.PrimeOrderGroupFamily

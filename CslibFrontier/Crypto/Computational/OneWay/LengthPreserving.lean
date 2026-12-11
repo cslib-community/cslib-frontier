@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Length-preserving one-way functions
@@ -70,17 +68,15 @@ def fit (k : ℕ) (word : List Bool) : List Bool :=
 /-- Fitting always produces exactly `k` bits. -/
 @[simp]
 theorem length_fit (k : ℕ) (word : List Bool) : (fit k word).length = k := by
-  simp only [fit, BitString.padWord, List.length_take, List.length_append, length_frame,
-    List.length_replicate]
-  omega
+  enc_len [fit, BitString.padWord, List.length_take]
 
 /-- Words with `2 |word| + 1 ≤ k` are determined by their fitted form. -/
 theorem word_eq_of_fit_eq {k : ℕ} {word word' : List Bool} (hword : 2 * word.length + 1 ≤ k)
     (hword' : 2 * word'.length + 1 ≤ k) (h : fit k word = fit k word') : word = word' := by
-  simp only [fit, BitString.padWord, List.take_append, length_frame,
-    List.take_of_length_le (show (frame word).length ≤ k by rwa [length_frame]),
-    List.take_of_length_le (show (frame word').length ≤ k by rwa [length_frame])] at h
-  exact (frame_append_inj h).1
+  simp only [fit, BitString.padWord, List.take_append, length_delimit,
+    List.take_of_length_le (show (delimit word).length ≤ k by rwa [length_delimit]),
+    List.take_of_length_le (show (delimit word').length ≤ k by rwa [length_delimit])] at h
+  exact (delimit_append_inj h).1
 
 /-! ### The construction -/
 
@@ -109,20 +105,13 @@ theorem two_mul_length_reindex_add_one_le {g : List Bool → List Bool} {L : ℕ
     (hg : ∀ x, (g x).length = L x.length) {x : List Bool} (hx : schedule L 0 ≤ x.length) :
     2 * (OneWayReindex.reindex (schedule L) (core g) x).length + 1 ≤ x.length := by
   set n := GeneratorReindex.parameter (schedule L) x.length
-  have hfits : schedule L n ≤ x.length := GeneratorReindex.parameter_fits hx
-  have hn : n ≤ schedule L n := by unfold schedule; omega
+  have hfits : 4 * n + 2 * L n + 3 ≤ x.length := GeneratorReindex.parameter_fits hx
   have hcore : (core g n (x.take (schedule L n))).length = L n := by
-    simp only [core, hg, List.take_take, List.length_take]
+    simp only [core, hg, List.take_take, List.length_take, schedule]
     congr 1
     omega
-  have hlen : (OneWayReindex.reindex (schedule L) (core g) x).length = 2 * n + 1 + L n := by
-    change (OneWayReindex.wrappedImage n (core g n (x.take (schedule L n)))).length = _
-    simp only [OneWayReindex.wrappedImage, length_encPair]
-    rw [show (encBits (core g n (x.take (schedule L n)))).length = L n from hcore,
-      show (encUnary n).length = n from List.length_replicate]
-  rw [hlen]
-  unfold schedule at hfits
-  omega
+  change 2 * (OneWayReindex.wrappedImage n (core g n (x.take (schedule L n)))).length + 1 ≤ x.length
+  enc_len [OneWayReindex.wrappedImage, hcore]
 
 /-- **Inversion reduction.** At every length `M ≥ m(0)`, an inverter for the length-preserving
 function inverts the reindexed function at least as well once its challenge is fitted into `M`
@@ -134,24 +123,18 @@ theorem inversion_le {g : List Bool → List Bool} {L : ℕ → ℕ}
       Game.succProbability (ProbComp.eval (inversionGame
         (OneWayReindex.reindex (schedule L) (core g)) (fun n image => adversary n (fit n image))
         M)) := by
-  apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
   simp only [inversionGame, inversionExperiment, ProbComp.eval_bind, BitString.eval_sampleList]
-  apply PMF.bind_apply_mono_on_support _ true
-  intro input hinput
+  refine Game.succProbability_bind_mono_on_support _ fun input hinput => ?_
   have hlen : input.length = M := BitString.length_of_mem_support_uniformList hinput
   simp only [lengthPreserving, hlen]
-  apply PMF.bind_apply_mono_on_support _ true
-  intro candidate _
-  simp only [ProbComp.eval_pure, PMF.pure_apply]
+  refine Game.succProbability_bind_mono_on_support _ fun candidate _ => ?_
+  simp only [ProbComp.eval_pure, Game.succProbability, PMF.pure_apply]
   by_cases h : fit candidate.length (OneWayReindex.reindex (schedule L) (core g) candidate) =
       fit M (OneWayReindex.reindex (schedule L) (core g) input)
   · have hc : candidate.length = M := by simpa using congrArg List.length h
-    have hcand := two_mul_length_reindex_add_one_le hg (x := candidate) (by omega)
-    have hinput := two_mul_length_reindex_add_one_le hg (x := input) (by omega)
-    rw [hc] at h hcand
-    rw [hlen] at hinput
-    rw [word_eq_of_fit_eq hcand hinput h]
-    simp [hc]
+    have hcand := hc ▸ two_mul_length_reindex_add_one_le hg (x := candidate) (by omega)
+    have hinput' := hlen ▸ two_mul_length_reindex_add_one_le hg (x := input) (by omega)
+    simp [hc, word_eq_of_fit_eq hcand hinput' (hc ▸ h)]
   · simp [h]
 
 /-- The parameter-indexed game for `core g` is the inversion game for `g` against the inverter
@@ -182,28 +165,22 @@ theorem OneWayLengthPreserving.oneWay {g : List Bool → List Bool} {L : ℕ →
     unfold schedule
     fun_prop
   have hcore : ComputableInPolyTime (fun p : ℕ × List Bool => core g p.1 p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
     have := hg.polyTime
     unfold core
     fun_prop
   have hreindex : OneWay (OneWayReindex.reindex (schedule L) (core g)) :=
     OneWayReindex.oneWay hm (fun n => by unfold schedule; omega) hcore fun adversary hPPT => by
-      have htrunc : IsPPT encBits (fun n image => List.take n <$> adversary n image) :=
-        IsPPTOn.map_with (f := fun (p : ℕ × List Bool) (c : List Bool) => c.take p.1) hPPT.on
-          (by fun_prop)
+      have htrunc : IsPPT encBits (fun n image => List.take n <$> adversary n image) := by
+        realize_ppt
       simpa only [eval_familyInversionGame_core] using hg.inversion_negligible _ htrunc
   refine OneWay.of_inversion_negligible ?_ fun adversary hPPT => ?_
   · have := OneWayReindex.computableInPolyTime_reindex hm hcore
-    unfold lengthPreserving fit
-    fun_prop
+    realize_ppt [lengthPreserving, fit]
   · have hfit : IsPPT encBits (fun n image => adversary n (fit n image)) := by
-      refine IsPPTOn.isPPT (hPPT.preprocess (parameter := Prod.fst)
-        (auxiliary := fun p : ℕ × List Bool => fit p.1 p.2) ?_ ?_)
-      · fun_prop
-      · unfold fit
-        fun_prop
+      realize_ppt [fit]
     exact negligible_of_eventually_le (hreindex.inversion_negligible _ hfit)
-      (eventually_ge_atTop (schedule L 0) |>.mono fun M hM => inversion_le hlen adversary hM)
+      ((eventually_ge_atTop (schedule L 0)).mono fun M hM => inversion_le hlen adversary hM)
 
 /-- **[Goldreich, Exercise 7.1][Goldreich2007DraftR4]**: if one-way functions exist, then
 length-preserving one-way functions exist. From any one-way function `f` we obtain a one-way

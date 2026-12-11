@@ -14,11 +14,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Counter-stateful MACs from nonce-based MACs
@@ -35,7 +39,7 @@ the signing oracle of a dedicated game, as for `IndexedSignatureScheme.counterEu
 
 The counter signing oracle (`counterSigningOracle`) at security parameter `n` holds the counter
 and the issued triples. While `j < 2 ^ L`, it tags a requested `M.msgLen n`-bit message under the
-`j`-th nonce, answers with the word `encPair encBits encBits (nonce, tag)`, records
+`j`-th nonce, answers with the word `encProd encBits encBits (nonce, tag)`, records
 `((msg, nonce), tag)` and advances. It answers a request of any other length, and every request
 once the counter is spent, with the empty word, recording nothing; a refused request uses no
 counter value. In `counterSufCmaGame`, the forger outputs a nonce-tagged message
@@ -63,7 +67,6 @@ honest tags never exceed, so that the reduction is strict oracle PPT for every e
 
 ## Main results
 
-* `Cslib.Crypto.NonceMACScheme.exists_sign_length_bound`: tags have polynomially bounded length.
 * `Cslib.Crypto.NonceMACScheme.succProbability_counterSufCmaGame_le`: the exact bound.
 * `Cslib.Crypto.NonceMACScheme.isOraclePPT_counterForger`: the reduction is efficient.
 * `Cslib.Crypto.NonceMACScheme.SUFCMA.counterSufCma`: nonce-based SUF-CMA security gives
@@ -84,25 +87,6 @@ open scoped NNReal ENNReal
 
 namespace NonceMACScheme
 
-/-- Tags have polynomially bounded length: some plain polynomial-time `bound n ℓ` bounds every tag
-on an `ℓ`-bit message under a `M.nonceLen n`-bit nonce and a key sampled at parameter `n`. -/
-theorem exists_sign_length_bound (M : NonceMACScheme) :
-    ∃ bound : ℕ → ℕ → ℕ,
-      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encPair encUnary encUnary) encUnary ∧
-      ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg nonce,
-        nonce.length = M.nonceLen n → ∀ tag ∈ (ProbComp.eval (M.sign sk msg nonce)).support,
-          tag.length ≤ bound n msg.length := by
-  obtain ⟨ck, dk, hlenk⟩ := M.keyGen_ppt.length_le
-  obtain ⟨cs, ds, hlens⟩ := M.sign_ppt.length_le
-  have hnonce := M.nonceLen_polyTime
-  refine ⟨fun n ℓ => cs * (2 * (ck * (n + 1) ^ dk) + 2 * ℓ + M.nonceLen n + 4) ^ ds,
-    by fun_prop, fun n sk hsk msg nonce hnonceLen tag htag => ?_⟩
-  have hkeyLen := hlenk n sk hsk
-  simp only [encUnary_apply, List.length_replicate, encBits_apply] at hkeyLen
-  have htagLen := hlens (sk, msg, nonce) tag htag
-  simp only [length_encPair, encBits_apply] at htagLen
-  exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
-
 variable (M : NonceMACScheme)
 
 /-! ### The counter signing oracle and its game -/
@@ -110,7 +94,7 @@ variable (M : NonceMACScheme)
 /-- The counter signing oracle at security parameter `n`. Its state is the number `j` of tags
 issued so far and the issued triples `((msg, nonce), tag)`, most recent first. While
 `j < 2 ^ M.nonceLen n`, a requested `M.msgLen n`-bit message is tagged under the nonce
-`BitString.lowBits (M.nonceLen n) j`, the reply is the word `encPair encBits encBits (nonce, tag)`,
+`BitString.lowBits (M.nonceLen n) j`, the reply is the word `encProd encBits encBits (nonce, tag)`,
 and the state advances. A request of any other length, and every request once the counter is
 spent, receives the empty word and changes nothing. -/
 @[expose] def counterSigningOracle (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
@@ -118,7 +102,7 @@ spent, receives the empty word and changes nothing. -/
   if state.1 < 2 ^ M.nonceLen n && request.2.length == M.msgLen n then do
     let nonce := BitString.lowBits (M.nonceLen n) state.1
     let tag ← M.sign sk request.2 nonce
-    return (encPair encBits encBits (nonce, tag),
+    return (encProd encBits encBits (nonce, tag),
       (state.1 + 1, ((request.2, nonce), tag) :: state.2))
   else
     return ([], state)
@@ -175,15 +159,15 @@ variable (M) in
 /-- The nonce forger's answer to a counter forger's signing request, with the counter `j` as its
 state: below `2 ^ M.nonceLen n` and on a `M.msgLen n`-bit message, tag the message under the
 `j`-th nonce by one external query, truncate the reply to `bound n msg.length` bits, answer with
-the word `encPair encBits encBits (nonce, tag)` and advance; otherwise answer the empty word and
+the word `encProd encBits encBits (nonce, tag)` and advance; otherwise answer the empty word and
 keep the counter, as the counter signing oracle does. -/
 def counterHandler (n : ℕ) (bound : ℕ → ℕ → ℕ) (request : Unit × List Bool) :
     StateT ℕ (WordOracleComp Unit) (List Bool) := fun j =>
   if j < 2 ^ M.nonceLen n && request.2.length == M.msgLen n then
-    (fun tag => (encPair encBits encBits (BitString.lowBits (M.nonceLen n) j, tag), j + 1)) <$>
+    (fun tag => (encProd encBits encBits (BitString.lowBits (M.nonceLen n) j, tag), j + 1)) <$>
       (List.take (bound n request.2.length) <$>
         ProbOracleComp.query
-          ((), encPair encBits encBits (request.2, BitString.lowBits (M.nonceLen n) j)))
+          ((), encProd encBits encBits (request.2, BitString.lowBits (M.nonceLen n) j)))
   else
     pure ([], j)
 
@@ -218,20 +202,18 @@ private theorem jointOracle_eq {n : ℕ} {sk : List Bool} {bound : ℕ → ℕ �
       ∀ tag ∈ (ProbComp.eval (M.sign sk msg nonce)).support, tag.length ≤ bound n msg.length) :
     jointOracle M n sk bound =
       fun q state => ProbComp.eval (M.counterSigningOracle n sk q state) := by
-  have hmapApply : ∀ {σ β γ : Type} (f : β → γ) (p : StateT σ PMF β) (state : σ),
-      (f <$> p) state = (p state).map (fun r => (f r.1, r.2)) := fun _ _ _ => rfl
-  funext q state
-  obtain ⟨⟨⟩, w⟩ := q
-  obtain ⟨j, issued⟩ := state
+  have hmapApply : ∀ {σ β γ : Type} (f : β → γ) (p : StateT σ PMF β) (s : σ),
+      (f <$> p) s = (p s).map fun r => (f r.1, r.2) := fun _ _ _ => rfl
+  funext ⟨⟨⟩, w⟩ ⟨j, issued⟩
   by_cases hj : (decide (j < 2 ^ M.nonceLen n) && w.length == M.msgLen n) = true
-  · have hw : (w.length == M.msgLen n) = true := (Bool.and_eq_true _ _).mp hj |>.2
-    simp only [jointOracle, counterHandler, counterSigningOracle, StateT.run, hj, ↓reduceIte]
+  · simp only [jointOracle, counterHandler, counterSigningOracle, StateT.run, hj, ↓reduceIte]
     simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query, hmapApply,
-      signingPairOracle, encPair_apply, encBits_apply, unframe_frame_append,
-      dropFrame_frame_append, hw, BitString.length_lowBits, beq_self_eq_true, Bool.and_self,
-      ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
-    rw [List.take_of_length_le (hbound w _ (BitString.length_lowBits _ _) tag htag)]
+      signingPairOracle, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, ((Bool.and_eq_true _ _).mp hj).2, BitString.length_lowBits,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map]
+    exact PMF.bind_congr_on_support _ _ _ fun tag htag => by
+      rw [List.take_of_length_le (hbound w _ (BitString.length_lowBits _ _) tag htag)]
   · simp only [jointOracle, counterHandler, counterSigningOracle, StateT.run, hj,
       Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure, ProbComp.eval_pure]
     exact PMF.pure_map _ _
@@ -280,19 +262,15 @@ private theorem eval_sufCmaGame_counterForger {bound : ℕ → ℕ → ℕ} {n :
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
             (fun q state => ProbComp.eval (M.counterSigningOracle n sk q state)))
               (adversary n [])).run (0, [])).map (nonceWin M n sk) := by
-  have hfused : ProbComp.eval (M.sufCmaGame (M.counterForger bound adversary) n) =
-      (ProbComp.eval (M.keyGen n)).bind fun sk =>
-        ((OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-            (jointOracle M n sk bound)) (adversary n [])).run (0, [])).map (nonceWin M n sk) := by
-    simp only [sufCmaGame, counterForger, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, OracleComp.interpret_pure,
-      StateT.run_bind, StateT.run_pure, ProbOracleComp.run_interpret_run_interpret, PMF.bind_map,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  trans (ProbComp.eval (M.keyGen n)).bind fun sk =>
+    ((OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
+        (jointOracle M n sk bound)) (adversary n [])).run (0, [])).map (nonceWin M n sk)
+  · simp only [sufCmaGame, counterForger, ProbOracleComp.eval_run_interpret,
+      OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+      ProbOracleComp.run_interpret_run_interpret, pmf_norm]
     rfl
-  rw [hfused]
-  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  rw [jointOracle_eq (hbound sk hsk)]
+  · exact PMF.bind_congr_on_support _ _ _ fun sk hsk => by rw [jointOracle_eq (hbound sk hsk)]
 
 /-- The issued nonces of every run of the counter signing oracle are the nonces of the counters
 issued so far, and the counter never passes `2 ^ M.nonceLen n`; so they are pairwise distinct. -/
@@ -305,30 +283,23 @@ private theorem nodup_of_mem_support_run_counterSigningOracle {n : ℕ} {sk : Li
           (adversary n [])).run (0, [])).support) :
     (issued.map (fun ((_, issuedNonce), _) => issuedNonce)).Nodup := by
   rw [← ProbOracleComp.runWith_eq_run_interpret] at hr
-  have hinv : counter ≤ 2 ^ M.nonceLen n ∧
+  have hinv := ProbOracleComp.runWith_invariant
+    (fun q state => ProbComp.eval (M.counterSigningOracle n sk q state))
+    (fun (counter, issued) => counter ≤ 2 ^ M.nonceLen n ∧
       issued.map (fun ((_, issuedNonce), _) => issuedNonce) =
-        ((List.range counter).map (BitString.lowBits (M.nonceLen n))).reverse := by
-    refine ProbOracleComp.runWith_invariant
-      (fun q state => ProbComp.eval (M.counterSigningOracle n sk q state))
-      (fun (counter, issued) => counter ≤ 2 ^ M.nonceLen n ∧
-        issued.map (fun ((_, issuedNonce), _) => issuedNonce) =
-          ((List.range counter).map (BitString.lowBits (M.nonceLen n))).reverse)
-      ?_ (adversary n []) (0, []) (by simp) result (counter, issued) hr
-    rintro ⟨⟨⟩, w⟩ ⟨j, issued⟩ ⟨hjle, hissued⟩ a ⟨j', issued'⟩ hmem
-    by_cases hj : (decide (j < 2 ^ M.nonceLen n) && w.length == M.msgLen n) = true
-    · simp only [counterSigningOracle, hj, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      obtain ⟨tag, -, -, rfl, rfl⟩ := hmem
-      refine ⟨(decide_eq_true_iff.mp ((Bool.and_eq_true _ _).mp hj).1), ?_⟩
-      simp [hissued, List.range_succ]
-    · simp only [counterSigningOracle, hj, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      obtain ⟨-, rfl, rfl⟩ := hmem
-      exact ⟨hjle, hissued⟩
+        ((List.range counter).map (BitString.lowBits (M.nonceLen n))).reverse)
+    (fun ⟨⟨⟩, w⟩ ⟨j, issued⟩ ⟨hjle, hissued⟩ _ ⟨_, _⟩ hmem => by
+      by_cases hj : (decide (j < 2 ^ M.nonceLen n) && w.length == M.msgLen n) = true
+      · supp_cases hmem [counterSigningOracle, hj]
+        exact ⟨decide_eq_true_iff.mp ((Bool.and_eq_true _ _).mp hj).1,
+          by simp [hissued, List.range_succ]⟩
+      · supp_cases hmem [counterSigningOracle, hj, Bool.false_eq_true]
+        exact ⟨hjle, hissued⟩)
+    (adversary n []) (0, []) (by simp) result (counter, issued) hr
   rw [hinv.2]
-  refine List.nodup_reverse.mpr (List.nodup_range.map_on fun a ha b hb hab => ?_)
-  exact BitString.lowBits_injective_of_lt
-    ((List.mem_range.mp ha).trans_le hinv.1) ((List.mem_range.mp hb).trans_le hinv.1) hab
+  exact List.nodup_reverse.mpr (List.nodup_range.map_on fun a ha b hb =>
+    BitString.lowBits_injective_of_lt
+      ((List.mem_range.mp ha).trans_le hinv.1) ((List.mem_range.mp hb).trans_le hinv.1))
 
 /-! ### The exact bound -/
 
@@ -361,54 +332,33 @@ theorem succProbability_counterSufCmaGame_le {bound : ℕ → ℕ → ℕ} {n : 
 for every polynomial-time bound. -/
 private theorem isOraclePPTOn_counterHandler {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary) :
+      (encProd encUnary encUnary) encUnary) :
     IsOraclePPTOn
-      (encPair (encPair encUnary encBits) (encPair (encPair (encFinEnum Unit) encBits) encUnary))
-      (encPair encBits encUnary)
+      (encProd (encProd encUnary encBits) (encProd (encProd (encFinEnum Unit) encBits) encUnary))
+      (encProd encBits encUnary)
       (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × ℕ) =>
         M.counterHandler pair.1.1 bound pair.2.1 pair.2.2) := by
   have hnonce := M.nonceLen_polyTime
-  unfold counterHandler
-  exact IsOraclePPTOn.ite (by fun_prop)
-    ((IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)).map_with (by fun_prop))
-    (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
-
-/-- The counter handler's reply and counter growth are bounded by the truncation bound and the
-nonce length, whatever the external oracle answers. -/
-private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × List Bool)
-    (request : Unit × List Bool) (j : ℕ) {result : List Bool × ℕ}
-    (hresult : result ∈ OracleComp.support (M.counterHandler c.1 bound request j)) :
-    result.1.length ≤ bound c.1 request.2.length + 2 * M.nonceLen c.1 + 2 ∧
-      (encUnary result.2).length ≤
-        (encUnary j).length + (bound c.1 request.2.length + 2 * M.nonceLen c.1 + 2) := by
-  unfold counterHandler at hresult
-  split_ifs at hresult with hj
-  · obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
-    have htake := List.length_take_le (bound c.1 request.2.length) raw
-    simp only [length_encPair, encBits_apply, BitString.length_lowBits, encUnary_apply,
-      List.length_replicate]
-    omega
-  · have h := OracleComp.eq_of_mem_supportWith_pure hresult
-    subst h
-    simp only [List.length_nil, encUnary_apply, List.length_replicate]
-    omega
+  realize_ppt [counterHandler]
 
 /-- The counter forger's reduction is uniformly strict oracle PPT for every oracle-PPT forger and
 every polynomial-time truncation bound. -/
 theorem isOraclePPT_counterForger {bound : ℕ → ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encPair encUnary encUnary) encUnary)
+      (encProd encUnary encUnary) encUnary)
     {adversary : NonceMACForger} (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
     IsOraclePPT encNonceTaggedMessage (M.counterForger bound adversary) := by
-  have hnonce := M.nonceLen_polyTime
-  refine ((hadversary.run_interpret_preprocess_open (prepare := fun c => c)
-      (initial := fun _ => (0 : ℕ))
-      (resources := fun c w => bound c.1 w.length + 2 * M.nonceLen c.1 + 2)
+  refine ((hadversary.run_interpret_preprocess_open_of_bounded_growth (prepare := fun c => c)
+      (initial := fun _ => (0 : ℕ)) (growth := fun _ _ => 1)
       ComputableInPolyTime.id' (isOraclePPTOn_counterHandler hboundPoly)
-      (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-      (fun c request j _ result hresult =>
-        ⟨trivial, counterHandler_bound c request j hresult⟩)).bind
+      (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial) (PolyBounded.const 1)
+      fun c request j _ result hresult => by
+        unfold counterHandler at hresult
+        split_ifs at hresult
+        · supp_cases hresult
+          exact ⟨trivial, by enc_len⟩
+        · supp_cases hresult
+          exact ⟨trivial, by enc_len⟩).bind
     ((ComputableInPolyTime.isOraclePPTOn (Operation := Unit)) (by fun_prop))).isOraclePPT
 
 /-! ### Security -/
@@ -421,11 +371,8 @@ result. The reduction is `counterForger`, with loss `1`
 (`succProbability_counterSufCmaGame_le`). -/
 theorem SUFCMA.counterSufCma (h : M.SUFCMA) : M.CounterSUFCMA := by
   obtain ⟨bound, hboundPoly, hbound⟩ := M.exists_sign_length_bound
-  apply CounterSUFCMA.of_negligible
-  intro adversary hadversary
-  exact negligible_of_le
-    (h.negligible (M.counterForger bound adversary)
-      (isOraclePPT_counterForger hboundPoly hadversary))
+  exact CounterSUFCMA.of_negligible fun adversary hadversary => negligible_of_le
+    (h.negligible _ (isOraclePPT_counterForger hboundPoly hadversary))
     fun n => succProbability_counterSufCmaGame_le (hbound n) adversary
 
 end NonceMACScheme

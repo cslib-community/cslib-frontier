@@ -57,7 +57,7 @@ theorem unary_sqrt : ComputableInPolyTime Nat.sqrt encUnary encUnary := by
 /-- Mathlib's inverse pairing function `Nat.unpair`, with input and both components in unary. -/
 @[fun_prop]
 theorem unary_unpair :
-    ComputableInPolyTime Nat.unpair encUnary (encPair encUnary encUnary) := by
+    ComputableInPolyTime Nat.unpair encUnary (encProd encUnary encUnary) := by
   unfold Nat.unpair
   fun_prop
 
@@ -65,7 +65,7 @@ theorem unary_unpair :
 @[fun_prop]
 theorem unary_unpair' {α : Type} {input : α ↪ List Bool} {f : α → ℕ}
     (hf : ComputableInPolyTime f input encUnary) :
-    ComputableInPolyTime (fun a => (f a).unpair) input (encPair encUnary encUnary) :=
+    ComputableInPolyTime (fun a => (f a).unpair) input (encProd encUnary encUnary) :=
   unary_unpair.comp hf
 
 end Turing.MultiTapeTM.ComputableInPolyTime

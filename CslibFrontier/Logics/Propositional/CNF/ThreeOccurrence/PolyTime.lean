@@ -66,7 +66,7 @@ theorem computableInPolyTime_implicationCycle :
 @[fun_prop]
 theorem computableInPolyTime_occurrenceClauses :
     ComputableInPolyTime (occurrenceClauses (V := V))
-      (encCNFOver enc) (encCNFOver (encPair enc (encPair encUnary encUnary))) := by
+      (encCNFOver enc) (encCNFOver (encProd enc (encProd encUnary encUnary))) := by
   unfold occurrenceClauses
   fun_prop
 
@@ -74,7 +74,7 @@ theorem computableInPolyTime_occurrenceClauses :
 @[fun_prop]
 theorem computableInPolyTime_toThreeOccurrence [DecidableEq V] :
     ComputableInPolyTime (toThreeOccurrence (V := V))
-      (encCNFOver enc) (encCNFOver (encPair enc (encPair encUnary encUnary))) := by
+      (encCNFOver enc) (encCNFOver (encProd enc (encProd encUnary encUnary))) := by
   unfold toThreeOccurrence occurrenceCopies
   fun_prop
 

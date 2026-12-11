@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # The deformed contraction in local coordinates
@@ -61,9 +62,7 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Polynomial
-
-/-- The subring `ℤ_(2)` of rationals with odd denominator. -/
-local notation "ℤ₍₂₎" => Valuation.integer (Rat.padicValuation 2)
+open scoped TensorNetwork
 
 variable {B V E P : Type*} [CommRing B]
 
@@ -104,10 +103,6 @@ theorem map_localDeformation {R : Type*} [CommRing R] [Algebra ℚ R] (N : Tenso
           (C (t : R) + C (2 ^ (a + 1)) * X) := by
   rw [← coe_mapRingHom, localDeformation, ← deformedContraction_map, ← coe_compRingHom_apply,
     ← deformedContraction_map, map_map, map_map, map_map]
-  have hlin : (C (t : ℚ) + C ((2 : ℚ) ^ (a + 1)) * X).map (algebraMap ℚ R) =
-      C (t : R) + C (2 ^ (a + 1)) * X := by
-    rw [Polynomial.map_add, Polynomial.map_mul, Polynomial.map_C, Polynomial.map_C,
-      Polynomial.map_X, map_intCast, map_pow, map_ofNat]
   congr 1
   · congr 1
     ext x : 1
@@ -118,7 +113,9 @@ theorem map_localDeformation {R : Type*} [CommRing R] [Algebra ℚ R] (N : Tenso
       coe_compRingHom_apply]
     split_ifs with hp
     · rw [Polynomial.map_map, hκ, ← Polynomial.map_map,
-        map_localKernel ht (sub_mem_cauchyGrid (hslot e) (hslot e')), Polynomial.map_comp, hlin]
+        map_localKernel ht (sub_mem_cauchyGrid (hslot e) (hslot e')), Polynomial.map_comp,
+        Polynomial.map_add, Polynomial.map_mul, Polynomial.map_C, Polynomial.map_C,
+        Polynomial.map_X, map_intCast, map_pow, map_ofNat]
     · rw [Polynomial.map_zero, Polynomial.map_zero, zero_comp]
 
 /-- **Values of the local deformation.** Under a ring homomorphism `π : B → R'`, the value of the
@@ -137,8 +134,7 @@ theorem eval₂_localDeformation {R' : Type*} [CommRing R'] (N : TensorNetwork B
   · ext e e'
     simp only [Matrix.map_apply, cauchyLocalMatrix, cauchyValueMatrix, coe_eval₂RingHom]
     split_ifs
-    · rw [eval₂_map]
-      rfl
+    · exact eval₂_map _ _ _
     · exact eval₂_zero _ _
 
 /-! ### Degrees -/
@@ -150,46 +146,22 @@ theorem natDegree_deformedContraction_le {R : Type*} [CommRing R] (N : TensorNet
     (side : V → Bool) (W : Matrix E E R[X]) {d : ℕ} (hW : ∀ e e', (W e e').natDegree ≤ d) :
     ((N.map C).deformedContraction side W).natDegree ≤ Fintype.card E * d := by
   unfold deformedContraction
-  refine natDegree_sum_le_of_forall_le _ _ fun X _ => natDegree_sum_le_of_forall_le _ _
-    fun Y _ => ?_
-  have hc : ∀ s : Finset V, ∀ x : E → Bool, (∏ v ∈ s, (N.map C).tensor v x).natDegree = 0 :=
-    fun s x => by simp only [map_tensor, ← map_prod, natDegree_C]
-  have hv : ∀ e, (W.mulVec (fun e' => if X e' then (1 : R[X]) else 0) e).natDegree ≤ d := by
-    intro e
-    refine natDegree_sum_le_of_forall_le _ _ fun e' _ => ?_
-    dsimp only
-    split_ifs
-    · rw [mul_one]; exact hW e e'
-    · rw [mul_zero, natDegree_zero]; exact Nat.zero_le _
-  have hprod : (∏ e, affineFactor (Y e)
-      (W.mulVec (fun e' => if X e' then (1 : R[X]) else 0) e)).natDegree ≤ Fintype.card E * d := by
-    refine (natDegree_prod_le _ _).trans ?_
-    rw [← smul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
-    refine Finset.sum_le_sum fun e _ => ?_
+  have _ (X Y : E → Bool) (e : E) :
+      (affineFactor (Y e) (W.mulVec (fun e' => if X e' then (1 : R[X]) else 0) e)).natDegree ≤
+        d := by
+    have hv : (W.mulVec (fun e' => if X e' then (1 : R[X]) else 0) e).natDegree ≤ d := by
+      nat_degree [Matrix.mulVec, dotProduct]
+      split_ifs <;> simp
     unfold affineFactor
-    split_ifs
-    · exact hv e
-    · exact (natDegree_sub_le _ _).trans (max_le (by rw [natDegree_one]; exact Nat.zero_le _)
-        (hv e))
-  refine (natDegree_mul_le).trans ?_
-  have h2 := natDegree_mul_le (p := ∏ v ∈ Finset.univ.filter (side · = true), (N.map C).tensor v Y)
-    (q := ∏ v ∈ Finset.univ.filter (side · = false), (N.map C).tensor v X)
-  rw [hc, hc] at h2
-  omega
+    split_ifs <;> nat_degree
+  nat_degree [map_tensor]
 
 /-- On the grid, the local kernel has degree at most `2 L - 1`, `L = 2 ^ a`. -/
 theorem natDegree_localKernel_le {a : ℕ} {t d : ℤ} (ht : t ∈ cauchyGrid (2 ^ a))
     (hd : d ∈ cauchyGrid (2 ^ a)) : (localKernel a t d).natDegree ≤ 2 * 2 ^ a - 1 := by
-  rw [← natDegree_map_eq_of_injective (f := (ℤ₍₂₎).subtype) Subtype.val_injective,
+  have := natDegree_cauchyKernel hd
+  nat_degree [← natDegree_map_eq_of_injective (f := (ℤ₍₂₎).subtype) Subtype.val_injective,
     map_localKernel ht hd]
-  refine natDegree_comp_le.trans ?_
-  rw [natDegree_cauchyKernel hd]
-  have : (C (t : ℚ) + C ((2 : ℚ) ^ (a + 1)) * X).natDegree ≤ 1 :=
-    (natDegree_add_le _ _).trans (max_le (by rw [natDegree_C]; exact Nat.zero_le _)
-      ((natDegree_C_mul_le _ _).trans natDegree_X_le))
-  calc (2 * 2 ^ a - 1) * (C (t : ℚ) + C ((2 : ℚ) ^ (a + 1)) * X).natDegree
-      ≤ (2 * 2 ^ a - 1) * 1 := Nat.mul_le_mul_left _ this
-    _ = 2 * 2 ^ a - 1 := mul_one _
 
 /-- The local deformation has degree at most `M (2 L - 1)` for `M` edges. -/
 theorem natDegree_localDeformation_le (N : TensorNetwork B Bool V E) (side : V → Bool)
@@ -201,7 +173,7 @@ theorem natDegree_localDeformation_le (N : TensorNetwork B Bool V E) (side : V �
   split_ifs
   · exact natDegree_map_le.trans
       (natDegree_localKernel_le ht (sub_mem_cauchyGrid (hslot e) (hslot e')))
-  · rw [natDegree_zero]; exact Nat.zero_le _
+  · simp
 
 /-- The deformed contraction `F(T)` along the Cauchy matrix of a packing into packets of `L` slots
 has degree at most `M (2 L - 1)` for `M` edges (§D.4.3 of [OpenAI2026ETH], p. 59). -/
@@ -216,7 +188,7 @@ theorem natDegree_deformedContraction_cauchyMatrix_le {R : Type*} [CommRing R] [
   split_ifs
   · exact natDegree_map_le.trans
       (natDegree_cauchyKernel (sub_mem_cauchyGrid (hslot e) (hslot e'))).le
-  · rw [Polynomial.map_zero, natDegree_zero]; exact Nat.zero_le _
+  · simp
 
 end TensorNetwork
 

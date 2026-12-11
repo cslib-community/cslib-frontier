@@ -70,7 +70,7 @@ open Turing.MultiTapeTM
 
 /-- The encoding of gate codes `(h, t, cs)`: the Hadamard flag, then the target and the list of
 controls in unary. -/
-abbrev encGateCode : GateCode ↪ List Bool := encPair encBool (encPair encUnary (encList encUnary))
+abbrev encGateCode : GateCode ↪ List Bool := encProd encBool (encProd encUnary (encList encUnary))
 
 /-- A **polynomial-time uniform family of quantum circuits** over the Hadamard, NOT, CNOT and
 Toffoli gates. On inputs of length `n` it uses a register of `width n` qubits, at least `n` and at

@@ -11,18 +11,16 @@ public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # ECB mode of a word-level block cipher
@@ -73,6 +71,8 @@ challenge message to the oracle in one list traversal, certified by
   semantic security (§4.1.4, pp. 102, 104).
 * `Cslib.Crypto.BlockCipher.advantage_demKeyGameOn_ecbEncrypt`: equation (4.3) on words.
 * `Cslib.Crypto.BlockCipher.isOraclePPT_ecbToPrpDistinguisher`: efficiency of the reduction.
+* `Cslib.Crypto.BlockCipher.isQueryBounded_ecbToPrpDistinguisher`: the reduction makes at most
+  `ℓ n` block-cipher queries.
 * `Cslib.Crypto.BlockCipher.isPPT_ecbTwoBlockAdversary`: efficiency of `ecbTwoBlockAdversary`.
 * `Cslib.Crypto.BlockCipher.advantage_demKeyGameOn_ecbTwoBlockAdversary`: the two-block attack has
   advantage `1` when `2 ≤ ℓ n` and `1 ≤ E.blockLen n`.
@@ -153,11 +153,6 @@ noncomputable def ecbToPrpDistinguisher (ℓ : ℕ → ℕ) (A : Encryption.Adve
 
 /-! ### Admissible pairs -/
 
-/-- Reading words of `w` bits as bit strings is injective. -/
-private theorem ofList_injOn {w : ℕ} {x y : List Bool} (hx : x.length = w) (hy : y.length = w)
-    (h : BitString.ofList w x = BitString.ofList w y) : x = y := by
-  rw [← BitString.ofFn_ofList hx, ← BitString.ofFn_ofList hy, h]
-
 /-- An admissible word pair gives an admissible pair of block lists. -/
 private theorem distinctAdmissible_of_ecbValid {ℓ : ℕ → ℕ} {n : ℕ} {m₀ m₁ : List Bool}
     (h : E.ecbValid ℓ n [] m₀ m₁ = true) :
@@ -168,7 +163,7 @@ private theorem distinctAdmissible_of_ecbValid {ℓ : ℕ → ℕ} {n : ℕ} {m�
   obtain ⟨⟨⟨⟨hlen, -⟩, hℓ⟩, h₀⟩, h₁⟩ := h
   have hnodup {m : List Bool} (hm : (E.ecbBlocks n m).Nodup) :
       ((E.ecbBlocks n m).map (BitString.ofList (E.blockLen n))).Nodup :=
-    hm.map_on fun x hx y hy hxy => ofList_injOn (BitString.length_of_mem_listRows hx)
+    hm.map_on fun x hx y hy hxy => BitString.ofList_injOn _ (BitString.length_of_mem_listRows hx)
       (BitString.length_of_mem_listRows hy) hxy
   simp only [ECB.distinctAdmissible, List.length_map, BitString.length_listRows, hlen,
     decide_eq_true_eq, true_and]
@@ -181,20 +176,16 @@ theorem ecbValid_eq_ecbAdmissible_of_le_one {ℓ : ℕ → ℕ} {n : ℕ} (hℓ 
     (pk m₀ m₁ : List Bool) :
     E.ecbValid ℓ n pk m₀ m₁ = E.ecbAdmissible ℓ n pk m₀ m₁ := by
   by_cases hadm : E.ecbAdmissible ℓ n pk m₀ m₁ = true
-  · have hadm' := hadm
-    simp only [ecbAdmissible, blockPairValid, Bool.and_eq_true, beq_iff_eq,
-      decide_eq_true_eq] at hadm'
-    obtain ⟨⟨hlen, -⟩, hle⟩ := hadm'
+  · obtain ⟨⟨hlen, -⟩, hle⟩ : (m₀.length = m₁.length ∧ _) ∧ m₀.length ≤ ℓ n * E.blockLen n := by
+      simpa only [ecbAdmissible, blockPairValid, Bool.and_eq_true, beq_iff_eq,
+        decide_eq_true_eq] using hadm
     have hle₁ : m₀.length ≤ 1 * E.blockLen n := hle.trans (Nat.mul_le_mul_right _ hℓ)
     have hnodup {m : List Bool} (hm : m.length ≤ 1 * E.blockLen n) :
         (E.ecbBlocks n m).Nodup := by
       have hdiv : (E.ecbBlocks n m).length ≤ 1 := by
         rw [ecbBlocks, BitString.length_listRows]
         exact Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using hm)
-      rcases h : E.ecbBlocks n m with _ | ⟨a, _ | ⟨b, l⟩⟩
-      · exact List.nodup_nil
-      · exact List.nodup_singleton a
-      · simp [h] at hdiv
+      rcases h : E.ecbBlocks n m with _ | ⟨a, _ | ⟨b, l⟩⟩ <;> simp_all
     simp [ecbValid, hadm, hnodup hle₁, hnodup (hlen ▸ hle₁)]
   · simp [ecbValid, hadm]
 
@@ -258,10 +249,8 @@ private theorem prpIdealGame_ecbToPrpDistinguisher (ℓ : ℕ → ℕ)
       PRP.idealExperiment (ECB.reduction (ℓ n) (E.ecbTypedAdversary ℓ A n)) := by
   simp only [prpIdealGame, PRP.idealExperiment, ecbToPrpDistinguisher,
     ProbOracleComp.run_simulate, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
-  congr 1
-  funext π
-  congr 1
-  funext x
+  congr 1 with π
+  congr 1 with x
   simp [randomPermOracle, randomFunctionOracle]
 
 /-- **Theorem 4.1, equation (4.3), on words**: at each parameter, the one-time advantage of a word
@@ -341,105 +330,33 @@ private theorem ecbToPrpWord_eq (ℓ : ℕ → ℕ) (A : Encryption.AdversaryOf 
     rfl
   · simp [hv, ECB.distinctAdmissible]
 
-/-- The blocks of a computed word are computed in polynomial time. -/
-private theorem computableInPolyTime_ecbBlocks {α : Type} {input : α ↪ List Bool}
-    {n : α → ℕ} {m : α → List Bool} (hn : ComputableInPolyTime n input encUnary)
-    (hm : ComputableInPolyTime m input encBits) :
-    ComputableInPolyTime (fun a => E.ecbBlocks (n a) (m a)) input (encList encBits) := by
-  have hw := E.blockLen_polyTime.comp hn
-  unfold ecbBlocks
-  polytime [BitString.listRows, BitString.listRow]
-
-/-- Admissibility of a computed pair is decided in polynomial time. -/
-private theorem computableInPolyTime_ecbValid {α : Type} {input : α ↪ List Bool} {ℓ : ℕ → ℕ}
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {n : α → ℕ} {m₀ m₁ : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary) (hm₀ : ComputableInPolyTime m₀ input encBits)
-    (hm₁ : ComputableInPolyTime m₁ input encBits) :
-    ComputableInPolyTime (fun a => E.ecbValid ℓ (n a) [] (m₀ a) (m₁ a)) input encBool := by
-  have h₀ := E.computableInPolyTime_ecbBlocks hn hm₀
-  have h₁ := E.computableInPolyTime_ecbBlocks hn hm₁
-  have hw := E.blockLen_polyTime.comp hn
-  have hℓn := hℓ.comp hn
-  unfold ecbValid ecbAdmissible blockPairValid
-  fun_prop
-
-/-- The encoding of the distinguisher's state after the coin and the adversary's choice. -/
-private abbrev ecbStateEnc : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) ↪
-    List Bool :=
-  encPair (encPair (encPair encUnary encBits) encBool) (Encryption.encChoiceOut encBits)
-
-/-- The challenge phase of the distinguisher is strict oracle PPT. -/
-private theorem isOraclePPTOn_ecbChallenge {ℓ : ℕ → ℕ}
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {A : Encryption.AdversaryOf (List Bool)}
-    (hA : A.IsPPT encBits) :
-    IsOraclePPTOn (Operation := Unit) ecbStateEnc encBool
-      (fun q : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) =>
-        E.ecbChallenge ℓ A q.1.1.1 q.1.2 q.2) := by
-  have hn : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) => q.1.1.1)
-        ecbStateEnc encUnary := by fun_prop
-  have hc0 : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) => q.2.1.1)
-        ecbStateEnc encBits := by fun_prop
-  have hc1 : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) => q.2.1.2)
-        ecbStateEnc encBits := by fun_prop
-  have hsel : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) =>
-        if q.1.2 then q.2.1.2 else q.2.1.1) ecbStateEnc encBits := by fun_prop
-  have hw := E.blockLen_polyTime.comp hn
-  have hreplies := IsOraclePPTOn.mapM_query_take () (E.computableInPolyTime_ecbBlocks hn hsel) hw
-  have hpad : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool)) ×
-          List (List Bool) =>
-        p.2.flatMap fun r => (r ++ List.replicate (E.blockLen p.1.1.1.1) false).take
-          (E.blockLen p.1.1.1.1))
-      (encPair ecbStateEnc (encList encBits)) encBits := by
-    have hw' := hw.comp (ComputableInPolyTime.fst ecbStateEnc (encList encBits))
-    have hw'' := hw'.comp (ComputableInPolyTime.fst (encPair ecbStateEnc (encList encBits)) encBits)
-    exact ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.snd _ _)
-      (((ComputableInPolyTime.snd _ _).bitsAppend
-        ((ComputableInPolyTime.bitsReplicate false).comp hw'')).bitsTakeWithInput hw'')
-  have hguessIn : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool)) ×
-          List (List Bool) =>
-        (p.1.1.1.1, p.1.2.2, p.2.flatMap fun r =>
-          (r ++ List.replicate (E.blockLen p.1.1.1.1) false).take (E.blockLen p.1.1.1.1)))
-      (encPair ecbStateEnc (encList encBits)) Encryption.encGuessInput := by
-    fun_prop
-  have hguess := ((hA.guess.preprocess hguessIn).isOraclePPTOn (Operation := Unit)).map_with
-    (f := fun (p : (((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool)) ×
-        List (List Bool)) (g : Bool) => g == p.1.1.2) (by fun_prop)
-  have hno : IsOraclePPTOn (Operation := Unit) ecbStateEnc encBool
-      (fun q : ((ℕ × List Bool) × Bool) × Encryption.ChoiceOut (List Bool) =>
-        pure (false == q.1.2)) :=
-    ((ComputableInPolyTime.const (encIn := ecbStateEnc) (encOut := encBool) false).beq
-      (by fun_prop)).isOraclePPTOn
-  unfold ecbChallenge
-  exact IsOraclePPTOn.cond (E.computableInPolyTime_ecbValid hℓ hn hc0 hc1)
-    (hreplies.bind_with hguess) hno
-
 /-- **Efficiency of the distinguisher.** For a polynomial-time block bound `ℓ` and every uniform
 strict PPT one-time adversary `A`, `ecbToPrpDistinguisher E ℓ A` is uniform strict oracle PPT. -/
 theorem isOraclePPT_ecbToPrpDistinguisher {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {A : Encryption.AdversaryOf (List Bool)}
     (hA : A.IsPPT encBits) : IsOraclePPT encBool (E.ecbToPrpDistinguisher ℓ A) := by
   rw [← E.ecbToPrpWord_eq ℓ A]
-  have hchooseIn : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × Bool => (p.1.1, ([] : List Bool)))
-      (encPair (encPair encUnary encBits) encBool) (encPair encUnary encBits) := by fun_prop
-  have hchoose : IsOraclePPTOn (Operation := Unit) (encPair (encPair encUnary encBits) encBool)
-      (Encryption.encChoiceOut encBits)
-      (fun p : (ℕ × List Bool) × Bool => ProbOracleComp.sample (A.choose p.1.1 [])) :=
-    (hA.choose.on.preprocess hchooseIn).isOraclePPTOn
-  have hstage := hchoose.bind_with (second := fun p c => E.ecbChallenge ℓ A p.1.1 p.2 c)
-    (E.isOraclePPTOn_ecbChallenge hℓ hA)
-  have hcoin : IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) encBool
-      (fun _ => ProbOracleComp.sample (ProbComp.uniform Bool)) :=
-    (isPPTOn_uniform_bool _).isOraclePPTOn
-  exact (hcoin.bind_with (second := fun i b => do
-    let c ← ProbOracleComp.sample (A.choose i.1 [])
-    E.ecbChallenge ℓ A i.1 b c) hstage).isOraclePPT
+  have _ : ComputableInPolyTime (fun p : ℕ × List Bool => E.ecbBlocks p.1 p.2)
+      (encProd encUnary encBits) (encList encBits) :=
+    ComputableInPolyTime.bitsCompleteRowsWithInput (E.blockLen_polyTime.comp (.fst _ _)) (.snd _ _)
+  have _ : IsOraclePPTOn (Operation := Unit) (encProd (encList encBits) encUnary) (encList encBits)
+      (fun p => p.1.mapM fun block => List.take p.2 <$> ProbOracleComp.query ((), block)) :=
+    IsOraclePPTOn.mapM_query_take () (.fst _ _) (.snd _ _)
+  have _ := E.blockLen_polyTime
+  have _ := hA.choose.on
+  have _ := hA.guess
+  realize_ppt [ecbToPrpWord, ecbChallenge, ecbValid, ecbAdmissible, blockPairValid]
+
+/-- **Query count of the distinguisher.** Regardless of the one-time adversary `A`,
+`ecbToPrpDistinguisher E ℓ A` makes at most `ℓ n` block-cipher queries at parameter `n`: it
+encrypts at most one admissible message of at most `ℓ n` blocks. -/
+theorem isQueryBounded_ecbToPrpDistinguisher (ℓ : ℕ → ℕ)
+    (A : Encryption.AdversaryOf (List Bool)) (n : ℕ) (aux : List Bool) :
+    (E.ecbToPrpDistinguisher ℓ A n aux).IsQueryBounded (ℓ n) := by
+  dsimp only [ecbToPrpDistinguisher]
+  exact ProbOracleComp.IsQueryBounded.simulate (fun x =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    (ECB.isQueryBounded_reduction (ℓ n) (E.ecbTypedAdversary ℓ A n))
 
 /-! ### Theorem 4.1 on words -/
 
@@ -451,15 +368,8 @@ theorem PRP.ecb_demOneTimeKeyINDCPAOn {E : BlockCipher} (hE : E.PRP) {ℓ : ℕ 
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     Encryption.DEMOneTimeKeyINDCPAOn (E.ecbValid ℓ) encBits E.keyLen E.ecbEncrypt := by
   intro A hA
-  have h :=
+  simpa only [advantage_demKeyGameOn_ecbEncrypt] using
     (hE (E.ecbToPrpDistinguisher ℓ A) (E.isOraclePPT_ecbToPrpDistinguisher hℓ hA)).const_mul 2
-  have heq : (fun n => Game.advantage
-      (ProbComp.eval (Encryption.demKeyGameOn (E.ecbValid ℓ) E.keyLen E.ecbEncrypt A false n))
-      (ProbComp.eval (Encryption.demKeyGameOn (E.ecbValid ℓ) E.keyLen E.ecbEncrypt A true n))) =
-      fun n => 2 * Game.advantage (ProbComp.eval (E.prpRealGame (E.ecbToPrpDistinguisher ℓ A) n))
-        (ProbComp.eval (prpIdealGame E.blockLen (E.ecbToPrpDistinguisher ℓ A) n)) :=
-    funext fun n => E.advantage_demKeyGameOn_ecbEncrypt ℓ A n
-  exact (congrArg Negligible heq).mpr h
 
 /-- **Single-block ECB semantic security** ([BonehShoup2023], §4.1.4, pp. 102, 104): if `E` is a
 secure block cipher, its ECB cipher on messages of at most one `blockLen n`-bit block
@@ -468,11 +378,9 @@ messages (which are equal) and pairs of single `blockLen n`-bit blocks (the data
 theorem PRP.ecb_demOneTimeKeyINDCPAOn_one {E : BlockCipher} (hE : E.PRP) :
     Encryption.DEMOneTimeKeyINDCPAOn (E.ecbAdmissible fun _ => 1) encBits E.keyLen
       E.ecbEncrypt := by
-  have heq : E.ecbAdmissible (fun _ => 1) = E.ecbValid (fun _ => 1) := by
-    ext n pk m₀ m₁
-    exact (E.ecbValid_eq_ecbAdmissible_of_le_one le_rfl pk m₀ m₁).symm
-  rw [heq]
-  exact hE.ecb_demOneTimeKeyINDCPAOn (ComputableInPolyTime.const 1)
+  convert hE.ecb_demOneTimeKeyINDCPAOn (ComputableInPolyTime.const 1) using 1
+  ext n pk m₀ m₁
+  exact (E.ecbValid_eq_ecbAdmissible_of_le_one le_rfl pk m₀ m₁).symm
 
 /-! ### The two-block attack on words -/
 
@@ -488,11 +396,11 @@ def ecbTwoBlockAdversary : Encryption.AdversaryOf (List Bool) where
 /-- The two-block attack `ecbTwoBlockAdversary` is uniform strict PPT for every block cipher `E`. -/
 theorem isPPT_ecbTwoBlockAdversary : E.ecbTwoBlockAdversary.IsPPT encBits where
   choose := by
-    have hw := E.blockLen_polyTime
-    exact IsPPTOn.isPPT (ComputableInPolyTime.isPPTOn (by polytime))
+    have _ := E.blockLen_polyTime
+    realize_ppt [ecbTwoBlockAdversary]
   guess := by
-    have hw := E.blockLen_polyTime
-    exact ComputableInPolyTime.isPPTOn (by polytime)
+    have _ := E.blockLen_polyTime
+    realize_ppt [ecbTwoBlockAdversary]
 
 /-- When `1 ≤ E.blockLen n`, the ECB blocks of a concatenation of two `blockLen n`-bit words are
 those two words. -/
@@ -500,10 +408,9 @@ private theorem ecbBlocks_append_pair {n : ℕ} (hw : 1 ≤ E.blockLen n) {u v :
     (hu : u.length = E.blockLen n) (hv : v.length = E.blockLen n) :
     E.ecbBlocks n (u ++ v) = [u, v] := by
   have hdiv : (u ++ v).length / E.blockLen n = 2 := by
-    rw [List.length_append, hu, hv, ← Nat.two_mul]
-    exact Nat.mul_div_cancel 2 hw
-  have hflat : ([u, v] : List (List Bool)).flatten = u ++ v := by simp
-  rw [ecbBlocks, hdiv, ← hflat]
+    rw [List.length_append, hu, hv, ← Nat.two_mul, Nat.mul_div_cancel 2 hw]
+  have hflat : u ++ v = [u, v].flatten := by simp
+  rw [ecbBlocks, hdiv, hflat]
   exact BitString.listRows_flatten [u, v] (by simp [hu, hv])
 
 /-- Evaluating `demKeyGameOn` with `ecbTwoBlockAdversary` outputs `!bit` with probability `1`
@@ -526,8 +433,7 @@ private theorem eval_demKeyGameOn_ecbTwoBlockAdversary {ℓ : ℕ → ℕ} {n : 
     rw [Nat.two_mul, List.replicate_add]
     cases bit <;> rfl
   have hxy : List.replicate (E.blockLen n) false ≠ List.replicate (E.blockLen n) true := by
-    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : E.blockLen n ≠ 0)
-    simp [hm]
+    cases h : E.blockLen n <;> simp_all
   have hkey (k : BitString (E.keyLen n)) :
       decide (((E.ecbBlocks n (List.replicate (E.blockLen n) false ++
           if bit then List.replicate (E.blockLen n) true
@@ -549,11 +455,9 @@ private theorem eval_demKeyGameOn_ecbTwoBlockAdversary {ℓ : ℕ → ℕ} {n : 
     cases bit
     · simp
     · simp only [↓reduceIte, Bool.not_true, decide_eq_false_iff_not]
-      intro heq
-      have hdec := congrArg (E.decrypt n (List.ofFn k)) heq
-      rw [E.decrypt_encrypt n _ _ List.length_ofFn List.length_replicate,
-        E.decrypt_encrypt n _ _ List.length_ofFn List.length_replicate] at hdec
-      exact hxy hdec
+      exact fun heq => hxy (by
+        simpa only [E.decrypt_encrypt n _ _ List.length_ofFn List.length_replicate] using
+          congrArg (E.decrypt n (List.ofFn k)) heq)
   simp only [Encryption.demKeyGameOn, ecbTwoBlockAdversary, ecbEncrypt, ProbComp.eval_bind,
     BitString.eval_sampleList, BitString.uniformList, PMF.bind_map, Function.comp_def,
     ProbComp.eval_pure, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk, hadm,

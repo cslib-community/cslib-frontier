@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ClauseNetworkPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CSPNetwork
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The constraint network in polynomial time
@@ -44,7 +43,7 @@ theorem computableInPolyTime_occurrences_varCNF (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun F : CSP Rel ℕ => occurrences F.varCNF) (encCSP encRel encNat)
       (encList (encOccurrence encNat)) := by
   have h : ComputableInPolyTime (CSP.varCNF (Rel := Rel) (V := ℕ)) (encCSP encRel encNat)
-      (encList (encList (encPair encNat encBool))) := by
+      (encList (encList (encProd encNat encBool))) := by
     unfold CSP.varCNF
     fun_prop
   exact (computableInPolyTime_occurrences encNat).comp h
@@ -71,16 +70,15 @@ theorem computableInPolyTime_cspEntry (idx : ℕ) :
 unary row number. -/
 theorem computableInPolyTime_cspRow (idx : ℕ) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × ℕ => cspRow k wt p.1 p.2 idx)
-      (encPair (encCSP encRel encNat) encUnary) encNat := by
-  unfold cspRow
-  exact listGetDWithInput ((map (computableInPolyTime_cspEntry encRel k wt hwt idx)).comp
-    (fst _ _)) (snd _ _) 0
+      (encProd (encCSP encRel encNat) encUnary) encNat := by
+  have _ := computableInPolyTime_cspEntry encRel k wt hwt idx
+  polytime [cspRow]
 
 /-- **The constraint network is polynomial-time** from the encoded instance, with its number of
 rows in binary. -/
 theorem computableInPolyTime_cspNetwork :
     ComputableInPolyTime (cspNetwork k wt) (encCSP encRel encNat)
-      (encPair encNat ExplicitTensorNetwork.encExplicitNetwork) :=
+      (encProd encNat ExplicitTensorNetwork.encExplicitNetwork) :=
   computableInPolyTime_network (max k 4) (computableInPolyTime_occurrences_varCNF encRel)
     ((length_list _).comp id') (computableInPolyTime_cspRow encRel k wt hwt)
 

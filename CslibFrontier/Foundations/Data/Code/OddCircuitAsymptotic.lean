@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.PuncturedBallFourier
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
@@ -37,12 +38,13 @@ The proof follows Section 3.3 with `ζ = 1 / 2`. Let `w = d - 1`, `V = |B|` for 
 `exp (τ - R + 2 n u log (e / u)) / (2 τ) ≤ 1 / (2 τ)` with `u = log₂ n / w`, because
 `u log (e / u) ≤ 2 √u` is small when `w ≥ K log₂ n`. The `m + 1` parity checks leave at least
 `2 ^ (n - m - 1) = τ 2 ^ n / (2 V) ≥ (R / 8) 2 ^ n / V` codewords. Saglam's sharper leading
-constant `(1 - ζ) / 4`, with `ζ → 0`, is not formalized.
+constant `(1 - ζ) / 4`, with `ζ → 0`, is not formalized (tracked in `#4666`).
 
 `Cslib.Code.exists_parityCheckCode_of_ks` completes the conditional chain: it derives the same
 conclusion from the Kirshner–Samorodnitsky bounds `Cslib.Code.KSThirdMomentBound` and
 `Cslib.Code.KSTailBound`, which are imported results stated as hypotheses
-(`Cslib.Code.exists_puncturedBallFourierBounds_of_ks`).
+(`Cslib.Code.exists_puncturedBallFourierBounds_of_ks`; unconditional formalization is tracked in
+`#4666`).
 
 ## Main results
 
@@ -66,15 +68,9 @@ open Finset Real
 private theorem mul_log_exp_one_div_le {u : ℝ} (hu : 0 < u) : u * log (exp 1 / u) ≤ 2 * √u := by
   have hs : 0 < √u := sqrt_pos.2 hu
   have hl := one_sub_inv_le_log_of_pos hs
-  have hlog : log u = 2 * log √u := by
-    have := Real.log_pow (√u) 2
-    rw [sq_sqrt hu.le] at this
-    rw [this]; norm_num
-  have hsu : √u * √u = u := mul_self_sqrt hu.le
+  have hlog : log u = 2 * log √u := by rw [log_sqrt hu.le]; ring
   rw [log_div (exp_pos 1).ne' hu.ne', log_exp, hlog]
-  have : u * (√u)⁻¹ = √u := by
-    calc u * (√u)⁻¹ = √u * √u * (√u)⁻¹ := by rw [hsu]
-      _ = √u := by rw [mul_assoc, mul_inv_cancel₀ hs.ne', mul_one]
+  have : u * (√u)⁻¹ = √u := by rw [← div_eq_mul_inv, div_sqrt]
   nlinarith [mul_le_mul_of_nonneg_left hl hu.le]
 
 /-- `sinh 1 - 1 < 1 / 2`. -/
@@ -114,16 +110,12 @@ private theorem tail_term_le {n w V τ δ K : ℝ} (hV : 0 < V) (hn : 0 < n) (h�
     have h2 : 1 / K ≤ 1 / (64 / δ ^ 2) := one_div_le_one_div_of_le (by positivity) hK
     rw [one_div_div] at h2
     linarith
-  have hsq : √u ≤ δ / 8 := by
-    rw [show δ / 8 = √((δ / 8) ^ 2) by rw [sqrt_sq (by positivity)]]
-    exact sqrt_le_sqrt (by linarith)
+  have hsq : √u ≤ δ / 8 := by real_log [huK]
   have hlu := mul_log_exp_one_div_le hu0
-  rw [two_rpow_tail_eq, ← hu, ← exp_log hV, ← exp_add, ← exp_add]
-  refine exp_le_one_iff.2 ?_
-  have h' : u * log (exp 1 / u) ≤ 2 * (δ / 8) := hlu.trans (by linarith)
-  have : 2 * n * (u * log (exp 1 / u)) ≤ 2 * n * (2 * (δ / 8)) := by gcongr
-  have e2 : 2 * n * (2 * (δ / 8)) = δ * n / 2 := by ring
-  nlinarith
+  have hn1 : 1 < n := (log_pos_iff hn.le).1 <| by
+    rwa [logb, div_pos_iff_of_pos_right (log_pos one_lt_two)] at hlg
+  rw [two_rpow_tail_eq hn1 hw0, ← hu]
+  real_log [hR, hτ, hlu, hsq]
 
 /-- Some power of two puts `τ = V / 2 ^ m` in `[R / 4, R / 2)` when `0 < R ≤ V`. -/
 private theorem exists_div_pow_mem {V R : ℝ} (hR : 0 < R) (hRV : R ≤ V) :
@@ -188,10 +180,8 @@ private theorem le_card_mul {n m N : ℕ} {V R δ : ℝ} (hV2n : V ≤ 2 ^ n) (h
   have hmn' : m + 1 ≤ n := ((pow_lt_pow_iff_right₀ one_lt_two).1 hmn).le
   have hcard : (2 : ℝ) ^ n / 2 ^ (m + 1) ≤ N := by
     rw [div_eq_mul_inv, ← pow_sub₀ (2 : ℝ) two_ne_zero hmn']; exact_mod_cast hN
-  have hV : 0 ≤ V := by
-    have := (by positivity : (0 : ℝ) ≤ 2 ^ m)
-    have : 0 < V / 2 ^ m := lt_of_lt_of_le (by positivity) hτ1
-    exact (div_pos_iff_of_pos_right (by positivity)).1 this |>.le
+  have hV : 0 ≤ V :=
+    ((div_pos_iff_of_pos_right (by positivity)).1 (lt_of_lt_of_le (by positivity) hτ1)).le
   calc δ / 8 * n * 2 ^ n ≤ 2 ^ n * (V / 2 ^ m) / 2 := by
         have : δ * n / 8 ≤ V / 2 ^ m / 2 := by linarith
         nlinarith
@@ -226,25 +216,15 @@ theorem exists_parityCheckCode_of_fourierBounds {ε : ℝ} (hε : 0 < ε) (hε2 
   have hnN₀ : N₀ ≤ n := le_of_max_le_left hn
   have hn' := le_of_max_le_right hn
   have hn2 : 2 ≤ n := le_of_max_le_left hn'
-  have hnC : C < n := by
-    have := le_of_max_le_left (le_of_max_le_right hn')
-    have h := Nat.le_ceil C
-    have : ((⌈C⌉₊ + 1 : ℕ) : ℝ) ≤ n := by exact_mod_cast this
-    push_cast at this; linarith
-  have hn8 : 8 / δ < n := by
-    have := le_of_max_le_right (le_of_max_le_right hn')
-    have h := Nat.le_ceil (8 / δ)
-    have : ((⌈8 / δ⌉₊ + 1 : ℕ) : ℝ) ≤ n := by exact_mod_cast this
-    push_cast at this; linarith
+  have hnC : C < n := Nat.lt_of_ceil_lt (le_of_max_le_left (le_of_max_le_right hn'))
+  have hn8 : 8 / δ < n := Nat.lt_of_ceil_lt (le_of_max_le_right (le_of_max_le_right hn'))
   have hδn : 8 < δ * n := by rwa [div_lt_iff₀ hδ, mul_comm] at hn8
   have hn2' : (2 : ℝ) ≤ n := by exact_mod_cast hn2
   have hnpos : (0 : ℝ) < n := by linarith
   have hlg : 1 ≤ logb 2 n := by
     rw [le_logb_iff_rpow_le one_lt_two hnpos, rpow_one]; exact hn2'
   have hd2 : (2 : ℝ) ≤ d := by nlinarith
-  obtain ⟨w, rfl⟩ : ∃ w, d = w + 1 := ⟨d - 1, by
-    have : 2 ≤ d := by exact_mod_cast hd2
-    omega⟩
+  obtain ⟨w, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero (by rintro rfl; norm_num at hd2 : d ≠ 0)
   push_cast at hKd hdn hd2
   have hw1 : (1 : ℝ) ≤ w := by linarith
   have hw : K₁ * logb 2 n ≤ w := by nlinarith
@@ -256,9 +236,8 @@ theorem exists_parityCheckCode_of_fourierBounds {ε : ℝ} (hε : 0 < ε) (hε2 
     rw [hB, card_filter_ne_zero_hammingNorm_lt]; push_cast; rfl
   have hnV : (n : ℝ) ≤ #B := by
     rw [hVsum]
-    have h1 : (1 : ℕ) ∈ Ico 1 (w + 1) := mem_Ico.2 ⟨le_rfl, by
-      have : (1 : ℝ) ≤ w := hw1; have : 1 ≤ w := by exact_mod_cast this
-      omega⟩
+    have h1 : (1 : ℕ) ∈ Ico 1 (w + 1) :=
+      mem_Ico.2 ⟨le_rfl, Nat.lt_succ_of_le (Nat.one_le_cast.1 hw1)⟩
     have := single_le_sum (f := fun i => (n.choose i : ℝ)) (fun i _ => by positivity) h1
     simpa using this
   have hVpos : (0 : ℝ) < #B := by linarith
@@ -267,20 +246,9 @@ theorem exists_parityCheckCode_of_fourierBounds {ε : ℝ} (hε : 0 < ε) (hε2 
     refine le_trans (sum_le_sum_of_subset_of_nonneg ?_ fun _ _ _ => by positivity)
       (sum_choose_le_exp_mul_binEntropy hα0 hα2 hwα)
     intro i hi; simp only [mem_Ico, mem_range] at hi ⊢; omega
-  have hV2n : (#B : ℝ) ≤ 2 ^ n := by
-    refine hVexp.trans ?_
-    rw [← exp_log (by norm_num : (0 : ℝ) < 2), ← exp_nat_mul]
-    gcongr
-    exact binEntropy_le_log_two
-  have hR : δ * n ≤ n * log 2 - log #B := by
-    have := (log_le_log hVpos hVexp).trans_eq (log_exp _)
-    rw [hδdef, sub_mul]; linarith [mul_comm (n : ℝ) (binEntropy α), mul_comm (n : ℝ) (log 2)]
-  have hRn : n * log 2 - log #B < n := by
-    have h1 : 0 ≤ log (#B : ℝ) := log_nonneg (by linarith)
-    have := log_two_lt_d9
-    norm_num at this
-    have : (n : ℝ) * log 2 < n * 1 := mul_lt_mul_of_pos_left (by linarith) hnpos
-    linarith
+  have hV2n : (#B : ℝ) ≤ 2 ^ n := by real_log [hVexp, binEntropy_le_log_two (p := α)]
+  have hR : δ * n ≤ n * log 2 - log #B := by real_log [hVexp, hδdef]
+  have hRn : n * log 2 - log #B < n := by real_log [log_two_lt_d9, hnV]
   obtain ⟨m, hτ1, hτ2, hm⟩ :=
     exists_div_pow_mem (V := #B) (R := n * log 2 - log #B) (by linarith) (by linarith)
   have hlgpos : 0 < logb 2 n := by linarith

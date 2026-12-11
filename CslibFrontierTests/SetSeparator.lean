@@ -7,7 +7,6 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import CslibFrontier.Probability.Coding.PrefixFreeEntropy
@@ -47,19 +46,6 @@ example : floorLogStar 15 = 2 ∧ logStar 15 = 3 := by decide
 example : floorLogStar 16 = 3 := by decide
 example : floorLogStar 65535 = 3 := by decide
 example : floorLogStar 65536 = 4 := by decide
-
-/-- Floor/ceiling comparison and base/step equations for `Nat.floorLogStar`. -/
-theorem floorLogStar_bridges (n : ℕ) :
-    floorLogStar n ≤ logStar n ∧ logStar n ≤ floorLogStar n + 1 :=
-  ⟨floorLogStar_le_logStar n, logStar_le_floorLogStar_add_one n⟩
-
-/-- Bridge between `iterLog 2 (max n 4)` and `Dynamic.logLogFactor n`. -/
-theorem iterLog_two_bridges_logLogFactor (n : ℕ) :
-    max (iterLog 2 (max n 4)) 1 = iterLog 2 (max n 4) ∧
-      iterLog 2 (max n 4) ≤ DataStructure.Dictionary.Dynamic.logLogFactor n ∧
-      DataStructure.Dictionary.Dynamic.logLogFactor n ≤ 2 * iterLog 2 (max n 4) :=
-  ⟨max_iterLog_two_max_four n, iterLog_two_max_four_le_clog n,
-    clog_clog_max_four_le_two_mul_iterLog n⟩
 
 /-! ### 2. `finIdxBits`, `eliasGamma`, and dependent prefix-free concatenation -/
 

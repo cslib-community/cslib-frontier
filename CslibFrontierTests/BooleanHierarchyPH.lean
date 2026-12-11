@@ -14,10 +14,10 @@ namespace CslibFrontierTests.BooleanHierarchyPH
 open Cslib.Complexity Turing.MultiTapeTM
 
 private theorem head_mem_NP : {w : List Bool | w.headD false = true} ∈ NP encBits :=
-  ⟨0, fun x => x.1.headD false, by fun_prop, fun _ => by simp⟩
+  mem_NP.2 ⟨0, fun x => x.1.headD false, by fun_prop, fun _ => by simp⟩
 
 private theorem tail_mem_NP : {w : List Bool | w.tail.headD false = true} ∈ NP encBits :=
-  ⟨0, fun x => x.1.tail.headD false, by fun_prop, fun _ => by simp⟩
+  mem_NP.2 ⟨0, fun x => x.1.tail.headD false, by fun_prop, fun _ => by simp⟩
 
 private theorem head_not_tail_mem_DP :
     {w : List Bool | w.headD false = true} \ {w | w.tail.headD false = true} ∈ DP encBits :=

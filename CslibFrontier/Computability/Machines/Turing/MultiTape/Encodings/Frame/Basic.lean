@@ -5,76 +5,32 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: subset of crei:crei/tidy-universal @7f7c0696 (unsubmitted)
+-- upstream: local-only (re-exports `Cslib.Encoding`)
 
-public import Cslib.Init
-public import Mathlib.Data.List.Basic
+public import CslibFrontier.Init
+public import Cslib.Computability.Encoding.Delimit
 
-/-! # Pure framed words
+/-! # Delimited words for the encoding machines
 
-The original framing definitions and laws are moved unchanged below encoding-machine
-capabilities so their machine implementations do not create an import cycle.
+The encoding machines use `Cslib.Encoding.delimit` and its readers `Cslib.Encoding.undelimit` and
+`Cslib.Encoding.dropDelimited`. They are re-exported to `Turing.MultiTapeTM`, next to the machines
+that compute them, where a delimited word is also called a *frame*.
 -/
 
 namespace Turing.MultiTapeTM
 
-/-! ### Framed words -/
+export Cslib.Encoding (delimit undelimit dropDelimited delimit_nil delimit_cons length_delimit
+  delimit_ne_nil undelimit_true_cons_cons dropDelimited_true_cons_cons undelimit_delimit
+  undelimit_delimit_append dropDelimited_delimit_append delimit_append_inj delimit_injective)
 
-/-- Each symbol `b` of `w` as `[true, b]`, followed by `[false]`. -/
-@[expose] public def frame (w : List Bool) : List Bool := w.flatMap (fun b => [true, b]) ++ [false]
+public lemma delimit_eq (w : List Bool) : delimit w = w.flatMap (fun b => [true, b]) ++ [false] :=
+  rfl
 
-/-- The word framed at the start of `v`, see `Turing.MultiTapeTM.frame`. -/
-@[expose] public def unframe : List Bool → List Bool
-  | true :: b :: v => b :: unframe v
-  | _ => []
-
-/-- What follows the frame at the start of `v`, see `Turing.MultiTapeTM.frame`. -/
-@[expose] public def dropFrame : List Bool → List Bool
-  | true :: _ :: v => dropFrame v
-  | false :: v => v
-  | _ => []
-
-@[simp]
-public lemma frame_nil : frame [] = [false] := rfl
-
-@[simp]
-public lemma frame_cons (b : Bool) (w : List Bool) : frame (b :: w) = true :: b :: frame w := rfl
-
-@[simp]
-public lemma length_frame (w : List Bool) : (frame w).length = 2 * w.length + 1 := by
-  induction w <;> simp [*]; omega
-
-/-- Framing a unary block doubles its run of `true` bits before the delimiter. -/
-public lemma frame_replicate_true (n : ℕ) :
-    frame (List.replicate n true) = List.replicate (2 * n) true ++ [false] := by
+/-- Delimiting a unary block doubles its run of `true` bits before the delimiter. -/
+public lemma delimit_replicate_true (n : ℕ) :
+    delimit (List.replicate n true) = List.replicate (2 * n) true ++ [false] := by
   induction n with
   | zero => rfl
-  | succ n ih =>
-    rw [List.replicate_succ, frame_cons, ih, show 2 * (n + 1) = 2 * n + 1 + 1 by omega]
-    rfl
-
-@[simp]
-public lemma unframe_frame_append (w u : List Bool) : unframe (frame w ++ u) = w := by
-  induction w <;> simp [unframe, *]
-
-@[simp]
-public lemma unframe_frame (w : List Bool) : unframe (frame w) = w := by
-  simpa using unframe_frame_append w []
-
-@[simp]
-public lemma dropFrame_frame_append (w u : List Bool) : dropFrame (frame w ++ u) = u := by
-  induction w <;> simp [dropFrame, *]
-
-/-- A framed word followed by another word determines both. -/
-public theorem frame_append_inj {w w' u u' : List Bool} (h : frame w ++ u = frame w' ++ u') :
-    w = w' ∧ u = u' :=
-  ⟨by simpa using congrArg unframe h, by simpa using congrArg dropFrame h⟩
-
-/-- Framing is injective. -/
-public theorem frame_injective : Function.Injective frame := fun _ _ h =>
-  (frame_append_inj (u := []) (u' := []) (by simpa using h)).1
-
-@[simp]
-public lemma frame_ne_nil (w : List Bool) : frame w ≠ [] := by simp [frame]
+  | succ n ih => simp [List.replicate_succ, ih, Nat.mul_succ]
 
 end Turing.MultiTapeTM

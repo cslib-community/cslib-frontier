@@ -32,7 +32,7 @@ open _root_.Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 /-- Bounded termination reduces to HALT by a constant machine description and an unchanged input.
 The machine semidecides bounded termination; its execution need not be polynomial-time. -/
 theorem BoundedTermination.polyTimeReducible_haltingProblem :
-    PolyTimeReducible encBits (encPair encBits encBits) BoundedTermination haltingProblem := by
+    PolyTimeReducible encBits (encProd encBits encBits) BoundedTermination haltingProblem := by
   obtain ⟨f, hf, hmem⟩ := isDecidable_iff.mp BoundedTermination.isDecidable
   let r : Bool → Option (List Bool) := fun b => if b then some [] else none
   obtain ⟨k, State, _, tm, htm⟩ :=
@@ -46,12 +46,12 @@ theorem BoundedTermination.polyTimeReducible_haltingProblem :
 
 /-- **Arora–Barak, Chapter 2, Exercise 3**: HALT is NP-hard under polynomial-time many-one
 reductions, with machine descriptions and inputs encoded as a framed pair of bit strings. -/
-theorem haltingProblem_npHard : NPHard (encPair encBits encBits) haltingProblem :=
+theorem haltingProblem_npHard : NPHard (encProd encBits encBits) haltingProblem :=
   fun _ enc A hA => (BoundedTermination.polyTimeHard_EXP enc A (NP_subset_EXP hA)).trans
     BoundedTermination.polyTimeReducible_haltingProblem
 
 /-- **Arora–Barak, Chapter 2, Exercise 3**: HALT is not in NP, hence is not NP-complete. -/
-theorem haltingProblem_notMem_NP : haltingProblem ∉ NP (encPair encBits encBits) :=
+theorem haltingProblem_notMem_NP : haltingProblem ∉ NP (encProd encBits encBits) :=
   fun h => not_isDecidable_haltingProblem (isDecidable_of_mem_EXP (NP_subset_EXP h))
 
 end Cslib.Complexity

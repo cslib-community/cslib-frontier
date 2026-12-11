@@ -51,15 +51,15 @@ sentence read with `TC.interpretation` generally defines a different query. -/
 @[expose] def DTCDefinable {L : Language} (K : Query L) : Prop :=
   ∃ φ : Operator.Formula (language L) TC.shape [] Empty,
     ∀ M : Structure L,
-      M ∈ K ↔ φ.Realize (M := M) DTC.interpretation Operator.RelEnv.empty Empty.elim
+      M ∈ K ↔ φ.Realize (M := M) DTC.interpretation ScopedEnv.empty Empty.elim
 
 /-- Ordinary ordered first-order definability embeds into deterministic closure definability. -/
 theorem Definable.dtcDefinable {L : Language} {K : Query L} (hK : Definable K) :
     DTCDefinable K := by
   obtain ⟨φ, hφ⟩ := hK
   refine ⟨.ofFO φ, fun M => ?_⟩
-  have he : (default : Empty → M) = Empty.elim := Subsingleton.elim _ _
-  simpa only [Operator.Formula.Realize, FirstOrder.Language.Sentence.Realize, he] using hφ M
+  simpa only [Operator.Formula.realize_ofFO, Sentence.Realize,
+    Unique.eq_default (Empty.elim : Empty → M)] using hφ M
 
 /-- Deterministic closure definability is closure definability, via `DTC.toTC`. -/
 theorem DTCDefinable.tcDefinable {L : Language} {K : Query L} (hK : DTCDefinable K) :

@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Containments
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DirectContraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.TablePolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The block-counting network families
@@ -93,60 +90,56 @@ instance (t : ℕ) : NeZero (blockLength t) := ⟨Nat.pos_iff_ne_zero.mp (one_le
 
 variable {k s : ℕ} {State : Type} (machine : MultiTapePTM k Bool State) (e : State ≃ Fin s)
 
+/-- Clock bound `p.2.1` in a block-network input triple `(x, t, σ)`. -/
+abbrev netClock (p : List Bool × ℕ × ℕ) : ℕ := p.2.1
+
+/-- Encoded schedule index `p.2.2` in a block-network input triple `(x, t, σ)`. -/
+abbrev netSchedule (p : List Bool × ℕ × ℕ) : ℕ := p.2.2
+
 /-- **The block-counting network** of the input `x`, the clock `t` and the schedule number `σ`:
 the explicit block-counting network with blocks of `blockLength t` steps, `numBlocks t`
 intervals and the schedule of `σ`, with its `numBlocks t * (3 * k + 2)` row vertices. -/
 @[expose] noncomputable def blockNetworkOf (p : List Bool × ℕ × ℕ) :
     ℕ × ExplicitTensorNetwork ℕ :=
-  (numBlocks p.2.1 * (3 * k + 2), machine.explicitBlockNetwork p.1 (blockLength p.2.1)
-    (MultiTapePTM.scheduleOfNat k (numBlocks p.2.1) p.2.2) e)
+  (numBlocks (netClock p) * (3 * k + 2), machine.explicitBlockNetwork p.1 (blockLength (netClock p))
+    (MultiTapePTM.scheduleOfNat k (numBlocks (netClock p)) (netSchedule p)) e)
 
 /-- An interval of a clock `t` has at most `2 (t + 2)` choice strings. -/
 theorem two_pow_blockLength_le (t : ℕ) : 2 ^ blockLength t ≤ 2 * (t + 2) := by
-  have h := Nat.pow_pred_clog_lt_self one_lt_two (by omega : 1 < t + 2)
+  have h := Nat.pow_pred_clog_lt_self 2 (by omega : 1 < t + 2)
   have hpos := Nat.clog_pos one_lt_two (by omega : 1 < t + 2)
   unfold blockLength
-  obtain ⟨c, hc⟩ : ∃ c, Nat.clog 2 (t + 2) = c + 1 := ⟨_, (Nat.succ_pred_eq_of_pos hpos).symm⟩
-  rw [hc] at h ⊢
-  rw [pow_succ]
-  simp only [Nat.pred_succ] at h
+  rw [← Nat.succ_pred_eq_of_pos hpos, pow_succ]
   omega
 
 /-- **The construction is polynomial-time**, from the input in binary, the clock in unary and the
 schedule number in binary. -/
 theorem computableInPolyTime_blockNetworkOf [Finite State] :
-    ComputableInPolyTime (blockNetworkOf machine e) (encPair encBits (encPair encUnary encNat))
-      (encPair encNat encExplicitNetwork) := by
+    ComputableInPolyTime (blockNetworkOf machine e) (encProd encBits (encProd encUnary encNat))
+      (encProd encNat encExplicitNetwork) := by
   classical
-  have ht : ComputableInPolyTime (fun p : List Bool × ℕ × ℕ => p.2.1)
-      (encPair encBits (encPair encUnary encNat)) encUnary := (snd _ _).fst'
   have hb : ComputableInPolyTime (fun p : List Bool × ℕ × ℕ => blockLength p.2.1)
-      (encPair encBits (encPair encUnary encNat)) encUnary := by
-    unfold blockLength
-    exact (unary_clog_const 2).comp (unary_add' ht (const 2))
+      (encProd encBits (encProd encUnary encNat)) encUnary :=
+    (unary_clog_const 2).comp (by polytime)
   have hq : ComputableInPolyTime (fun p : List Bool × ℕ × ℕ => numBlocks p.2.1)
-      (encPair encBits (encPair encUnary encNat)) encUnary := by
-    have h := unary_div.comp ((unary_sub' (unary_add' ht hb) (const 1)).prod hb)
-    simpa only [numBlocks, Nat.ceilDiv_eq_add_pred_div, Function.comp_def] using h
-  have hnet := MultiTapePTM.computableInPolyTime_explicitNetworkNum e machine (fst _ _) hb
-    (fun p => Nat.pos_of_neZero (blockLength p.2.1)) hq (snd _ _).snd'
-    (unary_mul' (const 2) (unary_add' ht (const 2))) fun p => two_pow_blockLength_le p.2.1
+      (encProd encBits (encProd encUnary encNat)) encUnary := by
+    simp only [numBlocks, Nat.ceilDiv_eq_add_pred_div]
+    polytime
   have heq : blockNetworkOf machine e = fun p =>
       (numBlocks p.2.1 * (3 * k + 2), MultiTapePTM.explicitNetworkNum e (blockLength p.2.1)
         machine p.1 (numBlocks p.2.1) p.2.2) := by
     funext p
     rw [blockNetworkOf, MultiTapePTM.explicitBlockNetwork_eq_explicitNetworkNum]
   rw [heq]
-  refine (unary_to_binary.comp (unary_mul' hq (const _))).prod ?_
-  exact hnet.of_enc_eq fun _ => rfl
+  exact (unary_to_binary.comp (by polytime)).prod <|
+    (MultiTapePTM.computableInPolyTime_explicitNetworkNum e machine (by polytime) hb
+      (fun p => Nat.pos_of_neZero (blockLength p.2.1)) hq (by polytime)
+      (by polytime) fun p => two_pow_blockLength_le p.2.1).of_enc_eq fun _ => rfl
 
 theorem numBlocks_pos {t : ℕ} (ht : 2 ≤ t) : 0 < numBlocks t := by
   have := le_paddedTime t
   unfold paddedTime at this
-  rcases Nat.eq_zero_or_pos (numBlocks t) with h | h
-  · rw [h, Nat.zero_mul] at this
-    omega
-  · exact h
+  exact Nat.pos_of_ne_zero fun h => by simp [h] at this; omega
 
 /-- **The counting identity**: summed over the schedule numbers, the contractions of the networks
 are the accept count at the padded time. -/
@@ -172,19 +165,20 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
     (MultiTapePTM.scheduleOfNat k (numBlocks t) σ) e hb hqb
   have htq := le_paddedTime t
   unfold paddedTime at htq
-  have hb1 := one_le_blockLength t
   refine ⟨h1, h2, h3, ?_, fun v hv => machine.length_table_explicitBlockNetwork x _ _ e hv, ?_⟩
   · change (machine.explicitBlockNetwork x (blockLength t) _ e).vertices.length ≤ _
     rw [MultiTapePTM.length_vertices_explicitBlockNetwork, MultiTapePTM.letterBits]
-    dsimp only
-    have hq : numBlocks t ≤ 2 * t := le_trans (Nat.le_mul_of_pos_right _ hb1) hqb
+    dsimp only [blockNetworkOf, netClock]
+    have hq : numBlocks t ≤ 2 * t := (Nat.le_mul_of_pos_right _ (one_le_blockLength t)).trans hqb
+    have h4 : 3 * k + 2 ≤ (3 * k + 1) * 4 := by omega
+    have h3k : 3 * k + 2 ≤ (3 * k + 1) * (s + k + 4) :=
+      h4.trans (Nat.mul_le_mul_left _ (by omega))
     have e1 : numBlocks t * (3 * k + 2) ≤ 2 * t * (3 * k + 2) := Nat.mul_le_mul_right _ hq
     have e2 : numBlocks t * (3 * k + 1) * ((s + k + 4) * blockLength t) =
         (3 * k + 1) * (s + k + 4) * (numBlocks t * blockLength t) := by ring
     have e3 : (3 * k + 1) * (s + k + 4) * (numBlocks t * blockLength t) ≤
         (3 * k + 1) * (s + k + 4) * (2 * t) := Nat.mul_le_mul_left _ hqb
     have e4 : 2 * t * (3 * k + 2) ≤ 2 * ((3 * k + 1) * (s + k + 4) * t) := by
-      have : 3 * k + 2 ≤ (3 * k + 1) * (s + k + 4) := by nlinarith
       calc 2 * t * (3 * k + 2) = 2 * (t * (3 * k + 2)) := by ring
         _ ≤ 2 * (t * ((3 * k + 1) * (s + k + 4))) := by gcongr
         _ = 2 * ((3 * k + 1) * (s + k + 4) * t) := by ring
@@ -194,10 +188,9 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
     omega
   · change t ≤ (machine.explicitBlockNetwork x (blockLength t) _ e).numEdges
     rw [MultiTapePTM.numEdges_explicitBlockNetwork, MultiTapePTM.letterBits]
-    dsimp only
-    have : numBlocks t * blockLength t * 1 ≤
-        numBlocks t * blockLength t * (2 * (3 * k + 1) * (s + k + 4)) :=
-      Nat.mul_le_mul_left _ (by nlinarith)
+    dsimp only [blockNetworkOf, netClock]
+    have hpos : 1 ≤ 2 * (3 * k + 1) * (s + k + 4) := Nat.mul_pos (by omega) (by omega)
+    have := Nat.mul_le_mul_left (numBlocks t * blockLength t) hpos
     have e7 : numBlocks t * blockLength t * (2 * (3 * k + 1) * (s + k + 4)) =
         2 * (numBlocks t * (3 * k + 1) * ((s + k + 4) * blockLength t)) := by ring
     omega
@@ -206,7 +199,7 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
 count: `k + 1` blocked heads, admissibility constant `6 (3 k + 1) (s + k + 4)`, and the networks
 `blockNetworkOf`. -/
 noncomputable def blockNetworkFamily [Finite State] :
-    NetworkFamily (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    NetworkFamily (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible (fun x τ => machine.acceptCount x τ) where
   heads := k + 1
   constant := 6 * (3 * k + 1) * (s + k + 4)
@@ -218,7 +211,7 @@ noncomputable def blockNetworkFamily [Finite State] :
 /-- **Network families for all machines** (milestone H3 of #1833): the explicit block-counting
 networks discharge the network interface of the counting simulation. -/
 theorem networkFamilies_explicitAdmissible :
-    NetworkFamilies (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    NetworkFamilies (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible :=
   fun _ State _ M => ⟨blockNetworkFamily M (Finite.equivFin State)⟩
 
@@ -229,7 +222,7 @@ variable {α : Type} {enc : α ↪ List Bool} {T : ℕ → ℕ}
 /-- Exact terminal-path counting with subexponential time and polynomial workspace,
 conditional only on a contraction algorithm for admissible explicit networks. -/
 theorem exists_computableInTimeAndSpace_of_mem_SharpTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n)
     {f : α → ℕ} (hf : f ∈ SharpTIME enc T) :
     ∃ C d : ℕ, ComputableInTimeAndSpace f enc encNat
@@ -240,7 +233,7 @@ theorem exists_computableInTimeAndSpace_of_mem_SharpTIME_of_contractionAlgorithm
 /-- The functional counting containment, assuming only the explicit-network contraction
 algorithm. Output is the exact natural count in binary. -/
 theorem SharpTIME_subset_iUnion_FTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) :
     SharpTIME enc T ⊆ ⋃ C : ℕ,
       FTIME enc encNat (fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n)))) :=
@@ -251,7 +244,7 @@ contraction algorithm for admissible explicit networks. For time-constructible `
 `max n 2 ≤ T n`, one deterministic machine decides each problem in `NTIME[T]` within time
 `2 ^ (C * T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`. -/
 theorem exists_decidableInTimeAndSpace_of_mem_NTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n)
     {L : Set α} (hL : L ∈ NTIME enc T) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
@@ -264,7 +257,7 @@ contraction algorithm for admissible explicit networks. For time-constructible `
 `max n 2 ≤ T n`, one deterministic machine decides each problem in `BPTIME[T]` within time
 `2 ^ (C * T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`. -/
 theorem exists_decidableInTimeAndSpace_of_mem_BPTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n)
     {L : Set α} (hL : L ∈ BPTIME enc T) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
@@ -277,7 +270,7 @@ contraction algorithm for admissible explicit networks. For time-constructible `
 `max n 2 ≤ T n`, one deterministic machine decides each problem in `PPTIME[T]` within time
 `2 ^ (C * T n / √⌊log₂ (T n)⌋)` and workspace `T n ^ d`. -/
 theorem exists_decidableInTimeAndSpace_of_mem_PPTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n)
     {L : Set α} (hL : L ∈ PPTIME enc T) :
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
@@ -288,7 +281,7 @@ theorem exists_decidableInTimeAndSpace_of_mem_PPTIME_of_contractionAlgorithm
 /-- **`NTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C * T / √⌊log₂ T⌋)]`**, conditional only on a contraction
 algorithm for admissible explicit networks, for a time-constructible `T` with `max n 2 ≤ T n`. -/
 theorem NTIME_subset_iUnion_DTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) :
     NTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=
   NTIME_subset_iUnion_DTIME networkFamilies_explicitAdmissible A hT hTn
@@ -296,7 +289,7 @@ theorem NTIME_subset_iUnion_DTIME_of_contractionAlgorithm
 /-- **`BPTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C * T / √⌊log₂ T⌋)]`**, conditional only on a contraction
 algorithm for admissible explicit networks, for a time-constructible `T` with `max n 2 ≤ T n`. -/
 theorem BPTIME_subset_iUnion_DTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) :
     BPTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=
   BPTIME_subset_iUnion_DTIME networkFamilies_explicitAdmissible A hT hTn
@@ -304,7 +297,7 @@ theorem BPTIME_subset_iUnion_DTIME_of_contractionAlgorithm
 /-- **`PPTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C * T / √⌊log₂ T⌋)]`**, conditional only on a contraction
 algorithm for admissible explicit networks, for a time-constructible `T` with `max n 2 ≤ T n`. -/
 theorem PPTIME_subset_iUnion_DTIME_of_contractionAlgorithm
-    (A : ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction)
+    (A : ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible) (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) :
     PPTIME enc T ⊆ ⋃ C, DTIME enc fun n => 2 ^ (C * T n / Nat.sqrt (Nat.log 2 (T n))) :=
   PPTIME_subset_iUnion_DTIME networkFamilies_explicitAdmissible A hT hTn
