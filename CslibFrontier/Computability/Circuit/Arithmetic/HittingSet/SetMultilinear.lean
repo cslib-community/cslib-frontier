@@ -256,6 +256,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (pderiv_eq_zero_of_mem_supported)
 
 section Split
 
