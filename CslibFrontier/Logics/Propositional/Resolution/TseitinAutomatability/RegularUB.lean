@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
 public import CslibFrontier.Logics.Propositional.Resolution.Regular
 public import CslibFrontier.Logics.Propositional.Tseitin
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Linarith
@@ -859,12 +860,9 @@ private theorem maxForgetBoundary_le {ends : E → Sym2 V} {Δ : ℕ}
         Finset.union_subset (edgeCut_forgottenVerts_subset_biUnion_bag hchv)
           (Finset.subset_biUnion_of_mem (incidence ends) h'.1.1)
       have hcard : (edgeCut ends (forgottenVerts child) ∪ incidence ends v).card ≤
-          child.bag.card * Δ := by
-        calc (edgeCut ends (forgottenVerts child) ∪ incidence ends v).card
-            ≤ (child.bag.biUnion (incidence ends)).card := Finset.card_le_card hsub
-          _ ≤ ∑ u ∈ child.bag, (incidence ends u).card := Finset.card_biUnion_le
-          _ ≤ ∑ _u ∈ child.bag, Δ := Finset.sum_le_sum fun u _ => hΔ u
-          _ = child.bag.card * Δ := by simp
+          child.bag.card * Δ :=
+        Finset.card_le_card_mul_of_forall_exists (incidence ends)
+          (fun _ he => Finset.mem_biUnion.mp (hsub he)) fun u _ => hΔ u
       have hbag_le : child.bag.card ≤ child.maxBagCard := child.card_bag_le_maxBagCard
       simp only [maxForgetBoundary]
       exact max_le (hcard.trans (Nat.mul_le_mul_right Δ (hbag_le.trans hle_ch)))

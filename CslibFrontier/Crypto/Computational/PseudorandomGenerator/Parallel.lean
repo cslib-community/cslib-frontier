@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
-import CslibFrontier.Foundations.Data.BitString.List.Rows
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Parallel composition of uniform strict-PPT pseudorandom generators
@@ -112,21 +109,6 @@ private theorem eval_replicate_sampleList_bind_flatten (f : List Bool → List B
     PMF.bind_pure_comp, PMF.map_comp]
   rfl
 
-private theorem eval_replicate_sampleList_uniform_flatten (count width : ℕ) :
-    ProbComp.eval (do
-        let outs ← OracleComp.replicate count (BitString.sampleList width)
-        pure outs.flatten) =
-      BitString.uniformList (count * width) := by
-  rw [ProbComp.eval_bind, ProbComp.eval_replicate_of_uniformList count width _ id
-    (by rw [BitString.eval_sampleList, PMF.map_id])]
-  simp only [ProbComp.eval_pure,
-    show (fun a : List (List Bool) => PMF.pure a.flatten) = PMF.pure ∘ List.flatten from rfl,
-    PMF.bind_pure_comp, PMF.map_comp]
-  conv_rhs => rw [← PMF.map_id (BitString.uniformList (count * width))]
-  exact PMF.map_congr_on_support _ _ _ fun w hw => by
-    simpa only [Function.comp_def, List.map_id, id_eq] using
-      BitString.flatten_listRows_of_length (BitString.length_of_mem_support_uniformList hw)
-
 /-- **Boneh–Shoup Theorem 3.2 (uniform strict-PPT word layer, pp. 54–59):** if `generator` is a
 `PseudorandomGenerator` with output length `length` and `count` is a unary polynomial-time copy
 count, then applying `generator` to `count n` independent uniform `n`-bit seeds and concatenating
@@ -144,19 +126,6 @@ theorem computationallyIndistinguishable_parallelGenerator
   let orig (n : ℕ) : ProbComp (List Bool) :=
     BitString.sampleList n >>= fun s => pure (generator s)
   let repl (n : ℕ) : ProbComp (List Bool) := BitString.sampleList (length n)
-  have horig : IsPPTOn encUnary encBits orig := by
-    dsimp only [orig]
-    have _ : IsPPTOn encUnary encBits BitString.sampleList :=
-      Cslib.Probability.isPPTOn_sampleList
-    have _ := hG.polyTime
-    ppt
-  have hrepl : IsPPTOn encUnary encBits repl := by
-    dsimp only [repl]
-    have _ := hG.polyTime_length
-    ppt
-  have hprocess : IsPPTOn (encProd encUnary (encList encBits)) encBits
-      (fun p => pure p.2.flatten) :=
-    (ComputableInPolyTime.bitsFlatten (.snd encUnary (encList encBits))).isPPTOn
   have hind : ComputationallyIndistinguishable
       (fun n => ProbComp.eval (orig n)) (fun n => ProbComp.eval (repl n)) := by
     convert hG.indistinguishable using 2 with n
@@ -165,9 +134,15 @@ theorem computationallyIndistinguishable_parallelGenerator
         PMF.bind_pure_comp]
     · simp [repl, BitString.eval_sampleList]
   have hrep := ComputationallyIndistinguishable.replicate_bind
-    (process := fun _ xs => pure xs.flatten) horig hrepl hind hcount hprocess
+    (process := fun _ xs => pure xs.flatten)
+    (by realize_ppt [orig]) (by realize_ppt [repl]) hind hcount (by realize_ppt)
   dsimp only [orig, repl] at hrep
-  simpa only [eval_replicate_sampleList_bind_flatten,
-    eval_replicate_sampleList_uniform_flatten] using hrep
+  have hunif (n : ℕ) : ProbComp.eval (OracleComp.replicate (count n)
+      (BitString.sampleList (length n)) >>= fun xs => pure xs.flatten) =
+      BitString.uniformList (count n * length n) := by
+    rw [ProbComp.eval_bind]
+    simpa only [ProbComp.eval_pure, PMF.map, Function.comp_def] using
+      ProbComp.eval_replicate_sampleList_flatten (count n) (length n)
+  simpa only [eval_replicate_sampleList_bind_flatten, hunif] using hrep
 
 end Cslib.Crypto

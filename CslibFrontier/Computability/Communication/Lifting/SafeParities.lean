@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
 public import CslibFrontier.Probability.SmallBias.Pointwise
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Parity criteria for safe values
@@ -101,8 +101,7 @@ theorem gadgetFiber_card_le_of_high_order_bias_le (g : Fin m → Fin m → Bool)
   have hq1 : q ≤ 1 := by
     rcases eq_or_ne I.card 0 with hi | hi
     · simp [q, hi]
-    · have : (1 : ℝ) ≤ I.card := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hi
-      exact (div_le_one (by positivity)).mpr (by linarith)
+    · exact (div_le_one (by positivity)).mpr (by cast_linarith [Nat.one_le_iff_ne_zero.mpr hi])
   have hiq : (I.card : ℝ) * q ≤ 1 / 2 := by
     rcases eq_or_ne I.card 0 with hi | hi
     · simp [hi]

@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.Rademacher.Margin
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Topology.Algebra.InfiniteSum.Order
 import Mathlib.Topology.Algebra.InfiniteSum.Real
 
@@ -156,16 +157,7 @@ private theorem log_weight_le {c r ρ δ : ℝ} {n : ℕ} (hc : 0 < c) (hρ : 0 
           mul_le_mul_of_nonneg_left (by linarith) (by positivity)
       _ = 2 * ((n : ℝ) + 1) ^ 2 := by ring
       _ ≤ 2 * Real.logb 2 (2 * r / ρ) ^ 2 := by gcongr
-  have hnum : c * ((n + 1 : ℕ) * (n + 2 : ℕ) : ℝ) / δ ≤
-      Real.logb 2 (2 * r / ρ) ^ 2 * (2 * c / δ) :=
-    (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hprod hc.le) hδ.le).trans_eq (by ring)
-  calc Real.log (c * ((n + 1 : ℕ) * (n + 2 : ℕ)) / δ)
-      ≤ Real.log (Real.logb 2 (2 * r / ρ) ^ 2 * (2 * c / δ)) :=
-        Real.log_le_log (by positivity) hnum
-    _ = 2 * Real.log (Real.logb 2 (2 * r / ρ)) + Real.log (2 * c / δ) := by
-        rw [Real.log_mul (pow_ne_zero 2 hlb_pos.ne') (by positivity), Real.log_pow]
-        push_cast
-        ring
+  real_log [hprod]
 
 private theorem sqrt_add_le {a b : ℝ} : √(a + b) ≤ √a + √b := by
   by_cases ha : 0 ≤ a

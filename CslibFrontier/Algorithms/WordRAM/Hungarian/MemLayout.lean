@@ -11,7 +11,9 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Hungarian
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Regs
 public import CslibFrontier.Computability.WordRAM.CountingLoop
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Internal scratch registers, phase memory invariants, and loop helpers
@@ -58,23 +60,8 @@ end Reg
 open Reg
 
 theorem BaseRegs.of_eq {n bC M : ℕ} {x y : Data 28} (h : BaseRegs n bC M x)
-    (heq : ∀ i : Fin 28, i.val < 16 → y.regs i = x.regs i) : BaseRegs n bC M y where
-  hzero := (heq zero (by decide)).trans h.hzero
-  hone := (heq one (by decide)).trans h.hone
-  htwo := (heq two (by decide)).trans h.htwo
-  hrn := (heq rn (by decide)).trans h.hrn
-  hrnn := (heq rnn (by decide)).trans h.hrnn
-  hrM := (heq rM (by decide)).trans h.hrM
-  hbaseC := (heq baseC (by decide)).trans h.hbaseC
-  hbaseY := (heq baseY (by decide)).trans h.hbaseY
-  hbaseNZ := (heq baseNZ (by decide)).trans h.hbaseNZ
-  hbaseColMate := (heq baseColMate (by decide)).trans h.hbaseColMate
-  hbaseUsed := (heq baseUsed (by decide)).trans h.hbaseUsed
-  hbaseTree := (heq baseTree (by decide)).trans h.hbaseTree
-  hbaseMinv := (heq baseMinv (by decide)).trans h.hbaseMinv
-  hbaseBestRow := (heq baseBestRow (by decide)).trans h.hbaseBestRow
-  houtBase := (heq outBase (by decide)).trans h.houtBase
-  hbaseRowMate := (heq baseRowMate (by decide)).trans h.hbaseRowMate
+    (heq : ∀ i : Fin 28, i.val < 16 → y.regs i = x.regs i) : BaseRegs n bC M y := by
+  regs_frame
 
 
 theorem CostMem.of_outside {n bC : ℕ} {C : Fin n × Fin n → ℕ} {m₁ m₂ : ℕ → ℕ}
@@ -160,19 +147,12 @@ theorem exec_forLoop {w N T : ℕ} {idxReg limReg : Fin 28}
     {x : Data 28} (h0 : P 0 (x.set idxReg 0)) :
     ∃ y, ExecWithin w (.seq (ram[ idxReg ← #0 ]) (.loop (.lt idxReg limReg) body)) x y
       (N * (T + 2) + 3) ∧ P N y := by
-  have hs₀ : ExecWithin w (ram[ idxReg ← #0 ] : Code .standard 28) x (x.set idxReg 0) 1 := by
-    refine WP.execWithin ?_
-    wram_exec
-    rfl
+  have hs₀ : ExecWithin w (ram[ idxReg ← #0 ] : Code .standard 28) x (x.set idxReg 0) 1 :=
+    ExecWithin.op (o := .const idxReg 0) (Data.put_of_fits (fits_zero w))
   have hidx0 : (x.set idxReg 0).regs idxReg = 0 := Data.set_regs_self x idxReg 0
-  have h0' : P ((x.set idxReg 0).regs idxReg) (x.set idxReg 0) := by
-    rw [hidx0]
-    exact h0
   obtain ⟨y, hl, hPN, _⟩ := ExecWithin.loop_count P hlim hbody
-    (by rw [hidx0]; exact Nat.zero_le N) h0'
-  refine ⟨y, (hs₀.seq hl).mono ?_, hPN⟩
-  rw [hidx0, Nat.sub_zero]
-  omega
+    (by rw [hidx0]; exact Nat.zero_le N) (by rwa [hidx0])
+  exact ⟨y, (hs₀.seq hl).mono (by rw [hidx0, Nat.sub_zero]; omega), hPN⟩
 
 /-- Execute a native counting loop from index `0` to `N` whose iteration `j` stores `e j` at
 `d + j`. The state invariant `R` supplies the unchanged limit register. Each body execution may
@@ -246,8 +226,7 @@ theorem exec_fillConst {w n bC M : ℕ} (dst valReg : Fin 28)
     (base := dst) (len := rn) (val := valReg) (one := one) (idx := idx) (addr := addr)
     (hne dst hd_lt).1 (by decide) (hne valReg hv_lt).1 (by decide)
     (hne dst hd_lt).2 (by decide) (hne valReg hv_lt).2 (by decide) (by decide)
-    hb.hone (by rw [hb.hrn]; exact hfit.of_le (by omega))
-    (by rw [hb.hrn]; exact hfit.of_le (by omega))
+    hb.hone (by rw [hb.hrn]; fits) (by rw [hb.hrn]; fits)
   rw [hb.hrn] at he hmem
   exact ⟨y, he.within, fun i hi => hr i (hne i hi).1.symm (hne i hi).2.symm,
     fun k hk => by rw [hmem]; exact fill_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hk _⟩,

@@ -133,8 +133,7 @@ theorem randomizedBlockPrecomposition_indistinguishableWithin_of_reduction_withi
     (hrpf : ∀ n, IsRandPrefixFreeEncoding (ProbComp.eval (seed n))
       (fun key msg => (rpf n key msg).val) (ε n : ℝ≥0∞))
     (hencode : ∀ n key msg, encode n key msg.val = (rpf n key msg).val.flatMap List.ofFn)
-    (hlen : ∀ k q, (decide (0 < q.length) &&
-        boundedBlockWordValid blockWidth maxBlocks k.length q) = true →
+    (hlen : ∀ k q, nonemptyBlockWordValid blockWidth maxBlocks k.length q = true →
       (F k q).length ≤ outLen k.length)
     (hQuery : ∀ n r A, WithinSrc n r A → (A n []).IsQueryBounded (qBound n r))
     (hmapB : ∀ n r A, WithinSrc n r A →
@@ -142,10 +141,9 @@ theorem randomizedBlockPrecomposition_indistinguishableWithin_of_reduction_withi
     (hmapC : ∀ n r A, WithinSrc n r A →
       WithinPfx n (mapRes n r) (guardedConflictDistinguisher seed valid encode outLen A))
     (hPfx : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGameOn (fun n word =>
-        decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word) F B n))
-      (fun B n => ProbComp.eval (prfIdealGameOn (fun n word =>
-        decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word) outLen B n))
+      (fun B n => ProbComp.eval (prfRealGameOn (nonemptyBlockWordValid blockWidth maxBlocks) F B n))
+      (fun B n =>
+        ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid blockWidth maxBlocks) outLen B n))
       WithinPfx δ) :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))

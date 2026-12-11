@@ -9,12 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Prefix.Basic
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Trees
--- `import all`: reads private zero-deficiency DAG helpers (`programWord`, `ancMul`, `stripId`,
--- `leftSpine`, `universal_mul_sets`) from `Prefix.Basic` and private `programWord`-indexed
--- segment-tree helpers (`gateWord_range_split`, `exists_wireIntervalTree`, `spine_decomposition`,
--- `wireState`, `buildSegTree`, `buildSegTree_counts`) from `OptimalDepth.SegmentTree`.
-import all CslibFrontier.Computability.Circuit.Prefix.Basic
-import all CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentTree
+import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentTree
 
 /-!
 # Principal-chain segment decomposition of optimal prefix circuits
@@ -93,10 +88,10 @@ private theorem buildSegTree_props {N k : ℕ} (c : PrefixCircuit N) (a b D : �
       · obtain ⟨p, hp1, hp2, hpw, -⟩ := h
         exact ⟨p, hp1, by omega, hpw⟩
       · exact ⟨s, hs1, hs2, h⟩
-  have hws : wireState c.program w = s := by simp only [wireState, hpw, List.length_range']
+  have hws : (programWord c.program w).length = s := by simp only [hpw, List.length_range']
   have hmem (i : Fin (segChildren c a b root w).length) :
       (segChildren c a b root w)[i] ∈ segChildren c a b root w := List.getElem_mem _
-  rw [buildSegTree]
+  rw [buildSegTree_eq]
   refine ⟨⟨s, hs1, hs2, hpw, hws⟩, ⟨hws ▸ hs2, fun i => (ih _ (hmem i)).2.1⟩,
     ⟨(seg_fanout_bound c a b root w).trans (hfan w), fun i => (ih _ (hmem i)).2.2.1⟩,
     ⟨fun i => ?_, fun i => (ih _ (hmem i)).2.2.2.1⟩, ?_⟩
@@ -197,7 +192,7 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
     Finset.eq_of_subset_of_card_le hinter_sub (by omega)
   have hwLast_d : c.program.wireDepths wLast = D := by omega
   obtain ⟨v, u, T, hv0, hT0, -, hTD, hseg, hanc_part⟩ :=
-    spine_decomposition c.program hN wLast N hN hwLast (by omega)
+    spine_decomposition c.program hN wLast N hwLast (by omega)
   rw [hwLast_d] at hTD hseg hanc_part
   have hchain : StrictMono (fun i : Fin (D + 1) => T i) :=
     Fin.strictMono_iff_lt_succ.mpr fun i => (hseg i i.isLt).lt
@@ -210,7 +205,7 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
       (0 ∉ programWord c.program (.gate g) → ∃ r < D, g ∈ ancMul c.program (u r)) := by
     have hg : g ∈ F ∪ OutMul := hB_eq ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ g, hop⟩
     rcases Finset.mem_union.mp hg with hgF | hgOut
-    · have hsp := zero_mem_ancMul_iff_mem_leftSpine c.program wLast N hN hwLast g hgF
+    · have hsp := zero_mem_ancMul_iff_mem_leftSpine c.program wLast N hwLast g hgF
       exact ⟨fun hz => (Finset.mem_inter.mp (hinter_eq.symm ▸ List.mem_toFinset.mpr (hsp.mp hz))).2,
         fun hn => (hanc_part g hgF).resolve_left (hn ∘ hsp.mpr)⟩
     · obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp hgOut
@@ -232,7 +227,7 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
   set root := v d
   have ha1 : 1 ≤ a := hT0 ▸ hT_mono (Nat.zero_le D) hd.le (Nat.zero_le d)
   have hbN : b ≤ N := hTD ▸ hT_mono hd (Set.mem_Iic.mpr le_rfl) hd
-  obtain ⟨I, hI_d, hI_anc⟩ := exists_wireIntervalTree c.program (u d) a b hTd_lt seg.rightWord
+  obtain ⟨I, hI_d, hI_anc⟩ := exists_wireIntervalTree c.program (u d) a b seg.rightWord
   have hroot_zero : a = 1 → root = .input ⟨0, hN⟩ := fun ha_eq =>
     hT_strict.injOn hd.le (Nat.zero_le D) (ha_eq.trans hT0.symm) ▸ hv0
   -- Non-root mul gates in `[a, b)` advance from `[a, s)` along an interval of `I`.
@@ -272,9 +267,8 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
         have hg₁_w : programWord c.program (.gate g₁) = List.range' p (s - p) := hs_id ▸ hsw
         obtain ⟨r, hrD, hg₁_ur⟩ := (hmul_parts g₁ (hs_op g₁ hs_id)).2
           (by rw [hg₁_w, List.mem_range'_1]; omega)
-        have hr_lt := (hseg r hrD).lt
         obtain ⟨p₀, q₀, hp₀, hpq₀, hq₀, hg₁_pq⟩ := (ancMul_range_and_card c.program (u r) (T r)
-          (T (r + 1) - T r) (by omega) (hseg r hrD).rightWord).1 g₁ hg₁_ur
+          (T (r + 1) - T r) (hseg r hrD).rightWord).1 g₁ hg₁_ur
         obtain ⟨rfl, hlen⟩ := range'_eq_range'_iff (by omega) (hg₁_w.symm.trans hg₁_pq)
         obtain rfl : r = d := by
           by_contra hne_rd
@@ -283,7 +277,7 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
             omega
           · have : b ≤ T r := hT_mono (h.trans_le hrD.le) hrD.le h
             omega
-        exact ⟨hp₀, hI_anc g₁ hg₁_ur p s (by omega) hg₁_w⟩
+        exact ⟨hp₀, hI_anc g₁ hg₁_ur p s hg₁_w⟩
   have hreach_out (s : ℕ) (hs1 : a ≤ s) (hs2 : s < b) :
       segHasOut c a b (c.outputs ⟨s - 1, by omega⟩) = true ∧
         ReachesInSeg c a b root root (c.outputs ⟨s - 1, by omega⟩) := by
@@ -308,7 +302,7 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
     omega
   have hroot_bud : t.rootBudget + 1 ≤ k := by
     dsimp only [t]
-    rw [buildSegTree]
+    rw [buildSegTree_eq]
     exact (seg_root_fanout_bound c a b root sg
       (by rw [hsg_line]; rfl) hsg_not).trans (hfan root)
   obtain ⟨hout_cnt, hout_at, hmul_cnt⟩ := buildSegTree_counts c a b root root
@@ -332,15 +326,16 @@ theorem optimal_segment_decomposition {N k : ℕ} (hN : 1 ≤ N)
     refine hsum_le_one fun u v ⟨hu, hwu⟩ _ ⟨hv, hwv⟩ _ => ?_
     obtain ⟨j, -, -, rfl⟩ := of_decide_eq_true hu
     obtain ⟨j', -, -, rfl⟩ := of_decide_eq_true hv
-    simp only [wireState, houtWord, List.length_range'] at hwu hwv
+    simp only [houtWord, List.length_range'] at hwu hwv
     exact congrArg c.outputs (Fin.ext (by omega))
   · -- Each state is reached by at most one multiplication gate.
     rw [show t.mulCount m = _ from hmul_cnt m]
     have key {g : Fin c.size} (hop : (c.program.lines g).op = .mul)
-        (hws : wireState c.program (.gate g) = m) (hr : ReachesInSeg c a b root root (.gate g)) :
+        (hws : (programWord c.program (.gate g)).length = m)
+        (hr : ReachesInSeg c a b root root (.gate g)) :
         ∃ r : Fin (N - 1), m = r.val + 2 ∧ g = lastMul r := by
       obtain ⟨⟨s_g, hs1, _, hpw_g, -⟩, -⟩ := hprops (.gate g) (hr.segActive_of hroot_act)
-      obtain rfl : s_g = m := by simpa only [wireState, hpw_g, List.length_range'] using hws
+      obtain rfl : s_g = m := by simpa only [hpw_g, List.length_range'] using hws
       exact hmul_index g s_g (by omega) hop hpw_g
     refine hsum_le_one fun g g' ⟨hop, hws, _⟩ hr ⟨hop', hws', _⟩ hr' => ?_
     obtain ⟨r, hr_eq, rfl⟩ := key hop hws hr

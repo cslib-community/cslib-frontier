@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.Weight
+import CslibFrontier.Algorithms.WordRAM.ThreeSum.Cell
 
 /-!
 # Convolution-3SUM reduction and native graph-weight regressions

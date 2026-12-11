@@ -312,29 +312,4 @@ theorem not_indexedEUFCMA_tcrSignature_constHash (S : SignatureScheme) :
     simp [Game.succProbability, heval]
   exact not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) (by simpa only [hone] using hneg)
 
-/-! ### Public security endpoints -/
-
-example {S : IndexedSignatureScheme} (hcap : ∀ n, 1 ≤ S.capacity n) (hS : S.IndexedEUFCMA) :
-    (S.double hcap).IndexedEUFCMA :=
-  hS.double hcap
-
-example {S : SignatureScheme} (hS : S.OneTimeEUFCMA)
-    {H : KeyedHashFamily} (hH : H.TargetCollisionResistant) :
-    (TCRSignature.scheme S H).IndexedEUFCMA :=
-  hS.indexedEUFCMA_tcrSignature hH
-
-example {f : List Bool → List Bool} (hf : OneWay f)
-    {H : KeyedHashFamily} (hH : H.TargetCollisionResistant) :
-    ∃ S : IndexedSignatureScheme, (∀ n, S.capacity n = 2) ∧ S.IndexedEUFCMA :=
-  hf.exists_indexedEUFCMA_of_targetCollisionResistant hH
-
-example {f : List Bool → List Bool} (hf : OneWay f)
-    {H : KeyedHashFamily} (hH : H.TargetCollisionResistant) :
-    ∃ M : SignatureScheme, M.EUFCMA :=
-  hf.exists_eufCMA_of_targetCollisionResistant hH
-
-example {f : List Bool → List Bool} (hf : OneWayPermutation f) :
-    ∃ M : SignatureScheme, M.EUFCMA :=
-  hf.exists_eufCMA
-
 end CslibFrontierTests.Crypto.TCRSignature

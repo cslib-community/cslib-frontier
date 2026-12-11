@@ -28,8 +28,9 @@ replaces approximately sampled values by exactly sampled ones.
 * `Cslib.Probability.PMF.dist_bind_pair_pi_le_sum`: retain the shared public sample in that bound.
 * `Cslib.Probability.PMF.dist_iid_le`: `k` independent draws are at distance at most `k` times the
   distance of one draw.
-* `Cslib.Probability.CloseTo.piFin`: `CloseTo` of `PMF.piFin` over `Fin k` adds to `k * δ` on
-  arbitrary (possibly infinite) types.
+* `Cslib.Probability.CloseTo.piFin_sum`, `Cslib.Probability.CloseTo.piFin`: `CloseTo` of
+  `PMF.piFin` over `Fin k` adds to `∑ j, δ j` (and `k * δ` for uniform `δ`) on arbitrary (possibly
+  infinite) types.
 * `Cslib.Probability.CloseTo.iid`: `CloseTo` of `PMF.iid` over `k` draws adds to `k * ε` on
   arbitrary (possibly infinite) types.
 
@@ -118,17 +119,24 @@ namespace Cslib.Probability
 
 open scoped ENNReal
 
+/-- Statistical closeness of `PMF.piFin` with coordinate-dependent bounds: if each coordinate
+`p j` is `δ j`-close to `q j`, then `PMF.piFin p` is `(∑ j, δ j)`-close to `PMF.piFin q`, without
+finiteness assumptions on the coordinate types. -/
+theorem CloseTo.piFin_sum :
+    ∀ {k : ℕ} {α : Fin k → Type*} {p q : ∀ j, PMF (α j)} {δ : Fin k → ℝ≥0∞},
+      (∀ j, CloseTo (p j) (q j) (δ j)) → CloseTo (PMF.piFin p) (PMF.piFin q) (∑ j, δ j)
+  | 0, _, _, _, _, _ => by
+    simpa only [PMF.piFin, Finset.univ_eq_empty, Finset.sum_empty] using CloseTo.refl _
+  | _ + 1, _, p, q, _, h => by
+    rw [PMF.piFin, PMF.piFin, Fin.sum_univ_succ]
+    exact (h 0).bind fun a _ => (CloseTo.piFin_sum fun j => h j.succ).map (Fin.cons a)
+
 /-- Statistical closeness of `PMF.piFin`: if each coordinate `p j` is `δ`-close to `q j`, then
 `PMF.piFin p` is `(k * δ)`-close to `PMF.piFin q`, without finiteness assumptions on `α`. -/
-theorem CloseTo.piFin {α : Type} :
-    ∀ {k : ℕ} {p q : Fin k → PMF α} {δ : ℝ≥0∞},
-      (∀ j, CloseTo (p j) (q j) δ) → CloseTo (PMF.piFin p) (PMF.piFin q) (k * δ)
-  | 0, _, _, _, _ => by simpa only [PMF.piFin, Nat.cast_zero, zero_mul] using CloseTo.refl _
-  | _ + 1, p, q, _, h => by
-    rw [PMF.piFin, PMF.piFin]
-    exact ((h 0).bind fun a _ =>
-      (CloseTo.piFin fun j => h j.succ).map (Fin.cons (α := fun _ => α) a)).mono
-      (by rw [Nat.cast_succ, add_mul, one_mul, add_comm])
+theorem CloseTo.piFin {α : Type} {k : ℕ} {p q : Fin k → PMF α} {δ : ℝ≥0∞}
+    (h : ∀ j, CloseTo (p j) (q j) δ) : CloseTo (PMF.piFin p) (PMF.piFin q) (k * δ) := by
+  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
+    CloseTo.piFin_sum (δ := fun _ => δ) h
 
 /-- `k` independent draws from `ε`-close distributions are `(k * ε)`-close, without finiteness
 assumptions on the sample space. -/

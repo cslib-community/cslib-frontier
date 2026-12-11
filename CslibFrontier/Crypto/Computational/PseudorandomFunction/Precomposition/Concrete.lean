@@ -93,21 +93,18 @@ theorem precompose_injective_indistinguishableWithin_of_reduction_within
       (fun B n => ProbComp.eval (prfIdealGameOn targetValid outLen B n)) SourceWithin ε)
     (htarget : ∀ n q, valid n q = true → targetValid n (encode n q) = true)
     (hinj : ∀ n, Set.InjOn (encode n) {q | valid n q = true})
-    (hwidth : ∀ k q, targetValid k.length q = true → (F k q).length ≤ outLen k.length)
     (mapRes : ℕ → TargetResource → SourceResource)
     (hmap : ∀ n r A, TargetWithin n r A →
-      SourceWithin n (mapRes n r) (PRF.reduction valid encode outLen A)) :
+      SourceWithin n (mapRes n r) (PRF.reduction valid encode A)) :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval
         (prfRealGameOn valid (fun k q => F k (encode k.length q)) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
       TargetWithin (fun n r => ε n (mapRes n r)) := by
   refine (Game.IndistinguishableWithin.of_reduction hF
-    (PRF.reduction valid encode outLen) mapRes
+    (PRF.reduction valid encode) mapRes
     (fun _ _ => 1) (fun _ _ => 0) hmap fun n r A _ => ?_).mono fun _ _ => by simp
-  rw [PRF.real_reduction valid targetValid encode outLen F A n (htarget n)
-      (fun k q hk hq => by
-        simpa only [← hk] using hwidth k _ (by simpa only [← hk] using htarget n q hq)),
+  rw [PRF.real_reduction valid targetValid encode F A n (htarget n),
     PRF.ideal_reduction valid targetValid encode outLen A n (hinj n) (htarget n),
     one_mul, add_zero]
 
@@ -120,15 +117,14 @@ theorem precompose_injective_indistinguishableWithin_queries
       (fun B n => ProbComp.eval (prfRealGameOn targetValid F B n))
       (fun B n => ProbComp.eval (prfIdealGameOn targetValid outLen B n)) Game.WithinQueries ε)
     (htarget : ∀ n q, valid n q = true → targetValid n (encode n q) = true)
-    (hinj : ∀ n, Set.InjOn (encode n) {q | valid n q = true})
-    (hwidth : ∀ k q, targetValid k.length q = true → (F k q).length ≤ outLen k.length) :
+    (hinj : ∀ n, Set.InjOn (encode n) {q | valid n q = true}) :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval
         (prfRealGameOn valid (fun k q => F k (encode k.length q)) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
       Game.WithinQueries ε :=
-  precompose_injective_indistinguishableWithin_of_reduction_within hF htarget hinj hwidth
-    (fun _ q => q) fun _ _ A hq => PRF.isQueryBounded_reduction valid encode outLen A hq
+  precompose_injective_indistinguishableWithin_of_reduction_within hF htarget hinj
+    (fun _ q => q) fun _ _ A hq => PRF.isQueryBounded_reduction valid encode A hq
 
 /-- Conditional algebraic reduction step for `toBitwise` precomposition via `BitString.pad10star`
 (`boundedBitWordValid blockWidth maxBlocks` from `boundedBlockWordValid`), parameterized by `hmap`
@@ -148,14 +144,11 @@ theorem toBitwise_indistinguishableWithin_of_reduction_within
       (fun B n => ProbComp.eval
         (prfIdealGameOn (PRF.boundedBlockWordValid blockWidth fun m => maxBlocks m + 1) outLen B n))
       SourceWithin ε)
-    (hwidth : ∀ k q,
-      PRF.boundedBlockWordValid blockWidth (fun m => maxBlocks m + 1) k.length q = true →
-      (F k q).length ≤ outLen k.length)
     (mapRes : ℕ → TargetResource → SourceResource)
     (hmap : ∀ n r A, TargetWithin n r A →
       SourceWithin n (mapRes n r)
         (PRF.reduction (PRF.boundedBitWordValid blockWidth maxBlocks)
-          (fun m => BitString.pad10star (blockWidth m)) outLen A)) :
+          (fun m => BitString.pad10star (blockWidth m)) A)) :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval
         (prfRealGameOn (PRF.boundedBitWordValid blockWidth maxBlocks)
@@ -165,7 +158,7 @@ theorem toBitwise_indistinguishableWithin_of_reduction_within
       TargetWithin (fun n r => ε n (mapRes n r)) :=
   precompose_injective_indistinguishableWithin_of_reduction_within hF
     (fun _ _ hq => PRF.boundedBlockWordValid_pad10star hq)
-    (fun n _ _ _ _ h => BitString.pad10star_injective (blockWidth n) h) hwidth mapRes hmap
+    (fun n _ _ _ _ h => BitString.pad10star_injective (blockWidth n) h) mapRes hmap
 
 /-- Pure query-bounded `toBitwise` transfer (`Game.WithinQueries`). -/
 theorem toBitwise_indistinguishableWithin_queries
@@ -176,10 +169,7 @@ theorem toBitwise_indistinguishableWithin_queries
         (prfRealGameOn (PRF.boundedBlockWordValid blockWidth fun m => maxBlocks m + 1) F B n))
       (fun B n => ProbComp.eval
         (prfIdealGameOn (PRF.boundedBlockWordValid blockWidth fun m => maxBlocks m + 1) outLen B n))
-      Game.WithinQueries ε)
-    (hwidth : ∀ k q,
-      PRF.boundedBlockWordValid blockWidth (fun m => maxBlocks m + 1) k.length q = true →
-      (F k q).length ≤ outLen k.length) :
+      Game.WithinQueries ε) :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval
         (prfRealGameOn (PRF.boundedBitWordValid blockWidth maxBlocks)
@@ -187,8 +177,8 @@ theorem toBitwise_indistinguishableWithin_queries
       (fun A n => ProbComp.eval
         (prfIdealGameOn (PRF.boundedBitWordValid blockWidth maxBlocks) outLen A n))
       Game.WithinQueries ε :=
-  toBitwise_indistinguishableWithin_of_reduction_within hF hwidth (fun _ q => q) fun _ _ A hq =>
-    PRF.isQueryBounded_reduction _ _ _ A hq
+  toBitwise_indistinguishableWithin_of_reduction_within hF (fun _ q => q) fun _ _ A hq =>
+    PRF.isQueryBounded_reduction _ _ A hq
 
 /-! ### Explicit two-query collision and extension breaks -/
 

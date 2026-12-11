@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Replicable sample algorithms with a shared seed
@@ -205,9 +205,8 @@ theorem pairedOutput_deterministic_eq_samples (seed : PMF Ω) (f : (Fin m → X)
       (Probability.PMF.iid D m).bind fun S₁ =>
         (Probability.PMF.iid D m).bind fun S₂ =>
           seed.map fun r => (f S₁ r, f S₂ r) := by
-  simp only [pairedOutput_deterministic, PMF.map]
-  rw [PMF.bind_comm]
-  exact PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_comm _ _ _
+  rw [pairedOutput_deterministic]
+  pmf_swap
 
 /-- Disagreement probability of a deterministic-given-seed algorithm expressed by drawing the two
 independent samples first, then the shared seed. -/
@@ -322,9 +321,7 @@ theorem pairedOutput_toAlgorithm (P : Program X Ω α m) (D : PMF X) :
         (Probability.PMF.iid D m).bind fun S₂ =>
           ProbComp.eval (P.coupledExec S₁ S₂) := by
   simp only [toAlgorithm, Algorithm.pairedOutput, eval_coupledExec]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun S₁ _ => ?_
-  exact PMF.bind_comm _ _ _
+  pmf_swap
 
 @[simp] theorem toAlgorithm_deterministic (seed : ProbComp Ω) (f : (Fin m → X) → Ω → α) :
     (deterministic seed f).toAlgorithm = Algorithm.deterministic (ProbComp.eval seed) f :=

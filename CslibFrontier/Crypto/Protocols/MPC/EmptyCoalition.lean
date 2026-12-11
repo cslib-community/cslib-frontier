@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # The empty coalition of a protocol family
@@ -90,8 +91,7 @@ outputs. -/
 @[simp] theorem realGame_forgetViews (setup : ℕ → PMF P.Desc) (I : Finset (Fin m))
     (Z : Environment P ∅) (n : ℕ) :
     P.realGame setup I (Z.forgetViews I) n = P.realGame setup ∅ Z n := by
-  simp only [realGame, Environment.forgetViews, Protocol.realJoint, PMF.monad_bind_eq_bind,
-    PMF.bind_map, Function.comp_def]
+  simp only [realGame, Environment.forgetViews, Protocol.realJoint, pmf_norm]
   refine congrArg _ (funext fun d => congrArg _ (funext fun c => congrArg _ (funext fun r => ?_)))
   exact congrArg (fun v => ProbComp.eval (Z.guess n d c.state v))
     (Prod.ext (Subsingleton.elim _ _) rfl)
@@ -104,8 +104,7 @@ environment ignores the views that `S` produces. -/
     P.idealGame setup I S (Z.forgetViews I) n =
       P.idealGame setup ∅ (SimulatorFamily.empty P) Z n := by
   simp only [idealGame, Environment.forgetViews, SimulatorFamily.empty, eval_idealJoint,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, PMF.pure_map,
-    PMF.pure_bind, PMF.bind_const, Function.comp_def]
+    pmf_norm, PMF.bind_const]
 
 /-- **Statistical closeness at any coalition gives security against the empty coalition.** If for
 some coalition `I` and some simulator family `S` for `I`, which need not be PPT, every environment

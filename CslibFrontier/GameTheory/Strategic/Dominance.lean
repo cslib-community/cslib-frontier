@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Strategic.Nash
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Order.RelClasses
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Strategic dominance, iterated deletion, and swap-regret decay
@@ -334,9 +333,7 @@ theorem IsEpsStrictlyDominatedByMixed.sum_mul_deviationCost_add_le {p : ∀ i, S
   have hsum : ∑ s, productWeight p s = 1 := sum_productWeight fun j => (hp j).sum_eq_one
   have hswap : ∑ b : S i, q b * G.deviationCost p i b =
       ∑ s, productWeight p s * ∑ b : S i, q b * G.cost i (update s i b) := by
-    simp_rw [deviationCost_def, mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun s _ => sum_congr rfl fun b _ => by ring
+    sum_ring [deviationCost_def]
   rw [hswap, deviationCost_def]
   calc (∑ s, productWeight p s * ∑ b : S i, q b * G.cost i (update s i b)) + ε
       = ∑ s, productWeight p s * ((∑ b : S i, q b * G.cost i (update s i b)) + ε) := by
@@ -374,14 +371,9 @@ theorem isStrictlyDominated_iff_exists_isEpsStrictlyDominated [Finite ι] [∀ j
 
 /-- No mixed Nash equilibrium assigns positive probability to a strictly dominated strategy. -/
 theorem IsMixedNash.eq_zero_of_isStrictlyDominated {p : ∀ i, S i → ℝ} (hp : G.IsMixedNash p)
-    {i : ι} {a : S i} (ha : G.IsStrictlyDominated i a) : p i a = 0 := by
-  obtain ⟨b, hab⟩ := ha
-  rcases ((hp.1 i).nonneg a).eq_or_lt with h0 | hpos
-  · exact h0.symm
-  · have heq := hp.deviationCost_eq_of_pos i hpos
-    have hle := hp.2 i b
-    have hlt := hab.deviationCost_lt hp.1
-    linarith
+    {i : ι} {a : S i} (ha : G.IsStrictlyDominated i a) : p i a = 0 :=
+  let ⟨_, hab⟩ := ha
+  hp.eq_zero_of_lt_deviationCost (hab.deviationCost_lt hp.1)
 
 /-- Extending the pure-Nash uniqueness of [TardosVazirani2007], Section 1.3.3, p. 12 to mixed
 strategies: every mixed Nash equilibrium puts weight `1` on each player's strictly dominant
@@ -1034,9 +1026,7 @@ theorem timeAverage_weight_isEpsStrictlyDominatedMixed_set_le
               sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (hbMin b (mem_univ b)) (hq.1.nonneg b)
       have havg : ∑ b : S i, q b * ∑ t ∈ range T, p t i a * G.deviationCost (p t) i b =
           ∑ t ∈ range T, p t i a * ∑ b : S i, q b * G.deviationCost (p t) i b := by
-        simp_rw [mul_sum]
-        rw [sum_comm]
-        exact sum_congr rfl fun t _ => sum_congr rfl fun b _ => by ring
+        sum_ring
       have hstep : ∑ t ∈ range T, p t i a * (∑ b : S i, q b * G.deviationCost (p t) i b) +
           ε * ∑ t ∈ range T, p t i a ≤
           ∑ t ∈ range T, p t i a * G.deviationCost (p t) i a := by

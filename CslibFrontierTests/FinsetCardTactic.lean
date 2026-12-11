@@ -198,7 +198,62 @@ example {α β : Type*} [Fintype α] [DecidableEq α] [DecidableEq β]
     (Q₁ ∩ Q₂).Nonempty := by
   finset_card
 
+/-! ### Explicit atom scoping and injective images -/
+
+-- Explicit atom scoping isolates 3 active Finsets inside an 8-Finset context without hitting the
+-- 5-atom cap or decomposing unrelated sets.
+example {α : Type*} [DecidableEq α] (A B C U₁ U₂ U₃ U₄ U₅ : Finset α)
+    (_hU : (U₁ ∪ U₂ ∪ U₃ ∪ U₄ ∪ U₅).card ≤ 10)
+    (_hlink : A ⊆ U₁ ∪ U₂ ∪ U₃ ∪ U₄ ∪ U₅)
+    (hAB : A ⊆ B ∪ C) :
+    (A \ B).card ≤ C.card := by
+  finset_card [A, B, C]
+
+-- Compound expressions in brackets act as single opaque atoms, solving > 5-set goals cleanly.
+example {α : Type*} [DecidableEq α] (A₁ A₂ A₃ B₁ B₂ B₃ R : Finset α)
+    (hsub : (A₁ ∪ A₂ ∪ A₃) ∪ (B₁ ∪ B₂ ∪ B₃) ⊆ R)
+    (hdisj : Disjoint (A₁ ∪ A₂ ∪ A₃) (B₁ ∪ B₂ ∪ B₃))
+    (hA : (A₁ ∪ A₂ ∪ A₃).card = A₁.card + A₂.card + A₃.card)
+    (hB : (B₁ ∪ B₂ ∪ B₃).card = B₁.card + B₂.card + B₃.card) :
+    A₁.card + A₂.card + A₃.card + B₁.card + B₂.card + B₃.card ≤ R.card := by
+  finset_card [A₁ ∪ A₂ ∪ A₃, B₁ ∪ B₂ ∪ B₃, R]
+
+-- Bare singleton literals `{x}` in brackets default to `Finset`, enabling scoped insert/erase.
+example {α : Type*} [DecidableEq α] (S U₁ U₂ U₃ U₄ U₅ : Finset α) (x y : α)
+    (_hU : (U₁ ∪ U₂ ∪ U₃ ∪ U₄ ∪ U₅).card ≤ 10) (hx : x ∈ S) (hy : y ∉ S) :
+    (insert y (S.erase x)).card = S.card := by
+  finset_card [S, {x}, {y}]
+
+-- Multi-carrier scoping keeps an unscoped carrier whose sets appear via `Finset.card` in the goal.
+example {α β : Type*} [DecidableEq α] [DecidableEq β] (A A' : Finset α)
+    (X Y U₁ U₂ U₃ U₄ U₅ : Finset β) (_hU : (U₁ ∪ U₂ ∪ U₃ ∪ U₄ ∪ U₅).card ≤ 10)
+    (hAA' : A ⊆ A') (hAX : A'.card ≤ X.card) (hXY : X ⊆ Y) :
+    A.card ≤ Y.card := by
+  finset_card [X, Y]
+
+-- Compound opaque atoms containing `insert` do not extract singletons or drop `∈` bounds.
+example {α : Type*} [DecidableEq α] (A B : Finset α) (x : α) (hx : x ∈ B)
+    (h : B ⊆ insert x A) : 0 < (insert x A).card := by
+  finset_card [insert x A, B]
+
+-- `Finset.image` uses exact equality `card_image_of_injective` when injectivity is in context or
+-- supplied as a bracket hint.
+example {α β : Type*} [DecidableEq β] (f : α → β) (hf : Function.Injective f)
+    (S : Finset α) (T : Finset β) (hsub : S.image f ⊆ T) :
+    S.card ≤ T.card := by
+  finset_card
+
 /-! ### Diagnostic failure modes -/
+
+/-- error: failed to synthesize instance of type class -/
+#guard_msgs (whitespace := lax, substring := true) in
+example {α : Type*} (S : Finset α) : S.card ≤ 1 := by
+  finset_card [Finset.card_le_univ S]
+
+/-- error: typeclass instance problem is stuck -/
+#guard_msgs (whitespace := lax, substring := true) in
+example {α : Type*} (S : Finset α) : S.card ≤ S.card := by
+  finset_card [∅]
 
 /--
 error: finset_card: no `Finset` or `Fintype.card` terms found; use `omega` for plain arithmetic.
@@ -212,7 +267,7 @@ example (a b : ℕ) (h : a < b) : a ≤ b := by
 
 /--
 error: finset_card: carrier 'α' has 6 atomic finsets (limit: 5): [A₁, A₂, A₃, A₄, A₅, A₆].
-  Bound or combine intermediate sets before calling `finset_card`.
+  Scope the active atoms with `finset_card [s₁, s₂, ...]` or combine intermediate sets.
 -/
 #guard_msgs (whitespace := lax) in
 example {α : Type*} [DecidableEq α] (A₁ A₂ A₃ A₄ A₅ A₆ : Finset α) :

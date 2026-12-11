@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
 import Mathlib.Tactic.Module
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Pointcheval–Sanders signatures: the algebra of randomizable signatures
@@ -316,11 +317,7 @@ theorem map_rerand_eq (hnd : ∀ a : G₁, P.pair a P.g₂ = 0 → a = 0) {g₁ 
   obtain ⟨hne, hsign⟩ := (P.verify_iff_eq_sign hnd sk m s).mp hs
   obtain ⟨u₀, hu₀⟩ := hgen s.σ₁
   have hu₀ne : u₀ ≠ 0 := fun h0 => hne (by rw [hu₀, h0, zero_smul])
-  conv_rhs =>
-    rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulRight (Units.mk0 u₀ hu₀ne)), PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun t => ?_)
-  change rerand (t : ZMod q) s =
-    sign sk m (((t * Units.mk0 u₀ hu₀ne : (ZMod q)ˣ) : ZMod q) • g₁)
+  relabel_uniform (fun t => t * Units.mk0 u₀ hu₀ne) with t
   rw [Units.val_mul, Units.val_mk0, ← smul_smul, ← hu₀, ← rerand_sign, ← hsign]
 
 /-- Unlinkability: two accepted signatures on the same message have the same distribution after

@@ -20,8 +20,10 @@ swap (`conv_lhs => enter [2, a, 2, b]`) and stripping the common samples one at 
 The tactics here match samples by their distributions instead of their positions.
 
 `pmf_swap` proves an equation `lhs = rhs` of distributions whose sides are sampling chains.
-It normalizes visible monadic notation, nested binds, maps, and `ProbComp.eval` as it matches
-draws. An unpeeled continuation keeps its original form.
+It normalizes visible monadic notation, nested binds, maps, `ProbComp.eval`, and single-branch
+structure matchers (`fun ⟨a, b⟩ => ...`) as it matches draws, and drops unmatched dead binds
+(`PMF.bind_const`) and identity binds (`PMF.bind_pure`) when closing the equation. An unpeeled
+continuation keeps its original form.
 It brings a sample of the right side that the left side draws independently of its earlier samples
 to the front of both sides, by `PMF.bind_comm`, strips it, and continues with the continuations.
 Samples of the same distribution may be matched in any order: the tactic searches for an order in
@@ -113,20 +115,23 @@ private def combine (lhs rhs : Expr) (q : Pat) (f hl hr h : Expr) : MetaM Expr :
 private def searchBudget : Nat := 256
 
 /-- Search for a proof of `lhs = rhs` that aligns the samples of the two sides until the remaining
-continuations are reducibly equal, trying every matching sample of the other side. Each call
-spends one unit of `fuel`; when `fuel` reaches zero the search gives up, so `none` with no fuel
-left means that the budget ran out, not that no matching exists. An alignment that a commutation
-lemma does not prove is skipped. -/
-private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rhs : Expr) :
-    MetaM (Option Expr) := do
+continuations are equal, trying every matching sample of the other side and dropping dead
+unmatched binds via `PMF.bind_const`. Each call spends one unit of `fuel`; when `fuel` reaches zero
+the search gives up, so `none` with no fuel left means that the budget ran out, not that no
+matching exists. An alignment that a commutation lemma does not prove is skipped. -/
+private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rhs : Expr)
+    (allowDropLeft := true) : MetaM (Option Expr) := do
   if (← fuel.get) == 0 then return none
   fuel.modify (· - 1)
-  let (l, hl?) ← normalizeBindHead lhs
-  let (r, hr?) ← normalizeBindHead rhs
-  if ← withNewMCtxDepth <| withReducible <| isDefEq l r then
+  let ctx := { ctx with dropConstBind := true }
+  let (l, hl?) ← normalizeBindHead lhs (dropConstBind := true)
+  let (r, hr?) ← normalizeBindHead rhs (dropConstBind := true)
+  let finishEq (hMid : Expr) : MetaM Expr := do
     let hl ← hl?.elim (mkEqRefl l) pure
     let hr ← hr?.elim (mkEqRefl r) pure
-    return some (← castEqProof lhs rhs (← mkEqTrans hl (← mkEqSymm hr)))
+    castEqProof lhs rhs (← mkEqTrans (← mkEqTrans hl hMid) (← mkEqSymm hr))
+  if ← withNewMCtxDepth <| withReducible <| isDefEq l r then
+    return some (← finishEq (← mkEqRefl l))
   for a in ← alignments ctx l r do
     let some (q, f, g, hl, hr) ←
         if ctx.comms.isEmpty && ctx.swapSamplers?.isNone then some <$> realize ctx lhs rhs a
@@ -136,6 +141,43 @@ private partial def search (ctx : BindChain.Context) (fuel : IO.Ref Nat) (lhs rh
       return some (← mkLambdaFVars #[x] h)
     if let some h := h? then
       return some (← combine lhs rhs q f hl hr (← mkFunExt h))
+  -- Identity-bind (`PMF.bind_pure`) and dead-bind (`PMF.bind_const`) fallbacks when direct
+  -- sample alignment fails (e.g. a dead sample inside a projection or a duplicate sampler).
+  let tryPureBind (side target : Expr) : MetaM (Option Expr) := do
+    let some (_, _, p, f) := side.app4? ``PMF.bind | return none
+    unless ← withNewMCtxDepth <| withReducible <| isDefEq p target do return none
+    let h? ← withBody f fun x fx => do
+      let some h ← search ctx fuel fx (← mkAppM ``PMF.pure #[x]) | return none
+      return some (← mkLambdaFVars #[x] h)
+    let some h := h? | return none
+    let hCongr ← stepCongr { head := p } f (← mkFunExt h)
+    return some (← mkEqTrans hCongr (← mkAppM ``PMF.bind_pure #[p]))
+  -- Enforce canonical left-before-right dead-bind order (`allowDropLeft`) until a sample aligns,
+  -- avoiding `C(k + m, k)` interleaving blowup on disjoint chains.
+  let tryDeadBind (fromLeft : Bool) : MetaM (Option Expr) := do
+    let (side, target) := if fromLeft then (l, r) else (r, l)
+    let some (_, _, p, f) := side.app4? ``PMF.bind | return none
+    let nTarget := (← findDepths ctx { head := p } target).size
+    unless nTarget < (← findDepths ctx { head := p } side).size do return none
+    let h? ← withBody f fun x fx => do
+      let some h ←
+          if fromLeft then search ctx fuel fx target (allowDropLeft := true)
+          else search ctx fuel target fx (allowDropLeft := false) | return none
+      let h ← if fromLeft then pure h else mkEqSymm h
+      return some (← mkLambdaFVars #[x] h)
+    let some h := h? | return none
+    let hCongr ← stepCongr { head := p } f (← mkFunExt h)
+    return some (← mkEqTrans hCongr (← mkAppM ``PMF.bind_const #[p, target]))
+  if let some h ← tryPureBind l r then return some (← finishEq h)
+  if let some h ← tryPureBind r l then return some (← finishEq (← mkEqSymm h))
+  if allowDropLeft then
+    if let some h ← tryDeadBind true then return some (← finishEq h)
+  if let some h ← tryDeadBind false then return some (← finishEq (← mkEqSymm h))
+  -- At a `PMF.pure` leaf, allow default-transparency definitional equality on the payload without
+  -- unfolding arbitrary named `PMF`-returning definitions during backtracking.
+  if l.isAppOfArity ``PMF.pure 2 && r.isAppOfArity ``PMF.pure 2 then
+    if ← withNewMCtxDepth <| isDefEq l r then
+      return some (← finishEq (← mkEqRefl l))
   return none
 
 /-- Strip one common sample from both sides of the goal `lhs = rhs` and introduce it as an
@@ -221,8 +263,10 @@ private def origPos (stripped : Array Nat) (k : Nat) : Nat := Id.run do
   return k + stripped.size
 
 /-- `pmf_swap` proves an equation `lhs = rhs` of distributions whose sides draw the same
-independent samples in different orders. Visible monadic notation, nested binds, maps, and
-`ProbComp.eval` are normalized automatically, without unfolding named programs. The tactic brings
+independent samples in different orders. Visible monadic notation, nested binds, maps,
+`ProbComp.eval`, and single-branch structure matchers (`fun ⟨a, b⟩ => ...`) are normalized
+automatically, without unfolding named programs; when closing the equation, unmatched dead binds
+(`PMF.bind_const`) and identity binds (`PMF.bind_pure`) are also eliminated. The tactic brings
 a sample that both sides draw independently of their earlier samples to the front of both, by
 `PMF.bind_comm`, strips it, and continues. Samples are
 matched by their distributions, up to reducible unfolding, not by position.

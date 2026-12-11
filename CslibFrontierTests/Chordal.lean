@@ -6,7 +6,7 @@ Authors: Iulian Birlica
 
 module
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Chordal
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimination
 import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 
 /-! A chordless four-cycle is not chordal; a triangle is chordal.

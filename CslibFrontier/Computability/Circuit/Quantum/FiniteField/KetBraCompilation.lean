@@ -304,76 +304,6 @@ private lemma filter_active_inactive_disjoint {N : ℕ} {A : Finset (Fin N)} {Q 
     rw [hjj, ← hij]
     exact h1.2 i
 
-private lemma placedGate_matrix_mul_eq_ite {N : ℕ} {g₁ g₂ : PlacedGate N}
-    (hdisj : ∀ i j, g₁.wires i ≠ g₂.wires j) (y x : Fin N → Bool) :
-    ((g₁.matrix * g₂.matrix : unitaryGroup (Fin N → Bool) ℂ) : Matrix _ _ ℂ) y x =
-      if ∀ j, (¬∃ i, g₁.wires i = j) → (¬∃ i, g₂.wires i = j) → y j = x j then
-        (g₁.gate : Matrix _ _ ℂ) (y ∘ g₁.wires) (x ∘ g₁.wires) *
-          (g₂.gate : Matrix _ _ ℂ) (y ∘ g₂.wires) (x ∘ g₂.wires)
-      else 0 := by
-  rw [Submonoid.coe_mul, Matrix.mul_apply]
-  simp only [PlacedGate.matrix_apply, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
-  split_ifs with hP
-  · let z₀ : Fin N → Bool := fun j => if ∃ i, g₁.wires i = j then x j else y j
-    rw [Finset.sum_eq_single z₀]
-    · have hz1 : ∀ j, (¬∃ i, g₁.wires i = j) → y j = z₀ j := fun j hj =>
-        (ite_eq_right hj).symm
-      have hz2 : ∀ j, (¬∃ i, g₂.wires i = j) → z₀ j = x j := fun j hj => by
-        dsimp [z₀]
-        split_ifs with h1
-        · rfl
-        · exact hP j h1 hj
-      have hzw1 : z₀ ∘ g₁.wires = x ∘ g₁.wires := funext fun i => ite_eq_left ⟨i, rfl⟩
-      have hzw2 : z₀ ∘ g₂.wires = y ∘ g₂.wires := funext fun j =>
-        ite_eq_right fun ⟨i, hi⟩ => hdisj i j hi
-      rw [ite_eq_left ⟨hz2, hz1⟩, hzw1, hzw2]
-    · intro z _ hz
-      refine ite_eq_right fun ⟨h2, h1⟩ => hz (funext fun j => ?_)
-      dsimp [z₀]
-      split_ifs with hj1
-      · obtain ⟨i, rfl⟩ := hj1
-        exact h2 _ fun ⟨k, hk⟩ => hdisj i k hk.symm
-      · exact (h1 j hj1).symm
-    · intro hmem
-      exact absurd (Finset.mem_univ z₀) hmem
-  · refine Finset.sum_eq_zero fun z _ => ?_
-    refine ite_eq_right fun ⟨h2, h1⟩ => hP fun j hj1 hj2 => (h1 j hj1).trans (h2 j hj2)
-
-private lemma placedGate_matrix_comm_of_disjoint {N : ℕ} {g₁ g₂ : PlacedGate N}
-    (hdisj : ∀ i j, g₁.wires i ≠ g₂.wires j) :
-    g₁.matrix * g₂.matrix = g₂.matrix * g₁.matrix := by
-  apply Subtype.ext
-  ext y x
-  rw [placedGate_matrix_mul_eq_ite hdisj,
-    placedGate_matrix_mul_eq_ite (fun i j => (hdisj j i).symm)]
-  have hiff : (∀ j, (¬∃ i, g₁.wires i = j) → (¬∃ i, g₂.wires i = j) → y j = x j) ↔
-      ∀ j, (¬∃ i, g₂.wires i = j) → (¬∃ i, g₁.wires i = j) → y j = x j :=
-    ⟨fun h j h2 h1 => h j h1 h2, fun h j h1 h2 => h j h2 h1⟩
-  rw [if_congr hiff rfl rfl]
-  split_ifs <;> simp [mul_comm]
-
-private lemma circuit_matrix_comm_gate_of_disjoint {N : ℕ} {C : Circuit N} {g : PlacedGate N}
-    (hdisj : ∀ g₁ ∈ C, ∀ i j, g₁.wires i ≠ g.wires j) :
-    Circuit.matrix C * g.matrix = g.matrix * Circuit.matrix C := by
-  induction C with
-  | nil => simp
-  | cons g₁ C ih =>
-    rw [Circuit.matrix_cons, mul_assoc,
-      placedGate_matrix_comm_of_disjoint (hdisj g₁ List.mem_cons_self),
-      ← mul_assoc, ih fun g' hg' => hdisj g' (List.mem_cons_of_mem _ hg'), mul_assoc]
-
-private lemma circuit_matrix_comm_of_disjoint {N : ℕ} {C₁ C₂ : Circuit N}
-    (hdisj : ∀ g₁ ∈ C₁, ∀ g₂ ∈ C₂, ∀ i j, g₁.wires i ≠ g₂.wires j) :
-    Circuit.matrix C₁ * Circuit.matrix C₂ = Circuit.matrix C₂ * Circuit.matrix C₁ := by
-  induction C₂ with
-  | nil => simp
-  | cons g₂ C₂ ih =>
-    rw [Circuit.matrix_cons, ← mul_assoc,
-      ih fun g₁ hg₁ g' hg' => hdisj g₁ hg₁ g' (List.mem_cons_of_mem _ hg'),
-      mul_assoc,
-      circuit_matrix_comm_gate_of_disjoint fun g₁ hg₁ => hdisj g₁ hg₁ g₂ List.mem_cons_self,
-      ← mul_assoc]
-
 /-- Splitting `Circuit.matrix Q` into its inactive gates followed by its active gates when every
 multi-qubit gate wire lies inside `A`. -/
 theorem circuit_matrix_split_active {N : ℕ} (A : Finset (Fin N)) (Q : Circuit N)
@@ -394,7 +324,7 @@ theorem circuit_matrix_split_active {N : ℕ} (A : Finset (Fin N)) (Q : Circuit 
       have hcomm : Circuit.matrix (C.filter (isActiveGate A)) * g.matrix =
           g.matrix * Circuit.matrix (C.filter (isActiveGate A)) := by
         simpa [Circuit.matrix_cons, Circuit.matrix_nil] using
-          circuit_matrix_comm_of_disjoint (C₁ := C.filter (isActiveGate A)) (C₂ := [g])
+          Circuit.matrix_comm_of_disjoint (C₁ := C.filter (isActiveGate A)) (C₂ := [g])
             fun g' hg' g₂ hg₂ => by
               simp only [List.mem_singleton] at hg₂; subst hg₂
               exact filter_active_inactive_disjoint hmulti
@@ -644,7 +574,7 @@ private lemma placed_multiQubit_mul_singleLayer {k d : ℕ} (U : Gate d) (w : Fi
       funext q
       by_cases hq : ∃ i, w i = q <;> simp [buf_off, L, hq]
     rw [hL]
-    exact (circuit_matrix_comm_gate_of_disjoint (g := ⟨d, U, w⟩) fun g₁ hg₁ i j => by
+    exact (Circuit.matrix_comm_gate_of_disjoint (g := ⟨d, U, w⟩) fun g₁ hg₁ i j => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hg₁
       have hnq : ¬∃ a, w a = q := by simpa [L] using hq
       exact fun h => hnq ⟨j, by simpa using h.symm⟩).symm

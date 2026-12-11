@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Concrete random-oracle PRF bounds and key-search attacks
@@ -164,9 +165,7 @@ theorem roPrependKey_indistinguishable_of_queryBounded
     PolynomiallyBounded
     (fun A hA => let ⟨Q, hQ, hw⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hw⟩)
     fun Q hQ => ?_
-  have hmul : Negligible fun n => (Q n : ℝ≥0) * (Fintype.card (Key n) : ℝ≥0)⁻¹ :=
-    hkey.polynomiallyBounded_mul hQ
-  exact negligible_of_le hmul fun n => (min_le_right _ _).trans_eq (div_eq_mul_inv _ _)
+  negligible using fun n => min_le_right _ _
 
 /-! ### Sharp key-search / query-exhaustion and zero-query collapse attacks -/
 
@@ -314,13 +313,9 @@ private theorem advantage_uniform_bind_ite {Key : Type*} [Fintype Key] [Nonempty
               simp [PMF.uniformOfFintype_apply, hf, Finset.mem_compl.mp hk]
         _ = _ := by rw [Finset.sum_const, nsmul_eq_mul, Finset.card_compl, mul_assoc]
     rw [hhit, hmiss]
-  have hKey_inv : (Fintype.card Key : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
   have hp_top : p ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hp
   have hcard : (Fintype.card Key : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hp_real : p.toReal ≤ 1 := by
-    ennreal_to_real at hp
-    exact hp
+  have hp_real : p.toReal ≤ 1 := by ennreal_to_real using hp
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal, hideal]
   ennreal_to_real
   rw [Nat.cast_sub (Finset.card_le_univ S)]
@@ -364,10 +359,8 @@ theorem roAdvantage_roKeySearchDistinguisher
         hk (List.mem_toFinset.mpr (hencode (he i ▸ h) ▸ List.getElem_mem i.isLt))
       simpa [p_miss, he] using uniform_embedding_miss_eq_prob (T := T) e hmStar
   have hp_toReal : 1 - p_miss.toReal = (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length := by
-    have hT_ne : (Fintype.card T : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     have hT_le : (Fintype.card T : ℝ≥0∞)⁻¹ ≤ 1 :=
       ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos)
-    have hpow_le : (1 - (Fintype.card T : ℝ≥0∞)⁻¹) ^ keys.length ≤ 1 := pow_le_one' tsub_le_self _
     dsimp [p_miss]
     ennreal_to_real
     ring

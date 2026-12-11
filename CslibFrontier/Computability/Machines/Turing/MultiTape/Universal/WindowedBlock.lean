@@ -50,24 +50,24 @@ namespace Turing.MultiTapeTM.Universal.Windowed
 /-- The windowed state `w` represents the configuration `c` on the input `x`: the same state, one
 window per tape (the coded input first), and every window agrees with its tape everywhere. -/
 @[expose] def Represents (x : List ℕ) (w : Win) (c : SCfg) : Prop :=
-  w.1 = c.state ∧ w.2.length = (view x c).length ∧
-    ∀ (k : ℕ) W F, w.2[k]? = some W → (view x c)[k]? = some F → ∀ z, cellAt W (z - F.2) = F.1 z
+  w.state = c.state ∧ w.tapes.length = (view x c).length ∧
+    ∀ (k : ℕ) W F, w.tapes[k]? = some W → (view x c)[k]? = some F → ∀ z, cellAt W (z - F.2) = F.1 z
 
 /-- **One block**: `b` windowed steps on the windows of radius `b`, pasted back, and the symbols
 emitted. -/
-@[expose] def block (d : Desc) (b : ℕ) (w : Win) : Win × List ℕ :=
-  (restore b w (sim d b (extract b w)).1, (sim d b (extract b w)).2)
+@[expose] def block (d : Desc) (b : ℕ) (w : Win) : Sol :=
+  ⟨restore b w (sim d b (extract b w)).win, (sim d b (extract b w)).out⟩
 
 /-- **A block from any represented configuration is correct**: it represents the configuration `b`
 steps later and emits the symbols of those steps. -/
 theorem block_spec (d : Desc) (x : List ℕ) (b : ℕ) {c : SCfg} {w : Win} (h : Represents x w c) :
-    Represents x (block d b w).1 (run d x b c).1 ∧ (block d b w).2 = (run d x b c).2 := by
+    Represents x (block d b w).win (run d x b c).1 ∧ (block d b w).out = (run d x b c).2 := by
   obtain ⟨hq, hlen, hagr⟩ := h
-  have hagr' : ∀ (k : ℕ) W F, (extract b w).2[k]? = some W → (view x c)[k]? = some F →
+  have hagr' : ∀ (k : ℕ) W F, (extract b w).tapes[k]? = some W → (view x c)[k]? = some F →
       Agr b W F := by
     intro k W F hW hF
     simp only [extract, List.getElem?_map] at hW
-    rcases hW₀ : w.2[k]? with _ | W₀
+    rcases hW₀ : w.tapes[k]? with _ | W₀
     · simp [hW₀] at hW
     · simp only [hW₀, Option.map_some, Option.some.injEq] at hW
       subst hW
@@ -76,13 +76,13 @@ theorem block_spec (d : Desc) (x : List ℕ) (b : ℕ) {c : SCfg} {w : Win} (h :
     (by simpa [extract] using hlen) hagr'
   refine ⟨⟨?_, ?_, ?_⟩, hout⟩
   · exact hst
-  · change (restore b w (sim d b (extract b w)).1).2.length = (view x (run d x b c).1).length
+  · change (restore b w (sim d b (extract b w)).win).tapes.length = (view x (run d x b c).1).length
     rw [length_restore, hlen', length_view_run]
     simp [extract, hlen]
   · intro k W' F' hW' hF' z
     simp only [block, restore, List.getElem?_zipWith] at hW'
-    rcases hW₀ : w.2[k]? with _ | W₀ <;>
-      rcases hI : (sim d b (extract b w)).1.2[k]? with _ | I <;>
+    rcases hW₀ : w.tapes[k]? with _ | W₀ <;>
+      rcases hI : (sim d b (extract b w)).win.tapes[k]? with _ | I <;>
       simp only [hW₀, hI, reduceCtorEq, Option.some.injEq] at hW'
     subst hW'
     obtain ⟨hk, -⟩ := List.getElem?_eq_some_iff.mp hW₀
@@ -159,7 +159,7 @@ private lemma cellAt_cut_of_blankBeyond {r : ℕ} {t : Tape} (h : blankBeyond r 
 
 /-- **Trimming**: cut every window to radius `r` when all their cells beyond it are blank. -/
 @[expose] def trimWin (r : ℕ) (w : Win) : Win :=
-  if w.2.all (blankBeyond r) then extract r w else w
+  if w.tapes.all (blankBeyond r) then extract r w else w
 
 /-- **Trimming is sound**: the trimmed windows agree with the same tapes, for every radius. -/
 theorem represents_trimWin {x : List ℕ} {w : Win} {c : SCfg} (r : ℕ) (h : Represents x w c) :
@@ -169,7 +169,7 @@ theorem represents_trimWin {x : List ℕ} {w : Win} {c : SCfg} (r : ℕ) (h : Re
   · obtain ⟨hq, hlen, hagr⟩ := h
     refine ⟨hq, by simpa [extract] using hlen, fun k W F hW hF z => ?_⟩
     simp only [extract, List.getElem?_map] at hW
-    rcases hW₀ : w.2[k]? with _ | W₀
+    rcases hW₀ : w.tapes[k]? with _ | W₀
     · simp [hW₀] at hW
     · simp only [hW₀, Option.map_some, Option.some.injEq] at hW
       subst hW
@@ -180,7 +180,7 @@ theorem represents_trimWin {x : List ℕ} {w : Win} {c : SCfg} (r : ℕ) (h : Re
   · exact h
 
 /-- When every window is blank beyond radius `r`, trimming is cutting. -/
-lemma trimWin_eq_extract {r : ℕ} {w : Win} (h : ∀ W ∈ w.2, blankBeyond r W = true) :
+lemma trimWin_eq_extract {r : ℕ} {w : Win} (h : ∀ W ∈ w.tapes, blankBeyond r W = true) :
     trimWin r w = extract r w := by
   unfold trimWin
   rw [ite_eq_left (List.all_eq_true.mpr h)]
@@ -189,22 +189,22 @@ lemma trimWin_eq_extract {r : ℕ} {w : Win} (h : ∀ W ∈ w.2, blankBeyond r W
 
 /-- **A step**: a block of `b` steps, then trimming to radius `r`; the emitted symbols are
 appended. -/
-@[expose] def stepS (d : Desc) (b r : ℕ) (s : Win × List ℕ) : Win × List ℕ :=
-  (trimWin r (block d b s.1).1, s.2 ++ (block d b s.1).2)
+@[expose] def stepS (d : Desc) (b r : ℕ) (s : Sol) : Sol :=
+  ⟨trimWin r (block d b s.win).win, s.out ++ (block d b s.win).out⟩
 
 /-- **A step is correct from any represented configuration.** -/
-theorem stepS_spec (d : Desc) (x : List ℕ) (b r : ℕ) {c : SCfg} {s : Win × List ℕ}
-    (h : Represents x s.1 c) :
-    Represents x (stepS d b r s).1 (run d x b c).1 ∧
-      (stepS d b r s).2 = s.2 ++ (run d x b c).2 := by
+theorem stepS_spec (d : Desc) (x : List ℕ) (b r : ℕ) {c : SCfg} {s : Sol}
+    (h : Represents x s.win c) :
+    Represents x (stepS d b r s).win (run d x b c).1 ∧
+      (stepS d b r s).out = s.out ++ (run d x b c).2 := by
   obtain ⟨h₁, h₂⟩ := block_spec d x b h
   exact ⟨represents_trimWin r h₁, by simp only [stepS, h₂]⟩
 
 /-- **`m` steps from a represented configuration are `m b` steps of the machine.** -/
 theorem stepS_iterate (d : Desc) (x : List ℕ) (b r : ℕ) :
-    ∀ (m : ℕ) {c : SCfg} {s : Win × List ℕ}, Represents x s.1 c →
-      Represents x ((stepS d b r)^[m] s).1 (run d x (m * b) c).1 ∧
-        ((stepS d b r)^[m] s).2 = s.2 ++ (run d x (m * b) c).2
+    ∀ (m : ℕ) {c : SCfg} {s : Sol}, Represents x s.win c →
+      Represents x ((stepS d b r)^[m] s).win (run d x (m * b) c).1 ∧
+        ((stepS d b r)^[m] s).out = s.out ++ (run d x (m * b) c).2
   | 0, c, s, h => by simpa [run] using h
   | m + 1, c, s, h => by
     obtain ⟨h₁, h₂⟩ := stepS_spec d x b r h
@@ -215,10 +215,10 @@ theorem stepS_iterate (d : Desc) (x : List ℕ) (b r : ℕ) :
 
 /-- **From the initial windows**, `m` steps reach the state and the output of `m b` steps. -/
 theorem stepS_iterate_initWin (d : Desc) (x : List ℕ) (b r m : ℕ) :
-    Represents x ((stepS d b r)^[m] (initWin d x, [])).1 (run d x (m * b) (init d)).1 ∧
-      ((stepS d b r)^[m] (initWin d x, [])).2 = (run d x (m * b) (init d)).2 := by
+    Represents x ((stepS d b r)^[m] ⟨initWin d x, []⟩).win (run d x (m * b) (init d)).1 ∧
+      ((stepS d b r)^[m] ⟨initWin d x, []⟩).out = (run d x (m * b) (init d)).2 := by
   obtain ⟨h₁, h₂⟩ :=
-    stepS_iterate d x b r m (s := (initWin d x, [])) (represents_initWin d x)
+    stepS_iterate d x b r m (s := ⟨initWin d x, []⟩) (represents_initWin d x)
   exact ⟨h₁, by simpa using h₂⟩
 
 end Turing.MultiTapeTM.Universal.Windowed
