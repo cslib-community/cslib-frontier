@@ -244,8 +244,12 @@ theorem subsystem_bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
           omega
         have hband : bandSites.card ≤ (2 * r + 1) * L ^ (D - 1) :=
           (card_filter_one_coord_le i0 (A1 ∪ A2)).trans (Nat.mul_le_mul_right _ hA)
-        calc (C.qubitsIn St ∪ (Gin.biUnion pauliSupp \ M)).card
-            ≤ (C.qubitsIn bandSites).card := Finset.card_le_card hsub_q
+        calc ((C.qubitsIn St ∪ Gin.biUnion pauliSupp) \ M).card
+            ≤ (C.qubitsIn St ∪ (Gin.biUnion pauliSupp \ M)).card :=
+              Finset.card_le_card (by
+                rw [Finset.union_sdiff_distrib]
+                exact Finset.union_subset_union_left Finset.sdiff_subset)
+          _ ≤ (C.qubitsIn bandSites).card := Finset.card_le_card hsub_q
           _ ≤ ρ * bandSites.card := card_filter_pos_mem_le C.pos C.site_cap bandSites
           _ ≤ ρ * ((2 * r + 1) * L ^ (D - 1)) := Nat.mul_le_mul_left ρ hband
           _ = ρ * (2 * r + 1) * L ^ (D - 1) := by ring
@@ -272,7 +276,10 @@ theorem isBareCorrectable_toricBox {D L r ρ n d : ℕ}
     (hsize : ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d) :
     C.code.IsBareCorrectable (C.qubitsIn (toricBox o ℓ)) :=
   pred_toricBox_of_local_expansion C.site_cap C.local_gens C.code.isBareCorrectable_empty
-    (fun _ _ hM hbd => C.code.isBareCorrectable_union_of_boundary_lt C.span_gens hD hM hbd)
+    (fun _ _ hM hbd => C.code.isBareCorrectable_union_of_boundary_lt C.span_gens hD hM
+      ((Finset.card_le_card (by
+        rw [Finset.union_sdiff_distrib]
+        exact Finset.union_subset_union_left Finset.sdiff_subset)).trans_lt hbd))
     o ℓ hsize
 
 /-! ### 4. Bravyi (2011) 2D subsystem tradeoff and `D`-dimensional generalization -/

@@ -980,7 +980,10 @@ theorem isCorrectable_toricBox {D L r ρ n d : ℕ}
     (hsize : ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d) :
     C.code.IsCorrectable (C.qubitsIn (toricBox o ℓ)) :=
   pred_toricBox_of_local_expansion C.site_cap C.local_gens C.code.isCorrectable_empty
-    (fun _ _ hM hbd => C.code.isCorrectable_union_of_boundary_lt C.span_gens hD hM hbd)
+    (fun _ _ hM hbd => C.code.isCorrectable_union_of_boundary_lt C.span_gens hD hM
+      ((Finset.card_le_card (by
+        rw [Finset.union_sdiff_distrib]
+        exact Finset.union_subset_union_left Finset.sdiff_subset)).trans_lt hbd))
     o ℓ hsize
 
 /-! ### 6. Bravyi–Poulin–Terhal (2010) rate–distance tradeoff -/
