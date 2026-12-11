@@ -2548,6 +2548,7 @@ public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalValueCutof
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIOPPSoundness
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolyTime
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.SigmaTwoPadding
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingPathBounds
 public import CslibFrontier.Computability.RAM.Cost
 public import CslibFrontier.Probability.PairwiseIndependentHash.ConditionalAveraging
@@ -4253,6 +4254,7 @@ public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Header
 public import CslibFrontier.DataStructure.PrefixSums.WordRAM.Update
 public import CslibFrontier.Logics.FirstOrder.Raw.Sentence
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Evaluator
 public import CslibFrontier.Probability.SaksZhou
 public import CslibFrontier.Computability.BranchingProgram.FourierGrowth
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Semantics
