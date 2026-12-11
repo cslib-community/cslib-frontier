@@ -53,7 +53,7 @@ random-input, non-adaptive programmable-ROM pseudorandomness**:
   `Cslib.Crypto.Protocols.DLEQVRF.DLEQVRFProof`,
   `Cslib.Crypto.Protocols.DLEQVRF.DLEQVRFEvalOutput`,
   `Cslib.Crypto.Protocols.DLEQVRF.DLEQHashQuery`,
-  `Cslib.Crypto.Protocols.DLEQVRF.DLEQVRFChallenge` and their `enc_structure` encodings: word-level
+  `Cslib.Crypto.Protocols.DLEQVRF.DLEQVRFChallenge` and their generated encodings: word-level
   key pairs, Chaum–Pedersen proofs, evaluation outputs, domain-separated random-oracle queries, and
   adversary challenge inputs.
 * `Cslib.Crypto.Protocols.DLEQVRF.dleqWordRO`: lazy word random oracle memoizing independent
