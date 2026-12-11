@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Information
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Communication.NIH.Disjointness
-import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -410,15 +408,6 @@ theorem disjointness_condExternalInfoCost_ge (n : ℕ)
   have heIdx : eIdx z = collapsingPlayerEquiv ∘ z := rfl
   rw [heIdx, nih_collapsingSlice_two_eq, mutualInfo_toNIH2_eq]
 
-private lemma leaf_map_val {Z' : Type*} (g : Z → Z') (p : Protocol X Y Z) (x : X) (y : Y) :
-    ((p.map g).leaf x y).val = (p.leaf x y).val := by
-  induction p with
-  | output _ => rfl
-  | alice s p₀ p₁ ih₀ ih₁ =>
-    cases h : s x <;> simp [Protocol.map, h, ih₀, ih₁]
-  | bob s p₀ p₁ ih₀ ih₁ =>
-    cases h : s y <;> simp [Protocol.map, h, ih₀, ih₁]
-
 /-- **BJKS single-bit `AND₂` conditional information lower bound:** every public-coin protocol `π`
 computing `Bool.and` with worst-case error `0 ≤ ε ≤ 1 / 2` has conditional external information
 cost at least `(√(1 - ε) - √ε)² / 4` under `collapsingBitDist`
@@ -431,14 +420,6 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
   let e1 : BitString 1 ≃ Bool := Equiv.funUnique (Fin 1) Bool
   let liftP : Protocol Bool Bool Bool → Protocol (BitString 1) (BitString 1) Bool :=
     fun p => (Protocol.comap e1 e1 p).map Bool.not
-  have hcomap_leaf (p : Protocol Bool Bool Bool) (x y : BitString 1) :
-      ((Protocol.comap e1 e1 p).leaf x y).val = (p.leaf (e1 x) (e1 y)).val := by
-    induction p with
-    | output _ => rfl
-    | alice s p₀ p₁ ih₀ ih₁ =>
-      cases h : s (e1 x) <;> simp [Protocol.comap, h, ih₀, ih₁]
-    | bob s p₀ p₁ ih₀ ih₁ =>
-      cases h : s (e1 y) <;> simp [Protocol.comap, h, ih₀, ih₁]
   let π₁ : PublicCoin (BitString 1) (BitString 1) Bool := π.map liftP
   have hsolves₁ : π₁.Solves ε (fun x y b => disjointness x y = b) Set.univ Set.univ := by
     intro x _ y _
@@ -495,8 +476,9 @@ theorem and2_condExternalInfoCost_ge (π : PublicCoin Bool Bool Bool) {ε : ℝ}
         (liftP p).leaf (e1.symm ab.1) (e1.symm ab.2) = leafEquiv.symm (p.leaf ab.1 ab.2) := by
       apply Fin.ext
       simpa [leafEquiv, liftP] using
-        (leaf_map_val Bool.not (Protocol.comap e1 e1 p) (e1.symm ab.1) (e1.symm ab.2)).trans
-          (by simpa using hcomap_leaf p (e1.symm ab.1) (e1.symm ab.2))
+        (Protocol.leaf_map_val Bool.not (Protocol.comap e1 e1 p)
+            (e1.symm ab.1) (e1.symm ab.2)).trans
+          (by simpa using Protocol.leaf_comap_val e1 e1 p (e1.symm ab.1) (e1.symm ab.2))
     have hstep1 : Communication.externalInfoCost ((collapsingBitDist (e1 z)).map fun ab =>
           (e1.symm ab.1, e1.symm ab.2, (liftP p).leaf (e1.symm ab.1) (e1.symm ab.2))) =
         Communication.externalInfoCost ((collapsingBitDist (e1 z)).map fun ab =>
