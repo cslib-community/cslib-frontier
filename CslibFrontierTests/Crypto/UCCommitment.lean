@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
@@ -805,9 +806,13 @@ example :
     let env : Environment 2 CommitmentInput CommitmentOutput ROCommitRoutedQ ROCommitRoutedR :=
       fun _ _ => do
         let _ ← ProbOracleComp.query (spec := ROExecSpec) (.inl (0, .commit true))
-        let _ ← ProbOracleComp.query (spec := ROExecSpec) (.inr (.inr (.inl .readCommit)))
-        let out ← ProbOracleComp.query (spec := ROExecSpec) (.inl (1, .query))
-        return decide (out = some .receipt)
+        let r ← ProbOracleComp.query (spec := ROExecSpec) (.inr (.inr (.inl .readCommit)))
+        match r with
+        | .inr (.inl (.commitMsg (some c))) =>
+          let _ ← ProbOracleComp.query (spec := ROExecSpec) (.inr (.inr (.inl (.deliverCommit c))))
+          let out ← ProbOracleComp.query (spec := ROExecSpec) (.inl (1, .query))
+          return decide (out = some .receipt)
+        | _ => return false
     ∀ C : Finset (Fin 2),
       (roCommitSource roCommitRealNetPort).Eligible roCommitRealNetPort
         (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) ∧
@@ -829,27 +834,168 @@ example :
     have : Finite CommitmentOutput := finite_commitmentOutput
     exact (ComputableInPolyTime.of_finite (encIn := fcomPartyPort.reply) (encOut := encBool)
       fun o => decide (o = some .receipt)).comp fcomPartyPort.replyDecoder.computableInPolyTime
-  have h3 := ((mkQ (.inl (1, .query))).map hfin).preprocess
-    (ComputableInPolyTime.fst encEnvParam encBits)
+  let rawToOpt : ROCommitNetR → Option (Option ℕ ⊕ Option ROCommitQuery)
+    | .ack => none
+    | .commitMsg c => some (.inl c)
+    | .openMsg o => some (.inr o)
+  let commitOpt (r : ROCommitRoutedR) : Option ℕ :=
+    r.elim (fun _ => none)
+      (Sum.elim (fun r' => (rawToOpt r').elim none (Sum.elim id (fun _ => none)))
+        (fun _ => none))
+  let extractCommit (w : List Bool) : Option ℕ :=
+    commitOpt (roCommitRealNetPort.replyDecoder.decode w)
+  let hasCommit (w : List Bool) : Bool := (extractCommit w).isSome
+  let delivQ (w : List Bool) : (Fin 2 × CommitmentInput) ⊕ ROCommitRoutedQ :=
+    .inr (.inr (.inl (.deliverCommit ((extractCommit w).getD 0))))
+  have hExtractCommit : ComputableInPolyTime (fun p : EnvParam × List Bool => extractCommit p.2)
+      (encProd encEnvParam encBits) (encSilentOption encNat) := by
+    have hRawToOpt : ComputableInPolyTime rawToOpt roCommitRawNetPort.reply
+        (encSilentOption (encSum (encSilentOption encNat)
+          (encSilentOption (encProd encBool encNat)))) :=
+      ComputableInPolyTime.id'.of_enc_eq fun r => by cases r <;> rfl
+    have hRawSum : ComputableInPolyTime
+        (Sum.elim (id : Option ℕ → Option ℕ) (fun _ : Option ROCommitQuery => (none : Option ℕ)))
+        (encSum (encSilentOption encNat) (encSilentOption (encProd encBool encNat)))
+        (encSilentOption encNat) :=
+      ComputableInPolyTime.sumElim ComputableInPolyTime.id' (ComputableInPolyTime.const none)
+    have hCommitOptOfRaw : ComputableInPolyTime
+        (fun r : ROCommitNetR => (rawToOpt r).elim none (Sum.elim id (fun _ => none)))
+        roCommitRawNetPort.reply (encSilentOption encNat) :=
+      ComputableInPolyTime.optionElimWithInput hRawToOpt (ComputableInPolyTime.const none)
+        (hRawSum.comp (ComputableInPolyTime.snd _ _))
+    have hCommitOpt : ComputableInPolyTime commitOpt roCommitRealNetPort.reply
+        (encSilentOption encNat) :=
+      ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
+        (ComputableInPolyTime.sumElim hCommitOptOfRaw (ComputableInPolyTime.const none))
+    exact hCommitOpt.comp
+      (roCommitRealNetPort.replyDecoder.computableInPolyTime.comp
+        (ComputableInPolyTime.snd encEnvParam encBits))
+  have hHasCommit : ComputableInPolyTime (fun p : EnvParam × List Bool => hasCommit p.2)
+      (encProd encEnvParam encBits) encBool :=
+    ComputableInPolyTime.optionIsSome hExtractCommit
+  have hDelivEnc : ComputableInPolyTime
+      (fun c : ℕ => (Sum.inr (Sum.inl (.deliverCommit c)) : ROCommitRoutedQ))
+      encNat roCommitRealNetPort.query := by
+    have h1 : ComputableInPolyTime
+        (fun c : ℕ => (Sum.inr (Sum.inl c) : Bool ⊕ (ℕ ⊕ ROCommitQuery)))
+        encNat (encSum encBool (encSum encNat (encProd encBool encNat))) :=
+      (ComputableInPolyTime.sumInr encBool (encSum encNat (encProd encBool encNat))).comp
+        (ComputableInPolyTime.sumInl encNat (encProd encBool encNat))
+    exact (ComputableInPolyTime.sumInr fcomPartyPort.query roCommitFullNetPort.query).comp
+      ((ComputableInPolyTime.sumInl roCommitRawNetPort.query roIdealNetPort.query).comp
+        (h1.of_enc_eq fun _ => rfl))
+  have hDelivReq : ComputableInPolyTime (fun p : EnvParam × List Bool => iE.request (delivQ p.2))
+      (encProd encEnvParam encBits) encBits := by
+    have hVal : ComputableInPolyTime (fun p : EnvParam × List Bool => (extractCommit p.2).getD 0)
+        (encProd encEnvParam encBits) encNat :=
+      ComputableInPolyTime.optionGetDWithInput hExtractCommit (ComputableInPolyTime.const 0)
+    exact (hDelivEnc.encoding_comp.comp hVal).of_enc_eq fun _ => rfl
+  have hDeliv : IsOraclePPTOn (encProd encEnvParam encBits) encBits (fun p =>
+      iE.reply (delivQ p.2) <$> ProbOracleComp.lowerWith iE p.1.replyBound
+        (ProbOracleComp.query (spec := ROExecSpec) (delivQ p.2))) :=
+    iE.isOraclePPTOn_lowerWith_query (ComputableInPolyTime.const (Sum.inr () : iE.Channel))
+      hDelivReq (by fun_prop)
+  have h3 : IsOraclePPTOn (encProd (encProd encEnvParam encBits) encBits) encBool (fun p =>
+      f <$> qStep (.inl (1, .query)) p.fst.fst) :=
+    ((mkQ (.inl (1, .query))).map hfin).preprocess
+      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
+  have hAfterDeliv : IsOraclePPTOn (encProd encEnvParam encBits) encBool (fun p =>
+      iE.reply (delivQ p.2) <$> ProbOracleComp.lowerWith iE p.1.replyBound
+        (ProbOracleComp.query (spec := ROExecSpec) (delivQ p.2)) >>= fun _ =>
+        f <$> qStep (.inl (1, .query)) p.1) :=
+    hDeliv.bind_with h3
+  have hFalse : IsOraclePPTOn (Operation := iE.Channel) (encProd encEnvParam encBits) encBool
+      (fun _ => pure false) :=
+    (ComputableInPolyTime.const (encIn := encProd encEnvParam encBits)
+      (encOut := encBool) false).isPPTOn.isOraclePPTOn
+  have hBranch : IsOraclePPTOn (encProd encEnvParam encBits) encBool (fun p =>
+      if hasCommit p.2 then
+        iE.reply (delivQ p.2) <$> ProbOracleComp.lowerWith iE p.1.replyBound
+          (ProbOracleComp.query (spec := ROExecSpec) (delivQ p.2)) >>= fun _ =>
+          f <$> qStep (.inl (1, .query)) p.1
+      else pure false) :=
+    IsOraclePPTOn.cond hHasCommit hAfterDeliv hFalse
   have h2 := ((mkQ (.inr (.inr (.inl .readCommit)))).bind_with
-    (second := fun e _ => f <$> qStep (.inl (1, .query)) e) h3).preprocess
+    (second := fun e w =>
+      if hasCommit w then
+        iE.reply (delivQ w) <$> ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query (spec := ROExecSpec) (delivQ w)) >>= fun _ =>
+          f <$> qStep (.inl (1, .query)) e
+      else pure false) hBranch).preprocess
     (ComputableInPolyTime.fst encEnvParam encBits)
   have henv : env.IsPPT fcomPartyPort roCommitRealNetPort := by
     refine ((mkQ (.inl (0, .commit true))).bind_with
-      (second := fun e _ => qStep (.inr (.inr (.inl .readCommit))) e >>=
-        fun _ => f <$> qStep (.inl (1, .query)) e) h2).congr fun e _ o t =>
+      (second := fun e _ =>
+        qStep (.inr (.inr (.inl .readCommit))) e >>= fun w =>
+          if hasCommit w then
+            iE.reply (delivQ w) <$> ProbOracleComp.lowerWith iE e.replyBound
+              (ProbOracleComp.query (spec := ROExecSpec) (delivQ w)) >>= fun _ =>
+              f <$> qStep (.inl (1, .query)) e
+          else pure false) h2).congr fun e _ o t =>
       congrArg (fun p => ProbOracleComp.runWith o p t) ?_
     simp only [env, qStep, f, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-      Function.comp_apply]
-    congr 1
-    funext _
+      map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
     congr 1
     funext _
     congr 1
     funext r
-    simp [iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
-      fcomPartyPort.replyDecoder.decode_enc]
+    simp only [iE, WordInterface.exec, WordInterface.sum, WordInterface.net, hasCommit, delivQ,
+      extractCommit, commitOpt, rawToOpt]
+    cases r with
+    | inl r₀ =>
+      simp only [roCommitRealNetPort.replyDecoder.decode_enc, Sum.elim_inl, Option.isSome_none,
+        Bool.false_eq_true, ↓reduceIte, ProbOracleComp.simulate_pure]
+      rfl
+    | inr r₁ =>
+      cases r₁ with
+      | inr r₂ =>
+        simp only [roCommitRealNetPort.replyDecoder.decode_enc, Sum.elim_inr, Option.isSome_none,
+          Bool.false_eq_true, ↓reduceIte, ProbOracleComp.simulate_pure]
+        rfl
+      | inl r₁ =>
+        cases r₁ with
+        | ack =>
+          simp only [roCommitRealNetPort.replyDecoder.decode_enc, Sum.elim_inr, Sum.elim_inl,
+            Option.elim_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+            ProbOracleComp.simulate_pure]
+          rfl
+        | openMsg _ =>
+          simp only [roCommitRealNetPort.replyDecoder.decode_enc, Sum.elim_inr, Sum.elim_inl,
+            Option.elim_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+            ProbOracleComp.simulate_pure]
+          rfl
+        | commitMsg mc =>
+          cases mc with
+          | none =>
+            simp only [roCommitRealNetPort.replyDecoder.decode_enc, Sum.elim_inr, Sum.elim_inl,
+              Option.elim_some, id_eq, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+              ProbOracleComp.simulate_pure]
+            rfl
+          | some c =>
+            have hopt_eq :
+                extractCommit (roCommitRealNetPort.reply (.inr (.inl (.commitMsg (some c))))) =
+                  some c := by
+              simp [extractCommit, commitOpt, rawToOpt,
+                roCommitRealNetPort.replyDecoder.decode_enc]
+            have hq_eq :
+                (extractCommit (roCommitRealNetPort.reply
+                  (.inr (.inl (.commitMsg (some c)))))).getD 0 = c := by
+              rw [hopt_eq]; rfl
+            simp only [ProbOracleComp.simulate_bind]
+            let simDeliv (n : ℕ) : FunctionOracleComp iE.Channel ROCommitRoutedR :=
+              ProbOracleComp.simulate (iE.lowerQuery e.replyBound)
+                (ProbOracleComp.query (spec := ROExecSpec) (.inr (.inr (.inl (.deliverCommit n)))))
+            change simDeliv
+                ((extractCommit (roCommitRealNetPort.reply
+                  (.inr (.inl (.commitMsg (some c)))))).getD 0) >>= _ =
+              simDeliv c >>= _
+            rw [hq_eq]
+            congr 1
+            funext _
+            congr 1
+            funext r'
+            simp [fcomPartyPort.replyDecoder.decode_enc]
+            rfl
   have htests := roCommitSource_tests_dummy C henv
   exact ⟨roCommitSource_eligible_dummy, htests,
     (roCommit_dummy_witness ⟨.id', .id'⟩
