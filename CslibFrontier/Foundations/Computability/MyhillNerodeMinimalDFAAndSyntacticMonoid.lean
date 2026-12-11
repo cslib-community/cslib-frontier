@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Computability.MyhillNerode
 public import Mathlib.Data.Finset.Prod
 
+import CslibFrontier.Foundations.Order.FiniteFixedPoint
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -216,41 +217,6 @@ theorem finsetClosure_eq_iterate {β : Type v} [DecidableEq β]
     · exact (Function.iterate_fixed hfix (n + 1)).symm
     · rw [ih (f S), ← Function.iterate_succ_apply]
 
-private theorem iterate_fixed_of_card_le {β : Type v}
-    (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S)
-    (S₀ : Finset β) (n : ℕ) (hbound : ∀ k, (f^[k] S₀).card ≤ n) :
-    f (f^[n] S₀) = f^[n] S₀ := by
-  by_contra hne
-  have hstep : ∀ k ≤ n, f (f^[k] S₀) ≠ f^[k] S₀ := by
-    intro k hk hfix
-    have h1 : f^[n] S₀ = f^[k] S₀ := by
-      have hsub : n = (n - k) + k := by omega
-      rw [hsub, Function.iterate_add_apply, Function.iterate_fixed hfix]
-    exact hne (by rw [h1, hfix])
-  have hgrow : ∀ k ≤ n + 1, k ≤ (f^[k] S₀).card := by
-    intro k hk
-    induction k with
-    | zero => exact Nat.zero_le _
-    | succ k ih =>
-      have hlt : (f^[k] S₀).card < (f^[k + 1] S₀).card := by
-        rw [Function.iterate_succ_apply']
-        exact Finset.card_lt_card
-          (Finset.ssubset_iff_subset_ne.mpr ⟨hf _, (hstep k (by omega)).symm⟩)
-      have hih := ih (by omega)
-      omega
-  have h1 := hgrow (n + 1) (le_refl _)
-  have h2 := hbound (n + 1)
-  omega
-
-private theorem subset_iterate_of_extensive {β : Type v}
-    (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S) (n : ℕ) (S : Finset β) :
-    S ⊆ f^[n] S := by
-  induction n with
-  | zero => exact Finset.Subset.rfl
-  | succ n ih =>
-    rw [Function.iterate_succ_apply']
-    exact ih.trans (hf _)
-
 /-- Computable finite set of states reachable from `D.start`, computed by early-terminating
 fixed-point closure. -/
 @[expose] def reachFinset {α : Type u} {Q : Type v}
@@ -291,12 +257,11 @@ theorem mem_reachFinset_iff {α : Type u} {Q : Type v}
   · rintro ⟨w, rfl⟩
     have hFix : stepFn D.reachFinset = D.reachFinset := by
       rw [hEq]
-      exact iterate_fixed_of_card_le stepFn hExt {D.start} (Fintype.card Q)
-        (fun k => Finset.card_le_univ _)
+      exact Finset.iterate_fixed_of_card_le hExt (fun _ => Finset.card_le_univ _)
     induction w using List.reverseRecOn with
     | nil =>
       rw [eval_nil, hEq]
-      exact subset_iterate_of_extensive stepFn hExt (Fintype.card Q) {D.start}
+      exact Finset.subset_iterate_of_extensive hExt (Fintype.card Q) {D.start}
         (Finset.mem_singleton_self D.start)
     | append_singleton u a ih =>
       rw [eval_append_singleton, ← hFix]
@@ -816,12 +781,12 @@ theorem mem_transFinset_iff {α : Type u} {Q : Type v}
   · rintro ⟨w, rfl⟩
     have hFix : stepFn D.transFinset = D.transFinset := by
       rw [hEq]
-      exact iterate_fixed_of_card_le stepFn hExt {id} (Fintype.card Q ^ Fintype.card Q)
-        (fun k => (Finset.card_le_univ _).trans_eq Fintype.card_fun)
+      exact Finset.iterate_fixed_of_card_le hExt
+        (fun _ => (Finset.card_le_univ _).trans_eq Fintype.card_fun)
     induction w using List.reverseRecOn with
     | nil =>
       rw [hEq]
-      exact subset_iterate_of_extensive stepFn hExt (Fintype.card Q ^ Fintype.card Q) {id}
+      exact Finset.subset_iterate_of_extensive hExt (Fintype.card Q ^ Fintype.card Q) {id}
         (Finset.mem_singleton_self id)
     | append_singleton u a ih =>
       have hFun : (fun q => D.evalFrom q (u ++ [a])) = fun q => D.step (D.evalFrom q u) a := by
