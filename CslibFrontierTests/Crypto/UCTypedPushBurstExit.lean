@@ -18,8 +18,8 @@ Exercises `CascadeSpec`, `PushComponent.CascadeBounded`, `SubWiring`, `SubCompSt
 
 1. **Two-node `outer → inner` subsystem (`PairRole`)**:
    - Proves `oneSubCallComp.CascadeBounded callSpec 1`, traces a 5-activation (`4` internal
-     `.toNode` hops + exit) `SubExitsWithin` burst through `SubExitsWithin.step` verifying the
-     exact `.toEnv () (!b)` exit value and restored `outer = false` state, and verifies
+     `.toNode` hops + `.toEnv` exit) `SubExitsWithin` burst through `SubExitsWithin.step`
+     verifying the restored `cs.node .outer = false ∧ cs.halted = ∅` postcondition, and verifies
      `subExitsWithin_of_subReactiveWiring` at exact `reactiveBurstFuel = 5`.
 2. **Three-rank `caller → middle → leaf` subsystem (`TriSubRole`)**:
    - Verifies `SubReactiveWiring`, `rankBudget = 1` at ranks `1, 2`, and exact
