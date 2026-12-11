@@ -10,15 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MaskingJoint
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
-public import CslibFrontier.Probability.DitherMixture
+public import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
+public import CslibFrontier.Probability.ShiftMixture
 public import Mathlib.MeasureTheory.Integral.Prod
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Privacy.DifferentialPrivacy.Gaussian
-import CslibFrontier.Probability.BooleanMasking
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 import CslibFrontier.Tactic.RealLog
+import Mathlib.Data.ZMod.Basic
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Two-share masking over a finite group: a Rényi order-2 bound
@@ -65,7 +65,7 @@ Every test record of `N` traces is then `(N c + log (1 / δ), δ)`-pairwise clos
 **What the model excludes**, as in `Probability/BooleanMasking`: leakage of terms that depend on
 both shares jointly (glitches, transitions, coupling), and non-uniform or reused masks. Correlated
 noise is meant to enter through a white-floor decomposition plus closeness under extra independent
-noise (#13230, #13105), not here.
+noise, not here.
 
 ## Main definitions
 
@@ -92,7 +92,7 @@ namespace Cslib.Probability
 open MeasureTheory ProbabilityTheory Real
 open scoped ENNReal NNReal
 
-variable {G : Type*} [AddCommGroup G] [Fintype G]
+variable {G : Type*} [AddGroup G] [Fintype G]
 
 /-! ### The masked density and the share variance -/
 
@@ -104,15 +104,18 @@ variable {X Y : Type*}
 is split into the shares `(r, x - r)` with `r` uniform. Share 1 with value `b` leaks with density
 `f b`, share 2 with value `b` with density `g b`, independently, so the leakage pair `(y, z)` has
 density `|G|⁻¹ ∑ r, f r y · g (x - r) z`. -/
-noncomputable def maskDensity (f : G → X → ℝ) (g : G → Y → ℝ) (x : G) (z : X × Y) : ℝ :=
+@[expose] noncomputable def maskDensity (f : G → X → ℝ) (g : G → Y → ℝ) (x : G) (z : X × Y) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, f r z.1 * g (x - r) z.2
 
+omit [AddGroup G] in
 /-- **The share variance** `|G|⁻¹ ∑ r, (f r y - f̄ y)²` of the leakage densities over a uniform
 share, where `f̄ = |G|⁻¹ ∑ r, f r` is their mean. By Parseval's identity it is the sum of the
 squares of the nonconstant Walsh–Fourier coefficients of `r ↦ f r y`. -/
-noncomputable def shareVariance (f : G → X → ℝ) (y : X) : ℝ :=
+@[expose] noncomputable def shareVariance (f : G → X → ℝ) (y : X) : ℝ :=
   (Fintype.card G : ℝ)⁻¹ * ∑ r, (f r y - (Fintype.card G : ℝ)⁻¹ * ∑ s, f s y) ^ 2
 
+omit [AddGroup G] in
+/-- The share variance is nonnegative. -/
 theorem shareVariance_nonneg (f : G → X → ℝ) (y : X) : 0 ≤ shareVariance f y :=
   mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
 
@@ -130,8 +133,8 @@ private theorem maskJoint_fst (x r : G) : ∑ s, maskJoint x (r, s) = (Fintype.c
 
 private theorem maskJoint_snd (x s : G) : ∑ r, maskJoint x (r, s) = (Fintype.card G : ℝ)⁻¹ := by
   classical
-  have h (r : G) : (s = x - r) ↔ (r = x - s) := by
-    constructor <;> intro h <;> rw [h] <;> abel
+  have h (r : G) : (s = x - r) ↔ (r = -s + x) := by
+    rw [eq_sub_iff_add_eq, eq_neg_add_iff_add_eq]
   simp only [maskJoint, h]
   simp
 
@@ -143,7 +146,7 @@ private theorem maskDensity_eq (f : G → X → ℝ) (g : G → Y → ℝ) (x : 
   simp only [maskDensity, jointDensity, maskJoint, Fintype.sum_prod_type, ite_mul, zero_mul,
     Finset.sum_ite_eq', Finset.mem_univ, ite_true, Finset.mul_sum]
 
-omit [AddCommGroup G] in
+omit [AddGroup G] in
 /-- The share variance is the variance over the uniform view law. -/
 private theorem shareVariance_eq (f : G → X → ℝ) :
     shareVariance f = weightedVariance (fun _ => (Fintype.card G : ℝ)⁻¹) f := by
@@ -180,6 +183,7 @@ theorem integral_maskDensity (hf : ∀ r, Integrable (f r) ρ₁) (hg : ∀ r, I
   exact inv_mul_cancel₀ (by simp)
 
 omit [MeasurableSpace X] [MeasurableSpace Y] in
+/-- The masked density is nonnegative when the share densities are. -/
 theorem maskDensity_nonneg (hf0 : ∀ r, 0 ≤ f r) (hg0 : ∀ r, 0 ≤ g r) (x : G) :
     0 ≤ maskDensity f g x := fun z =>
   mul_nonneg (by positivity) (Finset.sum_nonneg fun r _ => mul_nonneg (hf0 r _) (hg0 _ _))
@@ -626,7 +630,7 @@ theorem pairwiseClose_pi_gaussianMixture_mask (μ : Measure G) [IsProbabilityMea
   intro x x' A hA
   set w : ℝ≥0 := v / 2 with hwv
   have hvw : v = w + w := (add_halves v).symm
-  have hw2 : σsq ≤ 2 * (w : ℝ) := by rw [hwv, NNReal.coe_div]; push_cast; linarith
+  have hw2 : σsq ≤ 2 * (w : ℝ) := by rw [hwv, NNReal.coe_div, NNReal.coe_ofNat]; linarith
   have hw : w ≠ 0 := by rintro h; rw [h, NNReal.coe_zero] at hw2; linarith
   set c := 4 * (exp (A₁ ^ 2 / σsq) * (exp (2 * A₁ ^ 2 / σsq) - 1)) *
     (exp (A₂ ^ 2 / σsq) * (exp (2 * A₂ ^ 2 / σsq) - 1))
@@ -647,5 +651,48 @@ theorem pairwiseClose_pi_gaussianMixture_mask (μ : Measure G) [IsProbabilityMea
       (h₁ j) (h₂ j) x x') hδ _
 
 end Gaussian
+
+
+/-! ### A witness: a masked bit -/
+
+/-- The uniform law of the mask on `ZMod 2`. -/
+private noncomputable def bitMaskLaw : Measure (ZMod 2) :=
+  (2⁻¹ : ENNReal) • (Measure.dirac 0 + Measure.dirac 1)
+
+private instance : IsProbabilityMeasure bitMaskLaw :=
+  ⟨by simp [bitMaskLaw, ← two_mul, ENNReal.mul_inv_cancel]⟩
+
+private theorem zmod_two_cases (r : ZMod 2) : r = 0 ∨ r = 1 := by
+  revert r; decide
+
+private theorem bitMaskLaw_real (r : ZMod 2) :
+    bitMaskLaw.real {r} = (Fintype.card (ZMod 2) : ℝ)⁻¹ := by
+  have h01 : (0 : ZMod 2) ≠ 1 := by decide
+  rcases zmod_two_cases r with rfl | rfl <;>
+    simp [bitMaskLaw, measureReal_def, Set.indicator, h01, h01.symm]
+
+/-- The leakage of a share in a one-sample trace: its value. -/
+private def bitLeak {N : ℕ} (_ : Fin N) (b : ZMod 2) : Fin 1 → ℝ :=
+  fun _ => if b = 0 then 0 else 1
+
+private theorem bitLeak_dev {N : ℕ} (j : Fin N) (r : ZMod 2) :
+    ∑ k, (bitLeak j r k - (Fintype.card (ZMod 2) : ℝ)⁻¹ * ∑ s, bitLeak j s k) ^ 2 ≤
+      (1 / 2) ^ 2 := by
+  rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} from rfl]
+  have h10 : (1 : ZMod 2) ≠ 0 := by decide
+  rcases zmod_two_cases r with rfl | rfl <;> norm_num [bitLeak, h10]
+
+/-- Both shares of a bit leak their values into one sample with noise of variance `100`: the
+hypotheses are satisfiable, with `A = 1/2` for each share (cost per trace below `1/9000`, against
+`1/100` unmasked). -/
+private example {N : ℕ} {v : ℝ≥0} (hv : (100 : ℝ) ≤ v) {δ : ℝ} (hδ : 0 < δ) :
+    Cslib.Privacy.PairwiseClose (fun x : ZMod 2 => Measure.pi fun j : Fin N =>
+        gaussianMixture bitMaskLaw (fun r => bitLeak j r + bitLeak j (x - r)) v)
+      (N * (4 * (Real.exp ((1 / 2) ^ 2 / 100) * (Real.exp (2 * (1 / 2) ^ 2 / 100) - 1)) *
+        (Real.exp ((1 / 2) ^ 2 / 100) * (Real.exp (2 * (1 / 2) ^ 2 / 100) - 1))) +
+        Real.log (1 / δ))
+      (ENNReal.ofReal δ) :=
+  pairwiseClose_pi_gaussianMixture_mask bitMaskLaw bitMaskLaw_real (by norm_num) hv bitLeak_dev
+    bitLeak_dev hδ
 
 end Cslib.Probability

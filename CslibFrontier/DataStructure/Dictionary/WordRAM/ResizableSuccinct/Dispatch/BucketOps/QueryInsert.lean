@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -289,7 +288,7 @@ def compInsertAppendNewGenProg :
     ((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog Unit
   | (((cp, (metaBase, itemBase)), (b, m)), (u, v)) => do
     let q ← compExtractQuotGenProg (cp, u)
-    let j_new ← readCompBucketCountGenProg ((cp, metaBase), b)
+    let j_new ← gmReadBucketCountProg ((cpToGmParams cp, metaBase), b)
     compPushBackSlotGenProg ((((cp, (metaBase, itemBase)), b), q), v)
     compPrependIfIndexedGenProg (((cp, metaBase), (b, m)), j_new)
 
@@ -386,9 +385,10 @@ theorem compInsertAppendNewGenProg_effect {metaBase itemBase U V w N m_cap b m u
   have hs'_eq : s' = (Memory.spec 0).clientState s₁
       (compPrependIfIndexedGenProg (((mkCompParams U V w N, metaBase), (b, m)), j_new)) := by
     dsimp only [s', d, compInsertAppendNewGenProg, s₁, q, j_new]
+    simp only [cpToGmParams_mk]
     rw [StateTransitionSpec.clientState_bind, clientState_compExtractQuotGenProg,
       clientResult_compExtractQuotGenProg, StateTransitionSpec.clientState_bind,
-      clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb,
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb, gmSliceAt_comp_eq,
       StateTransitionSpec.clientState_bind]
   have hgm'_eq : compGmAt metaBase U w N s'.mem = compGmAt metaBase U w N s₁.mem := by
     rw [hs'_eq]
@@ -396,14 +396,15 @@ theorem compInsertAppendNewGenProg_effect {metaBase itemBase U V w N m_cap b m u
   have hcost_tot : memoryCost (compInsertAppendNewGenProg d) s ≤
       22 + memoryCost (compPushBackSlotGenProg
         ((((mkCompParams U V w N, (metaBase, itemBase)), b), q), v)) s := by
-    have := memoryCost_readCompBucketCountGenProg_le ((mkCompParams U V w N, metaBase), b) s
+    have := memoryCost_gmReadBucketCountProg_le ((mkGmParams w N (offCompGM U w N), metaBase), b) s
     have hc2 := memoryCost_compPrependIfIndexedGenProg_le
       (((mkCompParams U V w N, metaBase), (b, m)), j_new) s₁
     dsimp only [d, compInsertAppendNewGenProg, s₁, q, j_new] at hc2 ⊢
+    simp only [cpToGmParams_mk]
     rw [memoryCost_bind_of_clientState_eq (clientState_compExtractQuotGenProg _ s) _,
       memoryCost_compExtractQuotGenProg, clientResult_compExtractQuotGenProg,
-      memoryCost_bind_of_clientState_eq (clientState_readCompBucketCountGenProg _ s) _,
-      clientResult_readCompBucketCountGenProg hb]
+      memoryCost_bind_of_clientState_eq (clientState_gmReadBucketCountProg _ s) _,
+      clientResult_gmReadBucketCountProg s hb, gmSliceAt_comp_eq]
     prog_cost
   rw [hgm'_eq]
   exact ⟨by rw [hs'_eq]; exact hfr_pb.trans hfr_pr,
@@ -416,7 +417,7 @@ theorem realizesBounded_compInsertAppendNewGen :
       (WordEncoding.encode (α := Unit))
       CompInsertAppendNewPre (fun _ _ => 0) := by
   have heq := realizesBounded_compExtractQuotGen
-  have hbc := realizesBounded_readCompBucketCountGen
+  have hbc := realizesBounded_gmReadBucketCount
   have hpb := realizesBounded_compPushBackSlotGen
   have hpr := realizesBounded_compPrependIfIndexedGen
   realize
@@ -431,14 +432,15 @@ theorem realizesBounded_compInsertAppendNewGen :
     have hq_eq : keyQuotient (bucketBits N) u = u >>> bucketBits N :=
       (Nat.shiftRight_eq_div_pow u (bucketBits N)).symm)
   · dsimp only; exact ⟨hu_fit, hcp_fit ⟨20, by decide⟩⟩
+  · exact henv.toGmEnv hmem
   · rw [clientState_compExtractQuotGenProg]
-    exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-      rfl, henv.meta_le_frontier, hslot, hb⟩
-  · rw [clientState_readCompBucketCountGenProg, clientState_compExtractQuotGenProg,
+    exact hslot
+  · exact hb
+  · rw [clientState_gmReadBucketCountProg, clientState_compExtractQuotGenProg,
       clientResult_compExtractQuotGenProg, hq_eq]
     exact ⟨U, V, N, m_cap, s_fix, rfl, henv, hcpl, hslot, hb, htot, hm_cap, hq_lt, hv_lt⟩
   · rw [clientState_compExtractQuotGenProg, clientResult_compExtractQuotGenProg,
-      clientState_readCompBucketCountGenProg]
+      clientState_gmReadBucketCountProg]
     have hq_lt' : keyQuotient (bucketBits N) u < 2 ^ quotientBits U N := by rwa [hq_eq]
     obtain ⟨hfr_pb, -, _⟩ :=
       compPushBackSlotGenProg_effect henv hcpl hslot hb htot hm_cap hq_lt' hv_lt
@@ -460,12 +462,12 @@ theorem validProg_compInsertAppendNewGen {w : ℕ}
     compPushBackSlotGenProg_effect henv hcpl hslot hb htot hm_cap hq_lt' hv_lt
   have hlm_s₁ := compLmAt_pushBackSlot_eq henv hcpl hslot hb htot hm_cap hq_lt' hv_lt
   dsimp only [compInsertAppendNewGenProg]
+  simp only [cpToGmParams_mk]
   valid_prog with [clientState_compExtractQuotGenProg, clientResult_compExtractQuotGenProg,
-    clientState_readCompBucketCountGenProg, clientResult_readCompBucketCountGenProg hb]
+    clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb, gmSliceAt_comp_eq]
   · exact validProg_compExtractQuotGen _ _
-  · exact validProg_readCompBucketCountGen
-      ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V,
-        rfl, henv.meta_le_frontier, hslot, hb⟩
+  · exact (validProg_gmReadBucketCount henv.pos_w hb).of_frontier_le
+      ((gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)
   · exact validProg_compPushBackSlotGen
       ⟨U, V, N, m_cap, s_fix, rfl, henv, hcpl, hslot, hb, htot, hm_cap, hq_lt', hv_lt⟩
   · exact validProg_compPrependIfIndexedGen

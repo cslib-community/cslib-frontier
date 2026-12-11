@@ -3,7 +3,7 @@
 Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when one is added or removed.
 
 - **Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): their Theorem 1.3 in full, that is, against `ACC⁰` circuits of size `n^(log^k n)` over a bottom layer of linear threshold gates; the threshold layer is tracked in [#13025](https://github.com/cslib-community/cslib-frontier/issues/13025).
-  Also open there: Williams's exponential size-depth tradeoff for `E^NP`, and the form of the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` that outputs a circuit (Williams, Fact 3.1).
+  Also open there: Williams's exponential size-depth tradeoff for `E^NP`.
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier ([#10777](https://github.com/cslib-community/cslib-frontier/issues/10777)).
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
   For st-connectivity ([#890](https://github.com/cslib-community/cslib-frontier/issues/890)): the directed problem.
@@ -16,8 +16,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Identity testing and hitting sets** ([#891](https://github.com/cslib-community/cslib-frontier/issues/891)): certify timed low-depth PIT (LST Corollary 6 and CKS Theorem 2.3), the unknown-order ROABP generator (AGKS Theorem 1), and the explicit matrix generator and bound for non-commutative ABPs (Forbes–Shpilka Corollary 4.7).
   Certify explicit low-depth hitting-set families (Bhattacharjee et al. Theorem 6.1).
   Formalize the Kabanets–Impagliazzo implication from deterministic PIT to NEXP ⊄ P/poly or the permanent having no polynomial-size arithmetic circuits.
-- **VNP-completeness of the permanent** ([#321](https://github.com/cslib-community/cslib-frontier/issues/321)): Valiant's theorem that the permanent is VNP-complete over fields of characteristic other than two.
-  Hardness still needs formulas for VP witnesses and elimination of Boolean sums with repeated selectors.
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.
 - **Strassen's degree bound**: Bézout's inequality and the `n log d` multiplication lower bound for the power map.

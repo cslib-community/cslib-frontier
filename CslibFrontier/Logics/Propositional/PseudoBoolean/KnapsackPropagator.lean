@@ -8,11 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
--- `import all`: the acceptance proof unfolds `stepTop`, `runTop`, the reification steps, and the
--- emitter's definitions and private lemmas.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Algebra.BigOperators.Fin
 

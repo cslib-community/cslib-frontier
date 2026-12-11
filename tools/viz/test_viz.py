@@ -1681,6 +1681,44 @@ class PlotAndVizHardening(unittest.TestCase):
                     self.assertTrue(ff_err.terminated)
                     self.assertTrue(ff_err.waited)
 
+    def test_save_optimizes_png_and_skips_oversized_svg_and_omit_census(self):
+        import json
+        import matplotlib.pyplot as plt
+        from PIL import Image
+        import lean_census as lc
+        import style as s
+
+        s.setup(s.LIGHT)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, 1])
+            with mock.patch.object(s, "MAX_SVG_BYTES", 10):
+                paths = s.save(fig, out_dir, "tiny")
+            self.assertEqual([p.name for p in paths], ["tiny.png"])
+            self.assertFalse((out_dir / "tiny.svg").exists())
+            with Image.open(out_dir / "tiny.png") as im:
+                self.assertEqual(im.mode, "P")
+
+            # Omit writing lean-census.json when write_census=False while keeping lean-history.json.
+            with tempfile.TemporaryDirectory() as repo_tmp:
+                repo = Path(repo_tmp)
+                (repo / "CslibFrontier").mkdir()
+                (repo / "CslibFrontier/A.lean").write_text("theorem t : True := trivial\n")
+                subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+                subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+                subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+                subprocess.run(["git", "add", "."], cwd=repo, check=True)
+                subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+                H = h.History(repo, "HEAD")
+                with mock.patch.object(lc, "registered_results", return_value=[]), \
+                     mock.patch.object(lc, "run", return_value={"modules": {}}):
+                    lc.collect(H, repo / ".lake/build/lib/lean", None, out_dir, write_census=False)
+                self.assertFalse((out_dir / "lean-census.json").exists())
+                self.assertTrue((out_dir / "lean-history.json").exists())
+                hist = json.loads((out_dir / "lean-history.json").read_text())
+                self.assertEqual(len(hist["entries"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

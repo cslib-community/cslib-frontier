@@ -46,8 +46,8 @@ This is the combinatorial core inspired by [AbboudBackursWilliams2015] and
    (including empty, rectangular, ragged-length, and `d = 0` instances).
 3. **Linear length bounds and indel edit-distance corollary (`ovToLCS_fst_length_le`,
    `ovToLCS_snd_length_le`, `ovToLCS_editDist_indel_iff`):**
-   Both output strings have length `O((|p.1| + |p.2|) · (OV.dim p + 1))` (`≤ 69` and `≤ 82` times
-   `(|p.1| + |p.2|) * (OV.dim p + 1)`), and combining `ovToLCS_lcsLength_iff` with
+   Both output strings have length `O((|p.left| + |p.right|) · (OV.dim p + 1))` (`≤ 69` and `≤ 82`
+   times `(|p.left| + |p.right|) * (OV.dim p + 1)`), and combining `ovToLCS_lcsLength_iff` with
    `editDist_indel_add_two_mul` yields the indel edit-distance equivalence.
 
 ## Scope
@@ -70,7 +70,7 @@ conditional `OVH` lower bounds.
 * `Cslib.Complexity.ovToLCS_editDist_indel_iff`: indel edit-distance corollary via
   `editDist_indel_add_two_mul`.
 * `Cslib.Complexity.ovToLCS_fst_length_le`, `Cslib.Complexity.ovToLCS_snd_length_le`: explicit
-  linear output-length bounds in `(|p.1| + |p.2|) * (OV.dim p + 1)`.
+  linear output-length bounds in `(|p.left| + |p.right|) * (OV.dim p + 1)`.
 * `Cslib.Complexity.ovToLCS_fst_of_nonempty`, `Cslib.Complexity.ovToLCS_snd_of_nonempty`,
   `Cslib.Complexity.ovToLCS_target_of_nonempty`: explicit closed-form unfoldings of the
   components of `ovToLCS p` on nonempty instances.
@@ -1064,11 +1064,11 @@ private theorem lcsLength_pad_yBlocks (M P : ℕ) (Bs : List (List (Fin 6)))
   simpa only [List.length_replicate] using
     length_le_lcsLength hsubX (replicate_four_sublist_yBlocks M M Bs)
 
-private theorem orthogonal_iff_forall_lt_dim {p : List (List Bool) × List (List Bool)}
-    {a b : List Bool} (ha : a ∈ p.1) :
+private theorem orthogonal_iff_forall_lt_dim {p : OVInstance}
+    {a b : List Bool} (ha : a ∈ p.left) :
     OV.Orthogonal a b ↔ ∀ i < OV.dim p, a.getD i false = false ∨ b.getD i false = false := by
   have hle : a.length ≤ OV.dim p :=
-    Turing.MultiTapeTM.le_listMax (List.mem_append_left p.2 ha)
+    Turing.MultiTapeTM.le_listMax (List.mem_append_left p.right ha)
   rw [OV.orthogonal_iff_forall_lt]
   refine ⟨fun h i _ => ?_, fun h i hi => h i (lt_of_lt_of_le hi hle)⟩
   by_cases hi : i < a.length
@@ -1284,29 +1284,30 @@ private theorem pairSelectLCS_lcsLength_iff {As Bs : List (List (Fin 6))} {dummy
 /-- **Linear-size combinatorial reduction from Orthogonal Vectors (`OV`) to LCS over `Fin 6`**
 (combinatorial core inspired by [AbboudBackursWilliams2015] and [BringmannKunnemann2015], using
 original 6-symbol guard/normalize/lock gadgets; no `MultiTapeTM` time bound or conditional `OVH`
-lower bound is formalized here). Given `p = (A, B)`, if either list is empty returns
+lower bound is formalized here). Given `p = ⟨A, B⟩`, if either list is empty returns
 `⟨[], [], 1⟩`; otherwise outputs `⟨X, Y, T⟩` over `Fin 6` with
 `|X|, |Y| = O((|A| + |B|) · (OV.dim p + 1))` and `T ≤ lcsLength X Y ↔ p ∈ OV`. -/
-def ovToLCS (p : List (List Bool) × List (List Bool)) : LCSInstance (Fin 6) :=
-  let nA := p.1.length
-  let nB := p.2.length
+def ovToLCS (p : OVInstance) : LCSInstance (Fin 6) :=
+  let nA := p.left.length
+  let nB := p.right.length
   if nA = 0 ∨ nB = 0 then
     ⟨[], [], 1⟩
   else
     let d := OV.dim p
-    pairSelectLCS (p.1.map (nvgA d)) (p.2.map (nvgB d)) (dummyB d) (vecTarget d - 1) (lockLen d)
+    pairSelectLCS (p.left.map (nvgA d)) (p.right.map (nvgB d)) (dummyB d) (vecTarget d - 1)
+      (lockLen d)
 
-theorem ovToLCS_of_empty {p : List (List Bool) × List (List Bool)}
-    (hp : p.1 = [] ∨ p.2 = []) :
+theorem ovToLCS_of_empty {p : OVInstance}
+    (hp : p.left = [] ∨ p.right = []) :
     ovToLCS p = ⟨[], [], 1⟩ := by
   rcases hp with h | h <;> simp [ovToLCS, h]
 
-theorem ovToLCS_target_of_nonempty {p : List (List Bool) × List (List Bool)}
-    (hp₁ : p.1 ≠ []) (hp₂ : p.2 ≠ []) :
+theorem ovToLCS_target_of_nonempty {p : OVInstance}
+    (hp₁ : p.left ≠ []) (hp₂ : p.right ≠ []) :
     (ovToLCS p).target =
-      (2 * p.1.length + p.2.length - 1) * (14 * OV.dim p + 9) +
-        p.1.length * (14 * OV.dim p + 9) + p.1.length * (6 * OV.dim p + 3) + 1 := by
-  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by
+      (2 * p.left.length + p.right.length - 1) * (14 * OV.dim p + 9) +
+        p.left.length * (14 * OV.dim p + 9) + p.left.length * (6 * OV.dim p + 3) + 1 := by
+  have hemp : ¬(p.left.length = 0 ∨ p.right.length = 0) := by
     rintro (h | h)
     · exact hp₁ (List.eq_nil_of_length_eq_zero h)
     · exact hp₂ (List.eq_nil_of_length_eq_zero h)
@@ -1353,11 +1354,11 @@ private theorem flatMap_replicate_eq_flatten {α β : Type*} (k : ℕ) (a : α) 
   rw [List.flatMap_def, List.map_replicate]
 
 /-- Explicit closed-form unfolding of `(ovToLCS p).fst` on nonempty instances. -/
-theorem ovToLCS_fst_of_nonempty {p : List (List Bool) × List (List Bool)}
-    (hp₁ : p.1 ≠ []) (hp₂ : p.2 ≠ []) :
+theorem ovToLCS_fst_of_nonempty {p : OVInstance}
+    (hp₁ : p.left ≠ []) (hp₂ : p.right ≠ []) :
     (ovToLCS p).fst =
-      List.replicate ((p.1.length + p.2.length - 1) * (14 * OV.dim p + 9)) (4 : Fin 6) ++
-        (match p.1 with
+      List.replicate ((p.left.length + p.right.length - 1) * (14 * OV.dim p + 9)) (4 : Fin 6) ++
+        (match p.left with
          | [] => ([] : List (Fin 6))
          | u :: us =>
            (List.replicate (14 * OV.dim p + 9) (5 : Fin 6) ++
@@ -1374,8 +1375,8 @@ theorem ovToLCS_fst_of_nonempty {p : List (List Bool) × List (List Bool)}
                (List.replicate (OV.dim p - u.length)
                  (List.replicate 4 2 ++ [0, 1, 0])).flatten ++
                List.replicate 4 2))) ++
-      List.replicate ((p.1.length + p.2.length - 1) * (14 * OV.dim p + 9)) 4 := by
-  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by simp [hp₁, hp₂]
+      List.replicate ((p.left.length + p.right.length - 1) * (14 * OV.dim p + 9)) 4 := by
+  have hemp : ¬(p.left.length = 0 ∨ p.right.length = 0) := by simp [hp₁, hp₂]
   have h14 : lockLen (OV.dim p) = 14 * OV.dim p + 9 := by simp only [lockLen, vecTarget]; omega
   have h6 : vecTarget (OV.dim p) - 1 = 6 * OV.dim p + 3 := by simp only [vecTarget]; omega
   have hcgA (a : Bool) : cgA a = if a then [1, 1, 1] else [0, 1, 0] := by cases a <;> rfl
@@ -1391,34 +1392,34 @@ theorem ovToLCS_fst_of_nonempty {p : List (List Bool) × List (List Bool)}
       List.append_assoc]
   simp only [ovToLCS, hemp, ↓reduceIte, pairSelectLCS, List.length_map, h14]
   congr 1; congr 1
-  cases h1 : p.1 with
+  cases h1 : p.left with
   | nil => exact absurd h1 hp₁
   | cons u us =>
     rw [List.map_cons, xMid_cons_eq, hnvgA u (Turing.MultiTapeTM.le_listMax
-      (List.mem_append_left p.2 (h1 ▸ List.mem_cons_self ..))), List.flatMap_map]
+      (List.mem_append_left p.right (h1 ▸ List.mem_cons_self ..))), List.flatMap_map]
     congr 1
     refine List.flatMap_congr fun w hw => ?_
     rw [hnvgA w (Turing.MultiTapeTM.le_listMax
-      (List.mem_append_left p.2 (h1 ▸ List.mem_cons_of_mem u hw)))]
+      (List.mem_append_left p.right (h1 ▸ List.mem_cons_of_mem u hw)))]
 
 /-- Explicit closed-form unfolding of `(ovToLCS p).snd` on nonempty instances. -/
-theorem ovToLCS_snd_of_nonempty {p : List (List Bool) × List (List Bool)}
-    (hp₁ : p.1 ≠ []) (hp₂ : p.2 ≠ []) :
+theorem ovToLCS_snd_of_nonempty {p : OVInstance}
+    (hp₁ : p.left ≠ []) (hp₂ : p.right ≠ []) :
     (ovToLCS p).snd =
-      (List.replicate (p.1.length - 1)
+      (List.replicate (p.left.length - 1)
         (List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++ List.replicate (14 * OV.dim p + 9) 5 ++
           List.replicate (6 * OV.dim p + 3) 3)).flatten ++
-      p.2.flatMap (fun v =>
+      p.right.flatMap (fun v =>
         List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++
           List.replicate (14 * OV.dim p + 9) 5 ++
           v.flatMap (fun b => List.replicate 4 2 ++ if b then [0, 0, 0] else [1, 0, 1]) ++
           (List.replicate (OV.dim p - v.length) (List.replicate 4 2 ++ [1, 0, 1])).flatten ++
           List.replicate 4 2 ++ List.replicate (6 * OV.dim p + 3) 3) ++
-      (List.replicate (p.1.length - 1)
+      (List.replicate (p.left.length - 1)
         (List.replicate (14 * OV.dim p + 9) (4 : Fin 6) ++ List.replicate (14 * OV.dim p + 9) 5 ++
           List.replicate (6 * OV.dim p + 3) 3)).flatten ++
       List.replicate (14 * OV.dim p + 9) 4 := by
-  have hemp : ¬(p.1.length = 0 ∨ p.2.length = 0) := by simp [hp₁, hp₂]
+  have hemp : ¬(p.left.length = 0 ∨ p.right.length = 0) := by simp [hp₁, hp₂]
   have h14 : lockLen (OV.dim p) = 14 * OV.dim p + 9 := by simp only [lockLen, vecTarget]; omega
   have h6 : vecTarget (OV.dim p) - 1 = 6 * OV.dim p + 3 := by simp only [vecTarget]; omega
   have hcgB (b : Bool) : cgB b = if b then [0, 0, 0] else [1, 0, 1] := by cases b <;> rfl
@@ -1427,7 +1428,7 @@ theorem ovToLCS_snd_of_nonempty {p : List (List Bool) × List (List Bool)}
   congr 1; congr 1; congr 1
   refine List.flatMap_congr fun v hv => ?_
   have hvle : v.length ≤ OV.dim p :=
-    Turing.MultiTapeTM.le_listMax (List.mem_append_right p.1 hv)
+    Turing.MultiTapeTM.le_listMax (List.mem_append_right p.left hv)
   simp only [nvgB, h6, ovVecGadgetB, vecBits_eq_append_replicate hvle, vgCore_eq_flatMap,
     List.flatMap_append, flatMap_replicate_eq_flatten, hcgB, Bool.false_eq_true, ↓reduceIte,
     List.append_assoc]
@@ -1481,10 +1482,10 @@ private theorem pairSelectLCS_ov_iff {A B : List (List Bool)} {d : ℕ}
 [AbboudBackursWilliams2015] and [BringmannKunnemann2015]): for every `OV` instance `p`
 (including empty, rectangular, ragged, and `d = 0` instances),
 `(ovToLCS p).target ≤ lcsLength (ovToLCS p).fst (ovToLCS p).snd ↔ p ∈ OV`. -/
-theorem ovToLCS_lcsLength_iff (p : List (List Bool) × List (List Bool)) :
+theorem ovToLCS_lcsLength_iff (p : OVInstance) :
     (ovToLCS p).target ≤ lcsLength (ovToLCS p).fst (ovToLCS p).snd ↔ p ∈ OV := by
   unfold ovToLCS
-  by_cases hemp : p.1.length = 0 ∨ p.2.length = 0
+  by_cases hemp : p.left.length = 0 ∨ p.right.length = 0
   · simp only [hemp, ↓reduceIte, lcsLength_nil_left]
     constructor
     · intro h
@@ -1494,8 +1495,8 @@ theorem ovToLCS_lcsLength_iff (p : List (List Bool) × List (List Bool)) :
       · exact False.elim (List.not_mem_nil (List.eq_nil_of_length_eq_zero h0 ▸ ha))
       · exact False.elim (List.not_mem_nil (List.eq_nil_of_length_eq_zero h0 ▸ hb))
   · simp only [hemp, ↓reduceIte]
-    have hA_ne : p.1 ≠ [] := fun h => hemp (Or.inl (by simp [h]))
-    have hB_ne : p.2 ≠ [] := fun h => hemp (Or.inr (by simp [h]))
+    have hA_ne : p.left ≠ [] := fun h => hemp (Or.inl (by simp [h]))
+    have hB_ne : p.right ≠ [] := fun h => hemp (Or.inr (by simp [h]))
     rw [pairSelectLCS_ov_iff hA_ne hB_ne]
     set d := OV.dim p
     have hCpos : 1 ≤ vecTarget d := by simp [vecTarget]
@@ -1517,7 +1518,7 @@ with `Cslib.Algorithms.Lean.EditDistance.editDist_indel_add_two_mul`, `p ∈ OV`
 insertion–deletion edit distance of `(ovToLCS p).fst` and `(ovToLCS p).snd` satisfies
 `editDist Costs.indel (ovToLCS p).fst (ovToLCS p).snd + 2 * (ovToLCS p).target ≤
 |(ovToLCS p).fst| + |(ovToLCS p).snd|`. -/
-theorem ovToLCS_editDist_indel_iff (p : List (List Bool) × List (List Bool)) :
+theorem ovToLCS_editDist_indel_iff (p : OVInstance) :
     editDist Costs.indel (ovToLCS p).fst (ovToLCS p).snd + 2 * (ovToLCS p).target ≤
         (ovToLCS p).fst.length + (ovToLCS p).snd.length ↔
       p ∈ OV := by
@@ -1526,18 +1527,19 @@ theorem ovToLCS_editDist_indel_iff (p : List (List Bool) × List (List Bool)) :
   omega
 
 /-- Linear length bound for the first output string of `ovToLCS`:
-`|(ovToLCS p).fst| ≤ 69 * (|p.1| + |p.2|) * (OV.dim p + 1)`. -/
-theorem ovToLCS_fst_length_le (p : List (List Bool) × List (List Bool)) :
-    (ovToLCS p).fst.length ≤ 69 * (p.1.length + p.2.length) * (OV.dim p + 1) := by
+`|(ovToLCS p).fst| ≤ 69 * (|p.left| + |p.right|) * (OV.dim p + 1)`. -/
+theorem ovToLCS_fst_length_le (p : OVInstance) :
+    (ovToLCS p).fst.length ≤ 69 * (p.left.length + p.right.length) * (OV.dim p + 1) := by
   unfold ovToLCS
-  set nA := p.1.length
-  set nB := p.2.length
+  set nA := p.left.length
+  set nB := p.right.length
   by_cases hemp : nA = 0 ∨ nB = 0
   · simp [hemp]
   · simp only [hemp, ↓reduceIte]
     set d := OV.dim p
     set M := lockLen d
-    have hfst := pairSelectLCS_fst_length_le (As := p.1.map (nvgA d)) (Bs := p.2.map (nvgB d))
+    have hfst := pairSelectLCS_fst_length_le (As := p.left.map (nvgA d))
+      (Bs := p.right.map (nvgB d))
       (dummyB := dummyB d) (Cbase := vecTarget d - 1) (M := M) (L := 13 * d + 7) fun A hA => by
         obtain ⟨u, _, rfl⟩ := List.mem_map.mp hA
         exact (nvgA_length d u).le
@@ -1550,24 +1552,23 @@ theorem ovToLCS_fst_length_le (p : List (List Bool) × List (List Bool)) :
       exact Nat.mul_le_mul_right _ (by omega)
     have h2 : nA * (M + (13 * d + 7) + M) ≤ (nA + nB) * (41 * d + 25) := by
       rw [hM]
-      have : 14 * d + 9 + (13 * d + 7) + (14 * d + 9) = 41 * d + 25 := by omega
-      rw [this]
-      exact Nat.mul_le_mul_right _ (by omega)
+      exact Nat.mul_le_mul (by omega) (by omega)
     nlinarith
 
 /-- Linear length bound for the second output string of `ovToLCS`:
-`|(ovToLCS p).snd| ≤ 82 * (|p.1| + |p.2|) * (OV.dim p + 1)`. -/
-theorem ovToLCS_snd_length_le (p : List (List Bool) × List (List Bool)) :
-    (ovToLCS p).snd.length ≤ 82 * (p.1.length + p.2.length) * (OV.dim p + 1) := by
+`|(ovToLCS p).snd| ≤ 82 * (|p.left| + |p.right|) * (OV.dim p + 1)`. -/
+theorem ovToLCS_snd_length_le (p : OVInstance) :
+    (ovToLCS p).snd.length ≤ 82 * (p.left.length + p.right.length) * (OV.dim p + 1) := by
   unfold ovToLCS
-  set nA := p.1.length
-  set nB := p.2.length
+  set nA := p.left.length
+  set nB := p.right.length
   by_cases hemp : nA = 0 ∨ nB = 0
   · simp [hemp]
   · simp only [hemp, ↓reduceIte]
     set d := OV.dim p
     set M := lockLen d
-    have hsnd := pairSelectLCS_snd_length_le (As := p.1.map (nvgA d)) (Bs := p.2.map (nvgB d))
+    have hsnd := pairSelectLCS_snd_length_le (As := p.left.map (nvgA d))
+      (Bs := p.right.map (nvgB d))
       (dummyB := dummyB d) (Cbase := vecTarget d - 1) (M := M) (L := 13 * d + 7)
       (by rw [dummyB_length]; omega)
       fun B hB => by
@@ -1584,9 +1585,7 @@ theorem ovToLCS_snd_length_le (p : List (List Bool) × List (List Bool)) :
       exact Nat.mul_le_mul_right _ hBs1
     have h2 : nB' * (M + (13 * d + 7)) ≤ 2 * (nA + nB) * (27 * d + 16) := by
       rw [hM]
-      have : 14 * d + 9 + (13 * d + 7) = 27 * d + 16 := by omega
-      rw [this]
-      exact Nat.mul_le_mul_right _ (by omega)
+      exact Nat.mul_le_mul (by omega) (by omega)
     nlinarith
 
 end Cslib.Complexity
