@@ -10,15 +10,15 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
-import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Tactic.Linarith
 
 /-!
 # Tseitin formulas on expanders need polynomial calculus refutations of linear degree
 
 A rotation map `G` (`Cslib.RotationMap`) has expansion `e(G) ≥ h(G) |V| / 3`, where `h(G)` is its
-edge expansion (`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_minBalancedCut`). So over a
-field of characteristic other than `2`, if `h(G) > 0`, polynomial calculus refutations of Tseitin
-formulas on `G` have degree at least `h(G) |V| / 6`
+edge expansion (`Cslib.RotationMap.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le`). So
+over a field of characteristic other than `2`, if `h(G) > 0`, polynomial calculus refutations of
+Tseitin formulas on `G` have degree at least `h(G) |V| / 6`
 (`Cslib.Logic.PL.Tseitin.edgeExpansion_mul_card_div_six_le_of_pc_refutableInDegree`), by
 `Cslib.Logic.PL.Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree`.
 
@@ -75,8 +75,14 @@ theorem edgeExpansion_mul_card_div_six_le_of_pc_refutableInDegree {K : Type*} [F
     G.edgeExpansion * Fintype.card V / 6 ≤ d := by
   have hc := G.connected_toSimpleGraph_of_edgeExpansion_pos hG
   rw [← G.toSimpleGraph_edgeEnds] at hc
-  have he := G.edgeExpansion_mul_card_div_three_le_minBalancedCut
-  cast_linarith [minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hc h]
+  have hV : Nontrivial V := by_contra fun hV => by
+    have := not_nontrivial_iff_subsingleton.mp hV
+    exact hG.ne' G.edgeExpansion_eq_zero_of_subsingleton
+  have hcut := minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hc Fintype.one_lt_card h
+  have he := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le (k := 2 * d)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hcut)
+  push_cast at he
+  linarith
 
 end Tseitin
 
@@ -108,9 +114,11 @@ theorem exists_forall_pc_refutableInDegree_le :
   · simpa [mul_comm] using length_tseitinFormula_le (χ := χ) hdeg
   · exact length_le_of_mem_tseitinFormula hdeg hc
   · simp [χ, parityOn, filter_eq']
-  have : (n : ℝ) ≤ 36000 * d := by
-    cast_linarith [Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hd]
-  exact_mod_cast this
+  have hcut := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG
+    (by simpa using hn) hd
+  have hmul : (n : ℕ∞) ≤ 18000 * (2 * (d : ℕ∞)) := he.trans (by gcongr)
+  have hnat : n ≤ 18000 * (2 * d) := by exact_mod_cast hmul
+  omega
 
 end CNF
 
