@@ -40,13 +40,30 @@ yosys -q -l synth.log -s "$here/synth.ys"
 python3 -I "$ot/wddl.py" ctr_drbg8.json ctr_drbg8 lean CslibFrontierTests.CtrDrbg8 header.txt \
     --precharge --verilog ctr_drbg8_wddl.v | tee wddl.txt
 yosys -q -l pnr_read.log -s "$here/pnr.ys"
-nextpnr-ice40 --hx8k --package ct256 --json ctr_drbg8_wddl.json --asc ctr_drbg8_wddl.asc \
-    --pcf-allow-unconstrained --seed 1 --report nextpnr_report.json -l nextpnr.log --quiet
+# 1. unconstrained placement and routing
+nextpnr-ice40 --hx8k --package ct256 --json ctr_drbg8_wddl.json --write routed0.json \
+    --pcf-allow-unconstrained --seed 1 -l nextpnr0.log --quiet
+# 2. symmetric routing: the rails of every pair on adjacent logic cells, routes copied rail to rail
+npairs=$(sed -n 's/.* pairs \([0-9]*\), chunks.*/\1/p' wddl.txt)
+nin=$(sed -n 's/^input pairs \([0-9]*\),.*/\1/p' wddl.txt)
+nreg=$(sed -n 's/.*register pairs \([0-9]*\),.*/\1/p' wddl.txt)
+python3 -I -c 'import json, sys
+top = list(json.load(open("routed0.json"))["modules"].values())[0]
+json.dump({n: v["attributes"]["NEXTPNR_BEL"] for n, v in top["cells"].items()
+           if v["type"] == "ICESTORM_LC"}, open("base_bels.json", "w"))'
+BASE_BELS=base_bels.json PAIRS="$npairs,$nin,$((nin + nreg))" nextpnr-ice40 --hx8k \
+    --package ct256 --json ctr_drbg8_wddl.json --pre-place "$here/pair_place.py" \
+    --pre-route "$here/mirror.py" --write routed.json --asc ctr_drbg8_wddl.asc \
+    --pcf-allow-unconstrained --seed 1 --report nextpnr_report.json -l nextpnr.log > mirror.log
 icepack ctr_drbg8_wddl.asc ctr_drbg8_wddl.bin
+python3 -I "$here/routing_sig.py" routed0.json "$npairs" "$nin" "$nreg" | sed 's/^/unconstrained: /'
+python3 -I "$here/routing_sig.py" routed.json "$npairs" "$nin" "$nreg" lean/Routing.lean header.txt \
+    | sed 's/^/symmetric: /'
 icetime -d hx8k -P ct256 -t -r icetime.rpt ctr_drbg8_wddl.asc > icetime.log 2>&1 || true
 {
     echo "$nextpnr_version"
     grep -E "ICESTORM_LC:|SB_IO:|Max frequency|Max delay" nextpnr.log | tail -n 6
+    grep -E "^mirror" mirror.log | tail -n 1
     grep -E "Total path delay|Timing estimate" icetime.rpt | tail -n 2
 } | tee summary.txt
 if [ "${CTR_DRBG8_INSTALL:-0}" = 1 ]; then

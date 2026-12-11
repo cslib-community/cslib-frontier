@@ -76,3 +76,26 @@ In the hardware a cycle is a precharge phase (`pc` low) followed by an evaluatio
 high) in which the slowest path, from `pc` through the gated register outputs and the S-box to a
 flip-flop, takes about 50 ns, so a cycle of about 100 ns (10 MHz) with equal phases: an AES-256
 call (512 cycles) takes about 51 µs and a generate request (2,080 cycles) about 208 µs.
+
+## Symmetric routing
+
+`build.sh` places and routes twice. The first run is unconstrained; its placement anchors the
+second, in which `pair_place.py` (a nextpnr pre-place script) puts the two rails of every pair on
+adjacent logic cells of one PLB, and `mirror.py` (a pre-route script) routes the design, then
+rebuilds the route of one rail of every pair whose routes differ as a copy of the other rail's
+routing tree, resource type by resource type, re-routing the pairs that still differ and
+repeating (12 rounds). `routing_sig.py` reads the routed JSON and writes each rail's routing
+signature, the number of routing resources of each type it occupies, as Lean data
+(`CslibFrontierTests/CtrDrbg8/Routing.lean`). All three scripts are untrusted.
+
+Gate pairs with equal signatures (of 2,363; the 13 input pairs are pad nets and are not
+counted):
+
+| | equal signatures |
+|---|---|
+| unconstrained | 2,077 (87.9 %) |
+| rails on adjacent logic cells | 2,116 (89.5 %) |
+| and routes copied rail to rail (12 rounds) | 2,303 (97.5 %) |
+
+With the symmetric routing the utilisation is unchanged (4,792 / 7,680 logic cells), nextpnr
+reports 21.17 MHz and icetime 49.25 ns (20.30 MHz).
