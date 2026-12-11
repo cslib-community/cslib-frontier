@@ -36,14 +36,15 @@ Concrete non-vacuous witnesses and boundary checks for
    (`not_isAntitoneWork_greedyRoundWork`).
 4. **Andelman–Azar–Sorani deterministic `5`-approximation (Def. 12.9, Lem. 12.10, Thm. 12.11):**
    Non-vacuous `3`-machine, `4`-job witness instantiating `aasWork_isAntitoneWork`,
-   `aasWork_hasIntegrableTail`, `aasMechanism_isDSIC`, `aasMechanism_isIR`, and
-   `relatedMakespan_aasAlloc_le`, plus boundary checks for equal speeds (tie-breaking), zero-weight
-   jobs (`w = ![2, 0]`), and single-machine instances (`Fin 1`).
+   `aasWork_hasIntegrableTail`, `aasMechanism_isDSIC`, `aasMechanism_isIR`,
+   `relatedMakespan_aasAlloc_le_makespanLBOf`, and `relatedMakespan_aasAlloc_le`, plus boundary
+   checks for equal speeds (tie-breaking), zero-weight jobs (`w = ![2, 0]`), and single-machine
+   instances (`Fin 1`).
 5. **External-module unfolding & computation checks:** Downstream `module` evaluation (without
    `import all`) of `descOrderEquiv` (unsorted and tied vectors), `fracJobWork`,
    `coupledRoundSorted`, `coupledRoundAlloc`, `greedyRoundAlloc`, `aasAlloc` (distinct and equal
-   speeds), `aasWork`, `aasExponent` (`k ≥ 2`), `aasNextEnd` (`e < n`), and
-   `relatedMakespan_aasAlloc_le_makespanLBOf`.
+   speeds), `aasWork`, `makespanLBOf`, `relatedMakespan (aasAlloc ...)`, `aasExponent` (`k ≥ 2`),
+   and `aasNextEnd` (`e < n`).
 -/
 
 set_option linter.privateModule false
@@ -84,6 +85,8 @@ theorem sample3x4_mechanisms_nonvacuous :
       ¬ IsAntitoneWork (fun c : Fin 3 → ℝ =>
           work sampleW (greedyRoundAlloc sampleW c)) ∧
       relatedMakespan sampleW sampleC (aasAlloc sampleW sampleC) ≤
+        5 * makespanLBOf sampleW sampleC ∧
+      relatedMakespan sampleW sampleC (aasAlloc sampleW sampleC) ≤
         5 * optRelatedMakespan sampleW sampleC ∧
       (aasMechanism (M := Fin 3) (J := Fin 4) sampleW).IsDSIC ∧
       (aasMechanism (M := Fin 3) (J := Fin 4) sampleW).IsIR :=
@@ -97,6 +100,7 @@ theorem sample3x4_mechanisms_nonvacuous :
    coupledRoundMechanism_isIR sampleW_nonneg,
    relatedMakespan_greedyRoundAlloc_le sampleW_nonneg sampleC_pos,
    not_isAntitoneWork_greedyRoundWork,
+   relatedMakespan_aasAlloc_le_makespanLBOf sampleW_nonneg sampleC_pos,
    relatedMakespan_aasAlloc_le sampleW_nonneg sampleC_pos,
    aasMechanism_isDSIC sampleW_nonneg,
    aasMechanism_isIR sampleW_nonneg⟩
@@ -134,25 +138,36 @@ private theorem speedBefore_fin2 (s : Fin 2 → ℝ) :
     ∀ i : Fin 2, speedBefore s i = (![0, s 0] : Fin 2 → ℝ) i := fun i => by
   fin_cases i <;> simp [speedBefore, Finset.sum_filter]
 
-private theorem makespanLB_twoJobW_eq {s : Fin 2 → ℝ} {T : ℝ}
-    (h_ub : ∀ j : Fin 2, ∃ i : Fin 2,
-      max (twoJobW j / s i) (jobPrefix twoJobW j / speedPrefix s i) ≤ T)
-    (h_lb : ∃ j : Fin 2, ∀ i : Fin 2,
-      T ≤ max (twoJobW j / s i) (jobPrefix twoJobW j / speedPrefix s i)) :
-    makespanLB twoJobW s = T := by
+private theorem inv_slowC_eq : (fun k : Fin 2 => (slowC k)⁻¹) = ![1, 1 / 2] := by
+  funext k
+  fin_cases k <;> norm_num [slowC]
+
+private theorem descOrderEquiv_twoJobW : descOrderEquiv twoJobW = finCongr (Fintype.card_fin 2) :=
+  descOrderEquiv_fin2_id (by norm_num [twoJobW])
+
+private theorem descOrderEquiv_inv_slowC :
+    descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = finCongr (Fintype.card_fin 2) :=
+  inv_slowC_eq ▸ descOrderEquiv_fin2_id (by norm_num)
+
+private theorem makespanLB_fin2_eq {n : ℕ} (p : Fin n → ℝ) (s : Fin 2 → ℝ) {T : ℝ}
+    (h_ub : ∀ j : Fin n, ∃ i : Fin 2,
+      max (p j / s i) (jobPrefix p j / speedPrefix s i) ≤ T)
+    (h_lb : ∃ j : Fin n, ∀ i : Fin 2,
+      T ≤ max (p j / s i) (jobPrefix p j / speedPrefix s i)) :
+    makespanLB p s = T := by
+  obtain ⟨j₀, hj₀⟩ := h_lb
+  have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨j₀, Finset.mem_univ j₀⟩
   refine le_antisymm ?_ ?_
-  · simp only [makespanLB, Finset.univ_nonempty, ↓reduceDIte, Finset.sup'_le_iff,
-      Finset.mem_univ, forall_const]
+  · simp only [makespanLB, hne, ↓reduceDIte, Finset.sup'_le_iff, Finset.mem_univ, forall_const]
     intro j
     obtain ⟨i, hi⟩ := h_ub j
     exact (Finset.inf'_le _ (Finset.mem_univ i)).trans hi
-  · obtain ⟨j, hj⟩ := h_lb
-    refine le_trans ?_ (jobLB_le_makespanLB twoJobW s j)
+  · refine le_trans ?_ (jobLB_le_makespanLB p s j₀)
     simp only [jobLB, Finset.le_inf'_iff, Finset.mem_univ, forall_const]
-    exact hj
+    exact hj₀
 
 private theorem makespanLB_twoJobW_slow : makespanLB twoJobW ![1, 1 / 2] = 4 :=
-  makespanLB_twoJobW_eq
+  makespanLB_fin2_eq twoJobW ![1, 1 / 2]
     (fun j => by
       refine ⟨j, ?_⟩
       rw [jobPrefix_twoJobW, speedPrefix_fin2]
@@ -167,24 +182,20 @@ on `w = ![3, 2]`, speeding up machine `1` from `s₁ = 1 / 2` (`c₁ = 2`) to `s
 speed) and refuting the printed p. 307 direction claim (`l'_i ≤ l_i` upon increasing `s_i`). -/
 theorem lemma12_6_strict_increase_on_speedup :
     fracWork twoJobW slowC 1 < fracWork twoJobW fastC 1 := by
-  have hT_slow : makespanLB twoJobW ![1, 1 / 2] = 4 := makespanLB_twoJobW_slow
   have hT_fast : makespanLB twoJobW ![1, 1] = 3 :=
-    makespanLB_twoJobW_eq
+    makespanLB_fin2_eq twoJobW ![1, 1]
       (fun j => by
         refine ⟨j, ?_⟩
         rw [jobPrefix_twoJobW, speedPrefix_fin2]
         fin_cases j <;> norm_num [twoJobW])
       ⟨0, fun i => le_max_of_le_left (by fin_cases i <;> norm_num [twoJobW])⟩
-  have hs_slow : (fun k : Fin 2 => (slowC k)⁻¹) = ![1, 1 / 2] := by
-    funext k
-    fin_cases k <;> norm_num [slowC]
   have hs_fast : (fun k : Fin 2 => (fastC k)⁻¹) = ![1, 1] := by
     funext k
     fin_cases k <;> norm_num [fastC]
   have heJ : descOrderEquiv twoJobW = Equiv.refl (Fin 2) :=
     descOrderEquiv_fin2_eq_refl (by norm_num [twoJobW])
   have heM_slow : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = Equiv.refl (Fin 2) :=
-    hs_slow ▸ descOrderEquiv_fin2_eq_refl (by norm_num)
+    inv_slowC_eq ▸ descOrderEquiv_fin2_eq_refl (by norm_num)
   have heM_fast : descOrderEquiv (fun k : Fin 2 => (fastC k)⁻¹) = Equiv.refl (Fin 2) :=
     hs_fast ▸ descOrderEquiv_fin2_eq_refl (by norm_num)
   have h1 : fracWork twoJobW slowC 1 = 1 := by
@@ -193,7 +204,8 @@ theorem lemma12_6_strict_increase_on_speedup :
       ((descOrderEquiv (fun k => (slowC k)⁻¹)).symm 1) = 1
     have hcomp : (fun k : Fin 2 => (slowC k)⁻¹) ∘ descOrderEquiv (fun k => (slowC k)⁻¹) =
         ![1, 1 / 2] := by
-      rw [heM_slow]; exact hs_slow
+      rw [heM_slow]
+      exact inv_slowC_eq
     have hw_comp : twoJobW ∘ descOrderEquiv twoJobW = twoJobW := by
       rw [heJ]; rfl
     have hidx : (descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹)).symm 1 = 1 := by
@@ -202,7 +214,7 @@ theorem lemma12_6_strict_increase_on_speedup :
     change min (makespanLB twoJobW ![1, 1 / 2] * (![1, 1 / 2] : Fin 2 → ℝ) 1)
       (max 0 ((∑ j : Fin 2, twoJobW j) -
         makespanLB twoJobW ![1, 1 / 2] * speedBefore (![1, 1 / 2] : Fin 2 → ℝ) 1)) = 1
-    rw [hT_slow]
+    rw [makespanLB_twoJobW_slow]
     simp only [Fin.sum_univ_two, speedBefore, Finset.sum_filter, twoJobW]
     norm_num
   have h2 : fracWork twoJobW fastC 1 = 2 := by
@@ -391,27 +403,20 @@ theorem fracJobWork_coupledRound_downstream_eval :
   have hcr1_gt : coupledRoundSorted twoJobW s (3 / 4) 1 = 1 := by
     rw [coupledRoundSorted, hfm1, hfr1, ite_eq_right (by norm_num), dite_eq_left (by decide)]
     rfl
-  have hs_slow : (fun k : Fin 2 => (slowC k)⁻¹) = s := by
-    funext k
-    fin_cases k <;> norm_num [slowC, s]
-  have heJ_id : descOrderEquiv twoJobW = finCongr (Fintype.card_fin 2) :=
-    descOrderEquiv_fin2_id (by norm_num [twoJobW])
-  have heM_id : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = finCongr (Fintype.card_fin 2) :=
-    hs_slow ▸ descOrderEquiv_fin2_id (by norm_num [s])
   have hca : coupledRoundAlloc twoJobW slowC (3 / 4) 1 = 1 := by
     rw [coupledRoundAlloc]
     dsimp only
-    rw [heJ_id, heM_id, hs_slow]
+    rw [descOrderEquiv_twoJobW, descOrderEquiv_inv_slowC, inv_slowC_eq]
     refine Fin.ext ?_
     change (coupledRoundSorted (m := 2) (n := 2) twoJobW s (3 / 4) 1).val = (1 : Fin 2).val
     rw [hcr1_gt]
   have hgr : greedyRoundAlloc twoJobW slowC 1 = 0 := by
     rw [greedyRoundAlloc, coupledRoundAlloc]
     dsimp only
-    rw [heJ_id, heM_id, hs_slow]
+    rw [descOrderEquiv_twoJobW, descOrderEquiv_inv_slowC, inv_slowC_eq]
     refine Fin.ext ?_
     change (coupledRoundSorted (m := 2) (n := 2) twoJobW s 0 1).val = (0 : Fin 2).val
-    rw [coupledRoundSorted_zero_eq_firstFracMachine (by norm_num [twoJobW]), hfm1]
+    rw [coupledRoundSorted_zero_eq_firstFracMachine, hfm1]
   exact ⟨hfw00, hfw01, hfw10, hfw11, hcr0, hcr1_le, hcr1_gt, hca, hgr⟩
 
 /-- Downstream unfolding and evaluation of `aasAlloc` and `aasWork` on `twoJobW = ![3, 2]`,
@@ -421,15 +426,8 @@ theorem aasAlloc_downstream_eval :
       aasAlloc twoJobW slowC 1 = 0 ∧
       aasWork twoJobW slowC 0 = 5 ∧
       aasWork twoJobW slowC 1 = 0 := by
-  have hs_slow : (fun k : Fin 2 => (slowC k)⁻¹) = (![1, 1 / 2] : Fin 2 → ℝ) := by
-    funext k
-    fin_cases k <;> norm_num [slowC]
-  have heJ_id : descOrderEquiv twoJobW = finCongr (Fintype.card_fin 2) :=
-    descOrderEquiv_fin2_id (by norm_num [twoJobW])
-  have heM_id : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = finCongr (Fintype.card_fin 2) :=
-    hs_slow ▸ descOrderEquiv_fin2_id (by norm_num)
   have hi0 : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) ⟨0, Fintype.card_pos⟩ = 0 := by
-    rw [heM_id]
+    rw [descOrderEquiv_inv_slowC]
     rfl
   have hd_eq : aasVirtualSpeedFrom 0 (![1, 1 / 2] : Fin 2 → ℝ) = ![8 / 5, 2 / 5] :=
     aasVirtualSpeedFrom_fin2_one (by norm_num)
@@ -437,7 +435,7 @@ theorem aasAlloc_downstream_eval :
   have hed : descOrderEquiv d = finCongr (Fintype.card_fin 2) :=
     descOrderEquiv_fin2_id (by norm_num [d])
   have hTd : makespanLB twoJobW d = 25 / 8 :=
-    makespanLB_twoJobW_eq
+    makespanLB_fin2_eq twoJobW d
       (fun j => by
         refine ⟨0, ?_⟩
         fin_cases j <;> rw [jobPrefix_twoJobW, speedPrefix_fin2] <;> norm_num [twoJobW, d])
@@ -464,9 +462,9 @@ theorem aasAlloc_downstream_eval :
   have ha_eq : ∀ j : Fin 2, aasAlloc twoJobW slowC j = 0 := fun j => by
     rw [aasAlloc]
     dsimp only
-    rw [hi0, hs_slow, aasAllocFrom]
+    rw [hi0, inv_slowC_eq, aasAllocFrom]
     dsimp only
-    rw [hd_eq, hed, heJ_id]
+    rw [hd_eq, hed, descOrderEquiv_twoJobW]
     refine Fin.ext ?_
     change (aasAssignSorted (m := 2) (n := 2) twoJobW cap j).val = (0 : Fin 2).val
     rw [aasAssignSorted_eq_zero_of_end1 twoJobW cap hend1 j]
@@ -484,17 +482,10 @@ theorem aasAlloc_downstream_makespan :
     makespanLBOf twoJobW slowC = 4 ∧
       relatedMakespan twoJobW slowC (aasAlloc twoJobW slowC) = 5 := by
   obtain ⟨_, _, hw0, hw1⟩ := aasAlloc_downstream_eval
-  have hs_slow : (fun k : Fin 2 => (slowC k)⁻¹) = (![1, 1 / 2] : Fin 2 → ℝ) := by
-    funext k
-    fin_cases k <;> norm_num [slowC]
-  have heJ_id : descOrderEquiv twoJobW = finCongr (Fintype.card_fin 2) :=
-    descOrderEquiv_fin2_id (by norm_num [twoJobW])
-  have heM_id : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = finCongr (Fintype.card_fin 2) :=
-    hs_slow ▸ descOrderEquiv_fin2_id (by norm_num)
   have hLB : makespanLBOf twoJobW slowC = 4 := by
-    rw [makespanLBOf, heJ_id, heM_id]
+    rw [makespanLBOf, descOrderEquiv_twoJobW, descOrderEquiv_inv_slowC]
     change makespanLB (m := 2) (n := 2) twoJobW (fun i => (slowC i)⁻¹) = 4
-    rw [hs_slow]
+    rw [inv_slowC_eq]
     exact makespanLB_twoJobW_slow
   have hmk : relatedMakespan twoJobW slowC (aasAlloc twoJobW slowC) = 5 := by
     refine le_antisymm ?_ ?_
@@ -537,18 +528,12 @@ theorem aasAlloc_tieBreak_equal_speeds :
   have hT1 : makespanLB w1 d1 = 5 / 8 := by
     have hjp1 : jobPrefix w1 0 = 1 := by simp [jobPrefix, w1]
     have hsp1 := speedPrefix_fin2 d1
-    refine le_antisymm ?_ ?_
-    · simp only [makespanLB, Finset.univ_nonempty, ↓reduceDIte, Finset.sup'_le_iff,
-        Finset.mem_univ, forall_const]
-      intro j
-      rw [Subsingleton.elim j 0]
-      refine (Finset.inf'_le _ (Finset.mem_univ (0 : Fin 2))).trans ?_
+    refine makespanLB_fin2_eq w1 d1 (fun j => ?_) ⟨0, fun i => ?_⟩
+    · rw [Subsingleton.elim j 0]
+      refine ⟨0, ?_⟩
       rw [hjp1, hsp1]
       norm_num [w1, d1]
-    · refine le_trans ?_ (jobLB_le_makespanLB w1 d1 0)
-      simp only [jobLB, Finset.le_inf'_iff, Finset.mem_univ, forall_const]
-      intro i
-      fin_cases i <;> rw [hjp1, hsp1] <;> norm_num [w1, d1]
+    · fin_cases i <;> rw [hjp1, hsp1] <;> norm_num [w1, d1]
   let cap1 : Fin 2 → ℝ := fun r => makespanLB w1 d1 * d1 r
   have hend1 : aasEndIdx w1 cap1 1 = 1 := by
     have h0 : prefixSumNat w1 0 = 0 := by simp [prefixSumNat]

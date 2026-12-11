@@ -1425,40 +1425,50 @@ private theorem firstFracRatio_of_pos [NeZero m] {p : Fin n → ℝ} (s : Fin m 
     firstFracRatio p s j = fracJobWork p s j (firstFracMachine p s j) / p j := by
   simp only [firstFracRatio, hpj.ne', ↓reduceIte]
 
-/-- For positive-weight jobs, `firstFracRatio p s j` lies in `(0, 1]`. -/
+/-- For nonnegative job weights, `firstFracRatio p s j` lies in `(0, 1]`. -/
 theorem firstFracRatio_mem_Ioc [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
-    {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) {j : Fin n} (hpj : 0 < p j) :
+    {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (j : Fin n) :
     0 < firstFracRatio p s j ∧ firstFracRatio p s j ≤ 1 := by
-  rw [firstFracRatio_of_pos s hpj]
-  exact ⟨div_pos (firstFracMachine_spec hp hs hpj).1 hpj,
-    (div_le_one hpj).mpr (fracJobWork_le (hp j) s _)⟩
-
-private theorem coupledRoundSorted_eq_firstFracMachine_of_le [NeZero m] {p : Fin n → ℝ}
-    {s : Fin m → ℝ} {α : ℝ} {j : Fin n} (hα : α ≤ firstFracRatio p s j) :
-    coupledRoundSorted p s α j = firstFracMachine p s j := by
-  simp only [coupledRoundSorted, hα, ↓reduceIte]
-
-/-- At threshold `α = 0` (`greedyRoundAlloc`), any job `j` with `0 ≤ p j` is assigned to
-`firstFracMachine p s j`. -/
-theorem coupledRoundSorted_zero_eq_firstFracMachine [NeZero m] {p : Fin n → ℝ} {s : Fin m → ℝ}
-    {j : Fin n} (hpj : 0 ≤ p j) :
-    coupledRoundSorted p s 0 j = firstFracMachine p s j := by
-  refine coupledRoundSorted_eq_firstFracMachine_of_le ?_
-  rcases hpj.eq_or_lt with h0 | hpos
+  rcases (hp j).eq_or_lt with h0 | hpj
   · simp [firstFracRatio, ← h0]
-  · rw [firstFracRatio_of_pos s hpos]
-    exact div_nonneg (fracJobWork_nonneg _ _ _ _) hpj
+  · rw [firstFracRatio_of_pos s hpj]
+    exact ⟨div_pos (firstFracMachine_spec hp hs hpj).1 hpj,
+      (div_le_one hpj).mpr (fracJobWork_le (hp j) s _)⟩
+
+/-- At threshold `α = 0` (`greedyRoundAlloc`), every job `j` is assigned to
+`firstFracMachine p s j`. -/
+theorem coupledRoundSorted_zero_eq_firstFracMachine [NeZero m] (p : Fin n → ℝ)
+    (s : Fin m → ℝ) (j : Fin n) :
+    coupledRoundSorted p s 0 j = firstFracMachine p s j := by
+  have hratio : 0 ≤ firstFracRatio p s j := by
+    rcases lt_trichotomy (p j) 0 with hneg | h0 | hpos
+    · have hw0 : fracJobWork p s j (firstFracMachine p s j) = 0 := by
+        have h1 := jobPrefix_eq_jobBefore_add p j
+        have h2 := min_le_left (jobPrefix p j)
+          (makespanLB p s * speedPrefix s (firstFracMachine p s j))
+        have h3 := le_max_left (jobBefore p j)
+          (makespanLB p s * speedBefore s (firstFracMachine p s j))
+        have hle : fracJobWork p s j (firstFracMachine p s j) ≤ 0 := by
+          simp only [fracJobWork]
+          exact max_le le_rfl (by linarith)
+        exact le_antisymm hle (fracJobWork_nonneg p s j (firstFracMachine p s j))
+      simp only [firstFracRatio, hneg.ne, ↓reduceIte, hw0, zero_div, le_rfl]
+    · simp [firstFracRatio, h0]
+    · rw [firstFracRatio_of_pos s hpos]
+      exact div_nonneg (fracJobWork_nonneg _ _ _ _) hpos.le
+  simp only [coupledRoundSorted, hratio, ↓reduceIte]
 
 /-- A job split between its first machine `i₀` and the next machine `i₁ = i₀ + 1` (which carries
 the rest of the job) goes to `i₀` exactly when the threshold is at most the first fraction. -/
 theorem coupledRoundSorted_eq_ite_of_split [NeZero m] {p : Fin n → ℝ}
     (hp : ∀ j, 0 ≤ p j) {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (hs_anti : Antitone s)
-    {j : Fin n} (hpj : 0 < p j) (hsplit : fracJobWork p s j (firstFracMachine p s j) < p j) :
+    {j : Fin n} (hsplit : fracJobWork p s j (firstFracMachine p s j) < p j) :
     ∃ i₁ : Fin m, i₁.val = (firstFracMachine p s j).val + 1 ∧
       fracJobWork p s j i₁ = p j - fracJobWork p s j (firstFracMachine p s j) ∧
       ∀ α, coupledRoundSorted p s α j =
         if α ≤ firstFracRatio p s j then firstFracMachine p s j else i₁ := by
   set i₀ := firstFracMachine p s j
+  have hpj : 0 < p j := (fracJobWork_nonneg p s j i₀).trans_lt hsplit
   have hsum := sum_fracJobWork_eq hp hs j
   have hzero : ∀ i : Fin m, i ≠ i₀ → i.val ≠ i₀.val + 1 → fracJobWork p s j i = 0 :=
     fun i h1 h2 => fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1 h2
@@ -1523,7 +1533,7 @@ theorem coupledRoundSorted_work_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0
         have hα : α ≤ firstFracRatio p s j := by rwa [hr, hfull, div_self hpj.ne']
         rw [← hj, coupledRoundSorted]; simp only [hα, ↓reduceIte]
       linarith
-    obtain ⟨i₁, hval, hwork₁, hcs⟩ := coupledRoundSorted_eq_ite_of_split hp hs hs_anti hpj hsplit
+    obtain ⟨i₁, hval, hwork₁, hcs⟩ := coupledRoundSorted_eq_ite_of_split hp hs hs_anti hsplit
     have hpos₁ : 0 < fracJobWork p s j i₁ := by rw [hwork₁]; linarith
     -- `j` straddles the boundary `T * speedBefore s i₁ = T * speedPrefix s i₀` of its two machines.
     have hSB := speedBefore_eq_speedPrefix_of_val_eq_succ (s := s) hval
@@ -1699,7 +1709,7 @@ theorem integral_work_coupledRoundAlloc {M J : Type*} [Fintype M] [LinearOrder M
         (fracJobWork_nonneg p sSorted j r)]
       exact ⟨integrableOn_zero, integral_zero _ _⟩
     set i₀ := firstFracMachine p sSorted j with hi₀
-    obtain ⟨hf0, hf1⟩ := firstFracRatio_mem_Ioc hp hs hpj
+    obtain ⟨hf0, hf1⟩ := firstFracRatio_mem_Ioc hp hs j
     rcases (fracJobWork_le (hp j) sSorted i₀).eq_or_lt with hfull | hsplit
     · -- Unsplit: every `α ≤ 1` sends `j` to `i₀`, which carries all of `j`.
       have hf : firstFracRatio p sSorted j = 1 := by
@@ -1720,7 +1730,7 @@ theorem integral_work_coupledRoundAlloc {M J : Type*} [Fintype M] [LinearOrder M
         rw [Finset.sum_pair hir, sum_fracJobWork_eq hp hs j, hfull] at this
         linarith [fracJobWork_nonneg p sSorted j r]
     obtain ⟨iNext, hval, hnext_work, hcs⟩ :=
-      coupledRoundSorted_eq_ite_of_split hp hs hs_anti hpj hsplit
+      coupledRoundSorted_eq_ite_of_split hp hs hs_anti hsplit
     rw [← hi₀] at hval hnext_work hcs
     have hne_pair : i₀ ≠ iNext := Fin.ne_of_val_ne (by omega)
     by_cases h1 : r = i₀
@@ -1839,7 +1849,7 @@ theorem not_isAntitoneWork_greedyRoundWork :
         (jobLB_le_makespanLB w s 1))
     funext j
     have hpj : 0 < w j := by fin_cases j <;> norm_num [w]
-    have h0le : (0 : ℝ) ≤ firstFracRatio w s j := (firstFracRatio_mem_Ioc hw_nonneg hs_pos hpj).1.le
+    have h0le : (0 : ℝ) ≤ firstFracRatio w s j := (firstFracRatio_mem_Ioc hw_nonneg hs_pos j).1.le
     have heM : descOrderEquiv (fun i => (c i)⁻¹) = Equiv.refl (Fin 3) :=
       Equiv.ext fun i => Fin.ext (congrArg Fin.val (congrArg (fun e => e i)
         (descOrderEquiv_of_antitone hs_anti)))
