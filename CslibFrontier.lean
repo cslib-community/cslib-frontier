@@ -4380,6 +4380,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.DescriptorTransferFunction
 public import CslibFrontier.Foundations.Quantum.LinearityRounding
 public import CslibFrontier.Foundations.Quantum.Algebra.CStar
 public import CslibFrontier.Algorithms.Lean.Prescan
+public import CslibFrontier.Crypto.Computational.DamgardJurik.Security
 public import CslibFrontier.Computability.WordRAM.Realization.Random
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantMono
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseBranching

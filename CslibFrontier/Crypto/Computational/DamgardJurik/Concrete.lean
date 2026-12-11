@@ -49,8 +49,10 @@ malleability attacks:
 * `djCpaAdvantage_le_sDcrAdvantage` and `djCpaAdvantage_one_le_dcrAdvantage` are fixed-modulus
   pointwise distributional steps (like `paillierCPAAdvantage_le_dcrAdvantage` in
   `CslibFrontier/Crypto/Computational/Paillier/Finite.lean`), not asymptotic IND-CPA security
-  theorems (`#4088`, `#5285`, `#5293`): they make no `s`-DCR hardness assumption and prove no
-  uniform machine-time bounds or `IsPPT` certificates for `djCpaToSDcr`.
+  theorems: they make no hardness assumption and prove no uniform machine-time bounds or `IsPPT`
+  certificates for `djCpaToSDcr`. The certified word-level scheme, uniform strict-PPT reductions
+  (`sdcrDistinguisher`, `sdcrToDcr`), and asymptotic IND-CPA security under `DCR` are in
+  `CslibFrontier/Crypto/Computational/DamgardJurik/Security.lean`.
 * Moduli `(n k, s k, d k)` are deterministic parameter sequences indexed by `k : ℕ`, matching the
   fixed-modulus interface of `DamgardJurik.lean`; whenever `n k ^ s k ≥ 2` and a trapdoor `d k`
   satisfies `(n k).totient ∣ d k` and `(d k).Coprime (n k)` (which requires
@@ -161,8 +163,10 @@ uniform `r : (ZMod (n k ^ (s k + 1)))ˣ`. -/
     let y ← ProbComp.uniform (ZMod (n k ^ (s k + 1)))ˣ
     dist k y
 
-/-- Reduction mapping a Damgård–Jurik IND-CPA adversary `adv` and challenge bit `b` to an
-`s`-DCR distinguisher modulo `n k ^ (s k + 1)`. -/
+/-- Fixed-modulus typed reduction mapping a Damgård–Jurik IND-CPA adversary `adv` and challenge
+bit `b` to an `s`-DCR distinguisher modulo `n k ^ (s k + 1)` (certified at the word level via
+`Cslib.Crypto.DamgardJurik.sdcrDistinguisher` in
+`CslibFrontier/Crypto/Computational/DamgardJurik/Security.lean`). -/
 @[expose] def djCpaToSDcr (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
     (b : Bool) (adv : DjCpaAdversary n s State) (k : ℕ)
     (y : (ZMod (n k ^ (s k + 1)))ˣ) : ProbComp Bool := do
@@ -214,9 +218,11 @@ theorem eval_sDcrRandomGame_djCpaToSDcr (n s : ℕ → ℕ) [∀ k, NeZero (n k)
   rw [uniform_eq false, uniform_eq true]
 
 /-- Fixed-modulus concrete CPA-to-`s`-DCR advantage bound (a pointwise distributional step, not
-the cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): at deterministic `(n, s)`
-and `k`, the Damgård–Jurik IND-CPA advantage of `adv` is at most the sum of the generalized `s`-DCR
-advantages of `djCpaToSDcr n s false adv` and `djCpaToSDcr n s true adv`. -/
+the cited IND-CPA security theorem; see `Cslib.Crypto.DamgardJurik.DCR.indcpaOn_damgardJurik` in
+`CslibFrontier/Crypto/Computational/DamgardJurik/Security.lean` for the asymptotic word-level
+theorem under `DCR`): at deterministic `(n, s)` and `k`, the Damgård–Jurik IND-CPA advantage of
+`adv` is at most the sum of the generalized `s`-DCR advantages of `djCpaToSDcr n s false adv` and
+`djCpaToSDcr n s true adv`. -/
 theorem djCpaAdvantage_le_sDcrAdvantage (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
     (adv : DjCpaAdversary n s State) (k : ℕ) :
     Game.advantage (djCpaGame n s false adv k) (djCpaGame n s true adv k) ≤
@@ -249,7 +255,8 @@ theorem djCpaAdvantage_le_sDcrAdvantage (n s : ℕ → ℕ) [∀ k, NeZero (n k)
   simp only [sDcrRandomGame, dcrRandomExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
 
 /-- Fixed-modulus `s = 1` CPA-to-DCR advantage bound (a pointwise distributional step, not the
-cited IND-CPA security theorem; see `#4088`, `#5285`, `#5293`): specializes
+cited IND-CPA security theorem; see `Cslib.Crypto.DamgardJurik.DCR.indcpaOn_damgardJurik` in
+`CslibFrontier/Crypto/Computational/DamgardJurik/Security.lean`): specializes
 `djCpaAdvantage_le_sDcrAdvantage` to `s = 1` against `dcrRealExperiment` and
 `dcrRandomExperiment` from `CslibFrontier.Crypto.Computational.CompositeResiduosity.Finite`. -/
 theorem djCpaAdvantage_one_le_dcrAdvantage (n : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
@@ -283,7 +290,8 @@ private theorem totient_pow_resid_eq_one {n s d : ℕ} [NeZero n] (hd : n.totien
   simp only [Units.val_pow_eq_pow_val, Units.val_one]
   rw [pow_mul, pow_pow_totient_eq_one n r, one_pow]
 
-private theorem totient_pow_succ (n s : ℕ) : (n ^ (s + 1)).totient = n ^ s * n.totient := by
+/-- Euler's totient of `n ^ (s + 1)` is `n ^ s * φ(n)`. -/
+theorem totient_pow_succ (n s : ℕ) : (n ^ (s + 1)).totient = n ^ s * n.totient := by
   induction s with
   | zero => simp
   | succ k ih =>
