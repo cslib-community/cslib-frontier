@@ -42,6 +42,7 @@ d1fd8c350785a7c6d8cccc0b0c385392b71575397e7dc58c70f07716c8f9f3a3  hw/ip/prim/rtl
 9cd66bdbc64020e3fe1f14a5baee30a93609b7887a9d21df7991929087b0973f  hw/ip/prim/rtl/prim_cipher_pkg.sv
 8e465ed25b7d59f29faf0f315243a774cf0e50d178ec2068d8c71983cb2f18df  hw/ip/prim/rtl/prim_count_pkg.sv
 d1004b35b275b79e45325e475f9570342e557d562ae66f8d332ea7f69a1c215a  hw/ip/prim/rtl/prim_count.sv
+31d20ed656e7f79976cbd688d94123edd0c60dd816d98d979d027e981529323c  hw/ip/prim/rtl/prim_dom_and_2share.sv
 113834e1cc58cc6d656c4e9ecbbd9b9bb8a37e39623d8ce2b26d1aa17c399704  hw/ip/prim/rtl/prim_esc_pkg.sv
 2e8e6c2ee484899ae5d0020eaf0c9732c31537c60c30cb2a0a0acd2e92baee03  hw/ip/prim/rtl/prim_flop_macros.sv
 5a04fe46ea302d30ab0636d352b9e21c77e801ead66526ef424c2b95b58f7860  hw/ip/prim/rtl/prim_flop_x.sv

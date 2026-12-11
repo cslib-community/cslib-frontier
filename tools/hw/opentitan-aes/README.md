@@ -12,8 +12,9 @@ tools only have to produce data that passes.
 
 ## Contents
 
-- `upstream/`: the OpenTitan files used, unmodified, with `UPSTREAM.md` (repository, commit,
-  licence) and `upstream.sha256`; `fetch_check.sh` re-fetches them and compares.
+- `upstream/`: the OpenTitan files used, unmodified (also by `tools/hw/ctr-drbg8-dom/`), with
+  `UPSTREAM.md` (repository, commit, licence) and `upstream.sha256`; `fetch_check.sh` re-fetches
+  them and compares.
 - `patches/`: patch stacks applied to a copy of `upstream/` (`patches/README.md`); the `wddl`
   stack is empty.
 - `files.txt`: the HDL files, in the order given to sv2v.
