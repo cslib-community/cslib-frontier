@@ -17,9 +17,9 @@ register_result "sharp-ov-yates-wordram" where
   title := "Subquadratic #OV via binary Yates zeta transform on the word RAM"
   topic := "fine-grained complexity"
   sources := [
-    { paper := BjorklundHusfeldtKoivisto2009,
+    { paper := BjorklundHusfeldtKaskiKoivisto2007,
       theorem := "Section 2.2, eqs. (5) and (7) (O(n 2^n) fast Möbius/zeta transform on the \
-        subset lattice via Yates's algorithm)",
+        subset lattice applied here to #OV)",
       locator := "arXiv:cs/0611101v1 (21 Nov 2006, SHA-256 13ce0933), §1.3 p. 3 and §2.2 p. 4" }
   ]
   theorems := [
@@ -31,17 +31,18 @@ register_result "sharp-ov-yates-wordram" where
     2026-12-11 at commit 29f78f06d8 (not human review; re-verified after #14522 OVInstance/encOV \
     and #14252 submodule split). Checked sharpOV, OVFitsWidth, ovInputFits, \
     exists_sharpOV_zeta_program, and sharpOV_zeta_time_le_rpow against \
-    BjorklundHusfeldtKoivisto2009 arXiv:cs/0611101v1 (21 Nov 2006, \
+    BjorklundHusfeldtKaskiKoivisto2007 arXiv:cs/0611101v1 (21 Nov 2006, \
     https://arxiv.org/pdf/cs/0611101, 12 pp., SHA-256 13ce0933, §1.3 p. 3 & §2.2 eqs. (5),(7) \
     p. 4). Methodological RAM dynamic-programming attribution Williams2014 (§4.1 Lemma 4.2 \
     Proof 1, https://people.csail.mit.edu/rrw/acc-lbs.pdf, 32 pp., SHA-256 e37dffc3, pp. 14–15; \
     Lemma 4.2 itself is SYM+ circuit evaluation and is not proved here) is cited in scope rather \
-    than sources. SIAM 39(2) publisher pagination not inspected."
+    than sources. STOC 2007 publisher pagination not inspected."
   scope := "Width-blind deterministic Basis.standard Word-RAM solver for counting orthogonal \
     vectors (#OV) reusing the binary Yates subset-zeta butterfly from \
     CslibFrontier.Algorithms.WordRAM.Yates (pow2Prog, natZetaAtProg). \
-    BjorklundHusfeldtKoivisto2009 §2.2 and Williams2014 §4.1 Lemma 4.2 Proof 1 supply the \
-    O(d 2 ^ d) Yates subset-zeta RAM engine, applied here to counting orthogonal vectors via \
+    BjorklundHusfeldtKaskiKoivisto2007 §2.2 eqs. (5) and (7) (with Williams2014 §4.1 Lemma 4.2 \
+    Proof 1 for RAM-model bookkeeping) supply the O(d 2 ^ d) subset-lattice fast Möbius/zeta \
+    transform rather than a #OV algorithm directly; this module applies that engine to #OV via \
     frequency scatter, subset-zeta, and complement lookup. Runs in \
     O((|A| + |B| + 2 ^ d) * (d + 1)) instructions under OVFitsWidth, which is strictly \
     subquadratic O(d * N ^ max 1 c) whenever d ≤ c * log₂ N with c < 2."
@@ -68,7 +69,7 @@ register_result "split-ternary-zeta-partial-match-wordram" where
     and #14252 submodule split). Library-original entry (original := true, sources := []); \
     verified MatchesWildcard, sharpPartialMatch, pmToOV, optimalSplitDim, AutoFitsWidth, \
     autoInputFits, all five primary theorems, and corollary splitZeta_exponent_lt_two in \
-    SplitZetaPartialMatch/{OVYates,Program}.lean for soundness, non-vacuity, and scope honesty."
+    SplitZetaPartialMatch/{Basic,Program}.lean for soundness, non-vacuity, and scope honesty."
   scope := "Elementary meet-in-the-middle / split-ternary-zeta extension of binary Yates \
     (not the Chan–Williams polynomial method): splits coordinates into d₁ = min d ⌊log₃(max 1 q)⌋ \
     ternary-zeta dimensions and d₂ = d - d₁ query-expansion dimensions on a width-blind \

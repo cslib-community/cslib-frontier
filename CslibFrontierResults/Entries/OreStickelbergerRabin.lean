@@ -82,8 +82,8 @@ register_result "stickelberger-carlitz-swan-finite-field-factorization" where
   topic := "coding theory"
   sources := [
     { paper := Swan1962,
-      theorem := "Section 2 Corollary 1, Corollary 3, and Example; Section 4 Theorem 2 and \
-        Corollary 5",
+      theorem := "Section 2 Corollary 1, Corollary 3 (integer-lift specialization), and Example \
+        (8 ∣ n binary trinomial specialization); Section 4 Theorem 2 and Corollary 5",
       locator := "Pacific J. Math. 12(3) (MSP open PDF pjm-v12-n3-p27-s.pdf, SHA-256 db8a7349), \
         §2 printed pp. 1101–1103 (PDF pp. 4–6) and §4 printed pp. 1105–1106 (PDF pp. 8–9)" }
   ]
@@ -114,4 +114,5 @@ register_result "stickelberger-carlitz-swan-finite-field-factorization" where
     formula (Swan 1962 Thm. 2), and Swan's binary trinomial parity and 8 ∣ n reducibility \
     theorems (swan_zmod_two_trinomial_iff, swan_not_irreducible_trinomial_of_eight_dvd, Swan \
     1962 Cor. 5 with the p. 1106 reciprocal reduction x^n + x^(n-k) + 1 for odd n, odd k, and \
-    §2 pp. 1102–1103)."
+    §2 Example specialized to binary trinomials x^(8k) + x^m + 1 over ZMod 2 rather than general \
+    f(x)^8 + x^m over arbitrary characteristic-2 finite fields)."

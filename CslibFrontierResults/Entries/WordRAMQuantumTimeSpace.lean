@@ -20,8 +20,8 @@ register_result "wordram-additive-quasilinear-ntime" where
   topic := "time complexity"
   sources := [
     { paper := GurevichShelah1989,
-      theorem := "Section 3, Theorem 2 (deterministic-RAM-to-NQL/coNQL simulation direction via \
-        trace guessing and (address, time) sorting)",
+      theorem := "Section 3, Theorem 2 (deterministic Basis.additive Word-RAM-to-(NTIME ∩ \
+        coNTIME) simulation direction via trace guessing and (address, time) sorting)",
       locator := "Author PDF (https://web.eecs.umich.edu/~gurevich/Opera/82.pdf, \
         SHA-256 28091996), §1 p. 3 and §3 Theorem 2 p. 6" }
   ]
@@ -79,8 +79,8 @@ register_result "vmw-bqtisp-subset-prtisp-ram" where
   topic := "quantum complexity"
   sources := [
     { paper := vanMelkebeekWatson2012,
-      theorem := "Theorem 1.1 (real-basis Word RAM specialization) and Section 3.3.1 Lemma 3.4 \
-        (exact pair-of-paths acceptance-probability identity)",
+      theorem := "Theorem 1.1 (measurement-oblivious, real-basis Word RAM specialization) and \
+        Section 3.3.1 Lemma 3.4 (exact real-dyadic pair-of-paths special case)",
       locator := "Theory of Computing 8(1):1–51 \
         (https://theoryofcomputing.org/articles/v008a001/v008a001.pdf, SHA-256 2dc98628), §1 \
         Theorem 1.1 p. 2 and §3.3.1 Lemma 3.4 p. 18" }
@@ -114,6 +114,9 @@ register_result "vmw-bqtisp-subset-prtisp-ram" where
     word-RAM controller here emits operations over the real universal gate set {H, NOT, CNOT, \
     Toffoli} with mid-circuit computational-basis measurements, qubit resets to |0>, and local \
     classical control, charging classical write-footprint words plus active qubits (W.card + q) \
-    to space; because path amplitudes are exact dyadic powers of 1 / √2, the simulation incurs \
-    constant-factor O(t) time and O(s) space overhead and zero ancilla blowup. Does not cover \
-    general complex-amplitude gates or multi-tape quantum Turing machines."
+    to space; because path amplitudes are exact dyadic powers of 1 / √2, vmwAcceptProb_eq gives \
+    the exact real-dyadic special case of Lemma 3.4 (which in vanMelkebeekWatson2012 is an \
+    approximation inequality for rounded complex amplitudes α ∈ {1, i, -1, -i}), and the \
+    simulation incurs constant-factor O(t) time and O(s) space overhead with zero ancilla \
+    blowup. Does not cover general complex-amplitude gates, measurement-dependent classical \
+    control, or multi-tape quantum Turing machines."

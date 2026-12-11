@@ -60,7 +60,7 @@ register_result "multiclass-pac-fundamental-theorem" where
   sources := [
     { paper := ShalevShwartzBenDavid2014,
       theorem := "Section 29.2, Theorem 29.3 (lower-bound halves of parts (2)–(3) and qualitative \
-        finite-label characterization)",
+        countable-domain finite-label characterization)",
       locator := "HUJI official author PDF (SHA-256 5ad0c69c), §29.2 Theorem 29.3, HUJI PDF \
         p. 403" }
   ]
