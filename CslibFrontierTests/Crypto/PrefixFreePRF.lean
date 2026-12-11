@@ -264,21 +264,20 @@ example : boundedBlockWordValid id (fun _ => 2) 3 [] = true ∧
     rw [PRF.separatingBatchWordBlock_eq_some_of_freshBatchWordBlock_eq_some hFresh]
     rfl
 
-/-- At width two, the cascade bound admits two guesses under a four-block cap.
-The longer guess uses all four alphabet symbols. -/
+/-- The cascade reduction handles a width-one proper-prefix batch of alphabet size. -/
 example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :
-    let messages := [[], [false, false, false, true, true, false, true, true]]
+    let messages := [[false], [false, true]]
     let guessBatch : ℕ × ℕ → ProbComp (List (List Bool)) := fun _ => pure messages
     ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
-      (reduction 2 []).IsQueryBounded 2 ∧
-      Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 4) d)
-        (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) guessBatch 2) ≤
-      (10 : ℕ) * Game.advantage (ProbComp.eval (prfRealGame id family reduction 2))
-        (ProbComp.eval (prfIdealGame id id reduction 2)) + (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 2 := by
+      (reduction 1 []).IsQueryBounded 2 ∧
+      Game.succProbability (multiQueryGame pure (fun _ d => boundedBlockWordValid id (fun _ => 2) d)
+        (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) guessBatch 1) ≤
+      (6 : ℕ) * Game.advantage (ProbComp.eval (prfRealGame id family reduction 1))
+        (ProbComp.eval (prfIdealGame id id reduction 1)) + (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 1 := by
   intro messages guessBatch
-  refine succProbability_multiQueryGame_cascade_le_pointwise guessBatch 2 4 2
+  refine succProbability_multiQueryGame_cascade_le_pointwise guessBatch 1 2 2
     ComputableInPolyTime.id' (computableInPolyTime_boundedBlockWordValid ComputableInPolyTime.id'
-      (.const 4))
+      (.const 2))
     hF.length_eq hF.polyTime (ComputableInPolyTime.const messages).isPPTOn
     (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).1)
     (fun _ hWord => (boundedBlockWordValid_spec.mp hWord).2)
