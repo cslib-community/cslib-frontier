@@ -338,7 +338,7 @@ variable {c} {n : ℕ} {ports : Fin n → Port}
 
 private theorem get_withPorts_inner (b : Fin c.branches.length) :
     (c.withPorts ports).branches.get ⟨b, by rw [length_withPorts]; omega⟩ = c.branches.get b :=
-  get_withPorts_left ports b.2 _
+  get_withPorts_left ports b.isLt _
 
 private theorem get_withPorts_port (k : Fin n) :
     (c.withPorts ports).branches.get ⟨c.branches.length + k, by rw [length_withPorts]; omega⟩ =
