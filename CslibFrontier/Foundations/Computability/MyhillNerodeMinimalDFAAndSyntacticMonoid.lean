@@ -64,11 +64,9 @@ syntactic transformation monoids.
 
 * `DFA.Iso.map_evalFrom`, `DFA.Iso.accepts_eq`: evaluation intertwining and language preservation
   for DFA isomorphisms.
-* `DFA.finsetClosure_eq_iterate`, `DFA.iterate_fixed_of_card_le`,
-  `DFA.subset_iterate_of_extensive`, `DFA.mem_finsetClosure_step_iff`,
-  `DFA.mem_reachFinset_iff`, `DFA.mem_distFinset_iff`,
-  `DFA.mem_nerodeClass_iff`: correctness of the early-terminating fixed-point closures and Moore's
-  `< |Q|`-round partition-refinement distinguishability table.
+* `DFA.finsetClosure_eq_iterate`, `DFA.mem_finsetClosure_step_iff`, `DFA.mem_reachFinset_iff`,
+  `DFA.mem_distFinset_iff`, `DFA.mem_nerodeClass_iff`: correctness of the early-terminating
+  fixed-point closures and Moore's `< |Q|`-round partition-refinement distinguishability table.
 * `DFA.accepts_minimize`, `DFA.isReachable_minimize`, `DFA.isReduced_minimize`,
   `DFA.one_le_card_minState`, `DFA.card_minState_le`: language preservation, reachability,
   reducedness, and state-count bounds for `D.minimize` ([Hopcroft2006, Section 4.4]).
@@ -218,9 +216,7 @@ theorem finsetClosure_eq_iterate {β : Type v} [DecidableEq β]
     · exact (Function.iterate_fixed hfix (n + 1)).symm
     · rw [ih (f S), ← Function.iterate_succ_apply]
 
-/-- An extensive operator `f` on `Finset β` whose iterates from `S₀` have cardinality bounded by
-`n` reaches a fixed point within `n` iterations. -/
-theorem iterate_fixed_of_card_le {β : Type v}
+private theorem iterate_fixed_of_card_le {β : Type v}
     (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S)
     (S₀ : Finset β) (n : ℕ) (hbound : ∀ k, (f^[k] S₀).card ≤ n) :
     f (f^[n] S₀) = f^[n] S₀ := by
@@ -246,8 +242,7 @@ theorem iterate_fixed_of_card_le {β : Type v}
   have h2 := hbound (n + 1)
   omega
 
-/-- Every iterate of an extensive operator `f` on `Finset β` contains the initial set `S`. -/
-theorem subset_iterate_of_extensive {β : Type v}
+private theorem subset_iterate_of_extensive {β : Type v}
     (f : Finset β → Finset β) (hf : ∀ S, S ⊆ f S) (n : ℕ) (S : Finset β) :
     S ⊆ f^[n] S := by
   induction n with
