@@ -27,7 +27,7 @@ import CslibFrontier.Probability.PMF.Event
 /-!
 # Birthday-scale lower bound for the encrypted MAC
 
-This formalizes the fresh-message MAC lower bound following Theorem 6.5 of
+This bounded-word step uses the fresh-message MAC argument following Theorem 6.5 of
 [BonehShoup2023], v0.6, §6.5, printed p. 232. The message alphabet is the set of
 fixed-width bit blocks. The cap is at least three, and the digest space has at
 least 16 elements and no more elements than the block alphabet. Injectivity of
@@ -234,13 +234,22 @@ private theorem collisionFromTrace_complete {tag : Word → Word} {batch : List 
   exact ⟨(left, tag left), List.mem_map_of_mem hl, (right, tag right), List.mem_map_of_mem hr,
     fun h => hne (congrArg Prod.fst h), heq⟩
 
-private def recordCall (tag : Word → Word) (req : Unit × Word)
-    (log : List ((Unit × Word) × Word)) : ProbComp (Word × List ((Unit × Word) × Word)) :=
-  pure (tag req.2, log ++ [(req, tag req.2)])
+private def birthdaySigner (valid : Word → Bool) (tag : Word → Word) :
+    Signer Unit (Unit × Word) Word :=
+  (Signer.ofSign (fun _ req => pure (tag req.2))).restrict (fun req => valid req.2)
 
-private theorem runState_askScanWords (limit : ℕ) (batch : List Word) (tag : Word → Word)
+private theorem birthdaySigner_logOracle_run (valid : Word → Bool) (tag : Word → Word)
+    (req : Unit × Word) (log : List ((Unit × Word) × Word)) (hValid : valid req.2 = true) :
+    (ProbOracleComp.logOracle (birthdaySigner valid tag ()) req).run log =
+      pure (tag req.2, log ++ [(req, tag req.2)]) := by
+  simp only [birthdaySigner, ProbOracleComp.logOracle_run, Signer.restrict_apply,
+    hValid, ↓reduceIte, Signer.ofSign_apply, map_pure]
+
+private theorem runState_askScanWords (limit : ℕ) (batch : List Word)
+    (valid : Word → Bool) (tag : Word → Word) (hValid : ∀ m ∈ batch, valid m = true)
     (hLength : ∀ m ∈ batch, (tag m).length ≤ limit) (log : List ((Unit × Word) × Word)) :
-    ((askScanWords limit batch).runState (recordCall tag)).run log =
+    ((askScanWords limit batch).runState
+      (ProbOracleComp.logOracle (birthdaySigner valid tag ()))).run log =
       pure (batch.map tag, log ++ batch.map (fun m => (((), m), tag m))) := by
   induction batch generalizing log with
   | nil => simp [askScanWords]
@@ -248,12 +257,13 @@ private theorem runState_askScanWords (limit : ℕ) (batch : List Word) (tag : W
     have hhead := hLength head List.mem_cons_self
     have htail : ∀ m ∈ tail, (tag m).length ≤ limit :=
       fun m hm => hLength m (List.mem_cons_of_mem head hm)
-    have hRecord : StateT.run (recordCall tag ((), head)) log =
-        pure (tag head, log ++ [(((), head), tag head)]) := rfl
+    have hRecord := birthdaySigner_logOracle_run valid tag ((), head) log
+      (hValid head List.mem_cons_self)
     simp only [askScanWords, List.mapM_cons, ProbOracleComp.runState_bind,
       ProbOracleComp.runState_map, ProbOracleComp.runState_query, StateT.run_bind,
       StateT.run_map, hRecord, map_pure, pure_bind, List.take_of_length_le hhead]
-    have hNext := ih htail (log ++ [(((), head), tag head)])
+    have hTailValid m (hm : m ∈ tail) := hValid m (List.mem_cons_of_mem head hm)
+    have hNext := ih hTailValid htail (log ++ [(((), head), tag head)])
     simp only [askScanWords] at hNext
     rw [hNext, pure_bind, ProbOracleComp.runState_pure, StateT.run_pure]
     simp only [List.map_cons, List.append_assoc, List.singleton_append]
@@ -268,12 +278,15 @@ private def finishTranscript (p : EncryptedMACBirthdayInput) (tag : Word → Wor
     let request := ((), left ++ suffix)
     ((right ++ suffix, tag request.2), log ++ [(request, tag request.2)])
 
-private theorem runState_finishClocked (p : EncryptedMACBirthdayInput) (tag : Word → Word)
+private theorem runState_finishClocked (p : EncryptedMACBirthdayInput)
+    (valid : Word → Bool) (tag : Word → Word)
+    (hValid : ∀ m, m.length = 3 * p.blockWidth → valid m = true)
     (hLength : ∀ m, m.length = 3 * p.blockWidth → (tag m).length ≤ p.replyLimit)
     (batch : List Word) (hBatch : ∀ m ∈ batch, m.length = 2 * p.blockWidth) :
     let log := batch.map (fun m => (((), m), tag m))
-    ((finishClocked p (collisionFromTrace (batch, batch.map tag))).runState (recordCall tag)).run
-      log = pure (finishTranscript p tag batch) := by
+    ((finishClocked p (collisionFromTrace (batch, batch.map tag))).runState
+      (ProbOracleComp.logOracle (birthdaySigner valid tag ()))).run log =
+      pure (finishTranscript p tag batch) := by
   intro log
   cases h : collisionFromTrace (batch, batch.map tag) with
   | none =>
@@ -282,31 +295,26 @@ private theorem runState_finishClocked (p : EncryptedMACBirthdayInput) (tag : Wo
   | some hit =>
     obtain ⟨left, right⟩ := hit
     let request := ((), left ++ List.replicate p.blockWidth false)
-    have hRecord : StateT.run (recordCall tag request) log =
-        pure (tag request.2, log ++ [(request, tag request.2)]) := rfl
     simp only [finishClocked, finishTranscript, h, Option.isSome_some, ↓reduceIte,
       Option.getD_some, ProbOracleComp.runState_map, ProbOracleComp.runState_query, StateT.run_map]
     change (fun r : Word × List ((Unit × Word) × Word) =>
       ((right ++ List.replicate p.blockWidth false, r.1.take p.replyLimit), r.2)) <$>
-        StateT.run (recordCall tag request) log = _
+        StateT.run (ProbOracleComp.logOracle (birthdaySigner valid tag ()) request) log = _
     have hLeft : left.length = 2 * p.blockWidth := hBatch left (collisionFromTrace_sound h).1
     have hRequest : request.2.length = 3 * p.blockWidth := by
       simp only [request, List.length_append, hLeft, List.length_replicate]
       omega
-    rw [hRecord, map_pure, List.take_of_length_le (hLength _ hRequest)]
+    rw [birthdaySigner_logOracle_run valid tag request log (hValid _ hRequest),
+      map_pure, List.take_of_length_le (hLength _ hRequest)]
 
-private theorem eval_runLog_encryptedMACBirthdayForger (p : EncryptedMACBirthdayInput)
-    (tag : Word → Word)
+private theorem eval_runLogWith_encryptedMACBirthdayForger (p : EncryptedMACBirthdayInput)
+    (valid : Word → Bool) (tag : Word → Word)
+    (hValid : ∀ m, m.length = 2 * p.blockWidth ∨ m.length = 3 * p.blockWidth → valid m = true)
     (hLength : ∀ m, m.length = 2 * p.blockWidth ∨ m.length = 3 * p.blockWidth →
       (tag m).length ≤ p.replyLimit) :
-    ProbComp.eval ((encryptedMACBirthdayForger p).runLog (fun req => pure (tag req.2))) =
+    ProbComp.eval ((encryptedMACBirthdayForger p).runLogWith (birthdaySigner valid tag ())) =
       (ProbComp.eval (sampleScanWords p)).map (finishTranscript p tag) := by
-  have hLog : (fun (q : Unit × Word) (log : List ((Unit × Word) × Word)) =>
-      (fun r => (r, log ++ [(q, r)])) <$> (pure (tag q.2) : ProbComp Word)) =
-      recordCall tag := by
-    funext q log
-    simp only [map_pure, recordCall]
-  simp only [ProbOracleComp.runLog, hLog, encryptedMACBirthdayForger, clockedBirthdayScan,
+  simp only [ProbOracleComp.runLogWith, encryptedMACBirthdayForger, clockedBirthdayScan,
     bind_assoc, ProbOracleComp.runState_bind, StateT.run_bind, ProbOracleComp.runState_sample,
     StateT.run_lift, ProbComp.eval_bind]
   rw [← PMF.bind_pure_comp]
@@ -317,27 +325,33 @@ private theorem eval_runLog_encryptedMACBirthdayForger (p : EncryptedMACBirthday
     BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ hMembers m hm)
   simp only [ProbComp.eval_pure, PMF.pure_bind,
     List.take_of_length_le hsize.le, ProbOracleComp.runState_map, StateT.run_map]
-  rw [runState_askScanWords p.replyLimit batch tag (fun m hm => hLength m (Or.inl (hBatch m hm)))]
+  rw [runState_askScanWords p.replyLimit batch valid tag
+    (fun m hm => hValid m (Or.inl (hBatch m hm))) (fun m hm => hLength m (Or.inl (hBatch m hm)))]
   simp only [map_pure, List.nil_append, ProbComp.eval_pure, PMF.pure_bind,
     Function.comp_apply]
-  rw [runState_finishClocked p tag (fun m hm => hLength m (Or.inr hm)) batch hBatch,
-    ProbComp.eval_pure]
+  rw [runState_finishClocked p valid tag (fun m hm => hValid m (Or.inr hm))
+    (fun m hm => hLength m (Or.inr hm)) batch hBatch, ProbComp.eval_pure]
 
-private theorem finishTranscript_accepts (p : EncryptedMACBirthdayInput) (tag : Word → Word)
+private theorem finishTranscript_accepts (p : EncryptedMACBirthdayInput)
+    (valid : Word → Bool) (tag : Word → Word)
     (batch : List Word)
     (hWidth : 0 < p.blockWidth) (hBatch : ∀ m ∈ batch, m.length = 2 * p.blockWidth)
+    (hValid : ∀ m, m.length = 3 * p.blockWidth → valid m = true)
     (hExtend : ∀ left right, left.length = 2 * p.blockWidth → right.length = 2 * p.blockWidth →
       tag left = tag right → tag (left ++ List.replicate p.blockWidth false) =
         tag (right ++ List.replicate p.blockWidth false))
     (hHit : (collisionFromTrace (batch, batch.map tag)).isSome) :
     let result := finishTranscript p tag batch
-    (decide (tag result.1.1 = result.1.2) &&
+    ((valid result.1.1 && decide (tag result.1.1 = result.1.2)) &&
       freshMessage ((), result.1.1) result.1.2 result.2) = true := by
   obtain ⟨⟨left, right⟩, hfound⟩ := Option.isSome_iff_exists.mp hHit
   obtain ⟨hl, hr, hne, heq⟩ := collisionFromTrace_sound hfound
   have hTags := hExtend left right (hBatch left hl) (hBatch right hr) heq
   simp only [finishTranscript, hfound, Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨hTags.symm, ?_⟩
+  have hRight : (right ++ List.replicate p.blockWidth false).length = 3 * p.blockWidth := by
+    rw [List.length_append, hBatch right hr, List.length_replicate]
+    omega
+  refine ⟨⟨hValid _ hRight, hTags.symm⟩, ?_⟩
   simp only [freshMessage, decide_eq_true_eq, List.map_append, List.mem_append]
   rintro (h | h)
   · rw [List.map_map] at h
@@ -352,7 +366,8 @@ private theorem finishTranscript_accepts (p : EncryptedMACBirthdayInput) (tag : 
 open scoped NNReal in
 private theorem encryptedMACBirthdayForger_succProbability {w d limit : ℕ}
     (digest : BitString (2 * w) → BitString d) (outer : BitString d → Word)
-    (tag : Word → Word) (hTag : ∀ m, tag (List.ofFn m) = outer (digest m))
+    (valid : Word → Bool) (tag : Word → Word) (hTag : ∀ m, tag (List.ofFn m) = outer (digest m))
+    (hValid : ∀ m, m.length = 2 * w ∨ m.length = 3 * w → valid m = true)
     (hLength : ∀ m, m.length = 2 * w ∨ m.length = 3 * w → (tag m).length ≤ limit)
     (hDigest : 16 ≤ 2 ^ d) (hAlphabet : 2 ^ d ≤ 2 ^ w) (hWidth : 0 < w)
     (hExtend : ∀ left right, left.length = 2 * w → right.length = 2 * w →
@@ -360,8 +375,8 @@ private theorem encryptedMACBirthdayForger_succProbability {w d limit : ℕ}
         tag (right ++ List.replicate w false)) :
     let p : EncryptedMACBirthdayInput := ⟨Nat.sqrt (2 ^ d), w, limit⟩
     (1 / 8 : ℝ≥0) ≤ Experiment.succProbability
-      (forgeExperiment (pure ((), ())) (Signer.ofSign (fun _ req => pure (tag req.2)))
-        (fun _ _ req reply => decide (tag req.2 = reply)) freshMessage
+      (forgeExperiment (pure ((), ())) (fun _ => birthdaySigner valid tag ())
+        (fun _ _ req reply => valid req.2 && decide (tag req.2 = reply)) freshMessage
         (fun _ => (fun result : Word × Word => (((), result.1), result.2)) <$>
           encryptedMACBirthdayForger p)) := by
   intro p
@@ -369,10 +384,10 @@ private theorem encryptedMACBirthdayForger_succProbability {w d limit : ℕ}
     PMF.pure_bind]
   change _ ≤ Game.succProbability ((ProbComp.eval
     (((fun result : Word × Word => (((), result.1), result.2)) <$>
-      encryptedMACBirthdayForger p).runLog (fun req => pure (tag req.2)))).map _)
-  simp only [ProbOracleComp.runLog_map, ProbComp.eval_map,
-    eval_runLog_encryptedMACBirthdayForger p tag hLength, PMF.map_comp, Function.comp_def,
-    Prod.map, id_eq, sampleScanWords, ProbComp.eval_replicate_sampleList]
+      encryptedMACBirthdayForger p).runLogWith (birthdaySigner valid tag ()))).map _)
+  simp only [ProbOracleComp.runLogWith_map, ProbComp.eval_map,
+    eval_runLogWith_encryptedMACBirthdayForger p valid tag hValid hLength, PMF.map_comp,
+    Function.comp_def, Prod.map, id_eq, sampleScanWords, ProbComp.eval_replicate_sampleList]
   rw [← Probability.PMF.iid_uniformOfFintype, Game.succProbability_map_eq_toOuterMeasure]
   have hcard : 16 ≤ (Finset.univ : Finset (BitString d)).card := by
     simpa only [Finset.card_univ, BitString.card] using hDigest
@@ -385,7 +400,7 @@ private theorem encryptedMACBirthdayForger_succProbability {w d limit : ℕ}
   rw [Finset.card_univ, BitString.card] at h
   let accepts (words : Fin p.sampleCount → BitString (2 * w)) :=
     let result := finishTranscript p tag ((List.ofFn words).map List.ofFn)
-    (decide (tag result.1.1 = result.1.2) &&
+    ((valid result.1.1 && decide (tag result.1.1 = result.1.2)) &&
       freshMessage ((), result.1.1) result.1.2 result.2) = true
   have hSubset : {words : Fin p.sampleCount → BitString (2 * w) |
       ∃ i j, digest (words i) = digest (words j) ∧ words i ≠ words j} ⊆
@@ -397,8 +412,8 @@ private theorem encryptedMACBirthdayForger_succProbability {w d limit : ℕ}
     have hBatch (m : Word) (hm : m ∈ batch) : m.length = 2 * w := by
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp hm
       exact List.length_ofFn
-    refine finishTranscript_accepts p tag batch hWidth hBatch hExtend
-      (collisionFromTrace_complete ?_)
+    refine finishTranscript_accepts p valid tag batch hWidth hBatch
+      (fun m hm => hValid m (Or.inr hm)) hExtend (collisionFromTrace_complete ?_)
     exact ⟨List.ofFn (words i), hmem i, List.ofFn (words j), hmem j,
       fun h => hne (List.ofFn_injective h), (hTag _).trans ((congrArg outer hij).trans
         (hTag _).symm)⟩
@@ -409,40 +424,49 @@ private theorem encryptedMACBirthdayForger_succProbability {w d limit : ℕ}
       {words | accepts words}).toNNReal
   exact_mod_cast h'
 
-/-- The finite fresh-message MAC lower bound following Theorem 6.5 of [BonehShoup2023],
-v0.6, §6.5, printed p. 232. With a cap of at least three blocks, an extendable inner
-evaluator with a d-bit digest, and an injective outer evaluator on digests, success is
-at least 1/8 after at most floor(sqrt(2^d)) + 1 signing queries. The key sampler may
-correlate the keys. -/
+/-- A bounded-bit-word step toward the birthday-scale claim following Theorem 6.5 of
+[BonehShoup2023], v0.6, §6.5, printed p. 232. For a cap of at least three blocks and an
+extendable inner evaluator with a d-bit digest, the fresh-message success is at least 1/8
+after at most floor(sqrt(2^d)) + 1 signing queries when the outer evaluator is injective
+on digests. The signer and verifier enforce the block domain. The key sampler may correlate
+the keys. -/
 theorem succProbability_encryptedMACBirthdayForger {n d limit : ℕ} {width cap : ℕ → ℕ}
     (PF F : List Bool → List Bool → List Bool) (setup : ProbComp (BitString n × BitString n))
     (hWidth : 0 < width n) (hCap : 3 ≤ cap n)
     (hDigest : 16 ≤ 2 ^ d) (hAlphabet : 2 ^ d ≤ 2 ^ width n)
     (hInner : ∀ (key : BitString n) word, PRF.boundedBlockWordValid width cap n word = true →
       (PF (List.ofFn key) word).length = d)
-    (hExtend : PRF.IsBlockExtendableOn width (PRF.boundedBlockWordValid width cap) PF)
+    (hExtend : ∀ (key : BitString n) left right block,
+      left.length = 2 * width n → right.length = 2 * width n → block.length = width n →
+      PF (List.ofFn key) left = PF (List.ofFn key) right →
+      PF (List.ofFn key) (left ++ block) = PF (List.ofFn key) (right ++ block))
     (hOuter : ∀ key : BitString n, Set.InjOn (F (List.ofFn key)) {word | word.length = d})
     (hReply : ∀ (key : BitString n × BitString n) word,
       PRF.boundedBlockWordValid width cap n word = true →
       (F (List.ofFn key.2) (PF (List.ofFn key.1) word)).length ≤ limit) :
     let p : EncryptedMACBirthdayInput := ⟨Nat.sqrt (2 ^ d), width n, limit⟩
     let A := encryptedMACBirthdayForger p
+    let valid := PRF.boundedBlockWordValid width cap n
     let tag := fun (key : BitString n × BitString n) (word : List Bool) =>
       F (List.ofFn key.2) (PF (List.ofFn key.1) word)
     A.IsQueryBounded (p.sampleCount + 1) ∧
       (1 / 8 : ℝ≥0) ≤ Experiment.succProbability
         (forgeExperiment ((fun key => ((), key)) <$> setup)
-          (Signer.ofSign (fun key req => pure (tag key req.2)))
-          (fun _ key req reply => decide (tag key req.2 = reply)) freshMessage
+          ((Signer.ofSign (fun key req => pure (tag key req.2))).restrict (fun req => valid req.2))
+          (fun _ key req reply => valid req.2 && decide (tag key req.2 = reply)) freshMessage
           (fun _ => (fun result : List Bool × List Bool => (((), result.1), result.2)) <$>
             A)) := by
-  intro p A tag
+  intro p A valid tag
   refine ⟨encryptedMACBirthdayForger_queryBound p, ?_⟩
-  have hValid (word : List Bool) (hLen : word.length = 2 * width n) :
-      PRF.boundedBlockWordValid width cap n word = true := by
-    rw [PRF.boundedBlockWordValid_spec, hLen]
-    refine ⟨dvd_mul_left _ _, Nat.mul_le_mul_right _ ?_⟩
-    omega
+  have hValid (word : List Bool) (hLen : word.length = 2 * width n ∨ word.length = 3 * width n) :
+      valid word = true := by
+    change PRF.boundedBlockWordValid width cap n word = true
+    rw [PRF.boundedBlockWordValid_spec]
+    rcases hLen with h | h
+    · rw [h]
+      exact ⟨dvd_mul_left _ _, Nat.mul_le_mul_right _ ((by decide : 2 ≤ 3).trans hCap)⟩
+    · rw [h]
+      exact ⟨dvd_mul_left _ _, Nat.mul_le_mul_right _ hCap⟩
   simp only [Experiment.succProbability, eval_forgeExperiment_eq, ProbComp.eval_map, PMF.bind_map,
     Function.comp_def]
   refine Game.le_succProbability_bind_of_support _ _ ?_
@@ -452,64 +476,84 @@ theorem succProbability_encryptedMACBirthdayForger {n d limit : ℕ} {width cap 
   let outer := fun y : BitString d => F (List.ofFn l) (List.ofFn y)
   have hTag (m : BitString (2 * width n)) : tag (k, l) (List.ofFn m) = outer (digest m) := by
     exact congrArg (F (List.ofFn l))
-      (BitString.ofFn_ofList (hInner k _ (hValid _ List.length_ofFn))).symm
+      (BitString.ofFn_ofList (hInner k _ (hValid _ (Or.inl List.length_ofFn)))).symm
   have hExt (left right : Word) (hl : left.length = 2 * width n)
       (hr : right.length = 2 * width n) (heq : tag (k, l) left = tag (k, l) right) :
       tag (k, l) (left ++ List.replicate (width n) false) =
         tag (k, l) (right ++ List.replicate (width n) false) := by
-    have hl' := hValid left hl
-    have hr' := hValid right hr
+    have hl' := hValid left (Or.inl hl)
+    have hr' := hValid right (Or.inl hr)
     have hInnerEq := hOuter l (hInner k _ hl') (hInner k _ hr') heq
-    have hBlock : (List.replicate (width n) false).length = width (List.ofFn k).length := by
-      simp only [List.length_replicate, List.length_ofFn]
-    have hLeft : PRF.boundedBlockWordValid width cap (List.ofFn k).length left = true := by
-      simpa only [List.length_ofFn] using hl'
-    have hRight : PRF.boundedBlockWordValid width cap (List.ofFn k).length right = true := by
-      simpa only [List.length_ofFn] using hr'
-    exact congrArg (F (List.ofFn l)) (hExtend hLeft hRight hBlock hInnerEq)
+    exact congrArg (F (List.ofFn l)) (hExtend k left right _ hl hr List.length_replicate hInnerEq)
   have hReply' (word : List Bool) (hword : word.length = 2 * width n ∨ word.length = 3 * width n) :
-      (tag (k, l) word).length ≤ limit := by
-    refine hReply (k, l) word ?_
-    rcases hword with h | h
-    · exact hValid word h
-    · rw [PRF.boundedBlockWordValid_spec, h]
-      exact ⟨dvd_mul_left _ _, Nat.mul_le_mul_right _ hCap⟩
-  have h := encryptedMACBirthdayForger_succProbability digest outer (tag (k, l)) hTag
-    hReply' hDigest hAlphabet hWidth hExt
+      (tag (k, l) word).length ≤ limit := hReply (k, l) word (hValid word hword)
+  have h := encryptedMACBirthdayForger_succProbability digest outer valid (tag (k, l)) hTag
+    hValid hReply' hDigest hAlphabet hWidth hExt
   simp only [Experiment.succProbability, eval_forgeExperiment_eq, ProbComp.eval_pure,
     PMF.pure_bind] at h
   change _ ≤ Game.succProbability ((ProbComp.eval
-    (((fun result : List Bool × List Bool => (((), result.1), result.2)) <$> A).runLog
-      (fun req => pure (tag (k, l) req.2)))).map _) at h ⊢
+    (((fun result : List Bool × List Bool => (((), result.1), result.2)) <$> A).runLogWith
+      (birthdaySigner valid (tag (k, l)) ()))).map _) at h ⊢
   exact h
 
-/-! The smallest digest space admitted by the bound has sixteen values. -/
+/-! The minimum digest width admits an inner evaluator sensitive to the message. -/
+
+private def firstBlockDigest (_ : List Bool) (word : List Bool) : List Bool :=
+  (word ++ List.replicate 4 false).take 4
+
+private example :
+    firstBlockDigest [] (List.replicate 8 false) ≠ firstBlockDigest [] (List.replicate 8 true) := by
+  decide
 
 private example :
     let A := encryptedMACBirthdayForger ⟨Nat.sqrt (2 ^ 4), 4, 4⟩
+    let valid := PRF.boundedBlockWordValid (fun _ => 4) (fun _ => 3) 1
     A.IsQueryBounded (Nat.sqrt (2 ^ 4) + 1) ∧
       (1 / 8 : ℝ≥0) ≤ Experiment.succProbability
         (forgeExperiment ((fun key : BitString 1 × BitString 1 => ((), key)) <$>
           pure (fun _ => false, fun _ => false))
-          (Signer.ofSign (fun _ (_ : Unit × List Bool) => pure (List.replicate 4 false)))
-          (fun _ _ _ tag => decide (List.replicate 4 false = tag)) freshMessage
+          ((Signer.ofSign (fun key (req : Unit × List Bool) =>
+            pure (firstBlockDigest (List.ofFn key.1) req.2))).restrict (fun req => valid req.2))
+          (fun _ key req reply =>
+            valid req.2 && decide (firstBlockDigest (List.ofFn key.1) req.2 = reply)) freshMessage
           (fun _ => (fun result : List Bool × List Bool => (((), result.1), result.2)) <$> A)) :=
   succProbability_encryptedMACBirthdayForger (n := 1) (d := 4) (limit := 4)
     (width := fun _ => 4) (cap := fun _ => 3)
-    (fun _ _ => List.replicate 4 false) (fun _ y => y) (pure (fun _ => false, fun _ => false))
+    firstBlockDigest (fun _ y => y) (pure (fun _ => false, fun _ => false))
     (Nat.zero_lt_succ 3) (Nat.le_refl 3) (Nat.le_refl 16) (Nat.le_refl 16)
-    (fun _ _ _ => List.length_replicate)
+    (fun _ word _ => by
+      simp only [firstBlockDigest, List.length_take, List.length_append, List.length_replicate]
+      omega)
     (by
-      unfold PRF.IsBlockExtendableOn
-      intros
-      rfl)
+      intro key left right block hl hr _ he
+      have hl' : 4 ≤ left.length := by omega
+      have hr' : 4 ≤ right.length := by omega
+      simpa only [firstBlockDigest, List.append_assoc, List.take_append_of_le_length hl',
+        List.take_append_of_le_length hr'] using he)
     (fun _ _ _ _ _ h => h)
-    (fun _ _ _ => List.length_replicate.le)
+    (fun _ _ _ => List.length_take_le _ _)
 
 private example :
     (encryptedMACBirthdayForger ⟨Nat.sqrt (2 ^ 4), 4, 4⟩).IsQueryBounded 5 := by
   have hq : Nat.sqrt (2 ^ 4) = 4 := Nat.sqrt_eq 4
   rw [hq]
   exact encryptedMACBirthdayForger_queryBound ⟨4, 4, 4⟩
+
+private example :
+    let valid := PRF.boundedBlockWordValid (fun _ => 4) (fun _ => 3) 1
+    let message := List.replicate 12 false
+    let wrongTag := List.replicate 4 true
+    valid message = true ∧
+      ProbComp.eval (forgeExperiment (pure ((), ()))
+        (Signer.restrict (Signer.ofSign (fun _ (req : Unit × List Bool) =>
+          pure (firstBlockDigest [] req.2))) (fun req => valid req.2))
+        (fun _ _ req reply => valid req.2 && decide (firstBlockDigest [] req.2 = reply))
+        freshMessage (fun _ => pure (((), message), wrongTag))) = PMF.pure false := by
+  intro valid message wrongTag
+  refine ⟨by decide, ?_⟩
+  simp only [eval_forgeExperiment_eq, ProbComp.eval_pure, PMF.pure_bind,
+    ProbOracleComp.runLogWith, ProbOracleComp.runState_pure, StateT.run_pure, PMF.pure_map]
+  have hWrong : firstBlockDigest [] message ≠ wrongTag := by decide
+  simp only [hWrong, decide_false, Bool.and_false, Bool.false_and]
 
 end Cslib.Crypto
