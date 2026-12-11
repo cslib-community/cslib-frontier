@@ -16,20 +16,20 @@ import Mathlib.Tactic.FinCases
 
 This module formalizes nondeterministic and deterministic top-down finite tree automata over finite
 ranked alphabets, matching the bottom-up ranked-tree framework of
-`CslibFrontier.Computability.Automata.Tree.Basic` [GecsegSteinby1997, ComonEtAl2008]:
+`CslibFrontier.Computability.Automata.Tree.Basic` [ComonEtAl2008, GecsegSteinby1997]:
 
 * **Nondeterministic top-down finite tree automata** (`TopDownNFTA`, `TopDownNFTA.AcceptsFrom`,
   `TopDownNFTA.language`): top-down runs assigning child-state tuples from a root state downward,
   together with direction-reversing translations `NFTA.toTopDown` and `TopDownNFTA.toNFTA` proving
   that nondeterministic top-down recognizability coincides with bottom-up regularity
-  (`isRegular_iff_exists_topDownNFTA`) [ComonEtAl2008, Theorem 1.6.1; GecsegSteinby1997, §5].
+  (`isRegular_iff_exists_topDownNFTA`) [ComonEtAl2008, Theorem 1.6.1; GecsegSteinby1997].
 * **Deterministic top-down finite tree automata** (`TopDownDFTA`, `TopDownDFTA.AcceptsFrom`,
   `TopDownDFTA.language`): single-initial-state deterministic top-down automata with at most one
   child-state tuple per `(state, symbol)` pair, embedding into `TopDownNFTA`
   (`TopDownDFTA.isRegular`), satisfying root-child mixing (`TopDownDFTA.mem_language_mix`), and
   strictly weaker than nondeterministic/bottom-up tree automata via the classical witness
-  `{f(a, b), f(b, a)}` (`exists_isRegular_not_topDownDFTA`) [ComonEtAl2008, §1.6;
-  GecsegSteinby1997, §5].
+  `{f(a, b), f(b, a)}` (`exists_isRegular_not_topDownDFTA`) [ComonEtAl2008, Proposition 1.6.2;
+  GecsegSteinby1997].
 
 ## Main definitions
 
@@ -52,7 +52,7 @@ ranked alphabets, matching the bottom-up ranked-tree framework of
   top-down tree automata are closed under mixing child subtrees of equal root symbol.
 * `Cslib.Automata.Tree.exists_isRegular_not_topDownDFTA`: deterministic top-down tree automata are
   strictly weaker than bottom-up (and nondeterministic top-down) tree automata
-  [ComonEtAl2008, §1.6; GecsegSteinby1997, §5].
+  [ComonEtAl2008, Proposition 1.6.2; GecsegSteinby1997].
 
 ## References
 
@@ -176,7 +176,7 @@ reversing the transition direction and taking accepting states as initial states
     fun ⟨q, hq, hr⟩ => ⟨q, hq, (N.acceptsFrom_toTopDown_iff q t).mpr hr⟩⟩
 
 /-- **Equivalence of nondeterministic top-down and bottom-up finite tree automata**
-[ComonEtAl2008, Theorem 1.6.1; GecsegSteinby1997, §5]: a tree language over a finite ranked alphabet
+[ComonEtAl2008, Theorem 1.6.1; GecsegSteinby1997]: a tree language over a finite ranked alphabet
 is regular if and only if it is recognized by some nondeterministic top-down finite tree automaton.
 -/
 theorem isRegular_iff_exists_topDownNFTA {A : RankedAlphabet.{u}} (L : Set (RTree A)) :
@@ -188,7 +188,7 @@ theorem isRegular_iff_exists_topDownNFTA {A : RankedAlphabet.{u}} (L : Set (RTre
 /-! ### Deterministic Top-Down Finite Tree Automata -/
 
 /-- A deterministic top-down finite tree automaton over a finite ranked alphabet `A`
-[ComonEtAl2008, §1.6; GecsegSteinby1997, §5]: it has a single initial root state and at most one
+[ComonEtAl2008, §1.6; GecsegSteinby1997]: it has a single initial root state and at most one
 child-state tuple for each `(state, symbol)` pair. -/
 structure TopDownDFTA (A : RankedAlphabet.{u}) : Type (max u 1) where
   /-- The finite type of automaton states. -/
@@ -324,99 +324,34 @@ private abbrev sepLeafB : RTree sepAlphabet := .node (A := sepAlphabet) SepSym.b
 private abbrev sepAppF (l r : RTree sepAlphabet) : RTree sepAlphabet :=
   .node (A := sepAlphabet) SepSym.f fun i => if i.val = 0 then l else r
 
-/-- **Strict weakness of deterministic top-down tree automata** [ComonEtAl2008, §1.6;
-GecsegSteinby1997, §5]: there exists a finite regular tree language (explicitly
-`{f(a, b), f(b, a)}`) not recognized by any deterministic top-down finite tree automaton. -/
+/-- **Strict weakness of deterministic top-down tree automata** [ComonEtAl2008, Proposition 1.6.2;
+GecsegSteinby1997]: there exists a finite regular tree language (explicitly `{f(a, b), f(b, a)}`)
+not recognized by any deterministic top-down finite tree automaton. -/
 theorem exists_isRegular_not_topDownDFTA :
     ∃ (A : RankedAlphabet.{0}) (L : Set (RTree A)),
       IsRegular L ∧ ∀ M : TopDownDFTA A, M.language ≠ L := by
-  let N : NFTA sepAlphabet :=
-    { State := Fin 3
+  let D : TreeAutomaton sepAlphabet :=
+    { State := Fin 4
       delta
-        | .a, _ => {0}
-        | .b, _ => {1}
+        | .a, _ => 0
+        | .b, _ => 1
         | .f, qs =>
             if (qs ⟨0, by decide⟩ = 0 ∧ qs ⟨1, by decide⟩ = 1) ∨
-                (qs ⟨0, by decide⟩ = 1 ∧ qs ⟨1, by decide⟩ = 0) then {2} else ∅
+                (qs ⟨0, by decide⟩ = 1 ∧ qs ⟨1, by decide⟩ = 0) then 2 else 3
       accept := {2} }
-  have hleaf : ∀ {t : RTree sepAlphabet} {q : Fin 3}, N.Reaches t q →
-      (q = 0 → t = sepLeafA) ∧ (q = 1 → t = sepLeafB) := by
-    rintro t q ⟨s, ch, qs, _, _, hstep⟩
-    cases s with
-    | a =>
-      have hq : q = 0 := Finset.mem_singleton.mp hstep
-      exact ⟨fun _ => congrArg (RTree.node (A := sepAlphabet) SepSym.a)
-          (funext fun i => Fin.elim0 i),
-        fun h => absurd (hq.symm.trans h) (by decide)⟩
-    | b =>
-      have hq : q = 1 := Finset.mem_singleton.mp hstep
-      exact ⟨fun h => absurd (hq.symm.trans h) (by decide),
-        fun _ => congrArg (RTree.node (A := sepAlphabet) SepSym.b)
-          (funext fun i => Fin.elim0 i)⟩
-    | f =>
-      simp only [N] at hstep
-      split_ifs at hstep
-      · have hq : q = 2 := Finset.mem_singleton.mp hstep
-        exact ⟨fun h => absurd (hq.symm.trans h) (by decide),
-          fun h => absurd (hq.symm.trans h) (by decide)⟩
-      · exact (Finset.notMem_empty q hstep).elim
-  have hlang : N.language = {sepAppF sepLeafA sepLeafB, sepAppF sepLeafB sepLeafA} := by
-    ext t
-    simp only [NFTA.mem_language_iff, Set.mem_insert_iff, Set.mem_singleton_iff]
-    constructor
-    · rintro ⟨q, hq, ⟨s, ch, qs, _, hch, hstep⟩⟩
-      have hq2 : (q : Fin 3) = 2 := Finset.mem_singleton.mp hq
-      subst hq2
-      cases s with
-      | a => exact absurd (Finset.mem_singleton.mp hstep) (by decide)
-      | b => exact absurd (Finset.mem_singleton.mp hstep) (by decide)
-      | f =>
-        simp only [N] at hstep
-        split_ifs at hstep with hc
-        · rcases hc with ⟨h0, h1⟩ | ⟨h0, h1⟩
-          · left
-            refine congrArg (RTree.node (A := sepAlphabet) SepSym.f) (funext fun i => ?_)
-            fin_cases i
-            · exact (hleaf (hch ⟨0, by decide⟩)).1 h0
-            · exact (hleaf (hch ⟨1, by decide⟩)).2 h1
-          · right
-            refine congrArg (RTree.node (A := sepAlphabet) SepSym.f) (funext fun i => ?_)
-            fin_cases i
-            · exact (hleaf (hch ⟨0, by decide⟩)).2 h0
-            · exact (hleaf (hch ⟨1, by decide⟩)).1 h1
-        · exact (Finset.notMem_empty _ hstep).elim
-    · have ha : N.Reaches sepLeafA 0 :=
-        NFTA.Reaches.node (N := N) SepSym.a Fin.elim0 Fin.elim0 0
-          (fun j => Fin.elim0 j) (Finset.mem_singleton_self _)
-      have hb : N.Reaches sepLeafB 1 :=
-        NFTA.Reaches.node (N := N) SepSym.b Fin.elim0 Fin.elim0 1
-          (fun j => Fin.elim0 j) (Finset.mem_singleton_self _)
-      rintro (rfl | rfl)
-      · exact ⟨2, Finset.mem_singleton_self _,
-          NFTA.Reaches.node (N := N) SepSym.f _ (fun i : Fin 2 => if i.val = 0 then 0 else 1) 2
-            (fun i => by fin_cases i <;> assumption) (by simp [N])⟩
-      · exact ⟨2, Finset.mem_singleton_self _,
-          NFTA.Reaches.node (N := N) SepSym.f _ (fun i : Fin 2 => if i.val = 0 then 1 else 0) 2
-            (fun i => by fin_cases i <;> assumption) (by simp [N])⟩
-  refine ⟨sepAlphabet, {sepAppF sepLeafA sepLeafB, sepAppF sepLeafB sepLeafA},
-    (isRegular_iff_exists_nfta _).mpr ⟨N, hlang⟩, fun M hM => ?_⟩
-  have hab : sepAppF sepLeafA sepLeafB ∈ M.language := hM.symm ▸ Set.mem_insert _ _
+  refine ⟨sepAlphabet, D.language, ⟨D, rfl⟩, fun M hM => ?_⟩
+  have hab : sepAppF sepLeafA sepLeafB ∈ M.language :=
+    hM.symm ▸ (by decide : D.eval (sepAppF sepLeafA sepLeafB) ∈ D.accept)
   have hba : sepAppF sepLeafB sepLeafA ∈ M.language :=
-    hM.symm ▸ Set.mem_insert_of_mem _ (Set.mem_singleton _)
+    hM.symm ▸ (by decide : D.eval (sepAppF sepLeafB sepLeafA) ∈ D.accept)
   have haa := M.mem_language_mix (f := SepSym.f) hab hba (fun i => decide (i.val = 0))
   have heq :
       RTree.node (A := sepAlphabet) SepSym.f (fun i : Fin (sepAlphabet.rank SepSym.f) =>
         if decide (i.val = 0) then (if i.val = 0 then sepLeafA else sepLeafB)
         else (if i.val = 0 then sepLeafB else sepLeafA)) = sepAppF sepLeafA sepLeafA :=
     congrArg (RTree.node (A := sepAlphabet) SepSym.f) (funext fun i => by fin_cases i <;> rfl)
-  rw [heq, hM] at haa
-  simp only [Set.mem_insert_iff, Set.mem_singleton_iff, sepAppF, RTree.node.injEq, heq_eq_eq,
-    true_and] at haa
-  rcases haa with h | h
-  · have h1 := congrFun h ⟨1, by decide⟩
-    simp [sepLeafA, sepLeafB] at h1
-  · have h0 := congrFun h ⟨0, by decide⟩
-    simp [sepLeafA, sepLeafB] at h0
+  exact (by decide : D.eval (sepAppF sepLeafA sepLeafA) ∉ D.accept)
+    (TreeAutomaton.mem_language_iff D _ |>.mp (hM ▸ heq ▸ haa))
 
 /-- Non-vacuity witness for `TopDownDFTA`: `{f(a, b)}` is recognized by a 3-state `TopDownDFTA`,
 accepting `f(a, b)` while rejecting `f(b, a)` and `a`. -/

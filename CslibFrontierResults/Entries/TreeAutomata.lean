@@ -91,7 +91,8 @@ register_result "tree-automata-top-down" where
     weakness of deterministic top-down tree automata"
   topic := "automata theory"
   sources := [
-    { paper := ComonEtAl2008, theorem := "Theorem 1.6.1", locator := unverified },
+    { paper := ComonEtAl2008, theorem := "Theorem 1.6.1 and Proposition 1.6.2",
+      locator := unverified },
     { paper := GecsegSteinby1997, theorem := unverified, locator := unverified }
   ]
   theorems := [
