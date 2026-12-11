@@ -311,9 +311,10 @@ example :
 -- matches `bhMidMachine true` on `bhZeroPadEnv` (`11 / 121` acceptance through `bhPlainFinish`).
 example :
     let g := schnorrDecodableGroups.generator d23
-    let wC := schnorrDecodableGroups.encode d23 ((7 : ZMod 11) • g)
-    let wM := schnorrDecodableGroups.encode d23 ((3 : ZMod 11) • g)
-    let wK := schnorrDecodableGroups.encode d23 ((4 : ZMod 11) • g)
+    let q := schnorrDecodableGroups.order d23
+    let wC := schnorrDecodableGroups.encode d23 ((7 : ZMod q) • g)
+    let wM := schnorrDecodableGroups.encode d23 ((3 : ZMod q) • g)
+    let wK := schnorrDecodableGroups.encode d23 ((4 : ZMod q) • g)
     let stLazy : BHSimState :=
       { bh := { pubC := some wC, senderSent := true }, lazyRecvKey := true }
     let mockFsmt : Machine OracleSpec.empty FsmtNetSpec :=
@@ -331,19 +332,18 @@ example :
            lazyRecvKey := false }) ∧
     (((bhMidPlainMachine schnorrDecodableGroups d23 ∅).run
         (bhZeroPadEnv schnorrDecodableGroups constD23 0 [])).eval true).toReal = 11 / 121 := by
-  intro g wC wM wK stLazy mockFsmt
+  intro g q wC wM wK stLazy mockFsmt
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  have hsub : ((7 : ZMod 11) • g) - ((3 : ZMod 11) • g) = ((4 : ZMod 11) • g) := by
+  have hsub : ((7 : ZMod q) • g) - ((3 : ZMod q) • g) = ((4 : ZMod q) • g) := by
     rw [← sub_smul]
     congr 1
   refine ⟨?_, ?_⟩
   · change Machine.closeEval (mockFsmt.link _) = _
-    simp only [Machine.link, mockFsmt, bhSimBody, stLazy, bhViewOf, queryNet,
+    simp only [Machine.link, mockFsmt, bhSimBody, stLazy, bhViewOf, queryNet, StateT.run,
       Finset.notMem_empty, Finset.insert_empty, h10, ↓reduceIte, Machine.runFrom_bind,
       Machine.runFrom_query, Machine.runFrom_pure, ProbOracleComp.sample_pure, pure_bind,
       Option.bind_some, schnorrDecodableGroups.decode_encode, fsmtPartyOutOf, hsub,
-      Machine.closeEval_pure, wK, wC, wM, g]
-    rfl
+      Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map, wK, wC, wM]
   · rw [← eval_bhMid_true_eq_plain schnorrDecodableGroups d23 ∅ _]
     have hrandS : Game.succProbability
         (bhMidWorld schnorrDecodableGroups constD23 (fun _ => ∅) true
