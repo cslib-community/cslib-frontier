@@ -9,24 +9,23 @@ module
 
 public import CslibFrontier.Logics.FirstOrder.Locality.Hanf
 public import Mathlib.Data.Set.Card
-public import Mathlib.SetTheory.Cardinal.NatCard
-import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Basic.Finite.Prod
 import Mathlib.Basic.Finite.Sigma
+import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
 
 /-!
 # Locality ranks and the bounded number of degrees property (BNDP)
 
-This module develops Sections 4.3 and 4.4 of [Libkin][Libkin2004]:
+This module develops Sections 4.1, 4.3, and 4.4 of [Libkin][Libkin2004]:
 
-* **Hanf-locality and Gaifman-locality ranks** ([Libkin, Definitions 4.6 and 4.7,
-  Theorem 4.11][Libkin2004]): `IsHanfLocalAt`, `IsHanfLocal`, `hanfRank`, `IsGaifmanLocalAt`,
-  `IsGaifmanLocal`, and `gaifmanRank` formalize `k`-ary query locality and locality ranks on
-  finite structures. `IsHanfLocalAt.isGaifmanLocalAt` and `gaifmanRank_le_of_isHanfLocal` prove
-  Theorem 4.11: every Hanf-local query is Gaifman-local with `lr(Q) ≤ 3 · hlr(Q) + 1`.
+* **Hanf-locality and Gaifman-locality ranks** ([Libkin, Definitions 4.6 and 4.7 (§4.1,
+  pp. 47–49), Theorem 4.11 (§4.3, p. 51)][Libkin2004]): `IsHanfLocalAt`, `IsHanfLocal`, `hanfRank`,
+  `IsGaifmanLocalAt`, `IsGaifmanLocal`, and `gaifmanRank` formalize `k`-ary query locality and
+  locality ranks on finite structures. `IsHanfLocalAt.isGaifmanLocalAt` and
+  `gaifmanRank_le_of_isHanfLocal` prove Theorem 4.11: every Hanf-local query is Gaifman-local with
+  `lr(Q) ≤ 3 · hlr(Q) + 1`.
 * **Degree sets and bounded-degree structures** ([Libkin, Definition 4.14 and
   Lemma 4.15][Libkin2004]): `relDeg`, `degreeSet`, `structDegreeSet`, `HasBoundedRelDegree`, and
   `HasBoundedGaifmanDegree` formalize relation-position degrees and bounded-degree classes
@@ -34,9 +33,11 @@ This module develops Sections 4.3 and 4.4 of [Libkin][Libkin2004]:
   bounds and uniform Gaifman-graph-degree bounds are equivalent
   (`exists_hasBoundedGaifmanDegree_of_relDegree`, `exists_hasBoundedRelDegree_of_gaifmanDegree`).
 * **Extending neighborhood isomorphism to tuple bijections** ([Libkin, Claim 4.18][Libkin2004]):
-  `NbhdIso.exists_tupleEquiv` lifts a single-point neighborhood isomorphism at radius
-  `iterHanfRadius d (k - 1)` to a bijection between `k`-tuples fixing coordinate `i` that
-  preserves radius-`d` neighborhood isomorphism of the full `k`-tuples.
+  `NbhdIso.exists_append_tupleEquiv` lifts a radius-`iterHanfRadius d m` neighborhood isomorphism
+  between arbitrary `n`-tuples `a` and `b` to a bijection `π : (Fin m → M) ≃ (Fin m → M)` preserving
+  radius-`d` neighborhood isomorphism of `Fin.append a c` and `Fin.append b (π c)`.
+  `NbhdIso.exists_tupleEquiv` specializes this to singleton base tuples `![x], ![y] : Fin 1 → M`
+  and reindexes onto `{t : Fin k → M // t i = x} ≃ {t' : Fin k → M // t' i = y}`.
 * **The bounded number of degrees property (BNDP)** ([Libkin, Definition 4.16, Theorem 4.17, and
   Corollary 4.19][Libkin2004]): `HasBNDP` asserts that, on each bounded-degree class
   `STRUCT_l[σ]`, the cardinality of the query's output degree set is uniformly bounded. Every
@@ -46,11 +47,24 @@ This module develops Sections 4.3 and 4.4 of [Libkin][Libkin2004]:
 **Scope and conventions.** Following `CslibFrontier.Logics.FirstOrder.Locality.Hanf`, Hanf-locality
 (`IsHanfLocalAt`) quantifies over finite nonempty structures (`[Finite M] [Nonempty M]`) to avoid
 nullary-relation counterexamples on empty carriers; Gaifman-locality (`IsGaifmanLocalAt`) and
-`HasBNDP` require only `[Finite M]`. For `Claim 4.18`, fixing coordinate `i` and extending by
-`k - 1` additional coordinates via iterated `HanfEquiv` produces a fibered bijection on the
-remaining `k - 1` coordinates (equivalently on `{t : Fin k → M // t i = x}`), rather than a
-single carrier bijection independent of the earlier coordinates; this yields exact equality of
-output degrees `relDeg (Q M) i x = relDeg (Q M) i y` for Theorem 4.17.
+`HasBNDP` require `[Finite M]`. The degree definitions (`relDeg`, `degreeSet`, `structDegreeSet`,
+`HasBoundedRelDegree`, `HasBoundedGaifmanDegree`) measure cardinalities in `ℕ∞` via `ENat.card`
+(returning `⊤` on infinite neighborhoods rather than the `Nat.card = 0` junk value). Several
+conventions differ slightly from [Libkin][Libkin2004]:
+* **Arity `k = 0`:** Libkin restricts Definitions 4.7 and 4.16, Theorems 4.11 and 4.17, and
+  Corollary 4.13 to positive arities (`m > 0`). Here `k = 0` is permitted: `Fin 0 → M` has a unique
+  empty tuple with empty neighborhood, so `IsGaifmanLocalAt L 0 Q` (`gaifmanRank = 0`) and
+  `HasBNDP L Q` (`degreeSet = ∅`) hold vacuously for every `0`-ary Boolean query `Q`.
+* **No `IsoClosed` assumption:** Unlike [Libkin, Definition 2.7][Libkin2004], queries `Q` are not
+  assumed to be isomorphism-closed (`IsoClosed`), making Theorems 4.11 and 4.17 slightly stronger.
+* **Loopless Gaifman graph:** `Cslib.Logic.FO.Locality.gaifmanGraph` is a loopless `SimpleGraph`,
+  whereas [Libkin, Definition 4.1][Libkin2004] includes self-loops `(a, a)`. On nonempty structures
+  this shifts Gaifman-graph vertex degrees by `1`, while Lemma 4.15 and `hasBNDP_iff_gaifman`
+  remain equivalent.
+* **Claim 4.18:** `NbhdIso.exists_append_tupleEquiv` states Claim 4.18 for arbitrary base tuples
+  `a b : Fin n → M` and extension length `m : ℕ`; `NbhdIso.exists_tupleEquiv` specializes it to
+  singleton base tuples `![x], ![y] : Fin 1 → M` fixing coordinate `i : Fin k` (`m = k - 1`), which
+  yields `relDeg (Q M) i x = relDeg (Q M) i y` for Theorem 4.17.
 
 ## Main definitions
 
@@ -76,9 +90,9 @@ output degrees `relDeg (Q M) i x = relDeg (Q M) i y` for Theorem 4.17.
 * `Cslib.Logic.FO.Locality.exists_hasBoundedGaifmanDegree_of_relDegree`,
   `Cslib.Logic.FO.Locality.exists_hasBoundedRelDegree_of_gaifmanDegree`: equivalence of
   relation-degree and Gaifman-graph-degree bounds ([Libkin, Lemma 4.15][Libkin2004]).
-* `Cslib.Logic.FO.Locality.NbhdIso.exists_tupleEquiv`: extending single-point neighborhood
-  isomorphism to a neighborhood-isomorphism-preserving bijection on `k`-tuples
-  ([Libkin, Claim 4.18][Libkin2004]).
+* `Cslib.Logic.FO.Locality.NbhdIso.exists_append_tupleEquiv`,
+  `Cslib.Logic.FO.Locality.NbhdIso.exists_tupleEquiv`: extending neighborhood isomorphism to
+  neighborhood-isomorphism-preserving tuple bijections ([Libkin, Claim 4.18][Libkin2004]).
 * `Cslib.Logic.FO.Locality.IsGaifmanLocalAt.hasBNDP`,
   `Cslib.Logic.FO.Locality.IsGaifmanLocal.hasBNDP`: every Gaifman-local query has the BNDP
   ([Libkin, Theorem 4.17][Libkin2004]).
@@ -88,8 +102,9 @@ output degrees `relDeg (Q M) i x = relDeg (Q M) i y` for Theorem 4.17.
 ## References
 
 * [L. Libkin, *Elements of Finite Model Theory*][Libkin2004], Chapter 4: Definitions 4.6 and 4.7
-  (pp. 47–48), Theorem 4.11 (p. 51), Definitions 4.14 and 4.16 (p. 55), Lemma 4.15 (p. 55),
-  Theorem 4.17 and Claim 4.18 (p. 56), and Corollary 4.19 (p. 57).
+  (§4.1, pp. 47–49), Theorem 4.11 (§4.3, p. 51), Definitions 4.14 and 4.16 (§4.4, p. 55),
+  Lemma 4.15 (§4.4, p. 55), Theorem 4.17 and Claim 4.18 (§4.4, p. 56), and Corollary 4.19
+  (§4.4, p. 57).
 -/
 
 public section
@@ -222,35 +237,50 @@ end LocalityRank
 section DegreeSet
 
 /-- The position-`i` degree of `a` in a `l`-ary relation `S`: the number of tuples `t` in `S`
-having `t i = a` ([Libkin, Definition 4.14][Libkin2004]). -/
+having `t i = a` in `ℕ∞` (equal to `⊤` if infinitely many such tuples exist)
+([Libkin, Definition 4.14][Libkin2004]). -/
 @[expose] noncomputable def relDeg {M : Type*} {l : ℕ} (S : (Fin l → M) → Prop) (i : Fin l)
-    (a : M) : ℕ :=
-  Nat.card {t : Fin l → M // S t ∧ t i = a}
+    (a : M) : ℕ∞ :=
+  ENat.card {t : Fin l → M // S t ∧ t i = a}
 
-/-- The **degree set** of a `l`-ary relation `S` on `M` ([Libkin, Definition 4.14][Libkin2004]):
+/-- The **degree set** of an `l`-ary relation `S` on `M` ([Libkin, Definition 4.14][Libkin2004]):
 all position degrees `relDeg S i a` achieved by elements of `M`. -/
-@[expose] noncomputable def degreeSet {M : Type*} {l : ℕ} (S : (Fin l → M) → Prop) : Set ℕ :=
+@[expose] noncomputable def degreeSet {M : Type*} {l : ℕ} (S : (Fin l → M) → Prop) : Set ℕ∞ :=
   {d | ∃ (i : Fin l) (a : M), relDeg S i a = d}
 
 /-- The **degree set** of an `L`-structure `M` ([Libkin, Definition 4.14][Libkin2004]): the union
 of the degree sets of all relations in `L`. -/
 @[expose] noncomputable def structDegreeSet (L : Language.{u, v}) (M : Type w) [L.Structure M] :
-    Set ℕ :=
+    Set ℕ∞ :=
   {d | ∃ (l : ℕ) (R : L.Relations l), d ∈ degreeSet (M := M) (RelMap R)}
 
 /-- `M ∈ STRUCT_l[σ]` ([Libkin, Definition 4.14][Libkin2004]): every relation-position degree of `M`
-is at most `l`. -/
+is at most `l` (false on structures with infinite relation-position degrees). -/
 @[expose] def HasBoundedRelDegree (L : Language.{u, v}) (l : ℕ) (M : Type w) [L.Structure M] :
     Prop :=
   ∀ d ∈ structDegreeSet L M, d ≤ l
 
-/-- Every element of `M` has degree at most `l` in the Gaifman graph `gaifmanGraph L M`. -/
+/-- Every element of `M` has at most `l` neighbors in the Gaifman graph `gaifmanGraph L M`
+(false if any vertex has infinitely many neighbors). -/
 @[expose] def HasBoundedGaifmanDegree (L : Language.{u, v}) (l : ℕ) (M : Type w)
     [L.Structure M] : Prop :=
-  ∀ x : M, Nat.card ((gaifmanGraph L M).neighborSet x) ≤ l
+  ∀ x : M, ENat.card ((gaifmanGraph L M).neighborSet x) ≤ l
 
-private abbrev WitnessIndex (L : Language.{u, v}) : Type v :=
-  Σ (p : Σ m : ℕ, L.Relations m), {q : Fin p.1 × Fin p.1 // q.1 ≠ q.2}
+private structure WitnessIndex (L : Language.{u, v}) : Type v where
+  arity : ℕ
+  rel : L.Relations arity
+  pos₁ : Fin arity
+  pos₂ : Fin arity
+  ne : pos₁ ≠ pos₂
+
+private instance finite_witnessIndex [Finite (Σ m, L.Relations m)] : Finite (WitnessIndex L) := by
+  let E : WitnessIndex L ≃
+      Σ (p : Σ m : ℕ, L.Relations m), {q : Fin p.1 × Fin p.1 // q.1 ≠ q.2} :=
+    { toFun := fun w => ⟨⟨w.arity, w.rel⟩, ⟨(w.pos₁, w.pos₂), w.ne⟩⟩
+      invFun := fun p => ⟨p.1.1, p.1.2, p.2.val.1, p.2.val.2, p.2.property⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  exact Finite.of_equiv _ E.symm
 
 private noncomputable def maxRelArity (L : Language.{u, v}) [Finite (Σ m, L.Relations m)] : ℕ :=
   letI := Fintype.ofFinite (Σ m : ℕ, L.Relations m)
@@ -269,28 +299,31 @@ theorem exists_hasBoundedGaifmanDegree_of_relDegree [Finite (Σ m, L.Relations m
       HasBoundedRelDegree L l M → HasBoundedGaifmanDegree L B M := by
   classical
   refine ⟨l * Nat.card (WitnessIndex L), fun M _ _ hdeg x => ?_⟩
+  have hfinN : Fintype ((gaifmanGraph L M).neighborSet x) :=
+    Fintype.ofFinite ((gaifmanGraph L M).neighborSet x)
+  rw [ENat.card_eq_coe_fintype_card, ← Nat.card_eq_fintype_card, Nat.cast_le]
   let fiber (idx : WitnessIndex L) :=
-    {t : Fin idx.1.1 → M // RelMap idx.1.2 t ∧ t idx.2.val.1 = x}
+    {t : Fin idx.arity → M // RelMap idx.rel t ∧ t idx.pos₁ = x}
   let W := Σ idx : WitnessIndex L, fiber idx
   have hwit : ∀ y : (gaifmanGraph L M).neighborSet x,
-      ∃ w : W, w.2.val w.1.2.val.2 = y.val := by
+      ∃ w : W, w.2.val w.1.pos₂ = y.val := by
     rintro ⟨y, hy⟩
     rw [SimpleGraph.mem_neighborSet, gaifmanGraph_adj] at hy
     obtain ⟨hxy, m, R, t, hR, ⟨i, rfl⟩, j, rfl⟩ := hy
     have hij : i ≠ j := fun h => hxy (congrArg t h)
-    exact ⟨⟨⟨⟨m, R⟩, ⟨(i, j), hij⟩⟩, ⟨t, hR, rfl⟩⟩, rfl⟩
+    exact ⟨⟨⟨m, R, i, j, hij⟩, ⟨t, hR, rfl⟩⟩, rfl⟩
   let inj : (gaifmanGraph L M).neighborSet x → W := fun y => Classical.choose (hwit y)
   have hinj : Function.Injective inj := fun y₁ y₂ heq => by
     apply Subtype.ext
-    have h1 : (inj y₁).2.val (inj y₁).1.2.val.2 = y₁.val := Classical.choose_spec (hwit y₁)
-    have h2 : (inj y₂).2.val (inj y₂).1.2.val.2 = y₂.val := Classical.choose_spec (hwit y₂)
+    have h1 : (inj y₁).2.val (inj y₁).1.pos₂ = y₁.val := Classical.choose_spec (hwit y₁)
+    have h2 : (inj y₂).2.val (inj y₂).1.pos₂ = y₂.val := Classical.choose_spec (hwit y₂)
     rw [← h1, ← h2]
-    exact congrArg (fun w : W => w.2.val w.1.2.val.2) heq
+    exact congrArg (fun w : W => w.2.val w.1.pos₂) heq
   have : ∀ idx : WitnessIndex L, Finite (fiber idx) := fun idx => Subtype.finite
   have hle : Nat.card ((gaifmanGraph L M).neighborSet x) ≤ Nat.card W :=
     Nat.card_le_card_of_injective inj hinj
   have hbound : ∀ idx : WitnessIndex L, Nat.card (fiber idx) ≤ l := fun idx =>
-    hdeg _ ⟨idx.1.1, idx.1.2, idx.2.val.1, x, rfl⟩
+    ENat.toNat_le_of_le_natCast (hdeg _ ⟨idx.arity, idx.rel, idx.pos₁, x, rfl⟩)
   have : Fintype (WitnessIndex L) := Fintype.ofFinite (WitnessIndex L)
   have : Fintype M := Fintype.ofFinite M
   have (idx : WitnessIndex L) : Fintype (fiber idx) := Fintype.ofFinite (fiber idx)
@@ -308,13 +341,10 @@ theorem exists_hasBoundedGaifmanDegree_of_relDegree [Finite (Σ m, L.Relations m
 private theorem ncard_insert_neighborSet_le {M : Type w} [L.Structure M] {l : ℕ}
     (hdeg : HasBoundedGaifmanDegree L l M) (a : M) :
     (insert a ((gaifmanGraph L M).neighborSet a)).ncard ≤ l + 1 := by
-  have hcard : ({a} ∪ (gaifmanGraph L M).neighborSet a).ncard ≤
-      ({a} : Set M).ncard + ((gaifmanGraph L M).neighborSet a).ncard :=
-    Set.ncard_union_le _ _
-  rw [← Set.insert_eq, Set.ncard_singleton] at hcard
-  have hg := hdeg a
+  have hg : Nat.card ((gaifmanGraph L M).neighborSet a) ≤ l :=
+    ENat.toNat_le_of_le_natCast (hdeg a)
   rw [Nat.card_coe_set_eq] at hg
-  omega
+  exact (Set.ncard_insert_le _ _).trans (Nat.add_le_add_right hg 1)
 
 /-- Uniform Gaifman-graph-degree bounds imply uniform relation-degree bounds over a language with
 finitely many relation symbols ([Libkin, Lemma 4.15][Libkin2004]). -/
@@ -336,7 +366,10 @@ theorem exists_hasBoundedRelDegree_of_gaifmanDegree [Finite (Σ m, L.Relations m
   have hnb : Nat.card Nb ≤ l + 1 := by
     rw [Nat.card_coe_set_eq]
     exact ncard_insert_neighborSet_le hdeg a
-  calc relDeg (RelMap R) i a
+  have : Finite {t : Fin m → M // RelMap R t ∧ t i = a} := Subtype.finite
+  have : Fintype {t : Fin m → M // RelMap R t ∧ t i = a} := Fintype.ofFinite _
+  rw [relDeg, ENat.card_eq_coe_fintype_card, ← Nat.card_eq_fintype_card, Nat.cast_le]
+  calc Nat.card {t : Fin m → M // RelMap R t ∧ t i = a}
       ≤ Nat.card (Fin m → Nb) := Nat.card_le_card_of_injective f hinj
     _ = (Nat.card Nb) ^ m := by rw [Nat.card_fun, Nat.card_fin]
     _ ≤ (l + 1) ^ m := Nat.pow_le_pow_left hnb m
@@ -393,60 +426,6 @@ private theorem nbhdIso_comp_equiv {M : Type*} {N : Type*} [L.Structure M] [L.St
   exact nbhdIso_iff.2 ⟨h, ⟨hba ▸ hbb ▸ Hh.bijOn, fun j => Hh.map_tuple (e j),
     fun R t ht => Hh.relMap_iff R t (fun i => hba ▸ ht i)⟩⟩
 
-private theorem fin_append_apply {α : Type*} {n m : ℕ} (a : Fin n → α) (b : Fin m → α)
-    (i : Fin (n + m)) :
-    Fin.append a b i =
-      if h : i.val < n then a ⟨i.val, h⟩ else b ⟨i.val - n, by omega⟩ := by
-  induction i using Fin.addCases with
-  | left j =>
-    rw [Fin.append_left]
-    split_ifs with h
-    · rfl
-    · exact absurd j.isLt h
-  | right j =>
-    rw [Fin.append_right]
-    split_ifs with h
-    · exact absurd h (by simp only [Fin.val_natAdd]; omega)
-    · exact congrArg b (Fin.ext (by simp only [Fin.val_natAdd, Nat.add_sub_cancel_left]))
-
-private theorem fin_snoc_apply {α : Type*} {n : ℕ} (a : Fin n → α) (x : α) (i : Fin (n + 1)) :
-    (Fin.snoc a x : Fin (n + 1) → α) i = if h : i.val < n then a ⟨i.val, h⟩ else x := by
-  rcases lt_or_ge i.val n with hi | hi
-  · obtain ⟨j, rfl⟩ : ∃ j : Fin n, j.castSucc = i := ⟨⟨i.val, hi⟩, Fin.ext rfl⟩
-    rw [Fin.snoc_castSucc (α := fun _ => α)]
-    split_ifs with h
-    · rfl
-    · exact absurd j.isLt h
-  · obtain rfl : i = Fin.last n := Fin.ext (by simp only [Fin.val_last]; omega)
-    rw [Fin.snoc_last (α := fun _ => α)]
-    split_ifs with h
-    · exact absurd h (by simp only [Fin.val_last, lt_self_iff_false, not_false_eq_true])
-    · rfl
-
-private theorem fin_append_snoc {α : Type*} {n m : ℕ} (a : Fin n → α) (x : α)
-    (c : Fin (m + 1) → α) :
-    Fin.append (Fin.snoc a x) c ∘ finCongr (by omega : n + (m + 2) = n + 1 + (m + 1)) =
-      Fin.append a (Fin.cons x c) := by
-  ext i
-  simp only [Function.comp_apply, fin_append_apply, finCongr_apply, Fin.val_cast]
-  split_ifs with h1 h2
-  · rw [fin_snoc_apply]
-    split_ifs with h3
-    · rfl
-    · exact absurd h2 h3
-  · rw [fin_snoc_apply]
-    split_ifs with h3
-    · exact absurd h3 h2
-    · have hi : i.val = n := by omega
-      have hz : (⟨i.val - n, by omega⟩ : Fin (m + 2)) = 0 :=
-        Fin.ext (by simp only [hi, Nat.sub_self, Fin.val_zero])
-      rw [hz, Fin.cons_zero]
-  · exact absurd (by omega : i.val < n + 1) h1
-  · have hj : (⟨i.val - n, by omega⟩ : Fin (m + 2)) =
-        Fin.succ ⟨i.val - (n + 1), by omega⟩ :=
-      Fin.ext (by simp only [Fin.val_succ]; omega)
-    rw [hj, Fin.cons_succ]
-
 private theorem hanfEquiv_exists_tupleEquiv {M : Type*} {N : Type*} [L.Structure M]
     [L.Structure N] [Finite M] {d : ℕ} :
     ∀ (m : ℕ) {n : ℕ} {a : Fin n → M} {b : Fin n → N},
@@ -461,15 +440,7 @@ private theorem hanfEquiv_exists_tupleEquiv {M : Type*} {N : Type*} [L.Structure
         left_inv := fun c => funext fun i => by fin_cases i; exact f.symm_apply_apply _
         right_inv := fun c' => funext fun i => by fin_cases i; exact f.apply_symm_apply _ }
     refine ⟨π, fun c => ?_⟩
-    have ha : Fin.append a c = Fin.snoc a (c 0) := by
-      ext i
-      simp only [fin_append_apply, fin_snoc_apply]
-      split_ifs <;> first | rfl | exact congrArg c (Fin.ext (by omega))
-    have hb : Fin.append b (π c) = Fin.snoc b (f (c 0)) := by
-      ext i
-      simp only [fin_append_apply, fin_snoc_apply]
-      split_ifs <;> rfl
-    rw [ha, hb]
+    rw [Fin.append_right_eq_snoc, Fin.append_right_eq_snoc]
     exact hf (c 0)
   | m + 1, n, a, b, H => by
     obtain ⟨f, hf⟩ := H.exists_equiv
@@ -488,10 +459,38 @@ private theorem hanfEquiv_exists_tupleEquiv {M : Type*} {N : Type*} [L.Structure
           simp only [Fin.cons_zero, Fin.tail_cons, Equiv.apply_symm_apply]
           exact Fin.cons_self_tail c' }
     refine ⟨π, fun c => ?_⟩
-    have hc := nbhdIso_comp_equiv (finCongr (by omega : n + (m + 2) = n + 1 + (m + 1)))
+    have hc := nbhdIso_comp_equiv (finCongr (Nat.succ_add_eq_add_succ n (m + 1)).symm)
       (hπ₁ (c 0) (Fin.tail c))
-    rw [fin_append_snoc, fin_append_snoc, Fin.cons_self_tail c] at hc
+    have ha : (Fin.append (Fin.snoc a (c 0)) (Fin.tail c) ∘
+        finCongr (Nat.succ_add_eq_add_succ n (m + 1)).symm) = Fin.append a c := by
+      rw [← Fin.cons_self_tail c, Fin.append_right_cons]; rfl
+    have hb : (Fin.append (Fin.snoc b (f (c 0))) (π₁ (c 0) (Fin.tail c)) ∘
+        finCongr (Nat.succ_add_eq_add_succ n (m + 1)).symm) = Fin.append b (π c) := by
+      change _ = Fin.append b (Fin.cons (f (c 0)) (π₁ (c 0) (Fin.tail c)))
+      rw [Fin.append_right_cons]; rfl
+    rw [ha, hb] at hc
     exact hc
+
+/-- Extending a neighborhood isomorphism to a bijection on appended tuples
+([Libkin, Claim 4.18][Libkin2004]): if `n`-tuples `a` and `b` in a finite structure `M` have
+isomorphic radius-`iterHanfRadius d m` neighborhoods, there is a bijection on `m`-tuples
+preserving radius-`d` neighborhood isomorphism on the concatenated `(n + m)`-tuples. -/
+theorem NbhdIso.exists_append_tupleEquiv {M : Type w} [L.Structure M] [Finite M] {n m d : ℕ}
+    {a b : Fin n → M} (h : NbhdIso L (iterHanfRadius d m) a b) :
+    ∃ π : (Fin m → M) ≃ (Fin m → M),
+      ∀ c : Fin m → M, NbhdIso L d (Fin.append a c) (Fin.append b (π c)) := by
+  cases m with
+  | zero =>
+    refine ⟨Equiv.refl _, fun c => ?_⟩
+    have hc := nbhdIso_comp_equiv (finCongr (Nat.add_zero n)) h
+    have ha : a ∘ finCongr (Nat.add_zero n) = Fin.append a c :=
+      funext fun i => (Fin.append_left a c (Fin.cast (Nat.add_zero n) i)).symm
+    have hb : b ∘ finCongr (Nat.add_zero n) = Fin.append b c :=
+      funext fun i => (Fin.append_left b c (Fin.cast (Nat.add_zero n) i)).symm
+    simpa only [Equiv.refl_apply, ha, hb, iterHanfRadius] using hc
+  | succ m' =>
+    exact hanfEquiv_exists_tupleEquiv m'
+      (hanfEquiv_of_nbhdIso (Equiv.refl M) (fun _ => NbhdIso.refl _ _) h)
 
 private def fixCoordEquiv {α : Type*} {m : ℕ} (i : Fin (m + 1)) (z : α) :
     {t : Fin (m + 1) → α // t i = z} ≃ (Fin m → α) where
@@ -508,86 +507,41 @@ private def fixCoordEquiv {α : Type*} {m : ℕ} (i : Fin (m + 1)) (z : α) :
     simp only [Fin.insertNth_apply_succAbove (α := fun _ => α)]
 
 private def consToInsertEquiv {m : ℕ} (i : Fin (m + 1)) : Fin (m + 1) ≃ Fin (1 + m) :=
-  let e : Fin (m + 1) ≃ Fin (m + 1) :=
-    { toFun := Fin.insertNth (α := fun _ => Fin (m + 1)) i 0 Fin.succ
-      invFun := Fin.cons (α := fun _ => Fin (m + 1)) i i.succAbove
-      left_inv := fun j => by
-        rcases Fin.eq_self_or_eq_succAbove i j with rfl | ⟨k, rfl⟩
-        · simp only [Fin.insertNth_apply_same, Fin.cons_zero]
-        · simp only [Fin.insertNth_apply_succAbove, Fin.cons_succ]
-      right_inv := fun p => by
-        induction p using Fin.cases with
-        | zero => simp only [Fin.cons_zero, Fin.insertNth_apply_same]
-        | succ k => simp only [Fin.cons_succ, Fin.insertNth_apply_succAbove] }
-  e.trans (finCongr (by omega))
+  ((finSuccEquiv' i).trans (finSuccEquiv m).symm).trans (finCongr (Nat.add_comm m 1))
 
-private theorem consToInsertEquiv_self {m : ℕ} (i : Fin (m + 1)) :
-    (consToInsertEquiv i i).val = 0 := by
-  simp only [consToInsertEquiv, Equiv.trans_apply, finCongr_apply, Fin.val_cast]
-  change (Fin.insertNth (α := fun _ => Fin (m + 1)) i 0 Fin.succ i).val = 0
-  rw [Fin.insertNth_apply_same (α := fun _ => Fin (m + 1))]
-  rfl
+private theorem append_consToInsertEquiv {α : Type*} {m : ℕ} (i : Fin (m + 1))
+    (z : α) (u : Fin m → α) :
+    Fin.append ![z] u ∘ consToInsertEquiv i = Fin.insertNth (α := fun _ => α) i z u := by
+  ext j
+  rw [Function.comp_apply, Fin.append_left_eq_cons]
+  simp only [Function.comp_apply, consToInsertEquiv, Equiv.trans_apply, finCongr_apply,
+    Fin.cast_cast, Fin.cast_refl, id_eq]
+  rcases Fin.eq_self_or_eq_succAbove i j with rfl | ⟨k, rfl⟩
+  · simp only [finSuccEquiv'_at, finSuccEquiv_symm_none, Fin.cons_zero, Fin.insertNth_apply_same,
+      Matrix.cons_val_zero]
+  · simp only [finSuccEquiv'_succAbove, finSuccEquiv_symm_some, Fin.cons_succ,
+      Fin.insertNth_apply_succAbove]
 
-private theorem consToInsertEquiv_succAbove {m : ℕ} (i : Fin (m + 1)) (k : Fin m) :
-    (consToInsertEquiv i (i.succAbove k)).val = k.val + 1 := by
-  simp only [consToInsertEquiv, Equiv.trans_apply, finCongr_apply, Fin.val_cast]
-  change (Fin.insertNth (α := fun _ => Fin (m + 1)) i 0 Fin.succ (i.succAbove k)).val = k.val + 1
-  rw [Fin.insertNth_apply_succAbove (α := fun _ => Fin (m + 1))]
-  rfl
-
-/-- [Libkin, Claim 4.18][Libkin2004]: if single points `x` and `y` in a finite structure `M` have
-isomorphic radius-`iterHanfRadius d (k - 1)` neighborhoods, then for every coordinate `i : Fin k`
-there is a bijection `{t : Fin k → M // t i = x} ≃ {t' : Fin k → M // t' i = y}` that
-preserves radius-`d` neighborhood isomorphism on the full `k`-tuples. -/
+/-- Coordinate-fiber specialization of `NbhdIso.exists_append_tupleEquiv` ([Libkin, Claim 4.18]
+[Libkin2004]): if singleton points `![x]` and `![y]` in a finite structure `M` have isomorphic
+radius-`iterHanfRadius d (k - 1)` neighborhoods, then for every coordinate `i : Fin k` there is a
+bijection `{t : Fin k → M // t i = x} ≃ {t' : Fin k → M // t' i = y}` that preserves radius-`d`
+neighborhood isomorphism on the full `k`-tuples. -/
 theorem NbhdIso.exists_tupleEquiv {M : Type w} [L.Structure M] [Finite M] {k d : ℕ}
     (i : Fin k) {x y : M} (h : NbhdIso L (iterHanfRadius d (k - 1)) ![x] ![y]) :
     ∃ π : {t : Fin k → M // t i = x} ≃ {t' : Fin k → M // t' i = y},
       ∀ t : {t : Fin k → M // t i = x}, NbhdIso L d t.val (π t).val := by
   obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, (Nat.sub_add_cancel i.pos).symm⟩
-  cases m with
-  | zero =>
-    refine ⟨(fixCoordEquiv i x).trans (fixCoordEquiv i y).symm, fun t => ?_⟩
-    obtain rfl : i = 0 := Fin.ext (by omega)
-    have hx : t.val = ![x] := funext fun j => by
-      obtain rfl : j = 0 := Fin.ext (by omega); exact t.property
-    have hy : ((fixCoordEquiv 0 y).symm ((fixCoordEquiv 0 x) t)).val = ![y] :=
-      funext fun j => by
-        obtain rfl : j = 0 := Fin.ext (by omega)
-        exact ((fixCoordEquiv 0 y).symm ((fixCoordEquiv 0 x) t)).property
-    simpa only [Equiv.trans_apply, hx, hy, Nat.add_sub_cancel, iterHanfRadius] using h
-  | succ m' =>
-    have hH : HanfEquiv L (iterHanfRadius d m') ![x] ![y] :=
-      hanfEquiv_of_nbhdIso (Equiv.refl M) (fun _ => NbhdIso.refl _ _) h
-    obtain ⟨π, hπ⟩ := hanfEquiv_exists_tupleEquiv m' hH
-    refine ⟨(fixCoordEquiv i x).trans (π.trans (fixCoordEquiv i y).symm), fun t => ?_⟩
-    have hiso := nbhdIso_comp_equiv (consToInsertEquiv i) (hπ (fixCoordEquiv i x t))
-    have ht1 : Fin.append ![x] (fixCoordEquiv i x t) ∘ consToInsertEquiv i = t.val := by
-      ext j
-      simp only [Function.comp_apply, fin_append_apply]
-      rcases Fin.eq_self_or_eq_succAbove i j with hj | ⟨k', rfl⟩
-      · simp only [hj, consToInsertEquiv_self, Nat.zero_lt_one, dite_true]
-        exact t.property.symm
-      · simp only [consToInsertEquiv_succAbove]
-        split_ifs with hlt
-        · exact absurd hlt (by omega)
-        · exact congrArg (fun idx => t.val (i.succAbove idx))
-            (Fin.ext (Nat.add_sub_cancel k'.val 1))
-    have ht2 : Fin.append ![y] (π (fixCoordEquiv i x t)) ∘ consToInsertEquiv i =
-        ((fixCoordEquiv i y).symm (π (fixCoordEquiv i x t))).val := by
-      ext j
-      simp only [Function.comp_apply, fin_append_apply]
-      rcases Fin.eq_self_or_eq_succAbove i j with hj | ⟨k', rfl⟩
-      · simp only [hj, consToInsertEquiv_self, Nat.zero_lt_one, dite_true]
-        exact ((fixCoordEquiv i y).symm (π (fixCoordEquiv i x t))).property.symm
-      · simp only [consToInsertEquiv_succAbove]
-        split_ifs with hlt
-        · exact absurd hlt (by omega)
-        · have hk' : (⟨k'.val + 1 - 1, by omega⟩ : Fin (m' + 1)) = k' :=
-            Fin.ext (Nat.add_sub_cancel k'.val 1)
-          rw [hk']
-          exact (Fin.insertNth_apply_succAbove (α := fun _ => M) i y
-            (π (fixCoordEquiv i x t)) k').symm
-    simpa only [Equiv.trans_apply, ht1, ht2] using hiso
+  obtain ⟨π, hπ⟩ := NbhdIso.exists_append_tupleEquiv (by simpa only [Nat.add_sub_cancel] using h)
+  refine ⟨(fixCoordEquiv i x).trans (π.trans (fixCoordEquiv i y).symm), fun t => ?_⟩
+  have hiso := nbhdIso_comp_equiv (consToInsertEquiv i) (hπ (fixCoordEquiv i x t))
+  rw [append_consToInsertEquiv, append_consToInsertEquiv] at hiso
+  have hx : Fin.insertNth i x (fixCoordEquiv i x t) = t.val :=
+    congrArg Subtype.val ((fixCoordEquiv i x).symm_apply_apply t)
+  have hy : Fin.insertNth i y (π (fixCoordEquiv i x t)) =
+      ((fixCoordEquiv i y).symm (π (fixCoordEquiv i x t))).val := rfl
+  rw [hx, hy] at hiso
+  simpa only [Equiv.trans_apply] using hiso
 
 private theorem isGaifmanLocal_relDeg_eq_of_nbhdIso {k d : ℕ}
     {Q : ∀ (M : Type w) [L.Structure M], (Fin k → M) → Prop} (hQ : IsGaifmanLocalAt L d Q)
@@ -595,80 +549,31 @@ private theorem isGaifmanLocal_relDeg_eq_of_nbhdIso {k d : ℕ}
     (hxy : NbhdIso L (iterHanfRadius d (k - 1)) ![x] ![y]) :
     relDeg (Q M) i x = relDeg (Q M) i y := by
   obtain ⟨π, hπ⟩ := NbhdIso.exists_tupleEquiv i hxy
-  have hiff : ∀ t : {t : Fin k → M // t i = x}, Q M t.val ↔ Q M (π t).val :=
-    fun t => hQ M t.val (π t).val (hπ t)
-  refine Nat.card_congr ?_
-  exact
+  refine ENat.card_congr
     { toFun := fun t => ⟨(π ⟨t.val, t.property.2⟩).val,
-        ⟨(hiff ⟨t.val, t.property.2⟩).1 t.property.1, (π ⟨t.val, t.property.2⟩).property⟩⟩
+        (hQ M _ _ (hπ ⟨t.val, t.property.2⟩)).1 t.property.1, (π ⟨t.val, t.property.2⟩).property⟩
       invFun := fun t' => ⟨(π.symm ⟨t'.val, t'.property.2⟩).val,
-        ⟨(hiff (π.symm ⟨t'.val, t'.property.2⟩)).2
-          (by simpa only [Equiv.apply_symm_apply] using t'.property.1),
-          (π.symm ⟨t'.val, t'.property.2⟩).property⟩⟩
+        (hQ M _ _ (hπ _)).2 (by simpa only [Equiv.apply_symm_apply] using t'.property.1),
+        (π.symm ⟨t'.val, t'.property.2⟩).property⟩
       left_inv := fun t => Subtype.ext <| by
-        simpa only [Subtype.coe_eta] using congrArg Subtype.val
-          (π.symm_apply_apply ⟨t.val, t.property.2⟩)
+        simpa only [Subtype.coe_eta] using congrArg Subtype.val (π.symm_apply_apply _)
       right_inv := fun t' => Subtype.ext <| by
-        simpa only [Subtype.coe_eta] using congrArg Subtype.val
-          (π.apply_symm_apply ⟨t'.val, t'.property.2⟩) }
+        simpa only [Subtype.coe_eta] using congrArg Subtype.val (π.apply_symm_apply _) }
 
 private theorem ncard_ball_const_le {M : Type w} [L.Structure M] [Finite M] {l : ℕ}
-    (hdeg : HasBoundedGaifmanDegree L l M) (x : M) :
-    ∀ r : ℕ, (ball L (fun _ : Fin 1 => x) r).ncard ≤ (l + 1) ^ r
-  | 0 => by
-    have hball : ball L (fun _ : Fin 1 => x) 0 = {x} := Set.ext fun z => by
-      rw [mem_ball_const, Nat.cast_zero, nonpos_iff_eq_zero,
-        SimpleGraph.edist_eq_zero_iff, Set.mem_singleton_iff, eq_comm]
-    rw [hball, Set.ncard_singleton, pow_zero]
-  | r + 1 => by
-    classical
-    let step (y : ball L (fun _ : Fin 1 => x) r) : Set M :=
-      insert y.val ((gaifmanGraph L M).neighborSet y.val)
-    have hsub : ball L (fun _ : Fin 1 => x) (r + 1) ⊆ ⋃ y, step y := by
-      intro z hz
-      rw [mem_ball_const, SimpleGraph.edist_comm] at hz
-      have hne : (gaifmanGraph L M).edist z x ≠ ⊤ :=
-        ne_top_of_le_ne_top (ENat.natCast_ne_top _) hz
-      obtain ⟨w, hw⟩ := SimpleGraph.exists_walk_of_edist_ne_top hne
-      have hwlen : w.length ≤ r + 1 := by
-        rw [← Nat.cast_le (α := ℕ∞), hw]
-        exact hz
-      cases w with
-      | nil => exact Set.mem_iUnion.2 ⟨⟨x, mem_ball_self _ r 0⟩, Set.mem_insert _ _⟩
-      | @cons _ y _ hzy q =>
-        have hy : y ∈ ball L (fun _ : Fin 1 => x) r := by
-          rw [mem_ball_const, SimpleGraph.edist_comm]
-          have hq := SimpleGraph.edist_le q
-          have hlen : q.length ≤ r := by
-            simpa only [SimpleGraph.Walk.length_cons, Nat.add_le_add_iff_right] using hwlen
-          exact hq.trans (Nat.cast_le.2 hlen)
-        exact Set.mem_iUnion.2 ⟨⟨y, hy⟩, Set.mem_insert_iff.2 (.inr hzy.symm)⟩
-    have hstep : ∀ y : ball L (fun _ : Fin 1 => x) r, (step y).ncard ≤ l + 1 := fun y =>
-      ncard_insert_neighborSet_le hdeg y.val
-    have ih := ncard_ball_const_le hdeg x r
-    have : Fintype M := Fintype.ofFinite M
-    have hfinSub : (ball L (fun _ : Fin 1 => x) (r + 1)).toFinset ⊆
-        Finset.univ.biUnion fun y : ball L (fun _ : Fin 1 => x) r => (step y).toFinset := by
-      intro z hz
-      rw [Set.mem_toFinset] at hz
-      obtain ⟨y, hy⟩ := Set.mem_iUnion.1 (hsub hz)
-      exact Finset.mem_biUnion.2 ⟨y, Finset.mem_univ y, Set.mem_toFinset.2 hy⟩
-    calc (ball L (fun _ : Fin 1 => x) (r + 1)).ncard
-        = (ball L (fun _ : Fin 1 => x) (r + 1)).toFinset.card :=
-            Set.ncard_eq_toFinset_card' _
-      _ ≤ (Finset.univ.biUnion fun y : ball L (fun _ : Fin 1 => x) r =>
-            (step y).toFinset).card := Finset.card_le_card hfinSub
-      _ ≤ ∑ y : ball L (fun _ : Fin 1 => x) r, (step y).toFinset.card :=
-            Finset.card_biUnion_le
-      _ ≤ ∑ _y : ball L (fun _ : Fin 1 => x) r, (l + 1) := by
-            refine Finset.sum_le_sum fun y _ => ?_
-            rw [← Set.ncard_eq_toFinset_card']
-            exact hstep y
-      _ = (ball L (fun _ : Fin 1 => x) r).ncard * (l + 1) := by
-            simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul,
-              ← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
-      _ ≤ (l + 1) ^ r * (l + 1) := Nat.mul_le_mul_right _ ih
-      _ = (l + 1) ^ (r + 1) := (pow_succ (l + 1) r).symm
+    (hdeg : HasBoundedGaifmanDegree L l M) (x : M) (r : ℕ) :
+    (ball L ![x] r).ncard ≤ (l + 1) ^ r := by
+  classical
+  have : Fintype M := Fintype.ofFinite M
+  have hD : ∀ v : M, (gaifmanGraph L M).degree v ≤ l := fun v => by
+    rw [← SimpleGraph.card_neighborSet_eq_degree, ← Nat.card_eq_fintype_card]
+    exact ENat.toNat_le_of_le_natCast (hdeg v)
+  have hball : ball L ![x] r = ({v : M | (gaifmanGraph L M).edist x v ≤ r} : Finset M) := by
+    ext v
+    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, mem_ball,
+      Fin.exists_fin_one, Matrix.cons_val_zero]
+  rw [hball, Set.ncard_coe_finset]
+  exact SimpleGraph.card_edist_le_le hD x r
 
 private structure BoundedNbhdData (L : Language.{u, v}) (B : ℕ) : Type v where
   size : Fin (B + 1)
@@ -687,17 +592,17 @@ private instance finite_boundedNbhdData [Finite (Σ m, L.Relations m)] (B : ℕ)
   exact Finite.of_equiv _ E.symm
 
 private noncomputable def ballEquivFin {M : Type w} [L.Structure M] [Finite M] (r : ℕ) (x : M) :
-    ball L (fun _ : Fin 1 => x) r ≃ Fin (ball L (fun _ : Fin 1 => x) r).ncard :=
+    ball L ![x] r ≃ Fin (ball L ![x] r).ncard :=
   Finite.equivFinOfCardEq (by simp only [Nat.card_coe_set_eq])
 
 private noncomputable def boundedNbhdCode {M : Type w} [L.Structure M] [Finite M] {r l : ℕ}
     (hdeg : HasBoundedGaifmanDegree L l M) (x : M) : BoundedNbhdData L ((l + 1) ^ r) :=
   letI := Classical.propDecidable
-  let s : ℕ := (ball L (fun _ : Fin 1 => x) r).ncard
+  let s : ℕ := (ball L ![x] r).ncard
   have hs : s ≤ (l + 1) ^ r := ncard_ball_const_le hdeg x r
   let e := ballEquivFin (L := L) r x
   { size := ⟨s, Nat.lt_succ_of_le hs⟩
-    center := (e ⟨x, mem_ball_self _ r 0⟩).castLE (Nat.le_succ_of_le hs)
+    center := (e ⟨x, mem_ball_self ![x] r 0⟩).castLE (Nat.le_succ_of_le hs)
     rels := fun p t =>
       if h : ∀ j, (t j).val < s then RelMap p.2 (fun j => (e.symm ⟨(t j).val, h j⟩).val)
       else False }
@@ -707,68 +612,40 @@ private theorem nbhdIso_of_boundedNbhdCode_eq {M : Type w} [L.Structure M] [Fini
     (heq : boundedNbhdCode hdeg (r := r) x = boundedNbhdCode hdeg (r := r) y) :
     NbhdIso L r ![x] ![y] := by
   classical
-  have hx_eq : (![x] : Fin 1 → M) = fun _ => x := funext fun j => by fin_cases j; rfl
-  have hy_eq : (![y] : Fin 1 → M) = fun _ => y := funext fun j => by fin_cases j; rfl
-  rw [hx_eq, hy_eq]
-  let Sx := ball L (fun _ : Fin 1 => x) r
-  let Sy := ball L (fun _ : Fin 1 => y) r
-  have hsx : Sx.ncard ≤ (l + 1) ^ r := ncard_ball_const_le hdeg x r
   let ex := ballEquivFin (L := L) r x
   let ey := ballEquivFin (L := L) r y
-  have hsize : Sx.ncard = Sy.ncard := congrArg (fun d => d.size.val) heq
-  have hcenter : (ex ⟨x, mem_ball_self _ r 0⟩).val = (ey ⟨y, mem_ball_self _ r 0⟩).val :=
-    congrArg (fun d => d.center.val) heq
-  let fwd : Sx → Sy := fun u => ey.symm ⟨(ex u).val, hsize ▸ (ex u).isLt⟩
-  let bwd : Sy → Sx := fun v => ex.symm ⟨(ey v).val, hsize.symm ▸ (ey v).isLt⟩
-  let h : M → M := fun u => if hu : u ∈ Sx then (fwd ⟨u, hu⟩).val else y
-  have h_apply : ∀ u (hu : u ∈ Sx), h u = (fwd ⟨u, hu⟩).val := fun u hu => by
-    dsimp only [h]; split_ifs; rfl
-  refine nbhdIso_iff.2 ⟨h, ⟨⟨fun u hu => ?_, fun u₁ hu₁ u₂ hu₂ huv => ?_, fun v hv => ?_⟩,
-      fun i => ?_, fun {m} R t ht => ?_⟩⟩
-  · rw [h_apply u hu]
-    exact (fwd ⟨u, hu⟩).property
-  · rw [h_apply u₁ hu₁, h_apply u₂ hu₂] at huv
-    have hf : fwd ⟨u₁, hu₁⟩ = fwd ⟨u₂, hu₂⟩ := Subtype.ext huv
-    have h1 : ey (fwd ⟨u₁, hu₁⟩) = ey (fwd ⟨u₂, hu₂⟩) := congrArg ey hf
-    have h2 : ex ⟨u₁, hu₁⟩ = ex ⟨u₂, hu₂⟩ := by
-      apply Fin.ext
-      simpa only [fwd, Equiv.apply_symm_apply] using congrArg Fin.val h1
-    exact congrArg Subtype.val (ex.injective h2)
-  · refine ⟨(bwd ⟨v, hv⟩).val, (bwd ⟨v, hv⟩).property, ?_⟩
-    rw [h_apply (bwd ⟨v, hv⟩).val (bwd ⟨v, hv⟩).property]
-    have hinv : fwd (bwd ⟨v, hv⟩) = ⟨v, hv⟩ := by
-      apply ey.injective
-      apply Fin.ext
-      simp only [fwd, bwd, Equiv.apply_symm_apply]
-    exact congrArg Subtype.val hinv
-  · rw [h_apply x (mem_ball_self (fun _ : Fin 1 => x) r 0)]
-    have hpt : fwd ⟨x, mem_ball_self _ r 0⟩ = ⟨y, mem_ball_self _ r 0⟩ := by
-      apply ey.injective
-      apply Fin.ext
-      simpa only [fwd, Equiv.apply_symm_apply] using hcenter
-    exact congrArg Subtype.val hpt
-  · have hcomp : h ∘ t = fun j => (fwd ⟨t j, ht j⟩).val :=
-      funext fun j => h_apply (t j) (ht j)
-    rw [hcomp]
+  have hsize : (ball L ![x] r).ncard = (ball L ![y] r).ncard := congrArg (fun d => d.size.val) heq
+  let fwd : _ ≃ _ := (ex.trans (finCongr hsize)).trans ey.symm
+  let h : M → M := fun u => if hu : u ∈ ball L ![x] r then (fwd ⟨u, hu⟩).val else y
+  have h_apply (u) (hu : u ∈ ball L ![x] r) : h u = (fwd ⟨u, hu⟩).val := dite_eq_left hu
+  refine nbhdIso_iff.2 ⟨h, ⟨⟨fun u hu => (h_apply u hu).symm ▸ (fwd ⟨u, hu⟩).property,
+      fun u₁ hu₁ u₂ hu₂ huv => congrArg Subtype.val
+        (fwd.injective (Subtype.ext ((h_apply u₁ hu₁).symm.trans (huv.trans (h_apply u₂ hu₂))))),
+      fun v hv => ⟨(fwd.symm ⟨v, hv⟩).val, (fwd.symm ⟨v, hv⟩).property,
+        (h_apply _ (fwd.symm ⟨v, hv⟩).property).trans
+          (congrArg Subtype.val (fwd.apply_symm_apply ⟨v, hv⟩))⟩⟩,
+      fun i =>
+        (Fin.forall_fin_one (p := fun j => h (![x] j) = ![y] j)).2 ?_ i, fun {m} R t ht => ?_⟩⟩
+  · have hcenter : (ex ⟨x, mem_ball_self ![x] r 0⟩).val = (ey ⟨y, mem_ball_self ![y] r 0⟩).val :=
+      congrArg (fun d => d.center.val) heq
+    have hpt : fwd ⟨x, mem_ball_self ![x] r 0⟩ = ⟨y, mem_ball_self ![y] r 0⟩ :=
+      ey.injective (Fin.ext (by
+        simpa only [fwd, Equiv.trans_apply, Equiv.apply_symm_apply, finCongr_apply, Fin.val_cast]
+          using hcenter))
+    exact (h_apply x (mem_ball_self ![x] r 0)).trans (congrArg Subtype.val hpt)
+  · have hcomp : h ∘ t = fun j => (fwd ⟨t j, ht j⟩).val := funext fun j => h_apply (t j) (ht j)
     let u : Fin m → Fin ((l + 1) ^ r + 1) :=
-      fun j => (ex ⟨t j, ht j⟩).castLE (Nat.le_succ_of_le hsx)
-    have hu_x : ∀ j, (u j).val < Sx.ncard := fun j => (ex ⟨t j, ht j⟩).isLt
-    have hu_y : ∀ j, (u j).val < Sy.ncard := fun j => hsize ▸ hu_x j
+      fun j => (ex ⟨t j, ht j⟩).castLE (Nat.le_succ_of_le (ncard_ball_const_le hdeg x r))
     have hrel := congrArg (fun d => d.rels ⟨m, R⟩ u) heq
+    have hu_x : ∀ j, (u j).val < (ball L ![x] r).ncard := fun j => (ex ⟨t j, ht j⟩).isLt
+    have hu_y : ∀ j, (u j).val < (ball L ![y] r).ncard := fun j => hsize ▸ hu_x j
     dsimp only [boundedNbhdCode] at hrel
-    have hrel_pos : RelMap R (fun j => (ex.symm ⟨(u j).val, hu_x j⟩).val) =
-        RelMap R (fun j => (ey.symm ⟨(u j).val, hu_y j⟩).val) := by
-      have hu_x' : ∀ j, (u j).val < (ball L (fun _ : Fin 1 => x) r).ncard := hu_x
-      have hu_y' : ∀ j, (u j).val < (ball L (fun _ : Fin 1 => y) r).ncard := hu_y
-      split_ifs at hrel
-      exact hrel
-    have hlhs : (fun j => (ex.symm ⟨(u j).val, hu_x j⟩).val) = t := funext fun j => by
-      have hsub : (⟨(u j).val, hu_x j⟩ : Fin Sx.ncard) = ex ⟨t j, ht j⟩ := Fin.ext rfl
-      rw [hsub, ex.symm_apply_apply]
-    have hrhs : (fun j => (ey.symm ⟨(u j).val, hu_y j⟩).val) =
-        fun j => (fwd ⟨t j, ht j⟩).val := rfl
-    rw [hlhs, hrhs] at hrel_pos
-    exact (Eq.to_iff hrel_pos).symm
+    rw [dite_eq_left hu_x, dite_eq_left hu_y] at hrel
+    have hlhs : (fun j => (ex.symm ⟨(u j).val, hu_x j⟩).val) = t :=
+      funext fun j => congrArg Subtype.val (ex.symm_apply_apply ⟨t j, ht j⟩)
+    rw [hlhs] at hrel
+    rw [hcomp]
+    exact (Eq.to_iff hrel).symm
 
 /-- **Bounded number of degrees property for Gaifman-local queries**
 ([Libkin, Theorem 4.17][Libkin2004]): every Gaifman-local query over a vocabulary with finitely
@@ -783,7 +660,7 @@ theorem IsGaifmanLocalAt.hasBNDP [Finite (Σ m, L.Relations m)] {k d : ℕ}
   have hG : HasBoundedGaifmanDegree L B M := hB M hdeg
   let code : M → BoundedNbhdData L ((B + 1) ^ r) := boundedNbhdCode hG
   let img := {b : BoundedNbhdData L ((B + 1) ^ r) // ∃ x : M, code x = b}
-  let g : Fin k × img → ℕ := fun p => relDeg (Q M) p.1 (Classical.choose p.2.property)
+  let g : Fin k × img → ℕ∞ := fun p => relDeg (Q M) p.1 (Classical.choose p.2.property)
   have hsub : degreeSet (Q M) ⊆ Set.range g := by
     rintro _ ⟨i, x, rfl⟩
     have hx : ∃ x' : M, code x' = code x := ⟨x, rfl⟩
