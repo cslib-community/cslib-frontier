@@ -62,7 +62,7 @@ private def oneSubCallComp : PushComponent callPortSig :=
     | true, true => (.emit false inp.2, false)
 
 private theorem oneSubCallComp_cascadeBounded : oneSubCallComp.CascadeBounded callSpec 1 := by
-  refine ⟨fun k s => s = false → 1 ≤ k, fun _ h0 => ?_, fun hle h hs => (h hs).trans hle, ?_⟩
+  refine ⟨fun k s => s = false → 1 ≤ k, fun _ h0 => ?_, ?_⟩
   · simp only [oneSubCallComp, PushComponent.ofPure, ProbComp.eval_pure] at h0
     have hEq := (PMF.mem_support_pure_iff _ _).mp h0
     subst hEq
@@ -296,5 +296,33 @@ example (b : Bool) :
     ProbComp.eval_pure] at h₂
   rcases (PMF.mem_support_pure_iff _ _).mp h₂ with ⟨rfl, rfl⟩
   exact Finset.mem_insert_self _ _
+
+/-! ### 4. Port duality, `SubToken` round-trips, and `.yield` early exit -/
+
+example (b : Bool) :
+    let tok : SubToken (fun _ : PairRole => callPortSig) := ⟨.outer, ⟨false, b⟩⟩
+    unitBoolSig.dual.dual = unitBoolSig ∧
+    SubToken.ofActiveToken? (tok.toActiveToken unitBoolSig.dual) = some tok ∧
+    SubToken.ofActiveToken? (ActiveToken.ofDest (pairSubWiring.fromSub .outer false) b) = none ∧
+    SubToken.ofActiveToken? (ActiveToken.ofDest (pairSubWiring.fromSub .outer true) b) =
+      some ⟨.inner, ⟨false, b⟩⟩ :=
+  ⟨PortSig.dual_dual unitBoolSig,
+    SubToken.ofActiveToken?_toActiveToken unitBoolSig.dual _,
+    SubToken.ofActiveToken?_ofDest (pairSubWiring.fromSub .outer false) b,
+    SubToken.ofActiveToken?_ofDest (pairSubWiring.fromSub .outer true) b⟩
+
+private def yieldSubComp : PairRole → PushComponent callPortSig
+  | .outer => PushComponent.stateless fun _ => .yield
+  | .inner => triLeafComp
+
+example (b : Bool) :
+    let cs₀ : SubCompState yieldSubComp := ⟨fun | .outer => () | .inner => (), ∅⟩
+    SubExitsWithin yieldSubComp pairSubWiring (fun cs => cs.halted = ∅) 1
+      ⟨.outer, ⟨false, b⟩⟩ cs₀ := by
+  intro cs₀
+  refine SubExitsWithin.step (Finset.notMem_empty _) fun out s h => ?_
+  simp only [yieldSubComp, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure] at h
+  rcases (PMF.mem_support_pure_iff _ _).mp h with ⟨rfl, rfl⟩
+  rfl
 
 end CslibFrontierTests.Crypto.UCTypedPushBurstExit

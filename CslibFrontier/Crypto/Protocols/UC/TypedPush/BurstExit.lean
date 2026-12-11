@@ -54,8 +54,8 @@ specialization, and subsystem encapsulation consumers are tracked in `#8377`.
 ## Interface lemmas
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.SubToken.ofActiveToken?_toActiveToken`,
-  `SubToken.toActiveToken_ofDest_toNode`, `SubToken.ofActiveToken?_ofDest`: `ActiveToken` and
-  `ActiveToken.ofDest` bridge lemmas for `SubToken` and `WireDest`.
+  `SubToken.ofActiveToken?_ofDest`: `ActiveToken` and `ActiveToken.ofDest` bridge lemmas for
+  `SubToken` and `WireDest`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.SubExitsWithin.of_mem_halted`,
   `SubExitsWithin.step`: halted-node and single-step constructors for `SubExitsWithin`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.PushComponent.cascadeBounded_leaf`: zero-budget
@@ -121,12 +121,6 @@ structure SubToken {Sub : Type} (subSig : Sub → PortSig) : Type where
 @[simp] theorem SubToken.ofActiveToken?_toActiveToken {Sub : Type} {subSig : Sub → PortSig}
     (envSig : PortSig) (tok : SubToken subSig) :
     SubToken.ofActiveToken? (tok.toActiveToken envSig) = some tok := rfl
-
-@[simp] theorem SubToken.toActiveToken_ofDest_toNode {Sub : Type} {envSig : PortSig}
-    {subSig : Sub → PortSig} {M : Type} {dst : Sub} {q : (subSig dst).InPort}
-    {heq : (subSig dst).inMsg q = M} {msg : M} :
-    (⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ : SubToken subSig).toActiveToken envSig =
-      ActiveToken.ofDest (.toNode dst q heq : WireDest envSig subSig M) msg := rfl
 
 @[simp] theorem SubToken.ofActiveToken?_ofDest {Sub : Type} {envSig : PortSig}
     {subSig : Sub → PortSig} {M : Type} (dest : WireDest envSig subSig M) (msg : M) :
@@ -239,7 +233,6 @@ either consume `1` round budget (`1 ≤ k ∧ Inv (k - 1) s'`) when issuing a su
     (spec : CascadeSpec sig) (t : ℕ) : Prop :=
   ∃ Inv : ℕ → C.State → Prop,
     (∀ s₀ ∈ C.init.eval.support, Inv t s₀) ∧
-    (∀ {k₁ k₂ s}, k₁ ≤ k₂ → Inv k₁ s → Inv k₂ s) ∧
     (∀ {k s inp out s'}, Inv k s → (out, s') ∈ (C.handle inp s).eval.support →
       if spec.isReplyIn inp.1 then
         match out with
@@ -250,7 +243,7 @@ either consume `1` round budget (`1 ≤ k ∧ Inv (k - 1) s'`) when issuing a su
 /-- Every `PushComponent` is trivially `CascadeBounded (leafCascadeSpec sig) 0`. -/
 theorem PushComponent.cascadeBounded_leaf {sig : PortSig} (C : PushComponent sig) :
     C.CascadeBounded (leafCascadeSpec sig) 0 :=
-  ⟨fun _ _ => True, fun _ _ => trivial, fun _ h => h, fun _ _ => trivial⟩
+  ⟨fun _ _ => True, fun _ _ => trivial, fun _ _ => trivial⟩
 
 /-- Internal subsystem wiring respects `rank` and `specs`: every `.toNode` edge from a sub-call
 port targets a strictly lower-ranked trigger port, and every `.toNode` edge from a return port
@@ -635,7 +628,7 @@ theorem subExitsWithin_of_subReactiveWiring {Sub : Type} [DecidableEq Sub] [Fint
     ∃ Inv : SubCompState sub → Prop,
       (∀ nSub, (∀ i, nSub i ∈ (sub i).init.eval.support) → Inv ⟨nSub, ∅⟩) ∧
       (∀ tok cs, Inv cs → SubExitsWithin sub Wsub Inv (reactiveBurstFuel rank t R) tok cs) := by
-  choose Inv h0 _ hStep using hComp
+  choose Inv h0 hStep using hComp
   let cw : SubCascadeWitness sub Wsub specs rank t := ⟨Inv, fun i => hStep i, hW⟩
   refine ⟨SubRankInv cw R,
     fun nSub hn i _ => ⟨t i, le_rfl, h0 i _ (hn i)⟩,
