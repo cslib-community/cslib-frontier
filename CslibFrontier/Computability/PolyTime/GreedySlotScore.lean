@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.D
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 public import CslibFrontier.Foundations.Combinatorics.GreedySchedules
 public import CslibFrontier.Foundations.Data.Nat.Radix
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -624,7 +625,7 @@ private theorem computableInPolyTime_binary_max1 {γ : Type} {encIn : γ ↪ Lis
   · simp only [hpos.ne', ↓reduceIte]; omega
 
 /-- Encoding of an optional binary-digit schedule word: empty word for `none`, or a leading `true`
-tag bit followed by the framed binary-digit list `encList encNat` for `some`. -/
+tag bit followed by `encList encNat` (the concatenation of framed binary digits) for `some`. -/
 abbrev encPartialWord : Option (List ℕ) ↪ List Bool :=
   encSilentOption (encList encNat)
 
@@ -1036,28 +1037,6 @@ theorem length_encSlotSelectState_run_le (n Q r C : ℕ) (edges : List (ℕ × �
     encStreamSlotInFields, length_encProd, hp.1, hp.2.1, hp.2.2]
   linarith
 
-private theorem list_set_eq_range_map {α : Type*} (d : α) (l : List α) (i : ℕ) (val : α) :
-    l.set i val =
-      (List.range l.length).map fun k => if decide (i = k) then val else l.getD k d := by
-  apply List.ext_getElem (by simp only [List.length_set, List.length_map, List.length_range])
-  intro k hk _; have hkl : k < l.length := by simpa only [List.length_set] using hk
-  rw [List.getElem_set, List.getElem_map, List.getElem_range, List.getD_eq_getElem l d hkl]
-  by_cases hik : i = k <;>
-    simp only [hik, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
-
-@[local fun_prop]
-private theorem computableInPolyTime_listSet {α γ : Type} [Inhabited α] {encA : α ↪ List Bool}
-    {encIn : γ ↪ List Bool} {i : γ → ℕ} {val : γ → α} {l : γ → List α}
-    (hi : ComputableInPolyTime i encIn encUnary)
-    (hval : ComputableInPolyTime val encIn encA)
-    (hl : ComputableInPolyTime l encIn (encList encA)) :
-    ComputableInPolyTime (fun x => (l x).set (i x) (val x)) encIn (encList encA) := by
-  have h : ComputableInPolyTime
-      (fun x => (List.range (l x).length).map fun k =>
-        if decide (i x = k) then val x else (l x).getD k default)
-      encIn (encList encA) := by fun_prop
-  exact h.of_enc_eq fun x => by rw [list_set_eq_range_map default (l x) (i x) (val x)]
-
 /-- `updateSlotSchedules` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_updateSlotSchedules :
     ComputableInPolyTime
@@ -1152,18 +1131,16 @@ theorem streamBestSlotCertificate_factorTimePolySpace :
     fun _ => by dsimp only [streamSlotCount]; omega).comp_ofPolyTime
     (fun _ => Nat.succ_pos _) computableInPolyTime_extractBestSlotWord).congr _
   let L := (encStreamSlotIn ⟨⟨⟨n, Q⟩, ⟨r, C⟩, edges⟩, slot, scheds⟩).length
-  have hed : edges.length ≤ (encList (encProd encNat encNat) edges).length := by
-    rw [length_encList]; generalize edges = l; induction l with
-    | nil => simp only [List.length_nil, List.map_nil, List.sum_nil, le_rfl]
-    | cons _ _ ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
+  have hed := length_le_length_encList (encProd encNat encNat) edges
   have hL : n ≤ L ∧ Q ≤ L ∧ (encNat r).length ≤ L ∧ (encNat C).length ≤ L ∧ edges.length ≤ L := by
     simp only [L, encStreamSlotIn_apply, encStreamSlotInFields, encScoreParams_apply,
       encScoreParamsFields, encScoreDims_apply, encScoreDimsFields, encLabelBounds_apply,
       encLabelBoundsFields, length_encProd, encUnary_apply, List.length_replicate]
     exact ⟨by omega, by omega, by omega, by omega, by omega⟩
-  have hsz {x : ℕ} (hx : x ≤ L) : (encNat x).length ≤ L := by
-    rw [encNat_apply, Nat.size_eq_bits_len]; exact (Nat.size_le_self x).trans hx
-  have := hsz hL.1; have := hsz hL.2.1; have := hsz hL.2.2.2.2; have := hL.2.2.2.1
+  have := (length_encNat_le_self n).trans hL.1
+  have := (length_encNat_le_self Q).trans hL.2.1
+  have := (length_encNat_le_self edges.length).trans hL.2.2.2.2
+  have := hL.2.2.2.1
   have := Nat.mul_le_mul_left 8 (Nat.mul_le_mul hL.2.1 hL.2.2.1)
   have hst := length_encSlotSelectState_run_le n Q r C edges scheds slot hj
   rw [length_encProd] at hst; dsimp only [streamSlotInit, bFull]; nlinarith

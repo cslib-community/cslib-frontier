@@ -618,10 +618,10 @@ theorem length_encPartialSchedules_le {n m Q r : ℕ} {scheds : PartialSchedules
       2 * (n + m) * (2 * Q * (2 * (encNat r).length + 1) + 3) + 1 := by
   have hlist {L : List (Option (List ℕ))} {N : ℕ} (hN : L.length = N)
       (hw : ∀ o ∈ L, ∀ w, o = some w → w.length = Q ∧ ∀ x ∈ w, x < max r 1) :
-      (encList (encSilentOption (encList encNat)) L).length ≤
+      (encList encPartialWord L).length ≤
         N * (2 * Q * (2 * (encNat r).length + 1) + 3) := by
     rw [length_encList, ← hN]
-    have hle : ∀ x ∈ L.map (fun o => 2 * (encSilentOption (encList encNat) o).length + 1),
+    have hle : ∀ x ∈ L.map (fun o => 2 * (encPartialWord o).length + 1),
         x ≤ 2 * Q * (2 * (encNat r).length + 1) + 3 := by
       intro x hx; obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hx; cases o with
       | none => enc_len
@@ -633,8 +633,8 @@ theorem length_encPartialSchedules_le {n m Q r : ℕ} {scheds : PartialSchedules
       List.sum_le_length_nsmul _ (2 * Q * (2 * (encNat r).length + 1) + 3) hle
   rw [encPartialSchedules_apply, encPartialSchedulesFields, length_encProd]
   have hb1 := hlist h1 hw1; have hb2 := hlist h2 hw2
-  calc 2 * (encList (encSilentOption (encList encNat)) scheds.varSched).length + 1 +
-        (encList (encSilentOption (encList encNat)) scheds.facSched).length
+  calc 2 * (encList encPartialWord scheds.varSched).length + 1 +
+        (encList encPartialWord scheds.facSched).length
       ≤ 2 * (n * (2 * Q * (2 * (encNat r).length + 1) + 3)) + 1 +
           m * (2 * Q * (2 * (encNat r).length + 1) + 3) := by omega
     _ = (2 * n + m) * (2 * Q * (2 * (encNat r).length + 1) + 3) + 1 := by ring
