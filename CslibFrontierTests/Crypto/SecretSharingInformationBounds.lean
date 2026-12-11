@@ -34,6 +34,11 @@ instances:
    `AccessScheme`s (`AccessScheme.csirmaz_exists_large_share`).
 3. Csirmaz's universal Shannon ceiling (`csirmaz_shannon_upper_bound`) instantiated on the
    nontrivial 3-party additive access structure `additiveAccessStructure 2`.
+4. Sub-alphabet `AccessScheme` boundary witness (`ZMod 4` shares for `ZMod 5` secrets forcing
+   `sources = ∅` via `card_le_share_of_essential_party` /
+   `card_le_share_of_additiveAccessStructure`), uniform additive entropy identities
+   (`entropy_additiveUniform_shareDist`, `entropy_additiveUniform_viewDist_of_ne_univ`), and
+   `additiveAccessStructure_ne_threshold_of_le` (`m = 2, t = 2`).
 -/
 namespace CslibFrontierTests.Crypto.SecretSharingInformationBounds
 
@@ -124,6 +129,83 @@ example :
     rw [additiveAccessStructure_authorized_iff]
     decide
   simpa using csirmaz_shannon_upper_bound (by decide : 0 < 3) hnt
+
+/-- Explicit sub-alphabet `AccessScheme` (`Secret = ZMod 5`, `Share = ZMod 4`) realizing
+`additiveAccessStructure 2` by encoding `s.val` into `(s.val / 2, s.val % 2)`, forcing
+`sources = ∅` vacuously. -/
+private def subAlphabetAdditiveScheme : AccessScheme (ZMod 5) Unit (Fin 3) (fun _ => ZMod 4) where
+  access := additiveAccessStructure 2
+  sources := ∅
+  share _ s j :=
+    if j = 0 then ((s.val / 2 : ℕ) : ZMod 4)
+    else if j = 1 then ((s.val % 2 : ℕ) : ZMod 4)
+    else 0
+  reconstruct s v :=
+    if h : (0 : Fin 3) ∈ s ∧ (1 : Fin 3) ∈ s then
+      ((2 * (v ⟨0, h.1⟩).val + (v ⟨1, h.2⟩).val : ℕ) : ZMod 5)
+    else 0
+  correct _ secret s hs := by
+    rw [additiveAccessStructure_authorized_iff] at hs
+    subst hs
+    simp only [Finset.mem_univ, and_self, ↓reduceDIte]
+    fin_cases secret <;> rfl
+  view_indist _ hP := absurd hP (Set.notMem_empty _)
+
+/-- `subAlphabetAdditiveScheme` witnesses that `sources = ∅` admits a universally correct
+sub-alphabet `additiveAccessStructure 2` scheme over `(ZMod 5, ZMod 4)`, whereas any such scheme
+(or general essential-party scheme over `(ZMod 5, ZMod 4)`) has `sources = ∅`; by contrast,
+`additiveUniformAccessScheme 2 (ZMod 5)` has nonempty sources and attains exact size equality. -/
+example :
+    subAlphabetAdditiveScheme.access = additiveAccessStructure 2 ∧
+    subAlphabetAdditiveScheme.sources = ∅ ∧
+    (∀ scheme : AccessScheme (ZMod 5) Unit (Fin 3) (fun _ => ZMod 4),
+      scheme.access = additiveAccessStructure 2 → scheme.sources = ∅) ∧
+    (∀ scheme : AccessScheme (ZMod 5) Unit (Fin 3) (fun _ => ZMod 4),
+      ¬ scheme.access.authorized {0, 1} → scheme.access.authorized (insert 2 {0, 1}) →
+        scheme.sources = ∅) ∧
+    ((additiveUniformAccessScheme 2 (ZMod 5)).sources.Nonempty ∧
+      Fintype.card (ZMod 5) ≤ Fintype.card (ZMod 5) ∧
+      Fintype.card (ZMod 5) = 5) := by
+  refine ⟨rfl, rfl, fun scheme hacc => ?_, fun scheme hs_priv hs_auth => ?_,
+    ⟨_, Set.mem_singleton _⟩,
+    card_le_share_of_additiveAccessStructure (additiveUniformAccessScheme 2 (ZMod 5)) rfl
+      ⟨_, Set.mem_singleton _⟩ 0, by simp⟩
+  · by_contra hne
+    have hcard := card_le_share_of_additiveAccessStructure scheme hacc
+      (Set.ne_empty_iff_nonempty.mp hne) 0
+    simp only [ZMod.card] at hcard
+    omega
+  · by_contra hne
+    obtain ⟨P, hP⟩ := Set.ne_empty_iff_nonempty.mp hne
+    have hcard := scheme.card_le_share_of_essential_party hP hs_priv hs_auth
+    simp only [ZMod.card] at hcard
+    omega
+
+/-- Concrete `3`-of-`3` (`ZMod 5`) threshold separation (`m = 2, t = 2`) and exact additive
+Shannon-entropy progression across `∅`, `{1}`, `{0, 1}`, and `shareDist`. -/
+example (secret : ZMod 5) :
+    additiveAccessStructure 2 ≠ AccessStructure.threshold (Fin 3) 2 ∧
+    entropy ((additiveUniformAccessScheme 2 (ZMod 5)).viewDist
+        (uniformOfFintype (Fin 2 → ZMod 5)) ∅ secret) = 0 ∧
+    entropy ((additiveUniformAccessScheme 2 (ZMod 5)).viewDist
+        (uniformOfFintype (Fin 2 → ZMod 5)) {1} secret) + Real.logb 2 5 =
+      entropy ((additiveUniformAccessScheme 2 (ZMod 5)).shareDist
+        (uniformOfFintype (Fin 2 → ZMod 5)) secret) ∧
+    entropy ((additiveUniformAccessScheme 2 (ZMod 5)).viewDist
+        (uniformOfFintype (Fin 2 → ZMod 5)) {0, 1} secret) =
+      entropy ((additiveUniformAccessScheme 2 (ZMod 5)).shareDist
+        (uniformOfFintype (Fin 2 → ZMod 5)) secret) := by
+  have hshare : entropy ((additiveUniformAccessScheme 2 (ZMod 5)).shareDist
+      (uniformOfFintype (Fin 2 → ZMod 5)) secret) = 2 * Real.logb 2 5 := by
+    rw [entropy_additiveUniform_shareDist]
+    simp
+  refine ⟨additiveAccessStructure_ne_threshold_of_le (m := 2) (t := 2) le_rfl, ?_, ?_, ?_⟩
+  · rw [entropy_additiveUniform_viewDist_of_ne_univ 2 (ZMod 5) (s := ∅) (by decide)]
+    simp
+  · rw [entropy_additiveUniform_viewDist_of_ne_univ 2 (ZMod 5) (s := {1}) (by decide), hshare]
+    simp [two_mul]
+  · rw [entropy_additiveUniform_viewDist_of_ne_univ 2 (ZMod 5) (s := {0, 1}) (by decide), hshare]
+    simp
 
 end CslibFrontierTests.Crypto.SecretSharingInformationBounds
 
