@@ -39,12 +39,14 @@ and `CslibFrontier.Crypto.Protocols.UC.MultiSession`) to explicit resource-index
    `composeMulti_concrete_to_emulates`):** equivalence with polynomial multi-session UC emulation,
    routed through the single-session bridge `emulatesDummyWithin_of_game`
    (`CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`).
-4. **Sharpness of the `m * ε` hybrid factor (`bernInitProto`, `falseInitProto`, `orMultiHybrid`,
-   `orMultiEnv`, `advantage_composeMulti_bernInit_eq`, `not_composeMulti_factor_lt`):** `m`
-   independent sessions of a `1`-party protocol sampling a `1 / 2 ^ L` trigger coin in `init` are
+4. **Sharpness of the `m * ε` hybrid factor (`bernInitProto`,
+   `advantage_composeMulti_bernInit_eq`, `not_composeMulti_factor_lt`):** `m` independent sessions
+   of a `1`-party protocol sampling a `1 / 2 ^ L` trigger coin in `init` are
    `1 / 2 ^ L`-indistinguishable in one session, yet any honest `orMultiHybrid m` polling all `m`
    sessions exhibits distinguishing advantage `1 - (1 - 1 / 2 ^ L) ^ m` against every (even
-   unbounded) simulator `S`, refuting every factor `c < m` in place of `m`.
+   unbounded) simulator `S`, refuting every factor `c < m` in place of `m`. The ideal protocol
+   `falseInitProto`, the caller hybrid `orMultiHybrid` and the environment `orMultiEnv` are the
+   shared OR-hybrid family of `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`.
 
 ## Model and scope
 
@@ -60,9 +62,9 @@ execution path.
 * `Cslib.Crypto.Protocols.UC.ucMultiSimBound`,
   `Cslib.Crypto.Protocols.UC.ucSessionHopBound`: concrete multi-session simulator and single-hop
   environment call-budget formulas.
-* `Cslib.Crypto.Protocols.UC.bernInitProto`, `Cslib.Crypto.Protocols.UC.falseInitProto`,
-  `Cslib.Crypto.Protocols.UC.orMultiHybrid`, `Cslib.Crypto.Protocols.UC.orMultiEnv`: concrete
-  `m`-session sharpness protocols, caller hybrid, and `1`-query environment.
+* `Cslib.Crypto.Protocols.UC.bernInitProto`: concrete `m`-session sharpness protocol, an
+  instance of `coinOutputProto` from the shared OR-hybrid family in
+  `CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete`.
 
 ## Main results
 

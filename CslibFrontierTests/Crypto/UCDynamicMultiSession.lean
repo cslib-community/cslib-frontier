@@ -9,8 +9,6 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
-import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
-import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -933,69 +931,21 @@ example :
 /-! ### Concrete call budgets, composed upper bounds, and OR-hybrid sharpness witnesses -/
 
 open scoped NNReal in
-/-- `hetSessionRouter_isBounded` sums non-uniform session budgets `![1, 2]` to `3 < 2 * 2`,
-`composeHetFamily_isBounded` matches `ucAbsorbBound 3 2`, and
-`composeFamily_coinOutput_emulatesDummyWithin` composes nontrivial per-session rational coins
+/-- `composeFamily_coinOutput_emulatesDummyWithin` composes nontrivial per-session rational coins
 `1 / 10` and `3 / 10` into the `EmulatesDummyWithin` upper bound `1 / 10 + 3 / 10`. -/
 example :
-    (hetSessionRouter (C := ∅) fun j : Fin 2 =>
-        coinOutputProto (In := Unit) (NQ := Unit)
-          (ProbComp.sampleBinaryNat (if j = 0 then 1 else 2) |>.map (· == 0)) 0 ∅).IsBounded
-        3 ∧
-      (composeHetFamily (orMultiHybrid 2)
-        (fun j : Fin 2 => coinOutputProto (In := Unit) (NQ := Unit)
-          (ProbComp.sampleBinaryNat (if j = 0 then 1 else 2) |>.map (· == 0))) 0 ∅).IsBounded
-        (ucAbsorbBound 3 2) ∧
-      EmulatesDummyWithin
-        (composeFamily (orMultiHybrid 2) fun j : Fin 2 =>
-          coinOutputProto (In := Unit) (NQ := Unit)
-            (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)))
-        (composeFamily (orMultiHybrid 2) fun _ => falseInitProto (In := Unit) (NQ := Unit))
-        (Polynomial.C 2 * 1 + 1)
-        (fun _ _ =>
-          ((ProbComp.bernoulliRat (1 / 10)).eval true).toNNReal +
-            ((ProbComp.bernoulliRat (3 / 10)).eval true).toNNReal) := by
-  let coin : Fin 2 → ProbComp Bool := fun j =>
-    ProbComp.sampleBinaryNat (if j = 0 then 1 else 2) |>.map (· == 0)
-  have hcoin : ∀ j : Fin 2, OracleComp.IsQueryBounded (coin j) (if j = 0 then 1 else 2) :=
-    fun j => by
-    dsimp only [coin, ProbComp.sampleBinaryNat]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr <|
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr <| by
-        simpa only [Nat.mul_one] using
-          BitString.isCostBounded_sampleList (fun _ => 1) (if j = 0 then 1 else 2)
-  have hσ : ∀ j : Fin 2,
-      (coinOutputProto (In := Unit) (NQ := Unit) (coin j) 0 ∅).IsBounded
-        (![1, 2] j) := fun j =>
-    (coinOutputProto_isBounded (hcoin j) 0 ∅).mono (by fin_cases j <;> simp)
-  have hrouter :
-      (hetSessionRouter (C := ∅) fun j : Fin 2 =>
-        coinOutputProto (In := Unit) (NQ := Unit) (coin j) 0 ∅).IsBounded 3 := by
-    simpa [Fin.sum_univ_two] using hetSessionRouter_isBounded (C := ∅) hσ
-  have hcomp :
-      (composeHetFamily (orMultiHybrid 2)
-        (fun j : Fin 2 => coinOutputProto (In := Unit) (NQ := Unit) (coin j)) 0 ∅).IsBounded
-        (ucAbsorbBound 3 2) := by
-    simpa [Fin.sum_univ_two] using
-      composeHetFamily_isBounded (orMultiHybrid_isBounded 2 0 ∅) hσ
-  have hrat : ∀ j : Fin 2,
-      OracleComp.IsQueryBounded (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)) 1 :=
-    fun j => by
-      dsimp only [ProbComp.bernoulliRat]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
-  have hE : EmulatesDummyWithin
+    EmulatesDummyWithin
       (composeFamily (orMultiHybrid 2) fun j : Fin 2 =>
         coinOutputProto (In := Unit) (NQ := Unit)
           (ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)))
       (composeFamily (orMultiHybrid 2) fun _ => falseInitProto (In := Unit) (NQ := Unit))
-      (Polynomial.C 2 * 1 + 1)
+      (Polynomial.C 2 + 1)
       (fun _ _ =>
         ((ProbComp.bernoulliRat (1 / 10)).eval true).toNNReal +
           ((ProbComp.bernoulliRat (3 / 10)).eval true).toNNReal) := by
-    simpa [Fin.sum_univ_two] using composeFamily_coinOutput_emulatesDummyWithin
-      (fun j : Fin 2 => ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10)) hrat
-  exact ⟨hrouter, hcomp, hE⟩
+  simpa [Fin.sum_univ_two] using composeFamily_coinOutput_emulatesDummyWithin
+    (fun j : Fin 2 => ProbComp.bernoulliRat (if j = 0 then 1 / 10 else 3 / 10))
+    (fun _ => isQueryBounded_bernoulliRat _)
 
 open scoped NNReal in
 private theorem bernoulliRat_eval_true_toNNReal {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
@@ -1153,7 +1103,7 @@ example
           (composeFamily (orMultiHybrid 3) fun j =>
             coinOutputProto (In := Unit) (NQ := Unit) (coin j))
           (composeFamily (orMultiHybrid 3) fun _ => falseInitProto (In := Unit) (NQ := Unit))
-          (Polynomial.C 3 * 1 + 1) (fun _ _ => ∑ j : Fin 3, ε j) ∧
+          (Polynomial.C 3 + 1) (fun _ _ => ∑ j : Fin 3, ε j) ∧
         ∀ S', ¬ Game.IndistinguishableWithin
           (ucDummyGame (composeFamily (orMultiHybrid 3) fun j =>
             coinOutputProto (In := Unit) (NQ := Unit) (coin j)))

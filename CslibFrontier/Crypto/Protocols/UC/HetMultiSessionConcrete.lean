@@ -16,26 +16,20 @@ import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
 import CslibFrontier.Probability.PMF.Bool
 
 /-!
-# Concrete Call Budgets and Heterogeneous OR-Hybrid Sharpness for Multi-Session UC
+# Heterogeneous OR-Hybrid Sharpness for Multi-Session UC
 
 This module is **original library infrastructure** complementing
-`CslibFrontier.Crypto.Protocols.UC.HetMultiSession`:
-
-1. **Pointwise natural call-budget bounds**: pointwise-at-`(κ, C)` `Machine.IsBounded` budgets
-   for `hetSessionRouter` (`∑ j, bσ j`, strictly tighter than uniform `m * sup` for non-uniform
-   sessions, via `SSP.isBounded_parFinDep_sum`) and `composeHetFamily`
-   (`ucAbsorbBound (∑ j, bσ j) bρ`) in terms of explicit `bρ` and `bσ : Fin m → ℕ`.
-2. **Unified OR-hybrid sharpness family (`coinOutputProto`, `falseInitProto`, `orMultiHybrid`,
-   `orMultiEnv`)**: a single `1`-party Boolean OR-hybrid witness shared with
-   `CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete`. Each session samples an arbitrary
-   coin `coin j : ProbComp Bool` (in particular rational coins `ProbComp.bernoulliRat (w j / N)`
-   with no ignored proof arguments), satisfies `EmulatesDummyWithin` against `falseInitProto`
-   with error `(coin j).eval true`, composes under `EmulatesDummyWithin.composeFamily` to upper
-   bound `∑ j, (coin j).eval true`, attains exact multi-session advantage
-   `1 - ∏ j, (1 - (coin j).eval true)` against **every** simulator `S`, satisfies Bonferroni
-   bracketing via `MvPolynomial.one_sub_sum_le_prod_one_sub` and
-   `MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`, and refutes every sub-unit factor
-   `c < 1` on the composed sum bound for arbitrary nonnegative rational weight profiles `w`.
+`CslibFrontier.Crypto.Protocols.UC.MultiSession`: a unified OR-hybrid sharpness family
+(`coinOutputProto`, `falseInitProto`, `orMultiHybrid`, `orMultiEnv`), a single `1`-party Boolean
+OR-hybrid witness shared with `CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete`. Each
+session samples an arbitrary coin `coin j : ProbComp Bool` (in particular rational coins
+`ProbComp.bernoulliRat (w j / N)`), satisfies `EmulatesDummyWithin` against `falseInitProto` with
+error `(coin j).eval true`, composes under `EmulatesDummyWithin.composeFamily` to upper bound
+`∑ j, (coin j).eval true`, attains exact multi-session advantage
+`1 - ∏ j, (1 - (coin j).eval true)` against **every** simulator `S`, satisfies Bonferroni
+bracketing via `MvPolynomial.one_sub_sum_le_prod_one_sub` and
+`MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`, and refutes every sub-unit factor `c < 1`
+on the composed sum bound for arbitrary nonnegative rational weight profiles `w`.
 
 ## Model and scope
 
@@ -55,13 +49,12 @@ This module is **original library infrastructure** complementing
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.hetSessionRouter_isBounded`,
-  `Cslib.Crypto.Protocols.UC.composeHetFamily_isBounded`: pointwise concrete call-budget bounds.
 * `Cslib.Crypto.Protocols.UC.coinOutputProto_isBounded`,
   `Cslib.Crypto.Protocols.UC.falseInitProto_isBounded`,
   `Cslib.Crypto.Protocols.UC.orMultiHybrid_isBounded`,
-  `Cslib.Crypto.Protocols.UC.orMultiEnv_withinCalls`: concrete call-budget bounds for the
-  OR-hybrid witnesses.
+  `Cslib.Crypto.Protocols.UC.orMultiEnv_withinCalls`,
+  `Cslib.Crypto.Protocols.UC.isQueryBounded_bernoulliRat`: concrete call-budget bounds for the
+  OR-hybrid witnesses and the rational coin.
 * `Cslib.Crypto.Protocols.UC.coinOutputProto_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.coinOutputProto_emulatesDummyWithin`,
   `Cslib.Crypto.Protocols.UC.composeFamily_coinOutput_emulatesDummyWithin`: single-session tight
@@ -87,30 +80,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
-
-/-! ### Explicit concrete call-budget bounds -/
-
-/-- Concrete pointwise-at-`κ` call budget for `hetSessionRouter`: independent heterogeneous
-sessions with per-session budgets `bσ j` have total initialization/activation budget
-`∑ j : Fin m, bσ j` (strictly tighter than `m * Finset.univ.sup bσ` for non-uniform `bσ`). -/
-theorem hetSessionRouter_isBounded {m n κ : ℕ} {SubIn SubOut NQ NR : Fin m → Type}
-    {C : Finset (Fin n)} {σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ j) (NR j)}
-    {bσ : Fin m → ℕ} (hσ : ∀ j, (σ j κ C).IsBounded (bσ j)) :
-    (hetSessionRouter C fun j => σ j κ C).IsBounded (∑ j : Fin m, bσ j) :=
-  SSP.isBounded_parFinDep_sum fun j => isBounded_routeCorrupt C (hσ j)
-
-/-- Concrete pointwise-at-`(κ, C)` call budget for `composeHetFamily` over explicit natural
-budgets `bρ` and `bσ : Fin m → ℕ`, matching `ucAbsorbBound (∑ j, bσ j) bρ`. -/
-theorem composeHetFamily_isBounded {m n κ : ℕ} {In Out NetQ NetR : Type}
-    {SubIn SubOut NQ NR : Fin m → Type}
-    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    {σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ j) (NR j)}
-    {C : Finset (Fin n)} {bρ : ℕ} {bσ : Fin m → ℕ}
-    (hρ : (ρ κ C).IsBounded bρ) (hσ : ∀ j, (σ j κ C).IsBounded (bσ j)) :
-    (composeHetFamily ρ σ κ C).IsBounded (ucAbsorbBound (∑ j : Fin m, bσ j) bρ) :=
-  ((isBounded_pkgMultiHybridWrap (hetReplyPkg m SubOut NR).inj hρ).comp
-    (hetSessionRouter_isBounded hσ)).mono
-    (le_of_eq (by dsimp only [ucAbsorbBound]; ring))
 
 /-! ### Unified OR-hybrid sharpness family -/
 
@@ -199,7 +168,8 @@ theorem orMultiEnv_withinCalls (m κ : ℕ) :
     (OracleComp.IsCostBounded.query
       (spec := probOracleSpec (execSpec 1 Unit Bool _ _)) (Sum.inr (Sum.inl ((0 : Fin 1), ()))))
 
-private theorem isQueryBounded_bernoulliRat (p : ℚ) :
+/-- The rational coin `ProbComp.bernoulliRat p` makes at most one call. -/
+theorem isQueryBounded_bernoulliRat (p : ℚ) :
     OracleComp.IsQueryBounded (ProbComp.bernoulliRat p) 1 := by
   dsimp only [ProbComp.bernoulliRat]
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -252,20 +222,21 @@ theorem coinOutputProto_emulatesDummyWithin {In NQ : Type} (coin : ProbComp Bool
 /-- **Composed OR-hybrid upper bound via `EmulatesDummyWithin.composeFamily`**: whenever each
 session coin `coin j` uses at most `b` initialization calls, `composeFamily (orMultiHybrid m)`
 emulates the all-`false` ideal family with `EmulatesDummyWithin` additive union-bound error
-`∑ j : Fin m, (coin j).eval true.toNNReal`. -/
+`∑ j : Fin m, ((coin j).eval true).toNNReal`. -/
 theorem composeFamily_coinOutput_emulatesDummyWithin {m b : ℕ} (coin : Fin m → ProbComp Bool)
     (hcoin : ∀ j, OracleComp.IsQueryBounded (coin j) b) :
     EmulatesDummyWithin
       (composeFamily (orMultiHybrid m) fun j => coinOutputProto (In := Unit) (NQ := Unit) (coin j))
       (composeFamily (orMultiHybrid m) fun _ => falseInitProto (In := Unit) (NQ := Unit))
-      (Polynomial.C m * 1 + 1)
+      (Polynomial.C m + 1)
       (fun _ _ => ∑ j : Fin m, ((coin j).eval true).toNNReal) :=
-  EmulatesDummyWithin.composeFamily (pρ := Polynomial.C m) (pπ := Polynomial.C b) (pφ := 0)
-    (pD := 1)
-    (fun κ C => (orMultiHybrid_isBounded m κ C).mono (by simp))
-    (fun j κ C => (coinOutputProto_isBounded (hcoin j) κ C).mono (by simp))
-    (fun _ κ C => (falseInitProto_isBounded κ C).mono (by simp))
-    fun j => coinOutputProto_emulatesDummyWithin (coin j)
+  mul_one (Polynomial.C (m : ℕ)) ▸
+    EmulatesDummyWithin.composeFamily (pρ := Polynomial.C m) (pπ := Polynomial.C b) (pφ := 0)
+      (pD := 1)
+      (fun κ C => (orMultiHybrid_isBounded m κ C).mono (by simp))
+      (fun j κ C => (coinOutputProto_isBounded (hcoin j) κ C).mono (by simp))
+      (fun _ κ C => (falseInitProto_isBounded κ C).mono (by simp))
+      fun j => coinOutputProto_emulatesDummyWithin (coin j)
 
 private theorem closeEval_runFrom_foldlM_sessionRouter {m : ℕ} (coin : Fin m → ProbComp Bool)
     (κ : ℕ) (l : List (Fin m)) (acc : Bool) (s : Fin m → Bool) :
@@ -535,7 +506,7 @@ theorem not_composeFamily_sum_factor_lt {m : ℕ} (w : Fin m → ℚ) (hw0 : ∀
         (composeFamily (orMultiHybrid m) fun j =>
           coinOutputProto (In := Unit) (NQ := Unit) (coin j))
         (composeFamily (orMultiHybrid m) fun _ => falseInitProto (In := Unit) (NQ := Unit))
-        (Polynomial.C m * 1 + 1) (fun _ _ => ∑ j : Fin m, ε j) ∧
+        (Polynomial.C m + 1) (fun _ _ => ∑ j : Fin m, ε j) ∧
       ∀ S : ExecAdversary 1 Unit Bool
           (MultiNetQ m Unit (RoutedNetQ 1 Unit Unit))
           (Unit ⊕ RoutedNetR Bool Unit)

@@ -970,9 +970,7 @@ theorem advantage_composeHetFamily_le_sum {m n : ℕ} {In Out NetQ NetR : Type}
   advantage_pkgComposeHetFamily_le_sum
     (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) ρ π φ S C Z κ z
 
-/-- Call-budget preservation under `pkgMultiHybridWrap`: a `t`-bounded outer hybrid machine
-yields a `(t + 1)`-bounded wrapped machine. -/
-theorem isBounded_pkgMultiHybridWrap {m n : ℕ} {In Out NetQ NetR : Type}
+private theorem isBounded_pkgMultiHybridWrap {m n : ℕ} {In Out NetQ NetR : Type}
     {SubIn SubOut NQ NR : Fin m → Type} {OuterR : Type}
     (inj : (j : Fin m) → NR j → OuterR)
     {M : Machine (hetMultiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
