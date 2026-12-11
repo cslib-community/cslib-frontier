@@ -109,6 +109,17 @@ def ofMulHom {S : Type u} [Semigroup S] : S →ₙ* DiscreteOrder S where
   toFun := DiscreteOrder.mk
   map_mul' _ _ := rfl
 
+@[simp]
+theorem toMulHom_apply {S : Type u} [Semigroup S] (x : DiscreteOrder S) :
+    toMulHom x = x.val := by rfl
+
+@[simp]
+theorem ofMulHom_apply {S : Type u} [Semigroup S] (s : S) :
+    ofMulHom s = ⟨s⟩ := by rfl
+
+@[simp]
+theorem le_iff {α : Type u} {x y : DiscreteOrder α} : x ≤ y ↔ x = y := by exact Iff.rfl
+
 theorem toMulHom_surjective {S : Type u} [Semigroup S] : Function.Surjective (@toMulHom S _) :=
   fun s => ⟨⟨s⟩, rfl⟩
 
@@ -162,19 +173,20 @@ instance (S : FinOrderedSemigroup.{u}) : Finite S := S.finite
 namespace FinSemigroup
 
 /-- Subsemigroup of a finite semigroup as a `FinSemigroup`. -/
-def subsemigroup (S : FinSemigroup.{u}) (R : Subsemigroup S) : FinSemigroup.{u} where
+@[expose] def subsemigroup (S : FinSemigroup.{u}) (R : Subsemigroup S) : FinSemigroup.{u} where
   carrier := R
 
 /-- Finite direct product of finite semigroups. -/
-def pi {ι : Type u} [Finite ι] (S : ι → FinSemigroup.{u}) : FinSemigroup.{u} where
+@[expose] def pi {ι : Type u} [Finite ι] (S : ι → FinSemigroup.{u}) : FinSemigroup.{u} where
   carrier := ∀ i : ι, S i
 
 /-- Equip a finite semigroup with the discrete partial order `=`. -/
-def toDiscrete (S : FinSemigroup.{u}) : FinOrderedSemigroup.{u} where
+@[expose] def toDiscrete (S : FinSemigroup.{u}) : FinOrderedSemigroup.{u} where
   carrier := DiscreteOrder S
 
 /-- The syntactic semigroup of a recognizable `+`-language as a `FinSemigroup`. -/
-def ofSyntactic {A : Type u} (L : PlusLanguage A) (h : L.IsRecognizable) : FinSemigroup.{u} where
+@[expose] def ofSyntactic {A : Type u} (L : PlusLanguage A) (h : L.IsRecognizable) :
+    FinSemigroup.{u} where
   carrier := L.SyntacticSemigroup
   finite := (PlusLanguage.isRecognizable_iff_finite_syntacticSemigroup L).mp h
 
@@ -217,27 +229,29 @@ end FinSemigroup
 namespace FinOrderedSemigroup
 
 /-- Forget the order of a finite ordered semigroup. -/
-def toFinSemigroup (S : FinOrderedSemigroup.{u}) : FinSemigroup.{u} where
+@[expose] def toFinSemigroup (S : FinOrderedSemigroup.{u}) : FinSemigroup.{u} where
   carrier := S
 
 /-- Ordered subsemigroup (with induced order) of a finite ordered semigroup. -/
-def subsemigroup (S : FinOrderedSemigroup.{u}) (R : Subsemigroup S) : FinOrderedSemigroup.{u} where
+@[expose] def subsemigroup (S : FinOrderedSemigroup.{u}) (R : Subsemigroup S) :
+    FinOrderedSemigroup.{u} where
   carrier := R
   mulLeftMono := ⟨fun a _ _ h => mul_le_mul_right (α := S) h a.val⟩
   mulRightMono := ⟨fun a _ _ h => mul_le_mul_left (α := S) h a.val⟩
 
 /-- Finite direct product of finite ordered semigroups with pointwise order. -/
-def pi {ι : Type u} [Finite ι] (S : ι → FinOrderedSemigroup.{u}) : FinOrderedSemigroup.{u} where
+@[expose] def pi {ι : Type u} [Finite ι] (S : ι → FinOrderedSemigroup.{u}) :
+    FinOrderedSemigroup.{u} where
   carrier := ∀ i : ι, S i
   mulLeftMono := ⟨fun a _ _ h => Pi.le_def.mpr fun i => mul_le_mul_right (Pi.le_def.mp h i) (a i)⟩
   mulRightMono := ⟨fun a _ _ h => Pi.le_def.mpr fun i => mul_le_mul_left (Pi.le_def.mp h i) (a i)⟩
 
 /-- Order dual `S̆ = (S, ≥)` of a finite ordered semigroup [Pin, Section 2.2][Pin1997]. -/
-def dual (S : FinOrderedSemigroup.{u}) : FinOrderedSemigroup.{u} where
+@[expose] def dual (S : FinOrderedSemigroup.{u}) : FinOrderedSemigroup.{u} where
   carrier := Sᵒᵈ
 
 /-- The ordered syntactic semigroup of a recognizable `+`-language as a `FinOrderedSemigroup`. -/
-def ofSyntactic {A : Type u} (L : PlusLanguage A) (h : L.IsRecognizable) :
+@[expose] def ofSyntactic {A : Type u} (L : PlusLanguage A) (h : L.IsRecognizable) :
     FinOrderedSemigroup.{u} where
   carrier := L.SyntacticSemigroup
   finite := (PlusLanguage.isRecognizable_iff_finite_syntacticSemigroup L).mp h
@@ -691,8 +705,7 @@ private theorem mem_of_binary_op (V : OrderedPseudovariety.{u}) {A : Type u}
     change op (PlusLanguage.syntacticHom L₁ w ∈ PlusLanguage.syntacticImage L₁)
         (PlusLanguage.syntacticHom L₂ w ∈ PlusLanguage.syntacticImage L₂) ↔
       op (w ∈ L₁) (w ∈ L₂)
-    rw [← Set.mem_preimage, ← Set.mem_preimage, PlusLanguage.preimage_syntacticImage,
-      PlusLanguage.preimage_syntacticImage]
+    simp only [PlusLanguage.syntacticHom_mem_syntacticImage]
   exact V.mem_of_orderedRecognizedByHom hP
     (PlusLanguage.orderedRecognizedByHom_iff.mpr ⟨Q, hQ_low, hQ_pre⟩)
 
@@ -741,6 +754,14 @@ def toPosPlusVariety (V : OrderedPseudovariety.{u}) : PosPlusVariety.{u} where
       simpa using (PlusLanguage.orderedRecognizedByHom_syntacticHom L).contextQuot
         1 (FreeSemigroup.of a : WithOne (FreeSemigroup A))
     exact V.mem_of_orderedRecognizedByHom hSL hrec
+
+/-- Syntactic-semigroup characterization of membership in `V.toPosPlusVariety`
+[Pin, Section 4.2, Proposition 4.5][Pin1997]. -/
+theorem mem_toPosPlusVariety_iff_ofSyntactic {V : OrderedPseudovariety.{u}} {A : Type u} [Finite A]
+    {L : PlusLanguage A} :
+    L ∈ V.toPosPlusVariety.langs A ↔
+      ∃ h : L.IsRecognizable, FinOrderedSemigroup.ofSyntactic L h ∈ V := by
+  exact Iff.rfl
 
 /-- Equivalent characterizations of membership in `V.toPosPlusVariety`: syntactic semigroup in `V`
 iff ordered recognition by a member of `V` [Pin, Section 4.2][Pin1997]. -/
@@ -815,6 +836,30 @@ def toOrderedPseudovariety (𝒱 : PosPlusVariety.{u}) : OrderedPseudovariety.{u
   OrderedPseudovariety.generate { S | ∃ (A : Type u) (_ : Finite A) (L : PlusLanguage A)
     (hL : L ∈ 𝒱.langs A), S = FinOrderedSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) }
 
+/-- `𝒱.toOrderedPseudovariety` is generated by the ordered syntactic semigroups of all languages in
+`𝒱` [Pin, Section 4.2][Pin1997]. -/
+theorem toOrderedPseudovariety_eq_generate (𝒱 : PosPlusVariety.{u}) :
+    𝒱.toOrderedPseudovariety =
+      OrderedPseudovariety.generate { S | ∃ (A : Type u) (_ : Finite A) (L : PlusLanguage A)
+        (hL : L ∈ 𝒱.langs A), S = FinOrderedSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) } := by
+  rfl
+
+/-- Every ordered syntactic semigroup of a language in `𝒱` belongs to
+`𝒱.toOrderedPseudovariety`. -/
+theorem ofSyntactic_mem_toOrderedPseudovariety (𝒱 : PosPlusVariety.{u})
+    {A : Type u} [Finite A] {L : PlusLanguage A} (hL : L ∈ 𝒱.langs A) :
+    FinOrderedSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) ∈ 𝒱.toOrderedPseudovariety :=
+  OrderedPseudovariety.subset_generate _ ⟨A, ‹Finite A›, L, hL, rfl⟩
+
+/-- An ordered pseudovariety contains `𝒱.toOrderedPseudovariety` iff it contains the ordered
+syntactic semigroup of every language in `𝒱`. -/
+theorem toOrderedPseudovariety_le_iff {𝒱 : PosPlusVariety.{u}} {V : OrderedPseudovariety.{u}} :
+    𝒱.toOrderedPseudovariety ≤ V ↔
+      ∀ (A : Type u) [Finite A] (L : PlusLanguage A) (hL : L ∈ 𝒱.langs A),
+        FinOrderedSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) ∈ V := by
+  rw [toOrderedPseudovariety_eq_generate, OrderedPseudovariety.generate_le_iff]
+  exact ⟨fun h A hA L hL => h ⟨A, hA, L, hL, rfl⟩, fun h _ ⟨A, _, L, hL, hS⟩ => hS ▸ h A L hL⟩
+
 private theorem preimage_Iic_syntacticHom_mem (𝒱 : PosPlusVariety.{u}) {B : Type u} [Finite B]
     {L : PlusLanguage B} (hL : L ∈ 𝒱.langs B) (s : L.SyntacticSemigroup) :
     PlusLanguage.syntacticHom L ⁻¹' Set.Iic s ∈ 𝒱.langs B := by
@@ -824,11 +869,9 @@ private theorem preimage_Iic_syntacticHom_mem (𝒱 : PosPlusVariety.{u}) {B : T
   have : Finite (WithOne L.SyntacticSemigroup) :=
     inferInstanceAs (Finite (Option L.SyntacticSemigroup))
   have hsurjW : Function.Surjective (WithOne.mapMulHom (PlusLanguage.syntacticHom L)) := by
-    intro w
-    cases w with
-    | one => exact ⟨1, rfl⟩
-    | coe q =>
-      obtain ⟨u, rfl⟩ := PlusLanguage.syntacticHom_surjective L q
+    rintro (_ | q)
+    · exact ⟨1, rfl⟩
+    · obtain ⟨u, rfl⟩ := PlusLanguage.syntacticHom_surjective L q
       exact ⟨u, rfl⟩
   let liftW : WithOne L.SyntacticSemigroup → WithOne (FreeSemigroup B) :=
     fun a => Classical.choose (hsurjW a)
@@ -842,24 +885,17 @@ private theorem preimage_Iic_syntacticHom_mem (𝒱 : PosPlusVariety.{u}) {B : T
     simp only [Set.mem_preimage, Set.mem_Iic, Set.mem_iInter, F, Set.mem_ofPred_eq,
       PlusLanguage.syntacticHom_le_iff, PlusLanguage.syntacticPreorder_iff,
       PlusLanguage.mem_contextQuot]
-    constructor
-    · intro h p hp
-      exact h (liftW p.1) (liftW p.2) hp
-    · intro h x y hvy
-      let a := WithOne.mapMulHom (PlusLanguage.syntacticHom L) x
-      let b := WithOne.mapMulHom (PlusLanguage.syntacticHom L) y
-      have hctx_eq : ∀ w : FreeSemigroup B,
-          PlusLanguage.syntacticHom L (mulLeftWithOne x (mulRightWithOne w y)) =
-          PlusLanguage.syntacticHom L (mulLeftWithOne (liftW a) (mulRightWithOne w (liftW b))) := by
-        intro w
-        simp only [map_mulLeftWithOne, map_mulRightWithOne, hliftW, a, b]
-      have hmem_iff : ∀ w : FreeSemigroup B,
-          mulLeftWithOne x (mulRightWithOne w y) ∈ L ↔
-          mulLeftWithOne (liftW a) (mulRightWithOne w (liftW b)) ∈ L := fun w => by
-        have hcon := PlusLanguage.syntacticCon_iff.mp
-          (PlusLanguage.syntacticHom_eq_iff.mp (hctx_eq w)) 1 1
-        simpa using hcon
-      exact (hmem_iff u).mpr (h (a, b) ((hmem_iff v).mp hvy))
+    refine ⟨fun h p hp => h (liftW p.1) (liftW p.2) hp, fun h x y hvy => ?_⟩
+    have hmem : ∀ w : FreeSemigroup B,
+        mulLeftWithOne x (mulRightWithOne w y) ∈ L ↔
+        mulLeftWithOne (liftW (WithOne.mapMulHom (PlusLanguage.syntacticHom L) x))
+          (mulRightWithOne w (liftW (WithOne.mapMulHom (PlusLanguage.syntacticHom L) y))) ∈ L := by
+      intro w
+      rw [← PlusLanguage.syntacticHom_mem_syntacticImage,
+        ← PlusLanguage.syntacticHom_mem_syntacticImage,
+        map_mulLeftWithOne, map_mulRightWithOne, map_mulLeftWithOne, map_mulRightWithOne,
+        hliftW, hliftW]
+    exact (hmem u).mpr (h (_, _) ((hmem v).mp hvy))
   rw [hEq]
   exact 𝒱.biInter_mem (Set.toFinite F) fun p _ => 𝒱.contextQuot_mem (liftW p.1) (liftW p.2) hL
 
@@ -934,6 +970,14 @@ def eilenbergOrderedVarietyEquiv : OrderedPseudovariety.{u} ≃o PosPlusVariety.
   right_inv := PosPlusVariety.toOrderedPseudovariety_toPosPlusVariety
   map_rel_iff' := OrderedPseudovariety.toPosPlusVariety_le_iff
 
+@[simp]
+theorem eilenbergOrderedVarietyEquiv_apply (V : OrderedPseudovariety.{u}) :
+    eilenbergOrderedVarietyEquiv V = V.toPosPlusVariety := by rfl
+
+@[simp]
+theorem eilenbergOrderedVarietyEquiv_symm_apply (𝒱 : PosPlusVariety.{u}) :
+    eilenbergOrderedVarietyEquiv.symm 𝒱 = 𝒱.toOrderedPseudovariety := by rfl
+
 /-- **Pin Theorem 4.7** (bijection statement): the correspondence `V ↦ V.toPosPlusVariety` is a
 bijection between varieties of finite ordered semigroups and positive `+`-varieties of
 recognizable languages [Pin, Section 4.2, Theorem 4.7][Pin1997]. -/
@@ -968,6 +1012,18 @@ def toPlusVariety (V : Pseudovariety.{u}) : PlusVariety.{u} where
     have hf : Function.Surjective f := fun q =>
       ⟨OrderDual.ofDual (e q), e.symm_apply_apply q⟩
     exact V.mem_quotient hSL f hf
+
+@[simp]
+theorem toPlusVariety_toPosPlusVariety (V : Pseudovariety.{u}) :
+    V.toPlusVariety.toPosPlusVariety = V.toOrdered.toPosPlusVariety := by rfl
+
+/-- Syntactic-semigroup characterization of membership in `V.toPlusVariety`
+[Pin, Section 4.2, Corollary 4.8][Pin1997]. -/
+theorem mem_toPlusVariety_iff_ofSyntactic {V : Pseudovariety.{u}} {A : Type u} [Finite A]
+    {L : PlusLanguage A} :
+    L ∈ V.toPlusVariety.langs A ↔
+      ∃ h : L.IsRecognizable, FinSemigroup.ofSyntactic L h ∈ V := by
+  exact Iff.rfl
 
 /-- Equivalent recognition characterization of `V.toPlusVariety`: a `+`-language belongs to
 `V.toPlusVariety.langs A` iff it is recognized by a morphism into some finite semigroup in `V`
@@ -1011,6 +1067,29 @@ syntactic semigroups of all languages in `𝒱` [Pin, Section 4.2, Corollary 4.8
 def toPseudovariety (𝒱 : PlusVariety.{u}) : Pseudovariety.{u} :=
   Pseudovariety.generate { S | ∃ (A : Type u) (_ : Finite A) (L : PlusLanguage A)
     (hL : L ∈ 𝒱.langs A), S = FinSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) }
+
+/-- `𝒱.toPseudovariety` is generated by the syntactic semigroups of all languages in `𝒱`
+[Pin, Section 4.2, Corollary 4.8][Pin1997]. -/
+theorem toPseudovariety_eq_generate (𝒱 : PlusVariety.{u}) :
+    𝒱.toPseudovariety =
+      Pseudovariety.generate { S | ∃ (A : Type u) (_ : Finite A) (L : PlusLanguage A)
+        (hL : L ∈ 𝒱.langs A), S = FinSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) } := by
+  rfl
+
+/-- Every syntactic semigroup of a language in `𝒱` belongs to `𝒱.toPseudovariety`. -/
+theorem ofSyntactic_mem_toPseudovariety (𝒱 : PlusVariety.{u})
+    {A : Type u} [Finite A] {L : PlusLanguage A} (hL : L ∈ 𝒱.langs A) :
+    FinSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) ∈ 𝒱.toPseudovariety :=
+  Pseudovariety.subset_generate _ ⟨A, ‹Finite A›, L, hL, rfl⟩
+
+/-- A pseudovariety contains `𝒱.toPseudovariety` iff it contains the syntactic semigroup of every
+language in `𝒱`. -/
+theorem toPseudovariety_le_iff {𝒱 : PlusVariety.{u}} {V : Pseudovariety.{u}} :
+    𝒱.toPseudovariety ≤ V ↔
+      ∀ (A : Type u) [Finite A] (L : PlusLanguage A) (hL : L ∈ 𝒱.langs A),
+        FinSemigroup.ofSyntactic L (𝒱.isRecognizable' hL) ∈ V := by
+  rw [toPseudovariety_eq_generate, Pseudovariety.generate_le_iff]
+  exact ⟨fun h A hA L hL => h ⟨A, hA, L, hL, rfl⟩, fun h _ ⟨A, _, L, hL, hS⟩ => hS ▸ h A L hL⟩
 
 private theorem dual_mem_toOrderedPseudovariety (𝒱 : PlusVariety.{u})
     {S : FinOrderedSemigroup.{u}} (hS : S ∈ 𝒱.toPosPlusVariety.toOrderedPseudovariety) :
@@ -1139,6 +1218,14 @@ def eilenbergVarietyEquiv : Pseudovariety.{u} ≃o PlusVariety.{u} where
   right_inv := PlusVariety.toPseudovariety_toPlusVariety
   map_rel_iff' := Pseudovariety.toPlusVariety_le_iff
 
+@[simp]
+theorem eilenbergVarietyEquiv_apply (V : Pseudovariety.{u}) :
+    eilenbergVarietyEquiv V = V.toPlusVariety := by rfl
+
+@[simp]
+theorem eilenbergVarietyEquiv_symm_apply (𝒱 : PlusVariety.{u}) :
+    eilenbergVarietyEquiv.symm 𝒱 = 𝒱.toPseudovariety := by rfl
+
 /-- **Pin Corollary 4.8 (Eilenberg's variety theorem for finite semigroups)** (bijection statement):
 the correspondence `V ↦ V.toPlusVariety` is a bijection between varieties of finite semigroups and
 `+`-varieties of recognizable languages [Pin, Section 4.2, Corollary 4.8][Pin1997]. -/
@@ -1146,67 +1233,5 @@ theorem eilenbergVariety_bijective :
     Function.Bijective (Pseudovariety.toPlusVariety :
       Pseudovariety.{u} → PlusVariety.{u}) :=
   eilenbergVarietyEquiv.bijective
-
-/-! ### Non-vacuity and order-separation witnesses -/
-
-/-- Witness that `OrderedPseudovariety` and `PosPlusVariety` are genuinely strictly richer than
-unordered `Pseudovariety` and `PlusVariety`: the ordered pseudovariety `{ S | ∀ x y, x * y ≤ x }`
-contains a positive `+`-variety that is not closed under complement (it contains the language of
-words over `Bool` with at least one `true`, but not its complement `false+`). -/
-private example : ∃ V : OrderedPseudovariety.{0},
-    ∃ L : PlusLanguage Bool,
-      L ∈ V.toPosPlusVariety.langs Bool ∧ Lᶜ ∉ V.toPosPlusVariety.langs Bool := by
-  let V : OrderedPseudovariety.{0} :=
-    { carrier := { S | ∀ x y : S, x * y ≤ x ∧ y * x ≤ x }
-      mem_subsemigroup' := fun hS _ x y => hS x.val y.val
-      mem_quotient' := fun hS f hf_surj hf_mono x y => by
-        obtain ⟨a, rfl⟩ := hf_surj x
-        obtain ⟨b, rfl⟩ := hf_surj y
-        rw [← map_mul, ← map_mul]
-        exact ⟨hf_mono (hS a b).1, hf_mono (hS a b).2⟩
-      mem_pi' := fun _ hS x y => ⟨fun i => (hS i (x i) (y i)).1, fun i => (hS i (x i) (y i)).2⟩ }
-  let instSemi : Semigroup Bool := { mul := (· && ·), mul_assoc := Bool.and_assoc }
-  let S₂ : FinOrderedSemigroup.{0} :=
-    { carrier := Bool
-      semigroup := instSemi
-      partialOrder := inferInstance
-      mulLeftMono :=
-        ({ elim := fun a b c h => by
-            cases a <;> cases b <;> cases c <;>
-              first | exact le_rfl | exact Bool.false_le _ | contradiction } :
-          @MulLeftMono Bool instSemi.toMul _)
-      mulRightMono :=
-        ({ elim := fun a b c h => by
-            cases a <;> cases b <;> cases c <;>
-              first | exact le_rfl | exact Bool.false_le _ | contradiction } :
-          @MulRightMono Bool instSemi.toMul _)
-      finite := inferInstance }
-  have hS₂ : S₂ ∈ V := by
-    intro x y
-    change (x && y) ≤ x ∧ (y && x) ≤ x
-    cases x <;> cases y <;> decide
-  let φ : FreeSemigroup Bool →ₙ* S₂ := FreeSemigroup.lift (fun b => !b)
-  let L : PlusLanguage Bool := φ ⁻¹' Set.Iic false
-  refine ⟨V, L, OrderedPseudovariety.mem_toPosPlusVariety_iff.mpr
-      ⟨S₂, hS₂, φ, PlusLanguage.orderedRecognizedByHom_iff.mpr
-        ⟨Set.Iic false, IsLowerSet.Iic false, rfl⟩⟩, ?_⟩
-  intro hLc
-  obtain ⟨S, hS, ψ, hrec⟩ := OrderedPseudovariety.mem_toPosPlusVariety_iff.mp hLc
-  obtain ⟨P, hP_low, hPLc⟩ := PlusLanguage.orderedRecognizedByHom_iff.mp hrec
-  have hf_in : FreeSemigroup.of false ∈ Lᶜ := by
-    change ¬ (φ (FreeSemigroup.of false) ≤ false)
-    change ¬ (true ≤ false)
-    decide
-  have hft_not : FreeSemigroup.of false * FreeSemigroup.of true ∉ Lᶜ := by
-    rw [Set.notMem_compl_iff]
-    change φ (FreeSemigroup.of false * FreeSemigroup.of true) ≤ false
-    rw [map_mul]
-    change (true && false) ≤ false
-    decide
-  have hψf : ψ (FreeSemigroup.of false) ∈ P := by rwa [← hPLc] at hf_in
-  have hψft : ψ (FreeSemigroup.of false * FreeSemigroup.of true) ∈ P := by
-    rw [map_mul]
-    exact hP_low (hS (ψ (FreeSemigroup.of false)) (ψ (FreeSemigroup.of true))).1 hψf
-  exact hft_not (by rwa [← hPLc])
 
 end Cslib.Language

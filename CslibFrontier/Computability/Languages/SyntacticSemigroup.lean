@@ -35,8 +35,9 @@ and `Language α`:
 * On nonempty words, the syntactic semigroup congruence of `L` coincides with CSLib's Myhill
   congruence of `L.toLanguage`, yielding an injective semigroup homomorphism
   `PlusLanguage.syntacticSemigroupToSyntacticMonoid : L.SyntacticSemigroup →ₙ*
-  L.toLanguage.SyntacticMonoid` whose image together with `1` covers all of
-  `L.toLanguage.SyntacticMonoid`.
+  L.toLanguage.SyntacticMonoid` (`syntacticSemigroupToSyntacticMonoid_injective`) whose image
+  together with `1` covers all of `L.toLanguage.SyntacticMonoid`
+  (`eq_one_or_mem_range_syntacticSemigroupToSyntacticMonoid`).
 * Consequently, a `+`-language `L` is recognizable by a finite semigroup if and only if
   `L.SyntacticSemigroup` is finite, if and only if `L.toLanguage` is regular in CSLib
   (`isRecognizable_iff_isRegular_toLanguage`).
@@ -75,8 +76,9 @@ and `Language α`:
   recognizable if and only if its syntactic semigroup is finite ([Pin, Section 3.3][Pin1997]).
 * `Cslib.Language.PlusLanguage.isRecognizable_iff_isRegular_toLanguage`: equivalence with CSLib's
   `Language.IsRegular` on `toLanguage`.
-* `Cslib.Language.PlusLanguage.syntacticSemigroupToSyntacticMonoid_injective`: exact comparison
-  between `SyntacticSemigroup` and `Language.SyntacticMonoid`.
+* `Cslib.Language.PlusLanguage.syntacticSemigroupToSyntacticMonoid_injective`,
+  `Cslib.Language.PlusLanguage.eq_one_or_mem_range_syntacticSemigroupToSyntacticMonoid`: exact
+  comparison between `SyntacticSemigroup` and `Language.SyntacticMonoid`.
 
 ## References
 
@@ -160,14 +162,14 @@ theorem map_mulRightWithOne {S T : Type*} [Mul S] [Mul T] (f : S →ₙ* T)
   | one => simp
   | coe v => simp
 
-theorem mulLeftWithOne_mono {S : Type*} [Mul S] [Preorder S] [MulLeftMono S]
+theorem mulLeftWithOne_mono {S : Type*} [Mul S] [LE S] [MulLeftMono S]
     (x : WithOne S) {s t : S} (h : s ≤ t) :
     mulLeftWithOne x s ≤ mulLeftWithOne x t := by
   cases x with
   | one => simpa using h
   | coe u => simpa using mul_le_mul_right h u
 
-theorem mulRightWithOne_mono {S : Type*} [Mul S] [Preorder S] [MulRightMono S]
+theorem mulRightWithOne_mono {S : Type*} [Mul S] [LE S] [MulRightMono S]
     (y : WithOne S) {s t : S} (h : s ≤ t) :
     mulRightWithOne s y ≤ mulRightWithOne t y := by
   cases y with
@@ -344,7 +346,7 @@ theorem OrderedRecognizedByHom.preimage {β : Type*} {S : Type v} [Mul S] [LE S]
 
 /-- Recognition by an ordered semigroup is preserved under two-sided quotients
 [Pin, Proposition 3.4][Pin1997]. -/
-theorem OrderedRecognizedByHom.contextQuot {S : Type v} [Semigroup S] [Preorder S]
+theorem OrderedRecognizedByHom.contextQuot {S : Type v} [Mul S] [LE S]
     [MulLeftMono S] [MulRightMono S] {φ : FreeSemigroup α →ₙ* S} {L : PlusLanguage α}
     (x y : WithOne (FreeSemigroup α)) (h : L.OrderedRecognizedByHom φ) :
     OrderedRecognizedByHom φ (L.contextQuot x y) := by
@@ -515,6 +517,11 @@ theorem preimage_syntacticImage (L : PlusLanguage α) :
     simpa using h.mp hv
   · exact fun hu => ⟨u, hu, rfl⟩
 
+@[simp]
+theorem syntacticHom_mem_syntacticImage (L : PlusLanguage α) (u : FreeSemigroup α) :
+    syntacticHom L u ∈ syntacticImage L ↔ u ∈ L := by
+  rw [← Set.mem_preimage, preimage_syntacticImage]
+
 theorem orderedRecognizedByHom_syntacticHom (L : PlusLanguage α) :
     L.OrderedRecognizedByHom (syntacticHom L) :=
   ⟨syntacticImage L, isLowerSet_syntacticImage L, preimage_syntacticImage L⟩
@@ -633,6 +640,17 @@ def syntacticSemigroupComplIso (L : PlusLanguage α) :
       by_contra hnot
       exact h x y hnot hu⟩
 
+@[simp]
+theorem syntacticSemigroupComplIso_apply (L : PlusLanguage α) (u : FreeSemigroup α) :
+    syntacticSemigroupComplIso L (syntacticHom Lᶜ u) = OrderDual.toDual (syntacticHom L u) := by
+  rfl
+
+@[simp]
+theorem syntacticSemigroupComplIso_symm_apply (L : PlusLanguage α) (u : FreeSemigroup α) :
+    (syntacticSemigroupComplIso L).symm (OrderDual.toDual (syntacticHom L u)) =
+      syntacticHom Lᶜ u := by
+  rfl
+
 end SyntacticSemigroup
 
 /-! ### Explicit comparison with CSLib's monoid/word API (`Language`, `SyntacticMonoid`) -/
@@ -730,52 +748,6 @@ theorem syntacticCon_ofLanguage_iff_myhill {α : Type} (L : _root_.Language α)
       h (FreeMonoid.toList (FreeMonoid.equivWithOneFreeSemigroup.symm x))
         (FreeMonoid.toList (FreeMonoid.equivWithOneFreeSemigroup.symm y))
 
-/-- Canonical semigroup homomorphism embedding the syntactic semigroup of `L.ofLanguage` into
-CSLib's syntactic monoid `L.SyntacticMonoid`. -/
-def ofLanguageSyntacticSemigroupToSyntacticMonoid {α : Type} (L : _root_.Language α) :
-    SyntacticSemigroup (ofLanguage L) →ₙ* L.SyntacticMonoid where
-  toFun := Quotient.lift (fun u => L.homSyntacticMonoid u.toFreeMonoid) fun u v huv => by
-    change syntacticCon (ofLanguage L) u v at huv
-    have h := (syntacticCon_ofLanguage_iff_myhill L u v).mp huv
-    exact (_root_.Language.homSyntacticMonoid_iff_myhillCongruence (l := L)).mpr h
-  map_mul' a b := by
-    obtain ⟨u, rfl⟩ := syntacticHom_surjective (ofLanguage L) a
-    obtain ⟨v, rfl⟩ := syntacticHom_surjective (ofLanguage L) b
-    change L.homSyntacticMonoid (u * v).toFreeMonoid =
-      L.homSyntacticMonoid u.toFreeMonoid * L.homSyntacticMonoid v.toFreeMonoid
-    rw [map_mul, map_mul]
-
-@[simp]
-theorem ofLanguageSyntacticSemigroupToSyntacticMonoid_apply {α : Type} (L : _root_.Language α)
-    (u : FreeSemigroup α) :
-    ofLanguageSyntacticSemigroupToSyntacticMonoid L (syntacticHom (ofLanguage L) u) =
-      L.homSyntacticMonoid u.toFreeMonoid := by
-  rw [ofLanguageSyntacticSemigroupToSyntacticMonoid, syntacticHom]
-  rfl
-
-/-- The canonical homomorphism `S(ofLanguage L) →ₙ* L.SyntacticMonoid` is injective. -/
-theorem ofLanguageSyntacticSemigroupToSyntacticMonoid_injective {α : Type}
-    (L : _root_.Language α) :
-    Function.Injective (ofLanguageSyntacticSemigroupToSyntacticMonoid L) := by
-  intro a b hab
-  obtain ⟨u, rfl⟩ := syntacticHom_surjective (ofLanguage L) a
-  obtain ⟨v, rfl⟩ := syntacticHom_surjective (ofLanguage L) b
-  rw [ofLanguageSyntacticSemigroupToSyntacticMonoid_apply,
-    ofLanguageSyntacticSemigroupToSyntacticMonoid_apply] at hab
-  apply syntacticHom_eq_iff.mpr
-  rw [syntacticCon_ofLanguage_iff_myhill]
-  exact (_root_.Language.homSyntacticMonoid_iff_myhillCongruence (l := L)).mp hab
-
-/-- Every element of `L.SyntacticMonoid` is either `1` or lies in the image of the syntactic
-semigroup of `L.ofLanguage`. -/
-theorem eq_one_or_mem_range_ofLanguageSyntacticSemigroup {α : Type}
-    (L : _root_.Language α) (m : L.SyntacticMonoid) :
-    m = 1 ∨ m ∈ Set.range (ofLanguageSyntacticSemigroupToSyntacticMonoid L) := by
-  obtain ⟨w, rfl⟩ := Quotient.mk''_surjective m
-  rcases FreeSemigroup.eq_one_or_toFreeMonoid w with rfl | ⟨u, rfl⟩
-  · exact .inl rfl
-  · exact .inr ⟨syntacticHom (ofLanguage L) u, rfl⟩
-
 /-- Canonical injective semigroup homomorphism from `L.SyntacticSemigroup` into CSLib's
 `L.toLanguage.SyntacticMonoid`. -/
 def syntacticSemigroupToSyntacticMonoid {α : Type} (L : PlusLanguage α) :
@@ -813,17 +785,25 @@ theorem syntacticSemigroupToSyntacticMonoid_injective {α : Type} (L : PlusLangu
   rw [← ofLanguage_toLanguage L, syntacticCon_ofLanguage_iff_myhill]
   exact (_root_.Language.homSyntacticMonoid_iff_myhillCongruence (l := L.toLanguage)).mp hab
 
+/-- Every element of `L.toLanguage.SyntacticMonoid` is either `1` or lies in the image of
+`L.SyntacticSemigroup`. -/
+theorem eq_one_or_mem_range_syntacticSemigroupToSyntacticMonoid {α : Type}
+    (L : PlusLanguage α) (m : L.toLanguage.SyntacticMonoid) :
+    m = 1 ∨ m ∈ Set.range (syntacticSemigroupToSyntacticMonoid L) := by
+  obtain ⟨w, rfl⟩ := Quotient.mk''_surjective m
+  rcases FreeSemigroup.eq_one_or_toFreeMonoid w with rfl | ⟨u, rfl⟩
+  · exact .inl rfl
+  · exact .inr ⟨syntacticHom L u, rfl⟩
+
 /-- `L.SyntacticSemigroup` is finite if and only if `L.toLanguage.SyntacticMonoid` is finite. -/
 theorem finite_syntacticSemigroup_iff_finite_syntacticMonoid {α : Type} (L : PlusLanguage α) :
     Finite (SyntacticSemigroup L) ↔ Finite L.toLanguage.SyntacticMonoid := by
   constructor
-  · intro hfin
-    have hfin' : Finite (SyntacticSemigroup (ofLanguage L.toLanguage)) := by
-      rwa [ofLanguage_toLanguage]
-    let f : Option (SyntacticSemigroup (ofLanguage L.toLanguage)) → L.toLanguage.SyntacticMonoid :=
-      Option.elim' 1 (ofLanguageSyntacticSemigroupToSyntacticMonoid L.toLanguage)
+  · intro _
+    let f : Option (SyntacticSemigroup L) → L.toLanguage.SyntacticMonoid :=
+      Option.elim' 1 (syntacticSemigroupToSyntacticMonoid L)
     have hsurj : Function.Surjective f := fun m => by
-      rcases eq_one_or_mem_range_ofLanguageSyntacticSemigroup L.toLanguage m with rfl | ⟨s, rfl⟩
+      rcases eq_one_or_mem_range_syntacticSemigroupToSyntacticMonoid L m with rfl | ⟨s, rfl⟩
       · exact ⟨none, rfl⟩
       · exact ⟨some s, rfl⟩
     exact Finite.of_surjective f hsurj
