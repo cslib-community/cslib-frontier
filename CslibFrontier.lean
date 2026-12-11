@@ -1296,6 +1296,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Bas
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable.Concrete
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Foundations.Data.BitString.ShortMembers
+public import CslibFrontier.Computability.Communication.Nondeterministic.IrregularKraft
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Exec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public import CslibFrontier.Computability.PCP.Encoded.DegreeReduction
