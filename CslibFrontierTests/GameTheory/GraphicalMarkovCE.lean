@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.GameTheory.Graphical.MarkovNetwork
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
+import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -38,6 +39,10 @@ Ordinary `module` client tests (no `import all`) exercising
    `exists_isCorrelatedEquilibrium_of_isLocalCorrelatedEquilibrium` to a global local Markov
    network CE achieving exact payoffs `(5, 5, 1)` and social welfare `11`, and checks
    `treeLocalCE_size_bounds`.
+4. **Boundary witnesses**: `{0, 1}` payoffs on `C₄`, `IsEmpty ι` in
+   `isLocalMarkovNetwork_iff_exists_prod` and `isPositiveLocalMarkovNetwork_iff_exists_prod`,
+   `Z < 0` in `partition_eq_of_weights_eq_prod_div`, and a signed, non-local family `q` for
+   `isIntersectionConsistent_iff_isEdgeConsistent_of_isTree`.
 -/
 
 @[expose] public section
@@ -57,6 +62,7 @@ theorem cycle4_boundary_refutation_and_approx_closure :
         ¬ IsLocalMarkovNetwork (SimpleGraph.cycleGraph 4) τ) ∧
     ∃ (M : GraphicalGame (Fin 4) (fun _ => Bool)) (σ : Convexity.StdSimplex ℝ (Fin 4 → Bool)),
       M.graph = SimpleGraph.cycleGraph 4 ∧
+      (∀ i u, M.localPayoff i u = 0 ∨ M.localPayoff i u = 1) ∧
       M.toCostGame.IsCorrelatedEquilibrium σ ∧
       (∀ τ, M.ExpectedPayoffEquiv τ σ → ¬ IsLocalMarkovNetwork M.graph τ) ∧
       ∃ τ : Convexity.StdSimplex ℝ (Fin 4 → Bool),
@@ -65,12 +71,12 @@ theorem cycle4_boundary_refutation_and_approx_closure :
         (∀ i : Fin 4, |τ.weights.sum (fun s w => w * M.payoff i s) -
             σ.weights.sum (fun s w => w * M.payoff i s)| ≤ 1 / 100) := by
   refine ⟨exists_not_localNeighborhoodEquiv_isLocalMarkovNetwork_cycle4, ?_⟩
-  obtain ⟨M, σ, hG, _, hce, huniq, hnot⟩ :=
+  obtain ⟨M, σ, hG, hpay01, hce, huniq, hnot⟩ :=
     exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4
   obtain ⟨τ, hmk, happrox, hpay, _⟩ :=
     M.exists_isPositiveLocalMarkovNetwork_isApproxCorrelatedEquilibrium hce (ε := 1 / 100)
       (by norm_num)
-  refine ⟨M, σ, hG, hce, fun ρ hEP hρ => hnot ?_, τ, hmk, happrox, hpay⟩
+  refine ⟨M, σ, hG, hpay01, hce, fun ρ hEP hρ => hnot ?_, τ, hmk, happrox, hpay⟩
   rw [huniq ρ hEP] at hρ
   exact hG ▸ hρ
 
@@ -415,7 +421,7 @@ theorem path3ChickenGame_theorem714_lift :
       exact sum_congr rfl fun u _ => by split_ifs <;> ring
     rw [hrew i j hadj a b, hrew j i hadj.symm b a, chickenLocalQ_edge_nat i j hadj a b]
   have hint : IsIntersectionConsistent (S := fun _ => Bool) path3Graph path3ChickenLocalQ :=
-    (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree hloc).mpr hedge
+    (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree).mpr hedge
   have hsat : path3ChickenGame.SatisfiesLocalCE path3ChickenLocalQ := by
     intro i a b
     have hrew (f : (ClosedNeighborhood path3Graph i → Bool) → ℕ) :
@@ -508,5 +514,94 @@ theorem path3ChickenLocalQ_restrictMarginal_eval :
     rw [hrew, hnat]
     norm_num
   exact ⟨heval 0 _ (by decide), heval 2 _ (by decide)⟩
+
+/-! ### 3. Boundary witnesses (`IsEmpty ι`, `Z < 0`, signed non-local `q`) -/
+
+/-- Unnormalized local Markov network characterizations hold on `IsEmpty` player sets (`Empty`). -/
+theorem empty_player_markov_iff_exists_prod (σ : Convexity.StdSimplex ℝ (Empty → Bool)) :
+    (IsLocalMarkovNetwork (⊥ : SimpleGraph Empty) σ ↔
+      ∃ ψ : ∀ i : Empty, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph Empty) i, Bool) → ℝ,
+        (∀ i u, 0 ≤ ψ i u) ∧
+        ∀ s : Empty → Bool, σ.weights s = ∏ i : Empty, ψ i (fun j => s j.val)) ∧
+    (IsPositiveLocalMarkovNetwork (⊥ : SimpleGraph Empty) σ ↔
+      ∃ ψ : ∀ i : Empty, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph Empty) i, Bool) → ℝ,
+        (∀ i u, 0 < ψ i u) ∧
+        ∀ s : Empty → Bool, σ.weights s = ∏ i : Empty, ψ i (fun j => s j.val)) ∧
+    IsPositiveLocalMarkovNetwork (⊥ : SimpleGraph Empty) σ := by
+  refine ⟨isLocalMarkovNetwork_iff_exists_prod, isPositiveLocalMarkovNetwork_iff_exists_prod, ?_⟩
+  rw [isPositiveLocalMarkovNetwork_iff_exists_prod]
+  refine ⟨fun i => isEmptyElim i, fun i => isEmptyElim i, fun s => ?_⟩
+  rw [Convexity.StdSimplex.weights_apply_eq_one, Fintype.prod_empty]
+
+/-- `partition_eq_of_weights_eq_prod_div` holds for negative `Z < 0` and signed potentials `ψ`. -/
+theorem partition_eq_negative_Z :
+    ∃ (ψ : ∀ i : Fin 1, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i, Bool) → ℝ)
+      (Z : ℝ),
+      Z < 0 ∧ Z = ∑ s : Fin 1 → Bool, ∏ i : Fin 1, ψ i (fun j => s j.val) := by
+  let ψ : ∀ i : Fin 1, (∀ j : ClosedNeighborhood (⊥ : SimpleGraph (Fin 1)) i, Bool) → ℝ :=
+    fun _ _ => -1
+  refine ⟨ψ, -2, by norm_num, ?_⟩
+  refine partition_eq_of_weights_eq_prod_div (G := (⊥ : SimpleGraph (Fin 1)))
+    (σ := (Convexity.StdSimplex.barycenter : Convexity.StdSimplex ℝ (Fin 1 → Bool)))
+    (ψ := ψ) (Z := -2) (by norm_num) fun s => ?_
+  rw [Convexity.StdSimplex.weights_barycenter_apply]
+  have hcard : Fintype.card (Fin 1 → Bool) = 2 := by simp
+  rw [hcard]
+  dsimp only [ψ]
+  rw [Fin.prod_univ_one]
+  norm_num
+
+private def signedQInt (i : Fin 3) (u : ClosedNeighborhood path3Graph i → Bool) : ℤ :=
+  match i with
+  | 0 => if u ⟨0, Or.inl rfl⟩ == u ⟨1, Or.inr path3_adj_01⟩ then 1 else -3
+  | 1 =>
+    let a0 := u ⟨0, Or.inr path3_adj_10⟩
+    let a1 := u ⟨1, Or.inl rfl⟩
+    let a2 := u ⟨2, Or.inr path3_adj_12⟩
+    if a0 == a2 then (if a0 == a1 then 1 else -3) else 0
+  | 2 => if u ⟨1, Or.inr path3_adj_21⟩ == u ⟨2, Or.inl rfl⟩ then 1 else -3
+
+private noncomputable def path3SignedQ (i : Fin 3)
+    (u : ClosedNeighborhood path3Graph i → Bool) : ℝ :=
+  (signedQInt i u : ℝ)
+
+private theorem signedQInt_edge :
+    ∀ (i j : Fin 3) (hadj : path3Graph.Adj i j) (a b : Bool),
+      (∑ u : ClosedNeighborhood path3Graph i → Bool,
+          if u ⟨i, Or.inl rfl⟩ = a ∧ u ⟨j, Or.inr hadj⟩ = b then signedQInt i u else 0) =
+        (∑ v : ClosedNeighborhood path3Graph j → Bool,
+          if v ⟨j, Or.inl rfl⟩ = b ∧ v ⟨i, Or.inr hadj.symm⟩ = a
+          then signedQInt j v else 0) := by
+  decide
+
+/-- `isIntersectionConsistent_iff_isEdgeConsistent_of_isTree` applies to arbitrary signed,
+non-normalized real families `q` that violate `IsLocalDistribution`. -/
+theorem path3SignedQ_intersectionConsistent_of_not_localDistribution :
+    ¬ IsLocalDistribution (S := fun _ => Bool) path3Graph path3SignedQ ∧
+    IsEdgeConsistent (S := fun _ => Bool) path3Graph path3SignedQ ∧
+    IsIntersectionConsistent (S := fun _ => Bool) path3Graph path3SignedQ := by
+  have hnot : ¬ IsLocalDistribution (S := fun _ => Bool) path3Graph path3SignedQ := by
+    intro hloc
+    let u₀ : ClosedNeighborhood path3Graph 0 → Bool := fun j => if j.val = 0 then false else true
+    have hnn := (hloc 0).1 u₀
+    have hval_int : signedQInt 0 u₀ = -3 := by decide
+    have hval : path3SignedQ 0 u₀ = -3 := by
+      rw [path3SignedQ, hval_int]
+      norm_num
+    linarith
+  have hedge : IsEdgeConsistent (S := fun _ => Bool) path3Graph path3SignedQ := by
+    intro i j hadj a b
+    rw [edgeMarginal_def, edgeMarginal_def]
+    have hrew (x y : Fin 3) (hxy : path3Graph.Adj x y) (ax by_ : Bool) :
+        ∑ u : ClosedNeighborhood path3Graph x → Bool,
+          (if u ⟨x, Or.inl rfl⟩ = ax ∧ u ⟨y, Or.inr hxy⟩ = by_ then path3SignedQ x u else 0) =
+        ((∑ u : ClosedNeighborhood path3Graph x → Bool,
+          if u ⟨x, Or.inl rfl⟩ = ax ∧ u ⟨y, Or.inr hxy⟩ = by_
+          then signedQInt x u else 0 : ℤ) : ℝ) := by
+      simp only [path3SignedQ, Int.cast_sum]
+      refine sum_congr rfl fun u _ => ?_
+      split_ifs <;> simp
+    rw [hrew i j hadj a b, hrew j i hadj.symm b a, signedQInt_edge i j hadj a b]
+  exact ⟨hnot, hedge, (isIntersectionConsistent_iff_isEdgeConsistent_of_isTree path3_isTree).mpr hedge⟩
 
 end CslibFrontierTests.GameTheory.GraphicalMarkovCE
