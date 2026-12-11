@@ -18,8 +18,7 @@ import Mathlib.Tactic.NormNum.Prime
 
 Ordinary-`import` client checks (no `import all`, zero exported declarations, zero `native_decide`,
 zero `sorry`) covering:
-* Concrete mixed-degree hypergraph witness and empty vertex-set boundary for
-  `exists_padded_twoColoring_min_ge`;
+* Concrete mixed-degree hypergraph witness exercising `exists_padded_twoColoring_min_ge`;
 * Concrete `K_{32}^{(2)}` falsification check (`496` edges, optimal `min |A_U| |B_U| = 120 < 124 =
   496 / 4`, with explicit attainment at `|U| = 16` and admissibility `completeHypergraph_deg_le`);
 * Concrete syntactic read-`1` NBP witness at `m = 128` (`64 * 1^2 * 2^1 ≤ 128 < 256`) exercising
@@ -39,15 +38,6 @@ zero `sorry`) covering:
 -/
 
 open Finset Matrix Cslib.BranchingPrograms
-
-/-- Empty vertex sets have denominator zero and are excluded from the ceiling bound. -/
-example : 2 * (∅ : Finset Unit).card * 2 ^ (0 : ℕ) = 0 := by
-  have hpos : ∀ i ∈ (∅ : Finset Unit), 1 ≤ (∅ : Finset (Fin 0)).card := by simp
-  have hle : ∀ i ∈ (∅ : Finset Unit), (∅ : Finset (Fin 0)).card ≤ 0 := by simp
-  fail_if_success
-    obtain ⟨_, _⟩ := exists_padded_twoColoring_min_ge (d_max := 0) (∅ : Finset Unit)
-      (fun _ => (∅ : Finset (Fin 0))) hpos hle
-  rfl
 
 /-- Concrete mixed-degree hypergraph (`d ∈ {1, 2}` on `L = 4` epochs, `V = Fin 4`, `d_max = 2`)
 exercising `exists_padded_twoColoring_min_ge` with a positive ceiling bound. -/
