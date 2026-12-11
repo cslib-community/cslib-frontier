@@ -12,24 +12,20 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiago
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedComplexity
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -80,8 +76,7 @@ public section
 
 namespace Cslib.Complexity.FineExpLazyDiagonal
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
-  Turing.MultiTapeTM.Universal
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
 /-- Certificate length on words of length `m`: `2 ^ (m - e * Nat.size (m + 1))`, which is
 `Θ(2 ^ m / (m + 1) ^ e)` and an exact power of two so it can be constructed in unary in time
@@ -103,7 +98,7 @@ abbrev encWindowedInput :
   encProd (encProd encBits encBits) (encProd encBits encBits)
 
 /-- For `e ≥ 1`, `(m - e * Nat.size (m + 1) + 1) * certLen e m ≤ 2 ^ m`. -/
-theorem certExp_mul_certLen_le {e : ℕ} (he : 1 ≤ e) (m : ℕ) :
+private theorem certExp_mul_certLen_le {e : ℕ} (he : 1 ≤ e) (m : ℕ) :
     (m - e * Nat.size (m + 1) + 1) * certLen e m ≤ 2 ^ m := by
   unfold certLen
   by_cases h : e * Nat.size (m + 1) ≤ m
@@ -120,7 +115,7 @@ theorem certExp_mul_certLen_le {e : ℕ} (he : 1 ≤ e) (m : ℕ) :
     exact Nat.one_le_two_pow
 
 /-- For `d ≤ e`, `(m + 2) ^ d * certLen e m ≤ (m + 2) ^ d + 2 ^ m`. -/
-theorem pow_mul_certLen_le {e d : ℕ} (hed : d ≤ e) (m : ℕ) :
+private theorem pow_mul_certLen_le {e d : ℕ} (hed : d ≤ e) (m : ℕ) :
     (m + 2) ^ d * certLen e m ≤ (m + 2) ^ d + 2 ^ m := by
   unfold certLen
   by_cases h : e * Nat.size (m + 1) ≤ m
@@ -146,31 +141,12 @@ theorem computableInPolyTime_certExp (e shift : ℕ) :
     ComputableInPolyTime
       (fun x : List Bool => (x.length + shift) - e * Nat.size (x.length + shift + 1))
       encBits encUnary := by
-  have hlen : ComputableInPolyTime (fun x : List Bool => x.length + shift) encBits encUnary := by
-    fun_prop
-  have hsz : ComputableInPolyTime (fun x : List Bool => Nat.size (x.length + shift + 1))
-      encBits encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  fun_prop
+  polytime
 
 /-- The binary step budget `budget e y []` is polynomial-time in `y` alone. -/
 theorem computableInPolyTime_budgetOfY (e : ℕ) :
     ComputableInPolyTime (fun y : List Bool => budget e y []) encBits encNat := by
-  have hexp : ComputableInPolyTime (fun y : List Bool => y.length - e * Nat.size (y.length + 1))
-      encBits encUnary := by
-    simpa only [Nat.add_zero] using computableInPolyTime_certExp e 0
-  have hcert : ComputableInPolyTime (fun y : List Bool => certLen e y.length) encBits encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hexp
-  have hlin : ComputableInPolyTime (fun y : List Bool => 2 * y.length + 2) encBits encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hsz0 : ComputableInPolyTime (fun y : List Bool => Nat.size (y.length + 1))
-      encBits encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have hsz : ComputableInPolyTime (fun y : List Bool => Nat.size (y.length + 1) + 1)
-      encBits encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  unfold budget
-  exact ComputableInPolyTime.binary_mul' (ComputableInPolyTime.binary_add' hlin hcert) hsz
+  polytime [budget, certLen]
 
 /-- For `1 ≤ e`, `certLen e (x.length + shift)` is constructible in unary in `O(2 ^ x.length)`
 time and space. -/
@@ -375,16 +351,16 @@ theorem windowedSim_mainTerm_le {e ed codeLen : ℕ} {y v : List Bool}
 
 /-- Simulation step of `univVerifier`: decode `undelimit p.1`, extract `dropDelimited² p.1`,
 and run `Diagonal.lazyAccepts` with `budget e p.1 []`. -/
-@[expose] def univSim (e : ℕ) (p : List Bool × List Bool) : Bool :=
+private def univSim (e : ℕ) (p : List Bool × List Bool) : Bool :=
   Diagonal.lazyAccepts (fun _ _ => budget e p.1 []) (undelimit p.1)
     (dropDelimited (dropDelimited p.1)) p.2
 
 /-- Verifier of the universal `NTIME (2 ^ n)` language: guards description size by `shortDesc`. -/
-@[expose] def univVerifier (e : ℕ) (p : List Bool × List Bool) : Bool :=
+private def univVerifier (e : ℕ) (p : List Bool × List Bool) : Bool :=
   if Diagonal.shortDesc p.1 then univSim e p else false
 
 /-- One fixed universal language in `NTIME (2 ^ n)`. -/
-@[expose] def univLang (e : ℕ) : Set (List Bool) :=
+def univLang (e : ℕ) : Set (List Bool) :=
   {y | ∃ v : List Bool, v.length = certLen e y.length ∧ univVerifier e (y, v) = true}
 
 /-- Embed an instance `x` for a machine description `code` with `O(log |x|)` padding bits. -/
@@ -488,22 +464,7 @@ theorem length_embed (e : ℕ) (code x : List Bool) :
 /-- The padded embedding `embed e code` is computable in polynomial time. -/
 theorem computableInPolyTime_embed (e : ℕ) (code : List Bool) :
     ComputableInPolyTime (embed e code) encBits encBits := by
-  have hsz : ComputableInPolyTime (fun x : List Bool => Nat.size (x.length + 2))
-      encBits encUnary :=
-    binary_size.comp (unary_to_binary.comp (by fun_prop))
-  have hlog : ComputableInPolyTime (fun x : List Bool => Nat.log 2 (x.length + 2))
-      encBits encUnary :=
-    (ComputableInPolyTime.unary_sub.comp (hsz.prod (const 1))).of_enc_eq fun x => by
-      simp only [Function.comp_apply]
-      congr 1
-      have := Nat.size_eq_log_two_add_one (by omega : x.length + 2 ≠ 0)
-      omega
-  have hpad : ComputableInPolyTime
-      (fun x : List Bool => List.replicate ((e + 1) * Nat.log 2 (x.length + 2)) false)
-      encBits encBits :=
-    (bitsReplicate false).comp (by fun_prop)
-  unfold embed
-  exact bitsAppend (bitsAppend (const (delimit code)) (delimit.comp hpad)) id'
+  polytime [embed]
 
 /-- On long inputs `x`, `certLen e (embed e code x).length` dominates `cL * 2 ^ |x| + cL`. -/
 private theorem embed_certLen_ge {e cL : ℕ} {code x : List Bool}

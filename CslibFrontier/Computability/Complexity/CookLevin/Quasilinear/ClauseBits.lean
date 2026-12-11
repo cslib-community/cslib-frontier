@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.PolyTime
@@ -40,8 +38,7 @@ circuit-output Williams Fact 3.1 reduction in
 
 ## Main results
 
-* `Cslib.Complexity.CookLevin.Quasilinear.computableInPolyTime_clauseOutputBits`,
-  `Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.clauseBitsWidth_polyTime`,
+* `Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.clauseBitsWidth_polyTime`,
   `Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.clauseOutputBits_polyTime`:
   polynomial-time computability of the clause bit layout.
 * `Cslib.Complexity.CookLevin.Quasilinear.relabel_decodeClause`: a bit vector agreeing with
@@ -71,10 +68,10 @@ layout. -/
     (fun i => out (SuccinctVerifier.addressWire r j i), out (SuccinctVerifier.signWire r j))
 
 /-- The bits of a clause are polynomial-time from the width in unary and the clause. -/
-theorem computableInPolyTime_clauseOutputBits {α : Type} {enc : α ↪ List Bool}
+private theorem computableInPolyTime_clauseOutputBits {α : Type} {enc : α ↪ List Bool}
     {r : α → ℕ} {c : α → Clause ℕ}
     (hr : ComputableInPolyTime r enc encUnary)
-    (hc : ComputableInPolyTime c enc (encList (encProd encNat encBool))) :
+    (hc : ComputableInPolyTime c enc (encClause encNat)) :
     ComputableInPolyTime (fun z => clauseOutputBits (r z) (c z)) enc encBits :=
   listToBits.comp <| flatMapWithInput hc <| by
     have := bitsToList.comp <| Cslib.Complexity.binaryWord_polyTime
@@ -101,7 +98,7 @@ theorem PolySuccinctReduction.clauseOutputBits_polyTime {H : Set (List Bool)}
   computableInPolyTime_clauseOutputBits (by polytime) (by polytime)
 
 /-- The bits at a position of block `j` of a clause over variables below `2 ^ r`. -/
-theorem getD_clauseOutputBits {r : ℕ} {c : Clause ℕ} (hcr : ∀ l ∈ c, l.1 < 2 ^ r)
+private theorem getD_clauseOutputBits {r : ℕ} {c : Clause ℕ} (hcr : ∀ l ∈ c, l.1 < 2 ^ r)
     {j i : ℕ} (hj : j < c.length) (hi : i ≤ r) :
     (clauseOutputBits r c).getD (j * (r + 1) + i) false =
       (Cslib.BitString.binaryWord r c[j].1 ++ [c[j].2]).getD i false := by

@@ -24,8 +24,10 @@ register_result "williams-fact-3-1-succinct-3sat" where
   theorems := [Cslib.Complexity.CookLevin.Quasilinear.exists_circuitSuccinctReduction]
   review := .agentReviewed
   reviewNote := "Non-author agent primary-source check (not human review) by \
-    reviewer-jetski-a29a-14129-r1 on PR #14129 against Williams, version of July 31, 2012, \
-    Section 3, Fact 3.1, p. 8."
+    reviewer-jetski-a29a-14129-r1 at \
+    https://github.com/cslib-community/cslib-frontier/pull/14129#issuecomment-7612347294 \
+    and re-verified by reviewer-jetski-a29a-14129-r2 at ce4cbab4d8c1 on PR #14129 against \
+    Williams, version of July 31, 2012, Section 3, Fact 3.1, p. 8."
   scope := "There is a universal constant c > 0 independent of L such that every language L in \
     NTIME(2^n) reduces in polynomial time to succinct 3-SAT via a uniform family of De Morgan \
     circuits C_x with q(x) inputs and 3(r(x)+1) outputs, where q(x), r(x) <= |x| + c log_2(|x|+2), \
