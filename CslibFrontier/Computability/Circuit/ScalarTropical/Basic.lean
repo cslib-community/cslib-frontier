@@ -129,22 +129,7 @@ theorem ExtMode.evalFinset_mul_nonneg {α : Type*} (mode : ExtMode)
     {s : Finset α} (hs : s.Nonempty) (f : α → ℝ) {c : ℝ} (hc : 0 ≤ c) :
     mode.evalFinset s hs (fun a => c * f a) = c * mode.evalFinset s hs f := by
   rcases hc.eq_or_lt with rfl | hcpos
-  · simp only [zero_mul]
-    cases mode with
-    | max =>
-      rcases hs with ⟨a, ha⟩
-      have h1 : s.sup' ⟨a, ha⟩ (fun _ => (0 : ℝ)) = 0 :=
-        le_antisymm
-          (Finset.sup'_le ⟨a, ha⟩ (fun _ => (0 : ℝ)) (by intro _ _; rfl))
-          (Finset.le_sup' (fun _ => (0 : ℝ)) ha)
-      exact h1.trans (by ring)
-    | min =>
-      rcases hs with ⟨a, ha⟩
-      have h1 : s.inf' ⟨a, ha⟩ (fun _ => (0 : ℝ)) = 0 :=
-        le_antisymm
-          (Finset.inf'_le (fun _ => (0 : ℝ)) ha)
-          (Finset.le_inf' ⟨a, ha⟩ (fun _ => (0 : ℝ)) (by intro _ _; rfl))
-      exact h1.trans (by ring)
+  · cases mode <;> simp [ExtMode.evalFinset]
   · cases mode with
     | max => exact (map_finset_sup' (OrderIso.mulLeft₀ c hcpos) hs f).symm
     | min => exact (map_finset_inf' (OrderIso.mulLeft₀ c hcpos) hs f).symm
