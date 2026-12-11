@@ -4,9 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.PolyTime.PacketPacking
 
 /-! Regression tests for `CslibFrontier.Computability.PolyTime.PacketPacking`. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.PacketPackingNative
 
@@ -31,8 +36,8 @@ row `0`'s pairs; in lexicographic order it would take `01`. Edges `1` and `2` ha
 unordered pairs of symbols, oriented oppositely in coordinate `0`, so they share packet `1` in
 slots `0` and `1`. The native output is `packing` by `nativePacking_eq`. -/
 
-def k22Row (e : Fin 4) : Fin 2 := ⟨e.val / 2, by omega⟩
-def k22Col (e : Fin 4) : Fin 2 := ⟨e.val % 2, Nat.mod_lt _ (by omega)⟩
+private def k22Row (e : Fin 4) : Fin 2 := ⟨e.val / 2, by omega⟩
+private def k22Col (e : Fin 4) : Fin 2 := ⟨e.val % 2, Nat.mod_lt _ (by omega)⟩
 
 example : edgeList k22Row k22Col = [(0, 0), (0, 1), (1, 0), (1, 1)] := by decide +kernel
 

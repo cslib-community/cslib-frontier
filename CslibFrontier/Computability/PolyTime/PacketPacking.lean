@@ -404,6 +404,9 @@ private enc_structure encStepState : StepState where
   params : encLabelParams,
   words : encPartialSchedules
 
+private example (p : LabelParams) (words : PartialSchedules) :
+    encStepState ⟨p, words⟩ = encProd encLabelParams encPartialSchedules (p, words) := rfl
+
 /-- Structured arguments to `bestLabel`, matching `encStepIn` bit-for-bit. -/
 private structure StepArgs extends StepState where
   /-- Target `(isCol, slotIdx)` slot. -/
@@ -820,6 +823,11 @@ private structure EdgeIn extends EdgePair where
 private enc_structure encEdgeIn : EdgeIn where
   toEdgePair : encEdgePair,
   classIdx : encUnary
+
+private example (a r : ℕ) (rowWord colWord : List ℕ) (c : ℕ) :
+    encEdgeIn ⟨⟨⟨a, r⟩, rowWord, colWord⟩, c⟩ =
+      encProd (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat)))
+        encUnary (((a, r), (rowWord, colWord)), c) := rfl
 
 private theorem computableInPolyTime_slotOf :
     ComputableInPolyTime (fun q : EdgeIn => slotOf q.wordLen q.rowWord q.colWord q.classIdx)
