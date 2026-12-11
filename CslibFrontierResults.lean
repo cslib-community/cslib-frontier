@@ -375,6 +375,7 @@ import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.PotentialPolymatrix
 import CslibFrontierResults.Entries.DualComposition
+import CslibFrontierResults.Entries.ImperfectRandomnessSharing
 import CslibFrontierResults.Entries.SatTimeSpace
 import CslibFrontierResults.Entries.PolyLogSpaceSeparation
 import CslibFrontierResults.Entries.SemanticSetMultilinearIMM

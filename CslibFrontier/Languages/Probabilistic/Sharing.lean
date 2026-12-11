@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -285,7 +285,7 @@ theorem eval_uniform_pi_sum_eq_bind_sampleAdditiveShares (k : ℕ) [NeZero k]
 
 /-- Deterministically complete shares on `Finset.univ.erase j₀` to `Fin m → G` summing to `target`,
 setting coordinate `j₀` to `target - ∑ k : Finset.univ.erase j₀, sub k`. -/
-def completeSharesErase {m : ℕ} {G : Type} [AddCommGroup G]
+def completeSharesErase {m : ℕ} {G : Type*} [AddCommGroup G]
     (j₀ : Fin m) (target : G) (sub : (i : Finset.univ.erase j₀) → G) : Fin m → G :=
   fun i =>
     if h : i = j₀ then
@@ -293,21 +293,21 @@ def completeSharesErase {m : ℕ} {G : Type} [AddCommGroup G]
     else
       sub ⟨i, Finset.mem_erase.mpr ⟨h, Finset.mem_univ i⟩⟩
 
-@[simp] theorem restrict_erase_completeSharesErase {m : ℕ} {G : Type} [AddCommGroup G]
+@[simp] theorem restrict_erase_completeSharesErase {m : ℕ} {G : Type*} [AddCommGroup G]
     (j₀ : Fin m) (target : G) (sub : (i : Finset.univ.erase j₀) → G) :
     (Finset.univ.erase j₀).restrict (completeSharesErase j₀ target sub) = sub := by
   ext ⟨i, hi⟩
   have hne : i ≠ j₀ := (Finset.mem_erase.mp hi).1
   simp [completeSharesErase, hne]
 
-@[simp] theorem sum_completeSharesErase {m : ℕ} {G : Type} [AddCommGroup G]
+@[simp] theorem sum_completeSharesErase {m : ℕ} {G : Type*} [AddCommGroup G]
     (j₀ : Fin m) (target : G) (sub : (i : Finset.univ.erase j₀) → G) :
     ∑ i : Fin m, completeSharesErase j₀ target sub i = target := by
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀), ← Finset.sum_attach,
     Finset.sum_congr rfl fun ⟨i, hi⟩ _ => dite_eq_right (Finset.mem_erase.mp hi).1]
   simp [completeSharesErase]
 
-theorem completeSharesErase_restrict_erase {m : ℕ} {G : Type} [AddCommGroup G]
+theorem completeSharesErase_restrict_erase {m : ℕ} {G : Type*} [AddCommGroup G]
     (j₀ : Fin m) {target : G} {s : Fin m → G} (hs : ∑ i : Fin m, s i = target) :
     completeSharesErase j₀ target ((Finset.univ.erase j₀).restrict s) = s := by
   ext i
