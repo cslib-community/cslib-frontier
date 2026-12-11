@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
+public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Languages.Probabilistic.Sharing
 import CslibFrontier.Probability.Uniform
 
@@ -38,7 +39,8 @@ with `¬ A.authorized ∅` over an additive commutative group `G` (`[AddCommGrou
   members, so privacy is vacuous and only correctness holds nontrivially.
 - `genericUniformAccessScheme` and `genericUniform_viewDist_eq`: canonical finite-group instance
   with uniform pads, under which every unauthorized coalition's view distribution is uniform on
-  `(i : s) → GenericShare A G i.1` and independent of the secret.
+  `(i : s) → GenericShare A G i.1` and independent of the secret (`entropy_genericUniform_viewDist`
+  computes its exact Shannon entropy, and `card_genericKey` gives `|GenericKey A G|`).
 
 Differences from [BonehShoup2023], Section 22.5.1:
 1. The hypothesis `hempty : ¬ A.authorized ∅` is explicit (Definition 22.18 allows `∅ ∈ A`, for
@@ -73,8 +75,11 @@ Differences from [BonehShoup2023], Section 22.5.1:
 
 * `Cslib.Crypto.Protocols.SecretSharing.genericReconstruct_genericShare`: universal correctness of
   Construction 22.1 on every authorized coalition when `¬ A.authorized ∅`.
-* `Cslib.Crypto.Protocols.SecretSharing.genericUniform_viewDist_eq`: under uniform key pads, every
-  unauthorized coalition's view distribution is uniform on `(i : s) → GenericShare A G i.1`.
+* `Cslib.Crypto.Protocols.SecretSharing.card_genericKey`: exact cardinality of `GenericKey A G`.
+* `Cslib.Crypto.Protocols.SecretSharing.genericUniform_viewDist_eq`,
+  `Cslib.Crypto.Protocols.SecretSharing.entropy_genericUniform_viewDist`: under uniform key pads,
+  every unauthorized coalition's view distribution is uniform on `(i : s) → GenericShare A G i.1`
+  with Shannon entropy `(∑ i ∈ s, |A^(i)|) * log₂ |G|` bits.
 
 ## References
 
@@ -129,6 +134,16 @@ variable {Party : Type*} [Fintype Party] [DecidableEq Party]
 coalition `J ∈ A.authorizedSets`, `J.card - 1` random pads in `G`. -/
 abbrev GenericKey (A : AccessStructure Party) [DecidablePred A.authorized] (G : Type*) : Type _ :=
   (J : A.authorizedSets) → Fin (J.val.card - 1) → G
+
+/-- Cardinality of the generic key space `GenericKey A G`:
+`|G| ^ (∑ J ∈ A.authorizedSets, (J.card - 1))`. -/
+theorem card_genericKey (A : AccessStructure Party) [DecidablePred A.authorized]
+    (G : Type*) [Fintype G] :
+    Fintype.card (GenericKey A G) =
+      Fintype.card G ^ ∑ J ∈ A.authorizedSets, (J.card - 1) := by
+  rw [Fintype.card_pi]
+  simp only [Fintype.card_fun, Fintype.card_fin, Finset.prod_pow_eq_pow_sum]
+  rw [Finset.sum_coe_sort A.authorizedSets fun J => J.card - 1]
 
 /-- Share type for party `i` in Construction 22.1 ([BonehShoup2023], p. 977): one element of `G`
 for each authorized coalition `J ∈ A^(i) = A.authorizedContaining i` (so `|A^(i)|` elements of `G`
@@ -293,6 +308,22 @@ theorem genericUniform_viewDist_eq (A : AccessStructure Party) [DecidablePred A.
   intro c
   obtain ⟨δ, hδ⟩ := exists_genericKey_shift A hs secret secret c
   exact ⟨Equiv.addRight δ, hδ⟩
+
+/-- Shannon entropy (in bits) of an unauthorized coalition `s`'s view in Construction 22.1 under
+uniform key pads `uniformOfFintype (GenericKey A G)`. -/
+theorem entropy_genericUniform_viewDist (A : AccessStructure Party) [DecidablePred A.authorized]
+    (G : Type*) [AddCommGroup G] [Fintype G] (hempty : ¬ A.authorized ∅)
+    {s : Finset Party} (hs : ¬ A.authorized s) (secret : G) :
+    entropy ((genericUniformAccessScheme A G hempty).viewDist
+        (uniformOfFintype (GenericKey A G)) s secret) =
+      ((∑ i ∈ s, (A.authorizedContaining i).card : ℕ) : ℝ) * Real.logb 2 (Fintype.card G) := by
+  have hcard : Fintype.card ((i : s) → GenericShare A G i.val) =
+      Fintype.card G ^ ∑ i ∈ s, (A.authorizedContaining i).card := by
+    rw [Fintype.card_pi]
+    simp only [Fintype.card_fun, Fintype.card_coe, Finset.prod_pow_eq_pow_sum]
+    rw [Finset.sum_coe_sort s fun i => (A.authorizedContaining i).card]
+  rw [genericUniform_viewDist_eq A G hempty hs secret, entropy_uniform, hcard, Nat.cast_pow,
+    Real.logb_pow]
 
 end GenericConstruction
 
