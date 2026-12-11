@@ -40,10 +40,10 @@ guess.
 * `not_indistinguishable_encryptedWordMAC_of_polynomialBirthdayCount` gives an asymptotic
   consequence for the word fresh-message game under a polynomial sample budget.
 
-* `not_indistinguishable_encryptedWordPRF_of_polynomialBirthdayCount` disproves
-  indistinguishability for the guarded word games under a polynomial sample budget.
-  The proof constructs one strict oracle-PPT distinguisher with advantage at least
-  `1/32` at infinitely many levels.
+* `not_indistinguishable_encryptedWordPRF_of_polynomialBirthdayBudget` disproves
+  indistinguishability for the guarded hash-then-PRF word games when a polynomial-time budget yields
+  a positive birthday margin at infinitely many levels. The proof constructs one strict
+  oracle-PPT distinguisher by clipping the sample count on every level.
 
 * `choose_div_eight_le_advantage_encryptedMACBirthdayForger` gives a finite quadratic lower
   bound on distinguishing advantage when the sample, input, and reply spaces are in range.
@@ -555,80 +555,6 @@ private theorem one_div_thirtyTwo_le_birthdaySuccess_sub_guess {d outLen : ℕ}
     _ = _ := by ring
 
 open scoped NNReal in
-/-- The guarded encrypted-PRF word games are distinguishable when the birthday sample
-count is polynomially bounded, the finite guard and space conditions hold at infinitely
-many levels, and the evaluators satisfy the digest, collision-extension, injectivity and
-three-block reply conditions at every level. The proof constructs one strict oracle-PPT
-distinguisher, using a fixed three-block guard, with advantage at least `1/32` on the
-qualifying levels. This is a polynomial-budget consequence of the finite step toward
-the tightness discussion after Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232
-([#5801](https://github.com/cslib-community/cslib-frontier/issues/5801)). -/
-theorem not_indistinguishable_encryptedWordPRF_of_polynomialBirthdayCount
-    (PF F : List Bool → List Bool → List Bool) (digest width cap outLen : ℕ → ℕ)
-    (hDigest : ComputableInPolyTime digest encUnary encUnary)
-    (hWidth : ComputableInPolyTime width encUnary encUnary)
-    (hOutLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hCount : PolynomiallyBounded (fun n => Nat.sqrt (2 ^ digest n)))
-    (hGood : ∃ᶠ n in atTop, 3 ≤ cap n ∧ 16 ≤ 2 ^ digest n ∧
-      4 * 2 ^ digest n ≤ 2 ^ (2 * width n) ∧ digest n ≤ outLen n)
-    (hInner : ∀ n (key : BitString n) word, word.length = 2 * width n →
-      (PF (List.ofFn key) word).length = digest n)
-    (hExtend : ∀ n (key : BitString n) left right block,
-      left.length = 2 * width n → right.length = 2 * width n → block.length = width n →
-      PF (List.ofFn key) left = PF (List.ofFn key) right →
-      PF (List.ofFn key) (left ++ block) = PF (List.ofFn key) (right ++ block))
-    (hOuter : ∀ n (key : BitString n),
-      Set.InjOn (F (List.ofFn key)) {word | word.length = digest n})
-    (hReply : ∀ n (key : BitString n × BitString n) word,
-      PRF.boundedBlockWordValid width (fun _ => 3) n word = true →
-      (F (List.ofFn key.2) (PF (List.ofFn key.1) word)).length ≤ outLen n) :
-    let valid := PRF.boundedBlockWordValid width cap
-    ¬ Game.Indistinguishable
-      (fun A n => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F A n))
-      (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst)
-      (IsOraclePPT encBool) := by
-  intro valid hind
-  let valid3 := PRF.boundedBlockWordValid width (fun _ => 3)
-  let q (n : ℕ) := Nat.sqrt (2 ^ digest n)
-  let A : OracleDistinguisher := fun n _ =>
-    macToPrfOnDistinguisher valid3 outLen
-      (fun _ _ => encryptedMACBirthdayForger ⟨q n, width n, outLen n⟩) n []
-  have hLevel := ComputableInPolyTime.fst encUnary encBits
-  have hTime : IsOraclePPT encBool A :=
-    ((isOraclePPTOn_macToPrfOnDistinguisher_encryptedMACBirthdayForger
-      hWidth (.const 3) hOutLen).preprocess
-      (hLevel.prod ((computableInPolyTime_birthdaySampleCount digest hDigest hCount).comp
-        hLevel))).isOraclePPT
-  apply not_negligible_of_frequently_ge (c := (1 / 32 : ℝ≥0)) (by norm_num) _ (hind A hTime)
-  exact hGood.mono fun n ⟨hnCap, hnDigest, hnSpace, hnReply⟩ => by
-    have hPairs : (q n).choose 2 ≤ 2 ^ digest n :=
-      (Nat.choose_le_pow _ _).trans (Nat.sqrt_le' _)
-    have hQueries : (A n []).QueriesSatisfy (fun req => valid3 n req.2 = true) :=
-      queriesSatisfy_macToPrfOnDistinguisher valid3 outLen _ n []
-    have hAgree : (A n []).QueriesSatisfy (fun req => valid n req.2 = valid3 n req.2) :=
-      hQueries.mono fun req hReq => by
-        obtain ⟨hAlign, hLen⟩ := PRF.boundedBlockWordValid_spec.mp hReq
-        have hValid : valid n req.2 = true := PRF.boundedBlockWordValid_spec.mpr
-          ⟨hAlign, hLen.trans (Nat.mul_le_mul_right _ hnCap)⟩
-        exact hValid.trans hReq.symm
-    have hReal :
-        ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F A n) =
-        ProbComp.eval (PRF.hashThenPRFWordRealGame id valid3 (fun _ => PF) F A n) := by
-      simp only [PRF.hashThenPRFWordRealGame, ProbComp.eval_bind]
-      refine congrArg (PMF.bind _) (funext fun hashKey => ?_)
-      refine congrArg (PMF.bind _) (funext fun prfKey => ?_)
-      exact hAgree.eval_run_congr fun req hReq => by simp only [hReq]
-    have hIdeal : PRF.hashThenPRFWordIdealRun outLen valid A (n, []) =
-        PRF.hashThenPRFWordIdealRun outLen valid3 A (n, []) :=
-      congrArg (fun run : StateT (List (List Bool × List Bool)) ProbComp Bool => run.run [])
-        (runState_cachedSamplerOracle_congr (BitString.sampleList (outLen n)) hAgree)
-    dsimp only
-    rw [hReal, hIdeal]
-    exact (one_div_thirtyTwo_le_birthdaySuccess_sub_guess hnDigest hnReply).trans
-      (birthdaySuccess_sub_guess_le_advantage (q := q n) (cap := fun _ => 3) PF F le_rfl
-        hnSpace hPairs (hInner n) (hExtend n) (hOuter n) (hReply n)).2
-
-open scoped NNReal in
 /-- For digest space size `D` and ideal reply space size at least `D`, clipping the sample
 count at `floor(sqrt(D))` gives a finite guarded word-game advantage of at least
 `min (choose(q, 2) / (8D)) (1 / 32)`. For budgets `q ≥ 5` and `D ≥ 16`, the
@@ -721,20 +647,122 @@ private example (w q : ℕ) (hw : w = 4 ∨ w = 5) (hq : q = 100) :
   rw [← hmin]
   exact h.2
 
+open scoped NNReal in
+/-- The guarded encrypted-PRF word games are distinguishable if a polynomial-time unary
+query budget has a uniform positive birthday margin at infinitely many qualifying levels.
+The proof clips the sample count at the square root of the digest space. One strict oracle-PPT
+distinguisher with a fixed three-block guard has advantage at least the smaller of the margin
+and `1/32` on the qualifying levels. At every level, the inner evaluator has fixed digest width
+and preserves collisions under a common block extension, the outer evaluator is injective on
+digest words, and replies to valid words of at most three blocks fit the reply schedule. This is
+a polynomial-budget consequence of the finite step toward the tightness discussion after
+Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232
+([#5801](https://github.com/cslib-community/cslib-frontier/issues/5801)). -/
+theorem not_indistinguishable_encryptedWordPRF_of_polynomialBirthdayBudget
+    (PF F : List Bool → List Bool → List Bool) (digest width cap outLen budget : ℕ → ℕ)
+    (hDigest : ComputableInPolyTime digest encUnary encUnary)
+    (hWidth : ComputableInPolyTime width encUnary encUnary)
+    (hOutLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hBudget : ComputableInPolyTime budget encUnary encUnary)
+    {margin : ℝ≥0} (hMargin : 0 < margin)
+    (hGood : ∃ᶠ n in atTop, 3 ≤ cap n ∧ 16 ≤ 2 ^ digest n ∧
+      4 * 2 ^ digest n ≤ 2 ^ (2 * width n) ∧ digest n ≤ outLen n ∧ 5 ≤ budget n ∧
+      margin ≤ ((budget n).choose 2 : ℝ≥0) / (8 * (2 : ℝ≥0) ^ digest n))
+    (hInner : ∀ n (key : BitString n) word, word.length = 2 * width n →
+      (PF (List.ofFn key) word).length = digest n)
+    (hExtend : ∀ n (key : BitString n) left right block,
+      left.length = 2 * width n → right.length = 2 * width n → block.length = width n →
+      PF (List.ofFn key) left = PF (List.ofFn key) right →
+      PF (List.ofFn key) (left ++ block) = PF (List.ofFn key) (right ++ block))
+    (hOuter : ∀ n (key : BitString n),
+      Set.InjOn (F (List.ofFn key)) {word | word.length = digest n})
+    (hReply : ∀ n (key : BitString n × BitString n) word,
+      PRF.boundedBlockWordValid width (fun _ => 3) n word = true →
+      (F (List.ofFn key.2) (PF (List.ofFn key.1) word)).length ≤ outLen n) :
+    let valid := PRF.boundedBlockWordValid width cap
+    ¬ Game.Indistinguishable
+      (fun A n => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F A n))
+      (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst)
+      (IsOraclePPT encBool) := by
+  intro valid hind
+  let valid3 := PRF.boundedBlockWordValid width (fun _ => 3)
+  let q (n : ℕ) := min (budget n) (Nat.sqrt (2 ^ digest n))
+  let A : OracleDistinguisher := fun n _ =>
+    macToPrfOnDistinguisher valid3 outLen
+      (fun _ _ => encryptedMACBirthdayForger ⟨q n, width n, outLen n⟩) n []
+  have hLevel := ComputableInPolyTime.fst encUnary encBits
+  have hTime : IsOraclePPT encBool A :=
+    ((isOraclePPTOn_cappedBirthdayDistinguisher
+      hDigest hWidth (.const 3) hOutLen).preprocess
+      (hLevel.prod (hBudget.comp hLevel))).isOraclePPT
+  apply not_negligible_of_frequently_ge (c := min margin (1 / 32 : ℝ≥0))
+    (ne_of_gt (lt_min hMargin (by norm_num))) _ (hind A hTime)
+  exact hGood.mono fun n ⟨hnCap, hnDigest, hnSpace, hnReply, hnBudget, hnMargin⟩ => by
+    have hQueries : (A n []).QueriesSatisfy (fun req => valid3 n req.2 = true) :=
+      queriesSatisfy_macToPrfOnDistinguisher valid3 outLen _ n []
+    have hAgree : (A n []).QueriesSatisfy (fun req => valid n req.2 = valid3 n req.2) :=
+      hQueries.mono fun req hReq => by
+        obtain ⟨hAlign, hLen⟩ := PRF.boundedBlockWordValid_spec.mp hReq
+        have hValid : valid n req.2 = true := PRF.boundedBlockWordValid_spec.mpr
+          ⟨hAlign, hLen.trans (Nat.mul_le_mul_right _ hnCap)⟩
+        exact hValid.trans hReq.symm
+    have hReal :
+        ProbComp.eval (PRF.hashThenPRFWordRealGame id valid (fun _ => PF) F A n) =
+        ProbComp.eval (PRF.hashThenPRFWordRealGame id valid3 (fun _ => PF) F A n) := by
+      simp only [PRF.hashThenPRFWordRealGame, ProbComp.eval_bind]
+      refine congrArg (PMF.bind _) (funext fun hashKey => ?_)
+      refine congrArg (PMF.bind _) (funext fun prfKey => ?_)
+      exact hAgree.eval_run_congr fun req hReq => by simp only [hReq]
+    have hIdeal : PRF.hashThenPRFWordIdealRun outLen valid A (n, []) =
+        PRF.hashThenPRFWordIdealRun outLen valid3 A (n, []) :=
+      congrArg (fun run : StateT (List (List Bool × List Bool)) ProbComp Bool => run.run [])
+        (runState_cachedSamplerOracle_congr (BitString.sampleList (outLen n)) hAgree)
+    dsimp only
+    rw [hReal, hIdeal]
+    exact (min_le_min hnMargin le_rfl).trans
+      (min_choose_div_eight_le_advantage_encryptedMACBirthdayForger (cap := fun _ => 3)
+        PF F le_rfl hnDigest hnBudget hnSpace hnReply
+        (hInner n) (hExtend n) (hOuter n) (hReply n)).2
+
+private def alternatingBirthdayWidth (n : ℕ) : ℕ :=
+  if n % 2 = 0 then 4 else 2 * n
+
+private theorem computableInPolyTime_alternatingBirthdayWidth :
+    ComputableInPolyTime alternatingBirthdayWidth encUnary encUnary := by
+  unfold alternatingBirthdayWidth
+  fun_prop
+
+open scoped NNReal in
 private example :
-    let valid := PRF.boundedBlockWordValid (fun _ => 4) (fun _ => 4)
+    let valid := PRF.boundedBlockWordValid alternatingBirthdayWidth (fun _ => 4)
+    let PF := fun (key : Word) => firstBlockDigest (alternatingBirthdayWidth key.length) key
     ¬ Game.Indistinguishable
       (fun A n => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
-        (fun _ => firstBlockDigest 4) (fun _ value => value) A n))
-      (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => 4)
+        (fun _ => PF) (fun _ word => word) A n))
+      (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun alternatingBirthdayWidth
         valid A (n, []))).map Prod.fst)
-      (IsOraclePPT encBool) :=
-  not_indistinguishable_encryptedWordPRF_of_polynomialBirthdayCount
-    (firstBlockDigest 4) (fun _ value => value) (fun _ => 4) (fun _ => 4)
-    (fun _ => 4) (fun _ => 4) (.const 4) (.const 4) (.const 4)
-    (PolynomiallyBounded.const _) (Filter.Eventually.of_forall (fun _ => by decide)).frequently
-    (fun _ key word _ => firstBlockDigest_length 4 (List.ofFn key) word)
-    (fun _ key _ _ block hl hr _ he => firstBlockDigest_extend 4 (List.ofFn key) block hl hr he)
-    (fun _ _ _ _ _ _ he => he) (fun _ _ _ _ => List.length_take_le _ _)
+      (IsOraclePPT encBool) := by
+  intro valid PF
+  have hWidth := computableInPolyTime_alternatingBirthdayWidth
+  refine not_indistinguishable_encryptedWordPRF_of_polynomialBirthdayBudget PF (fun _ word => word)
+    alternatingBirthdayWidth alternatingBirthdayWidth (fun _ => 4) alternatingBirthdayWidth
+    (fun _ => 5) hWidth hWidth hWidth (.const 5) (margin := 1 / 32) (by norm_num)
+    ?_ ?_ ?_ (fun _ _ => Set.injOn_id _) ?_
+  · rw [frequently_atTop]
+    intro n
+    refine ⟨2 * n, by omega, ?_⟩
+    have hn : (2 * n) % 2 = 0 := by omega
+    simp only [alternatingBirthdayWidth, hn, ite_true]
+    norm_num [Nat.choose_two_right]
+    exact NNReal.coe_le_coe.mp (by norm_num : (1 / 32 : ℝ) ≤ 5 / 64)
+  · intro n key word _
+    simpa [PF] using firstBlockDigest_length (alternatingBirthdayWidth n) (List.ofFn key) word
+  · intro n key left right block hl hr _ he
+    simpa [PF] using firstBlockDigest_extend (alternatingBirthdayWidth n) (List.ofFn key) block
+      hl hr (by simpa [PF] using he)
+  · intro n key word _
+    dsimp only [PF]
+    simpa only [List.length_ofFn, Fintype.card_fin] using
+      (firstBlockDigest_length (alternatingBirthdayWidth n) (List.ofFn key.1) word).le
 
 end Cslib.Crypto
