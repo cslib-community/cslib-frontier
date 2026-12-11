@@ -271,23 +271,20 @@ theorem exists_length_encCode_le {q : ℕ} (hq : 0 < q) (C : Circuit extSignatur
 /-! ### Hardwired circuits with short codes -/
 
 /-- **Hardwiring a prefix into a single `AC⁰[q]` circuit gives a short code**: given a circuit `C`
-of depth at most `d` computing `L.slice (|p| + r)` over the extended basis with `MOD_q` gates
-(`0 < q`), hardwiring `p` and normalizing fan-in gives a depth-`≤ d + 1` circuit on `r` inputs
-computing `p ++ v ∈ L` whose code has length at most
-`512 * (3 * q + 1) * (|p| + r + C.size + 1) ^ 3`. -/
-theorem exists_hardwirePrefix_code_le_of_circuit {q d : ℕ} (hq : 0 < q) {L : Language Bool}
+computing `L.slice (|p| + r)` over the extended basis with `MOD_q` gates (`0 < q`), hardwiring `p`
+and normalizing fan-in gives a depth-`≤ C.depth + 1` circuit on `r` inputs computing `p ++ v ∈ L`
+whose code has length at most `512 * (3 * q + 1) * (|p| + r + C.size + 1) ^ 3`. -/
+theorem exists_hardwirePrefix_code_le_of_circuit {q : ℕ} (hq : 0 < q) {L : Language Bool}
     (p : List Bool) (r : ℕ) (C : Circuit extSignature (p.length + r) 1)
-    (hC : C.Computes (extInterpretation (modGate q)) (single (L.slice (p.length + r))))
-    (hCd : C.depth ≤ d) :
+    (hC : C.Computes (extInterpretation (modGate q)) (single (L.slice (p.length + r)))) :
     ∃ W : Circuit extSignature r 1,
       (∀ v : BitString r,
         W.eval (extInterpretation (modGate q)) v 0 = true ↔ p ++ List.ofFn v ∈ L) ∧
-      W.depth ≤ d + 1 ∧
+      W.depth ≤ C.depth + 1 ∧
       (Circuit.encCode encExtOp W.code).length ≤
         512 * (3 * q + 1) * (p.length + r + C.size + 1) ^ 3 := by
   obtain ⟨W, hWe, -, hWd, hWc⟩ := exists_length_encCode_le hq (hardwirePrefix toExt p C)
-  refine ⟨W, fun v => ?_,
-    hWd.trans ((depth_hardwirePrefix_le _ _ _).trans (Nat.add_le_add_right hCd 1)), ?_⟩
+  refine ⟨W, fun v => ?_, hWd.trans (depth_hardwirePrefix_le _ _ _), ?_⟩
   · classical
     rw [hWe, eval_hardwirePrefix,
       congrFun (hC (BitString.ofList (p.length + r) (p ++ List.ofFn v))) 0]
@@ -323,8 +320,8 @@ theorem exists_hardwirePrefix_code_le {q d : ℕ} (hq : 0 < q) {L : Language Boo
       (Circuit.encCode encExtOp W.code).length ≤ c * (p.length + r + s (p.length + r) + 1) ^ 3 := by
   refine ⟨512 * (3 * q + 1), fun p r => ?_⟩
   obtain ⟨C, hC, hCd, hCs⟩ := hL (p.length + r)
-  obtain ⟨W, hWe, hWd, hWc⟩ := exists_hardwirePrefix_code_le_of_circuit hq p r C hC hCd
-  refine ⟨W, hWe, hWd, hWc.trans ?_⟩
+  obtain ⟨W, hWe, hWd, hWc⟩ := exists_hardwirePrefix_code_le_of_circuit hq p r C hC
+  refine ⟨W, hWe, hWd.trans (Nat.add_le_add_right hCd 1), hWc.trans ?_⟩
   gcongr
 
 /-- **Short codes for hardwired circuit evaluation.** Suppose `circuitEvalLanguage` has circuits of

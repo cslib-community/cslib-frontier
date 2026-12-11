@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Basic
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
@@ -19,6 +20,7 @@ import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.ClauseBits
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -74,18 +76,9 @@ public section
 namespace Cslib.Circuits.Boolean.SymAnd
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInPolyTime
-  Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL Filter
+  Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Filter
 
-/-! ### Subexponential code-length and witness-satisfaction helpers -/
-
-/-- The subexponential certificate length `2 * 2 ^ Nat.nthRoot r_w |x| + 1` is computable in
-binary in polynomial time. -/
-private theorem computableInPolyTime_subexpCertLen (r_w : ℕ) :
-    ComputableInPolyTime (fun x : List Bool => 2 * 2 ^ Nat.nthRoot r_w x.length + 1)
-      encBits encNat := by
-  have := computableInPolyTime_nthRoot_length r_w
-  have := ComputableInPolyTime.binary_two_pow
-  polytime
+/-! ### Subexponential code-length growth helper -/
 
 /-- For `R = 2 * r_w * (K_N + 1)` and `ε = 1 / R`, any hardwired circuit of size at most
 `2 ^ (N ^ ε)` on polynomially many inputs `N ≤ C_N * (n + 1) ^ K_N` eventually has normalized code
@@ -139,27 +132,6 @@ private theorem eventually_hardwired_code_le_two_pow_nthRoot {r_w : ℕ} (hrw : 
         ring
     _ ≤ 2 ^ Nat.nthRoot r_w n := hgrowth
 
-/-- A circuit agreeing with `SAT.witnessBit (R.formula x, ·)` on every `R.variableBits x`-bit
-variable address satisfies `R.formula x` whenever `x ∈ H`. -/
-private theorem eval_formula_eq_true_of_witnessCircuit {m : ℕ} {H : Set (List Bool)}
-    (R : CookLevin.Quasilinear.PolySuccinctReduction H) {x : List Bool} (hxH : x ∈ H)
-    (W : Circuit Unbounded.extSignature (R.variableBits x) 1)
-    (hW : ∀ v : BitString (R.variableBits x),
-      W.eval (Unbounded.extInterpretation (modGate m)) v 0 = true ↔
-        SAT.witnessBit (R.formula x, Cslib.BitString.binaryValue (List.ofFn v)) = true) :
-    (R.formula x).eval (fun v => W.eval (Unbounded.extInterpretation (modGate m))
-      (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v)) 0) = true := by
-  have hsat := SAT.eval_witnessBit (show R.formula x ∈ SAT from (R.mem_iff x).1 hxH)
-  rw [← hsat]
-  refine CNF.eval_congr fun v hv => ?_
-  obtain ⟨c, hc, b, hvb⟩ := CNF.mem_vars.1 hv
-  rw [CookLevin.Quasilinear.PolySuccinctReduction.formula, List.mem_map] at hc
-  obtain ⟨i, -, rfl⟩ := hc
-  have hlt := R.clause_lt x i _ hvb
-  refine Bool.eq_iff_iff.2 ((hW _).trans ?_)
-  rw [BitString.ofFn_ofList (Cslib.BitString.length_binaryWord hlt),
-    Cslib.BitString.binaryValue_binaryWord]
-
 /-! ### Exponential size-depth tradeoff for positive modulus -/
 
 /-- Positive-modulus core of [Williams2014], Theorem 1.2. -/
@@ -189,8 +161,10 @@ private theorem exists_mem_ENP_exp_size_depth_lower_bound_of_pos (d : ℕ) {m : 
       (CookLevin.Quasilinear.forall_eval_decodeClause_iff R _ (hsound x e h) τ)
   obtain ⟨x, hxH, hx, hno⟩ := hhard (ℓ := fun x => 2 * 2 ^ Nat.nthRoot r_w x.length + 1) C₁ D
     (5 + R.slack) R.addressBits_polyTime R.addressBits_polyTime R.variableBits_polyTime
-    (computableInPolyTime_subexpCertLen r_w) hC₁ hD hdC hdD R.addressBits_le_mul
-    R.addressBits_le_mul (fun x => by
+    (by
+      have := ComputableInPolyTime.binary_two_pow
+      polytime)
+    hC₁ hD hdC hdD R.addressBits_le_mul R.addressBits_le_mul (fun x => by
       nlinarith [Nat.one_le_two_pow (n := Nat.nthRoot r_w x.length)])
     (fun x e _ hunsat ⟨τ, hτ⟩ => (R.mem_iff x).2 ⟨_, (hiff x e hunsat τ).1 hτ⟩) (max N_c N_a)
   have hwire (b : Bool) {r : ℕ} (hr : r ≤ nG x + R.variableBits x) :
@@ -210,8 +184,8 @@ private theorem exists_mem_ENP_exp_size_depth_lower_bound_of_pos (d : ℕ) {m : 
     obtain ⟨C, hCc, hCd, hCs⟩ := hN_c ((b :: delimit x).length + r)
       ((le_max_left _ _).trans (hx.trans (by omega)))
     obtain ⟨W, hWe, hWd, hWc⟩ :=
-      Unbounded.exists_hardwirePrefix_code_le_of_circuit hm (b :: delimit x) r C hCc hCd
-    exact ⟨W, hWe, hWd, hWc.trans
+      Unbounded.exists_hardwirePrefix_code_le_of_circuit hm (b :: delimit x) r C hCc
+    exact ⟨W, hWe, hWd.trans (Nat.add_le_add_right hCd 1), hWc.trans
       (hN_a x.length ((le_max_right _ _).trans hx) _ _ hlen_le hCs)⟩
   obtain ⟨G, hGe, hGd, hGlen⟩ := hwire true (Nat.le_add_right _ _)
   obtain ⟨e, he_len, hunsat⟩ := hcomp x (2 * 2 ^ Nat.nthRoot r_w x.length + 1) G hGd
@@ -219,8 +193,9 @@ private theorem exists_mem_ENP_exp_size_depth_lower_bound_of_pos (d : ℕ) {m : 
     Bool.eq_iff_iff.2 ((hGe z).trans (R.true_cons_mem_taggedWitnessLanguage_iff g _))
   obtain ⟨W', hW'e, hW'd, hW'len⟩ := hwire false (Nat.le_add_left _ _)
   exact hno ⟨e, he_len, hunsat, W', hW'd, hW'len, (hiff x e hunsat _).2
-    (eval_formula_eq_true_of_witnessCircuit R hxH W' fun v =>
-      (hW'e v).trans (R.false_cons_mem_taggedWitnessLanguage_iff g x (List.ofFn v)))⟩
+    (R.eval_formula_of_agree_witnessBit hxH
+      (f := fun v => W'.eval (Unbounded.extInterpretation (modGate m)) v 0) fun v =>
+        (hW'e v).trans (R.false_cons_mem_taggedWitnessLanguage_iff g x (List.ofFn v)))⟩
 
 /-! ### Degenerate modulus `m = 0` and full Theorem 1.2 -/
 

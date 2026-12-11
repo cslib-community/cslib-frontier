@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.WitnessBit
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+public import CslibFrontier.Foundations.Data.BitString.List
 public import Mathlib.Computability.Language
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Tactic.PolyTime
@@ -36,6 +36,9 @@ those of the `SAT` self-reduction
 
 ## Main results
 
+* `Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.eval_formula_of_agree_witnessBit`:
+  any Boolean function on `R.variableBits x`-bit addresses agreeing with the canonical SAT witness
+  bits induces a satisfying assignment of `R.formula x` whenever `x ∈ H`.
 * `Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.witnessLanguage_mem_ENP`: the
   witness language is in `E ^ NP`.
 * `Cslib.Complexity.CookLevin.Quasilinear.PolySuccinctReduction.taggedWitnessLanguage_mem_ENP`: the
@@ -108,9 +111,29 @@ private theorem witnessBit_unitCNF (b : Bool) :
     ⟨fun _ => b, by simp [CNF.eval, Clause.eval, Literal.eval]⟩
   simpa [CNF.eval, Clause.eval, Literal.eval] using SAT.eval_witnessBit hsat
 
+/-- Any Boolean function on `R.variableBits x`-bit variable addresses agreeing with
+`SAT.witnessBit (R.formula x, ·)` induces a satisfying assignment of `R.formula x` whenever
+`x ∈ H`. -/
+theorem eval_formula_of_agree_witnessBit {x : List Bool} (hxH : x ∈ H)
+    {f : BitString (R.variableBits x) → Bool}
+    (hf : ∀ v : BitString (R.variableBits x),
+      f v = true ↔ SAT.witnessBit (R.formula x, Cslib.BitString.binaryValue (List.ofFn v)) = true) :
+    (R.formula x).eval
+      (fun v => f (Cslib.BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v))) =
+      true := by
+  rw [← SAT.eval_witnessBit (show R.formula x ∈ SAT from (R.mem_iff x).1 hxH)]
+  refine CNF.eval_congr fun v hv => ?_
+  obtain ⟨c, hc, b, hvb⟩ := CNF.mem_vars.1 hv
+  rw [formula, List.mem_map] at hc
+  obtain ⟨i, -, rfl⟩ := hc
+  have hlt := R.clause_lt x i _ hvb
+  refine Bool.eq_iff_iff.2 ((hf _).trans ?_)
+  rw [Cslib.BitString.ofFn_ofList (Cslib.BitString.length_binaryWord hlt),
+    Cslib.BitString.binaryValue_binaryWord]
+
 /-- **Tagged witness language**: combines `R.witnessLanguage` on words starting with `false` with
 an auxiliary Boolean predicate `g` on words starting with `true`. -/
-@[expose] def taggedWitnessLanguage (g : List Bool → Bool) : Language Bool :=
+def taggedWitnessLanguage (g : List Bool → Bool) : Language Bool :=
   {w | if w.headD true then g w.tail = true else w.tail ∈ R.witnessLanguage}
 
 /-- On `false :: (delimit x ++ y)`, `R.taggedWitnessLanguage g` agrees with the canonical witness

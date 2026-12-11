@@ -22,7 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -875,19 +875,6 @@ of depth at most `dW` and canonical code length at most `L x`. -/
     (toCNFExt m (D x)).eval
       (fun y => W.eval (Unbounded.extInterpretation (modGate m)) y 0) = true}
 
-/-- Computing `Nat.nthRoot r_w |x|` in unary is polynomial-time for every `r_w`. -/
-theorem computableInPolyTime_nthRoot_length (r_w : ℕ) :
-    ComputableInPolyTime (fun x : List Bool => Nat.nthRoot r_w x.length) encBits encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_nthRoot' (.const r_w)
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
-    (by polytime : ComputableInPolyTime (fun x : List Bool => x.length + 1) encBits encUnary)
-    (fun x => by
-      rcases eq_or_ne r_w 0 with rfl | hr
-      · simp
-      · exact ((Nat.le_self_pow hr _).trans
-          (Nat.pow_nthRoot_le (n := r_w) (a := x.length) (Or.inl hr))).trans (Nat.le_succ _))
-
 /-- The unary witness-budget length `2 * 2 ^ Nat.nthRoot r_w |x| + 1` is computable with time
 at most `C * (|x| + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w |x|)`. -/
 private theorem exists_computableInO_witnessLength {r_w : ℕ} (hr : 0 < r_w) :
@@ -897,8 +884,10 @@ private theorem exists_computableInO_witnessLength {r_w : ℕ} (hr : 0 < r_w) :
       ∀ x : List Bool, T x ≤ C * (x.length + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w x.length) := by
   have hnr_self (k : ℕ) : Nat.nthRoot r_w k ≤ k :=
     (Nat.le_self_pow hr.ne' _).trans (Nat.pow_nthRoot_le (n := r_w) (a := k) (Or.inl hr.ne'))
-  obtain ⟨Tr, Sr, hTr, hSr, hrootO⟩ :=
-    (computableInPolyTime_nthRoot_length r_w).exists_computableInO
+  have hroot : ComputableInPolyTime (fun x : List Bool => Nat.nthRoot r_w x.length)
+      encBits encUnary := by
+    polytime
+  obtain ⟨Tr, Sr, hTr, hSr, hrootO⟩ := hroot.exists_computableInO
   obtain ⟨Cr, dr, hTr_le⟩ := hTr.exists_le
   have hpowO := ComputableInO.unary_two_pow.comp hrootO
   have h2p1_poly : ComputableInPolyTime (fun k : ℕ => 2 * k + 1) encUnary encUnary := by fun_prop
