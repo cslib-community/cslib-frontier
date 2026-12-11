@@ -70,7 +70,8 @@ worktapes from [Canetti2020] §7.1.1:
   `mem_support_closeEval_adaptiveRouter_withWriteOnce_tapePrefix`: prefix monotonicity of
   per-party write-once tapes across party calls, network calls, corruptions, and router runs.
 * `Cslib.Crypto.Protocols.UC.AdaptiveProtocol.PolyBounded.withWriteOnce`,
-  `AdaptiveAdversary.PolyBounded.mapNetR`, `mapNetRAdversary_comp`,
+  `mapNetRAdversary_machine_isBounded`, `AdaptiveAdversary.PolyBounded.mapNetR`,
+  `mapNetRAdversary_comp`,
   `runFrom_adaptiveRouter_withWriteOnce_noCorrupt`, `adaptiveExec_withWriteOnce_project`,
   `adaptiveExec_withWriteOnce_erasing`, `adaptiveExec_withWriteOnce_erasing_eq`: call-budget
   preservation, compositionality, and exact execution equivalence under honest/uncorrupted runs,
@@ -454,16 +455,25 @@ theorem mapNetRAdversary_comp
     rw [OracleComp.interpret_map, ProbOracleComp.interpret_query, Functor.map_map]
     rfl
 
+/-- Pointwise call-budget preservation for `mapNetRAdversary` at a fixed security parameter `κ` and
+call budget `q`. -/
+theorem mapNetRAdversary_machine_isBounded
+    (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
+    {A : AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR} {κ q : ℕ}
+    (hA : (A.machine κ).IsBounded q) :
+    ((mapNetRAdversary f A).machine κ).IsBounded q := by
+  refine ⟨hA.1, fun q' s => ?_⟩
+  refine OracleComp.IsCostBounded.interpret (fun x => ?_) (hA.2 q' s)
+  rcases x with _ | _
+  · exact OracleComp.IsCostBounded.query _
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+
 /-- Transforming network replies in an adversary preserves its call budget identically. -/
 theorem AdaptiveAdversary.PolyBounded.mapNetR
     (f : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
     {A : AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR} {pA : Polynomial ℕ}
-    (hA : A.PolyBounded pA) : (mapNetRAdversary f A).PolyBounded pA := fun κ => by
-  refine ⟨(hA κ).1, fun q s => ?_⟩
-  refine OracleComp.IsCostBounded.interpret (fun x => ?_) ((hA κ).2 q s)
-  rcases x with k | nq
-  · exact OracleComp.IsCostBounded.query _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+    (hA : A.PolyBounded pA) : (mapNetRAdversary f A).PolyBounded pA := fun κ =>
+  mapNetRAdversary_machine_isBounded f (hA κ)
 
 /-- Project a `CorruptionReport (WriteOnceView In Out View)` down to a `CorruptionReport View`
 matching target memory mode `mem` by discarding the write-once tape and either keeping projected
