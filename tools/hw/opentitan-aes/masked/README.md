@@ -68,6 +68,15 @@ functional check of the S-box (`CslibFrontierTests/AesMasked/SBoxFunction.lean`)
 run from its reset state in lanes (`CslibFrontier/Languages/Digital/Lanes.lean`), computes the AES
 S-box of FIPS 197.
 
+**Register groups.** With the extra arguments of `generate.sh` (the control ports and the RTL
+instances of control flip-flops), `netlist.py` also writes `SBoxCones.lean`: the flip-flops grouped
+by the variables of their inputs (the stable signals of the input's support other than the control
+signals), each with the closed cone of its inputs, checked by `Cslib.Digital.Netlist.coneClosed`.
+Their truth tables over the variables (`CslibFrontier/Languages/Digital/TruthTable.lean`) are what
+the stage-by-stage matching against the DOM model compares. For the S-box: 137 groups, at most 21
+variables and 84 gates per group; the closure checks take about 100 s, the tables of the largest
+group a few seconds per cycle.
+
 | target | top | inputs | flip-flops | gates | Lean module |
 |---|---|---|---|---|---|
 | `sbox` | `aes_sbox_dom` | 49 | 139 | 1529 | `CslibFrontierTests.AesMasked.SBox` |

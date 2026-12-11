@@ -58,8 +58,11 @@ for t in $targets; do
         $(sed 's#^#src/#' "$aes/files.txt") > "$top.v"
     mkdir -p "$t"; (cd "$t" && cp "../$top.v" . && yosys -q -l yosys.log -s "$here/$ys")
     if [ "$t" = sbox ]; then
+        # the control signals of the S-box protocol: the reset, enable, acknowledgement and
+        # operation ports and the cycle counter (the flip-flops of the top module)
         python3 -I "$here/netlist.py" "$t/$top.json" "$top" lean/SBox.lean \
-            CslibFrontierTests.AesMasked aesSBoxDom header.txt
+            CslibFrontierTests.AesMasked aesSBoxDom header.txt lean/SBoxCones.lean \
+            rst_ni,en_i,out_ack_i,op_i "(top)"
     else
         grep -E 'cells$|\$_' "$t/stat.txt"
     fi
