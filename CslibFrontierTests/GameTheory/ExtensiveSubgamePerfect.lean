@@ -513,10 +513,10 @@ theorem delayedInfoTree_terminalEquiv_seq_zeroPayoff
     intro hmem
     have hfalse := ((mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₂ false h₀ false).1
       hmem).2
-    simp [hist₂] at hfalse
+    simp [hist₂, h₀] at hfalse
   refine ⟨delayedInfoTreeTerminalEquiv_zero (zeroPayoff 0) z₀, hz₁, hz₂, ?_, ?_⟩
   · exact (mem_delayedInfoTree_symm_seq_iff 2 (zeroPayoff 2) hist₂ true h₁ false).2
-      ⟨fun k => Fin.elim0 k, by simp [hist₂]⟩
+      ⟨fun k => Fin.elim0 k, by simp [hist₂, h₁]⟩
   · intro heq
     exact hz₂ (heq ▸ hz₁)
 
@@ -539,7 +539,7 @@ theorem delayedInfoTree_infoSeq_depth_two :
     congr 1
     funext k
     exact Fin.elim0 k
-  have ha0 : h₂.visible ⟨0, by omega⟩ = true := rfl
+  have ha0 : h₂.visible ⟨0, by dsimp only [h₂]; omega⟩ = true := rfl
   rw [ha0]
   exact congrArg (fun q => ([⟨q, true⟩] : Seq (DelayedInfoSet 3) (DelayedAct 3) false)) hh0
 
