@@ -121,21 +121,22 @@ private theorem advantage_le_of_timeout_bound {S : TypedSystem envSig nodeSig}
   rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top ((run S aux n).eval) none)]
   exact NNReal.coe_le_coe.mpr hsucc
 
-/-- **Concrete two-fuel truncation bound**: enlarging fuel along `f` (`∀ n, n ≤ f n`) shifts
-`typedPushGame S` by at most the timeout bound `tail n r` across arbitrary `{Resource : Type*}`
-and `Within`. -/
+/-- **Concrete two-fuel truncation bound**: enlarging fuel along `f` on admissible queries
+(`∀ n r aux, Within n r aux → n ≤ f n`) shifts `typedPushGame S` by at most the timeout bound
+`tail n r` across arbitrary `{Resource : Type*}` and `Within`. -/
 theorem typedPush_fuel_indistinguishableWithin {Resource : Type*}
-    (S : TypedSystem envSig nodeSig) (f : ℕ → ℕ) (hf : ∀ n, n ≤ f n)
     {Within : ℕ → Resource → List Bool → Prop} {tail : ℕ → Resource → ℝ≥0}
+    (S : TypedSystem envSig nodeSig) (f : ℕ → ℕ)
+    (hf : ∀ n r aux, Within n r aux → n ≤ f n)
     (hTail : Game.SuccWithin (typedPushTimeoutGame S) Within tail) :
     Game.IndistinguishableWithin (typedPushGame S)
       (fun aux n => typedPushGame S aux (f n)) Within tail := by
   intro n r aux hw
   refine advantage_le_of_timeout_bound ?_ ?_ (hTail n r aux hw)
   · rw [eval_typedPushGame_true, eval_typedPushGame_true]
-    exact (eval_run_some_mono S aux (hf n) true).trans le_self_add
+    exact (eval_run_some_mono S aux (hf n r aux hw) true).trans le_self_add
   · rw [eval_typedPushGame_true, eval_typedPushGame_true]
-    exact eval_run_some_le_add_none S aux (hf n) true
+    exact eval_run_some_le_add_none S aux (hf n r aux hw) true
 
 end GamesAndTruncation
 
@@ -163,10 +164,10 @@ variable {Node₁ Node₂ : Type} [DecidableEq Node₁] [FinEnum Node₁]
   {eSig₁ : PortSig} {nSig₁ : Node₁ → PortSig}
   {eSig₂ : PortSig} {nSig₂ : Node₂ → PortSig}
 
-/-- **Concrete `k`-burst simulation transfer**: for `1 ≤ k`, a coupled `BurstSim S₁ S₂ k` induces
+/-- **Concrete `k`-burst simulation transfer**: a coupled `BurstSim S₁ S₂ k` induces
 `Game.IndistinguishableWithin` between `S₁` at `n` steps and `S₂` at `k * n` steps with loss bounded
 by `tail n r` across any `{Resource : Type*}` and `Within`. -/
-theorem typedPush_burstSim_indistinguishableWithin {Resource : Type*} {k : ℕ} (hk : 1 ≤ k)
+theorem typedPush_burstSim_indistinguishableWithin {Resource : Type*} {k : ℕ}
     {S₁ : TypedSystem eSig₁ nSig₁} {S₂ : TypedSystem eSig₂ nSig₂}
     (bs : BurstSim S₁ S₂ k)
     (hInit : ∀ aux, ∃ μ₀ : PMF (SystemState S₁ × SystemState S₂),
@@ -179,13 +180,15 @@ theorem typedPush_burstSim_indistinguishableWithin {Resource : Type*} {k : ℕ} 
       (fun aux n => typedPushGame S₂ aux (k * n)) Within tail := by
   intro n r aux hw
   have hburst := eval_run_burst_le bs aux (hInit aux)
-  have hle_mul : n ≤ k * n := Nat.le_mul_of_pos_left n hk
   refine advantage_le_of_timeout_bound ?_ ?_ (hTail n r aux hw)
   · rw [eval_typedPushGame_true, eval_typedPushGame_true, Nat.mul_comm k n]
     exact (hburst.1 n true).trans le_self_add
-  · rw [eval_typedPushGame_true, eval_typedPushGame_true, Nat.mul_comm k n]
-    exact (hburst.2 (n * k) true).trans
-      (eval_run_some_le_add_none S₁ aux (Nat.mul_comm k n ▸ hle_mul) true)
+  · rcases k with _ | k
+    · rw [eval_typedPushGame_true, Nat.zero_mul, eval_run_zero]
+      simp
+    · rw [eval_typedPushGame_true, eval_typedPushGame_true, Nat.mul_comm (k + 1) n]
+      have hle_mul : n ≤ n * (k + 1) := Nat.le_mul_of_pos_right n (Nat.succ_pos k)
+      exact (hburst.2 (n * (k + 1)) true).trans (eval_run_some_le_add_none S₁ aux hle_mul true)
 
 /-- **Factor-`1` concrete equivalence**: a `BurstSim S₁ S₂ 1` yields zero distinguishing error at
 equal step budgets for arbitrary `{Resource : Type*}` and `Within`. -/

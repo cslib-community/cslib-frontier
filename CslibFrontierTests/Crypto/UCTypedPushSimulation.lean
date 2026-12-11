@@ -549,7 +549,7 @@ example :
       (typedPushGame bufferedRelaySwapped) (fun n (_ : Unit) _ => n = 4) (fun _ _ => 0) ∧
     typedPushGame bufferedRelaySwapped [] 4 true = 1 := by
   have hfuel := typedPush_fuel_indistinguishableWithin burstFastSystem (fun n => n + 4)
-    (fun n => by omega) (Within := fun n (_ : Unit) _ => 1 ≤ n) (tail := fun _ _ => 0)
+    (fun _ _ _ _ => by omega) (Within := fun n (_ : Unit) _ => 1 ≤ n) (tail := fun _ _ => 0)
     fun n _ aux hn => burstFast_halts_within_one n hn aux
   have hre := typedPush_reindexSystem_indistinguishableWithin boolSwapEquiv bufferedRelaySys
     (fun n (_ : Unit) _ => n = 4)
@@ -607,7 +607,7 @@ example {k s : ℕ} (hk : 3 ≤ k) (hs : s < k) :
       exact (eval_initSystem_of_pure burstFastSystem ⟨(), fun _ => ()⟩ rfl fun _ => rfl).symm
     · rw [PMF.pure_map]
       exact (eval_initSystem_of_pure (burstSlowSystem k) ⟨(), fun _ => 0⟩ rfl fun _ => rfl).symm
-  have hpos := typedPush_burstSim_indistinguishableWithin (by omega : 1 ≤ k) (burstFastSlowSim hk)
+  have hpos := typedPush_burstSim_indistinguishableWithin (burstFastSlowSim hk)
     hInit (Within := fun n (_ : Unit) _ => 1 ≤ n) (tail := fun _ _ => 0)
     fun n _ aux hn => burstFast_halts_within_one n hn aux
   have hnot : ¬ Game.IndistinguishableWithin (typedPushGame burstFastSystem)
@@ -740,7 +740,7 @@ private theorem tailSharp_timeout_and_adv (m d : ℕ) (hm : m ≤ d + 1) (aux : 
 example :
     ((1 : ℝ≥0) / 2 < 1) ∧
     Game.IndistinguishableWithin (typedPushGame (tailSharpSystem 1 1))
-      (fun aux n => typedPushGame (tailSharpSystem 1 1) aux (n + 2))
+      (fun aux _ => typedPushGame (tailSharpSystem 1 1) aux 3)
       (fun n (_ : Unit) _ => n = 1) (fun _ _ => 1 / 2) ∧
     Game.IndistinguishableWithin (typedPushGame (tailSharpSystem 1 1))
       (fun aux n => typedPushGame (tailSharpSystem 1 1) aux (3 * n))
@@ -783,9 +783,9 @@ example :
       (PMF.map_comp _ _ _).trans (PMF.map_id _),
       (PMF.map_comp _ _ _).trans (PMF.map_id _)⟩
   refine ⟨by norm_num,
-    typedPush_fuel_indistinguishableWithin (tailSharpSystem 1 1) (fun n => n + 2)
-      (fun n => by omega) hTail,
-    typedPush_burstSim_indistinguishableWithin (by omega : 1 ≤ 3) selfSim hInit hTail, ?_, ?_⟩
+    typedPush_fuel_indistinguishableWithin (tailSharpSystem 1 1) (fun _ => 3)
+      (fun n _ _ hn => by omega) hTail,
+    typedPush_burstSim_indistinguishableWithin selfSim hInit hTail, ?_, ?_⟩
   · refine Game.IndistinguishableWithin.not_of_lt 1 () ([] : List Bool) rfl ?_
     rw [Nat.mul_one, (tailSharp_timeout_and_adv 1 1 (by omega) []).2.2]
     norm_num
