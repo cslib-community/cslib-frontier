@@ -55,7 +55,8 @@ private lemma eval_exists (d : Desc) (k : ℕ) :
     · exact ⟨baseCost ⟨d, n, w⟩, simDC_base_eq hn1 w ▸ .base (by simp [simDC, hn1])⟩
     obtain ⟨c₁, h₁⟩ := ih (firstHalf n) (extract (firstHalf n) w) (by unfold firstHalf; omega)
     obtain ⟨c₂, h₂⟩ := ih (n / 2)
-      (extract (n / 2) (restore (firstHalf n) w (sim d (firstHalf n) (extract (firstHalf n) w)).1))
+      (extract (n / 2)
+        (restore (firstHalf n) w (sim d (firstHalf n) (extract (firstHalf n) w)).win))
       (by omega)
     have hnode := DivConq.Eval.node (D := simDC) (a := ⟨d, n, w⟩)
       (by simp only [simDC, decide_eq_false_iff_not]; omega) h₁ h₂
@@ -115,8 +116,8 @@ private lemma cutProb_inO :
   all_goals
     have h₁ : (encProd encUnary eWin (a.steps, a.win)).length ≤ (eProb a).length := by
       enc_len [length_eProb]
-    have h₂ := Nat.mul_le_mul_left (a.win.2.length + 1) (Nat.add_le_add_right h₁ 1)
-    have h₃ : (eProb a).length + 1 ≤ (a.win.2.length + 1) * ((eProb a).length + 1) :=
+    have h₂ := Nat.mul_le_mul_left (a.win.tapes.length + 1) (Nat.add_le_add_right h₁ 1)
+    have h₃ : (eProb a).length + 1 ≤ (a.win.tapes.length + 1) * ((eProb a).length + 1) :=
       Nat.le_mul_of_pos_left _ (by omega)
     simp only [Tl] at *
     omega
@@ -138,7 +139,7 @@ private lemma saved_inO :
 
 /-- The cost of a block: cutting, the recursion, and pasting back. -/
 @[expose] noncomputable def Tblk (a : Prob) : ℕ :=
-  (a.win.2.length + 1) ^ 2 * ((eProb a).length + 1 + blockCost a)
+  (a.win.tapes.length + 1) ^ 2 * ((eProb a).length + 1 + blockCost a)
 
 /-- **A block is computable within `(m + 1)² · (N + 1 + E)`**, for `m` windows, an encoded problem
 of length `N` and the evaluation cost `E = blockCost`. -/
@@ -162,7 +163,7 @@ theorem block_inO :
     simp only [Tblk, Tj]
     set N := (eProb a).length
     set E := blockCost a
-    set m1 := a.win.2.length + 1
+    set m1 := a.win.tapes.length + 1
     set Q := (encProd eSaved eSol (⟨a.steps, a.win, []⟩,
       sim a.desc a.steps (extract a.steps a.win))).length
     have hTc : Tl a = m1 * (N + 1) := rfl

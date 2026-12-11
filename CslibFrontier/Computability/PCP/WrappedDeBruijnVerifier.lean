@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
 
@@ -24,6 +27,8 @@ Reed–Solomon checks on a shared random tape.
 
 * `Cslib.PCP.wrappedDeBruijnCompiledAffineVerifier_correct` gives perfect completeness and
   a quantitative rejection bound for the compiled wrapped coloring instance.
+* `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock` certifies strict
+  oracle time from a unary layer request and a polynomial bound on the requested vertex count.
 -/
 
 public section
@@ -32,6 +37,71 @@ namespace Cslib.PCP
 
 open BinaryField Polynomial Probability
 open scoped ENNReal
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The compiled wrapped coloring verifier is strict oracle PPT when the instance parameters
+and local predicate are polynomial-time and the explicit root domain is polynomially bounded.
+The payload length, clock order, and the predicate's layer and color indices are unary. -/
+theorem isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier {A : Type}
+    {enc : A ↪ List Bool} {clockTail : A → List Bool} {k order : A → ℕ}
+    {alphabet : A → List (List Bool)} {accepts : A → ℕ → List Bool → (Fin 3 → ℕ) → Bool}
+    {labelingWidth quotientWidth : ℕ}
+    (hclock : ComputableInPolyTime clockTail enc encBits)
+    (hk : ComputableInPolyTime k enc encUnary)
+    (horder : ComputableInPolyTime order enc encUnary)
+    (halphabet : ComputableInPolyTime alphabet enc (encList encBits))
+    (hbudget : PolyBounded (fun x => (enc x).length)
+      fun x => 2 ^ ((clockTail x).length + k x + 2))
+    (haccepts : ComputableInPolyTime
+      (fun (((a, layer), payload), colors) => accepts a layer payload colors)
+      (encProd (encProd (encProd enc encUnary) encBits) (encPi encUnary)) encBool) :
+    IsOraclePPTOn enc encBool (binaryAffineCanonicalPairedReedSolomonRandomCheck
+      (fun x => wrappedDeBruijnCompiledAffineInput (clockTail x) (k x) (order x)
+        (alphabet x) (accepts x) labelingWidth quotientWidth)
+      (fun x => (alphabet x).length)) :=
+  isOraclePPTOn_binaryAffineCanonicalPairedReedSolomonRandomCheck
+    (computableInPolyTime_wrappedDeBruijnCompiledAffineInput hclock hk horder halphabet
+      (const labelingWidth) (const quotientWidth) hbudget haccepts)
+    (length_list_binary' halphabet)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- With the primitive clock selected from a unary layer request, strict oracle time follows
+from a polynomial bound on the requested vertex count with at least two layers. Padding to
+a full clock and adding the translated vertices increase that count by at most a factor
+of four. -/
+theorem isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier_selectedClock {A : Type}
+    {enc : A ↪ List Bool} {layers k : A → ℕ}
+    {alphabet : A → List (List Bool)} {accepts : A → ℕ → List Bool → (Fin 3 → ℕ) → Bool}
+    {labelingWidth quotientWidth : ℕ}
+    (hlayers : ComputableInPolyTime layers enc encUnary)
+    (hk : ComputableInPolyTime k enc encUnary)
+    (halphabet : ComputableInPolyTime alphabet enc (encList encBits))
+    (hsize : PolyBounded (fun x => (enc x).length)
+      fun x => 2 ^ (k x + 1) * max (layers x) 2)
+    (haccepts : ComputableInPolyTime
+      (fun (((a, layer), payload), colors) => accepts a layer payload colors)
+      (encProd (encProd (encProd enc encUnary) encBits) (encPi encUnary)) encBool) :
+    IsOraclePPTOn enc encBool (binaryAffineCanonicalPairedReedSolomonRandomCheck
+      (fun x => wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail (layers x)) (k x)
+        (wrappedDeBruijnClockOrder (layers x)) (alphabet x) (accepts x) labelingWidth quotientWidth)
+      (fun x => (alphabet x).length)) := by
+  refine isOraclePPTOn_wrappedDeBruijnCompiledAffineVerifier
+    (computableInPolyTime_wrappedDeBruijnClockTail.comp hlayers) hk
+    (computableInPolyTime_wrappedDeBruijnClockOrder.comp hlayers) halphabet ?_ haccepts
+  have hbudget (x : A) : 2 ^ ((wrappedDeBruijnClockTail (layers x)).length + k x + 2) ≤
+      (2 ^ (k x + 1) * max (layers x) 2) * 4 := by
+    let width := (wrappedDeBruijnClockTail (layers x)).length
+    obtain ⟨_, _, g, _, hfull, _, _, hlt⟩ := wrappedDeBruijnClockTail_spec (layers x)
+    have hpad : 2 ^ width ≤ 2 * max (layers x) 2 := by
+      rw [show 2 ^ width = orderOf g + 1 from hfull.symm]
+      exact hlt.le
+    calc
+      _ = 2 ^ width * (2 ^ (k x + 1) * 2) := by
+        rw [← pow_succ, ← pow_add]
+        congr 1
+      _ ≤ (2 * max (layers x) 2) * (2 ^ (k x + 1) * 2) := Nat.mul_le_mul_right _ hpad
+      _ = _ := by ring
+  growth_poly [hbudget]
 
 private theorem eval_rootWords_iff_affineConstraintEval (p : BinaryAffineVerifierInput)
     [Fact (Irreducible (polyOfBits (p.modulusTail ++ [true])))] :
@@ -186,5 +256,31 @@ theorem wrappedDeBruijnCompiledAffineVerifier_correct {α : Type} {clockTail : L
     obtain ⟨color, hcolor⟩ := (hstrong p.eval).mp
       ((eval_rootWords_iff_affineConstraintEval input constraint hrename p.eval).mpr hzero)
     exact hs ⟨color, fun v => (hcolor v).2⟩
+
+/-- The inverse-polylogarithmic bound in the compiled instance's consistency threshold
+is at most the paired verifier's rejection bound. The threshold uses the eighteen slots,
+the alphabet length, and the number of packed roots. -/
+theorem wrappedDeBruijnCompiledAffineInput_rejectionBound_le (clockTail : List Bool)
+    (k order : ℕ) (alphabet : List (List Bool)) (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool)
+    (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput clockTail k order alphabet accepts
+      labelingWidth quotientWidth
+    let threshold := 100 * (18 * alphabet.length + 1) * (2 ^ (clockTail.length + k + 2) - 1)
+    (1 : ℝ≥0∞) / (380 * (2 * ((Nat.log 2 threshold + 2 : ℕ) : ℝ≥0∞)) ^ 10) ≤
+      1 / (((200 + 10 * input.slots.length : ℕ) : ℝ≥0∞) *
+        (880 : ℝ≥0∞) ^ Nat.clog 2 (input.modulusTail.length - 5)) := by
+  dsimp only
+  simp only [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+    List.length_ofFn, BitString.length_enumList]
+  let points := 2 ^ (clockTail.length + k + 2)
+  have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
+  have hwidth := length_wrappedDeBruijnVerifierModulusTail (queries := 18)
+    (degree := alphabet.length) hpoints
+  apply ENNReal.div_le_div_left
+  have hfactor := reedSolomonEncoded_rejectionFactor_le
+    (wrappedDeBruijnVerifierModulusTail 18 alphabet.length points).length
+  rw [hwidth] at hfactor
+  rw [show ((200 + 10 * 18 : ℕ) : ℝ≥0∞) = 380 by norm_num, hwidth]
+  exact mul_le_mul_right hfactor (380 : ℝ≥0∞)
 
 end Cslib.PCP

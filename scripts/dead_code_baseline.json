@@ -222,7 +222,6 @@
   "CslibFrontier/Foundations/Algebra/MvPolynomial/FewnomialCircuitsAndTrinomials.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Foundations/Algebra/Polynomial/ThreeTermOrthogonal.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Foundations/Analysis/CompressedSensing/WelchAndDeVoreCoherence.lean": ["import:Mathlib.Tactic.NormNum"],
-  "CslibFrontier/Foundations/Analysis/Convex/CappedKieferWolfowitz.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Foundations/Analysis/Convex/ExtendedFormulation/CorrDigraph.lean": ["import:Mathlib.Tactic.FinCases"],
   "CslibFrontier/Foundations/Analysis/Convex/ExtendedFormulation/Correlation.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontier/Foundations/Analysis/Convex/ExtendedFormulation/TourSplit.lean": ["import:Mathlib.Tactic.FinCases"],

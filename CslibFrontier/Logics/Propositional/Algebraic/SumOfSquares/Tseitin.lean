@@ -91,12 +91,11 @@ variable {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
 /-- Below width `e(G)`, every equation derived from a Tseitin parity system is the equation of the
 edge cut of a set `U` of fewer than a third of the vertices, with right-hand side the total charge
 of `U`. -/
-private theorem exists_of_derives {d : ℕ} (hd : d < Multigraph.minBalancedCut ends) {T : Finset E}
+private theorem exists_of_derives (hV : 2 ≤ Fintype.card V) {d : ℕ}
+    (hd : (d : ℕ∞) < Multigraph.minBalancedCut ends) {T : Finset E}
     {c : Bool} (h : (tseitin ends χ).Derives d T c) :
     ∃ U, Multigraph.edgeCut ends U = T ∧ parityOn U χ = c ∧ 3 * #U < Fintype.card V := by
-  have hV : 2 ≤ Fintype.card V := by_contra fun hV => by
-    have := Fintype.card_le_one_iff_subsingleton.1 (by omega : Fintype.card V ≤ 1)
-    rw [Multigraph.minBalancedCut_eq_zero_of_subsingleton] at hd; omega
+  have : Nonempty V := Fintype.card_pos_iff.1 (by omega)
   induction h with
   | empty => exact ⟨∅, Multigraph.edgeCut_empty ends, parityOn_empty χ, by simp; omega⟩
   | mem he hS =>
@@ -104,27 +103,31 @@ private theorem exists_of_derives {d : ℕ} (hd : d < Multigraph.minBalancedCut 
     obtain ⟨rfl, rfl⟩ := ParityEquation.mk.inj hv
     refine ⟨{v}, Multigraph.edgeCut_singleton ends v, parityOn_singleton v χ,
       Multigraph.three_mul_card_lt_of_card_edgeCut_lt (ends := ends) ?_ ?_⟩
-    · rw [Multigraph.edgeCut_singleton]; omega
-    · rw [Finset.card_singleton]; omega
+    · rw [Multigraph.edgeCut_singleton]
+      exact (Nat.cast_le.2 hS).trans_lt hd
+    · rw [Finset.card_singleton]
+      omega
   | symmDiff _ _ hST ih₁ ih₂ =>
     obtain ⟨U₁, rfl, rfl, h₁⟩ := ih₁
     obtain ⟨U₂, rfl, rfl, h₂⟩ := ih₂
     refine ⟨U₁ ∆ U₂, Multigraph.edgeCut_symmDiff ends U₁ U₂, parityOn_symmDiff U₁ U₂ χ,
       Multigraph.three_mul_card_lt_of_card_edgeCut_lt (ends := ends)
-        (by rw [Multigraph.edgeCut_symmDiff]; omega) ?_⟩
+        (by rw [Multigraph.edgeCut_symmDiff]; exact (Nat.cast_le.2 hST).trans_lt hd) ?_⟩
     have := card_symmDiff_le U₁ U₂
     omega
 
 /-- **Width-`d` derivations from Tseitin parity systems do not reach `0 = 1` below `e(G)`**: on a
-connected multigraph, if `d < e(G)` then `0 = 1` is not derivable in width `d` from the Tseitin
-parity system, whatever the charges. -/
-theorem not_derives_tseitin_empty_true (hG : (Multigraph.toSimpleGraph ends).Connected) {d : ℕ}
-    (hd : d < Multigraph.minBalancedCut ends) : ¬ (tseitin ends χ).Derives d ∅ true := by
+connected multigraph with at least two vertices, if `d < e(G)` then `0 = 1` is not derivable in
+width `d` from the Tseitin parity system, whatever the charges. -/
+theorem not_derives_tseitin_empty_true (hG : (Multigraph.toSimpleGraph ends).Connected)
+    (hV : 2 ≤ Fintype.card V) {d : ℕ} (hd : (d : ℕ∞) < Multigraph.minBalancedCut ends) :
+    ¬ (tseitin ends χ).Derives d ∅ true := by
   intro h
-  obtain ⟨U, hU, hc, hcard⟩ := exists_of_derives hd h
+  obtain ⟨U, hU, hc, hcard⟩ := exists_of_derives hV hd h
   rcases Multigraph.eq_empty_or_eq_univ_of_edgeCut_eq_empty hG hU with rfl | rfl
   · exact Bool.false_ne_true (parityOn_empty χ ▸ hc)
-  · rw [card_univ] at hcard; omega
+  · rw [card_univ] at hcard
+    omega
 
 end ParitySystem
 
@@ -136,24 +139,24 @@ variable {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
 /-- **Grigoriev's theorem** [Grigoriev][Grigoriev2001] (compare [Barak and Steurer, lecture
 "Higher-degree integrality gaps", Lemma 24][BarakSteurer2016]), through Schoenebeck's
 pseudo-expectation [Schoenebeck, Lemma 13][Schoenebeck2008]: over a strictly ordered commutative
-ring, the `±1` encoding of a Tseitin parity system on a connected multigraph, with any charges, has
-no sum-of-squares refutation of degree less than `e(G)`. -/
+ring, the `±1` encoding of a Tseitin parity system on a connected multigraph with at least two
+vertices, with any charges, has no sum-of-squares refutation of degree less than `e(G)`. -/
 theorem not_sos_refutableInDegree_of_lt_minBalancedCut
-    (hG : (Multigraph.toSimpleGraph ends).Connected) (χ : V → Bool) {d : ℕ}
-    (hd : d < Multigraph.minBalancedCut ends) :
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) (χ : V → Bool)
+    {d : ℕ} (hd : (d : ℕ∞) < Multigraph.minBalancedCut ends) :
     ¬ SOS.RefutableInDegree ((ParitySystem.tseitin ends χ).toPolys R) d := by
   classical
   exact ParitySystem.not_sos_refutableInDegree_toPolys
-    (ParitySystem.not_derives_tseitin_empty_true hG hd)
+    (ParitySystem.not_derives_tseitin_empty_true hG hV hd)
 
 /-- **Grigoriev's theorem**, in the form `e(G) ≤ d`: a sum-of-squares refutation of degree at most
-`d` of the `±1` encoding of a Tseitin parity system on a connected multigraph has
-`e(G) ≤ d`. -/
+`d` of the `±1` encoding of a Tseitin parity system on a connected multigraph with at least two
+vertices has `e(G) ≤ d`. -/
 theorem minBalancedCut_le_of_sos_refutableInDegree
-    (hG : (Multigraph.toSimpleGraph ends).Connected) {χ : V → Bool} {d : ℕ}
-    (h : SOS.RefutableInDegree ((ParitySystem.tseitin ends χ).toPolys R) d) :
+    (hG : (Multigraph.toSimpleGraph ends).Connected) (hV : 2 ≤ Fintype.card V) {χ : V → Bool}
+    {d : ℕ} (h : SOS.RefutableInDegree ((ParitySystem.tseitin ends χ).toPolys R) d) :
     Multigraph.minBalancedCut ends ≤ d :=
-  not_lt.1 fun hd => not_sos_refutableInDegree_of_lt_minBalancedCut hG χ hd h
+  not_lt.1 fun hd => not_sos_refutableInDegree_of_lt_minBalancedCut hG hV χ hd h
 
 end Tseitin
 
@@ -1188,22 +1191,20 @@ private theorem sosDecomp_scaleSubst_summand [LinearOrder R] [IsStrictOrderedRin
   exact sosDecomp_mono hdeg_final hsmul
 
 /-- **Linear Positivstellensatz degree lower bound for Tseitin CNF formulas**: on a connected
-multigraph with maximum non-loop vertex degree `K`, every Positivstellensatz refutation over a
-strictly ordered commutative ring of the CNF encoding `CNF.tseitinFormula ends χ` has degree
-`d` satisfying `Multigraph.minBalancedCut ends ≤ 2 * K * d`. -/
+multigraph with at least two vertices and maximum non-loop vertex degree `K`, every
+Positivstellensatz refutation over a strictly ordered commutative ring of the CNF encoding
+`CNF.tseitinFormula ends χ` has degree `d` satisfying
+`Multigraph.minBalancedCut ends ≤ 2 * K * d`. -/
 theorem minBalancedCut_le_of_tseitinFormula
     {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
-    {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected) {K : ℕ}
+    {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected)
+    (hV : 2 ≤ Fintype.card V) {K : ℕ}
     (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ K) {χ : V → Bool}
     {R : Type*} [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] {d : ℕ}
     (h : RefutableInDegree (cnfIneqs (CNF.tseitinFormula ends χ)) (booleanAxioms E R) d) :
     Multigraph.minBalancedCut ends ≤ 2 * K * d := by
   classical
-  by_cases hV : Fintype.card V ≤ 1
-  · have := Fintype.card_le_one_iff_subsingleton.1 hV
-    rw [Multigraph.minBalancedCut_eq_zero_of_subsingleton]
-    exact Nat.zero_le _
-  have hinc_pos := one_le_card_incidence_of_connected hG (by omega)
+  have hinc_pos := one_le_card_incidence_of_connected hG hV
   have hK : 1 ≤ K := by
     obtain ⟨v₀⟩ := Fintype.card_pos_iff.1 (by omega : 0 < Fintype.card V)
     exact (hinc_pos v₀).trans (hdeg v₀)
@@ -1229,8 +1230,9 @@ theorem minBalancedCut_le_of_tseitinFormula
   have hneg_sos := sosDecomp_add heq_sos hsum_sos
   rw [htrans] at hneg_sos
   by_contra hlt
-  have hlt' : 2 * K * d < Multigraph.minBalancedCut ends := Nat.lt_of_not_le hlt
-  have hnd := ParitySystem.not_derives_tseitin_empty_true (χ := χ) hG hlt'
+  have hlt' : ((2 * K * d : ℕ) : ℕ∞) < Multigraph.minBalancedCut ends := by
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using not_le.1 hlt
+  have hnd := ParitySystem.not_derives_tseitin_empty_true (χ := χ) hG hV hlt'
   exact not_sosDecomp_neg_C (ParitySystem.pseudoExpectation (R := R) hnd)
     (pow_pos (by norm_num) _) hneg_sos
 

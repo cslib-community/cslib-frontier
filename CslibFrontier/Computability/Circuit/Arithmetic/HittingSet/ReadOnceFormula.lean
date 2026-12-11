@@ -11,13 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound
 public import Mathlib.Algebra.MvPolynomial.PDeriv
-public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Nullstellensatz
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Black-box hitting sets and structural zero test for read-once arithmetic formulas
