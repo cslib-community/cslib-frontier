@@ -66,7 +66,7 @@ the average of `‖⟪y, x⟫_ℂ‖²` and `measureProb x S` is at most `(1 + �
 private theorem half_add_measureProb_le_one_add_sqrt_div_two
     {ι : Type*} [Fintype ι]
     {x y : EuclideanSpace ℂ ι} (hx : ‖x‖ = 1) (hy : ‖y‖ = 1)
-    (S : Finset ι) {s : ℝ} (hs : 0 ≤ s) (hS : measureProb y S ≤ s) :
+    (S : Finset ι) {s : ℝ} (hS : measureProb y S ≤ s) :
     (‖⟪y, x⟫_ℂ‖ ^ 2 + measureProb x S) / 2 ≤ (1 + Real.sqrt s) / 2 := by
   classical
   set p₁ := measureProb x S
@@ -162,17 +162,15 @@ private theorem half_add_measureProb_le_one_add_sqrt_div_two
     have hsq : A ^ 2 ≤ Real.sqrt q ^ 2 := by rw [Real.sq_sqrt hq0]; exact hA_sq
     exact le_of_sq_le_sq hsq (Real.sqrt_nonneg q)
   have hsqrt_le : Real.sqrt q ≤ Real.sqrt s := Real.sqrt_le_sqrt hS
-  have _ := hs
   linarith
 
-/-- Linearization `(1 + √s) / 2 ≤ 1 - (1 - s) / 4` for `s ∈ [0, 1]`. -/
-private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1) :
+/-- Linearization `(1 + √s) / 2 ≤ 1 - (1 - s) / 4` for `0 ≤ s`. -/
+private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) :
     (1 + Real.sqrt s) / 2 ≤ 1 - (1 - s) / 4 := by
   have hsq : Real.sqrt s ^ 2 = s := Real.sq_sqrt hs0
   have hnn : 0 ≤ (1 - Real.sqrt s) ^ 2 := sq_nonneg _
   have hexp : (1 - Real.sqrt s) ^ 2 = 1 - 2 * Real.sqrt s + s := by
     rw [sub_sq, one_pow, mul_one, hsq]
-  have _ := hs1
   linarith only [hnn, hexp]
 
 end OverlapBound
@@ -1936,9 +1934,9 @@ private theorem exists_prover_finalState_eq_protocolUnitary {V : QIPVerifier m V
     exact ⟨P, hstate_ge1 (m / 2) (by omega) le_rfl⟩
 
 /-- Soundness of one single-instance finite-dimensional round-halving step toward #12378: if
-`qipUnitaryValue V ≤ s` (`0 ≤ s`), then `qipUnitaryValue (halveVerifier V hm) ≤ (1 + √s) / 2`. -/
+`qipUnitaryValue V ≤ s`, then `qipUnitaryValue (halveVerifier V hm) ≤ (1 + √s) / 2`. -/
 theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
-    {s : ℝ} (hs : 0 ≤ s) (hV : qipUnitaryValue V ≤ s) :
+    {s : ℝ} (hV : qipUnitaryValue V ≤ s) :
     qipUnitaryValue (halveVerifier V hm) ≤ (1 + Real.sqrt s) / 2 := by
   rw [qipUnitaryValue_le_iff]
   intro d Q
@@ -1985,7 +1983,7 @@ theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
       rw [← hP_sim]
       exact (acceptProb_le_qipUnitaryValue V P_sim).trans hV
     have hbound := half_add_measureProb_le_one_add_sqrt_div_two hx_norm hy_norm
-      (univ.filter fun z : (VReg × MReg) × PBig => z.fst.fst ∈ V.acc) hs hy_prob
+      (univ.filter fun z : (VReg × MReg) × PBig => z.fst.fst ∈ V.acc) hy_prob
     rw [hinner_yx] at hbound
     exact hbound
 
@@ -2545,25 +2543,24 @@ private theorem iterHalveVerifier_soundness :
       [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
       (V : QIPVerifier m VReg MReg) (h3 : halveMessages^[k] m = 3)
       (hge : ∀ j < k, 4 ≤ halveMessages^[j] m)
-      {s : ℝ}, 0 ≤ s → s ≤ 1 → qipUnitaryValue V ≤ s →
+      {s : ℝ}, qipUnitaryValue V ≤ s →
         qipUnitaryValue (iterHalveVerifier k V h3 hge) ≤ 1 - (1 - s) / (4 ^ k : ℝ)
-  | 0, m, _, _, _, _, _, _, V, h3, _, s, _, _, hV => by
+  | 0, m, _, _, _, _, _, _, V, h3, _, s, hV => by
       cases h3
       have h1 : 1 - (1 - s) / (4 ^ 0 : ℝ) = s := by norm_num
       rw [h1]
       exact hV
-  | k + 1, _, _, _, _, _, _, _, V, h3, hge, s, hs0, hs1, hV => by
+  | k + 1, _, _, _, _, _, _, _, V, h3, hge, s, hV => by
       set s' := 1 - (1 - s) / 4
-      have hs'0 : 0 ≤ s' := by simp only [s']; linarith
-      have hs'1 : s' ≤ 1 := by simp only [s']; linarith
+      have hs0 : 0 ≤ s := (qipUnitaryValue_nonneg V).trans hV
       have hstep : qipUnitaryValue (halveVerifier V (hge 0 (Nat.succ_pos k))) ≤ s' :=
-        (halveVerifier_soundness V (hge 0 (Nat.succ_pos k)) hs0 hV).trans
-          (one_add_sqrt_div_two_le_one_sub_div_four hs0 hs1)
+        (halveVerifier_soundness V (hge 0 (Nat.succ_pos k)) hV).trans
+          (one_add_sqrt_div_two_le_one_sub_div_four hs0)
       have hih := iterHalveVerifier_soundness k (halveVerifier V (hge 0 (Nat.succ_pos k)))
         (by simpa [Function.iterate_succ_apply] using h3)
         (fun j hj => by
           simpa [Function.iterate_succ_apply] using hge (j + 1) (Nat.succ_lt_succ hj))
-        hs'0 hs'1 hstep
+        hstep
       have hcalc : 1 - (1 - s') / (4 ^ k : ℝ) = 1 - (1 - s) / (4 ^ (k + 1) : ℝ) := by
         simp only [s', pow_succ]
         ring
@@ -2690,49 +2687,55 @@ private theorem kitaevWatrous_m_to_three_value_eq_one :
         (halveMessages_iterate_halvingDepth (by omega))
         (fun _ hj => halveMessages_iterate_ge_four (by omega) hj) hV
 
-/-- Single-instance soundness helper: for `1 ≤ m` and `s ∈ [0, 1]`, if `qipUnitaryValue V ≤ s`,
+/-- Single-instance soundness helper: for `1 ≤ m`, if `qipUnitaryValue V ≤ s`,
 then `qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / m²`. -/
 private theorem kitaevWatrous_m_to_three_soundness {m : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-    (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s ≤ 1)
+    (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) {s : ℝ}
     (hV : qipUnitaryValue V ≤ s) :
     qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
   have hm_pos : (0 : ℝ) < (m : ℝ) ^ 2 := by positivity
-  have hs_le_bound : s ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
-    have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := one_le_pow₀ (Nat.one_le_cast.mpr hm)
-    have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ 1 - s :=
-      div_le_self (by linarith) hm1
-    linarith
-  match m, V, hm with
-  | 0, _, hm => exact absurd hm (by omega)
-  | 1, V, _ =>
-      change qipUnitaryValue (padOneToThreeVerifier V) ≤ _
-      rw [padOneToThreeVerifier_value]
-      exact hV.trans hs_le_bound
-  | 2, V, _ =>
-      change qipUnitaryValue (padTwoToThreeVerifier V) ≤ _
-      rw [padTwoToThreeVerifier_value]
-      exact hV.trans hs_le_bound
-  | 3, V, _ =>
-      exact hV.trans hs_le_bound
-  | n + 4, V, _ =>
-      have hiter := iterHalveVerifier_soundness (halvingDepth (n + 4)) V
-        (halveMessages_iterate_halvingDepth (by omega))
-        (fun _ hj => halveMessages_iterate_ge_four (by omega) hj) hs0 hs1 hV
-      have h4le : ((4 ^ halvingDepth (n + 4) : ℕ) : ℝ) ≤ ((n + 4 : ℕ) : ℝ) ^ 2 := by
-        exact_mod_cast four_pow_halvingDepth_le_sq (m := n + 4) (by omega)
-      have h4pos : (0 : ℝ) < (4 ^ halvingDepth (n + 4) : ℝ) := by positivity
-      have hdiv : (1 - s) / ((n + 4 : ℕ) : ℝ) ^ 2 ≤ (1 - s) / (4 ^ halvingDepth (n + 4) : ℝ) := by
-        refine div_le_div_of_nonneg_left (by linarith) h4pos ?_
-        simpa using h4le
-      refine hiter.trans ?_
+  by_cases hs1 : s ≤ 1
+  · have hs_le_bound : s ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
+      have hm1 : (1 : ℝ) ≤ (m : ℝ) ^ 2 := one_le_pow₀ (Nat.one_le_cast.mpr hm)
+      have hdiv : (1 - s) / (m : ℝ) ^ 2 ≤ 1 - s :=
+        div_le_self (by linarith) hm1
       linarith
+    match m, V, hm with
+    | 0, _, hm => exact absurd hm (by omega)
+    | 1, V, _ =>
+        change qipUnitaryValue (padOneToThreeVerifier V) ≤ _
+        rw [padOneToThreeVerifier_value]
+        exact hV.trans hs_le_bound
+    | 2, V, _ =>
+        change qipUnitaryValue (padTwoToThreeVerifier V) ≤ _
+        rw [padTwoToThreeVerifier_value]
+        exact hV.trans hs_le_bound
+    | 3, V, _ =>
+        exact hV.trans hs_le_bound
+    | n + 4, V, _ =>
+        have hiter := iterHalveVerifier_soundness (halvingDepth (n + 4)) V
+          (halveMessages_iterate_halvingDepth (by omega))
+          (fun _ hj => halveMessages_iterate_ge_four (by omega) hj) hV
+        have h4le : ((4 ^ halvingDepth (n + 4) : ℕ) : ℝ) ≤ ((n + 4 : ℕ) : ℝ) ^ 2 := by
+          exact_mod_cast four_pow_halvingDepth_le_sq (m := n + 4) (by omega)
+        have h4pos : (0 : ℝ) < (4 ^ halvingDepth (n + 4) : ℝ) := by positivity
+        have hdiv : (1 - s) / ((n + 4 : ℕ) : ℝ) ^ 2 ≤ (1 - s) / (4 ^ halvingDepth (n + 4) : ℝ) := by
+          refine div_le_div_of_nonneg_left (by linarith) h4pos ?_
+          simpa using h4le
+        refine hiter.trans ?_
+        linarith
+  · have h1_le : (1 : ℝ) ≤ 1 - (1 - s) / (m : ℝ) ^ 2 := by
+      have hneg : (1 - s) / (m : ℝ) ^ 2 ≤ 0 :=
+        div_nonpos_of_nonpos_of_nonneg (by linarith) hm_pos.le
+      linarith
+    exact (qipUnitaryValue_le_one (compressToThreeVerifier V hm)).trans h1_le
 
 /-- Single-instance finite-dimensional `m`-to-`3` round-reduction step toward uniform
 `QIP(3) = QIP` (#12378; not the uniform complexity-class theorem of [KitaevWatrous2000] Theorem 4
 or [Watrous2008] Theorem 12): every fixed finite-dimensional `m`-message verifier (`1 ≤ m`)
 compresses via iterated halving to a `3`-message finite-dimensional verifier preserving perfect
-completeness `1` and bounding soundness `s ∈ [0, 1]` by `1 - (1 - s) / m²`. -/
+completeness `1` and bounding soundness `s` by `1 - (1 - s) / m²`. -/
 theorem kitaevWatrous_m_to_three {m : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier m VReg MReg) (hm : 1 ≤ m) :
@@ -2740,11 +2743,11 @@ theorem kitaevWatrous_m_to_three {m : ℕ} {VReg MReg : Type u}
       ∃ (d' : ℕ) (Q : UnitaryProver (compressToThreeVerifier V hm) (Fin (d' + 1))),
         Q.acceptProb = 1) ∧
     (qipUnitaryValue V = 1 → qipUnitaryValue (compressToThreeVerifier V hm) = 1) ∧
-    (∀ {s : ℝ}, 0 ≤ s → s ≤ 1 → qipUnitaryValue V ≤ s →
+    (∀ {s : ℝ}, qipUnitaryValue V ≤ s →
       qipUnitaryValue (compressToThreeVerifier V hm) ≤ 1 - (1 - s) / (m : ℝ) ^ 2) :=
   ⟨kitaevWatrous_m_to_three_completeness V hm,
    kitaevWatrous_m_to_three_value_eq_one V hm,
-   fun hs0 hs1 hV => kitaevWatrous_m_to_three_soundness V hm hs0 hs1 hV⟩
+   fun hV => kitaevWatrous_m_to_three_soundness V hm hV⟩
 
 end GeneralParallelization
 

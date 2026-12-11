@@ -443,15 +443,26 @@ example :
     (qipUnitaryValue_hadamardCoinVerifier 4).le
   have hhalf : qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
       (1 + Real.sqrt (1 / 2)) / 2 :=
-    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) (by norm_num) hle
+    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) hle
   have hsqrt : Real.sqrt (1 / 2 : ℝ) < 1 := by
     rw [Real.sqrt_lt' one_pos]
     norm_num
   have hcomp : qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
       1 - (1 - 1 / 2) / (4 : ℝ) ^ 2 :=
-    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2
-      (by norm_num) (by norm_num) hle
+    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2 hle
   refine ⟨hhalf, hhalf.trans_lt (by linarith), hcomp.trans (by norm_num)⟩
+
+/-- Soundness bounds of `halveVerifier_soundness` and `kitaevWatrous_m_to_three` hold even for
+upper bounds `s > 1` without side conditions `0 ≤ s` or `s ≤ 1`. -/
+example :
+    qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      (1 + Real.sqrt 2) / 2 ∧
+    qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      1 - (1 - (2 : ℝ)) / (4 : ℝ) ^ 2 := by
+  have hle2 : qipUnitaryValue (hadamardCoinVerifier 4) ≤ 2 :=
+    (qipUnitaryValue_hadamardCoinVerifier 4).le.trans (by norm_num)
+  exact ⟨halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) hle2,
+    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2 hle2⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization
 
