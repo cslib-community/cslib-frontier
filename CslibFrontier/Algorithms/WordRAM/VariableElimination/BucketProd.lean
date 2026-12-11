@@ -144,6 +144,12 @@ theorem evalBucketProd_valid {w : ℕ} {args : BucketProdArgs}
   unfold bucketProdBody
   valid_prog [hev] with [evalScopeIdx_state] <;> omega
 
+/-- Under the pure `Memory.spec 0` semantics, `evalBucketProd` multiplies the factor entries in
+`bucket` at the assignment decoded from `args.idx` with `args.x ↦ args.a`.
+
+Requires `hd : 0 < args.dom` (matching the Word-RAM hardware precondition in
+`evalBucketProd_realizes`), which is forwarded to `evalScopeIdx_result` for each factor in
+`bucket`. -/
 theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
     {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State} (hd : 0 < args.dom)
     (hout : Block.HoldsList args.outPtr outScope s.mem) (hout_len : outScope.length = args.outLen)
