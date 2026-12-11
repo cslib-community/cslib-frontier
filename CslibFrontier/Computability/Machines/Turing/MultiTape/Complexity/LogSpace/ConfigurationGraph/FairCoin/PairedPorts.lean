@@ -572,7 +572,7 @@ theorem inPortBound_pos (machine : MultiTapePTM k Bool State) : 0 < inPortBound 
   simp [inPortBound, predRecipes]
 
 private theorem predRegisters_eq_of_step {B n : ℕ} {r : Register k → ℕ} {symbol : Option Bool}
-    {t : Instruction k State} (hB : 0 < B)
+    {t : Instruction k State}
     (hin_lt : r .inputPos < n + 2) (hout_lt : r .output < 3)
     (hm : matchesEntry n r symbol t = true)
     (hf : fitsB B (nextRegisters n r t.2.2.2) = true) :
@@ -588,7 +588,7 @@ private theorem predRegisters_eq_of_step {B n : ℕ} {r : Register k → ℕ} {s
   have hrv : ∀ reg : Register k,
       readRegisters (k := k) B (Cslib.Radix.pack B (nextRegisters n r act)) reg =
         nextRegisters n r act reg :=
-    fun reg => Cslib.Radix.component_pack hB hfits reg
+    fun reg => Cslib.Radix.component_pack hfits reg
   simp only [matchesEntry, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_ofFn, id_eq] at hm
   obtain ⟨⟨hctrl, _⟩, hheads⟩ := hm
@@ -654,8 +654,7 @@ private theorem exists_predRecipe_of_edgeWithSymbol {B n u v : ℕ} {symbol : Op
   · exact ⟨.self, by simp [predRecipes], rfl⟩
   · simp only [valid, Bool.and_eq_true, decide_eq_true_eq] at hvu
     obtain ⟨⟨⟨⟨hu_lt, hin_lt⟩, _⟩, hout_lt⟩, _⟩ := hvu
-    have hB : 0 < B := radix_pos_of_lt_vertexBound hu_lt
-    obtain ⟨altInput, prevOutput, hpred⟩ := predRegisters_eq_of_step hB hin_lt hout_lt hm hf
+    obtain ⟨altInput, prevOutput, hpred⟩ := predRegisters_eq_of_step hin_lt hout_lt hm hf
     refine ⟨.step t altInput prevOutput, ?_, ?_⟩
     · simp only [predRecipes, List.mem_cons, List.mem_flatMap, List.mem_append]
       exact Or.inr ⟨t, by cases bit <;> simp [hmem], mem_stepRecipesFor t altInput prevOutput⟩

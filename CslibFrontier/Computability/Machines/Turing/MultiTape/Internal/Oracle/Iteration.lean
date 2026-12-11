@@ -56,7 +56,7 @@ namespace IsTidyOraclePPTOn
 omit [DecidableEq Operation] in
 /-- Counting down a stored counter commutes the word loop with the state loop. -/
 private theorem iterate_countdown {β : Type} (encode : ℕ × σ → β)
-    (step : σ → WordOracleComp Operation σ) (wordStep : β → WordOracleComp Operation β)
+    (step : σ → FunctionOracleComp Operation σ) (wordStep : β → FunctionOracleComp Operation β)
     (hstep : ∀ c state, wordStep (encode (c + 1, state)) =
       (fun next => encode (c, next)) <$> step state) (c count : ℕ) (state : σ) :
     OracleComp.iterate count wordStep (encode (c + count, state)) =
@@ -72,7 +72,7 @@ private theorem iterate_countdown {β : Type} (encode : ℕ × σ → β)
 The invariant holds for every possible result under every stateful oracle, and it is also
 established for the final state. -/
 theorem iterate_spec {initial : α → σ} {count : α → ℕ}
-    {step : σ → WordOracleComp Operation σ}
+    {step : σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsTidyOraclePPTOn stateEncoding stateEncoding step)
@@ -91,7 +91,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
     (fun i state hi hstate => hpreserve a i state hi hstate)⟩
   have hops := hstep.1
   let encode : ℕ × σ ↪ List Bool := encProd encUnary stateEncoding
-  let body (pair : ℕ × σ) : WordOracleComp Operation (List Bool) :=
+  let body (pair : ℕ × σ) : FunctionOracleComp Operation (List Bool) :=
     if pair.1 = 0 then pure [] else (fun next => encode (pair.1 - 1, next)) <$> step pair.2
   have hbody : IsTidyOraclePPTOn encode encBits body := by
     apply ite (ComputableInPolyTime.decide_eq'
@@ -105,7 +105,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
             (ComputableInPolyTime.fst encode stateEncoding)).prod (.const 1))).prod
           (ComputableInPolyTime.snd encode stateEncoding))
   obtain ⟨_, kB, Body, hfiniteB, machine, cB, dB, hmachine⟩ := hbody
-  let wordStep : List Bool → WordOracleComp Operation (List Bool) :=
+  let wordStep : List Bool → FunctionOracleComp Operation (List Bool) :=
     Function.extend encode body (fun _ => pure [])
   have hwordStep (pair : ℕ × σ) : wordStep (encode pair) = body pair :=
     encode.injective.extend_apply _ _ pair
@@ -181,7 +181,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
 /-- The loop body may capture the original input. The joint step certificate charges for both
 that input and the changing state; the client invariant describes only the changing state. -/
 theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
-    {step : α → σ → WordOracleComp Operation σ}
+    {step : α → σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsTidyOraclePPTOn (encProd input stateEncoding) stateEncoding
@@ -198,7 +198,7 @@ theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
         invariant a (count a) state := by
   refine ⟨?_, fun a => OracleComp.iterate_invariant (invariant a) (hbase a)
     (fun i state hi hstate => hpreserve a i state hi hstate)⟩
-  let packedStep (pair : α × σ) : WordOracleComp Operation (α × σ) :=
+  let packedStep (pair : α × σ) : FunctionOracleComp Operation (α × σ) :=
     (fun next => (pair.1, next)) <$> step pair.1 pair.2
   have hpacked := (iterate_spec (step := packedStep) hcount
     (ComputableInPolyTime.id'.prod hinitial)
@@ -224,7 +224,7 @@ theorem iterateWith_spec {initial : α → σ} {count : α → ℕ}
 /-- Captured-input steps may grow by a polynomially bounded amount depending on that input,
 for every possible next state under every stateful oracle. -/
 theorem iterateWith_of_bounded_growth {initial : α → σ} {count : α → ℕ}
-    {step : α → σ → WordOracleComp Operation σ}
+    {step : α → σ → FunctionOracleComp Operation σ}
     (hcount : ComputableInPolyTime count input encUnary)
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (hstep : IsTidyOraclePPTOn (encProd input stateEncoding) stateEncoding
@@ -252,7 +252,7 @@ word machine performs all the rounds in time linear in their number and polynomi
 the maximum active state length. The only operation required on the counter is a test for
 zero. A state encoding is nonempty so that a blank output can stop the machine. -/
 theorem IsTidyOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [DecidableEq Operation]
-    {enc : σ ↪ List Bool} {step : σ → WordOracleComp Operation σ} {remaining size : σ → ℕ}
+    {enc : σ ↪ List Bool} {step : σ → FunctionOracleComp Operation σ} {remaining size : σ → ℕ}
     (hp : IsTidyOraclePPTOn enc enc step) (hne : ∀ a, enc a ≠ [])
     (htest : ComputableInPolyTime (fun a => decide (remaining a = 0)) enc encBool)
     (hdec : ∀ a, 0 < remaining a → ∀ b ∈ OracleComp.support (step a),
@@ -268,7 +268,7 @@ theorem IsTidyOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [Dec
         (enc z).length ≤ size a := by
   classical
   let : Finite Operation := hp.1
-  let body (x : σ) : WordOracleComp Operation (List Bool) :=
+  let body (x : σ) : FunctionOracleComp Operation (List Bool) :=
     if decide (remaining x = 0) then pure [] else enc <$> step x
   have hbody : IsTidyOraclePPTOn enc encBits body :=
     IsTidyOraclePPTOn.cond (yes := fun _ => pure []) (no := fun x => enc <$> step x) htest
@@ -281,7 +281,7 @@ theorem IsTidyOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [Dec
   case refine_2 =>
     exact fun a z hz => hbound a _ z le_rfl
       (OracleComp.iterate_invariant (inv a) (hbase a) (hpreserve a) z hz)
-  let program (w : List Bool) : WordOracleComp Operation (List Bool) :=
+  let program (w : List Bool) : FunctionOracleComp Operation (List Bool) :=
     Function.extend enc (fun x => enc <$> step x) (fun _ => pure []) w
   have hprog (x : σ) : program (enc x) = enc <$> step x :=
     enc.injective.extend_apply _ _ x

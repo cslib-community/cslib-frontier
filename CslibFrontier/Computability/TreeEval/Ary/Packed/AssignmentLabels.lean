@@ -23,12 +23,24 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed.AssignmentLabels
 
-/-- Actual interpolation limit, assignment counter, padded child stride, label width and child. -/
-abbrev Args := ℕ × ℕ × ℕ × ℕ × ℕ
+/-- Actual interpolation limit, assignment counter, padded child stride, label width and child
+index. -/
+structure Args where
+  /-- Assignment limit whose binary storage pays for the padded source word. -/
+  limit : ℕ
+  /-- Current binary interpolation assignment. -/
+  counter : ℕ
+  /-- Padded number of bits between consecutive child labels. -/
+  stride : ℕ
+  /-- Number of bits requested from each child label. -/
+  width : ℕ
+  /-- Zero-based child index whose padded slice is read. -/
+  child : ℕ
+  deriving DecidableEq
 
 /-- Read one label from the actual counter's padded binary word. -/
-@[expose] def label : Args → List Bool := fun (limit, counter, stride, width, child) =>
-  ((Turing.MultiTapePTM.BlockComputation.Encoding.NativeEncode.word limit counter).drop
-    (child * stride)).take width
+@[expose] def label (a : Args) : List Bool :=
+  ((Turing.MultiTapePTM.BlockComputation.Encoding.NativeEncode.word a.limit a.counter).drop
+    (a.child * a.stride)).take a.width
 
 end Cslib.TreeEval.Ary.Packed.AssignmentLabels

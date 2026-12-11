@@ -403,7 +403,7 @@ theorem part_succ (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
     part σ a pol (i + 1) = part σ a pol i + bit (σ i) pol (a i) := by
   simp [part, List.range_succ]
 
-private theorem tot_succ (a : ℕ → ℕ) (i : ℕ) : tot a (i + 1) = tot a i + a i := by
+theorem tot_succ (a : ℕ → ℕ) (i : ℕ) : tot a (i + 1) = tot a i + a i := by
   simp [tot, List.range_succ]
 
 theorem part_add_part (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
@@ -414,7 +414,7 @@ theorem part_add_part (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i : �
     rw [part_succ, part_succ, tot_succ, ← ih]
     cases h : σ i <;> cases pol <;> simp [bit] <;> omega
 
-private theorem part_const (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
+theorem part_const (a : ℕ → ℕ) (pol : Bool) (i : ℕ) :
     part (fun _ => pol) a pol i = tot a i := by
   induction i with
   | zero => rfl
@@ -464,7 +464,7 @@ theorem holds_dimC (σ : ℕ → Bool) (a : ℕ → ℕ) (pol : Bool) (i d : ℕ
     (dimC a pol i d).Holds σ ↔ d ≤ part σ a pol i := by
   simp [Holds, dimC, lhs_sumTerms]
 
-private theorem holds_clause (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
+theorem holds_clause (σ : ℕ → Bool) (ls : List (Literal ℕ)) :
     (clause ls).Holds σ ↔ ∃ l ∈ ls, Literal.eval σ l = true := by
   simp only [clause, Holds, lhs, List.map_map]
   induction ls with
@@ -514,7 +514,7 @@ theorem eval_negD {σ : ℕ → Bool} (h : Consistent σ I.fixedLits) :
 theorem negate_negD : I.negD.map Std.Sat.Literal.negate = I.fixedLits := by
   simp [negD, List.map_map, Function.comp_def, negate_negate]
 
-private theorem vars_fixedLits {l : Literal ℕ} (h : l ∈ I.fixedLits) : l.1 < I.n := by
+theorem vars_fixedLits {l : Literal ℕ} (h : l ∈ I.fixedLits) : l.1 < I.n := by
   obtain ⟨j, b⟩ := l
   exact ((I.mem_fixedLits).1 h).1
 
@@ -660,7 +660,7 @@ private theorem push_steps (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
     (e.push ss dn dv).steps.reverse = e.steps.reverse ++ ss := by
   simp [ProofLog.push]
 
-private theorem mem_of_lookup {db : List (ℕ × PBConstr)} {k : ℕ} {c : PBConstr}
+theorem mem_of_lookup {db : List (ℕ × PBConstr)} {k : ℕ} {c : PBConstr}
     (h : lookup db k = some c) : (k, c) ∈ db := by
   simp only [lookup, Option.map_eq_some_iff] at h
   obtain ⟨x, hx, rfl⟩ := h
@@ -669,7 +669,7 @@ private theorem mem_of_lookup {db : List (ℕ × PBConstr)} {k : ℕ} {c : PBCon
   rw [← hk]
   exact this
 
-private theorem sub_cons {db : List (ℕ × PBConstr)} {m : ℕ} (hm : ∀ x ∈ db, x.1 < m)
+theorem sub_cons {db : List (ℕ × PBConstr)} {m : ℕ} (hm : ∀ x ∈ db, x.1 < m)
     (c : PBConstr) : Sub db ((m, c) :: db) := by
   intro k d h
   have hk : k ≠ m := fun he => by have := hm _ (mem_of_lookup h); simp at this; omega
@@ -989,19 +989,19 @@ private theorem mkLayer_spec {i : ℕ} (hi : i ≤ I.n) : ∀ (sts : List St) (e
 /-! ### Reverse unit propagation on clauses and on the database -/
 
 /-- A `rup` step for a clause starts from the negations of its literals. -/
-private theorem rup_clause {db : List (ℕ × PBConstr)} {ls : List (Literal ℕ)} {hs : List Hint}
+theorem rup_clause {db : List (ℕ × PBConstr)} {ls : List (Literal ℕ)} {hs : List Hint}
     (h : RupOk db (clause ls).negate hs (ls.map Std.Sat.Literal.negate ++ [])) :
     rup db (clause ls) (.neg :: hs) = true :=
   rup_of_rupOk (RupOk.imp rfl (nodup_vars_negate _)
     (fun σ _ hc => holds_negate_clause σ ls hc) h)
 
-private theorem RupOk.id_imp {db : List (ℕ × PBConstr)} {neg c : PBConstr} {k : ℕ}
+theorem RupOk.id_imp {db : List (ℕ × PBConstr)} {neg c : PBConstr} {k : ℕ}
     {hs : List Hint} {K L : List (Literal ℕ)} (hk : lookup db k = some c)
     (hd : (c.terms.map termVar).Nodup) (hi : ∀ σ, Consistent σ K → c.Holds σ → Consistent σ L)
     (hrest : RupOk db neg hs (L ++ K)) : RupOk db neg (.id k :: hs) K :=
   RupOk.imp hk hd hi hrest
 
-private theorem RupOk.id_conflict {db : List (ℕ × PBConstr)} {neg c : PBConstr} {k : ℕ}
+theorem RupOk.id_conflict {db : List (ℕ × PBConstr)} {neg c : PBConstr} {k : ℕ}
     {hs : List Hint} {K : List (Literal ℕ)} (hk : lookup db k = some c)
     (hd : (c.terms.map termVar).Nodup) (hi : ∀ σ, Consistent σ K → ¬ c.Holds σ) :
     RupOk db neg (.id k :: hs) K :=
@@ -1011,12 +1011,12 @@ theorem lit_of {σ : ℕ → Bool} {K : List (Literal ℕ)} (h : Consistent σ K
     {b : Bool} (hl : (v, b) ∈ K) : σ v = b := by
   simpa using h _ hl
 
-private theorem vars_clause {ls : List (Literal ℕ)} {x : ℕ} (h : x ∈ (clause ls).vars) :
+theorem vars_clause {ls : List (Literal ℕ)} {x : ℕ} (h : x ∈ (clause ls).vars) :
     ∃ l ∈ ls, l.1 = x := by
   simpa [clause, PBConstr.vars, List.map_map] using h
 
 /-- A `rup` step for a clause with antecedent `D` starts from `D` and the negated literals. -/
-private theorem rup_clause_append {db : List (ℕ × PBConstr)} {D ls : List (Literal ℕ)}
+theorem rup_clause_append {db : List (ℕ × PBConstr)} {D ls : List (Literal ℕ)}
     {hs : List Hint}
     (h : RupOk db (clause (D.map Std.Sat.Literal.negate ++ ls)).negate hs
       (D ++ ls.map Std.Sat.Literal.negate)) :
@@ -1027,7 +1027,7 @@ private theorem rup_clause_append {db : List (ℕ × PBConstr)} {D ls : List (Li
       List.map_id, List.append_nil])
 
 /-- A list of database-id hints, each deriving one literal from `K₀`. -/
-private theorem RupOk.id_imps {α : Type*} {db : List (ℕ × PBConstr)} {neg : PBConstr}
+theorem RupOk.id_imps {α : Type*} {db : List (ℕ × PBConstr)} {neg : PBConstr}
     {K₀ : List (Literal ℕ)} {rest : List Hint} (xs : List α) (hint : α → ℕ)
     (lit : α → Literal ℕ) {K : List (Literal ℕ)} (hK : ∀ l ∈ K₀, l ∈ K)
     (hx : ∀ x ∈ xs, ∃ c : PBConstr, lookup db (hint x) = some c.normalize ∧
@@ -1056,7 +1056,7 @@ private theorem holds_clause_negD {D ls : List (Literal ℕ)} {σ : ℕ → Bool
   · exact ⟨l, hl, hev⟩
 
 /-- Under `D`, a normalized clause `D ⇒ lit` implies `lit`. -/
-private theorem holds_clause_negD_singleton {D : List (Literal ℕ)} {lit : Literal ℕ}
+theorem holds_clause_negD_singleton {D : List (Literal ℕ)} {lit : Literal ℕ}
     {σ : ℕ → Bool} (hD : Consistent σ D)
     (hc : (clause (D.map Std.Sat.Literal.negate ++ [lit])).normalize.Holds σ) :
     Literal.eval σ lit = true := by
@@ -1065,14 +1065,14 @@ private theorem holds_clause_negD_singleton {D : List (Literal ℕ)} {lit : Lite
   rwa [← hl]
 
 /-- Under `D`, a normalized clause `D ⇒ ¬v` makes `v` false. -/
-private theorem holds_clause_negD_false {D : List (Literal ℕ)} {v : ℕ} {σ : ℕ → Bool}
+theorem holds_clause_negD_false {D : List (Literal ℕ)} {v : ℕ} {σ : ℕ → Bool}
     (hD : Consistent σ D)
     (hc : (clause (D.map Std.Sat.Literal.negate ++ [(v, false)])).normalize.Holds σ) :
     σ v = false := by
   simpa using holds_clause_negD_singleton hD hc
 
 /-- A clause `D ⇒ ¬v` holds exactly when `D` forces `v` false. -/
-private theorem holds_clause_negD_iff (D : List (Literal ℕ)) (v : ℕ) (σ : ℕ → Bool) :
+theorem holds_clause_negD_iff (D : List (Literal ℕ)) (v : ℕ) (σ : ℕ → Bool) :
     (clause (D.map Std.Sat.Literal.negate ++ [(v, false)])).Holds σ ↔
       (Consistent σ D → σ v = false) := by
   rw [holds_clause]
@@ -1093,7 +1093,7 @@ private theorem holds_clause_negD_iff (D : List (Literal ℕ)) (v : ℕ) (σ : �
 
 /-- Under `D` and the falsity of every node's state variable in `L`, the at-least-one clause
 `D ⇒ ⋁ S_u` fails. -/
-private theorem alo_conflict_clause {β : Type*} {D : List (Literal ℕ)} {L : List β}
+theorem alo_conflict_clause {β : Type*} {D : List (Literal ℕ)} {L : List β}
     (nodeS : β → ℕ) {σ : ℕ → Bool} (hD : Consistent σ D) (hL : ∀ u ∈ L, σ (nodeS u) = false) :
     ¬ (clause (D.map Std.Sat.Literal.negate ++ L.map fun u => (nodeS u, true))).normalize.Holds
       σ := by
@@ -1104,7 +1104,7 @@ private theorem alo_conflict_clause {β : Type*} {D : List (Literal ℕ)} {L : L
 
 /-- All variables of `clause (D.map negate ++ ls)` are below `M` when those of `D` and `ls`
 are. -/
-private theorem vars_clause_append {D ls : List (Literal ℕ)} {v M : ℕ}
+theorem vars_clause_append {D ls : List (Literal ℕ)} {v M : ℕ}
     (hD : ∀ l ∈ D, l.1 < M) (hls : ∀ l ∈ ls, l.1 < M)
     (hv : v ∈ (clause (D.map Std.Sat.Literal.negate ++ ls)).vars) : v < M := by
   obtain ⟨l, hl, rfl⟩ := vars_clause hv
@@ -1137,7 +1137,7 @@ private theorem rupOk_outs_alo {α β : Type*} {db : List (ℕ × PBConstr)} {ne
 
 /-- Derive the at-least-one clause of the next layer by RUP from the successor clauses and the
 previous layer's at-least-one clause. -/
-private theorem rup_alo_clause {α β : Type*} {db : List (ℕ × PBConstr)}
+theorem rup_alo_clause {α β : Type*} {db : List (ℕ × PBConstr)}
     {D : List (Literal ℕ)} {L L' : List β} {outs : List α} {alo : ℕ}
     (nodeS : β → ℕ) (uVar : α → β) (succId : α → ℕ) (hmap : outs.map uVar = L)
     (hsucc : ∀ o ∈ outs, ∃ c : PBConstr, lookup db (succId o) = some c.normalize ∧
@@ -1153,7 +1153,7 @@ private theorem rup_alo_clause {α β : Type*} {db : List (ℕ × PBConstr)}
 
 /-- Derive `D ⇒ lit` by RUP from hints implying `(tgt x, false)` and a final conflicting
 hint. -/
-private theorem rup_dead_clause {α : Type*} {db : List (ℕ × PBConstr)}
+theorem rup_dead_clause {α : Type*} {db : List (ℕ × PBConstr)}
     {D : List (Literal ℕ)} {lit : Literal ℕ} {xs : List α} (hint : α → ℕ) (tgt : α → ℕ)
     {last : ℕ}
     (hx : ∀ x ∈ xs, ∃ c : PBConstr, lookup db (hint x) = some c.normalize ∧
@@ -1472,7 +1472,7 @@ theorem emitBack_spec {Choice Layer Node Out Back : Type*}
 
 /-- Filter-emitting a list of single-step RUP clauses `D ⇒ lit a` with hints `hs a` and outputs
 `mkOut a e.next`, preserving `ProofLog.var`. -/
-private theorem emitRupFilter_spec {α γ : Type*} {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+theorem emitRupFilter_spec {α γ : Type*} {Run : ProofLog → List (ℕ × PBConstr) → Prop}
     {ElemOk : List (ℕ × PBConstr) → ℕ → α → Prop} {D : List (Literal ℕ)}
     {f : ProofLog → List α → ProofLog × List γ} (cond : α → Bool)
     (lit : α → Literal ℕ) (hs : α → List Hint) (mkOut : α → ℕ → γ)
@@ -1514,7 +1514,7 @@ private theorem emitRupFilter_spec {α γ : Type*} {Run : ProofLog → List (ℕ
 
 /-- Generic specification of a backward dead-layer pass: refutes every node whose outgoing choices
 all leave `A`, using `rup_dead_succ_clause` and `emitRupFilter_spec`. -/
-private theorem emitDeadLayer_spec {Out Tr Choice : Type*}
+theorem emitDeadLayer_spec {Out Tr Choice : Type*}
     {Run : ProofLog → List (ℕ × PBConstr) → Prop}
     {OutOk : List (ℕ × PBConstr) → ℕ → Out → Prop}
     {D : List (Literal ℕ)} {A : List St} {dl : List (ℕ × ℕ)}
@@ -1569,7 +1569,7 @@ private theorem emitDeadLayer_spec {Out Tr Choice : Type*}
 /-- Generic specification of a per-layer value-removal pass: emits `D ⇒ lit b` for every value `b`
 whose successors from every node of the layer leave `A`, using `rup_rem_clause` and
 `emitRupFilter_spec`. -/
-private theorem emitRemLayer_spec {Node Out Val OutRec : Type*}
+theorem emitRemLayer_spec {Node Out Val OutRec : Type*}
     {Run : ProofLog → List (ℕ × PBConstr) → Prop}
     {StateOk : List (ℕ × PBConstr) → ℕ → Prop} {ValOk : Val → Prop}
     {D : List (Literal ℕ)} {L : List Node} {outs : List Out} {A : List St}

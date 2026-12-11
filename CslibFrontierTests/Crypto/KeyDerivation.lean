@@ -297,7 +297,8 @@ theorem trivialROMScheme_correct : trivialROMScheme.Correct := by
 
 example : trivialROMScheme.verify [] [false] [true] = pure false := rfl
 
-private def constROMForger (_ : ℕ) (_ : List Bool) : WordOracleComp Bool (List Bool × List Bool) :=
+private def constROMForger (_ : ℕ) (_ : List Bool) : FunctionOracleComp Bool
+    (List Bool × List Bool) :=
   return ([], [false])
 
 private theorem constROMForger_isOraclePPT :
