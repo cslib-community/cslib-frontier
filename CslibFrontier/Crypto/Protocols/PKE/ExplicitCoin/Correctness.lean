@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin
-import CslibFrontier.Probability.PMF.ToReal
 
 /-!
 # Event bounds for explicit-coin PKE correctness

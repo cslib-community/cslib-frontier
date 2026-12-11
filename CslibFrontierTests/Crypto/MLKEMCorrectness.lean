@@ -123,7 +123,7 @@ private theorem decision_mem_coreNoiseFailureExperiment
       (ProbComp.eval (coreNoiseFailureExperiment toy 0)).support :=
   (mem_support_coreNoiseFailureExperiment_iff toy 0).mpr
     ⟨zeroA, zeroA_mem_uniform, zeroVec, zeroVec_mem_sampleVecCBD toy.η₁,
-      zeroVec, zeroVec_mem_sampleVecCBD toy.η₁, (zeroVec, zeroVec, e₂),
+      zeroVec, zeroVec_mem_sampleVecCBD toy.η₁, zeroVec, zeroVec, e₂,
       coinsWith_mem_sampleCoins e₂ he₂, rfl⟩
 
 /-- A supported `e₂ = [1, 0]` draw makes the threshold-zero core-noise event occur. -/

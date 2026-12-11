@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE
 import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin.Correctness
-import CslibFrontier.Languages.Probabilistic.Expect
-import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Ring
 
@@ -164,8 +162,8 @@ noncomputable def coreNoiseFailureExperiment (P : Params) [NeZero P.q] (T : ℕ)
   let A ← ProbComp.uniform (Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
   let s ← sampleVecCBD P.k P.n P.q P.η₁
   let e ← sampleVecCBD P.k P.n P.q P.η₁
-  let coins ← sampleCoins P
-  return decide (coreNoiseFailure P T A s e coins.1 coins.2.1 coins.2.2)
+  let (r, e₁, e₂) ← sampleCoins P
+  return decide (coreNoiseFailure P T A s e r e₁ e₂)
 
 /-- The real probability of the exact source-shaped core-noise failure experiment. -/
 noncomputable def coreNoiseFailureProbability (P : Params) [NeZero P.q] (T : ℕ) : ℝ :=
@@ -178,7 +176,7 @@ noncomputable def coreNoiseFailureMass (P : Params) [NeZero P.q] (T : ℕ) : ENN
     (sampleVecCBD P.k P.n P.q P.η₁).expect fun s =>
       (sampleVecCBD P.k P.n P.q P.η₁).expect fun e =>
         (ProbComp.eval (sampleCoins P)).toOuterMeasure
-          {coins | coreNoiseFailure P T A s e coins.1 coins.2.1 coins.2.2}
+          {coins | match coins with | (r, e₁, e₂) => coreNoiseFailure P T A s e r e₁ e₂}
 
 /-- The Boolean experiment has exactly the iterated core-noise failure mass. -/
 theorem eval_coreNoiseFailureExperiment_true (P : Params) [NeZero P.q] (T : ℕ) :
@@ -189,7 +187,7 @@ theorem eval_coreNoiseFailureExperiment_true (P : Params) [NeZero P.q] (T : ℕ)
     PMF.toOuterMeasure_apply, Set.indicator, Set.mem_ofPred_eq, eq_comm (a := true),
     decide_eq_true_eq, mul_ite, mul_one, mul_zero]
   refine tsum_congr fun A => congrArg _ (tsum_congr fun s => congrArg _
-    (tsum_congr fun e => congrArg _ (tsum_congr fun coins => ?_)))
+    (tsum_congr fun e => congrArg _ (tsum_congr fun ⟨r, e₁, e₂⟩ => ?_)))
   split_ifs <;> rfl
 
 /-- An outcome is supported by the core-noise experiment exactly when it is the decision bit for
@@ -200,10 +198,10 @@ theorem mem_support_coreNoiseFailureExperiment_iff (P : Params) [NeZero P.q] (T 
           (ProbComp.uniform (Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)))).support,
         ∃ s ∈ (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁)).support,
           ∃ e ∈ (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁)).support,
-            ∃ coins ∈ (ProbComp.eval (sampleCoins P)).support,
-              b = decide (coreNoiseFailure P T A s e coins.1 coins.2.1 coins.2.2) := by
+            ∃ r e₁ e₂, (r, e₁, e₂) ∈ (ProbComp.eval (sampleCoins P)).support ∧
+              b = decide (coreNoiseFailure P T A s e r e₁ e₂) := by
   simp only [coreNoiseFailureExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.exists]
 
 /-- The real probability notation is the real coercion of the iterated event mass. -/
 theorem coreNoiseFailureProbability_eq_toReal_mass (P : Params) [NeZero P.q] (T : ℕ) :
@@ -216,7 +214,7 @@ noncomputable def coreNoiseFailProb (P : Params) (T : ℕ)
     (A : Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
     (s e : Fin P.k → Fin P.n → ZMod P.q) : ℝ :=
   ((ProbComp.eval (sampleCoins P)).toOuterMeasure
-    {coins | coreNoiseFailure P T A s e coins.1 coins.2.1 coins.2.2}).toReal
+    {coins | match coins with | (r, e₁, e₂) => coreNoiseFailure P T A s e r e₁ e₂}).toReal
 
 /-- For an honestly formed key, every message's actual failure probability is bounded by the
 same message-independent core-noise event. -/
@@ -228,11 +226,11 @@ theorem msgFailProb_le_coreNoiseFailProb (P : Params) [NeZero P.q] {T B : ℕ}
       coreNoiseFailProb P T A s e := by
   rw [coreNoiseFailProb]
   apply ExplicitCoinPKE.msgFailProb_le_event
-  intro coins hfail
-  apply coreNoiseFailure_of_decrypt_ne P hTB hB A s e coins.1 coins.2.1 coins.2.2 m
+  rintro ⟨r, e₁, e₂⟩ hfail
+  apply coreNoiseFailure_of_decrypt_ne P hTB hB A s e r e₁ e₂ m
   intro hdecrypt
   apply hfail
-  change some (decrypt P s (encrypt P (moduleLWEKeyGen A s e) m coins)) = some m
+  change some (decrypt P s (encrypt P (moduleLWEKeyGen A s e) m (r, e₁, e₂))) = some m
   rw [hdecrypt]
 
 /-- For an honestly formed key, the worst-message failure probability is bounded by the same
@@ -276,7 +274,7 @@ theorem keyGen_expect_maxFail_le_coreNoiseMass (P : Params) [NeZero P.q] {T B : 
       ENNReal.ofReal_le_ofReal
         (keyPairMaxFailProb_le_coreNoiseFailProb P hTB hB A s e)
     _ = (ProbComp.eval (sampleCoins P)).toOuterMeasure
-        {coins | coreNoiseFailure P T A s e coins.1 coins.2.1 coins.2.2} := by
+        {coins | match coins with | (r, e₁, e₂) => coreNoiseFailure P T A s e r e₁ e₂} := by
       rw [coreNoiseFailProb, ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)]
 
 /-- K-PKE is `δ`-correct for the exact source-shaped core-noise failure probability. The left
