@@ -9506,6 +9506,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Mobius
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainRandomSim
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle.Grid
 public import CslibFrontier.Computability.Complexity.Classes.PH.Yap
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshRouting
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFTAndUncertaintyPincer
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
