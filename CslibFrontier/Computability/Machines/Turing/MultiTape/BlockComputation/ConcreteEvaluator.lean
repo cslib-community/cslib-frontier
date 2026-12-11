@@ -36,7 +36,7 @@ abbrev State (k : ℕ) (Q : Type) :=
 
 /-- A fixed empty halted template, independent of runtime inputs and evaluator parameters. -/
 @[expose] def template : RawController.Query.Context ConcreteSupplier.Context :=
-  ⟨(0, 0, 0, 0, 0, 0, 0), ⟨0, 0, 0⟩, ⟨[], [], none⟩⟩
+  ⟨⟨0, 0, 0, 0, 0, 0, 0⟩, ⟨0, 0, 0⟩, ⟨[], [], none⟩⟩
 
 /-- The raw evaluator with concrete node and gate-vector calls on the same original input. -/
 @[expose] noncomputable def machine (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :

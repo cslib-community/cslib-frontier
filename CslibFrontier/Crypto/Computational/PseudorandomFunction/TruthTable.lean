@@ -23,9 +23,9 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Truth tables of word oracles
+# Truth tables of function oracles
 
-A distinguisher can read the truth table of a word oracle on few inputs: on the `2 ^ m` words of
+A distinguisher can read the truth table of a function oracle on few inputs: on the `2 ^ m` words of
 length `n` whose first `n - m` bits are `false` (`tableQueries`), the first bits of the replies
 form the truth table of a Boolean function on `m` inputs, the *restriction* of the oracle
 (`restriction`, `map_tableQueries`). Asking for it is strict oracle PPT
@@ -44,7 +44,7 @@ the enumeration `Cslib.BitString.enumList` (`Cslib.BitString.enumList_eq_ofFn`).
 
 ## Main definitions
 
-* `Cslib.Crypto.KabanetsCai.queryTable`: ask a word oracle on a list of words and collect the
+* `Cslib.Crypto.KabanetsCai.queryTable`: ask a function oracle on a list of words and collect the
   first reply bits.
 * `Cslib.Crypto.KabanetsCai.tableQueries`: the words of length `n` with `n - m` leading `false`
   bits.
@@ -84,7 +84,7 @@ open Probability Turing.MultiTapeTM Circuits Circuits.Boolean
 /-- One step of `queryTable`: ask the first remaining word, and record the first bit of its
 reply. -/
 def queryTableStep (s : List (List Bool) × List Bool) :
-    WordOracleComp Unit (List (List Bool) × List Bool) :=
+    FunctionOracleComp Unit (List (List Bool) × List Bool) :=
   if s.1.isEmpty then pure s else
     (fun reply => (s.1.tail, s.2 ++ [reply.headD false])) <$>
       (List.take 1 <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
@@ -92,7 +92,7 @@ def queryTableStep (s : List (List Bool) × List Bool) :
 
 /-- Ask the oracle every word of the list, in order, and return the first bits of the replies,
 `false` for an empty reply. -/
-def queryTable (words : List (List Bool)) : WordOracleComp Unit (List Bool) :=
+def queryTable (words : List (List Bool)) : FunctionOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate words.length queryTableStep (words, [])
 
 /-- **Asking for a table is strict oracle PPT**: each step copies one word onto the query buffer

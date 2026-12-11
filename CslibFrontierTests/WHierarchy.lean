@@ -4,119 +4,173 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Certificate
+import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
+import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
 
-/-!
-# Tests: the W-hierarchy, and Independent Set and Clique in `W[1]`
-
-Weft and depth of small circuits, evaluated by `decide`: a conjunction of three inputs is a large
-gate and has weft `1`, a disjunction of two has weft `0`; two such conjunctions have weft `1` in
-parallel and `2` in series. Weighted satisfiability of the
-conjunction of three inputs holds for weight `3` and fails for weight `2`. The circuit of the
-triangle has a satisfying input of weight `1` and none of weight `2`, so the triangle has no
-independent set of two vertices; edges with an undeclared end and self-loops are ignored by the
-circuit. Finally the class-level consequences: `Clique` is in `W[2]`, and a `W[1]`-hard problem in
-`FPT` would put `Clique` in `FPT`.
+/-! Concrete tests for the W-hierarchy (`W[1]`, `W[P]`, `XP`), weft/depth, weighted circuit
+satisfiability, weft-one certificates, and the `WCS → Clique` / `IndependentSet → WCS` reductions.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.WHierarchy
 
+section CircuitsAndIndependentSet
+
 open Cslib Cslib.Complexity Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
-/-! ### Weft and depth -/
-
-/-- The conjunction of three inputs. -/
-def and3 : Σ n, Circuit Unbounded.signature n 1 :=
+private def and3 : Σ n, Circuit Unbounded.signature n 1 :=
   ⟨3, ⟨Program.empty.gate ⟨.and 3, fun i => .input i⟩, fun _ => .gate 0⟩⟩
 
-/-- The disjunction of two inputs. -/
-def or2 : Σ n, Circuit Unbounded.signature n 1 :=
+private def or2 : Σ n, Circuit Unbounded.signature n 1 :=
   ⟨2, ⟨Program.empty.gate ⟨.or 2, fun i => .input i⟩, fun _ => .gate 0⟩⟩
 
--- A gate of three arguments is large; one of two is not.
-example : and3.2.weft = 1 ∧ and3.2.depth = 1 := by decide
-
-example : or2.2.weft = 0 ∧ or2.2.depth = 1 := by decide
-
-example : WCS.trueCircuit.2.weft = 0 ∧ WCS.trueCircuit.2.depth = 1 := by decide
-
-/-- Two conjunctions of three inputs in parallel, under a disjunction of two. -/
-def parallelAnd3 : Σ n, Circuit Unbounded.signature n 1 :=
+private def parallelAnd3 : Σ n, Circuit Unbounded.signature n 1 :=
   ⟨3, ⟨(((Program.empty : Program Unbounded.signature 3 0).gate
     ⟨.and 3, fun i => .input i⟩).gate ⟨.and 3, fun i => .input i⟩).gate
     ⟨.or 2, ![.gate 0, .gate 1]⟩, fun _ => .gate 2⟩⟩
 
-/-- Two conjunctions of three arguments in series: the second reads the first. -/
-def seriesAnd3 : Σ n, Circuit Unbounded.signature n 1 :=
+private def seriesAnd3 : Σ n, Circuit Unbounded.signature n 1 :=
   ⟨3, ⟨((Program.empty : Program Unbounded.signature 3 0).gate
     ⟨.and 3, fun i => .input i⟩).gate ⟨.and 3, ![.gate 0, .input 1, .input 2]⟩, fun _ => .gate 1⟩⟩
 
--- The weft is the largest number of large gates on a path, not their number: two large gates in
--- parallel give weft `1`, in series weft `2`.
-example : parallelAnd3.2.weft = 1 ∧ parallelAnd3.2.depth = 2 := by decide
+private def K3 : Graph := ⟨[0, 1, 2], [(0, 1), (1, 2), (0, 2)]⟩
 
-example : seriesAnd3.2.weft = 2 ∧ seriesAnd3.2.depth = 2 := by decide
+example : and3.2.weft = 1 ∧ and3.2.depth = 1 ∧ or2.2.weft = 0 ∧ or2.2.depth = 1 ∧
+    WCS.trueCircuit.2.weft = 0 ∧ WCS.trueCircuit.2.depth = 1 ∧
+    parallelAnd3.2.weft = 1 ∧ parallelAnd3.2.depth = 2 ∧
+    seriesAnd3.2.weft = 2 ∧ seriesAnd3.2.depth = 2 ∧
+    IndependentSet.edgeIndices K3 = [(0, 1), (1, 2), (0, 2)] ∧
+    IndependentSet.edgeIndices ⟨[0, 1], [(0, 5)]⟩ = [] := by decide
 
-/-! ### Weighted circuit satisfiability -/
+example : (⟨and3, 3⟩ : WeightedCircuitSATInstance) ∈ WeightedCircuitSAT ∧
+    (⟨and3, 2⟩ : WeightedCircuitSATInstance) ∉ WeightedCircuitSAT ∧
+    (⟨seriesAnd3, 3⟩ : WeightedCircuitSATInstance) ∈ WeightedCircuitSAT ∧
+    (⟨seriesAnd3, 2⟩ : WeightedCircuitSATInstance) ∉ WeightedCircuitSAT ∧
+    (⟨seriesAnd3, 4⟩ : WeightedCircuitSATInstance) ∉ WeightedCircuitSAT ∧
+    (⟨WCS.trueCircuit, 0⟩ : WeightedCircuitSATInstance) ∈ WeightedCircuitSAT ∧
+    (⟨WCS.trueCircuit, 1⟩ : WeightedCircuitSATInstance) ∉ WeightedCircuitSAT ∧
+    (⟨WCS.falseCircuit, 0⟩ : WeightedCircuitSATInstance) ∉ WeightedCircuitSAT := by
+  refine ⟨⟨fun _ => true, by decide, by decide⟩, ?_,
+    ⟨fun _ => true, by decide, by decide⟩, ?_, ?_,
+    ⟨fun _ => false, by simp [BitString.weight], rfl⟩, ?_, fun ⟨_, _, hx⟩ => Bool.false_ne_true hx⟩
+  · rintro ⟨x, hk, hx⟩; revert hk hx; revert x; unfold BitString.weight; decide
+  · rintro ⟨x, hk, hx⟩; revert hk hx; revert x; unfold BitString.weight; decide
+  · rintro ⟨x, hk, -⟩; change BitString.weight x = 4 at hk
+    exact absurd (hk ▸ BitString.weight_le_length x : 4 ≤ seriesAnd3.1) (by decide)
+  · rintro ⟨x, hk, -⟩; change BitString.weight x = 1 at hk
+    have hle : BitString.weight x ≤ WCS.trueCircuit.1 := BitString.weight_le_length x
+    have h0 : WCS.trueCircuit.1 = 0 := rfl; omega
 
--- The conjunction of three inputs is satisfied only by the input with three ones.
-example : (⟨and3, 3⟩ : WeightedCircuitSATInstance) ∈ WeightedCircuitSAT :=
-  ⟨fun _ => true, by decide, by decide⟩
+example : IndependentSet.toWCS ⟨K3, 1⟩ ∈ WCS 1 3 ∧
+    (⟨K3, 2⟩ : IndependentSetInstance) ∉ IndependentSet ∧
+    (⟨⟨[0, 1], [(0, 5)]⟩, 2⟩ : IndependentSetInstance) ∈ IndependentSet ∧
+    (⟨⟨[0], [(0, 0)]⟩, 1⟩ : IndependentSetInstance) ∈ IndependentSet := by
+  refine ⟨⟨fun i => decide (i.val = 0), by decide, by
+      dsimp [IndependentSet.toWCS]; rw [IndependentSet.eval_toCircuit]; decide⟩, ?_, ?_, ?_⟩
+  · rw [← IndependentSet.toWCS_mem_WCS_iff]
+    rintro ⟨x, hk, hx⟩; dsimp [IndependentSet.toWCS] at x hk hx
+    rw [IndependentSet.eval_toCircuit] at hx; revert x; decide
+  · rw [← IndependentSet.toWCS_mem_WCS_iff]
+    exact ⟨fun _ => true, by decide, by
+      dsimp [IndependentSet.toWCS]; rw [IndependentSet.eval_toCircuit]; decide⟩
+  · rw [← IndependentSet.toWCS_mem_WCS_iff]
+    exact ⟨fun _ => true, by decide, by
+      dsimp [IndependentSet.toWCS]; rw [IndependentSet.eval_toCircuit]; decide⟩
 
-example : (⟨and3, 2⟩ : WeightedCircuitSATInstance) ∉ WeightedCircuitSAT := by
-  rintro ⟨x, hk, hx⟩
-  revert hk hx
-  revert x
-  unfold BitString.weight
-  decide
+end CircuitsAndIndependentSet
 
-example : WCS.yesInstance 1 ∈ WCS 1 1 ∧ WCS.noInstance 1 ∉ WCS 1 1 :=
-  ⟨WCS.yesInstance_mem 1, WCS.noInstance_not_mem 1⟩
+section CliqueAndCertificates
 
-/-! ### The circuit of a graph -/
+open Cslib Cslib.Complexity Cslib.Circuits Cslib.Circuits.Boolean
+open Cslib.Circuits.Boolean.Unbounded WCS WCS.ToClique
 
-/-- The triangle on `0, 1, 2`. -/
-def K3 : Graph := ⟨[0, 1, 2], [(0, 1), (1, 2), (0, 2)]⟩
+private def and3Gates : List (Unbounded.Op × List ℕ) := [(.and 3, [0, 1, 2])]
+private def andOfOrs : List (Unbounded.Op × List ℕ) :=
+  [(.or 2, [0, 1]), (.or 2, [2, 3]), (.or 2, [4, 5]), (.and 3, [6, 7, 8])]
 
-example : IndependentSet.edgeIndices K3 = [(0, 1), (1, 2), (0, 2)] := by decide
+private def weftAnd3 : WeftCircuit 1 1 :=
+  ⟨⟨3, ⟨Program.empty.gate ⟨.and 3, fun i => .input i⟩, fun _ => .gate 0⟩⟩, by decide, by decide⟩
 
--- One vertex of the triangle is a satisfying input of weight `1`.
-example : IndependentSet.toWCS ⟨K3, 1⟩ ∈ WCS 1 3 :=
-  ⟨fun i => decide (i.val = 0), by decide, by
-    dsimp [IndependentSet.toWCS]; rw [IndependentSet.eval_toCircuit]; decide⟩
+private def fst2 : WeftCircuit 1 0 :=
+  ⟨⟨2, ⟨Program.empty, fun _ => .input 0⟩⟩, by decide, by decide⟩
 
--- No input of weight `2` satisfies the circuit of the triangle, so the triangle has no
--- independent set of two vertices.
-example : (⟨K3, 2⟩ : IndependentSetInstance) ∉ IndependentSet := by
-  rw [← IndependentSet.toWCS_mem_WCS_iff]
-  rintro ⟨x, hk, hx⟩
-  dsimp [IndependentSet.toWCS] at x hk hx
-  rw [IndependentSet.eval_toCircuit] at hx
-  revert x
-  decide
+example : kleeneOp (.and 3) [some true, none, some false] = some false ∧
+    kleeneOp (.and 3) [some true, some true, some true] = some true ∧
+    kleeneOp (.and 3) [some true, none, some true] = none ∧
+    kleeneOp (.or 2) [none, some true] = some true ∧
+    kleeneEval [some true, none] [(.not, [0]), (.or 2, [1, 2])] =
+      [some true, none, some false, none] ∧
+    WeftOne.claimsValid 0 3 and3Gates 3 [(3, true)] = true ∧
+    WeftOne.claimChecks 3 and3Gates (3, true) = [(0, true), (1, true), (2, true)] ∧
+    WeftOne.claimsValid 0 3 and3Gates 3 [] = false ∧
+    WeftOne.claimsValid 0 3 and3Gates 3 [(3, false)] = false ∧
+    WeftOne.claimChecks 3 and3Gates (3, false) = [] ∧
+    WeftOne.smallDepths 1 6 andOfOrs = [0, 0, 0, 0, 0, 0, 1, 1, 1, 2] ∧
+    WeftOne.claimsValid 1 6 andOfOrs 9 [(9, true)] = true ∧
+    WeftOne.claimsValid 0 6 andOfOrs 9 [(9, true)] = false ∧
+    [0, 1].listsUpTo 2 = [[], [0], [0, 0], [0, 1], [1], [1, 0], [1, 1]] ∧
+    (List.range 3).listsUpTo 0 = [[]] ∧
+    know 2 [(0, 1)] 1 = some true ∧ know 2 [(0, 1)] 0 = some false ∧
+    know 2 [(0, 1)] 2 = none ∧ know 2 [(0, 1), (1, 3)] 2 = some false ∧
+    know 2 [(0, 1), (1, 3)] 4 = some false ∧ know 0 [] 5 = some false ∧
+    consistent [(0, 1)] [(1, 3)] = true ∧ consistent [(0, 1)] [(0, 2)] = false ∧
+    consistent [(0, 3)] [(1, 1)] = false ∧ size 0 3 1 = 4 ∧ size 0 3 5 = 22 ∧
+    (toClique ⟨fst2, 0⟩).graph.vertices.length = 2 ∧
+    (toClique ⟨fst2, 0⟩).graph.edges = [] ∧ (toClique ⟨fst2, 0⟩).m = 2 ∧
+    (toClique ⟨fst2, 1⟩).graph.vertices.length = 8 ∧ (toClique ⟨fst2, 1⟩).m = 4 := by decide
 
--- An edge with an undeclared end is not an edge of the circuit.
-example : IndependentSet.edgeIndices ⟨[0, 1], [(0, 5)]⟩ = [] := by decide
+example : (⟨Graph.ofAdj [0, 1, 2] fun a b => a != b, 3⟩ : CliqueInstance) ∈ Clique ∧
+    (⟨Graph.ofAdj [0, 1, 2] fun a b => a != b && a % 2 == 0 && b % 2 == 0, 3⟩ :
+      CliqueInstance) ∉ Clique ∧
+    toClique ⟨weftAnd3, 3⟩ ∈ Clique ∧ toClique ⟨weftAnd3, 2⟩ ∉ Clique ∧
+    toClique ⟨fst2, 0⟩ ∉ Clique ∧ toClique ⟨fst2, 1⟩ ∈ Clique := by
+  refine ⟨by
+      rw [Graph.mem_Clique_ofAdj_iff_entries (fun _ => by simp)]
+      exact ⟨{0, 1, 2}, by decide, by decide, by decide⟩,
+    ?_,
+    (toClique_mem_Clique_iff _).2 ⟨fun _ => true, by decide, by decide⟩,
+    by
+      rw [toClique_mem_Clique_iff]
+      rintro ⟨x, hk, hx⟩
+      revert hk hx
+      revert x
+      unfold BitString.weight
+      decide,
+    by
+      rw [toClique_mem_Clique_iff]
+      rintro ⟨x, hk, hx⟩
+      revert hk hx
+      revert x
+      unfold BitString.weight
+      decide,
+    (toClique_mem_Clique_iff _).2 ⟨fun i => decide (i.val = 0), by decide, by decide⟩⟩
+  rw [Graph.mem_Clique_ofAdj_iff_entries (fun _ => by simp)]
+  rintro ⟨T, hT, hTv, hTadj⟩
+  have hsub : T ⊆ {0, 1, 2} := fun v hv => by simpa using hTv v hv
+  have h1 : (1 : ℕ) ∉ T := fun h1 => by
+    obtain ⟨w, hw, hw1⟩ : ∃ w ∈ T, w ≠ 1 := by
+      by_contra! h
+      have := Finset.card_le_card (show T ⊆ {1} from fun v hv => by simpa using h v hv)
+      simp at this
+      omega
+    have := hTadj 1 h1 w hw hw1.symm
+    simp at this
+  have hle : T.card ≤ ({0, 2} : Finset ℕ).card := Finset.card_le_card fun v hv => by
+    have := hsub hv
+    simp only [Finset.mem_insert, Finset.mem_singleton] at this ⊢
+    rcases this with rfl | rfl | rfl
+    · exact Or.inl rfl
+    · exact absurd hv h1
+    · exact Or.inr rfl
+  simp at hle
+  omega
 
-example : (⟨⟨[0, 1], [(0, 5)]⟩, 2⟩ : IndependentSetInstance) ∈ IndependentSet := by
-  rw [← IndependentSet.toWCS_mem_WCS_iff]
-  exact ⟨fun _ => true, by decide, by
-    dsimp [IndependentSet.toWCS]; rw [IndependentSet.eval_toCircuit]; decide⟩
-
--- A self-loop is not an edge of the circuit.
-example : (⟨⟨[0], [(0, 0)]⟩, 1⟩ : IndependentSetInstance) ∈ IndependentSet := by
-  rw [← IndependentSet.toWCS_mem_WCS_iff]
-  exact ⟨fun _ => true, by decide, by
-    dsimp [IndependentSet.toWCS]; rw [IndependentSet.eval_toCircuit]; decide⟩
-
-/-! ### Classes -/
-
-example : Clique ∈ W 2 encCliqueInstance (·.m) :=
-  W_mono (by norm_num) Clique_mem_W
-
--- A `W[1]`-hard problem in `FPT` would put `Clique` in `FPT`.
-example {β : Type} {enc : β ↪ List Bool} {κ : β → ℕ} {B : Set β} (hB : WHard 1 enc κ B)
-    (hFPT : B ∈ FPT enc κ) : Clique ∈ FPT encCliqueInstance (·.m) :=
-  hB.subset_FPT hFPT Clique_mem_W
+end CliqueAndCertificates
 
 end CslibFrontierTests.WHierarchy

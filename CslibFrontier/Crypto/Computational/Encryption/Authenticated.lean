@@ -20,6 +20,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -219,12 +220,12 @@ open scoped NNReal ENNReal
 /-- An adaptive ciphertext-integrity adversary receives the unary security parameter and an
 auxiliary word, queries an encryption oracle on chosen messages, and outputs a candidate
 ciphertext. -/
-abbrev CIAdversary := ℕ → List Bool → WordOracleComp Unit (List Bool)
+abbrev CIAdversary := ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- An adaptive chosen-ciphertext distinguisher receives the unary security parameter and an
 auxiliary word, queries a left-or-right encryption oracle (`false`) and a decryption oracle
 (`true`), and outputs a distinguishing bit. -/
-abbrev CCAAdversary := ℕ → List Bool → WordOracleComp Bool Bool
+abbrev CCAAdversary := ℕ → List Bool → FunctionOracleComp Bool Bool
 
 /-- A uniform symmetric cipher on `n`-bit messages at security parameter `n`, with strict
 probabilistic polynomial-time key generation and encryption, deterministic polynomial-time
@@ -507,7 +508,7 @@ def OneTimeINDCPA (E : SymmetricCipher) : Prop :=
 /-- Stateful filter handler that forwards at most one valid `n`-bit CPA query to an external
 multi-query CPA encryption oracle (truncating replies to `ctBound`). -/
 noncomputable def cpaOneTimeFilterHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     let m0 := undelimit request.2
     let m1 := dropDelimited request.2
@@ -528,7 +529,7 @@ noncomputable def cpaLimitToOneQuery (ctBound : ℕ → ℕ) (adversary : Oracle
       (adversary n [])).run false
     return out.1
 
-/-- Running a `WordOracleComp Unit` adversary through a single-query `Bool`-state filter oracle
+/-- Running a `FunctionOracleComp Unit` adversary through a single-query `Bool`-state filter oracle
 that forwards a request when `!alreadyQueried && accept n req`, truncates the oracle reply to
 `ctBound n` bits, and applies a polynomial-time postprocessing map `post` preserves strict
 oracle-PPT admissibility (`IsOraclePPT`). -/
@@ -539,7 +540,7 @@ theorem isOraclePPT_oneTimeFilter {β : Type} {encOut : β ↪ List Bool}
       (encProd encUnary encBits) encBool)
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     (hpost : ComputableInPolyTime post encBits encBits)
-    {adversary : ℕ → List Bool → WordOracleComp Unit β}
+    {adversary : ℕ → List Bool → FunctionOracleComp Unit β}
     (hadversary : IsOraclePPT encOut adversary) :
     IsOraclePPT encOut (fun n _ => do
       let out ← (OracleComp.interpret
@@ -864,7 +865,7 @@ theorem isPPTOn_run_loggingEncryptionOracle (E : SymmetricCipher)
     {logEntry : List Bool → List Bool → List Bool}
     (hlogEntry : ComputableInPolyTime (fun p : List Bool × List Bool => logEntry p.1 p.2)
       (encProd encBits encBits) encBits)
-    {adversary : ℕ → List Bool → WordOracleComp Unit β}
+    {adversary : ℕ → List Bool → FunctionOracleComp Unit β}
     (hadversary : IsOraclePPT encOut adversary) :
     IsPPTOn (encProd encUnary encBits) (encProd encOut (encList encBits))
       (fun caller : ℕ × List Bool =>
@@ -1067,7 +1068,7 @@ theorem OneTimeCiphertextIntegrity.of_negligible {E : SymmetricCipher}
 /-- Stateful filter handler that forwards at most one valid `n`-bit CI encryption query to an
 external multi-query CI encryption oracle (truncating replies to `ctBound`). -/
 noncomputable def ciOneTimeFilterHandler (n ctBound : ℕ) (request : Unit × List Bool) :
-    StateT Bool (WordOracleComp Unit) (List Bool) :=
+    StateT Bool (FunctionOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
     if !alreadyQueried && (request.2.length == n) then
       (fun ct => (ct, true)) <$> (List.take ctBound <$> ProbOracleComp.query ((), request.2))
@@ -1391,7 +1392,7 @@ def OneTimeINDCCA (E : SymmetricCipher) : Prop :=
 `decBound n ct`) and at most one valid `n`-bit encryption query `(false, req)` (truncating replies
 to `ctBound`) to an external multi-query CCA oracle. -/
 noncomputable def ccaOneTimeFilterHandler (n ctBound : ℕ) (decBound : ℕ → List Bool → ℕ)
-    (request : Bool × List Bool) : StateT Bool (WordOracleComp Bool) (List Bool) :=
+    (request : Bool × List Bool) : StateT Bool (FunctionOracleComp Bool) (List Bool) :=
   fun alreadyEncrypted =>
     if request.1 then
       (fun reply => (reply, alreadyEncrypted)) <$>
@@ -1499,7 +1500,7 @@ where `false` is the encryption channel and `true` is the decryption channel): e
 makes at most `Qe` encryption-oracle queries (`(false, _)`), while allowing arbitrary random-coin
 queries and decryption-oracle queries ([BonehShoup2023], Section 9.2.3, Theorem 9.1,
 printed p. 363). -/
-abbrev IsEncryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (Qe : ℕ) : Prop :=
+abbrev IsEncryptionQueryBounded {α : Type} (program : FunctionOracleComp Bool α) (Qe : ℕ) : Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req : Bool × List Bool => if req.1 then 0 else 1))
     program Qe
@@ -1507,7 +1508,7 @@ abbrev IsEncryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (
 /-- Every total-query bound `program.IsQueryBounded Q` implies the encryption-query bound
 `IsEncryptionQueryBounded program Q`. -/
 theorem isEncryptionQueryBounded_of_isQueryBounded {α : Type}
-    {program : WordOracleComp Bool α} {Q : ℕ}
+    {program : FunctionOracleComp Bool α} {Q : ℕ}
     (hq : program.IsQueryBounded Q) :
     IsEncryptionQueryBounded program Q :=
   OracleComp.IsCostBounded.of_le hq fun
@@ -1518,7 +1519,7 @@ theorem isEncryptionQueryBounded_of_isQueryBounded {α : Type}
 makes at most `Qd` decryption-oracle queries (`(true, _)`), while allowing arbitrary random-coin
 queries and encryption-oracle queries. This is the budget `Q_d` of [BonehShoup2023], Section 9.2.3,
 Theorem 9.1, printed p. 363. -/
-abbrev IsDecryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (Qd : ℕ) : Prop :=
+abbrev IsDecryptionQueryBounded {α : Type} (program : FunctionOracleComp Bool α) (Qd : ℕ) : Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req : Bool × List Bool => if req.1 then 1 else 0))
     program Qd
@@ -1526,7 +1527,7 @@ abbrev IsDecryptionQueryBounded {α : Type} (program : WordOracleComp Bool α) (
 /-- Every total-query bound `program.IsQueryBounded Q` implies the decryption-query bound
 `IsDecryptionQueryBounded program Q`. -/
 theorem isDecryptionQueryBounded_of_isQueryBounded {α : Type}
-    {program : WordOracleComp Bool α} {Q : ℕ}
+    {program : FunctionOracleComp Bool α} {Q : ℕ}
     (hq : program.IsQueryBounded Q) :
     IsDecryptionQueryBounded program Q :=
   OracleComp.IsCostBounded.of_le hq fun
@@ -1596,7 +1597,7 @@ private theorem ccaRejectGame_eq_on (E : SymmetricCipher) :
 reject all decryption queries `(true, _)` with `[]`, and forward valid left-or-right encryption
 queries `(false, req)` to the external CPA encryption oracle (truncating replies to `ctBound`). -/
 noncomputable def ccaToCPAHandler (n ctBound : ℕ) (request : Bool × List Bool) :
-    StateT Unit (WordOracleComp Unit) (List Bool) :=
+    StateT Unit (FunctionOracleComp Unit) (List Bool) :=
   fun _ =>
     if request.1 then
       pure ([], ())
@@ -1737,7 +1738,7 @@ record `ProbOracleComp.PlantedState (List Bool)`.
   its first `ctBound` bits), and any other encryption query returns `[]`; neither changes `state`.
 -/
 noncomputable def ccaToCIHandler (n ctBound : ℕ) (bit : Bool) (request : Bool × List Bool) :
-    StateT (ProbOracleComp.PlantedState (List Bool)) (WordOracleComp Unit) (List Bool) :=
+    StateT (ProbOracleComp.PlantedState (List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun state =>
     if state.hasCaptured then
       pure ([], state)
@@ -1886,7 +1887,7 @@ private noncomputable def ccaBadStepOn (E : SymmetricCipher)
 
 private theorem run_ccaBadStepOn_map (E : SymmetricCipher)
     (allow : List (List Bool) → Bool) (reveal : Bool) (n : ℕ) (k : List Bool) (bit : Bool)
-    (program : WordOracleComp Bool Bool) (st : CCABadState) :
+    (program : FunctionOracleComp Bool Bool) (st : CCABadState) :
     (ProbOracleComp.runWith (CCABadState.badLens.latch (E.ccaBadStepOn allow reveal n k bit))
         program st).map (Prod.map id CCABadState.queried) =
       ProbOracleComp.runWith
@@ -1929,7 +1930,7 @@ private theorem identicalUntilBad_ccaBadStepOn (E : SymmetricCipher)
 `j ∈ Finset.range Qd` of the CI winning probability under `ProbOracleComp.plantedHandler`. -/
 private theorem bad_ccaBadStepOn_le_sum_planted {α : Type} (E : SymmetricCipher)
     (allow : List (List Bool) → Bool) (n : ℕ) (k : List Bool) (bit : Bool)
-    {program : WordOracleComp Bool α} {Qd : ℕ}
+    {program : FunctionOracleComp Bool α} {Qd : ℕ}
     (hq : IsDecryptionQueryBounded program Qd) (queried : List (List Bool)) :
     (ProbOracleComp.runWith (CCABadState.badLens.latch (E.ccaBadStepOn allow false n k bit))
         program ⟨queried, false⟩).toOuterMeasure {x | CCABadState.badLens.Bad x.2} ≤
@@ -2419,12 +2420,10 @@ private theorem indccaOn (E : SymmetricCipher) (allow : List (List Bool) → Boo
       (IsOraclePPT encBool) := by
   intro adversary hadversary
   obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  obtain ⟨cq, dq, hqbounds⟩ := hadversary.query_bounds
-  let Q : ℕ → ℕ := fun n => cq * (n + 2) ^ dq
-  have hQPoly : ComputableInPolyTime Q encUnary encUnary := by dsimp only [Q]; fun_prop
+  obtain ⟨Q, hQPoly, -, hqbounds⟩ := hadversary.exists_computable_queryBound
   have hq (n : ℕ) : IsDecryptionQueryBounded (adversary n []) (Q n) :=
     isDecryptionQueryBounded_of_isQueryBounded <| by
-      simpa only [Q, List.length_nil, Nat.add_zero] using (hqbounds n []).1
+      simpa only [List.length_nil, Nat.add_zero] using (hqbounds n []).1
   have hcpaNeg := hcpa (ccaToCPAAdversary ctBound adversary)
     (isOraclePPT_ccaToCPAAdversary hctBoundPoly hadversary)
   have hciNeg := hci (ccaToCIHiddenBitAdversary ctBound Q adversary)
@@ -2444,9 +2443,9 @@ theorem AuthenticatedEncryption.indcca {E : SymmetricCipher} (hAE : E.Authentica
 /-! #### Encryption-Query Preservation for Theorem 9.1 Reductions -/
 
 private theorem isQueryBounded_run_ccaHandler {S Operation' : Type}
-    (handler : Bool × List Bool → StateT S (WordOracleComp Operation') (List Bool))
+    (handler : Bool × List Bool → StateT S (FunctionOracleComp Operation') (List Bool))
     (hhandler : ∀ req s, (handler req s).IsQueryBounded (if req.1 then 0 else 1))
-    {program : WordOracleComp Bool Bool} {Qe : ℕ}
+    {program : FunctionOracleComp Bool Bool} {Qe : ℕ}
     (hq : IsEncryptionQueryBounded program Qe) (init : S) :
     ((OracleComp.interpret
       (OracleComp.sumHandler

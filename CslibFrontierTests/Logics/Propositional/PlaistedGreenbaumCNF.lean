@@ -348,27 +348,27 @@ example : sampleProp.cost (extraCostPGAssignment ∘ Sum.inl) <
 /-! ### Complexity bridges -/
 
 private def sampleFG : Cslib.Complexity.MaxSAT.Instance :=
-  (2, [[(0, true)], [(0, false)], [(1, true)]])
+  ⟨2, [[(0, true)], [(0, false)], [(1, true)]]⟩
 
 example : Cslib.Complexity.MaxSAT.optimum sampleFG = 2 := by decide
 
-example : (Cslib.Logic.PL.MaxSAT.unweighted sampleFG.2).optimum = ((1 : ℕ) : WithTop ℕ) := by
+example : (Cslib.Logic.PL.MaxSAT.unweighted sampleFG.clauses).optimum = ((1 : ℕ) : WithTop ℕ) := by
   rw [Cslib.Complexity.MaxSAT.logic_optimum_unweighted_eq sampleFG (by decide)]
   decide
 
 private def sampleOutOfRangeFG : Cslib.Complexity.MaxSAT.Instance :=
-  (1, [[(1, true)]])
+  ⟨1, [[(1, true)]]⟩
 
 example : (Cslib.Complexity.MaxSAT.toLogicMaxSAT sampleOutOfRangeFG).computeOptimum = 1 := by
   decide
 
-example : (Cslib.Logic.PL.MaxSAT.unweighted sampleOutOfRangeFG.2).computeOptimum = 0 := by
+example : (Cslib.Logic.PL.MaxSAT.unweighted sampleOutOfRangeFG.clauses).computeOptimum = 0 := by
   decide
 
-private def sampleStruct : Cslib.Complexity.MaxSAT.StructInstance :=
+private def sampleQueryInst : Cslib.Complexity.MaxSAT.Instance :=
   ⟨2, [[(0, true), (1, false)], [(0, false)], [(1, true)]]⟩
 
-example : (⟨sampleStruct, 2⟩ : Cslib.Complexity.MaxSAT.ThresholdQuery) ∈
+example : (⟨sampleQueryInst, 2⟩ : Cslib.Complexity.MaxSAT.Query) ∈
     Cslib.Complexity.MaxSAT.ThresholdLanguage := by
   rw [Cslib.Complexity.MaxSAT.mem_thresholdLanguage_iff_hasCostAtMost _ (by decide)]
   refine ⟨by decide, fun _ => true, feasible_unweighted _ _, by decide⟩

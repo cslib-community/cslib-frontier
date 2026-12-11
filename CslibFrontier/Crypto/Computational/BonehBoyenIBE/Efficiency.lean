@@ -103,7 +103,7 @@ private theorem isPPTOn_bb1SimReply :
 
 @[local fun_prop]
 private theorem isPPTOn_run_bb1SimHandler {β γ : Type} {encIn : γ ↪ List Bool}
-    {output : β ↪ List Bool} {program : ℕ → List Bool → List Bool → WordOracleComp Unit β}
+    {output : β ↪ List Bool} {program : ℕ → List Bool → List Bool → FunctionOracleComp Unit β}
     (hprogram : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) output
       (fun p => program p.1 p.2.1 p.2.2))
     {caller : γ → BB1SimCaller P} {st word : γ → List Bool} {initLog : γ → List (List Bool)}

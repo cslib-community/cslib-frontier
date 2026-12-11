@@ -82,7 +82,7 @@ input. The prefix cutoff remains the original machine clock. The replay equality
 public input within the bound and every stateful handler. -/
 theorem IsOraclePPT.exists_savedCoins_of_length_le {Operation β : Type}
     [DecidableEq Operation] {output : β ↪ List Bool}
-    {program : ℕ → List Bool → WordOracleComp Operation β}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPT output program) (keyC keyD : ℕ) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Operation) (c d : ℕ),
@@ -115,7 +115,7 @@ theorem IsOraclePPT.exists_savedCoins_of_keyGen {Operation Key β : Type}
     [DecidableEq Operation] {keyEncoding : Key ↪ List Bool} {output : β ↪ List Bool}
     {gen : ℕ → ProbComp (List Bool × Key)}
     (hgen : IsPPTOn encUnary (encProd encBits keyEncoding) gen)
-    {program : ℕ → List Bool → WordOracleComp Operation β}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
     (h : IsOraclePPT output program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Operation) (c d keyC keyD : ℕ),

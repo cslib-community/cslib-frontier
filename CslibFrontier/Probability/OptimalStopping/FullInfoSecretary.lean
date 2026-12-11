@@ -2521,7 +2521,7 @@ theorem secretary_successProb_lt_fullInfo {n : ℕ} (hn : 2 ≤ n) (rule : Secre
     Secretary.successProb rule n < winProb (gmThresholdRule n) n := by
   have hfi := winProb_gmThresholdRule_gt_58_div_100 (n := n) (by omega)
   by_cases hn5 : 5 ≤ n
-  · have hno := Secretary.successProb_le_exp_neg_one_add rule n
+  · have hno := Secretary.successProb_le_exp_neg_one_add rule (by omega : 1 ≤ n)
     have hexp1 : (8 / 3 : ℝ) ≤ Real.exp 1 :=
       (by simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]; norm_num :
         (8 / 3 : ℝ) ≤ ∑ m ∈ Finset.range 4, (1 : ℝ) ^ m / (m.factorial : ℝ)).trans
@@ -2537,12 +2537,14 @@ theorem secretary_successProb_lt_fullInfo {n : ℕ} (hn : 2 ≤ n) (rule : Secre
     have hr1 : 1 ≤ r := Secretary.one_le_optimalCutoff n
     have hcut_le : Secretary.successProb (Secretary.cutoffRule r) n ≤ 1 / 2 := by
       rcases eq_or_lt_of_le hr1 with hr_eq | hr2
-      · rw [← hr_eq, Secretary.successProb_cutoffRule_one]
+      · rw [← hr_eq, Secretary.successProb_cutoffRule_one (by omega : 1 ≤ n)]
         exact one_div_le_one_div_of_le (by norm_num) (by exact_mod_cast hn)
-      · rw [Secretary.successProb_cutoffRule hr2]
-        by_cases hrn : n < r
-        · rw [Finset.Icc_eq_empty (by omega), Finset.sum_empty, mul_zero]; norm_num
-        · have hcases : (n = 2 ∧ r = 2) ∨ (n = 3 ∧ r = 2) ∨ (n = 3 ∧ r = 3) ∨
+      · by_cases hrn : n < r
+        · obtain ⟨s, hs⟩ : ∃ s, r = s + 1 := ⟨r - 1, by omega⟩
+          rw [hs, Secretary.successProb_cutoffRule_succ, Secretary.cutoffValue_of_le (by omega)]
+          norm_num
+        · rw [Secretary.successProb_cutoffRule hr2 (by omega)]
+          have hcases : (n = 2 ∧ r = 2) ∨ (n = 3 ∧ r = 2) ∨ (n = 3 ∧ r = 3) ∨
               (n = 4 ∧ r = 2) ∨ (n = 4 ∧ r = 3) ∨ (n = 4 ∧ r = 4) := by omega
           rcases hcases with ⟨rfl, hr⟩ | ⟨rfl, hr⟩ | ⟨rfl, hr⟩ |
               ⟨rfl, hr⟩ | ⟨rfl, hr⟩ | ⟨rfl, hr⟩ <;>

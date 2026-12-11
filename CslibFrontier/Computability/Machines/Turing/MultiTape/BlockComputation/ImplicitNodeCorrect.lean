@@ -28,7 +28,7 @@ open Cslib.TreeEval.Ary
 theorem classify_eq_nodeAt {k q s : ℕ} {Q : Type}
     (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
     (b : ℕ) [NeZero b] (σ : ℕ) (path : List (Fin (k * 3 + 1))) :
-    classify k (σ, q, path.map Fin.val) =
+    classify k ⟨σ, q, path.map Fin.val⟩ =
       kind ((encodedTree (MultiTapePTM.ofDeterministic M) w b
         (scheduleOfNat k q σ) e).nodeAt path) := by
   have hall : (path.map Fin.val).all (fun j => decide (j < k * 3 + 1)) = true :=

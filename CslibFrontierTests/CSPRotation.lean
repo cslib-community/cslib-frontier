@@ -245,7 +245,7 @@ private abbrev identical : CSP (Fin 4) ℕ := [⟨0, [7]⟩, ⟨0, [7]⟩]
 private abbrev conflict : CSP (Fin 4) ℕ := [⟨1, [7]⟩, ⟨2, [7]⟩]
 
 -- A repeated variable gives parallel edge records with distinct occurrence identities.
-example : repeated.occurrences = [(0, 0, 7), (0, 1, 7)] := by decide
+example : repeated.occurrences = [⟨0, 0, 7⟩, ⟨0, 1, 7⟩] := by decide
 example : CSP.incidenceGraph repeated = ⟨[0, 1], [(0, 1), (0, 1)]⟩ := by decide
 
 private abbrev first : repeated.Occurrence := ⟨⟨0, by decide⟩, ⟨0, by decide⟩⟩
@@ -259,7 +259,7 @@ example : (CSP.incidenceGraph repeated).edgeEndpoint (CSP.incidenceEdgeIndex sec
 
 -- Identical constraints retain different vertices, even with the same relation and scope.
 example : CSP.incidenceGraph identical = ⟨[0, 1, 2], [(0, 1), (0, 2)]⟩ := by decide
-example : identical.occurrences = [(0, 0, 7), (1, 0, 7)] := by decide
+example : identical.occurrences = [⟨0, 0, 7⟩, ⟨1, 0, 7⟩] := by decide
 example : identical.EdgeInstance := by
   unfold CSP.EdgeInstance
   decide
@@ -361,6 +361,17 @@ example : ComputableInPolyTime (CSP.occurrences (Rel := Fin 4) (V := ℕ))
     (encCSP (encFinite (Fin 4)) encNat) (encList (CSP.encOccurrenceRecord encNat)) :=
   CSP.computableInPolyTime_occurrences _ _
 
+-- Migrated `OccurrenceRecord` encoding preserves the exact right-nested tuple wire layout.
+example {V : Type} (encV : V ↪ List Bool) (c p : ℕ) (v : V) :
+    CSP.encOccurrenceRecord encV ⟨c, p, v⟩ =
+      encProd encUnary (encProd encUnary encV) (c, (p, v)) :=
+  rfl
+
+example (c p v : ℕ) :
+    CSP.encOccurrenceRecord encNat ⟨c, p, v⟩ =
+      encProd encUnary (encProd encUnary encNat) (c, (p, v)) :=
+  rfl
+
 end CslibFrontierTests.CSPOccurrence
 
 end CslibFrontierTests.Merged.CSPOccurrence
@@ -372,7 +383,7 @@ open Cslib.Logic.PL Cslib.Logic.PL.CSP Cslib.Complexity Cslib.Complexity.CSP
 
 -- Identical constraints and repeated arguments keep distinct records; nullaries add none.
 example : (incidenceList ([⟨true, [7, 7]⟩, ⟨true, []⟩, ⟨true, [7, 7]⟩] : CSP Bool ℕ)).map
-    Occurrence.record = [(0, 0, 7), (0, 1, 7), (2, 0, 7), (2, 1, 7)] := by decide
+    Occurrence.record = [⟨0, 0, 7⟩, ⟨0, 1, 7⟩, ⟨2, 0, 7⟩, ⟨2, 1, 7⟩] := by decide
 
 example : (incidenceList ([] : CSP Bool ℕ)).isEmpty = true := by decide
 
@@ -745,7 +756,7 @@ open Cslib.Complexity.CSP
 
 -- The renamed statement still applies directly to the original literal occurrence mapper.
 example {Rel V W : Type} (F : CSP Rel V) (f : V → W) :
-    (F.relabel f).occurrences = F.occurrences.map (fun o => (o.1, o.2.1, f o.2.2)) :=
+    (F.relabel f).occurrences = F.occurrences.map (fun r => ⟨r.constraint, r.pos, f r.var⟩) :=
   CSP.occurrences_relabel F f
 
 private def rename (n : ℕ) : ℕ := if n = 7 then 11 else 10
