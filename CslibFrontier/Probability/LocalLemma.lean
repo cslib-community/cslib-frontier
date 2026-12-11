@@ -32,11 +32,12 @@ the inequality is the lopsided condition of Erdős and Spencer [ErdosSpencer1991
 * **Symmetric form** (`Cslib.Probability.measureReal_iInter_compl_pos`): if every event has
   probability at most `q`, every `Γ i` has at most `d` elements and `e q (d + 1) ≤ 1`, then with
   positive probability no event occurs. [Alon and Spencer, Corollary 5.1.2 (4th ed., p. 71)]
-  [AlonSpencer2016] and [ErdosLovasz1975] give the independent symmetric form with threshold
-  `e q (d + 1) ≤ 1`; the lopsided dependency condition is from [Erdős and Spencer, §1,
-  pp. 151–152][ErdosSpencer1991] (whose published lopsided symmetric bound uses a different
-  numerical threshold). Quantitatively, no event occurs with probability at least
-  `(d / (d + 1)) ^ n` for `n` events (`Cslib.Probability.pow_le_measureReal_iInter_compl`).
+  [AlonSpencer2016] gives the independent symmetric form with the `e q (d + 1) ≤ 1` threshold used
+  here (historically, the original symmetric Local Lemma of [Erdős and Lovász, §2, pp. 616–617,
+  Lemma and Eq. (3)][ErdosLovasz1975] used `q ≤ 1 / (4 d)`); the lopsided dependency condition is
+  from [Erdős and Spencer, §1, pp. 151–152][ErdosSpencer1991] (whose published lopsided symmetric
+  bound uses a different numerical threshold). Quantitatively, no event occurs with probability at
+  least `(d / (d + 1)) ^ n` for `n` events (`Cslib.Probability.pow_le_measureReal_iInter_compl`).
 
 The proof shows, by strong induction on `s`, that `μ (A i ∩ ⋂ j ∈ s, (A j)ᶜ)` is at most
 `x i * μ (⋂ j ∈ s, (A j)ᶜ)` for `i ∉ s`; no conditional probabilities or divisions appear.
@@ -220,12 +221,13 @@ theorem pow_le_measureReal_iInter_compl [Fintype ι]
   simpa only [one_sub_one_div_add_one, prod_const, card_univ] using h
 
 /-- **The symmetric Lovász Local Lemma** (independent form and `e q (d + 1) ≤ 1` threshold in
-[Alon and Spencer, Corollary 5.1.2 (4th ed., p. 71)][AlonSpencer2016], [ErdosLovasz1975]; lopsided
-dependency condition `hΓ` in [Erdős and Spencer, §1, pp. 151–152][ErdosSpencer1991], whose
-published lopsided symmetric result uses a different numerical threshold): if each of finitely many
-measurable events has probability at most `q`, each `A i` satisfies the lopsided bound `hΓ` outside
-`Γ i ∪ {i}`, each `Γ i` has at most `d` elements, and `e q (d + 1) ≤ 1`, then with positive
-probability no event occurs. -/
+[Alon and Spencer, Corollary 5.1.2 (4th ed., p. 71)][AlonSpencer2016]; historical original
+symmetric Local Lemma with `q ≤ 1 / (4 d)` in [Erdős and Lovász, §2, pp. 616–617, Lemma and
+Eq. (3)][ErdosLovasz1975]; lopsided dependency condition `hΓ` in [Erdős and Spencer, §1,
+pp. 151–152][ErdosSpencer1991], whose published lopsided symmetric result uses a different
+numerical threshold): if each of finitely many measurable events has probability at most `q`, each
+`A i` satisfies the lopsided bound `hΓ` outside `Γ i ∪ {i}`, each `Γ i` has at most `d` elements,
+and `e q (d + 1) ≤ 1`, then with positive probability no event occurs. -/
 theorem measureReal_iInter_compl_pos [Finite ι]
     (hA : ∀ i, MeasurableSet (A i)) (Γ : ι → Finset ι)
     (hΓ : ∀ i (s : Finset ι), i ∉ s → Disjoint s (Γ i) →
