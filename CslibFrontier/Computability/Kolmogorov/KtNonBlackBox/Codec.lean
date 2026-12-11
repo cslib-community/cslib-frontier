@@ -463,7 +463,7 @@ theorem unpackCandidateIndex_packReconstruction {ℓ n a m L : ℕ} (D : Design 
 
 /-- Evaluates a universal machine description `prog : List Bool` on a Boolean vector `y : List Bool`
 with step budget `T : ℕ`, returning `true` iff
-`universalTMRunFor (frame prog ++ y) T = some [true]`. -/
+`universalTMRunFor (delimit prog ++ y) T = some [true]`. -/
 @[expose] def evalProgramTestList (prog : List Bool) (T : ℕ) (y : List Bool) : Bool :=
   universalTMRunFor (delimit prog ++ y) T == some [true]
 
@@ -472,7 +472,7 @@ with step budget `T : ℕ`, returning `true` iff
   evalProgramTestList prog T (List.ofFn y)
 
 /-- If machine description `prog` outputs `[test y]` on `y` within `T` steps under `universalTM`
-(i.e. `[test y] ∈ universalTMRunFor (frame prog ++ List.ofFn y) T`), then
+(i.e. `[test y] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T`), then
 `evalProgramTest prog T = test`. -/
 theorem evalProgramTest_eq {m : ℕ} {prog : List Bool} {T : ℕ} {test : (Fin m → Bool) → Bool}
     (hprog : ∀ y : Fin m → Bool, [test y] ∈ universalTMRunFor (delimit prog ++ List.ofFn y) T) :

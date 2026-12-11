@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.ConcreteScheme
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Distinguisher
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.BoundedHalting
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Distributional
@@ -15,11 +16,12 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilist
 public import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionSize
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Foundations.Data.Nat.Doubling
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -29,9 +31,10 @@ This module formalizes regime-parametric `PromiseCoRP` worst-case to average-cas
 `GapMINKT` (after [Hirahara, Theorem 1.1][Hirahara2018]) and, using the `GapMKtP` formulation
 ([Oliveira and Santhanam][OliveiraSanthanam2018]), an original adaptation to Levin's `Kt`. It is a
 regime-parametric step rather than the faithful [Hirahara, Theorem 1.1][Hirahara2018] itself (see
-`gapMINKT_mem_PromiseCoRP_of_regime_of_distNP_subset_avgP` for the three
-deviations), connecting `Cslib.Complexity.DistNP`, `Cslib.Complexity.AvgP`, and
-`Cslib.Complexity.PromiseCoRP` (`⊆ PromiseBPP`) via `Cslib.Kolmogorov.KtNonBlackBox.Distinguisher`:
+`gapMINKT_mem_PromiseCoRP_of_regime_of_distNP_subset_avgP` for the three deviations), connecting
+`Cslib.Complexity.DistNP`, `Cslib.Complexity.AvgP`, and `Cslib.Complexity.PromiseCoRP`
+(`⊆ PromiseBPP`) via `CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Distinguisher`, and
+instantiates both regimes non-vacuously on `sudanHadamardNWScheme`:
 
 1. **Prefix-collapsed distributional problems (`PaddedKt`):**
    Following [Bogdanov and Trevisan, §3.2][BogdanovTrevisan2006] (`HeaderParser`), we reuse the
@@ -74,15 +77,6 @@ open scoped ENNReal
 open Cslib Cslib.BitString Cslib.Complexity Cslib.Crypto.PRG Cslib.Crypto.PRG.NisanWigderson
 open Cslib.Kolmogorov Cslib.Kolmogorov.DescriptionMethod Cslib.Probability
 open _root_.Turing _root_.Turing.MultiTapeTM ComputableInPolyTime Universal Finset
-
-private theorem pow_clog_two_strict {a : ℕ} (ha : 1 < a) : 2 ^ Nat.clog 2 a < 2 * a := by
-  have hpos : 0 < Nat.clog 2 a := Nat.clog_pos Nat.one_lt_two ha
-  have hlt : 2 ^ (Nat.clog 2 a - 1) < a := Nat.lt_of_not_ge fun hle =>
-    Nat.not_le_of_lt (Nat.sub_lt hpos zero_lt_one)
-      ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hle)
-  have h1 : 2 ^ (Nat.clog 2 a - 1 + 1) = 2 * 2 ^ (Nat.clog 2 a - 1) := pow_succ' 2 _
-  rw [Nat.sub_add_cancel hpos] at h1
-  omega
 
 /-! ### Prefix-collapsed distributional `MINKT` and `MKtP` (`PaddedKt`) -/
 
@@ -230,7 +224,8 @@ private theorem paddedMINKTVerifier_polyTime :
     (ComputableInPolyTime.bool_and' (isValidEncode_polyTime.comp hw) h3) h4
 
 /-- **`paddedMINKT ∈ NP encBits`**: a binary `universalTM` witness `p` of length `≤ θ ≤ |w|`
-is verified in polynomial time via its framed certificate `frame p` of length `≤ 2|w| + 1`. -/
+is verified in polynomial time via its delimited certificate `delimit p` of length
+`≤ 2|w| + 1`. -/
 theorem paddedMINKT_mem_NP : paddedMINKT ∈ NP encBits := by
   refine mem_NP.mpr ⟨2 * Polynomial.X + 1, paddedMINKTVerifier, paddedMINKTVerifier_polyTime,
     mem_iff_exists_certificate_of_padding ?_ ?_⟩
@@ -820,16 +815,6 @@ theorem exists_padded_distinguisher_of_polyTime
 
 /-! ### Padding, prefix-take, and bounded-search helpers -/
 
-private theorem pow_clog_two_le (a : ℕ) : 2 ^ Nat.clog 2 a ≤ 2 * (a + 1) := by
-  rcases le_or_gt a 1 with ha | ha
-  · interval_cases a <;> decide
-  · exact (pow_clog_two_strict ha).le.trans (by omega)
-
-private theorem two_pow_clog_succ_le (a : ℕ) : 2 ^ Nat.clog 2 (a + 1) ≤ 2 * (a + 1) := by
-  rcases eq_or_ne a 0 with rfl | ha
-  · decide
-  · exact (pow_clog_two_strict (by omega)).le
-
 private theorem clog_two_le_self (n : ℕ) : Nat.clog 2 n ≤ n :=
   (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr Nat.lt_two_pow_self.le
 
@@ -985,46 +970,6 @@ private theorem exists_levinKt_take_le :
   rw [← Nat.cast_add] at hle_enn
   exact hle_enn.trans (Nat.cast_le.mpr hsum_nat)
 
-private theorem exists_timeBoundedAt_generator_le_of_mem_MINKT_list (S : PolyTimeNWScheme) :
-    ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
-      ∀ {r t_in s_in : ℕ} {x : List Bool} (z : Fin (S.ℓ r) → Bool),
-        (⟨x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
-        let k_t := Nat.clog 2 (t_in + 1)
-        let len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
-        let T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
-        timeBoundedAt T_out
-            (List.ofFn (generator (S.D r) ((S.C r).encode (BitString.ofList (S.msgLen r) x)) z)) ≤
-          (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + c_gen : ℕ) := by
-  let encTail := encProd encBits encBits
-  have hcomb : ComputableInPolyTime
-      (fun q : ℕ × List Bool × (List Bool × List Bool) =>
-        List.ofFn (generator (S.D q.fst)
-          ((S.C q.fst).encode (BitString.ofList (S.msgLen q.fst) q.snd.fst))
-          (BitString.ofList (S.ℓ q.fst) q.snd.snd.snd)))
-      (encProd encUnary (encProd encBits encTail)) encBits := by
-    have hr := ComputableInPolyTime.fst encUnary (encProd encBits encTail)
-    have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encTail)
-    have hx := (ComputableInPolyTime.fst encBits encTail).comp hrest
-    have hz := (ComputableInPolyTime.snd encBits encBits).comp
-      ((ComputableInPolyTime.snd encBits encTail).comp hrest)
-    exact S.polyTime_generator.comp (hr.prod (hx.prod hz))
-  obtain ⟨C, D, c_sim, hC, hD, hsim⟩ := exists_timeBoundedAt_sim_pad_le encTail
-    (ComputableInPolyTime.fst encBits encBits) Prod.snd
-    (fun r x zBits => List.ofFn (generator (S.D r)
-      ((S.C r).encode (BitString.ofList (S.msgLen r) x)) (BitString.ofList (S.ℓ r) zBits))) hcomb
-  refine ⟨C, D, c_sim + 1, hC, hD, fun {r t_in s_in x} z hmin => ?_⟩
-  dsimp only
-  rw [MINKT.mk_mem_iff] at hmin
-  have h := hsim (m := r) (L_tail := 2 * s_in + S.ℓ r + 1) (List.ofFn z)
-    (fun p => (p, List.ofFn z)) hmin fun p hp =>
-    ⟨rfl, rfl, by simp only [encTail, length_encProd, encBits_apply, List.length_ofFn]; omega⟩
-  rw [BitString.ofList_ofFn] at h
-  have hT_eq : 2 * r.size + 2 * Nat.clog 2 (t_in + 1) + (2 * s_in + S.ℓ r + 1) + 3 =
-      2 * r.size + 2 * s_in + 2 * Nat.clog 2 (t_in + 1) + S.ℓ r + 3 + 1 := by omega
-  dsimp only at h
-  rw [hT_eq] at h
-  exact h.trans (Nat.cast_le.mpr (by omega))
-
 /-- Deterministic bounded search for `MINKT` up to `2 ^ (i.size + 1) ≤ i.time`. -/
 @[expose] def boundedSearchMINKT (i : MINKT.Instance) : Bool :=
   (List.range i.time).any fun j =>
@@ -1141,7 +1086,7 @@ private theorem card_filter_threeSeeds_le {ℓ : ℕ} (bad : (Fin ℓ → Bool) 
     funext fun k => congrArg r (Fin.ext (by dsimp only [e, eIdx]; simp; ring))
   let S_bad : Finset (Fin 3 → Fin ℓ → Bool) :=
     Finset.univ.filter fun zs => ∃ j : Fin 3, bad (zs j) = true
-  have hamp := PolyTimeNWScheme.repeatedSeed_amplification (fun z : Fin ℓ → Bool => bad z = true)
+  have hamp := repeatedSeed_amplification (fun z : Fin ℓ → Bool => bad z = true)
     hdetect 3
   have hcomp_dens :
       (Finset.dens {zs : Fin 3 → Fin ℓ → Bool | ∃ j : Fin 3, bad (zs j) = true} : ℝ) ≥ 1 / 2 := by
@@ -1437,7 +1382,7 @@ structure GapMINKTRegime (S : PolyTimeNWScheme) (σ τ : ℕ → ℕ → ℕ) wh
   /-- Eventual compressing, NO-gap, and clock-domination inequalities for any fixed simulator and
   reconstruction overheads: `p_rec, c_rec` come from
   `S.nonBlackBox_uncond_gapMINKT_of_zeroErrorHeuristic`; `C_gen, D_gen, c_gen` from taking maxima
-  over that lemma and `exists_timeBoundedAt_generator_le_of_mem_MINKT_list`; `C_prog, C_time,
+  over that lemma and `S.exists_timeBoundedAt_generator_le_of_mem_MINKT_list`; `C_prog, C_time,
   D_time` from `exists_padded_distinguisher_of_polyTime`; and `C_take, D_take, c_take` from
   `exists_timeBoundedAt_take_le`. -/
   regime_eventually :
@@ -1474,10 +1419,8 @@ deviating from [Hirahara, Theorem 1.1][Hirahara2018] in three ways:
   errorless heuristics in `AvgP`, so every `GapMINKTRegime S σ τ` forces superpolynomial `τ` and
   eventually `σ n s ≥ D * s` for every simulator exponent `D`, whereas
   [Hirahara, Theorem 1.1][Hirahara2018] allows polynomial `τ` and an additive `s + Õ(√s)` gap.
-* In particular, concrete regimes satisfying `GapMINKTRegime` (such as
-  `σ_ex n s = 64 * (n / Nat.clog 2 (n + 4)) + (s + 1) * Nat.clog 2 (n + 4) +
-  (Nat.clog 2 (n + 4)) ^ 3` and
-  `τ_ex n t = (n + t + 2) ^ (Nat.clog 2 (Nat.clog 2 (n + 4)) + 4)`) require superpolynomial `τ`
+* In particular, `sudanHadamardGapMINKTRegime` witnesses a concrete non-vacuous regime
+  (`sudanHadamardSigma`, `sudanHadamardTau`) on `sudanHadamardNWScheme` with superpolynomial `τ`
   and superlinear `σ`. -/
 theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTimeNWScheme}
     {σ τ : ℕ → ℕ → ℕ} {hσ : ∀ n s, s ≤ σ n s} {hτ : ∀ n t, t ≤ τ n t}
@@ -1487,21 +1430,14 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
   obtain ⟨p_rec, c_rec, C_gen, D_gen, c_gen, _, hp_mono, _, _, hgap⟩ :=
     S.nonBlackBox_uncond_gapMINKT_of_zeroErrorHeuristic
   obtain ⟨C_genL, D_genL, c_genL, _, _, hgen_list⟩ :=
-    exists_timeBoundedAt_generator_le_of_mem_MINKT_list S
-  let C_g := max C_gen C_genL
-  let D_g := max D_gen D_genL
-  let c_g := max c_gen c_genL
+    S.exists_timeBoundedAt_generator_le_of_mem_MINKT_list
+  let C_g := max C_gen C_genL; let D_g := max D_gen D_genL; let c_g := max c_gen c_genL
   obtain ⟨C_take, D_take, c_take, _, _, htake⟩ := exists_timeBoundedAt_take_le
   let padBound : ℕ → ℕ := fun m =>
     (m + 1) + (C_g + D_g * (S.scaleBound.eval m + m) + D_g * (m + 4))
   have hpadBound_poly : ComputableInPolyTime padBound encUnary encUnary := by
-    have hid := ComputableInPolyTime.id' (encIn := encUnary)
-    have ht1 := hid.unary_add' (ComputableInPolyTime.const 1)
-    have ht2 := (ComputableInPolyTime.const D_g).unary_mul'
-      ((ComputableInPolyTime.unary_eval S.scaleBound).unary_add' hid)
-    have ht3 := (ComputableInPolyTime.const D_g).unary_mul'
-      (hid.unary_add' (ComputableInPolyTime.const 4))
-    exact ht1.unary_add' (((ComputableInPolyTime.const C_g).unary_add' ht2).unary_add' ht3)
+    have _ := ComputableInPolyTime.unary_eval S.scaleBound
+    polytime [padBound]
   obtain ⟨C_prog, C_time, D_time, _, _, _, hdist⟩ :=
     exists_padded_distinguisher_of_polyTime hH.polyTime hpadBound_poly
   obtain ⟨N₀, hN₀⟩ := hReg.regime_eventually p_rec c_rec C_g D_g c_g
@@ -1516,7 +1452,7 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
     genBase S scaleInst MINKT.Instance.size evalKt i + c_g
   let evalUb : MINKT.Instance → ℕ := fun i =>
     max (2 * (S.m (scaleInst i) + 1))
-      ((2 * C_g + 2) * (max (2 * scaleInst i + 1) (2 * i.time + 2)) ^ D_g *
+      ((2 * (C_g + 1)) * (max (2 * scaleInst i + 1) (2 * (i.time + 1))) ^ D_g *
         (2 * (evalLen i + 1)) ^ D_g)
   let evalTslice : MINKT.Instance → ℕ := fun i => min (evalUb i) (2 ^ evalPadExp i)
   have hpadExp_le_ub (i : MINKT.Instance) : 2 ^ evalPadExp i ≤ evalUb i := by
@@ -1526,24 +1462,24 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
           D_g * Nat.clog 2 (evalLen i + 1)) with h | h
     · rw [max_eq_right h, pow_add, pow_add, mul_comm D_g, mul_comm D_g, pow_mul, pow_mul]
       have h2 : 2 ^ max (scaleInst i).size (evalKt i) ≤
-          max (2 * scaleInst i + 1) (2 * i.time + 2) := by
+          max (2 * scaleInst i + 1) (2 * (i.time + 1)) := by
         rcases max_cases (scaleInst i).size (evalKt i) with ⟨hm, _⟩ | ⟨hm, _⟩
         · exact hm.symm ▸ (Nat.two_pow_size_le _).trans (le_max_left _ _)
-        · exact hm.symm ▸ (two_pow_clog_succ_le i.time).trans (le_max_right _ _)
+        · exact hm.symm ▸
+            (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _)).trans (le_max_right _ _)
       exact (Nat.mul_le_mul
-        (Nat.mul_le_mul (pow_clog_two_le C_g) (Nat.pow_le_pow_left h2 D_g))
-        (Nat.pow_le_pow_left (two_pow_clog_succ_le (evalLen i)) D_g)).trans (le_max_right _ _)
+        (Nat.mul_le_mul (Nat.two_pow_clog_two_le C_g) (Nat.pow_le_pow_left h2 D_g))
+        (Nat.pow_le_pow_left (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _)) D_g)).trans
+        (le_max_right _ _)
     · rw [max_eq_left h]
-      exact (two_pow_clog_succ_le (S.m (scaleInst i))).trans (le_max_left _ _)
+      exact (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _)).trans (le_max_left _ _)
   have hstr_poly := MINKT.Instance.computableInPolyTime_string
   have hstrlen_poly := ComputableInPolyTime.length_bits.comp hstr_poly
   have hsize_poly := MINKT.Instance.computableInPolyTime_size
   have htime_poly := MINKT.Instance.computableInPolyTime_time
   have hscale_poly : ComputableInPolyTime scaleInst MINKT.enc encUnary :=
     hReg.polyTime_scale.comp (hstrlen_poly.prod hsize_poly)
-  have hkt_poly : ComputableInPolyTime evalKt MINKT.enc encUnary :=
-    (ComputableInPolyTime.unary_clog_const 2).comp
-      (htime_poly.unary_add' (ComputableInPolyTime.const 1))
+  have hkt_poly : ComputableInPolyTime evalKt MINKT.enc encUnary := by polytime [evalKt]
   have hbase_poly := genBase_polyTime S hscale_poly hsize_poly hkt_poly
   have hm_poly := S.polyTime_m.comp hscale_poly
   have hpadExp_poly : ComputableInPolyTime evalPadExp MINKT.enc encUnary :=
@@ -1556,8 +1492,8 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
       (hm_poly.unary_add' (ComputableInPolyTime.const 1))
     have ht1 := ((ComputableInPolyTime.const 2).unary_mul' hscale_poly).unary_add'
       (ComputableInPolyTime.const 1)
-    have ht2 := ((ComputableInPolyTime.const 2).unary_mul' htime_poly).unary_add'
-      (ComputableInPolyTime.const 2)
+    have ht2 := (ComputableInPolyTime.const 2).unary_mul'
+      (htime_poly.unary_add' (ComputableInPolyTime.const 1))
     have hmax_p := (ComputableInPolyTime.unary_pow D_g).comp
       (ComputableInPolyTime.unary_max' ht1 ht2)
     have hlen_p := (ComputableInPolyTime.unary_pow D_g).comp
@@ -1565,7 +1501,7 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
         ((hbase_poly.unary_add' (ComputableInPolyTime.const 3)).unary_add'
           (ComputableInPolyTime.const 1)))
     exact ComputableInPolyTime.unary_max' hm2
-      (((ComputableInPolyTime.const (2 * C_g + 2)).unary_mul' hmax_p).unary_mul' hlen_p)
+      (((ComputableInPolyTime.const (2 * (C_g + 1))).unary_mul' hmax_p).unary_mul' hlen_p)
   have hTslice_poly : ComputableInPolyTime evalTslice MINKT.enc encUnary :=
     ComputableInPolyTime.binary_min_unary' hub_poly
       (ComputableInPolyTime.binary_two_pow.comp hpadExp_poly)
@@ -1581,13 +1517,12 @@ theorem gapMINKT_mem_PromiseCoRP_of_regime_of_paddedMINKT_mem_avgP {S : PolyTime
     have hb1 := ComputableInPolyTime.decide_eq' htime_poly (ComputableInPolyTime.const 0)
     have hb2 : ComputableInPolyTime
         (fun i : MINKT.Instance => decide (0 < i.time ∧ i.size + 1 ≤ Nat.log 2 i.time))
-        MINKT.enc encBool := by
-      have hc1 := ComputableInPolyTime.unary_le.comp
-        ((ComputableInPolyTime.const 1).prod htime_poly)
-      have hc2 := ComputableInPolyTime.unary_le.comp
-        ((hsize_poly.unary_add' (ComputableInPolyTime.const 1)).prod
-          ((ComputableInPolyTime.unary_log_const 2).comp htime_poly))
-      exact (ComputableInPolyTime.bool_and' hc1 hc2).of_enc_eq fun _ =>
+        MINKT.enc encBool :=
+      (ComputableInPolyTime.bool_and'
+        (ComputableInPolyTime.unary_le.comp ((ComputableInPolyTime.const 1).prod htime_poly))
+        (ComputableInPolyTime.unary_le.comp
+          ((hsize_poly.unary_add' (ComputableInPolyTime.const 1)).prod
+            ((ComputableInPolyTime.unary_log_const 2).comp htime_poly)))).of_enc_eq fun _ =>
         congrArg encBool (Bool.eq_iff_iff.mpr (by simp [Nat.succ_le_iff]))
     have hb3 := ComputableInPolyTime.unary_le.comp
       ((hstrlen_poly.unary_add' (ComputableInPolyTime.const copyOverhead)).prod hsize_poly)
@@ -1742,10 +1677,8 @@ three ways:
   errorless heuristics from `DistNP ⊆ AvgP`, so every `GapMINKTRegime S σ τ` forces
   superpolynomial `τ` and eventually `σ n s ≥ D * s` for every simulator exponent `D`, whereas
   [Hirahara, Theorem 1.1][Hirahara2018] allows polynomial `τ` and an additive `s + Õ(√s)` gap.
-* In particular, concrete regimes satisfying `GapMINKTRegime` (such as
-  `σ_ex n s = 64 * (n / Nat.clog 2 (n + 4)) + (s + 1) * Nat.clog 2 (n + 4) +
-  (Nat.clog 2 (n + 4)) ^ 3` and
-  `τ_ex n t = (n + t + 2) ^ (Nat.clog 2 (Nat.clog 2 (n + 4)) + 4)`) require superpolynomial `τ`
+* In particular, `sudanHadamardGapMINKTRegime` witnesses a concrete non-vacuous regime
+  (`sudanHadamardSigma`, `sudanHadamardTau`) on `sudanHadamardNWScheme` with superpolynomial `τ`
   and superlinear `σ`. -/
 theorem gapMINKT_mem_PromiseCoRP_of_regime_of_distNP_subset_avgP {S : PolyTimeNWScheme}
     {σ τ : ℕ → ℕ → ℕ} {hσ : ∀ n s, s ≤ σ n s} {hτ : ∀ n t, t ≤ τ n t}
@@ -1770,7 +1703,7 @@ structure GapMKtPRegime (S : PolyTimeNWScheme) (s₁ s₂ : ℕ → ℕ) where
   /-- Eventual compressing and `GapMKtP` NO-threshold domination for any fixed simulator and
   reconstruction overheads: `p_rec, c_rec` come from `S.nonBlackBox_gapMKtP_of_zeroErrorHeuristic`;
   `C_gen, D_gen, c_gen` from taking maxima over that lemma and
-  `exists_levinKt_generator_le_of_mem_MINKT_list`; `C_prog, C_time, D_time` from
+  `S.exists_levinKt_generator_le_of_mem_MINKT_list`; `C_prog, C_time, D_time` from
   `exists_padded_distinguisher_of_polyTime`; and `D_take, c_take` from `exists_levinKt_take_le`. -/
   regime_eventually :
     ∀ (p_rec : Polynomial ℕ)
@@ -1791,35 +1724,14 @@ structure GapMKtPRegime (S : PolyTimeNWScheme) (s₁ s₂ : ℕ → ℕ) where
         (D_take + 3) * B_kt + (D_take + 2) * n.size +
           D_take * Nat.clog 2 (2 * n.size + 2 * B_kt + 3) + c_take ≤ s₂ n
 
-private theorem exists_levinKt_generator_le_of_mem_MINKT_list (S : PolyTimeNWScheme) :
-    ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
-      ∀ {r t_in s_in : ℕ} {x : List Bool} (z : Fin (S.ℓ r) → Bool),
-        (⟨x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
-        let k_t := Nat.clog 2 (t_in + 1)
-        let len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
-        let T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
-        levinKt (List.ofFn (generator (S.D r) ((S.C r).encode (BitString.ofList (S.msgLen r) x))
-            z)) ≤
-          (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + Nat.clog 2 T_out + c_gen : ℕ) := by
-  obtain ⟨C, D, c_gen, hC, hD, hmin⟩ := exists_timeBoundedAt_generator_le_of_mem_MINKT_list S
-  refine ⟨C, D, c_gen, hC, hD, fun {r t_in s_in x} z h => ?_⟩
-  have hlev := levinKt_le_timeBoundedAt_add
-    (C * (2 ^ max r.size (Nat.clog 2 (t_in + 1))) ^ D *
-      (2 * r.size + 2 * s_in + 2 * Nat.clog 2 (t_in + 1) + S.ℓ r + 3 + 1) ^ D)
-    (List.ofFn (generator (S.D r) ((S.C r).encode (BitString.ofList (S.msgLen r) x)) z))
-  refine hlev.trans (add_le_add (hmin z h) le_rfl |>.trans_eq ?_)
-  push_cast
-  ring
-
 /-- Regime-parametric coRP worst-case to average-case reduction for `GapMKtP`, an original
 adaptation to Levin's `Kt` after Hirahara.
 
 Here `GapMKtP` follows [Oliveira and Santhanam][OliveiraSanthanam2018], and this theorem assumes
 `PaddedKt.paddedMKtPProblem ∈ AvgP` together with a compressing `GapMKtPRegime S s₁ s₂`. Note
 that `DistNP ⊆ AvgP` does **not** supply `PaddedKt.paddedMKtPProblem ∈ AvgP`, because only
-`PaddedKt.paddedMKtP ∈ E` is proved (not `DistNP`). Concrete regimes satisfying `GapMKtPRegime`
-include e.g. `s₁_ex n = uCbrt n + copyOverhead` and
-`s₂_ex n = max (s₁_ex n) (n / Nat.clog 2 (Nat.clog 2 (n + 16) + 2))`. -/
+`PaddedKt.paddedMKtP ∈ E` is proved (not `DistNP`). `sudanHadamardGapMKtPRegime` witnesses a
+concrete non-vacuous regime (`sudanHadamardS₁`, `sudanHadamardS₂`) on `sudanHadamardNWScheme`. -/
 theorem gapMKtP_mem_PromiseCoRP_of_regime_of_paddedMKtP_mem_avgP {S : PolyTimeNWScheme}
     {s₁ s₂ : ℕ → ℕ} {hs : ∀ n, s₁ n ≤ s₂ n}
     (hAvg : PaddedKt.paddedMKtPProblem ∈ AvgP) (hReg : GapMKtPRegime S s₁ s₂) :
@@ -1828,7 +1740,7 @@ theorem gapMKtP_mem_PromiseCoRP_of_regime_of_paddedMKtP_mem_avgP {S : PolyTimeNW
   obtain ⟨p_rec, c_rec, C_gen, D_gen, c_gen, _, hp_mono, _, _, hgap⟩ :=
     S.nonBlackBox_gapMKtP_of_zeroErrorHeuristic
   obtain ⟨C_genL, D_genL, c_genL, _, _, hgen_list⟩ :=
-    exists_levinKt_generator_le_of_mem_MINKT_list S
+    S.exists_levinKt_generator_le_of_mem_MINKT_list
   let C_g := max C_gen C_genL
   let D_g := max D_gen D_genL
   let c_g := max c_gen c_genL
@@ -1959,5 +1871,1171 @@ theorem gapMKtP_mem_PromiseCoRP_of_regime_of_paddedMKtP_mem_avgP {S : PolyTimeNW
         exact not_lt_of_ge (htake_bound.trans (Nat.cast_le.mpr hs₂_le)) hno
       exact (hgap (r := r) (T := T) (θ := θ) (k := 2) (s₁ := s₁ x.length) (prog := prog)
         (δ := 1 / 4) (α := 1 / 4) (x := x') hprog_neg hθ_gap hsnd₁ hsnd₂ hnone' hdec).2 hB_lt
+
+/-! ### Concrete Non-Vacuous Regimes on `sudanHadamardNWScheme` -/
+
+/-- Concrete superlinear `GapMINKT` size gap paired with `sudanHadamardNWScheme`. -/
+@[expose] def sudanHadamardSigma (n s : ℕ) : ℕ :=
+  64 * (n / Nat.clog 2 (n + 16)) + (s + 1) * Nat.clog 2 (n + 16) + (Nat.clog 2 (n + 16)) ^ 3
+
+/-- Concrete slightly superpolynomial `GapMINKT` time gap paired with
+`sudanHadamardNWScheme`. -/
+@[expose] def sudanHadamardTau (n t : ℕ) : ℕ :=
+  (n + t + 2) ^ (Nat.clog 2 (Nat.clog 2 (n + 16) + 2) + 4)
+
+/-- Concrete `GapMKtP` YES-threshold `n / ⌈log₂(n + 16)⌉²` paired with
+`sudanHadamardNWScheme`. -/
+@[expose] def sudanHadamardS₁ (n : ℕ) : ℕ :=
+  n / (Nat.clog 2 (n + 16) ^ 2)
+
+/-- Concrete `GapMKtP` NO-threshold paired with `sudanHadamardNWScheme`. -/
+@[expose] def sudanHadamardS₂ (n : ℕ) : ℕ :=
+  max (sudanHadamardS₁ n) (n / Nat.clog 2 (Nat.clog 2 (n + 16) + 2))
+
+theorem le_sudanHadamardSigma (n s : ℕ) : s ≤ sudanHadamardSigma n s := by
+  have hL : 1 ≤ Nat.clog 2 (n + 16) := Nat.clog_pos Nat.one_lt_two (by omega)
+  have h1 : s ≤ (s + 1) * Nat.clog 2 (n + 16) :=
+    le_trans (Nat.le_succ s) (Nat.le_mul_of_pos_right (s + 1) hL)
+  dsimp only [sudanHadamardSigma]
+  omega
+
+theorem le_sudanHadamardTau (n t : ℕ) : t ≤ sudanHadamardTau n t := by
+  have h := Nat.le_self_pow (by omega : Nat.clog 2 (Nat.clog 2 (n + 16) + 2) + 4 ≠ 0) (n + t + 2)
+  dsimp only [sudanHadamardTau]
+  omega
+
+theorem succ_le_sudanHadamardTau (n t : ℕ) : n + 1 ≤ sudanHadamardTau n t := by
+  have h := Nat.le_self_pow (by omega : Nat.clog 2 (Nat.clog 2 (n + 16) + 2) + 4 ≠ 0) (n + t + 2)
+  dsimp only [sudanHadamardTau]
+  omega
+
+theorem sudanHadamardS₁_le_sudanHadamardS₂ (n : ℕ) : sudanHadamardS₁ n ≤ sudanHadamardS₂ n :=
+  le_max_left _ _
+
+private theorem add_two_sq_le (a b : ℕ) : (a + b) ^ 2 ≤ 2 * (a ^ 2 + b ^ 2) := by
+  zify
+  nlinarith [sq_nonneg ((a : ℤ) - b)]
+
+private theorem add_three_sq_le (a b c : ℕ) :
+    (a + b + c) ^ 2 ≤ 3 * (a ^ 2 + b ^ 2 + c ^ 2) := by
+  zify
+  nlinarith [sq_nonneg ((a : ℤ) - b), sq_nonneg ((a : ℤ) - c), sq_nonneg ((b : ℤ) - c)]
+
+private theorem pow_five_le_two_pow_pred {k : ℕ} (hk : 25 ≤ k) : k ^ 5 ≤ 2 ^ (k - 1) := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hk
+  induction d with
+  | zero => decide
+  | succ d ih =>
+    have hprev := ih (by omega)
+    have hsub : 25 + (d + 1) - 1 = (25 + d - 1) + 1 := by omega
+    rw [hsub, pow_succ' 2]
+    have hm : 25 ≤ 25 + d := by omega
+    have hm2 : 25 * (25 + d) ≤ (25 + d) ^ 2 := by nlinarith
+    have hm3 : 25 * (25 + d) ^ 2 ≤ (25 + d) ^ 3 := by nlinarith
+    have hm4 : 25 * (25 + d) ^ 3 ≤ (25 + d) ^ 4 := by nlinarith
+    have hstep : (25 + (d + 1)) ^ 5 ≤ 2 * (25 + d) ^ 5 := by nlinarith
+    exact hstep.trans (Nat.mul_le_mul_left 2 hprev)
+
+private theorem sq_add_sixteen_le_two_pow_pred {k : ℕ} (hk : 10 ≤ k) :
+    k ^ 2 + 16 ≤ 2 ^ (k - 1) := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hk
+  induction d with
+  | zero => decide
+  | succ d ih =>
+    have hprev := ih (by omega)
+    have hsub : 10 + (d + 1) - 1 = (10 + d - 1) + 1 := by omega
+    rw [hsub, pow_succ' 2]
+    have hstep : (10 + (d + 1)) ^ 2 + 16 ≤ 2 * ((10 + d) ^ 2 + 16) := by nlinarith
+    exact hstep.trans (Nat.mul_le_mul_left 2 hprev)
+
+private theorem clog_two_le_log_two_add_one (n : ℕ) : Nat.clog 2 n ≤ Nat.log 2 n + 1 :=
+  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le
+
+private theorem mul_clog_two_le_of_ge {C m : ℕ} (hm : 8 * C * C + 4 * C ≤ m) :
+    C * Nat.clog 2 m ≤ m := by
+  have h1 := Nat.mul_log_le_add_sq Nat.one_lt_two (2 * C) m
+  have h2 := clog_two_le_log_two_add_one m
+  nlinarith
+
+private theorem size_le_clog_two_succ (a : ℕ) : a.size ≤ Nat.clog 2 (a + 1) :=
+  Nat.size_le.mpr ((Nat.lt_succ_self a).trans_le (Nat.le_pow_clog Nat.one_lt_two (a + 1)))
+
+private theorem clog_two_mul_le (a b : ℕ) : Nat.clog 2 (a * b) ≤ Nat.clog 2 a + Nat.clog 2 b :=
+  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by
+    rw [pow_add]
+    exact Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two a) (Nat.le_pow_clog Nat.one_lt_two b))
+
+private theorem clog_two_add_sixteen_ge {M n : ℕ} (hn : 2 ^ M ≤ n) :
+    M ≤ Nat.clog 2 (n + 16) :=
+  ((Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ M < n + 16)).le
+
+private theorem mul_clog_pow_four_le {C n : ℕ} (hn : 2 ^ (max 25 (C + 2)) ≤ n) :
+    C * (Nat.clog 2 (n + 16)) ^ 4 ≤ n := by
+  set L := Nat.clog 2 (n + 16)
+  have hL : max 25 (C + 2) ≤ L := clog_two_add_sixteen_ge hn
+  have h25 : 25 ≤ L := le_trans (le_max_left _ _) hL
+  have hC : C + 2 ≤ L := le_trans (le_max_right _ _) hL
+  have hpow : L ^ 5 ≤ 2 ^ (L - 1) := pow_five_le_two_pow_pred h25
+  have hlt : 2 ^ (L - 1) < n + 16 := by
+    simpa only [Nat.pred_eq_sub_one] using Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n + 16)
+  have hL4 : 16 ≤ L ^ 4 := by
+    have hL2 : 25 * 25 ≤ L ^ 2 := by nlinarith
+    nlinarith
+  have hmul : (C + 2) * L ^ 4 ≤ L ^ 5 := by
+    calc (C + 2) * L ^ 4 ≤ L * L ^ 4 := Nat.mul_le_mul_right _ hC
+      _ = L ^ 5 := by ring
+  nlinarith
+
+private theorem sqrt_div_clog_ge {B n : ℕ} (hn : 2 ^ (max 25 (4 * Nat.clog 2 (B + 2) + 12)) ≤ n) :
+    B ≤ Nat.sqrt (n / Nat.clog 2 (n + 16)) := by
+  set L := Nat.clog 2 (n + 16)
+  have hL : max 25 (4 * Nat.clog 2 (B + 2) + 12) ≤ L := clog_two_add_sixteen_ge hn
+  have hL_pos : 0 < L := by omega
+  have hL_pow : L < 2 ^ (L / 4 + 2) := by
+    have hq : L / 4 + 1 ≤ 2 ^ (L / 4) := Nat.lt_two_pow_self
+    rw [pow_add]
+    omega
+  have hB_pow : B ^ 2 + 1 ≤ 2 ^ (2 * Nat.clog 2 (B + 2) + 1) := by
+    have hB : B ≤ 2 ^ Nat.clog 2 (B + 2) :=
+      (Nat.le_add_right B 2).trans (Nat.le_pow_clog Nat.one_lt_two _)
+    have hsq : B ^ 2 ≤ 2 ^ (2 * Nat.clog 2 (B + 2)) := by
+      rw [mul_comm, pow_mul]; exact Nat.pow_le_pow_left hB 2
+    rw [pow_succ' 2]
+    have := Nat.one_le_two_pow (n := 2 * Nat.clog 2 (B + 2))
+    omega
+  have hexp : 2 * Nat.clog 2 (B + 2) + 1 + (L / 4 + 2) ≤ L - 1 := by omega
+  have hprod : (B ^ 2 + 1) * L ≤ 2 ^ (L - 1) := by
+    calc (B ^ 2 + 1) * L
+        ≤ 2 ^ (2 * Nat.clog 2 (B + 2) + 1) * 2 ^ (L / 4 + 2) := Nat.mul_le_mul hB_pow hL_pow.le
+      _ = 2 ^ (2 * Nat.clog 2 (B + 2) + 1 + (L / 4 + 2)) := (pow_add _ _ _).symm
+      _ ≤ 2 ^ (L - 1) := Nat.pow_le_pow_right two_pos hexp
+  have hlt : 2 ^ (L - 1) < n + 16 := by
+    simpa only [Nat.pred_eq_sub_one] using Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n + 16)
+  rw [add_mul, one_mul] at hprod
+  have hmul : B ^ 2 * L ≤ n := by omega
+  exact Nat.le_sqrt.mpr ((Nat.le_div_iff_mul_le hL_pos).mpr (by simpa only [sq] using hmul))
+
+private theorem sudanHadamard_msgLen_ge_of_sqrt_le {n r : ℕ}
+    (hr : Nat.sqrt (n / Nat.clog 2 (n + 16)) ≤ r) : n ≤ sudanHadamardNWScheme.msgLen r := by
+  set L := Nat.clog 2 (n + 16)
+  have hL_pos : 0 < L := Nat.clog_pos Nat.one_lt_two (by omega)
+  have hm_lo : (r + 2000) ^ 2 ≤ sudanHadamardNWScheme.m r := (sudanHadamardNWScheme_m_bounds r).1
+  have hdiv_lt : n / L < sudanHadamardNWScheme.m r := by
+    have hsq := Nat.lt_succ_sqrt (n / L)
+    have hr1 : Nat.sqrt (n / L) + 1 ≤ r + 2000 := by omega
+    nlinarith
+  have hn_le : n ≤ sudanHadamardNWScheme.m r * L := by
+    have hlt := Nat.lt_mul_div_succ n hL_pos
+    have h1 : n / L + 1 ≤ sudanHadamardNWScheme.m r := hdiv_lt
+    nlinarith
+  have hL_le_m : L ≤ sudanHadamardNWScheme.m r := by
+    by_contra hlt
+    push Not at hlt
+    have h10 : 10 ≤ L := by nlinarith
+    have hpow := sq_add_sixteen_le_two_pow_pred h10
+    have hclog : 2 ^ (L - 1) < n + 16 := by
+      simpa only [Nat.pred_eq_sub_one] using Nat.pow_pred_clog_lt_self 2 (by omega : 1 < n + 16)
+    nlinarith
+  have h16_le : n + 16 ≤ 12288 * sudanHadamardNWScheme.m r ^ 5 := by
+    have hm1 : 1 ≤ sudanHadamardNWScheme.m r := by nlinarith
+    have hm2 : sudanHadamardNWScheme.m r ^ 2 ≤ sudanHadamardNWScheme.m r ^ 5 :=
+      Nat.pow_le_pow_right hm1 (by decide)
+    nlinarith
+  have hL_clog : L ≤ Nat.clog 2 (12288 * sudanHadamardNWScheme.m r ^ 5) :=
+    Nat.clog_mono_right 2 h16_le
+  have hmsg := sudanHadamardNWScheme_msgLen_ge r
+  nlinarith
+
+private theorem four_mul_ell_le_of_ge {r ℓ : ℕ} (hr : 8000000 ≤ r)
+    (hℓ : ℓ ≤ (144 + 60 * Nat.clog 2 (r + 2000)) * (2 * (r + 2000))) :
+    4 * ℓ ≤ (r + 2000) ^ 2 := by
+  have hcl : 960 * Nat.clog 2 (r + 2000) ≤ r + 2000 := mul_clog_two_le_of_ge (by omega)
+  have hlin : 8 * (144 + 60 * Nat.clog 2 (r + 2000)) ≤ r + 2000 := by omega
+  nlinarith
+
+private theorem poly_eval_le_sum_mul_pow (p : Polynomial ℕ) (x : ℕ) :
+    p.eval x ≤ (p.sum fun _ c => c) * (x + 1) ^ p.natDegree := by
+  rw [Polynomial.eval_eq_sum, Polynomial.sum_def, Polynomial.sum_def, Finset.sum_mul]
+  refine Finset.sum_le_sum fun i hi => Nat.mul_le_mul_left _ ?_
+  exact (Nat.pow_le_pow_left (Nat.le_succ x) i).trans
+    (Nat.pow_le_pow_right (Nat.succ_pos x) (Polynomial.le_natDegree_of_mem_supp i hi))
+
+/-- Non-vacuity of `sudanHadamardSigma`: for all sufficiently large `n`,
+`sudanHadamardSigma n (n / ⌈log₂(n + 16)⌉²) < n` (in particular `sudanHadamardSigma n 0 < n`). -/
+theorem exists_sudanHadamardSigma_lt :
+    ∃ N₀ : ℕ, ∀ n : ℕ, N₀ ≤ n → sudanHadamardSigma n (n / (Nat.clog 2 (n + 16) ^ 2)) < n := by
+  refine ⟨2 ^ 132, fun n hn => ?_⟩
+  set L := Nat.clog 2 (n + 16)
+  have hL : 132 ≤ L := clog_two_add_sixteen_ge hn
+  have hdiv1 : L * (n / L) ≤ n := Nat.mul_div_le n L
+  have hdiv2 : L * (n / L ^ 2) ≤ n / L := by
+    rw [sq, ← Nat.div_div_eq_div_mul]
+    exact Nat.mul_div_le (n / L) L
+  have h65 : 65 * (n / L) * 2 ≤ n := by nlinarith
+  have hcube : 4 * (L + L ^ 3) ≤ n := by
+    have h4 := mul_clog_pow_four_le (C := 8)
+      (le_trans (Nat.pow_le_pow_right two_pos (by decide)) hn)
+    change 8 * L ^ 4 ≤ n at h4
+    have h1 : L ≤ L ^ 4 := Nat.le_self_pow (by decide) L
+    have h3 : L ^ 3 ≤ L ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
+    omega
+  have hn_pos : 0 < n := lt_of_lt_of_le (by decide) hn
+  dsimp only [sudanHadamardSigma]
+  nlinarith
+
+/-- Non-vacuity of `(sudanHadamardS₁, sudanHadamardS₂)`: for all sufficiently large `n`,
+`0 < s₁(n) < s₂(n) < n`. -/
+theorem exists_sudanHadamardS₁_lt_S₂_lt :
+    ∃ N₀ : ℕ, ∀ n : ℕ, N₀ ≤ n →
+      0 < sudanHadamardS₁ n ∧ sudanHadamardS₁ n < sudanHadamardS₂ n ∧ sudanHadamardS₂ n < n := by
+  refine ⟨2 ^ 30, fun n hn => ?_⟩
+  set L := Nat.clog 2 (n + 16)
+  set LL := Nat.clog 2 (L + 2)
+  have hL : 30 ≤ L := clog_two_add_sixteen_ge hn
+  have hLL_ge : 5 ≤ LL :=
+    (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ 4 < L + 2)
+  have hLL_le : LL ≤ L := by
+    have hL5 : L + 2 ≤ L ^ 5 := by
+      have h1 : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
+      have h2 : L ^ 2 ≤ L ^ 5 := Nat.pow_le_pow_right (by omega) (by decide)
+      nlinarith
+    have hpow := pow_five_le_two_pow_pred (by omega : 25 ≤ L)
+    have hmono : 2 ^ (L - 1) ≤ 2 ^ L := Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)
+    exact (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by omega)
+  have h4 := mul_clog_pow_four_le (C := 4) (le_trans (Nat.pow_le_pow_right two_pos (by decide)) hn)
+  change 4 * L ^ 4 ≤ n at h4
+  have hL2_le : L ^ 2 ≤ n := by
+    have h2 : L ^ 2 ≤ L ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
+    omega
+  have hs1_pos : 0 < n / L ^ 2 := Nat.div_pos hL2_le (by positivity)
+  have hs1_lt_s2 : n / L ^ 2 < n / LL := by
+    have hprod : (n / L ^ 2 + 1) * LL ≤ n := by
+      have hdiv : L ^ 2 * (n / L ^ 2) ≤ n := Nat.mul_div_le n (L ^ 2)
+      have hL2_ge : 2 * LL ≤ L ^ 2 := by nlinarith
+      have h1 : 2 * ((n / L ^ 2) * LL) ≤ n := by nlinarith
+      have h2 : 2 * LL ≤ n := by
+        have h1' : L ≤ L ^ 4 := Nat.le_self_pow (by decide) L
+        omega
+      rw [add_mul, one_mul]
+      omega
+    exact (Nat.le_div_iff_mul_le (by omega : 0 < LL)).mpr hprod
+  have hs1_lt_n : n / L ^ 2 < n := Nat.div_lt_self (by omega) (by nlinarith)
+  have hs2_lt_n : n / LL < n := Nat.div_lt_self (by omega) (by omega)
+  refine ⟨hs1_pos, lt_of_lt_of_le hs1_lt_s2 (le_max_right _ _), max_lt hs1_lt_n hs2_lt_n⟩
+
+private theorem sudanHadamard_log_bounds {n r m L_sz k : ℕ}
+    (hm_lo : (r + 2000) ^ 2 ≤ m) (hm_lin : m ≤ 2 ^ k * n)
+    (hL_ub : L_sz ≤ 256 * (4 * (r + 2000) ^ 2) ^ 3) :
+    let L := Nat.clog 2 (n + 16)
+    m ≤ 2 ^ (L + k) ∧ Nat.clog 2 (m + 1) ≤ L + k + 1 ∧ Nat.clog 2 m ≤ L + k + 1 ∧
+      r.size ≤ L + k + 1 ∧ Nat.clog 2 L_sz ≤ 3 * L + 3 * k + 14 := by
+  set L := Nat.clog 2 (n + 16)
+  have hn16 : n ≤ 2 ^ L := (Nat.le_add_right n 16).trans (Nat.le_pow_clog Nat.one_lt_two _)
+  have hm_pow : m ≤ 2 ^ (L + k) := by
+    calc m ≤ 2 ^ k * n := hm_lin
+      _ ≤ 2 ^ k * 2 ^ L := Nat.mul_le_mul_left _ hn16
+      _ = 2 ^ (L + k) := by rw [pow_add, mul_comm]
+  have hclog_m1 : Nat.clog 2 (m + 1) ≤ L + k + 1 := by
+    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
+    rw [pow_succ']
+    have := Nat.one_le_two_pow (n := L + k)
+    omega
+  have hclog_m : Nat.clog 2 m ≤ L + k + 1 :=
+    (Nat.clog_mono_right 2 (Nat.le_succ m)).trans hclog_m1
+  have hr_size : r.size ≤ L + k + 1 := by
+    have hr_le_m : r ≤ m :=
+      le_trans (by omega : r ≤ r + 2000)
+        ((Nat.le_self_pow (by decide) (r + 2000)).trans hm_lo)
+    exact (size_le_clog_two_succ r).trans
+      ((Nat.clog_mono_right 2 (Nat.add_le_add_right hr_le_m 1)).trans hclog_m1)
+  have hclog_L : Nat.clog 2 L_sz ≤ 3 * L + 3 * k + 14 := by
+    have h4m : 4 * (r + 2000) ^ 2 ≤ 4 * 2 ^ (L + k) :=
+      (Nat.mul_le_mul_left 4 hm_lo).trans (Nat.mul_le_mul_left 4 hm_pow)
+    have hL_pow : L_sz ≤ 2 ^ (3 * L + 3 * k + 14) := by
+      calc L_sz ≤ 256 * (4 * (r + 2000) ^ 2) ^ 3 := hL_ub
+        _ ≤ 256 * (4 * 2 ^ (L + k)) ^ 3 :=
+            Nat.mul_le_mul_left 256 (Nat.pow_le_pow_left h4m 3)
+        _ = 2 ^ 14 * (2 ^ (L + k)) ^ 3 := by ring
+        _ = 2 ^ (3 * L + 3 * k + 14) := by
+            rw [← pow_mul, ← pow_add]
+            congr 1
+            ring
+    exact (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hL_pow
+  exact ⟨hm_pow, hclog_m1, hclog_m, hr_size, hclog_L⟩
+
+private theorem sudanHadamard_arg_tmin_pow (p_rec : Polynomial ℕ)
+    {n nonT T_step E K : ℕ} (hT_pow : T_step + 1 ≤ 2 ^ (E + 1))
+    (hnonT : nonT ≤ K * (n + 16)) :
+    let L := Nat.clog 2 (n + 16)
+    let K_arg := Nat.clog 2 K + 6
+    let C_p := p_rec.sum (fun _ c => c) + 1
+    p_rec.eval (nonT + T_step) + 1 ≤
+      2 ^ (Nat.clog 2 (C_p + 1) + p_rec.natDegree * (E + L + K_arg)) := by
+  set L := Nat.clog 2 (n + 16)
+  set K_arg := Nat.clog 2 K + 6
+  set C_p := p_rec.sum (fun _ c => c) + 1
+  set arg := nonT + T_step
+  have hnonT_pow : nonT ≤ 2 ^ (L + Nat.clog 2 K) := by
+    rw [pow_add, mul_comm (2 ^ L)]
+    exact hnonT.trans (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
+      (Nat.le_pow_clog Nat.one_lt_two _))
+  have harg_pow : arg + 1 ≤ 2 ^ (E + L + K_arg) := by
+    have h1 : 2 ^ (L + Nat.clog 2 K) ≤ 2 ^ (E + L + K_arg - 1) :=
+      Nat.pow_le_pow_right two_pos (by omega)
+    have h2 : T_step + 1 ≤ 2 ^ (E + L + K_arg - 1) :=
+      hT_pow.trans (Nat.pow_le_pow_right two_pos (by omega))
+    have h3 : 2 ^ (E + L + K_arg) = 2 * 2 ^ (E + L + K_arg - 1) := by
+      have hpos : 1 ≤ E + L + K_arg := by omega
+      rw [← pow_succ', Nat.sub_add_cancel hpos]
+    omega
+  have hp := poly_eval_le_sum_mul_pow p_rec arg
+  have hpos : 1 ≤ (arg + 1) ^ p_rec.natDegree := Nat.one_le_pow _ _ (Nat.succ_pos arg)
+  have ht_le : p_rec.eval arg + 1 ≤ (C_p + 1) * (arg + 1) ^ p_rec.natDegree := by
+    change p_rec.eval arg + 1 ≤
+      ((p_rec.sum fun _ c => c) + 1 + 1) * (arg + 1) ^ p_rec.natDegree
+    rw [add_mul, one_mul, add_mul, one_mul]
+    omega
+  calc p_rec.eval arg + 1
+      ≤ 2 ^ Nat.clog 2 (C_p + 1) * (2 ^ (E + L + K_arg)) ^ p_rec.natDegree :=
+        ht_le.trans (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
+          (Nat.pow_le_pow_left harg_pow p_rec.natDegree))
+    _ = 2 ^ (Nat.clog 2 (C_p + 1) + p_rec.natDegree * (E + L + K_arg)) := by
+        rw [← pow_mul, ← pow_add, mul_comm _ p_rec.natDegree]
+
+private theorem sudanHadamard_minkt_tau_le
+    {p_rec : Polynomial ℕ} {C_gen D_gen C_prog C_time D_time C_take D_take c_take : ℕ}
+    {n t s r m L_sz k_t len padExp θ progLen T_step B_uncond : ℕ}
+    (hn : 2 ^ 25 ≤ n) (hs : s < n + copyOverhead)
+    (hm_lo : (r + 2000) ^ 2 ≤ m) (hm_lin : m ≤ 256 * n) (hlen : len ≤ m)
+    (hθ_size : θ.size ≤ 2 * Nat.clog 2 (n + 16))
+    (hpadExp_size : padExp.size ≤ 2 * Nat.clog 2 (n + 16))
+    (hprogLen : progLen ≤ 25 * C_prog * Nat.clog 2 (n + 16) ^ 2)
+    (hclog_m : Nat.clog 2 m ≤ Nat.clog 2 (n + 16) + 9)
+    (hclog_L : Nat.clog 2 L_sz ≤ 3 * Nat.clog 2 (n + 16) + 38)
+    (hr_size : r.size ≤ Nat.clog 2 (n + 16) + 9)
+    (hpadExp_eq : padExp = max (Nat.clog 2 (m + 1))
+      (Nat.clog 2 C_gen + D_gen * max r.size k_t + D_gen * Nat.clog 2 (len + 1)))
+    (hk_t_eq : k_t = Nat.clog 2 (t + 1))
+    (hTstep_eq : T_step = C_time * (2 ^ padExp) ^ D_time * (m + θ.size + padExp.size + 1) ^ D_time)
+    (hM_bounds : 2 * (C_gen + 1) ≤ n + t + 2 ∧ 50 * C_prog + 2000 ≤ n + t + 2 ∧
+      C_time + (p_rec.sum fun _ c => c) + 1 + C_take + copyOverhead + 1000 ≤ n + t + 2)
+    (hLL_ge : (p_rec.natDegree * ((4 * D_gen + 4) * D_time + 4) + 5) * D_take + 1 ≤
+      Nat.clog 2 (Nat.clog 2 (n + 16) + 2))
+    (hσ_le : B_uncond + 2 * n.size +
+      2 * Nat.clog 2 (p_rec.eval (2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m +
+        Nat.clog 2 L_sz) + 1 + (2 * progLen + 1 + T_step)) + 1) + c_take ≤
+      sudanHadamardSigma n s) :
+    let t_min := p_rec.eval (2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m +
+      Nat.clog 2 L_sz) + 1 + (2 * progLen + 1 + T_step))
+    let k_tmin := Nat.clog 2 (t_min + 1)
+    C_take * (2 ^ max n.size k_tmin) ^ D_take *
+      (2 * n.size + 2 * k_tmin + B_uncond + 4) ^ D_take ≤ sudanHadamardTau n t := by
+  dsimp only
+  set L := Nat.clog 2 (n + 16)
+  set M := n + t + 2
+  set C_p := (p_rec.sum fun _ c => c) + 1
+  set d_p := p_rec.natDegree
+  set E₁ := (4 * D_gen + 4) * D_time + 4
+  set arg := 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+    (2 * progLen + 1 + T_step)
+  set t_min := p_rec.eval arg
+  set k_tmin := Nat.clog 2 (t_min + 1)
+  have hM1000 : 1000 ≤ M := by omega
+  have hM2 : 2 ≤ M := by omega
+  have hL25 : 25 ≤ L := clog_two_add_sixteen_ge hn
+  have h4 := mul_clog_pow_four_le (C := 2) (n := n)
+    (le_trans (Nat.pow_le_pow_right two_pos (by decide)) hn)
+  change 2 * L ^ 4 ≤ n at h4
+  have hL_le_n : L ≤ n := by
+    have : L ≤ L ^ 4 := Nat.le_self_pow (by decide) L
+    omega
+  have hmul_M2 (k x : ℕ) (hk : k ≤ M) (hx : x ≤ k * M) : x ≤ M ^ 2 :=
+    hx.trans ((Nat.mul_le_mul_right M hk).trans_eq (sq M).symm)
+  have hpad_M : 2 ^ padExp ≤ M ^ (4 * D_gen + 2) := by
+    have hm1_M : 2 ^ Nat.clog 2 (m + 1) ≤ M ^ 2 := hmul_M2 514 _ (by omega)
+      ((Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero m)).trans (by omega))
+    have hrmax_M : 2 ^ max r.size k_t ≤ M ^ 2 := by
+      rcases max_cases r.size k_t with ⟨heq, _⟩ | ⟨heq, _⟩
+      · rw [heq]
+        have hr_le_m : r ≤ m :=
+          le_trans (by omega : r ≤ r + 2000) ((Nat.le_self_pow (by decide) (r + 2000)).trans hm_lo)
+        exact hmul_M2 514 _ (by omega) ((Nat.two_pow_size_le r).trans (by omega))
+      · rw [heq, hk_t_eq]
+        exact hmul_M2 2 _ hM2
+          ((Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero t)).trans (by omega))
+    have hlen_M : 2 ^ Nat.clog 2 (len + 1) ≤ M ^ 2 := hmul_M2 514 _ (by omega)
+      ((Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero len)).trans (by omega))
+    have hC_M : 2 ^ Nat.clog 2 C_gen ≤ M := (Nat.two_pow_clog_two_le C_gen).trans hM_bounds.1
+    rw [hpadExp_eq]
+    rcases le_total (Nat.clog 2 (m + 1))
+        (Nat.clog 2 C_gen + D_gen * max r.size k_t + D_gen * Nat.clog 2 (len + 1)) with h | h
+    · rw [max_eq_right h, pow_add, pow_add, mul_comm D_gen, mul_comm D_gen, pow_mul, pow_mul]
+      calc 2 ^ Nat.clog 2 C_gen * (2 ^ max r.size k_t) ^ D_gen *
+            (2 ^ Nat.clog 2 (len + 1)) ^ D_gen
+          ≤ M * (M ^ 2) ^ D_gen * (M ^ 2) ^ D_gen := by gcongr
+        _ = M ^ (4 * D_gen + 1) := by
+            rw [← pow_mul]
+            ring
+        _ ≤ M ^ (4 * D_gen + 2) := Nat.pow_le_pow_right (by omega) (by omega)
+    · rw [max_eq_left h]
+      exact hm1_M.trans (Nat.pow_le_pow_right (by omega) (by omega))
+  have hTstep_M : T_step ≤ M ^ ((4 * D_gen + 4) * D_time + 1) := by
+    have hsum_M : m + θ.size + padExp.size + 1 ≤ M ^ 2 := hmul_M2 265 _ (by omega) (by omega)
+    rw [hTstep_eq]
+    calc C_time * (2 ^ padExp) ^ D_time * (m + θ.size + padExp.size + 1) ^ D_time
+        ≤ M * (M ^ (4 * D_gen + 2)) ^ D_time * (M ^ 2) ^ D_time := by
+          gcongr
+          omega
+      _ = M ^ ((4 * D_gen + 4) * D_time + 1) := by
+          rw [← pow_mul, ← pow_mul]
+          ring
+  have harg_M : arg + 1 ≤ M ^ E₁ := by
+    have hnonT_M :
+        2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+          (2 * progLen + 1) + 1 ≤ M ^ 3 := by
+      have h1 : 2 * progLen ≤ 50 * C_prog * M ^ 2 := by
+        have hLM : L ^ 2 ≤ M ^ 2 := Nat.pow_le_pow_left (by omega) 2
+        calc 2 * progLen ≤ 2 * (25 * C_prog * L ^ 2) := Nat.mul_le_mul_left 2 hprogLen
+          _ = 50 * C_prog * L ^ 2 := by ring
+          _ ≤ 50 * C_prog * M ^ 2 := Nat.mul_le_mul_left _ hLM
+      have h2 : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 3 ≤
+          2000 * M ^ 2 := by
+        have hM_sq : M ≤ M ^ 2 := Nat.le_self_pow (by decide) M
+        have hlin : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 3 ≤
+            2000 * M := by omega
+        exact hlin.trans (Nat.mul_le_mul_left 2000 hM_sq)
+      calc 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+            (2 * progLen + 1) + 1
+          ≤ (50 * C_prog + 2000) * M ^ 2 := by
+            rw [add_mul]
+            omega
+        _ ≤ M * M ^ 2 := Nat.mul_le_mul_right _ hM_bounds.2.1
+        _ = M ^ 3 := by ring
+    have h3_le : M ^ 3 ≤ M ^ ((4 * D_gen + 4) * D_time + 3) :=
+      Nat.pow_le_pow_right (by omega) (by omega)
+    have hT_le : T_step ≤ M ^ ((4 * D_gen + 4) * D_time + 3) :=
+      hTstep_M.trans (Nat.pow_le_pow_right (by omega) (by omega))
+    have h2mul : 2 * M ^ ((4 * D_gen + 4) * D_time + 3) ≤ M ^ E₁ := by
+      calc 2 * M ^ ((4 * D_gen + 4) * D_time + 3)
+          ≤ M * M ^ ((4 * D_gen + 4) * D_time + 3) := Nat.mul_le_mul_right _ hM2
+        _ = M ^ E₁ := by
+            dsimp only [E₁]
+            rw [← pow_succ']
+    dsimp only [arg]
+    omega
+  have htmin_M : t_min + 1 ≤ M ^ (d_p * E₁ + 1) := by
+    have hp := poly_eval_le_sum_mul_pow p_rec arg
+    have h1 : 1 ≤ (arg + 1) ^ p_rec.natDegree := Nat.one_le_pow _ _ (Nat.succ_pos arg)
+    have ht : t_min + 1 ≤ C_p * (arg + 1) ^ d_p := by
+      change p_rec.eval arg + 1 ≤ ((p_rec.sum fun _ c => c) + 1) * (arg + 1) ^ p_rec.natDegree
+      rw [add_mul, one_mul]
+      omega
+    calc t_min + 1 ≤ C_p * (arg + 1) ^ d_p := ht
+      _ ≤ M * (M ^ E₁) ^ d_p := by
+          gcongr
+          omega
+      _ = M ^ (d_p * E₁ + 1) := by rw [← pow_mul, mul_comm E₁ d_p, pow_succ']
+  have hktmin_M : 2 ^ max n.size k_tmin ≤ M ^ (d_p * E₁ + 2) := by
+    rcases max_cases n.size k_tmin with ⟨heq, _⟩ | ⟨heq, _⟩
+    · rw [heq]
+      have h1 : 2 ^ n.size ≤ M ^ 2 := hmul_M2 2 _ hM2 ((Nat.two_pow_size_le n).trans (by omega))
+      exact h1.trans (Nat.pow_le_pow_right (by omega) (by omega))
+    · rw [heq]
+      have h1 := Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero t_min)
+      calc 2 ^ k_tmin ≤ 2 * M ^ (d_p * E₁ + 1) := h1.trans (Nat.mul_le_mul_left 2 htmin_M)
+        _ ≤ M * M ^ (d_p * E₁ + 1) := Nat.mul_le_mul_right _ hM2
+        _ = M ^ (d_p * E₁ + 2) := by rw [← pow_succ']
+  have hB_M : 2 * n.size + 2 * k_tmin + B_uncond + 4 ≤ M ^ 3 := by
+    have h1 : 2 * n.size + 2 * k_tmin + B_uncond + 4 ≤ sudanHadamardSigma n s + 4 := by omega
+    have hdiv : n / L ≤ n := Nat.div_le_self n L
+    have hL3_n : L ^ 3 ≤ n := by
+      have : L ^ 3 ≤ L ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
+      omega
+    have hsL : (s + 1) * L ≤ 2 * M ^ 2 := by
+      calc (s + 1) * L ≤ (2 * M) * M := Nat.mul_le_mul (by omega) (by omega)
+        _ = 2 * M ^ 2 := by ring
+    have hlin : 64 * (n / L) + L ^ 3 + 4 ≤ M ^ 2 := hmul_M2 70 _ (by omega) (by omega)
+    have h2 : sudanHadamardSigma n s + 4 ≤ M ^ 3 := by
+      dsimp only [sudanHadamardSigma]
+      calc 64 * (n / L) + (s + 1) * L + L ^ 3 + 4 ≤ 3 * M ^ 2 := by omega
+        _ ≤ M * M ^ 2 := Nat.mul_le_mul_right _ (by omega)
+        _ = M ^ 3 := by ring
+    exact h1.trans h2
+  calc C_take * (2 ^ max n.size k_tmin) ^ D_take *
+        (2 * n.size + 2 * k_tmin + B_uncond + 4) ^ D_take
+      ≤ M * (M ^ (d_p * E₁ + 2)) ^ D_take * (M ^ 3) ^ D_take := by
+        gcongr
+        omega
+    _ = M ^ ((d_p * E₁ + 5) * D_take + 1) := by
+        rw [← pow_mul, ← pow_mul]
+        ring
+    _ ≤ sudanHadamardTau n t :=
+        Nat.pow_le_pow_right (by omega) (hLL_ge.trans (Nat.le_add_right _ 4))
+
+private theorem sudanHadamard_minkt_eventually
+    (p_rec : Polynomial ℕ)
+    (c_rec C_gen D_gen c_gen C_prog C_time D_time C_take D_take c_take : ℕ) :
+    ∃ N₀ : ℕ, ∀ n t s : ℕ, N₀ ≤ n → 0 < t → s < n + copyOverhead → ¬ (s + 1 ≤ Nat.log 2 t) →
+      let r := Nat.sqrt (n / Nat.clog 2 (n + 16)) + Nat.sqrt (16 * s)
+      let k_t := Nat.clog 2 (t + 1)
+      let len := 2 * r.size + 2 * s + 2 * k_t + sudanHadamardNWScheme.ℓ r + 3
+      let padExp := max (Nat.clog 2 (sudanHadamardNWScheme.m r + 1))
+        (Nat.clog 2 C_gen + D_gen * max r.size k_t + D_gen * Nat.clog 2 (len + 1))
+      let θ := 2 * r.size + 2 * s + 2 * k_t + sudanHadamardNWScheme.ℓ r + c_gen
+      let progLen := C_prog * (θ.size + padExp.size + 1) ^ 2
+      let T_step := C_time * (2 ^ padExp) ^ D_time *
+        (sudanHadamardNWScheme.m r + θ.size + padExp.size + 1) ^ D_time
+      let B_uncond := 2 * (sudanHadamardNWScheme.m r * 2 ^ sudanHadamardNWScheme.a r +
+        Nat.clog 2 (sudanHadamardNWScheme.m r) + Nat.clog 2 (sudanHadamardNWScheme.L r)) +
+        4 * r.size + 2 * progLen + T_step.size + c_rec
+      let t_min := p_rec.eval (2 * (2 * r.size + 1 +
+        sudanHadamardNWScheme.m r * 2 ^ sudanHadamardNWScheme.a r +
+        Nat.clog 2 (sudanHadamardNWScheme.m r) + Nat.clog 2 (sudanHadamardNWScheme.L r)) + 1 +
+        (2 * progLen + 1 + T_step))
+      let k_tmin := Nat.clog 2 (t_min + 1)
+      let t_take := C_take * (2 ^ max n.size k_tmin) ^ D_take *
+        (2 * n.size + 2 * k_tmin + B_uncond + 4) ^ D_take
+      θ + 2 < sudanHadamardNWScheme.m r ∧
+      B_uncond + 2 * n.size + 2 * k_tmin + c_take ≤ sudanHadamardSigma n s ∧
+      t_take ≤ sudanHadamardTau n t := by
+  let C_p := p_rec.sum (fun _ c => c) + 1
+  let d_p := p_rec.natDegree
+  let A_pad := D_gen + 1
+  let B_pad := C_gen + 22 * D_gen + 10
+  let K_arg := Nat.clog 2 (50 * C_prog + 2000) + 6
+  let K_step := Nat.clog 2 (C_time + 1) + 9 * D_time
+  let K_s := (1 + 2 * d_p) * D_time * A_pad + 768
+  let K_L := 192000000 + 20 + 50 * C_prog + c_rec + c_take +
+    (1 + 2 * d_p) * (K_step + D_time * (B_pad + 1)) +
+    2 * (Nat.clog 2 (C_p + 1) + d_p * (K_arg + 1)) + 200
+  let E_final := (d_p * ((4 * D_gen + 4) * D_time + 4) + 5) * D_take + 1
+  let B_r := 8000000 + c_gen
+  let L_req := max 25 (max (4 * Nat.clog 2 (B_r + 2) + 12) (max K_s (max K_L
+    (max (Nat.clog 2 (3 * (A_pad + B_pad) + 1) + 12) (max (2 ^ E_final)
+      (max (192 * copyOverhead + 48000000) (max (2 * (C_gen + 1)) (max (50 * C_prog + 2000)
+        (C_time + C_p + C_take + copyOverhead + 1000)))))))))
+  refine ⟨2 ^ L_req, fun n t s hn _ hs hnotlog => ?_⟩
+  dsimp only
+  have hL_ge : L_req ≤ Nat.clog 2 (n + 16) := clog_two_add_sixteen_ge hn
+  have hn_ge : L_req ≤ n := le_trans Nat.lt_two_pow_self.le hn
+  simp only [L_req, max_le_iff] at hL_ge hn_ge
+  obtain ⟨hL25, _, hKs_le, hKL_le, hAB_le, h2E_le, _, _, _, _⟩ := hL_ge
+  obtain ⟨_, _, _, _, _, _, hn_const, hn_Cgen, hn_Cprog, hn_Misc⟩ := hn_ge
+  have hn25 : 2 ^ 25 ≤ n :=
+    le_trans (Nat.pow_le_pow_right two_pos (le_max_left _ _)) hn
+  have hr_ge_raw : B_r ≤ Nat.sqrt (n / Nat.clog 2 (n + 16)) :=
+    sqrt_div_clog_ge (B := B_r) (le_trans (Nat.pow_le_pow_right two_pos
+      (max_le (le_max_left _ _) (le_trans (le_max_left _ _) (le_max_right _ _)))) hn)
+  have h4_1 : 1 * Nat.clog 2 (n + 16) ^ 4 ≤ n :=
+    mul_clog_pow_four_le (C := 1) (n := n)
+      (le_trans (Nat.pow_le_pow_right two_pos (by decide)) hn25)
+  clear hn
+  -- Abstract all chained expressions into opaque variables so `omega` never expands them.
+  generalize hr_def : Nat.sqrt (n / Nat.clog 2 (n + 16)) + Nat.sqrt (16 * s) = r
+  have hm_bds := sudanHadamardNWScheme_m_bounds r
+  have hℓ_ub := sudanHadamardNWScheme_ℓ_le r
+  have hL_ub := sudanHadamardNWScheme_L_le r
+  rw [sudanHadamardNWScheme_a r]
+  generalize sudanHadamardNWScheme.m r = m at hm_bds ⊢
+  generalize sudanHadamardNWScheme.ℓ r = ℓ at hℓ_ub ⊢
+  generalize sudanHadamardNWScheme.L r = L_sz at hL_ub ⊢
+  generalize hk_t_def : Nat.clog 2 (t + 1) = k_t
+  generalize hlen_def : 2 * r.size + 2 * s + 2 * k_t + ℓ + 3 = len
+  generalize hpad_def : max (Nat.clog 2 (m + 1))
+    (Nat.clog 2 C_gen + D_gen * max r.size k_t + D_gen * Nat.clog 2 (len + 1)) = padExp
+  generalize hθ_def : 2 * r.size + 2 * s + 2 * k_t + ℓ + c_gen = θ
+  generalize hprog_def : C_prog * (θ.size + padExp.size + 1) ^ 2 = progLen
+  generalize hTstep_def : C_time * (2 ^ padExp) ^ D_time *
+    (m + θ.size + padExp.size + 1) ^ D_time = T_step
+  generalize hB_def : 2 * (m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) +
+    4 * r.size + 2 * progLen + T_step.size + c_rec = B_uncond
+  generalize harg_def : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+    (2 * progLen + 1 + T_step) = arg
+  generalize htmin_def : p_rec.eval arg = t_min
+  generalize hktmin_def : Nat.clog 2 (t_min + 1) = k_tmin
+  set L := Nat.clog 2 (n + 16)
+  have hL_le_n : L ≤ n := by
+    have : L ≤ L ^ 4 := Nat.le_self_pow (by decide) L
+    omega
+  have hL2_le : L ^ 2 ≤ n + 16 := by
+    have : L ^ 2 ≤ L ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
+    omega
+  have hk_t : k_t ≤ s + 1 := by
+    have hlog : Nat.log 2 t ≤ s := by omega
+    rw [← hk_t_def]
+    exact (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
+      ((Nat.lt_pow_succ_log_self Nat.one_lt_two t).trans_le
+        (Nat.pow_le_pow_right two_pos (Nat.add_le_add_right hlog 1)))
+  have hr_ge : B_r ≤ r := hr_def ▸ hr_ge_raw.trans (Nat.le_add_right _ _)
+  have hr_ge_B : 8000000 + c_gen ≤ r := hr_ge
+  have hm_ub : m ≤ 12 * (n / L) + 192 * s + 48000000 := by
+    have hsq1 : Nat.sqrt (n / L) ^ 2 ≤ n / L := by simpa only [sq] using Nat.sqrt_le (n / L)
+    have hsq2 : Nat.sqrt (16 * s) ^ 2 ≤ 16 * s := by simpa only [sq] using Nat.sqrt_le (16 * s)
+    have h3 := add_three_sq_le (Nat.sqrt (n / L)) (Nat.sqrt (16 * s)) 2000
+    have h4 := hm_bds.2
+    rw [← hr_def] at h4
+    omega
+  have hm_lin : m ≤ 256 * n := by
+    have := Nat.div_le_self n L
+    omega
+  obtain ⟨hm_pow, hclog_m1, hclog_m, hr_size, hclog_L⟩ :=
+    sudanHadamard_log_bounds (k := 8) hm_bds.1 hm_lin hL_ub
+  change m ≤ 2 ^ (L + 8) at hm_pow
+  have hn_size : n.size ≤ L := (size_le_clog_two_succ n).trans (Nat.clog_mono_right 2 (by omega))
+  have hθ_lt : θ + 2 < m := by
+    have h4s : 16 * s < (r + 2000) ^ 2 := by
+      calc 16 * s < (Nat.sqrt (16 * s) + 1) ^ 2 := by
+            simpa only [sq] using Nat.lt_succ_sqrt (16 * s)
+        _ ≤ (r + 2000) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+    have h4ell := four_mul_ell_le_of_ge (by omega) hℓ_ub
+    have h4rem : 4 * (2 * r.size + c_gen + 4) ≤ (r + 2000) ^ 2 := by
+      have hrs := Nat.size_le_self r
+      calc 4 * (2 * r.size + c_gen + 4) ≤ 12 * (r + 2000) := by omega
+        _ ≤ (r + 2000) * (r + 2000) := Nat.mul_le_mul_right _ (by omega)
+        _ = (r + 2000) ^ 2 := (sq _).symm
+    omega
+  have hlen_le_m : len ≤ m := by omega
+  have hclog_len1 : Nat.clog 2 (len + 1) ≤ L + 9 :=
+    (Nat.clog_mono_right 2 (Nat.add_le_add_right hlen_le_m 1)).trans hclog_m1
+  have hpadExp_lin : padExp ≤ A_pad * s + B_pad * L := by
+    have hCcl : Nat.clog 2 C_gen ≤ C_gen := clog_two_le_self _
+    have hmax : max r.size k_t ≤ s + L + 10 := max_le (by omega) (by omega)
+    have hD1 : D_gen * max r.size k_t ≤ D_gen * (s + L + 10) := Nat.mul_le_mul_left _ hmax
+    have hD2 : D_gen * Nat.clog 2 (len + 1) ≤ D_gen * (L + 9) := Nat.mul_le_mul_left _ hclog_len1
+    have hC1 : C_gen + 19 * D_gen ≤ (C_gen + 19 * D_gen) * L :=
+      Nat.le_mul_of_pos_right _ (by omega)
+    have h1 : Nat.clog 2 (m + 1) ≤ A_pad * s + B_pad * L := by
+      have h10 : 10 * L ≤ B_pad * L := Nat.mul_le_mul_right L (Nat.le_add_left 10 _)
+      omega
+    have h2 : Nat.clog 2 C_gen + D_gen * max r.size k_t + D_gen * Nat.clog 2 (len + 1) ≤
+        A_pad * s + B_pad * L := by
+      have hA : D_gen * s ≤ A_pad * s := Nat.mul_le_mul_right s (Nat.le_succ D_gen)
+      have hB : (C_gen + 19 * D_gen) * L + D_gen * L + D_gen * L ≤ B_pad * L := by
+        calc (C_gen + 19 * D_gen) * L + D_gen * L + D_gen * L
+            = (C_gen + 21 * D_gen) * L := by ring
+          _ ≤ B_pad * L := Nat.mul_le_mul_right L (by
+              change C_gen + 21 * D_gen ≤ C_gen + 22 * D_gen + 10
+              omega)
+      rw [mul_add, mul_add] at hD1
+      rw [mul_add] at hD2
+      omega
+    rw [← hpad_def]
+    exact max_le h1 h2
+  have hpadExp_size : padExp.size ≤ 2 * L := by
+    have hAs : A_pad * s ≤ 3 * A_pad * (n + 16) := by
+      calc A_pad * s ≤ A_pad * (3 * (n + 16)) := Nat.mul_le_mul_left _ (by omega)
+        _ = 3 * A_pad * (n + 16) := by ring
+    have hBL : B_pad * L ≤ 3 * B_pad * (n + 16) := by
+      calc B_pad * L ≤ B_pad * (3 * (n + 16)) := Nat.mul_le_mul_left _ (by omega)
+        _ = 3 * B_pad * (n + 16) := by ring
+    have hpad_ub : padExp + 1 ≤ (3 * (A_pad + B_pad) + 1) * (n + 16) := by
+      have heq : (3 * (A_pad + B_pad) + 1) * (n + 16) =
+          3 * A_pad * (n + 16) + 3 * B_pad * (n + 16) + (n + 16) := by ring
+      omega
+    have hcl := (size_le_clog_two_succ padExp).trans
+      ((Nat.clog_mono_right 2 hpad_ub).trans (clog_two_mul_le _ _))
+    omega
+  have hθ_size : θ.size ≤ 2 * L := by
+    have h1 := (size_le_clog_two_succ θ).trans
+      ((Nat.clog_mono_right 2 (by omega : θ + 1 ≤ m + 1)).trans hclog_m1)
+    omega
+  have hprogLen : progLen ≤ 25 * C_prog * L ^ 2 := by
+    have h1 : θ.size + padExp.size + 1 ≤ 5 * L := by omega
+    rw [← hprog_def]
+    calc C_prog * (θ.size + padExp.size + 1) ^ 2
+        ≤ C_prog * (5 * L) ^ 2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h1 2)
+      _ = 25 * C_prog * L ^ 2 := by ring
+  set X_exp := K_step + D_time * padExp + D_time * L
+  have hT_step_pow : T_step + 1 ≤ 2 ^ (X_exp + 1) := by
+    have h5L_n : 5 * L ≤ n + 16 := by
+      have h5L_sq : 5 * L ≤ L ^ 2 := by
+        calc 5 * L ≤ L * L := Nat.mul_le_mul_right L (by omega)
+          _ = L ^ 2 := (sq L).symm
+      omega
+    have hsum_le : m + θ.size + padExp.size + 1 ≤ 2 ^ (L + 9) := by
+      have h5L : 5 * L ≤ 2 ^ (L + 8) :=
+        h5L_n.trans ((Nat.le_pow_clog Nat.one_lt_two _).trans
+          (Nat.pow_le_pow_right two_pos (by omega)))
+      rw [pow_succ']
+      omega
+    have hT_le : T_step ≤ 2 ^ X_exp := by
+      rw [← hTstep_def]
+      calc C_time * (2 ^ padExp) ^ D_time * (m + θ.size + padExp.size + 1) ^ D_time
+          ≤ 2 ^ Nat.clog 2 (C_time + 1) * (2 ^ padExp) ^ D_time * (2 ^ (L + 9)) ^ D_time :=
+            Nat.mul_le_mul
+              (Nat.mul_le_mul_right _
+                ((Nat.le_succ C_time).trans (Nat.le_pow_clog Nat.one_lt_two _)))
+              (Nat.pow_le_pow_left hsum_le D_time)
+        _ = 2 ^ X_exp := by
+            rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add, mul_comm padExp, mul_comm (L + 9)]
+            congr 1
+            dsimp only [X_exp, K_step]
+            ring
+    rw [pow_succ']
+    have := Nat.one_le_two_pow (n := X_exp)
+    omega
+  have hT_step_size : T_step.size ≤ X_exp + 1 :=
+    (size_le_clog_two_succ T_step).trans ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hT_step_pow)
+  have hk_tmin_le : k_tmin ≤ Nat.clog 2 (C_p + 1) + d_p * (X_exp + L + K_arg) + 1 := by
+    have h2p : 2 * progLen ≤ 50 * C_prog * (n + 16) := by
+      calc 2 * progLen ≤ 2 * (25 * C_prog * L ^ 2) := Nat.mul_le_mul_left 2 hprogLen
+        _ = 50 * C_prog * L ^ 2 := by ring
+        _ ≤ 50 * C_prog * (n + 16) := Nat.mul_le_mul_left _ hL2_le
+    have hnonT : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+        (2 * progLen + 1) ≤ (50 * C_prog + 2000) * (n + 16) := by
+      rw [add_mul]
+      omega
+    have hpow := sudanHadamard_arg_tmin_pow p_rec hT_step_pow hnonT
+    have harg_eq : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+        (2 * progLen + 1) + T_step = arg := by omega
+    rw [harg_eq, htmin_def] at hpow
+    rw [← hktmin_def]
+    exact ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hpow).trans (Nat.le_succ _)
+  have hσ_le : B_uncond + 2 * n.size + 2 * k_tmin + c_take ≤ sudanHadamardSigma n s := by
+    have hX_lin : X_exp ≤ K_step + D_time * A_pad * s + D_time * (B_pad + 1) * L := by
+      have h1 : D_time * padExp ≤ D_time * (A_pad * s + B_pad * L) :=
+        Nat.mul_le_mul_left _ hpadExp_lin
+      have h2 : D_time * (A_pad * s + B_pad * L) + D_time * L =
+          D_time * A_pad * s + D_time * (B_pad + 1) * L := by ring
+      dsimp only [X_exp]
+      omega
+    have hL_sq : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
+    have h1_sq : 1 ≤ L ^ 2 := Nat.one_le_pow 2 L (by omega)
+    have hmul_L2 (c : ℕ) : c ≤ c * L ^ 2 := Nat.le_mul_of_pos_right c (by omega)
+    have hmul_LL2 (c : ℕ) : c * L ≤ c * L ^ 2 := Nat.mul_le_mul_left c hL_sq
+    have h2dpX : (1 + 2 * d_p) * X_exp ≤
+        (1 + 2 * d_p) * D_time * A_pad * s +
+          (1 + 2 * d_p) * (K_step + D_time * (B_pad + 1)) * L ^ 2 := by
+      have h1 := Nat.mul_le_mul_left (1 + 2 * d_p) hX_lin
+      have hK := hmul_L2 ((1 + 2 * d_p) * K_step)
+      have hD := hmul_LL2 ((1 + 2 * d_p) * (D_time * (B_pad + 1)))
+      have heq1 : (1 + 2 * d_p) * (K_step + D_time * A_pad * s + D_time * (B_pad + 1) * L) =
+          (1 + 2 * d_p) * K_step + (1 + 2 * d_p) * D_time * A_pad * s +
+            (1 + 2 * d_p) * (D_time * (B_pad + 1)) * L := by ring
+      have heq2 : (1 + 2 * d_p) * (K_step + D_time * (B_pad + 1)) * L ^ 2 =
+          (1 + 2 * d_p) * K_step * L ^ 2 + (1 + 2 * d_p) * (D_time * (B_pad + 1)) * L ^ 2 := by ring
+      omega
+    have h2dpK : 2 * (Nat.clog 2 (C_p + 1) + d_p * (L + K_arg)) ≤
+        2 * (Nat.clog 2 (C_p + 1) + d_p * (K_arg + 1)) * L ^ 2 := by
+      have h1 := hmul_L2 (2 * Nat.clog 2 (C_p + 1))
+      have h2 := hmul_LL2 (2 * d_p)
+      have h3 := hmul_L2 (2 * d_p * K_arg)
+      have heq1 : 2 * (Nat.clog 2 (C_p + 1) + d_p * (L + K_arg)) =
+          2 * Nat.clog 2 (C_p + 1) + 2 * d_p * L + 2 * d_p * K_arg := by ring
+      have heq2 : 2 * (Nat.clog 2 (C_p + 1) + d_p * (K_arg + 1)) * L ^ 2 =
+          2 * Nat.clog 2 (C_p + 1) * L ^ 2 + 2 * d_p * K_arg * L ^ 2 + 2 * d_p * L ^ 2 := by ring
+      omega
+    have h2k_exp : 2 * k_tmin ≤
+        2 * d_p * X_exp + 2 * (Nat.clog 2 (C_p + 1) + d_p * (L + K_arg)) + 2 := by
+      have heq : 2 * (d_p * (X_exp + L + K_arg)) =
+          2 * d_p * X_exp + 2 * (d_p * (L + K_arg)) := by ring
+      omega
+    have h1dp : T_step.size + 2 * d_p * X_exp ≤ (1 + 2 * d_p) * X_exp + 1 := by
+      rw [add_mul, one_mul]
+      omega
+    have h2p_L2 : 2 * progLen ≤ 50 * C_prog * L ^ 2 := by
+      calc 2 * progLen ≤ 2 * (25 * C_prog * L ^ 2) := Nat.mul_le_mul_left 2 hprogLen
+        _ = 50 * C_prog * L ^ 2 := by ring
+    have hconst_L2 := hmul_L2 (192000000 + c_rec + c_take + 200)
+    have h20L : 14 * L ≤ 20 * L ^ 2 :=
+      (by omega : 14 * L ≤ 20 * L).trans (Nat.mul_le_mul_left 20 hL_sq)
+    have hsum_le : B_uncond + 2 * n.size + 2 * k_tmin + c_take ≤
+        48 * (n / L) + K_s * s + K_L * L ^ 2 := by
+      have hKs_eq : K_s * s = (1 + 2 * d_p) * D_time * A_pad * s + 768 * s := by
+        dsimp only [K_s]
+        ring
+      have hKL_eq : K_L * L ^ 2 =
+          (192000000 + c_rec + c_take + 200) * L ^ 2 + 20 * L ^ 2 + 50 * C_prog * L ^ 2 +
+            (1 + 2 * d_p) * (K_step + D_time * (B_pad + 1)) * L ^ 2 +
+            2 * (Nat.clog 2 (C_p + 1) + d_p * (K_arg + 1)) * L ^ 2 := by
+        dsimp only [K_L]
+        ring
+      omega
+    have h1 : K_s * s ≤ (s + 1) * L :=
+      ((Nat.mul_le_mul_right s hKs_le).trans_eq (mul_comm L s)).trans
+        (Nat.mul_le_mul_right L (Nat.le_succ s))
+    have h2 : K_L * L ^ 2 ≤ L ^ 3 := by
+      calc K_L * L ^ 2 ≤ L * L ^ 2 := Nat.mul_le_mul_right _ hKL_le
+        _ = L ^ 3 := by ring
+    change B_uncond + 2 * n.size + 2 * k_tmin + c_take ≤ 64 * (n / L) + (s + 1) * L + L ^ 3
+    omega
+  have hLL_ge : E_final ≤ Nat.clog 2 (L + 2) :=
+    ((Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ E_final < L + 2)).le
+  have hτ_le := sudanHadamard_minkt_tau_le (p_rec := p_rec) (C_gen := C_gen) (D_gen := D_gen)
+    (C_prog := C_prog) (C_time := C_time) (D_time := D_time) (C_take := C_take) (D_take := D_take)
+    (c_take := c_take) hn25 hs hm_bds.1 hm_lin hlen_le_m hθ_size hpadExp_size
+    hprogLen hclog_m hclog_L hr_size hpad_def.symm hk_t_def.symm hTstep_def.symm
+    ⟨by omega, by omega, by omega⟩ hLL_ge (by
+      rw [harg_def, htmin_def, hktmin_def]
+      exact hσ_le)
+  exact ⟨hθ_lt, hσ_le, by simpa only [harg_def, htmin_def, hktmin_def] using hτ_le⟩
+
+/-- Concrete non-vacuous `GapMINKTRegime` instantiating `sudanHadamardNWScheme` with
+`(sudanHadamardSigma, sudanHadamardTau)`. -/
+def sudanHadamardGapMINKTRegime :
+    GapMINKTRegime sudanHadamardNWScheme sudanHadamardSigma sudanHadamardTau where
+  scale n s := Nat.sqrt (n / Nat.clog 2 (n + 16)) + Nat.sqrt (16 * s)
+  polyTime_scale :=
+    (ComputableInPolyTime.unary_sqrt.comp
+      (ComputableInPolyTime.unary_div.comp
+        ((ComputableInPolyTime.fst encUnary encUnary).prod
+          ((ComputableInPolyTime.unary_clog_const 2).comp
+            ((ComputableInPolyTime.fst encUnary encUnary).unary_add'
+              (ComputableInPolyTime.const 16)))))).unary_add'
+      (ComputableInPolyTime.unary_sqrt.comp
+        ((ComputableInPolyTime.const 16).unary_mul' (ComputableInPolyTime.snd encUnary encUnary)))
+  listDecodes _ _ := listDecodes_sudanHadamardNWScheme _
+  msgLen_ge _ _ := sudanHadamard_msgLen_ge_of_sqrt_le (Nat.le_add_right _ _)
+  tau_ge := succ_le_sudanHadamardTau
+  regime_eventually := sudanHadamard_minkt_eventually
+
+/-- Concrete `GapMINKT` corollary instantiating
+`gapMINKT_mem_PromiseCoRP_of_regime_of_distNP_subset_avgP` on `sudanHadamardGapMINKTRegime`. -/
+theorem gapMINKT_sudanHadamard_mem_PromiseCoRP_of_distNP_subset_avgP (hDist : DistNP ⊆ AvgP) :
+    GapMINKT sudanHadamardSigma sudanHadamardTau le_sudanHadamardSigma le_sudanHadamardTau ∈
+      PromiseCoRP MINKT.enc :=
+  gapMINKT_mem_PromiseCoRP_of_regime_of_distNP_subset_avgP hDist sudanHadamardGapMINKTRegime
+
+private theorem sudanHadamard_mktp_eventually
+    (p_rec : Polynomial ℕ)
+    (c_rec C_gen D_gen c_gen C_prog C_time D_time D_take c_take : ℕ) :
+    ∃ N₀ : ℕ, ∀ n : ℕ, N₀ ≤ n → sudanHadamardS₁ n < n + copyOverhead + Nat.clog 2 (n + 1) →
+      let r := Nat.sqrt (n / Nat.clog 2 (n + 16))
+      let len := 2 * r.size + 2 * sudanHadamardS₁ n + 2 * (sudanHadamardS₁ n + 1) +
+        sudanHadamardNWScheme.ℓ r + 3
+      let clogT_ub := Nat.clog 2 C_gen + D_gen * max r.size (sudanHadamardS₁ n + 1) +
+        D_gen * Nat.clog 2 (len + 1)
+      let θ := 2 * r.size + 2 * sudanHadamardS₁ n + 2 * (sudanHadamardS₁ n + 1) +
+        sudanHadamardNWScheme.ℓ r + clogT_ub + c_gen
+      let progLen := C_prog * (θ.size + 1) ^ 2
+      let T_step := C_time * (sudanHadamardNWScheme.m r + θ.size + 1) ^ D_time
+      let t_min := p_rec.eval (2 * (2 * r.size + 1 +
+        sudanHadamardNWScheme.m r * 2 ^ sudanHadamardNWScheme.a r +
+        Nat.clog 2 (sudanHadamardNWScheme.m r) + Nat.clog 2 (sudanHadamardNWScheme.L r)) + 1 +
+        (2 * progLen + 1 + T_step))
+      let B_kt := 2 * (sudanHadamardNWScheme.m r * 2 ^ sudanHadamardNWScheme.a r +
+        Nat.clog 2 (sudanHadamardNWScheme.m r) + Nat.clog 2 (sudanHadamardNWScheme.L r)) +
+        4 * r.size + 2 * progLen + T_step.size + Nat.clog 2 t_min + c_rec
+      θ + 2 < sudanHadamardNWScheme.m r ∧
+      (D_take + 3) * B_kt + (D_take + 2) * n.size +
+        D_take * Nat.clog 2 (2 * n.size + 2 * B_kt + 3) + c_take ≤ sudanHadamardS₂ n := by
+  let C_p := p_rec.sum (fun _ c => c) + 1
+  let d_p := p_rec.natDegree
+  let K_theta := 4 * (D_gen + 4) + 1
+  let K_rem := 4 * (4 * D_gen + C_gen + c_gen + 20) + 1
+  let K_arg := Nat.clog 2 (100 * C_prog + 1000) + 6
+  let K_t := Nat.clog 2 (C_p + 1) +
+    d_p * (Nat.clog 2 (C_time + 1) + 6 * D_time + K_arg + 2) + 2
+  let K_b := 128000000 + 20 + 72 * C_prog + Nat.clog 2 (C_time + 1) + 6 * D_time + K_t + c_rec + 100
+  let K_lead := 64 * (D_take + 3) + 1
+  let K_tot := (D_take + 3) * K_b + (D_take + 2) + 2 * D_take + c_take + 10
+  let L_req := max 25 (max (4 * Nat.clog 2 (8000000 + 2) + 12) (max K_theta (max K_rem
+    (max (2 * K_tot + 2) (max (8 * K_lead * K_lead + 4 * K_lead + 10)
+      (max (Nat.clog 2 (K_b + 100) + 20) 32000000))))))
+  refine ⟨2 ^ L_req, fun n hn _ => ?_⟩
+  dsimp only
+  have hL_ge : L_req ≤ Nat.clog 2 (n + 16) := clog_two_add_sixteen_ge hn
+  have hn_ge : L_req ≤ n := le_trans Nat.lt_two_pow_self.le hn
+  simp only [L_req, max_le_iff] at hL_ge hn_ge
+  obtain ⟨hL25, _, hKth_le, hKrem_le, _, hKlead_le, hKb_le, _⟩ := hL_ge
+  obtain ⟨_, _, _, _, _, _, _, h32⟩ := hn_ge
+  have hn25 : 2 ^ 25 ≤ n :=
+    le_trans (Nat.pow_le_pow_right two_pos (le_max_left _ _)) hn
+  have hr_ge : 8000000 ≤ Nat.sqrt (n / Nat.clog 2 (n + 16)) :=
+    sqrt_div_clog_ge (B := 8000000) (le_trans (Nat.pow_le_pow_right two_pos
+      (max_le (le_max_left _ _) (le_trans (le_max_left _ _) (le_max_right _ _)))) hn)
+  have h4_2 : 2 * Nat.clog 2 (n + 16) ^ 4 ≤ n :=
+    mul_clog_pow_four_le (C := 2) (n := n)
+      (le_trans (Nat.pow_le_pow_right two_pos (by decide)) hn25)
+  have h4_tot : 2 * K_tot * Nat.clog 2 (n + 16) ^ 4 ≤ n :=
+    mul_clog_pow_four_le (C := 2 * K_tot) (n := n) (le_trans (Nat.pow_le_pow_right two_pos
+      (max_le (le_max_left _ _)
+        (le_trans (le_max_left _ _) (le_trans (le_max_right _ _)
+          (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _))))))) hn)
+  clear hn
+  generalize hr_def : Nat.sqrt (n / Nat.clog 2 (n + 16)) = r
+  rw [hr_def] at hr_ge
+  have hm_bds := sudanHadamardNWScheme_m_bounds r
+  have hℓ_ub := sudanHadamardNWScheme_ℓ_le r
+  have hL_ub := sudanHadamardNWScheme_L_le r
+  rw [sudanHadamardNWScheme_a r]
+  generalize sudanHadamardNWScheme.m r = m at hm_bds ⊢
+  generalize sudanHadamardNWScheme.ℓ r = ℓ at hℓ_ub ⊢
+  generalize sudanHadamardNWScheme.L r = L_sz at hL_ub ⊢
+  generalize hs1_def : sudanHadamardS₁ n = s₁
+  generalize hlen_def : 2 * r.size + 2 * s₁ + 2 * (s₁ + 1) + ℓ + 3 = len
+  generalize hclogT_def : Nat.clog 2 C_gen + D_gen * max r.size (s₁ + 1) +
+    D_gen * Nat.clog 2 (len + 1) = clogT_ub
+  generalize hθ_def : 2 * r.size + 2 * s₁ + 2 * (s₁ + 1) + ℓ + clogT_ub + c_gen = θ
+  generalize hprog_def : C_prog * (θ.size + 1) ^ 2 = progLen
+  generalize hTstep_def : C_time * (m + θ.size + 1) ^ D_time = T_step
+  generalize harg_def : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+    (2 * progLen + 1 + T_step) = arg
+  generalize htmin_def : p_rec.eval arg = t_min
+  generalize hB_def : 2 * (m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) +
+    4 * r.size + 2 * progLen + T_step.size + Nat.clog 2 t_min + c_rec = B_kt
+  set L := Nat.clog 2 (n + 16)
+  set LL := Nat.clog 2 (L + 2)
+  have hL1_le : L ≤ L ^ 4 := Nat.le_self_pow (by decide) L
+  have hL2_le : L ^ 2 ≤ L ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
+  have hL3_le : L ^ 3 ≤ L ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
+  have hL2_25 : 25 * L ≤ L ^ 2 := by
+    calc 25 * L ≤ L * L := Nat.mul_le_mul_right L hL25
+      _ = L ^ 2 := (sq L).symm
+  have hdiv_lt : n / L < (r + 2000) ^ 2 := by
+    rw [← hr_def]
+    calc n / L < (Nat.sqrt (n / L) + 1) ^ 2 := by simpa only [sq] using Nat.lt_succ_sqrt (n / L)
+      _ ≤ (Nat.sqrt (n / L) + 2000) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+  have hm_ub : m ≤ 8 * (n / L) + 32000000 := by
+    have hsq : r ^ 2 ≤ n / L := by
+      rw [← hr_def]
+      simpa only [sq] using Nat.sqrt_le (n / L)
+    have h2 := add_two_sq_le r 2000
+    have h4 := hm_bds.2
+    omega
+  have hm_lin : m ≤ 16 * n := by
+    have := Nat.div_le_self n L
+    omega
+  obtain ⟨hm_pow, hclog_m1, hclog_m, hr_size, hclog_L⟩ :=
+    sudanHadamard_log_bounds (k := 4) hm_bds.1 hm_lin hL_ub
+  change m ≤ 2 ^ (L + 4) at hm_pow
+  have hn_size : n.size ≤ L := (size_le_clog_two_succ n).trans (Nat.clog_mono_right 2 (by omega))
+  have h4ell := four_mul_ell_le_of_ge hr_ge hℓ_ub
+  have hs1_mul : ∀ K : ℕ, K ≤ L → K * s₁ ≤ n / L := fun K hK => by
+    rw [← hs1_def]
+    dsimp only [sudanHadamardS₁]
+    rw [sq, ← Nat.div_div_eq_div_mul]
+    exact (Nat.mul_le_mul_right _ hK).trans (Nat.mul_div_le (n / L) L)
+  have hclog_len1 : Nat.clog 2 (len + 1) ≤ L + 6 := by
+    have hs1_le : 4 * s₁ ≤ n / L := hs1_mul 4 (by omega)
+    have h1 : len + 1 ≤ 2 * m + 2 * L + 20 := by omega
+    have h2L : 2 * L + 20 ≤ 2 ^ (L + 4) :=
+      (by omega : 2 * L + 20 ≤ n + 16).trans ((Nat.le_pow_clog Nat.one_lt_two _).trans
+        (Nat.pow_le_pow_right two_pos (by omega)))
+    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
+    have hpow : 2 ^ (L + 6) = 4 * 2 ^ (L + 4) := by
+      rw [pow_add, pow_add]
+      ring
+    omega
+  have hθ_lt : θ + 2 < m := by
+    have hq1 : 4 * (4 + D_gen) * s₁ ≤ n / L := hs1_mul _ (by
+      dsimp only [K_theta] at hKth_le
+      omega)
+    have hq3 :
+        4 * ((2 + D_gen) * r.size + D_gen * (L + 7) + C_gen + c_gen + 5) ≤ (r + 2000) ^ 2 := by
+      have hD1 : (2 + D_gen) * r.size ≤ (2 + D_gen) * (2 * L) := Nat.mul_le_mul_left _ (by omega)
+      have hD2 : D_gen * (L + 7) ≤ D_gen * (2 * L) := Nat.mul_le_mul_left _ (by omega)
+      have hCc : C_gen + c_gen + 5 ≤ (C_gen + c_gen + 5) * L := Nat.le_mul_of_pos_right _ (by omega)
+      have hlin : 4 * ((2 + D_gen) * r.size + D_gen * (L + 7) + C_gen + c_gen + 5) ≤ K_rem * L := by
+        have h1 : 4 * ((2 + D_gen) * (2 * L) + D_gen * (2 * L) + (C_gen + c_gen + 5) * L) =
+            4 * (4 * D_gen + C_gen + c_gen + 9) * L := by ring
+        have h2 : 4 * (4 * D_gen + C_gen + c_gen + 9) * L ≤ K_rem * L :=
+          Nat.mul_le_mul_right L (by
+            dsimp only [K_rem]
+            omega)
+        omega
+      have hKL_div : K_rem * L ≤ n / L := by
+        refine (Nat.le_div_iff_mul_le (by omega : 0 < L)).mpr ?_
+        calc K_rem * L * L ≤ L * L * L :=
+              Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hKrem_le)
+          _ = L ^ 3 := by ring
+          _ ≤ n := by omega
+      omega
+    have hCcl : Nat.clog 2 C_gen ≤ C_gen := clog_two_le_self _
+    have hDmax : D_gen * max r.size (s₁ + 1) ≤ D_gen * (r.size + s₁ + 1) :=
+      Nat.mul_le_mul_left _ (max_le (by omega) (by omega))
+    have hDlen : D_gen * Nat.clog 2 (len + 1) ≤ D_gen * (L + 6) :=
+      Nat.mul_le_mul_left _ hclog_len1
+    have h4θ : 4 * (θ + 2) < 4 * (r + 2000) ^ 2 := by
+      have heq1 : 4 * (4 + D_gen) * s₁ = 16 * s₁ + 4 * (D_gen * s₁) := by ring
+      have heq2 : D_gen * (r.size + s₁ + 1) = D_gen * r.size + D_gen * s₁ + D_gen := by ring
+      have heq3 : (2 + D_gen) * r.size = 2 * r.size + D_gen * r.size := by ring
+      have heq4 : D_gen * (L + 7) = D_gen * (L + 6) + D_gen := by ring
+      omega
+    omega
+  have hθ_size : θ.size ≤ L + 5 :=
+    (size_le_clog_two_succ θ).trans
+      ((Nat.clog_mono_right 2 (by omega : θ + 1 ≤ m + 1)).trans hclog_m1)
+  have hprogLen : progLen ≤ 36 * C_prog * L ^ 2 := by
+    have h1 : θ.size + 1 ≤ 6 * L := by omega
+    rw [← hprog_def]
+    calc C_prog * (θ.size + 1) ^ 2 ≤ C_prog * (6 * L) ^ 2 :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h1 2)
+      _ = 36 * C_prog * L ^ 2 := by ring
+  set E_T := Nat.clog 2 (C_time + 1) + D_time * (L + 5)
+  have hT_pow : T_step + 1 ≤ 2 ^ (E_T + 1) := by
+    have hsum_le : m + θ.size + 1 ≤ 2 ^ (L + 5) := by
+      have hL6 : L + 6 ≤ 2 ^ (L + 4) :=
+        (by omega : L + 6 ≤ n + 16).trans ((Nat.le_pow_clog Nat.one_lt_two _).trans
+          (Nat.pow_le_pow_right two_pos (by omega)))
+      rw [pow_succ']
+      omega
+    have hT_le : T_step ≤ 2 ^ E_T := by
+      rw [← hTstep_def]
+      calc C_time * (m + θ.size + 1) ^ D_time
+          ≤ 2 ^ Nat.clog 2 (C_time + 1) * (2 ^ (L + 5)) ^ D_time :=
+            Nat.mul_le_mul ((Nat.le_succ C_time).trans (Nat.le_pow_clog Nat.one_lt_two _))
+              (Nat.pow_le_pow_left hsum_le D_time)
+        _ = 2 ^ E_T := by rw [← pow_mul, ← pow_add, mul_comm (L + 5)]
+    rw [pow_succ']
+    have := Nat.one_le_two_pow (n := E_T)
+    omega
+  have hT_size : T_step.size ≤ E_T + 1 :=
+    (size_le_clog_two_succ T_step).trans ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hT_pow)
+  have hclog_tmin : Nat.clog 2 t_min ≤ K_t * L := by
+    have h2p : 2 * progLen ≤ 100 * C_prog * (n + 16) := by
+      calc 2 * progLen ≤ 2 * (36 * C_prog * L ^ 2) := Nat.mul_le_mul_left 2 hprogLen
+        _ = 72 * C_prog * L ^ 2 := by ring
+        _ ≤ 100 * C_prog * (n + 16) := Nat.mul_le_mul (by omega) (by omega)
+    have hnonT : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+        (2 * progLen + 1) ≤ (100 * C_prog + 1000) * (n + 16) := by
+      rw [add_mul]
+      omega
+    have ht_pow := sudanHadamard_arg_tmin_pow p_rec hT_pow hnonT
+    have harg_eq : 2 * (2 * r.size + 1 + m * 2 ^ 1 + Nat.clog 2 m + Nat.clog 2 L_sz) + 1 +
+        (2 * progLen + 1) + T_step = arg := by omega
+    rw [harg_eq, htmin_def] at ht_pow
+    have hcl : Nat.clog 2 t_min ≤ Nat.clog 2 (C_p + 1) + d_p * (E_T + L + K_arg) :=
+      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ((Nat.le_succ t_min).trans ht_pow)
+    have hET_lin : E_T + L + K_arg ≤ (Nat.clog 2 (C_time + 1) + 6 * D_time + K_arg + 2) * L := by
+      have h1 := Nat.le_mul_of_pos_right
+        (Nat.clog 2 (C_time + 1) + 5 * D_time + K_arg) (by omega : 0 < L)
+      have heq1 : D_time * (L + 5) = D_time * L + 5 * D_time := by ring
+      have heq2 : (Nat.clog 2 (C_time + 1) + 6 * D_time + K_arg + 2) * L =
+          (Nat.clog 2 (C_time + 1) + 5 * D_time + K_arg) * L + D_time * L + 2 * L := by ring
+      dsimp only [E_T]
+      omega
+    have hCp := Nat.le_mul_of_pos_right (Nat.clog 2 (C_p + 1)) (by omega : 0 < L)
+    have hdp := Nat.mul_le_mul_left d_p hET_lin
+    have hKt_eq : K_t * L =
+        Nat.clog 2 (C_p + 1) * L + d_p * ((Nat.clog 2 (C_time + 1) + 6 * D_time + K_arg + 2) * L) +
+          2 * L := by
+      dsimp only [K_t]
+      ring
+    omega
+  have hL_sq : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
+  have h1_sq : 1 ≤ L ^ 2 := Nat.one_le_pow 2 L (by omega)
+  have hmul_L2 (c : ℕ) : c ≤ c * L ^ 2 := Nat.le_mul_of_pos_right c (by omega)
+  have hmul_LL2 (c : ℕ) : c * L ≤ c * L ^ 2 := Nat.mul_le_mul_left c hL_sq
+  have hB_le : B_kt ≤ 32 * (n / L) + K_b * L ^ 2 := by
+    have hET_L2 : E_T + 1 ≤ (Nat.clog 2 (C_time + 1) + 6 * D_time + 1) * L ^ 2 := by
+      have h1 := hmul_L2 (Nat.clog 2 (C_time + 1) + 5 * D_time + 1)
+      have h2 := hmul_LL2 D_time
+      have heq1 : D_time * (L + 5) = D_time * L + 5 * D_time := by ring
+      have heq2 : (Nat.clog 2 (C_time + 1) + 6 * D_time + 1) * L ^ 2 =
+          (Nat.clog 2 (C_time + 1) + 5 * D_time + 1) * L ^ 2 + D_time * L ^ 2 := by ring
+      dsimp only [E_T]
+      omega
+    have h2p_L2 : 2 * progLen ≤ 72 * C_prog * L ^ 2 := by
+      calc 2 * progLen ≤ 2 * (36 * C_prog * L ^ 2) := Nat.mul_le_mul_left 2 hprogLen
+        _ = 72 * C_prog * L ^ 2 := by ring
+    have hKt_L2 := hmul_LL2 K_t
+    have hc_L2 := hmul_L2 (128000000 + c_rec + 99)
+    have h12L : 12 * L ≤ 20 * L ^ 2 :=
+      (by omega : 12 * L ≤ 20 * L).trans (Nat.mul_le_mul_left 20 hL_sq)
+    have hKb_eq : K_b * L ^ 2 =
+        (128000000 + c_rec + 99) * L ^ 2 + 20 * L ^ 2 + 72 * C_prog * L ^ 2 +
+          (Nat.clog 2 (C_time + 1) + 6 * D_time + 1) * L ^ 2 + K_t * L ^ 2 := by
+      dsimp only [K_b]
+      ring
+    omega
+  have hclog_B : Nat.clog 2 (2 * n.size + 2 * B_kt + 3) ≤ 2 * L := by
+    have hdiv := Nat.div_le_self n L
+    have h2B : 2 * B_kt ≤ 64 * (n / L) + 2 * K_b * L ^ 2 := by
+      calc 2 * B_kt ≤ 2 * (32 * (n / L) + K_b * L ^ 2) := Nat.mul_le_mul_left 2 hB_le
+        _ = 64 * (n / L) + 2 * K_b * L ^ 2 := by ring
+    have hKb_n : 2 * K_b * L ^ 2 ≤ 2 * K_b * (n + 16) := Nat.mul_le_mul_left _ (by omega)
+    have hsum : 2 * n.size + 2 * B_kt + 3 ≤ 2 * (K_b + 100) * (n + 16) := by
+      have heq : 2 * (K_b + 100) * (n + 16) = 2 * K_b * (n + 16) + 200 * (n + 16) := by ring
+      omega
+    have hcl := (Nat.clog_mono_right 2 hsum).trans
+      ((clog_two_mul_le _ _).trans (Nat.add_le_add_right (clog_two_mul_le 2 (K_b + 100)) L))
+    have hc2 : Nat.clog 2 2 = 1 := by decide
+    omega
+  have hlhs_le : (D_take + 3) * B_kt + (D_take + 2) * n.size +
+      D_take * Nat.clog 2 (2 * n.size + 2 * B_kt + 3) + c_take ≤
+      32 * (D_take + 3) * (n / L) + K_tot * L ^ 2 := by
+    have h1 := Nat.mul_le_mul_left (D_take + 3) hB_le
+    have h2 : (D_take + 2) * n.size ≤ (D_take + 2) * L ^ 2 := Nat.mul_le_mul_left _ (by omega)
+    have h3 : D_take * Nat.clog 2 (2 * n.size + 2 * B_kt + 3) ≤ 2 * D_take * L ^ 2 := by
+      calc D_take * Nat.clog 2 (2 * n.size + 2 * B_kt + 3) ≤ D_take * (2 * L) :=
+            Nat.mul_le_mul_left _ hclog_B
+        _ = 2 * D_take * L := by ring
+        _ ≤ 2 * D_take * L ^ 2 := Nat.mul_le_mul_left _ hL_sq
+    have h4 := hmul_L2 (c_take + 10)
+    have heq1 : (D_take + 3) * (32 * (n / L) + K_b * L ^ 2) =
+        32 * (D_take + 3) * (n / L) + (D_take + 3) * K_b * L ^ 2 := by ring
+    have heq2 : K_tot * L ^ 2 = (D_take + 3) * K_b * L ^ 2 + (D_take + 2) * L ^ 2 +
+        2 * D_take * L ^ 2 + (c_take + 10) * L ^ 2 := by
+      dsimp only [K_tot]
+      ring
+    omega
+  have hlead_mul : 2 * (32 * (D_take + 3) * (n / L) * LL) ≤ n := by
+    have hLL : K_lead * LL ≤ L + 2 :=
+      mul_clog_two_le_of_ge
+        ((Nat.le_add_right _ 10).trans (hKlead_le.trans (Nat.le_add_right _ 2)))
+    have hLL2 : 2 ≤ LL :=
+      (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ 1 < L + 2)
+    have hLL_le_L : 2 * (32 * (D_take + 3)) * LL ≤ L := by
+      have heq : K_lead * LL = 2 * (32 * (D_take + 3)) * LL + LL := by
+        dsimp only [K_lead]
+        ring
+      omega
+    have h1 : 2 * (32 * (D_take + 3) * (n / L) * LL) =
+        (2 * (32 * (D_take + 3)) * LL) * (n / L) := by ring
+    rw [h1]
+    exact (Nat.mul_le_mul_right _ hLL_le_L).trans (Nat.mul_div_le n L)
+  have htail_mul : 2 * (K_tot * L ^ 2 * LL) ≤ n := by
+    have hLL_le : LL ≤ L := by
+      have hL5 : L + 2 ≤ L ^ 5 := by
+        have h2 : L ^ 2 ≤ L ^ 5 := Nat.pow_le_pow_right (by omega) (by decide)
+        omega
+      have hpow := pow_five_le_two_pow_pred hL25
+      have hmono : 2 ^ (L - 1) ≤ 2 ^ L := Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)
+      exact (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (by omega)
+    have hL3 : L ^ 2 * LL ≤ L ^ 4 := by
+      calc L ^ 2 * LL ≤ L ^ 2 * L := Nat.mul_le_mul_left _ hLL_le
+        _ = L ^ 3 := by ring
+        _ ≤ L ^ 4 := hL3_le
+    calc 2 * (K_tot * L ^ 2 * LL) = (2 * K_tot) * (L ^ 2 * LL) := by ring
+      _ ≤ (2 * K_tot) * L ^ 4 := Nat.mul_le_mul_left _ hL3
+      _ ≤ n := h4_tot
+  have hdiv_le : 32 * (D_take + 3) * (n / L) + K_tot * L ^ 2 ≤ n / LL := by
+    refine (Nat.le_div_iff_mul_le (Nat.clog_pos Nat.one_lt_two (by omega))).mpr ?_
+    change (32 * (D_take + 3) * (n / L) + K_tot * L ^ 2) * LL ≤ n
+    rw [add_mul]
+    omega
+  exact ⟨hθ_lt, hlhs_le.trans (hdiv_le.trans (le_max_right _ _))⟩
+
+/-- Concrete non-vacuous `GapMKtPRegime` instantiating `sudanHadamardNWScheme` with
+`(sudanHadamardS₁, sudanHadamardS₂)`. -/
+def sudanHadamardGapMKtPRegime :
+    GapMKtPRegime sudanHadamardNWScheme sudanHadamardS₁ sudanHadamardS₂ where
+  scale n := Nat.sqrt (n / Nat.clog 2 (n + 16))
+  polyTime_scale :=
+    ComputableInPolyTime.unary_sqrt.comp
+      (ComputableInPolyTime.unary_div.comp
+        ((ComputableInPolyTime.id' (encIn := encUnary)).prod
+          ((ComputableInPolyTime.unary_clog_const 2).comp
+            ((ComputableInPolyTime.id' (encIn := encUnary)).unary_add'
+              (ComputableInPolyTime.const 16)))))
+  polyTime_s₁ :=
+    ComputableInPolyTime.unary_div.comp
+      ((ComputableInPolyTime.id' (encIn := encUnary)).prod
+        ((ComputableInPolyTime.unary_pow 2).comp
+          ((ComputableInPolyTime.unary_clog_const 2).comp
+            ((ComputableInPolyTime.id' (encIn := encUnary)).unary_add'
+              (ComputableInPolyTime.const 16)))))
+  listDecodes _ := listDecodes_sudanHadamardNWScheme _
+  msgLen_ge _ := sudanHadamard_msgLen_ge_of_sqrt_le le_rfl
+  regime_eventually := sudanHadamard_mktp_eventually
+
+/-- Concrete `GapMKtP` corollary instantiating
+`gapMKtP_mem_PromiseCoRP_of_regime_of_paddedMKtP_mem_avgP` on `sudanHadamardGapMKtPRegime`. -/
+theorem gapMKtP_sudanHadamard_mem_PromiseCoRP_of_paddedMKtP_mem_avgP
+    (hAvg : PaddedKt.paddedMKtPProblem ∈ AvgP) :
+    GapMKtP sudanHadamardS₁ sudanHadamardS₂ sudanHadamardS₁_le_sudanHadamardS₂ ∈
+      PromiseCoRP encBits :=
+  gapMKtP_mem_PromiseCoRP_of_regime_of_paddedMKtP_mem_avgP hAvg sudanHadamardGapMKtPRegime
 
 end Cslib.Kolmogorov.KtNonBlackBox

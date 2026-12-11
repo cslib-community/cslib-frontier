@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Reconstruction
 public import CslibFrontier.Computability.Kolmogorov.MINKT
-public import CslibFrontier.Computability.Kolmogorov.MINcKT
 public import CslibFrontier.Computability.Kolmogorov.MKtP
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar
-public import CslibFrontier.Computability.Kolmogorov.AverageCase
+import CslibFrontier.Computability.Kolmogorov.AverageCase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Doubling
@@ -31,7 +30,7 @@ Building on `PolyTimeNWScheme` and the self-referential reconstruction bounds in
    and `levinKt` bounded by `2 * r.size + 2 * s + O(log t + log r) + S.ℓ r + O(log len)`
    (`exists_timeBoundedAt_generator_le_of_mem_MINKT`, `exists_levinKt_generator_le_of_mem_MINKT`).
 2. **Errorless average-case heuristics on random `m`-bit strings:**
-   Using `sum_uniform_timeBoundedNat_lt_le`, any zero-error heuristic `A` for `K^{t'}(y) ≤ θ` on
+   Using `card_filter_timeBoundedNat_lt`, any zero-error heuristic `A` for `K^{t'}(y) ≤ θ` on
    `Fin (S.m r) → Bool` answering `none` on at most a `δ` fraction (with `θ < S.m r - k` and
    `S.m r + 1 ≤ t'`) must output `some false` on at least a `1 - δ - 2 ^ (-k)` fraction of uniform
    `m r`-bit strings (`dens_some_false_ge_of_zeroError`).
@@ -150,20 +149,23 @@ theorem exists_timeBoundedAt_generator_le :
     rw [hgen_eq] at hb
     exact hb.trans (Nat.cast_le.mpr (by omega))
 
-/-- **NW generator outputs of a `MINKT` YES-instance remain compressible (with binary `r`):**
-if `⟨List.ofFn x, t_in, s_in⟩ ∈ MINKT`, then for every seed `z : Fin (S.ℓ r) → Bool`,
-`generator (S.D r) ((S.C r).encode x) z` is produced in time
+/-- **NW generator outputs of an arbitrary `MINKT` YES-instance remain compressible (with binary
+`r`):** if `⟨x, t_in, s_in⟩ ∈ MINKT` for an arbitrary binary string `x : List Bool`, then for every
+seed `z : Fin (S.ℓ r) → Bool`,
+`generator (S.D r) ((S.C r).encode (BitString.ofList (S.msgLen r) x)) z`
+is produced in time
 `C * (2 ^ max r.size k_t) ^ D * (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 4) ^ D`
 where `k_t = Nat.clog 2 (t_in + 1)`, by a `universalTM` program of length at most
 `2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + c_gen`. -/
-theorem exists_timeBoundedAt_generator_le_of_mem_MINKT :
+theorem exists_timeBoundedAt_generator_le_of_mem_MINKT_list :
     ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
-      ∀ {r t_in s_in : ℕ} {x : BitString (S.msgLen r)} (z : Fin (S.ℓ r) → Bool),
-        (⟨List.ofFn x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
+      ∀ {r t_in s_in : ℕ} {x : List Bool} (z : Fin (S.ℓ r) → Bool),
+        (⟨x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
         let k_t := Nat.clog 2 (t_in + 1)
         let len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
         let T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
-        timeBoundedAt T_out (List.ofFn (generator (S.D r) ((S.C r).encode x) z)) ≤
+        timeBoundedAt T_out
+            (List.ofFn (generator (S.D r) ((S.C r).encode (BitString.ofList (S.msgLen r) x)) z)) ≤
           (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + c_gen : ℕ) := by
   let encArg : (ℕ × List Bool × ℕ × List Bool) ↪ List Bool :=
     encProd encNat (encProd encBits (encProd encUnary encBits))
@@ -212,7 +214,7 @@ theorem exists_timeBoundedAt_generator_le_of_mem_MINKT :
   have ht_le : t_in ≤ 2 ^ max r.bits.length k_t :=
     (le_trans (Nat.le_succ t_in) (Nat.le_pow_clog Nat.one_lt_two _)).trans
       (Nat.pow_le_pow_right two_pos (le_max_right _ _))
-  have hrun_eq : universalTMRunFor p_x (2 ^ max r.bits.length k_t) = some (List.ofFn x) :=
+  have hrun_eq : universalTMRunFor p_x (2 ^ max r.bits.length k_t) = some x :=
     universalTMRunFor_mono p_x ht_le (by simpa [universalTM_runFor] using hp_x)
   let a : ℕ × List Bool × ℕ × List Bool := (r, p_x, k_t, List.ofFn z)
   have ha_len : (encArg a).length ≤ 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3 := by
@@ -225,9 +227,9 @@ theorem exists_timeBoundedAt_generator_le_of_mem_MINKT :
         ((S.C _).encode (BitString.ofList (S.msgLen _)
           ((universalTMRunFor a.2.1 (2 ^ max a.1.bits.length a.2.2.1)).getD [])))
         (BitString.ofList (S.ℓ _) a.2.2.2)) =
-      List.ofFn (generator (S.D r) ((S.C r).encode x) z) := by
+      List.ofFn (generator (S.D r) ((S.C r).encode (BitString.ofList (S.msgLen r) x)) z) := by
     dsimp only [a]
-    rw [hr_val, hrun_eq, Option.getD_some, BitString.ofList_ofFn, BitString.ofList_ofFn]
+    rw [hr_val, hrun_eq, Option.getD_some, BitString.ofList_ofFn]
   have hT_le :
       C * (2 ^ max a.1.bits.length a.2.2.1) ^ D * ((encArg a).length + 1) ^ D ≤
         C * (2 ^ max r.size k_t) ^ D * (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3 + 1) ^ D := by
@@ -238,10 +240,45 @@ theorem exists_timeBoundedAt_generator_le_of_mem_MINKT :
   rw [hgen_eq] at hb
   exact hb.trans (Nat.cast_le.mpr (by omega))
 
+/-- **NW generator outputs of a `MINKT` YES-instance remain compressible (with binary `r`):**
+specialization of `exists_timeBoundedAt_generator_le_of_mem_MINKT_list` to fixed-length
+`x : BitString (S.msgLen r)`. -/
+theorem exists_timeBoundedAt_generator_le_of_mem_MINKT :
+    ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
+      ∀ {r t_in s_in : ℕ} {x : BitString (S.msgLen r)} (z : Fin (S.ℓ r) → Bool),
+        (⟨List.ofFn x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
+        let k_t := Nat.clog 2 (t_in + 1)
+        let len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
+        let T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
+        timeBoundedAt T_out (List.ofFn (generator (S.D r) ((S.C r).encode x) z)) ≤
+          (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + c_gen : ℕ) := by
+  obtain ⟨C, D, c_gen, hC, hD, hlist⟩ := S.exists_timeBoundedAt_generator_le_of_mem_MINKT_list
+  exact ⟨C, D, c_gen, hC, hD, fun z hmin => by simpa [BitString.ofList_ofFn] using hlist z hmin⟩
+
+/-- **`levinKt` upper bound on NW generator outputs of an arbitrary `MINKT` YES-instance:** -/
+theorem exists_levinKt_generator_le_of_mem_MINKT_list :
+    ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
+      ∀ {r t_in s_in : ℕ} {x : List Bool} (z : Fin (S.ℓ r) → Bool),
+        (⟨x, t_in, s_in⟩ : MINKT.Instance) ∈ MINKT →
+        let k_t := Nat.clog 2 (t_in + 1)
+        let len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
+        let T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
+        levinKt (List.ofFn (generator (S.D r) ((S.C r).encode (BitString.ofList (S.msgLen r) x))
+            z)) ≤
+          (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + Nat.clog 2 T_out + c_gen : ℕ) := by
+  obtain ⟨C, D, c_gen, hC, hD, hmin⟩ := S.exists_timeBoundedAt_generator_le_of_mem_MINKT_list
+  refine ⟨C, D, c_gen, hC, hD, fun {r t_in s_in x} z hx => ?_⟩
+  dsimp only
+  set k_t := Nat.clog 2 (t_in + 1)
+  set len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
+  set T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
+  refine (levinKt_le_timeBoundedAt_add T_out _).trans ?_
+  have hb := hmin z hx
+  exact (add_le_add_left hb _).trans_eq (by push_cast; ring)
+
 /-- **`levinKt` upper bound on NW generator outputs of a `MKtPAt` / `MINKT` YES-instance:**
-if `⟨List.ofFn x, t_in, s_in⟩ ∈ MINKT`, then every generator output `G(x; z)` satisfies
-`levinKt (List.ofFn (generator (S.D r) ((S.C r).encode x) z)) ≤`
-`2 * r.size + 2 * s_in + O(log t_in + log r) + S.ℓ r + O(log len)`. -/
+specialization of `exists_levinKt_generator_le_of_mem_MINKT_list` to
+`x : BitString (S.msgLen r)`. -/
 theorem exists_levinKt_generator_le_of_mem_MINKT :
     ∃ (C D c_gen : ℕ), 1 ≤ C ∧ 1 ≤ D ∧
       ∀ {r t_in s_in : ℕ} {x : BitString (S.msgLen r)} (z : Fin (S.ℓ r) → Bool),
@@ -251,15 +288,8 @@ theorem exists_levinKt_generator_le_of_mem_MINKT :
         let T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
         levinKt (List.ofFn (generator (S.D r) ((S.C r).encode x) z)) ≤
           (2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + Nat.clog 2 T_out + c_gen : ℕ) := by
-  obtain ⟨C, D, c_gen, hC, hD, hmin⟩ := S.exists_timeBoundedAt_generator_le_of_mem_MINKT
-  refine ⟨C, D, c_gen, hC, hD, fun {r t_in s_in x} z hx => ?_⟩
-  dsimp only
-  set k_t := Nat.clog 2 (t_in + 1)
-  set len := 2 * r.size + 2 * s_in + 2 * k_t + S.ℓ r + 3
-  set T_out := C * (2 ^ max r.size k_t) ^ D * (len + 1) ^ D
-  refine (levinKt_le_timeBoundedAt_add T_out _).trans ?_
-  have hb := hmin z hx
-  exact (add_le_add_left hb _).trans_eq (by push_cast; ring)
+  obtain ⟨C, D, c_gen, hC, hD, hlist⟩ := S.exists_levinKt_generator_le_of_mem_MINKT_list
+  exact ⟨C, D, c_gen, hC, hD, fun z hx => by simpa [BitString.ofList_ofFn] using hlist z hx⟩
 
 /-- **Partial-string `MINKT*` extension:** if `⟨pat, t_in, s_in⟩ ∈ MINKTStar` for a partial
 pattern `pat` of length `S.msgLen r`, then there exists a total string `x : BitString (S.msgLen r)`
@@ -550,7 +580,7 @@ theorem nonBlackBox_gapMINKT_of_zeroErrorHeuristic :
       (test := fun y => !decide (A y = some false)) (x := x) hprog_neg hC_dec hadv ht_rec
     exact not_lt_of_ge hbound hno
 
-/-- **Unconditional non-black-box `GapMINKT` reduction** (using `universalTM` / `timeBoundedAt`
+/-- **Unconditioned non-black-box `GapMINKT` reduction** (using `universalTM` / `timeBoundedAt`
 instead of `condUniversalTM`, charging `2 * |prog| + T.size` in the NO-instance complexity gap and
 binary `2 * r.size` on the YES side). -/
 theorem nonBlackBox_uncond_gapMINKT_of_zeroErrorHeuristic :
@@ -695,12 +725,14 @@ theorem nonBlackBox_gapMKtP_of_zeroErrorHeuristic :
       (test := fun y => !decide (A y = some false)) (x := x) hprog_neg hC_dec hadv
     exact not_lt_of_ge hbound hno
 
+end PolyTimeNWScheme
+
 /-- **Repeated-seed `coRP` error amplification:**
 When a single random seed `z` detects a NO-instance (`A (G(x; z)) = some false`) with density
-at least `α ∈ [0, 1]`, sampling `rep` independent seeds (`Fin rep → Fin (S.ℓ r) → Bool`) and
+at least `α ∈ [0, 1]`, sampling `rep` independent seeds (`Fin rep → Fin ℓ → Bool`) and
 rejecting iff *at least one* seed produces `some false` has:
 * **0% false rejections** on any seed tuple if no single seed produces `some false` (YES-instances);
-* failure probability at most **`(1 - α) ^ rep`** on NO-instances! -/
+* failure probability at most **`(1 - α) ^ rep`** on NO-instances. -/
 theorem repeatedSeed_amplification {ℓ : ℕ} (P : (Fin ℓ → Bool) → Prop) [DecidablePred P]
     {α : ℝ} (hdetect : α ≤ Finset.dens {z : Fin ℓ → Bool | P z}) (rep : ℕ) :
     (Finset.dens {zs : Fin rep → (Fin ℓ → Bool) | ∀ i, ¬ P (zs i)} : ℝ) ≤ (1 - α) ^ rep := by
@@ -730,7 +762,5 @@ theorem repeatedSeed_amplification {ℓ : ℕ} (P : (Fin ℓ → Bool) → Prop)
     rw [div_pow, ← pow_mul]
   rw [hdens_eq]
   exact pow_le_pow_left₀ (by positivity) hcomp_dens rep
-
-end PolyTimeNWScheme
 
 end Cslib.Kolmogorov.KtNonBlackBox

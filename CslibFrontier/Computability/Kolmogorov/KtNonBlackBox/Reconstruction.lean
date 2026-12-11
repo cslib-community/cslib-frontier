@@ -66,9 +66,9 @@ open Encodable Denumerable Finset
 /-! ### Uniform polynomial-time Nisan–Wigderson schemes -/
 
 /-- A uniform polynomial-time Nisan–Wigderson design and list-coding scheme indexed by scale
-`r : ℕ`. The polynomial `scaleBound` bounds `r` in terms of `m r` so that the binary-framed scale
-`frame r.bits` can be decoded to `encUnary` via `boundedBinaryValue` from any packed reconstruction
-witness of length `≥ m r`. -/
+`r : ℕ`. The polynomial `scaleBound` bounds `r` in terms of `m r` so that the delimited scale
+`delimit r.bits` can be decoded to `encUnary` via `boundedBinaryValue` from any packed
+reconstruction witness of length `≥ m r`. -/
 structure PolyTimeNWScheme where
   /-- Message bit-length at scale `r`. -/
   msgLen : ℕ → ℕ
@@ -151,7 +151,7 @@ private theorem le_length_packReconstruction (r : ℕ) (R : Reconstruction (S.D 
   omega
 
 /-- The scale `r` is bounded by `S.scaleBound.eval (rw.length)` whenever
-`rw = frame r.bits ++ packReconstruction (S.D r) (S.L r) R k`. -/
+`rw = delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k`. -/
 private theorem le_scaleBound_length (r : ℕ) (R : Reconstruction (S.D r)) (k : Fin (S.L r)) :
     r ≤ S.scaleBound.eval
       (delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k).length := by
@@ -162,7 +162,7 @@ private theorem le_scaleBound_length (r : ℕ) (R : Reconstruction (S.D r)) (k :
 /-! ### Universal reconstruction function and its polynomial-time certificate -/
 
 /-- The universal non-black-box reconstruction evaluator for `S`:
-takes `(rw, cond)` where `rw = frame r.bits ++ packReconstruction (S.D r) (S.L r) R k` and
+takes `(rw, cond)` where `rw = delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k` and
 `cond = encProd encBits encUnary (Π, T)`, unpacks `r`, `w`, `Π`, `T`, builds the `2 ^ n r`-bit
 truth table of `R.guess (evalProgramTest Π T)`, and decodes candidate `k`. -/
 private def reconstructFn (rwCond : List Bool × List Bool) : List Bool :=
@@ -328,8 +328,8 @@ private theorem reconstructFn_eq (r : ℕ) (R : Reconstruction (S.D r)) (k : Fin
 
 /-! ### Binary-`T` padded reconstruction machine and non-black-box compression bounds -/
 
-/-- Upper bound on the length of a scale-framed packed reconstruction witness. -/
-private theorem length_frame_bits_append_packReconstruction_le (r : ℕ)
+/-- Upper bound on the length of a scale-delimited packed reconstruction witness. -/
+private theorem length_delimit_bits_append_packReconstruction_le (r : ℕ)
     (R : Reconstruction (S.D r)) (k : Fin (S.L r)) :
     (delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k).length ≤
       2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) := by
@@ -337,8 +337,8 @@ private theorem length_frame_bits_append_packReconstruction_le (r : ℕ)
   have hbits := reconstructionBits_le (S.D r) R.pos
   omega
 
-/-- Padded binary-`T` wrapper around `S.reconstructFn`: parses `prog = unframe cond` and decodes
-`T` from `dropFrame cond` in binary (capped by the unary padding `N = q.2`), then invokes
+/-- Padded binary-`T` wrapper around `S.reconstructFn`: parses `prog = undelimit cond` and decodes
+`T` from `dropDelimited cond` in binary (capped by the unary padding `N = q.2`), then invokes
 `S.reconstructFn`. -/
 private def reconstructFnBinPadded (q : (List Bool × List Bool) × ℕ) : List Bool :=
   let rw := q.1.1
@@ -414,7 +414,7 @@ private theorem exists_binReconstructTM :
       Nat.clog 2 (S.L r)) + 1 + (2 * prog.length + 1 + T)
     have hlen_rw : rw.length ≤
         2 * r.size + 1 + S.m r * 2 ^ S.a r + Nat.clog 2 (S.m r) + Nat.clog 2 (S.L r) :=
-      S.length_frame_bits_append_packReconstruction_le r R k
+      S.length_delimit_bits_append_packReconstruction_le r R k
     have hlen_cond : cond.length = 2 * prog.length + 1 + T.size := by
       simp [cond, encNat_apply, Nat.size_eq_bits_len]
     have hTsize : T.size ≤ T := Nat.size_le_self T
@@ -491,7 +491,7 @@ private theorem reconstructFn_mem_of_distinguisher (S : PolyTimeNWScheme)
     simpa only [trialAgreement, eq_comm] using htr
   let cond := encProd encBits encNat (prog, T)
   let rw := delimit r.bits ++ packReconstruction (S.D r) (S.L r) R k
-  have hlen_rw := S.length_frame_bits_append_packReconstruction_le r R k
+  have hlen_rw := S.length_delimit_bits_append_packReconstruction_le r R k
   have hlen_cond : cond.length = 2 * prog.length + 1 + T.size := by
     simp [cond, encNat_apply, Nat.size_eq_bits_len]
   have hmem_tm := hmem R k prog T t ht
@@ -541,7 +541,7 @@ theorem nonBlackBox_condTimeBoundedAt_le_of_distinguisher :
   dsimp only [rw] at *
   omega
 
-/-- **Unconditional non-black-box `universalTM` compression from a distinguisher program `prog`:**
+/-- **Unconditioned non-black-box `universalTM` compression from a distinguisher program `prog`:**
 Combines `S.reconstructFnBinPadded` directly with `universalTM`, encoding `(prog, T)` with binary
 `T` (`encProd encBits encNat (prog, T)`) so the description length carries only `T.size = O(log T)`
 instead of a linear `+ T` term, while running in polynomial time `t`. -/
@@ -581,7 +581,7 @@ theorem nonBlackBox_timeBoundedAt_le_of_distinguisher :
   dsimp only [rw, cond] at *
   omega
 
-/-- **Unconditional non-black-box `levinKt` compression from a distinguisher program `prog`:**
+/-- **Unconditioned non-black-box `levinKt` compression from a distinguisher program `prog`:**
 Combines `nonBlackBox_timeBoundedAt_le_of_distinguisher` with `levinKt_le_timeBoundedAt_add`,
 yielding `O(log T)` (`T.size + Nat.clog 2 t`) dependence on the distinguisher runtime `T`. -/
 theorem nonBlackBox_levinKt_le_of_distinguisher :
