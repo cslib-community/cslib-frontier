@@ -328,7 +328,9 @@ def verifier : VertexCoverInstance × List Bool → Bool :=
 /-- `VertexCover.verifier` verifies `VertexCover` with certificates as long as the encoded
 instance. -/
 theorem isVerifier :
-    IsVerifier encVertexCoverInstance Polynomial.X verifier VertexCover := by
+    ∀ a, a ∈ VertexCover ↔
+      ∃ w : List Bool, w.length = Polynomial.X.eval (encVertexCoverInstance a).length ∧
+      verifier (a, w) = true := by
   have hset : VertexCover = {x | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ x.graph.vertices) ∧
       (∀ u ∈ x.graph.vertices, ∀ v ∈ x.graph.vertices,
         x.graph.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) ∧ S.card = x.k} :=

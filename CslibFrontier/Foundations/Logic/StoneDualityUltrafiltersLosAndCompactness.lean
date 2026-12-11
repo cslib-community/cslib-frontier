@@ -11,15 +11,17 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.ZMod.Basic
+public import Mathlib.ModelTheory.Algebra.Field.Basic
 public import Mathlib.ModelTheory.Algebra.Ring.Basic
+public import Mathlib.ModelTheory.Ultraproducts
 public import Mathlib.Order.Filter.Cofinite
 public import Mathlib.Order.Filter.Germ.Basic
 public import Mathlib.Order.Filter.Ultrafilter.Defs
 public import Mathlib.Order.PrimeIdeal
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Order
+import Mathlib.ModelTheory.Algebra.Field.CharP
 import Mathlib.ModelTheory.Satisfiability
-import Mathlib.ModelTheory.Ultraproducts
 import Mathlib.Order.Filter.Ultrafilter.Basic
 import Mathlib.Order.Heyting.Hom
 import Mathlib.Order.PrimeSeparator
@@ -47,19 +49,23 @@ Mathlib's zero-`Topology` `Order.PFilter`, `Order.PFilter.IsPrime`, `BoundedLatt
   (K. Gödel 1930 / A. I. Mal'cev 1936, locators not verified offline) and A. Robinson's (1963,
   locator not verified offline) one-way prime-field characteristic-transfer implications between
   characteristic-zero fields and prime fields `ZMod p`, via
-  `PrimeUltraField U = Filter.Product (U : Filter Nat.Primes) (fun p => ZMod p.val)` and Mathlib's
-  Łoś ultraproduct theorem (`FirstOrder.Language.Ultraproduct.sentence_realize`, transported across
-  `PrimeUltraField.mk`). Note: this proves the `PrimeUltraField U` ultraproduct equivalence (`↔`)
-  and one-way `ZMod p` transfer implications, not Lefschetz's two-way `ACF` equivalence.
+  `PrimeUltraField U = Filter.Product (U : Filter Nat.Primes) (fun p => ZMod p.val)`, Mathlib's
+  first-order field theory (`FirstOrder.Field.fieldOfModelField`,
+  `FirstOrder.Field.charP_of_model_fieldOfChar`), and Mathlib's Łoś ultraproduct theorem
+  (`FirstOrder.Language.Ultraproduct.sentence_realize`). Note: this proves the `PrimeUltraField U`
+  ultraproduct equivalence (`↔`) and one-way `ZMod p` transfer implications, not Lefschetz's
+  two-way `ACF` equivalence.
 
 ## Computability note
 
-Three public equivalences are marked `noncomputable` because they invert existential/propositional
-characterizations via `Classical.decPred` or `Classical.choose`:
-`primeFilterEquivBoolHom`, `stoneDualityOrderIso`, and `stoneHomDualityEquiv`.
-All other public definitions and instances — including `primeFilterSetEquivUltrafilter`,
+Four public definitions/instances are marked `noncomputable`: the three equivalences
+`primeFilterEquivBoolHom`, `stoneDualityOrderIso`, and `stoneHomDualityEquiv` (which invert
+existential/propositional characterizations via `Classical.decPred` or `Classical.choose`), and
+`instFieldPrimeUltraField` (built via Mathlib's `FirstOrder.Field.fieldOfModelField`, which uses
+`Classical.choose` for multiplicative inverses and `Classical.decEq`). All other public
+definitions and instances — including `primeFilterSetEquivUltrafilter`,
 `instBooleanAlgebraStoneClopen` (built directly via set operations on `.carrier`), and
-`instFieldPrimeUltraField` — are computable.
+`PrimeUltraField` — are computable.
 
 ## Main definitions
 
@@ -77,8 +83,10 @@ All other public definitions and instances — including `primeFilterSetEquivUlt
 * `Cslib.Logic.StoneDualityAndUltrafilters.stoneDualityOrderIso`,
   `Cslib.Logic.StoneDualityAndUltrafilters.stoneHomDualityEquiv`: Stone order duality and
   contravariant morphism duality (`noncomputable`).
-* `Cslib.Logic.StoneDualityAndUltrafilters.PrimeUltraField`: prime-field ultraproduct
-  `∏_p ZMod p / U` wrapping `Filter.Product`, with computable `Field` instance.
+* `Cslib.Logic.StoneDualityAndUltrafilters.PrimeUltraField`: `abbrev` for the prime-field
+  ultraproduct `Filter.Product (U : Filter Nat.Primes) (fun p => ZMod p.val)`, equipped with a
+  `noncomputable` `Field` instance (`instFieldPrimeUltraField`) via
+  `FirstOrder.Field.fieldOfModelField`.
 
 ## Main results
 
@@ -96,7 +104,7 @@ All other public definitions and instances — including `primeFilterSetEquivUlt
   finite-to-infinite model theorem for arbitrary `FirstOrder.Language`.
 * `Cslib.Logic.StoneDualityAndUltrafilters.primeUltraField_charZero` and
   `Cslib.Logic.StoneDualityAndUltrafilters.robinson_prime_field_transfer`: characteristic zero of
-  nonprincipal prime ultraproducts, transported Łoś equivalence on `PrimeUltraField U`, and one-way
+  nonprincipal prime ultraproducts, Łoś equivalence on `PrimeUltraField U`, and one-way
   Robinson prime-field (`ZMod p`) characteristic-transfer implications.
 -/
 
@@ -1162,284 +1170,31 @@ theorem fo_exists_infinite_model_of_arbitrarily_large {L : FirstOrder.Language.{
   have hInf : Infinite M := (FirstOrder.Language.model_infiniteTheory_iff L).mp hMinf
   exact ⟨M.Carrier, hInf, M.struc, hMT⟩
 
-/-- Ultraproduct of prime fields `∏_p ZMod p / U` wrapping Mathlib's `Filter.Product`. -/
-@[ext]
-structure PrimeUltraField (U : Ultrafilter Nat.Primes) where
-  /-- Underlying equivalence class in `Filter.Product`. -/
-  val : Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)
+/-- Prime-field ultraproduct `∏_p ZMod p / U` as a `Filter.Product`. -/
+abbrev PrimeUltraField (U : Ultrafilter Nat.Primes) : Type :=
+  Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)
 
-private def pufMk {U : Ultrafilter Nat.Primes} (f : ∀ p : Nat.Primes, ZMod p.val) :
-    PrimeUltraField U :=
-  ⟨Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)) f⟩
-
-private theorem pufMk_eq {U : Ultrafilter Nat.Primes}
-    (f g : ∀ p : Nat.Primes, ZMod p.val)
-    (h : {p : Nat.Primes | f p = g p} ∈ U) :
-    (pufMk (U := U) f : PrimeUltraField U) = pufMk (U := U) g :=
-  PrimeUltraField.ext (Quotient.sound h)
-
-private theorem pufMk_eq_of_forall {U : Ultrafilter Nat.Primes}
-    (f g : ∀ p : Nat.Primes, ZMod p.val) (h : ∀ p, f p = g p) :
-    (pufMk (U := U) f : PrimeUltraField U) = pufMk (U := U) g :=
-  pufMk_eq f g (Filter.Eventually.of_forall h)
-
-/-- Computable `Field` instance on the prime-field ultraproduct `PrimeUltraField U`. -/
-instance instFieldPrimeUltraField (U : Ultrafilter Nat.Primes) :
-    Field (PrimeUltraField U) where
-  zero := ⟨Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun _ => 0⟩
-  one := ⟨Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun _ => 1⟩
-  add a b :=
-    ⟨Quotient.liftOn₂ a.val b.val
-      (fun f g => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => f p + g p)
-      (by
-        intro _ _ _ _ hf hg
-        exact Quotient.sound (Filter.mem_of_superset (Filter.inter_mem hf hg) fun _ hp =>
-          congrArg₂ (· + ·) hp.left hp.right))⟩
-  mul a b :=
-    ⟨Quotient.liftOn₂ a.val b.val
-      (fun f g => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => f p * g p)
-      (by
-        intro _ _ _ _ hf hg
-        exact Quotient.sound (Filter.mem_of_superset (Filter.inter_mem hf hg) fun _ hp =>
-          congrArg₂ (· * ·) hp.left hp.right))⟩
-  neg a :=
-    ⟨Quotient.liftOn a.val
-      (fun f => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => -(f p))
-      (by
-        intro _ _ hfg
-        exact Quotient.sound (Filter.mem_of_superset hfg fun _ hp => congrArg (- ·) hp))⟩
-  sub a b :=
-    ⟨Quotient.liftOn₂ a.val b.val
-      (fun f g => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => f p - g p)
-      (by
-        intro _ _ _ _ hf hg
-        exact Quotient.sound (Filter.mem_of_superset (Filter.inter_mem hf hg) fun _ hp =>
-          congrArg₂ (· - ·) hp.left hp.right))⟩
-  inv a :=
-    ⟨Quotient.liftOn a.val
-      (fun f => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => (f p)⁻¹)
-      (by
-        intro _ _ hfg
-        exact Quotient.sound (Filter.mem_of_superset hfg fun _ hp => congrArg Inv.inv hp))⟩
-  nsmul n a :=
-    ⟨Quotient.liftOn a.val
-      (fun f => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => n • f p)
-      (by
-        intro _ _ hfg
-        exact Quotient.sound (Filter.mem_of_superset hfg fun _ hp => congrArg (n • ·) hp))⟩
-  nsmul_zero a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => zero_nsmul (f p)
-  nsmul_succ n a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => succ_nsmul (f p) n
-  zsmul z a :=
-    ⟨Quotient.liftOn a.val
-      (fun f => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => z • f p)
-      (by
-        intro _ _ hfg
-        exact Quotient.sound (Filter.mem_of_superset hfg fun _ hp => congrArg (z • ·) hp))⟩
-  zsmul_zero' a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => zero_zsmul (f p)
-  zsmul_succ' n a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => SubNegMonoid.zsmul_succ' n (f p)
-  zsmul_neg' n a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => SubNegMonoid.zsmul_neg' n (f p)
-  npow n a :=
-    ⟨Quotient.liftOn a.val
-      (fun f => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p => f p ^ n)
-      (by
-        intro _ _ hfg
-        exact Quotient.sound (Filter.mem_of_superset hfg fun _ hp => congrArg (· ^ n) hp))⟩
-  npow_zero a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => pow_zero (f p)
-  npow_succ n a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => pow_succ (f p) n
-  zpow z a :=
-    ⟨Quotient.liftOn a.val
-      (fun f => Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun p =>
-        match z with
-        | Int.ofNat n => f p ^ n
-        | Int.negSucc n => (f p ^ (n + 1))⁻¹)
-      (by
-        intro _ _ hfg
-        exact Quotient.sound (Filter.mem_of_superset hfg fun _ hp => by
-          cases z with
-          | ofNat n => exact congrArg (· ^ n) hp
-          | negSucc n => exact congrArg (fun x => (x ^ (n + 1))⁻¹) hp))⟩
-  zpow_zero' a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => pow_zero (f p)
-  zpow_succ' n a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => pow_succ (f p) n
-  zpow_neg' n a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => rfl
-  natCast n :=
-    ⟨Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun _ => (n : ZMod _)⟩
-  intCast z :=
-    ⟨Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun _ => (z : ZMod _)⟩
-  add_assoc a b c := by
-    rcases a with ⟨a⟩; rcases b with ⟨b⟩; rcases c with ⟨c⟩
-    refine Quotient.inductionOn₃ a b c fun f g h =>
-      pufMk_eq_of_forall _ _ fun p => add_assoc (f p) (g p) (h p)
-  zero_add a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => zero_add (f p)
-  add_zero a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => add_zero (f p)
-  add_comm a b := by
-    rcases a with ⟨a⟩; rcases b with ⟨b⟩
-    refine Quotient.inductionOn₂ a b fun f g =>
-      pufMk_eq_of_forall _ _ fun p => add_comm (f p) (g p)
-  neg_add_cancel a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => neg_add_cancel (f p)
-  sub_eq_add_neg a b := by
-    rcases a with ⟨a⟩; rcases b with ⟨b⟩
-    refine Quotient.inductionOn₂ a b fun f g =>
-      pufMk_eq_of_forall _ _ fun p => sub_eq_add_neg (f p) (g p)
-  mul_assoc a b c := by
-    rcases a with ⟨a⟩; rcases b with ⟨b⟩; rcases c with ⟨c⟩
-    refine Quotient.inductionOn₃ a b c fun f g h =>
-      pufMk_eq_of_forall _ _ fun p => mul_assoc (f p) (g p) (h p)
-  one_mul a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => one_mul (f p)
-  mul_one a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => mul_one (f p)
-  mul_comm a b := by
-    rcases a with ⟨a⟩; rcases b with ⟨b⟩
-    refine Quotient.inductionOn₂ a b fun f g =>
-      pufMk_eq_of_forall _ _ fun p => mul_comm (f p) (g p)
-  left_distrib a b c := by
-    rcases a with ⟨a⟩; rcases b with ⟨b⟩; rcases c with ⟨c⟩
-    refine Quotient.inductionOn₃ a b c fun f g h =>
-      pufMk_eq_of_forall _ _ fun p => left_distrib (f p) (g p) (h p)
-  right_distrib a b c := by
-    rcases a with ⟨a⟩; rcases b with ⟨b⟩; rcases c with ⟨c⟩
-    refine Quotient.inductionOn₃ a b c fun f g h =>
-      pufMk_eq_of_forall _ _ fun p => right_distrib (f p) (g p) (h p)
-  zero_mul a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => zero_mul (f p)
-  mul_zero a := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a fun f =>
-      pufMk_eq_of_forall _ _ fun p => mul_zero (f p)
-  natCast_zero := by exact pufMk_eq_of_forall _ _ fun _ => Nat.cast_zero
-  natCast_succ n := by exact pufMk_eq_of_forall _ _ fun _ => Nat.cast_succ n
-  intCast_ofNat n := by exact pufMk_eq_of_forall _ _ fun _ => Int.cast_natCast n
-  intCast_negSucc n := by exact pufMk_eq_of_forall _ _ fun _ => Int.cast_negSucc n
-  exists_pair_ne :=
-    ⟨⟨Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun _ => 0⟩,
-     ⟨Quotient.mk (Filter.productSetoid (U : Filter Nat.Primes) _) fun _ => 1⟩, by
-    intro h
-    have heq : {p : Nat.Primes | (0 : ZMod p.val) = 1} ∈ U :=
-      Quotient.exact (congrArg PrimeUltraField.val h)
-    have hemp : {p : Nat.Primes | (0 : ZMod p.val) = 1} = ∅ := by
-      ext p
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-      let _ : Fact p.val.Prime := ⟨p.property⟩
-      exact zero_ne_one
-    rw [hemp] at heq
-    exact Filter.empty_notMem (U : Filter Nat.Primes) heq⟩
-  mul_inv_cancel a ha := by
-    rcases a with ⟨a⟩
-    refine Quotient.inductionOn a (fun f hf => ?_) ha
-    have hnotzero : {p : Nat.Primes | f p = 0} ∉ U := fun hzero =>
-      hf (pufMk_eq f (fun _ => 0) hzero)
-    have hnz : {p : Nat.Primes | f p ≠ 0} ∈ U :=
-      (Ultrafilter.compl_mem_iff_notMem (f := U) (s := {p : Nat.Primes | f p = 0})).mpr hnotzero
-    refine pufMk_eq _ _ (Filter.mem_of_superset hnz fun p hp => ?_)
+private theorem primeUltraField_model_field (U : Ultrafilter Nat.Primes) :
+    letI : ∀ p : Nat.Primes, FirstOrder.Ring.CompatibleRing (ZMod p.val) :=
+      fun p => FirstOrder.Ring.compatibleRingOfRing (ZMod p.val)
+    FirstOrder.Language.Theory.field.Model (PrimeUltraField U) := by
+  let _ : ∀ p : Nat.Primes, FirstOrder.Ring.CompatibleRing (ZMod p.val) :=
+    fun p => FirstOrder.Ring.compatibleRingOfRing (ZMod p.val)
+  let _ : ∀ p : Nat.Primes, Nonempty (ZMod p.val) := fun _ => ⟨0⟩
+  refine ⟨fun φ hφ => (FirstOrder.Language.Ultraproduct.sentence_realize φ).mpr ?_⟩
+  exact Filter.Eventually.of_forall fun p =>
     let _ : Fact p.val.Prime := ⟨p.property⟩
-    exact mul_inv_cancel₀ hp
-  inv_zero := by
-    exact pufMk_eq_of_forall _ _ fun p => by
-      let _ : Fact p.val.Prime := ⟨p.property⟩
-      exact inv_zero
-  nnqsmul := _
-  nnqsmul_def := fun _ _ => rfl
-  qsmul := _
-  qsmul_def := fun _ _ => rfl
+    FirstOrder.Language.Theory.realize_sentence_of_mem _ hφ
 
-/-- Any nonprincipal prime-field ultraproduct `PrimeUltraField U` has characteristic zero. -/
-theorem primeUltraField_charZero {U : Ultrafilter Nat.Primes}
-    (hnp : (U : Filter Nat.Primes) ≤ Filter.cofinite) : CharZero (PrimeUltraField U) := by
-  refine ⟨fun m n hmn => ?_⟩
-  by_contra hne
-  have heq : {p : Nat.Primes | (m : ZMod p.val) = (n : ZMod p.val)} ∈ U :=
-    Quotient.exact (s := Filter.productSetoid (U : Filter Nat.Primes)
-      (fun p : Nat.Primes => ZMod p.val)) (congrArg PrimeUltraField.val hmn)
-  let d : ℕ := if m < n then n - m else m - n
-  have hd_pos : 0 < d := by
-    dsimp only [d]
-    split_ifs <;> omega
-  have hsub : {p : Nat.Primes | (m : ZMod p.val) = (n : ZMod p.val)} ⊆
-      {p : Nat.Primes | (p : ℕ) ≤ d} := by
-    intro p hp
-    have hdvd : (p : ℕ) ∣ d := by
-      dsimp only [d]
-      split_ifs with hlt
-      · have h0 : ((n - m : ℕ) : ZMod p.val) = 0 := by
-          rw [Nat.cast_sub (Nat.le_of_lt hlt), hp, sub_self]
-        exact (ZMod.natCast_eq_zero_iff (n - m) p.val).mp h0
-      · have h0 : ((m - n : ℕ) : ZMod p.val) = 0 := by
-          have hnm : n ≤ m := Nat.le_of_not_lt hlt
-          rw [Nat.cast_sub hnm, hp, sub_self]
-        exact (ZMod.natCast_eq_zero_iff (m - n) p.val).mp h0
-    exact Nat.le_of_dvd hd_pos hdvd
-  have hfin : {p : Nat.Primes | (p : ℕ) ≤ d}.Finite := by
-    have hpre : {p : Nat.Primes | (p : ℕ) ≤ d} =
-        ((↑) : Nat.Primes → ℕ) ⁻¹' (Finset.range (d + 1) : Set ℕ) := by
-      ext p
-      change (p : ℕ) ≤ d ↔ (p : ℕ) ∈ Finset.range (d + 1)
-      exact Nat.lt_succ_iff.symm.trans Finset.mem_range.symm
-    rw [hpre]
-    exact (Finset.range (d + 1)).finite_toSet.preimage
-      (fun _ _ _ _ h => Subtype.ext h)
-  have hcompl : {p : Nat.Primes | (p : ℕ) ≤ d}ᶜ ∈ U :=
-    hnp (Filter.mem_cofinite.mpr (by simpa only [compl_compl] using hfin))
-  have hmem_le : {p : Nat.Primes | (p : ℕ) ≤ d} ∈ U := Filter.mem_of_superset heq hsub
-  exact Filter.compl_notMem hmem_le hcompl
-
-private theorem primeUltraField_fin2_args (U : Ultrafilter Nat.Primes)
-    (args : Fin 2 → Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)) :
-    ∃ gs : Fin 2 → ∀ p : Nat.Primes, ZMod p.val,
-      args = fun j : Fin 2 =>
-        (gs j : Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)) := by
-  rcases Quotient.exists_rep (args 0) with ⟨g₀, hg₀⟩
-  rcases Quotient.exists_rep (args 1) with ⟨g₁, hg₁⟩
-  refine ⟨Fin.cons g₀ (Fin.cons g₁ Fin.elim0), funext fun j => ?_⟩
-  rcases j with ⟨j, hj⟩
-  match j with
-  | 0 => exact hg₀.symm
-  | 1 => exact hg₁.symm
-  | n + 2 => omega
+/-- `noncomputable` `Field` instance on `PrimeUltraField U`, induced from Mathlib's first-order
+theory of fields (`FirstOrder.Field.fieldOfModelField`) via Łoś's theorem. -/
+noncomputable instance instFieldPrimeUltraField (U : Ultrafilter Nat.Primes) :
+    Field (PrimeUltraField U) :=
+  letI : ∀ p : Nat.Primes, FirstOrder.Ring.CompatibleRing (ZMod p.val) :=
+    fun p => FirstOrder.Ring.compatibleRingOfRing (ZMod p.val)
+  haveI : FirstOrder.Language.Theory.field.Model (PrimeUltraField U) := by
+    exact primeUltraField_model_field U
+  FirstOrder.Field.fieldOfModelField (PrimeUltraField U)
 
 private theorem primeUltraField_realize_sentence_iff (U : Ultrafilter Nat.Primes)
     (σ : FirstOrder.Language.ring.Sentence) :
@@ -1450,76 +1205,45 @@ private theorem primeUltraField_realize_sentence_iff (U : Ultrafilter Nat.Primes
         ZMod p.val ⊨ σ} ∈ U := by
   let _ : ∀ p : Nat.Primes, FirstOrder.Ring.CompatibleRing (ZMod p.val) :=
     fun p => FirstOrder.Ring.compatibleRingOfRing (ZMod p.val)
+  let _ : ∀ p : Nat.Primes, Nonempty (ZMod p.val) := fun _ => ⟨0⟩
+  have _ : FirstOrder.Language.Theory.field.Model (PrimeUltraField U) :=
+    primeUltraField_model_field U
+  let e := (@FirstOrder.Ring.languageEquivEquivRingEquiv (PrimeUltraField U) (PrimeUltraField U)
+    _ _ (FirstOrder.Field.compatibleRingOfModelField (PrimeUltraField U))
+    (FirstOrder.Ring.compatibleRingOfRing (PrimeUltraField U))).symm (RingEquiv.refl _)
+  exact (@FirstOrder.Language.StrongHomClass.realize_sentence _ _ _
+    FirstOrder.Language.Ultraproduct.structure
+    (FirstOrder.Ring.compatibleRingOfRing (PrimeUltraField U)).toStructure _ _ _ e σ).symm.trans
+    (FirstOrder.Language.Ultraproduct.sentence_realize σ)
+
+/-- Any nonprincipal prime-field ultraproduct `PrimeUltraField U` has characteristic zero. -/
+theorem primeUltraField_charZero {U : Ultrafilter Nat.Primes}
+    (hnp : (U : Filter Nat.Primes) ≤ Filter.cofinite) : CharZero (PrimeUltraField U) := by
   let _ : FirstOrder.Ring.CompatibleRing (PrimeUltraField U) :=
     FirstOrder.Ring.compatibleRingOfRing (PrimeUltraField U)
-  let _ : ∀ p : Nat.Primes, Nonempty (ZMod p.val) := fun _ => ⟨0⟩
-  let e : FirstOrder.Language.Equiv FirstOrder.Language.ring
-      (Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val))
-      (PrimeUltraField U) :=
-    { toFun := PrimeUltraField.mk
-      invFun := PrimeUltraField.val
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl
-      map_fun' := fun {n} f args => by
-        cases f with
-        | zero =>
-          have hargs : args = fun j : Fin 0 =>
-              ((Fin.elim0 j : ∀ p : Nat.Primes, ZMod p.val) :
-                Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)) :=
-            funext fun j => Fin.elim0 j
-          rw [hargs]
-          apply PrimeUltraField.ext
-          exact FirstOrder.Language.Ultraproduct.funMap_cast (L := FirstOrder.Language.ring)
-            (u := U) (M := fun p : Nat.Primes => ZMod p.val)
-            FirstOrder.Ring.zeroFunc Fin.elim0
-        | one =>
-          have hargs : args = fun j : Fin 0 =>
-              ((Fin.elim0 j : ∀ p : Nat.Primes, ZMod p.val) :
-                Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)) :=
-            funext fun j => Fin.elim0 j
-          rw [hargs]
-          apply PrimeUltraField.ext
-          exact FirstOrder.Language.Ultraproduct.funMap_cast (L := FirstOrder.Language.ring)
-            (u := U) (M := fun p : Nat.Primes => ZMod p.val)
-            FirstOrder.Ring.oneFunc Fin.elim0
-        | neg =>
-          rcases Quotient.exists_rep (args 0) with ⟨g, hg⟩
-          have hargs : args = fun _ : Fin 1 =>
-              (g : Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val)) :=
-            funext fun j => by
-              have hj : j = 0 := Fin.ext (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ j.isLt))
-              rw [hj, ← hg]
-              rfl
-          rw [hargs]
-          apply PrimeUltraField.ext
-          exact FirstOrder.Language.Ultraproduct.funMap_cast (L := FirstOrder.Language.ring)
-            (u := U) (M := fun p : Nat.Primes => ZMod p.val)
-            FirstOrder.Ring.negFunc (fun _ => g)
-        | add =>
-          rcases primeUltraField_fin2_args U args with ⟨gs, hargs⟩
-          rw [hargs]
-          apply PrimeUltraField.ext
-          exact FirstOrder.Language.Ultraproduct.funMap_cast (L := FirstOrder.Language.ring)
-            (u := U) (M := fun p : Nat.Primes => ZMod p.val)
-            FirstOrder.Ring.addFunc gs
-        | mul =>
-          rcases primeUltraField_fin2_args U args with ⟨gs, hargs⟩
-          rw [hargs]
-          apply PrimeUltraField.ext
-          exact FirstOrder.Language.Ultraproduct.funMap_cast (L := FirstOrder.Language.ring)
-            (u := U) (M := fun p : Nat.Primes => ZMod p.val)
-            FirstOrder.Ring.mulFunc gs
-      map_rel' := fun r => r.elim }
-  have heq :
-      (Filter.Product (U : Filter Nat.Primes) (fun p : Nat.Primes => ZMod p.val) ⊨ σ) ↔
-      (PrimeUltraField U ⊨ σ) :=
-    FirstOrder.Language.StrongHomClass.realize_sentence e σ
-  rw [← heq, FirstOrder.Language.Ultraproduct.sentence_realize]
-  rfl
+  have _ : (FirstOrder.Language.Theory.fieldOfChar 0).Model (PrimeUltraField U) := by
+    simp only [FirstOrder.Language.Theory.fieldOfChar, ↓reduceIte,
+      FirstOrder.Language.Theory.model_union_iff]
+    refine ⟨inferInstance, ⟨?_⟩⟩
+    rintro _ ⟨q, hq, rfl⟩
+    refine (primeUltraField_realize_sentence_iff U _).mpr ?_
+    have hc : ({⟨q, hq⟩} : Set Nat.Primes)ᶜ ∈ U :=
+      hnp (Filter.mem_cofinite.mpr (by simpa only [compl_compl] using Set.finite_singleton _))
+    refine Filter.mem_of_superset hc fun p hp => ?_
+    let _ : FirstOrder.Ring.CompatibleRing (ZMod p.val) :=
+      FirstOrder.Ring.compatibleRingOfRing (ZMod p.val)
+    simp only [FirstOrder.Language.Sentence.Realize, FirstOrder.Language.Formula.realize_not,
+      FirstOrder.Field.realize_eqZero]
+    intro hzero
+    exact hp (Subtype.ext ((Nat.prime_dvd_prime_iff_eq p.property hq).mp
+      ((ZMod.natCast_eq_zero_iff q p.val).mp hzero)))
+  have _ : CharP (PrimeUltraField U) 0 :=
+    FirstOrder.Field.charP_of_model_fieldOfChar 0 (PrimeUltraField U)
+  exact CharP.charP_to_charZero (PrimeUltraField U)
 
 /-- A. Robinson's (1963; locator not verified offline) prime-field characteristic-transfer theorem
 directly on Mathlib's `FirstOrder.Language.ring` and `Ultrafilter Nat.Primes`:
-1. Transported Łoś equivalence (`↔`, from `FirstOrder.Language.Ultraproduct.sentence_realize`) on
+1. Łoś equivalence (`↔`, from `FirstOrder.Language.Ultraproduct.sentence_realize`) on
    `PrimeUltraField U`.
 2. Equivalence (`↔`) between holding in all nonprincipal `PrimeUltraField U` and failing in only
    finitely many prime fields `ZMod p`.

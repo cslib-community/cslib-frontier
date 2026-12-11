@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.GroupTheory.GowersQuasirandomGroupsAndSL2
+import CslibFrontier.Foundations.GroupTheory.SL2Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Quotient
 import Mathlib.Data.ZMod.Basic
@@ -276,7 +277,7 @@ example :
 
 /-! ### Part 3A: Universal Frobenius Bounds for `SL₂(F)` -/
 
-/-- `card_sl2_fin_two` and `frobeniusSL2Bound` at `𝔽₂, 𝔽₃, 𝔽₅, 𝔽₇`. -/
+/-- `card_sl2` (via `Nat.card_eq_fintype_card`) and `frobeniusSL2Bound` at `𝔽₂, 𝔽₃, 𝔽₅, 𝔽₇`. -/
 example :
     have : Fact (Nat.Prime 2) := ⟨by norm_num⟩
     have : Fact (Nat.Prime 3) := ⟨by norm_num⟩
@@ -294,10 +295,14 @@ example :
   have : Fact (Nat.Prime 5) := ⟨by norm_num⟩
   have : Fact (Nat.Prime 7) := ⟨by norm_num⟩
   refine ⟨?_, ?_, ?_, ?_, by decide, by decide, by decide⟩
-  · rw [card_sl2_fin_two, ZMod.card]; norm_num
-  · rw [card_sl2_fin_two, ZMod.card]; norm_num
-  · rw [card_sl2_fin_two, ZMod.card]; norm_num
-  · rw [card_sl2_fin_two, ZMod.card]; norm_num
+  · rw [← Nat.card_eq_fintype_card, card_sl2, ZMod.card]
+    norm_num
+  · rw [← Nat.card_eq_fintype_card, card_sl2, ZMod.card]
+    norm_num
+  · rw [← Nat.card_eq_fintype_card, card_sl2, ZMod.card]
+    norm_num
+  · rw [← Nat.card_eq_fintype_card, card_sl2, ZMod.card]
+    norm_num
 
 /-- `isQuasirandomGroup_sl2_charTwo`, `isQuasirandomGroup_sl2_odd`, `isQuasirandomGroup_sl2`,
 and `not_isQuasirandomGroup_card_succ_sl2` on `𝔽₂, 𝔽₃, 𝔽₅, 𝔽₇`. -/
@@ -345,7 +350,7 @@ example :
   have hchar2 : ringChar (GaloisField 2 2) = 2 := ringChar.eq_iff.mpr inferInstance
   refine ⟨?_, ?_⟩
   · simpa only [hcard4] using isQuasirandomGroup_sl2_charTwo (GaloisField 2 2) hchar2
-  · rw [card_sl2_fin_two, hcard4]
+  · rw [← Nat.card_eq_fintype_card, card_sl2, hcard4]
     norm_num
 
 /-- `nikolov_pyber_sl2_eq_univ` instantiated on `SL₂(𝔽₅)` (`|SL₂(𝔽₅)| = 120`, threshold `96`). -/
@@ -359,7 +364,8 @@ example :
   have hfb : frobeniusSL2Bound (ringChar (ZMod 5)) (Fintype.card (ZMod 5)) = 2 := by
     rw [ZMod.ringChar_zmod_n, ZMod.card]; decide
   have hSL : Fintype.card (Matrix.SpecialLinearGroup (Fin 2) (ZMod 5)) = 120 := by
-    rw [card_sl2_fin_two, ZMod.card]; norm_num
+    rw [← Nat.card_eq_fintype_card, card_sl2, ZMod.card]
+    norm_num
   refine ⟨?_, fun A B C hA hB hC => ?_⟩
   · apply nikolov_pyber_sl2_eq_univ (ZMod 5)
     have hU : #(Finset.univ.erase (1 : Matrix.SpecialLinearGroup (Fin 2) (ZMod 5))) = 119 := by

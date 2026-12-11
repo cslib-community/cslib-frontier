@@ -363,7 +363,9 @@ theorem exists_verifier_eq_true_iff (a : EncodedStructure) :
 class defined by the sentence. -/
 theorem isVerifier {K : Set (Bundled.{0} L.Structure)}
     (hK : ∀ (M : Bundled.{0} L.Structure) [Finite M], M ∈ K ↔ Φ.Realize M) :
-    IsVerifier encStructure ℓ.polynomial (ℓ.verifier v) (v.queryLanguage K) := by
+    ∀ a, a ∈ v.queryLanguage K ↔
+      ∃ w : List Bool, w.length = ℓ.polynomial.eval (encStructure a).length ∧ (ℓ.verifier v)
+      (a, w) = true := by
   intro a
   have : Finite (v.decoded a) := inferInstanceAs (Finite (Fin a.1))
   rw [exists_verifier_eq_true_iff, Vocabulary.mem_queryLanguage, hK (v.decoded a)]

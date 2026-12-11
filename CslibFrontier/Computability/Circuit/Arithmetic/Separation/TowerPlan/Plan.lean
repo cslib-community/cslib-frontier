@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Counts
-public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Rank
+public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Fin

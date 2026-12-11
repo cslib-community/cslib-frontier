@@ -89,7 +89,7 @@ theorem isOraclePPTOn_schnorrROMVerify :
         F.schnorrROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
   realize_ppt [PrimeOrderGroupFamily.schnorrROMVerify]
 
-variable (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
+variable (d : F.Desc) {m : ℕ}
   {Store : Type} (reply : List Bool → StateT Store PMF (BitString m))
 
 /-- Exact joint realization of sampled signing under any stateful `m`-bit hash oracle. The nonce
@@ -101,7 +101,7 @@ theorem runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.Carrier d
       (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
       (F.schnorrROMSign n d m (F.encScalar d x) msg) state =
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun r =>
-        (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg
+        (OracleComp.runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg
           (F.encode d (r • F.generator d), r)) state).map
             (Prod.map (encProd encBits encBits) id) := by
   unfold schnorrROMSign
@@ -125,7 +125,7 @@ theorem runWith_schnorrROMVerify (u : F.Carrier d) (msg sig : List Bool) (state 
     ProbOracleComp.runWith
       (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
       (F.schnorrROMVerify d m (F.encode d u) msg sig) state =
-      OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).verify u msg
+      OracleComp.runWith reply ((F.schnorrWordROMScheme d m).verify u msg
         ((Decoder.bits.pair Decoder.bits).decode sig)) state := by
   simp only [schnorrROMVerify, Function.comp_def, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_map,
@@ -144,20 +144,19 @@ through a common continuation; no assumption about a coupling is needed. -/
 theorem closeTo_runWith_schnorrROMSign (n : ℕ) (x : ZMod (F.order d)) (u : F.Carrier d)
     (msg : List Bool) (state : Store) :
     CloseTo
-      (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
-        (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins)
+      (((F.schnorrWordROMScheme d m).signCoins (x, u) msg).bind fun coins =>
+        (OracleComp.runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg coins)
           state).map (Prod.map (encProd encBits encBits) id))
       (ProbOracleComp.runWith
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
         (F.schnorrROMSign n d m (F.encScalar d x) msg) state)
       (1 / 2 ^ n : ℝ≥0) := by
-  rw [F.runWith_schnorrROMSign d hm reply n x u msg state]
+  rw [F.runWith_schnorrROMSign d reply n x u msg state]
   have h := (F.closeTo_uniform_sampleExp n d).bind_left fun r =>
-    (OracleComp.runWith reply ((F.schnorrWordROMScheme d hm).sign (x, u) msg
+    (OracleComp.runWith reply ((F.schnorrWordROMScheme d m).sign (x, u) msg
       (F.encode d (r • F.generator d), r)) state).map
         (Prod.map (encProd encBits encBits) id)
-  simpa only [schnorrWordROMScheme, fiatShamir, schnorrWordSigma, schnorrBitSigma, schnorr,
-    linear, PMF.bind_map, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq,
-    LinearMap.toSpanSingleton_apply] using h
+  simpa only [schnorrWordROMScheme, fiatShamir, schnorrWordSigma, PMF.bind_map, PMF.map_comp,
+    Function.comp_def, Prod.map_apply, id_eq] using h
 
 end Cslib.Crypto.PrimeOrderGroupFamily

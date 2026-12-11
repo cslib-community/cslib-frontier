@@ -907,20 +907,9 @@ private theorem toyROMTokenForgingAdversary_succ :
         toyROMTokenForgingAdversary) = PMF.pure true := by
     simp only [romUnextractedTokenExperiment, runROMUnextractedToken,
       ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      ProbOracleComp.eval_runState,
+      ProbOracleComp.eval_runState, verifyGatedHandlerProg_eval,
       show ProbComp.eval toySig.keyGen = PMF.pure ((), ()) from by simp [toySig]]
-    have hev :
-        (fun q st => ProbComp.eval (verifyGatedHandlerProg (d := 3) (sdLen := 2) (comLen := 128)
-            (rowLen := 2) (Seed := Fin (2 ^ 3)) (IV := ℕ) (PreMsg := Fin 3 → Bool)
-            (Chal := Fin (2 ^ 3)) id id ROMTokenRequest.stmt ROMTokenRequest.proof tokCheckRel
-            none (romTokenAcceptReal toySig ((), ())) q st)) =
-          verifyGatedHandler (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
-            id id ROMTokenRequest.stmt ROMTokenRequest.proof tokCheckRel none
-            (fun _ => romTokenAcceptReal toySig ((), ())) :=
-      funext fun q => funext fun st =>
-        verifyGatedHandlerProg_eval id id ROMTokenRequest.stmt ROMTokenRequest.proof tokCheckRel
-          none (romTokenAcceptReal toySig ((), ())) q st
-    rw [hev, PMF.map_eq_pure_iff]
+    rw [PMF.map_eq_pure_iff]
     rintro run hmem
     rw [PMF.mem_support_bind_iff] at hmem
     obtain ⟨⟨tok_out, roEnd, msgsEnd⟩, hmem, hmk⟩ := hmem
@@ -1399,23 +1388,9 @@ private theorem toyROMConsOverspendAdversary_succ :
         consTestSig toyROMConsOverspendAdversary) = PMF.pure true := by
     simp only [romUnextractedConservationExperiment, runROMUnextractedConservation,
       ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      ProbOracleComp.eval_runState,
+      ProbOracleComp.eval_runState, verifyGatedHandlerProg_eval,
       show ProbComp.eval consTestSig.keyGen = PMF.pure ((), ()) from by simp [consTestSig]]
-    have hev :
-        (fun q st => ProbComp.eval (verifyGatedHandlerProg (d := 3) (sdLen := 2) (comLen := 128)
-            (rowLen := 2) (Seed := Fin (2 ^ 3)) (IV := ℕ) (PreMsg := macPreMsg 3 2)
-            (Chal := Fin (2 ^ 3)) id id (fun req => ⟨(), req.query⟩) ROMConservationRequest.proof
-            (macCheckRel consDualDecWit (romConservationRel consCollidingCom Prod.mk consTestSig))
-            none (romConsAcceptReal Prod.mk consTestSig ((), ())) q st)) =
-          verifyGatedHandler (comLen := 128) (Seed := Fin (2 ^ 3)) (IV := ℕ)
-            id id (fun req => ⟨(), req.query⟩) ROMConservationRequest.proof
-            (macCheckRel consDualDecWit (romConservationRel consCollidingCom Prod.mk consTestSig))
-            none (fun _ => romConsAcceptReal Prod.mk consTestSig ((), ())) :=
-      funext fun q => funext fun st =>
-        verifyGatedHandlerProg_eval id id (fun req => ⟨(), req.query⟩) ROMConservationRequest.proof
-          (macCheckRel consDualDecWit (romConservationRel consCollidingCom Prod.mk consTestSig))
-          none (romConsAcceptReal Prod.mk consTestSig ((), ())) q st
-    rw [hev, PMF.map_eq_pure_iff]
+    rw [PMF.map_eq_pure_iff]
     rintro run hmem
     rw [PMF.mem_support_bind_iff] at hmem
     obtain ⟨⟨ctx_out, roEnd, accEnd⟩, hmem, hmk⟩ := hmem
@@ -1441,7 +1416,8 @@ private theorem toyROMConsOverspendAdversary_succ :
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith,
       OracleComp.runWith_sumHandler_liftRight, OracleComp.runWith_eq_run_interpret,
       OracleComp.liftLeft_query, OracleComp.run_interpret_query] at hrest₁
-    simp only [verifyGatedHandler] at hrest₁
+    rw [verifyGatedHandler] at hrest₁
+    dsimp only at hrest₁
     rw [hver₁] at hrest₁
     simp only [PMF.pure_bind, ↓reduceIte, romConsAcceptReal, romAcceptQuery, consTestSig,
       ROMConservationQuery.signedMessage, consCollidingIssueQ, ProbComp.eval_freeMMap,

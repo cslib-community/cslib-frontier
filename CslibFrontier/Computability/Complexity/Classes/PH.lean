@@ -184,8 +184,9 @@ end IsAlternatingVerifier
 
 /-- With one existential block, an alternating verifier is a verifier in the sense of `NP`. -/
 theorem isAlternatingVerifier_true_singleton {p : Polynomial ℕ} :
-    IsAlternatingVerifier enc true [p] V A ↔ IsVerifier enc p V A := by
-  simp only [IsAlternatingVerifier, IsVerifier, List.map_cons, List.map_nil,
+    IsAlternatingVerifier enc true [p] V A ↔ (∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) := by
+  simp only [IsAlternatingVerifier, List.map_cons, List.map_nil,
     alternation_singleton_true]
 
 /-! ### The levels of the hierarchy -/

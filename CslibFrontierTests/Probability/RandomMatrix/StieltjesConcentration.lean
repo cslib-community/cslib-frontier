@@ -16,7 +16,8 @@ Concrete finite-spectrum evaluations of `eigCount`, `empiricalCDF`, `empiricalSt
 spectral exclusion (`no_eigenvalue_in_interval_of_im_empiricalStieltjes_lt`), single-row
 Hermitian perturbation stability (`abs_empiricalCDF_sub_le_of_offRowCol_eq`), and a non-degenerate
 product-measure random-matrix witness exercising `variance_empiricalStieltjes_le`,
-`measure_norm_empiricalStieltjes_sub_mean_ge_le`, and `measure_abs_empiricalCDF_sub_mean_ge_le`.
+`measure_norm_empiricalStieltjes_sub_mean_ge_le`, `measure_abs_empiricalCDF_sub_mean_ge_le`, and
+`measure_abs_eigCount_Icc_sub_mean_ge_le`.
 -/
 
 namespace CslibFrontierTests.Probability.RandomMatrix.StieltjesConcentrationTests
@@ -104,10 +105,12 @@ example :
     (isHermitian_hermitianOfRows vA) (isHermitian_hermitianOfRows vB) 0 hoff 2
 
 /-- Concrete non-degenerate `2 × 2` symmetric Rademacher product-measure witness exercising
-`variance_empiricalStieltjes_le`, `measure_norm_empiricalStieltjes_sub_mean_ge_le`, and
-`measure_abs_empiricalCDF_sub_mean_ge_le`: each lower-triangular row draws uniformly from two
-distinct rows (`±1` diagonal entries), yielding `Var(Re s_2(i)) + Var(Im s_2(i)) ≤ 1`,
-`P(‖s_2(i) - 𝔼 s_2(i)‖ ≥ 1) ≤ 4 exp(-1/2)`, and `P(|F_2(0) - 𝔼 F_2(0)| ≥ 1/2) ≤ 2 exp(-1)`. -/
+`variance_empiricalStieltjes_le`, `measure_norm_empiricalStieltjes_sub_mean_ge_le`,
+`measure_abs_empiricalCDF_sub_mean_ge_le`, and `measure_abs_eigCount_Icc_sub_mean_ge_le`: each
+lower-triangular row draws uniformly from two distinct rows (`±1` diagonal entries), yielding
+`Var(Re s_2(i)) + Var(Im s_2(i)) ≤ 1`, `P(‖s_2(i) - 𝔼 s_2(i)‖ ≥ 1) ≤ 4 exp(-1/2)`,
+`P(|F_2(0) - 𝔼 F_2(0)| ≥ 1/2) ≤ 2 exp(-1)`, and
+`P(|N_2([-1, 1]) - 𝔼 N_2([-1, 1])| ≥ 2) ≤ 2 exp(-1)`. -/
 example :
     let μ : ∀ r : Fin 2, Measure (HermitianRow ℝ r) := fun _ =>
       (1 / 2 : ℝ≥0∞) • Measure.dirac (fun _ => 0, (1 : ℝ)) +
@@ -116,11 +119,15 @@ example :
       empiricalStieltjes (isHermitian_smul_hermitianOfRows 1 v).eigenvalues Complex.I
     let F := fun v : ∀ r : Fin 2, HermitianRow ℝ r =>
       empiricalCDF (isHermitian_smul_hermitianOfRows 1 v).eigenvalues 0
+    let N := fun v : ∀ r : Fin 2, HermitianRow ℝ r =>
+      (eigCount (isHermitian_smul_hermitianOfRows 1 v).eigenvalues (Icc (-1 : ℝ) 1) : ℝ)
     variance (fun v => (S v).re) (Measure.pi μ) + variance (fun v => (S v).im) (Measure.pi μ) ≤ 1 ∧
       (Measure.pi μ).real {v | 1 ≤ ‖S v - ∫ w, S w ∂Measure.pi μ‖} ≤ 4 * Real.exp (-1 / 2) ∧
       (Measure.pi μ).real {v | (1 / 2 : ℝ) ≤ |F v - ∫ w, F w ∂Measure.pi μ|} ≤
+        2 * Real.exp (-1) ∧
+      (Measure.pi μ).real {v | (2 : ℝ) ≤ |N v - ∫ w, N w ∂Measure.pi μ|} ≤
         2 * Real.exp (-1) := by
-  intro μ S F
+  intro μ S F N
   have hprob : ∀ r : Fin 2, IsProbabilityMeasure (μ r) := fun r =>
     ⟨by
       simp only [μ, FunLike.coe_add, FunLike.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
@@ -132,11 +139,15 @@ example :
     (by decide) 1 (z := Complex.I) (by simp) (t := 1) (by norm_num)
   have hcdf := measure_abs_empiricalCDF_sub_mean_ge_le (𝕜 := ℝ) (m := 2) (μ := μ)
     (by decide) 1 0 (t := 1 / 2) (by norm_num)
-  refine ⟨?_, ?_, ?_⟩
+  have hcnt := measure_abs_eigCount_Icc_sub_mean_ge_le (𝕜 := ℝ) (m := 2) (μ := μ)
+    (by decide) 1 (-1) 1 (u := 2) (by norm_num)
+  refine ⟨?_, ?_, ?_, ?_⟩
   · simpa [S] using hvar
   · convert hst using 2
     norm_num
   · convert hcdf using 2
+    norm_num
+  · convert hcnt using 2
     norm_num
 
 end CslibFrontierTests.Probability.RandomMatrix.StieltjesConcentrationTests

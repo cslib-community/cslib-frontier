@@ -799,7 +799,10 @@ private theorem dhMultiSim_step_linear_bound_duplex_ready (F : DecodablePrimeOrd
       dhMultiSimK F descDecoder B p * (netR.query (.inr (.inr a))).length +
         dhMultiSimK F descDecoder B p := Nat.mul_succ _ _
   rw [hyeq]
-  refine ⟨hrep.trans (by unfold dhMultiSimK at *; nlinarith), ?_⟩
+  refine ⟨hrep.trans ?_, ?_⟩
+  · dsimp only [netR] at hmul hmuladd ⊢
+    unfold dhMultiSimK at *
+    omega
   simp only [dhMultiSimWordCodec_enc, encDhMultiSimState]
   dsimp only [encAssocList, netR, sid, v₀] at htbl' hsidQ hmwQ' hv0 hmul hmuladd ⊢
   clear hΔ hrel hrep sess0 hmwQ
@@ -1530,9 +1533,15 @@ private theorem polyBounded_dhMultiChGrowth (F : DecodablePrimeOrderGroupFamily)
       cases hdec : netR.queryDecoder.decode x.2 with
       | inl _ => simp [hdec]
       | inr q => cases q <;> simp [hdec]
+  have hmax : ComputableInPolyTime (fun x : PPTParam 2 × List Bool =>
+      max ((encSID (party.queryDecoder.decode x.2).2.ssid).length)
+        (match netR.queryDecoder.decode x.2 with
+        | .inr (.inr a) => (encSID (routedNetSID a)).length | _ => 0)) E encUnary :=
+    (ComputableInPolyTime.ite' (ComputableInPolyTime.unary_le' hs1 hs2) hs2 hs1).of_enc_eq fun x =>
+      by simp only [max_def, decide_eq_true_eq]
   have hfull : ComputableInPolyTime (fun x : PPTParam 2 × List Bool =>
-      dhMultiChGrowth F descDecoder sidDecoder x.1 x.2) E encUnary := by
-    unfold dhMultiChGrowth; fun_prop
+      dhMultiChGrowth F descDecoder sidDecoder x.1 x.2) E encUnary :=
+    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const 8) hmax) (.const 25)
   simpa only [encUnary_apply, List.length_replicate] using hfull.polyBounded_length
 
 private theorem dhMultiChallenge_state_step_le {SID : Type} [DecidableEq SID]
