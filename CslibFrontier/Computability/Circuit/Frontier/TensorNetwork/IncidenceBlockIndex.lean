@@ -195,34 +195,37 @@ private theorem exists_selectBlock (b : Block) (hnd : b.1.Nodup) (S : Finset (�
   rw [selectBlock, hu, chooseBy_membership, List.toFinset_filter]
   simpa using he
 
+private theorem selectBlock_mem_powersetCard (b : Block) (hnd : b.1.Nodup)
+    (r : Fin (b.1.length.choose b.2)) :
+    (selectBlock b r).toFinset ∈ b.1.toFinset.powersetCard b.2 := by
+  let w := unrankCombination b.1.length b.2 r.val
+  have hl : w.length = b.1.length := length_unrankCombination ..
+  have hs : (selectBlock b r).Sublist b.1 := by
+    have hs := selected_sublist [b] [r.val]
+    simpa [selected] using hs
+  apply mem_powersetCard.mpr
+  refine ⟨fun x hx => List.mem_toFinset.mpr (hs.subset (List.mem_toFinset.mp hx)), ?_⟩
+  rw [List.toFinset_card_of_nodup (hs.nodup hnd)]
+  change (List.map Prod.fst (List.filter Prod.snd (b.1.zip w))).length = _
+  rw [List.length_map]
+  have hc := count_true_unrankCombination r.isLt
+  change w.count true = b.2 at hc
+  rw [List.count_eq_countP, ← List.map_snd_zip hl.le] at hc
+  rw [← List.countP_eq_length_filter]
+  simpa [List.countP_map, Function.comp_def] using hc
+
 /-- The valid ranks identify exactly the subsets of the block of the specified size,
 with no multiplicity. The forward map uses the same `selectBlock` as the row and column. -/
 noncomputable def blockSubsetEquiv (b : Block) (hnd : b.1.Nodup) :
-    Fin (b.1.length.choose b.2) ≃ ↥(b.1.toFinset.powersetCard b.2) := by
+    Fin (b.1.length.choose b.2) ≃ ↥(b.1.toFinset.powersetCard b.2) :=
   let choose (r : Fin (b.1.length.choose b.2)) : ↥(b.1.toFinset.powersetCard b.2) :=
-    ⟨(selectBlock b r).toFinset, by
-      let w := unrankCombination b.1.length b.2 r.val
-      have hl : w.length = b.1.length := length_unrankCombination ..
-      have hs : (selectBlock b r).Sublist b.1 := by
-        have hs := selected_sublist [b] [r.val]
-        simpa [selected] using hs
-      apply mem_powersetCard.mpr
-      refine ⟨fun x hx => List.mem_toFinset.mpr (hs.subset (List.mem_toFinset.mp hx)), ?_⟩
-      rw [List.toFinset_card_of_nodup (hs.nodup hnd)]
-      change (List.map Prod.fst (List.filter Prod.snd (b.1.zip w))).length = _
-      rw [List.length_map]
-      have hc := count_true_unrankCombination r.isLt
-      change w.count true = b.2 at hc
-      rw [List.count_eq_countP, ← List.map_snd_zip hl.le] at hc
-      rw [← List.countP_eq_length_filter]
-      simpa [List.countP_map, Function.comp_def] using hc⟩
-  apply Equiv.ofBijective choose
-  apply (Fintype.bijective_iff_surjective_and_card choose).mpr
-  constructor
-  · intro S
-    obtain ⟨r, hr, he⟩ := exists_selectBlock b hnd S S.property
-    exact ⟨⟨r, hr⟩, Subtype.ext he⟩
-  · simp [Fintype.card_coe, card_powersetCard, List.toFinset_card_of_nodup hnd]
+    ⟨(selectBlock b r).toFinset, selectBlock_mem_powersetCard b hnd r⟩
+  Equiv.ofBijective choose <|
+    (Fintype.bijective_iff_surjective_and_card choose).mpr
+      ⟨fun S => by
+        obtain ⟨r, hr, he⟩ := exists_selectBlock b hnd S S.property
+        exact ⟨⟨r, hr⟩, Subtype.ext he⟩,
+       by simp [Fintype.card_coe, card_powersetCard, List.toFinset_card_of_nodup hnd]⟩
 
 @[simp] theorem coe_blockSubsetEquiv (b : Block) (hnd : b.1.Nodup)
     (r : Fin (b.1.length.choose b.2)) :

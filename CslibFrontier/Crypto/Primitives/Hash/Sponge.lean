@@ -14,11 +14,11 @@ public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 # The sponge construction
 
 The sponge construction ([BertoniDaemenPeetersVanAssche2008]; [KatzLindell2020], Section 7.3.3
-and Construction 7.6) builds a hash function from a single unkeyed permutation `P` on an
-`ℓ`-bit state split into a rate part of `r` bits and a capacity part of `c` bits, `r + c = ℓ`.
-Starting from the all-zero state, each `r`-bit message block is added (XORed) into the rate part
-and the state is permuted (*absorbing*); afterwards the hash outputs part of the state, permutes,
-and repeats (*squeezing*).
+and Construction 7.6, locator not verified) builds a hash function from a single unkeyed
+permutation `P` on an `ℓ`-bit state split into a rate part of `r` bits and a capacity part of `c`
+bits, `r + c = ℓ`. Starting from the all-zero state, each `r`-bit message block is added (XORed)
+into the rate part and the state is permuted (*absorbing*); afterwards the hash outputs part of the
+state, permutes, and repeats (*squeezing*).
 
 The executable definitions and deterministic collision implications only apply `P`; they do not
 use its inverse or injectivity. Their parameter is therefore the underlying state function
@@ -28,47 +28,50 @@ Keccak transformation need no unnecessary inverse wrapper.
 We write the state as a pair `(rate, capacity) : R × C`, with the rate part `R` an additive group
 (for bits, `BitString r`, where `+` is exclusive or). This is the source's `ℓ`-bit state with
 `y ⊕ (m ‖ 0^c)` read as `(y.1 + m, y.2)`. Each squeezing step outputs `out y` for an arbitrary
-output map `out`; Construction 7.6 takes the first `v` bits of the state, and the results below
-hold for every `out`.
+output map `out`; Construction 7.6 (locator not verified) takes the first `v` bits of the state,
+and the results below hold for every `out`.
 
-Theorem 7.7 bounds the collision probability when `P` is a random permutation by splitting
-collisions into three bad events on the attacker's permutation queries (Claim 7.8). We prove the
-deterministic core of Claim 7.8 for permutation queries: if two distinct block sequences have
-equal first output, then among the permutation inputs evaluated while hashing them either two
-distinct inputs have images with equal output (event E1), some image has zero capacity part
-(event E2), or two distinct inputs have images with equal capacity part (event E3). Inverse
-queries and the probability bound of Claim 7.9 are not formalized here. Conversely, a collision
-in the capacity part always extends to a full collision, which is why the capacity governs
-security; we use this to solve [KatzLindell2020], Exercise 7.26.
+Theorem 7.7 (locator not verified) bounds the collision probability when `P` is a random
+permutation by splitting collisions into three bad events on the attacker's permutation queries
+(Claim 7.8, locator not verified). We prove the deterministic core of Claim 7.8 (locator not
+verified) for permutation queries: if two distinct block sequences have equal first output, then
+among the permutation inputs evaluated while hashing them either two distinct inputs have images
+with equal output (event E1), some image has zero capacity part (event E2), or two distinct inputs
+have images with equal capacity part (event E3). Inverse queries and the probability bound of
+Claim 7.9 (locator not verified) are not formalized here. Conversely, a collision in the capacity
+part always extends to a full collision, which is why the capacity governs security; we use this to
+solve [KatzLindell2020], Exercise 7.26 (locator not verified).
 
 ## Main definitions
 
 * `Cslib.Crypto.Sponge.absorb`, `Cslib.Crypto.Sponge.squeeze`,
   `Cslib.Crypto.Sponge.hashBlocks`: the absorbing and squeezing phases on block sequences.
-* `Cslib.Crypto.Sponge.hash`: the hash of Construction 7.6, on the padding `m ↦ m ‖ 1 ‖ 0^*`
-  (`Cslib.BitString.pad10star`) parsed into `r`-bit blocks (`Cslib.BitString.toBlocks`).
+* `Cslib.Crypto.Sponge.hash`: the hash of Construction 7.6 (locator not verified), on the padding
+  `m ↦ m ‖ 1 ‖ 0^*` (`Cslib.BitString.pad10star`) parsed into `r`-bit blocks
+  (`Cslib.BitString.toBlocks`).
 * `Cslib.Crypto.Sponge.IsInput`: the permutation inputs evaluated while absorbing.
 * `Cslib.Crypto.Sponge.ImageCollision`, `Cslib.Crypto.Sponge.ZeroCapacity`: the bad events of
-  Claim 7.8 on a set of evaluated permutation inputs.
+  Claim 7.8 (locator not verified) on a set of evaluated permutation inputs.
 
 ## Main results
 
 * `Cslib.Crypto.Sponge.badEvent_of_hash_eq`: every collision between distinct messages triggers
   one of the events E1, E2, E3 among the evaluated permutation inputs (Claim 7.8, forward
-  queries).
+  queries, locator not verified).
 * `Cslib.Crypto.Sponge.take_squeeze`, `take_hashBlocks`: requesting more squeezing blocks
   preserves every earlier block.
 * `Cslib.Crypto.Sponge.hash_eq_of_capacity_eq`: a capacity collision between equal-length
   full-block messages extends to a hash collision.
 * `Cslib.Crypto.Sponge.hash_prodCongr_collision`: a permutation that acts separately on the rate
-  and capacity parts gives an explicit collision ([KatzLindell2020], Exercise 7.26).
+  and capacity parts gives an explicit collision ([KatzLindell2020], Exercise 7.26, locator not
+  verified).
 
 ## References
 
 * [G. Bertoni, J. Daemen, M. Peeters, G. Van Assche, *On the Indifferentiability of the Sponge
   Construction*][BertoniDaemenPeetersVanAssche2008]
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Section 7.3.3,
-  Construction 7.6, Theorem 7.7, Claim 7.8 and Exercise 7.26.
+  Construction 7.6, Theorem 7.7, Claim 7.8 and Exercise 7.26 (locator not verified).
 -/
 
 public section
@@ -163,15 +166,15 @@ theorem isInput_concat (P : R × C → R × C) (a : List R) (m : R) :
   ⟨a, m, [], rfl, rfl⟩
 
 /-- Two distinct inputs in `Q` whose images under `P` agree under `f`. With `f = out` this is
-event E1 of [KatzLindell2020], Claim 7.8; with `f = Prod.snd` (the capacity part) it is
-event E3. -/
+event E1 of [KatzLindell2020], Claim 7.8 (locator not verified); with `f = Prod.snd` (the capacity
+part) it is event E3. -/
 @[expose]
 def ImageCollision {D : Type*} (P : R × C → R × C) (f : R × C → D)
     (Q : R × C → Prop) : Prop :=
   ∃ x x', Q x ∧ Q x' ∧ x ≠ x' ∧ f (P x) = f (P x')
 
 /-- Some input in `Q` whose image under `P` has zero capacity part: event E2 of
-[KatzLindell2020], Claim 7.8. -/
+[KatzLindell2020], Claim 7.8 (locator not verified). -/
 @[expose]
 def ZeroCapacity (P : R × C → R × C) (Q : R × C → Prop) : Prop :=
   ∃ x, Q x ∧ (P x).2 = 0
@@ -218,11 +221,11 @@ theorem capacityCollision_or_zeroCapacity (P : R × C → R × C) :
     · exact Or.inl ⟨_, _, Or.inl (isInput_concat P a m), Or.inr (isInput_concat P a' m'), hx,
         by simpa using h⟩
 
-/-- **Claim 7.8 for forward queries** ([KatzLindell2020], Section 7.3.3): if two distinct
-nonempty block sequences have equal first output, then among the permutation inputs evaluated
-while absorbing them, event E1 (two distinct inputs whose images have equal output), event E2
-(an image with zero capacity part) or event E3 (two distinct inputs whose images have equal
-capacity part) occurs. -/
+/-- **Claim 7.8 for forward queries** ([KatzLindell2020], Section 7.3.3, locator not verified):
+if two distinct nonempty block sequences have equal first output, then among the permutation inputs
+evaluated while absorbing them, event E1 (two distinct inputs whose images have equal output),
+event E2 (an image with zero capacity part) or event E3 (two distinct inputs whose images have
+equal capacity part) occurs. -/
 theorem badEvent_of_out_eq (P : R × C → R × C) (out : R × C → O) {ms ms' : List R}
     (hms : ms ≠ []) (hms' : ms' ≠ []) (hne : ms ≠ ms')
     (h : out (absorb P ms) = out (absorb P ms')) :
@@ -261,18 +264,19 @@ open BitString
 
 variable {r c : ℕ} {O : Type*}
 
-/-- The sponge hash of Construction 7.6 with `k` squeezing outputs: pad the message with
-`pad10star`, parse it into `r`-bit blocks and run `hashBlocks`. The output is the list
-`[h₁, …, h_k]`; with `out` the first `v` bits of the state, its flattening is `h₁ ‖ ⋯ ‖ h_k`. -/
+/-- The sponge hash of Construction 7.6 ([KatzLindell2020], locator not verified) with `k`
+squeezing outputs: pad the message with `pad10star`, parse it into `r`-bit blocks and run
+`hashBlocks`. The output is the list `[h₁, …, h_k]`; with `out` the first `v` bits of the state,
+its flattening is `h₁ ‖ ⋯ ‖ h_k`. -/
 @[expose]
 def hash (P : BitString r × BitString c → BitString r × BitString c)
     (out : BitString r × BitString c → O)
     (k : ℕ) (msg : List Bool) : List O :=
   hashBlocks P out k (toBlocks r (pad10star r msg))
 
-/-- **Claim 7.8 for forward queries, on messages**: a collision between distinct messages
-triggers event E1, E2 or E3 among the permutation inputs evaluated while absorbing their padded
-block sequences. -/
+/-- **Claim 7.8 for forward queries, on messages** ([KatzLindell2020], Section 7.3.3, locator not
+verified): a collision between distinct messages triggers event E1, E2 or E3 among the permutation
+inputs evaluated while absorbing their padded block sequences. -/
 theorem badEvent_of_hash_eq (hr : 0 < r)
     (P : BitString r × BitString c → BitString r × BitString c)
     (out : BitString r × BitString c → O) (k : ℕ) {msg msg' : List Bool} (hne : msg ≠ msg')
@@ -306,11 +310,11 @@ theorem hash_eq_of_capacity_eq (hr : 0 < r)
   simp only [hash, hashBlocks, toBlocks_pad10star_append_ofFn hr hu,
     toBlocks_pad10star_append_ofFn hr hu', absorb_eq_of_capacity_eq P h]
 
-/-- **Exercise 7.26** ([KatzLindell2020], Section 7.3.3): if the permutation acts separately on
-the rate and capacity parts, `P = S × T`, the capacity part after absorbing never depends on the
-message, so the one-block messages `0^r` and `1^r` already have equal capacity part and extend
-to an explicit collision. (The exercise's `P = S₁ ‖ ⋯ ‖ S₈` with `r = c = 4n` is such a
-product.) -/
+/-- **Exercise 7.26** ([KatzLindell2020], Section 7.3.3, locator not verified): if the permutation
+acts separately on the rate and capacity parts, `P = S × T`, the capacity part after absorbing
+never depends on the message, so the one-block messages `0^r` and `1^r` already have equal capacity
+part and extend to an explicit collision. (The exercise's `P = S₁ ‖ ⋯ ‖ S₈` with `r = c = 4n` is
+such a product.) -/
 theorem hash_prodCongr_collision (hr : 0 < r) (S : Equiv.Perm (BitString r))
     (T : Equiv.Perm (BitString c)) (m : BitString r) (out : BitString r × BitString c → O)
     (k : ℕ) :

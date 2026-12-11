@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Matrix.Permanent.Gadget
+public import CslibFrontier.Foundations.Data.Matrix.Permanent
 
 /-!
 # Goldreich's clause gadget for the permanent

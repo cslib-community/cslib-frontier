@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineWordComparison
 public import CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -101,6 +100,59 @@ noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := d
     (BitString.sampleList (max p.labelingWidth (max p.quotientWidth p.pointWidth)))
   binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
     checkLabeling checkQuotient a tape
+
+/-- Equal affine data and equal subchecks at the supplied arguments give the same verifier
+program, even when the instance families have different index types. -/
+theorem binaryAffineRandomCheck_congr {β : Type}
+    (prepare' : β → BinaryAffineVerifierInput)
+    (checkLabeling' checkQuotient' : β × List Bool → WordOracleComp Op Bool)
+    {a : α} {b : β} (hprepare : prepare a = prepare' b)
+    (hlabeling : ∀ tape, checkLabeling (a, tape) = checkLabeling' (b, tape))
+    (hquotient : ∀ tape, checkQuotient (a, tape) = checkQuotient' (b, tape)) :
+    binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare
+        checkLabeling checkQuotient a =
+      binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare'
+        checkLabeling' checkQuotient' b := by
+  simp only [binaryAffineRandomCheck, binaryAffineCheckOnTape, hprepare, hlabeling, hquotient]
+
+/-- The verifier charges for one shared tape and for both subchecks, the ordered labels, and
+three comparison and quotient queries. Each external query pays the same word price. -/
+theorem isCostBounded_binaryAffineRandomCheck (a : α) (coinCost : ℕ → ℕ)
+    (queryCost qLabel qQuotient : ℕ)
+    (hlabel : ∀ tape, OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (checkLabeling (a, tape)) (qLabel * queryCost))
+    (hquotient : ∀ tape, OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (checkQuotient (a, tape)) (qQuotient * queryCost)) :
+    let p := prepare a
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare
+        checkLabeling checkQuotient a)
+      (max p.labelingWidth (max p.quotientWidth p.pointWidth) * coinCost 1 +
+        (qLabel + qQuotient + p.slots.length + 3) * queryCost) := by
+  intro p
+  dsimp only [binaryAffineRandomCheck]
+  rw [ProbOracleComp.sample_eq_liftLeft]
+  refine ((BitString.isCostBounded_sampleList coinCost _).liftLeft
+    (fun _ => le_rfl)).bind fun tape => ?_
+  have htail : OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+        checkLabeling checkQuotient a tape)
+      (qLabel * queryCost + (qQuotient * queryCost + 2 * queryCost +
+        (p.slots.length + 1) * queryCost)) := by
+    dsimp only [binaryAffineCheckOnTape]
+    refine (hlabel (tape.take p.labelingWidth)).bind fun acceptsLabeling => ?_
+    cases acceptsLabeling
+    · exact .pure _ _
+    · refine ((p.evaluationInput tape).isCostBounded_checkVanishing coinCost queryCost
+        comparisonChannel quotientChannel (hquotient (tape.take p.quotientWidth))).bind
+          fun acceptsVanishing => ?_
+      cases acceptsVanishing
+      · exact .pure _ _
+      · exact (p.comparisonInput tape).isCostBounded_check coinCost queryCost labelChannel
+          comparisonChannel
+  exact htail.mono (by
+    simp only [Nat.add_mul, Nat.one_mul]
+    omega)
 
 private theorem fieldOfBits_getD_labels {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
     {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F)
@@ -190,53 +242,7 @@ theorem run_binaryAffineRandomCheck (a : α) (reply : Op × List Bool → List B
         rw [Bool.and_eq_true]
         exact ⟨fun h => Bool.noConfusion h, fun h => (hproduct (of_decide_eq_true h.1)).elim⟩
 
-private theorem isOraclePPTOn_binaryAffineCheckOnTape [DecidableEq Op] [Finite Op]
-    {encIn : α ↪ List Bool}
-    (hprepare : ComputableInPolyTime prepare encIn BinaryAffineVerifierInput.enc)
-    (hlabeling : IsOraclePPTOn (encProd encIn encBits) encBool checkLabeling)
-    (hquotient : IsOraclePPTOn (encProd encIn encBits) encBool checkQuotient) :
-    IsOraclePPTOn (encProd encIn encBits) encBool
-      (fun p => binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel
-        prepare checkLabeling checkQuotient p.1 p.2) := by
-  let encTape := encProd encIn encBits
-  have hp := hprepare.comp (fst encIn encBits)
-  have htape := snd encIn encBits
-  have hmod := BinaryAffineVerifierInput.enc_modulusTail_polyTime hp
-  have hlabelPrefix : ComputableInPolyTime
-      (fun p : α × List Bool => (p.1, p.2.take (prepare p.1).labelingWidth)) encTape encTape :=
-    (fst _ _).prod (bitsTakeWithInput htape
-      (BinaryAffineVerifierInput.enc_labelingWidth_polyTime hp))
-  have hquotPrefix : ComputableInPolyTime
-      (fun p : α × List Bool => (p.1, p.2.take (prepare p.1).quotientWidth)) encTape encTape :=
-    (fst _ _).prod (bitsTakeWithInput htape
-      (BinaryAffineVerifierInput.enc_quotientWidth_polyTime hp))
-  have heval : ComputableInPolyTime
-      (fun p : α × List Bool => (prepare p.1).evaluationInput p.2)
-      encTape BinaryEvaluationInput.enc :=
-    BinaryEvaluationInput.enc_mk_polyTime hmod
-      (BinaryAffineVerifierInput.enc_pointWidth_polyTime hp)
-      (BinaryAffineVerifierInput.enc_roots_polyTime hp) htape
-  have hvanish := BinaryEvaluationInput.isOraclePPTOn_checkVanishing
-    comparisonChannel quotientChannel heval (hquotient.preprocess hquotPrefix)
-  have htable : ComputableInPolyTime
-      (fun p : α × List Bool => powerMulTable ((prepare p.1).modulusTail ++ [true]))
-      encTape encTable := by fun_prop
-  have hcompareInput : ComputableInPolyTime
-      (fun p : α × List Bool => (prepare p.1).comparisonInput p.2)
-      encTape AffineWordComparison.enc :=
-    AffineWordComparison.enc_mk_polyTime hmod htable
-      (BinaryAffineVerifierInput.enc_slots_polyTime hp)
-      (BinaryAffineVerifierInput.enc_terms_polyTime hp)
-      (BinaryEvaluationInput.computableInPolyTime_address.comp heval)
-  unfold binaryAffineCheckOnTape
-  refine IsOraclePPTOn.bind_with (hlabeling.preprocess hlabelPrefix) ?_
-  refine IsOraclePPTOn.cond (snd _ _) ?_ (by fun_prop)
-  refine IsOraclePPTOn.bind_with (hvanish.preprocess (fst _ _)) ?_
-  have hkeep := (fst encTape encBool).comp (fst (encProd encTape encBool) encBool)
-  have hword := AffineWordComparison.isOraclePPTOn_check labelChannel comparisonChannel
-  exact IsOraclePPTOn.cond (snd _ _)
-    ((hword.preprocess hcompareInput).preprocess hkeep) (by fun_prop)
-
+open scoped BinaryAffineVerifierInput BinaryEvaluationInput AffineWordComparison in
 /-- Strict oracle polynomial time charges for tape generation, field arithmetic and all bounded
 reply reads. The two supplied verifiers are certified on pairs of the input and a tape prefix. -/
 theorem isOraclePPTOn_binaryAffineRandomCheck [DecidableEq Op] [Finite Op] {encIn : α ↪ List Bool}
@@ -246,13 +252,18 @@ theorem isOraclePPTOn_binaryAffineRandomCheck [DecidableEq Op] [Finite Op] {encI
     IsOraclePPTOn encIn encBool
       (binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare
         checkLabeling checkQuotient) := by
-  have hl := BinaryAffineVerifierInput.enc_labelingWidth_polyTime hprepare
-  have hq := BinaryAffineVerifierInput.enc_quotientWidth_polyTime hprepare
-  have hx := BinaryAffineVerifierInput.enc_pointWidth_polyTime hprepare
-  have hwidth := unary_max.comp (hl.prod (unary_max.comp (hq.prod hx)))
-  exact IsOraclePPTOn.bind_with (hwidth.sampleList).isOraclePPTOn
-    (isOraclePPTOn_binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel
-      prepare checkLabeling checkQuotient hprepare hlabeling hquotient)
+  have _ : ComputableInPolyTime
+      (fun x : BinaryAffineVerifierInput × List Bool => x.1.evaluationInput x.2)
+      (encProd BinaryAffineVerifierInput.enc encBits) BinaryEvaluationInput.enc := by
+    realize_ppt [BinaryAffineVerifierInput.evaluationInput]
+  have _ : IsOraclePPTOn (encProd encIn encBits) encBool (fun x : α × List Bool =>
+      ((prepare x.1).evaluationInput x.2).checkVanishing comparisonChannel quotientChannel
+        (checkQuotient (x.1, x.2.take (prepare x.1).quotientWidth))) :=
+    BinaryEvaluationInput.isOraclePPTOn_checkVanishing comparisonChannel quotientChannel
+      (by realize_ppt) (hquotient.preprocess (by realize_ppt))
+  have _ := AffineWordComparison.isOraclePPTOn_check labelChannel comparisonChannel
+  realize_ppt [binaryAffineRandomCheck, binaryAffineCheckOnTape,
+    BinaryAffineVerifierInput.comparisonInput]
 
 end
 

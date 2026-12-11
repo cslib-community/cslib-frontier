@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -56,8 +56,7 @@ theorem two_rpow_le_two_rpow_mul_of_le_mul_add {δ : ℝ} {n m c : ℕ}
     (2 : ℝ) ^ (δ * n) ≤ 2 ^ (δ * c) * 2 ^ (c * δ * m) := by
   rw [← Real.rpow_add (by norm_num)]
   refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-  have : (n : ℝ) ≤ c * m + c := by exact_mod_cast hn
-  nlinarith
+  cast_nlinarith
 
 /-- An additive linear bound on a natural parameter rescales its exponential rate, with the
 additive part absorbed by a natural ceiling constant. -/
@@ -176,8 +175,7 @@ theorem power_reduction_envelope_le {x y R q r : ℝ} {C d e : ℕ}
   have hq := Real.rpow_le_rpow_of_exponent_le hx (le_max_left q r)
   have hr := Real.rpow_le_rpow_of_exponent_le hx (le_max_right q r)
   have hceil := Nat.le_ceil R
-  push_cast
-  nlinarith [mul_le_mul_of_nonneg_left hq (show 0 ≤ (C : ℝ) * (e + 1) by positivity),
+  cast_nlinarith [mul_le_mul_of_nonneg_left hq (show 0 ≤ (C : ℝ) * (e + 1) by positivity),
     mul_le_mul_of_nonneg_left hr hR,
     mul_le_mul_of_nonneg_right hceil (show 0 ≤ x ^ max q r by positivity)]
 

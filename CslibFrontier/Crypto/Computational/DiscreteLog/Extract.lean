@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Discrete-logarithm extraction from two linear relations
@@ -95,13 +93,11 @@ theorem computableInPolyTime_extractNat {α : Type} {input : α ↪ List Bool}
       input encNat := by
   have hq : ComputableInPolyTime (fun a => F.order (d a)) input encNat :=
     F.computableInPolyTime_order.comp hd
-  have hdiff {x y : α → ℕ} (hx : ComputableInPolyTime x input encNat)
-      (hy : ComputableInPolyTime y input encNat) :
-      ComputableInPolyTime
-        (fun a => (x a % F.order (d a) + F.order (d a) - y a % F.order (d a)) % F.order (d a))
-        input encNat :=
-    .binary_mod' (.binary_sub' (.binary_add' (.binary_mod' hx hq) hq) (.binary_mod' hy hq)) hq
-  exact .binary_mod' (.binary_mul' (.binary_powMod (hdiff hc hc') (.binary_sub' hq (.const 2))
-    hq fun a => (F.prime_order (d a)).pos) (hdiff hz hz')) hq
+  have _ : ComputableInPolyTime
+      (fun a => ((c a % F.order (d a) + F.order (d a) - c' a % F.order (d a)) % F.order (d a)) ^
+        (F.order (d a) - 2) % F.order (d a)) input encNat :=
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) hq
+      fun a => (F.prime_order (d a)).pos
+  realize_ppt [extractNat]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontierTests.DataStructure.ResizableSuccinctWhpBlockPool
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
+import Mathlib.Tactic.IntervalCases
 
 /- Tests for `LargeBlockPoolMetaProg.OwnerOf` and `LargeBlockPoolMetaProg.TopClean`. -/
 
@@ -137,7 +138,7 @@ public theorem realizesBounded_topCleanThenCount :
     rw [hst] at htc hrep'
     first
     | exact ⟨bp, hval, hfr, hrep, hcv, hcap⟩
-    | exact ⟨bp', hval, ft.symm ▸ hfr, hrep', htc.1, hb_lt⟩
+    | exact ⟨bp', hval, ft.symm ▸ hfr, hrep', htc.coreValid, hb_lt⟩
 
 private theorem native_ownerOf_hd :
     ∀ i : Fin 14, Fits 14 (WordEncoding.encode (popTestLayout, 0) i) := fun i => by

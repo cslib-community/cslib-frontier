@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexParityWords
-public import CslibFrontier.Foundations.GroupTheory.Perm.ListColorPath
+public import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!

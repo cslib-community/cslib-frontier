@@ -13,12 +13,11 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 public import CslibFrontier.Logics.Propositional.Tseitin
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.MvPolynomial.CommRing
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.RingTheory.MvPolynomial.Basic
@@ -134,12 +133,7 @@ theorem juntaPoly_def (pos neg : Finset σ) :
 /-- Total degree of `juntaPoly pos neg` is at most `#pos + #neg`. -/
 theorem totalDegree_juntaPoly_le (pos neg : Finset σ) :
     (juntaPoly pos neg : MvPolynomial σ R).totalDegree ≤ #pos + #neg := by
-  rw [juntaPoly_def]
-  refine (totalDegree_mul _ _).trans (add_le_add ?_ ?_)
-  · simpa using totalDegree_finsetProd_le_card_mul (s := pos)
-      (f := fun v => (X v : MvPolynomial σ R)) (d := 1) fun v _ => totalDegree_X_le v
-  · simpa using totalDegree_finsetProd_le_card_mul (s := neg)
-      (f := fun w => (1 - X w : MvPolynomial σ R)) (d := 1) fun w _ => totalDegree_one_sub_X_le w
+  total_degree [juntaPoly_def]
 
 /-- On `{0, 1}` assignments, `juntaPoly pos neg` is `1` when `pos` are `true` and `neg` are
 `false`, and `0` otherwise. -/
@@ -199,13 +193,8 @@ theorem degree_def (t : Term σ R) :
 /-- The formal degree bounds the total degree of a Sherali–Adams term. -/
 theorem totalDegree_toPoly_le (t : Term σ R) : t.toPoly.totalDegree ≤ t.degree := by
   rw [toPoly_def, degree_def]
-  refine (totalDegree_mul _ _).trans (add_le_add ?_ ?_)
-  · refine (totalDegree_mul _ _).trans ?_
-    rw [totalDegree_C, zero_add]
-    exact totalDegree_juntaPoly_le t.pos t.neg
-  · cases h : t.factor with
-    | none => simp
-    | some f => simp
+  have := totalDegree_juntaPoly_le (R := R) t.pos t.neg
+  cases t.factor <;> simp only [Option.elim_none, Option.elim_some, id_eq] <;> total_degree
 
 end Term
 
@@ -980,8 +969,7 @@ theorem refutableInDegree_of_not_satisfiable [IsStrictOrderedRing R] [Fintype σ
   have hid : -juntaPoly (R := R) pos neg =
       juntaPoly (R := R) pos neg * c.toIneq.toPoly +
         ∑ l ∈ c.toFinset, -(juntaPoly (R := R) pos neg * (bif l.2 then X l.1 else 1 - X l.1)) := by
-    rw [Clause.toPoly_toIneq, mul_sub, mul_sum, sum_neg_distrib, mul_one]
-    ring
+    sum_ring [Clause.toPoly_toIneq, sum_neg_distrib]
   rw [hid]
   exact decomp_add (decomp_juntaPoly_mul_clause hc hdisj hcard) (decomp_sum c.toFinset _ hl_kill)
 
@@ -1021,19 +1009,6 @@ private theorem litNegPoly_add_litNegPoly_not (v : σ) :
     (litNegPoly (R := R) (v, true)) + litNegPoly (v, false) = 1 := by
   simp only [litNegPoly, ↓reduceIte, Bool.false_eq_true]
   ring
-
-private theorem totalDegree_litNegPoly_le (l : Literal σ) :
-    (litNegPoly (R := R) l).totalDegree ≤ 1 := by
-  cases h : l.2 <;> simp only [litNegPoly, h, Bool.false_eq_true, ↓reduceIte]
-  · exact totalDegree_X_le l.1
-  · exact totalDegree_one_sub_X_le l.1
-
-private theorem totalDegree_prod_litNegPoly_le (T : Finset (Literal σ)) :
-    (∏ l ∈ T, litNegPoly (R := R) l).totalDegree ≤ #T := by
-  refine (totalDegree_finsetProd _ _).trans ?_
-  calc ∑ l ∈ T, (litNegPoly (R := R) l).totalDegree
-      ≤ ∑ _ ∈ T, 1 := sum_le_sum fun l _ => totalDegree_litNegPoly_le l
-    _ = #T := by simp
 
 private theorem exists_junta_of_nonTaut (S : Finset (Literal σ))
     (htaut : ¬ ∃ v : σ, (v, true) ∈ S ∧ (v, false) ∈ S) :
@@ -1121,19 +1096,7 @@ private theorem taut_prod_deg [DecidableEq σ] {S : Finset (Literal σ)} {v : σ
     (hv1 : (v, true) ∈ S) (hv2 : (v, false) ∈ S) {w : ℕ} (hSw : #S ≤ w) :
     ((-(∏ l ∈ (S.erase (v, true)).erase (v, false), litNegPoly (R := R) l)) *
         (X v ^ 2 - X v)).totalDegree ≤ w := by
-  let S' := (S.erase (v, true)).erase (v, false)
-  have h1 : (-(∏ l ∈ S', litNegPoly (R := R) l)).totalDegree ≤ #S' := by
-    rw [totalDegree_neg]
-    exact totalDegree_prod_litNegPoly_le S'
-  have h2 := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) v
-  have hcard := card_erase_compl_pair hv1 hv2
-  calc ((-(∏ l ∈ S', litNegPoly (R := R) l)) * (X v ^ 2 - X v)).totalDegree
-      ≤ (-(∏ l ∈ S', litNegPoly (R := R) l)).totalDegree +
-          (X v ^ 2 - X v : MvPolynomial σ R).totalDegree :=
-        totalDegree_mul _ _
-    _ ≤ #S' + 2 := add_le_add h1 h2
-    _ = #S := hcard
-    _ ≤ w := hSw
+  total_degree [litNegPoly, card_erase_compl_pair hv1 hv2]
 
 end ResolutionHelpers
 
@@ -1173,12 +1136,7 @@ private theorem decomp_prod_litNegPoly_mul_lit {φ : CNF σ} {w : ℕ}
       cases b <;> simp [litNegPoly] <;> ring
     have hdeg1 : ((∏ l ∈ S₁.erase a', litNegPoly (R := R) l) *
         (X a'.1 ^ 2 - X a'.1)).totalDegree ≤ w := by
-      refine (totalDegree_mul _ _).trans ?_
-      have h_er := (totalDegree_prod_litNegPoly_le (R := R) (S₁.erase a')).trans
-        (by rw [card_erase_of_mem ha'])
-      have hax := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) a'.1
-      have hpos : 1 ≤ #S₁ := card_pos.2 ⟨a', ha'⟩
-      omega
+      total_degree [litNegPoly, card_erase_of_mem ha', card_pos.2 ⟨a', ha'⟩]
     rw [hprod1]
     exact SheraliAdams.decomp_add (prod_litNegPoly_decomp S₁ (by omega))
       (SheraliAdams.decomp_eqTerm _ a'.1 hdeg1)
@@ -1244,16 +1202,8 @@ private theorem decomp_negJunta_mul_clause {φ : CNF σ} {w : ℕ} {c : Clause �
       ring
     have hdeg : (((-(∏ l ∈ S', litNegPoly (R := R) l)) * c.toIneq.toPoly) *
         (X v ^ 2 - X v)).totalDegree ≤ w + 1 := by
-      have h1 : (-(∏ l ∈ S', litNegPoly (R := R) l)).totalDegree ≤ #S' := by
-        rw [totalDegree_neg]
-        exact totalDegree_prod_litNegPoly_le S'
-      have h2 := Ineq.totalDegree_toPoly_le (R := R) c.toIneq
-      have h3 := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) v
       have hcard : #S' + 2 = #c.toFinset := card_erase_compl_pair hv1 hv2
-      have hcw' : #c.toFinset ≤ w := hcw
-      have h12 : (-(∏ l ∈ S', litNegPoly (R := R) l) * c.toIneq.toPoly).totalDegree ≤ #S' + 1 :=
-        (totalDegree_mul _ _).trans (add_le_add h1 h2)
-      exact (totalDegree_mul _ _).trans (by omega)
+      total_degree [litNegPoly, Ineq.totalDegree_toPoly_le, Clause.width]
     rw [hid]
     exact SheraliAdams.decomp_eqTerm _ v hdeg
   · obtain ⟨pos, neg, hdisj, hcard, hprod⟩ :=
@@ -1286,12 +1236,7 @@ private theorem decomp_neg_negJunta_mul_lit {φ : CNF σ} {w : ℕ} {c : Clause 
     rcases l with ⟨v, _ | _⟩ <;> simp [litNegPoly] <;> ring
   have hdeg : ((∏ l' ∈ c.toFinset.erase l, litNegPoly (R := R) l') *
       (X l.1 ^ 2 - X l.1)).totalDegree ≤ w + 1 := by
-    have h1 := (totalDegree_prod_litNegPoly_le (R := R) (c.toFinset.erase l)).trans
-      (by rw [card_erase_of_mem hl])
-    have h2 := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) l.1
-    have hpos : 1 ≤ #c.toFinset := card_pos.2 ⟨l, hl⟩
-    have hcw' : #c.toFinset ≤ w := hcw
-    exact (totalDegree_mul _ _).trans (by omega)
+    total_degree [litNegPoly, card_erase_of_mem hl, card_pos.2 ⟨l, hl⟩, Clause.width]
   rw [hid]
   exact SheraliAdams.decomp_eqTerm _ l.1 hdeg
 
@@ -1301,8 +1246,7 @@ private theorem decomp_negJunta_of_mem {φ : CNF σ} {w : ℕ} {c : Clause σ} (
   have hid_eq : -negJuntaPoly (R := R) c =
       negJuntaPoly c * c.toIneq.toPoly +
         ∑ l ∈ c.toFinset, -(negJuntaPoly c * (bif l.2 then X l.1 else 1 - X l.1)) := by
-    rw [Clause.toPoly_toIneq, mul_sub, mul_sum, sum_neg_distrib, mul_one]
-    ring
+    sum_ring [Clause.toPoly_toIneq, sum_neg_distrib]
   rw [hid_eq]
   exact SheraliAdams.decomp_add (decomp_negJunta_mul_clause hc hcw)
     (SheraliAdams.decomp_sum c.toFinset _ fun _ hl => decomp_neg_negJunta_mul_lit hcw hl)
@@ -1322,13 +1266,7 @@ private theorem decomp_neg_litNegPoly_mul {φ : CNF σ} {w : ℕ} {a : Literal �
         rcases a with ⟨v, _ | _⟩ <;> simp [litNegPoly] <;> ring
       have hdeg : ((-(∏ l ∈ c.toFinset.erase a, litNegPoly (R := R) l)) *
           (X a.1 ^ 2 - X a.1)).totalDegree ≤ w + 1 := by
-        have h1' : (-(∏ l ∈ c.toFinset.erase a, litNegPoly (R := R) l)).totalDegree ≤
-            c.width - 1 := by
-          rw [totalDegree_neg]
-          exact (totalDegree_prod_litNegPoly_le _).trans (le_of_eq (card_erase_of_mem hac))
-        have h2' := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) a.1
-        have hpos : 1 ≤ c.width := card_pos.2 ⟨a, hac⟩
-        exact (totalDegree_mul _ _).trans (by omega)
+        total_degree [litNegPoly, card_erase_of_mem hac, card_pos.2 ⟨a, hac⟩, Clause.width]
       rw [hid]
       exact SheraliAdams.decomp_eqTerm _ a.1 hdeg
     · rw [negJuntaPoly, prod_insert hac, sub_self]
@@ -1876,46 +1814,54 @@ private def embedSuccInv {k n : ℕ} (f : Fin k ↪ Fin n) (j : Fin n)
       have h2' : t₂.val = k := by omega
       exact h1'.trans h2'.symm⟩
 
+private abbrev embedSuccRestrict {k n : ℕ} (g : Fin (k + 1) ↪ Fin n) : Fin k ↪ Fin n :=
+  ⟨fun i => g i.castSucc, g.injective.comp (Fin.castSucc_injective k)⟩
+
+private theorem embedSuccToFun_last_notMem {k n : ℕ} (g : Fin (k + 1) ↪ Fin n) :
+    g (Fin.last k) ∉ Finset.univ.image (embedSuccRestrict g) := by
+  intro h
+  rw [mem_image] at h
+  obtain ⟨i, _, hi⟩ := h
+  exact Fin.castSucc_ne_last i ((EmbeddingLike.apply_eq_iff_eq g).1 hi)
+
+private abbrev embedSuccToFun (k n : ℕ) (g : Fin (k + 1) ↪ Fin n) :
+    Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f} :=
+  ⟨embedSuccRestrict g, ⟨g (Fin.last k), embedSuccToFun_last_notMem g⟩⟩
+
+private theorem embedSuccEquiv_left_inv (k n : ℕ) (g : Fin (k + 1) ↪ Fin n) :
+    embedSuccInv (embedSuccToFun k n g).1 (embedSuccToFun k n g).2.val
+      (embedSuccToFun k n g).2.property = g := by
+  refine Function.Embedding.ext fun t => ?_
+  change (if h : t.val < k then g ((⟨t.val, h⟩ : Fin k).castSucc) else g (Fin.last k)) = g t
+  split_ifs with ht
+  · rfl
+  · have htk : t.val = k := by omega
+    have hlast : t = Fin.last k := Fin.ext htk
+    rw [hlast]
+
+private theorem embedSuccEquiv_right_inv (k n : ℕ)
+    (p : Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f}) :
+    embedSuccToFun k n (embedSuccInv p.1 p.2.val p.2.property) = p := by
+  rcases p with ⟨f, ⟨j, hj⟩⟩
+  have hfst : embedSuccRestrict (embedSuccInv f j hj) = f :=
+    Function.Embedding.ext fun x => by
+      change (if h : (x.castSucc : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = f x
+      simp
+  have hsnd : (embedSuccInv f j hj) (Fin.last k) = j := by
+    change (if h : (Fin.last k : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = j
+    simp
+  refine Sigma.ext hfst ?_
+  refine (Subtype.heq_iff_coe_eq (fun a => ?_)).2 hsnd
+  dsimp only
+  rw [hfst]
+
 private def embedSuccEquiv (k n : ℕ) :
     (Fin (k + 1) ↪ Fin n) ≃
       Σ f : Fin k ↪ Fin n, {j : Fin n // j ∉ Finset.univ.image f} where
-  toFun g :=
-    ⟨⟨fun i => g i.castSucc, fun _ _ h =>
-        Fin.ext (congrArg (Fin.val : Fin (k + 1) → ℕ) ((EmbeddingLike.apply_eq_iff_eq g).1 h))⟩,
-      ⟨g (Fin.last k), fun h => by
-        rw [mem_image] at h
-        obtain ⟨i, _, hi⟩ := h
-        have hlt : i.val < k := i.isLt
-        change g i.castSucc = g (Fin.last k) at hi
-        have hEq := congrArg Fin.val ((EmbeddingLike.apply_eq_iff_eq g).1 hi)
-        simp only [Fin.val_castSucc, Fin.val_last] at hEq
-        omega⟩⟩
+  toFun := embedSuccToFun k n
   invFun p := embedSuccInv p.1 p.2.val p.2.property
-  left_inv g := by
-    refine Function.Embedding.ext fun t => ?_
-    change (if h : t.val < k then g ((⟨t.val, h⟩ : Fin k).castSucc) else g (Fin.last k)) = g t
-    split_ifs with ht
-    · rfl
-    · have htk : t.val = k := by omega
-      have hlast : t = Fin.last k := Fin.ext htk
-      rw [hlast]
-  right_inv p := by
-    rcases p with ⟨f, ⟨j, hj⟩⟩
-    have hfst :
-        (⟨fun i : Fin k => (embedSuccInv f j hj) i.castSucc, fun _ _ h =>
-          Fin.ext (congrArg (Fin.val : Fin (k + 1) → ℕ)
-            ((EmbeddingLike.apply_eq_iff_eq (embedSuccInv f j hj)).1 h))⟩ :
-          Fin k ↪ Fin n) = f :=
-      Function.Embedding.ext fun x => by
-        change (if h : (x.castSucc : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = f x
-        simp
-    have hsnd : (embedSuccInv f j hj) (Fin.last k) = j := by
-      change (if h : (Fin.last k : Fin (k + 1)).val < k then f ⟨_, h⟩ else j) = j
-      simp
-    refine Sigma.ext hfst ?_
-    refine (Subtype.heq_iff_coe_eq (fun a => ?_)).2 hsnd
-    dsimp only
-    rw [hfst]
+  left_inv := embedSuccEquiv_left_inv k n
+  right_inv := embedSuccEquiv_right_inv k n
 
 private def phpPair {m n k : ℕ} (hm : n < m) (hk : k ≤ n) (i : Fin k) (f : Fin k ↪ Fin n) :
     Fin m × Fin n :=
@@ -1958,16 +1904,10 @@ private theorem php_decomp_hole_cancel [LinearOrder R] [IsStrictOrderedRing R] {
     ring
   have hcard : #(phpPos hm hk f) ≤ k := card_image_le.trans (by simp)
   have hQ_deg : Q.totalDegree ≤ k - 1 := by
-    have h1 : Q.totalDegree ≤ #S_rem := by
-      simpa using totalDegree_finsetProd_le_card_mul (s := S_rem)
-        (f := fun x => (X x : MvPolynomial (Fin m × Fin n) R)) (d := 1) fun x _ =>
-          totalDegree_X_le x
     have h2 : #S_rem = #(phpPos hm hk f) - 1 := card_erase_of_mem hmem_pair
-    omega
-  have heq_deg : (Q * (X (phpPair hm hk i f) ^ 2 - X (phpPair hm hk i f))).totalDegree ≤ n + 1 :=
-    (totalDegree_mul _ _).trans (by
-      have := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) (phpPair hm hk i f)
-      omega)
+    total_degree
+  have heq_deg : (Q * (X (phpPair hm hk i f) ^ 2 - X (phpPair hm hk i f))).totalDegree ≤ n + 1 := by
+    total_degree
   have hterm_deg : #(phpPos hm hk f) + #(∅ : Finset (Fin m × Fin n)) +
       ((CNF.holeClause (⟨i.val, Nat.lt_of_lt_of_le i.isLt (hk.trans hm.le)⟩) pk
         (f i)).toIneq.toPoly : MvPolynomial (Fin m × Fin n) R).totalDegree ≤ n + 1 := by
@@ -2166,17 +2106,18 @@ namespace SheraliAdams
 open SOS.Psatz
 
 /-- **Linear Sherali–Adams degree lower bound for Tseitin CNF formulas**: on a connected
-multigraph with maximum non-loop vertex degree `K`, every static Sherali–Adams refutation over a
-strictly ordered commutative ring of `CNF.tseitinFormula ends χ` has degree `d` satisfying
-`Multigraph.minBalancedCut ends ≤ 2 * K * d`. -/
+multigraph with at least two vertices and maximum non-loop vertex degree `K`, every static
+Sherali–Adams refutation over a strictly ordered commutative ring of `CNF.tseitinFormula ends χ`
+has degree `d` satisfying `Multigraph.minBalancedCut ends ≤ 2 * K * d`. -/
 theorem minBalancedCut_le_of_tseitinFormula
     {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
-    {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected) {K : ℕ}
+    {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected)
+    (hV : 2 ≤ Fintype.card V) {K : ℕ}
     (hdeg : ∀ v, #(Multigraph.incidence ends v) ≤ K) {χ : V → Bool}
     {R : Type*} [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] {d : ℕ}
     (h : RefutableInDegree (cnfIneqs (CNF.tseitinFormula ends χ)) (booleanAxioms E R) d) :
     Multigraph.minBalancedCut ends ≤ 2 * K * d :=
-  SOS.Psatz.minBalancedCut_le_of_tseitinFormula hG hdeg
+  SOS.Psatz.minBalancedCut_le_of_tseitinFormula hG hV hdeg
     (SOS.Psatz.RefutableInDegree.of_sheraliAdams_cnf h)
 
 /-- **Linear Sherali–Adams degree lower bound on constant-degree expanders**: for every `n ≥ 2`
@@ -2193,8 +2134,11 @@ theorem exists_forall_refutableInDegree_tseitin_le :
   obtain ⟨m, hm, ends, χ, hdeg, hG, he, hlen, -, hw, hunsat⟩ :=
     Tseitin.exists_expander_tseitinFormula n hn
   refine ⟨m, hm, CNF.tseitinFormula ends χ, hlen, hw, hunsat, fun R _ _ _ d hd => ?_⟩
-  have hcut := minBalancedCut_le_of_tseitinFormula hG hdeg hd
-  cast_linarith [hcut, he]
+  have hcut := minBalancedCut_le_of_tseitinFormula hG (by simpa using hn) hdeg hd
+  have hmul : (n : ℕ∞) ≤ 18000 * (2 * 120 * (d : ℕ∞)) :=
+    he.trans (mul_le_mul_right hcut 18000)
+  have hnat : n ≤ 18000 * (2 * 120 * d) := by exact_mod_cast hmul
+  omega
 
 end SheraliAdams
 

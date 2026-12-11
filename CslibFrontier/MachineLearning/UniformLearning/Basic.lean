@@ -13,8 +13,8 @@ public import Cslib.Probability.PMF
 public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Learning from uniform random examples
@@ -132,12 +132,10 @@ theorem uniformError_eq_one_sub_dens (f h : (ι → Bool) → Bool) :
 theorem toOuterMeasure_uniformOfFintype_ne (f h : (ι → Bool) → Bool) :
     (PMF.uniformOfFintype (ι → Bool)).toOuterMeasure {x | h x ≠ f x} =
       ENNReal.ofReal (uniformError f h) := by
-  rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _), PMF.toOuterMeasure_apply_toReal]
-  congr 1
-  simp only [Set.mem_ofPred_eq, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow,
-    ENNReal.toReal_ofNat, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, uniformError,
-    hammingDist, div_eq_mul_inv]
+  rw [PMF.toOuterMeasure_uniformOfFintype, uniformError, hammingDist,
+    ENNReal.ofReal_div_of_pos (by positivity), div_eq_mul_inv]
+  simp only [Set.mem_ofPred_eq, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
+    ENNReal.ofReal_natCast, ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat]
 
 /-- The learner `A` *learns* the concept class `C` from `m` uniform random examples with error `ε`
 and confidence `1 - δ`: for every target `f ∈ C`, the hypothesis output by `A` on `m` examples of

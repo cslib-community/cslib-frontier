@@ -198,6 +198,43 @@ theorem infinite_of_model_extensionTheory [Finite (Σ l, L.Relations l)]
     [M ⊨ extensionTheory L] : Infinite M :=
   infinite_of_hasExtension (model_extensionTheory_iff.1 ‹_›)
 
+open Classical in
+/-- Extending an embedding `f : S ↪[L] N` of a substructure of a relational structure `M` to
+`Substructure.closure L {m} ⊔ S` by sending `m` to a witness `z ∉ range f` that preserves every
+relation symbol on tuples from `Substructure.closure L {m} ⊔ S`. -/
+theorem exists_embedding_closure_singleton_sup_of_map_rel [L.IsRelational] {N : Type*}
+    [L.Structure N] (S : L.Substructure M) (f : S ↪[L] N) (m : M) (z : N)
+    (hzf : ∀ a : S, f a ≠ z)
+    (hrel : ∀ {l} (R : L.Relations l)
+      (t : Fin l → (Substructure.closure L {m} ⊔ S : L.Substructure M)),
+      (∀ u : (Substructure.closure L {m} ⊔ S : L.Substructure M), (u : M) ∉ S → (u : M) = m) →
+      (RelMap R (fun j => if h : ((t j : _) : M) ∈ S then f ⟨t j, h⟩ else z) ↔
+        RelMap R (fun j => ((t j : _) : M)))) :
+    ∃ g : (Substructure.closure L {m} ⊔ S : L.Substructure M) ↪[L] N,
+      f = g.comp (Substructure.inclusion le_sup_right) := by
+  let U : L.Substructure M := Substructure.closure L {m} ⊔ S
+  have hU : ∀ u : M, u ∈ U ↔ u = m ∨ u ∈ S := fun u => by
+    dsimp only [U]
+    rw [← Substructure.closure_eq S, ← Substructure.closure_union,
+      Substructure.mem_closure_iff_of_isRelational, Substructure.closure_eq]
+    simp only [Set.mem_union, Set.mem_singleton_iff, SetLike.mem_coe]
+  have hm_of_not_mem : ∀ u : U, (u : M) ∉ S → (u : M) = m := fun u h =>
+    ((hU u).1 u.property).resolve_right h
+  let g : U → N := fun u => if h : (u : M) ∈ S then f ⟨u, h⟩ else z
+  have g_inj : Function.Injective g := by
+    intro u w huw
+    apply Subtype.ext
+    by_cases hu : (u : M) ∈ S <;> by_cases hw : (w : M) ∈ S <;>
+      simp only [g, hu, hw, ↓reduceDIte] at huw
+    · exact Subtype.mk.inj (f.injective huw)
+    · exact absurd huw (hzf _)
+    · exact absurd huw.symm (hzf _)
+    · rw [hm_of_not_mem u hu, hm_of_not_mem w hw]
+  exact ⟨⟨⟨g, g_inj⟩, fun f' => isEmptyElim f', fun R t => hrel R t hm_of_not_mem⟩,
+    Embedding.ext fun a => by
+      change f a = g (Substructure.inclusion le_sup_right a)
+      simp only [g, Substructure.coe_inclusion, a.property, ↓reduceDIte]⟩
+
 /-- **Forth step.** If `N` has every extension property, then every embedding of a finitely
 generated (that is, finite) substructure of `M` into `N` extends to any further element of `M`. -/
 theorem isExtensionPair_of_hasExtension [L.IsRelational] {N : Type*} [L.Structure N]
@@ -205,11 +242,6 @@ theorem isExtensionPair_of_hasExtension [L.IsRelational] {N : Type*} [L.Structur
   classical
   rw [isExtensionPair_iff_exists_embedding_closure_singleton_sup]
   intro S S_fg f m
-  have hU : ∀ u : M, u ∈ (Substructure.closure L {m} ⊔ S) ↔ u = m ∨ u ∈ S := by
-    intro u
-    rw [← Substructure.closure_eq S, ← Substructure.closure_union,
-      Substructure.mem_closure_iff_of_isRelational, Substructure.closure_eq]
-    simp only [Set.mem_union, Set.mem_singleton_iff, SetLike.mem_coe]
   have : Finite S := Substructure.fg_iff_finite.1 S_fg
   have := Fintype.ofFinite S
   -- Enumerate `S` and ask for a witness of the atomic type of `m` over `S`.
@@ -221,50 +253,30 @@ theorem isExtensionPair_of_hasExtension [L.IsRelational] {N : Type*} [L.Structur
     decide (RelMap a.symbol.2 ((Fin.cons m xs : Fin (Fintype.card S + 1) → M) ∘ a.args))
   obtain ⟨z, hzne, hzp⟩ := hN _ p x hx
   have hzf : ∀ a : S, f a ≠ z := fun a h => hzne (e.symm a) (by simp [x, ← h])
-  let U : L.Substructure M := Substructure.closure L {m} ⊔ S
-  -- Send `m` to `z` and every element of `S` to its image under `f`.
-  let g : U → N := fun u => if h : (u : M) ∈ S then f ⟨u, h⟩ else z
-  have hg_of_mem : ∀ (u : U) (h : (u : M) ∈ S), g u = f ⟨u, h⟩ := fun u h => dite_eq_left h
-  have hm_of_not_mem : ∀ u : U, (u : M) ∉ S → (u : M) = m := fun u h =>
-    ((hU u).1 u.property).resolve_right h
-  have g_inj : Function.Injective g := by
-    intro u w huw
-    apply Subtype.ext
-    by_cases hu : (u : M) ∈ S <;> by_cases hw : (w : M) ∈ S <;>
-      simp only [g, hu, hw, ↓reduceDIte] at huw
-    · exact Subtype.mk.inj (f.injective huw)
-    · exact absurd huw (hzf _)
-    · exact absurd huw.symm (hzf _)
-    · rw [hm_of_not_mem u hu, hm_of_not_mem w hw]
-  have g_rel : ∀ {l} (R : L.Relations l) (t : Fin l → U), RelMap R (g ∘ t) ↔ RelMap R t := by
-    intro l R t
-    change RelMap R (g ∘ t) ↔ RelMap R (Subtype.val ∘ t)
-    by_cases hall : ∀ j, ((t j : U) : M) ∈ S
-    · -- Every argument is in `S`: use `f`.
-      let t' : Fin l → S := fun j => ⟨t j, hall j⟩
-      have h1 : g ∘ t = f ∘ t' := funext fun j => hg_of_mem _ (hall j)
-      have h2 : Subtype.val ∘ t = Subtype.val ∘ t' := rfl
-      rw [h1, h2, f.map_rel]
-      rfl
-    · -- Some argument is `m`: use the witness `z`.
-      push Not at hall
-      obtain ⟨j₀, hj₀⟩ := hall
-      let τ : Fin l → Fin (Fintype.card S + 1) := fun j =>
-        if h : ((t j : U) : M) ∈ S then (e.symm ⟨t j, h⟩).succ else 0
-      have hτ : (0 : Fin (Fintype.card S + 1)) ∈ Set.range τ := ⟨j₀, by simp [τ, hj₀]⟩
-      let a : NewAtom L (Fintype.card S) := ⟨⟨⟨l, R⟩, τ⟩, hτ⟩
-      have h1 : g ∘ t = (Fin.cons z x : Fin (Fintype.card S + 1) → N) ∘ τ := by
-        funext j
-        by_cases hj : ((t j : U) : M) ∈ S <;> simp [τ, hj, g, x]
-      have h2 : Subtype.val ∘ t = (Fin.cons m xs : Fin (Fintype.card S + 1) → M) ∘ τ := by
-        funext j
-        by_cases hj : ((t j : U) : M) ∈ S
-        · simp [τ, hj, xs]
-        · simpa [τ, hj] using hm_of_not_mem _ hj
-      rw [h1, h2]
-      exact (hzp a).trans (by simp [p, a])
-  exact ⟨⟨⟨g, g_inj⟩, fun f' => isEmptyElim f', fun R t => g_rel R t⟩,
-    Embedding.ext fun a => (hg_of_mem (Substructure.inclusion le_sup_right a) a.property).symm⟩
+  refine exists_embedding_closure_singleton_sup_of_map_rel S f m z hzf fun R t hm_of_not_mem => ?_
+  by_cases hall : ∀ j, ((t j : _) : M) ∈ S
+  · let t' : Fin _ → S := fun j => ⟨t j, hall j⟩
+    have h1 : (fun j => if h : ((t j : _) : M) ∈ S then f ⟨t j, h⟩ else z) = f ∘ t' :=
+      funext fun j => dite_eq_left (hall j)
+    rw [h1, f.map_rel]
+    rfl
+  · push Not at hall
+    obtain ⟨j₀, hj₀⟩ := hall
+    let τ : Fin _ → Fin (Fintype.card S + 1) := fun j =>
+      if h : ((t j : _) : M) ∈ S then (e.symm ⟨t j, h⟩).succ else 0
+    have hτ : (0 : Fin (Fintype.card S + 1)) ∈ Set.range τ := ⟨j₀, by simp [τ, hj₀]⟩
+    let a : NewAtom L (Fintype.card S) := ⟨⟨⟨_, R⟩, τ⟩, hτ⟩
+    have h1 : (fun j => if h : ((t j : _) : M) ∈ S then f ⟨t j, h⟩ else z) =
+        (Fin.cons z x : Fin (Fintype.card S + 1) → N) ∘ τ := by
+      funext j
+      by_cases hj : ((t j : _) : M) ∈ S <;> simp [τ, hj, x]
+    have h2 : (fun j => ((t j : _) : M)) = (Fin.cons m xs : Fin (Fintype.card S + 1) → M) ∘ τ := by
+      funext j
+      by_cases hj : ((t j : _) : M) ∈ S
+      · simp [τ, hj, xs]
+      · simpa [τ, hj] using hm_of_not_mem _ hj
+    rw [h1, h2]
+    exact (hzp a).trans (by simp [p, a])
 
 /-- **The extension theory is `ℵ₀`-categorical**: any two countable models are isomorphic, by a
 back-and-forth argument [Libkin2004, Chapter 12]. This needs that `L` has no nullary relation

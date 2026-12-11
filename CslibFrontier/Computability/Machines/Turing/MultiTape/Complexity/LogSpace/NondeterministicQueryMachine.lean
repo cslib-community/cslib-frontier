@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Termination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 import Cslib.Foundations.Semantics.FLTS.FLTSToLTS
 
@@ -427,9 +428,7 @@ theorem next_withChoice_inSpace {σ : Type} {encS : σ ↪ List Bool}
       (encProd encS (encSilentOption encBool)) encS
       fun p => (encProd encS (encSilentOption encBool) p).length := by
   apply ComputableInSpace.budget_comp_linear hnext
-  exact ComputableInSpace.budget_prod (.fst _ _)
-    (ComputableInSpace.budget_prod (.snd _ _)
-      (ComputableInSpace.budget_const choice))
+  space
 
 /-- The input-scan callback is the deterministic one and does not depend on the choice. -/
 theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}

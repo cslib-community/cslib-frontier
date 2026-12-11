@@ -526,7 +526,7 @@ theorem endOfPotentialLineViolationRel_mem_FNP {enc : α ↪ List Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     endOfPotentialLineViolationRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1 ∧
       ((x.2 = zeroVertex (n x.1) ∧ (P (x.1, zeroVertex (n x.1)) ≠ zeroVertex (n x.1) ∨
           S (x.1, zeroVertex (n x.1)) = zeroVertex (n x.1))) ∨
@@ -543,7 +543,7 @@ theorem sinkOfPotentialLineViolationRel_mem_FNP {enc : α ↪ List Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) encNat) :
     sinkOfPotentialLineViolationRel n P S V ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  refine ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
+  refine mem_FNP.2 ⟨⟨p, fun a u h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1 ∧
       ((x.2 = zeroVertex (n x.1) ∧ (P (x.1, zeroVertex (n x.1)) ≠ zeroVertex (n x.1) ∨
           S (x.1, zeroVertex (n x.1)) = zeroVertex (n x.1))) ∨ P (x.1, S x) ≠ x.2 ∨

@@ -1,14 +1,26 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger, Phillipp Schoppmann
 -/
 
-import CslibFrontier.Crypto.Primitives.Hash.Sponge
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.Hash.BlockCipherCompression
+import CslibFrontier.Crypto.Primitives.Hash.Sponge
+import CslibFrontier.Crypto.Primitives.Hash.SpongeSecurity
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Tests for the sponge construction and block-cipher compression functions
+# Sponge construction and security tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Tests for the sponge construction and block-cipher compression functions
 
 Concrete evaluations of `pad10star`, `toBlocks` and `hash` on small parameters, explicit sponge
 collisions for a permutation acting separately on the rate and capacity parts, and explicit
@@ -108,3 +120,233 @@ example : daviesMeyer (fun _ : Unit => Equiv.refl (BitString 2)) ((), ![true, fa
   decide
 
 end CslibFrontierTests.Crypto.Sponge
+
+/-!
+## Tests for ideal-permutation collision resistance of the sponge construction
+
+Concrete evaluations of `prefixBits`, support-restricted query-bound checks exercising
+`isQueryBounded_withHashAbsorbEval_of_length_le` and `isQueryBounded_withAbsorbEval_of_length_le`,
+concrete and asymptotic collision bounds (including a randomized `ProbOracleComp` adversary using
+private coin draws), and exact `succProbability = 1` boundary witnesses showing that both the
+`1 / 2 ^ c` capacity term and the `1 / 2 ^ v` output-length term are necessary.
+-/
+namespace CslibFrontierTests.Crypto.SpongeSecurity
+
+open Cslib Cslib.BitString Cslib.Crypto Cslib.Crypto.Sponge Cslib.OracleComp
+  Cslib.RandomPermutation
+open scoped NNReal
+
+/-! ### Prefix output projection -/
+
+private def sampleState : BitString 2 × BitString 2 :=
+  (![true, false], ![false, true])
+
+example : prefixBits 2 (by decide) sampleState = ![true, false] := by decide
+
+example : prefixBits 3 (by decide) sampleState = ![true, false, false] := by decide
+
+example : prefixBits 4 (by decide) sampleState = ![true, false, false, true] := by decide
+
+/-! ### Exact `succProbability = 1` boundary witnesses for `c = 0` and `v = 0` -/
+
+/-- Two-query adaptive adversary over `BitString 2 × BitString 0` (`c = 0`, `v = 2`): queries
+`P(00, ())` and `P(11, ())` and applies `hash_eq_of_capacity_eq` to produce a deterministic
+collision against every permutation `π`. -/
+private def zeroCapAdversary :
+    ProbOracleComp (PermOracleSpec (BitString 2 × BitString 0)) (List Bool × List Bool) := do
+  let b₀ : BitString 2 := fun _ => false
+  let b₁ : BitString 2 := fun _ => true
+  let y₀ ← ProbOracleComp.query (spec := PermOracleSpec (BitString 2 × BitString 0))
+    (.forward (b₀, 0))
+  let y₁ ← ProbOracleComp.query (spec := PermOracleSpec (BitString 2 × BitString 0))
+    (.forward (b₁, 0))
+  pure (List.ofFn b₀ ++ List.ofFn b₀, List.ofFn b₁ ++ List.ofFn (-y₁.1 + (y₀.1 + b₀)))
+
+private lemma isQueryBounded_zeroCapAdversary :
+    zeroCapAdversary.IsQueryBounded 2 := by
+  unfold zeroCapAdversary
+  change IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) _ (1 + (1 + 0))
+  refine (ProbOracleComp.IsQueryBounded.query (spec := PermOracleSpec (BitString 2 × BitString 0))
+    (.forward (fun _ => false, 0))).bind fun _ => ?_
+  exact (ProbOracleComp.IsQueryBounded.query (spec := PermOracleSpec (BitString 2 × BitString 0))
+    (.forward (fun _ => true, 0))).bind fun _ => IsCostBounded.pure _ 0
+
+-- `withHashAbsorbEval 2 0 zeroCapAdversary` uses at most 8 queries via the support-restricted
+-- query-bound bridge `isQueryBounded_withHashAbsorbEval_of_length_le`.
+example : (withHashAbsorbEval 2 0 zeroCapAdversary).IsQueryBounded 8 := by
+  refine (isQueryBounded_withHashAbsorbEval_of_length_le isQueryBounded_zeroCapAdversary
+    (L := 6) ?_).mono (by omega)
+  intro m₁ m₂ hsupp
+  unfold zeroCapAdversary ProbOracleComp.query at hsupp
+  supp_cases hsupp
+  have hlen : ∀ a b : BitString 2,
+      (toBlocks 2 (pad10star 2 (List.ofFn a ++ List.ofFn b))).length = 3 := fun a b => by
+    rw [length_toBlocks, length_pad10star two_pos]
+    simp
+  rw [hlen, hlen]
+
+-- With zero capacity (`c = 0`) and nontrivial output length (`v = 2`), `zeroCapAdversary` finds a
+-- sponge hash collision with probability `1` for every `k`, demonstrating that the `1 / 2 ^ c`
+-- term is essential.
+example (k : ℕ) :
+    Game.succProbability
+      (spongeHashCollisionExp 2 0 (prefixBits 2 (by decide)) k zeroCapAdversary) = 1 := by
+  have hcoll : ∀ π : Equiv.Perm (BitString 2 × BitString 0),
+      let b₀ : BitString 2 := fun _ => false
+      let b₁ : BitString 2 := fun _ => true
+      let y₀ := π (b₀, 0)
+      let y₁ := π (b₁, 0)
+      let m₁ := List.ofFn b₀ ++ List.ofFn b₀
+      let m₂ := List.ofFn b₁ ++ List.ofFn (-y₁.1 + (y₀.1 + b₀))
+      m₁ ≠ m₂ ∧ hash π (prefixBits 2 (by decide)) (k + 1) m₁ =
+        hash π (prefixBits 2 (by decide)) (k + 1) m₂ := by
+    intro π
+    dsimp only
+    have hne : List.ofFn (fun _ : Fin 2 => false) ≠ List.ofFn (fun _ : Fin 2 => true) := by decide
+    have habs : ∀ x : BitString 2, absorb π (toBlocks 2 (List.ofFn x)) = π (x, 0) := by
+      intro x
+      rw [toBlocks_ofFn two_pos]
+      simp [absorb, absorbStep]
+    have h := hash_eq_of_capacity_eq two_pos π (u := List.ofFn (fun _ : Fin 2 => false))
+      (u' := List.ofFn (fun _ : Fin 2 => true)) (by simp) (by simp) hne
+      (Subsingleton.elim _ _) (fun _ : Fin 2 => false) (prefixBits 2 (by decide)) (k + 1)
+    rwa [habs, habs] at h
+  have htrue :
+      spongeHashCollisionExp 2 0 (prefixBits 2 (by decide)) k zeroCapAdversary true = 1 := by
+    unfold spongeHashCollisionExp zeroCapAdversary
+    simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
+      Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.map,
+      Function.comp_apply, PMF.pure_bind, evalPerm]
+    have hconst : (fun π : Equiv.Perm (BitString 2 × BitString 0) =>
+        PMF.pure (decide (
+          List.ofFn (fun _ : Fin 2 => false) ++ List.ofFn (fun _ : Fin 2 => false) ≠
+            List.ofFn (fun _ : Fin 2 => true) ++
+              List.ofFn (-(π (fun _ => true, 0)).1 +
+                ((π (fun _ => false, 0)).1 + fun _ => false)) ∧
+          hash π (prefixBits 2 (by decide)) (k + 1)
+              (List.ofFn (fun _ : Fin 2 => false) ++ List.ofFn (fun _ : Fin 2 => false)) =
+            hash π (prefixBits 2 (by decide)) (k + 1)
+              (List.ofFn (fun _ : Fin 2 => true) ++
+                List.ofFn (-(π (fun _ => true, 0)).1 +
+                  ((π (fun _ => false, 0)).1 + fun _ => false)))))) =
+        fun _ => PMF.pure true := by
+      funext π
+      exact congrArg PMF.pure (decide_eq_true (hcoll π))
+    rw [hconst, PMF.bind_const, PMF.pure_apply_self]
+  simp [Game.succProbability, htrue]
+
+/-- Zero-query adversary over `BitString 2 × BitString 4` (`c = 4`, `v = 0`). -/
+private def zeroOutAdversary :
+    ProbOracleComp (PermOracleSpec (BitString 2 × BitString 4)) (List Bool × List Bool) :=
+  pure ([false], [true])
+
+-- With zero output bits (`v = 0`) and nontrivial capacity (`c = 4`), `zeroOutAdversary` collides
+-- with probability `1`, demonstrating that the `1 / 2 ^ v` term is essential.
+example (k : ℕ) :
+    Game.succProbability
+      (spongeHashCollisionExp 2 4 (prefixBits 0 (by decide)) k zeroOutAdversary) = 1 := by
+  have hcoll : ∀ π : Equiv.Perm (BitString 2 × BitString 4),
+      ([false] : List Bool) ≠ [true] ∧
+      hash π (prefixBits 0 (by decide)) (k + 1) [false] =
+        hash π (prefixBits 0 (by decide)) (k + 1) [true] := by
+    intro π
+    refine ⟨by decide, ?_⟩
+    apply List.ext_getElem
+    · simp [Sponge.hash, hashBlocks, length_squeeze]
+    · intro i _ _
+      exact Subsingleton.elim _ _
+  have htrue :
+      spongeHashCollisionExp 2 4 (prefixBits 0 (by decide)) k zeroOutAdversary true = 1 := by
+    unfold spongeHashCollisionExp zeroOutAdversary
+    simp only [OracleComp.interpret_pure, Probability.PMF.monad_pure_eq_pure, PMF.map,
+      Function.comp_apply, PMF.pure_bind]
+    have hconst : (fun π : Equiv.Perm (BitString 2 × BitString 4) =>
+        PMF.pure (decide (([false] : List Bool) ≠ [true] ∧
+          hash π (prefixBits 0 (by decide)) (k + 1) [false] =
+            hash π (prefixBits 0 (by decide)) (k + 1) [true]))) =
+        fun _ => PMF.pure true := by
+      funext π
+      exact congrArg PMF.pure (decide_eq_true (hcoll π))
+    rw [hconst, PMF.bind_const, PMF.pure_apply_self]
+  simp [Game.succProbability, htrue]
+
+/-! ### Non-vacuous randomized concrete and asymptotic instantiations -/
+
+/-- A randomized adversary using private uniform coin draws (`ProbOracleComp.sample`) together
+with a forward permutation query, outputting two `r`-bit candidate messages. -/
+private noncomputable def randHashAdv (r c : ℕ) :
+    ProbOracleComp (PermOracleSpec (BitString r × BitString c)) (List Bool × List Bool) := do
+  let x ← ProbOracleComp.sample (ProbComp.uniform (BitString r))
+  let y ← ProbOracleComp.query (spec := PermOracleSpec (BitString r × BitString c))
+    (.forward (x, 0))
+  pure ([], List.ofFn y.1)
+
+private lemma randHashAdv_isQueryBounded (r c : ℕ) :
+    (randHashAdv r c).IsQueryBounded 1 := by
+  unfold randHashAdv
+  change IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) _ (0 + (1 + 0))
+  refine (ProbOracleComp.isCostBounded_sample (cost := fun _ => 1) _).bind fun _ => ?_
+  exact (ProbOracleComp.IsQueryBounded.query (spec := PermOracleSpec (BitString r × BitString c))
+    (.forward _)).bind fun _ => IsCostBounded.pure _ 0
+
+private lemma withHash_randHashAdv_isQueryBounded {r c : ℕ} (hr : 0 < r) :
+    (withHashAbsorbEval r c (randHashAdv r c)).IsQueryBounded 4 := by
+  refine (isQueryBounded_withHashAbsorbEval_of_length_le (randHashAdv_isQueryBounded r c)
+    (L := 3) ?_).mono (by omega)
+  intro m₁ m₂ hsupp
+  unfold randHashAdv ProbOracleComp.query at hsupp
+  supp_cases hsupp
+  rw [length_toBlocks, length_pad10star hr, length_toBlocks, length_pad10star hr,
+    List.length_nil, List.length_ofFn, Nat.zero_div, Nat.div_self hr,
+    Nat.mul_div_cancel _ hr, Nat.mul_div_cancel _ hr]
+
+-- Concrete randomized collision bound (`r = 2, c = 8, v = 8, Q = 4`):
+-- `2 * 16 / 256 + 2 * 6 / 256 = 44 / 256 < 1`.
+example (k : ℕ) :
+    Game.succProbability
+      (spongeHashCollisionExp 2 8 (prefixBits 8 (by decide)) k (randHashAdv 2 8)) < 1 := by
+  have hle := succProbability_spongeHashCollisionExp_prefixBits_le
+    (r := 2) (c := 8) (v := 8) two_pos (by decide) k (withHash_randHashAdv_isQueryBounded two_pos)
+  refine lt_of_le_of_lt hle ?_
+  norm_num [Nat.choose_two_right]
+
+-- Concrete exact-denominator block-level bound instantiation (`r = 2, c = 4, Q = 2 < 64`),
+-- exercising `isQueryBounded_withAbsorbEval_of_length_le`.
+example :
+    Game.succProbability
+      (spongeBlockCollisionExp (prefixBits 4 (by decide))
+        (pure ([(0 : BitString 2)], [![true, false]]) :
+          ProbOracleComp (PermOracleSpec (BitString 2 × BitString 4))
+            (List (BitString 2) × List (BitString 2)))) ≤
+      ((2 ^ 2 * Fintype.card (BitString 2) + (2 : ℕ).choose 2 * 4 : ℕ) : ℝ≥0) /
+        ((Fintype.card (BitString 2) * Fintype.card (BitString 4) - 2 : ℕ) : ℝ≥0) := by
+  have hqb : (withAbsorbEval
+      (pure ([(0 : BitString 2)], [![true, false]]) :
+        ProbOracleComp (PermOracleSpec (BitString 2 × BitString 4))
+          (List (BitString 2) × List (BitString 2)))).IsQueryBounded 2 := by
+    refine isQueryBounded_withAbsorbEval_of_length_le
+      (R := BitString 2) (C := BitString 4) (L := 2)
+      (IsCostBounded.pure ([(0 : BitString 2)], [![true, false]]) 0)
+      fun m₁ m₂ hsupp => ?_
+    supp_cases hsupp
+    decide
+  have hQ : 2 < Fintype.card (BitString 2) * Fintype.card (BitString 4) := by decide
+  exact succProbability_spongeBlockCollisionExp_le_exact (prefixBits 4 (by decide))
+    (fun o => (card_filter_prefixBits (r := 2) (c := 4) (v := 4) (by decide) o).le) hQ hqb
+
+-- Concrete asymptotic instantiation of `negligible_spongeHashCollisionExp_prefixBits` and
+-- `negligible_inv_two_pow_of_le` with randomized private-coin adversaries: `c n = n`, `v n = n`,
+-- `r n = n + 1`, `Q n = 4`.
+example :
+    Negligible fun n =>
+      Game.succProbability (spongeHashCollisionExp (n + 1) n
+        (prefixBits n (by omega)) 1 (randHashAdv (n + 1) n)) :=
+  negligible_spongeHashCollisionExp_prefixBits
+    (r := fun n => n + 1) (c := fun n => n) (v := fun n => n) (k := fun _ => 1) (Q := fun _ => 4)
+    (fun _ => Nat.succ_pos _) (fun _ => by omega) (by fun_prop)
+    (negligible_inv_two_pow_of_le fun _ => le_rfl)
+    (negligible_inv_two_pow_of_le fun _ => le_rfl)
+    (fun n => randHashAdv (n + 1) n)
+    (fun n => withHash_randHashAdv_isQueryBounded (Nat.succ_pos n))
+
+end CslibFrontierTests.Crypto.SpongeSecurity

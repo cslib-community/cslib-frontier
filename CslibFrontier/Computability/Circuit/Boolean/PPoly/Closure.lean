@@ -133,7 +133,7 @@ theorem mem_PPoly_of_exists_delimit_append
   have hV : ComputableInPolyTime V (encProd encBits encBits) encBool := by fun_prop
   let D : Language Bool := {z : List Bool | ∃ w : List Bool, w.length = p.eval z.length ∧
     V (z, w) = true}
-  have hD : D ∈ PPoly := mem_PPolyOn_encBits_iff.1 (hNP ⟨p, V, hV, fun _ => Iff.rfl⟩)
+  have hD : D ∈ PPoly := mem_PPolyOn_encBits_iff.1 (hNP (mem_NP.2 ⟨p, V, hV, fun _ => Iff.rfl⟩))
   refine PPoly.of_advice hD α_adv hα fun x => ?_
   change (∃ w : List Bool, w.length = p.eval x.length ∧ delimit x ++ w ∈ M) ↔
     (∃ w : List Bool, w.length = p.eval (delimit (α_adv x.length) ++ x).length ∧

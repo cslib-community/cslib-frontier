@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.MarkovChain.Conductance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.QuadraticDiscriminant
 
@@ -329,14 +330,12 @@ theorem edgeExpansion_mul_card_div_three_le_card_interedges {S : Finset V}
     G.edgeExpansion * Fintype.card V / 3 ≤ #(G.interedges S Sᶜ) := by
   have hc := card_add_card_compl S
   rcases le_or_gt (2 * #S) (Fintype.card V) with h | h
-  · have hS : (Fintype.card V : ℝ) ≤ 3 * #S := by exact_mod_cast h₁
-    have := G.edgeExpansion_mul_card_le h
-    nlinarith [G.edgeExpansion_nonneg]
+  · have := G.edgeExpansion_mul_card_le h
+    cast_nlinarith [G.edgeExpansion_nonneg]
   · have hle : 2 * #Sᶜ ≤ Fintype.card V := by omega
-    have hS : (Fintype.card V : ℝ) ≤ 3 * #Sᶜ := by exact_mod_cast (show _ ≤ _ by omega)
     have := G.edgeExpansion_mul_card_le hle
     rw [compl_compl, card_interedges_comm] at this
-    nlinarith [G.edgeExpansion_nonneg]
+    cast_nlinarith [G.edgeExpansion_nonneg]
 
 end EdgeExpansion
 
@@ -417,15 +416,10 @@ private theorem half_sum_edgeCount_sub_sq (f : V → ℝ) :
 `S` of at most half of the vertices, then `𝔼 v, f v * G.walk f v ≤ (1 - c ^ 2 / (2 |D| ^ 2)) 𝔼 f²`
 for every `f` of expectation zero. This is the hard half of the discrete Cheeger inequality in
 one-sided form, converse to `le_card_interedges_compl_of_expect_mul_walk_le`. -/
-theorem expect_mul_walk_le_of_mul_card_le_card_interedges_compl {c : ℝ} (hc₀ : 0 ≤ c)
+theorem expect_mul_walk_le_of_mul_card_le_card_interedges_compl [Nonempty D] {c : ℝ} (hc₀ : 0 ≤ c)
     (hc : ∀ S : Finset V, 2 * #S ≤ Fintype.card V → c * #S ≤ #(G.interedges S Sᶜ))
     {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
     𝔼 v, f v * G.walk f v ≤ (1 - c ^ 2 / (2 * Fintype.card D ^ 2)) * 𝔼 v, f v ^ 2 := by
-  rcases isEmpty_or_nonempty D with hD | hD
-  · have hW (v : V) : G.walk f v = 0 := by rw [walk_apply, univ_eq_empty, expect_empty]
-    simp only [hW, mul_zero, expect_const_zero, Fintype.card_eq_zero, Nat.cast_zero]
-    rw [zero_pow two_ne_zero, mul_zero, div_zero, sub_zero, one_mul]
-    exact expect_nonneg fun _ _ ↦ sq_nonneg _
   rcases subsingleton_or_nontrivial V with hV | hV
   · simp [eq_zero_of_expect_eq_zero hf]
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
@@ -495,7 +489,7 @@ theorem expect_mul_walk_le_of_mul_card_le_card_interedges_compl {c : ℝ} (hc₀
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]
 [Arora and Barak, Section 21.2][AroraBarak09], as a bound on the second eigenvalue:
 `λ₂(G) ≤ 1 - h(G) ^ 2 / (2 |D| ^ 2)`. -/
-theorem secondEigenvalue_le_one_sub_edgeExpansion_sq_div :
+theorem secondEigenvalue_le_one_sub_edgeExpansion_sq_div [Nonempty D] :
     G.secondEigenvalue ≤ 1 - G.edgeExpansion ^ 2 / (2 * Fintype.card D ^ 2) := by
   rcases subsingleton_or_nontrivial V with hV | hV
   · rw [G.secondEigenvalue_eq_zero_of_subsingleton, G.edgeExpansion_eq_zero_of_subsingleton,
@@ -515,6 +509,7 @@ theorem edgeExpansion_sq_le :
     rw [hD, Nat.cast_zero] at h ⊢
     rw [le_antisymm h G.edgeExpansion_nonneg]
     simp
+  have : Nonempty D := Fintype.card_pos_iff.1 hD
   have h := G.secondEigenvalue_le_one_sub_edgeExpansion_sq_div
   rw [← div_le_iff₀' (by positivity)]
   linarith

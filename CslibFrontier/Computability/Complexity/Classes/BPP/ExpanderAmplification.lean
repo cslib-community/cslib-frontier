@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Expander.Chernoff
 import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -800,20 +801,6 @@ private theorem dens_vertex_good {α : Type} (V : α × List Bool → Bool) (a :
   have hpos : (2 : ℝ) ^ (h + h - m) ≠ 0 := by positivity
   rw [mul_div_mul_left _ _ hpos]
 
-private theorem two_pow_mul_exp_neg_le_one (k : ℕ) :
-    (2 : ℝ) ^ k * Real.exp (-(k : ℝ)) ≤ 1 := by
-  have h2e : (2 : ℝ) * Real.exp (-1) ≤ 1 := by
-    have h1 : (2 : ℝ) ≤ Real.exp 1 := by
-      linarith [Real.add_one_le_exp (1 : ℝ)]
-    calc (2 : ℝ) * Real.exp (-1)
-        ≤ Real.exp 1 * Real.exp (-1) := mul_le_mul_of_nonneg_right h1 (Real.exp_nonneg _)
-      _ = 1 := by rw [← Real.exp_add]; norm_num
-  have hpow : Real.exp (-(k : ℝ)) = Real.exp (-1) ^ k := by
-    rw [← Real.exp_natCast_mul]
-    ring_nf
-  rw [hpow, ← mul_pow]
-  exact pow_le_one₀ (by positivity) h2e
-
 private theorem card_walk_domain_eq_two_pow (h tVal : ℕ) :
     Fintype.card ((ZMod (2 ^ h) × ZMod (2 ^ h)) × (Fin tVal → LazyShearEdge)) =
       2 ^ (2 * h + 4 * tVal) := by
@@ -873,7 +860,8 @@ private theorem expanderWalk_errorExponentAt_of_tail {α : Type} {enc : α ↪ L
       _ = (2 : ℝ) ^ (q.eval (enc a).length + d) *
             Real.exp (-((q.eval (enc a).length + d : ℕ) : ℝ)) := by
           rw [pow_add, mul_assoc]
-      _ ≤ 1 := two_pow_mul_exp_neg_le_one (q.eval (enc a).length + d)
+      _ ≤ 1 := (mul_le_mul_of_nonneg_right (Real.two_pow_le_exp _) (Real.exp_pos _).le).trans_eq
+            (by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero])
   unfold ErrorExponentAt
   have htake :
       (Finset.univ.filter fun r : BitString K => W (a, List.ofFn r) = !b).card =
@@ -944,21 +932,13 @@ private theorem expanderWalk_rp_yes_tail {hBit qVal tVal : ℕ}
     have h2 : (dens A : ℝ) ≤ 1 := by
       simpa only [NNRat.cast_one] using (NNRat.cast_le (K := ℝ)).2 (dens_le_one (s := A))
     nlinarith
-  have hbase_le : 1 - (1 - G.spectralExpansion) * (dens A : ℝ) ≤
-      Real.exp (-(1 / 16384 : ℝ)) := by
-    have hexp : 1 - (1 / 16384 : ℝ) ≤ Real.exp (-(1 / 16384 : ℝ)) := by
-      simpa only [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-(1 / 16384 : ℝ))
-    nlinarith
-  have htEq : (tVal : ℝ) * (-(1 / 16384 : ℝ)) = -((qVal : ℕ) : ℝ) := by
-    rw [htVal, expanderRpStepFactor]
-    push_cast
-    ring
   have hpow_le : (1 - (1 - G.spectralExpansion) * (dens A : ℝ)) ^ tVal ≤
       Real.exp (-((qVal : ℕ) : ℝ)) :=
-    calc (1 - (1 - G.spectralExpansion) * (dens A : ℝ)) ^ tVal
-        ≤ Real.exp (-(1 / 16384 : ℝ)) ^ tVal := pow_le_pow_left₀ hbase_nonneg hbase_le tVal
-      _ = Real.exp ((tVal : ℝ) * (-(1 / 16384 : ℝ))) := (Real.exp_natCast_mul _ _).symm
-      _ = Real.exp (-((qVal : ℕ) : ℝ)) := by rw [htEq]
+    Real.one_sub_pow_le_exp (by linarith) <| by
+      have hqt : (qVal : ℝ) = (tVal : ℝ) * (1 / 16384 : ℝ) := by
+        rw [htVal, expanderRpStepFactor]; push_cast; ring
+      have hstep : (1 / 16384 : ℝ) ≤ (1 - G.spectralExpansion) * (dens A : ℝ) := by nlinarith
+      nlinarith [Nat.cast_nonneg (α := ℝ) tVal]
   simpa only [pow_zero, one_mul, add_zero] using hhit.trans
     ((mul_le_mul h1sub hpow_le (pow_nonneg hbase_nonneg _) zero_le_one).trans_eq (one_mul _))
 

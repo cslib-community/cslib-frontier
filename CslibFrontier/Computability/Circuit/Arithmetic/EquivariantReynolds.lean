@@ -17,7 +17,7 @@ public import Mathlib.Algebra.Algebra.Subalgebra.Operations
 public import Mathlib.LinearAlgebra.Projection
 public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Prod
@@ -332,10 +332,7 @@ theorem renameReynolds_eq_self_of_fixed (act : G →* Equiv.Perm V)
 theorem totalDegree_renameReynolds_le (act : G →* Equiv.Perm V)
     (hG : IsUnit (Fintype.card G : R)) (P : MvPolynomial V R) :
     (renameReynolds act hG P).totalDegree ≤ P.totalDegree := by
-  rw [renameReynolds_apply]
-  refine (totalDegree_mul _ _).trans ?_
-  rw [totalDegree_C, zero_add]
-  exact totalDegree_finsetSum_le fun g _ => totalDegree_rename_le (act g) P
+  total_degree [renameReynolds_apply]
 
 /-- `renameReynolds` preserves homogeneity of any degree `d`. -/
 theorem IsHomogeneous.renameReynolds (act : G →* Equiv.Perm V)
@@ -679,11 +676,8 @@ private theorem degree_nsAvg_le {F : List (MvPolynomial V R)} (S : AxiomSymmetry
   intro i hi
   have hdeg_i : (nsAvg S hG P i).totalDegree ≤
       Finset.univ.sup fun g : G => (P ((S.axAct g).symm i)).totalDegree := by
-    refine (totalDegree_mul _ _).trans ?_
-    rw [totalDegree_C, zero_add]
-    exact totalDegree_finsetSum_le fun g _ =>
-      (totalDegree_rename_le _ _).trans
-        (Finset.le_sup (f := fun g : G => (P ((S.axAct g).symm i)).totalDegree) (Finset.mem_univ g))
+    total_degree [nsAvg]
+    exact Finset.le_sup (f := fun g : G => (P ((S.axAct g).symm i)).totalDegree) (Finset.mem_univ _)
   have hne : ∃ g : G, P ((S.axAct g).symm i) ≠ 0 := by
     by_contra! hall
     exact hi (by simp only [nsAvg, hall, map_zero, Finset.sum_const_zero, mul_zero])
@@ -693,8 +687,7 @@ private theorem degree_nsAvg_le {F : List (MvPolynomial V R)} (S : AxiomSymmetry
     have hFdeg : (F.get i).totalDegree ≤ (F.get ((S.axAct g).symm i)).totalDegree := by
       have heq : F.get i = rename (S.varAct g) (F.get ((S.axAct g).symm i)) := by
         rw [S.rename_get, Equiv.apply_symm_apply]
-      rw [heq]
-      exact totalDegree_rename_le _ _
+      total_degree [heq]
     exact (Nat.add_le_add_right hFdeg _).trans
       (NS.degree_le_iff.1 le_rfl ((S.axAct g).symm i) hg)
   have hbound : (Finset.univ.sup fun g : G => (P ((S.axAct g).symm i)).totalDegree) ≤

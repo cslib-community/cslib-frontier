@@ -227,7 +227,8 @@ theorem exists_isAverageCaseHard_polyEncode : ∃ c : ℕ, ∀ (n s : ℕ) (f : 
     omega
   have key := card_agree_hardnessEncode_div_le (M := M) (B := B) (σ := σ) hM1
     (by omega) hev (by omega) (polyExtend n s f) hhard'
-  refine IsAverageCaseHard.mono (s := 2 ^ σ) ?_ (by omega) hsσ.le
-  exact fun g hg => key g (hg.trans (by omega))
+  refine IsAverageCaseHard.mono (s := 2 ^ σ) ?_ hsσ.le
+  exact (isAverageCaseHard_iff_of_pos (Nat.two_pow_pos σ)).2 fun g hg =>
+    key g (hg.trans (by omega))
 
 end Cslib.HardnessEncoding
