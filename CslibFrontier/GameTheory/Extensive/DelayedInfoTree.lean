@@ -346,12 +346,12 @@ private theorem concatMoves_snoc {d r : ℕ} (hist : Fin d → Bool) (rem : Fin 
       simp only [hk1, hk, ↓reduceDIte]
       rw [snocBool_eq_of_eq hist (rem 0) hkd]
       congr 1
-      exact Fin.ext (by simp only [Fin.val_zero]; dsimp only; omega)
+      exact Fin.ext (by simp only [Fin.val_zero]; omega)
   · have hk : ¬ k.val < d := by omega
     simp only [hk1, hk, ↓reduceDIte]
     dsimp only [Fin.tail]
     congr 1
-    exact Fin.ext (by simp only [Fin.val_succ]; dsimp only; omega)
+    exact Fin.ext (by simp only [Fin.val_succ]; omega)
 
 private def terminalEquivOfEq {L : ℕ}
     {T₁ T₂ : ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)}
