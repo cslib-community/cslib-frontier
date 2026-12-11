@@ -37,9 +37,11 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
       (fun _ => by simp) (((q, []), cursor), a) = (.inr (.inr false), cursor) := by
   rfl
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace Cslib.Catalytic in
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace Cslib.Catalytic
+  ForwardTerminal.ContributionStack in
 /-- Forward requests and a contribution operand without a caller bypass the supplied reader
-when their row or origin is missing. -/
+when their row or origin is missing. Replay decodes the same relative address against
+the immediately waiting contribution. -/
 example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a : α)
     (p : EstimatorParams) (cursor : ℕ) (memory : VertexMemory) :
     let init (_ : α) : ForwardTerminal.Context 3 := ⟨2, 0, none⟩
@@ -57,30 +59,36 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
       (fun s => (.inr (Cslib.StreamArithmetic.toDig 1), s.1.2.1 + 1, s.1.2.2))
       (let state := (budget_registers (.refl _)).snd'
        budget_prod (budget_const _) (budget_prod (budget_natSucc state.fst') state.snd'))
+    let relative : Route 1 := operandRoute 9 true 7
+    let replay (origin : ℕ) := operand
+      (combined.par ((relative, [(.inr (.inl ⟨0, 0, origin⟩), none)]), a))
     combined.leaf ((((.inl (.inl q)), []), cursor, memory), a) =
       (ForwardTerminal.comparisonReply (false, 0), cursor, memory) ∧
     combined.leaf ((((.inl (.inl digit)), []), cursor, memory), a) =
       (.inr (Cslib.StreamArithmetic.toDig 0), cursor, memory) ∧
-    combined.leaf ((((.inl (.inr (some (true, 0)))), []), cursor, memory), a) =
-      (.inr (Cslib.StreamArithmetic.toDig 0), cursor, memory) := by
-  exact ⟨rfl, rfl, ForwardTerminal.ContributionStack.system_rejects_unowned_operand _ _ _ _ _ _ _⟩
+    combined.leaf (((operandRoute 0 true 0, []), cursor, memory), a) =
+      (.inr (Cslib.StreamArithmetic.toDig 0), cursor, memory) ∧
+    replay 9 = some (true, 7) ∧ replay 10 = some (true, 8) := by
+  exact ⟨rfl, rfl, system_rejects_unowned_operand _ _ _ _ _ _ _, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.Catalytic Cslib.StreamArithmetic in
 /-- The native preparation coefficient returns its nonzero digit with both registers intact.
-An exponent above the input cap gives zero. The earlier-row reader would move the cursor. -/
+An exponent above the input cap gives zero. A backward offset past the start is rejected.
+The earlier-row reader would move the cursor. -/
 example (memory : VertexMemory) :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
     let row : ForwardTerminal.Row 3 := ⟨task, default, ⟨2, 1, 0⟩⟩
     let inv : Invocation 3 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
-    let input : Parameters 3 1 := ⟨inv, .inl (.inr (some (false, 7))), some ⟨1, 0, 7⟩⟩
+    let input : Parameters 3 1 := ⟨inv, operandRoute 9 false 7, some ⟨1, 0, 9⟩⟩
+    let malformed : Parameters 3 1 := {input with current := .inl (.inr (some ⟨0, false, 10⟩))}
     let value : (Parameters 3 1 × ℕ × VertexMemory) × Unit → Dig × ℕ × VertexMemory :=
       fun ((_, cursor, saved), _) => (toDig (-1), cursor + 1, saved)
     readOperands 1 0 0 0 7 (fun _ => 1) value ((input, 2, memory), ()) =
       (.inr (toDig 1), 2, memory) ∧
     readOperands 1 0 0 0 7 (fun _ => 0) value ((input, 2, memory), ()) =
-      (.inr zeroDig, 2, memory) := by
-  exact ⟨rfl, rfl⟩
+      (.inr zeroDig, 2, memory) ∧ legalOperand 0 1 32 malformed = false := by
+  exact ⟨rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.Catalytic Cslib.StreamArithmetic in
@@ -92,7 +100,7 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
     let row : ForwardTerminal.Row 0 := ⟨task, default, ⟨2, 1, 0⟩⟩
     let inv : Invocation 0 1 := ⟨⟨3, 5, some row⟩, .row .enter, none, .test, []⟩
     let input (number : ℕ) : Parameters 0 1 :=
-      ⟨inv, .inl (.inr (some (true, 1))), some ⟨0, number, 1⟩⟩
+      ⟨inv, operandRoute 0 true 1, some ⟨0, number, 0⟩⟩
     let value : (Parameters 0 1 × ℕ × VertexMemory) × α → Dig × ℕ × VertexMemory :=
       fun ((_, cursor, saved), _) => (toDig (-1), cursor + 1, saved)
     let read := readOperands 2 0 0 0 7 (fun _ => 1) (exactOrRecursive F 2 4 value)

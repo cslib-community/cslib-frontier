@@ -380,8 +380,8 @@ example :
     let root : Context 3 := ⟨5, p.roof, some ⟨τ, env, ⟨3, 0, 0⟩⟩⟩
     let D : Desc 3 := { descriptor 3 0 0 with kind := .direct, left := 1 }
     let input (D : Desc 3) (isValue : Bool) : Parameters 3 3 :=
-      ⟨⟨root, .row .enter, none, .test, []⟩, .inl (.inr (some (isValue, 7))),
-        some ⟨0, D.toNat 2 2, 0⟩⟩
+      ⟨⟨root, .row .enter, none, .test, []⟩, operandRoute 9 isValue 7,
+        some ⟨0, D.toNat 2 2, 9⟩⟩
     let read (D : Desc 3) (isValue : Bool) := (input D isValue).singlePortOperand p 3 0 2 32
     let picked : SinglePortOperand := ⟨D.toNat 2 2, 1, 7⟩
     let expr : NumExpr RowOutputInput := .leaf .first
@@ -453,10 +453,10 @@ example :
     let root : Context 3 := ⟨5, p.roof, some ⟨τ, env, ⟨3, 0, 0⟩⟩⟩
     let D : Desc 3 := { descriptor 3 0 0 with kind := .direct, left := 1 }
     let expr : NumExpr RowOutputInput := .leaf .first
-    let q := RowOutputStack.ValueOperand.operandCall expr 3 7
+    let q := RowOutputStack.ValueOperand.operandCall expr 3 9 7
     let sys (D : Desc 3) := RowOutputStack.ValueOperand.dispatchSystem
       (operandTestBase expr ⟨⟨root, .row .enter, none, .test, []⟩,
-        .inl (.inr (some (true, 7))), some ⟨0, D.toNat 2 2, 0⟩⟩)
+        operandRoute 9 true 7, some ⟨0, D.toNat 2 2, 9⟩⟩)
       (RowOutputStack.ValueOperand.rowLayout expr 3) p 3 0 2 32 id (budget_id (.refl _))
     let runs (D : Desc 3) := (sys D).body (((((q, none), none), []), 5), ())
     let outgoing (D : Desc 3) : Option (Unit ⊕ ℕ × ℕ) :=
@@ -467,7 +467,7 @@ example :
     let fallback := (sys { D with kind := .product }).body
       (((((.inr (.inl ()), none), none), [(q, none)]), 5), ())
     let coefficient : RowOutputStack.ValueOperand.Call (RowOutputStack.Request expr 3) :=
-      .inl (.inl (.inr (.inr (.inl (.inr (some (false, 7)))))))
+      .inl (.inl (.inr (.inr (operandRoute 9 false 7))))
     let ordinary := (sys D).body (((((coefficient, none), none), []), 5), ())
     outgoing D = some (.inr (1, 7)) ∧ outgoing { D with right := 1 } = none ∧
       (runs { D with right := 1 }).2 = 5 ∧
@@ -485,7 +485,7 @@ example :
       (K := 2) (capacity := 3)
     let operand : SinglePortOperand := ⟨5, 1, 7⟩
     layout.intercept (.inl (.inl (.inr (.inr (.inl
-      (.inr (.inr (.inl (.inr (some (true, 7))))))))))) = true ∧
+      (.inr (.inr (operandRoute 9 true 7)))))))) = true ∧
     layout.intercept (.inl (.inl (.inl (.inl none)))) = false ∧
     layout.entry operand = .inl (.inl (.inr (.inr (row.entry operand)))) ∧
     (operand.scope 3).map layout.scope =

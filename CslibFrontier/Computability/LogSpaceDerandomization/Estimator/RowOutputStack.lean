@@ -2499,8 +2499,8 @@ theorem rowLayout_entry (q : SinglePortOperand) :
   rfl
 
 /-- The multiplication controller's ordinary value request in the row stack. -/
-abbrev operandCall (place : ℕ) : Call (Request e K) :=
-  .inl (.inl (.inr (.inr (.inl (.inr (some (true, place)))))))
+abbrev operandCall (origin place : ℕ) : Call (Request e K) :=
+  .inl (.inl (.inr (.inr (operandRoute origin true place))))
 
 end Row
 
