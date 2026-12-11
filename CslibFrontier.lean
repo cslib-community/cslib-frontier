@@ -750,6 +750,7 @@ public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Candidate
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
+public import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.EulerMaclaurin
 public import CslibFrontier.Foundations.Combinatorics.LacunaryLittlewoodOfford
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Closure
@@ -4047,6 +4048,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTim
 public import CslibFrontier.Computability.WangTile.Robinson.FreeGrid.Obstruction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearch
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation
+public import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.PerronContour
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.RuntimeMachine
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Collapse
@@ -6530,6 +6532,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Find
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
 public import CslibFrontier.DataStructure.AdjacencyList.Spec
+public import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.QuantitativePNT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CountingView
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Instance
 public import CslibFrontier.Crypto.Computational.DiffieHellman.ListCDH
@@ -8608,6 +8611,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BinaryAtta
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.FriedmanCodeRigidity
 public import CslibFrontier.Foundations.BooleanAnalysis.Linearity
 public import CslibFrontier.Computability.Communication.Lifting.GeneralParameters
+public import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.ZeroFreeRegion
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
