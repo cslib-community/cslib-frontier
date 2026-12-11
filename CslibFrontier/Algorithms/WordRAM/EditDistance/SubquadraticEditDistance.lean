@@ -281,15 +281,15 @@ private theorem vertDiff_zero_right {α : Type*} [DecidableEq α] {x y : List α
 
 /-- Single-cell diagonal increment `D(i + 1, j + 1) - D(i, j) ∈ {0, 1}` as a function of letter
 equality and shifted incoming differences `hIn, vIn ∈ {0, 1, 2}`. -/
-private def cellDiag (eq : Bool) (hIn vIn : ℕ) : ℕ :=
+@[expose] def cellDiag (eq : Bool) (hIn vIn : ℕ) : ℕ :=
   if eq || decide (hIn = 0) || decide (vIn = 0) then 0 else 1
 
 /-- Single-cell output bottom shifted horizontal difference `D(i + 1, j + 1) - D(i + 1, j) + 1`. -/
-private def cellHOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
+@[expose] def cellHOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
   cellDiag eq hIn vIn + 2 - vIn
 
 /-- Single-cell output right shifted vertical difference `D(i + 1, j + 1) - D(i, j + 1) + 1`. -/
-private def cellVOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
+@[expose] def cellVOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
   cellDiag eq hIn vIn + 2 - hIn
 
 /-- `cellHOut` always lies in `{0, 1, 2}`. -/
@@ -387,21 +387,21 @@ private theorem editDist_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : L
 /-! ## Section 2: Exact `t × t` Block Transition Function and Tiling Equivalence -/
 
 /-- Output of advancing one differential row of width `t`. -/
-private structure RowStepResult (t : ℕ) where
+structure RowStepResult (t : ℕ) where
   /-- Updated shifted horizontal differences across the `t` columns. -/
   hRow : Fin t → ℕ
   /-- Shifted vertical difference exiting the right edge of the row. -/
   vRight : ℕ
 
 /-- Output of a `t × t` differential DP block transition. -/
-private structure BlockOutput (t : ℕ) where
+structure BlockOutput (t : ℕ) where
   /-- Shifted horizontal differences along the bottom edge of the block. -/
   hOut : Fin t → ℕ
   /-- Shifted vertical differences along the right edge of the block. -/
   vOut : Fin t → ℕ
 
 /-- Sweep the first `k ≤ t` columns of a single differential DP row. -/
-private def rowStepPrefix {α : Type*} [DecidableEq α] {t : ℕ} (a : α) (v : Fin t → α)
+@[expose] def rowStepPrefix {α : Type*} [DecidableEq α] {t : ℕ} (a : α) (v : Fin t → α)
     (hIn : Fin t → ℕ) (vLeft : ℕ) : (k : ℕ) → k ≤ t → RowStepResult t
   | 0, _ => ⟨hIn, vLeft⟩
   | k + 1, hk =>
@@ -413,7 +413,7 @@ private def rowStepPrefix {α : Type*} [DecidableEq α] {t : ℕ} (a : α) (v : 
       cellVOut eq hOld prev.vRight⟩
 
 /-- Sweep the first `r ≤ t` rows of a `t × t` differential DP block. -/
-private def blockTransitionPrefix {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
+@[expose] def blockTransitionPrefix {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
     (hIn vIn : Fin t → ℕ) : (r : ℕ) → r ≤ t → BlockOutput t
   | 0, _ => ⟨hIn, fun _ => 0⟩
   | r + 1, hr =>
@@ -425,7 +425,7 @@ private def blockTransitionPrefix {α : Type*} [DecidableEq α] {t : ℕ} (u v :
 /-- Exact Masek–Paterson `t × t` block transition mapping top/left shifted difference vectors
 `(hIn, vIn)` and length-`t` substrings `(u, v)` to bottom/right shifted difference vectors
 `(hOut, vOut)`. -/
-private def blockTransition {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
+@[expose] def blockTransition {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
     (hIn vIn : Fin t → ℕ) : BlockOutput t :=
   blockTransitionPrefix u v hIn vIn t le_rfl
 
@@ -565,11 +565,11 @@ private theorem blockTransition_eq_diffs {α : Type*} [DecidableEq α] {x y : Li
   exact ⟨hH, fun r => hV r r.isLt⟩
 
 /-- Number of `t`-column blocks `⌈n / t⌉ = (n + t - 1) / t` (equals `0` when `n = 0`, `t ≥ 1`). -/
-private def colBlocks (t n : ℕ) : ℕ :=
+@[expose] def colBlocks (t n : ℕ) : ℕ :=
   (n + t - 1) / t
 
 /-- Padded block columns always cover `n` whenever `t ≥ 1`. -/
-private theorem le_colBlocks_mul {t n : ℕ} (ht : 1 ≤ t) : n ≤ colBlocks t n * t := by
+theorem le_colBlocks_mul {t n : ℕ} (ht : 1 ≤ t) : n ≤ colBlocks t n * t := by
   unfold colBlocks
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · exact Nat.zero_le _
@@ -581,7 +581,7 @@ private theorem colBlocks_mul_le {t n : ℕ} : colBlocks t n * t ≤ n + t := by
   stride_omega
 
 /-- Target string padded on the right with `0` to exact block multiple `colBlocks t |y| * t`. -/
-private def padTarget (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (y : List (Fin σ)) : List (Fin σ) :=
+@[expose] def padTarget (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (y : List (Fin σ)) : List (Fin σ) :=
   y ++ List.replicate (colBlocks t y.length * t - y.length) ⟨0, hσ⟩
 
 private theorem length_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (ht : 1 ≤ t) (y : List (Fin σ)) :
@@ -617,7 +617,7 @@ private theorem horizDiff_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (x y : List (F
   rw [editDistTable_padTarget hσ x y (by omega), editDistTable_padTarget hσ x y (by omega)]
 
 /-- State after sweeping a prefix of `t × t` blocks along one block row. -/
-private structure TileRowResult (Q t : ℕ) where
+structure TileRowResult (Q t : ℕ) where
   /-- Packed shifted horizontal differences for all `Q` column blocks. -/
   hBlocks : Fin Q → Fin t → ℕ
   /-- Shifted vertical difference vector exiting the right edge of the last swept block. -/
@@ -625,7 +625,7 @@ private structure TileRowResult (Q t : ℕ) where
 
 /-- Sweep one block row of `k ≤ Q` adjacent `t × t` blocks across `yPad`, updating the packed row
 of horizontal block vectors and threading the vertical boundary vector across blocks. -/
-private def tileBlockRow {α : Type*} [DecidableEq α] {t Q : ℕ} (u : Fin t → α)
+@[expose] def tileBlockRow {α : Type*} [DecidableEq α] {t Q : ℕ} (u : Fin t → α)
     (vBlocks : Fin Q → Fin t → α) (hBlocks : Fin Q → Fin t → ℕ) :
     (k : ℕ) → k ≤ Q → TileRowResult Q t
   | 0, _ => ⟨hBlocks, fun _ => 2⟩
@@ -636,7 +636,7 @@ private def tileBlockRow {α : Type*} [DecidableEq α] {t Q : ℕ} (u : Fin t �
     ⟨Function.update prev.hBlocks q out.hOut, out.vOut⟩
 
 /-- Sweep `p ≤ P` block rows of `Q` blocks each. -/
-private def tileAllBlockRows {α : Type*} [DecidableEq α] {t P Q : ℕ}
+@[expose] def tileAllBlockRows {α : Type*} [DecidableEq α] {t P Q : ℕ}
     (uBlocks : Fin P → Fin t → α) (vBlocks : Fin Q → Fin t → α) :
     (p : ℕ) → p ≤ P → (Fin Q → Fin t → ℕ)
   | 0, _ => fun _ _ => 2
@@ -645,7 +645,7 @@ private def tileAllBlockRows {α : Type*} [DecidableEq α] {t P Q : ℕ}
     (tileBlockRow (uBlocks ⟨p, hp⟩) vBlocks prev Q le_rfl).hBlocks
 
 /-- Sweep `r` remaining single rows starting from row `i₀` across `y`. -/
-private def sweepRemainderRows {α : Type*} [DecidableEq α] (x y : List α) (i₀ : ℕ)
+@[expose] def sweepRemainderRows {α : Type*} [DecidableEq α] (x y : List α) (i₀ : ℕ)
     (hInit : Fin y.length → ℕ) : (r : ℕ) → i₀ + r ≤ x.length → (Fin y.length → ℕ)
   | 0, _ => hInit
   | r + 1, hr =>
@@ -656,13 +656,18 @@ private def sweepRemainderRows {α : Type*} [DecidableEq α] (x y : List α) (i�
 
 /-- Pure Four-Russians `t × t` block-tiled edit-distance evaluator for any `t ≥ 1` and alphabet
 `Fin σ` (`σ ≥ 1`). -/
-def blockTiledEditDist (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (ht : 1 ≤ t)
+@[expose] def blockTiledEditDist (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (ht : 1 ≤ t)
     (x y : List (Fin σ)) : ℕ :=
   let P := x.length / t
   let Q := colBlocks t y.length
   let yPad := padTarget σ hσ t y
   let uBlocks : Fin P → Fin t → Fin σ := fun p r =>
-    x[p.val * t + r.val]'(by stride_omega)
+    x[p.val * t + r.val]'(by
+      have h1 : (p.val + 1) * t ≤ P * t := Nat.mul_le_mul_right t p.isLt
+      have h2 : P * t ≤ x.length := Nat.div_mul_le_self x.length t
+      have h3 := r.isLt
+      rw [Nat.add_mul, Nat.one_mul] at h1
+      omega)
   let vBlocks : Fin Q → Fin t → Fin σ := fun q c =>
     yPad[q.val * t + c.val]'(by
       have hlen : yPad.length = Q * t := by
@@ -670,14 +675,18 @@ def blockTiledEditDist (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (ht : 1 ≤ t)
         rw [List.length_append, List.length_replicate]
         have := le_colBlocks_mul (n := y.length) ht
         omega
-      stride_omega)
+      have h1 : (q.val + 1) * t ≤ Q * t := Nat.mul_le_mul_right t q.isLt
+      have h2 := c.isLt
+      rw [Nat.add_mul, Nat.one_mul] at h1
+      omega)
   let hAfterBlocks := tileAllBlockRows uBlocks vBlocks P le_rfl
   let hUnpacked : Fin y.length → ℕ := fun j =>
     let q : Fin Q := ⟨j.val / t, (Nat.div_lt_iff_lt_mul ht).mpr
       (lt_of_lt_of_le j.isLt (le_colBlocks_mul ht))⟩
     let c : Fin t := ⟨j.val % t, Nat.mod_lt _ ht⟩
     hAfterBlocks q c
-  let hFinal := sweepRemainderRows x y (P * t) hUnpacked (x.length - P * t) (by stride_omega)
+  let hFinal := sweepRemainderRows x y (P * t) hUnpacked (x.length - P * t)
+    (by have : P * t ≤ x.length := Nat.div_mul_le_self x.length t; omega)
   x.length + (∑ j : Fin y.length, hFinal j) - y.length
 
 private theorem tileBlockRow_eq_diffs {α : Type*} [DecidableEq α] {x yPad : List α}
@@ -1034,13 +1043,28 @@ theorem fitsWidth_of_fixedLogWidth {σ : ℕ} (hσ : 1 ≤ σ) (I : FinAlphabetP
   exact (fits_of_lt_pow hlt).mono hw
 
 /-- Every fixed-alphabet pair admits a fitting logarithmic word width. -/
-theorem inputAdmissible_fixed {σ : ℕ} (hσ : 1 ≤ σ) :
+theorem inputAdmissible_fixed {σ : ℕ} :
     InputAdmissible (fun _ (I : FinAlphabetPair σ) => I.encode)
       (fun I w => fixedLogWidth σ I.src.length I.tgt.length ≤ w) := by
-  intro I
-  let w := fixedLogWidth σ I.src.length I.tgt.length
-  have hw := fitsWidth_of_fixedLogWidth hσ I (w := w) le_rfl
-  exact ⟨w, le_rfl, hw.inputFits⟩
+  rcases Nat.eq_zero_or_pos σ with rfl | hσ
+  · intro ⟨src, tgt⟩
+    cases src with
+    | cons a _ => exact Fin.elim0 a
+    | nil =>
+      cases tgt with
+      | cons a _ => exact Fin.elim0 a
+      | nil =>
+        refine ⟨fixedLogWidth 0 0 0, le_rfl, ?_⟩
+        have h3 : Fits (fixedLogWidth 0 0 0) 3 :=
+          fits_of_lt_pow (by decide : 3 < (0 + 0 + 2 + 1) ^ (0 + 4))
+        refine ⟨h3, fun v hv => ?_⟩
+        simp only [encode, List.length_nil, List.map_nil, List.append_nil,
+          List.mem_cons, List.not_mem_nil, or_false] at hv
+        rcases hv with rfl | rfl | rfl <;> exact h3.of_le (Nat.zero_le 3)
+  · intro I
+    let w := fixedLogWidth σ I.src.length I.tgt.length
+    have hw := fitsWidth_of_fixedLogWidth hσ I (w := w) le_rfl
+    exact ⟨w, le_rfl, hw.inputFits⟩
 
 end FinAlphabetPair
 
@@ -1242,45 +1266,88 @@ private theorem packRadix_step (base k : ℕ) (f : ℕ → ℕ) :
 
 /-! ## Section 4: Uniform Deterministic 38-Register Standard-Basis Word-RAM Program -/
 
+namespace FourRussiansReg
+
 /-- Output register `R[0]` holding `editDist Costs.unit I.src I.tgt` on termination. -/
-private abbrev regAns : Fin 38 := 0
-private abbrev rZero : Fin 38 := 1
-private abbrev rOne : Fin 38 := 2
-private abbrev rTwo : Fin 38 := 3
-private abbrev rThree : Fin 38 := 4
-private abbrev rSigma : Fin 38 := 5
-private abbrev rM : Fin 38 := 6
-private abbrev rN : Fin 38 := 7
-private abbrev rT : Fin 38 := 8
-private abbrev rP3 : Fin 38 := 9
-private abbrev rPS : Fin 38 := 10
-private abbrev rS : Fin 38 := 11
-private abbrev rP : Fin 38 := 12
-private abbrev rQ : Fin 38 := 13
-private abbrev rBaseX : Fin 38 := 14
-private abbrev rBaseY : Fin 38 := 15
-private abbrev rBaseBufH : Fin 38 := 16
-private abbrev rBaseTH : Fin 38 := 17
-private abbrev rBaseTV : Fin 38 := 18
-private abbrev rBaseU : Fin 38 := 19
-private abbrev rBaseV : Fin 38 := 20
-private abbrev rBaseH : Fin 38 := 21
-private abbrev rBaseHRow : Fin 38 := 22
-private abbrev rIdx : Fin 38 := 23
-private abbrev rRow : Fin 38 := 24
-private abbrev rCol : Fin 38 := 25
-private abbrev rRemU : Fin 38 := 26
-private abbrev rVCode : Fin 38 := 27
-private abbrev rRemV : Fin 38 := 28
-private abbrev rRemVIn : Fin 38 := 29
-private abbrev rOutCode : Fin 38 := 30
-private abbrev rPow : Fin 38 := 31
-private abbrev rA : Fin 38 := 32
-private abbrev rB : Fin 38 := 33
-private abbrev rVCur : Fin 38 := 34
-private abbrev rHIn : Fin 38 := 35
-private abbrev rDelta : Fin 38 := 36
-private abbrev rAddr : Fin 38 := 37
+abbrev regAns : Fin 38 := 0
+/-- Constant register holding `0`. -/
+abbrev rZero : Fin 38 := 1
+/-- Constant register holding `1`. -/
+abbrev rOne : Fin 38 := 2
+/-- Constant register holding `2`. -/
+abbrev rTwo : Fin 38 := 3
+/-- Constant register holding `3`. -/
+abbrev rThree : Fin 38 := 4
+/-- Alphabet size `σ`. -/
+abbrev rSigma : Fin 38 := 5
+/-- Source word length `m = |x|`. -/
+abbrev rM : Fin 38 := 6
+/-- Target word length `n = |y|`. -/
+abbrev rN : Fin 38 := 7
+/-- Four-Russians block size `t = blockSize σ m n`. -/
+abbrev rT : Fin 38 := 8
+/-- Cached power `3 ^ t`. -/
+abbrev rP3 : Fin 38 := 9
+/-- Cached power `σ ^ t`. -/
+abbrev rPS : Fin 38 := 10
+/-- Lookup-table entry count `S = (3 ^ t * σ ^ t) ^ 2`. -/
+abbrev rS : Fin 38 := 11
+/-- Number of full block rows `P = m / t`. -/
+abbrev rP : Fin 38 := 12
+/-- Number of padded block columns `Q = colBlocks t n`. -/
+abbrev rQ : Fin 38 := 13
+/-- Base address `4` of the source word `x`. -/
+abbrev rBaseX : Fin 38 := 14
+/-- Base address `4 + m` of the target word `y`. -/
+abbrev rBaseY : Fin 38 := 15
+/-- Base address of the length-`t` horizontal difference scratch buffer. -/
+abbrev rBaseBufH : Fin 38 := 16
+/-- Base address of the horizontal-output block lookup table `TH`. -/
+abbrev rBaseTH : Fin 38 := 17
+/-- Base address of the vertical-output block lookup table `TV`. -/
+abbrev rBaseTV : Fin 38 := 18
+/-- Base address of the packed source block array `U`. -/
+abbrev rBaseU : Fin 38 := 19
+/-- Base address of the packed padded target block array `V`. -/
+abbrev rBaseV : Fin 38 := 20
+/-- Base address of the packed horizontal difference row array `H`. -/
+abbrev rBaseH : Fin 38 := 21
+/-- Base address of the unpacked horizontal difference row buffer `HRow`. -/
+abbrev rBaseHRow : Fin 38 := 22
+/-- Outer loop index register. -/
+abbrev rIdx : Fin 38 := 23
+/-- Row loop index register. -/
+abbrev rRow : Fin 38 := 24
+/-- Column loop index register. -/
+abbrev rCol : Fin 38 := 25
+/-- Remaining digits of the packed source block code `uCode`. -/
+abbrev rRemU : Fin 38 := 26
+/-- Packed target block code `vCode`. -/
+abbrev rVCode : Fin 38 := 27
+/-- Remaining digits of the packed target/horizontal code during decoding. -/
+abbrev rRemV : Fin 38 := 28
+/-- Remaining digits of the packed incoming vertical difference code `vInCode`. -/
+abbrev rRemVIn : Fin 38 := 29
+/-- Accumulator for radix-packed output codes and the final edit-distance sum. -/
+abbrev rOutCode : Fin 38 := 30
+/-- Running radix power register during packing loops. -/
+abbrev rPow : Fin 38 := 31
+/-- Current source symbol `a`. -/
+abbrev rA : Fin 38 := 32
+/-- Current target symbol `b` (and scratch output difference in `cellStepCode`). -/
+abbrev rB : Fin 38 := 33
+/-- Current shifted vertical difference along the active DP row. -/
+abbrev rVCur : Fin 38 := 34
+/-- Current shifted horizontal difference entering a DP cell. -/
+abbrev rHIn : Fin 38 := 35
+/-- Scratch register for the cell diagonal increment and lookup addresses. -/
+abbrev rDelta : Fin 38 := 36
+/-- Scratch address and arithmetic register. -/
+abbrev rAddr : Fin 38 := 37
+
+end FourRussiansReg
+
+open FourRussiansReg
 
 private structure LayoutRegs (σ m n : ℕ) (st : Data 38) : Prop where
   zero : st.regs rZero = 0
@@ -1308,16 +1375,21 @@ private structure LayoutRegs (σ m n : ℕ) (st : Data 38) : Prop where
 
 /-! ### Shared Word-RAM subroutines -/
 
-private def log2LoopCode (dst : Fin 38) : Code .standard 38 :=
+namespace FourRussiansCode
+
+/-- Loop computing `⌊log₂ rAddr⌋` by repeated halving into `dst`. -/
+@[expose] def log2LoopCode (dst : Fin 38) : Code .standard 38 :=
   .loop (.lt rOne rAddr) ram[ rAddr ← rAddr / rTwo; dst ← dst + rOne ]
 
-private def powLoopCode : Code .standard 38 :=
+/-- Loop computing `rP3 = 3 ^ rT` and `rPS = σ ^ rT`. -/
+@[expose] def powLoopCode : Code .standard 38 :=
   .loop (.lt rIdx rT) ram[
     rP3 ← rP3 * rThree;
     rPS ← rPS * rSigma;
     rIdx ← rIdx + rOne ]
 
-private def setupPart1Code : Code .standard 38 := ram[
+/-- Phase 1a: initialize constants, load `(σ, m, n)`, and compute `rT = blockSize σ m n`. -/
+@[expose] def setupPart1Code : Code .standard 38 := ram[
   rZero ← #0;
   rOne ← #1;
   rTwo ← #2;
@@ -1338,7 +1410,8 @@ private def setupPart1Code : Code .standard 38 := ram[
   rT ← rRow / rAddr;
   if rT = rZero then [ rT ← #1 ] else [ rT ← rT ] ]
 
-private def setupPart2Code : Code .standard 38 := ram[
+/-- Phase 1b: compute table sizes, block counts `(P, Q)`, and all workspace base addresses. -/
+@[expose] def setupPart2Code : Code .standard 38 := ram[
   rP3 ← #1;
   rPS ← #1;
   rIdx ← #0;
@@ -1359,14 +1432,15 @@ private def setupPart2Code : Code .standard 38 := ram[
   rBaseH ← rBaseV + rQ;
   rBaseHRow ← rBaseH + rQ ]
 
-private def setupCode : Code .standard 38 := ram[
+/-- Phase 1: full header decode, parameter computation, and memory layout initialization. -/
+@[expose] def setupCode : Code .standard 38 := ram[
   ⟪setupPart1Code⟫;
   ⟪setupPart2Code⟫ ]
 
 /-- Single differential DP cell update: given `rA`, `rB`, `rHIn`, `rVCur`, `rAddr`, computes
 `hOut = cellHOut (rA == rB) rHIn rVCur`, stores it at `*rAddr`, and updates `rVCur` to
 `cellVOut (rA == rB) rHIn rVCur`. Modifies only `rDelta`, `rB`, `rVCur`, and memory at `rAddr`. -/
-private def cellStepCode : Code .standard 38 := ram[
+@[expose] def cellStepCode : Code .standard 38 := ram[
   rDelta ← #1;
   if rA = rB then [ rDelta ← #0 ] else [ rDelta ← rDelta ];
   if rHIn = rZero then [ rDelta ← #0 ] else [ rDelta ← rDelta ];
@@ -1376,18 +1450,21 @@ private def cellStepCode : Code .standard 38 := ram[
   *rAddr ← rB;
   rVCur ← rDelta - rHIn ]
 
-private def unpackBufHBody : Code .standard 38 := ram[
+/-- Loop body unpacking one base-3 digit of `hInCode` into the scratch buffer `BufH`. -/
+@[expose] def unpackBufHBody : Code .standard 38 := ram[
   rHIn ← rRemV % rThree;
   rRemV ← rRemV / rThree;
   rAddr ← rBaseBufH + rCol;
   *rAddr ← rHIn;
   rCol ← rCol + rOne ]
 
-private def unpackBufHCode : Code .standard 38 := ram[
+/-- Unpack all `t` base-3 horizontal differences into `BufH`. -/
+@[expose] def unpackBufHCode : Code .standard 38 := ram[
   rCol ← #0;
   while rCol < rT do [ ⟪unpackBufHBody⟫ ] ]
 
-private def precompInnerBody : Code .standard 38 := ram[
+/-- Inner DP loop body advancing one column during `t × t` block precomputation. -/
+@[expose] def precompInnerBody : Code .standard 38 := ram[
   rB ← rRemV % rSigma;
   rRemV ← rRemV / rSigma;
   rAddr ← rBaseBufH + rCol;
@@ -1395,10 +1472,12 @@ private def precompInnerBody : Code .standard 38 := ram[
   ⟪cellStepCode⟫;
   rCol ← rCol + rOne ]
 
-private def precompInnerLoopCode : Code .standard 38 :=
+/-- Inner loop sweeping `t` columns of a single precomputation block row. -/
+@[expose] def precompInnerLoopCode : Code .standard 38 :=
   .loop (.lt rCol rT) precompInnerBody
 
-private def precompOuterBody : Code .standard 38 := ram[
+/-- Outer DP loop body advancing one row of a `t × t` block and packing its right vertical edge. -/
+@[expose] def precompOuterBody : Code .standard 38 := ram[
   rA ← rRemU % rSigma;
   rRemU ← rRemU / rSigma;
   rVCur ← rRemVIn % rThree;
@@ -1411,13 +1490,15 @@ private def precompOuterBody : Code .standard 38 := ram[
   rPow ← rPow * rThree;
   rRow ← rRow + rOne ]
 
-private def precompOuterLoopCode : Code .standard 38 := ram[
+/-- Outer loop sweeping all `t` rows of a `t × t` block during lookup-table precomputation. -/
+@[expose] def precompOuterLoopCode : Code .standard 38 := ram[
   rOutCode ← #0;
   rPow ← #1;
   rRow ← #0;
   while rRow < rT do [ ⟪precompOuterBody⟫ ] ]
 
-private def packBufHBody : Code .standard 38 := ram[
+/-- Loop body packing one base-3 digit from `BufH` into `rOutCode`. -/
+@[expose] def packBufHBody : Code .standard 38 := ram[
   rAddr ← rBaseBufH + rCol;
   rHIn ← *rAddr;
   rAddr ← rHIn * rPow;
@@ -1425,13 +1506,15 @@ private def packBufHBody : Code .standard 38 := ram[
   rPow ← rPow * rThree;
   rCol ← rCol + rOne ]
 
-private def packBufHCode : Code .standard 38 := ram[
+/-- Pack all `t` updated horizontal differences from `BufH` into a single base-3 word. -/
+@[expose] def packBufHCode : Code .standard 38 := ram[
   rOutCode ← #0;
   rPow ← #1;
   rCol ← #0;
   while rCol < rT do [ ⟪packBufHBody⟫ ] ]
 
-private def buildTablesBody : Code .standard 38 := ram[
+/-- Loop body computing and storing entry `rIdx` of both lookup tables `TH` and `TV`. -/
+@[expose] def buildTablesBody : Code .standard 38 := ram[
   rRemVIn ← rIdx % rP3;
   rAddr ← rIdx / rP3;
   rRemV ← rAddr % rP3;
@@ -1447,11 +1530,13 @@ private def buildTablesBody : Code .standard 38 := ram[
   *rAddr ← rOutCode;
   rIdx ← rIdx + rOne ]
 
-private def buildTablesCode : Code .standard 38 := ram[
+/-- Phase 2: precompute all `S = (3σ)^{2t}` entries of the block lookup tables `TH` and `TV`. -/
+@[expose] def buildTablesCode : Code .standard 38 := ram[
   rIdx ← #0;
   while rIdx < rS do [ ⟪buildTablesBody⟫ ] ]
 
-private def packUInnerBody : Code .standard 38 := ram[
+/-- Inner loop body packing one source symbol into base-`σ` word `rOutCode`. -/
+@[expose] def packUInnerBody : Code .standard 38 := ram[
   rAddr ← rRow + rCol;
   rAddr ← rBaseX + rAddr;
   rA ← *rAddr;
@@ -1460,7 +1545,8 @@ private def packUInnerBody : Code .standard 38 := ram[
   rPow ← rPow * rSigma;
   rCol ← rCol + rOne ]
 
-private def packUBody : Code .standard 38 := ram[
+/-- Outer loop body packing source block `rIdx` into `U[rIdx]`. -/
+@[expose] def packUBody : Code .standard 38 := ram[
   rOutCode ← #0;
   rPow ← #1;
   rCol ← #0;
@@ -1470,11 +1556,14 @@ private def packUBody : Code .standard 38 := ram[
   *rAddr ← rOutCode;
   rIdx ← rIdx + rOne ]
 
-private def packUCode : Code .standard 38 := ram[
+/-- Phase 3: pack all `P = m / t` source blocks into array `U`. -/
+@[expose] def packUCode : Code .standard 38 := ram[
   rIdx ← #0;
   while rIdx < rP do [ ⟪packUBody⟫ ] ]
 
-private def packVInnerBody : Code .standard 38 := ram[
+/-- Inner loop body packing one target symbol (zero-padded past `n`) into base-`σ` word
+`rOutCode`. -/
+@[expose] def packVInnerBody : Code .standard 38 := ram[
   rAddr ← rRow + rCol;
   if rAddr < rN then [
     rAddr ← rBaseY + rAddr;
@@ -1487,7 +1576,8 @@ private def packVInnerBody : Code .standard 38 := ram[
   rPow ← rPow * rSigma;
   rCol ← rCol + rOne ]
 
-private def packVBody : Code .standard 38 := ram[
+/-- Outer loop body packing padded target block `rIdx` into `V[rIdx]`. -/
+@[expose] def packVBody : Code .standard 38 := ram[
   rOutCode ← #0;
   rPow ← #1;
   rCol ← #0;
@@ -1497,21 +1587,25 @@ private def packVBody : Code .standard 38 := ram[
   *rAddr ← rOutCode;
   rIdx ← rIdx + rOne ]
 
-private def packVCode : Code .standard 38 := ram[
+/-- Phase 4: pack all `Q = colBlocks t n` padded target blocks into array `V`. -/
+@[expose] def packVCode : Code .standard 38 := ram[
   rIdx ← #0;
   while rIdx < rQ do [ ⟪packVBody⟫ ] ]
 
-private def initHBody : Code .standard 38 := ram[
+/-- Loop body initializing `H[rIdx]` to the packed all-twos horizontal difference word `3^t - 1`. -/
+@[expose] def initHBody : Code .standard 38 := ram[
   rAddr ← rBaseH + rIdx;
   *rAddr ← rOutCode;
   rIdx ← rIdx + rOne ]
 
-private def initHCode : Code .standard 38 := ram[
+/-- Phase 5: initialize the `Q` packed horizontal difference words of the top DP border. -/
+@[expose] def initHCode : Code .standard 38 := ram[
   rOutCode ← rP3 - rOne;
   rIdx ← #0;
   while rIdx < rQ do [ ⟪initHBody⟫ ] ]
 
-private def tileInnerBody : Code .standard 38 := ram[
+/-- Inner loop body advancing one `t × t` block via `O(1)` lookup in `TH` and `TV`. -/
+@[expose] def tileInnerBody : Code .standard 38 := ram[
   rAddr ← rBaseV + rRow;
   rVCode ← *rAddr;
   rAddr ← rBaseH + rRow;
@@ -1530,7 +1624,8 @@ private def tileInnerBody : Code .standard 38 := ram[
   *rDelta ← rHIn;
   rRow ← rRow + rOne ]
 
-private def tileOuterBody : Code .standard 38 := ram[
+/-- Outer loop body sweeping one full block row of `Q` column blocks. -/
+@[expose] def tileOuterBody : Code .standard 38 := ram[
   rAddr ← rBaseU + rIdx;
   rRemU ← *rAddr;
   rRemVIn ← rP3 - rOne;
@@ -1538,11 +1633,13 @@ private def tileOuterBody : Code .standard 38 := ram[
   while rRow < rQ do [ ⟪tileInnerBody⟫ ];
   rIdx ← rIdx + rOne ]
 
-private def tileBlocksCode : Code .standard 38 := ram[
+/-- Phase 6: sweep all `P × Q` blocks using the precomputed lookup tables `TH` and `TV`. -/
+@[expose] def tileBlocksCode : Code .standard 38 := ram[
   rIdx ← #0;
   while rIdx < rP do [ ⟪tileOuterBody⟫ ] ]
 
-private def unpackHInnerBody : Code .standard 38 := ram[
+/-- Inner loop body unpacking one base-3 horizontal difference digit into `HRow`. -/
+@[expose] def unpackHInnerBody : Code .standard 38 := ram[
   rHIn ← rRemV % rThree;
   rRemV ← rRemV / rThree;
   rAddr ← rRow + rCol;
@@ -1550,7 +1647,8 @@ private def unpackHInnerBody : Code .standard 38 := ram[
   *rAddr ← rHIn;
   rCol ← rCol + rOne ]
 
-private def unpackHBody : Code .standard 38 := ram[
+/-- Outer loop body unpacking packed horizontal difference word `H[rIdx]` into `HRow`. -/
+@[expose] def unpackHBody : Code .standard 38 := ram[
   rAddr ← rBaseH + rIdx;
   rRemV ← *rAddr;
   rRow ← rIdx * rT;
@@ -1558,11 +1656,13 @@ private def unpackHBody : Code .standard 38 := ram[
   while rCol < rT do [ ⟪unpackHInnerBody⟫ ];
   rIdx ← rIdx + rOne ]
 
-private def unpackHCode : Code .standard 38 := ram[
+/-- Phase 7: unpack all `Q` packed horizontal difference blocks into `HRow`. -/
+@[expose] def unpackHCode : Code .standard 38 := ram[
   rIdx ← #0;
   while rIdx < rQ do [ ⟪unpackHBody⟫ ] ]
 
-private def remInnerBody : Code .standard 38 := ram[
+/-- Inner loop body processing one cell of a remainder row directly in `HRow`. -/
+@[expose] def remInnerBody : Code .standard 38 := ram[
   rAddr ← rBaseY + rRow;
   rB ← *rAddr;
   rAddr ← rBaseHRow + rRow;
@@ -1570,7 +1670,8 @@ private def remInnerBody : Code .standard 38 := ram[
   ⟪cellStepCode⟫;
   rRow ← rRow + rOne ]
 
-private def remOuterBody : Code .standard 38 := ram[
+/-- Outer loop body sweeping one of the `< t` remainder rows across `y`. -/
+@[expose] def remOuterBody : Code .standard 38 := ram[
   rAddr ← rBaseX + rIdx;
   rA ← *rAddr;
   rVCur ← #2;
@@ -1578,13 +1679,15 @@ private def remOuterBody : Code .standard 38 := ram[
   while rRow < rN do [ ⟪remInnerBody⟫ ];
   rIdx ← rIdx + rOne ]
 
-private def finalSumBody : Code .standard 38 := ram[
+/-- Loop body accumulating the final shifted horizontal differences from `HRow`. -/
+@[expose] def finalSumBody : Code .standard 38 := ram[
   rAddr ← rBaseHRow + rRow;
   rHIn ← *rAddr;
   rOutCode ← rOutCode + rHIn;
   rRow ← rRow + rOne ]
 
-private def remainderAndSumCode : Code .standard 38 := ram[
+/-- Phase 8: sweep the `< t` remainder rows and recover `m + ∑ HRow[j] - n` into `regAns`. -/
+@[expose] def remainderAndSumCode : Code .standard 38 := ram[
   rIdx ← rP * rT;
   while rIdx < rM do [ ⟪remOuterBody⟫ ];
   rOutCode ← rM;
@@ -1592,9 +1695,13 @@ private def remainderAndSumCode : Code .standard 38 := ram[
   while rRow < rN do [ ⟪finalSumBody⟫ ];
   regAns ← rOutCode - rN ]
 
+end FourRussiansCode
+
+open FourRussiansCode
+
 /-- Complete structured 38-register Masek–Paterson Four-Russians Word-RAM edit-distance program,
 leaving `editDist Costs.unit I.src I.tgt` in register `regAns` (`R[0]`). -/
-private def fourRussiansEditDistCode : Code .standard 38 := ram[
+@[expose] def fourRussiansEditDistCode : Code .standard 38 := ram[
   ⟪setupCode⟫;
   ⟪buildTablesCode⟫;
   ⟪packUCode⟫;
@@ -1606,7 +1713,7 @@ private def fourRussiansEditDistCode : Code .standard 38 := ram[
 
 /-- Compiled flat `Basis.standard` 38-register Word-RAM program halting with
 `editDist Costs.unit I.src I.tgt` in register `regAns` (`R[0]`). -/
-def fourRussiansEditDistProgram : Program .standard 38 :=
+@[expose] def fourRussiansEditDistProgram : Program .standard 38 :=
   fourRussiansEditDistCode.program regAns
 
 /-- `fourRussiansEditDistCode` never reads the physical word size `width%`. -/
@@ -3291,7 +3398,7 @@ theorem uniformComputableInTime_fourRussiansEditDist_fixed (σ : ℕ) (hσ : 1 �
       (fun I _ => subquadraticEditDistSteps σ I.src.length I.tgt.length)
       (fun I w => FinAlphabetPair.fixedLogWidth σ I.src.length I.tgt.length ≤ w) :=
   ⟨38, fourRussiansEditDistProgram, computesInTime_fourRussiansEditDist_fixed σ hσ,
-    FinAlphabetPair.inputAdmissible_fixed hσ⟩
+    FinAlphabetPair.inputAdmissible_fixed⟩
 
 /-! ## Section 5: Sub-Quadratic `O(n² / (log n)²)` Asymptotics and Headline Theorems -/
 
@@ -3317,13 +3424,13 @@ private theorem log_two_le_one : Real.log 2 ≤ 1 := by
   have hexp : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
   simpa only [Real.log_exp] using Real.log_le_log (by positivity) hexp
 
-private theorem blockSize_log_bounds {σ m n : ℕ} (hσ : 1 ≤ σ) (hN4 : 4 ≤ max m n) :
+private theorem blockSize_log_bounds {σ m n : ℕ} (hN4 : 4 ≤ max m n) :
     let N := max m n
     let b := alphabetBits σ
     let t := blockSize σ m n
     Real.log (N : ℝ) ≤ 8 * (b : ℝ) * (t : ℝ) ∧ (t : ℝ) ≤ 6 * Real.log (N : ℝ) := by
   intro N b t
-  have hb_pos : 1 ≤ b := le_trans (by decide : 1 ≤ 2) (alphabetBits_ge_two hσ)
+  have hb_pos : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
   have hmN : m ≤ N := le_max_left m n
   have hnN : n ≤ N := le_max_right m n
   have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (show 0 < N by omega)
@@ -3360,10 +3467,10 @@ private theorem blockSize_log_bounds {σ m n : ℕ} (hσ : 1 ≤ σ) (hN4 : 4 �
     have hhalf := half_le_log_two
     nlinarith
 
-/-- **Rectangular `O(N² / (log N)²)` step bound (`N = max m n`):** For every fixed finite alphabet
-size `σ ≥ 1`, there is an explicit constant `C > 0` such that `subquadraticEditDistSteps σ m n ≤
+/-- **Rectangular `O(N² / (log N)²)` step bound (`N = max m n`):** For every alphabet size
+`σ : ℕ`, there is an explicit constant `C > 0` such that `subquadraticEditDistSteps σ m n ≤
 C · N² / (log N)²` for all `m, n` with `N = max m n ≥ 4`. -/
-theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ) :
+theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} :
     ∃ C : ℝ, 0 < C ∧ ∀ m n : ℕ, 4 ≤ max m n →
       (subquadraticEditDistSteps σ m n : ℝ) ≤
         C * ((max m n : ℕ) : ℝ) ^ 2 / (Real.log ((max m n : ℕ) : ℝ)) ^ 2 := by
@@ -3388,7 +3495,7 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ)
   set t := blockSize σ m n
   have ht_pos : 1 ≤ t := blockSize_pos σ m n
   have ht_pos_r : (0 : ℝ) < (t : ℝ) := by exact_mod_cast ht_pos
-  obtain ⟨hlog_le_8bt, ht_upper⟩ := blockSize_log_bounds hσ hN4
+  obtain ⟨hlog_le_8bt, ht_upper⟩ := blockSize_log_bounds hN4
   have hm_div : ((m / t : ℕ) : ℝ) ≤ (N : ℝ) / (t : ℝ) := by
     rw [le_div_iff₀ ht_pos_r]
     exact_mod_cast (Nat.div_mul_le_self m t).trans hmN
@@ -3457,11 +3564,11 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ)
       C * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 by dsimp only [C]; ring]
 
 /-- **Explicit `O(n² / log n)` step bound:** Immediate corollary of the `O(n² / (log n)²)` bound
-for every fixed finite alphabet size `σ ≥ 1`. -/
-private theorem subquadraticEditDistSteps_le_div_log {σ : ℕ} (hσ : 1 ≤ σ) :
+for every alphabet size `σ : ℕ`. -/
+private theorem subquadraticEditDistSteps_le_div_log {σ : ℕ} :
     ∃ C : ℝ, 0 < C ∧ ∀ n ≥ 4,
       (subquadraticEditDistSteps σ n n : ℝ) ≤ C * (n : ℝ) ^ 2 / Real.log (n : ℝ) := by
-  obtain ⟨C, hC, hrect⟩ := subquadraticEditDistSteps_rect_le_div_log_sq hσ
+  obtain ⟨C, hC, hrect⟩ := subquadraticEditDistSteps_rect_le_div_log_sq (σ := σ)
   refine ⟨C, hC, fun n hn => ?_⟩
   have hbound : (subquadraticEditDistSteps σ n n : ℝ) ≤
       C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := by
@@ -3492,12 +3599,12 @@ private theorem subquadraticEditDistSteps_le_div_log {σ : ℕ} (hσ : 1 ≤ σ)
         gcongr
         nlinarith
 
-/-- **Strict sub-quadratic asymptotics (`o(n²)`):** For every fixed finite alphabet `σ ≥ 1`,
+/-- **Strict sub-quadratic asymptotics (`o(n²)`):** For every alphabet size `σ : ℕ`,
 `subquadraticEditDistSteps σ n n / n² → 0` as `n → ∞`. -/
-theorem tendsto_subquadraticEditDistSteps_div_sq_zero {σ : ℕ} (hσ : 1 ≤ σ) :
+theorem tendsto_subquadraticEditDistSteps_div_sq_zero {σ : ℕ} :
     Filter.Tendsto (fun n : ℕ => (subquadraticEditDistSteps σ n n : ℝ) / (n : ℝ) ^ 2)
       Filter.atTop (nhds 0) := by
-  obtain ⟨C, hC, hbound⟩ := subquadraticEditDistSteps_le_div_log hσ
+  obtain ⟨C, hC, hbound⟩ := subquadraticEditDistSteps_le_div_log (σ := σ)
   have hlog_top : Filter.Tendsto (fun n : ℕ => Real.log (n : ℝ)) Filter.atTop Filter.atTop :=
     Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop
   have hupper : Filter.Tendsto (fun n : ℕ => C / Real.log (n : ℝ)) Filter.atTop (nhds 0) :=
@@ -3510,11 +3617,11 @@ theorem tendsto_subquadraticEditDistSteps_div_sq_zero {σ : ℕ} (hσ : 1 ≤ σ
   calc (subquadraticEditDistSteps σ n n : ℝ) ≤ C * (n : ℝ) ^ 2 / Real.log (n : ℝ) := hbound n hn
     _ = C / Real.log (n : ℝ) * (n : ℝ) ^ 2 := by ring
 
-/-- **Eventually strictly beats `n²`:** For every fixed finite alphabet `σ ≥ 1`, there exists `N₀`
+/-- **Eventually strictly beats `n²`:** For every alphabet size `σ : ℕ`, there exists `N₀`
 such that `subquadraticEditDistSteps σ n n < n²` for all `n ≥ N₀`. -/
-theorem exists_subquadraticEditDistSteps_lt_sq {σ : ℕ} (hσ : 1 ≤ σ) :
+theorem exists_subquadraticEditDistSteps_lt_sq {σ : ℕ} :
     ∃ N₀ : ℕ, ∀ n ≥ N₀, subquadraticEditDistSteps σ n n < n ^ 2 := by
-  have htend := tendsto_subquadraticEditDistSteps_div_sq_zero hσ
+  have htend := tendsto_subquadraticEditDistSteps_div_sq_zero (σ := σ)
   have hev : ∀ᶠ n : ℕ in Filter.atTop,
       (subquadraticEditDistSteps σ n n : ℝ) / (n : ℝ) ^ 2 < 1 :=
     (Filter.Tendsto.eventually_lt_const (by norm_num : (0 : ℝ) < 1) htend)
@@ -3538,7 +3645,7 @@ theorem uniformComputableInO_fourRussiansEditDist_div_log_sq (σ : ℕ) (hσ : 1
       (fun I => max I.src.length I.tgt.length)
       (fun n _ => ⌈(n : ℝ) ^ 2 / max 1 ((Real.log (n : ℝ)) ^ 2)⌉₊)
       (fun I w => FinAlphabetPair.fixedLogWidth σ I.src.length I.tgt.length ≤ w) := by
-  obtain ⟨C, hC, hbound⟩ := subquadraticEditDistSteps_rect_le_div_log_sq hσ
+  obtain ⟨C, hC, hbound⟩ := subquadraticEditDistSteps_rect_le_div_log_sq (σ := σ)
   refine ⟨fun I _ => subquadraticEditDistSteps σ I.src.length I.tgt.length,
     uniformComputableInTime_fourRussiansEditDist_fixed σ hσ,
     ⌈C⌉₊, max 4 ⌈Real.exp 1⌉₊, Nat.ceil_pos.mpr hC, ?_⟩
@@ -3585,8 +3692,8 @@ theorem exists_subquadratic_editDistance_wordRAM (σ : ℕ) (hσ : 1 ≤ σ) :
     not_readsWidth_fourRussiansEditDistProgram,
     isRandFree_fourRussiansEditDistProgram,
     computesInTime_fourRussiansEditDist_fixed σ hσ,
-    FinAlphabetPair.inputAdmissible_fixed hσ,
-    subquadraticEditDistSteps_rect_le_div_log_sq hσ,
-    exists_subquadraticEditDistSteps_lt_sq hσ⟩
+    FinAlphabetPair.inputAdmissible_fixed,
+    subquadraticEditDistSteps_rect_le_div_log_sq,
+    exists_subquadraticEditDistSteps_lt_sq⟩
 
 end Cslib.Algorithms.WordRAM.EditDistance

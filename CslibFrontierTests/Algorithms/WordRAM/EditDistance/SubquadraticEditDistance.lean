@@ -198,4 +198,39 @@ theorem ternary_strict_subquadratic_witness :
   rw [ht]
   omega
 
+/-! ## 5. External-`module` Transparency and `σ = 0` Boundary Checks -/
+
+-- External-`module` transparency checks: `blockTiledEditDist` and `fourRussiansEditDistProgram`
+-- unfold definitionally in the kernel through ordinary `public import` (no `import all`).
+example : blockTiledEditDist 2 (by decide) 2 (by decide) [0, 1] [1, 0] = 2 := by
+  decide
+
+example : fourRussiansEditDistProgram =
+    fourRussiansEditDistCode.program FourRussiansReg.regAns :=
+  rfl
+
+example : fourRussiansEditDistProgram.head? = some (.op (.const FourRussiansReg.rZero 0)) :=
+  rfl
+
+example : fourRussiansEditDistProgram.getLast? = some (.halt FourRussiansReg.regAns) :=
+  rfl
+
+-- Concrete `σ = 0` witnesses confirming the four arithmetic/admissibility theorems hold without
+-- `1 ≤ σ`.
+example : InputAdmissible (fun _ (I : FinAlphabetPair 0) => I.encode)
+    (fun I w => FinAlphabetPair.fixedLogWidth 0 I.src.length I.tgt.length ≤ w) :=
+  FinAlphabetPair.inputAdmissible_fixed
+
+example : ∃ C : ℝ, 0 < C ∧ ∀ m n : ℕ, 4 ≤ max m n →
+    (subquadraticEditDistSteps 0 m n : ℝ) ≤
+      C * ((max m n : ℕ) : ℝ) ^ 2 / (Real.log ((max m n : ℕ) : ℝ)) ^ 2 :=
+  subquadraticEditDistSteps_rect_le_div_log_sq
+
+example : Filter.Tendsto (fun n : ℕ => (subquadraticEditDistSteps 0 n n : ℝ) / (n : ℝ) ^ 2)
+    Filter.atTop (nhds 0) :=
+  tendsto_subquadraticEditDistSteps_div_sq_zero
+
+example : ∃ N₀ : ℕ, ∀ n ≥ N₀, subquadraticEditDistSteps 0 n n < n ^ 2 :=
+  exists_subquadraticEditDistSteps_lt_sq
+
 end CslibFrontierTests.Algorithms.WordRAM.EditDistance.SubquadraticEditDistance
