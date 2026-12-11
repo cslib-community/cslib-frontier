@@ -82,7 +82,7 @@ formulation (`secure_bitGenerator_of_isBlockMixing`).
 * [M. Koucký, P. Nimbhorkar, P. Pudlák, *Pseudorandom Generators for Group Products*][KNP2011]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.PRG.INW
 
@@ -92,7 +92,8 @@ open scoped BigOperators NNReal
 /-- The doubly-exponential spectral schedule predicate at depth `d` from the root of an
 `INW.Tower`: level `d` (counting `0` at the outermost step) requires expansion at most
 `(1 / 9) * N ^ (-(2 ^ (-(d + 1))))`. -/
-def HasDoublyExpSchedule (X : Type) (N : ℝ) : ℕ → {k : ℕ} → {V : Type} → Tower X k V → Prop
+@[expose] def HasDoublyExpSchedule (X : Type) (N : ℝ) :
+    ℕ → {k : ℕ} → {V : Type} → Tower X k V → Prop
   | _, _, _, .base => True
   | d, _, _, @Tower.step _ _ _ _ _ _ _ prev G =>
       HasDoublyExpSchedule X N (d + 1) prev ∧
@@ -103,17 +104,17 @@ section TransitionMatrices
 variable {X : Type*} {L w : ℕ}
 
 /-- Uniform transition matrix of `m` independent uniform letters from `X` starting at layer `t`. -/
-noncomputable def uniSymMat [Fintype X] (δ : ℕ → Fin w → X → Fin w) (t m : ℕ) :
+@[expose] noncomputable def uniSymMat [Fintype X] (δ : ℕ → Fin w → X → Fin w) (t m : ℕ) :
     Fin w → Fin w → ℝ :=
   fun i j => 𝔼 u : Fin m → X, fnMat (fun s => (List.ofFn u).foldlIdx δ s t) i j
 
 /-- Generator transition matrix of `T : Tower X k V` starting at layer `t`. -/
-noncomputable def genSymMat {X : Type} {k : ℕ} {V : Type} [Fintype V] {w : ℕ}
+@[expose] noncomputable def genSymMat {X : Type} {k : ℕ} {V : Type} [Fintype V] {w : ℕ}
     (T : Tower X k V) (δ : ℕ → Fin w → X → Fin w) (t : ℕ) : Fin w → Fin w → ℝ :=
   fun i j => 𝔼 v : V, fnMat (fun s => (List.ofFn (T.blocks v)).foldlIdx δ s t) i j
 
 /-- Single-layer uniform transition matrix of `P : ReadOnceProgram L (Fin w) X` at layer `i`. -/
-noncomputable def stepAvgMat [Fintype X] (P : ReadOnceProgram L (Fin w) X) (i : Fin L) :
+@[expose] noncomputable def stepAvgMat [Fintype X] (P : ReadOnceProgram L (Fin w) X) (i : Fin L) :
     Fin w → Fin w → ℝ :=
   fun s s' => 𝔼 x : X, fnMat (fun u => P.step i u x) s s'
 
@@ -500,7 +501,7 @@ section BinaryBlockMixing
 variable {b k w : ℕ}
 
 /-- Uniform `m`-bit transition matrix of a binary transition function `δ` starting at layer `t`. -/
-noncomputable def uniBitMat (δ : ℕ → Fin w → Bool → Fin w) (t m : ℕ) :
+@[expose] noncomputable def uniBitMat (δ : ℕ → Fin w → Bool → Fin w) (t m : ℕ) :
     Fin w → Fin w → ℝ :=
   uniSymMat δ t m
 
@@ -511,7 +512,7 @@ variable {L : ℕ} (P : ReadOnceProgram L (Fin w) Bool) (b : ℕ) (ρ : ℝ)
 /-- A binary read-once branching program `P : ReadOnceProgram L (Fin w) Bool` is `b`-block
 `ρ`-spectrally-mixing if every contiguous `b`-bit block `[j * b, (j + 1) * b)` has uniform
 transition matrix contracting `1^⊥` by at most `ρ`. -/
-def IsBlockMixing : Prop :=
+@[expose] def IsBlockMixing : Prop :=
   ∀ j : ℕ, (j + 1) * b ≤ L → BilinearBoundOnZeroSum (uniBitMat P.stepAt (j * b) b) ρ
 
 /-- Predicate stating that `P` is a `b`-block `ρ`-spectrally-mixing binary permutation ROBP
@@ -528,7 +529,8 @@ end BlockMixingPredicate
 
 /-- Adversary class of deterministic `b`-block `ρ`-spectrally-mixing width-`w` permutation
 read-once branching programs on `BitString L`. -/
-def IsBlockMixingPermTest {L : ℕ} (w b : ℕ) (ρ : ℝ) (adversary : Adversary (BitString L)) : Prop :=
+@[expose] def IsBlockMixingPermTest {L : ℕ} (w b : ℕ) (ρ : ℝ)
+    (adversary : Adversary (BitString L)) : Prop :=
   ∃ P : ReadOnceProgram L (Fin w) Bool, IsBlockMixingPermRealization P b ρ adversary
 
 /-- `Cslib.Crypto.PRG.Generator` wrapper concatenating the `2 ^ k` length-`b` blocks of
@@ -538,7 +540,7 @@ def Tower.bitGenerator {V : Type} (T : Tower (BitString b) k V) :
   ⟨fun v => blocksEquiv.symm (T.blocks v)⟩
 
 @[simp] theorem Tower.bitGenerator_apply {V : Type} (T : Tower (BitString b) k V) (v : V) :
-    T.bitGenerator v = blocksEquiv.symm (T.blocks v) :=
+    T.bitGenerator v = blocksEquiv.symm (T.blocks v) := by
   rfl
 
 /-- **Binary `b`-block mixing permutation ROBP fooling theorem**:
@@ -592,7 +594,6 @@ theorem secure_bitGenerator_of_isBlockMixing
   rw [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
   simp only [Tower.bitGenerator_apply]
   convert h using 4
-  congr 1
 
 end BinaryBlockMixing
 

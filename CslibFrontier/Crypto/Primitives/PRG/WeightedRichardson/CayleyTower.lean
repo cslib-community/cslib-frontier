@@ -145,14 +145,17 @@ theorem finMatProd_eq_take_of_eq_one {m n : ℕ} (hmn : m ≤ n) (F : Fin n → 
     · rw [finMatProd_succ, h1 (Fin.last n) (Nat.le_of_lt_succ hlt), mul_one]
       exact ih (Nat.le_of_lt_succ hlt) (fun i => F i.castSucc) fun i hi => h1 i.castSucc hi
 
+/-- Every row of the identity matrix has `ℓ₁` norm `1`. -/
+theorem sum_abs_one_apply (s : S) : ∑ t : S, |(1 : Matrix S S ℝ) s t| = 1 := by
+  simp only [Matrix.one_apply, apply_ite abs, abs_one, abs_zero, Finset.sum_ite_eq,
+    Finset.mem_univ, ↓reduceIte]
+
 private theorem sum_abs_finMatProd_le {n : ℕ} (F : Fin n → Matrix S S ℝ) (α : Fin n → ℝ)
     (hα : ∀ i, 0 ≤ α i) (hF : ∀ i s, ∑ t, |F i s t| ≤ α i) (s : S) :
     ∑ t, |finMatProd F s t| ≤ ∏ i : Fin n, α i := by
   induction n generalizing s with
   | zero =>
-    rw [finMatProd_zero, Fintype.prod_empty]
-    simp only [Matrix.one_apply, apply_ite abs, abs_one, abs_zero]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, le_refl]
+    rw [finMatProd_zero, Fintype.prod_empty, sum_abs_one_apply]
   | succ n ih =>
     rw [finMatProd_succ, Fin.prod_univ_castSucc]
     exact sum_abs_mul_le (hα (Fin.last n))
