@@ -31,15 +31,13 @@ are separate from the gate action formalized here.
 ## Main definitions
 
 * `Cslib.Quantum.xorPerm` and `Cslib.Quantum.xorGate`: the basis permutation and its unitary.
-
+  Its entries are given by `Cslib.Quantum.xorGate_apply`.
 * `Cslib.Quantum.queryRegisters`: split a register into query, response and unused wires.
-* `Cslib.Quantum.xorQuery`: the placed coherent XOR-query gate.
+* `Cslib.Quantum.xorQuery`: the placed coherent XOR-query gate, with matrix given by
+  `Cslib.Quantum.xorQuery_matrix`.
 * `Cslib.Quantum.queryPerm`: the computational-basis permutation induced by `xorQuery`.
 
 ## Main results
-
-* `Cslib.Quantum.xorGate_apply`, `Cslib.Quantum.xorQuery_matrix`: the gate entries and the
-  matrix of the placed query.
 
 * `Cslib.Quantum.xorQuery_eval_ket`: the action on computational-basis states.
 * `Cslib.Quantum.xorQuery_eval_apply`: the action on arbitrary amplitudes.
@@ -144,7 +142,7 @@ noncomputable def xorQuery (H : (Fin a → Bool) → Fin b → Bool)
     (A : Fin (a + b) ↪ Fin m) : PlacedGate m :=
   ⟨a + b, xorGate H, A⟩
 
-/-- **Placing the XOR oracle gate** on the wires `A` gives the coherent query `xorQuery f A`. -/
+/-- Placing the XOR oracle gate on the wires `A` gives the coherent query `xorQuery f A`. -/
 theorem xorQuery_matrix {m : ℕ} (f : (Fin a → Bool) → Fin b → Bool) (A : Fin (a + b) ↪ Fin m) :
     (xorQuery f A).matrix = place A (xorGate f) := by rfl
 
