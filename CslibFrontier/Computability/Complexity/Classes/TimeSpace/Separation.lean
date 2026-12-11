@@ -19,16 +19,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -182,7 +177,7 @@ private theorem vPadLook_inO :
     (fun _ => by split_ifs <;> omega)).of_enc_eq fun _ => rfl
 
 /-- `n ↦ (2 * n + 1) + c * (n + 1) ^ k + c` is binary polynomial-time computable. -/
-private theorem computableInPolyTime_padTotalLen (c k : ℕ) :
+theorem computableInPolyTime_padTotalLen (c k : ℕ) :
     ComputableInPolyTime (fun n : ℕ => (2 * n + 1) + c * (n + 1) ^ k + c) encNat encNat := by
   have hpow (j : ℕ) : ComputableInPolyTime (fun n : ℕ => (n + 1) ^ j) encNat encNat := by
     induction j with

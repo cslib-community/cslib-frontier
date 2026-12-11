@@ -15,17 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
-import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
@@ -53,7 +44,8 @@ padding.
 each step copies the whole configuration of `O(s + log n)` bits, so a block of `√T` steps costs
 `√T · s` rather than `√T + s`. For a machine that reads its own instance,
 `Cslib.Complexity.TISP_subset_SigmaTwoTIME_windowed` replaces the block check by the windowed
-simulation and gets `√(t (n + s))` up to a logarithm, the textbook `√(t s)` for `n ≤ s ≤ t`.
+simulation and gets `n + s + √(t · (s + log n)) · log t`, which matches the textbook `√(t s)` up
+to a logarithmic factor when `log n ≤ s ≤ t`.
 
 ## Main results
 
