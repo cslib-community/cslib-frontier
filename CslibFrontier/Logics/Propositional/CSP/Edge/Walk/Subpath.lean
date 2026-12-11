@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Operations
+import Mathlib.Data.List.Flatten
 
 /-!
 # Variable-ended subpaths of directed incidence trails

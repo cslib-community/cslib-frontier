@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Combinatorics.SetFamily.LYM
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Erdős–Littlewood–Offord anti-concentration inequality
@@ -193,13 +194,10 @@ theorem card_filter_Ico_sum_le {α ι : Type*} [Fintype α]
       intro x hx
       simp only [mem_filter, mem_univ, true_and, mem_union] at hx ⊢
       exact if h : c₀ - δ i₀ ≤ g x then .inl ⟨h, hx.2⟩ else .inr ⟨by linarith [hx.1], not_le.mp h⟩
-    have hcard : (#{x : α | c₀ - (δ i₀ + ∑ i ∈ s, δ i) ≤ g x ∧ g x < c₀} : ℝ) ≤
-        (#{x : α | c₀ - δ i₀ ≤ g x ∧ g x < c₀} : ℝ) +
-          (#{x : α | (c₀ - δ i₀) - (∑ i ∈ s, δ i) ≤ g x ∧ g x < c₀ - δ i₀} : ℝ) := by
-      exact_mod_cast (card_le_card hsub).trans (card_union_le _ _)
     have hhead : (#{x : α | c₀ - δ i₀ ≤ g x ∧ g x < c₀} : ℝ) ≤ M i₀ := by
       simpa [sub_add_cancel] using hM i₀ (mem_insert_self i₀ s) (c₀ - δ i₀)
-    linarith [hhead, ih (fun i hi => hM i (mem_insert_of_mem hi)) (c₀ - δ i₀)]
+    cast_linarith [(card_le_card hsub).trans (card_union_le _ _), hhead,
+      ih (fun i hi => hM i (mem_insert_of_mem hi)) (c₀ - δ i₀)]
 
 /-! ### Reciprocal square-root rank sum bound -/
 

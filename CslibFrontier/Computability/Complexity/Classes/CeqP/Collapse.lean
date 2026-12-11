@@ -15,10 +15,9 @@ import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Toda
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -110,39 +109,23 @@ theorem PH_eq_SigmaP_two_of_CeqP_subset_coNP
   let rhs : α × List Bool → ℕ := fun x =>
     ofBits (x.2.take (R x.1)) * 2 ^ (P x.1 + 1) + 2 ^ (P x.1) + ofBits (x.2.drop (R x.1))
   let B : Set (α × List Bool) := {x | f x.1 = rhs x}
-  have hR_poly : ComputableInPolyTime (fun x : α × List Bool => R x.1)
-      (encProd enc encBits) encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      ((((ComputableInPolyTime.unary_eval r).comp
-        (ComputableInPolyTime.encoding_length enc)).comp
-          (ComputableInPolyTime.fst enc encBits)).prod (ComputableInPolyTime.const 1))
-  have hP_poly : ComputableInPolyTime (fun x : α × List Bool => P x.1)
-      (encProd enc encBits) encUnary :=
-    ((ComputableInPolyTime.unary_eval p).comp
-      (ComputableInPolyTime.encoding_length enc)).comp (ComputableInPolyTime.fst enc encBits)
-  have hP1_poly : ComputableInPolyTime (fun x : α × List Bool => P x.1 + 1)
-      (encProd enc encBits) encUnary :=
-    ComputableInPolyTime.unary_add.comp (hP_poly.prod (ComputableInPolyTime.const 1))
   have hrhs_poly : ComputableInPolyTime rhs (encProd enc encBits) encNat := by
-    have hq : ComputableInPolyTime (fun x : α × List Bool => ofBits (x.2.take (R x.1)))
+    have _ : ComputableInPolyTime (fun x : α × List Bool => ofBits (x.2.take (R x.1)))
         (encProd enc encBits) encNat :=
-      ComputableInPolyTime.bitsToNat.comp
-        (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd enc encBits) hR_poly)
-    have hrem : ComputableInPolyTime (fun x : α × List Bool => ofBits (x.2.drop (R x.1)))
+      ComputableInPolyTime.bitsToNat.comp (by polytime [R])
+    have _ : ComputableInPolyTime (fun x : α × List Bool => ofBits (x.2.drop (R x.1)))
         (encProd enc encBits) encNat :=
-      ComputableInPolyTime.bitsToNat.comp
-        (ComputableInPolyTime.bitsDropWithInput (ComputableInPolyTime.snd enc encBits) hR_poly)
-    have hpow1 : ComputableInPolyTime (fun x : α × List Bool => 2 ^ (P x.1 + 1))
+      ComputableInPolyTime.bitsToNat.comp (by polytime [R])
+    have _ : ComputableInPolyTime (fun x : α × List Bool => 2 ^ (P x.1 + 1))
         (encProd enc encBits) encNat :=
-      ComputableInPolyTime.binary_two_pow.comp hP1_poly
-    have hpow0 : ComputableInPolyTime (fun x : α × List Bool => 2 ^ P x.1)
+      ComputableInPolyTime.binary_two_pow.comp (by polytime [P])
+    have _ : ComputableInPolyTime (fun x : α × List Bool => 2 ^ P x.1)
         (encProd enc encBits) encNat :=
-      ComputableInPolyTime.binary_two_pow.comp hP_poly
-    exact ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' hq hpow1) hpow0) hrem
+      ComputableInPolyTime.binary_two_pow.comp (by polytime [P])
+    polytime [rhs]
   have hB_CeqP : B ∈ CeqP (encProd enc encBits) := by
     refine mem_CeqP_iff_exists_SharpP.mpr ⟨fun x => f x.1,
-      SharpP.comp_mem hf (ComputableInPolyTime.fst enc encBits),
+      SharpP.comp_mem hf (by polytime),
       rhs, mem_SharpP_of_polyTime hrhs_poly, fun _ => Iff.rfl⟩
   have hB_Pi1 : B ∈ PiP 1 (encProd enc encBits) := by
     rw [PiP_one_eq_coNP]

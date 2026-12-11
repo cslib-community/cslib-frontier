@@ -13,11 +13,8 @@ public import CslibFrontier.Computability.Complexity.Problems.SetCover
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Filter
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -143,12 +140,7 @@ attribute [local fun_prop] computableInPolyTime_windows
 private theorem computableInPolyTime_occ_unary :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ => occ p.1 p.2) (encProd encCNF encNat)
       (encList encUnary) := by
-  unfold occ
-  have h1 : ComputableInPolyTime (fun q : (CNF ℕ × ℕ) × ℕ => (q.1.1.getD q.2 []).map Prod.fst)
-      (encProd (encProd encCNF encNat) encUnary) (encList encNat) := by
-    unfold encCNF
-    fun_prop
-  exact ComputableInPolyTime.filterWithInput (encA := encUnary) (by fun_prop) (by fun_prop)
+  polytime [occ, encCNF]
 
 /-- Listing the clause indices in which a variable occurs is computable in polynomial time. -/
 theorem computableInPolyTime_occ :
@@ -306,20 +298,6 @@ private theorem isTriple_of_mem_reduce (φ : CNF ℕ) {S : List ℕ} (hS : S ∈
 
 /-! ### Correctness of the reduction -/
 
-/-- Under positive literals, the true literal occurrences of a clause are its true variables. -/
-private theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ l ∈ c, l.2 = true) :
-    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ := by
-  rw [List.countP_map]
-  refine List.countP_congr fun l hl => ?_
-  simp [Literal.eval, hpos l hl]
-
-private theorem countP_eq_one_of_unique {l : List ℕ} {p : ℕ → Bool} {a : ℕ} (hl : l.Nodup)
-    (ha : a ∈ l) (hpa : p a = true) (huniq : ∀ b ∈ l, p b = true → b = a) : l.countP p = 1 := by
-  rw [← List.count_eq_one_of_mem hl ha, List.count_eq_countP]
-  refine List.countP_congr fun b hb => ?_
-  simp only [beq_iff_eq]
-  exact ⟨huniq b hb, fun h => h ▸ hpa⟩
-
 /-- If the sets of `L` have no common element, each element of a set of `L` lies in exactly one
 of them. -/
 private theorem card_filter_toFinset_eq_one {L : List (List ℕ)} (hL : L.flatten.Nodup) {u : ℕ}
@@ -363,7 +341,7 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
   refine ⟨σ, ?_⟩
   simp only [CNF.evalOne, List.all_eq_true, Clause.evalOne, beq_iff_eq]
   intro c hc
-  rw [countP_eval_eq (hpos c hc)]
+  rw [OneSAT.countP_eval_eq (hpos c hc)]
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
   have hvars : ∀ v ∈ φ[j].map Prod.fst, v ∈ φ.vars := fun v hv => mem_vars.mpr ⟨_, hc, hv⟩
   -- the clause index `j` is covered by exactly one set `S₀` of the cover
@@ -388,7 +366,7 @@ theorem oneSatisfiable_of_mem {φ : CNF ℕ}
     (congrArg (j ∈ ·) (hvocc.trans hS₀occ.symm)).mpr (List.mem_filter.mpr ⟨hjS₀, decide_eq_true hj⟩)
   have hvj : Nat.find hP ∈ φ[j].map Prod.fst :=
     List.getD_eq_getElem φ [] hj ▸ (mem_occ.mp hjocc).2
-  refine countP_eq_one_of_unique (hcl _ hc).2 hvj
+  refine List.countP_eq_one_of_unique (hcl _ hc).2 hvj
     (decide_eq_true ⟨S₀, hS₀D, hS₀occ.trans hvocc.symm, fun u hu hocc =>
       Nat.find_min' hP ⟨hu, hocc.trans hvocc⟩⟩) fun v hv hσv => ?_
   · obtain ⟨S, hSD, hSocc, hmin⟩ := of_decide_eq_true hσv
@@ -468,7 +446,7 @@ theorem mem_of_oneSatisfiable {φ : CNF ℕ}
   set m := φ.length with hm
   -- every clause has exactly one true variable
   have hone : ∀ j (hj : j < m), (φ[j].map Prod.fst).countP σ = 1 := fun j hj => by
-    simpa [Clause.evalOne, countP_eval_eq (hpos _ (List.getElem_mem hj))] using
+    simpa [Clause.evalOne, OneSAT.countP_eval_eq (hpos _ (List.getElem_mem hj))] using
       List.all_eq_true.mp hσ _ (List.getElem_mem hj)
   let T := φ.vars.dedup.filter fun v => σ v
   have hT : ∀ v, v ∈ T ↔ v ∈ φ.vars ∧ σ v = true := fun v => by simp [T]

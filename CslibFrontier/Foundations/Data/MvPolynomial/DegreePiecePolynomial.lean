@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Size
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.FirstVariable
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -82,13 +82,10 @@ theorem eval₂_degreePiecePolynomial_eq_zero_iff (P : MvPolynomial (Fin (m + 1)
 /-- The inverse coordinate increases degree by at most one before squaring. -/
 theorem totalDegree_degreePiecePolynomial_le (P : MvPolynomial (Fin (m + 1)) R) (N k : ℕ) :
     (degreePiecePolynomial P N k).totalDegree ≤ 2 * (P.totalDegree + 1) := by
-  let a (j : ℕ) := rename Fin.succ ((finSuccEquiv R m P).coeff j)
-  have ha (j : ℕ) : (a j).totalDegree ≤ P.totalDegree :=
-    (totalDegree_rename_le _ _).trans (totalDegree_coeff_finSuccEquiv_le P j)
-  exact totalDegree_add_le
-    (totalDegree_pow_le <| totalDegree_sub_le (totalDegree_mul_le (ha k) (totalDegree_X_le 0))
-      (by simp))
-    (totalDegree_finsetSum_le fun j _ => totalDegree_pow_le ((ha j).trans (Nat.le_succ _)))
+  have ha (j : ℕ) : ((finSuccEquiv R m P).coeff j).totalDegree ≤ P.totalDegree :=
+    totalDegree_coeff_finSuccEquiv_le P j
+  rw [degreePiecePolynomial]
+  total_degree
 
 /-- A coefficient norm exponent shared by all lifts with coefficient cutoff `N`
 and source coefficient norm at most `2 ^ b`. -/

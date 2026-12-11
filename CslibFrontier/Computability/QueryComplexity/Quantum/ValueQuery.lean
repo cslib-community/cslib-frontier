@@ -163,14 +163,19 @@ private noncomputable def liftFiberIsoAt {P A B : Type*} [Fintype P] [Fintype A]
     EuclideanSpace ℂ P →ₗᵢ[ℂ] EuclideanSpace ℂ P :=
   liftFiberIso e fun a => if a = a₀ then f else .id
 
-private def fiberEmb {P A B : Type*} (e : P ≃ A × B) (a₀ : A) : B ↪ P where
+/-- Embed the `a₀`-fiber `B` into `P` along a product equivalence `e : P ≃ A × B`. -/
+def fiberEmb {P A B : Type*} (e : P ≃ A × B) (a₀ : A) : B ↪ P where
   toFun b := e.symm (a₀, b)
   inj' _ _ h := (Prod.ext_iff.mp (e.symm.injective h)).2
 
-@[simp] private theorem fiberEmb_apply {P A B : Type*} (e : P ≃ A × B) (a₀ : A) (b : B) :
-    fiberEmb e a₀ b = e.symm (a₀, b) := rfl
+/-- Evaluation formula for `fiberEmb`. -/
+@[simp] theorem fiberEmb_apply {P A B : Type*} (e : P ≃ A × B) (a₀ : A) (b : B) :
+    fiberEmb e a₀ b = e.symm (a₀, b) := by
+  rfl
 
-private theorem piLpExtendByZero_fiberEmb_apply {P A B : Type*} [Fintype P] [Fintype B]
+/-- Coordinate evaluation of extending a `ℂ^B` vector by zero into `ℂ^P` along the `a₀`-fiber
+embedding `fiberEmb e a₀`. -/
+theorem piLpExtendByZero_fiberEmb_apply {P A B : Type*} [Fintype P] [Fintype B]
     [DecidableEq A] (e : P ≃ A × B) (a₀ : A) (ψ : EuclideanSpace ℂ B) (p : P) :
     (LinearIsometry.piLpExtendByZero 2 ℂ ℂ (fiberEmb e a₀) ψ).ofLp p =
       if (e p).1 = a₀ then ψ.ofLp (e p).2 else 0 := by

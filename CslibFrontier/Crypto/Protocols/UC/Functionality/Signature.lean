@@ -548,7 +548,9 @@ private theorem lookupVerify_cons_eq_some {t : List (Bool × List Bool × List B
     exact Or.inl ⟨hc.1, hc.2.1, hc.2.2, Option.some.inj h⟩
   · exact Or.inr h
 
-private theorem SigState.vk_none_of_acceptsKey {s : SigState} {pk : List Bool}
+/-- Library infrastructure (no cited result): a signature state accepting a key generation
+delivery has no verification key yet. -/
+theorem SigState.vk_none_of_acceptsKey {s : SigState} {pk : List Bool}
     (h : s.acceptsKey pk = true) : s.vk = none :=
   Option.isNone_iff_eq_none.1 (Bool.and_eq_true_iff.1 h).1
 
@@ -611,6 +613,25 @@ theorem fsigOnBackdoor_signerCorrupt (q : SigBackQ) (s : SigState) :
     rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h⟩ | ⟨pk, msg, sig, -, h⟩ <;>
       exact (congrArg SigState.signerCorrupt h).trans rfl
   | _ => rfl
+
+/-- Library infrastructure (no cited result): a backdoor query to `fsig` leaves `vk` unchanged
+unless it registers a key, clearing `keyGenPending` from a state with `vk = none`. -/
+theorem fsigOnBackdoor_vk_eq_or (q : SigBackQ) (s : SigState) :
+    (fsigOnBackdoor q s).2.vk = s.vk ∨
+      (s.keyGenPending = true ∧ s.vk = none ∧ (fsigOnBackdoor q s).2.keyGenPending = false) := by
+  cases q with
+  | deliverKeyGen pk =>
+    rcases fsigOnBackdoor_deliverKeyGen pk s with h | ⟨hkg, ha, h⟩
+    · exact Or.inl (congrArg SigState.vk h)
+    · exact Or.inr ⟨hkg, SigState.vk_none_of_acceptsKey ha,
+        congrArg (fun x : SigState => x.keyGenPending) h⟩
+  | deliverSign sig =>
+    rcases fsigOnBackdoor_deliverSign sig s with h | ⟨_, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | deliverVerify ok =>
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | _ => exact Or.inl rfl
 
 /-- Library infrastructure (no cited result): backdoor queries preserve the invariant. The guard
 `SigState.acceptsKey` keeps recorded acceptances away from a newly registered key,

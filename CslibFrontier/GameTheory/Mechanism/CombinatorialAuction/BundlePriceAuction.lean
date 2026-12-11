@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.BiddingLanguage
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -400,20 +400,19 @@ theorem IBundleInvariant.update {N M : Type*} [Fintype N] [Fintype M] [Decidable
     have hrest := sum_le_sum fun i (_ : i ∈ univ.erase i₀) => houter i
     linarith
 
+open Classical in
 /-- Zeroing out bundles with nonpositive price in an allocation yields a feasible allocation with
 the same revenue when prices are nonnegative and vanish on `∅`. -/
 private noncomputable def stripZeroPrice {N M : Type*} (p : N → Finset M → ℝ) (a : Allocation N M) :
-    Allocation N M := by
-  classical
-  exact
-    { bundle := fun i => if 0 < p i (a.bundle i) then a.bundle i else ∅
-      disjoint := fun i₁ i₂ hne => by
-        dsimp only [Function.onFun]
-        split_ifs
-        · exact a.disjoint hne
-        · exact disjoint_empty_right _
-        · exact disjoint_empty_left _
-        · exact disjoint_empty_left _ }
+    Allocation N M where
+  bundle i := if 0 < p i (a.bundle i) then a.bundle i else ∅
+  disjoint i₁ i₂ hne := by
+    dsimp only [Function.onFun]
+    split_ifs
+    · exact a.disjoint hne
+    · exact disjoint_empty_right _
+    · exact disjoint_empty_left _
+    · exact disjoint_empty_left _
 
 /-- Existence of a revenue-maximizing allocation that leaves zero-price bundles unallocated
 ([BlumrosenNisan2007], Figure 11.4, p. 293). -/
@@ -517,8 +516,7 @@ private theorem iBundleLoop_terminates {N M : Type*} [Fintype N] [Fintype M] [De
       rw [hstep]
       obtain ⟨hp', hinc⟩ := hp.update hε (fun i _ => hD_dem i) hact
       refine ih _ hp' ?_
-      push_cast at hlt
-      linarith
+      cast_linarith
     · have hstep : iBundleLoop v ε (fuel + 1) p = ⟨p, a⟩ := by
         simp only [iBundleLoop, a, D, hact, ↓reduceIte]
       rw [hstep]
@@ -906,8 +904,7 @@ private theorem anonIBundleLoop_terminates {N M : Type*} [Fintype N] [Fintype M]
       rw [hstep]
       obtain ⟨hst', hinc⟩ := hst.update hε (fun i _ => hD_dem i) hact
       refine ih _ hst' ?_
-      push_cast at hlt
-      linarith
+      cast_linarith
     · have hstep : anonIBundleLoop v ε (fuel + 1) st = ⟨st.price, st.bidders, a⟩ := by
         simp only [anonIBundleLoop, a, D, hact, ↓reduceIte]
       dsimp only
@@ -1105,24 +1102,14 @@ private theorem sum_price_le_eligible_rev_add {N M : Type*} [Fintype N] [Decidab
           have hih := ih ℬ'.card hℬ'_lt ℬ' rfl hℬ'_disj hℬ'_pos
           have hsum' : ∑ R ∈ ℬ', st.price R = st.price (S₁ ∪ S₂) + ∑ R ∈ ℬ₀, st.price R :=
             sum_insert hu_notMem
-          have hcast : ((ℬ'.card - 1 : ℕ) : ℝ) + 1 = ((ℬ.card - 1 : ℕ) : ℝ) := by
-            have : (ℬ'.card - 1) + 1 = ℬ.card - 1 := by omega
-            exact_mod_cast this
-          have herr_eq :
-              2 * ((ℬ'.card - 1 : ℕ) : ℝ) * ε + 2 * ε = 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε := by
-            rw [← hcast]
-            ring
-          linarith
+          have hcard : (ℬ'.card - 1) + 1 = ℬ.card - 1 := by omega
+          cast_nlinarith
         · -- Subcase: `p(S₁ ∪ S₂) = 0`; drop both `S₁` and `S₂` (`card` drops by `2`).
           have hpu0 : st.price (S₁ ∪ S₂) = 0 := le_antisymm (not_lt.1 hpu) (hst.price_nonneg _)
           have hℬ₀_lt : ℬ₀.card < n := by omega
           have hih := ih ℬ₀.card hℬ₀_lt ℬ₀ rfl hℬ₀_disj hℬ₀_pos
-          have hcast : ((ℬ₀.card - 1 : ℕ) : ℝ) + 1 ≤ ((ℬ.card - 1 : ℕ) : ℝ) := by
-            have : (ℬ₀.card - 1) + 1 ≤ ℬ.card - 1 := by omega
-            exact_mod_cast this
-          have herr : 2 * (((ℬ₀.card - 1 : ℕ) : ℝ) + 1) * ε ≤ 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε :=
-            mul_le_mul_of_nonneg_right (by linarith) hε
-          linarith
+          have hcard : (ℬ₀.card - 1) + 1 ≤ ℬ.card - 1 := by omega
+          cast_nlinarith
 
 /-- **Exercise 11.7 (`ε`-welfare bound)** ([BlumrosenNisan2007], p. 299): for superadditive
 valuations (`∀ i, IsSuperadditive (v i)`) with `∀ i, 0 ≤ v i ∅` and bid increment `0 < ε`, the
@@ -1175,13 +1162,8 @@ theorem anonIBundle_welfare_le_of_isSuperadditive {N M : Type*} [Fintype N] [Fin
       ∑ i : N, (v i (out.alloc.bundle i) - out.price (out.alloc.bundle i)) :=
     sum_le_sum fun i _ => hdem i (b.bundle i)
   simp only [sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul] at hsum_dem
-  have hcard_le : ((ℬ.card - 1 : ℕ) : ℝ) ≤ ((Fintype.card N - 1 : ℕ) : ℝ) := by
-    exact_mod_cast Nat.sub_le_sub_right hℬ_card 1
-  have herr_le : 2 * ((ℬ.card - 1 : ℕ) : ℝ) * ε ≤ 2 * ((Fintype.card N - 1 : ℕ) : ℝ) * ε :=
-    mul_le_mul_of_nonneg_right (by linarith) hε.le
   unfold welfare
-  push_cast
-  linarith
+  cast_nlinarith [Nat.sub_le_sub_right hℬ_card 1]
 
 /-- **Exercise 11.7 (exact social efficiency for sufficiently fine increment `ε`)**
 ([BlumrosenNisan2007], p. 299): for superadditive valuations (`∀ i, IsSuperadditive (v i)`) with

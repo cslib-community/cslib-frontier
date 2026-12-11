@@ -252,57 +252,35 @@ theorem epochTickStage0GenProg_fastStep {c U V w n_max base : ℕ}
     memoryCost prog s ≤ 30 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ (epochTickStage0 fs) s s' := by
-  have hth := henv.2.2.2.1
-  set cp := mkWhpCoreParams c U V w n_max
-  have hold_or : fs.oldEp = 0 ∨ fs.oldEp = 1 := by
-    rcases hc.curEp_or with h | h <;> simp [FastState.oldEp, h]
   have hbo := hc.bufOld_valid
   rw [ite_eq_left (by omega : fs.rebStage ≤ 3)] at hbo
   obtain ⟨hia_o, _, oldMap, hv_o, hrel_o⟩ := hbo
+  have hth := henv.2.2.2.1
   have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
   have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-  have hr := stageCursorReads_spec henv hc.curEp_or hold_or hrep (s := s)
   dsimp only
   unfold epochTickStage0GenProg; simp only [pure_bind]
-  dsimp only [epochTickStage0]
-  set oldTr := fs.buf fs.oldEp
-  by_cases hlt : fs.stageCursor < oldTr.itemAlloc
-  · rw [ite_eq_left hlt]
-    obtain ⟨hcs_st, hcs_res, hcs_mc, hcs_vp⟩ :=
-      bufCheckSlotGenProg_spec henv hold_or (hrep.buf_rep hold_or) hv_o
-        (id := fs.stageCursor) (s := s)
-    have hcur1_fit : Fits w (fs.stageCursor + 1) := henv.fits_of_le_n_max (by omega)
-    set kSlot : ℕ × (ℕ × ℕ) → Memory.Prog Unit := fun cs =>
-      let nextCur := fs.stageCursor + 1
-      let tail := if oldTr.itemAlloc ≤ nextCur then tickToStage1Prog base
-        else writeHdrProg ((base, hdrStageCursor), nextCur)
-      if cs.1 = 1 then
-        stage0ClearBucketFlagsProg ((cp, base), slotCheckBucket cs) >>= fun _ => tail
-      else tail
-    cases hchk : bufCheckSlot oldTr fs.stageCursor with
-    | some p =>
-      rw [hchk] at hcs_res; dsimp only at hcs_res ⊢
-      obtain ⟨_, k, _, _, hmk⟩ := hv_o.checkSlot_some hchk
-      obtain ⟨hcf_mc, hcf_vp, hcf_step⟩ :=
-        stage0ClearBucketFlagsProg_fastStep henv (((hrel_o.2 k p.1 p.2).mp hmk).1)
-          hseed hrep (s := s)
-      have htail := stage0Tail_fastStep (fs := fs) henv hcur1_fit hcf_step.2.1 hcf_step.2.2.1
-      refine stageSlotCheckSeq_fastStep (kSlot := kSlot) (midCost := 10) (tailCost := 3)
-        hr hlt rfl hcs_st hcs_res hcs_mc hcs_vp ?_ hcf_mc hcf_vp hcf_step
-        htail.1 htail.2.1 htail.2.2 (by omega)
-      simp [kSlot, slotCheckBucket, cp, oldTr]
-    | none =>
-      rw [hchk] at hcs_res; dsimp only at hcs_res ⊢
-      have htail := stage0Tail_fastStep (fs := fs) (fsMid := fs) henv hcur1_fit hseed hrep (s := s)
-      refine stageSlotCheckSeq_fastStep (kSlot := kSlot) (fsMid := fs) (pMid := pure ())
-        (midCost := 0) (tailCost := 3) hr hlt rfl hcs_st hcs_res hcs_mc hcs_vp ?_
-        (by simp) (validProg_pure ()) (FastStateStep.refl hseed hrep)
-        htail.1 htail.2.1 htail.2.2 (by omega)
-      simp [kSlot, cp, oldTr, zero_ne_one]
-  · rw [ite_eq_right hlt]
+  refine stageSlotCheckDispatch_fastStep henv hc.curEp_or hv_o hrep ?_ ?_ ?_
+  · intro p hlt hchk
+    obtain ⟨_, k, _, _, hmk⟩ := hv_o.checkSlot_some hchk
+    obtain ⟨hcf_mc, hcf_vp, hcf_step⟩ :=
+      stage0ClearBucketFlagsProg_fastStep henv (((hrel_o.2 k p.1 p.2).mp hmk).1)
+        hseed hrep (s := s)
+    have htail := stage0Tail_fastStep (fs := fs) henv (henv.fits_of_le_n_max (by omega))
+      hcf_step.2.1 hcf_step.2.2.1
+    rw [epochTickStage0, ite_eq_left hlt, hchk]
+    exact ⟨_, _, _, by simp [slotCheckBucket], hcf_vp, hcf_step, htail.2.1, htail.2.2,
+      by have := htail.1; omega⟩
+  · intro hlt hchk
+    have htail := stage0Tail_fastStep (fs := fs) (fsMid := fs) henv
+      (henv.fits_of_le_n_max (by omega)) hseed hrep (s := s)
+    rw [epochTickStage0, ite_eq_left hlt, hchk]
+    simpa [zero_ne_one] using ⟨by have := htail.1; omega, htail.2.1, htail.2.2⟩
+  · intro hge
     obtain ⟨ht1_mc, ht1_vp, ht1_step⟩ :=
       tickToStage1Prog_fastStep (fs := fs) henv hseed hrep (s := s)
-    exact stageCursorPrefix_ge_fastStep (tailCost := 3) hr hlt rfl ht1_mc ht1_vp ht1_step (by omega)
+    rw [epochTickStage0, ite_eq_right hge]
+    exact ⟨by omega, ht1_vp, ht1_step⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.EpochTickInternal
 

@@ -78,7 +78,7 @@ private theorem offsetT_inSpace {st : Tuple × Bool → List Frame}
 
 /-- **The address** on tuples. -/
 private theorem addrT_inSpace :
-    ComputableInSpace addrT encTuple (encOption encNat) fun x => stepBudget (x, false) := by
+    ComputableInSpace addrT encTuple (encSilentOption encNat) fun x => stepBudget (x, false) := by
   refine onTuple (f := fun y => addrT y.1) ?_
   have := len_le_stepBudget
   have := @offsetT_inSpace
@@ -97,7 +97,7 @@ private theorem halt_inSpace : ComputableInSpace machine.halt encState encBool s
   (haltT_inSpace.of_encIn_eq State.toTuple fun _ => rfl).of_enc_eq fun s => by
     rw [haltT_toTuple]
 
-private theorem addr_inSpace : ComputableInSpace machine.addr encState (encOption encNat)
+private theorem addr_inSpace : ComputableInSpace machine.addr encState (encSilentOption encNat)
     stateBudget :=
   (addrT_inSpace.of_encIn_eq State.toTuple fun _ => rfl).of_enc_eq fun s => by
     rw [addrT_toTuple]; rfl

@@ -7,7 +7,7 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
 import CslibFrontierTests.PolygonalDrawing
 import CslibFrontierTests.RotationCycleSpaceConverse
-import CslibFrontier.Foundations.Geometry.Polygonal.NoncrossingOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
 
 /-!
 Concrete applications of the finite geometric converse to actual real-affine embeddings.

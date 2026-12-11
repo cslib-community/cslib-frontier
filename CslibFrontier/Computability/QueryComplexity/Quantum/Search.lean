@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Measurement
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -85,29 +87,29 @@ abbrev State (N : ℕ) (W : Type*) := EuclideanSpace ℂ (Fin N × Bool × W)
 /-- The **controlled phase oracle** of `x : Fin N → Bool`:
 `|i, b, w⟩ ↦ (-1)^{b · x_i} |i, b, w⟩`. -/
 noncomputable def phaseOracle (x : Fin N → Bool) : State N W →ₗ[ℂ] State N W where
-  toFun ψ := WithLp.toLp 2 fun p => (if p.2.1 && x p.1 then -1 else 1) * ψ.ofLp p
+  toFun ψ := WithLp.toLp 2 fun (i, b, w) => (if b && x i then -1 else 1) * ψ.ofLp (i, b, w)
   map_add' ψ φ := by
-    ext p
+    ext ⟨i, b, w⟩
     simp [mul_add]
   map_smul' c ψ := by
-    ext p
+    ext ⟨i, b, w⟩
     simp only [PiLp.smul_apply, smul_eq_mul, RingHom.id_apply]
     ring
 
 omit [Fintype W] in
 @[simp] theorem phaseOracle_apply (x : Fin N → Bool) (ψ : State N W) (p : Fin N × Bool × W) :
-    (phaseOracle x ψ).ofLp p = (if p.2.1 && x p.1 then -1 else 1) * ψ.ofLp p := rfl
+    (phaseOracle x ψ).ofLp p = let (i, b, _) := p; (if b && x i then -1 else 1) * ψ.ofLp p := rfl
 
 /-- The phase oracle preserves norms. -/
 theorem norm_phaseOracle (x : Fin N → Bool) (ψ : State N W) : ‖phaseOracle x ψ‖ = ‖ψ‖ := by
   refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
   simp only [EuclideanSpace.norm_sq_eq, phaseOracle_apply, norm_mul]
-  exact sum_congr rfl fun p _ => by split_ifs <;> simp
+  exact sum_congr rfl fun ⟨i, b, w⟩ _ => by split_ifs <;> simp
 
 omit [Fintype W] in
 /-- The oracle of the all-zero input is the identity. -/
 @[simp] theorem phaseOracle_zero (ψ : State N W) : phaseOracle (fun _ => false) ψ = ψ := by
-  ext p
+  ext ⟨i, b, w⟩
   simp
 
 /-- **The state after `t` queries** of the algorithm with isometries `U` and initial state `ψ₀` on
@@ -167,11 +169,11 @@ theorem sum_regProb (ψ : State N W) : ∑ i, regProb ψ i = ‖ψ‖ ^ 2 := by
 /-- The projection onto query index `z` with control bit `1`: the part of the state the oracle
 of `e_z` acts on. -/
 noncomputable def ctrlProj (z : Fin N) (ψ : State N W) : State N W :=
-  WithLp.toLp 2 fun p => if p.1 = z ∧ p.2.1 = true then ψ.ofLp p else 0
+  WithLp.toLp 2 fun (i, b, w) => if i = z ∧ b = true then ψ.ofLp (i, b, w) else 0
 
 theorem norm_sq_ctrlProj_le (z : Fin N) (ψ : State N W) : ‖ctrlProj z ψ‖ ^ 2 ≤ regProb ψ z := by
   rw [← norm_sq_proj, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-  refine sum_le_sum fun p _ => ?_
+  refine sum_le_sum fun ⟨i, b, w⟩ _ => ?_
   simp only [ctrlProj, proj, PiLp.toLp_apply]
   split_ifs <;> simp_all
 
@@ -184,11 +186,11 @@ omit [Fintype W] in
 /-- Marking `z` changes a state by `-2 Π_z`. -/
 theorem phaseOracle_marked_sub (z : Fin N) (ψ : State N W) :
     phaseOracle (marked z) ψ - ψ = (-2 : ℂ) • ctrlProj z ψ := by
-  ext p
+  ext ⟨i, b, w⟩
   simp only [PiLp.sub_apply, phaseOracle_apply, marked, PiLp.smul_apply, ctrlProj, smul_eq_mul]
-  cases p.2.1
+  cases b
   · simp
-  · by_cases h : p.1 = z <;> simp [h]
+  · by_cases h : i = z <;> simp [h]
     ring
 
 /-- **The hybrid argument** for one marked item: on the inputs `e_z` and `0`, the states after `t`
@@ -278,14 +280,9 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
           sum_le_sum_of_subset_of_nonneg (subset_univ _) fun z _ _ =>
             sum_nonneg fun _ _ => by positivity
         _ = 1 := by rw [sum_regProb, hφ, one_pow]
-    have hlt : (B.card : ℝ) * (1 / 3) < ∑ z ∈ B, regProb φ z := by
-      have hne : B.Nonempty := card_pos.mp (by omega)
-      calc
-        (B.card : ℝ) * (1 / 3) = ∑ _z ∈ B, (1 / 3 : ℝ) := by rw [sum_const, nsmul_eq_mul]
-        _ < ∑ z ∈ B, regProb φ z :=
-          sum_lt_sum_of_nonempty hne fun z hz => (mem_filter.mp hz).2
-    have : (3 : ℝ) ≤ B.card := by exact_mod_cast (by omega : 3 ≤ B.card)
-    linarith
+    have hlt : (B.card : ℝ) * (1 / 3) < ∑ z ∈ B, regProb φ z :=
+      card_mul_lt_sum (card_pos.mp (by omega)) fun z hz => (mem_filter.mp hz).2
+    cast_linarith [Nat.lt_of_not_le h]
   -- Every other index forces a distance of at least `1 / 6`.
   have hfar : ∀ z ∉ B, (1 / 36 : ℝ) ≤ ‖run U ψ₀ (marked z) T - φ‖ ^ 2 := by
     intro z hz
@@ -302,9 +299,8 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
         sum_le_sum fun z hz => hfar z (mem_sdiff.mp hz).2
       _ ≤ ∑ z, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 :=
         sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity
-  have hB' : (B.card : ℝ) ≤ 2 := Nat.cast_le.mpr hB
   rw [card_sdiff_of_subset (subset_univ _), card_univ, Fintype.card_fin,
     Nat.cast_sub ((card_le_univ B).trans_eq (Fintype.card_fin N))] at hcompl
-  linarith
+  cast_linarith
 
 end Cslib.Quantum

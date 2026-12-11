@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ScheduleCount
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -91,10 +92,8 @@ structure OnSchedule (C m : ℕ) (x : Call T) : Prop where
 /-- `4 ⌊log₂ m⌋ ≤ 2 ⬝ 3 ^ t` for the exponent `t` of the modulus. -/
 theorem four_mul_log_le_length_modulus (m : ℕ) : 4 * Nat.log 2 m ≤ (modulus m).length := by
   rw [length_modulus]
-  set t := modulusExp m
-  have h1 : 4 * Nat.log 2 m + 2 < 2 ^ (t + 1) := Nat.lt_pow_succ_log_self one_lt_two _
-  have h2 : 2 ^ t ≤ 3 ^ t := Nat.pow_le_pow_left (by norm_num) t
-  rw [pow_succ] at h1
+  have h1 : 4 * Nat.log 2 m + 2 < 2 ^ (modulusExp m + 1) := Nat.lt_pow_succ_log_self one_lt_two _
+  have : 2 ^ (modulusExp m + 1) ≤ 2 * 3 ^ modulusExp m := by nat_log
   omega
 
 variable {C m : ℕ} {x : Call T}
@@ -144,7 +143,7 @@ theorem level_lt_levels_of_lt {j : ℕ} (hj : j < (nodes x).length) :
 
 /-- The level of the node of a child of an active call is below `u`. -/
 theorem level_lt_levels {c : State} (hc : c ∈ children x) :
-    level x ((nodes x).getD c.1 0) < levels x :=
+    level x ((nodes x).getD c.node 0) < levels x :=
   level_lt_levels_of_lt (lt_of_mem_children hc).1
 
 /-- **The invariant passes to the native children** of an active call, once the schedule's
@@ -153,34 +152,35 @@ precision is within the schedule. -/
 theorem child (hB : ∀ d M p, Active C m d M p → ActiveBounds C m d M p) (h : OnSchedule C m x)
     (ha : active x = true) {c : State} (hc : c ∈ children x) :
     OnSchedule C m (FastContraction.child x nativeMk c) := by
+  rcases c with ⟨j, i, β, g⟩
   have hA := h.active_of_active ha
   have hb := hB _ _ _ hA
   obtain ⟨-, -, hg⟩ := lt_of_mem_children hc
   have hK := pow_slots_le_edges_of_active ha
   have hu := level_lt_levels hc
   obtain ⟨-, -, -, hua, -, -, -⟩ := by simpa only [active, decide_eq_true_eq] using ha
-  have hia : level x ((nodes x).getD c.1 0) < slots x := hu.trans_le hua
+  have hia : level x ((nodes x).getD j 0) < slots x := hu.trans_le hua
   have hslots : slots x = slotBits m x.depth := by rw [slots, h.scale_eq]
   have hlevels : levels x = taper m x.depth := by rw [levels, h.scale_eq]
   -- The child's edges.
-  have h16 : 16 * (FastContraction.child x nativeMk c).edges ≤ x.edges := by
+  have h16 : 16 * (FastContraction.child x nativeMk ⟨j, i, β, g⟩).edges ≤ x.edges := by
     have := sixteen_mul_numEdges_nativeChild_le h.wf.2 hK hia h.degree_le
       (Δ := degreeBound m) (by rw [hslots]; exact hb.degree_mul_pairs_sq_le) x.fl
-      (nodePrec x c.1) (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 [])
-      c.2.2.1 ⟨c.2.2.2, hg⟩
+      (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i [])
+      β ⟨g, hg⟩
     simpa only [FastContraction.child, nativeMk_eq h.wf ha hc, Call.edges] using this
   have hM := one_le_edges_of_active ha
-  refine ⟨h.scale_eq, h.fl_eq, wfChildren_nativeMk x h.wf ha c hc, fun v hv => ?_, ?_, ?_⟩
+  refine ⟨h.scale_eq, h.fl_eq, wfChildren_nativeMk x h.wf ha _ hc, fun v hv => ?_, ?_, ?_⟩
   · refine length_le_of_mem_vertices_nativeChild h.wf.2 hK hia h.degree_le
-      (by rw [hslots]; exact hb.two_mul_slots_le) x.fl (nodePrec x c.1)
-      (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) c.2.2.1 ⟨c.2.2.2, hg⟩ ?_
+      (by rw [hslots]; exact hb.two_mul_slots_le) x.fl (nodePrec x j)
+      (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) β ⟨g, hg⟩ ?_
     simpa only [FastContraction.child, nativeMk_eq h.wf ha hc] using hv
   · change _ < x.edges
     omega
-  · by_cases hs : (FastContraction.child x nativeMk c).edges ≤ leafSize m
+  · by_cases hs : (FastContraction.child x nativeMk ⟨j, i, β, g⟩).edges ≤ leafSize m
     · exact Or.inl hs
     · refine Or.inr (hA.child h16 (by omega) ?_)
-      change nodePrec x c.1 ≤ _
+      change nodePrec x j ≤ _
       unfold nodePrec
       rw [hslots]
       refine hb.nodePrecision_le _ _ (by rw [← hlevels]; exact hu) ?_
@@ -222,10 +222,9 @@ theorem onSchedule_root {x₀ : Call T} (hC : 1 ≤ C) (hs : x₀.scale = m) (he
 /-- **The tuples of weight below `p` of the modes** are the mode budget of the weights `b + 1`. -/
 theorem length_budgetTuples_modeWeights (P T p : ℕ) :
     (BudgetTuples.budgetTuples (modeWeights P T p) p).length =
-      Finset.card (TensorNetwork.modeBudget
-        (fun Z : Fin P × Fin T × Fin p => (Z.2.2 : ℕ) + 1) p) := by
+      Finset.card (TensorNetwork.modeBudget (modeWeight (Fin P) (Fin T) p) p) := by
   have h := BudgetTuples.sum_filter_weight_lt_eq (nodup_modeList P T p) mem_modeList
-    (w := fun Z : Fin P × Fin T × Fin p => (Z.2.2 : ℕ) + 1) (fun _ => Nat.succ_pos _) p
+    (w := modeWeight (Fin P) (Fin T) p) (fun _ => Nat.succ_pos _) p
     (S := ℕ) (fun _ => 1)
   rw [map_modeList_weight] at h
   simp only [Finset.sum_const, smul_eq_mul, mul_one, List.map_const', List.sum_replicate] at h
@@ -279,21 +278,18 @@ theorem length_children_le (hB : ∀ d M p, Active C m d M p → ActiveBounds C 
     rw [weights, nodePrec, hslots, length_budgetTuples_modeWeights]
     exact hb.card_modeBudget_le hA hu hh (by rwa [Fintype.card_fin, ← hslots])
   have hc := length_cursorList_le (n := numPoints x) (r := 64) hT
-  have hbr := hb.branching_le
-  have hN := length_nodes_le x
-  rw [hslots, pow_succ] at hN
+  have hN : (nodes x).length ≤ 2 * 2 ^ slotBits m x.depth := by
+    have := length_nodes_le x
+    rw [hslots] at this
+    nat_log
+  have hbr' : 2 * 2 ^ slotBits m x.depth * numPoints x * 64 ≤ 2 ^ (2 * Nat.log 2 m) := by
+    simpa only [numPoints, slots, h.scale_eq] using hb.branching_le
+  have hprod : (nodes x).length * numPoints x * 64 ≤ 2 ^ (2 * Nat.log 2 m) :=
+    (Nat.mul_le_mul_right 64 (Nat.mul_le_mul_right _ hN)).trans hbr'
   rw [children]
-  calc (cursorList (weights x) (nodePrec x) (nodes x).length (numPoints x) 64).length
-      ≤ (nodes x).length * numPoints x * 2 ^ branchExponent C m x.depth * 64 := hc
-    _ ≤ 2 * 2 ^ slotBits m x.depth * numPoints x * 64 * 2 ^ branchExponent C m x.depth := by
-        have : (nodes x).length * numPoints x ≤ 2 * 2 ^ slotBits m x.depth * numPoints x :=
-          Nat.mul_le_mul_right _ (by omega)
-        calc _ = (nodes x).length * numPoints x * 64 * 2 ^ branchExponent C m x.depth := by ring
-          _ ≤ _ := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ this)
-    _ ≤ 2 ^ (2 * Nat.log 2 m) * 2 ^ branchExponent C m x.depth := by
-        refine Nat.mul_le_mul_right _ ?_
-        simpa only [numPoints, slots, h.scale_eq] using hbr
-    _ = 2 ^ (2 * Nat.log 2 m + branchExponent C m x.depth) := (pow_add _ _ _).symm
+  refine hc.trans ?_
+  rw [mul_right_comm]
+  nat_log
 
 end OnSchedule
 

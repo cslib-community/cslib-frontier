@@ -126,6 +126,16 @@ theorem Circuit.nodup_slotReaders (C : Circuit σ n m) (v : Wire n C.size) :
     (C.slotReaders v).Nodup :=
   C.nodup_allSlots.filter _
 
+/-- Every argument wire read by gate `k` has topological rank strictly smaller than gate `k`. -/
+theorem Program.rank_lt_of_lines_eq (p : Program σ n g) (k : Fin g)
+    {op : σ.Op} {wires : Fin (σ.Arity op) → Wire n g} (h : p.lines k = ⟨op, wires⟩)
+    (a : Fin (σ.Arity op)) : (wires a).rank < (Wire.gate k : Wire n g).rank := by
+  cases hw : wires a with
+  | input _ => exact Nat.zero_lt_succ _
+  | gate j =>
+    obtain ⟨s, hs⟩ : ∃ s, (p.lines k).wires s = .gate j := h ▸ ⟨a, hw⟩
+    exact Nat.succ_lt_succ (p.lt_of_lines_wires_eq_gate k s j hs)
+
 /-- Every slot reading `v` belongs to a gate of strictly larger topological rank than `v`. -/
 theorem Circuit.rank_lt_of_slotWire_eq (C : Circuit σ n m) {s : C.Slot} {v : Wire n C.size}
     (hs : C.slotWire s = v) : v.rank < (Wire.gate s.1 : Wire n C.size).rank := by

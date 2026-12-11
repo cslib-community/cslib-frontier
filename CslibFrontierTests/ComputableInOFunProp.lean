@@ -34,11 +34,11 @@ variable {enc : ℕ ↪ List Bool}
 
 -- Ordinary imports expose the canonical plain option provider and its registered wrapper.
 example (enc : ℕ ↪ List Bool) (d : ℕ) :
-    ComputableInDegree (fun o => o.getD d) (encOption enc) enc 1 1 := by
+    ComputableInDegree (fun o => o.getD d) (encSilentOption enc) enc 1 1 := by
   fun_prop
 
 /-- The encoding of the test inputs. -/
-abbrev eIn : (ℕ × Option ℕ) × ℕ ↪ List Bool := encProd (encProd enc (encOption enc)) enc
+abbrev eIn : (ℕ × Option ℕ) × ℕ ↪ List Bool := encProd (encProd enc (encSilentOption enc)) enc
 
 -- Projections of nested pairs keep the bounds of the projected pair.
 example : ComputableInO (fun p : (ℕ × Option ℕ) × ℕ => (p.2, p.1.1)) (eIn (enc := enc))

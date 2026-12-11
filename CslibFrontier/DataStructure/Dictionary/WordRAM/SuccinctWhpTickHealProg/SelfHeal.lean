@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSeedCheckProg
+import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
@@ -79,6 +81,14 @@ private theorem FrameStep.seq (hf : FrameStep w F S₁ s f s₁ x) (hg : FrameSt
 private theorem FrameStep.bind_readOnly (hf : StepSpec w F s f s x)
     (hg : FrameStep w F S s (g x) s' y) : FrameStep w F S s (f >>= g) s' y :=
   ⟨hf.bind hg.step, hg.frontier, hg.frame⟩
+
+private theorem stepSpec_mkHealRt {c U V w n_max base : ℕ}
+    (hth : whpThreshold c ≤ n_max) (s : Memory.State) :
+    StepSpec w (base + largeSpaceWhp c U V w n_max) s
+      (mkHealRtGenProg (mkWhpCoreParams c U V w n_max, base)) s
+      (mkHealRt c U V w n_max base) :=
+  let h := mkHealRtGenProg_spec hth s
+  ⟨h.1, h.2.1, h.2.2⟩
 
 private theorem FrameStep.mono (h : FrameStep w F S₁ s p s' x)
     (hS : S₁ ⊆ S₂ := by intro a ha; simp only [Set.mem_union, Set.mem_Ico] at ha ⊢; omega) :
@@ -167,7 +177,7 @@ private theorem emptyBufTrieMemRep {base c U V w n_max ep : ℕ} {mem : ℕ → 
   let totalBack ← pure d.2
   let rt ← mkHealRtGenProg (cp, base)
   let zero_v ← pure 0
-  let freeTop ← clampSubProg (hlPoolSize rt, totalBack)
+  let freeTop ← subSatProg (hlPoolSize rt, totalBack)
   let _ ← fillPoolOwnerLoopProg (((rt, totalBack), zero_v), hlPoolSize rt)
   let _ ← fillFreeStackLoopProg (((rt, (totalBack, freeTop)), zero_v), hlPoolSize rt)
   let _ ← fillLocStateOuterLoopProg ((rt, zero_v), hlM rt)
@@ -307,15 +317,17 @@ private theorem csrToFastPart1_spec {c U V w n_max base : ℕ}
       (csrToFastPart1Prog (mkWhpCoreParams c U V w n_max, base)) h_ras.dst fs.poolFreeTop := by
     unfold csrToFastPart1Prog csrToFastPart1aProg csrToFastPart1bProg
     simp only [pure_bind, bind_assoc]
-    refine FrameStep.bind_readOnly (mkHealRtGenProg_spec hth s) <|
+    refine FrameStep.bind_readOnly (stepSpec_mkHealRt hth s) <|
       FrameStep.bind_readOnly (let h := mkPermRtGenProg_spec hth s; ⟨h.1, h.2.1, h.2.2.2⟩) ?_
     simp only [hlBase_mk, hlW_mk, hlM_mk, hlGBits_mk, hlOffBm_mk]
     exact (h_w0.seq <| h_bp.seq <| FrameStep.bind_readOnly
       (StepSpec.readPackedGen_eq (N := 16 * numBucketsWhp n_max) hw (by omega) (by omega)
         (hbp_ev _ le_rfl)) <| h_fbp.seq <| h_pt.seq <|
-      FrameStep.bind_readOnly (mkHealRtGenProg_spec hth h_pt.dst) <| by
+      FrameStep.bind_readOnly (stepSpec_mkHealRt hth h_pt.dst) <| by
         simp only [hlM_mk, hlPoolSize_mk]
-        exact FrameStep.bind_readOnly (clampSubProg_spec htb_le h_pt.dst) h_pt_ras).mono
+        exact FrameStep.bind_readOnly
+          ⟨clientState_subSatProg .., clientResult_subSatProg ..,
+            fun _ => validHistory_subSatProg ..⟩ h_pt_ras).mono
   refine ⟨h_ras.dst, h1,
     SeedWhpMemRep.congr_hash hw (fun a _ _ => (h1.frame a (by simp only [Set.mem_Ico]; omega)).symm)
       hseed,
@@ -381,7 +393,7 @@ private theorem realizes_csrToFastPart1b :
       (fun w d _ => WhpLargeEnvGen w d.1.1 d.1.2)
       (fun _ _ => 0) := by
   unfold csrToFastPart1bProg
-  realize [realizes_mkHealRtGen, realizes_clampSub, realizes_fillPoolOwnerLoop,
+  realize [realizes_mkHealRtGen, realizesBounded_subSat.toRealizes, realizes_fillPoolOwnerLoop,
     realizes_fillFreeStackLoop, realizes_fillLocStateOuterLoop, realizes_resetAllSlicesLoop]
   all_goals (
     rcases d with ⟨⟨cp, base⟩, tb⟩
@@ -454,7 +466,7 @@ theorem realizes_csrToFastGen :
     have hmh := mkHashRtGenProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max)
       (base := base) hth s_ras
     simp only [hwp1] at *
-    simp only [hp1.step.1, hp1.step.2.1, hmr.1, hmr.2.1, hmh.1, hmh.2.1, Prod.mk.eta,
+    simp only [hp1.step.state_eq, hp1.step.result_eq, hmr.1, hmr.2.1, hmh.1, hmh.2.1, Prod.mk.eta,
       wp_large_offTrieChild0 hth, wp_large_offTrieChild1 hth,
       wp_large_offTrieMeta0 hth, wp_large_offTrieMeta1 hth, mkHealRt, hlM, hlTcEntries] at *
     first
@@ -537,18 +549,19 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     unfold csrToFastGenProg
     simp only [pure_bind, show (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max from
       congrArg Prod.fst (ite_eq_right (Nat.not_lt.mpr hth))]
-    exact (hp1.bind <| FrameStep.bind_readOnly (mkHealRtGenProg_spec hth s_ras) <|
+    exact (hp1.bind <| FrameStep.bind_readOnly (stepSpec_mkHealRt hth s_ras) <|
       FrameStep.bind_readOnly
         (let h := mkHashRtGenProg_spec hth s_ras; ⟨h.1, h.2.1, h.2.2.2⟩) <| by
       dsimp only [mkHealRt, hlM, hlTcEntries] at h_ras_fin ⊢
       simp only [wp_large_offTrieChild0 hth, wp_large_offTrieChild1 hth,
         wp_large_offTrieMeta0 hth, wp_large_offTrieMeta1 hth]
       exact h_ras_fin).mono
-  dsimp only; rw [htot.step.1]
+  dsimp only; rw [htot.step.state_eq]
   refine ⟨SeedWhpMemRep.congr_hash hw
       (fun a _ _ => (h_ras_fin.frame a (by simp only [Set.mem_union, Set.mem_Ico]; omega)).symm)
       hseed_ras,
-    ?_, htot.frontier, htot.step.2.2, fun a ha => htot.frame a (by simp only [Set.mem_Ico]; omega)⟩
+    ?_, htot.frontier, htot.step.valid,
+    fun a ha => htot.frame a (by simp only [Set.mem_Ico]; omega)⟩
   dsimp only [FastMemRep]
   refine ⟨Nat.zero_le _, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
     fun i hi => ⟨h_ras_fin.readPacked_eq hw hi (hqv_ras i hi).1,
@@ -658,8 +671,8 @@ theorem trySelfHealGenProg_spec {c U V w n_max base : ℕ}
       unfold trySelfHealGenProg; simp only [pure_bind]
       refine StepSpec.bind ⟨rfl, hck_res, hck_vp⟩ ?_
       simpa only [Nat.zero_ne_one, ↓reduceIte] using StepSpec.pure _ _
-    rw [hstep.1]
-    exact ⟨⟨hth, hck_seed, hck_rep⟩, hck_fr, hstep.2.2, hck_out⟩
+    rw [hstep.state_eq]
+    exact ⟨⟨hth, hck_seed, hck_rep⟩, hck_fr, hstep.valid, hck_out⟩
   · obtain ⟨hcf_seed, hcf_rep, hcf_fr, hcf_vp, hcf_out⟩ := csrToFastGenProg_spec henv
       hck_seed hck_rep hcsr hqv ((checkGoodSeedOnState_spec hcsr).1.mp hok) hck_salts (s := s1)
     simp only [hok, ↓reduceIte] at hck_res ⊢
@@ -670,8 +683,8 @@ theorem trySelfHealGenProg_spec {c U V w n_max base : ℕ}
       unfold trySelfHealGenProg; simp only [pure_bind]
       refine StepSpec.bind ⟨rfl, hck_res, hck_vp⟩ ?_
       simp only [↓reduceIte]; exact ⟨rfl, rfl, hcf_vp⟩
-    rw [hstep.1]
-    exact ⟨⟨hth, hcf_seed, hcf_rep⟩, hcf_fr.trans hck_fr, hstep.2.2,
+    rw [hstep.state_eq]
+    exact ⟨⟨hth, hcf_seed, hcf_rep⟩, hcf_fr.trans hck_fr, hstep.valid,
       fun a ha => (hcf_out a ha).trans (hck_out a ha)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
