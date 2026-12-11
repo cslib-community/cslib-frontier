@@ -140,7 +140,6 @@ public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF.Numbered
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.IteratedLog
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ImaginaryAxisLogIntegral
 public import CslibFrontier.Computability.PolyTime.CSP.CrossTranspositionSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareClock
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenWeightedSubdivision
@@ -8069,6 +8068,7 @@ public import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
 public import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
 public import CslibFrontier.Computability.Kolmogorov.AverageCase
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ImaginaryAxisLogIntegral
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sublist
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxAccel

@@ -38,7 +38,7 @@ The one-variable identity behind the `arctan` limit,
 (`P = X + a`, `Q = X`).
 -/
 
-@[expose] public section
+public section
 
 open Real Filter Topology MeasureTheory intervalIntegral
 open Complex (I)
