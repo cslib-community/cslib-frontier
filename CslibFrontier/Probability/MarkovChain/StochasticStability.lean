@@ -673,10 +673,14 @@ private theorem survival_le_inBSurvival_add_sum_firstExit (P : MarkovChain S) (B
         rw [sum_range_succ']
         have h0 : firstExit P B w 0 x = 1 := by simp [firstExit_zero, hxB]
         rw [h0, Nat.sub_zero, one_mul]
-        calc survival P w (t + 1) x
-            ≤ maxSurvival P w (t + 1) := hmax
-          _ = 0 + maxSurvival P w (t + 1) := (zero_add _).symm
-          _ ≤ _ := add_le_add_left zero_le (maxSurvival P w (t + 1))
+        refine hmax.trans ?_
+        rw [← add_assoc]
+        have hzero_rest :
+            (0 : ℝ≥0∞) ≤ inBSurvival P B w (t + 1) x +
+              ∑ j ∈ range (t + 1),
+                firstExit P B w (j + 1) x * maxSurvival P w (t + 1 - (j + 1)) := zero_le
+        exact (zero_add (maxSurvival P w (t + 1))).symm.trans_le
+          (add_le_add_left hzero_rest (maxSurvival P w (t + 1)))
 
 private theorem tsum_mul_tsum_eq_tsum_sum_range (f g : ℕ → ℝ≥0∞) :
     (∑' n, f n) * ∑' n, g n = ∑' n, ∑ k ∈ range (n + 1), f k * g (n - k) := by
