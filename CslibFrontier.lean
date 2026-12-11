@@ -5334,6 +5334,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Module.ApproximateSampling
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Defs
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Robustness
 public import CslibFrontier.GameTheory.Congestion.PigouBound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
 public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 public import CslibFrontier.Foundations.Data.BitString.Counter
@@ -6915,6 +6916,7 @@ public import CslibFrontier.GameTheory.Strategic.PricingGame
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.SchattenInvolutionAndParity
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedPermutation
 public import CslibFrontier.Probability.DitherMixture
+public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
 public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
@@ -8731,6 +8733,7 @@ public import CslibFrontier.Computability.Communication.Lifting.GeneralParameter
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Logics.SecondOrder.Ordered.Grounding
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Security
+public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth.Closure
 public import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
@@ -10346,6 +10349,7 @@ public import CslibFrontier.GameTheory.NetworkFormation.PairwiseStable
 public import CslibFrontier.Computability.Circuit.Linear.DepthTwo
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.ShiftAndFactor
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitment
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.TC0NWReconstruction
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.State
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode.Uniform
