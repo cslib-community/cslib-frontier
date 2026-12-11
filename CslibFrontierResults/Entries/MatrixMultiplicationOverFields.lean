@@ -20,10 +20,15 @@ register_result "matrix-multiplication-field-extension" where
         FieldExtension.lean, lines 126–129" }
   ]
   theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.omega_eq_of_algebra]
-  review := .recorded
-  reviewNote := "Independent agent codex-descent-review-10620 compared the two exponents, the \
-    strict rank criterion and scalar descent at f931f201. \
-    https://github.com/cslib-community/cslib-frontier/pull/10620#issuecomment-7366584618"
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review), corroborating prior independent agent review at f931f201 (PR #10620, \
+    https://github.com/cslib-community/cslib-frontier/pull/10620#issuecomment-7366584618), \
+    against pinned source https://raw.githubusercontent.com/openai/math/\
+    3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/MatrixExponent/\
+    FieldExtension.lean (SHA-256 f05b7214, lines 126–129, theorem omega_extension). Checked \
+    omega_eq_of_algebra, omega (nonempty via admissibleExponent_three, bounded below via \
+    two_le_of_admissibleExponent), and model comparison in scope."
   scope := "Every field extension, including transcendental extensions and finite base fields. \
     Frontier charges for constant, addition and multiplication gates with formal polynomial \
     outputs. The source permits division by nonzero rational functions and free field constants. \
