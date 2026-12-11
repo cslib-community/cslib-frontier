@@ -38,8 +38,6 @@ and a parity-class disjoint-pair union bound controlling the difference multipli
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.AC0ShortPointList.free_mergePA`:
-  `(mergePA ρ₁ ρ₂).free = ρ₁.free ∩ ρ₂.free`.
 * `Cslib.Circuits.Boolean.AC0ShortPointList.joint_prob_not_goodGeom_le`:
   under uniform `ρ₁ ∈ withFree (Fin (2 * a)) N` and independent `ρ₂ ~ R_p`, the probability that
   `mergePA ρ₁ ρ₂` fails `GoodGeom (p * N) D₀` is at most `1 / 100`.
@@ -68,7 +66,7 @@ namespace Cslib.Circuits.Boolean.AC0ShortPointList
 open Cslib.BitString Finset
 
 /-- A coordinate is left free by `mergePA ρ₁ ρ₂` iff it is left free by both `ρ₁` and `ρ₂`. -/
-theorem free_mergePA {m : ℕ} (ρ₁ ρ₂ : PartialAssignment (Fin m)) :
+private theorem free_mergePA {m : ℕ} (ρ₁ ρ₂ : PartialAssignment (Fin m)) :
     (mergePA ρ₁ ρ₂).free = ρ₁.free ∩ ρ₂.free := by
   ext i
   simp only [PartialAssignment.mem_free, mem_inter, mergePA]
