@@ -1749,33 +1749,22 @@ private theorem map_acc_step_inj {M : ℕ} : ∀ {F : ℕ} {a b : List Stage},
     rw [huv] at h
     simp only [List.map_cons, huv, map_acc_step_inj ha.2 hb.2 h.2]
 
-/-- **Output periods from any state (#10810, question 1).** For `0 < M`, a constant input `F` and
-any state of order `k` whose accumulators are below `M` (registers arbitrary), the output is
-`t`-periodic from cycle `k` on iff the accumulators are back at their seeds after `t` cycles. So
-the minimal period of the output from cycle `k` on is the accumulator return period: an output
-sequence length (Borkowski et al., Hosseini and Kennedy) is the accumulator return period. -/
-theorem runOutput_add_eq_iff {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List Stage}
-    (hs : ∀ u ∈ s, u.acc < M) (t : ℕ) :
-    (∀ n, s.length ≤ n →
-        runOutput (step M) (fun _ => F) s (n + t) = runOutput (step M) (fun _ => F) s n) ↔
-      (runState (step M) (fun _ => F) s t).map Stage.acc = s.map Stage.acc := by
-  have hshift : ∀ n, runOutput (step M) (fun _ => F) s (n + t) =
-      runOutput (step M) (fun _ => F) (runState (step M) (fun _ => F) s t) n := fun n => by
-    rw [runOutput, runOutput, runState_add]
-  have hlen := length_runState M (fun _ => F) s t
-  constructor
-  swap
-  · intro h n hn
-    rw [hshift, runOutput_eq_of_map_acc _ h n (by omega)]
-  intro hy
-  obtain _ | ⟨u, ss⟩ := s
-  · rw [runState_nil]
-  set s := u :: ss with hsdef
+/-- If the output of the order-`(k + 1)` machine is `t`-periodic from cycle `k + 1` on, so is its
+last residue: the `(k + 1)`-th difference of the residue is the output (seeded noise transfer), and
+a bounded sequence with `t`-periodic differences is `t`-periodic (`add_eq_of_bounded`), one
+difference at a time. -/
+private theorem lastAcc_add_eq_of_runOutput {M F : ℕ} (hM : 0 < M) {u : Stage} {ss : List Stage}
+    (hs : ∀ v ∈ u :: ss, v.acc < M) {t : ℕ}
+    (hy : ∀ n, ss.length + 1 ≤ n → runOutput (step M) (fun _ => F) (u :: ss) (n + t) =
+      runOutput (step M) (fun _ => F) (u :: ss) n) (n : ℕ) (hn : ss.length + 1 ≤ n) :
+    lastAcc (runState (step M) (fun _ => F) (u :: ss) (n + t + 1)) =
+      lastAcc (runState (step M) (fun _ => F) (u :: ss) (n + 1)) := by
   set k := ss.length + 1 with hk
-  set e : ℕ → ℤ := fun m => (lastAcc (runState (step M) (fun _ => F) s (m + 1)) : ℤ) with he
+  set e : ℕ → ℤ := fun m => (lastAcc (runState (step M) (fun _ => F) (u :: ss) (m + 1)) : ℤ)
+    with he
   obtain ⟨P, hP, hnt⟩ := noise_transfer_state M u ss (fun _ => F)
   have hD : ∀ n, k ≤ n → coeff n ((1 - X) ^ k * mk e) =
-      F - M * runOutput (step M) (fun _ => F) s n := by
+      F - M * runOutput (step M) (fun _ => F) (u :: ss) n := by
     intro n hn
     have := congrArg (coeff n) hnt
     simp only [coeff_mk, map_sub, map_add, hP n (by omega), add_zero] at this
@@ -1803,31 +1792,53 @@ theorem runOutput_add_eq_iff {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List Stage}
       rw [hj, pow_succ', mul_assoc, show n + 1 + t = n + t + 1 by omega,
         coeff_succ_one_sub_X_mul, coeff_succ_one_sub_X_mul] at this
       simpa only [show n + t + 1 = n + 1 + t by omega] using this
-  have hlast : ∀ n, k ≤ n →
-      lastAcc (runState (step M) (fun _ => F) (runState (step M) (fun _ => F) s t) (n + 1)) =
-        lastAcc (runState (step M) (fun _ => F) s (n + 1)) := by
-    intro n hn
-    have := hper k le_rfl n hn
-    simp only [Nat.sub_self, pow_zero, one_mul, coeff_mk, he] at this
-    rw [← runState_add, show n + 1 + t = n + t + 1 by omega]
-    exact_mod_cast this
-  have hacc := (map_acc_eq_of_lastAcc hM _ s hlen (by
-      rw [← List.length_pos_iff, hlen]; simp [hsdef]) _ _ k hlast (k + k)
-      (by rw [hlen, hsdef, List.length_cons])).1
-  rw [← runState_add] at hacc
-  -- run the accumulators back to cycle `0`
-  have back : ∀ m, (runState (step M) (fun _ => F) s (m + t)).map Stage.acc =
+  have := hper k le_rfl n hn
+  simp only [Nat.sub_self, pow_zero, one_mul, coeff_mk, he] at this
+  exact_mod_cast this
+
+/-- Accumulators that agree at cycles `m + t` and `m` agree at cycles `t` and `0`: the next-state
+map is injective on the residues (`map_acc_step_inj`). -/
+private theorem map_acc_runState_eq_of_add {M F : ℕ} (hM : 0 < M) {s : List Stage}
+    (hs : ∀ u ∈ s, u.acc < M) {t : ℕ} : ∀ m,
+    (runState (step M) (fun _ => F) s (m + t)).map Stage.acc =
       (runState (step M) (fun _ => F) s m).map Stage.acc →
-        (runState (step M) (fun _ => F) s t).map Stage.acc = s.map Stage.acc := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      intro h
-      apply ih
-      rw [show m + 1 + t = m + t + 1 by omega, runState_succ, runState_succ] at h
-      exact map_acc_step_inj (runState_acc_lt hM _ hs _) (runState_acc_lt hM _ hs _) h
-  exact back _ hacc
+        (runState (step M) (fun _ => F) s t).map Stage.acc = s.map Stage.acc
+  | 0, h => by simpa using h
+  | m + 1, h => by
+    apply map_acc_runState_eq_of_add hM hs m
+    rw [show m + 1 + t = m + t + 1 by omega, runState_succ, runState_succ] at h
+    exact map_acc_step_inj (runState_acc_lt hM _ hs _) (runState_acc_lt hM _ hs _) h
+
+/-- **Output periods from any state (#10810, question 1).** For `0 < M`, a constant input `F` and
+any state of order `k` whose accumulators are below `M` (registers arbitrary), the output is
+`t`-periodic from cycle `k` on iff the accumulators are back at their seeds after `t` cycles. So
+the minimal period of the output from cycle `k` on is the accumulator return period: an output
+sequence length (Borkowski et al., Hosseini and Kennedy) is the accumulator return period. -/
+theorem runOutput_add_eq_iff {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List Stage}
+    (hs : ∀ u ∈ s, u.acc < M) (t : ℕ) :
+    (∀ n, s.length ≤ n →
+        runOutput (step M) (fun _ => F) s (n + t) = runOutput (step M) (fun _ => F) s n) ↔
+      (runState (step M) (fun _ => F) s t).map Stage.acc = s.map Stage.acc := by
+  have hlen := length_runState M (fun _ => F) s t
+  constructor
+  swap
+  · intro h n hn
+    rw [runOutput, runOutput, runState_add, ← runOutput, ← runOutput,
+      runOutput_eq_of_map_acc _ h n (by omega)]
+  intro hy
+  obtain _ | ⟨u, ss⟩ := s
+  · rw [runState_nil]
+  -- the last residue is `t`-periodic from cycle `k` on, hence every residue from cycle `2k` on
+  have hlast : ∀ n, ss.length + 1 ≤ n →
+      lastAcc (runState (step M) (fun _ => F) (runState (step M) (fun _ => F) (u :: ss) t)
+        (n + 1)) = lastAcc (runState (step M) (fun _ => F) (u :: ss) (n + 1)) := fun n hn => by
+    rw [← runState_add, show n + 1 + t = n + t + 1 by omega]
+    exact lastAcc_add_eq_of_runOutput hM hs hy n hn
+  have hacc := (map_acc_eq_of_lastAcc hM _ (u :: ss) hlen (by
+      rw [← List.length_pos_iff, hlen]; simp) _ _ (ss.length + 1) hlast
+      (ss.length + 1 + (ss.length + 1)) (by rw [hlen, List.length_cons])).1
+  rw [← runState_add] at hacc
+  exact map_acc_runState_eq_of_add hM hs _ hacc
 
 /-- **Output periods with an odd first seed, every order `k ≥ 3`.** For modulus `2^n`, a constant
 input `F`, seeds below `2^n` with the first one odd and any registers, the output is `t`-periodic
