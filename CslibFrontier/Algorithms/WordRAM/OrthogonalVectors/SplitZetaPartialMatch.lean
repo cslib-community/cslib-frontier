@@ -922,7 +922,7 @@ private theorem packRadix_eq_iff_digits {mult len m : ℕ} (hmult : 0 < mult)
     packRadix mult len digitAt = m ↔ ∀ k < len, digitAt k = (m / mult ^ k) % mult := by
   constructor
   · rintro rfl k hk
-    exact (packRadix_field hmult digitAt hd hk).symm
+    exact (packRadix_field digitAt hd hk).symm
   · intro h
     rw [← self_eq_packRadix_digits hmult hm]
     exact packRadix_congr h
@@ -1481,7 +1481,7 @@ private theorem maskSet_subset_comp_countP_eq (p : List (List Bool) × List (Lis
   have ha_len : a.length ≤ d := le_listMax (f := List.length) (List.mem_append_left _ ha)
   have hbit_a : ∀ r < d, (ovVecMask d a).testBit r = true ↔ a.getD r false = true := by
     intro r hr
-    have hdig := packRadix_field (base := 2) (by decide) (fun k => (a.getD k false).toNat)
+    have hdig := packRadix_field (base := 2) (fun k => (a.getD k false).toNat)
       (fun k _ => by cases a.getD k false <;> decide) hr
     have ht : ((ovVecMask d a).testBit r).toNat = (a.getD r false).toNat := by
       rw [Nat.toNat_testBit]
@@ -1493,7 +1493,7 @@ private theorem maskSet_subset_comp_countP_eq (p : List (List Bool) × List (Lis
     have hdig : compB / 2 ^ r % 2 = 1 - (p.snd[j].getD r false).toNat := by
       dsimp only [compB]
       rw [comp_vecBitMask_eq]
-      exact packRadix_field (base := 2) (by decide) _
+      exact packRadix_field (base := 2) _
         (fun k _ => by cases p.snd[j].getD k false <;> decide) hr
     have ht : (compB.testBit r).toNat = 1 - (p.snd[j].getD r false).toNat := by
       rw [Nat.toNat_testBit]
@@ -3290,7 +3290,7 @@ private theorem matchesSplitPass_full_iff (u : List WildcardSym) (d1 d2 b : ℕ)
   have hmod_bin : (ternU * 2 ^ d2 + b) % 2 ^ d2 = b := by
     rw [Nat.mul_add_mod', Nat.mod_eq_of_lt hb]
   have htern_dig : ∀ k < d1, (ternU / 3 ^ k) % 3 = symCodeNat (u.getD k .star) :=
-    fun k hk => packRadix_field (by decide) _ (fun _ _ => symCodeNat_lt_three _) hk
+    fun k hk => packRadix_field _ (fun _ _ => symCodeNat_lt_three _) hk
   unfold MatchesSplitPass
   rw [hdiv_tern, hmod_bin,
     packRadix_eq_iff_digits (by decide) (fun r _ => by cases x.getD (d1 + r) false <;> decide) hb]
@@ -3324,7 +3324,7 @@ private theorem splitMatch_countP_eq_sharpPartialMatch (I : PartialMatchInstance
   have hrc_dig : ∀ r < d2,
       (packRadix 2 d2 (fun r => (x.getD (d1 + r) false).toNat) / 2 ^ r) % 2 =
         (x.getD (d1 + r) false).toNat :=
-    fun r hr => packRadix_field (by decide) _
+    fun r hr => packRadix_field _
       (fun _ _ => by cases x.getD (d1 + _) false <;> decide) hr
   have hu_len : I.queries[j].length ≤ pmEffectiveDim I :=
     (le_listMax (f := List.length) (List.getElem_mem hj)).trans
