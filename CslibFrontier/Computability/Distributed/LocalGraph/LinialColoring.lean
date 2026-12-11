@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.Roots
@@ -324,9 +323,7 @@ theorem linialStepProtocol_run {V : Type*} [Fintype V]
       (linialStepProtocol Δ m).run G x 1 v) ∧
       ∀ u, (linialStepProtocol Δ m).run G x 1 u < linialNextPalette Δ m := by
   have hrun (w) : (linialStepProtocol Δ m).run G x 1 w =
-      linialStepColor Δ m (x w) ((G.neighborFinset w).image x) := by
-    change linialStepColor Δ m (x w) (((G.neighborFinset w).val.map x).toFinset) = _
-    rw [multiset_map_toFinset_eq_image]
+      linialStepColor Δ m (x w) ((G.neighborFinset w).image x) := rfl
   simp only [hrun]
   exact linialStepColor_spec G hΔ hx hm
 
@@ -348,7 +345,6 @@ private theorem two_step_clog_drop {Δ m : ℕ} (hΔ : 1 ≤ Δ)
   set w := Nat.clog 2 v
   set L := Nat.clog 2 (2 * Δ)
   have hL : 1 ≤ L := Nat.clog_pos one_lt_two (by omega)
-  have hw6 : 6 ≤ w := by omega
   have hv_gt : 2 ^ (w - 1) < v := by
     refine Nat.pow_pred_clog_lt_self 2 ?_
     by_contra h
@@ -362,29 +358,21 @@ private theorem two_step_clog_drop {Δ m : ℕ} (hΔ : 1 ≤ Δ)
       rw [Nat.add_sub_cancel, show k = k - 1 + 1 by omega, Nat.pow_succ]
       omega
   have h3w_v : 3 * w ≤ v := (h3w_lt_pow w (by omega)).le.trans hv_gt.le
-  have hu₁ : Nat.clog 2 (linialNextPalette Δ m) ≤ 3 * v := by
+  have hclog₁ : Nat.clog 2 (Nat.clog 2 ((linialNextPalette Δ)^[1] m)) ≤ 2 + w := by
     have h1 := linial_poly_step_bound (m := m) hΔ hm₀
     have hw_le_v : w ≤ v := Nat.clog_le_self 2 v
-    rw [Function.iterate_one] at h1
-    dsimp only [u, v, w, L] at h1 h3w_v hw hw_le_v ⊢
-    omega
-  have hpal₂ := (linialNextPalette_le (m := linialNextPalette Δ m) hΔ).2 hm₁
+    have h3v : Nat.clog 2 ((linialNextPalette Δ)^[1] m) ≤ 2 ^ (2 + w) := by
+      calc Nat.clog 2 ((linialNextPalette Δ)^[1] m)
+        _ ≤ 2 * L + 2 * v := h1
+        _ ≤ 3 * v := by dsimp only [u, v, w, L] at h3w_v hw hw_le_v ⊢; omega
+        _ ≤ 4 * 2 ^ w := Nat.mul_le_mul (by decide) (Nat.le_pow_clog one_lt_two v)
+        _ = 2 ^ (2 + w) := by rw [Nat.pow_add]
+    exact (Nat.clog_mono_right 2 h3v).trans (by nat_log)
   have hu₂ : Nat.clog 2 ((linialNextPalette Δ)^[2] m) ≤ v := by
-    rw [Function.iterate_succ_apply']
-    refine Nat.clog_le_of_le_pow (hpal₂.trans ?_)
-    have hmul : 2 * Δ * Nat.clog 2 (linialNextPalette Δ m) ≤ 2 ^ 2 * 2 ^ L * 2 ^ w := by
-      calc 2 * Δ * Nat.clog 2 (linialNextPalette Δ m)
-        _ ≤ 2 * Δ * (3 * v) := Nat.mul_le_mul_left _ hu₁
-        _ ≤ 2 ^ L * (4 * 2 ^ w) :=
-            Nat.mul_le_mul (Nat.le_pow_clog one_lt_two _) (Nat.mul_le_mul (by decide)
-              (Nat.le_pow_clog one_lt_two _))
-        _ = 2 ^ 2 * 2 ^ L * 2 ^ w := by ring
-    have hpow : (2 * Δ * Nat.clog 2 (linialNextPalette Δ m)) ^ 2 ≤
-        2 ^ (4 + 2 * L + 2 * w) := by
-      refine (Nat.pow_le_pow_left hmul 2).trans_eq ?_
-      rw [← Nat.pow_add, ← Nat.pow_add, ← Nat.pow_mul]
-      ring_nf
-    exact hpow.trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
+    have h2 := linial_poly_step_bound hΔ hm₁
+    rw [← Function.iterate_add_apply (linialNextPalette Δ) 1 1 m, show 1 + 1 = 2 by rfl] at h2
+    dsimp only [u, v, w, L] at h2 hclog₁ h3w_v hw ⊢
+    omega
   have hm2 : 2 ≤ m := by
     have : 1 ≤ (4 * Δ + 1) ^ 5 := Nat.one_le_pow 5 _ (by omega)
     omega
@@ -400,40 +388,6 @@ private theorem two_step_clog_drop {Δ m : ℕ} (hΔ : 1 ≤ Δ)
     have hmono := Nat.logStar_mono hu₂
     dsimp only [v] at hmono ⊢
     omega
-
-private theorem tail_poly_threshold {B L : ℕ} (hB2 : 2 ≤ B) (hL : L = Nat.clog 2 B) :
-    (B * (13 + 6 * L)) ^ 2 ≤ (2 * B + 1) ^ 5 := by
-  by_cases hB4 : B ≤ 4
-  · interval_cases B <;> rw [hL] <;> decide
-  · have hB5 : 5 ≤ B := by omega
-    have hL3 : 3 ≤ L := by rw [hL]; exact (Nat.lt_clog_iff_pow_lt one_lt_two).2 (by omega)
-    have hpow_B : 2 ^ (L - 1) < B := by rw [hL]; exact Nat.pow_pred_clog_lt_self 2 (by omega)
-    have h2L : 2 ^ L ≤ 2 * B - 2 := by
-      rw [← Nat.sub_add_cancel (by omega : 1 ≤ L), Nat.pow_succ']
-      omega
-    have hsq4 : ∀ k ≥ 4, (13 + 6 * k) ^ 2 ≤ (2 ^ k) ^ 3 := by
-      intro k hk
-      induction k, hk using Nat.le_induction with
-      | base => decide
-      | succ k hk ih =>
-        have hstep : 13 + 6 * (k + 1) ≤ 2 * (13 + 6 * k) := by omega
-        calc (13 + 6 * (k + 1)) ^ 2
-          _ ≤ (2 * (13 + 6 * k)) ^ 2 := Nat.pow_le_pow_left hstep 2
-          _ = 4 * (13 + 6 * k) ^ 2 := by ring
-          _ ≤ 8 * (2 ^ k) ^ 3 := by nlinarith [ih]
-          _ = (2 * 2 ^ k) ^ 3 := by ring
-          _ = (2 ^ (k + 1)) ^ 3 := by rw [← Nat.pow_succ']
-    have h3 : (13 + 6 * L) ^ 2 ≤ (2 * B + 1) ^ 3 := by
-      by_cases hLeq3 : L = 3
-      · subst hLeq3
-        exact le_trans (by decide : (13 + 6 * 3) ^ 2 ≤ (2 * 5 + 1) ^ 3)
-          (Nat.pow_le_pow_left (by omega) 3)
-      · exact (hsq4 L (by omega)).trans (Nat.pow_le_pow_left (by omega) 3)
-    calc (B * (13 + 6 * L)) ^ 2
-      _ = B ^ 2 * (13 + 6 * L) ^ 2 := by ring
-      _ ≤ (2 * B + 1) ^ 2 * (2 * B + 1) ^ 3 :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) 2) h3
-      _ = (2 * B + 1) ^ 5 := by ring
 
 private theorem sixtyFour_mul_sq_le {Δ : ℕ} (hΔ : 1 ≤ Δ) :
     64 * Δ ^ 2 ≤ (4 * Δ + 1) ^ 5 := by
@@ -465,46 +419,41 @@ private theorem tail_linialNextPalette_le {Δ m : ℕ} (hΔ : 1 ≤ Δ)
     · by_cases hm₂ : (linialNextPalette Δ)^[2] m ≤ M₀
       · exact iterate_linialNextPalette_le_of_le hΔ hm₂ 1
       · have hB2 : 2 ≤ B := by omega
-        have hv_bound : Nat.clog 2 (Nat.clog 2 m) ≤ 32 * B ^ 2 := by
-          have hv1 : Nat.clog 2 (Nat.clog 2 m) ≤ 2 ^ (2 * L + 3) :=
-            (Nat.clog_le_iff_le_pow one_lt_two).1 (by omega)
-          have h2L : 2 ^ L ≤ 2 * B := Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
-          have hpow : 2 ^ (2 * L + 3) = 8 * (2 ^ L) ^ 2 := by
-            calc 2 ^ (2 * L + 3) = 2 ^ (L * 2) * 2 ^ 3 := by rw [Nat.pow_add, Nat.mul_comm 2 L]
-              _ = 8 * (2 ^ L) ^ 2 := by rw [Nat.pow_mul]; ring
-          calc Nat.clog 2 (Nat.clog 2 m)
-            _ ≤ 8 * (2 ^ L) ^ 2 := hpow ▸ hv1
-            _ ≤ 8 * (2 * B) ^ 2 := Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left h2L 2)
-            _ = 32 * B ^ 2 := by ring
-        have hu₁ : Nat.clog 2 ((linialNextPalette Δ)^[1] m) ≤ 66 * B ^ 2 := by
+        have hv1 : Nat.clog 2 (Nat.clog 2 m) ≤ 2 ^ (2 * L + 3) :=
+          (Nat.clog_le_iff_le_pow one_lt_two).1 (by omega)
+        have hclog₁ : Nat.clog 2 (Nat.clog 2 ((linialNextPalette Δ)^[1] m)) ≤ 5 + 2 * L := by
           have h1 := linial_poly_step_bound hΔ (not_le.1 hm₀)
+          have hL2 : 2 * L ≤ 2 ^ (2 * L + 4) :=
+            (Nat.mul_le_mul_left 2 Nat.lt_two_pow_self.le).trans
+              (by rw [← Nat.pow_succ']; exact Nat.pow_le_pow_right Nat.two_pos (by omega))
+          have hpow5 : Nat.clog 2 ((linialNextPalette Δ)^[1] m) ≤ 2 ^ (5 + 2 * L) := by
+            rw [show 5 + 2 * L = (2 * L + 4) + 1 by omega, Nat.pow_succ]
+            have h2v : 2 * Nat.clog 2 (Nat.clog 2 m) ≤ 2 ^ (2 * L + 4) := by
+              rw [show 2 * L + 4 = (2 * L + 3) + 1 by omega, Nat.pow_succ']
+              omega
+            dsimp only [B, L] at h1 hL2 h2v ⊢
+            omega
+          exact (Nat.clog_mono_right 2 hpow5).trans (by nat_log)
+        have hu₂ : Nat.clog 2 ((linialNextPalette Δ)^[2] m) ≤ 14 + 6 * B := by
+          have h2 := linial_poly_step_bound hΔ (not_le.1 hm₁)
+          rw [← Function.iterate_add_apply (linialNextPalette Δ) 1 1 m,
+            show 1 + 1 = 2 by rfl] at h2
           have hL_le_B : L ≤ B := Nat.clog_le_self 2 B
-          have hB_sq : B ≤ B ^ 2 := Nat.le_self_pow (by decide) B
-          dsimp only [B, L] at *
+          dsimp only [B, L] at h2 hclog₁ hL_le_B ⊢
           omega
-        have hu₂ : Nat.clog 2 ((linialNextPalette Δ)^[2] m) ≤ 13 + 6 * L := by
-          have hpal₂ := (linialNextPalette_le (m := (linialNextPalette Δ)^[1] m) hΔ).2
-            (not_le.1 hm₁)
-          rw [← Function.iterate_succ_apply' (linialNextPalette Δ) 1 m] at hpal₂
-          refine Nat.clog_le_of_le_pow (hpal₂.trans ?_)
-          have h1 : B * Nat.clog 2 ((linialNextPalette Δ)^[1] m) ≤ 66 * B ^ 3 := by
-            calc B * Nat.clog 2 ((linialNextPalette Δ)^[1] m)
-              _ ≤ B * (66 * B ^ 2) := Nat.mul_le_mul_left B hu₁
-              _ = 66 * B ^ 3 := by ring
-          calc (B * Nat.clog 2 ((linialNextPalette Δ)^[1] m)) ^ 2
-            _ ≤ (66 * B ^ 3) ^ 2 := Nat.pow_le_pow_left h1 2
-            _ ≤ 2 ^ 13 * (2 ^ L) ^ 6 := by
-                have := Nat.mul_le_mul (by decide : 66 ^ 2 ≤ 2 ^ 13)
-                  (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two B) 6)
-                linarith [show (66 * B ^ 3) ^ 2 = 66 ^ 2 * B ^ 6 by ring]
-            _ = 2 ^ (13 + 6 * L) := by rw [← Nat.pow_mul, ← Nat.pow_add, Nat.mul_comm L 6]
+        have hpoly : (B * (14 + 6 * B)) ^ 2 ≤ (2 * B + 1) ^ 5 := by
+          obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' hB2
+          rw [hk]
+          have hid : ((k + 2) * (14 + 6 * (k + 2))) ^ 2 +
+              (32 * k ^ 5 + 364 * k ^ 4 + 1544 * k ^ 3 + 2932 * k ^ 2 + 2298 * k + 421) =
+              (2 * (k + 2) + 1) ^ 5 := by ring
+          omega
         have hm₃ : (linialNextPalette Δ)^[3] m ≤ M₀ := by
           have hpal₃ := (linialNextPalette_le (m := (linialNextPalette Δ)^[2] m) hΔ).2
             (not_le.1 hm₂)
           rw [← Function.iterate_succ_apply' (linialNextPalette Δ) 2 m] at hpal₃
-          have ht := tail_poly_threshold hB2 (rfl : L = Nat.clog 2 B)
-          exact hpal₃.trans ((Nat.pow_le_pow_left (Nat.mul_le_mul_left B hu₂) 2).trans_eq
-            (by rfl) |>.trans (ht.trans_eq (by dsimp only [B, M₀]; ring_nf)))
+          exact hpal₃.trans ((Nat.pow_le_pow_left (Nat.mul_le_mul_left B hu₂) 2).trans
+            (hpoly.trans_eq (by dsimp only [B, M₀]; ring_nf)))
         exact iterate_linialNextPalette_le_of_le hΔ hm₃ 0
 
 private theorem iterate_linialNextPalette_le {Δ : ℕ} (hΔ : 1 ≤ Δ) :
@@ -625,17 +574,10 @@ private theorem kwBound_iterate_le {Δ m : ℕ} :
       (fun k => by
         rw [Nat.add_one_mul k (Δ + 1), Nat.add_comm (k * (Δ + 1)), Function.iterate_add_apply]
         exact kwBound_iterate_half Δ _) s
-  have hlt : m - (Δ + 1) < 2 ^ s := by
-    have hpow := Nat.le_pow_clog one_lt_two (m - Δ)
-    have h2pos : 0 < 2 ^ s := Nat.pow_pos Nat.two_pos
-    dsimp only [s] at h2pos ⊢
-    omega
-  have hzero : (kwBound Δ)^[(Δ + 1) * s] m - (Δ + 1) = 0 := by
-    by_contra hne
-    have h1 : 1 ≤ (kwBound Δ)^[(Δ + 1) * s] m - (Δ + 1) := Nat.pos_of_ne_zero hne
-    have hmul := Nat.mul_le_mul_left (2 ^ s) h1
-    rw [Nat.mul_one] at hmul
-    omega
+  have hpow : m - Δ ≤ 2 ^ s := Nat.le_pow_clog one_lt_two (m - Δ)
+  have h2pos : 0 < 2 ^ s := Nat.pow_pos Nat.two_pos
+  have hzero := Nat.lt_of_mul_lt_mul_left (c := 1)
+    (hle.trans_lt (by rw [Nat.mul_one]; exact show m - (Δ + 1) < 2 ^ s by omega))
   omega
 
 /-- Local state for both `linialColoring` and `kwDeltaPlusOneColoring`: pairs the node's current
@@ -716,8 +658,8 @@ private theorem state_phase1 {useKW : Bool} {Δ C : ℕ} (hΔ : G.maxDegree ≤ 
       change kwStep useKW Δ C r ((kwRawProto useKW Δ C).state G x r w)
           ((G.neighborFinset w).val.map ((kwRawProto useKW Δ C).state G x r)) = _
       dsimp only [kwStep]
-      simp only [hr_lt, ↓reduceIte, ih_pal w, Multiset.map_map, Function.comp_def,
-        multiset_map_toFinset_eq_image]
+      simp only [hr_lt, ↓reduceIte, ih_pal w, Multiset.map_map, Function.comp_def]
+      rfl
     have hstep := linialStepColor_spec G hΔ ih_prop ih_lt
     refine ⟨fun u => ?_, fun u v huv => ?_, fun u => ?_⟩
     · rw [hst u, Function.iterate_succ_apply']
@@ -851,19 +793,15 @@ theorem kwDeltaPlusOneColoring_isProperColoring {Δ C : ℕ} (hΔ : G.maxDegree 
       have hu := hlt₂ u
       rw [hk0, Function.iterate_zero_apply] at hu
       exact hu.trans_le hM₁0
-    · have hk_mono : Monotone (kwBound Δ) := fun a b hab => by
-        unfold kwBound
-        exact Nat.div_le_div_right (by nlinarith)
+    · have hk_mono : Monotone (kwBound Δ) := fun a b hab =>
+        Nat.div_le_div_right (by nlinarith)
       have hM₁' : (linialNextPalette Δ)^[linialRounds C] C ≤ 64 * Δ ^ 2 := by
-        have : 1 ≤ 64 * Δ ^ 2 := by nlinarith [Nat.pos_of_ne_zero hΔ0]
-        rwa [max_eq_right this] at hM₁
-      have hiter_mono : (kwBound Δ)^[kwPhaseRounds Δ] ((linialNextPalette Δ)^[linialRounds C] C) ≤
-          (kwBound Δ)^[kwPhaseRounds Δ] (64 * Δ ^ 2) :=
-        hk_mono.iterate (kwPhaseRounds Δ) hM₁'
+        have hpos : 1 ≤ 64 * Δ ^ 2 := by nlinarith [Nat.pos_of_ne_zero hΔ0]
+        rwa [max_eq_right hpos] at hM₁
       have hkw : (kwBound Δ)^[kwPhaseRounds Δ] (64 * Δ ^ 2) ≤ Δ + 1 := by
         simp only [kwPhaseRounds, hΔ0, ↓reduceIte]
         exact kwBound_iterate_le
-      exact (hlt₂ u).trans_le (hiter_mono.trans hkw)
+      exact (hlt₂ u).trans_le ((hk_mono.iterate (kwPhaseRounds Δ) hM₁').trans hkw)
   refine (G.isProperColoring_iff).2 fun u v huv heq => ?_
   have hrun_eq (w : V) :
       ((kwDeltaPlusOneColoring Δ C).run G x (kwDeltaPlusOneRounds Δ C + t) w).val =

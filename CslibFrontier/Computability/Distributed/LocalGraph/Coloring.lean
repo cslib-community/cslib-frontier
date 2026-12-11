@@ -160,8 +160,7 @@ theorem greedyStep_lt {V : Type*} {H : SimpleGraph V} [H.LocallyFinite]
 @[expose] def greedyColorReduction (Δ : ℕ) : BroadcastProtocol ℕ ℕ ℕ ℕ :=
   BroadcastProtocol.fullInfo id (fun _ own ms => greedyStep Δ own ms.toFinset) id
 
-/-- Mapping `f` over a `Finset`'s underlying multiset and taking `toFinset` equals `s.image f`. -/
-theorem multiset_map_toFinset_eq_image {V α : Type*} [DecidableEq α]
+private theorem multiset_map_toFinset_eq_image {V α : Type*} [DecidableEq α]
     (s : Finset V) (f : V → α) :
     (s.val.map f).toFinset = s.image f := by
   ext a
