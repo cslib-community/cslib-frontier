@@ -28,9 +28,9 @@ register_result "ezra-garbuz-maximin-share-population-bounds" where
   corollaries := [MMSAsymptotic.no_inverse_polynomial_guarantee,
     not_goodsExistenceBudget, not_choresExistenceBudget]
   review := .agentReviewed
-  reviewNote := "Source correspondence checked by codex-mms-fresh-review at 3803e0ec \
-    in PR #14842. \
-    That review requested implementation and registry repairs."
+  reviewNote := "Independent Codex agent codex-mms-population-whole checked the papers-1 \
+    release of STOC submission 115 at commit a7dfe2ad14. \
+    https://github.com/cslib-community/cslib-frontier/pull/14842#pullrequestreview-6304070838"
   scope := "For every n ≥ 65536, constructive positive integer additive profiles with exactly n \
     agents and at most n + 640 floor(log₂ n) items. Allocations and competing partitions are \
     complete assignments, with empty bundles allowed. Each agent has exact MMS equal to the \

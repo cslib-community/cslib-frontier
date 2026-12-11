@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.MaximinShare
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSPopulation
-import Mathlib.Tactic.Linarith
 
 /-!
 # Exact MMS existence and the logarithmic item threshold

@@ -294,7 +294,8 @@ private theorem allocation_label_distance {k d : ℕ} (hk : 0 < k) (a : Allocati
     have hm := matched_outside_distinguished hk a ha hw j
     simp only [Finset.mem_sdiff, Finset.mem_union, xs, ys, mem_assignmentFiber,
       not_or] at hj ⊢
-    exact ⟨hj.1, fun hy => (hm.mpr (Or.inr hy)).elim hj.2.1 hj.2.2⟩
+    obtain ⟨hjS, hxp, hxq⟩ := hj
+    exact ⟨hjS, fun hy => (hm.mpr (Or.inr hy)).elim hxp hxq⟩
   have hs := sdiff_bound (S q) (xs a p) (xs a q)
   have hdist : (S q \ S p).card ≤ (S q \ xs a p).card + (xs a p \ S p).card := by
     calc

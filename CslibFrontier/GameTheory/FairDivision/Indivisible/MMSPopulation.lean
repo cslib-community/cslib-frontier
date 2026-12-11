@@ -10,12 +10,9 @@ module
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAsymptotic
 import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSAllocationLoss
 import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSCodes
-public import Mathlib.Data.Nat.Log
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Uniform asymptotic MMS impossibility
