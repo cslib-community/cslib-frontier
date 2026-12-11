@@ -29,8 +29,9 @@ call-bounded, pull-only UC port model (`#6043`, `#11047`):
   `crsCommitProtocol` (using `advantage_crsCommit_dummy_le` from
   `CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Security.lean`).
 
-All bounds count total oracle queries and private random samples via `ucWithinCalls` and
-`Machine.IsBounded`; no ITM polynomial-time equivalence is claimed.
+All call-bounded bounds count total oracle queries and private random samples via
+`ucWithinCalls` and `Machine.IsBounded` (the `crsCommitProtocol` bounds take no call budget); no
+ITM polynomial-time equivalence is claimed.
 
 ## Main definitions
 
@@ -105,12 +106,9 @@ theorem coinToss_compose_dummy_advantage_eq {NQ NR : Type}
       (coinTossComposedDummySim S_com) C Z κ z =
       advantage π fcom.toProtocol (dummyAdversary 2 _ _) S_com C
         (absorbHybrid C coinTossHybrid Z) κ z := by
-  rw [advantage, advantage, exec_compose_dummy]
-  have hid : (exec fcoin.toProtocol (coinTossComposedDummySim S_com) C Z κ z).eval =
-      (exec fcom.toProtocol S_com C (absorbHybrid C coinTossHybrid Z) κ z).eval :=
+  rw [advantage, advantage, exec_compose_dummy,
     (eval_exec_fcoin_composedDummySim S_com C Z κ z).trans
-      (eval_exec_compose_hybridSim coinTossHybrid fcom.toProtocol S_com C Z κ z)
-  rw [hid]
+      (eval_exec_compose_hybridSim coinTossHybrid fcom.toProtocol S_com C Z κ z)]
 
 /-- General-adversary vertical composition identity for `compose coinTossHybrid π` realizing
 `fcoin` with outer adversary `A` and `compSim (coinTossComposedDummySim S_com) A`. -/
@@ -149,14 +147,6 @@ theorem coinToss_compose_sampled_advantage_eq {NQ NR AdvQ AdvR : Type}
         (Computational.sampled
           (exec fcom.toProtocol S_com C (absorbHybrid C coinTossHybrid (absorbAdversary C A Z)))
           draw κ) := by
-  have hr : Computational.sampled (exec (compose coinTossHybrid π) A C Z) draw κ =
-      Computational.sampled
-        (exec π (dummyAdversary 2 _ _) C (absorbHybrid C coinTossHybrid (absorbAdversary C A Z)))
-        draw κ := by
-    unfold Computational.sampled
-    congr 1
-    funext z
-    rw [exec_eq_exec_dummy (compose coinTossHybrid π) A, exec_compose_dummy]
   have hi : Computational.sampled
         (exec fcoin.toProtocol (compSim (coinTossComposedDummySim S_com) A) C Z) draw κ =
       Computational.sampled
@@ -169,7 +159,7 @@ theorem coinToss_compose_sampled_advantage_eq {NQ NR AdvQ AdvR : Type}
     exact (eval_exec_fcoin_composedDummySim S_com C (absorbAdversary C A Z) κ z).trans
       (eval_exec_compose_hybridSim coinTossHybrid fcom.toProtocol S_com C
         (absorbAdversary C A Z) κ z)
-  rw [hr, hi]
+  rw [Computational.real_endpoint coinTossHybrid π A C Z draw κ, hi]
 
 /-- Generic `Game.IndistinguishableWithin` dummy-adversary composition step through
 `coinTossHybrid`, mapping call budget `qZ κ r` to `ucAbsorbBound (qZ κ r) 3 = 5 * qZ κ r + 4`. -/
@@ -353,8 +343,7 @@ theorem coinToss_crsCommit_corrupt_indistinguishableWithin (F : PrimeOrderGroupF
   dsimp only [ucGame]
   rw [hC κ r test htest]
   have h := coinToss_crsCommit_advantage_le F d A C test.env (fun _ => pure test.aux) κ
-  split_ifs at h ⊢
-  · simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] using h
-  · simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] using h
+  split_ifs at h ⊢ <;>
+    simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] using h
 
 end Cslib.Crypto.Protocols.UC

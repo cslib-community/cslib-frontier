@@ -1160,11 +1160,10 @@ end ConcreteCoinTossing
 ## Concrete composition and end-to-end bounds for `CoinTossing/Concrete`
 
 Exercises `CoinTossing/Concrete.lean` (`coinToss_compose_dummy_advantage_eq`,
-`coinToss_compose_advantage_eq`, `coinToss_roCommit_dummy_indistinguishableWithin`,
-`coinToss_roCommit_indistinguishableWithin`, `coinToss_crsCommit_dummy_advantage_le`,
-`coinToss_crsCommit_advantage_le`, and `coinToss_crsCommit_corrupt_indistinguishableWithin`) on
-concrete numerical security parameters and boundary regimes (`< 1` vs `≥ 1`), with `0` new public
-exports.
+`coinToss_roCommit_dummy_indistinguishableWithin`, `coinToss_roCommit_indistinguishableWithin`,
+`coinToss_crsCommit_dummy_advantage_le`, `coinToss_crsCommit_advantage_le`, and
+`coinToss_crsCommit_corrupt_indistinguishableWithin`) on concrete numerical security parameters
+and boundary regimes (`< 1` vs `≥ 1`), with `0` new public exports.
 -/
 
 section ConcreteComposedCoinTossing
