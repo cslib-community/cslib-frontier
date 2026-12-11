@@ -75,7 +75,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Computabl
 satisfiability predicate `SAT`: there exist `0 < ε < δ < 1`, `c₀ > 0`, and a multi-tape Turing
 machine decider `decideSAT` deciding `SAT` on valid circuits of encoding length at most
 `2 ^ (n ^ ε)` in time `O(2 ^ (n - c₀ * n ^ δ))`. -/
-@[expose] def HasFastSAT {α : Type} (encC : α ↪ List Bool) (vars : α → ℕ)
+@[expose] def HasFastSAT {α : Type*} (encC : α ↪ List Bool) (vars : α → ℕ)
     (Valid : α → Prop) (SAT : Set α) : Prop :=
   ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
     ∃ (decideSAT : α → Bool) (T S : α → ℕ),
@@ -112,25 +112,25 @@ private theorem eventually_poly_mul_two_pow_nthRoot_le {r_w : ℕ} (hr : 0 < r_w
 
 /-- The unary witness-budget length `k * 2 ^ Nat.nthRoot r_w |x| + b` is computable with time at
 most `C * (|x| + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w |x|)`. -/
-theorem exists_computableInO_two_pow_nthRoot {r_w : ℕ} (hr : 0 < r_w) (k b : ℕ) :
+theorem exists_computableInO_two_pow_nthRoot (r_w k b : ℕ) :
     ∃ (T S : List Bool → ℕ) (C d : ℕ),
       ComputableInO (fun x : List Bool => k * 2 ^ Nat.nthRoot r_w x.length + b)
         encBits encUnary T S ∧
       ∀ x : List Bool, T x ≤ C * (x.length + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w x.length) := by
-  have hnr (m : ℕ) : Nat.nthRoot r_w m ≤ m :=
-    (Nat.le_self_pow hr.ne' _).trans (Nat.pow_nthRoot_le (n := r_w) (a := m) (Or.inl hr.ne'))
+  have hnr (m : ℕ) : Nat.nthRoot r_w m ≤ m + 1 := by
+    rcases Nat.eq_zero_or_pos r_w with rfl | hr
+    · simp
+    · exact ((Nat.le_self_pow hr.ne' _).trans
+        (Nat.pow_nthRoot_le (n := r_w) (a := m) (Or.inl hr.ne'))).trans (Nat.le_succ _)
   have hroot : ComputableInPolyTime (fun x : List Bool => Nat.nthRoot r_w x.length)
       encBits encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_nthRoot' (.const r_w)
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
-      (by polytime) (fun x => hnr x.length)
+    (ComputableInPolyTime.unary_nthRoot r_w).comp (by polytime)
   obtain ⟨Tr, Sr, hTr, -, hrootO⟩ := hroot.exists_computableInO
   obtain ⟨Cr, dr, hTr_le⟩ := hTr.exists_le
   obtain ⟨Tm, Sm, hTm, -, hmO⟩ := (by fun_prop : ComputableInPolyTime
     (fun t : ℕ => k * t + b) encUnary encUnary).exists_computableInO
   obtain ⟨Cm, dm, hTm_le⟩ := hTm.exists_le
-  refine ⟨_, _, Cr + 1 + Cm * 2 ^ dm, dr + dm + 1,
+  refine ⟨_, _, Cr + 2 + Cm * 2 ^ dm, dr + dm + 1,
     hmO.comp (ComputableInO.unary_two_pow.comp hrootO), fun x => ?_⟩
   set n := x.length with hn
   set P := 2 ^ Nat.nthRoot r_w n with hP
@@ -141,8 +141,11 @@ theorem exists_computableInO_two_pow_nthRoot {r_w : ℕ} (hr : 0 < r_w) (k b : �
     (hn ▸ hTr_le x).trans (Nat.mul_le_mul_left Cr
       ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans
         (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow)))
-  have hExp_b : (Nat.nthRoot r_w n + 1) * P ≤ E :=
-    Nat.mul_le_mul ((Nat.add_le_add_right (hnr n) 1).trans (Nat.le_self_pow (by omega) _)) h2P
+  have hExp_b : (Nat.nthRoot r_w n + 1) * P ≤ 2 * E := by
+    have h1 : Nat.nthRoot r_w n + 1 ≤ 2 * (n + 1) ^ (dr + dm + 1) :=
+      (by have := hnr n; omega : Nat.nthRoot r_w n + 1 ≤ 2 * (n + 1)).trans
+        (Nat.mul_le_mul_left 2 (Nat.le_self_pow (by omega) _))
+    exact (Nat.mul_le_mul h1 h2P).trans_eq (Nat.mul_assoc _ _ _)
   have hTm_b : Tm P ≤ Cm * 2 ^ dm * E := by
     have hP2 : (P + 1) ^ dm ≤ 2 ^ dm * P ^ dm := by
       rw [← Nat.mul_pow]
@@ -156,9 +159,9 @@ theorem exists_computableInO_two_pow_nthRoot {r_w : ℕ} (hr : 0 < r_w) (k b : �
       _ ≤ Cm * (2 ^ dm * P ^ dm) := Nat.mul_le_mul_left Cm hP2
       _ = Cm * 2 ^ dm * P ^ dm := by ring
       _ ≤ Cm * 2 ^ dm * E := Nat.mul_le_mul_left _ hPdm
-  have heq : (Cr + 1 + Cm * 2 ^ dm) * E = Cr * E + E + Cm * 2 ^ dm * E := by ring
+  have heq : (Cr + 2 + Cm * 2 ^ dm) * E = Cr * E + 2 * E + Cm * 2 ^ dm * E := by ring
   rw [Nat.mul_assoc]
-  change Tr x + (Nat.nthRoot r_w n + 1) * P + Tm P ≤ (Cr + 1 + Cm * 2 ^ dm) * E
+  change Tr x + (Nat.nthRoot r_w n + 1) * P + Tm P ≤ (Cr + 2 + Cm * 2 ^ dm) * E
   omega
 
 /-- **Shared `NTIME` simulation of padded unsatisfiability checks from `HasFastSAT`**: given a
@@ -168,12 +171,12 @@ existence of a witness `w` of length `ℓ x` making a polynomial-time-compiled v
 quasilinear-variable circuit `g (x, w)` unsatisfiable lies in `NTIME(⌊2 ^ (n - c₀ * n ^ δ)⌋₊)`,
 whenever `ℓ` and `|encProd (x, w)| + 1` fit within
 `a * ((|x| + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w |x|))`. -/
-theorem exists_ntime_of_padded_unsat_of_fastSAT {α : Type} {encC : α ↪ List Bool}
+theorem exists_ntime_of_padded_unsat_of_fastSAT {α : Type*} {encC : α ↪ List Bool}
     {vars : α → ℕ} {Valid : α → Prop} {SAT : Set α}
     (hSAT : HasFastSAT encC vars Valid SAT) :
     ∃ (r_w : ℕ) (δ c₀ : ℝ), 0 < r_w ∧ 0 < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∀ {ℓ Sℓ : List Bool → ℕ} (g : List Bool × List Bool → α)
-        (L : Set (List Bool)) (a c : ℕ), 0 < a →
+        (L : Set (List Bool)) (a c : ℕ),
         ComputableInO ℓ encBits encUnary
           (fun x => a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length))) Sℓ →
         ComputableInPolyTime g (encProd encBits encBits) encC →
@@ -196,7 +199,10 @@ theorem exists_ntime_of_padded_unsat_of_fastSAT {α : Type} {encC : α ↪ List 
     dsimp only [r_w]
     cast_linarith [one_div ε]
   refine ⟨r_w, δ, c₀ / 2, hrw_pos, lt_trans hε hεδ, hδ1, by positivity, ?_⟩
-  intro ℓ Sℓ g L a c ha hℓO hg_poly hpair hvalid hn_le hq_le hL
+  intro ℓ Sℓ g L a c hℓO hg_poly hpair hvalid hn_le hq_le hL
+  have ha : 0 < a := Nat.pos_of_ne_zero fun h => by
+    have := hpair [] (List.replicate (ℓ []) false) List.length_replicate
+    simp [h] at this
   let Φ (n : ℕ) := (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n)
   have hΦpow (n k : ℕ) : Φ n ^ k = (n + 1) ^ (a * k) * 2 ^ ((a * k) * Nat.nthRoot r_w n) := by
     simp only [Φ, mul_pow, ← pow_mul, Nat.mul_right_comm a (Nat.nthRoot r_w n) k]

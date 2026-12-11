@@ -867,7 +867,7 @@ private theorem checkedACC0WitnessLanguage_mem_NTIME_subexp (dC dD dW : ℕ) {m 
     ⟨ε, δ', c₀', hε, hεδ, hδ1', hc₀', decideSAT, T_sat, T_sat, hSAT_O, hSAT_corr, M_sat, hSAT_time⟩
   refine ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, ?_⟩
   intro q₁ q r ℓ C₁ D c hq₁ hq hr hℓ hC₁ hD hdC hdD hq₁_le hq_le hℓ_le
-  obtain ⟨T, S, C, d, hℓ₂O, hT⟩ := exists_computableInO_two_pow_nthRoot hrw_pos 2 1
+  obtain ⟨T, S, C, d, hℓ₂O, hT⟩ := exists_computableInO_two_pow_nthRoot r_w 2 1
   obtain ⟨Tℓ, _, hTℓ, -, hℓaO⟩ := hℓ.exists_computableInO
   obtain ⟨Cℓ, dℓ, hTℓ_le⟩ := hTℓ.exists_le
   obtain ⟨Ta, _, hTa, -, haddO⟩ := ComputableInPolyTime.unary_add.exists_computableInO
@@ -914,7 +914,7 @@ private theorem checkedACC0WitnessLanguage_mem_NTIME_subexp (dC dD dW : ℕ) {m 
         Cℓ * Φ + c * Φ + C * Φ + Ca * (2 * c + 7) ^ da * Φ := by ring
     omega
   refine hgen (checkedPad (ℓ := ℓ) dW C₁ D) (checkedACC0WitnessLanguage m dW C₁ D ℓ
-    fun x => 2 ^ Nat.nthRoot r_w x.length) a c (by omega) hΛO'
+    fun x => 2 ^ Nat.nthRoot r_w x.length) a c hΛO'
     (computableInPolyTime_checkedPad (ℓ := ℓ) C₁ D hq₁ hq hr hℓ hC₁ hD dW) ?_ ?_
     (fun _ _ => le_max_right _ _)
     (fun x _ => max_le (max_le (hq₁_le x) (hq_le x)) (by change x.length ≤ _; omega)) fun x => ?_

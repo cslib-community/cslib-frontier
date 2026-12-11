@@ -1255,7 +1255,7 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
         cN * (2 * z + 2) ^ kN))).exists_le_two_pow_log_succ
   set r_W : ℕ := (kG' + 1) * r_G
   have hrW_pos : 0 < r_W := Nat.mul_pos (Nat.succ_pos _) hrG_pos
-  obtain ⟨Tℓ, Sℓ, Cℓ, dℓ, hℓO, hTℓ⟩ := exists_computableInO_two_pow_nthRoot hrG_pos 8 0
+  obtain ⟨Tℓ, Sℓ, Cℓ, dℓ, hℓO, hTℓ⟩ := exists_computableInO_two_pow_nthRoot r_G 8 0
   let a : ℕ := dℓ + 10
   have hℓO' := hℓO.mono_time
     (T' := fun x => a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_G x.length))) Cℓ fun x => by
@@ -1270,7 +1270,7 @@ theorem exists_hard_formula_deMorgan_of_accThrSAT {d m : ℕ}
       thrCertCircuit tm cT dT cI R.addressBits d (x, cert) ∉ AccThrSAT m}
   have hL_ntime : L_check ∈
       NTIME encBits (fun n => ⌊(2 : ℝ) ^ ((n : ℝ) - c₀ * (n : ℝ) ^ δ)⌋₊) :=
-    hNTIME (thrCertCircuit tm cT dT cI R.addressBits d) L_check a (5 + R.slack) (by omega)
+    hNTIME (thrCertCircuit tm cT dT cI R.addressBits d) L_check a (5 + R.slack)
       hℓO' (computableInPolyTime_thrCertCircuit tm cT dT cI d R.addressBits_polyTime)
       (fun x w hw => by
         have h1 : 1 ≤ 2 ^ Nat.nthRoot r_G x.length := Nat.one_le_two_pow
