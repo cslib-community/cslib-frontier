@@ -16,7 +16,7 @@ example :
         |∑ i, ![2, -1, 1] i * (((x i).toNat : ℝ) - 1 / 2)|} : ℝ) ≤
       2 * 2 ^ 3 * Real.exp (-(2 * 1 ^ 2 / ∑ i, (![2, -1, 1] i : ℝ) ^ 2)) := by
   simpa using BitString.card_filter_le_abs_sum_mul_sub_half_le (![2, -1, 1] : Fin 3 → ℝ)
-    (t := 1) (by norm_num)
+    (by norm_num [Fin.sum_univ_three]) (t := 1) (by norm_num)
 
 -- The discrete Gaussian tail sum, for `c = 8`.
 example (K : ℕ) :

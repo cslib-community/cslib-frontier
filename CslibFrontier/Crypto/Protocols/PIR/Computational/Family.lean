@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Si
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -71,8 +69,13 @@ size `N(n)` as `n → ∞` while privacy holds against uniform strict-PPT advers
 
 ## Scope and modeling boundaries
 
-* **Uniform model**: `IsCompPrivate` quantifies only over index sequences whose encodings are
-  computable in polynomial time from `1ⁿ`, matching `ComputationallyIndistinguishable`.
+* **Uniform model**: `IsCompPrivate` quantifies only over partial index sequences whose optional
+  encodings are polynomial-time computable from `1ⁿ`, matching `ComputationallyIndistinguishable`.
+* **Empty-fiber safety**: Both `IsCompPrivate` and `IsChosenIndexPrivate` allow an adversary to
+  abstain (`none`) at individual security parameters `n` (in particular, when `ι n` is empty, e.g.
+  `s 0 = 0` for `ι n = Fin (s n ^ 2)`). On abstention both challenge games produce identical output
+  distributions (advantage `0`), so an empty fiber `ι n₀` never collapses privacy across inhabited
+  fibers `ι n`.
 * **Non-collapsing chosen-index privacy**: Because `ι n` may grow with `n`, the `WordINDCPA` bridge
   requires a genuine polynomial-time index-to-plaintext encoder `encodeWord`, rather than finite
   case dispatch as in `wordINDCPA_chosenIndexPrivate_of_finite`.
@@ -155,21 +158,28 @@ distance `δ n` of the requested entry. -/
     q.length + (P.answer n x q).length ≤ B n
 
 /-- Uniform asymptotic query privacy over growing database shapes, novel to this library: along
-every pair of index sequences whose `encIdx n` encodings are polynomial-time computable from `1ⁿ`,
-the server-query ensembles are computationally indistinguishable against uniform strict-PPT
-distinguishers. Compared with standard single-server cPIR privacy (motivated by
+every pair of partial index sequences `i₀, i₁ : ∀ n, Option (ι n)` whose optional `encIdx n`
+encodings are polynomial-time computable from `1ⁿ` (under `encSilentOption encBits`), the
+server-query ensembles at security parameters where both sequences are `some` (and `PMF.pure []`
+otherwise) are computationally indistinguishable against uniform strict-PPT distinguishers. Using
+`Option (ι n)` prevents a single empty fiber `ι n₀` from collapsing the definition vacuously across
+inhabited fibers. Compared with standard single-server cPIR privacy (motivated by
 [KushilevitzOstrovsky1997]), this quantifies over uniform polytime index sequences rather than
 non-uniform advice. Plausible: unconditionally satisfied by whole-database download, implied by
 `IsChosenIndexPrivate` (`IsChosenIndexPrivate.isCompPrivate`), and falsified by index-leaking
-families. -/
+families (including families with an empty `n = 0` fiber). -/
 @[expose] def IsCompPrivate (P : SingleServerCPIRFamily ι β) (encIdx : ∀ n, ι n ↪ List Bool) :
     Prop :=
-  ∀ i₀ i₁ : ∀ n, ι n,
-    ComputableInPolyTime (fun n => encIdx n (i₀ n)) encUnary encBits →
-    ComputableInPolyTime (fun n => encIdx n (i₁ n)) encUnary encBits →
+  ∀ i₀ i₁ : ∀ n, Option (ι n),
+    ComputableInPolyTime (fun n => (i₀ n).map (encIdx n)) encUnary (encSilentOption encBits) →
+    ComputableInPolyTime (fun n => (i₁ n).map (encIdx n)) encUnary (encSilentOption encBits) →
     ComputationallyIndistinguishable
-      (fun n => ProbComp.eval (P.serverQuery n (i₀ n)))
-      (fun n => ProbComp.eval (P.serverQuery n (i₁ n)))
+      (fun n => match i₀ n, i₁ n with
+        | some a₀, some _ => ProbComp.eval (P.serverQuery n a₀)
+        | _, _ => PMF.pure [])
+      (fun n => match i₀ n, i₁ n with
+        | some _, some a₁ => ProbComp.eval (P.serverQuery n a₁)
+        | _, _ => PMF.pure [])
 
 section OfSeq
 
@@ -225,50 +235,65 @@ end SingleServerCPIRFamily
 
 /-! ### Adaptive Chosen-Index Privacy over Growing Index Types -/
 
-/-- An adaptive chosen-index adversary against a family over index types `ι n`: it first chooses
-two challenge indices in `ι n` and a state word, then receives a server query and outputs a bit. -/
+/-- An adaptive chosen-index adversary against a family over index types `ι n`: at parameter `n`
+it either chooses two challenge indices in `ι n` and a state word (`some ((i₀, i₁), st)`), or
+abstains (`none`, in particular whenever `ι n` is empty), then receives a server query and outputs
+a bit. -/
 structure ChosenIndexAdversaryFamily (ι : ℕ → Type) where
-  /-- Choose two challenge indices `(i₀, i₁) : ι n × ι n` and save a state word. -/
-  choose : (n : ℕ) → ProbComp ((ι n × ι n) × List Bool)
+  /-- Choose two challenge indices `(i₀, i₁) : ι n × ι n` and save a state word, or `none` to
+  abstain at security parameter `n`. -/
+  choose : (n : ℕ) → ProbComp (Option ((ι n × ι n) × List Bool))
   /-- Receive the saved state and the server query, then output a distinguishing bit. -/
   guess : ℕ → List Bool → List Bool → ProbComp Bool
 
 /-- Uniform strict-PPT admissibility: the encoded choice phase (replacing chosen indices by their
-`encIdx n` images) and the guess phase are uniform strict PPT under unary `n`. -/
+`encIdx n` images, encoded under `encSilentOption (Encryption.encChoiceOut encBits)`) and the guess
+phase are uniform strict PPT under unary `n`. -/
 @[expose] def ChosenIndexAdversaryFamily.IsPPT {ι : ℕ → Type} (encIdx : ∀ n, ι n ↪ List Bool)
     (A : ChosenIndexAdversaryFamily ι) : Prop :=
-  IsPPTOn encUnary (Encryption.encChoiceOut encBits)
-      (fun n => (fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n) ∧
+  IsPPTOn encUnary (encSilentOption (Encryption.encChoiceOut encBits))
+      (fun n =>
+        (Option.map fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n) ∧
     IsPPTOn Encryption.encGuessInput encBool (fun ⟨n, st, q⟩ => A.guess n st q)
 
 namespace SingleServerCPIRFamily
 
 variable {ι β : ℕ → Type}
 
-/-- The adaptive chosen-index privacy experiment for a family `P`. -/
+/-- The adaptive chosen-index privacy experiment for a family `P`: if `A.choose n` abstains
+(`none`), both experiments return `false`; otherwise the server query is generated for `i₁` (when
+`bit = true`) or `i₀` (when `bit = false`) and passed to `A.guess`. -/
 def chosenIndexGame (P : SingleServerCPIRFamily ι β) (A : ChosenIndexAdversaryFamily ι)
     (bit : Bool) (n : ℕ) : ProbComp Bool := do
-  let ((i₀, i₁), st) ← A.choose n
-  let q ← P.serverQuery n (if bit then i₁ else i₀)
-  A.guess n st q
+  let c ← A.choose n
+  match c with
+  | none => return false
+  | some ((i₀, i₁), st) =>
+    let q ← P.serverQuery n (if bit then i₁ else i₀)
+    A.guess n st q
 
 /-- Unfolding equation for `SingleServerCPIRFamily.chosenIndexGame`. -/
 theorem chosenIndexGame_eq (P : SingleServerCPIRFamily ι β) (A : ChosenIndexAdversaryFamily ι)
     (bit : Bool) (n : ℕ) :
     P.chosenIndexGame A bit n = (do
-      let ((i₀, i₁), st) ← A.choose n
-      let q ← P.serverQuery n (if bit then i₁ else i₀)
-      A.guess n st q) := by
+      let c ← A.choose n
+      match c with
+      | none => return false
+      | some ((i₀, i₁), st) =>
+        let q ← P.serverQuery n (if bit then i₁ else i₀)
+        A.guess n st q) := by
   rw [chosenIndexGame]
+  rfl
 
 /-- Adaptive chosen-index computational privacy for a growing family, novel to this library: every
-uniform strict-PPT `ChosenIndexAdversaryFamily` (choosing `(i₀, i₁) : ι n × ι n` and state under
-`encIdx n`) has negligible advantage in distinguishing queries for `i₀` and `i₁`. Compared with
-standard single-server cPIR privacy (motivated by [KushilevitzOstrovsky1997]), this uses a uniform
+uniform strict-PPT `ChosenIndexAdversaryFamily` (choosing `some ((i₀, i₁), st)` over `ι n` under
+`encIdx n`, or abstaining with `none` so empty fibers `ι n₀` do not collapse the adversary type)
+has negligible advantage in distinguishing queries for `i₀` and `i₁`. Compared with standard
+single-server cPIR privacy (motivated by [KushilevitzOstrovsky1997]), this uses a uniform
 strict-PPT two-stage game over growing encoded indices `ι n`. Plausible: unconditionally satisfied
 by whole-database download, implies `IsCompPrivate` (`IsChosenIndexPrivate.isCompPrivate`), implied
 by `Encryption.WordINDCPA` via `wordINDCPA_chosenIndexPrivate_family`, and falsified by
-index-leaking families. -/
+index-leaking families (including families with an empty `n = 0` fiber). -/
 @[expose] def IsChosenIndexPrivate (P : SingleServerCPIRFamily ι β)
     (encIdx : ∀ n, ι n ↪ List Bool) : Prop :=
   Game.Indistinguishable
@@ -276,29 +301,41 @@ index-leaking families. -/
     (fun A n => ProbComp.eval (P.chosenIndexGame A true n))
     (ChosenIndexAdversaryFamily.IsPPT encIdx)
 
-/-- Adaptive chosen-index privacy implies query privacy along every pair of polynomial-time index
-sequences. -/
+/-- Adaptive chosen-index privacy implies query privacy along every pair of partial polynomial-time
+index sequences. -/
 theorem IsChosenIndexPrivate.isCompPrivate {P : SingleServerCPIRFamily ι β}
     {encIdx : ∀ n, ι n ↪ List Bool} (h : P.IsChosenIndexPrivate encIdx) :
     P.IsCompPrivate encIdx := by
   intro i₀ i₁ h₀ h₁ D hD
   let A : ChosenIndexAdversaryFamily ι :=
-    { choose := fun n => pure ((i₀ n, i₁ n), [])
+    { choose := fun n =>
+        match i₀ n, i₁ n with
+        | some a₀, some a₁ => pure (some ((a₀, a₁), []))
+        | _, _ => pure none
       guess := fun n _ q => D n q }
   have hA : A.IsPPT encIdx := by
     refine ⟨?_, ?_⟩
     · unfold Encryption.encChoiceOut
-      dsimp only [A]
-      have hpure : ∀ n, ((fun ((a, b), st) => ((encIdx n a, encIdx n b), st)) <$>
-          (pure ((i₀ n, i₁ n), []) : ProbComp ((ι n × ι n) × List Bool))) =
-          pure ((encIdx n (i₀ n), encIdx n (i₁ n)), []) := fun _ => rfl
+      have hpure : ∀ n,
+          ((Option.map fun ((a, b), st) => ((encIdx n a, encIdx n b), st)) <$> A.choose n) =
+            pure (Option.elim ((i₀ n).map (encIdx n)) none fun w₀ =>
+              Option.elim ((i₁ n).map (encIdx n)) none fun w₁ => some ((w₀, w₁), [])) := by
+        intro n
+        dsimp only [A]
+        cases i₀ n <;> cases i₁ n <;> rfl
       simp only [hpure]
       realize_ppt
     · unfold Encryption.encGuessInput
       dsimp only [A]
       realize_ppt
-  simpa only [A, chosenIndexGame, distinguishingGame_eq_bind, Bool.false_eq_true, ↓reduceIte,
-    pmf_norm] using h A hA
+  refine Eq.mp ?_ (h A hA)
+  congr 1
+  funext n
+  cases h0 : i₀ n <;> cases h1 : i₁ n
+  · simp [A, chosenIndexGame_eq, h0, h1, pmf_norm]
+  · simp [A, chosenIndexGame_eq, h0, h1, pmf_norm]
+  · simp [A, chosenIndexGame_eq, h0, h1, pmf_norm]
+  · simp [A, chosenIndexGame_eq, h0, h1, distinguishingGame_eq_bind, pmf_norm]
 
 /-- Transfer of adaptive chosen-index privacy: if a fixed-type protocol `Q` over index words is
 chosen-index private and `P`'s server query at `i` agrees in law with `Q`'s server query at
@@ -312,9 +349,20 @@ theorem isChosenIndexPrivate_of_serverQuery {γ : Type} {P : SingleServerCPIRFam
   intro A hA
   let A' : ChosenIndexAdversary (List Bool) :=
     { choose := fun n =>
-        (fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n
-      guess := A.guess }
-  have hA' : A'.IsPPT encBits := hA
+        (fun o => o.elim (([], []), [false]) fun ((w₀, w₁), st) => ((w₀, w₁), true :: st)) <$>
+          ((Option.map fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n)
+      guess := fun n st q => if st.headD false then A.guess n st.tail q else pure false }
+  have hA' : A'.IsPPT encBits := by
+    rcases hA with ⟨hchoose, hguess⟩
+    unfold Encryption.encChoiceOut at hchoose
+    unfold Encryption.encGuessInput at hguess
+    refine ⟨?_, ?_⟩
+    · unfold Encryption.encChoiceOut
+      dsimp only [A']
+      realize_ppt
+    · unfold Encryption.encGuessInput
+      dsimp only [A']
+      realize_ppt
   refine Eq.mp ?_ (hQ A' hA')
   congr 1
   funext n
@@ -323,16 +371,23 @@ theorem isChosenIndexPrivate_of_serverQuery {γ : Type} {P : SingleServerCPIRFam
     intro bit
     simp only [SingleServerCPIR.chosenIndexGame_eq, chosenIndexGame_eq, A', pmf_norm]
     congr 1 with c
-    cases bit <;> simp [hq]
+    rcases c with _ | ⟨⟨i₀, i₁⟩, st⟩
+    · simp [pmf_norm]
+    · cases bit <;> simp [hq, pmf_norm]
   exact congrArg₂ Game.advantage (hgame false) (hgame true)
 
 private def chosenIndexFamilyToWordAdversary (encIdx : ∀ n, ι n ↪ List Bool)
     (encodeWord : ℕ → List Bool → List Bool) (A : ChosenIndexAdversaryFamily ι) :
     Encryption.WordAdversary where
-  choose n pk := do
-    let ((w₀, w₁), st) ← (fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n
-    return ((encodeWord n w₀, encodeWord n w₁), encProd encBits encBits (pk, st))
-  guess n st ct := A.guess n (dropDelimited st) (encProd encBits encBits (undelimit st, ct))
+  choose n pk :=
+    (fun o => o.elim (([], []), [false]) fun ((w₀, w₁), st) =>
+      ((encodeWord n w₀, encodeWord n w₁), true :: encProd encBits encBits (pk, st))) <$>
+      ((Option.map fun ((i₀, i₁), st) => ((encIdx n i₀, encIdx n i₁), st)) <$> A.choose n)
+  guess n st ct :=
+    if st.headD false then
+      A.guess n (dropDelimited st.tail) (encProd encBits encBits (undelimit st.tail, ct))
+    else
+      pure false
 
 private theorem isPPT_chosenIndexFamilyToWordAdversary {encIdx : ∀ n, ι n ↪ List Bool}
     {encodeWord : ℕ → List Bool → List Bool} {A : ChosenIndexAdversaryFamily ι}
@@ -381,12 +436,17 @@ theorem indcpaOn_chosenIndexPrivate_family {P : SingleServerCPIRFamily ι β}
   simp only [chosenIndexFamilyToWordAdversary, chosenIndexGame, pmf_norm]
   pmf_swap
   rename_i c
-  rcases c with ⟨⟨i₀, i₁⟩, st⟩
-  rw [hquery n (if bit then i₁ else i₀), pkCiphertextQuery_eq]
-  simp only [Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
-    Encryption.ChoiceOut.state_mk, hvalid n _ i₀ i₁, ↓reduceIte,
-    undelimit_encProd_encBits, dropDelimited_encProd_encBits, pmf_norm]
-  cases bit <;> rfl
+  rcases c with _ | ⟨⟨i₀, i₁⟩, st⟩
+  · simp only [Option.map_none, Option.elim_none, Encryption.ChoiceOut.msg₀_mk,
+      Encryption.ChoiceOut.msg₁_mk, pmf_norm]
+    split_ifs <;> simp [pmf_norm]
+  · simp only [Option.map_some, Option.elim_some, Encryption.ChoiceOut.msg₀_mk,
+      Encryption.ChoiceOut.msg₁_mk, Encryption.ChoiceOut.state_mk, hvalid n _ i₀ i₁, ↓reduceIte,
+      List.headD_cons, List.tail_cons, undelimit_encProd_encBits, dropDelimited_encProd_encBits,
+      pmf_norm]
+    rw [hquery n (if bit then i₁ else i₀), pkCiphertextQuery_eq]
+    simp only [pmf_norm]
+    cases bit <;> rfl
 
 /-- `Encryption.WordINDCPA` implies family chosen-index privacy: if `(keyGen, encryptWord)` is
 `WordINDCPA`-secure and the family's server query at `i : ι n` is the public-key ciphertext query

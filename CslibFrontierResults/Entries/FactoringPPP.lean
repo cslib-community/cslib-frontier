@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.TFNP.FactoringPPP
@@ -18,9 +19,9 @@ register_result "factoring-order-witness-in-ppp" where
   topic := "search problems"
   sources := [
     { paper := Jerabek2016,
-      theorem := "Section 1 (special-form factoring in PPP, citing Buresh-Oppenheim) and \
-        Section 2 (PPP)",
-      locator := "arXiv:1207.5220, Section 1, pp. 1–2; Section 2, p. 3" }
+      theorem := "Section 1 (Buresh-Oppenheim special-form factoring witness in PPP) and \
+        Section 2 (PPP via Pigeon)",
+      locator := "arXiv:1207.5220v3 (29 July 2015), pp. 1–3" }
   ]
   theorems := [
     Cslib.Complexity.OrderMultipleOrFactor_mem_PPP,
@@ -34,8 +35,15 @@ register_result "factoring-order-witness-in-ppp" where
     Cslib.Complexity.OrderMultipleOrFactor_mem_FNP,
     Cslib.Complexity.FactorOrOrderWitness_mem_FNP
   ]
-  review := .recorded
-  scope := "Native multi-tape PPP encFactoringInstance search problems over FactoringInstance \
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 6 theorems, 2 corollaries, \
+    OrderMultipleOrFactor, FactorOrOrderWitness, and Cslib.Complexity.PPP for faithfulness and \
+    non-vacuity. Verified Jerabek2016 (arXiv:1207.5220v3, https://arxiv.org/pdf/1207.5220.pdf, \
+    SHA-256 83df89e189a4a295) at §1 (pp. 1–2) and §2 (p. 3). BureshOppenheim2006 UToronto URL \
+    returned HTTP 404 and remains credited in scope."
+  scope := "Uniform polynomial-time multi-tape PPP (rather than nonuniform circuits) \
+    encFactoringInstance search problems over FactoringInstance \
     ⟨modulus, base⟩ and tagged FactorOrderWitness ⟨isFactor, value⟩ (encoded via enc_structure). \
     Proves OrderMultipleOrFactor ∈ PPP via Pigeon on e ↦ g ^ e mod N, Levin-reduces \
     FactorOrOrderWitness to OrderMultipleOrFactor via dyadic order halving (placing \

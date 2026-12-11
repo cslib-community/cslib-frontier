@@ -196,6 +196,10 @@ environment restriction) before any UC emulation claim can hold:
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTHybrid_isBounded_at`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTProtocol_isBounded_at`: pointwise-at-`(κ, C)` call
+  budgets `max (tCk + tKg) (tNf + tOpen + tSign + 1)` and `+ 1` without global polynomial
+  schedules.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.voleACTProtocol_polyBounded`: polynomial call budgets
   `pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1` and
@@ -988,7 +992,7 @@ subroutine call and zero private coin draws. -/
     (fnizk n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
       cfg.proofBound).toProtocol
 
-/-! ### Polynomial call budgets -/
+/-! ### Pointwise and polynomial call budgets -/
 
 private theorem isQB_sample_bind {Query α β : Type} {spec : Query → Type} {m k : ℕ}
     {p : ProbComp α} (hp : p.IsQueryBounded m) {f : α → ProbOracleComp spec β}
@@ -1174,6 +1178,53 @@ private theorem voleACTOnNet_isQB (cfg : VOLEACTConfig) {n : ℕ} (q : ACTNetQ n
       | clientFinishSpend _ =>
     dsimp only [voleACTOnNet, StateT.run]; exact .pure _ 1
 
+/-- Pointwise-at-`(κ, C)` call budget for `voleACTHybrid cfg n κ C`: init makes at most
+`tCk + tKg` private coin samples, and every activation makes at most `tNf + tOpen + tSign + 1`
+calls (`≤ max (tCk + tKg) (tNf + tOpen + tSign + 1)`), without requiring polynomial schedules
+across all `κ`. -/
+theorem voleACTHybrid_isBounded_at (cfg : VOLEACTConfig) (n κ tCk tKg tOpen tSign tNf : ℕ)
+    (C : Finset (Fin (n + 1)))
+    (hck : (cfg.com.keyGen κ).IsQueryBounded tCk)
+    (hkg : (cfg.sig.keyGen κ).IsQueryBounded tKg)
+    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
+    (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
+    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf) :
+    (voleACTHybrid cfg n κ C).IsBounded (max (tCk + tKg) (tNf + tOpen + tSign + 1)) := by
+  have hinit : (voleACTInit cfg n κ C).IsQueryBounded (tCk + tKg) := by
+    dsimp only [voleACTInit]
+    refine hck.bind fun _ => ?_
+    split_ifs
+    · exact OracleComp.IsCostBounded.pure _ tKg
+    · exact hkg.bind_pure
+  refine ⟨hinit.mono (le_max_left _ _), fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | qNet <;> dsimp only [voleACTHybrid, StateT.run] <;> split_ifs with hsec
+  · exact (voleACTOnInput_isQB cfg hopen hsign hnull i x s hsec).mono (le_max_right _ _)
+  · exact OracleComp.IsCostBounded.pure _ _
+  · exact (voleACTOnNet_isQB cfg qNet s).mono (by omega)
+  · exact OracleComp.IsCostBounded.pure _ _
+
+/-- Pointwise-at-`(κ, C)` call budget for `voleACTProtocol cfg n κ C`: composing `voleACTHybrid`
+with `0`-call `fnizk` adds `1` forwarded subroutine-network step. -/
+theorem voleACTProtocol_isBounded_at (cfg : VOLEACTConfig) (n κ tCk tKg tOpen tSign tNf : ℕ)
+    (C : Finset (Fin (n + 1)))
+    (hck : (cfg.com.keyGen κ).IsQueryBounded tCk)
+    (hkg : (cfg.sig.keyGen κ).IsQueryBounded tKg)
+    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
+    (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
+    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf) :
+    (voleACTProtocol cfg n κ C).IsBounded
+      (max (tCk + tKg) (tNf + tOpen + tSign + 1) + 1) := by
+  have hfn : ((fnizk n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
+      cfg.proofBound).toProtocol κ C).IsBounded 0 := by
+    simpa only [Polynomial.eval_zero] using
+      fnizk_polyBounded n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
+        cfg.proofBound κ C
+  have hc := (isBounded_hybridWrap (NQ := RoutedNetQ (n + 1) NIZKInput NIZKBackQ)
+    (NR := RoutedNetR NIZKOutput NIZKBackR)
+    (voleACTHybrid_isBounded_at cfg n κ tCk tKg tOpen tSign tNf C hck hkg hopen hsign hnull)).comp
+    (isBounded_routeCorrupt C hfn)
+  exact hc.mono (by omega)
+
 /-- `voleACTHybrid cfg n` has polynomial total call budget
 `pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1` whenever the commitment and signature key
 generators, commitment opening sampler, and nullifier sampler have polynomial sample budgets
@@ -1188,27 +1239,10 @@ theorem voleACTHybrid_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded cSign)
     (hnull : ∀ κ, (cfg.nullifierSample κ).IsQueryBounded (pNf.eval κ)) :
     (voleACTHybrid cfg n).PolyBounded
-      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) := fun κ C => by
-  refine ⟨?_, fun q s => ?_⟩
-  · have hinit : (voleACTInit cfg n κ C).IsQueryBounded (pCom.eval κ + pSigKey.eval κ) := by
-      dsimp only [voleACTInit]
-      refine (hcomKey κ).bind fun _ => ?_
-      split_ifs
-      · exact OracleComp.IsCostBounded.pure _ (pSigKey.eval κ)
-      · exact (hsigKey κ).bind_pure
-    exact hinit.mono
-      (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
-  · rcases q with ⟨i, x⟩ | qNet
-    · dsimp only [voleACTHybrid, StateT.run]
-      split_ifs with hsec
-      · exact (voleACTOnInput_isQB cfg (hopen κ) hsign (hnull κ) i x s hsec).mono
-          (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
-      · exact OracleComp.IsCostBounded.pure _ _
-    · dsimp only [voleACTHybrid, StateT.run]
-      split_ifs
-      · exact (voleACTOnNet_isQB cfg qNet s).mono
-          (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
-      · exact OracleComp.IsCostBounded.pure _ _
+      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) := fun κ C =>
+  (voleACTHybrid_isBounded_at cfg n κ (pCom.eval κ) (pSigKey.eval κ) (pOpen.eval κ) cSign
+    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono
+    (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
 
 /-- `voleACTProtocol cfg n` has polynomial total call budget
 `pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2`, assuming a constant coin bound `cSign` on
@@ -1221,14 +1255,9 @@ theorem voleACTProtocol_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded cSign)
     (hnull : ∀ κ, (cfg.nullifierSample κ).IsQueryBounded (pNf.eval κ)) :
     (voleACTProtocol cfg n).PolyBounded
-      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2) := by
-  have h := compose_polyBounded
-    (voleACTHybrid_polyBounded cfg n hcomKey hopen hsigKey hsign hnull)
-    (fnizk_polyBounded n (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound
-      cfg.proofBound)
-  have hpoly : ((pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) + 1) *
-      ((0 : Polynomial ℕ) + 1) + 0 = pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2 := by
-    ring
-  rwa [hpoly] at h
+      (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2) := fun κ C =>
+  (voleACTProtocol_isBounded_at cfg n κ (pCom.eval κ) (pSigKey.eval κ) (pOpen.eval κ) cSign
+    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono
+    (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_ofNat]; omega)
 
 end Cslib.Crypto.Protocols.UC.VOLEACT

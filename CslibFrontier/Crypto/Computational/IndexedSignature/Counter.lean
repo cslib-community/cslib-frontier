@@ -232,7 +232,7 @@ state: below the capacity, sign the message at index `j` by one external query t
 signing oracle, truncate the reply to `bound n msg.length` bits, answer with the counter signature
 word and advance; otherwise answer the empty word. -/
 def counterHandler (n : ℕ) (bound : ℕ → ℕ → ℕ) (request : Unit × List Bool) :
-    StateT ℕ (WordOracleComp Unit) (List Bool) := fun j =>
+    StateT ℕ (FunctionOracleComp Unit) (List Bool) := fun j =>
   if j < S.capacity n then
     (fun sig => (encProd encUnary encBits (j, sig), j + 1)) <$>
       (List.take (bound n request.2.length) <$>
@@ -294,7 +294,7 @@ oracle's run. The bound must cover every signature at an index below the capacit
 private theorem map_run_jointOracle {n : ℕ} {sk : List Bool} {bound : ℕ → ℕ → ℕ}
     (hbound : ∀ j < S.capacity n, ∀ msg, ∀ σ ∈ (ProbComp.eval (S.sign sk j msg)).support,
       σ.length ≤ bound n msg.length)
-    {α : Type} (program : WordOracleComp Unit α) :
+    {α : Type} (program : FunctionOracleComp Unit α) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
         (jointOracle S n sk bound)) program).run (0, [])).map

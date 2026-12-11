@@ -1047,7 +1047,7 @@ example :
 example :
     let old : CascadeChildRouterState := ⟨[[false]], [([false], [false, true])]⟩
     let next : CascadeChildRouterState := { old with parents := [[false], [true]] }
-    let forwarded : WordOracleComp ℕ (List Bool × CascadeChildRouterState) := do
+    let forwarded : FunctionOracleComp ℕ (List Bool × CascadeChildRouterState) := do
       let reply ← ProbOracleComp.query (1, [false])
       return (reply.take 2, next)
     cascadeChildRoute (boundedWords 2) (fun _ => 1) toggle 2 1 [true, false] old = forwarded ∧
@@ -1076,7 +1076,7 @@ example :
   isQueryBounded_cascadeChildRouter _ _ _ _ _ adaptiveSides_isQueryBounded
 
 -- A short label determines the order in which the two parents are visited.
-private def visitBothParents : WordOracleComp Unit Bool := do
+private def visitBothParents : FunctionOracleComp Unit Bool := do
   let short ← ProbOracleComp.query ((), [false])
   let start := short.headD false
   let first ← ProbOracleComp.query ((), [start, false])
@@ -1219,7 +1219,7 @@ example :
   dsimp only
   let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_decide_eq
     (.const 0)
-  have hq : (pure true : WordOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
+  have hq : (pure true : FunctionOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
   obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise
     (valid := fun _ word => decide (word.length = 0)) (family := fun key _ => key)
     (adversary := fun _ _ => pure true) 2 0 0 hvalid (.const 1) (by decide)
@@ -1240,14 +1240,15 @@ example :
       ([true], [false]) [false, true] = [true] := by
   decide
 
-/-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
-example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
-    (inner 0 []).IsQueryBounded 2 := by
-  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le_of_freshBlockRoom
-    (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
-    (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
-    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
-    (.pure _ _) (by decide) (fun h => (Nat.not_lt_zero _ h).elim)
+/-- The bound certifies the inner wrapper at any parameter and query cap, including width zero
+and caps above the block alphabet. -/
+example (n Q : ℕ) : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
+    (inner n []).IsQueryBounded Q := by
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le
+    (width := id) (ℓ := fun _ => 2) (F := fun key _ => key)
+    .id' (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
+    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn n Q
+    (.pure _ _) le_rfl
   exact ⟨inner, hPPT, hQ⟩
 
 end CslibFrontierTests.Crypto.Cascade

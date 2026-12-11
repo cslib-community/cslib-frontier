@@ -88,7 +88,7 @@ example : schnorrGroups.schnorrForkOutput d23 answers answers' (2, [true], [true
 first bit of the first signature, and outputs the first three digest bits as its message with
 that bit as its signature. -/
 private def nativeForger (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let _ ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
@@ -108,7 +108,7 @@ private theorem nativeForger_ppt : IsOraclePPT (encProd encBits encBits) nativeF
 -- by definition, the shared-oracle game of the encoded scheme with the actual key generator and
 -- nonce sampler, the forger routed into it, and final-message freshness.
 example (d : schnorrGroups.Desc) (n m : ℕ)
-    (forger : List Bool → WordOracleComp Bool (List Bool × List Bool)) :
+    (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     wordEufCmaGame (encBitString m) (schnorrGroups.schnorrNativeROMScheme n d m) forger =
       worldGame (schnorrGroups.schnorrEncodedROMScheme d m
           (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d))
@@ -274,18 +274,18 @@ example : ProbOracleComp.runWith
   rfl
 
 -- Actual m-bit cached answers are sufficient; the whole cache remains in the comparison.
-example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
+example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m : ℕ}
     (x : ZMod (F.order d)) (u : F.Carrier d) (msg : List Bool)
     (cache : List (List Bool × BitString m)) :
     CloseTo
-      (((F.schnorrWordROMScheme d hm).signCoins (x, u) msg).bind fun coins =>
+      (((F.schnorrWordROMScheme d m).signCoins (x, u) msg).bind fun coins =>
         (OracleComp.runWith (oracle (BitString m))
-          ((F.schnorrWordROMScheme d hm).sign (x, u) msg coins) cache).map
+          ((F.schnorrWordROMScheme d m).sign (x, u) msg coins) cache).map
             (Prod.map (encProd encBits encBits) id))
       (ProbOracleComp.runWith (fun (q : Unit × List Bool) st =>
         (oracle (BitString m) q.2 st).map (Prod.map List.ofFn id))
         (F.schnorrROMSign n d m (F.encScalar d x) msg) cache) (1 / 2 ^ n : ℝ≥0) :=
-  F.closeTo_runWith_schnorrROMSign d hm (oracle (BitString m)) n x u msg cache
+  F.closeTo_runWith_schnorrROMSign d (oracle (BitString m)) n x u msg cache
 
 -- Key generation pays its own error; the signing theorem does not assert exact native keys.
 example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
@@ -318,8 +318,6 @@ local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCo
 local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=
   schnorrGroups.module d23
 local instance : NeZero (schnorrGroups.order d23) := ⟨by decide⟩
-
-private theorem challenge_bound : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
 
 -- A malformed outer word can decode to a valid commitment and zero response.
 example : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) := by decide
@@ -367,9 +365,9 @@ example (msg : List Bool) :
     eufCmaGame (schnorrGroups.schnorrEncodedROMScheme d23 3
       (schnorrGroups.schnorrIdealKeyGen d23)
       (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23)))) (forger msg) =
-      eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 challenge_bound)
+      eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 3)
         (schnorrGroups.schnorrDecodedForger d23 (forger msg)) :=
-  schnorrGroups.eufCmaGame_schnorrEncodedROMScheme_eq d23 challenge_bound (forger msg)
+  schnorrGroups.eufCmaGame_schnorrEncodedROMScheme_eq d23 (forger msg)
 
 private def c5 : BitString 3 := ![true, false, true]
 private def c6 : BitString 3 := ![false, true, true]
@@ -379,7 +377,7 @@ private def cache : List (List Bool × BitString 3) :=
 
 -- The ideal law also retains an already populated junk cache and nonempty signing log.
 example (msg : List Bool) :
-    runWith (handler (schnorrGroups.schnorrWordROMScheme d23 challenge_bound) (0, 0))
+    runWith (handler (schnorrGroups.schnorrWordROMScheme d23 3) (0, 0))
       ((schnorrGroups.schnorrDecodedForger d23 (forger msg)).forge 0 ()) (cache, [[]]) =
       (runWith (handler (schnorrGroups.schnorrEncodedROMScheme d23 3
         (schnorrGroups.schnorrIdealKeyGen d23)
@@ -387,7 +385,7 @@ example (msg : List Bool) :
         (schnorrGroups.encScalar d23 0))
         ((forger msg).forge (schnorrGroups.encode d23 0) ()) (cache, [[]])).map
           (Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id) :=
-  schnorrGroups.runWith_schnorrDecodedForger d23 challenge_bound
+  schnorrGroups.runWith_schnorrDecodedForger d23
     (schnorrGroups.schnorrIdealKeyGen d23) (forger msg) 0 0 0 () (cache, [[]])
 
 private def fixture := schnorrGroups.schnorrEncodedROMScheme d23 3
@@ -467,7 +465,6 @@ private def d23 : schnorrGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
 
 local instance : NeZero (schnorrGroups.order d23) := ⟨by decide⟩
-private theorem width_bound : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
 
 private def hashOnly :
     OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (BitString 3)) (BitString 3) := do
@@ -530,16 +527,16 @@ example (sk pk : List Bool) :
 
 -- The actual key pair adds 1/16 to the two signing errors; the result is below one.
 example : CloseTo (eufCmaGame (schnorrGroups.schnorrNativeROMScheme 4 d23 3) forger)
-    (eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 width_bound)
+    (eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 3)
       (schnorrGroups.schnorrDecodedForger d23 forger)) (3 / 16 : ℝ≥0) := by
-  convert schnorrGroups.closeTo_eufCmaGame_schnorrNativeROMScheme d23 4 3 width_bound
+  convert schnorrGroups.closeTo_eufCmaGame_schnorrNativeROMScheme d23 4 3
     forger forger_bound using 1
   change (↑(3 / 16 : ℝ≥0) : ℝ≥0∞) = 3 * ↑(1 / 2 ^ 4 : ℝ≥0)
   rw [← ENNReal.coe_ofNat 3, ← ENNReal.coe_mul]
   norm_num
 
 private def nativeForger (_ : ℕ) (_ : List Bool) :
-    WordOracleComp Bool (List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let _ ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
@@ -568,11 +565,11 @@ example : ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       CloseTo
         (wordEufCmaGame (encBitString 3) (schnorrGroups.schnorrNativeROMScheme n d23 3)
           (nativeForger n))
-        (eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 width_bound)
+        (eufCmaGame (schnorrGroups.schnorrWordROMScheme d23 3)
           (schnorrGroups.schnorrDecodedForger d23 A))
         ((budget + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) :=
   schnorrGroups.exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme (fun _ => d23)
-    (by fun_prop) (fun _ => 3) (fun _ => width_bound) nativeForger_ppt
+    (by fun_prop) (fun _ => 3) nativeForger_ppt
 
 end CslibFrontierTests.Crypto.SchnorrStatisticalROM
 

@@ -244,7 +244,7 @@ current request. -/
 theorem exists_statelessLineVerifier
     (hd : ComputableInPolyTime (fun i => (C i).depth) encI encNat)
     (hline : {q : LineEquation I | q.Correct C} ∈ PSPACE (encLineEquation I encI)) :
-    ∃ (V : LineEquation I → WordOracleComp Unit Bool)
+    ∃ (V : LineEquation I → FunctionOracleComp Unit Bool)
         (answer : LineEquation I → List Bool → List Bool)
         (limit : LineEquation I → ℕ),
       IsOraclePPTOn (encLineEquation I encI) encBool V ∧
@@ -271,7 +271,7 @@ theorem exists_statelessLineVerifier
 /-- For any uniform circuit family a strict polynomial-time verifier checks a GKR line equation.
 The per-layer error is at most `1 / (100 * max 1 depth)`. -/
 theorem exists_delegatedLineVerifier (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
-    ∃ V : LineEquation I → WordOracleComp Unit Bool,
+    ∃ V : LineEquation I → FunctionOracleComp Unit Bool,
       IsOraclePPTOn (encLineEquation I encI) encBool V ∧
       (∀ q, q.Correct C → ∃ P, acceptProb (V q) P = 1) ∧
       ∀ q, ¬ q.Correct C → ∀ P, acceptProb (V q) P ≤

@@ -566,6 +566,7 @@ section ConcreteTargetCollisionWithinMsgLenSection
 namespace CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
 
 open Cslib Cslib.Crypto Cslib.Probability
+open scoped NNReal
 
 example (n : ℕ) :
     TargetCollisionFinder.WithinMsgLen (fun m => m) n (n, n)
@@ -578,6 +579,31 @@ example (n : ℕ) :
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm₁
     subst hm₁
     exact (BitString.length_of_mem_support_uniformList hK).le
+
+private example :
+    appendTailKeyHash (fun _ _ m => m) 2 [false, true] [true] = [true, true] :=
+  rfl
+
+private example :
+    Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (targetCollisionGame (fun m => m + 1)
+            (appendTailKeyHash (fun _ _ msg => msg)) (fun _ _ => true) A n))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      (keyFlipEnhancedAdversary [true]).IsPPT ∧
+      ¬ Game.SuccWithin
+          (fun E m => ProbComp.eval
+            (enhancedTargetCollisionGame (fun j => j + 1)
+              (appendTailKeyHash (fun _ _ msg => msg)) (fun _ _ => true) E m))
+          (fun _ (_ : Unit) E => E = keyFlipEnhancedAdversary [true])
+          (fun _ _ => (3 / 4 : ℝ≥0)) :=
+  ⟨succWithin_targetCollisionGame_appendTailKeyHash _ _ _ _ (fun _ _ _ _ _ h => h),
+    isPPT_keyFlipEnhancedAdversary [true],
+    Game.SuccWithin.not_of_lt 2 () (keyFlipEnhancedAdversary [true]) rfl <| by
+      rw [succProbability_enhancedTargetCollisionGame_appendTailKeyHash_eq_one (n := 2)
+        (keyLen := fun j => j + 1) (f := fun _ msg => msg) (valid := fun _ _ => true)
+        (by decide) rfl]
+      norm_num⟩
 
 end CslibFrontierTests.Crypto.ConcreteTargetCollisionWithinMsgLen
 

@@ -978,7 +978,8 @@ theorem factorial_div_pow_le_permanent {ι : Type*} [Fintype ι] [DecidableEq ι
   let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
   let B : Matrix (Fin (Fintype.card ι)) (Fin (Fintype.card ι)) ℝ := A.reindex e e
   have hB : B ∈ doublyStochastic ℝ (Fin (Fintype.card ι)) := reindex_mem_doublyStochastic hA
-  have hperm : B.permanent = A.permanent := Matrix.permanent_submatrix_equiv e.symm A
+  have hperm : B.permanent = A.permanent :=
+    Cslib.ForMathlib.Matrix.permanent_submatrix_equiv e.symm A
   rw [← hperm, ← rowLinearProd_coeff_ones B]
   have hgurv := MvPolynomial.factorial_div_pow_mul_capacity_le_coeff
     (rowLinearProd_isRealStable hB)

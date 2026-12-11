@@ -1015,7 +1015,7 @@ private theorem abs_eval_multilinearSignPoly_le_two_pow {n d : ℕ} {p : BitStri
     MvPolynomial.aeval (fun i : Fin n => C (signVal (x i)) * X) (multilinearSignPoly d p)
   have hslice_eval (t : ℝ) :
       slice.eval t = MvPolynomial.eval (fun i => t * signVal (x i)) (multilinearSignPoly d p) := by
-    rw [MvPolynomial.eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact congrArg (fun v => MvPolynomial.eval v (multilinearSignPoly d p))
       (funext fun i => by simp only [eval_mul, eval_C, eval_X, mul_comm])
   have hslice_deg : slice.natDegree ≤ d := by
@@ -1049,7 +1049,7 @@ private theorem abs_eval_multilinearSignPoly_sub_le {n d : ℕ} {p : BitString n
   have hg_eval (t : ℝ) :
       g.eval t = MvPolynomial.eval (fun i => signVal (x i) + (y i - signVal (x i)) * t)
         (multilinearSignPoly d p) := by
-    rw [MvPolynomial.eval_polynomial_aeval]
+    rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
     exact congrArg (fun v => MvPolynomial.eval v (multilinearSignPoly d p))
       (funext fun i => by simp)
   have hg_deg : g.natDegree ≤ d := by
@@ -1746,7 +1746,8 @@ theorem exists_robust_mvPolynomial {n d : ℕ} {p : BitString n → ℝ}
     MvPolynomial.aeval (fun i : Fin n => 1 - MvPolynomial.C (2 : ℝ) * MvPolynomial.X i) Q
   refine ⟨P, ?_, ?_⟩
   · -- Degree preservation under affine coordinate change `X_i ↦ 1 - 2 X_i`.
-    exact (MvPolynomial.totalDegree_aeval_le (fun _ => by total_degree) Q).trans hQdeg
+    exact (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le
+      (fun _ => by total_degree) Q).trans hQdeg
   · intro x e he
     have heval : MvPolynomial.eval (fun i => bitVal ℝ (x i) + e i) P =
         MvPolynomial.eval (fun i => signVal (x i) + (-2 * e i)) Q := by
