@@ -279,9 +279,13 @@ private theorem aasVirtualSpeedFrom_fin2_one {s1 : ℝ} (hs1 : 2 / 5 ≤ s1) :
         exact hs1, fun h => absurd h (by decide)⟩
   funext i
   fin_cases i
-  · rw [aasVirtualSpeedFrom, ite_eq_left rfl]
+  · rw [aasVirtualSpeedFrom]
+    change (if (0 : Fin 2) = 0 then (8 / 5 : ℝ) * 1 else _) = 8 / 5
+    rw [ite_eq_left rfl]
     norm_num
-  · rw [aasVirtualSpeedFrom, ite_eq_right (by decide), hexp, pow_one]
+  · rw [aasVirtualSpeedFrom]
+    change (if (1 : Fin 2) = 0 then _ else (1 : ℝ) / (5 / 2 : ℝ) ^ aasExponent 1 s1) = 2 / 5
+    rw [ite_eq_right (by decide), hexp, pow_one]
     norm_num
 
 private theorem aasAssignSorted_eq_zero_of_end1 {n : ℕ} (p : Fin n → ℝ) (cap : Fin 2 → ℝ)
@@ -360,16 +364,16 @@ theorem fracJobWork_coupledRound_downstream_eval :
   have hsb := speedBefore_fin2 s
   have hfw00 : fracJobWork twoJobW s 0 0 = 3 := by
     rw [fracJobWork, hT, hjp, hjb, hsp, hsb]
-    norm_num
+    norm_num [s]
   have hfw01 : fracJobWork twoJobW s 0 1 = 0 := by
     rw [fracJobWork, hT, hjp, hjb, hsp, hsb]
-    norm_num
+    norm_num [s]
   have hfw10 : fracJobWork twoJobW s 1 0 = 1 := by
     rw [fracJobWork, hT, hjp, hjb, hsp, hsb]
-    norm_num
+    norm_num [s]
   have hfw11 : fracJobWork twoJobW s 1 1 = 1 := by
     rw [fracJobWork, hT, hjp, hjb, hsp, hsb]
-    norm_num
+    norm_num [s]
   have hfm0 : firstFracMachine twoJobW s 0 = 0 :=
     firstFracMachine_eq_of_pos (by linarith) fun _ hk => absurd hk (Nat.not_lt_zero _)
   have hfm1 : firstFracMachine twoJobW s 1 = 0 :=
@@ -488,9 +492,7 @@ theorem aasAlloc_downstream_makespan :
   have heM_id : descOrderEquiv (fun k : Fin 2 => (slowC k)⁻¹) = finCongr (Fintype.card_fin 2) :=
     hs_slow ▸ descOrderEquiv_fin2_id (by norm_num)
   have hLB : makespanLBOf twoJobW slowC = 4 := by
-    rw [makespanLBOf]
-    dsimp only
-    rw [heJ_id, heM_id]
+    rw [makespanLBOf, heJ_id, heM_id]
     change makespanLB (m := 2) (n := 2) twoJobW (fun i => (slowC i)⁻¹) = 4
     rw [hs_slow]
     exact makespanLB_twoJobW_slow
@@ -533,7 +535,7 @@ theorem aasAlloc_tieBreak_equal_speeds :
   have heJ1 : descOrderEquiv w1 = finCongr (Fintype.card_fin 1) :=
     descOrderEquiv_of_antitone fun a b _ => by rw [Subsingleton.elim a b]
   have hT1 : makespanLB w1 d1 = 5 / 8 := by
-    have hjp1 : jobPrefix w1 0 = 1 := by simp [jobPrefix, Finset.sum_filter, Fin.sum_univ_one, w1]
+    have hjp1 : jobPrefix w1 0 = 1 := by simp [jobPrefix, w1]
     have hsp1 := speedPrefix_fin2 d1
     refine le_antisymm ?_ ?_
     · simp only [makespanLB, Finset.univ_nonempty, ↓reduceDIte, Finset.sup'_le_iff,
