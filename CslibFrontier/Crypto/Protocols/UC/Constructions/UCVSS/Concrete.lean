@@ -11,13 +11,14 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Functionality.VSSConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Commitment-Leak Separation for `UCVSS`
 
-This module proves the sharp `1 / 2` UC separation between `vssProtocol`
+This module proves a constant `1 / 2` UC separation between `vssProtocol`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCVSS/Protocol.lean`) and `fvssHiding`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean`) in the statistical, call-bounded,
 static-corruption, pull-only UC execution model (`ConcreteCalls.lean`, `#6043`, `#11047`):
@@ -34,11 +35,11 @@ static-corruption, pull-only UC execution model (`ConcreteCalls.lean`, `#6043`, 
   computation; computational polynomial-time execution remains open in `#6043` and `#11047`.
   Corruptions `C : Finset (Fin n)` are static, party counts `n` and single-session structure are
   fixed, and message delivery is pull-only.
-* **Sharp `1 / 2` separation against `fvssHiding`:** because `vssProtocol` publicly broadcasts
-  Feldman commitment `s • g` on `commitBcast` during `stepDealer`, the `4`-call environment
-  `commitLeakEnv` distinguishes `vssProtocol` from `(fvssHiding, S)` with exact advantage `1 / 2`
-  for every simulator `S`, refuting `Game.IndistinguishableWithin`, `UC.EmulatesDummyWithin`,
-  `UC.RealizesWithin`, and `UC.Realizes` of `fvssHiding`.
+* **Constant `1 / 2` separation against `fvssHiding`:** because `vssProtocol` publicly broadcasts
+  Feldman commitment `s • g` on `commitBcast` during `stepDealer`, the `4`-call `2`-secret
+  environment `commitLeakEnv` distinguishes `vssProtocol` from `(fvssHiding, S)` with exact
+  advantage `1 / 2` for every simulator `S`, refuting `Game.IndistinguishableWithin`,
+  `UC.EmulatesDummyWithin`, `UC.RealizesWithin`, and `UC.Realizes` of `fvssHiding`.
 * **Relation to `fvssCommitted` and early-open limitation (`#11047`):** positive UC emulation of
   `vssProtocol` therefore targets `fvssCommitted` rather than `fvssHiding`. Note that
   `fvssCommitted` in `CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean` flips
@@ -61,7 +62,8 @@ static-corruption, pull-only UC execution model (`ConcreteCalls.lean`, `#6043`, 
 * `Cslib.Crypto.Protocols.UC.UCVSS.succProbability_vssProtocol_commitLeakTest`,
   `Cslib.Crypto.Protocols.UC.UCVSS.succProbability_fvssHiding_commitLeakTest`,
   `Cslib.Crypto.Protocols.UC.UCVSS.advantage_vssProtocol_fvssHiding_commitLeakTest`: exact `1`
-  vs. `1 / 2` success probabilities and sharp `1 / 2` distinguishing advantage for any simulator.
+  vs. `1 / 2` success probabilities and exact `1 / 2` distinguishing advantage for
+  `commitLeakTest` against any simulator.
 * `Cslib.Crypto.Protocols.UC.UCVSS.not_vssProtocol_indistinguishableWithin_fvssHiding`,
   `Cslib.Crypto.Protocols.UC.UCVSS.not_vssProtocol_emulatesDummyWithin_fvssHiding`,
   `Cslib.Crypto.Protocols.UC.UCVSS.not_vssProtocol_realizesWithin_fvssHiding`,
@@ -78,7 +80,7 @@ open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped NNReal
 
-/-! ### Sharp `1 / 2` separation between `vssProtocol` and `fvssHiding` -/
+/-! ### Constant `1 / 2` separation between `vssProtocol` and `fvssHiding` -/
 
 section HidingImpossibility
 
@@ -176,8 +178,7 @@ private theorem eval_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G 
   let P := corruptRouter (∅ : Finset (Fin n)) (vssProtocol n dealer F G params g codec κ ∅)
   let s₀ : P.State := (({} : VSSHybridState n F G params), stN₀)
   dsimp only [ucDummyGame, ucGame, commitLeakTest]
-  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval,
-    show P.init = (pure s₀ : ProbComp P.State) from rfl, ProbComp.eval_pure, PMF.pure_bind]
+  rw [exec_dummyAdversary, Machine.eval_run_of_init_pure P _ (ProbComp.eval_pure s₀)]
   dsimp only [commitLeakEnv]
   rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
   drop_uniform with k
@@ -186,28 +187,23 @@ private theorem eval_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G 
   let st₁ : P.State := (({ dealerInput := some s } : VSSHybridState n F G params), stN₀)
   let st₂ (r : Shamir.Randomness params) : P.State :=
     stepDealerWithRand dealer params g codec r s { dealerInput := some s } stN₀
-  have hp1 : Machine.closeEval (P.runFrom (queryParty dealer (.deal s)) s₀) =
-      PMF.pure (none, st₁) := by
-    rw [queryParty, Machine.runFrom_query]
-    exact (closeEval_real_party dealer params g codec κ ∅ dealer (.deal s) {} stN₀).trans
-      (by
-        simp only [Finset.notMem_empty, ↓reduceIte, decide_true, Option.isNone_none, Bool.not_false,
-          Bool.and_self, st₁]
-        rfl)
-  have hp2 : Machine.closeEval (P.runFrom (queryAdv (.inr (.inl .stepDealer))) st₁) =
+  have hp1 : Machine.closeEval ((P.handle (.inl (dealer, .deal s))).run s₀) =
+      PMF.pure (none, st₁) :=
+    (closeEval_real_party dealer params g codec κ ∅ dealer (.deal s) {} stN₀).trans (by
+      simp only [Finset.notMem_empty, ↓reduceIte, decide_true, Option.isNone_none, Bool.not_false,
+        Bool.and_self, st₁]
+      rfl)
+  have hp2 : Machine.closeEval ((P.handle (.inr (.inr (.inl .stepDealer)))).run st₁) =
       PMF.map (fun r => (Sum.inr (Sum.inl VSSHybridNetR.ack), st₂ r))
-        (ProbComp.uniform (Shamir.Randomness params)).eval := by
-    rw [queryAdv, Machine.runFrom_query]
-    exact (closeEval_real_stepDealer dealer params g codec κ ∅
-      ({ dealerInput := some s } : VSSHybridState n F G params) stN₀).trans
-      (by
-        simp only [Finset.notMem_empty, ↓reduceIte, Bool.false_eq_true, st₂]
-        rfl)
-  have hp3 (r : Shamir.Randomness params) : Machine.closeEval
-      (P.runFrom (queryAdv (.inr (.inr (.inr (.commitB .poll))))) (st₂ r)) =
+        (ProbComp.uniform (Shamir.Randomness params)).eval :=
+    (closeEval_real_stepDealer dealer params g codec κ ∅
+      ({ dealerInput := some s } : VSSHybridState n F G params) stN₀).trans (by
+      simp only [Finset.notMem_empty, ↓reduceIte, Bool.false_eq_true, st₂]
+      rfl)
+  have hp3 (r : Shamir.Randomness params) :
+      Machine.closeEval ((P.handle (.inr (.inr (.inr (.inr (.commitB .poll)))))).run (st₂ r)) =
       PMF.pure (.inr (.inr (.inr (.commitR
         (.status (some (Shamir.Feldman.commit params g r s)) none ∅)))), st₂ r) := by
-    rw [queryAdv, Machine.runFrom_query]
     refine (closeEval_real_subNet dealer params g codec κ ∅ (.inr (.commitB .poll))
       (st₂ r).1 (st₂ r).2).trans ?_
     dsimp only [st₂, stepDealerWithRand]
@@ -219,13 +215,9 @@ private theorem eval_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G 
       decide (decide (Shamir.Feldman.commit params g r s 0 = g) = b) = true := by
     change decide (decide ((s • g) = g) = b) = true
     cases hb : b <;> simp [s, hb, zero_smul, one_smul, hg.symm]
-  rw [Machine.runFrom_bind, Machine.closeEval_bind, hp1, PMF.pure_bind,
-    Machine.runFrom_bind, Machine.closeEval_bind, hp2, PMF.bind_map, PMF.map_bind]
+  uc_norm [hp1, hp2]
   drop_uniform with r
-  dsimp only [Function.comp_def]
-  rw [Machine.runFrom_bind, Machine.closeEval_bind, hp3 r, PMF.pure_bind,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  exact congrArg PMF.pure (hres r)
+  uc_norm [hp3 r, hres r]
 
 /-- On `vssProtocol` with `g ≠ 0` and `C = ∅`, `commitLeakTest` succeeds with probability `1`. -/
 theorem succProbability_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G : Type)
@@ -366,23 +358,17 @@ theorem not_vssProtocol_indistinguishableWithin_fvssHiding (n : ℕ) (dealer : F
   exact not_lt_of_ge hle hgap
 
 /-- Concrete impossibility against the dummy adversary: `vssProtocol` does not emulate
-`fvssHiding` within any `(pD, ε)` with `ε 4 κ < 1 / 2`. -/
+`fvssHiding` within any `(pD, ε)` with `ε (Polynomial.C 4) κ < 1 / 2`. -/
 theorem not_vssProtocol_emulatesDummyWithin_fvssHiding (n : ℕ) (dealer : Fin n)
     (F G : Type) [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
     (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
     (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : ε (Polynomial.C 4) κ < 1 / 2) :
     ¬ EmulatesDummyWithin (vssProtocol n dealer F G params g codec)
-        (fvssHiding n dealer F).toProtocol pD ε := by
-  rintro ⟨S, _, hadv⟩
-  have hle := hadv ∅ (commitLeakEnv n dealer F G params.threshold g) (Polynomial.C 4)
-    (commitLeakEnv_polyBounded n dealer F G params.threshold g) κ []
-  have heq : advantage (vssProtocol n dealer F G params g codec)
-      (fvssHiding n dealer F).toProtocol (dummyAdversary n _ _) S ∅
-      (commitLeakEnv n dealer F G params.threshold g) κ [] = 1 / 2 :=
-    advantage_vssProtocol_fvssHiding_commitLeakTest n dealer F G params hg codec S κ
-  rw [heq] at hle
-  exact not_lt_of_ge hle hgap
+        (fvssHiding n dealer F).toProtocol pD ε := fun h =>
+  let ⟨S, _, hInd⟩ := emulatesDummyWithin_to_game h
+  not_vssProtocol_indistinguishableWithin_fvssHiding n dealer F G params hg codec S
+    (fun κ qZ => ε (Polynomial.C qZ) κ) κ hgap hInd
 
 /-- Concrete impossibility of realizing `fvssHiding`: `vssProtocol` does not UC-realize
 `fvssHiding` within any `(gBound, ε)` having `ε 1 (Polynomial.C 4) κ < 1 / 2`. -/
