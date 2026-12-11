@@ -24,9 +24,9 @@ import Mathlib.Tactic.Ring
 
 Suppose every left set meets every right set, and the diagonal intersections are distinct
 singletons. How many pairs of total size at most k can there be? The theorem below gives
-a constant times the size of the middle layer of the k-cube. This is an original variant
-of the two-families inequality [Bollobas1965]. It bounds the number of variables witnessed
-by small certificates in Boolean functions.
+a constant times the size of the middle layer of the k-cube. The proof uses the two-families inequality
+[Bollobas1965]. It bounds the number of variables witnessed by small certificates in
+Boolean functions. The two side lengths may trade off differently at every index.
 
 Label the pairs by their diagonal points. Retain a set I of these labels. For the i-th pair
 let h be the number of retained labels in its union and charge it h (2/3)^h at each such label.

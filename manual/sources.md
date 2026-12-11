@@ -10730,6 +10730,15 @@ Proposition 6.2 on p. 6 converts a small cover into a witness for weak smallness
 In the [author manuscript](https://michel.talagrand.net/preprints/small.pdf), Proposition 6.7 on p. 7 relates weak smallness to the existence of a spread probability measure supported on the family.
 The proofs on pp. 10–11 give the equivalence of Conjectures 7.8 and 7.11 and derive Conjecture 7.3 with half the constant from Conjecture 7.8.
 
+<a id="talbot2003"></a>
+## talbot2003
+
+John Talbot.
+“The number of k-intersections of an intersecting family of r-sets.”
+Preprint, 2003 (bibliography key `Talbot2003`). https://arxiv.org/abs/math/0306119 . Checked Theorem 3 on p. 2 of [the preprint](https://arxiv.org/pdf/math/0306119) for Tuza’s upper bound on the number of singleton intersections in a uniform intersecting family.
+[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) explains the reduction for a uniform cap on both certificate sizes.
+The Lean proof treats a total size budget directly using the two-families inequality.
+
 <a id="tamo2024"></a>
 ## tamo2024
 
@@ -11391,7 +11400,8 @@ Cited as background for the separated lockstep-round, drift-free Byzantine trimm
 Jake Wellens.
 “Relationships between the number of inputs and other complexity measures of Boolean functions.”
 *Discrete Analysis*, 2022 (bibliography key `Wellens2022`). https://doi.org/10.19086/da.57741 . Checked [arXiv:2005.00566v2](https://arxiv.org/pdf/2005.00566v2), Theorem 3.15 on p. 11 and §5 on p. 17.
-[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) gives original upper bounds for arbitrary Boolean functions of bounded certificate complexity and monotone functions of bounded sensitivity. The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
+[`SensitivityRelevance.lean`](../CslibFrontier/Computability/QueryComplexity/SensitivityRelevance.lean) bounds the number of relevant variables using one short pair of certificates per coordinate, and deduces the monotone sensitivity case.
+The paper states the earlier certificate bound and describes the matching order conjectured in the monotone case.
 
 <a id="wiedemann1986"></a>
 ## wiedemann1986

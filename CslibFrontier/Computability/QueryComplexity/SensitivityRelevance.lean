@@ -20,11 +20,17 @@ the false certificate. Every true certificate conflicts with every false one. On
 edge there is exactly one conflicting variable, namely the label of the edge. This gives
 a set-pair system with distinct singleton intersections, even for nonmonotone functions.
 
-These original bounds improve the order of the certificate bound in [Wellens2022], Theorem
-3.15, and answer the sensitivity and certificate cases of the conjecture in §5. In particular
+The local bound below implies an order improvement over [Wellens2022], Theorem 3.15, and
+answers the sensitivity and certificate cases of the conjecture in §5. In particular
 the number of relevant variables is O(4^s / √s) for monotone functions of sensitivity s.
 Wegener's monotone address function as described there gives the matching order of growth.
 The constants are not optimized.
+
+For a uniform bound C on both certificate sizes there is also an earlier route through
+Tuza's singleton-intersection inequality [Talbot2003], Theorem 3. Give all positive sets
+a common new point, all negative sets another, then pad each to size C + 1 with private
+points. The resulting intersecting family still witnesses all the singletons. Here only
+the sum of the two sizes at each edge is bounded.
 
 ## Main results
 
@@ -34,6 +40,8 @@ The constants are not optimized.
 
 ## References
 
+* [J. Talbot, *The number of k-intersections of an intersecting family of r-sets*][Talbot2003],
+  Theorem 3 (Tuza).
 * [J. Wellens, *Relationships between the number of inputs and other complexity measures of
   Boolean functions*][Wellens2022], Theorem 3.15 and §5.
 -/
