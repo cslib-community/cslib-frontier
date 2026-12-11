@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
@@ -51,7 +52,7 @@ malleability attacks:
   `CslibFrontier/Crypto/Computational/Paillier/Finite.lean`), not asymptotic IND-CPA security
   theorems: they make no hardness assumption and prove no uniform machine-time bounds or `IsPPT`
   certificates for `djCpaToSDcr`. The certified word-level scheme, uniform strict-PPT reductions
-  (`sdcrDistinguisher`, `sdcrToDcr`), and asymptotic IND-CPA security under `DCR` are in
+  (`sdcrDistinguisher`, `sdcrToDcr`), and asymptotic IND-CPA security step under `DCR` are in
   `CslibFrontier/Crypto/Computational/DamgardJurik/Security.lean`.
 * Moduli `(n k, s k, d k)` are deterministic parameter sequences indexed by `k : ℕ`, matching the
   fixed-modulus interface of `DamgardJurik.lean`; whenever `n k ^ s k ≥ 2` and a trapdoor `d k`
@@ -220,7 +221,7 @@ theorem eval_sDcrRandomGame_djCpaToSDcr (n s : ℕ → ℕ) [∀ k, NeZero (n k)
 /-- Fixed-modulus concrete CPA-to-`s`-DCR advantage bound (a pointwise distributional step, not
 the cited IND-CPA security theorem; see `Cslib.Crypto.DamgardJurik.DCR.indcpaOn_damgardJurik` in
 `CslibFrontier/Crypto/Computational/DamgardJurik/Security.lean` for the asymptotic word-level
-theorem under `DCR`): at deterministic `(n, s)` and `k`, the Damgård–Jurik IND-CPA advantage of
+step under `DCR`): at deterministic `(n, s)` and `k`, the Damgård–Jurik IND-CPA advantage of
 `adv` is at most the sum of the generalized `s`-DCR advantages of `djCpaToSDcr n s false adv` and
 `djCpaToSDcr n s true adv`. -/
 theorem djCpaAdvantage_le_sDcrAdvantage (n s : ℕ → ℕ) [∀ k, NeZero (n k)] {State : Type}
@@ -290,14 +291,6 @@ private theorem totient_pow_resid_eq_one {n s d : ℕ} [NeZero n] (hd : n.totien
   simp only [Units.val_pow_eq_pow_val, Units.val_one]
   rw [pow_mul, pow_pow_totient_eq_one n r, one_pow]
 
-/-- Euler's totient of `n ^ (s + 1)` is `n ^ s * φ(n)`. -/
-theorem totient_pow_succ (n s : ℕ) : (n ^ (s + 1)).totient = n ^ s * n.totient := by
-  induction s with
-  | zero => simp
-  | succ k ih =>
-    rw [pow_succ' n (k + 1), Nat.totient_mul_of_dvd (dvd_pow_self n k.succ_ne_zero), ih,
-      ← mul_assoc, ← pow_succ' n k]
-
 private theorem card_pow_eq_one_mul_le {n s d : ℕ} [NeZero n] (hdn : d.Coprime n) :
     n ^ s * Fintype.card { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 } ≤
       Fintype.card (ZMod (n ^ (s + 1)))ˣ := by
@@ -320,7 +313,7 @@ private theorem card_pow_eq_one_mul_le {n s d : ℕ} [NeZero n] (hdn : d.Coprime
     (Fintype.card_le_of_injective _ hinj).trans_eq (ZMod.card_units_eq_totient n)
   calc n ^ s * Fintype.card { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 }
       ≤ n ^ s * n.totient := Nat.mul_le_mul_left _ hcard
-    _ = (n ^ (s + 1)).totient := (totient_pow_succ n s).symm
+    _ = (n ^ (s + 1)).totient := (Nat.totient_pow_succ n s).symm
     _ = Fintype.card (ZMod (n ^ (s + 1)))ˣ := (ZMod.card_units_eq_totient _).symm
 
 private theorem sDcrRealGame_totient_eq_pure_true (n s d : ℕ → ℕ) [∀ k, NeZero (n k)] {k : ℕ}

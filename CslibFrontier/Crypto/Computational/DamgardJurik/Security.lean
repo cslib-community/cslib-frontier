@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Cslib contributors. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Cslib contributors
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -20,7 +20,9 @@ import CslibFrontier.Crypto.Computational.DamgardJurik.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.HybridInterval
+import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import CslibFrontier.Probability.Uniform
@@ -28,20 +30,21 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.RingTheory.ZMod.UnitsCyclic
 
 /-!
-# Damgård–Jurik encryption on binary words and IND-CPA security under DCR
+# Damgård–Jurik encryption on binary words and IND-CPA security step under DCR
 
 This module lifts the fixed-modulus algebraic Damgård–Jurik cryptosystem
 (`CslibFrontier/Crypto/Computational/DamgardJurik.lean`, after Damgård and Jurik, PKC 2001 /
-BRICS RS-00-45) to binary words over a balanced-modulus generator and proves asymptotic IND-CPA
-security (`Encryption.INDCPAOn`) directly under the standard decisional composite residuosity
+BRICS RS-00-45) to binary words over a balanced-modulus generator and proves an asymptotic IND-CPA
+security step (`Encryption.INDCPAOn`) directly under the standard decisional composite residuosity
 assumption `Cslib.Crypto.DCR` (for `s = 1`,
 `CslibFrontier/Crypto/Computational/CompositeResiduosity.lean`),
 for every polynomial-time unary-encoded expansion schedule `s : ℕ → ℕ` (including every constant
-expansion parameter `s₀ : ℕ`).
+expansion parameter `s₀ : ℕ`). Closing the remaining decryption-efficiency, concrete-modulus
+generator, and primary-source theorem-level registration gaps is tracked in `#5293`.
 
 Reusing `Paillier.keyGen` (which outputs public key `encNat d.modulus` and secret key
 `encProd encNat encNat (d.modulus, d.totient)`), word-level Damgård–Jurik encryption `encrypt s`
@@ -84,7 +87,9 @@ The IND-CPA security proof composes two explicit uniform strict-PPT reductions:
   sampling from `ℤ_N^*`, which is why `hsize` is needed.
 * Efficiency is certified for `encrypt`, `sdcrDistinguisher`, and `sdcrToDcr` (and `Paillier.keyGen`
   is certified by `Paillier.isPPTOn_keyGen`). Polynomial-time certification of `decrypt`
-  (`djExtract`) and the converse direction (IND-CPA implies DCR) are not part of this module.
+  (`djExtract`), binding to a concrete key generator without an abstract `setup` assumption,
+  primary-source theorem-level registration, and the converse direction (IND-CPA implies DCR) are
+  not part of this module and remain tracked in `#5293`.
 
 ## Main definitions
 
@@ -107,12 +112,12 @@ The IND-CPA security proof composes two explicit uniform strict-PPT reductions:
 * `Cslib.Crypto.DamgardJurik.decrypt_encrypt`: perfect correctness of word-level Damgård–Jurik
   encryption and decryption.
 * `Cslib.Crypto.DamgardJurik.advantage_sDcrWord_le_dcr`,
-  `Cslib.Crypto.DamgardJurik.DCR.indistinguishable_sDcrWord`: concrete and asymptotic reduction from
-  generalized `s`-DCR to standard `DCR`.
+  `Cslib.Crypto.DamgardJurik.DCR.indistinguishable_sDcrWord`: concrete bound and asymptotic
+  reduction step from generalized `s`-DCR to standard `DCR`.
 * `Cslib.Crypto.DamgardJurik.advantage_gameOn_le_sDcrWord_of_closeTo`,
   `Cslib.Crypto.DamgardJurik.DCR.indcpaOn_of_closeTo`,
-  `Cslib.Crypto.DamgardJurik.DCR.indcpaOn_damgardJurik`: concrete and asymptotic IND-CPA security
-  of Damgård–Jurik encryption under `DCR`.
+  `Cslib.Crypto.DamgardJurik.DCR.indcpaOn_damgardJurik`: concrete bound and asymptotic IND-CPA
+  security steps for Damgård–Jurik encryption under `DCR`.
 
 ## References
 
@@ -356,111 +361,6 @@ private theorem powSelfHomS_unitsMap (N s : ℕ) [NeZero N] (u : (ZMod (N ^ (s +
     ← ZMod.castHom_apply (h := dvd_pow_self N (Nat.succ_ne_zero s)),
     map_natCast, ZMod.natCast_zmod_val, ZMod.unitsMap_val]
 
-/-- One lifting-the-exponent step for an odd prime `r`:
-`(1 + a * r ^ e) ^ r = 1 + (a + c * r) * r ^ (e + 1)` for `e ≥ 1`. -/
-private theorem one_add_mul_prime_pow_step {r : ℕ} (hr : r.Prime) (hr2 : 2 < r) {e : ℕ}
-    (he : 1 ≤ e) (a : ℕ) :
-    ∃ c : ℕ, (1 + a * r ^ e) ^ r = 1 + (a + c * r) * r ^ (e + 1) := by
-  have h1 : (1 + a * r ^ e) ^ r =
-      ∑ j ∈ Finset.range (r + 1), (a * r ^ e) ^ j * r.choose j := by
-    rw [add_comm, add_pow]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp
-  have hsplit : ∑ j ∈ Finset.range (r + 1), (a * r ^ e) ^ j * r.choose j =
-      1 + a * r ^ (e + 1) +
-        ∑ j ∈ Finset.range (r - 1), (a * r ^ e) ^ (j + 2) * r.choose (j + 2) := by
-    rw [Finset.sum_range_succ', show r = (r - 1) + 1 by omega, Finset.sum_range_succ']
-    simp only [pow_zero, Nat.choose_zero_right, mul_one, show r - 1 + 1 = r by omega]
-    rw [Nat.choose_one_right, add_assoc, pow_succ]
-    ring
-  have hdvd : r ^ (e + 2) ∣
-      ∑ j ∈ Finset.range (r - 1), (a * r ^ e) ^ (j + 2) * r.choose (j + 2) := by
-    refine Finset.dvd_sum fun j _ => ?_
-    rw [mul_pow, ← pow_mul]
-    rcases j with _ | j
-    · have hch : r ∣ r.choose 2 := hr.dvd_choose_self (by omega) hr2
-      have hpow : r ^ (e + 1) ∣ r ^ (e * 2) := pow_dvd_pow r (by omega)
-      have hmul : r ^ (e + 1) * r ∣ r ^ (e * 2) * r.choose 2 := mul_dvd_mul hpow hch
-      rw [← pow_succ] at hmul
-      exact hmul.trans (by rw [mul_assoc]; exact dvd_mul_left _ _)
-    · have hpow : r ^ (e + 2) ∣ r ^ (e * (j + 1 + 2)) := pow_dvd_pow r (by nlinarith)
-      exact hpow.trans (dvd_trans (dvd_mul_left _ _) (dvd_mul_right _ _))
-  obtain ⟨c, hc⟩ := hdvd
-  refine ⟨c, ?_⟩
-  rw [h1, hsplit, hc]
-  ring
-
-/-- Iterated lifting-the-exponent identity for an odd prime `r`. -/
-private theorem one_add_mul_prime_pow_prime_pow {r : ℕ} (hr : r.Prime) (hr2 : 2 < r) (m k : ℕ) :
-    ∃ c : ℕ, (1 + m * r) ^ r ^ k = 1 + (m + c * r) * r ^ (k + 1) := by
-  induction k with
-  | zero => exact ⟨0, by simp⟩
-  | succ k ih =>
-    obtain ⟨c, hc⟩ := ih
-    rw [pow_succ, pow_mul, hc]
-    obtain ⟨c', hc'⟩ := one_add_mul_prime_pow_step hr hr2 (Nat.succ_pos k) (m + c * r)
-    exact ⟨c + c', by rw [hc']; simp only [Nat.succ_eq_add_one]; ring⟩
-
-/-- First-order expansion of `(1 + a * r ^ (k + 1)) ^ t` modulo `r ^ (k + 2)`. -/
-private theorem one_add_mul_pow_zmod (r k a t : ℕ) :
-    ((1 + a * r ^ (k + 1) : ℕ) : ZMod (r ^ (k + 2))) ^ t =
-      1 + ((t * a * r ^ (k + 1) : ℕ) : ZMod (r ^ (k + 2))) := by
-  have hsq : ((r ^ (k + 1) : ℕ) : ZMod (r ^ (k + 2))) *
-      ((r ^ (k + 1) : ℕ) : ZMod (r ^ (k + 2))) = 0 := by
-    rw [← Nat.cast_mul, ← pow_add, ZMod.natCast_eq_zero_iff]
-    exact pow_dvd_pow r (by omega)
-  induction t with
-  | zero => simp
-  | succ t ih =>
-    rw [pow_succ _ t, ih]
-    push_cast
-    calc (1 + (t : ZMod (r ^ (k + 2))) * a * (r : ZMod (r ^ (k + 2))) ^ (k + 1)) *
-            (1 + (a : ZMod (r ^ (k + 2))) * (r : ZMod (r ^ (k + 2))) ^ (k + 1))
-        = 1 + ((t : ZMod (r ^ (k + 2))) + 1) * a * (r : ZMod (r ^ (k + 2))) ^ (k + 1) +
-            (t : ZMod (r ^ (k + 2))) * a * a *
-              (((r ^ (k + 1) : ℕ) : ZMod (r ^ (k + 2))) *
-                ((r ^ (k + 1) : ℕ) : ZMod (r ^ (k + 2)))) := by
-          push_cast; ring
-      _ = 1 + ((t : ZMod (r ^ (k + 2))) + 1) * a * (r : ZMod (r ^ (k + 2))) ^ (k + 1) := by
-          rw [hsq, mul_zero, add_zero]
-
-/-- For an odd prime `r` not dividing `m`, `((1 + m * r) : ZMod (r ^ (s + 1))) ^ x = 1` implies
-`r ^ s ∣ x`. -/
-private theorem prime_pow_dvd_of_one_add_pow_eq_one {r : ℕ} (hr : r.Prime) (hr2 : 2 < r)
-    {m : ℕ} (hm : ¬ r ∣ m) {s x : ℕ}
-    (hx : ((1 + m * r : ℕ) : ZMod (r ^ (s + 1))) ^ x = 1) :
-    r ^ s ∣ x := by
-  rcases eq_or_ne x 0 with rfl | hx0
-  · exact dvd_zero _
-  set k := x.factorization r
-  have hk_dvd : r ^ k ∣ x := Nat.ordProj_dvd x r
-  obtain ⟨t, ht⟩ := hk_dvd
-  have hrt : ¬ r ∣ t := by
-    have hcomp : t = x / r ^ k := by
-      rw [ht, Nat.mul_div_cancel_left t (pow_pos hr.pos k)]
-    rw [hcomp]
-    exact Nat.not_dvd_ordCompl hr hx0
-  by_contra hns
-  have hks : k < s := by
-    by_contra hge
-    exact hns ((pow_dvd_pow r (Nat.le_of_not_lt hge)).trans ⟨t, ht⟩)
-  obtain ⟨c, hc⟩ := one_add_mul_prime_pow_prime_pow hr hr2 m k
-  have hcast : ((1 + m * r : ℕ) : ZMod (r ^ (k + 2))) ^ x = 1 := by
-    have h := congrArg (ZMod.castHom (pow_dvd_pow r (by omega : k + 2 ≤ s + 1))
-      (ZMod (r ^ (k + 2)))) hx
-    simpa only [map_pow, map_natCast, map_one] using h
-  rw [ht, pow_mul, ← Nat.cast_pow, hc, one_add_mul_pow_zmod] at hcast
-  have hzero : ((t * (m + c * r) * r ^ (k + 1) : ℕ) : ZMod (r ^ (k + 2))) = 0 := by
-    have h := congrArg (· - 1) hcast
-    simpa only [add_sub_cancel_left, sub_self] using h
-  rw [ZMod.natCast_eq_zero_iff] at hzero
-  have hr_dvd : r ∣ t * (m + c * r) := by
-    rw [show r ^ (k + 2) = r * r ^ (k + 1) by rw [pow_succ, mul_comm]] at hzero
-    exact (Nat.mul_dvd_mul_iff_right (pow_pos hr.pos (k + 1))).mp hzero
-  rcases hr.dvd_mul.mp hr_dvd with h | h
-  · exact hrt h
-  · exact hm ((Nat.dvd_add_left (dvd_mul_left r c)).mp h)
-
 /-- For every balanced modulus `d : Desc` and every `s : ℕ`, `oneAddPowHom d.modulus s` is
 injective (with no `s < minFac` assumption). -/
 private theorem oneAddPowHom_injective_desc (d : Desc) (s : ℕ) :
@@ -470,26 +370,23 @@ private theorem oneAddPowHom_injective_desc (d : Desc) (s : ℕ) :
   have hval := congrArg Units.val ha
   rw [coe_oneAddPowHom, Units.val_one] at hval
   set x := (Multiplicative.toAdd a).val
-  have hp_dvd : d.p ^ s ∣ x := by
-    have h := congrArg (ZMod.castHom (pow_dvd_pow_of_dvd (dvd_mul_right d.p d.q) (s + 1))
-      (ZMod (d.p ^ (s + 1)))) hval
-    have h1 : ((1 + d.q * d.p : ℕ) : ZMod (d.p ^ (s + 1))) ^ x = 1 := by
-      simpa only [map_pow, map_add, map_one, map_mul, map_natCast, Desc.modulus, mul_comm d.p d.q,
-        Nat.cast_add, Nat.cast_one, Nat.cast_mul] using h
-    have hpq : ¬ d.p ∣ d.q := fun hd =>
-      d.property.fst_ne_snd ((Nat.prime_dvd_prime_iff_eq d.property.prime_fst
-        d.property.prime_snd).mp hd)
-    exact prime_pow_dvd_of_one_add_pow_eq_one d.property.prime_fst d.property.two_lt_fst hpq h1
-  have hq_dvd : d.q ^ s ∣ x := by
-    have h := congrArg (ZMod.castHom (pow_dvd_pow_of_dvd (dvd_mul_left d.q d.p) (s + 1))
-      (ZMod (d.q ^ (s + 1)))) hval
-    have h1 : ((1 + d.p * d.q : ℕ) : ZMod (d.q ^ (s + 1))) ^ x = 1 := by
-      simpa only [map_pow, map_add, map_one, map_mul, map_natCast, Desc.modulus,
-        Nat.cast_add, Nat.cast_one, Nat.cast_mul] using h
-    have hqp : ¬ d.q ∣ d.p := fun hd =>
-      d.property.fst_ne_snd ((Nat.prime_dvd_prime_iff_eq d.property.prime_snd
-        d.property.prime_fst).mp hd).symm
-    exact prime_pow_dvd_of_one_add_pow_eq_one d.property.prime_snd d.property.two_lt_snd hqp h1
+  have hprime {r t : ℕ} (hr : r.Prime) (hr2 : r ≠ 2) (hndvd : ¬ r ∣ t)
+      (hN : d.modulus = r * t) : r ^ s ∣ x := by
+    have h := congrArg (ZMod.castHom (pow_dvd_pow_of_dvd (hN ▸ dvd_mul_right r t) (s + 1))
+      (ZMod (r ^ (s + 1)))) hval
+    have hpow : (1 + (r : ZMod (r ^ (s + 1))) * (t : ℤ)) ^ x = 1 := by
+      simpa only [map_pow, map_add, map_one, map_mul, map_natCast, hN, Nat.cast_mul,
+        Int.cast_natCast] using h
+    have hndvdZ : ¬ (r : ℤ) ∣ (t : ℤ) := fun hd => hndvd (Int.ofNat_dvd.mp hd)
+    rw [← ZMod.orderOf_one_add_mul_prime hr hr2 (t : ℤ) hndvdZ s]
+    exact orderOf_dvd_of_pow_eq_one hpow
+  have hp_dvd : d.p ^ s ∣ x := hprime d.property.prime_fst d.property.two_lt_fst.ne'
+    (fun hd => d.property.fst_ne_snd
+      ((Nat.prime_dvd_prime_iff_eq d.property.prime_fst d.property.prime_snd).mp hd)) rfl
+  have hq_dvd : d.q ^ s ∣ x := hprime d.property.prime_snd d.property.two_lt_snd.ne'
+    (fun hd => d.property.fst_ne_snd
+      ((Nat.prime_dvd_prime_iff_eq d.property.prime_snd d.property.prime_fst).mp hd).symm)
+    (mul_comm d.p d.q)
   have hcop : (d.p ^ s).Coprime (d.q ^ s) :=
     ((Nat.coprime_primes d.property.prime_fst d.property.prime_snd).mpr
       d.property.fst_ne_snd).pow s s
@@ -500,15 +397,12 @@ private theorem oneAddPowHom_injective_desc (d : Desc) (s : ℕ) :
   have ha0 : Multiplicative.toAdd a = 0 := (ZMod.val_eq_zero _).mp hx0
   simpa [ha0] using (ofAdd_toAdd a).symm
 
-/-- For every balanced modulus `d : Desc` and `s : ℕ`,
-`(a, b) ↦ (1 + N) ^ a * b ^ (N ^ s)` is a group isomorphism
-`Multiplicative (ZMod (N ^ s)) × (ZMod N)ˣ ≃* (ZMod (N ^ (s + 1)))ˣ`. -/
-private noncomputable def unitsEquivS (d : Desc) (s : ℕ) :
-    Multiplicative (ZMod (d.modulus ^ s)) × (ZMod d.modulus)ˣ ≃*
-      (ZMod (d.modulus ^ (s + 1)))ˣ := by
+/-- Bijectivity of `(a, b) ↦ (1 + N) ^ a * b ^ (N ^ s)` for every balanced modulus `d : Desc`
+and `s : ℕ`. -/
+private theorem bijective_coprodS (d : Desc) (s : ℕ) :
+    Function.Bijective ((oneAddPowHom d.modulus s).coprod (powSelfHomS d.modulus s)) := by
   have : NeZero (d.modulus ^ s) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
   have : NeZero (d.modulus ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
-  refine MulEquiv.ofBijective ((oneAddPowHom d.modulus s).coprod (powSelfHomS d.modulus s)) ?_
   refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨(injective_iff_map_eq_one _).mpr ?_, ?_⟩
   · rintro ⟨a, b⟩ hab
     have hmap := congrArg (ZMod.unitsMap (dvd_pow_self d.modulus (Nat.succ_ne_zero s))) hab
@@ -529,10 +423,18 @@ private noncomputable def unitsEquivS (d : Desc) (s : ℕ) :
       (ZMod.card_units_eq_totient d.modulus ▸ orderOf_dvd_card))
     subst hb1
     simp only [MonoidHom.coprod_apply, map_one, mul_one] at hab
-    have ha1 : a = 1 := oneAddPowHom_injective_desc d s (hab.trans (map_one _).symm)
-    exact Prod.ext ha1 rfl
+    exact Prod.ext (oneAddPowHom_injective_desc d s (hab.trans (map_one _).symm)) rfl
   · rw [Fintype.card_prod, ZMod.card_units_eq_totient, ZMod.card_units_eq_totient,
-      totient_pow_succ, Fintype.card_congr Multiplicative.toAdd, ZMod.card]
+      Nat.totient_pow_succ, Fintype.card_congr Multiplicative.toAdd, ZMod.card]
+
+/-- For every balanced modulus `d : Desc` and `s : ℕ`,
+`(a, b) ↦ (1 + N) ^ a * b ^ (N ^ s)` is a group isomorphism
+`Multiplicative (ZMod (N ^ s)) × (ZMod N)ˣ ≃* (ZMod (N ^ (s + 1)))ˣ`. -/
+private noncomputable def unitsEquivS (d : Desc) (s : ℕ) :
+    Multiplicative (ZMod (d.modulus ^ s)) × (ZMod d.modulus)ˣ ≃*
+      (ZMod (d.modulus ^ (s + 1)))ˣ :=
+  MulEquiv.ofBijective ((oneAddPowHom d.modulus s).coprod (powSelfHomS d.modulus s))
+    (bijective_coprodS d s)
 
 private theorem unitsEquivS_apply (d : Desc) (s : ℕ)
     (a : Multiplicative (ZMod (d.modulus ^ s))) (b : (ZMod d.modulus)ˣ) :
@@ -686,10 +588,10 @@ private theorem symm_unitsEquivS_liftMod2 (d : Desc) {s : ℕ} (hs : 1 ≤ s)
       Paillier.oneAddPowHom d.modulus
         (Multiplicative.ofAdd ((Multiplicative.toAdd p_s.1).val : ZMod d.modulus)) :=
     Units.ext <| by
-    rw [ZMod.unitsMap_val, coe_oneAddPowHom, ← ZMod.castHom_apply (h := hdvd2), map_pow, map_add,
-      map_one, map_natCast]
-    simp only [Paillier.oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast,
-      ← Paillier.oneAddUnit_pow_mod, Units.val_pow_eq_pow_val, Paillier.coe_oneAddUnit]
+      rw [ZMod.unitsMap_val, coe_oneAddPowHom, ← ZMod.castHom_apply (h := hdvd2), map_pow, map_add,
+        map_one, map_natCast]
+      simp only [Paillier.oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast,
+        ← Paillier.oneAddUnit_pow_mod, Units.val_pow_eq_pow_val, Paillier.coe_oneAddUnit]
   have h2 : ZMod.unitsMap hdvd2 (powSelfHomS d.modulus s p_s.2) =
       Paillier.powSelfHom d.modulus (p_s.2 ^ d.modulus ^ (s - 1)) := Units.ext <| by
     have hs1 : s = (s - 1) + 1 := by omega
@@ -701,22 +603,15 @@ private theorem symm_unitsEquivS_liftMod2 (d : Desc) {s : ℕ} (hs : 1 ≤ s)
       (Multiplicative.ofAdd ((Multiplicative.toAdd p_s.1).val : ZMod d.modulus),
         p_s.2 ^ d.modulus ^ (s - 1)) =
       Paillier.unitsEquiv d.modulus d.coprime_totient p_1 := by
-    calc Paillier.unitsEquiv d.modulus d.coprime_totient
-          (Multiplicative.ofAdd ((Multiplicative.toAdd p_s.1).val : ZMod d.modulus),
-            p_s.2 ^ d.modulus ^ (s - 1))
-        = Paillier.oneAddPowHom d.modulus
-            (Multiplicative.ofAdd ((Multiplicative.toAdd p_s.1).val : ZMod d.modulus)) *
-          Paillier.powSelfHom d.modulus (p_s.2 ^ d.modulus ^ (s - 1)) := rfl
-      _ = ZMod.unitsMap hdvd2 (unitsEquivS d s p_s) := by
-          rw [unitsEquivS_apply, map_mul, h1, h2]
-      _ = ZMod.unitsMap hdvd2 (liftMod2 d s y) := by rw [MulEquiv.apply_symm_apply]
-      _ = y := unitsMap_liftMod2 d hs y
-      _ = Paillier.unitsEquiv d.modulus d.coprime_totient p_1 :=
-          (MulEquiv.apply_symm_apply _ _).symm
+    rw [MulEquiv.apply_symm_apply, ← unitsMap_liftMod2 d hs y]
+    conv_rhs => rw [← (unitsEquivS d s).apply_symm_apply (liftMod2 d s y)]
+    change Paillier.oneAddPowHom d.modulus _ * Paillier.powSelfHom d.modulus _ = _
+    rw [unitsEquivS_apply, map_mul, h1, h2]
+    rfl
   have hp := (Paillier.unitsEquiv d.modulus d.coprime_totient).injective heq
   refine ⟨?_, congrArg Prod.snd hp⟩
-  have hf := congrArg (fun z => (Multiplicative.toAdd z.1).val) hp
-  simpa only [toAdd_ofAdd, ZMod.val_natCast] using hf
+  simpa only [toAdd_ofAdd, ZMod.val_natCast] using
+    congrArg (fun z => (Multiplicative.toAdd z.1).val) hp
 
 /-- Exact unit-group lift corresponding to the arithmetic inside `sdcrToDcr`. -/
 private def liftStep (d : Desc) (s j : ℕ)
@@ -756,7 +651,6 @@ private theorem liftStep_eq_unitsEquivS (d : Desc) {s j : ℕ} (hj : j < s)
       (Multiplicative.ofAdd ((((Multiplicative.toAdd p_1.1).val +
         d.modulus * (q + w).val) * d.modulus ^ j : ℕ) : ZMod (d.modulus ^ s)),
         powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm p_1.2)) := by
-  have hs : 1 ≤ s := by omega
   have : NeZero (d.modulus ^ s) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
   have : NeZero (d.modulus ^ (s - (j + 1))) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
   set p_s := (unitsEquivS d s).symm (liftMod2 d s y)
@@ -764,58 +658,87 @@ private theorem liftStep_eq_unitsEquivS (d : Desc) {s j : ℕ} (hj : j < s)
   set a := (Multiplicative.toAdd p_s.1).val
   set b := a / d.modulus
   set q : ZMod (d.modulus ^ (s - (j + 1))) := (b : ZMod (d.modulus ^ (s - (j + 1))))
-  obtain ⟨ha_mod, hb_pow⟩ := symm_unitsEquivS_liftMod2 d hs y
-  have hb_eq : p_s.2 = (powUnitEquiv d (s - 1)).symm p_1.2 := by
-    apply (powUnitEquiv d (s - 1)).injective
-    simpa only [MulEquiv.apply_symm_apply, powUnitEquiv_apply] using hb_pow
+  obtain ⟨ha_mod, hb_pow⟩ := symm_unitsEquivS_liftMod2 d (by omega : 1 ≤ s) y
+  have hb_eq : p_s.2 = (powUnitEquiv d (s - 1)).symm p_1.2 :=
+    (powUnitEquiv d (s - 1)).injective <| by
+      simpa only [MulEquiv.apply_symm_apply, powUnitEquiv_apply] using hb_pow
   have hlift : liftMod2 d s y = unitsEquivS d s p_s := (MulEquiv.apply_symm_apply _ _).symm
   have hone : oneAddPowHom d.modulus s
       (Multiplicative.ofAdd ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s))) =
       unitsEquivS d s (Multiplicative.ofAdd ((w.val * d.modulus ^ (j + 1) : ℕ) :
         ZMod (d.modulus ^ s)), 1) := by
     rw [unitsEquivS_apply, map_one, mul_one]
-  have hfst_pow : (p_s ^ d.modulus ^ j).1 = p_s.1 ^ d.modulus ^ j :=
-    map_pow (MonoidHom.fst _ _) p_s (d.modulus ^ j)
-  have hsnd_pow : (p_s ^ d.modulus ^ j).2 = p_s.2 ^ d.modulus ^ j :=
-    map_pow (MonoidHom.snd _ _) p_s (d.modulus ^ j)
   rw [liftStep, hlift, hone, ← map_pow, ← map_mul]
   congr 1
   refine Prod.ext ?_ ?_
   · apply Multiplicative.toAdd.injective
+    have hfst_pow : (p_s ^ d.modulus ^ j).1 = p_s.1 ^ d.modulus ^ j :=
+      map_pow (MonoidHom.fst _ _) p_s (d.modulus ^ j)
     simp only [Prod.fst_mul, hfst_pow, toAdd_mul, toAdd_pow, toAdd_ofAdd, nsmul_eq_mul]
     have hmul_mod : (((q + w).val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)) =
         (((b + w.val) * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)) := by
-      have hqw : (q + w).val = (b + w.val) % d.modulus ^ (s - (j + 1)) := by
-        simp only [q, ZMod.val_add, ZMod.val_natCast, Nat.mod_add_mod]
-      rw [hqw, ZMod.natCast_eq_natCast_iff]
+      rw [show (q + w).val = (b + w.val) % d.modulus ^ (s - (j + 1)) by
+        simp only [q, ZMod.val_add, ZMod.val_natCast, Nat.mod_add_mod], ZMod.natCast_eq_natCast_iff]
       have hmul := (Nat.mod_modEq (b + w.val) (d.modulus ^ (s - (j + 1)))).mul_right'
         (d.modulus ^ (j + 1))
       rwa [← pow_add, show s - (j + 1) + (j + 1) = s by omega] at hmul
     have hdiv_add : a = (Multiplicative.toAdd p_1.1).val + d.modulus * b := by
       change a = (Multiplicative.toAdd p_1.1).val + d.modulus * (a / d.modulus)
       rw [← ha_mod, Nat.mod_add_div]
-    calc ((d.modulus ^ j : ℕ) : ZMod (d.modulus ^ s)) * Multiplicative.toAdd p_s.1 +
-            ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s))
-        = (d.modulus ^ j : ZMod (d.modulus ^ s)) * (a : ZMod (d.modulus ^ s)) +
-            ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)) := by
-          rw [Nat.cast_pow, ZMod.natCast_zmod_val]
-      _ = ((((Multiplicative.toAdd p_1.1).val + d.modulus * b) * d.modulus ^ j +
-            w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)) := by
-          rw [hdiv_add]; push_cast; ring
-      _ = (((Multiplicative.toAdd p_1.1).val * d.modulus ^ j : ℕ) : ZMod (d.modulus ^ s)) +
-            (((b + w.val) * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)) := by
-          rw [pow_succ']; push_cast; ring
-      _ = (((Multiplicative.toAdd p_1.1).val * d.modulus ^ j : ℕ) : ZMod (d.modulus ^ s)) +
-            (((q + w).val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)) := by
-          rw [hmul_mod]
-      _ = ((((Multiplicative.toAdd p_1.1).val + d.modulus * (q + w).val) * d.modulus ^ j : ℕ) :
-            ZMod (d.modulus ^ s)) := by
-          rw [pow_succ']; push_cast; ring
-  · simp only [Prod.snd_mul, hsnd_pow, mul_one, powUnitEquiv_apply, hb_eq]
+    have hlin (t : ℕ) : ((Multiplicative.toAdd p_1.1).val + d.modulus * t) * d.modulus ^ j =
+        (Multiplicative.toAdd p_1.1).val * d.modulus ^ j + t * d.modulus ^ (j + 1) := by
+      rw [pow_succ']
+      ring
+    conv_lhs => rw [← ZMod.natCast_zmod_val (Multiplicative.toAdd p_s.1)]
+    rw [← Nat.cast_mul, ← Nat.cast_add, mul_comm (d.modulus ^ j) a, hdiv_add, hlin b, add_assoc,
+      ← add_mul, Nat.cast_add, ← hmul_mod, ← Nat.cast_add, ← hlin (q + w).val]
+  · have hsnd_pow : (p_s ^ d.modulus ^ j).2 = p_s.2 ^ d.modulus ^ j :=
+      map_pow (MonoidHom.snd _ _) p_s (d.modulus ^ j)
+    simp only [Prod.snd_mul, hsnd_pow, mul_one, powUnitEquiv_apply, hb_eq]
 
 /-- The real DCR challenge distribution on `(ZMod (d.modulus ^ 2))ˣ`: `s ^ N` for uniform `s`. -/
 private noncomputable def dcrRealUnitPMF (d : Desc) : PMF (ZMod (d.modulus ^ 2))ˣ :=
   (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).map (· ^ d.modulus)
+
+/-- Shared world lift: for any law `μ` on the low base-`N` digit `a₀ : ZMod N`, pairing `a₀ ← μ`
+with a uniform unit `b₁` modulo `N` via `Paillier.unitsEquiv` and applying `liftStep d s j` with
+uniform high digits `w` produces `(a₀ + N * w) * N ^ j` paired with a uniform unit `u`. -/
+private theorem bind_paillierLaw_liftStep (d : Desc) {s j : ℕ} (hj : j < s)
+    (μ : PMF (ZMod d.modulus)) :
+    (μ.bind fun a₀ =>
+      (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun b₁ =>
+        (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).map fun w =>
+          liftStep d s j
+            (Paillier.unitsEquiv d.modulus d.coprime_totient (Multiplicative.ofAdd a₀, b₁)) w) =
+    μ.bind fun a₀ =>
+      (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).bind fun w =>
+        (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u =>
+          unitsEquivS d s
+            (Multiplicative.ofAdd (((a₀.val + d.modulus * w.val) * d.modulus ^ j : ℕ) :
+              ZMod (d.modulus ^ s)), u) := by
+  have : NeZero (d.modulus ^ (s - (j + 1))) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
+  refine congrArg (PMF.bind μ) (funext fun a₀ => ?_)
+  have hinner (b₁ : (ZMod d.modulus)ˣ) :
+      (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).map (fun w =>
+          liftStep d s j
+            (Paillier.unitsEquiv d.modulus d.coprime_totient (Multiplicative.ofAdd a₀, b₁)) w) =
+        (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).map fun w =>
+          unitsEquivS d s
+            (Multiplicative.ofAdd (((a₀.val + d.modulus * w.val) * d.modulus ^ j : ℕ) :
+              ZMod (d.modulus ^ s)),
+              powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm b₁)) := by
+    let y := Paillier.unitsEquiv d.modulus d.coprime_totient (Multiplicative.ofAdd a₀, b₁)
+    set q : ZMod (d.modulus ^ (s - (j + 1))) :=
+      (((Multiplicative.toAdd ((unitsEquivS d s).symm (liftMod2 d s y)).1).val / d.modulus : ℕ) :
+        ZMod (d.modulus ^ (s - (j + 1))))
+    relabel_uniform (Equiv.addLeft q) with w
+    rw [liftStep_eq_unitsEquivS d hj y w]
+    simp only [y, MulEquiv.symm_apply_apply, toAdd_ofAdd, Equiv.coe_addLeft]
+    rfl
+  simp_rw [hinner, ← PMF.bind_pure_comp, Function.comp_def]
+  rw [PMF.bind_comm]
+  refine congrArg (PMF.bind _) (funext fun w => ?_)
+  relabel_uniform ((powUnitEquiv d (s - 1)).symm.trans (powUnitEquiv d j)).toEquiv
 
 /-- In the real DCR world, `liftStep d s j y w` with uniform `w` has the exact law
 `hybridUnitPMF d s (j + 1)`. -/
@@ -825,68 +748,29 @@ private theorem bind_dcrReal_liftStep (d : Desc) {s j : ℕ} (hj : j < s) :
       hybridUnitPMF d s (j + 1) := by
   have : NeZero (d.modulus ^ (s - (j + 1))) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
   have hreal : dcrRealUnitPMF d =
-      (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map (Paillier.powSelfHom d.modulus) := by
+      (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun b₁ =>
+        Paillier.unitsEquiv d.modulus d.coprime_totient (Multiplicative.ofAdd 0, b₁) := by
     rw [dcrRealUnitPMF, ← Probability.PMF.uniformOfFintype_map_monoidHom
       (ZMod.unitsMap (dvd_pow_self d.modulus two_ne_zero)) (ZMod.unitsMap_surjective _),
       PMF.map_comp]
-    exact congrArg (PMF.map · _) (funext fun r => (Paillier.powSelfHom_unitsMap d.modulus r).symm)
+    refine congrArg (PMF.map · _) (funext fun r => ?_)
+    change r ^ d.modulus =
+      Paillier.oneAddPowHom d.modulus 1 *
+        Paillier.powSelfHom d.modulus (ZMod.unitsMap (dvd_pow_self d.modulus two_ne_zero) r)
+    rw [map_one, one_mul, Paillier.powSelfHom_unitsMap]
   rw [hreal, PMF.bind_map]
-  simp only [Function.comp_def]
-  have hinner (r : (ZMod d.modulus)ˣ) :
-      (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).map
-          (fun w => liftStep d s j (Paillier.powSelfHom d.modulus r) w) =
-        (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).map fun w =>
-          unitsEquivS d s
-            (Multiplicative.ofAdd ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)),
-              powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm r)) := by
-    have hp1 : (Paillier.unitsEquiv d.modulus d.coprime_totient).symm
-        (Paillier.powSelfHom d.modulus r) = (1, r) := by
-      apply (Paillier.unitsEquiv d.modulus d.coprime_totient).injective
-      rw [MulEquiv.apply_symm_apply]
-      change Paillier.powSelfHom d.modulus r =
-        Paillier.oneAddPowHom d.modulus 1 * Paillier.powSelfHom d.modulus r
-      rw [map_one, one_mul]
-    set q : ZMod (d.modulus ^ (s - (j + 1))) :=
-      (((Multiplicative.toAdd ((unitsEquivS d s).symm
-        (liftMod2 d s (Paillier.powSelfHom d.modulus r))).1).val / d.modulus : ℕ) :
-        ZMod (d.modulus ^ (s - (j + 1))))
-    conv_rhs => rw [← Probability.PMF.uniformOfFintype_map_equiv (Equiv.addLeft q), PMF.map_comp]
-    refine congrArg (PMF.map · _) (funext fun w => ?_)
-    rw [liftStep_eq_unitsEquivS d hj (Paillier.powSelfHom d.modulus r) w]
-    simp only [hp1, toAdd_one, ZMod.val_zero, zero_add, Function.comp_apply, Equiv.coe_addLeft]
-    have hmul : d.modulus * (q + w).val * d.modulus ^ j = (q + w).val * d.modulus ^ (j + 1) := by
-      rw [pow_succ']; ring
-    exact congrArg (fun k : ℕ => unitsEquivS d s
-      (Multiplicative.ofAdd (k : ZMod (d.modulus ^ s)),
-        powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm r))) hmul
-  simp_rw [hinner]
-  have hcomm : ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun r =>
+  refine (PMF.pure_bind (0 : ZMod d.modulus) fun a₀ =>
+    (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun b₁ =>
       (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).map fun w =>
-        unitsEquivS d s
-          (Multiplicative.ofAdd ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)),
-            powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm r))) =
-      (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).bind fun w =>
-        (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun r =>
-          unitsEquivS d s
-            (Multiplicative.ofAdd ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)),
-              powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm r)) := by
-    simp only [← PMF.bind_pure_comp, Function.comp_def]
-    exact PMF.bind_comm _ _ _
-  rw [hcomm]
-  have hrelabel (w : ZMod (d.modulus ^ (s - (j + 1)))) :
-      (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map (fun r =>
-          unitsEquivS d s
-            (Multiplicative.ofAdd ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)),
-              powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm r))) =
-        (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u =>
-          unitsEquivS d s
-            (Multiplicative.ofAdd ((w.val * d.modulus ^ (j + 1) : ℕ) : ZMod (d.modulus ^ s)),
-              u) := by
-    let e := ((powUnitEquiv d (s - 1)).symm.trans (powUnitEquiv d j)).toEquiv
-    conv_rhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-    rfl
-  simp_rw [hrelabel]
-  rfl
+        liftStep d s j
+          (Paillier.unitsEquiv d.modulus d.coprime_totient (Multiplicative.ofAdd a₀, b₁)) w
+    ).symm.trans ?_
+  rw [bind_paillierLaw_liftStep d hj (PMF.pure 0), PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun w => ?_)
+  have hmul : (0 + d.modulus * w.val) * d.modulus ^ j = w.val * d.modulus ^ (j + 1) := by
+    rw [pow_succ']
+    ring
+  simp only [ZMod.val_zero, hmul]
 
 /-- In the random DCR world, `liftStep d s j y w` with uniform `w` has the exact law
 `hybridUnitPMF d s j`. -/
@@ -900,81 +784,23 @@ private theorem bind_dcrRandom_liftStep (d : Desc) {s j : ℕ} (hj : j < s) :
     (Equiv.prodCongr Multiplicative.ofAdd (Equiv.refl _)).trans
       (Paillier.unitsEquiv d.modulus d.coprime_totient).toEquiv
   rw [← Probability.PMF.uniformOfFintype_map_equiv e1, PMF.bind_map,
-    ← Probability.PMF.uniformOfFintype_prod]
-  simp only [PMF.bind_bind, ← PMF.bind_pure_comp, Function.comp_def, PMF.pure_bind]
-  have hinner (a₀ : ZMod d.modulus) (b₁ : (ZMod d.modulus)ˣ) :
-      ((PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).bind fun w =>
-          PMF.pure (liftStep d s j (e1 (a₀, b₁)) w)) =
-        (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).bind fun w =>
-          PMF.pure (unitsEquivS d s
-            (Multiplicative.ofAdd (((a₀.val + d.modulus * w.val) * d.modulus ^ j : ℕ) :
-              ZMod (d.modulus ^ s)),
-              powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm b₁))) := by
-    have hp1 : (Paillier.unitsEquiv d.modulus d.coprime_totient).symm (e1 (a₀, b₁)) =
-        (Multiplicative.ofAdd a₀, b₁) := by
-      simp [e1]
-    set q : ZMod (d.modulus ^ (s - (j + 1))) :=
-      (((Multiplicative.toAdd ((unitsEquivS d s).symm
-        (liftMod2 d s (e1 (a₀, b₁)))).1).val / d.modulus : ℕ) :
-        ZMod (d.modulus ^ (s - (j + 1))))
-    conv_rhs =>
-      rw [← Probability.PMF.uniformOfFintype_map_equiv (Equiv.addLeft q), PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun w => ?_)
-    rw [liftStep_eq_unitsEquivS d hj (e1 (a₀, b₁)) w]
-    simp only [hp1, toAdd_ofAdd, Function.comp_apply, Equiv.coe_addLeft]
-    rfl
-  simp_rw [hinner]
-  have hstep1 : ((PMF.uniformOfFintype (ZMod d.modulus)).bind fun a₀ =>
-      (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind fun b₁ =>
-        (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).bind fun w =>
-          PMF.pure (unitsEquivS d s
-            (Multiplicative.ofAdd (((a₀.val + d.modulus * w.val) * d.modulus ^ j : ℕ) :
-              ZMod (d.modulus ^ s)),
-              powUnitEquiv d j ((powUnitEquiv d (s - 1)).symm b₁)))) =
-      (PMF.uniformOfFintype (ZMod d.modulus)).bind fun a₀ =>
-        (PMF.uniformOfFintype (ZMod (d.modulus ^ (s - (j + 1))))).bind fun w =>
-          (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u =>
-            unitsEquivS d s
-              (Multiplicative.ofAdd (((a₀.val + d.modulus * w.val) * d.modulus ^ j : ℕ) :
-                ZMod (d.modulus ^ s)), u) := by
-    refine congrArg (PMF.bind _) (funext fun a₀ => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun w => ?_)
-    let e := ((powUnitEquiv d (s - 1)).symm.trans (powUnitEquiv d j)).toEquiv
-    conv_rhs =>
-      rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp, ← PMF.bind_pure_comp]
-    rfl
-  rw [hstep1, hybridUnitPMF_eq d (k := s - (j + 1) + 1) (by omega)]
-  rw [← Probability.PMF.uniformOfFintype_map_equiv (digitPackEquiv d.modulus (s - (j + 1))),
-    PMF.bind_map, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun a₀ => ?_)
-  simp only [← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-  refine congrArg (PMF.bind _) (funext fun w => ?_)
-  have hlt : a₀.val + d.modulus * w.val < d.modulus ^ (s - (j + 1) + 1) := by
-    have h1 : a₀.val < d.modulus := ZMod.val_lt a₀
-    have h2 : w.val + 1 ≤ d.modulus ^ (s - (j + 1)) := ZMod.val_lt w
+    ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+  simp only [PMF.bind_map, Function.comp_def, e1, Equiv.trans_apply,
+    Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply]
+  simp_rw [show ∀ x, (Paillier.unitsEquiv d.modulus d.coprime_totient).toEquiv x =
+    Paillier.unitsEquiv d.modulus d.coprime_totient x from fun _ => rfl]
+  rw [bind_paillierLaw_liftStep d hj (PMF.uniformOfFintype (ZMod d.modulus)),
+    hybridUnitPMF_eq d (k := s - (j + 1) + 1) (by omega)]
+  relabel_uniform (digitPackEquiv d.modulus (s - (j + 1))) with p
+  have hlt : p.1.val + d.modulus * p.2.val < d.modulus ^ (s - (j + 1) + 1) := by
+    have h1 : p.1.val < d.modulus := ZMod.val_lt p.1
+    have h2 : p.2.val + 1 ≤ d.modulus ^ (s - (j + 1)) := ZMod.val_lt p.2
     rw [pow_succ']
     nlinarith
-  have hval : (digitPackEquiv d.modulus (s - (j + 1)) (a₀, w)).val =
-      a₀.val + d.modulus * w.val := by
-    change ((a₀.val + d.modulus * w.val : ℕ) : ZMod (d.modulus ^ (s - (j + 1) + 1))).val = _
+  have hval : (digitPackEquiv d.modulus (s - (j + 1)) p).val = p.1.val + d.modulus * p.2.val := by
+    change ((p.1.val + d.modulus * p.2.val : ℕ) : ZMod (d.modulus ^ (s - (j + 1) + 1))).val = _
     rw [ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
   simp only [hval]
-
-/-- Replacing `sampleModNat (n + |K|) K` by exact uniform `ZMod K` changes the advantage of any
-continuation by at most `1 / 2 ^ n`. -/
-private theorem advantage_sampleModNat_zmod_le (K n : ℕ) [NeZero K] (f : ℕ → Game) :
-    Game.advantage
-      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat K).length) K)).bind f)
-      ((PMF.uniformOfFintype (ZMod K)).bind fun w => f w.val) ≤
-      1 / 2 ^ n := by
-  have h1 := Game.advantage_bind_sampleModNat_fin_le (n + (encNat K).length) K f
-  rw [Probability.PMF.uniformOfFintype_fin_bind] at h1
-  refine h1.trans ?_
-  rw [encNat_apply, Nat.size_eq_bits_len, div_le_div_iff₀ (by positivity) (by positivity),
-    one_mul, pow_add, mul_comm ((2 : ℝ≥0) ^ n)]
-  gcongr
-  exact_mod_cast (Nat.lt_size_self K).le
 
 /-- The `j`-th hybrid game over `setup` at fixed expansion value `s₀`. -/
 private noncomputable def hybridGame (setup : ℕ → PMF Desc) (s₀ : ℕ)
@@ -1017,60 +843,47 @@ private theorem advantage_dcrWorld_sdcrToDcr_le (setup : ℕ → PMF Desc) (s : 
       ((ProbComp.eval (ProbComp.sampleUniformInterval (s n) n)).bind fun j? =>
         j?.elim (PMF.pure false) fun j => hybridGame setup (s n) D n (j + shift)) ≤
       1 / 2 ^ n := by
-  have hcomm : ((setup n).bind fun d => (unitLaw d).bind fun y =>
+  let run (d : Desc) (j w : ℕ) : Game :=
+    (unitLaw d).bind fun y =>
+      ProbComp.eval (D n (d.modulus,
+        powMod (d.modulus ^ (s n + 1)) (y : ZMod (d.modulus ^ 2)).val (d.modulus ^ j) *
+          powMod (d.modulus ^ (s n + 1)) (1 + d.modulus) (w * d.modulus ^ (j + 1)) %
+            d.modulus ^ (s n + 1)))
+  let sampled (d : Desc) (j : ℕ) : Game :=
+    (ProbComp.eval (ProbComp.sampleModNat
+      (n + (encNat (d.modulus ^ (s n - (j + 1)))).length)
+      (d.modulus ^ (s n - (j + 1))))).bind (run d j)
+  have hinner (d : Desc) :
+      ((unitLaw d).bind fun y =>
         ProbComp.eval (sdcrToDcr s D n (d.modulus, (y : ZMod (d.modulus ^ 2)).val))) =
       (ProbComp.eval (ProbComp.sampleUniformInterval (s n) n)).bind fun j? =>
-        if j?.isSome then
-          let j := j?.getD 0
-          (setup n).bind fun d =>
-            (ProbComp.eval (ProbComp.sampleModNat
-              (n + (encNat (d.modulus ^ (s n - (j + 1)))).length)
-              (d.modulus ^ (s n - (j + 1))))).bind fun w =>
-              (unitLaw d).bind fun y =>
-                ProbComp.eval (D n (d.modulus,
-                  powMod (d.modulus ^ (s n + 1)) (y : ZMod (d.modulus ^ 2)).val (d.modulus ^ j) *
-                    powMod (d.modulus ^ (s n + 1)) (1 + d.modulus) (w * d.modulus ^ (j + 1)) %
-                      d.modulus ^ (s n + 1)))
-        else
-          PMF.pure false := by
-    have hinner (d : Desc) :
-        ((unitLaw d).bind fun y =>
-          ProbComp.eval (sdcrToDcr s D n (d.modulus, (y : ZMod (d.modulus ^ 2)).val))) =
-        (ProbComp.eval (ProbComp.sampleUniformInterval (s n) n)).bind fun j? =>
-          if j?.isSome then
-            let j := j?.getD 0
-            (ProbComp.eval (ProbComp.sampleModNat
-              (n + (encNat (d.modulus ^ (s n - (j + 1)))).length)
-              (d.modulus ^ (s n - (j + 1))))).bind fun w =>
-              (unitLaw d).bind fun y =>
-                ProbComp.eval (D n (d.modulus,
-                  powMod (d.modulus ^ (s n + 1)) (y : ZMod (d.modulus ^ 2)).val (d.modulus ^ j) *
-                    powMod (d.modulus ^ (s n + 1)) (1 + d.modulus) (w * d.modulus ^ (j + 1)) %
-                      d.modulus ^ (s n + 1)))
-          else
-            PMF.pure false := by
-      unfold sdcrToDcr
-      simp only [ProbComp.eval_bind]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun j? => ?_)
-      cases j? with
-      | none => simp [PMF.bind_const]
-      | some j =>
-        simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, ProbComp.eval_bind]
-        rw [PMF.bind_comm]
-    simp_rw [hinner]
+        j?.elim (PMF.pure false) (sampled d) := by
+    unfold sdcrToDcr
+    simp only [ProbComp.eval_bind]
     rw [PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun j? => ?_)
     cases j? with
     | none => simp [PMF.bind_const]
-    | some j => simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
+    | some j =>
+      simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, Option.elim_some,
+        ProbComp.eval_bind, sampled, run]
+      exact PMF.bind_comm _ _ _
+  have hcomm :
+      ((setup n).bind fun d => (unitLaw d).bind fun y =>
+        ProbComp.eval (sdcrToDcr s D n (d.modulus, (y : ZMod (d.modulus ^ 2)).val))) =
+      (ProbComp.eval (ProbComp.sampleUniformInterval (s n) n)).bind fun j? =>
+        j?.elim (PMF.pure false) fun j => (setup n).bind (sampled · j) := by
+    simp_rw [hinner]
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun j? => ?_)
+    cases j? <;> simp [PMF.bind_const]
   rw [hcomm]
   refine Game.advantage_bind_le_of_support _ _ _ fun j? hj? => ?_
   cases j? with
   | none => simp
   | some j =>
     have hj : j < s n := ProbComp.lt_of_mem_support_sampleUniformInterval hj?
-    simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, Option.elim_some, hybridGame]
+    simp only [Option.elim_some, hybridGame]
     refine Game.advantage_bind_le_of_support _ _ _ fun d _ => ?_
     have : NeZero (d.modulus ^ (s n - (j + 1))) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
     rw [← hlift d hj, PMF.bind_bind]
@@ -1079,28 +892,11 @@ private theorem advantage_dcrWorld_sdcrToDcr_le (setup : ℕ → PMF Desc) (s : 
           (fun w => liftStep d (s n) j y w)).bind fun u =>
           ProbComp.eval (D n (d.modulus, (u : ZMod (d.modulus ^ (s n + 1))).val))) =
         (PMF.uniformOfFintype (ZMod (d.modulus ^ (s n - (j + 1))))).bind fun w =>
-          (unitLaw d).bind fun y =>
-            ProbComp.eval (D n (d.modulus,
-              powMod (d.modulus ^ (s n + 1)) (y : ZMod (d.modulus ^ 2)).val (d.modulus ^ j) *
-                powMod (d.modulus ^ (s n + 1)) (1 + d.modulus) (w.val * d.modulus ^ (j + 1)) %
-                  d.modulus ^ (s n + 1))) := by
+          run d j w.val := by
       simp_rw [PMF.bind_map, Function.comp_def, ← sdcrToDcr_arith_eq_liftStep]
       exact PMF.bind_comm _ _ _
     rw [hrew]
-    exact advantage_sampleModNat_zmod_le (d.modulus ^ (s n - (j + 1))) n _
-
-private theorem advantage_four_nnreal {g0 g1 gReal gRand : Game} {e : ℝ≥0}
-    (h0 : Game.advantage gRand g0 ≤ e) (h1 : Game.advantage gReal g1 ≤ e) :
-    Game.advantage g0 g1 ≤ Game.advantage gReal gRand + 2 * e := by
-  have ht1 := Game.advantage_triangle g0 gRand g1
-  have ht2 := Game.advantage_triangle gRand gReal g1
-  rw [Game.advantage_comm g0 gRand] at ht1
-  rw [Game.advantage_comm gRand gReal] at ht2
-  calc Game.advantage g0 g1
-      ≤ Game.advantage gRand g0 + (Game.advantage gReal gRand + Game.advantage gReal g1) :=
-        ht1.trans (add_le_add le_rfl ht2)
-    _ ≤ e + (Game.advantage gReal gRand + e) := add_le_add h0 (add_le_add le_rfl h1)
-    _ = Game.advantage gReal gRand + 2 * e := by ring
+    exact Game.advantage_sampleModNat_zmod_le (d.modulus ^ (s n - (j + 1))) n (run d j)
 
 /-- Concrete hybrid bound reducing word-level generalized `s`-DCR to standard `DCR`:
 the `s`-DCR advantage of `D` at parameter `n` is at most `s n` times the standard DCR advantage of
@@ -1113,33 +909,39 @@ theorem advantage_sDcrWord_le_dcr (setup : ℕ → PMF Desc) (s : ℕ → ℕ)
       (2 * s n + 1 : ℝ≥0) / 2 ^ n := by
   rw [Game.advantage_comm, ← hybridGame_zero setup s D n, ← hybridGame_self setup s D n]
   have hhyb := Game.advantage_hybrid_interval_le (s n) n (hybridGame setup (s n) D n)
-  have h0 : Game.advantage (dcrRandomGame setup (sdcrToDcr s D) n)
+  have h0 : Game.advantage
       ((ProbComp.eval (ProbComp.sampleUniformInterval (s n) n)).bind fun j? =>
-        j?.elim (PMF.pure false) (hybridGame setup (s n) D n)) ≤ 1 / 2 ^ n := by
+        j?.elim (PMF.pure false) (hybridGame setup (s n) D n))
+      (dcrRandomGame setup (sdcrToDcr s D) n) ≤ 1 / 2 ^ n := by
+    rw [Game.advantage_comm]
     have h := advantage_dcrWorld_sdcrToDcr_le setup s D n 0
       (fun d => PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ)
       (fun d _ hj => by simpa only [Nat.add_zero] using bind_dcrRandom_liftStep d hj)
     simpa only [dcrRandomGame, Game.withSetup, dcrRandomExperiment, ProbComp.eval_bind,
       ProbComp.eval_uniform, Nat.add_zero] using h
-  have h1 : Game.advantage (dcrRealGame setup (sdcrToDcr s D) n)
+  have h1 : Game.advantage
       ((ProbComp.eval (ProbComp.sampleUniformInterval (s n) n)).bind fun j? =>
-        j?.elim (PMF.pure false) fun j => hybridGame setup (s n) D n (j + 1)) ≤ 1 / 2 ^ n := by
+        j?.elim (PMF.pure false) fun j => hybridGame setup (s n) D n (j + 1))
+      (dcrRealGame setup (sdcrToDcr s D) n) ≤ 1 / 2 ^ n := by
+    rw [Game.advantage_comm]
     have h := advantage_dcrWorld_sdcrToDcr_le setup s D n 1 dcrRealUnitPMF
       (fun d _ hj => bind_dcrReal_liftStep d hj)
     simpa only [dcrRealGame, Game.withSetup, dcrRealExperiment, dcrRealUnitPMF, PMF.bind_map,
       Function.comp_def, ProbComp.eval_bind, ProbComp.eval_uniform] using h
-  have havg := advantage_four_nnreal h0 h1
+  have havg := Game.advantage_four_hop_le h0 h1
+  rw [Game.advantage_comm (dcrRandomGame setup (sdcrToDcr s D) n)] at havg
   refine hhyb.trans ?_
   calc (s n : ℝ≥0) * Game.advantage _ _ + ((2 : ℝ≥0) ^ n)⁻¹
-      ≤ (s n : ℝ≥0) * (Game.advantage (dcrRealGame setup (sdcrToDcr s D) n)
-          (dcrRandomGame setup (sdcrToDcr s D) n) + 2 * (1 / 2 ^ n)) + ((2 : ℝ≥0) ^ n)⁻¹ :=
+      ≤ (s n : ℝ≥0) * (1 / 2 ^ n + Game.advantage (dcrRealGame setup (sdcrToDcr s D) n)
+          (dcrRandomGame setup (sdcrToDcr s D) n) + 1 / 2 ^ n) + ((2 : ℝ≥0) ^ n)⁻¹ :=
         add_le_add (mul_le_mul_of_nonneg_left havg zero_le) le_rfl
     _ = (s n : ℝ≥0) * Game.advantage (dcrRealGame setup (sdcrToDcr s D) n)
           (dcrRandomGame setup (sdcrToDcr s D) n) + (2 * s n + 1 : ℝ≥0) / 2 ^ n := by
         rw [div_eq_mul_inv, div_eq_mul_inv]
         ring
 
-/-- **Standard `DCR` implies generalized `s`-DCR** (after Damgård and Jurik, PKC 2001): for every
+/-- **Step toward the generalized `s`-DCR reduction from standard `DCR`** (after Damgård and Jurik,
+PKC 2001; primary-source theorem-level verification is tracked in `#5293`): for every
 polynomial-time unary expansion schedule `s : ℕ → ℕ`, if `DCR setup` holds, then `sDcrWordRealGame`
 and `sDcrWordRandomGame` are indistinguishable against all uniform strict-PPT distinguishers. -/
 theorem DCR.indistinguishable_sDcrWord {s : ℕ → ℕ}
@@ -1312,10 +1114,12 @@ theorem advantage_gameOn_le_sDcrWord_of_closeTo
     advantage_publicKeyGameOn_sDcrWordRealGame_le (s := s) hsize adversary true, hclose_hop true]
 
 /-- **Step toward Damgård–Jurik IND-CPA security under `DCR` via `CloseTo`** (after Damgård and
-Jurik, PKC 2001): for every polynomial-time unary expansion schedule `s : ℕ → ℕ`, if a key
-generator's public-key marginal is within negligible statistical distance (`CloseTo`) of a
-balanced-modulus law `setup` whose primes have at least `n` bits, and standard `DCR` holds relative
-to `setup`, then `(keyGen, encrypt s)` satisfies `Encryption.INDCPAOn (validMessages s) encNat`. -/
+Jurik, PKC 2001; closing the remaining decryption-efficiency, concrete-generator, and
+primary-source registration gaps is tracked in `#5293`): for every polynomial-time unary expansion
+schedule `s : ℕ → ℕ`, if a key generator's public-key marginal is within negligible statistical
+distance (`CloseTo`) of a balanced-modulus law `setup` whose primes have at least `n` bits, and
+standard `DCR` holds relative to `setup`, then `(keyGen, encrypt s)` satisfies
+`Encryption.INDCPAOn (validMessages s) encNat`. -/
 theorem DCR.indcpaOn_of_closeTo
     {s : ℕ → ℕ} (hs : ComputableInPolyTime s encUnary encUnary)
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -1333,11 +1137,13 @@ theorem DCR.indcpaOn_of_closeTo
   negligible using fun n =>
     advantage_gameOn_le_sDcrWord_of_closeTo (hclose n) (hsize n) adversary
 
-/-- **Damgård–Jurik encryption is IND-CPA secure under standard `DCR`** (after Damgård and Jurik,
-PKC 2001): for every polynomial-time unary expansion schedule `s : ℕ → ℕ` (including every constant
-`s₀ : ℕ` via `ComputableInPolyTime.const s₀`) and every balanced-modulus generator `gen` whose
-primes have at least `n` bits (`hsize`), if `DCR` holds relative to `gen`, then
-`(Paillier.keyGen gen, encrypt s)` satisfies `Encryption.INDCPAOn (validMessages s) encNat`. -/
+/-- **Step toward Damgård–Jurik IND-CPA security under standard `DCR`** (after Damgård and Jurik,
+PKC 2001; closing the remaining decryption-efficiency, concrete-generator, and primary-source
+registration gaps is tracked in `#5293`): for every polynomial-time unary expansion schedule
+`s : ℕ → ℕ` (including every constant `s₀ : ℕ` via `ComputableInPolyTime.const s₀`) and every
+balanced-modulus generator `gen` whose primes have at least `n` bits (`hsize`), if `DCR` holds
+relative to `gen`, then `(Paillier.keyGen gen, encrypt s)` satisfies
+`Encryption.INDCPAOn (validMessages s) encNat`. -/
 theorem DCR.indcpaOn_damgardJurik
     {s : ℕ → ℕ} (hs : ComputableInPolyTime s encUnary encUnary)
     {gen : ℕ → ProbComp Desc}
