@@ -17,8 +17,6 @@ import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Tactic.SumRing
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Monotone Span Program Rank Lower Bounds, Connectivity Separation, and Submodular Rank Ceiling
@@ -86,8 +84,6 @@ ratio are outside the scope of this module.
 
 ## Main definitions
 
-* `Cslib.Circuits.MonotoneSpanProgram.size`: total row count `∑ i, P.rowDim i` of a monotone span
-  program.
 * `Cslib.Circuits.MonotoneSpanProgram.witnessMatrix`: witness matrix for a Boolean predicate `g`,
   retaining `(u, v)` with `g (x u) = true ∧ g (y v) = false`.
 * `Cslib.Circuits.MonotoneSpanProgram.posWitnessSlice`,
@@ -140,12 +136,7 @@ open scoped Matrix
 
 namespace Cslib.Circuits.MonotoneSpanProgram
 
-/-! ### Size, witness matrices, and slices -/
-
-/-- The size of a monotone span program `P` over a finite party set: the total number of matrix
-rows `∑ i, P.rowDim i` ([Gal2001]; [Jukna2012]). -/
-@[expose] def size {F Party : Type*} [Fintype Party] (P : MonotoneSpanProgram F Party) : ℕ :=
-  ∑ i : Party, P.rowDim i
+/-! ### Witness matrices and slices -/
 
 /-- The witness matrix of a Boolean predicate `g : Finset Party → Bool` on `A : Matrix U V F`:
 retains `(u, v)` when `g (x u) = true` and `g (y v) = false`, and zeros all other entries. -/

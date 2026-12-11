@@ -13,7 +13,7 @@ public import Mathlib.Data.Fintype.Card
 
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
-import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
