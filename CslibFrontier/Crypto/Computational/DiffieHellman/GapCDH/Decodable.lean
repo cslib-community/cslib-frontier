@@ -170,12 +170,12 @@ def tableRep (d : F.Desc) {m : ℕ}
 /-! ### Query-by-query and table simulation -/
 
 private theorem eval_run_findSomeM?_eq_find? (d : F.Desc) (y : ZMod (F.order d))
-    (select : DHKEMSimEntry → WordOracleComp Unit (Option (List Bool)))
+    (select : DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool)))
     (pred : DHKEMSimEntry → Bool) (extract : DHKEMSimEntry → List Bool)
-    (hsel : ∀ e, ProbComp.eval ((select e).run fun req => pure (F.ddhWordOracle d y req.2)) =
+    (hsel : ∀ e, ProbComp.eval ((select e).run fun req => pure (F.ddhFunctionOracle d y req.2)) =
       PMF.pure (if pred e then some (extract e) else none))
     (t : List DHKEMSimEntry) :
-    ProbComp.eval ((t.findSomeM? select).run fun req => pure (F.ddhWordOracle d y req.2)) =
+    ProbComp.eval ((t.findSomeM? select).run fun req => pure (F.ddhFunctionOracle d y req.2)) =
       PMF.pure ((t.find? pred).map extract) := by
   induction t with
   | nil => simp [List.findSomeM?_nil]
@@ -297,7 +297,7 @@ private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
             (ProbComp.uniform (BitString (keyLen n))) cStar))
         (F.routeToTypedQuery d op w)).run table)).map (fun p => (p.1, F.tableRep d p.2)) =
       ProbComp.eval (((F.simWordHandler keyLen n d (F.encode d cStar) (op, w)
-        (F.tableRep d table))).run fun req => pure (F.ddhWordOracle d y req.2)) := by
+        (F.tableRep d table))).run fun req => pure (F.ddhFunctionOracle d y req.2)) := by
   cases op with
   | hash =>
     simp only [routeToTypedQuery, simWordHandler]
@@ -310,7 +310,7 @@ private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
         PrimeOrderGroupFamily.lowerHandler, F.toPrimeOrderGroupFamily.runDDH_simHandler_hash,
         simLookupWord, ProbOracleComp.run_bind, ProbComp.eval_bind]
       have hsel (e) : ProbComp.eval
-          ((hashSelectWord (F.encode d z) e).run fun req => pure (F.ddhWordOracle d y req.2)) =
+          ((hashSelectWord (F.encode d z) e).run fun req => pure (F.ddhFunctionOracle d y req.2)) =
           PMF.pure (if (if e.isDecaps then F.ddhOraclePred d y e.elem (F.encode d z)
             else e.elem == F.encode d z) then some e.key else none) := by
         by_cases hd : e.isDecaps <;> simp [hashSelectWord, hd]
@@ -337,7 +337,8 @@ private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
       · simp only [hc, ↓reduceIte, ProbOracleComp.run_map, ProbComp.eval_map, simLookupWord,
           ProbOracleComp.run_bind, ProbComp.eval_bind]
         have hsel (e) : ProbComp.eval
-            ((decapsSelectWord (F.encode d C) e).run fun req => pure (F.ddhWordOracle d y req.2)) =
+            ((decapsSelectWord (F.encode d C) e).run fun req => pure
+                (F.ddhFunctionOracle d y req.2)) =
             PMF.pure (if (if e.isDecaps then e.elem == F.encode d C
               else F.ddhOraclePred d y (F.encode d C) e.elem) then some e.key else none) := by
           by_cases hd : e.isDecaps <;> simp [decapsSelectWord, hd]
@@ -353,7 +354,7 @@ private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
 private theorem eval_run_extractDHWord (d : F.Desc) {m : ℕ} (y : ZMod (F.order d))
     (cStar : F.Carrier d) (table : F.toPrimeOrderGroupFamily.SimTable d (BitString m)) :
     ProbComp.eval ((F.extractDHWord d (F.encode d cStar) (F.tableRep d table)).run
-        fun req => pure (F.ddhWordOracle d y req.2)) =
+        fun req => pure (F.ddhFunctionOracle d y req.2)) =
       (F.toPrimeOrderGroupFamily.runDDH d y
         (F.toPrimeOrderGroupFamily.extractDH d cStar table)).map (F.encode d) := by
   induction table with
@@ -371,7 +372,7 @@ private theorem eval_run_extractDHWord (d : F.Desc) {m : ℕ} (y : ZMod (F.order
 /-! ### Saved-coin replay equalities and Theorem 12.22 -/
 
 private theorem replay_runWith_eq (keyLen : ℕ → ℕ)
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
     (c deg : ℕ)
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
@@ -418,7 +419,7 @@ private theorem replay_runWith_eq (keyLen : ℕ → ℕ)
 `H` and the random key, build the challenge, and run the adversary against
 `dhKEMCCAWordAnswer`. Shared by the ideal game and the fair-coin sampling comparison. -/
 private noncomputable def dhKEMCCAWordGameGivenExps (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ)
+    (adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ)
     (d : F.Desc) (x y : ZMod (F.order d)) : Game :=
   letI : Fintype (F.Carrier d) := F.fintypeCarrier d
   (Probability.PMF.pi fun _ : F.Carrier d =>
@@ -434,7 +435,7 @@ private noncomputable def dhKEMCCAWordGameGivenExps (keyLen : ℕ → ℕ)
 and group `d`, drawing `x, y : ZMod (F.order d)` from `PMF.uniformOfFintype` rather than
 `sampleExp`; intermediate step toward `dhKEMCCAWordGameAt`. -/
 private noncomputable def dhKEMCCAWordIdealGameAt (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ)
+    (adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ)
     (d : F.Desc) : Game :=
   (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y =>
@@ -444,11 +445,11 @@ private noncomputable def dhKEMCCAWordIdealGameAt (keyLen : ℕ → ℕ)
 encapsulation exponents from `PMF.uniformOfFintype (ZMod (F.order d))`; intermediate step toward
 `dhKEMCCAWordGame`. -/
 private noncomputable def dhKEMCCAWordIdealGame (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ) : Game :=
+    (adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ) : Game :=
   (setup n).bind (F.dhKEMCCAWordIdealGameAt keyLen adversary bit n)
 
 private theorem dhKEMCCAWordIdealGameAt_eq_savedCoin (keyLen : ℕ → ℕ)
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
     (c deg : ℕ)
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
@@ -501,11 +502,11 @@ private theorem dhKEMCCAWordIdealGameAt_eq_savedCoin (keyLen : ℕ → ℕ)
   pmf_swap
 
 /-- **Exact reduction equality** on every encoded Gap-CDH challenge `(a • g, b • g)`: running
-`dhKEMToGapCDHWord` against `ddhWordOracle d b` has the exact `PMF` law of drawing saved coins from
-`BitString.uniformList (dhKEMCoinBudget ...)` and encoding the output of the typed reduction
+`dhKEMToGapCDHWord` against `ddhFunctionOracle d b` has the exact `PMF` law of drawing saved coins
+from `BitString.uniformList (dhKEMCoinBudget ...)` and encoding the output of the typed reduction
 `PrimeOrderGroupFamily.dhKEMToGapCDH` on `savedCoinDHKEMAdversary`. -/
 theorem eval_run_dhKEMToGapCDHWord_eq (keyLen : ℕ → ℕ)
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
     (c deg : ℕ)
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
@@ -519,7 +520,7 @@ theorem eval_run_dhKEMToGapCDHWord_eq (keyLen : ℕ → ℕ)
     ProbComp.eval
         ((F.dhKEMToGapCDHWord keyLen adversary
           ⟨n, d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)⟩).run
-          fun req => pure (F.ddhWordOracle d b req.2)) =
+          fun req => pure (F.ddhFunctionOracle d b req.2)) =
       (BitString.uniformList (F.dhKEMCoinBudget keyLen c deg n d)).bind fun coins =>
         (F.toPrimeOrderGroupFamily.runDDH d b
           (F.toPrimeOrderGroupFamily.dhKEMToGapCDH d
@@ -545,7 +546,8 @@ theorem eval_run_dhKEMToGapCDHWord_eq (keyLen : ℕ → ℕ)
           (a • F.generator d)))
       (fun req st =>
         OracleComp.evalWith
-          (OracleComp.sumHandler ProbComp.unifOracle fun r => PMF.pure (F.ddhWordOracle d b r.2))
+          (OracleComp.sumHandler ProbComp.unifOracle fun r => PMF.pure
+              (F.ddhFunctionOracle d b r.2))
           (F.simWordHandler keyLen n d (F.encode d (a • F.generator d)) req st))
       (fun op w table => by
         simpa only [StateT.run, runWith_norm, pmf_norm] using
@@ -562,7 +564,7 @@ theorem eval_run_dhKEMToGapCDHWord_eq (keyLen : ℕ → ℕ)
 experiment of `dhKEMToGapCDHWord` equals the `setup n`- and coin-averaged typed `gapCDHGame` of
 `PrimeOrderGroupFamily.dhKEMToGapCDH` on `savedCoinDHKEMAdversary`. -/
 theorem gapCDHWordGame_dhKEMToGapCDHWord_eq (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control DHKEMOp)
     (c deg : ℕ)
     (hrun : ∀ (x : ℕ × List Bool) (Store : Type)
@@ -592,7 +594,7 @@ theorem gapCDHWordGame_dhKEMToGapCDHWord_eq (setup : ℕ → PMF F.Desc) (keyLen
 IND-CCA advantage of every uniform strict oracle-PPT adversary `adversary` is at most the Gap-CDH
 success probability of `dhKEMToGapCDHWord`. Consumed by `advantage_dhKEMCCAWordGame_le`. -/
 private theorem advantage_dhKEMCCAWordIdealGame_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     (hA : IsOraclePPT encBool adversary) (n : ℕ) :
     Game.advantage (F.dhKEMCCAWordIdealGame setup keyLen adversary true n)
         (F.dhKEMCCAWordIdealGame setup keyLen adversary false n) ≤
@@ -623,7 +625,7 @@ private theorem advantage_dhKEMCCAWordIdealGame_le (setup : ℕ → PMF F.Desc) 
   rwa [ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] at hadv_d
 
 private theorem advantage_dhKEMCCAWordGame_ideal_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ) :
+    (adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool) (bit : Bool) (n : ℕ) :
     Game.advantage (F.dhKEMCCAWordGame setup keyLen adversary bit n)
         (F.dhKEMCCAWordIdealGame setup keyLen adversary bit n) ≤
       2 / 2 ^ n := by
@@ -644,7 +646,7 @@ private theorem advantage_dhKEMCCAWordGame_ideal_le (setup : ℕ → PMF F.Desc)
     | hash => rfl
     | decaps =>
       dsimp only [dhKEMCCAWordAnswer]
-      rw [F.run_dhKEMDecapsWordOracle, map_pure]
+      rw [F.run_dhKEMDecapsFunctionOracle, map_pure]
       split_ifs <;> rfl
   rw [hprob]
   exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d
@@ -656,7 +658,7 @@ parameter `n`, the fair-coin word-level ROM IND-CCA advantage is at most the Gap
 probability of `dhKEMToGapCDHWord` plus the `4 / 2 ^ n` exponent-sampling loss (`2 / 2 ^ n` in each
 of the real-key and random-key worlds). -/
 theorem advantage_dhKEMCCAWordGame_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
-    {adversary : ℕ → List Bool → WordOracleComp DHKEMOp Bool}
+    {adversary : ℕ → List Bool → FunctionOracleComp DHKEMOp Bool}
     (hA : IsOraclePPT encBool adversary) (n : ℕ) :
     Game.advantage (F.dhKEMCCAWordGame setup keyLen adversary true n)
         (F.dhKEMCCAWordGame setup keyLen adversary false n) ≤
@@ -681,7 +683,7 @@ Model and deviations from [KatzLindell2020], Theorem 12.22:
   `PrimeOrderGroupFamily.sampleExp` (within statistical distance `1 / 2 ^ n` of uniform on
   `ZMod (F.order d)`), incurring the negligible `4 / 2 ^ n` additive loss in
   `advantage_dhKEMCCAWordGame_le`.
-* Decapsulation (`dhKEMDecapsWordOracle`) validates canonical group membership via `F.isElem`,
+* Decapsulation (`dhKEMDecapsFunctionOracle`) validates canonical group membership via `F.isElem`,
   rejecting non-group words with `none` (encoded as `[]` alongside `c = cStar`) as in the
   ciphertext-validation remark of Construction 12.23 (pp. 435–436); hash queries outside
   `Set.range (F.encode d)` return `[]`.

@@ -313,7 +313,7 @@ private theorem card_pow_eq_one_mul_le {n s d : ℕ} [NeZero n] (hdn : d.Coprime
     (Fintype.card_le_of_injective _ hinj).trans_eq (ZMod.card_units_eq_totient n)
   calc n ^ s * Fintype.card { y : (ZMod (n ^ (s + 1)))ˣ // y ^ d = 1 }
       ≤ n ^ s * n.totient := Nat.mul_le_mul_left _ hcard
-    _ = (n ^ (s + 1)).totient := (Nat.totient_pow_succ n s).symm
+    _ = (n ^ (s + 1)).totient := (Cslib.ForMathlib.Nat.totient_pow_succ n s).symm
     _ = Fintype.card (ZMod (n ^ (s + 1)))ˣ := (ZMod.card_units_eq_totient _).symm
 
 private theorem sDcrRealGame_totient_eq_pure_true (n s d : ℕ → ℕ) [∀ k, NeZero (n k)] {k : ℕ}

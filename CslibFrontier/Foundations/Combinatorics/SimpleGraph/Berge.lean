@@ -230,7 +230,7 @@ matchings (Mathlib's lemma allows the second matching to live in a different gra
 theorem IsMatching.isAlternating_symmDiff (hM : M.IsMatching) (hM' : M'.IsMatching) :
     (M.spanningCoe ∆ M'.spanningCoe).IsAlternating M.spanningCoe := by
   intro v w w' hww' hvw hvw'
-  rw [SimpleGraph.symmDiff_adj] at hvw hvw'
+  rw [Cslib.ForMathlib.SimpleGraph.symmDiff_adj] at hvw hvw'
   simp only [spanningCoe_adj] at hvw hvw' ⊢
   constructor
   · intro h h'
@@ -249,7 +249,8 @@ theorem IsMatching.exists_neighborSet_symmDiff_eq_singleton (hM' : M'.IsMatching
     ∃ b, (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = {b} := by
   obtain ⟨b, hb, hb'⟩ := hM' hx'
   refine ⟨b, Set.ext fun y => ?_⟩
-  rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj, Set.mem_singleton_iff]
+  rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj,
+    Set.mem_singleton_iff]
   simp only [spanningCoe_adj]
   constructor
   · rintro (⟨h, -⟩ | ⟨h, -⟩)
@@ -274,7 +275,7 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
       ext y
       have h₁ : M.Adj x y ↔ y = a := ⟨ha' y, by rintro rfl; exact ha⟩
       have h₂ : M'.Adj x y ↔ y = b := ⟨hb' y, by rintro rfl; exact hb⟩
-      rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj]
+      rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj]
       simp only [spanningCoe_adj, h₁, h₂]
       split_ifs with hab
       · subst hab; simp
@@ -291,7 +292,7 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
   · exact Or.inr ⟨hx', hx⟩
   · have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = ∅ :=
       Set.eq_empty_of_forall_notMem fun y h => by
-        rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj] at h
+        rw [SimpleGraph.mem_neighborSet, Cslib.ForMathlib.SimpleGraph.symmDiff_adj] at h
         simp only [spanningCoe_adj] at h
         exact h.elim (fun h => hx (M.edge_vert h.1)) fun h => hx' (M'.edge_vert h.1)
     simp [hN] at hodd

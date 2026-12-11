@@ -267,8 +267,8 @@ private theorem reaches_scanCode_dom (hC : Correct n C w) {b k : ℕ}
     (hk : k < n ^ d) (r : List ℕ) (h4 : r.getD 4 0 = k) (h0' : r.getD 0 0 = n)
     (hl : r.length = regs.length) (hB' : ∀ x ∈ r, x ≤ B) :
     ∃ (res : Bool) (regs₂ : List ℕ), (res = true ↔ I.InDomain e n k) ∧
-      P.ReachesOut w (P.Active B) (b + 4, r)
-        (if res then b + 4 + d + codeLength I.domain else b + 3, regs₂) [] ∧
+      P.ReachesOut w (P.Active B) ⟨b + 4, r⟩
+        ⟨if res then b + 4 + d + codeLength I.domain else b + 3, regs₂⟩ [] ∧
       regs₂.length = regs.length ∧ (∀ x < 8, regs₂.getD x 0 = r.getD x 0) ∧
       ∀ x ∈ regs₂, x ≤ B := by
   classical
@@ -303,7 +303,7 @@ private theorem reachesOut_scanCode_step (hC : Correct n C w) {b : ℕ}
     (k : ℕ) (hk : k < n ^ d) (r : List ℕ)
     (hinv : r.getD 4 0 = k ∧ r.getD 0 0 = n ∧ r.getD 3 0 = I.domainRank e n k ∧
       r.length = regs.length ∧ ∀ x ∈ r, x ≤ B) :
-    ∃ r', P.ReachesOut w (P.Active B) (b + 4, r) (b + 3, r')
+    ∃ r', P.ReachesOut w (P.Active B) ⟨b + 4, r⟩ ⟨b + 3, r'⟩
         (if I.InDomain e n k then [true, true] else []) ∧
       r'.getD 4 0 = k ∧ (∀ x ∈ r', x ≤ B) ∧
       (r'.set 4 (k + 1)).getD 4 0 = k + 1 ∧ (r'.set 4 (k + 1)).getD 0 0 = n ∧
@@ -350,8 +350,8 @@ private theorem reachesOut_scanCode (hC : Correct n C w) {b : ℕ}
     (hP : P.CodeAt b (scanCode C v' e I b))
     (hnB : n ≤ B) (hNB : n ^ d ≤ B) (regs : List ℕ) (h0 : regs.getD 0 0 = n)
     (hlen : base v' d + boundDepth I.domain ≤ regs.length) (hB : ∀ r ∈ regs, r ≤ B) :
-    ∃ regs', P.ReachesOut w (P.Active B) (b, regs)
-      (b + d + codeLength I.domain + 8, regs')
+    ∃ regs', P.ReachesOut w (P.Active B) ⟨b, regs⟩
+      ⟨b + d + codeLength I.domain + 8, regs'⟩
       (Cslib.Encoding.delimit (List.replicate (modelCard I e n) true)) ∧
       regs'.length = regs.length ∧ regs'.getD 0 0 = n ∧
       regs'.getD 3 0 = modelCard I e n ∧ ∀ r ∈ regs', r ≤ B := by
@@ -450,9 +450,9 @@ private theorem reaches_unrankCode_dom (hC : Correct n C w) {m A r u : ℕ} (hm 
       rs.getD x 0 = regs.getD x 0)
     (hB' : ∀ x ∈ rs, x ≤ B) :
     ∃ (res : Bool) (regs₂ : List ℕ), (res = true ↔ I.InDomain e n u) ∧
-      P.Reaches w (P.Running B) (A + 3, rs)
-        (if res then A + 3 + d + codeLength I.domain
-          else A + 3 + d + codeLength I.domain + 2, regs₂) ∧
+      P.Reaches w (P.Running B) ⟨A + 3, rs⟩
+        ⟨if res then A + 3 + d + codeLength I.domain
+          else A + 3 + d + codeLength I.domain + 2, regs₂⟩ ∧
       regs₂.length = regs.length ∧ regs₂.getD 4 0 = u ∧
       regs₂.getD 5 0 = I.domainRank e n u ∧ regs₂.getD 7 0 = r ∧
       (∀ i : ι, regs₂.getD (tupleReg d m (e i)) 0 = ((tupleEquiv e).symm ⟨u, huN⟩ i : ℕ)) ∧
@@ -504,7 +504,7 @@ private theorem reaches_unrankCode_step (hC : Correct n C w) {m A r u₀ u : ℕ
     (hkeep : ∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
       rs.getD x 0 = regs.getD x 0)
     (hB' : ∀ x ∈ rs, x ≤ B) :
-    ∃ rs', P.Reaches w (P.Running B) (A + 3, rs) (A + 3, rs') ∧
+    ∃ rs', P.Reaches w (P.Running B) ⟨A + 3, rs⟩ ⟨A + 3, rs'⟩ ∧
       rs'.getD 4 0 = u + 1 ∧ rs'.getD 5 0 = I.domainRank e n (u + 1) ∧
       rs'.getD 7 0 = r ∧ rs'.length = regs.length ∧
       (∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
@@ -560,7 +560,7 @@ private theorem reaches_unrankCode_loop (hC : Correct n C w) {m A r u₀ : ℕ} 
     (hB₅ : ∀ x ∈ ((regs.set 7 r).set 4 0).set 5 0, x ≤ B)
     (hu₀ : I.InDomain e n u₀) (hru₀ : I.domainRank e n u₀ = r) :
     ∀ u ≤ u₀, ∃ rs, P.Reaches w (P.Running B)
-      (A + 3, ((regs.set 7 r).set 4 0).set 5 0) (A + 3, rs) ∧
+      ⟨A + 3, ((regs.set 7 r).set 4 0).set 5 0⟩ ⟨A + 3, rs⟩ ∧
       rs.getD 4 0 = u ∧ rs.getD 5 0 = I.domainRank e n u ∧ rs.getD 7 0 = r ∧
       rs.length = regs.length ∧
       (∀ x < base v' d, x ≠ 4 → x ≠ 5 → x ≠ 7 → (∀ i < d, x ≠ tupleReg d m i) →
@@ -596,8 +596,8 @@ private theorem reaches_unrankCode (hC : Correct n C w) {m A t : ℕ} (hm : m �
     (h3 : regs.getD 3 0 = modelCard I e n) (h6 : regs.getD 6 0 = t)
     (hpos : 0 < modelCard I e n)
     (hlen : base v' d + boundDepth I.domain ≤ regs.length) (hB : ∀ r ∈ regs, r ≤ B) :
-    ∃ regs', P.Reaches w (P.Running B) (A, regs)
-      (A + d + codeLength I.domain + 6, regs') ∧ regs'.length = regs.length ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨A, regs⟩
+      ⟨A + d + codeLength I.domain + 6, regs'⟩ ∧ regs'.length = regs.length ∧
       (∀ i : ι, regs'.getD (tupleReg d m (e i)) 0 =
         (((rankEquiv I e n).symm
           ⟨t / modelCard I e n ^ m % modelCard I e n, Nat.mod_lt _ hpos⟩).val i : ℕ)) ∧
@@ -726,7 +726,7 @@ private theorem reaches_unranks (hC : Correct n C w) (j : Fin v'.count) {b t : �
     (h0' : rs.getD 0 0 = n) (h3' : rs.getD 3 0 = modelCard I e n) (hl : rs.length = regs.length)
     (hB' : ∀ x ∈ rs, x ≤ B) :
     ∀ m (hmk : m ≤ (v'.symbol j).1), ∃ rs', P.Reaches w (P.Running B)
-      (b + 3, rs) (b + 3 + (d + codeLength I.domain + 6) * m, rs') ∧ rs'.length = regs.length ∧
+      ⟨b + 3, rs⟩ ⟨b + 3 + (d + codeLength I.domain + 6) * m, rs'⟩ ∧ rs'.length = regs.length ∧
       rs'.getD 0 0 = n ∧ rs'.getD 3 0 = modelCard I e n ∧ rs'.getD 6 0 = t ∧ (∀ x ∈ rs', x ≤ B) ∧
       ∀ m' (hm' : m' < m) (i : ι), rs'.getD (tupleReg d m' (e i)) 0 =
         (((rankEquiv I e n).symm
@@ -788,7 +788,7 @@ private theorem reachesOut_relTableCode_step (hC : Correct n C w) (j : Fin v'.co
     (t : ℕ) (ht : t < modelCard I e n ^ (v'.symbol j).1) (rs : List ℕ)
     (hinv : rs.getD 6 0 = t ∧ rs.getD 0 0 = n ∧ rs.getD 3 0 = modelCard I e n ∧
       rs.length = regs.length ∧ ∀ x ∈ rs, x ≤ B) :
-    ∃ rs₂, P.ReachesOut w (P.Active B) (b + 3, rs) (b + 2, rs₂)
+    ∃ rs₂, P.ReachesOut w (P.Active B) ⟨b + 3, rs⟩ ⟨b + 2, rs₂⟩
         [true, if h : t < modelCard I e n ^ (v'.symbol j).1 then
           decide (RelMap (v'.symbol j).2 ((rankEquiv I e n).symm ∘ finFunctionFinEquiv.symm ⟨t, h⟩))
         else false] ∧
@@ -839,8 +839,8 @@ private theorem reachesOut_relTableCode (hC : Correct n C w) (j : Fin v'.count) 
     (hlenD : base v' d + boundDepth I.domain ≤ regs.length)
     (hlenR : base v' d + boundDepth (I.rel (v'.symbol j).2) ≤ regs.length)
     (hB : ∀ r ∈ regs, r ≤ B) :
-    ∃ regs', P.ReachesOut w (P.Active B) (b, regs)
-      (b + tableLength v' d I j, regs')
+    ∃ regs', P.ReachesOut w (P.Active B) ⟨b, regs⟩
+      ⟨b + tableLength v' d I j, regs'⟩
       (Cslib.Encoding.delimit (
         Vocabulary.relTable (I.Model (Fin n)) (rankEquiv I e n) (v'.symbol j))) ∧
       regs'.length = regs.length ∧ regs'.getD 0 0 = n ∧
@@ -878,8 +878,8 @@ private theorem reachesOut_tablesCode (hC : Correct n C w) (hnB : n ≤ B) (hNB 
       base v' d + boundDepth I.domain ≤ regs.length →
       (∀ j ∈ js, base v' d + boundDepth (I.rel (v'.symbol j).2) ≤ regs.length) →
       (∀ r ∈ regs, r ≤ B) →
-      ∃ regs', P.ReachesOut w (P.Active B) (b, regs)
-        (b + (js.map (tableLength v' d I)).sum, regs')
+      ∃ regs', P.ReachesOut w (P.Active B) ⟨b, regs⟩
+        ⟨b + (js.map (tableLength v' d I)).sum, regs'⟩
         (js.flatMap fun j => Cslib.Encoding.delimit (
           Vocabulary.relTable (I.Model (Fin n)) (rankEquiv I e n) (v'.symbol j))) ∧
         regs'.length = regs.length ∧ regs'.getD 0 0 = n ∧
@@ -983,15 +983,15 @@ private theorem reachesOut_program_admissible (a : EncodedStructure) (ha : v.Wel
     (hpow : ∀ k ≤ exponent v v' d, a.1 ^ k ≤ B) (hnB : a.1 ≤ B) (hNB : a.1 ^ d ≤ B)
     (rs : List ℕ)
     (hshapeRun : (program v C v' d e I).Reaches (encStructure a)
-      ((program v C v' d e I).Running B) (0, List.replicate (program v C v' d e I).registers 0)
-      (guardLabel v, rs))
+      ((program v C v' d e I).Running B) ⟨0, List.replicate (program v C v' d e I).registers 0⟩
+      ⟨guardLabel v, rs⟩)
     (hlen : rs.length = (program v C v' d e I).registers)
     (h0 : rs.getD 0 0 = a.1) (hB : ∀ r ∈ rs, r ≤ B) :
-    ∃ (c' : ℕ × List ℕ) (o₁ o₂ : List Bool),
+    ∃ (c' : Config) (o₁ o₂ : List Bool),
       (program v C v' d e I).ReachesOut (encStructure a) ((program v C v' d e I).Active B)
-        (0, List.replicate (program v C v' d e I).registers 0) c' o₁ ∧
-      (program v C v' d e I).instr c'.1 = .halt o₂ ∧
-      encStructure (I.encodedMapWith C v' e a) = o₁ ++ o₂ ∧ ∀ r ∈ c'.2, r ≤ B := by
+        ⟨0, List.replicate (program v C v' d e I).registers 0⟩ c' o₁ ∧
+      (program v C v' d e I).instr c'.label = .halt o₂ ∧
+      encStructure (I.encodedMapWith C v' e a) = o₁ ++ o₂ ∧ ∀ r ∈ c'.regs, r ≤ B := by
   classical
   let P := program v C v' d e I
   let _ := C.expand hn (v.decode a)
@@ -1001,11 +1001,11 @@ private theorem reachesOut_program_admissible (a : EncodedStructure) (ha : v.Wel
   have hlenR (j : Fin v'.count) : base v' d + boundDepth (I.rel (v'.symbol j).2) ≤ P.registers :=
     Nat.add_le_add_left ((Finset.le_sup (f := fun j => boundDepth (I.rel (v'.symbol j).2))
       (Finset.mem_univ j)).trans (le_max_right _ _)) _
-  have hcheck : P.Reaches (encStructure a) (P.Running B) (guardLabel v, rs) (scanStart v, rs) := by
+  have hcheck : P.Reaches (encStructure a) (P.Running B) ⟨guardLabel v, rs⟩ ⟨scanStart v, rs⟩ := by
     cp_step [h0]
   obtain ⟨rs₁, hscanRun, hlen₁, h0₁, h3₁, hB₁⟩ := reachesOut_scanCode (C.atomic_correct ha hn)
     hscan hnB hNB rs h0 (by rw [hlen]; exact hlenD) hB
-  change P.ReachesOut _ _ _ (tablesStart v d I, rs₁) _ at hscanRun
+  change P.ReachesOut _ _ _ ⟨tablesStart v d I, rs₁⟩ _ at hscanRun
   have hTB (j : Fin v'.count) : modelCard I e a.1 ^ (v'.symbol j).1 ≤ B := by
     calc modelCard I e a.1 ^ (v'.symbol j).1 ≤ (a.1 ^ d) ^ (v'.symbol j).1 :=
           Nat.pow_le_pow_left modelCard_le_pow _
@@ -1017,7 +1017,7 @@ private theorem reachesOut_program_admissible (a : EncodedStructure) (ha : v.Wel
   obtain ⟨rs₂, htablesRun, _, _, _, hB₂⟩ := reachesOut_tablesCode (C.atomic_correct ha hn) hnB
     hNB (List.finRange v'.count) _ rs₁ htables (fun j _ => hTB j) h0₁ h3₁
     (by rw [hlen₁, hlen]; exact hlenD) (fun j _ => by rw [hlen₁, hlen]; exact hlenR j) hB₁
-  refine ⟨(haltLabel v v' d I, rs₂), _, [], hshapeRun.reachesOut.trans
+  refine ⟨⟨haltLabel v v' d I, rs₂⟩, _, [], hshapeRun.reachesOut.trans
     (hcheck.reachesOut.trans (hscanRun.trans htablesRun)), hhalt', ?_, hB₂⟩
   rw [I.encodedMapWith_of_admissible C v' e ha hn]
   simp only [List.nil_append, List.append_nil, encStructure_eq, Vocabulary.encode]
@@ -1057,14 +1057,14 @@ theorem computableInLogSpace_encodedMapWith :
     exact reachesOut_program_admissible I C v' e a h.1 h.2 hpow hnB (hpow d hdE) rs hshapeRun
       (by rw [hlen, List.length_replicate]) (h0 h.1) hB
   · have hrej : P.Reaches (encStructure a) (P.Running B)
-        (0, List.replicate P.registers 0) (haltLabel v v' d I + 1, rs) := by
+        ⟨0, List.replicate P.registers 0⟩ ⟨haltLabel v v' d I + 1, rs⟩ := by
       by_cases ha : v.WellFormed a
       · have hn : ¬ C.minCard ≤ a.1 := fun hn => h ⟨ha, hn⟩
         rw [ite_eq_left ha] at hshapeRun
         exact hshapeRun.trans (by cp_step [h0 ha])
       · rwa [ite_eq_right ha] at hshapeRun
     obtain ⟨hrun, hhalt⟩ := reachesOut_rejectCode (w := encStructure a) hreject rs hB
-    refine ⟨(_, rs), _, [], hrej.reachesOut.trans hrun, hhalt, ?_, hB⟩
+    refine ⟨⟨_, rs⟩, _, [], hrej.reachesOut.trans hrun, hhalt, ?_, hB⟩
     rw [I.encodedMapWith_of_not_admissible C v' e h]
     simpa only [List.nil_append, List.append_nil] using encStructure_reject (v' := v')
 

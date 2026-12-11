@@ -2022,7 +2022,7 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
       have hβ_le_real : ((β.sum (fun _ c => c) : ℕ) : ℝ) ≤ (ℓ : ℝ) := by exact_mod_cast hβ_le
       nlinarith
     have hev0 := congrArg (fun p => Polynomial.eval (α i₀) p) hg_zero
-    rw [Polynomial.eval_zero, MvPolynomial.eval_polynomial_aeval] at hev0
+    rw [Polynomial.eval_zero, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval] at hev0
     change MvPolynomial.eval (lagrangeCurveMerger α x (α i₀)) (mvHasseDeriv β P) = 0 at hev0
     rwa [eval_lagrangeCurveMerger_node, hx_i0] at hev0
 

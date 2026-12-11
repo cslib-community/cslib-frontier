@@ -167,7 +167,7 @@ private theorem evaluator_hybrid_pointPermute_core
     {family : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))} {P : ℕ → ℕ}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (red : ℕ → PrvSimAdversary ValidCircuit (ReductionState (PointPermute.scheme family)))
     (realG idealG : ℕ → Game)
@@ -211,7 +211,7 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_pointPermute_of_reduction
     {family : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))} {P : ℕ → ℕ}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (oneSidedFamily (PointPermute.scheme family)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
@@ -250,7 +250,7 @@ theorem indistinguishableWithin_yao_hybrid_pointPermute_of_reduction
     {family : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (PointPermute.scheme family))} {P : ℕ → ℕ}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (Yao.family (PointPermute.scheme family)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
@@ -282,7 +282,7 @@ private theorem evaluator_hybrid_halfGates_core
     {hash : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (red : ℕ → PrvSimAdversary XorAndCircuit (ReductionState (HalfGates.scheme hash)))
     (realG idealG : ℕ → Game)
@@ -328,7 +328,7 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_halfGates_of_reduction
     {hash : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (oneSidedFamily (HalfGates.scheme hash)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
@@ -368,7 +368,7 @@ theorem indistinguishableWithin_yao_hybrid_halfGates_of_reduction
     {hash : List Bool → List Bool → List Bool}
     {samp : ℕ → ProbComp (Yao.Params (HalfGates.scheme hash))}
     {SrcRes TgtRes : Type*}
-    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → WordOracleComp Unit Bool) → Prop}
+    {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
       ℕ → TgtRes → Environment (Yao.family (HalfGates.scheme hash)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}

@@ -189,7 +189,7 @@ theorem not_oneTimeCiphertextIntegrity_constForgeExtension (E : SymmetricCipher)
 
 private noncomputable def simConstForgeHandler (oneTime : Bool) (n ctBound : ℕ)
     (decBound : ℕ → List Bool → ℕ) (req : Bool × List Bool) :
-    StateT Bool (WordOracleComp Bool) (List Bool) :=
+    StateT Bool (FunctionOracleComp Bool) (List Bool) :=
   fun already =>
     if req.1 then
       if req.2 == [true] then
