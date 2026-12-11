@@ -762,8 +762,9 @@ theorem IsShmyrevKKT.isEquilibrium {M : LinearFisherMarket I G} {b : I → G →
     have hterm : ∀ g : G, shmyrevPrice b g * (b i g / shmyrevPrice b g) = b i g := fun g =>
       mul_div_cancel₀ _ (hkkt.price_pos g).ne'
     rw [Finset.sum_congr rfl fun g _ => hterm g, hkkt.mem.2.1 i]
-  refine ⟨fun g => (hkkt.price_pos g).le, fun i => ?_, fun g => (hclear g).le,
-    fun g => by simp [hclear g]⟩
+  refine ⟨fun g => (hkkt.price_pos g).le, fun i => ?_,
+    fun g => by rw [toFisherMarket_supply]; exact (hclear g).le,
+    fun g => by simp [toFisherMarket_supply, hclear g]⟩
   rw [FisherMarket.mem_demandSet, toFisherMarket_utility, toFisherMarket_budget]
   by_cases hns : ∃ g : G, 0 < M.utility i g
   · refine (mem_demandSet_linearUtility_iff (M.utility_nonneg i) (M.budget_nonneg i)
@@ -771,6 +772,7 @@ theorem IsShmyrevKKT.isEquilibrium {M : LinearFisherMarket I G} {b : I → G →
     have hb_pos : 0 < b i g := by
       by_contra! hle
       have hb0 : b i g = 0 := le_antisymm hle (hkkt.mem.1 i g)
+      dsimp only at hpos
       rw [hb0, zero_div] at hpos
       exact lt_irrefl 0 hpos
     exact hkkt.bangPerBuck_le i g hb_pos g'
@@ -1112,8 +1114,8 @@ noncomputable def toBidSpace (b : I → G → ℝ) : EuclideanSpace ℝ (I × G)
 omit [Fintype I] [Fintype G] in
 theorem toBidSpace_apply (b : I → G → ℝ) (p : I × G) :
     toBidSpace b p = b p.1 p.2 := by
-  dsimp only [toBidSpace]
-  simp only [WithLp.ofLp_toLp]
+  unfold toBidSpace
+  rfl
 
 /-- Project a vector in `EuclideanSpace ℝ (I × G)` back to a bid matrix `I → G → ℝ`. -/
 def ofBidSpace (v : EuclideanSpace ℝ (I × G)) (i : I) (g : G) : ℝ :=
@@ -1167,8 +1169,8 @@ noncomputable def bidNegEntropyGrad (v : EuclideanSpace ℝ (I × G)) :
 omit [Fintype I] [Fintype G] in
 theorem bidNegEntropyGrad_apply (v : EuclideanSpace ℝ (I × G)) (p : I × G) :
     bidNegEntropyGrad v p = Real.log (v p) + 1 := by
-  dsimp only [bidNegEntropyGrad]
-  simp only [WithLp.ofLp_toLp]
+  unfold bidNegEntropyGrad
+  rfl
 
 private noncomputable def shmyrevObjectiveEuc (M : LinearFisherMarket I G)
     (v : EuclideanSpace ℝ (I × G)) : ℝ :=
@@ -1186,8 +1188,8 @@ theorem shmyrevGradEuc_apply (M : LinearFisherMarket I G)
     (v : EuclideanSpace ℝ (I × G)) (p : I × G) :
     shmyrevGradEuc M v p =
       1 + Real.log (shmyrevPrice (ofBidSpace v) p.2) - Real.log (M.utility p.1 p.2) := by
-  dsimp only [shmyrevGradEuc]
-  simp only [WithLp.ofLp_toLp]
+  unfold shmyrevGradEuc
+  rfl
 
 /-- The Bregman divergence of `(bidNegEntropy, bidNegEntropyGrad)` agrees identically with
 `bidKL` whenever `supp(b') ⊆ supp(b)`. -/
