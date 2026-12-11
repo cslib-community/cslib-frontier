@@ -130,24 +130,25 @@ theorem isQueryBounded_mask {program : ProbOracleComp (fun _ : P => Γ) α} {q :
     · exact IsQueryBounded.query j
 
 private theorem evalWith_maskHandler (y : P → Γ) :
-    (fun q' => evalWith (wordOracle y) (maskHandler H z q')) = wordOracle (splice H z y) := by
+    (fun q' => evalWith (functionOracle y) (maskHandler H z q')) = functionOracle
+    (splice H z y) := by
   funext q'
   cases q' with
   | inl n => exact evalWith_query _ _
   | inr j =>
-    change evalWith (wordOracle y) (maskAnswer H z j) = PMF.pure (splice H z y j)
+    change evalWith (functionOracle y) (maskAnswer H z j) = PMF.pure (splice H z y j)
     rw [← decodeLaw_eq, maskAnswer, splice]
     split_ifs <;> simp
 
 private theorem expectedCost_maskHandler (y : P → Γ) (j : P) (q' : ℕ ⊕ P) :
-    expectedCost (wordOracle y) (readCost j) (maskHandler H z q') =
+    expectedCost (functionOracle y) (readCost j) (maskHandler H z q') =
       if j ∈ H then 0 else readCost j q' := by
   cases q' with
   | inl n =>
-    change expectedCost (wordOracle y) (readCost j) (OracleComp.query (.inl n)) = _
+    change expectedCost (functionOracle y) (readCost j) (OracleComp.query (.inl n)) = _
     rw [expectedCost_query, readCost_inl, ite_self]
   | inr j' =>
-    change expectedCost (wordOracle y) (readCost j) (maskAnswer H z j') = _
+    change expectedCost (functionOracle y) (readCost j) (maskAnswer H z j') = _
     rw [readCost_inr, maskAnswer]
     by_cases hj' : j' ∈ H <;>
       simp only [hj', ↓reduceIte, ProbOracleComp.query, expectedCost_pure, expectedCost_query,

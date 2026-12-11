@@ -595,7 +595,7 @@ private theorem isOraclePPTOn_loweredAbsorbed
 private def adaptLowerHandler {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (realNet : WordPort NetQ NetR)
     (e : EnvParam) (cw : (WordInterface.exec party realNet).Channel × List Bool) :
-    WordOracleComp (WordInterface.exec party realNet).Channel (List Bool) :=
+    FunctionOracleComp (WordInterface.exec party realNet).Channel (List Bool) :=
   let execI := WordInterface.exec party realNet
   if execI.requestNormalize cw.1 cw.2 = cw.2 then
     (fun raw => execI.replyNormalize cw.1 raw) <$>
@@ -650,9 +650,10 @@ private theorem adaptLowerHandler_eq_simulate {n : ℕ} {In Out NetQ NetR : Type
     (e : EnvParam) (cw : (WordInterface.exec party realNet).Channel × List Bool) :
     adaptLowerHandler party realNet e cw =
       ProbOracleComp.simulate ((WordInterface.exec party realNet).lowerQuery e.replyBound)
-        ((WordInterface.exec party realNet).toOracleCodec.wordOracle ProbOracleComp.query cw) := by
+        ((WordInterface.exec party realNet).toOracleCodec.functionOracle ProbOracleComp.query
+          cw) := by
   let execI := WordInterface.exec party realNet
-  dsimp only [adaptLowerHandler, WordInterface.toOracleCodec, OracleCodec.wordOracle]
+  dsimp only [adaptLowerHandler, WordInterface.toOracleCodec, OracleCodec.functionOracle]
   have hch := (execI.request_decodeQuery cw.1 cw.2).1
   have hreq := (execI.request_decodeQuery cw.1 cw.2).2
   by_cases hnorm : execI.requestNormalize cw.1 cw.2 = cw.2
@@ -674,7 +675,7 @@ private theorem adaptLowerHandler_eq_simulate {n : ℕ} {In Out NetQ NetR : Type
 private theorem isPPT_adapt_loweredAbsorbed
     {n : ℕ} {In Out NetQ NetR : Type}
     {party : WordPort (Fin n × In) (Option Out)} {realNet : WordPort NetQ NetR}
-    {wprog : ℕ → WordOracleComp (WordInterface.exec party realNet).Channel Bool}
+    {wprog : ℕ → FunctionOracleComp (WordInterface.exec party realNet).Channel Bool}
     (hwprog : IsOraclePPTOn encUnary encBool wprog) :
     Environment.IsPPT
       (fun κ _ => (WordInterface.exec party realNet).toOracleCodec.adapt (wprog κ))
@@ -697,7 +698,7 @@ private theorem isPPT_adapt_loweredAbsorbed
 private theorem exists_queryBound_adapt_loweredAbsorbed
     {n : ℕ} {In Out NetQ NetR : Type}
     {party : WordPort (Fin n × In) (Option Out)} {realNet : WordPort NetQ NetR}
-    {wprog : ℕ → WordOracleComp (WordInterface.exec party realNet).Channel Bool}
+    {wprog : ℕ → FunctionOracleComp (WordInterface.exec party realNet).Channel Bool}
     (hwprog : IsOraclePPTOn encUnary encBool wprog) :
     let execI := WordInterface.exec party realNet
     ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧
@@ -708,7 +709,7 @@ private theorem exists_queryBound_adapt_loweredAbsorbed
     hwprog.exists_computable_queryBound id (maxLen := id) PolynomiallyBounded.id
   refine ⟨Q, hQComp, hQPoly, fun κ => ?_⟩
   exact (hqb κ (by simp [encUnary_apply])).1.simulate fun ⟨ch, w⟩ => by
-      dsimp only [WordInterface.toOracleCodec, OracleCodec.wordOracle]
+      dsimp only [WordInterface.toOracleCodec, OracleCodec.functionOracle]
       split_ifs
       · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
           (ProbOracleComp.IsQueryBounded.query (execI.decodeQuery ch w))
@@ -823,7 +824,8 @@ theorem dhMultiWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
     let rawProg : ℕ → ProbOracleComp (execSpec 2 (SubSessionInput SID KeGroupInput)
         (F.Desc ⊕ List Bool) (DhMultiRealQ SID) (DhMultiRealR F)) Bool :=
       fun κ => ProbOracleComp.sample (draw κ) >>= fun aux => absorbAdversary ∅ A Z κ aux
-    let wprog : ℕ → WordOracleComp execI.Channel Bool := fun κ => (rawProg κ).lowerWith execI (L κ)
+    let wprog : ℕ → FunctionOracleComp execI.Channel Bool := fun κ => (rawProg κ).lowerWith execI
+        (L κ)
     have hwprog := isOraclePPTOn_loweredAbsorbed hA.1 hZ.1 hZ.2 hdraw hL
     have hprogPPT := isPPT_adapt_loweredAbsorbed (party := party) (realNet := realNet) hwprog
     obtain ⟨Q, hQpoly, hQpb, hQ⟩ :=

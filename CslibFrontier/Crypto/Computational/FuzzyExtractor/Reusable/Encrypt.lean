@@ -1104,27 +1104,29 @@ private theorem eval_queryWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
   set blocks := List.ofFn fun k => (queryMatrixRows M k, queryRows b k)
   set O := OracleComp.withSampleList (m := ProbComp) (0, 0) fun x δ =>
     StateT.lift (encryptShiftOracle (t κ) (headMatrixRows M) (headRows b) x.1 x.2 δ)
-  have hadapt : (c.adapt P).runState O = P.runState (c.wordOracle O) := c.interpret_adapt _ _ _
+  have hadapt : (c.adapt P).runState O = P.runState (c.functionOracle O) := c.interpret_adapt _ _ _
   have hstep : ∀ q k,
       (ProbComp.eval ((blockOracle (m κ) (n κ) (l κ) (w κ) (t κ)
         (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) q).run k)).map
           (fun (a, k') => (a, ((), blocks.drop k'))) =
-        ProbComp.eval ((c.wordOracle O q).run ((), blocks.drop k)) := by
+        ProbComp.eval ((c.functionOracle O q).run ((), blocks.drop k)) := by
     rintro ⟨⟨⟩, word⟩ k
     by_cases hlen : word.length = m κ * w κ
-    · simp only [OracleCodec.wordOracle, c, shiftCodec, hlen, ↓reduceIte, StateT.run_map]
+    · simp only [OracleCodec.functionOracle, c, shiftCodec, hlen, ↓reduceIte, StateT.run_map]
       simp only [blockOracle, StateT.run, hlen, ↓reduceIte, O, OracleComp.withSampleList,
         StateT.lift, encryptShiftOracle, ProbComp.eval_replicate_sampleBinaryNat,
         ProbComp.eval_uniform, pmf_norm]
       congr 1 with x : 1; congr 1 with r' : 1
       rw [encBitString_apply, leakWordOf_eq, List.tail_drop]; rfl
-    · simp only [blockOracle, StateT.run, hlen, ↓reduceIte, OracleCodec.wordOracle, c, shiftCodec,
+    · simp only
+        [blockOracle, StateT.run, hlen, ↓reduceIte, OracleCodec.functionOracle, c, shiftCodec,
         ProbComp.eval_pure, PMF.pure_map]
       exact (ProbComp.eval_pure _).symm
   have h := ProbOracleComp.runWith_map_state
     (fun q k => ProbComp.eval ((blockOracle (m κ) (n κ) (l κ) (w κ) (t κ)
       (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) q).run k))
-    (fun q s => ProbComp.eval ((c.wordOracle O q).run s)) (fun k => ((), blocks.drop k)) hstep P 0
+    (fun q s => ProbComp.eval ((c.functionOracle O q).run s)) (fun k => ((), blocks.drop k))
+    hstep P 0
   simp only [StateT.run, List.drop_zero] at h
   simp only [hadapt, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbOracleComp.eval_runState, ← h, PMF.bind_map]

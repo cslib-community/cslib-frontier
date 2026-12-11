@@ -301,10 +301,10 @@ private theorem wordMultiProofZK_trivialProverSys
     WordMultiProofZK Com tag S bound trivialProverSys := by
   intro D _
   have hOra (n : ℕ) (ck : List Bool) :
-      proofWordOracle Com tag S bound trivialProverSys true n ck =
-        proofWordOracle Com tag S bound trivialProverSys false n ck := by
+      proofFunctionOracle Com tag S bound trivialProverSys true n ck =
+        proofFunctionOracle Com tag S bound trivialProverSys false n ck := by
     funext req
-    simp [proofWordOracle, trivialProverSys, WordProverSystem.prover]
+    simp [proofFunctionOracle, trivialProverSys, WordProverSystem.prover]
   have hEq (n : ℕ) :
       multiProofZKWordGame Com tag S bound trivialProverSys D true n =
         multiProofZKWordGame Com tag S bound trivialProverSys D false n := by
@@ -377,7 +377,7 @@ private def leakTakeLen : ℕ :=
   max (encSilentOption encBits (some [])).length
     (encSilentOption encBits (some (true :: encProofWitness leakWit))).length
 
-private def leakWitnessDist : ℕ → List Bool → WordOracleComp Unit Bool := fun _ _ => do
+private def leakWitnessDist : ℕ → List Bool → FunctionOracleComp Unit Bool := fun _ _ => do
   let resp ← List.take leakTakeLen <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), leakReq)
   return decide (resp = [true])
@@ -419,7 +419,7 @@ private theorem not_wordMultiProofZK_leakWitness :
           PMF.pure (decide (List.take leakTakeLen (true :: true ::
             (encSum encIssueWit encSpendWit)
               (proofWitnessEquivSum (ProofWitness.issue ⟨[], []⟩))) = [true])) := by
-      simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofWordOracle,
+      simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofFunctionOracle,
         hdec, validStatement, leakStmt, leakWit, constBound,
         WordOpeningCommitment.openingCommitment, WordProverSystem.prover]
     rw [hmid, htake]
@@ -427,7 +427,7 @@ private theorem not_wordMultiProofZK_leakWitness :
   have hsim (n : ℕ) :
       multiProofZKWordGame echoCom constTag trivialSig constBound leakWitnessSys
           leakWitnessDist false n = PMF.pure true := by
-    simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofWordOracle,
+    simp [multiProofZKWordGame, echoCom, leakWitnessDist, leakWitnessSys, proofFunctionOracle,
       hdec, validStatement, leakStmt, leakWit, constBound,
       WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
       leakTakeLen, encSilentOption, encBits]

@@ -269,7 +269,7 @@ private def wordBadH5HidingStateDecoder : Decoder encWordBadH5HidingState :=
 /-- Word-level `H5`-adaptive distinguisher taking `(n, encWordCRTInput ⟨ck, tokens⟩)` and issuing
 queries on the single `Unit` oracle channel. -/
 abbrev WordCRTAdversary : Type :=
-  ℕ → List Bool → WordOracleComp Unit Bool
+  ℕ → List Bool → FunctionOracleComp Unit Bool
 
 /-- Single-query word-to-typed `H5` adapter, returning `[]` on out-of-range gates `≥ nMult`. -/
 private def liftWordH5Step (ivLen nMult lam nMask : ℕ) (req : Unit × List Bool) :
@@ -281,8 +281,8 @@ private def liftWordH5Step (ivLen nMult lam nMask : ℕ) (req : Unit × List Boo
   else
     pure []
 
-/-- Lift a single-channel `WordOracleComp Unit Bool` to a typed `H5Spec` oracle program. -/
-private def liftWordH5 (ivLen nMult lam nMask : ℕ) (prog : WordOracleComp Unit Bool) :
+/-- Lift a single-channel `FunctionOracleComp Unit Bool` to a typed `H5Spec` oracle program. -/
+private def liftWordH5 (ivLen nMult lam nMask : ℕ) (prog : FunctionOracleComp Unit Bool) :
     ProbOracleComp (H5Spec (BitString ivLen) nMult lam nMask) Bool :=
   OracleComp.interpret
     (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
@@ -729,7 +729,7 @@ private theorem lazyH5HandlerWord_step_sim {ivLen nMult lam nMask : ℕ}
   · simp [hlt]
 
 private theorem eval_lazyH5_run_eq {ivLen nMult lam nMask : ℕ}
-    (prog : WordOracleComp Unit Bool) :
+    (prog : FunctionOracleComp Unit Bool) :
     (ProbComp.eval ((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (lazyH5HandlerWord ivLen nMult nMask lam)) prog).run [])).map

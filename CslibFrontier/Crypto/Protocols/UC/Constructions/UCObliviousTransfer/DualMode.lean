@@ -15,7 +15,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Shifted-Key Dual-Mode DDH Cryptosystem for 1-out-of-2 Oblivious Transfer
@@ -85,11 +85,21 @@ not verified):
   `Cslib.Crypto.Protocols.UC.pvwEncryptBranch`, `Cslib.Crypto.Protocols.UC.pvwEncryptPair`,
   `Cslib.Crypto.Protocols.UC.pvwSampleEncPair`, `Cslib.Crypto.Protocols.UC.pvwDecrypt`,
   `Cslib.Crypto.Protocols.UC.pvwExtractChoice`.
+* `Cslib.Crypto.Protocols.UC.pvwClampRecvMsg`, `Cslib.Crypto.Protocols.UC.pvwClampCiphertext`,
+  `Cslib.Crypto.Protocols.UC.pvwClampSendMsg`: record-level word clamping built on
+  `Cslib.Crypto.Protocols.UC.clampWord` (alongside `clampCRS` from `DualModeCRS`).
+* `Cslib.Crypto.Protocols.UC.pvwCRS`: fair-coin (`PrimeOrderGroupFamily.sampleExp`) CRS sampler.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.pvw_decrypt_correct`: exact correctness in both modes.
 * `Cslib.Crypto.Protocols.UC.pvwEncryptBranch_messy_eq`: word-level messy-branch message hiding.
+* `Cslib.Crypto.Protocols.UC.exists_exponents_of_mem_support_pvwCRS`: one-directional support
+  characterization for `pvwCRS`.
+
+Clamping interface lemmas (`pvwClampRecvMsg_idem`, `pvwClampSendMsg_idem`,
+`pvwClampRecvMsg_encode`, `pvwClampRecvMsg_choosePK_ofExponents`,
+`pvwClampSendMsg_encryptPair_encode`) establish idempotence and canonical-word invariance.
 
 ## References
 
@@ -284,7 +294,7 @@ theorem pvwClampRecvMsg_choosePK_ofExponents (F : PrimeOrderGroupFamily) (desc :
     simp only [pvwClampRecvMsg, pvwChoosePK, crsOfExponents, Bool.false_eq_true, ↓reduceIte,
       F.smul_encode, F.add_encode, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
 
-private theorem pvwChoosePK_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
+theorem pvwChoosePK_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (α y z : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
     pvwChoosePK F desc (crsOfExponents F desc α y z) b r =
       let g := F.generator desc; let ρ : ZMod (F.order desc) := (r : ZMod (F.order desc))
@@ -419,5 +429,43 @@ theorem pvwEncryptBranch_messy_eq (F : PrimeOrderGroupFamily) (desc : F.Desc)
             pvwEncodeBit F desc bit)).map enc := fun _ => by simp only [PMF.map_bind, PMF.pure_map]
   rw [hmap m, hmap false, messy_branch_uniform F desc α hmessy (pvwEncodeBit F desc m),
     messy_branch_uniform F desc α hmessy (pvwEncodeBit F desc false)]
+
+/-! ### Clamping interface lemmas and fair-coin (`sampleExp`) CRS sampler -/
+
+/-- Clamping a receiver message is idempotent. -/
+theorem pvwClampRecvMsg_idem (B : ℕ) (pk : PVWRecvMsg) :
+    pvwClampRecvMsg B (pvwClampRecvMsg B pk) = pvwClampRecvMsg B pk := by
+  simp only [pvwClampRecvMsg, clampWord_clampWord]
+
+/-- Clamping a sender message is idempotent. -/
+theorem pvwClampSendMsg_idem (B : ℕ) (sm : PVWSendMsg) :
+    pvwClampSendMsg B (pvwClampSendMsg B sm) = pvwClampSendMsg B sm := by
+  simp only [pvwClampSendMsg, pvwClampCiphertext, clampWord_clampWord]
+
+/-- Clamping is the identity on any pair of encoded group elements. -/
+theorem pvwClampRecvMsg_encode (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (A B : F.Carrier desc) :
+    pvwClampRecvMsg (F.elemLenBound desc) { a := F.encode desc A, b := F.encode desc B } =
+      { a := F.encode desc A, b := F.encode desc B } := by
+  simp only [pvwClampRecvMsg, clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
+
+/-- Fair-coin (`F.sampleExp`) Decryption-Mode CRS sampler drawing `α, y ← F.sampleExp κ (d κ)`. -/
+@[expose] noncomputable def pvwCRS (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
+    ProbComp CRSTriple := do
+  let desc := d κ
+  let α ← F.sampleExp κ desc
+  let y ← F.sampleExp κ desc
+  let wg := F.encode desc (F.generator desc)
+  let wh := F.smul (desc, α, wg)
+  return { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
+
+/-- Every CRS triple in the support of `pvwCRS F d κ` has the canonical exponent form
+`crsOfExponents F (d κ) α y (α * y)`. -/
+theorem exists_exponents_of_mem_support_pvwCRS (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (κ : ℕ) {crs : CRSTriple} (hcrs : crs ∈ (pvwCRS F d κ).eval.support) :
+    ∃ α y : ZMod (F.order (d κ)), crs = crsOfExponents F (d κ) α y (α * y) := by
+  supp_cases hcrs [pvwCRS] with ⟨a, -, b, -, rfl⟩
+  refine ⟨(a : ZMod (F.order (d κ))), (b : ZMod (F.order (d κ))), ?_⟩
+  simp only [crsOfExponents, F.smul_encode, smul_smul, mul_comm]
 
 end Cslib.Crypto.Protocols.UC

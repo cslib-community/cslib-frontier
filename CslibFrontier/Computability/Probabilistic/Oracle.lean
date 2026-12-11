@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 
 /-!
-# Uniform strict PPT with external word oracles
+# Uniform strict PPT with external function oracles
 
 `IsOraclePPTOn` uses one finite-control fair-coin machine and one polynomial clock for all inputs
 and all shared stateful oracle handlers. The certificate preserves the joint output and final
@@ -33,7 +33,7 @@ realization with the same joint law, and `Oracle.Composition` composes certifica
 
 ## Main definitions
 
-* `Cslib.Probability.WordOracleComp`: private randomness and named word requests/replies.
+* `Cslib.Probability.FunctionOracleComp`: private randomness and named word requests/replies.
 * `Cslib.Probability.IsOraclePPTOn`: joint stateful realization by a strict polynomial clock.
 
 ## Main results
@@ -54,7 +54,7 @@ Adapted from Computability/Probabilistic/Oracle.lean on the cslib `crypto` branc
 namespace Cslib.Probability
 
 /-- Private randomness and named external operations on word payloads. -/
-abbrev WordOracleComp (Operation α : Type) :=
+abbrev FunctionOracleComp (Operation α : Type) :=
   ProbOracleComp (fun _ : Operation × List Bool => List Bool) α
 
 /-- One finite machine and polynomial clock preserve the full interaction with every shared
@@ -63,7 +63,7 @@ ordinary machine work. -/
 @[fun_prop]
 def IsOraclePPTOn {Operation α β : Type} [DecidableEq Operation]
     (input : α ↪ List Bool) (output : β ↪ List Bool)
-    (program : α → WordOracleComp Operation β) : Prop :=
+    (program : α → FunctionOracleComp Operation β) : Prop :=
   Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (machine : Turing.MultiTapePTM k Bool Control Operation) (c d : ℕ),
     ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
@@ -85,12 +85,12 @@ theorem of_machine [Finite Operation] {k : ℕ} {Control : Type} [Finite Control
   simp only [Turing.MultiTapeTM.encBits, Function.Embedding.coe_refl, id_map]
 
 /-- Finiteness of the operation names is part of the certificate. -/
-theorem finite_operations {program : α → WordOracleComp Operation β}
+theorem finite_operations {program : α → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn input output program) : Finite Operation := h.1
 
 /-- Equality of the complete stateful semantics preserves the same clock. Output marginals
 alone do not suffice, since later calls may observe the oracle's state. -/
-theorem congr {program program' : α → WordOracleComp Operation β}
+theorem congr {program program' : α → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn input output program)
     (heq : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool)) s,
       ProbOracleComp.runWith oracle (program a) s =
@@ -100,13 +100,13 @@ theorem congr {program program' : α → WordOracleComp Operation β}
   simpa only [ProbOracleComp.runWith_map, heq] using h a State oracle s
 
 /-- A program returning its declared encoding has the same strict oracle PPT certificates. -/
-theorem iff_encoded {program : α → WordOracleComp Operation β} :
+theorem iff_encoded {program : α → FunctionOracleComp Operation β} :
     IsOraclePPTOn input output program ↔
       IsOraclePPTOn input Turing.MultiTapeTM.encBits (fun a => output <$> program a) := by
   simp only [IsOraclePPTOn, Turing.MultiTapeTM.encBits, Function.Embedding.coe_refl, id_map]
 
 /-- Every supported encoded output has polynomial length, independently of all oracle replies. -/
-theorem length_le {program : α → WordOracleComp Operation β}
+theorem length_le {program : α → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn input output program) :
     ∃ c d : ℕ, ∀ a (State : Type)
       (oracle : Operation × List Bool → StateT State PMF (List Bool)) s s' result,
