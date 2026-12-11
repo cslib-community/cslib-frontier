@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.DesignsConcrete
-import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases
@@ -22,7 +21,8 @@ Exercises `CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.DesignsC
 (`projectViewDistinguisher`, `shareViewGame_composeDesign_eq`,
 `threshold_two_two_candidate_separation`) together with the unified
 `AccessStructure.Concrete` (`shareViewGame`, `accessSchemeViewGame`,
-`statisticallyPrivate_indistinguishableWithin`, `accessScheme_guess_succWithin`) and
+`statisticallyPrivate_indistinguishableWithin`, `accessSchemePredictGame`,
+`accessSchemePredict_succWithin`, `succProbability_accessSchemePredictGame_authorized`) and
 `AccessStructure.Designs` (`viewDistOf_composeDesign_eq_map`) APIs over `ZMod 2` and `ZMod 5`,
 adversary-inspecting `WithinCoinQueries` and `WithinConstOrAffineGuess` predicates, tight `1 / 5`,
 `3 / 5`, and `= 1` boundary witnesses, and symmetric composed-view `Or.inl` / `Or.inr` branches
@@ -93,10 +93,10 @@ private def WithinCoinQueries {View : Type} (_κ : ℕ) (cap : ℕ)
 
 private def WithinConstOrAffineGuess (_κ : ℕ) (c : ZMod 5)
     (guess : ∀ _κ : ℕ,
-      ((i : ({1} : Finset (Fin 2))) → (j : assignTwoToThreeZMod5 i.val) → ZMod 5) → ZMod 5) :
-    Prop :=
+      ((i : ({1} : Finset (Fin 2))) → (j : assignTwoToThreeZMod5 i.val) → ZMod 5) →
+        ProbComp (ZMod 5)) : Prop :=
   ∃ b : ZMod 5, ∀ k v,
-    guess k v = b + c * (v ⟨1, by decide⟩ ⟨1, by rw [assignTwoToThreeZMod5]; decide⟩)
+    guess k v = pure (b + c * (v ⟨1, by decide⟩ ⟨1, by rw [assignTwoToThreeZMod5]; decide⟩))
 
 /-! ### 1. Point-mass view projection -/
 
@@ -351,16 +351,17 @@ example :
     let d := ThresholdDesign.toTwoTwo (t' := 2) (n' := 3) (by decide) (by decide)
     let S := shamirUniformAccessScheme shamirTwoOfThreeZMod5
     let guess3 : ∀ _κ : ℕ, ((i : ({1} : Finset (Fin 2))) → (j : d.assign i.val) → ZMod 5) →
-        ZMod 5 := fun _ _ => 3
-    let game := fun (guess : ∀ _κ : ℕ, ((i : ({1} : Finset (Fin 2))) → (j : d.assign i.val) →
-        ZMod 5) → ZMod 5) κ =>
-      (PMF.uniformOfFintype (ZMod 5)).bind fun secret =>
-        ((S.composeDesign d).viewDist
-          (PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5))
-          {1} secret).map fun v => decide (guess κ v = secret)
+        ProbComp (ZMod 5) := fun _ _ => pure 3
+    let game := accessSchemePredictGame (fun _ => S.composeDesign d)
+      (fun _ => PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5)) (fun _ => {1})
     Game.SuccWithin game WithinConstOrAffineGuess (fun _ _ => (5 : ℝ≥0)⁻¹) ∧
       Game.succProbability (game guess3 0) = (5 : ℝ≥0)⁻¹ ∧
-      ¬ Game.SuccWithin game WithinConstOrAffineGuess (fun _ _ => (6 : ℝ≥0)⁻¹) := by
+      ¬ Game.SuccWithin game WithinConstOrAffineGuess (fun _ _ => (6 : ℝ≥0)⁻¹) ∧
+      Game.succProbability
+        (accessSchemePredictGame (fun _ => S.composeDesign d)
+          (fun _ => PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5))
+          (fun _ => {0, 1})
+          (fun _ v => pure ((S.composeDesign d).reconstruct {0, 1} v)) 0) = 1 := by
   intro d S guess3 game
   have hP :
       PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5) ∈
@@ -371,18 +372,21 @@ example :
   have hs : ¬ (S.composeDesign d).access.authorized {1} := by
     change ¬ (AccessStructure.threshold (Fin 2) 2).authorized {1}
     decide
-  have hup := accessScheme_guess_succWithin (fun _ => S.composeDesign d)
-    (fun _ => PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5))
-    (fun _ => hP) (fun _ => {1}) (fun _ => hs) WithinConstOrAffineGuess
+  have hup := accessSchemePredict_succWithin (fun _ => S.composeDesign d)
+    (fun _ => PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5)) (fun _ => {1})
+    (fun _ => hP) (fun _ => hs) WithinConstOrAffineGuess
   have hg3 : WithinConstOrAffineGuess 0 0 guess3 :=
     ⟨3, fun _ _ => by simp [guess3]⟩
   have hprob : Game.succProbability (game guess3 0) = (5 : ℝ≥0)⁻¹ := by
-    have htrue := (S.composeDesign d).bind_viewDist_map_decide_eq_true_of_not_authorized
-      hP hs (guess3 0)
-    change game guess3 0 true = (Fintype.card (ZMod 5) : ℝ≥0∞)⁻¹ at htrue
-    rw [Game.succProbability, htrue]
-    norm_num [ZMod.card, ENNReal.toNNReal_ofNat]
-  refine ⟨hup, hprob, Game.SuccWithin.not_of_lt 0 0 guess3 hg3 ?_⟩
+    simp [game, accessSchemePredictGame, guess3, Game.succProbability, ZMod.card,
+      ENNReal.toNNReal_ofNat, ProbComp.eval_pure, PMF.pure_map]
+  have hauth : (S.composeDesign d).access.authorized {0, 1} := by
+    change (AccessStructure.threshold (Fin 2) 2).authorized {0, 1}
+    decide
+  have hrec := succProbability_accessSchemePredictGame_authorized (fun _ => S.composeDesign d)
+    (fun _ => PMF.uniformOfFintype (Shamir.Randomness shamirTwoOfThreeZMod5)) (fun _ => {0, 1}) 0
+    (fun _ v => pure ((S.composeDesign d).reconstruct {0, 1} v)) (fun _ => rfl) hauth
+  refine ⟨hup, hprob, Game.SuccWithin.not_of_lt 0 0 guess3 hg3 ?_, hrec⟩
   rw [hprob]
   norm_num
 
