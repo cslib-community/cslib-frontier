@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.BoundedSTCON
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Foundations.Data.Nat.Min
 
 /-!
@@ -272,20 +271,10 @@ private theorem write_ones {p j i M b body exit : ℕ} {e : Expr}
     (hn : I.layered.n ≤ B) (hp : p ≤ I.graph.n) (hj : j ≤ B)
     (hM : M ≤ I.layered.n) (hi : i ≤ I.layered.n) :
     writer.ReachesOut (encBoundedSTCON I) (writer.Active B)
-      (b, regs I p j i 0) (exit, regs I p j M 0) (List.replicate M true) := by
-  obtain ⟨_, hr, rfl, _⟩ := reachesOut_forCode (w := encBoundedSTCON I)
-    (N := M) (o := fun _ => [true]) hc
-    (fun u rs => rs = regs I p j u 0 ∧ u ≤ M) (hM.trans hn)
-    (by rintro u rs ⟨rfl, hu⟩; exact ⟨by rfl, he u, by simp [regs],
-          I.regs_bounded hn hp hj (hu.trans hM) (by omega)⟩)
-    (by
-      rintro u hu rs ⟨rfl, _⟩
-      have hb := I.regs_bounded (v := 0) hn hp hj (hu.le.trans hM) (by omega)
-      exact ⟨_, ReachesOut.emit hemit hb (ReachesOut.refl _), rfl, hb,
-        by simp [regs], by omega⟩)
-    (regs I p j i 0) (I.regs_bounded hn hp hj hi (by omega)) (by simp [regs])
-  simpa only [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] using hr
+      (b, regs I p j i 0) (exit, regs I p j M 0) (List.replicate M true) :=
+  reachesOut_forCode_emit (fun u => regs I p j u 0) hc hemit (fun _ => rfl) (fun _ _ => rfl) he
+    (fun hu => I.regs_bounded hn hp hj (hu.trans hM) (Nat.zero_le _))
+    (I.regs_bounded hn hp hj hi (Nat.zero_le _))
 
 private theorem write_rows {p j i : ℕ} (hn : I.layered.n ≤ B) (hp : p ≤ I.graph.n)
     (hj : j ≤ B) (hi : i ≤ I.layered.n) :
