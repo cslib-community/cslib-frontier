@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Foundations.Quantum.POVM.Density
+import CslibFrontier.Crypto.Protocols.Quantum.OneTimePadConcrete
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Quantum.Measurement.Readout
 import CslibFrontier.Foundations.Quantum.Pauli
@@ -80,5 +81,45 @@ example : ¬∃ ρ : Matrix (Fin 0) (Fin 0) ℂ, IsDensityMatrix ρ := by
   rintro ⟨ρ, hρ⟩
   have h := hρ.trace_eq_one
   simp at h
+
+-- Concrete module-boundary usability check of `OneTimePadConcrete` opaque channels and POVMs.
+open Cslib.Crypto.Protocols.Quantum.OneTimePad in
+open scoped MatrixOrder NNReal in
+example :
+    let k₀ : (Fin 1 → Bool) × (Fin 1 → Bool) := (0, 0)
+    let ρ₀ : Op (Fin 1) := pureState (ket (0 : Fin 1 → Bool))
+    let ρ₁ : Op (Fin 1) := pureState (ket (Pi.single (0 : Fin 1) true : Fin 1 → Bool))
+    let h₀ := isDensityMatrix_pureState (norm_ket (0 : Fin 1 → Bool))
+    let h₁ := isDensityMatrix_pureState (norm_ket (Pi.single (0 : Fin 1) true : Fin 1 → Bool))
+    (twoTimeReusePOVM (0 : Fin 1)).toMeasurement.IsProjective ∧
+      (fixedKeyBasisPOVM k₀ (0 : Fin 1)).toMeasurement.IsProjective ∧
+      ¬ Cslib.Crypto.Game.IndistinguishableWithin
+        (fun (M : ℕ → POVM Bool ((Fin 1 → Bool) × (Fin 1 → Bool))) n =>
+          (M n).measureDensity (qotpTwoTimeAvg ρ₀ ρ₀) (isDensityMatrix_qotpTwoTimeAvg h₀ h₀))
+        (fun (M : ℕ → POVM Bool ((Fin 1 → Bool) × (Fin 1 → Bool))) n =>
+          (M n).measureDensity (qotpTwoTimeAvg ρ₀ ρ₁) (isDensityMatrix_qotpTwoTimeAvg h₀ h₁))
+        (fun _ (_ : Unit) M => ∀ n, (M n).toMeasurement.IsProjective) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Cslib.Crypto.Game.IndistinguishableWithin
+        (fun (M : ℕ → POVM Bool (Fin 1 → Bool)) n =>
+          (M n).measureDensity (qotpEncryptChannel (PMF.pure k₀) ρ₀)
+            (isDensityMatrix_qotpEncryptChannel _ h₀))
+        (fun (M : ℕ → POVM Bool (Fin 1 → Bool)) n =>
+          (M n).measureDensity (qotpEncryptChannel (PMF.pure k₀) ρ₁)
+            (isDensityMatrix_qotpEncryptChannel _ h₁))
+        (fun _ (_ : Unit) M => ∀ n, (M n).toMeasurement.IsProjective)
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  intro k₀ ρ₀ ρ₁ h₀ h₁
+  have hp2 := isProjective_twoTimeReusePOVM (0 : Fin 1)
+  have hp1 := isProjective_fixedKeyBasisPOVM k₀ (0 : Fin 1)
+  refine ⟨hp2, hp1,
+    Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt 0 ()
+      (fun _ => twoTimeReusePOVM (0 : Fin 1)) (fun _ => hp2) ?_,
+    Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt 0 ()
+      (fun _ => fixedKeyBasisPOVM k₀ (0 : Fin 1)) (fun _ => hp1) ?_⟩
+  · rw [← NNReal.coe_lt_coe]
+    exact lt_of_lt_of_eq (by norm_num) (advantage_qotpTwoTimeAvg_twoTimeReusePOVM (0 : Fin 1)).symm
+  · rw [← NNReal.coe_lt_coe]
+    exact lt_of_lt_of_eq (by norm_num)
+      (advantage_qotpEncryptChannel_pure_fixedKeyBasisPOVM k₀ (0 : Fin 1)).symm
 
 end CslibFrontierTests.QuantumDensityPOVM

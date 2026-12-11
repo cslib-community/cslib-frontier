@@ -19,13 +19,10 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
 import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CheckedDecoders
+import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.ClauseBits
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Reduction
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
-import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.GCongr
 
 /-!
@@ -81,106 +78,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Computabl
   Cslib.Circuits
   Cslib.Circuits.Boolean Cslib.Complexity Cslib.Logic.PL Filter
 
-/-! ### The bits of a clause -/
-
-/-- The bits of a clause for variables of `r` bits: for each literal, its variable in binary of
-width `r`, most significant bit first, then its sign. -/
-private def clauseOutputBits (r : ℕ) (c : Clause ℕ) : List Bool :=
-  c.flatMap fun l => Cslib.BitString.binaryWord r l.1 ++ [l.2]
-
-/-- The bits of a clause are polynomial-time from the width in unary and the clause. -/
-private theorem computableInPolyTime_clauseOutputBits {α : Type} {enc : α ↪ List Bool} {r : α → ℕ}
-    {c : α → Clause ℕ} (hr : ComputableInPolyTime r enc encUnary)
-    (hc : ComputableInPolyTime c enc (encList (encProd encNat encBool))) :
-    ComputableInPolyTime (fun z => clauseOutputBits (r z) (c z)) enc encBits :=
-  ComputableInPolyTime.listToBits.comp <| flatMapWithInput hc <| by
-    have := ComputableInPolyTime.bitsToList.comp <| Cslib.Complexity.binaryWord_polyTime
-      (w := fun q : α × (ℕ × Bool) => r q.1) (a := fun q => q.2.1)
-      (input := encProd enc (encProd encNat encBool)) (by polytime) (by polytime)
-    polytime
-
-/-- The bits at a position of block `j` of a clause over variables below `2 ^ r`. -/
-private theorem getD_clauseOutputBits {r : ℕ} {c : Clause ℕ} (hcr : ∀ l ∈ c, l.1 < 2 ^ r)
-    {j i : ℕ} (hj : j < c.length) (hi : i ≤ r) :
-    (clauseOutputBits r c).getD (j * (r + 1) + i) false =
-      (Cslib.BitString.binaryWord r c[j].1 ++ [c[j].2]).getD i false := by
-  simp only [clauseOutputBits, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_flatMap_mul_add c (fun l => Cslib.BitString.binaryWord r l.1 ++ [l.2]) (r + 1)
-    (fun l hl => by simp [Cslib.BitString.length_binaryWord (hcr l hl)]) hj (by omega)]
-
-/-- **A decoder computing the bits of a clause decodes that clause**: if the outputs of `D` at
-`b` are the bits of a three-literal clause `c` over variables below `2 ^ r`, the clause it
-decodes at `b`, with variables numbered in binary, is `c`. -/
-private theorem relabel_clauseExt (m : ℕ) {q r : ℕ}
-    (D : Circuit Unbounded.extSignature q (3 * (r + 1)))
-    {c : Clause ℕ} (hc : c.length = 3) (hcr : ∀ l ∈ c, l.1 < 2 ^ r) (b : BitString q)
-    (hD : ∀ w : Fin (3 * (r + 1)),
-      D.eval (Unbounded.extInterpretation (modGate m)) b w = (clauseOutputBits r c).getD w false) :
-    (clauseExt m D b).relabel variableIndex = c := by
-  refine List.ext_getElem (by simp [clauseExt, hc]) fun j h₁ h₂ => ?_
-  have hj : j < 3 := by simpa [clauseExt] using h₁
-  have hl := hcr _ (List.getElem_mem h₂)
-  have hlen := Cslib.BitString.length_binaryWord hl
-  simp only [Clause.relabel, List.getElem_map, clauseExt, List.getElem_ofFn, Prod.map]
-  refine Prod.ext ?_ ?_
-  · simp only [variableIndex]
-    have hbits : (List.ofFn fun i : Fin r => D.eval (Unbounded.extInterpretation (modGate m)) b
-        (SuccinctVerifier.addressWire r ⟨j, hj⟩ i)) =
-        Cslib.BitString.binaryWord r c[j].1 := by
-      refine List.ext_getElem (by simp [hlen]) fun i hi₁ hi₂ => ?_
-      rw [List.getElem_ofFn, hD, SuccinctVerifier.addressWire]
-      dsimp only
-      rw [getD_clauseOutputBits hcr h₂ (by simp at hi₁; omega : i ≤ r)]
-      simp [List.getD_eq_getElem?_getD, List.getElem?_append_left (by omega : i < _),
-        List.getElem?_eq_getElem hi₂]
-    rw [hbits, Cslib.BitString.binaryValue_binaryWord]
-  · simp only [id]
-    rw [hD, SuccinctVerifier.signWire]
-    dsimp only
-    rw [getD_clauseOutputBits hcr h₂ le_rfl]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right hlen.le, hlen, Nat.sub_self]
-    rfl
-
 /-! ### The lower bound -/
-
-/-- Reading a variable in binary and back. -/
-private theorem binaryWord_variableIndex {r : ℕ} (y : BitString r) :
-    BitString.ofList r (Cslib.BitString.binaryWord r (variableIndex y)) = y := by
-  have h := Cslib.BitString.binaryWord_binaryValue (List.ofFn y)
-  rw [List.length_ofFn] at h
-  rw [variableIndex, h, BitString.ofList_ofFn]
-
-/-- **A decoder of the clauses of `R` at `x` decodes the formula of `x`**: if the outputs of `D` at
-every address are the bits of the clause of `R` there, the 3-CNF of `D` holds on an assignment `τ`
-of the `r`-bit variables exactly when the formula of `x` holds on the assignment that gives the
-variable numbered `v` the value of `τ` on the bits of `v`. -/
-private theorem eval_toCNFExt_iff (m : ℕ) {H : Set (List Bool)}
-    (R : CookLevin.Quasilinear.PolySuccinctReduction H) {x : List Bool}
-    {D : Circuit Unbounded.extSignature (R.addressBits x) (3 * (R.variableBits x + 1))}
-    (hD : ∀ (b : BitString (R.addressBits x)) (w : Fin (3 * (R.variableBits x + 1))),
-      D.eval (Unbounded.extInterpretation (modGate m)) b w =
-        (clauseOutputBits (R.variableBits x)
-          (R.clause (x, Cslib.BitString.binaryValue (List.ofFn b)))).getD w false)
-    (τ : BitString (R.variableBits x) → Bool) :
-    (toCNFExt m D).eval τ = true ↔
-      (R.formula x).eval (fun v => τ (BitString.ofList _
-        (Cslib.BitString.binaryWord (R.variableBits x) v))) = true := by
-  have hclause (b : BitString (R.addressBits x)) :
-      (clauseExt m D b).eval τ = (R.clause (x, Cslib.BitString.binaryValue (List.ofFn b))).eval
-        (fun v => τ (BitString.ofList _ (Cslib.BitString.binaryWord (R.variableBits x) v))) := by
-    rw [← relabel_clauseExt m D (R.length_clause _ _) (R.clause_lt _ _) b (hD b),
-      Clause.eval_relabel]
-    congr 1
-    funext y
-    simp only [Function.comp_apply, binaryWord_variableIndex]
-  rw [eval_toCNFExt_eq_true_iff, CookLevin.Quasilinear.PolySuccinctReduction.formula,
-    CNF.eval_map_eq_true_iff]
-  simp only [hclause, List.mem_range]
-  refine ⟨fun h i hi => ?_, fun h b => h _ ?_⟩
-  · have h' := h (BitString.ofList _ (Cslib.BitString.binaryWord (R.addressBits x) i))
-    rwa [BitString.ofFn_ofList (Cslib.BitString.length_binaryWord hi),
-      Cslib.BitString.binaryValue_binaryWord] at h'
-  · simpa using Cslib.BitString.binaryValue_lt_two_pow (List.ofFn b)
 
 /-- **A hard language with hard formulas** ([Williams2014], proof of Theorems 1.1 and 1.2): if
 every language in `P` has `AC⁰[m]` circuits of depth `d` and quasi-polynomial size, then some `H` in
@@ -202,19 +100,15 @@ private theorem exists_hard_formula {d m : ℕ} (hm : 0 < m)
     exists_hard_checkedACC0Witness (d + 5) (d + 2) (d + 1) hm
   obtain ⟨R⟩ := CookLevin.Quasilinear.exists_polySuccinctReduction hH
   -- the bits of the clauses, and their checked decoders
-  have hJ : ComputableInPolyTime (fun x => 3 * (R.variableBits x + 1)) encBits encUnary := by
-    have := R.variableBits_polyTime
-    fun_prop
-  have hF : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        clauseOutputBits (R.variableBits p.1) (R.clause (p.1, Cslib.BitString.binaryValue p.2)))
-      (encProd encBits encBits) encBits :=
-    computableInPolyTime_clauseOutputBits (by polytime) (by polytime)
-  obtain ⟨D, hsound, hcomp⟩ :=
-    exists_checkedDecoders hm huniform R.addressBits_polyTime hJ hF
+  obtain ⟨D, hsound, hcomp⟩ := exists_checkedDecoders hm huniform R.addressBits_polyTime
+    R.clauseBitsWidth_polyTime R.clauseOutputBits_polyTime
   have hiff (x e : List Bool) (h : ⟨R.addressBits x, D.check (x, e)⟩ ∉
-      SignatureCircuitSAT (Unbounded.extInterpretation (modGate m))) :=
-    eval_toCNFExt_iff m R (D := D.decoder (x, e)) fun b w => hsound x e h b w
+      SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)))
+      (τ : BitString (R.variableBits x) → Bool) :=
+    (eval_toCNFExt_eq_true_iff m (D.decoder (x, e)) τ).trans
+      (CookLevin.Quasilinear.forall_eval_decodeClause_iff R
+        (fun b => (D.decoder (x, e)).eval (Unbounded.extInterpretation (modGate m)) b)
+        (hsound x e h) τ)
   -- the hard instance
   have hsoundH : ∀ x e, e.length = D.certLength x →
       ⟨R.addressBits x, D.check (x, e)⟩ ∉

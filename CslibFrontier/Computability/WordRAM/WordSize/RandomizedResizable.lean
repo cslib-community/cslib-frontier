@@ -1,0 +1,1944 @@
+/-
+Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Renfei Zhou
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.WordSize.Compile
+public import CslibFrontier.Computability.WordRAM.WordSize.Randomized
+public import CslibFrontier.Computability.WordRAM.WordSize.Standalone
+import CslibFrontier.Computability.WordRAM.Resizable.RandomizedRename
+import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Probability.PMF.Event -- shake: keep
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.SuppCases
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
+
+/-!
+# Flat-program and adaptive-adversary resizable randomized word-size lifting
+
+This original module builds on `CslibFrontier.Computability.WordRAM.WordSize.Randomized` to export
+flat-program expected-time lifting for fixed-memory `Code` (via `RCode.ofCode` to support
+`Code.loopUntil`) and the bidirectional randomized compiler
+`Cslib.WordRAM.WordSize.compileRCodeRand`
+for resizable `RCode` programs against adaptive adversaries.
+
+* **Flat fixed-memory lifting (`compileCodeRand_program`):** extracts fault-freedom, almost-sure
+  halting, constant packed frontier `base + packedWords S w₁ w₂`, width-uniform expected running
+  time `T_tgt`, `expectedRandCalls ≤ T_tgt` (via `expectedRandCalls_le_expectedTime`), and exact
+  zero-bias halting probabilities on each decoded `bidirHaltedFiber`, valid for every `a : ℕ`.
+* **Resizable lifting (`compileRCodeRand_program`):** lifts full `ExecRCodeDist` derivations
+  (including `of_demonicExec` with `.grow`, `.shrink`, and `.rand`, `.loopUntil`, and unbounded
+  `.loop_geometric`) on flat `(compileRCodeRand isExact C a c).program out` against every adaptive
+  adversary for every `a : ℕ`, matching the exact peak frontier `base + packedWords S_peak w₁ w₂`,
+  exact live frontier `base + packedWords y.frontier w₁ w₂`, preserved prefix memory `< base`,
+  width-uniform expected demonic step dilation, and exact limiting halting probability `μ y` on
+  each decoded `rBidirHaltedFiber`. (On the growing path `w₁ ≤ w₂`, each source `RCode.rand` is
+  forwarded to a single native `RCode.rand` inside this expected-time lift; no separate worst-case
+  or `rand`-call bound is stated for `compileRCodeRand`. Raw target `ExecRCodeDist` cannot hold
+  when `.grow` runs because dead scratch registers retain adversary-dependent residue from newly
+  grown words.)
+
+## Main definitions
+
+* `Cslib.WordRAM.WordSize.rRandBidirRegs`: physical register count of `compileRCodeRand`.
+* `Cslib.WordRAM.WordSize.rBidirHaltedFiber`: disjoint halted resizable target fibers decoding to a
+  given logical `RData r`.
+* `Cslib.WordRAM.WordSize.compileRCodeRand`: parameterized bidirectional randomized compiler for
+  `RCode`.
+* `Cslib.WordRAM.WordSize.compileRCodeRandExpected`: transparent `abbrev` front door fixing `a = 1`
+  on opaque `compileRCodeRand`.
+
+## Main results
+
+* `Cslib.WordRAM.WordSize.compileCodeRand_program`: flat-program expected-time, `expectedRandCalls`,
+  packed-frontier safety, almost-sure halting, and halting-fiber theorem for full `Code`.
+* `Cslib.WordRAM.WordSize.compileRCodeRand_program`: adaptive-adversary resizable lifting
+  preserving exact live and peak packed frontiers.
+
+## References
+
+* [KuszmaulLiangZhou2026] William Kuszmaul, Jingxun Liang, and Renfei Zhou, *Succinct Dynamic
+  Rank/Select: Bypassing the Tree-Structure Bottleneck*, SODA 2026 (`arXiv:2510.19175v1`,
+  Section 5.1, PDF p. 16 / printed p. 15: memory accesses restricted to the active word prefix).
+* [M. Mitzenmacher and E. Upfal, *Probability and Computing*][MitzenmacherUpfal2017], Sections 2.1,
+  2.3, and 2.4 (discrete expectation and geometric waiting times).
+-/
+
+public section
+
+namespace Cslib.WordRAM.WordSize
+
+open Cslib.WordRAM
+open Cslib.WordRAM.Multiword (radix value Bounded value_congr one_lt_radix)
+open Cslib.WordRAM.Resizable
+open scoped ENNReal
+
+/-- Physical register count of `compileRCodeRand isExact C a`. -/
+abbrev rRandBidirRegs (r C a : ℕ) : ℕ := rBidirRegs r (oversampleCap C a)
+
+/-- Disjoint set of halted resizable target configurations decoding to logical state `y` under
+`RMultiRel` (hence with live frontier `base + packedWords y.frontier w₁ w₂`) and preserving
+`tgtMem` strictly below `base`. -/
+@[expose] def rBidirHaltedFiber (r C a base w₁ w₂ : ℕ) (tgtMem : ℕ → ℕ) (y : RData r) :
+    Set (RCfg (rRandBidirRegs r C a)) :=
+  {cfg | ∃ v d, cfg = .halted v d ∧
+    RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y
+      (d.comap (rBidirMultiMap r (oversampleCap C a))) ∧
+    ∀ addr < base, d.mem addr = tgtMem addr}
+
+private def rSingleRandCode (r : ℕ) (d s : Fin r) : RCode .exact (rSingleRegs r) :=
+  .rand (Fin.castAdd 3 (singleReg r d)) (Fin.castAdd 3 (singleReg r s))
+
+/-- Runtime-dispatched bidirectional randomized compiler for resizable structured programs
+`RCode (wordBasis isExact) r` with width ratio bound `C` and oversampling exponent `a`. -/
+def compileRCodeRand (isExact : Bool) (C a : ℕ) {r : ℕ} (c : RCode (wordBasis isExact) r) :
+    RCode .exact (rRandBidirRegs r C a) :=
+  compileRCodeWithRand isExact (oversampleCap C a) (rSingleRandCode r)
+    (fun d s => (RCode.ofCode (multiRandCode C a d s)).rename (Fin.castAdd 1)) c
+
+/-- Zero-extra-argument expected-time bidirectional randomized compiler for `RCode` (`a = 1`). -/
+abbrev compileRCodeRandExpected (isExact : Bool) (C : ℕ) {r : ℕ} (c : RCode (wordBasis isExact) r) :
+    RCode .exact (rRandBidirRegs r C 1) :=
+  compileRCodeRand isExact C 1 c
+
+/-! ## Flat-program lifting for fixed-memory `Code` -/
+
+private theorem rMultiRel_unique {r d base w₁ w₂ : ℕ} {y₁ y₂ : RData r}
+    {t : RData (rMultiRegs r d)}
+    (h₁ : RMultiRel r d base w₁ w₂ y₁ t) (h₂ : RMultiRel r d base w₁ w₂ y₂ t) : y₁ = y₂ := by
+  have hfr : y₁.frontier = y₂.frontier := h₁.size_eq.symm.trans h₂.size_eq
+  ext i
+  · exact (h₁.data_rel.reg_eq i).symm.trans (h₂.data_rel.reg_eq i)
+  · by_cases hi : i < y₁.frontier
+    · exact (h₁.data_rel.packed.read_eq i hi).symm.trans (h₂.data_rel.packed.read_eq i (hfr ▸ hi))
+    · exact (h₁.src_bounded.2.2 i (Nat.not_lt.mp hi)).trans
+        (h₂.src_bounded.2.2 i (hfr ▸ Nat.not_lt.mp hi)).symm
+  · exact hfr
+
+private theorem iSup_disjoint_fiber_eq {α β : Type*} (μ : PMF α) (ν : ℕ → PMF β)
+    (fib : α → Set β) (all : Set β)
+    (hmono : ∀ a, Monotone fun t => (ν t).toOuterMeasure (fib a))
+    (hsub : ∀ a, fib a ⊆ all) (hdisj : Pairwise fun a₁ a₂ => Disjoint (fib a₁) (fib a₂))
+    (hle : ∀ a, μ a ≤ ⨆ t, (ν t).toOuterMeasure (fib a)) :
+    (⨆ t, (ν t).toOuterMeasure all) = 1 ∧
+      ∀ a, (⨆ t, (ν t).toOuterMeasure (fib a)) = μ a := by
+  have hsum_t (t : ℕ) :
+      (∑' a, (ν t).toOuterMeasure (fib a)) ≤ (ν t).toOuterMeasure all := by
+    have hunion : (⋃ a, fib a) ⊆ all := Set.iUnion_subset hsub
+    refine le_trans ?_ ((ν t).toOuterMeasure.mono hunion)
+    have hmem_ind : ∀ s : Set β, (ν t).toOuterMeasure s = ∑' b, s.indicator (ν t) b := fun s =>
+      PMF.toOuterMeasure_apply (ν t) s
+    change (∑' a, (ν t).toOuterMeasure (fib a)) ≤ (ν t).toOuterMeasure (⋃ a, fib a)
+    simp_rw [hmem_ind]
+    rw [tsum_comm]
+    refine tsum_le_tsum fun b => ?_
+    by_cases hb : b ∈ ⋃ a, fib a
+    · obtain ⟨a₀, ha₀⟩ := Set.mem_iUnion.mp hb
+      rw [Set.indicator_of_mem hb, tsum_eq_single a₀]
+      · rw [Set.indicator_of_mem ha₀]
+      · intro a hne
+        exact Set.indicator_of_notMem (Set.disjoint_left.mp (hdisj hne.symm) ha₀) _
+    · rw [Set.indicator_of_notMem hb]
+      exact le_of_eq (tsum_eq_zero_iff.mpr fun a =>
+        Set.indicator_of_notMem (fun ha => hb (Set.mem_iUnion.mpr ⟨a, ha⟩)) _)
+  have hsum_le : (∑' a, ⨆ t, (ν t).toOuterMeasure (fib a)) ≤ ⨆ t, (ν t).toOuterMeasure all := by
+    rw [ENNReal.tsum_iSup_of_monotone hmono]
+    exact iSup_le fun t => (hsum_t t).trans (le_iSup (fun k => (ν k).toOuterMeasure all) t)
+  have hall_eq : (⨆ t, (ν t).toOuterMeasure all) = 1 :=
+    le_antisymm (iSup_le fun t => Cslib.Probability.PMF.toOuterMeasure_le_one (ν t) all)
+      ((μ.tsum_coe ▸ tsum_le_tsum hle).trans hsum_le)
+  have hzero : (∑' a, ((⨆ t, (ν t).toOuterMeasure (fib a)) - μ a)) = 0 := by
+    refine nonpos_iff_eq_zero.mp ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp ?_)
+    rw [← μ.tsum_coe, ← tsum_add, μ.tsum_coe, add_zero,
+      tsum_congr fun a => add_tsub_cancel_of_le (hle a)]
+    exact hsum_le.trans_eq hall_eq
+  exact ⟨hall_eq, fun a => le_antisymm (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hzero a))
+      (hle a)⟩
+
+private theorem ofCode_size {B : Basis} {n : ℕ} (c : Code B n) : (RCode.ofCode c).size = c.size :=
+    by
+  induction c <;> simp_all [RCode.ofCode, RCode.size, Code.size]
+
+private def instrToRInstr {B : Basis} {n : ℕ} : Instr B n → RInstr B n
+  | .op o => .op o
+  | .jump t => .jump t
+  | .branch c t => .branch c t
+  | .halt i => .halt i
+  | .rand d s => .rand d s
+
+private theorem ofCode_assemble {B : Basis} {n : ℕ} (c : Code B n) (pc : ℕ) :
+    (RCode.ofCode c).assemble pc = (c.assemble pc).map instrToRInstr := by
+  induction c generalizing pc with
+  | skip | op _ | rand _ _ => rfl
+  | seq c₁ c₂ ih₁ ih₂ =>
+    simp [RCode.ofCode, RCode.assemble, Code.assemble, Cslib.Program.Code.assemble, ofCode_size,
+      ih₁, ih₂]
+  | branch cond pos neg ihp ihn =>
+    simp [RCode.ofCode, RCode.assemble, Code.assemble, Cslib.Program.Code.assemble, flatMachine,
+      instrToRInstr, ofCode_size, ihp, ihn]
+  | loop cd body ih | loopUntil cd body ih =>
+    simp [RCode.ofCode, RCode.assemble, Code.assemble, Cslib.Program.Code.assemble, flatMachine,
+      instrToRInstr, ofCode_size, ih, Nat.add_assoc]
+
+private def liftRCfg {n : ℕ} (L : ℕ) : RandCfg n → RCfg n
+  | .running s => .running ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩
+  | .halted v d => .halted v ⟨d.regs, d.mem, L⟩
+  | .faulted => .faulted
+
+private theorem runRandResizable_ofCode {B : Basis} {n w L : ℕ} (c : Code B n) (out : Fin n)
+    (adv : RAdv n) :
+    ∀ t s, DemonicSafeWithin w L t ((RCode.ofCode c).program out)
+      ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩ →
+      runRandResizable w adv ((RCode.ofCode c).program out) t
+          (.running ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) =
+        liftRCfg L <$> runRand w (c.program out) t (.running s) := by
+  have hprog : (RCode.ofCode c).program out = (c.program out).map instrToRInstr := by
+    simp [RCode.program, Code.program, ofCode_assemble, instrToRInstr]
+  intro t
+  induction t generalizing adv with
+  | zero => intro s _; simp [liftRCfg]
+  | succ t ih =>
+    intro s hsafe
+    have hpc : ((RCode.ofCode c).program out)[s.pc]? = (c.program out)[s.pc]?.map instrToRInstr :=
+        by
+      rw [hprog, List.getElem?_map]
+    rw [runRandResizable_succ, runRand_succ]
+    cases hpi : (c.program out)[s.pc]? with
+    | none =>
+      exfalso
+      refine (hsafe adv 1 (Nat.succ_le_succ (Nat.zero_le _)) .faulted ?_).ne_faulted rfl
+      simp [evalRandDemonic, runRandResizable_succ, stepRandResizable, hpc, hpi]
+    | some ins =>
+      have hpi' : ((RCode.ofCode c).program out)[s.pc]? = some (instrToRInstr ins) := by
+        simp [hpc, hpi]
+      cases ins with
+      | op o =>
+        cases ho : evalResizable w o ⟨s.data.regs, s.data.mem, L⟩ with
+        | none =>
+          exfalso
+          refine (hsafe adv 1 (Nat.succ_le_succ (Nat.zero_le _)) .faulted ?_).ne_faulted rfl
+          simp [evalRandDemonic, runRandResizable_succ, stepRandResizable, instrToRInstr, hpi', ho]
+        | some y =>
+          obtain ⟨_, heval, hfr⟩ := evalResizable_eq_some ho
+          rw [stepRandResizable_op (s := ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) hpi' ho,
+            stepRand_op (s := s) hpi heval, pure_bind, pure_bind]
+          have hy_eq : (⟨y.regs, y.mem, L⟩ : RData n) = y := RData.ext rfl rfl hfr.symm
+          rw [← hy_eq]
+          exact ih (adv.shift 1) ⟨s.pc + 1, y.toData⟩ fun adv' k hk cfg hcfg =>
+            hsafe (adv'.prepend (adv 0)) (k + 1) (Nat.succ_le_succ hk) cfg (by
+              rw [evalRandDemonic, runRandResizable_succ, RAdv.prepend_zero,
+                stepRandResizable_op (s := ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) hpi' ho,
+                pure_bind, RAdv.shift_one_prepend, ← hy_eq]
+              exact hcfg)
+      | jump dst | branch _ dst =>
+        have ⟨pc', h1, h2⟩ : ∃ pc',
+            stepRandResizable w (adv 0) ((RCode.ofCode c).program out)
+              (.running ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) =
+              pure (.running ⟨pc', ⟨s.data.regs, s.data.mem, L⟩⟩) ∧
+            stepRand w (c.program out) (.running s) = pure (.running ⟨pc', s.data⟩) := by
+          dsimp only [instrToRInstr] at hpi'
+          first
+            | exact ⟨_, stepRandResizable_jump (s := ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) hpi',
+                stepRand_jump (s := s) hpi⟩
+            | exact ⟨_, stepRandResizable_branch (s := ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) hpi',
+                stepRand_branch (s := s) hpi⟩
+        rw [h1, h2, pure_bind, pure_bind]
+        refine ih (adv.shift 1) ⟨pc', s.data⟩ fun adv' k hk cfg hcfg =>
+          hsafe (adv'.prepend (adv 0)) (k + 1) (Nat.succ_le_succ hk) cfg ?_
+        rw [evalRandDemonic, runRandResizable_succ, RAdv.prepend_zero, h1, pure_bind,
+          RAdv.shift_one_prepend]
+        exact hcfg
+      | halt i =>
+        rw [stepRandResizable_halt (s := ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) hpi',
+          stepRand_halt (s := s) hpi, pure_bind, pure_bind,
+          runRandResizable_halted, runRand_halted, map_pure]
+        rfl
+      | rand d rsrc =>
+        by_cases hfit : Fits w (s.data.regs rsrc)
+        · rw [stepRandResizable_rand_of_fits (s := ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) hpi' hfit,
+            stepRand_rand_of_fits (s := s) hpi hfit, bind_assoc,
+            bind_assoc, ← bind_pure_comp, bind_assoc]
+          congr 1
+          funext j
+          simp only [pure_bind, RData.set, Data.set, bind_pure_comp]
+          exact ih (adv.shift 1) ⟨s.pc + 1, s.data.set d j.val⟩ fun adv' k hk cfg hcfg =>
+            hsafe (adv'.prepend (adv 0)) (k + 1) (Nat.succ_le_succ hk) cfg (by
+              simp only [evalRandDemonic, runRandResizable_succ,
+                stepRandResizable_rand_of_fits
+                  (s := ⟨s.pc, ⟨s.data.regs, s.data.mem, L⟩⟩) hpi' hfit,
+                bind_assoc, pure_bind, ProbComp.eval_bind,
+                PMF.mem_support_bind_iff]
+              exact ⟨j, ProbComp.support_eval _ ▸ ProbComp.mem_support_unifFin _ j, hcfg⟩)
+        · exfalso
+          refine (hsafe adv 1 (Nat.succ_le_succ (Nat.zero_le _)) .faulted ?_).ne_faulted rfl
+          simp [evalRandDemonic, runRandResizable_succ, stepRandResizable, instrToRInstr, hpi',
+            hfit]
+
+private theorem evalRand_fiber_le_of_lifted {C a r base S w₁ w₂ : ℕ}
+    {src : Data r} {tgt : Data (randBidirRegs r C a)} {out : Fin (randBidirRegs r C a)}
+    {p : Program .exact (randBidirRegs r C a)} {pR : RProgram .exact (randBidirRegs r C a)}
+    {adv0 : RAdv (randBidirRegs r C a)} {μ : PMF (RData (randBidirRegs r C a))}
+    {μ_src : PMF (Data r)}
+    (hsup : ∀ z ∈ μ.support, z.frontier = base + packedWords S w₁ w₂ ∧ z.toData.Bounded w₂ ∧
+      (∀ addr < base, z.mem addr = tgt.mem addr) ∧
+      MultiRel r (3 * oversampleCap C a) base S w₁ w₂
+        (decodeMultiData r (3 * oversampleCap C a) base S w₁ w₂ src.mem
+          (z.toData.comap (Fin.castAdd r)))
+        (z.toData.comap (Fin.castAdd r)))
+    (hmap : μ.map (fun z => decodeMultiData r (3 * oversampleCap C a) base S w₁ w₂ src.mem
+      (z.toData.comap (Fin.castAdd r))) = μ_src)
+    (hhalted : ∀ z, μ z ≤ ⨆ t,
+      evalRandDemonic w₂ adv0 pR t ⟨0, ⟨tgt.regs, tgt.mem, base + packedWords S w₁ w₂⟩⟩
+        (.halted (z.regs out) z))
+    (heval : ∀ t, evalRandDemonic w₂ adv0 pR t
+        ⟨0, ⟨tgt.regs, tgt.mem, base + packedWords S w₁ w₂⟩⟩ =
+      (evalRand w₂ p t ⟨0, tgt⟩).map (liftRCfg (base + packedWords S w₁ w₂)))
+    (y : Data r) :
+    μ_src y ≤ ⨆ t : ℕ, (evalRand w₂ p t ⟨0, tgt⟩).toOuterMeasure
+      (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y) := by
+  classical
+  set L := base + packedWords S w₁ w₂
+  let tgtR : RData (randBidirRegs r C a) := ⟨tgt.regs, tgt.mem, L⟩
+  set dec : RData (randBidirRegs r C a) → Data r := fun z =>
+    decodeMultiData r (3 * oversampleCap C a) base S w₁ w₂ src.mem (z.toData.comap (Fin.castAdd r))
+  rw [← hmap, PMF.map_apply]
+  have hpt (z : RData (randBidirRegs r C a)) : (if y = dec z then μ z else 0) ≤
+      ⨆ t, if z ∈ μ.support ∧ y = dec z then
+        evalRandDemonic w₂ adv0 pR t ⟨0, tgtR⟩ (.halted (z.regs out) z) else 0 := by
+    split_ifs with h1 h2
+    · exact hhalted z
+    · simp [(PMF.apply_eq_zero_iff _ _).mpr fun hm => h2 ⟨hm, h1⟩]
+    · exact zero_le
+    · exact zero_le
+  refine (tsum_le_tsum hpt).trans ?_
+  rw [ENNReal.tsum_iSup_of_monotone fun z _ _ hab => by
+    split_ifs
+    · exact evalRandDemonic_halted_mono w₂ adv0 pR ⟨0, tgtR⟩ (z.regs out) z hab
+    · exact le_rfl]
+  refine iSup_le fun t => le_iSup_of_le t ?_
+  have hset : (∑' z : RData (randBidirRegs r C a),
+      if z ∈ μ.support ∧ y = dec z then evalRandDemonic w₂ adv0 pR t ⟨0, tgtR⟩
+        (.halted (z.regs out) z) else 0) ≤
+      (evalRandDemonic w₂ adv0 pR t ⟨0, tgtR⟩).toOuterMeasure
+        (liftRCfg L '' bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y) := by
+    rw [PMF.toOuterMeasure_apply]
+    let emb (z : RData (randBidirRegs r C a)) : RCfg (randBidirRegs r C a) :=
+      .halted (z.regs out) z
+    refine (tsum_comp_le_tsum_of_injective (f := emb) (fun _ _ h => by injection h) _).trans'
+      (tsum_le_tsum fun z => ?_)
+    split_ifs with hz
+    · obtain ⟨hzf, -, hzm, hzr⟩ := hsup z hz.1
+      rw [Set.indicator_of_mem (show emb z ∈ liftRCfg L ''
+        bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y from
+        ⟨.halted (z.regs out) z.toData, ⟨z.regs out, z.toData, rfl, hz.2 ▸ hzr,
+          hz.2 ▸ fun addr ha => by simp [dec, decodeMultiData, Nat.not_lt.mpr ha], hzm⟩, by
+            rcases z with ⟨zr, zm, zf⟩
+            dsimp only at hzf
+            subst hzf
+            rfl⟩)]
+    · exact zero_le
+  rw [heval t, PMF.toOuterMeasure_map_apply] at hset
+  rw [heval t]
+  refine hset.trans ((evalRand w₂ p t ⟨0, tgt⟩).toOuterMeasure.mono fun cfg ⟨cfg', hc', heq⟩ => ?_)
+  have : cfg' = cfg := by
+    rcases cfg with ⟨_, ⟨_, _⟩⟩ | ⟨_, ⟨_, _⟩⟩ | _ <;>
+      rcases cfg' with ⟨_, ⟨_, _⟩⟩ | ⟨_, ⟨_, _⟩⟩ | _ <;> simp_all [liftRCfg]
+  exact this ▸ hc'
+
+/-- Flat-program expected-time, `expectedRandCalls` (bounded by `T_tgt` via
+`expectedRandCalls_le_expectedTime`), strict packed-memory safety, almost-sure halting, and exact
+zero-bias halting-distribution theorem for full `Code` (including `Code.loopUntil`), valid for every
+`a : ℕ`. -/
+theorem compileCodeRand_program {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
+    {c : Code (wordBasis isExact) r} {src : Data r} {tgt : Data (randBidirRegs r C a)}
+    {m : ProbComp (Data r × ℕ)} (out : Fin (randBidirRegs r C a)) (htb : tgt.Bounded w₂)
+    (hrel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ src (tgt.comap (Fin.castAdd r)))
+    (h : ExecRandBounded w₁ S c src m) :
+    let L := base + packedWords S w₁ w₂
+    let p := (compileCodeRand isExact C a c).program out
+    let T_tgt : ℝ≥0∞ := (if w₁ ≤ w₂ then
+        singleStepFactor * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + randBidirOverhead r C a
+      else randMultiStepFactor C a (maxConstBits c) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) + 2)
+      + 1
+    RandFaultFree w₂ p ⟨0, tgt⟩ ∧
+    AlmostSurelyHalts w₂ p ⟨0, tgt⟩ ∧
+    RDemonicFaultFree w₂ ((RCode.ofCode (compileCodeRand isExact C a c)).program out)
+      ⟨0, ⟨tgt.regs, tgt.mem, L⟩⟩ ∧
+    PeakFrontierLe w₂ L ((RCode.ofCode (compileCodeRand isExact C a c)).program out)
+      ⟨0, ⟨tgt.regs, tgt.mem, L⟩⟩ ∧
+    expectedTime w₂ p ⟨0, tgt⟩ ≤ T_tgt ∧
+    expectedRandCalls w₂ p ⟨0, tgt⟩ ≤ T_tgt ∧
+    ∀ y : Data r,
+      (⨆ t : ℕ, (evalRand w₂ p t ⟨0, tgt⟩).toOuterMeasure
+        (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y)) =
+        (Prod.fst <$> m).eval y := by
+  set D := 3 * oversampleCap C a
+  set L := base + packedWords S w₁ w₂
+  let c' := compileCodeRand isExact C a c
+  let p := c'.program out
+  let pR := (RCode.ofCode c').program out
+  let tgtR : RData (randBidirRegs r C a) := ⟨tgt.regs, tgt.mem, L⟩
+  obtain ⟨μ, hμ, hsup, hmap⟩ := compileCodeRand_execRCodeDist hw₂ hC hfit htb hrel h
+  have hprog := hμ.toExecRProgramDist out
+  let adv0 : RAdv (randBidirRegs r C a) := fun _ _ _ => 0
+  have hsafe (t : ℕ) : DemonicSafeWithin w₂ L t pR ⟨0, tgtR⟩ := fun adv k _ cfg hcfg => by
+    cases cfg with
+    | faulted => exact (PMF.mem_support_iff _ _).mp hcfg (hprog.faultFree adv k)
+    | running u | halted _ u => exact hprog.peakFrontierLe adv k _ hcfg
+  have heval (t : ℕ) : evalRandDemonic w₂ adv0 pR t ⟨0, tgtR⟩ =
+      (evalRand w₂ p t ⟨0, tgt⟩).map (liftRCfg L) := by
+    simp only [evalRandDemonic, evalRand]
+    rw [runRandResizable_ofCode c' out adv0 t ⟨0, tgt⟩ (hsafe t), ProbComp.eval_map]
+  have hff : RandFaultFree w₂ p ⟨0, tgt⟩ := fun t hmem => by
+    rw [← support_evalRand] at hmem
+    have hf : liftRCfg L .faulted ∈ (evalRandDemonic w₂ adv0 pR t ⟨0, tgtR⟩).support := by
+      rw [heval t, PMF.support_map, Set.mem_image]
+      exact ⟨.faulted, hmem, rfl⟩
+    exact (PMF.mem_support_iff _ _).mp hf (hprog.faultFree adv0 t)
+  have hexp : expectedTime w₂ p ⟨0, tgt⟩ ≤
+      (if w₁ ≤ w₂ then singleStepFactor * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) +
+          randBidirOverhead r C a
+        else randMultiStepFactor C a (maxConstBits c) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) +
+          2) + 1 := by
+    refine le_trans (le_of_eq ?_) ((le_iSup (fun adv => expectedStepsFromAdv w₂ adv pR
+      (.running ⟨0, tgtR⟩)) adv0).trans hprog.expectedTime_le)
+    refine tsum_congr fun t => ?_
+    change (evalRand w₂ p t ⟨0, tgt⟩).toOuterMeasure {cfg | ∃ u, cfg = .running u} =
+      (evalRandDemonic w₂ adv0 pR t ⟨0, tgtR⟩).toOuterMeasure (RCfg.runningSet _)
+    rw [heval t, PMF.toOuterMeasure_map_apply]
+    congr 1
+    ext cfg
+    cases cfg <;> simp [liftRCfg, RCfg.runningSet]
+  have hfib_le := evalRand_fiber_le_of_lifted hsup hmap (hprog.halted_le adv0) heval
+  have hdisj : Pairwise fun y₁ y₂ => Disjoint
+      (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y₁)
+      (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem y₂) := fun y₁ y₂ hne =>
+    Set.disjoint_left.mpr <| by
+      rintro cfg ⟨v₁, d₁, hc₁, hr₁, ht₁, _⟩ ⟨v₂, d₂, hc₂, hr₂, ht₂, _⟩
+      subst hc₁
+      injection hc₂ with _ hd
+      subst hd
+      exact hne ((decodeMulti_eq hr₁ ht₁).symm.trans (decodeMulti_eq hr₂ ht₂))
+  obtain ⟨hash, heq_fib⟩ := iSup_disjoint_fiber_eq (Prod.fst <$> m).eval
+    (fun t => evalRand w₂ p t ⟨0, tgt⟩) (bidirHaltedFiber r C a base S w₁ w₂ src.mem tgt.mem)
+    (RandCfg.haltedSet _)
+    (fun y => evalRand_toOuterMeasure_mono w₂ p _ fun _ ⟨v, d, h, _⟩ => ⟨v, d, h⟩)
+    (fun y _ ⟨v, d, h, _⟩ => ⟨v, d, h⟩) hdisj hfib_le
+  exact ⟨hff, ⟨hff, hash⟩, hprog.faultFree, hprog.peakFrontierLe, hexp,
+    (expectedRandCalls_le_expectedTime w₂ p ⟨0, tgt⟩).trans hexp, heq_fib⟩
+
+/-! ## Adaptive-adversary resizable lifting (`compileRCodeRand`) -/
+
+private def RSim {α : Type*} {n : ℕ} (w₂ L' : ℕ) (Rel : α → RData n → Prop) (c' : RCode .exact n)
+    (x : RData n) (μ : PMF α) (T' : ℝ≥0∞) : Prop :=
+  ∀ {p : RProgram .exact n} {pc : ℕ}, p.Contains pc (c'.assemble pc) →
+    (∀ T_hor, (∀ y ∈ μ.support, ∀ u, Rel y u → DemonicSafeWithin w₂ L' T_hor p ⟨pc + c'.size, u⟩) →
+      DemonicSafeWithin w₂ L' T_hor p ⟨pc, x⟩) ∧
+    (∀ N, supExpectedStepsWithin w₂ p N (.running ⟨pc, x⟩) ≤
+      T' + ∑' y, μ y * ⨆ (u : RData n) (_ : Rel y u),
+        supExpectedStepsWithin w₂ p N (.running ⟨pc + c'.size, u⟩)) ∧
+    (∀ E : Set (RCfg n), E ⊆ RCfg.haltedSet n →
+      (∑' y, μ y * ⨅ (u : RData n) (_ : Rel y u), haltedReachSet w₂ p E (pc + c'.size) u) ≤
+        haltedReachSet w₂ p E pc x)
+
+private abbrev RSimPred {r n : ℕ} (w₂ L' : ℕ) (Rel : RData r → RData n → Prop)
+    (c' : RCode .exact n) (x : RData n) (P : RData r → Prop) (T' : ℝ≥0∞) : Prop :=
+  RSim w₂ L' (fun (_ : Unit) u => ∃ y, P y ∧ Rel y u) c' x (PMF.pure ()) T'
+
+private theorem rSim_mono {α : Type*} {n w₂ L' : ℕ} {Rel₁ Rel₂ : α → RData n → Prop}
+    {c' : RCode .exact n} {x : RData n} {μ : PMF α} {T₁ T₂ : ℝ≥0∞}
+    (h : RSim w₂ L' Rel₁ c' x μ T₁) (hT : T₁ ≤ T₂)
+    (hR : ∀ y ∈ μ.support, ∀ u, Rel₁ y u → Rel₂ y u) :
+    RSim w₂ L' Rel₂ c' x μ T₂ := fun hp => by
+  obtain ⟨hs, he, hh⟩ := h hp
+  refine ⟨fun T_hor hc => hs T_hor fun y hy u hu => hc y hy u (hR y hy u hu),
+    fun N => (he N).trans (add_le_add hT (Cslib.Probability.PMF.tsum_mul_mono_support μ fun y hy =>
+      iSup₂_le fun u hu => le_iSup₂_of_le u (hR y hy u hu) le_rfl)),
+    fun E hE => (Cslib.Probability.PMF.tsum_mul_mono_support μ fun y hy =>
+      le_iInf₂ fun u hu => iInf₂_le u (hR y hy u hu)).trans (hh E hE)⟩
+
+private theorem rSim_pure_mono {α β : Type*} {n w₂ L' : ℕ} {Rel₁ : α → RData n → Prop}
+    {Rel₂ : β → RData n → Prop} {c' : RCode .exact n} {x : RData n} {a : α} {b : β}
+    {T₁ T₂ : ℝ≥0∞} (h : RSim w₂ L' Rel₁ c' x (PMF.pure a) T₁) (hT : T₁ ≤ T₂)
+    (hR : ∀ u, Rel₁ a u → Rel₂ b u) :
+    RSim w₂ L' Rel₂ c' x (PMF.pure b) T₂ := fun hp => by
+  obtain ⟨hs, he, hh⟩ := h hp
+  simp only [PMF.support_pure, Set.mem_singleton_iff, forall_eq,
+    Cslib.Probability.PMF.tsum_pure_mul] at hs he hh ⊢
+  exact ⟨fun T_hor hc => hs T_hor fun u hu => hc u (hR u hu),
+    fun N => (he N).trans (add_le_add hT (iSup₂_le fun u hu => le_iSup₂_of_le u (hR u hu) le_rfl)),
+    fun E hE => (le_iInf₂ fun u hu => iInf₂_le u (hR u hu)).trans (hh E hE)⟩
+
+private theorem rSim_of_demonic {α : Type*} {n w₂ L' k : ℕ} {Rel : α → RData n → Prop}
+    {c' : RCode .exact n} {x : RData n} {y : α}
+    (h : RDemonicExec w₂ L' c' x k fun u => Rel y u) :
+    RSim w₂ L' Rel c' x (PMF.pure y) k := fun hp =>
+  ⟨fun T_hor hc => h.demonicSafeWithin_assemble hp (hc y (by simp)),
+   fun N => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
+     h.supExpectedStepsWithin_assemble hp,
+   fun E hE => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using
+     h.le_haltedReachSet_assemble hp hE⟩
+
+private theorem rSim_to_rSimPred {r n w₂ L' : ℕ} {Rel : RData r → RData n → Prop}
+    {c' : RCode .exact n} {x : RData n} {μ : PMF (RData r)} {P : RData r → Prop} {T' : ℝ≥0∞}
+    (h : RSim w₂ L' Rel c' x μ T') (hP : ∀ y ∈ μ.support, P y) :
+    RSimPred w₂ L' Rel c' x P T' := fun hp => by
+  obtain ⟨hs, he, hh⟩ := rSim_mono (Rel₂ := fun _ u => ∃ y, P y ∧ Rel y u) h le_rfl
+    (fun y hy u hu => ⟨y, hP y hy, hu⟩) hp
+  simp only [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul] at he hh
+  exact ⟨fun T_hor hc => hs T_hor fun _ _ u hu => hc () (by simp) u hu,
+    fun N => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using he N,
+    fun E hE => by simpa [Cslib.Probability.PMF.tsum_pure_mul] using hh E hE⟩
+
+private theorem rSim_seq {α β : Type*} {n w₂ L' : ℕ} {Rel₁ : α → RData n → Prop}
+    {Rel₂ : β → RData n → Prop} {c₁ c₂ : RCode .exact n} {x : RData n} {μ₁ : PMF α}
+    {μ₂ : α → PMF β} {T₁ : ℝ≥0∞} {T₂ : α → ℝ≥0∞}
+    (h₁ : RSim w₂ L' Rel₁ c₁ x μ₁ T₁)
+    (h₂ : ∀ y ∈ μ₁.support, ∀ u, Rel₁ y u → RSim w₂ L' Rel₂ c₂ u (μ₂ y) (T₂ y)) :
+    RSim w₂ L' Rel₂ (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + ∑' y, μ₁ y * T₂ y) := fun {p pc} hp => by
+  obtain ⟨hs₁, he₁, hh₁⟩ := h₁ hp.append_left
+  refine ⟨fun T_hor hc => hs₁ T_hor fun y hy u hu =>
+      (h₂ y hy u hu hp.seq_right).1 T_hor fun z hz v hv => by
+      simpa [RCode.size, Nat.add_assoc] using
+        hc z ((PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy, hz⟩) v hv,
+    fun N => (he₁ N).trans <| (add_le_add le_rfl <|
+      (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy => iSup₂_le fun u hu =>
+        (h₂ y hy u hu hp.seq_right).2.1 N).trans_eq <| by
+          simp_rw [mul_add, tsum_add, RCode.size, Nat.add_assoc,
+            ← Cslib.Probability.PMF.tsum_bind_mul]).trans_eq
+      (add_assoc _ _ _).symm,
+    fun E hE => by
+      rw [Cslib.Probability.PMF.tsum_bind_mul]
+      exact (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy => le_iInf₂ fun u hu => by
+        simpa [RCode.size, Nat.add_assoc] using (h₂ y hy u hu hp.seq_right).2.2 E hE).trans
+        (hh₁ E hE)⟩
+
+private theorem rSim_branch_pos {α : Type*} {n w₂ L' : ℕ} {Rel : α → RData n → Prop}
+    {cond : Cond n} {pos neg : RCode .exact n} {x : RData n} {μ : PMF α} {T' : ℝ≥0∞}
+    (hfr : x.frontier ≤ L') (hc : cond.Holds x.toData) (h : RSim w₂ L' Rel pos x μ T') :
+    RSim w₂ L' Rel (.branch cond pos neg) x μ (T' + 1) := fun {p pc} hp => by
+  obtain ⟨hs, he, hh⟩ := h hp.branch_pos
+  have hpc : pc + (neg.size + pos.size + 2) = pc + neg.size + 2 + pos.size := by omega
+  have hst := fun advStep =>
+    stepRandResizable_branch_pos (w := w₂) (advStep := advStep) (s := ⟨pc, x⟩) hp.branch_head hc
+  refine ⟨fun T_hor hct => demonicSafeWithin_of_pure hfr hst fun _ _ _ =>
+      hs _ fun y hy u hu => by rw [← hpc, ← RCode.size]; exact (hct y hy u hu).anti (by omega),
+    fun N => by
+      rw [RCode.size, hpc]
+      exact ((supExpectedStepsWithin_le_of_const hst).trans (add_le_add le_rfl (he N))).trans_eq
+        (by ac_rfl),
+    fun E hE => by
+      rw [RCode.size, hpc]
+      exact le_trans (hh E hE)
+        (haltedReachSet_le_of_const (s := ⟨pc, x⟩) (s₁ := ⟨pc + neg.size + 2, x⟩) hst)⟩
+
+private theorem rSim_branch_neg {α : Type*} {n w₂ L' : ℕ} {Rel : α → RData n → Prop}
+    {cond : Cond n} {pos neg : RCode .exact n} {x : RData n} {μ : PMF α} {T' : ℝ≥0∞}
+    (hfr : x.frontier ≤ L') (hc : ¬cond.Holds x.toData) (h : RSim w₂ L' Rel neg x μ T') :
+    RSim w₂ L' Rel (.branch cond pos neg) x μ (T' + 2) := fun {p pc} hp => by
+  obtain ⟨hs, he, hh⟩ := h hp.branch_neg
+  have hst := fun advStep =>
+    stepRandResizable_branch_neg (w := w₂) (advStep := advStep) (s := ⟨pc, x⟩) hp.branch_head hc
+  have hjp_step := fun v advStep =>
+    stepRandResizable_jump (w := w₂) (advStep := advStep) (s := ⟨pc + 1 + neg.size, v⟩)
+      hp.branch_jump
+  have hsz : pc + (RCode.branch cond pos neg).size = pc + neg.size + pos.size + 2 := by
+    rw [RCode.size]; omega
+  refine ⟨fun T_hor hct => demonicSafeWithin_of_pure hfr hst fun _ _ _ =>
+      hs _ fun y hy v hv => demonicSafeWithin_of_pure (hct y hy v hv).frontier_le (hjp_step v)
+        fun _ _ _ => by rw [← hsz]; exact (hct y hy v hv).anti (by omega),
+    fun N => by
+      have hjp : (∑' y, μ y * ⨆ u, ⨆ (_ : Rel y u), supExpectedStepsWithin w₂ p N
+          (.running ⟨pc + 1 + neg.size, u⟩)) ≤ 1 + ∑' y, μ y * ⨆ u, ⨆ (_ : Rel y u),
+          supExpectedStepsWithin w₂ p N (.running ⟨pc + (RCode.branch cond pos neg).size, u⟩) :=
+        (tsum_le_tsum fun y => mul_le_mul_right (iSup₂_le fun u hu =>
+          (supExpectedStepsWithin_le_of_const (hjp_step u)).trans
+            (add_le_add le_rfl (by
+              rw [← hsz]
+              exact le_iSup₂_of_le (α := ℝ≥0∞) u hu le_rfl))) _).trans_eq
+          (by simp_rw [mul_add, tsum_add, mul_one, μ.tsum_coe])
+      exact ((supExpectedStepsWithin_le_of_const hst).trans (add_le_add le_rfl ((he N).trans
+        (add_le_add le_rfl hjp)))).trans_eq (by rw [← one_add_one_eq_two]; ac_rfl),
+    fun E hE => (tsum_le_tsum fun y => mul_le_mul_right (le_iInf₂ fun u hu =>
+      le_trans (iInf₂_le u hu) (by
+        rw [hsz]
+        exact haltedReachSet_le_of_const (s := ⟨pc + 1 + neg.size, u⟩)
+          (s₁ := ⟨pc + neg.size + pos.size + 2, u⟩) (hjp_step u))) _).trans
+      (le_trans (hh E hE) (haltedReachSet_le_of_const (s := ⟨pc, x⟩) (s₁ := ⟨pc + 1, x⟩) hst))⟩
+
+private theorem rSim_loop_enter {α β : Type*} {n w₂ L' : ℕ} {Rel₁ : α → RData n → Prop}
+    {Rel₂ : β → RData n → Prop} {loop body : RCode .exact n} {x : RData n} {μ₁ : PMF α}
+    {μ₂ : α → PMF β} {T₁ : ℝ≥0∞} {T₂ : α → ℝ≥0∞} (hfr : x.frontier ≤ L') (hent : loop.Enters x body)
+    (hfr₁ : ∀ y ∈ μ₁.support, ∀ u, Rel₁ y u → u.frontier ≤ L')
+    (hb : RSim w₂ L' Rel₁ body x μ₁ T₁)
+    (hl : ∀ y ∈ μ₁.support, ∀ u, Rel₁ y u → RSim w₂ L' Rel₂ loop u (μ₂ y) (T₂ y)) :
+    RSim w₂ L' Rel₂ loop x (μ₁.bind μ₂) (T₁ + 2 + ∑' y, μ₁ y * T₂ y) := fun {p pc} hp => by
+  obtain ⟨k, hstep, hbody, hback⟩ := hp.loop_iteration (w := w₂) hent
+  obtain ⟨hsb, heb, hhb⟩ := hb hbody
+  have hbk := fun u advStep =>
+    stepRandResizable_jump (w := w₂) (advStep := advStep) (s := ⟨k + body.size, u⟩) hback
+  refine ⟨fun T_hor hct => demonicSafeWithin_of_pure hfr hstep fun _ _ _ =>
+      hsb _ fun y hy u hu => demonicSafeWithin_of_pure (hfr₁ y hy u hu)
+        (hbk u) fun _ _ _ =>
+          (hl y hy u hu hp).1 _ fun z hz v hv =>
+            (hct z ((PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy, hz⟩) v hv).anti (by omega),
+    fun N => by
+      have htail : (∑' y, μ₁ y * ⨆ u, ⨆ (_ : Rel₁ y u), supExpectedStepsWithin w₂ p N
+          (.running ⟨k + body.size, u⟩)) ≤ 1 + (∑' y, μ₁ y * T₂ y) +
+          ∑' y, (μ₁.bind μ₂) y * ⨆ u, ⨆ (_ : Rel₂ y u),
+            supExpectedStepsWithin w₂ p N (.running ⟨pc + loop.size, u⟩) :=
+        (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy => iSup₂_le fun u hu =>
+          (supExpectedStepsWithin_le_of_const (hbk u)).trans
+            (add_le_add le_rfl ((hl y hy u hu hp).2.1 N))).trans_eq (by
+              simp_rw [mul_add, tsum_add, mul_one, μ₁.tsum_coe,
+                ← Cslib.Probability.PMF.tsum_bind_mul, add_assoc])
+      exact ((supExpectedStepsWithin_le_of_const hstep).trans (add_le_add le_rfl
+        ((heb N).trans (add_le_add le_rfl htail)))).trans_eq (by rw [← one_add_one_eq_two]; ac_rfl),
+    fun E hE => by
+      rw [Cslib.Probability.PMF.tsum_bind_mul]
+      exact (Cslib.Probability.PMF.tsum_mul_mono_support μ₁ fun y hy => le_iInf₂ fun u hu =>
+        le_trans ((hl y hy u hu hp).2.2 E hE)
+          (haltedReachSet_le_of_const (s := ⟨k + body.size, u⟩) (s₁ := ⟨pc, u⟩) (hbk u))).trans
+        (le_trans (hhb E hE) (haltedReachSet_le_of_const (s := ⟨pc, x⟩) (s₁ := ⟨k, x⟩) hstep))⟩
+
+private theorem rSim_loop_geometric_expect {r n w₂ L' pc : ℕ} {p : RProgram .exact n}
+    {Rel RelS : RData r → RData n → Prop} {cond : Cond r} {cond' : Cond n} {body' : RCode .exact n}
+    {I Q : RData r → Prop} {μ_body : RData r → PMF (RData r)} {B_tgt p_exit : ℝ≥0∞}
+    (hp_pos : 0 < p_exit)
+    (hsub : ∀ z u, RelS z u → Rel z u ∧ u.frontier ≤ L' ∧
+      (cond'.Holds u.toData ↔ cond.Holds z.toData))
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z.toData →
+      p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
+    (hbody : ∀ z, I z → cond.Holds z.toData → ∀ u, RelS z u →
+      RSim w₂ L' RelS body' u (μ_body z) B_tgt)
+    (hp : p.Contains pc ((RCode.loop cond' body').assemble pc)) (N : ℕ) :
+    ∀ k ≤ N, ∀ z u, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q z → RelS z u →
+      supExpectedStepsWithin w₂ p k (.running ⟨pc, u⟩) ≤
+        (if cond.Holds z.toData then (B_tgt + 2) / p_exit else 0) + 2 +
+          ∑' y, Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z y *
+            ⨆ (v : RData n) (_ : Rel y v),
+            supExpectedStepsWithin w₂ p N (.running ⟨pc + (RCode.loop cond' body').size, v⟩) := by
+  let g : RData r → Prop := fun u => cond.Holds u.toData
+  set M := (B_tgt + 2) / p_exit
+  set K := fun y => ⨆ (v : RData n) (_ : Rel y v),
+    supExpectedStepsWithin w₂ p N (.running ⟨pc + (RCode.loop cond' body').size, v⟩)
+  intro k
+  induction k with
+  | zero => simp
+  | succ k ihk =>
+    intro hk z u hzi hzu
+    obtain ⟨hrel, _, hiff⟩ := hsub z u hzu
+    rcases hzi with ⟨hc, hi⟩ | ⟨hc, _⟩
+    · simp only [hc, ↓reduceIte]
+      have h1 := ExecRCodeDist.supExpectedStepsWithin_succ_le_of_const (w := w₂) (n := k)
+        (s := ⟨pc, u⟩) fun _ => stepRandResizable_branch_pos (s := ⟨pc, u⟩) hp.head (hiff.mpr hc)
+      have hb := (hbody z hi hc u hzu hp.loop_body).2.1 k
+      have hrest : (∑' y, μ_body z y * ⨆ v, ⨆ (_ : RelS y v), supExpectedStepsWithin w₂ p k
+          (.running ⟨pc + 2 + body'.size, v⟩)) ≤ 1 +
+          ((∑' y, μ_body z y * if g y then M else 0) + 2 +
+            ∑' y, Probability.PMF.loopExit g μ_body z y * K y) :=
+        (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun y hy =>
+          iSup₂_le fun v hv => (supExpectedStepsWithin_le_of_const fun _ =>
+            stepRandResizable_jump (s := ⟨pc + 2 + body'.size, v⟩) hp.loop_back).trans
+              (add_le_add le_rfl (ihk (Nat.le_of_succ_le hk) y v (hinv z hi hc y hy) hv))).trans_eq
+          (by
+            rw [Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hi hc,
+              Cslib.Probability.PMF.tsum_bind_mul]
+            simp_rw [mul_add, tsum_add, mul_one, ENNReal.tsum_mul_right,
+              (μ_body z).tsum_coe, one_mul]
+            rfl)
+      have hdrift := Probability.PMF.loopStep_drift_bound (μ_body z) g (C := B_tgt + 2)
+        hp_pos (hp_exit z hi hc)
+      calc supExpectedStepsWithin w₂ p (k + 1) (.running ⟨pc, u⟩)
+          ≤ 1 + (B_tgt + (1 + ((∑' y, μ_body z y * if g y then M else 0) + 2 +
+              ∑' y, Probability.PMF.loopExit g μ_body z y * K y))) :=
+            h1.trans (add_le_add le_rfl (hb.trans (add_le_add le_rfl hrest)))
+        _ = (B_tgt + 2 + ∑' y, μ_body z y * if g y then M else 0) + 2 +
+              ∑' y, Probability.PMF.loopExit g μ_body z y * K y := by
+            rw [← one_add_one_eq_two]; ac_rfl
+        _ ≤ M + 2 + ∑' y, Probability.PMF.loopExit g μ_body z y * K y :=
+            add_le_add (add_le_add hdrift le_rfl) le_rfl
+    · simp only [show ¬cond.Holds z.toData from hc, ↓reduceIte, zero_add]
+      rw [Probability.PMF.loopExit_of_not_holds (cond := g) hc, Cslib.Probability.PMF.tsum_pure_mul]
+      refine ((ExecRCodeDist.supExpectedStepsWithin_succ_le_of_const (w := w₂) (n := k)
+        (s := ⟨pc, u⟩) fun _ => stepRandResizable_branch_neg (s := ⟨pc, u⟩) hp.head
+          (mt hiff.mp hc)).trans (add_le_add le_rfl (supExpectedStepsWithin_le_of_const fun _ =>
+          stepRandResizable_jump (s := ⟨pc + 1, u⟩) hp.loop_exit))).trans ?_
+      rw [← add_assoc, one_add_one_eq_two]
+      exact add_le_add le_rfl (le_iSup₂_of_le u hrel (by
+        simpa [RCode.size, Nat.add_assoc] using
+          supExpectedStepsWithin_mono w₂ p _ (Nat.le_of_succ_le hk)))
+
+private theorem rSim_loop_geometric {r n w₂ L' : ℕ} {Rel RelS : RData r → RData n → Prop}
+    {cond : Cond r} {cond' : Cond n} {body' : RCode .exact n} {I Q : RData r → Prop}
+    {μ_body : RData r → PMF (RData r)} {B_tgt p_exit : ℝ≥0∞} {src : RData r} {x : RData n}
+    (hp_pos : 0 < p_exit)
+    (hsub : ∀ z u, RelS z u → Rel z u ∧ u.frontier ≤ L' ∧
+      (cond'.Holds u.toData ↔ cond.Holds z.toData))
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z.toData →
+      p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
+    (hbody : ∀ z, I z → cond.Holds z.toData → ∀ u, RelS z u →
+      RSim w₂ L' RelS body' u (μ_body z) B_tgt)
+    (hsrc : Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q src) (hx : RelS src x) :
+    RSim w₂ L' Rel (.loop cond' body') x
+      (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body src)
+      ((B_tgt + 2) / p_exit + 2) := fun {p pc} hp => by
+  refine ⟨fun T_hor hct => ?_,
+    fun N => (rSim_loop_geometric_expect hp_pos hsub hinv hp_exit hbody hp N N le_rfl
+      src x hsrc hx).trans (add_le_add (add_le_add (by split_ifs <;> simp) le_rfl) le_rfl),
+    fun E hE => ExecRCodeDist.haltedReachSet_loop_geometric hp hp_pos
+      (fun z u h => ⟨(hsub z u h).1, (hsub z u h).2.2⟩) hinv hp_exit
+      (fun z hi hc u hzu => (hbody z hi hc u hzu hp.loop_body).2.2 E hE) hsrc hx⟩
+  have hmain : ∀ k ≤ T_hor, ∀ z u,
+      Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q z → RelS z u →
+      (∀ y ∈ (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body z).support,
+        ∀ v, Rel y v →
+        DemonicSafeWithin w₂ L' T_hor p ⟨pc + (RCode.loop cond' body').size, v⟩) →
+      DemonicSafeWithin w₂ L' k p ⟨pc, u⟩ := fun k => by
+    induction k using Nat.strong_induction_on with
+    | _ k ihk =>
+      intro hk z u hzi hzu hcz
+      obtain ⟨hrel, hfr, hiff⟩ := hsub z u hzu
+      rcases hzi with ⟨hc, hi⟩ | ⟨hc, _⟩
+      · refine demonicSafeWithin_of_pure hfr
+          (fun _ => stepRandResizable_branch_pos hp.head (hiff.mpr hc)) fun _ k₁ hk₁ =>
+          (hbody z hi hc u hzu hp.loop_body).1 k₁ fun y hy v hv =>
+            demonicSafeWithin_of_pure (hsub y v hv).2.1
+              (fun _ => stepRandResizable_jump hp.loop_back) fun _ k₂ hk₂ =>
+              ihk k₂ (by omega) (by omega) y v (hinv z hi hc y hy) hv fun w hw =>
+                hcz w (by rw [Probability.PMF.loopExit_of_holds hp_pos hinv hp_exit hi hc]
+                          exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy, hw⟩)
+      · refine demonicSafeWithin_of_pure hfr
+          (fun _ => stepRandResizable_branch_neg hp.head (mt hiff.mp hc)) fun _ _ _ =>
+          demonicSafeWithin_of_pure hfr
+            (fun _ => stepRandResizable_jump hp.loop_exit) fun _ _ _ => by
+            simpa [RCode.size, Nat.add_assoc] using
+              (hcz z (by rw [Probability.PMF.loopExit_of_not_holds
+                (cond := fun u : RData r => cond.Holds u.toData) hc]; simp) u hrel).anti (by omega)
+  exact hmain T_hor le_rfl src x hsrc hx hct
+
+private theorem rSim_rand_step {m n w₂ L' : ℕ} {Rel : RData m → RData n → Prop}
+    {d s : Fin m} {d' s' : Fin n} {u : RData m} {x : RData n} {T : ℝ≥0∞}
+    (hfr : x.frontier ≤ L') (hreg : x.regs s' = u.regs s) (hfit : Fits w₂ (x.regs s'))
+    (hT : 1 ≤ T) (hset : ∀ k : Fin (u.regs s + 1), Rel (u.set d k.val) (x.set d' k.val)) :
+    RSim w₂ L' Rel (.rand d' s') x
+      ((ProbComp.unifFin (u.regs s)).eval.map fun t => u.set d t.val) T := fun {p pc} hp => by
+  have huc : ∀ {a b : ℕ} (hab : a = b) (j : Fin (a + 1)),
+      (ProbComp.unifFin b).eval (finCongr (congrArg Nat.succ hab) j) =
+        (ProbComp.unifFin a).eval j := by
+    rintro a _ rfl j; rfl
+  refine ⟨fun T_hor hct => demonicSafeWithin_of_rand hfr hp.head hfit fun j _ _ => by
+      let k : Fin (u.regs s + 1) := ⟨j.val, hreg ▸ j.isLt⟩
+      have hmem : u.set d k.val ∈
+          ((ProbComp.unifFin (u.regs s)).eval.map fun t => u.set d t.val).support := by
+        rw [PMF.support_map, Set.mem_image]
+        exact ⟨k, ProbComp.support_eval _ ▸ ProbComp.mem_support_unifFin _ k, rfl⟩
+      exact (hct (u.set d k.val) hmem _ (hset k)).anti (by omega),
+    fun N => iSup_le fun adv => (expectedStepsWithinAdv_running_le w₂ adv p N ⟨pc, x⟩).trans (by
+      rw [stepRandResizable_rand_of_fits hp.head hfit, ProbComp.expect_bind,
+        Cslib.Probability.PMF.tsum_map_mul, ← Equiv.tsum_eq (finCongr (congrArg Nat.succ hreg))]
+      refine add_le_add hT (tsum_le_tsum fun j => ?_)
+      dsimp only
+      rw [huc hreg j, ProbComp.expect_pure]
+      exact mul_le_mul_right (le_iSup₂ (f := fun v (_ : Rel (u.set d j.val) v) =>
+        supExpectedStepsWithin w₂ p N (.running ⟨pc + 1, v⟩))
+        (x.set d' j.val) (hset ⟨j.val, hreg ▸ j.isLt⟩)) _),
+    fun E hE => by
+      rw [Cslib.Probability.PMF.tsum_map_mul, ← Equiv.tsum_eq (finCongr (congrArg Nat.succ hreg))]
+      refine (tsum_le_tsum fun j => ?_).trans (haltedReachSet_le_of_rand hE hp.head hfit)
+      rw [huc hreg j]
+      exact mul_le_mul_right (iInf₂_le (x.set d' j.val) (hset ⟨j.val, hreg ▸ j.isLt⟩)) _⟩
+
+private theorem rSim_of_execRCodeDist_rename_exact {m n w₂ L_peak : ℕ} {f : Fin m → Fin n}
+    (hf : f.Injective) {c : RCode .exact m} {x : RData n} {μ : PMF (RData m)} {T' : ℝ≥0∞}
+    (h : ExecRCodeDist w₂ c (x.comap f) μ T' L_peak) :
+    RSim w₂ L_peak (fun y v => v = y.extend f x) (c.rename f) x μ T' := fun hp => by
+  have hr := h.rename hf
+  refine ⟨fun T_hor hc => hr.demonicSafeWithin_assemble le_rfl hp fun u hu => ?_,
+    fun N => (hr.supExpectedStepsWithin_assemble hp N).trans_eq <| congrArg (T' + ·) ?_,
+    fun E hE => (le_of_eq ?_).trans (hr.le_haltedReachSet_assemble hp hE)⟩
+  · supp_cases hu with ⟨y, hy, rfl⟩
+    exact hc y hy _ rfl
+  · rw [Cslib.Probability.PMF.tsum_map_mul]; simp only [iSup_iSup_eq_left]
+  · rw [Cslib.Probability.PMF.tsum_map_mul]; simp only [iInf_iInf_eq_left]
+
+private def RMultiLoopSynced (r d : ℕ) (cond : Cond r) (src : RData r)
+    (u : RData (rMultiRegs r d)) :
+    Prop :=
+  MultiLoopSynced r d cond src.toData (u.toData.comap (Fin.castAdd 1))
+
+private theorem rMulti_cond_rSim {r d base w₁ w₂ Lp n : ℕ} {f : Fin (rMultiRegs r d) → Fin n}
+    (hf : f.Injective) (hw₂ : 2 ≤ w₂) (cond : Cond r) {src : RData r} {x : RData n}
+    (htb : x.Bounded w₂) (hfr : x.frontier ≤ Lp)
+    (hrel : RMultiRel r d base w₁ w₂ src (x.comap f)) :
+    RSim w₂ Lp (fun y v => y = src ∧ v.Bounded w₂ ∧ RMultiRel r d base w₁ w₂ src (v.comap f) ∧
+        RMultiLoopSynced r d cond src (v.comap f) ∧ ∀ j < base, v.mem j = x.mem j)
+      (((RCode.ofCode (compileCondMulti r d cond)).rename (Fin.castAdd 1)).rename f) x
+      (PMF.pure src) (6 * d + 5 : ℕ) := by
+  obtain ⟨yc, hyc, hryc, hmyc, hone, hcond⟩ :=
+    compileCondMulti_execBounded (L := base + packedWords src.frontier w₁ w₂) (by omega) cond
+      hrel.data_rel
+  let u0 : RData (multiRegs r d) := ⟨yc.regs, yc.mem, x.frontier⟩
+  let u1 : RData (rMultiRegs r d) := u0.extend (Fin.castAdd 1) (x.comap f)
+  have hd0 : RDemonicExec w₂ Lp (RCode.ofCode (compileCondMulti r d cond))
+      ((x.comap f).comap (Fin.castAdd 1)) (6 * d + 5) (· = u0) :=
+    .of_execBounded hfr hrel.frontier_eq.ge hyc
+  have hrm1 : RMultiRel r d base w₁ w₂ src u1 := by
+    have hb1 : u1.Bounded w₂ := ⟨⟨fun j => by
+      by_cases hj : j.val < multiRegs r d
+      · have : j = Fin.castAdd 1 ⟨j.val, hj⟩ := Fin.ext rfl
+        change Fits w₂ (u1.regs j)
+        rw [this, RData.extend_regs_apply (Fin.castAdd_injective _ _)]
+        exact hryc.tgt_bounded.1 _
+      · change Fits w₂ (u1.regs j)
+        rw [RData.extend_regs_of_forall_ne _ _ _ fun k he => by
+          have := congrArg Fin.val he; simp at this; omega]
+        exact htb.1.1 _, fun a => by change Fits w₂ (yc.mem a); rw [hmyc]; exact htb.1.2 a⟩,
+      htb.2.1, fun a ha => by change yc.mem a = 0; rw [hmyc]; exact htb.2.2 a ha⟩
+    refine ⟨hrel.src_bounded, hb1, ?_, hrel.frontier_eq, ?_⟩
+    · have hcm : u1.toData.comap (Fin.castAdd 1) = yc :=
+        Data.comap_extend (Fin.castAdd_injective _ _) _ _
+      rwa [hcm]
+    · rw [RData.extend_regs_of_forall_ne _ _ _ fun k he => by
+        have := congrArg Fin.val he; simp [rMultiSizeReg] at this; omega]
+      exact hrel.size_eq
+  have hstep : RSim w₂ Lp (fun y v => y = src ∧ v.Bounded w₂ ∧
+      RMultiRel r d base w₁ w₂ src (v.comap f) ∧ RMultiLoopSynced r d cond src (v.comap f) ∧
+      ∀ j < base, v.mem j = x.mem j)
+      (((RCode.ofCode (compileCondMulti r d cond)).rename (Fin.castAdd 1)).rename f) x
+      (PMF.pure src) ((6 * d + 5 : ℕ) : ℝ≥0∞) :=
+    rSim_of_demonic (((hd0.rename_eq (Fin.castAdd_injective _ _)).rename_eq hf).mono le_rfl <| by
+      rintro v hv
+      subst hv
+      refine ⟨rfl, hrm1.tgt_bounded.extend hf htb, by rwa [RData.comap_extend hf], ?_,
+        fun j _ => congrFun hmyc j⟩
+      have hcm : (u1.extend f x).comap f = u1 := RData.comap_extend hf u1 x
+      rw [RMultiLoopSynced, MultiLoopSynced, hcm]
+      have hcm1 : u1.toData.comap (Fin.castAdd 1) = yc :=
+        Data.comap_extend (Fin.castAdd_injective _ _) u0.toData (x.comap f).toData
+      rw [hcm1]
+      exact ⟨hone, hcond⟩)
+  exact fun {p pc} hp => by
+    simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using hstep hp
+
+private theorem rMulti_rand_rSim {r C a base w₁ w₂ Lp n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (d s : Fin r) {src : RData r} {x : RData n}
+    (htb : x.Bounded w₂) (hfr : x.frontier ≤ Lp)
+    (hrel : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src (x.comap f)) :
+    let D := 3 * oversampleCap C a
+    RSim w₂ Lp (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      (((RCode.ofCode (multiRandCode C a d s)).rename (Fin.castAdd 1)).rename f) x
+      ((ProbComp.unifFin (src.regs s)).eval.map fun k => src.set d k.val)
+      (multiRandExpectedSteps C a) := by
+  let D := 3 * oversampleCap C a
+  have hf1 : (f ∘ Fin.castAdd 1).Injective := hf.comp (Fin.castAdd_injective _ _)
+  obtain ⟨μm, hμm, hsm, hmm⟩ := multiRandCode_execRCodeDist (L_peak := Lp)
+    (x := (x.comap f).comap (Fin.castAdd 1)) hw₂ hC d s hfr hrel.data_rel
+  have heq_x : (x.comap f).comap (Fin.castAdd 1) = x.comap (f ∘ Fin.castAdd 1) := rfl
+  have hsim : RSim w₂ Lp (fun y v => v = y.extend (f ∘ Fin.castAdd 1) x)
+      ((RCode.ofCode (multiRandCode C a d s)).rename (f ∘ Fin.castAdd 1)) x μm
+      (multiRandExpectedSteps C a) :=
+    rSim_of_execRCodeDist_rename_exact hf1 (heq_x ▸ hμm)
+  have hcode : ((RCode.ofCode (multiRandCode C a d s)).rename (Fin.castAdd 1)).rename f =
+      (RCode.ofCode (multiRandCode C a d s)).rename (f ∘ Fin.castAdd 1) := by
+    have hop (o : Op .exact (multiRegs r D)) : (o.rename (Fin.castAdd 1)).rename f =
+        o.rename (f ∘ Fin.castAdd 1) := by cases o <;> rfl
+    have hcd (cd : Cond (multiRegs r D)) : (cd.rename (Fin.castAdd 1)).rename f =
+        cd.rename (f ∘ Fin.castAdd 1) := by cases cd <;> rfl
+    induction (RCode.ofCode (multiRandCode C a d s)) <;> simp_all [RCode.rename]
+  rw [hcode]
+  dsimp only
+  intro p pc hp
+  obtain ⟨hs, he, hh⟩ := hsim hp
+  have hrel_u (u : RData (multiRegs r D)) (hu : u ∈ μm.support) :
+      let v := u.extend (f ∘ Fin.castAdd 1) x
+      let k := (hsm u hu).2.2.choose
+      v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ (src.set d k.val) (v.comap f) ∧
+        (∀ j < base, v.mem j = x.mem j) ∧
+        decodeMultiData r D base src.frontier w₁ w₂ src.mem u.toData = (src.set d k.val).toData :=
+          by
+    obtain ⟨huf, hum, hex⟩ := hsm u hu
+    have hk := hex.choose_spec
+    have hsb : (src.set d hex.choose.val).Bounded w₁ :=
+      hrel.src_bounded.set (by have := hrel.src_bounded.1.1 s; fits)
+    have hub : u.Bounded w₂ := ⟨hk.tgt_bounded, huf ▸ htb.2.1, fun a ha =>
+        hum ▸ htb.2.2 a (huf ▸ ha)⟩
+    have hvb : (u.extend (f ∘ Fin.castAdd 1) x).Bounded w₂ := hub.extend hf1 htb
+    have hdm : ((u.extend (f ∘ Fin.castAdd 1) x).comap f).toData.comap (Fin.castAdd 1) = u.toData :=
+      Data.ext (funext fun i => RData.extend_regs_apply hf1 u x i) rfl
+    have hsz : (u.extend (f ∘ Fin.castAdd 1) x).regs (f (rMultiSizeReg r D)) = src.frontier := by
+      rw [RData.extend_regs_of_forall_ne _ _ _ fun j heq => by
+        have h := congrArg Fin.val (hf heq)
+        simp only [rMultiSizeReg, Fin.val_castAdd, Fin.val_last] at h
+        exact absurd h (Nat.ne_of_lt j.isLt)]
+      exact hrel.size_eq
+    have hk' : MultiRel r D base src.frontier w₁ w₂ (src.set d hex.choose.val).toData
+        (((u.extend (f ∘ Fin.castAdd 1) x).comap f).toData.comap (Fin.castAdd 1)) := by rwa [hdm]
+    exact ⟨hvb, ⟨hsb, hvb.comap f, hk', huf.trans hrel.frontier_eq, hsz⟩,
+      fun j _ => congrFun hum j, decodeMulti_eq hk fun _ _ => rfl⟩
+  let toR (d' : Data r) : RData r := ⟨d'.regs, d'.mem, src.frontier⟩
+  have hmapR : μm.map (fun u => toR (decodeMultiData r D base src.frontier w₁ w₂ src.mem u.toData))
+      =
+      (ProbComp.unifFin (src.regs s)).eval.map fun k => src.set d k.val := by
+    have hcomp : μm.map (fun u => toR (decodeMultiData r D base src.frontier w₁ w₂ src.mem
+        u.toData)) =
+        (μm.map (fun u => decodeMultiData r D base src.frontier w₁ w₂ src.mem u.toData)).map toR :=
+          by
+      simp only [PMF.map_comp, Function.comp_def]
+    rw [hcomp]
+    change (μm.map (fun z => decodeMultiData r (3 * oversampleCap C a) base src.frontier w₁ w₂
+      src.toData.mem z.toData)).map toR = _
+    rw [hmm, PMF.map_comp]
+    rfl
+  refine ⟨fun T_hor hct => hs T_hor fun u hu _ hxeq => by
+      subst hxeq
+      obtain ⟨hvb, hvr, hvm, -⟩ := hrel_u u hu
+      have hmem : src.set d (hsm u hu).2.2.choose.val ∈
+          ((ProbComp.unifFin (src.regs s)).eval.map fun k => src.set d k.val).support := by
+        rw [PMF.support_map, Set.mem_image]
+        exact ⟨_, ProbComp.support_eval _ ▸ ProbComp.mem_support_unifFin _ _, rfl⟩
+      exact hct _ hmem _ ⟨hvb, hvr, hvm⟩,
+    fun N => (he N).trans (add_le_add le_rfl <| by
+      rw [← hmapR, Cslib.Probability.PMF.tsum_map_mul]
+      exact Cslib.Probability.PMF.tsum_mul_mono_support μm fun u hu => iSup₂_le fun _ hxeq => by
+        subst hxeq
+        obtain ⟨hvb, hvr, hvm, hdeq⟩ := hrel_u u hu
+        have hteq : toR (decodeMultiData r D base src.frontier w₁ w₂ src.mem u.toData) =
+            src.set d (hsm u hu).2.2.choose.val :=
+          RData.ext (congrArg Data.regs hdeq) (congrArg Data.mem hdeq) rfl
+        rw [hteq]
+        exact le_iSup₂_of_le (u.extend (f ∘ Fin.castAdd 1) x) ⟨hvb, hvr, hvm⟩ le_rfl),
+    fun E hE => (le_trans (le_of_eq (by rw [← hmapR, Cslib.Probability.PMF.tsum_map_mul])) <|
+      Cslib.Probability.PMF.tsum_mul_mono_support μm fun u hu => le_iInf₂ fun _ hxeq => by
+        subst hxeq
+        obtain ⟨hvb, hvr, hvm, hdeq⟩ := hrel_u u hu
+        have hteq : toR (decodeMultiData r D base src.frontier w₁ w₂ src.mem u.toData) =
+            src.set d (hsm u hu).2.2.choose.val :=
+          RData.ext (congrArg Data.regs hdeq) (congrArg Data.mem hdeq) rfl
+        rw [hteq]
+        exact iInf₂_le_of_le (u.extend (f ∘ Fin.castAdd 1) x) ⟨hvb, hvr, hvm⟩ le_rfl).trans
+            (hh E hE)⟩
+
+private def rMultiRand {r : ℕ} (C a : ℕ) (d s : Fin r) : RCode .exact
+    (rMultiRegs r (3 * oversampleCap C a)) :=
+  (RCode.ofCode (multiRandCode C a d s)).rename (Fin.castAdd 1)
+
+private def rMultiLoopCode {isExact : Bool} {r : ℕ} (C a : ℕ) (isUntil : Bool) (cond : Cond r)
+    (body : RCode (wordBasis isExact) r) : RCode .exact (rMultiRegs r (3 * oversampleCap C a)) :=
+  let cap := oversampleCap C a
+  let D := 3 * cap
+  let guard : Cond (rMultiRegs r D) := .eq (Fin.castAdd 1 (multiCondReg r D))
+      (Fin.castAdd 1 (multiOneReg r D))
+  let step := RCode.seq (compileRCodeMultiWithRand isExact cap (rMultiRand C a) body)
+    ((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1))
+  if isUntil then .loopUntil guard step else .loop guard step
+
+private theorem rMulti_bodyCond {α : Type*} {isExact : Bool} {C a r base S_out w₁ w₂ n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
+    (cond : Cond r) (body : RCode (wordBasis isExact) r) {Q : α → RData r → Prop} {x : RData n}
+    {μ₁ : PMF α} {T₁ : ℝ≥0∞} {mem₀ : ℕ → ℕ} (hmem : ∀ j < base, x.mem j = mem₀ j)
+    (hpost : ∀ z ∈ μ₁.support, ∀ y, Q z y → y.frontier ≤ S_out)
+    (hb : RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧
+        RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f) x μ₁
+        T₁) :
+    let D := 3 * oversampleCap C a
+    RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+        RMultiLoopSynced r D cond y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j)
+      (((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f).seq
+        (((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1)).rename f))
+      x μ₁ (T₁ + (6 * D + 5 : ℕ)) := by
+  let D := 3 * oversampleCap C a
+  have hst : RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+        RMultiLoopSynced r D cond y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j)
+      (((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f).seq
+        (((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1)).rename f))
+      x (μ₁.bind PMF.pure) (T₁ + ∑' z, μ₁ z * (6 * D + 5 : ℕ)) :=
+    rSim_seq hb fun z hz v ⟨y, hzy, hvb, hvr, hvm⟩ =>
+      rSim_pure_mono (rMulti_cond_rSim hf hw₂ cond hvb
+        (hvr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (hpost z hz y hzy) le_rfl) base)
+        hvr) le_rfl fun w ⟨_, hwb, hwr, hws, hwm⟩ =>
+          ⟨y, hzy, hwb, hwr, hws, fun j hj => (hwm j hj).trans ((hvm j hj).trans (hmem j hj))⟩
+  rw [PMF.bind_pure, ENNReal.tsum_mul_right, μ₁.tsum_coe, one_mul] at hst
+  exact fun {p pc} hp => hst hp
+
+private theorem rMulti_branch {α : Type*} {isExact : Bool} {C a r base S_out w₁ w₂ maxBits n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
+    (takePos : Bool) (cond : Cond r) (pos neg : RCode (wordBasis isExact) r) {x₀ : RData r}
+    {Rel : (ℕ → ℕ) → α → RData n → Prop}
+    (hframe : ∀ m₁ m₂, (∀ j < base, m₁ j = m₂ j) → ∀ z v, Rel m₁ z v → Rel m₂ z v)
+    {μb : PMF α} {Tb : ℝ≥0∞} (hx₀ : x₀.frontier ≤ S_out)
+    (hc : if takePos then cond.Holds x₀.toData else ¬cond.Holds x₀.toData)
+    (ih : ∀ u, u.Bounded w₂ → RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (u.comap f) →
+      RSim w₂ (base + packedWords S_out w₁ w₂) (Rel u.mem)
+        ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a)
+          (if takePos then pos else neg)).rename f) u μb
+        ((randMultiStepFactor C a maxBits : ℝ≥0∞) * Tb))
+    (x : RData n) (hxb : x.Bounded w₂)
+    (hr : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f)) :
+    let step : ℝ≥0∞ := if takePos then 1 else 2
+    RSim w₂ (base + packedWords S_out w₁ w₂) (Rel x.mem)
+      ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a)
+        (.branch cond pos neg)).rename f) x μb
+      ((randMultiStepFactor C a maxBits : ℝ≥0∞) * (Tb + step)) := fun {p pc} hp => by
+  let D := 3 * oversampleCap C a
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  have hFcond : (sC : ℝ≥0∞) + 2 ≤ F := by exact_mod_cast randMultiStepFactor_ge_cond C a maxBits
+  rw [compileRCodeMultiWithRand_branch, RCode.rename, RCode.rename] at hp ⊢
+  dsimp only [Cond.rename] at hp ⊢
+  let step : ℝ≥0∞ := if takePos then 1 else 2
+  have hseq : RSim w₂ (base + packedWords S_out w₁ w₂) (Rel x.mem)
+      (((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1)).rename f |>.seq
+        (.branch (.eq (f (Fin.castAdd 1 (multiCondReg r D))) (f (Fin.castAdd 1 (multiOneReg r D))))
+          ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) pos).rename f)
+          ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) neg).rename f)))
+      x ((PMF.pure x₀).bind fun _ => μb)
+      ((sC : ℝ≥0∞) + ∑' _, (PMF.pure x₀) _ * ((F : ℝ≥0∞) * Tb + step)) :=
+    rSim_seq (rMulti_cond_rSim hf hw₂ cond hxb
+      (hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx₀ le_rfl) base) hr)
+      fun _ _ u ⟨hu_eq, hub, hur, ⟨hone, hcond⟩, hum⟩ {p' pc'} hp' => by
+        subst hu_eq
+        have hfr_u := hur.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx₀ le_rfl) base
+        cases takePos with
+        | true =>
+          dsimp only [↓reduceIte, step] at hc ⊢
+          exact rSim_mono (rSim_branch_pos
+            (neg := (compileRCodeMultiWithRand isExact (oversampleCap C a)
+              (rMultiRand C a) neg).rename f) hfr_u
+            (by change u.regs _ = u.regs _; exact (hcond.mpr hc).trans hone.symm) (ih u hub hur))
+            le_rfl (fun z _ v => hframe _ _ hum z v) hp'
+        | false =>
+          dsimp only [Bool.false_eq_true, ↓reduceIte, step] at hc ⊢
+          exact rSim_mono (rSim_branch_neg
+            (pos := (compileRCodeMultiWithRand isExact (oversampleCap C a)
+              (rMultiRand C a) pos).rename f) hfr_u
+            (by change u.regs _ ≠ u.regs _; exact fun he => mt hcond.mp hc (he.trans hone))
+            (ih u hub hur))
+            le_rfl (fun z _ v => hframe _ _ hum z v) hp'
+  rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul] at hseq
+  refine rSim_mono hseq ?_ (fun _ _ _ h => h) hp
+  rw [mul_add, ← add_assoc, add_comm (sC : ℝ≥0∞), add_assoc]
+  refine add_le_add le_rfl ?_
+  cases takePos with
+  | true =>
+    simp only [↓reduceIte, mul_one]
+    exact (add_le_add le_rfl one_le_two).trans hFcond
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact hFcond.trans (by rw [← one_add_one_eq_two, mul_add, mul_one]; exact le_self_add)
+
+private theorem rMulti_loopPre {α : Type*} {isExact : Bool} {C a r base S' w₁ w₂ maxBits n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
+    (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r) {x₀ : RData r}
+    {Rel : (ℕ → ℕ) → α → RData n → Prop}
+    (hframe : ∀ m₁ m₂, (∀ j < base, m₁ j = m₂ j) → ∀ z v, Rel m₁ z v → Rel m₂ z v)
+    {μ₀ : PMF α} {T₀ : ℝ≥0∞} (hx₀ : x₀.frontier ≤ S')
+    (hge : ((6 * (3 * oversampleCap C a) + 5 : ℕ) : ℝ≥0∞) ≤
+      (randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀)
+    (hin : ∀ x, x.Bounded w₂ → RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f) →
+      RMultiLoopSynced r (3 * oversampleCap C a) cond x₀ (x.comap f) →
+      RSim w₂ (base + packedWords S' w₁ w₂) (Rel x.mem)
+        ((rMultiLoopCode C a isU cond body).rename f) x μ₀
+        ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀ - (6 * (3 * oversampleCap C a) + 5 : ℕ))) :
+    let D := 3 * oversampleCap C a
+    let Lp := base + packedWords S' w₁ w₂
+    (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ x₀ (x.comap f) →
+      RSim w₂ Lp (Rel x.mem) ((compileRCodeMultiWithRand isExact (oversampleCap C a)
+        (rMultiRand C a) (if isU then .loopUntil cond body else .loop cond body)).rename f)
+        x μ₀ ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀)) ∧
+    (∀ isU' cond' body',
+      (if isU then RCode.loopUntil cond body else .loop cond body) =
+        (if isU' then .loopUntil cond' body' else .loop cond' body') →
+      ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ x₀ (x.comap f) →
+        RMultiLoopSynced r D cond' x₀ (x.comap f) →
+        RSim w₂ Lp (Rel x.mem) ((rMultiLoopCode C a isU' cond' body').rename f) x μ₀
+          ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀ - (6 * D + 5 : ℕ))) := by
+  let D := 3 * oversampleCap C a
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  refine ⟨fun x hxb hr {p pc} hp => ?_, fun isU' cond' body' heq => by
+    cases isU <;> cases isU' <;> cases heq
+    · exact hin
+    · exact hin⟩
+  have hceq : compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a)
+      (if isU then .loopUntil cond body else .loop cond body) =
+      RCode.seq ((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1))
+        (rMultiLoopCode C a isU cond body) := by
+    cases isU
+    · exact compileRCodeMultiWithRand_loop ..
+    · exact compileRCodeMultiWithRand_loopUntil ..
+  rw [hceq] at hp ⊢
+  have hfr : x.frontier ≤ base + packedWords S' w₁ w₂ :=
+    hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx₀ le_rfl) base
+  have hs : RSim w₂ (base + packedWords S' w₁ w₂) (Rel x.mem)
+      ((RCode.seq ((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1))
+        (rMultiLoopCode C a isU cond body)).rename f) x ((PMF.pure x₀).bind fun _ => μ₀)
+      ((sC : ℕ) + ∑' y, (PMF.pure x₀) y * ((F : ℝ≥0∞) * T₀ - sC)) :=
+    rSim_seq (rMulti_cond_rSim hf hw₂ cond hxb hfr hr)
+      fun _ _ u ⟨hu_eq, hub, hur, hsy, hum⟩ => by
+        subst hu_eq
+        exact rSim_mono (hin u hub hur hsy) le_rfl fun z _ v => hframe _ _ hum z v
+  rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, add_tsub_cancel_of_le hge] at hs
+  exact hs hp
+
+private theorem rMulti_loopIter {α β : Type*} {isExact : Bool}
+    {C a r base S_out w₁ w₂ maxBits n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
+    (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r) {x₀ : RData r}
+    {Q : α → RData r → Prop} {Rel₂ : (ℕ → ℕ) → β → RData n → Prop}
+    (hframe₂ : ∀ m₁ m₂, (∀ j < base, m₁ j = m₂ j) → ∀ z v, Rel₂ m₁ z v → Rel₂ m₂ z v)
+    {μ₁ : PMF α} {μ₂ : α → PMF β} {T₁ : ℝ≥0∞} {T₂ : α → ℝ≥0∞}
+    (hx₀ : x₀.frontier ≤ S_out) (hpost : ∀ z ∈ μ₁.support, ∀ y, Q z y → y.frontier ≤ S_out)
+    (hc : if isU then ¬cond.Holds x₀.toData else cond.Holds x₀.toData)
+    (ihb : ∀ x, x.Bounded w₂ → RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f) →
+      RSim w₂ (base + packedWords S_out w₁ w₂)
+        (fun z v => ∃ y, Q z y ∧ v.Bounded w₂ ∧
+          RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
+          ∀ j < base, v.mem j = x.mem j)
+        ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f)
+        x μ₁ ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₁))
+    (ihl : ∀ z ∈ μ₁.support, ∀ y, Q z y → ∀ u, u.Bounded w₂ →
+      RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (u.comap f) →
+      RMultiLoopSynced r (3 * oversampleCap C a) cond y (u.comap f) →
+      RSim w₂ (base + packedWords S_out w₁ w₂) (Rel₂ u.mem)
+        ((rMultiLoopCode C a isU cond body).rename f) u (μ₂ z)
+        ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₂ z - (6 * (3 * oversampleCap C a) + 5 : ℕ))) :
+    let D := 3 * oversampleCap C a
+    let Lp := base + packedWords S_out w₁ w₂
+    let T_tot := T₁ + 2 + ∑' z, μ₁ z * T₂ z
+    (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ x₀ (x.comap f) →
+      RSim w₂ Lp (Rel₂ x.mem) ((compileRCodeMultiWithRand isExact (oversampleCap C a)
+        (rMultiRand C a) (if isU then .loopUntil cond body else .loop cond body)).rename f)
+        x (μ₁.bind μ₂) ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T_tot)) ∧
+    (∀ isU' cond' body',
+      (if isU then RCode.loopUntil cond body else .loop cond body) =
+        (if isU' then .loopUntil cond' body' else .loop cond' body') →
+      ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ x₀ (x.comap f) →
+        RMultiLoopSynced r D cond' x₀ (x.comap f) →
+        RSim w₂ Lp (Rel₂ x.mem) ((rMultiLoopCode C a isU' cond' body').rename f)
+          x (μ₁.bind μ₂) ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T_tot - (6 * D + 5 : ℕ))) := by
+  let D := 3 * oversampleCap C a
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  have hFcond := randMultiStepFactor_ge_cond C a maxBits
+  have hge : (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * (T₁ + 2 + ∑' z, μ₁ z * T₂ z) := by
+    rw [mul_add, mul_add]
+    exact (show (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * 2 by exact_mod_cast (by omega)).trans
+      (le_add_self.trans le_self_add)
+  refine rMulti_loopPre hf hw₂ isU cond body hframe₂ hx₀ hge fun x hxb hr hsy {p pc} hp => ?_
+  have hent : ((rMultiLoopCode C a isU cond body).rename f).Enters x
+      (((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f).seq
+        (((RCode.ofCode (compileCondMulti r D cond)).rename (Fin.castAdd 1)).rename f)) := by
+    cases isU with
+    | false => exact .loop ((hsy.2.mpr hc).trans hsy.1.symm)
+    | true => exact .loopUntil (fun he => mt hsy.2.mp hc (he.trans hsy.1))
+  refine rSim_mono (rSim_loop_enter
+    (hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx₀ le_rfl) base) hent
+    (fun z hz u ⟨y, hzy, _, hur, _, _⟩ => hur.frontier_eq ▸ Nat.add_le_add_left
+      (packedWords_mono (hpost z hz y hzy) le_rfl) base)
+    (rMulti_bodyCond hf hw₂ cond body (fun _ _ => rfl) hpost (ihb x hxb hr))
+    fun z hz u ⟨y, hzy, hub, hur, hsy', hum⟩ => rSim_mono (ihl z hz y hzy u hub hur hsy')
+      le_rfl (fun w _ v => hframe₂ _ _ hum w v)) ?_ (fun _ _ _ h => h) hp
+  refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
+  change (F : ℝ≥0∞) * T₁ + sC + 2 + _ + sC ≤ (F : ℝ≥0∞) * (T₁ + 2 + ∑' z, μ₁ z * T₂ z)
+  rw [mul_add, mul_add, ← ENNReal.tsum_mul_left]
+  have hsum : (∑' z, μ₁ z * ((F : ℝ≥0∞) * T₂ z - sC)) ≤ ∑' z, (F : ℝ≥0∞) * (μ₁ z * T₂ z) :=
+    tsum_le_tsum fun z => (mul_le_mul_right tsub_le_self _).trans_eq (mul_left_comm _ _ _)
+  calc (F : ℝ≥0∞) * T₁ + sC + 2 + (∑' z, μ₁ z * ((F : ℝ≥0∞) * T₂ z - sC)) + sC
+      ≤ (F : ℝ≥0∞) * T₁ + ((sC + 2) + sC) + ∑' z, (F : ℝ≥0∞) * (μ₁ z * T₂ z) := by
+        rw [add_right_comm _ _ (sC : ℝ≥0∞)]
+        refine add_le_add ?_ hsum
+        rw [add_assoc ((F : ℝ≥0∞) * T₁), add_assoc ((F : ℝ≥0∞) * T₁)]
+    _ ≤ (F : ℝ≥0∞) * T₁ + (F : ℝ≥0∞) * 2 + ∑' z, (F : ℝ≥0∞) * (μ₁ z * T₂ z) :=
+        add_le_add (add_le_add le_rfl (by exact_mod_cast (by omega : sC + 2 + sC ≤ F * 2))) le_rfl
+
+private theorem rMultiPred_atom {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n T₀ : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
+    {c₀ : RCode (wordBasis isExact) r} {x₀ : RData r} {P₀ : RData r → Prop}
+    (hrf : c₀.IsRandFree) (hmb : rMaxConstBits c₀ ≤ maxBits)
+    (heq : compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) c₀ =
+      compileRCodeMulti isExact (oversampleCap C a) c₀)
+    (hd : RDemonicExec w₁ S_peak c₀ x₀ T₀ P₀) (x : RData n) (hxb : x.Bounded w₂)
+    (hr : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f)) :
+    RSimPred w₂ (base + packedWords S_peak w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) c₀).rename f)
+      x P₀ ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T₀) := by
+  let cap := oversampleCap C a
+  let D := 3 * cap
+  set F := randMultiStepFactor C a maxBits
+  rw [heq]
+  have hmul : multiStepFactor cap (rMaxConstBits c₀) * T₀ ≤ F * T₀ :=
+    Nat.mul_le_mul_right T₀ ((show multiStepFactor cap (rMaxConstBits c₀) ≤
+      multiStepFactor cap maxBits by dsimp [multiStepFactor]; nlinarith).trans (le_max_left _ _))
+  have hren : RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
+      ((compileRCodeMulti isExact cap c₀).rename f) x (F * T₀)
+      (fun v => ∃ y, P₀ y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j) :=
+    ((compileRCodeMulti_exec hw₂ (cap_mul_le hC) hfitEnd hrf hr hd).rename hf).mono hmul <| by
+      rintro v ⟨u, ⟨y, hpy, hry, hmu⟩, hv⟩
+      subst hv
+      exact ⟨y, hpy, hry.tgt_bounded.extend hf hxb, by rwa [RData.comap_extend hf], hmu⟩
+  exact fun {p pc} hp => Nat.cast_mul (α := ℝ≥0∞) F T₀ ▸
+    rSim_of_demonic (Rel := fun (_ : Unit) v => ∃ y, P₀ y ∧ v.Bounded w₂ ∧
+      RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = x.mem j) (y := ()) hren hp
+
+private theorem rMultiPred_loopExit {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n}
+    (isU : Bool) (cond : Cond r) (body : RCode (wordBasis isExact) r)
+    {x₀ : RData r} {P₀ : RData r → Prop} (hL : x₀.frontier ≤ S_peak)
+    (hc : if isU then cond.Holds x₀.toData else ¬cond.Holds x₀.toData) (hp_y : P₀ x₀)
+    (x : RData n) (hxb : x.Bounded w₂)
+    (hr : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f))
+    (hsy : RMultiLoopSynced r (3 * oversampleCap C a) cond x₀ (x.comap f)) :
+    let D := 3 * oversampleCap C a
+    let k : ℕ := if isU then 1 else 2
+    RSimPred w₂ (base + packedWords S_peak w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((rMultiLoopCode C a isU cond body).rename f) x P₀
+      ((randMultiStepFactor C a maxBits : ℝ≥0∞) * k - (6 * D + 5 : ℕ)) := fun {p pc} hp => by
+  let D := 3 * oversampleCap C a
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  have hFcond : sC + 2 ≤ F := randMultiStepFactor_ge_cond C a maxBits
+  have hfr : x.frontier ≤ base + packedWords S_peak w₁ w₂ :=
+    hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hL le_rfl) base
+  let P_out (v : RData n) : Prop :=
+    ∃ y, P₀ y ∧ v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+      ∀ j < base, v.mem j = x.mem j
+  have hbase : RDemonicExec w₂ (base + packedWords S_peak w₁ w₂)
+      ((rMultiLoopCode C a isU cond body).rename f) x (if isU then 1 else 2) P_out := by
+    cases isU with
+    | false =>
+      exact .loop_exit hfr (fun he => mt hsy.2.mp (by simpa using hc) (he.trans hsy.1))
+        ⟨x₀, hp_y, hxb, hr, fun _ _ => rfl⟩
+    | true =>
+      exact .loopUntil_exit hfr ((hsy.2.mpr (by simpa using hc)).trans hsy.1.symm)
+        ⟨x₀, hp_y, hxb, hr, fun _ _ => rfl⟩
+  refine rSim_mono (rSim_of_demonic (Rel := fun (_ : Unit) => P_out) (y := ()) hbase) ?_
+    (fun _ _ _ h => h) hp
+  exact ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) (by
+    cases isU <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> exact_mod_cast (by omega))
+
+private theorem rMulti_rSimPred {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
+    {c : RCode (wordBasis isExact) r} (hbits : rMaxConstBits c ≤ maxBits)
+    {src : RData r} {T : ℕ} {P : RData r → Prop} (h : RDemonicExec w₁ S_peak c src T P) :
+    let cap := oversampleCap C a
+    let D := 3 * cap
+    let Lp := base + packedWords S_peak w₁ w₂
+    let F := randMultiStepFactor C a maxBits
+    let sC := 6 * D + 5
+    let Rel (mem₀ : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+      v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
+    (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+      RSimPred w₂ Lp (Rel x.mem) ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename
+        f) x P ((F : ℝ≥0∞) * T)) ∧
+    (∀ isU cond body, c = (if isU then .loopUntil cond body else .loop cond body) →
+      ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+        RMultiLoopSynced r D cond src (x.comap f) →
+        RSimPred w₂ Lp (Rel x.mem) ((rMultiLoopCode C a isU cond body).rename f)
+          x P ((F : ℝ≥0∞) * T - sC)) := by
+  let D := 3 * oversampleCap C a
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  let Rel (m : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+    v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = m j
+  have hfr_of {y : RData r} {u : RData n} (hy : y.frontier ≤ S_peak)
+      (hru : RMultiRel r D base w₁ w₂ y (u.comap f)) :
+      u.frontier ≤ base + packedWords S_peak w₁ w₂ :=
+    hru.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hy le_rfl) base
+  have hframe {Q : RData r → Prop} (m₁ m₂ : ℕ → ℕ) (hm : ∀ j < base, m₁ j = m₂ j) (_ : Unit)
+      (v : RData n) (hv : ∃ y, Q y ∧ Rel m₁ y v) : ∃ y, Q y ∧ Rel m₂ y v :=
+    hv.elim fun y ⟨hy, h1, h2, h3⟩ => ⟨y, hy, h1, h2, fun j hj => (h3 j hj).trans (hm j hj)⟩
+  have hge_pos {k : ℕ} (hk : 1 ≤ k) : (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * k := by
+    have : sC + 2 ≤ F := randMultiStepFactor_ge_cond C a maxBits
+    exact_mod_cast (by nlinarith : sC ≤ F * k)
+  induction h with
+  | @skip x₀ P₀ hL hp =>
+    refine ⟨fun x hxb hr {p pc} hpc => by
+      rw [compileRCodeMultiWithRand_skip, RCode.rename] at hpc ⊢
+      rw [Nat.cast_zero, mul_zero, ← Nat.cast_zero (R := ℝ≥0∞)]
+      exact rSim_of_demonic (w₂ := w₂) (Rel := fun (_ : Unit) v => ∃ y, P₀ y ∧ Rel x.mem y v)
+        (y := ()) (.skip (hfr_of hL hr) ⟨x₀, hp, hxb, hr, fun _ _ => rfl⟩) hpc,
+      fun u _ _ hc => by cases u <;> cases hc⟩
+  | @op o x₀ y₀ P₀ hL he hp =>
+    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial hbits
+      (compileRCodeMultiWithRand_op _ _ _ _) (.op hL he hp),
+      fun u _ _ hc => by cases u <;> cases hc⟩
+  | @grow dst x₀ P₀ hL hfit hp =>
+    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial (Nat.zero_le _)
+      (compileRCodeMultiWithRand_grow _ _ _ _) (.grow hL hfit hp),
+      fun u _ _ hc => by cases u <;> cases hc⟩
+  | @shrink x₀ P₀ hL hk hp =>
+    exact ⟨rMultiPred_atom hf hw₂ hC hfitEnd trivial (Nat.zero_le _)
+      (compileRCodeMultiWithRand_shrink _ _ _) (.shrink hL hk hp),
+      fun u _ _ hc => by cases u <;> cases hc⟩
+  | @rand d s x₀ P₀ hL hfit hp =>
+    refine ⟨fun x hxb hr => by
+      rw [compileRCodeMultiWithRand_rand, Nat.cast_one, mul_one]
+      exact rSim_to_rSimPred (rSim_mono (rMulti_rand_rSim hf hw₂ hC d s hxb (hfr_of hL hr) hr)
+        (by exact_mod_cast le_max_right (multiStepFactor (oversampleCap C a) maxBits) _)
+        fun _ _ _ h => h) fun y hy => by
+          supp_cases hy with ⟨k, _, rfl⟩
+          exact hp k.val (Nat.le_of_lt_succ k.isLt), fun u _ _ hc => by cases u <;> cases hc⟩
+  | @seq c₁ c₂ _ T₁' T₂' _ P₀ _ _ ih₁ ih₂ =>
+    refine ⟨fun x hxb hr {p pc} hpc => by
+      rw [compileRCodeMultiWithRand_seq, RCode.rename] at hpc ⊢
+      have hseq : RSim w₂ _ (fun _ v => ∃ y, P₀ y ∧ Rel x.mem y v) _ x
+          ((PMF.pure ()).bind fun _ => PMF.pure ()) _ :=
+        rSim_seq ((ih₁ (le_trans (le_max_left _ _) hbits)).1 x hxb hr)
+          fun _ _ u ⟨y, hy, hub, hur, hum⟩ =>
+            rSim_mono ((ih₂ y hy (le_trans (le_max_right _ _) hbits)).1 u hub hur) le_rfl
+              fun z _ => hframe u.mem x.mem hum z
+      rw [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ← mul_add, ← Nat.cast_add] at hseq
+      exact hseq hpc, fun u _ _ hc => by cases u <;> cases hc⟩
+  | @branch_pos cond pos neg _ _ _ hc hb ih =>
+    exact ⟨fun x b r => rSim_mono (rMulti_branch hf hw₂ true cond pos neg hframe hb.frontier_le hc
+      (ih (le_trans (le_max_left _ _) hbits)).1 x b r) (by push_cast; rfl)
+      fun _ _ _ h => h, fun u _ _ heq => by cases u <;> cases heq⟩
+  | @branch_neg cond pos neg _ _ _ hc hb ih =>
+    exact ⟨fun x b r => rSim_mono (rMulti_branch hf hw₂ false cond pos neg hframe hb.frontier_le hc
+      (ih (le_trans (le_max_right _ _) hbits)).1 x b r) (by push_cast; rfl)
+      fun _ _ _ h => h, fun u _ _ heq => by cases u <;> cases heq⟩
+  | @loop_exit cond body x₀ P₀ hL hc hp_y =>
+    exact rMulti_loopPre hf hw₂ false cond body hframe hL (hge_pos (by omega))
+      (rMultiPred_loopExit false cond body hL hc hp_y)
+  | @loopUntil_exit cond body x₀ P₀ hL hc hp_y =>
+    exact rMulti_loopPre hf hw₂ true cond body hframe hL (hge_pos (by omega))
+      (rMultiPred_loopExit true cond body hL hc hp_y)
+  | @loop_iter cond body _ T₁' T₂' _ _ hc hb hl ihb ihl =>
+    have hli := rMulti_loopIter hf hw₂ false cond body hframe hb.frontier_le
+      (fun _ _ y hy => (hl y hy).frontier_le) hc (ihb hbits).1
+      fun _ _ y hy => (ihl y hy hbits).2 false cond body rfl
+    have ht : (T₁' : ℝ≥0∞) + 2 + T₂' = ↑(T₁' + 2 + T₂') := by push_cast; rfl
+    dsimp only [Bool.false_eq_true, ↓reduceIte] at hli
+    rwa [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ht] at hli
+  | @loopUntil_iter cond body _ T₁' T₂' _ _ hc hb hl ihb ihl =>
+    have hli := rMulti_loopIter hf hw₂ true cond body hframe hb.frontier_le
+      (fun _ _ y hy => (hl y hy).frontier_le) hc (ihb hbits).1
+      fun _ _ y hy => (ihl y hy hbits).2 true cond body rfl
+    have ht : (T₁' : ℝ≥0∞) + 2 + T₂' = ↑(T₁' + 2 + T₂') := by push_cast; rfl
+    dsimp only [↓reduceIte] at hli
+    rwa [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, ht] at hli
+  | @mono c₀ x₀ T₁' T₂' Q' P' _ hT hPQ ih =>
+    have hle : (F : ℝ≥0∞) * T₁' ≤ F * T₂' := mul_le_mul_right (by exact_mod_cast hT) _
+    exact ⟨fun x b r => rSim_mono ((ih hbits).1 x b r) hle fun _ _ _ ⟨y, hy, h⟩ => ⟨y, hPQ y hy, h⟩,
+      fun isU cond body heq x b r hs => rSim_mono ((ih hbits).2 isU cond body heq x b r hs)
+        (tsub_le_tsub_right hle sC) fun _ _ _ ⟨y, hy, h⟩ => ⟨y, hPQ y hy, h⟩⟩
+
+private theorem rSingle_of_demonic {isExact : Bool} {r base L_pk S_out k w₁ w₂ n : ℕ}
+    {f : Fin (rSingleRegs r) → Fin n} (hf : f.Injective) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
+    (hSo : L_pk ≤ S_out) (hfitO : Fits w₂ (base + packedWords S_out w₁ w₂))
+    {c₀ : RCode (wordBasis isExact) r} {x₀ y₀ : RData r}
+    (hd : RDemonicExec w₁ L_pk c₀ x₀ k (· = y₀)) {x : RData n} (hxb : x.Bounded w₂)
+    (hr : RSingleRel r base w₁ w₂ x₀ (x.comap f)) :
+    RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((compileRCodeSingleWithRand isExact (rSingleRandCode r) c₀).rename f) x (PMF.pure y₀)
+      (rSingleStepFactor * (k : ℝ≥0∞)) := by
+  have hSo' : base + packedWords L_pk w₁ w₂ ≤ base + packedWords S_out w₁ w₂ :=
+    Nat.add_le_add_left (packedWords_mono hSo le_rfl) base
+  have hex := compileRCodeSingleWithRand_exec (rSingleRandCode r) hw₂ hle (hfitO.of_le hSo')
+    (fun _ d s x₁ t₁ Q hrt hx₁ hfit₁ hQ => by
+      dsimp only [rSingleRandCode]
+      have hfr1 : t₁.frontier ≤ base + packedWords L_pk w₁ w₂ :=
+        hrt.frontier_eq.trans_le (Nat.add_le_add_left (packedWords_mono hx₁ le_rfl) base)
+      have hreg1 : t₁.regs (Fin.castAdd 3 (singleReg r s)) = x₁.regs s := hrt.data_rel.reg_eq s
+      exact (RDemonicExec.rand hfr1 (hreg1 ▸ hfit₁.mono hle) fun v hv =>
+        ⟨x₁.set d v, hQ v (hreg1 ▸ hv), rSingle_set_reg hle hrt d (hfit₁.of_le (hreg1 ▸ hv)),
+          fun _ _ => rfl⟩).mono (by norm_num [rSingleStepFactor]) fun _ h => h) hr hd
+  have hs : RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((compileRCodeSingleWithRand isExact (rSingleRandCode r) c₀).rename f) x (PMF.pure y₀)
+      ((rSingleStepFactor * k : ℕ) : ℝ≥0∞) :=
+    rSim_of_demonic (((hex.mono_peak hSo').rename hf).mono le_rfl <| by
+      rintro v ⟨u, ⟨_, rfl, hry, hmu⟩, hv⟩
+      subst hv
+      exact ⟨hry.tgt_bounded.extend hf hxb, by rwa [RData.comap_extend hf], hmu⟩)
+  exact fun {p pc} hp => by simpa only [Nat.cast_mul] using hs hp
+
+private theorem rSingle_loopIter {isExact : Bool} {r base S_out w₁ w₂ n : ℕ}
+    {f : Fin (rSingleRegs r) → Fin n} (isU : Bool) (cond : Cond r)
+    (body : RCode (wordBasis isExact) r) {x₀ : RData r} {μ₁ : PMF (RData r)}
+    {μ₂ : RData r → PMF (RData r)} {T₁ : ℝ≥0∞} {T₂ : RData r → ℝ≥0∞}
+    (hx₀ : x₀.frontier ≤ S_out) (hpost : ∀ y ∈ μ₁.support, y.frontier ≤ S_out)
+    (hc : if isU then ¬cond.Holds x₀.toData else cond.Holds x₀.toData)
+    {x : RData n} (hr : RSingleRel r base w₁ w₂ x₀ (x.comap f))
+    (hb : RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((compileRCodeSingleWithRand isExact (rSingleRandCode r) body).rename f) x μ₁
+      (rSingleStepFactor * T₁))
+    (hl : ∀ y ∈ μ₁.support, ∀ u, u.Bounded w₂ → RSingleRel r base w₁ w₂ y (u.comap f) →
+      RSim w₂ (base + packedWords S_out w₁ w₂)
+        (fun z v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ z (v.comap f) ∧
+          ∀ j < base, v.mem j = u.mem j)
+        ((compileRCodeSingleWithRand isExact (rSingleRandCode r)
+          (if isU then .loopUntil cond body else .loop cond body)).rename f) u (μ₂ y)
+        (rSingleStepFactor * T₂ y)) :
+    RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((compileRCodeSingleWithRand isExact (rSingleRandCode r)
+        (if isU then .loopUntil cond body else .loop cond body)).rename f) x (μ₁.bind μ₂)
+      (rSingleStepFactor * (T₁ + 2 + ∑' y, μ₁ y * T₂ y)) := by
+  have hent : ((compileRCodeSingleWithRand isExact (rSingleRandCode r)
+      (if isU then .loopUntil cond body else .loop cond body)).rename f).Enters x
+      ((compileRCodeSingleWithRand isExact (rSingleRandCode r) body).rename f) := by
+    cases isU with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, compileRCodeSingleWithRand_loop,
+        RCode.rename] at hc ⊢
+      exact .loop (((Cond.holds_rename _ _).trans (rSingleCond_holds hr cond)).mpr hc)
+    | true =>
+      simp only [↓reduceIte, compileRCodeSingleWithRand_loopUntil, RCode.rename] at hc ⊢
+      exact .loopUntil (mt ((Cond.holds_rename _ _).trans (rSingleCond_holds hr cond)).mp hc)
+  exact fun {p pc} hp => rSim_mono (rSim_loop_enter
+    (hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hx₀ le_rfl) base) hent
+    (fun y hy u ⟨_, hur, _⟩ =>
+      hur.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (hpost y hy) le_rfl) base)
+    hb fun y hy u ⟨hub, hur, hum⟩ =>
+      rSim_mono (hl y hy u hub hur) le_rfl fun _ _ _ ⟨hvb, hvr, hvm⟩ =>
+        ⟨hvb, hvr, fun j hj => (hvm j hj).trans (hum j hj)⟩)
+    (by
+      rw [mul_add, mul_add, ← ENNReal.tsum_mul_left]
+      exact add_le_add (add_le_add le_rfl (by norm_num [rSingleStepFactor]))
+        (tsum_le_tsum fun _ => by rw [mul_left_comm]))
+    (fun _ _ _ h => h) hp
+
+private theorem rSingle_rSim {isExact : Bool} {r base S_peak w₁ w₂ n : ℕ}
+    {f : Fin (rSingleRegs r) → Fin n} (hf : f.Injective) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
+    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂)) {c : RCode (wordBasis isExact) r}
+    {src : RData r} {μ : PMF (RData r)} {T : ℝ≥0∞} (h : ExecRCodeDist w₁ c src μ T S_peak) :
+    let Lp := base + packedWords S_peak w₁ w₂
+    let Rel (mem₀ : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+      v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
+    ∀ x, x.Bounded w₂ → RSingleRel r base w₁ w₂ src (x.comap f) →
+      RSim w₂ Lp (Rel x.mem) ((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename f)
+        x μ (rSingleStepFactor * T) := by
+  have hfr_of {S' : ℕ} {y : RData r} {u : RData n} (hy : y.frontier ≤ S')
+      (hru : RSingleRel r base w₁ w₂ y (u.comap f)) : u.frontier ≤ base + packedWords S' w₁ w₂ :=
+    hru.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono hy le_rfl) base
+  suffices hgen : ∀ (S_out : ℕ), S_peak ≤ S_out → Fits w₂ (base + packedWords S_out w₁ w₂) →
+      ∀ x, x.Bounded w₂ → RSingleRel r base w₁ w₂ src (x.comap f) →
+        RSim w₂ (base + packedWords S_out w₁ w₂)
+          (fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
+            ∀ j < base, v.mem j = x.mem j)
+          ((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename f) x μ
+          (rSingleStepFactor * T) from
+    hgen S_peak le_rfl hfitEnd
+  clear hfitEnd
+  induction h with
+  | of_demonicExec hd =>
+    exact fun _ hSo hfitO _ hxb hr => rSingle_of_demonic hf hw₂ hle hSo hfitO hd hxb hr
+  | @rand _ d s x₀ hL hfit =>
+    intro S_out hSo _ x hxb hr
+    rw [compileRCodeSingleWithRand_rand, rSingleRandCode, RCode.rename]
+    have hreg : x.regs (f (Fin.castAdd 3 (singleReg r s))) = x₀.regs s := hr.data_rel.reg_eq s
+    intro p pc hp
+    refine rSim_rand_step (d := d) (s := s) (d' := f (Fin.castAdd 3 (singleReg r d)))
+      (s' := f (Fin.castAdd 3 (singleReg r s))) (T := (rSingleStepFactor : ℝ≥0∞) * 1)
+      (Rel := fun y v => v.Bounded w₂ ∧
+        RSingleRel r base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = x.mem j)
+      (hfr_of (hL.trans hSo) hr) hreg (hreg ▸ hfit.mono hle)
+      (by norm_num [rSingleStepFactor]) (fun k => ?_) hp
+    refine ⟨hxb.set (by fits), ?_, fun _ _ => rfl⟩
+    have hcm : (x.set (f (Fin.castAdd 3 (singleReg r d))) k.val).comap f =
+        (x.comap f).set (Fin.castAdd 3 (singleReg r d)) k.val := by
+      ext i
+      · simp [RData.comap, RData.set, Function.update, hf.eq_iff]
+      · rfl
+      · rfl
+    rw [hcm]
+    exact rSingle_set_reg hle hr d (hfit.of_le (Nat.le_of_lt_succ k.isLt))
+  | mono _ hT ih =>
+    intro S_out hSo hfitO x hxb hr
+    exact rSim_mono (ih S_out hSo hfitO x hxb hr) (mul_le_mul_right hT _) fun _ _ _ h => h
+  | mono_peak hL _ ih =>
+    intro S_out hSo hfitO
+    exact ih S_out (hL.trans hSo) hfitO
+  | @seq _ _ _ _ μ₁ _ _ T₂ _ _ ih₁ ih₂ =>
+    intro S_out hSo hfitO x hxb hr
+    rw [compileRCodeSingleWithRand_seq, RCode.rename]
+    refine rSim_mono (rSim_seq (ih₁ S_out hSo hfitO x hxb hr) fun y hy u ⟨hub, hur, hum⟩ =>
+      rSim_mono (ih₂ y hy S_out hSo hfitO u hub hur) le_rfl
+        fun _ _ _ ⟨hvb, hvr, hvm⟩ => ⟨hvb, hvr, fun j hj => (hvm j hj).trans (hum j hj)⟩)
+      (le_of_eq (by
+        rw [mul_add, ← ENNReal.tsum_mul_left]
+        exact congrArg _ (tsum_congr fun y => mul_left_comm _ _ _)))
+      fun _ _ _ h => h
+  | branch_pos hc hb ih =>
+    intro S_out hSo hfitO x hxb hr
+    rw [compileRCodeSingleWithRand_branch, RCode.rename]
+    exact rSim_mono (rSim_branch_pos (hfr_of (hb.frontier_le.trans hSo) hr)
+        (((Cond.holds_rename _ _).trans (rSingleCond_holds hr _)).mpr hc)
+        (ih S_out hSo hfitO x hxb hr))
+      (by rw [mul_add, mul_one]; exact add_le_add le_rfl (by norm_num [rSingleStepFactor]))
+      fun _ _ _ h => h
+  | branch_neg hc hb ih =>
+    intro S_out hSo hfitO x hxb hr
+    rw [compileRCodeSingleWithRand_branch, RCode.rename]
+    exact rSim_mono (rSim_branch_neg (hfr_of (hb.frontier_le.trans hSo) hr)
+        (mt ((Cond.holds_rename _ _).trans (rSingleCond_holds hr _)).mp hc)
+        (ih S_out hSo hfitO x hxb hr))
+      (by rw [mul_add]; exact add_le_add le_rfl (by norm_num [rSingleStepFactor])) fun _ _ _ h => h
+  | @loop_iter _ cond body _ _ _ _ _ hc hb hl ihb ihl =>
+    exact fun S_out hSo hfitO x hxb hr => rSingle_loopIter false cond body
+      (hb.frontier_le.trans hSo) (fun y hy => (hl y hy).frontier_le.trans hSo) hc hr
+      (ihb S_out hSo hfitO x hxb hr) fun y hy => ihl y hy S_out hSo hfitO
+  | @loopUntil_iter _ cond body _ _ _ _ _ hc hb hl ihb ihl =>
+    exact fun S_out hSo hfitO x hxb hr => rSingle_loopIter true cond body
+      (hb.frontier_le.trans hSo) (fun y hy => (hl y hy).frontier_le.trans hSo) hc hr
+      (ihb S_out hSo hfitO x hxb hr) fun y hy => ihl y hy S_out hSo hfitO
+  | @loop_geometric L_pk cond body I Q μ_body T_body B_body p_exit x₁ hp_pos _ hb hB hinv
+      hp_exit hfr hx ihb =>
+    intro S_out hSo hfitO x hxb hr
+    rw [compileRCodeSingleWithRand_loop, RCode.rename]
+    refine rSim_mono (rSim_loop_geometric hp_pos
+      (RelS := fun y v => v.Bounded w₂ ∧ RSingleRel r base w₁ w₂ y (v.comap f) ∧
+        (∀ j < base, v.mem j = x.mem j) ∧ y.frontier ≤ L_pk)
+      (fun z u ⟨h1, h2, h3, h4⟩ => ⟨⟨h1, h2, h3⟩, hfr_of (h4.trans hSo) h2,
+        (Cond.holds_rename _ _).trans (rSingleCond_holds h2 _)⟩)
+      hinv hp_exit
+      (fun z hi hc u ⟨hub, hur, hum, _⟩ => rSim_mono (ihb z hi hc S_out hSo hfitO u hub hur)
+        (mul_le_mul_right (hB z hi hc) _) fun y hy v ⟨hvb, hvr, hvm⟩ =>
+          ⟨hvb, hvr, fun j hj => (hvm j hj).trans (hum j hj), (hb z hi hc).post_frontier_le y hy⟩)
+      hx ⟨hxb, hr, fun _ _ => rfl, hx.elim (fun ⟨hc, hi⟩ => (hb _ hi hc).frontier_le)
+        (fun ⟨hc, hq⟩ => hfr _ hc hq)⟩) ?_ fun _ _ _ h => h
+    simp_rw [ENNReal.div_eq_inv_mul, mul_add]
+    refine add_le_add (add_le_add (le_of_eq (by ac_rfl)) ?_) (by norm_num [rSingleStepFactor])
+    rw [mul_left_comm]
+    exact mul_le_mul_right (by norm_num [rSingleStepFactor]) _
+
+private theorem rMulti_loopGeometric {isExact : Bool} {C a r base L_pk S_out w₁ w₂ maxBits n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective) (hw₂ : 2 ≤ w₂)
+    (cond : Cond r) (body : RCode (wordBasis isExact) r) {I Q : RData r → Prop}
+    {μ_body : RData r → PMF (RData r)} {T_body : RData r → ℝ≥0∞} {B_body p_exit : ℝ≥0∞}
+    {x₀ : RData r} (hSo : L_pk ≤ S_out) (hp_pos : 0 < p_exit)
+    (hpost : ∀ z, I z → cond.Holds z.toData → ∀ y ∈ (μ_body z).support, y.frontier ≤ L_pk)
+    (hB : ∀ z, I z → cond.Holds z.toData → T_body z ≤ B_body)
+    (hinv : ∀ z, I z → cond.Holds z.toData →
+      ∀ y ∈ (μ_body z).support, Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q y)
+    (hp_exit : ∀ z, I z → cond.Holds z.toData →
+      p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y.toData})
+    (hx : Probability.PMF.LoopStateInv (fun u => cond.Holds u.toData) I Q x₀)
+    (hfr0 : x₀.frontier ≤ L_pk)
+    (ihb : ∀ z, I z → cond.Holds z.toData → ∀ u, u.Bounded w₂ →
+      RMultiRel r (3 * oversampleCap C a) base w₁ w₂ z (u.comap f) →
+      RSim w₂ (base + packedWords S_out w₁ w₂)
+        (fun y v => v.Bounded w₂ ∧ RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y (v.comap f) ∧
+          ∀ j < base, v.mem j = u.mem j)
+        ((compileRCodeMultiWithRand isExact (oversampleCap C a) (rMultiRand C a) body).rename f)
+        u (μ_body z) ((randMultiStepFactor C a maxBits : ℝ≥0∞) * T_body z))
+    (x : RData n) (hxb : x.Bounded w₂)
+    (hr : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ x₀ (x.comap f))
+    (hsy : RMultiLoopSynced r (3 * oversampleCap C a) cond x₀ (x.comap f)) :
+    let D := 3 * oversampleCap C a
+    RSim w₂ (base + packedWords S_out w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+        ∀ j < base, v.mem j = x.mem j)
+      ((rMultiLoopCode C a false cond body).rename f) x
+      (Probability.PMF.loopExit (fun u => cond.Holds u.toData) μ_body x₀)
+      ((randMultiStepFactor C a maxBits : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) -
+        (6 * D + 5 : ℕ)) := by
+  let D := 3 * oversampleCap C a
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  have hFcond : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) := by
+    exact_mod_cast randMultiStepFactor_ge_cond C a maxBits
+  have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 :=
+    hFcond.trans (by rw [← one_add_one_eq_two, mul_add, mul_one]; exact le_self_add)
+  refine fun {p pc} hp => rSim_mono (rSim_loop_geometric hp_pos
+    (cond' := (Cond.eq (Fin.castAdd 1 (multiCondReg r D))
+      (Fin.castAdd 1 (multiOneReg r D))).rename f)
+    (Rel := fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+      ∀ j < base, v.mem j = x.mem j)
+    (RelS := fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧
+      RMultiLoopSynced r D cond y (v.comap f) ∧ (∀ j < base, v.mem j = x.mem j) ∧
+      y.frontier ≤ L_pk)
+    (fun z u ⟨h1, h2, ⟨ho, hc⟩, h4, h5⟩ => ⟨⟨h1, h2, h4⟩,
+      h2.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (h5.trans hSo) le_rfl) base, by
+        change u.regs _ = u.regs _ ↔ _
+        exact ⟨fun he => hc.mp (he.trans ho), fun h => (hc.mpr h).trans ho.symm⟩⟩)
+    hinv hp_exit
+    (fun z hi hc u ⟨hub, hur, _, hum, _⟩ => rSim_mono
+      (rMulti_bodyCond hf hw₂ cond body (Q := (· = ·)) hum
+        (fun y hy _ heq => heq ▸ (hpost z hi hc y hy).trans hSo)
+        (rSim_mono (ihb z hi hc u hub hur) le_rfl fun y _ _ h => ⟨y, rfl, h⟩))
+      (add_le_add (mul_le_mul_right (hB z hi hc) _) le_rfl)
+      fun y hy v ⟨_, rfl, h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4, hpost z hi hc y hy⟩)
+    hx ⟨hxb, hr, hsy, fun _ _ => rfl, hfr0⟩) ?_ (fun _ _ _ h => h) hp
+  refine ENNReal.le_sub_of_add_le_right (ENNReal.natCast_ne_top sC) ?_
+  rw [mul_add (F : ℝ≥0∞), ← mul_div_assoc (F : ℝ≥0∞), mul_add (F : ℝ≥0∞)]
+  calc ((F : ℝ≥0∞) * B_body + sC + 2) / p_exit + 2 + sC
+      = ((F : ℝ≥0∞) * B_body + (sC + 2)) / p_exit + (sC + 2) := by ac_rfl
+    _ ≤ ((F : ℝ≥0∞) * B_body + F * 2) / p_exit + F * 2 :=
+        add_le_add (ENNReal.div_le_div_right (add_le_add le_rfl hF2) _) hF2
+
+private theorem rMulti_rSim_core {isExact : Bool} {C a r base S_peak w₁ w₂ maxBits n : ℕ}
+    {f : Fin (rMultiRegs r (3 * oversampleCap C a)) → Fin n} (hf : f.Injective)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂)) {c : RCode (wordBasis isExact) r}
+    (hbits : rMaxConstBits c ≤ maxBits) {src : RData r} {μ : PMF (RData r)} {T : ℝ≥0∞}
+    (h : ExecRCodeDist w₁ c src μ T S_peak) :
+    let cap := oversampleCap C a
+    let D := 3 * cap
+    let Lp := base + packedWords S_peak w₁ w₂
+    let F := randMultiStepFactor C a maxBits
+    let sC := 6 * D + 5
+    let Rel (mem₀ : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+      v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
+    (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+      RSim w₂ Lp (Rel x.mem) ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename f)
+        x μ ((F : ℝ≥0∞) * T)) ∧
+    (∀ isU cond body, c = (if isU then .loopUntil cond body else .loop cond body) →
+      ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+        RMultiLoopSynced r D cond src (x.comap f) →
+        RSim w₂ Lp (Rel x.mem) ((rMultiLoopCode C a isU cond body).rename f)
+          x μ ((F : ℝ≥0∞) * T - sC)) := by
+  let cap := oversampleCap C a
+  let D := 3 * cap
+  set F := randMultiStepFactor C a maxBits
+  set sC := 6 * D + 5
+  let Rel (mem₀ : ℕ → ℕ) (y : RData r) (v : RData n) : Prop :=
+    v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
+  have hFcond : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) := by
+    exact_mod_cast randMultiStepFactor_ge_cond C a maxBits
+  have hF2 : (sC : ℝ≥0∞) + 2 ≤ (F : ℝ≥0∞) * 2 :=
+    hFcond.trans (le_mul_of_one_le_right zero_le one_le_two)
+  have hframe (m₁ m₂ : ℕ → ℕ) (hm : ∀ j < base, m₁ j = m₂ j) (z : RData r) (v : RData n)
+      (h : Rel m₁ z v) : Rel m₂ z v := ⟨h.1, h.2.1, fun j hj => (h.2.2 j hj).trans (hm j hj)⟩
+  suffices hgen : ∀ (S_out : ℕ), S_peak ≤ S_out → Fits w₂ (base + packedWords S_out w₁ w₂) →
+      let Lp' := base + packedWords S_out w₁ w₂
+      (∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+        RSim w₂ Lp' (Rel x.mem)
+          ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename f)
+          x μ ((F : ℝ≥0∞) * T)) ∧
+      (∀ isU cond body, c = (if isU then .loopUntil cond body else .loop cond body) →
+        ∀ x, x.Bounded w₂ → RMultiRel r D base w₁ w₂ src (x.comap f) →
+          RMultiLoopSynced r D cond src (x.comap f) →
+          RSim w₂ Lp' (Rel x.mem) ((rMultiLoopCode C a isU cond body).rename f)
+            x μ ((F : ℝ≥0∞) * T - sC)) from
+    hgen S_peak le_rfl hfitEnd
+  clear hfitEnd
+  induction h with
+  | of_demonicExec hd =>
+    intro S_out hSo hfitO
+    have hpred := rMulti_rSimPred hf hw₂ hC hfitO hbits (hd.mono_peak hSo)
+    exact ⟨fun x hxb hr => rSim_pure_mono (hpred.1 x hxb hr) le_rfl fun _ ⟨_, rfl, hu⟩ => hu,
+      fun isU cond body heq x hxb hr hsy =>
+        rSim_pure_mono (hpred.2 isU cond body heq x hxb hr hsy) le_rfl fun _ ⟨_, rfl, hu⟩ => hu⟩
+  | rand hL _ =>
+    intro S_out hSo _
+    refine ⟨fun x hxb hr => by
+      rw [compileRCodeMultiWithRand_rand, mul_one]
+      have hfr' := hr.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (hL.trans hSo) le_rfl) _
+      have hFr : (multiRandExpectedSteps C a : ℝ≥0∞) ≤ (F : ℝ≥0∞) := by
+        exact_mod_cast le_max_right _ _
+      exact fun {p pc} hp => rSim_mono (rMulti_rand_rSim hf hw₂ hC _ _ hxb hfr' hr)
+        hFr (fun _ _ _ h => h) hp, fun u _ _ hc => by cases u <;> cases hc⟩
+  | mono _ hT ih =>
+    intro S_out hSo hfitO
+    have hih := ih hbits S_out hSo hfitO
+    exact ⟨fun x hxb hr => rSim_mono (hih.1 x hxb hr) (mul_le_mul_right hT _) fun _ _ _ h => h,
+      fun isU cond body heq x hxb hr hsy => rSim_mono (hih.2 isU cond body heq x hxb hr hsy)
+        (tsub_le_tsub_right (mul_le_mul_right hT _) _) fun _ _ _ h => h⟩
+  | mono_peak hL _ ih => exact fun S_out hSo => ih hbits S_out (hL.trans hSo)
+  | @seq _ _ _ _ μ₁ _ _ T₂ _ _ ih₁ ih₂ =>
+    refine fun S_out hSo hfitO => ⟨fun x hxb hr {p pc} hp => by
+      rw [compileRCodeMultiWithRand_seq, RCode.rename] at hp ⊢
+      exact rSim_mono (rSim_seq
+        ((ih₁ (le_trans (le_max_left _ _) hbits) S_out hSo hfitO).1 x hxb hr)
+        fun y hy u ⟨hub, hur, hum⟩ =>
+          rSim_mono ((ih₂ y hy (le_trans (le_max_right _ _) hbits) S_out hSo hfitO).1 u hub hur)
+            le_rfl fun z _ => hframe u.mem x.mem hum z)
+        (le_of_eq (by rw [mul_add, ← ENNReal.tsum_mul_left]
+                      exact congrArg _ (tsum_congr fun y => mul_left_comm _ _ _)))
+        (fun _ _ _ h => h) hp, fun u _ _ hc => by cases u <;> cases hc⟩
+  | @branch_pos _ cond pos neg _ _ _ hc hb ih =>
+    exact fun S_out hSo hfitO => ⟨rMulti_branch hf hw₂ true cond pos neg hframe
+      (hb.frontier_le.trans hSo) hc (ih (le_trans (le_max_left _ _) hbits) S_out hSo hfitO).1,
+      fun u _ _ h => by cases u <;> cases h⟩
+  | @branch_neg _ cond pos neg _ _ _ hc hb ih =>
+    exact fun S_out hSo hfitO => ⟨rMulti_branch hf hw₂ false cond pos neg hframe
+      (hb.frontier_le.trans hSo) hc (ih (le_trans (le_max_right _ _) hbits) S_out hSo hfitO).1,
+      fun u _ _ h => by cases u <;> cases h⟩
+  | @loop_iter _ cond body _ μ₁ _ T₁ T₂ hc hb hl ihb ihl =>
+    exact fun S_out hSo hfitO => rMulti_loopIter hf hw₂ false cond body (Q := (· = ·)) hframe
+      (hb.frontier_le.trans hSo) (fun y hy _ e => e ▸ (hl y hy).frontier_le.trans hSo) hc
+      (fun x b r => rSim_mono ((ihb hbits S_out hSo hfitO).1 x b r) le_rfl
+        fun y _ _ h => ⟨y, rfl, h⟩)
+      fun y hy _ e => e ▸ (ihl y hy hbits S_out hSo hfitO).2 false cond body rfl
+  | @loopUntil_iter _ cond body _ μ₁ _ T₁ T₂ hc hb hl ihb ihl =>
+    exact fun S_out hSo hfitO => rMulti_loopIter hf hw₂ true cond body (Q := (· = ·)) hframe
+      (hb.frontier_le.trans hSo) (fun y hy _ e => e ▸ (hl y hy).frontier_le.trans hSo) hc
+      (fun x b r => rSim_mono ((ihb hbits S_out hSo hfitO).1 x b r) le_rfl
+        fun y _ _ h => ⟨y, rfl, h⟩)
+      fun y hy _ e => e ▸ (ihl y hy hbits S_out hSo hfitO).2 true cond body rfl
+  | @loop_geometric _ cond body _ _ _ _ B_body p_exit _ hp_pos _ hb hB hinv hp_exit hfr
+      hx ihb =>
+    intro S_out hSo hfitO
+    have hfr0 := hx.elim (fun ⟨hc, hi⟩ => (hb _ hi hc).frontier_le) (fun ⟨hc, hq⟩ => hfr _ hc hq)
+    have hinner := rMulti_loopGeometric hf hw₂ cond body hSo hp_pos
+      (fun z hi hc => (hb z hi hc).post_frontier_le) hB hinv hp_exit hx hfr0
+      (fun z hi hc => (ihb z hi hc hbits S_out hSo hfitO).1)
+    exact rMulti_loopPre hf hw₂ false cond body hframe (hfr0.trans hSo)
+      (by
+        change (sC : ℝ≥0∞) ≤ (F : ℝ≥0∞) * ((B_body + 2) / p_exit + 2)
+        rw [mul_add]
+        exact (le_self_add.trans hF2).trans le_add_self) hinner
+
+private theorem compileRCodeRand_sim_grow {isExact : Bool} {C a r base S_peak w₁ w₂ : ℕ}
+    (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂)) {c : RCode (wordBasis isExact) r}
+    {src : RData r} {tgt t₁ : RData (rRandBidirRegs r C a)} {μ : PMF (RData r)} {T : ℝ≥0∞}
+    (hfr0 : t₁.frontier ≤ base + packedWords S_peak w₁ w₂) (ht₁m : t₁.mem = tgt.mem)
+    (ht₁b : t₁.Bounded w₂)
+    (hrel₁ : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src
+      (t₁.comap (rBidirMultiMap r (oversampleCap C a))))
+    (h : ExecRCodeDist w₁ c src μ T S_peak) :
+    let cap := oversampleCap C a
+    let D := 3 * cap
+    RSim w₂ (base + packedWords S_peak w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap (rBidirMultiMap r cap)) ∧
+        ∀ addr < base, v.mem addr = tgt.mem addr)
+      (((RCode.ofCode (unpackAllRegsCode r D)).rename (Fin.castAdd 3)).seq
+        (((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename
+          (rBidirSingleMap r cap)).seq ((RCode.ofCode (packAllRegsCode r D)).rename
+            (Fin.castAdd 3))))
+      t₁ μ (rSingleStepFactor * T + (r * (13 * D + 25) : ℕ)) := by
+  let cap := oversampleCap C a
+  let D := 3 * cap
+  obtain ⟨u, hrup, hub, hupm, hsu⟩ := rBidir_unpackAllRegs_exec hw₂ hle ht₁b hfr0 hrel₁
+  let RelOut (y : RData r) (w : RData (rBidirRegs r cap)) : Prop :=
+    w.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (w.comap (rBidirMultiMap r cap)) ∧
+      ∀ addr < base, w.mem addr = tgt.mem addr
+  have hmid : RSim w₂ (base + packedWords S_peak w₁ w₂) RelOut
+      (((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename
+        (rBidirSingleMap r cap)).seq
+        ((RCode.ofCode (packAllRegsCode r D)).rename (Fin.castAdd 3)))
+      u (μ.bind PMF.pure) ((rSingleStepFactor : ℝ≥0∞) * T + ∑' y, μ y * (r * (3 * D + 8) : ℕ)) :=
+    rSim_seq (rSingle_rSim (rBidirSingleMap_injective r cap) (by omega) hle hfitEnd h u hub hsu)
+      (μ₂ := fun y => PMF.pure y) (T₂ := fun _ => (r * (3 * D + 8) : ℕ)) fun y hy v
+        ⟨hvb, hvr, hvm⟩ => by
+      obtain ⟨wFin, hrpk, hwb, hpkm, hwrel⟩ := rBidir_packAllRegs_exec hw₂ (cap_mul_le hC) hvb
+        (hvr.frontier_eq ▸ Nat.add_le_add_left
+          (packedWords_mono (h.post_frontier_le y hy) le_rfl) base) hvr
+      exact rSim_of_demonic (Rel := RelOut) (hrpk.mono le_rfl fun w hw => hw ▸ ⟨hwb, hwrel,
+        fun addr ha => (congrFun hpkm addr).trans
+          ((hvm addr ha).trans ((congrFun hupm addr).trans (congrFun ht₁m addr)))⟩)
+  have hseq : RSim w₂ (base + packedWords S_peak w₁ w₂) RelOut _ t₁
+      ((PMF.pure src).bind fun _ => μ.bind PMF.pure) _ :=
+    rSim_seq (rSim_of_demonic (Rel := fun _ v => v = u) (y := src) hrup) fun _ _ v hv => by
+      subst hv; exact hmid
+  rw [PMF.pure_bind, PMF.bind_pure] at hseq
+  refine fun {p pc} hp => rSim_mono hseq ?_ (fun _ _ _ h => h) hp
+  simp only [Cslib.Probability.PMF.tsum_pure_mul, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  exact le_of_eq (by
+    rw [← add_assoc, add_comm ((r * (10 * D + 17) : ℕ) : ℝ≥0∞), add_assoc]
+    congr 1
+    exact_mod_cast (by ring : r * (10 * D + 17) + r * (3 * D + 8) = r * (13 * D + 25)))
+
+private theorem rSim_to_program_props {C a r base S_peak w₁ w₂ : ℕ}
+    {c' : RCode .exact (rRandBidirRegs r C a)} {tgt : RData (rRandBidirRegs r C a)}
+    {μ : PMF (RData r)} {T_body : ℝ≥0∞} (out : Fin (rRandBidirRegs r C a))
+    (hpost : ∀ y ∈ μ.support, y.frontier ≤ S_peak)
+    (hsim : RSim w₂ (base + packedWords S_peak w₁ w₂)
+      (fun y v => v.Bounded w₂ ∧
+        RMultiRel r (3 * oversampleCap C a) base w₁ w₂ y
+          (v.comap (rBidirMultiMap r (oversampleCap C a))) ∧
+        ∀ addr < base, v.mem addr = tgt.mem addr) c' tgt μ T_body) :
+    let Lp := base + packedWords S_peak w₁ w₂
+    let p := c'.program out
+    RDemonicFaultFree w₂ p ⟨0, tgt⟩ ∧ PeakFrontierLe w₂ Lp p ⟨0, tgt⟩ ∧
+      AlmostSurelyHaltsDemonic w₂ p ⟨0, tgt⟩ ∧ expectedTimeDemonic w₂ p ⟨0, tgt⟩ ≤ T_body + 1 ∧
+      ∀ (adv : RAdv (rRandBidirRegs r C a)) (y : RData r),
+        (⨆ t : ℕ, (evalRandDemonic w₂ adv p t ⟨0, tgt⟩).toOuterMeasure
+          (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y)) = μ y := by
+  set Lp := base + packedWords S_peak w₁ w₂
+  set p := c'.program out
+  have hhalt : p[0 + c'.size]? = some (.halt out) := by simp [p, RCode.program]
+  obtain ⟨hs, he, hh⟩ := hsim (RProgram.Contains.self p).append_left
+  have hsafe (T_hor : ℕ) : DemonicSafeWithin w₂ Lp T_hor p ⟨0, tgt⟩ :=
+    hs T_hor fun y hy u ⟨_, hur, _⟩ _ k _ cfg hcfg => by
+      have hfr_u : u.frontier ≤ Lp :=
+        hur.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono (hpost y hy) le_rfl) base
+      cases k with
+      | zero =>
+        simp only [evalRandDemonic, runRandResizable_zero, ProbComp.eval_pure, PMF.support_pure,
+          Set.mem_singleton_iff] at hcfg
+        subst hcfg
+        exact hfr_u
+      | succ k =>
+        simp only [evalRandDemonic, runRandResizable_succ,
+          stepRandResizable_halt (s := ⟨0 + c'.size, u⟩) hhalt, pure_bind, runRandResizable_halted,
+          ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hcfg
+        subst hcfg
+        exact hfr_u
+  have hff : RDemonicFaultFree w₂ p ⟨0, tgt⟩ := fun adv t =>
+    (PMF.apply_eq_zero_iff _ _).mpr fun hm => (hsafe t adv t le_rfl .faulted hm).ne_faulted rfl
+  have hexp : expectedTimeDemonic w₂ p ⟨0, tgt⟩ ≤ T_body + 1 := by
+    rw [expectedTimeDemonic, ← iSup_supExpectedStepsWithin]
+    refine iSup_le fun N => (he N).trans (add_le_add le_rfl
+      ((Cslib.Probability.PMF.tsum_mul_le_of_support μ (c := 1) fun _ _ => iSup₂_le fun u _ =>
+        iSup_le fun _ => by
+          cases N with
+          | zero => simp
+          | succ _ =>
+            rw [expectedStepsWithinAdv_running_succ, stepRandResizable_halt hhalt,
+              ProbComp.expect_pure]
+            simp [expectedStepsWithinAdv, RCfg.runningSet, PMF.toOuterMeasure_pure_apply]).trans_eq
+              (by simp)))
+  have hdisj : Pairwise fun y₁ y₂ => Disjoint (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y₁)
+      (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y₂) := fun _ _ hne => Set.disjoint_left.mpr <| by
+    rintro _ ⟨_, _, rfl, hr₁, _⟩ ⟨_, _, h2, hr₂, _⟩
+    injection h2 with _ hd
+    subst hd
+    exact hne (rMultiRel_unique hr₁ hr₂)
+  have hfib adv := iSup_disjoint_fiber_eq μ (fun t => evalRandDemonic w₂ adv p t ⟨0, tgt⟩)
+    (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem) (RCfg.haltedSet _)
+    (fun _ => evalRandDemonic_toOuterMeasure_mono w₂ adv p _ fun _ ⟨v, d, hc, _⟩ => ⟨v, d, hc⟩)
+    (fun _ _ ⟨v, d, hc, _⟩ => ⟨v, d, hc⟩) hdisj fun y =>
+      (le_mul_of_one_le_right' (le_iInf₂ fun u ⟨_, hur, hum⟩ => le_iInf fun _ =>
+        le_iSup_of_le 1 (le_of_eq (by
+          rw [evalRandDemonic, runRandResizable_succ,
+            stepRandResizable_halt (s := ⟨0 + c'.size, u⟩) hhalt]
+          simp [PMF.toOuterMeasure_pure_apply, show RCfg.halted (u.regs out) u ∈
+            rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y from
+              ⟨u.regs out, u, rfl, hur, hum⟩])))).trans
+        ((le_tsum (f := fun z => μ z * ⨅ u, ⨅ (_ : u.Bounded w₂ ∧
+            RMultiRel r (3 * oversampleCap C a) base w₁ w₂ z
+              (u.comap (rBidirMultiMap r (oversampleCap C a))) ∧
+            ∀ j < base, u.mem j = tgt.mem j),
+            haltedReachSet w₂ p (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y)
+              (0 + c'.size) u) y).trans
+          ((hh (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y) fun _ ⟨v, d, hc, _⟩ =>
+            ⟨v, d, hc⟩).trans
+            (iInf_le _ adv)))
+  exact ⟨hff, fun adv t cfg hc => (hsafe t adv t le_rfl cfg hc).frontierLe,
+    ⟨hff, fun adv => (hfib adv).1⟩, hexp, fun adv => (hfib adv).2⟩
+
+/-- Adaptive-adversary resizable bidirectional randomized lifting on flat
+`(compileRCodeRand isExact C a c).program out` for full `ExecRCodeDist` derivations (including
+`of_demonicExec` with `.grow`, `.shrink`, and `.rand`, `.loopUntil`, and unbounded
+`.loop_geometric`). Matches exact peak frontier `base + packedWords S_peak w₁ w₂`, exact live
+frontier `base + packedWords y.frontier w₁ w₂`, preserved prefix memory `< base`, width-uniform
+expected step dilation, and exact limiting halting probability `μ y` on each decoded
+`rBidirHaltedFiber`. (Raw target `ExecRCodeDist` cannot hold in general because `.grow` leaves
+adversary-dependent residue in dead scratch registers.) -/
+theorem compileRCodeRand_program {isExact : Bool} {C a r base S_peak w₁ w₂ : ℕ}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hfitEnd : Fits w₂ (base + packedWords S_peak w₁ w₂))
+    {c : RCode (wordBasis isExact) r} {src : RData r} {tgt : RData (rRandBidirRegs r C a)}
+    {μ : PMF (RData r)} {T : ℝ≥0∞} (out : Fin (rRandBidirRegs r C a)) (htb : tgt.Bounded w₂)
+    (hrel : RMultiRel r (3 * oversampleCap C a) base w₁ w₂ src
+      (tgt.comap (rBidirMultiMap r (oversampleCap C a))))
+    (h : ExecRCodeDist w₁ c src μ T S_peak) :
+    let Lp := base + packedWords S_peak w₁ w₂
+    let p := (compileRCodeRand isExact C a c).program out
+    let T_tgt : ℝ≥0∞ := (if w₁ ≤ w₂ then
+        rSingleStepFactor * T + randBidirOverhead r C a
+      else randMultiStepFactor C a (rMaxConstBits c) * T + 2) + 1
+    RDemonicFaultFree w₂ p ⟨0, tgt⟩ ∧
+    PeakFrontierLe w₂ Lp p ⟨0, tgt⟩ ∧
+    AlmostSurelyHaltsDemonic w₂ p ⟨0, tgt⟩ ∧
+    expectedTimeDemonic w₂ p ⟨0, tgt⟩ ≤ T_tgt ∧
+    ∀ (adv : RAdv (rRandBidirRegs r C a)) (y : RData r),
+      (⨆ t : ℕ, (evalRandDemonic w₂ adv p t ⟨0, tgt⟩).toOuterMeasure
+        (rBidirHaltedFiber r C a base w₁ w₂ tgt.mem y)) = μ y := by
+  let cap := oversampleCap C a
+  let D := 3 * cap
+  set Lp := base + packedWords S_peak w₁ w₂
+  set c' := compileRCodeRand isExact C a c
+  set p := c'.program out
+  set wSlot := Fin.castAdd 3 (Fin.castAdd r
+    (multiScratch r D ⟨0, by dsimp [multiScratchCount]; omega⟩))
+  set t₁ := tgt.set wSlot w₂
+  have hfr0 : tgt.frontier ≤ Lp :=
+    hrel.frontier_eq ▸ Nat.add_le_add_left (packedWords_mono h.frontier_le le_rfl) base
+  obtain ⟨h1, ht₁b, hrel₁, hwSlot, hw₁eq⟩ := rBidir_exactWidth_exec htb hfr0 hrel
+  set br : RCode .exact (rRandBidirRegs r C a) :=
+    .branch (.lt wSlot (Fin.castAdd 3 (Fin.castAdd r (multiWidthReg r D))))
+      ((compileRCodeMultiWithRand isExact cap (rMultiRand C a) c).rename (rBidirMultiMap r cap))
+      (((RCode.ofCode (unpackAllRegsCode r D)).rename (Fin.castAdd 3)).seq
+        (((compileRCodeSingleWithRand isExact (rSingleRandCode r) c).rename
+          (rBidirSingleMap r cap)).seq
+          ((RCode.ofCode (packAllRegsCode r D)).rename (Fin.castAdd 3))))
+  have hsz_eq : c' = .seq (.op (.exactWidth wSlot)) br := by
+    unfold c' compileRCodeRand
+    exact compileRCodeWithRand_def ..
+  set Rel := fun (y : RData r) (v : RData (rRandBidirRegs r C a)) =>
+    v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ y (v.comap (rBidirMultiMap r cap)) ∧
+      ∀ addr < base, v.mem addr = tgt.mem addr
+  have hseq_wrap {T_br : ℝ≥0∞} (hbr : RSim w₂ Lp Rel br t₁ μ T_br) :
+      RSim w₂ Lp Rel c' tgt μ (1 + T_br) := by
+    have hfull : RSim w₂ Lp Rel ((RCode.op (.exactWidth wSlot)).seq br) tgt
+        ((PMF.pure src).bind fun _ => μ)
+        (((1 : ℕ) : ℝ≥0∞) + ∑' y : RData r, (PMF.pure src) y * T_br) :=
+      rSim_seq (rSim_of_demonic (Rel := fun _ v => v = t₁) (y := src) h1) fun _ _ v₁ hv₁ => by
+        subst hv₁
+        exact hbr
+    rwa [PMF.pure_bind, Cslib.Probability.PMF.tsum_pure_mul, Nat.cast_one, ← hsz_eq] at hfull
+  refine rSim_to_program_props out h.post_frontier_le ?_
+  by_cases hle : w₁ ≤ w₂
+  · simp only [hle, ↓reduceIte]
+    have hov : (1 : ℝ≥0∞) + ((r * (13 * D + 25) : ℕ) + 2) = randBidirOverhead r C a := by
+      exact_mod_cast (by
+        dsimp only [randBidirOverhead, D, cap]
+        ring : 1 + (r * (13 * D + 25) + 2) = randBidirOverhead r C a)
+    refine rSim_mono (hseq_wrap (by
+      dsimp only [br]
+      exact rSim_branch_neg (x := t₁) hfr0 (by
+          change ¬(t₁.regs wSlot < t₁.regs _)
+          rw [hwSlot, hw₁eq]
+          omega)
+        (compileRCodeRand_sim_grow (tgt := tgt) (t₁ := t₁) hw₂ hle hC hfitEnd hfr0 rfl ht₁b
+          hrel₁ h))) (le_of_eq ?_) fun _ _ _ h => h
+    rw [← hov]
+    dsimp only [D, cap]
+    push_cast
+    ac_rfl
+  · simp only [hle, ↓reduceIte]
+    refine rSim_mono (hseq_wrap (by
+      dsimp only [br]
+      exact rSim_branch_pos (x := t₁) hfr0 (by
+          change t₁.regs wSlot < t₁.regs _
+          rw [hwSlot, hw₁eq]
+          omega)
+        ((rMulti_rSim_core (rBidirMultiMap_injective r cap) hw₂ hC hfitEnd le_rfl h).1
+          t₁ ht₁b hrel₁))) (le_of_eq ?_) fun _ _ _ h => h
+    rw [← one_add_one_eq_two]
+    ac_rfl
+
+end Cslib.WordRAM.WordSize
+
+end

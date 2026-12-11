@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.Encryption.CCAToCPA
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -717,9 +718,7 @@ theorem INDCCA.ciphertextIntegrity {E : SymmetricCipher}
     (hcca : E.INDCCA) (hef : E.EncForge) : E.CiphertextIntegrity := by
   refine SymmetricCipher.CiphertextIntegrity.of_negligible fun adversary hadversary => ?_
   obtain ⟨ctBound, hctBoundPoly, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  obtain ⟨cq, dq, hqbounds⟩ := hadversary.query_bounds
-  let Q : ℕ → ℕ := fun n => cq * (n + 2) ^ dq
-  have hQPoly : ComputableInPolyTime Q encUnary encUnary := by dsimp only [Q]; fun_prop
+  obtain ⟨Q, hQPoly, hQBound, hqbounds⟩ := hadversary.exists_computable_queryBound
   have hEF : Negligible (fun n =>
       Game.succProbability (ProbComp.eval
         (E.encForgeGame (ciToRandEncForgeAdversary ctBound Q adversary) n))) := by
@@ -732,8 +731,8 @@ theorem INDCCA.ciphertextIntegrity {E : SymmetricCipher}
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n))) :=
     hcca (ciToCCAAdversary ctBound Q adversary)
       (isOraclePPT_ciToCCAAdversary hctBoundPoly hQPoly hadversary)
-  have hColl : Negligible (fun n => (Q n : ℝ≥0) / (2 : ℝ≥0) ^ n) := by
-    dsimp only [Q]; push_cast; negligible
+  have hColl : Negligible (fun n => (Q n : ℝ≥0) / (2 : ℝ≥0) ^ n) :=
+    hQBound.negligible_div_two_pow
   have hbound (n : ℕ) :
       (Game.succProbability (ProbComp.eval (E.ciGame adversary n)) : ℝ) ≤
         (Game.succProbability (ProbComp.eval
@@ -744,7 +743,7 @@ theorem INDCCA.ciphertextIntegrity {E : SymmetricCipher}
         (((Q n : ℝ≥0) / (2 : ℝ≥0) ^ n : ℝ≥0) : ℝ) := by
     simpa only [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat] using
       succProbability_ciGame_le_encForge_add_indcca E ctBound Q adversary n
-        (by simpa only [Q, List.length_nil, Nat.add_zero] using (hqbounds n []).1) (hctBound n)
+        (by simpa only [List.length_nil, Nat.add_zero] using (hqbounds n []).1) (hctBound n)
   negligible using hbound
 
 /-- **CCA security and plaintext integrity imply authenticated encryption** ([BonehShoup2023],
