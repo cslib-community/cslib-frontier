@@ -345,6 +345,32 @@ theorem scoreProc_saves_bound (e : NumExpr RowOutputInput) (m walk capacity N K 
     simp only [p, C, SourceTour.retainedScoreRoute] at he hl ⊢
     omega
 
+open Cslib.LogSpaceEstimation Cslib.RowCompression TerminalFrame in
+/-- The immediate frames of a retained score read are bounded by the owning row's
+budget and the binary length of the requested place. The budget of a lower row
+call is separate and can be added after lifting its frame encoding. -/
+theorem scoreProc_saved_stack_charge (e : NumExpr RowOutputInput) (m walk capacity N K : ℕ)
+    (c : RowAccessClass) (θ : ℝ) (b precision : ℕ) :
+    let score := scoreProc e m walk capacity N K c θ b precision
+    ∃ C : ℕ, ∀ {q : KeptVisitInput} {node : SourceTour.Node K} {j : ℕ} {z : score.Z}
+      {r : Request e capacity}, score.Saves ((q, node), j) z r →
+      (score.enc z).length + 2 * (encRequest e capacity r).length + 4 ≤
+        C * (q.budget + 1) + 2 * (encNat j).length := by
+  intro score
+  obtain ⟨C, bound⟩ := scoreProc_saves_bound e m walk capacity N K c θ b precision
+  refine ⟨C, ?_⟩
+  intro q node j z r saved
+  obtain ⟨source, _, charge⟩ := bound saved
+  have full : C ≤ C * (q.budget + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  cases source with
+  | retention req =>
+    obtain ⟨_, _, lag, _, _, paid⟩ := charge
+    exact paid.trans ((Nat.mul_le_mul_left C (dyadicSlack_groups_le _ _)).trans
+      (Nat.le_add_right ..))
+  | idle => exact charge.trans (full.trans (Nat.le_add_right ..))
+  | exposure i req => exact charge.2.2.trans (full.trans (Nat.le_add_right ..))
+  | digit i => exact charge.2.trans (Nat.add_le_add_right full _)
+
 private def arithmeticKind (q : Entry ⊕ Option e.OperandCall) : Option e.ScheduledNode :=
   match q with
   | .inl _ => some ⟨.main e, e.main_mem_nodes⟩

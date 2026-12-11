@@ -18401,7 +18401,8 @@ theorem scoredTerminal_bucketTally_calls :
     let embed := ScoreStack.embedTourFrame (tourScope := tallyScope) dispatcher row p.walk N
       classify θ b precision
       replayRow (place ∘ Prod.fst) hcontext placeSpace
-    ∃ rowFactor frameFactor digitCredit motionCharge : ℕ, 0 < rowFactor ∧ 0 < frameFactor ∧
+    ∃ rowFactor frameFactor digitCredit motionCharge scoreCharge : ℕ,
+    0 < rowFactor ∧ 0 < frameFactor ∧
     ∀ (motion : Tour (ℕ × C) (Node K) (Candidate K) (Query K) (Answer K))
       (moves : PairedRowMotion m K) (move : Query K → (ℕ × C) → Answer K × (ℕ × C))
       (t : ℕ) (waiting : List terminal.Frame) (a : α) (s : ℕ × ℕ × C)
@@ -18473,7 +18474,8 @@ theorem scoredTerminal_bucketTally_calls :
         score.raw.RunsTo scoreInput readRow
           (score.start scoreInput, none) live (read node live.2 j, live) ∧
         (∀ z r, score.Saves scoreInput z r →
-          frameFactor * ((score.enc z).length + 1) + rowFactor * rowWork q live r ≤
+          frameFactor * (scoreCharge * (rowQuery.budget + 1) + 2 * (encNat j).length) +
+            rowFactor * rowWork q live r ≤
             digitWork q live) ∧
         (∀ z r, score.Saves scoreInput z r →
           (rowReply q live r live.2).2 = live.2 ∧
@@ -18507,7 +18509,9 @@ theorem scoredTerminal_bucketTally_calls :
       raw init hinit select hselect readAt hplaceBound rowScope scopePlace
   obtain ⟨motionCharge, payMotion⟩ := scoredTerminal_score_motion_charge ec e F scoping
     readContext contextSpace forwardProc p rounds N depth hN hdepth classify θ b precision
-  refine ⟨D, E, digitCredit, motionCharge, D_pos, E_pos, ?_⟩
+  obtain ⟨scoreCharge, chargeScore⟩ :=
+    RowOutputStack.scoreProc_saved_stack_charge e m p.walk capacity N K classify θ b precision
+  refine ⟨D, E, digitCredit, motionCharge, scoreCharge, D_pos, E_pos, ?_⟩
   intro motion moves move t waiting a s out W fuel rowBound wordLimit Inv AnswerOk digitWork
     rowWork rowReply sysHere tourWaiting route entry queryEntry guard idle rootAt
     params suspend digitFuel Active digitRequest rowParams tallyRoot scopedParams read model
@@ -18603,15 +18607,25 @@ theorem scoredTerminal_bucketTally_calls :
     erw [chosenRow]
     have rows := hrows z q live tallySave active node j found
     obtain ⟨rowQuery, hquery, hdigit, hdigitGuard, hrowSpace, hrun, hcost, hchild⟩ := rows
-    refine ⟨rowQuery, hquery, hdigit, hdigitGuard, hrowSpace, hrun, hcost, ?_⟩
-    intro frame request save
-    change (rowReply _ live request live.2).2 = live.2 ∧
-      Calls row.body row.encFrame (encPair encNat ec) a rowBound
-        (projectRows (historyOf (suspend z :: waiting))) (((request, none), none), live.2)
-        (rowWork _ live request) (rowReply _ live request live.2)
-      (fun v => AnswerOk (.inl (.inl (.inr v))))
-    rw [chosenTrace]
-    exact hchild frame request save
+    refine ⟨rowQuery, hquery, hdigit, hdigitGuard, hrowSpace, hrun, ?_, ?_⟩
+    · intro frame request save
+      have bound := chargeScore save
+      let score := RowOutputStack.scoreProc e m p.walk capacity N K classify θ b precision
+      have frameFits : (score.enc frame).length + 1 ≤ scoreCharge * (rowQuery.budget + 1) +
+                2 * (encNat (place params + 4 - j)).length := by
+        refine le_trans ?_ bound
+        rw [Nat.add_assoc]
+        exact Nat.add_le_add_left ((by decide : 1 ≤ 4).trans (Nat.le_add_left 4 _)) _
+      exact (Nat.add_le_add_right (Nat.mul_le_mul_left E frameFits) _).trans
+        (hcost frame request save)
+    · intro frame request save
+      change (rowReply _ live request live.2).2 = live.2 ∧
+        Calls row.body row.encFrame (encPair encNat ec) a rowBound
+          (projectRows (historyOf (suspend z :: waiting))) (((request, none), none), live.2)
+          (rowWork _ live request) (rowReply _ live request live.2)
+        (fun v => AnswerOk (.inl (.inl (.inr v))))
+      rw [chosenTrace]
+      exact hchild frame request save
   · have missing : ScoreTerminalTour.digitOffset (place params) q live.1 = none := by
       cases eq : ScoreTerminalTour.digitOffset (place params) q live.1 with
       | none => rfl
