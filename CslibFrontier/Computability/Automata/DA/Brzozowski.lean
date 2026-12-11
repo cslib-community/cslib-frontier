@@ -369,18 +369,15 @@ private theorem derivNorm_mulElem [DecidableEq α] {Q : RegularExpression α} {a
       have hiff : (∃ p ∈ P.norm, p.matchEpsilon = true) ↔ P.matchEpsilon = true := by
         rw [← matchEpsilonFinset_norm P, matchEpsilonFinset, decide_eq_true_eq]
       ext x
-      simp only [Finset.mem_biUnion]
-      split_ifs with hP
-      · obtain ⟨p, hp, hpe⟩ := hiff.mpr hP
-        exact ⟨fun ⟨_, _, hx⟩ => by split_ifs at hx <;> simp_all,
-          fun hx => ⟨p, hp, by simp [hpe, hx]⟩⟩
-      · constructor
-        · rintro ⟨p, hp, hx⟩
-          split_ifs at hx with hpe
-          · exact False.elim (hP (hiff.mp ⟨p, hp, hpe⟩))
-          · exact hx
-        · intro hx
-          exact False.elim (Finset.notMem_empty x hx)
+      simp only [Finset.mem_biUnion, apply_ite (x ∈ ·), Finset.notMem_empty]
+      constructor
+      · rintro ⟨p, hp, hx⟩
+        split_ifs at hx with hpe
+        simp [hiff.mp ⟨p, hp, hpe⟩, hx]
+      · intro hx
+        split_ifs at hx with hP
+        obtain ⟨p, hp, hpe⟩ := hiff.mpr hP
+        exact ⟨p, hp, by simp [hpe, hx]⟩
     rw [hstep, hfirst, hsecond]
     simp only [deriv]
     cases P.matchEpsilon
@@ -611,7 +608,9 @@ theorem card_derivAtoms_le_size_add_one [DecidableEq α] (r : RegularExpression 
     _ ≤ r.size + 1 := Nat.add_le_add_right (card_derivAtoms_erase_one_le_size r) 1
 
 /-- **Brzozowski's finiteness theorem** ([Brzozowski1964], [Yu1997]): the set of all reachable
-normalized derivatives of `r` is finite over any alphabet with `[DecidableEq α]`. -/
+normalized derivatives of `r`—modulo `RegularExpression.norm` (associativity, commutativity, and
+idempotence of `+`, additive zero, `0 * Q = 0`, `1 * Q = Q`, and right distributivity)—is finite
+over any alphabet with `[DecidableEq α]`. -/
 theorem finite_range_norm_derivWord [DecidableEq α] (r : RegularExpression α) :
     (Set.range fun w : List α => (r.derivWord w).norm).Finite :=
   r.derivAtoms.powerset.finite_toSet.subset <| by
@@ -739,109 +738,19 @@ alphabet, computed by early-terminating fixed-point closure (`DFA.finsetClosure`
     (2 ^ r.derivAtoms.card)
     {r.norm}
 
-private theorem iterate_reachStep_subset_powerset [DecidableEq α] [Fintype α]
-    (r : RegularExpression α) (k : ℕ) :
-    (fun states : Finset (Finset (RegularExpression α)) =>
-      states ∪ states.biUnion fun S => Finset.univ.image (derivNorm S))^[k] {r.norm} ⊆
-      r.derivAtoms.powerset := by
-  induction k with
-  | zero =>
-    intro S hS
-    rw [Function.iterate_zero_apply, Finset.mem_singleton] at hS
-    subst hS
-    exact Finset.mem_powerset.mpr (norm_subset_derivAtoms r)
-  | succ k ih =>
-    rw [Function.iterate_succ_apply']
-    intro S hS
-    simp only [Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
-      true_and] at hS
-    rcases hS with hS | ⟨T, hT, a, rfl⟩
-    · exact ih hS
-    · exact Finset.mem_powerset.mpr
-        (derivNorm_subset_derivAtoms (Finset.mem_powerset.mp (ih hT)) a)
-
-private theorem reachStep_fixed [DecidableEq α] [Fintype α] (r : RegularExpression α) :
-    let step : Finset (Finset (RegularExpression α)) → Finset (Finset (RegularExpression α)) :=
-      fun states => states ∪ states.biUnion fun S => Finset.univ.image (derivNorm S)
-    step (step^[2 ^ r.derivAtoms.card] {r.norm}) = step^[2 ^ r.derivAtoms.card] {r.norm} := by
-  intro step
-  set n := 2 ^ r.derivAtoms.card
-  by_contra hne
-  have hstep : ∀ k ≤ n, step (step^[k] {r.norm}) ≠ step^[k] {r.norm} := by
-    intro k hk hfix
-    have hEq : step^[n] {r.norm} = step^[k] {r.norm} := by
-      have hsub : n = (n - k) + k := by omega
-      rw [hsub, Function.iterate_add_apply, Function.iterate_fixed hfix]
-    exact hne (by rw [hEq, hfix])
-  have hgrow : ∀ k ≤ n + 1, k ≤ (step^[k] {r.norm}).card := by
-    intro k hk
-    induction k with
-    | zero => exact Nat.zero_le _
-    | succ k ih =>
-      have hlt : (step^[k] {r.norm}).card < (step^[k + 1] {r.norm}).card := by
-        rw [Function.iterate_succ_apply']
-        exact Finset.card_lt_card
-          (Finset.ssubset_iff_subset_ne.mpr
-            ⟨Finset.subset_union_left, (hstep k (by omega)).symm⟩)
-      have hih := ih (by omega)
-      omega
-  have hcard : (step^[n + 1] {r.norm}).card ≤ n := by
-    calc (step^[n + 1] {r.norm}).card
-      _ ≤ r.derivAtoms.powerset.card :=
-          Finset.card_le_card (iterate_reachStep_subset_powerset r (n + 1))
-      _ = n := Finset.card_powerset _
-  have hbig := hgrow (n + 1) (le_refl _)
-  omega
-
 /-- A normalized state lies in `r.reachableDerivFinset` iff it equals `(r.derivWord w).norm`
 for some input word `w`. -/
 theorem mem_reachableDerivFinset_iff [DecidableEq α] [Fintype α]
     (r : RegularExpression α) (S : Finset (RegularExpression α)) :
     S ∈ r.reachableDerivFinset ↔ ∃ w : List α, (r.derivWord w).norm = S := by
-  let step : Finset (Finset (RegularExpression α)) → Finset (Finset (RegularExpression α)) :=
-    fun states => states ∪ states.biUnion fun T => Finset.univ.image (derivNorm T)
-  have hEq : r.reachableDerivFinset = step^[2 ^ r.derivAtoms.card] {r.norm} :=
-    DFA.finsetClosure_eq_iterate step (2 ^ r.derivAtoms.card) {r.norm}
-  constructor
-  · intro hS
-    rw [hEq] at hS
-    have hSound : ∀ k T, T ∈ step^[k] {r.norm} → ∃ w : List α, (r.derivWord w).norm = T := by
-      intro k
-      induction k with
-      | zero =>
-        intro T hT
-        rw [Function.iterate_zero_apply, Finset.mem_singleton] at hT
-        exact ⟨[], hT.symm⟩
-      | succ k ih =>
-        intro T hT
-        rw [Function.iterate_succ_apply'] at hT
-        simp only [step, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
-          true_and] at hT
-        rcases hT with hT | ⟨U, hU, a, rfl⟩
-        · exact ih T hT
-        · obtain ⟨w, rfl⟩ := ih U hU
-          exact ⟨w ++ [a], by rw [derivWord_append, derivWord_cons, derivWord_nil, derivNorm_norm]⟩
-    exact hSound (2 ^ r.derivAtoms.card) S hS
-  · rintro ⟨w, rfl⟩
-    have hFix : step r.reachableDerivFinset = r.reachableDerivFinset := by
-      rw [hEq]
-      exact reachStep_fixed r
-    induction w using List.reverseRecOn with
-    | nil =>
-      rw [derivWord_nil, hEq]
-      have hSub : ∀ k, {r.norm} ⊆ step^[k] {r.norm} := by
-        intro k
-        induction k with
-        | zero => exact Finset.Subset.rfl
-        | succ k ih =>
-          rw [Function.iterate_succ_apply']
-          exact ih.trans Finset.subset_union_left
-      exact hSub (2 ^ r.derivAtoms.card) (Finset.mem_singleton_self r.norm)
-    | append_singleton u a ih =>
-      rw [derivWord_append, derivWord_cons, derivWord_nil, ← derivNorm_norm, ← hFix]
-      simp only [step, Finset.mem_union, Finset.mem_biUnion, Finset.mem_image, Finset.mem_univ,
-        true_and]
-      exact Or.inr ⟨(r.derivWord u).norm, ih, a, rfl⟩
+  simpa only [reachableDerivFinset, foldl_derivNorm_norm] using
+    DFA.mem_finsetClosure_step_iff derivNorm r.norm (2 ^ r.derivAtoms.card)
+      (fun states hstates =>
+        (Finset.card_le_card fun T hT => by
+          obtain ⟨w, rfl⟩ := hstates T hT
+          rw [foldl_derivNorm_norm]
+          exact Finset.mem_powerset.mpr (norm_derivWord_subset_derivAtoms r w)).trans_eq
+          (Finset.card_powerset _)) S
 
 theorem norm_mem_reachableDerivFinset [DecidableEq α] [Fintype α] (r : RegularExpression α) :
     r.norm ∈ r.reachableDerivFinset :=
@@ -857,9 +766,10 @@ theorem derivNorm_mem_reachableDerivFinset [DecidableEq α] [Fintype α] {r : Re
 /-- The reachable normalized derivative set has size at most `2 ^ r.derivAtoms.card`. -/
 theorem card_reachableDerivFinset_le [DecidableEq α] [Fintype α] (r : RegularExpression α) :
     r.reachableDerivFinset.card ≤ 2 ^ r.derivAtoms.card := by
-  rw [reachableDerivFinset, DFA.finsetClosure_eq_iterate]
-  calc _ ≤ r.derivAtoms.powerset.card :=
-        Finset.card_le_card (iterate_reachStep_subset_powerset r (2 ^ r.derivAtoms.card))
+  calc r.reachableDerivFinset.card
+    _ ≤ r.derivAtoms.powerset.card := Finset.card_le_card fun S hS => by
+          obtain ⟨w, rfl⟩ := (mem_reachableDerivFinset_iff r S).mp hS
+          exact Finset.mem_powerset.mpr (norm_derivWord_subset_derivAtoms r w)
     _ = 2 ^ r.derivAtoms.card := Finset.card_powerset _
 
 /-- The accessible, executable Brzozowski residual deterministic automaton (`DA.FinAcc`) over a
