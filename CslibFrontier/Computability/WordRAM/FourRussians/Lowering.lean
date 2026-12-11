@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.FourRussians.Compile
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Computability.WordRAM.Subroutine
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
-import CslibFrontier.Computability.WordRAM.Trace
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
@@ -146,7 +143,17 @@ private theorem clearMemAndRegsCode_execBounded {N w lim : ℕ}
         exact hy1_lim.trans (Data.set_regs_of_ne h04 0)
       · rw [hpres1 reg h4' hreg_lim h1' h2' h3', Data.set_regs_of_ne h4']⟩
 
-private def friendlyInitCode (nReg nWork : ℕ) (srcL srcX : Fin nReg) (s cOp : ℕ) :
+private theorem execBounded_load_lt {r w L : ℕ} {d a : Fin r} {x : Data r} {v : ℕ}
+    (ha : x.regs a < L) (hv : x.mem (x.regs a) = v) :
+    ExecBounded (B := .standard) w L (.op (.load d a)) x (x.set d v) 1 :=
+  hv ▸ ExecBounded.load ha
+
+private theorem execBounded_store_lt {r w L : ℕ} {a s : Fin r} {x : Data r} {k v : ℕ}
+    (ha : x.regs a = k) (hs : x.regs s = v) (hk : k < L) :
+    ExecBounded (B := .standard) w L (.op (.store a s)) x (x.write k v) 1 :=
+  ha ▸ hs ▸ ExecBounded.store (ha ▸ hk)
+
+private def friendlyInitPreCode (nReg nWork : ℕ) (srcL srcX : Fin nReg) (s cOp : ℕ) :
     Code .standard (nReg + nWork + 8) :=
   let N := nReg + nWork + 8
   let rLim : Fin N := ⟨nReg + nWork + 2, by omega⟩
@@ -155,18 +162,24 @@ private def friendlyInitCode (nReg nWork : ℕ) (srcL srcX : Fin nReg) (s cOp : 
   let rOne : Fin N := ⟨nReg + nWork + 5, by omega⟩
   let rTwo : Fin N := ⟨nReg + nWork + 6, by omega⟩
   let rTmp : Fin N := ⟨nReg + nWork + 7, by omega⟩
-  .seq (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
+  .seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
     (.seq (.op (.load ⟨srcL.val, by omega⟩ rOne)) (.seq (.op (.load ⟨srcX.val, by omega⟩ rTwo))
       (.seq (.op (.copy rTmp ⟨srcL.val, by omega⟩)) (.seq (.op (.const rZero (s + 1)))
         (.seq (.op (Op.bin .add rTmp rTmp rZero)) (.seq (.op (.const rIdx cOp))
           (.seq (.op (Op.bin .mul rIdx rIdx rTmp))
             (.seq (.op (.const rLim 1)) (.seq (.op (Op.bin .shiftLeft rLim rLim rIdx))
-              (.op (.const rTmp 0)))))))))))))
-    (clearMemAndRegsCode rLim rIdx rZero rOne rTwo)
+              (.op (.const rTmp 0))))))))))))
+
+private def friendlyInitCode (nReg nWork : ℕ) (srcL srcX : Fin nReg) (s cOp : ℕ) :
+    Code .standard (nReg + nWork + 8) :=
+  let N := nReg + nWork + 8
+  .seq (friendlyInitPreCode nReg nWork srcL srcX s cOp)
+    (clearMemAndRegsCode ⟨nReg + nWork + 2, by omega⟩ ⟨nReg + nWork + 3, by omega⟩
+      ⟨nReg + nWork + 4, by omega⟩ ⟨nReg + nWork + 5, by omega⟩ ⟨nReg + nWork + 6, by omega⟩)
 
 private theorem friendlyInitCode_not_readsWidth (nReg nWork : ℕ) (srcL srcX : Fin nReg)
     (s cOp : ℕ) : ¬(friendlyInitCode nReg nWork srcL srcX s cOp).ReadsWidth := by
-  simp [friendlyInitCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
+  simp [friendlyInitCode, friendlyInitPreCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin,
     clearMemAndRegsCode_not_readsWidth]
 
 private theorem friendlyInitCode_pre {nReg nWork w s cOp L : ℕ} (srcL srcX : Fin nReg)
@@ -181,16 +194,7 @@ private theorem friendlyInitCode_pre {nReg nWork w s cOp L : ℕ} (srcL srcX : F
     let rZero : Fin N := ⟨nReg + nWork + 4, by omega⟩
     let rOne : Fin N := ⟨nReg + nWork + 5, by omega⟩
     let rTwo : Fin N := ⟨nReg + nWork + 6, by omega⟩
-    ∃ d_pre, ExecBounded w lim (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
-      (.seq (.op (.load rSrcL rOne)) (.seq (.op (.load rSrcX rTwo))
-        (.seq (.op (.copy ⟨nReg + nWork + 7, by omega⟩ rSrcL))
-          (.seq (.op (.const rZero (s + 1)))
-            (.seq (.op (Op.bin .add ⟨nReg + nWork + 7, by omega⟩
-                ⟨nReg + nWork + 7, by omega⟩ rZero))
-              (.seq (.op (.const rIdx cOp))
-                (.seq (.op (Op.bin .mul rIdx rIdx ⟨nReg + nWork + 7, by omega⟩))
-                  (.seq (.op (.const rLim 1)) (.seq (.op (Op.bin .shiftLeft rLim rLim rIdx))
-                    (.op (.const ⟨nReg + nWork + 7, by omega⟩ 0)))))))))))))
+    ∃ d_pre, ExecBounded w lim (friendlyInitPreCode nReg nWork srcL srcX s cOp)
         (.init [L, x.val]) d_pre 12 ∧
       d_pre.mem = (Data.init [L, x.val] : Data N).mem ∧
       d_pre.regs rLim = lim ∧ d_pre.regs rSrcL = L ∧ d_pre.regs rSrcX = x.val ∧
@@ -205,28 +209,18 @@ private theorem friendlyInitCode_pre {nReg nWork w s cOp L : ℕ} (srcL srcX : F
   have h4lim : 4 ≤ lim := Nat.pow_le_pow_right two_pos (by nlinarith : 2 ≤ cOp * (L + s + 1))
   have hf1 : Fits w (1 : ℕ) := fits_one (by omega)
   have hf2 : Fits w (2 : ℕ) := lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
-  let d₂ := ((Data.init [L, x.val] : Data N).set rOne 1).set rTwo 2
-  let d₄ := (d₂.set rSrcL L).set rSrcX x.val
-  have h3 : ExecBounded (B := .standard) w lim (.op (.load rSrcL rOne)) d₂ (d₂.set rSrcL L) 1 := by
-    have hr1 : d₂.regs rOne = 1 := by wram_simp [d₂]
-    have hm1 : d₂.mem 1 = L := by simp [d₂, Data.init]
-    have hlt1 : d₂.regs rOne < lim := by
-      rw [hr1]
-      omega
-    simpa [hr1, hm1] using ExecBounded.load (w := w) (L := lim) (d := rSrcL) (a := rOne) hlt1
-  have h4 : ExecBounded (B := .standard) w lim (.op (.load rSrcX rTwo))
-      (d₂.set rSrcL L) d₄ 1 := by
-    have hr2 : (d₂.set rSrcL L).regs rTwo = 2 := by wram_simp [d₂]
-    have hm2 : (d₂.set rSrcL L).mem 2 = x.val := by simp [d₂, Data.init]
-    have hlt2 : (d₂.set rSrcL L).regs rTwo < lim := by
-      rw [hr2]
-      omega
-    simpa [hr2, hm2, d₄] using
-      ExecBounded.load (w := w) (L := lim) (d := rSrcX) (a := rTwo) hlt2
   have hcOp_fit : Fits w cOp :=
     ((Nat.le_mul_of_pos_right cOp (Nat.succ_pos _)).trans_lt Nat.lt_two_pow_self).trans hlim
   have hmul_fit : Fits w (cOp * (L + (s + 1))) :=
     Nat.lt_two_pow_self.trans (by simpa [Nat.add_assoc, Fits] using hlim)
+  let d₂ := ((Data.init [L, x.val] : Data N).set rOne 1).set rTwo 2
+  let d₄ := (d₂.set rSrcL L).set rSrcX x.val
+  have hr1 : d₂.regs rOne = 1 := by wram_simp [d₂]
+  have h3 := execBounded_load_lt (w := w) (L := lim) (d := rSrcL) (a := rOne) (v := L)
+    (by rw [hr1]; omega) (by rw [hr1]; simp [d₂, Data.init])
+  have hr2 : (d₂.set rSrcL L).regs rTwo = 2 := by wram_simp [d₂]
+  have h4 := execBounded_load_lt (w := w) (L := lim) (d := rSrcX) (a := rTwo) (v := x.val)
+    (by rw [hr2]; omega) (by rw [hr2]; simp [d₂, Data.init])
   have hreg8 : ∃ d_pre, ExecWithin w (.seq (.op (.copy rTmp rSrcL))
       (.seq (.op (.const rZero (s + 1)))
         (.seq (.op (Op.bin .add rTmp rTmp rZero)) (.seq (.op (.const rIdx cOp))
@@ -248,6 +242,7 @@ private theorem friendlyInitCode_pre {nReg nWork w s cOp L : ℕ} (srcL srcX : F
       wram_simp
     · wram_simp [d₄, d₂, Data.init]
   obtain ⟨d_pre, hex8, hm, hL, hSL, hSX, h0⟩ := hreg8
+  dsimp only [friendlyInitPreCode]
   exact ⟨d_pre, ((ExecBounded.const hf1).seq ((ExecBounded.const hf2).seq
     (h3.seq (h4.seq (ExecBounded.of_execWithin_regOnly
       (by simp [IsRegOnlyCode, IsRegOnlyOp, Op.bin]) hex8))))).mono (by omega),
@@ -304,6 +299,16 @@ private theorem friendlyInitCode_execBounded {nReg nWork w s cOp L : ℕ} (srcL 
     rw [hpres reg htail.1 htail.2.1 htail.2.2.1 htail.2.2.2]
     exact h0 reg hln htail.1 htail.2.1 htail.2.2.1 htail.2.2.2 hl hx
 
+private def friendlySubPreCode (nReg nWork : ℕ) (s0 s1 : Fin nReg) :
+    Code .standard (nReg + nWork + 8) :=
+  let N := nReg + nWork + 8
+  let rZero : Fin N := ⟨nReg + nWork + 4, by omega⟩
+  let rOne : Fin N := ⟨nReg + nWork + 5, by omega⟩
+  let rTwo : Fin N := ⟨nReg + nWork + 6, by omega⟩
+  .seq (.op (.const rZero 0)) (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
+    (.seq (.op (.store rZero rTwo)) (.seq (.op (.store rOne ⟨s0.val, by omega⟩))
+      (.op (.store rTwo ⟨s1.val, by omega⟩))))))
+
 private def friendlySubCode (nReg nWork rSub : ℕ) (hr : rSub + 3 ≤ nWork)
     (d s0 s1 : Fin nReg) (p : Program .standard rSub) : Code .standard (nReg + nWork + 8) :=
   let N := nReg + nWork + 8
@@ -311,9 +316,7 @@ private def friendlySubCode (nReg nWork rSub : ℕ) (hr : rSub + 3 ≤ nWork)
   let rOne : Fin N := ⟨nReg + nWork + 5, by omega⟩
   let rTwo : Fin N := ⟨nReg + nWork + 6, by omega⟩
   let wMap : Fin (rSub + 3) → Fin N := fun j => ⟨nReg + j.val, by omega⟩
-  .seq (.seq (.op (.const rZero 0)) (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
-    (.seq (.op (.store rZero rTwo)) (.seq (.op (.store rOne ⟨s0.val, by omega⟩))
-      (.op (.store rTwo ⟨s1.val, by omega⟩)))))))
+  .seq (friendlySubPreCode nReg nWork s0 s1)
     (.seq ((ofProgramCode p).rename wMap)
       (.seq (.op (.copy ⟨d.val, by omega⟩ (wMap ⟨rSub + 2, by omega⟩)))
         (.seq (clearMappedCode wMap)
@@ -323,8 +326,8 @@ private def friendlySubCode (nReg nWork rSub : ℕ) (hr : rSub + 3 ≤ nWork)
 private theorem friendlySubCode_not_readsWidth (nReg nWork rSub : ℕ) (hr : rSub + 3 ≤ nWork)
     (d s0 s1 : Fin nReg) (p : Program .standard rSub) (hnw : ¬p.ReadsWidth) :
     ¬(friendlySubCode nReg nWork rSub hr d s0 s1 p).ReadsWidth := by
-  simp only [friendlySubCode, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename,
-    ofProgramCode_not_readsWidth hnw, clearMappedCode_not_readsWidth,
+  simp only [friendlySubCode, friendlySubPreCode, Code.ReadsWidth, Op.ReadsWidth,
+    Code.readsWidth_rename, ofProgramCode_not_readsWidth hnw, clearMappedCode_not_readsWidth,
     clearMemAndRegsCode_not_readsWidth]
   decide
 
@@ -339,47 +342,26 @@ private theorem friendlySubCode_pre {nReg nWork w rSub k lim : ℕ}
     let d₁ : Data N :=
       { regs := Function.update (Function.update (Function.update dat.regs rZero 0) rOne 1) rTwo 2
         mem := (Data.init [k, x.val] : Data rSub).mem }
-    ExecBounded (B := .standard) w lim (.seq (.op (.const rZero 0))
-      (.seq (.op (.const rOne 1)) (.seq (.op (.const rTwo 2))
-        (.seq (.op (.store rZero rTwo)) (.seq (.op (.store rOne ⟨s0.val, by omega⟩))
-          (.op (.store rTwo ⟨s1.val, by omega⟩))))))) dat d₁ 6 := by
+    ExecBounded (B := .standard) w lim (friendlySubPreCode nReg nWork s0 s1) dat d₁ 6 := by
   intro N rZero rOne rTwo d₁
   have := s0.isLt
   have := s1.isLt
   have hf1 : Fits w (1 : ℕ) := fits_one (by omega)
   have hf2 : Fits w (2 : ℕ) := lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   let p2 := ((dat.set rZero 0).set rOne 1).set rTwo 2
-  have hs0 : ExecBounded (B := .standard) w lim (.op (.store rZero rTwo)) p2 (p2.write 0 2) 1 := by
-    have hr0 : p2.regs rZero = 0 := by wram_simp [p2]
-    have hr2 : p2.regs rTwo = 2 := by wram_simp [p2]
-    have hlt0 : p2.regs rZero < lim := by
-      rw [hr0]
-      omega
-    simpa [hr0, hr2] using ExecBounded.store (w := w) (L := lim) (a := rZero) (s := rTwo) hlt0
-  have hs1 : ExecBounded (B := .standard) w lim (.op (.store rOne ⟨s0.val, by omega⟩))
-      (p2.write 0 2) ((p2.write 0 2).write 1 k) 1 := by
-    have hr1 : (p2.write 0 2).regs rOne = 1 := by wram_simp [p2]
-    have hrs0 : (p2.write 0 2).regs ⟨s0.val, by omega⟩ = k := by wram_simp [p2, hk]
-    have hlt1 : (p2.write 0 2).regs rOne < lim := by
-      rw [hr1]
-      omega
-    simpa [hr1, hrs0] using
-      ExecBounded.store (w := w) (L := lim) (a := rOne) (s := ⟨s0.val, by omega⟩) hlt1
-  have hs2 : ExecBounded (B := .standard) w lim (.op (.store rTwo ⟨s1.val, by omega⟩))
-      ((p2.write 0 2).write 1 k) d₁ 1 := by
-    have hr2 : ((p2.write 0 2).write 1 k).regs rTwo = 2 := by wram_simp [p2]
-    have hrs1 : ((p2.write 0 2).write 1 k).regs ⟨s1.val, by omega⟩ = x.val := by
-      wram_simp [p2, hx]
-    have hm : (((p2.write 0 2).write 1 k).write 2 x.val) = d₁ :=
-      Data.ext rfl (funext fun a => by
-        rcases a with _ | _ | _ | a <;> simp [p2, d₁, Data.write, Data.set, hmem, Data.init])
-    have hlt2 : ((p2.write 0 2).write 1 k).regs rTwo < lim := by
-      rw [hr2]
-      omega
-    simpa [hr2, hrs1, hm] using
-      ExecBounded.store (w := w) (L := lim) (a := rTwo) (s := ⟨s1.val, by omega⟩) hlt2
+  have hs0 := execBounded_store_lt (w := w) (L := lim) (a := rZero) (s := rTwo) (x := p2)
+    (k := 0) (v := 2) (by wram_simp [p2]) (by wram_simp [p2]) (by omega)
+  have hs1 := execBounded_store_lt (w := w) (L := lim) (a := rOne) (s := ⟨s0.val, by omega⟩)
+    (x := p2.write 0 2) (k := 1) (v := k) (by wram_simp [p2]) (by wram_simp [p2, hk]) (by omega)
+  have hs2 := execBounded_store_lt (w := w) (L := lim) (a := rTwo) (s := ⟨s1.val, by omega⟩)
+    (x := (p2.write 0 2).write 1 k) (k := 2) (v := x.val) (by wram_simp [p2])
+    (by wram_simp [p2, hx]) (by omega)
+  have hm : (((p2.write 0 2).write 1 k).write 2 x.val) = d₁ :=
+    Data.ext rfl (funext fun a => by
+      rcases a with _ | _ | _ | a <;> simp [p2, d₁, Data.write, Data.set, hmem, Data.init])
+  dsimp only [friendlySubPreCode]
   exact (ExecBounded.const (fits_zero w)).seq ((ExecBounded.const hf1).seq
-    ((ExecBounded.const hf2).seq (hs0.seq (hs1.seq hs2))))
+    ((ExecBounded.const hf2).seq (hs0.seq (hs1.seq (hm ▸ hs2)))))
 
 private theorem friendlySubCode_comap {nReg nWork rSub k : ℕ} (hr : rSub + 3 ≤ nWork)
     (x : Fin (2 ^ k)) (dat : Data (nReg + nWork + 8))
@@ -401,14 +383,16 @@ private theorem friendlySubCode_comap {nReg nWork rSub k : ℕ} (hr : rSub + 3 �
     ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans (by omega))
     (Nat.le_add_right _ _)
     (Nat.ne_of_gt ((Nat.add_lt_add_left (u.isLt.trans_le hr) nReg).trans (by omega)))
+  have hreg (j : Fin (rSub + 3)) : d₁.regs (wMap j) = 0 := by
+    have h1 : wMap j ≠ ⟨nReg + nWork + 4, by omega⟩ := hbw j _ _ (by omega)
+    have h2 : wMap j ≠ ⟨nReg + nWork + 5, by omega⟩ := hbw j _ _ (by omega)
+    have h3 : wMap j ≠ ⟨nReg + nWork + 6, by omega⟩ := hbw j _ _ (by omega)
+    dsimp only [d₁]
+    update_simp
+    exact hr0_w j
   refine Data.ext (funext (Fin.addCases (fun a => ?_) (fun u => ?_))) rfl
-  · simp only [Data.comap, d₁, embedData, Function.comp_def]
-    rw [Function.update_of_ne (hbw _ _ _ (by omega)), Function.update_of_ne (hbw _ _ _ (by omega)),
-      Function.update_of_ne (hbw _ _ _ (by omega)), hr0_w _, Fin.append_left]
-    rfl
-  · simp only [Data.comap, d₁, embedData, Function.comp_def]
-    rw [Function.update_of_ne (hbw _ _ _ (by omega)), Function.update_of_ne (hbw _ _ _ (by omega)),
-      Function.update_of_ne (hbw _ _ _ (by omega)), hr0_w _, Fin.append_right]
+  · simp [Data.comap, embedData, hreg, Fin.append_left]
+  · simp only [Data.comap, embedData, Function.comp_def, hreg, Fin.append_right]
     fin_cases u <;> rfl
 
 private theorem friendlySubCode_post {nReg nWork rSub v : ℕ} (hr : rSub + 3 ≤ nWork)
@@ -529,12 +513,13 @@ private theorem friendlySubCode_execBounded {nReg nWork w rSub cOp lim k t v : �
     dsimp only [rLim, rDst]
     omega)
   have hLim_d3 : d₃.regs rLim = lim := by
-    rw [hpres3 rLim hwL, Data.set_regs, Function.update_of_ne hLd,
-      Data.extend_regs_of_forall_ne _ _ _ hwL]
-    dsimp only [d₁]
-    rw [Function.update_of_ne (by simp [rLim, rTwo, Fin.ext_iff]),
-      Function.update_of_ne (by simp [rLim, rOne, Fin.ext_iff]),
-      Function.update_of_ne (by simp [rLim, rZero, Fin.ext_iff]), hrlim]
+    rw [hpres3 rLim hwL]
+    dsimp only [Data.set]
+    update_simp
+    rw [Data.extend_regs_of_forall_ne _ _ _ hwL]
+    dsimp only [d₁, rLim, rZero, rOne, rTwo]
+    update_simp
+    exact hrlim
   obtain ⟨d₄, hd₄, hm4, h4_0, hpres4⟩ := clearMemAndRegsCode_execBounded (lim := lim)
     rLim rIdx rZero rOne rTwo hnd (by omega) d₃ hLim_d3 hlim_fit (fun a ha => by
       rw [hm3, show (d₂.set rDst v).mem a = y_p.mem a from rfl, hymem a (hlim_le.trans ha)]
@@ -784,6 +769,16 @@ private theorem friendly_arith_bounds {cOp L s T nWork Lmax C : ℕ}
       dsimp only [M]
       nlinarith only [Nat.succ_pos T], by omega, htime⟩
 
+private theorem extendBitOps_interp_inr {B : Basis} {q w : ℕ} {ops : Fin q → BitOp}
+    {caps? : Fin q → Option ℕ} {i : Fin q} {k x v : ℕ}
+    (h : (extendBitOps B ops caps?).interp w (.inr i) ![k, x] = some v) :
+    (∀ cap, caps? i = some cap → k ≤ cap) ∧ ∃ hx : x < 2 ^ k, v = ops i k ⟨x, hx⟩ := by
+  dsimp only [extendBitOps] at h
+  split_ifs at h with hc
+  exact ⟨fun cap hcap => of_decide_eq_true (by
+    rw [hcap] at hc
+    exact hc.1), hc.2, (Option.some.inj h).symm⟩
+
 private theorem extendBitOps_aluInr_some {q nReg w cap : ℕ} {ops : Fin q → BitOp}
     {i : Fin q} {d : Fin nReg}
     {args : Fin ((extendBitOps .standard ops (fun _ => some cap)).Arity (Sum.inr i)) → Fin nReg}
@@ -799,17 +794,13 @@ private theorem extendBitOps_aluInr_some {q nReg w cap : ℕ} {ops : Fin q → B
         Fits w (ops i (z.regs (args i0)) ⟨z.regs (args i1), h⟩) ∧
         u = z.set d (ops i (z.regs (args i0)) ⟨z.regs (args i1), h⟩) := by
   intro i0 i1
-  change ((if h : Option.all (fun x => decide (z.regs (args i0) ≤ x)) (some cap) = true ∧
-      z.regs (args i1) < 2 ^ z.regs (args i0) then
-    some (ops i (z.regs (args i0)) ⟨z.regs (args i1), h.2⟩) else none).bind
-    (Data.put w z d)) = some u at heo
   rcases Option.bind_eq_some_iff.mp heo with ⟨val, hval, hput⟩
-  split_ifs at hval with hcond
-  obtain rfl := Option.some.inj hval
+  rw [show z.regs ∘ args = ![z.regs (args i0), z.regs (args i1)] from
+    funext fun j => by fin_cases j <;> rfl] at hval
+  obtain ⟨hcap, hx, rfl⟩ := extendBitOps_interp_inr hval
   dsimp only [Data.put] at hput
   split_ifs at hput with hfit
-  exact ⟨of_decide_eq_true (by simpa only [Option.all_some] using hcond.1),
-    hcond.2, hfit, (Option.some.inj hput).symm⟩
+  exact ⟨hcap cap rfl, hx, hfit, (Option.some.inj hput).symm⟩
 
 private theorem friendly_sub_step {q nReg nWork w cOp L s : ℕ}
     {ops : Fin q → BitOp} (rSub : Fin q → ℕ) (pSub : ∀ i, Program .standard (rSub i))
@@ -1135,9 +1126,9 @@ private theorem mixedFriendly_env_eq {S : StorageBackend} (E : LookupEmitter S)
   intro regMap d₂' emb
   have hdenv : ∀ v', (emb z).regs (env v') = d.regs (env v') := fun v' => by
     rw [Data.extend_regs_of_forall_ne z _ _ (fun a => (hdis ⟨a.val, by omega⟩).2.2.2 _)]
-    simp [d₂', Data.set, regMap,
-      Function.update_of_ne ((hdis ⟨srcXF.val, by omega⟩).2.2.2 v').symm,
-      Function.update_of_ne ((hdis ⟨srcLF.val, by omega⟩).2.2.2 v').symm, hpres12 v']
+    dsimp only [d₂', Data.set, regMap]
+    update_simp [(hdis ⟨srcXF.val, by omega⟩).2.2.2 v', (hdis ⟨srcLF.val, by omega⟩).2.2.2 v']
+    exact hpres12 v'
   refine ⟨hdenv, funext fun b => by
       rw [Function.comp_apply, hdenv, ← Function.comp_apply (f := d.regs) (g := env), henv,
         bank.env_layout], by
@@ -1219,12 +1210,26 @@ private theorem mixedFriendly_pre_eq {E_nScr r nReg rMax k : ℕ}
     rw [Data.extend_regs_of_eq hreg_inj _ _ _ _ rfl]
     rcases eq_or_ne a srcXF with rfl | hax
     · simp [d₂', Data.set, z₀]
-    · rcases eq_or_ne a srcLF with rfl | hal
-      · simp [d₂', Data.set, z₀, regMap, Function.update_of_ne (hreg_inj.ne hsrc_ne),
-          Function.update_of_ne hsrc_ne]
-      · simp [d₂', Data.set, regMap, Function.update_of_ne (hreg_inj.ne hax),
-          Function.update_of_ne (hreg_inj.ne hal), h1_0 a, z₀, hax, hal]
+    · have hax' := hreg_inj.ne hax
+      rcases eq_or_ne a srcLF with rfl | hal
+      · have hs' := hreg_inj.ne hsrc_ne
+        dsimp only [d₂', Data.set, z₀, regMap]
+        update_simp [hsrc_ne]
+      · have hal' := hreg_inj.ne hal
+        dsimp only [d₂', Data.set, z₀, regMap]
+        update_simp
+        exact h1_0 a
   · exact (Data.extend_regs_of_forall_ne z₀ d₂' reg (fun a ha => h ⟨a, ha⟩)).symm
+
+private def mixedFriendlyBodyCode {S : StorageBackend} (E : LookupEmitter S)
+    {qTab r' nReg qF : ℕ} (env : Fin (4 * qTab + 1) → Fin r') (tableIdx : Fin qF → Fin qTab)
+    {opsF : Fin qF → BitOp} (regMap : Fin nReg → Fin r') (scrE : Fin E.nScr → Fin r')
+    (rk rx dst : Fin r') (srcLF srcXF dstF : Fin nReg)
+    (code : Code (extendBitOps .standard opsF (fun _ => none)) nReg) : Code .standard r' :=
+  .seq (clearMappedCode regMap) (.seq (clearMappedCode scrE)
+    (.seq (.op (.copy (regMap srcLF) rk)) (.seq (.op (.copy (regMap srcXF) rx))
+      (.seq (expandCode (mixedFriendlyCompileOp E env tableIdx regMap scrE) regMap code)
+        (.op (.copy dst (regMap dstF)))))))
 
 private theorem mixedFriendly_execBounded {S : StorageBackend} (E : LookupEmitter S)
     {qTab r w rMax nReg qF capF T_run : ℕ} (bank : TableBank S qTab)
@@ -1243,10 +1248,8 @@ private theorem mixedFriendly_execBounded {S : StorageBackend} (E : LookupEmitte
       y₀ T_run) :
     let regMap (a : Fin nReg) : Fin r := scr ⟨a.val, by omega⟩
     let scrE (s : Fin E.nScr) : Fin r := scr ⟨rMax + s.val, by omega⟩
-    ∃ y, ExecBounded w bank.tableEnd (.seq (clearMappedCode regMap) (.seq (clearMappedCode scrE)
-        (.seq (.op (.copy (regMap srcLF) rk)) (.seq (.op (.copy (regMap srcXF) rx))
-          (.seq (expandCode (mixedFriendlyCompileOp E env tableIdx regMap scrE) regMap code)
-            (.op (.copy dst (regMap dstF)))))))) d y
+    ∃ y, ExecBounded w bank.tableEnd
+        (mixedFriendlyBodyCode E env tableIdx regMap scrE rk rx dst srcLF srcXF dstF code) d y
         (nReg + E.nScr + 3 + max 1 (E.cost + E.nScr) * T_run) ∧
       y.mem = d.mem ∧ y.regs dst = y₀.regs dstF ∧
       ∀ reg, reg ≠ dst → (∀ j, scr j ≠ reg) → y.regs reg = d.regs reg := by
@@ -1427,17 +1430,15 @@ private def mixedEmitOp {S : StorageBackend} (E : LookupEmitter S) {F : MixedOpF
     let regMap (a : Fin (P.nRegF j)) : Fin r' :=
       scr ⟨a.val, Nat.lt_add_right E.nScr (a.isLt.trans_le (P.hrMax j))⟩
     let scrE (s : Fin E.nScr) : Fin r' := scr ⟨P.rMax + s.val, by omega⟩
-    .seq (clearMappedCode regMap) (.seq (clearMappedCode scrE)
-      (.seq (.op (.copy (regMap (P.srcLF j)) rk)) (.seq (.op (.copy (regMap (P.srcXF j)) rx))
-        (.seq (expandCode (mixedFriendlyCompileOp E env (fun u => P.equiv (.inr ⟨j, u⟩))
-          regMap scrE) regMap (P.codeF j)) (.op (.copy dst (regMap (P.dstF j))))))))
+    mixedFriendlyBodyCode E env (fun u => P.equiv (.inr ⟨j, u⟩)) regMap scrE rk rx dst
+      (P.srcLF j) (P.srcXF j) (P.dstF j) (P.codeF j)
 
 private theorem mixedEmitOp_not_readsWidth {S : StorageBackend} (E : LookupEmitter S)
     {F : MixedOpFamily} (P : MixedPlan F) {r' : ℕ} (env : Fin (4 * P.qTab + 1) → Fin r')
     (i : Fin (F.qCompat + F.qFriendly)) (rk rx dst : Fin r')
     (scr : Fin (P.rMax + E.nScr) → Fin r') (hcodeF : ∀ j, ¬(P.codeF j).ReadsWidth) :
     ¬(mixedEmitOp E P env i rk rx dst scr).ReadsWidth := by
-  dsimp only [mixedEmitOp]
+  dsimp only [mixedEmitOp, mixedFriendlyBodyCode]
   split_ifs with hi
   · exact E.not_readsWidth _ _ _ _ _ _
   · exact not_or.mpr ⟨clearMappedCode_not_readsWidth _, not_or.mpr
@@ -1457,16 +1458,6 @@ private theorem mixed_subCap_cMax_bound {F : MixedOpFamily} (P : MixedPlan F)
     have := hs j
     simp only [mixedSubCap, h, Sum.elim_inr]
     nlinarith
-
-private theorem extendBitOps_interp_inr {B : Basis} {q w : ℕ} {ops : Fin q → BitOp}
-    {caps? : Fin q → Option ℕ} {i : Fin q} {k x v : ℕ}
-    (h : (extendBitOps B ops caps?).interp w (.inr i) ![k, x] = some v) :
-    (∀ cap, caps? i = some cap → k ≤ cap) ∧ ∃ hx : x < 2 ^ k, v = ops i k ⟨x, hx⟩ := by
-  dsimp only [extendBitOps] at h
-  split_ifs at h with hc
-  exact ⟨fun cap hcap => of_decide_eq_true (by
-    rw [hcap] at hc
-    exact hc.1), hc.2, (Option.some.inj h).symm⟩
 
 private theorem mixed_emit_compat {S : StorageBackend} (E : LookupEmitter S) {F : MixedOpFamily}
     (P : MixedPlan F) {r r' w Lc Lf : ℕ} (bank : TableBank S P.qTab)
