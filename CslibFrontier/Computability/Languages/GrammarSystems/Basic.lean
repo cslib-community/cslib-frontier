@@ -12,6 +12,7 @@ public import Cslib.Foundations.Relation.Defs
 public import Cslib.Foundations.Relation.RelatesInSteps
 public import Mathlib.Computability.ContextFreeGrammar
 import Cslib.Foundations.Relation.Termination
+import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 
 /-!
 # Cooperating distributed grammar systems
@@ -158,16 +159,8 @@ theorem mem_language_iff (mode : DerivationMode) (w : List T) :
 its left-hand side occurring in `v`. -/
 theorem normal_component_produces_iff (i : Fin Γ.degree) (v : List (Symbol T Γ.NT)) :
     Relation.Normal (Γ.component i).Produces v ↔
-      ∀ r ∈ Γ.components i, Symbol.nonterminal r.input ∉ v := by
-  rw [Relation.normal_iff]
-  constructor
-  · intro hnorm r hr hmem
-    obtain ⟨p, q, rfl⟩ := List.append_of_mem hmem
-    have hrw : r.Rewrites (p ++ [Symbol.nonterminal r.input] ++ q) (p ++ r.output ++ q) :=
-      ContextFreeRule.rewrites_of_exists_parts r p q
-    exact hnorm (p ++ r.output ++ q) ⟨r, hr, by simpa [List.append_assoc] using hrw⟩
-  · intro hno w ⟨r, hr, hrw⟩
-    exact hno r hr hrw.nonterminal_input_mem
+      ∀ r ∈ Γ.components i, Symbol.nonterminal r.input ∉ v :=
+  ContextFreeGrammar.normal_produces_iff (g := Γ.component i) v
 
 /-- Every terminal word is normal for every component. -/
 theorem normal_component_produces_map_terminal (i : Fin Γ.degree) (w : List T) :
@@ -208,18 +201,18 @@ theorem derives_terminal_iff_transGen (u v : List (Symbol T Γ.NT)) :
   exact Iff.of_eq (congrFun (congrFun heq u) v).symm
 
 /-- Every single step in component `i` is a step in `Γ.unionCFG`. -/
-theorem unionCFG_produces_of_component {i : Fin Γ.degree} {u v : List (Symbol T Γ.NT)}
+private theorem unionCFG_produces_of_component {i : Fin Γ.degree} {u v : List (Symbol T Γ.NT)}
     (h : (Γ.component i).Produces u v) : Γ.unionCFG.Produces u v := by
   obtain ⟨r, hr, hrw⟩ := h
   exact ⟨r, (Γ.mem_unionCFG_rules_iff r).mpr ⟨i, hr⟩, hrw⟩
 
 /-- Every derivation in component `i` is a derivation in `Γ.unionCFG`. -/
-theorem unionCFG_derives_of_component {i : Fin Γ.degree} {u v : List (Symbol T Γ.NT)}
+private theorem unionCFG_derives_of_component {i : Fin Γ.degree} {u v : List (Symbol T Γ.NT)}
     (h : (Γ.component i).Derives u v) : Γ.unionCFG.Derives u v :=
   Relation.ReflTransGen.mono (fun _ _ => Γ.unionCFG_produces_of_component) u v h
 
 /-- Every phase step in any mode is a derivation in `Γ.unionCFG`. -/
-theorem phaseStep_derives_unionCFG {mode : DerivationMode} {i : Fin Γ.degree}
+private theorem phaseStep_derives_unionCFG {mode : DerivationMode} {i : Fin Γ.degree}
     {u v : List (Symbol T Γ.NT)} (h : Γ.PhaseStep mode i u v) : Γ.unionCFG.Derives u v := by
   cases mode with
   | star => exact Γ.unionCFG_derives_of_component h
@@ -429,7 +422,7 @@ theorem ofCFG_language_terminal (g : ContextFreeGrammar T) :
 
 /-- Whenever a derivation mode allows single steps, a single step in any component is a valid
 phase step. -/
-theorem phaseStep_of_produces {mode : DerivationMode} (hm : mode.AllowsSingleStep)
+private theorem phaseStep_of_produces {mode : DerivationMode} (hm : mode.AllowsSingleStep)
     {i : Fin Γ.degree} {u v : List (Symbol T Γ.NT)} (h : (Γ.component i).Produces u v) :
     Γ.PhaseStep mode i u v := by
   cases mode with

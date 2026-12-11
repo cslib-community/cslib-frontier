@@ -267,6 +267,16 @@ theorem encodeWord_append (u₁ u₂ : List (Symbol T H.NT)) :
   classical
   simp [encodeWord]
 
+/-- A terminal word agrees with a nonterminal-tagged encoding of a word over `H.alphabet` only
+when both words are empty. -/
+theorem eq_nil_of_map_terminal_eq_map_encodeWord {N : Type*} {f : Fin H.alphabet.card → N}
+    {w : List T} {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet)
+    (h : w.map Symbol.terminal = (H.encodeWord u).map fun c => Symbol.nonterminal (f c)) :
+    w = [] ∧ u = [] := by
+  have hnil : w = [] ∧ H.encodeWord u = [] := by
+    cases w <;> cases henc : H.encodeWord u <;> simp_all
+  exact ⟨hnil.1, by simpa [hnil.2] using (H.map_decodeSym_encodeWord hu).symm⟩
+
 /-! ### Rozenberg's two-table normal form -/
 
 section TwoTable
@@ -276,9 +286,6 @@ section TwoTable
 `k : Fin (H.numTables + 1)`. Lives in `Type 0` regardless of the universe of `T`. -/
 private abbrev TwoTableNT (H : ET0LSystem T) : Type :=
   Option (Fin H.alphabet.card × Fin (H.numTables + 1))
-
-private def rotNext {m : ℕ} (k : Fin (m + 1)) : Fin (m + 1) :=
-  ⟨(k.val + 1) % (m + 1), Nat.mod_lt _ (Nat.succ_pos m)⟩
 
 private noncomputable def tagWord (H : ET0LSystem T) (k : Fin (H.numTables + 1))
     (u : List (Symbol T H.NT)) : List (Symbol T (TwoTableNT H)) :=
@@ -295,9 +302,9 @@ private theorem tagWord_append (H : ET0LSystem T) (k : Fin (H.numTables + 1))
     tagWord H k (u₁ ++ u₂) = tagWord H k u₁ ++ tagWord H k u₂ := by
   simp [tagWord, encodeWord_append]
 
-private noncomputable def activeTerminals (H : ET0LSystem T) : Finset T := by
-  classical
-  exact H.alphabet.biUnion fun
+open Classical in
+private noncomputable def activeTerminals (H : ET0LSystem T) : Finset T :=
+  H.alphabet.biUnion fun
     | .terminal a => {a}
     | .nonterminal _ => ∅
 
@@ -315,10 +322,10 @@ private theorem mem_activeTerminals_iff (H : ET0LSystem T) (a : T) :
   · intro h
     exact ⟨.terminal a, h, Finset.mem_singleton_self a⟩
 
+open Classical in
 private noncomputable def twoTableAlphabet (H : ET0LSystem T) :
-    Finset (Symbol T (TwoTableNT H)) := by
-  classical
-  exact insert (.nonterminal none)
+    Finset (Symbol T (TwoTableNT H)) :=
+  insert (.nonterminal none)
     (((Finset.univ : Finset (Fin H.alphabet.card)) ×ˢ
         (Finset.univ : Finset (Fin (H.numTables + 1)))).image
       (fun p => Symbol.nonterminal (some p)) ∪
@@ -343,18 +350,18 @@ private theorem mem_twoTableAlphabet_iff (H : ET0LSystem T)
     · exact Or.inr (Or.inl ⟨(c, k), rfl⟩)
     · exact Or.inr (Or.inr ⟨a, ha, rfl⟩)
 
+open Classical in
 private noncomputable def rotTable (H : ET0LSystem T) :
-    Finset (ET0LRule T (TwoTableNT H)) := by
-  classical
-  exact insert ⟨.nonterminal none, [.nonterminal none]⟩
+    Finset (ET0LRule T (TwoTableNT H)) :=
+  insert ⟨.nonterminal none, [.nonterminal none]⟩
     (((Finset.univ : Finset (Fin H.alphabet.card)) ×ˢ
         (Finset.univ : Finset (Fin (H.numTables + 1)))).image
-      (fun p => ⟨.nonterminal (some p), [.nonterminal (some (p.1, rotNext p.2))]⟩) ∪
+      (fun p => ⟨.nonterminal (some p), [.nonterminal (some (p.1, p.2 + 1))]⟩) ∪
     (activeTerminals H).image fun a => ⟨.terminal a, [.terminal a]⟩)
 
+open Classical in
 private noncomputable def execTable (H : ET0LSystem T) :
-    Finset (ET0LRule T (TwoTableNT H)) := by
-  classical
+    Finset (ET0LRule T (TwoTableNT H)) :=
   let simRules : Finset (ET0LRule T (TwoTableNT H)) :=
     (Finset.univ : Finset (Fin H.numTables)).biUnion fun j =>
       (H.tables j).attach.image fun ⟨r, hr⟩ =>
@@ -367,14 +374,14 @@ private noncomputable def execTable (H : ET0LSystem T) :
       | .terminal a => ⟨.nonterminal (some (c, ⟨H.numTables, Nat.lt_succ_self _⟩)), [.terminal a]⟩
       | .nonterminal _ =>
         ⟨.nonterminal (some (c, ⟨H.numTables, Nat.lt_succ_self _⟩)), [.nonterminal none]⟩
-  exact insert ⟨.nonterminal none, [.nonterminal none]⟩
+  insert ⟨.nonterminal none, [.nonterminal none]⟩
     (simRules ∪ termRules ∪ (activeTerminals H).image fun a => ⟨.terminal a, [.terminal a]⟩)
 
 private theorem mem_rotTable_iff (H : ET0LSystem T) (r : ET0LRule T (TwoTableNT H)) :
     r ∈ rotTable H ↔
       r = ⟨.nonterminal none, [.nonterminal none]⟩ ∨
       (∃ (c : Fin H.alphabet.card) (k : Fin (H.numTables + 1)),
-        r = ⟨.nonterminal (some (c, k)), [.nonterminal (some (c, rotNext k))]⟩) ∨
+        r = ⟨.nonterminal (some (c, k)), [.nonterminal (some (c, k + 1))]⟩) ∨
       (∃ a : T, Symbol.terminal a ∈ H.alphabet ∧ r = ⟨.terminal a, [.terminal a]⟩) := by
   classical
   simp only [rotTable, Finset.mem_insert, Finset.mem_union, Finset.mem_image,
@@ -439,7 +446,7 @@ private noncomputable abbrev toTwoTable (H : ET0LSystem T) : ET0LSystem T where
           exact (mem_twoTableAlphabet_iff H _).mpr (Or.inl rfl)⟩
       · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, k, rfl⟩)), ?_⟩
         intro x hx; simp only [List.mem_singleton] at hx; subst hx
-        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, rotNext k, rfl⟩))
+        exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inl ⟨c, k + 1, rfl⟩))
       · refine ⟨(mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inr ⟨a, ha, rfl⟩)), ?_⟩
         intro x hx; simp only [List.mem_singleton] at hx; subst hx
         exact (mem_twoTableAlphabet_iff H _).mpr (Or.inr (Or.inr ⟨a, ha, rfl⟩))
@@ -529,7 +536,7 @@ private theorem tableStep_rotTable_tagWord (H : ET0LSystem T) (k : Fin (H.numTab
     {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet)
     {v : List (Symbol T (TwoTableNT H))}
     (h : ET0LRule.TableStep (rotTable H) (tagWord H k u) v) :
-    v = tagWord H (rotNext k) u := by
+    v = tagWord H (k + 1) u := by
   induction u generalizing v with
   | nil => simpa [tagWord, encodeWord] using h
   | cons s u ih =>
@@ -542,19 +549,19 @@ private theorem tableStep_rotTable_tagWord (H : ET0LSystem T) (k : Fin (H.numTab
     · injection hri with h1; injection h1 with h2
       obtain ⟨rfl, hk'⟩ := Prod.mk.inj h2
       subst hk'
-      rw [tagWord_cons (rotNext k') hs, ih hrest hv']
+      rw [tagWord_cons (k' + 1) hs, ih hrest hv']
       rfl
     · cases hri
 
 private theorem tableStep_rotTable_tagWord_mk (H : ET0LSystem T) (k : Fin (H.numTables + 1))
     {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet) :
-    ET0LRule.TableStep (rotTable H) (tagWord H k u) (tagWord H (rotNext k) u) := by
+    ET0LRule.TableStep (rotTable H) (tagWord H k u) (tagWord H (k + 1) u) := by
   induction u with
   | nil => simp [tagWord, encodeWord]
   | cons s u ih =>
     have hs := hu s List.mem_cons_self
     have hrest := ih fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    rw [tagWord_cons k hs, tagWord_cons (rotNext k) hs]
+    rw [tagWord_cons k hs, tagWord_cons (k + 1) hs]
     exact ET0LRule.TableStep.cons
       ((mem_rotTable_iff H _).mpr (Or.inr (Or.inl ⟨H.encodeSym s hs, k, rfl⟩))) hrest
 
@@ -657,10 +664,13 @@ private theorem derives_rot_steps (H : ET0LSystem T) {u : List (Symbol T H.NT)}
   | n + 1, hn => by
     have hprev := derives_rot_steps H hu n (by omega)
     have hstep : ET0LRule.TableStep (rotTable H)
-        (tagWord H ⟨n, by omega⟩ u) (tagWord H (rotNext ⟨n, by omega⟩) u) :=
+        (tagWord H ⟨n, by omega⟩ u) (tagWord H (⟨n, by omega⟩ + 1) u) :=
       tableStep_rotTable_tagWord_mk H ⟨n, by omega⟩ hu
-    have hnext : rotNext ⟨n, by omega⟩ = ⟨n + 1, Nat.lt_succ_of_le hn⟩ :=
-      Fin.ext (Nat.mod_eq_of_lt (Nat.lt_succ_of_le hn))
+    have hnext : (⟨n, by omega⟩ : Fin (H.numTables + 1)) + 1 = ⟨n + 1, Nat.lt_succ_of_le hn⟩ := by
+      apply Fin.ext
+      have hpos := H.numTables_pos
+      simp [Fin.val_add, Nat.mod_eq_of_lt (by omega : 1 < H.numTables + 1),
+        Nat.mod_eq_of_lt (Nat.lt_succ_of_le hn)]
     rw [hnext] at hstep
     exact hprev.tail ⟨⟨0, by change 0 < 2; omega⟩, hstep⟩
 
@@ -715,7 +725,7 @@ private theorem toTwoTable_language (H : ET0LSystem T) : H.toTwoTable.language =
         · have hu_alph := H.mem_alphabet_of_derives hu
           change ET0LRule.TableStep (if j.val = 0 then rotTable H else execTable H) _ _ at hj
           split_ifs at hj with h0
-          · exact Or.inr (Or.inl ⟨u, rotNext k, tableStep_rotTable_tagWord H k hu_alph hj, hu⟩)
+          · exact Or.inr (Or.inl ⟨u, k + 1, tableStep_rotTable_tagWord H k hu_alph hj, hu⟩)
           · by_cases hk : k.val < H.numTables
             · have hk' : k = ⟨k.val, Nat.lt_succ_of_lt hk⟩ := rfl
               rw [hk'] at hj
@@ -732,23 +742,9 @@ private theorem toTwoTable_language (H : ET0LSystem T) : H.toTwoTable.language =
     rcases hinv hder with ⟨w', hw', h⟩ | ⟨u, k, hu, h⟩ | htrap
     · have hweq : w = w' := List.map_injective_iff.mpr (fun _ _ e => Symbol.terminal.inj e) hw'
       rwa [hweq]
-    · have hu_alph := H.mem_alphabet_of_derives h
-      cases w with
-      | nil =>
-        cases u with
-        | nil => exact h
-        | cons s u =>
-          rw [tagWord_cons k (hu_alph s List.mem_cons_self)] at hu
-          simp at hu
-      | cons a w =>
-        cases u with
-        | nil =>
-          simp only [tagWord, encodeWord, List.filterMap_nil, List.map_nil, List.map_cons] at hu
-          cases hu
-        | cons s u =>
-          rw [tagWord_cons k (hu_alph s List.mem_cons_self)] at hu
-          simp only [List.map_cons, List.cons.injEq] at hu
-          cases hu.1
+    · obtain ⟨rfl, rfl⟩ :=
+        H.eq_nil_of_map_terminal_eq_map_encodeWord (H.mem_alphabet_of_derives h) hu
+      exact h
     · simp at htrap
   · intro hder
     have hsim : ∀ {u : List (Symbol T H.NT)}, H.Derives H.initial u →

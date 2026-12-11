@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Foundations.Relation.RelatesInSteps
 public import Mathlib.Computability.ContextFreeGrammar
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
 import Mathlib.Tactic.Linarith
@@ -109,6 +108,12 @@ private def ParseForest.append {g : ContextFreeGrammar T} {ss₁ ss₂ : List (S
     have hw : _ ++ (_ ++ w₂) = (_ ++ _) ++ w₂ := (List.append_assoc _ _ _).symm
     hw ▸ hss ▸ .cons t (ts.append f₂)
 
+/-- Rewriting along an equality index preserves the value of any index-independent measurement. -/
+private theorem eqRec_apply {α : Type*} (F : α → Type*) {β : Type*}
+    (f : ∀ a, F a → β) {a₁ a₂ : α} (h : a₁ = a₂) (x : F a₁) :
+    f a₂ (h ▸ x) = f a₁ x := by
+  cases h; rfl
+
 private theorem ParseForest.size_append {g : ContextFreeGrammar T} {ss₁ ss₂ : List (Symbol T g.NT)}
     {w₁ w₂ : List T} :
     (f₁ : ParseForest g ss₁ w₁) → (f₂ : ParseForest g ss₂ w₂) →
@@ -116,11 +121,7 @@ private theorem ParseForest.size_append {g : ContextFreeGrammar T} {ss₁ ss₂ 
   | .nil, _ => by simp [ParseForest.append, ParseForest.size]
   | .cons t ts, f₂ => by
     simp only [ParseForest.append]
-    have hcast : ∀ {a : List (Symbol T g.NT)} {x y : List T}
-        (hx : x = y) (f : ParseForest g a x),
-        (hx ▸ f : ParseForest g a y).size = f.size := by
-      rintro _ _ _ rfl _; rfl
-    rw [hcast]
+    rw [eqRec_apply (ParseForest g _) (fun _ => ParseForest.size)]
     simp only [ParseForest.size, ts.size_append f₂]
     omega
 
@@ -143,35 +144,6 @@ private theorem ParseForest.derives {g : ContextFreeGrammar T} {ss : List (Symbo
     exact ContextFreeGrammar.Derives.append (u := [_]) t.derives ts.derives
 
 end
-
-/-- Step-counting version of `ContextFreeGrammar.Derives.append_split`: a derivation of length `n`
-from `u ++ v` splits into derivations from `u` and `v` whose step counts sum to `n`. -/
-theorem relatesInSteps_append_split {g : ContextFreeGrammar T}
-    {u v w : List (Symbol T g.NT)} {n : ℕ}
-    (h : Relation.RelatesInSteps g.Produces (u ++ v) w n) :
-    ∃ x y n₁ n₂, Relation.RelatesInSteps g.Produces u x n₁ ∧
-      Relation.RelatesInSteps g.Produces v y n₂ ∧ n₁ + n₂ = n ∧ w = x ++ y := by
-  induction h with
-  | refl => exact ⟨u, v, 0, 0, .refl _, .refl _, rfl, rfl⟩
-  | tail _ _ _ _ hp ih =>
-    obtain ⟨x, y, n₁, n₂, hx, hy, hsum, rfl⟩ := ih
-    obtain ⟨r, hr, hrw⟩ := hp
-    obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-    rw [List.append_assoc, List.singleton_append, List.append_eq_append_iff] at hpq
-    rcases hpq with ⟨c, rfl, rfl⟩ | ⟨_ | ⟨d, c⟩, rfl, hc⟩
-    · refine ⟨x, c ++ r.output ++ q, n₁, n₂ + 1, hx, .tail _ _ _ _ hy ⟨r, hr, ?_⟩, by omega,
-        by simp⟩
-      simpa using ContextFreeRule.rewrites_of_exists_parts r c q
-    · rw [List.nil_append] at hc
-      subst hc
-      refine ⟨p, r.output ++ q, n₁, n₂ + 1, by simpa using hx, .tail _ _ _ _ hy ⟨r, hr, ?_⟩,
-        by omega, by simp⟩
-      simpa using ContextFreeRule.rewrites_of_exists_parts r [] q
-    · rw [List.cons_append, List.cons.injEq] at hc
-      obtain ⟨rfl, rfl⟩ := hc
-      refine ⟨p ++ r.output ++ c, y, n₁ + 1, n₂, .tail _ _ _ _ hx ⟨r, hr, ?_⟩, hy, by omega,
-        by simp⟩
-      simpa using ContextFreeRule.rewrites_of_exists_parts r p c
 
 /-- Completeness of derivation trees and forests with respect to `RelatesInSteps`. -/
 private theorem exists_parseForest_of_relatesInSteps {g : ContextFreeGrammar T} :
@@ -269,18 +241,12 @@ private theorem TreeCtx.size_plug {g : ContextFreeGrammar T} {hole root : Symbol
   induction c with
   | here =>
     simp only [TreeCtx.plug, TreeCtx.size, Nat.zero_add]
-    have hcast : ∀ {w₁ w₂ : List T} (h : w₁ = w₂) (t' : ParseTree g hole w₁),
-        (h ▸ t' : ParseTree g hole w₂).size = t'.size := by rintro _ _ rfl _; rfl
-    exact hcast _ t
+    exact eqRec_apply (ParseTree g hole) (fun _ => ParseTree.size) _ t
   | step r hr hsplit l m r' ih =>
     simp only [TreeCtx.plug, TreeCtx.size, ParseTree.size]
-    have hcastW : ∀ {ss : List (Symbol T g.NT)} {w₁ w₂ : List T} (hw : w₁ = w₂)
-        (f : ParseForest g ss w₁), (hw ▸ f : ParseForest g ss w₂).size = f.size := by
-      rintro _ _ _ rfl _; rfl
-    have hcastS : ∀ {ss₁ ss₂ : List (Symbol T g.NT)} {w : List T} (hs : ss₁ = ss₂)
-        (f : ParseForest g ss₁ w), (hs ▸ f : ParseForest g ss₂ w).size = f.size := by
-      rintro _ _ _ rfl _; rfl
-    rw [hcastW, hcastS, ParseForest.size_append]
+    rw [eqRec_apply (ParseForest g _) (fun _ => ParseForest.size),
+      eqRec_apply (fun ss => ParseForest g ss _) (fun _ => ParseForest.size),
+      ParseForest.size_append]
     simp only [ParseForest.size, ih]
     omega
 
@@ -305,19 +271,11 @@ private theorem TreeCtx.size_comp {g : ContextFreeGrammar T} {hole mid root : Sy
   induction c₁ with
   | here =>
     simp only [TreeCtx.comp, TreeCtx.size, Nat.zero_add]
-    have hcast : ∀ {a₁ a₂ b₁ b₂ : List T} (ha : a₁ = a₂) (hb : b₁ = b₂)
-        (c : TreeCtx g hole mid a₁ b₁),
-        (hb ▸ (ha ▸ c : TreeCtx g hole mid a₂ b₁) : TreeCtx g hole mid a₂ b₂).size = c.size := by
-      rintro _ _ _ _ rfl rfl _; rfl
-    exact hcast (by simp) (by simp) c₂
+    exact eqRec_apply (TreeCtx g hole mid _) (fun _ => TreeCtx.size) _ _
   | step r hr hsplit l m r' ih =>
     simp only [TreeCtx.comp, TreeCtx.size]
-    have hcast : ∀ {a₁ a₂ b₁ b₂ : List T} (ha : a₁ = a₂) (hb : b₁ = b₂)
-        (c : TreeCtx g hole (.nonterminal r.input) a₁ b₁),
-        (hb ▸ (ha ▸ c : TreeCtx g hole (.nonterminal r.input) a₂ b₁) :
-          TreeCtx g hole (.nonterminal r.input) a₂ b₂).size = c.size := by
-      rintro _ _ _ _ rfl rfl _; rfl
-    rw [hcast]
+    rw [eqRec_apply (TreeCtx g hole _ _) (fun _ => TreeCtx.size),
+      eqRec_apply (fun a => TreeCtx g hole _ a _) (fun _ => TreeCtx.size)]
     simp only [TreeCtx.size, ih]
     omega
 
@@ -326,12 +284,12 @@ private def TreeCtx.iter {g : ContextFreeGrammar T} {s : Symbol T g.NT} {v y : L
     (d : TreeCtx g s s v y) :
     (k : ℕ) → TreeCtx g s s (List.replicate k v).flatten (List.replicate k y).flatten
   | 0 => .here
-  | k + 1 => by
+  | k + 1 =>
     have h1 : v ++ (List.replicate k v).flatten = (List.replicate (k + 1) v).flatten := by
       simp [List.replicate_succ]
     have h2 : (List.replicate k y).flatten ++ y = (List.replicate (k + 1) y).flatten := by
       simp [List.replicate_succ']
-    exact h2 ▸ (h1 ▸ d.comp (d.iter k))
+    h2 ▸ h1 ▸ d.comp (d.iter k)
 
 /-- Maximum branching factor of `g` (at least `2` so `M ^ h` is strictly increasing in `h`). -/
 private def maxRhsLen (g : ContextFreeGrammar T) : ℕ :=
@@ -430,10 +388,10 @@ private theorem exists_subtree_height_eq {g : ContextFreeGrammar T} :
         simp only [ParseTree.size, TreeCtx.size]
         omega
 
+open Classical in
 /-- Finite set of nonterminals appearing on the left-hand side of a rule of `g`. -/
-private noncomputable def usedNT (g : ContextFreeGrammar T) : Finset g.NT := by
-  classical
-  exact g.rules.image (·.input)
+private noncomputable def usedNT (g : ContextFreeGrammar T) : Finset g.NT :=
+  g.rules.image (·.input)
 
 /-- Pigeonhole search along a max-height spine of `t`: if `seen ⊆ usedNT g` and
 `(usedNT g).card < seen.card + t.height`, then either a subtree of `t` has root in `seen`,
@@ -550,11 +508,7 @@ theorem pumping_lemma (g : ContextFreeGrammar T) :
         rw [TreeCtx.size_plug, TreeCtx.size_comp]
         omega
       have hmin' := hmin (hw_eq ▸ t_small)
-      have hcast : ∀ {w₁ w₂ : List T} (h : w₁ = w₂)
-          (t' : ParseTree g (.nonterminal g.initial) w₁),
-          (h ▸ t' : ParseTree g (.nonterminal g.initial) w₂).size = t'.size := by
-        rintro _ _ rfl _; rfl
-      rw [hcast] at hmin'
+      rw [eqRec_apply (ParseTree g _) (fun _ => ParseTree.size)] at hmin'
       omega
     · intro k
       have hder := ((c₁.comp c₂).plug ((d.iter k).plug t₂)).derives
@@ -624,10 +578,10 @@ theorem not_isContextFree_aba {a b : T} (hab : a ≠ b) : ¬ (aba a b).IsContext
   intro hcf
   obtain ⟨p, hp1, hpump⟩ := hcf.pumping_lemma
   let w := List.replicate p a ++ List.replicate p b ++ List.replicate p a
-  have hmem : w ∈ aba a b := ⟨p, hp1, rfl⟩
   have hlen : p ≤ w.length := by simp [w]
-  obtain ⟨u, v, x, y, z, hw, hvxy, hvy, hk⟩ := hpump w hmem hlen
+  obtain ⟨u, v, x, y, z, hw, hvxy, hvy, hk⟩ := hpump w ⟨p, hp1, rfl⟩ hlen
   obtain ⟨m, hm1, hm⟩ := hk 0
+  clear hk
   simp only [List.replicate_zero, List.flatten_nil, List.append_nil] at hm
   have hlen_w : u.length + v.length + x.length + y.length + z.length = 3 * p := by
     have := congrArg List.length hw
@@ -639,50 +593,45 @@ theorem not_isContextFree_aba {a b : T} (hab : a ≠ b) : ¬ (aba a b).IsContext
     omega
   have hvy_pos : 1 ≤ v.length + y.length := by
     have := List.length_pos_of_ne_nil hvy
-    simp only [List.length_append] at this; omega
+    simp only [List.length_append] at this
+    omega
   have hmlt : m < p := by omega
-  by_cases hu : p ≤ u.length
-  · have hget_w : w[m]'(by simp [w]; omega) = a := by
-      simp only [w, List.append_assoc]
-      rw [List.getElem_append_left (by simp; omega), List.getElem_replicate]
-    have hget_u : u[m]'(by omega) = a := by
-      have h1 : (u ++ v ++ x ++ y ++ z)[m]'(by simp; omega) = u[m]'(by omega) := by
-        simp only [List.append_assoc]
-        rw [List.getElem_append_left (by omega)]
-      rw [← h1]
-      simpa [hw] using hget_w
-    have hget_0 : (u ++ x ++ z)[m]'(by simp; omega) = b := by
-      have h2 : (List.replicate m a ++ List.replicate m b ++ List.replicate m a)[m]'(by simp; omega)
-          = b := by
-        rw [List.getElem_append_left (by simp; omega), List.getElem_append_right (by simp),
-          List.getElem_replicate]
-      simpa [hm] using h2
-    have hget_0' : (u ++ x ++ z)[m]'(by simp; omega) = u[m]'(by omega) := by
+  wlog hu : p ≤ u.length generalizing u v x y z
+  · have hrev : ∀ n : ℕ, (List.replicate n a ++ List.replicate n b ++ List.replicate n a).reverse =
+        List.replicate n a ++ List.replicate n b ++ List.replicate n a := fun n => by
+      simp [List.append_assoc]
+    have hw' : w = z.reverse ++ y.reverse ++ x.reverse ++ v.reverse ++ u.reverse := by
+      have := congrArg List.reverse hw
+      simpa [w, hrev, List.append_assoc] using this
+    have hm' : z.reverse ++ x.reverse ++ u.reverse =
+        List.replicate m a ++ List.replicate m b ++ List.replicate m a := by
+      have := congrArg List.reverse hm
+      simpa [hrev, List.append_assoc] using this
+    exact this z.reverse y.reverse x.reverse v.reverse u.reverse hw'
+      (by simp only [List.length_append, List.length_reverse] at hvxy ⊢; omega)
+      (by intro h; simp only [List.append_eq_nil_iff, List.reverse_eq_nil_iff] at h
+          exact hvy (by simp [h.1, h.2]))
+      hm' (by simp only [List.length_reverse]; omega) (by simp only [List.length_reverse]; omega)
+      (by simp only [List.length_reverse]; omega)
+      (by simp only [List.length_append] at hvxy; simp only [List.length_reverse]; omega)
+  have hget_w : w[m]'(by simp [w]; omega) = a := by
+    simp only [w, List.append_assoc]
+    rw [List.getElem_append_left (by simp; omega), List.getElem_replicate]
+  have hget_u : u[m]'(by omega) = a := by
+    have h1 : (u ++ v ++ x ++ y ++ z)[m]'(by simp; omega) = u[m]'(by omega) := by
       simp only [List.append_assoc]
       rw [List.getElem_append_left (by omega)]
-    exact hab (hget_u.symm.trans (hget_0'.symm.trans hget_0))
-  · have hz : p ≤ z.length := by
-      simp only [List.length_append] at hvxy; omega
-    let idx := 3 * m - 1 - m
-    have hget_z : z[z.length - 1 - m]'(by omega) = a := by
-      have h1 : w[3 * p - 1 - m]'(by simp [w]; omega) = a := by
-        simp only [w]
-        rw [List.getElem_append_right (by simp; omega), List.getElem_replicate]
-      have h2 : (u ++ v ++ x ++ y ++ z)[3 * p - 1 - m]'(by simp; omega) =
-          z[z.length - 1 - m]'(by omega) := by
-        rw [List.getElem_append_right (by simp; omega)]
-        congr 1; simp; omega
-      rw [← h2]
-      simpa [hw] using h1
-    have hget_0 : (u ++ x ++ z)[idx]'(by simp [idx]; omega) = b := by
-      have h2 : (List.replicate m a ++ List.replicate m b ++ List.replicate m a)[idx]'(
-          by simp [idx]; omega) = b := by
-        rw [List.getElem_append_left (by simp [idx]; omega),
-          List.getElem_append_right (by simp [idx]; omega), List.getElem_replicate]
-      simpa [hm] using h2
-    have hget_0' : (u ++ x ++ z)[idx]'(by simp [idx]; omega) = z[z.length - 1 - m]'(by omega) := by
-      rw [List.getElem_append_right (by simp [idx]; omega)]
-      congr 1; simp [idx]; omega
-    exact hab (hget_z.symm.trans (hget_0'.symm.trans hget_0))
+    rw [← h1]
+    simpa [hw] using hget_w
+  have hget_0 : (u ++ x ++ z)[m]'(by simp; omega) = b := by
+    have h2 : (List.replicate m a ++ List.replicate m b ++ List.replicate m a)[m]'(by simp; omega)
+        = b := by
+      rw [List.getElem_append_left (by simp; omega), List.getElem_append_right (by simp),
+        List.getElem_replicate]
+    simpa [hm] using h2
+  have hget_0' : (u ++ x ++ z)[m]'(by simp; omega) = u[m]'(by omega) := by
+    simp only [List.append_assoc]
+    rw [List.getElem_append_left (by omega)]
+  exact hab (hget_u.symm.trans (hget_0'.symm.trans hget_0))
 
 end Cslib.Language

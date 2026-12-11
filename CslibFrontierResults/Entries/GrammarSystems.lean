@@ -122,9 +122,9 @@ register_result "cd-grammar-systems-bounded-modes-degree-two" where
     Cslib.cdLanguageClass_one_atLeast_ssubset_two
   ]
   review := .recorded
-  scope := "For every k ≥ 1, CD_1(=k) = CD_1(≥k) = CF over any terminal type T; for every k ≥ 2 \
-    and any Nontrivial T, CF = CD_1(=k) ⊂ CD_2(=k) and CF = CD_1(≥k) ⊂ CD_2(≥k), witnessed by \
-    {a^n b^n a^n | n ≥ 1}. The matrix-grammar upper bound CD_∞(f) ⊆ MAT and parallel \
-    communicating grammar systems (§4) are deferred. Exact theorem and page locators in \
-    DassowPaunRozenberg1997 (§3.3) and CsuhajVarjuDassow1990 await direct inspection of the \
-    publisher PDFs."
+  scope := "Over any terminal type T, CD_1(=k) = CF for every k ≥ 1 and CD_1(≥k) = CF for every \
+    k : ℕ; for every k ≥ 2 and any Nontrivial T, CF = CD_1(=k) ⊂ CD_2(=k) and \
+    CF = CD_1(≥k) ⊂ CD_2(≥k), witnessed by {a^n b^n a^n | n ≥ 1}. The matrix-grammar upper bound \
+    CD_∞(f) ⊆ MAT and parallel communicating grammar systems (§4) remain tracked as later \
+    extensions in #14863. Exact theorem and page locators in DassowPaunRozenberg1997 (§3.3) and \
+    CsuhajVarjuDassow1990 await direct inspection of the publisher PDFs."

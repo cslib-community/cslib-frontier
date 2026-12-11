@@ -23,21 +23,22 @@ systems:
 $$\mathrm{CF} = \mathrm{CD}_1({=k}) \subsetneq \mathrm{CD}_2({=k}), \qquad
   \mathrm{CF} = \mathrm{CD}_1({\ge k}) \subsetneq \mathrm{CD}_2({\ge k}) \qquad (k \ge 2).$$
 
-For degree `1` (`k ≥ 1`), both inclusions `CD_1(=k) ⊆ CF` and `CD_1(≥k) ⊆ CF` are proved by a
-single finite-monoid step-counting grammar transformation (`Fin k` modular addition for `=k` and
-`Fin (k + 1)` capped addition for `≥k`). The reverse inclusions `CF ⊆ CD_1(=k)` and
-`CF ⊆ CD_1(≥k)` pad derivations via a fresh start symbol with a self-loop `S' → S'`.
+For degree `1`, `CD_1(=k) = CF` (`k ≥ 1`) and `CD_1(≥k) = CF` (all `k : ℕ`, with `k = 0` via
+single-step collapse) are proved using a unified finite-monoid step-counting grammar transformation
+(`Fin k` modular addition for `=k` and `Fin (k + 1)` capped addition for `≥k`). The reverse
+inclusions `CF ⊆ CD_1(=k)` and `CF ⊆ CD_1(≥k)` pad derivations via a fresh start symbol with a
+self-loop `S' → S'`.
 
 For `k ≥ 2`, the strict separations `CD_1(=k) ⊂ CD_2(=k)` and `CD_1(≥k) ⊂ CD_2(≥k)` hold over
 every nontrivial terminal alphabet (`[Nontrivial T]`), witnessed simultaneously in both modes by a
 single 2-component system generating `Cslib.Language.aba a b = {a^n b^n a^n | n ≥ 1}`. The upper
-bound `CD_∞(f) ⊆ MAT` (matrix grammars) and parallel communicating grammar systems (§4) are tracked
-as later extensions.
+bound `CD_∞(f) ⊆ MAT` (matrix grammars) and parallel communicating grammar systems (§4) remain
+tracked as later extensions in #14863.
 
 ## Main results
 
 * `Cslib.cdLanguageClass_one_exact`: `CD_1(=k) = CF` for all `k ≥ 1`.
-* `Cslib.cdLanguageClass_one_atLeast`: `CD_1(≥k) = CF` for all `k ≥ 1`.
+* `Cslib.cdLanguageClass_one_atLeast`: `CD_1(≥k) = CF` for all `k : ℕ`.
 * `Cslib.aba_mem_cdLanguageClass_two_exact`, `Cslib.aba_mem_cdLanguageClass_two_atLeast`:
   `{a^n b^n a^n | n ≥ 1}` lies in both `CD_2(=k)` and `CD_2(≥k)` for all `k ≥ 2`.
 * `Cslib.cdLanguageClass_one_exact_ssubset_two`, `Cslib.cdLanguageClass_one_atLeast_ssubset_two`:
@@ -58,7 +59,7 @@ namespace Cslib
 
 variable {T : Type*}
 
-/-! ### Degree-1 collapse `CD_1(=k) = CF` and `CD_1(≥k) = CF` (`k ≥ 1`) -/
+/-! ### Degree-1 collapse `CD_1(=k) = CF` (`k ≥ 1`) and `CD_1(≥k) = CF` -/
 
 section DegreeOneBounded
 
@@ -346,10 +347,9 @@ private theorem stepTaggedCFG_derives_sound (g : ContextFreeGrammar T) (S : Step
           intro xm u' k w' _ hch hk
           rw [mem_assignCharges_iff] at hch
           obtain ⟨rfl, rfl⟩ := hch
-          have hw' := (ContextFreeGrammar.derives_map_terminal_iff
-            (g := stepTaggedCFG g S target) (w := [])).mp hk.reflTransGen
-          simp only [List.map_nil] at hw'
-          have hnil : w' = [] := List.map_eq_nil_iff.mp hw'
+          obtain ⟨hw', -⟩ := (ContextFreeGrammar.relatesInSteps_map_terminal_iff
+            (g := stepTaggedCFG g S target) (w := [])).mp hk
+          have hnil : w' = [] := by simpa using hw'
           subst hnil
           exact ⟨0, rfl, .refl _⟩
         | cons s rest ihu =>
@@ -362,8 +362,8 @@ private theorem stepTaggedCFG_derives_sound (g : ContextFreeGrammar T) (S : Step
               ContextFreeGrammar.relatesInSteps_append_split
                 (u := [.terminal a]) (v := v') (by simpa only [List.singleton_append] using hk)
             obtain ⟨w₁, w₂, rfl, rfl, rfl⟩ := List.map_eq_append_iff.mp hpq
-            have ha := (ContextFreeGrammar.derives_map_terminal_iff
-              (g := stepTaggedCFG g S target) (w := [a])).mp hp.reflTransGen
+            obtain ⟨ha, -⟩ := (ContextFreeGrammar.relatesInSteps_map_terminal_iff
+              (g := stepTaggedCFG g S target) (w := [a])).mp hp
             have hw₁ : w₁ = [a] := List.map_injective_iff.mpr
               (fun _ _ e => Symbol.terminal.inj e) ha
             subst hw₁
@@ -402,18 +402,10 @@ private theorem stepTaggedCFG_derives_complete (g : ContextFreeGrammar T) (S : S
     induction u generalizing m with
     | nil =>
       intro w h
-      have h0 := (ContextFreeGrammar.derives_map_terminal_iff (g := g) (w := [])).mp h.reflTransGen
-      simp only [List.map_nil] at h0
-      have hw : w = [] := List.map_eq_nil_iff.mp h0
+      obtain ⟨h0, rfl⟩ :=
+        (ContextFreeGrammar.relatesInSteps_map_terminal_iff (g := g) (w := [])).mp h
+      have hw : w = [] := by simpa using h0
       subst hw
-      have hm0 : m = 0 := by
-        cases m with
-        | zero => rfl
-        | succ m' =>
-          obtain ⟨v, hv, -⟩ := h.succ'
-          obtain ⟨r, -, hrw⟩ := hv
-          have := hrw.nonterminal_input_mem; simp at this
-      subst hm0
       exact ⟨[], (mem_assignCharges_iff S [] _ []).mpr ⟨rfl, rfl⟩, .refl _⟩
     | cons s rest ihu =>
       intro w h
@@ -423,18 +415,11 @@ private theorem stepTaggedCFG_derives_complete (g : ContextFreeGrammar T) (S : S
       obtain ⟨v₂, hv₂_ch, hv₂_der⟩ := ihu m₂ (fun k hk => ih k (by omega)) w₂ hq
       cases s with
       | terminal a =>
-        have ha := (ContextFreeGrammar.derives_map_terminal_iff (g := g) (w := [a])).mp
-          hp.reflTransGen
+        obtain ⟨ha, rfl⟩ :=
+          (ContextFreeGrammar.relatesInSteps_map_terminal_iff (g := g) (w := [a])).mp hp
         have hw₁ : w₁ = [a] := List.map_injective_iff.mpr
           (fun _ _ e => Symbol.terminal.inj e) ha
         subst hw₁
-        have hm₁ : m₁ = 0 := by
-          cases m₁ with
-          | zero => rfl
-          | succ k =>
-            obtain ⟨v, hv, -⟩ := hp.succ'
-            obtain ⟨r, -, hrw⟩ := hv
-            have := hrw.nonterminal_input_mem; simp at this
         have hmeq : m = m₂ := by omega
         subst hmeq
         refine ⟨.terminal a :: v₂,
@@ -562,9 +547,11 @@ theorem cdLanguageClass_one_exact {k : ℕ} (hk : 1 ≤ k) :
   · rintro ⟨g, rfl⟩
     exact ⟨CDGrammarSystem.ofCFG (startLoopCFG g), rfl, ofCFG_startLoop_exact g hk⟩
 
-/-- **Degree-1 `≥k`-mode equals `CF`** (`k ≥ 1`, [DassowPaunRozenberg1997, §3.3]). -/
-theorem cdLanguageClass_one_atLeast {k : ℕ} (hk : 1 ≤ k) :
+/-- **Degree-1 `≥k`-mode equals `CF`** (for all `k : ℕ`, [DassowPaunRozenberg1997, §3.3]). -/
+theorem cdLanguageClass_one_atLeast (k : ℕ) :
     CDLanguageClass T 1 (.atLeast k) = { L : _root_.Language T | L.IsContextFree } := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · exact cdLanguageClass_eq_contextFree_of_allowsSingleStep le_rfl (Nat.zero_le 1)
   ext L
   constructor
   · rintro ⟨Γ, hdeg, rfl⟩
@@ -613,9 +600,9 @@ private inductive AbaNT (k : ℕ) : Type
   | b'Sym
 deriving DecidableEq
 
+open Classical in
 private noncomputable def abaRules0 (k : ℕ) (hk : 2 ≤ k) :
-    Finset (ContextFreeRule T (AbaNT k)) := by
-  classical
+    Finset (ContextFreeRule T (AbaNT k)) :=
   let sRules : Finset (ContextFreeRule T (AbaNT k)) :=
     (Finset.univ : Finset (Fin k)).image fun j =>
       if h : j.val + 1 < k then
@@ -628,11 +615,11 @@ private noncomputable def abaRules0 (k : ℕ) (hk : 2 ≤ k) :
         ⟨.a'Chain j, [.nonterminal (.a'Chain ⟨j.val + 1, h⟩)]⟩
       else
         ⟨.a'Chain j, [.nonterminal (.aChain ⟨0, by omega⟩)]⟩
-  exact insert ⟨.b'Sym, [.nonterminal .bSym]⟩ (sRules ∪ a'Rules)
+  insert ⟨.b'Sym, [.nonterminal .bSym]⟩ (sRules ∪ a'Rules)
 
+open Classical in
 private noncomputable def abaRules1 (a b : T) (k : ℕ) :
-    Finset (ContextFreeRule T (AbaNT k)) := by
-  classical
+    Finset (ContextFreeRule T (AbaNT k)) :=
   let aStep : Finset (ContextFreeRule T (AbaNT k)) :=
     (Finset.univ : Finset (Fin (k - 1))).biUnion fun j =>
       if h : j.val + 1 < k - 1 then
@@ -640,7 +627,7 @@ private noncomputable def abaRules1 (a b : T) (k : ℕ) :
       else
         {⟨.aChain j, [.terminal a, .nonterminal (.a'Chain ⟨0, by omega⟩), .terminal b]⟩,
          ⟨.aChain j, [.terminal a, .terminal b]⟩}
-  exact insert ⟨.bSym, [.terminal a, .nonterminal .b'Sym]⟩
+  insert ⟨.bSym, [.terminal a, .nonterminal .b'Sym]⟩
     (insert ⟨.bSym, [.terminal a]⟩ aStep)
 
 private noncomputable abbrev abaCD (a b : T) (k : ℕ) (hk : 2 ≤ k) : CDGrammarSystem T where
@@ -764,6 +751,20 @@ private theorem pot_relatesInSteps {g : ContextFreeGrammar T} {f : Symbol T g.NT
     have := hstep hp
     omega
 
+private theorem wordPot_map_terminal {N : Type} {f : Symbol T N → ℕ}
+    (hterm : ∀ a : T, f (.terminal a) = 0) (l : List T) :
+    ((l.map Symbol.terminal).map f).sum = 0 := by
+  induction l with
+  | nil => rfl
+  | cons _ _ ih => simp only [List.map_cons, List.sum_cons, hterm, Nat.zero_add, ih]
+
+private theorem not_relatesInSteps_of_pot_lt {g : ContextFreeGrammar T} {f : Symbol T g.NT → ℕ}
+    (hstep : ∀ {u v}, g.Produces u v → (v.map f).sum + 1 = (u.map f).sum)
+    {u v : List (Symbol T g.NT)} {k m : ℕ} (hkm : k ≤ m)
+    (h : Relation.RelatesInSteps g.Produces u v m) (hlt : (u.map f).sum < k) : False := by
+  have := pot_relatesInSteps hstep h
+  omega
+
 /-- Split a `≥ (p₁ + p₂)`-step derivation on `t₁ ++ [A] ++ t₂ ++ [B]` when every step drops
 potential `f` by `1`, `f` vanishes on terminals, `f A = p₁`, and `f B = p₂`. -/
 private theorem relatesInSteps_split_two_nonterminals {g : ContextFreeGrammar T}
@@ -780,21 +781,16 @@ private theorem relatesInSteps_split_two_nonterminals {g : ContextFreeGrammar T}
       Relation.RelatesInSteps g.Produces [.nonterminal A] vA p₁ ∧
       Relation.RelatesInSteps g.Produces [.nonterminal B] vB p₂ ∧
       v = t₁.map Symbol.terminal ++ vA ++ t₂.map Symbol.terminal ++ vB := by
-  have hzero : ∀ (t : List T), ((t.map Symbol.terminal).map f).sum = 0 := by
-    intro t
-    induction t with
-    | nil => rfl
-    | cons a t ih => simp only [List.map_cons, List.sum_cons, hterm, Nat.zero_add, ih]
   have htot := pot_relatesInSteps hstep h
-  simp only [List.map_append, List.sum_append, hzero, List.map_cons, List.map_nil, List.sum_cons,
-    List.sum_nil, hA, hB] at htot
+  simp only [List.map_append, List.sum_append, wordPot_map_terminal hterm, List.map_cons,
+    List.map_nil, List.sum_cons, List.sum_nil, hA, hB] at htot
   have hmeq : m = p₁ + p₂ := by omega
   subst hmeq
   obtain ⟨p, q, m₁, m₂, hp, hq, hsum, rfl⟩ := ContextFreeGrammar.relatesInSteps_append_split h
   have hpot_p := pot_relatesInSteps hstep hp
   have hpot_q := pot_relatesInSteps hstep hq
-  simp only [List.map_append, List.sum_append, hzero, List.map_cons, List.map_nil, List.sum_cons,
-    List.sum_nil, hA, hB] at hpot_p hpot_q
+  simp only [List.map_append, List.sum_append, wordPot_map_terminal hterm, List.map_cons,
+    List.map_nil, List.sum_cons, List.sum_nil, hA, hB] at hpot_p hpot_q
   have hm₁ : m₁ = p₁ := by omega
   have hm₂ : m₂ = p₂ := by omega
   subst m₁ m₂
@@ -802,19 +798,11 @@ private theorem relatesInSteps_split_two_nonterminals {g : ContextFreeGrammar T}
     ContextFreeGrammar.relatesInSteps_append_split
       (u := t₁.map Symbol.terminal) (v := [.nonterminal A] ++ t₂.map Symbol.terminal)
       (by simpa [List.append_assoc] using hp)
-  have hpa_eq := (ContextFreeGrammar.derives_map_terminal_iff (g := g) (w := t₁)).mp
-    hpa.reflTransGen
-  have hma : ma = 0 := by
-    have := pot_relatesInSteps hstep hpa
-    rw [hzero] at this; omega
+  obtain ⟨hpa_eq, rfl⟩ := ContextFreeGrammar.relatesInSteps_map_terminal_iff.mp hpa
   obtain ⟨pc, pd, mc, md, hpc, hpd, hsumc, rfl⟩ :=
     ContextFreeGrammar.relatesInSteps_append_split
       (u := [.nonterminal A]) (v := t₂.map Symbol.terminal) hpb
-  have hpd_eq := (ContextFreeGrammar.derives_map_terminal_iff (g := g) (w := t₂)).mp
-    hpd.reflTransGen
-  have hmd : md = 0 := by
-    have := pot_relatesInSteps hstep hpd
-    rw [hzero] at this; omega
+  obtain ⟨hpd_eq, rfl⟩ := ContextFreeGrammar.relatesInSteps_map_terminal_iff.mp hpd
   have hmc : mc = p₁ := by omega
   subst mc
   exact ⟨pc, q, hpc, hq, by simp [hpa_eq, hpd_eq, List.append_assoc]⟩
@@ -833,100 +821,81 @@ private theorem relatesInSteps_build_two_nonterminals {g : ContextFreeGrammar T}
     (fun _ _ hp => hp.append_left _)
   exact h1.trans h2
 
-private theorem abaCD_comp0_sChain {a b : T} {k : ℕ} (hk : 2 ≤ k) :
-    ∀ (j : Fin k) {v : List (Symbol T (AbaNT k))},
-      Relation.RelatesInSteps ((abaCD a b k hk).component (0 : Fin 2)).Produces
-        [.nonterminal (.sChain j)] v (k - j.val) ↔
-      v = [.nonterminal (.aChain ⟨0, by omega⟩), .nonterminal .bSym] := by
-  intro j
-  suffices ∀ (d : ℕ) (j : Fin k), k - j.val = d →
-      ∀ (v : List (Symbol T (AbaNT k))),
-        Relation.RelatesInSteps ((abaCD a b k hk).component (0 : Fin 2)).Produces
-          [.nonterminal (.sChain j)] v d ↔
-        v = [.nonterminal (.aChain ⟨0, by omega⟩), .nonterminal .bSym] from
-    this (k - j.val) j rfl
+/-- Stepping through a deterministic linear nonterminal chain
+`chain 0 → chain 1 → ... → chain (n - 1)` followed by an exit predicate `P` at the last index
+takes exactly `n - j` steps from `chain j`. -/
+private theorem relatesInSteps_linear_chain {g : ContextFreeGrammar T} {n : ℕ}
+    (chain : Fin n → g.NT) (P : List (Symbol T g.NT) → Prop)
+    (hprod : ∀ (j : Fin n) (v : List (Symbol T g.NT)),
+      g.Produces [.nonterminal (chain j)] v ↔
+        if h : j.val + 1 < n then v = [.nonterminal (chain ⟨j.val + 1, h⟩)] else P v) :
+    ∀ (j : Fin n) {v : List (Symbol T g.NT)},
+      Relation.RelatesInSteps g.Produces [.nonterminal (chain j)] v (n - j.val) ↔ P v := by
+  suffices ∀ (d : ℕ) (j : Fin n), n - j.val = d → ∀ v,
+      Relation.RelatesInSteps g.Produces [.nonterminal (chain j)] v d ↔ P v from
+    fun j {_} => this (n - j.val) j rfl _
   intro d
   induction d with
   | zero => intro j hj; omega
   | succ d ih =>
     intro j hj v
     rw [Relation.RelatesInSteps.succ'_iff]
+    by_cases hlt : j.val + 1 < n
+    · simp only [hprod j, hlt, ↓reduceDIte, exists_eq_left]
+      exact ih ⟨j.val + 1, hlt⟩ (by dsimp only; omega) v
+    · have hd0 : d = 0 := by omega
+      subst hd0
+      simp only [hprod j, hlt, ↓reduceDIte, Relation.RelatesInSteps.zero_iff, exists_eq_right]
+
+private theorem abaCD_comp0_sChain {a b : T} {k : ℕ} (hk : 2 ≤ k) :
+    ∀ (j : Fin k) {v : List (Symbol T (AbaNT k))},
+      Relation.RelatesInSteps ((abaCD a b k hk).component (0 : Fin 2)).Produces
+        [.nonterminal (.sChain j)] v (k - j.val) ↔
+      v = [.nonterminal (.aChain ⟨0, by omega⟩), .nonterminal .bSym] :=
+  relatesInSteps_linear_chain (g := (abaCD a b k hk).component (0 : Fin 2)) AbaNT.sChain
+    (· = [.nonterminal (.aChain ⟨0, by omega⟩), .nonterminal .bSym]) fun j v => by
+    rw [ContextFreeGrammar.produces_nonterminal_iff]
     constructor
-    · rintro ⟨u, hu, huv⟩
-      obtain ⟨r, hr, hri, rfl⟩ := ContextFreeGrammar.produces_nonterminal_iff.mp hu
-      change r ∈ abaRules0 k hk at hr
+    · rintro ⟨r, hr, hri, rfl⟩
       rcases (mem_abaRules0_iff hk r).mp hr with
-        rfl | ⟨j', hj', rfl⟩ | ⟨j', hj', rfl⟩ | ⟨j', _, rfl⟩ | ⟨j', _, rfl⟩
+        rfl | ⟨j', hj', rfl⟩ | ⟨j', hj', rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
       · cases hri
-      · injection hri with hjeq; subst j'
-        exact (ih ⟨j.val + 1, hj'⟩ (by dsimp only; omega) v).mp huv
-      · injection hri with hjeq; subst j'
-        have hd0 : d = 0 := by omega
-        subst hd0
-        exact huv.zero.symm
+      · cases hri; simp [hj']
+      · cases hri; simp [hj']
       · cases hri
       · cases hri
-    · rintro rfl
-      by_cases hj' : j.val + 1 < k
-      · refine ⟨[.nonterminal (.sChain ⟨j.val + 1, hj'⟩)], ?_,
-          (ih ⟨j.val + 1, hj'⟩ (by dsimp only; omega) _).mpr rfl⟩
-        exact ContextFreeGrammar.produces_nonterminal_iff.mpr
-          ⟨⟨.sChain j, [.nonterminal (.sChain ⟨j.val + 1, hj'⟩)]⟩,
-            (mem_abaRules0_iff hk _).mpr (Or.inr (Or.inl ⟨j, hj', rfl⟩)), rfl, rfl⟩
-      · have hd0 : d = 0 := by omega
-        subst hd0
-        refine ⟨[.nonterminal (.aChain ⟨0, by omega⟩), .nonterminal .bSym], ?_, .refl _⟩
-        exact ContextFreeGrammar.produces_nonterminal_iff.mpr
-          ⟨⟨.sChain j, [.nonterminal (.aChain ⟨0, by omega⟩), .nonterminal .bSym]⟩,
-            (mem_abaRules0_iff hk _).mpr (Or.inr (Or.inr (Or.inl ⟨j, hj', rfl⟩))), rfl, rfl⟩
+    · intro hv
+      split_ifs at hv with hj
+      · subst hv
+        exact ⟨_, (mem_abaRules0_iff hk _).mpr (Or.inr (Or.inl ⟨j, hj, rfl⟩)), rfl, rfl⟩
+      · subst hv
+        exact ⟨_, (mem_abaRules0_iff hk _).mpr (Or.inr (Or.inr (Or.inl ⟨j, hj, rfl⟩))), rfl, rfl⟩
 
 private theorem abaCD_comp0_a'Chain {a b : T} {k : ℕ} (hk : 2 ≤ k) :
     ∀ (j : Fin (k - 1)) {v : List (Symbol T (AbaNT k))},
       Relation.RelatesInSteps ((abaCD a b k hk).component (0 : Fin 2)).Produces
         [.nonterminal (.a'Chain j)] v ((k - 1) - j.val) ↔
-      v = [.nonterminal (.aChain ⟨0, by omega⟩)] := by
-  intro j
-  suffices ∀ (d : ℕ) (j : Fin (k - 1)), (k - 1) - j.val = d →
-      ∀ (v : List (Symbol T (AbaNT k))),
-        Relation.RelatesInSteps ((abaCD a b k hk).component (0 : Fin 2)).Produces
-          [.nonterminal (.a'Chain j)] v d ↔ v = [.nonterminal (.aChain ⟨0, by omega⟩)] from
-    this ((k - 1) - j.val) j rfl
-  intro d
-  induction d with
-  | zero => intro j hj; omega
-  | succ d ih =>
-    intro j hj v
-    rw [Relation.RelatesInSteps.succ'_iff]
+      v = [.nonterminal (.aChain ⟨0, by omega⟩)] :=
+  relatesInSteps_linear_chain (g := (abaCD a b k hk).component (0 : Fin 2)) AbaNT.a'Chain
+    (· = [.nonterminal (.aChain ⟨0, by omega⟩)]) fun j v => by
+    rw [ContextFreeGrammar.produces_nonterminal_iff]
     constructor
-    · rintro ⟨u, hu, huv⟩
-      obtain ⟨r, hr, hri, rfl⟩ := ContextFreeGrammar.produces_nonterminal_iff.mp hu
-      change r ∈ abaRules0 k hk at hr
+    · rintro ⟨r, hr, hri, rfl⟩
       rcases (mem_abaRules0_iff hk r).mp hr with
-        rfl | ⟨j', _, rfl⟩ | ⟨j', _, rfl⟩ | ⟨j', hj', rfl⟩ | ⟨j', hj', rfl⟩
+        rfl | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨j', hj', rfl⟩ | ⟨j', hj', rfl⟩
       · cases hri
       · cases hri
       · cases hri
-      · injection hri with hjeq; subst j'
-        exact (ih ⟨j.val + 1, hj'⟩ (by dsimp only; omega) v).mp huv
-      · injection hri with hjeq; subst j'
-        have hd0 : d = 0 := by omega
-        subst hd0
-        exact huv.zero.symm
-    · rintro rfl
-      by_cases hj' : j.val + 1 < k - 1
-      · refine ⟨[.nonterminal (.a'Chain ⟨j.val + 1, hj'⟩)], ?_,
-          (ih ⟨j.val + 1, hj'⟩ (by dsimp only; omega) _).mpr rfl⟩
-        exact ContextFreeGrammar.produces_nonterminal_iff.mpr
-          ⟨⟨.a'Chain j, [.nonterminal (.a'Chain ⟨j.val + 1, hj'⟩)]⟩,
-            (mem_abaRules0_iff hk _).mpr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hj', rfl⟩)))),
-            rfl, rfl⟩
-      · have hd0 : d = 0 := by omega
-        subst hd0
-        refine ⟨[.nonterminal (.aChain ⟨0, by omega⟩)], ?_, .refl _⟩
-        exact ContextFreeGrammar.produces_nonterminal_iff.mpr
-          ⟨⟨.a'Chain j, [.nonterminal (.aChain ⟨0, by omega⟩)]⟩,
-            (mem_abaRules0_iff hk _).mpr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hj', rfl⟩)))),
-            rfl, rfl⟩
+      · cases hri; simp [hj']
+      · cases hri; simp [hj']
+    · intro hv
+      split_ifs at hv with hj
+      · subst hv
+        exact ⟨_, (mem_abaRules0_iff hk _).mpr
+          (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hj, rfl⟩)))), rfl, rfl⟩
+      · subst hv
+        exact ⟨_, (mem_abaRules0_iff hk _).mpr
+          (Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hj, rfl⟩)))), rfl, rfl⟩
 
 private theorem abaCD_comp0_b'Sym {a b : T} {k : ℕ} (hk : 2 ≤ k) {v : List (Symbol T (AbaNT k))} :
     Relation.RelatesInSteps ((abaCD a b k hk).component (0 : Fin 2)).Produces
@@ -952,59 +921,29 @@ private theorem abaCD_comp1_aChain {a b : T} {k : ℕ} (hk : 2 ≤ k) :
       Relation.RelatesInSteps ((abaCD a b k hk).component (1 : Fin 2)).Produces
         [.nonterminal (.aChain j)] v ((k - 1) - j.val) ↔
       v = [.terminal a, .nonterminal (.a'Chain ⟨0, by omega⟩), .terminal b] ∨
-      v = [.terminal a, .terminal b] := by
-  intro j
-  suffices ∀ (d : ℕ) (j : Fin (k - 1)), (k - 1) - j.val = d →
-      ∀ (v : List (Symbol T (AbaNT k))),
-        Relation.RelatesInSteps ((abaCD a b k hk).component (1 : Fin 2)).Produces
-          [.nonterminal (.aChain j)] v d ↔
-        v = [.terminal a, .nonterminal (.a'Chain ⟨0, by omega⟩), .terminal b] ∨
-        v = [.terminal a, .terminal b] from
-    this ((k - 1) - j.val) j rfl
-  intro d
-  induction d with
-  | zero => intro j hj; omega
-  | succ d ih =>
-    intro j hj v
-    rw [Relation.RelatesInSteps.succ'_iff]
+      v = [.terminal a, .terminal b] :=
+  relatesInSteps_linear_chain (g := (abaCD a b k hk).component (1 : Fin 2)) AbaNT.aChain
+    (fun v => v = [.terminal a, .nonterminal (.a'Chain ⟨0, by omega⟩), .terminal b] ∨
+      v = [.terminal a, .terminal b]) fun j v => by
+    rw [ContextFreeGrammar.produces_nonterminal_iff]
     constructor
-    · rintro ⟨u, hu, huv⟩
-      obtain ⟨r, hr, hri, rfl⟩ := ContextFreeGrammar.produces_nonterminal_iff.mp hu
-      change r ∈ abaRules1 a b k at hr
+    · rintro ⟨r, hr, hri, rfl⟩
       rcases (mem_abaRules1_iff r).mp hr with
         rfl | rfl | ⟨j', hj', rfl⟩ | ⟨j', hj', rfl | rfl⟩
       · cases hri
       · cases hri
-      · injection hri with hjeq; subst j'
-        exact (ih ⟨j.val + 1, hj'⟩ (by dsimp only; omega) v).mp huv
-      · injection hri with hjeq; subst j'
-        have hd0 : d = 0 := by omega
-        subst hd0
-        exact Or.inl huv.zero.symm
-      · injection hri with hjeq; subst j'
-        have hd0 : d = 0 := by omega
-        subst hd0
-        exact Or.inr huv.zero.symm
+      · cases hri; simp [hj']
+      · cases hri; simp [hj']
+      · cases hri; simp [hj']
     · intro hv
-      by_cases hj' : j.val + 1 < k - 1
-      · refine ⟨[.nonterminal (.aChain ⟨j.val + 1, hj'⟩)], ?_,
-          (ih ⟨j.val + 1, hj'⟩ (by dsimp only; omega) v).mpr hv⟩
-        exact ContextFreeGrammar.produces_nonterminal_iff.mpr
-          ⟨⟨.aChain j, [.nonterminal (.aChain ⟨j.val + 1, hj'⟩)]⟩,
-            (mem_abaRules1_iff _).mpr (Or.inr (Or.inr (Or.inl ⟨j, hj', rfl⟩))), rfl, rfl⟩
-      · have hd0 : d = 0 := by omega
-        subst hd0
-        rcases hv with rfl | rfl
-        · refine ⟨_, ContextFreeGrammar.produces_nonterminal_iff.mpr
-              ⟨⟨.aChain j, [.terminal a, .nonterminal (.a'Chain ⟨0, by omega⟩), .terminal b]⟩,
-                (mem_abaRules1_iff _).mpr (Or.inr (Or.inr (Or.inr ⟨j, hj', Or.inl rfl⟩))),
-                rfl, rfl⟩,
-            .refl _⟩
-        · refine ⟨_, ContextFreeGrammar.produces_nonterminal_iff.mpr
-              ⟨⟨.aChain j, [.terminal a, .terminal b]⟩,
-                (mem_abaRules1_iff _).mpr (Or.inr (Or.inr (Or.inr ⟨j, hj', Or.inr rfl⟩))),
-                rfl, rfl⟩,
-            .refl _⟩
+      split_ifs at hv with hj
+      · subst hv
+        exact ⟨_, (mem_abaRules1_iff _).mpr (Or.inr (Or.inr (Or.inl ⟨j, hj, rfl⟩))), rfl, rfl⟩
+      · rcases hv with rfl | rfl
+        · exact ⟨_, (mem_abaRules1_iff _).mpr
+            (Or.inr (Or.inr (Or.inr ⟨j, hj, Or.inl rfl⟩))), rfl, rfl⟩
+        · exact ⟨_, (mem_abaRules1_iff _).mpr
+            (Or.inr (Or.inr (Or.inr ⟨j, hj, Or.inr rfl⟩))), rfl, rfl⟩
 
 private theorem abaCD_comp1_bSym {a b : T} {k : ℕ} (hk : 2 ≤ k) {v : List (Symbol T (AbaNT k))} :
     Relation.RelatesInSteps ((abaCD a b k hk).component (1 : Fin 2)).Produces
@@ -1043,16 +982,6 @@ private def abaTerm (a b : T) (k : ℕ) (n : ℕ) : List (Symbol T (AbaNT k)) :=
 private theorem abaCD_atLeast_sound {a b : T} {k : ℕ} (hk : 2 ≤ k) :
     (abaCD a b k hk).language (.atLeast k) ≤ Language.aba a b := by
   intro w hw
-  have hpot0_term : ∀ l : List T, ((l.map Symbol.terminal).map (pot0 (k := k))).sum = 0 := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.map_cons, List.sum_cons, pot0, Nat.zero_add, ih]
-  have hpot1_term : ∀ l : List T, ((l.map Symbol.terminal).map (pot1 (k := k))).sum = 0 := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.map_cons, List.sum_cons, pot1, Nat.zero_add, ih]
   have hinv : ∀ {v : List (Symbol T (AbaNT k))},
       (abaCD a b k hk).Derives (.atLeast k) [.nonterminal (.sChain ⟨0, by omega⟩)] v →
       v = [.nonterminal (.sChain ⟨0, by omega⟩)] ∨
@@ -1076,14 +1005,12 @@ private theorem abaCD_atLeast_sound {a b : T} {k : ℕ} (hk : 2 ≤ k) :
           rw [(abaCD_comp0_sChain hk ⟨0, by omega⟩).mp hm]
           exact Or.inr (Or.inl ⟨0, by simp [abaForm1]⟩)
         | ⟨1, _⟩ =>
-          have hp := pot_relatesInSteps (f := pot1) (pot1_step hk) hm
-          simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, pot1] at hp; omega
+          exact False.elim (not_relatesInSteps_of_pot_lt (pot1_step hk) hkm hm
+            (by simp [pot1]; omega))
       · match i with
         | ⟨0, _⟩ =>
-          have hp := pot_relatesInSteps (f := pot0) (pot0_step hk) hm
-          simp only [abaForm1, List.map_append, List.sum_append, hpot0_term, List.map_cons,
-            List.map_nil, List.sum_cons, List.sum_nil, pot0] at hp
-          omega
+          exact False.elim (not_relatesInSteps_of_pot_lt (pot0_step hk) hkm hm
+            (by simp [abaForm1, pot0]; omega))
         | ⟨1, _⟩ =>
           obtain ⟨vA, vB, hA, hB, rfl⟩ := relatesInSteps_split_two_nonterminals
             (p₁ := k - 1) (p₂ := 1)
@@ -1096,16 +1023,12 @@ private theorem abaCD_atLeast_sound {a b : T} {k : ℕ} (hk : 2 ≤ k) :
           · refine Or.inr (Or.inr (Or.inl ⟨n + 1, Nat.succ_pos n, ?_⟩))
             simp only [abaForm0, hrep_a, hrep_b, List.map_append, List.map_cons, List.map_nil,
               List.append_assoc, List.cons_append, List.nil_append]
-          · refine Or.inr (Or.inr (Or.inr (Or.inr ⟨?_, ?_, .a'Chain ⟨0, by omega⟩, by simp⟩)))
-            · simp only [wordPot, List.map_append, List.sum_append, hpot0_term, List.map_cons,
-                List.map_nil, List.sum_cons, List.sum_nil, pot0]; omega
-            · simp only [wordPot, List.map_append, List.sum_append, hpot1_term, List.map_cons,
-                List.map_nil, List.sum_cons, List.sum_nil, pot1]; omega
-          · refine Or.inr (Or.inr (Or.inr (Or.inr ⟨?_, ?_, .b'Sym, by simp⟩)))
-            · simp only [wordPot, List.map_append, List.sum_append, hpot0_term, List.map_cons,
-                List.map_nil, List.sum_cons, List.sum_nil, pot0]; omega
-            · simp only [wordPot, List.map_append, List.sum_append, hpot1_term, List.map_cons,
-                List.map_nil, List.sum_cons, List.sum_nil, pot1]; omega
+          · exact Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨by simp [wordPot, pot0]; omega,
+               by simp [wordPot, pot1]; omega, .a'Chain ⟨0, by omega⟩, by simp⟩)))
+          · exact Or.inr (Or.inr (Or.inr (Or.inr
+              ⟨by simp [wordPot, pot0]; omega,
+               by simp [wordPot, pot1]; omega, .b'Sym, by simp⟩)))
           · refine Or.inr (Or.inr (Or.inr (Or.inl ⟨n + 1, Nat.succ_pos n, ?_⟩)))
             simp only [abaTerm, hrep_a, hrep_b, List.map_append, List.map_cons, List.map_nil,
               List.append_assoc, List.cons_append, List.nil_append]
@@ -1114,40 +1037,29 @@ private theorem abaCD_atLeast_sound {a b : T} {k : ℕ} (hk : 2 ≤ k) :
           obtain ⟨vA, vB, hA, hB, rfl⟩ := relatesInSteps_split_two_nonterminals
             (p₁ := k - 1) (p₂ := 1)
             (pot0_step hk) (fun _ => rfl) (by simp [pot0]) (by simp [pot0]) (by omega) hm
-          rw [(abaCD_comp0_a'Chain hk ⟨0, by omega⟩).mp hA,
-            (abaCD_comp0_b'Sym hk).mp hB]
+          rw [(abaCD_comp0_a'Chain hk ⟨0, by omega⟩).mp hA, (abaCD_comp0_b'Sym hk).mp hB]
           exact Or.inr (Or.inl ⟨n, rfl⟩)
         | ⟨1, _⟩ =>
-          have hp := pot_relatesInSteps (f := pot1) (pot1_step hk) hm
-          simp only [abaForm0, List.map_append, List.sum_append, hpot1_term, List.map_cons,
-            List.map_nil, List.sum_cons, List.sum_nil, pot1] at hp
-          omega
+          exact False.elim (not_relatesInSteps_of_pot_lt (pot1_step hk) hkm hm
+            (by simp [abaForm0, pot1]; omega))
       · match i with
         | ⟨0, _⟩ =>
-          have hp := pot_relatesInSteps (f := pot0) (pot0_step hk) hm
-          simp only [abaTerm, hpot0_term] at hp
-          omega
+          exact False.elim (not_relatesInSteps_of_pot_lt (pot0_step hk) hkm hm
+            (by simp [abaTerm, pot0]; omega))
         | ⟨1, _⟩ =>
-          have hp := pot_relatesInSteps (f := pot1) (pot1_step hk) hm
-          simp only [abaTerm, hpot1_term] at hp
-          omega
+          exact False.elim (not_relatesInSteps_of_pot_lt (pot1_step hk) hkm hm
+            (by simp [abaTerm, pot1]; omega))
       · match i with
-        | ⟨0, _⟩ =>
-          have hp := pot_relatesInSteps (f := pot0) (pot0_step hk) hm
-          simp only [wordPot] at h0; omega
-        | ⟨1, _⟩ =>
-          have hp := pot_relatesInSteps (f := pot1) (pot1_step hk) hm
-          simp only [wordPot] at h1; omega
-  rcases hinv hw with hst | ⟨n, h1⟩ | ⟨n, _, h0⟩ | ⟨n, hn1, ht⟩ | ⟨_, _, A, hA⟩
+        | ⟨0, _⟩ => exact False.elim (not_relatesInSteps_of_pot_lt (pot0_step hk) hkm hm h0)
+        | ⟨1, _⟩ => exact False.elim (not_relatesInSteps_of_pot_lt (pot1_step hk) hkm hm h1)
+  rcases hinv hw with hst | ⟨n, h1⟩ | ⟨n, _, h0⟩ | ⟨n, hn1, ht⟩ | ⟨_, _, _, hA⟩
   · cases w <;> simp at hst
-  · exfalso
-    have : Symbol.nonterminal (.bSym : AbaNT k) ∈ w.map Symbol.terminal := by
-      rw [h1]; simp [abaForm1]
-    simp at this
-  · exfalso
-    have : Symbol.nonterminal (.b'Sym : AbaNT k) ∈ w.map Symbol.terminal := by
-      rw [h0]; simp [abaForm0]
-    simp at this
+  · exact absurd
+      (h1 ▸ (by simp [abaForm1] : Symbol.nonterminal (AbaNT.bSym : AbaNT k) ∈ abaForm1 a b k hk n))
+      (by simp)
+  · exact absurd
+      (h0 ▸ (by simp [abaForm0] : Symbol.nonterminal (AbaNT.b'Sym : AbaNT k) ∈ abaForm0 a b k hk n))
+      (by simp)
   · exact ⟨n, hn1, List.map_injective_iff.mpr (fun _ _ e => Symbol.terminal.inj e) ht⟩
   · simp at hA
 
@@ -1243,7 +1155,7 @@ theorem cdLanguageClass_one_atLeast_ssubset_two [Nontrivial T] {k : ℕ} (hk : 2
   obtain ⟨a, b, hab⟩ := exists_pair_ne T
   have hmem : Language.aba a b ∈ CDLanguageClass T 1 (.atLeast k) :=
     heq ▸ aba_mem_cdLanguageClass_two_atLeast a b hk
-  rw [cdLanguageClass_one_atLeast (by omega)] at hmem
+  rw [cdLanguageClass_one_atLeast] at hmem
   exact Language.not_isContextFree_aba hab hmem
 
 end DegreeTwoSeparation

@@ -131,9 +131,9 @@ open Classical in
 private noncomputable def activeTerm (Γ : CDGrammarSystem T) : Finset T :=
   Γ.unionCFG.rules.biUnion fun r => foldrTerm r.output
 
-private noncomputable def domComp (Γ : CDGrammarSystem T) (i : Fin Γ.degree) : Finset Γ.NT := by
-  classical
-  exact (Γ.components i).image (·.input)
+open Classical in
+private noncomputable def domComp (Γ : CDGrammarSystem T) (i : Fin Γ.degree) : Finset Γ.NT :=
+  (Γ.components i).image (·.input)
 
 private theorem normal_iff_notMem_domComp (Γ : CDGrammarSystem T) (i : Fin Γ.degree)
     (v : List (Symbol T Γ.NT)) :
@@ -177,17 +177,6 @@ private theorem bipartiteStep_nonterminal_cons_iff {g : ContextFreeGrammar T} {A
     · exact .rewrite hr hv'
     · exact .keep hno hv'
 
-private theorem normal_cfg_produces_iff {g : ContextFreeGrammar T} (v : List (Symbol T g.NT)) :
-    Relation.Normal g.Produces v ↔ ∀ r ∈ g.rules, Symbol.nonterminal r.input ∉ v := by
-  rw [Relation.normal_iff]
-  constructor
-  · intro hnorm r hr hmem
-    obtain ⟨p, q, rfl⟩ := List.append_of_mem hmem
-    have hrw := ContextFreeRule.rewrites_of_exists_parts r p q
-    exact hnorm (p ++ r.output ++ q) ⟨r, hr, by simpa [List.append_assoc] using hrw⟩
-  · intro hno w ⟨r, hr, hrw⟩
-    exact hno r hr hrw.nonterminal_input_mem
-
 private theorem bipartiteStep_iff_derives_normal {g : ContextFreeGrammar T}
     (hbip : ∀ r ∈ g.rules, ∀ r' ∈ g.rules, Symbol.nonterminal r'.input ∉ r.output)
     (u v : List (Symbol T g.NT)) :
@@ -196,10 +185,10 @@ private theorem bipartiteStep_iff_derives_normal {g : ContextFreeGrammar T}
   · intro h
     induction h with
     | nil =>
-      refine ⟨.refl _, (normal_cfg_produces_iff []).mpr fun _ _ => by simp⟩
+      refine ⟨.refl _, (ContextFreeGrammar.normal_produces_iff []).mpr fun _ _ => by simp⟩
     | terminal a _ ih =>
       refine ⟨ContextFreeGrammar.Derives.append (u := [.terminal a]) (.refl _) ih.1, ?_⟩
-      rw [normal_cfg_produces_iff] at ih ⊢
+      rw [ContextFreeGrammar.normal_produces_iff] at ih ⊢
       intro r hr hmem
       rcases List.mem_cons.mp hmem with hc | ht
       · cases hc
@@ -208,14 +197,14 @@ private theorem bipartiteStep_iff_derives_normal {g : ContextFreeGrammar T}
       refine ⟨ContextFreeGrammar.Derives.append (u := [.nonterminal _])
         (ContextFreeGrammar.Produces.single ⟨_, hr, ContextFreeRule.Rewrites.input_output⟩) ih.1,
         ?_⟩
-      rw [normal_cfg_produces_iff] at ih ⊢
+      rw [ContextFreeGrammar.normal_produces_iff] at ih ⊢
       intro r' hr' hmem
       rcases List.mem_append.mp hmem with h1 | h2
       · exact hbip _ hr r' hr' h1
       · exact ih.2 r' hr' h2
     | keep hno _ ih =>
       refine ⟨ContextFreeGrammar.Derives.append (u := [.nonterminal _]) (.refl _) ih.1, ?_⟩
-      rw [normal_cfg_produces_iff] at ih ⊢
+      rw [ContextFreeGrammar.normal_produces_iff] at ih ⊢
       intro r hr hmem
       rcases List.mem_cons.mp hmem with hc | ht
       · exact hno r hr (Symbol.nonterminal.inj hc)
@@ -229,11 +218,13 @@ private theorem bipartiteStep_iff_derives_normal {g : ContextFreeGrammar T}
     | cons s rest ih =>
       obtain ⟨v₁, v₂, hv₁, hv₂, rfl⟩ :=
         (show g.Derives ([s] ++ rest) v from hder).append_split
-      rw [normal_cfg_produces_iff] at hnorm
+      rw [ContextFreeGrammar.normal_produces_iff] at hnorm
       have hn₁ : Relation.Normal g.Produces v₁ :=
-        (normal_cfg_produces_iff v₁).mpr fun r hr hm => hnorm r hr (List.mem_append_left _ hm)
+        (ContextFreeGrammar.normal_produces_iff v₁).mpr fun r hr hm =>
+          hnorm r hr (List.mem_append_left _ hm)
       have hn₂ : Relation.Normal g.Produces v₂ :=
-        (normal_cfg_produces_iff v₂).mpr fun r hr hm => hnorm r hr (List.mem_append_right _ hm)
+        (ContextFreeGrammar.normal_produces_iff v₂).mpr fun r hr hm =>
+          hnorm r hr (List.mem_append_right _ hm)
       have hrest := ih v₂ hv₂ hn₂
       cases s with
       | terminal a =>
@@ -246,15 +237,15 @@ private theorem bipartiteStep_iff_derives_normal {g : ContextFreeGrammar T}
           rcases hv₁ with rfl | ⟨r, hr, rfl, hro⟩
           · obtain ⟨r, hr, rfl⟩ := hex
             exact absurd List.mem_cons_self
-              ((normal_cfg_produces_iff _).mp hn₁ r hr)
+              ((ContextFreeGrammar.normal_produces_iff _).mp hn₁ r hr)
           · have hnorm_out : Relation.Normal g.Produces r.output :=
-              (normal_cfg_produces_iff r.output).mpr fun r' hr' => hbip r hr r' hr'
+              (ContextFreeGrammar.normal_produces_iff r.output).mpr fun r' hr' => hbip r hr r' hr'
             have hvo : r.output = v₁ := Relation.Normal.reflTransGen_eq hnorm_out hro
             subst hvo
             exact .rewrite hr hrest
         · push Not at hex
           have hnormA : Relation.Normal g.Produces [.nonterminal A] := by
-            rw [normal_cfg_produces_iff]
+            rw [ContextFreeGrammar.normal_produces_iff]
             intro r hr hm
             simp only [List.mem_singleton, Symbol.nonterminal.injEq] at hm
             exact hex r hr hm
@@ -623,12 +614,12 @@ private theorem tagWordET_map_terminal (Γ : CDGrammarSystem T) (st : Option (Fi
     tagWordET Γ st (w.map Symbol.terminal) = w.map Symbol.terminal := by
   simp [tagWordET, tagSymET]
 
+open Classical in
 private noncomputable def cdET0LAlphabet (Γ : CDGrammarSystem T) :
-    Finset (Symbol T (SimET0LNT Γ)) := by
-  classical
+    Finset (Symbol T (SimET0LNT Γ)) :=
   let states : Finset (Option (Fin Γ.degree)) :=
     insert none (Finset.univ.image some)
-  exact insert (.nonterminal none)
+  insert (.nonterminal none)
     (((activeNT Γ ×ˢ states).image fun p => Symbol.nonterminal (some p)) ∪
     (activeTerm Γ).image Symbol.terminal)
 
@@ -654,49 +645,46 @@ private theorem mem_cdET0LAlphabet_iff (Γ : CDGrammarSystem T)
       | some i => exact Or.inr ⟨i, rfl⟩
     · exact Or.inr (Or.inr ⟨a, ha, rfl⟩)
 
+open Classical in
 private noncomputable def idTableET (Γ : CDGrammarSystem T) :
-    Finset (ET0LRule T (SimET0LNT Γ)) := by
-  classical
-  exact (cdET0LAlphabet Γ).image fun s => ⟨s, [s]⟩
+    Finset (ET0LRule T (SimET0LNT Γ)) :=
+  (cdET0LAlphabet Γ).image fun s => ⟨s, [s]⟩
 
+open Classical in
 private noncomputable def enterTableET (Γ : CDGrammarSystem T) (i : Fin Γ.degree) :
-    Finset (ET0LRule T (SimET0LNT Γ)) := by
-  classical
-  exact (cdET0LAlphabet Γ).image fun s =>
+    Finset (ET0LRule T (SimET0LNT Γ)) :=
+  (cdET0LAlphabet Γ).image fun s => ⟨s,
     match s with
-    | .terminal a => ⟨.terminal a, [.terminal a]⟩
-    | .nonterminal none => ⟨.nonterminal none, [.nonterminal none]⟩
-    | .nonterminal (some (A, none)) =>
-      ⟨.nonterminal (some (A, none)), [.nonterminal (some (A, some i))]⟩
-    | .nonterminal (some (A, some j)) => ⟨.nonterminal (some (A, some j)), [.nonterminal none]⟩
+    | .terminal a => [.terminal a]
+    | .nonterminal none => [.nonterminal none]
+    | .nonterminal (some (A, none)) => [.nonterminal (some (A, some i))]
+    | .nonterminal (some (_, some _)) => [.nonterminal none]⟩
 
+open Classical in
 private noncomputable def workTableET (Γ : CDGrammarSystem T) (i : Fin Γ.degree) :
-    Finset (ET0LRule T (SimET0LNT Γ)) := by
-  classical
+    Finset (ET0LRule T (SimET0LNT Γ)) :=
   let base : Finset (ET0LRule T (SimET0LNT Γ)) :=
-    (cdET0LAlphabet Γ).image fun s =>
+    (cdET0LAlphabet Γ).image fun s => ⟨s,
       match s with
-      | .terminal a => ⟨.terminal a, [.terminal a]⟩
-      | .nonterminal none => ⟨.nonterminal none, [.nonterminal none]⟩
+      | .terminal a => [.terminal a]
+      | .nonterminal none => [.nonterminal none]
       | .nonterminal (some (A, st)) =>
-        if st = some i then ⟨.nonterminal (some (A, st)), [.nonterminal (some (A, st))]⟩
-        else ⟨.nonterminal (some (A, st)), [.nonterminal none]⟩
+        if st = some i then [.nonterminal (some (A, st))] else [.nonterminal none]⟩
   let stepRules : Finset (ET0LRule T (SimET0LNT Γ)) :=
     ((Γ.components i).filter fun r => r.input ∈ activeNT Γ).image fun r =>
       ⟨.nonterminal (some (r.input, some i)), tagWordET Γ (some i) r.output⟩
-  exact base ∪ stepRules
+  base ∪ stepRules
 
+open Classical in
 private noncomputable def exitTableET (Γ : CDGrammarSystem T) (i : Fin Γ.degree) :
-    Finset (ET0LRule T (SimET0LNT Γ)) := by
-  classical
-  exact (cdET0LAlphabet Γ).image fun s =>
+    Finset (ET0LRule T (SimET0LNT Γ)) :=
+  (cdET0LAlphabet Γ).image fun s => ⟨s,
     match s with
-    | .terminal a => ⟨.terminal a, [.terminal a]⟩
-    | .nonterminal none => ⟨.nonterminal none, [.nonterminal none]⟩
+    | .terminal a => [.terminal a]
+    | .nonterminal none => [.nonterminal none]
     | .nonterminal (some (A, st)) =>
-      if st = some i ∧ A ∉ domComp Γ i then
-        ⟨.nonterminal (some (A, st)), [.nonterminal (some (A, none))]⟩
-      else ⟨.nonterminal (some (A, st)), [.nonterminal none]⟩
+      if st = some i ∧ A ∉ domComp Γ i then [.nonterminal (some (A, none))]
+      else [.nonterminal none]⟩
 
 private noncomputable def cdET0LTables (Γ : CDGrammarSystem T) (k : Fin (3 * Γ.degree + 1)) :
     Finset (ET0LRule T (SimET0LNT Γ)) :=
@@ -812,27 +800,9 @@ private noncomputable abbrev toET0L (Γ : CDGrammarSystem T) : ET0LSystem T wher
     split_ifs with hk
     · exact ⟨⟨s, [s]⟩, Finset.mem_image_of_mem _ hs, rfl⟩
     · split
-      · refine ⟨_, Finset.mem_image_of_mem _ hs, ?_⟩
-        cases s with
-        | terminal _ => rfl
-        | nonterminal x =>
-          cases x with
-          | none => rfl
-          | some p => rcases p with ⟨A, st⟩; cases st <;> rfl
-      · refine ⟨_, Finset.mem_union_left _ (Finset.mem_image_of_mem _ hs), ?_⟩
-        cases s with
-        | terminal _ => rfl
-        | nonterminal x =>
-          cases x with
-          | none => rfl
-          | some p => dsimp only; split_ifs <;> rfl
-      · refine ⟨_, Finset.mem_image_of_mem _ hs, ?_⟩
-        cases s with
-        | terminal _ => rfl
-        | nonterminal x =>
-          cases x with
-          | none => rfl
-          | some p => dsimp only; split_ifs <;> rfl
+      · exact ⟨_, Finset.mem_image_of_mem _ hs, rfl⟩
+      · exact ⟨_, Finset.mem_union_left _ (Finset.mem_image_of_mem _ hs), rfl⟩
+      · exact ⟨_, Finset.mem_image_of_mem _ hs, rfl⟩
 
 private theorem tableStep_idTableET {Γ : CDGrammarSystem T}
     {u v : List (Symbol T (SimET0LNT Γ))}
@@ -860,29 +830,14 @@ private theorem tableStep_trap_cdET0L {Γ : CDGrammarSystem T} {k : Fin (3 * Γ.
       cases hri; rfl
     · split at hr
       · obtain ⟨s, -, rfl⟩ := Finset.mem_image.mp hr
-        cases s with
-        | terminal _ => cases hri
-        | nonterminal x =>
-          cases x with
-          | none => rfl
-          | some p => rcases p with ⟨A, st⟩; cases st <;> cases hri
+        cases hri; rfl
       · rcases Finset.mem_union.mp hr with hbase | hstep
         · obtain ⟨s, -, rfl⟩ := Finset.mem_image.mp hbase
-          cases s with
-          | terminal _ => cases hri
-          | nonterminal x =>
-            cases x with
-            | none => rfl
-            | some p => dsimp only at hri; split_ifs at hri <;> cases hri
+          cases hri; rfl
         · obtain ⟨r₀, -, rfl⟩ := Finset.mem_image.mp hstep
           cases hri
       · obtain ⟨s, -, rfl⟩ := Finset.mem_image.mp hr
-        cases s with
-        | terminal _ => cases hri
-        | nonterminal x =>
-          cases x with
-          | none => rfl
-          | some p => dsimp only at hri; split_ifs at hri <;> cases hri
+        cases hri; rfl
   simp [hout]
 
 private theorem tableStep_enterTableET {Γ : CDGrammarSystem T} (i : Fin Γ.degree)
@@ -902,38 +857,23 @@ private theorem tableStep_enterTableET {Γ : CDGrammarSystem T} (i : Fin Γ.degr
     simp only [tagWordET, List.map_cons, ET0LRule.tableStep_cons_iff] at h
     obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
     obtain ⟨s', -, rfl⟩ := Finset.mem_image.mp hr
+    dsimp only at hri
+    subst hri
     cases s with
     | terminal a =>
-      cases s' with
-      | terminal b =>
-        simp only [tagSymET, Symbol.terminal.injEq] at hri
-        subst b
-        rcases ih hv' with ⟨hst, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
-        · exact Or.inl ⟨hst, rfl⟩
-        · exact Or.inr (Or.inl ⟨a :: w, rfl, rfl⟩)
-        · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
-      | nonterminal x =>
-        cases x with
-        | none => cases hri
-        | some p => rcases p with ⟨_, st'⟩; cases st' <;> cases hri
+      rcases ih hv' with ⟨hst, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
+      · exact Or.inl ⟨hst, rfl⟩
+      · exact Or.inr (Or.inl ⟨a :: w, rfl, rfl⟩)
+      · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
     | nonterminal A =>
-      cases s' with
-      | terminal _ => cases hri
-      | nonterminal x =>
-        cases x with
-        | none => cases hri
-        | some p =>
-          rcases p with ⟨A', st'⟩
-          cases st' with
-          | none =>
-            injection hri with h1; injection h1 with h2
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
-            rcases ih hv' with ⟨-, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
-            · exact Or.inl ⟨rfl, by simp [tagWordET, tagSymET]⟩
-            · exact Or.inl ⟨rfl, by simp [tagWordET, tagSymET]⟩
-            · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
-          | some j =>
-            exact Or.inr (Or.inr List.mem_cons_self)
+      cases st with
+      | none =>
+        rcases ih hv' with ⟨-, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
+        · exact Or.inl ⟨rfl, by simp [tagWordET, tagSymET]⟩
+        · exact Or.inl ⟨rfl, by simp [tagWordET, tagSymET]⟩
+        · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
+      | some j =>
+        exact Or.inr (Or.inr List.mem_cons_self)
 
 private theorem tableStep_workTableET {Γ : CDGrammarSystem T} (i : Fin Γ.degree)
     (st : Option (Fin Γ.degree)) {u : List (Symbol T Γ.NT)}
@@ -953,47 +893,32 @@ private theorem tableStep_workTableET {Γ : CDGrammarSystem T} (i : Fin Γ.degre
     obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
     rcases Finset.mem_union.mp hr with hbase | hstep
     · obtain ⟨s', -, rfl⟩ := Finset.mem_image.mp hbase
+      dsimp only at hri
+      subst hri
       cases s with
       | terminal a =>
-        cases s' with
-        | terminal b =>
-          simp only [tagSymET, Symbol.terminal.injEq] at hri
-          subst b
-          rcases ih hv' with ⟨hst, u', hu', rfl⟩ | ⟨w, rfl, rfl⟩ | htr
-          · exact Or.inl ⟨hst, .terminal a :: u',
-              ContextFreeGrammar.Derives.append (u := [.terminal a]) (.refl _) hu', rfl⟩
-          · exact Or.inr (Or.inl ⟨a :: w, rfl, rfl⟩)
-          · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
-        | nonterminal x =>
-          cases x with
-          | none => cases hri
-          | some p => dsimp only at hri; split_ifs at hri <;> cases hri
+        rcases ih hv' with ⟨hst, u', hu', rfl⟩ | ⟨w, rfl, rfl⟩ | htr
+        · exact Or.inl ⟨hst, .terminal a :: u',
+            ContextFreeGrammar.Derives.append (u := [.terminal a]) (.refl _) hu', rfl⟩
+        · exact Or.inr (Or.inl ⟨a :: w, rfl, rfl⟩)
+        · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
       | nonterminal A =>
-        cases s' with
-        | terminal _ => cases hri
-        | nonterminal x =>
-          cases x with
-          | none => cases hri
-          | some p =>
-            rcases p with ⟨A', st'⟩
-            dsimp only at hri ⊢
-            split_ifs at hri with hp
-            · injection hri with h1; injection h1 with h2
-              obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
-              rcases ih hv' with ⟨-, u', hu', rfl⟩ | ⟨w, rfl, rfl⟩ | htr
-              · exact Or.inl ⟨hp, .nonterminal A' :: u', hu'.append_left [.nonterminal A'],
-                  by simp [tagWordET, tagSymET, hp]⟩
-              · exact Or.inl ⟨hp, .nonterminal A' :: w.map Symbol.terminal, .refl _,
-                  by simp [tagWordET, tagSymET, hp]⟩
-              · exact Or.inr (Or.inr (by simp [hp, htr]))
-            · exact Or.inr (Or.inr (by simp [hp]))
+        dsimp only [tagSymET]
+        split_ifs with hp
+        · rcases ih hv' with ⟨-, u', hu', rfl⟩ | ⟨w, rfl, rfl⟩ | htr
+          · exact Or.inl ⟨hp, .nonterminal A :: u', hu'.append_left [.nonterminal A],
+              by simp [tagWordET, tagSymET, hp]⟩
+          · exact Or.inl ⟨hp, .nonterminal A :: w.map Symbol.terminal, .refl _,
+              by simp [tagWordET, tagSymET, hp]⟩
+          · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
+        · exact Or.inr (Or.inr List.mem_cons_self)
     · obtain ⟨r₀, hr₀, rfl⟩ := Finset.mem_image.mp hstep
       obtain ⟨hr₀mem, -⟩ := Finset.mem_filter.mp hr₀
       cases s with
       | terminal _ => cases hri
       | nonterminal A =>
-        injection hri with h1; injection h1 with h2
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
+        simp only [tagSymET, Symbol.nonterminal.injEq, Option.some.injEq, Prod.mk.injEq] at hri
+        obtain ⟨rfl, rfl⟩ := hri
         have hp1 : (Γ.component i).Derives [.nonterminal r₀.input] r₀.output :=
           ContextFreeGrammar.Produces.single ⟨r₀, hr₀mem, ContextFreeRule.Rewrites.input_output⟩
         rcases ih hv' with ⟨-, u', hu', rfl⟩ | ⟨w, rfl, rfl⟩ | htr
@@ -1019,51 +944,37 @@ private theorem tableStep_exitTableET {Γ : CDGrammarSystem T} (i : Fin Γ.degre
     simp only [tagWordET, List.map_cons, ET0LRule.tableStep_cons_iff] at h
     obtain ⟨r, hr, hri, v', hv', rfl⟩ := h
     obtain ⟨s', -, rfl⟩ := Finset.mem_image.mp hr
+    dsimp only at hri
+    subst hri
     cases s with
     | terminal a =>
-      cases s' with
-      | terminal b =>
-        simp only [tagSymET, Symbol.terminal.injEq] at hri
-        subst b
-        rcases ih hv' with ⟨hst, hnorm, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
-        · refine Or.inl ⟨hst, ?_, rfl⟩
+      rcases ih hv' with ⟨hst, hnorm, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
+      · refine Or.inl ⟨hst, ?_, rfl⟩
+        rw [normal_iff_notMem_domComp] at hnorm ⊢
+        intro B hB
+        rcases List.mem_cons.mp hB with hc | ht
+        · cases hc
+        · exact hnorm B ht
+      · exact Or.inr (Or.inl ⟨a :: w, rfl, rfl⟩)
+      · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
+    | nonterminal A =>
+      dsimp only [tagSymET]
+      split_ifs with hp
+      · rcases ih hv' with ⟨-, hnorm, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
+        · refine Or.inl ⟨hp.1, ?_, by simp [tagWordET, tagSymET]⟩
           rw [normal_iff_notMem_domComp] at hnorm ⊢
           intro B hB
           rcases List.mem_cons.mp hB with hc | ht
-          · cases hc
+          · cases hc; exact hp.2
           · exact hnorm B ht
-        · exact Or.inr (Or.inl ⟨a :: w, rfl, rfl⟩)
+        · refine Or.inl ⟨hp.1, ?_, by simp [tagWordET, tagSymET]⟩
+          rw [normal_iff_notMem_domComp]
+          intro B hB
+          rcases List.mem_cons.mp hB with hc | ht
+          · cases hc; exact hp.2
+          · simp at ht
         · exact Or.inr (Or.inr (List.mem_cons_of_mem _ htr))
-      | nonterminal x =>
-        cases x with
-        | none => cases hri
-        | some p => dsimp only at hri; split_ifs at hri <;> cases hri
-    | nonterminal A =>
-      cases s' with
-      | terminal _ => cases hri
-      | nonterminal x =>
-        cases x with
-        | none => cases hri
-        | some p =>
-          dsimp only at hri ⊢
-          split_ifs at hri with hp
-          · injection hri with h1; injection h1 with h2
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
-            rcases ih hv' with ⟨-, hnorm, rfl⟩ | ⟨w, rfl, rfl⟩ | htr
-            · refine Or.inl ⟨hp.1, ?_, by simp [tagWordET, tagSymET, hp.1, hp.2]⟩
-              rw [normal_iff_notMem_domComp] at hnorm ⊢
-              intro B hB
-              rcases List.mem_cons.mp hB with hc | ht
-              · cases hc; exact hp.2
-              · exact hnorm B ht
-            · refine Or.inl ⟨hp.1, ?_, by simp [tagWordET, tagSymET, hp.1, hp.2]⟩
-              rw [normal_iff_notMem_domComp]
-              intro B hB
-              rcases List.mem_cons.mp hB with hc | ht
-              · cases hc; exact hp.2
-              · simp at ht
-            · exact Or.inr (Or.inr (by simp [hp.1, hp.2, htr]))
-          · exact Or.inr (Or.inr (by simp [hp]))
+      · exact Or.inr (Or.inr List.mem_cons_self)
 
 private theorem tableStep_enter_mk {Γ : CDGrammarSystem T} (i : Fin Γ.degree)
     {u : List (Symbol T Γ.NT)}
@@ -1288,9 +1199,6 @@ private inductive FromET0LNT (H : ET0LSystem T) : Type
   | trap
   | sym (c : Fin H.alphabet.card) (k : Fin (H.numTables + 1)) (primed : Bool)
 
-private def rotNext3 {m : ℕ} (k : Fin (m + 1)) : Fin (m + 1) :=
-  ⟨(k.val + 1) % (m + 1), Nat.mod_lt _ (Nat.succ_pos m)⟩
-
 private noncomputable def encWord (H : ET0LSystem T) (k : Fin (H.numTables + 1)) (primed : Bool)
     (u : List (Symbol T H.NT)) : List (Symbol T (FromET0LNT H)) :=
   (H.encodeWord u).map fun c => Symbol.nonterminal (.sym c k primed)
@@ -1306,17 +1214,17 @@ private theorem encWord_append (H : ET0LSystem T) (k : Fin (H.numTables + 1)) (p
     encWord H k primed (u₁ ++ u₂) = encWord H k primed u₁ ++ encWord H k primed u₂ := by
   simp [encWord, ET0LSystem.encodeWord_append]
 
+open Classical in
 private noncomputable def comp0Rules (H : ET0LSystem T) :
-    Finset (ContextFreeRule T (FromET0LNT H)) := by
-  classical
-  exact insert ⟨.start, encWord H 0 true H.initial⟩
+    Finset (ContextFreeRule T (FromET0LNT H)) :=
+  insert ⟨.start, encWord H 0 true H.initial⟩
     (((Finset.univ : Finset (Fin H.alphabet.card)) ×ˢ
         (Finset.univ : Finset (Fin (H.numTables + 1)))).image fun p =>
-      ⟨.sym p.1 p.2 false, [.nonterminal (.sym p.1 (rotNext3 p.2) true)]⟩)
+      ⟨.sym p.1 p.2 false, [.nonterminal (.sym p.1 (p.2 + 1) true)]⟩)
 
+open Classical in
 private noncomputable def comp1Rules (H : ET0LSystem T) :
-    Finset (ContextFreeRule T (FromET0LNT H)) := by
-  classical
+    Finset (ContextFreeRule T (FromET0LNT H)) :=
   let simRules : Finset (ContextFreeRule T (FromET0LNT H)) :=
     (Finset.univ : Finset (Fin H.numTables)).biUnion fun j =>
       (H.tables j).attach.image fun ⟨r, hr⟩ =>
@@ -1328,12 +1236,12 @@ private noncomputable def comp1Rules (H : ET0LSystem T) :
       match H.decodeSym c with
       | .terminal a => ⟨.sym c ⟨H.numTables, Nat.lt_succ_self _⟩ false, [.terminal a]⟩
       | .nonterminal _ => ⟨.sym c ⟨H.numTables, Nat.lt_succ_self _⟩ false, [.nonterminal .trap]⟩
-  exact simRules ∪ termRules
+  simRules ∪ termRules
 
+open Classical in
 private noncomputable def comp2Rules (H : ET0LSystem T) :
-    Finset (ContextFreeRule T (FromET0LNT H)) := by
-  classical
-  exact ((Finset.univ : Finset (Fin H.alphabet.card)) ×ˢ
+    Finset (ContextFreeRule T (FromET0LNT H)) :=
+  ((Finset.univ : Finset (Fin H.alphabet.card)) ×ˢ
       (Finset.univ : Finset (Fin (H.numTables + 1)))).image fun p =>
     ⟨.sym p.1 p.2 true, [.nonterminal (.sym p.1 p.2 false)]⟩
 
@@ -1352,7 +1260,7 @@ private theorem mem_comp0Rules_iff (H : ET0LSystem T) (r : ContextFreeRule T (Fr
     r ∈ comp0Rules H ↔
       r = ⟨.start, encWord H 0 true H.initial⟩ ∨
       (∃ (c : Fin H.alphabet.card) (k : Fin (H.numTables + 1)),
-        r = ⟨.sym c k false, [.nonterminal (.sym c (rotNext3 k) true)]⟩) := by
+        r = ⟨.sym c k false, [.nonterminal (.sym c (k + 1) true)]⟩) := by
   classical
   simp only [comp0Rules, Finset.mem_insert, Finset.mem_image, Finset.mem_product,
     Finset.mem_univ, and_true, true_and]
@@ -1408,7 +1316,7 @@ private theorem comp0_bipartite (H : ET0LSystem T) :
       exact ⟨c, 0, rfl⟩
     · intro x hx
       simp only [List.mem_singleton] at hx; subst hx
-      exact ⟨c, rotNext3 k, rfl⟩
+      exact ⟨c, k + 1, rfl⟩
   obtain ⟨c, k, hEq⟩ := hprim _ hm
   rcases (mem_comp0Rules_iff H r').mp hr' with rfl | ⟨_, _, rfl⟩ <;> cases hEq
 
@@ -1470,8 +1378,8 @@ private theorem phaseStep_comp0_unprimed (H : ET0LSystem T) (k : Fin (H.numTable
     {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet)
     {v : List (Symbol T (FromET0LNT H))} :
     (fromET0L H).PhaseStep .terminal (0 : Fin 3) (encWord H k false u) v ↔
-      v = encWord H (rotNext3 k) true u :=
-  phaseStep_encWord_relabel H (0 : Fin 3) (comp0_bipartite H) k (rotNext3 k) false true
+      v = encWord H (k + 1) true u :=
+  phaseStep_encWord_relabel H (0 : Fin 3) (comp0_bipartite H) k (k + 1) false true
     (fun c r hr hri => by
       rcases (mem_comp0Rules_iff H r).mp hr with rfl | ⟨c', k', rfl⟩
       · cases hri
@@ -1488,6 +1396,33 @@ private theorem phaseStep_comp2_primed (H : ET0LSystem T) (k : Fin (H.numTables 
       obtain ⟨c', k', rfl⟩ := (mem_comp2Rules_iff H r).mp hr
       injection hri with hc hk; subst hc hk; rfl)
     (fun c => (mem_comp2Rules_iff H _).mpr ⟨c, k, rfl⟩) hu
+
+private theorem comp1_bipartiteStep_cons (H : ET0LSystem T) (k : Fin (H.numTables + 1))
+    {s : Symbol T H.NT} (hs : s ∈ H.alphabet) {u : List (Symbol T H.NT)}
+    {v : List (Symbol T (FromET0LNT H))}
+    (h : BipartiteStep ((fromET0L H).component (1 : Fin 3))
+      (encWord H k false (s :: u)) v) :
+    ∃ r ∈ comp1Rules H, r.input = .sym (H.encodeSym s hs) k false ∧
+      ∃ v', BipartiteStep ((fromET0L H).component (1 : Fin 3)) (encWord H k false u) v' ∧
+        v = r.output ++ v' := by
+  rw [encWord_cons k false hs,
+    bipartiteStep_nonterminal_cons_iff (g := (fromET0L H).component (1 : Fin 3))] at h
+  rcases h with hrew | ⟨hno, -⟩
+  · exact hrew
+  · exfalso
+    by_cases hk : k.val < H.numTables
+    · obtain ⟨r₀, hr₀, rfl⟩ := H.complete ⟨k.val, hk⟩ s hs
+      exact hno _ ((mem_comp1Rules_iff H _).mpr (Or.inl ⟨⟨k.val, hk⟩, r₀, hr₀, rfl⟩)) rfl
+    · have hkeq : k = ⟨H.numTables, Nat.lt_succ_self _⟩ :=
+        Fin.ext (by change k.val = H.numTables; have := k.isLt; omega)
+      subst hkeq
+      cases s with
+      | terminal a =>
+        exact hno _ ((mem_comp1Rules_iff H _).mpr
+          (Or.inr (Or.inl ⟨H.encodeSym (.terminal a) hs, a, by simp, rfl⟩))) rfl
+      | nonterminal A =>
+        exact hno _ ((mem_comp1Rules_iff H _).mpr
+          (Or.inr (Or.inr ⟨H.encodeSym (.nonterminal A) hs, A, by simp, rfl⟩))) rfl
 
 private theorem phaseStep_comp1_lt (H : ET0LSystem T) (j : Fin H.numTables)
     {u : List (Symbol T H.NT)} (hu : ∀ s ∈ u, s ∈ H.alphabet)
@@ -1509,33 +1444,28 @@ private theorem phaseStep_comp1_lt (H : ET0LSystem T) (j : Fin H.numTables)
   | cons s u ih =>
     have hs := hu s List.mem_cons_self
     have hrest := fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    rw [encWord_cons _ false hs]
     constructor
     · intro h
-      rcases (bipartiteStep_nonterminal_cons_iff
-          (g := (fromET0L H).component (1 : Fin 3))).mp h with
-        ⟨r, hr, hri, v', htail, rfl⟩ | ⟨hno, -⟩
-      · rcases (mem_comp1Rules_iff H r).mp hr with
-          ⟨j', r₀, hr₀, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩
-        · injection hri with hc hj
-          have hjeq : j' = j := Fin.ext (Fin.mk.inj hj)
-          subst hjeq
-          have hseq : r₀.input = s := by
-            have := congrArg H.decodeSym hc
-            simpa using this
-          subst hseq
-          obtain ⟨u', hu', rfl⟩ := (ih hrest).mp htail
-          exact ⟨r₀.output ++ u', .cons hr₀ hu', (encWord_append H 0 true r₀.output u').symm⟩
-        · injection hri with _ h2
-          have := congrArg Fin.val h2; dsimp at this; omega
-        · injection hri with _ h2
-          have := congrArg Fin.val h2; dsimp at this; omega
-      · obtain ⟨r₀, hr₀, rfl⟩ := H.complete j s hs
-        exact absurd rfl (hno _ ((mem_comp1Rules_iff H _).mpr (Or.inl ⟨j, r₀, hr₀, rfl⟩)))
+      obtain ⟨r, hr, hri, v', htail, rfl⟩ := comp1_bipartiteStep_cons H _ hs h
+      rcases (mem_comp1Rules_iff H r).mp hr with
+        ⟨j', r₀, hr₀, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩
+      · injection hri with hc hj
+        have hjeq : j' = j := Fin.ext (Fin.mk.inj hj)
+        subst hjeq
+        have hseq : r₀.input = s := by
+          have := congrArg H.decodeSym hc
+          simpa using this
+        subst hseq
+        obtain ⟨u', hu', rfl⟩ := (ih hrest).mp htail
+        exact ⟨r₀.output ++ u', .cons hr₀ hu', (encWord_append H 0 true r₀.output u').symm⟩
+      · injection hri with _ h2
+        have := congrArg Fin.val h2; dsimp at this; omega
+      · injection hri with _ h2
+        have := congrArg Fin.val h2; dsimp at this; omega
     · rintro ⟨u', hu', rfl⟩
       rw [ET0LRule.tableStep_cons_iff] at hu'
       obtain ⟨r₀, hr₀, rfl, u'', hu'', rfl⟩ := hu'
-      rw [encWord_append]
+      rw [encWord_cons _ false hs, encWord_append]
       exact BipartiteStep.rewrite (g := (fromET0L H).component (1 : Fin 3))
         ((mem_comp1Rules_iff H _).mpr (Or.inl ⟨j, r₀, hr₀, rfl⟩))
         ((ih hrest).mpr ⟨u'', hu'', rfl⟩)
@@ -1556,27 +1486,18 @@ private theorem phaseStep_comp1_last (H : ET0LSystem T) {u : List (Symbol T H.NT
   | cons s u ih =>
     have hs := hu s List.mem_cons_self
     have hrest := fun x hx => hu x (List.mem_cons_of_mem _ hx)
-    rw [encWord_cons _ false hs] at h
-    rcases (bipartiteStep_nonterminal_cons_iff (g := (fromET0L H).component (1 : Fin 3))).mp h with
-      ⟨r, hr, hri, v', htail, rfl⟩ | ⟨hno, -⟩
-    · rcases (mem_comp1Rules_iff H r).mp hr with
-        ⟨j', _, _, rfl⟩ | ⟨c, a, hc, rfl⟩ | ⟨_, _, _, rfl⟩
-      · injection hri with _ h2
-        have := congrArg Fin.val h2; dsimp at this; omega
-      · injection hri with hce _
-        have hseq : s = .terminal a := by rw [← H.decodeSym_encodeSym s hs, ← hce, hc]
-        subst hseq
-        rcases ih hrest htail with ⟨w, rfl, rfl⟩ | htr
-        · exact Or.inl ⟨a :: w, rfl, rfl⟩
-        · exact Or.inr (List.mem_cons_of_mem _ htr)
-      · exact Or.inr List.mem_cons_self
-    · cases s with
-      | terminal a =>
-        exact absurd rfl (hno _ ((mem_comp1Rules_iff H _).mpr
-          (Or.inr (Or.inl ⟨H.encodeSym (.terminal a) hs, a, by simp, rfl⟩))))
-      | nonterminal A =>
-        exact absurd rfl (hno _ ((mem_comp1Rules_iff H _).mpr
-          (Or.inr (Or.inr ⟨H.encodeSym (.nonterminal A) hs, A, by simp, rfl⟩))))
+    obtain ⟨r, hr, hri, v', htail, rfl⟩ := comp1_bipartiteStep_cons H _ hs h
+    rcases (mem_comp1Rules_iff H r).mp hr with
+      ⟨j', _, _, rfl⟩ | ⟨c, a, hc, rfl⟩ | ⟨_, _, _, rfl⟩
+    · injection hri with _ h2
+      have := congrArg Fin.val h2; dsimp at this; omega
+    · injection hri with hce _
+      have hseq : s = .terminal a := by rw [← H.decodeSym_encodeSym s hs, ← hce, hc]
+      subst hseq
+      rcases ih hrest htail with ⟨w, rfl, rfl⟩ | htr
+      · exact Or.inl ⟨a :: w, rfl, rfl⟩
+      · exact Or.inr (List.mem_cons_of_mem _ htr)
+    · exact Or.inr List.mem_cons_self
 
 private theorem phaseStep_comp1_last_term (H : ET0LSystem T) {w : List T}
     (hw : ∀ a ∈ w, Symbol.terminal a ∈ H.alphabet) :
@@ -1597,6 +1518,24 @@ private theorem phaseStep_comp1_last_term (H : ET0LSystem T) {w : List T}
         (Or.inr (Or.inl ⟨H.encodeSym (.terminal a) ha, a, by simp, rfl⟩)))
       (ih fun b hb => hw b (List.mem_cons_of_mem _ hb))
 
+private theorem fromET0L_comp_input_shape (H : ET0LSystem T) {i : Fin 3}
+    {r : ContextFreeRule T (FromET0LNT H)} (hr : r ∈ (fromET0L H).components i) :
+    match i.val with
+    | 0 => r.input = .start ∨ ∃ c k, r.input = .sym c k false
+    | 1 => ∃ c k, r.input = .sym c k false
+    | _ => ∃ c k, r.input = .sym c k true := by
+  match i with
+  | ⟨0, _⟩ =>
+    rcases (mem_comp0Rules_iff H r).mp hr with rfl | ⟨c, k, rfl⟩
+    · exact Or.inl rfl
+    · exact Or.inr ⟨c, k, rfl⟩
+  | ⟨1, _⟩ =>
+    rcases (mem_comp1Rules_iff H r).mp hr with
+      ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> exact ⟨_, _, rfl⟩
+  | ⟨2, _⟩ =>
+    obtain ⟨c, k, rfl⟩ := (mem_comp2Rules_iff H r).mp hr
+    exact ⟨c, k, rfl⟩
+
 private theorem trap_preserved_fromET0L (H : ET0LSystem T) {i : Fin 3}
     {u v : List (Symbol T (FromET0LNT H))}
     (h : ((fromET0L H).component i).Derives u v)
@@ -1612,15 +1551,37 @@ private theorem trap_preserved_fromET0L (H : ET0LSystem T) {i : Fin 3}
     rcases ih with (hp | hmid) | hq
     · exact Or.inl (Or.inl hp)
     · exfalso
-      have hne : r.input ≠ FromET0LNT.trap := by
-        match i with
-        | ⟨0, _⟩ => rcases (mem_comp0Rules_iff H r).mp hr with rfl | ⟨_, _, rfl⟩ <;> simp
-        | ⟨1, _⟩ =>
-          rcases (mem_comp1Rules_iff H r).mp hr with
-            ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp
-        | ⟨2, _⟩ => obtain ⟨_, _, rfl⟩ := (mem_comp2Rules_iff H r).mp hr; simp
-      exact hne (Symbol.nonterminal.inj hmid).symm
+      have hsh := fromET0L_comp_input_shape H hr
+      have htrEq : r.input = .trap := (Symbol.nonterminal.inj hmid).symm
+      match i with
+      | ⟨0, _⟩ => rcases hsh with h0 | ⟨_, _, h0⟩ <;> simp [htrEq] at h0
+      | ⟨1, _⟩ | ⟨2, _⟩ => obtain ⟨_, _, h0⟩ := hsh; simp [htrEq] at h0
     · exact Or.inr hq
+
+private theorem fromET0L_phaseStep_blocked (H : ET0LSystem T) {i : Fin 3}
+    {u v : List (Symbol T (FromET0LNT H))}
+    (hno : (u = [.nonterminal .start] ∧ i.val ≠ 0) ∨
+      ∃ k primed w, u = encWord H k primed w ∧
+        ((primed = true ∧ i.val ≠ 2) ∨ (primed = false ∧ i.val = 2)))
+    (h : (fromET0L H).PhaseStep .terminal i u v) : v = u := by
+  symm
+  refine (fromET0L H).phaseStep_terminal_eq_of_forall_notMem (fun r hr hm => ?_) h
+  have hsh := fromET0L_comp_input_shape H hr
+  rcases hno with ⟨rfl, hi⟩ | ⟨k, primed, w, rfl, hdisj⟩
+  · simp only [List.mem_singleton, Symbol.nonterminal.injEq] at hm
+    match i with
+    | ⟨0, _⟩ => exact hi rfl
+    | ⟨1, _⟩ | ⟨2, _⟩ => obtain ⟨_, _, h0⟩ := hsh; simp [hm] at h0
+  · simp only [encWord, List.mem_map, Symbol.nonterminal.injEq] at hm
+    obtain ⟨_, -, heq⟩ := hm
+    rcases hdisj with ⟨rfl, hi⟩ | ⟨rfl, hi⟩
+    · match i with
+      | ⟨0, _⟩ => rcases hsh with h0 | ⟨_, _, h0⟩ <;> simp [← heq] at h0
+      | ⟨1, _⟩ => obtain ⟨_, _, h0⟩ := hsh; simp [← heq] at h0
+      | ⟨2, _⟩ => exact hi rfl
+    · match i with
+      | ⟨0, _⟩ | ⟨1, _⟩ => cases hi
+      | ⟨2, _⟩ => obtain ⟨_, _, h0⟩ := hsh; simp [← heq] at h0
 
 private theorem fromET0L_derives_rot (H : ET0LSystem T) {u : List (Symbol T H.NT)}
     (hu : ∀ s ∈ u, s ∈ H.alphabet) :
@@ -1634,10 +1595,13 @@ private theorem fromET0L_derives_rot (H : ET0LSystem T) {u : List (Symbol T H.NT
         (encWord H ⟨n, by omega⟩ true u) (encWord H ⟨n, by omega⟩ false u) :=
       (phaseStep_comp2_primed H ⟨n, by omega⟩ hu).mpr rfl
     have hrot : (fromET0L H).PhaseStep .terminal (0 : Fin 3)
-        (encWord H ⟨n, by omega⟩ false u) (encWord H (rotNext3 ⟨n, by omega⟩) true u) :=
+        (encWord H ⟨n, by omega⟩ false u) (encWord H (⟨n, by omega⟩ + 1) true u) :=
       (phaseStep_comp0_unprimed H ⟨n, by omega⟩ hu).mpr rfl
-    have hnext : rotNext3 ⟨n, by omega⟩ = ⟨n + 1, Nat.lt_succ_of_le hn⟩ :=
-      Fin.ext (Nat.mod_eq_of_lt (Nat.lt_succ_of_le hn))
+    have hnext : (⟨n, by omega⟩ : Fin (H.numTables + 1)) + 1 = ⟨n + 1, Nat.lt_succ_of_le hn⟩ := by
+      apply Fin.ext
+      have hpos := H.numTables_pos
+      simp [Fin.val_add, Nat.mod_eq_of_lt (by omega : 1 < H.numTables + 1),
+        Nat.mod_eq_of_lt (Nat.lt_succ_of_le hn)]
     rw [hnext] at hrot
     exact (hprev.tail ⟨(2 : Fin 3), hreset⟩).tail ⟨(0 : Fin 3), hrot⟩
 
@@ -1666,18 +1630,8 @@ private theorem fromET0L_derives_inv (H : ET0LSystem T)
           · exact Or.inr (Or.inr (Or.inl ⟨H.initial, 0, true, by simp, .refl⟩))
           · cases hri
         · exact absurd rfl (hno _ ((mem_comp0Rules_iff H _).mpr (Or.inl rfl)))
-      | ⟨1, _⟩ =>
-        rw [← (fromET0L H).phaseStep_terminal_eq_of_forall_notMem (by
-          intro r hr hm
-          simp only [List.mem_singleton, Symbol.nonterminal.injEq] at hm
-          rcases (mem_comp1Rules_iff H r).mp hr with
-            ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases hm) hphase]
-        exact Or.inl rfl
-      | ⟨2, _⟩ =>
-        rw [← (fromET0L H).phaseStep_terminal_eq_of_forall_notMem (by
-          intro r hr hm
-          simp only [List.mem_singleton, Symbol.nonterminal.injEq] at hm
-          obtain ⟨_, _, rfl⟩ := (mem_comp2Rules_iff H r).mp hr; cases hm) hphase]
+      | ⟨1, _⟩ | ⟨2, _⟩ =>
+        rw [fromET0L_phaseStep_blocked H (Or.inl ⟨rfl, by simp⟩) hphase]
         exact Or.inl rfl
     · rw [← Relation.Normal.reflTransGen_eq
         ((fromET0L H).normal_component_produces_map_terminal i w') hphase.1]
@@ -1686,20 +1640,9 @@ private theorem fromET0L_derives_inv (H : ET0LSystem T)
       cases primed with
       | true =>
         match i with
-        | ⟨0, _⟩ =>
-          rw [← (fromET0L H).phaseStep_terminal_eq_of_forall_notMem (by
-            intro r hr hm
-            simp only [encWord, List.mem_map] at hm
-            obtain ⟨_, -, heq⟩ := hm
-            rcases (mem_comp0Rules_iff H r).mp hr with rfl | ⟨_, _, rfl⟩ <;> cases heq) hphase]
-          exact Or.inr (Or.inr (Or.inl ⟨u, k, true, rfl, hu⟩))
-        | ⟨1, _⟩ =>
-          rw [← (fromET0L H).phaseStep_terminal_eq_of_forall_notMem (by
-            intro r hr hm
-            simp only [encWord, List.mem_map] at hm
-            obtain ⟨_, -, heq⟩ := hm
-            rcases (mem_comp1Rules_iff H r).mp hr with
-              ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases heq) hphase]
+        | ⟨0, _⟩ | ⟨1, _⟩ =>
+          rw [fromET0L_phaseStep_blocked H
+            (Or.inr ⟨k, true, u, rfl, Or.inl ⟨rfl, by simp⟩⟩) hphase]
           exact Or.inr (Or.inr (Or.inl ⟨u, k, true, rfl, hu⟩))
         | ⟨2, _⟩ =>
           rw [(phaseStep_comp2_primed H k hu_alph).mp hphase]
@@ -1708,7 +1651,7 @@ private theorem fromET0L_derives_inv (H : ET0LSystem T)
         match i with
         | ⟨0, _⟩ =>
           rw [(phaseStep_comp0_unprimed H k hu_alph).mp hphase]
-          exact Or.inr (Or.inr (Or.inl ⟨u, rotNext3 k, true, rfl, hu⟩))
+          exact Or.inr (Or.inr (Or.inl ⟨u, k + 1, true, rfl, hu⟩))
         | ⟨1, _⟩ =>
           by_cases hk : k.val < H.numTables
           · have hk' : k = ⟨k.val, Nat.lt_succ_of_lt hk⟩ := rfl
@@ -1722,11 +1665,8 @@ private theorem fromET0L_derives_inv (H : ET0LSystem T)
             · exact Or.inr (Or.inl ⟨w', rfl, hu⟩)
             · exact Or.inr (Or.inr (Or.inr htr))
         | ⟨2, _⟩ =>
-          rw [← (fromET0L H).phaseStep_terminal_eq_of_forall_notMem (by
-            intro r hr hm
-            simp only [encWord, List.mem_map] at hm
-            obtain ⟨_, -, heq⟩ := hm
-            obtain ⟨_, _, rfl⟩ := (mem_comp2Rules_iff H r).mp hr; cases heq) hphase]
+          rw [fromET0L_phaseStep_blocked H
+            (Or.inr ⟨k, false, u, rfl, Or.inr ⟨rfl, rfl⟩⟩) hphase]
           exact Or.inr (Or.inr (Or.inl ⟨u, k, false, rfl, hu⟩))
     · exact Or.inr (Or.inr (Or.inr (trap_preserved_fromET0L H hphase.1 htr)))
 
@@ -1739,20 +1679,9 @@ private theorem fromET0L_language_eq (H : ET0LSystem T) :
     · cases w <;> cases hst
     · have hweq : w = w' := List.map_injective_iff.mpr (fun _ _ e => Symbol.terminal.inj e) hw'
       rwa [hweq]
-    · have hu_alph := H.mem_alphabet_of_derives h
-      cases w with
-      | nil =>
-        cases u with
-        | nil => exact h
-        | cons s u =>
-          rw [encWord_cons k primed (hu_alph s List.mem_cons_self)] at hu
-          simp at hu
-      | cons _ _ =>
-        cases u with
-        | nil => simp [encWord] at hu
-        | cons s u =>
-          rw [encWord_cons k primed (hu_alph s List.mem_cons_self)] at hu
-          cases hu
+    · obtain ⟨rfl, rfl⟩ :=
+        H.eq_nil_of_map_terminal_eq_map_encodeWord (H.mem_alphabet_of_derives h) hu
+      exact h
     · rcases List.mem_map.mp htr with ⟨_, _, hc⟩; cases hc
   · intro hw
     have hinit : (fromET0L H).Derives .terminal [.nonterminal .start]
