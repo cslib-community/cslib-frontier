@@ -13,7 +13,6 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.Polynomial.Basic
 public import Cslib.Computability.Circuit.Basic
 public import Cslib.Computability.Circuit.Complexity
-public import Cslib.Computability.Circuit.Composition
 public import Mathlib.Algebra.MvPolynomial.Variables
 
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
@@ -27,7 +26,7 @@ import Mathlib.Tactic.Ring
 This module develops the core algebraic-complexity transfer lemmas for univariate polynomial
 multiplication `Cslib.Circuits.Arithmetic.polyMulComplexity` over fields of characteristic zero and
 sets up straight-line polynomial lists (`Cslib.Circuits.Arithmetic.IsArithSLPFrom`) bridging
-`Cslib.Circuits.ComputedWithin` and multi-output arithmetic circuits.
+`Cslib.Circuits.Arithmetic.ComputedWithin` and multi-output arithmetic circuits.
 
 ## Main definitions
 
@@ -104,7 +103,7 @@ private lemma exists_computedWithin {σ R : Type*} [CommSemiring R] (f : MvPolyn
 
 /-- Arithmetic circuit node complexity $L(f)$ of a multivariate polynomial `f : MvPolynomial σ R`:
 the minimum node count `s` (inputs plus gates) of an arithmetic circuit over `R` computing `f`
-(`Cslib.Circuits.ComputedWithin f s`). -/
+(`Cslib.Circuits.Arithmetic.ComputedWithin f s`). -/
 noncomputable def arithCircuitSize {σ R : Type*} [CommSemiring R] (f : MvPolynomial σ R) : ℕ :=
   sInf {s : ℕ | ComputedWithin f s}
 
@@ -248,23 +247,25 @@ private lemma exists_computes_polyMulTarget (F : Type*) [CommSemiring F] (m : �
   exact hsum_S.le
 
 /-- Univariate degree-$m$ polynomial multiplication complexity $M(m)$ over `F`: the minimum gate
-count of an arithmetic circuit over `F` computing `polyMulTarget F m`, plus `1` when `F` is
-subsingleton so `1 ≤ M(m)` holds uniformly; over any nontrivial `F`, the minimum gate count itself
-is already at least `1`. -/
+count of an arithmetic circuit over `F` computing `polyMulTarget F m`. -/
 @[expose] noncomputable def polyMulComplexity (F : Type*) [CommSemiring F] (m : ℕ) : ℕ :=
   sInf {s : ℕ | ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
     c.Computes (arithInterpretation F) (polyMulTarget F m) ∧ c.size = s}
+
+private lemma exists_polyMulTarget_min (F : Type*) [CommSemiring F] (m : ℕ) :
+    ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
+      c.Computes (arithInterpretation F) (polyMulTarget F m) ∧
+      c.size = polyMulComplexity F m := by
+  obtain ⟨c₀, hc₀, _⟩ := exists_computes_polyMulTarget F m
+  exact Nat.sInf_mem (s := {s : ℕ | ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
+    c.Computes (arithInterpretation F) (polyMulTarget F m) ∧ c.size = s}) ⟨c₀.size, c₀, hc₀, rfl⟩
 
 /-- Over any nontrivial commutative semiring `F`, multiplying degree-$m$ polynomials requires at
 least one arithmetic gate (`1 ≤ M(m)`). -/
 theorem one_le_polyMulComplexity (F : Type*) [CommSemiring F] [Nontrivial F] (m : ℕ) :
     1 ≤ polyMulComplexity F m := by
-  obtain ⟨c₀, hc₀, _⟩ := exists_computes_polyMulTarget F m
-  have hne : {s : ℕ | ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
-      c.Computes (arithInterpretation F) (polyMulTarget F m) ∧ c.size = s}.Nonempty :=
-    ⟨c₀.size, c₀, hc₀, rfl⟩
-  obtain ⟨c, hc, hsize⟩ := Nat.sInf_mem hne
-  rw [polyMulComplexity, ← hsize]
+  obtain ⟨c, hc, hsize⟩ := exists_polyMulTarget_min F m
+  rw [← hsize]
   by_contra hlt
   have hz : c.size = 0 := by omega
   cases c with
@@ -325,62 +326,6 @@ theorem polyMulTarget_eq_coeff_mul {A : Type*} [CommSemiring A] (m : ℕ)
   rw [Finset.sum_filter]
   refine Finset.sum_congr rfl fun p _ ↦ ?_
   by_cases h : p.1.val + p.2.val = k.val <;> simp [h]
-
-private lemma exists_polyMulTarget_min (F : Type*) [CommSemiring F] (m : ℕ) :
-    ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
-      c.Computes (arithInterpretation F) (polyMulTarget F m) ∧
-      c.size = polyMulComplexity F m := by
-  classical
-  have hne : {s : ℕ | ∃ c : Circuit (arithSignature F) (2 * (m + 1)) (2 * m + 1),
-      c.Computes (arithInterpretation F) (polyMulTarget F m) ∧ c.size = s}.Nonempty := by
-    have hex : ∀ k : Fin (2 * m + 1),
-        ∃ ck : Circuit (arithSignature F) (2 * (m + 1)) 1,
-          ∀ ab, ck.eval (arithInterpretation F) ab 0 = polyMulTarget F m ab k := by
-      intro k
-      let S : Finset (Fin (m + 1) × Fin (m + 1)) :=
-        Finset.univ.filter fun p ↦ p.1.val + p.2.val = k.val
-      have hlist : ∀ l : List (Fin (m + 1) × Fin (m + 1)),
-          ∃ cl : Circuit (arithSignature F) (2 * (m + 1)) 1,
-            ∀ ab, cl.eval (arithInterpretation F) ab 0 =
-              (l.map fun p ↦ ab ⟨p.1.val, by omega⟩ * ab ⟨m + 1 + p.2.val, by omega⟩).sum := by
-        intro l
-        induction l with
-        | nil =>
-          exact ⟨Circuit.oneGate (σ := arithSignature F) (.const 0) Fin.elim0,
-            fun ab ↦ by simp [Circuit.eval_oneGate, arithInterpretation]⟩
-        | cons p ps ih =>
-          obtain ⟨cps, hcps⟩ := ih
-          let cmul : Circuit (arithSignature F) (2 * (m + 1)) 1 :=
-            Circuit.oneGate (σ := arithSignature F) .mul
-              ![⟨p.1.val, by omega⟩, ⟨m + 1 + p.2.val, by omega⟩]
-          let cadd := (Circuit.oneGate (σ := arithSignature F) .add _root_.id).comp
-            (cmul.append cps)
-          refine ⟨cadd, fun ab ↦ ?_⟩
-          rw [List.map_cons, List.sum_cons, ← hcps ab]
-          rw [show cadd.eval (arithInterpretation F) ab 0 =
-              cmul.eval (arithInterpretation F) ab 0 + cps.eval (arithInterpretation F) ab 0 by
-            rw [Circuit.eval_comp, Circuit.eval_oneGate, Circuit.eval_append]; rfl]
-          simp [cmul, Circuit.eval_oneGate, arithInterpretation]
-      obtain ⟨cl, hcl⟩ := hlist S.toList
-      exact ⟨cl, fun ab ↦ by rw [hcl ab, Finset.sum_map_toList]; rfl⟩
-    choose cs hcs using hex
-    have hpi : ∀ r (hr : r ≤ 2 * m + 1),
-        ∃ cr : Circuit (arithSignature F) (2 * (m + 1)) r,
-          ∀ ab (j : Fin r), cr.eval (arithInterpretation F) ab j =
-            polyMulTarget F m ab ⟨j.val, by omega⟩ := by
-      intro r
-      induction r with
-      | zero => intro _; exact ⟨Circuit.wiring _ Fin.elim0, fun _ j ↦ j.elim0⟩
-      | succ r ih =>
-        intro hr
-        obtain ⟨cr, hcr⟩ := ih (by omega)
-        refine ⟨cr.append (cs ⟨r, hr⟩), fun ab j ↦ ?_⟩
-        rw [Circuit.eval_append]
-        refine Fin.addCases (fun i ↦ by simp [hcr ab i]) (fun i ↦ ?_) j
-        fin_cases i; simpa using hcs ⟨r, hr⟩ ab
-    obtain ⟨c, hc⟩ := hpi (2 * m + 1) le_rfl
-    exact ⟨c.size, c, fun ab ↦ funext fun j ↦ hc ab j, rfl⟩
-  exact Nat.sInf_mem hne
 
 /-- Over any nontrivial commutative semiring `F`, multiplying two degree-`m` polynomials requires at
 least `2 * m + 1` arithmetic gates (`2 * m + 1 ≤ polyMulComplexity F m`). -/
@@ -861,7 +806,8 @@ theorem polyMulComplexity_le_two_mul (F : Type*) [CommSemiring F] [Nontrivial F]
   have h2 := one_le_polyMulComplexity F m₂
   omega
 
-private theorem IsArithSLPFrom.extend_add_family {F : Type*} [CommSemiring F] {σ : Type*}
+/-- Append a family of `k` pointwise sums `a j + b j` to an SLP `L` in at most `k` gates. -/
+theorem IsArithSLPFrom.extend_add_family {F : Type*} [CommSemiring F] {σ : Type*}
     {n : ℕ} {x : Fin n → σ} {L : List (MvPolynomial σ F)} (hL : IsArithSLPFrom n x L)
     {k : ℕ} (a b : Fin k → MvPolynomial σ F) (ha : ∀ j, a j ∈ L) (hb : ∀ j, b j ∈ L) :
     ∃ L', IsArithSLPFrom n x L' ∧ L <+: L' ∧ L'.length ≤ L.length + k ∧
@@ -1060,5 +1006,19 @@ theorem polyMulComplexity_two_mul (F : Type*) [Field F] [CharZero F] (m : ℕ) :
   have h2 := polyMulComplexity_two_mul_add_one F m
   have h3 := one_le_polyMulComplexity F m
   omega
+
+/-- Concrete non-vacuity checks over `ℚ`: linear lower bound, schoolbook upper bound, doubling
+bound `M(4) ≤ 7 M(2)`, and algebra transfer to `Polynomial ℚ`. -/
+private example :
+    (5 ≤ polyMulComplexity ℚ 2 ∧ polyMulComplexity ℚ 2 ≤ 18) ∧
+      polyMulComplexity ℚ 4 ≤ 7 * polyMulComplexity ℚ 2 ∧
+      ∃ c : Circuit (arithSignature ℚ) 4 3,
+        c.size = polyMulComplexity ℚ 1 ∧
+        ∀ ab : Fin 4 → Polynomial ℚ,
+          c.eval (arithInterpretationWith ℚ (algebraMap ℚ (Polynomial ℚ))) ab =
+            polyMulTarget (Polynomial ℚ) 1 ab := by
+  obtain ⟨c, hsz, halg⟩ := exists_circuit_polyMulTarget_algebra ℚ 1
+  exact ⟨⟨two_mul_add_one_le_polyMulComplexity ℚ 2, polyMulComplexity_le ℚ 2⟩,
+    polyMulComplexity_two_mul ℚ 2, c, hsz, fun ab ↦ halg ab⟩
 
 end Cslib.Circuits.Arithmetic

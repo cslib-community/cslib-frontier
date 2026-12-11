@@ -77,6 +77,19 @@ noncomputable def affineShiftFwd {F : Type*} [CommRing F] {m : ℕ}
   Fin.cases (MvPolynomial.X 0) fun i ↦
     MvPolynomial.C (β i) + MvPolynomial.C (α i) * MvPolynomial.X 0 + MvPolynomial.X i.succ
 
+/-- `affineShiftFwd α β 0 = X 0`. -/
+@[simp]
+theorem affineShiftFwd_zero {F : Type*} [CommRing F] {m : ℕ} (α β : Fin m → F) :
+    affineShiftFwd α β 0 = MvPolynomial.X 0 := by
+  simp [affineShiftFwd]
+
+/-- `affineShiftFwd α β i.succ = C (β i) + C (α i) * X 0 + X i.succ`. -/
+@[simp]
+theorem affineShiftFwd_succ {F : Type*} [CommRing F] {m : ℕ} (α β : Fin m → F) (i : Fin m) :
+    affineShiftFwd α β i.succ =
+      MvPolynomial.C (β i) + MvPolynomial.C (α i) * MvPolynomial.X 0 + MvPolynomial.X i.succ := by
+  simp [affineShiftFwd]
+
 /-- Inverse affine change of variables on `Fin (m + 1)`:
 `X 0 ↦ X 0` and `X i.succ ↦ X i.succ - C (α i) * X 0 - C (β i)`. -/
 @[expose] noncomputable def affineShiftInv {F : Type*} [CommRing F] {m : ℕ}
@@ -672,5 +685,22 @@ theorem exists_bivar_hensel_prep {F : Type*} [Field F] [CharZero F] {m : ℕ}
       Polynomial.coe_evalRingHom, Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le
         (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr (hGt_deg j))),
       one_pow, mul_one, map_sum]
+
+/-- Non-vacuity check: `exists_bivar_hensel_prep` instantiates on `f = X₀ ^ 2 * 1` in
+`ℚ[X₀, X₁]`. -/
+private example :
+    ∃ (α β : Fin 1 → ℚ) (c : ℚ)
+      (G H : Polynomial (Polynomial (MvPolynomial (Fin 1) ℚ))),
+      c ≠ 0 ∧
+      bivarHomLift α β ((MvPolynomial.X 0 : MvPolynomial (Fin 2) ℚ) ^ 2 * 1) = G ^ 2 * H ∧
+      G.coeff 1 = 1 := by
+  have hg_deg : 1 ≤ (MvPolynomial.X 0 : MvPolynomial (Fin 2) ℚ).totalDegree := by
+    simp [MvPolynomial.totalDegree_X]
+  obtain ⟨α, β, c, G, H, _, hc, hfac, _, htop, _⟩ :=
+    exists_bivar_hensel_prep (f := (MvPolynomial.X 0 : MvPolynomial (Fin 2) ℚ) ^ 2 * 1)
+      (g := MvPolynomial.X 0) (h := 1) (e := 2)
+      hg_deg one_ne_zero isRelPrime_one_right rfl
+  refine ⟨α, β, c, G, H, hc, hfac, ?_⟩
+  simpa [MvPolynomial.totalDegree_X] using htop
 
 end Cslib.Circuits.Arithmetic
