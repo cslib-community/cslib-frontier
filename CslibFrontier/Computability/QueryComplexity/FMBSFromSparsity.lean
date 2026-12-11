@@ -42,15 +42,17 @@ decision-tree depth at most `⌊log₂ s⌋` (`exists_coverTree_depth_le`).
 
 Taking `𝓢 = 𝓜(f̃)` for an optimal `ε`-approximator `f̃` of `f` (`2ε < 1`) produces an
 `ε`-approximator `g̃(z) = f̃(Y ∪ ⋃_{zⱼ = 1} Bⱼ)` of `g` of degree at most `⌊log₂ spar̃_ε(f)⌋`.
-Applying the Nisan–Szegedy bound (`QueryComplexity.one_sub_two_mul_mul_blockSensitivity_le`) gives
+The approximate version of the Nisan–Szegedy bound ([McGuire2026], Section 5, pp. 8–9)
+(`one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree`) gives
 `(1 - 2ε) · FMBS(f) ≤ 8 ⌊log₂ spar̃_ε(f)⌋² + 4(1 - 2ε)`
 (`one_sub_two_mul_mul_fractionalMonotoneBlockSensitivity_le_approxSparsity`). Setting `ε = 0`
 yields Theorem 3 (`FMBS(f) ≤ 8 ⌊log₂ spar(f)⌋² + 4`) and setting `ε = 1 / 3` yields Theorem 4
 (`FMBS(f) ≤ 24 ⌊log₂ spar̃_{1/3}(f)⌋² + 4`).
 
-We also record the sharpness witnesses from [McGuire2026], Section 2.2: Kushilevitz's iterated
-function gives `FMBS(f) = Ω((log₂ spar(f)) ^ log₃ 6)`, and `OR_n` satisfies `FMBS(OR_n) = n` while
-`log₂ spar̃_{1/3}(OR_n) ≤ (⌊√(2n)⌋ + 1) log₂(n + 1)`.
+For exact sparsity, the iterated Kushilevitz function gives the lower bound
+`FMBS(f) = Ω((log₂ spar(f)) ^ log₃ 6)` ([McGuire2026], Section 2.2, p. 4).
+For approximate sparsity, `OR_n` shows that the exponent 2 in Theorem 4 is optimal.
+Indeed, `FMBS(OR_n) = n` and `log₂ spar̃_{1/3}(OR_n) ≤ (⌊√(2n)⌋ + 1) log₂(n + 1)`.
 
 ## Main results
 
@@ -70,7 +72,7 @@ function gives `FMBS(f) = Ω((log₂ spar(f)) ^ log₃ 6)`, and `OR_n` satisfies
 
 ## References
 
-* [S. McGuire, *Dimension-free log-rank for lifting AND-functions*][McGuire2026]
+* [S. McGuire, *Dimension-free log-rank and lifting for AND-functions*][McGuire2026]
 * [N. Nisan, M. Szegedy, *On the degree of Boolean functions as real polynomials*][NisanSzegedy1994]
 * [N. Nisan, A. Wigderson, *On rank vs. communication complexity*][NisanWigderson1995]
 * [A. Knop, S. Lovett, S. McGuire, W. Yuan, *Log-rank and lifting for
@@ -608,7 +610,7 @@ theorem monotoneBlockSensitivity_le_log_sq_approxSparsity (f : BooleanFunction n
   (monotoneBlockSensitivity_le_fractionalMonotoneBlockSensitivity f).trans
     (fractionalMonotoneBlockSensitivity_le_log_sq_approxSparsity f)
 
-/-! ### Sharpness witnesses ([McGuire2026], Section 2.2) -/
+/-! ### Lower bounds for the exponents ([McGuire2026], Section 2.2) -/
 
 /-- **Kushilevitz lower bound on `FMBS` versus sparsity** ([McGuire2026], Section 2.2;
 [NisanWigderson1995]; [ByramjiJhaKayalMittal2025]): the `t`-fold iterated Kushilevitz function

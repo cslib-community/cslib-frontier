@@ -57,7 +57,7 @@ exact AND communication-matrix rank identity and 2-bit AND-decision tree simulat
 
 ## References
 
-* [S. McGuire, *Dimension-free log-rank for lifting AND-functions*][McGuire2026]
+* [S. McGuire, *Dimension-free log-rank and lifting for AND-functions*][McGuire2026]
 * [A. Knop, S. Lovett, S. McGuire, W. Yuan, *Guest column: Models of computation between decision
   trees and communication*][KnopLovettMcGuireYuan2021a]
 * [A. Knop, S. Lovett, S. McGuire, W. Yuan, *Log-rank and lifting for

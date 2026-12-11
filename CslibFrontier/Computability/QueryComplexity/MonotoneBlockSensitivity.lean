@@ -87,7 +87,7 @@ and `f(supp(x) ∪ B) ≠ f(supp(x))`; [KnopLovettMcGuireYuan2021b]; [McGuire202
 
 ## References
 
-* [S. McGuire, *Dimension-free log-rank for lifting AND-functions*][McGuire2026]
+* [S. McGuire, *Dimension-free log-rank and lifting for AND-functions*][McGuire2026]
 * [A. Knop, S. Lovett, S. McGuire, W. Yuan, *Log-rank and lifting for
   AND-functions*][KnopLovettMcGuireYuan2021b]
 * [F. Byramji, V. Jha, C. Kayal, R. Mittal, *Relations between monotone complexity measures based

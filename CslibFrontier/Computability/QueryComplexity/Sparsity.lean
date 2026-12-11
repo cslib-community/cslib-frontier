@@ -32,7 +32,7 @@ for every `ε ≥ 0` (`exists_approxSparsity`), agrees with exact `sparsity` at 
 `approxSparsity_not`), and is bounded by the degree via the count of monomials of degree at most
 `adeg_ε(f)` (`approxSparsity_le_pow_approxDegree`).
 
-We also record the concrete sparsity bounds for the two sharpness witnesses discussed in
+We also record the sparsity bounds for the two examples discussed in
 [McGuire2026], Section 2.2:
 * Disjunction `OR_n = threshold n 1`:
   `approxSparsity (1 / 3) (threshold n 1) ≤ (n + 1) ^ (√(2n) + 1)` via Nisan–Szegedy's `O(√n)`
@@ -64,7 +64,7 @@ We also record the concrete sparsity bounds for the two sharpness witnesses disc
 
 ## References
 
-* [S. McGuire, *Dimension-free log-rank for lifting AND-functions*][McGuire2026]
+* [S. McGuire, *Dimension-free log-rank and lifting for AND-functions*][McGuire2026]
 * [A. Chattopadhyay, Y. Dahiya, S. Lovett, *Restriction trees for sparsity and
   applications*][ChattopadhyayDahiyaLovett2026]
 * [N. Nisan, M. Szegedy, *On the degree of Boolean functions as real polynomials*][NisanSzegedy1994]

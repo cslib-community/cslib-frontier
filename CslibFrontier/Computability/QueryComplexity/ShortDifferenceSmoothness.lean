@@ -35,31 +35,36 @@ four core lemmas linking short-difference smoothness to fractional monotone bloc
 
 For a family `𝓜` of finite subsets of a ground set:
 
-* `diffFamily t 𝓜` is `𝒟_t(𝓜) = {S₀ \ (S₁ ∪ ⋯ ∪ S_t) : S₀, …, S_t ∈ 𝓜} \ {∅}`, and
-  `diffFamilyLe t 𝓜 = ⋃_{i ≤ t} 𝒟_i(𝓜)` satisfies `|𝒟_{≤ t}(𝓜)| ≤ |𝓜| (|𝓜| + 1)^t`
+* `diffFamilyLe t 𝓜` is the paper's `𝒟_t(𝓜)`. Its members are nonempty differences
+  `S₀ \ (S₁ ∪ ⋯ ∪ Sⱼ)` with `0 ≤ j ≤ t` and all `Sᵢ ∈ 𝓜`. The helper `diffFamily j 𝓜`
+  fixes the number of subtractions at `j`. We prove `|𝒟_t(𝓜)| ≤ |𝓜| (|𝓜| + 1)^t`
   (`card_diffFamilyLe_le`).
-* `IsDiffSmooth p t 𝓜 ν` and `IsDiffSmoothLe p t 𝓜 ν` formalize Definition 1 of [McGuire2026]:
-  `Pr_{S ~ ν}[D ⊆ S] ≤ p` for every `D ∈ 𝒟_t(𝓜)` (resp. `𝒟_{≤ t}(𝓜)`).
+* `IsDiffSmoothLe p t 𝓜 ν` gives the condition in Definition 1 of [McGuire2026], p. 3.
+  For every `D ∈ 𝒟_t(𝓜)` we require `Pr_{S ~ ν}[D ⊆ S] ≤ p`.
 * `highMultiplicitySet r A` is the multiplicity-threshold set
   `Z_r(A₁, …, A_m) = {σ : |{i : σ ∈ A_i}| ≥ r}`.
-* **Lemma 3** (`prob_subset_highMultiplicitySet_le_binomTail`): if `ν` is `p`-smooth with respect
-  to `≤ k`-differences, `t + m - 1 ≤ k`, and `D ∈ 𝒟_t(𝓜)`, then
+* **Lemma 3** (`prob_subset_highMultiplicitySet_le_binomTail`) assumes a distribution `ν` on `𝓜`
+  that is `p`-smooth with respect to `k`-differences, where `0 ≤ p ≤ 1`.
+  For `m ≥ 1`, `t + m - 1 ≤ k`, and `D ∈ 𝒟_t(𝓜)`, independent samples satisfy
   `Pr_{A ~ ν^m}[D ⊆ Z_r(A)] ≤ Pr[Bin(m, p) ≥ r]`.
-* **Lemma 4** (`exists_tuple_good_highMultiplicitySet`): for `0 < p ≤ 1/2`, `k = ⌈12 p⁻¹ ln(16s)⌉`,
-  and `r = ⌈3kp/2⌉`, there exist `A₁, …, A_k ∈ supp(ν)` with `Z = Z_r(A)` such that `𝓜[Z] = ∅`,
+* **Lemma 4** (`exists_tuple_good_highMultiplicitySet`) takes a family `𝓜` of `s ≥ 1` nonempty
+  sets, `0 < p ≤ 1/2`, `k = ⌈12 p⁻¹ ln(16s)⌉`, and `r = ⌈3kp/2⌉`. If a distribution `ν` on `𝓜`
+  is `p`-smooth with respect to `k`-differences, there exist `A₁, …, A_k ∈ supp(ν)` such that
+  `Z = Z_r(A)` satisfies `𝓜[Z] = ∅`,
   `𝓜[Z ∪ A_i] = 𝓜[A_i]` for at least `7k/8` indices `i`, and every `σ ∉ Z` belongs to fewer than
   `3kp/2` sets `A_i`.
-* **Lemma 1** (`exists_coordSmooth_of_isDiffSmoothLe`, `le_fmbs_of_isDiffSmoothLe`): any `p`-smooth
-  distribution on `𝓜(f)` with respect to `≤ ⌈12 p⁻¹ ln(16 spar(f))⌉`-differences yields an input
+* **Lemma 1** (`exists_coordSmooth_of_isDiffSmoothLe`, `le_fmbs_of_isDiffSmoothLe`) applies to
+  nonconstant `f` and `0 < p ≤ 1/2`. A distribution on `𝓜(f)` that is `p`-smooth with respect
+  to `⌈12 p⁻¹ ln(16 spar(f))⌉`-differences yields an input
   `Z` and a `(12p)/7`-coordinate-smooth distribution on `𝒲(f, Z)`, certifying
   `7 / (12p) ≤ FMBS(f, Z) ≤ FMBS(f)`.
 * **Lemma 2 (Popular difference lemma)** (`exists_popular_diff`): for any non-constant `f` with
   `b = FMBS(f)`, `s = spar(f)`, and `t = ⌈24 b ln(16 s)⌉`, every distribution `μ` on `𝓜(f)` has
-  some `B ∈ 𝒟_{≤ t}(𝓜(f))` with `Pr_{S ~ μ}[B ⊆ S] ≥ 1 / (2b)`.
+  some `B ∈ 𝒟_t(𝓜(f))` with `Pr_{S ~ μ}[B ⊆ S] ≥ 1 / (2b)`.
 
 ## References
 
-* [S. McGuire, *Dimension-free log-rank for lifting AND-functions*][McGuire2026]
+* [S. McGuire, *Dimension-free log-rank and lifting for AND-functions*][McGuire2026]
 -/
 
 public section
@@ -74,14 +79,15 @@ section DiffFamily
 
 variable {ι : Type*} [DecidableEq ι]
 
-/-- The family `𝒟_t(𝓜)` of nonempty `t`-differences `S₀ \ (S₁ ∪ ⋯ ∪ S_t)` of members of `𝓜`
-([McGuire2026], Section 2.1), defined recursively by subtracting one set from `𝓜` at a time. -/
+/-- Nonempty differences `S₀ \ (S₁ ∪ ⋯ ∪ S_t)` with exactly `t` subtractions.
+Taking the union over all lengths up to `t` gives `diffFamilyLe t 𝓜`. -/
 @[expose] def diffFamily : ℕ → Finset (Finset ι) → Finset (Finset ι)
   | 0, 𝓜 => 𝓜.filter Finset.Nonempty
   | t + 1, 𝓜 => ((diffFamily t 𝓜).biUnion fun D => 𝓜.image fun S => D \ S).filter Finset.Nonempty
 
-/-- The family `𝒟_{≤ t}(𝓜) = ⋃_{i ≤ t} 𝒟_i(𝓜)` of nonempty `≤ t`-differences ([McGuire2026],
-Section 2.1). -/
+/-- The family `𝒟_t(𝓜)` of [McGuire2026], Section 2.1, p. 3. At most `t` members of `𝓜`
+are subtracted from a member of `𝓜`, including the case of zero subtractions. Empty
+differences are excluded. -/
 @[expose] def diffFamilyLe (t : ℕ) (𝓜 : Finset (Finset ι)) : Finset (Finset ι) :=
   (Finset.range (t + 1)).biUnion fun i => diffFamily i 𝓜
 
@@ -101,8 +107,8 @@ theorem sdiff_mem_diffFamily_succ {t : ℕ} {𝓜 : Finset (Finset ι)} {D S : F
   rw [diffFamily, Finset.mem_filter]
   refine ⟨Finset.mem_biUnion.mpr ⟨D, hD, Finset.mem_image.mpr ⟨S, hS, rfl⟩⟩, hne⟩
 
-/-- Explicit characterization of `𝒟_t(𝓜)`: `D ∈ 𝒟_t(𝓜)` iff `D` is nonempty and
-`D = S₀ \ (S₁ ∪ ⋯ ∪ S_t)` for some `S₀, …, S_t ∈ 𝓜` ([McGuire2026], Section 2.1). -/
+/-- A member of `diffFamily t 𝓜` is a nonempty difference `S₀ \ (S₁ ∪ ⋯ ∪ S_t)`
+with `S₀, …, S_t ∈ 𝓜`. -/
 theorem mem_diffFamily_iff {t : ℕ} {𝓜 : Finset (Finset ι)} {D : Finset ι} :
     D ∈ diffFamily t 𝓜 ↔
       D.Nonempty ∧ ∃ (S₀ : Finset ι) (S : Fin t → Finset ι),
@@ -168,7 +174,7 @@ theorem diffFamilyLe_mono {t₁ t₂ : ℕ} (ht : t₁ ≤ t₂) (𝓜 : Finset 
   obtain ⟨i, hi, h⟩ := mem_diffFamilyLe_iff.mp hD
   exact mem_diffFamilyLe_iff.mpr ⟨i, hi.trans ht, h⟩
 
-/-- Cardinality bound `|𝒟_{≤ t}(𝓜)| ≤ |𝓜| (|𝓜| + 1)^t` ([McGuire2026], Section 4). -/
+/-- Cardinality bound `|𝒟_t(𝓜)| ≤ |𝓜| (|𝓜| + 1)^t` ([McGuire2026], Section 4). -/
 theorem card_diffFamilyLe_le (t : ℕ) (𝓜 : Finset (Finset ι)) :
     #(diffFamilyLe t 𝓜) ≤ #𝓜 * (#𝓜 + 1) ^ t := by
   induction t with
@@ -197,8 +203,8 @@ theorem card_diffFamilyLe_le (t : ℕ) (𝓜 : Finset (Finset ι)) :
       _ ≤ #𝓜 * (#𝓜 + 1) ^ t * (#𝓜 + 1) := Nat.mul_le_mul_right _ ih
       _ = #𝓜 * (#𝓜 + 1) ^ (t + 1) := by rw [mul_assoc, pow_succ]
 
-/-- Pulling a `≤ t`-difference of a restricted family `𝓝 ⊆ {S \ Y : S ∈ 𝓜}` back to a
-`≤ t`-difference `K ∈ 𝒟_{≤ t}(𝓜)` with `B = K \ Y` ([McGuire2026], Section 4). -/
+/-- Pulling a `t`-difference of a restricted family `𝓝 ⊆ {S \ Y : S ∈ 𝓜}` back to a
+`t`-difference `K ∈ 𝒟_t(𝓜)` with `B = K \ Y` ([McGuire2026], Section 4). -/
 theorem exists_mem_diffFamilyLe_sdiff_eq {t : ℕ} {𝓜 𝓝 : Finset (Finset ι)} {Y B : Finset ι}
     (hsub : 𝓝 ⊆ 𝓜.image (· \ Y)) (hB : B ∈ diffFamilyLe t 𝓝) :
     ∃ K ∈ diffFamilyLe t 𝓜, B = K \ Y := by
@@ -229,14 +235,14 @@ theorem exists_mem_diffFamilyLe_sdiff_eq {t : ℕ} {𝓜 𝓝 : Finset (Finset �
     mem_diffFamilyLe_iff.mpr ⟨i, hi, mem_diffFamily_iff.mpr ⟨hKne, S₀, S, hS₀, hS, rfl⟩⟩
   exact ⟨K, hK, heq⟩
 
-/-- **Definition 1** ([McGuire2026], Section 2.1): a distribution `ν` is `p`-smooth with respect to
-`t`-differences of `𝓜` if `Pr_{S ~ ν}[D ⊆ S] ≤ p` for every `D ∈ 𝒟_t(𝓜)`. -/
+/-- The smoothness condition for differences formed with exactly `t` subtractions. -/
 @[expose] def IsDiffSmooth (p : ℝ) (t : ℕ) (𝓜 : Finset (Finset ι))
     (ν : PMF (Finset ι)) : Prop :=
   ∀ D ∈ diffFamily t 𝓜, (ν.toOuterMeasure {S : Finset ι | D ⊆ S}).toReal ≤ p
 
-/-- **Definition 1** ([McGuire2026], Section 2.1): a distribution `ν` is `p`-smooth with respect to
-`≤ t`-differences of `𝓜` if `Pr_{S ~ ν}[D ⊆ S] ≤ p` for every `D ∈ 𝒟_{≤ t}(𝓜)`. -/
+/-- **Definition 1** ([McGuire2026], Section 2.1, p. 3). For a distribution `ν` on `𝓜`,
+`p`-smoothness with respect to `t`-differences means `Pr_{S ~ ν}[D ⊆ S] ≤ p` for every
+`D ∈ 𝒟_t(𝓜)`. The lemmas state support and parameter bounds separately. -/
 @[expose] def IsDiffSmoothLe (p : ℝ) (t : ℕ) (𝓜 : Finset (Finset ι))
     (ν : PMF (Finset ι)) : Prop :=
   ∀ D ∈ diffFamilyLe t 𝓜, (ν.toOuterMeasure {S : Finset ι | D ⊆ S}).toReal ≤ p
@@ -432,15 +438,15 @@ private theorem toOuterMeasure_pi_fin_succ_toReal {α : Type*} [Fintype α]
   rw [ENNReal.toReal_mul, PMF.toOuterMeasure_map_apply]
   rfl
 
-/-- **McGuire Lemma 3** ([McGuire2026], Section 3): if `ν` is supported on `𝓜` and is `p`-smooth
-with respect to `≤ k`-differences of `𝓜`, then for any `m ≥ 1`, `t, r ≥ 0` with `t + m - 1 ≤ k`,
-and any `D ∈ 𝒟_t(𝓜)`,
-`Pr_{A ~ ν^m}[D ⊆ Z_r(A)] ≤ Pr[Bin(m, p) ≥ r]`. -/
+/-- **McGuire Lemma 3** ([McGuire2026], Section 3, pp. 4–5). Suppose `ν` is supported on
+`𝓜` and is `p`-smooth with respect to `k`-differences. For `m ≥ 1`, `t + m - 1 ≤ k`, and any
+`D ∈ 𝒟_t(𝓜)`, we have `Pr_{A ~ ν^m}[D ⊆ Z_r(A)] ≤ Pr[Bin(m, p) ≥ r]`.
+Here `k` and `t` correspond to the paper's `t` and `d`, respectively. -/
 theorem prob_subset_highMultiplicitySet_le_binomTail {n k : ℕ} {p : unitInterval}
     {𝓜 : Finset (Block n)} {ν : PMF (Block n)}
     (hsupp : ∀ S ∈ ν.support, S ∈ 𝓜) (hsmooth : IsDiffSmoothLe (p : ℝ) k 𝓜 ν) :
     ∀ {m t r : ℕ} (_hm : 1 ≤ m) (_hbound : t + m - 1 ≤ k) {D : Block n},
-      D ∈ diffFamily t 𝓜 →
+      D ∈ diffFamilyLe t 𝓜 →
       ((Probability.PMF.pi fun _ : Fin m => ν).toOuterMeasure
         {A : Fin m → Block n | D ⊆ highMultiplicitySet r A}).toReal ≤
         binomTail m p r := by
@@ -468,13 +474,13 @@ theorem prob_subset_highMultiplicitySet_le_binomTail {n k : ℕ} {p : unitInterv
           refine forall₂_congr fun σ _ => ?_
           by_cases hσ : σ ∈ A 0 <;> simp [hσ]
         rw [hev, ← _root_.PMF.toOuterMeasure_map_apply, Probability.PMF.pi_map_eval]
-        exact hsmooth D (subset_diffFamilyLe (by omega) 𝓜 hD)
+        exact hsmooth D (diffFamilyLe_mono (by omega) 𝓜 hD)
       | succ r'' =>
         have hempty : {A : Fin 1 → Block n | D ⊆ highMultiplicitySet (r'' + 2) A} = ∅ := by
           ext A
           simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
           intro hsub
-          obtain ⟨σ, hσ⟩ := nonempty_of_mem_diffFamily hD
+          obtain ⟨σ, hσ⟩ := nonempty_of_mem_diffFamilyLe hD
           have hge := mem_highMultiplicitySet.mp (hsub hσ)
           have hle : multiplicity A σ ≤ 1 := by
             rw [multiplicity_eq_sum, Fin.sum_univ_one]
@@ -492,7 +498,7 @@ theorem prob_subset_highMultiplicitySet_le_binomTail {n k : ℕ} {p : unitInterv
     | succ r' =>
       rw [toOuterMeasure_pi_fin_succ_toReal]
       set q := (ν.toOuterMeasure {S : Block n | D ⊆ S}).toReal
-      have hqp : q ≤ (p : ℝ) := hsmooth D (subset_diffFamilyLe (by omega) 𝓜 hD)
+      have hqp : q ≤ (p : ℝ) := hsmooth D (diffFamilyLe_mono (by omega) 𝓜 hD)
       have hbt : binomTail (m' + 1) p (r' + 1) ≤ binomTail (m' + 1) p r' :=
         binomTail_antitone_right (m' + 1) p (Nat.le_succ r')
       have hcombine :
@@ -526,8 +532,10 @@ theorem prob_subset_highMultiplicitySet_le_binomTail {n k : ℕ} {p : unitInterv
             exact (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
               (MeasureTheory.measure_mono hsub)).trans (ih (by omega) (by omega) hD)
           · rw [ite_eq_right hDA₀]
-            have hD' : D \ A₀ ∈ diffFamily (t + 1) 𝓜 :=
-              sdiff_mem_diffFamily_succ hD (hsupp A₀ hA₀) (Finset.sdiff_nonempty.mpr hDA₀)
+            have hD' : D \ A₀ ∈ diffFamilyLe (t + 1) 𝓜 := by
+              obtain ⟨i, hi, hDi⟩ := mem_diffFamilyLe_iff.mp hD
+              exact subset_diffFamilyLe (Nat.succ_le_succ hi) 𝓜
+                (sdiff_mem_diffFamily_succ hDi (hsupp A₀ hA₀) (Finset.sdiff_nonempty.mpr hDA₀))
             have hsub : {A' : Fin (m' + 1) → Block n |
                 Fin.cons A₀ A' ∈ {A | D ⊆ highMultiplicitySet (r' + 1) A}} ⊆
                 {A' | D \ A₀ ⊆ highMultiplicitySet (r' + 1) A'} := fun A' hA' σ hσ => by
@@ -622,7 +630,8 @@ private theorem prob_inducedFamily_union_ne_le {n k r : ℕ} (hk2 : 2 ≤ k)
               {A' | S \ A₀ ⊆ highMultiplicitySet r A'} := fun _ h => h.2
           exact (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
             (MeasureTheory.measure_mono hsub)).trans
-            (prob_subset_highMultiplicitySet_le_binomTail (p := p) hsupp hsmooth hm1 (by omega) hD)
+            (prob_subset_highMultiplicitySet_le_binomTail (p := p) hsupp hsmooth hm1
+              (t := 1) (by omega) (subset_diffFamilyLe le_rfl 𝓜 hD))
       exact Probability.PMF.toOuterMeasure_toReal_le_card_mul
         (Probability.PMF.pi fun _ : Fin m => ν) 𝓜
         (fun S => {A' | ¬ S ⊆ A₀ ∧ S \ A₀ ⊆ highMultiplicitySet r A'}) hcov hperS
@@ -656,7 +665,7 @@ private theorem prob_inducedFamily_union_ne_le {n k r : ℕ} (hk2 : 2 ≤ k)
 
 /-- **McGuire Lemma 4** ([McGuire2026], Section 3): for a nonempty family `𝓜` of nonempty blocks
 with `s = #𝓜`, `0 < p ≤ 1/2`, `k = ⌈12 p⁻¹ ln(16s)⌉`, `r = ⌈3kp/2⌉`, and a distribution `ν` on `𝓜`
-that is `p`-smooth with respect to `≤ k`-differences, there exist `A : Fin k → Block n` in
+that is `p`-smooth with respect to `k`-differences, there exist `A : Fin k → Block n` in
 `supp(ν)` whose high-multiplicity set `Z = Z_r(A)` satisfies:
 1. `𝓜[Z] = ∅`,
 2. `𝓜[Z ∪ A i] = 𝓜[A i]` for at least `7k / 8` indices `i : Fin k`,
@@ -715,7 +724,8 @@ theorem exists_tuple_good_highMultiplicitySet {n : ℕ} {𝓜 : Finset (Block n)
       (fun S hS =>
         (prob_subset_highMultiplicitySet_le_binomTail (p := pI) hsupp hsmooth'
           (m := k) (t := 0) (r := r) (by omega) (by omega)
-          (mem_diffFamily_zero.mpr ⟨hS, h𝓜pos S hS⟩)).trans (hbt_le le_rfl))
+          (subset_diffFamilyLe le_rfl 𝓜 (mem_diffFamily_zero.mpr ⟨hS, h𝓜pos S hS⟩))).trans
+          (hbt_le le_rfl))
     calc (π.toOuterMeasure {A | ∃ S ∈ 𝓜, S ⊆ highMultiplicitySet r A}).toReal
         ≤ (s : ℝ) * (16 * (s : ℝ))⁻¹ := hle
       _ = 1 / 16 := by field_simp [hspos.ne']
@@ -810,7 +820,7 @@ theorem exists_tuple_good_highMultiplicitySet {n : ℕ} {𝓜 : Finset (Block n)
 
 /-- **McGuire Lemma 1 (distribution form)** ([McGuire2026], Section 2.1 & 3): if `f` is a
 non-constant Boolean function, `0 < p ≤ 1/2`, `t = ⌈12 p⁻¹ ln(16 spar(f))⌉`, and `μ` is a
-`p`-smooth distribution on `𝓜(f)` with respect to `≤ t`-differences, then there exist an input
+`p`-smooth distribution on `𝓜(f)` with respect to `t`-differences, then there exist an input
 `xZ : BitString n` and a `(12p / 7)`-coordinate-smooth distribution `ρ` supported on `𝒲(f, xZ)`. -/
 theorem exists_coordSmooth_of_isDiffSmoothLe {n : ℕ} {f : BooleanFunction n}
     (hnc : ∃ x y, f x ≠ f y) {p : ℝ} (hp0 : 0 < p) (hp_half : p ≤ 1 / 2)
@@ -960,7 +970,7 @@ theorem exists_coordSmooth_of_isDiffSmoothLe {n : ℕ} {f : BooleanFunction n}
 
 /-- **McGuire Lemma 1 (`FMBS` bound)** ([McGuire2026], Section 2.1): if `f` is non-constant,
 `0 < p ≤ 1/2`, `t = ⌈12 p⁻¹ ln(16 spar(f))⌉`, and `μ` is `p`-smooth on `𝓜(f)` with respect to
-`≤ t`-differences, then `7 / (12p) ≤ FMBS(f)`. -/
+`t`-differences, then `7 / (12p) ≤ FMBS(f)`. -/
 theorem le_fmbs_of_isDiffSmoothLe {n : ℕ} {f : BooleanFunction n}
     (hnc : ∃ x y, f x ≠ f y) {p : ℝ} (hp0 : 0 < p) (hp_half : p ≤ 1 / 2)
     {μ : PMF (Block n)}
@@ -979,7 +989,7 @@ theorem le_fmbs_of_isDiffSmoothLe {n : ℕ} {f : BooleanFunction n}
 /-- **McGuire Lemma 2 (Popular difference lemma)** ([McGuire2026], Section 2.1): for every
 non-constant Boolean function `f : BooleanFunction n` with `b = FMBS(f)`, `s = spar(f)`, and
 `t = ⌈24 b ln(16 s)⌉`, and every distribution `μ` supported on `𝓜(f)`, there exists a short
-difference `B ∈ 𝒟_{≤ t}(𝓜(f))` with `Pr_{S ~ μ}[B ⊆ S] ≥ 1 / (2b)`. -/
+difference `B ∈ 𝒟_t(𝓜(f))` with `Pr_{S ~ μ}[B ⊆ S] ≥ 1 / (2b)`. -/
 theorem exists_popular_diff {n : ℕ} {f : BooleanFunction n} (hnc : ∃ x y, f x ≠ f y)
     {μ : PMF (Block n)}
     (hsupp : ∀ S ∈ μ.support, S ∈ nonemptyMonomialSupport fun x => bitVal ℝ (f x)) :

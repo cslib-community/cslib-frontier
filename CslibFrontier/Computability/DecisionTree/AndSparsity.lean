@@ -21,7 +21,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Dimension-free AND-decision tree depth from sparsity
 
-This module formalizes Section 4 and Section 1 of Sam McGuire's paper [McGuire2026]:
+This module formalizes Sections 1 and 4 of Sam McGuire's paper [McGuire2026]:
 
 * **Theorem 2** (`AndDecisionTree.complexity_le_of_fmbs_sparsity`): for every Boolean function
   `f : BooleanFunction n`,
@@ -32,7 +32,7 @@ This module formalizes Section 4 and Section 1 of Sam McGuire's paper [McGuire20
   `f : (ι → Bool) → Bool`:
   `DT_∧(f) ≤ 43200 · (log₂(spar(f) + 2))⁷` (and in natural-number `Nat.log` form,
   `DT_∧(f) ≤ 5529600 · (⌊log₂ spar(f)⌋ + 1)⁷`), with no dependence on `|ι|`.
-* **Quasipolynomial monomial `ℓ₁`-norm bound** ([McGuire2026], Section 2): combining Theorem 1 with
+* **Quasipolynomial monomial `ℓ₁`-norm bound** ([McGuire2026], Section 1): combining Theorem 1 with
   `‖f‖₁ ≤ 3 ^ DT_∧(f)` (`AndDecisionTree.monomialL1Norm_le_three_pow_complexity`) gives
   `‖f‖₁ ≤ 3 ^ (5529600 · (⌊log₂ spar(f)⌋ + 1)⁷)` and
   `‖f‖₁ ≤ 3 ^ (43200 · (log₂(spar(f) + 2))⁷)`.
@@ -45,7 +45,7 @@ lies in `Y ∪ S`. If no monomials remain live, Claim 1 (`apply_indicator_eq_con
 fixes `f(x) = f(1_Y)`. Otherwise, repeated applications of the popular difference lemma
 (`QueryComplexity.exists_popular_diff`, [McGuire2026], Lemma 2) build a nonempty list of blocks
 `B₁, …, B_N` (`Y_j = Y ∪ B₁ ∪ ⋯ ∪ B_j`) until no live monomials remain at `Y_N`. Each `B_j` arises
-as `K_j \ Y_{j-1}` for pairwise distinct `K_j ∈ 𝒟_{≤ t}(𝓜(f))`, bounding `N ≤ s (s + 1)^t`. The
+as `K_j \ Y_{j-1}` for pairwise distinct `K_j ∈ 𝒟_t(𝓜(f))`, bounding `N ≤ s (s + 1)^t`. The
 tree queries `Y_N`; on `1` it outputs `f(1_{Y_N})`, and on `0` it binary-searches (`≤ ⌈log₂ N⌉`
 queries) for the first failing block `B_j` and transitions to `(Y_{j-1}, insert B_j ℱ)`, reducing
 the live-monomial count by a `(1 - 1 / (2b))` factor.
@@ -59,13 +59,13 @@ the live-monomial count by a `(1 - 1 / (2b))` factor.
   (`Nat.log` form, for arbitrary finite domains).
 * `Cslib.AndDecisionTree.monomialL1Norm_le_three_pow_natLog_pow_seven_sparsity`,
   `Cslib.AndDecisionTree.monomialL1Norm_le_three_rpow_log_pow_seven_sparsity`:
-  quasipolynomial monomial `ℓ₁`-norm bounds ([McGuire2026], Section 2).
+  quasipolynomial monomial `ℓ₁`-norm bounds ([McGuire2026], Section 1).
 * `Cslib.AndDecisionTree.fractionalMonotoneBlockSensitivity_le_andDecisionTree_sq`:
   converse quadratic bound `FMBS(f) ≤ 32 · DT_∧(f)² + 4`.
 
 ## References
 
-* [S. McGuire, *Dimension-free log-rank for lifting AND-functions*][McGuire2026]
+* [S. McGuire, *Dimension-free log-rank and lifting for AND-functions*][McGuire2026]
 * [A. Knop, S. Lovett, S. McGuire, W. Yuan, *Log-rank and lifting for
   AND-functions*][KnopLovettMcGuireYuan2021b]
 -/
@@ -399,7 +399,7 @@ private theorem card_liveMonomials_mono_Y (f : BooleanFunction n) {Y Y' : Block 
 
 /-- One step inside a round ([McGuire2026], Section 4): if `liveMonomials f Y ℱ` is nonempty,
 Lemma 2 produces a nonempty block `B` disjoint from `Y`, witnessed as `B = K \ Y` for some
-`K ∈ 𝒟_{≤ t}(𝓜(f))`, that kills at least a `1 / (2b)` fraction of live monomials. -/
+`K ∈ 𝒟_t(𝓜(f))`, that kills at least a `1 / (2b)` fraction of live monomials. -/
 private theorem exists_round_step (f : BooleanFunction n) (Y : Block n) (ℱ : Finset (Block n))
     (hL : (liveMonomials f Y ℱ).Nonempty) :
     let b := fractionalMonotoneBlockSensitivity f
@@ -496,7 +496,7 @@ private theorem exists_round_step (f : BooleanFunction n) (Y : Block n) (ℱ : F
   exact ⟨B, K, hBne, hBdisj, hKmem, hBK, hle_real, hlt_nat⟩
 
 /-- Full round block-list construction ([McGuire2026], Section 4): builds `Bs = [B₁, …, B_N]` with
-pairwise distinct witnesses `Ks` in `𝒟_{≤ t}(𝓜(f))` (so `N ≤ s (s + 1)^t`) until no live
+pairwise distinct witnesses `Ks` in `𝒟_t(𝓜(f))` (so `N ≤ s (s + 1)^t`) until no live
 monomials remain at `Y ∪ listUnion Bs`, and every prefix failure shrinks the live count by
 `(1 - 1 / (2b))`. -/
 private theorem exists_round_blocks (f : BooleanFunction n) (ℱ : Finset (Block n)) :
@@ -938,7 +938,7 @@ theorem complexity_le_natLog_pow_seven_sparsity {ι : Type*} [Fintype ι] [Decid
           ring
   exact_mod_cast hreal
 
-/-- **Quasipolynomial monomial `ℓ₁`-norm bound (`Nat.log` form)** ([McGuire2026], Section 2):
+/-- **Quasipolynomial monomial `ℓ₁`-norm bound (`Nat.log` form)** ([McGuire2026], Section 1):
 every Boolean function `f : (ι → Bool) → Bool` has
 `‖f‖₁ ≤ 3 ^ (5529600 · (⌊log₂ spar(f)⌋ + 1)⁷)`. -/
 theorem monomialL1Norm_le_three_pow_natLog_pow_seven_sparsity {ι : Type*} [Fintype ι]
@@ -948,7 +948,7 @@ theorem monomialL1Norm_le_three_pow_natLog_pow_seven_sparsity {ι : Type*} [Fint
   (monomialL1Norm_le_three_pow_complexity f).trans
     (pow_le_pow_right₀ (by norm_num) (complexity_le_natLog_pow_seven_sparsity f))
 
-/-- **Quasipolynomial monomial `ℓ₁`-norm bound (real `log₂` form)** ([McGuire2026], Section 2):
+/-- **Quasipolynomial monomial `ℓ₁`-norm bound (real `log₂` form)** ([McGuire2026], Section 1):
 every Boolean function `f : (ι → Bool) → Bool` has
 `‖f‖₁ ≤ 3 ^ (43200 · (log₂(spar(f) + 2))⁷)`. -/
 theorem monomialL1Norm_le_three_rpow_log_pow_seven_sparsity {ι : Type*} [Fintype ι]
