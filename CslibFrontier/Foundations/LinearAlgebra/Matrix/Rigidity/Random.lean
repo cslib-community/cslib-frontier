@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
+public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Finite
@@ -251,6 +252,12 @@ private theorem card_matrix_eq_pow :
     Fintype.card (Matrix m n K) = Fintype.card K ^ (Fintype.card m * Fintype.card n) := by
   change Fintype.card (m → n → K) = _
   rw [Fintype.card_fun, Fintype.card_fun, ← pow_mul, mul_comm]
+
+/-- At least a quarter of the square matrices over every finite field are invertible. -/
+theorem card_matrix_le_four_mul_card_GL (k : ℕ) :
+    Fintype.card (Matrix (Fin k) (Fin k) K) ≤ 4 * Nat.card (GL (Fin k) K) := by
+  rw [card_matrix_eq_pow, Fintype.card_fin, pow_mul, card_GL_field]
+  exact pow_mul_le_four_mul_prod_sub Fintype.one_lt_card k
 
 /-- Counting step for finite-field rigidity bounds: over a finite field `K` of size `q`, fewer than
 `4 q ^ (|m| |n| - (|m| - r) (|n| - r))` of the `q ^ (|m| |n|)` matrices of size `m × n` have rank
