@@ -108,7 +108,10 @@ enc_structure encParams : Params where
 enc_structure encCall (encT : T ↪ List Bool) : Call T where
   params : encParams, net : (DescribedNetwork.encDescribed (VertexDesc.enc encT))
 
-/-- The encoding of a frame: the cursor state and the accumulator, in binary. -/
+/-- The encoding of a frame: the optional cursor state framed via
+`encSilentOption ChildCursor.encState` (with `node`, `point`, and `group` in unary and `exps` in
+binary) paired with the accumulator's binary coefficient lists
+(`ChildCursor.encAcc (encList encNat)`). -/
 enc_structure encFrame : Frame where
   cursor : (encSilentOption ChildCursor.encState), acc : (ChildCursor.encAcc (encList encNat))
 
