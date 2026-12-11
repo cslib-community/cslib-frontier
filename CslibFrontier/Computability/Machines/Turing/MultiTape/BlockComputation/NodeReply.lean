@@ -26,6 +26,7 @@ namespace Turing.MultiTapePTM.BlockComputation.NodeReply
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 open Cslib.TreeEval.Ary.Packed
+open scoped RawController
 
 variable {k s : ℕ} {Q : Type}
 
@@ -41,8 +42,8 @@ abbrev Args := ImplicitPath.WalkArgs × InitialVector.Args
   fun (address, (limit, m, r)) =>
     let tag := ImplicitNode.classify k address
     if tag = 1 then
-      if r ≤ limit.size then (1, InitialVector.values M e (limit, m, r)) else (0, [])
-    else (tag, [])
+      if r ≤ limit.size then ⟨1, InitialVector.values M e (limit, m, r)⟩ else ⟨0, []⟩
+    else ⟨tag, []⟩
 
 /-- Classification and paid leaf construction are native in actual encoded-argument space. -/
 theorem reply_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :

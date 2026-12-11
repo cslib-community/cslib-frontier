@@ -89,17 +89,17 @@ open ComputableInO
 
 /-- The solution of a base problem: no step or one step. -/
 @[expose] def baseSol (a : Prob) : Sol :=
-  if a.steps = 0 then (a.win, []) else ((wstep a.desc a.win).1, (wstep a.desc a.win).2.toList)
+  if a.steps = 0 then ⟨a.win, []⟩ else ⟨(wstep a.desc a.win).1, (wstep a.desc a.win).2.toList⟩
 
 /-- The windowed simulation as a divide-and-conquer recursion. -/
 @[expose] def simDC : DivConq Prob Sol Saved where
   isBase := fun a => decide (a.steps ≤ 1)
   base := baseSol
   left := fun a => ⟨a.desc, firstHalf a.steps, extract (firstHalf a.steps) a.win⟩
-  mid := fun (a, w₁, o₁) =>
-    (⟨a.desc, a.steps / 2, extract (a.steps / 2) (restore (firstHalf a.steps) a.win w₁)⟩,
-      ⟨a.steps / 2, restore (firstHalf a.steps) a.win w₁, o₁⟩)
-  join := fun (s, w₂, o₂) => (restore s.steps s.win w₂, s.out ++ o₂)
+  mid := fun (a, s₁) =>
+    (⟨a.desc, a.steps / 2, extract (a.steps / 2) (restore (firstHalf a.steps) a.win s₁.win)⟩,
+      ⟨a.steps / 2, restore (firstHalf a.steps) a.win s₁.win, s₁.out⟩)
+  join := fun (s, s₂) => ⟨restore s.steps s.win s₂.win, s.out ++ s₂.out⟩
 
 /-! ### The parts -/
 
@@ -131,8 +131,8 @@ private lemma length_dw_le (a : Prob) :
 /-- Base problems: no step, or one windowed step. -/
 lemma base_inO : ComputableInO simDC.base eProb eSol Tb Tb := by
   have hstep := wstep_inO.comp (eProb_desc_inO.prod eProb_win_inO)
-  have hlive := hstep.fst'.prod hstep.snd'.optionToList'
-  have hidle := eProb_win_inO.prod (const (encMid := encList encUnary) [])
+  have hlive := eSol_mk_inO hstep.fst' hstep.snd'.optionToList'
+  have hidle := eSol_mk_inO eProb_win_inO (const (encMid := encList encUnary) [])
   refine ((((by degree : ComputableInDegree (fun n : ℕ => decide (n = 0))
     encUnary encBool 1 0).inO_one.comp_linear eProb_steps_inO).ite hidle
     hlive).mono 8 (fun a => ?_) (fun a => ?_)).of_enc_eq fun a => ?_
@@ -146,7 +146,7 @@ lemma base_inO : ComputableInO simDC.base eProb eSol Tb Tb := by
     split_ifs <;> simp_all
 
 /-- The time and space of the first subproblem. -/
-@[expose] def Tl (a : Prob) : ℕ := (a.win.2.length + 1) * ((eProb a).length + 1)
+@[expose] def Tl (a : Prob) : ℕ := (a.win.tapes.length + 1) * ((eProb a).length + 1)
 
 /-- The first subproblem: the first half of the steps on the cut windows. -/
 lemma left_inO : ComputableInO simDC.left eProb eProb Tl Tl := by
@@ -157,21 +157,21 @@ lemma left_inO : ComputableInO simDC.left eProb eProb Tl Tl := by
   all_goals
     have h₁ : (encProd encUnary eWin (firstHalf a.steps, a.win)).length ≤ (eProb a).length := by
       enc_len [length_eProb, firstHalf]
-    have h₂ := Nat.mul_le_mul_left (a.win.2.length + 1) (Nat.add_le_add_right h₁ 1)
-    have h₃ : (eProb a).length + 1 ≤ (a.win.2.length + 1) * ((eProb a).length + 1) :=
+    have h₂ := Nat.mul_le_mul_left (a.win.tapes.length + 1) (Nat.add_le_add_right h₁ 1)
+    have h₃ : (eProb a).length + 1 ≤ (a.win.tapes.length + 1) * ((eProb a).length + 1) :=
       Nat.le_mul_of_pos_left _ (by omega)
     simp only [Function.comp_apply, Tl] at *
     omega
 
 private lemma length_restore_tapes_le (r : ℕ) (o i : Win) :
-    (restore r o i).2.length ≤ o.2.length := by
+    (restore r o i).tapes.length ≤ o.tapes.length := by
   simp only [restore, List.length_zipWith]; omega
 
 /-- The time and space of the middle part: the windows after the first half are pasted back. -/
 @[expose] def Tm : Prob × Sol → ℕ
-  | p@(a, w₁, _) =>
-    (a.win.2.length + 1) *
-      ((encProd eProb eSol p).length + (eWin (restore (firstHalf a.steps) a.win w₁)).length + 1)
+  | p@(a, s₁) =>
+    (a.win.tapes.length + 1) *
+      ((encProd eProb eSol p).length + (eWin (restore (firstHalf a.steps) a.win s₁.win)).length + 1)
 
 /-- The second subproblem and the saved data: the windows after the first half are pasted
 back and cut again for the second half. -/
@@ -180,8 +180,8 @@ lemma mid_inO :
   have hd := eProb_desc_inO.comp_linear (fst eProb eSol)
   have hn := eProb_steps_inO.comp_linear (fst eProb eSol)
   have hw := eProb_win_inO.comp_linear (fst eProb eSol)
-  have hw1 := (fst eWin (encList encUnary)).comp_linear (snd eProb eSol)
-  have ho1 := (snd eWin (encList encUnary)).comp_linear (snd eProb eSol)
+  have hw1 := eSol_win_inO.comp_linear (snd eProb eSol)
+  have ho1 := eSol_out_inO.comp_linear (snd eProb eSol)
   have hfh := firstHalf_inO.comp_linear hn
   have hres := restore_inO.comp (hfh.prod (hw.prod hw1))
   have hh := ((computableInO_unary_div_const one_le_two).mono 1 (fun n => by simp)
@@ -190,31 +190,31 @@ lemma mid_inO :
   refine (((eProb_mk_inO hd hh hex).prod (eSaved_mk_inO hh hres ho1)).mono 16 (fun p => ?_)
     (fun p => ?_)).of_enc_eq fun p => rfl
   all_goals
-    obtain ⟨⟨d, n, w⟩, w₁', o₁⟩ := p
+    obtain ⟨⟨d, n, w⟩, ⟨w₁', o₁⟩⟩ := p
     have h₁ : (encProd encUnary (encProd eWin eWin) (firstHalf n, w, w₁')).length ≤
-        (encProd eProb eSol (⟨d, n, w⟩, w₁', o₁)).length := by
-      enc_len [eProb_apply, eProbFields, firstHalf]
+        (encProd eProb eSol (⟨d, n, w⟩, ⟨w₁', o₁⟩)).length := by
+      enc_len [eProb_apply, eProbFields, eSol_apply, eSolFields, firstHalf]
     have h₂ : (encProd encUnary eWin (n / 2, restore (firstHalf n) w w₁')).length ≤
-        (encProd eProb eSol (⟨d, n, w⟩, w₁', o₁)).length +
+        (encProd eProb eSol (⟨d, n, w⟩, ⟨w₁', o₁⟩)).length +
           (eWin (restore (firstHalf n) w w₁')).length := by
-      enc_len [eProb_apply, eProbFields]
+      enc_len [eProb_apply, eProbFields, eSol_apply, eSolFields]
     have h₃ := length_restore_tapes_le (firstHalf n) w w₁'
-    have h₄ : ((restore (firstHalf n) w w₁').2.length + 1) *
+    have h₄ : ((restore (firstHalf n) w w₁').tapes.length + 1) *
         ((encProd encUnary eWin (n / 2, restore (firstHalf n) w w₁')).length + 1) ≤
-        Tm (⟨d, n, w⟩, w₁', o₁) :=
+        Tm (⟨d, n, w⟩, ⟨w₁', o₁⟩) :=
       Nat.mul_le_mul (Nat.add_le_add_right h₃ 1) (Nat.add_le_add_right h₂ 1)
-    have h₅ : (w.2.length + 1) * ((encProd encUnary (encProd eWin eWin)
-        (firstHalf n, w, w₁')).length + 1) ≤ Tm (⟨d, n, w⟩, w₁', o₁) :=
+    have h₅ : (w.tapes.length + 1) * ((encProd encUnary (encProd eWin eWin)
+        (firstHalf n, w, w₁')).length + 1) ≤ Tm (⟨d, n, w⟩, ⟨w₁', o₁⟩) :=
       (Nat.mul_le_mul_left _ (Nat.add_le_add_right h₁ 1)).trans (Nat.mul_le_mul_left _ (by omega))
-    have h₆ : (encProd eProb eSol (⟨d, n, w⟩, w₁', o₁)).length +
-        (eWin (restore (firstHalf n) w w₁')).length + 1 ≤ Tm (⟨d, n, w⟩, w₁', o₁) :=
+    have h₆ : (encProd eProb eSol (⟨d, n, w⟩, ⟨w₁', o₁⟩)).length +
+        (eWin (restore (firstHalf n) w w₁')).length + 1 ≤ Tm (⟨d, n, w⟩, ⟨w₁', o₁⟩) :=
       Nat.le_mul_of_pos_left _ (by omega)
     simp only [Function.comp_apply] at *
     omega
 
 /-- The time and space of the combination. -/
 @[expose] def Tj : Saved × Sol → ℕ
-  | q@(s, _) => (s.win.2.length + 1) * ((encProd eSaved eSol q).length + 1)
+  | q@(s, _) => (s.win.tapes.length + 1) * ((encProd eSaved eSol q).length + 1)
 
 /-- The combination: the windows after the second half are pasted back and the emitted symbols
 concatenated. -/
@@ -223,19 +223,19 @@ lemma join_inO : ComputableInO simDC.join (encProd eSaved eSol) eSol Tj Tj := by
   have hr := eSaved_steps_inO.comp_linear hs
   have hw1 := eSaved_win_inO.comp_linear hs
   have ho1 := eSaved_out_inO.comp_linear hs
-  have hw2 := (fst eWin (encList encUnary)).comp_linear (snd eSaved eSol)
-  have ho2 := (snd eWin (encList encUnary)).comp_linear (snd eSaved eSol)
+  have hw2 := eSol_win_inO.comp_linear (snd eSaved eSol)
+  have ho2 := eSol_out_inO.comp_linear (snd eSaved eSol)
   have hres := restore_inO.comp (hr.prod (hw1.prod hw2))
   have happ := ho1.listAppend' ho2
-  refine ((hres.prod happ).mono 8 (fun q => ?_) (fun q => ?_)).of_enc_eq fun q => rfl
+  refine ((eSol_mk_inO hres happ).mono 8 (fun q => ?_) (fun q => ?_)).of_enc_eq fun q => rfl
   all_goals
-    obtain ⟨⟨r, w₁, o₁⟩, w₂', o₂⟩ := q
+    obtain ⟨⟨r, w₁, o₁⟩, ⟨w₂', o₂⟩⟩ := q
     have h₁ : (encProd encUnary (encProd eWin eWin) (r, w₁, w₂')).length ≤
-        (encProd eSaved eSol (⟨r, w₁, o₁⟩, w₂', o₂)).length := by
-      enc_len [eSaved_apply, eSavedFields]
-    have h₂ := Nat.mul_le_mul_left (w₁.2.length + 1) (Nat.add_le_add_right h₁ 1)
-    have h₃ : (encProd eSaved eSol (⟨r, w₁, o₁⟩, w₂', o₂)).length + 1 ≤
-        Tj (⟨r, w₁, o₁⟩, w₂', o₂) := Nat.le_mul_of_pos_left _ (by omega)
+        (encProd eSaved eSol (⟨r, w₁, o₁⟩, ⟨w₂', o₂⟩)).length := by
+      enc_len [eSaved_apply, eSavedFields, eSol_apply, eSolFields]
+    have h₂ := Nat.mul_le_mul_left (w₁.tapes.length + 1) (Nat.add_le_add_right h₁ 1)
+    have h₃ : (encProd eSaved eSol (⟨r, w₁, o₁⟩, ⟨w₂', o₂⟩)).length + 1 ≤
+        Tj (⟨r, w₁, o₁⟩, ⟨w₂', o₂⟩) := Nat.le_mul_of_pos_left _ (by omega)
     simp only [Function.comp_apply, Tj] at *
     omega
 
@@ -295,8 +295,8 @@ private lemma baseCost_le {d : Desc} {B n : ℕ} {w : Win} (hDB : descLen d ≤ 
     Nat.pow_le_pow_right (by omega) (by omega)
   have hE := length_eProb ⟨d, n, w⟩
   have hS : (eSol (sim d n w)).length =
-      2 * (eWin (sim d n w).1).length + 1 + (encList encUnary (sim d n w).2).length :=
-    length_encProd ..
+      2 * (eWin (sim d n w).win).length + 1 + (encList encUnary (sim d n w).out).length := by
+    simp only [eSol_apply, eSolFields, length_encProd]
   unfold baseCost costA Tb
   rw [simDC_base_eq hn]
   have h83 : (83 * (descLen d + B + 2) ^ 2) ^ 3 = 571787 * (descLen d + B + 2) ^ 6 := by ring
@@ -312,24 +312,24 @@ private lemma nodeCost_le {d : Desc} {B n : ℕ} {w : Win} (hDB : descLen d ≤ 
     (hw : WInv (descLen d) B 0 (2 * n + 1) w) :
     nodeCost ⟨d, n, w⟩ (sim d (firstHalf n) (extract (firstHalf n) w))
       (sim d (n / 2) (extract (n / 2)
-        (restore (firstHalf n) w (sim d (firstHalf n) (extract (firstHalf n) w)).1))) ≤
+        (restore (firstHalf n) w (sim d (firstHalf n) (extract (firstHalf n) w)).win))) ≤
       costA (descLen d) B * (n + 1) := by
   have hfh : firstHalf n + n / 2 = n := by unfold firstHalf; omega
   set b₁ := sim d (firstHalf n) (extract (firstHalf n) w) with hb₁
-  set w₁ := restore (firstHalf n) w b₁.1 with hw₁
+  set w₁ := restore (firstHalf n) w b₁.win with hw₁
   set b₂ := sim d (n / 2) (extract (n / 2) w₁) with hb₂
   -- the bounds on the windows
   have iL := (hw.extract (firstHalf n)).mono (h' := 0) (L' := 2 * firstHalf n + 1) le_rfl
     (min_le_right _ _)
-  have ib₁ : WInv (descLen d) B 1 (2 * firstHalf n + 1 + 2 * firstHalf n) b₁.1 :=
+  have ib₁ : WInv (descLen d) B 1 (2 * firstHalf n + 1 + 2 * firstHalf n) b₁.win :=
     iL.sim hDB (firstHalf n)
   have iw₁ : WInv (descLen d) B 0 (2 * n + 1 + 2 * firstHalf n) w₁ :=
     hw.restore_sim hDB (firstHalf n) (firstHalf n)
   have iM := (iw₁.extract (n / 2)).mono (h' := 0) (L' := 2 * (n / 2) + 1) le_rfl
     (min_le_right _ _)
-  have ib₂ : WInv (descLen d) B 1 (2 * (n / 2) + 1 + 2 * (n / 2)) b₂.1 := iM.sim hDB (n / 2)
+  have ib₂ : WInv (descLen d) B 1 (2 * (n / 2) + 1 + 2 * (n / 2)) b₂.win := iM.sim hDB (n / 2)
   have iJ : WInv (descLen d) B 0 (2 * n + 1 + 2 * firstHalf n + 2 * (n / 2))
-      (restore (n / 2) w₁ b₂.1) := iw₁.restore_sim hDB (n / 2) (n / 2)
+      (restore (n / 2) w₁ b₂.win) := iw₁.restore_sim hDB (n / 2) (n / 2)
   -- their sizes
   obtain ⟨hZ, hZ'⟩ := winBound_node (descLen d) B n
   have sw := length_eWin_le (hw.mono (h' := 1) (L' := 4 * n + 1) (by omega) (by omega))
@@ -339,9 +339,9 @@ private lemma nodeCost_le {d : Desc} {B n : ℕ} {w : Win} (hDB : descLen d ≤ 
   have sM := length_eWin_le (iM.mono (h' := 1) (L' := 4 * n + 1) (by omega) (by omega))
   have sb₂ := length_eWin_le (ib₂.mono (h' := 1) (L' := 4 * n + 1) (by omega) (by omega))
   have sJ := length_eWin_le (iJ.mono (h' := 1) (L' := 4 * n + 1) (by omega) (by omega))
-  have o₁ : (encList encUnary b₁.2).length ≤ firstHalf n * (2 * descLen d + 1) :=
+  have o₁ : (encList encUnary b₁.out).length ≤ firstHalf n * (2 * descLen d + 1) :=
     length_encList_sim_out_le d (firstHalf n) (extract (firstHalf n) w)
-  have o₂ : (encList encUnary b₂.2).length ≤ n / 2 * (2 * descLen d + 1) :=
+  have o₂ : (encList encUnary b₂.out).length ≤ n / 2 * (2 * descLen d + 1) :=
     length_encList_sim_out_le d (n / 2) (extract (n / 2) w₁)
   have o₁₂ : firstHalf n * (2 * descLen d + 1) + n / 2 * (2 * descLen d + 1) =
       n * (2 * descLen d + 1) := by rw [← Nat.add_mul, hfh]
@@ -350,14 +350,14 @@ private lemma nodeCost_le {d : Desc} {B n : ℕ} {w : Win} (hDB : descLen d ≤ 
   have hA : (eProb ⟨d, n, w⟩).length ≤ 5 * Z + 2 := by simp only [length_eProb]; omega
   have hLp : (eProb (simDC.left ⟨d, n, w⟩)).length ≤ 5 * Z + 2 := by
     simp only [simDC, length_eProb, firstHalf] at sL ⊢; omega
-  have hB₁ : (eSol b₁).length ≤ 3 * Z + 1 := by enc_len at sb₁ ⊢
+  have hB₁ : (eSol b₁).length ≤ 3 * Z + 1 := by enc_len [eSol_apply, eSolFields] at sb₁ ⊢
   have hMp : (eProb (simDC.mid (⟨d, n, w⟩, b₁)).1).length ≤ 5 * Z + 2 := by
     simp only [simDC, ← hw₁, length_eProb]; omega
   have hS : (eSaved (simDC.mid (⟨d, n, w⟩, b₁)).2).length ≤ 4 * Z + 2 := by
     enc_len [simDC, ← hw₁, eSaved_apply, eSavedFields] at sw₁ ⊢
-  have hB₂ : (eSol b₂).length ≤ 3 * Z + 1 := by enc_len at sb₂ ⊢
+  have hB₂ : (eSol b₂).length ≤ 3 * Z + 1 := by enc_len [eSol_apply, eSolFields] at sb₂ ⊢
   have hJs : (eSol (simDC.join ((simDC.mid (⟨d, n, w⟩, b₁)).2, b₂))).length ≤ 3 * Z + 1 := by
-    enc_len [simDC, ← hw₁, encList_append] at sJ ⊢
+    enc_len [simDC, ← hw₁, eSol_apply, eSolFields, encList_append] at sJ ⊢
   -- the products
   have hk := hw.tapes
   have hk₁ := iw₁.tapes
@@ -369,7 +369,7 @@ private lemma nodeCost_le {d : Desc} {B n : ℕ} {w : Win} (hDB : descLen d ≤ 
     refine hP (m := (encProd eProb eSol (⟨d, n, w⟩, b₁)).length + (eWin w₁).length + 1) hk ?_
     enc_len at hB₁ sw₁ ⊢
   have hTj : Tj ((simDC.mid (⟨d, n, w⟩, b₁)).2, b₂) ≤ 11 * ((descLen d + 2) * (Z + 1)) := by
-    refine hP (k := w₁.2.length)
+    refine hP (k := w₁.tapes.length)
       (m := (encProd eSaved eSol ((simDC.mid (⟨d, n, w⟩, b₁)).2, b₂)).length + 1) hk₁ ?_
     enc_len at hB₂ ⊢
   have hZP : Z + 1 ≤ (descLen d + 2) * (Z + 1) := Nat.le_mul_of_pos_left _ (by omega)
@@ -434,14 +434,14 @@ namespace Turing.MultiTapeTM.Universal
 open Windowed ComputableInO
 
 /-- The output of the universal function from the result of the windowed simulation. -/
-private lemma post_inO : ComputableInO (fun s : Sol => (s.2, s.1.1.isNone)) eSol eOut
+private lemma post_inO : ComputableInO (fun s : Sol => (s.out, s.win.state.isNone)) eSol eOut
     (fun s => (eSol s).length) (fun s => (eSol s).length) := by
-  have hst := (fst eSym (encList eTape)).comp_linear (fst eWin (encList encUnary))
+  have hst := eWin_state_inO.comp_linear eSol_win_inO
   have hnone := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
     (fun b : Bool => !b)).inO_one.comp_linear
       ((ComputableInDegree.isSome encUnary).inO_one.comp_linear hst)
-  exact (((snd eWin (encList encUnary)).prod hnone).mono 2 (fun s => by dsimp only [eSol]; omega)
-    (fun s => by dsimp only [eSol]; omega)).of_enc_eq fun ⟨⟨st, ts⟩, o⟩ => by cases st <;> rfl
+  exact ((eSol_out_inO.prod hnone).mono 2 (fun s => by omega)
+    (fun s => by omega)).of_enc_eq fun ⟨⟨st, ts⟩, o⟩ => by cases st <;> rfl
 
 private lemma length_encNat_le_log (t : ℕ) : (encNat t).length ≤ Nat.log 2 (t + 1) + 1 := by
   have h := Nat.le_log_of_pow_le (b := 2) (by norm_num)

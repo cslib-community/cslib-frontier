@@ -383,7 +383,7 @@ private theorem value_of_regs_map {m n β : ℕ} {x : Data m} {y : Data n}
 private theorem value_oversampleIn_lt {d a w₂ : ℕ} {x : Data (oversampleRegs d a)}
     (hin : Bounded (radix w₂) x (oversampleIn d a)) :
     value (radix w₂) x (oversampleIn d a) < radix w₂ ^ d := by
-  have h := Nat.ofDigits_lt_base_pow_length_of_pos (Nat.two_pow_pos (w₂ / 2))
+  have h := Nat.ofDigits_lt_base_pow_length_of_pos
     ((oversampleIn d a).map x.regs) (List.forall_mem_map.mpr hin)
   simpa [value, List.length_map, List.length_ofFn, radix] using h
 
@@ -1154,7 +1154,7 @@ private theorem sampleDigitsCode_spec {n w L : ℕ} (hw : 2 ≤ w) (boundReg : F
       obtain ⟨z₂, hz₂, rfl⟩ := hy
       obtain ⟨_, h2b, _, h2f⟩ := hsupTail ⟨k.val, hlt⟩ z₂ hz₂
       have hlt_tail : value β z₂.1 rs < β ^ rs.length := by
-        simpa [value] using Nat.ofDigits_lt_base_pow_length_of_pos hβ (rs.map z₂.1.regs)
+        simpa [value] using Nat.ofDigits_lt_base_pow_length_of_pos (rs.map z₂.1.regs)
           (List.forall_mem_map.mpr h2b)
       have hlt_all : k.val + β * value β z₂.1 rs < β ^ (rs.length + 1) := by
         rw [pow_succ']
@@ -1241,7 +1241,7 @@ private theorem oversampleTrialCode_spec {d a w₂ b L : ℕ} {baseMem : ℕ →
     supp_cases hz₂
     obtain ⟨hinv', hdmap, hob, hov, hdle, hdiff⟩ := (hchk z₁.1 hk).choose_spec.2
     have hlt : value β z₁.1 (osDraw d a) < β ^ K := by
-      have h := Nat.ofDigits_lt_base_pow_length_of_pos hβ ((osDraw d a).map z₁.1.regs)
+      have h := Nat.ofDigits_lt_base_pow_length_of_pos ((osDraw d a).map z₁.1.regs)
         (List.forall_mem_map.mpr hk.2)
       simpa [value, hlen] using h
     have hov_eq : (drawObs d a w₂ (hchk z₁.1 hk).choose).val = value β z₁.1 (osDraw d a) := by
