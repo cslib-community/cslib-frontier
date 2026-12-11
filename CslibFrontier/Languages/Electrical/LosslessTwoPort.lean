@@ -15,7 +15,7 @@ public import CslibFrontier.Languages.Electrical.Scattering
 
 On the imaginary axis `s = i ω`, a lossless netlist (`Cslib.Electrical.Netlist.isLC`) absorbs no
 average power at its ports: `Re Σ_k V_k conj(J_k) = 0` for every phasor port behaviour
-(`Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero`, the real part of the energy identity of
+(`Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero` of
 `CslibFrontier.Languages.Electrical.PhasorCircuit`). Two consequences:
 
 * **Feldtkeller's equation in power form** (`Netlist.PhasorPortBehavior.feldtkeller`). A lossless
@@ -38,7 +38,6 @@ the rational-function form of `S`, is not proved here (cslib-community/cslib-fro
 
 ## Main results
 
-* `Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_eq_zero`.
 * `Cslib.Electrical.Netlist.PhasorPortBehavior.feldtkeller`,
   `Cslib.Electrical.Netlist.PhasorPortBehavior.transducerGain_le`.
 * `Cslib.Electrical.Netlist.norm_mulVec_eq_of_isLC`.
@@ -62,19 +61,6 @@ namespace Netlist
 
 variable {c : Netlist} {n : ℕ} {ports : Fin n → Port}
 
-/-- On the imaginary axis a lossless netlist absorbs no average power at its ports:
-`Re Σ_k V_k conj(I_k) = 0` for every phasor port behaviour at `s = i ω`. -/
-theorem PhasorPortBehavior.re_sum_mul_conj_eq_zero (hc : c.isLC = true) {ω : ℝ}
-    {V J : Fin n → ℂ} (h : c.PhasorPortBehavior ports (ω * I) V J) :
-    (∑ k, V k * conj (J k)).re = 0 := by
-  obtain ⟨φ, i, hφ, hV⟩ := h
-  have := hφ.re_sum_port_mul_conj (isRLC_of_isLC hc)
-  rw [lossSum_withPorts_eq_zero hc] at this
-  simp only [mul_re, ofReal_re, I_re, mul_zero, ofReal_im, I_im, mul_one, sub_self,
-    zero_mul, add_zero] at this
-  rw [← this]
-  exact congrArg Complex.re (Finset.sum_congr rfl fun k _ => by rw [(hV k).1, (hV k).2])
-
 /-- **Feldtkeller's equation, in power form.** A lossless two-port at `s = i ω`, driven at port
 `0` by a source `E` with internal resistance `R_S` (`V₀ = E - R_S I₀`) and loaded at port `1` by
 `R_L` (`V₁ = -R_L I₁`), satisfies
@@ -88,7 +74,7 @@ theorem PhasorPortBehavior.feldtkeller (hc : c.isLC = true) {ports : Fin 2 → P
     {V J : Fin 2 → ℂ} (h : c.PhasorPortBehavior ports (ω * I) V J) {E : ℂ} {RS RL : ℝ}
     (hS : V 0 = E - RS * J 0) (hL : V 1 = -(RL * J 1)) :
     ‖E - 2 * RS * J 0‖ ^ 2 + 4 * RS * RL * ‖J 1‖ ^ 2 = ‖E‖ ^ 2 := by
-  have h0 := h.re_sum_mul_conj_eq_zero hc
+  have h0 := h.re_sum_mul_conj_eq_zero hc (by simp)
   rw [Fin.sum_univ_two, hS, hL] at h0
   simp only [Complex.sq_norm, normSq_apply, add_re, sub_re, mul_re, neg_re, conj_re, conj_im,
     ofReal_re, ofReal_im, sub_im, mul_im, neg_im, re_ofNat, im_ofNat] at h0 ⊢
@@ -125,10 +111,31 @@ theorem norm_mulVec_eq_of_isLC (hc : c.isLC = true) {ω z0 : ℝ} (hz0 : z0 ≠ 
     (hS : ∀ V J, SatisfiesScattering (z0 : ℂ) S V J → c.PhasorPortBehavior ports (ω * I) V J)
     (a : Fin n → ℂ) : ‖WithLp.toLp 2 (S *ᵥ a)‖ = ‖WithLp.toLp 2 a‖ := by
   obtain ⟨V, J, ha, hb⟩ := exists_add_smul_eq_sub_smul_eq (ofReal_ne_zero.2 hz0) S a
-  have h0 := (hS V J (by rw [SatisfiesScattering, ha, hb])).re_sum_mul_conj_eq_zero hc
+  have h0 := (hS V J (by rw [SatisfiesScattering, ha, hb])).re_sum_mul_conj_eq_zero hc (by simp)
   have e := norm_add_sq_sub_norm_sub_sq z0 V J
   rw [ha, hb, h0, mul_zero, sub_eq_zero] at e
   exact ((pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 e).symm
+
+/-! ### Witness -/
+
+/-- A matched `6 dB` attenuator, `S = [[0, 1/2], [1/2, 0]]`, sends `e₀` to a wave of norm `1/2`,
+so no lossless netlist has this scattering matrix, at any frequency and reference impedance. -/
+private example {c : Netlist} (hc : c.isLC = true) {ports : Fin 2 → Port} {ω z0 : ℝ}
+    (hz0 : z0 ≠ 0) :
+    ¬ ∀ V J, SatisfiesScattering (z0 : ℂ) !![0, 1 / 2; 1 / 2, 0] V J →
+      c.PhasorPortBehavior ports (ω * I) V J := by
+  intro hS
+  have h := norm_mulVec_eq_of_isLC hc hz0 hS ![1, 0]
+  have h1 : ‖WithLp.toLp 2 ((!![0, 1 / 2; 1 / 2, 0] : Matrix (Fin 2) (Fin 2) ℂ) *ᵥ ![1, 0])‖ ^ 2 =
+      1 / 4 := by
+    rw [EuclideanSpace.norm_sq_eq]
+    simp [Fin.sum_univ_two, mulVec, dotProduct]
+    norm_num
+  have h2 : ‖WithLp.toLp 2 (![1, 0] : Fin 2 → ℂ)‖ ^ 2 = 1 := by
+    rw [EuclideanSpace.norm_sq_eq]
+    simp [Fin.sum_univ_two]
+  rw [h] at h1
+  linarith
 
 end Netlist
 
