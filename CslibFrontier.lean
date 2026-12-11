@@ -818,6 +818,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.OneHotExpa
 public import CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerCorrect
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
+public import CslibFrontier.Probability.MatrixConcentration.SchattenTypeTwo
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRecut
 public import CslibFrontier.Algorithms.Lean.Assignment.Basic
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase1Setup
