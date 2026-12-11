@@ -56,8 +56,9 @@ specialization, and subsystem encapsulation consumers are tracked in `#8377`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.SubToken.ofActiveToken?_toActiveToken`,
   `SubToken.ofActiveToken?_ofDest`: `ActiveToken` and `ActiveToken.ofDest` bridge lemmas for
   `SubToken` and `WireDest`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.SubExitsWithin.of_mem_halted`,
-  `SubExitsWithin.step`: halted-node and single-step constructors for `SubExitsWithin`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.subExitsWithin_zero`,
+  `subExitsWithin_succ_of_mem_halted`, `subExitsWithin_succ_of_not_mem_halted`: zero-fuel
+  refutation and halted/live single-step `_iff` characterizations for opaque `SubExitsWithin`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.PushComponent.cascadeBounded_leaf`: zero-budget
   `CascadeBounded` witness for leaf components making no sub-calls.
 
@@ -164,36 +165,43 @@ def SubExitsWithin {Sub : Type} [DecidableEq Sub]
     (Inv : SubCompState sub → Prop) : ℕ → SubToken subSig → SubCompState sub → Prop :=
   SubExitsUntil sub Wsub (fun _ => false) Inv (fun _ _ => False)
 
-/-- A halted internal node exits immediately, preserving `Inv cs`. -/
-theorem SubExitsWithin.of_mem_halted {Sub : Type} [DecidableEq Sub]
+/-- Zero activation fuel never suffices for `SubExitsWithin`. -/
+@[simp] theorem subExitsWithin_zero {Sub : Type} [DecidableEq Sub]
     {extSig : PortSig} {subSig : Sub → PortSig}
-    {sub : (i : Sub) → PushComponent (subSig i)} {Wsub : SubWiring extSig subSig}
-    {Inv : SubCompState sub → Prop} {k : ℕ} {tok : SubToken subSig} {cs : SubCompState sub}
-    (h : tok.node ∈ cs.halted) (hInv : Inv cs) :
-    SubExitsWithin sub Wsub Inv (k + 1) tok cs := by
-  simp only [SubExitsWithin, SubExitsUntil, h, ↓reduceIte]
-  exact hInv
+    (sub : (i : Sub) → PushComponent (subSig i)) (Wsub : SubWiring extSig subSig)
+    (Inv : SubCompState sub → Prop) (tok : SubToken subSig) (cs : SubCompState sub) :
+    SubExitsWithin sub Wsub Inv 0 tok cs ↔ False :=
+  Iff.rfl
 
-/-- A live internal node exits or takes one `.toNode` hop within remaining budget `k`. -/
-theorem SubExitsWithin.step {Sub : Type} [DecidableEq Sub]
+/-- A halted internal node exits immediately at fuel `k + 1` iff `Inv cs` holds. -/
+theorem subExitsWithin_succ_of_mem_halted {Sub : Type} [DecidableEq Sub]
     {extSig : PortSig} {subSig : Sub → PortSig}
     {sub : (i : Sub) → PushComponent (subSig i)} {Wsub : SubWiring extSig subSig}
     {Inv : SubCompState sub → Prop} {k : ℕ} {tok : SubToken subSig} {cs : SubCompState sub}
-    (hh : tok.node ∉ cs.halted)
-    (h : ∀ out s',
-      (out, s') ∈ ((sub tok.node).handle tok.input (cs.node tok.node)).eval.support →
-      let cs' : SubCompState sub := { cs with node := Function.update cs.node tok.node s' }
-      match out with
-      | .yield => Inv cs'
-      | .halt => Inv { cs' with halted := insert tok.node cs'.halted }
-      | .emit p msg =>
-        match Wsub.fromSub tok.node p with
-        | .toEnv _ _ => Inv cs'
-        | .toNode dst q heq =>
-          SubExitsWithin sub Wsub Inv k ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs') :
-    SubExitsWithin sub Wsub Inv (k + 1) tok cs := by
+    (h : tok.node ∈ cs.halted) :
+    SubExitsWithin sub Wsub Inv (k + 1) tok cs ↔ Inv cs := by
+  simp only [SubExitsWithin, SubExitsUntil, h, ↓reduceIte]
+
+/-- A live internal node exits within `k + 1` activations iff every supported output exits
+preserving `Inv` or routes `.toNode` into `SubExitsWithin` with remaining budget `k`. -/
+theorem subExitsWithin_succ_of_not_mem_halted {Sub : Type} [DecidableEq Sub]
+    {extSig : PortSig} {subSig : Sub → PortSig}
+    {sub : (i : Sub) → PushComponent (subSig i)} {Wsub : SubWiring extSig subSig}
+    {Inv : SubCompState sub → Prop} {k : ℕ} {tok : SubToken subSig} {cs : SubCompState sub}
+    (hh : tok.node ∉ cs.halted) :
+    SubExitsWithin sub Wsub Inv (k + 1) tok cs ↔
+      ∀ out s',
+        (out, s') ∈ ((sub tok.node).handle tok.input (cs.node tok.node)).eval.support →
+        let cs' : SubCompState sub := { cs with node := Function.update cs.node tok.node s' }
+        match out with
+        | .yield => Inv cs'
+        | .halt => Inv { cs' with halted := insert tok.node cs'.halted }
+        | .emit p msg =>
+          match Wsub.fromSub tok.node p with
+          | .toEnv _ _ => Inv cs'
+          | .toNode dst q heq =>
+            SubExitsWithin sub Wsub Inv k ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs' := by
   simp only [SubExitsWithin, SubExitsUntil, hh, Bool.false_eq_true, ↓reduceIte]
-  exact h
 
 end SubsystemBoundary
 
@@ -246,8 +254,8 @@ theorem PushComponent.cascadeBounded_leaf {sig : PortSig} (C : PushComponent sig
   ⟨fun _ _ => True, fun _ _ => trivial, fun _ _ => trivial⟩
 
 /-- Internal subsystem wiring respects `rank` and `specs`: every `.toNode` edge from a sub-call
-port targets a strictly lower-ranked trigger port, and every `.toNode` edge from a return port
-targets a strictly higher-ranked reply port. `.toEnv` exits are unrestricted. -/
+port targets a strictly lower-ranked node, and every `.toNode` edge from a return port targets a
+strictly higher-ranked reply port. `.toEnv` exits are unrestricted. -/
 @[expose] def SubReactiveWiring {Sub : Type} {extSig : PortSig} {subSig : Sub → PortSig}
     (Wsub : SubWiring extSig subSig) (specs : (i : Sub) → CascadeSpec (subSig i))
     (rank : Sub → ℕ) : Prop :=
@@ -256,7 +264,7 @@ targets a strictly higher-ranked reply port. `.toEnv` exits are unrestricted. -/
     | .toEnv _ _ => True
     | .toNode dst r _ =>
       if (specs i).isCallOut p then
-        rank dst < rank i ∧ (specs dst).isReplyIn r = false
+        rank dst < rank i
       else
         rank i < rank dst ∧ (specs dst).isReplyIn r = true
 
