@@ -7,13 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational oracle codecs and typed-to-word simulation
@@ -27,7 +25,7 @@ programs `WordOracleComp Op α` to typed oracles via `OracleCodec.adapt` and
 1. **Fixed-width bit-string codecs (`OracleCodec.bitStrings`)**: `n`-bit queries with `w`-bit
    replies on the single word channel, specializing at `w = n` to `OracleCodec.bitString n`.
 2. **Typed-to-word lifting (`OracleCodec.queryWord`, `OracleCodec.toWord`)**: translates a typed
-   program `ProbOracleComp (fun _ : Q => R) α` into `WordOracleComp Op α` by charging a prefix
+   program `ProbOracleComp spec α` into `WordOracleComp Op α` by charging a prefix
    `List.take (replyCap q)` of each word reply and applying `decodeReply q`. Under `c.wordOracle`,
    `runWith_wordOracle_toWord` and `run_wordOracle_toWord` establish exact joint-state and output
    bisimulation whenever supported replies fit in `replyCap q`; `adapt_toWord` gives the syntactic
@@ -85,45 +83,46 @@ query if and only if its payload has `n` bits. -/
 
 section ToWord
 
-variable {Op Q R α β : Type} (c : OracleCodec Op Q fun _ => R)
+variable {Op Q α β : Type} {spec : OracleSpec Q} (c : OracleCodec Op Q spec)
 
 /-- Perform one typed query `q : Q` on the word channel `Op`: send `c.encodeQuery q`, read at most
 `replyCap q` bits of the word reply, and decode them with `decodeReply q`. -/
-@[expose] def queryWord (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R) (q : Q) :
-    WordOracleComp Op R :=
+@[expose] def queryWord (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q) (q : Q) :
+    WordOracleComp Op (spec q) :=
   decodeReply q <$> (List.take (replyCap q) <$> ProbOracleComp.query (c.encodeQuery q))
 
-/-- Translate a typed oracle program `ProbOracleComp (fun _ : Q => R) α` into a
+/-- Translate a typed oracle program `ProbOracleComp spec α` into a
 `WordOracleComp Op α` program using `c.queryWord replyCap decodeReply`, forwarding private coin
 draws unchanged. -/
-@[expose] def toWord (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
-    (program : ProbOracleComp (fun _ : Q => R) α) :
+@[expose] def toWord (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
+    (program : ProbOracleComp spec α) :
     WordOracleComp Op α :=
   ProbOracleComp.simulate (c.queryWord replyCap decodeReply) program
 
-@[simp] theorem toWord_pure (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R) (a : α) :
+@[simp] theorem toWord_pure (replyCap : Q → ℕ)
+    (decodeReply : (q : Q) → List Bool → spec q) (a : α) :
     c.toWord replyCap decodeReply (pure a) = pure a := rfl
 
-@[simp] theorem toWord_bind (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
-    (program : ProbOracleComp (fun _ : Q => R) α)
-    (next : α → ProbOracleComp (fun _ : Q => R) β) :
+@[simp] theorem toWord_bind (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
+    (program : ProbOracleComp spec α) (next : α → ProbOracleComp spec β) :
     c.toWord replyCap decodeReply (program >>= next) =
       c.toWord replyCap decodeReply program >>= fun a => c.toWord replyCap decodeReply (next a) :=
   ProbOracleComp.simulate_bind _ _ _
 
-@[simp] theorem toWord_map (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R) (f : α → β)
-    (program : ProbOracleComp (fun _ : Q => R) α) :
+@[simp] theorem toWord_map (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
+    (f : α → β) (program : ProbOracleComp spec α) :
     c.toWord replyCap decodeReply (f <$> program) =
       f <$> c.toWord replyCap decodeReply program :=
   ProbOracleComp.simulate_map _ _ _
 
-@[simp] theorem toWord_sample (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
+@[simp] theorem toWord_sample (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
     (program : ProbComp α) :
     c.toWord replyCap decodeReply (ProbOracleComp.sample program) =
       ProbOracleComp.sample program :=
   ProbOracleComp.simulate_sample _ _
 
-@[simp] theorem toWord_query (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R) (q : Q) :
+@[simp] theorem toWord_query (replyCap : Q → ℕ)
+    (decodeReply : (q : Q) → List Bool → spec q) (q : Q) :
     c.toWord replyCap decodeReply (ProbOracleComp.query q) =
       c.queryWord replyCap decodeReply q :=
   ProbOracleComp.simulate_query _ _
@@ -131,10 +130,10 @@ draws unchanged. -/
 /-- **Syntactic round-trip (`adapt ∘ toWord = id`)**: when every encoded reply fits within
 `replyCap q` and `decodeReply q` left-inverts `c.encodeReply q`, adapting `c.toWord` back to the
 typed interface recovers `program` identically. -/
-theorem adapt_toWord {replyCap : Q → ℕ} {decodeReply : Q → List Bool → R}
+theorem adapt_toWord {replyCap : Q → ℕ} {decodeReply : (q : Q) → List Bool → spec q}
     (hcap : ∀ q r, (c.encodeReply q r).length ≤ replyCap q)
     (hdec : ∀ q r, decodeReply q (c.encodeReply q r) = r)
-    (program : ProbOracleComp (fun _ : Q => R) α) :
+    (program : ProbOracleComp spec α) :
     c.adapt (c.toWord replyCap decodeReply program) = program := by
   rw [adapt, toWord, ProbOracleComp.simulate_simulate]
   have hid : (fun q => ProbOracleComp.simulate (c.wordOracle ProbOracleComp.query)
@@ -143,22 +142,18 @@ theorem adapt_toWord {replyCap : Q → ℕ} {decodeReply : Q → List Bool → R
     simp only [queryWord, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
       wordOracle_encodeQuery, Functor.map_map, List.take_of_length_le (hcap q _), hdec]
     exact id_map _
-  have hsub : OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-      (ProbOracleComp.query (spec := fun _ : Q => R)) = OracleComp.query := funext fun
-    | .inl n => ProbOracleComp.sample_unifFin n
-    | .inr _ => rfl
-  rw [hid, ProbOracleComp.simulate, hsub, OracleComp.substitute_query_eq_self]
+  rw [hid, ProbOracleComp.simulate_query_self]
 
 /-- **Stateful `runWith` bisimulation**: running `c.toWord replyCap decodeReply program` against
 `c.wordOracle oracle` has the exact same joint `(α × State)` distribution as running `program`
 directly against `oracle`, provided every supported reply of `oracle` has encoded length at most
 `replyCap q` and `decodeReply q` left-inverts `c.encodeReply q`. -/
 theorem runWith_wordOracle_toWord {State : Type}
-    (oracle : Q → StateT State PMF R)
-    {replyCap : Q → ℕ} {decodeReply : Q → List Bool → R}
+    (oracle : (q : Q) → StateT State PMF (spec q))
+    {replyCap : Q → ℕ} {decodeReply : (q : Q) → List Bool → spec q}
     (hcap : ∀ q s r s', (r, s') ∈ (oracle q s).support → (c.encodeReply q r).length ≤ replyCap q)
     (hdec : ∀ q r, decodeReply q (c.encodeReply q r) = r)
-    (program : ProbOracleComp (fun _ : Q => R) α) (s : State) :
+    (program : ProbOracleComp spec α) (s : State) :
     ProbOracleComp.runWith (c.wordOracle oracle) (c.toWord replyCap decodeReply program) s =
       ProbOracleComp.runWith oracle program s := by
   rw [toWord, ProbOracleComp.runWith_simulate]
@@ -178,14 +173,14 @@ theorem runWith_wordOracle_toWord {State : Type}
 /-- **Stateless `ProbComp` bisimulation**: evaluating `(c.toWord replyCap decodeReply program).run
 (c.wordOracle oracle)` matches `program.run oracle` whenever every supported reply of `oracle` fits
 in `replyCap q`. -/
-theorem run_wordOracle_toWord (oracle : Q → ProbComp R)
-    {replyCap : Q → ℕ} {decodeReply : Q → List Bool → R}
+theorem run_wordOracle_toWord (oracle : (q : Q) → ProbComp (spec q))
+    {replyCap : Q → ℕ} {decodeReply : (q : Q) → List Bool → spec q}
     (hcap : ∀ q r, r ∈ (ProbComp.eval (oracle q)).support → (c.encodeReply q r).length ≤ replyCap q)
     (hdec : ∀ q r, decodeReply q (c.encodeReply q r) = r)
-    (program : ProbOracleComp (fun _ : Q => R) α) :
+    (program : ProbOracleComp spec α) :
     ProbComp.eval ((c.toWord replyCap decodeReply program).run (c.wordOracle oracle)) =
       ProbComp.eval (program.run oracle) := by
-  let stOracle (q : Q) : StateT Unit PMF R := fun s => (ProbComp.eval (oracle q)).map (·, s)
+  let stOracle (q : Q) : StateT Unit PMF (spec q) := fun s => (ProbComp.eval (oracle q)).map (·, s)
   have hstate : c.wordOracle stOracle =
       fun req (s : Unit) => (ProbComp.eval (c.wordOracle oracle req)).map (·, s) := by
     funext req ⟨⟩
@@ -214,9 +209,9 @@ theorem run_wordOracle_toWord (oracle : Q → ProbComp R)
 /-- `toWord` preserves cost budgets whenever each encoded word request costs at most the typed
 query's cost. It charges the same sampling costs in both programs. -/
 theorem isCostBounded_toWord {coinCost : ℕ → ℕ} {cost : Q → ℕ} {wordCost : Op × List Bool → ℕ}
-    (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
+    (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
     (hcost : ∀ q, wordCost (c.encodeQuery q) ≤ cost q)
-    {program : ProbOracleComp (fun _ : Q => R) α} {n : ℕ}
+    {program : ProbOracleComp spec α} {n : ℕ}
     (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
     OracleComp.IsCostBounded (Sum.elim coinCost wordCost)
       (c.toWord replyCap decodeReply program) n := by
@@ -228,8 +223,8 @@ theorem isCostBounded_toWord {coinCost : ℕ → ℕ} {cost : Q → ℕ} {wordCo
 /-- `toWord` preserves predicates on private samples and transports predicates on
 external queries along the request encoding. -/
 theorem queriesSatisfy_toWord {coin : ℕ → Prop} {p : Q → Prop} {pw : Op × List Bool → Prop}
-    (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R) (hp : ∀ q, p q → pw (c.encodeQuery q))
-    {program : ProbOracleComp (fun _ : Q => R) α}
+    (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
+    (hp : ∀ q, p q → pw (c.encodeQuery q)) {program : ProbOracleComp spec α}
     (h : OracleComp.QueriesSatisfy (Sum.elim coin p) program) :
     OracleComp.QueriesSatisfy (Sum.elim coin pw) (c.toWord replyCap decodeReply program) := by
   classical
@@ -245,8 +240,8 @@ theorem queriesSatisfy_toWord {coin : ℕ → Prop} {p : Q → Prop} {pw : Op ×
   exact hword.of_le fun q => by cases q <;> rfl
 
 /-- `toWord` preserves external query budgets (`IsQueryBounded`). -/
-theorem isQueryBounded_toWord (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
-    {program : ProbOracleComp (fun _ : Q => R) α} {n : ℕ}
+theorem isQueryBounded_toWord (replyCap : Q → ℕ) (decodeReply : (q : Q) → List Bool → spec q)
+    {program : ProbOracleComp spec α} {n : ℕ}
     (h : program.IsQueryBounded n) :
     (c.toWord replyCap decodeReply program).IsQueryBounded n :=
   c.isCostBounded_toWord replyCap decodeReply (fun _ => le_rfl) h
@@ -289,7 +284,7 @@ theorem IsOraclePPTOn.wordOracle_state
     {stateEncoding : State ↪ List Bool}
     {typed : Caller → Q → StateT State (WordOracleComp External) R}
     (hdecode : ComputableInPolyTime c.decodeQuery
-      (encProd opEncoding encBits) (encOption queryEncoding))
+      (encProd opEncoding encBits) (encSilentOption queryEncoding))
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
@@ -300,41 +295,13 @@ theorem IsOraclePPTOn.wordOracle_state
       (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => c.wordOracle (typed caller) request state) := by
   have : Finite External := htyped.finite_operations
-  let EIn := encHandlerCall input opEncoding stateEncoding
-  let EOut := encProd encBits stateEncoding
-  have hcaller : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => x.1) EIn input := by
-    dsimp only [EIn, encHandlerCall]; fun_prop
-  have hreq : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => x.2.1) EIn (encProd opEncoding encBits) := by
-    dsimp only [EIn, encHandlerCall]; fun_prop
-  have hstate : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => x.2.2) EIn stateEncoding := by
-    dsimp only [EIn, encHandlerCall]; fun_prop
-  have hopt : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => c.decodeQuery x.2.1)
-      EIn (encOption queryEncoding) := hdecode.comp hreq
-  have hgetQ : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).getD defaultQuery)
-      EIn queryEncoding := by fun_prop
-  have hcall : IsOraclePPTOn EIn (encProd replyEncoding stateEncoding)
+  refine (by realize_ppt : IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding)
+      (encProd encBits stateEncoding)
       (fun x : Caller × (Op × List Bool) × State =>
-        typed x.1 ((c.decodeQuery x.2.1).getD defaultQuery) x.2.2) :=
-    htyped.preprocess (hcaller.prod (hgetQ.prod hstate))
-  have hpost : ComputableInPolyTime
-      (fun p : (Caller × (Op × List Bool) × State) × (R × State) =>
-        (c.encodeReply ((c.decodeQuery p.1.2.1).getD defaultQuery) p.2.1, p.2.2))
-      (encProd EIn (encProd replyEncoding stateEncoding)) EOut := by
-    fun_prop
-  refine (IsOraclePPTOn.cond
-    (condition := fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).isSome)
-    (by fun_prop)
-    (hcall.map_with
-      (f := fun x res => (c.encodeReply ((c.decodeQuery x.2.1).getD defaultQuery) res.1, res.2))
-      hpost)
-    (ComputableInPolyTime.isOraclePPTOn
-      (f := fun ⟨_caller, _req, state⟩ => (([] : List Bool), state))
-      (by fun_prop))).congr ?_
+        if (c.decodeQuery x.2.1).isSome then
+          (fun res => (c.encodeReply ((c.decodeQuery x.2.1).getD defaultQuery) res.1, res.2)) <$>
+            typed x.1 ((c.decodeQuery x.2.1).getD defaultQuery) x.2.2
+        else pure ([], x.2.2))).congr ?_
   rintro ⟨caller, request, state⟩ ExtState oracle ext
   refine congrArg (fun p => ProbOracleComp.runWith oracle p ext) ?_
   dsimp only [OracleCodec.wordOracle]
@@ -362,7 +329,7 @@ theorem IsOraclePPTOn.run_wordOracle_open
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hdecode : ComputableInPolyTime c.decodeQuery
-      (encProd opEncoding encBits) (encOption queryEncoding))
+      (encProd opEncoding encBits) (encSilentOption queryEncoding))
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
       (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn

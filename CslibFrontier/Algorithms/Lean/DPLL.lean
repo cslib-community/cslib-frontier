@@ -250,7 +250,7 @@ def search (φ : CNF ℕ) : (fuel : ℕ) → (π : List (Literal ℕ)) → (vs :
 order of their first occurrences. -/
 def dpll (φ : CNF ℕ) : Outcome φ [] :=
   search φ φ.vars.eraseDups.length [] φ.vars.eraseDups
-    ⟨fun _ hx => .inl (List.mem_eraseDups.2 hx), by simp, List.nodup_eraseDups _⟩ le_rfl
+    ⟨fun _ hx => .inl (List.mem_eraseDups.2 hx), by simp, List.nodup_eraseDups⟩ le_rfl
 
 /-! ### The solver -/
 

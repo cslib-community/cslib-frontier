@@ -216,7 +216,7 @@ noncomputable def chaumPedersenSimulateWord :
 /-! ### Special soundness -/
 
 /-- Schnorr's `schnorrExtractWord` computes the Chaum–Pedersen extractor on encodings. -/
-private theorem extractorRealizedBy_chaumPedersen :
+theorem extractorRealizedBy_chaumPedersen :
     ExtractorRealizedBy F.chaumPedersenEncoding (fun i => F.encScalar i.2) F.chaumPedersenExtract
       F.schnorrExtractWord := by
   intro i y t c z c' z'

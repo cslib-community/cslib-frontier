@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Normed.Lp.ProdLp
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Probability.Moments.Variance
 
@@ -130,7 +131,7 @@ private theorem integrable_sup' {k : ℕ} {V : Finset (EuclideanSpace ℝ (Fin k
     (hV : V.Nonempty) : Integrable (fun g => V.sup' hV fun v => ∑ i, g i * v i) (gaussPi k) := by
   have h := sup'_induction hV (fun v g => ∑ i, g i * v i)
     (p := fun f => Integrable f (gaussPi k)) (fun f hf f' hf' => hf.sup hf') fun v _ => by
-      simpa [dotProduct, mul_comm] using integrable_dotProduct_pi_gaussianReal v.ofLp
+      simpa [dotProduct, mul_comm] using integrable_dotProduct_pi_gaussianReal 0 1 v.ofLp
   convert h using 1
   funext g
   rw [Finset.sup'_apply]

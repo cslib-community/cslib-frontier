@@ -11,9 +11,9 @@ import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.FinRange
 
 /-!
@@ -80,26 +80,25 @@ private def verifier (i : ℕ) (p : Polynomial ℕ) (x : PrenexQBF × List Bool)
 
 private theorem verifier_polyTime (i : ℕ) (p : Polynomial ℕ) :
     ComputableInPolyTime (verifier i p) (encProd encPrenexQBF encBits) encBool := by
-  have htake : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : PrenexQBF × List Bool =>
         takeBlocks (lengths i x.1 (p.eval (encPrenexQBF x.1).length)) x.2)
       (encProd encPrenexQBF encBits) encBits := by
-    have hp : ComputableInPolyTime
-        (fun x : PrenexQBF × List Bool => p.eval (encPrenexQBF x.1).length)
-        (encProd encPrenexQBF encBits) encUnary :=
-      (unary_eval p).comp ((encoding_length encPrenexQBF).comp (fst _ _))
     unfold lengths
     simpa only [List.map_map, Function.comp_def] using computableInPolyTime_takeBlocks
       ((List.range i).map fun j =>
         (fun x : PrenexQBF × List Bool => (x.1.blocks.getD j []).length,
           fun x => p.eval (encPrenexQBF x.1).length))
-      (by simp only [List.forall_mem_map]; intro j _; exact ⟨by fun_prop, hp⟩) (snd _ _)
-  have heval := computableInPolyTime_evalTokens.comp
-    ((encPrenexQBF_matrix_polyTime (fst _ _)).prod
-      (trueVars_polyTime.comp
-        (ComputableInPolyTime.prod (f := fun x : PrenexQBF × List Bool => x.1.blocks.flatten)
-          (enc₁ := encList encNat) (by fun_prop) htake)))
-  exact bool_and' ((wellFormed_polyTime i).comp (by fun_prop)) heval
+      (fun _ h => by
+        obtain ⟨j, -, rfl⟩ := List.mem_map.1 h
+        exact ⟨by polytime, by polytime⟩)
+      (snd _ _)
+  have _ := trueVars_polyTime
+  exact bool_and' ((wellFormed_polyTime i).comp (by polytime))
+    (computableInPolyTime_evalTokens.comp (by polytime : ComputableInPolyTime
+      (fun x : PrenexQBF × List Bool => (x.1.matrix, trueVars x.1.blocks.flatten
+        (takeBlocks (lengths i x.1 (p.eval (encPrenexQBF x.1).length)) x.2)))
+      (encProd encPrenexQBF encBits) (encProd encQBF (encList encNat))))
 
 private theorem verifier_spec (i : ℕ) (p : Polynomial ℕ)
     (hp : ∀ a : PrenexQBF, a.blocks.flatten.length ≤ p.eval (encPrenexQBF a).length)

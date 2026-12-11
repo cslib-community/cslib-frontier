@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 public import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
+import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
 
 /-!
 # Interpolation of arithmetic formulas of unbounded fan-in
@@ -116,24 +117,6 @@ theorem nodeCount_coeffLast_le (i r : ℕ) (F : SPFormula K (n + 1)) :
 
 /-! ### The homogeneous components of low degree -/
 
-/-- Scaling the variables by `c` multiplies the homogeneous component of degree `k` by `c ^ k`. -/
-private theorem aeval_C_mul_X_eq_sum {p : MvPolynomial (Fin n) K} {r : ℕ}
-    (hr : p.totalDegree ≤ r) (c : K) :
-    aeval (fun i => C c * X i) p = ∑ k ∈ range (r + 1), C c ^ k * homogeneousComponent k p := by
-  calc aeval (fun i => C c * X i) p
-      = ∑ s ∈ p.support, C c ^ s.degree * monomial s (p.coeff s) := by
-        conv_lhs => rw [← p.support_sum_monomial_coeff, map_sum]
-        refine sum_congr rfl fun s _ => ?_
-        rw [aeval_monomial, algebraMap_eq, monomial_eq, Finsupp.prod, Finsupp.prod]
-        simp only [mul_pow, prod_mul_distrib, prod_pow_eq_pow_sum, Finsupp.degree_apply]
-        ring
-    _ = _ := by
-        rw [← sum_fiberwise_of_maps_to
-          (fun s hs => mem_range_succ_iff.2 ((le_totalDegree hs).trans hr))]
-        refine sum_congr rfl fun k _ => ?_
-        rw [homogeneousComponent_apply, mul_sum]
-        exact sum_congr rfl fun s hs => by rw [(mem_filter.1 hs).2]
-
 /-- The sum of the homogeneous components of degree at most `d` of a formula of total degree at
 most `r`: the linear combination of the formulas `F` with every input scaled by the node `j`, for
 the nodes `0, 1, …, r`, that extracts the coefficients of degree at most `d` in the scaling
@@ -151,27 +134,9 @@ theorem polynomial_lowPartFormula [CharZero K] {F : SPFormula K n} {r : ℕ}
     (hr : F.polynomial.totalDegree ≤ r) (d : ℕ) :
     (lowPartFormula d r F).polynomial =
       ∑ k ∈ range (d + 1), homogeneousComponent k F.polynomial := by
-  -- The polynomial of `F` with its inputs scaled by `c`, as a polynomial in `c`.
-  let Q : Polynomial (MvPolynomial (Fin n) K) :=
-    ∑ k ∈ range (r + 1), Polynomial.C (homogeneousComponent k F.polynomial) * Polynomial.X ^ k
-  have hQdeg : Q.natDegree < #(range (r + 1)) :=
-    (card_range (r + 1)).symm ▸ Nat.lt_succ_of_le (Polynomial.natDegree_sum_le_of_forall_le _ _
-      fun _ hk => (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (mem_range_succ_iff.1 hk))
-  have hQcoeff (k : ℕ) : Q.coeff k = homogeneousComponent k F.polynomial := by
-    simp only [Q, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
-      mul_ite, mul_one, mul_zero, sum_ite_eq, mem_range]
-    split_ifs with h
-    exacts [rfl, (homogeneousComponent_eq_zero _ _ (by omega)).symm]
-  have hQeval (c : K) : Q.eval (C c) = aeval (fun i => C c * X i) F.polynomial := by
-    rw [aeval_C_mul_X_eq_sum hr, Polynomial.eval_finsetSum]
-    exact sum_congr rfl fun k _ => by
-      rw [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, mul_comm]
-  rw [lowPartFormula, polynomial_sumOn]
-  simp only [← hQcoeff, Lagrange.coeff_eq_sum_coeff_basis_smul_eval (v := fun j : ℕ => (j : K))
-    Nat.cast_injective.injOn hQdeg, algebraMap_eq, hQeval, smul_eq_C_mul]
-  rw [sum_comm]
+  rw [lowPartFormula, polynomial_sumOn, sum_homogeneousComponent_eq_sum_lagrange_scale hr]
   refine sum_congr rfl fun j _ => ?_
-  simp [map_sum, sum_mul, polynomial_substFormula, polynomial_affineInput]
+  simp [smul_eq_C_mul, polynomial_substFormula, polynomial_affineInput]
 
 /-- Taking the homogeneous components of low degree does not increase the product-depth. -/
 theorem productDepth_lowPartFormula_le (d r : ℕ) (F : SPFormula K n) :

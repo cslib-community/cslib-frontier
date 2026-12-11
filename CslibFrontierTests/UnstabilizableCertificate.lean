@@ -24,6 +24,9 @@ the stable subsystem, so it never reaches the oscillator.
 * The same plant with the actuator moved to `x₁`: the certificate is rejected (`W B ≠ 0`), and
   the gain `K = (-3, 5/4, 0)` places the oscillator's eigenvalues at `-1`; a Lyapunov certificate
   for `A + B K` proves exponential stability of the closed loop.
+* `exists_cert_sqrt`: a plant whose unreached unstable mode is `√2`, with the irrational left
+  eigenvector `(1, √2, 0)`. No certificate is written by hand: one with positive rate exists by
+  the completeness theorem `UnstabilizableCert.exists_check_iff_exists_re_pos`.
 * `stableCert`: the scalar stable plant `ẋ = -x` with a certificate of rate `-1`. Its instability
   part is accepted, but the checker rejects the negative rate.
 -/
@@ -114,6 +117,33 @@ example : (toEuclideanCLM (𝕜 := ℝ) (realOfRows 3 3 Aplant +
     rfl
   have h := LyapunovCert.isExponentiallyStable_of_check closedCert_check
   rwa [e, Matrix.map_add _ Rat.cast_add, map_mul_ratCast] at h
+
+/-! ### An irrational uncontrollable mode -/
+
+/-- The oscillator replaced by the saddle `ẋ₁ = 2 x₂`, `ẋ₂ = x₁` (eigenvalues `±√2`), decoupled
+from the stable `ẋ₃ = -x₃ + u`; the actuator is `Bplant`. -/
+def Asqrt : List (List ℚ) := [[0, 2, 0], [1, 0, 0], [0, 0, -1]]
+
+/-- `√2 · √2 = 2` in `ℂ`. -/
+private theorem sqrt_two_mul_self : (Real.sqrt 2 : ℂ) * (Real.sqrt 2 : ℂ) = 2 := by
+  rw [← Complex.ofReal_mul, Real.mul_self_sqrt (by norm_num)]
+  norm_num
+
+/-- **A certificate from completeness.** The mode `√2` is not reached: `(1, √2, 0)` is a left
+eigenvector of `A` for `√2` with `wᵀ B = 0`. Both are irrational, so the rank-one construction of
+the module docstring supplies no data, but an accepted certificate with positive rate exists. -/
+theorem exists_cert_sqrt :
+    ∃ c : UnstabilizableCert, c.check 3 1 Asqrt Bplant = true ∧ 0 < c.inst.rate := by
+  refine UnstabilizableCert.exists_check_iff_exists_re_pos.2 ⟨by decide +kernel, by decide +kernel,
+    (Real.sqrt 2 : ℂ), by simp, ![1, (Real.sqrt 2 : ℂ), 0], fun h => by simpa using congrFun h 0,
+    ?_, ?_⟩
+  · ext j
+    fin_cases j <;>
+      simp [Asqrt, vecMul, dotProduct, Fin.sum_univ_three, ofLists_apply, ofList_apply,
+        sqrt_two_mul_self]
+  · ext j
+    fin_cases j
+    simp [Bplant, vecMul, dotProduct, Fin.sum_univ_three, ofLists_apply, ofList_apply]
 
 /-! ### A negative rate is rejected -/
 

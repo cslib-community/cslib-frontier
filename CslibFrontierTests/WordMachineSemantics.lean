@@ -22,8 +22,8 @@ example : dropLastT.run none [true, false, true] = [true, false] := rfl
 example : dropLastT.run none [] = [] := rfl
 example : Internal.DecoderWords.unaryLengthT.run () [false, true, false] =
     [true, true, true] := rfl
-example : (lastBitT (encOption encBool) (by intro q; cases q <;> simp)).run none [] =
-    encOption encBool none := rfl
+example : (lastBitT (encSilentOption encBool) (by intro q; cases q <;> simp)).run none [] =
+    encSilentOption encBool none := rfl
 example : (lastBitT Option.toList (by intro q; cases q <;> simp)).run none
     [true, false] = [false] := rfl
 example : (reverseInput Bool).ComputesInTimeAndSpace [] [] 2 0 :=

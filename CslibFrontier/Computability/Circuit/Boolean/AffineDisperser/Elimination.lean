@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.MinimalAnd
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Eliminating the minimal AND
@@ -171,9 +173,8 @@ private theorem Valid.exists_reduction_sharedEqn {S : State n} (hS : S.Valid f) 
     Arg.node.inj ht ▸ ⟨h.mem_params_y, hyx, by rw [hcx, hcy],
       fun hp => absurd hp (mem_unpaired.1 h.unpaired_x).2⟩
   have h₂ := h₁.valid.reduction_deleteConst (J := G) (c := φ c false) h.mem fun val _ _ => by
-    rw [restrict_gate, Gate.eval_subst_update hxy', hG, Function.update_self,
-      Function.update_of_ne hyx]
-    exact hφc _
+    rw [restrict_gate, Gate.eval_subst_update hxy', hG]
+    update_simp using hφc _
   have hc_ne : (Lit.const (φ c false)).arg ≠ .node G := by simp [Lit.const]
   exact ⟨_, (h₁.trans_delete h₂).trans_delete
     (h₂.valid.reduction_deleteEqn (e := e) (v := v) (ℓ := Lit.const ((S.eqn e).rhs ^^ c))
@@ -289,10 +290,8 @@ private theorem MinimalAnd.length_fixInput {S : State n} (hS : S.Valid f) {G x y
       obtain ⟨K, hK, rfl, hKG⟩ := h.eq_inl_of_mem_children hS hNG
       exact (h.children K hK hKG).1
         ((SemiCircuit.inl_mem_children _).1 (Finset.mem_of_mem_erase hNx)).2
-  simp only [fixInputDeleted, SemiCircuit.deg, List.length_cons, Finset.length_toList,
-    Finset.card_union_of_disjoint hdisj, Finset.card_erase_of_mem h.mem_children_x]
-  have := Finset.card_pos.2 ⟨_, h.mem_children_x⟩
-  omega
+  simp only [fixInputDeleted, SemiCircuit.deg, List.length_cons, Finset.length_toList]
+  finset_card [h.mem_children_x]
 
 /-- The weights after fixing an input of the minimal AND: outside Case 7, only an unpaired
 isolated parameter below `G` gains weight, at most one, and `y` loses one when `deg x = 2`. -/
@@ -315,9 +314,7 @@ theorem Reduction.wt_add_le_fixInput {S S' : State n} (hS : S.Valid f) (hN : S.N
         exact (h.children K hK hKG).2 ((SemiCircuit.inl_mem_children _).1 hNy).2
     have hcard : (S.children u \ (Sum.inl G :: (S.fixInputDeleted G x).toList).toFinset).card
         ≤ 1 := by
-      rw [List.toFinset_cons, Finset.sdiff_insert]
-      exact (Finset.card_le_card (Finset.erase_subset_erase _ Finset.sdiff_subset)).trans
-        (by rw [Finset.card_erase_of_mem h.mem_children_y, ← SemiCircuit.deg, hy2])
+      finset_card [List.toFinset_cons, SemiCircuit.deg, h.mem_children_y]
     have hwt := (hred.wt_le_weight hT).trans ((weight_mono hcard).trans_eq weight_one)
     rw [wt_of_mem h.unpaired_y, config_weight, weight_of_two_le hy2.ge]
     omega
@@ -483,8 +480,7 @@ private theorem Valid.exists_reduction_bottleneck_and {S : State n} (hS : S.Vali
     (Finset.mem_erase.2 ⟨hDG', hD⟩) fun val _ _ => by
       rw [deleteGate_gate, Gate.eval_subst_const, fixConst_gate, Gate.eval_subst_const,
         fixConst_gate, Gate.eval_subst_const]
-      exact hc _ (by rw [Function.update_of_ne hxG.symm, Function.update_of_ne hyG.symm,
-        Function.update_self])
+      exact hc _ (by update_simp [hxG, hyG])
   obtain ⟨S', h₅⟩ := h₄.valid.exists_reduction_deleteAll [Bx, By] (by simp [hBxy]) (by
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     rintro N (rfl | rfl)

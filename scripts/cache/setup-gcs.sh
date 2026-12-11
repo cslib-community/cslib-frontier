@@ -9,21 +9,118 @@
 # Each step can be rerun on its own. Optional settings: BUCKET (complexitylib-lake-cache),
 # REGION (us-east1, inside Cloud Storage's free tier), BUDGET_USD (100), EGRESS_ALERT_GB (20 per
 # hour). Billing account and e-mail are arguments so that they never enter the repository.
+#
+# PROFILE=bump sets up the second bucket, which CI on the branch `bump/next` writes
+# (README: "The bump/next bucket"), in the existing project:
+#   PROJECT=<existing-project-id> PROFILE=bump [ALERT_EMAIL=<address>] scripts/cache/setup-gcs.sh
+# Its steps (default: all, in order) are bucket writer killswitch alert variables. Nothing it
+# creates is shared with the main bucket's writer or egress alert: the bucket (BUMP_BUCKET,
+# complexitylib-bump-cache; BUCKET keeps naming the main bucket and is never the target), a
+# writer service account, an identity pool of its own whose provider
+# admits only `workflow_dispatch` runs on `refs/heads/bump/next`, a kill switch on a topic of its
+# own, and an egress alert (EGRESS_ALERT_GB, 10 per hour) that notifies only that topic. A second
+# kill switch for this bucket listens on the main topic, so that the project's budget closes both
+# buckets; nothing that happens to this bucket closes the main one, except that its cost counts
+# towards the project's one budget.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 : "${PROJECT:?set PROJECT to the id of a new, dedicated Google Cloud project}"
-BUCKET="${BUCKET:-complexitylib-lake-cache}"
+PROFILE="${PROFILE:-main}"
 REGION="${REGION:-us-east1}"
 BUDGET_USD="${BUDGET_USD:-100}"
-EGRESS_ALERT_GB="${EGRESS_ALERT_GB:-20}"
 REPO="cslib-community/cslib-frontier"
 REPO_ID="1420662136"          # `gh api repos/cslib-community/cslib-frontier --jq .id`
-WRITER="lake-cache-writer@$PROJECT.iam.gserviceaccount.com"
-KILLER="lake-cache-kill-switch@$PROJECT.iam.gserviceaccount.com"
-TOPIC="lake-cache-limits"
-POOL="github"
-PROVIDER="complexitylib"
+MAIN_TOPIC="lake-cache-limits"
+case "$PROFILE" in
+  main)
+    BUCKET="${BUCKET:-complexitylib-lake-cache}"
+    EGRESS_ALERT_GB="${EGRESS_ALERT_GB:-20}"
+    WRITER_ID="lake-cache-writer"
+    WRITER_NAME="Complexitylib main CI cache upload"
+    KILLER_ID="lake-cache-kill-switch"
+    KILLER_NAME="Complexitylib cache kill switch"
+    TOPIC="$MAIN_TOPIC"
+    POOL="github"
+    PROVIDER="complexitylib"
+    WIF_REF="refs/heads/main"
+    WIF_EVENT="push"
+    MAPPING_DAYS=180
+    CHANNEL="Cache kill switch"
+    ALERT_NAME="Remote cache egress"
+    VARIABLE_PREFIX="LAKE_CACHE"
+    DEFAULT_STEPS="project bucket writer budget killswitch alert variables"
+    ;;
+  bump)
+    # The target has a name of its own, so a BUCKET setting carried over from the main setup
+    # cannot point this profile at the main bucket, where it would shorten the mappings'
+    # retention and give the bump writer and kill switch access. BUCKET names the main bucket.
+    MAIN_BUCKET="${BUCKET:-complexitylib-lake-cache}"
+    BUCKET="${BUMP_BUCKET:-complexitylib-bump-cache}"
+    if [ "$BUCKET" = "$MAIN_BUCKET" ] || [ "$BUCKET" = complexitylib-lake-cache ]; then
+      echo "PROFILE=bump needs a bucket of its own: BUMP_BUCKET ($BUCKET) is the main bucket" >&2
+      exit 2
+    fi
+    EGRESS_ALERT_GB="${EGRESS_ALERT_GB:-10}"
+    WRITER_ID="bump-cache-writer"
+    WRITER_NAME="Complexitylib bump/next CI cache upload"
+    KILLER_ID="bump-cache-kill-switch"
+    KILLER_NAME="Complexitylib bump/next cache kill switch"
+    TOPIC="bump-cache-limits"
+    # A pool of its own: the main writer admits every identity of the pool `github` that carries
+    # this repository's id, so a second provider there could impersonate the main writer.
+    POOL="github-bump"
+    PROVIDER="bump-next"
+    WIF_REF="refs/heads/bump/next"
+    WIF_EVENT="workflow_dispatch"   # bump_next.py starts Lean CI on the branch with `gh workflow run`
+    MAPPING_DAYS=30
+    CHANNEL="Bump cache kill switch"
+    ALERT_NAME="bump/next cache egress"
+    VARIABLE_PREFIX="BUMP_CACHE"
+    DEFAULT_STEPS="bucket writer killswitch alert variables"
+    ;;
+  *) echo "PROFILE must be main or bump" >&2; exit 2 ;;
+esac
+WRITER="$WRITER_ID@$PROJECT.iam.gserviceaccount.com"
+# The bump profile changes a bucket only in one of two states, and `require_target` stops every
+# step that would touch it in any other:
+#   verified  the bucket existed, its IAM policy was read in full, and the policy gives the main
+#             writer nothing (a main bucket set up under another name is recognised by its writer);
+#   created   this run created it.
+# A lookup that fails says nothing either way, whatever its message: the bucket may exist and be
+# unreadable, so the state stays `unknown` and only a successful creation can change it. The
+# right to change a bucket's lifecycle is separate from the right to read its policy, and a
+# bucket can appear after this check, so neither a failed read nor an earlier "not found" lets
+# an existing bucket through.
+TARGET_STATE=unknown
+if [ "$PROFILE" = bump ]; then
+  if gcloud storage buckets describe "gs://$BUCKET" --format='value(name)' >/dev/null 2>&1; then
+    if ! policy="$(gcloud storage buckets get-iam-policy "gs://$BUCKET" --format=json 2>/dev/null)"; then
+      echo "PROFILE=bump: gs://$BUCKET exists but its IAM policy could not be read, so it" \
+        "cannot be told apart from the main bucket; nothing was changed" >&2
+      exit 2
+    fi
+    case "$policy" in
+      *"lake-cache-writer@"*)
+        echo "PROFILE=bump needs a bucket of its own: the main writer has access to gs://$BUCKET" >&2
+        exit 2 ;;
+    esac
+    TARGET_STATE=verified
+  fi
+fi
+
+# require_target: in the bump profile, stop unless the bucket was verified or created by this run.
+require_target() {
+  [ "$PROFILE" != bump ] && return 0
+  case "$TARGET_STATE" in
+    verified|created) ;;
+    *)
+      echo "PROFILE=bump: gs://$BUCKET was neither verified as a bucket of its own nor created" \
+        "by this run; nothing more was changed. Run the \`bucket\` step first for a new bucket." >&2
+      exit 2 ;;
+  esac
+}
+KILLER="$KILLER_ID@$PROJECT.iam.gserviceaccount.com"
 
 gc() { echo "+ gcloud $*" >&2; gcloud "$@"; }
 project_number() { gcloud projects describe "$PROJECT" --format='value(projectNumber)'; }
@@ -39,14 +136,30 @@ step_project() {
 }
 
 step_bucket() {
-  gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 ||
-    gc storage buckets create "gs://$BUCKET" --project="$PROJECT" --location="$REGION" \
-      --uniform-bucket-level-access --soft-delete-duration=0 --default-storage-class=STANDARD
-  # Revision mappings older than 180 days are dropped; artifacts are shared between revisions
-  # and are pruned separately (README: "Pruning").
+  if [ "$PROFILE" = bump ]; then
+    # An unverified target must be created here: a creation that fails, as it does for a bucket
+    # that already exists, stops the run before the updates and grants below.
+    if [ "$TARGET_STATE" != verified ]; then
+      if ! gc storage buckets create "gs://$BUCKET" --project="$PROJECT" --location="$REGION" \
+          --uniform-bucket-level-access --soft-delete-duration=0 --default-storage-class=STANDARD
+      then
+        echo "PROFILE=bump: gs://$BUCKET could not be created and was not verified as a bucket" \
+          "of its own (it may exist already); nothing was changed" >&2
+        exit 2
+      fi
+      TARGET_STATE=created
+    fi
+  else
+    gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 ||
+      gc storage buckets create "gs://$BUCKET" --project="$PROJECT" --location="$REGION" \
+        --uniform-bucket-level-access --soft-delete-duration=0 --default-storage-class=STANDARD
+  fi
+  require_target
+  # Revision mappings older than MAPPING_DAYS (180; 30 for the bump bucket) are dropped; artifacts
+  # are shared between revisions and are pruned separately (README: "Pruning").
   local lifecycle
   lifecycle="$(mktemp)"
-  echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":180,"matchesPrefix":["r0/"]}}]}' \
+  echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":'"$MAPPING_DAYS"',"matchesPrefix":["r0/"]}}]}' \
     > "$lifecycle"
   gc storage buckets update "gs://$BUCKET" --no-versioning --lifecycle-file="$lifecycle"
   rm -f "$lifecycle"
@@ -56,6 +169,7 @@ step_bucket() {
 }
 
 step_writer() {
+  require_target
   gcloud iam workload-identity-pools describe "$POOL" --project="$PROJECT" --location=global \
     >/dev/null 2>&1 ||
     gc iam workload-identity-pools create "$POOL" --project="$PROJECT" --location=global \
@@ -66,14 +180,21 @@ step_writer() {
       --location=global --workload-identity-pool="$POOL" \
       --issuer-uri=https://token.actions.githubusercontent.com \
       --attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.ref=assertion.ref,attribute.event_name=assertion.event_name' \
-      --attribute-condition="assertion.repository_id == '$REPO_ID' && assertion.ref == 'refs/heads/main' && assertion.event_name == 'push'"
+      --attribute-condition="assertion.repository_id == '$REPO_ID' && assertion.ref == '$WIF_REF' && assertion.event_name == '$WIF_EVENT'"
   gcloud iam service-accounts describe "$WRITER" --project="$PROJECT" >/dev/null 2>&1 ||
-    gc iam service-accounts create lake-cache-writer --project="$PROJECT" \
-      --display-name="Complexitylib main CI cache upload"
-  # Create and read, but no delete, so existing objects cannot be overwritten.
+    gc iam service-accounts create "$WRITER_ID" --project="$PROJECT" \
+      --display-name="$WRITER_NAME"
+  # Create and read, but no delete, so existing objects cannot be overwritten. A service account
+  # created a moment ago can be unknown to Cloud Storage for a while ("does not exist").
+  local role attempt
   for role in roles/storage.objectCreator roles/storage.objectViewer; do
-    gc storage buckets add-iam-policy-binding "gs://$BUCKET" \
-      --member="serviceAccount:$WRITER" --role="$role"
+    for attempt in 1 2 3 4 5 6; do
+      gc storage buckets add-iam-policy-binding "gs://$BUCKET" \
+        --member="serviceAccount:$WRITER" --role="$role" >/dev/null && break
+      [ "$attempt" -lt 6 ] || return 1
+      echo "Service account not yet visible; retrying in 30 s" >&2
+      sleep 30
+    done
   done
   gc iam service-accounts add-iam-policy-binding "$WRITER" --project="$PROJECT" \
     --role=roles/iam.workloadIdentityUser \
@@ -91,9 +212,10 @@ step_budget() {
 }
 
 step_killswitch() {
+  require_target
   gcloud iam service-accounts describe "$KILLER" --project="$PROJECT" >/dev/null 2>&1 ||
-    gc iam service-accounts create lake-cache-kill-switch --project="$PROJECT" \
-      --display-name="Complexitylib cache kill switch"
+    gc iam service-accounts create "$KILLER_ID" --project="$PROJECT" \
+      --display-name="$KILLER_NAME"
   gcloud iam roles describe lakeCacheKillSwitch --project="$PROJECT" >/dev/null 2>&1 ||
     gc iam roles create lakeCacheKillSwitch --project="$PROJECT" \
       --title="Remove public access from the cache bucket" \
@@ -107,12 +229,28 @@ step_killswitch() {
     echo "Role not yet grantable; retrying in 30 s" >&2
     sleep 30
   done
-  gc functions deploy lake-cache-kill-switch --project="$PROJECT" --region="$REGION" --gen2 \
-    --runtime=python312 --source=kill-switch --entry-point=handle --trigger-topic="$TOPIC" \
+  # The main topic comes from the `budget` step; the bump profile has no budget of its own.
+  if [ "$PROFILE" = bump ]; then
+    gcloud pubsub topics describe "$TOPIC" --project="$PROJECT" >/dev/null 2>&1 ||
+      gc pubsub topics create "$TOPIC" --project="$PROJECT"
+  fi
+  deploy_kill_switch "$KILLER_ID" "$TOPIC"
+  # The bump bucket also closes when the project's budget is reached (or the main bucket's
+  # alert fires): both arrive on the main topic.
+  if [ "$PROFILE" = bump ]; then
+    deploy_kill_switch "$KILLER_ID-budget" "$MAIN_TOPIC"
+  fi
+}
+
+# deploy_kill_switch <function name> <topic>: a function that removes public read from $BUCKET
+# on a message to the topic (kill-switch/main.py).
+deploy_kill_switch() {
+  gc functions deploy "$1" --project="$PROJECT" --region="$REGION" --gen2 \
+    --runtime=python312 --source=kill-switch --entry-point=handle --trigger-topic="$2" \
     --service-account="$KILLER" --trigger-service-account="$KILLER" \
     --set-env-vars="BUCKET=$BUCKET" --max-instances=1 --ingress-settings=internal-only
   # The trigger delivers messages as $KILLER, which must be allowed to invoke the function.
-  gc run services add-iam-policy-binding lake-cache-kill-switch --project="$PROJECT" \
+  gc run services add-iam-policy-binding "$1" --project="$PROJECT" \
     --region="$REGION" --member="serviceAccount:$KILLER" --role=roles/run.invoker >/dev/null
 }
 
@@ -145,14 +283,14 @@ step_alert() {
     echo "Monitoring service agent not yet visible; retrying in 30 s" >&2
     sleep 30
   done
-  channels="$(channel pubsub "Cache kill switch" "topic=projects/$PROJECT/topics/$TOPIC")"
+  channels="$(channel pubsub "$CHANNEL" "topic=projects/$PROJECT/topics/$TOPIC")"
   if [ -n "${ALERT_EMAIL:-}" ]; then
     channels="$channels,$(channel email "Cache maintainer" "email_address=$ALERT_EMAIL")"
   fi
   policy="$(mktemp)"
   cat > "$policy" <<EOF
 {
-  "displayName": "Remote cache egress above ${EGRESS_ALERT_GB} GB per hour",
+  "displayName": "$ALERT_NAME above ${EGRESS_ALERT_GB} GB per hour",
   "combiner": "OR",
   "conditions": [{
     "displayName": "Bytes sent from gs://$BUCKET",
@@ -175,13 +313,14 @@ EOF
 step_variables() {
   cat <<EOF
 Set these GitHub Actions repository variables (not secrets; none of them grants access):
-  gh variable set LAKE_CACHE_BUCKET --repo $REPO --body "$BUCKET"
-  gh variable set LAKE_CACHE_SERVICE_ACCOUNT --repo $REPO --body "$WRITER"
-  gh variable set LAKE_CACHE_WIF_PROVIDER --repo $REPO --body "projects/$(project_number)/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"
+  gh variable set ${VARIABLE_PREFIX}_BUCKET --repo $REPO --body "$BUCKET"
+  gh variable set ${VARIABLE_PREFIX}_SERVICE_ACCOUNT --repo $REPO --body "$WRITER"
+  gh variable set ${VARIABLE_PREFIX}_WIF_PROVIDER --repo $REPO --body "projects/$(project_number)/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"
 EOF
 }
 
-[ $# -gt 0 ] || set -- project bucket writer budget killswitch alert variables
+# shellcheck disable=SC2086  # the default steps are a word list
+[ $# -gt 0 ] || set -- $DEFAULT_STEPS
 for step in "$@"; do
   echo "== $step" >&2
   "step_$step"

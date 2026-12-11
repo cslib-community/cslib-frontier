@@ -162,11 +162,12 @@ def load_baseline(path: Path) -> dict[str, dict]:
     ok = isinstance(data, dict) and all(
         isinstance(v, dict) and set(v) == {"module", "premises", "why"}
         and isinstance(v["module"], str) and isinstance(v["why"], str)
-        and isinstance(v["premises"], list) and all(isinstance(p, str) for p in v["premises"])
+        and isinstance(v["premises"], list) and bool(v["premises"])
+        and all(isinstance(p, str) and bool(p.strip()) for p in v["premises"])
         for v in data.values())
     if not ok:
         sys.exit(f"{path}: expected a JSON object from theorem names to "
-                 '{"module": path, "premises": [binders], "why": justification}')
+                 '{"module": path, "premises": [nonempty binders], "why": justification}')
     return data
 
 
@@ -211,7 +212,7 @@ def compare(hits: dict[str, Hit], baseline: dict[str, dict], paths: set[str] | N
         if not (scoped(entry["module"]) or (hit and scoped(hit.path))):
             continue
         gone = [b for b in entry["premises"] if not hit or b not in hit.premises]
-        if gone or (hit and hit.path != entry["module"]):
+        if not hit or not entry["premises"] or gone or hit.path != entry["module"]:
             stale.append((name, entry, gone))
         if not entry["why"].strip():
             unjustified.append(name)
@@ -267,7 +268,12 @@ def report(problems: Problems, advisory: bool = False) -> str:
             "Baseline entries that no longer match a flagged premise; remove or update them in "
             f"the same change (`{UPDATE}`):"]
         for name, entry, gone in problems.stale:
-            detail = f" (no longer flagged: {', '.join(gone)})" if gone else " (module moved)"
+            if gone:
+                detail = f" (no longer flagged: {', '.join(gone)})"
+            elif not entry["premises"]:
+                detail = " (no recorded premises)"
+            else:
+                detail = " (module moved)"
             out.append(f"  {entry['module']}: {name}{detail}")
     if problems.unjustified:
         out += ([""] if out else []) + ["Baseline entries without a justification (`why`):"]
@@ -317,7 +323,11 @@ def summary_data(hits: dict[str, Hit], baseline: dict[str, dict] | None = None,
                 "name": name,
                 "module": entry["module"],
                 "stale_premises": gone,
-                "reason": (f"no longer flagged: {', '.join(gone)}" if gone else "module moved"),
+                "reason": (
+                    f"no longer flagged: {', '.join(gone)}"
+                    if gone
+                    else ("no recorded premises" if not entry["premises"] else "module moved")
+                ),
             }
             for name, entry, gone in problems.stale
         ]

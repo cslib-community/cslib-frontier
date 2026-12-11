@@ -47,6 +47,8 @@ This module completes the structural characterizations of Section 2 of Monderer 
 
 ## Main definitions
 
+* `Cslib.GameTheory.CostGame.sweepProfile`, `Cslib.GameTheory.CostGame.sweepCost`: the profile
+  and accumulated unilateral cost of a coordinate sweep in a supplied player order.
 * `Cslib.GameTheory.CostGame.IsWeightedPotential`: `w`-potential function ([MondererShapley1996],
   equation (2.2), p. 127).
 * `Cslib.GameTheory.CostGame.IsCoordination`, `Cslib.GameTheory.CostGame.IsDummy`: common-cost
@@ -358,18 +360,19 @@ private theorem fourCycleZero_of_simpleClosed_four {G : CostGame ι S}
   linarith
 
 /-- Intermediate profile obtained by replacing coordinates in `L` of `cur` with `target`. -/
-private def sweepProfile : List ι → (∀ i, S i) → (∀ i, S i) → ∀ i, S i
+@[expose] def sweepProfile : List ι → (∀ i, S i) → (∀ i, S i) → ∀ i, S i
   | [], cur, _ => cur
   | i :: L, cur, target => sweepProfile L (update cur i (target i)) target
 
 /-- Unilateral cost sum accumulated when sweeping coordinates in `L` from `cur` to `target`. -/
-private def sweepCost (G : CostGame ι S) : List ι → (∀ i, S i) → (∀ i, S i) → ℝ
+@[expose] def sweepCost (G : CostGame ι S) : List ι → (∀ i, S i) → (∀ i, S i) → ℝ
   | [], _, _ => 0
   | i :: L, cur, target =>
       (G.cost i (update cur i (target i)) - G.cost i cur) +
         sweepCost G L (update cur i (target i)) target
 
-private theorem sweepProfile_apply (L : List ι) (cur target : ∀ i, S i) (k : ι) :
+/-- Sweeping replaces exactly the coordinates occurring in the supplied list. -/
+theorem sweepProfile_apply (L : List ι) (cur target : ∀ i, S i) (k : ι) :
     sweepProfile L cur target k = if k ∈ L then target k else cur k := by
   induction L generalizing cur with
   | nil => simp only [sweepProfile, List.not_mem_nil, ↓reduceIte]
@@ -384,7 +387,8 @@ private theorem sweepCost_append (G : CostGame ι S) (L₁ L₂ : List ι) (cur 
   | nil => simp only [List.nil_append, sweepCost, sweepProfile, zero_add]
   | cons i L₁ ih => simp only [List.cons_append, sweepCost, sweepProfile, ih]; ring
 
-private theorem sweepCost_congr_of_notMem (G : CostGame ι S) {i : ι} :
+/-- Changing a target coordinate absent from the sweep does not change its cost sum. -/
+theorem sweepCost_congr_of_notMem (G : CostGame ι S) {i : ι} :
     ∀ {L : List ι}, i ∉ L → ∀ (cur s : ∀ k, S k) (a : S i),
       sweepCost G L cur (update s i a) = sweepCost G L cur s
   | [], _, _, _, _ => rfl

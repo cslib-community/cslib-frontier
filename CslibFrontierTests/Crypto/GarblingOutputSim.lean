@@ -1253,7 +1253,7 @@ theorem transparentScheme_not_obvSimSecure :
         pure (match mview with
         | none => false
         | some view => view.input.headD false == b) }
-  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encOption encObvView) encBool
+  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encObvView) encBool
       encBool B := by
     refine ⟨?_, ?_⟩
     · refine (Probability.isPPTOn_uniform_bool _).bind_with ?_
@@ -1268,11 +1268,11 @@ theorem transparentScheme_not_obvSimSecure :
           (ComputableInPolyTime.bitsCons hb (.const []))).of_enc_eq fun _ => rfl
       exact hq.prod hb
     · refine ComputableInPolyTime.isPPTOn ?_
-      let EI := encProd encUnary (encProd encBool (encOption encObvView))
+      let EI := encProd encUnary (encProd encBool (encSilentOption encObvView))
       have hb : ComputableInPolyTime (fun p : ℕ × Bool × Option ObvView => p.2.1) EI encBool := by
         fun_prop
       have hmv : ComputableInPolyTime (fun p : ℕ × Bool × Option ObvView => p.2.2) EI
-          (encOption encObvView) := by fun_prop
+          (encSilentOption encObvView) := by fun_prop
       have hsome : ComputableInPolyTime
           (fun p : (ℕ × Bool × Option ObvView) × ObvView => p.2.input.headD false == p.1.2.1)
           (encProd EI encObvView) encBool :=
@@ -1476,7 +1476,7 @@ theorem leakyDecTokenScheme_not_prvSimSecure :
         pure (match mview with
         | none => false
         | some view => view.decInfo.headD false == b) }
-  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encOption encPrvView) encBool
+  have hBPPT : TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encPrvView) encBool
       encBool B := by
     refine ⟨?_, ?_⟩
     · refine (Probability.isPPTOn_uniform_bool _).bind_with ?_
@@ -1489,11 +1489,11 @@ theorem leakyDecTokenScheme_not_prvSimSecure :
         (hb.prod (ComputableInPolyTime.bitsCons hb (.const []))).of_enc_eq fun _ => rfl
       exact hq.prod hb
     · refine ComputableInPolyTime.isPPTOn ?_
-      let EI := encProd encUnary (encProd encBool (encOption encPrvView))
+      let EI := encProd encUnary (encProd encBool (encSilentOption encPrvView))
       have hb : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.1) EI encBool := by
         fun_prop
       have hmv : ComputableInPolyTime (fun p : ℕ × Bool × Option PrvView => p.2.2) EI
-          (encOption encPrvView) := by fun_prop
+          (encSilentOption encPrvView) := by fun_prop
       have hsome : ComputableInPolyTime
           (fun p : (ℕ × Bool × Option PrvView) × PrvView => p.2.decInfo.headD false == p.1.2.1)
           (encProd EI encPrvView) encBool :=

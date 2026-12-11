@@ -53,6 +53,8 @@ at length `|y|` (`Cslib.HardnessEncoding.encodedProgram_eq`).
 
 ## Main results
 
+* `Cslib.HardnessEncoding.fieldOfBits_fieldInv`: coordinate inversion computes `x⁻¹` in
+  `Cslib.BinaryField w` for `2 ≤ w`.
 * `Cslib.HardnessEncoding.fieldOfBits_ldeVal`: the program computes the low-degree extension.
 * `Cslib.HardnessEncoding.fieldOfBits_interpolateVal` identifies the coordinate sum with
   Lagrange interpolation.
@@ -146,7 +148,7 @@ private theorem fieldOfBits_listXor_pair (hw : w ≠ 0) (a b : List Bool) :
   simp
 
 /-- In a field of `2 ^ w` elements, `w ≥ 2`, the inverse is the power `2 ^ w - 2`. -/
-private theorem fieldOfBits_fieldInv (hw : 2 ≤ w) {tab : List (List (List Bool))}
+theorem fieldOfBits_fieldInv (hw : 2 ≤ w) {tab : List (List (List Bool))}
     (htab : IsMulTable (𝔅 (by omega : w ≠ 0)) tab) (a : List Bool) :
     fieldOfBits (𝔅 (by omega : w ≠ 0)) (fieldInv tab w a) =
       (fieldOfBits (𝔅 (by omega : w ≠ 0)) a)⁻¹ := by

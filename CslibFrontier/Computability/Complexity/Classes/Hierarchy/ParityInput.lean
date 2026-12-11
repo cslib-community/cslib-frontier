@@ -11,10 +11,12 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityPre
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 
@@ -38,15 +40,6 @@ variable {input : List Bool}
 private noncomputable abbrev markAt {K : ℕ} (i : Fin K) :=
   (MultiTapeTM.markWork Bool (some true)).extendTapes (tapeEmb i)
 
-private theorem runFrom_markAt {K : ℕ} {S : Type} (i : Fin K) (c : Cfg K Bool S input) :
-    (markAt i).runFrom (c.withState (some (markAt i).q₀)) 2 =
-      { c.withState (none : Option MarkWorkState) with
-        workTapes := Function.update c.workTapes i
-          (Function.update (c.workTapes i) (c.workTapePos i - 1) (some true)) } := by
-  simp only [markAt, runFrom_tapeEmb, oneTapeCfg, Cfg.withState, extendTapes_q₀,
-    MultiTapeTM.runFrom_markWork, embed_tapeEmb]
-  simp
-
 /-- The state of the certificate scanner, including its initial left marker write. -/
 private abbrev ParityCertificateState := MarkWorkState ⊕ (Unit ⊕ Bool)
 
@@ -68,7 +61,7 @@ private theorem certificateScanner_runs (p : Fin (input.length + 2)) (n : ℕ) :
   let start := Config.emptyOracleEquiv.symm cfg
   let mid := (guessReadCfg p n none 0 []).withState (none : Option MarkWorkState)
   have hfirst : source.runFrom cfg 2 = mid := by
-    rw [show cfg = cfg.withState (some source.q₀) from rfl, runFrom_markAt]
+    rw [runFrom_markWork_tapeEmb _ _ _ rfl]
     refine Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_) rfl
     · fin_cases j <;> simp [cfg, mid, wordsCfgAt, guessReadCfg, Cfg.withState]
     · fin_cases j <;> rfl
@@ -173,9 +166,10 @@ private theorem parityAttachCertificate_run {K : ℕ} (ports : Fin 3 ↪ Fin K)
           (some true)) }
   have ha := happend.runsBetween_update ports c hword hhead
   have hm : RunsBetween (markAt (ports 1)) packed marked 2 (K * (2 + 1)) :=
-    RunsBetween.of_runFrom (runFrom_markAt (ports 1) packed)
+    RunsBetween.of_runFrom (runFrom_markWork_tapeEmb (some true) (ports 1) _ rfl)
   have hr : RunsBetween (markAt readMarker) marked (parityAttachedCfg ports readMarker c v)
-      2 (K * (2 + 1)) := RunsBetween.of_runFrom (runFrom_markAt readMarker marked)
+      2 (K * (2 + 1)) :=
+    RunsBetween.of_runFrom (runFrom_markWork_tapeEmb (some true) readMarker _ rfl)
   have h := ((ha.seq hm).seq hr).1
   have ht : 5 * v.length + 2 * (delimit input).length + 15 + 2 + 2 =
       5 * v.length + 2 * (delimit input).length + 19 := by omega
@@ -272,16 +266,12 @@ public theorem exists_parityPrepared (timed : TimedRoundTapes layout)
   refine ⟨scratch, C + 34, fun x => C * B x + guessTime x + attachTime x, _, inferInstance,
     tm, (hp.seq hg).seq (nonblocking_ofDeterministic _), fun x => ?_⟩
   dsimp only
-  have htime : guessTime x + attachTime x ≤ 34 * B x := by
-    have hl := Nat.div_le_self (bound x.length / (overhead (undelimit x).length + 1))
+  refine ⟨?_, ?_⟩
+  · have hl := Nat.div_le_self (bound x.length / (overhead (undelimit x).length + 1))
       ((undelimit x).length + 1)
     have hf := Nat.div_le_self (bound x.length) (overhead (undelimit x).length + 1)
-    simp only [guessTime, attachTime, B, n, Encoding.length_delimit]
-    omega
-  refine ⟨?_, ?_⟩
-  · change C * B x + guessTime x + attachTime x ≤ (C + 34) * B x
-    rw [Nat.add_mul]
-    omega
+    change C * B x + guessTime x + attachTime x ≤ (C + 34) * B x
+    enc_len [guessTime, attachTime, B, n, Nat.add_mul]
   let c := loadedCfg scratch timed reserve bound overhead x
   have hfirst : loader.runFrom (loader.initCfg x) (C * B x) = c.withState none := by
     obtain ⟨_, _, hrun, ⟨rfl, rfl⟩, _⟩ := transformsTapes_iff_runFrom.mp (hload x)
@@ -309,14 +299,6 @@ public theorem exists_parityPrepared (timed : TimedRoundTapes layout)
     rw [List.map_map]
     apply List.Perm.of_eq
     exact List.map_congr_left (fun _ _ => rfl)
-  have hfix (result : Cfg ((K + 5) + scratch) Bool _ x)
-      (hr : result ∈ phase.runList (C * B x + guessTime x) (phase.initialConfig x).tapes) :
-      ∃ v ∈ BitString.enumList (n x),
-        (scannedCfg scratch timed reserve bound overhead x (n x) v).withState none = result :=
-    List.mem_map.mp (hends.mem_iff.mp hr)
-  let finish (a : Cfg ((K + 5) + scratch) Bool (Q ⊕ ParityCertificateState) x) :
-      Cfg ((K + 5) + scratch) Bool Unit x :=
-    (attach.runFrom (a.withState (some attach.q₀)) (attachTime x)).withState none
   have success (v : List Bool) (hv : v ∈ BitString.enumList (n x)) :
       let b := scannedCfg scratch timed reserve bound overhead x (n x) v
       attach.runFrom (b.withState (some attach.q₀)) (attachTime x) =
@@ -347,37 +329,8 @@ public theorem exists_parityPrepared (timed : TimedRoundTapes layout)
       (5 * n x + 2 * (delimit x).length + 19) = _
     rw [← hhLen]
     exact parityAttachCertificate_run _ _ b v hw hh
-  -- A deterministic continuation is run once for each certificate occurrence.
-  have hrun (b : Cfg ((K + 5) + scratch) Bool _ x)
-      (hb : b ∈ phase.runList (C * B x + guessTime x) (phase.initialConfig x).tapes) :
-      attach.runFrom (b.withState (some attach.q₀)) (attachTime x) =
-        (finish b).withState none := by
-    obtain ⟨v, hv, rfl⟩ := hfix b hb
-    let run := attach.runFrom
-      ((scannedCfg scratch timed reserve bound overhead x (n x) v).withState (some attach.q₀))
-      (attachTime x)
-    change run = (run.withState (none : Option Unit)).withState none
-    have he : run = (parityPreparedCfg scratch timed reserve bound overhead x v).withState none :=
-      success v hv
-    rw [he]
-    rfl
-  have hs := haltsWithin_runList_seq_ofDeterministic attach (phase.initialConfig x)
-    (hp.seq hg) hl finish hrun
-  refine ⟨hs.1, ?_⟩
-  change (runList (phase.seq (ofDeterministic attach)) _
-    (Sequential.left (ofDeterministic attach) (phase.initialConfig x)).tapes).Perm _
-  have he := hs.2
-  change runList (phase.seq (ofDeterministic attach)) (C * B x + guessTime x + attachTime x)
-    (Sequential.left (ofDeterministic attach) (phase.initialConfig x)).tapes = _ at he
-  rw [he]
-  refine (hends.map (fun b => (finish b).withState none)).trans ?_
-  rw [List.map_map]
-  apply List.Perm.of_eq
-  apply List.map_congr_left
-  intro v hv
-  have hraw := (hends.mem_iff.mpr (List.mem_map.mpr ⟨v, hv, rfl⟩))
-  have h := (hrun _ hraw).symm.trans (success v hv)
-  exact congrArg (fun c => c.withState none) h
+  exact haltsWithin_runList_perm_seq_ofDeterministic attach (phase.initialConfig x)
+    (hp.seq hg) hl hends (parityPreparedCfg scratch timed reserve bound overhead x) success
 
 /-- The buffered verifier reads its controller registers followed by the virtual word
 and that word's left marker. -/
@@ -439,16 +392,11 @@ public theorem parityPreparedCfg_view (scratch : ℕ) (timed : TimedRoundTapes l
       by_cases hj : j = gd
       · rw [hj]
         simp only [parityAttachedCfg, Function.update_self, Function.update_of_ne (h1 gd),
-          Function.update_of_ne (h2 gd), hspos, hbase gd]
-        simp only [gd, hblank, tapeOfList_nil, small, parityVerifierCfg, Function.update_self]
-        rfl
-      · have ht : controllerTape scratch j ≠ controllerTape scratch gd := by
-          intro h
-          exact hj (Fin.ext (congrArg (fun z : Fin ((K + 5) + scratch) => z.val) h))
-        simp only [parityAttachedCfg, Function.update_of_ne ht,
-          Function.update_of_ne (h1 j), Function.update_of_ne (h2 j), hbase j]
-        have hne : j ≠ layout.read.guess 1 := hj
-        simp only [small, parityVerifierCfg, Function.update_of_ne hne]
+          Function.update_of_ne (h2 gd), hspos, hbase gd, gd, hblank, tapeOfList_nil, small,
+          parityVerifierCfg, zero_sub]
+      · have h1j := h1 j
+        have h2j := h2 j
+        update_simp [parityAttachedCfg, parityVerifierCfg, small, gd, controllerTape] using hbase j
     | right j =>
       change large.workTapes (parityVerifierTapes K scratch (Fin.natAdd K j)) =
         (inCfg true small x).workTapes (Fin.natAdd K j)

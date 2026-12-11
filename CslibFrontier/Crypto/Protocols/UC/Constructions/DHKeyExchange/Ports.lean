@@ -99,11 +99,18 @@ private def optionToAuthInput : Option (List Bool) → AuthInput
   | none => .recv
   | some w => .send w
 
-private def encAuthInput : AuthInput ↪ List Bool :=
+/-- Binary encoding of `AuthInput` (`recv ↦ []`, `send w ↦ true :: w`). -/
+def encAuthInput : AuthInput ↪ List Bool :=
   embedOfLeftInv (encSilentOption encBits) authInputToOption optionToAuthInput
     fun x => by cases x <;> rfl
 
-private def authInputDecoder : Decoder encAuthInput :=
+/-- Encoding length of `encAuthInput (.send w)`. -/
+@[simp] theorem length_encAuthInput_send (w : List Bool) :
+    (encAuthInput (.send w)).length = w.length + 1 := by
+  simp [encAuthInput, embedOfLeftInv, authInputToOption]
+
+/-- Total decoder for `encAuthInput`. -/
+def authInputDecoder : Decoder encAuthInput :=
   (Decoder.option Decoder.bits).map optionToAuthInput authInputToOption
     (fun x => by cases x <;> rfl) (fun o => by cases o <;> rfl)
 
@@ -188,16 +195,20 @@ abbrev keGroupPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Deco
     WordPort (Fin 2 × KeGroupInput) (Option (F.Desc ⊕ List Bool)) :=
   WordPort.party (keGroupInputPort F descDecoder)
 
+/-- Certified per-party `WordPort` for `AuthInput → List Bool` wrapped by `duplexPartyPort` and
+multi-session duplex ports. -/
+def authInputPort : WordPort AuthInput (List Bool) where
+  query := encAuthInput
+  queryDecoder := authInputDecoder
+  reply := encBits
+  replyDecoder := Decoder.bits
+
 /-- Certified party `WordPort` for the two-direction authenticated channel `fauthDuplex`: encodes
 `Fin 2 × AuthInput` via `WordPort.party` (framed unary `encUnary i.val`, then unframed
 `encSilentOption encBits` with `recv ↦ []`, `send w ↦ true :: w`) and replies `Option (List Bool)`
 via `encSilentOption encBits`. -/
 def duplexPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
-  WordPort.party
-    { query := encAuthInput
-      queryDecoder := authInputDecoder
-      reply := encBits
-      replyDecoder := Decoder.bits }
+  WordPort.party authInputPort
 
 /-- Certified backdoor `WordPort` for `fauthDuplex`: encodes `DuplexBackdoor` as a framed pair of
 booleans `(isRelease, isPartyOne)` (`leak ↦ false`, `release ↦ true`; `0 ↦ false`, `1 ↦ true`) and
@@ -271,6 +282,19 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
     (keGroupPartyPort F descDecoder).reply r = encSilentOption (encSum F.encDesc encBits) r := by
   rfl
 
+/-- Encoding equation for `authInputPort.query`. -/
+@[simp] theorem authInputPort_query : authInputPort.query = encAuthInput := by
+  rfl
+
+/-- Encoding equation for `authInputPort.reply`. -/
+@[simp] theorem authInputPort_reply : authInputPort.reply = encBits := by
+  rfl
+
+/-- Function-level query encoding equation for `duplexPartyPort`. -/
+theorem duplexPartyPort_query_eq :
+    duplexPartyPort.query = encProd (encFinEnum (Fin 2)) encAuthInput := by
+  rfl
+
 /-- Encoding equation for `duplexPartyPort.query`. -/
 @[simp] theorem duplexPartyPort_query (i : Fin 2) (x : AuthInput) :
     duplexPartyPort.query (i, x) =
@@ -342,9 +366,9 @@ theorem length_send_le_of_decode_dhRealNetPort (F : DecodablePrimeOrderGroupFami
     (descDecoder : Decoder F.encDesc) (req : List Bool) (i : Fin 2) (w : List Bool)
     (h : (dhRealNetPort F descDecoder).queryDecoder.decode req = .inr (.inr (.inl (i, .send w)))) :
     w.length ≤ req.length := by
-  dsimp only [dhRealNetPort, dhRawNetPort, duplexNetPort, duplexPartyPort, WordPort.sum,
-    WordPort.party, Decoder.sum, Decoder.pair, authInputDecoder, Decoder.map, Decoder.option,
-    Decoder.bits] at h
+  dsimp only [dhRealNetPort, dhRawNetPort, duplexNetPort, duplexPartyPort, authInputPort,
+    WordPort.sum, WordPort.party, Decoder.sum, Decoder.pair, authInputDecoder, Decoder.map,
+    Decoder.option, Decoder.bits] at h
   split_ifs at h
   all_goals first
     | (cases h; done)

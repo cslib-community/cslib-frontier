@@ -11,13 +11,10 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Combinatorics.SimpleGraph.Hamiltonian
 public import Mathlib.Data.List.Cycle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Hamiltonian paths and cycles
@@ -439,13 +436,7 @@ theorem computableInPolyTime_chainBool {γ : Type} {encIn : γ ↪ List Bool}
       (encProd (encProd encIn encNat) encNat) encBool)
     (hp : ComputableInPolyTime p encIn (encList encNat)) :
     ComputableInPolyTime (fun x => chainBool (r x) (p x)) encIn encBool := by
-  have hget : ∀ {i : γ × ℕ → ℕ}, ComputableInPolyTime i (encProd encIn encUnary) encUnary →
-      ComputableInPolyTime (fun q => (p q.1).getD (i q) 0) (encProd encIn encUnary) encNat :=
-    fun hi => (listGetD 0).comp ((hp.comp (fst _ _)).prod hi)
-  unfold chainBool
-  exact allWithInput (range.comp (unary_sub' ((length_list encNat).comp hp) (const 1)))
-    (hr.comp (((fst _ _).prod (hget (snd _ _))).prod
-      (hget (unary_add.comp ((snd _ _).prod (const 1))))))
+  polytime [chainBool]
 
 /-- Testing whether `r` holds between cyclically consecutive entries of a computed list is
 polynomial-time, for an input-dependent polynomial-time test `r`. -/
@@ -456,18 +447,7 @@ theorem computableInPolyTime_cycleChainBool {γ : Type} {encIn : γ ↪ List Boo
       (encProd (encProd encIn encNat) encNat) encBool)
     (hp : ComputableInPolyTime p encIn (encList encNat)) :
     ComputableInPolyTime (fun x => cycleChainBool (r x) (p x)) encIn encBool := by
-  have hget : ∀ {i : γ × ℕ → ℕ}, ComputableInPolyTime i (encProd encIn encUnary) encUnary →
-      ComputableInPolyTime (fun q => (p q.1).getD (i q) 0) (encProd encIn encUnary) encNat :=
-    fun hi => (listGetD 0).comp ((hp.comp (fst _ _)).prod hi)
-  have hsucc : ComputableInPolyTime (fun q : γ × ℕ => q.2 + 1) (encProd encIn encUnary)
-      encUnary := unary_add.comp ((snd _ _).prod (const 1))
-  have hnext : ComputableInPolyTime
-      (fun q : γ × ℕ => if q.2 + 1 = (p q.1).length then 0 else q.2 + 1)
-      (encProd encIn encUnary) encUnary :=
-    ite_decide (hsucc.decide_eq' ((length_list encNat).comp (hp.comp (fst _ _)))) (const 0) hsucc
-  unfold cycleChainBool
-  exact allWithInput (range.comp ((length_list encNat).comp hp))
-    (hr.comp (((fst _ _).prod (hget (snd _ _))).prod (hget hnext)))
+  polytime [cycleChainBool]
 
 end Graph
 
@@ -490,9 +470,9 @@ private theorem computableInPolyTime_pathCheck {r : Graph → ℕ → ℕ → Bo
   simp only [← List.head?_reverse]
   exact bool_and'
     (bool_and'
-      ((show ComputableInPolyTime _ _ (encOption encNat) by fun_prop).decide_eq'
+      ((show ComputableInPolyTime _ _ (encSilentOption encNat) by fun_prop).decide_eq'
         (by fun_prop))
-      ((show ComputableInPolyTime _ _ (encOption encNat) by fun_prop).decide_eq'
+      ((show ComputableInPolyTime _ _ (encSilentOption encNat) by fun_prop).decide_eq'
         (by fun_prop)))
     (Graph.computableInPolyTime_chainBool
       (hr.comp (show ComputableInPolyTime
@@ -525,7 +505,9 @@ def verifier : PathInstance × List Bool → Bool :=
 /-- `DirHamPath.verifier` verifies `DirHamPath` with certificates of length `n ^ 2` for instances
 of encoded length `n`. -/
 theorem isVerifier :
-    IsVerifier encPathInstance (Polynomial.X ^ 2) verifier DirHamPath :=
+    ∀ a, a ∈ DirHamPath ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encPathInstance a).length ∧
+      verifier (a, w) = true :=
   Graph.isVerifier_verifyOrdering
     (P := fun (x : PathInstance) p => p.head? = some x.source ∧ p.getLast? = some x.target ∧
       p.IsChain fun u v => (u, v) ∈ x.graph.edges)
@@ -543,7 +525,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `DirHamPath` belongs to `NP`. -/
 theorem mem_NP : DirHamPath ∈ NP encPathInstance :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end DirHamPath
 
@@ -558,7 +540,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `DirHamCycle.verifier` verifies `DirHamCycle` with certificates of length `n ^ 2` for graphs
 of encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamCycle :=
+theorem isVerifier : ∀ a, a ∈ DirHamCycle ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true :=
   Graph.isVerifier_verifyOrdering
     (P := fun (G : Graph) p => p ≠ [] ∧ (p : Cycle ℕ).Chain fun u v => (u, v) ∈ G.edges)
     Graph.length_vertices_le_encGraph fun G p => by
@@ -569,14 +553,12 @@ theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamCycle
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encGraph encBits) encBool := by
-  refine Graph.computableInPolyTime_verifyOrdering (by unfold encGraph; fun_prop)
-    (bool_and' ?_ (computableInPolyTime_cycleCheck Graph.computableInPolyTime_arcBool))
-  simpa only [Function.comp_def, _root_.decide_not] using
-    bool_not.comp ((snd _ _).decide_eq' (const []))
+  have _ := computableInPolyTime_cycleCheck Graph.computableInPolyTime_arcBool
+  exact Graph.computableInPolyTime_verifyOrdering (by polytime [encGraph]) (by polytime)
 
 /-- `DirHamCycle` belongs to `NP`. -/
 theorem mem_NP : DirHamCycle ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end DirHamCycle
 
@@ -593,7 +575,9 @@ def verifier : PathInstance × List Bool → Bool :=
 /-- `HamPath.verifier` verifies `HamPath` with certificates of length `n ^ 2` for instances of
 encoded length `n`. -/
 theorem isVerifier :
-    IsVerifier encPathInstance (Polynomial.X ^ 2) verifier HamPath := by
+    ∀ a, a ∈ HamPath ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encPathInstance a).length ∧
+      verifier (a, w) = true := by
   rintro ⟨G, s, t⟩
   rw [mem_HamPath_iff]
   refine Graph.isVerifier_verifyOrdering
@@ -613,7 +597,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `HamPath` belongs to `NP`. -/
 theorem mem_NP : HamPath ∈ NP encPathInstance :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HamPath
 
@@ -628,7 +612,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `HamCycle.verifier` verifies `HamCycle` with certificates of length `n ^ 2` for graphs of
 encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamCycle := by
+theorem isVerifier : ∀ a, a ∈ HamCycle ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true := by
   intro G
   rw [mem_HamCycle_iff]
   refine Graph.isVerifier_verifyOrdering
@@ -641,13 +627,11 @@ theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamCycle :=
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encGraph encBits) encBool :=
-  Graph.computableInPolyTime_verifyOrdering (by unfold encGraph; fun_prop)
-    (bool_and' (unary_le' (const 3) ((length_list encNat).comp (snd _ _)))
-      (computableInPolyTime_cycleCheck Graph.computableInPolyTime_adjBool))
+  Graph.computableInPolyTime_verifyOrdering (by polytime [encGraph]) (by polytime)
 
 /-- `HamCycle` belongs to `NP`. -/
 theorem mem_NP : HamCycle ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HamCycle
 

@@ -19,8 +19,9 @@ the fresh ones. It writes the records in the variables of the records, runs Batc
 network on the payloads of each work tape, and writes the network's arrays and its comparisons,
 as flags, in the variables of the networks.
 
-When the records are valid, every assignment that agrees with `Layout.σ₀` below the fresh
-variables makes the statement of every constraint true (`Layout.meaning_of_valid`). For the sorted
+When the records are valid and `ntm` sweeps its input, every assignment that agrees with
+`Layout.σ₀` below the fresh variables makes the statement of every constraint true
+(`Layout.meaning_of_valid`). For the sorted
 positions this holds because the comparator network sorts: the predecessor of each record in the
 sorted order is the latest earlier visit of its cell (`StepRecord.tapeAt_of_sorted`), which is
 what the record read there. `Satisfiable.lean` gives the fresh variables the values of their
@@ -33,9 +34,10 @@ defining gates and derives satisfiability.
 
 ## Main results
 
-* `Cslib.Complexity.CookLevin.Quasilinear.Layout.meaning_of_valid`: for valid records, every
-  assignment that agrees with `Layout.σ₀` below the fresh variables makes the statement of every
-  constraint true. `Layout.σ_vTT` and `Layout.σ_vFF` give its constants.
+* `Cslib.Complexity.CookLevin.Quasilinear.Layout.meaning_of_valid`: for valid records of a
+  machine that sweeps its input, every assignment that agrees with `Layout.σ₀` below the fresh
+  variables makes the statement of every constraint true. `Layout.σ_vTT` and `Layout.σ_vFF` give
+  its constants.
 -/
 
 public section
@@ -91,8 +93,7 @@ private def posNat (t j : ℕ) : ℕ := if h : j < k then ((R t).pos ⟨j, h⟩ 
 /-- Bit `f` of record `t`. -/
 private noncomputable def recBit (t f : ℕ) : Bool :=
   if f < Λ.C then ctrlBit (ctrlRec x R t) f
-  else if f < Λ.C + Λ.I then (R t).inPos.testBit (f - Λ.C)
-  else (Λ.posNat R t ((f - Λ.C - Λ.I) / Λ.W)).testBit ((f - Λ.C - Λ.I) % Λ.W)
+  else (Λ.posNat R t ((f - Λ.C) / Λ.W)).testBit ((f - Λ.C) % Λ.W)
 
 /-- The assignment of the constants and the record bits. -/
 private noncomputable def σR (v : ℕ) : Bool :=
@@ -197,7 +198,7 @@ section Meanings
 variable {ntm : MultiTapeNTM k Bool State} {κ : ℕ} {x : List Bool} {R : ℕ → StepRecord k State}
   {σ : ℕ → Bool}
 
-local notation "Λ" => layoutOf k State κ x.length
+local notation "Λ" => layoutOf k State κ
 local notation "D" => machineData ntm
 
 private theorem offTape_add_lt_C {j : ℕ} (hj : j < k) {r : ℕ} (hr : r < 8) :
@@ -222,13 +223,11 @@ private theorem recBit_ctrl {t f : ℕ} (hf : f < (Λ).C) :
 private theorem recBit_pos {t j i : ℕ} (hi : i < (Λ).W) :
     (Λ).recBit x R t ((Λ).offPos j + i) = ((Λ).posNat R t j).testBit i := by
   unfold Layout.recBit Layout.offPos
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+  rw [ite_eq_right (by omega)]
   have h := And.intro (Nat.mul_add_div_of_lt (j) hi) (Nat.mul_add_mod_of_lt (a := j) hi)
-  rw [show (Λ).C + (Λ).I + (Λ).W * j + i - (Λ).C - (Λ).I = j * (Λ).W + i by
-    rw [Nat.mul_comm]; omega, h.1, h.2]
+  rw [show (Λ).C + (Λ).W * j + i - (Λ).C = j * (Λ).W + i by rw [Nat.mul_comm]; omega, h.1, h.2]
 
-variable (hσ : ∀ v < (layoutOf k State κ x.length).AUX,
-  σ v = (layoutOf k State κ x.length).σ₀ x R v)
+variable (hσ : ∀ v < (layoutOf k State κ).AUX, σ v = (layoutOf k State κ).σ₀ x R v)
 include hσ
 
 /-- The constant `true` is true under any assignment that agrees with `Layout.σ₀` below `AUX`. -/
@@ -246,12 +245,6 @@ private theorem σ_vRec {t f : ℕ} (ht : t < (Λ).N) (hf : f < (Λ).RB) :
 private theorem σ_ctrl {t f : ℕ} (ht : t < (Λ).N) (hf : f < (Λ).C) :
     σ ((Λ).vRec t f) = ctrlBit (Layout.ctrlRec x R t) f := by
   rw [σ_vRec hσ ht (lt_of_lt_of_le hf (Λ).C_le_RB), recBit_ctrl hf]
-
-private theorem σ_inPos {t i : ℕ} (ht : t < (Λ).N) (hi : i < (Λ).I) :
-    σ ((Λ).vRec t ((Λ).offIn + i)) = (R t).inPos.testBit i := by
-  rw [σ_vRec hσ ht (by unfold Layout.offIn Layout.RB; omega)]
-  unfold Layout.recBit Layout.offIn
-  rw [ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left]
 
 private theorem σ_pos {t j i : ℕ} (ht : t < (Λ).N) (hj : j < k) (hi : i < (Λ).W) :
     σ ((Λ).vRec t ((Λ).offPos j + i)) = ((Λ).posNat R t j).testBit i := by
@@ -283,7 +276,7 @@ section Families
 variable {ntm : MultiTapeNTM k Bool State} {κ : ℕ} {x : List Bool} {R : ℕ → StepRecord k State}
   {σ : ℕ → Bool}
 
-local notation "Λ" => layoutOf k State κ x.length
+local notation "Λ" => layoutOf k State κ
 local notation "D" => machineData ntm
 
 omit [Fintype State] in
@@ -308,7 +301,7 @@ private theorem ctrlRec_some {t : ℕ} {q : State} (hs : (R t).state = some q) :
   unfold Layout.ctrlRec
   rw [hs]
 
-variable (hR : StepRecord.Valid ntm x (layoutOf k State κ x.length).N R)
+variable (hR : StepRecord.Valid ntm x (layoutOf k State κ).N R)
 include hR
 
 /-- **Consecutive records form allowed pairs of finite parts.** -/
@@ -333,17 +326,6 @@ private theorem allowed_ctrlRec {t : ℕ} (ht : t + 1 < (Λ).N) :
       exact hf.2.2.2
     · simp only [StepRecord.cellAfter, hs]
 
-private theorem inPos_succ_ctrlRec {t : ℕ} (ht : t + 1 < (Λ).N) :
-    (R (t + 1)).inPos = StepRecord.moveIn x.length (R t).inPos (Layout.ctrlRec x R t).inMove := by
-  have hf := hR.follows t ht
-  unfold StepRecord.Follows at hf
-  rcases hs : (R t).state with _ | q
-  · simp only [hs] at hf
-    rw [ctrlRec_none hs, hf.2.1]
-    exact (StepRecord.moveIn_zero (StepRecord.inPos_le hR t (by omega))).symm
-  · simp only [hs] at hf
-    rw [ctrlRec_some hs, hf.2.1]
-
 private theorem pos_succ_ctrlRec {t : ℕ} (ht : t + 1 < (Λ).N) (j : Fin k) :
     (R (t + 1)).pos j = (R t).pos j + (((Layout.ctrlRec x R t).move j : SignType) : ℤ) := by
   have hf := hR.follows t ht
@@ -355,21 +337,18 @@ private theorem pos_succ_ctrlRec {t : ℕ} (ht : t + 1 < (Λ).N) (j : Fin k) :
   · simp only [hs] at hf
     rw [ctrlRec_some hs, hf.2.2.1]
 
-variable (hσ : ∀ v < (layoutOf k State κ x.length).AUX,
-  σ v = (layoutOf k State κ x.length).σ₀ x R v)
+variable (hσ : ∀ v < (layoutOf k State κ).AUX, σ v = (layoutOf k State κ).σ₀ x R v)
 include hσ
 
-private theorem meaning_init : (Λ).Meaning D x σ .init 0 := by
+private theorem meaning_init : (Λ).Meaning D (x[·]?) σ .init 0 := by
   simp only [Layout.Meaning, Layout.initLits,
     List.forall_mem_append, Layout.litsHold_fieldLits]
   have hN := (Λ).two_le_N
-  refine ⟨⟨⟨fun i hi => ?_, fun i hi => ?_⟩, fun l hl => ?_⟩, fun i hi => ?_⟩
+  refine ⟨⟨fun i hi => ?_, fun l hl => ?_⟩, fun i hi => ?_⟩
   · have hS : i < stWidth State := by simpa [machineData] using hi
     rw [Nat.zero_add, σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), ctrlBit_state _ hS,
       Layout.ctrlRec_state, hR.init_state]
     simp [machineData, List.getD_eq_getElem?_getD, hS]
-  · rw [BitString.length_lowBits] at hi
-    rw [σ_inPos hσ (by omega) hi, hR.init_inPos, Layout.getD_lowBits hi]
   · obtain ⟨j, hj, hl⟩ := List.mem_flatMap.1 hl
     rw [List.mem_range, layoutOf_k] at hj
     refine ((Λ).litsHold_fieldLits.2 fun i hi => ?_) l hl
@@ -382,7 +361,7 @@ private theorem meaning_init : (Λ).Meaning D x σ .init 0 := by
     rw [σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), layoutOf_S,
       ctrlBit_out _ hi, Layout.ctrlRec_out, hR.init_out, Layout.getD_two _ hi]
 
-private theorem meaning_final : (Λ).Meaning D x σ .final 0 := by
+private theorem meaning_final : (Λ).Meaning D (x[·]?) σ .final 0 := by
   simp only [Layout.Meaning,
     Layout.finalLits, List.forall_mem_append, Layout.litsHold_fieldLits]
   have hN := (Λ).two_le_N
@@ -395,7 +374,7 @@ private theorem meaning_final : (Λ).Meaning D x σ .final 0 := by
     rw [σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), layoutOf_S,
       ctrlBit_out _ hi, Layout.ctrlRec_out, hR.final_out, Layout.getD_two _ hi]
 
-private theorem meaning_step {t : ℕ} (ht : t + 1 < (Λ).N) : (Λ).Meaning D x σ .step t := by
+private theorem meaning_step {t : ℕ} (ht : t + 1 < (Λ).N) : (Λ).Meaning D (x[·]?) σ .step t := by
   simp only [Layout.Meaning]
   set c := Layout.ctrlRec x R t
   set c' := Layout.ctrlRec x R (t + 1)
@@ -412,70 +391,18 @@ private theorem meaning_step {t : ℕ} (ht : t + 1 < (Λ).N) : (Λ).Meaning D x 
   · simp only [hiC, ite_false]
     exact σ_ctrl hσ ht (by rw [layoutOf_C]; omega)
 
-private theorem meaning_inMove {inst : ℕ} (hinst : inst < (Λ).count .inMove) :
-    (Λ).Meaning D x σ .inMove inst := by
-  simp only [Layout.count] at hinst
-  simp only [Layout.Meaning]
-  set t := inst / 3 / (Λ).I
-  set z := inst / 3 % (Λ).I
-  set m := inst % 3
-  have hI : 0 < (Λ).I := by unfold Layout.I; omega
-  have ht : t + 1 < (Λ).N := by
-    have h1 : inst / 3 < ((Λ).N - 1) * (Λ).I := (Nat.div_lt_iff_lt_mul (by norm_num)).2 hinst
-    have h2 : t < (Λ).N - 1 := (Nat.div_lt_iff_lt_mul hI).2 h1
-    have := (Λ).two_le_N
-    omega
-  have hz : z < (Λ).I := Nat.mod_lt _ hI
-  intro hant
-  simp only [Layout.inMoveLits, List.forall_mem_append, Layout.litsHold_fieldLits] at hant
-  obtain ⟨h1, h2⟩ := hant
-  have hinz : (R t).inPos = z := by
-    have hle := StepRecord.inPos_le hR t (by omega)
-    have e : ∀ i < (Λ).I, (R t).inPos.testBit i = z.testBit i := fun i hi => by
-      have := h1 i (by simpa using hi)
-      rwa [σ_inPos hσ (by omega) hi, Layout.getD_lowBits hi] at this
-    rw [← bitsVal_testBit (R t).inPos (Λ).I (lt_of_lt_of_le (by unfold Layout.I; simp; omega)
-      (Nat.lt_two_pow_self).le), bitsVal_congr e,
-      bitsVal_testBit _ _ (lt_of_lt_of_le hz (Nat.lt_two_pow_self).le)]
-  have hmv : (Layout.ctrlRec x R t).inMove = Layout.moveCode m := by
-    apply moveBit_injective
-    intro i hi
-    have := h2 i (by simpa using hi)
-    rwa [σ_ctrl hσ (by omega) (by unfold Layout.C; simp; omega), layoutOf_S, ctrlBit_inMove _ hi,
-      Layout.getD_two _ hi] at this
-  rw [Layout.inNextLits, Layout.litsHold_fieldLits]
-  intro i hi
-  rw [BitString.length_lowBits] at hi
-  rw [σ_inPos hσ ht hi, Layout.getD_lowBits hi, inPos_succ_ctrlRec hR ht, hinz, hmv]
-  rfl
-
-private theorem meaning_inSym {inst : ℕ} (hinst : inst < (Λ).count .inSym) :
-    (Λ).Meaning D x σ .inSym inst := by
-  simp only [Layout.count] at hinst
-  simp only [Layout.Meaning]
-  set t := inst / (Λ).I
-  set z := inst % (Λ).I
-  have hI : 0 < (Λ).I := by unfold Layout.I; omega
-  have ht : t < (Λ).N := (Nat.div_lt_iff_lt_mul hI).2 hinst
-  have hz : z < (Λ).I := Nat.mod_lt _ hI
-  intro hant
-  rw [Layout.inAtLits, Layout.litsHold_fieldLits] at hant
-  have hinz : (R t).inPos = z := by
-    have hle := StepRecord.inPos_le hR t ht
-    have e : ∀ i < (Λ).I, (R t).inPos.testBit i = z.testBit i := fun i hi => by
-      have := hant i (by simpa using hi)
-      rwa [σ_inPos hσ ht hi, Layout.getD_lowBits hi] at this
-    rw [← bitsVal_testBit (R t).inPos (Λ).I (lt_of_lt_of_le (by unfold Layout.I; simp; omega)
-      (Nat.lt_two_pow_self).le), bitsVal_congr e,
-      bitsVal_testBit _ _ (lt_of_lt_of_le hz (Nat.lt_two_pow_self).le)]
-  rw [Layout.inSymLits, Layout.litsHold_fieldLits]
+private theorem meaning_inSym (hs : ntm.SweepsInput) {inst : ℕ} (hinst : inst < (Λ).count .inSym) :
+    (Λ).Meaning D (x[·]?) σ .inSym inst := by
+  change inst < (Λ).N at hinst
+  simp only [Layout.Meaning, Layout.inSymLits, Layout.litsHold_fieldLits]
   intro i hi
   rw [Layout.length_two] at hi
-  rw [σ_ctrl hσ ht (by unfold Layout.C; simp; omega), layoutOf_S, ctrlBit_inSym _ hi,
-    Layout.ctrlRec_inSym, hinz, Layout.getD_two _ hi]
+  rw [σ_ctrl hσ hinst (by unfold Layout.C; simp; omega), layoutOf_S, ctrlBit_inSym _ hi,
+    Layout.ctrlRec_inSym, (StepRecord.inPos_eq_sweepPos hs hR inst hinst).1,
+    StepRecord.inSym_sweepPos, Layout.getD_two _ hi]
 
 private theorem meaning_head {inst : ℕ} (hinst : inst < (Λ).count .workMove) :
-    (Λ).Meaning D x σ .workMove inst := by
+    (Λ).Meaning D (x[·]?) σ .workMove inst := by
   simp only [Layout.count] at hinst
   simp only [Layout.Meaning, layoutOf_k, Layout.length_posPairs]
   have hk : 0 < k := by
@@ -549,7 +476,7 @@ private theorem meaning_head {inst : ℕ} (hinst : inst < (Λ).count .workMove) 
 
 omit hR in
 private theorem meaning_switch {inst : ℕ} (hinst : inst < (Λ).count .switch) :
-    (Λ).Meaning D x σ .switch inst := by
+    (Λ).Meaning D (x[·]?) σ .switch inst := by
   simp only [Layout.count] at hinst
   simp only [Layout.Meaning]
   have hP : 0 < (Λ).P := by unfold Layout.P; omega
@@ -589,7 +516,7 @@ section Sorted
 variable {ntm : MultiTapeNTM k Bool State} {κ : ℕ} {x : List Bool} {R : ℕ → StepRecord k State}
   {σ : ℕ → Bool}
 
-local notation "Λ" => layoutOf k State κ x.length
+local notation "Λ" => layoutOf k State κ
 local notation "D" => machineData ntm
 
 private theorem pay0Val_time {j t b : ℕ} (hb : b < (Λ).τ) :
@@ -623,7 +550,7 @@ private theorem pay0Val_after {j t i : ℕ} (hj : j < k) (hi : i < 2) :
     ite_eq_right (by omega), Nat.add_sub_cancel_left, Layout.σR_vRec x R _ hRB, recBit_ctrl hC,
     layoutOf_offTape, ctrlBit_after _ ⟨j, hj⟩ hi, Layout.ctrlRec_after]
 
-variable (hR : StepRecord.Valid ntm x (layoutOf k State κ x.length).N R)
+variable (hR : StepRecord.Valid ntm x (layoutOf k State κ).N R)
 include hR
 
 private theorem keyOf_pay0Val {j t : ℕ} (hj : j < k) (ht : t < (Λ).N) :
@@ -682,12 +609,11 @@ private theorem netArr_sorted {j : ℕ} (hj : j < k) :
       (π _).isLt)] at h1
     exact hne h1
 
-variable (hσ : ∀ v < (layoutOf k State κ x.length).AUX,
-  σ v = (layoutOf k State κ x.length).σ₀ x R v)
+variable (hσ : ∀ v < (layoutOf k State κ).AUX, σ v = (layoutOf k State κ).σ₀ x R v)
 include hσ
 
 private theorem meaning_sorted {inst : ℕ} (hinst : inst < (Λ).count .sorted) :
-    (Λ).Meaning D x σ .sorted inst := by
+    (Λ).Meaning D (x[·]?) σ .sorted inst := by
   simp only [Layout.count] at hinst
   simp only [Layout.Meaning]
   have hN : 0 < (Λ).N := by have := (Λ).two_le_N; omega
@@ -826,16 +752,18 @@ section AllMeanings
 variable {ntm : MultiTapeNTM k Bool State} {κ : ℕ} {x : List Bool} {R : ℕ → StepRecord k State}
   {σ : ℕ → Bool}
 
-local notation "Λ" => layoutOf k State κ x.length
+local notation "Λ" => layoutOf k State κ
 local notation "D" => machineData ntm
 
-variable (hR : StepRecord.Valid ntm x (layoutOf k State κ x.length).N R)
-  (hσ : ∀ v < (layoutOf k State κ x.length).AUX, σ v = (layoutOf k State κ x.length).σ₀ x R v)
+variable (hR : StepRecord.Valid ntm x (layoutOf k State κ).N R)
+  (hσ : ∀ v < (layoutOf k State κ).AUX, σ v = (layoutOf k State κ).σ₀ x R v)
 include hR hσ
 
-/-- **The assignment of a valid sequence of records makes every statement true.** -/
-theorem meaning_of_valid {fam : Family} {inst : ℕ} (hinst : inst < (Λ).count fam) :
-    (Λ).Meaning D x σ fam inst := by
+/-- **The assignment of a valid sequence of records makes every statement true**, for a machine
+that sweeps its input. -/
+theorem meaning_of_valid (hs : ntm.SweepsInput) {fam : Family} {inst : ℕ}
+    (hinst : inst < (Λ).count fam) :
+    (Λ).Meaning D (x[·]?) σ fam inst := by
   cases fam
   · have : inst = 0 := by simp [Layout.count] at hinst; omega
     subst this
@@ -849,11 +777,10 @@ theorem meaning_of_valid {fam : Family} {inst : ℕ} (hinst : inst < (Λ).count 
     exact meaning_final hR hσ
   · have := (Λ).two_le_N
     exact meaning_step hR hσ (by simp [Layout.count] at hinst; omega)
-  · exact meaning_inMove hR hσ hinst
-  · exact meaning_inSym hR hσ hinst
+  · exact meaning_inSym hR hσ hs hinst
   · exact meaning_head hR hσ hinst
-  · exact meaning_switch hσ hinst
   · exact meaning_sorted hR hσ hinst
+  · exact meaning_switch hσ hinst
 
 end AllMeanings
 

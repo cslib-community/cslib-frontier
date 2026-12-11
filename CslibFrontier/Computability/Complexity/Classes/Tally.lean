@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Sparse
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import Mathlib.Data.Set.Finite.List
 import Mathlib.NumberTheory.Chebyshev
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tally problems
@@ -200,17 +197,47 @@ private theorem computableInPolyTime_residue {γ : Type} {encIn : γ ↪ List Bo
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × Bool => (2 * p.1.2 + p.2.toNat) % (p.1.1 + 1))
       (encProd (encProd encUnary encUnary) encBool) encUnary := by
-    have hbool : ComputableInPolyTime Bool.toNat encBool encUnary := of_finite _
-    have hnum : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => 2 * p.1.2 + p.2.toNat)
-        (encProd (encProd encUnary encUnary) encBool) encUnary := by fun_prop
-    have hden : ComputableInPolyTime (fun p : (ℕ × ℕ) × Bool => p.1.1 + 1)
-        (encProd (encProd encUnary encUnary) encBool) encUnary := by fun_prop
-    exact unary_mod.comp (hnum.prod hden)
+    have _ : ComputableInPolyTime Bool.toNat encBool encUnary := of_finite _
+    polytime
   exact foldlWith_of_bounded_growth (encA := encBool) (encL := encBits) (encP := encUnary)
     (encB := encUnary) (step := fun m r b => (2 * r + b.toNat) % (m + 1)) hm hu (const 0) hstep
     (growth := fun x => m x + 1) (hm.polyBounded.add (.const 1)) fun x r b _ => by
       have : (2 * r + b.toNat) % (m x + 1) < m x + 1 := Nat.mod_lt _ (by omega)
       enc_len
+
+/-- Computing `Tally.fingerprint (u x) (m x)` is polynomial-time in unary. -/
+theorem computableInPolyTime_fingerprint {γ : Type} {encIn : γ ↪ List Bool}
+    {u : γ → List Bool} {m : γ → ℕ} (hu : ComputableInPolyTime u encIn encBits)
+    (hm : ComputableInPolyTime m encIn encUnary) :
+    ComputableInPolyTime (fun x => Tally.fingerprint (u x) (m x)) encIn encUnary :=
+  unary_pair.comp
+    ((length_bits.comp hu).prod
+      (unary_pair.comp (hm.prod (computableInPolyTime_residue hm hu))))
+
+/-- Explicit conjunctive reduction of any sparse problem `S` to `Tally.fingerprints (encB '' S)`
+(Buhrman, Longpré and Spaan; cited in
+[Arvind, Köbler and Mundhenk, proof of Lemma 3.2][ArvindKoblerMundhenk1992]). -/
+theorem polyTimeCTTReducible_fingerprints_of_mem_SPARSE {β : Type} {encB : β ↪ List Bool}
+    {S : Set β} (hS : S ∈ SPARSE encB) :
+    PolyTimeCTTReducible encB encUnary S (Tally.fingerprints (encB '' S)) := by
+  obtain ⟨C, E, hCE⟩ := exists_card_le_of_mem_SPARSE (image_mem_SPARSE_encBits_iff.mpr hS)
+  let P : Polynomial ℕ :=
+    Polynomial.X * (Polynomial.C C * (Polynomial.X + 1) ^ E) + 7
+  have hP (n : ℕ) : P.eval n = n * (C * (n + 1) ^ E) + 7 := by simp [P]
+  have hencB : ComputableInPolyTime (fun b => encB b) encB encBits :=
+    of_eq (encIn := encB) (encOut := encBits) (f := fun b => encB b) fun _ => rfl
+  refine ⟨fun b => P.eval (encB b).length,
+    fun p => Tally.fingerprint (encB p.1) p.2,
+    ⟨(unary_eval P).comp (encoding_length encB),
+      computableInPolyTime_fingerprint (hencB.comp (fst _ _)) (snd _ _)⟩,
+    fun b => ⟨fun hb i _ => ⟨encB b, ⟨b, hb, rfl⟩, i, rfl⟩, fun h => ?_⟩⟩
+  by_contra hb
+  have hu : encB b ∉ encB '' S := fun hmem => hb (encB.injective.mem_set_image.1 hmem)
+  obtain ⟨m, hm, hnot⟩ := Tally.exists_fingerprint_notMem
+    (s := C * ((encB b).length + 1) ^ E)
+    (fun T hT => hCE _ T fun w hw => ⟨(hT w hw).1, by simp [(hT w hw).2]⟩)
+    (by rw [← hP]) hu
+  exact hnot (h m (by simpa using hm))
 
 /-- **Sparse problems reduce conjunctively to tally problems** (Buhrman, Longpré and Spaan; cited
 in [Arvind, Köbler and Mundhenk, proof of Lemma 3.2][ArvindKoblerMundhenk1992]): a sparse problem
@@ -219,26 +246,8 @@ queries are the fingerprints of the encoding of an instance with `M = n s + 7` m
 its length and `s` bounds the members of length at most `n`; the target is the set of fingerprints
 of the encodings of members. -/
 theorem exists_polyTimeCTTReducible_encUnary_of_mem_SPARSE {β : Type} {encB : β ↪ List Bool}
-    {S : Set β} (hS : S ∈ SPARSE encB) : ∃ A : Set ℕ, PolyTimeCTTReducible encB encUnary S A := by
-  obtain ⟨C, E, hCE⟩ := exists_card_le_of_mem_SPARSE (image_mem_SPARSE_encBits_iff.mpr hS)
-  let P : Polynomial ℕ :=
-    Polynomial.X * (Polynomial.C C * (Polynomial.X + 1) ^ E) + 7
-  have hP (n : ℕ) : P.eval n = n * (C * (n + 1) ^ E) + 7 := by simp [P]
-  have hencB : ComputableInPolyTime (fun b => encB b) encB encBits :=
-    of_eq (encIn := encB) (encOut := encBits) (f := fun b => encB b) fun _ => rfl
-  refine ⟨Tally.fingerprints (encB '' S), fun b => P.eval (encB b).length,
-    fun p => Tally.fingerprint (encB p.1) p.2, ⟨(unary_eval P).comp (encoding_length encB), ?_⟩,
-    fun b => ⟨fun hb i _ => ⟨encB b, ⟨b, hb, rfl⟩, i, rfl⟩, fun h => ?_⟩⟩
-  · exact unary_pair.comp (((encoding_length encB).comp (fst _ _)).prod
-      (unary_pair.comp ((snd _ _).prod
-        (computableInPolyTime_residue (snd _ _) (hencB.comp (fst _ _))))))
-  · by_contra hb
-    have hu : encB b ∉ encB '' S := fun hmem => hb (encB.injective.mem_set_image.1 hmem)
-    obtain ⟨m, hm, hnot⟩ := Tally.exists_fingerprint_notMem
-      (s := C * ((encB b).length + 1) ^ E)
-      (fun T hT => hCE _ T fun w hw => ⟨(hT w hw).1, by simp [(hT w hw).2]⟩)
-      (by rw [← hP]) hu
-    exact hnot (h m (by simpa using hm))
+    {S : Set β} (hS : S ∈ SPARSE encB) : ∃ A : Set ℕ, PolyTimeCTTReducible encB encUnary S A :=
+  ⟨_, polyTimeCTTReducible_fingerprints_of_mem_SPARSE hS⟩
 
 /-- **`SPARSE ⊆ R_ctt(TALLY)`:** a sparse problem has a polynomial-time conjunctive reduction to a
 tally language. -/
@@ -272,14 +281,7 @@ theorem PolyTimeCTTReducible.exists_encUnary_inter (h₁ : PolyTimeCTTReducible 
   refine ⟨{c | ((Nat.unpair c).1 = 0 ∧ (Nat.unpair c).2 ∈ A₁) ∨
       ((Nat.unpair c).1 = 1 ∧ (Nat.unpair c).2 ∈ A₂)}, fun a => r₁ a + r₂ a,
     fun p => if p.2 < r₁ p.1 then Nat.pair 0 (q₁ p) else Nat.pair 1 (q₂ (p.1, p.2 - r₁ p.1)),
-    ⟨by fun_prop, ?_⟩, fun a => ?_⟩
-  · have hfst := fst encA encUnary
-    have hsnd := snd encA encUnary
-    have hq₂' := hq₂.comp (hfst.prod (unary_sub' hsnd (hr₁.comp hfst)))
-    simpa only [Function.comp_def, decide_eq_true_eq] using
-      ite' (unary_lt' hsnd (hr₁.comp hfst))
-        (unary_pair.comp ((const 0).prod hq₁))
-        (unary_pair.comp ((const 1).prod hq₂'))
+    ⟨by polytime, by polytime⟩, fun a => ?_⟩
   · simp only [Set.mem_inter_iff, hL₁ a, hL₂ a]
     constructor
     · rintro ⟨h₁, h₂⟩ i hi
@@ -299,12 +301,8 @@ theorem PolyTimeCTTReducible.exists_encUnary_union (h₁ : PolyTimeCTTReducible 
   obtain ⟨r₁, q₁, ⟨hr₁, hq₁⟩, hL₁⟩ := h₁
   obtain ⟨r₂, q₂, ⟨hr₂, hq₂⟩, hL₂⟩ := h₂
   refine ⟨{c | (Nat.unpair c).1 ∈ A₁ ∨ (Nat.unpair c).2 ∈ A₂}, fun a => r₁ a * r₂ a,
-    fun p => Nat.pair (q₁ (p.1, p.2 / r₂ p.1)) (q₂ (p.1, p.2 % r₂ p.1)), ⟨by fun_prop, ?_⟩,
+    fun p => Nat.pair (q₁ (p.1, p.2 / r₂ p.1)) (q₂ (p.1, p.2 % r₂ p.1)), ⟨by polytime, by polytime⟩,
     fun a => ?_⟩
-  · have hfst := fst encA encUnary
-    have hr₂' := hr₂.comp hfst
-    exact unary_pair.comp ((hq₁.comp (hfst.prod (unary_div.comp ((snd _ _).prod hr₂')))).prod
-      (hq₂.comp (hfst.prod (unary_mod.comp ((snd _ _).prod hr₂')))))
   · simp only [Set.mem_union, hL₁ a, hL₂ a, Set.mem_ofPred_eq, Nat.unpair_pair]
     constructor
     · intro h i hi

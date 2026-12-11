@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
+public import CslibFrontier.Computability.PCP.ReedSolomonWordOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -16,15 +17,15 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Basic
+import Mathlib.Data.List.GetD
 
 /-!
 # Reading an encoded Reed–Solomon leaf query plan
@@ -35,8 +36,9 @@ the requested prefix of each reply and fills missing bits with zeros. Its strict
 PPT certificate covers reading the plan and assembling the leaf word. The plan compiler
 deduplicates the requests from supplied point/source rows and resolves their reply indices.
 Reading the plan built from a typed plan reproduces the same leaf word. Generating
-the evaluation points from an encoded terminal basis has a deterministic polynomial-time
-certificate. Following a sampled path to obtain that basis and the sources is a separate phase.
+the leaf plan from encoded path frames and a terminal basis also has a deterministic
+polynomial-time certificate. The compiler enumerates the terminal points and routes each
+request to the root.
 -/
 
 public section
@@ -57,7 +59,6 @@ theorem length_reedSolomonLeafPointWords_le (width : ℕ) (vectors : List (List 
   simp only [reedSolomonLeafPointWords, List.length_map, BitString.length_enumList]
   exact Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _)
 
-open ComputableInPolyTime in
 /-- Enumerating the encoded leaf points is polynomial in the unary width and framed basis list. -/
 theorem computableInPolyTime_reedSolomonLeafPointWords {α : Type} {input : α ↪ List Bool}
     {width : α → ℕ} {vectors : α → List (List Bool)}
@@ -65,15 +66,11 @@ theorem computableInPolyTime_reedSolomonLeafPointWords {α : Type} {input : α �
     (hvectors : ComputableInPolyTime vectors input (encList encBits)) :
     ComputableInPolyTime (fun x => reedSolomonLeafPointWords (width x) (vectors x))
       input (encList encBits) := by
-  have hcount := unary_min.comp (((length_list encBits).comp hvectors).prod (.const 6))
-  have hmask := bitsEnumList_of_polyBounded hcount <|
-    (PolyBounded.const 64).mono fun x => by
-      simpa only [Function.comp_apply, reedSolomonLeafPointWords, List.length_map,
-        BitString.length_enumList] using length_reedSolomonLeafPointWords_le (width x) (vectors x)
-  have hprefix := listTakeWithInput hvectors (.const 6)
-  let base := fst input encBits
-  exact mapWith (bitsXorSelected.comp
-    ((hwidth.comp base).prod ((snd input encBits).prod (hprefix.comp base)))) .id' hmask
+  have _ := ComputableInPolyTime.bitsEnumList_of_polyBounded
+    (by polytime : ComputableInPolyTime (fun x => min (vectors x).length 6) input encUnary)
+    (by growth_poly)
+  have _ := ComputableInPolyTime.bitsXorSelected
+  polytime [reedSolomonLeafPointWords]
 
 /-- With a basis of rank at most six, the executable words are exactly its coordinate
 enumeration in the ambient basis. The mask order is the order of `BitString.enum`. -/
@@ -92,15 +89,7 @@ theorem reedSolomonLeafPointWords_of_basis {M : Type*} [AddCommGroup M] [Module 
     min_eq_left hk, htake, BitString.enumList_eq_map_ofFn, List.map_map]
   apply List.map_congr_left
   intro mask _
-  rw [Function.comp_apply, BitString.listXorSelected_eq_ofFn_sum,
-    BinaryField.basisEquivBits_symm_apply, BinaryField.ofBits]
-  congr 1
-  change (∑ i, if mask i then BinaryField.basisEquivBits B (b i).val else 0) =
-    BinaryField.basisEquivBits B (L.subtype (∑ i, BitString.bitEquiv.symm (mask i) • b i))
-  rw [map_sum, map_sum]
-  apply Finset.sum_congr rfl
-  intro i _
-  cases mask i <;> simp [BitString.bitEquiv_symm_false, BitString.bitEquiv_symm_true]
+  exact BinaryField.listXorSelected_basisEquivBits B b mask
 
 /-- Route one oracle reply to a point of the Reed–Solomon leaf. -/
 structure ReedSolomonLeafRoutingRow where
@@ -162,16 +151,26 @@ def read (p : ReedSolomonLeafRequestPlan) : WordOracleComp Bool (List (List Bool
   p.assemble <$> p.requests.mapM fun request =>
     List.take p.width <$> ProbOracleComp.query request
 
-/-- Reading the plan uses at most one query for every listed request. -/
-theorem isQueryBounded_read (p : ReedSolomonLeafRequestPlan) :
-    (p.read).IsQueryBounded p.requests.length := by
+/-- The reader draws no private coins and pays one external charge per listed request. -/
+theorem isCostBounded_read (p : ReedSolomonLeafRequestPlan) (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost)) p.read
+      (p.requests.length * queryCost) := by
   unfold read
-  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  simpa only [Nat.mul_one] using OracleComp.IsCostBounded.mapM (inputs := p.requests)
-    (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (n := 1)
+  rw [OracleComp.isCostBounded_map_iff]
+  exact OracleComp.IsCostBounded.mapM (inputs := p.requests)
+    (cost := Sum.elim coinCost (fun _ => queryCost)) (n := queryCost)
     (program := fun request => List.take p.width <$> ProbOracleComp.query request)
     (fun request _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query request))
+      (OracleComp.IsCostBounded.query (Sum.inr request)))
+
+/-- Every external query is one of the listed requests. -/
+theorem queriesSatisfy_read (p : ReedSolomonLeafRequestPlan) :
+    p.read.QueriesSatisfy (· ∈ p.requests) := by
+  unfold read
+  apply (OracleComp.queriesSatisfy_map_iff _ _).mpr
+  apply OracleComp.QueriesSatisfy.mapM
+  intro request hrequest
+  exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hrequest)
 
 /-- With fixed replies, reading selects the indexed word and interprets it at the field width. -/
 theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool → List Bool) :
@@ -190,45 +189,48 @@ theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool →
     simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_map]
     cases p.requests[index]? <;> simp [BitString.ofList_take]
 
+/-- Fixed replies with the same capped, zero-padded bits give the same assembled leaf word. -/
+theorem run_read_congr (p : ReedSolomonLeafRequestPlan)
+    {left right : Bool × List Bool → List Bool}
+    (h : ∀ q ∈ p.requests, BitString.ofList p.width (left q) = BitString.ofList p.width (right q)) :
+    p.read.run (fun q => pure (left q)) = p.read.run (fun q => pure (right q)) := by
+  have hviews : ([] :: p.requests.map left).map (BitString.ofList p.width) =
+      ([] :: p.requests.map right).map (BitString.ofList p.width) := by
+    simp only [List.map_cons, List.map_map]
+    exact congrArg (BitString.ofList p.width [] :: ·) (List.map_congr_left h)
+  simp only [run_read, ← List.getD_map, hviews]
+
+open scoped ReedSolomonLeafRoutingRow in
 private theorem polyTime_assemble :
     ComputableInPolyTime (Function.uncurry assemble)
       (encProd enc (encList encBits)) (encList (encProd encBits encBits)) := by
-  let input := encProd enc (encList encBits)
-  let row := ReedSolomonLeafRoutingRow.enc
-  have hwidth : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
-        x.1.1.width) (encProd input row) encUnary := by
-    dsimp [input, row]
-    fun_prop
-  have hstep : ComputableInPolyTime
-      (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
-        (x.2.point, BitString.listRow x.1.1.width 0 (([] :: x.1.2).getD x.2.replyIndex [])))
-      (encProd input row) (encProd encBits encBits) := by
-    have hrow := ComputableInPolyTime.snd input row
-    have hget := ComputableInPolyTime.listGetDWithInput
-      (encIn := encProd input row) (encA := encBits) (list := fun x => [] :: x.1.2)
-      (by dsimp [input, row]; fun_prop) (ReedSolomonLeafRoutingRow.enc_replyIndex_polyTime hrow) []
-    exact (ReedSolomonLeafRoutingRow.enc_point_polyTime hrow).prod
-      (ComputableInPolyTime.bitsRowWithInput hwidth (.const 0) hget)
-  exact ComputableInPolyTime.mapWith hstep .id' (by dsimp [input, row]; fun_prop)
+        BitString.listRow x.1.1.width 0 (([] :: x.1.2).getD x.2.replyIndex []))
+      (encProd (encProd enc (encList encBits)) ReedSolomonLeafRoutingRow.enc) encBits := by
+    have hcons : ComputableInPolyTime
+        (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
+          ([] : List Bool) :: x.1.2)
+        (encProd (encProd enc (encList encBits)) ReedSolomonLeafRoutingRow.enc) (encList encBits) :=
+      (ComputableInPolyTime.const (encOut := encBits) []).cons' (by polytime)
+    exact ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime)
+      (ComputableInPolyTime.listGetDWithInput hcons (by polytime) [])
+  polytime [Function.uncurry, assemble]
 
 /-- Collecting a supplied encoded plan's replies and assembling the leaf word is strict oracle
 PPT, including for arbitrary reply lengths. The unary width caps the prefix consumed. -/
 theorem isOraclePPTOn_read :
     IsOraclePPTOn enc (encList (encProd encBits encBits)) read := by
-  have hwidth : ComputableInPolyTime width enc encUnary := by fun_prop
   have hreads : IsOraclePPTOn enc (encList encBits) (fun p : ReedSolomonLeafRequestPlan =>
       p.requests.mapM fun request =>
-        List.take p.width <$> ProbOracleComp.query request) := by
-    let requestEncoding := encProd encBool encBits
-    have hrequest := ComputableInPolyTime.snd enc requestEncoding
-    exact IsOraclePPTOn.mapM_with_of_bounded_output (false, []) (item := requestEncoding)
-      (by dsimp [requestEncoding]; fun_prop)
-      (IsOraclePPTOn.query_take_with ((ComputableInPolyTime.fst encBool encBits).comp hrequest)
-        ((ComputableInPolyTime.snd encBool encBits).comp hrequest)
-        (hwidth.comp (.fst enc requestEncoding))) hwidth (fun _ _ _ hresult => by
-          obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-          exact List.length_take_le _ _)
+        List.take p.width <$> ProbOracleComp.query request) :=
+    IsOraclePPTOn.mapM_with_of_bounded_output (false, []) (item := encProd encBool encBits)
+      (by polytime)
+      (IsOraclePPTOn.query_take_with (by polytime) (by polytime) (by polytime))
+      (bound := width) (by polytime)
+      (fun _ _ _ hresult => by
+        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+        exact List.length_take_le _ _)
   exact hreads.map_with polyTime_assemble
 
 private def sourceRequests (rows : List ReedSolomonLeafSourceRow) : List (Bool × List Bool) :=
@@ -241,7 +243,7 @@ def ofSourceRows (width : ℕ) (rows : List ReedSolomonLeafSourceRow) : ReedSolo
   ⟨width, requests, rows.map fun row =>
     ⟨row.point, row.source.elim 0 fun a => requests.idxOf a + 1⟩⟩
 
-open ComputableInPolyTime in
+open scoped ReedSolomonLeafRoutingRow ReedSolomonLeafSourceRow in
 /-- Build the plan in deterministic polynomial time from its unary width and encoded source rows. -/
 theorem computableInPolyTime_ofSourceRows {γ : Type} {input : γ ↪ List Bool}
     {width : γ → ℕ} {rows : γ → List ReedSolomonLeafSourceRow}
@@ -249,27 +251,24 @@ theorem computableInPolyTime_ofSourceRows {γ : Type} {input : γ ↪ List Bool}
     (hrows : ComputableInPolyTime rows input (encList ReedSolomonLeafSourceRow.enc)) :
     ComputableInPolyTime (fun x => ofSourceRows (width x) (rows x)) input enc := by
   let request := encProd encBool encBits
-  let row := ReedSolomonLeafSourceRow.enc
-  have hsource := ReedSolomonLeafSourceRow.enc_source_polyTime (.id' (encIn := row))
-  have hget := optionGetDWithInput hsource (.const (false, []))
-  have hfiltered := ((map hget).comp (filter (optionIsSome hsource))).comp hrows
-  have hrequests : ComputableInPolyTime (sourceRequests ∘ rows) input (encList request) := by
+  have _ : ComputableInPolyTime (fun x => sourceRequests (rows x)) input (encList request) := by
     unfold sourceRequests
     simp only [List.filterMap_eq_map_filter _ _ (false, [])]
-    exact eraseDupsByWithInput hfiltered (decide_eq' (fst _ _).snd' (snd _ _))
-  have hstep : ComputableInPolyTime
-      (fun x : List (Bool × List Bool) × ReedSolomonLeafSourceRow =>
-        (⟨x.2.point, x.2.source.elim 0 fun a => x.1.idxOf a + 1⟩ :
-          ReedSolomonLeafRoutingRow)) (encProd (encList request) row)
-      ReedSolomonLeafRoutingRow.enc := by
-    have hrow := snd (encList request) row
-    have hindex := unary_succ.comp ((idxOf request).comp
-      (((fst (encList request) row).comp (fst _ _)).prod (snd _ _)))
-    refine ReedSolomonLeafRoutingRow.enc_mk_polyTime
-      (ReedSolomonLeafSourceRow.enc_point_polyTime hrow)
-      (optionElimWithInput (ReedSolomonLeafSourceRow.enc_source_polyTime hrow) (.const 0) ?_)
-    simpa only [Function.comp_def, List.idxOf, Bool.beq_eq_decide_eq] using hindex
-  exact enc_mk_polyTime hwidth hrequests (mapWith hstep hrequests hrows)
+    exact ComputableInPolyTime.eraseDupsByWithInput (by polytime) (by polytime)
+  have _ : ComputableInPolyTime
+      (fun x : (γ × ReedSolomonLeafSourceRow) × (Bool × List Bool) =>
+        (sourceRequests (rows x.1.1)).idxOf x.2)
+      (encProd (encProd input ReedSolomonLeafSourceRow.enc) request) encUnary := by
+    have hidx := (ComputableInPolyTime.idxOf request).comp'
+      (g := fun x : (γ × ReedSolomonLeafSourceRow) × (Bool × List Bool) =>
+        (sourceRequests (rows x.1.1), x.2))
+      (by polytime : ComputableInPolyTime
+        (fun x : (γ × ReedSolomonLeafSourceRow) × (Bool × List Bool) =>
+          (sourceRequests (rows x.1.1), x.2))
+        (encProd (encProd input ReedSolomonLeafSourceRow.enc) request)
+        (encProd (encList request) request))
+    simpa only [Function.comp_def, List.idxOf, Bool.beq_eq_decide_eq] using hidx
+  polytime [ofSourceRows]
 
 /-- Compiling and reading routes every fixed reply to its source row in point order. -/
 theorem run_read_ofSourceRows (width : ℕ) (rows : List ReedSolomonLeafSourceRow)
@@ -287,6 +286,58 @@ theorem run_read_ofSourceRows (width : ℕ) (rows : List ReedSolomonLeafSourceRo
     have ha : a ∈ sourceRequests rows :=
       List.mem_eraseDupsBy_eq.mpr (List.mem_filterMap.mpr ⟨row, hrow, h⟩)
     simp [h, List.getD_eq_getElem?_getD, List.getElem?_idxOf ha]
+
+/-- Compile the terminal points and root requests from a supplied encoded path and terminal
+basis. Frames are in root-to-leaf order, and the points are in terminal mask order. -/
+def ofPathFrames (width : ℕ) (table : List (List (List Bool))) (frames : List ReedSolomonPathFrame)
+    (terminal : List (List Bool)) : ReedSolomonLeafRequestPlan :=
+  ofSourceRows width ((reedSolomonLeafPointWords width terminal).map fun point =>
+    ⟨point, some (reedSolomonPathRequest table frames point)⟩)
+
+/-- A prepended frame can be interpreted by pulling the fixed reply oracle back to the child.
+The resulting data are equal even when routing merges several child requests. -/
+theorem run_read_ofPathFrames_cons (width : ℕ) (table : List (List (List Bool)))
+    (frame : ReedSolomonPathFrame) (frames : List ReedSolomonPathFrame)
+    (terminal : List (List Bool)) (reply : Bool × List Bool → List Bool) :
+    (ofPathFrames width table (frame :: frames) terminal).read.run (fun a => pure (reply a)) =
+      (ofPathFrames width table frames terminal).read.run (fun a => pure
+        (reply (reedSolomonPullbackRequest table frame.parent frame.row frame.choice a))) := by
+  simp only [ofPathFrames, run_read_ofSourceRows, List.map_map, reedSolomonPathRequest_cons]
+  rfl
+
+/-- The compiled plan reads replies at the supplied coordinate width. -/
+theorem width_ofPathFrames (width : ℕ) (table : List (List (List Bool)))
+    (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
+    (ofPathFrames width table frames terminal).width = width := by
+  rfl
+
+/-- The compiled path requests at most 64 oracle values, including for arbitrary frame words. -/
+theorem length_requests_ofPathFrames_le (width : ℕ) (table : List (List (List Bool)))
+    (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
+    (ofPathFrames width table frames terminal).requests.length ≤ 64 := by
+  unfold ofPathFrames ofSourceRows sourceRequests
+  exact List.eraseDupsBy_sublist.length_le.trans
+    ((List.length_filterMap_le _ _).trans
+      ((List.length_map ..).trans_le (length_reedSolomonLeafPointWords_le width terminal)))
+
+open scoped ReedSolomonLeafSourceRow in
+/-- Compiling the encoded query plan is polynomial time in the unary width, multiplication
+table, framed path and terminal basis. -/
+theorem computableInPolyTime_ofPathFrames {γ : Type} {input : γ ↪ List Bool}
+    {width : γ → ℕ} {table : γ → List (List (List Bool))} {frames : γ → List ReedSolomonPathFrame}
+    {terminal : γ → List (List Bool)}
+    (hwidth : ComputableInPolyTime width input encUnary)
+    (htable : ComputableInPolyTime table input BinaryField.encTable)
+    (hframes : ComputableInPolyTime frames input (encList ReedSolomonPathFrame.enc))
+    (hterminal : ComputableInPolyTime terminal input (encList encBits)) :
+    ComputableInPolyTime (fun x => ofPathFrames (width x) (table x) (frames x) (terminal x))
+      input enc := by
+  have _ := computableInPolyTime_reedSolomonLeafPointWords hwidth hterminal
+  have _ : ComputableInPolyTime
+      (fun p : γ × List Bool => reedSolomonPathRequest (table p.1) (frames p.1) p.2)
+      (encProd input encBits) (encProd encBool encBits) :=
+    computableInPolyTime_reedSolomonPathRequest (by polytime) (by polytime) (by polytime)
+  exact computableInPolyTime_ofSourceRows hwidth (by polytime)
 
 section TypedPlan
 
@@ -356,7 +407,44 @@ theorem run_read_ofQueryPlan (B : Module.Basis (Fin n) (ZMod 2) F)
   | none => simp [ReedSolomonQueryPlan.word, h, ← hbits]
   | some a => simp [ReedSolomonQueryPlan.word, h, hbits]
 
+/-- A terminal basis and agreement on every encoded source identify the compiled plan. -/
+theorem ofPathFrames_eq_ofQueryPlan_of_source {k : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F)
+    (table : List (List (List Bool))) (frames : List ReedSolomonPathFrame)
+    (plan : ReedSolomonQueryPlan F Addr) (encode : Addr → Bool × List Bool)
+    (terminal : Module.Basis (Fin k) (ZMod 2) plan.domain)
+    (hsource : ∀ z, (plan.source z).map encode =
+      some (reedSolomonPathRequest table frames
+        (List.ofFn (BinaryField.basisEquivBits B z.val)))) :
+    let points := (BitString.enum k).map (BinaryField.basisEquivBits terminal).symm
+    ofPathFrames n table frames
+      (List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (terminal i).val)) =
+      ofQueryPlan B plan encode points := by
+  have hk : k ≤ 6 := by
+    have hsmall := plan.small
+    rwa [Module.finrank_eq_card_basis terminal, Fintype.card_fin] at hsmall
+  dsimp only
+  unfold ofPathFrames ofQueryPlan typedSourceRows
+  rw [reedSolomonLeafPointWords_of_basis B terminal hk]
+  simp only [List.map_map, Function.comp_def, hsource]
+
 end TypedPlan
+
+/-- For a typed path, the executable compiler yields the same leaf plan as the typed
+source specification, in the order of the terminal basis masks. -/
+theorem ofPathFrames_eq_ofQueryPlan {F : Type} [Field F] [Algebra (ZMod 2) F]
+    [FiniteDimensional (ZMod 2) F] {n : ℕ} {bases : ReedSolomonBases F}
+    {L : Submodule (ZMod 2) F} (B : Module.Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    (path : AdditiveReedSolomonPath bases L)
+    (terminal : Module.Basis (Fin (Module.finrank (ZMod 2) path.queryPlan.domain))
+      (ZMod 2) path.queryPlan.domain) :
+    let points := (BitString.enum _).map (BinaryField.basisEquivBits terminal).symm
+    ofPathFrames n table (path.requestFrames B)
+      (List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (terminal i).val)) =
+      ofQueryPlan B path.queryPlan (reedSolomonOracleCodec B bases L).encodeQuery points := by
+  exact ofPathFrames_eq_ofQueryPlan_of_source B table (path.requestFrames B) path.queryPlan
+    (reedSolomonOracleCodec B bases L).encodeQuery terminal
+    (reedSolomonPathRequest_eq_encodeQuery B htable path)
 
 end ReedSolomonLeafRequestPlan
 

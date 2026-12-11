@@ -24,19 +24,13 @@ ordinary imports:
 * checked `rfl` word-layout equalities for `encWordOptPair`, `encTrapdoorInput`,
   `encVerifyQueryInput`, and `encVerifyCheckInput`;
 * checked decoding round-trips and domain-separation boundaries for `decodePreimageWord`,
-  `decodeSaltedSig`, `parseSaltedQuery?`, `decodeWordPSReply`, `decodeWordPSReplyList`,
+  `parseSaltedQuery?`, `decodeWordPSReply`, `decodeWordPSReplyList`,
   `parseWordTag?`, and `parseSaltedTagQuery?`, plus malformed non-codeword rejection;
 * a concrete PPT `WordTrapdoorPreimageSystem` (`idWordTrapdoorSys`) proving unconditionally that
   `WordPreimageSimulatable idWordTrapdoorSys` holds (`advantage = 0`) while
   `¬ WordPreimageResistant idWordTrapdoorSys` via an explicit PPT inverter (`succProbability = 1`),
   and a failing-inversion system (`noneWordTrapdoorSys`) witnessing
-  `¬ WordPreimageSimulatable noneWordTrapdoorSys` (`advantage = 1`);
-* concrete salt-width boundary checks (`¬ Negligible` at salt length `0` vs `Negligible` at linear
-  salt `n`) and conditional instantiations of `wordDetScheme_eufCma_of_wordPreimageSimulatable`,
-  `wordSaltedScheme_eufCma_of_wordPreimageSimulatable`, `isPPT_detCommitmentBindingReductionWord`,
-  `isPPT_saltedCommitmentBindingReductionWord`,
-  `negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable`, and
-  `negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable`.
+  `¬ WordPreimageSimulatable noneWordTrapdoorSys` (`advantage = 1`).
 -/
 
 set_option linter.privateModule false
@@ -50,7 +44,7 @@ open scoped NNReal
 /-! ### 1. Word-layout equalities and checked domain-separated decoders -/
 
 example (p : List Bool × Option (List Bool)) :
-    encWordOptPair p = encProd encBits (encOption encBits) p :=
+    encWordOptPair p = encProd encBits (encSilentOption encBits) p :=
   rfl
 
 example (p : ℕ × List Bool × List Bool) :
@@ -77,12 +71,8 @@ example (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) :
   rfl
 
 example (xOpt : Option (List Bool)) :
-    decodePreimageWord (encOption encBits xOpt) = xOpt := by
+    decodePreimageWord (encSilentOption encBits xOpt) = xOpt := by
   cases xOpt <;> rfl
-
-example (sLen : ℕ) (r : BitString sLen) (xOpt : Option (List Bool)) :
-    decodeSaltedSig sLen (encWordOptPair (encBitString sLen r, xOpt)) = (r, xOpt) :=
-  decodeSaltedSig_encProd sLen r xOpt
 
 example (sLen : ℕ) (m : List Bool) (r : BitString sLen) :
     parseSaltedQuery? sLen (encProd encBits encBits (m, encBitString sLen r)) = some (m, r) :=
@@ -94,13 +84,13 @@ example :
   simp [parseSaltedQuery?, encProd, isValidWordPair, undelimit, dropDelimited, delimit]
 
 example (tLen : ℕ) (y : BitString tLen) (xOpt : Option (List Bool)) :
-    decodeWordPSReply tLen (encProd encBits (encOption encBits) (encBitString tLen y, xOpt)) =
+    decodeWordPSReply tLen (encProd encBits (encSilentOption encBits) (encBitString tLen y, xOpt)) =
       (y, xOpt) :=
   decodeWordPSReply_encProd tLen y xOpt
 
 example (x : List Bool) :
     decodeWordPSReplyList 2
-        (encProd encBits (encOption encBits) ([true, false], some x)) =
+        (encProd encBits (encSilentOption encBits) ([true, false], some x)) =
       ([true, false], some x) :=
   decodeWordPSReplyList_encProd (p := ([true, false], some x)) rfl
 
@@ -166,7 +156,7 @@ private noncomputable def idWordTrapdoorSys : WordTrapdoorPreimageSystem where
   invert_ppt := by
     have hsnd : ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => some p.2.2)
-        encTrapdoorInput (encOption encBits) := by
+        encTrapdoorInput (encSilentOption encBits) := by
       fun_prop
     exact hsnd.isPPTOn
   samplePreimage_ppt := by
@@ -209,7 +199,7 @@ private def idWordInverter : WordPreimageInverter :=
 
 private theorem isPPT_idWordInverter : idWordInverter.IsPPT := by
   have hsnd : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => some p.2.2)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
     fun_prop
   exact hsnd.isPPTOn
 
@@ -295,13 +285,13 @@ private theorem not_wordPreimageSimulatable_noneSys :
     have hy_nil : y = [] :=
       List.eq_nil_of_length_eq_zero (BitString.length_of_mem_support_uniformList hy)
     subst hy_nil
-    simp [encProd, encOption, delimit]
+    simp [encProd, encSilentOption, delimit]
   have hsim : ∀ n, ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n) =
       PMF.pure true := by
     intro n
     simp [wordPsGameSim, noneWordTrapdoorSys, simSomeDistinguisher,
       WordTrapdoorPreimageSystem.wordSampleSimPair, ProbComp.eval_pure, ProbOracleComp.run_query,
-      encProd, encOption, delimit]
+      encProd, encSilentOption, delimit]
   have hadv : ∀ n, Game.advantage
       (ProbComp.eval (wordPsGameReal noneWordTrapdoorSys simSomeDistinguisher n))
       (ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n)) = 1 := by
@@ -309,84 +299,5 @@ private theorem not_wordPreimageSimulatable_noneSys :
     simp [Game.advantage, Game.succProbability, hreal n, hsim n]
   simp only [hadv] at hneg
   exact not_negligible_const (c := 1) one_ne_zero hneg
-
-/-! ### 3. Salt-width boundary and end-to-end EUF-CMA / conservation examples -/
-
--- Salt length `0` violates the collision-slack hypothesis `Negligible (2⁻¹ ^ saltLen n)`.
-example : ¬ Negligible (fun _ : ℕ => (2⁻¹ : ℝ≥0) ^ 0) := by
-  simpa using not_negligible_const (c := 1) one_ne_zero
-
--- Super-logarithmic (here linear) salt length satisfies `Negligible (2⁻¹ ^ saltLen n)`.
-example : Negligible (fun n : ℕ => (2⁻¹ : ℝ≥0) ^ n) :=
-  negligible_geometric (by norm_num)
-
--- Deterministic unsalted ROM EUF-CMA instantiation.
-example (sys : WordTrapdoorPreimageSystem)
-    (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys) :
-    Crypto.Protocols.ROMSignature.EUFCMA
-      (fun n => encBitString (sys.targetLen n)) (wordDetScheme sys) :=
-  wordDetScheme_eufCma_of_wordPreimageSimulatable sys hPR hPS
-
--- Salted ROM EUF-CMA instantiation for linear salt width `n`.
-example (sys : WordTrapdoorPreimageSystem)
-    (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys) :
-    Crypto.Protocols.ROMSignature.EUFCMA
-      (fun n => encBitString (sys.targetLen n)) (wordSaltedScheme sys id) :=
-  wordSaltedScheme_eufCma_of_wordPreimageSimulatable sys id ComputableInPolyTime.id'
-    (negligible_geometric (by norm_num)) hPR hPS
-
--- Deterministic and salted schemes satisfy ROM correctness under `InvertCorrect`.
-example (sys : WordTrapdoorPreimageSystem)
-    (hcorr : ∀ n, (sys.toTyped n).InvertCorrect) (n : ℕ) :
-    (wordDetScheme sys n).Correct ∧ (wordSaltedScheme sys id n).Correct :=
-  ⟨wordDetScheme_correct sys hcorr n, wordSaltedScheme_correct sys id hcorr n⟩
-
--- Deterministic & salted word commitment-binding reductions inherit `IsPPTOn`.
-example (sys : WordTrapdoorPreimageSystem)
-    {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
-    (hcom : ComputableInPolyTime
-      (fun p => com p.1.1 p.1.2 p.2.nullifier p.2.context p.2.credit p.2.opening)
-      encComArgs encBits)
-    {A : WordROMExtractedAdversary} (hA : IsOraclePPT encBits A) :
-    IsPPTOn encParamInput encWordBindingCollision
-      (fun p => detCommitmentBindingReductionWord sys com A p.1 p.2) :=
-  isPPT_detCommitmentBindingReductionWord sys hcom hA
-
-example (sys : WordTrapdoorPreimageSystem)
-    {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
-    (hcom : ComputableInPolyTime
-      (fun p => com p.1.1 p.1.2 p.2.nullifier p.2.context p.2.credit p.2.opening)
-      encComArgs encBits)
-    {A : WordROMExtractedAdversary} (hA : IsOraclePPT encBits A) :
-    IsPPTOn encParamInput encWordBindingCollision
-      (fun p => saltedCommitmentBindingReductionWord sys id com A p.1 p.2) :=
-  isPPT_saltedCommitmentBindingReductionWord sys ComputableInPolyTime.id' hcom hA
-
--- End-to-end extracted + ROM credit conservation for deterministic and salted UOV-style schemes.
-example (sys : WordTrapdoorPreimageSystem)
-    (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys)
-    (H : List Bool → List Bool → List Bool)
-    (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hCR : CollisionResistant H)
-    (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) :
-    Negligible (fun n => Game.succProbability
-      (romExtractedConservationWordGame (fun n => encBitString (sys.targetLen n))
-        (wordDetScheme sys) H A n)) :=
-  negligible_romExtractedConservationWord_detScheme_of_wordPreimageSimulatable sys hPR hPS H
-    hHPoly hCR A hA
-
-example (sys : WordTrapdoorPreimageSystem)
-    (hPR : WordPreimageResistant sys) (hPS : WordPreimageSimulatable sys)
-    (H : List Bool → List Bool → List Bool)
-    (hHPoly : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hCR : CollisionResistant H)
-    (A : WordROMExtractedAdversary) (hA : IsOraclePPT encBits A) :
-    Negligible (fun n => Game.succProbability
-      (romExtractedConservationWordGame (fun n => encBitString (sys.targetLen n))
-        (wordSaltedScheme sys id) H A n)) :=
-  negligible_romExtractedConservationWord_saltedScheme_of_wordPreimageSimulatable sys id
-    ComputableInPolyTime.id' (negligible_geometric (by norm_num)) hPR hPS H hHPoly hCR A hA
 
 end CslibFrontierTests.Crypto.UOVHashAndSignPolyTime

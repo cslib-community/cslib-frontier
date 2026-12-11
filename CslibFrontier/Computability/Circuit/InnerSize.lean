@@ -180,7 +180,8 @@ private theorem Program.mem_multiaryGates_gate_last (p : Program σ n g) (line :
     Fin.last g ∈ (p.gate line).multiaryGates ↔ 2 ≤ σ.Arity line.op := by
   simp [Program.multiaryGates]
 
-private theorem Program.card_multiaryGates_gate_of_lt (p : Program σ n g) (line : Line σ n g)
+/-- Appending a gate of arity less than `2` leaves the multiary-gate count unchanged. -/
+theorem Program.card_multiaryGates_gate_of_lt (p : Program σ n g) (line : Line σ n g)
     (h : ¬ 2 ≤ σ.Arity line.op) :
     (p.gate line).multiaryGates.card = p.multiaryGates.card := by
   have heq : (p.gate line).multiaryGates = p.multiaryGates.map Fin.castSuccEmb := by
@@ -190,7 +191,8 @@ private theorem Program.card_multiaryGates_gate_of_lt (p : Program σ n g) (line
     · simp [Program.multiaryGates]
   rw [heq, Finset.card_map]
 
-private theorem Program.card_multiaryGates_gate_of_le (p : Program σ n g) (line : Line σ n g)
+/-- Appending a gate of arity at least `2` increments the multiary-gate count by one. -/
+theorem Program.card_multiaryGates_gate_of_le (p : Program σ n g) (line : Line σ n g)
     (h : 2 ≤ σ.Arity line.op) :
     (p.gate line).multiaryGates.card = p.multiaryGates.card + 1 := by
   have heq : (p.gate line).multiaryGates =

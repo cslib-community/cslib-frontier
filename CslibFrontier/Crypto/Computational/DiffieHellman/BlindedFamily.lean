@@ -12,13 +12,12 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Blinded
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Module
 
 /-!
@@ -171,44 +170,39 @@ variable {F} in
 whenever the adversary is. -/
 theorem isPPT_blindedCDHToCDHAdversary {adversary : F.BlindedCDHAdversary}
     (hA : adversary.IsPPT) : (F.blindedCDHToCDHAdversary adversary).IsPPT := by
-  -- the adversary's input, computed from the CDH input and the two draws
-  let E := encProd (encProd F.encCDHInput encNat) encNat
-  let prep : (F.CDHInput × ℕ) × ℕ → F.BlindedCDHInput := fun p =>
-    { secParam := p.1.1.secParam
-      groupParameters := p.1.1.groupParameters
-      leftBlind := (p.1.2 : ZMod (F.order p.1.1.groupParameters)) • F.generator _
-      rightBlind := (p.2 : ZMod (F.order p.1.1.groupParameters)) • F.generator _
-      leftPublic := p.1.1.leftPublic
-      rightPublic := p.1.1.rightPublic }
-  have hprep : ComputableInPolyTime prep E F.encBlindedCDHInput := by
-    dsimp only [prep, E]; fun_prop
-  -- the output, computed from that input and the adversary's encoded answer
-  have hout : ComputableInPolyTime (fun p : ((F.CDHInput × ℕ) × ℕ) × ℕ × List Bool =>
-      F.add (p.1.1.1.groupParameters, p.2.2, F.encode p.1.1.1.groupParameters
-        (F.blindedCDHCorrection p.1.1.1.groupParameters p.1.1.2 p.1.2 p.2.1
-          p.1.1.1.leftPublic p.1.1.1.rightPublic))) (encProd E (encProd encNat encBits)) encBits :=
-    F.computableInPolyTime_add.comp (by dsimp only [blindedCDHCorrection, E]; fun_prop)
-  have hprog : IsPPTOn F.encCDHInput encBits (fun x : F.CDHInput =>
-      F.sampleExp x.secParam x.groupParameters >>= fun μ =>
-        F.sampleExp x.secParam x.groupParameters >>= fun ν =>
-          (fun o : ℕ × List Bool => F.add (x.groupParameters, o.2,
-              F.encode x.groupParameters (F.blindedCDHCorrection x.groupParameters μ ν o.1
-                x.leftPublic x.rightPublic))) <$>
-            ((fun out : BlindedCDHAnswer (F.order x.groupParameters)
-                  (F.Carrier x.groupParameters) =>
-                (out.exponent.val, F.encode x.groupParameters out.value)) <$>
-              adversary x.secParam x.groupParameters
-                ((μ : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)
-                ((ν : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)
-                x.leftPublic x.rightPublic)) := by
-    refine IsPPTOn.bind_with (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)) ?_
-    refine IsPPTOn.bind_with (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)) ?_
-    exact (hA.preprocess hprep).map_with hout
+  have _ : IsPPTOn (encProd (encProd F.encCDHInput encNat) encNat) (encProd encNat encBits)
+      (fun p : (F.CDHInput × ℕ) × ℕ =>
+        (fun out : BlindedCDHAnswer (F.order p.1.1.groupParameters)
+              (F.Carrier p.1.1.groupParameters) =>
+            (out.exponent.val, F.encode p.1.1.groupParameters out.value)) <$>
+          adversary p.1.1.secParam p.1.1.groupParameters
+            ((p.1.2 : ZMod (F.order p.1.1.groupParameters)) • F.generator p.1.1.groupParameters)
+            ((p.2 : ZMod (F.order p.1.1.groupParameters)) • F.generator p.1.1.groupParameters)
+            p.1.1.leftPublic p.1.1.rightPublic) :=
+    hA.preprocess (prepare := fun p : (F.CDHInput × ℕ) × ℕ =>
+      ⟨p.1.1.secParam, p.1.1.groupParameters,
+        (p.1.2 : ZMod (F.order p.1.1.groupParameters)) • F.generator p.1.1.groupParameters,
+        (p.2 : ZMod (F.order p.1.1.groupParameters)) • F.generator p.1.1.groupParameters,
+        p.1.1.leftPublic, p.1.1.rightPublic⟩) (by realize_ppt)
+  have hprog : IsPPTOn F.encCDHInput encBits (fun x : F.CDHInput => do
+      let μ ← F.sampleExp x.secParam x.groupParameters
+      let ν ← F.sampleExp x.secParam x.groupParameters
+      let o ← (fun out : BlindedCDHAnswer (F.order x.groupParameters)
+            (F.Carrier x.groupParameters) =>
+          (out.exponent.val, F.encode x.groupParameters out.value)) <$>
+        adversary x.secParam x.groupParameters
+          ((μ : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)
+          ((ν : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters)
+          x.leftPublic x.rightPublic
+      return F.add (x.groupParameters, o.2,
+        F.encode x.groupParameters (F.blindedCDHCorrection x.groupParameters μ ν o.1
+          x.leftPublic x.rightPublic))) := by
+    have _ := F.computableInPolyTime_add
+    realize_ppt [blindedCDHCorrection]
   refine hprog.congr fun x => ?_
   simp only [blindedCDHToCDHAdversary, blindedCDHToCDHWith, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, PMF.map_bind, PMF.map_comp, PMF.pure_map,
+    ProbComp.eval_map, ProbComp.eval_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map,
     Function.comp_def, F.add_encode, solve_eq_add_blindedCDHCorrection]
-  rfl
 
 /-- **Sampling loss of the reduction of [BonehShoup2023], Lemma 21.7**: the blinded CDH game and
 the CDH game of the reduction accept with probabilities at most `2 / 2 ^ n` apart, one `1 / 2 ^ n`
@@ -367,27 +361,21 @@ theorem isPPTOn_blindedCDHPairToCDHWith {adversary : F.BlindedCDHPairAdversary}
         blindedCDHPairToCDHWith (F.order p.1.groupParameters) (F.generator p.1.groupParameters)
           (adversary p.1.secParam p.1.groupParameters) (p.2 : ZMod (F.order p.1.groupParameters))
           p.1.leftPublic p.1.rightPublic := by
-  -- the adversary's input, computed from the CDH input and the exponent
-  let E := encProd F.encCDHInput encNat
-  let prep : F.CDHInput × ℕ → F.BlindedCDHPairInput := fun p =>
-    { secParam := p.1.secParam
-      groupParameters := p.1.groupParameters
-      leftBlind := (p.2 : ZMod (F.order p.1.groupParameters)) • F.generator _
-      rightBlind := p.1.leftPublic
-      leftPublic := p.1.rightPublic }
-  have hprep : ComputableInPolyTime prep E F.encBlindedCDHPairInput := by
-    dsimp only [prep, E]; fun_prop
-  -- the output, computed from that input and the adversary's written answer
-  have hinv : ComputableInPolyTime
-      (fun p : (F.CDHInput × ℕ) × BlindedCDHPairAnswerWords =>
-        invSubNat (F.order p.1.1.groupParameters) p.2.exponent₁ p.2.exponent₂)
-      (encProd E encBlindedCDHPairAnswerWords) encNat := by
-    unfold invSubNat; fun_prop
-  have hadd := F.computableInPolyTime_add
-  have hsmul := F.computableInPolyTime_smul
-  refine ((hA.preprocess hprep).map_with
-    (f := fun (p : F.CDHInput × ℕ) (o : BlindedCDHPairAnswerWords) =>
-      F.add (p.1.groupParameters,
+  have _ : IsPPTOn (encProd F.encCDHInput encNat) encBlindedCDHPairAnswerWords
+      (fun p : F.CDHInput × ℕ => F.blindedCDHPairAnswerWords p.1.groupParameters <$>
+        adversary p.1.secParam p.1.groupParameters
+          ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters)
+          p.1.leftPublic p.1.rightPublic) :=
+    hA.preprocess (prepare := fun p : F.CDHInput × ℕ =>
+      ⟨p.1.secParam, p.1.groupParameters,
+        (p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters,
+        p.1.leftPublic, p.1.rightPublic⟩) (by realize_ppt)
+  have hprog : IsPPTOn (encProd F.encCDHInput encNat) encBits fun p : F.CDHInput × ℕ => do
+      let o ← F.blindedCDHPairAnswerWords p.1.groupParameters <$>
+        adversary p.1.secParam p.1.groupParameters
+          ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters)
+          p.1.leftPublic p.1.rightPublic
+      return F.add (p.1.groupParameters,
         F.add (p.1.groupParameters,
           F.add (p.1.groupParameters,
             F.smul (p.1.groupParameters,
@@ -398,28 +386,29 @@ theorem isPPTOn_blindedCDHPairToCDHWith {adversary : F.BlindedCDHPairAdversary}
           F.smul (p.1.groupParameters, (F.order p.1.groupParameters - 1) * p.2, o.right)),
         F.encode p.1.groupParameters
           ((((o.exponent₁ + o.exponent₂) * p.2 : ℕ) : ZMod (F.order p.1.groupParameters)) •
-            p.1.leftPublic)))
-    (by
-      dsimp only [E]
-      fun_prop)).congr fun p => ?_
-  simp only [prep, blindedCDHPairToCDHWith, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.map_bind, PMF.map_comp, PMF.pure_map, Function.comp_def,
+            p.1.leftPublic)) := by
+    have _ := F.computableInPolyTime_add
+    have _ := F.computableInPolyTime_smul
+    realize_ppt [invSubNat]
+  refine hprog.congr fun p => ?_
+  simp only [blindedCDHPairToCDHWith, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def,
     blindedCDHPairAnswerWords, F.smul_encode, F.add_encode, pairSolve_eq]
-  rfl
 
 variable {F} in
 /-- **The reduction of [BonehShoup2023], Lemma 21.8, is efficient**: it is uniform strict PPT
 whenever the adversary is. -/
 theorem isPPT_blindedCDHPairToCDHAdversary {adversary : F.BlindedCDHPairAdversary}
-    (hA : adversary.IsPPT) : (F.blindedCDHPairToCDHAdversary adversary).IsPPT :=
-  ((F.isPPTOn_sampleExp (encIn := F.encCDHInput) (n := CDHInput.secParam)
-      (d := CDHInput.groupParameters) (by fun_prop) (by fun_prop)).bind_with
-    (second := fun x μ => F.encode x.groupParameters <$>
-      blindedCDHPairToCDHWith (F.order x.groupParameters) (F.generator x.groupParameters)
-        (adversary x.secParam x.groupParameters) (μ : ZMod (F.order x.groupParameters))
-        x.leftPublic x.rightPublic)
-    (isPPTOn_blindedCDHPairToCDHWith hA)).congr fun _ => by
-      simp only [blindedCDHPairToCDHAdversary, map_bind]
+    (hA : adversary.IsPPT) : (F.blindedCDHPairToCDHAdversary adversary).IsPPT := by
+  have _ := isPPTOn_blindedCDHPairToCDHWith hA
+  have hprog : IsPPTOn F.encCDHInput encBits (fun x => do
+      let μ ← F.sampleExp x.secParam x.groupParameters
+      F.encode x.groupParameters <$>
+        blindedCDHPairToCDHWith (F.order x.groupParameters) (F.generator x.groupParameters)
+          (adversary x.secParam x.groupParameters) (μ : ZMod (F.order x.groupParameters))
+          x.leftPublic x.rightPublic) := by
+    realize_ppt
+  exact hprog.congr fun _ => by simp only [blindedCDHPairToCDHAdversary, map_bind]
 
 /-- **Sampling loss of the reduction of [BonehShoup2023], Lemma 21.8**: the two-point blinded CDH
 game is won at most as often as the CDH game of the reduction, up to `1 / 2 ^ n` for its one

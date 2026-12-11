@@ -43,7 +43,7 @@ one fixed Word-RAM program computes `mwisValue R wt` in
 
 The implementation is factored under
 `CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet` into `Instance` (flat
-encoding and width-`k` complexity bounds), `InstDP` (private `ℕ`-indexed DP helpers), `Model`
+encoding and width-`k` complexity bounds), `InstDP` (internal `ℕ`-indexed DP helpers), `Model`
 (`MWISInstance.result` and `mwisFPT` / `mwisValue` bridge; publicly re-exported alongside
 `Instance`), parallel scan modules `IndepScan`, `MaskOps`, and `WeightScan`, parallel DP passes
 `ChildPass`, `ParentPass`, `RootPass`, and `NodeLayout`, bottom-up loop `ProcessNodes`, and `Runner`

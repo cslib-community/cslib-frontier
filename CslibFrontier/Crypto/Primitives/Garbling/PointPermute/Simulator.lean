@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Computability.Probabilistic.PPT
-import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -157,19 +157,8 @@ theorem uniformList_map_simCoins (k : ℕ) (τ : Circuit.Topology n m s)
     (BitString.uniformList (simCoinLen k n s)).map
         (fun coins => ((simWireLabels k coins : Wire n s → _), simFillerRows k τ coins)) =
       PMF.uniformOfFintype
-        ((Wire n s → BitString (k + 1) × Bool) × (Row τ → BitString (k + 1) × Bool)) := by
-  let e := Equiv.ofBijective _ (simIndex_bijective τ hτ)
-  let E : (Wire n s ⊕ Row τ → BitString (k + 2)) ≃
-      (Wire n s → BitString (k + 1) × Bool) × (Row τ → BitString (k + 1) × Bool) :=
-    (Equiv.sumArrowEquivProdArrow _ _ _).trans (Equiv.prodCongr
-      (Equiv.arrowCongr (.refl _) (labelEquiv k)) (Equiv.arrowCongr (.refl _) (labelEquiv k)))
-  have h : (fun coins => ((simWireLabels k coins : Wire n s → _), simFillerRows k τ coins)) =
-      (E : _ → _) ∘ fun coins i =>
-        BitString.ofList (k + 2) (BitString.listRow (k + 2) (e i) coins) := by
-    funext coins
-    rfl
-  rw [h, ← PMF.map_comp, simCoinLen, BitString.uniformList_map_listRow_equiv e (k + 2)]
-  exact PMF.uniformOfFintype_map_equiv E
+        ((Wire n s → BitString (k + 1) × Bool) × (Row τ → BitString (k + 1) × Bool)) :=
+  uniformList_map_labelOfWord_prod (Equiv.ofBijective _ (simIndex_bijective τ hτ)) k
 
 /-! ### The simulated view -/
 
@@ -388,36 +377,101 @@ theorem simLabel_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k v : γ → �
 
 attribute [local fun_prop] simLabel_polyTime
 
+/-- Input query to the point-and-permute simulator: security parameter, output, and topology. -/
+private structure SimQuery where
+  /-- Unary security parameter. -/
+  secParam : ℕ
+  /-- Target output bits. -/
+  output : List Bool
+  /-- Validated circuit topology. -/
+  topo : ValidTopo
+
+private enc_structure encSimQuery : SimQuery where
+  secParam : encUnary,
+  output : encBits,
+  topo : encValidTopo
+
+/-- Simulator query paired with sampled coin bits for `simViewWord`. -/
+private structure SimViewInput where
+  /-- Security parameter, output word, and valid topology. -/
+  query : SimQuery
+  /-- Simulator random coins. -/
+  coins : List Bool
+
+private enc_structure encSimViewInput : SimViewInput where
+  query : encSimQuery,
+  coins : encBits
+
+/-- Full input to `simRowData`: view input paired with gate and row coordinates. -/
+private structure SimRowInput where
+  /-- Simulator query and coins. -/
+  view : SimViewInput
+  /-- Gate index in the circuit topology. -/
+  gateIdx : ℕ
+  /-- Zero-indexed first input wire. -/
+  wireA : ℕ
+  /-- Zero-indexed second input wire. -/
+  wireB : ℕ
+  /-- Row index in `{0, 1, 2, 3}`. -/
+  rowIdx : ℕ
+
+private enc_structure encSimRowInput : SimRowInput where
+  view : encSimViewInput,
+  gateIdx : encUnary,
+  wireA : encUnary,
+  wireB : encUnary,
+  rowIdx : encUnary
+
 include hf in
 private theorem simViewWord_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × List Bool × ValidTopo) × List Bool =>
-      simViewWord family p.1.1 p.1.2.1 p.1.2.2.val p.2)
-      (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits) encPrvView := by
+    ComputableInPolyTime (fun p : SimViewInput =>
+      simViewWord family p.query.secParam p.query.output p.query.topo.val p.coins)
+      encSimViewInput encPrvView := by
   simp only [simViewWord_eq_data]
   have hgate : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool × ValidTopo) × List Bool) × ℕ =>
-        p.1.1.2.2.val.gateList.getD p.2 (0, 0))
-      (encProd (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits) encUnary)
-      (encProd encNat encNat) :=
+      (fun p : SimViewInput × ℕ => p.1.query.topo.val.gateList.getD p.2 (0, 0))
+      (encProd encSimViewInput encUnary) (encProd encNat encNat) :=
     ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) _
-  have hrow : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool × ValidTopo) × List Bool) × ℕ × ℕ × ℕ × ℕ =>
-        simRowData (family := family) p.1.1.1 p.1.1.2.2.val.n p.1.1.2.2.val.gateList.length
-          p.1.2 p.2.2.1 p.2.2.2.1 p.2.1 p.2.2.2.2)
-      (encProd (encProd (encProd encUnary (encProd encBits encValidTopo)) encBits)
-        (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits := by
+  have hrowStruct : ComputableInPolyTime
+      (fun p : SimRowInput =>
+        simRowData (family := family) p.view.query.secParam p.view.query.topo.val.n
+          p.view.query.topo.val.gateList.length p.view.coins p.wireA p.wireB p.gateIdx p.rowIdx)
+      encSimRowInput encBits := by
     polytime [simRowData]
+  have hrow : ComputableInPolyTime
+      (fun (v, (g, (a, (b, i)))) =>
+        simRowData (family := family) v.query.secParam v.query.topo.val.n
+          v.query.topo.val.gateList.length v.coins a b g i)
+      (encProd encSimViewInput
+        (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits :=
+    hrowStruct.comp (.of_eq
+      (f := fun (v, (g, (a, (b, i)))) => SimRowInput.mk v g a b i)
+      fun (v, (g, (a, (b, i)))) => by
+        simp only [encSimRowInput_apply, encSimRowInputFields, encProd_apply])
   have hbody := bodyWith_polyTime
-    (encIn := encProd (encProd encUnary (encProd encBits encValidTopo)) encBits)
-    (n := fun p : (ℕ × List Bool × ValidTopo) × List Bool => p.1.2.2.val.n)
-    (q := fun p => p.1.2.2.val.gateList.length)
-    (cap := fun p => p.2.length + 1)
-    (A := fun p g => (p.1.2.2.val.gateList.getD g (0, 0)).1)
-    (B := fun p g => (p.1.2.2.val.gateList.getD g (0, 0)).2)
-    (row := fun p g a b i => simRowData (family := family) p.1.1 p.1.2.2.val.n
-      p.1.2.2.val.gateList.length p.2 a b g i)
+    (encIn := encSimViewInput)
+    (n := fun p : SimViewInput => p.query.topo.val.n)
+    (q := fun p => p.query.topo.val.gateList.length)
+    (cap := fun p => p.coins.length + 1)
+    (A := fun p g => (p.query.topo.val.gateList.getD g (0, 0)).1)
+    (B := fun p g => (p.query.topo.val.gateList.getD g (0, 0)).2)
+    (row := fun p g a b i => simRowData (family := family) p.query.secParam
+      p.query.topo.val.n p.query.topo.val.gateList.length p.coins a b g i)
     (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd' hrow
   polytime
+
+include hf in
+private theorem isPPTOn_simWord_struct :
+    IsPPTOn encSimQuery encPrvView
+      (fun q : SimQuery => simWord family q.secParam q.output q.topo) := by
+  have _ : ComputableInPolyTime
+      (fun p : SimQuery × List Bool =>
+        simViewWord family p.1.secParam p.1.output p.1.topo.val p.2)
+      (encProd encSimQuery encBits) encPrvView :=
+    (simViewWord_polyTime hf).comp (.of_eq
+      (f := fun p : SimQuery × List Bool => SimViewInput.mk p.1 p.2)
+      fun ⟨_, _⟩ => by simp only [encSimViewInput_apply, encSimViewInputFields])
+  ppt [simWord, simCoinLen]
 
 include hf in
 /-- **The simulator is PPT.** For every family computed in polynomial time, the simulator runs in
@@ -425,12 +479,11 @@ uniform strict probabilistic polynomial time on the parameter in unary, the outp
 topology. -/
 theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
-      (fun (k, y, t) => simWord family k y t) := by
-  have := simViewWord_polyTime hf
-  have : IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
-      (fun p : ℕ × List Bool × ValidTopo => simWord family p.1 p.2.1 p.2.2) := by
-    ppt [simWord, simCoinLen]
-  exact this
+      (fun (k, y, t) => simWord family k y t) :=
+  ((isPPTOn_simWord_struct hf).preprocess (.of_eq
+    (f := fun (k, y, t) => SimQuery.mk k y t)
+    fun (_, _, _) => by simp only [encSimQuery_apply, encSimQueryFields, encProd_apply])).congr
+    fun (_, _, _) => rfl
 
 end Efficiency
 

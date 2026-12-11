@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Word
-public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Commutation
+public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 public import Mathlib.Data.BitVec
 public import Mathlib.Data.FinEnum
 import Mathlib.Algebra.BigOperators.Intervals

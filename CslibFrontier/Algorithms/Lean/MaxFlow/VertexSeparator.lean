@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.Data.Fintype.Sum
-public import Mathlib.Tactic.DeriveFintype
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Tactic.DeriveFintype
 
 /-!
 # Minimum vertex separators by vertex splitting

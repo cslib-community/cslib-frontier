@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.CenteredBinomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native centered binomial sampling
@@ -43,12 +42,9 @@ open ProbComp Turing.MultiTapeTM
 /-- The centered-binomial program is uniformly strict PPT, with a unary parameter and binary
 signed output. No fixed finite output type or finite-rank encoding is used. -/
 theorem isPPTOn_sampleCenteredBinomial :
-    IsPPTOn encUnary encIntBin sampleCenteredBinomial :=
-  let e1 := encProd encUnary encUnary
-  let hcount := (isPPTOn_uniform_bool encUnary).countTrue .id'
-  let hsub : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (p.1.2 : ℤ) - p.2)
-      (encProd e1 encUnary) encIntBin := by fun_prop
-  hcount.bind_with ((hcount.preprocess (.fst encUnary encUnary)).bind_with hsub.isPPTOn)
+    IsPPTOn encUnary encIntBin sampleCenteredBinomial := by
+  have _ := (isPPTOn_uniform_bool encUnary).countTrue .id'
+  realize_ppt [sampleCenteredBinomial]
 
 end Cslib.Probability
 

@@ -46,20 +46,20 @@ example : ComputableInO (fun n => if n = 0 then 1 else n - 1) encNat encNat
 
 /-- `optionIsNone` and `optionGetD` on a computed option. -/
 example : ComputableInO (fun o : Option Bool => o.isNone || o.getD true)
-    (encOption encBool) encBool (fun o => (encOption encBool o).length)
-    fun o => (encOption encBool o).length :=
+    (encSilentOption encBool) encBool (fun o => (encSilentOption encBool o).length)
+    fun o => (encSilentOption encBool o).length :=
   .mono (by fun_prop) 4 (fun _ => by omega) fun _ => by omega
 
 /-- `optionToList'` and `listAppend'` compose without `Inhabited` on the payload type and preserve
 the producer bounds up to a constant factor. -/
 example : ComputableInO (fun p : List Empty × Option Empty => p.1 ++ p.2.toList)
     (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
-      (encOption ⟨Empty.elim, fun e => nomatch e⟩))
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩))
     (encList ⟨Empty.elim, fun e => nomatch e⟩)
     (fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
-      (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length)
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩) p).length)
     fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
-      (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
+      (encSilentOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
   .mono (by fun_prop) 2 (fun _ => by omega) fun _ => by omega
 
 /-- `delimit'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble

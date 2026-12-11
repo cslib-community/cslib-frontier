@@ -15,7 +15,9 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Deterministic Stoer–Wagner global minimum cut on the Word-RAM (`O(n³)`)
@@ -1273,7 +1275,7 @@ private theorem contractPartProg_spec {w : ℕ} (a : ContractPartArgs)
   unfold contractPartStep
   framed_triple
   · rw [hv_cur, hval_eq]
-    exact hfit_m.of_le (Nat.le_of_lt (contractPart part sv tv hst vFin).isLt)
+    fits [(contractPart part sv tv hst vFin).isLt]
   · refine ⟨rfl, fun v => ?_⟩
     dsimp only
     rw [hv_cur, hval_eq]
@@ -1450,15 +1452,13 @@ private theorem phaseStep_realizes :
     first
     | exact hinit
     | exact hord
-    | exact ⟨hfit.of_le (by dsimp only [outBase] at hfit ⊢; omega),
-        hfit4.of_le (by omega), hws⟩
+    | exact ⟨by
+        dsimp only [outBase] at hfit ⊢
+        fits, by fits, hws⟩
     | exact (hgt2 ‹_›).1
-    | exact ⟨hfit4.of_le (by omega), (hgt2 ‹_›).2.1⟩
+    | exact ⟨by fits, (hgt2 ‹_›).2.1⟩
     | exact (hgt2 ‹_›).2.2
-    | exact hfit4.of_le (by omega)
-    | exact hfit.of_le (by
-        dsimp only [matBase, partBase, keyBase, usedBase, outBase] at hfit ⊢
-        nlinarith)
+    | fits
     | omega
 
 private def phasesLoop (a : PhaseArgs) : Memory.Prog PhaseState :=
@@ -1515,7 +1515,7 @@ private theorem stoerWagnerProg_realizes :
     | exact (hge2 ‹_›).1
     | exact (hge2 ‹_›).2.1
     | exact (hge2 ‹_›).2.2
-    | exact hfit4.of_le (by omega)
+    | fits
     | exact hfit.of_le (by dsimp only [wsSize, matBase, partBase, outBase] at hfit ⊢; nlinarith)
     | omega
 
@@ -1792,7 +1792,7 @@ private theorem phaseStep_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → F
       Memory.FramedTriple w s (phaseStep (⟨n, ws⟩, st)) (23 * n ^ 2)
         (Set.Ico (matBase ws) (outBase ws n + n + 2))
         fun st' t => PhaseInv ws t.frontier W₀ (p + 1) st' t := by
-  have hfit1 : Fits w 1 := hfit4.of_le (by omega)
+  have hfit1 : Fits w 1 := by fits
   rcases st with ⟨m, hasBest, bestWeight⟩
   obtain ⟨-, hout_l, hm_eq, hbranch⟩ := hinv
   obtain ⟨-, best, W, part, hk, hC, htotW, hmat, hpart, hbest, hrun⟩ :=
@@ -1925,23 +1925,31 @@ private theorem stoerWagnerProg_spec {w : ℕ} (I : StoerWagnerInput)
       simp only [StoerWagnerInput.expectedOutput, stoerWagner, List.finRange_succ,
         List.finRange_zero, List.map_cons, List.map_nil, Finset.notMem_empty, ↓reduceIte]
       rw [outputList_eq_iff]
-      let mem₁ :=
-        Function.update (Function.update (Function.update s₀.mem ob 2) (ob + 1) 0) (ob + 2) 0
-      refine ⟨by simp, fun ⟨i, hi⟩ => ?_⟩
-      dsimp only [List.length_cons, List.length_nil] at hi; change mem₁ (ob + 1 + i) = _
-      rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> simp [mem₁]
-    · rename_i hn1; obtain rfl : n = 0 := by omega
+      refine ⟨by update_simp, fun i => ?_⟩
+      rcases i with ⟨i, hi⟩
+      dsimp only at hi
+      have hi2 : i < 2 := by simpa using hi
+      change (Function.update (Function.update (Function.update s₀.mem ob 2) (ob + 1) 0)
+          (ob + 2) 0) (ob + 1 + i) = _
+      rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> update_simp
+    · rename_i hn1
+      obtain rfl : n = 0 := by omega
       refine ⟨?_, hfit_ob_len⟩
       simp only [StoerWagnerInput.expectedOutput, stoerWagner, List.finRange_zero, List.map_nil]
       rw [outputList_eq_iff]
-      let mem₀ := Function.update (Function.update s₀.mem ob 1) (ob + 1) 0
-      refine ⟨by simp, fun ⟨i, hi⟩ => ?_⟩
-      dsimp only [List.length_cons, List.length_nil] at hi; obtain rfl : i = 0 := by omega
-      change mem₀ (ob + 1 + 0) = _; simp [mem₀]
-  · have hge2 : 2 ≤ n := Nat.le_of_not_lt hn2; have hsq : 2 + n * n ≤ ws := hws_eq.ge
+      refine ⟨by update_simp, fun i => ?_⟩
+      rcases i with ⟨i, hi⟩
+      dsimp only at hi
+      have hi0 : i = 0 := by simp only [List.length_cons, List.length_nil] at hi; omega
+      subst hi0
+      change (Function.update (Function.update s₀.mem ob 1) (ob + 1) 0) (ob + 1 + 0) = _
+      simp
+  · have hge2 : 2 ≤ n := Nat.le_of_not_lt hn2
+    have hsq : 2 + n * n ≤ ws := hws_eq.ge
     have hs1_mat (i j : Fin n) : s1.mem (2 + (i.val * n + j.val)) = W i j := by
       have hlt := cell_lt_mul (m := n) le_rfl i.isLt j.isLt
-      dsimp only [s1]; rw [Function.update_of_ne (by region_omega)]
+      dsimp only [s1]
+      rw [Function.update_of_ne (by region_omega)]
       change (Data.init (r := 0) (n :: Karger.flattenMatrix W)).mem (2 + (i.val * n + j.val)) =
         W i j
       simpa [add_assoc] using Karger.holdsMatrix_init_single (r := 0) W i j

@@ -32,6 +32,57 @@ open Cslib.Circuits Cslib.Circuits.Frontier
 private def circuit : Circuit (fullSignature 2 Bool) 2 1 :=
   Circuit.oneGate (.fn fun b => b 0 && b 1) (fun _ => 0)
 
+private def dupOutputCircuit : Circuit (fullSignature 2 Bool) 2 2 where
+  program := circuit.program
+  outputs _ := circuit.outputs 0
+
+/-- Exposing all inputs and outputs of a two-output circuit with an unread input and repeated
+output coordinates gives a trivalent open graph network of volume at most `24`. Both matching
+and mismatching output assignments are distinguished by contraction and local trace weights. -/
+example :
+    let N := Compiler.openGraphNetwork dupOutputCircuit fullInterpretation (ZMod 2)
+    N.Trivalent ∧ N.volume ≤ 24 ∧
+      (∀ [Fintype (Compiler.Vertex dupOutputCircuit)] [Fintype (Compiler.Edge dupOutputCircuit)]
+          [DecidableEq (Compiler.Edge dupOutputCircuit)],
+        N.contraction (Sum.elim (fun i => i = 0) (fun _ => true)) = 1 ∧
+        N.contraction (Sum.elim (fun i => i = 0) (fun o => o = 0)) = 0) ∧
+      (∀ [Fintype (Compiler.Vertex dupOutputCircuit)],
+        (∏ v, N.tensor v
+          (fun e => dupOutputCircuit.program.trace fullInterpretation
+            (fun i => decide (i = 0)) e.signal.val)
+          (Sum.elim (fun i => i = 0) (fun _ => true))) = 1 ∧
+        (∏ v, N.tensor v
+          (fun e => dupOutputCircuit.program.trace fullInterpretation
+            (fun i => decide (i = 0)) e.signal.val)
+          (Sum.elim (fun i => i = 0) (fun o => o = 0))) = 0 ∧
+        (∏ v, N.tensor v (fun _ => false)
+          (Sum.elim (fun i => i = 0) (fun _ => true))) = 0) := by
+  have hfan : dupOutputCircuit.FanInAtMost 2 := dupOutputCircuit.fanInAtMost_fullSignature
+  have hgood : ∀ o : Fin 2, dupOutputCircuit.eval fullInterpretation
+      (fun i => decide (i = 0)) o = true := fun _ => rfl
+  have hbad : ¬ ∀ o : Fin 2, dupOutputCircuit.eval fullInterpretation
+      (fun i => decide (i = 0)) o = decide (o = 0) := fun h => by
+    simpa [hgood 1] using h 1
+  have htrace : (fun _ : Compiler.Edge dupOutputCircuit => false) ≠
+      fun e => dupOutputCircuit.program.trace fullInterpretation
+        (fun i => decide (i = 0)) e.signal.val := fun h => by
+    have h0 := congrFun h (Compiler.outEdge dupOutputCircuit 0)
+    rw [Compiler.signal_deliverEdge] at h0
+    exact Bool.false_ne_true (h0.trans (hgood 0))
+  refine ⟨Compiler.openGraphNetwork_trivalent dupOutputCircuit fullInterpretation (ZMod 2) hfan,
+    Compiler.openGraphNetwork_volume_le dupOutputCircuit fullInterpretation (ZMod 2) hfan,
+    ⟨?_, ?_⟩, ⟨?_, ?_, ?_⟩⟩
+  · rw [Compiler.openGraphNetwork_contraction]
+    simp [hgood]
+  · rw [Compiler.openGraphNetwork_contraction]
+    simp [hbad]
+  · rw [Compiler.openGraphNetwork_weight]
+    simp [hgood]
+  · rw [Compiler.openGraphNetwork_weight]
+    simp [hbad]
+  · rw [Compiler.openGraphNetwork_weight]
+    simp [htrace]
+
 example :
     ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
       (N : OpenBitNetwork (ZMod 2) (Fin 2) V E), N.Trivalent ∧ N.volume ≤ 17 ∧

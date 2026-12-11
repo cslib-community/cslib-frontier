@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.LampChain
 public import CslibFrontier.Probability.MarkovChain.PathLaw
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The lazy physical walk as a schedule of moves
@@ -247,29 +249,10 @@ private theorem map_project_histWalk [NeZero r] [NeZero m] (P : V → PMF V) (ha
 private theorem pi_fin_succ {W : Type} [Finite W] (ν : PMF W) (t : ℕ) :
     PMF.pi (fun _ : Fin (t + 1) => ν) =
       (PMF.pi fun _ : Fin t => ν).bind fun ω => ν.map (Fin.snoc ω) := by
-  classical
-  have := Fintype.ofFinite W
   ext ω'
-  rw [PMF.pi_apply, PMF.bind_apply, tsum_fintype, Fin.prod_univ_castSucc]
-  have h : ∀ ω : Fin t → W, (PMF.pi fun _ : Fin t => ν) ω * (ν.map (Fin.snoc ω)) ω' =
-      if ω = Fin.init ω' then (∏ i, ν (ω i)) * ν (ω' (Fin.last t)) else 0 := by
-    intro ω
-    rw [PMF.pi_apply, PMF.map_apply, tsum_fintype]
-    split_ifs with hω
-    · subst hω
-      rw [sum_eq_single (ω' (Fin.last t))]
-      · rw [ite_eq_left (Fin.snoc_init_self ω').symm]
-      · intro x _ hx
-        rw [ite_eq_right]
-        intro h
-        exact hx (by rw [h]; simp)
-      · simp
-    · rw [sum_eq_zero fun x _ => ?_, mul_zero]
-      rw [ite_eq_right]
-      intro h
-      exact hω (by rw [h]; simp)
-  simp only [h, sum_ite_eq', mem_univ, ite_true]
-  rfl
+  rw [PMF.bind_map_apply_eq_of_unique _ (a₀ := Fin.init ω') (b₀ := ω' (Fin.last t))
+    (Fin.snoc_init_self ω') fun _ _ _ _ h => ⟨by rw [← h]; simp, by rw [← h]; simp⟩,
+    PMF.pi_apply, PMF.pi_apply, Fin.prod_univ_castSucc]; rfl
 
 /-- The deterministic schedule `ω` of moves, applied in order. -/
 private noncomputable def detWalk (P : V → PMF V) (hash : (Fin r → V) → A) :
@@ -292,13 +275,9 @@ private theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin
     rw [this, PMF.pure_bind]
     rfl
   | succ t ih =>
-    rw [histWalk, ih, pi_fin_succ, PMF.bind_bind, PMF.bind_bind]
-    congr 1
-    funext ω
-    rw [PMF.bind_comm, PMF.bind_map]
-    congr 1
-    funext x
-    simp only [Function.comp_apply, detWalk, Fin.init_snoc, Fin.snoc_last]
+    rw [histWalk, ih, pi_fin_succ]
+    pmf_swap with ω x
+    simp only [detWalk, Fin.init_snoc, Fin.snoc_last]
 
 /-! ### Counting moves -/
 
@@ -311,16 +290,42 @@ private theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin
 @[expose] def nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) : ℕ :=
   nMovesBefore ω c t
 
+/-- The cell move count is monotone in the length of the schedule prefix. -/
+theorem nMovesBefore_mono {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) {a b : ℕ}
+    (hab : a ≤ b) : nMovesBefore ω c a ≤ nMovesBefore ω c b :=
+  sum_le_sum fun σ _ => by
+    split_ifs with h1 h2 <;> first | exact le_rfl | exact absurd ⟨by omega, h1.2⟩ h2 | simp
+
+/-- Every step moves at most one cell, so the total number of cell moves is at most `t`. -/
+theorem sum_nMoves_le {t : ℕ} (ω : Fin t → Option (Move r m)) :
+    ∑ c, nMoves ω c ≤ t := by
+  classical
+  calc ∑ c, nMoves ω c =
+      ∑ τ : Fin t, ∑ c, (if τ.val < t ∧ moveOf (ω τ) = some c then 1 else 0) := by
+        simp only [nMoves, nMovesBefore]
+        exact sum_comm
+    _ ≤ ∑ _τ : Fin t, 1 := sum_le_sum fun τ _ => by
+        rcases h : moveOf (ω τ) with _ | c0
+        · simp
+        · rw [sum_eq_single c0]
+          · split_ifs <;> simp
+          · intro c _ hc
+            rw [ite_eq_right]
+            rintro ⟨-, h'⟩
+            exact hc (Option.some_injective _ h').symm
+          · simp
+    _ = t := by simp
+
 /-- The translation of the lamps by the schedule `ω`, read from the histories `H`. -/
 @[expose] def zOf (hash : (Fin r → V) → A) {t : ℕ} (ω : Fin t → Option (Move r m))
     (H : Fin r → Fin (T + 1) → V) : Fin m → A :=
   ∑ τ : Fin t, lampInc hash (ω τ) fun c => H c (idx T (nMovesBefore ω c τ))
 
-private theorem nMoves_le {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) :
-    nMoves ω c ≤ t := by
-  calc ∑ τ : Fin t, (if τ.val < t ∧ moveOf (ω τ) = some c then 1 else 0)
-      ≤ ∑ _τ : Fin t, 1 := sum_le_sum fun _ _ => by split_ifs <;> decide
-    _ = t := by simp
+/-- An individual cell moves at most once per step. -/
+theorem nMoves_le {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r) :
+    nMoves ω c ≤ t :=
+  (single_le_sum (f := nMoves ω) (fun _ _ => Nat.zero_le _) (mem_univ c)).trans
+    (sum_nMoves_le ω)
 
 private theorem nMovesBefore_init {t : ℕ} (ω : Fin (t + 1) → Option (Move r m))
     (c : Fin r) {k : ℕ} (hk : k ≤ t) : nMovesBefore ω c k = nMovesBefore (Fin.init ω) c k := by
@@ -357,15 +362,6 @@ private theorem zOf_succ (hash : (Fin r → V) → A) {t : ℕ}
     rw [nMovesBefore_init ω c le_rfl]
     rfl
 
-private theorem nMovesBefore_le_nMoves {t : ℕ} (ω : Fin t → Option (Move r m)) (c : Fin r)
-    (k : ℕ) : nMovesBefore ω c k ≤ nMoves ω c := by
-  refine sum_le_sum fun τ _ => ?_
-  split_ifs with h1 h2 h2
-  · exact le_rfl
-  · exact absurd ⟨τ.isLt, h1.2⟩ h2
-  · exact Nat.zero_le _
-  · exact le_rfl
-
 private theorem idx_injOn {a b : ℕ} (ha : a ≤ T) (hb : b ≤ T) (h : idx T a = idx T b) : a = b := by
   have := congrArg Fin.val h
   simpa [idx, min_eq_left ha, min_eq_left hb] using this
@@ -383,7 +379,7 @@ private theorem zOf_update (hash : (Fin r → V) → A) {t : ℕ}
   · subst hc
     rw [Function.update_self, Function.update_of_ne]
     intro h
-    have hle := nMovesBefore_le_nMoves ω c τ
+    have hle : nMovesBefore ω c τ ≤ nMoves ω c := nMovesBefore_mono ω c τ.isLt.le
     have := idx_injOn T (by omega) hT h
     omega
   · rw [Function.update_of_ne hc]
@@ -462,22 +458,16 @@ theorem zLaw_lazy_pow [Finite V] [NeZero r] [NeZero m] (π : PMF V) (P : V → P
   have h1 : zLaw (PMF.pi fun _ : Fin r => π) ((physWalk P hash).lazy ^ t) =
       ((startLaw (A := A) (r := r) (m := m) T π).bind (histWalk T P hash t)).map
         (fun st => (project T st).2) := by
-    rw [zLaw, startLaw, PMF.bind_map, PMF.map_bind]
-    congr 1
-    funext u
-    simp only [Function.comp_apply]
-    rw [← hstart u, ← map_project_histWalk, PMF.map_comp]
-    rfl
+    rw [zLaw, startLaw]
+    pmf_swap with u
+    rw [← hstart u, ← map_project_histWalk]
+    pmf_swap
   rw [h1, show histWalk T P hash t = fun st =>
       (PMF.pi fun _ : Fin t => moveLaw r m).bind fun ω => detWalk T P hash t ω st from
     funext fun st => histWalk_eq T P hash t st]
-  rw [PMF.bind_comm, PMF.map_bind]
-  congr 1
-  funext ω
-  rw [show ((startLaw T π).bind fun a => detWalk T P hash t ω a) =
-      (startLaw T π).bind (detWalk T P hash t ω) from rfl,
-    startLaw_bind_detWalk T π P hash ω ht, PMF.map_comp]
-  rfl
+  pmf_swap with ω
+  rw [← PMF.bind_bind, startLaw_bind_detWalk T π P hash ω ht]
+  pmf_swap
 
 end History
 

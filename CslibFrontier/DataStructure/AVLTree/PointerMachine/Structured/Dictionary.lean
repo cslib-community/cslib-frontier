@@ -7,17 +7,18 @@ Authors: Stefan Langerman
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Dictionary
+public import CslibFrontier.DataStructure.AVLTree.PointerMachine.DictionaryRepresentation
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Insert
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Search
 
 /-!
 # AVL dictionary reads and writes as structured pointer-machine programs
 
-`Structured.read` and `Structured.write` are the programs of `Dictionary` written as structured
-programs, with the same contracts: a read returns the represented value in
-`7 * height + 6` instructions, and a write inserts a missing address and replaces its payload
-in `112 * height + 35`, against `6 * height + 10` and `147 * height + 52` for the flat programs.
+The root lives in pointer register one. Scalar zero supplies the address, scalar three the value to
+write or the result of a read. Scalars one and two are scratch; registers from four onward belong to
+the simulated machine. `Structured.read` returns the represented value in at most `7 * height + 6`
+instructions, and `Structured.write` inserts a missing address and replaces its payload in at most
+`112 * height + 35` instructions.
 
 ## Main definitions
 

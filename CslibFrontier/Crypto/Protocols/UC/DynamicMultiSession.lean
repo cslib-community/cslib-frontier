@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Dynamic-SID multi-session universal composition
@@ -157,6 +160,12 @@ inductive DynNetQ (SID NetQ SubRoutedQ : Type) : Type
   | sub (sid : SID) (query : SubRoutedQ)
   deriving DecidableEq
 
+/-- Split a `DynNetQ` into an outer query or a `(sid, q)` subroutine query. -/
+abbrev DynNetQ.split {SID NetQ SubRoutedQ : Type} :
+    DynNetQ SID NetQ SubRoutedQ → NetQ ⊕ SID × SubRoutedQ
+  | .outer q => .inl q
+  | .sub sid q => .inr (sid, q)
+
 /-- Lazy first-touch parallel router for dynamic-SID subroutine sessions of `σ` sharing the static
 corruption set `C`. Each session `sid : SID` is initialized on first access inside
 `SSP.parFinLazy`. -/
@@ -188,16 +197,11 @@ corruption set `C`. Each session `sid : SID` is initialized on first access insi
 @[expose] def dynHybridWrap {SID : Type} {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR)) :
     Machine (SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR))
-      (protocolSpec n In Out (DynNetQ SID NetQ NQ) (NetR ⊕ NR)) where
-  State := M.State
-  init := M.init
-  handle
-    | .inl p => fun s => liftDynParty ((M.handle (.inl p)).run s)
-    | .inr (.outer q) => fun s => liftDynParty ((Sum.inl <$> M.handle (.inr q)).run s)
-    | .inr (.sub sid q) => StateT.lift (Sum.inr <$>
-        ProbOracleComp.query
-          (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR))
-          (sid, Sum.inr q))
+      (protocolSpec n In Out (DynNetQ SID NetQ NQ) (NetR ⊕ NR)) :=
+  hybridWrapWith liftDynParty DynNetQ.split
+    (fun p => ProbOracleComp.query
+      (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR)) (p.1, Sum.inr p.2))
+    M
 
 /-- Dynamic-SID homogeneous subroutine replacement: `ρ` calling lazily initialized independent
 instances of `σ` indexed by `SID`. -/
@@ -327,13 +331,6 @@ private theorem isQueryBounded_liftDynParty {SID : Type} {n : ℕ} {SubIn SubOut
     OracleComp.IsQueryBounded (liftDynParty (NQ := NQ) (NR := NR) program) t :=
   h.interpret fun | .inl _ => .query _ | .inr _ => .query _
 
-private theorem isQueryBounded_lift_map_query {ιE : Type} {E : ιE → Type} {σ α : Type}
-    (q : ιE) (f : E q → α) (s : σ) :
-    OracleComp.IsQueryBounded
-      ((StateT.lift (f <$> ProbOracleComp.query (spec := E) q)).run s) 1 := by
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-
 private theorem isQueryBounded_liftDynSubNet {SID : Type} {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR α : Type} (sid : SID)
     {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α}
@@ -374,43 +371,12 @@ private theorem dynHybridSimMachine_handle_sub {SID : Type} [DecidableEq SID] {n
   | some st =>
     simp only [pure_bind, liftDynSubNet, OracleComp.interpret_map, Functor.map_map]
 
-private theorem dynHybridWrap_handle_inl {SID : Type} {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
-    (p : Fin n × In) (s : M.State) :
-    ((dynHybridWrap (NQ := NQ) (NR := NR) M).handle (.inl p)).run s =
-      liftDynParty ((M.handle (.inl p)).run s) := rfl
-
-private theorem dynHybridWrap_handle_inr_outer {SID : Type} {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
-    (q : NetQ) (s : M.State) :
-    ((dynHybridWrap (NQ := NQ) (NR := NR) M).handle (.inr (.outer q))).run s =
-      Prod.map Sum.inl _root_.id <$> liftDynParty ((M.handle (.inr q)).run s) :=
-  (congrArg liftDynParty (StateT.run_map _ _ _)).trans (OracleComp.interpret_map _ _ _)
-
-private theorem dynHybridWrap_handle_inr_sub {SID : Type} {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
-    (sid : SID) (q : NQ) (s : M.State) :
-    ((dynHybridWrap (NR := NR) M).handle (.inr (.sub sid q))).run s =
-      (fun a => (Sum.inr a, s)) <$> ProbOracleComp.query
-        (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut NQ NR)) (sid, Sum.inr q) :=
-  (StateT.run_lift _ s).trans (by rw [bind_pure_comp, Functor.map_map])
-
 /-- Wrapping a `t`-bounded dynamic-SID hybrid machine yields a `(t + 1)`-bounded machine. -/
 theorem isBounded_dynHybridWrap {SID : Type} {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     {M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
     {t : ℕ} (h : M.IsBounded t) :
-    (dynHybridWrap (NQ := NQ) (NR := NR) M).IsBounded (t + 1) := by
-  refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
-  rcases q with p | outer | ⟨sid, q⟩
-  · exact (isQueryBounded_liftDynParty (h.2 (.inl p) s)).mono (Nat.le_succ t)
-  · erw [dynHybridWrap_handle_inr_outer]
-    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (isQueryBounded_liftDynParty (h.2 (.inr outer) s))).mono (Nat.le_succ t)
-  · exact (isQueryBounded_lift_map_query (E := SSP.dynSessionSpec SID
-      (protocolSpec n SubIn SubOut NQ NR)) (sid, Sum.inr q) Sum.inr s).mono (Nat.le_add_left 1 t)
+    (dynHybridWrap (NQ := NQ) (NR := NR) M).IsBounded (t + 1) :=
+  isBounded_hybridWrapWith h isQueryBounded_liftDynParty (fun _ => .query _)
 
 /-- Absorbing a `pρ`-bounded dynamic-SID hybrid protocol into a `pZ`-bounded environment gives
 query bound `(absorbPoly pZ pρ).eval κ`. -/
@@ -462,11 +428,11 @@ theorem dynHybridSim_polyBounded {SID : Type} [DecidableEq SID] {n : ℕ}
   intro κ C
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with p | outer | ⟨sid, q⟩
-  · exact (isQueryBounded_lift_map_query (E := netSpec
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query (E := netSpec
         (RoutedNetQ n In (DynNetQ SID NetQ (RoutedNetQ n SubIn NQ₂)))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inl p) outerReply s).mono
       (by simp [Polynomial.eval_add, Polynomial.eval_one])
-  · exact (isQueryBounded_lift_map_query (E := netSpec
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query (E := netSpec
         (RoutedNetQ n In (DynNetQ SID NetQ (RoutedNetQ n SubIn NQ₂)))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inr (.outer outer)) outerReply s).mono
       (by simp [Polynomial.eval_add, Polynomial.eval_one])
@@ -577,15 +543,6 @@ private def dynParLiftAdversary {SID : Type} [DecidableEq SID] {n : ℕ}
         (fun x => (x.1, Function.update s sid x.2)) <$>
           liftDynSessionNet sid (((lazyInit S).handle q).run (s sid))
 
-private theorem dynParLiftAdversary_handle_inr {SID : Type} [DecidableEq SID] {n : ℕ}
-    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
-      (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)))
-    (sid : SID) (q : RoutedNetQ n SubIn NQ₁) (s : SID → Option S.State) :
-    ((dynParLiftAdversary S).handle (sid, Sum.inr q)).run s =
-      Prod.map _root_.id (Function.update s sid) <$>
-        liftDynSessionNet sid (((lazyInit S).handle q).run (s sid)) := rfl
-
 /-- Running `composeDyn ρ π` with the dummy adversary is running `dynSessionRouter` against
 `absorbDynHybrid`. -/
 theorem exec_composeDyn_dummy {SID : Type} [DecidableEq SID] {n : ℕ}
@@ -608,52 +565,12 @@ private theorem runFrom_dynParLiftAdversary_liftDynParty {SID : Type} [Decidable
     (program : ProbOracleComp (dynPartySpec SID n SubIn SubOut) α)
     (s : (dynParLiftAdversary (SID := SID) S).State) :
     (dynParLiftAdversary S).runFrom (liftDynParty program) s =
-      (fun a => (a, s)) <$> liftDynParty program := by
-  refine Machine.runFrom_interpret_of_forward (dynParLiftAdversary S) _ _ (fun q s => ?_) program s
-  cases q with
-  | inl k => exact runFrom_query_sample _ k s
-  | inr c =>
-    exact (Machine.runFrom_query (dynParLiftAdversary S) (c.sid, .inl (c.party, c.input)) s).trans
-      ((StateT.run_lift _ s).trans (bind_pure_comp _ _))
-
-private theorem runFrom_routeCorrupt_liftNet_liftDynSubNet {SID : Type} {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR α : Type} (C : Finset (Fin n))
-    (M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
-    (sid : SID)
-    (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α)
-    (s : M.State) :
-    (routeCorrupt C
-        (dynHybridWrap (NQ := RoutedNetQ n SubIn NQ) (NR := RoutedNetR SubOut NR) M)).runFrom
-        (liftNet (liftDynSubNet sid program)) s =
-      (fun a => (a, s)) <$> liftDynSessionNet sid program := by
-  dsimp only [liftNet]
-  rw [Machine.liftRightProgram, liftDynSubNet, OracleComp.interpret_interpret, liftDynSessionNet]
-  refine Machine.runFrom_interpret_of_forward (routeCorrupt C (dynHybridWrap M)) _ _
-    (fun q s => ?_) program s
-  cases q with
-  | inl k =>
-    simp only [OracleComp.interpret_query]
-    exact runFrom_query_sample _ k s
-  | inr q =>
-    simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query, Machine.runFrom_map,
-      Machine.runFrom_query]
-    change Prod.map subReply _root_.id <$> ((Sum.inr <$> StateT.lift (Sum.inr <$>
-      ProbOracleComp.query (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut
-        (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR))) (sid, Sum.inr q))).run s) = _
-    rw [StateT.run_map, StateT.run_lift, bind_pure_comp, Functor.map_map, Functor.map_map,
-      Functor.map_map]
-    rfl
-
-private theorem runFrom_liftRight_lift_map_query {ιE ιL ιR : Type} {E : ιE → Type}
-    {L : ιL → Type} {R : ιR → Type} {α σ : Type}
-    (M : Machine E (L ⊕ₒ R)) (q : ιR) (f : R q → α) (sS : σ) (sM : M.State) :
-    Equiv.prodAssoc _ _ _ <$> M.runFrom
-        (Machine.liftRightProgram L
-          ((StateT.lift (f <$> ProbOracleComp.query (spec := R) q)).run sS)) sM =
-      (fun x => (f x.1, sS, x.2)) <$> (M.handle (.inr q)).run sM := by
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map, Machine.liftRightProgram_map,
-    Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query, Functor.map_map]
-  rfl
+      (fun a => (a, s)) <$> liftDynParty program :=
+  Machine.runFrom_interpret_sumHandler_of_forward (dynParLiftAdversary S) _ _
+    (fun c s =>
+      (Machine.runFrom_query (dynParLiftAdversary S) (c.sid, .inl (c.party, c.input)) s).trans
+        ((StateT.run_lift _ s).trans (bind_pure_comp _ _)))
+    program s
 
 private theorem dyn_handle_swap {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -676,31 +593,32 @@ private theorem dyn_handle_swap {SID : Type} [DecidableEq SID] {n : ℕ}
       routeCorrupt_handle_inl, routeCorrupt_handle_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · rfl
-    · erw [dynHybridWrap_handle_inl, dynHybridWrap_handle_inl,
-        runFrom_dynParLiftAdversary_liftDynParty]
-      repeat erw [Functor.map_map]
-      rfl
-  · erw [liftAdversary_handle_inr, runFrom_liftRight_lift_map_query, routeCorrupt_handle_inr_inl,
-      routeCorrupt_handle_inr_inl]
+    · erw [runFrom_dynParLiftAdversary_liftDynParty]
+      uc_norm
+  · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
+      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
     by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · erw [dynHybridWrap_handle_inl, dynHybridWrap_handle_inl, Machine.runFrom_map,
-        runFrom_dynParLiftAdversary_liftDynParty]
-      repeat erw [Functor.map_map]
-      rfl
+    · erw [Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty]
+      uc_norm
     · rfl
-  · erw [liftAdversary_handle_inr, runFrom_liftRight_lift_map_query, routeCorrupt_handle_inr_inr,
-      routeCorrupt_handle_inr_inr, dynHybridWrap_handle_inr_outer, dynHybridWrap_handle_inr_outer]
-    repeat erw [Functor.map_map]
-    erw [Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty]
-    repeat erw [Functor.map_map]
-    rfl
+  · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
+      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inr_inr, routeCorrupt_handle_inr_inr,
+      hybridWrapWith_handle_inr_inl (splitNet := DynNetQ.split) rfl sρ
+        (OracleComp.interpret_map _ _ _),
+      hybridWrapWith_handle_inr_inl (splitNet := DynNetQ.split) rfl sρ
+        (OracleComp.interpret_map _ _ _),
+      Machine.runFrom_map, Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty]
+    uc_norm
   · erw [liftAdversary_handle_inr, dynHybridSimMachine_handle_sub, Machine.liftRightProgram_map,
-      Machine.runFrom_map, runFrom_routeCorrupt_liftNet_liftDynSubNet, routeCorrupt_handle_inr_inr,
-      dynHybridWrap_handle_inr_sub]
-    repeat erw [Functor.map_map]
-    erw [Machine.runFrom_map, Machine.runFrom_query, dynParLiftAdversary_handle_inr]
-    repeat erw [Functor.map_map]
-    rfl
+      Machine.runFrom_map,
+      runFrom_routeCorrupt_hybridWrapWith_liftNet_sub C (DynNetQ.sub sid) (fun q => (sid, q))
+        (fun _ => rfl),
+      routeCorrupt_handle_inr_inr, StateT.run_lift_map, Machine.runFrom_map, Machine.runFrom_map,
+      Machine.runFrom_query]
+    dsimp only [dynParLiftAdversary, StateT.run]
+    uc_norm
 
 private theorem eval_exec_composeDyn_dynHybridSim_swapped {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -819,19 +737,13 @@ private theorem eval_run_dynParLiftAdversary_comp_eq_parFinLazy_lazyExec {SID : 
         MonadLift.monadLift]
       erw [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query,
         parFinLazy_handle_eq_lazyInit]
-      repeat erw [Functor.map_map]
-      repeat erw [Machine.closeProgram_map]
-      repeat erw [ProbComp.eval_map]
-      erw [PMF.map_comp]
+      uc_norm
       refine congrArg (PMF.map · _) (funext fun x => Prod.ext rfl ?_)
       exact (hrep_upd ((rep s).1 sid) x.2).trans (by rw [Function.update_eq_self]; rfl)
     · dsimp only [M, Machine.comp, dynParLiftAdversary, liftAdversary, Machine.liftRight,
         StateT.run]
       erw [Machine.runFrom_map, runFrom_dynSessionRouter_liftDynSessionNet]
-      repeat erw [Functor.map_map]
-      repeat erw [Machine.closeProgram_map]
-      repeat erw [ProbComp.eval_map]
-      erw [PMF.map_comp]
+      uc_norm
       refine congrArg (PMF.map · _) (funext fun ⟨⟨_, sS'⟩, sφ'⟩ =>
         Prod.ext rfl (hrep_upd sS' sφ'))
 
@@ -871,38 +783,26 @@ private theorem eval_run_lazy_eq_eager {ιE : Type} {E : ιE → Type} {τ σ α
     | query_bind q cont ih =>
       intro s
       rcases q with k | e
-      · simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind]
-        have hqL : M_lazy.runFrom (OracleComp.query (Sum.inl k)) (embedNone s) =
-            (fun a => (a, embedNone s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) := by
-          rw [← ProbOracleComp.sample_unifFin, Machine.runFrom_sample]
-        have hqE : ∀ t, M_eager.runFrom (OracleComp.query (Sum.inl k)) (mkEager (t, s)) =
-            (fun a => (a, mkEager (t, s))) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
-          fun t => by rw [← ProbOracleComp.sample_unifFin, Machine.runFrom_sample]
-        simp only [hqL, hqE, bind_map_left, map_bind, Machine.closeEval_bind,
-          Machine.closeEval_sample]
-        rw [PMF.bind_comm]
-        exact congrArg _ (funext fun a => ih a s)
-      · have hqL : M_lazy.runFrom (OracleComp.query (.inr e)) (embedNone s) =
-            (M_lazy.handle e).run (embedNone s) :=
-          Machine.runFrom_call M_lazy (.inr e) (embedNone s)
-        have hqE : ∀ t, M_eager.runFrom (OracleComp.query (.inr e)) (mkEager (t, s)) =
-            (M_eager.handle e).run (mkEager (t, s)) :=
-          fun t => Machine.runFrom_call M_eager (.inr e) (mkEager (t, s))
-        simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind, hqL, hqE]
+      · simp only [PFunctor.FreeM.bind_eq_bind, ← ProbOracleComp.sample_unifFin,
+          Machine.closeEval_map, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
+        pmf_swap with a
+        simpa only [← Machine.closeEval_map] using ih a s
+      · simp only [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind,
+          Machine.runFrom_call M_lazy (.inr e), Machine.runFrom_call M_eager (.inr e),
+          Machine.handler]
         rcases hnone e s with ⟨step, hL, hE⟩ | htrig
         · simp only [hL, hE, bind_map_left, map_bind, Machine.closeEval_bind]
-          rw [PMF.bind_comm]
-          exact congrArg _ (funext fun x => ih x.1 x.2)
+          pmf_swap with x
+          exact ih x.1 x.2
         · simp only [htrig, bind_assoc, bind_map_left, map_bind, Machine.closeEval_bind,
             Machine.closeEval_sample]
-          refine congrArg _ (funext fun t => congrArg _ (funext fun x => ?_))
+          pmf_swap with t x
           dsimp only [Prod.map, id_eq]
           rw [Machine.runFrom_map_state M_lazy M_eager toLazy hsome, Functor.map_map]
           rfl
   change Machine.closeEval (M_lazy.link prog) = Machine.closeEval (M_eager.link prog)
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, hinitL, hinitE,
-    PMF.bind_map, PMF.bind_bind]
-  exact congrArg _ (funext fun s => hrun prog s)
+  uc_norm [Machine.link, hinitL, hinitE]
+  exact congrArg _ (funext fun s => by simpa only [Machine.closeEval_map] using hrun prog s)
 
 /-- Parallel `SSP.parFin` preserves distributional equivalence of component machines. -/
 private theorem eval_run_parFin_congr {m : ℕ} {ιE : Type} {E : ιE → Type} {α : Type}
@@ -911,32 +811,18 @@ private theorem eval_run_parFin_congr {m : ℕ} {ιE : Type} {E : ιE → Type} 
     (prog : ProbOracleComp (SSP.sessionSpec m E) α) :
     ((SSP.parFin M₀).run prog).eval = ((SSP.parFin M₁).run prog).eval := by
   have hstep : ∀ k ≤ m,
-      ((SSP.parFin (SSP.hybridFamily M₀ M₁ 0)).run prog).eval =
-        ((SSP.parFin (SSP.hybridFamily M₀ M₁ k)).run prog).eval := by
+      ((SSP.parFin (Game.hybridFamily M₀ M₁ 0)).run prog).eval =
+        ((SSP.parFin (Game.hybridFamily M₀ M₁ k)).run prog).eval := by
     intro k hk
     induction k with
     | zero => rfl
     | succ k ih =>
       refine (ih (Nat.le_of_succ_le hk)).trans ?_
       let j₀ : Fin m := ⟨k, hk⟩
-      have hreal : Function.update (SSP.hybridFamily M₀ M₁ k) j₀ (M₀ j₀) =
-          SSP.hybridFamily M₀ M₁ k := by
-        funext j
-        rcases eq_or_ne j j₀ with rfl | hne
-        · simp [SSP.hybridFamily, j₀]
-        · rw [Function.update_of_ne hne]
-      have hideal : Function.update (SSP.hybridFamily M₀ M₁ k) j₀ (M₁ j₀) =
-          SSP.hybridFamily M₀ M₁ (k + 1) := by
-        funext j
-        rcases eq_or_ne j j₀ with rfl | hne
-        · simp [SSP.hybridFamily, j₀]
-        · have hv : j.val ≠ k := Fin.val_ne_of_ne hne
-          rw [Function.update_of_ne hne]
-          simp only [SSP.hybridFamily]
-          split_ifs <;> first | rfl | omega
-      rw [← hreal, ← SSP.eval_run_hybridReduction_comp, Machine.run_comp, h j₀ _,
-        ← Machine.run_comp, SSP.eval_run_hybridReduction_comp, hideal]
-  simpa only [SSP.hybridFamily_zero, SSP.hybridFamily_self] using hstep m le_rfl
+      rw [← Game.update_hybridFamily_real M₀ M₁ j₀, ← SSP.eval_run_hybridReduction_comp,
+        Machine.run_comp, h j₀ _, ← Machine.run_comp, SSP.eval_run_hybridReduction_comp,
+        Game.update_hybridFamily_ideal M₀ M₁ j₀]
+  simpa only [Game.hybridFamily_zero, Game.hybridFamily_self] using hstep m le_rfl
 
 /-- Running `composeDyn ρ φ` with `dynHybridSim S` against an environment whose absorbed program
 `absorbDynHybrid C ρ Z κ z` is `b`-query-bounded has the same output distribution as running
@@ -969,7 +855,7 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
     refine eval_run_lazy_eq_eager (lazyInit (corruptRouter C (φ κ C))) (corruptRouter C (φ κ C))
       (corruptRouter C (φ κ C)).init (pure ()) (fun _ => none) Prod.fst some
       (by simp [lazyInit])
-      (by simp only [ProbComp.eval_pure, PMF.pure_bind]; exact (PMF.map_id _).symm)
+      (by simp only [pmf_norm]; exact (PMF.map_id _).symm)
       (fun q sE => by dsimp only [lazyInit, StateT.run]; simp only [pure_bind]; rfl)
       (fun q _ => Or.inr (by dsimp only [lazyInit, StateT.run]; rfl)) _
   · refine eval_run_lazy_eq_eager
@@ -977,14 +863,10 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
         (corruptRouter C (φ κ C)))
       (execMachine φ S κ C) (S κ C).init (corruptRouter C (φ κ C)).init
       (fun sφ => (none, sφ)) _root_.id (fun x => (some x.1, x.2))
+      (by simp only [Machine.comp, liftAdversary, Machine.liftRight, lazyInit, pmf_norm, PMF.map])
       (by
-        simp only [Machine.comp, liftAdversary, Machine.liftRight, lazyInit, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.pure_bind]
-        rfl)
-      (by
-        simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, ProbComp.eval_bind,
-          ProbComp.eval_pure]
-        rfl)
+        simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, pmf_norm,
+          PMF.map, id_eq])
       (fun q ⟨sS, sφ⟩ => by
         rcases q with p | e
         · erw [liftRight_comp_handle_inl (lazyInit (S κ C)),
@@ -992,9 +874,7 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
           rfl
         · dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, lazyInit,
             StateT.run]
-          erw [pure_bind, Machine.liftRightProgram_map, Machine.runFrom_map, Functor.map_map,
-            Functor.map_map]
-          rfl)
+          uc_norm)
       (fun q sφ => by
         rcases q with p | e
         · refine Or.inl ⟨((corruptRouter C (φ κ C)).handle (.inl p)).run sφ, ?_, fun t => ?_⟩
@@ -1003,10 +883,7 @@ theorem eval_exec_composeDyn_dynHybridSim_eq_parFin {SID : Type} [DecidableEq SI
         · refine Or.inr ?_
           dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, lazyInit,
             StateT.run]
-          simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
-            Machine.liftRightProgram_map, Machine.runFrom_bind, Machine.runFrom_sample,
-            bind_map_left, Machine.runFrom_map, map_bind, Functor.map_map]
-          rfl) p
+          uc_norm) p
 
 /-- Hybrid telescoping bound for dynamic-SID sessions: for any `b`-query-bounded absorbed
 environment `absorbDynHybrid C ρ Z κ z`, the dummy-adversary distinguishing advantage between
@@ -1108,13 +985,8 @@ theorem EmulatesWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
         (2 * g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ κ =>
         ((absorbPoly (absorbPoly pZ pA) pρ).eval κ + 1) •
-          ε 1 (dynSessionHopPoly (absorbPoly pZ pA) pρ pπ pφ (g.comp (Polynomial.X + 1))) κ) := by
-  rcases h.emulatesDummyWithin with ⟨pD, hpD, S_D, hSD, hadv⟩
-  have hD' : EmulatesDummyWithin π φ (g.comp (Polynomial.X + 1)) (fun pZ => ε 1 pZ) :=
-    ⟨S_D, hSD.mono fun κ => by
-      simpa [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-        using hpD κ, hadv⟩
-  exact (EmulatesDummyWithin.composeDyn hρ hπ hφ hD').emulatesWithin
+          ε 1 (dynSessionHopPoly (absorbPoly pZ pA) pρ pπ pφ (g.comp (Polynomial.X + 1))) κ) :=
+  (EmulatesDummyWithin.composeDyn hρ hπ hφ h.emulatesDummyWithin_comp).emulatesWithin
 
 /-- Dynamic-SID composition step for `Emulates` with lazy first-touch session creation over an
 arbitrary `[DecidableEq SID]`: if `π` emulates `φ` and `ρ`, `π`, `φ` are polynomially call-bounded,

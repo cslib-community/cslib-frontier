@@ -15,15 +15,18 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Eventual inequalities from little-o bounds on `ℕ`
+# Eventual inequalities from little-o bounds
 
 Small zero-meta combinators for extracting eventual real inequalities from `=o[atTop]` hypotheses on
 `ℕ → ℝ` without repeating `Real.norm_eq_abs`, `Nat.abs_cast`, `le_abs_self`, and ceiling-threshold
-arithmetic across asymptotic lower-bound proofs.
+arithmetic across asymptotic lower-bound proofs. For natural-valued functions over an arbitrary
+filter, the floor-quotient bound handles both scaling and casting.
 
 ## Main results
 
 * `Asymptotics.IsLittleO.eventually_le_mul`: `f =o[atTop] (n : ℝ)` yields `∀ᶠ n, f n ≤ ε * n`.
+* `Asymptotics.IsLittleO.eventually_nat_mul_le_div`: a fixed positive divisor preserves
+  eventual natural-number domination.
 * `Asymptotics.IsLittleO.logb`: changing from `Real.log` to `Real.logb b` preserves `=o`.
 * `Asymptotics.IsLittleO.of_eventually_le`: a nonnegative sequence eventually dominated by a `=o`
   sequence is `=o`.
@@ -43,6 +46,15 @@ theorem IsLittleO.eventually_le_mul {f : ℕ → ℝ} (hf : f =o[atTop] fun n =>
   filter_upwards [hf.bound hε] with n hn
   rw [Real.norm_eq_abs, Real.norm_eq_abs, Nat.abs_cast] at hn
   exact (le_abs_self _).trans hn
+
+/-- A fixed positive divisor preserves eventual domination by a little-o upper clock. -/
+theorem IsLittleO.eventually_nat_mul_le_div {α : Type*} {l : Filter α} {small clock : α → ℕ}
+    (h : (fun n => (small n : ℝ)) =o[l] (fun n => (clock n : ℝ)))
+    (factor divisor : ℕ) (hdivisor : 0 < divisor) :
+    ∀ᶠ n in l, factor * small n ≤ clock n / divisor := by
+  filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp h (factor * divisor)] with n hn
+  rw [Nat.le_div_iff_mul_le hdivisor]
+  simpa only [Real.norm_natCast, ← Nat.cast_mul, Nat.cast_le, Nat.mul_right_comm] using hn
 
 /-- Changing from the natural logarithm to base `b` preserves `=o`. -/
 theorem IsLittleO.logb {α : Type*} {l : Filter α} {f g : α → ℝ}

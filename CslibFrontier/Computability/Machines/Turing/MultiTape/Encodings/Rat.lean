@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import Mathlib.Data.Rat.Init
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Rat.Lemmas
 
 /-!
@@ -61,9 +62,7 @@ theorem encRat_apply (q : ℚ) : encRat q = encRatData (q.num, q.den) := rfl
 /-- Exact encoded bit length of `encRat q`. -/
 theorem length_encRat (q : ℚ) :
     (encRat q).length = 2 * q.num.natAbs.size + q.den.size + 3 := by
-  simp only [encRat_apply, encRatData, length_encProd, length_encIntBin, encNat_apply,
-    Nat.size_eq_bits_len]
-  omega
+  enc_len [encRat_apply, encRatData, length_encIntBin, encNat_apply, Nat.size_eq_bits_len]
 
 /-- Every encoded rational uses at least `4` bits. -/
 theorem four_le_length_encRat (q : ℚ) : 4 ≤ (encRat q).length := by
@@ -108,7 +107,7 @@ theorem length_encRat_divInt_le (a b : ℤ) :
 
 /-- Negation preserves the encoded length of a rational number. -/
 theorem length_encRat_neg (q : ℚ) : (encRat (-q)).length = (encRat q).length := by
-  simp only [length_encRat, Rat.num_neg_eq_neg_num, Rat.den_neg_eq_den, Int.natAbs_neg]
+  simp only [length_encRat, Rat.neg_num, Rat.neg_den, Int.natAbs_neg]
 
 /-- Encoded length of `q⁻¹` is at most twice that of `q`. -/
 theorem length_encRat_inv_le (q : ℚ) : (encRat q⁻¹).length ≤ 2 * (encRat q).length := by

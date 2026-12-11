@@ -11,11 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.ParityP
 public import CslibFrontier.Computability.Complexity.Classes.Toda.Isolation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
-import CslibFrontier.Foundations.Data.BitString.WordCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -145,14 +141,8 @@ private theorem computableInPolyTime_notVerifier (ℓ ρ : Polynomial ℕ)
     {W : α × List Bool → Bool}
     (hW : ComputableInPolyTime W (encProd enc encBits) encBool) :
     ComputableInPolyTime (notVerifier enc ℓ ρ W) (encProd enc encBits) encBool := by
-  have ha := fst enc encBits
-  have hw := snd enc encBits
-  have hlen := (encoding_length enc).comp ha
-  have hn := unary_add.comp (((unary_eval ℓ).comp hlen).prod ((unary_eval ρ).comp hlen))
   unfold notVerifier succVerifier
-  exact computableInPolyTime_succTest (hw := bitsDropWithInput hw hn)
-    (hW.comp ((ha.comp (fst _ _)).prod
-      (bitsAppend ((bitsTake.comp (hw.prod hn)).comp (fst _ _)) (snd _ _))))
+  exact computableInPolyTime_succTest (hw := by polytime) (by polytime)
 
 /-- **Negation** adds one witness, with the same error. -/
 theorem IsRandomParityRep.not {ℓ e ρ ζ : Polynomial ℕ} {W : α × List Bool → Bool}
@@ -218,11 +208,8 @@ theorem computableInPolyTime_trialVerifier {W : α × List Bool → Bool}
     (hseed : ComputableInPolyTime seed input encBits)
     (hblock : ComputableInPolyTime block input encBits) :
     ComputableInPolyTime (fun x => trialVerifier W (a x) (u x) (r x) (M x) (level x)
-      (seed x) (block x)) input encBool  := by
-  let htake := bitsTake.comp (hblock.prod hM)
-  exact bool_and' (computableInPolyTime_hashesToZero hlevel hseed htake)
-    (hW.comp (ha.prod (bitsAppend (bitsAppend (bitsAppend hu htake) hr)
-      (bitsDropWithInput hblock hM))))
+      (seed x) (block x)) input encBool := by
+  polytime [trialVerifier]
 
 @[fun_prop]
 theorem computableInPolyTime_trialsVerifier {W : α × List Bool → Bool}
@@ -417,9 +404,7 @@ theorem PH_subset_BPOp_ParityP : PH enc ⊆ BPOp enc (ParityP (encProd enc encBi
   · -- the inner problem is in `⊕P`, after padding the witnesses
     refine mem_ParityP.2 ⟨ζ, padVerifier (fun x => ζ.eval (enc x.1).length)
       (fun x => W (x.1.1, x.1.2 ++ x.2)),
-      computableInPolyTime_padVerifier
-        ((unary_eval ζ).comp ((encoding_length enc).comp (fst enc encBits)))
-        (hW.comp (((fst _ _).fst').prod (bitsAppend ((fst _ _).snd') (snd _ _)))),
+      computableInPolyTime_padVerifier (by polytime) (by polytime),
       fun x => ?_⟩
     rw [acceptCount_padVerifier_of_le _ _ (a := x)
       (Polynomial.eval_mono _ (length_le_encProd_left _ _ x))]

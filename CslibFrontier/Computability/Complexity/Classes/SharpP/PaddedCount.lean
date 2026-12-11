@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PP.Time
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Time
 public import CslibFrontier.Computability.Complexity.Classes.Time.AcceptCount
 import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Acceptance
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.PaddedClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
@@ -115,6 +116,15 @@ theorem exists_mem_SharpTIME_of_mem_NTIME (hT : TimeConstructible T) (hA : A ∈
   obtain ⟨k, State, _, M, c₁, c₂, hM⟩ := exists_acceptCount_of_mem_NTIME hA
   obtain ⟨τ, hτ, -, hmem⟩ := exists_clock_acceptCount_mem_SharpTIME (enc := enc) hT c₁ c₂
   exact ⟨_, hmem M, fun a => hM a _ (hτ _)⟩
+
+/-- The positive support of a native accepting count is decidable in the same time bound
+by forgetting transition multiplicity. -/
+theorem mem_NTIME_of_mem_SharpTIME {f : α → ℕ} (hf : f ∈ SharpTIME enc T)
+    (hA : ∀ a, a ∈ A ↔ 0 < f a) : A ∈ NTIME enc T := by
+  obtain ⟨c₁, c₂, k, State, hState, machine, _, hm⟩ := hf
+  refine ⟨c₁, c₂, k, State, hState, machine.toNTM, fun a => ?_⟩
+  obtain ⟨hclock, hcount⟩ := hm a
+  exact ⟨hclock.runsInTime, (hA a).trans (hcount ▸ hclock.accepts_toNTM_iff.symm)⟩
 
 /-- **`PPTIME[T]` as a comparison of two counts.** For a time-constructible `T`, every problem in
 `PPTIME enc T` consists of the instances with `g a < 2 * f a`, for some `f` and `g` in

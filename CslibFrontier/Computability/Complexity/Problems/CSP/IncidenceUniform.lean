@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Exact incidence indices for uniform-width constraint bodies
@@ -43,10 +44,6 @@ theorem length_edges_incidenceGraph_eq_mul (k : ℕ)
     (hw : ∀ row ∈ F, row.scope.length = k) :
     (incidenceGraph F).edges.length = k * F.length := by
   rw [length_edges_incidenceGraph]
-  calc
-    _ = (F.map (fun _ => k)).sum := by
-      apply congrArg List.sum
-      exact List.map_congr_left hw
-    _ = k * F.length := by simp [List.map_const', List.sum_replicate, Nat.mul_comm]
+  exact (List.sum_map_eq_length_mul hw).trans (Nat.mul_comm _ _)
 
 end Cslib.Complexity.CSP
