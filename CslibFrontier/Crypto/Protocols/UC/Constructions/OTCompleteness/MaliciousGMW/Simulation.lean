@@ -19,10 +19,9 @@ by the original `fAuthGMW`-hybrid construction `maliciousGMWAuthProtocol n wIn w
 straight-line simulator `maliciousGMWAuthSim n wIn wOut C`, for arbitrary `n wIn wOut : ℕ` and
 Boolean circuit `C : Circuit Boolean.signature (n * wIn) (n * wOut)`.
 
-The OT-hybrid realization of `fAuthGMW` remains open under `#1212`. Security holds in this
-library's static-corruption, call-bounded, pull-only UC execution model; uniform strict-PPT
-certificates are proved in
-`CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Certificates`. No equivalence with
+The OT-hybrid realization of `fAuthGMW`, uniform strict-PPT word-port emulation certificates, and
+honest-protocol `Protocol.IsPPT` certificates remain open under `#1212`. Security here holds in
+this library's static-corruption, call-bounded, pull-only UC execution model; no equivalence with
 polynomial-time ITM UC ([Canetti2020]) is claimed.
 
 ## Main results
@@ -856,6 +855,17 @@ private theorem exec_maliciousGMWAuth_of_step {n wIn wOut : ℕ}
   rw [h1, h2, pure_bind, pure_bind]
   exact hcont rep rSt' iSt' hR'
 
+private theorem gmwIdealMachine_handle_inr_pure {n wIn wOut : ℕ}
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n))
+    (nq : GMWAuthRealQ n wIn) (b b' : BoundedAuthState n (gmwCapVal n wIn wOut C))
+    (sfe : SFEState n (BitString wIn)) (rep : GMWAuthRealR n wOut)
+    (heq : ((maliciousGMWAuthSim n wIn wOut C κ Cset).handle nq).run b = pure (rep, b')) :
+    ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inr nq)).run (b, sfe) =
+      pure (rep, (b', sfe)) := by
+  erw [gmwIdealMachine_handle_inr, heq]
+  dsimp only [liftNet]
+  uc_norm
+
 private theorem exec_maliciousGMWAuth_eq_univ {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     (Z : Environment n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -869,51 +879,38 @@ private theorem exec_maliciousGMWAuth_eq_univ {n wIn wOut : ℕ}
     ⟨fun _ => false, { cap := gmwCapVal n wIn wOut C }, rfl,
       by simp [BoundedAuthState.toAuthState]⟩ ?_
   rintro q _ ⟨b, sfe⟩ ⟨st, a, rfl, hEq'⟩
-  have hideal : ∀ (nq : GMWAuthRealQ n wIn) (rep : GMWAuthRealR n wOut)
-      (b' : BoundedAuthState n (gmwCapVal n wIn wOut C)),
-      ((maliciousGMWAuthSim n wIn wOut C κ Finset.univ).handle nq).run b = pure (rep, b') →
-      ((gmwIdealMachine n wIn wOut C κ Finset.univ).handle (.inr nq)).run (b, sfe) =
-        pure (rep, (b', sfe)) := fun nq rep b' heq => by
-    erw [gmwIdealMachine_handle_inr, heq]
-    dsimp only [liftNet]
-    uc_norm
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨⟨⟩ | ⟨⟨i, x⟩ | bq⟩⟩⟩
   · exact ⟨none, _, _, gmwRealMachine_handle_inl_mem C κ Finset.univ (Finset.mem_univ i) x st a,
       gmwIdealMachine_handle_inl_mem C κ Finset.univ (Finset.mem_univ i) x b sfe,
       ⟨st, a, rfl, hEq'⟩⟩
   · obtain ⟨st', _, hR⟩ := gmwRealMachine_handle_inr_inl C κ Finset.univ i x st a
     exact ⟨.inl none, _, _, hR,
-      hideal _ _ _ (by simp [maliciousGMWAuthSim, StateT.run]), ⟨st', a, rfl, hEq'⟩⟩
+      gmwIdealMachine_handle_inr_pure C κ Finset.univ _ b b sfe _
+        (by simp [maliciousGMWAuthSim, StateT.run]),
+      ⟨st', a, rfl, hEq'⟩⟩
   · exact ⟨.inr (.inl ()), _, _, gmwRealMachine_handle_inr_inr_inl C κ Finset.univ st a,
-      hideal _ _ _ (by simp [maliciousGMWAuthSim, StateT.run]), ⟨st, a, rfl, hEq'⟩⟩
+      gmwIdealMachine_handle_inr_pure C κ Finset.univ _ b b sfe _
+        (by simp [maliciousGMWAuthSim, StateT.run]),
+      ⟨st, a, rfl, hEq'⟩⟩
   · exact ⟨.inr (.inr (.inl (a.onInput i x).1)), _, _,
       by simpa using gmwRealMachine_handle_inr_inr_inr_inl C κ Finset.univ i x st a,
-      hEq' ▸ hideal _ (.inr (.inr (.inl (b.toAuthState.onInput i x).1)))
-        (BoundedAuthState.ofAuthState (gmwCapVal n wIn wOut C) (b.toAuthState.onInput i x).2)
+      hEq' ▸ gmwIdealMachine_handle_inr_pure C κ Finset.univ _ b
+        (BoundedAuthState.ofAuthState (gmwCapVal n wIn wOut C) (b.toAuthState.onInput i x).2) sfe
+        (.inr (.inr (.inl (b.toAuthState.onInput i x).1)))
         (by simp [maliciousGMWAuthSim, StateT.run]),
       ⟨st, _, rfl, by
         rw [hEq']
         exact (BoundedAuthState.toAuthState_ofAuthState (b.toAuthState_inBounds.onInput i x)).symm⟩⟩
   · exact ⟨.inr (.inr (.inr (a.onBackdoor bq).1)), _, _,
       gmwRealMachine_handle_inr_inr_inr_inr C κ Finset.univ bq st a,
-      hEq' ▸ hideal _ (.inr (.inr (.inr (b.toAuthState.onBackdoor bq).1)))
-        (BoundedAuthState.ofAuthState (gmwCapVal n wIn wOut C) (b.toAuthState.onBackdoor bq).2)
+      hEq' ▸ gmwIdealMachine_handle_inr_pure C κ Finset.univ _ b
+        (BoundedAuthState.ofAuthState (gmwCapVal n wIn wOut C) (b.toAuthState.onBackdoor bq).2) sfe
+        (.inr (.inr (.inr (b.toAuthState.onBackdoor bq).1)))
         (by simp [maliciousGMWAuthSim, StateT.run]),
       ⟨st, _, rfl, by
         rw [hEq']
         exact (BoundedAuthState.toAuthState_ofAuthState
           (b.toAuthState_inBounds.onBackdoor bq)).symm⟩⟩
-
-private theorem gmwIdealMachine_handle_inr_pure {n wIn wOut : ℕ}
-    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n))
-    (nq : GMWAuthRealQ n wIn) (b b' : BoundedAuthState n (gmwCapVal n wIn wOut C))
-    (sfe : SFEState n (BitString wIn)) (rep : GMWAuthRealR n wOut)
-    (heq : ((maliciousGMWAuthSim n wIn wOut C κ Cset).handle nq).run b = pure (rep, b')) :
-    ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inr nq)).run (b, sfe) =
-      pure (rep, (b', sfe)) := by
-  erw [gmwIdealMachine_handle_inr, heq]
-  dsimp only [liftNet]
-  uc_norm
 
 private theorem gmwIdealMachine_handle_inr_poll {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n))
