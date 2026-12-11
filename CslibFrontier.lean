@@ -1,7 +1,6 @@
 module  -- shake: keep-all --deprecated_module: ignore
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransBuild
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Recurrence
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingWidth
@@ -11821,6 +11820,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelper
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Reduction
 public import CslibFrontier.Foundations.Data.Code.Varshamov
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateEncoding
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransBuild
 public import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure.Certificate
 public import CslibFrontier.MachineLearning.PACLearning.EpsilonApproximation

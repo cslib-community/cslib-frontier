@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtablesBuild
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransEmit
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -339,6 +337,69 @@ private theorem reloc_round_disj {env : MinimapBaseSubEnv} {row : ℕ} {m₁ m�
       _ = env.rep.relocOff + (row + 1) * (2 * env.mm.nLeaf) * (2 + 2 * env.rep.slotBits) := by
         ring))
 
+private theorem transNewStep_active_prefix {X subIdx rOld xNew : ℕ} {env : MinimapBaseSubEnv}
+    {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s : Memory.State}
+    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
+    (hsub : subIdx < env.chooseUn) (hro : rOld < env.mm.nLeaf) (hx : xNew < env.mm.uLeaf)
+    (helem : ElemTabRep env.scan.elem s.mem)
+    (hch : ChooseTabRep env.mm env.rep env.scan.elem.base.chooseOff s.mem)
+    (htab : MinimapTablesRep env.mm X scheme s.mem)
+    (hsch : ∀ i : Fin env.mm.uLeaf, IsPermSlice env.mm.streamBase
+      (env.schemeOff + i.val * ((env.mm.uLeaf + env.mm.nLeaf) * (env.idBits + 1)))
+      (env.idBits + 1) env.mm.w (env.mm.uLeaf + env.mm.nLeaf) (scheme i) s.mem)
+    (hxNew :
+      let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
+      let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
+      (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∉ S.val.erase (S.val.orderEmbOfFin S.property ⟨rOld, hro⟩)) :
+    let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
+    let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
+    let xOld := S.val.orderEmbOfFin S.property ⟨rOld, hro⟩
+    let hS' := sPrime_card_eq S.property ⟨rOld, hro⟩ hxNew
+    let S' : { T : Finset (Fin env.mm.uLeaf) // T.card = env.mm.nLeaf } :=
+      ⟨insert ⟨xNew, hx⟩ (S.val.erase xOld), hS'⟩
+    let row := transRow env subIdx rOld xNew
+    let args : TransRowArgs := ⟨⟨subIdx, rOld, xNew⟩, row⟩
+    let p1 := setupSPrimeActProg ((env, subIdx), (xOld.val, xNew))
+    let sr := (Memory.spec 0).clientResult s p1
+    let t1 := (Memory.spec 0).clientState s p1
+    let p2 := transRunRoundLoopProg (((env, args), 0), env.mm.uLeaf)
+    let t2 := (Memory.spec 0).clientState t1 p2
+    Memory.FramedTriple env.mm.w s p1 (8 * env.mm.uLeaf + 10 * env.mm.nLeaf + 8)
+      env.writeRegion (fun r' t' => r' = sr ∧ t' = t1) ∧
+    iterationSafe transRunRoundStepProg TransRunRoundStepPre env.mm.w (env, args)
+      env.mm.uLeaf 0 t1 ∧
+    Memory.FramedTriple env.mm.w t1 p2
+      (((4 * (env.mm.uLeaf + env.mm.nLeaf) + 16) * env.mm.nLeaf + 16 * env.mm.nLeaf) *
+        env.mm.uLeaf) env.writeRegion (fun r' t' => r' = (Memory.spec 0).clientResult t1 p2 ∧
+          t' = t2) ∧
+    Memory.WellFormed env.mm.w t2 ∧ t2.frontier = s.frontier ∧
+    sr.1 = (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf S').val ∧
+    sr.2 = ((S'.val.orderIsoOfFin hS').symm ⟨⟨xNew, hx⟩, mem_insert_self _ _⟩).val ∧
+    ElemTabRep env.scan.elem t2.mem ∧ MinimapTablesRep env.mm X scheme t2.mem ∧
+    (∀ r : Fin env.mm.nLeaf,
+      readBitsAt env.mm.streamBase
+        (env.rep.relocOff + (row * (2 * env.mm.nLeaf) + r.val) * (2 + 2 * env.rep.slotBits))
+        env.rep.slotBits env.mm.w t2.mem =
+        (DynamicMatching.matching scheme S'.val hS'.le
+          (sPrimeElemEquiv S ⟨rOld, hro⟩ hxNew r)).val) ∧
+    TransRangeDisj env row (row + 1) s.mem t2.mem := by
+  intro si S xOld hS' S' row args p1 sr t1 p2 t2
+  obtain ⟨_, _, hsr, ht1, hsa_ft, _, hwf1, hfr1, hns, hnrx, ha1, hb1, hd1⟩ :=
+    (setupSPrimeActProg_ft hv hwf hsub helem hch hxNew).exists_eq
+  subst hsr ht1
+  have hv1 := hfr1.symm ▸ hv
+  have hrow := transRow_lt hsub hro hx
+  have hd1' : TransRangeDisj env row (row + 1) s.mem t1.mem := fun o w _ _ _ ha _ => hd1 o w ha
+  obtain ⟨he1, hc1, ht1, hs1⟩ := hd1'.preserve_ctx hv (by omega) helem hch htab hsch
+  have hrl := transRunRoundLoopProg_ft (rOld := ⟨rOld, hro⟩) (xNew := ⟨xNew, hx⟩)
+    hv1 hwf1 hsub hrow he1 hs1 hxNew ha1 hb1
+  obtain ⟨_, _, hr2, ht2, hrl_ft, _, hwf2, hfr2, hrel2, hd2⟩ := hrl.2.exists_eq
+  subst hr2 ht2
+  have hd2' : TransRangeDisj env row (row + 1) t1.mem t2.mem := reloc_round_disj hd2
+  obtain ⟨he2, _, ht2, _⟩ := hd2'.preserve_ctx hv (by omega) he1 hc1 ht1 hs1
+  exact ⟨hsa_ft, hrl.1, hrl_ft, hwf2, hfr2.trans hfr1, hns, hnrx, he2, ht2, hrel2,
+    fun o w hsm hme hr ha hb => (hd2' o w hsm hme hr ha hb).trans (hd1' o w hsm hme hr ha hb)⟩
+
 private theorem transNewStep_realizes_aux {X subIdx rOld xNew : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
@@ -356,54 +417,31 @@ private theorem transNewStep_realizes_aux {X subIdx rOld xNew : ℕ} {env : Mini
     let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
     let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
     let xOld := S.val.orderEmbOfFin S.property ⟨rOld, hro⟩
-    ∃ _hxNew : (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∉ S.val.erase xOld,
-      SetupSPrimeActPre env.mm.w ((env, subIdx), (xOld.val, xNew)) s ∧
-      let t1 := (Memory.spec 0).clientState s (setupSPrimeActProg ((env, subIdx),
-        (xOld.val, xNew)))
-      let out := (Memory.spec 0).clientResult s (setupSPrimeActProg ((env, subIdx),
-        (xOld.val, xNew)))
-      let row := transRow env subIdx rOld xNew
-      TransRunRoundStepPre env.mm.w ((env, ⟨⟨subIdx, rOld, xNew⟩, row⟩), 0) t1 ∧
-      iterationSafe transRunRoundStepProg TransRunRoundStepPre env.mm.w
-        (env, ⟨⟨subIdx, rOld, xNew⟩, row⟩) env.mm.uLeaf 0 t1 ∧
-      TransEmitRowPre env.mm.w (env, ⟨subIdx, rOld, row, out.1, out.2⟩)
-        ((Memory.spec 0).clientState t1 (transRunRoundLoopProg
-          (((env, ⟨⟨subIdx, rOld, xNew⟩, row⟩), 0), env.mm.uLeaf))) := by
-  intro si S xOld
-  have hxo : readBitsAt env.mm.streamBase (env.elemOff + (subIdx * env.mm.nLeaf + rOld) *
-      env.idBits) env.idBits env.mm.w s.mem = xOld.val := helem si ⟨rOld, hro⟩
+    let p1 := setupSPrimeActProg ((env, subIdx), (xOld.val, xNew))
+    let t1 := (Memory.spec 0).clientState s p1
+    let out := (Memory.spec 0).clientResult s p1
+    let row := transRow env subIdx rOld xNew
+    SetupSPrimeActPre env.mm.w ((env, subIdx), (xOld.val, xNew)) s ∧
+    iterationSafe transRunRoundStepProg TransRunRoundStepPre env.mm.w
+      (env, ⟨⟨subIdx, rOld, xNew⟩, row⟩) env.mm.uLeaf 0 t1 ∧
+    TransEmitRowPre env.mm.w (env, ⟨subIdx, rOld, row, out.1, out.2⟩)
+      ((Memory.spec 0).clientState t1 (transRunRoundLoopProg
+        (((env, ⟨⟨subIdx, rOld, xNew⟩, row⟩), 0), env.mm.uLeaf))) := by
+  intro si S xOld p1 t1 out row
   have hsub_e := htab.subTab_eq si ⟨xNew, hx⟩
   dsimp only [si] at hsub_e
   have hxNew : (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∉ S.val.erase xOld := by
     intro hmem
-    apply hnot
     obtain ⟨hne, hm⟩ := mem_erase.mp hmem
-    refine ⟨by
-      rw [hxo]
-      exact Fin.val_ne_of_ne hne, ?_⟩
+    apply hnot
+    refine ⟨helem si ⟨rOld, hro⟩ ▸ Fin.val_ne_of_ne hne, ?_⟩
     rw [hsub_e, dite_eq_left hm]
     omega
-  refine ⟨hxNew, ⟨X, rOld, hsub, hro, hx, hv, rfl, hwf, helem, hch, rfl, hxNew⟩, ?_⟩
-  have hsa := setupSPrimeActProg_ft hv hwf hsub helem hch hxNew
-  obtain ⟨_, _, _, hwf1, hfr1, _, hr2, ha1, hb1, hd1⟩ := framedTriple_iff_realization.mp hsa
-  have hv1 := hfr1.symm ▸ hv
-  have hrow := transRow_lt hsub hro hx
-  have hd1' : TransRangeDisj env (transRow env subIdx rOld xNew)
-      (transRow env subIdx rOld xNew + 1) s.mem
-      ((Memory.spec 0).clientState s (setupSPrimeActProg ((env, subIdx), (xOld.val, xNew)))).mem :=
-    fun o w _ _ _ ha _ => hd1 o w ha
-  obtain ⟨he1, hc1, ht1, hs1⟩ := hd1'.preserve_ctx hv (by omega) helem hch htab hsch
-  have hrl := transRunRoundLoopProg_ft (rOld := ⟨rOld, hro⟩) (xNew := ⟨xNew, hx⟩)
-    hv1 hwf1 hsub hrow he1 hs1 hxNew ha1 hb1
-  obtain ⟨_, _, _, hwf2, hfr2, hrel2, hd2⟩ := framedTriple_iff_realization.mp hrl.2
-  have hd2' : TransRangeDisj env (transRow env subIdx rOld xNew)
-      (transRow env subIdx rOld xNew + 1) _ _ := reloc_round_disj hd2
-  obtain ⟨he2, _, ht2, _⟩ := hd2'.preserve_ctx hv (by omega) he1 hc1 ht1 hs1
-  refine ⟨⟨X, rfl, hv1, hsub, hx, hrow, hv.toScanValid.uLeaf_eq ▸ Nat.two_pow_pos _⟩, hrl.1,
-    ⟨X, scheme, hsub, hro, ⟨xNew, hx⟩, hfr2.symm ▸ hv1, rfl, hrow,
-      by rw [hr2]
-         exact Fin.isLt _,
-      he2, ht2, hxNew, hrel2⟩⟩
+  obtain ⟨_, hrl_safe, _, _, hfr2, _, hr2, he2, ht2, hrel2, _⟩ :=
+    transNewStep_active_prefix hv hwf hsub hro hx helem hch htab hsch hxNew
+  exact ⟨⟨X, rOld, hsub, hro, hx, hv, rfl, hwf, helem, hch, rfl, hxNew⟩, hrl_safe,
+    ⟨X, scheme, hsub, hro, ⟨xNew, hx⟩, hfr2.symm ▸ hv, rfl, transRow_lt hsub hro hx,
+      hr2.trans_lt (Fin.isLt _), he2, ht2, hxNew, hrel2⟩⟩
 
 private theorem realizes_transNewStep :
     Realizes .exact transNewStepProg WordEncoding.encode WordEncoding.encode
@@ -416,47 +454,33 @@ private theorem realizes_transNewStep :
     obtain ⟨X, scheme, hew, hv, hwf, hsub, hro, hx, helem, hch, htab, hsch⟩ := h
     subst hew
     have hu_lt := Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hv.uLeaf_add_nLeaf_lt_pow
-    have := hv.toInitValid.chooseUn_lt_pow_w
     have hfit := hv.baseEndBit_fits
-    have := env.writeEndBit_le_endBit
-    have := hv.toScanValid.idBits_succ_le_w
-    have := hv.subEntryBits_le_w
     have he_lt := hv.elem_entry_lt hsub hro
-    have hs_lt := hv.subTab_entry_lt hsub hx
-    have := base_tablesEnd_le_writeEnd env
-    have hrow0 := transRow_lt hsub hro hx
-    dsimp only [transRow] at hrow0
-    have h3 := chooseUn_mul_lt_pow hv
-    have := Nat.le_mul_of_pos_right (subIdx * env.mm.nLeaf + rOld) hv.toElemValid.idBits_pos
-    have := Nat.le_mul_of_pos_right (subIdx * env.mm.uLeaf + xNew) hv.toScanValid.subEntryBits_pos
-    have hu_pos : 0 < env.mm.uLeaf := hv.toScanValid.uLeaf_eq ▸ Nat.two_pow_pos _
-    have := Nat.le_mul_of_pos_right (subIdx * env.mm.nLeaf + rOld) hu_pos
-    have := Nat.le_mul_of_pos_right subIdx hu_pos
-    have := Nat.le_mul_of_pos_right subIdx hv.nLeaf_pos
-    have := hv.six_le_w
-    have := hv.baseFrontier_le
+    have hs_lt := (hv.subTab_entry_lt hsub hx).trans_le env.writeEndBit_le_endBit
+    have hrow0 : (subIdx * env.mm.nLeaf + rOld) * env.mm.uLeaf + xNew <
+        env.chooseUn * env.mm.nLeaf * env.mm.uLeaf := transRow_lt hsub hro hx
     repeat rw [clientState_readBitsAtGenProg] at *
     simp only [clientResult_readBitsAtGenProg] at *
     dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapBaseSubEnv.chooseUn,
       MinimapBaseSubEnv.idBits, MinimapBaseSubEnv.elemOff, MinimapBaseSubEnv.actOff,
       MinimapBaseSubEnv.schemeOff, BitAccessPre, Fits] at *
     first
-      | exact ⟨env.endBit, rfl, hv.w_pos, by omega, he_lt, hv.baseFrontier_le⟩
-      | exact ⟨env.endBit, rfl, hv.w_pos, hv.subEntryBits_le_w,
-          hs_lt.trans_le env.writeEndBit_le_endBit, hv.baseFrontier_le⟩
+      | exact ⟨env.endBit, rfl, hv.w_pos, Nat.le_of_succ_le hv.toScanValid.idBits_succ_le_w, he_lt,
+          hv.baseFrontier_le⟩
+      | exact ⟨env.endBit, rfl, hv.w_pos, hv.subEntryBits_le_w, hs_lt, hv.baseFrontier_le⟩
       | exact he_lt.trans hfit
       | exact (lt_of_le_of_lt (Nat.le_add_left _ _ |>.trans'
           (Nat.le_mul_of_pos_right _ hv.toElemValid.idBits_pos)) he_lt).trans hfit
-      | exact (hs_lt.trans_le env.writeEndBit_le_endBit).trans hfit
+      | exact hs_lt.trans hfit
       | exact (lt_of_le_of_lt ((Nat.le_mul_of_pos_right _ hv.toScanValid.subEntryBits_pos).trans
-          (Nat.le_add_left _ _)) (hs_lt.trans_le env.writeEndBit_le_endBit)).trans hfit
-      | exact hrow0.trans h3
+          (Nat.le_add_left _ _)) hs_lt).trans hfit
+      | exact hrow0.trans (chooseUn_mul_lt_pow hv)
       | exact Nat.lt_of_le_of_lt (Nat.succ_le_of_lt hx) hu_lt
-      | (have aux := transNewStep_realizes_aux hv hwf hsub hro hx helem hch htab hsch (by
-           dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.idBits, MinimapBaseSubEnv.elemOff]
-           exact fun ⟨h1, _⟩ => h1 (by omega))
+      | (obtain ⟨h1, h3, h4⟩ := transNewStep_realizes_aux hv hwf hsub hro hx helem hch htab hsch
+           (by
+             dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.idBits, MinimapBaseSubEnv.elemOff]
+             exact fun ⟨hneq, _⟩ => hneq (by omega))
          rw [helem ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩ ⟨rOld, hro⟩] at *
-         obtain ⟨_, h1, _, h3, h4⟩ := aux
          dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep, MinimapBaseSubEnv.chooseUn,
            MinimapBaseSubEnv.idBits, MinimapBaseSubEnv.elemOff, MinimapBaseSubEnv.actOff,
            MinimapBaseSubEnv.schemeOff, BitAccessPre, Fits] at h1 h3 h4
@@ -477,53 +501,7 @@ private abbrev transStepCost (uLeaf nLeaf : ℕ) : ℕ :=
   8 * uLeaf + 24 * nLeaf + 22 +
     uLeaf * ((4 * (uLeaf + nLeaf) + 16) * nLeaf + 16 * nLeaf) + emitRelocCost nLeaf
 
-private theorem transNewStepProg_ft_skip {X subIdx rOld xNew : ℕ} {env : MinimapBaseSubEnv}
-    {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s : Memory.State}
-    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
-    (hsub : subIdx < env.chooseUn) (hro : rOld < env.mm.nLeaf) (hx : xNew < env.mm.uLeaf)
-    (helem : ElemTabRep env.scan.elem s.mem) (htab : MinimapTablesRep env.mm X scheme s.mem)
-    (hmem : let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-      let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
-      (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∈ S.val.erase (S.val.orderEmbOfFin S.property ⟨rOld, hro⟩)) :
-    Memory.FramedTriple env.mm.w s (transNewStepProg (((env, subIdx), rOld), xNew))
-      (transStepCost env.mm.uLeaf env.mm.nLeaf) env.writeRegion fun res s' =>
-      res = xNew + 1 ∧ Memory.WellFormed env.mm.w s' ∧ s'.frontier = s.frontier ∧
-      TransRangeDisj env (transRow env subIdx rOld xNew) (transRow env subIdx rOld xNew + 1)
-        s.mem s'.mem := by
-  let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-  let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
-  let xOld := S.val.orderEmbOfFin S.property ⟨rOld, hro⟩
-  have hxo_eq : readBitsAt env.mm.streamBase (env.elemOff + (subIdx * env.mm.nLeaf + rOld) *
-      env.idBits) env.idBits env.mm.w s.mem = xOld.val := helem si ⟨rOld, hro⟩
-  have hr1 := (readBitsAt_base_ft hv (hv.elem_entry_lt hsub hro) (width := env.idBits)).mono
-    le_rfl fun _ _ h => And.intro (h.1.trans hxo_eq) h.2
-  obtain ⟨hne, hmS⟩ := mem_erase.mp hmem
-  have hsub_eq : readBitsAt env.mm.streamBase (env.mm.subTabOff + (subIdx * env.mm.uLeaf + xNew) *
-      env.mm.subEntryBits) env.mm.subEntryBits env.mm.w s.mem =
-      1 + ((S.val.orderIsoOfFin S.property).symm ⟨⟨xNew, hx⟩, hmS⟩).val +
-        env.mm.nLeaf * (DynamicMatching.matching scheme S.val S.property.le
-          ⟨⟨xNew, hx⟩, hmS⟩).val := by
-    have h1 := htab.subTab_eq si ⟨xNew, hx⟩
-    dsimp only [si, S] at h1 ⊢
-    rwa [dite_eq_left hmS] at h1
-  have hr2 := (readBitsAt_base_ft hv ((hv.subTab_entry_lt hsub hx).trans_le
-      env.writeEndBit_le_endBit) (width := env.mm.subEntryBits)).mono
-    le_rfl fun _ _ h => And.intro (h.1.trans hsub_eq) h.2
-  have hcond : xNew ≠ xOld.val ∧
-      1 + ((S.val.orderIsoOfFin S.property).symm ⟨⟨xNew, hx⟩, hmS⟩).val +
-      env.mm.nLeaf * (DynamicMatching.matching scheme S.val S.property.le
-        ⟨⟨xNew, hx⟩, hmS⟩).val ≠ 0 := ⟨Fin.val_ne_of_ne hne, by omega⟩
-  unfold transNewStepProg
-  refine Memory.FramedTriple.mono (c := 2 + (2 + 0)) (hc := by
-    dsimp only [transStepCost]
-    omega) (hQ := fun _ _ => id) (h := ?_)
-  framed_triple_step
-  framed_triple_step
-  rw [ite_eq_left hcond]
-  framed_triple_step
-  exact ⟨rfl, hwf, rfl, TransRangeDisj.rfl⟩
-
-private theorem transNewStepProg_ft_active {X subIdx rOld xNew : ℕ} {env : MinimapBaseSubEnv}
+private theorem transNewStepProg_ft {X subIdx rOld xNew : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
     (hsub : subIdx < env.chooseUn) (hro : rOld < env.mm.nLeaf) (hx : xNew < env.mm.uLeaf)
@@ -532,74 +510,65 @@ private theorem transNewStepProg_ft_active {X subIdx rOld xNew : ℕ} {env : Min
     (htab : MinimapTablesRep env.mm X scheme s.mem)
     (hsch : ∀ i : Fin env.mm.uLeaf, IsPermSlice env.mm.streamBase
       (env.schemeOff + i.val * ((env.mm.uLeaf + env.mm.nLeaf) * (env.idBits + 1)))
-      (env.idBits + 1) env.mm.w (env.mm.uLeaf + env.mm.nLeaf) (scheme i) s.mem)
-    (hxNew : let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-      let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
-      (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∉ S.val.erase (S.val.orderEmbOfFin S.property ⟨rOld, hro⟩)) :
+      (env.idBits + 1) env.mm.w (env.mm.uLeaf + env.mm.nLeaf) (scheme i) s.mem) :
+    let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
+    let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
     Memory.FramedTriple env.mm.w s (transNewStepProg (((env, subIdx), rOld), xNew))
       (transStepCost env.mm.uLeaf env.mm.nLeaf) env.writeRegion fun res s' =>
       res = xNew + 1 ∧ Memory.WellFormed env.mm.w s' ∧ s'.frontier = s.frontier ∧
-      RowTransRep env scheme ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩ ⟨rOld, hro⟩ ⟨xNew, hx⟩ hxNew s'.mem ∧
+      (∀ hxNew : (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∉
+          S.val.erase (S.val.orderEmbOfFin S.property ⟨rOld, hro⟩),
+        RowTransRep env scheme si ⟨rOld, hro⟩ ⟨xNew, hx⟩ hxNew s'.mem) ∧
       TransRangeDisj env (transRow env subIdx rOld xNew) (transRow env subIdx rOld xNew + 1)
         s.mem s'.mem := by
-  let si : Fin (env.mm.uLeaf.choose env.mm.nLeaf) := ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-  let S := (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm si
+  intro si S
   let xOld := S.val.orderEmbOfFin S.property ⟨rOld, hro⟩
   let row := transRow env subIdx rOld xNew
-  have hrow := transRow_lt hsub hro hx
-  have hxo_eq : readBitsAt env.mm.streamBase (env.elemOff + (subIdx * env.mm.nLeaf + rOld) *
-      env.idBits) env.idBits env.mm.w s.mem = xOld.val := helem si ⟨rOld, hro⟩
   have hr1 := (readBitsAt_base_ft hv (hv.elem_entry_lt hsub hro) (width := env.idBits)).mono
-    le_rfl fun _ _ h => And.intro (h.1.trans hxo_eq) h.2
-  have hsub_eq := htab.subTab_eq ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩ ⟨xNew, hx⟩
+    le_rfl fun _ _ h => And.intro (h.1.trans (helem si ⟨rOld, hro⟩)) h.2
   have hr2 := (readBitsAt_base_ft hv ((hv.subTab_entry_lt hsub hx).trans_le
       env.writeEndBit_le_endBit) (width := env.mm.subEntryBits)).mono
-    le_rfl fun _ _ h => And.intro (h.1.trans hsub_eq) h.2
-  have hneg : ¬(xNew ≠ xOld.val ∧
-      (if h : (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∈ S.val then
-        1 + ((S.val.orderIsoOfFin S.property).symm ⟨⟨xNew, hx⟩, h⟩).val +
-          env.mm.nLeaf * (DynamicMatching.matching scheme S.val S.property.le ⟨⟨xNew, hx⟩, h⟩).val
-      else 0) ≠ 0) := by
-    rintro ⟨hne, hnz⟩
-    by_cases hm : (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∈ S.val
-    · exact hxNew (mem_erase.mpr ⟨Fin.ne_of_val_ne hne, hm⟩)
-    · exact absurd rfl (dite_eq_right hm ▸ hnz)
-  obtain ⟨sr, t1, hr1_s, hs1, hsa_ft, _, hwf1, hfr1, hns, hnrx, ha1, hb1, hd1⟩ :=
-    (setupSPrimeActProg_ft hv hwf hsub helem hch hxNew).exists_eq
-  have hv1 := hfr1.symm ▸ hv
-  have hd1' : TransRangeDisj env row (row + 1) s.mem t1.mem := fun o w _ _ _ ha _ => hd1 o w ha
-  obtain ⟨he1, hc1, ht1, hs1⟩ := hd1'.preserve_ctx hv (by omega) helem hch htab hsch
-  obtain ⟨_, t2, _, hs2, hrl_ft, _, hwf2, hfr2, hrel2, hd2⟩ :=
-    (transRunRoundLoopProg_ft (rOld := ⟨rOld, hro⟩) (xNew := ⟨xNew, hx⟩) hv1 hwf1 hsub hrow
-      he1 hs1 hxNew ha1 hb1).2.exists_eq
-  have hv2 := hfr2.symm ▸ hv1
-  have hd2' : TransRangeDisj env row (row + 1) t1.mem t2.mem := reloc_round_disj hd2
-  obtain ⟨he2, _, ht2, _⟩ := hd2'.preserve_ctx hv (by omega) he1 hc1 ht1 hs1
-  obtain ⟨_, t3, _, hs3, hemit_ft, _, hwf3, hfr3, hts, htm, hcd, hd3⟩ :=
-    (transEmitRowProg_ft (args := ⟨subIdx, rOld, row, sr.1, sr.2⟩) hv2 hwf2 hsub rfl hrow
-      he2 ht2 hxNew (hns.trans_lt (Nat.lt_of_lt_of_eq (Fin.isLt _) hv.chooseUn_eq.symm))
-      (hnrx.trans_lt (Fin.isLt _)) hrel2).exists_eq
-  have hcost : transStepCost env.mm.uLeaf env.mm.nLeaf = 2 + (2 + ((8 * env.mm.uLeaf +
-      10 * env.mm.nLeaf + 8) + ((((4 * (env.mm.uLeaf + env.mm.nLeaf) + 16) * env.mm.nLeaf +
-      16 * env.mm.nLeaf) * env.mm.uLeaf) + ((10 + 14 * env.mm.nLeaf + emitRelocCost env.mm.nLeaf)
-      + 0)))) := by
-    dsimp only [transStepCost]
-    ring
-  rw [hcost]
+    le_rfl fun _ _ h => And.intro (h.1.trans (htab.subTab_eq si ⟨xNew, hx⟩)) h.2
   unfold transNewStepProg
-  refine Memory.FramedTriple.call_eq hr1 (Set.empty_subset _) (Memory.FramedTriple.call_eq hr2
-    (Set.empty_subset _) ?_)
-  rw [ite_eq_right hneg]
-  refine Memory.FramedTriple.call_eq hsa_ft subset_rfl (Memory.FramedTriple.call_eq hrl_ft
-    subset_rfl (Memory.FramedTriple.call_eq hemit_ft subset_rfl (Memory.FramedTriple.pure ?_)))
-  refine ⟨rfl, hwf3, hfr3.trans (hfr2.trans hfr1),
-    rowTransRep_of_emit hxNew (hts.trans hns)
-      (by
-        dsimp only at hnrx htm
-        rw [hnrx] at htm
-        exact htm) hcd,
-    fun o w hs hm hr ha hb =>
-      (hd3 o w hb hs hm hr).trans ((hd2' o w hs hm hr ha hb).trans (hd1' o w hs hm hr ha hb))⟩
+  by_cases hm : (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∈ S.val.erase xOld
+  · obtain ⟨hne, hmS⟩ := mem_erase.mp hm
+    refine Memory.FramedTriple.mono (c := 2 + (2 + 0)) (hc := by
+      dsimp only [transStepCost]
+      omega) (hQ := fun _ _ => id) (h := Memory.FramedTriple.call_eq hr1 (Set.empty_subset _)
+        (Memory.FramedTriple.call_eq hr2 (Set.empty_subset _) ?_))
+    dsimp only [si, S]
+    rw [dite_eq_left hmS, ite_eq_left ⟨Fin.val_ne_of_ne hne, by omega⟩]
+    exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl, fun hxNew => absurd hm hxNew, TransRangeDisj.rfl⟩
+  · have hneg : ¬(xNew ≠ xOld.val ∧
+        readBitsAt env.mm.streamBase (env.mm.subTabOff + (subIdx * env.mm.uLeaf + xNew) *
+          env.mm.subEntryBits) env.mm.subEntryBits env.mm.w s.mem ≠ 0) := by
+      rintro ⟨hne, hnz⟩
+      rw [htab.subTab_eq si ⟨xNew, hx⟩] at hnz
+      by_cases hmS : (⟨xNew, hx⟩ : Fin env.mm.uLeaf) ∈ S.val
+      · exact hm (mem_erase.mpr ⟨Fin.ne_of_val_ne hne, hmS⟩)
+      · exact absurd rfl (dite_eq_right hmS ▸ hnz)
+    obtain ⟨hsa_ft, _, hrl_ft, hwf2, hfr2, hns, hnrx, he2, ht2, hrel2, hd12⟩ :=
+      transNewStep_active_prefix hv hwf hsub hro hx helem hch htab hsch hm
+    obtain ⟨_, _, _, _, hemit_ft, _, hwf3, hfr3, hts, htm, hcd, hd3⟩ :=
+      (transEmitRowProg_ft (args := ⟨subIdx, rOld, row, _, _⟩) (hfr2.symm ▸ hv) hwf2 hsub rfl
+        (transRow_lt hsub hro hx) he2 ht2 hm
+        (hns.trans_lt (Nat.lt_of_lt_of_eq (Fin.isLt _) hv.chooseUn_eq.symm))
+        (hnrx.trans_lt (Fin.isLt _)) hrel2).exists_eq
+    rw [show transStepCost env.mm.uLeaf env.mm.nLeaf = 2 + (2 + ((8 * env.mm.uLeaf +
+        10 * env.mm.nLeaf + 8) + ((((4 * (env.mm.uLeaf + env.mm.nLeaf) + 16) * env.mm.nLeaf +
+        16 * env.mm.nLeaf) * env.mm.uLeaf) + ((10 + 14 * env.mm.nLeaf + emitRelocCost env.mm.nLeaf)
+        + 0)))) by
+      dsimp only [transStepCost]
+      ring]
+    refine Memory.FramedTriple.call_eq hr1 (Set.empty_subset _) (Memory.FramedTriple.call_eq hr2
+      (Set.empty_subset _) ?_)
+    rw [htab.subTab_eq si ⟨xNew, hx⟩] at hneg
+    rw [ite_eq_right hneg]
+    refine Memory.FramedTriple.call_eq hsa_ft subset_rfl (Memory.FramedTriple.call_eq hrl_ft
+      subset_rfl (Memory.FramedTriple.call_eq hemit_ft subset_rfl (Memory.FramedTriple.pure ?_)))
+    exact ⟨rfl, hwf3, hfr3.trans hfr2, fun _ =>
+      rowTransRep_of_emit hm (hts.trans hns) (htm.trans (congrArg (· + _) hnrx)) hcd,
+      fun o w hsm hme hr ha hb => (hd3 o w hb hsm hme hr).trans (hd12 o w hsm hme hr ha hb)⟩
 
 private theorem transNewLoopProg_ft {X subIdx rOld : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf} {s : Memory.State}
@@ -642,36 +611,20 @@ private theorem transNewLoopProg_ft {X subIdx rOld : ℕ} {env : MinimapBaseSubE
         simpa only [r₀, transRow, Nat.add_zero] using transRow_lt hsub hro hk
       obtain ⟨he, hc, ht, hs⟩ := hdt.preserve_ctx hv (by omega) helem hch htab hsch
       refine ⟨⟨X, scheme, rfl, hvt, hwft, hsub, hro, hk, he, hc, ht, hs⟩, ?_⟩
-      by_cases hm : (⟨k, hk⟩ : Fin env.mm.uLeaf) ∈
-          S.val.erase (S.val.orderEmbOfFin S.property ⟨rOld, hro⟩)
-      · refine (transNewStepProg_ft_skip hvt hwft hsub hro hk he ht hm).mono le_rfl
-          fun _ t' ⟨hr', hwft', hfrt', hdt'⟩ =>
-            have hdt'' : TransRangeDisj env (r₀ + k) (r₀ + (k + 1)) t.mem t'.mem := by
-              simpa only [r₀, transRow, Nat.add_zero, Nat.add_assoc] using hdt'
-            ⟨hr', hwft', hfrt'.trans hfrt, fun x hxk hx => by
-              have hne_x : x ≠ ⟨k, hk⟩ := fun h => hx (h ▸ hm)
-              have hxlt : x.val < k :=
-                Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hxk) (Fin.val_ne_of_ne hne_x)
-              exact hdt''.preserve_row hv (by omega)
+      refine (transNewStepProg_ft hvt hwft hsub hro hk he hc ht hs).mono le_rfl
+        fun _ t' ⟨hr', hwft', hfrt', hrep', hdt'⟩ =>
+          have hdt'' : TransRangeDisj env (r₀ + k) (r₀ + (k + 1)) t.mem t'.mem := by
+            simpa only [r₀, transRow, Nat.add_zero, Nat.add_assoc] using hdt'
+          ⟨hr', hwft', hfrt'.trans hfrt, fun x hxk hx => by
+            rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hxk) with heq | hlt
+            · obtain rfl : x = ⟨k, hk⟩ := Fin.ext heq
+              exact hrep' hx
+            · exact hdt''.preserve_row hv (by omega)
                 (by
                   dsimp only [si, r₀, transRow]
                   omega)
-                (hrep x hxlt hx),
-            hdt.trans (by omega) (by omega) hdt''⟩
-      · refine (transNewStepProg_ft_active hvt hwft hsub hro hk he hc ht hs hm).mono le_rfl
-          fun _ t' ⟨hr', hwft', hfrt', hrep', hdt'⟩ =>
-            have hdt'' : TransRangeDisj env (r₀ + k) (r₀ + (k + 1)) t.mem t'.mem := by
-              simpa only [r₀, transRow, Nat.add_zero, Nat.add_assoc] using hdt'
-            ⟨hr', hwft', hfrt'.trans hfrt, fun x hxk hx => by
-              rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hxk) with heq | hlt
-              · obtain rfl : x = ⟨k, hk⟩ := Fin.ext heq
-                exact hrep'
-              · exact hdt''.preserve_row hv (by omega)
-                  (by
-                    dsimp only [si, r₀, transRow]
-                    omega)
-                  (hrep x hlt hx),
-            hdt.trans (by omega) (by omega) hdt''⟩)
+                (hrep x hlt hx),
+          hdt.trans (by omega) (by omega) hdt''⟩)
     (fun _ t ⟨_, hwft, hfrt, hrep, hdt⟩ _ => ⟨hwft, hfrt, fun x hx => hrep x x.isLt hx, hdt⟩)
 
 private def transOldStepProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
@@ -868,9 +821,9 @@ private theorem realizes_transSubLoop :
       rw [hk, iterate]
       dsimp only [transOldStepProg]
       rw [memoryCost_bind']
-      split_ifs
+      split_ifs with hu0
       · prog_cost [memoryCost_readBitsAtGenProg]
-      · obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero ‹_›
+      · obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero hu0
         prog_cost [transNewLoopProg, hm, iterate, transNewStepProg, memoryCost_readBitsAtGenProg]
 
 private theorem transSubLoopProg_ft {X : ℕ} {env : MinimapBaseSubEnv}
@@ -894,10 +847,7 @@ private theorem transSubLoopProg_ft {X : ℕ} {env : MinimapBaseSubEnv}
         RowTransRep env scheme si rOld xNew hxNew s'.mem) ∧
       TransRangeDisj env 0 (env.chooseUn * env.mm.nLeaf * env.mm.uLeaf) s.mem s'.mem := by
   dsimp only [transSubLoopProg]
-  have hn0 : env.mm.nLeaf ≠ 0 := by
-    have := hv.nLeaf_pos
-    dsimp only [MinimapBaseSubEnv.mm] at *
-    omega
+  have hn0 : env.mm.nLeaf ≠ 0 := Nat.ne_of_gt hv.nLeaf_pos
   rw [Nat.mul_comm env.chooseUn]
   refine Memory.FramedTriple.iterate (w := env.mm.w) (s := s) (body := transSubStepProg)
     (safe := TransSubStepPre) (d := env) (n := env.chooseUn) (a₀ := 0)
