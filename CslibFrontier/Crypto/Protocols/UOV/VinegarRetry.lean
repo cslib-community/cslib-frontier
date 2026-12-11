@@ -26,7 +26,6 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!

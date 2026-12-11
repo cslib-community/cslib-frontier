@@ -519,7 +519,7 @@ An adversary's error-secret decision-LWE advantage on `m` samples is bounded by
 `reduceNormalDecision`'s uniform-secret advantage on `n + m` samples plus the probability that a
 uniform `n × n` matrix over `ZMod q` is singular. See `isPPT_reduceNormalDecision` and
 `decisionNormalForm_of_primeDecisionLWE` for the uniform strict PPT certificate and asymptotic
-security theorem. -/
+security step. -/
 theorem decisionNormalForm {n m q : ℕ} [Fact (Nat.Prime q)]
     {noise : PMF (ZMod q)}
     (adversary : List Bool → ProbComp Bool) :
