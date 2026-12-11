@@ -33,8 +33,7 @@ empty term lists are false.
 
 * `counting_identity`: the number of solutions of the base CNF and every predicate
   is the difference of the two unweighted query counts.
-* `query_width`, `query_length`, `declared_variables`: the bounds of Theorem 1.1.
-* `extensions_cancel`: equality of extension counts via a suffix-flip bijection at a failed edge.
+* `query_width`, `query_length`: the width and clause bounds of Theorem 1.1.
 
 The count is the cardinality of satisfying assignments on the entire declared finite variable
 type. The empty-family case of the source theorem uses the base CNF directly.
@@ -182,12 +181,12 @@ private theorem query_flip (B : CNF V) (P : Fin (r + 1) → DNF V)
     · simp only [ite_eq_right hj', ite_eq_right (fun hh => hj' (hs.mpr hh)), hh]
 
 /-- Fixed-input extension count, retaining every internal variable even if unused. -/
-noncomputable def extensions (B : CNF V)
+private noncomputable def extensions (B : CNF V)
     (P : Fin (r + 1) → DNF V) (x : V → Bool) (β : Bool) : ℕ :=
   Fintype.card {z : Fin r → Bool // (query B r P β).eval (Sum.elim x z) = true}
 
 /-- Suffix-flip cancellation, including empty term lists and the zero-internal-bit case. -/
-theorem extensions_cancel (B : CNF V)
+private theorem extensions_cancel (B : CNF V)
     (P : Fin (r + 1) → DNF V) (x : V → Bool) (β : Bool)
     (j : Fin (r + 1)) (hj : DNF.eval x (P j) = false) :
     extensions B P x (!β) = extensions B P x β := by
@@ -286,11 +285,6 @@ theorem counting_identity [Fintype V] [DecidableEq V] (B : CNF V)
     simp [Fintype.card_subtype]
   rw [hc] at h
   omega
-
-/-- The variable budget is exactly the original number plus the internal path length. -/
-theorem declared_variables [Fintype V] :
-    Fintype.card (V ⊕ Fin r) = Fintype.card V + (r + 1) - 1 := by
-  simp
 
 /-- Substitution can only discard clauses. -/
 private theorem lowerClause_length (c : Clause (Bool ⊕ W)) :
