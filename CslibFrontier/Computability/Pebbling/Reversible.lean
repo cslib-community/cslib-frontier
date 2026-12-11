@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Pebbling.Basic
+import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # The reversible pebble game

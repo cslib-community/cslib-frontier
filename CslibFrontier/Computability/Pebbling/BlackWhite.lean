@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import CslibFrontier.Computability.Pebbling.Path
+import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Tactic.FinsetCard
 
 /-!

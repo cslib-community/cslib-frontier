@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Combinatorics.Digraph.Basic
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Finset.Card
-public import CslibFrontier.Foundations.Data.ENat.IInf
+import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # The black pebble game
