@@ -10020,6 +10020,7 @@ public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PoolLocSlices
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Compile
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Reshare
+public import CslibFrontier.Algorithms.Lean.Submodular.Filtering
 public import CslibFrontier.Crypto.Protocols.FRI.Folding
 public import CslibFrontier.GameTheory.Congestion.Stability
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Delete
