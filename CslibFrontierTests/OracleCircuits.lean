@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.Oracle
-import CslibFrontier.Computability.Circuit.Boolean.MassProduction.OracleIteration
+import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Adaptive
 import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Oracle
 import CslibFrontier.Computability.Circuit.Boolean.Oracle.Selection

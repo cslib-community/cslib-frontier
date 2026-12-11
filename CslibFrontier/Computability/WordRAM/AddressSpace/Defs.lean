@@ -50,7 +50,8 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 * `Cslib.WordRAM.AddressSpace.Instr.IsGrowFree`, `Cslib.WordRAM.AddressSpace.Program.IsGrowFree`:
   syntactic absence predicates for `Instr.grow`.
 * `Cslib.WordRAM.AddressSpace.Op.weaken`, `Cslib.WordRAM.AddressSpace.Instr.weaken`,
-  `Cslib.WordRAM.AddressSpace.Program.weaken`: capability weakening along `AddressSpaceSig.Le`.
+  `Cslib.WordRAM.AddressSpace.Program.weaken`: capability weakening along pointwise `≤` on
+  `AddressSpaceSig`.
 * `Cslib.WordRAM.AddressSpace.Op.mapOp`, `Cslib.WordRAM.AddressSpace.Instr.mapOp`,
   `Cslib.WordRAM.AddressSpace.Program.mapOp`: translation of basis operations along `Basis.Hom`.
 
@@ -74,7 +75,7 @@ of `Cslib.DataStructure.StateTransitionSpec`.
   read-only address spaces, frontier direction limits, and endpoint dominance by peak frontiers.
 * `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.weaken`,
   `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.mapOp`: zero-overhead transport of demonic halting
-  along `AddressSpaceSig.Le` and `Basis.Hom`.
+  along pointwise `≤` on `AddressSpaceSig` and `Basis.Hom`.
 * `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.stepWith_cases`,
   `Cslib.WordRAM.AddressSpace.stepWith_bounded`, `Cslib.WordRAM.AddressSpace.stepWith_congr_fill`:
   single-step unfolding of `DemonicHaltsPeak` against `stepWith`, boundedness preservation, and fill
@@ -227,18 +228,6 @@ variable {ι : Type*} {σ σ₁ σ₂ : AddressSpaceSig ι} {B B' : Basis} {r : 
   | .addressSpaceLen d t, x => x.put w d (x.addressSpaces t).frontier
   | .addressSpaceWidth d t, x => x.put w d (x.addressSpaces t).width
 
-private theorem canWrite_of_canGrow {m : AddressSpaceMode} (h : m.canGrow = true) :
-    m.canWrite = true := by
-  cases m with
-  | readOnly => cases h
-  | readWrite _ => rfl
-
-private theorem canWrite_of_canShrink {m : AddressSpaceMode} (h : m.canShrink = true) :
-    m.canWrite = true := by
-  cases m with
-  | readOnly => cases h
-  | readWrite _ => rfl
-
 private theorem bounded_set {w : ℕ} {x : Data ι r} (hx : x.Bounded w) {i : Fin r} {v : ℕ}
     (hv : Fits w v) : (x.set i v).Bounded w := by
   refine ⟨fun j => ?_, hx.2⟩
@@ -320,7 +309,7 @@ theorem Op.eval_readOnly_eq [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Da
   rcases eval_addressSpace_step h t with heq | ⟨hw, -⟩ | ⟨hs, -⟩
   · exact heq
   · exact absurd hw (by simp [hro])
-  · exact absurd (canWrite_of_canShrink hs) (by simp [hro])
+  · exact absurd (AddressSpaceMode.canWrite_of_canShrink hs) (by simp [hro])
 
 /-- No data instruction increases any address space's frontier. -/
 theorem Op.eval_frontier_le [DecidableEq ι] {w : ℕ} {o : Op σ B r} {x y : Data ι r}
@@ -442,7 +431,7 @@ instance (p : Program σ B r) : Decidable p.IsGrowFree :=
   inferInstanceAs (Decidable (∀ i ∈ p, i.IsGrowFree))
 
 /-- Coerce a data instruction along a pointwise inclusion of address space capabilities. -/
-@[expose] def Op.weaken (hσ : σ₁.Le σ₂) : Op σ₁ B r → Op σ₂ B r
+@[expose] def Op.weaken (hσ : σ₁ ≤ σ₂) : Op σ₁ B r → Op σ₂ B r
   | .const d v => .const d v
   | .copy d s => .copy d s
   | .alu f d args => .alu f d args
@@ -457,7 +446,7 @@ instance (p : Program σ B r) : Decidable p.IsGrowFree :=
   | .addressSpaceWidth d t => .addressSpaceWidth d t
 
 /-- Coerce an instruction along a pointwise inclusion of address space capabilities. -/
-@[expose] def Instr.weaken (hσ : σ₁.Le σ₂) : Instr σ₁ B r → Instr σ₂ B r
+@[expose] def Instr.weaken (hσ : σ₁ ≤ σ₂) : Instr σ₁ B r → Instr σ₂ B r
   | .op o => .op (o.weaken hσ)
   | .grow d t ht =>
     let ⟨_, hgrow, _⟩ := hσ t
@@ -469,12 +458,12 @@ instance (p : Program σ B r) : Decidable p.IsGrowFree :=
 
 /-- Coerce every instruction of a program along a pointwise inclusion of address space capabilities.
 -/
-@[expose] def Program.weaken (hσ : σ₁.Le σ₂) (p : Program σ₁ B r) : Program σ₂ B r :=
+@[expose] def Program.weaken (hσ : σ₁ ≤ σ₂) (p : Program σ₁ B r) : Program σ₂ B r :=
   p.map (Instr.weaken hσ)
 
 /-- Weakening a data instruction's address space signature does not change `Op.eval`. -/
 @[simp]
-theorem Op.eval_weaken [DecidableEq ι] (hσ : σ₁.Le σ₂) (w : ℕ) (o : Op σ₁ B r) (x : Data ι r) :
+theorem Op.eval_weaken [DecidableEq ι] (hσ : σ₁ ≤ σ₂) (w : ℕ) (o : Op σ₁ B r) (x : Data ι r) :
     (o.weaken hσ).eval w x = o.eval w x := by
   cases o <;> rfl
 
@@ -616,7 +605,7 @@ theorem DemonicHaltsPeak.readOnly_eq [DecidableEq ι] {w : ℕ} {p : Program σ 
     (fun heval ih t hro => (ih t hro).trans (Op.eval_readOnly_eq heval hro))
     (fun {d t x v t' _ _} ht _ _ ih i hro => ?_)
   rcases eq_or_ne i t with rfl | hit
-  · exact absurd (canWrite_of_canGrow ht) (by simp [hro])
+  · exact absurd (AddressSpaceMode.canWrite_of_canGrow ht) (by simp [hro])
   · simpa [Data.set, Data.setAddressSpace, Function.update_of_ne hit] using ih i hro
 
 /-- Every address space lacking grow permission ends with frontier at most its initial frontier and
@@ -679,11 +668,24 @@ theorem DemonicHaltsPeak.le_peak [DecidableEq ι] {w : ℕ} {p : Program σ B r}
     (fun _ ih t => ⟨Nat.le_max_left _ _, (ih t).2.trans (Nat.le_max_right _ _)⟩)
     (fun _ _ _ ih i => ⟨Nat.le_max_left _ _, (ih i).2.trans (Nat.le_max_right _ _)⟩)
 
+/-- Taking pointwise maxima of recorded peak frontiers with the initial state's frontiers does not
+change `DemonicHaltsPeak`. -/
+theorem DemonicHaltsPeak.max_init_frontier_iff [DecidableEq ι] {w pc : ℕ} {p : Program σ B r}
+    {x : Data ι r} {post : AddressSpaceStore ι → (ι → ℕ) → Prop} {bound : ℕ} :
+    DemonicHaltsPeak w p ⟨pc, x⟩
+      (fun fin peak => post fin (fun t => max (x.addressSpaces t).frontier (peak t))) bound ↔
+    DemonicHaltsPeak w p ⟨pc, x⟩ post bound := by
+  have hEq {peak : ι → ℕ} (hle : ∀ t, (x.addressSpaces t).frontier ≤ peak t) :
+      (fun t => max (x.addressSpaces t).frontier (peak t)) = peak :=
+    funext fun t => Nat.max_eq_right (hle t)
+  exact ⟨fun h => h.le_peak.mono (fun _ _ ⟨hp, hle⟩ => hEq (fun t => (hle t).1) ▸ hp) le_rfl,
+    fun h => h.le_peak.mono (fun _ _ ⟨hp, hle⟩ => (hEq (fun t => (hle t).1)).symm ▸ hp) le_rfl⟩
+
 /-- Weakening a program's address space signature preserves `DemonicHaltsPeak` with zero step
 overhead. -/
 theorem DemonicHaltsPeak.weaken [DecidableEq ι] {w : ℕ} {p : Program σ₁ B r} {s : State ι r}
     {post : AddressSpaceStore ι → (ι → ℕ) → Prop} {bound : ℕ}
-    (hσ : σ₁.Le σ₂) (h : DemonicHaltsPeak w p s post bound) :
+    (hσ : σ₁ ≤ σ₂) (h : DemonicHaltsPeak w p s post bound) :
     DemonicHaltsPeak w (p.weaken hσ) s post bound := by
   induction h with
   | halt hpc hp => exact .halt (by simp [Program.weaken, hpc, Instr.weaken]) hp
@@ -734,11 +736,7 @@ theorem DemonicHaltsPeak.stepWith_cases [DecidableEq ι] {w : ℕ} {p : Program 
       AddressSpace.push?_eq_some.mpr ⟨Nat.mod_lt _ (Nat.two_pow_pos _), rfl⟩
     exact Or.inr ⟨_, by simp [stepWith, hpc, hfit, bank, v, t'], hnext v t' hpush⟩
   | jump hpc hnext | branch hpc hnext =>
-    refine Or.inr ⟨_, by simp [stepWith, hpc], hnext.le_peak.mono ?_ le_rfl⟩
-    intro fin peak ⟨hp, hle⟩
-    have hmax : (fun t => max (s.data.addressSpaces t).frontier (peak t)) = peak :=
-      funext fun t => Nat.max_eq_right (hle t).1
-    rwa [hmax]
+    exact Or.inr ⟨_, by simp [stepWith, hpc], DemonicHaltsPeak.max_init_frontier_iff.mpr hnext⟩
 
 /-- A continuing `stepWith` transition preserves `Data.Bounded w`. -/
 theorem stepWith_bounded [DecidableEq ι] {w : ℕ} {fill : ι → ℕ} {p : Program σ B r}

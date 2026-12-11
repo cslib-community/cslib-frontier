@@ -76,7 +76,8 @@ exact factor `count n` of the exercise), while `advantage_prfPolyMulti_le_sum` a
 ## Main results
 
 * `Cslib.Crypto.isQueryBounded_prfMultiReductionWithIndex`,
-  `Cslib.Crypto.isQueryBounded_prfMultiSampledReduction`: `1:1` external query preservation.
+  `Cslib.Crypto.isQueryBounded_prfMultiSampledReduction`,
+  `Cslib.Crypto.isQueryBounded_prfMultiReduction`: `1:1` external query preservation.
 * `Cslib.Crypto.isOraclePPTOn_prfMultiReductionWithIndex`,
   `Cslib.Crypto.isOraclePPTOn_prfMultiSampledReduction`: polymorphic strict oracle-PPT
   certificates with binary-encoded `selected`.
@@ -799,6 +800,17 @@ private abbrev encodeFinDistinguisher {t : ℕ} (adversary : MultiKeyDistinguish
   ProbOracleComp.simulate (fun request =>
     List.take n <$> ProbOracleComp.query ((), encMultiKeyRequest (request.1.val, request.2)))
     (adversary n aux)
+
+/-- Each constant-count hybrid reduction `prfMultiReduction family t j adversary` preserves the
+adversary's external query budget `1:1` for arbitrary auxiliary input `aux`. -/
+theorem isQueryBounded_prfMultiReduction
+    (family : List Bool → List Bool → List Bool) (t j n q : ℕ)
+    (adversary : MultiKeyDistinguisher t) (aux : List Bool)
+    (hq : (adversary n aux).IsQueryBounded q) :
+    (prfMultiReduction family t j adversary n aux).IsQueryBounded q :=
+  isQueryBounded_prfMultiReductionWithIndex family n n n t j <|
+    ProbOracleComp.isCostBounded_simulate (fun _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)) hq
 
 /-- The hybrid reduction is oracle PPT whenever the multi-key adversary is. -/
 theorem isOraclePPT_prfMultiReduction
