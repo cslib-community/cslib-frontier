@@ -11,11 +11,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.RSASignature
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Attacks on RSA signatures without a full-domain hash
@@ -184,7 +184,7 @@ theorem eval_eufCmaExperiment_unhashedRSAExistentialForger (desc : RSADesc)
 it picks `r`, asks for the signature `σ'` on the blinded message `m * r ^ e % N` and outputs
 `σ' / r`: one signing query. A message that is not a unit it signs itself, with
 `rsaNonUnitRoot`; this is the case the book leaves to the reader. -/
-@[expose] def unhashedRSAUniversalForger (pk : RSAPublicKey) (m : Fin pk.N) (pick : ProbComp ℕ) :
+def unhashedRSAUniversalForger (pk : RSAPublicKey) (m : Fin pk.N) (pick : ProbComp ℕ) :
     ProbOracleComp (fun _ : Fin pk.N => ℕ) (Fin pk.N × ℕ) :=
   if Nat.Coprime m pk.N then do
     let r ← ProbOracleComp.sample pick
@@ -200,6 +200,28 @@ theorem isQueryBounded_unhashedRSAUniversalForger (pk : RSAPublicKey) (m : Fin p
   · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
       ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
   · exact .pure _ 1
+
+/-- Every logged output pair of `unhashedRSAUniversalForger desc.publicKey m₀ pick` returns target
+message `m₀`. -/
+theorem fst_mem_support_runLogWith_unhashedRSAUniversalForger (desc : RSADesc)
+    (m₀ : Fin desc.modulus) (pick : ProbComp ℕ)
+    {out : (Fin desc.modulus × ℕ) × List (Fin desc.modulus × ℕ)}
+    (hout : out ∈ (ProbComp.eval ((unhashedRSAUniversalForger desc.publicKey m₀ pick).runLogWith
+      (Signer.ofSign (unhashedRSASignature desc).sign desc))).support) :
+    out.1.1 = m₀ := by
+  unfold unhashedRSAUniversalForger at hout
+  split_ifs at hout
+  · simp only [ProbOracleComp.runLogWith, ProbOracleComp.runState_bind,
+      ProbOracleComp.runState_sample, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_lift, StateT.run_pure, ProbOracleComp.logOracle_run,
+      Signer.ofSign_apply, rsaSignature, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind] at hout
+    supp_cases hout
+    rfl
+  · simp only [ProbOracleComp.runLogWith, ProbOracleComp.runState_pure, StateT.run_pure,
+      ProbComp.eval_pure] at hout
+    supp_cases hout
+    rfl
 
 /-- **Universal forgery of unhashed RSA signatures** ([BonehShoup2023], p. 537, equation (13.4)):
 on a unit `m`, when every `r` that `pick` returns is a unit modulo `N`, the forger's output always
