@@ -183,7 +183,7 @@ totalIncidence univ scope + n`, `2 * Q * r ^ 2 ≤ n`), interval (`∀ a < R - 1
 binomial-tail (`binomTailProb Q r A₀ R ≤ τ / (r * (b₀ + 1))`) hypotheses for `b = b₀ + 1`. -/
 theorem exists_replacementDesign_withNeutralScope [Fintype κ]
     (scope : κ → Finset (Fin n)) {b₀ w : ℕ}
-    (hn : 1 ≤ n) (hw_pos : 1 ≤ w)
+    (hw_pos : 1 ≤ w)
     (hr : 2 ≤ r) (hR : 1 ≤ R) (hRQ : R < Q) (hτ : 0 ≤ τ)
     (hI : ∀ a < R - 1, A₀ + a ≤ Q)
     (hb : ∀ v : Fin n, varIncidence univ scope v ≤ b₀)
@@ -196,15 +196,12 @@ theorem exists_replacementDesign_withNeutralScope [Fintype κ]
   have hvar (v : Fin n) : #{f : κ ⊕ Fin n | v ∈ withNeutralScope scope f} ≤ b₀ + 1 := by
     simpa only [varIncidence, withNeutralFactors_univ] using
       varIncidence_withNeutralFactors_le (hb v)
-  have hM_le : (∑ f : κ ⊕ Fin n, #(withNeutralScope scope f)) ≤ (b₀ + 1) * n := by
-    simpa only [totalIncidence, withNeutralFactors_univ, Fintype.card_fin] using
-      totalIncidence_withNeutralFactors_le hb
   have hM_eq :
       (∑ f : κ ⊕ Fin n, #(withNeutralScope scope f)) = totalIncidence univ scope + n := by
     simpa only [totalIncidence, withNeutralFactors_univ, Fintype.card_fin] using
       totalIncidence_withNeutralFactors (univ : Finset κ) scope
-  exact exists_replacementDesign (withNeutralScope scope) hn (Nat.le_add_left 1 b₀) hw_pos hr
-    hR hRQ hτ hI hvar (card_withNeutralScope_le hw_pos hw) hM_le (hM_eq.symm ▸ hincidenceSize)
+  exact exists_replacementDesign (withNeutralScope scope) (Nat.le_add_left 1 b₀) hr
+    hR hRQ hτ hI hvar (card_withNeutralScope_le hw_pos hw) (hM_eq.symm ▸ hincidenceSize)
     hgroupSize htail
 
 /-! ### 2. Univariate replacement polynomials from a `ReplacementDesign` (§5.3–5.4, pp. 37–38) -/

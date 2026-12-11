@@ -479,7 +479,8 @@ private theorem star3_isTree : star3.graph.IsTree :=
 private theorem star3_dist_center_leaf (r : Fin 3) :
     dist (vertex 0 : MetricGraph star3) (vertex r.succ) = 1 := by
   rw [dist_vertex, vertexDist_adj star3_isTree (Or.inl ⟨rfl, Fin.succ_ne_zero r⟩)]
-  rfl
+  change (ENNReal.ofReal 1).toReal = 1
+  simp
 
 private noncomputable def star3Tripod : Tripod star3 where
   center := vertex 0
@@ -678,7 +679,8 @@ private theorem unitStar_isTree : unitStar.graph.IsTree :=
 private theorem unitStar_dist_leaf (r : Fin 3) :
     dist (vertex 0 : MetricGraph unitStar) (vertex r.succ) = 1 := by
   rw [dist_vertex, vertexDist_adj unitStar_isTree (Or.inl ⟨rfl, Fin.succ_ne_zero r⟩)]
-  rfl
+  change (ENNReal.ofReal 1).toReal = 1
+  simp
 
 private noncomputable def unitTripod : Tripod unitStar where
   center := vertex 0

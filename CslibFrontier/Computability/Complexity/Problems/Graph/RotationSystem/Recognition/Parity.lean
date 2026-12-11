@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Input
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 
@@ -43,10 +42,12 @@ namespace Cslib.Complexity.Graph.RotationRecognition
 open Turing.MultiTapeTM Cslib.Logic.PL
 
 /-- A segment retains its two endpoints and whether edge/vertex moves of this edge are frozen. -/
-abbrev Segment := (ℕ × ℕ) × Bool
-
-/-- The ordered endpoint pair of a subdivision segment. -/
-abbrev Segment.endpoints (segment : Segment) : ℕ × ℕ := segment.1
+structure Segment where
+  /-- The ordered endpoint pair of a subdivision segment. -/
+  endpoints : ℕ × ℕ
+  /-- Whether edge/vertex moves of this subdivision segment are frozen. -/
+  frozen : Bool
+  deriving @[expose] DecidableEq, Repr
 
 /-- The source vertex of a subdivision segment. -/
 abbrev Segment.source (segment : Segment) : ℕ := segment.endpoints.1
@@ -54,11 +55,9 @@ abbrev Segment.source (segment : Segment) : ℕ := segment.endpoints.1
 /-- The target vertex of a subdivision segment. -/
 abbrev Segment.target (segment : Segment) : ℕ := segment.endpoints.2
 
-/-- Whether edge/vertex moves of this subdivision segment are frozen. -/
-abbrev Segment.frozen (segment : Segment) : Bool := segment.2
-
 /-- Two binary endpoints, framed together, then the frozen bit. -/
-abbrev encSegment := encProd (encProd encNat encNat) encBool
+enc_structure encSegment : Segment where
+  endpoints : (encProd encNat encNat), frozen : encBool
 
 /-- The total subdivided vertex count; only actual list lengths fund this unary count. -/
 @[expose] def subdivisionSize (I : FixedRotationInput) : ℕ :=
@@ -70,12 +69,12 @@ freezes its entire first/last segment. Even loops and parallel edges get distinc
   I.graph.edges.zipIdx.flatMap fun ((source, target), index) =>
     let a := I.graph.vertices.length + 2 * index
     let b := a + 1
-    [((source, a), (I.orders.getD source none).isSome),
-      ((a, b), false), ((b, target), (I.orders.getD target none).isSome)]
+    [⟨(source, a), (I.orders.getD source none).isSome⟩,
+      ⟨(a, b), false⟩, ⟨(b, target), (I.orders.getD target none).isSome⟩]
 
 /-- Existing listed graph underlying the twice subdivision. -/
 @[expose] def subdivisionGraph (I : FixedRotationInput) : Graph :=
-  ⟨List.range (subdivisionSize I), (subdivide I).map fun e => e.1⟩
+  ⟨List.range (subdivisionSize I), (subdivide I).map Segment.endpoints⟩
 
 /-- Center blocks with leaves in reverse prescribed clockwise order. A binary dart index `d`
 names precisely subdivision point `n+d`, including the two separate ends of an original loop. -/
@@ -142,7 +141,7 @@ theorem independent_iff_dart_vertex_ne {G : Graph} (e f : Fin G.edges.length) :
 
 /-- The two endpoint move labels of an unfrozen segment, or no labels for a frozen segment. -/
 @[expose] def moveLabels (n i : ℕ) (e : Segment) (f : ℕ × ℕ) : List ℕ :=
-  if e.2 then [] else [moveLabel n i f.1, moveLabel n i f.2]
+  if e.frozen then [] else [moveLabel n i f.1, moveLabel n i f.2]
 
 /-- Literal sparse row for two indexed segment records. No label deduplication is performed. -/
 @[expose] def row (F : Frame) (e f : Segment × ℕ) : AffineEquation ℕ :=
