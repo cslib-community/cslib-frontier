@@ -18,15 +18,18 @@ register_result "khinchin-flatness-theorem" where
     compact convex sets"
   topic := "combinatorial optimization"
   sources := [
-    { paper := Khinchin1948,
-      theorem := unverified,
-      locator := unverified },
     { paper := CodenottiHallHofscheier2021,
       theorem := "Khinchin's flatness theorem (unnumbered, Section 1)",
       locator := "arXiv:2110.02770v1 (2021-09-21), Section 1, p. 1" }
   ]
   theorems := [Cslib.Geometry.khinchin_flatness]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author audit by reviewer-t1-1c-shard6 on 2026-12-11. Checked \
+    opened definitions (intLattice, flatnessConst) and Cslib.Geometry.khinchin_flatness in \
+    Flatness.lean against open-access CodenottiHallHofscheier2021 arXiv:2110.02770v1 \
+    (https://arxiv.org/pdf/2110.02770v1.pdf, 2021-09-21, SHA-256 9739b24f2a7d2450, §1 p. 1). \
+    Uninspected 1948 Russian original Khinchin1948 is omitted from sources and credited in scope; \
+    agent review is not human review."
   scope := "For every dimension n ≥ 1 and every compact convex set K ⊆ ℝⁿ (IsCompact K, \
     Convex ℝ K) disjoint from the standard integer lattice Cslib.Geometry.intLattice n = ℤⁿ, \
     produces a nonzero integer vector w : Fin n → ℤ such that \
@@ -46,4 +49,4 @@ register_result "khinchin-flatness-theorem" where
     theorem in the supremum norm, inductive primal–dual transference, and a maximum-volume \
     simplex sandwich. Classical existence proof (standard Lean axioms only); no algorithmic or \
     running-time claim is made. The 1948 Russian text of Khinchin1948 was not inspected locally \
-    (recorded as unverified, matching manual/sources.md)."
+    and is credited here as historical origin rather than listed in sources."

@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.ElGamal.KDF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.Memoize
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -28,7 +29,6 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -1679,27 +1679,27 @@ private theorem exists_queryBound_hashedAdvGroup {F : PrimeOrderGroupFamily}
     ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
       ∀ n, ∀ d ∈ (setup n).support, ∀ seed : BitString (outLen n * (2 * bound d + 1)),
         (adversary n (F.withSeed.encDesc (d, List.ofFn seed))).IsQueryBounded (Q n) := by
-  obtain ⟨cA, eA, hQb⟩ := hadversary.query_bounds
   obtain ⟨cB, eB, hBb⟩ := hbound_poly.polyBounded_length.exists_le
   have hout_poly : PolynomiallyBounded outLen := houtLen.polynomiallyBounded
-  refine ⟨fun n =>
-    cA * (n + (2 * descBound n + 2 + outLen n * (2 * (cB * (descBound n + 1) ^ eB) + 1)) + 2) ^ eA,
-    by fun_prop, fun n d hd seed => ?_⟩
+  let maxLen : ℕ → ℕ := fun n =>
+    2 * n + (2 * descBound n + 2 + outLen n * (2 * (cB * (descBound n + 1) ^ eB) + 1)) + 1
+  obtain ⟨Q, _, hQ_poly, hQ_bound⟩ :=
+    hadversary.on.exists_computable_queryBound Prod.fst (maxLen := maxLen) (by
+      dsimp only [maxLen]
+      fun_prop)
+  refine ⟨Q, hQ_poly, fun n d hd seed =>
+    (hQ_bound (n, F.withSeed.encDesc (d, List.ofFn seed)) ?_).1⟩
   have hbd : bound d ≤ cB * (descBound n + 1) ^ eB := by
     have h1 := hBb d
     simp only [encUnary_apply, List.length_replicate] at h1
     exact h1.trans (Nat.mul_le_mul_left cB (Nat.pow_le_pow_left
       (Nat.add_le_add_right (hdesc n d hd) 1) eB))
-  have hlen :
-      (F.withSeed.encDesc (d, List.ofFn seed)).length ≤
-        2 * descBound n + 2 + outLen n * (2 * (cB * (descBound n + 1) ^ eB) + 1) := by
-    simp only [length_encProd, encBits_apply, List.length_ofFn]
-    have hd_len := hdesc n d hd
-    have hmul := Nat.mul_le_mul_left (outLen n) (show 2 * bound d + 1 ≤
-      2 * (cB * (descBound n + 1) ^ eB) + 1 by lia)
-    lia
-  exact (hQb n (F.withSeed.encDesc (d, List.ofFn seed))).1.mono
-    (Nat.mul_le_mul_left cA (Nat.pow_le_pow_left (by lia) eA))
+  have hd_len := hdesc n d hd
+  have hmul := Nat.mul_le_mul_left (outLen n) (show 2 * bound d + 1 ≤
+    2 * (cB * (descBound n + 1) ^ eB) + 1 by lia)
+  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, List.length_ofFn,
+    maxLen]
+  lia
 
 private theorem negligible_naorReingoldHashedGame_of_ideal_le {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {inLen outLen : ℕ → ℕ} {bound : F.Desc → ℕ}
