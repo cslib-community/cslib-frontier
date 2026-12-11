@@ -571,8 +571,9 @@ Concrete `decide` and numeric boundary tests in `ZMod 7` (`PrimeFieldGroups.prim
    has a distinct tag (`tag₇ 2 4 = 6 ≠ 3 = tag₇ 1 2`) and satisfies the single-input inequality
    `decaps tag₇ sk₁ (ct 2 4) ≠ 2 • decaps tag₇ sk₁ (ct 1 2)`.
 3. **Concrete `< 1` regime check**: instantiating `advantage_kdKEM_cpaExperiment_le` on
-   `constFalseAdv` yields the explicit upper bound `ddhAdvantage ... (kdCPAToDDH ...) +
-   ddhAdvantage ... (kdCPAToDDHRand ...) + (primeFields.order d₇ : ℝ≥0)⁻¹ = 1 / 7 < 1`.
+   `constFalseAdv` at `sampleExp` precision `n = 6` yields the explicit upper bound
+   `ddhAdvantage ... (kdCPAToDDH ... 6 d₇) + ddhAdvantage ... (kdCPAToDDHRand ... 6 d₇) +
+   (primeFields.order d₇ : ℝ≥0)⁻¹ + 18 / 2 ^ 6 = 1 / 7 + 18 / 64 < 1`.
 -/
 
 namespace CslibFrontierTests.Crypto.KurosawaDesmedt
@@ -596,11 +597,12 @@ private def sk₂ : SecretKey primeFields d₇ := ⟨4, 1, 3, 4⟩
 /-- A ciphertext in `ZMod 7`. -/
 private def ct (a b : ZMod 7) : Ciphertext primeFields d₇ := ⟨a, b⟩
 
-/-- Constant-`false` KEM distinguisher for the concrete `1 / 7 < 1` regime bound. -/
-private noncomputable def constFalseAdv :
-    KEM.Challenge (PublicKey primeFields d₇) (Ciphertext primeFields d₇) (ZMod 7) →
-      ProbComp Bool :=
-  fun _ => pure false
+/-- Constant-`false` KEM distinguisher family for the concrete `< 1` regime bound. -/
+private noncomputable def constFalseAdv : ChallengeAdversary primeFields :=
+  fun _ _ _ => pure false
+
+/-- Family-level additive tag function `t(a, b) = a + b` over `primeFields`. -/
+private def tagAdd (d : PrimeDesc) (a b : ZMod d.val) : ZMod d.val := a + b
 
 /- ### `kdKEM` round-trip and valid vs. invalid ciphertexts -/
 
@@ -631,38 +633,36 @@ example :
     Experiment.advantage
         ((kdKEM primeFields d₇ tag₇).cpaExperiment
           ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
-            ($ᵗ ZMod (primeFields.order d₇))) constFalseAdv false)
+            ($ᵗ ZMod (primeFields.order d₇))) (constFalseAdv 6 d₇) false)
         ((kdKEM primeFields d₇ tag₇).cpaExperiment
           ((fun ζ : ZMod (primeFields.order d₇) => ζ • primeFields.generator d₇) <$>
-            ($ᵗ ZMod (primeFields.order d₇))) constFalseAdv true) ≤
+            ($ᵗ ZMod (primeFields.order d₇))) (constFalseAdv 6 d₇) true) ≤
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) +
+        (kdCPAToDDH primeFields tagAdd constFalseAdv 6 d₇) +
         ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-          (kdCPAToDDHRand primeFields d₇ constFalseAdv) +
-        (primeFields.order d₇ : ℝ≥0)⁻¹ ∧
+          (kdCPAToDDHRand primeFields constFalseAdv 6 d₇) +
+        (primeFields.order d₇ : ℝ≥0)⁻¹ + 18 / 2 ^ 6 ∧
     ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-      (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) +
+      (kdCPAToDDH primeFields tagAdd constFalseAdv 6 d₇) +
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDHRand primeFields d₇ constFalseAdv) +
-      (primeFields.order d₇ : ℝ≥0)⁻¹ < 1 := by
-  have hle := advantage_kdKEM_cpaExperiment_le tag₇ constFalseAdv
+        (kdCPAToDDHRand primeFields constFalseAdv 6 d₇) +
+      (primeFields.order d₇ : ℝ≥0)⁻¹ + 18 / 2 ^ 6 < 1 := by
+  have hle := advantage_kdKEM_cpaExperiment_le tagAdd constFalseAdv 6 d₇
   have hddh1 :
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDH primeFields d₇ tag₇ constFalseAdv) = 0 := by
+        (kdCPAToDDH primeFields tagAdd constFalseAdv 6 d₇) = 0 := by
     simp only [ddhAdvantage, ddhRealExperiment, ddhRandomExperiment, kdCPAToDDH, constFalseAdv,
-      sampleSecretKey, Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.bind_const, Game.advantage_self]
+      Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self]
   have hddh2 :
       ddhAdvantage (primeFields.order d₇) (primeFields.generator d₇)
-        (kdCPAToDDHRand primeFields d₇ constFalseAdv) = 0 := by
+        (kdCPAToDDHRand primeFields constFalseAdv 6 d₇) = 0 := by
     simp only [ddhAdvantage, ddhRealExperiment, ddhRandomExperiment, kdCPAToDDHRand, constFalseAdv,
-      sampleSecretKey, Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.bind_const, Game.advantage_self]
-  have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := by
-    have hord : primeFields.order d₇ = 7 := rfl
-    rw [hord]; norm_num
+      Experiment.advantage, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self]
+  have hinv : (primeFields.order d₇ : ℝ≥0)⁻¹ = (7 : ℝ≥0)⁻¹ := rfl
   refine ⟨hle, ?_⟩
-  rw [hddh1, hddh2, hinv, zero_add, zero_add]
+  rw [hddh1, hddh2, hinv]
   norm_num
 
 end CslibFrontierTests.Crypto.KurosawaDesmedt
