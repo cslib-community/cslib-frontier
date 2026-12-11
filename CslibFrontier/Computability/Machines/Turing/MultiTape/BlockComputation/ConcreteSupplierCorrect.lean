@@ -48,7 +48,7 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
     (cfg : Iter.Cfg (ZMod p) (k * 3 + 1) r) (req : RawController.Need)
     (hneed : RawController.need p (k * 3 + 1) r (RawController.ofCfg cfg) = some req) :
     let ctx : Context := (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r))
-    let actual := start M e (ctx, (p, k * 3 + 1, r), req)
+    let actual := start M e ⟨ctx, ⟨p, k * 3 + 1, r⟩, req⟩
     ∃ U,
       (∀ t < U, (GateReply.machine M e).halted
         ((GateReply.machine M e).runFrom w actual t) = false) ∧
