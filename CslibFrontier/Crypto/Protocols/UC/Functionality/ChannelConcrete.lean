@@ -284,8 +284,8 @@ theorem exec_fsmt_mapSmtEnv_eq {AdvQ AdvR : Type} (dom : ℕ → List Bool → B
   change (ProbOracleComp.sample (pure (φL t₀)) >>= fun s =>
     Prod.fst <$> R.runFrom (ProbOracleComp.simulate σ (absorbAdversary C A Z κ z)) s) = _
   rw [ProbOracleComp.sample_pure, pure_bind, hL, hR]
-  simp [M, smtInvMachine, Machine.link, ProbOracleComp.simulate_map, Functor.map_map]
-  rfl
+  simp only [M, smtInvMachine, Machine.link, ProbOracleComp.sample_pure, pure_bind,
+    ProbOracleComp.simulate_map, Functor.map_map, Prod.map, id_eq, t₀]
 
 /-- Unconditional `0`-error confidentiality of `fsmt` against arbitrary environments, adversaries,
 and `{Resource}` predicates when both `0 ∉ C` and `1 ∉ C`. -/
