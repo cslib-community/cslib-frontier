@@ -8141,7 +8141,7 @@ Ofer Neiman and Shay Solomon.
 "Simple Deterministic Algorithms for Fully Dynamic Maximal Matching."
 *ACM Transactions on Algorithms* 12(1), Article 7, 7:1–7:15, 2016 (bibliography key `NeimanSolomon2016`). https://doi.org/10.1145/2700206 ; preprint arXiv:1207.1277v2 (2013-02-18), https://arxiv.org/pdf/1207.1277.pdf (14 pp., printed pp. 1–13 after title page, SHA-256 `752e5e6d5602a132392b34973705fac2ef7b81f0c4034dd1fb6c6c05705327a0`).
 Checked firsthand against arXiv:1207.1277v2 on 2026-12-11 UTC: §2 (p. 3 [PDF p. 4], citing Hopcroft–Karp 1973 `[13]` for no augmenting paths of length `≤ 2k - 3` implying `(k/(k-1))`-approximate MCM, and `3/2`-approximate MCM at `k = 3`), §3 Theorem 3.2 (pp. 3–8 [PDF pp. 4–9], worst-case `O(√(n + m))` `3/2`-approximate matching using non-linear `F(v)` space), and §5 Theorem 5.1 (p. 12 [PDF p. 13], optimal `O(n + m)`-space amortized `O(√m)` maximal matching); ACM TALG pagination was not inspected locally.
-Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for `neimanSolomonImpl` (which combines §3's `3/2`-approximation invariant with §5's `O(n + m)`-space amortized `O(√(|E| + 1))` regime via epoch rebuilds) and `two_mul_opt_le_three_mul_card_of_no_len3_aug`.
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for `two_mul_opt_le_three_mul_card_of_no_len3_aug` (§2's `3/2`-approximation invariant) and `neimanSolomonImpl` (which maintains that invariant with amortized `O(√(|E| + 1))` updates via epoch rebuilds in static-capacity `O(n + mCap)` space `5 * n + 12 * mCap`, rather than §3 Theorem 3.2's worst-case update bound or §5 Theorem 5.1's dynamic `O(n + |E|)` space).
 
 <a id="nepomnjascii1970"></a>
 ## nepomnjascii1970
@@ -9074,7 +9074,7 @@ Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/D
 Mihai Pătraşcu and Mikkel Thorup.
 "The Power of Simple Tabulation Hashing."
 *Journal of the ACM* 59(3), Article 14, 14:1–14:50, 2012 (bibliography key `PatrascuThorup2012`). https://doi.org/10.1145/2220357.2220361 ; preprint arXiv:1011.5200v2 (2011-05-07), https://arxiv.org/pdf/1011.5200.pdf (48 pp., SHA-256 `22cdc81d93679b1e873bdec963f79d9103f2662e8327da3b93bafe0ab5289cbb`).
-Checked firsthand against arXiv:1011.5200v2 on 2026-12-11 UTC: §1 Introduction (pp. 1–2, defining simple tabulation, noting 3-independence via Wegman–Carter `[WC81]` and non-4-independence) and §6.1 *Fourth Moment of a Fixed Bin* (pp. 33–34, prose between Claim 25 and Claim 26 characterizing 4-tuples with a unique position-character vs even-multiplicity column types 1–4); JACM pagination was not inspected locally.
+Checked firsthand against arXiv:1011.5200v2 on 2026-12-11 UTC: Abstract (p. 1) and §1 Introduction (p. 2, defining simple tabulation, noting 3-independence via Wegman–Carter `[WC81]` and non-4-independence) and §6.1 *Fourth Moment of a Fixed Bin* (pp. 33–34, prose between Claim 25 and Claim 26 characterizing 4-tuples with a unique position-character vs even-multiplicity column types 1–4); JACM pagination was not inspected locally.
 Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for exact `3`-wise independence over arbitrary finite `AddCommGroup`s (`isExactKWiseSimpleTab_of_le_three`), the `4`-tuple XOR-rectangle dichotomy (`simpleTab_fourTuple_dichotomy`), and the exact `4`-wise classification (`isExactFourWiseSimpleTab_iff`).
 
 <a id="paturi1992"></a>
@@ -10803,8 +10803,8 @@ Stanford CS-TR-77-603, March 1977 (bibliography key `Tarjan1977`).
 Section 2, pp. 4–7, checked on 2026-11-14: explicit-reference memory, instruction/record costs, undefined-value traps (p. 6), and equality-only symbols.
 This check corrects the earlier manual claim that behavior on undefined data was unspecified.
 The pointer-machine model uses total semantics and does not prove source equivalence or the lower bound.
-Sections 4–5 checked firsthand on 2026-12-11 UTC: §4 Theorem 4.1 (p. 18 [PDF p. 20], `O(m · α(m, n))` upper bound), §5 Lemma 5.1 (pp. 25–26 [PDF pp. 27–28], `B(i, j) + 1 ≤ A(i, 2j)`), Theorem 5.3 (pp. 26–30 [PDF pp. 28–32], `km` link lower bound), Corollary 5.1 (pp. 30–31 [PDF pp. 32–33], `(k - 1)m` link lower bound), and Theorem 5.4 (pp. 31–32 [PDF pp. 33–34], `c · m · α(m, n)` reference-machine lower bound with `c = 1 / 148`).
-Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) for the two-parameter lower bound and pincer in the narrower memoryless-on-forest-state `AdversaryPolicy` model on sparse sizes `N = 2 ^ hardRank k d`.
+Sections 4–5 checked firsthand on 2026-12-11 UTC: §4 Theorem 4.1 (p. 18 [PDF p. 20], `O(m · α(m, n))` pure-reference-machine upper bound), §5 Lemma 5.1 (pp. 25–26 [PDF pp. 27–28], `B(i, j) + 1 ≤ A(i, 2j)`), Theorem 5.3 (pp. 26–30 [PDF pp. 28–32], `km` link lower bound), Corollary 5.1 (pp. 30–31 [PDF pp. 32–33], `(k - 1)m` link lower bound), and Theorem 5.4 (pp. 31–32 [PDF pp. 33–34], `c · m · α(m, n)` separable reference-machine lower bound with `c = 1 / 148`).
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) as the §5 lower-bound setting; the formalization proves a narrower memoryless-on-forest-state `AdversaryPolicy` lower bound along sparse sizes `N = 2 ^ hardRank k (4 ^ (k - 1) * q)` paired with array-backed `UnionFind.tarjan_run_two_param` (not §4 Theorem 4.1's pure reference machine or §5 Theorems 5.3–5.4 for arbitrary `m ≥ n ≥ 1`).
 
 <a id="tarjan79"></a>
 ## tarjan79
