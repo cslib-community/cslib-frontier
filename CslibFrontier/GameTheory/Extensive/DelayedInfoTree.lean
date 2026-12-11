@@ -609,7 +609,6 @@ theorem delayedInfoTree_terminal_payoff (L : ℕ) (payoff : (Fin L → Bool) →
 
 /-- The terminal path `(delayedInfoTreeTerminalEquiv L payoff).symm hist` corresponding to move
 history `hist : Fin L → Bool` carries payoff vector `payoff hist`. -/
-@[simp]
 theorem delayedInfoTree_symm_payoff (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     (hist : Fin L → Bool) :
     ((delayedInfoTreeTerminalEquiv L payoff).symm hist).payoff = payoff hist := by
