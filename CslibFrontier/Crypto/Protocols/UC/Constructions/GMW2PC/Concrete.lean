@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSepar
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveDefs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.WireInv
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveInvariant
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveSimulation
 
 /-!

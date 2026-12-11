@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.CircuitEval
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Protocol
-import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Inductive Wire-Sharing Invariant and Output Reconstruction for Two-Party GMW
