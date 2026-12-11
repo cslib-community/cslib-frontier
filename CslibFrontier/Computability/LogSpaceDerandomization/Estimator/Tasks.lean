@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Bins
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CopyLine
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.NarrowTruth
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TailLine
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorStep
 
 /-!
 # The tasks of the estimator

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Tasks
 -- Needed to unfold the unexposed bodies of `primaryCopy` and `radixCopyEquiv`.
 import all CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Extend
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
 
 /-!

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCutoffs
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCutoffs
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # The row functions of the tasks without a second signal

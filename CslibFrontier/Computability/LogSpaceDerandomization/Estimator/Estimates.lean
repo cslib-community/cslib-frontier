@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Tasks
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.TailLine
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorStep
 public import CslibFrontier.Foundations.Data.Fin.Third
 
 /-!
