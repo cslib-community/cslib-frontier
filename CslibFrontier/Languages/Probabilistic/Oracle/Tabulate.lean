@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Tabulating an oracle on a list of points
@@ -77,9 +78,8 @@ theorem isCostBounded_tabulate (cost : Query → ℕ) (q : P → Query) (ps : Li
   induction ps with
   | nil => exact IsCostBounded.pure _ 0
   | cons p ps ih =>
-    have h := (isCostBounded_query (spec := fun _ : Query => R) cost (q p)).bind fun a =>
-      ih.bind fun table => IsCostBounded.pure (Function.update table p a) 0
-    simpa only [tabulate, List.map_cons, List.sum_cons, Function.comp_apply, Nat.add_zero] using h
+    simpa only [tabulate, List.map_cons, List.sum_cons, Function.comp_apply] using
+      (isCostBounded_query (spec := fun _ : Query => R) cost (q p)).bind fun _ => ih.bind_pure
 
 /-- When `ps` has no duplicates and `f ∘ q` is injective, at most one tabulated query has image
 `t` under `f`. -/
@@ -92,9 +92,7 @@ theorem isCostBounded_tabulate_eq {T : Type} [DecidableEq T] (f : Query → T) (
   | cons p ps ih =>
     rw [List.nodup_cons] at hps
     refine ((isCostBounded_query (spec := fun _ : Query => R)
-      (fun x => if f x = t then 1 else 0) (q p)).bind fun a =>
-      (ih hps.2).bind fun table =>
-        IsCostBounded.pure (Function.update table p a) 0).mono ?_
+      (fun x => if f x = t then 1 else 0) (q p)).bind fun _ => (ih hps.2).bind_pure).mono ?_
     by_cases h1 : f (q p) = t
     · have h2 : ¬∃ p' ∈ ps, f (q p') = t := fun ⟨p', hp', hp't⟩ =>
         hps.1 (hq (hp't.trans h1.symm) ▸ hp')

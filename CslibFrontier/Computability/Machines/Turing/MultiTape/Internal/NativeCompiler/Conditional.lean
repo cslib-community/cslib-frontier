@@ -38,7 +38,7 @@ emits `encTest`; no semantic Boolean callback is hidden behind the assembled mac
     (trueCompiler : NativeCompiler ifTrue encIn encOut)
     (falseCompiler : NativeCompiler ifFalse encIn encOut) :
     NativeCompiler (fun input => if condition input then ifTrue input else ifFalse input)
-      encIn encOut := by
+      encIn encOut :=
   let CompilerState :=
     ((conditionCompiler.State ⊕ RewindWorkState) ⊕
       Option (trueCompiler.State ⊕ falseCompiler.State) ⊕ Unit ⊕ RewindWorkState)
@@ -46,7 +46,7 @@ emits `encTest`; no semantic Boolean callback is hidden behind the assembled mac
   letI := trueCompiler.stateFintype
   letI := falseCompiler.stateFintype
   letI : Fintype CompilerState := inferInstance
-  exact {
+  {
     tapeCount := max conditionCompiler.tapeCount
       (max trueCompiler.tapeCount falseCompiler.tapeCount) + 1
     State := CompilerState

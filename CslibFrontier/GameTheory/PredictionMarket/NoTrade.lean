@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
 public import Mathlib.Order.Setoid.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Image
 import Mathlib.Tactic.Linarith
@@ -468,10 +469,8 @@ theorem milgrom_stokey_no_trade [Fintype ι] {P : Ω → ℝ} (hP : ∀ ω, 0 �
     sum_nonneg fun ω hω => hterm_nonneg i ω hω
   have hsum_zero : ∑ i : ι, ∑ ω ∈ E, P ω * condExp P (infoCell (π i) ω) (t i) = 0 := by
     calc ∑ i : ι, ∑ ω ∈ E, P ω * condExp P (infoCell (π i) ω) (t i)
-        = ∑ i : ι, ∑ ω ∈ E, P ω * t i ω :=
-          sum_congr rfl fun i _ => sum_mul_condExp_infoCell_eq hP (hE i) (t i)
-      _ = ∑ ω ∈ E, ∑ i : ι, P ω * t i ω := sum_comm
-      _ = ∑ ω ∈ E, P ω * ∑ i : ι, t i ω := sum_congr rfl fun ω _ => (mul_sum ..).symm
+        = ∑ ω ∈ E, P ω * ∑ i : ι, t i ω := by
+          sum_ring [sum_mul_condExp_infoCell_eq hP (hE _)]
       _ = 0 := sum_eq_zero fun ω hω => by rw [hzero ω hω, mul_zero]
   intro i ω hω hPω
   have hi_zero : ∑ ω' ∈ E, P ω' * condExp P (infoCell (π i) ω') (t i) = 0 :=
@@ -495,9 +494,7 @@ theorem exists_strict_zeroSum_trade_of_ne_prior {P₁ P₂ : Ω → ℝ}
   let t : Fin 2 → Ω → ℝ := ![fun ω => (P₁ ω - P₂ ω) - c, fun ω => (P₂ ω - P₁ ω) + c]
   have hne_pt : ∃ ω, P₁ ω ≠ P₂ ω := Function.ne_iff.mp hne
   obtain ⟨ω₀, hω₀⟩ := hne_pt
-  have hab_eq : a + b = ∑ ω, (P₁ ω - P₂ ω) ^ 2 := by
-    simp only [a, b, ← sum_add_distrib]
-    exact sum_congr rfl fun ω _ => by ring
+  have hab_eq : a + b = ∑ ω, (P₁ ω - P₂ ω) ^ 2 := by sum_ring [a, b]
   have hab_pos : 0 < a + b := by
     rw [hab_eq]
     exact sum_pos' (fun _ _ => sq_nonneg _)

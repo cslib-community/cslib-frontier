@@ -17,7 +17,7 @@ public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.FieldTheory.ChevalleyWarning
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.Ring
@@ -133,14 +133,7 @@ omit [DecidableEq ι] in
 private theorem affine_linear_totalDegree_le_one (c x₀ : ι → ZMod p) :
     (∑ i : ι, MvPolynomial.C (c i) *
       (MvPolynomial.X i - MvPolynomial.C (x₀ i))).totalDegree ≤ 1 := by
-  classical
-  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun i _ => ?_)
-  rw [sub_eq_add_neg]
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add]
-  refine (MvPolynomial.totalDegree_add _ _).trans (max_le (by simp [MvPolynomial.totalDegree_X]) ?_)
-  rw [← map_neg, MvPolynomial.totalDegree_C]
-  exact zero_le_one
+  total_degree
 
 omit [DecidableEq ι] in
 /-- Hyperplane double-counting step for Warning's second theorem over `ZMod p`. -/
@@ -437,9 +430,7 @@ theorem exists_add_commonSolution_ne_zero (F : κ → MvPolynomial ι (ZMod 2))
   by_contra! hnone
   let I : Finset κ := {k | 1 < (F k).totalDegree}
   let g : MvPolynomial ι (ZMod 2) := ∏ k ∈ I, (1 + F k)
-  have hg_deg : g.totalDegree ≤ nonlinearDegree F :=
-    (MvPolynomial.totalDegree_finsetProd I _).trans
-      (sum_le_sum fun k _ => (MvPolynomial.totalDegree_add _ _).trans (by simp))
+  have hg_deg : g.totalDegree ≤ nonlinearDegree F := by total_degree
   have hg_eval (z : ι → Bool) :
       evalCubeHom ι (ZMod 2) g z =
         if ∀ k ∈ I, evalCubeHom ι (ZMod 2) (F k) z = 0 then 1 else 0 := by
@@ -591,8 +582,6 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
     ∃ x : ι → Bool, x ≠ x₀ ∧ IsCommonSolution F x ∧ hammingDist x x₀ ≤ w := by
   let shift : ι → MvPolynomial ι (ZMod 2) :=
     fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))
-  have hshift_deg (i : ι) : (shift i).totalDegree ≤ 1 :=
-    (MvPolynomial.totalDegree_add _ _).trans (by simp [MvPolynomial.totalDegree_X])
   let F' : κ → MvPolynomial ι (ZMod 2) := fun k => MvPolynomial.aeval shift (F k)
   have heval_poly (p : MvPolynomial ι (ZMod 2)) (z : ι → Bool) :
       evalCubeHom ι (ZMod 2) (MvPolynomial.aeval shift p) z =
@@ -607,16 +596,15 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
       rw [hp]
   have h0' : IsCommonSolution F' 0 := fun k => by rw [heval_poly, zero_add]; exact hx₀ k
   have hD : cumulativeDegree F' ≤ cumulativeDegree F :=
-    sum_le_sum fun k _ => MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
+    sum_le_sum fun k _ => by total_degree
   have hΔ : nonlinearDegree F' ≤ nonlinearDegree F :=
     calc (∑ k with 1 < (F' k).totalDegree, (F' k).totalDegree)
         ≤ ∑ k with 1 < (F k).totalDegree, (F' k).totalDegree :=
           sum_le_sum_of_subset fun k hk => by
-            have hle : (F' k).totalDegree ≤ (F k).totalDegree :=
-              MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
+            have hle : (F' k).totalDegree ≤ (F k).totalDegree := by total_degree
             simp only [mem_filter, mem_univ, true_and] at hk ⊢; omega
       _ ≤ nonlinearDegree F :=
-          sum_le_sum fun k _ => MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
+          sum_le_sum fun k _ => by total_degree
   have hball : #{S : Finset ι | #S ≤ nonlinearDegree F' / 2} ≤
       #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
     card_le_card fun S hS => by

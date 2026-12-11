@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Paillier
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -22,13 +20,13 @@ import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.Paillier.Finite
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Paillier encryption is IND-CPA secure under DCR
@@ -106,50 +104,14 @@ noncomputable def dcrDistinguisher (adversary : AdversaryOf ℕ) (bit : Bool) (n
   else
     return false
 
+attribute [local fun_prop] computableInPolyTime_powMod
+
 /-- The reduction distinguishers are uniform strict PPT. -/
 theorem isPPTOn_dcrDistinguisher {adversary : AdversaryOf ℕ} (hA : adversary.IsPPT encNat)
     (bit : Bool) :
     IsPPTOn (encProd encUnary (encProd encNat encNat)) encBool
       (fun input => dcrDistinguisher adversary bit input.1 input.2) := by
-  let EIn := encProd encUnary (encProd encNat encNat)
-  let EChoice := encProd (encProd encNat encNat) encBits
-  have hN_in := (ComputableInPolyTime.fst encNat encNat).comp
-    (ComputableInPolyTime.snd encUnary (encProd encNat encNat))
-  have hp1 := ComputableInPolyTime.fst EIn EChoice
-  have hp2 := ComputableInPolyTime.snd EIn EChoice
-  have hn := (ComputableInPolyTime.fst encUnary (encProd encNat encNat)).comp hp1
-  have hN := hN_in.comp hp1
-  have hy := ((ComputableInPolyTime.snd encNat encNat).comp
-    (ComputableInPolyTime.snd encUnary (encProd encNat encNat))).comp hp1
-  have hmsgs := (ComputableInPolyTime.fst (encProd encNat encNat) encBits).comp hp2
-  have hm0 := (ComputableInPolyTime.fst encNat encNat).comp hmsgs
-  have hm1 := (ComputableInPolyTime.snd encNat encNat).comp hmsgs
-  have hm : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) × List Bool => if bit then p.2.1.2 else p.2.1.1)
-      (encProd EIn EChoice) encNat := by cases bit <;> assumption
-  have hN2 := computableInPolyTime_sq hN
-  have hct := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN2
-        (ComputableInPolyTime.binary_add' (ComputableInPolyTime.const 1) hN) hm) hy) hN2
-  have hvalidStep : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) × List Bool =>
-        validMessages p.1.1 (encNat p.1.2.1) p.2.1.1 p.2.1.2) (encProd EIn EChoice) encBool := by
-    simpa only [validMessages, ofBits_encNat, Function.comp_def] using
-      ComputableInPolyTime.decide_and
-        (ComputableInPolyTime.binary_lt' hm0 hN)
-        (ComputableInPolyTime.binary_lt' hm1 hN)
-  refine (hA.choose.on.preprocess
-    (prepare := fun input : ℕ × ℕ × ℕ => (input.1, encNat input.2.1))
-    ((ComputableInPolyTime.fst encUnary (encProd encNat encNat)).prod
-      hN_in.encoding_comp)).bind_with
-    (IsPPTOn.cond hvalidStep (hA.guess.preprocess
-      (prepare := fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ) × List Bool =>
-        (p.1.1, p.2.2, encNat (powMod (p.1.2.1 ^ 2) (1 + p.1.2.1)
-          (if bit then p.2.1.2 else p.2.1.1) * p.1.2.2 % p.1.2.1 ^ 2)))
-      (hn.prod (((ComputableInPolyTime.snd (encProd encNat encNat) encBits).comp hp2).prod
-        hct.encoding_comp)))
-      (ComputableInPolyTime.const false).isPPTOn)
+  realize_ppt [dcrDistinguisher, validMessages]
 
 /-! ### Algebra of the reduction -/
 
@@ -302,18 +264,10 @@ theorem advantage_gameOn_le_dcr_of_closeTo
     rw [eval_gameOn_eq_publicKeyGameOn]
     simp only [publicKeyGameOn, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     exact Game.advantage_bind_le_of_closeTo hclose _
-  game_trans [
-    publicKeyGameOn validMessages ((setup n).map fun d => encNat d.modulus)
-      encrypt adversary false n,
-    dcrRealGame setup (dcrDistinguisher adversary false) n,
-    dcrRandomGame setup (dcrDistinguisher adversary false) n,
-    dcrRandomGame setup (dcrDistinguisher adversary true) n,
-    dcrRealGame setup (dcrDistinguisher adversary true) n,
-    publicKeyGameOn validMessages ((setup n).map fun d => encNat d.modulus)
-      encrypt adversary true n]
-    using [hclose_hop false, advantage_publicKeyGameOn_dcrRealGame_le hsize adversary false,
-      le_rfl, dcrRandomGame_dcrDistinguisher_false_eq_true setup adversary n, le_rfl,
-      advantage_publicKeyGameOn_dcrRealGame_le hsize adversary true, hclose_hop true]
+  game_trans using [hclose_hop false,
+    advantage_publicKeyGameOn_dcrRealGame_le hsize adversary false, le_rfl,
+    dcrRandomGame_dcrDistinguisher_false_eq_true setup adversary n, le_rfl,
+    advantage_publicKeyGameOn_dcrRealGame_le hsize adversary true, hclose_hop true]
 
 /-- **Step toward Paillier IND-CPA security under `DCR` via `CloseTo`** (after [KatzLindell2020],
 Theorem 15.13; tracked in #5293): if a key generator's public-key marginal is within negligible
@@ -331,10 +285,7 @@ theorem DCR.indcpaOn_of_closeTo
     INDCPAOn validMessages encNat keyGen encrypt := by
   intro adversary hA
   have hD (bit : Bool) := hDCR (dcrDistinguisher adversary bit) (isPPTOn_dcrDistinguisher hA bit)
-  have herr : Negligible (fun n => 2 * ε n + 10 / 2 ^ n) :=
-    (hneg.const_mul 2).add (negligible_const_div_two_pow 10)
-  exact negligible_of_le (((hD false).add (hD true)).add herr) fun n =>
-    advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
+  negligible using fun n => advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary
 
 /-- **Paillier encryption is IND-CPA secure under DCR** ([KatzLindell2020], Theorem 15.13): if
 the decisional composite residuosity problem is hard relative to the generator's law, then

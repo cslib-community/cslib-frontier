@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Base
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.SweepCorrectness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Tactic.Space
 
 /-!
 # Evaluating a Saks–Zhou matrix entry in bounded space
@@ -186,10 +186,9 @@ theorem saksZhouEntryValue_inSpace :
   let A (p : Input) := (encNat (z p).denominator).length
   have sizes := size_on_input (k := k) (State := State) c clk
   have hn := encSaksZhouSweepSize_vertices_budget sizes
-  have hroot : ComputableInSpace root encInput encSweepJob inputBudget :=
-    encSweepJob_mk_budget
-      (budget_natMin (encSaksZhouEntry_row_budget entry_on_input) (budget_natSucc hn))
-      (budget_natMin (encSaksZhouEntry_column_budget entry_on_input) (budget_natSucc hn))
+  have hroot : ComputableInSpace root encInput encSweepJob inputBudget := by
+    have := entry_on_input
+    space [root, z]
   have hi := NestedLoop.encFrame_mk_budget SweepJob SweepState encSweepJob encSweepState
     (encSaksZhouSweepSize_levels_budget sizes) hroot (encSaksZhouSweepSize_rounds_budget sizes)
     (sweepStart_inSpace hn (encSweepJob_row_budget hroot))

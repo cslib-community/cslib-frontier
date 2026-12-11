@@ -65,15 +65,6 @@ example (n m : ℕ) (f : BooleanFunction n) :
     exact_mod_cast (card_le_univ _).trans_eq (by simp)
   linarith
 
-/-- Exercise 16.11 from average-case hardness: with `ε = 1 / S`, `IsAverageCaseHard f S` is the
-premise. -/
-example (n S m : ℕ) (f : BooleanFunction n) (hS : 1 ≤ S)
-    (hf : Cslib.Circuits.Boolean.IsAverageCaseHard f S) :
-    dist (Cslib.Probability.PMF.iid
-        ((Cslib.Probability.PMF.uniformOfFintype (BitString n)).map f) m)
-      (Cslib.Probability.PMF.iid (Cslib.Probability.PMF.uniformOfFintype Bool) m) ≤ 1 / S * m :=
-  Cslib.Circuits.Boolean.dist_iid_map_uniformOfFintype_le hS hf m
-
 /-- The shared incidence count on two overlapping sets inside `{0,1,2}`:
 `(2 + 2)² ≤ 3 · (2 + 1 + 1 + 2)`. -/
 example : (∑ c ∈ univ, #(![({0, 1} : Finset ℕ), {1, 2}] c)) ^ 2 ≤

@@ -18,9 +18,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Symmetric block-cipher modes of operation, collision lemmas, and mode separations
 
-Block-cipher and pseudorandom-function modes of operation ([KatzLindell2020], Sections 3.6.2–3.6.4)
-lift a fixed-width block function `f : BitString n → BitString n` (or permutation
-`π : Equiv.Perm (BitString n)`) to multi-block messages using an initialization vector
+Block-cipher and pseudorandom-function modes of operation ([KatzLindell2020], Sections 3.6.2–3.6.4,
+locator not verified) lift a fixed-width block function `f : BitString n → BitString n` (or
+permutation `π : Equiv.Perm (BitString n)`) to multi-block messages using an initialization vector
 `iv : BitString n`. Throughout this module, `BitString n` is equipped with Mathlib's coordinatewise
 XOR group structure (`+` via `BooleanRing Bool`, where every element is its own inverse,
 `BitString.add_self`). Cipher Feedback (CFB) mode is included alongside CBC, OFB, and CTR as a
@@ -29,28 +29,30 @@ standard self-synchronizing feedback mode (not covered in [KatzLindell2020]).
 ## Main definitions
 
 * `cbcEncryptBlocks`, `cbcDecryptBlocks`: Cipher Block Chaining (CBC) encryption and decryption
-  ([KatzLindell2020], Section 3.6.3, Figure 3.6).
+  ([KatzLindell2020], Section 3.6.3, Figure 3.6, locator not verified).
 * `ofbChain`, `ofbEncryptBlocks`, `ofbDecryptBlocks`: Output Feedback (OFB) keystream chain and
-  encryption/decryption ([KatzLindell2020], Section 3.6.3, Figure 3.8).
+  encryption/decryption ([KatzLindell2020], Section 3.6.3, Figure 3.8, locator not verified).
 * `cfbEncryptBlocks`, `cfbDecryptBlocks`: Cipher Feedback (CFB) encryption and decryption.
 * `ctrMaskBlocks`, `ctrEncryptBlocks`, `ctrDecryptBlocks`: Counter (CTR) mode mask generation and
-  encryption/decryption ([KatzLindell2020], Section 3.6.3, Figure 3.9).
+  encryption/decryption ([KatzLindell2020], Section 3.6.3, Figure 3.9, locator not verified).
 * `goodChain`, `uniformBlocks`: collision-free step invariant and lazy-sampling block draws for
   multi-block feedback chains.
 * `streamIVReuseTest`, `streamIVReuseRealGame`, `streamIVReuseIdealGame`: same-IV keystream
-  cancellation distinguisher ([KatzLindell2020], Section 3.6.4).
+  cancellation distinguisher ([KatzLindell2020], Section 3.6.4, locator not verified).
 * `overlappingStreamBlocks`, `overlappingStreamTest`, `overlappingStreamRealGame`,
   `overlappingStreamIdealGame`: overlapping counter/stream window distinguisher
-  ([KatzLindell2020], Exercises 3.24 and 3.32).
+  ([KatzLindell2020], Exercises 3.24 and 3.32, locator not verified).
 * `cbcPredictableIVQuery`, `cbcPredictableIVGame`: predictable-IV chosen-plaintext attack on CBC
-  mode ([KatzLindell2020], Section 3.6.3 and Exercise 3.33).
+  mode ([KatzLindell2020], Section 3.6.3 and Exercise 3.33, locator not verified).
 * `cfbSameIVRecover`, `xorFunctionCipher`, `xorFunctionCipherRecover`, `additiveModeCipher`,
   `additiveModeDistinguisher`: message-recovery and distinguishing attacks on reused-IV CFB,
-  linear XOR encryption ([KatzLindell2020], Exercise 3.21), and additive-IV permutation mode over
-  any commutative group ([KatzLindell2020], Exercise 3.25).
+  linear XOR encryption ([KatzLindell2020], Exercise 3.21, locator not verified), and additive-IV
+  permutation mode over any commutative group ([KatzLindell2020], Exercise 3.25, locator not
+  verified).
 * `flipCipherBlockBit`, `dropCipherBlock`, `cbcBlockDecrypt`, `cfbBlockDecrypt`,
   `maskBlockDecrypt`, `ofbBlockMask`, `ctrBlockMask`: indexed block-stream decryption and
-  transmission-error operators ([KatzLindell2020], Section 3.6.3, Exercises 3.29 and 3.30).
+  transmission-error operators ([KatzLindell2020], Section 3.6.3, Exercises 3.29 and 3.30, locator
+  not verified).
 
 ## Main results
 
@@ -64,7 +66,7 @@ standard self-synchronizing feedback mode (not covered in [KatzLindell2020]).
 * `toOuterMeasure_badChain_le`: lazy-sampling chain collision bound
   `(bs.length * ks.length + bs.length.choose 2) / 2 ^ n`, built from the per-step bound
   `BitString.toOuterMeasure_addRight_mem_list_le`, used as a proof ingredient when analyzing
-  random-IV chaining ([KatzLindell2020], Section 3.6.3).
+  random-IV chaining ([KatzLindell2020], Section 3.6.3, locator not verified).
 * `ofbEncryptBlocks_zipWith_add_same_iv`, `ctrEncryptBlocks_zipWith_add_same_iv`,
   `advantage_streamIVReuseGame_eq`, `ctrEncryptBlocks_overlapping_nonce`,
   `advantage_overlappingStreamGame_eq`, `advantage_cbcPredictableIVGame_eq_one`,
@@ -80,7 +82,8 @@ standard self-synchronizing feedback mode (not covered in [KatzLindell2020]).
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Sections 3.6.2–3.6.4 and Exercises 3.21, 3.24, 3.25, 3.29, 3.30, 3.32, 3.33.
+  Sections 3.6.2–3.6.4 and Exercises 3.21, 3.24, 3.25, 3.29, 3.30, 3.32, 3.33 (locator not
+  verified).
 -/
 @[expose] public section
 namespace Cslib.Crypto
@@ -88,19 +91,20 @@ open Probability
 open scoped ENNReal NNReal
 variable {n : ℕ}
 /-! ### Multi-block modes of operation (CBC, OFB, CFB, CTR) -/
-/-- **Cipher Block Chaining (CBC) encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.6):
-  given block function `f : BitString n → BitString n`, chaining value `iv : BitString n`, and
-  plaintext blocks `ms : List (BitString n)`, emits `c₁ = f (iv + m₁)` and continues from `c₁`. -/
+/-- **Cipher Block Chaining (CBC) encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.6,
+  locator not verified): given block function `f : BitString n → BitString n`, chaining value
+  `iv : BitString n`, and plaintext blocks `ms : List (BitString n)`, emits `c₁ = f (iv + m₁)` and
+  continues from `c₁`. -/
 def cbcEncryptBlocks (f : BitString n → BitString n) :
     BitString n → List (BitString n) → List (BitString n)
   | _, [] => []
   | iv, m :: ms =>
     let c := f (iv + m)
     c :: cbcEncryptBlocks f c ms
-/-- **Cipher Block Chaining (CBC) decryption** ([KatzLindell2020], Section 3.6.3, Figure 3.6):
-  given inverse block function `fInv : BitString n → BitString n`, chaining value
-  `iv : BitString n`, and ciphertext blocks `cs : List (BitString n)`, recovers `m₁ = iv + fInv c₁`
-  and continues from `c₁`. -/
+/-- **Cipher Block Chaining (CBC) decryption** ([KatzLindell2020], Section 3.6.3, Figure 3.6,
+  locator not verified): given inverse block function `fInv : BitString n → BitString n`, chaining
+  value `iv : BitString n`, and ciphertext blocks `cs : List (BitString n)`, recovers
+  `m₁ = iv + fInv c₁` and continues from `c₁`. -/
 def cbcDecryptBlocks (fInv : BitString n → BitString n) :
     BitString n → List (BitString n) → List (BitString n)
   | _, [] => []
@@ -160,13 +164,14 @@ theorem cbcDecryptBlocks_cbcEncryptBlocks_perm (π : Equiv.Perm (BitString n)) (
     (ms : List (BitString n)) :
     cbcDecryptBlocks π.symm iv (cbcEncryptBlocks π iv ms) = ms :=
   cbcDecryptBlocks_cbcEncryptBlocks π.left_inv iv ms
-/-- **Output Feedback (OFB) keystream chain** ([KatzLindell2020], Section 3.6.3, Figure 3.8): `k`
-  iterations of `yᵢ = f yᵢ₋₁` starting from `y₀ = iv`. -/
+/-- **Output Feedback (OFB) keystream chain** ([KatzLindell2020], Section 3.6.3, Figure 3.8,
+  locator not verified): `k` iterations of `yᵢ = f yᵢ₋₁` starting from `y₀ = iv`. -/
 def ofbChain (f : BitString n → BitString n) : BitString n → ℕ → List (BitString n)
   | _, 0 => []
   | iv, k + 1 => f iv :: ofbChain f (f iv) k
-/-- **Output Feedback (OFB) encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.8): XORs each
-  plaintext block with the corresponding block of `ofbChain f iv ms.length`. -/
+/-- **Output Feedback (OFB) encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.8, locator
+  not verified): XORs each plaintext block with the corresponding block of
+  `ofbChain f iv ms.length`. -/
 def ofbEncryptBlocks (f : BitString n → BitString n) (iv : BitString n)
     (ms : List (BitString n)) : List (BitString n) :=
   List.zipWith (· + ·) (ofbChain f iv ms.length) ms
@@ -275,13 +280,13 @@ theorem cfbEncryptBlocks_cfbDecryptBlocks (f : BitString n → BitString n) (iv 
   induction cs generalizing iv with
   | nil => rfl
   | cons c cs ih => simp [ih]
-/-- **Counter (CTR) mode keystream blocks** ([KatzLindell2020], Section 3.6.3, Figure 3.9):
-  evaluates `f (counter iv i)` for `i = 0, …, k - 1`. -/
+/-- **Counter (CTR) mode keystream blocks** ([KatzLindell2020], Section 3.6.3, Figure 3.9, locator
+  not verified): evaluates `f (counter iv i)` for `i = 0, …, k - 1`. -/
 def ctrMaskBlocks (f : BitString n → BitString n) (counter : BitString n → ℕ → BitString n)
     (iv : BitString n) (k : ℕ) : List (BitString n) :=
   (List.range k).map (fun i => f (counter iv i))
-/-- **Counter (CTR) mode encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.9): XORs each
-  plaintext block with the corresponding counter mask block. -/
+/-- **Counter (CTR) mode encryption** ([KatzLindell2020], Section 3.6.3, Figure 3.9, locator not
+  verified): XORs each plaintext block with the corresponding counter mask block. -/
 def ctrEncryptBlocks (f : BitString n → BitString n) (counter : BitString n → ℕ → BitString n)
     (iv : BitString n) (ms : List (BitString n)) : List (BitString n) :=
   List.zipWith (· + ·) (ctrMaskBlocks f counter iv ms.length) ms
@@ -330,8 +335,8 @@ theorem advantage_xorEvalPoints_eq_zero {ι : Type*} [Finite ι]
     BitString.map_xorEvalPoints_uniformOfFintype hpts m₁,
     Game.advantage_self]
 /-- **Good (collision-free) step invariant for lazy-sampled chains** (used in the style of the
-  random-IV chaining analysis in [KatzLindell2020], Section 3.6.3): given a list
-  `ks : List (BitString n)` of already-queried block-function inputs, current chaining block
+  random-IV chaining analysis in [KatzLindell2020], Section 3.6.3, locator not verified): given a
+  list `ks : List (BitString n)` of already-queried block-function inputs, current chaining block
   `c : BitString n`, remaining message blocks `bs : List (BitString n)` (arbitrary for CBC, or
   all-zero for OFB), and fresh uniform block draws `draws : List (BitString n)`, asserts that every
   step input `c + b` is fresh (not in `ks` or any earlier step of the chain). -/
@@ -417,7 +422,7 @@ theorem map_iv_uniformBlocks_zipWith (ms : List (BitString n)) :
   `(bs.length * ks.length + bs.length.choose 2) / 2 ^ n`: the `j`-th step input meets one of the
   `ks.length + j` earlier inputs with probability at most `(ks.length + j) / 2 ^ n`. This bounds
   the bad-event probability in lazy random-function sampling in the style of [KatzLindell2020],
-  Section 3.6.3. -/
+  Section 3.6.3 (locator not verified). -/
 theorem toOuterMeasure_badChain_le :
     ∀ (bs : List (BitString n)) (ks : List (BitString n)),
       ((PMF.uniformOfFintype (BitString n)).bind fun iv =>
@@ -464,19 +469,20 @@ private theorem zipWith_add_zipWith_add_same :
     simp only [List.length_cons, Nat.add_le_add_iff_right, Nat.add_right_cancel_iff] at h₀ h₁
     simp only [List.zipWith_cons_cons, zipWith_add_zipWith_add_same ks ms₀ ms₁ h₀ h₁]
     rw [← add_assoc, add_right_comm k m₀ k, BitString.add_self, zero_add]
-/-- **OFB IV-reuse keystream cancellation ([KatzLindell2020], Section 3.6.4)**: encrypting two
-  equal-length block sequences `ms₀, ms₁` under the same `iv` in OFB mode cancels the keystream,
-  leaking `List.zipWith (· + ·) ms₀ ms₁` for every block function `f`. -/
+/-- **OFB IV-reuse keystream cancellation ([KatzLindell2020], Section 3.6.4, locator not
+  verified)**: encrypting two equal-length block sequences `ms₀, ms₁` under the same `iv` in OFB
+  mode cancels the keystream, leaking `List.zipWith (· + ·) ms₀ ms₁` for every block function
+  `f`. -/
 theorem ofbEncryptBlocks_zipWith_add_same_iv (f : BitString n → BitString n) (iv : BitString n)
     {ms₀ ms₁ : List (BitString n)} (hlen : ms₁.length = ms₀.length) :
     List.zipWith (· + ·) (ofbEncryptBlocks f iv ms₀) (ofbEncryptBlocks f iv ms₁) =
       List.zipWith (· + ·) ms₀ ms₁ := by
   rw [ofbEncryptBlocks, ofbEncryptBlocks, hlen]
   exact zipWith_add_zipWith_add_same (ofbChain f iv ms₀.length) ms₀ ms₁ (by simp) hlen
-/-- **CTR IV-reuse keystream cancellation ([KatzLindell2020], Section 3.6.4)**: encrypting two
-  equal-length block sequences `ms₀, ms₁` under the same `iv` in CTR mode cancels the keystream,
-  leaking `List.zipWith (· + ·) ms₀ ms₁` for every block function `f` and counter schedule
-  `counter`. -/
+/-- **CTR IV-reuse keystream cancellation ([KatzLindell2020], Section 3.6.4, locator not
+  verified)**: encrypting two equal-length block sequences `ms₀, ms₁` under the same `iv` in CTR
+  mode cancels the keystream, leaking `List.zipWith (· + ·) ms₀ ms₁` for every block function `f`
+  and counter schedule `counter`. -/
 theorem ctrEncryptBlocks_zipWith_add_same_iv (f : BitString n → BitString n)
     (counter : BitString n → ℕ → BitString n) (iv : BitString n)
     {ms₀ ms₁ : List (BitString n)} (hlen : ms₁.length = ms₀.length) :
@@ -485,7 +491,7 @@ theorem ctrEncryptBlocks_zipWith_add_same_iv (f : BitString n → BitString n)
   rw [ctrEncryptBlocks, ctrEncryptBlocks, hlen]
   exact zipWith_add_zipWith_add_same (ctrMaskBlocks f counter iv ms₀.length) ms₀ ms₁ (by simp) hlen
 /-- Two-ciphertext same-IV distinguisher for stream / OFB / CTR modes ([KatzLindell2020],
-  Section 3.6.4): checks whether `c₀ + c₁ = m₀ + m₁`. -/
+  Section 3.6.4, locator not verified): checks whether `c₀ + c₁ = m₀ + m₁`. -/
 def streamIVReuseTest (m₀ m₁ : BitString n) (c : BitString n × BitString n) : Bool :=
   decide (c.1 + c.2 = m₀ + m₁)
 /-- `streamIVReuseTest` accepts any pair of 1-block OFB ciphertexts encrypted under the same
@@ -546,24 +552,25 @@ theorem streamIVReuseIdealGame_apply_true (m₀ m₁ : BitString n) :
       map_zero' := by simp
       map_add' := fun a b => by simp [add_left_comm, add_comm] }
   exact uniform_addHom_decide_eq_apply_true φ (fun y => ⟨(y, 0), by simp [φ]⟩) (m₀ + m₁)
-/-- **Exact advantage of the same-IV distinguisher ([KatzLindell2020], Section 3.6.4)**: reusing
-  an IV on two messages gives distinguishing advantage `1 - (2 ^ n)⁻¹` against uniform
-  ciphertexts for every pad distribution `padDist`. -/
+/-- **Exact advantage of the same-IV distinguisher ([KatzLindell2020], Section 3.6.4, locator not
+  verified)**: reusing an IV on two messages gives distinguishing advantage `1 - (2 ^ n)⁻¹` against
+  uniform ciphertexts for every pad distribution `padDist`. -/
 theorem advantage_streamIVReuseGame_eq (padDist : PMF (BitString n)) (m₀ m₁ : BitString n) :
     Game.advantage (streamIVReuseRealGame padDist m₀ m₁) (streamIVReuseIdealGame m₀ m₁) =
       1 - ((2 : ℝ≥0) ^ n)⁻¹ :=
   advantage_pure_true_of_apply_true_inv_two_pow
     (streamIVReuseRealGame_eq_pure_true padDist m₀ m₁) (streamIVReuseIdealGame_apply_true m₀ m₁)
-/-- **Overlapping stream / nonce-CTR keystream blocks ([KatzLindell2020], Exercises 3.24 and
-  3.32)**: generating two 2-block keystreams from distinct nonces `iv` and `step iv` produces
+/-- **Overlapping stream / nonce-CTR keystream blocks ([KatzLindell2020], Exercises 3.24 and 3.32,
+  locator not verified)**: generating two 2-block keystreams from distinct nonces `iv` and
+  `step iv` produces
   `((f (step iv), f (step (step iv))), (f (step (step iv)), f (step (step (step iv)))))`, whose
   inner blocks always coincide because the counter windows overlap at `step (step iv)`. -/
 def overlappingStreamBlocks (f step : BitString n → BitString n) (iv : BitString n) :
     (BitString n × BitString n) × (BitString n × BitString n) :=
   ((f (step iv), f (step (step iv))), (f (step (step iv)), f (step (step (step iv)))))
-/-- **Overlapping-counter nonce-CTR keystream recovery ([KatzLindell2020], Exercise 3.32)**:
-  for the step-based counter schedule `ctr v i = (step^[i + 1]) v`, encrypting two 2-block
-  plaintexts `[m₀, m₁]` and `[m₀', m₁']` under nonces `iv` and `step iv` and XORing out the
+/-- **Overlapping-counter nonce-CTR keystream recovery ([KatzLindell2020], Exercise 3.32, locator
+  not verified)**: for the step-based counter schedule `ctr v i = (step^[i + 1]) v`, encrypting two
+  2-block plaintexts `[m₀, m₁]` and `[m₀', m₁']` under nonces `iv` and `step iv` and XORing out the
   known plaintexts yields `overlappingStreamBlocks f step iv`. -/
 theorem ctrEncryptBlocks_overlapping_nonce (f step : BitString n → BitString n)
     (iv m₀ m₁ m₀' m₁' : BitString n) :
@@ -574,8 +581,8 @@ theorem ctrEncryptBlocks_overlapping_nonce (f step : BitString n → BitString n
      (c₂.getD 0 0 + m₀', c₂.getD 1 0 + m₁')) =
       overlappingStreamBlocks f step iv := by
   simp [ctrEncryptBlocks, ctrMaskBlocks, List.range_succ, overlappingStreamBlocks]
-/-- Distinguisher for Exercises 3.24 and 3.32: checks whether the second block of the first output
-  equals the first block of the second output. -/
+/-- Distinguisher for Exercises 3.24 and 3.32 ([KatzLindell2020], locator not verified): checks
+  whether the second block of the first output equals the first block of the second output. -/
 def overlappingStreamTest : (BitString n × BitString n) × (BitString n × BitString n) → Bool :=
   fun ((_, inner₁), (inner₂, _)) => decide (inner₁ = inner₂)
 /-- `overlappingStreamTest` always accepts `overlappingStreamBlocks f step iv`. -/
@@ -584,11 +591,13 @@ theorem overlappingStreamTest_overlappingStreamBlocks (f step : BitString n → 
     (iv : BitString n) :
     overlappingStreamTest (overlappingStreamBlocks f step iv) = true := by
   simp [overlappingStreamTest, overlappingStreamBlocks]
-/-- Real experiment for Exercises 3.24 and 3.32 over any initial nonce/IV distribution `ivDist`. -/
+/-- Real experiment for Exercises 3.24 and 3.32 ([KatzLindell2020], locator not verified) over any
+  initial nonce/IV distribution `ivDist`. -/
 noncomputable def overlappingStreamRealGame (f step : BitString n → BitString n)
     (ivDist : PMF (BitString n)) : Game :=
   ivDist.map fun iv => overlappingStreamTest (overlappingStreamBlocks f step iv)
-/-- Ideal experiment for Exercises 3.24 and 3.32: four independent uniform `n`-bit blocks. -/
+/-- Ideal experiment for Exercises 3.24 and 3.32 ([KatzLindell2020], locator not verified): four
+  independent uniform `n`-bit blocks. -/
 noncomputable def overlappingStreamIdealGame (n : ℕ) : Game :=
   (PMF.uniformOfFintype ((BitString n × BitString n) × (BitString n × BitString n))).map
     overlappingStreamTest
@@ -614,18 +623,19 @@ theorem overlappingStreamIdealGame_apply_true (n : ℕ) :
   rw [overlappingStreamIdealGame, htest]
   exact uniform_addHom_decide_eq_apply_true φ (fun y => ⟨((0, y), (0, 0)), by simp [φ]⟩) 0
 /-- **Exact advantage for overlapping counter/stream nonces ([KatzLindell2020], Exercises 3.24 and
-  3.32)**: `overlappingStreamTest` distinguishes `overlappingStreamBlocks` (under distinct nonces
-  `iv` and `step iv`) from four uniform `n`-bit blocks with exact advantage `1 - (2 ^ n)⁻¹`. -/
+  3.32, locator not verified)**: `overlappingStreamTest` distinguishes `overlappingStreamBlocks`
+  (under distinct nonces `iv` and `step iv`) from four uniform `n`-bit blocks with exact advantage
+  `1 - (2 ^ n)⁻¹`. -/
 theorem advantage_overlappingStreamGame_eq (f step : BitString n → BitString n)
     (ivDist : PMF (BitString n)) :
     Game.advantage (overlappingStreamRealGame f step ivDist) (overlappingStreamIdealGame n) =
       1 - ((2 : ℝ≥0) ^ n)⁻¹ :=
   advantage_pure_true_of_apply_true_inv_two_pow
     (overlappingStreamRealGame_eq_pure_true f step ivDist) (overlappingStreamIdealGame_apply_true n)
-/-- **Predictable-IV CBC CPA query ([KatzLindell2020], Section 3.6.3 and Exercise 3.33)**: if the
-  first encryption query uses `iv₁` and the challenge encryption uses a predictable `iv₂`,
-  querying `cbcPredictableIVQuery iv₁ iv₂ m₀ = iv₁ + iv₂ + m₀` forces the first query's CBC block
-  input to equal the challenge's CBC block input on `m₀`. -/
+/-- **Predictable-IV CBC CPA query ([KatzLindell2020], Section 3.6.3 and Exercise 3.33, locator
+  not verified)**: if the first encryption query uses `iv₁` and the challenge encryption uses a
+  predictable `iv₂`, querying `cbcPredictableIVQuery iv₁ iv₂ m₀ = iv₁ + iv₂ + m₀` forces the first
+  query's CBC block input to equal the challenge's CBC block input on `m₀`. -/
 def cbcPredictableIVQuery (iv₁ iv₂ m₀ : BitString n) : BitString n :=
   iv₁ + iv₂ + m₀
 /-- XORing `iv₁` with `cbcPredictableIVQuery iv₁ iv₂ m₀` produces the target CBC input `iv₂ +
@@ -654,9 +664,9 @@ noncomputable def cbcPredictableIVGame (f : BitString n → BitString n) (iv₁ 
     (b : Bool) : Game :=
   PMF.pure (decide (cbcEncryptBlocks f iv₁ [cbcPredictableIVQuery iv₁ iv₂ m₀] =
     cbcEncryptBlocks f iv₂ [if b then m₁ else m₀]))
-/-- **Predictable-IV CBC CPA break ([KatzLindell2020], Section 3.6.3 and Exercise 3.33)**: for
-  any injective block function `f` and distinct messages `m₀ ≠ m₁`, the 1-query predictable-IV
-  adversary distinguishes `b = false` from `b = true` with advantage `1`. -/
+/-- **Predictable-IV CBC CPA break ([KatzLindell2020], Section 3.6.3 and Exercise 3.33, locator
+  not verified)**: for any injective block function `f` and distinct messages `m₀ ≠ m₁`, the
+  1-query predictable-IV adversary distinguishes `b = false` from `b = true` with advantage `1`. -/
 theorem advantage_cbcPredictableIVGame_eq_one {f : BitString n → BitString n}
     (hf : Function.Injective f) (iv₁ iv₂ m₀ m₁ : BitString n) (hne : m₀ ≠ m₁) :
     Game.advantage (cbcPredictableIVGame f iv₁ iv₂ m₀ m₁ false)
@@ -676,8 +686,8 @@ theorem cfbSameIVRecover_cfbEncryptBlocks (f : BitString n → BitString n)
     cfbSameIVRecover m₁ (f iv + m₁) (f iv + mStar) = mStar := by
   unfold cfbSameIVRecover
   rw [add_assoc (f iv) m₁ m₁, BitString.add_self, add_zero, BitString.add_cancel_left]
-/-- **Linear XOR-keyed encryption ([KatzLindell2020], Exercise 3.21)**: encrypts `m` under key
-  `k` and randomness `r` as `(r, k + r + m)`. -/
+/-- **Linear XOR-keyed encryption ([KatzLindell2020], Exercise 3.21, locator not verified)**:
+  encrypts `m` under key `k` and randomness `r` as `(r, k + r + m)`. -/
 def xorFunctionCipher (k r m : BitString n) : BitString n × BitString n :=
   (r, k + r + m)
 /-- One-query message recovery for `xorFunctionCipher`: from a single encryption `(r₁, c₁)` of
@@ -692,10 +702,10 @@ theorem xorFunctionCipherRecover_correct (k r₁ r₂ m : BitString n) :
   unfold xorFunctionCipherRecover xorFunctionCipher
   rw [add_zero, add_comm r₁ (k + r₁), add_assoc k r₁ r₁, BitString.add_self, add_zero,
     BitString.add_cancel_left]
-/-- **Additive-IV two-block permutation mode ([KatzLindell2020], Exercise 3.25)**: over any block
-  type `B` with addition `+` (such as `ZMod (2 ^ n)` for modular addition `mod 2^n`, or
-  `BitString n` for XOR), given a block function `π : B → α` and step offset `δ : B` (e.g.
-  `1 : ZMod (2 ^ n)`), encrypts `(m₁, m₂)` with random `r : B` as
+/-- **Additive-IV two-block permutation mode ([KatzLindell2020], Exercise 3.25, locator not
+  verified)**: over any block type `B` with addition `+` (such as `ZMod (2 ^ n)` for modular
+  addition `mod 2^n`, or `BitString n` for XOR), given a block function `π : B → α` and step offset
+  `δ : B` (e.g. `1 : ZMod (2 ^ n)`), encrypts `(m₁, m₂)` with random `r : B` as
   `(r, (π (r + m₁), π (r + δ + m₂)))`. -/
 def additiveModeCipher {B α : Type*} [Add B] (π : B → α) (δ r m₁ m₂ : B) : B × (α × α) :=
   (r, (π (r + m₁), π (r + δ + m₂)))
@@ -705,14 +715,15 @@ def additiveModeDistinguisher {B α : Type*} [DecidableEq α] : B × (α × α) 
   fun (_, (c₁, c₂)) => decide (c₁ = c₂)
 /-- For any injective `π : B → α` over `[AddCommGroup B]` and nonzero step `δ ≠ 0`,
   `additiveModeDistinguisher` rejects every encryption of `(0, 0)` and accepts every encryption of
-  `(0, -δ)` ([KatzLindell2020], Exercise 3.25). -/
+  `(0, -δ)` ([KatzLindell2020], Exercise 3.25, locator not verified). -/
 theorem additiveModeDistinguisher_spec {B α : Type*} [AddCommGroup B] [DecidableEq α]
     {π : B → α} (hπ : Function.Injective π) {δ : B} (hδ : δ ≠ 0) (r : B) :
     additiveModeDistinguisher (additiveModeCipher π δ r 0 0) = false ∧
       additiveModeDistinguisher (additiveModeCipher π δ r 0 (-δ)) = true := by
   exact ⟨by simp [additiveModeDistinguisher, additiveModeCipher, hπ.eq_iff, hδ],
     by simp [additiveModeDistinguisher, additiveModeCipher]⟩
-/-! ### Transmission error-propagation laws and separations (Exercises 3.29 and 3.30) -/
+/-! ### Transmission error-propagation laws and separations (Exercises 3.29 and 3.30,
+  [KatzLindell2020], locator not verified) -/
 /-- Flip bit `i : Fin n` of ciphertext block `b : ℕ` in an indexed block stream `c : ℕ →
   BitString n`. -/
 def flipCipherBlockBit (c : ℕ → BitString n) (b : ℕ) (i : Fin n) : ℕ → BitString n :=
@@ -789,9 +800,9 @@ private theorem add_flipCipherBlockBit_self (x : BitString n) (c : ℕ → BitSt
   · change (x k ^^ flipCipherBlockBit c b i b k) = (x k ^^ c b k)
     simp [flipCipherBlockBit, hk]
 
-/-- **OFB / CTR single-bit flip law ([KatzLindell2020], Exercise 3.29)**: flipping bit `i` of
-  ciphertext block `b` flips only bit `i` of recovered plaintext block `b` and leaves every other
-  block `j ≠ b` and every other bit `k ≠ i` unchanged. -/
+/-- **OFB / CTR single-bit flip law ([KatzLindell2020], Exercise 3.29, locator not verified)**:
+  flipping bit `i` of ciphertext block `b` flips only bit `i` of recovered plaintext block `b` and
+  leaves every other block `j ≠ b` and every other bit `k ≠ i` unchanged. -/
 theorem maskBlockDecrypt_flipBit (mask : BitString n → ℕ → BitString n) (iv : BitString n)
     (c : ℕ → BitString n) (b : ℕ) (i : Fin n) :
     maskBlockDecrypt mask iv (flipCipherBlockBit c b i) b i = !(maskBlockDecrypt mask iv c b i) ∧
@@ -801,8 +812,9 @@ theorem maskBlockDecrypt_flipBit (mask : BitString n → ℕ → BitString n) (i
         maskBlockDecrypt mask iv (flipCipherBlockBit c b i) j = maskBlockDecrypt mask iv c j) := by
   obtain ⟨hflip, hother⟩ := add_flipCipherBlockBit_self (mask iv b) c b i
   exact ⟨hflip, hother, fun j hj => by simp [maskBlockDecrypt, flipCipherBlockBit_of_ne c i hj]⟩
-/-- **OFB / CTR IV modification law ([KatzLindell2020], Exercise 3.29)**: replacing `iv` by `iv'`
-  shifts every recovered plaintext block `j` by `mask iv' j + mask iv j`. -/
+/-- **OFB / CTR IV modification law ([KatzLindell2020], Exercise 3.29, locator not verified)**:
+  replacing `iv` by `iv'` shifts every recovered plaintext block `j` by
+  `mask iv' j + mask iv j`. -/
 theorem maskBlockDecrypt_changeIV (mask : BitString n → ℕ → BitString n) (iv iv' : BitString n)
     (c : ℕ → BitString n) (j : ℕ) :
     maskBlockDecrypt mask iv' c j =
@@ -810,10 +822,11 @@ theorem maskBlockDecrypt_changeIV (mask : BitString n → ℕ → BitString n) (
   unfold maskBlockDecrypt
   rw [add_comm (mask iv' j) (mask iv j), ← add_assoc (mask iv j + c j),
     add_right_comm (mask iv j) (c j) (mask iv j), BitString.add_self, zero_add, add_comm]
-/-- **CBC single-bit flip law ([KatzLindell2020], Exercise 3.29)**: flipping bit `i` of
-  ciphertext block `b ≥ 1` replaces block `b` with `c (b - 1) + fInv (flipCipherBlockBit c b i
-  b)`, flips bit `i` of block `b + 1` while keeping all other bits `k ≠ i` of block `b + 1`
-  unchanged, and leaves every block `j ∉ {b, b + 1}` (`j ≥ 1`) completely unchanged. -/
+/-- **CBC single-bit flip law ([KatzLindell2020], Exercise 3.29, locator not verified)**: flipping
+  bit `i` of ciphertext block `b ≥ 1` replaces block `b` with
+  `c (b - 1) + fInv (flipCipherBlockBit c b i b)`, flips bit `i` of block `b + 1` while keeping all
+  other bits `k ≠ i` of block `b + 1` unchanged, and leaves every block `j ∉ {b, b + 1}` (`j ≥ 1`)
+  completely unchanged. -/
 theorem cbcBlockDecrypt_flipBit (fInv : BitString n → BitString n) (c : ℕ → BitString n)
     (b : ℕ) (hb : 1 ≤ b) (i : Fin n) :
     cbcBlockDecrypt fInv (flipCipherBlockBit c b i) b =
@@ -869,10 +882,10 @@ private theorem pairBlockDecrypt_dropBlock (g : BitString n → BitString n → 
   · simp [dropCipherBlock, not_lt.mpr (Nat.le_sub_one_of_lt hbj), not_lt.mpr hbj.le,
       Nat.sub_add_cancel (hb.trans hbj.le)]
 
-/-- **CBC dropped-block resynchronization ([KatzLindell2020], Exercise 3.30)**: dropping
-  ciphertext block `b ≥ 1` leaves blocks `1 ≤ j < b` unchanged, corrupts block `b` to `c (b - 1)
-  + fInv (c (b + 1))`, and resynchronizes every subsequent block `j > b` to the shifted plaintext
-  block `cbcBlockDecrypt fInv c (j + 1)`. -/
+/-- **CBC dropped-block resynchronization ([KatzLindell2020], Exercise 3.30, locator not
+  verified)**: dropping ciphertext block `b ≥ 1` leaves blocks `1 ≤ j < b` unchanged, corrupts
+  block `b` to `c (b - 1) + fInv (c (b + 1))`, and resynchronizes every subsequent block `j > b` to
+  the shifted plaintext block `cbcBlockDecrypt fInv c (j + 1)`. -/
 theorem cbcBlockDecrypt_dropBlock (fInv : BitString n → BitString n) (c : ℕ → BitString n)
     (b : ℕ) (hb : 1 ≤ b) :
     (∀ j : ℕ, 1 ≤ j → j < b →
@@ -893,9 +906,9 @@ theorem cfbBlockDecrypt_dropBlock (f : BitString n → BitString n) (c : ℕ →
       (∀ j : ℕ, b < j →
         cfbBlockDecrypt f (dropCipherBlock c b) j = cfbBlockDecrypt f c (j + 1)) :=
   pairBlockDecrypt_dropBlock (fun x y => f x + y) c hb
-/-- **OFB / CTR dropped-block permanent desynchronization ([KatzLindell2020], Exercise 3.30)**:
-  dropping ciphertext block `b ≥ 1` leaves blocks `1 ≤ j < b` unchanged, but shifts every block
-  `j ≥ b` by the keystream misalignment `mask iv j + mask iv (j + 1)`. -/
+/-- **OFB / CTR dropped-block permanent desynchronization ([KatzLindell2020], Exercise 3.30,
+  locator not verified)**: dropping ciphertext block `b ≥ 1` leaves blocks `1 ≤ j < b` unchanged,
+  but shifts every block `j ≥ b` by the keystream misalignment `mask iv j + mask iv (j + 1)`. -/
 theorem maskBlockDecrypt_dropBlock (mask : BitString n → ℕ → BitString n) (iv : BitString n)
     (c : ℕ → BitString n) (b : ℕ) :
     (∀ j : ℕ, 1 ≤ j → j < b →

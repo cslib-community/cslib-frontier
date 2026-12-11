@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Fini
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Clean realizations of arbitrary oracle PPT certificates
@@ -156,17 +157,15 @@ theorem IsTidyOraclePPTOn.runOracle_of_clock [Finite Operation] [Finite Control]
       intro word i cfg _ hcfg next hnext
       cases hstate : cfg.tapes.state <;>
         simp only [step, MultiTapeMachine.finiteStep, hstate] at hnext
-      · exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸
-          hcfg.mono le_rfl (Nat.le_succ i) le_rfl
-      obtain ⟨action, _, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
+      · supp_cases hnext
+        exact hcfg.mono le_rfl (Nat.le_succ i) le_rfl
+      supp_cases hnext with ⟨action, _, hnext⟩
       cases action with
       | step action symbol move =>
         exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸ hcfg.step action symbol move
       | query channel control =>
-        obtain ⟨answer, hanswer, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-        obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hanswer
-        exact (OracleComp.eq_of_mem_supportWith_pure hnext) ▸
-          hcfg.receive channel control _ (List.length_take_le _ _))
+        supp_cases hnext with ⟨_, ⟨reply, -, rfl⟩, rfl⟩
+        exact hcfg.receive channel control _ (List.length_take_le _ _))
     (size := fun word => cf * (word.length + clock word + clock word + 1))
     ((PolyBounded.const cf).mul
       (((PolyBounded.self.add hclockPoly).add hclockPoly).add (.const 1)))

@@ -1009,7 +1009,7 @@ private theorem uniformList_bind_three_split {α : Type*} (a b c : ℕ)
       (BitString.uniformList (a + b + c)).bind (fun K =>
         Φ (K.take a) ((K.drop a).take b) K) := by
   rw [Nat.add_assoc, BitString.uniformList_add a (b + c), BitString.uniformList_add b c]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun front hfront =>
     PMF.bind_congr_on_support _ _ _ fun mid hmid =>
       PMF.bind_congr_on_support _ _ _ fun back _ => ?_

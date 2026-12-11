@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -794,10 +794,9 @@ theorem exists_strictPureNash_parallelNetwork_mul_lt {k : ℕ} (hk : k ≠ 0) {r
             (Function.update (parallelExpensiveProfile k ε) i a)) ∧
       r * (parallelNetwork k ε).toCostGame.socialCost (parallelCheapProfile k ε) <
         (parallelNetwork k ε).toCostGame.socialCost (parallelExpensiveProfile k ε) := by
-  have hkpos : (0 : ℝ) < k := by exact_mod_cast Nat.pos_of_ne_zero hk
   obtain ⟨ε, hε, hlt⟩ : ∃ ε > 0, r * (1 + ε) < k := by
     rcases le_or_gt r 0 with hr0 | hr0
-    · exact ⟨1, one_pos, by nlinarith⟩
+    · exact ⟨1, one_pos, by cast_nlinarith only [hr0, Nat.pos_of_ne_zero hk]⟩
     · refine ⟨(k - r) / (2 * r), div_pos (by linarith) (by linarith), ?_⟩
       have : r * (1 + (k - r) / (2 * r)) = (r + k) / 2 := by field_simp; ring
       rw [this]
@@ -952,10 +951,8 @@ theorem potentialGapNetwork_best_nash_not_min_potential :
     set m := (Finset.univ.filter fun j : Fin 3 => broadcastIsDirect (s j) = false).card
     have hcomp : (Finset.univ.filter fun j : Fin 3 => broadcastIsDirect (s j) = true).card =
         3 - m := by
-      have hadd := Finset.card_filter_add_card_filter_not
-        (fun j : Fin 3 => broadcastIsDirect (s j) = false) (s := Finset.univ)
-      simp only [Bool.not_eq_false, Finset.card_univ, Fintype.card_fin] at hadd
-      omega
+      simpa only [Bool.not_eq_false, Finset.card_univ, Fintype.card_fin] using
+        Finset.card_filter_not Finset.univ fun j : Fin 3 => broadcastIsDirect (s j) = false
     have hm_le : m ≤ 3 := (Finset.card_filter_le _ _).trans_eq (by simp)
     rw [hcomp]
     rcases m with _ | _ | _ | _ | m

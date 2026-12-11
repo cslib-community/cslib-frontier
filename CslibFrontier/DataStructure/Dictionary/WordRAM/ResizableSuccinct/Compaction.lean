@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.CircularWindow
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -468,18 +469,14 @@ theorem ownerBucketOfDense_lt_and_slotOf {N : ℕ} {gm td dt : ℕ → ℕ}
         simp [b, ownerBucketOfDense, hb_ne, hdS]
       have hj_def : j = gm (gmSlabOwnerSIdx N (d / slabSize N)) * slabSize N +
           (slabSize N - 1 - d % slabSize N) := by simp [j, logicalIdxOfDense, hb_ne, hdS]
-      have hj_slab : j < gm (gmQIdx b) * slabSize N := by
-        rw [hj_def, hb_def]
-        have hsub : slabSize N - 1 - d % slabSize N < slabSize N := by omega
-        simpa [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hs_lt hsub
+      have hj_slab : j < gm (gmQIdx b) * slabSize N := by rw [hj_def, hb_def]; stride_omega
       have hj_div : j / slabSize N = gm (gmSlabOwnerSIdx N (d / slabSize N)) := by
-        rw [hj_def, Nat.add_comm, Nat.add_mul_div_right _ _ hK,
-          Nat.div_eq_of_lt (by omega), Nat.zero_add]
+        stride_omega [Nat.mul_comm (slabSize N) (j / slabSize N)]
       have hj_mod : j % slabSize N = slabSize N - 1 - d % slabSize N := by
-        rw [hj_def, Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
+        stride_omega [Nat.mul_comm (slabSize N) (j / slabSize N)]
       have hslot_eq : slotOf N gm b j = d := by
-        rw [slotOf, ite_eq_right hb_ne, ite_eq_left hj_slab, hj_div, hj_mod, hb_def, hptr_eq,
-          Nat.sub_sub_self (by omega), Nat.mul_comm, Nat.div_add_mod]
+        rw [slotOf, ite_eq_right hb_ne, ite_eq_left hj_slab, hj_div, hj_mod, hb_def, hptr_eq]
+        stride_omega [Nat.mul_comm (d / slabSize N) (slabSize N)]
       exact ⟨hb_def ▸ hb_lt,
         by simp only [bCount, hb_ne, ↓reduceIte, hb_def ▸ hb_lt]; omega,
         by rw [hslot_eq, denseOfPhys_slab gm td hdS]⟩

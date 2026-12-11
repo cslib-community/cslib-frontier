@@ -168,6 +168,8 @@ theorem spectralExpansion_preprocessWith_le :
   nlinarith [mul_le_mul_of_nonneg_left h₁ (by positivity : (0 : ℝ) ≤ 1 + Fintype.card D),
     mul_le_mul_of_nonneg_left h₂ hd]
 
+variable [Nonempty α]
+
 /-- Expanderization and self-loops divide the degree-reduced value by exactly two. -/
 theorem unsatVal_preprocessWith :
     (G.preprocessWith X).toConstraintGraph.unsatVal =
@@ -179,8 +181,6 @@ theorem unsatVal_preprocessWith :
   push_cast
   field_simp
   ring
-
-variable [Nonempty α]
 
 /-- Cloud expansion preserves satisfiability through preprocessing. -/
 theorem satisfiable_preprocessWith_iff [Nonempty D] (hμ : μ < 1) :
@@ -245,15 +245,15 @@ theorem spectralExpansion_preprocess_le :
       1 - (1 - μ) * Fintype.card D / (2 * Fintype.card D + 2) :=
   G.spectralExpansion_preprocessWith_le (.ofFamily G X)
 
+section Value
+
+variable [Nonempty α]
+
 /-- Expanderization and self-loops halve the value of the degree-reduced constraint graph. -/
 theorem unsatVal_preprocess :
     (G.preprocess X).toConstraintGraph.unsatVal =
       (G.degreeReduceExpander X).toConstraintGraph.unsatVal / 2 :=
   G.unsatVal_preprocessWith (.ofFamily G X)
-
-section Value
-
-variable [Nonempty α]
 
 /-- **Preprocessing preserves satisfiability** for a positive expander degree and a spectral bound
 below one. -/

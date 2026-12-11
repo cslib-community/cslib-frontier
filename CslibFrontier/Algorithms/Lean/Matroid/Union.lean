@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Algorithms.Lean.Matroid.Intersection
-import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Matroid.IndepAxioms

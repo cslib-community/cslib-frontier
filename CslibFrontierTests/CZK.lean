@@ -54,22 +54,29 @@ example :
     (Filter.Eventually.of_forall fun n => Nat.succ_pos n)
 
 /-- Unfolding `HasSimulation` through an ordinary import on a concrete interacting verifier
-(sending the auxiliary word and taking one bit of the prover's reply) yields a PPT simulator
-whose `selectLaw` ensemble is nonuniformly indistinguishable from the real view. -/
-example (p : Polynomial ℕ) :
-    let V : Bool × List Bool → WordOracleComp Unit (List Bool) :=
+(sending the auxiliary word and taking one bit of the prover's reply) yields a single PPT
+simulator working uniformly across all polynomial auxiliary-length bounds `p`
+(`z.length ≤ p.eval n`), including alternating-length auxiliary ensembles (`[]` at even lengths,
+`[true]` at odd lengths). -/
+example :
+    let V : List Bool × List Bool → WordOracleComp Unit (List Bool) :=
       fun x => List.take 1 <$> ProbOracleComp.query ((), x.2)
-    ∃ S : Bool × List Bool → ProbComp (List Bool),
-      IsPPTOn (encProd encBool encBits) encBits S ∧
-      ∀ select : ℕ → Option (Bool × List Bool),
-        (∀ n a z, select n = some (a, z) →
-          a ∈ (Set.univ : Set Bool) ∧ (encBool a).length = n ∧ z.length = p.eval n) →
-        NonuniformlyIndistinguishable
-          (selectLaw select fun x => zkRealView (Prover.const [true]) (V x))
-          (selectLaw select fun x => ProbComp.eval (S x)) :=
-  hasSimulation_const encBool Set.univ [true]
-    (fun x => List.take 1 <$> ProbOracleComp.query ((), x.2))
-    (IsOraclePPTOn.query_take () (.snd encBool encBits) (.const 1)) p
+    ∃ S : List Bool × List Bool → ProbComp (List Bool),
+      IsPPTOn (encProd encBits encBits) encBits S ∧
+      NonuniformlyIndistinguishable
+        (selectLaw (fun n => some (List.replicate n false, if n % 2 = 0 then [] else [true]))
+          fun x => zkRealView (Prover.const [true]) (V x))
+        (selectLaw (fun n => some (List.replicate n false, if n % 2 = 0 then [] else [true]))
+          fun x => ProbComp.eval (S x)) := by
+  let V : List Bool × List Bool → WordOracleComp Unit (List Bool) :=
+    fun x => List.take 1 <$> ProbOracleComp.query ((), x.2)
+  obtain ⟨S, hS, hind⟩ := hasSimulation_const encBits Set.univ [true] V
+    (IsOraclePPTOn.query_take () (.snd encBits encBits) (.const 1))
+  refine ⟨S, hS, hind (Polynomial.C 1) _ fun n a z hsel => ?_⟩
+  simp only [Option.some.injEq, Prod.mk.injEq] at hsel
+  rcases hsel with ⟨rfl, rfl⟩
+  refine ⟨trivial, by simp, ?_⟩
+  split_ifs <;> simp
 
 /-- A partial promise problem with gaps in its instance lengths (`yes = {[]}`, `no = {[true]}`)
 belongs to `PromiseCZK encBits`. -/

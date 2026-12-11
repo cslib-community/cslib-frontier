@@ -192,64 +192,76 @@ theorem envyEdgeCount_relabel_lt {A : BundleAllocation n m} {σ : Equiv.Perm (Fi
     hEq ▸ Finset.mem_filter.2 ⟨Finset.mem_univ _, (himp i₀).resolve_left hi₀⟩
   exact lt_irrefl _ (Finset.mem_filter.1 hmemA).2
 
+private theorem envyCyclePerm_env_nonempty (A : BundleAllocation n m)
+    (hno : ¬ (Finset.univ.filter fun s => V.IsUnenvied A s).Nonempty) (j : Fin n) :
+    (Finset.univ.filter fun i => V.envies A i j).Nonempty := by
+  by_contra hemp
+  apply hno
+  refine ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, fun i hi => hemp ?_⟩⟩
+  exact ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, hi⟩⟩
+
+private theorem envyCyclePerm_g_injective (hn : 0 < n) (pred : Fin n → Fin n) :
+    let j₀ : Fin n := pred^[n] ⟨0, hn⟩
+    let O : Finset (Fin n) := (Finset.range n).image fun k => pred^[k] j₀
+    Injective (fun y : Fin n => if y ∈ O then pred y else y) := by
+  intro j₀ O
+  have hper : j₀ ∈ periodicPts pred :=
+    (Cslib.FunctionalGraph.iterate_mem_periodicPts_iff pred ⟨0, hn⟩ n).2
+      ((Cslib.FunctionalGraph.transientDepth_lt_card pred ⟨0, hn⟩).le.trans_eq
+        (Fintype.card_fin n))
+  let p := minimalPeriod pred j₀
+  have hp_pos : 0 < p := minimalPeriod_pos_of_mem_periodicPts hper
+  have hp_le : p ≤ n := by
+    simpa only [Fintype.card_fin] using minimalPeriod_le_card (f := pred) (x := j₀)
+  have hO_closed : ∀ y ∈ O, pred y ∈ O := by
+    rintro y hy
+    obtain ⟨k, -, rfl⟩ := Finset.mem_image.1 hy
+    rw [← iterate_succ_apply' pred, ← Function.iterate_mod_minimalPeriod_eq]
+    exact Finset.mem_image_of_mem _ (Finset.mem_range.2 ((Nat.mod_lt _ hp_pos).trans_le hp_le))
+  have hO_per : ∀ y ∈ O, pred^[p] y = y := by
+    rintro y hy
+    obtain ⟨k, -, rfl⟩ := Finset.mem_image.1 hy
+    have hfp : pred^[p] j₀ = j₀ := iterate_minimalPeriod (f := pred) (x := j₀)
+    rw [← iterate_add_apply, Nat.add_comm, iterate_add_apply, hfp]
+  intro y₁ y₂ hy
+  dsimp only at hy
+  by_cases h₁ : y₁ ∈ O <;> by_cases h₂ : y₂ ∈ O
+  · rw [ite_eq_left h₁, ite_eq_left h₂] at hy
+    have hp1 : (p - 1).succ = p := by omega
+    have hleft : ∀ y ∈ O, pred^[p - 1] (pred y) = y := fun y hyO => by
+      rw [← iterate_succ_apply pred, hp1]
+      exact hO_per y hyO
+    rw [← hleft y₁ h₁, hy, hleft y₂ h₂]
+  · rw [ite_eq_left h₁, ite_eq_right h₂] at hy
+    exact absurd (hy ▸ hO_closed y₁ h₁) h₂
+  · rw [ite_eq_right h₁, ite_eq_left h₂] at hy
+    exact absurd (hy.symm ▸ hO_closed y₂ h₂) h₁
+  · rwa [ite_eq_right h₁, ite_eq_right h₂] at hy
+
+private theorem envyCyclePerm_preimage_nonempty {g : Fin n → Fin n} (hsurj : Surjective g)
+    (y : Fin n) : (Finset.univ.filter fun x => g x = y).Nonempty := by
+  obtain ⟨x, hx⟩ := hsurj y
+  exact ⟨x, Finset.mem_filter.2 ⟨Finset.mem_univ x, hx⟩⟩
+
 /-- Computable directed envy-cycle permutation when every agent in `A` is envied by someone:
 each agent on the chosen directed cycle receives the bundle it envied, and all other agents keep
 their bundles. -/
 @[expose] def envyCyclePerm (hn : 0 < n) (A : BundleAllocation n m)
     (hno : ¬ (Finset.univ.filter fun s => V.IsUnenvied A s).Nonempty) :
     Equiv.Perm (Fin n) :=
-  have hEnv : ∀ j : Fin n, (Finset.univ.filter fun i => V.envies A i j).Nonempty := by
-    intro j
-    by_contra hemp
-    apply hno
-    refine ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, fun i hi => hemp ?_⟩⟩
-    exact ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, hi⟩⟩
-  let pred (j : Fin n) : Fin n := (Finset.univ.filter fun i => V.envies A i j).min' (hEnv j)
+  let pred (j : Fin n) : Fin n :=
+    (Finset.univ.filter fun i => V.envies A i j).min'
+      (by exact V.envyCyclePerm_env_nonempty A hno j)
   let j₀ : Fin n := pred^[n] ⟨0, hn⟩
   let O : Finset (Fin n) := (Finset.range n).image fun k => pred^[k] j₀
   let g (y : Fin n) : Fin n := if y ∈ O then pred y else y
-  have hf_inj : Injective g := by
-    have hper : j₀ ∈ periodicPts pred :=
-      (Cslib.FunctionalGraph.iterate_mem_periodicPts_iff pred ⟨0, hn⟩ n).2
-        ((Cslib.FunctionalGraph.transientDepth_lt_card pred ⟨0, hn⟩).le.trans_eq
-          (Fintype.card_fin n))
-    let p := minimalPeriod pred j₀
-    have hp_pos : 0 < p := minimalPeriod_pos_of_mem_periodicPts hper
-    have hp_le : p ≤ n := by
-      simpa only [Fintype.card_fin] using minimalPeriod_le_card (f := pred) (x := j₀)
-    have hO_closed : ∀ y ∈ O, pred y ∈ O := by
-      rintro y hy
-      obtain ⟨k, -, rfl⟩ := Finset.mem_image.1 hy
-      rw [← iterate_succ_apply' pred, ← Function.iterate_mod_minimalPeriod_eq]
-      exact Finset.mem_image_of_mem _ (Finset.mem_range.2 ((Nat.mod_lt _ hp_pos).trans_le hp_le))
-    have hO_per : ∀ y ∈ O, pred^[p] y = y := by
-      rintro y hy
-      obtain ⟨k, -, rfl⟩ := Finset.mem_image.1 hy
-      have hfp : pred^[p] j₀ = j₀ := iterate_minimalPeriod (f := pred) (x := j₀)
-      rw [← iterate_add_apply, Nat.add_comm, iterate_add_apply, hfp]
-    intro y₁ y₂ hy
-    dsimp only [g] at hy
-    by_cases h₁ : y₁ ∈ O <;> by_cases h₂ : y₂ ∈ O
-    · rw [ite_eq_left h₁, ite_eq_left h₂] at hy
-      have hp1 : (p - 1).succ = p := by omega
-      have hleft : ∀ y ∈ O, pred^[p - 1] (pred y) = y := fun y hyO => by
-        rw [← iterate_succ_apply pred, hp1]
-        exact hO_per y hyO
-      rw [← hleft y₁ h₁, hy, hleft y₂ h₂]
-    · rw [ite_eq_left h₁, ite_eq_right h₂] at hy
-      exact absurd (hy ▸ hO_closed y₁ h₁) h₂
-    · rw [ite_eq_right h₁, ite_eq_left h₂] at hy
-      exact absurd (hy.symm ▸ hO_closed y₂ h₂) h₁
-    · rwa [ite_eq_right h₁, ite_eq_right h₂] at hy
+  have hf_inj : Injective g := by exact envyCyclePerm_g_injective hn pred
   let hsurj : Surjective g := (Finite.injective_iff_bijective.1 hf_inj).2
   let inv (y : Fin n) : Fin n :=
-    (Finset.univ.filter fun x => g x = y).min' <| by
-      obtain ⟨x, hx⟩ := hsurj y
-      exact ⟨x, Finset.mem_filter.2 ⟨Finset.mem_univ x, hx⟩⟩
+    (Finset.univ.filter fun x => g x = y).min' (by exact envyCyclePerm_preimage_nonempty hsurj y)
   have hright : RightInverse inv g := fun y =>
-    (Finset.mem_filter.1 ((Finset.univ.filter fun x => g x = y).min'_mem (by
-      obtain ⟨x, hx⟩ := hsurj y
-      exact ⟨x, Finset.mem_filter.2 ⟨Finset.mem_univ x, hx⟩⟩))).2
+    (Finset.mem_filter.1 ((Finset.univ.filter fun x => g x = y).min'_mem
+      (by exact envyCyclePerm_preimage_nonempty hsurj y))).2
   { toFun := inv
     invFun := g
     left_inv := hright

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReference
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReferencePaths
-import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
+import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutTransport
 import CslibFrontier.Foundations.Geometry.Polygonal.CutTransport
 import CslibFrontier.Foundations.Geometry.PuncturedPaths
@@ -33,7 +33,6 @@ private theorem valid_input : Valid input := validate_eq_true_iff input |>.mp (b
 
 private theorem input_word : input.orders.getD 0 none = some [2, 1, 4, 0] := rfl
 
-private def loopFirst : Dart input.graph := (⟨0, by decide⟩, false)
 private def loopLast : Dart input.graph := (⟨0, by decide⟩, true)
 private def parallelFirst : Dart input.graph := (⟨1, by decide⟩, false)
 private def parallelSecond : Dart input.graph := (⟨2, by decide⟩, false)

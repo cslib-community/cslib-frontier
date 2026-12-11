@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict polynomial-time certification for conventional-circuit inverters
@@ -186,13 +186,12 @@ valid topology with `A(g) = 1, B(g) = 2` runs in strict polynomial time from `en
 theorem sizeTopo_polyTime :
     ComputableInPolyTime (fun s : ValidShape => (⟨sizeTopo s, sizeTopo_isValid s⟩ : ValidTopo))
       encValidShape encValidTopo := by
-  have hd := shapeData_polyTime
-  have := hd.fst'
-  have := hd.snd'.fst'
-  have := hd.snd'.snd'
-  refine (by polytime : ComputableInPolyTime
-      (fun s : ValidShape => (s.n, s.m, List.replicate s.q (1, 2))) encValidShape
-      encTopoData).of_enc_eq fun s => ?_
+  have _ := shapeData_polyTime
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun s : ValidShape =>
+        let d := (s.n, s.m, s.q)
+        (d.1, d.2.1, List.replicate d.2.2 (1, 2)))
+      encValidShape encTopoData).of_enc_eq fun s => ?_
   simp [encValidTopo_apply, Topo.gateList, sizeTopo]
 
 /-- Polynomial-time certificate for the `(Φ_size, ev)`-inverter `mSize` from the proof of

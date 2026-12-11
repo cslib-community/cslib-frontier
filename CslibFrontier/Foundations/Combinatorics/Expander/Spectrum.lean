@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import Mathlib.Analysis.InnerProductSpace.Spectrum
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Spectral theory of the walk operator on regular graphs
@@ -179,14 +180,8 @@ private theorem norm_apply_sq_eq_sum_eigenvalues (u : E) :
 squared coordinates weighted by the eigenvalues. -/
 private theorem inner_self_eq_sum_eigenvalues (u : E) :
     ⟪u, T u⟫ = ∑ i : Fin n, hT.eigenvalues hn i * (hT.eigenvectorBasis hn).repr u i ^ 2 := by
-  rw [← (hT.eigenvectorBasis hn).repr.inner_map_map u (T u),
-    EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
-  refine sum_congr rfl fun i _ ↦ ?_
-  have h := hT.eigenvectorBasis_apply_self_apply hn u i
-  simp only [RCLike.ofReal_real_eq_id, id_eq] at h
-  change (hT.eigenvectorBasis hn).repr (T u) i * (hT.eigenvectorBasis hn).repr u i = _
-  rw [h]
-  ring
+  simpa only [RCLike.re_to_real, Real.norm_eq_abs, sq_abs] using
+    hT.re_inner_apply_self_eq_sum_eigenvalues hn u
 
 end SpectralDecomposition
 

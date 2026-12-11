@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TranslatedCoefficientEvaluation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # First and second partial derivatives in one additional counting level
@@ -51,28 +52,12 @@ private theorem secondPartialAddress_get {n k : ℕ} (i j : ℕ) (hk : k < n) :
       (if k = j then 1 else 0) + (if k = i then 1 else 0) := by
   simp [secondPartialAddress, hk]
 
-private theorem indicator_eq_polyTime {α : Type} {enc : α ↪ List Bool} {i : α → ℕ}
-    (hi : ComputableInPolyTime i enc encNat) :
-    ComputableInPolyTime (fun q : α × ℕ => if q.2 = i q.1 then (1 : ℕ) else 0)
-      (encProd enc encUnary) encNat := by
-  have hk := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
-  have htest := ComputableInPolyTime.decide_eq' hk (hi.comp (ComputableInPolyTime.fst enc encUnary))
-  simpa only [Function.comp_apply, decide_eq_true_eq] using
-    ComputableInPolyTime.ite' htest (.const (1 : ℕ)) (.const 0)
-
-private theorem firstPartialAddress_polyTime {α : Type} {enc : α ↪ List Bool} {n i : α → ℕ}
-    (hn : ComputableInPolyTime n enc encUnary) (hi : ComputableInPolyTime i enc encNat) :
-    ComputableInPolyTime (fun w => firstPartialAddress (n w) (i w)) enc (encList encNat) :=
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)
-    (indicator_eq_polyTime hi)
-
-private theorem secondPartialAddress_polyTime {α : Type} {enc : α ↪ List Bool} {n i j : α → ℕ}
-    (hn : ComputableInPolyTime n enc encUnary) (hi : ComputableInPolyTime i enc encNat)
-    (hj : ComputableInPolyTime j enc encNat) :
-    ComputableInPolyTime (fun w => secondPartialAddress (n w) (i w) (j w))
-      enc (encList encNat) :=
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)
-    (ComputableInPolyTime.binary_add' (indicator_eq_polyTime hj) (indicator_eq_polyTime hi))
+@[local fun_prop]
+private theorem indicator_eq_polyTime {α : Type} {enc : α ↪ List Bool} {k i : α → ℕ}
+    (hk : ComputableInPolyTime k enc encUnary) (hi : ComputableInPolyTime i enc encNat) :
+    ComputableInPolyTime (fun w => if k w = i w then (1 : ℕ) else 0) enc encNat := by
+  have _ : ComputableInPolyTime k enc encNat := by polytime
+  polytime
 
 /-- Evaluate one formal partial derivative by a translated coefficient sum. -/
 @[expose] noncomputable def firstPartialResidue (p n i : ℕ) (z : List ℕ)
@@ -96,7 +81,7 @@ theorem firstPartialResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => firstPartialResidue (p w) (n w) (i w) (z w) (fun y => value (w, y))) ∈
       CountingFunction (a + 1) enc encNat :=
-  translatedCoefficientResidue_mem E hp hn (firstPartialAddress_polyTime hn hi) hz hv
+  translatedCoefficientResidue_mem E hp hn (by polytime) hz hv
 
 theorem secondPartialResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (E : Decoder enc) {p n i j : α → ℕ} {z : α → List ℕ} {value : α × List ℕ → ℕ}
@@ -110,14 +95,12 @@ theorem secondPartialResidue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
       CountingFunction (a + 1) enc encNat := by
   classical
   have hcoeff := translatedCoefficientResidue_mem E hp hn
-    (secondPartialAddress_polyTime hn hi hj) hz hv
-  have htest : ComputableInPolyTime (fun w => decide (i w = j w)) enc encBool := by fun_prop
-  have hfactor : ComputableInPolyTime (fun w => if i w = j w then 2 else 1) enc encNat := by
-    simpa only [decide_eq_true_eq] using
-      ComputableInPolyTime.ite' htest (.const (2 : ℕ)) (.const 1)
-  simpa only [secondPartialResidue, secondPartialAddress, decide_eq_true_eq] using
+    (β := fun w => secondPartialAddress (n w) (i w) (j w))
+    (by polytime [secondPartialAddress]) hz hv
+  simpa only [secondPartialResidue, secondPartialAddress] using
     CountingFunction.nat_mod
-      (CountingFunction.nat_mul hcoeff (CountingFunction.of_polyTime hfactor))
+      (CountingFunction.nat_mul hcoeff
+        (CountingFunction.of_polyTime (f := fun w => if i w = j w then 2 else 1) (by polytime)))
       (CountingFunction.of_polyTime hp)
 
 theorem firstPartialResidue_cast {p n : ℕ} [Fact p.Prime]

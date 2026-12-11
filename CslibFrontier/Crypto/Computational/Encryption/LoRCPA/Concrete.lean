@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Multi-Query LoR-CPA Security and Query-Scaling Tightness
@@ -166,11 +168,10 @@ theorem lorCPA_indistinguishableWithin_of_cut_reduction_le
     refine Game.IndistinguishableWithin.hybrid
       (fun i adv n => ProbComp.eval (lorHybridGameOn valid keyGen encrypt Q adv i n))
       Q (stepErr := fun n r i => ε n (mapRes n r i)) fun n r i hi adv hw => ?_
-    have hgap := lorHybridGameOn_step_gap valid keyGen encrypt Q adv i n
-    have hs := hsingle n (mapRes n r i) (lorToSingleAt valid encrypt Q adv i) (hcut n r adv i hi hw)
-    apply NNReal.coe_le_coe.mp
-    rw [Game.coe_advantage, hgap, ← Game.coe_advantage]
-    exact NNReal.coe_le_coe.mpr hs
+    refine ((Game.advantage_eq_mul_of_sub_eq (c := 1) <| by
+      simpa only [NNReal.coe_one, one_mul] using
+        lorHybridGameOn_step_gap valid keyGen encrypt Q adv i n).trans (one_mul _)).trans_le ?_
+    exact hsingle n (mapRes n r i) (lorToSingleAt valid encrypt Q adv i) (hcut n r adv i hi hw)
   intro n r adv hw
   simpa only [eval_lorHybridGameOn_zero,
     eval_lorHybridGameOn_of_le valid keyGen encrypt Q adv le_rfl] using hhyb n r adv hw
@@ -228,15 +229,7 @@ counterexample (`pk = []`, `sk = []`). -/
 theorem isPPTOn_leakyBitEncrypt (k : ℕ) :
     IsPPTOn (encKeyedInput encBool) encBits
       (fun p : ℕ × List Bool × Bool => leakyBitEncrypt k p.1 p.2.1 p.2.2) := by
-  have hsample : IsPPTOn (encKeyedInput encBool) encBits
-      (fun _ : ℕ × List Bool × Bool => BitString.sampleList k) :=
-    Cslib.Probability.isPPTOn_sampleList.preprocess (ComputableInPolyTime.const k)
-  have hcb : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × Bool) × List Bool =>
-        if p.2 == List.replicate k false then [p.1.2.2] else [])
-      (encProd (encKeyedInput encBool) encBits) encBits := by
-    polytime
-  simpa only [leakyBitEncrypt, bind_pure_comp, Function.comp_def] using hsample.map_with hcb
+  realize_ppt [leakyBitEncrypt]
 
 private theorem eval_leakyBitEncrypt_eq_finFun (k : ℕ) (n : ℕ) (pk : List Bool) (b out : Bool)
     (next : List Bool → PMF Bool) :
@@ -292,25 +285,11 @@ theorem leakyBitEncrypt_singleChallenge_indistinguishableWithin (k : ℕ)
         _ ≤ (eps : ℝ≥0∞) + ((eps : ℝ≥0∞) * _ + ∑ r ∈ _, _) := by
             gcongr
             exact le_add_self
-    have hle_nn (b₁ b₂ : Bool) :
-        Game.succProbability ((ProbComp.eval (leakyBitEncrypt k n [] b₁)).bind
-            fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) ≤
-          ((2 : ℝ≥0) ^ k)⁻¹ + Game.succProbability ((ProbComp.eval (leakyBitEncrypt k n [] b₂)).bind
-            fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) := by
-      have hfin : (eps : ℝ≥0∞) + ((ProbComp.eval (leakyBitEncrypt k n [] b₂)).bind
-          fun ct => ProbComp.eval (adv.guess n (ChoiceOut.state c) ct)) true ≠ ⊤ :=
-        ENNReal.add_ne_top.mpr ⟨ENNReal.coe_ne_top, PMF.apply_ne_top _ _⟩
-      simpa only [Game.succProbability, ENNReal.toNNReal_add ENNReal.coe_ne_top
-        (PMF.apply_ne_top _ _), ENNReal.toNNReal_coe] using
-        ENNReal.toNNReal_mono hfin (hle_dir b₁ b₂)
-    rw [← NNReal.coe_le_coe, Game.coe_advantage, abs_sub_le_iff]
-    exact
-      ⟨sub_le_iff_le_add.mpr (by
-        simpa only [← NNReal.coe_add, NNReal.coe_le_coe, ProbComp.eval_bind] using
-          hle_nn (ChoiceOut.msg₀ c) (ChoiceOut.msg₁ c)),
-       sub_le_iff_le_add.mpr (by
-        simpa only [← NNReal.coe_add, NNReal.coe_le_coe, ProbComp.eval_bind] using
-          hle_nn (ChoiceOut.msg₁ c) (ChoiceOut.msg₀ c))⟩
+    exact NNReal.coe_le_coe.mp <| by
+      simpa only [ProbComp.eval_bind, ENNReal.coe_toReal, eps, NNReal.coe_inv, NNReal.coe_pow,
+        NNReal.coe_ofNat] using
+        Game.advantage_le_of_apply_le (B := eps) (by simp [eps])
+          ((hle_dir _ _).trans_eq (add_comm _ _)) ((hle_dir _ _).trans_eq (add_comm _ _))
   · simp [hv]
 
 /-- Explicit `q`-query OR-detector for `leakyBitEncrypt k`: always queries `(false, true)` and
@@ -322,22 +301,14 @@ outputs `true` iff `[true]` appears in the ciphertext transcript. -/
 
 /-- Uniform strict PPT certificate for `lorAnyLeakAdversary`. -/
 theorem lorAnyLeakAdversary_isPPT : LoRAdversaryOf.IsPPT encBool lorAnyLeakAdversary where
-  start := by
-    dsimp only [lorAnyLeakAdversary]
-    ppt
-  query := by
-    dsimp only [lorAnyLeakAdversary]
-    ppt
-  guess := by
-    dsimp only [lorAnyLeakAdversary]
-    ppt
+  start := by realize_ppt [lorAnyLeakAdversary]
+  query := by realize_ppt [lorAnyLeakAdversary]
+  guess := by realize_ppt [lorAnyLeakAdversary]
   state_growth := ⟨fun _ => 0, .const 0, fun _ _ _ _ h => by
-    simp only [lorAnyLeakAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-    subst h
+    supp_cases h [lorAnyLeakAdversary]
     simp⟩
   msg_length_le := ⟨(encProd encBool encBool (false, true)).length, 0, fun _ _ _ _ h => by
-    simp only [lorAnyLeakAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-    subst h
+    supp_cases h [lorAnyLeakAdversary]
     simp [ChoiceOut.msgs]⟩
 
 private theorem eval_lorRun_leaky_false (k n q : ℕ) (st : List Bool) (tr : List (List Bool))
@@ -347,23 +318,13 @@ private theorem eval_lorRun_leaky_false (k n q : ℕ) (st : List Bool) (tr : Lis
   induction q generalizing st tr with
   | zero =>
     intro p hp
-    simp only [lorRun, lorRunOn, OracleComp.iterate_zero, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hp
-    subst hp
+    supp_cases hp [lorRun, lorRunOn, OracleComp.iterate_zero]
     exact htr
   | succ q ih =>
     intro p hp
-    simp only [lorRun, lorRunOn, OracleComp.iterate_succ, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hp
-    obtain ⟨mid, hmid, hstep⟩ := hp
+    supp_cases hp [lorRun, lorRunOn, OracleComp.iterate_succ] with ⟨mid, hmid, hstep⟩
     have hmidNo : [true] ∉ mid.2 := ih st tr htr mid hmid
-    simp only [lorStepOn, lorAnyLeakAdversary, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
-      ProbComp.eval_pure, leakyBitEncrypt, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hstep
-    obtain ⟨c, hc, a, ⟨r, -, ha⟩, hp'⟩ := hstep
-    subst hc
-    subst ha
-    subst hp'
+    supp_cases hstep [lorStepOn, lorAnyLeakAdversary, Bool.false_eq_true, leakyBitEncrypt]
     split_ifs <;> simp [hmidNo]
 
 private theorem mem_lorRun_leaky_true_of_mem (k n m : ℕ) (st : List Bool) (tr : List (List Bool))
@@ -374,19 +335,13 @@ private theorem mem_lorRun_leaky_true_of_mem (k n m : ℕ) (st : List Bool) (tr 
   induction m generalizing st tr with
   | zero =>
     intro y hy
-    simp only [lorRun, lorRunOn, OracleComp.iterate_zero, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hy
-    subst hy
+    supp_cases hy [lorRun, lorRunOn, OracleComp.iterate_zero]
     exact htr
   | succ m ihm =>
     intro y hy
-    simp only [lorRun, lorRunOn, OracleComp.iterate_succ, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hy
-    obtain ⟨mid, hmid, hst⟩ := hy
+    supp_cases hy [lorRun, lorRunOn, OracleComp.iterate_succ] with ⟨mid, hmid, hst⟩
     have hmt := ihm st tr htr mid hmid
-    simp only [lorStepOn, lorAnyLeakAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hst
-    obtain ⟨_, _, _, _, rfl⟩ := hst
+    supp_cases hst [lorStepOn, lorAnyLeakAdversary]
     exact List.mem_cons_of_mem _ hmt
 
 private theorem lorRun_leaky_true_hit_eq_zero (k n q : ℕ) (tr : List (List Bool)) :
@@ -394,9 +349,8 @@ private theorem lorRun_leaky_true_hit_eq_zero (k n q : ℕ) (tr : List (List Boo
       ([], [true] :: tr))).bind fun p => PMF.pure (p.2.contains [true])) false = 0 := by
   rw [PMF.apply_eq_zero_iff]
   intro hmem
-  obtain ⟨p, hp, hpf⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
+  supp_cases hmem with ⟨p, hp, hpf⟩
   have hpin := mem_lorRun_leaky_true_of_mem k n q [] ([true] :: tr) List.mem_cons_self p hp
-  simp only [PMF.mem_support_pure_iff] at hpf
   have hpin' : p.2.contains [true] = true := List.contains_iff_mem.mpr hpin
   rw [hpin'] at hpf
   cases hpf
@@ -450,10 +404,8 @@ theorem advantage_lorGame_leakyBitEncrypt_eq (k : ℕ) (Q : ℕ → ℕ) (n : �
       false n)) true = 0
     rw [PMF.apply_eq_zero_iff]
     intro hmem
-    simp only [lorGame, lorGameOn, leakyKeyGen, lorDistinguisherOn, lorAnyLeakAdversary,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    obtain ⟨fin, hfin, htrue⟩ := hmem
+    supp_cases hmem [lorGame, lorGameOn, leakyKeyGen, lorDistinguisherOn, lorAnyLeakAdversary,
+      PMF.pure_bind] with ⟨fin, hfin, htrue⟩
     have hnot := eval_lorRun_leaky_false k n (Q n) [] [] (by simp) fin hfin
     exact hnot (List.contains_iff_mem.mp htrue.symm)
   have hp0_succ : p0.succProbability = 0 := by simp [Game.succProbability, hp0]

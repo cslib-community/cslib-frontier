@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
+import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Compacted Last-Tail-Item Removal (`compRemoveLastTailItemGenProg`)
@@ -31,6 +33,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compRemoveTailReadGM1Prog : (CompParams × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((cp, metaBase), b) => do
@@ -151,10 +155,10 @@ private theorem compRemoveTailLocate_stages {metaBase itemBase U V w N m_cap b :
   intro gm td b_win n' t_del d_del d_last
   have htail := hslot.multi_tail hb_pos
   have hr_le_nt := r_le_ntails_of_tailBijection htail hb
-  have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-  have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+  have h0_lt : 0 < globalMetaLen N := by wram_omega [globalMetaLen]
+  have h1_lt : 1 < globalMetaLen N := by wram_omega [globalMetaLen]
   have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by unfold gmRIdx; omega
+  have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega [gmRIdx]
   have hr_del_lt : gm (gmRIdx b) - 1 < gm (gmRIdx b) := by dsimp only [gm]; omega
   have hptr_del_lt : gmTailPtrIdx N b (gm (gmRIdx b) - 1) < globalMetaLen N :=
     gmTailPtrIdx_lt hb_pos hb (lt_of_lt_of_le hr_del_lt (htail.r_le b hb))
@@ -340,14 +344,13 @@ private theorem realizesBounded_compRemoveTailReadGM1 :
     rcases d with ⟨⟨cp, metaBase⟩, b⟩
     dsimp only at *
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb⟩ := h
-    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
+    have h0_lt : 0 < globalMetaLen N := by wram_omega [globalMetaLen]
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
     try simp only [StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *)
-  all_goals try (
-    refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
-    simp only [cpN_mk]; unfold gmRIdx at hr_idx_lt; omega)
-  refine fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ?_
-  unfold gmRIdx at hr_idx_lt; omega
+  all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by
+    simp only [cpN_mk]
+    wram_omega [gmRIdx]⟩
+  exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega [gmRIdx])
 
 private def CompRemoveTailReadGM2Pre (w : ℕ) :
     ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.State → Prop
@@ -374,7 +377,7 @@ private theorem realizesBounded_compRemoveTailReadGM2 :
     try dsimp only at *
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb, hns_le, hr_pos, hr_le,
       hnt_pos⟩ := h
-    have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
+    have h1_lt : 1 < globalMetaLen N := by wram_omega [globalMetaLen]
     have hptr_lt : gmTailPtrBase N + (b * tailCapPerBucket N + (r_b - 1)) < globalMetaLen N :=
       gmTailPtrIdx_lt hb_pos hb (by omega)
     have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
@@ -383,12 +386,10 @@ private theorem realizesBounded_compRemoveTailReadGM2 :
     try rw [clientResult_readCompGMGenProg h1_lt] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
   all_goals try assumption
-  all_goals (
-    change Fits w _
-    first
-      | exact fits_const_of_offCompItems hfit_meta (by omega)
-      | exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by omega)
-      | exact Fits.of_le hU (by omega))
+  all_goals first
+    | exact fits_const_of_offCompItems hfit_meta (by omega)
+    | exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by omega)
+    | fits
 
 private def CompRemoveTailReadTDPre (w : ℕ) : (CompParams × ℕ) × (ℕ × ℕ) → Memory.State → Prop
   | ((cp, metaBase), (t_del, n')), s =>
@@ -561,13 +562,9 @@ private theorem validProg_compRemoveTailApply {w : ℕ}
   obtain ⟨hf1, hwsr_pre, hrm_pre⟩ := compRemoveTailApply_step_pres
     henv hb_pos hb htail hr_pos d_del d_last hbn_N hn'_max hdt_lt htd_lt
   dsimp only [compRemoveTailApplyProg]
-  refine validProg_bind
-    (validProg_copyCompItemGen ⟨m_cap, henv.compItemEnv, by omega, by omega⟩) ?_
-  refine validProg_bind
-    (validProg_copyCompItemGen
-      ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, by omega, by omega⟩) ?_
-  exact validProg_bind (validProg_winShrinkRightGen hwsr_pre)
-    (validProg_compRemoveTailGMOnlyGen hrm_pre)
+  valid_prog [validProg_winShrinkRightGen hwsr_pre, validProg_compRemoveTailGMOnlyGen hrm_pre]
+  · exact validProg_copyCompItemGen ⟨m_cap, henv.compItemEnv, by omega, by omega⟩
+  · exact validProg_copyCompItemGen ⟨m_cap, (henv.of_mem_eq hf1.ge).compItemEnv, hbn_cap, by omega⟩
 
 private theorem compRemoveTailApplyPre_of_lastTailPre
     {metaBase itemBase U V w N m_cap b : ℕ} {s_fix s : Memory.State}
@@ -628,9 +625,8 @@ theorem validProg_compRemoveLastTailItemGen {w : ℕ} {d : (CompParams × (ℕ �
   obtain ⟨U, V, N, m_cap, s_fix, rfl, henv, hb_pos, hcpl, hslot, hb, hr_pos, hm_cap⟩ := h
   obtain ⟨hloc_s, hloc_r, hloc_v⟩ := compRemoveTailLocate_spec henv hb_pos hcpl hslot hb hr_pos
   dsimp only [compRemoveLastTailItemGenProg]
-  refine validProg_bind hloc_v ?_
-  rw [hloc_s, hloc_r]
-  exact validProg_compRemoveTailApply
-    (compRemoveTailApplyPre_of_lastTailPre henv hb_pos hcpl hslot hb hr_pos hm_cap)
+  valid_prog [hloc_v, validProg_compRemoveTailApply
+      (compRemoveTailApplyPre_of_lastTailPre henv hb_pos hcpl hslot hb hr_pos hm_cap)]
+    with [hloc_s, hloc_r]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
