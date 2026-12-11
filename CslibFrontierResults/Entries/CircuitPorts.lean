@@ -111,12 +111,12 @@ register_result "tellegen-theorem" where
     weakening from a field of characteristic 0 to a division ring was made after r3, at its \
     request. \
     https://github.com/cslib-community/cslib-frontier/pull/14141#pullrequestreview-6297075956"
-  scope := "For a netlist (LinearCircuit.lean), any node potentials φ and any branch quantities \
-    j with values in a division ring (for example ℝ, ℂ or ZMod 2) that satisfy KCL at every non-ground node, \
-    Σ_b (φ_pos - φ_neg) j_b = 0. The book states it for branch voltages satisfying KVL and \
-    branch currents satisfying KCL in any lumped network; here KVL holds by construction \
-    (branch voltages are potential differences), nodes outside the netlist count as ground, and \
-    the two vectors may come from different solutions or be complex conjugates."
+  scope := "For a netlist (LinearCircuit.lean), any node potentials φ and any branch quantities j \
+    with values in a division ring (for example ℝ, ℂ or ZMod 2) that satisfy KCL at every \
+    non-ground node, Σ_b (φ_pos - φ_neg) j_b = 0. The book states it for branch voltages \
+    satisfying KVL and branch currents satisfying KCL in any lumped network; here KVL holds by \
+    construction (branch voltages are potential differences), nodes outside the netlist count as \
+    ground, and the two vectors may come from different solutions or be complex conjugates."
 
 register_result "rlc-complex-power-identity" where
   title := "Complex power of an RLC network: dissipated power and stored energies"
