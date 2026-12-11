@@ -151,3 +151,5 @@ https://github.com/lowRISC/opentitan, revision 5b9b68456fbfad3f23f837c9fe025561b
 (tools/hw/opentitan-aes/upstream/LICENSE). Patch stacks under tools/hw/opentitan-aes/patches/
 modify copies of them. The netlist data generated from them by tools/hw/opentitan-aes/generate.sh
 (CslibFrontierTests/AesWddl/) is a derived work of these files.
+The netlist data generated from them by tools/hw/opentitan-aes/masked/generate.sh
+(CslibFrontierTests/AesMasked/) is a derived work of these files.

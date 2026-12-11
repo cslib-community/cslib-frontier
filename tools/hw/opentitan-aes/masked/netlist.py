@@ -54,6 +54,11 @@ class Converter:
         dffs = sorted(((k, c) for k, c in cells.items() if c["type"] == "$_DFF_P_"),
                       key=lambda kc: kc[1]["connections"]["Q"][0])
         clocks = {c["connections"]["C"][0] for _, c in dffs}
+        if len(clocks) > 1:
+            raise SystemExit("more than one clock")
+        for name, port in self.module["ports"].items():
+            if port["direction"] not in ("input", "output"):
+                raise SystemExit("unsupported port direction %s of %s" % (port["direction"], name))
         self.ports = []
         n = 0
         for name, port in self.module["ports"].items():
@@ -100,16 +105,20 @@ class Converter:
             return h[1]
         if self.inputs == 0:
             raise SystemExit("a constant is needed but the netlist has no input")
+        # a constant is `xor`/`xnor` of input 0 with itself: its value is constant, and its
+        # certified support (input 0) only over-approximates, which is the safe direction
         if h[1] not in self.const_gate:
             self.const_gate[h[1]] = self.emit("xnor" if h[1] else "xor", [0, 0])[1]
         return self.const_gate[h[1]]
 
     def resolve(self, bit):
         stack = [bit]
+        pending = set()  # nets on the current path: seeing one again is a combinational loop
         while stack:
             b = stack[-1]
             if b in self.num:
                 stack.pop()
+                pending.discard(b)
                 continue
             if isinstance(b, str):
                 if b not in ("0", "1"):
@@ -123,9 +132,13 @@ class Converter:
             ins = [c["connections"][k][0] for k in ("A", "B") if k in c["connections"]]
             todo = [i for i in ins if i not in self.num]
             if todo:
+                if b in pending:
+                    raise SystemExit("combinational loop through net %r" % (b,))
+                pending.add(b)
                 stack.extend(todo)
                 continue
             stack.pop()
+            pending.discard(b)
             self.num[b] = self.cell(c["type"], [self.num[i] for i in ins])
         return self.num[bit]
 
@@ -201,6 +214,19 @@ def register_lines(regs, first):
     return lines
 
 
+def wrap_terms(start, terms, width=100):
+    """`start` followed by `terms` joined by `++`, broken into lines of at most `width` columns."""
+    lines, cur = [], start + terms[0]
+    for x in terms[1:]:
+        if len(cur) + len(" ++ " + x) > width:
+            lines.append(cur + " ++")
+            cur = "    " + x
+        else:
+            cur += " ++ " + x
+    lines.append(cur)
+    return lines
+
+
 def lean_name_ok(s):
     return re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", s) is not None
 
@@ -250,7 +276,8 @@ def main():
         cur += piece + " "
     lines.append(cur.rstrip())
     L += lines
-    L += ["  gates := " + " ++ ".join("%sGates%d" % (name, j) for j in range(len(chunks))), "",
+    L += wrap_terms("  gates := ", ["%sGates%d" % (name, j) for j in range(len(chunks))])
+    L += ["",
           "/-- The netlist is well formed: the gates are in topological order. -/",
           "theorem %s_wellFormed : %s.WellFormed = true := by" % (name, name),
           "  decide +kernel", "",
@@ -259,7 +286,11 @@ def main():
           "    %s.inputs = %d ∧ %s.regs = %d ∧ %s.gates.length = %d := by"
           % (name, conv.inputs, name, len(conv.dffs), name, len(conv.gates)),
           "  decide +kernel", "", "end %s" % namespace, ""]
-    Path(outf).write_text("\n".join(L))
+    text = "\n".join(L)
+    for line in text.split("\n"):
+        if len(line) > 100:
+            raise SystemExit("generated line too long: " + line[:60])
+    Path(outf).write_text(text)
     print("inputs %d, flip-flops %d, gates %d, chunks %d"
           % (conv.inputs, len(conv.dffs), len(conv.gates), len(chunks)))
 
