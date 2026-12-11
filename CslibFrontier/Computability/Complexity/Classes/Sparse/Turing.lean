@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ListOracle
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Sparse Turing-hard sets
@@ -82,14 +83,11 @@ theorem exists_length_encList_shortMembers_le (hS : S ∈ SPARSE encBits) :
   obtain ⟨c, d, hcensus⟩ := exists_length_shortMembers_le hS
   refine ⟨2 * c, d + 1, fun n => ?_⟩
   have hsum : ((shortMembers S n).map fun w => 2 * (encBits w).length + 1).sum ≤
-      (shortMembers S n).length * (2 * n + 1) := by
-    simpa only [List.length_map, smul_eq_mul] using
-      List.sum_le_length_nsmul ((shortMembers S n).map fun w => 2 * (encBits w).length + 1)
-        (2 * n + 1) fun _ hx => by
-          obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hx
-          have := (mem_shortMembers.mp hw).2
-          simp only [encBits_apply]
-          omega
+      (shortMembers S n).length * (2 * n + 1) :=
+    List.sum_map_le_length_mul fun w hw => by
+      have := (mem_shortMembers.mp hw).2
+      simp only [encBits_apply]
+      omega
   rw [length_encList]
   calc _ ≤ (shortMembers S n).length * (2 * n + 1) := hsum
     _ ≤ c * (n + 1) ^ d * (2 * (n + 1)) := Nat.mul_le_mul (hcensus n) (by omega)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Network
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
@@ -157,8 +158,7 @@ private theorem one_add_two_mul_sum_cos (n : ℕ) (m : ℤ) :
     have hreal : (m : ℝ) = ((2 * n + 1 : ℕ) : ℝ) * q := by
       have hπ := Real.pi_pos.ne'
       field_simp at hq
-      push_cast at hq ⊢
-      linarith
+      cast_linarith
     exact_mod_cast hreal
 
 /-- **The Fourier fit is an exact fit**, for every odd `p`. [MAISA6, Lemma 4.2] states this

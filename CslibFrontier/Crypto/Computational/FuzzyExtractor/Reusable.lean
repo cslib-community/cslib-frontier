@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
 
@@ -422,10 +424,9 @@ theorem setupCorrect_commonMatrixFuzzyExtractor_of_decoderCorrectWithError
       (commonMatrixFuzzyExtractor m k l q decode) t δ := by
   intro w w' hdis
   rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub] at hdis
-  rw [← ENNReal.coe_le_coe]
-  simp only [pmf_norm, Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    setupReproduceGame, FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck,
-    commonMatrixFuzzyExtractor, ProbComp.eval_uniform, add_sub_assoc]
+  rw [Game.failProbability_le_iff_apply_false_le]
+  simp only [pmf_norm, setupReproduceGame, FuzzyExtractor.reproduceGame,
+    FuzzyExtractor.reproduceCheck, commonMatrixFuzzyExtractor, ProbComp.eval_uniform, add_sub_assoc]
   pmf_hoist (PMF.uniformOfFintype (Fin (k + l) → ZMod q))
   refine PMF.bind_apply_le_on_support _ fun s _ => ?_
   exact uniform_bind_decode_bind_apply_false_le_of_failProbability_le decode s (w - w') _
@@ -460,10 +461,8 @@ private theorem eval_commonMatrix_query_eq
       return (A.mulVec s + w) + A.mulVec s' + clampShift t δ) := by
   simp only [weakReuseOracle, commonMatrixFuzzyExtractor, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  rw [← Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft s)]
-  congr 1 with s' : 1
+  relabel_uniform ← (fun s' => s + s') with s'
   congr 1
-  change A.mulVec (s + s') + (w + clampShift t δ) = A.mulVec s + w + A.mulVec s' + clampShift t δ
   rw [Matrix.mulVec_add]
   abel
 
@@ -621,12 +620,10 @@ theorem isQueryBounded_commonMatrixStrongAttack
     (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q)))
     (A : Matrix (Fin m) (Fin (k + l)) (ZMod q)) (cStar : Fin m → ZMod q) :
-    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 := by
-  simpa [commonMatrixStrongAttack] using
-    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
-      (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 :=
+  (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
+    (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind_zero_right fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- Decoder-relative step for the Section 3.3 attack ([AponChoEldefrawyKatz2017], p. 10):
 relative to a caller-supplied decoder that fails with probability at most `δ` on error `0` over a
@@ -643,12 +640,11 @@ theorem failProbability_strongReuseRealGame_commonMatrixStrongAttack_le
     Game.failProbability (strongReuseRealGame
       (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
       (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) ≤ δ := by
-  rw [← ENNReal.coe_le_coe]
-  simp only [pmf_norm, Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    strongReuseRealGame, Game.withSetup, strongReuseRealExperiment, commonMatrixFuzzyExtractor,
-    commonMatrixStrongAttack, strongReuseOracle, ProbOracleComp.run_bind, ProbOracleComp.run_query,
-    ProbOracleComp.run_sample, ProbOracleComp.run_pure, clampShift_zero, add_zero,
-    ProbComp.eval_uniform]
+  rw [Game.failProbability_le_iff_apply_false_le]
+  simp only [pmf_norm, strongReuseRealGame, Game.withSetup, strongReuseRealExperiment,
+    commonMatrixFuzzyExtractor, commonMatrixStrongAttack, strongReuseOracle,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
+    ProbOracleComp.run_pure, clampShift_zero, add_zero, ProbComp.eval_uniform]
   pmf_hoist W
   refine PMF.bind_apply_le_on_support _ fun w _ => ?_
   pmf_hoist (PMF.uniformOfFintype (Fin (k + l) → ZMod q))

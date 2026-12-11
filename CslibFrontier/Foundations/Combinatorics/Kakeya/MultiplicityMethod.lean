@@ -15,12 +15,15 @@ public import Mathlib.Data.Finsupp.Antidiagonal
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -522,13 +525,9 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
     ((MvPolynomial.monomial β r).restrictAffineLine a v).coeff k =
       if β.sum (fun _ c => c) = k then MvPolynomial.eval v (MvPolynomial.monomial β r) else 0 := by
   classical
-  have hlin_deg : ∀ i : σ, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X).natDegree ≤ 1 :=
-    fun i => (Polynomial.natDegree_add_le _ _).trans
-      (max_le (Polynomial.natDegree_C (a i) ▸ Nat.zero_le 1)
-        (Polynomial.natDegree_mul_le.trans
-          ((by rw [Polynomial.natDegree_C, zero_add] :
-              (Polynomial.C (v i)).natDegree + (Polynomial.X : Polynomial R).natDegree =
-                (Polynomial.X : Polynomial R).natDegree).trans_le Polynomial.natDegree_X_le)))
+  have hlin_deg (i : σ) :
+      (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X).natDegree ≤ 1 := by
+    nat_degree
   by_cases heq : β.sum (fun _ c => c) = k
   · rw [ite_eq_left heq, MvPolynomial.restrictAffineLine, MvPolynomial.affineLineHom,
       MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod, MvPolynomial.aeval_C,
@@ -543,9 +542,7 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
       | zero => simp
       | succ d ih =>
         have hdeg_d : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ d).natDegree ≤
-            d :=
-          Polynomial.natDegree_pow_le.trans
-            (by simpa only [mul_one] using Nat.mul_le_mul_left d (hlin_deg i))
+            d := by nat_degree
         rw [pow_succ, Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg_d (hlin_deg i), ih, pow_succ]
         congr 1
         rw [Polynomial.coeff_add, Polynomial.coeff_C, ite_eq_right (by omega : 1 ≠ 0),
@@ -560,14 +557,9 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
       | insert i s hi ihs =>
         rw [Finset.prod_insert hi, Finset.sum_insert hi]
         have hle_i : ((Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^ β i).natDegree ≤
-            β i :=
-          Polynomial.natDegree_pow_le.trans
-            (by simpa only [mul_one] using Nat.mul_le_mul_left (β i) (hlin_deg i))
+            β i := by nat_degree
         have hle_s : (∏ j ∈ s, (Polynomial.C (a j) + Polynomial.C (v j) * Polynomial.X) ^
-            β j).natDegree ≤ ∑ j ∈ s, β j :=
-          (Polynomial.natDegree_prod_le s _).trans (Finset.sum_le_sum fun j _ =>
-            Polynomial.natDegree_pow_le.trans
-              (by simpa only [mul_one] using Nat.mul_le_mul_left (β j) (hlin_deg j)))
+            β j).natDegree ≤ ∑ j ∈ s, β j := by nat_degree
         rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hle_i hle_s, ihs, Finset.prod_insert hi]
     rw [← heq]
     change (∏ i ∈ β.support, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^
@@ -761,18 +753,6 @@ theorem vanishingMult_le_rootMultiplicity_aeval {σ R : Type*} [CommRing R]
   rw [Polynomial.le_rootMultiplicity_iff hC]
   exact pow_X_sub_C_dvd_aeval_of_vanishesToOrder P C t₀
     (vanishesToOrder_vanishingMult P (fun i => (C i).eval t₀))
-
-private theorem sum_rootMultiplicity_le_natDegree {R : Type*} [CommRing R] [IsDomain R]
-    (p : Polynomial R) (S : Finset R) :
-    ∑ t ∈ S, p.rootMultiplicity t ≤ p.natDegree := by
-  classical
-  simp only [← Polynomial.count_roots]
-  calc
-    ∑ t ∈ S, p.roots.count t ≤ ∑ t ∈ S ∪ p.roots.toFinset, p.roots.count t :=
-      Finset.sum_le_sum_of_subset Finset.subset_union_left
-    _ = p.roots.card := Multiset.sum_count_eq_card fun t ht =>
-      Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ht)
-    _ ≤ p.natDegree := Polynomial.card_roots' p
 
 end VanishingMult
 
@@ -968,7 +948,7 @@ private theorem sum_vanishingMult_piFinset_one_le {R : Type*} [CommRing R] [IsDo
         ≤ ∑ t ∈ S, p.rootMultiplicity t := Finset.sum_le_sum fun t _ => by
       simpa only [Polynomial.eval_X] using
         vanishingMult_le_rootMultiplicity_aeval P (fun _ : Fin 1 => Polynomial.X) t hp_ne
-    _ ≤ p.natDegree := sum_rootMultiplicity_le_natDegree p S
+    _ ≤ p.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree p S
     _ ≤ P.totalDegree := hdeg
 
 private theorem sum_piFinset_snoc_split {R : Type*} {m : ℕ} (S : Finset R)
@@ -1063,7 +1043,7 @@ private theorem sum_vanishingMult_fiber_le {R : Type*} [CommRing R] [IsDomain R]
     _ = S.card * vanishingMult P_lead a' + ∑ b ∈ S, g.rootMultiplicity b := by
       rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul]
     _ ≤ S.card * vanishingMult P_lead a' + dn :=
-      Nat.add_le_add_left ((sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
+      Nat.add_le_add_left ((Polynomial.sum_rootMultiplicity_le_natDegree g S).trans hg_deg) _
 
 /-- **Extended Schwartz–Zippel lemma with multiplicities** ([DvirKoppartySarafSudan2013];
 extending [Schwartz1980] and [Zippel1979]): over any integral domain `R`, the sum of vanishing
@@ -1321,62 +1301,74 @@ private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype
           = ∑ _t : F, (m - α.sum (fun _ k => k)) := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
       _ ≤ ∑ t : F, g.rootMultiplicity t := Finset.sum_le_sum fun t _ => hroot t
-      _ ≤ g.natDegree := sum_rootMultiplicity_le_natDegree g Finset.univ
+      _ ≤ g.natDegree := Polynomial.sum_rootMultiplicity_le_natDegree g Finset.univ
   have hg_deg : g.natDegree ≤ d - α.sum (fun _ k => k) :=
     (MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans
       ((totalDegree_mvHasseDeriv_le α P).trans (Nat.sub_le_sub_right hP_deg _))
   have hstrict := hd_line (α.sum (fun _ k => k)) hα
   omega
 
-private theorem kakeya_deg_ge_contradiction {F : Type*} [Field F] [Fintype F] {n d ℓ : ℕ}
-    (hn : 1 ≤ n) (hd_lt_lq : d < ℓ * Fintype.card F) {P : MvPolynomial (Fin n) F}
-    (hP_ne : P ≠ 0) (hP_deg : P.totalDegree ≤ d) (hℓD : ℓ ≤ P.totalDegree)
-    (hline_zero : ∀ α : Fin n →₀ ℕ, α.sum (fun _ k => k) < ℓ →
-      ∀ v : Fin n → F, v ≠ 0 → ∃ a : Fin n → F, (mvHasseDeriv α P).restrictAffineLine a v = 0) :
+/-- **Homogeneous-component vanishing contradiction**: a nonzero polynomial `P` of total degree
+`< r * |F|` in `n ≥ 1` variables cannot have every Hasse derivative of order `< r` (and `≤ deg P`)
+of its top homogeneous component vanish on `Fⁿ \ {0}`. -/
+theorem false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero
+    {F : Type*} [Field F] [Fintype F] {n r : ℕ}
+    (hn : 1 ≤ n) {P : MvPolynomial (Fin n) F} (hP_ne : P ≠ 0)
+    (hP_deg : P.totalDegree < r * Fintype.card F)
+    (hvan : ∀ α : Fin n →₀ ℕ, α.sum (fun _ k => k) < r → α.sum (fun _ k => k) ≤ P.totalDegree →
+      ∀ v : Fin n → F, v ≠ 0 →
+        (mvHasseDeriv α (MvPolynomial.homogeneousComponent P.totalDegree P)).eval v = 0) :
     False := by
   classical
   set q := Fintype.card F
   have hq : 2 ≤ q := Fintype.one_lt_card
   set D := P.totalDegree
   set PD := MvPolynomial.homogeneousComponent D P
+  have hPD_hom : PD.IsHomogeneous D := MvPolynomial.homogeneousComponent_isHomogeneous D P
   have hPD_ne : PD ≠ 0 := homogeneousComponent_totalDegree_ne_zero hP_ne
-  have hPD_deg : PD.totalDegree ≤ D :=
-    (MvPolynomial.homogeneousComponent_isHomogeneous D P).totalDegree_le
-  have hPD_van : ∀ v : Fin n → F, VanishesToOrder PD v ℓ := by
-    intro v α hα
-    by_cases hv : v = 0
-    · subst hv
-      have hhom_deg : (mvHasseDeriv α PD).IsHomogeneous (D - α.sum (fun _ k => k)) := by
-        rw [← homogeneousComponent_mvHasseDeriv α P (hα.le.trans hℓD)]
-        exact MvPolynomial.homogeneousComponent_isHomogeneous _ _
-      rw [MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq]
-      by_contra hne
-      have h0deg := hhom_deg hne
-      rw [Finsupp.weight_apply] at h0deg
-      simp only [Finsupp.sum_zero_index] at h0deg
-      omega
-    · obtain ⟨a, ha⟩ := hline_zero α hα v hv
-      have hcoeff := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a v
-        (totalDegree_mvHasseDeriv_le α P)
-      rw [ha, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P (hα.le.trans hℓD)]
-        at hcoeff
-      exact hcoeff.symm
-  have hsum_ge : ℓ * q ^ n ≤
-      ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), vanishingMult PD v := by
-    calc
-      ℓ * q ^ n = ∑ _v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), ℓ := by
-        rw [Finset.sum_const, Fintype.card_piFinset_const, Finset.card_univ, smul_eq_mul, mul_comm]
-      _ ≤ ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)),
-            vanishingMult PD v :=
-        Finset.sum_le_sum fun v _ => (le_vanishingMult_iff hPD_ne v ℓ).mpr (hPD_van v)
-  have hsz := sum_vanishingMult_piFinset_le hn hPD_ne (Finset.univ : Finset F)
-  rw [Finset.card_univ] at hsz
-  have hle_pow : ℓ * q ^ n ≤ d * q ^ (n - 1) :=
-    hsum_ge.trans (hsz.trans (Nat.mul_le_mul_right _ (hPD_deg.trans hP_deg)))
-  have hqn : q ^ n = q * q ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
-  rw [hqn, ← mul_assoc] at hle_pow
-  have hle_final : ℓ * q ≤ d := Nat.le_of_mul_le_mul_right hle_pow (pow_pos (by omega) _)
-  omega
+  by_cases hD : D < r
+  · obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr hPD_ne
+    have hα_deg : α.sum (fun _ k => k) = D := by
+      have hw := hPD_hom (MvPolynomial.mem_support_iff.mp hα_mem)
+      rw [Finsupp.weight_apply] at hw
+      simpa only [Pi.one_apply, smul_eq_mul, mul_one] using hw
+    have hv₀ : (fun _ : Fin n => (1 : F)) ≠ 0 := fun h0 =>
+      one_ne_zero (congrFun h0 ⟨0, by omega⟩)
+    have h0 := hvan α (hα_deg ▸ hD) hα_deg.le (fun _ => 1) hv₀
+    rw [mvHasseDeriv_homogeneous_eq_C hPD_hom hα_deg, MvPolynomial.eval_C] at h0
+    exact MvPolynomial.mem_support_iff.mp hα_mem h0
+  · have hrD : r ≤ D := Nat.le_of_not_lt hD
+    have hPD_van : ∀ v : Fin n → F, VanishesToOrder PD v r := by
+      intro v α hα
+      by_cases hv : v = 0
+      · subst hv
+        have hhom_deg : (mvHasseDeriv α PD).IsHomogeneous (D - α.sum (fun _ k => k)) := by
+          rw [← homogeneousComponent_mvHasseDeriv α P (hα.le.trans hrD)]
+          exact MvPolynomial.homogeneousComponent_isHomogeneous _ _
+        rw [MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq]
+        by_contra hne
+        have h0deg := hhom_deg hne
+        rw [Finsupp.weight_apply] at h0deg
+        simp only [Finsupp.sum_zero_index] at h0deg
+        omega
+      · exact hvan α hα (hα.le.trans hrD) v hv
+    have hsum_ge : r * q ^ n ≤
+        ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), vanishingMult PD v := by
+      calc
+        r * q ^ n = ∑ _v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), r := by
+          rw [Finset.sum_const, Fintype.card_piFinset_const, Finset.card_univ, smul_eq_mul,
+            mul_comm]
+        _ ≤ ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)),
+              vanishingMult PD v :=
+          Finset.sum_le_sum fun v _ => (le_vanishingMult_iff hPD_ne v r).mpr (hPD_van v)
+    have hsz := sum_vanishingMult_piFinset_le hn hPD_ne (Finset.univ : Finset F)
+    rw [Finset.card_univ] at hsz
+    have hle_pow : r * q ^ n ≤ D * q ^ (n - 1) :=
+      hsum_ge.trans (hsz.trans (Nat.mul_le_mul_right _ hPD_hom.totalDegree_le))
+    have hqn : q ^ n = q * q ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
+    rw [hqn, ← mul_assoc] at hle_pow
+    have hle_final : r * q ≤ D := Nat.le_of_mul_le_mul_right hle_pow (pow_pos (by omega) _)
+    omega
 
 /-- Exact finite-multiplicity Kakeya bound (recovering [Dvir2009] at `m = ℓ = 1` and feeding the
 sharp bound of [DvirKoppartySarafSudan2013] as `m, ℓ → ∞`). -/
@@ -1414,70 +1406,32 @@ theorem card_kakeya_mul_choose_ge {F : Type*} [Field F] [Fintype F] {n m ℓ : �
   by_contra hlt
   push Not at hlt
   obtain ⟨P, hP_ne, hP_deg, hP_van⟩ := exists_ne_zero_forall_vanishesToOrder hn K hlt
-  have hline_zero : ∀ α : Fin n →₀ ℕ, α.sum (fun _ k => k) < ℓ →
-      ∀ v : Fin n → F, v ≠ 0 → ∃ a : Fin n → F, (mvHasseDeriv α P).restrictAffineLine a v = 0 :=
-    fun _ hα _ hv => kakeya_restrictAffineLine_eq_zero hK hP_deg hP_van hd_line hα hv
-  by_cases hD : P.totalDegree < ℓ
-  · set PD := MvPolynomial.homogeneousComponent P.totalDegree P
-    have hPD_hom : PD.IsHomogeneous P.totalDegree :=
-      MvPolynomial.homogeneousComponent_isHomogeneous P.totalDegree P
-    obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr
-      (homogeneousComponent_totalDegree_ne_zero hP_ne)
-    have hα_deg : α.sum (fun _ k => k) = P.totalDegree := by
-      have hw := hPD_hom (MvPolynomial.mem_support_iff.mp hα_mem)
-      rw [Finsupp.weight_apply] at hw
-      simpa only [Pi.one_apply, smul_eq_mul, mul_one] using hw
-    have hv₀ : (fun _ : Fin n => (1 : F)) ≠ 0 := fun h0 =>
-      one_ne_zero (congrFun h0 ⟨0, by omega⟩)
-    obtain ⟨a, ha⟩ := hline_zero α (hα_deg ▸ hD) (fun _ => 1) hv₀
-    have hcoeff0 := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a
-      (fun _ => 1) ((totalDegree_mvHasseDeriv_le α P).trans (by rw [hα_deg, tsub_self]))
-    have hhom0 : MvPolynomial.homogeneousComponent 0 (mvHasseDeriv α P) = mvHasseDeriv α PD := by
-      have h := homogeneousComponent_mvHasseDeriv α P hα_deg.le
-      rwa [hα_deg, tsub_self] at h
-    rw [ha, Polynomial.coeff_zero, hhom0, mvHasseDeriv_homogeneous_eq_C hPD_hom hα_deg,
-      MvPolynomial.eval_C] at hcoeff0
-    exact MvPolynomial.mem_support_iff.mp hα_mem hcoeff0.symm
-  · exact kakeya_deg_ge_contradiction hn hd_lt_lq hP_ne hP_deg (Nat.le_of_not_lt hD) hline_zero
-
-private theorem choose_add_mul_factorial_eq_prod (A n : ℕ) :
-    Nat.choose (A + n) n * n.factorial = ∏ j ∈ Finset.range n, (A + 1 + j) := by
-  rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_prod_range,
-    ← Finset.prod_range_reflect (fun j => A + 1 + j) n]
-  refine Finset.prod_congr rfl fun j hj => ?_
-  have hj' := Finset.mem_range.mp hj
-  omega
-
-private theorem pow_le_choose_add_mul_factorial (A n : ℕ) :
-    A ^ n ≤ Nat.choose (A + n) n * n.factorial := by
-  rw [choose_add_mul_factorial_eq_prod]
-  calc
-    A ^ n = ∏ _j ∈ Finset.range n, A := by rw [Finset.prod_const, Finset.card_range]
-    _ ≤ ∏ j ∈ Finset.range n, (A + 1 + j) := Finset.prod_le_prod fun j _ => by omega
-
-private theorem choose_add_mul_factorial_le_pow (A n : ℕ) :
-    Nat.choose (A + n) n * n.factorial ≤ (A + n) ^ n := by
-  rw [choose_add_mul_factorial_eq_prod]
-  calc
-    ∏ j ∈ Finset.range n, (A + 1 + j) ≤ ∏ _j ∈ Finset.range n, (A + n) :=
-      Finset.prod_le_prod fun j hj => by
-        have := Finset.mem_range.mp hj
-        omega
-    _ = (A + n) ^ n := by rw [Finset.prod_const, Finset.card_range]
+  refine false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero hn hP_ne
+    (hP_deg.trans_lt hd_lt_lq) fun α hα hαD v hv => ?_
+  obtain ⟨a, ha⟩ := kakeya_restrictAffineLine_eq_zero hK hP_deg hP_van hd_line hα hv
+  have hcoeff := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a v
+    (totalDegree_mvHasseDeriv_le α P)
+  rw [ha, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
+  exact hcoeff.symm
 
 private theorem pow_le_card_mul_pow_of_choose_le {K d m n : ℕ} (hm : 1 ≤ m)
     (h : Nat.choose (d + n) n ≤ K * Nat.choose (m + n - 1) n) :
     d ^ n ≤ K * (m + n) ^ n := by
-  have hmul : Nat.choose (d + n) n * n.factorial ≤ K * (Nat.choose (m + n - 1) n * n.factorial) :=
-    (mul_assoc K _ _).symm ▸ Nat.mul_le_mul_right n.factorial h
-  have hrew : m + n - 1 = (m - 1) + n := by omega
+  have hmul : n.factorial * Nat.choose (d + n) n ≤
+      K * (n.factorial * Nat.choose (m + n - 1) n) := by
+    rw [← mul_left_comm]
+    exact Nat.mul_le_mul_left n.factorial h
+  have hrhs : n.factorial * Nat.choose (m + n - 1) n ≤ (m + n - 1) ^ n := by
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose']
+    simpa only [Nat.sub_add_cancel hm, Nat.sub_add_comm hm] using
+      Nat.ascFactorial_le_pow_add (m - 1) n
   calc
-    d ^ n ≤ Nat.choose (d + n) n * n.factorial := pow_le_choose_add_mul_factorial d n
-    _ ≤ K * (Nat.choose (m + n - 1) n * n.factorial) := hmul
-    _ ≤ K * (m - 1 + n) ^ n := by
-      rw [hrew]
-      exact Nat.mul_le_mul_left _ (choose_add_mul_factorial_le_pow (m - 1) n)
-    _ ≤ K * (m + n) ^ n := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) n)
+    d ^ n ≤ (d + 1) ^ n := Nat.pow_le_pow_left (Nat.le_succ d) n
+    _ ≤ (d + 1).ascFactorial n := Nat.pow_succ_le_ascFactorial (d + 1) n
+    _ = n.factorial * Nat.choose (d + n) n := Nat.ascFactorial_eq_factorial_mul_choose d n
+    _ ≤ K * (n.factorial * Nat.choose (m + n - 1) n) := hmul
+    _ ≤ K * (m + n - 1) ^ n := Nat.mul_le_mul_left _ hrhs
+    _ ≤ K * (m + n) ^ n := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.sub_le _ 1) n)
 
 private theorem dkss_min_eq {k q : ℕ} (hk : 1 ≤ k) (hq : 2 ≤ q) :
     min (k * q * q) (k * (2 * q - 1) * q - (k * q - 1) * (q - 1)) = k * q ^ 2 := by
@@ -1500,22 +1454,19 @@ private theorem card_kakeya_ge_dkss_step {F : Type*} [Field F] [Fintype F] {n : 
   have hbound := card_kakeya_mul_choose_ge hn hℓk
     (Nat.mul_le_mul_left k (show q ≤ 2 * q - 1 by omega)) hK
   rw [dkss_min_eq hk hq] at hbound
-  have hmul_fac : Nat.choose (k * q ^ 2 - 1 + n) n * n.factorial ≤
-      K.card * (Nat.choose (mk + n - 1) n * n.factorial) :=
-    (mul_assoc K.card _ _).symm ▸ Nat.mul_le_mul_right n.factorial hbound
-  have hlhs_tight : (k * q ^ 2) ^ n ≤ Nat.choose (k * q ^ 2 - 1 + n) n * n.factorial := by
-    rw [choose_add_mul_factorial_eq_prod]
-    calc
-      (k * q ^ 2) ^ n = ∏ _j ∈ Finset.range n, (k * q ^ 2) := by
-        rw [Finset.prod_const, Finset.card_range]
-      _ ≤ ∏ j ∈ Finset.range n, (k * q ^ 2 - 1 + 1 + j) :=
-        Finset.prod_le_prod fun j _ => by
-          have hk1 : 1 ≤ k * q ^ 2 := by nlinarith
-          omega
+  have hmul_fac : n.factorial * Nat.choose (k * q ^ 2 - 1 + n) n ≤
+      K.card * (n.factorial * Nat.choose (mk + n - 1) n) := by
+    rw [← mul_left_comm]
+    exact Nat.mul_le_mul_left n.factorial hbound
+  have hk1 : 1 ≤ k * q ^ 2 := by nlinarith
+  have hlhs_tight : (k * q ^ 2) ^ n ≤ n.factorial * Nat.choose (k * q ^ 2 - 1 + n) n := by
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose, Nat.sub_add_cancel hk1]
+    exact Nat.pow_succ_le_ascFactorial (k * q ^ 2) n
   have hmk_pos : 1 ≤ mk := Nat.mul_pos hk (by omega)
-  have hrhs_pow : Nat.choose (mk + n - 1) n * n.factorial ≤ (mk + n - 1) ^ n := by
-    rw [show mk + n - 1 = (mk - 1) + n by omega]
-    exact choose_add_mul_factorial_le_pow (mk - 1) n
+  have hrhs_pow : n.factorial * Nat.choose (mk + n - 1) n ≤ (mk + n - 1) ^ n := by
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose']
+    simpa only [Nat.sub_add_cancel hmk_pos, Nat.sub_add_comm hmk_pos] using
+      Nat.ascFactorial_le_pow_add (mk - 1) n
   have hnat_tight : (k * q ^ 2) ^ n ≤ K.card * (mk + n) ^ n :=
     hlhs_tight.trans (hmul_fac.trans (Nat.mul_le_mul_left _
       (hrhs_pow.trans (Nat.pow_le_pow_left (by omega) n))))
@@ -1855,12 +1806,8 @@ private theorem DirectedLineFamily.card_plane_union_quad {F : Type*} [Field F] [
       fun w hw => hS (Finset.mem_insert_of_mem hw)
     rw [Finset.card_insert_of_notMem hu_not] at hS_le ⊢
     have hlu_card : (L.line u \ L.line v₀).card = q - 1 := by
-      have hinter1 : (L.line u ∩ L.line v₀).card = 1 :=
-        le_antisymm (L.card_line_inter_le_one hu_spec.left hv₀ hu_spec.right.left)
-          (Finset.card_pos.mpr hu_spec.right.right)
-      have hsdiff := Finset.card_sdiff_add_card_inter (L.line u) (L.line v₀)
-      rw [L.card_line hu_spec.left, hinter1] at hsdiff
-      omega
+      finset_card [L.line u, L.line v₀, L.card_line hu_spec.left,
+        L.card_line_inter_le_one hu_spec.left hv₀ hu_spec.right.left]
     have hinter_U :
         ((L.line u \ L.line v₀) ∩ S.biUnion (fun w => L.line w \ L.line v₀)).card ≤ S.card := by
       have hsub_bi : (L.line u \ L.line v₀) ∩ S.biUnion (fun w => L.line w \ L.line v₀) ⊆
@@ -1881,10 +1828,7 @@ private theorem DirectedLineFamily.card_plane_union_quad {F : Type*} [Field F] [
     have hunion_card : (S.biUnion (fun w => L.line w \ L.line v₀)).card + (q - 1 - S.card) ≤
         ((insert u S).biUnion (fun w => L.line w \ L.line v₀)).card := by
       rw [Finset.biUnion_insert]
-      have hcu := Finset.card_union_add_card_inter (L.line u \ L.line v₀)
-        (S.biUnion (fun w => L.line w \ L.line v₀))
-      rw [hlu_card] at hcu
-      omega
+      finset_card [L.line u \ L.line v₀, S.biUnion (fun w => L.line w \ L.line v₀)]
     have hih := ih hS_sub (by omega)
     have halg : (S.card + 1) * (2 * q - 1 - (S.card + 1)) =
         S.card * (2 * q - 1 - S.card) + 2 * (q - 1 - S.card) := by
@@ -2022,13 +1966,11 @@ theorem eval_lagrangeCurveMerger_node {F : Type*} [Field F] {n r : ℕ}
 theorem natDegree_lagrangeCurvePoly_le {F : Type*} [Field F] {n r : ℕ}
     (α : Fin r ↪ F) (x : Fin r → Fin n → F) (j : Fin n) :
     (lagrangeCurvePoly α x j).natDegree ≤ r - 1 := by
-  by_cases h0 : lagrangeCurvePoly α x j = 0
-  · simp [h0]
-  · have hlt := Lagrange.degree_interpolate_lt (s := (Finset.univ : Finset (Fin r)))
-      (fun i => x i j) (Set.injOn_of_injective α.injective)
-    rw [Finset.card_univ, Fintype.card_fin] at hlt
-    have := (Polynomial.natDegree_lt_iff_degree_lt h0).mpr hlt
-    omega
+  unfold lagrangeCurvePoly
+  have hlt := Lagrange.degree_interpolate_lt (s := (Finset.univ : Finset (Fin r)))
+    (fun i => x i j) (Set.injOn_of_injective α.injective)
+  rw [Finset.card_univ, Fintype.card_fin] at hlt
+  nat_degree
 
 private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {n r m ℓ d : ℕ} (hr : 2 ≤ r) (α : Fin r ↪ F) (i₀ : Fin r)
@@ -2063,7 +2005,7 @@ private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [Dec
       have hsum_le : (m - β.sum (fun _ c => c)) * Kx.card ≤ g.natDegree :=
         (by rw [Finset.sum_const, smul_eq_mul, mul_comm] :
             (m - β.sum (fun _ c => c)) * Kx.card = ∑ _y ∈ Kx, (m - β.sum (fun _ c => c))).trans_le
-          ((Finset.sum_le_sum hroot).trans (sum_rootMultiplicity_le_natDegree g Kx))
+          ((Finset.sum_le_sum hroot).trans (Polynomial.sum_rootMultiplicity_le_natDegree g Kx))
       have hg_deg : g.natDegree ≤ (d - β.sum (fun _ c => c)) * (r - 1) :=
         (MvPolynomial.natDegree_aeval_le_mul (fun j => natDegree_lagrangeCurvePoly_le α x j)
           (mvHasseDeriv β P)).trans (Nat.mul_le_mul_right (r - 1)
@@ -2324,11 +2266,8 @@ theorem card_badSeeds_affineCurveMerger_le {K F : Type*} [CommRing K] [Fintype K
     simp only [polyOf, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
       Algebra.smul_def, lagrangeCurveMerger]
   have hpoly_deg : ∀ c, (polyOf c).natDegree ≤ r - 1 := fun c => by
-    refine (Polynomial.natDegree_sum_le _ _).trans ?_
-    rw [Finset.fold_max_le]
-    refine ⟨Nat.zero_le _, fun a _ => Polynomial.natDegree_mul_le.trans ?_⟩
-    rw [Polynomial.natDegree_C, zero_add]
-    exact natDegree_lagrangeCurvePoly_le (n := 1) α (fun i _ => v a i) 0
+    have _ (a : Fin k) := natDegree_lagrangeCurvePoly_le (n := 1) α (fun i _ => v a i) 0
+    nat_degree
   have hpoly_ne : ∀ c : Fin k → K, c ≠ 0 → polyOf c ≠ 0 := fun c hc h0 => by
     have hev := congrArg (fun p => Polynomial.eval (α i₀) p) h0
     rw [hpoly_eval, Polynomial.eval_zero] at hev
@@ -2356,15 +2295,10 @@ theorem card_badSeeds_affineCurveMerger_le {K F : Type*} [CommRing K] [Fintype K
       _ ≤ ∑ c ∈ (Finset.univ : Finset (Fin k → K)).erase 0,
             (Finset.univ.filter (fun y : F => (polyOf c).eval y = 0)).card :=
         Finset.card_biUnion_le
-      _ ≤ ∑ _c ∈ (Finset.univ : Finset (Fin k → K)).erase 0, (r - 1) := by
-        refine Finset.sum_le_sum fun c hc => ?_
-        have hpc_ne := hpoly_ne c (Finset.mem_erase.mp hc).left
-        have hsub_roots : Finset.univ.filter (fun y : F => (polyOf c).eval y = 0) ⊆
-            (polyOf c).roots.toFinset := fun y hy => by
-          rw [Multiset.mem_toFinset, Polynomial.mem_roots hpc_ne]
-          exact (Finset.mem_filter.mp hy).right
-        exact ((Finset.card_le_card hsub_roots).trans (Multiset.toFinset_card_le _)).trans
-          ((Polynomial.card_roots' _).trans (hpoly_deg c))
+      _ ≤ ∑ _c ∈ (Finset.univ : Finset (Fin k → K)).erase 0, (r - 1) :=
+        Finset.sum_le_sum fun c hc =>
+          (Polynomial.card_filter_eval_eq_zero_le
+            (hpoly_ne c (Finset.mem_erase.mp hc).left) _).trans (hpoly_deg c)
       _ = (r - 1) * (Fintype.card K ^ k - 1) := by
         rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ _),
           Finset.card_univ, Fintype.card_fun, Fintype.card_fin, mul_comm]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.Perm
@@ -207,12 +208,10 @@ theorem map_gridSample (P : GridDist α L) :
     (PMF.uniformOfFintype (Enumeration (α × Fin L))).map (gridSample P) = P.toPMF := by
   classical
   refine PMF.ext fun x => ?_
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-    ← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
+  rw [PMF.map_apply_eq_toOuterMeasure, ← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
     ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ x)]
   congr 1
-  have hpre : gridSample P ⁻¹' {x} = {σ | first σ _ (cells_nonempty P) ∈ {p | p.1 = x}} := rfl
-  rw [hpre, toOuterMeasure_first_mem _ (cells_nonempty P) {p | p.1 = x}]
+  refine (toOuterMeasure_first_mem _ (cells_nonempty P) {p | p.1 = x}).trans ?_
   simp only [Set.mem_ofPred_eq]
   rw [card_cells_filter_fst, min_eq_right (P.count_le x), card_cells _ P.count_le,
     P.sum_count, GridDist.toPMF_apply_toReal]
@@ -231,8 +230,7 @@ theorem gridSample_disagree_le (P Q : GridDist α L) :
     rw [mem_inter] at hmem
     exact hσ (congrArg Prod.fst ((first_of_subset σ _ hU subset_union_left hmem.1).trans
       (first_of_subset σ _ hU subset_union_right hmem.2).symm))
-  refine (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono hsub)).trans ?_
+  refine (PMF.toOuterMeasure_toReal_mono_on_support _ fun _ _ h => hsub h).trans ?_
   rw [toOuterMeasure_first_mem]
   simp only [Set.mem_ofPred_eq]
   have hAB : A ∩ B = cells (L := L) fun x => min (P.count x) (Q.count x) :=

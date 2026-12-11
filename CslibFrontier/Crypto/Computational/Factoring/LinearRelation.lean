@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Factoring.WeakModuli
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Linear-relation Fermat factoring
@@ -139,13 +140,8 @@ theorem computableInPolyTime_fermatFactorLinear {α : Type} {enc : α ↪ List B
     (hn : ComputableInPolyTime n enc encNat) :
     ComputableInPolyTime (fun x => fermatFactorLinear (a x) (b x) (n x))
       enc (encProd encNat encNat) := by
-  unfold fermatFactorLinear
-  have harg : ComputableInPolyTime (fun x => 4 * a x * b x * n x) enc encNat := by fun_prop
-  have huv : ComputableInPolyTime (fun x => fermatFactor (4 * a x * b x * n x))
-      enc (encProd encNat encNat) :=
-    computableInPolyTime_fermatFactor.comp harg
-  exact (ComputableInPolyTime.binary_gcd' huv.fst' hn).prod
-    (ComputableInPolyTime.binary_gcd' huv.snd' hn)
+  have _ := computableInPolyTime_fermatFactor
+  realize_ppt [fermatFactorLinear]
 
 /-- `fermatFactorLinear` is computable in polynomial time on `((a, b), n)`. -/
 theorem computableInPolyTime_fermatFactorLinear_prod :

@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Efficient oracle substitution with saved samples
@@ -72,21 +69,16 @@ theorem IsOraclePPTOn.run_interpret_withSampleList
         (OracleComp.withSampleList fallback (oracle a))) (program (prepare a))).run
           (initial a, values a)) := by
   let storage := encProd stateEncoding (encList valueEncoding)
-  have hwrapped : IsPPTOn
-      (encProd input (encProd (encProd operationEncoding encBits) storage))
-      (encProd encBits storage) (fun pair =>
-        OracleComp.withSampleList fallback (oracle pair.1) pair.2.1 pair.2.2) := by
-    unfold OracleComp.withSampleList
-    apply IsPPTOn.map_with (left := encProd encBits stateEncoding)
-    · exact horacle.preprocess
+  refine hprogram.run_interpret_preprocess (operationEncoding := operationEncoding)
+    hprepare (by
+      have _ := horacle.preprocess
+        (input := encProd input (encProd (encProd operationEncoding encBits) storage))
         (prepare := fun pair : Caller × ((Operation × List Bool) × (State × List Value)) =>
           ((pair.1, pair.2.2.2.headD fallback), (pair.2.1, pair.2.2.1)))
-        (by dsimp only [storage]; fun_prop)
-    · dsimp only [storage]; fun_prop
-  refine hprogram.run_interpret_preprocess (operationEncoding := operationEncoding)
-    hprepare hwrapped (hinitial.prod hvalues)
-    (fun a state => invariant a state.1) hinit
-    (resources := fun a query => 2 * resources a query) (by fun_prop) ?_
+        (by realize_ppt [storage])
+      realize_ppt [OracleComp.withSampleList, storage])
+    (by realize_ppt) (fun a state => invariant a state.1) hinit
+    (resources := fun a query => 2 * resources a query) (by realize_ppt) ?_
   intro a request state hstate result hresult
   simp only [OracleComp.withSampleList, ProbComp.eval_map, PMF.mem_support_map_iff] at hresult
   obtain ⟨⟨answer, next⟩, hresult, rfl⟩ := hresult

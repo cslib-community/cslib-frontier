@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Simplex.LinearProgram
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The two-phase simplex method
@@ -372,41 +373,12 @@ private theorem embedIndex_natAdd (i : Fin m) :
   Fin.addCases_right i
 
 private theorem embedIndex_ne_x₀ (k : Fin (n + m)) : embedIndex k ≠ x₀Index m n := by
-  induction k using Fin.addCases with
-  | left j =>
-    rw [embedIndex_castAdd]
-    exact fun h => Fin.castSucc_ne_last j (Fin.castAdd_injective (n + 1) m h)
-  | right i =>
-    rw [embedIndex_natAdd]
-    intro h
-    have hval := congrArg Fin.val h
-    simp only [x₀Index, Fin.val_natAdd, Fin.val_castAdd, Fin.val_last] at hval
-    omega
+  induction k using Fin.addCases <;> fin_index [embedIndex_castAdd, embedIndex_natAdd, x₀Index]
 
 private theorem embedIndex_injective : Function.Injective (@embedIndex m n) := by
   intro a b hab
-  induction a using Fin.addCases with
-  | left j₁ =>
-    induction b using Fin.addCases with
-    | left j₂ =>
-      rw [embedIndex_castAdd, embedIndex_castAdd] at hab
-      exact congrArg (Fin.castAdd m)
-        (Fin.castSucc_injective n (Fin.castAdd_injective (n + 1) m hab))
-    | right i₂ =>
-      rw [embedIndex_castAdd, embedIndex_natAdd] at hab
-      have hval := congrArg Fin.val hab
-      simp only [Fin.val_castAdd, Fin.val_castSucc, Fin.val_natAdd] at hval
-      omega
-  | right i₁ =>
-    induction b using Fin.addCases with
-    | left j₂ =>
-      rw [embedIndex_natAdd, embedIndex_castAdd] at hab
-      have hval := congrArg Fin.val hab
-      simp only [Fin.val_castAdd, Fin.val_castSucc, Fin.val_natAdd] at hval
-      omega
-    | right i₂ =>
-      rw [embedIndex_natAdd, embedIndex_natAdd] at hab
-      exact congrArg (Fin.natAdd n) (Fin.natAdd_injective m (n + 1) hab)
+  induction a using Fin.addCases <;> induction b using Fin.addCases <;>
+    fin_index [embedIndex_castAdd, embedIndex_natAdd]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem liftVec_embedIndex (x : Fin (n + m) → K) (k : Fin (n + m)) :
@@ -529,16 +501,11 @@ private theorem dropX₀_spec (A : Matrix (Fin m) (Fin n) K) (b : Fin m → K) (
         c j * ∑ k ∈ (dropX₀ D c).basisᶜ,
           D.coeff (Fin.castAdd m j.castSucc) (embedIndex k) * x k
       else 0 := by
-    simp_rw [add_mul]
-    rw [Finset.sum_add_distrib]
+    simp_rw [add_mul, Finset.sum_add_distrib, Finset.sum_mul]
     congr 1
-    simp_rw [Finset.sum_mul]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun j _ => ?_
-    split_ifs with hj
-    · rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun k _ => by ring
-    · simp only [zero_mul, Finset.sum_const_zero]
+    split_ifs <;> sum_ring [zero_mul]
   rw [hsplit, add_left_comm, ← Finset.sum_add_distrib]
   have hnonbasic : ∑ k ∈ (dropX₀ D c).basisᶜ, Fin.append c (0 : Fin m → K) k * x k =
       ∑ j : Fin n,
@@ -598,8 +565,7 @@ private theorem unbounded_spec_of_equiv (A : Matrix (Fin m) (Fin n) K) (b : Fin 
     rw [← hequivS.value_eq _ hzr_sol, hval_zr, D'.value_basicSolution, ← hval_z] at hv
     have hadd : c ⬝ᵥ (fun j => (z + (1 : K) • r) (Fin.castAdd m j)) =
         c ⬝ᵥ (fun j => z (Fin.castAdd m j)) + c ⬝ᵥ (fun j => r (Fin.castAdd m j)) := by
-      simp only [dotProduct, Pi.add_apply, Pi.smul_apply, smul_eq_mul, one_mul, mul_add,
-        Finset.sum_add_distrib]
+      sum_ring [dotProduct, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
     rw [hadd] at hv
     linarith
 

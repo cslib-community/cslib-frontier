@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Reading encoded structures in polynomial time
@@ -46,11 +45,6 @@ theorem computableInPolyTime_table (r : Σ n, L.Relations n)
 @[fun_prop]
 theorem computableInPolyTime_checkShape :
     ComputableInPolyTime v.checkShape encStructure encBool := by
-  unfold Vocabulary.checkShape
-  refine bool_and' (unary_beq ((length_list encBits).comp (snd encUnary (encList encBits)))
-    (const v.count)) (allConst _ fun i _ => unary_beq ?_ ?_)
-  · exact length_bits_comp (listGetDWithInput (snd encUnary (encList encBits))
-      (const (i : ℕ)) [])
-  · exact (unary_pow _).comp (fst encUnary (encList encBits))
+  polytime [Vocabulary.checkShape]
 
 end Cslib.Logic.Vocabulary

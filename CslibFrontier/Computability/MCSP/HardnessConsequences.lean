@@ -17,13 +17,9 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Structural consequences of the NP-hardness of MCSP
@@ -130,8 +126,8 @@ private theorem decodePair_encProd (p : List Bool × List Bool) :
 
 /-- `decodePair` is computable in polynomial time. -/
 private theorem computableInPolyTime_decodePair :
-    ComputableInPolyTime decodePair encBits (encProd encBits encBits) :=
-  ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited
+    ComputableInPolyTime decodePair encBits (encProd encBits encBits) := by
+  polytime [decodePair]
 
 /-- Re-encoding `decodePair w` increases the word length by at most `1`. -/
 private theorem length_encProd_decodePair_le :
@@ -183,7 +179,6 @@ end Cslib.Complexity
 namespace Cslib.MCSP
 
 open Circuits Circuits.Boolean Turing.MultiTapeTM Complexity
-open ComputableInPolyTime
 
 /-- Certificate length is monotone in both the input arity and the gate budget. -/
 private theorem certLength_mono {m₁ m₂ s₁ s₂ : ℕ} (hm : m₁ ≤ m₂) (hs : s₁ ≤ s₂) :
@@ -225,17 +220,8 @@ theorem computableInPolyTime_boundedMCSPSearch {γ : Type} {encIn : γ ↪ List 
     ComputableInPolyTime (fun a => boundedMCSPSearch (T a) (S a) (K a)) encIn encBool := by
   let m (a : γ) : ℕ := Nat.log 2 (T a).length
   let cLen (a : γ) : ℕ := min (certLength (m a) (S a)) (Nat.log 2 (K a))
-  have hm : ComputableInPolyTime m encIn encUnary :=
-    binary_log_two.comp (unary_to_binary.comp (length_bits.comp hT))
-  have hcLen : ComputableInPolyTime cLen encIn encUnary := by
-    change ComputableInPolyTime
-      (fun a => min (certLength (m a) (S a)) (Nat.log 2 (K a))) encIn encUnary
-    have hcert : ComputableInPolyTime (fun a => certLength (m a) (S a)) encIn encUnary := by
-      unfold certLength
-      fun_prop
-    have hlogK : ComputableInPolyTime (fun a => Nat.log 2 (K a)) encIn encUnary :=
-      binary_log_two.comp (unary_to_binary.comp hK)
-    simpa only [Nat.min_def] using ite_decide (unary_le' hcert hlogK) hcert hlogK
+  have hm : ComputableInPolyTime m encIn encUnary := by polytime [m]
+  have hcLen : ComputableInPolyTime cLen encIn encUnary := by polytime [cLen, certLength]
   obtain ⟨c_K, d_K, hK_len⟩ := hK.polyBounded_length.exists_le
   simp only [encUnary_apply, List.length_replicate] at hK_len
   let size_enum (L : ℕ) : ℕ := 2 * (c_K * (L + 1) ^ d_K + 1) ^ 2
@@ -251,7 +237,7 @@ theorem computableInPolyTime_boundedMCSPSearch {γ : Type} {encIn : γ ↪ List 
       _ ≤ 2 * (c_K * ((encIn a).length + 1) ^ d_K + 1) ^ 2 := by gcongr
   have henum : ComputableInPolyTime (fun a => BitString.enumList (cLen a))
       encIn (encList encBits) :=
-    bitsEnumList hcLen hsize_enum hbudget_enum
+    ComputableInPolyTime.bitsEnumList hcLen hsize_enum hbudget_enum
   obtain ⟨c_T, d_T, hT_len⟩ := hT.polyBounded_length.exists_le
   simp only [encBits_apply] at hT_len
   let size_T (L : ℕ) : ℕ := 2 * (c_T * (L + 1) ^ d_T + 1) ^ 2
@@ -274,20 +260,15 @@ theorem computableInPolyTime_boundedMCSPSearch {γ : Type} {encIn : γ ↪ List 
       (fun q : ((γ × List Bool) × List Bool) × Bool =>
         q.2 == tableValue (T q.1.1.1) q.1.2)
       (encProd (encProd (encProd encIn encBits) encBits) encBool) encBool := by
-    have hval : ComputableInPolyTime
-        (fun q : ((γ × List Bool) × List Bool) × Bool => tableValue (T q.1.1.1) q.1.2)
-        (encProd (encProd (encProd encIn encBits) encBits) encBool) encBool :=
-      computableInPolyTime_tableValue.comp
-        ((hT.comp (fst _ _).fst'.fst').prod (fst _ _).snd')
-    exact (snd _ _).beq hval
+    have _ := computableInPolyTime_tableValue
+    polytime
   have hcheck : ComputableInPolyTime
       (fun p : γ × List Bool =>
         checkCertificate (fun y out => out == tableValue (T p.1) y) (m p.1) (S p.1) p.2)
       (encProd encIn encBits) encBool :=
-    computableInPolyTime_checkCertificate
-      (hm.comp (fst _ _)) (hS.comp (fst _ _)) (snd _ _)
+    computableInPolyTime_checkCertificate (by polytime) (by polytime) (by polytime)
       hsize_T hbudget_T haccept
-  exact anyWithInput henum hcheck
+  exact ComputableInPolyTime.anyWithInput henum hcheck
 
 /-- When `T` has length `2 ^ m` and the enumeration budget satisfies
 `certLength m S ≤ Nat.log 2 K`, `boundedMCSPSearch T S K` returns `true` if and only if the
@@ -353,9 +334,7 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
   obtain ⟨Bpad, hBpad, hABpad⟩ := exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME hk
   obtain ⟨R, hR, hR_iff⟩ := hHard encBits Bpad hBpad
   let f (n : ℕ) : ℕ := n ^ (k + 1) + 1
-  have hf : ComputableInPolyTime f encUnary encUnary := by
-    unfold f
-    fun_prop
+  have hf : ComputableInPolyTime f encUnary encUnary := by polytime [f]
   have hnf (n : ℕ) : n ≤ f n :=
     (Nat.le_self_pow (by omega) n).trans (Nat.le_succ _)
   let z (x : List Bool) : List Bool := delimit x ++ List.replicate (2 ^ f x.length) true
@@ -363,20 +342,15 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
       (fun w : List Bool => (List.ofFn (R w).table, (R w).threshold))
       encBits (encProd encBits encNat) :=
     hR.of_enc_eq (encD := encProd encBits encNat) fun _ => rfl
-  have hR_table : ComputableInPolyTime (fun w : List Bool => List.ofFn (R w).table)
-      encBits encBits :=
-    (ComputableInPolyTime.fst encBits encNat).comp hR_pair
-  have hR_thresh : ComputableInPolyTime (fun w : List Bool => (R w).threshold)
-      encBits encNat :=
-    (ComputableInPolyTime.snd encBits encNat).comp hR_pair
+  have _ : ComputableInPolyTime (fun w : List Bool => List.ofFn (R w).table)
+      encBits encBits := hR_pair.fst'
+  have _ : ComputableInPolyTime (fun w : List Bool => (R w).threshold)
+      encBits encNat := hR_pair.snd'
   let B_bit : Set (List Bool × List Bool) :=
     {q : List Bool × List Bool | tableValue (List.ofFn (R q.1).table) q.2 = true}
-  have hB_bit : B_bit ∈ P (encProd encBits encBits) :=
-    ⟨fun q => tableValue (List.ofFn (R q.1).table) q.2,
-      computableInPolyTime_tableValue.comp
-        ((hR_table.comp (ComputableInPolyTime.fst encBits encBits)).prod
-          (ComputableInPolyTime.snd encBits encBits)),
-      fun _ => Iff.rfl⟩
+  have hB_bit : B_bit ∈ P (encProd encBits encBits) := by
+    have _ := computableInPolyTime_tableValue
+    exact ⟨fun q => tableValue (List.ofFn (R q.1).table) q.2, by polytime, fun _ => Iff.rfl⟩
   let L_pad : Set (List Bool × List Bool) :=
     (fun p : List Bool × List Bool => (z p.1, p.2)) ⁻¹' B_bit
   have hL_pad_EXP : L_pad ∈ EXP (encProd encBits encBits) :=
@@ -431,41 +405,20 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
       _ ≤ c_M * (2 * x.length + 1 + (R (z x)).arity + 1) ^ d_M + 2 :=
           Nat.add_le_add_right (hM_size _) 2
       _ ≤ c_M * (2 * x.length + 1 + m_bound x.length + 1) ^ d_M + 2 := by gcongr
-  -- Compose the unary bounds explicitly: one `fun_prop` over the unfolded nest is too slow.
-  have hid : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary := .id'
-  have hc (a : ℕ) : ComputableInPolyTime (fun _ : ℕ => a) encUnary encUnary := .const a
-  have hm_bound : ComputableInPolyTime m_bound encUnary encUnary :=
-    (hc c_R).unary_add' ((hf.unary_add' (hc 2)).unary_mul' (hc d_R))
-  have hs_bound : ComputableInPolyTime s_bound encUnary encUnary := by
-    have hbase : ComputableInPolyTime (fun n => 2 * n + 1 + m_bound n + 1) encUnary encUnary :=
-      ((((hc 2).unary_mul' hid).unary_add' (hc 1)).unary_add' hm_bound).unary_add' (hc 1)
-    exact ((hc c_M).unary_mul' ((ComputableInPolyTime.unary_pow d_M).comp hbase)).unary_add'
-      (hc 2)
-  have hg : ComputableInPolyTime g encUnary encUnary := by
-    have hns := hm_bound.unary_add' hs_bound
-    exact ((hs_bound.unary_add' hns).unary_add'
-      (hs_bound.unary_mul' ((hc 3).unary_add' ((hc 2).unary_mul' hns)))).unary_add' hid
+  have hm_bound : ComputableInPolyTime m_bound encUnary encUnary := by polytime [m_bound]
+  have hs_bound : ComputableInPolyTime s_bound encUnary encUnary := by polytime [s_bound]
+  have hg : ComputableInPolyTime g encUnary encUnary := by polytime [g, certLength]
   let B_search : Set (List Bool × ℕ) :=
     {p : List Bool × ℕ |
       boundedMCSPSearch (List.ofFn (R p.1).table)
         (min (s_bound (undelimit p.1).length) (R p.1).threshold) p.2 = true}
   have hB_search : B_search ∈ P (encProd encBits encUnary) := by
-    let encIn := encProd encBits encUnary
-    have hundelimit_len : ComputableInPolyTime (fun p : List Bool × ℕ => (undelimit p.1).length)
-        encIn encUnary :=
-      ComputableInPolyTime.length_bits.comp
-        (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst encBits encUnary))
-    have hcap : ComputableInPolyTime
-        (fun p : List Bool × ℕ => s_bound (undelimit p.1).length) encIn encUnary :=
-      hs_bound.comp hundelimit_len
     have hS : ComputableInPolyTime
         (fun p : List Bool × ℕ => min (s_bound (undelimit p.1).length) (R p.1).threshold)
-        encIn encUnary :=
-      ComputableInPolyTime.binary_min_unary' hcap
-        (hR_thresh.comp (ComputableInPolyTime.fst encBits encUnary))
-    exact ⟨_, computableInPolyTime_boundedMCSPSearch
-      (hR_table.comp (ComputableInPolyTime.fst encBits encUnary))
-      hS (ComputableInPolyTime.snd encBits encUnary), fun _ => Iff.rfl⟩
+        (encProd encBits encUnary) encUnary :=
+      ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)
+    exact ⟨_, computableInPolyTime_boundedMCSPSearch (by polytime) hS (by polytime),
+      fun _ => Iff.rfl⟩
   have hEXP_pre :
       (fun a : α => (z (enc a), 2 ^ g (enc a).length)) ⁻¹' B_search ∈ EXP enc :=
     preimage_pad_prod_two_pow_mem_EXP hB_search hf hnf hg

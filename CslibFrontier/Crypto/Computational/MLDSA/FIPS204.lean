@@ -13,8 +13,7 @@ public import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
 public import CslibFrontier.Crypto.Primitives.Hash.ExtendableOutput
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import Batteries.Data.Vector.Lemmas
 import Mathlib.Data.List.Sort
 import Mathlib.Order.Interval.Finset.Fin
@@ -1716,19 +1715,17 @@ Replacing this seeded target by standard uniform-matrix hardness is a separate r
 theorem succProbability_verify_le_seededSelfTarget (s : Level)
     (adv : List Byte → ProbComp Forgery) :
     (keyOnlyGame s adv).succProbability ≤ (extractedSelfTargetGame s adv).succProbability := by
-  apply Game.succProbability_mono
   unfold keyOnlyGame extractedSelfTargetGame keyExperiment Xofs.keyExperiment
-  apply Probability.PMF.bind_apply_mono_on_support
-  intro seed _
+  refine Game.succProbability_bind_mono_on_support _ fun seed _ => ?_
   cases hk : Xofs.shake.keyGen s seed with
   | none => exact le_rfl
   | some keys =>
     simp only [PMF.map]
-    apply Probability.PMF.bind_apply_mono_on_support
-    intro f _
-    cases hv : verify s keys.publicKey f.message f.context f.signature with
-    | none => simp [hv]
-    | some b => cases b <;> [simp [hv]; simp [hv, solves_extract_of_verify hv]]
+    refine Game.succProbability_bind_mono_on_support _ fun f _ => ?_
+    match hv : verify s keys.publicKey f.message f.context f.signature with
+    | none => simp [Game.succProbability, hv]
+    | some false => simp [Game.succProbability, hv]
+    | some true => simp [hv, solves_extract_of_verify hv]
 
 /-- Expand an oracle's fixed-length commitment digest by Algorithm 29, including XOF
 exhaustion at the Appendix C limit. -/

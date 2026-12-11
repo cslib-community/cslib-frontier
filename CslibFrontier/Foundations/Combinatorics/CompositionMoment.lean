@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Antidiag.Finsupp
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.RingTheory.PowerSeries.WellKnown
 
 /-!
@@ -122,27 +123,21 @@ private theorem choose_le {t r : ℕ} (hr : 0 < r) (H : ℕ) :
 private theorem exp_step {t r H : ℝ} (ht : 0 < t) (hr : 0 < r) (hH : 0 ≤ H) (h : 2 * H ≤ t) :
     Real.exp (-((H + 1) ^ 2 / t) - (H + 1) ^ 2 / (2 * r)) * (t / r) ≤
       Real.exp (-(H ^ 2 / t) - H ^ 2 / (2 * r)) * ((t - H) / (r + H)) := by
-  have h₁ : Real.exp (-(2 * (H / t))) ≤ 1 - H / t := by
-    rw [Real.exp_neg, inv_le_iff_one_le_mul₀ (Real.exp_pos _)]
+  have h₁ : Real.exp (-(2 * (H / t))) ≤ (t - H) / t := by
+    rw [Real.exp_neg, inv_le_iff_one_le_mul₀ (Real.exp_pos _), show (t - H) / t = 1 - H / t by
+      field_simp]
     have : H / t ≤ 1 / 2 := (div_le_iff₀ ht).mpr (by linarith)
     nlinarith [Real.add_one_le_exp (2 * (H / t)), div_nonneg hH ht.le]
-  have h₂ : Real.exp (-(H / r)) ≤ (1 + H / r)⁻¹ := by
-    rw [Real.exp_neg]
+  have h₂ : Real.exp (-(H / r)) ≤ r / (r + H) := by
+    rw [Real.exp_neg, show r / (r + H) = (1 + H / r)⁻¹ by field_simp]
     exact inv_anti₀ (by positivity) (by linarith [Real.add_one_le_exp (H / r)])
   have h₃ : -((H + 1) ^ 2 / t) - (H + 1) ^ 2 / (2 * r) ≤
       (-(H ^ 2 / t) - H ^ 2 / (2 * r)) + (-(2 * (H / t)) + -(H / r)) := by
     have e₁ : (H + 1) ^ 2 / t = H ^ 2 / t + 2 * (H / t) + 1 / t := by field_simp; ring
     have e₂ : (H + 1) ^ 2 / (2 * r) = H ^ 2 / (2 * r) + H / r + 1 / (2 * r) := by field_simp; ring
     linarith [one_div_pos.mpr ht, one_div_pos.mpr (by positivity : 0 < 2 * r)]
-  calc Real.exp (-((H + 1) ^ 2 / t) - (H + 1) ^ 2 / (2 * r)) * (t / r)
-      ≤ Real.exp (-(H ^ 2 / t) - H ^ 2 / (2 * r)) *
-          (Real.exp (-(2 * (H / t))) * Real.exp (-(H / r)) * (t / r)) := by
-        refine (mul_le_mul_of_nonneg_right (Real.exp_le_exp.mpr h₃) (by positivity)).trans_eq ?_
-        rw [Real.exp_add, Real.exp_add]; ring
-    _ ≤ Real.exp (-(H ^ 2 / t) - H ^ 2 / (2 * r)) * ((1 - H / t) * (1 + H / r)⁻¹ * (t / r)) := by
-        have : 0 ≤ 1 - H / t := by linarith [Real.exp_pos (-(2 * (H / t)))]
-        gcongr
-    _ = _ := by field_simp
+  have htH : 0 < t - H := by linarith
+  real_log [h₁, h₂, h₃]
 
 private theorem le_choose {t r : ℕ} (hr : 0 < r) (H : ℕ) (hH : 2 * H ≤ t) :
     Real.exp (-((H : ℝ) ^ 2 / t) - (H : ℝ) ^ 2 / (2 * r)) *

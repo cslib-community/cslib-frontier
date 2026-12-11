@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ResidueSign
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoefficientEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Signs of indexed formula gate coefficients
@@ -93,20 +94,17 @@ theorem formulaWordGateCoefficientSign_mem {α : Type} {enc : α ↪ List Bool} 
         congrArg Int.toNat (ZMod.val_intCast (n := p) (((P w).coeff (j w)).coeff (i w)))
   }
   have hR : R.InCountingFunction (a + 1) enc := by
-    refine ⟨binary_mul' (formulaWordGateTermBudget_polyTime hword)
-      (binary_add' hmass (.const 1)), ?_⟩
-    have hw := fst enc encNat
-    have hp := binary_max' (snd enc encNat) (.const 1)
-    have hr := (formulaWordGateKroneckerRadix_polyTime hword hinner).comp hw
-    have hargs := ((hw.prod hp).comp (fst (encProd enc encNat) encNat)).prod
-      (snd (encProd enc encNat) encNat)
+    have _ := @binary_max'
+    have _ := @formulaWordGateKroneckerRadix_polyTime
+    refine ⟨binary_mul' (formulaWordGateTermBudget_polyTime hword) (by polytime), ?_⟩
     change (fun (w, p) => formulaWordGateCoefficientResidue (word w) (gate w) (max p 1)
       (radix w) (i w) (j w) (fun z => point ((w, max p 1), z))) ∈
         CountingFunction (a + 1) (encProd enc encNat) encNat
-    exact formulaWordGateCoefficientResidue_mem (point := fun ((w, p), z) =>
+    refine formulaWordGateCoefficientResidue_mem (point := fun ((w, p), z) =>
       point ((w, max p 1), z)) (Decoder.pair D Decoder.nat)
-      (hword.comp hw) (hgate.comp hw) hp (fun _ => (le_max_right _ _ : 1 ≤ _))
-      hr (hi.comp hw) (hj.comp hw) (CountingFunction.preprocess hpoint hargs)
+      ?_ ?_ ?_ (fun _ => (le_max_right _ _ : 1 ≤ _)) ?_ ?_ ?_
+      (CountingFunction.preprocess hpoint ?_)
+    all_goals polytime
   have hL : ComputableInPolyTime cutoff enc encNat :=
     binary_max' hcutoff (formulaWordGateCoefficientPrimeCutoff_polyTime hword hinner houter)
   exact R.sign_mem_CountingFunction D hR hL fun _ _ h => by

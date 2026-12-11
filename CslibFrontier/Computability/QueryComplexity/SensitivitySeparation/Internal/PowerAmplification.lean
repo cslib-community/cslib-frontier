@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Iterates
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Superquadratic sensitivity separation: power amplification
@@ -49,10 +47,7 @@ namespace Internal
 /-- If `1 < A` and `A ^ 2 < B`, then `2 < Real.log B / Real.log A`. -/
 theorem log_exponent_gt_two {A B : ℝ} (hA : 1 < A) (hB : A ^ 2 < B) :
     2 < Real.log B / Real.log A := by
-  apply (lt_div_iff₀ (Real.log_pos hA)).mpr
-  calc
-    2 * Real.log A = Real.log (A ^ 2) := by rw [Real.log_pow]; norm_num
-    _ < Real.log B := Real.log_lt_log (pow_pos (by linarith) _) hB
+  real_log [hB]
 
 /-- If `1 < A` and `0 < B`, then `A ^ (Real.log B / Real.log A) = B`. -/
 theorem rpow_log_exponent {A B : ℝ} (hA : 1 < A) (hB : 0 < B) :
@@ -99,7 +94,6 @@ theorem power_amplification {I : Type} [Fintype I]
     obtain ⟨x, y, hxy⟩ := nonconstant_of_blockSensitivityAt_pos f (fun _ => false) hbf
     exact hxy (congrArg f (funext fun i => isEmptyElim i))
   have hα := log_exponent_gt_two hAr hBr
-  have hpow := rpow_log_exponent hAr hBp
   have hs' (m : ℕ) : (sensitivity (iterateFin f m) : ℝ) ≤ (A : ℝ) ^ m := by
     have hp : sensitivity f ^ m ≤ A ^ m := by gcongr
     exact_mod_cast (sensitivity_iterateFin_le f m).trans hp
@@ -113,28 +107,11 @@ theorem power_amplification {I : Type} [Fintype I]
   have hspos : 0 < (sensitivity (iterateFin f m) : ℝ) := by
     exact_mod_cast sensitivity_pos_of_nonconstant (iterateFin f m) hnc
   refine ⟨pow_pos hcard m, iterateFin_zero f hf m, hnc, ?_, ?_⟩
-  · calc
-      _ ≤ ((A : ℝ) ^ m) ^ (Real.log (B : ℝ) / Real.log (A : ℝ)) :=
-        Real.rpow_le_rpow (le_of_lt hspos) (hs' m) (by linarith)
-      _ = ((A : ℝ) ^ (Real.log (B : ℝ) / Real.log (A : ℝ))) ^ m := by
-        rw [← Real.rpow_natCast_mul hAp.le,
-          mul_comm (m : ℝ), Real.rpow_mul_natCast hAp.le]
-      _ = (B : ℝ) ^ m := by rw [hpow]
-      _ ≤ _ := hb' m
-  · apply (le_div_iff₀ (pow_pos hspos 2)).mpr
-    have hsq : (sensitivity (iterateFin f m) : ℝ) ^ 2 ≤ ((A : ℝ) ^ m) ^ 2 := by
-      gcongr
-      exact hs' m
-    have hden : ((A : ℝ) ^ 2) ^ m = ((A : ℝ) ^ m) ^ 2 := by
-      rw [← pow_mul, ← pow_mul, Nat.mul_comm 2 m]
-    calc
-      _ ≤ ((B : ℝ) / (A : ℝ) ^ 2) ^ m * ((A : ℝ) ^ m) ^ 2 := by gcongr
-      _ = (B : ℝ) ^ m := by
-        rw [div_pow, hden]
-        exact div_mul_cancel₀ _ (ne_of_gt (pow_pos (pow_pos hAp m) 2))
-      _ ≤ (blockSensitivityAt (iterateFin f m) (fun _ => false) : ℝ) := hb' m
-      _ ≤ (blockSensitivity (iterateFin f m) : ℝ) := by
-        exact_mod_cast blockSensitivityAt_le_blockSensitivity (iterateFin f m) (fun _ => false)
+  · real_log [hs' m, hb' m]
+  · have hbs : (blockSensitivityAt (iterateFin f m) (fun _ => false) : ℝ) ≤
+        blockSensitivity (iterateFin f m) := by
+      exact_mod_cast blockSensitivityAt_le_blockSensitivity (iterateFin f m) (fun _ => false)
+    real_log [hs' m, hb' m, hbs]
 
 end Internal
 

@@ -90,9 +90,26 @@ attribute [aesop unsafe 95% apply (rule_sets := [PolyTime])] ComputableInPolyTim
 -- searching for a joint callback certificate, including when the callback captures local values.
 attribute [program_certificate hlist]
   ComputableInPolyTime.anyWithInput ComputableInPolyTime.allWithInput
+  ComputableInPolyTime.findWithInput
+  ComputableInPolyTime.filterWithInput
+  ComputableInPolyTime.mapWithInput ComputableInPolyTime.flatMapWithInput
+  ComputableInPolyTime.countPWithInput
+  ComputableInPolyTime.bitsGetElem?
   ComputableInPolyTime.mapToBitsWithInput
   ComputableInPolyTime.bitsFoldlWithInput
 attribute [program_certificate] ComputableInPolyTime.bitsStrictMajorityWithInput
+
+-- Binary combinators (`&&`, binary `*`, `decide (_ = _)`) are decomposed only by the low-priority
+-- `polytimeCombinator` fallback below so `fun_prop` and named certificates stay primary and the
+-- `@[fun_prop]` scopes of `PolyTime.Captured` and `PolyTime.Nat.Binary` are preserved.
+
+-- Option eliminators, defaults, and maps hide the payload encoding in their result. Resolve the
+-- option subterm first so Aesop can handle conditionals, loops, or nested eliminators inside their
+-- branches.
+attribute [program_certificate hvalue]
+  ComputableInPolyTime.optionElimWithInput
+  ComputableInPolyTime.optionGetDWithInput
+  ComputableInPolyTime.optionMapWithInput
 
 -- Expose inner table and loop obligations to Aesop when composition alone cannot finish them.
 attribute [program_certificate hvalues] ComputableInPolyTime.pi_update'
@@ -137,6 +154,109 @@ private meta def polytimeListInstance : TacticM Unit := withMainContext do
 attribute [aesop unsafe 75% apply (rule_sets := [PolyTime])]
   ComputableInPolyTime.pi_apply'
 
+/-- Convert a unary natural certificate into a binary `encNat` certificate via `unary_to_binary`. -/
+theorem Internal.plain_unary_to_binary {γ : Type} {encIn : γ ↪ List Bool} {f : γ → ℕ}
+    (hf : ComputableInPolyTime f encIn encUnary) :
+    ComputableInPolyTime f encIn encNat :=
+  ComputableInPolyTime.unary_to_binary.comp hf
+
+open Lean Meta in
+/-- Whether `encOut` is concretely the encoding constant `expected` (or a reducible constant alias
+of it), without assigning encoding metavariables. -/
+private meta def isConcreteEncoding (encOut : Expr) (expected : Name) : MetaM Bool := do
+  let encOut := (← instantiateMVars encOut).consumeMData
+  if encOut.isConstOf expected then
+    return true
+  if encOut.isConst && !encOut.isConstOf ``encNat && !encOut.isConstOf ``encUnary &&
+      !encOut.isConstOf ``encBool && !encOut.isConstOf ``encBits then
+    return (← whnfR encOut).isConstOf expected
+  return false
+
+open Lean in
+/-- Reuse the shared efficiency-statement parser for plain `ComputableInPolyTime` goals. -/
+private meta def parsePolyTimeStatement? (target : Expr) :
+    Option Cslib.Tactic.EfficiencyStatement := do
+  let stmt ← Cslib.Tactic.parseEfficiencyStatement? target
+  guard (stmt.predicate == ``ComputableInPolyTime)
+  return stmt
+
+/-- Composition metadata for applying supplied local `ComputableInPolyTime` certificates. -/
+private meta def polytimeCallSpec : Cslib.Tactic.KnownCallSpec := {
+  predicate := ``ComputableInPolyTime
+  compositionRule := ``ComputableInPolyTime.comp
+  argumentBinder := `g
+  certificateBinder := `hf
+}
+
+open Lean Meta Elab Tactic in
+/-- Low-priority fallback decomposing binary `*` and `decide (_ = _)` only after `fun_prop`
+(`90%`), `PPT`/`fstWithEncoding` (`80%`), and `pi_apply'` (`75%`) cannot close the compound
+expression directly, without altering global `@[fun_prop]` tables or intercepting unrelated
+`decide` predicates. -/
+@[aesop unsafe 70% tactic (rule_sets := [PolyTime])
+  (index := [target ComputableInPolyTime _ _ _])]
+private meta def polytimeCombinator : TacticM Unit := withMainContext <|
+    Term.withoutErrToSorry <| withoutRecover do
+  let goal ← getMainGoal
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  let some stmt := parsePolyTimeStatement? target
+    | throwError "expected a polynomial-time goal"
+  let program ← Core.betaReduce (← etaExpand stmt.program)
+  let rule? ← lambdaTelescope program fun _ body => do
+    let body := body.consumeMData
+    if body.isAppOfArity ``HMul.hMul 6 then
+      if ← isConcreteEncoding stmt.outputEncoding ``encNat then
+        return some (``ComputableInPolyTime.binary_mul', false)
+    else if body.isAppOfArity ``Decidable.decide 2 &&
+        (body.getAppArgs[0]!).consumeMData.isAppOfArity ``Eq 3 then
+      return some (``ComputableInPolyTime.decide_eq', true)
+    return none
+  let some (rule, eagerLeft) := rule? | throwError "not a supported binary combinator"
+  liftMetaTactic fun g => g.applyConst rule
+  if eagerLeft then
+    Cslib.Tactic.solveTagged `hleft
+  if ← Aesop.hasSorry (mkMVar goal) then
+    throwError "combinator decomposition admitted a premise"
+
+open Lean Meta Elab Tactic in
+/-- Fallback splitting a `&&` conjunction spine via `bool_and'` in one step, strictly below
+`polytimeSimpFallback` (`10%`) so `let`/`!=` normalization and `fun_prop` run once at the root
+before decomposing conjunctions that contain loops, conditionals, or `binary_mod'`. -/
+@[aesop unsafe 9% tactic (rule_sets := [PolyTime])
+  (index := [target ComputableInPolyTime _ _ _])]
+private meta def polytimeBoolAnd : TacticM Unit := withMainContext <|
+    Term.withoutErrToSorry <| withoutRecover do
+  let isBoolAnd (g : MVarId) : MetaM Bool := g.withContext do
+    let target := (← instantiateMVars (← g.getType)).consumeMData
+    let some stmt := parsePolyTimeStatement? target | return false
+    let program ← Core.betaReduce (← etaExpand stmt.program)
+    lambdaTelescope program fun _ body => pure (body.consumeMData.isAppOfArity ``Bool.and 2)
+  let root ← getMainGoal
+  unless ← isBoolAnd root do throwError "expected a Boolean conjunction"
+  let mut queue : List MVarId := [root]
+  let mut leaves : List MVarId := []
+  while let g :: rest := queue do
+    queue := rest
+    if ← isBoolAnd g then
+      let subgoals ← g.applyConst ``ComputableInPolyTime.bool_and'
+      queue := subgoals ++ queue
+    else
+      leaves := g :: leaves
+  replaceMainGoal leaves.reverse
+
+open Lean Meta Elab Tactic in
+/-- Fall back from concrete binary `encNat` output to `encUnary` through `unary_to_binary`, never
+guessing `encNat` on an unassigned encoding metavariable. -/
+@[aesop unsafe 30% tactic (rule_sets := [PolyTime])
+  (index := [target ComputableInPolyTime _ _ _])]
+private meta def polytimeUnaryToBinary : TacticM Unit := withMainContext do
+  let target := (← instantiateMVars (← getMainTarget)).consumeMData
+  let some stmt := parsePolyTimeStatement? target
+    | throwError "expected a polynomial-time goal"
+  unless ← isConcreteEncoding stmt.outputEncoding ``encNat do
+    throwError "expected a binary natural output encoding"
+  liftMetaTactic fun goal => goal.applyConst ``Internal.plain_unary_to_binary
+
 open Lean Meta in
 /-- Select the certificate family before searching, keeping plain goals in the plain calculus. -/
 private meta def polytimePredicate (target : Expr) : MetaM Name := do
@@ -152,8 +272,8 @@ private meta def plainConditionalRules? (target : Expr) : MetaM (Option (Array N
   let saved ← saveState
   try
     let target := (← instantiateMVars target).consumeMData
-    unless target.isAppOf ``ComputableInPolyTime do return none
-    Cslib.Tactic.withConditionalBody? target.getAppArgs[2]! fun body => do
+    let some stmt := parsePolyTimeStatement? target | return none
+    Cslib.Tactic.withConditionalBody? stmt.program fun body => do
       let condition ← whnfR body.getAppArgs[1]!
       let boolean := condition.isAppOfArity ``Eq 3 &&
         condition.getAppArgs[0]!.isConstOf ``Bool &&
@@ -165,35 +285,8 @@ private meta def plainConditionalRules? (target : Expr) : MetaM (Option (Array N
 /-- Expose local routine certificates and their argument obligations as search alternatives. -/
 -- Equal priority lets argument goals run before expensive alternatives at the parent goal.
 @[aesop unsafe 100% tactic (rule_sets := [PolyTime])]
-private meta def polytimeKnownCall : Aesop.RuleTac := fun input => do
-  let predicate ← input.goal.withContext do polytimePredicate (← input.goal.getType)
-  Cslib.Tactic.applyKnownCall predicate 2 (predicate ++ `comp) `g `hf input
-
-open Lean Meta Elab Tactic in
-/-- Test whether any local routine certificate applies to the current goal. -/
-private meta def hasLocalCall (goal : MVarId) : MetaM Bool := do
-  try
-    discard <| (polytimeKnownCall { (default : Aesop.RuleTacInput) with goal }).run' {}
-    pure true
-  catch _ => pure false
-
-open Lean Meta Elab Tactic in
-/-- Commit to decomposition only when no local certificate supplies an alternative. The matcher
-restores the caller's state and leaves argument preparation open, so this tests applicability
-without choosing an intermediate encoding. -/
-private meta def withoutLocalCall (tactic : TacticM Unit) : TacticM Unit := withMainContext do
-  let goal ← getMainGoal
-  discard <| polytimePredicate (← goal.getType)
-  if ← hasLocalCall goal then throwError "a local certificate is an alternative to decomposition"
-  tactic
-
-open Lean Meta Elab Tactic in
-/-- Retain decomposition as an alternative when a local certificate competes with it. -/
-private meta def withLocalCall (tactic : TacticM Unit) : TacticM Unit := withMainContext do
-  let goal ← getMainGoal
-  discard <| polytimePredicate (← goal.getType)
-  unless ← hasLocalCall goal do throwError "no competing local certificate"
-  tactic
+private meta def polytimeKnownCall : Aesop.RuleTac :=
+  Cslib.Tactic.applyKnownCall polytimeCallSpec
 
 /-- Expose named deterministic certificates as search alternatives. -/
 @[aesop unsafe 99% tactic (rule_sets := [PolyTime])]
@@ -209,8 +302,8 @@ private meta def polytimeScanKnownCallback : Aesop.RuleTac := fun input => input
   let target := (← instantiateMVars (← input.goal.getType)).consumeMData
   unless target.isAppOf ``ComputableInPolyTime do throwError "expected a plain scan goal"
   let key ← Cslib.Tactic.efficiencyKey target
-  unless key.2.1 == ``List.any do throwError "expected a Boolean list scan"
-  Cslib.Tactic.applyScanWithLocalCallback ``ComputableInPolyTime
+  unless key.program == ``List.any do throwError "expected a Boolean list scan"
+  Cslib.Tactic.applyScanWithLocalCallback polytimeCallSpec
     ``ComputableInPolyTime.anyWithInput input
 
 open Lean Meta Elab Tactic in
@@ -218,9 +311,10 @@ open Lean Meta Elab Tactic in
 private meta def polytimeConstruct (guard : TacticM Unit → TacticM Unit) : TacticM Unit :=
   withMainContext do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
-    discard <| polytimePredicate target
-    let rawBits := target.getAppArgs[4]!.isConstOf ``encBits
-    let program ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+    let some stmt := parsePolyTimeStatement? target
+      | throwError "expected a polynomial-time goal"
+    let rawBits := stmt.outputEncoding.isConstOf ``encBits
+    let program ← Core.betaReduce (← etaExpand stmt.program)
     let rule ← lambdaTelescope program fun _ body => do
       if body.isAppOf ``HAppend.hAppend || body.isAppOf ``List.append then
         return if rawBits then ``ComputableInPolyTime.bitsAppend
@@ -307,6 +401,9 @@ private meta structure PlainRuleCache where
   /-- Per-invocation cache of filtered `fun_prop` tables, populated lazily on first
   `funPropWithPlainBoundary` call and reused across constructor leaves and Aesop search nodes. -/
   funPropTables : Option (IO.Ref (Option CachedPlainFunProp)) := none
+  /-- Per-invocation memo of `hasKnownCall` answers for mvar-free `(goal, target, candidateTypes)`
+  so complementary safe and unsafe decomposition rules do not repeat the same local-call probe. -/
+  localCalls : Option (IO.Ref (Std.HashMap (MVarId × Expr × Array Expr) Bool)) := none
 
 /-- Empty per-invocation classification state. -/
 private meta instance : Inhabited PlainRuleCache := ⟨{}⟩
@@ -314,6 +411,48 @@ private meta instance : Inhabited PlainRuleCache := ⟨{}⟩
 open Lean in
 private meta initialize rawPremiseCache : EnvExtension (Option PlainRuleCache) ←
   registerEnvExtension (pure none) (asyncMode := .local)
+
+open Lean Meta in
+/-- Test whether any local routine certificate applies to the current goal, reusing the
+per-invocation `PlainRuleCache.localCalls` memo when the goal and matching local certificates
+contain no unassigned metavariables. -/
+private meta def hasLocalCall (goal : MVarId) : MetaM Bool := goal.withContext do
+  let target := (← instantiateMVars (← goal.getType)).consumeMData
+  let mut candidateTypes : Array Expr := #[]
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let declType := decl.type.consumeMData
+    if declType.isAppOf ``ComputableInPolyTime then
+      candidateTypes := candidateTypes.push (← instantiateMVars declType)
+  if candidateTypes.isEmpty then return false
+  let env ← getEnv
+  if !target.hasExprMVar && candidateTypes.all (!·.hasExprMVar) then
+    if let some cacheRef := (rawPremiseCache.getState env).bind (·.localCalls) then
+      let key := (goal, target, candidateTypes)
+      if let some cached := (← cacheRef.get).get? key then
+        return cached
+      let result ← Cslib.Tactic.hasKnownCall polytimeCallSpec goal
+      cacheRef.modify (·.insert key result)
+      return result
+  Cslib.Tactic.hasKnownCall polytimeCallSpec goal
+
+open Lean Meta Elab Tactic in
+/-- Commit to decomposition only when no local certificate supplies an alternative. The matcher
+restores the caller's state and leaves argument preparation open, so this tests applicability
+without choosing an intermediate encoding. -/
+private meta def withoutLocalCall (tactic : TacticM Unit) : TacticM Unit := withMainContext do
+  let goal ← getMainGoal
+  discard <| polytimePredicate (← goal.getType)
+  if ← hasLocalCall goal then throwError "a local certificate is an alternative to decomposition"
+  tactic
+
+open Lean Meta Elab Tactic in
+/-- Retain decomposition as an alternative when a local certificate competes with it. -/
+private meta def withLocalCall (tactic : TacticM Unit) : TacticM Unit := withMainContext do
+  let goal ← getMainGoal
+  discard <| polytimePredicate (← goal.getType)
+  unless ← hasLocalCall goal do throwError "no competing local certificate"
+  tactic
 
 open Lean in
 /-- For each imported module, whether its import closure declares a raw-family constant. -/
@@ -575,7 +714,14 @@ private meta def preparePlainRuleMemo : MetaM PlainRuleCache := do
       let raw ← if mayUseRaw then isRawProperty decl.funPropName else pure false
       return properties.insert decl.funPropName raw
   let funPropTables ← IO.mkRef (none : Option CachedPlainFunProp)
-  return { premises := cache, properties, shared, funPropTables := some funPropTables }
+  let localCalls ← IO.mkRef ({} : Std.HashMap (MVarId × Expr × Array Expr) Bool)
+  return {
+    premises := cache
+    properties
+    shared
+    funPropTables := some funPropTables
+    localCalls := some localCalls
+  }
 
 open Lean Meta Elab Tactic in
 /-- Reuse global classification answers across one invocation, and those of imported declarations
@@ -789,6 +935,26 @@ private meta def polytimeFunProp : TacticM Unit := withMainContext do
 
 namespace Internal
 
+/-- Unary lookup on a framed list, registered in `certificateExt` without adding a duplicate
+`fun_prop` rule (`fun_prop` already has polymorphic `ComputableInPolyTime.getElem?` and
+`bitsGetElem?`), so Aesop resolves `hlist` (and therefore `encA`) before certifying option
+eliminators without shadowing `bitsGetElem?` in `fun_prop`. -/
+theorem plain_getElem?_list {α γ : Type} {encA : α ↪ List Bool} {encIn : γ ↪ List Bool}
+    {list : γ → List α} {index : γ → ℕ}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hindex : ComputableInPolyTime index encIn encUnary) :
+    ComputableInPolyTime (fun x => (list x)[index x]?) encIn (encSilentOption encA) :=
+  ComputableInPolyTime.getElem? hlist hindex
+
+open Lean Meta Elab Command in
+local elab "register_plain_getElem?_list" : command => do
+  let key ← liftTermElabM do
+    forallTelescope (← getConstInfo ``plain_getElem?_list).type fun _ conclusion =>
+      Cslib.Tactic.efficiencyKey conclusion
+  Cslib.Tactic.certificateExt.add (key, ``plain_getElem?_list, #[`hlist]) .global
+
+register_plain_getElem?_list
+
 /-- Fix a raw bit list's encoding and expose the two growth cases before proof search. -/
 theorem plain_foldl_bits_rule {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
     {list : γ → List Bool} {init : γ → β} {step : β → Bool → β}
@@ -810,8 +976,9 @@ bound first, committing to it only after its growth obligation has been proved. 
 private meta def polytimeFold (guard : TacticM Unit → TacticM Unit) : TacticM Unit :=
   withMainContext <| Term.withoutErrToSorry <| withoutRecover do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
-    discard <| polytimePredicate target
-    let program ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+    let some stmt := parsePolyTimeStatement? target
+      | throwError "expected a polynomial-time goal"
+    let program ← Core.betaReduce (← etaExpand stmt.program)
     let isFold ← lambdaTelescope program fun _ body => pure (body.isAppOf ``List.foldl)
     unless isFold do throwError "expected a list fold"
     guard do
@@ -871,8 +1038,9 @@ open Lean Meta Elab Tactic in
 private meta def polytimeIterate (guard : TacticM Unit → TacticM Unit) : TacticM Unit :=
   withMainContext do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
-    discard <| polytimePredicate target
-    let program ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+    let some stmt := parsePolyTimeStatement? target
+      | throwError "expected a polynomial-time goal"
+    let program ← Core.betaReduce (← etaExpand stmt.program)
     let isIter ← lambdaTelescope program fun _ body => pure (body.isAppOf ``Nat.iterate)
     unless isIter do throwError "expected an iteration"
     guard <| liftMetaTactic fun goal => do
@@ -957,8 +1125,15 @@ private meta def polytimeSimpAll (preserveDefinitions : Bool) : TacticM Unit := 
         `bind_map_left, `LawfulMonad.bind_pure_comp,
         `Functor.map_map, `LawfulMonad.map_map, `map_bind,
         `PFunctor.FreeM.bind_pure_comp, `PFunctor.FreeM.map_bind]
+    let goalType ← instantiateMVars (← goal.getType)
+    if isEfficiencyGoal goalType then
+      if (goalType.find? (·.isConstOf ``List.headD)).isSome then
+        erased := erased.push `List.headD_eq_head?_getD
+      if (goalType.find? (·.isConstOf ``List.all)).isSome then
+        erased := erased.push `List.all_eq_true
     if preserveDefinitions then
-      erased := erased ++ (← Cslib.Tactic.foldedEncodingSimpLemmas goal)
+      erased := erased ++ #[`List.isEmpty_iff] ++
+        (← Cslib.Tactic.foldedEncodingSimpLemmas goal)
     if erased.isEmpty then
       pure ctx
     else
@@ -1100,9 +1275,9 @@ open Lean Meta in
 directly before booting `aesop`. -/
 private meta def polytimeFastEligible (goal : MVarId) : MetaM Bool := goal.withContext do
   let target := (← instantiateMVars (← goal.getType)).consumeMData
-  unless target.isAppOf ``ComputableInPolyTime do return false
+  let some stmt := parsePolyTimeStatement? target | return false
   if (← plainConditionalRules? target).isSome then return false
-  let program ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
+  let program ← Core.betaReduce (← etaExpand stmt.program)
   lambdaTelescope program fun _ body =>
     return !(body.isAppOf ``List.foldl || body.isAppOf ``Nat.iterate)
 

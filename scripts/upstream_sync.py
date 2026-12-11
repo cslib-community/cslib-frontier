@@ -37,6 +37,7 @@ from collections import defaultdict
 import datetime as dt
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tomllib
@@ -47,6 +48,8 @@ from upstream import SUBMITTED_RE, VENDORED_RE, upstream_markers
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "leanprover/cslib"
 DEFAULT_STALE_DAYS = 30
+DEFAULT_TIMEOUT = 60
+HEX_SHA_RE = re.compile(r"\A[0-9a-fA-F]+\Z")
 IMPACT_KEYS = (
     "module_count",
     "block_module_count",
@@ -58,8 +61,15 @@ IMPACT_KEYS = (
 )
 
 
-def run(*args: str) -> str:
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+def run(*args: str, timeout: float = DEFAULT_TIMEOUT) -> str:
+    return subprocess.run(
+        args, check=True, capture_output=True, text=True, timeout=timeout
+    ).stdout
+
+
+def _parse_ls_remote_head(output: str) -> str | None:
+    tokens = output.split()
+    return tokens[0] if tokens else None
 
 
 def markers(only_copies: bool = False) -> list[tuple[pathlib.Path, str]]:
@@ -78,8 +88,12 @@ def markers(only_copies: bool = False) -> list[tuple[pathlib.Path, str]]:
     return found
 
 
-def same(recorded: str | None, head: str) -> bool:
-    return recorded is not None and head.startswith(recorded)
+def same(recorded: str | None, head: str | None) -> bool:
+    if not isinstance(recorded, str) or not isinstance(head, str):
+        return False
+    if not (HEX_SHA_RE.fullmatch(recorded) and HEX_SHA_RE.fullmatch(head)):
+        return False
+    return head.lower().startswith(recorded.lower())
 
 
 def read_pinned_cslib_rev(root: pathlib.Path | None = None) -> str | None:
@@ -236,10 +250,16 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     pinned = read_pinned_cslib_rev(ROOT)
-    main_head = run("git", "ls-remote", f"https://github.com/{REPO}", "refs/heads/main").split()[0]
-    pin_state = "UNTRACKED" if not pinned else "CURRENT" if same(pinned, main_head) else "DIFFERS"
+    main_head = _parse_ls_remote_head(
+        run("git", "ls-remote", "--", f"https://github.com/{REPO}", "refs/heads/main")
+    )
+    pin_state = (
+        "UNTRACKED"
+        if not pinned or not main_head
+        else "CURRENT" if same(pinned, main_head) else "DIFFERS"
+    )
     if not opts.json:
-        print(f"cslib pin {(pinned or '?')[:8]}, upstream main {main_head[:8]}: {pin_state}")
+        print(f"cslib pin {(pinned or '?')[:8]}, upstream main {(main_head or '?')[:8]}: {pin_state}")
 
     now = utc_now()
     pr_reports: list[dict[str, Any]] = []
@@ -256,19 +276,21 @@ def main(argv: list[str] | None = None) -> None:
         attention.append(item)
 
     for pr, files in sorted(prs.items()):
-        info = json.loads(
-            run(
-                "gh",
-                "pr",
-                "view",
-                str(pr),
-                "--repo",
-                REPO,
-                "--json",
-                "state,headRefOid,mergeCommit,title,updatedAt",
-            )
+        raw_pr = run(
+            "gh",
+            "pr",
+            "view",
+            "--repo",
+            REPO,
+            "--json",
+            "state,headRefOid,mergeCommit,title,updatedAt",
+            "--",
+            str(pr),
         )
-        head = info["headRefOid"]
+        if not raw_pr.strip():
+            raise ValueError(f"empty response from gh pr view for #{pr}")
+        info = json.loads(raw_pr)
+        head = info.get("headRefOid") or ""
         pr_state = info["state"]
         merge_oid = (info.get("mergeCommit") or {}).get("oid")
         updated_at = info.get("updatedAt")
@@ -296,7 +318,7 @@ def main(argv: list[str] | None = None) -> None:
                 verdict = "CURRENT"
                 status_code = "CURRENT"
             else:
-                verdict = f"MOVED to {head[:8]}"
+                verdict = f"MOVED to {(head or '?')[:8]}"
                 status_code = "MOVED"
             verdicts_seen.add(status_code)
             file_rows.append({
@@ -317,7 +339,7 @@ def main(argv: list[str] | None = None) -> None:
             reason = "closed unmerged: decide whether to adopt locally, re-submit, or drop"
         elif "MOVED" in verdicts_seen:
             action = "resync_copy"
-            reason = f"head moved to {head[:8]}: inspect diff and re-sync"
+            reason = f"head moved to {(head or '?')[:8]}: inspect diff and re-sync"
         elif "UNTRACKED" in verdicts_seen:
             action = "record_sha"
             reason = "marker lacks @SHA: record copied commit hash"
@@ -356,8 +378,8 @@ def main(argv: list[str] | None = None) -> None:
         pr_reports.append(pr_entry)
 
     for (owner, branch), files in sorted(branches.items()):
-        out = run("git", "ls-remote", f"https://github.com/{owner}/cslib", f"refs/heads/{branch}")
-        head = out.split()[0] if out else None
+        out = run("git", "ls-remote", "--", f"https://github.com/{owner}/cslib", f"refs/heads/{branch}")
+        head = _parse_ls_remote_head(out)
         file_rows = []
         verdicts_seen = set()
         for path, sha in files:
@@ -371,7 +393,7 @@ def main(argv: list[str] | None = None) -> None:
                 verdict = "CURRENT"
                 status_code = "CURRENT"
             else:
-                verdict = f"MOVED to {head[:8]}"
+                verdict = f"MOVED to {(head or '?')[:8]}"
                 status_code = "MOVED"
             verdicts_seen.add(status_code)
             file_rows.append({
@@ -440,3 +462,8 @@ if __name__ == "__main__":
         main()
     except subprocess.CalledProcessError as e:
         sys.exit(f"error: {' '.join(e.cmd)} failed:\n{e.stderr}")
+    except subprocess.TimeoutExpired as e:
+        cmd = " ".join(str(part) for part in e.cmd) if isinstance(e.cmd, (list, tuple)) else str(e.cmd)
+        sys.exit(f"error: {cmd} timed out after {e.timeout}s")
+    except ValueError as e:
+        sys.exit(f"error: {e}")

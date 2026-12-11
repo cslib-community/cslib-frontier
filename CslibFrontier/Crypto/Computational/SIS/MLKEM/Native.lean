@@ -14,13 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native K-PKE on residue lists
@@ -303,16 +297,6 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
-/-- Nearest-integer modulus switching of a natural residue, with both moduli computed. -/
-private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.modulusSwitchResidue_natCast
-    {q p x : α → ℕ} (hq : ComputableInPolyTime q input encNat)
-    (hp : ComputableInPolyTime p input encNat) (hx : ComputableInPolyTime x input encNat) :
-    ComputableInPolyTime (fun a => ZMod.modulusSwitchResidue (q a) (p a) (x a : ℤ)) input
-      encNat := by
-  have h := ComputableInPolyTime.modulusSwitchResidue.comp
-    ((hq.prod hp).prod (ComputableInPolyTime.intBin_natCast.comp hx))
-  exact h
-
 /-- Compression of a computed residue list, with a computed binary modulus and unary width. -/
 @[fun_prop]
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.compressResidues {q d : α → ℕ}
@@ -320,11 +304,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.compressResidues {q d : �
     (hd : ComputableInPolyTime d input encUnary)
     (ha : ComputableInPolyTime a input (encList encNat)) :
     ComputableInPolyTime (fun x => compressResidues (q x) (d x) (a x)) input (encList encNat) := by
-  unfold Cslib.Crypto.MLKEM.compressResidues
-  have hfst := ComputableInPolyTime.fst input encNat
-  exact ComputableInPolyTime.mapWithInput ha
-    (ComputableInPolyTime.modulusSwitchResidue_natCast (hq.comp hfst)
-      (ComputableInPolyTime.binary_two_pow.comp (hd.comp hfst)) (.snd input encNat))
+  realize_ppt [Cslib.Crypto.MLKEM.compressResidues]
 
 /-- Decompression of a computed residue list, with a computed binary modulus and unary width. -/
 @[fun_prop]
@@ -334,11 +314,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.decompressResidues {q d :
     (ha : ComputableInPolyTime a input (encList encNat)) :
     ComputableInPolyTime (fun x => decompressResidues (q x) (d x) (a x)) input
       (encList encNat) := by
-  unfold Cslib.Crypto.MLKEM.decompressResidues
-  have hfst := ComputableInPolyTime.fst input encNat
-  exact ComputableInPolyTime.mapWithInput ha
-    (ComputableInPolyTime.modulusSwitchResidue_natCast
-      (ComputableInPolyTime.binary_two_pow.comp (hd.comp hfst)) (hq.comp hfst) (.snd input encNat))
+  realize_ppt [Cslib.Crypto.MLKEM.decompressResidues]
 
 /-- The message polynomial of a computed word, with a computed unary degree and binary modulus. -/
 @[fun_prop]

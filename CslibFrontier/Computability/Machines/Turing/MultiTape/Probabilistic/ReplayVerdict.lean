@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Replay verdicts as verifiers
@@ -77,13 +78,9 @@ theorem computableInO_decide_runClosedCoins (machine : MultiTapePTM k Bool State
         (9 + 10 * cr) * ((encProd enc encBits p).length + 1) := by
     have hc := hcr p
     simp only [Function.comp_apply, encBits_apply] at hc
-    have hle : (enc p.1).length ≤ (encProd enc encBits p).length := by
-      simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
-      omega
+    have hle : (enc p.1).length ≤ (encProd enc encBits p).length := by enc_len
     have hsw : (encProd encBits encBits (p.2, enc p.1)).length ≤
-        2 * (encProd enc encBits p).length := by
-      simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
-      omega
+        2 * (encProd enc encBits p).length := by enc_len
     generalize (encProd enc encBits p).length = N at *
     generalize (machine.runClosedCoins p.2 (enc p.1)).length = R at *
     generalize (encProd encBits encBits (p.2, enc p.1)).length = W at *

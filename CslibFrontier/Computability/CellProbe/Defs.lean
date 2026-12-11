@@ -921,24 +921,90 @@ theorem card_probedCellsInterval_le_probesInterval (D : IndexedScheme Op Result 
             D.probesInterval (t₀ + 1) ((D.step t₀ o).run m).2 rest :=
           Nat.add_le_add ((D.step t₀ o).card_probedCells_le_probes m) (ih _ _)
 
+/-- Cells outside a write-set extension `WInt` (`WInt (o :: rest) = W ∪ WInt rest`) retain their
+initial contents after `D.runInterval t₀ m ops`. -/
+theorem nextMem_runInterval_eq_of_notMem_cells (D : IndexedScheme Op Result cells w)
+    {W : ℕ → Mem cells w → Op → Finset (Fin cells)}
+    {WInt : ℕ → Mem cells w → List Op → Finset (Fin cells)}
+    (hWcons : ∀ t₀ m o rest,
+      WInt t₀ m (o :: rest) = W t₀ m o ∪ WInt (t₀ + 1) ((D.step t₀ o).run m).2 rest)
+    (hframe : ∀ t₀ m o {c}, c ∉ W t₀ m o → ((D.step t₀ o).run m).2 c = m c)
+    (t₀ : ℕ) (m : Mem cells w) (ops : List Op) {c : Fin cells} (hc : c ∉ WInt t₀ m ops) :
+    (D.runInterval t₀ m ops).2 c = m c := by
+  induction ops generalizing t₀ m with
+  | nil => rfl
+  | cons o rest ih =>
+    rw [hWcons, Finset.mem_union, not_or] at hc
+    simp only [runInterval_cons]
+    rw [ih (t₀ + 1) _ hc.2, hframe t₀ m o hc.1]
+
 /-- Cells outside `D.probedCellsInterval t₀ m ops` are unchanged in `(D.runInterval t₀ m ops).2`. -/
 theorem nextMem_runInterval_eq_of_notMem_probedCellsInterval (D : IndexedScheme Op Result cells w)
     (t₀ : ℕ) (m : Mem cells w) (ops : List Op) {i : Fin cells}
     (hi : i ∉ D.probedCellsInterval t₀ m ops) :
-    (D.runInterval t₀ m ops).2 i = m i := by
-  induction ops generalizing t₀ m with
-  | nil => rfl
-  | cons o rest ih =>
-    simp only [probedCellsInterval_cons, Finset.mem_union, not_or] at hi
-    simp only [runInterval_cons]
-    rw [ih (t₀ + 1) ((D.step t₀ o).run m).2 hi.2,
-      (D.step t₀ o).nextMem_eq_of_notMem_probedCells m hi.1]
+    (D.runInterval t₀ m ops).2 i = m i :=
+  D.nextMem_runInterval_eq_of_notMem_cells (fun _ _ _ _ => rfl)
+    (fun t m o _ hc => (D.step t o).nextMem_eq_of_notMem_probedCells m hc) t₀ m ops hi
 
 /-- Cells outside `D.probedCellsSeq ops` retain `D.init` in `(D.runSeq ops).2`. -/
 theorem nextMem_runSeq_eq_of_notMem_probedCellsSeq (D : IndexedScheme Op Result cells w)
     (ops : List Op) {i : Fin cells} (hi : i ∉ D.probedCellsSeq ops) :
     (D.runSeq ops).2 i = D.init i :=
   D.nextMem_runInterval_eq_of_notMem_probedCellsInterval 0 D.init ops hi
+
+/-- Generic multi-step interval locality and replay for any step read/write cell sets `R`, `W`
+whose interval extensions satisfy `WInt (o :: rest) = W ∪ WInt rest` and
+`RInt (o :: rest) = R ∪ (RInt rest \ W)`. -/
+theorem runInterval_eq_of_eq_on_cells (D : IndexedScheme Op Result cells w)
+    {R W : ℕ → Mem cells w → Op → Finset (Fin cells)}
+    {RInt WInt : ℕ → Mem cells w → List Op → Finset (Fin cells)}
+    (hWnil : ∀ t₀ m, WInt t₀ m [] = ∅)
+    (hWcons : ∀ t₀ m o rest,
+      WInt t₀ m (o :: rest) = W t₀ m o ∪ WInt (t₀ + 1) ((D.step t₀ o).run m).2 rest)
+    (hRnil : ∀ t₀ m, RInt t₀ m [] = ∅)
+    (hRcons : ∀ t₀ m o rest,
+      RInt t₀ m (o :: rest) = R t₀ m o ∪ (RInt (t₀ + 1) ((D.step t₀ o).run m).2 rest \ W t₀ m o))
+    (hframe : ∀ t₀ m o {c}, c ∉ W t₀ m o → ((D.step t₀ o).run m).2 c = m c)
+    (hstep : ∀ t₀ {m₁ m₂} o, (∀ c ∈ R t₀ m₁ o, m₂ c = m₁ c) →
+      ((D.step t₀ o).run m₂).1 = ((D.step t₀ o).run m₁).1 ∧
+        (D.step t₀ o).probes m₂ = (D.step t₀ o).probes m₁ ∧
+        W t₀ m₂ o = W t₀ m₁ o ∧ R t₀ m₂ o = R t₀ m₁ o ∧
+        ∀ c ∈ W t₀ m₁ o, ((D.step t₀ o).run m₂).2 c = ((D.step t₀ o).run m₁).2 c)
+    (t₀ : ℕ) {m₁ m₂ : Mem cells w} (ops : List Op)
+    (h : ∀ c ∈ RInt t₀ m₁ ops, m₂ c = m₁ c) :
+    (D.runInterval t₀ m₂ ops).1 = (D.runInterval t₀ m₁ ops).1 ∧
+      D.probesInterval t₀ m₂ ops = D.probesInterval t₀ m₁ ops ∧
+      WInt t₀ m₂ ops = WInt t₀ m₁ ops ∧
+      RInt t₀ m₂ ops = RInt t₀ m₁ ops ∧
+      ∀ c ∈ WInt t₀ m₁ ops, (D.runInterval t₀ m₂ ops).2 c = (D.runInterval t₀ m₁ ops).2 c := by
+  induction ops generalizing t₀ m₁ m₂ with
+  | nil => simp [hWnil, hRnil]
+  | cons o rest ih =>
+    obtain ⟨hout₁, hpr₁, hw₁, hr₁, hmem₁⟩ := hstep t₀ (m₁ := m₁) (m₂ := m₂) o fun c hc => by
+      rw [hRcons] at h; exact h c (Finset.mem_union_left _ hc)
+    have hrest : ∀ c ∈ RInt (t₀ + 1) ((D.step t₀ o).run m₁).2 rest,
+        ((D.step t₀ o).run m₂).2 c = ((D.step t₀ o).run m₁).2 c := by
+      intro c hc
+      by_cases hcw : c ∈ W t₀ m₁ o
+      · exact hmem₁ c hcw
+      · have hcw₂ : c ∉ W t₀ m₂ o := by rwa [hw₁]
+        rw [hframe t₀ m₂ o hcw₂, hframe t₀ m₁ o hcw]
+        rw [hRcons] at h
+        exact h c (Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hc, hcw⟩))
+    obtain ⟨hout₂, hpr₂, hw₂, hr₂, hmem₂⟩ := ih (t₀ + 1) hrest
+    refine ⟨by simp only [runInterval_cons]; rw [hout₁, hout₂],
+      by simp only [probesInterval_cons]; rw [hpr₁, hpr₂],
+      by rw [hWcons, hWcons, hw₁, hw₂],
+      by rw [hRcons, hRcons, hr₁, hr₂, hw₁], fun c hc => ?_⟩
+    simp only [runInterval_cons]
+    rw [hWcons] at hc
+    by_cases hcw₂ : c ∈ WInt (t₀ + 1) ((D.step t₀ o).run m₁).2 rest
+    · exact hmem₂ c hcw₂
+    · have hcw₁ : c ∈ W t₀ m₁ o := (Finset.mem_union.mp hc).resolve_right hcw₂
+      have hcw₂' : c ∉ WInt (t₀ + 1) ((D.step t₀ o).run m₂).2 rest := by rwa [hw₂]
+      rw [D.nextMem_runInterval_eq_of_notMem_cells hWcons hframe _ _ _ hcw₂',
+        D.nextMem_runInterval_eq_of_notMem_cells hWcons hframe _ _ _ hcw₂]
+      exact hmem₁ c hcw₁
 
 /-- **Multi-step interval locality and replay:** if `m₂` agrees with `m₁` on
 `D.probedCellsInterval t₀ m₁ ops`, then simulating `ops` from `(t₀, m₂)` produces the exact same
@@ -953,42 +1019,16 @@ theorem runInterval_eq_of_eq_on_probedCellsInterval (D : IndexedScheme Op Result
       D.probedCellsInterval t₀ m₂ ops = D.probedCellsInterval t₀ m₁ ops ∧
       (∀ i ∈ D.probedCellsInterval t₀ m₁ ops,
         (D.runInterval t₀ m₂ ops).2 i = (D.runInterval t₀ m₁ ops).2 i) := by
-  induction ops generalizing t₀ m₁ m₂ with
-  | nil => simp
-  | cons o rest ih =>
-    have hstep : ∀ i ∈ (D.step t₀ o).probedCells m₁, m₂ i = m₁ i :=
-      fun i hi => h i (Finset.mem_union_left _ hi)
-    obtain ⟨hout₁, hpr₁, hcells₁, hmem_in₁⟩ :=
-      (D.step t₀ o).run_eq_of_eq_on_probedCells hstep
-    have hrest : ∀ i ∈ D.probedCellsInterval (t₀ + 1) ((D.step t₀ o).run m₁).2 rest,
-        ((D.step t₀ o).run m₂).2 i = ((D.step t₀ o).run m₁).2 i := by
-      intro i hi
-      by_cases hi₁ : i ∈ (D.step t₀ o).probedCells m₁
-      · exact hmem_in₁ i hi₁
-      · have hi₁' : i ∉ (D.step t₀ o).probedCells m₂ := by rwa [hcells₁]
-        rw [(D.step t₀ o).nextMem_eq_of_notMem_probedCells m₂ hi₁',
-          (D.step t₀ o).nextMem_eq_of_notMem_probedCells m₁ hi₁]
-        exact h i (Finset.mem_union_right _ hi)
-    obtain ⟨hout₂, hpr₂, hcells₂, hmem_in₂⟩ := ih (t₀ + 1) hrest
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · simp only [runInterval_cons, hout₁, hout₂]
-    · simp only [probesInterval_cons, hpr₁, hpr₂]
-    · simp only [probedCellsInterval_cons, hcells₁, hcells₂]
-    · intro i hi
-      simp only [runInterval_cons]
-      by_cases hi₂ : i ∈ D.probedCellsInterval (t₀ + 1) ((D.step t₀ o).run m₁).2 rest
-      · exact hmem_in₂ i hi₂
-      · have hi₁ : i ∈ (D.step t₀ o).probedCells m₁ := by
-          rcases Finset.mem_union.mp hi with h1 | h2
-          · exact h1
-          · exact absurd h2 hi₂
-        have hi₂' : i ∉ D.probedCellsInterval (t₀ + 1) ((D.step t₀ o).run m₂).2 rest := by
-          rwa [hcells₂]
-        rw [D.nextMem_runInterval_eq_of_notMem_probedCellsInterval
-              (t₀ + 1) ((D.step t₀ o).run m₂).2 rest hi₂',
-            D.nextMem_runInterval_eq_of_notMem_probedCellsInterval
-              (t₀ + 1) ((D.step t₀ o).run m₁).2 rest hi₂]
-        exact hmem_in₁ i hi₁
+  obtain ⟨h1, h2, h3, -, h5⟩ := D.runInterval_eq_of_eq_on_cells
+    (R := fun t m o => (D.step t o).probedCells m) (W := fun t m o => (D.step t o).probedCells m)
+    (RInt := D.probedCellsInterval) (WInt := D.probedCellsInterval)
+    (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ _ _ => by simp only [probedCellsInterval_cons, Finset.union_sdiff_self_eq_union])
+    (fun t m o _ hc => (D.step t o).nextMem_eq_of_notMem_probedCells m hc)
+    (fun t _ _ o hs => by
+      obtain ⟨a, b, c, d⟩ := (D.step t o).run_eq_of_eq_on_probedCells hs; exact ⟨a, b, c, c, d⟩)
+    t₀ ops h
+  exact ⟨h1, h2, h3, h5⟩
 
 /-- Pad an `IndexedScheme` from `cells` cells to `cells'` cells (`cells ≤ cells'`). -/
 @[expose] def padCells (h : cells ≤ cells') (D : IndexedScheme Op Result cells w) :

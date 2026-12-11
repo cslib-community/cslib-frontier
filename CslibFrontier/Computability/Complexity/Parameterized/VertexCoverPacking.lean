@@ -12,14 +12,11 @@ public import CslibFrontier.Computability.Complexity.Parameterized.OracleProtoco
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -112,16 +109,11 @@ private def ceilRoot (d L : ℕ) : ℕ :=
   ((List.range (L + 1)).find? fun r => decide (L ≤ r ^ d)).getD L
 
 /-- Computing `ceilRoot d` in unary is polynomial-time for any fixed degree `d`. -/
+@[local fun_prop]
 private theorem computableInPolyTime_ceilRoot (d : ℕ) :
     ComputableInPolyTime (ceilRoot d) encUnary encUnary := by
-  unfold ceilRoot
-  have hrange : ComputableInPolyTime (fun L : ℕ => List.range (L + 1)) encUnary
-      (encList encUnary) :=
-    range.comp (unary_add.comp (id'.prod (const 1)))
-  have htest : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2 ^ d))
-      (encProd encUnary encUnary) encBool :=
-    unary_le' (fst _ _) ((unary_pow d).comp (snd _ _))
-  exact optionGetDWithInput (findWithInput hrange htest) id'
+  have _ := unary_pow d
+  polytime [ceilRoot]
 
 private theorem ceilRoot_le (d L : ℕ) : ceilRoot d L ≤ L := by
   unfold ceilRoot
@@ -186,13 +178,13 @@ private theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) 
 private def indepSetCap (x : IndependentSetInstance) : ℕ :=
   min (x.graph.distinctVertices.length + 1) x.m
 
+attribute [local fun_prop] Graph.computableInPolyTime_distinctVertices
+  Graph.computableInPolyTime_adjBool_comp
+
+@[local fun_prop]
 private theorem computableInPolyTime_indepSetCap :
     ComputableInPolyTime indepSetCap encIndependentSetInstance encUnary := by
-  unfold indepSetCap
-  exact binary_min_unary'
-    (unary_add.comp (((length_list encNat).comp
-      (Graph.computableInPolyTime_distinctVertices.comp (by fun_prop))).prod (const 1)))
-    (by fun_prop)
+  polytime [indepSetCap]
 
 /-- Polynomial-time unary key encoding `(distinctVertices.length, indepSetCap x)` injectively. -/
 private def indepSetEquivKey (x : IndependentSetInstance) : ℕ :=
@@ -200,14 +192,7 @@ private def indepSetEquivKey (x : IndependentSetInstance) : ℕ :=
 
 private theorem computableInPolyTime_indepSetEquivKey :
     ComputableInPolyTime indepSetEquivKey encIndependentSetInstance encUnary := by
-  unfold indepSetEquivKey
-  have hn : ComputableInPolyTime
-      (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
-      encIndependentSetInstance encUnary :=
-    (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp (by fun_prop))
-  exact unary_add.comp
-    ((unary_mul.comp (hn.prod (unary_add.comp (hn.prod (const 2))))).prod
-      computableInPolyTime_indepSetCap)
+  polytime [indepSetEquivKey]
 
 /-- Equivalence relation on `IndependentSet` instances equating vertex count and capped target. -/
 def indepSetEquiv (p : IndependentSetInstance × IndependentSetInstance) : Bool :=
@@ -895,228 +880,59 @@ private theorem packVertexCover_k_le (l : List IndependentSetInstance) :
 
 section PolyTime
 
-private theorem computableInPolyTime_triples :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => QuadraticPack.triples p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encUnary)
+attribute [local fun_prop] computableInPolyTime_indepSetCap computableInPolyTime_ceilRoot
+  Graph.computableInPolyTime_distinctVertices Graph.computableInPolyTime_adjBool_comp
+attribute [local program_certificate] encGraph_mk_polyTime encIndependentSetInstance_mk_polyTime
+
+@[local fun_prop]
+private theorem computableInPolyTime_triples {α : Type} {enc : α ↪ List Bool} {q r m : α → ℕ}
+    (hq : ComputableInPolyTime q enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
+    (hm : ComputableInPolyTime m enc encUnary) :
+    ComputableInPolyTime (fun x => QuadraticPack.triples (q x) (r x) (m x)) enc
       (encList (encProd encUnary (encProd encUnary encUnary))) := by
-  let encIn := encProd (encProd encUnary encUnary) encUnary
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1) encIn encUnary := (fst _ _).fst'
-  have hr : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2) encIn encUnary := (fst _ _).snd'
-  have hm : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.2) encIn encUnary := snd _ _
-  unfold QuadraticPack.triples
-  refine flatMapWithInput (range.comp hq) ?_
-  refine flatMapWithInput (range.comp (hr.comp (fst _ _))) ?_
-  refine mapWithInput (range.comp (hm.comp ((fst _ _).comp (fst _ _)))) ?_
-  exact ((snd _ _).comp ((fst _ _).comp (fst _ _))).prod (((snd _ _).comp (fst _ _)).prod (snd _ _))
+  polytime [QuadraticPack.triples]
 
-private theorem computableInPolyTime_unaryNe {α : Type} {encA : α ↪ List Bool}
-    {f g : α → ℕ} (hf : ComputableInPolyTime f encA encUnary)
-    (hg : ComputableInPolyTime g encA encUnary) :
-    ComputableInPolyTime (fun s => decide (f s ≠ g s)) encA encBool :=
-  ComputableInPolyTime.of_enc_eq (ite' (decide_eq' hf hg) (const false) (const true))
-    fun s => congrArg encBool (by by_cases h : f s = g s <;> simp [h])
-
-private theorem computableInPolyTime_leftV_comp {α : Type} {encA : α ↪ List Bool}
-    {fr fm : α → ℕ} {fp : α → ℕ × ℕ × ℕ}
-    (hr : ComputableInPolyTime fr encA encUnary) (hm : ComputableInPolyTime fm encA encUnary)
-    (hp : ComputableInPolyTime fp encA (encProd encUnary (encProd encUnary encUnary))) :
-    ComputableInPolyTime
-      (fun s => QuadraticPack.leftV (fr s) (fm s) (fp s).1 (fp s).2.1 (fp s).2.2) encA encNat :=
-  unary_to_binary.comp (unary_add.comp
-    ((unary_mul.comp ((unary_add.comp
-      ((unary_mul.comp (hp.fst'.prod hr)).prod hp.snd'.fst')).prod hm)).prod hp.snd'.snd'))
-
-private theorem computableInPolyTime_rightV_comp {α : Type} {encA : α ↪ List Bool}
-    {fq fr fm : α → ℕ} {fp : α → ℕ × ℕ × ℕ}
-    (hq : ComputableInPolyTime fq encA encUnary) (hr : ComputableInPolyTime fr encA encUnary)
-    (hm : ComputableInPolyTime fm encA encUnary)
-    (hp : ComputableInPolyTime fp encA (encProd encUnary (encProd encUnary encUnary))) :
-    ComputableInPolyTime
-      (fun s => QuadraticPack.rightV (fq s) (fr s) (fm s) (fp s).1 (fp s).2.1 (fp s).2.2)
-      encA encNat :=
-  have hB := unary_mul.comp ((unary_mul.comp (hq.prod hr)).prod hm)
-  unary_to_binary.comp (unary_add.comp ((unary_add.comp (hB.prod
-    (unary_mul.comp ((unary_add.comp
-      ((unary_mul.comp (hp.fst'.prod hr)).prod hp.snd'.fst')).prod hm)))).prod hp.snd'.snd'))
-
-private theorem computableInPolyTime_tripleEdgeMap
-    {pred : (ℕ × ℕ × ℕ) → (ℕ × ℕ × ℕ) → Bool}
-    {mkV : ((ℕ × ℕ) × ℕ) → (ℕ × ℕ × ℕ) → ℕ}
-    (hpred : ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) => pred p.1 p.2)
-      (encProd (encProd encUnary (encProd encUnary encUnary))
-        (encProd encUnary (encProd encUnary encUnary))) encBool)
-    (hmkV : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ × ℕ) => mkV p.1 p.2)
-      (encProd (encProd (encProd encUnary encUnary) encUnary)
-        (encProd encUnary (encProd encUnary encUnary))) encNat) :
-    ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => (QuadraticPack.triples p.1.1 p.1.2 p.2).flatMap fun p₁ =>
-        ((QuadraticPack.triples p.1.1 p.1.2 p.2).filter (pred p₁)).map fun p₂ =>
-          (mkV p p₁, mkV p p₂))
-      (encProd (encProd encUnary encUnary) encUnary) (encList (encProd encNat encNat)) := by
-  refine flatMapWithInput computableInPolyTime_triples ?_
-  refine mapWithInput (filterWithInput (computableInPolyTime_triples.comp (fst _ _))
-    (hpred.comp ((fst _ _).snd'.prod (snd _ _)))) ?_
-  exact (hmkV.comp (fst _ _)).prod (hmkV.comp ((fst _ _).fst'.prod (snd _ _)))
-
-private theorem computableInPolyTime_leftEdges :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => QuadraticPack.leftEdges p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encUnary) (encList (encProd encNat encNat)) :=
-  let encT := encProd encUnary (encProd encUnary encUnary)
-  have hp1 : ComputableInPolyTime Prod.fst (encProd encT encT) encT := fst _ _
-  have hp2 : ComputableInPolyTime Prod.snd (encProd encT encT) encT := snd _ _
-  computableInPolyTime_tripleEdgeMap
-    (bool_or' (bool_or' (decide_eq' hp1.fst' hp2.fst')
-      (computableInPolyTime_unaryNe hp1.snd'.fst' hp2.snd'.fst'))
-      (decide_eq' hp1.snd'.snd' hp2.snd'.snd'))
-    (computableInPolyTime_leftV_comp (fst _ _).fst'.snd' (fst _ _).snd' (snd _ _))
-
-private theorem computableInPolyTime_rightEdges :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => QuadraticPack.rightEdges p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encUnary) encUnary) (encList (encProd encNat encNat)) :=
-  computableInPolyTime_tripleEdgeMap
-    (bool_or' (decide_eq' (fst _ _).fst' (snd _ _).fst')
-      (computableInPolyTime_unaryNe (fst _ _).snd'.fst' (snd _ _).snd'.fst'))
-    (computableInPolyTime_rightV_comp
-      (fst _ _).fst'.fst' (fst _ _).fst'.snd' (fst _ _).snd' (snd _ _))
-
-private theorem computableInPolyTime_getD_headD {α : Type} {encA : α ↪ List Bool}
-    {fl : α → List IndependentSetInstance} {fi : α → ℕ}
-    (hl : ComputableInPolyTime fl encA (encList encIndependentSetInstance))
-    (hi : ComputableInPolyTime fi encA encUnary) :
-    ComputableInPolyTime (fun s => (fl s).getD (fi s) ((fl s).headD default))
-      encA encIndependentSetInstance := by
-  refine (ite' (unary_lt' hi ((length_list encIndependentSetInstance).comp hl))
-    (listGetDWithInput hl hi default)
-    ((headD (encA := encIndependentSetInstance) default).comp hl)).of_enc_eq fun s =>
-    congrArg encIndependentSetInstance ?_
-  split_ifs with h
-  · rw [decide_eq_true_eq] at h
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
-  · rw [Bool.not_eq_true, decide_eq_false_iff_not, not_lt] at h
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none h]
-
-private theorem computableInPolyTime_crossEdges :
-    ComputableInPolyTime
-      (fun p : List IndependentSetInstance × ((ℕ × ℕ) × ℕ) =>
-        QuadraticPack.crossEdges p.1 p.2.1.1 p.2.1.2 p.2.2)
-      (encProd (encList encIndependentSetInstance) (encProd (encProd encUnary encUnary) encUnary))
+@[local fun_prop]
+private theorem computableInPolyTime_leftEdges {α : Type} {enc : α ↪ List Bool} {q r m : α → ℕ}
+    (hq : ComputableInPolyTime q enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
+    (hm : ComputableInPolyTime m enc encUnary) :
+    ComputableInPolyTime (fun x => QuadraticPack.leftEdges (q x) (r x) (m x)) enc
       (encList (encProd encNat encNat)) := by
-  let encL := encList encIndependentSetInstance
-  let encQRM := encProd (encProd encUnary encUnary) encUnary
-  let encIn := encProd encL encQRM
-  let encT := encProd encUnary (encProd encUnary encUnary)
-  let encS := encProd (encProd encIn encT) encT
-  unfold QuadraticPack.crossEdges
-  have htr : ComputableInPolyTime
-      (fun p : List IndependentSetInstance × ((ℕ × ℕ) × ℕ) =>
-        QuadraticPack.triples p.2.1.1 p.2.1.2 p.2.2) encIn (encList encT) :=
-    computableInPolyTime_triples.comp (snd _ _)
-  refine flatMapWithInput htr ?_
-  have hflt : ComputableInPolyTime
-      (fun q : (List IndependentSetInstance × ((ℕ × ℕ) × ℕ)) × (ℕ × ℕ × ℕ) =>
-        (QuadraticPack.triples q.1.2.1.1 q.1.2.1.2 q.1.2.2).filter fun ⟨b, j, v⟩ =>
-          if decide (q.2.1 = b) then decide (q.2.2.2 ≠ v)
-          else
-            let x := q.1.1.getD (q.2.2.1 * q.1.2.1.2 + j) (q.1.1.headD default)
-            x.graph.adjBool
-              (x.graph.distinctVertices.getD q.2.2.2 0)
-              (x.graph.distinctVertices.getD v 0))
-      (encProd encIn encT) (encList encT) := by
-    refine filterWithInput (htr.comp (fst _ _)) ?_
-    let S := ((List IndependentSetInstance × ((ℕ × ℕ) × ℕ)) × (ℕ × ℕ × ℕ)) × (ℕ × ℕ × ℕ)
-    have hl : ComputableInPolyTime (fun s : S => s.1.1.1) encS encL := (fst _ _).fst'.fst'
-    have hr : ComputableInPolyTime (fun s : S => s.1.1.2.1.2) encS encUnary :=
-      (fst _ _).fst'.snd'.fst'.snd'
-    have hp1 : ComputableInPolyTime (fun s : S => s.1.2) encS encT := (fst _ _).snd'
-    have hp2 : ComputableInPolyTime (fun s : S => s.2) encS encT := snd _ _
-    have hidx := unary_add.comp ((unary_mul.comp (hp1.snd'.fst'.prod hr)).prod hp2.snd'.fst')
-    have hG := encIndependentSetInstance_graph_polyTime (computableInPolyTime_getD_headD hl hidx)
-    have hdV := Graph.computableInPolyTime_distinctVertices.comp hG
-    exact ite' (decide_eq' hp1.fst' hp2.fst')
-      (computableInPolyTime_unaryNe hp1.snd'.snd' hp2.snd'.snd')
-      (Graph.computableInPolyTime_adjBool_comp hG
-        (listGetDWithInput hdV hp1.snd'.snd' 0) (listGetDWithInput hdV hp2.snd'.snd' 0))
-  refine mapWithInput hflt ?_
-  have hqrm : ComputableInPolyTime
-      (fun s : ((List IndependentSetInstance × ((ℕ × ℕ) × ℕ)) × (ℕ × ℕ × ℕ)) × (ℕ × ℕ × ℕ) =>
-        s.1.1.2) encS encQRM := (fst _ _).fst'.snd'
-  exact (computableInPolyTime_leftV_comp hqrm.fst'.snd' hqrm.snd' (fst _ _).snd').prod
-    (computableInPolyTime_rightV_comp hqrm.fst'.fst' hqrm.fst'.snd' hqrm.snd' (snd _ _))
+  polytime [QuadraticPack.leftEdges, QuadraticPack.leftV]
 
-/-- Computing `(q, r, m)` for the head instance and degree-`d` ceiling root of a list of
-`IndependentSetInstance`s in unary polynomial time. -/
-private theorem computableInPolyTime_headPackParams (d : ℕ) :
-    ComputableInPolyTime
-      (fun l : List IndependentSetInstance =>
-        ((indepSetCap (l.headD default), ceilRoot d l.length),
-          (l.headD default).graph.distinctVertices.length))
-      (encList encIndependentSetInstance)
-      (encProd (encProd encUnary encUnary) encUnary) := by
-  have hx₀ : ComputableInPolyTime (fun l : List IndependentSetInstance => l.headD default)
-      (encList encIndependentSetInstance) encIndependentSetInstance :=
-    headD (encA := encIndependentSetInstance) default
-  have hq := computableInPolyTime_indepSetCap.comp hx₀
-  have hr := (computableInPolyTime_ceilRoot d).comp (length_list encIndependentSetInstance)
-  have hm := (length_list encNat).comp
-    (Graph.computableInPolyTime_distinctVertices.comp
-      (encIndependentSetInstance_graph_polyTime hx₀))
-  exact (hq.prod hr).prod hm
+@[local fun_prop]
+private theorem computableInPolyTime_rightEdges {α : Type} {enc : α ↪ List Bool} {q r m : α → ℕ}
+    (hq : ComputableInPolyTime q enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
+    (hm : ComputableInPolyTime m enc encUnary) :
+    ComputableInPolyTime (fun x => QuadraticPack.rightEdges (q x) (r x) (m x)) enc
+      (encList (encProd encNat encNat)) := by
+  polytime [QuadraticPack.rightEdges, QuadraticPack.rightV]
+
+@[local fun_prop]
+private theorem computableInPolyTime_crossEdges {α : Type} {enc : α ↪ List Bool}
+    {l : α → List IndependentSetInstance} {q r m : α → ℕ}
+    (hl : ComputableInPolyTime l enc (encList encIndependentSetInstance))
+    (hq : ComputableInPolyTime q enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
+    (hm : ComputableInPolyTime m enc encUnary) :
+    ComputableInPolyTime (fun x => QuadraticPack.crossEdges (l x) (q x) (r x) (m x)) enc
+      (encList (encProd encNat encNat)) := by
+  polytime [QuadraticPack.crossEdges, QuadraticPack.leftV, QuadraticPack.rightV]
 
 /-- `packIndependentSet` is computable in polynomial time. -/
 theorem computableInPolyTime_packIndependentSet :
     ComputableInPolyTime packIndependentSet (encList encIndependentSetInstance)
       encIndependentSetInstance := by
-  let encL := encList encIndependentSetInstance
-  let encUU := encProd encUnary encUnary
-  have hqrm := computableInPolyTime_headPackParams 2
-  have hq := (fst encUnary encUnary).comp ((fst encUU encUnary).comp hqrm)
-  have hr := (snd encUnary encUnary).comp ((fst encUU encUnary).comp hqrm)
-  have hm := (snd encUU encUnary).comp hqrm
-  have hB : ComputableInPolyTime
-      (fun l : List IndependentSetInstance =>
-        indepSetCap (l.headD default) * ceilRoot 2 l.length *
-          (l.headD default).graph.distinctVertices.length) encL encUnary :=
-    unary_mul.comp ((unary_mul.comp (hq.prod hr)).prod hm)
-  have hV : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun l : List IndependentSetInstance =>
         List.range (2 * (indepSetCap (l.headD default) * ceilRoot 2 l.length *
-          (l.headD default).graph.distinctVertices.length))) encL (encList encNat) :=
-    ((map unary_to_binary).comp (range.comp (unary_mul.comp ((const 2).prod hB)))).of_enc_eq
-      fun _ => by simp
-  have hE : ComputableInPolyTime
+          (l.headD default).graph.distinctVertices.length)))
+      (encList encIndependentSetInstance) (encList encNat) :=
+    (range.comp (by polytime : ComputableInPolyTime
       (fun l : List IndependentSetInstance =>
-        QuadraticPack.leftEdges (indepSetCap (l.headD default)) (ceilRoot 2 l.length)
-            (l.headD default).graph.distinctVertices.length ++
-          QuadraticPack.rightEdges (indepSetCap (l.headD default)) (ceilRoot 2 l.length)
-            (l.headD default).graph.distinctVertices.length ++
-          QuadraticPack.crossEdges l (indepSetCap (l.headD default)) (ceilRoot 2 l.length)
-            (l.headD default).graph.distinctVertices.length)
-      encL (encList (encProd encNat encNat)) :=
-    (listAppend (encProd encNat encNat)).comp
-      (((listAppend (encProd encNat encNat)).comp
-        ((computableInPolyTime_leftEdges.comp hqrm).prod
-          (computableInPolyTime_rightEdges.comp hqrm))).prod
-        (computableInPolyTime_crossEdges.comp (id'.prod hqrm)))
-  have hG : ComputableInPolyTime
-      (fun l : List IndependentSetInstance =>
-        QuadraticPack.packedGraph l (indepSetCap (l.headD default)) (ceilRoot 2 l.length)
-          (l.headD default).graph.distinctVertices.length) encL encGraph :=
-    encGraph_mk_polyTime hV hE
-  have h2q : ComputableInPolyTime
-      (fun l : List IndependentSetInstance => 2 * indepSetCap (l.headD default)) encL encNat :=
-    unary_to_binary.comp (unary_mul.comp ((const 2).prod hq))
-  have hbody := encIndependentSetInstance_mk_polyTime hG h2q
-  have heq : packIndependentSet = fun l =>
-      if decide (indepSetCap (l.headD default) = 0) then ⟨⟨[], []⟩, 0⟩
-      else if decide
-        ((l.headD default).graph.distinctVertices.length < indepSetCap (l.headD default))
-        then ⟨⟨[], []⟩, 1⟩
-      else ⟨QuadraticPack.packedGraph l (indepSetCap (l.headD default)) (ceilRoot 2 l.length)
-        (l.headD default).graph.distinctVertices.length, 2 * indepSetCap (l.headD default)⟩ := by
-    funext l
-    simp only [packIndependentSet, decide_eq_true_eq]
-  rw [heq]
-  exact ite' (decide_eq' hq (const 0)) (const _) (ite' (unary_lt' hm hq) (const _) hbody)
+        2 * (indepSetCap (l.headD default) * ceilRoot 2 l.length *
+          (l.headD default).graph.distinctVertices.length))
+      (encList encIndependentSetInstance) encUnary)).reencodeList unary_to_binary
+  polytime [packIndependentSet, QuadraticPack.packedGraph]
 
 /-- `packVertexCover` is computable in polynomial time. -/
 theorem computableInPolyTime_packVertexCover :
@@ -1379,61 +1195,17 @@ theorem mem_VertexCover_iff_of_matrixCode_eq {x y : VertexCoverInstance}
 
 theorem computableInPolyTime_vertexCoverMatrixCode :
     ComputableInPolyTime vertexCoverMatrixCode encVertexCoverInstance encBits := by
-  let encIn := encVertexCoverInstance
-  have hG : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph) encIn encGraph := by
-    fun_prop
-  have hvs : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.distinctVertices)
-      encIn (encList encNat) := Graph.computableInPolyTime_distinctVertices.comp hG
-  have hn : ComputableInPolyTime (fun x : VertexCoverInstance => x.graph.distinctVertices.length)
-      encIn encUnary := (length_list encNat).comp hvs
-  have hq : ComputableInPolyTime
-      (fun x : VertexCoverInstance => min (x.graph.distinctVertices.length + 1) x.k)
-      encIn encUnary :=
-    binary_min_unary' (unary_add.comp (hn.prod (const 1))) (by fun_prop)
-  have hrep1 : ComputableInPolyTime
-      (fun x : VertexCoverInstance =>
-        List.replicate (min (x.graph.distinctVertices.length + 1) x.k) true)
-      encIn encBits :=
-    (ComputableInPolyTime.of_eq (f := encUnary) (encIn := encUnary) (encOut := encBits)
-      fun _ => rfl).comp hq
-  have hrep2 : ComputableInPolyTime
-      (fun x : VertexCoverInstance =>
-        List.replicate (x.graph.distinctVertices.length + 1 -
-          min (x.graph.distinctVertices.length + 1) x.k) true)
-      encIn encBits :=
-    (ComputableInPolyTime.of_eq (f := encUnary) (encIn := encUnary) (encOut := encBits)
-      fun _ => rfl).comp (unary_sub.comp ((unary_add.comp (hn.prod (const 1))).prod hq))
-  have hmatList : ComputableInPolyTime
+  have hrep : ComputableInPolyTime (fun n : ℕ => List.replicate n true) encUnary encBits :=
+    ComputableInPolyTime.of_eq (f := encUnary) (encIn := encUnary) (encOut := encBits) fun _ => rfl
+  have _ : ComputableInPolyTime
       (fun x : VertexCoverInstance =>
         (List.range x.graph.distinctVertices.length).flatMap fun u =>
           (List.range x.graph.distinctVertices.length).map fun v =>
             x.graph.adjBool (x.graph.distinctVertices.getD u 0)
               (x.graph.distinctVertices.getD v 0))
-      encIn (encList encBool) := by
-    refine flatMapWithInput (range.comp hn) ?_
-    refine mapWithInput (range.comp (hn.comp (fst encIn encUnary))) ?_
-    have hG' : ComputableInPolyTime (fun p : (VertexCoverInstance × ℕ) × ℕ => p.1.1.graph)
-        (encProd (encProd encIn encUnary) encUnary) encGraph :=
-      hG.comp ((fst encIn encUnary).comp (fst (encProd encIn encUnary) encUnary))
-    have hvs' : ComputableInPolyTime
-        (fun p : (VertexCoverInstance × ℕ) × ℕ => p.1.1.graph.distinctVertices)
-        (encProd (encProd encIn encUnary) encUnary) (encList encNat) :=
-      hvs.comp ((fst encIn encUnary).comp (fst (encProd encIn encUnary) encUnary))
-    exact Graph.computableInPolyTime_adjBool_comp hG'
-      (listGetDWithInput hvs'
-        ((snd encIn encUnary).comp (fst (encProd encIn encUnary) encUnary)) 0)
-      (listGetDWithInput hvs' (snd (encProd encIn encUnary) encUnary) 0)
-  have hmatBits : ComputableInPolyTime
-      (fun x : VertexCoverInstance =>
-        (List.range x.graph.distinctVertices.length).flatMap fun u =>
-          (List.range x.graph.distinctVertices.length).map fun v =>
-            x.graph.adjBool (x.graph.distinctVertices.getD u 0)
-              (x.graph.distinctVertices.getD v 0))
-      encIn encBits :=
-    (bits_encList_polyTime encBool).2.comp hmatList
-  unfold vertexCoverMatrixCode
-  exact bitsAppend
-    (bitsAppend (bitsAppend (bitsAppend hrep1 (const [false])) hrep2) (const [false])) hmatBits
+      encVertexCoverInstance encBits :=
+    (bits_encList_polyTime encBool).2.comp (by polytime)
+  polytime [vertexCoverMatrixCode]
 
 /-- **Tight quadratic compression upper bound for `VertexCover` parameterized by `|V|`.**
 Witnesses non-vacuity and sharpness of the `O(|V| ^ (2 - ε))` lower bound. -/

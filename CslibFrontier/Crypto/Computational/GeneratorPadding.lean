@@ -12,13 +12,8 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PolyTime.Init
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Padding expanding generators to a common input length
@@ -73,12 +68,7 @@ theorem isPolyTime_generate {α : Type} {input : α ↪ List Bool}
     (hseed : ComputableInPolyTime seed input encBits) :
     ComputableInPolyTime
       (fun a => generate (seedBits a) (commonBits a) (generator a) (seed a)) input encBits := by
-  have hgen := hgenerator.comp
-    (ComputableInPolyTime.id'.prod (ComputableInPolyTime.bitsTakeWithInput hseed hseedBits))
-  have happ := ComputableInPolyTime.bitsAppend hgen
-    (ComputableInPolyTime.bitsDropWithInput hseed hseedBits)
-  exact ComputableInPolyTime.bitsTakeWithInput happ
-    (ComputableInPolyTime.unary_succ.comp hcommon)
+  realize_ppt [generate]
 
 attribute [program_certificate] isPolyTime_generate
 
@@ -138,14 +128,7 @@ theorem isPPTOn_test {α : Type} {input : α ↪ List Bool}
     (hword : ComputableInPolyTime word input encBits) :
     IsPPTOn input encBool
       (fun a => test (seedBits a) (commonBits a) (adversary a) (word a)) := by
-  have hpadding := ComputableInPolyTime.sampleList
-    (ComputableInPolyTime.unary_sub' hcommon hseedBits)
-  have hcaller := ComputableInPolyTime.fst input encBits
-  have hjoined := ComputableInPolyTime.bitsAppend (hword.comp hcaller)
-    (ComputableInPolyTime.snd input encBits)
-  have hlimit := ComputableInPolyTime.unary_succ.comp (hcommon.comp hcaller)
-  exact hpadding.bind_with <| hadversary.preprocess <|
-    hcaller.prod (ComputableInPolyTime.bitsTakeWithInput hjoined hlimit)
+  realize_ppt [test]
 
 /-- Padding preserves the tested distinguishing advantage exactly. -/
 theorem advantage_eq {seedBits outputBits commonBits : ℕ} (generator : List Bool → List Bool)

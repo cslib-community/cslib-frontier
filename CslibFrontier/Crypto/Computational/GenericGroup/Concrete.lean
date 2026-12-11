@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 public import CslibFrontier.Crypto.Computational.GenericGroup.Power
 public import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.Sum
@@ -82,11 +83,9 @@ private theorem succProbability_dlogGame_liftRight_eq_one {q : ℕ} {S : Type}
     (heval : ∀ (L : ZMod q ↪ S) (α : ZMod q),
       (prog (L 1) (L α)).evalPure (answer (L : ZMod q → S)) = α) :
     (dlogGame (fun g u => OracleComp.liftRight (prog g u))).succProbability = 1 := by
-  have heq : dlogGame (fun g u => OracleComp.liftRight (prog g u)) = PMF.pure true := by
-    unfold dlogGame
-    simp [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, heval,
-      PMF.bind_const]
-  simp [Game.succProbability, heq]
+  rw [Game.succProbability_eq_one_iff]
+  simp [dlogGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, heval,
+    PMF.bind_const]
 
 private theorem le_succ_sqrt_mul_self {q : ℕ} [NeZero q] :
     q ≤ (Nat.sqrt (q - 1) + 1) * (Nat.sqrt (q - 1) + 1) := by
@@ -282,11 +281,9 @@ theorem succProbability_cdhGame_bsgs_eq_one [NeZero q] [Fintype S] [DecidableEq 
     · simp [show α = 0 by simpa [ZMod.val_eq_zero] using h0]
     · rw [evalPure_power (fun _ _ => by rw [answer_op_label L.injective, one_mul, one_mul]) β
         (Nat.pos_of_ne_zero h0), ZMod.natCast_zmod_val]
-  have heq : cdhGame (bsgsCdhAdversary (q := q) (S := S) m n) = PMF.pure true := by
-    unfold cdhGame bsgsCdhAdversary
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, PMF.pure_bind,
-      heval, decide_true, PMF.bind_const]
-  simp [Game.succProbability, heq]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [cdhGame, bsgsCdhAdversary, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    runLabeled_liftRight, PMF.pure_bind, heval, decide_true, PMF.bind_const]
 
 /-- `bsgsSqrtCdhAdversary q` wins `cdhGame` with probability `1` for every `q ≠ 0`. -/
 theorem succProbability_cdhGame_bsgsSqrt_eq_one [NeZero q] [Fintype S] [DecidableEq S]
