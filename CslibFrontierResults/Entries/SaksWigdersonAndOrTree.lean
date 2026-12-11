@@ -21,7 +21,7 @@ register_result "saks-wigderson-santha-and-or-tree" where
       locator := "§I p. 31 and §IV p. 34 (FOCS 1986, author scan SW86.pdf, PDF pp. 3, 6)" },
     { paper := Santha1995,
       theorem := "Theorem 3 (two-sided error lower bound, uniform binary NAND and AND–OR trees)",
-      locator := "§3, p. 9 (author PostScript s95.ps.gz; published RSA pagination unverified)" }
+      locator := "§3, p. 9 (author PostScript s95.ps.gz)" }
   ]
   theorems := [
     Cslib.QueryComplexity.NandTree.directionalRate_pow_le_swCost,

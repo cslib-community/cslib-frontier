@@ -18,12 +18,11 @@ register_result "raz-parity-learning-memory-sample-lower-bound" where
   sources := [
     { paper := Raz2018,
       theorem := "Theorem 1 (fixed-constant specialization c = 1/400, α = 1/40)",
-      locator := "§1.4, p. 4 (arXiv:1602.05161v1; published JACM pagination unverified)" },
+      locator := "§1.4, p. 4 (arXiv:1602.05161v1)" },
     { paper := GargRazTal2018,
       theorem := "Section 4 (two-parameter second-moment specialization of Theorem 1 via \
         Definition 2.1)",
-      locator := "§2 p. 6 and §4 pp. 8–19 (arXiv:1708.02639v1; published STOC pagination \
-        unverified)" }
+      locator := "§2 p. 6 and §4 pp. 8–19 (arXiv:1708.02639v1)" }
   ]
   theorems := [
     Cslib.BranchingPrograms.Learning.IsSecondMomentExtractor.toL2Extractor,

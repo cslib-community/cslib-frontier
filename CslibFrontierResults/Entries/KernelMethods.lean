@@ -19,7 +19,7 @@ register_result "moore-aronszajn-scalar-rkhs" where
   topic := "statistical learning"
   sources := [
     { paper := MohriRostamizadehTalwalkar2018,
-      theorem := "Theorem 6.8, Examples 6.4–6.5, and §6.2.4 exp(K) remark",
+      theorem := "Theorem 6.8, Examples 6.4–6.5, and §6.2.3 exp(K) remark",
       locator := "§6.2, pp. 108, 110–111, 116 (2nd ed. author PDF pp. 125, 127–128, 133)" },
     { paper := ShalevShwartzBenDavid2014,
       theorem := "Examples 16.1–16.2",
@@ -35,7 +35,7 @@ register_result "moore-aronszajn-scalar-rkhs" where
   review := .agentReviewed
   reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
     not human review) against Mohri 2018 2nd ed. author PDF (SHA-256 1a986e00, Ex. 6.4 p. 108, \
-    Ex. 6.5 p. 110, Thm. 6.8 pp. 110–111, §6.2.4 p. 116) and Shalev-Shwartz–Ben-David 2014 HUJI \
+    Ex. 6.5 p. 110, Thm. 6.8 pp. 110–111, §6.2.3 p. 116) and Shalev-Shwartz–Ben-David 2014 HUJI \
     PDF (SHA-256 5ad0c69c, Ex. 16.1–16.2 pp. 220–221) plus Lean declarations; paywalled \
     Aronszajn1950 was not inspected directly and is credited in scope."
   scope := "Builds the real scalar kernel bridge on top of Mathlib's operator-valued RKHS \
@@ -94,12 +94,13 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
   topic := "statistical learning"
   sources := [
     { paper := MohriRostamizadehTalwalkar2018,
-      theorem := "Theorem 6.12, Corollary 6.13, Theorem 5.8 (eq. 5.40), and Theorem 5.9",
+      theorem := "Theorem 6.12, Corollary 6.13, Theorem 5.8 (eq. 5.40), and Theorem 5.9 (eq. \
+        5.41)",
       locator := "§5.4 pp. 94–96 (PDF pp. 111–113) and §6.3.3 pp. 118–119 (2nd ed. author PDF \
         pp. 135–136)" },
     { paper := BartlettMendelson2002,
-      theorem := "Lemma 22 (Rademacher bound, factor-1 convention)",
-      locator := "§4, p. 477 (JMLR 3, PDF p. 15)" }
+      theorem := "Lemma 22 (Rademacher bound, adapted to factor-1 convention)",
+      locator := "§4.3, p. 477 (JMLR 3, PDF p. 15)" }
   ]
   theorems := [
     Cslib.MachineLearning.Kernel.rkhsBall_eq_linearPredictors,
@@ -117,15 +118,16 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
   reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
     not human review) against Mohri 2018 author PDF (SHA-256 1a986e00, Thm. 5.8 p. 94, Thm. 5.9 \
     p. 96, Thm. 6.12 p. 118, Cor. 6.13 p. 119), Bartlett–Mendelson 2002 JMLR PDF (SHA-256 \
-    157a952b, §4 Lemma 22 p. 477 / PDF p. 15), and all 10 Lean declarations."
+    157a952b, §4.3 Lemma 22 p. 477 / PDF p. 15), and all 10 Lean declarations."
   scope := "Establishes representation independence of the radius-B RKHS hypothesis ball across \
     all real Hilbert-space feature maps realizing the same kernel \
     (linearPredictors_eq_rkhsBall_of_inner_eq), trace and diagonal-bounded empirical and \
     expected Rademacher complexity bounds R̂_S(rkhsBall H B) ≤ B √(∑ K(S i, S i)) / m ≤ B r / √m \
     (using the factor-1 Rademacher convention of Mohri Theorem 6.12 rather than the factor-2 \
     convention of Bartlett–Mendelson Lemma 22), and fixed-margin, data-dependent trace, and \
-    uniform-in-margin generalization bounds on finite PMF sample domains X (with Mohri Theorem \
-    5.9 eq. 5.42's constant behavior inherited from Rademacher.UniformMargin). Also establishes \
-    unconditional global existence of Kernel Soft-SVM and Kernel Ridge Regression minimizers in \
-    any real RKHS (kernel RLM framing per Shalev-Shwartz–Ben-David 2014 §16.2). Infinite \
-    measurable domains are not covered for the PMF margin bounds."
+    uniform-in-margin generalization bounds on finite PMF sample domains X (with \
+    rkhsBall_uniform_margin_bound proving Mohri Theorem 5.9 eq. (5.41) verbatim, \
+    √(log (log₂ (2 r₀ / ρ)) / m) + √(log (2 / δ) / (2 m))). Also establishes unconditional \
+    global existence of Kernel Soft-SVM and Kernel Ridge Regression minimizers in any real RKHS \
+    (kernel RLM framing per Shalev-Shwartz–Ben-David 2014 §16.2). Infinite measurable domains \
+    are not covered for the PMF margin bounds."

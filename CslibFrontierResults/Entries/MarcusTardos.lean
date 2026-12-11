@@ -18,8 +18,7 @@ register_result "marcus-tardos-permutation-avoiding-matrices" where
     { paper := MarcusTardos2004,
       theorem := "Theorem 1, Lemma 7 (block-size (k - 1)² + 1 variant), and Theorem 8 (linear \
         bound)",
-      locator := "§1 p. 2 and §2 pp. 3–4 (author PDF submatrix.pdf; published JCT-A pagination \
-        unverified)" }
+      locator := "§1 p. 2 and §2 pp. 3–4 (author PDF submatrix.pdf)" }
   ]
   theorems := [
     Cslib.PermutationPattern.permutationExtremal_block_recurrence,

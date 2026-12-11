@@ -21,7 +21,7 @@ register_result "quantum-collision-query-lower-bound" where
       locator := "§1 p. 30 and §3 pp. 33–34 (Theory of Computing 1(2), PDF pp. 2, 5–6)" },
     { paper := Aaronson2002Collision,
       theorem := "Lemma 1 (degree-2T oracle-indicator polynomial representation)",
-      locator := "§3, p. 4 (arXiv:quant-ph/0111102v1; published STOC pagination unverified)" }
+      locator := "§3, p. 4 (arXiv:quant-ph/0111102v1)" }
   ]
   theorems := [
     Cslib.Quantum.isTwoToOne_card_image,

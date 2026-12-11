@@ -12,8 +12,8 @@ import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric
 /-! # Paturi's tight characterization of approximate degree for symmetric Boolean functions -/
 
 register_result "paturi-symmetric-approximate-degree" where
-  title := "Paturi's tight Θ(√(n · Γ)) characterization of approximate degree for symmetric \
-    Boolean functions"
+  title := "Paturi's tight Θ(√(n(n - Γ(f)))) characterization of approximate degree for \
+    symmetric Boolean functions"
   topic := "query complexity"
   sources := [
     { paper := Paturi1992,
