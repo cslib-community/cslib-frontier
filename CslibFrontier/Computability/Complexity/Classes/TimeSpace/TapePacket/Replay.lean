@@ -1,0 +1,223 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+
+/-!
+# Joint tape packets
+
+An original finite reduction for a round of simultaneous multidimensional reads.
+A deterministic controller can keep its earlier replies and writes in its state. A query
+returns one *initial* symbol per tape, so later writes can be handled by replay in the
+controller. No independence between tapes is assumed.
+
+For a fixed starting position, a descriptor has one trit per chunk, tape and coordinate.
+It describes changes of cube index, including the final change. In each chunk the packet
+has one slot per tape and point in a box of side `3 * b`. Repeated slots are harmless.
+`mem_packet` proves coverage. `sum_replay` expresses any observable of the final state as
+a sum of local contributions, one per descriptor, with exactly one passing equality test.
+-/
+
+public section
+
+namespace Cslib.TapePacket
+
+variable {ι : Type*} {d n b : ℕ}
+
+private theorem drift (p : ℕ → ℤ) (h : ∀ t, (p (t + 1) - p t).natAbs ≤ 1)
+    (t r : ℕ) : (p (t + r) - p t).natAbs ≤ r := by
+  induction r with
+  | zero => simp
+  | succ r ih =>
+    have := h (t + r)
+    rw [← Nat.add_assoc]
+    omega
+
+private theorem index_le (x y : ℤ) (hb : 0 < b) (h : x ≤ y + b) :
+    x / b ≤ y / b + 1 := by
+  have hb' : (0 : ℤ) < b := by omega
+  rw [← Int.add_mul_ediv_right y 1 (by omega : (b : ℤ) ≠ 0), Int.one_mul]
+  exact Int.ediv_le_ediv hb' h
+
+/-- Successive chunk-start cube differences, shifted by one. Out-of-range differences
+are clipped so the test has a value even for a malformed speculative trace. -/
+@[expose] def describe (n b : ℕ) (p : ℕ → ι → Fin d → ℤ) :
+    Fin n → ι → Fin d → Fin 3 :=
+  fun k i j =>
+    let z := p ((k.val + 1) * b) i j / b - p (k.val * b) i j / b
+    ⟨min (z + 1).toNat 2, by omega⟩
+
+/-- Decode a coordinate by summing the preceding trits, with the initial position fixed. -/
+@[expose] def origin (b : ℕ) (start : ι → Fin d → ℤ) (y : Fin n → ι → Fin d → Fin 3) :
+    ℕ → ι → Fin d → ℤ
+  | 0, i, j => start i j / b
+  | k + 1, i, j =>
+    origin b start y k i j + if hk : k < n then ((y ⟨k, hk⟩ i j).val : ℤ) - 1 else 0
+
+/-- Decoding a genuine unit walk recovers each floor-divided coordinate, also below zero. -/
+theorem origin_describe (p : ℕ → ι → Fin d → ℤ) (hb : 0 < b)
+    (h : ∀ t i j, (p (t + 1) i j - p t i j).natAbs ≤ 1)
+    {k : ℕ} (hk : k ≤ n) (i : ι) (j : Fin d) :
+    origin b (p 0) (describe n b p) k i j = p (k * b) i j / b := by
+  induction k with
+  | zero => simp [origin]
+  | succ k ih =>
+    rw [origin, dite_eq_left (show k < n from hk), ih (by omega)]
+    have hd := drift (fun t => p t i j) (fun t => h t i j) (k * b) b
+    rw [← Nat.succ_mul, Nat.succ_eq_add_one] at hd
+    have := index_le (p ((k + 1) * b) i j) (p (k * b) i j) hb (by omega)
+    have := index_le (p (k * b) i j) (p ((k + 1) * b) i j) hb (by omega)
+    simp only [describe]
+    omega
+
+/-- Address of a slot on tape `i`, indexed by a chunk and a vector of offsets. -/
+@[expose] def address (b : ℕ) (start : ι → Fin d → ℤ) (y : Fin n → ι → Fin d → Fin 3)
+    (i : ι) (k : Fin n) (u : Fin d → Fin (3 * b)) (j : Fin d) : ℤ :=
+  origin b start y k.val i j * b - b + (u j).val
+
+/-- A packet contains a site if at least one slot addresses it. -/
+@[expose] def InPacket (b : ℕ) (start : ι → Fin d → ℤ) (y : Fin n → ι → Fin d → Fin 3)
+    (i : ι) (x : Fin d → ℤ) : Prop :=
+  ∃ k u, x = address b start y i k u
+
+/-- Every simultaneous query of a unit walk occurs among the candidate's slots. -/
+theorem mem_packet (p : ℕ → ι → Fin d → ℤ)
+    (h : ∀ t i j, (p (t + 1) i j - p t i j).natAbs ≤ 1)
+    {t : ℕ} (ht : t < n * b) (i : ι) :
+    InPacket b (p 0) (describe n b p) i (p t i) := by
+  have hb : 0 < b := by
+    apply Nat.pos_of_ne_zero
+    intro hz
+    simp [hz] at ht
+  let k := t / b
+  have hk : k < n := (Nat.div_lt_iff_lt_mul hb).mpr ht
+  have hq : k * b + t % b = t := Nat.div_add_mod' t b
+  let off := fun j => p t i j - (p (k * b) i j / b * b - b)
+  have bound (j : Fin d) : 0 ≤ off j ∧ off j < (↑(3 * b : ℕ) : ℤ) := by
+    have hd := drift (fun s => p s i j) (fun s => h s i j) (k * b) (t % b)
+    rw [hq] at hd
+    have := Nat.mod_lt t hb
+    have := Int.ediv_mul_add_emod (p (k * b) i j) b
+    have := Int.emod_nonneg (p (k * b) i j) (by omega : (b : ℤ) ≠ 0)
+    have := Int.emod_lt_of_pos (p (k * b) i j) (by omega : (0 : ℤ) < b)
+    unfold off
+    omega
+  refine ⟨⟨k, hk⟩, fun j => ⟨(off j).toNat, by
+    have := bound j
+    omega⟩, funext fun j => ?_⟩
+  rw [address, origin_describe p hb h (Nat.le_of_lt hk)]
+  have := bound j
+  dsimp only [off] at *
+  omega
+
+variable {σ Γ : Type*} (pos : σ → ι → Fin d → ℤ) (next : σ → (ι → Γ) → σ)
+  (init : σ) (tape : ι → (Fin d → ℤ) → Γ)
+
+/-- Deterministic replay against fixed initial symbols. The next state can depend on the
+entire vector of replies, including when the controller logs writes for later reads. -/
+@[expose] def run : ℕ → σ
+  | 0 => init
+  | t + 1 =>
+    let s := run t
+    next s (fun i => tape i (pos s i))
+
+variable (localTape : (Fin n → ι → Fin d → Fin 3) → ι → (Fin d → ℤ) → Γ)
+
+private theorem run_agree (y : Fin n → ι → Fin d → Fin 3)
+    (hlocal : ∀ i x, InPacket b (pos init) y i x → localTape y i x = tape i x)
+    (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
+    (oracle : ι → (Fin d → ℤ) → Γ)
+    (hy : describe n b (fun t => pos (run pos next init oracle t)) = y)
+    (ho : oracle = tape ∨ oracle = localTape y) :
+    ∀ t ≤ n * b, run pos next init (localTape y) t = run pos next init tape t := by
+  have hp (t : ℕ) (ht : t < n * b) (i : ι) :
+      InPacket b (pos init) y i (pos (run pos next init oracle t) i) := by
+    rw [← hy]
+    exact mem_packet (fun t => pos (run pos next init oracle t))
+      (fun t i j => hstep _ _ i j) ht i
+  intro t ht
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    have he := ih (by omega)
+    rw [run, run, he]
+    apply congrArg (next _)
+    funext i
+    have hi := hp t ht i
+    rcases ho with rfl | rfl
+    · exact hlocal i _ hi
+    · rw [he] at hi
+      exact hlocal i _ hi
+
+/-- A descriptor passes the local replay test exactly when it describes the global trace.
+Even the off-packet filler can depend on the candidate. -/
+theorem replay_iff
+    (hlocal : ∀ y i x, InPacket b (pos init) y i x → localTape y i x = tape i x)
+    (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
+    (y : Fin n → ι → Fin d → Fin 3) :
+    describe n b (fun t => pos (run pos next init (localTape y) t)) = y ↔
+      describe n b (fun t => pos (run pos next init tape t)) = y := by
+  suffices ∀ oracle, describe n b (fun t => pos (run pos next init oracle t)) = y →
+      (oracle = tape ∨ oracle = localTape y) →
+      describe n b (fun t => pos (run pos next init (localTape y) t)) =
+        describe n b (fun t => pos (run pos next init tape t)) from
+    ⟨fun h => (this _ h (.inr rfl)).symm.trans h, fun h => (this _ h (.inl rfl)).trans h⟩
+  intro oracle hy ho
+  have he := run_agree pos next init tape localTape y (hlocal y) hstep oracle hy ho
+  funext k i j
+  simp only [describe, he _ (Nat.mul_le_mul_right b k.isLt),
+    he _ (Nat.mul_le_mul_right b (Nat.le_of_lt k.isLt))]
+
+private noncomputable def fill (b : ℕ) (start : ι → Fin d → ℤ) (y : Fin n → ι → Fin d → Fin 3)
+    (blank : Γ) (packet : ι → Fin n → (Fin d → Fin (3 * b)) → Γ) (i : ι) (x : Fin d → ℤ) :
+    Γ := open Classical in
+  if h : InPacket b start y i x then packet i h.choose h.choose_spec.choose else blank
+
+private theorem fill_address (y : Fin n → ι → Fin d → Fin 3) (start : ι → Fin d → ℤ)
+    (blank : Γ) (i : ι) (x : Fin d → ℤ) (h : InPacket b start y i x) :
+    fill b start y blank (fun j k u => tape j (address b start y j k u)) i x = tape i x := by
+  rw [fill, dite_eq_left h]
+  exact congrArg (tape i) h.choose_spec.choose_spec.symm
+
+/-- The sum over guesses needed for interpolation. A false guess contributes zero, even
+when replay using its arbitrary off-packet symbols changes subsequent addresses. -/
+private theorem sum_replay_aux [Fintype ι] [DecidableEq ι] {A : Type*} [AddCommMonoid A]
+    (hlocal : ∀ y i x, InPacket b (pos init) y i x → localTape y i x = tape i x)
+    (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
+    (out : σ → A) :
+    (∑ y, if describe n b (fun t => pos (run pos next init (localTape y) t)) = y then
+      out (run pos next init (localTape y) (n * b)) else 0) =
+    out (run pos next init tape (n * b)) := by
+  simp only [replay_iff pos next init tape localTape hlocal hstep]
+  rw [Fintype.sum_ite_eq]
+  exact congrArg out (run_agree pos next init tape localTape _ (hlocal _) hstep tape
+    rfl (.inl rfl) _ le_rfl)
+
+/-- For every observable, there is a family of functions of the packet contents alone
+whose sum gives the observable on **every** initial tape. The addresses do not depend on
+any returned symbol. The blank is used only outside the packet. -/
+theorem sum_replay [Fintype ι] [DecidableEq ι] {A : Type*} [AddCommMonoid A]
+    (n b : ℕ) (blank : Γ)
+    (hstep : ∀ s a i j, (pos (next s a) i j - pos s i j).natAbs ≤ 1)
+    (out : σ → A) :
+    ∃ f : (Fin n → ι → Fin d → Fin 3) → (ι → Fin n → (Fin d → Fin (3 * b)) → Γ) → A,
+      ∀ x : ι → (Fin d → ℤ) → Γ,
+        (∑ y, f y (fun i k u => x i (address b (pos init) y i k u))) =
+          out (run pos next init x (n * b)) := by
+  refine ⟨fun y packet =>
+    let s := run pos next init (fill b (pos init) y blank packet)
+    if describe n b (fun t => pos (s t)) = y then out (s (n * b)) else 0, fun x => ?_⟩
+  exact sum_replay_aux pos next init x
+    (fun y => fill b (pos init) y blank (fun i k u => x i (address b (pos init) y i k u)))
+    (fun y => fill_address x y (pos init) blank) hstep out
+
+end Cslib.TapePacket
