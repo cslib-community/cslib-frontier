@@ -523,6 +523,20 @@ example {enc : Unit ↪ List Bool}
       groupRankAsk (K := 1) true none = .inl (.inr none) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
+-- A retained statistic reads relative to the waiting maximum in both directions.
+example {enc : Unit ↪ List Bool}
+    (P : Turing.MultiTapeTM.ProcSystem enc (encInvocation 3 1)
+      (encRequest 1) (encReply 1) encState) :
+    let maximum := finalRankRoute (K := 1) false 100
+    let backward := finalRankAsk (K := 1) false 100 (some ⟨1, false, 3⟩)
+    let forward := finalRankAsk (K := 1) false 100 (some ⟨1, true, 4⟩)
+    backward = .inr (.inr (.inl (.relativeStatistic false), ⟨0, 3⟩)) ∧
+      (replayWaiting P 0 1 32 [(backward, none), (maximum, none)]).2 = some 97 ∧
+      (replayWaiting P 0 1 32 [(forward, none), (maximum, none)]).2 = some 104 ∧
+      (replayWaiting P 0 1 32 [(backward, none)]).2 = none :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 open ForwardTerminal ForwardTerminal.ContributionStack Cslib.StreamArithmetic Turing.MultiTapeTM in
 -- A rejected candidate skips the digit reader. An admitted first coordinate keeps the
 -- replayed address and requests signal zero even if the entry arrived with signal one.
