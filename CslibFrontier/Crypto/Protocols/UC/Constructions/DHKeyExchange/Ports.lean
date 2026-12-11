@@ -243,9 +243,9 @@ Wire layout:
   reply := encKeGroupStatus F
   replyDecoder :=
     (Decoder.pair descDecoder (Decoder.pair Decoder.bool Decoder.bool)).map
-      (fun p => { desc := p.1, req0 := p.2.1, req1 := p.2.2 })
+      (fun ⟨desc, req0, req1⟩ => { desc, req0, req1 })
       (fun st => (st.desc, st.req0, st.req1))
-      (fun _ => rfl) (fun _ => rfl)
+      (fun _ => rfl) (fun ⟨_, _, _⟩ => rfl)
 
 /-- Certified corruption-routed network `WordPort` for `fkeGroup`
 (`KeGroupNetQ → KeGroupNetR F`), built as the disjoint sum of `keGroupPartyPort` and
