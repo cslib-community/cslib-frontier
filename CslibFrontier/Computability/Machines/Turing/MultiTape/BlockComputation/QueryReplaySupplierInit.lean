@@ -103,8 +103,8 @@ previous interval's label and the labels of the window providers. -/
     | none => .inl words.previous
     | some raw =>
       let (positive, negative) := ScheduleRead.origin k 0 (σ, i)
-      .inr (⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩,
-        Load.load (N, b, (positive, negative), raw))
+      .inr ⟨⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩,
+        Load.load ⟨N, b, ⟨positive, negative⟩, raw⟩⟩
 
 /-- Initialize a total checked supplier from actual assignment and schedule data: the label words
 are read from the assignment counter. -/
@@ -115,7 +115,7 @@ are read from the assignment counter. -/
         words := Assignments.labels k
           { limit, counter, stride, width := Encoding.width k s blockWidth } }
 
-open scoped Assignments Providers.Labels Gate in
+open scoped Assignments Providers.Labels Gate Load in
 /-- All preparation work from explicit label words uses native space linear in the binary
 metadata and the words. Original input symbols remain on the query input, outside this state. -/
 theorem prepareWords_inSpace (e : Q ≃ Fin s) :
@@ -133,8 +133,9 @@ theorem prepareWords_inSpace (e : Q ≃ Fin s) :
         ScheduleRead.providerMap k (a.schedule, a.interval), a.words.previous, a.words.providers⟩
       let orig := ScheduleRead.origin k 0 (a.schedule, a.interval)
       if comb.isSome then
-        (Sum.inr (⟨orig.1, orig.2, ScheduleRead.fullrow k (a.schedule, a.interval)⟩,
-          Load.load (a.inputLength, a.blockWidth, orig, comb.getD empty)) : CheckedGate.State k Q)
+        (Sum.inr ⟨⟨orig.1, orig.2, ScheduleRead.fullrow k (a.schedule, a.interval)⟩,
+          Load.load ⟨a.inputLength, a.blockWidth, ⟨orig.1, orig.2⟩, comb.getD empty⟩⟩ :
+            CheckedGate.State k Q)
       else Sum.inl a.words.previous) E
       (encSum encBits (Gate.encState (k := k) (Q := Q))) fun a => (E a).length).of_enc_eq ?_
   rintro ⟨N, b, σ, i, words⟩
