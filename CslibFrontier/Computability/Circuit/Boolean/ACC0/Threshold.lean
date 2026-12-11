@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SmallWeights
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
+public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -21,6 +21,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
 import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
+import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import Mathlib.Tactic.GCongr
@@ -48,19 +49,22 @@ gates), as in [MurrayWilliams2018], Theorem 1.3.
   absorbs fixed bits into bottom-gate thresholds with zero extra gates and zero extra top depth.
 * `Cslib.Circuits.Boolean.IntLTFCode`, `Cslib.Circuits.Boolean.AccThrCode`,
   `Cslib.Circuits.Boolean.encIntLTFCode`, `Cslib.Circuits.Boolean.decIntLTFCode`,
-  `Cslib.Circuits.Boolean.encIntLTF`, `Cslib.Circuits.Boolean.encAccThrCode`,
-  `Cslib.Circuits.Boolean.decAccThrCode`, `Cslib.Circuits.Boolean.encAccThrCircuit`: weight-counting
-  binary encodings and total polynomial-time decoders charging every weight bit via `encIntBin`.
+  `Cslib.Circuits.Boolean.encAccThrCode`, `Cslib.Circuits.Boolean.decAccThrCode`,
+  `Cslib.Circuits.Boolean.encAccThrCircuit`: weight-counting binary encodings and total
+  polynomial-time decoders charging every weight bit via `encIntBin`.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.RealAccThrCircuit.exists_intLTF_equiv`: every `RealAccThrCircuit` has an
   equivalent `AccThrCircuit` with the same `bottomCount`, `size`, and `topDepth`, and all weights
-  and thresholds bounded in absolute value by `(n + 1)!` [Muroga, §9.3.2][Muroga1971].
+  and thresholds bounded in absolute value by the factorial (Leibniz determinant) weight bound
+  `(n + 1)!` (after [Muroga, §9.3.2][Muroga1971], which proves the sharper Hadamard bound
+  `2 ^ (-n) * (n + 1) ^ ((n + 1) / 2)`).
 * `Cslib.Circuits.Boolean.AccThrCircuit.exists_length_encCode_le`,
-  `Cslib.Circuits.Boolean.RealAccThrCircuit.exists_length_encCode_le`: fan-in normalization of the
-  top circuit gives an equivalent `AccThrCircuit` whose weight-counting code has polynomial length
-  in `n`, `size`, `m_out`, `q`, and the weight bit-width (at most `O(n log n)` for real circuits).
+  `Cslib.Circuits.Boolean.RealAccThrCircuit.exists_length_encAccThrCircuit_le`: fan-in
+  normalization of the top circuit gives an equivalent `AccThrCircuit` whose weight-counting code
+  has polynomial length in `n`, `size`, `m_out`, `q`, and the weight bit-width (at most
+  `O(n log n)` for real circuits).
 * `Cslib.Circuits.Boolean.AccThrCircuit.exists_deMorgan_simulation`,
   `Cslib.Circuits.Boolean.RealAccThrCircuit.exists_deMorgan_simulation`: De Morgan fan-in-two
   simulation of size `O(bottomCount * n^3 * (log(n + 2))^2 + top_deMorgan_size)` and logarithmic
@@ -107,6 +111,11 @@ the threshold and all weights of `g`. Always at least `1`. -/
 private theorem one_le_maxWeightBits (g : IntLTF n) : 1 ≤ g.maxWeightBits :=
   le_trans (Nat.le_add_left 1 _) (le_max_left _ _)
 
+private theorem natAbs_lt_pow_of_length_encIntBin_le {z : ℤ} {W : ℕ}
+    (hz : (encIntBin z).length ≤ W) : z.natAbs < 2 ^ (W - 1) := by
+  rw [length_encIntBin] at hz
+  exact (Nat.lt_size_self z.natAbs).trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
+
 /-- Every weight's `encIntBin` length is at most `g.maxWeightBits`. -/
 theorem length_encIntBin_weight_le (g : IntLTF n) (i : Fin n) :
     (encIntBin (g.weights i)).length ≤ g.maxWeightBits := by
@@ -151,20 +160,17 @@ theorem maxWeightBits_hardwirePrefix_le (p : BitString k) (g : IntLTF (k + n)) :
     (g.hardwirePrefix p).maxWeightBits ≤ g.maxWeightBits + (k + 1).size := by
   set W := g.maxWeightBits
   have hW1 : 1 ≤ W := g.one_le_maxWeightBits
-  have hlt (z : ℤ) (hz : (encIntBin z).length ≤ W) : z.natAbs < 2 ^ (W - 1) := by
-    rw [length_encIntBin] at hz
-    exact (Nat.lt_size_self z.natAbs).trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
   have hsum : (∑ i : Fin k, if p i then g.weights (Fin.castAdd n i) else 0).natAbs ≤
       k * 2 ^ (W - 1) := by
     refine (Int.natAbs_sum_le _ _).trans ?_
     refine (Finset.sum_le_sum (g := fun _ => 2 ^ (W - 1)) fun i _ => ?_).trans_eq (by simp)
     split_ifs
-    · exact (hlt _ (g.length_encIntBin_weight_le _)).le
+    · exact (natAbs_lt_pow_of_length_encIntBin_le (g.length_encIntBin_weight_le _)).le
     · simp
   have hnew_t : (g.hardwirePrefix p).threshold.natAbs < 2 ^ ((k + 1).size + (W - 1)) := by
     have htri := Int.natAbs_sub_le g.threshold
       (∑ i : Fin k, if p i then g.weights (Fin.castAdd n i) else 0)
-    have ht := hlt _ g.length_encIntBin_threshold_le
+    have ht := natAbs_lt_pow_of_length_encIntBin_le g.length_encIntBin_threshold_le
     have hmul : (k + 1) * 2 ^ (W - 1) < 2 ^ ((k + 1).size + (W - 1)) := by
       rw [pow_add]
       exact Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self (k + 1)) (by positivity)
@@ -489,10 +495,12 @@ variable {n m_out : ℕ}
 @[expose] def topDepth (C : RealAccThrCircuit n m_out) : ℕ :=
   C.top.depth
 
-/-- **Muroga discretization of `RealAccThrCircuit`**: every real-weight `ACC⁰ ∘ THR` circuit has
-an equivalent integer-weight `AccThrCircuit` with the same `bottomCount`, `size`, and `topDepth`,
-and all bottom weights and thresholds bounded in absolute value by `(n + 1)!`
-(`SmallWeights.weightBound n`) [Muroga, §9.3.2][Muroga1971]. -/
+/-- **Small-integer discretization of `RealAccThrCircuit`**: every real-weight `ACC⁰ ∘ THR`
+circuit has an equivalent integer-weight `AccThrCircuit` with the same `bottomCount`, `size`, and
+`topDepth`, and all bottom weights and thresholds bounded in absolute value by the factorial
+(Leibniz determinant) weight bound `(n + 1)!` (`SmallWeights.weightBound n`; after
+[Muroga, §9.3.2][Muroga1971], which proves the sharper Hadamard bound
+`2 ^ (-n) * (n + 1) ^ ((n + 1) / 2)`). -/
 theorem exists_intLTF_equiv (C : RealAccThrCircuit n m_out) :
     ∃ C' : AccThrCircuit n m_out,
       (∀ m x, C'.eval m x = C.eval m x) ∧
@@ -532,18 +540,9 @@ def decIntLTFCode : Decoder encIntLTFCode :=
   (Decoder.pair (Decoder.list Decoder.intBin) Decoder.intBin).map
     (fun p => ⟨p.1, p.2⟩) (fun s => (s.weights, s.threshold)) (fun _ => rfl) (fun _ => rfl)
 
-/-- Weight-counting binary encoding of `IntLTF n`: framed list of its `n` binary sign-magnitude
-weights (`encFinFn n encIntBin`) followed by its binary sign-magnitude threshold (`encIntBin`). -/
-enc_structure encIntLTF (n : ℕ) : IntLTF n where
-  weights : (encFinFn n encIntBin), threshold : encIntBin
-
 /-- Raw serialized code of an `IntLTF n`. -/
 @[expose] def IntLTF.code {n : ℕ} (g : IntLTF n) : IntLTFCode :=
   ⟨List.ofFn g.weights, g.threshold⟩
-
-/-- `encIntLTF n g` is definitionally `encIntLTFCode g.code`. -/
-@[simp] theorem encIntLTF_eq_encIntLTFCode {n : ℕ} (g : IntLTF n) :
-    encIntLTF n g = encIntLTFCode g.code := rfl
 
 /-- Serialized raw code of an `AccThrCircuit`: the list of bottom threshold gate codes (whose
 length equals `bottomCount`) and the raw `Unbounded.extSignature` top circuit code. -/
@@ -560,46 +559,9 @@ structure AccThrCode where
 enc_structure encAccThrCode : AccThrCode where
   bottom : (encList encIntLTFCode), top : (Circuit.encCode Unbounded.encExtOp)
 
-/-- Inverse of `Unbounded.ExtOp.toNat` on `ℕ`. -/
-private def extOpOfNat : ℕ → Unbounded.ExtOp
-  | 0 => .ac .not
-  | n + 1 =>
-    match n % 3 with
-    | 0 => .ac (.and (n / 3))
-    | 1 => .ac (.or (n / 3))
-    | _ => .gate (n / 3)
-
-private theorem extOpOfNat_toNat (op : Unbounded.ExtOp) : extOpOfNat op.toNat = op := by
-  rcases op with (_ | m | m) | m
-  · rfl
-  · simp [Unbounded.ExtOp.toNat, extOpOfNat]
-  · simp [Unbounded.ExtOp.toNat, extOpOfNat, show (3 * m + 1) % 3 = 1 by omega,
-      show (3 * m + 1) / 3 = m by omega]
-  · simp [Unbounded.ExtOp.toNat, extOpOfNat, show (3 * m + 2) % 3 = 2 by omega,
-      show (3 * m + 2) / 3 = m by omega]
-
-private theorem toNat_extOpOfNat (k : ℕ) : (extOpOfNat k).toNat = k := by
-  cases k with
-  | zero => rfl
-  | succ n =>
-    simp only [extOpOfNat]
-    have hdiv := Nat.div_add_mod n 3
-    have hlt := Nat.mod_lt n (by decide : 0 < 3)
-    rcases hm : n % 3 with _ | _ | _ | r <;> simp only [Unbounded.ExtOp.toNat] <;> omega
-
-/-- Total polynomial-time decoder for `Unbounded.encExtOp`. -/
-private def decExtOp : Decoder Unbounded.encExtOp :=
-  Decoder.map Decoder.unary extOpOfNat Unbounded.ExtOp.toNat extOpOfNat_toNat fun k =>
-    congrArg encUnary (toNat_extOpOfNat k)
-
-/-- Total polynomial-time decoder for `Circuit.encCode Unbounded.encExtOp`. -/
-private def decExtCode : Decoder (Circuit.encCode Unbounded.encExtOp) :=
-  Decoder.pair (Decoder.list (Decoder.pair decExtOp (Decoder.list Decoder.nat)))
-    (Decoder.list Decoder.nat)
-
 /-- Total polynomial-time decoder for `encAccThrCode`. -/
 def decAccThrCode : Decoder encAccThrCode :=
-  (Decoder.pair (Decoder.list decIntLTFCode) decExtCode).map
+  (Decoder.pair (Decoder.list decIntLTFCode) Unbounded.decExtCode).map
     (fun p => ⟨p.1, p.2⟩) (fun s => (s.bottom, s.top)) (fun _ => rfl) (fun _ => rfl)
 
 namespace AccThrCircuit
@@ -760,7 +722,8 @@ theorem length_encExtCircuit_top_le_encAccThrCircuit {m_out : ℕ}
     List.length_replicate, AccThrCircuit.code]
   omega
 
-/-- Bit-size bound on Muroga's bound: `((n + 1)!).size ≤ (n + 1) * (log₂(n + 1) + 1)`. -/
+/-- Bit-size bound on the factorial (Leibniz determinant) weight bound `SmallWeights.weightBound`:
+`((n + 1)!).size ≤ (n + 1) * (log₂ (n + 1) + 1)`. -/
 theorem size_weightBound_le (n : ℕ) :
     (SmallWeights.weightBound n).size ≤ (n + 1) * (Nat.log 2 (n + 1) + 1) := by
   rw [Nat.size_le, SmallWeights.weightBound]
@@ -832,10 +795,11 @@ theorem AccThrCircuit.exists_length_encCode_le {n m_out q : ℕ} (hq : 0 < q)
     rw [hsz] at hTc
     omega
 
-/-- **Short weight-counting codes for `RealAccThrCircuit`**: discretizing via Muroga's bound and
-normalizing the top fan-in produces an equivalent `AccThrCircuit` with weight bit-width
-`O(n log n)` and weight-counting encoding length polynomial in `n`, `C.size`, `m_out`, and `q`. -/
-theorem RealAccThrCircuit.exists_length_encCode_le {n m_out q : ℕ} (hq : 0 < q)
+/-- **Short weight-counting codes for `RealAccThrCircuit`**: discretizing via the factorial
+(Leibniz determinant) weight bound `SmallWeights.weightBound` and normalizing the top fan-in
+produces an equivalent `AccThrCircuit` with weight bit-width `O(n log n)` and weight-counting
+`encAccThrCircuit` length polynomial in `n`, `C.size`, `m_out`, and `q`. -/
+theorem RealAccThrCircuit.exists_length_encAccThrCircuit_le {n m_out q : ℕ} (hq : 0 < q)
     (C : RealAccThrCircuit n m_out) :
     ∃ C' : AccThrCircuit n m_out,
       C'.eval q = C.eval q ∧
@@ -884,10 +848,8 @@ private theorem IntLTF.width_toIntThresholdOp_le {n : ℕ} (g : IntLTF n) :
   set W := g.maxWeightBits
   have hW1 : 1 ≤ W := g.one_le_maxWeightBits
   have hbound (z : ℤ) (hz : (encIntBin z).length ≤ W) : |z| ≤ (2 ^ (W - 1) : ℕ) := by
-    rw [length_encIntBin] at hz
     rw [Int.abs_eq_natAbs]
-    exact_mod_cast ((Nat.lt_size_self z.natAbs).trans_le
-      (Nat.pow_le_pow_right (by norm_num) (by omega))).le
+    exact_mod_cast (IntLTF.natAbs_lt_pow_of_length_encIntBin_le hz).le
   have hw (i : Fin n) : |g.weights i| ≤ (2 ^ W : ℕ) :=
     (hbound _ (g.length_encIntBin_weight_le i)).trans
       (by exact_mod_cast Nat.pow_le_pow_right (by norm_num : 1 ≤ 2) (by omega : W - 1 ≤ W))

@@ -357,8 +357,9 @@ theorem exists_small_threshold {N : ℕ} (c : Fin N → ℕ) (t : ℕ) :
 /-- Small-weight integer realization for an arbitrary real-weight linear threshold function. Every
 linear threshold function `θ ≤ ∑ i, if x i then a i else 0` on `N` Boolean inputs has an
 equivalent integer-weight threshold function with weights `w : Fin N → ℤ` and threshold `t : ℤ`
-satisfying `|w i| ≤ (N + 1)!` and `|t| ≤ (N + 1)!` (`weightBound N`) [Muroga, §9.3.2][Muroga1971].
--/
+bounded in absolute value by the factorial (Leibniz determinant) bound `(N + 1)!` (`weightBound N`;
+after [Muroga, §9.3.2][Muroga1971], which proves the sharper Hadamard bound
+`2^(-N) (N + 1)^((N + 1)/2)`). -/
 theorem exists_small_real_threshold {N : ℕ} (a : Fin N → ℝ) (θ : ℝ) :
     ∃ (w : Fin N → ℤ) (t : ℤ), (∀ i, |w i| ≤ weightBound N) ∧ |t| ≤ weightBound N ∧
       ∀ x : Fin N → Bool,

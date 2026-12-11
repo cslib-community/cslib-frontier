@@ -10902,6 +10902,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Completeness
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 public import CslibFrontier.Probability.LampChart.Coding
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Decoding
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Selected
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotTasks
 public import CslibFrontier.Computability.Circuit.Monotone.DualRail
