@@ -1599,17 +1599,6 @@ private theorem noise_transfer_state (M : ℕ) : ∀ (u : Stage) (ss : List Stag
     simp only [he]
     ring
 
-/-- The coefficients of `(1 − X)^j` times a sequence shifted by `t`, from `n ≥ j` on. -/
-private theorem coeff_one_sub_X_pow_shift (u : ℕ → ℤ) (t : ℕ) : ∀ (j n : ℕ), j ≤ n →
-    coeff (n + t) ((1 - X) ^ j * mk u) = coeff n ((1 - X) ^ j * mk fun m => u (m + t))
-  | 0, n, _ => by simp
-  | j + 1, n, h => by
-    obtain ⟨n, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    rw [pow_succ', mul_assoc, mul_assoc, show n + 1 + t = n + t + 1 by omega,
-      coeff_succ_one_sub_X_mul, coeff_succ_one_sub_X_mul,
-      show n + t + 1 = n + 1 + t by omega, coeff_one_sub_X_pow_shift u t j (n + 1) (by omega),
-      coeff_one_sub_X_pow_shift u t j n (by omega)]
-
 /-- The coefficients of `(1 − X)^j φ` are bounded by `2^j B` when those of `φ` are by `B`. -/
 private theorem abs_coeff_one_sub_X_pow_le {φ : ℤ⟦X⟧} {B : ℤ} (h : ∀ n, |coeff n φ| ≤ B) :
     ∀ (j n : ℕ), |coeff n ((1 - X) ^ j * φ)| ≤ 2 ^ j * B
