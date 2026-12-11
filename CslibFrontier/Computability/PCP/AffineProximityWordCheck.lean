@@ -108,7 +108,8 @@ theorem isCostBounded_affineProximityWordCheck {qLabel qQuotient : ℕ}
   (affineProximityOracleCodec B labelCodec quotientCodec).isCostBounded_toWord _ _
     (fun _ => le_rfl)
     (isCostBounded_affineProximityRandomCheck constraint scale offset H rLabel rQuotient l point
-      checkLabeling checkQuotient hlabel hquotient coinPrice queryPrice)
+      checkLabeling checkQuotient
+      (fun seed _ => hlabel seed) (fun seed _ => hquotient seed) coinPrice queryPrice)
 
 /-- With replies given by the codec, and proof replies fitting their caps and decoding
 back to their original values, the word verifier has the typed verifier's outcome law. -/
