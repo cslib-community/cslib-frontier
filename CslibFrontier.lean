@@ -3922,6 +3922,7 @@ public import CslibFrontier.DataStructure.StateTransition.ObliviousSequence
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.AtomChannels
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.EdmondsEntry
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Expansion
+public import CslibFrontier.Computability.PCP.Approximation.Hastad.SatReduction
 public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Padded
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators

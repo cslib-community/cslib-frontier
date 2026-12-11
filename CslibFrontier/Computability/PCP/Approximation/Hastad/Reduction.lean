@@ -803,6 +803,22 @@ private theorem edgeEquations_eq_map_templates {β γ : Type} [Fintype β] {m : 
   simp only [edgeEquations, edgeTemplates, instantiateTemplate, List.map_flatMap, List.map_map,
     Function.comp_def]
 
+/-- Computing `rightVar` from unary vertex and query indices to a binary variable number is
+polynomial-time. -/
+@[fun_prop]
+theorem isPolyTime_rightVar :
+    ComputableInPolyTime (fun p : ℕ × ℕ => rightVar p.1 p.2)
+      (encProd encUnary encUnary) encNat :=
+  ComputableInPolyTime.unary_to_binary.comp (by polytime)
+
+/-- Computing `leftVar` from unary vertex and query indices to a binary variable number is
+polynomial-time. -/
+@[fun_prop]
+theorem isPolyTime_leftVar :
+    ComputableInPolyTime (fun p : ℕ × ℕ => leftVar p.1 p.2)
+      (encProd encUnary encUnary) encNat :=
+  ComputableInPolyTime.unary_to_binary.comp (by polytime)
+
 /-- **Håstad's folded Long Code reduction is polynomial-time** for fixed finite label sets `β, γ`,
 fixed noise denominator `m`, and fixed finite tables `T`, from `Graph.encoding (encPi encG)`
 (unary endpoints, complete projection tables) to `encCSP encBool encNat` (binary variable
@@ -812,12 +828,6 @@ theorem isPolyTime_reduce {β γ : Type} [Fintype β] [Finite γ]
     {m : ℕ} (T : Tables β γ m) (encG : γ ↪ List Bool) :
     ComputableInPolyTime (reduce T)
       (Graph.encoding (encPi encG)) (encCSP encBool encNat) := by
-  have hright : ComputableInPolyTime (fun p : ℕ × ℕ => rightVar p.1 p.2)
-      (encProd encUnary encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have hleft : ComputableInPolyTime (fun p : ℕ × ℕ => leftVar p.1 p.2)
-      (encProd encUnary encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
   have htpl : ComputableInPolyTime (edgeTemplates T) (encPi encG) (encList encEqTemplate) :=
     .of_finite _
   have hedge : ComputableInPolyTime (edgeEquations T)
