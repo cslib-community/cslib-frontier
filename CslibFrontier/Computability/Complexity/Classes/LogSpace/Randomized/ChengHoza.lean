@@ -17,8 +17,6 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CoinRe
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Nisan
 import CslibFrontier.Computability.Complexity.Classes.Space.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.InputBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredBind
@@ -33,9 +31,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Dist
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -208,11 +207,9 @@ def identityHSG : HittingSetGenerator where
   eps := 0
   eps_lt_one := by norm_num
   seedLen_inSpace := budget_id (.refl _)
-  bit_inSpace := by
-    have hid : ComputableInSpace (fun q : HSGBitQuery => q) encHSGBitQuery encHSGBitQuery
-        fun q => (encHSGBitQuery q).length := budget_id (.refl _)
-    exact (budget_natTestBit (encHSGBitQuery_seed_budget hid)
-      (encHSGBitQuery_index_budget hid)).mono_le fun q => Nat.le_add_right _ _
+  bit_inSpace :=
+    (by space : ComputableInSpace (fun q : HSGBitQuery => q.seed.testBit q.index) encHSGBitQuery
+      encBool fun q => (encHSGBitQuery q).length).mono_le fun _ => Nat.le_add_right _ _
   hits n P hprob := by
     obtain ⟨x, hx⟩ := P.acceptProb_pos_iff.mp hprob
     obtain ⟨hlt, hbit⟩ := packBits_spec n x
@@ -240,28 +237,12 @@ private theorem nat_log2_mono {a b : ℕ} (h : a ≤ b) : Nat.log2 a ≤ Nat.log
 
 private theorem nat_log2_poly_le (C E n : ℕ) :
     Nat.log2 (C * (n + 2) ^ E + C) ≤ (Nat.size C + 2 * E + 2) * (Nat.log2 n + 1) := by
-  have hn : n + 2 ≤ 2 ^ (2 * (Nat.log2 n + 1)) := by
-    have h1 : n + 1 ≤ 2 ^ (Nat.log2 n + 1) := by
-      have := Nat.lt_log2_self (n := n)
-      omega
-    have h2 : 2 ≤ 2 ^ (Nat.log2 n + 1) := by
-      rw [pow_succ']
-      have : 1 ≤ 2 ^ Nat.log2 n := Nat.one_le_two_pow
-      omega
-    rw [Nat.two_mul, pow_add]
-    nlinarith
+  rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
   have hC : C ≤ 2 ^ Nat.size C := (Nat.lt_size_self C).le
-  have hpow : (n + 2) ^ E ≤ 2 ^ (2 * E * (Nat.log2 n + 1)) := by
-    calc (n + 2) ^ E ≤ (2 ^ (2 * (Nat.log2 n + 1))) ^ E := Nat.pow_le_pow_left hn E
-      _ = 2 ^ (2 * E * (Nat.log2 n + 1)) := by rw [← pow_mul]; congr 1; ring
-  have hbound : C * (n + 2) ^ E + C ≤ 2 ^ ((Nat.size C + 2 * E + 2) * (Nat.log2 n + 1)) := by
-    have h1 : C * (n + 2) ^ E + C ≤ 2 * (2 ^ Nat.size C * 2 ^ (2 * E * (Nat.log2 n + 1))) := by
-      have hge1 : 1 ≤ 2 ^ (2 * E * (Nat.log2 n + 1)) := Nat.one_le_two_pow
-      nlinarith [Nat.mul_le_mul hC hpow]
-    refine h1.trans ?_
-    rw [← pow_add, ← pow_succ']
-    exact Nat.pow_le_pow_right two_pos (by nlinarith)
-  exact nat_log2_le_of_le_two_pow hbound
+  have hn : n + 2 ≤ 2 ^ (2 * (Nat.log 2 n + 1)) := by nat_log
+  have : Nat.size C + 2 * (Nat.log 2 n + 1) * E + 1 ≤
+      (Nat.size C + 2 * E + 2) * (Nat.log 2 n + 1) := by nlinarith
+  nat_log
 
 private theorem polyClock_le_mul_pow (d n : ℕ) :
     polyClock d n ≤ 2 ^ (d + 1) * (n + 2) ^ d := by
@@ -275,21 +256,6 @@ private theorem polyClock_pos (d n : ℕ) : 0 < polyClock d n := by
   unfold polyClock
   have : 0 < (2 * (n + 1)) ^ d := pow_pos (by omega) d
   omega
-
-private theorem budget_natDiag {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    {f g : α → ℕ} (hf : ComputableInSpace f enc encNat S)
-    (hg : ComputableInSpace g enc encNat S) :
-    ComputableInSpace (fun a => if f a = g a then 1 else 0) enc encNat S :=
-  (budget_ite (budget_natEq hf hg) (budget_const (encB := encNat) 1)
-    (budget_const (encB := encNat) 0)).of_enc_eq fun a => by
-      congr 1; simp only [decide_eq_true_eq]
-
-private theorem natDist_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    {f g : α → ℕ} (hf : ComputableInSpace f enc encNat S)
-    (hg : ComputableInSpace g enc encNat S) :
-    ComputableInSpace (fun a => Nat.dist (f a) (g a)) enc encNat S :=
-  (budget_natAdd (budget_natSub hf hg) (budget_natSub hg hf)).of_enc_eq fun a => by
-    congr 1
 
 private theorem hsg_seedLen_poly_le (G : HittingSetGenerator) {cG : ℕ}
     (hG : ∀ n, G.seedLen n ≤ cG * (Nat.log2 n + 1))
@@ -847,26 +813,13 @@ private theorem chWalkStep_inSpace (M : MultiTapePTM k Bool State) (G : HittingS
       (.of_le fun q => by
         simp only [encCHWalkRegs_apply, encCHWalkRegsFields, length_encProd]; omega)
       hlog
-  have hbound := encCHWalkRegs_bound_budget hreg
-  have hlen := encCHWalkRegs_len_budget hreg
-  have hradix := encCHWalkRegs_radix_budget hreg
-  have hscale := encCHWalkRegs_scale_budget hreg
-  have hseed := encCHWalkRegs_seed_budget hreg
-  have hbase := encCHWalkRegs_baseBit_budget hreg
-  have hidx := encCHWalkRegs_stepIdx_budget hreg
-  have hcur := encCHWalkRegs_curID_budget hreg
-  have hcoin : ComputableInSpace
-      (fun q : CHWalkRegs × β => G.bit ⟨q.1.scale, q.1.seed, q.1.baseBit + q.1.stepIdx⟩)
-      (encProd encCHWalkRegs encB) encBool Bq :=
-    hsg_bit_budget G hcG hscale hseed (budget_natAdd hbase hidx)
-  have hnext := coinSuccID_budget M hradix hlen hcur hsym hcoin
-  have hqnext := queryIndex_budget (k := k) hradix hnext
-  exact (budget_ite (budget_natLt hidx hbound)
-    (budget_optionSome (encCHWalkRegs_mk_budget hbound hlen hradix hscale hseed hbase
-      (budget_natSucc hidx) hnext hqnext))
-    (budget_const none)).of_enc_eq fun q => by
-      dsimp only [chWalkStep]
-      by_cases h : q.1.stepIdx < q.1.bound <;> simp [h]
+  have hcoin := hsg_bit_budget G hcG (enc := encProd encCHWalkRegs encB) (S := Bq)
+    (param := fun q : CHWalkRegs × β => q.1.scale) (seed := fun q => q.1.seed)
+    (index := fun q => q.1.baseBit + q.1.stepIdx) (by space) (by space) (by space)
+  have hnext := coinSuccID_budget M (B := fun q : CHWalkRegs × β => q.1.radix)
+    (n := fun q => q.1.len) (u := fun q => q.1.curID) (by space) (by space) (by space) hsym hcoin
+  have := queryIndex_budget (k := k) (B := fun q : CHWalkRegs × β => q.1.radix) (by space) hnext
+  space [chWalkStep]
 
 /-- Pure specification of replaying `steps` coin transitions from vertex ID `startID`. -/
 private noncomputable def chWalkID (M : MultiTapePTM k Bool State) (G : HittingSetGenerator)
@@ -917,12 +870,10 @@ private theorem chWalkID_eq_runBetween (M : MultiTapePTM k Bool State) (G : Hitt
 private theorem abs_nat_sub_eq_dist (a b : ℕ) : |(a : ℝ) - (b : ℝ)| = (Nat.dist a b : ℝ) := by
   unfold Nat.dist
   by_cases h : a ≤ b
-  · have hR : (a : ℝ) ≤ b := Nat.cast_le.mpr h
-    rw [Nat.sub_eq_zero_of_le h, Nat.zero_add, Nat.cast_sub h, abs_of_nonpos (by linarith)]
+  · rw [Nat.sub_eq_zero_of_le h, Nat.zero_add, Nat.cast_sub h, abs_of_nonpos (by cast_linarith)]
     ring
   · have hlt : b ≤ a := Nat.le_of_not_ge h
-    have hR : (b : ℝ) ≤ a := Nat.cast_le.mpr hlt
-    rw [Nat.sub_eq_zero_of_le hlt, Nat.add_zero, Nat.cast_sub hlt, abs_of_nonneg (by linarith)]
+    rw [Nat.sub_eq_zero_of_le hlt, Nat.add_zero, Nat.cast_sub hlt, abs_of_nonneg (by cast_linarith)]
 
 private theorem nat_dist_mul_le_iff_abs_sub_div_le {c k_mul N m a b : ℕ}
     (hc : 0 < c) (hN : 0 < N) (hm : 0 < m) (hk : 0 < k_mul) :
@@ -937,7 +888,7 @@ private theorem nat_dist_mul_le_iff_abs_sub_div_le {c k_mul N m a b : ℕ}
   rw [abs_div, abs_nat_sub_eq_dist, abs_of_pos hkm, div_le_div_iff₀ hkm hckN]
   have hmul : (Nat.dist a b : ℝ) * (((c * k_mul : ℕ) : ℝ) * N) ≤ 1 * ((k_mul : ℝ) * m) ↔
       ((c * N * Nat.dist a b : ℕ) : ℝ) * k_mul ≤ (m : ℝ) * k_mul := by
-    push_cast; constructor <;> intro h <;> linarith
+    constructor <;> intro h <;> cast_linarith
   rw [hmul, mul_le_mul_iff_left₀ hk']
   exact_mod_cast Iff.rfl
 
@@ -1025,16 +976,10 @@ private theorem chSchedule_budgets {α : Type} (enc : α ↪ List Bool) (k d D K
   have hW : ComputableInSpace (fun a => chW k D (enc a).length) enc encNat
       fun a => Nat.log2 (enc a).length + 1 := vertexBound_budget (k := k) hB
   have hN : ComputableInSpace (fun a => chN k d D (enc a).length) enc encNat
-      fun a => Nat.log2 (enc a).length + 1 := budget_natMul (budget_natSucc hT) hW
+      fun a => Nat.log2 (enc a).length + 1 := by space [chN]
   have hm : ComputableInSpace (fun a => chM k d D K (enc a).length) enc encNat
-      fun a => Nat.log2 (enc a).length + 1 :=
-    budget_natSucc (budget_natMul (budget_const (144 * K)) (budget_natPow hN 4))
-  have hSc : ComputableInSpace (fun a => chScale k d D K (enc a).length) enc encNat
-      fun a => Nat.log2 (enc a).length + 1 :=
-    budget_natAdd
-      (budget_natMul (budget_natMul (budget_natMul hN hN) hm) hT)
-      (budget_natSucc (budget_natMul (budget_natSucc hm) hW))
-  exact ⟨hT, hB, hW, hN, hm, hSc⟩
+      fun a => Nat.log2 (enc a).length + 1 := by space [chM]
+  exact ⟨hT, hB, hW, hN, hm, by space [chScale]⟩
 
 private theorem chSchedule_triple_budgets {ρ α : Type} (encR : ρ ↪ List Bool)
     (enc : α ↪ List Bool) (k d D K : ℕ) :
@@ -1058,6 +1003,23 @@ private theorem chSchedule_triple_budgets {ρ α : Type} (encR : ρ ↪ List Boo
   exact ⟨chTriple_lift (inputLength_inSpace enc), chTriple_lift hT, chTriple_lift hB,
     chTriple_lift hW, chTriple_lift hN, chTriple_lift hm, chTriple_lift hSc⟩
 
+/-- Private structured view of `ℕ × (CHSeedPair × α)` used inside `chWalkTarget_inSpace`,
+eliminating repeated `.2.1` / `.2.2` projection chains. -/
+private structure CHWalkIn (α : Type) where
+  /-- Sample index `r < chM`. -/
+  round : ℕ
+  /-- Seed and layered endpoint pair `(seed, u, v)`. -/
+  seedPair : CHSeedPair
+  /-- Input instance `a`. -/
+  input : α
+
+/-- Private right-nested `encProd` encoding of `CHWalkIn α`, agreeing bit-for-bit with
+`encProd encNat (encProd encCHSeedPair enc)`. -/
+private enc_structure encCHWalkIn (α : Type) (enc : α ↪ List Bool) : CHWalkIn α where
+  round : encNat,
+  seedPair : encCHSeedPair,
+  input : enc
+
 private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : HittingSetGenerator)
     {cG : ℕ} (hcG : ∀ n, G.seedLen n ≤ cG * (Nat.log2 n + 1)) (c d K : ℕ)
     {α : Type} (enc : α ↪ List Bool) :
@@ -1068,65 +1030,69 @@ private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : Hittin
         (encNat r).length + ((encCHSeedPair sp).length + chLogBudget enc a) := by
   intro D
   apply inSpace_of_chTripleCtx
-  obtain ⟨hlen_B, hT_B, hB_B, hW_B, hN_B, hm_B, hScale_B⟩ :=
+  let toTuple (p : CHWalkIn α) : ℕ × (CHSeedPair × α) := (p.round, p.seedPair, p.input)
+  have heq : ∀ p : CHWalkIn α,
+      encProd encNat (encProd encCHSeedPair enc) (toTuple p) = encCHWalkIn α enc p := fun _ => rfl
+  let encB : CHWalkIn α ↪ List Bool := encCHWalkIn α enc
+  let SB (p : CHWalkIn α) : ℕ := chTripleBudget encCHSeedPair enc (toTuple p)
+  obtain ⟨hlen_t, hT_t, hB_t, hW_t, hN_t, hm_t, hScale_t⟩ :=
     chSchedule_triple_budgets encCHSeedPair enc k d D K
+  let lift {β : Type} {e : β ↪ List Bool} {f : ℕ × CHSeedPair × α → β}
+      (h : ComputableInSpace f (encProd encNat (encProd encCHSeedPair enc)) e
+        (chTripleBudget encCHSeedPair enc)) :
+      ComputableInSpace (fun p : CHWalkIn α => f (toTuple p)) encB e SB :=
+    h.of_encIn_eq toTuple heq
+  have hlen_B := lift hlen_t
+  have hT_B := lift hT_t
+  have hB_B := lift hB_t
+  have hW_B := lift hW_t
+  have hN_B := lift hN_t
+  have hm_B := lift hm_t
+  have hScale_B := lift hScale_t
+  have hr_B := lift (chTriple_fst encCHSeedPair enc)
+  have hsp_B := lift (chTriple_mid encCHSeedPair enc)
+  dsimp only [toTuple] at hlen_B hT_B hB_B hW_B hN_B hm_B hScale_B hr_B hsp_B
   have hB_pos (a : α) : 0 < chB D (enc a).length :=
     radix_pos_of_radixExponent (State := State) c (enc a).length
   have hW_pos (a : α) : 0 < chW k D (enc a).length :=
     vertexBound_pos_of_pos (k := k) (hB_pos a)
-  let β := ℕ × (CHSeedPair × α)
-  let encB : β ↪ List Bool := encProd encNat (encProd encCHSeedPair enc)
-  let SB := chTripleBudget encCHSeedPair enc
-  have hr_B := chTriple_fst encCHSeedPair enc
-  have hsp_B := chTriple_mid encCHSeedPair enc
-  have hu_B := encCHSeedPair_u_budget hsp_B
-  have hv_B := encCHSeedPair_v_budget hsp_B
-  have hi_B := budget_natDiv hu_B hW_B
-  have hq0_B := budget_natMod hu_B hW_B
-  have hj_B := budget_natDiv hv_B hW_B
-  have ht_B := budget_natMod hv_B hW_B
-  have hbase_B := budget_natAdd
-    (budget_natMul
-      (budget_natAdd
-        (budget_natMul (budget_natAdd (budget_natMul hu_B hN_B) hv_B) hm_B)
-        hr_B)
-      hT_B)
-    hi_B
-  let regsAt (p : β) (s : ℕ) : CHWalkRegs :=
-    let (r, (sp, a)) := p
-    let len := (enc a).length
-    let cur := chWalkID M G (enc a) (chB D len) (chScale k d D K len) sp.seed
-      ((((sp.u * chN k d D len + sp.v) * chM k d D K len + r) * chT d len +
-        sp.u / chW k D len)) (sp.u % chW k D len) s
-    ⟨sp.v / chW k D len - sp.u / chW k D len, len, chB D len, chScale k d D K len, sp.seed,
-      (((sp.u * chN k d D len + sp.v) * chM k d D K len + r) * chT d len +
-        sp.u / chW k D len),
+  let regsAt (p : CHWalkIn α) (s : ℕ) : CHWalkRegs :=
+    let len := (enc p.input).length
+    let cur := chWalkID M G (enc p.input) (chB D len) (chScale k d D K len) p.seedPair.seed
+      ((((p.seedPair.u * chN k d D len + p.seedPair.v) * chM k d D K len + p.round) * chT d len +
+        p.seedPair.u / chW k D len)) (p.seedPair.u % chW k D len) s
+    ⟨p.seedPair.v / chW k D len - p.seedPair.u / chW k D len, len, chB D len,
+      chScale k d D K len, p.seedPair.seed,
+      (((p.seedPair.u * chN k d D len + p.seedPair.v) * chM k d D K len + p.round) * chT d len +
+        p.seedPair.u / chW k D len),
       s, cur, queryIndex (k := k) (chB D len) cur⟩
-  have hinit_B : ComputableInSpace (fun p : β => regsAt p 0) encB encCHWalkRegs SB :=
-    encCHWalkRegs_mk_budget (budget_natSub hj_B hi_B) hlen_B hB_B hScale_B
-      (encCHSeedPair_seed_budget hsp_B) hbase_B (budget_const 0) hq0_B
-      (queryIndex_budget (k := k) hB_B hq0_B)
-  have hstep_B := chWalkStep_inSpace M G hcG
-    (w := fun p : β => let (_, (_, a)) := p; enc a)
-    (chTriple_inputBit encCHSeedPair enc) (chTriple_log_le encCHSeedPair enc)
+  have hinit_B : ComputableInSpace (fun p : CHWalkIn α => regsAt p 0) encB encCHWalkRegs SB := by
+    have := queryIndex_budget (k := k) hB_B (by space : ComputableInSpace
+      (fun p : CHWalkIn α => p.seedPair.u % chW k D (enc p.input).length) encB encNat SB)
+    space [regsAt, chWalkID]
+  have hstep_B := chWalkStep_inSpace M G hcG (encB := encB) (S := SB)
+    (w := fun p : CHWalkIn α => enc p.input)
+    ((chTriple_inputBit encCHSeedPair enc).of_encIn_eq (encIn' := encProd encNat encB)
+      (fun q : ℕ × CHWalkIn α => (q.1, toTuple q.2)) (fun _ => rfl))
+    (fun p => by simpa only [encB, ← heq p] using chTriple_log_le encCHSeedPair enc (toTuple p))
   obtain ⟨cInit, hcInit⟩ := hinit_B.length_le
   obtain ⟨cB, hcB⟩ := hB_B.length_le
   obtain ⟨cW, hcW⟩ := hW_B.length_le
   let Kreg := cInit + cB + cW + 2
-  have hT_regs (p : β) (s : ℕ)
-      (hs : s ≤ let (_, (sp, a)) := p;
-        sp.v / chW k D (enc a).length - sp.u / chW k D (enc a).length) :
+  have hT_regs (p : CHWalkIn α) (s : ℕ)
+      (hs : s ≤ p.seedPair.v / chW k D (enc p.input).length -
+        p.seedPair.u / chW k D (enc p.input).length) :
       (encCHWalkRegs (regsAt p s)).length + SB p ≤ (18 * Kreg + 2) * (SB p + 1) + 20 := by
     rcases p with ⟨r, sp, a⟩
-    have h0 := hcInit (r, (sp, a))
-    have h1 := hcB (r, (sp, a))
-    have h2 := hcW (r, (sp, a))
-    have hs_len : (encNat s).length ≤ (encNat (regsAt (r, (sp, a)) s).bound).length :=
+    have h0 := hcInit ⟨r, sp, a⟩
+    have h1 := hcB ⟨r, sp, a⟩
+    have h2 := hcW ⟨r, sp, a⟩
+    have hs_len : (encNat s).length ≤ (encNat (regsAt ⟨r, sp, a⟩ s).bound).length :=
       length_encNat_mono hs
-    have hcur_len : (encNat (regsAt (r, (sp, a)) s).curID).length ≤
+    have hcur_len : (encNat (regsAt ⟨r, sp, a⟩ s).curID).length ≤
         (encNat (chW k D (enc a).length)).length :=
       length_encNat_mono (chWalkID_lt M G (enc a) (hB_pos a) _ _ _ _ (Nat.mod_lt _ (hW_pos a)) s).le
-    have hq_len : (encNat (regsAt (r, (sp, a)) s).query).length ≤
+    have hq_len : (encNat (regsAt ⟨r, sp, a⟩ s).query).length ≤
         (encNat (chB D (enc a).length)).length :=
       length_encNat_mono (queryIndex_lt (hB_pos a) _).le
     simp only [regsAt, chWalkID, encCHWalkRegs_apply, encCHWalkRegsFields,
@@ -1134,22 +1100,33 @@ private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : Hittin
     dsimp only [Kreg, SB] at *
     nlinarith
   have hloop := ComputableInSpace.loopWith
-    (step := chWalkStep M G fun p : β => let (_, (_, a)) := p; enc a)
+    (step := chWalkStep M G fun p : CHWalkIn α => enc p.input)
     (T := fun q => (encCHWalkRegs q.1).length + SB q.2)
     (B := fun p => (18 * Kreg + 2) * (SB p + 1) + 20)
-    regsAt (fun p => let (_, (sp, a)) := p;
-      sp.v / chW k D (enc a).length - sp.u / chW k D (enc a).length)
+    regsAt
+    (fun p => p.seedPair.v / chW k D (enc p.input).length -
+      p.seedPair.u / chW k D (enc p.input).length)
     hinit_B hstep_B (fun _ => rfl)
     (fun ⟨r, sp, a⟩ s hs => by simp only [chWalkStep, regsAt, ite_eq_left hs, chWalkID])
     (fun ⟨_, _, _⟩ => by simp only [chWalkStep, regsAt, Nat.lt_irrefl, ↓reduceIte])
     hT_regs
-  have hcurFin := encCHWalkRegs_curID_budget (hloop.weaken ⟨18 * Kreg + 25, fun p => by
-    have := chTriple_log_le encCHSeedPair enc p
-    dsimp only [SB] at *; nlinarith⟩)
-  exact (budget_ite (budget_natLe hi_B hj_B) (budget_natEq hcurFin ht_B)
-    (budget_const false)).of_enc_eq fun ⟨r, sp, a⟩ => by
-      dsimp only [chWalkTarget, regsAt]
-      by_cases h : sp.u / chW k D (enc a).length ≤ sp.v / chW k D (enc a).length <;> simp [h]
+  have hcurFin : ComputableInSpace _ encB encNat SB :=
+    encCHWalkRegs_curID_budget (hloop.weaken ⟨18 * Kreg + 25, fun p => by
+      have : (encB p).length.log2 ≤ SB p := by
+        simpa only [encB, SB, ← heq p] using chTriple_log_le encCHSeedPair enc (toTuple p)
+      dsimp only [SB] at *; nlinarith⟩)
+  clear hloop
+  have hstruct : ComputableInSpace (fun p : CHWalkIn α => chWalkTarget M G d D K enc (toTuple p))
+      encB encBool SB :=
+    (by space : ComputableInSpace (fun p : CHWalkIn α =>
+      if p.seedPair.u / chW k D (enc p.input).length ≤
+          p.seedPair.v / chW k D (enc p.input).length then
+        decide ((regsAt p (p.seedPair.v / chW k D (enc p.input).length -
+          p.seedPair.u / chW k D (enc p.input).length)).curID =
+          p.seedPair.v % chW k D (enc p.input).length)
+      else false) encB encBool SB).of_enc_eq fun ⟨_, _, _⟩ => rfl
+  exact hstruct.of_encIn_eq (encIn' := encProd encNat (encProd encCHSeedPair enc))
+    (fun q : ℕ × CHSeedPair × α => ⟨q.1, q.2.1, q.2.2⟩) (fun _ => rfl)
 
 private theorem chEmpCount_inSpace (M : MultiTapePTM k Bool State) (G : HittingSetGenerator)
     {cG : ℕ} (hcG : ∀ n, G.seedLen n ≤ cG * (Nat.log2 n + 1)) (c d K : ℕ)
@@ -1286,34 +1263,28 @@ private theorem chIsLC_inSpace (M : MultiTapePTM k Bool State) (G : HittingSetGe
     have hu1_G := budget_natAdd (budget_natMul (budget_natSucc hi_G) hW_G) hq1_G
     have hc0_G := chEmpCount_triple_inSpace M G hcG c d K (encCHSeedPair_mk_budget hz_G hu0_G hv_G)
     have hc1_G := chEmpCount_triple_inSpace M G hcG c d K (encCHSeedPair_mk_budget hz_G hu1_G hv_G)
-    have hdiag_G := budget_natDiag hu_G hv_G
-    have hlhs_G := budget_natAdd
-      (budget_natAdd (budget_natMul (budget_natMul (budget_const 2) hm_G) hdiag_G) hc0_G) hc1_G
-    have hchk1 := budget_natLe
-      (budget_natMul (budget_natMul (budget_const 6) hN_G)
-        (natDist_budget hlhs_G (budget_natMul (budget_const 2) hcCur_G))) hm_G
-    have hchk2 := budget_natLe
-      (budget_natMul (budget_natMul (budget_const 12) hN_G)
-        (natDist_budget (budget_natMul hm_G hdiag_G) hcCur_G)) hm_G
-    exact (budget_ite (budget_natLt hi_G hT_G) hchk1 hchk2).of_enc_eq fun ⟨idx, z, a⟩ => by
-      congr 1
-      dsimp only [chLocalEntryOK]
-      by_cases hi : idx / chN k d D (enc a).length / chW k D (enc a).length < chT d (enc a).length
-      · rw [decide_eq_true hi, ite_eq_left rfl, ite_eq_left hi]
-      · rw [decide_eq_false hi, ite_eq_right Bool.false_ne_true, ite_eq_right hi]
+    let encG := encProd encNat (encProd encNat enc)
+    let SG := chTripleBudget encNat enc
+    have hchk {N m i T u v cCur c0 c1 : ℕ × (ℕ × α) → ℕ}
+        (hN : ComputableInSpace N encG encNat SG) (hm : ComputableInSpace m encG encNat SG)
+        (hi : ComputableInSpace i encG encNat SG) (hT : ComputableInSpace T encG encNat SG)
+        (hu : ComputableInSpace u encG encNat SG) (hv : ComputableInSpace v encG encNat SG)
+        (hcur : ComputableInSpace cCur encG encNat SG) (h0 : ComputableInSpace c0 encG encNat SG)
+        (h1 : ComputableInSpace c1 encG encNat SG) :
+        ComputableInSpace (fun q =>
+          let d := if u q = v q then 1 else 0
+          if i q < T q then
+            decide (6 * N q * Nat.dist (2 * m q * d + c0 q + c1 q) (2 * cCur q) ≤ m q)
+          else decide (12 * N q * Nat.dist (m q * d) (cCur q) ≤ m q)) encG encBool SG := by
+      space [Nat.dist]
+    exact (hchk hN_G hm_G hi_G hT_G hu_G hv_G hcCur_G hc0_G hc1_G).of_enc_eq fun ⟨_, _, _⟩ => rfl
   have hnotEntry : ComputableInSpace
       (fun q : ℕ × (ℕ × α) => !(chLocalEntryOK M G d D K enc q))
       (encProd encNat (encProd encNat enc)) encBool
       fun q => let (idx, (z, a)) := q;
-        (encNat idx).length + ((encNat z).length + chLogBudget enc a) :=
-    (budget_ite hlocalEntry (budget_const false) (budget_const true)).of_enc_eq fun q => by
-      cases chLocalEntryOK M G d D K enc q <;> rfl
-  have hany_bad := (liftLogBudget_pair (encR := encNat) (budget_natMul hN_S hN_S)).anyWith hnotEntry
-  exact weaken_pair_log ((budget_ite hany_bad (budget_const false) (budget_const true)).of_enc_eq
-    fun p => by
-      dsimp only [chIsLC]
-      cases ((List.range (chN k d D (enc p.2).length * chN k d D (enc p.2).length)).any fun idx =>
-        !(chLocalEntryOK M G d D K enc (idx, p))) <;> rfl)
+        (encNat idx).length + ((encNat z).length + chLogBudget enc a) := by space
+  have := (liftLogBudget_pair (encR := encNat) (budget_natMul hN_S hN_S)).anyWith hnotEntry
+  exact weaken_pair_log (by space [chIsLC])
 
 private theorem chIsLC_iff (M : MultiTapePTM k Bool State) (G : HittingSetGenerator)
     (c d K : ℕ) {α : Type} (enc : α ↪ List Bool) (a : α)
@@ -1482,11 +1453,10 @@ private theorem chAcceptCountEst_inSpace (M : MultiTapePTM k Bool State) (G : Hi
     have ht_G := chTriple_fst encNat enc
     have hz_G := chTriple_mid encNat enc
     have hstart_G := chTriple_lift (encR := encNat) (startID_budget M.toNTM hB_S)
-    have hbad_G := bad_budget (k := k) (State := State) hB_G hlen_G ht_G
-    have hv_G := budget_natAdd (budget_natMul hT_G hW_G) ht_G
-    have hemp_G := chEmpCount_triple_inSpace M G hcG c d K
-      (encCHSeedPair_mk_budget hz_G hstart_G hv_G)
-    exact (budget_ite hbad_G hemp_G (budget_const 0)).of_enc_eq fun ⟨_, _, _⟩ => rfl
+    have := bad_budget (k := k) (State := State) hB_G hlen_G ht_G
+    have := chEmpCount_triple_inSpace M G hcG c d K
+      (encCHSeedPair_mk_budget hz_G hstart_G (budget_natAdd (budget_natMul hT_G hW_G) ht_G))
+    space [chAccTerm]
   obtain ⟨cwm, hcwm⟩ := (budget_natMul hW_S hm_S).length_le
   have hsum_le : (fun p : ℕ × α => (encNat (chAcceptCountEst M G d D K enc p)).length) ≼
       fun p : ℕ × α => (encNat p.1).length + chLogBudget enc p.2 := by
@@ -1584,15 +1554,14 @@ theorem BPL_eq_L_of_hsg (G : HittingSetGenerator) (hlog : G.HasLogSeedLength)
     linarith [(div_lt_iff₀ hpos).mp hlt]
   obtain ⟨_, _, _, _, hm_S, hScale_S⟩ := chSchedule_budgets enc k d D K
   obtain ⟨C_sc, E_sc, hSc_poly⟩ := chScale_poly_bound k d D K
-  have hgt_half := budget_natLt (liftLogBudget_pair (encR := encNat) hm_S)
-    (budget_natMul (budget_const 2) (chAcceptCountEst_inSpace M G hcG c d K enc))
+  have := liftLogBudget_pair (encR := encNat) hm_S
+  have := chAcceptCountEst_inSpace M G hcG c d K enc
+  have := chIsLC_inSpace M G hcG c d K enc
   have hseedGood : ComputableInSpace
       (fun p : ℕ × α =>
         chIsLC M G d D K enc p &&
           decide (chM k d D K (enc p.2).length < 2 * chAcceptCountEst M G d D K enc p))
-      (encProd encNat enc) encBool fun p => (encNat p.1).length + chLogBudget enc p.2 :=
-    (budget_ite (chIsLC_inSpace M G hcG c d K enc) hgt_half (budget_const false)).of_enc_eq
-      fun p => by cases chIsLC M G d D K enc p <;> rfl
+      (encProd encNat enc) encBool fun p => (encNat p.1).length + chLogBudget enc p.2 := by space
   refine mem_L_of_hsg_seedSearch G ⟨cG, hcG⟩ hScale_S
     ⟨C_sc, E_sc, fun a => hSc_poly (enc a).length⟩ hseedGood fun a => ?_
   simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -1672,9 +1641,7 @@ theorem BPL_eq_L_of_hsg (G : HittingSetGenerator) (hlog : G.HasLogSeedLength)
       exact_mod_cast
         (by linarith only [h] : (chM k d D K len : ℝ) < 2 * chAcceptCountEst M G d D K enc (z, a))
     · intro h
-      have hR : (chM k d D K len : ℝ) < 2 * chAcceptCountEst M G d D K enc (z, a) := by
-        exact_mod_cast h
-      linarith only [hR]
+      cast_linarith
   obtain ⟨hmem_acc, hnot_acc⟩ := hacc a
   have h2T_pos : (0 : ℝ) < 2 ^ (chT d len) := by positivity
   constructor

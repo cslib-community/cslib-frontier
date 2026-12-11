@@ -1,16 +1,22 @@
 /-
-Copyright (c) 2026 Anton Kovsharov. All rights reserved.
+Copyright (c) 2026 Anton Kovsharov, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Anton Kovsharov
+Authors: Anton Kovsharov, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests of CslibFrontier.Foundations.Combinatorics.ReplacementCounting)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.Combinatorics.ReplacementCounting
+import CslibFrontier.Init
+import CslibFrontier.Foundations.Combinatorics.ReplacementCounting
+import CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge
+import CslibFrontier.Foundations.Combinatorics.SharedSummaries
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
+
+set_option linter.privateModule false
 
 /-!
 # Concrete and boundary tests for replacement designs and counting assembly
@@ -19,8 +25,6 @@ Exercises `Cslib.ReplacementCounting.subsetPairCount`, `intMeasurementBox`, `Des
 `targetPolynomial`, restricted-slice measurement-fiber factorization, and confluent Hermite jet
 recovery on concrete nonvacuous instances and boundary cases.
 -/
-
-@[expose] public section
 
 namespace CslibFrontierTests.ReplacementCounting
 
@@ -320,3 +324,255 @@ example :
   eval_zero_targetPolynomial _ _ _ _ fun _ _ _ _ => Subsingleton.elim _ _
 
 end CslibFrontierTests.ReplacementCounting
+
+/-! ## Consolidated tests from `Combinatorics/ReplacementDesignBridge.lean` -/
+
+/-!
+# Tests for `CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge`
+
+Concrete smoke tests and nonvacuous witnesses for `nodeInt`, `ReplacementDesign.toCountingDesign`,
+`threeTermExponent`, `Design.domainExaminationBound_le_mul_exp_threeTermExponent`, and
+`exists_countingDesign_of_scopes`.
+-/
+
+noncomputable section
+
+namespace Cslib.LinearAlgebra.ReplacementDesignBridgeTests
+
+open Finset Matrix Polynomial
+open scoped BigOperators
+open Cslib.BalancedSchedules Cslib.ReplacementCounting
+
+/-- Concrete check of `nodeInt` values `{1, 2, 3}` on `Fin 3` and their rational casts to
+`nodePoint`. -/
+example :
+    nodeInt (0 : Fin 3) = 1 ∧
+      nodeInt (1 : Fin 3) = 2 ∧
+      nodeInt (2 : Fin 3) = 3 ∧
+      (∀ t : Fin 3, (nodeInt t : ℚ) = nodePoint t) := by
+  refine ⟨by decide, by decide, by decide, cast_nodeInt_rat⟩
+
+/-- Singleton-scope family on `Fin n`, where factor `f : Fin n` has scope `{f}` (`b = 1, w = 1,
+M = n`). -/
+def singletonScope (n : ℕ) (f : Fin n) : Finset (Fin n) :=
+  {f}
+
+theorem sum_card_singletonScope (n : ℕ) :
+    (∑ f : Fin n, #(singletonScope n f)) = n := by
+  simp [singletonScope]
+
+theorem var_deg_singletonScope (n : ℕ) (v : Fin n) :
+    #{f : Fin n | v ∈ singletonScope n f} ≤ 1 := by
+  have hEq : univ.filter (fun f : Fin n => v ∈ singletonScope n f) = {v} := by
+    ext f
+    simp [singletonScope, eq_comm]
+  rw [hEq, card_singleton]
+
+/-- Nonvacuous singleton-scope fixture on `n = 16384` variables (`b = 1, w = 1, M = 16384`) at
+`Q = 3, r = 2, A₀ = 0, R = 2, τ = 1 / 2` exercising `exists_countingDesign_of_scopes`,
+`toCountingDesign`, Lemma 4.6 denominator clearing, and the `ℓ₁` coefficient norm bound. -/
+theorem exists_countingDesign_singletonScope {n : ℕ} (hn : n = 16384) (s : Finset (Fin n)) :
+    ∃ D : ReplacementDesign (singletonScope n) 3 2 0 2 (1 / 2),
+      Nonempty
+        (Design (Fin n) s (fun f => {v : Fin n // v ∈ singletonScope n f})
+          (fun _ v => v.val) 2 3 2 (2 ^ (2 * 3)) ((1 / 2 : ℚ) : ℝ)) ∧
+      D.h * 2 ^ (2 * 3) ≤ 2 * ∑ f : Fin n, #(singletonScope n f) ∧
+      (∀ (f : Fin n) (v : {v : Fin n // v ∈ singletonScope n f}) (i : Fin n),
+        (varReplacementRowScaledInt 3 2 0 2 D.place (scopeVarOf (singletonScope n)) ⟨f, v⟩ i).map
+            (Int.castRingHom ℚ) =
+          (commonDenom 3 2 : ℚ) •
+            (D.toCountingDesign s (by decide) (by decide) (by decide)
+              (by norm_num) (by norm_num)).row f v i) ∧
+      (∀ (f : Fin n) (v : {v : Fin n // v ∈ singletonScope n f}),
+        (∑ i : Fin n,
+          ((varReplacementRowScaledInt 3 2 0 2 D.place
+            (scopeVarOf (singletonScope n)) ⟨f, v⟩ i).coeffNorm1 : ℤ)) ≤
+          (commonDenom 3 2 : ℤ) * (1 + (1 + 2 ^ 3) * (2 : ℤ) * (4 * (3 : ℤ)) ^ (2 - 1))) := by
+  have hcard : #(measurementIndices 3 2 0 2) = 10 := by
+    rw [card_measurementIndices_eq]
+    decide
+  obtain ⟨D, hM, hhD, _, hmap, hnorm⟩ :=
+    exists_countingDesign_of_scopes (singletonScope n) s
+      (Q := 3) (r := 2) (A₀ := 0) (R := 2) (b := 1) (w := 1) (τ := 1 / 2)
+      (by omega) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by norm_num) (by norm_num)
+      (by omega)
+      (var_deg_singletonScope n)
+      (fun f => by simp [singletonScope])
+      (by rw [sum_card_singletonScope, one_mul])
+      (by rw [sum_card_singletonScope]; omega)
+      (by omega)
+      (by rw [binomTailProb_eq_div 3 2 0 2 (by decide), hcard]; norm_num)
+  exact ⟨D, hM, hhD, hmap, hnorm⟩
+
+/-- End-to-end check that the induced `Design` on `singletonScope n` (`n = 16384`) recovers
+`targetSum` at `T = 0`, satisfies the sharpened `d * (R - 1)` degree bound, and satisfies the
+three-term exponential domain-examination bound of equation (3.16). -/
+example {n : ℕ} (hn : n = 16384) (s : Finset (Fin n))
+    (Φ : ∀ f : Fin n, MvPolynomial {v : Fin n // v ∈ singletonScope n f} ℚ)
+    {d : ℕ} (hd : (liftedFactorProduct s Φ).totalDegree ≤ d)
+    (hd_lin : (d : ℝ) ≤ 1 * (Fintype.card (Fin n) : ℝ)) :
+    ∃ (D : ReplacementDesign (singletonScope n) 3 2 0 2 (1 / 2)),
+      let M := D.toCountingDesign s (by decide) (by decide) (by decide)
+        (by norm_num) (by norm_num)
+      (M.targetPoly Φ).eval 0 =
+        targetSum s (fun f (v : {v : Fin n // v ∈ singletonScope n f}) => v.val) Φ ∧
+      (M.targetPoly Φ).natDegree ≤ d * 1 ∧
+      0 < threeTermExponent 2 3 2 (2 ^ (2 * 3)) ((1 / 2 : ℚ) : ℝ) ∧
+      (∑ t : Fin 3,
+          (#{p : Finset (Fin n) × Finset (Fin n) | #p.1 ≤ (d * 2) / 3 ∧ p.2 ⊆ p.1} : ℝ) *
+            (2 * (#(M.measurementBox t) : ℝ) *
+              ∑ g : Fin 2, (Fintype.card (M.LocalCube t g) : ℝ))) ≤
+        2 * ((3 : ℕ) : ℝ) * ((2 : ℕ) : ℝ) *
+          Real.exp ((1 + 4) * (Fintype.card (Fin n) : ℝ) *
+            threeTermExponent 2 3 2 (2 ^ (2 * 3)) ((1 / 2 : ℚ) : ℝ)) := by
+  obtain ⟨D, _, _, _, _⟩ := exists_countingDesign_singletonScope hn s
+  let M := D.toCountingDesign s (by decide) (by decide) (by decide) (by norm_num) (by norm_num)
+  exact ⟨D, M.eval_zero_targetPoly Φ,
+    D.toCountingDesign_natDegree_targetPoly_le_mul_pred s (by decide) (by decide) (by decide)
+      (by norm_num) (by norm_num) Φ hd,
+    M.threeTermExponent_pos,
+    M.domainExaminationBound_div_le_mul_exp_threeTermExponent (by norm_num : (0 : ℝ) ≤ 1) hd_lin⟩
+
+end Cslib.LinearAlgebra.ReplacementDesignBridgeTests
+
+/-! ## Consolidated tests from `Combinatorics/SharedSummaries.lean` -/
+
+/-! # Shared-summary finite identity boundary cases
+
+The representatives below are deliberately OUTSIDE the restricted local fibers. The full
+measurement box also includes impossible tuples. No efficient representative oracle is asserted.
+-/
+
+namespace SharedSummariesTests
+
+open Finset Cslib.SharedSummaries
+open scoped BigOperators
+
+/-- A zero-row measurement: both Boolean states have the same summary. -/
+def zeroMeasure (_ : Bool) (_ : Bool) : Bool := false
+
+/-- Choose false in every unrestricted fiber, ignoring restrictions. -/
+def falseRepresentative (_y : Bool → Bool)
+    (_ : ∀ g, ∃ u, zeroMeasure g u = _y g) : Bool → Bool := fun _ => false
+
+/-- A different unrestricted representative, also valid when the tuple is realizable. -/
+def trueRepresentative (_y : Bool → Bool)
+    (_ : ∀ g, ∃ u, zeroMeasure g u = _y g) : Bool → Bool := fun _ => true
+
+private theorem false_valid (y : Bool → Bool) (hy : ∀ g, ∃ u, zeroMeasure g u = y g)
+    (g : Bool) : zeroMeasure g (falseRepresentative y hy g) = y g := by
+  obtain ⟨u, hu⟩ := hy g
+  exact hu
+
+private theorem true_valid (y : Bool → Bool) (hy : ∀ g, ∃ u, zeroMeasure g u = y g)
+    (g : Bool) : zeroMeasure g (trueRepresentative y hy g) = y g := by
+  obtain ⟨u, hu⟩ := hy g
+  exact hu
+
+/-- A weighted local factor: the two groups assign weights three and two to their true states. -/
+def weight (g : Bool) (x : Bool → Bool) : ℤ := if x g then (if g then 2 else 3) else 5
+
+private theorem weight_locality (g : Bool) (x x' : Bool → Bool)
+    (_ : ∀ h, zeroMeasure h (x h) = zeroMeasure h (x' h)) (hx : x g = x' g) :
+    weight g x = weight g x' := by simp only [weight, hx]
+
+-- The unrestricted representative is false, while the only permitted state is true.
+example : falseRepresentative (fun _ => false) (by intro g; exact ⟨false, rfl⟩) false ∉
+    ({true} : Finset Bool) := by decide
+
+/-- Both local restrictions are nonempty although their chosen representatives violate them. -/
+theorem restricted_contribution :
+    fiberContribution zeroMeasure (fun _ => {true}) weight falseRepresentative
+      (fun _ => false) = 6 := by
+  norm_num [fiberContribution, zeroMeasure, falseRepresentative, weight, Fintype.prod_bool]
+
+-- The whole supplied box contains this unrealizable tuple: it contributes zero, not an oracle.
+example : fiberContribution zeroMeasure (fun _ => univ) weight falseRepresentative
+    (fun _ => true) = 0 := by
+  simp [fiberContribution, zeroMeasure]
+
+-- An empty restricted fiber contributes zero even though every unrestricted fiber is nonempty.
+example : fiberContribution zeroMeasure (fun g => if g then ∅ else {true}) weight
+    falseRepresentative (fun _ => false) = 0 := by
+  norm_num [fiberContribution, zeroMeasure, falseRepresentative, weight, Fintype.prod_bool]
+
+-- Switching unrestricted representatives preserves the same concrete weighted answer.
+example : fiberContribution zeroMeasure (fun _ => {true}) weight trueRepresentative
+    (fun _ => false) = 6 := by
+  rw [← fiberContribution_eq zeroMeasure (fun _ => {true}) weight weight_locality
+    falseRepresentative trueRepresentative false_valid true_valid]
+  exact restricted_contribution
+
+-- All four measurement tuples are enumerated, although only the all-false tuple is realizable.
+example : (∑ y ∈ Fintype.piFinset (fun _ : Bool => (univ : Finset Bool)),
+    fiberContribution zeroMeasure (fun _ => {true}) weight falseRepresentative y) = 6 := by
+  rw [← sum_prod_eq_sum_measurement_fibers zeroMeasure (fun _ => univ)
+    (fun _ _ => mem_univ _) (fun _ => {true}) weight weight_locality
+    falseRepresentative false_valid]
+  simp [Fintype.piFinset_singleton, weight]
+
+-- Zero measurement rows do not delete free Boolean choices: two groups still have four tuples.
+example : (∑ y ∈ Fintype.piFinset (fun _ : Bool => (univ : Finset Bool)),
+    fiberContribution zeroMeasure (fun _ => univ) (fun _ _ => (1 : ℤ)) falseRepresentative y) =
+    4 := by
+  rw [← sum_prod_eq_sum_measurement_fibers zeroMeasure (fun _ => univ)
+    (fun _ _ => mem_univ _) (fun _ => univ) (fun _ _ => (1 : ℤ))
+    (fun _ _ _ _ _ => rfl) falseRepresentative false_valid]
+  calc
+    _ = ∏ g : Bool, ∑ _u ∈ (univ : Finset Bool), (1 : ℤ) :=
+      (Finset.prod_univ_sum (fun _ : Bool => (univ : Finset Bool))
+        (fun (_ : Bool) (_ : Bool) => (1 : ℤ))).symm
+    _ = 4 := by norm_num [Fintype.prod_bool]
+
+-- With no groups there is one empty assignment and the product is one, not zero.
+example : fiberContribution (G := Fin 0) (X := fun _ => Bool) (Y := fun _ => Bool)
+    (fun _ b => b) (fun _ => univ) (fun _ _ => (1 : ℤ))
+    (fun _ _ i => i.elim0) (fun i => i.elim0) = 1 := by
+  simp [fiberContribution]
+
+/-- A genuinely coupled factor without fiber locality; locality cannot simply be omitted. -/
+def coupled (_ : Bool) (x : Bool → Bool) : ℤ := if x false = x true then 1 else 0
+
+example : ¬(∀ g (x x' : Bool → Bool),
+    (∀ h, zeroMeasure h (x h) = zeroMeasure h (x' h)) →
+    x g = x' g → coupled g x = coupled g x') := by
+  intro h
+  have hbad := h false (fun _ => false) id (fun _ => rfl) rfl
+  norm_num [coupled] at hbad
+
+/-- With identity measurements, a valid representative is the measurement tuple itself. -/
+def identityRepresentative (y : Bool → Bool) (_ : ∀ g : Bool, ∃ u : Bool, u = y g) :
+    Bool → Bool := y
+
+-- Factors really may depend on the OTHER group through its shared summary. Two equal-bit
+-- assignments contribute one; the two unequal assignments contribute zero.
+example : (∑ y ∈ Fintype.piFinset (fun _ : Bool => (univ : Finset Bool)),
+    fiberContribution (fun (_ : Bool) (u : Bool) => u) (fun _ => univ) coupled
+      identityRepresentative y) = 2 := by
+  rw [← sum_prod_eq_sum_measurement_fibers (fun (_ : Bool) (u : Bool) => u)
+    (fun _ => univ) (fun _ _ => mem_univ _) (fun _ => univ) coupled
+    (fun g _ _ hm _ => congrArg (coupled g) (funext hm)) identityRepresentative
+    (fun _ _ _ => rfl)]
+  decide
+
+-- An empty local state type gives an unrealizable tuple. No Inhabited assumption is hidden.
+example : fiberContribution (G := Unit) (X := fun _ => Fin 0) (Y := fun _ => Unit)
+    (fun _ _ => ()) (fun _ => ∅) (fun _ _ => (1 : ℤ))
+    (fun _ hy _ => (hy ()).choose) (fun _ => ()) = 0 := by
+  simp [fiberContribution]
+
+-- The rational kernel bridge permits dependence on the other group's first coordinate,
+-- while zero-summary shifts can change its second coordinate freely.
+example (x x' : Bool → ℚ × ℚ) (hm : ∀ g, (x g).1 = (x' g).1)
+    (hg : x false = x' false) :
+    (x false).2 + (x false).1 + (x true).1 =
+      (x' false).2 + (x' false).1 + (x' true).1 := by
+  apply fiber_locality_of_kernel_shifts (V := fun _ : Bool => ℚ × ℚ) (W := fun _ => ℚ)
+    (fun _ => LinearMap.fst ℚ ℚ ℚ)
+    (fun g y => (y g).2 + (y false).1 + (y true).1) ?_ false x x' hm hg
+  intro g j hj base delta hdelta
+  change delta.1 = 0 at hdelta
+  cases g <;> cases j <;> simp_all
+
+end SharedSummariesTests

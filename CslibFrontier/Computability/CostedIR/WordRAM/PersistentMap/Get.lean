@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Persistent AVL map lookup for `CostedIR` on the word RAM
@@ -226,8 +227,8 @@ private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     have hg4 : mGetZeroReg rOrd = 4 := by fin_get
     have hg5 : mGetOneReg rOrd = 5 := by fin_get
     have hg7 : mGetCurPtr rOrd = 7 := by fin_get
-    obtain ⟨x₃, hx₃, hx₃v, hx₃m, hx₃r⟩ := readField_exec (mGetNodeV rOrd) (mGetCurPtr rOrd)
-      (mGetCur rOrd) 1 x₂ (by fin_get) (by rw [hg7]; exact hSpace.of_le (by omega))
+    obtain ⟨x₃, hx₃, hx₃v, hx₃m, hx₃r⟩ := readField_exec (w := w) (mGetNodeV rOrd) (mGetCurPtr rOrd)
+      (mGetCur rOrd) 1 x₂ (by fin_get) (by rw [hg7]; fits)
     have h0x₃ : x₃.regs 0 = x₂.regs 0 := hx₃r 0 (by fin_get) (by fin_get)
     have h5x₃ : x₃.regs 5 = 1 := (hx₃r 5 (by fin_get) (by fin_get)).trans hone
     have hcell1 := hcell 1
@@ -240,15 +241,11 @@ private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     rw [hg0] at hx₄hp hext₄ hx₄opt
     rw [hg1] at hx₄opt
     set y := x₄.set (mGetCurPtr rOrd) (x₄.regs (mGetZeroReg rOrd))
-    have h0ne7 : (0 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd := by fin_get
-    have h1ne7 : (1 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd := by fin_get
     have hy_keep : ∀ j : Fin (11 + rOrd), j ≠ mGetCurPtr rOrd → y.regs j = x₄.regs j :=
       fun j hj => by simp [y, Function.update_of_ne hj]
     refine ⟨y, hx₃.seq (hx₄.seq Exec.copy), by simp [y, hx₄hp, h0x₃],
-      by simpa only [y, Data.set_regs, Data.set_mem, Function.update_of_ne h0ne7, h0x₃, hx₃m]
-        using hext₄,
-      by simpa only [y, Data.set_regs, Data.set_mem, Function.update_of_ne h0ne7,
-        Function.update_of_ne h1ne7] using hx₄opt,
+      by update_simp [y, mGetCurPtr] using h0x₃ ▸ hx₃m ▸ hext₄,
+      by update_simp [y, mGetCurPtr] using hx₄opt,
       by simp [y, hg7, hg4, (hx₄r 4 (by fin_get) (by fin_get) (by fin_get)).trans
         ((hx₃r 4 (by fin_get) (by fin_get)).trans hzero)],
       fun j hj => ?_⟩
@@ -326,7 +323,6 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     (hx₃keep 7 (by fin_get) (by fin_get) (by fin_get)) hcur₂
   cases hcur₃ with
   | node _ hbd₃ _ _ _ _ hcell₃ _ _ hl₃ hr₃ =>
-    have hfitPtr₃ : Fits w (x₃.regs 7 + 3) := (hSpace.of_le (by omega)).of_le (by omega)
     have hx₃_5 : x₃.regs 5 = 1 := (hx₃keep 5 (by fin_get) (by fin_get) (by fin_get)).trans hone
     have hcond : if hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) then
         Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃
@@ -337,9 +333,7 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
         if ltE.eval OI (.cons key (.cons k₀ .nil)) then 2 else 3) := by
       rw [hg7]
       cases ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-      · exact hfitPtr₃
-      · exact hfitPtr₃.of_le (by omega)
+        simp only [Bool.false_eq_true, ↓reduceIte] <;> fits
     obtain ⟨y, hy, hy0, hy1, hymem, hy7, hykeep⟩ :=
       mGetLoop_step_ne_branch (ltE.eval OI (.cons key (.cons k₀ .nil))) x₃ hfitB (by
         cases hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
@@ -395,10 +389,7 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
     simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Nat.add_zero,
       Matrix.cons_val_zero] at h0
     have hx₁k0 : ValRep BRep (x₁.regs 0) x₁.mem k k₀ (x₁.regs 8) := by
-      simp only [x₁, Data.set_regs, Data.set_mem,
-        Function.update_of_ne (by fin_get : (0 : Fin (11 + rOrd)) ≠ mGetNodeK rOrd),
-        ← hg8, Function.update_self, hg7, h0]
-      exact hk0Rep
+      update_simp [x₁, mGetNodeK] using hg7 ▸ h0 ▸ hk0Rep
     have hx₁keep : ∀ j : Fin (11 + rOrd), j ≠ 8 → x₁.regs j = x.regs j := fun j hj => by
       simp [x₁, Function.update_of_ne (by rwa [hg8] : j ≠ mGetNodeK rOrd)]
     obtain ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hx₂keep⟩ :=
@@ -408,8 +399,9 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
         (by rw [hg0, hx₁keep 0 (by fin_get)]; exact hpos)
         (by rw [hg5]; exact (hx₁keep 5 (by fin_get)).trans hone) hk0Fits hkFits
         (by simp only [Bool.cond_true]; omega)
-        (by rw [hg0, hx₁keep 0 (by fin_get)]
-            simpa only [Bool.cond_true] using hSpace.of_le (by omega))
+        (by
+          simp only [hg0, hx₁keep 0 (by fin_get), Bool.cond_true]
+          fits)
         (by rw [hg0, hg8]; exact hx₁k0)
         (by rw [hg0, hx₁keep 0 (by fin_get), hg3, hx₁keep 3 (by fin_get)]; exact hkeyRep)
     simp only [Bool.cond_true] at hx₂ hext₂ hsp₂ hcmp₂
@@ -471,7 +463,7 @@ private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
     have hcmpC : Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₂ := by
       simp [Cond.Holds, hg10, hg5, hcmp₂, heq, h5_2]
     obtain ⟨y, hy, hy0, hext, hopt, hy7, hykeep⟩ :=
-      mGetLoop_step_eq x₂ h0_2 h4_2 h5_2 (hSpace.of_le (by omega)) hcur₂
+      mGetLoop_step_eq x₂ h0_2 h4_2 h5_2 (by fits) hcur₂
     refine ⟨y, ?_, by simpa only [hy0] using hext₂'.trans_frontier hext, by omega, hopt, hy7,
       fun j hj => (hykeep j hj).trans (hkeep₂ j hj)⟩
     exact (execWithin_append hx₂ (ExecWithin.branch_pos hcmpC hy.within)).mono (by omega)
@@ -479,7 +471,7 @@ private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
     have hcmpC : ¬Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₂ := by
       simp [Cond.Holds, hg10, hg5, hcmp₂, heqf, h5_2]
     obtain ⟨y, hy, hext, hsp, hy1, hchild, hykeep⟩ := mGetLoop_step_ne R key x₂ h0_2 h5_2
-      hW hkFits hk0Fits (hSpace.of_le (by omega))
+      hW hkFits hk0Fits (by fits)
       (ValRep.frame_eq hext₂' (hkeep₂ 3 (Or.inr (Or.inl rfl))) hkeyRep) hx₂k0 hcur₂
     refine ⟨y, ?_, hext₂'.trans_frontier hext, by omega,
       hy1.trans (hx₂keep' 1 (by fin_get) (by fin_get) (by fin_get) (by fin_get)), hchild,
@@ -535,18 +527,16 @@ private theorem mGetLoop_descend {B : Type} {S : SortInterp B} {O : OpSig B}
         1 ∧
       ValRep BRep (y₂.regs 0) y₂.mem (.opt v)
         (MapAVL.get OI eqE ltE key (.node (k₀, v₀) h l r)) (y₂.regs 1) := by
-  have htm := Nat.mul_le_mul_right (R.eqTime + R.ltTime + 22) hm
-  have hsm := Nat.mul_le_mul_right (R.eqSpace + R.ltSpace) hm
   obtain ⟨y₂, hy₂, hext₂, hsp₂, hopt⟩ := ih y₁ (hext₁.le.trans' hpos) (hy1.trans hres)
     ((hykeep 4 (Or.inr (Or.inr (Or.inl rfl)))).trans hzero)
     ((hykeep 5 (Or.inr (Or.inr (Or.inr rfl)))).trans hone) hW hkFits hchKeys hc
-    (hSpace.of_le (by omega)) hkRep₁ hchRep
+    (hSpace.of_le (by stride_omega)) hkRep₁ hchRep
   have hy₂' :
       ExecWithin w (.loop (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) (mGetLoopBody R.toOrdCode))
         y₁ y₂ (max l.cachedHeight r.cachedHeight * (R.eqTime + R.ltTime + 22) + 2) :=
-    hy₂.mono (by omega)
+    hy₂.mono (by stride_omega)
   exact ⟨y₂, (ExecWithin.loop_iter hcond hy₁ hy₂').mono (by omega),
-    hext₁.trans_frontier hext₂, by omega, hgetEq ▸ hopt⟩
+    hext₁.trans_frontier hext₂, by stride_omega, hgetEq ▸ hopt⟩
 
 private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {w rOrd W : ℕ} {BRep : BaseRepr S w} {k v : Ty B}
@@ -569,7 +559,7 @@ private theorem mGetLoop_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
     have hcond : Cond.Holds (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) x := by
       simp only [Cond.Holds, hg4, hg7, hzero]; omega
     obtain ⟨hStepEq, hStepNe⟩ := mGetLoop_step R key x hpos hzero hone hW hkFits
-      (hkeys (k₀, v₀) (by simp)) (hSpace.of_le (by omega)) hkeyRep hcur
+      (hkeys (k₀, v₀) (by simp)) (by fits) hkeyRep hcur
     by_cases heq : eqE.eval OI (.cons k₀ (.cons key .nil)) = true
     · obtain ⟨y, hy, hext, hsp, hopt, hy7, hykeep⟩ := hStepEq heq
       have hdone : ¬Cond.Holds (.lt (mGetZeroReg rOrd) (mGetCurPtr rOrd)) y := by
@@ -629,24 +619,17 @@ theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
   set x₂ := x₁.set (mGetCurPtr rOrd) (x₁.regs (mGetRootReg rOrd))
   have hpre : Exec w (Code.seq (B := .standard) (.op (.copy (mGetResReg rOrd) (mGetZeroReg rOrd)))
       (.op (.copy (mGetCurPtr rOrd) (mGetRootReg rOrd)))) x x₂ 2 := Exec.copy.seq Exec.copy
+  have hx₂ : x₂ = (x.set 1 0).set 7 (x.regs 2) := by
+    simp only [x₂, x₁, hg1, hg2, hg4, hg7, hzero]
+    congr 1
+    update_simp
   have hx₂m : x₂.mem = x.mem := rfl
-  have hx₂0 : x₂.regs 0 = x.regs 0 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (0 : Fin (11 + rOrd)) ≠ mGetResReg rOrd)]
-  have hx₂1 : x₂.regs 1 = 0 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (1 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      hg1, hg4, hzero]
-  have hx₂3 : x₂.regs 3 = x.regs 3 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (3 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      Function.update_of_ne (by fin_get : (3 : Fin (11 + rOrd)) ≠ mGetResReg rOrd)]
-  have hx₂4 : x₂.regs 4 = 0 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (4 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      Function.update_of_ne (by fin_get : (4 : Fin (11 + rOrd)) ≠ mGetResReg rOrd), hzero]
-  have hx₂5 : x₂.regs 5 = 1 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (5 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      Function.update_of_ne (by fin_get : (5 : Fin (11 + rOrd)) ≠ mGetResReg rOrd), hone]
-  have hx₂7 : x₂.regs 7 = x.regs 2 := by
-    simp [x₂, x₁, hg7, hg2,
-      Function.update_of_ne (by fin_get : (2 : Fin (11 + rOrd)) ≠ mGetResReg rOrd)]
+  have hx₂0 : x₂.regs 0 = x.regs 0 := by update_simp [hx₂]
+  have hx₂1 : x₂.regs 1 = 0 := by update_simp [hx₂]
+  have hx₂3 : x₂.regs 3 = x.regs 3 := by update_simp [hx₂]
+  have hx₂4 : x₂.regs 4 = 0 := (by update_simp [hx₂] : x₂.regs 4 = x.regs 4).trans hzero
+  have hx₂5 : x₂.regs 5 = 1 := (by update_simp [hx₂] : x₂.regs 5 = x.regs 5).trans hone
+  have hx₂7 : x₂.regs 7 = x.regs 2 := by update_simp [hx₂]
   have hSp' : Fits w (x₂.regs 0 + t.cachedHeight * (R.eqSpace + R.ltSpace) + 1) :=
     hSpace.of_le (by rw [hx₂0]; simp only [mGetSpaceBudget]; nlinarith)
   obtain ⟨y, hy, hext, hsp, hopt⟩ := mGetLoop_execWithin R key t x₂ (hx₂0 ▸ hpos) hx₂1 hx₂4 hx₂5

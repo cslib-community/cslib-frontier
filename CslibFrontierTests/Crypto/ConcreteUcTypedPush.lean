@@ -127,11 +127,11 @@ private theorem twoNode_reindex_witness :
       (typedPushGame (reindexSystem (Equiv.swap (0 : Fin 2) 1) twoNodeSys) [] 4)
       (typedPushGame twoNodeSys [] 4) = 0 := by
   have hind := typedPush_reindexSystem_indistinguishableWithin
-    (Equiv.swap (0 : Fin 2) 1) twoNodeSys (fun _ (_ : Unit) _ => True)
+    (Equiv.swap (0 : Fin 2) 1) twoNodeSys (fun n (_ : Unit) _ => n = 4)
   have h0 : Game.advantage
       (typedPushGame (reindexSystem (Equiv.swap (0 : Fin 2) 1) twoNodeSys) [] 4)
       (typedPushGame twoNodeSys [] 4) = 0 :=
-    nonpos_iff_eq_zero.mp (hind 4 () [] trivial)
+    nonpos_iff_eq_zero.mp (hind 4 () [] rfl)
   have hsys : typedPushGame twoNodeSys [] 4 true = 1 := by
     rw [eval_typedPushGame_true, eval_run_twoNodeSys_four]
     simp
@@ -205,7 +205,7 @@ private def twoNodeSwapBurstOne : BurstSim twoNodeSys twoNodeSwapped 1 where
 
 private theorem twoNode_burst_one_witness :
     Game.IndistinguishableWithin (typedPushGame twoNodeSys) (typedPushGame twoNodeSwapped)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      (fun n (_ : Unit) _ => n = 4) (fun _ _ => 0) ∧
     typedPushGame twoNodeSwapped [] 4 true = 1 := by
   have hinit : ∀ aux, ∃ μ₀ : PMF (SystemState twoNodeSys × SystemState twoNodeSwapped),
       (∀ st ∈ μ₀.support, twoNodeSwapBurstOne.Rel (SchedulerState.initial aux, st.1)
@@ -224,7 +224,7 @@ private theorem twoNode_burst_one_witness :
     · rw [PMF.pure_map]
       exact (eval_initSystem_of_pure twoNodeSwapped s₂ rfl fun _ => rfl).symm
   have hind := typedPush_burstSim_one_indistinguishableWithin twoNodeSwapBurstOne hinit
-    (fun _ (_ : Unit) _ => True)
+    (fun n (_ : Unit) _ => n = 4)
   have heq : (run twoNodeSys [] 4).eval = (run twoNodeSwapped [] 4).eval :=
     eval_run_burst_eq_of_one twoNodeSwapBurstOne [] 4 (hinit [])
   have htrue : typedPushGame twoNodeSwapped [] 4 true = 1 := by
@@ -233,6 +233,11 @@ private theorem twoNode_burst_one_witness :
   exact ⟨hind, htrue⟩
 
 /-! ### 2. `k`-burst transfer and exact sub-`k` sharpness separations -/
+
+example : burstWiring.fromEnv () = .toNode 0 () ∧
+    burstWiring.fromNode 0 false = .toNode 0 () ∧
+    burstWiring.fromNode 0 true = .toEnv () :=
+  ⟨rfl, rfl, rfl⟩
 
 private theorem burstFastSlow_positive_withinSteps {k : ℕ} (hk : 3 ≤ k) :
     Game.IndistinguishableWithin (typedPushGame burstFastSystem)
@@ -273,6 +278,9 @@ private theorem tailSharp_fuel_and_burst_concrete :
       (typedPushGame (tailSharpSystem 1 1) [] 3) = 1 / 2 ∧
     ((1 : ℝ≥0) / 2 < 1) ∧
     Game.IndistinguishableWithin (typedPushGame (tailSharpSystem 1 1))
+      (fun aux n => typedPushGame (tailSharpSystem 1 1) aux (n + 2))
+      (fun n (_ : Unit) _ => n = 1) (fun _ _ => 1 / 2) ∧
+    Game.IndistinguishableWithin (typedPushGame (tailSharpSystem 1 1))
       (fun aux n => typedPushGame (tailSharpSystem 1 1) aux (3 * n))
       (fun n (_ : Unit) _ => n = 1) (fun _ _ => 1 / 2) ∧
     ¬ Game.IndistinguishableWithin (typedPushGame (tailSharpSystem 1 1))
@@ -298,9 +306,9 @@ private theorem tailSharp_fuel_and_burst_concrete :
     rw [succProbability_tailSharpTimeout_one 1 1 (by omega) aux]
     norm_num
   have hfuel : Game.IndistinguishableWithin (typedPushGame (tailSharpSystem 1 1))
-      (fun aux n => typedPushGame (tailSharpSystem 1 1) aux (3 * n))
+      (fun aux n => typedPushGame (tailSharpSystem 1 1) aux (n + 2))
       (fun n (_ : Unit) _ => n = 1) (fun _ _ => 1 / 2) :=
-    typedPush_fuel_indistinguishableWithin (tailSharpSystem 1 1) (fun n => 3 * n)
+    typedPush_fuel_indistinguishableWithin (tailSharpSystem 1 1) (fun n => n + 2)
       (fun n => by omega) hTail
   have hburst : Game.IndistinguishableWithin (typedPushGame (tailSharpSystem 1 1))
       (fun aux n => typedPushGame (tailSharpSystem 1 1) aux (3 * n))
@@ -320,8 +328,7 @@ private theorem tailSharp_fuel_and_burst_concrete :
     rw [Nat.mul_one, advantage_tailSharp_eq 1 0 (by omega) [],
       succProbability_tailSharpTimeout_one 1 0 (by omega) []]
     norm_num
-  have _ := hfuel
-  exact ⟨h1, h3, hto, hadv, by norm_num, hburst, hnotHalf, hnotOne⟩
+  exact ⟨h1, h3, hto, hadv, by norm_num, hfuel, hburst, hnotHalf, hnotOne⟩
 
 /-! ### 4. Pull-to-push concrete transfers via `ucTypedPushGame` -/
 
@@ -439,7 +446,8 @@ private theorem pingAdv_push_transfer :
         (fun κ (_ : Unit) test => ucWithinCalls κ 3 test) (fun _ _ => 0) :=
   ucTypedPushGame_compSim_indistinguishableWithin idSim_isBounded echo_altEcho_dummy_indist
     pingAdv pingAdv_isBounded (bZ := fun _ => 3) (fun _ _ _ h => h)
-    (fun _ _ _ _ => by decide) (fun _ _ _ _ => by simp [ucCompSimBound])
+    (fun _ _ _ _ => by simp [ucPullBridgeFuel])
+    (fun _ _ _ _ => by simp [ucCompSimBound, ucPullBridgeFuel])
 
 private theorem echo_altEcho_push_direct :
     Game.IndistinguishableWithin
@@ -456,7 +464,8 @@ private theorem echo_altEcho_push_direct :
     (fun κ C q s => ((pingAdv_isBounded κ C).2 q s).of_le fun q' => by cases q' <;> simp)
     (fun κ C q s => (((compSim_indistinguishableWithin idSim_isBounded echo_altEcho_dummy_indist
       pingAdv pingAdv_isBounded).1 κ C).2 q s).of_le fun q' => by cases q' <;> simp)
-    (fun _ _ _ _ => by decide) (fun _ _ _ _ => by simp [ucCompSimBound])
+    (fun _ _ _ _ => by simp [ucPullBridgeFuel])
+    (fun _ _ _ _ => by simp [ucCompSimBound, ucPullBridgeFuel])
 
 private def echoProbeEnv : UC.Environment 1 Bool Bool Bool Bool :=
   fun _ _ => do
@@ -471,6 +480,35 @@ private theorem echoProbe_withinCalls (κ : ℕ) :
     (cost := fun _ => 1) (Sum.inr (Sum.inl (0, true)))).bind fun o =>
     OracleComp.IsCostBounded.pure (o == some true) 0
 
+private theorem eval_exec_probe {P : UC.Protocol 1 Bool Bool Bool Bool} {κ : ℕ}
+    {sP : (P κ ∅).State} {out : Bool}
+    (hinit : (P κ ∅).init = pure sP)
+    (hhandle : (P κ ∅).handle (.inl (0, true)) sP = pure (some out, sP)) :
+    (UC.exec P pingAdv ∅ echoProbeEnv κ []).eval = PMF.pure out := by
+  let M := execMachine P pingAdv κ ∅
+  let s₀ : M.State := ((), sP)
+  have hMinit : M.init.eval = PMF.pure s₀ := by
+    dsimp only [M, execMachine, Machine.comp, corruptRouter, liftAdversary, Machine.liftRight,
+      pingAdv, s₀]
+    rw [hinit]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  have hrun : M.runFrom (echoProbeEnv κ []) s₀ = pure (out, s₀) := by
+    change M.runFrom (ProbOracleComp.query (.inl (0, true)) >>= fun o =>
+      pure (o == some true)) s₀ = pure (out, s₀)
+    rw [Machine.runFrom_bind, Machine.runFrom_query,
+      execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0)]
+    change (do
+      let x ← (fun (p : Option Bool × (P κ ∅).State) => (p.1, ((), p.2))) <$>
+        ((P κ ∅).handle (.inl (0, true)) sP)
+      M.runFrom (pure (x.1 == some true)) x.2) = pure (out, s₀)
+    rw [hhandle]
+    simp only [map_pure, pure_bind]
+    cases out <;> rfl
+  rw [UC.exec]
+  change (M.run (echoProbeEnv κ [])).eval = PMF.pure out
+  rw [Machine.eval_run_eq_bind_closeEval, hMinit, PMF.pure_bind, hrun, Machine.closeEval_pure,
+    PMF.pure_map]
+
 private theorem echo_push_concrete_eval_and_zero_gap :
     Game.advantage
       (ucTypedPushGame echoProto pingAdv (fun _ _ => 25) ⟨∅, echoProbeEnv, []⟩ 0)
@@ -480,7 +518,7 @@ private theorem echo_push_concrete_eval_and_zero_gap :
     (Within := fun κ (_ : Unit) test => ucWithinCalls κ 3 test)
     (bZ := fun _ _ => 3) (tA := fun _ => 1) (fun _ _ _ h => h)
     (fun κ C q s => ((pingAdv_isBounded κ C).2 q s).of_le fun q' => by cases q' <;> simp)
-    (fun _ _ _ _ => by decide)
+    (fun _ _ _ _ => by simp [ucPullBridgeFuel])
   have hprobe3 : ucWithinCalls 0 3 ⟨∅, echoProbeEnv, []⟩ :=
     (echoProbe_withinCalls 0).mono (by omega)
   have h0 : Game.advantage
@@ -492,27 +530,9 @@ private theorem echo_push_concrete_eval_and_zero_gap :
     ucTypedPushGame_eq_ucGame_of_withinCalls echoProto pingAdv (fun _ _ => 25)
       (echoProbe_withinCalls 0)
       (fun q s => ((pingAdv_isBounded 0 ∅).2 q s).of_le fun q' => by cases q' <;> simp)
-      (by decide)
-  have huc : ucGame echoProto pingAdv ⟨∅, echoProbeEnv, []⟩ 0 = PMF.pure true := by
-    let M := execMachine echoProto pingAdv 0 ∅
-    let s₀ : M.State := ((), ())
-    have hinit : M.init.eval = PMF.pure s₀ := by
-      dsimp only [M, execMachine, Machine.comp, corruptRouter, echoProto, liftAdversary,
-        Machine.liftRight, pingAdv, s₀]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    have hrun : M.runFrom (echoProbeEnv 0 []) s₀ = pure (true, s₀) := by
-      change M.runFrom (ProbOracleComp.query (.inl (0, true)) >>= fun o =>
-        pure (o == some true)) s₀ = pure (true, s₀)
-      rw [Machine.runFrom_bind, Machine.runFrom_query,
-        execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0)]
-      dsimp only [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-        echoProto, pingAdv, s₀]
-      rw [StateT.run_pure, map_pure, pure_bind, Machine.runFrom_pure]
-      rfl
-    rw [ucGame, UC.exec]
-    change (M.run (echoProbeEnv 0 [])).eval = PMF.pure true
-    rw [Machine.eval_run_eq_bind_closeEval, hinit, PMF.pure_bind, hrun, Machine.closeEval_pure,
-      PMF.pure_map]
+      (by simp [ucPullBridgeFuel])
+  have huc : ucGame echoProto pingAdv ⟨∅, echoProbeEnv, []⟩ 0 = PMF.pure true :=
+    eval_exec_probe (P := echoProto) rfl rfl
   exact ⟨h0, heq.trans huc⟩
 
 private theorem ucTypedPushGame_const_separation (κ : ℕ) :
@@ -524,36 +544,15 @@ private theorem ucTypedPushGame_const_separation (κ : ℕ) :
     ucTypedPushGame_eq_ucGame_of_withinCalls (constProto true) pingAdv (fun _ _ => 5)
       (echoProbe_withinCalls κ)
       (fun q s => ((pingAdv_isBounded κ ∅).2 q s).of_le fun q' => by cases q' <;> simp)
-      (by decide)
+      (by simp [ucPullBridgeFuel])
   have hf : ucTypedPushGame (constProto false) pingAdv (fun _ _ => 5) ⟨∅, echoProbeEnv, []⟩ κ =
       ucGame (constProto false) pingAdv ⟨∅, echoProbeEnv, []⟩ κ :=
     ucTypedPushGame_eq_ucGame_of_withinCalls (constProto false) pingAdv (fun _ _ => 5)
       (echoProbe_withinCalls κ)
       (fun q s => ((pingAdv_isBounded κ ∅).2 q s).of_le fun q' => by cases q' <;> simp)
-      (by decide)
-  rw [ht, hf, ucGame, ucGame]
-  have heq (b : Bool) :
-      (UC.exec (constProto b) pingAdv ∅ echoProbeEnv κ []).eval = PMF.pure b := by
-    let M := execMachine (constProto b) pingAdv κ ∅
-    let s₀ : M.State := ((), ())
-    have hinit : M.init.eval = PMF.pure s₀ := by
-      dsimp only [M, execMachine, Machine.comp, corruptRouter, constProto, liftAdversary,
-        Machine.liftRight, pingAdv, s₀]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    have hrun : M.runFrom (echoProbeEnv κ []) s₀ = pure (b, s₀) := by
-      change M.runFrom (ProbOracleComp.query (.inl (0, true)) >>= fun o =>
-        pure (o == some true)) s₀ = pure (b, s₀)
-      rw [Machine.runFrom_bind, Machine.runFrom_query,
-        execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0)]
-      dsimp only [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-        constProto, pingAdv, s₀]
-      rw [StateT.run_pure, map_pure, pure_bind, Machine.runFrom_pure]
-      cases b <;> rfl
-    rw [UC.exec]
-    change (M.run (echoProbeEnv κ [])).eval = PMF.pure b
-    rw [Machine.eval_run_eq_bind_closeEval, hinit, PMF.pure_bind, hrun, Machine.closeEval_pure,
-      PMF.pure_map]
-  rw [heq true, heq false]
+      (by simp [ucPullBridgeFuel])
+  rw [ht, hf, ucGame, ucGame, eval_exec_probe (P := constProto true) rfl rfl,
+    eval_exec_probe (P := constProto false) rfl rfl]
   simp [Game.advantage_pure_false, Game.succProbability]
 
 end CslibFrontierTests.Crypto.ConcreteUcTypedPush

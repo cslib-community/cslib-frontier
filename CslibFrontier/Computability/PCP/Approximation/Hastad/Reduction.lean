@@ -15,10 +15,7 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.Blocks
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Håstad's folded Long Code reduction from Label Cover to MAX-E3LIN-2
@@ -398,10 +395,8 @@ private theorem bernoulliWeight_inv_le {β : Type} [Fintype β] {m : ℕ} (hm : 
 /-- Summing a function over a duplicate-free complete list equals the `Fintype` sum. -/
 private theorem sum_map_eq_univ_sum {α : Type*} [Fintype α] {l : List α}
     (hnd : l.Nodup) (hmem : ∀ x, x ∈ l) (F : α → ℕ) :
-    (l.map F).sum = ∑ x : α, F x := by
-  classical
-  have hfin : l.toFinset = Finset.univ := Finset.ext fun x => by simp [hmem x]
-  rw [← hfin, List.sum_toFinset _ hnd]
+    (l.map F).sum = ∑ x : α, F x :=
+  hnd.sum_map_eq_sum_of_mem_iff fun x => ⟨fun _ => Finset.mem_univ x, fun _ => hmem x⟩
 
 /-- Summing a mapped list equals summing over its `Fin` indices. -/
 private theorem list_sum_map_eq_fin_sum {α : Type*} (l : List α) (F : α → ℕ) :

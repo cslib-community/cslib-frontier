@@ -54,6 +54,8 @@ of `CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI` to arbitrary base graphs
 ## Main definitions
 
 * `SimpleGraph.Haven`: a Seymour–Thomas haven of order `t` in a simple graph `B`.
+* `SimpleGraph.Haven.top`: the canonical haven of order `t < Fintype.card V` on the complete graph
+  `⊤ : SimpleGraph V`.
 * `Cslib.Logic.FO.coloredGraphLanguage`, `Cslib.Logic.FO.coloredGraphStructure`: the first-order
   language and structure of vertex-colored simple graphs.
 
@@ -125,6 +127,32 @@ theorem lt_card [Fintype V] (H : B.Haven t) : t < Fintype.card V := by
 /-- The empty separator yields a distinguished vertex in `H.β ∅`. -/
 theorem exists_mem_empty (H : B.Haven t) : ∃ u : V, u ∈ H.β ∅ :=
   H.nonempty (by simp)
+
+/-- The complete graph `⊤ : SimpleGraph V` admits a haven of every order `t < Fintype.card V`,
+sending each separator `S` to its complement `{v | v ∉ S}`. -/
+def top [Fintype V] (t : ℕ) (ht : t < Fintype.card V) : (⊤ : SimpleGraph V).Haven t where
+  β S := {v | v ∉ S}
+  disjoint _ _ hv := hv
+  nonempty {S} hS := by
+    have hcard : S.card < (Finset.univ : Finset V).card := by
+      rw [Finset.card_univ]
+      exact lt_of_le_of_lt hS ht
+    obtain ⟨v, -, hv⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
+    exact ⟨v, hv⟩
+  connected _ u hu v hv := by
+    rcases eq_or_ne u v with rfl | huv
+    · exact ⟨.nil, by simpa using hu⟩
+    · refine ⟨.cons huv .nil, fun x hx => ?_⟩
+      simp only [Walk.support_cons, Walk.support_nil, List.mem_cons, List.not_mem_nil,
+        or_false] at hx
+      rcases hx with rfl | rfl <;> assumption
+  closed {_} _ {_ _} _ hv _ := hv
+  anti hsub _ _ hv hS := hv (hsub hS)
+
+/-- Characterization of membership in `(Haven.top t ht).β S`. -/
+@[simp] theorem mem_top_β [Fintype V] {t : ℕ} (ht : t < Fintype.card V) (S : Finset V) (v : V) :
+    v ∈ (Haven.top t ht).β S ↔ v ∉ S :=
+  Iff.rfl
 
 end Haven
 

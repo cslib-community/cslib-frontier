@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Simulation
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -23,7 +23,8 @@ explicit step budgets `fuel` (`n : ℕ`) and arbitrary resource predicates `{Res
 All theorems are original library infrastructure in the statistical, unbounded-local-computation,
 call-bounded, single-token push runtime (`CslibFrontier.Crypto.Protocols.UC.TypedPush.Link`,
 `CslibFrontier.Crypto.Protocols.UC.TypedPush.Simulation`,
-`CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge`; no cited quantitative theorem).
+`CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridge`,
+`CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete`; no cited quantitative theorem).
 
 ## Main definitions
 
@@ -227,7 +228,7 @@ section PullToPushConcrete
   typedPushGame (ucTypedPushSystem π A test.corrupted test.env κ) test.aux (fuel κ test.aux)
 
 /-- Pointwise pull-to-push game equality under `ucWithinCalls` and sufficient scheduler fuel
-`2 * qZ * (tA + 1) + 1 ≤ fuel κ test.aux`. -/
+`ucPullBridgeFuel qZ tA ≤ fuel κ test.aux`. -/
 theorem ucTypedPushGame_eq_ucGame_of_withinCalls {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : UC.Protocol m In Out NetQ NetR)
     (A : UC.ExecAdversary m In Out NetQ NetR AdvQ AdvR)
@@ -235,7 +236,7 @@ theorem ucTypedPushGame_eq_ucGame_of_withinCalls {m : ℕ} {In Out NetQ NetR Adv
     {test : UCTest m In Out AdvQ AdvR}
     (hZ : ucWithinCalls κ qZ test)
     (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ test.corrupted).handle q).run s) tA)
-    (hfuel : 2 * qZ * (tA + 1) + 1 ≤ fuel κ test.aux) :
+    (hfuel : ucPullBridgeFuel qZ tA ≤ fuel κ test.aux) :
     ucTypedPushGame π A fuel test κ = ucGame π A test κ :=
   eval_exec_ucTypedPushSystem π A test.corrupted test.env κ test.aux
     (hZ.of_le fun q => by cases q <;> simp) hA hfuel
@@ -251,7 +252,8 @@ theorem ucTypedPushGame_indistinguishableWithin_ucGame {m : ℕ}
     {bZ : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
     (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ test.aux) test)
     (hA : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
-    (hfuel : ∀ κ r test, Within κ r test → 2 * bZ κ test.aux * (tA κ + 1) + 1 ≤ fuel κ test.aux) :
+    (hfuel : ∀ κ r test, Within κ r test →
+      ucPullBridgeFuel (bZ κ test.aux) (tA κ) ≤ fuel κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame π A fuel) (ucGame π A)
       Within (fun _ _ => 0) := by
   intro κ r test hw
@@ -272,8 +274,10 @@ theorem ucTypedPushGame_indistinguishableWithin {m : ℕ}
     (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ test.aux) test)
     (hA : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
     (hS : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((S κ C).handle q).run s) (tS κ))
-    (hfuel₁ : ∀ κ r test, Within κ r test → 2 * bZ κ test.aux * (tA κ + 1) + 1 ≤ fuel₁ κ test.aux)
-    (hfuel₂ : ∀ κ r test, Within κ r test → 2 * bZ κ test.aux * (tS κ + 1) + 1 ≤ fuel₂ κ test.aux) :
+    (hfuel₁ : ∀ κ r test, Within κ r test →
+      ucPullBridgeFuel (bZ κ test.aux) (tA κ) ≤ fuel₁ κ test.aux)
+    (hfuel₂ : ∀ κ r test, Within κ r test →
+      ucPullBridgeFuel (bZ κ test.aux) (tS κ) ≤ fuel₂ κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame π A fuel₁) (ucTypedPushGame φ S fuel₂)
       Within ε := by
   have h1 := ucTypedPushGame_indistinguishableWithin_ucGame π A fuel₁ hZ hA hfuel₁
@@ -296,9 +300,9 @@ theorem ucTypedPushGame_compSim_indistinguishableWithin {m : ℕ}
     {bZ : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
     (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ) test)
     (hfuel₁ : ∀ κ r test, Within κ r test →
-      2 * bZ κ * (qA κ + 1) + 1 ≤ fuel₁ κ test.aux)
+      ucPullBridgeFuel (bZ κ) (qA κ) ≤ fuel₁ κ test.aux)
     (hfuel₂ : ∀ κ r test, Within κ r test →
-      2 * bZ κ * (ucCompSimBound (qD κ) (qA κ) + 1) + 1 ≤ fuel₂ κ test.aux) :
+      ucPullBridgeFuel (bZ κ) (ucCompSimBound (qD κ) (qA κ)) ≤ fuel₂ κ test.aux) :
     (∀ κ C, ((UC.compSim S_D A) κ C).IsBounded (ucCompSimBound (qD κ) (qA κ))) ∧
       Game.IndistinguishableWithin (ucTypedPushGame π A fuel₁)
         (ucTypedPushGame φ (UC.compSim S_D A) fuel₂)

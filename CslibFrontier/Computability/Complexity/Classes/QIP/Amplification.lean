@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
@@ -20,14 +21,18 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Topology.Instances.Matrix
 
 /-!
-# Parallel Repetition and Error Reduction for 3-Message QIP
+# Single-Instance Finite-Dimensional 3-Message QIP Parallel Repetition
 
-This module proves exact parallel repetition for arbitrary 3-message finite-dimensional quantum
-interactive proof verifiers ([KitaevWatrous2000], [Watrous2008]):
-running `k` independent copies of a 3-message verifier `V` in parallel and accepting iff all `k`
-copies accept (`Cslib.Quantum.parallelRepeatVerifier`) remains strictly a 3-message protocol,
-preserves perfect completeness `1`, and drives soundness exponentially to `s ^ k` against
-arbitrary entangled provers.
+Single-instance finite-dimensional step toward uniform `QIP(3, 1, b) ⊆ QIP(3, 1, b ^ k)`
+(#12378); this module does not prove the uniform complexity-class amplification theorem of
+[KitaevWatrous2000] Theorem 6 or [Watrous2008] Theorem 12 over `UniformInteractiveVerifier` /
+`Cslib.Complexity.QIP`.
+
+For an arbitrary fixed 3-message finite-dimensional verifier `V` (arbitrary unitaries, no gate set
+or uniformity), running `k` independent copies in parallel and accepting iff all `k` copies accept
+(`Cslib.Quantum.parallelRepeatVerifier`) remains a 3-message protocol, preserves perfect
+completeness `1`, and drives soundness exponentially to `s ^ k` against arbitrary entangled
+finite-dimensional provers.
 
 ## Main definitions
 
@@ -43,8 +48,9 @@ arbitrary entangled provers.
   completeness `1`).
 * `Cslib.Quantum.qip3_parallel_soundness`: `k`-fold parallel repetition achieves soundness at most
   `s ^ k` against arbitrary entangled provers.
-* `Cslib.Quantum.qip3_parallel_amplification_arbitrary`: uniform repetition count `k` driving
-  arbitrary soundness `s < 1` below any `ε > 0` while preserving perfect completeness `1`.
+* `Cslib.Quantum.qip3_parallel_amplification_arbitrary`: a single verifier-independent repetition
+  count `k` driving arbitrary soundness `s < 1` below any `ε > 0` while preserving perfect
+  completeness `1`.
 
 ## References
 
@@ -705,8 +711,9 @@ theorem acceptProb_parallelRepeatProver {V : QIPVerifier 3 VReg MReg}
     simp only [Fintype.sum_prod_type, f]
   rw [hprod, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
-/-- **Completeness of `k`-fold parallel repetition for 3-message QIP**: if `P` achieves acceptance
-probability `c ≥ 0`, then `parallelRepeatProver P k` achieves at least `c ^ k`. -/
+/-- Single-instance finite-dimensional completeness step for `k`-fold parallel repetition of a
+fixed 3-message verifier (#12378; not the uniform complexity-class theorem): if `P` achieves
+acceptance probability `c ≥ 0`, then `parallelRepeatProver P k` achieves at least `c ^ k`. -/
 theorem qip3_parallel_completeness {V : QIPVerifier 3 VReg MReg} [Nonempty PReg]
     {P : UnitaryProver V PReg} {c : ℝ} (hc0 : 0 ≤ c) (hc : c ≤ P.acceptProb) (k : ℕ) :
     c ^ k ≤ qipUnitaryValue (parallelRepeatVerifier V k) := by
@@ -897,10 +904,8 @@ private theorem partialTraceRight_qip3_initStep {Anc : Type*} [Fintype Anc] [Dec
     have hpt_init := congrFun (congrFun hinit m₁) m₂
     simp only [partialTraceRight_apply, pureState_apply, reindexVec_apply, prodState_apply,
       kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply] at hpt_init ⊢
-    rw [← hpt_init, Finset.mul_sum]
-    exact sum_congr rfl fun r _ => by
-      simp only [star_mul']
-      ring
+    rw [← hpt_init]
+    sum_ring [star_mul']
   ext v₁ v₂
   have hre :
       partialTraceRight (pureState (reindexVec (Equiv.prodAssoc VReg MReg _) φ_joint)) v₁ v₂ =
@@ -1205,11 +1210,9 @@ private theorem re_trace_rieszHermitian_mul {ι : Type*} [Fintype ι] [Decidable
   have hswap2 :
       ∑ i : ι, ∑ j : ι, g (Matrix.single j i Complex.I) * (A i j).im =
       -(∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im) := by
-    rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
-    refine sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_neg_distrib]
-    refine sum_congr rfl fun j _ => ?_
-    rw [(hsym i j).2]; ring
+    rw [Finset.sum_comm]
+    refine (sum_congr rfl fun i _ => sum_congr rfl fun j _ => by rw [(hsym i j).2]).trans ?_
+    sum_ring
   have hsplit :
       (∑ i : ι, ∑ j : ι,
         ((g (Matrix.single j i 1) + g (Matrix.single i j 1)) / 2 * (A i j).re +
@@ -1218,18 +1221,9 @@ private theorem re_trace_rieszHermitian_mul {ι : Type*} [Fintype ι] [Decidable
        ∑ i : ι, ∑ j : ι, g (Matrix.single i j 1) * (A i j).re) / 2 +
       (∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im -
        ∑ i : ι, ∑ j : ι, g (Matrix.single j i Complex.I) * (A i j).im) / 2 := by
-    simp only [Finset.sum_add_distrib, add_div, sub_div, add_mul, sub_mul, div_mul_eq_mul_div,
-      Finset.sum_sub_distrib, ← Finset.sum_div]
+    sum_ring
   rw [hsplit, hswap1, hswap2]
-  have hrhs :
-      (∑ i : ι, ∑ j : ι,
-        ((A i j).re * g (fun a b => Matrix.single i j (1 : ℂ) a b) +
-         (A i j).im * g (fun a b => Matrix.single i j Complex.I a b))) =
-      (∑ i : ι, ∑ j : ι, g (Matrix.single i j 1) * (A i j).re) +
-      (∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im) := by
-    simp only [Finset.sum_add_distrib, mul_comm]
-  rw [hrhs]
-  ring
+  sum_ring
 
 /-- Cone of triples `(A₁, A₂, t)` admitting an off-diagonal block `X` with `[[A₁, X], [Xᴴ, A₂]] ≥ 0`
 and `t ≤ Re Tr(X)`. -/
@@ -1454,11 +1448,8 @@ private theorem riesz_of_blockCone_functional
     linarith [mul_comm t (f (0, 0, 1))]
   have htr_outer (W : Matrix VReg VReg ℂ) (x : VReg → ℂ) :
       (W * vecMulVec x (star x)).trace = star x ⬝ᵥ (W *ᵥ x) := by
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, vecMulVec_apply, dotProduct,
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, vecMulVec_apply, dotProduct,
       Matrix.mulVec, Pi.star_apply]
-    refine sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-    refine sum_congr rfl fun j _ => by ring
   have hquad (x y : VReg → ℂ) :
       α * (star y ⬝ᵥ x).re ≤ (star x ⬝ᵥ (W₁ *ᵥ x)).re + (star y ⬝ᵥ (W₂ *ᵥ y)).re := by
     have hmem : ((vecMulVec x (star x) : VReg → VReg → ℂ),
@@ -1836,6 +1827,24 @@ private theorem isHermitian_realSmul_one_sub {ι : Type*} [DecidableEq ι]
     simp
   · simp [hij, Ne.symm hij]
 
+private theorem trace_mul_pureState_ket_kronecker {α β : Type*} [Fintype α] [Fintype β]
+    [DecidableEq α] (M : Matrix (α × β) (α × β) ℂ) (a₀ : α) (σ : Matrix β β ℂ) :
+    (M * (pureState (ket a₀) ⊗ₖ σ)).trace =
+      (M.submatrix (Prod.mk a₀) (Prod.mk a₀) * σ).trace := by
+  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Fintype.sum_prod_type,
+    kroneckerMap_apply, pureState_apply, ket_apply, Matrix.submatrix_apply]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun b₁ _ => ?_
+  rw [Finset.sum_eq_single a₀ (fun a _ ha => Finset.sum_eq_zero fun a' _ =>
+      Finset.sum_eq_zero fun b₂ _ => by
+        rw [ite_eq_right ha, star_zero, mul_zero, zero_mul, mul_zero])
+      (fun h => absurd (mem_univ _) h),
+    Finset.sum_eq_single a₀ (fun a' _ ha' => Finset.sum_eq_zero fun b₂ _ => by
+        rw [ite_eq_right ha', zero_mul, zero_mul, mul_zero])
+      (fun h => absurd (mem_univ _) h)]
+  refine Finset.sum_congr rfl fun b₂ _ => ?_
+  simp only [↓reduceIte, star_one, one_mul, mul_one]
+
 /-- Operator bound `Tr(Z₁ Φ₁(σ)) ≤ μ₁` lifts to `k`-fold tensor power
 `Tr(Z₁^{⊗ k} Φ₁^{(k)}(σ_k)) ≤ μ₁ ^ k`. -/
 private theorem channel1_kronPow_bound (V : QIPVerifier 3 VReg MReg)
@@ -1845,7 +1854,7 @@ private theorem channel1_kronPow_bound (V : QIPVerifier 3 VReg MReg)
     (kronPow Z₁ k * qip3Channel1 (parallelRepeatVerifier V k) σk).trace.re ≤ μ₁ ^ k := by
   let U0 : Matrix (VReg × MReg) (VReg × MReg) ℂ := V.step ⟨0, by decide⟩
   let A₁ : Matrix MReg MReg ℂ :=
-    fun m₁ m₂ => (U0ᴴ * (Z₁ ⊗ₖ (1 : Matrix MReg MReg ℂ)) * U0) (V.v0, m₁) (V.v0, m₂)
+    (U0ᴴ * (Z₁ ⊗ₖ (1 : Matrix MReg MReg ℂ)) * U0).submatrix (Prod.mk V.v0) (Prod.mk V.v0)
   have hA₁_psd : A₁.PosSemidef :=
     ((hZ₁.kronecker Matrix.PosSemidef.one).conjTranspose_mul_mul_same U0).submatrix
       (fun m => (V.v0, m))
@@ -1867,25 +1876,14 @@ private theorem channel1_kronPow_bound (V : QIPVerifier 3 VReg MReg)
                   (pureState (ket V.v0) ⊗ₖ pureState u)).trace := by
                 rw [← Matrix.mul_assoc (Z₁ ⊗ₖ 1), Matrix.trace_mul_comm]
                 simp only [Matrix.mul_assoc]
+            _ = (A₁ * pureState u).trace :=
+                trace_mul_pureState_ket_kronecker _ V.v0 (pureState u)
             _ = star u.ofLp ⬝ᵥ (A₁ *ᵥ u.ofLp) := by
-                simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, kroneckerMap_apply,
-                  pureState_apply, ket_apply, dotProduct, Matrix.mulVec, Pi.star_apply, A₁,
-                  Fintype.sum_prod_type]
-                rw [Finset.sum_comm]
-                conv_lhs =>
-                  arg 2; ext m₁
-                  rw [Finset.sum_eq_single V.v0 (fun v' _ hv' =>
-                    Finset.sum_eq_zero fun v'' _ => Finset.sum_eq_zero fun m₂ _ => by simp [hv'])
-                    (fun h => absurd (mem_univ _) h)]
+                simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, pureState_apply,
+                  dotProduct, Matrix.mulVec, Pi.star_apply]
                 refine sum_congr rfl fun m₁ _ => ?_
-                rw [Finset.sum_eq_single V.v0]
-                · conv_rhs => rw [Finset.mul_sum]
-                  refine sum_congr rfl fun m₂ _ => by
-                    simp only [↓reduceIte, star_one, one_mul, mul_one]
-                    ring
-                · intro v' _ hv'
-                  exact Finset.sum_eq_zero fun m₂ _ => by simp [hv']
-                · exact fun h => absurd (mem_univ _) h
+                rw [Finset.mul_sum]
+                exact sum_congr rfl fun m₂ _ => by ring
         rwa [← htr_eq]
       rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec, dotProduct_sub,
         dotProduct_smul, smul_eq_mul, Complex.sub_re, Complex.mul_re, Complex.ofReal_re,
@@ -1909,26 +1907,19 @@ private theorem channel1_kronPow_bound (V : QIPVerifier 3 VReg MReg)
             (pureState (ket (parallelRepeatVerifier V k).v0) ⊗ₖ σk)).trace := by
           rw [← Matrix.mul_assoc (kronPow Z₁ k ⊗ₖ 1), Matrix.trace_mul_comm]
           simp only [Matrix.mul_assoc]
+      _ = ((Ukᴴ * (kronPow Z₁ k ⊗ₖ (1 : Matrix (Fin k → MReg) _ ℂ)) * Uk).submatrix
+              (Prod.mk (parallelRepeatVerifier V k).v0) (Prod.mk (parallelRepeatVerifier V k).v0) *
+            σk).trace :=
+          trace_mul_pureState_ket_kronecker _ (parallelRepeatVerifier V k).v0 σk
       _ = (kronPow A₁ k * σk).trace := by
-          simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Fintype.sum_prod_type,
-            kroneckerMap_apply, pureState_apply, ket_apply, parallelRepeatVerifier]
-          rw [Finset.sum_comm]
-          conv_lhs =>
-            arg 2; ext m₁
-            rw [Finset.sum_eq_single (fun _ => V.v0) (fun v' _ hv' =>
-              Finset.sum_eq_zero fun v'' _ => Finset.sum_eq_zero fun m₂ _ => by simp [hv'])
-              (fun h => absurd (mem_univ _) h)]
-          refine sum_congr rfl fun m₁ _ => ?_
-          rw [Finset.sum_eq_single (fun _ => V.v0)]
-          · refine sum_congr rfl fun m₂ _ => ?_
-            simp only [↓reduceIte, star_one, one_mul, mul_one]
-            congr 1
-            rw [kronPow_channel1_adjoint_entry V Z₁ k m₁ m₂]
-            simp only [Matrix.mul_apply, Fintype.sum_prod_type, kroneckerMap_apply]
-            rfl
-          · intro v' _ hv'
-            exact Finset.sum_eq_zero fun m₂ _ => by simp [hv']
-          · exact fun h => absurd (mem_univ _) h
+          have hsub :
+              (Ukᴴ * (kronPow Z₁ k ⊗ₖ (1 : Matrix (Fin k → MReg) _ ℂ)) * Uk).submatrix
+                (Prod.mk (parallelRepeatVerifier V k).v0)
+                (Prod.mk (parallelRepeatVerifier V k).v0) = kronPow A₁ k := by
+            ext m₁ m₂
+            dsimp only [Matrix.submatrix_apply, Uk, parallelRepeatVerifier]
+            exact (kronPow_channel1_adjoint_entry V Z₁ k m₁ m₂).symm
+          rw [hsub]
   rw [htr_k]
   have hnonneg := re_trace_mul_nonneg hAk_le hσk.posSemidef
   rw [Matrix.sub_mul, Matrix.smul_mul, Matrix.one_mul, Matrix.trace_sub, Matrix.trace_smul,
@@ -2080,11 +2071,8 @@ private theorem channel2_op_le_scalar (V : QIPVerifier 3 VReg MReg)
                 rw [← Matrix.mul_assoc (Z₂ ⊗ₖ 1), Matrix.trace_mul_comm]
                 simp only [Matrix.mul_assoc]
             _ = star u.ofLp ⬝ᵥ ((U1 * (Z₂ ⊗ₖ 1) * U1ᴴ) *ᵥ u.ofLp) := by
-                simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, pureState_apply,
+                sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, pureState_apply,
                   dotProduct, Matrix.mulVec, Pi.star_apply]
-                refine sum_congr rfl fun a _ => ?_
-                conv_rhs => rw [Finset.mul_sum]
-                exact sum_congr rfl fun b _ => by ring
         rwa [← htr_eq]
       rw [hxy]
       exact hle.trans (mul_le_mul_of_nonneg_left hynorm_le hμ₂)
@@ -2178,28 +2166,7 @@ private theorem inner_liftVOp {ι κ τ : Type*} [Fintype ι] [Fintype κ] [Fint
       ∑ m : κ, ∑ p : τ, ∑ v₁ : ι, ∑ v₂ : ι,
         (M₂ᴴ * M₁) v₂ v₁ * (ψ₁.ofLp ((v₁, m), p) * star (ψ₂.ofLp ((v₂, m), p))) := by
   simp only [PiLp.inner_apply, RCLike.inner_apply, liftVOp, Fintype.sum_prod_type]
-  rw [Finset.sum_comm]
-  conv_lhs =>
-    arg 2; ext m; rw [Finset.sum_comm]
-  refine sum_congr rfl fun m _ => sum_congr rfl fun p _ => ?_
-  have hterm (v : ι) :
-      (∑ v₁, M₁ v v₁ * ψ₁.ofLp ((v₁, m), p)) *
-        (starRingEnd ℂ) (∑ v₂, M₂ v v₂ * ψ₂.ofLp ((v₂, m), p)) =
-      ∑ v₁, ∑ v₂,
-        (star (M₂ v v₂) * M₁ v v₁) * (ψ₁.ofLp ((v₁, m), p) * star (ψ₂.ofLp ((v₂, m), p))) := by
-    simp only [map_sum, map_mul, Finset.sum_mul, Finset.mul_sum, Complex.star_def]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun v₁ _ => sum_congr rfl fun v₂ _ => by ring
-  simp_rw [hterm]
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun v₁ _ => ?_
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun v₂ _ => ?_
-  rw [← Finset.sum_mul]
-  have hmul : (∑ v : ι, star (M₂ v v₂) * M₁ v v₁) = (M₂ᴴ * M₁) v₂ v₁ := by
-    rw [Matrix.mul_apply]
-    rfl
-  rw [hmul]
+  sum_ring [map_sum, map_mul, Complex.star_def, Matrix.mul_apply, conjTranspose_apply]
 
 private theorem norm_sq_liftVOp {ι κ τ : Type*} [Fintype ι] [Fintype κ] [Fintype τ]
     (M : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) :
@@ -2213,26 +2180,8 @@ private theorem norm_sq_liftVOp {ι κ τ : Type*} [Fintype ι] [Fintype κ] [Fi
       (∑ m : κ, ∑ p : τ, ∑ v₁ : ι, ∑ v₂ : ι,
         (Mᴴ * M) v₂ v₁ * (ψ.ofLp ((v₁, m), p) * star (ψ.ofLp ((v₂, m), p)))) =
       ((Mᴴ * M) * partialTraceRight (partialTraceRight (pureState ψ))).trace := by
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, partialTraceRight_apply,
-      pureState_apply, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    conv_lhs =>
-      arg 2
-      ext p
-      rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
-    conv_lhs =>
-      arg 2
-      ext v₁
-      rw [Finset.sum_comm]
-      arg 2
-      ext p
-      rw [Finset.sum_comm]
-    conv_lhs =>
-      arg 2
-      ext v₁
-      rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, partialTraceRight_apply,
+      pureState_apply]
   rw [h2] at h1
   simpa only [Complex.ofReal_re] using congrArg Complex.re h1
 
@@ -2284,12 +2233,9 @@ private theorem partialTraceRight_qip3_afterP {V' M' P' : Type*}
       partialTraceRight_kronecker_one_mul]
     congr 2
     ext ⟨v₁, m₁⟩ ⟨v₂, m₂⟩
-    simp only [UnitaryProver.initVec, show (3 : ℕ) % 2 = 1 by decide, ↓reduceIte,
+    sum_ring [UnitaryProver.initVec, show (3 : ℕ) % 2 = 1 by decide, ↓reduceIte,
       partialTraceRight_apply, pureState_apply, reindexVec_apply, prodState_apply,
-      kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, Finset.mul_sum]
-    exact sum_congr rfl fun p _ => by
-      simp only [star_mul']
-      ring
+      kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, star_mul']
   rw [hpt_joint]
   rfl
 
@@ -2398,13 +2344,8 @@ private theorem acceptProb_le_of_dual_witness (V : QIPVerifier 3 VReg MReg) {k d
         (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg Z₂)).isHermitian.eq, ← kronPow_mul,
         cfc_sqrt_mul_posDefInvSqrt hZ₂_pd, kronPow_one]
     rw [inner_liftVOp, hBA]
-    simp only [PiLp.inner_apply, RCLike.inner_apply, Fintype.sum_prod_type, Matrix.one_apply,
+    sum_ring [PiLp.inner_apply, RCLike.inner_apply, Fintype.sum_prod_type, Matrix.one_apply,
       ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ite_true, Complex.star_def]
-    conv_lhs =>
-      arg 2
-      ext m
-      rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
   have hbound1 : ‖liftVOp Aop φ₁_afterP‖ ^ 2 ≤ μ₁ ^ k := by
     have hAA : Aopᴴ * Aop = kronPow (posDefInv hZ₂_pd) k := by
       dsimp only [Aop]
@@ -2443,10 +2384,12 @@ private theorem acceptProb_le_of_dual_witness (V : QIPVerifier 3 VReg MReg) {k d
         ring
   exact le_of_mul_le_mul_left hsq_le hp_pos
 
-/-- **Exact parallel repetition soundness for 3-message QIP** ([KitaevWatrous2000], [Watrous2008]):
-for any 3-message verifier `V` with `qipUnitaryValue V ≤ s` (`0 ≤ s`) and any `k : ℕ`, the `k`-fold
-parallel AND verifier `parallelRepeatVerifier V k` has soundness at most `s ^ k` against arbitrary
-entangled provers. -/
+/-- Single-instance finite-dimensional parallel-repetition soundness step toward uniform
+`QIP(3, 1, b) ⊆ QIP(3, 1, b ^ k)` (#12378; not the uniform complexity-class theorem of
+[KitaevWatrous2000] Theorem 6 or [Watrous2008] Theorem 12): for any fixed 3-message
+finite-dimensional verifier `V` with `qipUnitaryValue V ≤ s` (`0 ≤ s`) and any `k : ℕ`, the
+`k`-fold parallel AND verifier `parallelRepeatVerifier V k` has soundness at most `s ^ k` against
+arbitrary entangled finite-dimensional provers. -/
 theorem qip3_parallel_soundness (V : QIPVerifier 3 VReg MReg) {s : ℝ} (hs0 : 0 ≤ s)
     (hs : qipUnitaryValue V ≤ s) (k : ℕ) :
     qipUnitaryValue (parallelRepeatVerifier V k) ≤ s ^ k := by
@@ -2486,10 +2429,12 @@ end ParallelSoundness
 
 universe u
 
-/-- For any soundness threshold `s ∈ [0, 1)` and any target error `ε > 0`, there exists a single
-repetition count `k` (depending only on `s` and `ε`) such that for every 3-message verifier `V`,
-`parallelRepeatVerifier V k` preserves perfect completeness `1` and drives any soundness bound
-`qipUnitaryValue V ≤ s` to at most `ε` against arbitrary entangled provers. -/
+/-- Single-instance finite-dimensional error-amplification step toward uniform
+`QIP(3, 1, b) ⊆ QIP(3, 1, 2 ^ (-r))` (#12378; not the uniform complexity-class theorem): for any
+soundness threshold `s ∈ [0, 1)` and any target error `ε > 0`, there exists a single repetition
+count `k` (depending only on `s` and `ε`) such that for every fixed 3-message finite-dimensional
+verifier `V`, `parallelRepeatVerifier V k` preserves perfect completeness `1` and drives any
+soundness bound `qipUnitaryValue V ≤ s` to at most `ε` against arbitrary entangled provers. -/
 theorem qip3_parallel_amplification_arbitrary {s ε : ℝ}
     (hs0 : 0 ≤ s) (hs1 : s < 1) (hε : 0 < ε) :
     ∃ k : ℕ,

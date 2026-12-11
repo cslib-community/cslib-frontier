@@ -13,9 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepP
 public import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # AND/OR NCL configuration reachability is in PSPACE
@@ -110,23 +108,7 @@ private theorem computableInPolySpace_search :
     fun x => ⟨rfl, length_fit x.initial.length x.target⟩
 
 private theorem computableInPolyTime_guard : ComputableInPolyTime guard encAndOrNCL encBool := by
-  have hg := computableInPolyTime_inputGraph
-  have hs := computableInPolyTime_inputStart
-  have ht := computableInPolyTime_inputTarget
-  have hw : ComputableInPolyTime (fun x : Input => x.graph.edgeCount) encAndOrNCL encNat := by
-    fun_prop
-  have hns : ComputableInPolyTime (fun x : Input => x.initial.length) encAndOrNCL encUnary := by
-    fun_prop
-  have hnt : ComputableInPolyTime (fun x : Input => x.target.length) encAndOrNCL encUnary := by
-    fun_prop
-  have hbs := ComputableInPolyTime.unary_to_binary.comp hns
-  have hbt := ComputableInPolyTime.unary_to_binary.comp hnt
-  have hsizeS := hbs.decide_eq' hw
-  have hsizeT := hbt.decide_eq' hw
-  have hv := AndOrGraph.computableInPolyTime_checkValid.comp hg
-  have hl := AndOrGraph.computableInPolyTime_checkLegal hg hs
-  exact ComputableInPolyTime.bool_and' hv
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hsizeS hsizeT) hl)
+  polytime [guard]
 
 private theorem decideConfig_eq_true_iff (x : Input) : decideConfig x = true ↔ x ∈ AndOrNCL := by
   simp only [decideConfig, guard, Bool.and_eq_true, decide_eq_true_eq]

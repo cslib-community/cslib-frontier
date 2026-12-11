@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.HashCore
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -77,8 +76,8 @@ private theorem fits_epoch_mkHashParams {w U N dstMetaBase : ℕ}
   obtain ⟨_, hw0_le, hb'_le, _, hc_lt, _, _, _, _, _, _⟩ :=
     computeHashCore_arith hw hN hNU hU hfit_dst
   have hfit_hash := fits_hash_of_fits_offCompItems hfit_dst
-  have hfit_scr : Fits w (dstMetaBase + offScratch + scratchWords) :=
-    (fits_add_of_fits_offCompItems hfit_dst le_rfl).of_le (by unfold offScratch scratchWords; omega)
+  have hfit_scr : Fits w (dstMetaBase + offScratch + scratchWords) := by
+    unfold offScratch scratchWords; fits [fits_add_of_fits_offCompItems hfit_dst le_rfl]
   exact fits_mkHashParams (k := 3) (qBits_pos U N) hw0_le hb'_le hc_lt hfit_hash hfit_scr
 
 private theorem writeHashParamsLoProg_spec {w U N dstMetaBase : ℕ} {s : Memory.State}
@@ -163,25 +162,18 @@ private theorem realizesBounded_writeHashParamsLo :
     obtain ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, rfl, rfl, rfl, h27, hfit_dst⟩ := h
     try dsimp only at *
     have h225 : Fits w 225 := fits_const_of_offCompItems hfit_dst le_rfl
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
     obtain ⟨_, hw0_le, _, _, hc_lt, _, _, _, _, _, _⟩ :=
       computeHashCore_arith hw hN hNU hU hfit_dst
     have hfit_hash := fits_hash_of_fits_offCompItems hfit_dst
     have hfit27 : Fits w (dstMetaBase + 27) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact hfit27.of_le (by omega)
+  all_goals try fits
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
   all_goals (
     set t := reducedTrinomialStep (epochQBits U N) (epochHashB N) (totalMicroBits N)
     change 2 * reducedChunkBits t < w at hc_lt
-    have hpow2c : Fits w (2 ^ (2 * reducedChunkBits t)) := Nat.pow_lt_pow_right one_lt_two hc_lt
-    have hpowm : Fits w (2 ^ (epochQBits U N - 1)) :=
-      Nat.pow_lt_pow_right one_lt_two (by have := qBits_pos U N; omega)
     have hl0_le : reducedHalfLimbs t ≤ 27 := reducedHalfLimbs_le t
-    have hspace_fit : Fits w (epochHashSpace U w N) := hfit_hash.of_le (by omega)
     have hp_le : reducedPackShift t w ≤ reducedChunkBits t + reducedChunkBits t :=
       (reducedPackShift_le t w).trans_eq (two_mul _)
-    have h2c_eq : reducedChunkBits t + reducedChunkBits t = 2 * reducedChunkBits t := by ring
     try rw [Nat.shiftLeft_eq, one_mul]
     try rw [Nat.shiftRight_eq_div_pow, pow_one]
     first
@@ -191,18 +183,15 @@ private theorem realizesBounded_writeHashParamsLo :
     | exact Nat.div_le_self _ _
     | exact (by omega :
         (epochQBits U N - 1) / 2 + (epochQBits U N - 1) / 2 ≤ epochQBits U N - 1)
-    | exact hw_fit.of_le (by omega)
-    | exact h225.of_le (by omega)
-    | exact hpow2c.of_le (Nat.pow_le_pow_right two_pos (by omega))
-    | exact hpowm.of_le (Nat.pow_le_pow_right two_pos (by omega))
-    | (rw [h2c_eq]
-       exact hspace_fit.of_le (by
-         change 1 + reducedHalfLimbs t * 6 +
-           2 ^ (2 * reducedChunkBits t - reducedPackShift t w) ≤
-           (1 + 3 * (2 * reducedHalfLimbs t)) +
-           2 ^ (2 * reducedChunkBits t - reducedPackShift t w)
-         omega))
-    | (refine ⟨?_, hfit27.of_le (by omega)⟩
+    | fits [qBits_pos U N]
+    | (rw [← two_mul]
+       change Fits w (1 + reducedHalfLimbs t * 6 +
+         2 ^ (2 * reducedChunkBits t - reducedPackShift t w))
+       change Fits w (dstMetaBase + epochHdrWords +
+         ((1 + 3 * (2 * reducedHalfLimbs t)) +
+           2 ^ (2 * reducedChunkBits t - reducedPackShift t w))) at hfit_hash
+       fits)
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))
@@ -285,24 +274,17 @@ private theorem realizesBounded_writeHashParamsHi :
     obtain ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, rfl, rfl, h27, hfit_dst⟩ := h
     try dsimp only at *
     have h225 : Fits w 225 := fits_const_of_offCompItems hfit_dst le_rfl
-    have hw_fit : Fits w w := Nat.lt_two_pow_self
     obtain ⟨_, _, _, _, hc_lt, _, _, _, _, _, _⟩ :=
       computeHashCore_arith hw hN hNU hU hfit_dst
     have hfit27 : Fits w (dstMetaBase + 27) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact hfit27.of_le (by omega)
+  all_goals try fits
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
   all_goals (
     set t := reducedTrinomialStep (epochQBits U N) (epochHashB N) (totalMicroBits N)
     change 2 * reducedChunkBits t < w at hc_lt
-    have hpow2c : Fits w (2 ^ (2 * reducedChunkBits t)) := Nat.pow_lt_pow_right one_lt_two hc_lt
-    have hp_le : reducedPackShift t w ≤ 2 * reducedChunkBits t := reducedPackShift_le t w
-    try rw [Nat.shiftLeft_eq, one_mul]
     first
-    | exact hw_fit.of_le (by omega)
-    | (rw [← two_mul]; exact hpow2c)
-    | exact hpow2c.of_le (Nat.pow_le_pow_right two_pos hp_le)
-    | (refine ⟨?_, hfit27.of_le (by omega)⟩
+    | fits [reducedPackShift_le t w]
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))
@@ -386,10 +368,9 @@ theorem realizesBounded_writeHashParamsSub :
     obtain ⟨U, N, hw, hN, hNU, hU, hwVal, rfl, rfl, hhdr, h27, hfit_dst⟩ := h
     subst wVal
     dsimp only at *
-    have hfit27 : Fits w (dstMetaBase + 27) := fits_add_of_fits_offCompItems hfit_dst (by decide)
     obtain ⟨_, hst_core, hres_core, _⟩ :=
       computeHashCoreProg_exec (s := s) hw hN hNU hU hhdr hfit_dst)
-  all_goals try exact hfit27.of_le (by omega)
+  all_goals try fits [fits_add_of_fits_offCompItems hfit_dst (by decide : 27 ≤ 225)]
   · exact ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, hhdr, hfit_dst⟩
   · rw [hst_core, hres_core]
     exact ⟨U, N, dstMetaBase, hw, hN, hNU, hU, rfl, rfl, rfl, rfl, rfl, rfl, h27, hfit_dst⟩

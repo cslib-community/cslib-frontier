@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Interactive machines with private coins
@@ -311,12 +312,8 @@ theorem closeEval_bind_le (p : ProbOracleComp OracleSpec.empty α)
 private theorem closeEval_bind_eq_zero {p : ProbOracleComp OracleSpec.empty α}
     {f : α → ProbOracleComp OracleSpec.empty β} {y : β}
     (h : ∀ a ∈ (closeEval p).support, closeEval (f a) y = 0) : closeEval (p >>= f) y = 0 := by
-  rw [closeEval_bind, PMF.bind_apply, tsum_eq_zero_iff]
-  intro a
-  by_cases ha : a ∈ (closeEval p).support
-  · exact mul_eq_zero_of_right _ (h a ha)
-  · rw [PMF.mem_support_iff, not_not] at ha
-    exact mul_eq_zero_of_left ha _
+  rw [closeEval_bind]
+  exact Cslib.Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ h
 
 /-- A private uniform-choice query samples uniformly and leaves the machine's state unchanged. -/
 theorem runFrom_query_inl (M : Machine I E) (k : ℕ) (s : M.State) :

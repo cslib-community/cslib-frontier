@@ -8,19 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BranchingProgram.ReadOnce
 public import CslibFrontier.Computability.BranchingProgram.Regular
 public import CslibFrontier.Crypto.Primitives.PRG.INW
-public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
-public import CslibFrontier.Foundations.Data.BitString.Basic
-public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -132,6 +128,21 @@ theorem IsBalancedBit.expect_comp {X : Type} [Fintype X] {bit : X → Bool}
 /-- Contiguous slice of length `m` starting at `start` (padded with `false` past `L`). -/
 @[expose] def sliceBits {L : ℕ} (x : BitString L) (start m : ℕ) : BitString m :=
   fun i => if h : start + i.val < L then x ⟨start + i.val, h⟩ else false
+
+@[simp] theorem sliceBits_zero_self {L : ℕ} (x : BitString L) : sliceBits x 0 L = x := by
+  funext i
+  simp only [sliceBits, zero_add, i.isLt, ↓reduceDIte]
+
+theorem ofFn_sliceBits_succ {L : ℕ} (x : BitString L) (a k : ℕ) (hk : a + k < L) :
+    List.ofFn (sliceBits x a (k + 1)) = List.ofFn (sliceBits x a k) ++ [x ⟨a + k, hk⟩] := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp only [List.length_ofFn] at hi
+  by_cases hik : i < k
+  · rw [List.getElem_append_left (by simp [hik]), List.getElem_ofFn, List.getElem_ofFn]
+    simp only [sliceBits, show a + i < L by omega, ↓reduceDIte]
+  · obtain rfl : i = k := by omega
+    rw [List.getElem_append_right (by simp), List.getElem_singleton, List.getElem_ofFn]
+    simp only [sliceBits, hk, ↓reduceDIte]
 
 /-- Predicate stating that `f : BitString L → α` depends only on coordinates in `[lo, hi)`. -/
 @[expose] def DependsOnInterval {L : ℕ} {α : Type*} (lo hi : ℕ)
@@ -309,14 +320,26 @@ private theorem blocks_step_ge {X : Type} {k : ℕ} {V D : Type} [Fintype V] [Fi
     Fin.ext (by dsimp only [Fin.val_cast, Fin.val_natAdd]; omega)
   rw [heq, Fin.append_right]
 
+private lemma mul_pow_add_lt {d q M i : ℕ} (hd : (d + 1) * 2 ^ q ≤ M) (hi : i < 2 ^ q) :
+    d * 2 ^ q + i < M := by
+  rw [Nat.add_one_mul] at hd; omega
+
+private lemma two_mul_pow_add_lt {d q M i : ℕ} (hd : (2 * d + 2) * 2 ^ q ≤ M) (hi : i < 2 ^ q) :
+    (2 * d) * 2 ^ q + i < M := by
+  rw [Nat.add_mul] at hd; omega
+
+private lemma two_mul_add_one_pow_add_lt {d q M i : ℕ} (hd : (2 * d + 2) * 2 ^ q ≤ M)
+    (hi : i < 2 ^ q) : (2 * d + 1) * 2 ^ q + i < M := by
+  rw [Nat.add_mul] at hd ⊢; omega
+
 /-- **Dyadic marginal preservation**: every dyadic block
 `[d * 2^q, (d + 1) * 2^q)` (`q < r`) of `T.blocks` has the exact distribution of
 `(towerStepAt T q hq).prev.blocks`. -/
 theorem expect_dyadicBlock_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fintype V]
     (T : Tower X r V) (q : ℕ) (hq : q < r) (d : ℕ) (hd : (d + 1) * 2 ^ q ≤ 2 ^ r)
     (f : (Fin (2 ^ q) → X) → ℝ) :
-    (𝔼 v : V, f (fun i : Fin (2 ^ q) => T.blocks v ⟨d * 2 ^ q + i.val, by
-        have := i.isLt; nlinarith⟩)) =
+    (𝔼 v : V, f (fun i : Fin (2 ^ q) => T.blocks v ⟨d * 2 ^ q + i.val,
+        lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) (Nat.add_one_mul d (2 ^ q) ▸ hd)⟩)) =
       𝔼 u : (towerStepAt T q hq).V, f ((towerStepAt T q hq).prev.blocks u) := by
   revert ‹Fintype V› d
   induction T with
@@ -337,16 +360,16 @@ theorem expect_dyadicBlock_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fint
       rcases hd_cases with rfl | rfl
       · rw [Fintype.expect_prod_type]
         have hblk (u : V) (e : D) :
-            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨0 * 2 ^ q + i.val, by
-                have := i.isLt; nlinarith⟩) = prev.blocks u := by
+            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                ⟨0 * 2 ^ q + i.val, mul_pow_add_lt hd i.isLt⟩) = prev.blocks u := by
           funext i
           rw [blocks_step_lt prev G u e _ (by simp [i.isLt])]
           exact congrArg (prev.blocks u) (Fin.ext (by simp))
         simp_rw [hblk, Fintype.expect_const]
       · rw [Fintype.expect_prod_type]
         have hblk (u : V) (e : D) :
-            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨1 * 2 ^ q + i.val, by
-                have := i.isLt; nlinarith⟩) = prev.blocks (G.neighbor u e) := by
+            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                ⟨1 * 2 ^ q + i.val, mul_pow_add_lt hd i.isLt⟩) = prev.blocks (G.neighbor u e) := by
           funext i
           rw [blocks_step_ge prev G u e _ (by dsimp only; omega)]
           exact congrArg (prev.blocks (G.neighbor u e)) (Fin.ext (by dsimp only; omega))
@@ -364,12 +387,12 @@ theorem expect_dyadicBlock_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fint
           calc (d + 1) * 2 ^ q ≤ halfBlocks * 2 ^ q := Nat.mul_le_mul_right _ this
             _ = 2 ^ k := hhalf
         have hblk (u : V) (e : D) :
-            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨d * 2 ^ q + i.val, by
-                have := i.isLt; nlinarith⟩) =
-            (fun i : Fin (2 ^ q) => prev.blocks u ⟨d * 2 ^ q + i.val, by
-                have := i.isLt; nlinarith⟩) := by
+            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                ⟨d * 2 ^ q + i.val, mul_pow_add_lt hd i.isLt⟩) =
+            (fun i : Fin (2 ^ q) => prev.blocks u
+                ⟨d * 2 ^ q + i.val, mul_pow_add_lt hd' i.isLt⟩) := by
           funext i
-          exact blocks_step_lt prev G u e _ (by have := i.isLt; dsimp only; nlinarith)
+          exact blocks_step_lt prev G u e _ (mul_pow_add_lt hd' i.isLt)
         simp_rw [hblk, Fintype.expect_const]
         exact ih hqlt d hd'
       · have hd_ge : halfBlocks ≤ d := not_lt.mp hd_side
@@ -382,18 +405,18 @@ theorem expect_dyadicBlock_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fint
             rw [add_assoc, Nat.add_mul, hhalf]
           omega
         have hblk (u : V) (e : D) :
-            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨d * 2 ^ q + i.val, by
-                have := i.isLt; nlinarith⟩) =
-            (fun i : Fin (2 ^ q) => prev.blocks (G.neighbor u e) ⟨d' * 2 ^ q + i.val, by
-                have := i.isLt; nlinarith⟩) := by
+            (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                ⟨d * 2 ^ q + i.val, mul_pow_add_lt hd i.isLt⟩) =
+            (fun i : Fin (2 ^ q) => prev.blocks (G.neighbor u e)
+                ⟨d' * 2 ^ q + i.val, mul_pow_add_lt hd' i.isLt⟩) := by
           funext i
           have hadd : d * 2 ^ q + i.val = 2 ^ k + (d' * 2 ^ q + i.val) := by
             rw [hd'_eq, Nat.add_mul, hhalf, add_assoc]
           rw [blocks_step_ge prev G u e _ (by dsimp only; omega)]
           exact congrArg (prev.blocks (G.neighbor u e)) (Fin.ext (by dsimp only; omega))
         simp_rw [hblk]
-        rw [expect_neighbor_eq G (fun u => f (fun i => prev.blocks u ⟨d' * 2 ^ q + i.val, by
-            have := i.isLt; nlinarith⟩))]
+        rw [expect_neighbor_eq G (fun u => f (fun i =>
+            prev.blocks u ⟨d' * 2 ^ q + i.val, mul_pow_add_lt hd' i.isLt⟩))]
         exact ih hqlt d' hd'
 
 private theorem expect_siblingBlocks_step_self {X : Type} {q : ℕ} {V D : Type}
@@ -401,10 +424,10 @@ private theorem expect_siblingBlocks_step_self {X : Type} {q : ℕ} {V D : Type}
     (d : ℕ) (hd : (2 * d + 2) * 2 ^ q ≤ 2 ^ (q + 1))
     (f : (Fin (2 ^ q) → X) → (Fin (2 ^ q) → X) → ℝ) :
     (𝔼 v : V × D, f
-        (fun i : Fin (2 ^ q) => (prev.step G).blocks v ⟨(2 * d) * 2 ^ q + i.val, by
-            have := i.isLt; nlinarith⟩)
-        (fun i : Fin (2 ^ q) => (prev.step G).blocks v ⟨(2 * d + 1) * 2 ^ q + i.val, by
-            have := i.isLt; nlinarith⟩)) =
+        (fun i : Fin (2 ^ q) => (prev.step G).blocks v
+            ⟨(2 * d) * 2 ^ q + i.val, two_mul_pow_add_lt hd i.isLt⟩)
+        (fun i : Fin (2 ^ q) => (prev.step G).blocks v
+            ⟨(2 * d + 1) * 2 ^ q + i.val, two_mul_add_one_pow_add_lt hd i.isLt⟩)) =
       𝔼 u : V, 𝔼 e : D, f (prev.blocks u) (prev.blocks (G.neighbor u e)) := by
   have hd0 : d = 0 := by
     have hle : (2 * d + 2) * 2 ^ q ≤ 2 * 2 ^ q := by rwa [pow_succ, mul_comm (2 ^ q) 2] at hd
@@ -429,9 +452,9 @@ theorem expect_siblingBlocks_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fi
     (f : (Fin (2 ^ q) → X) → (Fin (2 ^ q) → X) → ℝ) :
     (𝔼 v : V, f
         (fun i : Fin (2 ^ q) => T.blocks v ⟨(2 * d) * 2 ^ q + i.val, by
-            have := i.isLt; nlinarith⟩)
+            rw [Nat.add_mul] at hd; have := i.isLt; omega⟩)
         (fun i : Fin (2 ^ q) => T.blocks v ⟨(2 * d + 1) * 2 ^ q + i.val, by
-            have := i.isLt; nlinarith⟩)) =
+            rw [Nat.add_mul] at hd ⊢; have := i.isLt; omega⟩)) =
       𝔼 u : (towerStepAt T q hq).V, 𝔼 e : (towerStepAt T q hq).D,
         f ((towerStepAt T q hq).prev.blocks u)
           ((towerStepAt T q hq).prev.blocks ((towerStepAt T q hq).rotMap.neighbor u e)) := by
@@ -459,17 +482,17 @@ theorem expect_siblingBlocks_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fi
           calc (2 * d + 2) * 2 ^ q ≤ (2 * halfPairs) * 2 ^ q := Nat.mul_le_mul_right _ this
             _ = 2 ^ k := hhalf
         have hblk (u : V) (e : D) :
-            f (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨(2 * d) * 2 ^ q + i.val, by
-                  have := i.isLt; nlinarith⟩)
-              (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨(2 * d + 1) * 2 ^ q + i.val, by
-                  have := i.isLt; nlinarith⟩) =
-            f (fun i : Fin (2 ^ q) => prev.blocks u ⟨(2 * d) * 2 ^ q + i.val, by
-                  have := i.isLt; nlinarith⟩)
-              (fun i : Fin (2 ^ q) => prev.blocks u ⟨(2 * d + 1) * 2 ^ q + i.val, by
-                  have := i.isLt; nlinarith⟩) := by
+            f (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                  ⟨(2 * d) * 2 ^ q + i.val, two_mul_pow_add_lt hd i.isLt⟩)
+              (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                  ⟨(2 * d + 1) * 2 ^ q + i.val, two_mul_add_one_pow_add_lt hd i.isLt⟩) =
+            f (fun i : Fin (2 ^ q) => prev.blocks u
+                  ⟨(2 * d) * 2 ^ q + i.val, two_mul_pow_add_lt hd' i.isLt⟩)
+              (fun i : Fin (2 ^ q) => prev.blocks u
+                  ⟨(2 * d + 1) * 2 ^ q + i.val, two_mul_add_one_pow_add_lt hd' i.isLt⟩) := by
           congr 1 <;> funext i
-          · exact blocks_step_lt prev G u e _ (by have := i.isLt; dsimp only; nlinarith)
-          · exact blocks_step_lt prev G u e _ (by have := i.isLt; dsimp only; nlinarith)
+          · exact blocks_step_lt prev G u e _ (two_mul_pow_add_lt hd' i.isLt)
+          · exact blocks_step_lt prev G u e _ (two_mul_add_one_pow_add_lt hd' i.isLt)
         simp_rw [hblk, Fintype.expect_const]
         exact ih hqlt d hd'
       · have hd_ge : halfPairs ≤ d := not_lt.mp hd_side
@@ -482,14 +505,14 @@ theorem expect_siblingBlocks_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fi
             rw [← hhalf]; ring
           omega
         have hblk (u : V) (e : D) :
-            f (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨(2 * d) * 2 ^ q + i.val, by
-                  have := i.isLt; nlinarith⟩)
-              (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e) ⟨(2 * d + 1) * 2 ^ q + i.val, by
-                  have := i.isLt; nlinarith⟩) =
-            f (fun i : Fin (2 ^ q) => prev.blocks (G.neighbor u e) ⟨(2 * d') * 2 ^ q + i.val, by
-                  have := i.isLt; nlinarith⟩)
+            f (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                  ⟨(2 * d) * 2 ^ q + i.val, two_mul_pow_add_lt hd i.isLt⟩)
+              (fun i : Fin (2 ^ q) => (prev.step G).blocks (u, e)
+                  ⟨(2 * d + 1) * 2 ^ q + i.val, two_mul_add_one_pow_add_lt hd i.isLt⟩) =
+            f (fun i : Fin (2 ^ q) => prev.blocks (G.neighbor u e)
+                  ⟨(2 * d') * 2 ^ q + i.val, two_mul_pow_add_lt hd' i.isLt⟩)
               (fun i : Fin (2 ^ q) => prev.blocks (G.neighbor u e)
-                  ⟨(2 * d' + 1) * 2 ^ q + i.val, by have := i.isLt; nlinarith⟩) := by
+                  ⟨(2 * d' + 1) * 2 ^ q + i.val, two_mul_add_one_pow_add_lt hd' i.isLt⟩) := by
           congr 1 <;> funext i
           · have hadd : (2 * d) * 2 ^ q + i.val = 2 ^ k + ((2 * d') * 2 ^ q + i.val) := by
               rw [hd'_eq, ← hhalf]; ring
@@ -502,8 +525,9 @@ theorem expect_siblingBlocks_eq {X : Type} [Nonempty X] {r : ℕ} {V : Type} [Fi
             exact congrArg (prev.blocks (G.neighbor u e)) (Fin.ext (by dsimp only; omega))
         simp_rw [hblk]
         rw [expect_neighbor_eq G (fun u =>
-          f (fun i => prev.blocks u ⟨(2 * d') * 2 ^ q + i.val, by have := i.isLt; nlinarith⟩)
-            (fun i => prev.blocks u ⟨(2 * d' + 1) * 2 ^ q + i.val, by have := i.isLt; nlinarith⟩))]
+          f (fun i => prev.blocks u ⟨(2 * d') * 2 ^ q + i.val, two_mul_pow_add_lt hd' i.isLt⟩)
+            (fun i => prev.blocks u
+                ⟨(2 * d' + 1) * 2 ^ q + i.val, two_mul_add_one_pow_add_lt hd' i.isLt⟩))]
         exact ih hqlt d' hd'
 
 /-- Every single-bit marginal of `projBlocks bit T` is uniform on `Bool`. -/
@@ -590,21 +614,9 @@ theorem sumTwoPow_dyadicExps (r m : ℕ) (hm : m < 2 ^ r) :
       generalize m / 2 ^ r = d at hdiv_lt ⊢
       omega
     have htb : m.testBit r = decide (m / 2 ^ r = 1) := by
-      rw [Nat.testBit_eq_decide_div_mod_eq]
-      rcases hdiv with h | h <;> simp [h]
-    rw [htb]
+      rw [Nat.testBit_eq_decide_div_mod_eq]; rcases hdiv with h | h <;> simp [h]
     have hdm := Nat.div_add_mod m (2 ^ r)
-    rcases hdiv with h | h
-    · rw [h, mul_zero, zero_add] at hdm
-      rw [h]
-      simp only [Nat.zero_ne_one, decide_false, Bool.false_eq_true, ↓reduceIte, sumTwoPow,
-        List.map_nil, List.sum_nil, zero_add]
-      exact hdm
-    · rw [h, mul_one] at hdm
-      rw [h]
-      simp only [decide_true, ↓reduceIte, sumTwoPow, List.map_cons, List.map_nil,
-        List.sum_cons, List.sum_nil, add_zero]
-      exact hdm
+    rcases hdiv with h | h <;> simpa [htb, h, sumTwoPow] using hdm
 
 theorem pairwise_gt_dyadicExps (r m : ℕ) :
     (dyadicExps r m).Pairwise (· > ·) := by
@@ -762,7 +774,7 @@ theorem countP_range_valid_lt {n : ℕ} {valid : ℕ → Bool}
 
 /-- Construct the canonical `DyadicSpine` for `mStar < mHi ≤ 2 ^ r`. -/
 @[expose] def mkDyadicSpine (r mStar mHi : ℕ) (hm1 : mStar < mHi) (hm2 : mHi ≤ 2 ^ r) :
-    DyadicSpine r mStar mHi := by
+    DyadicSpine r mStar mHi :=
   let exps := dyadicExps r mStar
   let pref : ℕ → ℕ := fun j => sumTwoPow (exps.take j)
   have hsum_all : sumTwoPow exps = mStar := sumTwoPow_dyadicExps r mStar (by omega)
@@ -779,42 +791,35 @@ theorem countP_range_valid_lt {n : ℕ} {valid : ℕ → Bool}
   have hs_le : s ≤ exps.length := by
     simpa only [List.length_range] using
       List.countP_le_length (p := valid) (l := List.range exps.length)
-  refine
-    { len := s
-      exp := fun j => exps[j.val]'(by omega)
-      pref := pref
-      exp_lt := fun j => mem_dyadicExps_lt (List.getElem_mem _)
-      pref_zero := by simp [pref, sumTwoPow]
-      pref_succ := fun j => dyadicExps_pref_succ r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
-      dvd_pref := fun j => dyadicExps_dvd_pref r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
-      mHi_le_sibling := fun j => by
-        have hv := countP_range_valid_lt hvalid_down j.isLt
-        dsimp only [valid] at hv
-        rw [dite_eq_left (by omega : j.val < exps.length), decide_eq_true_eq] at hv
-        exact hv
-      pref_end_le := by
-        have htake : exps = exps.take s ++ exps.drop s := (List.take_append_drop s exps).symm
-        have hsum : mStar = pref s + sumTwoPow (exps.drop s) := by
-          conv_lhs => rw [← hsum_all, htake]
-          rw [sumTwoPow_append]
-        omega
-      pref_end_eq_of_succ := fun hsucc => by
-        have hall_valid : ∀ j ∈ List.range exps.length, valid j = true := by
-          intro j hj
-          rw [List.mem_range] at hj
-          have hlast : valid (exps.length - 1) = true := by
-            dsimp only [valid]
-            rw [dite_eq_left (by omega : exps.length - 1 < exps.length), decide_eq_true_eq]
-            have h1 : exps.length - 1 + 1 = exps.length := by omega
-            rw [h1, show pref exps.length = mStar by simp [pref, hsum_all], hsucc]
-            have : 1 ≤ 2 ^ exps[exps.length - 1]'(by omega) := Nat.one_le_two_pow
-            omega
-          exact hvalid_down j (exps.length - 1) (by omega) hlast
-        have hs_eq : s = exps.length := by
-          have := List.countP_eq_length.mpr hall_valid
-          simpa only [List.length_range] using this
-        rw [hs_eq]
-        simp only [pref, List.take_length, hsum_all] }
+  { len := s
+    exp := fun j => exps[j.val]'(by omega)
+    pref := pref
+    exp_lt := fun j => mem_dyadicExps_lt (List.getElem_mem _)
+    pref_zero := by simp [pref, sumTwoPow]
+    pref_succ := fun j => dyadicExps_pref_succ r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
+    dvd_pref := fun j => dyadicExps_dvd_pref r mStar j.val (lt_of_lt_of_le j.isLt hs_le)
+    mHi_le_sibling := fun j => by
+      have hv := countP_range_valid_lt hvalid_down j.isLt
+      simpa only [valid, show j.val < exps.length by omega, ↓reduceDIte, decide_eq_true_eq] using hv
+    pref_end_le := Nat.le.intro (by
+      rw [← sumTwoPow_append, List.take_append_drop, hsum_all] :
+        pref s + sumTwoPow (exps.drop s) = mStar)
+    pref_end_eq_of_succ := fun hsucc => by
+      have hall_valid : ∀ j ∈ List.range exps.length, valid j = true := by
+        intro j hj
+        rw [List.mem_range] at hj
+        have hlast : valid (exps.length - 1) = true := by
+          dsimp only [valid]
+          rw [dite_eq_left (by omega : exps.length - 1 < exps.length), decide_eq_true_eq]
+          have h1 : exps.length - 1 + 1 = exps.length := by omega
+          rw [h1, show pref exps.length = mStar by simp [pref, hsum_all], hsucc]
+          have : 1 ≤ 2 ^ exps[exps.length - 1]'(by omega) := Nat.one_le_two_pow
+          omega
+        exact hvalid_down j (exps.length - 1) (by omega) hlast
+      have hs_eq : s = exps.length := by
+        simpa only [List.length_range] using List.countP_eq_length.mpr hall_valid
+      rw [hs_eq]
+      simp only [pref, List.take_length, hsum_all] }
 
 /-- Sibling-split expectation along spine block `j`: for any `F` depending on the `j`-th block
 `[pref j, pref (j + 1))` and `H` depending on `[pref (j + 1), mHi)`, the expectation under `T`
@@ -839,8 +844,9 @@ theorem expect_spine_sibling_eq {X : Type} [Fintype X] {bit : X → Bool} (hbit 
     rw [sp.pref_succ j, hd_left]; ring
   have hd_bound : (2 * d + 2) * 2 ^ sp.exp j ≤ 2 ^ r := by
     have h1 := sp.sibling_le_two_pow j hmStar
-    rw [hd_right] at h1
-    linarith
+    rw [hd_right, Nat.add_mul] at h1
+    rw [Nat.add_mul]
+    omega
   have h1 := expect_siblingBlocks_eq T (sp.exp j) (sp.exp_lt j) d hd_bound
     (fun a b => F (fun i => bit (a i)) * H (fun i => bit (b i)))
   refine Eq.trans ?_ h1
@@ -848,12 +854,12 @@ theorem expect_spine_sibling_eq {X : Type} [Fintype X] {bit : X → Bool} (hbit 
   congr 1
   · congr 1; funext i
     have hlt : sp.pref j.val + i.val < 2 ^ r := by
-      have := i.isLt; rw [hd_left]; nlinarith
+      rw [hd_left]; exact two_mul_pow_add_lt hd_bound i.isLt
     simp only [sliceBits, hlt, ↓reduceDIte, projBlocks]
     congr 2; exact Fin.ext (by dsimp only; omega)
   · congr 1; funext i
     have hlt : sp.pref (j.val + 1) + i.val < 2 ^ r := by
-      have := i.isLt; rw [hd_right]; nlinarith
+      rw [hd_right]; exact two_mul_add_one_pow_add_lt hd_bound i.isLt
     simp only [sliceBits, hlt, ↓reduceDIte, projBlocks]
     congr 2; exact Fin.ext (by dsimp only; omega)
 
@@ -890,11 +896,7 @@ theorem stateRun_zero_length {L w : ℕ} (P : ReadOnceProgram L (Fin w) Bool)
     (u : Fin w) (x : BitString L) :
     stateRun P 0 L u x = Regular.detRun P.stepAt 0 x u := by
   unfold stateRun
-  rw [Nat.sub_zero]
-  have hslice : sliceBits x 0 L = x := by
-    funext i
-    simp only [sliceBits, zero_add, i.isLt, ↓reduceDIte]
-  rw [hslice]
+  rw [Nat.sub_zero, sliceBits_zero_self]
 
 theorem stateRun_zero_length_start {L w : ℕ} (P : ReadOnceProgram L (Fin w) Bool)
     (x : BitString L) :
@@ -1020,17 +1022,14 @@ theorem sum_sq_centeredInd {w : ℕ} (hw : 0 < w) (S : Finset (Fin w)) :
 
 theorem sum_sq_centeredInd_le {w : ℕ} (hw : 0 < w) (S : Finset (Fin w)) :
     ∑ u : Fin w, centeredInd S u ^ 2 ≤ (w : ℝ) / 4 := by
-  rw [sum_sq_centeredInd hw S]
-  have hwpos : (0 : ℝ) < w := Nat.cast_pos.mpr hw
-  have hsq : 0 ≤ ((#S : ℝ) - (w : ℝ) / 2) ^ 2 := sq_nonneg _
-  rw [le_div_iff₀ (by norm_num : (0 : ℝ) < 4)]
-  have h1 : 4 * ((#S : ℝ) - (#S : ℝ) ^ 2 / w) ≤ (w : ℝ) := by
-    rw [← mul_le_mul_iff_right₀ hwpos]
-    have h2 : (w : ℝ) * (4 * ((#S : ℝ) - (#S : ℝ) ^ 2 / w)) =
-        4 * (#S : ℝ) * w - 4 * (#S : ℝ) ^ 2 := by field_simp
-    rw [h2]
-    nlinarith
-  linarith
+  rw [sum_sq_centeredInd hw S, le_div_iff₀ (by norm_num : (0 : ℝ) < 4),
+    ← mul_le_mul_iff_right₀ (Nat.cast_pos.mpr hw : (0 : ℝ) < w)]
+  have hsq : 0 ≤ (2 * (#S : ℝ) - w) ^ 2 := sq_nonneg _
+  have hsub : (w : ℝ) * (w : ℝ) - (w : ℝ) * (((#S : ℝ) - (#S : ℝ) ^ 2 / w) * 4) =
+      (2 * (#S : ℝ) - w) ^ 2 := by
+    have hw0 : (w : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hw.ne'
+    field_simp; ring
+  exact sub_nonneg.mp (hsub.symm ▸ hsq)
 
 /-- Evolution of the row-vector distribution `μ_j` along the spine blocks of `sp`. -/
 @[expose] noncomputable def spineDist {X : Type} [Fintype X] (bit : X → Bool)
@@ -1148,13 +1147,9 @@ theorem sum_abs_deltaVal_le {L w : ℕ} {P : ReadOnceProgram L (Fin w) Bool}
       (#A : ℝ) * ((w : ℝ) - #A) := by
   intro A
   have heq : ∑ t : Fin L, ∑ v : Fin w, |deltaVal P t v| = Regular.totalWeight P / 2 := by
-    rw [Regular.totalWeight_eq, sum_div]
-    refine sum_congr rfl fun t _ => ?_
-    rw [sum_div]
-    refine sum_congr rfl fun v _ => ?_
-    rw [deltaVal, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-  rw [heq]
-  linarith [Regular.totalWeight_le_two_mul_card hreg]
+    sum_ring [Regular.totalWeight_eq, deltaVal, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+  rw [heq, div_le_iff₀ (by norm_num : (0 : ℝ) < 2), mul_comm _ (2 : ℝ), ← mul_assoc]
+  exact Regular.totalWeight_le_two_mul_card hreg
 
 /-! ### Spine Replacement implies decoupling and two-sided PRG fooling -/
 
@@ -1296,18 +1291,8 @@ theorem stateRun_padProgram {n L w : ℕ} (P : ReadOnceProgram n (Fin w) Bool)
       rw [dite_eq_left hcond]
       have hidx : (⟨a + k - a, hcond.2⟩ : Fin n) = ⟨k, by omega⟩ := Fin.ext (by dsimp only; omega)
       rw [hidx]
-      have hsnoc : List.ofFn (sliceBits x a (k + 1)) =
-          List.ofFn (sliceBits x a k) ++ [x ⟨a + k, by omega⟩] := by
-        refine List.ext_getElem (by simp) fun i hi _ => ?_
-        simp only [List.length_ofFn] at hi
-        by_cases hik : i < k
-        · rw [List.getElem_append_left (by simp [hik]), List.getElem_ofFn, List.getElem_ofFn]
-          simp only [sliceBits, show a + i < L by omega, ↓reduceDIte]
-        · have heq : i = k := by omega
-          subst heq
-          rw [List.getElem_append_right (by simp), List.getElem_singleton, List.getElem_ofFn]
-          simp only [sliceBits, show a + i < L by omega, ↓reduceDIte]
-      rw [Regular.detRun_eq_foldlIdx, Regular.detRun_eq_foldlIdx, hsnoc, List.foldlIdx_append,
+      rw [Regular.detRun_eq_foldlIdx, Regular.detRun_eq_foldlIdx,
+        ofFn_sliceBits_succ x a k (by omega), List.foldlIdx_append,
         List.length_ofFn, Nat.zero_add, List.foldlIdx_cons, List.foldlIdx_nil,
         ReadOnceProgram.stepAt, dite_eq_left (by omega)]
   have hpost : ∀ (k : ℕ) (hk : a + n ≤ k) (hkL : k ≤ L) (z : Fin w),

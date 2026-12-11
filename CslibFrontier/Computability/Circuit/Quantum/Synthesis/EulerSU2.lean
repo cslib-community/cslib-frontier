@@ -384,45 +384,52 @@ private lemma pauliDot_mul_self (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 
       Bool.not_false, Bool.not_true, mul_zero, mul_one, zero_add, add_zero, mul_neg]
     linear_combination hnC - (n 1 : ℂ) ^ 2 * Complex.I_sq
 
+private theorem rotAxis_mem_unitaryGroup (n : Fin 3 → ℝ)
+    (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1) (θ : ℝ) :
+    ((Real.cos (θ / 2) : ℂ) • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) -
+        (Complex.I * (Real.sin (θ / 2) : ℂ)) • pauliDot n) ∈
+      Matrix.unitaryGroup (Fin 1 → Bool) ℂ := by
+  rw [Matrix.mem_unitaryGroup_iff]
+  set c : ℂ := (Real.cos (θ / 2) : ℂ)
+  set s : ℂ := (Real.sin (θ / 2) : ℂ)
+  set P := pauliDot n
+  have hPstar : star P = P := pauliDot_isHermitian n
+  have hP2 : P * P = 1 := pauliDot_mul_self n hn
+  have hcs : c ^ 2 + s ^ 2 = 1 := by
+    dsimp only [c, s]
+    exact_mod_cast Real.cos_sq_add_sin_sq (θ / 2)
+  have hstar_def :
+      star (c • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - (Complex.I * s) • P) =
+        c • 1 + (Complex.I * s) • P := by
+    dsimp only [c, s]
+    simp only [star_sub, star_smul, star_one, hPstar, star_mul, Complex.star_def,
+      Complex.conj_ofReal, Complex.conj_I, neg_mul, neg_smul, sub_neg_eq_add,
+      mul_comm (Real.sin (θ / 2) : ℂ)]
+  rw [hstar_def]
+  calc
+    (c • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - (Complex.I * s) • P) *
+        (c • 1 + (Complex.I * s) • P)
+        = (c ^ 2) • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) +
+            (c * (Complex.I * s)) • P - ((Complex.I * s) * c) • P -
+            ((Complex.I * s) * (Complex.I * s)) • (P * P) := by
+          simp only [sub_mul, mul_add, Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul,
+            Matrix.mul_one, smul_smul, sq]
+          module
+    _ = (c ^ 2 + s ^ 2) • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
+          rw [hP2]
+          have hcancel : c * (Complex.I * s) = (Complex.I * s) * c := by ring
+          have hI : -((Complex.I * s) * (Complex.I * s)) = s ^ 2 := by
+            linear_combination -(s ^ 2) * Complex.I_sq
+          rw [hcancel, add_sub_cancel_right, sub_eq_add_neg, ← neg_smul, hI, ← add_smul]
+    _ = 1 := by rw [hcs, one_smul]
+
 /-- The single-qubit rotation `R_n(θ) = cos(θ/2) I - i sin(θ/2) (n · σ)` about a unit axis
 `n ∈ S² ⊂ ℝ³`. -/
 noncomputable def rotAxis (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1) (θ : ℝ) :
     Gate 1 :=
   ⟨(Real.cos (θ / 2) : ℂ) • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) -
-      (Complex.I * (Real.sin (θ / 2) : ℂ)) • pauliDot n, by
-    rw [Matrix.mem_unitaryGroup_iff]
-    set c : ℂ := (Real.cos (θ / 2) : ℂ)
-    set s : ℂ := (Real.sin (θ / 2) : ℂ)
-    set P := pauliDot n
-    have hPstar : star P = P := pauliDot_isHermitian n
-    have hP2 : P * P = 1 := pauliDot_mul_self n hn
-    have hcs : c ^ 2 + s ^ 2 = 1 := by
-      dsimp only [c, s]
-      exact_mod_cast Real.cos_sq_add_sin_sq (θ / 2)
-    have hstar_def :
-        star (c • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - (Complex.I * s) • P) =
-          c • 1 + (Complex.I * s) • P := by
-      dsimp only [c, s]
-      simp only [star_sub, star_smul, star_one, hPstar, star_mul, Complex.star_def,
-        Complex.conj_ofReal, Complex.conj_I, neg_mul, neg_smul, sub_neg_eq_add,
-        mul_comm (Real.sin (θ / 2) : ℂ)]
-    rw [hstar_def]
-    calc
-      (c • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - (Complex.I * s) • P) *
-          (c • 1 + (Complex.I * s) • P)
-          = (c ^ 2) • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) +
-              (c * (Complex.I * s)) • P - ((Complex.I * s) * c) • P -
-              ((Complex.I * s) * (Complex.I * s)) • (P * P) := by
-            simp only [sub_mul, mul_add, Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul,
-              Matrix.mul_one, smul_smul, sq]
-            module
-      _ = (c ^ 2 + s ^ 2) • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
-            rw [hP2]
-            have hcancel : c * (Complex.I * s) = (Complex.I * s) * c := by ring
-            have hI : -((Complex.I * s) * (Complex.I * s)) = s ^ 2 := by
-              linear_combination -(s ^ 2) * Complex.I_sq
-            rw [hcancel, add_sub_cancel_right, sub_eq_add_neg, ← neg_smul, hI, ← add_smul]
-      _ = 1 := by rw [hcs, one_smul]⟩
+      (Complex.I * (Real.sin (θ / 2) : ℂ)) • pauliDot n,
+    rotAxis_mem_unitaryGroup n hn θ⟩
 
 theorem rotAxis_coe (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1) (θ : ℝ) :
     (rotAxis n hn θ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =

@@ -9,13 +9,15 @@ module
 
 public import CslibFrontier.Probability.Resilience
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.CoalitionalInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
 import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Bribing monotone elections
@@ -85,12 +87,6 @@ Every theorem takes `hf : Monotone f`, and all but the one-bribe step take
   `coalitionInfluence (Probability.PMF.uniformOfFintype (ι → Bool)) J f` (from
   `CslibFrontier.Probability.Resilience`) is at least `1 - ε`. The directed influences it adds up
   are in `CslibFrontier.Foundations.BooleanAnalysis.CoalitionalInfluence`.
-
-The checked client
-[CslibFrontierTests/BooleanAnalysisBribery.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisBribery.lean)
-applies every theorem to the conjunction of two voters `threshold 2 2` and the majority of three
-voters, and checks for each bribed set or coalition that the empty set fails, so the set provided
-is nonempty.
 
 ## References
 
@@ -181,12 +177,11 @@ theorem exists_card_le_and_le_expect_signVal_piecewise_false {f : (ι → Bool) 
       replace haJ := not_le.1 haJ
       obtain ⟨i, hi⟩ := exists_add_le_expect_signVal_piecewise_insert hf J
       have hci : c ≤ (1 - m J ^ 2) * log n / (4 * n) := by
-        have hmsq : m J ^ 2 ≤ a ^ 2 := by nlinarith [mul_nonneg (k.cast_nonneg (α := ℝ)) hc.le]
+        have hmsq : m J ^ 2 ≤ a ^ 2 := by nlinarith [show (0 : ℝ) ≤ k * c by positivity]
         simp only [c]
         gcongr
       refine ⟨insert i J, (card_insert_le i J).trans (by omega), Or.inr ?_⟩
-      push_cast
-      linarith
+      cast_linarith
   obtain ⟨J, hJ, hJm⟩ := hstep ⌈2 * a / c⌉₊
   have hk : 2 * a ≤ ⌈2 * a / c⌉₊ * c := by
     rw [← div_le_iff₀ hc]
@@ -260,11 +255,8 @@ private theorem exists_card_le_and_nonneg_of_step {m : Finset ι → ℝ} {c δ 
       nlinarith [mul_le_mul_of_nonneg_left hlogc hlogδ]
     linarith
   · have hpow : 2 / δ ≤ (1 + c) ^ k := by
-      rw [← exp_log (show 0 < 2 / δ by positivity), ← exp_log (show 0 < (1 + c) by linarith),
-        ← exp_natCast_mul]
-      refine exp_le_exp.2 ?_
-      rw [← div_le_iff₀ hlc]
-      exact Nat.le_ceil _
+      have hceil : log (2 / δ) ≤ k * log (1 + c) := (div_le_iff₀ hlc).mp (Nat.le_ceil _)
+      real_log [hceil]
     have : 1 ≤ (1 + c) ^ k * (1 + m ∅) := by
       calc (1 : ℝ) = 2 / δ * (δ / 2) := by field_simp
         _ ≤ _ := by gcongr
@@ -296,15 +288,10 @@ private theorem exists_card_le_and_one_sub_le_of_step {m : Finset ι → ℝ} {c
           _ = _ := by ring
   set k := ⌈log (1 / ε) / c⌉₊
   obtain ⟨J, hJ, -, hJm⟩ := hB k
-  have hpow : (1 - c) ^ k ≤ ε := by
-    calc (1 - c) ^ k ≤ exp (-c) ^ k :=
-          pow_le_pow_left₀ (by linarith) (by linarith [add_one_le_exp (-c)]) k
-      _ = exp (-(c * k)) := by rw [← exp_natCast_mul]; ring_nf
-      _ ≤ exp (-log (1 / ε)) := by
-          refine exp_le_exp.2 (neg_le_neg ?_)
-          rw [mul_comm, ← div_le_iff₀ hc]
-          exact Nat.le_ceil _
-      _ = ε := by rw [one_div, log_inv, neg_neg, exp_log hε]
+  have hpow : (1 - c) ^ k ≤ ε :=
+    (Real.one_sub_pow_le_exp (by linarith) (c := log (1 / ε)) (by
+      rw [← div_le_iff₀ hc]; exact Nat.le_ceil _)).trans
+      (by simpa only [div_one] using Real.exp_neg_le_div_of_log one_pos hε le_rfl)
   have hlogε : 0 ≤ log (1 / ε) := log_nonneg (by rw [le_div_iff₀ hε]; linarith)
   refine ⟨J, ?_, by linarith⟩
   calc (#J : ℝ) ≤ #J₀ + k := by exact_mod_cast hJ
@@ -346,10 +333,7 @@ theorem exists_card_le_and_one_sub_le_expect_signVal_piecewise_false {f : (ι �
     hε hε1 hJA0
   refine ⟨J, ?_, hJm⟩
   have hlogε : 0 ≤ log (1 / ε) := log_nonneg (by rw [le_div_iff₀ hε]; linarith)
-  have hsplit : log (2 / (ε * δ)) = log (2 / δ) + log (1 / ε) := by
-    rw [← log_mul (by positivity) (by positivity)]
-    congr 1
-    field_simp
+  have hsplit : log (2 / (ε * δ)) = log (2 / δ) + log (1 / ε) := by real_log
   calc (#J : ℝ) ≤ 2 * log (2 / δ) / c + 1 + (log (1 / ε) / c + 1) := by linarith
     _ ≤ 2 * log (2 / (ε * δ)) / c + 2 := by
         rw [hsplit, mul_add, add_div, mul_div_assoc 2 (log (1 / ε))]
@@ -402,8 +386,7 @@ theorem exists_card_le_and_one_sub_le_coalitionInfluence {f : (ι → Bool) → 
   refine ⟨J₁ ∪ J₂, ?_, ?_⟩
   · have h2 : 16 * (Fintype.card ι : ℝ) * log (2 / (ε * δ)) / log (Fintype.card ι) =
         2 * (8 * Fintype.card ι * log (2 / (ε * δ)) / log (Fintype.card ι)) := by ring
-    calc (#(J₁ ∪ J₂) : ℝ) ≤ #J₁ + #J₂ := by exact_mod_cast card_union_le J₁ J₂
-      _ ≤ _ := by linarith
+    cast_linarith [card_union_le J₁ J₂]
   have hfalse (b : Bool) : (if b = false then (1 : ℝ) else 0) = (1 + signVal b) / 2 := by
     cases b <;> norm_num
   have htrue (b : Bool) : (if b = true then (1 : ℝ) else 0) = (1 - signVal b) / 2 := by

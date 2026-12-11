@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -852,9 +853,7 @@ private theorem hammingDist_rsOuter_ge (t m_X : ℕ) {x y : BitString m_X} (hxy 
     apply hxy (rsCoeffs_injective t m_X (funext fun r => ?_))
     have hc := congrArg (fun p => p.coeff r.val) heq
     rwa [hcoeff x r.val, hcoeff y r.val, dite_eq_left r.isLt, dite_eq_left r.isLt] at hc
-  have hdeg (z : BitString m_X) : (mkPoly z).natDegree ≤ rsCoeffCount t m_X - 1 :=
-    (Polynomial.natDegree_sum_le _ _).trans <| Finset.sup_le fun r _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (by omega)
+  have hdeg (z : BitString m_X) : (mkPoly z).natDegree ≤ rsCoeffCount t m_X - 1 := by nat_degree
   have heval (z : BitString m_X) (a : TrinomialField t) :
       (mkPoly z).eval a = polynomialHash (rsCoeffs t m_X z) a := by
     rw [← Polynomial.coe_evalRingHom, map_sum]; simp [polynomialHash]

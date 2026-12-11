@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Cubic
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Sample
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
@@ -121,7 +122,6 @@ theorem exists_parameters {ξ : ℝ} (hξ : 0 < ξ) :
   set M : ℕ := ⌈40 / ξ⌉₊ + 1 with hMdef
   have hMpos : 0 < M := Nat.succ_pos _
   have hMR : 40 / ξ ≤ M := (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ _)
-  have hMposR : (0 : ℝ) < M := by exact_mod_cast hMpos
   have hc_lo : (3 / 32 : ℝ) ≤ switchedCoefficient := by
     have hcos_gt : (5 / 6 : ℝ) ≤ cos (1 / 2) := by
       have := (abs_le.mp (Real.cos_bound (x := (1 / 2 : ℝ)) (by norm_num))).1
@@ -142,7 +142,7 @@ theorem exists_parameters {ξ : ℝ} (hξ : 0 < ξ) :
     (le_sqrt (by norm_num) (by positivity)).mpr (by nlinarith [two_le_pi])
   have hgrid : ((10 : ℝ) / M) / √(2 * π) ≤ ξ / 4 := by
     refine (div_le_self (by positivity) (by linarith)).trans ?_
-    rw [div_le_iff₀ hMposR]
+    rw [div_le_iff₀ (by cast_linarith)]
     linarith [(div_le_iff₀ hξ).mp hMR]
   refine max_le ?_ (by linarith)
   norm_num
@@ -213,8 +213,7 @@ theorem exists_width_le_switchedCoefficient {ξ : ℝ} (hξ : 0 < ξ) :
   obtain ⟨σ, hσ⟩ := exists_width_le_of_intervals G h3 Tend
     (fun v => sH (e v)) (fun v => eH (e v)) hsV heV hedgeV hbagV
   refine ⟨σ, ?_⟩
-  have hσR : (G.width σ : ℝ) ≤ (w : ℝ) + 3 := by exact_mod_cast (hσ : G.width σ ≤ w + 3)
-  calc (G.width σ : ℝ) ≤ B + ε * n := by linarith
+  calc (G.width σ : ℝ) ≤ B + ε * n := by cast_linarith
     _ = (switchedBound ρ T ε M + ε) * n := by rw [add_mul]
     _ ≤ (switchedCoefficient + ξ) * n := by gcongr
 

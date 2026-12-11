@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
@@ -97,19 +98,12 @@ private theorem succProbability_decryptionErrorGame_zero_of_correct {MPK MSK ID 
     [DecidableEq M] {E : IBE MPK MSK ID SK M C} (hcorr : E.Correct)
     (A : MPK → ProbComp (ID × M)) :
     Game.succProbability (E.decryptionErrorGame A) = 0 := by
-  have heq : E.decryptionErrorGame A = PMF.pure false := by
-    unfold decryptionErrorGame
-    rw [ProbComp.eval_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
-    rw [ProbComp.eval_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun p _ => ?_
-    rw [ProbComp.eval_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun sk hsk => ?_
-    rw [ProbComp.eval_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
-    simp [ProbComp.eval_pure, hcorr keys hkeys p.1 p.2 sk hsk ct hct]
-  rw [heq]
-  simp [Game.succProbability]
+  simp only [decryptionErrorGame, ProbComp.eval_bind, ProbComp.eval_pure]
+  exact Game.succProbability_bind_eq_of_support _ fun keys hkeys =>
+    Game.succProbability_bind_eq_of_support _ fun p _ =>
+      Game.succProbability_bind_eq_of_support _ fun sk hsk =>
+        Game.succProbability_bind_eq_of_support _ fun ct hct =>
+          Game.succProbability_eq_zero_iff.mpr (by simp [hcorr keys hkeys p.1 p.2 sk hsk ct hct])
 
 /-- Exact game characterization of `IBE.Correct`: a typed `IBE` scheme is correct iff every
 `mpk`-aware selector achieves `0` success probability in `decryptionErrorGame`. -/
@@ -123,12 +117,7 @@ theorem correct_iff_forall_succProbability_decryptionErrorGame_zero {MPK MSK ID 
       unfold decryptionErrorGame
       simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
       exact ⟨keys, hkeys, sk, hsk, ct, hct, by simp [hne]⟩
-    have hzero := h (fun _ => pure (id, m))
-    have htop : (E.decryptionErrorGame (fun _ => pure (id, m))) true ≠ ⊤ := PMF.apply_ne_top _ _
-    have hzero' : (E.decryptionErrorGame (fun _ => pure (id, m))) true = 0 := by
-      have hcoe := congrArg (fun x : ℝ≥0 => (x : ENNReal)) hzero
-      rwa [Game.succProbability, ENNReal.coe_toNNReal htop, ENNReal.coe_zero] at hcoe
-    exact hmem hzero'⟩
+    exact hmem ((Game.succProbability_eq_iff_apply_true_eq.mp (h _)).trans ENNReal.coe_zero)⟩
 
 /-- Typed `IBE` family correctness expressed as an unconditional `0`-error `Game.SuccWithin` bound
 over arbitrary resource classes `{Within}` and `mpk`-aware selectors. -/
@@ -224,8 +213,7 @@ theorem advantage_idRevealPrivateAdv {Msg : Type}
     cases bit
     · simp [h0 keys hkeys ct hct]
     · simp [h1 keys hkeys ct hct]
-  rw [heq false, heq true]
-  simp [Game.advantage_pure_false_left, Game.succProbability]
+  rw [heq false, heq true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Asymptotic refutation of `IBEPrivateOn` whenever `pred` separates `(id₀ n, m₀ n)` from
 `(id₁ n, m₁ n)` at infinitely many security parameters `n`. -/
@@ -494,8 +482,7 @@ theorem advantage_privateIBEGameOn_aliasKeyQuery_eq_one {Msg : Type}
         cases bit
         · simp [hne.symm, h0 keys hkeys sk hsk ct hct]
         · simp [hne.symm, h1 keys hkeys sk hsk ct hct]
-  rw [heq false, heq true]
-  simp [Game.advantage_pure_false_left, Game.succProbability]
+  rw [heq false, heq true, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Asymptotic refutation of `IBESemanticOn` (and hence `IBEPrivateOn`) whenever an alias word
 `queryId n ≠ targetId n` yields a key distinguishing `m₀ n` from `m₁ n` at infinitely many `n`. -/

@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision.HozaSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Same-input seed scheduler
@@ -150,20 +149,9 @@ theorem enter_budget {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ}
       encSeedSchedulerFrame S)
     (hentry : ComputableInSpace (fun a => start a (current a).request) enc encScan S) :
     ComputableInSpace (fun a => enter (start a) (current a)) enc (encState encScan) S := by
-  let scanState := encProd encSeedSchedulerFrame encScan
-  let live := encSum encSeedSchedulerFrame scanState
-  let terminal := encSilentOption (encSilentOption encAnswer)
-  have hscan := budget_comp_linear (of_inO (ComputableInO.inr encSeedSchedulerFrame scanState))
-    (budget_prod hframe hentry)
-  have hskip := budget_comp_linear
-    (of_inO (ComputableInO.inl encSeedSchedulerFrame scanState)) hframe
-  have hlive := budget_ite (SeedSchedulerFrame.needsScan_budget hframe) hscan hskip
-  exact (budget_comp_linear (of_inO (ComputableInO.inl live terminal)) hlive).of_enc_eq fun a => by
-    change encState encScan (enter (start a) (current a)) = encState encScan
-      (.inl (if (current a).needsScan then .inr (current a, start a (current a).request)
-        else .inl (current a)))
-    unfold enter
-    split <;> rfl
+  have := SeedSchedulerFrame.needsScan_budget hframe
+  unfold encState
+  space [enter]
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace in
 /-- Enter a skipped root or an active scan within space linear in the encoded frame. -/
@@ -172,9 +160,9 @@ theorem enter_inSpace {σ : Type} (encScan : σ ↪ List Bool) (start : SeedScan
       (fun r => (encSeedScanRequest r).length)) :
     ComputableInSpace (enter start) encSeedSchedulerFrame (encState encScan)
       (fun f => (encSeedSchedulerFrame f).length) := by
-  have hframe := budget_id (enc := encSeedSchedulerFrame) (.refl _)
-  exact enter_budget encScan (fun _ => start) hframe
-    (budget_comp_linear hstart (encSeedSchedulerFrame_request_budget hframe))
+  exact enter_budget encScan (fun _ => start) (by space) (by space)
+
+attribute [local fun_prop] SeedSchedulerFrame.needsScan_budget
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace in
 /-- Initialize the scheduler within the budget of the setup and context producers.
@@ -189,20 +177,15 @@ theorem init_withContext_budget {α κ σ : Type} {enc : α ↪ List Bool} {S : 
     (hcontext : ComputableInSpace context enc encContext S) :
     ComputableInSpace (fun a => (machine (setup a) scan (fun r => start (r, context a))
       verdict).init) enc (encState encScan) S := by
-  have hzero := budget_const (encIn := enc) (Bs := S) (encB := encNat) 0
-  have hcandidate := seedSchedulerCandidate_budget hsetup hzero
-  have hframe := snd encContext encSeedSchedulerFrame
-  have hreadContext := fst encContext encSeedSchedulerFrame
-  have hrequest := encSeedSchedulerFrame_request_budget hframe
-  have henter := enter_budget encScan (fun p r => start (r, p.1)) hframe
-    (budget_comp_linear hstart (budget_prod hrequest hreadContext))
-  have hexhaust :=
-    budget_const (encIn := encContext) (Bs := fun a => (encContext a).length)
-      (encB := encState encScan) (.inr (some none))
-  exact (budget_comp_linear (optionElimSnd hexhaust henter)
-    (budget_prod hcontext hcandidate)).of_enc_eq fun a => by
-      unfold machine
-      cases seedSchedulerCandidate (setup a) 0 <;> rfl
+  have hstep : ComputableInSpace
+      (fun p : κ × Option SeedSchedulerFrame =>
+        p.2.elim (.inr (some none)) (enter fun r => start (r, p.1)))
+      (encProd encContext (encSilentOption encSeedSchedulerFrame)) (encState encScan)
+      (fun p => (encProd encContext (encSilentOption encSeedSchedulerFrame) p).length) := by
+    space [enter, encState]
+  dsimp only [machine]
+  exact budget_comp_linear hstep
+    (budget_prod hcontext (seedSchedulerCandidate_budget hsetup (budget_const 0)))
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace in
 /-- Construct the scheduler's initial state under the setup producer's workspace budget. -/
@@ -215,7 +198,7 @@ theorem init_budget {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     ComputableInSpace (fun a => (machine (setup a) scan start verdict).init)
       enc (encState encScan) S :=
   init_withContext_budget encUnit encScan scan (fun p => start p.1) verdict
-    (budget_comp_linear hstart (fst encSeedScanRequest encUnit)) hsetup (budget_const ())
+    (by space) hsetup (budget_const ())
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace in
 private theorem resume_withContext_inSpace {κ σ : Type}
@@ -227,42 +210,25 @@ private theorem resume_withContext_inSpace {κ σ : Type}
     let E := encProd encContext (encProd encSeedSchedulerFrame V)
     ComputableInSpace (fun p => resume (fun r => start (r, p.1)) p.2.1 p.2.2)
       E (encState encScan) (fun p => (E p).length) := by
-  intro V E
-  let F := encSeedSchedulerFrame
-  let R := encState encScan
-  let live := encSum F (encProd F encScan)
-  let terminal := encSilentOption (encSilentOption encAnswer)
-  let saved := encProd encContext F
-  have hcontinueInput := fst saved F
-  have hcontinueFrame := snd saved F
-  have hcontinueContext := fst' hcontinueInput
-  have hcontinue := enter_budget encScan (fun p r => start (r, p.1.1)) hcontinueFrame
-    (budget_comp_linear hstart
-      (budget_prod (encSeedSchedulerFrame_request_budget hcontinueFrame) hcontinueContext))
-  have hframeWithBit := snd' (fst saved encBool)
-  have hrank := encSeedScanRequest_seed_budget (encSeedSchedulerFrame_request_budget hframeWithBit)
-  have hresult := encAnswer_mk_budget hrank (snd saved encBool)
-  have hnoAnswer :=
-    budget_const (Bs := fun a => (saved a).length) (encIn := saved)
-      (encB := encSilentOption encAnswer)
-      none
-  have hanswer := optionElimSnd hnoAnswer (budget_optionSome hresult)
-  have hfinish := budget_comp_linear (of_inO (ComputableInO.inr live terminal))
-    (budget_optionSome hanswer)
-  have hreject :=
-    budget_const (Bs := fun a => (saved a).length) (encIn := saved) (encB := R) (.inr none)
-  have hdispatch := optionElimSnd hreject (sumElimSnd hcontinue hfinish)
-  have hinner := snd encContext (encProd F V)
-  have hsaved := budget_prod (fst encContext (encProd F V)) (fst' hinner)
-  have hinput := budget_prod hsaved (budget_comp_linear seedSchedulerStep_inSpace hinner)
-  exact (budget_comp_linear hdispatch hinput).of_enc_eq fun p => by
-    unfold resume
-    cases seedSchedulerStep p.2.1 p.2.2 with
-    | none => rfl
-    | some result =>
-      cases result with
-      | inl next => rfl
-      | inr answer => cases answer <;> rfl
+  have := seedSchedulerStep_inSpace
+  space [resume, enter, Option.map, encState]
+
+open _root_.Turing.MultiTapeTM.ComputableInSpace in
+@[local fun_prop]
+private theorem resume_withContext_budget {α κ σ : Type} {enc : α ↪ List Bool} {S : α → ℕ}
+    {encContext : κ ↪ List Bool} {encScan : σ ↪ List Bool}
+    {start : SeedScanRequest × κ → σ}
+    (hstart : ComputableInSpace start (encProd encSeedScanRequest encContext) encScan
+      (fun p => (encProd encSeedScanRequest encContext p).length))
+    {context : α → κ} {frame : α → SeedSchedulerFrame} {verdict : α → Option ControllerVerdict}
+    (hctx : ComputableInSpace context enc encContext S)
+    (hf : ComputableInSpace frame enc encSeedSchedulerFrame S)
+    (hv : ComputableInSpace verdict enc
+      (encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict) S) :
+    ComputableInSpace (fun a => resume (fun r => start (r, context a)) (frame a) (verdict a))
+      enc (encState encScan) S :=
+  budget_comp_linear (resume_withContext_inSpace encContext encScan start hstart)
+    (f := fun a => (context a, frame a, verdict a)) (by space)
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace in
 /-- Resume the scheduler in workspace linear in the paired frame and optional verdict.
@@ -273,11 +239,10 @@ theorem resume_inSpace {σ : Type} (encScan : σ ↪ List Bool) (start : SeedSca
     let E := encProd encSeedSchedulerFrame
       (encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
     ComputableInSpace (fun p => resume start p.1 p.2) E (encState encScan)
-      (fun p => (E p).length) := by
-  intro E
-  exact budget_comp_linear (resume_withContext_inSpace encUnit encScan (fun p => start p.1)
-    (budget_comp_linear hstart (fst encSeedScanRequest encUnit)))
-    (budget_prod (budget_const ()) (budget_id (.refl _)))
+      (fun p => (E p).length) :=
+  (resume_withContext_budget (encContext := encUnit) (encScan := encScan)
+    (start := fun p => start p.1) (by space) (budget_const ()) (by space) (by space)).of_enc_eq
+    fun ⟨_, _⟩ => rfl
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace in
 /-- Query, read the phase tag or terminal reply, and test acceptance in space linear in
@@ -294,19 +259,13 @@ theorem observations_inSpace {σ : Type} (encScan : σ ↪ List Bool) (setup : S
         (fun s => (E s).length) ∧
       ComputableInSpace M.accept E encBool (fun s => (E s).length) := by
   intro E M
-  have hqueryMachine : ComputableInSpace M.query E encNat (fun s => (E s).length) :=
-    (sumElim (sumElim (budget_const 0)
-      (budget_comp_linear hquery (snd encSeedSchedulerFrame encScan)))
-      (budget_const 0)).of_enc_eq fun | .inl (.inl _) | .inl (.inr _) | .inr _ => rfl
-  have hhalt : ComputableInSpace M.halted E encBool (fun s => (E s).length) :=
-    (sumElim (budget_const false) (budget_const true)).of_enc_eq fun | .inl _ | .inr _ => rfl
-  have hreply : ComputableInSpace reply E (encSilentOption (encSilentOption encAnswer))
-      (fun s => (E s).length) :=
-    (sumElim (budget_const none) (budget_id (.refl _))).of_enc_eq fun | .inl _ | .inr _ => rfl
-  have hanswer := encAnswer_reachable_budget (budget_id (enc := encAnswer) (.refl _))
-  have haccept := budget_comp_linear (optionElim false (optionElim false hanswer)) hreply
-  exact ⟨hqueryMachine, hhalt, hreply, haccept.of_enc_eq fun
-    | .inl _ | .inr none | .inr (some none) | .inr (some (some _)) => rfl⟩
+  have : ComputableInSpace (fun s => (reply s).join.map Answer.reachable) E
+      (encSilentOption encBool) (fun s => (E s).length) := by
+    dsimp only [E]
+    space [reply, Option.join, Option.bind, Option.map, encState]
+  dsimp only [E, M]
+  exact ⟨by space [machine, encState], by space [machine, encState],
+    by space [reply, encState], by space [machine]⟩
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace NondeterministicQueryMachine in
 /-- A scheduler step uses linear workspace in its encoded state, callback context, and selector.
@@ -327,45 +286,9 @@ theorem next_withContext_inSpace {κ σ : Type} (encContext : κ ↪ List Bool)
     ComputableInSpace (fun (state, context, input) =>
       (machine setup scan (fun r => start (r, context)) verdict).next (state, input))
       P E (fun p => (P p).length) := by
-  let F := encSeedSchedulerFrame
-  let A := encProd F encScan
-  let L := encSum F A
-  let T := encSilentOption (encSilentOption encAnswer)
-  let E := encState encScan
-  let V := encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
-  let C := encProd encContext encReadChoice
-  have hresume := resume_withContext_inSpace encContext encScan start hstart
-  have hskipFrame := fst F C
-  have hskipContext := fst' (snd F C)
-  have hskipChoice := snd' (snd' (snd F C))
-  have hskipReject :=
-    budget_const (Bs := fun a => (encProd F C a).length) (encIn := encProd F C) (encB := E)
-      (.inr none)
-  have hnoVerdict :=
-    budget_const (Bs := fun a => (encProd F C a).length) (encIn := encProd F C) (encB := V) none
-  have hskip := budget_ite hskipChoice hskipReject
-    (budget_comp_linear hresume (budget_prod hskipContext (budget_prod hskipFrame hnoVerdict)))
-  have hactive := fst A C
-  have hcontext := fst' (snd A C)
-  have hread := snd' (snd A C)
-  have hsuspended := fst' hactive
-  have hscan := snd' hactive
-  have hreturned := budget_prod hsuspended (budget_comp_linear hverdict hscan)
-  have hreturn := budget_comp_linear hresume (budget_prod hcontext hreturned)
-  have hscanReject :=
-    budget_const (Bs := fun a => (encProd A C a).length) (encIn := encProd A C) (encB := E)
-      (.inr none)
-  have hliveState := budget_prod hsuspended (budget_comp_linear hnext (budget_prod hscan hread))
-  have hlive := budget_comp_linear (of_inO (ComputableInO.inl L T))
-    (budget_comp_linear (of_inO (ComputableInO.inr F A)) hliveState)
-  have hrun := budget_ite (budget_comp_linear hhalt hscan)
-    (budget_ite (snd' hread) hscanReject hreturn) hlive
-  have hfinished := budget_comp_linear (of_inO (ComputableInO.inr L T)) (fst T C)
-  refine (sumElimFst (sumElimFst hskip hrun) hfinished).of_enc_eq ?_
-  rintro ⟨(f | ⟨f, s⟩) | result, context, read, bit⟩
-  · cases bit <;> rfl
-  · cases scan.halted s <;> cases bit <;> rfl
-  · rfl
+  intro E P
+  dsimp only [E, P]
+  space [machine, encState]
 
 open _root_.Turing.MultiTapeTM.ComputableInSpace NondeterministicQueryMachine in
 /-- Forward a live scanner transition or resume its caller, using workspace linear in the
@@ -385,12 +308,12 @@ theorem next_inSpace {σ : Type} (encScan : σ ↪ List Bool) (setup : SeedSearc
     let P := encProd E encReadChoice
     ComputableInSpace (machine setup scan start verdict).next P E (fun p => (P p).length) := by
   intro E P
-  have hstep := next_withContext_inSpace encUnit encScan setup scan (fun p => start p.1) verdict
-    (budget_comp_linear hstart (fst encSeedScanRequest encUnit)) hhalt hverdict hnext
-  have hunit := budget_const (Bs := fun a => (P a).length) (encIn := P) (encB := encUnit) ()
-  exact (budget_comp_linear hstep
-    (budget_prod (fst E encReadChoice) (budget_prod hunit (snd E encReadChoice)))).of_enc_eq
-      fun ⟨_, _⟩ => rfl
+  exact (budget_comp_linear
+    (next_withContext_inSpace encUnit encScan setup scan (fun p => start p.1) verdict
+      (by space) hhalt hverdict hnext)
+    (by space : ComputableInSpace (fun p => (p.1, (), p.2)) P
+      (encProd E (encProd encUnit encReadChoice)) (fun p => (P p).length))).of_enc_eq
+    fun ⟨_, _⟩ => rfl
 
 /-- The live callback sees the original query answer and selector, and its caller frame
 is unchanged by the step. -/
@@ -689,15 +612,13 @@ theorem length_run_le {σ : Type} (setup : SeedSearchSetup)
     | inl f =>
       obtain ⟨hf, hs⟩ := hrun
       have hframe := frameLength hf hs
-      simp only [encState, encSum_inl, List.length_cons]
-      omega
+      enc_len [encState]
     | inr active =>
       obtain ⟨f, s⟩ := active
       obtain ⟨hf, hs, hneeds, choices, rfl⟩ := hrun
       have hframe := frameLength hf hs
       have hcallback := hscan f hs hf hneeds choices
-      simp only [encState, encSum_inl, encSum_inr, List.length_cons, length_encProd]
-      omega
+      enc_len [encState]
   | inr result =>
     rcases result with _ | (_ | answer)
     · simp [encState]
@@ -707,9 +628,7 @@ theorem length_run_le {σ : Type} (setup : SeedSearchSetup)
         ((encSeedSearchSize_seedLimit_length_le setup.parameters.search).trans
           ((encSeedSearchParameters_search_length_le setup.parameters).trans
             (encSeedSearchSetup_parameters_length_le setup)))
-      simp only [encState, encSum_inr, encSilentOption_some, encAnswer_apply, length_encProd,
-        encBool_apply, List.length_cons, List.length_nil]
-      omega
+      enc_len [encState, encAnswer_apply]
 
 /-- If each requested scan from a valid frame has a first-halting replay with a verdict,
 the initialized scheduler has a first-halting replay with a result. The result can be a

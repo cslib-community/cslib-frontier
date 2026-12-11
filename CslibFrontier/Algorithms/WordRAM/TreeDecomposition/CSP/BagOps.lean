@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM bag inclusion and erasure routines
@@ -81,39 +83,22 @@ word_enc_structure encSubScanState : SubScanState where
 
 instance : WordEncoding SubScanState := ⟨2, encSubScanState⟩
 
-private def subsetBagStep (p : (ℕ × ℕ) × SubScanState) : Memory.Prog SubScanState := do
-  let bagPtr := p.1.1
-  let bagLen := p.1.2
-  let st := p.2
-  let u ← Memory.read st.cur
-  let mem ← bagMemProg ⟨u, bagPtr, bagLen⟩
-  pure ⟨st.cur + 1, if mem = 1 then st.found else 0⟩
+private def subsetBagStep (p : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let mem ← bagMemProg ⟨p.2, p.1.1.1, p.1.1.2⟩
+  pure (if mem = 1 then p.1.2 else 0)
 
 /-- Decide whether every element of the scope slice appears in the bag slice (`1` iff true). -/
-def subsetBagProg (args : SubsetBagArgs) : Memory.Prog ℕ := do
-  let res ← iterate subsetBagStep (args.bagPtr, args.bagLen) args.scopeLen ⟨args.scopePtr, 1⟩
-  pure res.found
-
-private theorem subsetBagStep_eval (bp bl : ℕ) (st : SubScanState) (t : Memory.State) :
-    let u := t.mem st.cur
-    let mem := (Memory.spec 0).clientResult t (bagMemProg ⟨u, bp, bl⟩)
-    (Memory.spec 0).clientState t (subsetBagStep ((bp, bl), st)) = t ∧
-    (Memory.spec 0).clientResult t (subsetBagStep ((bp, bl), st)) =
-      ⟨st.cur + 1, if mem = 1 then st.found else 0⟩ := by
-  unfold subsetBagStep
-  dsimp only
-  rw [clientState_bind_read, clientResult_bind_read, StateTransitionSpec.clientState_bind,
-    StateTransitionSpec.clientResult_bind, bagMemProg_state]
-  exact ⟨rfl, rfl⟩
+def subsetBagProg (args : SubsetBagArgs) : Memory.Prog ℕ :=
+  arrayFoldProg subsetBagStep (args.bagPtr, args.bagLen) args.scopePtr args.scopeLen 1
 
 /-- `subsetBagProg` is read-only and leaves memory unchanged. -/
 theorem subsetBagProg_state (args : SubsetBagArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (subsetBagProg args) = s := by
-  unfold subsetBagProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of subsetBagStep (args.bagPtr, args.bagLen)
-    (fun st m => (subsetBagStep_eval args.bagPtr args.bagLen st m).1)
-    args.scopeLen ⟨args.scopePtr, 1⟩ s
+    (Memory.spec 0).clientState s (subsetBagProg args) = s :=
+  arrayFoldProg_state (fun x t => by
+    dsimp only [subsetBagStep]
+    rw [StateTransitionSpec.clientState_bind, bagMemProg_state,
+      StateTransitionSpec.clientState_pure])
+    (args.bagPtr, args.bagLen) args.scopePtr args.scopeLen 1 s
 
 /-- Memory validity, functional correctness, and cost bound for `subsetBagProg`. -/
 theorem subsetBagProg_spec {w : ℕ} (args : SubsetBagArgs)
@@ -125,31 +110,24 @@ theorem subsetBagProg_spec {w : ℕ} (args : SubsetBagArgs)
     (Memory.spec 0).clientResult s (subsetBagProg args) =
       (if decide (scopeL.toFinset ⊆ bagL.toFinset) then 1 else 0) ∧
     memoryCost (subsetBagProg args) s ≤ args.scopeLen * (args.bagLen + 1) := by
-  have hsc := hscope.1
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := subsetBagStep)
-    (c := args.bagLen + 1) (S := ∅) (safe := fun _ _ _ => True) (d := (args.bagPtr, args.bagLen))
-    (n := args.scopeLen) (a₀ := ⟨args.scopePtr, 1⟩)
-    (Q := fun st _ => st.found = if ∀ u ∈ scopeL, u ∈ bagL then 1 else 0)
-    (fun k st t => t = s ∧ st.cur = args.scopePtr + k ∧
-      st.found = if ∀ u ∈ scopeL.take k, u ∈ bagL then 1 else 0) ⟨rfl, rfl, by simp⟩
-    (fun k hk st t ⟨ht, hcur, hfd⟩ _ => ⟨trivial, by
-      subst t
-      have hbm := bagMemProg_framed (w := w) ⟨s.mem st.cur, args.bagPtr, args.bagLen⟩ hbag hbag_len
-      unfold subsetBagStep
+  have hfold := arrayFoldProg_framed (w := w) (c := args.bagLen) (step := subsetBagStep)
+    (env := (args.bagPtr, args.bagLen)) (base := args.scopePtr) (len := args.scopeLen) (init := 1)
+    (s := s) (fun k found => found = if ∀ u ∈ scopeL.take k, u ∈ bagL then 1 else 0)
+    (hscope_len ▸ hscope.1) (by simp) fun k hk found hfd => by
+      have hbm := bagMemProg_framed (w := w) ⟨s.mem (args.scopePtr + k), args.bagPtr, args.bagLen⟩
+        hbag hbag_len
+      dsimp only [subsetBagStep]
       framed_triple
-      refine ⟨rfl, by dsimp only; omega, ?_⟩
-      rw [hfd, hcur, hscope.get k (by omega), List.take_add_one,
+      rw [hfd, hscope.get k (by omega), List.take_add_one,
         List.getElem?_eq_getElem (by omega), memBag_eq_decide]
       simp only [Option.toList_some, List.forall_mem_append, List.forall_mem_singleton]
-      by_cases hu : scopeL[k] ∈ bagL <;> simp [hu]⟩)
-    fun st t ⟨_, _, hfd⟩ _ => by rwa [← hscope_len, List.take_length] at hfd
-  have hft : Memory.FramedTriple w s (subsetBagProg args) (args.scopeLen * (args.bagLen + 1)) ∅
-      fun r _ => r = if decide (scopeL.toFinset ⊆ bagL.toFinset) then 1 else 0 :=
-    Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-      fun st _ h _ => Memory.FramedTriple.pure (by simp [h, Finset.subset_iff]))
-      (by rw [Nat.mul_comm]; omega) fun _ _ => id
-  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, subsetBagProg_state args s, hres, hc⟩
+      by_cases hu : scopeL[k] ∈ bagL <;> simp [hu]
+  obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp hfold
+  rw [List.take_of_length_le hscope_len.le] at hres
+  unfold subsetBagProg
+  refine ⟨hv, hst, by simpa [Finset.subset_iff] using hres, ?_⟩
+  rw [Nat.mul_comm]
+  exact hc
 
 /-- Exact-basis Word-RAM realization certificate for `subsetBagProg`. -/
 theorem subsetBagProg_realizes :
@@ -157,55 +135,37 @@ theorem subsetBagProg_realizes :
       (fun w args _ =>
         Fits w 1 ∧ Fits w (args.scopePtr + args.scopeLen) ∧ Fits w (args.bagPtr + args.bagLen))
       (fun _ _ => 0) := by
+  have hstep : Realizes .exact subsetBagStep WordEncoding.encode WordEncoding.encode
+      (fun w (((bp, bl), _), _) _ => Fits w 1 ∧ Fits w (bp + bl)) (fun _ _ => 0) := by
+    unfold subsetBagStep
+    realize [bagMemProg_realizes]
+    all_goals first | exact h.1 | exact h.2
+  have hfold := realizes_arrayFoldProg (Env := ℕ × ℕ) (Acc := ℕ)
+    (pre := fun w ((((bp, bl), scPtr), scLen), _) _ =>
+      Fits w 1 ∧ Fits w (scPtr + scLen) ∧ Fits w (bp + bl))
+    hstep fun _ _ _ _ _ _ _ ⟨h1, hfit_sc, hfit_bg⟩ =>
+      ⟨hfit_sc, fun _ _ => True, trivial, fun _ _ _ _ =>
+        ⟨⟨h1, hfit_bg⟩, by
+          dsimp only [subsetBagStep]
+          rw [StateTransitionSpec.clientState_bind, bagMemProg_state,
+            StateTransitionSpec.clientState_pure],
+        trivial⟩⟩
   unfold subsetBagProg
-  realize [bagMemProg_realizes]
+  realize [hfold]
   · exact h.1
-  · obtain ⟨h1, hfit_sc, hfit_bg⟩ := h
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun (j : ℕ) (st : SubScanState) (_ : Memory.State) =>
-        st.cur + j = d.scopePtr + d.scopeLen ∧ st.found ≤ 1)
-      (fun j st m ⟨hcur, hfd⟩ => ?_)
-      ⟨rfl, le_rfl⟩
-    obtain ⟨_, hres_ev⟩ := subsetBagStep_eval d.bagPtr d.bagLen st m
-    refine ⟨?_, by rw [hres_ev]; dsimp only; omega,
-      by rw [hres_ev]; dsimp only; split_ifs <;> omega⟩
-    dsimp only [subsetBagStep]
-    repeat (first | split | wram_omega)
+  · exact h.2.1
+  · exact h.2.2
 
 /-! ### Materialized bag erasure (`eraseBagProg`) -/
 
-private structure EraseState where
-  srcCur : ℕ
-  dstCur : ℕ
-  skipped : ℕ
-
-private word_enc_structure encEraseState : EraseState where
-  srcCur : wordWords, dstCur : wordWords, skipped : wordWords
-
-private instance : WordEncoding EraseState := ⟨3, encEraseState⟩
-
-private def eraseCopyStep (env : ℕ × EraseState) : Memory.Prog EraseState := do
-  let target := env.1
-  let st := env.2
-  let x ← Memory.read st.srcCur
-  if st.skipped = 0 ∧ x = target then
-    pure ⟨st.srcCur + 1, st.dstCur, 1⟩
+private def eraseCopyBody (x : ((ℕ × ℕ × ℕ) × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
+  let (((target, base, bagPtr), k), (written, skipped)) := x
+  let v ← Memory.read (base + k)
+  if skipped = 0 ∧ v = target then
+    pure (written, 1)
   else do
-    Memory.write st.dstCur x
-    pure ⟨st.srcCur + 1, st.dstCur + 1, st.skipped⟩
-
-private theorem eraseCopyStep_eval (target : ℕ) (st : EraseState) (t : Memory.State) :
-    let x := t.mem st.srcCur
-    (Memory.spec 0).clientState t (eraseCopyStep (target, st)) =
-      (if st.skipped = 0 ∧ x = target then t
-       else ⟨Function.update t.mem st.dstCur x, t.frontier⟩) ∧
-    (Memory.spec 0).clientResult t (eraseCopyStep (target, st)) =
-      (if st.skipped = 0 ∧ x = target then ⟨st.srcCur + 1, st.dstCur, 1⟩
-       else ⟨st.srcCur + 1, st.dstCur + 1, st.skipped⟩) := by
-  unfold eraseCopyStep
-  dsimp only
-  rw [clientState_bind_read, clientResult_bind_read]
-  split_ifs <;> exact ⟨rfl, rfl⟩
+    Memory.write (bagPtr + written) v
+    pure (written + 1, skipped)
 
 private theorem sub_memBag_eq_length_erase {xs : List ℕ} {n target : ℕ} (hlen : xs.length = n) :
     n - (if memBag target xs then 1 else 0) = (xs.erase target).length := by
@@ -218,7 +178,7 @@ def eraseBagProg (args : BagScanArgs) : Memory.Prog (ℕ × ℕ) := do
   let hasV ← bagMemProg args
   let bagLen := args.len - hasV
   let bagPtr ← Memory.allocDirty bagLen
-  let _ ← iterate eraseCopyStep args.target args.len ⟨args.base, bagPtr, 0⟩
+  let _ ← forRangeFoldProg eraseCopyBody (args.target, args.base, bagPtr) args.len (0, 0)
   pure (bagPtr, bagLen)
 
 /-- Memory validity, framing, functional correctness, and cost bound for `eraseBagProg`. -/
@@ -239,17 +199,16 @@ theorem eraseBagProg_spec {w : ℕ} (args : BagScanArgs)
   have hxsf := hxs.1
   have hlen_er : args.len - (if memBag args.target xs then 1 else 0) = bagLen :=
     sub_memBag_eq_length_erase hlen
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := ⟨s.mem, s.frontier + bagLen⟩)
-    (body := eraseCopyStep) (c := 2) (S := Set.Ico s.frontier (s.frontier + bagLen))
-    (safe := fun _ _ _ => True) (d := args.target) (n := args.len)
-    (a₀ := ⟨args.base, s.frontier, 0⟩)
+  have hloop := forRangeFoldProg_framed_triple (s := ⟨s.mem, s.frontier + bagLen⟩)
+    (body := eraseCopyBody) (c := 2) (S := Set.Ico s.frontier (s.frontier + bagLen))
+    (env := (args.target, args.base, s.frontier)) (n := args.len) (init := (0, 0))
     (Q := fun _ t => t.frontier = s.frontier + bagLen ∧ HoldsIn s.frontier (xs.erase args.target) t)
     (fun k st t => t.frontier = s.frontier + bagLen ∧ ∃ written sk,
-      st = ⟨args.base + k, s.frontier + written.length, sk⟩ ∧ (sk = 0 ∨ sk = 1) ∧
+      st = (written.length, sk) ∧ (sk = 0 ∨ sk = 1) ∧
       HoldsIn s.frontier written t ∧ written ++
         (if sk = 1 then xs.drop k else (xs.drop k).erase args.target) = xs.erase args.target)
     ⟨rfl, [], 0, rfl, .inl rfl, HoldsIn.nil (by dsimp only; omega), by simp⟩
-    (fun k hk st t ⟨htf, written, sk, hst, hsk, hwr, hcat⟩ hmod => ⟨trivial, by
+    (fun k hk st t ⟨htf, written, sk, hst, hsk, hwr, hcat⟩ hmod => by
       subst hst
       have hxk : t.mem (args.base + k) = xs[k] :=
         (hmod.2 _ (by dsimp only; omega) (by region_omega)).trans (hxs.get k (by omega))
@@ -263,7 +222,7 @@ theorem eraseBagProg_spec {w : ℕ} (args : BagScanArgs)
         · rw [ite_eq_right (by omega), List.erase_cons_tail (by simpa using hc)] at this
           simp only [List.length_append, List.length_cons] at this; omega
         · simp only [↓reduceIte, List.length_append, List.length_cons] at this; omega
-      unfold eraseCopyStep
+      unfold eraseCopyBody
       framed_walk
       · rename_i hc
         refine ⟨htf, written, 1, rfl, .inr rfl, hwr, ?_⟩
@@ -271,13 +230,13 @@ theorem eraseBagProg_spec {w : ℕ} (args : BagScanArgs)
         rw [hxk] at hx
         simpa [hx] using hcat
       · rename_i hc
-        refine ⟨htf, written ++ [t.mem (args.base + k)], sk, by simp [Nat.add_assoc], hsk,
+        refine ⟨htf, written ++ [t.mem (args.base + k)], sk, by simp, hsk,
           holdsIn_append_one hwr (by omega), ?_⟩
         rw [hxk] at hc ⊢
         rcases hsk with rfl | rfl
         · rw [ite_eq_right (by omega), List.erase_cons_tail (by simpa using hc)] at hcat
           simpa using hcat
-        · simpa using hcat⟩)
+        · simpa using hcat)
     fun st t ⟨htf, written, sk, _, _, hwr, hcat⟩ _ => ⟨htf, by
       rw [← hcat, ← hlen, List.drop_length]; split <;> simpa using hwr⟩
   have hft : Memory.FramedTriple w s (eraseBagProg args) (3 * args.len + 1)
@@ -306,56 +265,41 @@ theorem eraseBagProg_realizes :
           (∀ u ∈ xs, Fits w u) ∧
           Fits w (s.frontier + args.len))
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact eraseCopyBody WordEncoding.encode WordEncoding.encode
+      (fun w (((_, base, bagPtr), k), (wr, _)) _ =>
+        Fits w 1 ∧ Fits w (base + k) ∧ Fits w (bagPtr + wr) ∧ Fits w (wr + 1))
+      (fun _ _ => 0) := by
+    unfold eraseCopyBody
+    realize
+    all_goals
+      rcases d with ⟨⟨⟨target, base, bagPtr⟩, k⟩, wr, sk⟩
+      obtain ⟨h1, h2, h3, h4⟩ := h
+      first | exact h1 | exact h2 | exact h3 | exact h4
+  have hloop := realizes_forRangeFoldProg hbody fun ⟨⟨⟨_, _, _⟩, _⟩, _, _⟩ _ => by
+    rw [eraseCopyBody, memoryCost_bind']
+    exact Nat.le_add_right 1 _
   unfold eraseBagProg
-  realize [bagMemProg_realizes]
+  realize [bagMemProg_realizes, hloop]
   · exact h.1
-  · obtain ⟨_, _, _, _, hbase_le, _, hfit_fr⟩ := h
-    exact hfit_fr.of_le (by omega)
+  · obtain ⟨_, _, _, _, _, _, hfit_fr⟩ := h
+    fits
   · obtain ⟨_, xs, hxs, hlen, _, _, _⟩ := h
     obtain ⟨_, _, hr_bm, _⟩ := bagMemProg_spec (w := w) d hxs hlen
     rw [hr_bm, memBag_eq_decide, ← hlen]
     by_cases hm : d.target ∈ xs
     · simpa only [hm, decide_true, ↓reduceIte] using Nat.succ_le_of_lt (List.length_pos_of_mem hm)
     · simp [hm]
-  · obtain ⟨h1, xs, hxs, hlen, hbase_le, hfit_elems, hfit_fr⟩ := h
+  · obtain ⟨h1, xs, hxs, hlen, hbase_le, _, hfit_fr⟩ := h
     obtain ⟨_, hst_bm, hr_bm, _⟩ := bagMemProg_spec (w := w) d hxs hlen
-    rw [hst_bm, hr_bm, sub_memBag_eq_length_erase hlen]
-    let bagLen := (xs.erase d.target).length
-    have hbagLen_le : bagLen ≤ d.len := hlen ▸ List.length_erase_le
-    let s_a : Memory.State := { mem := s.mem, frontier := s.frontier + bagLen }
-    have hp_a : PreservesBelow s.frontier s s_a := ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩
-    refine iterationSafe_of_stepInv _ _ w _
-      (fun (j : ℕ) (st : EraseState) (t : Memory.State) =>
-        j ≤ d.len ∧
-        st.srcCur + j = d.base + d.len ∧
-        s.frontier ≤ st.dstCur ∧
-        st.dstCur ≤ s.frontier + (d.len - j) ∧
-        st.skipped ≤ 1 ∧
-        HoldsIn st.srcCur (xs.drop (d.len - j)) t)
-      (fun j st t ⟨hj_le, hsrc_eq, hdst_lo, hdst_hi, hsk_le, hdrop_t⟩ => ?_)
-      ⟨le_rfl, by simp, le_rfl, by simp, Nat.zero_le _,
-        by dsimp only; rw [Nat.sub_self, List.drop_zero]; exact hxs.mono_frontier hp_a⟩
-    have hidx_lt : d.len - (j + 1) < xs.length := by omega
-    have hdrop_cons : xs.drop (d.len - (j + 1)) =
-        xs[d.len - (j + 1)] :: xs.drop (d.len - j) :=
-      (List.drop_eq_getElem_cons hidx_lt).trans (congrArg (_ :: xs.drop ·) (by omega))
-    obtain ⟨_, hmem_cur, hrest_t⟩ := HoldsIn.cons_iff.mp (hdrop_cons ▸ hdrop_t)
-    have hx_fit : Fits w (t.mem st.srcCur) := hmem_cur ▸ hfit_elems _ (List.getElem_mem hidx_lt)
-    obtain ⟨hst_ev, hres_ev⟩ := eraseCopyStep_eval d.target st t
-    dsimp only at hst_ev hres_ev
-    refine ⟨?_, Nat.le_of_succ_le hj_le, ?_⟩
-    · dsimp only [eraseCopyStep]
-      repeat (first | split | wram_omega)
-    · rw [hst_ev, hres_ev]
-      by_cases hc : st.skipped = 0 ∧ t.mem st.srcCur = d.target
-      · rw [ite_eq_left hc, ite_eq_left hc]
-        exact ⟨by dsimp only; omega, hdst_lo,
-          hdst_hi.trans (Nat.add_le_add_left (by omega) _), le_rfl, hrest_t⟩
-      · rw [ite_eq_right hc, ite_eq_right hc]
-        dsimp only
-        refine ⟨by omega, by omega, by omega, hsk_le, hrest_t.1,
-          hrest_t.2.frame fun a _ ha => ?_⟩
-        have hdl : (xs.drop (d.len - j)).length = j := by simp [hlen]; omega
-        exact Function.update_of_ne (by omega) _ t.mem
+    rw [hst_bm, hr_bm]
+    refine forRangeFoldSafe_of_inv (fun k (st : ℕ × ℕ) _ => st.1 ≤ k) le_rfl
+      fun k hk ⟨wr, sk⟩ t hle => ?_
+    dsimp only at hle ⊢
+    refine ⟨⟨h1, by fits, by fits, by fits⟩, ?_⟩
+    unfold eraseCopyBody
+    rw [clientResult_bind_read]
+    split_ifs
+    · rw [StateTransitionSpec.clientResult_pure]; omega
+    · rw [clientResult_bind_write, StateTransitionSpec.clientResult_pure]; omega
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

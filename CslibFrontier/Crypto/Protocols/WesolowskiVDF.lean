@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import Init.Data.Nat.PowMod
@@ -202,11 +203,7 @@ variable {G : Type*} [CommGroup G] [DecidableEq G]
 theorem probVerify_true_eq (P : Finset ℕ) (hP : P.Nonempty) (x y : G) (π : ℕ → G) (T : ℕ) :
     probVerify P hP x y π T true =
       (P.filter fun ℓ => verify x y (π ℓ) T ℓ).card * (P.card : ℝ≥0∞)⁻¹ := by
-  have hset : ((fun ℓ => decide (verify x y (π ℓ) T ℓ)) ⁻¹' {true}) =
-      {ℓ | verify x y (π ℓ) T ℓ} := by
-    ext ℓ
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq, Set.mem_ofPred_eq]
-  rw [probVerify, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply, hset,
+  rw [probVerify, Cslib.Probability.PMF.map_decide_apply_true,
     Cslib.Probability.PMF.toOuterMeasure_uniformOfFinset]
   rfl
 

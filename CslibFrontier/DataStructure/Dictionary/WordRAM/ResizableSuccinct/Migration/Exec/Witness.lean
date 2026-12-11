@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
--- Unfolds `rResize` and `migFactor` solely to discharge witness scratch and factor bounds.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Internal Migration Register Banks, Witness Arrays, and Frame Helpers
@@ -41,6 +41,8 @@ open Cslib.DataStructure.HashFamily.WordRAM.ReducedKWise
 open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 open scoped BigOperators ENNReal
+
+attribute [local wram_arith] epochHashSpace epochQBits epochHashB qBits offHashParams offCompParams
 
 private theorem mReg_lt_160 (i : Fin 160) : (mReg i).val < 160 := i.isLt
 
@@ -137,37 +139,8 @@ theorem mResample_nodup :
   decide
 
 
-theorem inEpochFactor_le_migFactor : inEpochFactor ≤ migFactor := le_max_left _ _
-theorem one_le_migFactor
-    : 1 ≤ migFactor := one_le_inEpochFactor.trans inEpochFactor_le_migFactor
-
 private theorem factor_mItemWords_le : wItemWords.factor ≤ migFactor :=
   factor_wItemWords_le.trans inEpochFactor_le_migFactor
-private theorem factor_wTargetCap_le : wTargetCap.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_left _ _)
-private theorem factor_wWriteParams_le : wWriteParams.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_left _ _))
-theorem factor_wCopyRight_le : wCopyRight.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))
-theorem factor_wCopyLeft_le : wCopyLeft.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_left _ _))))
-theorem factor_wInitNewMeta_le : wInitNewMeta.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_left _ _)))))
-theorem factor_wReadOldKV_le : wReadOldKV.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_of_le_right (le_max_left _ _))))))
-theorem factor_wStreamIns_le : wStreamIns.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))))))
-theorem factor_wStreamAll_le : wStreamAll.factor ≤ migFactor :=
-  le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right
-    (le_max_of_le_right (le_max_of_le_right (le_max_of_le_right (le_max_right _ _)))))))
-
-
-theorem migTmpHb {n : ℕ} (hb : n ≤ scratchMigrate) : 160 + n ≤ rResize :=
-  (Nat.add_le_add_left hb 160).trans (le_max_right _ _)
 
 /-- Source register map for old-epoch `compItemWordsGenProg`. -/
 @[expose] noncomputable def srcOldIw := pairSrc mOldCp (reg1 mCnt)
@@ -487,9 +460,7 @@ private theorem growZeroPost_regs_of_not_mem {s : RData rResize} {reg : Fin rRes
     (hreg : reg ∉ ([mRes, mCur, mIdx, mZero, mOne] : List (Fin rResize))) :
     (growZeroPost mK mRes mCur mIdx mZero mOne s).regs reg = s.regs reg := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hreg
-  simp only [growZeroPost, Function.update_of_ne hreg.2.1, Function.update_of_ne hreg.2.2.1,
-    Function.update_of_ne hreg.1, Function.update_of_ne hreg.2.2.2.2,
-    Function.update_of_ne hreg.2.2.2.1]
+  update_simp [growZeroPost, hreg.1, hreg.2.1, hreg.2.2.1, hreg.2.2.2.1, hreg.2.2.2.2]
 
 theorem fixedCoupled_of_shift {metaBase srcItemBase dstItemBase U V w N n : ℕ}
     {s_fix s₀ s₁ : Memory.State} (hw : 0 < w)
@@ -536,10 +507,8 @@ theorem epochParamsStored_congr {U V w N metaBase : ℕ} {mem₁ mem₂ : ℕ �
     (hpar : EpochParamsStored U V w N metaBase mem₂)
     (heq : ∀ a, metaBase ≤ a ∧ a < metaBase + 63 → mem₁ a = mem₂ a) :
     EpochParamsStored U V w N metaBase mem₁ :=
-  ⟨fun i => (heq _ ⟨by unfold offHashParams; omega, by unfold offHashParams; omega⟩).trans
-      (hpar.hp_eq i),
-   fun i => (heq _ ⟨by unfold offCompParams; omega, by unfold offCompParams; omega⟩).trans
-      (hpar.cp_eq i)⟩
+  ⟨fun i => (heq _ ⟨by wram_omega, by wram_omega⟩).trans (hpar.hp_eq i),
+   fun i => (heq _ ⟨by wram_omega, by wram_omega⟩).trans (hpar.cp_eq i)⟩
 
 theorem hashSpace_bounds_of_fits_offCompItems {U w N metaBase : ℕ}
     (hU : U < 2 ^ w) (hNU : N ≤ U) (hfit_nm : Fits w (metaBase + offCompItems U w N)) :
@@ -554,13 +523,10 @@ theorem hashSpace_bounds_of_fits_offCompItems {U w N metaBase : ℕ}
   have h225 : 225 < 2 ^ w := fits_const_of_offCompItems hfit_nm le_rfl
   have hw2 : 2 ≤ w := by rcases w with _ | _ | _ <;> omega
   have hsp_le : 225 + ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3 ≤
-      offCompItems U w N := by
-    dsimp only [offCompItems, offDenseToTail, offTailToDense, offCompGM, offCompLM,
-      epochHdrWords, epochHashSpace, epochQBits, epochHashB, qBits, hashB]
-    omega
+      offCompItems U w N := by wram_omega
   have hfit_h : Fits w ((metaBase + epochHdrWords) +
       ReducedKWise.space w (qBits U N) (hashB N) (totalMicroBits N) 3) :=
-    hfit_nm.of_le (by unfold epochHdrWords; omega)
+    hfit_nm.of_le (by wram_omega)
   exact ⟨hsp_le, Nat.le_add_right _ _, hfit_h,
     ReducedKWise.two_mul_reducedChunkBits_lt_of_fits_space
       (two_mul_reducedChunkBits_hash_le hw2 hNU hU.le) hfit_h⟩
@@ -891,7 +857,7 @@ theorem loadOldParams_exec {U V w N base L_peak : ℕ} {x : RData rResize}
     (fun i => mOldHp_ne_mReg i (Or.inl (by decide)))
     (fun i => mOldCp_ne_mReg i (Or.inl (by decide)))
     (fun i => mOldCp_ne_mReg i (Or.inl (by decide))) (by decide)
-    hx hL hbase hpar rfl rfl (by unfold offHashParams; omega) (by unfold offCompParams; omega)
+    hx hL hbase hpar rfl rfl (by wram_omega) (by wram_omega)
 
 /-- Load new-epoch `(HashParams, CompParams)` from `metaBase` into `(mNewHp, mNewCp)` in `165`
 steps. -/
@@ -919,8 +885,8 @@ theorem loadNewParams_exec {U V w N base metaBase startHp startCp L_peak : ℕ} 
     (fun i => mNewCp_ne_mReg i (Or.inl (by decide)))
     (fun i => mNewCp_ne_mReg i (Or.inl (by decide))) (by decide)
     hx hL hbase hpar hstartHp hstartCp
-    (by rw [hstartHp]; unfold offHashParams; omega)
-    (by rw [hstartCp]; unfold offCompParams; omega)
+    (by rw [hstartHp]; wram_omega)
+    (by rw [hstartCp]; wram_omega)
 
 /-- Execute `growZeroCode` on migration scratch registers `(mK, mRes, mCur, mIdx, mZero, mOne)`,
 returning boundedness, updated frontier, unchanged memory, and `MigFrame`. -/
@@ -962,7 +928,6 @@ theorem exec_shrink {w L_peak fr fr' : ℕ} {x : RData rResize}
     have h10 : mReg c ≠ mIdx := mReg_ne fun h => by subst h; omega
     have h11 : mReg c ≠ mZero := mReg_ne fun h => by subst h; omega
     have h12 : mReg c ≠ mOne := mReg_ne fun h => by subst h; omega
-    simp only [shrinkPost, Function.update_of_ne h10, Function.update_of_ne h12,
-      Function.update_of_ne h11]
+    update_simp [shrinkPost]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

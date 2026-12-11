@@ -12,7 +12,7 @@
     ["Public theorems", stats.theorems, "Correctness, query & machine bounds"],
     ["Word-RAM certified", stats.wordRamPackages, "Exact instruction-count model"],
     ["Cited papers", stats.papers, "Resolved in references.bib"],
-    ["Compiled CLIs", stats.clis, "cdcl · lrat_check · veripb_elab · pb_graph"],
+    ["Compiled CLIs", stats.clis, clis.map((c) => c.exe).join(" · ")],
   ]);
 
   // Compiled verification CLI banner cards.

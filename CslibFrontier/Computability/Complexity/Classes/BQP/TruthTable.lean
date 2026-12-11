@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Quantum truth-table queries with classical advice
@@ -73,9 +74,7 @@ theorem resources_le_encoding_length (D : TruthTableCircuitDescription) :
       (encTruthTableCircuitDescription D).length := by
   have hpre := length_le_length_encList encPhaseGateCode D.preQuery
   have hpost := length_le_length_encList encPhaseGateCode D.postQuery
-  simp only [encTruthTableCircuitDescription_apply, encTruthTableCircuitDescriptionFields,
-    length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encTruthTableCircuitDescription_apply, encTruthTableCircuitDescriptionFields]
 
 /-- The input, address blocks and measured wire fit, and every elementary gate is valid.
 The input is the framed instance followed by the raw advice. -/
@@ -109,9 +108,9 @@ are padding. On arbitrary basis strings the same total decoder defines the oracl
 address into the appended register. -/
 noncomputable def queryLayer (D : TruthTableCircuitDescription)
     (h : D.queryCount * D.queryWidth ≤ D.width) (A : Set (List Bool)) :
-    PlacedGate (D.width + D.queryCount) := by
-  classical
-  exact xorQuery (fun z i => decide (D.queryWord h z i ∈ A))
+    PlacedGate (D.width + D.queryCount) :=
+  open scoped Classical in
+  xorQuery (fun z i => decide (D.queryWord h z i ∈ A))
     (Function.Embedding.refl _)
 
 /-- On every basis state the layer preserves the original wires and XORs the oracle's
