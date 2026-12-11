@@ -122,8 +122,8 @@ end OV
 
 /-- **The split-and-list reduction** [Williams2005]: the vectors of the assignments of the first
 `⌊n / 2⌋` and of the last `⌈n / 2⌉` of the `n` distinct variables of a formula. -/
-def toOV (φ : CNF ℕ) : List (List Bool) × List (List Bool) :=
-  (OV.halfVectors φ (OV.firstVars φ), OV.halfVectors φ (OV.secondVars φ))
+def toOV (φ : CNF ℕ) : OVInstance :=
+  ⟨OV.halfVectors φ (OV.firstVars φ), OV.halfVectors φ (OV.secondVars φ)⟩
 
 namespace OV
 
@@ -197,15 +197,16 @@ theorem toOV_mem_OV_iff (φ : CNF ℕ) : toOV φ ∈ OV ↔ φ ∈ SAT := by
 
 /-! ### Sizes -/
 
-theorem length_toOV_fst (φ : CNF ℕ) : (toOV φ).1.length = 2 ^ (φ.numVars / 2) := by
+theorem length_toOV_left (φ : CNF ℕ) : (toOV φ).left.length = 2 ^ (φ.numVars / 2) := by
   rw [toOV, OV.length_halfVectors, OV.length_firstVars]
 
-theorem length_toOV_snd (φ : CNF ℕ) : (toOV φ).2.length = 2 ^ (φ.numVars - φ.numVars / 2) := by
+theorem length_toOV_right (φ : CNF ℕ) :
+    (toOV φ).right.length = 2 ^ (φ.numVars - φ.numVars / 2) := by
   rw [toOV, OV.length_halfVectors, OV.length_secondVars]
 
 /-- The dimension is at most a bound on the lengths of all vectors. -/
-theorem OV.dim_le {p : List (List Bool) × List (List Bool)} {b : ℕ}
-    (h : ∀ v ∈ p.1 ++ p.2, v.length ≤ b) : OV.dim p ≤ b :=
+theorem OV.dim_le {p : OVInstance} {b : ℕ}
+    (h : ∀ v ∈ p.left ++ p.right, v.length ≤ b) : OV.dim p ≤ b :=
   listMax_le h
 
 /-- The vectors of `toOV φ` have one coordinate for each clause. -/
@@ -371,7 +372,7 @@ theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
     | nil => rfl
     | cons v L ih => rw [encList_cons, ih]; rfl
   have h := h₁.append h₂ (g := toOV) (encOut := encOV) fun φ => by
-    rw [encOV, encProd_apply, hencList, hencList]
+    rw [encOV_apply, encOVFields, encProd_apply, hencList, hencList]
     simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.delimit_eq,
       hfm, List.map_map]
     rfl
@@ -396,7 +397,7 @@ polynomial in the dimension, on instances of `N` vectors, gives a decider for `S
 variables, for `0 < ε ≤ 1`; for `ε > 1` it gives the exponent `1 / 2` of the reduction. -/
 theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : ℕ}
     (h : DecidableInTimeO OV encOV
-      fun p => ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e) :
+      fun p => ((p.left.length + p.right.length : ℕ) : ℝ) ^ (2 - ε) * (OV.dim p + 1) ^ e) :
     DecidableInExpTime SAT encCNF CNF.numVars (1 - min ε 1 / 2) := by
   obtain ⟨g, t, c, hg, hgOV, ht⟩ := h.exists_computableInO
   obtain ⟨E, hred⟩ := exists_computableInO_toOV
@@ -430,17 +431,17 @@ theorem DecidableInTimeO.decidableInExpTime_SAT {ε : ℝ} (hε : 0 < ε) {e : �
     rw [one_mul, Real.rpow_natCast] at this
     exact mul_le_mul_of_nonneg_right this (by positivity)
   -- the decider on the reduced instance
-  have hN : ((toOV φ).1.length + (toOV φ).2.length : ℕ) ≤ 2 * 2 ^ (φ.numVars - φ.numVars / 2) := by
-    rw [length_toOV_fst, length_toOV_snd]
+  set N := (toOV φ).left.length + (toOV φ).right.length
+  have hN : N ≤ 2 * 2 ^ (φ.numVars - φ.numVars / 2) := by
+    simp only [N, length_toOV_left, length_toOV_right]
     have : 2 ^ (φ.numVars / 2) ≤ 2 ^ (φ.numVars - φ.numVars / 2) :=
       Nat.pow_le_pow_right (by norm_num) (by omega)
     omega
-  have hN₁ : (1 : ℝ) ≤ ((toOV φ).1.length + (toOV φ).2.length : ℕ) := by
-    rw [length_toOV_fst]
+  have hN₁ : (1 : ℝ) ≤ (N : ℝ) := by
+    simp only [N, length_toOV_left]
     exact_mod_cast Nat.one_le_two_pow.trans (Nat.le_add_right _ _)
-  have hpowN : (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε) ≤ 8 * X := by
-    calc (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε)
-        ≤ (((toOV φ).1.length + (toOV φ).2.length : ℕ) : ℝ) ^ (2 - ε₀) :=
+  have hpowN : (N : ℝ) ^ (2 - ε) ≤ 8 * X := by
+    calc (N : ℝ) ^ (2 - ε) ≤ (N : ℝ) ^ (2 - ε₀) :=
           Real.rpow_le_rpow_of_exponent_le hN₁ (by linarith [min_le_left ε 1])
       _ ≤ ((2 * 2 ^ (φ.numVars - φ.numVars / 2) : ℕ) : ℝ) ^ (2 - ε₀) :=
           Real.rpow_le_rpow (by positivity) (by exact_mod_cast hN) (by linarith)

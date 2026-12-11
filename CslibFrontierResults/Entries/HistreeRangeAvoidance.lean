@@ -21,9 +21,9 @@ register_result "li-range-avoidance-sv-fs2p" where
   topic := "search problems"
   sources := [
     { paper := Li2024,
-      theorem := "Single-valued FS₂P Range Avoidance via succinct GGM Histree descriptions",
-      locator := "Proceedings of the 56th Annual ACM Symposium on Theory of Computing (STOC \
-        2024), pp. 2000–2007, DOI 10.1145/3618260.3649615; arXiv:2310.17762" }
+      theorem := "Section 4.2, Lemma 4.2 (Histree selector) and Theorem 4.3 (single-valued FS₂P \
+        Range Avoidance for C : {0,1}^n → {0,1}^{2n})",
+      locator := "arXiv:2310.17762v2, §4.2 pp. 10–11" }
   ]
   theorems := [
     Cslib.Complexity.rangeAvoidance_sv_FS2P,
@@ -34,8 +34,15 @@ register_result "li-range-avoidance-sv-fs2p" where
     Cslib.Complexity.selectDesc_honest,
     Cslib.Complexity.computableInPolyTime_selectDesc
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the primary source by a non-author."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit 0d67ba64b3 by reviewer-t1-1c-shard4 (agent review, \
+    not human review) against Li2024 primary PDF arXiv:2310.17762v2 \
+    (https://arxiv.org/pdf/2310.17762v2, SHA-256 a0c2d9db, §4.2 Lemma 4.2 pp. 10–11, Theorem 4.3 \
+    p. 11; Histree framework §3.3 Def. 3.5 p. 8 & Lemma 3.7 p. 9 noted as context) and Lean \
+    declarations rangeAvoidance_sv_FS2P, avoidSelectBits_spec, \
+    computableInPolyTime_avoidSelectBits, selectDesc_honest, and computableInPolyTime_selectDesc. \
+    Confirmed faithful match to Lemma 4.2 and Theorem 4.3 (length-doubling stretch n → 2n). \
+    Paywalled STOC 2024 proceedings pagination was not inspected directly."
   scope := "Unconditional polynomial-time deterministic symmetric selector \
     (avoidCircuitSelector, avoidSelectBits) for multi-output fan-in-two De Morgan circuits \
     C : {0, 1}^N → {0, 1}^{2N} (1 ≤ N). Uses two stacked height-4N GGM Histree selectors \

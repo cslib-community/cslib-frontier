@@ -165,6 +165,7 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.isOraclePPT_macToPrfDistinguisher`,
   `Cslib.Crypto.isQueryBounded_macToPrfOnDistinguisher`,
   `Cslib.Crypto.isQueryBounded_macToPrfDistinguisher`,
+  `Cslib.Crypto.queriesSatisfy_macToPrfOnDistinguisher`,
   `Cslib.Crypto.eval_prfRealGameOn_macToPrfOnDistinguisher`,
   `Cslib.Crypto.eval_prfRealGame_macToPrfOnDistinguisher_over`,
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher`,
@@ -1400,6 +1401,42 @@ theorem isQueryBounded_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bo
   · rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
     exact ProbOracleComp.IsQueryBounded.query _
   · exact OracleComp.IsCostBounded.pure false 1
+
+/-- The MAC-to-PRF reduction forwards only requests admitted by its message guard. -/
+theorem queriesSatisfy_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
+    (adversary : Forger) (n : ℕ) (aux : List Bool) :
+    (macToPrfOnDistinguisher valid outLen adversary n aux).QueriesSatisfy
+      (fun req => valid n req.2 = true) := by
+  classical
+  unfold macToPrfOnDistinguisher
+  let cost : (ℕ ⊕ (Unit × List Bool)) → ℕ :=
+    fun q => if Sum.elim (fun _ => True) (fun req => valid n req.2 = true) q then 0 else 1
+  have hHandler (q : ℕ ⊕ (Unit × List Bool)) (st : List (List Bool)) :
+      OracleComp.IsCostBounded cost
+        ((OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (macLogHandlerOn valid outLen n) q).run st) 0 := by
+    rcases q with k | req
+    · change (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a => pure (a, st)).QueriesSatisfy
+        (fun req : Unit × List Bool => valid n req.2 = true)
+      exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
+        (fun a => OracleComp.QueriesSatisfy.pure (a, st))
+    · change OracleComp.IsCostBounded cost (macLogHandlerOn valid outLen n req st) 0
+      dsimp only [macLogHandlerOn, macChannelLogHandlerOn]
+      split_ifs with h
+      · simp only [OracleComp.isCostBounded_map_iff]
+        exact ProbOracleComp.QueriesSatisfy.query h
+      · exact OracleComp.IsCostBounded.pure ([], st) 0
+  have hRun := OracleComp.IsCostBounded.run_interpret
+    (cost := fun _ => 0) hHandler
+    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) (adversary n [])) []
+  refine OracleComp.QueriesSatisfy.bind hRun fun ⟨⟨msg, tag⟩, queried⟩ => ?_
+  dsimp only
+  split_ifs with h
+  · simp only [OracleComp.queriesSatisfy_map_iff]
+    rw [Bool.and_eq_true] at h
+    exact ProbOracleComp.QueriesSatisfy.query h.1
+  · exact OracleComp.QueriesSatisfy.pure false
 
 /-- PRF distinguisher obtained from a MAC forger on `n`-bit messages by specializing
 `macToPrfOnDistinguisher` to the domain of `prfMAC`. -/
