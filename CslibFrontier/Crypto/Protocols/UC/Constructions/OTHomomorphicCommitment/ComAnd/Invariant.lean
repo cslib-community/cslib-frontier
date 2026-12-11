@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Committed-AND Simulator Invariant and Hop 1 Intertwining
@@ -2825,10 +2826,8 @@ private theorem hop1_step_hybridNet {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (
               (es := es) (rT' := rT) h1 hm hp hD ha hb hd (fun _ _ => rfl))))
           simp only [Function.comp_def, hReal]
           erw [Probability.PMF.bind_uniformOfFintype_update (i := (sender, ⟨idD, hD⟩))]
-          conv_lhs =>
-            rw [← Probability.PMF.uniformOfFintype_map_equiv hinv.toPerm, PMF.bind_map]
-          refine congrArg _ (_root_.funext fun tVec => ?_)
-          simp only [Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind]
+          relabel_uniform ← hinv.toPerm with tVec
+          simp only [PMF.map]
           refine congrArg _ (_root_.funext fun rT => ?_)
           simp only [Function.update_self, show (fun r => (hinv.toPerm : Equiv.Perm _) tVec r ^^
             (es.getD r.val false && a)) = tVec from hinv tVec]

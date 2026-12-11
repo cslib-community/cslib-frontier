@@ -14,11 +14,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitm
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Committed-AND Protocol, Straight-Line Simulator, Handler Semantics, and Completeness
@@ -116,26 +117,13 @@ theorem andRSlot_ne_andUSlot (c κ idD₁ r₁ idD₂ r₂ : ℕ) :
   unfold andRSlot andUSlot
   omega
 
-private theorem mul_add_inj {κ a₁ b₁ a₂ b₂ : ℕ} (hb₁ : b₁ < κ) (hb₂ : b₂ < κ)
-    (h : a₁ * κ + b₁ = a₂ * κ + b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
-  have hk : 0 < κ := Nat.zero_lt_of_lt hb₁
-  have h' : κ * a₁ + b₁ = κ * a₂ + b₂ := by
-    rw [Nat.mul_comm κ a₁, Nat.mul_comm κ a₂]
-    exact h
-  have hdiv : (κ * a₁ + b₁) / κ = (κ * a₂ + b₂) / κ := congrArg (· / κ) h'
-  have hmod : (κ * a₁ + b₁) % κ = (κ * a₂ + b₂) % κ := congrArg (· % κ) h'
-  rw [Nat.mul_add_div hk, Nat.mul_add_div hk, Nat.div_eq_of_lt hb₁, Nat.div_eq_of_lt hb₂,
-    Nat.add_zero, Nat.add_zero] at hdiv
-  rw [Nat.mul_add_mod, Nat.mul_add_mod, Nat.mod_eq_of_lt hb₁, Nat.mod_eq_of_lt hb₂] at hmod
-  exact ⟨hdiv, hmod⟩
-
 theorem andRSlot_inj {c κ idD₁ r₁ idD₂ r₂ : ℕ} (hr₁ : r₁ < κ) (hr₂ : r₂ < κ)
     (h : andRSlot c κ idD₁ r₁ = andRSlot c κ idD₂ r₂) : idD₁ = idD₂ ∧ r₁ = r₂ :=
-  mul_add_inj hr₁ hr₂ (by unfold andRSlot at h; omega)
+  Nat.mul_add_inj_right hr₁ hr₂ (by unfold andRSlot at h; omega)
 
 theorem andUSlot_inj {c κ idD₁ r₁ idD₂ r₂ : ℕ} (hr₁ : r₁ < κ) (hr₂ : r₂ < κ)
     (h : andUSlot c κ idD₁ r₁ = andUSlot c κ idD₂ r₂) : idD₁ = idD₂ ∧ r₁ = r₂ :=
-  mul_add_inj hr₁ hr₂ (by unfold andUSlot at h; omega)
+  Nat.mul_add_inj_right hr₁ hr₂ (by unfold andUSlot at h; omega)
 
 theorem andLin1_not_user (c κ idD idA r : ℕ) (e : Bool) :
     (andLin1 c κ idD idA r e).all (· < c) = false := by
@@ -1585,8 +1573,8 @@ theorem bitsAndHolds_update_of_isNone {bits : ℕ → Option Bool} {id idA idB i
   have hne : ∀ j x, bits j = some x → j ≠ id := fun j x hj e => by
     rw [← e, hj] at hnone
     cases hnone
-  rw [Function.update_of_ne (hne _ _ ha), Function.update_of_ne (hne _ _ hb),
-    Function.update_of_ne (hne _ _ hd), ha, hb, hd]
+  update_simp [hne _ _ ha, hne _ _ hb, hne _ _ hd]
+  rw [ha, hb, hd]
   exact hh
 
 theorem exists_bits_of_bitsAndHolds {bits : ℕ → Option Bool} {idA idB idD : ℕ}
@@ -2230,17 +2218,12 @@ theorem applyCommitAux_bits (bank : HComState) (c κ idD : ℕ) (b : Bool)
           Nat.ne_of_lt hr' (andRSlot_inj r.isLt hlt h).2
         have hneU : andUSlot c κ idD r.val ≠ andUSlot c κ idD k := fun h =>
           Nat.ne_of_lt hr' (andUSlot_inj r.isLt hlt h).2
-        rw [Function.update_of_ne (andRSlot_ne_andUSlot c κ idD r.val idD k),
-          Function.update_of_ne hneR, Function.update_of_ne hneU,
-          Function.update_of_ne (Ne.symm (andRSlot_ne_andUSlot c κ idD k idD r.val))]
-        exact haux r hr'
+        update_simp [andRSlot_ne_andUSlot] using haux r hr'
       · have hfin : r = ⟨k, hlt⟩ := Fin.ext heq
         subst hfin
-        rw [Function.update_of_ne (andRSlot_ne_andUSlot c κ idD k idD k), Function.update_self,
-          Function.update_self]
+        update_simp [andRSlot_ne_andUSlot]
         exact ⟨rfl, rfl⟩
-    · rw [Function.update_of_ne (hid k (Nat.lt_succ_self k)).2,
-        Function.update_of_ne (hid k (Nat.lt_succ_self k)).1]
+    · update_simp [(hid k (Nat.lt_succ_self k)).2, (hid k (Nat.lt_succ_self k)).1]
       exact hother id fun r hr => hid r (Nat.lt_succ_of_lt hr)
 
 theorem applyOpenAux_spec (bank : HComState) (bS : HComState) (c κ idD idA idB : ℕ)
@@ -2309,15 +2292,11 @@ theorem applyOpenAux_spec (bank : HComState) (bS : HComState) (c κ idD idA idB 
         ids = andLin2 c κ idD idB k (es.getD k false) (rVec ⟨k, hlt⟩ ^^ (es.getD k false && a))
     · subst eq2
       simp [andLin2_not_user]
-    · rw [Function.update_of_ne eq2]
-      by_cases eq1 : ids = andLin1 c κ idD idA k (es.getD k false)
+    · by_cases eq1 : ids = andLin1 c κ idD idA k (es.getD k false)
       · subst eq1
-        rw [Function.update_self, Function.update_of_ne eq2, Function.update_self]
+        update_simp
         simp [andLin1_not_user]
-      · rw [Function.update_of_ne eq1, hop ids]
-        split_ifs
-        · rfl
-        · rw [Function.update_of_ne eq2, Function.update_of_ne eq1]
+      · update_simp using hop ids
 
 theorem closeEval_comAndProtocol_subNet (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 HComInput HCom2Backdoor) (st : ComAndHybridState × HCom2State) :
@@ -2838,13 +2817,11 @@ private theorem recordAuxOpen_lookup (bank : HComState) (c κ idD idA idB : ℕ)
       have hn21 : andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false) ≠
           andLin1 c κ idD idA k (es.getD k false) :=
         (andLin1_ne_andLin2 c κ _ _ _ _ _ _ _ _ _).symm
-      rw [Function.update_of_ne hn12, Function.update_of_ne hn11, Function.update_of_ne hn22,
-        Function.update_of_ne hn21]
-      exact ih
+      update_simp using ih
     · have hn12 : andLin1 c κ idD idA r (es.getD r false) ≠
           andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false) :=
         andLin1_ne_andLin2 c κ _ _ _ _ _ _ _ _ _
-      rw [Function.update_of_ne hn12, Function.update_self, Function.update_self]
+      update_simp
       exact ⟨rfl, rfl⟩
 
 private theorem evalCheckAuxCom_mono {b₁ b₂ : HComState} {c κ idD : ℕ}
@@ -3186,9 +3163,8 @@ theorem eval_exec_comAndHonestEnv (cap : ℕ → ℕ) (sender : Fin 2) {idA idB 
   erw [runWith_real_bind_pure cap κ hrunAuxCom]
   have hcd4Sent : (sσ4.bank sender).comDelivered (extCap cap κ) = false := by
     rw [hsent4]
-    simp [sσ3, updCD, sσ2, Function.update_of_ne (Nat.ne_of_gt (hExt hD)),
-      Function.update_of_ne (Nat.ne_of_gt (hExt hB)),
-      Function.update_of_ne (Nat.ne_of_gt (hExt hA)), hsσ2_cd, hsσ1_cd]
+    simp only [sσ3, updCD, sσ2, Function.update_self]
+    update_simp [hsσ2_cd, hsσ1_cd, hExt hD, hExt hB, hExt hA]
   have hSend := closeEval_real_sendChallenge (cap := cap) (κ := κ) (C := ∅)
     sender idA idB idD sρ2 sσ4 (by simp [HComState.stepReceiver, hcd4Sent, hab4])
   have hsρ2 : sρ2.verifierProof sender idD = .idle ∧
