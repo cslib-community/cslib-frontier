@@ -676,8 +676,8 @@ example {enc : Unit ↪ List Bool}
   fun _ => rfl
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
--- Explicit entries request the quarter-default at a backward offset only in signal zero.
-example :
+-- Signal zero requests the quarter-default at a backward offset. Signal one sends a fixed zero.
+example (place : ℕ) :
     let first := RowExprProgram.entry 0
     let second := RowExprProgram.entry 1
     let quarter : (RowExprProgram.entry 0).expr.ScheduledNode :=
@@ -687,8 +687,8 @@ example :
     expressionAsk (K := 1) first 12 (some ⟨quarter, false, 10⟩) =
         .inr (.inr (.inl (.relativeExpression (RowExprProgram.root .quarterDefault) false),
           ⟨0, 2⟩)) ∧
-      expressionAsk (K := 1) second 12 (some ⟨quarter', false, 10⟩) =
-        .inr (.inr (.inl .zero, ⟨0, 10⟩)) :=
+      expressionAsk (K := 1) second 12 (some ⟨quarter', false, place⟩) =
+        .inr (.inr (.inl .zero, ⟨0, 0⟩)) :=
   ⟨rfl, rfl⟩
 
 open ForwardTerminal.ContributionStack Cslib.StreamArithmetic in
