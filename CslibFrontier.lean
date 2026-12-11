@@ -69,6 +69,7 @@ public import CslibFrontier.Foundations.Data.BitString.BlockPower
 public import CslibFrontier.Computability.Circuit.FullArithmetic
 public import CslibFrontier.Computability.Circuit.Boolean.CarryChainLowerBound
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
+public import CslibFrontier.Computability.Languages.GraphGrammars.Treewidth
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 public import CslibFrontier.Crypto.Primitives.Garbling.WRK17.Soundness
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.ExtractMin
@@ -202,6 +203,7 @@ public import CslibFrontier.Logics.SecondOrder.WordMSO.FirstOrder
 public import CslibFrontier.Algorithms.Lean.Simplex.Minimax
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Enumeration
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Regs
+public import CslibFrontier.Computability.Languages.GraphGrammars.HRGrammar
 public import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Kaltofen.HenselModEval
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Get
@@ -1178,6 +1180,7 @@ public import CslibFrontier.Logics.Propositional.Resolution
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanTail
 public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
 public import CslibFrontier.Crypto.Computational.MLDSA.MaskSeedQuery
+public import CslibFrontier.Computability.Languages.GraphGrammars.Closure
 public import CslibFrontier.Foundations.Data.Nat.Div
 public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 public import CslibFrontier.Algorithms.Lean.Simplex.Bland
@@ -12160,6 +12163,7 @@ public import CslibFrontier.Logics.Propositional.Tseitin
 public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateSetupShift
 public import CslibFrontier.GameTheory.Strategic.PotentialApproximation
+public import CslibFrontier.Computability.Languages.GraphGrammars.Hypergraph
 public import CslibFrontier.Probability.LampChart.Lengths
 public import CslibFrontier.Foundations.Quantum.POVM.OutcomeVector
 public import CslibFrontier.DataStructure.DisjointSet.PointerMachine.Program
@@ -12171,6 +12175,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkag
 public import CslibFrontier.Computability.Circuit.Quantum.Controlled
 public import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Path
+public import CslibFrontier.Computability.Languages.GraphGrammars.Examples
 public import CslibFrontier.Foundations.Geometry.CAT0.Completion
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
