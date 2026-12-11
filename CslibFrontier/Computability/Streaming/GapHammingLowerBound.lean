@@ -136,7 +136,8 @@ private theorem card_filter_xor_false_add_hammingDist {ℓ : ℕ} (x y : BitStri
 /-- Hoeffding upper bound on the binary Hamming ball around any `y : BitString ℓ` of radius
 `ℓ / 2 - t`, transporting `Cslib.BitString.card_filter_le_card_filter_sub_half_le` via coordinate
 XOR. -/
-private theorem card_hammingBall_le_exp {ℓ : ℕ} (y : BitString ℓ) {t : ℝ} (ht : 0 ≤ t) :
+private theorem card_hammingBall_le_exp {ℓ : ℕ} (hℓ : 0 < ℓ) (y : BitString ℓ) {t : ℝ}
+    (ht : 0 ≤ t) :
     (#{x : BitString ℓ | (hammingDist x y : ℝ) ≤ (ℓ : ℝ) / 2 - t} : ℝ) ≤
       2 ^ ℓ * Real.exp (-(2 * t ^ 2 / ℓ)) := by
   have heq : #{x : BitString ℓ | (hammingDist x y : ℝ) ≤ (ℓ : ℝ) / 2 - t} =
@@ -163,7 +164,8 @@ private theorem card_hammingBall_le_exp {ℓ : ℕ} (y : BitString ℓ) {t : ℝ
         cases z i <;> cases y i <;> rfl
   rw [heq]
   simpa only [Fintype.card_fin, card_univ] using
-    BitString.card_filter_le_card_filter_sub_half_le (univ : Finset (Fin ℓ)) false ht
+    BitString.card_filter_le_card_filter_sub_half_le (univ : Finset (Fin ℓ))
+      (card_pos.mp (by rw [card_univ, Fintype.card_fin]; exact hℓ)) false ht
 
 private theorem card_good_ge_of_avg_hamming_le {ℓ b : ℕ} {η : ℝ} (hℓ : 0 < ℓ) (hη0 : 0 ≤ η)
     (enc : BitString ℓ → BitString b) (dec : BitString b → BitString ℓ)
@@ -237,7 +239,7 @@ theorem oneWay_index_lower_bound_exp {ℓ b : ℕ} {η : ℝ} (hη0 : 0 ≤ η) 
         ≤ ∑ m : BitString b,
             (#{x : BitString ℓ | (hammingDist x (dec m) : ℝ) ≤ (ℓ : ℝ) / 2 - η * ℓ} : ℝ) := hcard
       _ ≤ ∑ _m : BitString b, (2 ^ ℓ * Real.exp (-(2 * (η * ℓ) ^ 2 / ℓ))) :=
-          sum_le_sum fun m _ => card_hammingBall_le_exp (dec m) (by positivity)
+          sum_le_sum fun m _ => card_hammingBall_le_exp hℓ (dec m) (by positivity)
       _ = 2 ^ b * (2 ^ ℓ * Real.exp (-(2 * η ^ 2 * ℓ))) := by
           rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
             nsmul_eq_mul, hexp_eq]

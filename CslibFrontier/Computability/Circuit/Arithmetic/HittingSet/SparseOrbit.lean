@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
-public import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
-public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
-public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
+import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Polynomial hitting sets for sparse affine orbits

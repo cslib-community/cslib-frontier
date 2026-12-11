@@ -77,7 +77,7 @@ private def compRemoveTailApplyProg :
     copyCompItemGenProg ((cp, itemBase), (d_last, d_del))
     copyCompItemGenProg ((cp, itemBase), (b_win + n', d_last))
     winShrinkRightGenProg ((cp, metaBase), (b_win, n'))
-    compRemoveTailGMOnlyGenProg ((cp, metaBase), b)
+    gmRemoveTailOnlyProg ((cpToGmParams cp, metaBase), b)
 
 /-- Remove the last tail item of bucket `b` and shrink the circular tail window on the right. -/
 def compRemoveLastTailItemGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
@@ -278,14 +278,16 @@ theorem compRemoveLastTailItem_effect {metaBase itemBase U V w N m_cap b : ℕ}
   have hgm3_eq : compGmAt metaBase U w N s₃.mem = gm :=
     hcpl3.gm_eq.trans (hg_m.trans hcpl.gm_eq.symm)
   set s₄ := (Memory.spec 0).clientState s₃
-    (compRemoveTailGMOnlyGenProg ((mkCompParams U V w N, metaBase), b))
-  obtain ⟨hfr4, hgm4⟩ := compRemoveTailGMOnlyGenProg_effect (metaBase := metaBase)
-    (itemBase := itemBase) (U := U) (V := V) (w := w) (N := N) (m_items := b_win + n') (b := b)
-    henv.pos_w henv.meta_le_item hb_pos hb s₃
-    (tailBijection_of_gm_eq hgm3_eq htail) (by rw [hgm3_eq]; exact hr_pos)
-  rw [hgm3_eq] at hgm4
+    (gmRemoveTailOnlyProg ((mkGmParams w N (offCompGM U w N), metaBase), b))
+  obtain ⟨hfr4_gm, hgm4⟩ := gmRemoveTailOnlyProg_effect (off := offCompGM U w N)
+    (base := metaBase) henv.pos_w hb_pos hb s₃
+    (tailBijection_of_gm_eq hgm3_eq htail) (by rw [gmSliceAt_comp_eq, hgm3_eq]; exact hr_pos)
+  have hfr4 := compGmFrame_of_gmSliceFrame (itemBase := itemBase) (V := V)
+    (m_items := b_win + n') hfr4_gm henv.pos_w henv.meta_le_item
+  rw [gmSliceAt_comp_eq, gmSliceAt_comp_eq, hgm3_eq] at hgm4
   have hs'_eq : s' = s₄ := by
-    dsimp only [s', s₄, s₃, s₂, s₁, compRemoveLastTailItemGenProg, compRemoveTailApplyProg]
+    dsimp only [s', s₄, s₃, s₂, s₁, compRemoveLastTailItemGenProg, compRemoveTailApplyProg,
+      cpToGmParams_mk]
     rw [StateTransitionSpec.clientState_bind, hloc_s, hloc_r,
       StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
       StateTransitionSpec.clientState_bind]
@@ -485,13 +487,8 @@ private theorem realizesBounded_compRemoveTailLocate :
         le_trans (le_of_lt (hwin0.dense_lt _ hn'_lt)) hSN⟩⟩
 
 private theorem compRemoveTailApply_step_pres
-    {metaBase itemBase U V w N m_cap b b_win n' : ℕ} {s : Memory.State}
+    {metaBase itemBase U V w N m_cap b_win n' : ℕ} {s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
-    (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
-    (htail : TailBijection N (compGmAt metaBase U w N s.mem)
-      (fun b' => compGmAt metaBase U w N s.mem (gmRIdx b'))
-      (compGmAt metaBase U w N s.mem 1))
-    (hr_pos : 1 ≤ compGmAt metaBase U w N s.mem (gmRIdx b))
     (d_del d_last : ℕ) (hbn_N : b_win + n' + 1 ≤ N)
     (hn'_max : n' < maxTailItems N)
     (hdt_lt : compDTAt metaBase U w N s.mem ((b_win + n') % maxTailItems N) < maxTailItems N)
@@ -504,7 +501,8 @@ private theorem compRemoveTailApply_step_pres
       (winShrinkRightGenProg ((mkCompParams U V w N, metaBase), (b_win, n')))
     s1.frontier = s.frontier ∧
     WinShrinkRightPre w ((mkCompParams U V w N, metaBase), (b_win, n')) s2 ∧
-    CompRemoveTailGMOnlyPre w ((mkCompParams U V w N, metaBase), b) s3 := by
+    s3.frontier = s.frontier ∧
+    compGmAt metaBase U w N s3.mem = compGmAt metaBase U w N s.mem := by
   intro s1 s2 s3
   obtain ⟨hf1, _, hgm1, htd1, hdt1⟩ := copyCompItem_meta_frame (metaBase := metaBase) (V := V)
     henv.pos_w henv.meta_le_item d_last d_del s
@@ -521,14 +519,10 @@ private theorem compRemoveTailApply_step_pres
     winShrinkRightGenProg_effect (metaBase := metaBase) (itemBase := itemBase) (U := U) (V := V)
       (w := w) (N := N) (m_items := m_cap) (b_win := b_win) (n_win := n')
       henv.pos_w henv.meta_le_item hn'_max s2 hdt2_lt htd2_lt
-  have hgm3' : compGmAt metaBase U w N s3.mem = compGmAt metaBase U w N s.mem :=
-    hgm3.trans hgm2'
   exact ⟨hf1,
     ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
       by rw [hf2']; exact henv.meta_le_frontier, hn'_max, by omega, hdt2_lt, htd2_lt⟩,
-    ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
-      by rw [hf3, hf2']; exact henv.meta_le_frontier, hb_pos, hb,
-      tailBijection_of_gm_eq hgm3' htail, by rw [hgm3']; exact hr_pos⟩⟩
+    hf3.trans hf2', hgm3.trans hgm2'⟩
 
 private theorem realizesBounded_compRemoveTailApply :
     RealizesBounded .exact compRemoveTailApplyProg
@@ -537,20 +531,21 @@ private theorem realizesBounded_compRemoveTailApply :
       CompRemoveTailApplyPre (fun _ _ => 0) := by
   have hcpy := realizesBounded_copyCompItemGen
   have hwsr := realizesBounded_winShrinkRightGen
-  have hrm := realizesBounded_compRemoveTailGMOnlyGen
+  have hrm := realizesBounded_gmRemoveTailOnly
   realize
   all_goals (
     rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, ⟨⟨b_win, n'⟩, ⟨d_del, d_last⟩⟩⟩
     obtain ⟨U, V, N, m_cap, rfl, henv, hb_pos, hb, htail, hr_pos, hbn_N, hbn_cap,
       hd_del, hd_last, hn'_max, hdt_lt, htd_lt⟩ := h
     dsimp only at *
-    obtain ⟨hf1, hwsr_pre, hrm_pre⟩ := compRemoveTailApply_step_pres
-      henv hb_pos hb htail hr_pos d_del d_last hbn_N hn'_max hdt_lt htd_lt)
+    obtain ⟨hf1, hwsr_pre, _, hgm3'⟩ := compRemoveTailApply_step_pres
+      henv d_del d_last hbn_N hn'_max hdt_lt htd_lt)
   · exact ⟨m_cap, henv.compItemEnv, by omega, by omega⟩
   · exact lt_of_le_of_lt (by have := henv.le_U; omega) henv.lt_pow_U
   · exact ⟨m_cap, (henv.of_mem_eq (by rw [hf1])).compItemEnv, by omega, by omega⟩
   · exact hwsr_pre
-  · exact hrm_pre
+  · exact ⟨henv.toGmEnv hmem, tailBijection_of_gm_eq hgm3' htail, hb,
+      show 1 ≤ compGmAt metaBase U w N _ (gmRIdx b) from hgm3'.symm ▸ hr_pos, hb_pos⟩
 
 private theorem validProg_compRemoveTailApply {w : ℕ}
     {d : ((CompParams × (ℕ × ℕ)) × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))} {s : Memory.State}
@@ -559,10 +554,15 @@ private theorem validProg_compRemoveTailApply {w : ℕ}
   rcases d with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, ⟨⟨b_win, n'⟩, ⟨d_del, d_last⟩⟩⟩
   obtain ⟨U, V, N, m_cap, rfl, henv, hb_pos, hb, htail, hr_pos, hbn_N, hbn_cap,
     hd_del, hd_last, hn'_max, hdt_lt, htd_lt⟩ := h
-  obtain ⟨hf1, hwsr_pre, hrm_pre⟩ := compRemoveTailApply_step_pres
-    henv hb_pos hb htail hr_pos d_del d_last hbn_N hn'_max hdt_lt htd_lt
+  obtain ⟨hf1, hwsr_pre, hf3', hgm3'⟩ := compRemoveTailApply_step_pres
+    henv d_del d_last hbn_N hn'_max hdt_lt htd_lt
   dsimp only [compRemoveTailApplyProg]
-  valid_prog [validProg_winShrinkRightGen hwsr_pre, validProg_compRemoveTailGMOnlyGen hrm_pre]
+  simp only [cpToGmParams_mk]
+  valid_prog [validProg_winShrinkRightGen hwsr_pre,
+    (validProg_gmRemoveTailOnly henv.pos_w (lt_of_le_of_lt henv.le_U henv.lt_pow_U)
+      hb_pos hb (tailBijection_of_gm_eq hgm3' htail)
+      (show 1 ≤ compGmAt metaBase U w N _ (gmRIdx b) from hgm3'.symm ▸ hr_pos)).of_frontier_le
+      (hf3' ▸ (gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)]
   · exact validProg_copyCompItemGen ⟨m_cap, henv.compItemEnv, by omega, by omega⟩
   · exact validProg_copyCompItemGen ⟨m_cap, (henv.of_mem_eq hf1.ge).compItemEnv, hbn_cap, by omega⟩
 

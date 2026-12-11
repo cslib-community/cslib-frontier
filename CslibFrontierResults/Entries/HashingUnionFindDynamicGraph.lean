@@ -10,7 +10,6 @@ import CslibFrontierResults.Registry
 import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation
 import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound
 import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching
-import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL
 
 /-!
 # Collected results: cuckoo/tabulation hashing, union-find lower bound, and Word-RAM dynamic graphs
@@ -62,11 +61,11 @@ register_result "simple-tabulation-kwise-and-four-tuple-dichotomy" where
   review := .recorded
   reviewNote := "Bibliographic metadata only; not yet checked against the primary source by a \
     non-author."
-  scope := "Zero-Real finite counting over table families: exact k-wise independence of simple \
-    tabulation hashing for k ≤ 3 and c ≥ 1 characters over every finite AddCommGroup \
-    (isExactKWiseSimpleTab_of_le_three), exact IsEvenQuad 4-tuple independence dichotomy over \
-    elementary abelian 2-groups (simpleTab_fourTuple_dichotomy), and exact 4-wise classification \
-    c ≤ 1 ∨ Fintype.card α ≤ 1 over every nontrivial finite AddCommGroup \
+  scope := "Zero-Real finite counting over table families: downward-closed exact k-wise \
+    independence of simple tabulation hashing for k ≤ 3 and c ≥ 1 characters over every finite \
+    AddCommGroup (isExactKWiseSimpleTab_of_le_three), exact IsEvenQuad 4-tuple independence \
+    dichotomy over elementary abelian 2-groups (simpleTab_fourTuple_dichotomy), and exact 4-wise \
+    classification 1 ≤ c ∧ (c = 1 ∨ Fintype.card α ≤ 1) over every nontrivial finite AddCommGroup \
     (isExactFourWiseSimpleTab_iff). Concentration bounds and Word-RAM runtime are not claimed."
 
 register_result "three-wise-linear-probing-log-lower-bound" where
@@ -136,13 +135,9 @@ register_result "even-shiloach-decremental-sssp-wordram" where
   ]
   theorems := [
     Cslib.DataStructure.DynamicGraph.exactTruncatedDist_eq_of_bellman,
-    Cslib.DataStructure.DynamicGraph.evenShiloachImpl_space,
-    Cslib.DataStructure.DynamicGraph.evenShiloachImpl_charge,
     Cslib.DataStructure.DynamicGraph.evenShiloach_queryDist_worstCase
   ]
   corollaries := [
-    Cslib.DataStructure.DynamicGraph.evenShiloachImpl_initTime,
-    Cslib.DataStructure.DynamicGraph.evenShiloachImpl_initPotential,
     Cslib.DataStructure.DynamicGraph.exactTruncatedDist_le_of_weightedReach,
     Cslib.DataStructure.DynamicGraph.weightedReach_exactTruncatedDist
   ]
@@ -167,14 +162,8 @@ register_result "neiman-solomon-dynamic-matching-wordram" where
   ]
   theorems := [
     Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug,
-    Cslib.DataStructure.DynamicGraph.neimanSolomonImpl_space,
-    Cslib.DataStructure.DynamicGraph.neimanSolomonImpl_charge,
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase,
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase
-  ]
-  corollaries := [
-    Cslib.DataStructure.DynamicGraph.neimanSolomonImpl_initTime,
-    Cslib.DataStructure.DynamicGraph.neimanSolomonImpl_initPotential
   ]
   review := .recorded
   reviewNote := "Bibliographic metadata only; not yet checked against the primary sources by a \
@@ -188,34 +177,3 @@ register_result "neiman-solomon-dynamic-matching-wordram" where
     (neimanSolomon_matchingSize_worstCase), and O(√m) amortized update charge \
     neimanSolomonCharge. Worst-case (de-amortized) update bounds and (1 + ε)-approximations are \
     not claimed."
-
-register_result "holm-connectivity-euler-tour-avl-step" where
-  title := "Step toward Holm–de Lichtenberg–Thorup dynamic connectivity (Part 1/3): spec, \
-    halving bounds, and Word-RAM AVL Euler-tour primitives"
-  topic := "data structures"
-  sources := [
-    { paper := HolmDeLichtenbergThorup2001, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.reachBool_eq_true_iff,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.NodeTree.ht_le_two_log_add_five,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.hlt_binary_halving,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.hlt_level_succ_le_log2,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.findRootP_spec,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.findFlaggedP_spec,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.updateAncestorsP_spec,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.joinP_spec,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.splitAtP_spec,
-    Cslib.DataStructure.DynamicGraph.HolmConnectivity.join2P_spec
-  ]
-  review := .recorded
-  reviewNote := "Bibliographic metadata only; not yet checked against the primary source by a \
-    non-author."
-  scope := "Intermediate step (Part 1 of 3) toward a Word-RAM formalization of \
-    Holm–de Lichtenberg–Thorup deterministic fully dynamic connectivity; does not establish the \
-    full polylogarithmic dynamic connectivity data structure (which remains for Parts 2–3). \
-    Covers the handle-addressed dynamic connectivity specification (connectivitySpec, \
-    reachBool_eq_true_iff), AVL height and binary-halving level bounds \
-    (NodeTree.ht_le_two_log_add_five, hlt_binary_halving, hlt_level_succ_le_log2), flat Word-RAM \
-    arena bounds (holmSpace), and Memory.Triple correctness and cost specifications for \
-    findRootP, findFlaggedP, updateAncestorsP, joinP, splitAtP, and join2P."

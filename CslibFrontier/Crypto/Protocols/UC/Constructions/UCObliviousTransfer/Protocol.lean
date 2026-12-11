@@ -19,8 +19,8 @@ Defines the network and state types, the ideal-sampling local $\mathcal{F}_{\mat
 protocol `pvwOTHybridIdeal` / `pvwOTProtocolIdeal`, the unified straight-line dummy-adversary
 simulator `pvwOTSimIdeal`, and the fixed-CRS closed execution machine `pvwFixedCRSMachine` for a
 shifted-key variant of the dual-mode DDH cryptosystem of [PeikertVaikuntanathanWaters2008]
-(Sections 3–5) in the single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model
-(#8377 / #5293).
+(Sections 3–5; locator not verified) in the single-session local
+$\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 
 ## Modelling notes
 
@@ -54,8 +54,8 @@ shifted-key variant of the dual-mode DDH cryptosystem of [PeikertVaikuntanathanW
 ## References
 
 * [C. Peikert, V. Vaikuntanathan, B. Waters, *A Framework for Efficient and Composable Oblivious
-  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (dual-mode cryptosystems, generic UC
-  OT protocol, and DDH instantiation).
+  Transfer*][PeikertVaikuntanathanWaters2008]: Sections 3–5 (locator not verified; dual-mode
+  cryptosystems, generic UC OT protocol, and DDH instantiation).
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: local CRS
   functionality $\mathcal{F}_{\mathrm{crs}}$.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
@@ -91,7 +91,7 @@ inductive PVWNetR : Type
 abbrev PVWFullNetQ : Type := PVWNetQ ⊕ RoutedNetQ 2 Unit Unit
 
 /-- Full network reply type of `pvwOTProtocolIdeal` (OT channel plus routed `fcrs` port). -/
-abbrev PVWFullNetR : Type := PVWNetR ⊕ RoutedNetR PVWCRS PVWCRS
+abbrev PVWFullNetR : Type := PVWNetR ⊕ RoutedNetR CRSTriple CRSTriple
 
 /-- Environment oracle specification for dummy-adversary `pvwOTProtocolIdeal` executions. -/
 abbrev PVWExecSpec :=
@@ -141,7 +141,7 @@ structure PVWSimPK : Type where
 /-- Internal state of the unified straight-line simulator `pvwOTSimIdeal`. -/
 structure PVWSimState : Type where
   /-- Simulated CRS triple `(h, u, v)`. -/
-  crs : PVWCRS
+  crs : CRSTriple
   /-- First CRS exponent `α` (`h = α • g`). -/
   alpha : ℕ := 0
   /-- Second CRS exponent `y` (`u = y • g`). -/
@@ -160,7 +160,7 @@ structure PVWSimState : Type where
 `desc`. -/
 @[expose] def pvwOTHybridAtIdeal (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
     (C : Finset (Fin 2)) :
-    Machine (partySpec 2 Unit PVWCRS)
+    Machine (partySpec 2 Unit CRSTriple)
       (protocolSpec 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR) where
   State := PVWState
   init := pure {}
@@ -174,7 +174,7 @@ structure PVWSimState : Type where
       else match x with
         | .choose b => match st.recvChoice with
           | none => do
-            match ← ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (1, ()) with
+            match ← ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (1, ()) with
             | some crs =>
               let r ← ProbOracleComp.sample (pvwUnifExp (F.order desc))
               let pk := pvwChoosePK F.toPrimeOrderGroupFamily desc crs b r
@@ -192,7 +192,7 @@ structure PVWSimState : Type where
         let ok : Bool := if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
           else st.recvChoice.map (·.pk) == some pk
         if ok then do
-          match ← ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (0, ()) with
+          match ← ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) (0, ()) with
           | some crs =>
             let ct ← ProbOracleComp.sample
               (pvwSampleEncPair F.toPrimeOrderGroupFamily desc crs pk msgs)
@@ -218,7 +218,7 @@ structure PVWSimState : Type where
 
 /-- Ideal-sampling `fcrs`-hybrid PVW08 OT protocol over parameter family `d : ℕ → F.Desc`. -/
 @[expose] def pvwOTHybridIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) :
-    HybridProtocol 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR Unit PVWCRS :=
+    HybridProtocol 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR Unit CRSTriple :=
   fun κ C => pvwOTHybridAtIdeal F (d κ) C
 
 /-- Full composed ideal-sampling `fcrs`-hybrid PVW08 1-out-of-2 OT protocol (draws exact uniform
@@ -347,9 +347,9 @@ exponents via `pvwUnifExp`). -/
 @[expose] def pvwOTSimIdeal (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) : PVWAdversary :=
   fun κ C => pvwOTSimAtIdeal F (d κ) C
 
-/-- Closed execution machine for `pvwOTProtocolIdeal` with a fixed `crs : PVWCRS`. -/
+/-- Closed execution machine for `pvwOTProtocolIdeal` with a fixed `crs : CRSTriple`. -/
 @[expose] def pvwFixedCRSMachine (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : PVWCRS) (C : Finset (Fin 2)) : Machine OracleSpec.empty PVWExecSpec where
+    (crs : CRSTriple) (C : Finset (Fin 2)) : Machine OracleSpec.empty PVWExecSpec where
   State := PVWState
   init := pure {}
   handle

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineProximityWordCheck
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
+public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.PCP.BinaryAffineAgreement
 import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
@@ -173,6 +174,49 @@ noncomputable def binaryAffineCanonicalPairedReedSolomonRandomCheck {α : Type}
     (fun x => nativeCutoff (prepare x) - (prepare x).roots.length)
     (fun x => nativeCutoff (prepare x) -
       (prepare x).slots.length * answerDegree x * ((prepare x).roots.length - 1)) a
+
+/-- The canonical paired verifier uses only the prepared affine input and answer degree at
+the supplied argument. -/
+theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_congr {α β : Type}
+    {prepare : α → BinaryAffineVerifierInput} {prepare' : β → BinaryAffineVerifierInput}
+    {answerDegree : α → ℕ} {answerDegree' : β → ℕ} {a : α} {b : β}
+    (hprepare : prepare a = prepare' b) (hdegree : answerDegree a = answerDegree' b) :
+    binaryAffineCanonicalPairedReedSolomonRandomCheck prepare answerDegree a =
+      binaryAffineCanonicalPairedReedSolomonRandomCheck prepare' answerDegree' b := by
+  unfold binaryAffineCanonicalPairedReedSolomonRandomCheck binaryAffinePairedReedSolomonRandomCheck
+  apply binaryAffineRandomCheck_congr
+  · exact congrArg canonicalPreparation hprepare
+  · intro tape
+    simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, Function.comp_apply, hprepare]
+  · intro tape
+    simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, Function.comp_apply, hprepare,
+      hdegree]
+
+/-- The canonical verifier samples one Reed–Solomon tape, shared by all four leaf checks.
+Each leaf check issues at most 64 word queries. The affine and product comparisons add
+one per affine slot and three more. -/
+theorem isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α)
+    (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    let p := prepare a
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck prepare answerDegree a)
+      (reedSolomonTapeBudget p.modulusTail.length * coinCost 1 +
+        (p.slots.length + 259) * queryCost) := by
+  intro p
+  unfold binaryAffineCanonicalPairedReedSolomonRandomCheck binaryAffinePairedReedSolomonRandomCheck
+  refine (isCostBounded_binaryAffineRandomCheck _ _ _ (canonicalPreparation ∘ prepare) _ _
+    a coinCost queryCost 128 128
+    (fun tape => isCostBounded_reedSolomonEncodedOracleCheckOnTapePaired
+      coinCost queryCost _ _ _ _ _ _ tape _)
+    (fun tape => isCostBounded_reedSolomonEncodedOracleCheckOnTapePaired
+      coinCost queryCost _ _ _ _ _ _ tape _)).mono ?_
+  have hwidth : p.modulusTail.length ≤ reedSolomonTapeBudget p.modulusTail.length :=
+    Nat.le_add_right _ _
+  dsimp only [p] at hwidth ⊢
+  simp only [Function.comp_apply, canonicalPreparation, max_eq_left hwidth, max_self]
+  ring_nf
+  exact Nat.le_refl _
 
 /-- The full-field verifier is strict oracle PPT in the encoded affine data and binary answer
 degree bound. The field-size power is kept in binary when computing the shifts. -/
