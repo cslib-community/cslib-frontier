@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import Cslib.Init
+public import CslibFrontier.Computability.BranchingProgram.Basic
 public import Mathlib.Algebra.Star.Free
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 
@@ -50,12 +51,17 @@ functions can be negated (`MonoidProgram.Computes.not`) and combined by commutat
 * `Cslib.BranchingPrograms.MonoidProgram.inv`, `Cslib.BranchingPrograms.MonoidProgram.mulLeft`:
   the inverse of a program over a group, and left multiplication of its value.
 * `Cslib.BranchingPrograms.MonoidProgram.Computes`: `σ`-computing a Boolean-valued function.
+* `Cslib.BranchingPrograms.MonoidProgram.toBranchingProgram`: canonical compilation of a finite
+  monoid program into a `BranchingProgram`.
 
 ## Main results
 
 * `Cslib.BranchingPrograms.MonoidProgram.Computes.not`,
   `Cslib.BranchingPrograms.MonoidProgram.Computes.and`: negation and conjunction of computed
   functions.
+* `Cslib.BranchingPrograms.MonoidProgram.size_toBranchingProgram`,
+  `Cslib.BranchingPrograms.MonoidProgram.eval_toBranchingProgram`: size and semantic correctness
+  of `MonoidProgram.toBranchingProgram`.
 
 ## Implementation notes
 
@@ -308,3 +314,75 @@ theorem Computes.and {σ τ : G} {f g : (ι → α) → Bool} {P Q : MonoidProgr
 end MonoidProgram
 
 end Cslib.BranchingPrograms
+
+end
+
+public section
+
+namespace Cslib.BranchingPrograms.MonoidProgram
+
+variable {ι α M : Type*} [Monoid M]
+
+/-- Layered ranked graph realizing a monoid program `P` with accepting predicate `acc`. -/
+private def toBranchingProgramGraph (P : MonoidProgram ι α M) (acc : M → Bool) :
+    BranchingProgram.Graph ι α (Fin (P.toList.length + 1) × M) where
+  start := (⟨0, Nat.succ_pos _⟩, 1)
+  node := fun ⟨pos, g⟩ =>
+    if h : pos.val < P.toList.length then
+      let inst := P.toList[pos.val]'h
+      .branch inst.var fun a => (⟨pos.val + 1, by omega⟩, g * inst.select a)
+    else .sink (acc g)
+  rank := fun ⟨pos, _⟩ => P.toList.length - pos.val
+  rank_lt := fun ⟨pos, g⟩ i next a hnd => by
+    by_cases h : pos.val < P.toList.length
+    · simp only [dite_eq_left h, BranchingProgram.Step.branch.injEq] at hnd
+      rcases hnd with ⟨_, rfl⟩
+      dsimp only
+      omega
+    · simp [dite_eq_right h] at hnd
+
+/-- Compile any finite-monoid program `P : MonoidProgram ι α M` with accepting predicate
+`acc : M → Bool` into a canonical `BranchingProgram ι α` of size
+`(P.toList.length + 1) * Fintype.card M`. -/
+noncomputable def toBranchingProgram [Fintype M]
+    (P : MonoidProgram ι α M) (acc : M → Bool) : BranchingProgram ι α :=
+  (P.toBranchingProgramGraph acc).toBranchingProgram
+
+/-- The size of `P.toBranchingProgram acc` is `(P.toList.length + 1) * Fintype.card M`. -/
+theorem size_toBranchingProgram [Fintype M] (P : MonoidProgram ι α M) (acc : M → Bool) :
+    (P.toBranchingProgram acc).size = (P.toList.length + 1) * Fintype.card M := by
+  simp [toBranchingProgram, BranchingProgram.Graph.size_toBranchingProgram]
+
+/-- `P.toBranchingProgram acc` computes `acc (P.eval x)`. -/
+theorem eval_toBranchingProgram [Fintype M] (P : MonoidProgram ι α M) (acc : M → Bool)
+    (x : ι → α) :
+    (P.toBranchingProgram acc).eval x = acc (P.eval x) := by
+  let G := P.toBranchingProgramGraph acc
+  rw [toBranchingProgram, BranchingProgram.Graph.eval_toBranchingProgram]
+  have hinv : ∀ (d : ℕ) (hd : d ≤ P.toList.length) (g : M),
+      G.evalNode x (⟨P.toList.length - d, by omega⟩, g) =
+        acc (g * ((P.toList.drop (P.toList.length - d)).map (fun I => I.eval x)).prod) := by
+    intro d
+    induction d with
+    | zero =>
+      intro _ g
+      rw [G.evalNode_sink x (b := acc g) (by simp [G, toBranchingProgramGraph])]
+      simp
+    | succ d ih =>
+      intro hd g
+      set k := P.toList.length - (d + 1)
+      have hk : k < P.toList.length := by omega
+      have hk1 : k + 1 = P.toList.length - d := by omega
+      rw [G.evalNode_branch x (v := (⟨k, by omega⟩, g)) (i := (P.toList[k]'hk).var)
+        (next := fun a => (⟨k + 1, by omega⟩, g * (P.toList[k]'hk).select a))
+        (by simp [G, toBranchingProgramGraph, hk])]
+      rw [show (⟨k + 1, by omega⟩ : Fin (P.toList.length + 1)) =
+          ⟨P.toList.length - d, by omega⟩ from Fin.ext hk1,
+        ih (by omega) (g * (P.toList[k]'hk).select (x (P.toList[k]'hk).var)),
+        List.drop_eq_getElem_cons hk, hk1, List.map_cons, List.prod_cons, ← mul_assoc]
+      rfl
+  have h0 := hinv P.toList.length le_rfl 1
+  simp only [Nat.sub_self, List.drop_zero, one_mul, ← eval_eq_prod] at h0
+  exact h0
+
+end Cslib.BranchingPrograms.MonoidProgram

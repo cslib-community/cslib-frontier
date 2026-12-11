@@ -42,6 +42,8 @@ both directions of Fourier inversion in one object.
 * `Cslib.Fourier.fourierCoeff_sum_mul_char`: dual inversion on a character expansion.
 * `Cslib.Fourier.sum_fourierCoeff_mul_conj`: Plancherel identity.
 * `Cslib.Fourier.sum_norm_sq_fourierCoeff`: Parseval identity `∑ χ, ‖f̂(χ)‖² = 𝔼 x, ‖f x‖²`.
+* `Cslib.Fourier.exists_addChar_ne_one`: every nontrivial finite abelian group admits a nontrivial
+  complex additive character.
 -/
 
 public section
@@ -228,5 +230,15 @@ theorem fourierL1_eq_sum (f : G → ℂ) :
 @[simp]
 theorem fourierL1_zero : fourierL1 (0 : G → ℂ) = 0 := by
   simp [fourierL1]
+
+/-- Every nontrivial finite additive abelian group admits a nontrivial complex additive character
+(by Pontryagin duality `AddChar.card_eq`). -/
+theorem exists_addChar_ne_one (H : Type*) [AddCommGroup H] [Finite H] [Nontrivial H] :
+    ∃ ψ : AddChar H ℂ, ψ ≠ 1 := by
+  cases nonempty_fintype H
+  have hcard : 1 < Fintype.card (AddChar H ℂ) := by
+    rw [AddChar.card_eq]
+    exact Fintype.one_lt_card
+  exact Fintype.exists_ne_of_one_lt_card hcard 1
 
 end Cslib.Fourier
