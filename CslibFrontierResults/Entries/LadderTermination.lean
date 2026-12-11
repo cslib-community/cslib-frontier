@@ -14,7 +14,7 @@ import CslibFrontier.Languages.Electrical.LadderTermination
 -/
 
 register_result "lc-ladder-equal-termination" where
-  title := "No equally terminated LC low-pass ladder has loss at DC"
+  title := "No equally terminated even-order LC low-pass ladder has loss at DC"
   topic := "circuit theory"
   sources := [
     { paper := Daniels1974,
