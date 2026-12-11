@@ -347,17 +347,14 @@ theorem isWalrasianEquilibrium_scarfExcessDemand_iff {p : Fin 3 → ℝ} :
       have h0add : (0 : Fin 3) + 1 = 1 := by decide
       have h0sub : (0 : Fin 3) - 1 = 2 := by decide
       rw [h0add, h0sub, h01, h12, sub_self]
-      exact le_rfl
     · change p 1 / (p 1 + p ((1 : Fin 3) + 1)) - p 1 / (p ((1 : Fin 3) - 1) + p 1) ≤ 0
       have h1add : (1 : Fin 3) + 1 = 2 := by decide
       have h1sub : (1 : Fin 3) - 1 = 0 := by decide
       rw [h1add, h1sub, h01, h12, sub_self]
-      exact le_rfl
     · change p 2 / (p 2 + p ((2 : Fin 3) + 1)) - p 2 / (p ((2 : Fin 3) - 1) + p 2) ≤ 0
       have h2add : (2 : Fin 3) + 1 = 0 := by decide
       have h2sub : (2 : Fin 3) - 1 = 1 := by decide
       rw [h2add, h2sub, h01, h12, sub_self]
-      exact le_rfl
 
 private lemma abs_div_add_sub_le {a b a' b' m M d : ℝ}
     (ha : m / 2 ≤ a) (hb : m / 2 ≤ b) (ha' : m / 2 ≤ a') (hb' : m / 2 ≤ b')
@@ -522,7 +519,7 @@ private lemma scarf_prod_const_on_Icc {γ : ℝ → Fin 3 → ℝ} {a b P₀ : �
   intro t ht
   exact (constant_of_has_deriv_right_zero hcont hd t ht).trans ha
 
-private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀) (hP₀ : 0 < P₀)
+private lemma scarf_mem_invariant_box {S₀ P₀ : ℝ} (hS₀ : 0 < S₀) (_hP₀ : 0 < P₀)
     {q : Fin 3 → ℝ} (hq : q ∈ posOrthant (Fin 3))
     (hsum : ∑ j : Fin 3, q j ^ 2 = S₀) (hprod : ∏ j : Fin 3, q j = P₀) :
     q ∈ Set.Icc (fun _ => P₀ / S₀) (fun _ => Real.sqrt S₀) := by
@@ -623,6 +620,7 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     refine tendsto_nhds_unique (((hp_lim 0).mul (hp_lim 1)).mul (hp_lim 2)) ?_
     refine tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => ?_)
     symm
+    dsimp only
     rw [← Fin.prod_univ_three, scarf_prod_const hode hp ht]
   have hP0_pos : 0 < ∏ j : Fin 3, p 0 j := prod_pos fun j _ => hp 0 le_rfl j
   have hpStar_pos : pStar ∈ posOrthant (Fin 3) := fun j => by
@@ -631,9 +629,9 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     have hzero : ∏ k : Fin 3, pStar k = 0 := by
       rw [Fin.prod_univ_three]
       fin_cases j
-      · rw [show pStar 0 = 0 from hj, zero_mul, zero_mul]
-      · rw [show pStar 1 = 0 from hj, mul_zero, zero_mul]
-      · rw [show pStar 2 = 0 from hj, mul_zero]
+      · rw [show pStar 0 = 0 from hj.symm, zero_mul, zero_mul]
+      · rw [show pStar 1 = 0 from hj.symm, mul_zero, zero_mul]
+      · rw [show pStar 2 = 0 from hj.symm, mul_zero]
     linarith [hprod_lim]
   have hcurve : IsIntegralCurveOn p (fun _ => scarfExcessDemand) (Set.Ici 0) := fun t ht =>
     (hasDerivAt_pi.2 (hode t ht)).hasDerivWithinAt
@@ -648,6 +646,7 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
       ((((hp_lim 0).pow 2).add ((hp_lim 1).pow 2)).add ((hp_lim 2).pow 2)) ?_
     refine tendsto_const_nhds.congr' ((eventually_ge_atTop (0 : ℝ)).mono fun t ht => ?_)
     symm
+    dsimp only
     rw [← Fin.sum_univ_three, scarf_sum_sq_const hode hp ht]
   rw [Fin.sum_univ_three, Fin.sum_univ_three, h01, h12] at hsum_lim
   rw [Fin.prod_univ_three, Fin.prod_univ_three, h01, h12] at hprod_lim

@@ -274,12 +274,12 @@ theorem scarf_nonconvergence_from_123 :
   obtain ⟨p, hp0, hode, _, hsum, hprod, hnot_lim⟩ := exists_scarf_tatonnement_not_tendsto hp₀ hne
   have hsum14 : ∀ t ≥ 0, ∑ j : Fin 3, p t j ^ 2 = 14 := fun t ht => by
     have h := hsum t ht
-    rw [Fin.sum_univ_three, hv0, hv1, hv2] at h
+    rw [Fin.sum_univ_three, Fin.sum_univ_three, hv0, hv1, hv2] at h
     norm_num at h
     exact h
   have hprod6 : ∀ t ≥ 0, ∏ j : Fin 3, p t j = 6 := fun t ht => by
     have h := hprod t ht
-    rw [Fin.prod_univ_three, hv0, hv1, hv2] at h
+    rw [Fin.prod_univ_three, Fin.prod_univ_three, hv0, hv1, hv2] at h
     norm_num at h
     exact h
   exact ⟨hnot_eq, hdem_eq, p, hp0, hode, hsum14, hprod6, hnot_lim⟩
