@@ -699,7 +699,7 @@ model:
           (Round.oracle (spec := doubleShareSpec F m) ()
             (Function.Embedding.refl (Fin m))).Received i)
         (Out := fun _ => F)
-        (fun i st => dn07MulStep st.1.1 (st.2 i rfl).deg2T)
+        (fun i st => dn07MulStep ((Prod.fst ∘ Prod.fst) st) (st.2 i rfl).deg2T)
         (fun i st msgs => dn07MulFinish params msgs (st.2 i rfl).degT))
 
 private def dn07ViewOf {F : Type} {m : ℕ} (i : Fin m) (xy_i : F × F)
