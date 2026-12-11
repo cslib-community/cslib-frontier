@@ -104,7 +104,7 @@ threshold in unary, followed by the framed list of its samples, each the framed 
 followed by its label. -/
 enc_structure encQuery : Query where
   arity : encUnary, size : encUnary, power : encUnary, threshold : encUnary,
-  samples : (encList (encPair encBits encBool))
+  samples : (encList (encProd encBits encBool))
 
 /-- The query with unary parameters `n`, `s`, `ℓ`, `u` and the labelled samples `P` of a function
 on `n` inputs. -/
@@ -120,7 +120,7 @@ theorem length_encQuery (q : Query) :
       2 * (2 * (encBits p.1).length + 1 + (encBool p.2).length) + 1 = 4 * p.1.length + 5 := by
     simp only [encBits_apply, encBool_apply, List.length_singleton]
     ring
-  simp only [encQuery_apply, encQueryFields, length_encPair, encUnary_apply,
+  simp only [encQuery_apply, encQueryFields, length_encProd, encUnary_apply,
     List.length_replicate, length_encList, h]
   ring
 
@@ -193,14 +193,14 @@ theorem encQuery_ofSamples_one_zero_notMem_antiCheckerOracle_iff {n s : ℕ}
     encQuery (Query.ofSamples n s 1 0 P) ∉ antiCheckerOracle ↔
       ∃ g ∈ computableFunctions n s, ∀ p ∈ P, g p.1 = p.2 := by
   rw [encQuery_ofSamples_mem_antiCheckerOracle_iff, hashOracle_eq_true, not_not,
-    isLarge_zero_iff, nonempty_iff_ne_empty, Ne,
-    BitString.blockPower_eq_empty_iff one_ne_zero, ← Ne, ← nonempty_iff_ne_empty]
+    isLarge_zero_iff, ← ne_empty_iff_nonempty, Ne,
+    BitString.blockPower_eq_empty_iff one_ne_zero, ← Ne, ne_empty_iff_nonempty]
   constructor
   · rintro ⟨w, hw⟩
     rw [mem_consistent] at hw
     exact ⟨_, certificateFunction_mem_computableFunctions hw.1, hw.2⟩
   · rintro ⟨g, hg, hP⟩
-    rw [← mem_coe, ← image_validCertificates] at hg
+    rw [← image_validCertificates] at hg
     obtain ⟨w, hw, rfl⟩ := hg
     exact ⟨w, mem_consistent.2 ⟨mem_coe.1 hw, hP⟩⟩
 

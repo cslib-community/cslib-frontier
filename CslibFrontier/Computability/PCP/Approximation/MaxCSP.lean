@@ -35,6 +35,7 @@ not optimized for them.
 
 ## Main results
 
+* `Cslib.Complexity.gapGraph_mapsTo_GapTwoCSP`: the arithmetic reduction preserves both cases.
 * `Cslib.Complexity.GapTwoCSP_npHard`: distinguishing satisfiable MAX-2CSP instances over `128`
   symbols from those of value at most `1 - 2 ^ (-61)` is NP-hard.
 * `Cslib.Complexity.GapTwoCSP_notMem_PromiseP`: unless `P = NP`, no polynomial-time algorithm
@@ -55,15 +56,16 @@ open Cslib.PCP Cslib.PCP.Encoded Turing.MultiTapeTM
 
 /-- The gap problem of **MAX-2CSP** over the alphabet `α` with perfect completeness and soundness
 `s`. Instances are executable constraint graphs whose edges carry constraint tables; their value
-is the largest proportion of the edges satisfied by a labelling of the vertices. The yes-instances
-have value one, the no-instances value at most `s`. -/
+is `1 - unsatVal`, the largest proportion of the edges satisfied by a labelling of the vertices
+(and `0` when `α` is empty, since no labelling exists). The yes-instances have value one, the
+no-instances value at most `s`. -/
 noncomputable def GapTwoCSP (α : Type) (s : ℝ) : PromiseProblem (Graph (α → α → Bool)) :=
   PromiseProblem.gapMax (fun g => 1 - (g.toGraph id).unsatVal) (fun _ => 1) (fun _ => s)
 
 variable {α : Type} {s : ℝ} {g : Graph (α → α → Bool)}
 
 /-- The yes-instances of `GapTwoCSP` are the satisfiable constraint graphs. -/
-theorem mem_yes_GapTwoCSP [Nonempty α] : g ∈ (GapTwoCSP α s).yes ↔ (g.toGraph id).Satisfiable := by
+theorem mem_yes_GapTwoCSP : g ∈ (GapTwoCSP α s).yes ↔ (g.toGraph id).Satisfiable := by
   rw [GapTwoCSP, PromiseProblem.mem_yes_gapMax, ← ConstraintGraph.unsatVal_eq_zero_iff]
   have := (g.toGraph id).unsatVal_nonneg
   constructor <;> intro h <;> linarith
@@ -75,21 +77,31 @@ theorem mem_no_GapTwoCSP (hs : s < 1) :
   rw [GapTwoCSP, PromiseProblem.mem_no_gapMax_of_lt hs]
   constructor <;> intro h <;> linarith
 
+/-- The arithmetic gap graph maps both promise cases of SAT into the fixed MAX-2CSP gap. -/
+theorem gapGraph_mapsTo_GapTwoCSP :
+    Set.MapsTo (gapGraph (V := ℕ)) SAT
+        (GapTwoCSP (Bool × (Fin 6 → Bool)) (1 - 1 / 2 ^ 61)).yes ∧
+      Set.MapsTo (gapGraph (V := ℕ)) SATᶜ
+        (GapTwoCSP (Bool × (Fin 6 → Bool)) (1 - 1 / 2 ^ 61)).no := by
+  constructor
+  · intro φ hφ
+    exact mem_yes_GapTwoCSP.2 ((satisfiable_gapGraph_iff φ).2 hφ)
+  · intro φ hφ
+    refine (mem_no_GapTwoCSP (by norm_num)).2 ?_
+    have h := gap_le_unsatVal_gapGraph φ hφ
+    rw [ConstraintGraph.Amplification.Arithmetic.gap] at h
+    linarith
+
 /-- **MAX-2CSP is NP-hard to approximate** [Dinur2007]: over the alphabet `Bool × (Fin 6 → Bool)`
 of `128` symbols, distinguishing satisfiable constraint graphs from those in which every labelling
 violates at least the proportion `2 ^ (-61)` of the edges is NP-hard. The reduction is Dinur's
 gap construction `Cslib.PCP.Encoded.gapGraph` composed with the Cook–Levin reduction. -/
 theorem GapTwoCSP_npHard :
     PromiseProblem.NPHard (Graph.encoding encConstraintTable)
-      (GapTwoCSP (Bool × (Fin 6 → Bool)) (1 - 1 / 2 ^ 61)) := by
-  refine PromiseProblem.npHard_of_polyTimeReducible_SAT
-    ⟨gapGraph, isPolyTime_gapGraph .id', fun φ hφ => ?_,
-      fun φ hφ => ?_⟩
-  · exact mem_yes_GapTwoCSP.2 ((satisfiable_gapGraph_iff φ).2 hφ)
-  · refine (mem_no_GapTwoCSP (by norm_num)).2 ?_
-    have h := gap_le_unsatVal_gapGraph φ hφ
-    rw [ConstraintGraph.Amplification.Arithmetic.gap] at h
-    linarith
+      (GapTwoCSP (Bool × (Fin 6 → Bool)) (1 - 1 / 2 ^ 61)) :=
+  PromiseProblem.npHard_of_polyTimeReducible_SAT
+    ⟨gapGraph, isPolyTime_gapGraph .id', gapGraph_mapsTo_GapTwoCSP.1,
+      gapGraph_mapsTo_GapTwoCSP.2⟩
 
 /-- Unless `P = NP`, no polynomial-time algorithm distinguishes satisfiable MAX-2CSP instances over
 `128` symbols from those of value at most `1 - 2 ^ (-61)`. -/

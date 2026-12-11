@@ -121,20 +121,20 @@ example : ComputableInPolyTime
 example : ComputableInPolyTime (fun input : ℕ × List Bool =>
     let votes := input.2
     weightNumerator (input.1 + 1) 1 0 votes (listStrictMajority votes))
-    (encPair encUnary encBits) encUnary := by polytime
+    (encProd encUnary encBits) encUnary := by polytime
 
-example : IsPPTOn (encPair encUnary encBits) encBool (fun input : ℕ × List Bool =>
+example : IsPPTOn (encProd encUnary encBits) encBool (fun input : ℕ × List Bool =>
     sampleWeight input.1 1 0 input.2 (listStrictMajority input.2)) := by ppt
 
-example : IsPPTOn (encPair encUnary (encList encBool)) encBool (fun input : ℕ × List Bool =>
+example : IsPPTOn (encProd encUnary (encList encBool)) encBool (fun input : ℕ × List Bool =>
     sampleWeight input.1 1 0 input.2 (listStrictMajority input.2)) := by ppt
 
-example : IsPPTOn (encPair encUnary encBits) encBool (fun input : ℕ × List Bool => do
+example : IsPPTOn (encProd encUnary encBits) encBool (fun input : ℕ × List Bool => do
     let votes := input.2
     let numerator := weightNumerator (dyadicSize input.1) 1 0 votes (listStrictMajority votes)
     sampleDyadicCoin input.1 numerator) := by ppt
 
-example : IsPPTOn (encPair encUnary encBits) (encPair encBits encBool)
+example : IsPPTOn (encProd encUnary encBits) (encProd encBits encBool)
     (fun input : ℕ × List Bool => maskedSample (BitString.sampleList input.1)
       (fun sample => input.2 ++ sample) listStrictMajority
       (fun sample =>
@@ -142,7 +142,7 @@ example : IsPPTOn (encPair encUnary encBits) (encPair encBits encBool)
   ppt
 
 -- The challenge is only an observation; all other labels are generated on fresh source draws.
-example : IsPPTOn (encPair encUnary encBool) encBool (fun input : ℕ × Bool =>
+example : IsPPTOn (encProd encUnary encBool) encBool (fun input : ℕ × Bool =>
     maskedSequencePredictor (ProbComp.uniform Bool) id id (fun _ => ProbComp.uniform Bool)
       input.1 (fun samples => pure (samples.any fun pair => pair.1 ^^ pair.2)) input.2) := by
   ppt

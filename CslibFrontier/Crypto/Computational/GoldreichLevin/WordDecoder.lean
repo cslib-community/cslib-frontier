@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Probability.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Foundations.Data.BitString.Support.Equiv
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time word algorithms for Goldreich–Levin decoding
@@ -60,8 +60,7 @@ open Probability BitString Turing.MultiTapeTM
 theorem polyTime_precision {α : Type} {input : α ↪ List Bool} {parameter : α → ℕ}
     (hparameter : ComputableInPolyTime parameter input encUnary) (degree : ℕ) :
     ComputableInPolyTime (fun a => precision degree (parameter a)) input encUnary := by
-  unfold precision
-  fun_prop
+  realize_ppt [precision]
 
 /-- Computing the logarithmic mask count includes the unary precision arithmetic. -/
 @[fun_prop]
@@ -69,38 +68,32 @@ theorem polyTime_maskCount {α : Type} {input : α ↪ List Bool} {dimension pre
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => maskCount (dimension a) (precision a)) input encUnary := by
-  unfold maskCount
-  fun_prop
+  realize_ppt [maskCount]
 
 /-- The selectors for nonempty subsets of the base masks. -/
 def nonzeroSelectors (count : ℕ) : List (List Bool) :=
   (enumList count).filter (fun word => word.any id)
-
-private def selectorEquiv (count : ℕ) : BitString count ≃ Finset (Fin count) where
-  toFun guess := Finset.univ.filter (fun i => guess i)
-  invFun subset i := decide (i ∈ subset)
-  left_inv guess := by funext i; simp
-  right_inv subset := by ext; simp
 
 /-- The word selectors enumerate exactly the finite decoder's voting subsets, once each. -/
 theorem listStrictMajority_nonzeroSelectors (count : ℕ) (vote : List Bool → Bool) :
     listStrictMajority ((nonzeroSelectors count).map vote) =
       strictMajorityOn (nonemptySubsets count)
         (fun s => vote (List.ofFn (fun i => decide (i ∈ s)))) := by
+  let sel : BitString count ≃ Finset (Fin count) := BitString.supportEquiv
   let indices :=
-    ((BitString.enum count).map (selectorEquiv count)).filter (fun s => decide s.Nonempty)
+    ((BitString.enum count).map sel).filter (fun s => decide s.Nonempty)
   have hnodup : indices.Nodup :=
-    ((BitString.nodup_enum count).map (selectorEquiv count).injective).filter _
-  have hall : ∀ s, s ∈ (BitString.enum count).map (selectorEquiv count) := by
+    ((BitString.nodup_enum count).map sel.injective).filter _
+  have hall : ∀ s, s ∈ (BitString.enum count).map sel := by
     intro s
-    exact List.mem_map.mpr ⟨(selectorEquiv count).symm s, BitString.mem_enum _ _, by simp⟩
+    exact List.mem_map.mpr ⟨sel.symm s, BitString.mem_enum _ _, by simp⟩
   have hset : indices.toFinset = nonemptySubsets count := by
     ext s
     simp [indices, hall]
   have heq : nonzeroSelectors count =
       indices.map (fun s => List.ofFn (fun i => decide (i ∈ s))) := by
-    simp only [nonzeroSelectors, enumList, indices, List.filter_map, List.map_map,
-      Function.comp_def, selectorEquiv, Equiv.coe_fn_mk, Finset.mem_filter,
+    simp only [nonzeroSelectors, enumList_eq_map_ofFn, indices, sel, List.filter_map, List.map_map,
+      Function.comp_def, BitString.supportEquiv_apply, Finset.mem_filter,
       Finset.mem_univ, true_and, Bool.decide_coe]
     congr 2 with guess : 1
     apply Bool.eq_iff_iff.mpr
@@ -146,15 +139,14 @@ theorem polyTime_wordCandidate {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension : α → ℕ}
     {rows selectors : α → List (List Bool)} {guess : α → List Bool}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hrows : ComputableInPolyTime rows input (encList encBits))
     (hselectors : ComputableInPolyTime selectors input (encList encBits))
     (hguess : ComputableInPolyTime guess input encBits) :
     ComputableInPolyTime (fun a => wordCandidate (predictor a) (dimension a)
       (rows a) (selectors a) (guess a)) input encBits := by
-  unfold wordCandidate listDot
-  fun_prop
+  realize_ppt [wordCandidate, listDot]
 
 /-- The word program computes exactly the finite decoder's candidate for the same guess. -/
 theorem wordCandidate_eq_ofFn {n k : ℕ} (predictor : List Bool → Bool)
@@ -184,15 +176,13 @@ def wordCandidates (predictor : List Bool → Bool) (dimension : ℕ)
 theorem polyTime_wordCandidates {α : Type} {input : α ↪ List Bool}
     {predictor : α → List Bool → Bool} {dimension : α → ℕ} {rows guesses : α → List (List Bool)}
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hrows : ComputableInPolyTime rows input (encList encBits))
     (hguesses : ComputableInPolyTime guesses input (encList encBits)) :
     ComputableInPolyTime (fun a => wordCandidates (predictor a) (dimension a)
       (rows a) (guesses a)) input (encList encBits) := by
-  unfold wordCandidates
-  apply ComputableInPolyTime.mapWithInput hguesses
-  apply polyTime_wordCandidate <;> fun_prop
+  realize_ppt [wordCandidates]
 
 /-- Candidate generation preserves the finite decoder's order and duplicates. -/
 theorem wordCandidates_eq_map {n k : ℕ} (predictor : List Bool → Bool)
@@ -200,7 +190,8 @@ theorem wordCandidates_eq_map {n k : ℕ} (predictor : List Bool → Bool)
     wordCandidates predictor n (List.ofFn (fun i => List.ofFn (masks i))) (enumList k) =
       (candidateList (fun query => predictor (List.ofFn query)) masks).map List.ofFn := by
   rw [wordCandidates, ← nonzeroSelectors]
-  simp only [enumList, candidateList, List.map_map, Function.comp_def, wordCandidate_eq_ofFn]
+  simp only [enumList_eq_map_ofFn, candidateList, List.map_map, Function.comp_def,
+    wordCandidate_eq_ofFn]
 
 /-- Return the first matching candidate, defaulting to a zero word of the input dimension. -/
 def wordCheckCandidates (f : List Bool → List Bool) (dimension : ℕ) (image : List Bool)
@@ -219,8 +210,7 @@ theorem polyTime_wordCheckCandidates {α : Type} {input : α ↪ List Bool}
     (hcandidates : ComputableInPolyTime candidates input (encList encBits)) :
     ComputableInPolyTime
       (fun a => wordCheckCandidates f (dimension a) (image a) (candidates a)) input encBits := by
-  unfold wordCheckCandidates
-  fun_prop
+  realize_ppt [wordCheckCandidates]
 
 /-- Searching the word representation preserves the finite decoder's first-match behavior. -/
 theorem wordCheckCandidates_eq_ofFn {n : ℕ} (f : List Bool → List Bool)
@@ -247,14 +237,13 @@ theorem polyTime_wordDecode {α : Type} {input : α ↪ List Bool} {f : List Boo
     {predictor : α → List Bool → Bool} {dimension : α → ℕ} {image masks : α → List Bool}
     (degree : ℕ) (hf : ComputableInPolyTime f encBits encBits)
     (hpredictor : ComputableInPolyTime (fun p : α × List Bool => predictor p.1 p.2)
-      (encPair input encBits) encBool)
+      (encProd input encBits) encBool)
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (himage : ComputableInPolyTime image input encBits)
     (hmasks : ComputableInPolyTime masks input encBits) :
     ComputableInPolyTime (fun a => wordDecode f (predictor a) degree (dimension a)
       (image a) (masks a)) input encBits := by
-  unfold wordDecode
-  fun_prop
+  realize_ppt [wordDecode]
 
 /-- The full word decoder agrees with its finite mathematical algorithm for every predictor
 and mask tape. No assumption about how the predictor obtains its auxiliary data is required. -/

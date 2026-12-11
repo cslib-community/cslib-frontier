@@ -25,23 +25,26 @@ namespace CslibFrontierTests.AssignmentLabels
 open Cslib Cslib.TreeEval.Ary.Packed Turing.MultiTapeTM
 open Turing.MultiTapePTM.BlockComputation
 open QueryReplay
-open Turing.MultiTapeNTM.ChoiceTable
 open NativeBlockCodec
 
 -- Named records retain the former binary field order and all framing exactly.
+example (a : AssignmentLabels.Args) : AssignmentLabels.encArgs a =
+    encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
+      (a.limit, a.counter, a.stride, a.width, a.child) := rfl
+
 example (a : Assignments.Args) : Assignments.encArgs a =
-    encPair encNat (encPair encNat (encPair encNat encNat))
+    encProd encNat (encProd encNat (encProd encNat encNat))
       (a.limit, a.counter, a.stride, a.width) := rfl
 
 example {k : ℕ} (w : Assignments.Words k) : Assignments.encWords w =
-    encPair encBits Providers.Labels.encProviderWords (w.previous, w.providers) := rfl
+    encProd encBits Providers.Labels.encProviderWords (w.previous, w.providers) := rfl
 
-example : AssignmentLabels.label (65536, 165, 4, 3, 0) = [true, false, true] := by decide
-example : AssignmentLabels.label (65536, 165, 4, 3, 1) = [false, true, false] := by decide
-example : AssignmentLabels.label (65536, 0, 4, 3, 3) = [false, false, false] := by decide
-example : AssignmentLabels.label (1, 0, 1000000000, 1000000000, 0) = [false] := by decide
-example : AssignmentLabels.label (1, 0, 1000000000, 1000000000, 1) = [] := by decide
-example : AssignmentLabels.label (65536, 165, 4, 0, 0) = [] := rfl
+example : AssignmentLabels.label ⟨65536, 165, 4, 3, 0⟩ = [true, false, true] := by decide
+example : AssignmentLabels.label ⟨65536, 165, 4, 3, 1⟩ = [false, true, false] := by decide
+example : AssignmentLabels.label ⟨65536, 0, 4, 3, 3⟩ = [false, false, false] := by decide
+example : AssignmentLabels.label ⟨1, 0, 1000000000, 1000000000, 0⟩ = [false] := by decide
+example : AssignmentLabels.label ⟨1, 0, 1000000000, 1000000000, 1⟩ = [] := by decide
+example : AssignmentLabels.label ⟨65536, 165, 4, 0, 0⟩ = [] := rfl
 
 example : (Assignments.labels 1 ⟨65536, 165, 4, 3⟩).previous = [true, false, true] := by decide
 example : (Assignments.labels 1 ⟨65536, 165, 4, 3⟩).providers 0 0 = [false, true, false] := by
@@ -57,6 +60,6 @@ example : words.previous = good := by decide
 example : words.providers 0 2 = good := by decide
 example : Encoding.NativeChecked.parse code (1, words.previous) = some raw := by decide
 example : (Providers.Labels.combine code
-    (1, (fun _ _ => none), words.previous, words.providers)).isSome = true := by decide
+    ⟨1, (fun _ _ => none), words.previous, words.providers⟩).isSome = true := by decide
 
 end CslibFrontierTests.AssignmentLabels

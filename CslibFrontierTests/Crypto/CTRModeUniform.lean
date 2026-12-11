@@ -80,21 +80,21 @@ public def oneBlockAdversary : OracleDistinguisher :=
   fun n _ =>
     (fun reply => reply.drop n == List.replicate n false) <$>
       (List.take (2 * n) <$> ProbOracleComp.query
-        ((), encPair encBits encBits (List.replicate n false, List.replicate n true)))
+        ((), encProd encBits encBits (List.replicate n false, List.replicate n true)))
 
 /-- The one-query adversary is uniform strict oracle PPT. -/
 public theorem isOraclePPT_oneBlockAdversary : IsOraclePPT encBool oneBlockAdversary := by
   have hrequest : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlimit : ComputableInPolyTime (fun p : ℕ × List Bool => 2 * p.1)
-      (encPair encUnary encBits) encUnary := by
+      (encProd encUnary encBits) encUnary := by
     polytime
   have hout : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => p.2.drop p.1.1 == List.replicate p.1.1 false)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold oneBlockAdversary
   exact ((IsOraclePPTOn.query_take () hrequest hlimit).map_with hout).isOraclePPT

@@ -21,9 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 The universal function `Turing.MultiTapeTM.Universal.universal` runs a described machine on an
 input for a given number of steps. Its time and space are polynomial in the length of the
 description, of the input and of the number of steps written in unary
-(`Turing.MultiTapeTM.Universal.universal_bounds_unary`), so it is tidily computable in polynomial
+(`Turing.MultiTapeTM.Universal.universal_bounds_unary`), so it is computable in polynomial
 time when the number of steps is written in unary
-(`Turing.MultiTapeTM.Universal.computableTidilyInPolyTime_universal`). Written in binary, the
+(`Turing.MultiTapeTM.Universal.computableInPolyTime_universal`). Written in binary, the
 number of steps would be exponential in its length.
 
 The input-coding API translates bits to unary symbols (`false ↦ 0`, `true ↦ 1`) in linear time
@@ -43,18 +43,15 @@ single bit, independently of hierarchy theorems and Ladner's language.
 * `Turing.MultiTapeTM.Universal.computableInDegree_map_eBit`: input symbols in linear time
   and output size.
 * `Turing.MultiTapeTM.Universal.computableInO_map_eBit`: its plain linear certificate.
-* `Turing.MultiTapeTM.Universal.computableTidilyInPolyTime_map_eBit`,
-  `Turing.MultiTapeTM.Universal.computableTidilyInPolyTime_eBit`,
-  `Turing.MultiTapeTM.Universal.computableInPolyTime_decodeDesc`,
-  `Turing.MultiTapeTM.Universal.computableInPolyTime_map_eBit`,
+* `Turing.MultiTapeTM.Universal.computableInPolyTime_map_eBit`,
   `Turing.MultiTapeTM.Universal.computableInPolyTime_eBit`,
+  `Turing.MultiTapeTM.Universal.computableInPolyTime_decodeDesc`,
   `Turing.MultiTapeTM.Universal.computableInPolyTime_map_ne_zero`: polynomial-time description
   decoding, bit coding, and output-symbol decoding.
 
 * `Turing.MultiTapeTM.Universal.universal_bounds_unary`: the time and space of the universal
   function, polynomially in the length of its input with the number of steps in unary.
-* `Turing.MultiTapeTM.Universal.computableTidilyInPolyTime_universal`,
-  `Turing.MultiTapeTM.Universal.computableInPolyTime_universal`: the universal function,
+* `Turing.MultiTapeTM.Universal.computableInPolyTime_universal`: the universal function,
   with its number of steps in unary, is polynomial-time.
 
 ## References
@@ -66,7 +63,7 @@ single bit, independently of hierarchy theorems and Ladner's language.
 
 namespace Turing.MultiTapeTM.Universal
 
-open ComputableTidilyInPolyTime
+open ComputableInPolyTime
 
 /-! ### The symbols of the input -/
 
@@ -134,43 +131,31 @@ theorem computableInDegree_map_eBit :
     (ComputableInDegree.of_transducer (encIn := encBits) (encMid := encTrueDoubled) (f := id)
       trueDoubleT fun x => (trueDoubleT_run x).symm)
 
-/-- The input of a machine as symbols is linear. -/
-@[fun_prop]
-theorem computableTidilyInPolyTime_map_eBit :
-    ComputableTidilyInPolyTime (fun w : List Bool => w.map eBit) encBits (encList encUnary) :=
-  (computableInDegree_map_eBit.inO_one.tidy).computableTidilyInPolyTime
-    PolyBounded.self PolyBounded.self
-
-/-- The coding of bits as symbols is a finite computation. -/
-@[fun_prop]
-theorem computableTidilyInPolyTime_eBit :
-    ComputableTidilyInPolyTime (fun b : Bool => eBit b) encBool encUnary :=
-  of_finite _
-
 /-! ### Simulation with a unary clock -/
 
 /-- The encoding of inputs of the universal function with the number of steps in unary: the
 framed description, then the framed list of unary input symbols, then the step count in unary.
 It differs from `eIn` only in its last component, which `eIn` writes in binary. -/
 abbrev eInUnary : Desc × List ℕ × ℕ ↪ List Bool :=
-  encPair eDesc (encPair (encList encUnary) encUnary)
+  encProd eDesc (encProd (encList encUnary) encUnary)
 
 /-- The time and space of the universal function, polynomially in the length of its input with
 the number of steps in unary. -/
 theorem universal_bounds_unary (i : Desc × List ℕ × ℕ) :
-    (i.2.2 + 1) * (stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-        runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-          ((encNat i.2.2).length + 1) ^ 2) + ((eIn i).length + 1) ^ 2 ≤
+    let (d, x, t) := i
+    (t + 1) * (stepBound (descLen d) (encList encUnary x).length t +
+        runBound (descLen d) (encList encUnary x).length t +
+          ((encNat t).length + 1) ^ 2) + ((eIn i).length + 1) ^ 2 ≤
       100025 * ((eInUnary i).length + 1) ^ 6 ∧
-    runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 + (eIn i).length ≤
+    runBound (descLen d) (encList encUnary x).length t + (eIn i).length ≤
       205 * ((eInUnary i).length + 1) ^ 3 := by
   obtain ⟨d, x, t⟩ := i
   set n := (eInUnary (d, x, t)).length with hn
   have hlen : n = 2 * descLen d + 1 + (2 * (encList encUnary x).length + 1 + t) := by
     simp [hn, descLen]
-  have hL := length_encNat_le t
+  have hL := length_encNat_le_self t
   have hIn : (eIn (d, x, t)).length ≤ 5 * n + 2 := by
-    simp only [eIn, length_encPair]
+    simp only [eIn, length_encProd]
     simp only [descLen] at hlen
     omega
   obtain ⟨h₁, h₂⟩ := universal_bounds_le (D := descLen d)
@@ -210,16 +195,16 @@ theorem universal_bounds_unary (i : Desc × List ℕ × ℕ) :
 /-- **The universal function with a unary clock is polynomial-time**: written in unary, the number
 of steps counts towards the length of the input. -/
 @[fun_prop]
-theorem computableTidilyInPolyTime_universal :
-    ComputableTidilyInPolyTime universal
+theorem computableInPolyTime_universal :
+    ComputableInPolyTime universal
       eInUnary eOut := by
-  have hconv : ComputableTidilyInPolyTime (fun i : Desc × List ℕ × ℕ => i)
+  have hconv : ComputableInPolyTime (fun i : Desc × List ℕ × ℕ => i)
       eInUnary eIn := by
     have : (fun i : Desc × List ℕ × ℕ => i) = fun i => (i.1, i.2.1, i.2.2) := rfl
     rw [this]
     fun_prop
-  obtain ⟨d, e, hdeg⟩ := hconv.computableInPolyTime.exists_degree
-  exact (computableTidilyInO_universal.comp hdeg.inO.tidy).computableTidilyInPolyTime
+  obtain ⟨d, e, hdeg⟩ := hconv.exists_degree
+  exact (computableInO_universal.comp hdeg.inO).computableInPolyTime
     ((PolyBounded.of_forall_le 1 d fun _ => by simp).add
       (PolyBounded.of_forall_le 100025 6 fun i => (universal_bounds_unary i).1))
     ((PolyBounded.of_forall_le 1 d fun _ => by simp).add
@@ -250,7 +235,7 @@ theorem computableInPolyTime_map_eBit :
 @[fun_prop]
 theorem computableInPolyTime_eBit :
     ComputableInPolyTime (fun b : Bool => eBit b) encBool encUnary :=
-  .of_tidy computableTidilyInPolyTime_eBit
+  .of_finite _
 
 /-- Decoding a list of unary symbol numbers to bits via `(· != 0)` is computable in polynomial
 time. -/
@@ -260,12 +245,5 @@ theorem computableInPolyTime_map_ne_zero :
   have hbit : ComputableInPolyTime (fun n : ℕ => n != 0) encUnary encBool :=
     .bne .id' (.const 0)
   exact ComputableInPolyTime.listToBits.comp (.map hbit)
-
-/-- Plain polynomial-time certificate for the universal simulator with a unary step budget. -/
-@[fun_prop]
-theorem computableInPolyTime_universal :
-    ComputableInPolyTime universal
-      eInUnary eOut :=
-  .of_tidy computableTidilyInPolyTime_universal
 
 end Turing.MultiTapeTM.Universal

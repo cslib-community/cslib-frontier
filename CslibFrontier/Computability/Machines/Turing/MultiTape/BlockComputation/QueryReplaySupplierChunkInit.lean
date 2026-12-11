@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunk
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native initialization and bounds for packed local answers
@@ -23,45 +25,54 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.SupplierChunk
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace MultiTapeNTM.ChoiceTable
+open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 variable {k s : ℕ} {Q : Type}
 
 /-- Requested chunk metadata and actual checked-supplier initialization arguments. -/
-abbrev Args := Context × Supplier.Args
+structure Args where
+  /-- Requested chunk width and chunk index. -/
+  context : Context
+  /-- Checked Boolean supplier initialization arguments. -/
+  supplier : Supplier.Args
 
-/-- Actual binary metadata and assignment-counter storage. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool := encPair encContext Supplier.encArgs
+noncomputable section
+
+/-- Frame the binary chunk context before the checked-supplier initialization arguments. -/
+enc_structure encArgs : Args where
+  context : encContext,
+  supplier : Supplier.encArgs
+
+end
 
 /-- Prepare the checked replay while retaining the requested packed chunk. -/
 @[expose] noncomputable def prepare (e : Q ≃ Fin s) : Args → State k Q :=
-  fun (context, args) => (context, Supplier.prepare e args)
+  fun ⟨context, args⟩ => (context, Supplier.prepare e args)
 
 variable [Finite Q]
 
 /-- Packed-answer preparation uses space linear in the actual binary argument storage. -/
 theorem prepare_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (prepare (k := k) e) encArgs encState
-      (fun a => (encArgs a).length) :=
-  budget_prod (fst encContext Supplier.encArgs)
-    (budget_comp_linear (Supplier.prepare_inSpace (k := k) e)
-      (snd encContext Supplier.encArgs))
+      (fun a => (encArgs a).length) := by
+  have := Supplier.prepare_inSpace (k := k) e
+  space [prepare]
 
 /-- Every clock includes the requested chunk metadata and the complete checked replay state. -/
 theorem length_runFrom_prepare_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (w : List Bool) (b : ℕ) [NeZero b] (σ i limit counter stride m chunk t : ℕ) :
     let (positive, negative) := ScheduleRead.origin k 0 (σ, i)
     (encState ((machine M e).runFrom w
-      (prepare e ((m, chunk), (w.length, b, σ, i, limit, counter, stride))) t)).length ≤
+      (prepare e ⟨(m, chunk), ⟨w.length, b, σ, i, limit, counter, stride⟩⟩) t)).length ≤
       2 * (encContext (m, chunk)).length + 1 + (Encoding.width k s b + 1) +
         (2 * (Gate.encContext
-          (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
+          ⟨positive, negative, ScheduleRead.fullrow k (σ, i)⟩).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-            Nat.card OutputTrack + 1)) := by
+            Nat.card OutputSummary + 1)) := by
   rw [prepare, runFrom_eq]
   have h := Supplier.length_runFrom_prepare_le M e w b σ i limit counter stride t
   dsimp only at h ⊢
-  simp only [encState, length_encPair]
+  simp only [encState, length_encProd]
   omega
 
 omit [Finite Q] in
@@ -69,7 +80,7 @@ omit [Finite Q] in
 theorem halted_runFrom_prepare (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (w : List Bool) (N b σ i limit counter stride m chunk : ℕ) :
     (machine M e).halted ((machine M e).runFrom w
-      (prepare e ((m, chunk), (N, b, σ, i, limit, counter, stride))) b) = true := by
+      (prepare e ⟨(m, chunk), ⟨N, b, σ, i, limit, counter, stride⟩⟩) b) = true := by
   rw [prepare, runFrom_eq]
   exact Supplier.halted_runFrom_prepare M e w N b σ i limit counter stride
 
@@ -78,7 +89,7 @@ omit [Finite Q] in
 call rules, and returns the state used by the packed-answer correctness theorem. -/
 theorem exists_first_return (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
     (N b σ i limit counter stride m chunk : ℕ) :
-    let start := prepare e ((m, chunk), (N, b, σ, i, limit, counter, stride))
+    let start := prepare e ⟨(m, chunk), ⟨N, b, σ, i, limit, counter, stride⟩⟩
     ∃ T, T ≤ b ∧ (machine M e).halted ((machine M e).runFrom w start T) = true ∧
       (∀ t < T, (machine M e).halted ((machine M e).runFrom w start t) = false) ∧
       (machine M e).runFrom w start T = (machine M e).runFrom w start b := by

@@ -9,15 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # K-PKE with PRF seed expansion
@@ -135,11 +127,9 @@ def encNoise (P : Params) (F : List Bool → List Bool → List Bool) (r : List 
   BitString.length_lowBits _ _
 
 /-- **The counters have distinct words.** The words of the counters `0, …, 2k` are distinct. -/
-theorem nonceWord_injOn (P : Params) : Set.InjOn (nonceWord P) (Set.Iic (2 * P.k)) := by
-  intro N hN M hM h
-  have hlt (x : ℕ) (hx : x ≤ 2 * P.k) : x < 2 ^ nonceLen P :=
-    lt_of_le_of_lt hx (Nat.lt_size_self _)
-  exact BitString.lowBits_injective_of_lt (hlt N hN) (hlt M hM) h
+theorem nonceWord_injOn (P : Params) : Set.InjOn (nonceWord P) (Set.Iic (2 * P.k)) :=
+  fun _ hN _ hM => BitString.lowBits_injective_of_lt (hN.trans_lt (Nat.lt_size_self _))
+    (hM.trans_lt (Nat.lt_size_self _))
 
 /-! ### The noise that encryption decodes -/
 
@@ -163,9 +153,9 @@ private theorem cbdVecResidues_flatten_map_take {k n q η : ℕ} (blocks : List 
     (hk : blocks.length = k) (hblocks : ∀ block ∈ blocks, n * (2 * η) ≤ block.length) :
     cbdVecResidues k n q η (blocks.map (List.take (n * (2 * η)))).flatten =
       blocks.map (cbdResidues n q η) := by
-  unfold cbdVecResidues
   subst hk
-  rw [show blocks.length = (blocks.map (List.take (n * (2 * η)))).length by simp,
+  unfold cbdVecResidues
+  rw [← List.length_map (List.take (n * (2 * η))),
     BitString.listRows_flatten _ fun block hblock => ?_]
   · simp only [List.map_map, Function.comp_def, cbdResidues_take]
   · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hblock
@@ -185,28 +175,23 @@ theorem cbd_keyNoise (P : Params) (F : List Bool → List Bool → List Bool) (�
   set S := (List.range P.k).map fun N => F σ (nonceWord P N)
   set E := (List.range P.k).map fun i => F σ (nonceWord P (P.k + i))
   have hw : w ≤ prfLen P := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (le_max_left _ _))
-  have hS : ∀ block ∈ S, w ≤ block.length := by
-    intro block hblock
+  have hS (block) (hblock : block ∈ S) : w ≤ block.length := by
     obtain ⟨N, hN, rfl⟩ := List.mem_map.mp hblock
     exact hw.trans (hF N (by have := List.mem_range.mp hN; omega))
-  have hE : ∀ block ∈ E, w ≤ block.length := by
-    intro block hblock
+  have hE (block) (hblock : block ∈ E) : w ≤ block.length := by
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hblock
     exact hw.trans (hF _ (by have := List.mem_range.mp hi; omega))
   have hsplit :
       keyNoise P F σ = (S.map (List.take w)).flatten ++ (E.map (List.take w)).flatten := by
     unfold keyNoise expandNoise
-    rw [show 2 * P.k = P.k + P.k by omega, List.range_add, List.flatMap_append, List.flatMap_def,
-      List.flatMap_def]
+    rw [Nat.two_mul P.k, List.range_add, List.flatMap_append, List.flatMap_def, List.flatMap_def]
     simp only [S, E, List.map_map, Function.comp_def, w]
-  have hlen : (S.map (List.take w)).flatten.length = P.k * w := by
-    rw [length_flatten_map_take _ hS]
-    simp [S]
-  refine ⟨?_, ?_⟩
-  · rw [hsplit, List.take_left' hlen, cbdVecResidues_flatten_map_take _ (by simp [S]) hS]
-    simp [S]
-  · rw [hsplit, List.drop_left' hlen, cbdVecResidues_flatten_map_take _ (by simp [E]) hE]
-    simp [E]
+  have hlen : (S.map (List.take w)).flatten.length = P.k * w :=
+    (length_flatten_map_take _ hS).trans (by simp [S])
+  rw [hsplit, List.take_left' hlen, List.drop_left' hlen,
+    cbdVecResidues_flatten_map_take _ ((List.length_map _).trans List.length_range) hS,
+    cbdVecResidues_flatten_map_take _ ((List.length_map _).trans List.length_range) hE]
+  simp
 
 /-- **Encryption decodes `CBD_η(F(r, N))`.** If `F r` has at least `prfLen P` bits at the word of
 each counter `N ≤ 2k`, the polynomials that `encDetWord` decodes from the coins `encNoise P F r`
@@ -226,43 +211,35 @@ theorem cbd_encNoise (P : Params) (F : List Bool → List Bool → List Bool) (r
   set w₂ := P.n * (2 * P.η₂)
   set B₁ := (List.range P.k).map fun N => F r (nonceWord P N)
   set B₂ := (List.range P.k).map fun i => F r (nonceWord P (P.k + i))
-  have h₁ : ∀ block ∈ B₁, w₁ ≤ block.length := by
-    intro block hblock
+  have h₁ (block) (hblock : block ∈ B₁) : w₁ ≤ block.length := by
     obtain ⟨N, hN, rfl⟩ := List.mem_map.mp hblock
     exact (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (le_max_left _ _))).trans
       (hF N (by have := List.mem_range.mp hN; omega))
-  have h₂ : ∀ block ∈ B₂, w₂ ≤ block.length := by
-    intro block hblock
+  have h₂ (block) (hblock : block ∈ B₂) : w₂ ≤ block.length := by
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hblock
     exact (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (le_max_right _ _))).trans
       (hF _ (by have := List.mem_range.mp hi; omega))
   have hsplit : encNoise P F r = (B₁.map (List.take w₁)).flatten ++
       ((B₂.map (List.take w₂)).flatten ++ (F r (nonceWord P (2 * P.k))).take w₂) := by
     unfold encNoise expandNoise
-    rw [show 2 * P.k + 1 = P.k + P.k + 1 by omega, List.range_succ, List.range_add,
-      List.flatMap_append, List.flatMap_append, List.append_assoc, List.flatMap_singleton]
-    refine congrArg₂ (· ++ ·) ?_ (congrArg₂ (· ++ ·) ?_ ?_)
-    · rw [List.flatMap_def]
-      simp only [B₁, List.map_map]
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Nat.two_mul P.k,
+      List.range_add, List.flatMap_append, List.append_assoc]
+    refine congrArg₂ (· ++ ·) ?_ (congrArg₂ (· ++ ·) ?_ (by simp [encWidth, w₂, two_mul]))
+    · simp only [B₁, List.flatMap_def, List.map_map]
       exact congrArg _ (List.map_congr_left fun N hN => by
         simp [encWidth, List.mem_range.mp hN, w₁])
-    · rw [List.flatMap_def]
-      simp only [B₂, List.map_map]
-      exact congrArg _ (List.map_congr_left fun i _ => by simp [encWidth, w₂])
-    · simp [encWidth, w₂, two_mul]
-  have hlen₁ : (B₁.map (List.take w₁)).flatten.length = P.k * w₁ := by
-    rw [length_flatten_map_take _ h₁]
-    simp [B₁]
-  have hlen₂ : (B₂.map (List.take w₂)).flatten.length = P.k * w₂ := by
-    rw [length_flatten_map_take _ h₂]
-    simp [B₂]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [hsplit, List.take_left' hlen₁, cbdVecResidues_flatten_map_take _ (by simp [B₁]) h₁]
-    simp [B₁]
-  · rw [hsplit, List.drop_left' hlen₁, List.take_left' hlen₂,
-      cbdVecResidues_flatten_map_take _ (by simp [B₂]) h₂]
-    simp [B₂]
-  · rw [hsplit, ← List.drop_drop, List.drop_left' hlen₁, List.drop_left' hlen₂, cbdResidues_take]
+    · simp only [B₂, List.flatMap_def, List.map_map]
+      exact congrArg _ (List.map_congr_left fun _ _ => by simp [encWidth, w₂])
+  have hlen₁ : (B₁.map (List.take w₁)).flatten.length = P.k * w₁ :=
+    (length_flatten_map_take _ h₁).trans (by simp [B₁])
+  have hlen₂ : (B₂.map (List.take w₂)).flatten.length = P.k * w₂ :=
+    (length_flatten_map_take _ h₂).trans (by simp [B₂])
+  rw [hsplit, ← List.drop_drop, List.take_left' hlen₁, List.drop_left' hlen₁,
+    List.take_left' hlen₂, List.drop_left' hlen₂,
+    cbdVecResidues_flatten_map_take _ ((List.length_map _).trans List.length_range) h₁,
+    cbdVecResidues_flatten_map_take _ ((List.length_map _).trans List.length_range) h₂,
+    cbdResidues_take]
+  simp
 
 /-! ### Key generation and the family -/
 
@@ -300,16 +277,11 @@ section PolyTime
 variable {α : Type} {input : α ↪ List Bool}
 
 /-- The word of a computed counter, with computed parameters. -/
+@[local fun_prop]
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.nonceWord {P : α → Params} {N : α → ℕ}
     (hP : ComputableInPolyTime P input encParams) (hN : ComputableInPolyTime N input encUnary) :
     ComputableInPolyTime (fun a => nonceWord (P a) (N a)) input encBits := by
-  unfold Cslib.Crypto.MLKEM.nonceWord Cslib.Crypto.MLKEM.nonceLen
-  have hk : ComputableInPolyTime (fun a => (P a).k) input encUnary := by fun_prop
-  have hsize : ComputableInPolyTime (fun a => (2 * (P a).k).size) input encUnary :=
-    ComputableInPolyTime.binary_size.comp
-      (ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hk)))
-  exact ComputableInPolyTime.bitsLow hsize (ComputableInPolyTime.unary_to_binary.comp hN)
+  realize_ppt [Cslib.Crypto.MLKEM.nonceWord, Cslib.Crypto.MLKEM.nonceLen]
 
 /-- Seed expansion with computed parameters, seed, count and widths, for a keyed function
 evaluated in polynomial time. -/
@@ -317,57 +289,48 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.expandNoise {P : α → P
     {F : List Bool → List Bool → List Bool} {seed : α → List Bool} {count : α → ℕ}
     {width : α → ℕ → ℕ} (hP : ComputableInPolyTime P input encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hseed : ComputableInPolyTime seed input encBits)
     (hcount : ComputableInPolyTime count input encUnary)
-    (hwidth : ComputableInPolyTime (fun p : α × ℕ => width p.1 p.2) (encPair input encUnary)
+    (hwidth : ComputableInPolyTime (fun p : α × ℕ => width p.1 p.2) (encProd input encUnary)
       encUnary) :
     ComputableInPolyTime (fun a => expandNoise (P a) F (seed a) (count a) (width a)) input
       encBits := by
-  unfold Cslib.Crypto.MLKEM.expandNoise
-  have hfst := ComputableInPolyTime.fst input encUnary
-  have hsnd := ComputableInPolyTime.snd input encUnary
-  have hvalue := hF.comp ((hseed.comp hfst).prod
-    (ComputableInPolyTime.nonceWord (hP.comp hfst) hsnd))
-  exact ComputableInPolyTime.flatMapToBitsWithInput (enc := encUnary)
-    (ComputableInPolyTime.range.comp hcount)
-    (ComputableInPolyTime.bitsTakeWithInput hvalue hwidth)
+  realize_ppt [Cslib.Crypto.MLKEM.expandNoise]
 
 /-- The noise widths of encryption, with computed parameters and counter. -/
+@[local fun_prop]
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encWidth {P : α → Params} {N : α → ℕ}
     (hP : ComputableInPolyTime P input encParams) (hN : ComputableInPolyTime N input encUnary) :
     ComputableInPolyTime (fun a => encWidth (P a) (N a)) input encUnary := by
-  unfold Cslib.Crypto.MLKEM.encWidth
-  have hk : ComputableInPolyTime (fun a => (P a).k) input encUnary := by fun_prop
-  have h₁ : ComputableInPolyTime (fun a => (P a).n * (2 * (P a).η₁)) input encUnary := by fun_prop
-  have h₂ : ComputableInPolyTime (fun a => (P a).n * (2 * (P a).η₂)) input encUnary := by fun_prop
-  simpa only [decide_eq_true_eq] using ComputableInPolyTime.ite' (hN.unary_lt' hk) h₁ h₂
+  realize_ppt [Cslib.Crypto.MLKEM.encWidth]
 
 /-- Key-generation noise with computed parameters and seed. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keyNoise {P : α → Params}
     {F : List Bool → List Bool → List Bool} {σ : α → List Bool}
     (hP : ComputableInPolyTime P input encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hσ : ComputableInPolyTime σ input encBits) :
     ComputableInPolyTime (fun a => keyNoise (P a) F (σ a)) input encBits := by
   unfold Cslib.Crypto.MLKEM.keyNoise
-  exact ComputableInPolyTime.expandNoise hP hF hσ (by fun_prop) (by fun_prop)
+  exact ComputableInPolyTime.expandNoise hP hF hσ (by realize_ppt) (by realize_ppt)
 
 /-- Encryption coins with computed parameters and seed. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.encNoise {P : α → Params}
     {F : List Bool → List Bool → List Bool} {r : α → List Bool}
     (hP : ComputableInPolyTime P input encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hr : ComputableInPolyTime r input encBits) :
     ComputableInPolyTime (fun a => encNoise (P a) F (r a)) input encBits := by
   unfold Cslib.Crypto.MLKEM.encNoise
-  exact ComputableInPolyTime.expandNoise hP hF hr (by fun_prop)
-    (ComputableInPolyTime.encWidth (hP.comp (ComputableInPolyTime.fst input encUnary))
-      (ComputableInPolyTime.snd input encUnary))
+  exact ComputableInPolyTime.expandNoise hP hF hr (by realize_ppt) (by realize_ppt)
 
 end PolyTime
+
+attribute [local fun_prop] isPPTOn_sampleMatrixResidues ComputableInPolyTime.keyWords
+  ComputableInPolyTime.encDetWord
 
 /-- **K-PKE with seed expansion is an efficient word-level family** whenever its parameters are
 computable in polynomial time from the unary security parameter and `F` is evaluated in
@@ -375,36 +338,17 @@ polynomial time. -/
 theorem kpkePRF_isEfficient {P : ℕ → Params} {F : List Bool → List Bool → List Bool}
     (hP : ComputableInPolyTime P encUnary encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     (kpkePRF P F).IsEfficient where
   msgLen := (kpke_isEfficient hP).msgLen
   coinLen := ComputableInPolyTime.id'
   ctLen := (kpke_isEfficient hP).ctLen
   keyGen := by
-    change IsPPTOn encUnary (encPair encBits encBits) fun κ => keyGenPRFWord (P κ) F κ
-    unfold keyGenPRFWord
-    have hA := isPPTOn_sampleMatrixResidues.preprocess (hP.prod ComputableInPolyTime.id')
-    refine hA.bind_with ((isPPTOn_sampleList.preprocess
-      (ComputableInPolyTime.fst encUnary encMatrixResidues)).bind_with ?_)
-    let E := encPair (encPair encUnary encMatrixResidues) encBits
-    have hP' : ComputableInPolyTime (fun y : (ℕ × List (List (List ℕ))) × List Bool => P y.1.1) E
-        encParams := hP.comp (by fun_prop)
-    have hnoise := ComputableInPolyTime.keyNoise hP' hF
-      (by fun_prop : ComputableInPolyTime
-        (fun y : (ℕ × List (List (List ℕ))) × List Bool => y.2) E encBits)
-    have hL : ComputableInPolyTime
-        (fun y : (ℕ × List (List (List ℕ))) × List Bool =>
-          (P y.1.1).k * ((P y.1.1).n * (2 * (P y.1.1).η₁))) E encUnary := by fun_prop
-    exact (ComputableInPolyTime.keyWords hP' (by fun_prop)
-      (ComputableInPolyTime.bitsTakeWithInput hnoise hL)
-      (ComputableInPolyTime.bitsDropWithInput hnoise hL)).isPPTOn
+    have _ := @ComputableInPolyTime.keyNoise
+    realize_ppt [kpkePRF, keyGenPRFWord]
   encDet := by
-    change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool × List Bool =>
-      encDetWord (P x.1) x.2.1 x.2.2.1 (encNoise (P x.1) F x.2.2.2)) encEncDetInput encBits
-    have hPx : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool × List Bool => P x.1)
-        encEncDetInput encParams := hP.comp (by fun_prop)
-    exact ComputableInPolyTime.encDetWord hPx (by fun_prop) (by fun_prop)
-      (ComputableInPolyTime.encNoise hPx hF (by fun_prop))
+    have _ := @ComputableInPolyTime.encNoise
+    realize_ppt [kpkePRF]
   dec := (kpke_isEfficient hP).dec
 
 end Cslib.Crypto.MLKEM

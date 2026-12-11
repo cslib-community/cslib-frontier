@@ -43,6 +43,9 @@ one. Statements mentioning `‖(U : Matrix _ _ ℂ)‖` refer to it and need
   and nearby measurement probabilities.
 * `Cslib.Quantum.Circuit.abs_measureProb_run_sub_le`: the measurement probabilities of circuits
   whose gates are `ε`-close differ by at most `m ε`.
+* `Cslib.Quantum.Circuit.measureProb_eval_smul_unit`,
+  `Cslib.Quantum.Circuit.measureProb_run_smul_unit`: two circuit unitaries differing by a scalar
+  multiple (automatically of norm `1`) produce identical measurement probabilities.
 
 These are the standard error estimates of circuit approximation (the hybrid argument); no source
 locator is claimed. They are the bookkeeping step of the comparison of `BQP` with Arora and Barak's
@@ -79,7 +82,7 @@ theorem norm_matrix_append_sub_le (C C' D D' : Circuit n) :
       ‖(matrix C : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) - matrix D‖ +
         ‖(matrix C' : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) - matrix D'‖ := by
   rw [matrix_append, matrix_append, Submonoid.coe_mul, Submonoid.coe_mul]
-  exact norm_mul_sub_mul_le_of_mem_unitary (matrix C').2 (matrix D).2
+  exact norm_mul_sub_mul_le_of_mem_unitary (matrix C').property (matrix D).property
 
 /-- **Approximating a circuit gate by gate**: for circuits of the same length,
 `‖U_m ⋯ U_1 - V_m ⋯ V_1‖ ≤ ∑ ‖U_i - V_i‖`. -/
@@ -100,7 +103,7 @@ theorem norm_matrix_sub_matrix_le (C D : Circuit n) (h : C.length = D.length) :
       rw [List.zipWith_cons_cons, List.sum_cons, matrix_cons, matrix_cons, Submonoid.coe_mul,
         Submonoid.coe_mul]
       have := norm_mul_sub_mul_le_of_mem_unitary (u := (g.matrix : Matrix _ _ ℂ))
-        (b := (matrix D : Matrix _ _ ℂ)) (matrix C).2 g'.matrix.2
+        (b := (matrix D : Matrix _ _ ℂ)) (matrix C).property g'.matrix.property
       linarith [ih D h]
 
 /-- **Approximating a circuit block by block**: replacing the subcircuits `C_1, …, C_m` by
@@ -167,6 +170,38 @@ theorem abs_measureProb_run_sub_le {C D : Circuit n} {ε : ℝ}
       g'.matrix‖ ≤ ε) C D) (x : Fin n → Bool) (S : Finset (Fin n → Bool)) :
     |measureProb (run C x) S - measureProb (run D x) S| ≤ C.length * ε :=
   (abs_measureProb_eval_sub_le C D (norm_ket x) S).trans (norm_matrix_sub_matrix_le_mul h)
+
+private lemma eval_eq_smul_of_matrix_eq_smul {C₁ C₂ : Circuit n} {z : ℂ}
+    (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+      z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
+    (ψ : Qubits n) :
+    eval C₁ ψ = z • eval C₂ ψ := by
+  ext y
+  simp only [eval, unitaryEquiv_apply, WithLp.ofLp_smul, Pi.smul_apply, h, Matrix.smul_mulVec]
+
+/-- **Global-phase invariance of `measureProb` under `Circuit.eval`**: if two circuit unitaries
+differ by a scalar multiple `z` (automatically `‖z‖ = 1` by unitarity), they produce identical
+measurement probabilities on every input state. -/
+theorem measureProb_eval_smul_unit {C₁ C₂ : Circuit n} {z : ℂ}
+    (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+      z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
+    (ψ : Qubits n) (S : Finset (Fin n → Bool)) :
+    measureProb (eval C₁ ψ) S = measureProb (eval C₂ ψ) S := by
+  have hz : ‖z‖ = 1 := by
+    have hn := congrArg (‖·‖) (eval_eq_smul_of_matrix_eq_smul h (ket (fun _ => false)))
+    rw [norm_eval, norm_smul, norm_eval, norm_ket, mul_one] at hn
+    exact hn.symm
+  rw [eval_eq_smul_of_matrix_eq_smul h ψ, measureProb_smul, hz, one_pow, one_mul]
+
+/-- **Global-phase invariance of `measureProb` under `Circuit.run`**: if two circuit unitaries
+differ by a scalar multiple `z` (automatically `‖z‖ = 1` by unitarity), they produce identical
+measurement probabilities on every basis state. -/
+theorem measureProb_run_smul_unit {C₁ C₂ : Circuit n} {z : ℂ}
+    (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
+      z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
+    (x : Fin n → Bool) (S : Finset (Fin n → Bool)) :
+    measureProb (run C₁ x) S = measureProb (run C₂ x) S :=
+  measureProb_eval_smul_unit h (ket x) S
 
 end Circuit
 

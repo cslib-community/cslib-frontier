@@ -174,14 +174,14 @@ from `(n, msg)` with `n` in unary and `msg` as a raw bit list. -/
 @[program_certificate]
 theorem computableInPolyTime_mdLengthBlocks :
     ComputableInPolyTime (fun p : ℕ × List Bool => mdLengthBlocks p.1 p.2)
-      (encPair encUnary encBits) (encList encBits) := by
+      (encProd encUnary encBits) (encList encBits) := by
   have hs : ComputableInPolyTime (fun p : ℕ × List Bool => mdLengthBlockCount p.1 p.2)
-      (encPair encUnary encBits) encUnary := by
+      (encProd encUnary encBits) encUnary := by
     unfold mdLengthBlockCount
     fun_prop
   have hpre : ComputableInPolyTime (fun p : ℕ × List Bool => p.2 ++
       true :: List.replicate ((p.1 - (p.2.length + 1 + p.1 / 2) % p.1) % p.1) false)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
     fun_prop
   exact .bitsRowsWithInput hs (.fst _ _) (hpre.bitsAppend
     (Cslib.Complexity.binaryWord_polyTime (by fun_prop)

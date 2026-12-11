@@ -43,20 +43,15 @@ theorem definable_lfp (F : ∀ i, (α → M i) → Set (Fin k → M i) →o Set 
     (args : Fin k → L.Term α)
     (hF : Operator.PolarityDefinable (L := L) policy headMark true
       (fun j : (i : ι) × Set (Fin k → M i) => M j.1)
-      (fun _ => interpretation) (fun j => Operator.RelEnv.cons j.2 (ρ j.1))
+      (fun _ => interpretation) (fun j => ScopedEnv.cons j.2 (ρ j.1))
       (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
     Operator.Definable (L := L) policy M (fun _ => interpretation) ρ
       (fun i v => (fun j => (args j).realize v) ∈ (F i v).lfp) := by
   obtain ⟨body, hwf, hpos, hbody⟩ := hF
-  refine ⟨lfp body args, (wellFormed_lfp _ _).2 ⟨hwf, hpos⟩, ?_⟩
-  intro i v
-  rw [realize_lfp body hpos args (ρ i) v]
-  have hstep : stepHom body hpos (ρ i) v = F i v := by
-    apply OrderHom.ext
-    funext R
-    ext xs
-    exact hbody ⟨i, R⟩ (Sum.elim v xs)
-  rw [hstep]
+  refine ⟨lfp body args, (wellFormed_lfp _ _).2 ⟨hwf, hpos⟩, fun i v => ?_⟩
+  have hstep : stepHom body hpos (ρ i) v = F i v :=
+    OrderHom.ext _ _ (funext fun R => Set.ext fun xs => hbody ⟨i, R⟩ (Sum.elim v xs))
+  rw [realize_lfp body hpos args (ρ i) v, hstep]
 
 /-- Free-variable tuples provide a directly matching synthesis rule for LFP membership. -/
 @[aesop safe apply (rule_sets := [FODefinable])]
@@ -64,7 +59,7 @@ theorem definable_lfp_vars
     (F : ∀ i, (α → M i) → Set (Fin k → M i) →o Set (Fin k → M i)) (args : Fin k → α)
     (hF : Operator.PolarityDefinable (L := L) policy headMark true
       (fun j : (i : ι) × Set (Fin k → M i) => M j.1)
-      (fun _ => interpretation) (fun j => Operator.RelEnv.cons j.2 (ρ j.1))
+      (fun _ => interpretation) (fun j => ScopedEnv.cons j.2 (ρ j.1))
       (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
     Operator.Definable (L := L) policy M (fun _ => interpretation) ρ
       (fun i v => (v ∘ args) ∈ (F i v).lfp) :=
@@ -76,15 +71,11 @@ theorem definable_lfp_unary
     (F : ∀ i, (α → M i) → Set (Fin 1 → M i) →o Set (Fin 1 → M i)) (a : α)
     (hF : Operator.PolarityDefinable (L := L) policy headMark true
       (fun j : (i : ι) × Set (Fin 1 → M i) => M j.1)
-      (fun _ => interpretation) (fun j => Operator.RelEnv.cons j.2 (ρ j.1))
+      (fun _ => interpretation) (fun j => ScopedEnv.cons j.2 (ρ j.1))
       (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
     Operator.Definable (L := L) policy M (fun _ => interpretation) ρ
       (fun i v => ![v a] ∈ (F i v).lfp) := by
-  apply (definable_lfp F ![.var a] hF).congr
-  intro i v
-  have htuple : (fun j => ((![.var a] : Fin 1 → L.Term α) j).realize v) = ![v a] := by
-    funext j
-    simp only [Matrix.cons_val_fin_one, Term.realize_var]
-  rw [htuple]
+  simpa only [Matrix.vec_single_eq_const, Function.comp_def] using
+    definable_lfp_vars F (fun _ => a) hF
 
 end Cslib.Logic.FO.LFP

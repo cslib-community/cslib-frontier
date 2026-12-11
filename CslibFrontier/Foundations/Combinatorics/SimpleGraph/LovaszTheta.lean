@@ -11,15 +11,15 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ShannonCapacity
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.InnerProductSpace.TensorProduct
+public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CliqueCover
 
 /-!
 # The Lovász theta function
 
 An *orthonormal representation* of a simple graph `G` on `V` is a family of unit vectors `u v`
-in a real inner product space such that `u v ⟂ u w` whenever `v ≠ w` are nonadjacent. Lovász's
-theta function is
+in a real inner product space such that `u v ⟂ u w` whenever `v ≠ w` are nonadjacent. On a finite
+vertex type `V`, Lovász's theta function is
 `ϑ(G) = min_{u, c} max_v 1 / ⟪c, u v⟫²`,
 over orthonormal representations `u` and unit vectors `c` (the *handle*) [Lovasz1979Shannon]; this
 is the unweighted case of `ϑ₁` in Knuth's notes [Knuth1994, §5, (5.2)], whose *orthogonal labelings*
@@ -54,15 +54,20 @@ programming or the ellipsoid method [Knuth1994]; that algorithmic statement is n
 
 ## Main results
 
+* `SimpleGraph.exists_cliqueCover_iff_colorable_compl`: a cover of the vertices by at most `l`
+  cliques exists exactly when the complement is `l`-colorable [Karp1972].
 * `SimpleGraph.indepNum_le_lovaszTheta`, `SimpleGraph.lovaszTheta_le_chromaticNumber_compl`: the
   sandwich theorem; `SimpleGraph.lovaszTheta_le_of_cliqueCover` states the upper half for a
   cover by cliques, as in [Knuth1994, §4, (4.9)].
 * `SimpleGraph.lovaszTheta_strongProd_le`, `SimpleGraph.lovaszTheta_strongPow_le`:
   submultiplicativity.
 * `SimpleGraph.shannonCapacity_le_lovaszTheta`: Lovász's bound `Θ(G) ≤ ϑ(G)`.
+* `SimpleGraph.natCard_le_lovaszTheta_mul_lovaszTheta_compl`: `|V| ≤ ϑ(G) ϑ(Gᶜ)`
+  [Knuth1994, §23, (23.2)].
 
 ## References
 
+* [R. M. Karp, *Reducibility among combinatorial problems*][Karp1972]
 * [D. E. Knuth, *The sandwich theorem*][Knuth1994]
 * [L. Lovász, *On the Shannon capacity of a graph*][Lovasz1979Shannon]
 -/
@@ -82,15 +87,19 @@ structure IsOrthonormalRepresentation {E : Type*} [NormedAddCommGroup E] [InnerP
   norm_eq_one : ∀ v, ‖u v‖ = 1
   inner_eq_zero : ∀ ⦃v w⦄, v ≠ w → ¬G.Adj v w → ⟪u v, u w⟫ = 0
 
-/-- The **Lovász theta function** `ϑ(G)`: the infimum of the `t > 0` for which some orthonormal
-representation `u` of `G` in some `ℝᵈ` and some unit vector `c` satisfy `1 ≤ t ⟪c, u v⟫²` for
-every vertex `v`, that is, `ϑ(G) = inf_{u, c} max_v 1 / ⟪c, u v⟫²`. -/
-noncomputable def lovaszTheta (G : SimpleGraph V) : ℝ :=
+/-- The **Lovász theta function** `ϑ(G)` of a finite graph `G`: the infimum of the `t > 0` for
+which some orthonormal representation `u` of `G` in some `ℝᵈ` and some unit vector `c` satisfy
+`1 ≤ t ⟪c, u v⟫²` for every vertex `v`, that is, `ϑ(G) = inf_{u, c} max_v 1 / ⟪c, u v⟫²`. The
+finite vertex type ensures that finite-dimensional representations exist (`nonempty_feasible`)
+rather than collapsing `sInf ∅ = 0` on graphs with infinite independent sets. -/
+-- Finiteness restricts the public domain; `sInf` itself does not require it.
+@[nolint unusedArguments]
+noncomputable def lovaszTheta [Finite V] (G : SimpleGraph V) : ℝ :=
   sInf {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : V → EuclideanSpace ℝ (Fin d))
     (c : EuclideanSpace ℝ (Fin d)),
     G.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2}
 
-theorem lovaszTheta_nonneg : 0 ≤ G.lovaszTheta :=
+theorem lovaszTheta_nonneg [Finite V] : 0 ≤ G.lovaszTheta :=
   Real.sInf_nonneg fun _ ht => ht.1.le
 
 private theorem bddBelow_feasible :
@@ -216,7 +225,8 @@ theorem lovaszTheta_eq_zero_of_isEmpty [IsEmpty V] : G.lovaszTheta = 0 := by
 
 /-- **Sandwich theorem, upper half**: a proper `k`-colouring of the complement bounds
 `ϑ(G) ≤ k`. -/
-theorem lovaszTheta_le_of_colorable_compl {k : ℕ} (hc : Gᶜ.Colorable k) : G.lovaszTheta ≤ k := by
+theorem lovaszTheta_le_of_colorable_compl [Finite V] {k : ℕ} (hc : Gᶜ.Colorable k) :
+    G.lovaszTheta ≤ k := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · have := colorable_zero_iff.1 hc
     rw [lovaszTheta_eq_zero_of_isEmpty, Nat.cast_zero]
@@ -226,6 +236,30 @@ theorem lovaszTheta_le_of_colorable_compl {k : ℕ} (hc : Gᶜ.Colorable k) : G.
 theorem lovaszTheta_le_chromaticNumber_compl [Finite V] :
     G.lovaszTheta ≤ (Gᶜ.chromaticNumber.toNat : ℝ) :=
   lovaszTheta_le_of_colorable_compl Gᶜ.colorable_chromaticNumber_of_fintype
+
+/-- **Clique covers are colorings of the complement.** The vertices of a finite graph are the
+union of at most `l` cliques exactly when its complement is `l`-colorable [Karp1972]. -/
+theorem exists_cliqueCover_iff_colorable_compl [Finite V] {l : ℕ} :
+    (∃ S : Finset (Finset V), S.card ≤ l ∧ (∀ s ∈ S, G.IsClique (s : Set V)) ∧
+      ∀ v, ∃ s ∈ S, v ∈ s) ↔ Gᶜ.Colorable l := by
+  classical
+  have := Fintype.ofFinite V
+  constructor
+  · rintro ⟨S, hcard, hclique, hcover⟩
+    choose f hfS hfv using hcover
+    refine Colorable.mono hcard
+      ⟨Coloring.mk (fun v => S.equivFin ⟨f v, hfS v⟩) fun {u v} huv heq => ?_⟩
+    have hf : f u = f v := congrArg Subtype.val (S.equivFin.injective heq)
+    rw [compl_adj] at huv
+    exact huv.2 (hclique (f v) (hfS v) (hf ▸ hfv u) (hfv v) huv.1)
+  · rintro ⟨C⟩
+    refine ⟨(Finset.univ : Finset (Fin l)).image fun i => Finset.univ.filter fun v => C v = i,
+      Finset.card_image_le.trans (by simp), fun s hs u hu v hv huv => ?_, fun v =>
+        ⟨_, Finset.mem_image.2 ⟨C v, Finset.mem_univ _, rfl⟩, by simp⟩⟩
+    obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hs
+    simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hu hv
+    by_contra h
+    exact C.valid ((compl_adj G u v).2 ⟨huv, h⟩) (hu.trans hv.symm)
 
 /-- **Sandwich theorem, upper half, clique-cover form**: if the vertices are covered by the cliques
 of `G` in `S`, then `ϑ(G) ≤ #S`. The colour classes of a colouring of `Gᶜ` are such cliques
@@ -254,9 +288,8 @@ theorem lovaszTheta_pos [Finite V] [Nonempty V] : 0 < G.lovaszTheta :=
   lt_of_lt_of_le (by exact_mod_cast one_le_indepNum) indepNum_le_lovaszTheta
 
 /-- The theta function is monotone under graph embeddings. -/
-theorem Embedding.lovaszTheta_le [Finite V] {G' : SimpleGraph X} (f : G' ↪g G) :
+theorem Embedding.lovaszTheta_le [Finite V] [Finite X] {G' : SimpleGraph X} (f : G' ↪g G) :
     G'.lovaszTheta ≤ G.lovaszTheta := by
-  have : Finite X := Finite.of_injective f f.injective
   rcases isEmpty_or_nonempty X with hX | hX
   · rw [lovaszTheta_eq_zero_of_isEmpty]
     exact lovaszTheta_nonneg
@@ -331,5 +364,14 @@ theorem lovaszTheta_strongPow_le [Finite V] (k : ℕ) :
 theorem shannonCapacity_le_lovaszTheta [Finite V] : G.shannonCapacity ≤ G.lovaszTheta :=
   shannonCapacity_le fun k =>
     (indepNum_le_lovaszTheta (G := G.strongPow (k + 1))).trans (lovaszTheta_strongPow_le _)
+
+/-- **A graph and its complement**: `|V| ≤ ϑ(G) ϑ(Gᶜ)` [Knuth1994, §23, (23.2)].
+Proved directly from `|V| ≤ α(G ⊠ Gᶜ) ≤ ϑ(G ⊠ Gᶜ) ≤ ϑ(G) ϑ(Gᶜ)`. -/
+theorem natCard_le_lovaszTheta_mul_lovaszTheta_compl [Finite V] :
+    (Nat.card V : ℝ) ≤ G.lovaszTheta * Gᶜ.lovaszTheta :=
+  calc (Nat.card V : ℝ)
+      ≤ ((G ⊠ Gᶜ).indepNum : ℝ) := by exact_mod_cast natCard_le_indepNum_strongProd_compl
+    _ ≤ (G ⊠ Gᶜ).lovaszTheta := indepNum_le_lovaszTheta
+    _ ≤ G.lovaszTheta * Gᶜ.lovaszTheta := lovaszTheta_strongProd_le
 
 end SimpleGraph
