@@ -197,6 +197,7 @@ import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.LocalityBarrierMajority
 import CslibFrontierResults.Entries.SmolenskyExtensions
 import CslibFrontierResults.Entries.ODonnellDerandomization
+import CslibFrontierResults.Entries.LogarithmicTimeHierarchy
 import CslibFrontierResults.Entries.BabaiSzemerediReachability
 import CslibFrontierResults.Entries.CircuitLowerBoundsAndPIT
 import CslibFrontierResults.Entries.SanthanamWilliams

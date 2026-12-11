@@ -24,41 +24,30 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!
-# Uniform layered arithmetic circuits and polynomial-time wiring extensions
+# Log-space uniform layered arithmetic circuits and modular wiring queries
 
-A verifier-side, efficient-wiring-MLE (`HasPolyTimeWiringMLE`) step toward
-[Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] Theorem 1.1 (§3; see also
-[Thaler, §4.6][Thaler2022]): the GKR protocol delegates the evaluation of a layered arithmetic
-circuit `C` of depth `d` and gate counts `2 ^ width i` with verifier work proportional to the
-input/output sizes plus `d` rounds of sumcheck and wiring-extension evaluation. Here
-`UniformGKRFamily` pairs `LayeredCircuit.IsLogSpaceUniform` with an explicit caller-supplied
-`HasPolyTimeWiringMLE` oracle evaluating `ãdd_i` and `m̃ult_i` in polynomial time; compiling
-arbitrary `IsLogSpaceUniform` wiring without a supplied `HasPolyTimeWiringMLE` oracle and `poly(S)`
-prover multi-tape word-TM runtime remain open on `#892`.
-
-This module formalizes:
+Uniformity interfaces and modular indicator helpers for the GKR protocol
+([Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] §3; [Thaler, §4.6][Thaler2022]):
 
 1. **Log-space uniformity** (`LayeredCircuit.IsLogSpaceUniform`) for indexed families
    `C : I → LayeredCircuit` under an index encoding `encI : I ↪ List Bool`: the depth, layer
    widths (in unary) and Boolean wiring predicates `isWiring` are computable in deterministic
    logarithmic space (`ComputableInLogSpace`), with a direct constructor
    `IsLogSpaceUniform.of_neighbours` from log-space gate-kind and in-neighbour transducers.
-2. **Polynomial-time wiring multilinear extension oracles** (`LayeredCircuit.HasPolyTimeWiringMLE`)
-   over prime/modular rings `ZMod p` with `p` and field coordinates encoded in **binary**
-   (`encNat`), so exponentially large moduli cost `O(log p)` bits, bundled with log-space
-   uniformity in `UniformGKRFamily`.
+   Interactive delegation of wiring multilinear extensions for arbitrary `IsLogSpaceUniform`
+   families (without a caller-supplied MLE oracle) is built on top of this interface in
+   `WiringEvaluation.lean`, `WiringDelegation.lean`, `DelegatedLine.lean`, and `Verifier.lean`.
+2. **Modular wiring-MLE query records and indicators** (`WiringMLEQuery`, `encWiringMLEQuery`,
+   `evalIndicatorMod`) over modular rings `ZMod p` with `p` and field coordinates encoded in
+   **binary** (`encNat`), so exponentially large moduli cost `O(log p)` bits.
 3. **Subcube- and coordinate-literal-wired layered circuits** (`WireLit`, `WiringClause`,
    `LayeredCircuit.ofClauses`), covering data-parallel routing, fan-out, repeated squaring, binary
-   reduction trees and mixed addition/multiplication layers. When the clauses of layer `i`
-   partition `{0, 1}^{width (i + 1)}` (`ClausesPartition`), the multilinear extension of
-   `wiringPred` factors into a sum of coordinate products
-   (`eval_multilinearExtension_wiringPred_ofClauses`) computable in polynomial time
-   (`hasPolyTimeWiringMLE_ofClauses`).
-4. **Concrete exponential-width circuit family** (`powerSumGKRFamily`): a parameterized family with
-   `2 ^ inWidth` inputs, an internal fan-out and `sqDepth` repeated-squaring layers of width
-   `midWidth` (`2 ^ midWidth` gates per layer, exponentially larger than the unary parameter length
-   `inWidth + midWidth + sqDepth`), and `midWidth` binary-tree addition layers reducing to one
-   output gate, proved both `IsLogSpaceUniform` and `HasPolyTimeWiringMLE`.
+   reduction trees and mixed addition/multiplication layers.
+4. **Concrete exponential-width uniform circuit family** (`powerSumCircuit`): a parameterized
+   family with `2 ^ inWidth` inputs, an internal fan-out and `sqDepth` repeated-squaring layers of
+   width `midWidth` (`2 ^ midWidth` gates per layer, exponentially larger than the unary parameter
+   length `inWidth + midWidth + sqDepth`), and `midWidth` binary-tree addition layers reducing to
+   one output gate, proved `IsLogSpaceUniform` (`isLogSpaceUniform_powerSumCircuit`).
 
 Note: primary-source page/theorem locators in `[GoldwasserKalaiRothblum2015]` (§3 / Theorem 1.1) and
 `[Thaler2022]` (§4.6) are from recorded repository documentation (locator not re-verified against
@@ -70,27 +59,24 @@ primary PDF).
 * `Cslib.Interactive.GKR.WiringQuery`, `Cslib.Interactive.GKR.GateQuery`,
   `Cslib.Interactive.GKR.LayeredCircuit.IsLogSpaceUniform`: log-space uniformity of a layered
   circuit family.
-* `Cslib.Interactive.GKR.WiringMLEQuery`,
-  `Cslib.Interactive.GKR.LayeredCircuit.HasPolyTimeWiringMLE`,
-  `Cslib.Interactive.GKR.UniformGKRFamily`: polynomial-time wiring MLE evaluation over `ZMod p`
-  (binary modulus and coordinates) bundled with log-space uniformity.
+* `Cslib.Interactive.GKR.WiringMLEQuery`, `Cslib.Interactive.GKR.encWiringMLEQuery`: binary-modulus
+  wiring-extension query record and encoding.
+* `Cslib.Interactive.GKR.evalIndicatorMod`: polynomial-time modular evaluation of Boolean-cube
+  multilinear indicators.
 * `Cslib.Interactive.GKR.WireLit`, `Cslib.Interactive.GKR.WiringClause`,
   `Cslib.Interactive.GKR.LayeredCircuit.ofClauses`: subcube- and literal-wired layered circuits.
-* `Cslib.Interactive.GKR.PowerSumParams`, `Cslib.Interactive.GKR.powerSumCircuit`,
-  `Cslib.Interactive.GKR.powerSumGKRFamily`: concrete exponential-width uniform GKR family.
+* `Cslib.Interactive.GKR.PowerSumParams`, `Cslib.Interactive.GKR.powerSumCircuit`: concrete
+  exponential-width uniform circuit family.
 
 ## Main results
 
 * `Cslib.Interactive.GKR.LayeredCircuit.IsLogSpaceUniform.of_neighbours`: log-space gate and
   in-neighbour maps imply log-space uniformity of the wiring predicates.
-* `Cslib.Interactive.GKR.eval_multilinearExtension_wiringPred_ofClauses`: closed-form coordinate
-  product factorization of `ãdd_i` and `m̃ult_i` for partitioned `WiringClause` layers.
-* `Cslib.Interactive.GKR.computableInPolyTime_evalClausesMod`,
-  `Cslib.Interactive.GKR.hasPolyTimeWiringMLE_ofClauses`: polynomial-time evaluation of wiring
-  multilinear extensions for clause-wired families.
-* `Cslib.Interactive.GKR.isLogSpaceUniform_powerSumCircuit`,
-  `Cslib.Interactive.GKR.hasPolyTimeWiringMLE_powerSumCircuit`: unconditional `UniformGKRFamily`
-  instance for `powerSumCircuit`.
+* `Cslib.Interactive.GKR.natCast_evalIndicatorMod`,
+  `Cslib.Interactive.GKR.computableInPolyTime_evalIndicatorMod`: correctness and polynomial-time
+  computability of modular multilinear indicator evaluation.
+* `Cslib.Interactive.GKR.isLogSpaceUniform_powerSumCircuit`: log-space uniformity of the
+  exponential-width `powerSumCircuit` family.
 
 ## References
 
@@ -121,10 +107,6 @@ attribute [nolint defsWithUnderscore] encGate_toSum encGate_elim
 
 /-- Framed list of binary naturals, used for field-element vectors over `ZMod p`. -/
 abbrev encNatList : List ℕ ↪ List Bool := encList encNat
-
-/-- Subcube mask encoding: framed list of optional Booleans (`[]` for unconstrained coordinates,
-`true :: [b]` for coordinates fixed to `b`). -/
-abbrev encMask : List (Option Bool) ↪ List Bool := encList (encSilentOption encBool)
 
 /-- Read a list of natural numbers as a `Fin k`-indexed vector in `ZMod p`, padding missing entries
 with `0`. -/
@@ -171,7 +153,7 @@ theorem wiringPred_sumElim {R : Type*} [CommRing R] (C : LayeredCircuit) (g : Ga
 
 end LayeredCircuit
 
-/-! ### Log-space uniformity and polynomial-time wiring MLE interfaces -/
+/-! ### Log-space uniformity and wiring-MLE query interface -/
 
 /-- Input to a direct gate/in-neighbour lookup: circuit family index, unary layer index `i`, and
 raw bit label `outGate` of a gate in layer `i + 1`. -/
@@ -320,57 +302,16 @@ enc_structure encWiringMLEQuery (I : Type) (encI : I ↪ List Bool) (encLayer : 
   y : encNatList,
   w : encNatList
 
-/-- **Polynomial-time wiring multilinear extension oracle** for an indexed circuit family `C`:
-`evalWiring` runs in polynomial time in `|encI ι| + i + log p + (width (i+1) + 2 · width i) log p`,
-returns a canonical representative `< p`, and agrees with the multilinear extension of
-`(C ι).wiringPred g i` over `ZMod p` for every layer `i < (C ι).depth`. -/
-structure LayeredCircuit.HasPolyTimeWiringMLE {I : Type} (encI : I ↪ List Bool)
-    (C : I → LayeredCircuit) (evalWiring : WiringMLEQuery I → ℕ) : Prop where
-  /-- Polynomial-time native Turing-machine certificate. -/
-  polyTime : ComputableInPolyTime evalWiring (encWiringMLEQuery I encI encUnary) encNat
-  /-- Output is reduced modulo `modulus` whenever `0 < modulus`. -/
-  lt_modulus : ∀ q : WiringMLEQuery I, 0 < q.modulus → evalWiring q < q.modulus
-  /-- Exact agreement with `multilinearExtension ((C ι).wiringPred g i)` in `ZMod p`. -/
-  eval_eq : ∀ (ι : I) (p : ℕ) [NeZero p] (g : Gate) (i : ℕ), i < (C ι).depth →
-    ∀ zs ys ws : List ℕ,
-      ((evalWiring ⟨ι, g, i, p, zs, ys, ws⟩ : ℕ) : ZMod p) =
-        eval (Sum.elim (vecOfList p ((C ι).width (i + 1)) zs)
-            (Sum.elim (vecOfList p ((C ι).width i) ys) (vecOfList p ((C ι).width i) ws)))
-          (multilinearExtension ((C ι).wiringPred (R := ZMod p) g i))
-
-/-- A step toward unconditional `IsLogSpaceUniform` GKR Theorem 1.1
-([Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015] §3; [Thaler, §4.6][Thaler2022]): a
-log-space uniform family of layered arithmetic circuits paired with an explicit caller-supplied
-`HasPolyTimeWiringMLE` polynomial-time evaluator for its wiring multilinear extensions (compiling
-arbitrary `IsLogSpaceUniform` wiring without `HasPolyTimeWiringMLE` and `poly(S)` prover runtime
-remain open on `#892`). -/
-structure UniformGKRFamily (I : Type) (encI : I ↪ List Bool) where
-  /-- The layered circuit at each index. -/
-  circuit : I → LayeredCircuit
-  /-- Canonical modular evaluator for `ãdd_i` and `m̃ult_i`. -/
-  evalWiring : WiringMLEQuery I → ℕ
-  /-- Log-space uniformity of `depth`, `width` and the Boolean wiring predicates. -/
-  uniform : LayeredCircuit.IsLogSpaceUniform encI circuit
-  /-- Polynomial-time certificate and correctness of `evalWiring`. -/
-  wiringMLE : LayeredCircuit.HasPolyTimeWiringMLE encI circuit evalWiring
-
 /-! ### Coordinate-literal and subcube-wired layered circuits -/
 
 /-- A coordinate literal reading at most one bit of a gate label `a` in the layer above:
-either a constant Boolean or `a[idx] ^^ neg` (with binary index `idx`). -/
+either a constant Boolean or `a[idx] ^^ neg`. -/
 inductive WireLit where
   /-- Constant bit `val`. -/
   | const (val : Bool)
   /-- Bit `idx` of the gate label, optionally negated when `neg = true`. -/
   | var (idx : ℕ) (neg : Bool)
   deriving DecidableEq
-
-/-- Encoding of `WireLit`, with variable index `idx` in binary (`encNat`). -/
-enc_inductive encWireLit : WireLit where
-  | const : encBool
-  | var : encNat, encBool
-
-attribute [nolint defsWithUnderscore] encWireLit_toSum encWireLit_elim
 
 namespace WireLit
 
@@ -387,36 +328,6 @@ def eval {kOut : ℕ} (lit : WireLit) (a : Fin kOut → Bool) : Bool :=
 def litFactor {R : Type*} [CommRing R] (b : Bool) (r : R) : R :=
   if b then r else 1 - r
 
-/-- Coordinate-independent factor of `litFactor (lit.eval a) r`: handles `.const` and out-of-range
-`.var` literals. -/
-def constWeight {R : Type*} [CommRing R] (kOut : ℕ) (lit : WireLit) (r : R) : R :=
-  match lit with
-  | .const b => litFactor b r
-  | .var idx neg => if idx < kOut then 1 else litFactor neg r
-
-/-- Coordinate-`j` factor of `litFactor (lit.eval a) r` when bit `a j` equals `b`. -/
-def varWeight {R : Type*} [CommRing R] (lit : WireLit) (j : ℕ) (b : Bool) (r : R) : R :=
-  match lit with
-  | .const _ => 1
-  | .var idx neg => if idx = j then litFactor (xor b neg) r else 1
-
-/-- Pointwise factorization of `litFactor (lit.eval a) r` across coordinates `j : Fin kOut`. -/
-private theorem constWeight_mul_prod_varWeight {R : Type*} [CommRing R] {kOut : ℕ}
-    (lit : WireLit) (a : Fin kOut → Bool) (r : R) :
-    lit.constWeight kOut r * (∏ j : Fin kOut, lit.varWeight j.val (a j) r) =
-      litFactor (lit.eval a) r := by
-  cases lit with
-  | const b =>
-    simp [constWeight, varWeight, eval]
-  | var idx neg =>
-    by_cases h : idx < kOut
-    · rw [Finset.prod_eq_single (⟨idx, h⟩ : Fin kOut)
-        (fun j _ hj => by simp [varWeight, Fin.ext_iff.not.mp hj.symm]) (by simp)]
-      simp [constWeight, varWeight, eval, h]
-    · rw [Finset.prod_eq_one fun j _ => by
-        simp [varWeight, ne_of_gt (j.isLt.trans_le (not_lt.mp h))]]
-      simp [constWeight, eval, h]
-
 end WireLit
 
 /-- A subcube wiring clause: gates `a` matching `mask` have gate kind `gate` and in-neighbours
@@ -430,13 +341,6 @@ structure WiringClause where
   leftLits : List WireLit
   /-- Coordinate literals for the right in-neighbour in layer `i`. -/
   rightLits : List WireLit
-
-/-- Tuple encoding of `WiringClause`. -/
-enc_structure encWiringClause : WiringClause where
-  gate : encGate,
-  mask : encMask,
-  leftLits : (encList encWireLit),
-  rightLits : (encList encWireLit)
 
 namespace WiringClause
 
@@ -461,102 +365,7 @@ def evalLeft {kOut : ℕ} (kIn : ℕ) (cl : WiringClause) (a : Fin kOut → Bool
 def evalRight {kOut : ℕ} (kIn : ℕ) (cl : WiringClause) (a : Fin kOut → Bool) : Fin kIn → Bool :=
   fun ℓ => (cl.rightLits.getD ℓ.val (.const false)).eval a
 
-/-- Ring indicator of `matchOpt`. -/
-def maskWeight {R : Type*} [CommRing R] (m : Option Bool) (b : Bool) : R :=
-  if matchOpt m b then 1 else 0
-
-private theorem prod_maskWeight {R : Type*} [CommRing R] {kOut : ℕ} (cl : WiringClause)
-    (a : Fin kOut → Bool) :
-    (∏ j : Fin kOut, maskWeight (R := R) (cl.mask.getD j.val none) (a j)) =
-      if cl.matchesVec a then 1 else 0 := by
-  by_cases h : cl.matchesVec a = true
-  · rw [ite_eq_left h]
-    simp only [matchesVec, List.all_eq_true, List.mem_finRange, true_implies] at h
-    exact Finset.prod_eq_one fun j _ => by simp [maskWeight, -List.getD_eq_getElem?_getD, h j]
-  · obtain ⟨j, _, hj⟩ := List.all_eq_false.mp (Bool.eq_false_iff.mpr h)
-    rw [ite_eq_right h]
-    exact Finset.prod_eq_zero (Finset.mem_univ j)
-      (by simp [maskWeight, -List.getD_eq_getElem?_getD, hj])
-
-/-- Coordinate-`j` factor when `a j = b` in the factored MLE of `cl`. -/
-def bitTerm {R : Type*} [CommRing R] {kOut kIn : ℕ} (cl : WiringClause)
-    (z : Fin kOut → R) (y w : Fin kIn → R) (j : Fin kOut) (b : Bool) : R :=
-  maskWeight (cl.mask.getD j.val none) b * WireLit.litFactor b (z j) *
-    ((∏ ℓ : Fin kIn, (cl.leftLits.getD ℓ.val (.const false)).varWeight j.val b (y ℓ)) *
-      (∏ ℓ : Fin kIn, (cl.rightLits.getD ℓ.val (.const false)).varWeight j.val b (w ℓ)))
-
-/-- Closed-form polynomial evaluation of `cl`'s contribution to the wiring multilinear extension
-at `(z, y, w)`. -/
-def evalFactor {R : Type*} [CommRing R] {kOut kIn : ℕ} (cl : WiringClause)
-    (z : Fin kOut → R) (y w : Fin kIn → R) : R :=
-  ((∏ ℓ : Fin kIn, (cl.leftLits.getD ℓ.val (.const false)).constWeight kOut (y ℓ)) *
-    (∏ ℓ : Fin kIn, (cl.rightLits.getD ℓ.val (.const false)).constWeight kOut (w ℓ))) *
-    ∏ j : Fin kOut, (cl.bitTerm z y w j false + cl.bitTerm z y w j true)
-
-private theorem sum_prod_bool {R : Type*} [CommRing R] :
-    ∀ {k : ℕ} (f : Fin k → Bool → R),
-      (∑ a : Fin k → Bool, ∏ j : Fin k, f j (a j)) = ∏ j : Fin k, (f j false + f j true)
-  | 0, f => by simp
-  | k + 1, f => by
-    rw [← (Fin.consEquiv fun _ : Fin (k + 1) => Bool).sum_comp, Fintype.sum_prod_type,
-      Fintype.sum_bool]
-    simp only [Fin.prod_univ_succ, Fin.consEquiv_apply, Fin.cons_zero, Fin.cons_succ]
-    rw [← Finset.mul_sum, ← Finset.mul_sum, sum_prod_bool (fun j b => f j.succ b), ← add_mul,
-      add_comm (f 0 true)]
-
-private theorem eval_indicatorPoly_lits {R : Type*} [CommRing R] {kOut kIn : ℕ}
-    (lits : List WireLit) (y : Fin kIn → R) (a : Fin kOut → Bool) :
-    eval y (indicatorPoly fun ℓ : Fin kIn => (lits.getD ℓ.val (.const false)).eval a) =
-      (∏ ℓ : Fin kIn, (lits.getD ℓ.val (.const false)).constWeight kOut (y ℓ)) *
-        ∏ j : Fin kOut, ∏ ℓ : Fin kIn,
-          (lits.getD ℓ.val (.const false)).varWeight j.val (a j) (y ℓ) := by
-  rw [eval_indicatorPoly_apply]
-  change (∏ ℓ : Fin kIn, WireLit.litFactor ((lits.getD ℓ.val (.const false)).eval a) (y ℓ)) = _
-  simp only [← WireLit.constWeight_mul_prod_varWeight, Finset.prod_mul_distrib]
-  rw [Finset.prod_comm]
-
-/-- **Single-clause factorization**: summing `χ_a(z) χ_{evalLeft a}(y) χ_{evalRight a}(w)` over all
-gates `a` matching `cl` equals the coordinate product `cl.evalFactor z y w`. -/
-private theorem sum_matchesVec_eq_evalFactor {R : Type*} [CommRing R] {kOut kIn : ℕ}
-    (cl : WiringClause) (z : Fin kOut → R) (y w : Fin kIn → R) :
-    (∑ a : Fin kOut → Bool,
-        if cl.matchesVec a then
-          eval z (indicatorPoly a) * eval y (indicatorPoly (cl.evalLeft kIn a)) *
-            eval w (indicatorPoly (cl.evalRight kIn a))
-        else 0) =
-      cl.evalFactor z y w := by
-  have hterm : ∀ a : Fin kOut → Bool,
-      (if cl.matchesVec a then
-          eval z (indicatorPoly a) * eval y (indicatorPoly (cl.evalLeft kIn a)) *
-            eval w (indicatorPoly (cl.evalRight kIn a))
-        else 0) =
-      ((∏ ℓ : Fin kIn, (cl.leftLits.getD ℓ.val (.const false)).constWeight kOut (y ℓ)) *
-        (∏ ℓ : Fin kIn, (cl.rightLits.getD ℓ.val (.const false)).constWeight kOut (w ℓ))) *
-        ∏ j : Fin kOut, cl.bitTerm z y w j (a j) := fun a => by
-    calc (if cl.matchesVec a then
-            eval z (indicatorPoly a) * eval y (indicatorPoly (cl.evalLeft kIn a)) *
-              eval w (indicatorPoly (cl.evalRight kIn a))
-          else 0)
-        = (if cl.matchesVec a then (1 : R) else 0) *
-            (eval z (indicatorPoly a) * eval y (indicatorPoly (cl.evalLeft kIn a)) *
-              eval w (indicatorPoly (cl.evalRight kIn a))) := by
-            split_ifs <;> ring
-      _ = ((∏ ℓ : Fin kIn, (cl.leftLits.getD ℓ.val (.const false)).constWeight kOut (y ℓ)) *
-            (∏ ℓ : Fin kIn, (cl.rightLits.getD ℓ.val (.const false)).constWeight kOut (w ℓ))) *
-            ∏ j : Fin kOut, cl.bitTerm z y w j (a j) := by
-            rw [← cl.prod_maskWeight (R := R) a, eval_indicatorPoly_apply a z]
-            unfold evalLeft evalRight
-            rw [eval_indicatorPoly_lits cl.leftLits y a, eval_indicatorPoly_lits cl.rightLits w a]
-            simp only [bitTerm, WireLit.litFactor, Finset.prod_mul_distrib]
-            ring
-  simp only [hterm, ← Finset.mul_sum, evalFactor, sum_prod_bool]
-
 end WiringClause
-
-/-- A list of clauses partitions `{0, 1}^kOut` when every gate label matches exactly one clause. -/
-@[expose]
-def ClausesPartition (kOut : ℕ) (clauses : List WiringClause) : Prop :=
-  ∀ a : Fin kOut → Bool, clauses.countP (fun cl => cl.matchesVec a) = 1
 
 /-- Build a `LayeredCircuit` whose layer-`i` gate kinds and in-neighbours are given by the first
 matching clause in `clauses i` (defaulting to an addition of gate `0` if none matches). -/
@@ -571,74 +380,7 @@ def LayeredCircuit.ofClauses (depth : ℕ) (width : ℕ → ℕ) (clauses : ℕ 
   right i a := ((clauses i).find? (fun cl => cl.matchesVec a)).elim (fun _ => false)
     (fun cl => cl.evalRight (width i) a)
 
-private theorem sum_list_of_unique {R : Type*} [AddCommMonoid R] {α : Type*}
-    {p : α → Bool} (f : α → R) :
-    ∀ {l : List α}, l.countP p = 1 → ∀ {x : α}, l.find? p = some x →
-      (l.map fun c => if p c then f c else 0).sum = f x
-  | [], h, _, _ => by simp at h
-  | c :: cs, h, x, hfind => by
-    rw [List.countP_cons] at h
-    cases hc : p c
-    · simp only [List.find?, hc, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at h hfind
-      simp [hc, sum_list_of_unique f h hfind]
-    · simp only [List.find?, hc, Option.some.injEq, ↓reduceIte] at h hfind
-      subst hfind
-      have h0 := List.countP_eq_zero.mp (Nat.add_right_cancel h)
-      rw [List.map_cons, List.sum_cons, ite_eq_left hc, List.sum_eq_zero, add_zero]
-      simpa using fun d hd => by simp [h0 d hd]
-
-/-- **Product factorization of wiring multilinear extensions** for `LayeredCircuit.ofClauses`:
-when `clauses i` partitions `{0, 1}^{width (i + 1)}`, the multilinear extension of `wiringPred g i`
-equals the sum over clauses `cl ∈ clauses i` with `cl.gate = g` of `cl.evalFactor z y w`. -/
-theorem eval_multilinearExtension_wiringPred_ofClauses {R : Type*} [CommRing R]
-    {depth : ℕ} {width : ℕ → ℕ} {clauses : ℕ → List WiringClause} {i : ℕ}
-    (hpart : ClausesPartition (width (i + 1)) (clauses i)) (g : Gate)
-    (z : Fin (width (i + 1)) → R) (y w : Fin (width i) → R) :
-    eval (Sum.elim z (Sum.elim y w))
-        (multilinearExtension ((LayeredCircuit.ofClauses depth width clauses).wiringPred
-          (R := R) g i)) =
-      ((clauses i).map fun cl =>
-        if cl.gate = g then cl.evalFactor z y w else 0).sum := by
-  let C := LayeredCircuit.ofClauses depth width clauses
-  refine (C.eval_multilinearExtension_wiringPred (R := R) g i z y w).trans ?_
-  have hpoint : ∀ a : Fin (width (i + 1)) → Bool,
-      (if C.gate i a = g then
-          eval z (indicatorPoly a) * eval y (indicatorPoly (C.left i a)) *
-            eval w (indicatorPoly (C.right i a))
-        else 0) =
-      ((clauses i).map fun cl =>
-        if cl.gate = g then
-          if cl.matchesVec a then
-            eval z (indicatorPoly a) * eval y (indicatorPoly (cl.evalLeft (width i) a)) *
-              eval w (indicatorPoly (cl.evalRight (width i) a))
-          else 0
-        else 0).sum := fun a => by
-    obtain ⟨cl₀, hfind⟩ := Option.ne_none_iff_exists'.mp
-      fun h0 : (clauses i).find? (fun cl => cl.matchesVec a) = none => by
-        linarith [hpart a, List.countP_eq_zero.mpr (List.find?_eq_none.mp h0)]
-    have hsum := sum_list_of_unique
-      (fun cl : WiringClause =>
-        if cl.gate = g then
-          eval z (indicatorPoly a) * eval y (indicatorPoly (cl.evalLeft (width i) a)) *
-            eval w (indicatorPoly (cl.evalRight (width i) a))
-        else 0)
-      (hpart a) hfind
-    simp only [C, LayeredCircuit.ofClauses, hfind, Option.elim_some, ← hsum]
-    exact congrArg List.sum
-      (List.map_congr_left fun cl _ => by by_cases hg : cl.gate = g <;> simp [hg])
-  refine (Finset.sum_congr rfl fun a _ => hpoint a).trans ?_
-  dsimp only [C, LayeredCircuit.ofClauses]
-  generalize clauses i = l
-  induction l with
-  | nil => simp
-  | cons cl cls ih =>
-    simp only [List.map_cons, List.sum_cons, Finset.sum_add_distrib, ih]
-    by_cases hg : cl.gate = g
-    · simp only [hg, ↓reduceIte]
-      exact congrArg (· + _) (cl.sum_matchesVec_eq_evalFactor z y w)
-    · simp [hg]
-
-/-! ### Executable modular wiring-clause evaluator and polynomial-time certificate -/
+/-! ### Executable modular indicator evaluator and polynomial-time certificates -/
 
 /-- Natural representative of `WireLit.litFactor b r` modulo `p` (unreduced when `b = true`). -/
 def litFactorNat (p : ℕ) (b : Bool) (r : ℕ) : ℕ :=
@@ -674,99 +416,6 @@ theorem natCast_evalIndicatorMod {p k : ℕ} [NeZero p] (a : Fin k → Bool) (z 
     eval_indicatorPoly_apply]
   simp [natCast_litFactorNat, WireLit.litFactor, vecOfList, List.getD_eq_getElem?_getD]
 
-/-- Natural representative of `WireLit.constWeight` modulo `p`. -/
-private def constWeightNat (p kOut : ℕ) (lit : WireLit) (r : ℕ) : ℕ :=
-  encWireLit_elim lit
-    (fun b => litFactorNat p b r)
-    (fun q => if q.1 < kOut then 1 else litFactorNat p q.2 r)
-
-private theorem natCast_constWeightNat {p : ℕ} [NeZero p] (kOut : ℕ) (lit : WireLit) (r : ℕ) :
-    ((constWeightNat p kOut lit r : ℕ) : ZMod p) = lit.constWeight kOut (r : ZMod p) := by
-  cases lit <;> simp [constWeightNat, encWireLit_elim, encWireLit_toSum, WireLit.constWeight,
-    apply_ite (Nat.cast : ℕ → ZMod p), natCast_litFactorNat]
-
-/-- Natural representative of `WireLit.varWeight` modulo `p`. -/
-private def varWeightNat (p : ℕ) (lit : WireLit) (j : ℕ) (b : Bool) (r : ℕ) : ℕ :=
-  encWireLit_elim lit
-    (fun _ => 1)
-    (fun q => if q.1 = j then litFactorNat p (xor b q.2) r else 1)
-
-private theorem natCast_varWeightNat {p : ℕ} [NeZero p] (lit : WireLit) (j : ℕ) (b : Bool) (r : ℕ) :
-    ((varWeightNat p lit j b r : ℕ) : ZMod p) = lit.varWeight j b (r : ZMod p) := by
-  cases lit <;> simp [varWeightNat, encWireLit_elim, encWireLit_toSum, WireLit.varWeight,
-    apply_ite (Nat.cast : ℕ → ZMod p), natCast_litFactorNat]
-
-/-- Natural representative of `WiringClause.maskWeight`. -/
-private def maskWeightNat (m : Option Bool) (b : Bool) : ℕ :=
-  if WiringClause.matchOpt m b then 1 else 0
-
-private theorem natCast_maskWeightNat {p : ℕ} (m : Option Bool) (b : Bool) :
-    ((maskWeightNat m b : ℕ) : ZMod p) = WiringClause.maskWeight m b := by
-  simp [maskWeightNat, WiringClause.maskWeight, apply_ite (Nat.cast : ℕ → ZMod p)]
-
-/-- Modular coordinate-`j` bit term of a `WiringClause`. -/
-private def bitTermNat (p kIn : ℕ) (cl : WiringClause) (zs ys ws : List ℕ) (j : ℕ) (b : Bool) : ℕ :=
-  let m := maskWeightNat ((cl.mask[j]?).getD none) b
-  let zf := litFactorNat p b (zs.getD j 0)
-  let lf := ((List.range kIn).map fun ℓ =>
-    varWeightNat p (cl.leftLits.getD ℓ (.const false)) j b (ys.getD ℓ 0)).prod % p
-  let rf := ((List.range kIn).map fun ℓ =>
-    varWeightNat p (cl.rightLits.getD ℓ (.const false)) j b (ws.getD ℓ 0)).prod % p
-  (m * zf * (lf * rf)) % p
-
-/-- Modular evaluation of one `WiringClause` at `(zs, ys, ws)` modulo `p`. -/
-private def evalClauseNat (p kOut kIn : ℕ) (cl : WiringClause) (zs ys ws : List ℕ) : ℕ :=
-  let lc := ((List.range kIn).map fun ℓ =>
-    constWeightNat p kOut (cl.leftLits.getD ℓ (.const false)) (ys.getD ℓ 0)).prod % p
-  let rc := ((List.range kIn).map fun ℓ =>
-    constWeightNat p kOut (cl.rightLits.getD ℓ (.const false)) (ws.getD ℓ 0)).prod % p
-  let coords := ((List.range kOut).map fun j =>
-    (bitTermNat p kIn cl zs ys ws j false + bitTermNat p kIn cl zs ys ws j true) % p).prod % p
-  ((lc * rc) % p * coords) % p
-
-/-- Evaluate the sum of matching clauses in `clauses` modulo `p` (returning `0` if `p = 0`). -/
-def evalClausesMod (p kOut kIn : ℕ) (g : Gate) (clauses : List WiringClause)
-    (zs ys ws : List ℕ) : ℕ :=
-  if p = 0 then 0
-  else ((clauses.map fun cl =>
-    if decide (cl.gate = g) then evalClauseNat p kOut kIn cl zs ys ws else 0).sum) % p
-
-private theorem evalClausesMod_lt {p : ℕ} (hp : 0 < p) (kOut kIn : ℕ) (g : Gate)
-    (clauses : List WiringClause) (zs ys ws : List ℕ) :
-    evalClausesMod p kOut kIn g clauses zs ys ws < p := by
-  simpa only [evalClausesMod, hp.ne', ↓reduceIte] using Nat.mod_lt _ hp
-
-private theorem natCast_evalClauseNat {p : ℕ} [NeZero p] (kOut kIn : ℕ) (cl : WiringClause)
-    (zs ys ws : List ℕ) :
-    ((evalClauseNat p kOut kIn cl zs ys ws : ℕ) : ZMod p) =
-      cl.evalFactor (vecOfList p kOut zs) (vecOfList p kIn ys) (vecOfList p kIn ws) := by
-  have hbit : ∀ (j : Fin kOut) (b : Bool),
-      ((bitTermNat p kIn cl zs ys ws j.val b : ℕ) : ZMod p) =
-        cl.bitTerm (vecOfList p kOut zs) (vecOfList p kIn ys) (vecOfList p kIn ws) j b := by
-    intro j b
-    simp only [bitTermNat, ZMod.natCast_mod, Nat.cast_mul]
-    rw [← List.prod_toFinset _ List.nodup_range, ← List.prod_toFinset _ List.nodup_range]
-    simp only [List.toFinset_range, Nat.cast_prod, Finset.prod_range, natCast_maskWeightNat,
-      natCast_litFactorNat, natCast_varWeightNat, vecOfList, WiringClause.bitTerm,
-      List.getD_eq_getElem?_getD]
-  simp only [evalClauseNat, ZMod.natCast_mod, Nat.cast_mul]
-  rw [← List.prod_toFinset _ List.nodup_range, ← List.prod_toFinset _ List.nodup_range,
-    ← List.prod_toFinset _ List.nodup_range]
-  simp only [List.toFinset_range, Nat.cast_prod, Finset.prod_range, ZMod.natCast_mod,
-    natCast_constWeightNat, WiringClause.evalFactor, vecOfList, Nat.cast_add, hbit]
-
-private theorem natCast_evalClausesMod {p : ℕ} [NeZero p] (kOut kIn : ℕ) (g : Gate)
-    (clauses : List WiringClause) (zs ys ws : List ℕ) :
-    ((evalClausesMod p kOut kIn g clauses zs ys ws : ℕ) : ZMod p) =
-      (clauses.map fun cl =>
-        if cl.gate = g then
-          cl.evalFactor (vecOfList p kOut zs) (vecOfList p kIn ys) (vecOfList p kIn ws)
-        else 0).sum := by
-  simp only [evalClausesMod, NeZero.ne p, ↓reduceIte, ZMod.natCast_mod, Nat.cast_list_sum,
-    List.map_map]
-  exact congrArg List.sum (List.map_congr_left fun cl _ => by
-    by_cases hg : cl.gate = g <;> simp [hg, natCast_evalClauseNat])
-
 section PolyTime
 
 open ComputableInPolyTime
@@ -796,127 +445,7 @@ theorem computableInPolyTime_evalIndicatorMod {α : Type} {enc : α ↪ List Boo
     ComputableInPolyTime (fun x => evalIndicatorMod (p x) (a x) (z x)) enc encNat := by
   realize_ppt [evalIndicatorMod]
 
-@[local fun_prop]
-private lemma binary_prod_pt {γ : Type} {encIn : γ ↪ List Bool} {l : γ → List ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => (l x).prod) encIn encNat :=
-  binary_prod.comp hl
-
-@[local fun_prop]
-private lemma constWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {p kOut r : γ → ℕ} {lit : γ → WireLit}
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hkOut : ComputableInPolyTime kOut encIn encUnary)
-    (hlit : ComputableInPolyTime lit encIn encWireLit)
-    (hr : ComputableInPolyTime r encIn encNat) :
-    ComputableInPolyTime (fun x => constWeightNat (p x) (kOut x) (lit x) (r x)) encIn encNat := by
-  unfold constWeightNat
-  exact (encWireLit_elim_polyTime (encP := encIn) (encE := encNat)
-    (g0 := fun q : γ × Bool => litFactorNat (p q.1) q.2 (r q.1))
-    (g1 := fun q : γ × (ℕ × Bool) =>
-      if q.2.1 < kOut q.1 then 1 else litFactorNat (p q.1) q.2.2 (r q.1))
-    (by realize_ppt) (by realize_ppt)).comp
-    (show ComputableInPolyTime (fun x => (x, lit x)) encIn (encProd encIn encWireLit) by
-      realize_ppt)
-
-@[local fun_prop]
-private lemma varWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {p j r : γ → ℕ} {lit : γ → WireLit} {b : γ → Bool}
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hlit : ComputableInPolyTime lit encIn encWireLit)
-    (hj : ComputableInPolyTime j encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encBool)
-    (hr : ComputableInPolyTime r encIn encNat) :
-    ComputableInPolyTime (fun x => varWeightNat (p x) (lit x) (j x) (b x) (r x)) encIn encNat := by
-  unfold varWeightNat
-  exact (encWireLit_elim_polyTime (encP := encIn) (encE := encNat)
-    (g0 := fun _ : γ × Bool => (1 : ℕ))
-    (g1 := fun q : γ × (ℕ × Bool) =>
-      if q.2.1 = j q.1 then litFactorNat (p q.1) (xor (b q.1) q.2.2) (r q.1) else 1)
-    (const 1) (by realize_ppt)).comp
-    (show ComputableInPolyTime (fun x => (x, lit x)) encIn (encProd encIn encWireLit) by
-      realize_ppt)
-
-@[local fun_prop]
-private lemma maskWeightNat_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {m : γ → Option Bool} {b : γ → Bool}
-    (hm : ComputableInPolyTime m encIn (encSilentOption encBool))
-    (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => maskWeightNat (m x) (b x)) encIn encNat :=
-  (of_finite (fun q : Option Bool × Bool => maskWeightNat q.1 q.2)).comp (hm.prod hb)
-
-@[local fun_prop]
-private lemma bitTermNat_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {p kIn j : γ → ℕ} {cl : γ → WiringClause} {zs ys ws : γ → List ℕ} {b : γ → Bool}
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hkIn : ComputableInPolyTime kIn encIn encUnary)
-    (hcl : ComputableInPolyTime cl encIn encWiringClause)
-    (hzs : ComputableInPolyTime zs encIn encNatList)
-    (hys : ComputableInPolyTime ys encIn encNatList)
-    (hws : ComputableInPolyTime ws encIn encNatList)
-    (hj : ComputableInPolyTime j encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => bitTermNat (p x) (kIn x) (cl x) (zs x) (ys x) (ws x) (j x) (b x))
-      encIn encNat := by
-  have hmask :=
-    (ComputableInPolyTime.getElem? (encA := encSilentOption encBool)
-      (encWiringClause_mask_polyTime hcl) hj).optionGetDWithInput (const none)
-  realize_ppt [bitTermNat]
-
-@[local fun_prop]
-private lemma evalClauseNat_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {p kOut kIn : γ → ℕ} {cl : γ → WiringClause} {zs ys ws : γ → List ℕ}
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hkOut : ComputableInPolyTime kOut encIn encUnary)
-    (hkIn : ComputableInPolyTime kIn encIn encUnary)
-    (hcl : ComputableInPolyTime cl encIn encWiringClause)
-    (hzs : ComputableInPolyTime zs encIn encNatList)
-    (hys : ComputableInPolyTime ys encIn encNatList)
-    (hws : ComputableInPolyTime ws encIn encNatList) :
-    ComputableInPolyTime (fun x => evalClauseNat (p x) (kOut x) (kIn x) (cl x) (zs x) (ys x) (ws x))
-      encIn encNat := by
-  realize_ppt [evalClauseNat]
-
-/-- **Polynomial-time evaluation of clause-wired wiring extensions** over binary moduli `p`. -/
-@[fun_prop]
-theorem computableInPolyTime_evalClausesMod {γ : Type} {encIn : γ ↪ List Bool}
-    {p kOut kIn : γ → ℕ} {g : γ → Gate} {clauses : γ → List WiringClause}
-    {zs ys ws : γ → List ℕ}
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hkOut : ComputableInPolyTime kOut encIn encUnary)
-    (hkIn : ComputableInPolyTime kIn encIn encUnary)
-    (hg : ComputableInPolyTime g encIn encGate)
-    (hclauses : ComputableInPolyTime clauses encIn (encList encWiringClause))
-    (hzs : ComputableInPolyTime zs encIn encNatList)
-    (hys : ComputableInPolyTime ys encIn encNatList)
-    (hws : ComputableInPolyTime ws encIn encNatList) :
-    ComputableInPolyTime
-      (fun x => evalClausesMod (p x) (kOut x) (kIn x) (g x) (clauses x) (zs x) (ys x) (ws x))
-      encIn encNat := by
-  realize_ppt [evalClausesMod]
-
 end PolyTime
-
-/-- Any indexed family built by `LayeredCircuit.ofClauses` with polynomial-time `width` and
-`clauses` whose clauses partition each active layer admits a certified polynomial-time wiring MLE
-evaluator (`HasPolyTimeWiringMLE`). -/
-theorem hasPolyTimeWiringMLE_ofClauses {I : Type} {encI : I ↪ List Bool}
-    {depth : I → ℕ} {width : I → ℕ → ℕ} {clauses : I → ℕ → List WiringClause}
-    (hwidth : ComputableInPolyTime (fun p : I × ℕ => width p.1 p.2)
-      (encProd encI encUnary) encUnary)
-    (hclauses : ComputableInPolyTime (fun p : I × ℕ => clauses p.1 p.2)
-      (encProd encI encUnary) (encList encWiringClause))
-    (hpart : ∀ (ι : I) (i : ℕ), i < depth ι → ClausesPartition (width ι (i + 1)) (clauses ι i)) :
-    LayeredCircuit.HasPolyTimeWiringMLE encI
-      (fun ι => LayeredCircuit.ofClauses (depth ι) (width ι) (clauses ι))
-      (fun q => evalClausesMod q.modulus (width q.index (q.layer + 1)) (width q.index q.layer)
-        q.gate (clauses q.index q.layer) q.z q.y q.w) where
-  polyTime := by realize_ppt
-  lt_modulus q hp := evalClausesMod_lt hp _ _ _ _ _ _ _
-  eval_eq ι p _ g i hi zs ys ws := (natCast_evalClausesMod _ _ g _ zs ys ws).trans
-    (eval_multilinearExtension_wiringPred_ofClauses (depth := depth ι) (hpart ι i hi) g
-      (vecOfList p (width ι (i + 1)) zs) (vecOfList p (width ι i) ys)
-      (vecOfList p (width ι i) ws)).symm
 
 /-! ### Concrete exponential-width uniform GKR family: fan-out + squaring + tree sum -/
 
@@ -980,16 +509,6 @@ layer. -/
 @[expose]
 def powerSumCircuit (P : PowerSumParams) : LayeredCircuit :=
   LayeredCircuit.ofClauses P.depth P.width P.layerClauses
-
-private theorem clausesPartition_singleton_unmasked (kOut : ℕ) (g : Gate)
-    (litsL litsR : List WireLit) :
-    ClausesPartition kOut [⟨g, [], litsL, litsR⟩] :=
-  fun _ => by simp [WiringClause.matchesVec, WiringClause.matchOpt]
-
-private theorem clausesPartition_powerSum (P : PowerSumParams) (i : ℕ) :
-    ClausesPartition (P.width (i + 1)) (P.layerClauses i) := by
-  unfold PowerSumParams.layerClauses
-  split_ifs <;> exact clausesPartition_singleton_unmasked _ _ _ _
 
 /-- Prefix/padding operation computing the fan-out projection on raw bit lists:
 take the first `inWidth` bits of `a` (when `a.length = midWidth`), padding with `false` if
@@ -1136,37 +655,5 @@ theorem isLogSpaceUniform_powerSumCircuit :
       by_cases h0 : i = 0 <;> by_cases hsq : i ≤ P.sqDepth <;>
         simp [gateAt, PowerSumParams.layerClauses, h0, hsq, hmUnmasked])
     (fun P i hi a => hSideEq false P i hi a) (fun P i hi a => hSideEq true P i hi a)
-
-/-- Modular wiring-MLE evaluator for `powerSumCircuit`. -/
-def evalPowerSumWiring (q : WiringMLEQuery PowerSumParams) : ℕ :=
-  evalClausesMod q.modulus (q.index.width (q.layer + 1)) (q.index.width q.layer)
-    q.gate (q.index.layerClauses q.layer) q.z q.y q.w
-
-private lemma layerClauses_polyTime :
-    ComputableInPolyTime (fun q : PowerSumParams × ℕ => q.1.layerClauses q.2)
-      (encProd encPowerSumParams encUnary) (encList encWiringClause) := by
-  have hwidth : ComputableInPolyTime (fun q : PowerSumParams × ℕ => q.1.width q.2)
-      (encProd encPowerSumParams encUnary) encUnary :=
-    isLogSpaceUniform_powerSumCircuit.width_polyTime
-  have hvar : ComputableInPolyTime (fun j => WireLit.var j false) encUnary encWireLit := by
-    realize_ppt
-  realize_ppt [PowerSumParams.layerClauses]
-
-/-- **`powerSumCircuit` admits polynomial-time wiring MLE evaluation.** -/
-theorem hasPolyTimeWiringMLE_powerSumCircuit :
-    LayeredCircuit.HasPolyTimeWiringMLE encPowerSumParams powerSumCircuit evalPowerSumWiring :=
-  hasPolyTimeWiringMLE_ofClauses
-    isLogSpaceUniform_powerSumCircuit.width_polyTime
-    layerClauses_polyTime
-    (fun P i _ => clausesPartition_powerSum P i)
-
-/-- Concrete `UniformGKRFamily` for `powerSumCircuit`: internal layers have `2 ^ midWidth` gates
-while parameter descriptions and wiring-MLE queries have size `O(inWidth + midWidth + sqDepth)`. -/
-@[expose]
-def powerSumGKRFamily : UniformGKRFamily PowerSumParams encPowerSumParams where
-  circuit := powerSumCircuit
-  evalWiring := evalPowerSumWiring
-  uniform := isLogSpaceUniform_powerSumCircuit
-  wiringMLE := hasPolyTimeWiringMLE_powerSumCircuit
 
 end Cslib.Interactive.GKR
