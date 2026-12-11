@@ -14,7 +14,10 @@ cd "$out"
 sv2v -DSYNTHESIS -I "$up/hw/ip/prim/rtl" --top=ctr_drbg8_dom \
     $(sed "s#^#$up/#" "$here/files.txt") "$here/ctr_drbg8_dom.sv" > ctr_drbg8_dom.v
 yosys -q -l synth.log -s "$here/synth.ys"
-python3 -B -I "$here/share_check.py" hier.json flat.json ctr_drbg8_dom | tee share_check.txt
+# not `| tee`: a pipeline would hide the check's exit status from `set -e`
+python3 -B -I "$here/share_check.py" hier.json flat.json ctr_drbg8_dom > share_check.txt \
+    || { cat share_check.txt; exit 1; }
+cat share_check.txt
 nextpnr-ice40 --hx8k --package ct256 --json flat.json --asc ctr_drbg8_dom.asc \
     --pcf-allow-unconstrained --seed 1 --report nextpnr_report.json -l nextpnr.log --quiet
 icetime -d hx8k -P ct256 -t -r icetime.rpt ctr_drbg8_dom.asc > icetime.log 2>&1 || true
