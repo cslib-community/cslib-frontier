@@ -74,7 +74,8 @@ example {α : Type} {enc : α ↪ List Bool} (F : PairedTimeLayerFamily enc) (a 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.Catalytic Cslib.StreamArithmetic in
 /-- The native preparation coefficient returns its nonzero digit with both registers intact.
-An exponent above the input cap gives zero. A backward offset past the start is rejected.
+An exponent above the input cap gives zero. The guard accepts an inherited digit at the
+initial-clock ceiling, rejects a digit above it, and rejects an offset past the start.
 The earlier-row reader would move the cursor. -/
 example (memory : VertexMemory) :
     let task : RowTaskData 3 := ⟨⟨0, 1, 1, 1, 1, [], []⟩, 0, .bin, false⟩
@@ -83,13 +84,17 @@ example (memory : VertexMemory) :
       ⟨⟨3, 5, some row⟩, .row .enter, none, .test, [], row.query.budget⟩
     let input : Parameters 3 1 := ⟨inv, operandRoute 9 false 7, some ⟨1, 0, 9⟩, none⟩
     let malformed : Parameters 3 1 := {input with current := .inl (.inr (some ⟨0, false, 10⟩))}
+    let tooLate : Parameters 3 1 :=
+      {input with current := operandRoute 10 false 7, call := some ⟨1, 0, 10⟩}
     let value : (Parameters 3 1 × ℕ × VertexMemory) × Unit → Dig × ℕ × VertexMemory :=
       fun ((_, cursor, saved), _) => (toDig (-1), cursor + 1, saved)
     readOperands 1 0 0 0 7 (fun _ => 1) value ((input, 2, memory), ()) =
       (.inr (toDig 1), 2, memory) ∧
     readOperands 1 0 0 0 7 (fun _ => 0) value ((input, 2, memory), ()) =
-      (.inr zeroDig, 2, memory) ∧ legalOperand 0 1 32 malformed = false := by
-  exact ⟨rfl, rfl, rfl⟩
+      (.inr zeroDig, 2, memory) ∧
+    legalOperand 0 1 3 input = true ∧ legalOperand 0 1 3 tooLate = false ∧
+    legalOperand 0 1 32 malformed = false := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 open ForwardTerminal ForwardTerminal.ContributionStack
   Cslib.Catalytic Cslib.StreamArithmetic in

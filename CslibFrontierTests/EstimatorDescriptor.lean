@@ -1228,8 +1228,9 @@ example :
     let row (_ : Unit) : ForwardTerminal.Row 3 := ⟨storedBin, env, ⟨2, 1, 0⟩⟩
     let position (_ : Unit) : RowInputContext := ⟨2, 0, 4, .descriptor, 0⟩
     let signal (_ : Unit) : Fin 2 := 0
-    let k := ForwardTerminal.scheduledContributionProc (encPar := encUnit) 0 1 2 8
-      row position signal (budget_const _) (budget_const _) (budget_const _)
+    let k := ForwardTerminal.scheduledContributionProc (encPar := encUnit) 0 1 2
+      (fun _ => 8) (budget_const _) row position signal
+      (budget_const _) (budget_const _) (budget_const _)
     (k.script ()).run (fun _ (s : ℕ × Bool) => (.inr (toDig 1), s.1 + 1, !s.2)) (5, true) =
       (zeroDig, 5, true) := by
   dsimp only
