@@ -67,13 +67,14 @@ noncomputable def oneBitPad (m : Bool) : ProbComp Bool := do
 
 /-- Regardless of `m`, the ciphertext bit has probability `1/2` of being `c`. -/
 theorem eval_oneBitPad_eq (m : Bool) :
-    ProbComp.eval (oneBitPad m) = PMF.uniformOfFintype Bool := by
+    ProbComp.eval (oneBitPad m) =
+      Cslib.Probability.PMF.uniformOfFintype Bool := by
   -- Compare probability masses pointwise at each output bit `c : Bool`.
   ext c
   unfold oneBitPad
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply,
-    Fintype.card_bool, tsum_fintype]
+    PMF.bind_apply, PMF.pure_apply,
+    Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, tsum_fintype]
   -- Check all four `(m, c)` cases on the two-term sum over `key : Bool`.
   cases m <;> cases c <;> simp
 ```
