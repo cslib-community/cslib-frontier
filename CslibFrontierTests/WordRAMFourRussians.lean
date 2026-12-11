@@ -516,13 +516,14 @@ example :
 
 /-! ## `AlgoReduce` Regression Witnesses -/
 
-/-- Verifies `clipData`, `projMixed`, and `MixedInv` enforce memory clipping above `M`. -/
+/-- Verifies `clipData` and `projMixed` enforce word-boundedness and memory clipping above `M`. -/
 theorem test_algoReduce_clip_proj :
     let x : Data 2 := ⟨![5, 11], fun _ => 42⟩
     let d : Data (2 + (4 + 3)) :=
       { regs := fun i => if i.val = 0 then 5 else if i.val = 1 then 11 else 99
         mem := fun a => if a < 2 then 42 else 17 }
-    MixedInv 2 8 (clipData 2 x) ∧ (clipData 2 x).mem 1 = 42 ∧ (clipData 2 x).mem 2 = 0 ∧
+    ((clipData 2 x).Bounded 8 ∧ ∀ a, 2 ≤ a → (clipData 2 x).mem a = 0) ∧
+      (clipData 2 x).mem 1 = 42 ∧ (clipData 2 x).mem 2 = 0 ∧
       clipData 2 x ≠ x ∧ projMixed 2 d = clipData 2 x := by
   intro x d
   refine ⟨⟨⟨fun i => by fin_cases i <;> decide, fun a => by
@@ -597,9 +598,33 @@ private def arZeroData (rAux w : ℕ) : Data (2 + (4 + rAux)) where
     else if i.val = 3 then 1 else if i.val = 4 then 2 else if i.val = 5 then w else 0
   mem a := if a = 0 then 7 else if a = 1 then 9 else 0
 
-/-- Exercises `elimMixed_execBounded_of_lowering` using the tightened width contract (reusing
-`zeroProg`), checking `¬compiled.ReadsWidth`, register write `5 ↦ 0`, memory preservation at
-addresses `0` and `1`, and `y' ≠ d`. -/
+private def arZeroX : Data 2 :=
+  ⟨![5, 0], fun a => if a = 0 then 7 else if a = 1 then 9 else 0⟩
+
+private def arZeroCode : Code (arZeroFamily.toBasis .standard none none) 2 :=
+  .op (.alu (.inr (0 : Fin (1 + 0))) 0 ![1, 1])
+
+private theorem arZero_setup {rAux w : ℕ} (hw : 16 ≤ w) :
+    (arZeroData rAux w).Bounded w ∧
+      ExecBounded w 2 (capMixed 1 1 arZeroCode) arZeroX (arZeroX.set 0 0) 1 ∧
+      ∀ a, 2 ≤ a → (arZeroData rAux w).mem a = 0 := by
+  have hlt16 : ∀ n < 16, Fits w n := fun n hn =>
+    lt_of_lt_of_le hn (Nat.pow_le_pow_right two_pos ((by decide : 4 ≤ 16).trans hw))
+  have hargs : arZeroX.regs ∘ ![1, 1] = ![0, 0] := funext fun i => by fin_cases i <;> rfl
+  refine ⟨⟨fun i => by
+    dsimp only [arZeroData]
+    split_ifs <;> first | exact Nat.lt_two_pow_self | exact hlt16 _ (by decide), fun a => by
+    dsimp only [arZeroData]
+    split_ifs <;> exact hlt16 _ (by decide)⟩,
+    .alu (B := arZeroFamily.toBasis .standard (some 1) (some 1)) (by
+      simp only [arZeroFamily, MixedOpFamily.toBasis, extendBitOps, hargs]
+      decide) (Nat.two_pow_pos w), fun a ha => by
+    dsimp only [arZeroData]
+    exact (ite_eq_right_iff.mpr fun h0 => absurd h0 (by omega)).trans
+      (ite_eq_right_iff.mpr fun h1 => absurd h1 (by omega))⟩
+
+/-- Exercises `elimMixed_execBounded_of_lowering` with `zeroProg`, checking `¬compiled.ReadsWidth`,
+register write `5 ↦ 0`, memory preservation at addresses `0` and `1`, and `y' ≠ d`. -/
 theorem test_algoReduce_execBounded_of_lowering :
     ∃ (rAux wMin K' : ℕ) (extra build : ℕ → ℕ → ℕ) (compiled : Code .standard (2 + (4 + rAux))),
       ¬compiled.ReadsWidth ∧
@@ -607,37 +632,48 @@ theorem test_algoReduce_execBounded_of_lowering :
       let d := arZeroData rAux w
       ∃ y', ExecBounded w (2 + extra 1 1) compiled d y' (K' * 1 + build 1 1) ∧
         y'.regs (Fin.castAdd (4 + rAux) 0) = 0 ∧ y'.mem 0 = 7 ∧ y'.mem 1 = 9 ∧ y' ≠ d := by
-  let c : Code (arZeroFamily.toBasis .standard none none) 2 :=
-    .op (.alu (.inr (0 : Fin (1 + 0))) 0 ![1, 1])
   obtain ⟨rAux, wMin, K', _, extra, build, compiled, hnw, _, _, hrun⟩ :=
-    elimMixed_execBounded_of_lowering arZeroFamily c arZeroLowering
+    elimMixed_execBounded_of_lowering arZeroFamily arZeroCode arZeroLowering
   let w := max (max 16 wMin) (2 + extra 1 1 + 1)
-  let x : Data 2 := ⟨![5, 0], fun a => if a = 0 then 7 else if a = 1 then 9 else 0⟩
-  have hw4 : 4 ≤ w := (by decide : 4 ≤ 16).trans ((le_max_left 16 wMin).trans (le_max_left _ _))
-  have hlt16 : ∀ n < 16, Fits w n := fun n hn =>
-    lt_of_lt_of_le hn (Nat.pow_le_pow_right two_pos hw4)
-  have hdb : (arZeroData rAux w).Bounded w := ⟨fun i => by
-    dsimp only [arZeroData]
-    split_ifs <;> first | exact Nat.lt_two_pow_self | exact hlt16 _ (by decide), fun a => by
-    dsimp only [arZeroData]
-    split_ifs <;> exact hlt16 _ (by decide)⟩
-  have hargs : x.regs ∘ ![1, 1] = ![0, 0] := funext fun i => by fin_cases i <;> rfl
-  have hex : ExecBounded w 2 (capMixed 1 1 c) x (x.set 0 0) 1 :=
-    .alu (B := arZeroFamily.toBasis .standard (some 1) (some 1)) (by
-      simp only [arZeroFamily, MixedOpFamily.toBasis, extendBitOps, hargs]
-      decide) (Nat.two_pow_pos w)
-  obtain ⟨y', hy', hyr, hym⟩ := hrun (x := x) (d := arZeroData rAux w)
-    (max_le ((by decide : 1 * 1 ≤ 4).trans hw4) ((le_max_right 16 wMin).trans (le_max_left _ _)))
+  have hw16 : 16 ≤ w := (le_max_left 16 wMin).trans (le_max_left _ _)
+  obtain ⟨hdb, hex, hge⟩ := arZero_setup (rAux := rAux) hw16
+  obtain ⟨y', hy', hyr, hym⟩ := hrun (x := arZeroX) (d := arZeroData rAux w)
+    (max_le ((by decide : 1 * 1 ≤ 16).trans hw16) ((le_max_right 16 wMin).trans (le_max_left _ _)))
     ((Nat.lt_succ_self _).trans_le ((le_max_right _ _).trans Nat.lt_two_pow_self.le)) hdb
-    (fun i => by fin_cases i <;> rfl) rfl rfl rfl rfl (fun _ _ => rfl) (fun a ha => by
-      dsimp only [arZeroData]
-      exact (ite_eq_right_iff.mpr fun h0 => absurd h0 (by omega)).trans
-        (ite_eq_right_iff.mpr fun h1 => absurd h1 (by omega))) hex
+    (fun i => by fin_cases i <;> rfl) rfl rfl rfl rfl (fun _ _ => rfl) hge hex
   have hy0 : y'.regs (Fin.castAdd (4 + rAux) 0) = 0 := hyr 0
   refine ⟨rAux, wMin, K', extra, build, compiled, hnw id, y', hy', hy0,
     hym 0 (by decide), hym 1 (by decide), fun heq => absurd
       (hy0.symm.trans (congrArg (fun z : Data _ => z.regs (Fin.castAdd (4 + rAux) 0)) heq))
       (show (0 : ℕ) ≠ 5 by decide)⟩
+
+/-- Non-vacuous `r = 2` witness for `elimMixed_execCodeDist_of_lowering` using an explicit `opOk`
+filter and memory-preserving invariant `Inv`. -/
+theorem test_algoReduce_execCodeDist :
+    ∃ (rAux wMin K' : ℕ) (extra build : ℕ → ℕ → ℕ) (compiled : Code .standard (2 + (4 + rAux))),
+      let w := max (max 16 wMin) (2 + extra 1 1 + 1)
+      ∃ μ', ExecCodeDist w compiled (arZeroData rAux w) μ' (K' * (1 : ENNReal) + build 1 1) ∧
+        μ'.map (projMixed 2) = PMF.pure (arZeroX.set 0 0) ∧ arZeroX.set 0 0 ≠ arZeroX := by
+  obtain ⟨rAux, wMin, K', _, extra, build, compiled, _, _, _, hrun⟩ :=
+    elimMixed_execCodeDist_of_lowering arZeroFamily arZeroCode arZeroLowering
+  have hw16 : 16 ≤ max (max 16 wMin) (2 + extra 1 1 + 1) :=
+    (le_max_left 16 wMin).trans (le_max_left _ _)
+  obtain ⟨hdb, hex, hge⟩ := arZero_setup (rAux := rAux) hw16
+  obtain ⟨μ', hμ', hproj, _⟩ := hrun (fun z => z.mem 0 = 7 ∧ ∀ a, 2 ≤ a → z.mem a = 0)
+    (max_le ((by decide : 1 * 1 ≤ 16).trans hw16) ((le_max_right 16 wMin).trans (le_max_left _ _)))
+    ((Nat.lt_succ_self _).trans_le ((le_max_right _ _).trans Nat.lt_two_pow_self.le)) hdb
+    (fun i => by fin_cases i <;> rfl) rfl rfl rfl rfl (fun _ _ => rfl) hge hge ⟨rfl, hge⟩
+    (fun _ _ _ _ hz _ => hz) (· = .alu (.inr (0 : Fin (1 + 0))) 0 ![1, 1]) rfl (by
+      rintro _ rfl z y hz hev
+      have ⟨_, _, hv⟩ : ∃ v, (arZeroFamily.toBasis .standard (some 1) (some 1)).interp _ (.inr 0)
+          (z.regs ∘ ![1, 1]) = some v ∧ Data.put _ z 0 v = some y := Option.bind_eq_some_iff.mp hev
+      dsimp only [Data.put] at hv
+      split_ifs at hv
+      cases hv
+      exact ⟨trivial, hz⟩)
+    (ExecCodeDist.of_execWithin hex.toExecWithin)
+  exact ⟨rAux, wMin, K', extra, build, compiled, μ', by simpa only [Nat.cast_one] using hμ', hproj,
+    fun h => absurd (congrFun (congrArg Data.regs h) 0) (by decide)⟩
 
 private abbrev arMixedFamily : MixedOpFamily where
   qCompat := 1
