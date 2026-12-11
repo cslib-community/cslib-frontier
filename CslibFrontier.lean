@@ -5243,6 +5243,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Correct
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.CoordSort
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FacePotential
+public import CslibFrontier.Computability.Languages.OmegaKleeneClosure
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.MetaTree
 public import CslibFrontier.Computability.Circuit.Boolean.Arithmetic
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Bivariate
