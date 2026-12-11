@@ -301,6 +301,17 @@ private theorem threeLayerRequestVerifier_cost (accept : Bool) (coinCost : ℕ �
   rw [hrank, show reedSolomonTapeBudget 15 = 31 by decide] at h
   exact h
 
+-- A zero-layer request still uses the two-layer minimum in the logarithmic tape bound.
+example (coinCost : ℕ → ℕ) (queryCost : ℕ) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (binaryAffineCanonicalPairedReedSolomonRandomCheck
+        (fun _ : Unit => wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail 0) 0
+          (wrappedDeBruijnClockOrder 0) [[true]] (fun _ _ _ => true) 8 9)
+        (fun _ => 1) ())
+      (75 * coinCost 1 + 277 * queryCost) :=
+  isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock (fun _ => 0)
+    (fun _ => 0) (fun _ => [[true]]) (fun _ _ _ _ => true) () 8 9 coinCost queryCost
+
 open Turing.MultiTapeTM ComputableInPolyTime Cslib.Probability in
 private theorem threeLayerRequestVerifier_oraclePPT :
     IsOraclePPTOn encBool encBool threeLayerRequestVerifier := by
