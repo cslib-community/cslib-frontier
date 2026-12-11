@@ -55,8 +55,8 @@ private theorem argumentTable_polyTime (encRel : Rel ↪ List Bool) :
   apply ComputableInPolyTime.mapWithInput (computableInPolyTime_occurrences encRel encNat)
   exact ComputableInPolyTime.unary_to_binary.comp
     ((argumentNextIndex_polyTime encRel encNat).comp
-      (g := fun p : CSP Rel ℕ × (ℕ × ℕ × ℕ) => ((p.1, p.2.1), p.2.2.1))
-      (by polytime [encOccurrenceRecord]))
+      (g := fun p : CSP Rel ℕ × CSP.OccurrenceRecord ℕ => ((p.1, p.2.constraint), p.2.pos))
+      (by polytime))
 
 private theorem whiteTable_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × Graph.RotationCertificate => whiteTable p.1 p.2)

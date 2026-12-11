@@ -115,7 +115,7 @@ theorem clauseGeometry_literal_indices (φ : CNF ℕ) (d : Graph.OrthogonalDrawi
     List.zip_map_right] at he
   obtain ⟨⟨lit, old⟩, hold, hle⟩ := List.mem_map.mp he
   have hli : lit = l := congrArg Prod.fst hle
-  exact (congrArg (fun a => a.2.2.1) hle).symm.trans
+  exact (congrArg (fun a => a.2.variableIndex) hle).symm.trans
     (hli ▸ profileGeometry_literal_indices (clauseProfile c) j hold)
 
 /-- A paired actual literal and route comes from its certified local incidence record. -/

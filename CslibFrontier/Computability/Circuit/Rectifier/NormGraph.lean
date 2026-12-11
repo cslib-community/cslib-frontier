@@ -65,8 +65,8 @@ matrices with `OR(A) = Ω(N^{7 / 4})`, strictly beating the `Ω(N^{5 / 3})` barr
      (hence finite) over `A = F'[g_1, ..., g_s]`;
    - a characteristic-uniform minimal-degree `pderiv` and diagonal-Jacobian argument (reusing
      `MvPolynomial.eq_C_of_pderiv_eq_zero`, `MvPolynomial.totalDegree_pderiv_le`, and
-     `MvPolynomial.pderiv_aeval`) proves `F'[Y_1, ..., Y_s] → A` is an isomorphism, so `A` is a UFD
-     and integrally closed;
+     `Cslib.ForMathlib.MvPolynomial.pderiv_aeval`) proves `F'[Y_1, ..., Y_s] → A` is an
+     isomorphism, so `A` is a UFD and integrally closed;
    - Nakayama's determinant trick (`Submodule.exists_sub_one_mem_and_smul_eq_zero_of_fg_of_le_smul`)
      and Gauss's lemma (`minpoly.isIntegrallyClosed_eq_field_fractions`) give every `θ ∈ R` a monic
      annihilating polynomial over `A` of degree `≤ s!`;
@@ -810,7 +810,7 @@ private theorem injective_aeval_prodLinearPoly {F : Type*} [Field F] [IsAlgClose
   have hvJ : Matrix.vecMul v J = 0 := by
     ext j
     simp only [Matrix.vecMul, dotProduct, J, Matrix.of_apply, v, Pi.zero_apply]
-    rw [← MvPolynomial.pderiv_aeval, hP0, map_zero]
+    rw [← Cslib.ForMathlib.MvPolynomial.pderiv_aeval, hP0, map_zero]
   have hdet_mul : J.det * v i₀ = 0 := by
     have hmul : Matrix.vecMul (Matrix.vecMul v J) J.adjugate = 0 := by rw [hvJ, Matrix.zero_vecMul]
     rw [Matrix.vecMul_vecMul, Matrix.mul_adjugate, Matrix.vecMul_smul, Matrix.vecMul_one] at hmul

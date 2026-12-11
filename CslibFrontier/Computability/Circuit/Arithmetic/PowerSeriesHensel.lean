@@ -328,7 +328,7 @@ private noncomputable def slicePoly {R σ : Type*} [CommSemiring R] [DecidableEq
 private theorem eval_slicePoly {R σ : Type*} [CommRing R] [DecidableEq σ]
     (x₀ : σ → R) (i₀ : σ) (f : MvPolynomial σ R) (t : R) :
     (slicePoly x₀ i₀ f).eval t = MvPolynomial.eval (Function.update x₀ i₀ t) f := by
-  rw [slicePoly, MvPolynomial.eval_polynomial_aeval]
+  rw [slicePoly, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
   congr 2
   funext j
   by_cases hj : j = i₀ <;> simp [hj]

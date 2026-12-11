@@ -99,8 +99,8 @@ private theorem probeEnv_isPPT : probeEnv.IsPPT pkePartyPort pkeRealNetPort := b
     pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
       (limit := EnvParam.replyBound) (.const _) (.const _) hb
   have seq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
-      {f : EnvParam → WordOracleComp pkeExecWire.Channel α}
-      {g : EnvParam → WordOracleComp pkeExecWire.Channel β}
+      {f : EnvParam → FunctionOracleComp pkeExecWire.Channel α}
+      {g : EnvParam → FunctionOracleComp pkeExecWire.Channel β}
       (hf : IsOraclePPTOn encEnvParam eA f) (hg : IsOraclePPTOn encEnvParam eB g) :
       IsOraclePPTOn encEnvParam eB (fun e => f e >>= fun _ => g e) :=
     hf.bind_with (hg.preprocess (ComputableInPolyTime.fst encEnvParam eA))
@@ -273,7 +273,7 @@ private theorem idPKE_leakagePPT : idPKE.LeakagePPT :=
 
 private noncomputable def qStep (lim : ℕ)
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) :
-    WordOracleComp pkeExecWire.Channel
+    FunctionOracleComp pkeExecWire.Channel
       (execSpec 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKENetQ)
         (RoutedNetR PKEOutput Unit) q) :=
   ProbOracleComp.lowerWith pkeExecWire lim
@@ -287,8 +287,8 @@ private theorem isOraclePPTOn_qStep (lim : ℕ)
     (limit := fun _ => lim) (.const _) (.const _) (.const lim)
 
 private theorem isOraclePPTOn_seq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
-    {f : ℕ × List Bool → WordOracleComp pkeExecWire.Channel α}
-    {g : ℕ × List Bool → WordOracleComp pkeExecWire.Channel β}
+    {f : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel α}
+    {g : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel β}
     (hf : IsOraclePPTOn (encProd encUnary encBits) eA f)
     (hg : IsOraclePPTOn (encProd encUnary encBits) eB g) :
     IsOraclePPTOn (encProd encUnary encBits) eB (fun p => f p >>= fun _ => g p) :=
@@ -297,7 +297,7 @@ private theorem isOraclePPTOn_seq {α β : Type} {eA : α ↪ List Bool} {eB : �
 private theorem runWith_qStep_bind {κ sp lim : ℕ}
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ)
     (s : HybridPKEState) {r} (s' : HybridPKEState)
-    {cont : _ → WordOracleComp pkeExecWire.Channel Bool}
+    {cont : _ → FunctionOracleComp pkeExecWire.Channel Bool}
     (hq : hybridOracle idPKE sp κ ∅ q s = PMF.pure (r, s'))
     (hlen : (pkeExecWire.reply q r).length ≤ lim) :
     ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle idPKE sp κ ∅))
@@ -378,7 +378,7 @@ example (κ : ℕ) :
           idPKE.encrypt idPKE.decrypt
           (pkeCCA2Adversary idPKE ∅ draw clk decBound machine hops) true κ).eval = 1 / 2 := by
   intro draw decBound hops
-  let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool := fun _ => do
+  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool := fun _ => do
     let _ ← qStep 12 (.inl (0, .keyGen))
     let _ ← qStep 12 (.inr (.inr .deliver0))
     let _ ← qStep 12 (.inl (0, .poll))
@@ -495,7 +495,7 @@ example (κ : ℕ) :
           idPKE.encrypt idPKE.decrypt
           (pkeCCA2AdversaryAt idPKE ∅ draw clk decBound machine 0) true κ).eval = 1 := by
   intro draw decBound
-  let prog : ℕ × List Bool → WordOracleComp pkeExecWire.Channel Bool := fun _ => do
+  let prog : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel Bool := fun _ => do
     let _ ← qStep 20 (.inl (0, .keyGen))
     let _ ← qStep 20 (.inr (.inr .deliver0))
     let _ ← qStep 20 (.inl (1, .encrypt [true] [true, false]))

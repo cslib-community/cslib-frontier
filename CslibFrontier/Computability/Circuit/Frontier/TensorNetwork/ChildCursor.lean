@@ -8,7 +8,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.BudgetTuples
 public import CslibFrontier.Computability.PolyTime.BudgetTuples
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
@@ -47,10 +47,13 @@ budget of the right side of (D.16) (`sumAt_eq_sum_filter`).
 * `Cslib.Circuits.Frontier.ChildCursor.cursorStart`,
   `Cslib.Circuits.Frontier.ChildCursor.cursorNext`: the cursor.
 * `Cslib.Circuits.Frontier.ChildCursor.cursorStep`,
-  `Cslib.Circuits.Frontier.ChildCursor.encStepInput`: one step from the data of the nodes, and its
-  input encoding.
-* `Cslib.Circuits.Frontier.ChildCursor.absorbAt`, `Cslib.Circuits.Frontier.ChildCursor.runAcc`,
-  `Cslib.Circuits.Frontier.ChildCursor.sumAt`: the accumulator of a call and the stored values.
+  `Cslib.Circuits.Frontier.ChildCursor.StepInput`,
+  `Cslib.Circuits.Frontier.ChildCursor.encStepInput`: one step from the data of the nodes, its
+  input record, and its input encoding.
+* `Cslib.Circuits.Frontier.ChildCursor.Acc`, `Cslib.Circuits.Frontier.ChildCursor.encAcc`,
+  `Cslib.Circuits.Frontier.ChildCursor.absorbAt`, `Cslib.Circuits.Frontier.ChildCursor.runAcc`,
+  `Cslib.Circuits.Frontier.ChildCursor.sumAt`: the accumulator of a call, its encoding, and the
+  stored values.
 
 ## Main results
 
@@ -338,9 +341,45 @@ theorem cursorNext_eq_cursorStep (ws : ℕ → List ℕ) (ps : ℕ → ℕ) (T n
 
 open Turing.MultiTapeTM
 
-/-- The inputs of `cursorStep`: the counts in unary, the weights and the budget in binary, the next
-number of modes in unary, and the state with its exponents in binary. -/
-abbrev StepInput : Type := ((ℕ × ℕ × ℕ) × (List ℕ × ℕ × ℕ)) × State
+/-- The counts `(T, n, r)` read by `cursorStep`: the number of nodes, interpolation points, and
+groups. -/
+structure StepCounts where
+  /-- The number `T` of nodes of positive multiplicity. -/
+  numNodes : ℕ
+  /-- The number `n` of interpolation points per node. -/
+  numPoints : ℕ
+  /-- The number `r` of groups per exponent tuple. -/
+  numGroups : ℕ
+  deriving @[expose] DecidableEq, Inhabited
+
+/-- The per-node data read by `cursorStep`: the current node's weights and budget, and the next
+node's number of modes. -/
+structure StepNode where
+  /-- The mode weights of the current node. -/
+  weights : List ℕ
+  /-- The weight budget (precision) of the current node. -/
+  budget : ℕ
+  /-- The number of modes of the next node. -/
+  nextLen : ℕ
+  deriving @[expose] DecidableEq, Inhabited
+
+/-- The counts and node data supplied to `cursorStep`, grouped as `(counts, nodeData)` to preserve
+the framed prefix of `encStepInput`. -/
+structure StepParams where
+  /-- The global counts `(T, n, r)` of nodes, points, and groups. -/
+  counts : StepCounts
+  /-- The current node's weights and budget and the next node's mode count. -/
+  nodeData : StepNode
+  deriving @[expose] DecidableEq, Inhabited
+
+/-- The inputs of `cursorStep`: the counts and node data (`params`) paired with the current cursor
+`state`. -/
+structure StepInput where
+  /-- The counts and node data read by `cursorStep`. -/
+  params : StepParams
+  /-- The current cursor state. -/
+  state : State
+  deriving @[expose] DecidableEq, Inhabited
 
 /-- Encoding of `ChildCursor.State`, encoding `(node, point, exps, group)` in field order as
 `encProd encUnary (encProd encUnary (encProd (encList encNat) encUnary))` (`node`, `point`, and
@@ -348,40 +387,79 @@ abbrev StepInput : Type := ((ℕ × ℕ × ℕ) × (List ℕ × ℕ × ℕ)) × 
 enc_structure encState : State where
   node : encUnary, point : encUnary, exps : (encList encNat), group : encUnary
 
-/-- The encoding of `StepInput`. -/
-@[expose] def encStepInput : StepInput ↪ List Bool :=
-  encProd (encProd (encProd encUnary (encProd encUnary encUnary))
-    (encProd (encList encNat) (encProd encNat encUnary))) encState
+/-- Encoding of `ChildCursor.StepCounts`, encoding `(numNodes, numPoints, numGroups)` in unary in
+field order (`encProd encUnary (encProd encUnary encUnary)`). -/
+enc_structure encStepCounts : StepCounts where
+  numNodes : encUnary, numPoints : encUnary, numGroups : encUnary
+
+/-- Encoding of `ChildCursor.StepNode`, encoding `(weights, budget, nextLen)` in field order as
+`encProd (encList encNat) (encProd encNat encUnary)` (`weights` and `budget` in binary; `nextLen`
+in unary). -/
+enc_structure encStepNode : StepNode where
+  weights : (encList encNat), budget : encNat, nextLen : encUnary
+
+/-- Encoding of `ChildCursor.StepParams`, encoding `(counts, nodeData)` in field order as
+`encProd encStepCounts encStepNode`. -/
+enc_structure encStepParams : StepParams where
+  counts : encStepCounts, nodeData : encStepNode
+
+/-- Encoding of `ChildCursor.StepInput`, encoding `(params, state)` in field order as
+`encProd encStepParams encState`: the counts in unary, the weights and budget in binary, the next
+mode count in unary, and the cursor state. -/
+enc_structure encStepInput : StepInput where
+  params : encStepParams, state : encState
 
 /-- **The cursor step is polynomial-time**: the children are enumerated with polynomial delay. -/
 theorem computableInPolyTime_cursorStep :
     ComputableInPolyTime (fun x : StepInput =>
-      cursorStep x.1.1.1 x.1.1.2.1 x.1.1.2.2 x.1.2.1 x.1.2.2.1 x.1.2.2.2 x.2) encStepInput
-      (encSilentOption encState) := by
+      cursorStep x.params.counts.numNodes x.params.counts.numPoints x.params.counts.numGroups
+        x.params.nodeData.weights x.params.nodeData.budget x.params.nodeData.nextLen x.state)
+      encStepInput (encSilentOption encState) := by
   have hbudget : ComputableInPolyTime (fun x : StepInput =>
-      budgetNext x.1.2.1 x.1.2.2.1 x.2.exps) encStepInput (encSilentOption (encList encNat)) :=
+      budgetNext x.params.nodeData.weights x.params.nodeData.budget x.state.exps) encStepInput
+      (encSilentOption (encList encNat)) :=
     computableInPolyTime_budgetNext.comp
-      (g := fun x : StepInput => (x.1.2.1, x.1.2.2.1, x.2.exps))
-      (by unfold encBudgetInput encStepInput; fun_prop)
+      (g := fun x : StepInput =>
+        (x.params.nodeData.weights, x.params.nodeData.budget, x.state.exps))
+      (by unfold encBudgetInput; fun_prop)
   have hfallback : ComputableInPolyTime (fun x : StepInput =>
-      if x.2.point + 1 < x.1.1.2.1 then
-        some (⟨x.2.node, x.2.point + 1, List.replicate x.1.2.1.length 0, 0⟩ : State)
-      else if x.2.node + 1 < x.1.1.1 then
-        some (⟨x.2.node + 1, 0, List.replicate x.1.2.2.2 0, 0⟩ : State)
-      else none) encStepInput (encSilentOption encState) := by
-    unfold encStepInput
-    fun_prop
+      if x.state.point + 1 < x.params.counts.numPoints then
+        some (⟨x.state.node, x.state.point + 1,
+          List.replicate x.params.nodeData.weights.length 0, 0⟩ : State)
+      else if x.state.node + 1 < x.params.counts.numNodes then
+        some (⟨x.state.node + 1, 0, List.replicate x.params.nodeData.nextLen 0, 0⟩ : State)
+      else none) encStepInput (encSilentOption encState) := by fun_prop
   have hbody : ComputableInPolyTime (fun p : StepInput × List ℕ =>
-      some (⟨p.1.2.node, p.1.2.point, p.2, 0⟩ : State)) (encProd encStepInput (encList encNat))
-      (encSilentOption encState) := by
-    unfold encStepInput
-    fun_prop
+      some (⟨p.1.state.node, p.1.state.point, p.2, 0⟩ : State))
+      (encProd encStepInput (encList encNat)) (encSilentOption encState) := by fun_prop
   have helim := ComputableInPolyTime.optionElimWithInput
-    (body := fun x β => some (⟨x.2.node, x.2.point, β, 0⟩ : State)) hbudget hfallback hbody
-  unfold cursorStep encStepInput at helim ⊢
+    (body := fun x β => some (⟨x.state.node, x.state.point, β, 0⟩ : State)) hbudget hfallback hbody
+  unfold cursorStep at helim ⊢
   fun_prop
 
 /-! ### Accumulating the values of the children -/
+
+/-- The accumulator of a call: the product over the groups so far, the sum over the exponent tuples
+so far, and the stored values, one per node and point. -/
+structure Acc (S : Type*) where
+  /-- The product over the groups accumulated so far. -/
+  prod : S
+  /-- The sum over the exponent tuples accumulated so far. -/
+  sum : S
+  /-- The stored sums, one per completed node and point. -/
+  stored : List S
+  deriving @[expose] DecidableEq, Inhabited
+
+section AccEnc
+
+variable {S : Type}
+
+/-- Encoding of `ChildCursor.Acc`, encoding `(prod, sum, stored)` in field order as
+`encProd encS (encProd encS (encList encS))`. -/
+enc_structure encAcc (encS : S ↪ List Bool) : Acc S where
+  prod : encS, sum : encS, stored : (encList encS)
+
+end AccEnc
 
 section Accumulate
 
@@ -390,27 +468,14 @@ variable {S R : Type*} [CommSemiring R] (mul add : S → S → S) (one zero : S)
   (hmul : ∀ x y, φ (mul x y) = φ x * φ y) (hadd : ∀ x y, φ (add x y) = φ x + φ y)
   (hone : φ one = 1)
 
-/-- The accumulator of a call: the product over the groups so far, the sum over the exponent tuples
-so far, and the stored values, one per node and point. -/
-abbrev Acc (S : Type*) : Type _ := S × S × List S
-
-/-- The product over the groups accumulated so far. -/
-abbrev Acc.prod {S : Type*} (acc : Acc S) : S := acc.1
-
-/-- The sum over the exponent tuples accumulated so far. -/
-abbrev Acc.sum {S : Type*} (acc : Acc S) : S := acc.2.1
-
-/-- The stored sums, one per completed node and point. -/
-abbrev Acc.stored {S : Type*} (acc : Acc S) : List S := acc.2.2
-
 /-- **Absorb the value `y` of the child at `s`**: multiply it into the product over the groups;
 after the last group, add the product to the sum over the exponent tuples; after the last tuple,
 store the sum. -/
 @[expose] def absorbAt (s : State) (acc : Acc S) (y : S) : Acc S :=
-  if s.group + 1 < r then (mul acc.prod y, acc.sum, acc.stored)
+  if s.group + 1 < r then ⟨mul acc.prod y, acc.sum, acc.stored⟩
   else if (budgetNext (ws s.node) (ps s.node) s.exps).isNone then
-    (one, zero, acc.stored ++ [add acc.sum (mul acc.prod y)])
-  else (one, add acc.sum (mul acc.prod y), acc.stored)
+    ⟨one, zero, acc.stored ++ [add acc.sum (mul acc.prod y)]⟩
+  else ⟨one, add acc.sum (mul acc.prod y), acc.stored⟩
 
 /-- The accumulator after the children `l` with the values `val`. -/
 @[expose] def runAcc (val : State → S) (l : List State) (acc : Acc S) : Acc S :=
@@ -427,14 +492,17 @@ include hmul in
 /-- Before the last group, the product over the groups accumulates. -/
 private theorem runAcc_groups (val : State → S) (t k : ℕ) (β : List ℕ) (j : ℕ) (hj : j + 1 ≤ r)
     (acc : Acc S) :
-    (runAcc ws ps r mul add one zero val ((List.range j).map fun g => ⟨t, k, β, g⟩) acc).2 =
-        acc.2 ∧
-      φ (runAcc ws ps r mul add one zero val ((List.range j).map fun g => ⟨t, k, β, g⟩) acc).1 =
-        φ acc.1 * ((List.range j).map fun g => φ (val ⟨t, k, β, g⟩)).prod := by
+    (runAcc ws ps r mul add one zero val ((List.range j).map fun g => ⟨t, k, β, g⟩) acc).sum =
+        acc.sum ∧
+      (runAcc ws ps r mul add one zero val
+          ((List.range j).map fun g => ⟨t, k, β, g⟩) acc).stored =
+        acc.stored ∧
+      φ (runAcc ws ps r mul add one zero val ((List.range j).map fun g => ⟨t, k, β, g⟩) acc).prod =
+        φ acc.prod * ((List.range j).map fun g => φ (val ⟨t, k, β, g⟩)).prod := by
   induction j with
   | zero => simp [runAcc]
   | succ j ih =>
-    obtain ⟨h1, h2⟩ := ih (by omega)
+    obtain ⟨hsum, hstored, hprod⟩ := ih (by omega)
     have hsplit : runAcc ws ps r mul add one zero val
         ((List.range (j + 1)).map fun g => ⟨t, k, β, g⟩) acc =
         absorbAt ws ps r mul add one zero ⟨t, k, β, j⟩ (runAcc ws ps r mul add one zero val
@@ -443,8 +511,8 @@ private theorem runAcc_groups (val : State → S) (t k : ℕ) (β : List ℕ) (j
         List.foldl_cons, List.foldl_nil]
     rw [hsplit]
     simp only [absorbAt, show j + 1 < r by omega, ↓reduceIte]
-    refine ⟨h1, ?_⟩
-    rw [hmul, h2, List.range_succ, List.map_append, List.prod_append, List.map_singleton,
+    refine ⟨hsum, hstored, ?_⟩
+    rw [hmul, hprod, List.range_succ, List.map_append, List.prod_append, List.map_singleton,
       List.prod_singleton, mul_assoc]
 
 include hmul hadd in
@@ -452,23 +520,24 @@ include hmul hadd in
 stored. -/
 private theorem runAcc_groupBlock (hr : 0 < r) (val : State → S) (t k : ℕ) (β : List ℕ)
     (acc : Acc S) :
-    ∃ q, φ q = φ acc.2.1 + φ acc.1 * ((List.range r).map fun g => φ (val ⟨t, k, β, g⟩)).prod ∧
+    ∃ q, φ q = φ acc.sum + φ acc.prod * ((List.range r).map fun g => φ (val ⟨t, k, β, g⟩)).prod ∧
       runAcc ws ps r mul add one zero val (groupBlock r t k β) acc =
-        if (budgetNext (ws t) (ps t) β).isNone then (one, zero, acc.2.2 ++ [q])
-        else (one, q, acc.2.2) := by
+        if (budgetNext (ws t) (ps t) β).isNone then ⟨one, zero, acc.stored ++ [q]⟩
+        else ⟨one, q, acc.stored⟩ := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr.ne'
-  obtain ⟨h1, h2⟩ := runAcc_groups ws ps (r + 1) mul add one zero φ hmul val t k β r le_rfl acc
+  obtain ⟨hsum, hstored, hprod⟩ :=
+    runAcc_groups ws ps (r + 1) mul add one zero φ hmul val t k β r le_rfl acc
   set mid := runAcc ws ps (r + 1) mul add one zero val
     ((List.range r).map fun g => ⟨t, k, β, g⟩) acc
-  refine ⟨add acc.2.1 (mul mid.1 (val ⟨t, k, β, r⟩)), ?_, ?_⟩
-  · rw [hadd, hmul, h2, List.range_succ, List.map_append, List.prod_append, List.map_singleton,
+  refine ⟨add acc.sum (mul mid.prod (val ⟨t, k, β, r⟩)), ?_, ?_⟩
+  · rw [hadd, hmul, hprod, List.range_succ, List.map_append, List.prod_append, List.map_singleton,
       List.prod_singleton, mul_assoc]
   · have hsplit : runAcc ws ps (r + 1) mul add one zero val (groupBlock (r + 1) t k β) acc =
         absorbAt ws ps (r + 1) mul add one zero ⟨t, k, β, r⟩ mid (val ⟨t, k, β, r⟩) := by
       simp only [groupBlock, runAcc, mid, List.range_succ, List.map_append, List.map_singleton,
         List.foldl_append, List.foldl_cons, List.foldl_nil]
     rw [hsplit]
-    simp only [absorbAt, Acc.prod, Acc.sum, Acc.stored, lt_irrefl, ↓reduceIte, h1]
+    simp only [absorbAt, lt_irrefl, ↓reduceIte, hsum, hstored]
 
 include hmul hadd hone in
 /-- Over a list of tuples whose last one alone has no successor, the sum over the tuples is
@@ -477,13 +546,13 @@ private theorem runAcc_tuples (hr : 0 < r) (val : State → S) (t k : ℕ) (B : 
     (hB : B ≠ []) (hsome : ∀ β ∈ B.dropLast, (budgetNext (ws t) (ps t) β).isSome)
     (hlast : (budgetNext (ws t) (ps t) (B.getLast hB)).isNone) (sm : S) (V : List S) :
     ∃ q, φ q = φ sm + (B.map fun β => ((List.range r).map fun g => φ (val ⟨t, k, β, g⟩)).prod).sum ∧
-      runAcc ws ps r mul add one zero val (B.flatMap (groupBlock r t k)) (one, sm, V) =
-        (one, zero, V ++ [q]) := by
+      runAcc ws ps r mul add one zero val (B.flatMap (groupBlock r t k)) ⟨one, sm, V⟩ =
+        ⟨one, zero, V ++ [q]⟩ := by
   induction B generalizing sm with
   | nil => exact absurd rfl hB
   | cons β B ih =>
     obtain ⟨q₁, hq₁, hrun₁⟩ := runAcc_groupBlock ws ps r mul add one zero φ hmul hadd hr val t k β
-      (one, sm, V)
+      ⟨one, sm, V⟩
     rcases B with _ | ⟨β', B⟩
     · simp only [List.getLast_singleton] at hlast
       refine ⟨q₁, ?_, ?_⟩
@@ -514,7 +583,7 @@ private theorem runAcc_points (hzero : φ zero = 0) (hr : 0 < r) (hps : ∀ t, 0
     (hws : ∀ t, ∀ w ∈ ws t, 0 < w) (val : State → S) (t j : ℕ) (V : List S) :
     ∃ qs : List S, qs.map φ = (List.range j).map (sumAt ws ps r φ val t) ∧
       runAcc ws ps r mul add one zero val ((List.range j).flatMap (pointBlock ws ps r t))
-        (one, zero, V) = (one, zero, V ++ qs) := by
+        ⟨one, zero, V⟩ = ⟨one, zero, V ++ qs⟩ := by
   induction j generalizing V with
   | zero => exact ⟨[], rfl, by simp [runAcc]⟩
   | succ j ih =>
@@ -549,12 +618,12 @@ theorem runAcc_cursorList (hzero : φ zero = 0) (hr : 0 < r) (hps : ∀ t, 0 < p
     (hws : ∀ t, ∀ w ∈ ws t, 0 < w) (val : State → S) :
     ∃ qs : List S, qs.map φ =
         (List.range T).flatMap (fun t => (List.range n).map (sumAt ws ps r φ val t)) ∧
-      runAcc ws ps r mul add one zero val (cursorList ws ps T n r) (one, zero, []) =
-        (one, zero, qs) := by
+      runAcc ws ps r mul add one zero val (cursorList ws ps T n r) ⟨one, zero, []⟩ =
+        ⟨one, zero, qs⟩ := by
   have key : ∀ j, ∃ qs : List S, qs.map φ =
       (List.range j).flatMap (fun t => (List.range n).map (sumAt ws ps r φ val t)) ∧
       runAcc ws ps r mul add one zero val ((List.range j).flatMap (nodeBlock ws ps n r))
-        (one, zero, []) = (one, zero, qs) := by
+        ⟨one, zero, []⟩ = ⟨one, zero, qs⟩ := by
     intro j
     induction j with
     | zero => exact ⟨[], rfl, by simp [runAcc]⟩

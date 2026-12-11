@@ -70,7 +70,7 @@ theorem jointDemux_hybridSim_isBounded_at {κ qD : ℕ}
     ∀ C,
       ((jointDemux (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         (hybridSim S_D)) κ C).IsBounded (qD + 1) :=
-  jointDemux_isBounded_at (hybridSim_isBounded_at hSD)
+  jointDemux_isBounded_at fun C => hybridSim_isBounded_at (hSD C)
 
 /-- **Factor-`1` concrete JUC composition (dummy adversary, `multiSessionProtocol`):** in the
 statistical, call-bounded, fixed-`n`-party, fixed-`m`-session, static-corruption, pull-only UC
