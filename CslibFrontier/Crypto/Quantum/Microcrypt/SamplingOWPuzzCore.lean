@@ -39,7 +39,7 @@ Khurana–Tomer [KhuranaTomer2025] using Hoeffding's inequality [Hoeffding1963].
 reduction makes only non-adaptive black-box queries to the candidate inverter `A` and one call to
 the hiding map `Hide`, it is oracle-preserving at the probability level; uniform complexity-class
 wrappers (such as `QPT`/`BQP` runtime and efficiency certificates for `Hide` and the reduction) are
-not formalized here and remain open.
+not formalized here and remain open under #12301.
 
 ## Main definitions
 

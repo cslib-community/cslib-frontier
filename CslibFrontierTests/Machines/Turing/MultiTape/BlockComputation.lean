@@ -303,11 +303,11 @@ def control : MultiTapeTM 0 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ _ _ =>
 
 /-- A zero bank with paid assignment capacity and a coefficient-one root request. -/
 def initial : ConcreteEvaluator.State 0 (Fin 1) :=
-  .inl ((1, 1, 0, 0, 1, 2, 8192), (17, 1, 13), List.replicate 26 17, [], some (1, 0))
+  .inl ⟨(1, 1, 0, 0, 1, 2, 8192), ⟨17, 1, 13⟩, ⟨List.replicate 26 17, [], some (1, 0)⟩⟩
 
 /-- Observe the physical bank only while the evaluator caller is active. -/
 def observe : ConcreteEvaluator.State 0 (Fin 1) → Option (List ℕ) :=
-  Sum.elim (fun (_, _, bank, _, _) => some bank) (fun _ => none)
+  Sum.elim (fun q => some q.state.bank) (fun _ => none)
 
 example : (ConcreteEvaluator.machine control code).halted
     (ConcreteEvaluator.machine control code).init = true := by decide
@@ -386,19 +386,19 @@ def params : GateVector.Params :=
   (⟨⟨1, 1, 99, 99, 2, 99, 14⟩, ⟨17, 4, 28⟩, [17, 18, 33], 2 ^ 14⟩, 7)
 
 /-- Observe completed immediate replies without collapsing active interpolation states. -/
-def immediate : GateReply.State 1 (Fin 1) → Option (ℕ × List ℕ) :=
+def immediate : GateReply.State 1 (Fin 1) → Option Cslib.TreeEval.Ary.Packed.RawController.Reply :=
   Sum.elim some (fun _ => none)
 
 example : immediate (GateReply.initial reader code ((0, 2, [4]), params)) =
-    some (0, []) := by decide
+    some ⟨0, []⟩ := by decide
 
 example : immediate (GateReply.initial reader code ((0, 1, [0]), params)) =
-    some (0, []) := by decide
+    some ⟨0, []⟩ := by decide
 
 example : ImplicitPath.walk 1 (0, 2, [1]) = 0 := by decide
 
 example : immediate (GateReply.initial reader code ((0, 2, [1]), params)) =
-    some (0, [3, 0, 0, 0, 0, 0, 0]) := by decide
+    some ⟨0, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
 
 example : immediate (GateReply.initial reader code ((0, 2, []), params)) =
     none := by decide
@@ -559,7 +559,7 @@ def control : MultiTapeTM 0 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ _ _ =>
 /-- Observe the physical bank only after entering the concrete evaluator caller. -/
 def observe : InitializedEvaluator.State 0 (Fin 1) → Option (List ℕ) :=
   Sum.elim (fun _ => none)
-    (Sum.elim (fun (_, _, bank, _, _) => some bank) (fun _ => none))
+    (Sum.elim (fun q => some q.state.bank) (fun _ => none))
 
 /-- The actual selected prime for six-bit values and fan-in one. -/
 theorem selected_prime : fieldModulus 1 6 = 17 := by

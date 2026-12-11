@@ -45,11 +45,11 @@ theorem exists_runFrom_root {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fact p.Pr
     let extend := Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
     let tree := encodedTree (MultiTapePTM.ofDeterministic M) w b (scheduleOfNat k q σ) e
     let initial : State k Q :=
-      .inl (ctx, (p, k * 3 + 1, r), RawController.ofCfg (Iter.initialCfg S c target))
+      .inl ⟨ctx, ⟨p, k * 3 + 1, r⟩, RawController.ofCfg (Iter.initialCfg S c target)⟩
     ∃ clock, (machine M e).runFrom w initial clock =
-        .inl (ctx, (p, k * 3 + 1, r), RawController.ofCfg
+        .inl ⟨ctx, ⟨p, k * 3 + 1, r⟩, RawController.ofCfg
           (⟨procWith encode extend (RawController.units p) tree c target S, [], .ret⟩ :
-            Iter.Cfg (ZMod p) (k * 3 + 1) r)) ∧
+            Iter.Cfg (ZMod p) (k * 3 + 1) r)⟩ ∧
       ∀ i ≤ clock, (encState ((machine M e).runFrom w initial i)).length ≤
         RawController.Query.queryStateBound (ConcreteSupplier.encContext ctx).length
           p (k * 3 + 1) r q
@@ -75,9 +75,9 @@ theorem exists_runFrom_decode_root {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
       (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r))
     let tree := encodedTree (MultiTapePTM.ofDeterministic M) w b (scheduleOfNat k q σ) e
     let initial : State k Q :=
-      .inl (ctx, (p, k * 3 + 1, r), RawController.ofCfg (Iter.initialCfg S 1 target))
+      .inl ⟨ctx, ⟨p, k * 3 + 1, r⟩, RawController.ofCfg (Iter.initialCfg S 1 target)⟩
     ∃ clock bank, (machine M e).runFrom w initial clock =
-        .inl (ctx, (p, k * 3 + 1, r), bank, [], none) ∧
+        .inl ⟨ctx, ⟨p, k * 3 + 1, r⟩, ⟨bank, [], none⟩⟩ ∧
       RawController.Output.decode ⟨⟨Encoding.width k s b, m, p, r, target.val⟩, bank⟩ =
         List.ofFn tree.eval ∧
       ∀ i ≤ clock, (encState ((machine M e).runFrom w initial i)).length ≤

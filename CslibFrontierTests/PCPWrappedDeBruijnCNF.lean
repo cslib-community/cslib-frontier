@@ -7,10 +7,12 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.WrappedDeBruijnCNF
+import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 import Mathlib.Data.Fin.VecNotation
 
-/-! Checked clients for local CNF clauses on the wrapped de Bruijn graph. -/
+/-! Checked clients for local CNF clauses on the wrapped de Bruijn graph.
+
+The encoded callback is read through the public interface, without `import all`. -/
 
 set_option linter.privateModule false
 
@@ -97,6 +99,80 @@ example : wrappedDeBruijnCNFAccepts ([] : List (WrappedDeBruijnClause 0 0)) 0 []
 
 example : (wrappedDeBruijnCNFOfClauses ([] : List (WrappedDeBruijnClause 0 0))).eval
     (fun _ => false) = true := by
+  decide
+
+/-- A two-bit anchor on a graph with two layers. Width `1` is not the self-loop case. -/
+def wideAnchor : WrappedDeBruijnVertex 1 1 :=
+  (fun j => if j.val = 0 then 0 else 1, 0)
+
+/-- Every local slot of `wideAnchor` requires color index `1`. -/
+def wideClause : WrappedDeBruijnClause 1 1 :=
+  ⟨wideAnchor, fun _ => true⟩
+
+/-- Matching-width encoded form of `oneClause`: length `0 + 1`, layer `0`, polarity all true. -/
+def encodedOne : WrappedDeBruijnEncodedClause :=
+  { anchorWord := [false], anchorLayer := 0, polarity := fun _ => true }
+
+-- `wrappedDeBruijnEncodedClauseOf` is the public bridge, and the anchor word has length `k + 1`.
+example : wrappedDeBruijnEncodedClauseOf oneClause = encodedOne := rfl
+
+example : (wrappedDeBruijnEncodedClauseOf oneClause).anchorWord.length = 0 + 1 :=
+  length_wrappedDeBruijnEncodedClauseOf oneClause
+
+example : wrappedDeBruijnEncodedClauseOf wideClause =
+    { anchorWord := [false, true], anchorLayer := 0, polarity := fun _ => true } := rfl
+
+example : (wrappedDeBruijnEncodedClauseOf wideClause).anchorWord.length = 1 + 1 :=
+  length_wrappedDeBruijnEncodedClauseOf wideClause
+
+-- Matching width `0 + 1`. Colors `![0, 0, 0]` miss every true polarity, so the clause rejects.
+-- Color index `1` in slot `0` meets that polarity, so the same clause accepts.
+example : wrappedDeBruijnEncodedCNFAccepts [encodedOne] 0 0 0 [false] ![0, 0, 0] = false := by
+  decide
+
+example : wrappedDeBruijnEncodedCNFAccepts [encodedOne] 0 0 0 [false] ![1, 0, 0] = true := by
+  decide
+
+-- The same rejecting payload and colors, with a clause outside the length guard. A shorter
+-- word and a longer word are skipped, so the callback accepts.
+example : wrappedDeBruijnEncodedCNFAccepts
+    [{ anchorWord := [], anchorLayer := 0, polarity := fun _ => true }]
+    0 0 0 [false] ![0, 0, 0] = true := by
+  decide
+
+example : wrappedDeBruijnEncodedCNFAccepts
+    [{ anchorWord := [false, false], anchorLayer := 0, polarity := fun _ => true }]
+    0 0 0 [false] ![0, 0, 0] = true := by
+  decide
+
+-- `depth + 1` is not a layer of the graph. An anchor at that layer is not this vertex, and a
+-- query at that layer is outside the callback's guard. Both accept on the rejecting input.
+example : wrappedDeBruijnEncodedCNFAccepts
+    [{ anchorWord := [false], anchorLayer := 0 + 1, polarity := fun _ => true }]
+    0 0 0 [false] ![0, 0, 0] = true := by
+  decide
+
+example : wrappedDeBruijnEncodedCNFAccepts [encodedOne] 0 0 (0 + 1) [false] ![0, 0, 0] = true := by
+  decide
+
+-- The encoded callback agrees with the typed one on clauses from the bridge, including a
+-- width and layer bound that are not the self-loop.
+example : wrappedDeBruijnEncodedCNFAccepts [wrappedDeBruijnEncodedClauseOf oneClause] 0 0 0
+      [false] ![0, 0, 0] =
+    wrappedDeBruijnCNFAccepts [oneClause] 0 [false] ![0, 0, 0] :=
+  wrappedDeBruijnEncodedCNFAccepts_ofClause [oneClause] 0 [false] ![0, 0, 0]
+
+example : wrappedDeBruijnEncodedCNFAccepts [wrappedDeBruijnEncodedClauseOf wideClause] 1 1 0
+      [false, true] ![0, 0, 0] =
+    wrappedDeBruijnCNFAccepts [wideClause] 0 [false, true] ![0, 0, 0] :=
+  wrappedDeBruijnEncodedCNFAccepts_ofClause [wideClause] 0 [false, true] ![0, 0, 0]
+
+example : wrappedDeBruijnEncodedCNFAccepts [wrappedDeBruijnEncodedClauseOf wideClause] 1 1 0
+    [false, true] ![0, 0, 0] = false := by
+  decide
+
+example : wrappedDeBruijnEncodedCNFAccepts [wrappedDeBruijnEncodedClauseOf wideClause] 1 1 0
+    [false, true] ![1, 0, 0] = true := by
   decide
 
 end CslibFrontierTests.PCPWrappedDeBruijnCNF

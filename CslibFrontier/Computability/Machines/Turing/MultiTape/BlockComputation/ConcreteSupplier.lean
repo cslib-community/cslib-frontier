@@ -26,7 +26,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
-open scoped QueryGate QueryReplay.Interpolation
+open scoped QueryGate QueryReplay.Interpolation RawController RawController.Query
 
 variable {k s : ℕ} {Q : Type}
 
@@ -46,23 +46,23 @@ abbrev Args := RawController.Query.RequestArgs Context
   RawController.Query.encRequestArgs encContext
 
 /-- Pass the actual path and paid source-vector metadata to node classification. -/
-@[expose] def nodeArgs : Args → NodeReply.Args :=
-  fun ((_, _, σ, q, m, _, limit), (_, _, r), (_, path, _, _)) =>
-    ((σ, q, path), (limit, m, r))
+@[expose] def nodeArgs : Args → NodeReply.Args := fun args =>
+  let (_, _, σ, q, m, _, limit) := args.reader
+  ((σ, q, args.need.path), (limit, m, args.params.width))
 
 /-- Pass the actual stored point to routed interpolation, retaining the supplied alphabet. -/
-@[expose] def gateArgs : Args → QueryReplay.GateReply.Args :=
-  fun ((N, b, σ, q, m, alphabet, limit), (p, d, r), (_, path, point, chunk)) =>
-    ((σ, q, path), (⟨⟨N, b, σ, 0, m, chunk, r * m⟩,
-      ⟨p, alphabet, d * r⟩, point, limit⟩, r))
+@[expose] def gateArgs : Args → QueryReplay.GateReply.Args := fun args =>
+  let (N, b, σ, q, m, alphabet, limit) := args.reader
+  ((σ, q, args.need.path), (⟨⟨N, b, σ, 0, m, args.need.chunk, args.params.width * m⟩,
+    ⟨args.params.modulus, alphabet, args.params.fanIn * args.params.width⟩,
+    args.need.point, limit⟩, args.params.width))
 
 /-- Node replies are immediate; gate requests enter the existing concrete gate supplier. -/
 @[expose] def start (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     Args → QueryReplay.GateReply.State k Q := fun args =>
-  let (_, _, (tag, _, _, _)) := args
-  if tag = 0 then .inl (NodeReply.reply M e (nodeArgs args))
-  else if tag = 1 then QueryReplay.GateReply.initial M e (gateArgs args)
-  else .inl (0, [])
+  if args.need.tag = 0 then .inl (NodeReply.reply M e (nodeArgs args))
+  else if args.need.tag = 1 then QueryReplay.GateReply.initial M e (gateArgs args)
+  else .inl ⟨0, []⟩
 
 /-- Node argument extraction is native in actual request storage. -/
 theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs

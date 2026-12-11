@@ -95,7 +95,7 @@ theorem allowance_le {k s : ℕ} {Q : Type}
     (N b σ q m alphabet limit p d r tag chunk : ℕ) (path point : List ℕ)
     (hp : 0 < p) (hlen : point.length ≤ d * r) :
     GateReply.allowance k s Q
-      (gateArgs ((N, b, σ, q, m, alphabet, limit), (p, d, r), (tag, path, point, chunk))) ≤
+      (gateArgs ⟨(N, b, σ, q, m, alphabet, limit), ⟨p, d, r⟩, ⟨tag, path, point, chunk⟩⟩) ≤
         gateSpace k s Q N b σ q m alphabet limit p d r := by
   let i := ImplicitPath.walk k (σ, q, path) - 1
   have hi : i ≤ q := (Nat.sub_le _ _).trans (ImplicitPath.walk_le k σ q path)
@@ -117,8 +117,8 @@ theorem allowance_le_padded {k s : ℕ} {Q : Type}
     (N b σ q m alphabet limit p d r tag chunk : ℕ) (path : List ℕ)
     (x : Fin (d * r) → ZMod p) (hp : 0 < p) :
     GateReply.allowance k s Q
-      (gateArgs ((N, b, σ, q, m, alphabet, limit), (p, d, r),
-        (tag, path, List.ofFn (fun j => p + (x j).val), chunk))) ≤
+      (gateArgs ⟨(N, b, σ, q, m, alphabet, limit), ⟨p, d, r⟩,
+        ⟨tag, path, List.ofFn (fun j => p + (x j).val), chunk⟩⟩) ≤
       gateSpace k s Q N b σ q m alphabet limit p d r :=
   allowance_le N b σ q m alphabet limit p d r tag chunk path _ hp
     (by simp only [List.length_ofFn, le_refl])
@@ -142,7 +142,7 @@ theorem node_reply_encoding_le {k s p r m : ℕ} {Q : Type}
   have hone : (encNat 1).length = 1 := rfl
   simp only [NodeReply.reply, hcapacity, ↓reduceIte]
   split
-  · enc_len [RawController.encReply]
-  · enc_len [RawController.encReply]
+  · enc_len [RawController.encReply_apply, RawController.encReplyFields]
+  · enc_len [RawController.encReply_apply, RawController.encReplyFields]
 
 end Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
