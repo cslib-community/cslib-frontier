@@ -615,18 +615,13 @@ open scoped NNReal
 
 private abbrev p7 : PrimeDesc := ⟨7, by decide⟩
 
-private noncomputable def p7Setup : ℕ → PMF PrimeDesc :=
-  fun _ => PMF.pure p7
-
-private def p7WordProbe :
-    Cslib.Crypto.ChameleonHash.TrapdoorAdversary (List Bool) (List Bool) (List Bool)
-      (List Bool) (List Bool) where
-  choose _ _ := pure ([], [true], [])
-  guess _ _ p := pure (decide (p.2 = [false, true]))
-
 private def p7Collider :
-    ℕ → List Bool → Cslib.ProbComp ((List Bool × List Bool) × (List Bool × List Bool)) :=
-  fun _ _ => pure (([], []), ([true], [false, true]))
+    ℕ → List Bool → Cslib.ProbComp WordDLCollision :=
+  fun _ _ => pure ⟨[], [], [true], [false, true]⟩
+
+private def p7InputCollider :
+    ℕ → List Bool → Cslib.ProbComp WordDLCollision :=
+  fun k encPk => pure ⟨encPk, [], [true], if k % 2 = 0 then [] else encPk⟩
 
 private theorem p7_validKey_3 :
     (primeFields.dlChameleonHash p7).ValidKey (3 : ZMod 7) 3 :=
@@ -637,27 +632,12 @@ example :
         (primeFields.dlValidKeyDist p7).support ∧
       ((0 : ZMod (primeFields.order p7)), (0 : ZMod (primeFields.order p7))) ∉
         (primeFields.dlValidKeyDist p7).support := by
-  refine ⟨?_, fun h => (primeFields.validKey_of_mem_support_dlValidKeyDist h).1 rfl⟩
-  have : Nontrivial (ZMod (primeFields.order p7)) :=
-    ZMod.nontrivial_iff.mpr (primeFields.prime_order p7).ne_one
-  have : Nonempty {sk : ZMod (primeFields.order p7) // sk ≠ 0} := ⟨⟨1, one_ne_zero⟩⟩
-  refine (PMF.mem_support_map_iff _ _ _).mpr ⟨⟨3, by decide⟩, ?_, ?_⟩
-  · simp [PMF.uniformOfFintype_apply]
-  · exact Prod.ext (show (3 • (1 : ZMod 7)) = 3 by decide) rfl
-
-example :
-    let within : ℕ → ℕ →
-        Cslib.Crypto.ChameleonHash.TrapdoorAdversary (List Bool) (List Bool) (List Bool)
-          (List Bool) (List Bool) → Prop :=
-      fun _ bound _ => 1 ≤ bound
-    Game.IndistinguishableWithin (primeFields.dlWordTrapdoorRealGame p7Setup)
-      (primeFields.dlWordTrapdoorIdealGame p7Setup) within (fun _ _ => 0) ∧
-      ¬ within 0 0 p7WordProbe :=
-  ⟨primeFields.dlWordTrapdoorIndistinguishableWithin_zero p7Setup _, by decide⟩
+  refine ⟨primeFields.mem_support_dlValidKeyDist_iff.mpr p7_validKey_3, fun h => ?_⟩
+  exact (primeFields.mem_support_dlValidKeyDist_iff.mp h).1 rfl
 
 example :
     primeFields.isWordDLChameleonCollision p7 (primeFields.encode p7 (3 : ZMod 7))
-        (([], []), ([true], [false, true])) = true ∧
+        ⟨[], [], [true], [false, true]⟩ = true ∧
       Cslib.ProbComp.eval (primeFields.dlChameleonToDLAdversary p7Collider 0
         (p7, primeFields.encode p7 (3 : ZMod 7))) =
         PMF.pure (3 : ℕ).bits := by
@@ -674,7 +654,7 @@ example :
     simpa [hforge] using ((primeFields.dlChameleonHash p7).hash_forge p7_validKey_3 0 0 1).symm
   have hcoll :
       primeFields.isWordDLChameleonCollision p7 (primeFields.encode p7 (3 : ZMod 7))
-        (([], []), ([true], [false, true])) = true := by
+        ⟨[], [], [true], [false, true]⟩ = true := by
     rw [primeFields.isWordDLChameleonCollision_encode_iff]
     refine ⟨⟨by decide, by rfl⟩, ⟨by decide, by rfl⟩,
       ⟨by decide, by decide⟩, ⟨by decide, by decide⟩, Or.inl (by decide), ?_⟩
@@ -686,55 +666,42 @@ example :
   simp only [↓reduceIte]
   rfl
 
-example {setup : ℕ → PMF PrimeDesc} {ε : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (primeFields.discreteLogGame setup)
-      (WithinDiscreteLogControl primeFields) ε)
-    (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
-    primeFields.DiscreteLog setup ∧
-      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-        Game.SuccWithin (primeFields.dlChameleonCollisionGame setup)
-          primeFields.WithinChameleonCollisionControl
-          (fun n B => ε n (dlChameleonToDLControlProfile kGlue sGlue c dGlue B)) ∧
-        ∀ {b : ControlProfile}, PolynomiallyBounded b.profile →
-          PolynomiallyBounded (dlChameleonToDLControlProfile kGlue sGlue c dGlue b).profile) ∧
-      (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-        Game.SuccWithin (primeFields.dlChameleonValidCollisionGame setup)
-          primeFields.WithinChameleonCollisionControl
-          (fun n B => 2 * ε n (dlChameleonToDLControlProfile kGlue sGlue c dGlue B))) ∧
-      Negligible fun n =>
-        Game.succProbability (primeFields.dlChameleonValidCollisionGame setup p7Collider n) := by
+-- Checked `#11067` input-reading non-vacuity witness: `p7InputCollider` depends non-trivially on
+-- both `k` and `encPk`, inhabits `WithinChameleonCollisionControl` at a single polynomial-step
+-- `ControlProfile` across all `n`, and maps via
+-- `exists_withinControlProfile_dlChameleonToDLAdversary` to an input-reading
+-- `WithinDiscreteLogControl` solver across all `n`.
+example :
+    p7InputCollider 0 [] ≠ p7InputCollider 0 [true] ∧
+      p7InputCollider 0 [true] ≠ p7InputCollider 1 [true] ∧
+      ∃ B B' : ControlProfile,
+        PolynomiallyBounded B.profile ∧ PolynomiallyBounded B'.profile ∧
+          (∀ n, primeFields.WithinChameleonCollisionControl n B p7InputCollider) ∧
+          (∀ n, primeFields.WithinDiscreteLogControl n B'
+            (primeFields.dlChameleonToDLAdversary p7InputCollider)) := by
   have hppt : IsPPTOn (encProd encUnary encBits) encWordDLCollision
-      (fun input => p7Collider input.1 input.2) := by
-    unfold p7Collider
+      (fun input => p7InputCollider input.1 input.2) := by
+    unfold p7InputCollider
     realize_ppt
-  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hcol⟩ :=
-    primeFields.dlChameleonCollisionGame_controlWithin hdlog
-  have hdlog' := primeFields.discreteLog_of_controlWithin hdlog hneg
-  exact ⟨hdlog',
-    ⟨kGlue, sGlue, c, dGlue, hc, hd, hcol, fun hb => polynomiallyBounded_dlChameleonToDLSteps hb⟩,
-    primeFields.dlChameleonValidCollisionGame_controlWithin hdlog,
-    primeFields.dlChameleonValidCollisionResistant_of_discreteLog hdlog' p7Collider hppt⟩
+  obtain ⟨B, hB, hwB⟩ := exists_withinControlProfile_of_isPPTOn hppt
+  obtain ⟨kGlue, sGlue, c, dGlue, _, _, hmap⟩ :=
+    primeFields.exists_withinControlProfile_dlChameleonToDLAdversary
+  refine ⟨fun h => ?_, fun h => ?_, B, dlChameleonToDLControlProfile kGlue sGlue c dGlue B,
+    hB, polynomiallyBounded_dlChameleonToDLSteps hB, hwB, fun n => hmap n B p7InputCollider (hwB n)⟩
+  · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[], [], [true], []⟩) h
+    simp [p7InputCollider] at he
+  · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[true], [], [true], []⟩) h
+    simp [p7InputCollider] at he
 
 example :
-    ¬ Game.SuccWithin
-        ((primeFields.dlChameleonHash p7).collisionGame (fun _ => PMF.pure (3 : ZMod 7)))
-        (fun _ (bound : ℕ) _ => 1 ≤ bound) (fun _ _ => (1 : ℝ≥0) / 2) ∧
-      ¬ Game.SuccWithin (primeFields.dlWordKeyCollisionGame p7 (3 : ZMod 7))
-        primeFields.WithinChameleonCollisionControl (fun _ _ => (1 : ℝ≥0) / 2) := by
-  refine ⟨Game.SuccWithin.not_of_lt 0 (1 : ℕ)
-      ((primeFields.dlChameleonHash p7).trapdoorCollider 3 0 0 1) (by decide) ?_, ?_⟩
-  · rw [(primeFields.dlChameleonHash p7).succProbability_collisionGame_trapdoorCollider_eq_one
-      p7_validKey_3 (by decide : (0 : ZMod 7) ≠ 1) 0 0]
+    ¬ Game.SuccWithin (primeFields.dlWordKeyCollisionGame p7 (3 : ZMod 7))
+      primeFields.WithinChameleonCollisionControl (fun _ _ => (1 : ℝ≥0) / 2) := by
+  obtain ⟨b, _, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (primeFields.isPPTOn_dlWordTrapdoorCollider p7 (3 : ZMod 7))
+  exact Game.SuccWithin.not_of_lt 0 b (primeFields.dlWordTrapdoorCollider p7 3) (hw 0) <| by
+    rw [primeFields.succProbability_dlWordKeyCollisionGame_trapdoorCollider_eq_one p7
+      p7_validKey_3 0]
     norm_num
-  · have hppt : IsPPTOn (encProd encUnary encBits) encWordDLCollision
-        (fun input => primeFields.dlWordTrapdoorCollider p7 (3 : ZMod 7) input.1 input.2) := by
-      unfold dlWordTrapdoorCollider
-      realize_ppt
-    obtain ⟨b, _, hw⟩ := exists_withinControlProfile_of_isPPTOn hppt
-    exact Game.SuccWithin.not_of_lt 0 b (primeFields.dlWordTrapdoorCollider p7 3) (hw 0) <| by
-      rw [primeFields.succProbability_dlWordKeyCollisionGame_trapdoorCollider_eq_one p7
-        p7_validKey_3 0]
-      norm_num
 
 example :
     ¬ Game.IndistinguishableWithin
