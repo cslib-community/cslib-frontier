@@ -277,6 +277,8 @@ def write_verilog(conv, top, path):
 
 
 def main():
+    if len(sys.argv) < 6:
+        raise SystemExit(__doc__)
     src, top, out, prefix, header_file = sys.argv[1:6]
     opts = sys.argv[6:]
     module = json.load(open(src))["modules"][top]

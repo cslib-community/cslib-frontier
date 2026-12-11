@@ -53,6 +53,7 @@ python3 -I "$here/wddl.py" aes_cipher_core.json aes_cipher_core lean \
     CslibFrontierTests.AesWddl header.txt
 if [ "${OPENTITAN_AES_INSTALL:-0}" = 1 ]; then
     mkdir -p "$root/CslibFrontierTests/AesWddl"
+    rm -f "$root/CslibFrontierTests/AesWddl/"*.lean
     cp lean/*.lean "$root/CslibFrontierTests/AesWddl/"
     printf 'Installed into CslibFrontierTests/AesWddl/\n'
 fi
