@@ -331,7 +331,7 @@ signature `(mStar, σWord)` via synthetic division of `f` by `X + mStar`. -/
       let (mStar, σWord) ← A.forge n pkSim sigs st
       return qsdhFinish P cap inp.desc inp.powers f mStar σWord
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_qsdhFindZero (P : PairingGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
     {d : γ → P.G₀.Desc} {powers : γ → List (List Bool)} {msgs : γ → List ℕ}
@@ -342,7 +342,7 @@ private theorem computableInPolyTime_qsdhFindZero (P : PairingGroupFamily)
       encIn (encSilentOption encNat) := by
   realize_ppt [qsdhFindZero]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_qsdhSimSignatures (P : PairingGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
     {cap : γ → ℕ} {d : γ → P.G₀.Desc} {powers : γ → List (List Bool)}
@@ -357,7 +357,7 @@ private theorem computableInPolyTime_qsdhSimSignatures (P : PairingGroupFamily)
       encIn (encList encBits) := by
   realize_ppt [qsdhSimSignatures]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_qsdhFinish (P : PairingGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
     {cap : γ → ℕ} {d : γ → P.G₀.Desc} {powers : γ → List (List Bool)} {f : γ → List ℕ}

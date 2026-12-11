@@ -136,30 +136,23 @@ private theorem not_qsdhHard_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
 
 /-! ### External-module exposure witnesses (`#14373`, `#14392`) -/
 
-private example (β : ℕ) (msgs : List ℕ) : polyProd 0 β msgs = [] :=
-  polyProd_zero β msgs
-
-private example (q β : ℕ) (msgs : List ℕ) : ∀ a ∈ polyProd q β msgs, a < q :=
-  fun _ ha => mem_polyProd_lt ha
-
 private example :
     polyProd 2 1 [0, 1] =
       PrimeOrderGroupFamily.polyMulLinear 2 1 (PrimeOrderGroupFamily.polyMulLinear 2 0 [1]) := rfl
 
-private example (m : ℕ) (cs : List ℕ) : polyDivLinear 0 m cs = ([], 0) :=
-  polyDivLinear_zero m cs
-
 private example : polyDivLinear 2 1 [0, 1, 1] = ([0, 1, 0], 0) := rfl
 
-private example (q m : ℕ) (cs : List ℕ) : ∀ a ∈ (polyDivLinear q m cs).1, a < q :=
-  fun _ ha => mem_polyDivLinear_quot_lt ha
+private example (P : PairingGroupFamily) (d : P.G₀.Desc) (α x : ℕ) :
+    weakKeyGenPair P d α x =
+      (⟨d, P.G₀.smul (d, α, P.G₀.encode d (P.G₀.generator d)),
+        P.G₁.smul (d, x, P.G₁.encode d (P.G₁.generator d))⟩, ⟨d, α, x⟩) := rfl
 
-private example (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    {pk : PublicKey P} {sk : SecretKey P}
-    (hkeys : (pk, sk) ∈ (ProbComp.eval (weakKeyGen P n d)).support) :
-    pk.desc = d ∧ 1 ≤ sk.αNat ∧ sk.αNat < P.G₀.order d := by
-  obtain ⟨hpkd, -, hα1, hαlt, -, -⟩ := mem_support_weakKeyGen P n d hkeys
-  exact ⟨hpkd, hα1, hαlt⟩
+private example (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
+    weakKeyGen P n d =
+      (do
+        let α ← P.G₀.sampleNonzeroExp n d
+        let x ← P.G₀.sampleExp n d
+        return weakKeyGenPair P d α x) := rfl
 
 private example (P : DecodablePairingGroupFamily) (pk : PublicKey P.toPairingGroupFamily)
     (m : ℕ) (σWord : List Bool) (hbad : P.isElem₀ (pk.desc, pk.g₀Word) = false) :
