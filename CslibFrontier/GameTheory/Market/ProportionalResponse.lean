@@ -644,7 +644,7 @@ theorem IsMinOn.isShmyrevKKT {M : LinearFisherMarket I G}
     have hlog_neg : Real.log ε + C < 0 := by
       linarith [le_abs_self C, neg_le_abs C]
     have hsub := shmyrevObjective_bidTransfer_sub M b i₀ hgh ε
-    rw [hg0, zero_add, zero_mul, sub_zero] at hsub
+    rw [← hg0, zero_add, zero_mul, sub_zero] at hsub
     have hmem := bidTransfer_mem_bidPolytope hb hgh hε_pos.le hε_lt.le hi₀.ne'
     have hge : 0 ≤ shmyrevObjective M (bidTransfer b i₀ g₀ h₀ ε) - shmyrevObjective M b :=
       sub_nonneg.mpr (isMinOn_iff.mp hmin _ hmem)
