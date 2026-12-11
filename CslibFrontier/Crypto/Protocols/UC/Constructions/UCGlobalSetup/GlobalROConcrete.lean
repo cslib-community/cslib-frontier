@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -520,31 +519,6 @@ private theorem eval_run_eq_of_probQueryBounded_one {ιE : Type} {E : ιE → Ty
         erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_bind,
           Machine.runFrom_query]
         simp only [Machine.closeEval_bind, PMF.map_bind]
-        have hsat : ∀ a, ProbOracleComp.QueriesSatisfy (fun _ => False) (cont a) := fun a =>
-          (hcont a).of_le fun q => by cases q <;> simp
-        have hro : ∀ (M' : Machine OracleSpec.empty E) (s' : M'.State) (a : E qE),
-            (Machine.closeEval (M'.runFrom (cont a) s')).map Prod.fst =
-              OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
-                (fun q => (Machine.closeEval ((M'.handle q).run s')).map Prod.fst))
-                (cont a) := fun M' s' a => by
-          rw [Machine.closeEval_runFrom, ProbOracleComp.runWith_eq_run_interpret]
-          have hinterp :
-              OracleComp.interpret
-                (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) fun q t =>
-                  Machine.closeEval ((M'.handle q).run t))
-                (cont a) =
-              OracleComp.interpret
-                (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-                  (fun q state => PMF.map (fun x => (x, state))
-                    ((Machine.closeEval ((M'.handle q).run s')).map Prod.fst)))
-                (cont a) :=
-            OracleComp.QueriesSatisfy.interpret_congr (hsat a) fun q hq => by
-              cases q with
-              | inl _ => rfl
-              | inr _ => exact False.elim hq
-          rw [hinterp, ← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_readOnly,
-            PMF.map_comp, Function.comp_def]
-          exact PMF.map_id _
         have hf : ∀ (M : Machine OracleSpec.empty E) (s₀ : M.State),
             ((Machine.closeEval ((M.handle qE).run s₀)).bind fun y =>
               (Machine.closeEval (M.runFrom (cont y.1) y.2)).map Prod.fst) =
@@ -552,10 +526,8 @@ private theorem eval_run_eq_of_probQueryBounded_one {ιE : Type} {E : ιE → Ty
               (Machine.closeEval (M₁.runFrom (cont r) s₁₀)).map Prod.fst := fun M s₀ => by
           rw [PMF.bind_map]
           congr 1 with y : 1
-          rw [Function.comp_apply, hro M y.2 y.1, hro M₁ s₁₀ y.1,
-            OracleComp.evalWith_eq_interpret, OracleComp.evalWith_eq_interpret]
-          exact OracleComp.QueriesSatisfy.interpret_congr (hsat y.1) fun q hq => by
-            cases q <;> simp_all
+          rw [Function.comp_apply, Machine.closeEval_runFrom, Machine.closeEval_runFrom]
+          exact ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero _ _ (hcont y.1) y.2 s₁₀
         rw [hf M₁ s₁₀, hf M₂ s₂₀, h1 qE]
   rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval, hi₁, hi₂]
   simpa only [ProbComp.eval_pure, PMF.pure_bind] using hrun hp le_rfl

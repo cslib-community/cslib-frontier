@@ -12,7 +12,7 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete UC Global-RO Checks
 
-Non-vacuous executable and finite-security checks for
+Non-vacuous concrete finite-security checks for
 `CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete`:
 * exact `1 / 8` cache-miss probability mass (`gRO_closeEval_handle_miss_apply`), `0`-cost
   multi-query cached runs (`gRO_runFrom_isCostBounded_of_cached`), and tight composed `GlobalExec`
@@ -173,7 +173,7 @@ private def oneQueryOracleProg : ProbOracleComp (netSpec (List Bool) (List Bool)
   let v ← ProbOracleComp.query (spec := netSpec (List Bool) (List Bool)) [coin.val == 0]
   return !v.isEmpty
 
-private theorem sharpness_one_vs_two_queries_and_local_realization :
+private theorem sharpness_one_vs_two_queries :
     gAdvantage (gRO linearOutLen) gROReaderProto (indepROFunc linearOutLen).toGlobalProtocol
         (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _) ∅ oneQueryGlobalEnv 2 [] = 0 ∧
       gAdvantage (gRO linearOutLen) gROReaderProto (indepROFunc linearOutLen).toGlobalProtocol
