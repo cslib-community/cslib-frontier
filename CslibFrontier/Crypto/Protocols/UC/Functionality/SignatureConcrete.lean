@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -235,6 +237,7 @@ theorem exec_fsigMonitor_false_eq {AdvQ AdvR : Type}
     (fun _ _ _ => rfl) fun _ _ => rfl
   have hrF := fsig.corruptRouter_handle_inr_run_pure κ C (onIn := fsigOnInput)
     (onBack := fsigOnBackdoor) (fun _ _ _ => rfl) fun _ _ => rfl
+  dsimp only [IdealFunctionality.State, fsigMonitor, fsig] at hrM hrF
   have hin : ∀ i x, (SigMonitorState.input i x s₀).1 = (fsigOnInput i x s₀.sig).1 ∧
       (SigMonitorState.input i x s₀).2.sig = (fsigOnInput i x s₀.sig).2 := fun i x => by
     fin_cases i <;> cases x <;> dsimp only [SigMonitorState.input] <;>
@@ -254,12 +257,14 @@ theorem exec_fsigMonitor_false_eq {AdvQ AdvR : Type}
     · simp [hi]
     · simp [hi, hin i x]
   · refine step _ _ _ _ (hrM (.inl (i, x)) s₀) (hrF (.inl (i, x)) s₀.sig) ?_
-    erw [routedPure_inl, routedPure_inl]
+    change SigMonitorState at s₀
+    rw [routedPure_inl, routedPure_inl]
     by_cases hi : i ∈ C
     · simp [hi, hin i x]
     · simp [hi]
   · refine step _ _ _ _ (hrM (.inr qb) s₀) (hrF (.inr qb) s₀.sig) ?_
-    erw [routedPure_inr, routedPure_inr]
+    change SigMonitorState at s₀
+    rw [routedPure_inr, routedPure_inr]
     simp [hb qb]
 
 /-! ### Invariant lifting and unconditional zero-error bounds -/
@@ -318,28 +323,19 @@ private theorem pollVerify_flags_false {checkSigner : Bool} {s : SigMonitorState
     (s.incomplete || (!b && (s.sig.vk == some pk) &&
       hasSignedPair s.sig.signedPairs msg sig)) = false := by
   refine ⟨fun hc1 => ?_, ?_, ?_⟩
-  · rw [hs.forged hc1, Bool.false_or]
-    cases hb : b
-    · rfl
-    · by_cases hvk : s.sig.vk = some pk
-      · obtain ⟨sig', hmem⟩ : ∃ sig', (sig', msg) ∈ s.sig.signedPairs := (hb ▸ hSet).elim
-          (fun h => ⟨sig, h.2.2⟩) (fun h => hs.sig.accepted pk msg sig (hs.corrupt hc1) hvk h)
-        simpa [hb, hvk, hasSignedMsg] using ⟨sig', hmem⟩
-      · simp [hvk]
+  · cases hb : b <;> by_cases hvk : s.sig.vk = some pk <;> simp [hs.forged hc1, hvk]
+    obtain ⟨sig', hmem⟩ : ∃ sig', (sig', msg) ∈ s.sig.signedPairs := (hb ▸ hSet).elim
+      (fun h => ⟨sig, h.2.2⟩) (fun h => hs.sig.accepted pk msg sig (hs.corrupt hc1) hvk h)
+    simpa [hasSignedMsg] using ⟨sig', hmem⟩
   · rw [hs.inconsistent, Bool.false_or, Bool.eq_false_iff, ne_eq, List.any_eq_true]
     rintro ⟨⟨pk₀, msg₀, sig₀, b₀⟩, hm, hp⟩
     simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hp
     rcases hp with ⟨⟨⟨rfl, rfl⟩, rfl⟩, hne⟩
     exact hne ((hs.sig.verdict_of_settled (hs.seen hm) true).symm.trans
       (hs.sig.verdict_of_settled hSet true))
-  · rw [hs.incomplete, Bool.false_or]
-    cases hb : b
-    · by_cases hvk : s.sig.vk = some pk
-      · have hnot : (sig, msg) ∉ s.sig.signedPairs :=
-          (hb ▸ hSet).elim (fun h => nomatch h.1) (fun h => hs.sig.rejected pk msg sig hvk h)
-        simpa [hasSignedPair, hvk, Bool.eq_false_iff] using hnot
-      · simp [hvk]
-    · rfl
+  · cases hb : b <;> by_cases hvk : s.sig.vk = some pk <;> simp [hs.incomplete, hvk]
+    simpa [hasSignedPair, Bool.eq_false_iff] using
+      (hb ▸ hSet).elim (fun h => nomatch h.1) (fun h => hs.sig.rejected pk msg sig hvk h)
 
 private theorem sigMonitorInv_onInput_pollVerify {checkSigner : Bool} {s : SigMonitorState}
     (hs : SigMonitorInv checkSigner s) :
@@ -350,14 +346,14 @@ private theorem sigMonitorInv_onInput_pollVerify {checkSigner : Bool} {s : SigMo
   | none => exact hk
   | some b =>
     cases hl : s.lastVerify with
-    | none => rw [hl] at hk; exact hk
+    | none => simpa [hl] using hk
     | some req =>
       rcases req with ⟨pk, msg, sig⟩
       obtain ⟨hf', hi', hc'⟩ := pollVerify_flags_false hs (hs.last hl hv)
       refine ⟨hs.sig.onInput 1 _, hs.corrupt, fun _ _ _ _ hL hV =>
         hs.last (hl.trans (by simpa using hL)) hV, fun _ _ _ _ hm => ?_, hf', hi', hc'⟩
-      rcases List.mem_cons.1 hm with heq | hold
-      · obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj heq; exact hs.last hl hv
+      rcases List.mem_cons.1 hm with ⟨rfl, rfl, rfl, rfl⟩ | hold
+      · exact hs.last hl hv
       · exact hs.seen hold
 
 private theorem sigMonitorInv_onInput {checkSigner : Bool} (i : Fin 2) (x : SigInput)
@@ -386,22 +382,23 @@ private theorem sigMonitorInv_onInput {checkSigner : Bool} (i : Fin 2) (x : SigI
 private theorem sigMonitorInv_onBackdoor {checkSigner : Bool} (q : SigBackQ)
     {s : SigMonitorState} (hs : SigMonitorInv checkSigner s) :
     SigMonitorInv checkSigner (SigMonitorState.backdoor false q s).2 := by
+  have hcor : checkSigner = true → (fsigOnBackdoor q s.sig).2.signerCorrupt = false := fun hc1 =>
+    (fsigOnBackdoor_signerCorrupt q s.sig).trans (hs.corrupt hc1)
   cases q with
   | deliverVerify ok =>
     cases hp : s.sig.pendingVerify with
     | none => simpa [SigMonitorState.backdoor, fsigOnBackdoor, hp] using hs
     | some req =>
       rcases req with ⟨pk', msg', sig'⟩
-      refine ⟨hs.sig.onBackdoor _, fun hc1 => (fsigOnBackdoor_signerCorrupt _ s.sig).trans
-        (hs.corrupt hc1), fun pk msg sig b hL hV => ?_, fun _ _ _ _ hm =>
-        hs.sig.settled_onBackdoor (hs.seen hm) _, hs.forged, hs.inconsistent, hs.incomplete⟩
+      refine ⟨hs.sig.onBackdoor _, hcor, fun pk msg sig b hL hV => ?_,
+        fun _ _ _ _ hm => hs.sig.settled_onBackdoor (hs.seen hm) _,
+        hs.forged, hs.inconsistent, hs.incomplete⟩
       simp only [SigMonitorState.backdoor, Option.some.injEq, Prod.mk.injEq,
         fsigOnBackdoor, hp] at hL hV
       rcases hL with ⟨rfl, rfl, rfl⟩
-      subst hV; exact SigState.settled_deliverVerify hp ok
+      exact hV ▸ SigState.settled_deliverVerify hp ok
   | pollKeyGen | deliverKeyGen _ | pollSign | deliverSign _ | pollVerify =>
-    exact sigMonitorInv_keep hs (hs.sig.onBackdoor _)
-      (fun hc1 => (fsigOnBackdoor_signerCorrupt _ s.sig).trans (hs.corrupt hc1))
+    exact sigMonitorInv_keep hs (hs.sig.onBackdoor _) hcor
       (fsigOnBackdoor_verifyOut _ (fun _ h => by cases h) s.sig)
       fun _ _ _ _ hm => hs.sig.settled_onBackdoor hm _
 
@@ -413,21 +410,26 @@ private theorem sigMonitorInv_execMachine {AdvQ AdvR : Type} (ev : SigSecurityEv
     b = false := by
   dsimp only [sigEventGame] at hb
   supp_cases hb with ⟨st₀, hst₀, ⟨out, ⟨stA₁, s₁⟩⟩, hrun, rfl⟩
-  have hP₀ := (mem_support_execMachine_init hst₀).2
-  dsimp only [IdealFunctionality.toProtocol, fsigMonitor] at hP₀
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP₀
-  have hInitInv : SigMonitorInv (decide (ev = .forgery)) st₀.2 := ⟨hP₀ ▸ SigState.inv_init _,
-    fun hcs => by rw [hP₀]; simp [hev (of_decide_eq_true hcs)], fun _ _ _ _ h => by simp [hP₀] at h,
-    fun _ _ _ _ h => by simp [hP₀] at h, fun _ => by simp [hP₀], by simp [hP₀], by simp [hP₀]⟩
+  have hP₀ : st₀.2 = { sig := { signerCorrupt := decide ((0 : Fin 2) ∈ C) } } := by
+    have hmem := (mem_support_execMachine_init hst₀).2
+    simp only [corruptRouter, IdealFunctionality.toProtocol, fsigMonitor,
+      ProbComp.eval_pure, PMF.support_pure] at hmem
+    exact Set.mem_singleton_iff.mp hmem
+  have hInitInv : SigMonitorInv (decide (ev = .forgery)) st₀.2 := by
+    rw [hP₀]
+    exact ⟨SigState.inv_init _, fun hcs => by simp [hev (of_decide_eq_true hcs)],
+      by simp, by simp, by simp, rfl, rfl⟩
   have hFinInv : SigMonitorInv (decide (ev = .forgery)) s₁ := by
     refine execMachine_invariant_of_mem_support_runFrom (fsigMonitor false).toProtocol A κ C
       (fun a b => SigMonitorInv _ a → SigMonitorInv _ b) (fun _ h => h)
       (fun hab hbc h => hbc (hab h)) (fun q₀ s₀ r hr => ?_) (Z κ z) st₀ hrun hInitInv
-    rcases q₀ with ⟨i, x⟩ | q₀ <;> dsimp only [IdealFunctionality.toProtocol, fsigMonitor,
-        StateT.run, ProbOracleComp.sample_pure] at hr <;>
-      rw [Machine.closeEval_pure] at hr <;> erw [PMF.mem_support_pure_iff] at hr <;> subst hr
-    · exact fun h => sigMonitorInv_onInput i x h
-    · exact fun h => sigMonitorInv_onBackdoor q₀ h
+    rcases q₀ with ⟨i, x⟩ | q₀ <;>
+      dsimp only [IdealFunctionality.toProtocol, fsigMonitor, StateT.run,
+        ProbOracleComp.sample_pure] at hr
+    · rw [Machine.closeEval_pure] at hr
+      exact fun h => (PMF.mem_support_pure_iff _ _).mp hr ▸ sigMonitorInv_onInput i x h
+    · rw [Machine.closeEval_pure] at hr
+      exact fun h => (PMF.mem_support_pure_iff _ _).mp hr ▸ sigMonitorInv_onBackdoor q₀ h
   cases ev <;>
     first | exact hFinInv.forged rfl | exact hFinInv.inconsistent | exact hFinInv.incomplete
 
@@ -453,8 +455,8 @@ theorem fsig_unforgeable_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (z : List Bool)
     (Within : ℕ → Resource → Environment 2 SigInput SigOutput AdvQ AdvR → Prop) :
     Game.SuccWithin (sigEventGame false .forgery A C z) Within (fun _ _ => 0) :=
-  fun κ _ Z _ => by
-    simp [sigEventGame_eq_pure_false .forgery A (fun _ => h0) z Z κ, Game.succProbability]
+  fun κ _ Z _ => (Game.succProbability_eq_zero_iff.mpr
+    (sigEventGame_eq_pure_false .forgery A (fun _ => h0) z Z κ)).le
 
 /-- **Concrete `0`-error verdict consistency of `fsig`.** For every adversary `A`, corruption set
 `C`, environment `Z`, and resource predicate `Within`, two `pollVerify` observations on the same
@@ -464,9 +466,8 @@ theorem fsig_consistent_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (C : Finset (Fin 2)) (z : List Bool)
     (Within : ℕ → Resource → Environment 2 SigInput SigOutput AdvQ AdvR → Prop) :
     Game.SuccWithin (sigEventGame false .inconsistency A C z) Within (fun _ _ => 0) :=
-  fun κ _ Z _ => by
-    simp [sigEventGame_eq_pure_false .inconsistency A (fun h => by cases h) z Z κ,
-      Game.succProbability]
+  fun κ _ Z _ => (Game.succProbability_eq_zero_iff.mpr
+    (sigEventGame_eq_pure_false .inconsistency A (fun h => by cases h) z Z κ)).le
 
 /-- **Concrete `0`-error completeness of `fsig`.** For every adversary `A`, corruption set `C`,
 environment `Z`, and resource predicate `Within`, verifier `1` never rejects a delivered signature
@@ -476,16 +477,15 @@ theorem fsig_complete_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (C : Finset (Fin 2)) (z : List Bool)
     (Within : ℕ → Resource → Environment 2 SigInput SigOutput AdvQ AdvR → Prop) :
     Game.SuccWithin (sigEventGame false .incompleteness A C z) Within (fun _ _ => 0) :=
-  fun κ _ Z _ => by
-    simp [sigEventGame_eq_pure_false .incompleteness A (fun h => by cases h) z Z κ,
-      Game.succProbability]
+  fun κ _ Z _ => (Game.succProbability_eq_zero_iff.mpr
+    (sigEventGame_eq_pure_false .incompleteness A (fun h => by cases h) z Z κ)).le
 
 /-! ### Sharpness: omitting unforgeability (`acceptAll = true`, `sigForgeAttack`) -/
 
 /-- Five-query environment against `fsigMonitor true` at `C = ∅`: triggers `keyGen`, delivers
 `[false]` on the backdoor, submits `.verify [false] [true] []`, delivers verdict `true`, and
 polls `pollVerify`. -/
-def sigForgeAttack :
+@[expose] def sigForgeAttack :
     Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
       (RoutedNetR SigOutput SigBackR) :=
   fun _ _ => do
@@ -547,13 +547,10 @@ theorem sigEventGame_dummyAdversary (acceptAll : Bool) (ev : SigSecurityEvent)
             ((corruptRouter C ((fsigMonitor acceptAll).toProtocol κ C)).handle
               (.inr q')).run s₂' := by
         rw [execMachine_handle_inr]
-        change _ <$> (corruptRouter C ((fsigMonitor acceptAll).toProtocol κ C)).runFrom
-            (Machine.liftRightProgram (partySpec 2 SigInput SigOutput)
-              ((fun a => (a, s₁'.1)) <$> ProbOracleComp.query q')) s₁'.2 = _
-        erw [Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
-          Machine.runFrom_query, Functor.map_map, hR]
+        uc_norm [dummyAdversary, Machine.id, liftNet, StateT.lift, hR]
+        rw [bind_pure_comp]
         rfl
-      erw [hhand, bind_map_left]
+      uc_norm [hhand]
       exact bind_congr fun (p : RoutedNetR SigOutput SigBackR × SigMonitorState) =>
         hk p.1 (s₁'.1, p.2) p.2 rfl
   change ((ProbComp.eval M₁.init).bind fun st =>
@@ -569,35 +566,11 @@ probability `1`. -/
 theorem succProbability_sigForgeAttack_acceptAll (κ : ℕ) (z : List Bool) :
     Game.succProbability
       (sigEventGame true .forgery (dummyAdversary 2 _ _) ∅ z sigForgeAttack κ) = 1 := by
-  let F := fsigMonitor true
-  have step : ∀ {α : Type} {q} {s : SigMonitorState}
-      {v : protocolSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
-        (RoutedNetR SigOutput SigBackR) q × SigMonitorState}
-      (h : ((corruptRouter (∅ : Finset (Fin 2)) (F.toProtocol κ ∅)).handle q).run s = pure v)
-      (cont : protocolSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
-        (RoutedNetR SigOutput SigBackR) q → ProbOracleComp _ α),
-      Machine.closeEval ((corruptRouter ∅ (F.toProtocol κ ∅)).runFrom
-        (ProbOracleComp.query q >>= cont) s) =
-        Machine.closeEval ((corruptRouter ∅ (F.toProtocol κ ∅)).runFrom (cont v.1) v.2) :=
-    fun h cont => Machine.closeEval_runFrom_query_pure _ _ _ _ _ cont (congrArg Machine.closeEval h)
-  have hl := F.corruptRouter_handle_inl_run_pure κ (∅ : Finset (Fin 2))
-    (onIn := SigMonitorState.input) fun _ _ _ => rfl
-  have hr := F.corruptRouter_handle_inr_run_pure κ (∅ : Finset (Fin 2))
-    (onIn := SigMonitorState.input) (onBack := SigMonitorState.backdoor true)
-    (fun _ _ _ => rfl) (fun _ _ => rfl)
-  have hgame : sigEventGame true .forgery (dummyAdversary 2 _ _) ∅ z sigForgeAttack κ =
-      PMF.pure true := by
-    rw [sigEventGame_dummyAdversary]
-    dsimp only [sigForgeAttack]
-    erw [step (hl 0 .keyGen _) _,
-      step (hr (.inr (.deliverKeyGen [false])) _) _,
-      step (hl 1 (.verify [false] [true] []) _) _,
-      step (hr (.inr (.deliverVerify true)) _) _,
-      step (hl 1 .pollVerify _) _,
-      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-    simp [F, fsigMonitor, SigMonitorState.input, SigMonitorState.backdoor, SigMonitorState.event,
-      fsigOnInput, SigSlots.onInput, SigSlots.onSigner, SigSlots.onVerifier,
-      fsigOnBackdoor, SigState.acceptsKey, hasAcceptedPk, hasSignedMsg, routedPure_inr]
-  simp [hgame, Game.succProbability]
+  rw [Game.succProbability_eq_one_iff, sigEventGame_dummyAdversary]
+  uc_norm [sigForgeAttack, queryParty, queryAdv, corruptRouter, routeNet,
+    IdealFunctionality.toProtocol, fsigMonitor, SigMonitorState.input, SigMonitorState.backdoor,
+    SigMonitorState.event, fsigOnInput, SigSlots.onInput, SigSlots.onSigner, SigSlots.onVerifier,
+    fsigOnBackdoor, SigState.acceptsKey, hasAcceptedPk, hasSignedMsg, Finset.notMem_empty,
+    ↓reduceIte, StateT.run]
 
 end Cslib.Crypto.Protocols.UC
