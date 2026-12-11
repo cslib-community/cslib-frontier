@@ -9054,6 +9054,7 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Effect
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Concrete
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
 public import CslibFrontier.Logics.Propositional.Frege.Counting
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
