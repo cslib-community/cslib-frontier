@@ -2678,7 +2678,6 @@ public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Comp
 public import CslibFrontier.Foundations.Data.MvPolynomial.Bihomogeneous
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.One9992
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initialization
 public import CslibFrontier.Foundations.Data.Code.MacWilliams
 public import CslibFrontier.Crypto.Protocols.ProxySignature.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.CertifiedSources
@@ -3476,7 +3475,6 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshRigidity
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Spec
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Ports
 public import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
 public import CslibFrontier.GameTheory.Evolutionary.CliqueHardness

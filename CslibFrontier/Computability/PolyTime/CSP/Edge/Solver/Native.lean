@@ -8,16 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Storage
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Step
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initialization
-import CslibFrontier.Computability.PolyTime.CSP.Vars
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
 /-!
 # Native polynomial-time complete explicit-table edge solver
@@ -35,22 +28,13 @@ namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 
-/-- Complete internal guard for one improvement input, including its actual buffer width. -/
-@[expose] def inputGuard (input : EdgeForest.Input) : Bool :=
-  checkModel input.body && EdgeAugmenting.valid input.body input.labels &&
-    decide (input.labels.length = (CSP.occurrences input.body).length)
-
-/-- Total guarded one-improvement program. Every row/model/width check is internal. -/
-@[expose] def safeImprove (input : EdgeForest.Input) : Option (List Bool) :=
-  if inputGuard input then improve input else none
-
 /-- The internal guard supplies the actual model and valid exact-width occurrence labeling. -/
 theorem inputGuard_spec (input : EdgeForest.Input) (h : inputGuard input = true) :
     EdgeInstance input.body ∧ EdgeInstance.EvenConstraints Table.sem input.body ∧
       ValidLabeling Table.sem (EdgeAugmenting.labeling input.body input.labels) ∧
         input.labels.length = (incidenceList input.body).length := by
   simp only [inputGuard, Bool.and_eq_true, decide_eq_true_eq, EdgeAugmenting.valid_eq,
-    occurrences_eq_map_incidenceList, List.length_map] at h
+    EdgeAugmenting.length_occurrences] at h
   obtain ⟨hm1, hm2⟩ := checkModel_sound input.body h.1.1
   exact ⟨hm1, hm2, h.1.2, h.2⟩
 
@@ -72,7 +56,7 @@ theorem safeImprove_buffer (F : CSP Table ℕ) (f : OccurrenceLabeling F Bool)
     safeImprove ⟨F, buffer f⟩ = improve ⟨F, buffer f⟩ := by
   have hm : checkModel F = true := checkModel_eq_true F |>.mpr ⟨hF, hM⟩
   simp [safeImprove, inputGuard, hm, EdgeAugmenting.valid_eq,
-    hf, buffer, EdgeAugmenting.labeling_map, occurrences_eq_map_incidenceList]
+    hf, buffer, EdgeAugmenting.labeling_map, EdgeAugmenting.length_occurrences]
 
 /-- The full stack-storage budget is itself native polynomial-time in unary on every raw CSP.
 Its computation scans actual lists and complete encoded names, never an interval of labels. -/

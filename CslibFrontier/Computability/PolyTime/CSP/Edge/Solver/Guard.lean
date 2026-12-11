@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Buffer
 public import CslibFrontier.Foundations.Data.BitString.ListParity
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Size
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 
 /-!
 # Explicit-table edge-model checks
