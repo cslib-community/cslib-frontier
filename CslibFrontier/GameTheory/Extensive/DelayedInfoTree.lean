@@ -342,16 +342,16 @@ private theorem concatMoves_snoc {d r : ℕ} (hist : Fin d → Bool) (rem : Fin 
   · by_cases hk : k.val < d
     · simp only [hk1, hk, ↓reduceDIte]
       exact snocBool_lt hist (rem 0) ⟨k.val, hk1⟩ hk
-    · have hkd : (⟨k.val, hk1⟩ : Fin (d + 1)).val = d := by omega
+    · have hkd : (⟨k.val, hk1⟩ : Fin (d + 1)).val = d := by dsimp only; omega
       simp only [hk1, hk, ↓reduceDIte]
       rw [snocBool_eq_of_eq hist (rem 0) hkd]
       congr 1
-      exact Fin.ext (by simp only [Fin.val_zero]; omega)
+      exact Fin.ext (by simp only [Fin.val_zero]; dsimp only; omega)
   · have hk : ¬ k.val < d := by omega
     simp only [hk1, hk, ↓reduceDIte]
     dsimp only [Fin.tail]
     congr 1
-    exact Fin.ext (by simp only [Fin.val_succ]; omega)
+    exact Fin.ext (by simp only [Fin.val_succ]; dsimp only; omega)
 
 private def terminalEquivOfEq {L : ℕ}
     {T₁ T₂ : ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)}
