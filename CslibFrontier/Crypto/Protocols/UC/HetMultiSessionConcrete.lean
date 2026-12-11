@@ -10,15 +10,15 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.HetMultiSession
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.IID
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Security and Sharpness Bounds for Heterogeneous Multi-Session UC
 
 This module is **original library infrastructure** complementing
-`CslibFrontier.Crypto.Protocols.UC.HetMultiSession` (with distinct heterogeneous focus from
-uniform `Game.IndistinguishableWithin` composition):
+`CslibFrontier.Crypto.Protocols.UC.HetMultiSession` and
+`CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete`:
 
 1. **Pointwise natural and per-session polynomial call-budget bounds**: pointwise-at-`(κ, C)`
    `Machine.IsBounded` / `OracleComp.IsQueryBounded` budgets for `hetSessionRouter`,
@@ -537,29 +537,15 @@ private theorem runFrom_corruptRouter_hetSharpReal_false {n m : ℕ}
     (fun _ => false) (fun q _ => ?_) prog sId
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | _⟩
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure]
-      erw [map_pure]
-      rfl
-    · simp only [corruptRouter_handle_inl_of_notMem C _ hi, hetSharpReal, hetSharpIdeal,
+    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
+    · uc_norm [corruptRouter_handle_inl_of_notMem C _ hi, hetSharpReal, hetSharpIdeal,
         IdealFunctionality.toProtocol]
-      erw [map_pure]
-      rfl
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hi, hetSharpReal, hetSharpIdeal,
+    · uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi, hetSharpReal, hetSharpIdeal,
         IdealFunctionality.toProtocol]
-      erw [StateT.run_map]
-      erw [StateT.run_map]
-      dsimp only [StateT.run]
-      erw [ProbOracleComp.sample_pure, Functor.map_map, map_pure]
-    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
-      erw [map_pure]
-      rfl
-  · simp only [corruptRouter_handle_inr_inr, hetSharpReal, hetSharpIdeal,
+    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+  · uc_norm [corruptRouter_handle_inr_inr, hetSharpReal, hetSharpIdeal,
       IdealFunctionality.toProtocol]
-    erw [StateT.run_map]
-    erw [StateT.run_map]
-    dsimp only [StateT.run]
-    erw [ProbOracleComp.sample_pure, Functor.map_map, map_pure]
 
 private theorem eval_close_corruptRouter_hetSharpReal_false {n m : ℕ}
     (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (j : Fin m) (κ : ℕ) (C : Finset (Fin n))
@@ -570,9 +556,7 @@ private theorem eval_close_corruptRouter_hetSharpReal_false {n m : ℕ}
       (Prod.fst <$> (corruptRouter C (hetSharpReal n w D hD j κ C)).runFrom prog false)).eval =
       (Machine.closeProgram (Prod.fst <$>
         (corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).runFrom prog sId)).eval := by
-  rw [runFrom_corruptRouter_hetSharpReal_false w D hD j κ C prog sId]
-  erw [Functor.map_map]
-  rfl
+  uc_norm [runFrom_corruptRouter_hetSharpReal_false w D hD j κ C prog sId]
 
 private theorem eval_exec_hetSharpReal_split {n m : ℕ}
     (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (j : Fin m) (C : Finset (Fin n))
@@ -727,7 +711,7 @@ private theorem eval_absorb_hetSharpOuter {m n : ℕ} (C : Finset (Fin n)) {i₀
             ProbOracleComp (hetMultiPartySpec m n (fun j => Fin (j + 1))
               (fun j => Fin (j + 2))) _) =
           pure (some a, ()) := fun a => by
-      dsimp only [liftHetMultiParty]; erw [OracleComp.interpret_pure]
+      uc_norm [liftHetMultiParty, OracleComp.interpret_pure]
     simp_rw [hpure]
     exact bind_pure_comp (fun b => (some b, ())) _
   dsimp only [absorbHetMultiHybrid, pkgAbsorbHetMultiHybrid, Machine.link, hetSharpEnv, queryParty]
@@ -737,18 +721,7 @@ private theorem eval_absorb_hetSharpOuter {m n : ℕ} (C : Finset (Fin n)) {i₀
         (NR := fun j => RoutedNetR (Fin (j + 2)) (NR j))
         (hetReplyPkg m (fun j => Fin (j + 2)) NR).inj
         (hetSharpOuter m n κ C))).init = pure () := rfl
-  erw [hinit, ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    hwrap, bind_map_left, map_bind]
-  have hcont : (fun b : Bool =>
-      Prod.fst <$> (routeCorrupt C (pkgMultiHybridWrap
-        (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (NQ j))
-        (NR := fun j => RoutedNetR (Fin (j + 2)) (NR j))
-        (hetReplyPkg m (fun j => Fin (j + 2)) NR).inj
-        (hetSharpOuter m n κ C))).runFrom (pure ((some b).getD false)) ()) = pure := by
-    funext b
-    erw [Machine.runFrom_pure, map_pure]
-    rfl
-  erw [hcont, bind_pure]
+  uc_norm [hinit, hwrap, Option.getD_some]
 
 private theorem runFrom_hetSessionRouter_queryAnySharp_ideal {m n : ℕ} (C : Finset (Fin n))
     {i₀ : Fin n} (hi₀ : i₀ ∉ C) (κ : ℕ) (s : (hetSessionRouter C
@@ -760,24 +733,39 @@ private theorem runFrom_hetSessionRouter_queryAnySharp_ideal {m n : ℕ} (C : Fi
   | k + 1, hk => by
     dsimp only [queryAnySharp]
     rw [liftHetMultiParty_bind]
-    erw [liftHetMultiParty_query_inr, Machine.runFrom_bind, Machine.runFrom_query]
+    have hq :
+        liftHetMultiParty (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
+          (NR := fun j => RoutedNetR (Fin (j + 2)) Unit)
+          (ProbOracleComp.query
+            (spec := hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)))
+            ⟨⟨k, hk⟩, i₀, 0⟩) =
+          ProbOracleComp.query
+            (spec := hetSessionSpec n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))
+              (fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
+              (fun j => RoutedNetR (Fin (j + 2)) Unit))
+            ⟨⟨k, hk⟩, Sum.inl (i₀, 0)⟩ :=
+      liftHetMultiParty_query_inr _
+    rw [hq]
     have hstep :
         ((hetSessionRouter C (fun j : Fin m => (hetSharpIdeal n j).toProtocol κ C)).handle
           ⟨⟨k, hk⟩, Sum.inl (i₀, 0)⟩).run s = pure (some 0, s) := by
-      dsimp only [hetSessionRouter]
-      erw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
-      dsimp only [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run]
-      erw [ProbOracleComp.sample_pure, map_pure, Function.update_eq_self]
-    erw [hstep, pure_bind]
-    dsimp only
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind,
-      runFrom_hetSessionRouter_queryAnySharp_ideal C hi₀ κ s k (Nat.le_of_lt hk), pure_bind]
+      let s' : (SSP.parFinDep fun j : Fin m =>
+          corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).State := s
+      change ((SSP.parFinDep fun j : Fin m =>
+          corruptRouter C ((hetSharpIdeal n j).toProtocol κ C)).handle
+          ⟨⟨k, hk⟩, Sum.inl (i₀, 0)⟩).run s' = pure (some 0, s')
+      rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
+      uc_norm [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run, Function.update_eq_self]
     have hne : ((some (0 : Fin (k + 2))).elim false (fun x => decide (x.val = 1))) = false := by
       simp
-    rw [hne]
-    simp only [Bool.false_or]
-    dsimp only [liftHetMultiParty]
-    erw [OracleComp.interpret_pure, Machine.runFrom_pure]
+    have hp : liftHetMultiParty (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
+        (NR := fun j => RoutedNetR (Fin (j + 2)) Unit)
+        (pure false : ProbOracleComp
+          (hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))) Bool) =
+        pure false := by
+      uc_norm [liftHetMultiParty, OracleComp.interpret_pure]
+    uc_norm [hstep, liftHetMultiParty_bind,
+      runFrom_hetSessionRouter_queryAnySharp_ideal C hi₀ κ s k (Nat.le_of_lt hk), hne, hp]
 
 private theorem runFrom_hetSessionRouter_queryAnySharp_real {m n : ℕ} (C : Finset (Fin n))
     {i₀ : Fin n} (hi₀ : i₀ ∉ C) (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (κ : ℕ)
@@ -787,51 +775,59 @@ private theorem runFrom_hetSessionRouter_queryAnySharp_real {m n : ℕ} (C : Fin
         (liftHetMultiParty (queryAnySharp i₀ k hk)) s =
         pure (anyFail s k, s)
   | 0, _ => by
-      dsimp only [queryAnySharp, liftHetMultiParty, anyFail]
-      erw [OracleComp.interpret_pure, Machine.runFrom_pure]
+      uc_norm [queryAnySharp, liftHetMultiParty, anyFail, OracleComp.interpret_pure]
   | k + 1, hk => by
     dsimp only [queryAnySharp]
     rw [liftHetMultiParty_bind]
-    erw [liftHetMultiParty_query_inr, Machine.runFrom_bind, Machine.runFrom_query]
+    have hq :
+        liftHetMultiParty (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
+          (NR := fun j => RoutedNetR (Fin (j + 2)) Unit)
+          (ProbOracleComp.query
+            (spec := hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)))
+            ⟨⟨k, hk⟩, i₀, 0⟩) =
+          ProbOracleComp.query
+            (spec := hetSessionSpec n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))
+              (fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
+              (fun j => RoutedNetR (Fin (j + 2)) Unit))
+            ⟨⟨k, hk⟩, Sum.inl (i₀, 0)⟩ :=
+      liftHetMultiParty_query_inr _
+    rw [hq]
     let sb : Fin m → Bool := s
     have hstep :
         ((hetSessionRouter C (fun j : Fin m => hetSharpReal n w D hD j κ C)).handle
           ⟨⟨k, hk⟩, Sum.inl (i₀, 0)⟩).run s =
           pure (some (cond (sb ⟨k, hk⟩) 1 0), s) := by
-      dsimp only [hetSessionRouter]
-      erw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
-      dsimp only [hetSharpReal, StateT.run]
-      erw [map_pure, Function.update_eq_self]
-      cases hb : s ⟨k, hk⟩
-      · simp [sb, hb]
-      · simp [sb, hb]
-    erw [hstep, pure_bind]
-    dsimp only
-    erw [liftHetMultiParty_bind, Machine.runFrom_bind,
-      runFrom_hetSessionRouter_queryAnySharp_real C hi₀ w D hD κ s k (Nat.le_of_lt hk), pure_bind]
-    dsimp only [anyFail]
-    simp only [Nat.lt_of_succ_le hk, ↓reduceDIte]
+      let s' : (SSP.parFinDep fun j : Fin m =>
+          corruptRouter C (hetSharpReal n w D hD j κ C)).State := s
+      change ((SSP.parFinDep fun j : Fin m =>
+          corruptRouter C (hetSharpReal n w D hD j κ C)).handle
+          ⟨⟨k, hk⟩, Sum.inl (i₀, 0)⟩).run s' = pure (some (cond (sb ⟨k, hk⟩) 1 0), s')
+      rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
+      uc_norm [hetSharpReal, StateT.run]
+      change pure (some (if sb ⟨k, hk⟩ = true then 1 else 0),
+          Function.update sb ⟨k, hk⟩ (sb ⟨k, hk⟩)) =
+        pure (some (cond (sb ⟨k, hk⟩) 1 0), sb)
+      rw [Function.update_eq_self]
+      cases sb ⟨k, hk⟩ <;> simp
+    have hp (b : Bool) : liftHetMultiParty
+        (NQ := fun j => RoutedNetQ n (Fin (j + 1)) (Fin (j + 1)))
+        (NR := fun j => RoutedNetR (Fin (j + 2)) Unit)
+        (pure b : ProbOracleComp
+          (hetMultiPartySpec m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2))) Bool) =
+        pure b := by
+      uc_norm [liftHetMultiParty, OracleComp.interpret_pure]
+    uc_norm [hstep, liftHetMultiParty_bind,
+      runFrom_hetSessionRouter_queryAnySharp_real C hi₀ w D hD κ s k (Nat.le_of_lt hk),
+      anyFail, Nat.lt_of_succ_le hk, ↓reduceDIte]
     cases hb : sb ⟨k, hk⟩
     · have h0 : ((some (0 : Fin (k + 2))).elim false (fun x => decide (x.val = 1))) = false := by
         simp
-      dsimp only [cond]
-      rw [h0]
-      simp only [Bool.false_or]
-      dsimp only [liftHetMultiParty]
-      erw [OracleComp.interpret_pure, Machine.runFrom_pure]
       have hsb : s ⟨k, hk⟩ = false := hb
-      rw [hsb]
-      rfl
+      uc_norm [h0, hp, hsb]
     · have h1 : ((some (1 : Fin (k + 2))).elim false (fun x => decide (x.val = 1))) = true := by
         simp [Nat.mod_eq_of_lt]
-      dsimp only [cond]
-      rw [h1]
-      simp only [Bool.true_or]
-      dsimp only [liftHetMultiParty]
-      erw [OracleComp.interpret_pure, Machine.runFrom_pure]
       have hsb : s ⟨k, hk⟩ = true := hb
-      rw [hsb]
-      rfl
+      uc_norm [h1, hp, hsb]
 
 private theorem eval_hetSharpOuter_ideal {m n : ℕ} (C : Finset (Fin n)) {i₀ : Fin n}
     (hi₀ : i₀ ∉ C) {AdvQ AdvR : Type}
@@ -866,12 +862,12 @@ private theorem eval_hetSharpOuter_real {m n : ℕ} (w : Fin m → ℕ) (D : ℕ
         (liftHetMultiParty (queryAnySharp i₀ m (le_refl m))) s =
         pure (anyFail s m, s) := fun s =>
     runFrom_hetSessionRouter_queryAnySharp_real C hi₀ w D hD κ s m (le_refl m)
-  have hinit :
-      (hetSessionRouter C fun j : Fin m => hetSharpReal n w D hD j κ C).init =
-        OracleComp.pi (fun j : Fin m => bernoulliFail (w j) D hD) := rfl
+  have hinit' :
+      (hetSessionRouter C fun j : Fin m => hetSharpReal n w D hD j κ C).init.eval =
+        PMF.piFin fun j : Fin m => (bernoulliFail (w j) D hD).eval :=
+    ProbComp.eval_pi_eq_piFin _
   simp only [hrun, map_pure, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-  erw [hinit, ProbComp.eval_pi_eq_piFin]
+    Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_pure, hinit']
   rfl
 
 private lemma Game.succProbability_eq_one_sub_failProbability (g : Game) :
@@ -1101,18 +1097,15 @@ private theorem eval_absorb_hetSharpSelectOuter {m n : ℕ} (hm : 0 < m) (C : Fi
     have hsmp : @liftHetMultiParty m n (fun j => Fin (j + 1)) (fun j => Fin (j + 2)) NQ' NR'
         (Fin (m - 1 + 1)) (ProbOracleComp.sample (ProbComp.unifFin (m - 1))) =
         ProbOracleComp.sample (ProbComp.unifFin (m - 1)) := by
-      rw [liftHetMultiParty]; erw [ProbOracleComp.interpret_sample,
-        ← OracleComp.substitute_eq_interpret]; rfl
+      uc_norm [liftHetMultiParty, ProbOracleComp.interpret_sample,
+        ← OracleComp.substitute_eq_interpret]
     rw [hsmp]
     refine congrArg (ProbOracleComp.sample (ProbComp.unifFin (m - 1)) >>= ·) (funext fun j => ?_)
-    erw [bind_pure_comp, liftHetMultiParty_map, liftHetMultiParty_query_inr]; rfl
+    uc_norm [bind_pure_comp, liftHetMultiParty_map, liftHetMultiParty_query_inr]
   have hinit : (routeCorrupt C (pkgMultiHybridWrap (NQ := NQ') (NR := NR')
       (hetReplyPkg m (fun j => Fin (j + 2)) NR).inj
       (hetSharpSelectOuter m n hm κ C))).init = pure () := rfl
-  erw [hinit, ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
-    hwrap, hl, bind_assoc, map_bind]
-  refine congrArg (ProbOracleComp.sample (ProbComp.unifFin (m - 1)) >>= ·) (funext fun j => ?_)
-  erw [map_bind, bind_map_left]
+  uc_norm [hinit, hwrap, hl]
 
 private theorem eval_hetSharpSelectOuter_ideal {m n : ℕ} (hm : 0 < m) (C : Finset (Fin n))
     {i₀ : Fin n} (hi₀ : i₀ ∉ C) {AdvQ AdvR : Type}
@@ -1131,9 +1124,7 @@ private theorem eval_hetSharpSelectOuter_ideal {m n : ℕ} (hm : 0 < m) (C : Fin
   drop_uniform with j
   rw [Machine.runFrom_map, Machine.runFrom_query, SSP.parFinDep_handle,
     corruptRouter_handle_inl_of_notMem C _ hi₀]
-  simp only [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure]
-  erw [map_pure]
-  simp [Machine.closeProgram_pure, ProbComp.eval_pure]
+  uc_norm [hetSharpIdeal, IdealFunctionality.toProtocol, StateT.run, Option.elim]
 
 private theorem eval_hetSharpSelectOuter_real_true {m n : ℕ} (hm : 0 < m)
     (w : Fin m → ℕ) (D : ℕ) (hD : 0 < D) (hw : ∀ j, w j ≤ D) (C : Finset (Fin n))
@@ -1156,13 +1147,26 @@ private theorem eval_hetSharpSelectOuter_real_true {m n : ℕ} (hm : 0 < m)
   let rd : R.State → Fin m → Bool := fun s => s
   have hstep : ∀ j s, R.runFrom (qj j) s = pure (rd s ⟨j.val, by omega⟩, s) := by
     intro j s
+    dsimp only [R, qj, rd]
     rw [Machine.runFrom_map, Machine.runFrom_query]
-    erw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
-    dsimp only [hetSharpReal, StateT.run]
-    erw [Functor.map_map, map_pure, Function.update_eq_self]
-    dsimp only [rd]
-    cases (s : Fin m → Bool) ⟨j.val, by omega⟩ <;>
-      erw [Prod.map_apply] <;> dsimp only [Option.elim, id_eq] <;> simp
+    let s' : (SSP.parFinDep fun j' : Fin m =>
+        corruptRouter C (hetSharpReal n w D hD j' κ C)).State := s
+    change Prod.map _ _root_.id <$>
+        ((SSP.parFinDep fun j' : Fin m =>
+          corruptRouter C (hetSharpReal n w D hD j' κ C)).handle
+          (Sigma.mk (⟨j.val, by omega⟩ : Fin m) (Sum.inl (i₀, 0)))).run s' =
+        pure (s' ⟨j.val, by omega⟩, s')
+    rw [SSP.parFinDep_handle, corruptRouter_handle_inl_of_notMem C _ hi₀]
+    uc_norm [hetSharpReal, StateT.run, Option.elim]
+    let s'' : Fin m → Bool := s
+    change pure (decide ((if s'' ⟨j.val, by omega⟩ = true
+          then (1 : Fin (j.val + 2)) else 0).val = 1),
+        Function.update s'' ⟨j.val, by omega⟩ (s'' ⟨j.val, by omega⟩)) =
+      pure (s'' ⟨j.val, by omega⟩, s'')
+    rw [Function.update_eq_self]
+    cases s'' ⟨j.val, by omega⟩
+    · simp
+    · simp [Nat.mod_eq_of_lt]
   have hev : (Machine.closeProgram (R.link
       (ProbOracleComp.sample (ProbComp.unifFin (m - 1)) >>= qj))).eval =
       ((ProbComp.unifFin (m - 1)).eval).bind fun j =>
@@ -1170,10 +1174,10 @@ private theorem eval_hetSharpSelectOuter_real_true {m n : ℕ} (hm : 0 < m)
     dsimp only [Machine.link]
     rw [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind]
     simp_rw [Machine.runFrom_bind, Machine.runFrom_sample, hstep]
-    simp only [map_bind, bind_map_left, Machine.closeProgram_bind, Machine.closeProgram_sample,
-      ProbComp.eval_bind, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
-    erw [show R.init = OracleComp.pi (fun j' : Fin m => bernoulliFail (w j') D hD) from rfl,
-      ProbComp.eval_pi_eq_piFin]
+    uc_norm [rd]
+    have hinit' : R.init.eval = PMF.piFin fun j' : Fin m => (bernoulliFail (w j') D hD).eval :=
+      ProbComp.eval_pi_eq_piFin _
+    rw [hinit']
     change (PMF.piFin fun j' => (bernoulliFail (w j') D hD).eval).bind (fun s : Fin m → Bool =>
       (ProbComp.unifFin (m - 1)).eval.bind fun j => PMF.pure (s ⟨j.val, by omega⟩)) = _
     rw [PMF.bind_comm]
