@@ -110,6 +110,15 @@ example : (encConfig (state 1)).length ≤ 1024 * (1 + 1) *
       Nat.card OutputSummary + 1) := by
   apply length_encConfig_le <;> decide
 
+-- `encConfig` preserves the exact encoded words of the former `Config.equivProd` tuple encoding.
+example {k : ℕ} {Q : Type} [Finite Q] (s : Config k Q) :
+    encConfig s =
+      encProd encNat (encProd encNat (encProd encNat (encProd encNat
+        (encProd (encFinite (Option Q)) (encProd (encPi encNat)
+          (encProd (encPi (encList encNat)) (encFinite OutputSummary)))))))
+        (s.inputLength, s.width, s.remaining, s.inputPos, s.control, s.heads, s.cells, s.track) :=
+  rfl
+
 /-! ## Access, input-length scanner, and bounds -/
 
 example : QueryMachine.InputLength.machine.run [] 1 = ⟨0, true⟩ := rfl
