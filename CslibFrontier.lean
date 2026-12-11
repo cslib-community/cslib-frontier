@@ -767,6 +767,7 @@ public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle
 public import CslibFrontier.Computability.Circuit.Formula.SpectralAdversaryFormula
 public import CslibFrontier.Computability.Complexity.ProofSystem.KrajicekPudlak
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW
 public import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanPacking
 public import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
@@ -13627,6 +13628,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.AxisTest
 public import CslibFrontier.Languages.SQL.Row
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW
 public import CslibFrontier.Foundations.BooleanAnalysis.Concentration
 public import CslibFrontier.Languages.Electrical.NetlistTolerance
 public import CslibFrontier.Foundations.NumberTheory.CornacchiaPellPowersHurwitzAndJacobiFourSquares
@@ -13684,6 +13686,7 @@ public import CslibFrontier.Computability.Circuit.OutputDistribution
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Certificates
 public import CslibFrontier.MachineLearning.Kernel.Generalization
 public import CslibFrontier.Computability.Complexity.Classes.P.Complement
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition
