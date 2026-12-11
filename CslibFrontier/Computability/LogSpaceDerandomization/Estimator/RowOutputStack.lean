@@ -1333,7 +1333,7 @@ theorem ordinal_scopeReplay (p : EstimatorParams) (rounds : ℕ)
 /-- Execute a score digit using the native row controller's meaning for its
 clamped coordinates and padded rank. Both frame multipliers are uniform across
 inputs and the row's meaning receives the projected arithmetic waiting stack. -/
-theorem system_entry_calls_of_meaning {ι : Type} :
+private theorem system_entry_calls_of_meaning {ι : Type} :
     ∃ C D : ℕ, ∀ (a : α) (X : P.Meaning a),
       (∀ p, X.Occurs p → ∀ k, X.kind p = some k → ∀ s, X.Inv s → ∃ t,
         (P.proc k).RunsTo p (fun q => X.value (X.step p q))
@@ -1384,6 +1384,102 @@ theorem system_entry_calls_of_meaning {ι : Type} :
     exact hc.weaken_budget (Nat.mul_le_mul_left D hbudget)
 
 end OrdinalSystem
+
+section ClampedRowEntry
+
+open Cslib.Catalytic Cslib.LogSpaceEstimation Cslib.SignedDigitStream
+
+variable {α : Type} {encA : α ↪ List Bool} (F : PairedTimeLayerFamily encA)
+  (m l K N b ηBits rounds : ℕ) (p : EstimatorParams) (widths : α → VertexWidths)
+  (hw : ComputableInSpace widths encA encVertexWidths fun a => Nat.log2 (encA a).length)
+  (hwidth : (fun a => (widths a).size) ≼ fun a => Nat.log2 (encA a).length)
+  (init : α → Context m)
+  (hinit : ComputableInSpace init encA encContext fun a => Nat.log2 (encA a).length)
+  (depth : ℕ) (hN : 0 < N) (hdepth : 20 + 8 * rounds ≤ depth)
+  (henv : ∀ a, (init a).ValidEnvironment) (hgroup : ∀ a, (init a).ValidGroup)
+  (hkind : ∀ a, ∀ r ∈ (init a).row, r.task.kind.depth rounds ≤ depth)
+  (read : (Invocation m K × ℕ × VertexMemory) × α →
+    ForwardTerminal.Reply K × ℕ × VertexMemory)
+  (hread : ComputableInSpace read (encPair (encReadRegisters m K) encA)
+    (encPair (ForwardTerminal.encReply K) encState)
+    fun x => (encReadRegisters m K x.1).length + Nat.log2 (encA x.2).length)
+  (readOperand : (Parameters m K × ℕ × VertexMemory) × α →
+    ForwardTerminal.Reply K × ℕ × VertexMemory)
+  (hoperand : ComputableInSpace readOperand (encPair (encOperandRegisters m K) encA)
+    (encPair (ForwardTerminal.encReply K) encState)
+    fun x => (encOperandRegisters m K x.1).length + Nat.log2 (encA x.2).length)
+  (rate : ℕ)
+  (start : α → Bool ⊕ TerminalFrame × Context m)
+  (hstart : ComputableInSpace start encA (SourceTour.encChildOrdinalCheck m)
+    fun a => (encA a).length.log2)
+  (cap : α → ℕ)
+  (hcap : ComputableInSpace cap encA encUnary fun a => (encA a).length.log2)
+
+local notation "P" =>
+  ForwardTerminal.system m l K N b ηBits rounds p encA F widths hw hwidth init hinit depth
+    hN hdepth henv hgroup hkind read hread
+local notation "base" => ContributionStack.system (P) l N rate readOperand hoperand
+
+/-- Run a numeric entry on the native clamped-row stack. The three operand
+values come from the projected clamped reads, whose lookahead adds 24 places
+to the expression's limit. The workspace bounds cover both the expression
+frames and the lower row calls. -/
+theorem system_entry_calls_of_clampedRow {ι : Type} (e : NumExpr RowOutputInput)
+    (rowContext : Parameters m K → Context m)
+    (hcontext : ComputableInSpace rowContext (ContributionStack.encParameters m K) encContext
+      fun x => (ContributionStack.encParameters m K x).length) :
+    let ord := OrdinalStack.sharedSystem (m := m) (walk := l) (K := K) (N := N)
+      start hstart (base) rowContext hcontext
+    let out := RowOutputStack.system (e := e) ord cap hcap
+    let count := NormalizedMoments.compatibleCapacity K 1 0
+    ∃ C D : ℕ, ∀ (a : α) (X : (base).Meaning a)
+      (entry : Entry) (waiting : List out.Frame) (row : Row m) (digits : ClampedRowDigits ι)
+      (state : ℕ × VertexMemory) (W leafFuel : ℕ),
+      let limit := entry.place + e.height * e.gapBound
+      let rowFrames := OrdinalStack.sharedWaiting (m := m) (walk := l) (K := K) (N := N)
+        start hstart (base) rowContext hcontext (baseWaiting ord cap hcap waiting)
+      let req : Request e K := .inr (.inl entry)
+      let factor := 2 * Nat.card out.κ + 3
+      let fuel := 2 * (encRequest e K req).length +
+        C * (limit + (encNat entry.ordinal).length + 1) * ((NumNode.main e).depth + 1) +
+        factor * (D * leafFuel)
+      entry.ordinal < count → limit + 24 ≤ rate * row.slack →
+      limit ≤ cap a → (NumNode.main e).leaf? = none →
+      X.Inv state → (encState state).length ≤ W → fuel ≤ W →
+      factor * (D * (X.W + 1) + 1) ≤ W →
+      (∀ y i, |streamVal fun j => (digits.coordinate y i j).val| ≤ 1) →
+      ((base).par ((finalRankRoute false 0, rowFrames), a)).forward.context.row = some row →
+      (∀ input j, j ≤ limit →
+        let i := (base).par ((rowOutputLeafRoute entry.ordinal input j, rowFrames), a)
+        X.Legal i ∧ X.need i ≤ leafFuel) →
+      (∀ address (call : RowSignalRead) (stack : List (base).Frame), call.place ≤ limit + 24 →
+        (∀ c, address = some c → c < count) →
+        let i := (base).par ((clampedReadRoute address call true, stack), a)
+        X.Occurs i → i.forward.context.row =
+          some (address.elim row fun c => {row with query := {row.query with ordinal := c}}) →
+        X.value i state = (.inr (digits.read address call.signal call.place), state)) →
+      let stream : RetentionInputDigits ι := ⟨digits.coordinate, digits.defaultDigit⟩
+      Calls out.body out.encFrame encState a W waiting (((req, none), none), state) fuel
+        (.inr (.inr (.inr (stream.rowOutputDigits e digits.position K count
+          (digits.position entry.ordinal) entry.place))), state) := by
+  intro ord out count
+  obtain ⟨C, D, call⟩ := system_entry_calls_of_meaning (e := e) (ι := ι) (m := m) (walk := l)
+    (K := K) (N := N) start hstart (base) rowContext hcontext cap hcap
+  refine ⟨C, D, ?_⟩
+  intro a X entry waiting row digits state W leafFuel limit rowFrames req factor fuel
+    hord hroom hlim hroot hInv hstate hW hsize hnorm hrow hbudget hclamp stream
+  have run := ContributionStack.system_controller_runsTo F m l K N b ηBits rounds p widths
+    hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate a X
+  refine call a X run entry waiting stream digits.position count (digits.position entry.ordinal)
+    state W leafFuel hlim hroot hInv hstate hW hsize ?_
+  intro input j hj i
+  obtain ⟨hl, hn⟩ := hbudget input j hj
+  refine ⟨hl, hn, ?_⟩
+  exact ContributionStack.system_rowOutputOperand_value F m l K N b ηBits rounds p widths
+    hw hwidth init hinit depth hN hdepth henv hgroup hkind read hread rate limit digits
+    entry.ordinal hord state hroom hnorm X rowFrames hInv hrow hclamp input j hj
+
+end ClampedRowEntry
 
 namespace ValueOperand
 
