@@ -88,7 +88,7 @@ convention.
   A return here is a time `t` with `(runState (step M) x s t).map Stage.acc = s.map Stage.acc`:
   the accumulators alone are back at their seeds, whatever the registers. Hosseini and Kennedy's
   Table I (p. 2629) gives sequence lengths, the periods of the output `y` (p. 2629, Fig. 3).
-  **The bridge** `MASH.runOutput_add_eq_iff`: for every `M > 0`, constant input, accumulators
+  **The bridge** `MASH.runOutput_add_eq_iff`: for every modulus `M`, constant input, accumulators
   below `M` and any registers, the output of the order-`k` machine is `t`-periodic from cycle `k`
   on iff the accumulators return at `t`. So the minimal output period from cycle `k` on is the
   accumulator return period, and the results below are output periods too
@@ -1809,12 +1809,12 @@ private theorem map_acc_runState_eq_of_add {M F : ℕ} (hM : 0 < M) {s : List St
     rw [show m + 1 + t = m + t + 1 by omega, runState_succ, runState_succ] at h
     exact map_acc_step_inj (runState_acc_lt hM _ hs _) (runState_acc_lt hM _ hs _) h
 
-/-- **Output periods from any state (#10810, question 1).** For `0 < M`, a constant input `F` and
-any state of order `k` whose accumulators are below `M` (registers arbitrary), the output is
+/-- **Output periods from any state (#10810, question 1).** For a constant input `F` and any state
+of order `k` whose accumulators are below `M` (registers arbitrary), the output is
 `t`-periodic from cycle `k` on iff the accumulators are back at their seeds after `t` cycles. So
 the minimal period of the output from cycle `k` on is the accumulator return period: an output
 sequence length (Borkowski et al., Hosseini and Kennedy) is the accumulator return period. -/
-theorem runOutput_add_eq_iff {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List Stage}
+theorem runOutput_add_eq_iff {M : ℕ} (F : ℕ) {s : List Stage}
     (hs : ∀ u ∈ s, u.acc < M) (t : ℕ) :
     (∀ n, s.length ≤ n →
         runOutput (step M) (fun _ => F) s (n + t) = runOutput (step M) (fun _ => F) s n) ↔
@@ -1828,6 +1828,7 @@ theorem runOutput_add_eq_iff {M : ℕ} (hM : 0 < M) (F : ℕ) {s : List Stage}
   intro hy
   obtain _ | ⟨u, ss⟩ := s
   · rw [runState_nil]
+  have hM : 0 < M := lt_of_le_of_lt (Nat.zero_le _) (hs u (by simp))
   -- the last residue is `t`-periodic from cycle `k` on, hence every residue from cycle `2k` on
   have hlast : ∀ n, ss.length + 1 ≤ n →
       lastAcc (runState (step M) (fun _ => F) (runState (step M) (fun _ => F) (u :: ss) t)
@@ -1851,7 +1852,7 @@ theorem runOutput_add_eq_iff_of_odd_seed {n F : ℕ} {u : Stage} {ss : List Stag
     (∀ m, ss.length + 1 ≤ m → runOutput (step (2 ^ n)) (fun _ => F) (u :: ss) (m + t) =
         runOutput (step (2 ^ n)) (fun _ => F) (u :: ss) m) ↔
       2 ^ (n + Nat.log 2 (if Odd F then ss.length + 1 else ss.length)) ∣ t :=
-  (runOutput_add_eq_iff (by positivity) F hs t).trans
+  (runOutput_add_eq_iff F hs t).trans
     (map_acc_runState_eq_iff_of_odd_seed hk hs hodd t)
 
 end MASH
