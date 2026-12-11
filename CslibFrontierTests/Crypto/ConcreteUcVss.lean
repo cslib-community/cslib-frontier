@@ -10,7 +10,6 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Functionality.VSSConcrete
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -57,88 +56,7 @@ private def codec23 : ShareCodec F23 where
       exact x.val_lt
     simp [List.all_replicate, hlt]
 
-/-! ## Concrete deal-phase privacy and hiding-impossibility separation -/
-
-private def leak23 (x : F23) : Bool := decide (x = 0)
-
-private def envDeal23 {L : Type} :
-    Environment 3 (VSSInput F23) (VSSOutput F23)
-      (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-      (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 L)) := fun _ _ => do
-  let _ ← queryParty 0 .openReq
-  let r ← queryParty 1 .poll
-  return decide (r = some .dealt)
-
-private theorem envDeal23_queriesSatisfy {L : Type}
-    {P : (Fin 3 × VSSInput F23) ⊕ (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23)) → Prop}
-    (h0 : P (.inl (0, .openReq))) (h1 : P (.inl (1, .poll))) (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.QueriesSatisfy P (@envDeal23 L κ z) := by
-  dsimp only [ProbOracleComp.QueriesSatisfy, envDeal23, queryParty]
-  refine (OracleComp.IsCostBounded.bind (n := 0) (m := 0)
-    ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl (0, VSSInput.openReq)))).mono
-      (by simp [h0]))
-    fun _ => ?_).mono (by simp)
-  refine (OracleComp.IsCostBounded.bind (n := 0) (m := 0)
-    ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inl (1, VSSInput.poll)))).mono
-      (by simp [h1]))
-    fun r => ?_).mono (by simp)
-  exact OracleComp.IsCostBounded.pure (decide (r = some VSSOutput.dealt)) 0
-
-private abbrev testDeal23 {L : Type} :
-    UCTest 3 (VSSInput F23) (VSSOutput F23)
-      (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-      (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 L)) where
-  corrupted := {0}
-  env := envDeal23
-  aux := [true]
-
-private theorem fvss_dealPrivacy_eq_23 (κ : ℕ) (z : List Bool) :
-    exec (fvssAfterDeal 3 0 F23 Bool leak23 1).toProtocol
-        (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-          (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
-        {0} envDeal23 κ z =
-      exec (fvssAfterDeal 3 0 F23 Bool leak23 2).toProtocol
-        (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-          (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
-        {0} envDeal23 κ z :=
-  fvss_dealPrivacy_eq 0 leak23
-    (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-      (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
-    {0} envDeal23 κ z (s₁ := (1 : F23)) (s₂ := (2 : F23)) (by decide)
-    (envDeal23_queriesSatisfy (P := NoHonestOpenReq {0})
-      (Finset.mem_singleton_self _) trivial κ z)
-
-private theorem dealPrivacy_advantage_23 (κ : ℕ) :
-    Game.advantage
-      (ucGame (fvssAfterDeal 3 0 F23 Bool leak23 1).toProtocol
-        (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-          (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
-        testDeal23 κ)
-      (ucGame (fvssAfterDeal 3 0 F23 Bool leak23 2).toProtocol
-        (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-          (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
-        testDeal23 κ) ≤ 0 ∧
-    Game.advantage
-      (ucGame (fvssAfterDeal 3 0 F23 Unit (fun _ => ()) 3).toProtocol
-        (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-          (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Unit)))
-        testDeal23 κ)
-      (ucGame (fvssAfterDeal 3 0 F23 Unit (fun _ => ()) 7).toProtocol
-        (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-          (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Unit)))
-        testDeal23 κ) ≤ 0 :=
-  ⟨fvssAfterDeal_indistinguishableWithin (Resource := Unit) 0 leak23
-      (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-        (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Bool)))
-      (s₁ := (1 : F23)) (s₂ := (2 : F23)) (by decide)
-      κ () testDeal23 (envDeal23_queriesSatisfy (P := NoHonestOpenReq {0})
-        (Finset.mem_singleton_self _) trivial κ [true]),
-    fvssAfterDeal_indistinguishableWithin (Resource := Unit) 0 (fun _ => ())
-      (dummyAdversary 3 (RoutedNetQ 3 (VSSInput F23) (VSSBackQ 3 F23))
-        (RoutedNetR (VSSOutput F23) (VSSBackR 3 F23 Unit)))
-      (s₁ := (3 : F23)) (s₂ := (7 : F23)) rfl
-      κ () testDeal23 (envDeal23_queriesSatisfy (P := NoHonestOpenReq {0})
-        (Finset.mem_singleton_self _) trivial κ [true])⟩
+/-! ## Concrete hiding-impossibility separation -/
 
 private inductive HidingProbeState : Type
   | idle
@@ -865,17 +783,6 @@ private theorem succProbability_vssProtocol_corrupt_23 (κ : ℕ) :
     rw [hprog]
   simp [heval, Game.succProbability]
 
-private theorem advantage_dummy_23 (κ : ℕ)
-    (test : UCTest 3 (VSSInput F23) (VSSOutput F23) FullAdvQ23 FullAdvR23)
-    (hcor : ((0 : Fin 3) ∉ test.corrupted → test.corrupted.card ≤ params23.threshold) ∧
-      ((0 : Fin 3) ∈ test.corrupted → params23.threshold + test.corrupted.card < 3)) :
-    Game.advantage
-      (ucDummyGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) test κ)
-      (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
-        (vssSim 3 0 F23 G23 params23 g23 codec23) test κ) ≤ 0 :=
-  vssProtocol_dummy_indistinguishableWithin (Resource := ULift.{1} ℕ)
-    3 0 F23 G23 params23 hg23 codec23 κ ⟨3⟩ test hcor
-
 private theorem vssProtocol_dummy_23 (κ : ℕ) :
     Game.advantage
         (ucDummyGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) envCorrupt23 κ)
@@ -884,58 +791,57 @@ private theorem vssProtocol_dummy_23 (κ : ℕ) :
       Game.advantage
         (ucDummyGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) envHonest23 κ)
         (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
-          (vssSim 3 0 F23 G23 params23 g23 codec23) envHonest23 κ) ≤ 0 :=
-  ⟨advantage_dummy_23 κ envCorrupt23
-      ⟨fun h => False.elim (h (by simp [envCorrupt23])), fun _ => by simp [envCorrupt23, params23]⟩,
-    advantage_dummy_23 κ envHonest23
-      ⟨fun _ => by simp [envHonest23, params23], fun h => by simp [envHonest23] at h⟩⟩
+          (vssSim 3 0 F23 G23 params23 g23 codec23) envHonest23 κ) ≤ 0 := by
+  have h : ∀ (test : UCTest 3 (VSSInput F23) (VSSOutput F23) FullAdvQ23 FullAdvR23),
+      (((0 : Fin 3) ∉ test.corrupted → test.corrupted.card ≤ params23.threshold) ∧
+        ((0 : Fin 3) ∈ test.corrupted → params23.threshold + test.corrupted.card < 3)) →
+      Game.advantage (ucDummyGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) test κ)
+        (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
+          (vssSim 3 0 F23 G23 params23 g23 codec23) test κ) ≤ 0 := fun test hcor =>
+    vssProtocol_dummy_indistinguishableWithin (Resource := ULift.{1} ℕ)
+      3 0 F23 G23 params23 hg23 codec23 κ ⟨3⟩ test hcor
+  exact ⟨h envCorrupt23
+      ⟨fun h0 => False.elim (h0 (by simp [envCorrupt23])),
+        fun _ => by simp [envCorrupt23, params23]⟩,
+    h envHonest23
+      ⟨fun _ => by simp [envHonest23, params23], fun h0 => by simp [envHonest23] at h0⟩⟩
 
 private abbrev fullAdv23 : ExecAdversary 3 (VSSInput F23) (VSSOutput F23)
     (VSSFullNetQ 3 F23 G23 params23.threshold)
     (VSSFullNetR 3 F23 G23 params23.threshold) FullAdvQ23 FullAdvR23 :=
   dummyAdversary 3 FullAdvQ23 FullAdvR23
 
-private theorem fullAdv23_isBounded (κ : ℕ) (C : Finset (Fin 3)) :
-    (fullAdv23 κ C).IsBounded 1 := by
-  simpa using dummyAdversary_polyBounded 3 FullAdvQ23 FullAdvR23 κ C
-
-private theorem advantage_compSim_23 (κ : ℕ)
-    (test : UCTest 3 (VSSInput F23) (VSSOutput F23) FullAdvQ23 FullAdvR23)
-    (hcor : ((0 : Fin 3) ∉ test.corrupted → test.corrupted.card ≤ params23.threshold) ∧
-      ((0 : Fin 3) ∈ test.corrupted → params23.threshold + test.corrupted.card < 3)) :
-    Game.advantage
-      (ucGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) fullAdv23 test κ)
-      (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
-        (compSim (vssSim 3 0 F23 G23 params23 g23 codec23) fullAdv23) test κ) ≤ 0 :=
-  vssProtocol_compSim_indistinguishableWithin (Resource := ULift.{1} ℕ)
-    3 0 F23 G23 params23 hg23 codec23 fullAdv23 κ ⟨3⟩ test hcor
-
 private theorem vssProtocol_compSim_corrupt_23 (κ : ℕ) :
     Game.advantage
       (ucGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) fullAdv23 envCorrupt23 κ)
       (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
         (compSim (vssSim 3 0 F23 G23 params23 g23 codec23) fullAdv23)
-        envCorrupt23 κ) ≤ 0 :=
-  advantage_compSim_23 κ envCorrupt23
-    ⟨fun h => False.elim (h (by simp [envCorrupt23])), fun _ => by simp [envCorrupt23, params23]⟩
-
-private theorem advantage_threshold_23 (κ : ℕ)
-    (test : UCTest 3 (VSSInput F23) (VSSOutput F23) FullAdvQ23 FullAdvR23)
-    (hcor : test.corrupted.card ≤ params23.threshold) :
-    Game.advantage
-      (ucGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) fullAdv23 test κ)
-      (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
-        (compSim (vssSim 3 0 F23 G23 params23 g23 codec23) fullAdv23) test κ) ≤ 0 :=
-  vssProtocol_threshold_indistinguishableWithin (Resource := ULift.{1} ℕ)
-    3 0 F23 G23 params23 hg23 codec23 (by decide) fullAdv23 κ ⟨3⟩ test hcor
+        envCorrupt23 κ) ≤ 0 := by
+  have h : ∀ (test : UCTest 3 (VSSInput F23) (VSSOutput F23) FullAdvQ23 FullAdvR23),
+      (((0 : Fin 3) ∉ test.corrupted → test.corrupted.card ≤ params23.threshold) ∧
+        ((0 : Fin 3) ∈ test.corrupted → params23.threshold + test.corrupted.card < 3)) →
+      Game.advantage (ucGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) fullAdv23 test κ)
+        (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
+          (compSim (vssSim 3 0 F23 G23 params23 g23 codec23) fullAdv23) test κ) ≤ 0 :=
+    fun test hcor => vssProtocol_compSim_indistinguishableWithin (Resource := ULift.{1} ℕ)
+      3 0 F23 G23 params23 hg23 codec23 fullAdv23 κ ⟨3⟩ test hcor
+  exact h envCorrupt23
+    ⟨fun h0 => False.elim (h0 (by simp [envCorrupt23])), fun _ => by simp [envCorrupt23, params23]⟩
 
 private theorem vssProtocol_threshold_23 (κ : ℕ) :
     Game.advantage
       (ucGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) fullAdv23 envHonest23 κ)
       (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
         (compSim (vssSim 3 0 F23 G23 params23 g23 codec23) fullAdv23)
-        envHonest23 κ) ≤ 0 :=
-  advantage_threshold_23 κ envHonest23 (by simp [envHonest23, params23])
+        envHonest23 κ) ≤ 0 := by
+  have h : ∀ (test : UCTest 3 (VSSInput F23) (VSSOutput F23) FullAdvQ23 FullAdvR23),
+      test.corrupted.card ≤ params23.threshold →
+      Game.advantage (ucGame (vssProtocol 3 0 F23 G23 params23 g23 codec23) fullAdv23 test κ)
+        (ucGame (fvssCommitted 3 0 F23 G23 g23).toProtocol
+          (compSim (vssSim 3 0 F23 G23 params23 g23 codec23) fullAdv23) test κ) ≤ 0 :=
+    fun test hcor => vssProtocol_threshold_indistinguishableWithin (Resource := ULift.{1} ℕ)
+      3 0 F23 G23 params23 hg23 codec23 (by decide) fullAdv23 κ ⟨3⟩ test hcor
+  exact h envHonest23 (by simp [envHonest23, params23])
 
 private def rho23 : HybridProtocol 3 (VSSInput F23) (VSSOutput F23) Unit Unit
     (VSSInput F23) (VSSOutput F23) := fun _ _ =>
@@ -957,26 +863,11 @@ private abbrev compAdv23 : ExecAdversary 3 (VSSInput F23) (VSSOutput F23)
     (Unit ⊕ FullAdvQ23) (Unit ⊕ FullAdvR23) CompAdvQ23 CompAdvR23 :=
   dummyAdversary 3 CompAdvQ23 CompAdvR23
 
-private theorem compAdv23_isBounded (κ : ℕ) (C : Finset (Fin 3)) :
-    (compAdv23 κ C).IsBounded 1 := by
-  simpa using dummyAdversary_polyBounded 3 CompAdvQ23 CompAdvR23 κ C
-
 private def envComp23 :
     UCTest 3 (VSSInput F23) (VSSOutput F23) CompAdvQ23 CompAdvR23 where
   corrupted := {2}
   env _ _ := honestE2EProg compStep23 4
   aux := [true, false]
-
-private theorem advantage_compose_23 (κ : ℕ)
-    (test : UCTest 3 (VSSInput F23) (VSSOutput F23) CompAdvQ23 CompAdvR23)
-    (hcor : ((0 : Fin 3) ∉ test.corrupted → test.corrupted.card ≤ params23.threshold) ∧
-      ((0 : Fin 3) ∈ test.corrupted → params23.threshold + test.corrupted.card < 3)) :
-    Game.advantage
-      (ucGame (compose rho23 (vssProtocol 3 0 F23 G23 params23 g23 codec23)) compAdv23 test κ)
-      (ucGame (compose rho23 (fvssCommitted 3 0 F23 G23 g23).toProtocol)
-        (compSim (hybridSim (vssSim 3 0 F23 G23 params23 g23 codec23)) compAdv23) test κ) ≤ 0 :=
-  vssProtocol_compose_indistinguishableWithin (Resource := ULift.{1} ℕ)
-    3 0 F23 G23 params23 hg23 codec23 rho23 compAdv23 κ ⟨3⟩ test hcor
 
 private theorem vssProtocol_compose_23 (κ : ℕ) :
     Game.advantage
@@ -984,33 +875,17 @@ private theorem vssProtocol_compose_23 (κ : ℕ) :
         envComp23 κ)
       (ucGame (compose rho23 (fvssCommitted 3 0 F23 G23 g23).toProtocol)
         (compSim (hybridSim (vssSim 3 0 F23 G23 params23 g23 codec23)) compAdv23)
-        envComp23 κ) ≤ 0 :=
-  advantage_compose_23 κ envComp23
-    ⟨fun _ => by simp [envComp23, params23], fun h => by simp [envComp23] at h⟩
-
-/-! ## Concrete call budgets -/
-
-/-- Concrete call budgets at `(23, 11, 2)`: the commit-leak environment makes `4` calls (pointwise
-and as a constant polynomial), `vssSim` makes `2`, and compiling the `1`-call dummy adversaries
-through `vssSim` and `hybridSim vssSim` gives simulators of budgets `5 = ucCompSimBound 2 1` and
-`7 = ucCompSimBound 3 1`. -/
-private theorem budgets_23 (κ : ℕ) (C : Finset (Fin 3)) :
-    OracleComp.IsQueryBounded (commitLeakEnv 3 0 F23 G23 params23.threshold g23 κ []) 4 ∧
-      ucWithinCalls κ 4 (commitLeakTest 3 0 F23 G23 params23.threshold g23) ∧
-      (commitLeakEnv 3 0 F23 G23 params23.threshold g23).PolyBounded (Polynomial.C 4) ∧
-      (vssSim 3 0 F23 G23 params23 g23 codec23 κ C).IsBounded 2 ∧
-      (vssSim 3 0 F23 G23 params23 g23 codec23).PolyBounded (Polynomial.C 2) ∧
-      ((compSim (vssSim 3 0 F23 G23 params23 g23 codec23) fullAdv23) κ C).IsBounded 5 ∧
-      ((compSim (hybridSim (vssSim 3 0 F23 G23 params23 g23 codec23)) compAdv23) κ C).IsBounded
-        7 :=
-  ⟨commitLeakEnv_isQueryBounded 3 0 F23 G23 params23.threshold g23 κ [],
-    ucWithinCalls_commitLeakTest 3 0 F23 G23 params23.threshold g23 κ,
-    commitLeakEnv_polyBounded 3 0 F23 G23 params23.threshold g23,
-    vssSim_isBounded 3 0 F23 G23 params23 g23 codec23 κ C,
-    vssSim_polyBounded 3 0 F23 G23 params23 g23 codec23,
-    vssProtocol_compSim_isBounded 3 0 F23 G23 params23 g23 codec23 fullAdv23
-      (fullAdv23_isBounded κ C),
-    vssProtocol_compose_sim_isBounded 3 0 F23 G23 params23 g23 codec23 compAdv23
-      (compAdv23_isBounded κ C)⟩
+        envComp23 κ) ≤ 0 := by
+  have h : ∀ (test : UCTest 3 (VSSInput F23) (VSSOutput F23) CompAdvQ23 CompAdvR23),
+      (((0 : Fin 3) ∉ test.corrupted → test.corrupted.card ≤ params23.threshold) ∧
+        ((0 : Fin 3) ∈ test.corrupted → params23.threshold + test.corrupted.card < 3)) →
+      Game.advantage
+        (ucGame (compose rho23 (vssProtocol 3 0 F23 G23 params23 g23 codec23)) compAdv23 test κ)
+        (ucGame (compose rho23 (fvssCommitted 3 0 F23 G23 g23).toProtocol)
+          (compSim (hybridSim (vssSim 3 0 F23 G23 params23 g23 codec23)) compAdv23) test κ) ≤ 0 :=
+    fun test hcor => vssProtocol_compose_indistinguishableWithin (Resource := ULift.{1} ℕ)
+      3 0 F23 G23 params23 hg23 codec23 rho23 compAdv23 κ ⟨3⟩ test hcor
+  exact h envComp23
+    ⟨fun _ => by simp [envComp23, params23], fun h0 => by simp [envComp23] at h0⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcVss
