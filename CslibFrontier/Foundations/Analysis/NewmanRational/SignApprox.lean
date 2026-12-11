@@ -17,10 +17,7 @@ public import Mathlib.Basic.Sign.Basic
 import CslibFrontier.Foundations.Analysis.NewmanRational.AbsApprox
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -128,10 +125,6 @@ structure NewmanIntSignSpec (m d : ℕ) : Prop where
           ((newmanIntSignDen m d).map (algebraMap ℤ ℝ)).eval x| ≤
         (7 / 2 : ℝ) * Real.exp (-(d : ℝ) / (2 * (m : ℝ)))
 
-section SignInternals
-
-variable {m d : ℕ}
-
 private noncomputable def newmanSignRatio (m d : ℕ) : ℝ :=
   ((d / m - 1 : ℕ) : ℝ) / ((d / m : ℕ) : ℝ)
 
@@ -142,12 +135,17 @@ private theorem eval_newmanSignBasePoly (m d : ℕ) (x : ℝ) :
     (newmanSignBasePoly m d).eval x = ∏ k ∈ range d, (x + newmanSignRatio m d ^ k) := by
   simp [newmanSignBasePoly, Polynomial.eval_prod]
 
-private theorem ne_zero_of_inv_two_pow_le_abs {x : ℝ} (hlo : 1 / (2 : ℝ) ^ m ≤ |x|) : x ≠ 0 := by
+private theorem ne_zero_of_inv_two_pow_le_abs {m : ℕ} {x : ℝ}
+    (hlo : 1 / (2 : ℝ) ^ m ≤ |x|) : x ≠ 0 := by
   intro h0
   subst h0
   simp only [abs_zero] at hlo
   have : (0 : ℝ) < 1 / (2 : ℝ) ^ m := by positivity
   linarith
+
+section SignInternals
+
+variable {m d : ℕ}
 
 private theorem abs_sign_sub_intSignRat_le_small (hm : 1 ≤ m) (hdm : d < 2 * m) :
     NewmanIntSignSpec m d := by
@@ -307,7 +305,8 @@ private theorem newmanIntSign_env (hm : 1 ≤ m) (h2m : 2 * m ≤ d) :
   have hQ_floor : ∀ x : ℝ, 2 * (((r - 1 : ℕ) : ℝ) ^ (d * (d - 1) / 2)) ≤
       ((newmanIntSignDen m d).map (algebraMap ℤ ℝ)).eval x := fun x => by
     have h1 := eval_add_comp_neg_X_ge hp₀_coeff x
-    rw [Polynomial.eval_add, eval_comp_neg_X, hp₀_c0] at h1
+    rw [Polynomial.eval_add, Polynomial.eval_comp, Polynomial.eval_neg, Polynomial.eval_X,
+      hp₀_c0] at h1
     rw [hQ_eval]
     have hmul : (r : ℝ) ^ (d * (d - 1) / 2) * (2 * q ^ (d * (d - 1) / 2)) =
         2 * (((r - 1 : ℕ) : ℝ) ^ (d * (d - 1) / 2)) := by

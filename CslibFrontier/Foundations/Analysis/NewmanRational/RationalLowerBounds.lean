@@ -14,17 +14,10 @@ public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Basic.Sign.Basic
 
-import CslibFrontier.Foundations.Analysis.NewmanRational.AbsApprox
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Complex.Polynomial.Basic
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -146,9 +139,7 @@ private theorem log_factorial_ge (K : ℕ) (hK : 1 ≤ K) :
     rw [Real.log_div hm1_pos.ne' hm_pos.ne'] at hstep
     cast_linarith [hstep, ih]
 
-variable {h : ℝ}
-
-private theorem hurwitzKernel_nonneg (hh0 : 0 < h) {k : ℕ} (hk : 1 ≤ k) :
+private theorem hurwitzKernel_nonneg {h : ℝ} (hh0 : 0 < h) {k : ℕ} (hk : 1 ≤ k) :
     0 ≤ hurwitzKernel ((k : ℝ) * h) := by
   have hk_pos : 0 < (k : ℝ) * h := mul_pos (Nat.cast_pos.mpr (by omega)) hh0
   have hexp : 1 < Real.exp ((k : ℝ) * h) := Real.one_lt_exp_iff.mpr hk_pos
@@ -156,7 +147,7 @@ private theorem hurwitzKernel_nonneg (hh0 : 0 < h) {k : ℕ} (hk : 1 ≤ k) :
   rw [one_le_div (by linarith)]
   linarith
 
-private theorem hurwitz_single_side_small_le (hh0 : 0 < h) {K : ℕ} (hK1 : 1 ≤ K)
+private theorem hurwitz_single_side_small_le {h : ℝ} (hh0 : 0 < h) {K : ℕ} (hK1 : 1 ≤ K)
     (hKh_le : (K : ℝ) * h ≤ 1) :
     h * ∑ k ∈ Icc 1 K, hurwitzKernel ((k : ℝ) * h) ≤ 2 * Real.log 2 + 1 := by
   -- Pointwise bound `hurwitzKernel (k * h) ≤ log (4 / (k * h))` for `k * h ≤ 1`.
@@ -249,7 +240,7 @@ private theorem hurwitz_tail_term_le {t : ℝ} (ht : 1 < t) :
         field_simp [(Real.exp_pos _).ne']
         ring
 
-private theorem hurwitz_single_side_tail_le (hh0 : 0 < h) (hh1 : h ≤ 1 / 100) {K M : ℕ}
+private theorem hurwitz_single_side_tail_le {h : ℝ} (hh0 : 0 < h) (hh1 : h ≤ 1 / 100) {K M : ℕ}
     (hK1h_gt : 1 < ((K : ℝ) + 1) * h) :
     h * ∑ k ∈ (Icc 1 M).filter (fun k => K < k), hurwitzKernel ((k : ℝ) * h) ≤ 6 / 5 := by
   -- Bound each tail term by `(54 / 17) * exp (-k * h)` and factor out `exp (-(K + 1) * h)`.
@@ -338,7 +329,7 @@ private theorem hurwitz_single_side_tail_le (hh0 : 0 < h) (hh1 : h ≤ 1 / 100) 
               (mul_le_mul_of_nonneg_left hgeom (Real.exp_pos _).le) (by norm_num)) hh0.le
     _ ≤ 6 / 5 := hcomb
 
-private theorem hurwitz_single_side_sum_le (hh0 : 0 < h) (hh1 : h ≤ 1 / 100) (M : ℕ) :
+private theorem hurwitz_single_side_sum_le {h : ℝ} (hh0 : 0 < h) (hh1 : h ≤ 1 / 100) (M : ℕ) :
     h * ∑ k ∈ Icc 1 M, hurwitzKernel ((k : ℝ) * h) ≤ 36 / 10 := by
   set K := Nat.floor (1 / h)
   have h100_le : (100 : ℝ) ≤ 1 / h := (le_div_iff₀ hh0).mpr (by linarith)
@@ -379,7 +370,7 @@ private theorem log_add_div_abs_sub_le_of_ratio {a b v : ℝ} (hb : 0 < b) (hv1 
   rw [div_le_div_iff₀ (by linarith) (by linarith)]
   nlinarith
 
-private theorem hurwitz_single_root_ptwise {δ r : ℝ} (hδ : 0 < δ) (hh0 : 0 < h) (hr : 0 < r)
+private theorem hurwitz_single_root_ptwise {δ h r : ℝ} (hδ : 0 < δ) (hh0 : 0 < h) (hr : 0 < r)
     {j : ℕ} (hj_not : j ∉ hurwitzBadIdx δ h r) : HurwitzRootBound δ h r j := by
   set j₀ := hurwitzSplitIdx δ h r
   set x := hurwitzGridPt δ h j
@@ -467,7 +458,7 @@ private theorem hurwitz_single_root_ptwise {δ r : ℝ} (hδ : 0 < δ) (hh0 : 0 
         Real.one_lt_exp_iff.mpr (mul_pos (Nat.cast_pos.mpr (by omega)) hh0)
       exact log_add_div_abs_sub_le_of_ratio hr hexp1 hr_lt hratio
 
-private theorem hurwitz_sum_le_of_inj_bound (hh0 : 0 < h) (hh1 : h ≤ 1 / 100)
+private theorem hurwitz_sum_le_of_inj_bound {h : ℝ} (hh0 : 0 < h) (hh1 : h ≤ 1 / 100)
     {T : Finset ℕ} {f : ℕ → ℝ} {φ : ℕ → ℕ} {B : ℕ}
     (hpt : ∀ j ∈ T, f j ≤ hurwitzKernel ((φ j : ℝ) * h))
     (hinj : Set.InjOn φ T) (himg : ∀ j ∈ T, φ j ∈ Icc 1 B) :
@@ -482,7 +473,7 @@ private theorem hurwitz_sum_le_of_inj_bound (hh0 : 0 < h) (hh1 : h ≤ 1 / 100)
   exact (mul_le_mul_of_nonneg_left ((h1.trans_eq h2).trans h3) hh0.le).trans
     (hurwitz_single_side_sum_le hh0 hh1 B)
 
-private theorem hurwitz_single_root_sum_le {δ r : ℝ} (hδ : 0 < δ) (hh0 : 0 < h)
+private theorem hurwitz_single_root_sum_le {δ h r : ℝ} (hδ : 0 < δ) (hh0 : 0 < h)
     (hh1 : h ≤ 1 / 100) (hr : 0 < r) {M : ℕ} {S : Finset ℕ}
     (hS : S ⊆ (range M) \ hurwitzBadIdx δ h r) :
     (∀ j ∈ S, hurwitzGridPt δ h j ≠ r) ∧
@@ -903,13 +894,14 @@ private theorem newman_symm_poly_props {n : ℕ} {p q : ℝ[X]} {ε : ℝ}
       have hx_Icc : x ∈ Set.Icc (-1 : ℝ) 1 := ⟨by linarith [hx.left], hx.right⟩
       have hnx_Icc : -x ∈ Set.Icc (-1 : ℝ) 1 := ⟨by linarith [hx.right], by linarith [hx.left]⟩
       have hB_pos : 0 < B.eval x := by
-        simp only [B, Polynomial.eval_mul, Polynomial.eval_C, eval_comp_neg_X]
+        simp only [B, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_comp,
+          Polynomial.eval_neg, Polynomial.eval_X]
         linarith [eval_mul_eval_neg_pos_of_ne_zero hq0 hx_Icc]
       -- The even average `A(x) / B(x) = (p(x)/q(x) + p(-x)/q(-x)) / 2` stays within `ε` of `x`.
       have hratio : A.eval x / B.eval x =
           (p.eval x / q.eval x + p.eval (-x) / q.eval (-x)) / 2 := by
         simp only [A, B, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-          eval_comp_neg_X]
+          Polynomial.eval_comp, Polynomial.eval_neg, Polynomial.eval_X]
         field_simp [hq0 x hx_Icc, hq0 (-x) hnx_Icc]
       have herr : |x - A.eval x / B.eval x| < ε := by
         have h1 : |x - p.eval x / q.eval x| < ε := by simpa [abs_of_pos hx_pos] using hall x hx_Icc
@@ -921,10 +913,12 @@ private theorem newman_symm_poly_props {n : ℕ} {p q : ℝ[X]} {ε : ℝ}
         rw [hsplit, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
         linarith [abs_add_le (x - p.eval x / q.eval x) (x - p.eval (-x) / q.eval (-x))]
       have hA_ev : A.eval (-x) = A.eval x := by
-        simp only [A, Polynomial.eval_add, Polynomial.eval_mul, eval_comp_neg_X, neg_neg]
+        simp only [A, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_comp,
+          Polynomial.eval_neg, Polynomial.eval_X, neg_neg]
         ring
       have hB_ev : B.eval (-x) = B.eval x := by
-        simp only [B, Polynomial.eval_mul, Polynomial.eval_C, eval_comp_neg_X, neg_neg]
+        simp only [B, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_comp,
+          Polynomial.eval_neg, Polynomial.eval_X, neg_neg]
         ring
       have hHx_eq : (newmanSymmPoly p q).eval x = B.eval x * (A.eval x / B.eval x + x) := by
         rw [hH_eq]
@@ -947,15 +941,6 @@ private theorem newman_symm_poly_props {n : ℕ} {p q : ℝ[X]} {ε : ℝ}
     have := (hH_props 1 ⟨hδ1.le, le_rfl⟩).left
     simp [h0] at this
   exact ⟨hH_ne, hH_deg, hH_props⟩
-
-private theorem sum_range_cast_real (M : ℕ) :
-    ∑ j ∈ range M, (j : ℝ) = ((M : ℝ) * ((M : ℝ) - 1)) / 2 := by
-  induction M with
-  | zero => simp
-  | succ k ih =>
-    rw [Finset.sum_range_succ, ih]
-    push_cast
-    ring
 
 private theorem exp_neg_seven_deg_zero {p q : ℝ[X]}
     (hp : p.natDegree ≤ 0) (hq : q.natDegree ≤ 0) :
@@ -1036,7 +1021,12 @@ theorem exp_neg_seven_sqrt_le_sup_abs_sub_rat {n : ℕ} (p q : ℝ[X])
     have hf_val : ∀ j ∈ range M, f (hurwitzGridPt δ h j) = (j : ℝ) * h := fun j _ => by
       dsimp only [f, hurwitzGridPt]
       rw [mul_div_cancel_left₀ _ hδ0.ne', Real.log_exp]
-    rw [Finset.sum_congr rfl hf_val, ← Finset.sum_mul, sum_range_cast_real M]
+    have hsum : ∑ j ∈ range M, (j : ℝ) = (M : ℝ) * ((M : ℝ) - 1) / 2 := by
+      have h2r : (∑ j ∈ range M, (j : ℝ)) * 2 = (M : ℝ) * ((M : ℝ) - 1) := by
+        rw [← Nat.cast_sum, ← Nat.cast_ofNat, ← Nat.cast_mul, Finset.sum_range_id_mul_two,
+          Nat.cast_mul, Nat.cast_sub hM_ge1, Nat.cast_one]
+      linarith
+    rw [Finset.sum_congr rfl hf_val, ← Finset.sum_mul, hsum]
     dsimp only [h]
     field_simp [hM_pos.ne']
   change h * ∑ j ∈ range M, f (hurwitzGridPt δ h j) ≤

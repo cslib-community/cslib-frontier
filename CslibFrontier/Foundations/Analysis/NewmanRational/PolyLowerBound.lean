@@ -12,14 +12,11 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 
-import CslibFrontier.Foundations.Analysis.NewmanRational.AbsApprox
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.FejerKernel
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
-import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -136,9 +133,7 @@ private theorem sum_cos_midpoint_telescope (N : ℕ) (α : ℝ) (hsin : Real.sin
   rw [Finset.sum_range_sub (fun j : ℕ => Real.sin ((j : ℝ) * α)) N, Nat.cast_zero, zero_mul,
     Real.sin_zero, sub_zero]
 
-variable {L : ℕ}
-
-private theorem sum_midpoint_cos_mul_eq {N : ℕ} {c : ℝ} (hL : 1 ≤ L) (hc0 : 0 < c)
+private theorem sum_midpoint_cos_mul_eq {L N : ℕ} {c : ℝ} (hL : 1 ≤ L) (hc0 : 0 < c)
     (hc_lt : c < 4 * (L : ℝ)) :
     ∑ j ∈ range N, Real.cos (c * midAngle L j) =
       Real.sin ((N : ℝ) * (c * Real.pi / (2 * (L : ℝ)))) /
@@ -163,7 +158,7 @@ private theorem sum_midpoint_cos_mul_eq {N : ℕ} {c : ℝ} (hL : 1 ≤ L) (hc0 
     ring
   rw [Finset.sum_congr rfl heq, sum_cos_midpoint_telescope N α hsin_ne, hα_half]
 
-private theorem sum_midpoint_cos_even_zero {r : ℕ} (hr1 : 1 ≤ r) (hrL : r < 2 * L) :
+private theorem sum_midpoint_cos_even_zero {L r : ℕ} (hr1 : 1 ≤ r) (hrL : r < 2 * L) :
     ∑ j ∈ range (2 * L), Real.cos (2 * (r : ℝ) * midAngle L j) = 0 := by
   have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr (by omega)
   have harg : ((2 * L : ℕ) : ℝ) * (2 * (r : ℝ) * Real.pi / (2 * (L : ℝ))) =
@@ -173,7 +168,7 @@ private theorem sum_midpoint_cos_even_zero {r : ℕ} (hr1 : 1 ≤ r) (hrL : r < 
   rw [sum_midpoint_cos_mul_eq (by omega) (by positivity) (by cast_linarith [hrL]), harg,
     Real.sin_nat_mul_pi, zero_div]
 
-private theorem sum_midpoint_fejer_eq {K : ℕ} (hK : 1 ≤ K) (hKL : K ≤ 2 * L) :
+private theorem sum_midpoint_fejer_eq {L K : ℕ} (hK : 1 ≤ K) (hKL : K ≤ 2 * L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
         (K : ℝ) * Polynomial.fejerKernel K (2 * midAngle L j - Real.pi) = 1 := by
   have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr (by omega)
@@ -192,7 +187,7 @@ private theorem sum_midpoint_fejer_eq {K : ℕ} (hK : 1 ≤ K) (hKL : K ≤ 2 * 
   push_cast
   field_simp [hL_pos.ne']
 
-private theorem sum_midpoint_cos_orth {M k r : ℕ} (hk : k < M) (hr : r < 2 * M)
+private theorem sum_midpoint_cos_orth {L M k r : ℕ} (hk : k < M) (hr : r < 2 * M)
     (hML : 2 * M ≤ L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
         Real.cos (2 * (k : ℝ) * midAngle L j) * Real.cos (2 * (r : ℝ) * midAngle L j) =
@@ -245,7 +240,7 @@ private theorem sum_midpoint_cos_orth {M k r : ℕ} (hk : k < M) (hr : r < 2 * M
   · simp only [heq, show k + r ≠ 0 by omega, show r - k ≠ 0 by omega, ↓reduceIte, add_zero,
       zero_div, mul_zero]
 
-private theorem sum_midpoint_cos_mul_vp {M k : ℕ} (hM : 1 ≤ M) (hk : k < M) (hML : 2 * M ≤ L) :
+private theorem sum_midpoint_cos_mul_vp {L M k : ℕ} (hM : 1 ≤ M) (hk : k < M) (hML : 2 * M ≤ L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
         Real.cos (2 * (k : ℝ) * midAngle L j) * vpKernel M (midAngle L j) = (-1 : ℝ) ^ k := by
   have horth : ∀ (c : ℝ) {m : ℕ}, m < 2 * M →
@@ -352,7 +347,7 @@ private theorem even_pow_cos_expansion (k : ℕ) :
     rw [hinner, hsite r (by omega), hsite (r + 1) (by omega),
       hsite (Int.natAbs ((r : ℤ) - 1)) (by omega)]
 
-private theorem sum_midpoint_even_poly_mul_vp {n : ℕ} {q : ℝ[X]}
+private theorem sum_midpoint_even_poly_mul_vp {L n : ℕ} {q : ℝ[X]}
     (heven : q.comp (-X) = q) (hdeg : q.natDegree ≤ n) (hL : 2 * (n / 2 + 1) ≤ L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
         q.eval (Real.cos (midAngle L j)) * vpKernel (n / 2 + 1) (midAngle L j) = q.eval 0 := by
@@ -373,7 +368,8 @@ private theorem sum_midpoint_even_poly_mul_vp {n : ℕ} {q : ℝ[X]}
     refine Finset.sum_congr rfl fun k _ => ?_
     have hodd : q.coeff (2 * k + 1) = 0 := by
       have h1 := congrArg (fun r => r.coeff (2 * k + 1)) heven
-      rw [coeff_comp_neg_X, Odd.neg_one_pow ⟨k, rfl⟩] at h1
+      rw [← neg_one_mul, ← C_1, ← C_neg, Polynomial.comp_C_mul_X_coeff,
+        Odd.neg_one_pow ⟨k, rfl⟩] at h1
       linarith
     rw [hodd, zero_mul, add_zero]
   -- Check exact quadrature reproduction on each basis monomial `(cos θ) ^ (2 * k)`.
@@ -410,7 +406,7 @@ private theorem sum_midpoint_even_poly_mul_vp {n : ℕ} {q : ℝ[X]}
   rw [hswap]
   exact Finset.sum_congr rfl fun k hk => by rw [hbasis k (mem_range.mp hk)]
 
-private theorem sum_midpoint_abs_cos_symm {m : ℕ} (hL : 1 ≤ L) :
+private theorem sum_midpoint_abs_cos_symm {L m : ℕ} (hL : 1 ≤ L) :
     ∑ j ∈ range (2 * L), |Real.cos (midAngle L j)| * Real.cos (2 * (m : ℝ) * midAngle L j) =
       2 * ∑ j ∈ range L, Real.cos (midAngle L j) * Real.cos (2 * (m : ℝ) * midAngle L j) := by
   have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr (by omega)
@@ -446,7 +442,7 @@ private theorem sum_midpoint_abs_cos_symm {m : ℕ} (hL : 1 ≤ L) :
       one_pow, one_mul]
   rw [hright, ← two_mul, Finset.sum_congr rfl fun j hj => by rw [hcos_pos j hj]]
 
-private theorem sum_midpoint_odd_cos_eq {r : ℕ} (hrL : r < L) :
+private theorem sum_midpoint_odd_cos_eq {L r : ℕ} (hrL : r < L) :
     ∑ j ∈ range L, Real.cos ((2 * (r : ℝ) + 1) * midAngle L j) =
       (-1 : ℝ) ^ r / (2 * Real.sin ((2 * (r : ℝ) + 1) * Real.pi / (4 * (L : ℝ)))) := by
   have hL_pos : (0 : ℝ) < L := Nat.cast_pos.mpr (by omega)
@@ -456,7 +452,7 @@ private theorem sum_midpoint_odd_cos_eq {r : ℕ} (hrL : r < L) :
   rw [sum_midpoint_cos_mul_eq (by omega) (by positivity) (by cast_linarith [hrL]), harg,
     Real.sin_add_pi_div_two, Real.cos_nat_mul_pi]
 
-private theorem sum_midpoint_abs_cos_mul_cos {m : ℕ} (hL : 1 ≤ L) (hmL : m < L) :
+private theorem sum_midpoint_abs_cos_mul_cos {L m : ℕ} (hL : 1 ≤ L) (hmL : m < L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
         |Real.cos (midAngle L j)| * Real.cos (2 * (m : ℝ) * midAngle L j) =
       (1 / (4 * (L : ℝ))) *
@@ -491,7 +487,7 @@ private theorem sum_midpoint_abs_cos_mul_cos {m : ℕ} (hL : 1 ≤ L) (hmL : m <
       sum_midpoint_odd_cos_eq hmL, sum_midpoint_odd_cos_eq (by omega)]
     ring
 
-private theorem vp_midpoint_l1_le_three {M : ℕ} (hM : 1 ≤ M) (hL : 2 * M ≤ L) :
+private theorem vp_midpoint_l1_le_three {L M : ℕ} (hM : 1 ≤ M) (hL : 2 * M ≤ L) :
     (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L), |vpKernel M (midAngle L j)| ≤ 3 := by
   have hpt : ∀ j ∈ range (2 * L),
       |vpKernel M (midAngle L j)| ≤
@@ -713,7 +709,8 @@ theorem inv_linear_le_sup_abs_sub_poly (n : ℕ) (p : ℝ[X]) (hp : p.natDegree 
     have h2 := hall (-x) ⟨by linarith [hx.2], by linarith [hx.1]⟩
     rw [abs_neg] at h2
     have hsplit : |x| - q.eval x = ((|x| - p.eval x) + (|x| - p.eval (-x))) / 2 := by
-      simp only [q, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_add, eval_comp_neg_X]
+      simp only [q, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_add,
+        Polynomial.eval_comp, Polynomial.eval_neg, Polynomial.eval_X]
       ring
     rw [hsplit, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
     linarith [abs_add_le (|x| - p.eval x) (|x| - p.eval (-x))]

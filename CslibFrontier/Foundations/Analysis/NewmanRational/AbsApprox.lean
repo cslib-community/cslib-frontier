@@ -18,10 +18,7 @@ public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -48,11 +45,10 @@ approximations of `|x|` on `[-1, 1]`.
 
 ## Implementation notes
 
-* The shared parity, nonnegativity, and `Ico`-ratio contraction lemmas (`eval_comp_neg_X`,
-  `coeff_comp_neg_X`, `coeff_nonneg_linear_prod`, `eval_add_comp_neg_X_ge`,
-  `coeff_natAbs_add_comp_neg_X_le`, `coeff_natAbs_sub_comp_neg_X_le`, `abs_prod_sub_comm`,
-  `one_sub_pred_div`, `two_mul_rat_geom_eq`, `newman_Ico_ratio_le`) are exported so sibling
-  submodules (`SignApprox`, `RationalLowerBounds`, `PolyLowerBound`) reuse a single copy.
+* The shared parity, nonnegativity, and `Finset.Ico`-ratio contraction lemmas
+  (`coeff_nonneg_linear_prod`, `eval_add_comp_neg_X_ge`, `coeff_natAbs_add_comp_neg_X_le`,
+  `coeff_natAbs_sub_comp_neg_X_le`, `abs_prod_sub_comm`, `one_sub_pred_div`, `two_mul_rat_geom_eq`,
+  `newman_Ico_ratio_le`) are exported so `NewmanRational.SignApprox` reuses a single copy.
 * Multi-part specifications (`NewmanAbsSpec`, `NewmanIntAbsSpec`) are packaged as `Prop`-valued
   structures so callers access individual guarantees by field name rather than tuple projections.
 * For cleared-integer approximation, the node ratio `q = Nat.sqrt n / (Nat.sqrt n + 1)` clears
@@ -73,10 +69,6 @@ open Finset Polynomial
 
 /-! ### 1. Shared polynomial, parity, coefficient, and geometric contraction helpers -/
 
-section PolyHelpers
-
-variable {R : Type*} [CommRing R]
-
 private theorem sum_Ico_one (n : ℕ) : ∑ k ∈ Ico 1 n, k = n * (n - 1) / 2 := by
   cases n with
   | zero => simp
@@ -89,18 +81,13 @@ private theorem sum_Ico_one (n : ℕ) : ∑ k ∈ Ico 1 n, k = n * (n - 1) / 2 :
     rw [hsplit, Finset.sum_insert (by simp), zero_add] at h
     exact h
 
-/-- Evaluating `p.comp (-X)` at `x` equals evaluating `p` at `-x`. -/
-theorem eval_comp_neg_X (p : R[X]) (x : R) : (p.comp (-X)).eval x = p.eval (-x) := by
+private theorem eval_comp_neg_X {R : Type*} [CommRing R] (p : R[X]) (x : R) :
+    (p.comp (-X)).eval x = p.eval (-x) := by
   simp [Polynomial.eval_comp]
-
-/-- The `j`-th coefficient of `p.comp (-X)` is `(-1) ^ j * p.coeff j`. -/
-theorem coeff_comp_neg_X (p : R[X]) (j : ℕ) :
-    (p.comp (-X)).coeff j = (-1 : R) ^ j * p.coeff j := by
-  rw [← neg_one_mul, ← C_1, ← C_neg, comp_C_mul_X_coeff, mul_comm]
 
 /-- Every coefficient of a product of linear factors with nonnegative coefficients is nonnegative.
 -/
-theorem coeff_nonneg_linear_prod [LinearOrder R] [IsStrictOrderedRing R]
+theorem coeff_nonneg_linear_prod {R : Type*} [CommRing R] [LinearOrder R] [IsStrictOrderedRing R]
     {ι : Type*} (s : Finset ι) (a b : ι → R)
     (ha : ∀ k ∈ s, 0 ≤ a k) (hb : ∀ k ∈ s, 0 ≤ b k) :
     ∀ j : ℕ, 0 ≤ (∏ k ∈ s, (C (a k) * X + C (b k))).coeff j := by
@@ -127,8 +114,6 @@ theorem coeff_nonneg_linear_prod [LinearOrder R] [IsStrictOrderedRing R]
         rw [Polynomial.coeff_X_mul]
         exact ih' m
     exact add_nonneg (mul_nonneg ha_k hX) (mul_nonneg hb_k (ih' j))
-
-end PolyHelpers
 
 /-- If every coefficient of `p : ℝ[X]` is nonnegative, then `p(x) + p(-x) ≥ 2 * p.coeff 0`. -/
 theorem eval_add_comp_neg_X_ge {p : ℝ[X]} (hp : ∀ j, 0 ≤ p.coeff j) (x : ℝ) :
@@ -163,11 +148,7 @@ private theorem eval_X_mul_sub_comp_neg_X_nonneg {p : ℝ[X]} (hp : ∀ j, 0 ≤
     rw [hpow]
     exact mul_nonneg (hp j) (mul_nonneg (by norm_num) (hj.add_one.pow_nonneg x))
 
-section IntCoeffBounds
-
-variable {p : ℤ[X]}
-
-private theorem coeff_natAbs_le_eval_one (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ) :
+private theorem coeff_natAbs_le_eval_one {p : ℤ[X]} (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ) :
     (p.coeff j).natAbs ≤ (p.eval 1).natAbs := by
   by_cases hj : j < p.natDegree + 1
   · have hle : p.coeff j ≤ p.eval 1 := by
@@ -178,41 +159,39 @@ private theorem coeff_natAbs_le_eval_one (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ)
     omega
   · simp [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega : p.natDegree < j)]
 
-private theorem natAbs_neg_one_pow_mul (k : ℕ) (a : ℤ) :
-    ((-1 : ℤ) ^ k * a).natAbs = a.natAbs := by
+private theorem natAbs_mul_neg_one_pow (a : ℤ) (k : ℕ) :
+    (a * (-1 : ℤ) ^ k).natAbs = a.natAbs := by
   rw [Int.natAbs_mul, Int.natAbs_pow]
   simp
 
 /-- Each coefficient of `p + p(-X)` is bounded in absolute value by `2 * |p(1)|` when `p` has
 nonnegative coefficients. -/
-theorem coeff_natAbs_add_comp_neg_X_le (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ) :
+theorem coeff_natAbs_add_comp_neg_X_le {p : ℤ[X]} (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ) :
     ((p + p.comp (-X)).coeff j).natAbs ≤ 2 * (p.eval 1).natAbs := by
-  rw [Polynomial.coeff_add, coeff_comp_neg_X]
+  rw [Polynomial.coeff_add, ← neg_one_mul, ← C_1, ← C_neg, comp_C_mul_X_coeff]
   have hk := coeff_natAbs_le_eval_one hp j
-  have hneg := natAbs_neg_one_pow_mul j (p.coeff j)
+  have hneg := natAbs_mul_neg_one_pow (p.coeff j) j
   exact (Int.natAbs_add_le _ _).trans (by omega)
 
 /-- Each coefficient of `p - p(-X)` is bounded in absolute value by `2 * |p(1)|` when `p` has
 nonnegative coefficients. -/
-theorem coeff_natAbs_sub_comp_neg_X_le (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ) :
+theorem coeff_natAbs_sub_comp_neg_X_le {p : ℤ[X]} (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ) :
     ((p - p.comp (-X)).coeff j).natAbs ≤ 2 * (p.eval 1).natAbs := by
-  rw [Polynomial.coeff_sub, coeff_comp_neg_X, sub_eq_add_neg]
+  rw [Polynomial.coeff_sub, ← neg_one_mul, ← C_1, ← C_neg, comp_C_mul_X_coeff, sub_eq_add_neg]
   have hk := coeff_natAbs_le_eval_one hp j
-  have hneg := natAbs_neg_one_pow_mul j (p.coeff j)
-  have htri : (p.coeff j + -((-1 : ℤ) ^ j * p.coeff j)).natAbs ≤
-      (p.coeff j).natAbs + ((-1 : ℤ) ^ j * p.coeff j).natAbs := by
-    simpa [Int.natAbs_neg] using Int.natAbs_add_le (p.coeff j) (-((-1 : ℤ) ^ j * p.coeff j))
+  have hneg := natAbs_mul_neg_one_pow (p.coeff j) j
+  have htri : (p.coeff j + -(p.coeff j * (-1 : ℤ) ^ j)).natAbs ≤
+      (p.coeff j).natAbs + (p.coeff j * (-1 : ℤ) ^ j).natAbs := by
+    simpa [Int.natAbs_neg] using Int.natAbs_add_le (p.coeff j) (-(p.coeff j * (-1 : ℤ) ^ j))
   omega
 
-private theorem coeff_natAbs_X_mul_sub_comp_neg_X_le (hp : ∀ j, 0 ≤ p.coeff j) (j : ℕ) :
-    ((X * (p - p.comp (-X))).coeff j).natAbs ≤ 2 * (p.eval 1).natAbs := by
+private theorem coeff_natAbs_X_mul_sub_comp_neg_X_le {p : ℤ[X]} (hp : ∀ j, 0 ≤ p.coeff j)
+    (j : ℕ) : ((X * (p - p.comp (-X))).coeff j).natAbs ≤ 2 * (p.eval 1).natAbs := by
   cases j with
   | zero => simp
   | succ k =>
     rw [Polynomial.coeff_X_mul]
     exact coeff_natAbs_sub_comp_neg_X_le hp k
-
-end IntCoeffBounds
 
 /-- Elementary inequality `(1 - t) / (1 + t) ≤ exp (-2 * t)` for `t ∈ [0, 1]`. -/
 private theorem one_sub_div_one_add_le_exp_neg_two {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
@@ -766,21 +745,14 @@ private theorem newmanIntAbs_deg_coeff {n : ℕ} (hn : 4 ≤ n) :
           rw [Finset.prod_const, Nat.card_Ico, Finset.prod_pow_eq_pow_sum, sum_Ico_one]
   have h2pow : 2 * (2 ^ (n - 1) * r ^ (n * (n - 1) / 2)) = 2 ^ n * r ^ (n * (n - 1) / 2) := by
     rw [← mul_assoc, ← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ n)]
-  refine ⟨?_, ?_, fun j => ?_, fun j => ?_⟩
+  have h2eval1 : 2 * (p.eval 1).natAbs ≤ 2 ^ n * r ^ (n * (n - 1) / 2) :=
+    (Nat.mul_le_mul_left 2 hp_eval1).trans_eq h2pow
+  refine ⟨?_, ?_, fun j => (coeff_natAbs_X_mul_sub_comp_neg_X_le hp_coeff_nonneg j).trans h2eval1,
+    fun j => (coeff_natAbs_add_comp_neg_X_le hp_coeff_nonneg j).trans h2eval1⟩
   · change (X * (p - p.comp (-X))).natDegree ≤ n
     nat_degree
   · change (p + p.comp (-X)).natDegree ≤ n
     nat_degree
-  · calc
-      ((newmanIntAbsNum n).coeff j).natAbs ≤ 2 * (p.eval 1).natAbs :=
-        coeff_natAbs_X_mul_sub_comp_neg_X_le hp_coeff_nonneg j
-      _ ≤ 2 * (2 ^ (n - 1) * r ^ (n * (n - 1) / 2)) := Nat.mul_le_mul_left 2 hp_eval1
-      _ = 2 ^ n * r ^ (n * (n - 1) / 2) := h2pow
-  · calc
-      ((newmanIntAbsDen n).coeff j).natAbs ≤ 2 * (p.eval 1).natAbs :=
-        coeff_natAbs_add_comp_neg_X_le hp_coeff_nonneg j
-      _ ≤ 2 * (2 ^ (n - 1) * r ^ (n * (n - 1) / 2)) := Nat.mul_le_mul_left 2 hp_eval1
-      _ = 2 ^ n * r ^ (n * (n - 1) / 2) := h2pow
 
 private theorem newmanIntAbs_map_eval (n : ℕ) :
     (∀ x : ℝ, ((newmanIntAbsNum n).map (algebraMap ℤ ℝ)).eval x =
