@@ -1168,6 +1168,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Exe
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.AuthenticatedTriple
 public import CslibFrontier.Computability.TreeEval.Reader.Defs
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Encoding
+public import CslibFrontier.Crypto.Primitives.PRG.UnknownOrderROBP
 public import CslibFrontier.Algorithms.Reachability.BreadthFirst
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.AtOne
