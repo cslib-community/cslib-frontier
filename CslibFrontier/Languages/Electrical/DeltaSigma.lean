@@ -411,7 +411,7 @@ private theorem mk_prev (r : ℤ) (u : ℕ → ℤ) :
 
 /-- The transient that the seeds `σ_i` and registers `r_i` of a state add to the output:
 `Σ_i (σ_i − M r_i) (1 − z⁻¹)^(i−1)`, a polynomial of degree below the order. -/
-private def transientPoly (M : ℕ) : List Stage → ℤ⟦X⟧
+private noncomputable def transientPoly (M : ℕ) : List Stage → ℤ⟦X⟧
   | [] => 0
   | u :: ss => C (u.acc : ℤ) - C ((M : ℤ) * u.reg) + (1 - X) * transientPoly M ss
 
@@ -475,7 +475,9 @@ private theorem noise_transfer_state (M : ℕ) : ∀ (u : Stage) (ss : List Stag
       ext n
       simp only [coeff_mk, map_add, hy]
       cases n <;> simp only [prev] <;> ring
-    rw [hsplit, mk_carry, h, List.length_cons, transientPoly]
+    have hT : transientPoly M (u :: v :: ss) =
+        C (u.acc : ℤ) - C ((M : ℤ) * u.reg) + (1 - X) * transientPoly M (v :: ss) := rfl
+    rw [hsplit, mk_carry, h, List.length_cons, hT]
     simp only [he]
     ring
 
@@ -1589,8 +1591,9 @@ private theorem add_eq_of_bounded {u : ℕ → ℤ} {B : ℤ} (hb : ∀ n, |u n|
 
 /-- **Down the cascade.** If two runs of the same order `k` (any states, inputs `x₁`, `x₂`) agree
 in their last accumulator after cycle `n` for every `n ≥ N`, then for every `n ≥ N + k` they agree
-in every accumulator after cycle `n` and in their inputs of cycle `n` modulo `M`: the input of a stage is, modulo `M`, its residue minus its
-previous residue, and that input is the residue of the stage before. -/
+in every accumulator after cycle `n` and in their inputs of cycle `n` modulo `M`: the input of a
+stage is, modulo `M`, its residue minus its previous residue, and that input is the residue of the
+stage before. -/
 private theorem map_acc_eq_of_lastAcc {M : ℕ} : ∀ (s₁ s₂ : List Stage),
     s₁.length = s₂.length → s₁ ≠ [] → ∀ (x₁ x₂ : ℕ → ℕ) (N : ℕ),
       (∀ n, N ≤ n → lastAcc (runState (step M) x₁ s₁ (n + 1)) =
