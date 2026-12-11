@@ -16,6 +16,7 @@ import Mathlib.Analysis.Calculus.FDeriv.Mul
 import Mathlib.Analysis.Calculus.InverseFunctionTheorem.FDeriv
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.SpecialFunctions.Exponential
+import Mathlib.Topology.Algebra.Star.Unitary
 
 /-!
 # Closed subgroups of the unitary group and Cartan's theorem
@@ -458,22 +459,20 @@ private theorem exists_exp_triple_local_inv
 
 private theorem exists_matrix_exp_openPartialHomeomorph {ι : Type*} [Fintype ι] [DecidableEq ι] :
     ∃ e : OpenPartialHomeomorph (Matrix ι ι ℂ) (Matrix ι ι ℂ),
-      (0 : Matrix ι ι ℂ) ∈ e.source ∧ (1 : Matrix ι ι ℂ) ∈ e.target ∧
-      ∀ X, e X = NormedSpace.exp X := by
+      (0 : Matrix ι ι ℂ) ∈ e.source ∧ ∀ X, e X = NormedSpace.exp X := by
   open scoped Matrix.Norms.L2Operator in
   let _ : NormedSpace ℝ (Matrix ι ι ℂ) := NormedSpace.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
   let _ : NormedAlgebra ℝ (Matrix ι ι ℂ) := NormedAlgebra.restrictScalars ℝ ℂ (Matrix ι ι ℂ)
   have hexp : HasStrictFDerivAt (NormedSpace.exp : Matrix ι ι ℂ → Matrix ι ι ℂ)
       ((ContinuousLinearEquiv.refl ℝ (Matrix ι ι ℂ)) : Matrix ι ι ℂ →L[ℝ] Matrix ι ι ℂ) 0 :=
     hasStrictFDerivAt_exp_zero
-  refine ⟨hexp.toOpenPartialHomeomorph NormedSpace.exp,
-    hexp.mem_toOpenPartialHomeomorph_source, ?_, fun _ => rfl⟩
-  simpa only [NormedSpace.exp_zero] using hexp.image_mem_toOpenPartialHomeomorph_target
+  exact ⟨hexp.toOpenPartialHomeomorph NormedSpace.exp,
+    hexp.mem_toOpenPartialHomeomorph_source, fun _ => rfl⟩
 
 private theorem exists_exp_inj_open {ι : Type*} [Fintype ι] [DecidableEq ι] :
     ∃ V : Set (Matrix ι ι ℂ), IsOpen V ∧ (0 : Matrix ι ι ℂ) ∈ V ∧
       ∀ x ∈ V, NormedSpace.exp x = 1 → x = 0 := by
-  obtain ⟨e, h0, _, he⟩ := exists_matrix_exp_openPartialHomeomorph (ι := ι)
+  obtain ⟨e, h0, he⟩ := exists_matrix_exp_openPartialHomeomorph (ι := ι)
   refine ⟨e.source, e.open_source, h0, fun x hx hexpx => e.injOn hx h0 ?_⟩
   rw [he x, he 0, hexpx, NormedSpace.exp_zero]
 
@@ -760,7 +759,7 @@ theorem exists_openPartialHomeomorph_exp {ι : Type*} [Fintype ι] [DecidableEq 
       (0 : lieAlgebra G hG) ∈ e.source ∧ (1 : G) ∈ e.target ∧
       ∀ A : lieAlgebra G hG, (e A).val.val = NormedSpace.exp A.val := by
   classical
-  obtain ⟨e₀, h0_src, _, he₀⟩ := exists_matrix_exp_openPartialHomeomorph (ι := ι)
+  obtain ⟨e₀, h0_src, he₀⟩ := exists_matrix_exp_openPartialHomeomorph (ι := ι)
   let U₀ : Set (lieAlgebra G hG) := Subtype.val ⁻¹' e₀.source
   have hU₀_open : IsOpen U₀ := e₀.open_source.preimage continuous_subtypeVal
   obtain ⟨V, hV_sub, hV_open, h1_V⟩ :=
@@ -809,9 +808,9 @@ theorem exists_openPartialHomeomorph_exp {ι : Type*} [Fintype ι] [DecidableEq 
     simpa only [Set.mem_preimage, show expToSubgroup G hG 0 = 1 from
       Subtype.ext (Subtype.ext NormedSpace.exp_zero)] using h1_V⟩, h1_V, fun _ => rfl⟩
 
-/-- **Cartan / von Neumann theorem** for closed subgroups of `Matrix.unitaryGroup ι ℂ`: the image
-of `lieAlgebra G hG` under `NormedSpace.exp` contains a neighborhood of `1` in `G`
-[Hall2000, Hall2015, vonNeumann1929]. -/
+/-- Neighborhood corollary of `exists_openPartialHomeomorph_exp` ([Hall2000, Ch. 3 §7,
+Theorem 3.23]): the image of `lieAlgebra G hG` under `NormedSpace.exp` is a neighborhood of `1`
+in `G` [Hall2000, Hall2015, vonNeumann1929]. -/
 theorem exp_lieAlgebra_mem_nhds_one {ι : Type*} [Fintype ι] [DecidableEq ι]
     (G : Subgroup (Matrix.unitaryGroup ι ℂ))
     (hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))) :
@@ -820,16 +819,6 @@ theorem exp_lieAlgebra_mem_nhds_one {ι : Type*} [Fintype ι] [DecidableEq ι]
     ⟨A.val, A.property, hAg ▸ rfl⟩
 
 /-! ### Identity component, compactness, and finiteness of the quotient -/
-
-private theorem isTopologicalGroup_subgroup {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (G : Subgroup (Matrix.unitaryGroup ι ℂ)) : IsTopologicalGroup G where
-  continuous_mul := by
-    refine Continuous.subtype_mk (Continuous.subtype_mk ?_ _) _
-    exact (continuous_subtypeVal.comp (continuous_subtypeVal.comp continuous_fst)).mul
-      (continuous_subtypeVal.comp (continuous_subtypeVal.comp continuous_snd))
-  continuous_inv := by
-    refine Continuous.subtype_mk (Continuous.subtype_mk ?_ _) _
-    exact continuous_star.comp (continuous_subtypeVal.comp continuous_subtypeVal)
 
 /-- Elements of `G` lying in the image of `lieAlgebra G hG` under `NormedSpace.exp`. -/
 private noncomputable def expLieAlgebraGen {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -870,18 +859,16 @@ theorem identityComponent_le {ι : Type*} [Fintype ι] [DecidableEq ι]
 theorem identityComponent_isOpen {ι : Type*} [Fintype ι] [DecidableEq ι]
     (G : Subgroup (Matrix.unitaryGroup ι ℂ))
     (hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))) :
-    IsOpen (identityComponent G hG : Set G) := by
-  have : IsTopologicalGroup G := isTopologicalGroup_subgroup G
-  exact Subgroup.isOpen_of_mem_nhds (identityComponent G hG) (g := (1 : G))
+    IsOpen (identityComponent G hG : Set G) :=
+  Subgroup.isOpen_of_mem_nhds (identityComponent G hG) (g := (1 : G))
     (Filter.mem_of_superset (exp_lieAlgebra_mem_nhds_one G hG) Subgroup.subset_closure)
 
 /-- `identityComponent G hG` is a closed subgroup of `G` [Hall2000, Hall2015, vonNeumann1929]. -/
 theorem identityComponent_isClosed {ι : Type*} [Fintype ι] [DecidableEq ι]
     (G : Subgroup (Matrix.unitaryGroup ι ℂ))
     (hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))) :
-    IsClosed (identityComponent G hG : Set G) := by
-  have : IsTopologicalGroup G := isTopologicalGroup_subgroup G
-  exact Subgroup.isClosed_of_isOpen (identityComponent G hG) (identityComponent_isOpen G hG)
+    IsClosed (identityComponent G hG : Set G) :=
+  Subgroup.isClosed_of_isOpen (identityComponent G hG) (identityComponent_isOpen G hG)
 
 /-- `identityComponent G hG` equals the topological connected component of `1` in `G`
 [Hall2000, Ch. 3 §6 Proposition 3.14 & §7 Corollary 3.26]. -/
@@ -889,7 +876,6 @@ theorem identityComponent_eq_connectedComponent {ι : Type*} [Fintype ι] [Decid
     (G : Subgroup (Matrix.unitaryGroup ι ℂ))
     (hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))) :
     (identityComponent G hG : Set G) = connectedComponent (1 : G) := by
-  have : IsTopologicalGroup G := isTopologicalGroup_subgroup G
   refine Set.Subset.antisymm ?_
     (IsClopen.connectedComponent_subset
       ⟨identityComponent_isClosed G hG, identityComponent_isOpen G hG⟩
@@ -957,7 +943,6 @@ theorem finite_quotient_identityComponent {ι : Type*} [Fintype ι] [DecidableEq
     (hG : IsClosed (G : Set (Matrix.unitaryGroup ι ℂ))) :
     Finite (G ⧸ identityComponent G hG) := by
   have : CompactSpace G := compactSpace_of_isClosed hG
-  have : IsTopologicalGroup G := isTopologicalGroup_subgroup G
   let H := identityComponent G hG
   let U : G → Set G := fun g => (fun x : G => g⁻¹ * x) ⁻¹' (H : Set G)
   have hU_open : ∀ g : G, IsOpen (U g) := fun g =>
