@@ -44,9 +44,9 @@ on an `n × n` capacity matrix.
 * `Cslib.Algorithms.Lean.GomoryHu.isGomoryHuTree_gomoryHu`: the parent graph of the output is a
   Gomory–Hu tree of `cutWeight W` (cut-equivalent: the side of each tree edge `uv` containing `u`
   is a minimum `u`–`v` cut of `W`).
-* `Cslib.Algorithms.Lean.GomoryHu.vget_gomoryHu_weight_eq_minCutBetween`: for every vertex
+* `Cslib.Algorithms.Lean.GomoryHu.vget_gomoryHu_weight_eq_minCutBetween`: for every non-root vertex
   `u : Fin n`, the recorded weight `vget (gomoryHu W adj r).weight u` equals
-  `minCutBetween W u (vget (gomoryHu W adj r).parent u)` (`0` at the root `r`,
+  `minCutBetween W u (vget (gomoryHu W adj r).parent u)` (the root weight is `0` by
   `vget_gomoryHu_weight_root`).
 * `Cslib.Algorithms.Lean.GomoryHu.vget_gomoryHu`,
   `Cslib.Algorithms.Lean.GomoryHu.vget_gomoryHu_parent`,
@@ -275,20 +275,17 @@ theorem vget_gomoryHu_weight_root {W : Fin n → Fin n → ℕ} (hW : IsMultigra
   rw [vget_gomoryHu_weight]
   exact (gomoryHu_pure_spec hW hadj r).2.2.1
 
-/-- **Correctness of the edge weights returned by `gomoryHu`** ([Gusfield1990]): for every vertex
-`u : Fin n`, the weight `vget (gomoryHu W adj r).weight u` equals the minimum cut weight
-`minCutBetween W u (vget (gomoryHu W adj r).parent u)` between `u` and its parent (`0` at the
-root `r`). -/
+/-- **Correctness of the edge weights returned by `gomoryHu`** ([Gusfield1990]): for every
+non-root vertex `u : Fin n`, the weight `vget (gomoryHu W adj r).weight u` equals the minimum
+cut weight `minCutBetween W u (vget (gomoryHu W adj r).parent u)` between `u` and its parent
+(the root weight is `0` by `vget_gomoryHu_weight_root`). -/
 theorem vget_gomoryHu_weight_eq_minCutBetween {W : Fin n → Fin n → ℕ} (hW : IsMultigraph W)
     {adj : Fin n → List (Fin n)} (hadj : ∀ u v, u ≠ v → 0 < W u v + W v u → v ∈ adj u)
-    (r u : Fin n) :
-    vget (gomoryHu W adj r).weight u = minCutBetween W u (vget (gomoryHu W adj r).parent u) := by
-  have hspec := gomoryHu_pure_spec hW hadj r
+    (r : Fin n) {u : Fin n} (hu : u ≠ r) :
+    ↑(vget (gomoryHu W adj r).weight u) =
+      minCutBetween W u (vget (gomoryHu W adj r).parent u) := by
   rw [vget_gomoryHu_weight, vget_gomoryHu_parent]
-  by_cases hur : u = r
-  · subst hur
-    rw [hspec.2.1, hspec.2.2.1, minCutBetween_self]
-  · obtain ⟨hcut, hw⟩ := hspec.2.2.2 u hur
-    exact hw.trans ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2
+  obtain ⟨hcut, hw⟩ := (gomoryHu_pure_spec hW hadj r).2.2.2 u hu
+  exact (congrArg Nat.cast hw).trans ((isMinCutBetween_cutWeight_iff W).mp hcut).2.2
 
 end Cslib.Algorithms.Lean.GomoryHu

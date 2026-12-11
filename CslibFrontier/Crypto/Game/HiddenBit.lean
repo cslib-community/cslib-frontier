@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Guessing a hidden bit
@@ -84,15 +85,10 @@ the outcome a fair coin. -/
 theorem uniform_bool_bind_map_beq_const (m : PMF Bool) :
     ((PMF.uniformOfFintype Bool).bind fun bit => m.map (fun guess => guess == bit)) =
       PMF.uniformOfFintype Bool := by
-  calc ((PMF.uniformOfFintype Bool).bind fun bit => m.map (fun guess => guess == bit))
-      = m.bind fun guess => (PMF.uniformOfFintype Bool).map (fun bit => guess == bit) := by
-        simp only [PMF.map, PMF.bind_comm (PMF.uniformOfFintype Bool) m]
-        rfl
-    _ = m.bind fun _ => PMF.uniformOfFintype Bool := by
-        refine congrArg _ (funext fun guess => ?_)
-        exact PMF.uniformOfFintype_map_equiv
-          (Equiv.ofBijective (fun bit => guess == bit) (by cases guess <;> decide))
-    _ = PMF.uniformOfFintype Bool := PMF.bind_const _ _
+  simp only [PMF.map, PMF.bind_comm (PMF.uniformOfFintype Bool) m]
+  drop_uniform with guess
+  relabel_uniform (fun bit => guess == bit)
+  cases guess <;> decide
 
 end Game
 

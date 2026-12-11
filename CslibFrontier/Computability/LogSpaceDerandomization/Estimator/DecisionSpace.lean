@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Decision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ShortRegisters
@@ -20,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Randomized logarithmic space in logarithmic space, from an evaluator
@@ -62,9 +61,9 @@ variable (F : PairedTimeLayerFamily enc)
 
 /-- `L` is computed in logarithmic space. -/
 theorem logSize_inSpace :
-    ComputableInSpace F.logSize enc encNat fun a => Nat.log2 (enc a).length :=
-  budget_natAdd (budget_natMul (budget_const F.dimExp)
-    (budget_natSucc (budget_comp_linear natSize (inputLength enc)))) (budget_const 3)
+    ComputableInSpace F.logSize enc encNat fun a => Nat.log2 (enc a).length := by
+  have := inputLength enc
+  space [PairedTimeLayerFamily.logSize]
 
 private theorem field_mul_logSize_le (c : StartParams) (k : ℕ) :
     (fun a => c.field * F.logSize a + k) ≼ fun a => Nat.log2 (enc a).length :=
@@ -73,12 +72,11 @@ private theorem field_mul_logSize_le (c : StartParams) (k : ℕ) :
 /-- The prime of an input is computed in logarithmic space. -/
 theorem modulus_inSpace (c : StartParams) :
     ComputableInSpace (F.modulus c) enc encNat fun a => Nat.log2 (enc a).length := by
-  have hk (k : ℕ) : ComputableInSpace (fun a => c.field * F.logSize a + k) enc encNat
-      fun a => Nat.log2 (enc a).length :=
-    budget_natAdd (budget_natMul (budget_const c.field) F.logSize_inSpace) (budget_const k)
-  exact (budget_comp_linear PrimeSearch.boundedFirstPrime_inSpace (budget_prod
-    (budget_natSucc (budget_twoPow (hk 0) (F.field_mul_logSize_le c 0)))
-    (budget_twoPow (hk 1) (F.field_mul_logSize_le c 1)))).of_enc_eq fun a => rfl
+  have := F.logSize_inSpace
+  have h0 := budget_twoPow (enc := enc) (by space) (F.field_mul_logSize_le c 0)
+  have h1 := budget_twoPow (enc := enc) (by space) (F.field_mul_logSize_le c 1)
+  exact (budget_comp_linear PrimeSearch.boundedFirstPrime_inSpace
+    (budget_prod (budget_natSucc h0) h1)).of_enc_eq fun _ => rfl
 
 /-- The primary copy of the start vertex is computed in logarithmic space. -/
 theorem startCopy_inSpace (HP : FourthRootHierarchyParams 16 1 16 32 8) :
@@ -132,24 +130,13 @@ private theorem dig_inSpace (c : StartParams) (t : ℕ) :
   budget_natMod (budget_natDiv (budget_registers (.refl _))
     (budget_natPow (ofInput (F.modulus_inSpace c)) t)) (ofInput (F.modulus_inSpace c))
 
-private theorem nonzeroB_inSpace (c : StartParams) (j : ℕ) : LoopSpace (enc := enc)
-    (F.nonzeroB c j) :=
-  budget_natLt (budget_const 0) (budget_natAdd (budget_natAdd (budget_natAdd
-    (F.dig_inSpace c _) (F.dig_inSpace c _)) (F.dig_inSpace c _)) (F.dig_inSpace c _))
-
-private theorem retainsB_inSpace (c : StartParams) (i : ℕ) : LoopSpace (enc := enc)
-    (F.retainsB HP c i) := by
-  have hpow := ofInput (budget_twoPow F.logSize_inSpace F.logSize_le)
-  have hP := ofInput (F.modulus_inSpace c)
-  exact budget_natLt (budget_natMod (budget_natAdd (F.dig_inSpace c _) (budget_natMul
-    (ofInput (F.startCopy_inSpace HP)) (F.dig_inSpace c _))) hP)
-    (budget_natDiv (budget_natSub (budget_natAdd hP hpow) (budget_const 1)) hpow)
-
-private theorem checkB_inSpace (c : StartParams) : LoopSpace (enc := enc) (F.checkB HP c) :=
-  budget_boolAnd (budget_boolAnd (F.nonzeroB_inSpace c 0)
-    (budget_boolAnd (F.nonzeroB_inSpace c 1) (F.nonzeroB_inSpace c 2)))
-    (budget_boolAnd (F.retainsB_inSpace c 0) (budget_boolAnd (F.retainsB_inSpace c 1)
-      (budget_boolAnd (F.retainsB_inSpace c 2) (F.retainsB_inSpace c 3))))
+private theorem checkB_inSpace (c : StartParams) : LoopSpace (enc := enc) (F.checkB HP c) := by
+  unfold LoopSpace
+  have := ofInput (budget_twoPow F.logSize_inSpace F.logSize_le)
+  have := ofInput (F.modulus_inSpace c)
+  have := ofInput (F.startCopy_inSpace HP)
+  have := budget_registers (encR := encNat) (encA := enc) (.refl _)
+  space [checkB, nonzeroB, retainsB, dig]
 
 private theorem digits_inSpace (c : StartParams) (l : List ℕ) :
     ComputableInSpace (fun p => l.map fun t => F.dig c t p) (encProd encNat enc) (encList encNat)
@@ -159,9 +146,9 @@ private theorem digits_inSpace (c : StartParams) (l : List ℕ) :
   | cons t l ih => exact budget_cons (F.dig_inSpace c t) ih
 
 private theorem codeLength_inSpace (c : StartParams) :
-    ComputableInSpace (F.codeLength c) enc encNat fun a => Nat.log2 (enc a).length :=
-  budget_natMul (budget_const 24) (budget_natSucc (budget_natMul (budget_const c.field)
-    F.logSize_inSpace))
+    ComputableInSpace (F.codeLength c) enc encNat fun a => Nat.log2 (enc a).length := by
+  have := F.logSize_inSpace
+  space [codeLength]
 
 private theorem codeLength_le (c : StartParams) :
     F.codeLength c ≼ fun a => Nat.log2 (enc a).length :=

@@ -34,6 +34,7 @@ and a real-power bound used by the same calculations.
 * `Real.sub_div_le_logb_sub`: `(b - a) / b ≤ log₂ b - log₂ a` for `0 < a ≤ b`. Since
   `log₂ (b / a) = -log₂ (1 - (b - a) / b)` and `log 2 ≤ 1`, this is the base-two form of
   `-log (1 - t) ≥ t`.
+* `Real.div_logb_monoOn`: `x ↦ x / log_b x` is monotone on `[e, ∞)` for every base `1 < b`.
 
 `Real.logb_self_pow` is not `@[simp]`: existing `simp` calls in clients would change normal form.
 -/
@@ -80,6 +81,29 @@ theorem sub_div_le_logb_sub {a b : ℝ} (ha : 0 < a) (hab : a ≤ b) :
   have ht : 0 ≤ (b - a) / b := div_nonneg (sub_nonneg.mpr hab) hb.le
   rw [logb, logb, ← sub_div, le_div_iff₀ (log_pos one_lt_two)]
   linarith [mul_le_mul_of_nonneg_left log_two_lt_one.le ht]
+
+/-- `x ↦ x / log_b x` is monotone on `[e, ∞)` for every base `1 < b`. -/
+theorem div_logb_monoOn {b : ℝ} (hb : 1 < b) :
+    MonotoneOn (fun x : ℝ => x / logb b x) (Set.Ici (exp 1)) := by
+  intro x hx y hy hxy
+  dsimp only
+  have hx0 : 0 < x := (exp_pos 1).trans_le hx
+  have hy0 : 0 < y := hx0.trans_le hxy
+  have hlogx : 1 ≤ log x := (le_log_iff_exp_le hx0).mpr hx
+  have hlogy : 0 < log y := by linarith [log_le_log hx0 hxy]
+  have hsub : log y - log x ≤ y / x - 1 := by
+    rw [← log_div hy0.ne' hx0.ne']
+    exact log_le_sub_one_of_pos (div_pos hy0 hx0)
+  have hmul : x * (log y - log x) ≤ y - x := by
+    have h := mul_le_mul_of_nonneg_left hsub hx0.le
+    rwa [mul_sub x (y / x) 1, mul_div_cancel₀ _ hx0.ne', mul_one] at h
+  have hdiv : x / log x ≤ y / log y := by
+    refine (div_le_div_iff₀ (by linarith) hlogy).mpr ?_
+    have hle : y - x ≤ (y - x) * log x := le_mul_of_one_le_right (sub_nonneg.mpr hxy) hlogx
+    linarith
+  rw [logb, logb, div_div_eq_mul_div, div_div_eq_mul_div, mul_comm x, mul_comm y,
+    mul_div_assoc, mul_div_assoc]
+  exact mul_le_mul_of_nonneg_left hdiv (log_pos hb).le
 
 end Real
 

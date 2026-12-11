@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Module
 
 /-!
@@ -449,17 +449,15 @@ fresh encryption of `m`, whatever the randomness `r₀` of the input. -/
 theorem map_enc_add_smul_h [NeZero n] (m r₀ : ZMod n) :
     (PMF.uniformOfFintype (ZMod n)).map (fun r => P.enc m r₀ + r • P.h) =
       (PMF.uniformOfFintype (ZMod n)).map (P.enc m) := by
-  conv_rhs => rw [← PMF.uniformOfFintype_map_add_left r₀, PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun r => ?_)
-  simp only [Function.comp_def, enc, add_smul, add_assoc]
+  relabel_uniform (r₀ + ·) with r
+  simp only [enc, add_smul, add_assoc]
 
 /-- A target encryption with uniform randomness shifted by a fixed amount is a fresh target
 encryption. -/
 private theorem map_encT_add [NeZero n] (m s : ZMod n) :
     (PMF.uniformOfFintype (ZMod n)).map (fun r => P.encT m (s + r)) =
       (PMF.uniformOfFintype (ZMod n)).map (P.encT m) := by
-  conv_rhs => rw [← PMF.uniformOfFintype_map_add_left s, PMF.map_comp]
-  rfl
+  relabel_uniform (s + ·)
 
 /-- The homomorphic product of two ciphertexts with uniform fresh randomness is distributed as a
 fresh target encryption of the product of the messages, whatever the randomness of the inputs. -/

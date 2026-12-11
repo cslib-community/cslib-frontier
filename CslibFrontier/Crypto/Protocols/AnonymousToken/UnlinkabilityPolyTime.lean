@@ -43,8 +43,8 @@ word calculus:
   Definition 8.8) via `unlinkabilityExperiment_advantage_le` yields asymptotic adaptive
   unlinkability (`negligible_unlinkabilityWordGame_of_wordMultiProofZK`).
 
-Non-black-box `G8 → G8.5` CRT witness-reuse decoupling in
-`Cslib.Crypto.AnonymousToken.CRTDecoupling` remains outside uniform strict-PPT scope because
-`g8Game` / `badH5HidingReduction` / `badH5BindingReduction` sample an entire exponential-size
-`H5` random-oracle function table.
+For non-black-box `G8 → G8.5` CRT witness-reuse decoupling, the concrete finite query-bounded
+model lives in `Cslib.Crypto.AnonymousToken.CRTDecoupling`, while the certified uniform strict-PPT
+lazy-`H5` reductions and asymptotic batch decoupling theorem live in `CRTDecouplingPolyTime`;
+end-to-end composition from `G1–G8` remains open under `#7068`.
 -/

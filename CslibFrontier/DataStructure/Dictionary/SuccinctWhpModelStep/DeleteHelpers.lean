@@ -106,8 +106,7 @@ private theorem deleteOrig_bwd {cnt : ℕ → ℕ} {b loc_del loc_last b' loc : 
     by_cases hll : loc = loc_last
     · exact ⟨loc_del, by omega, hll ▸ ite_eq_left ⟨rfl, rfl⟩⟩
     · exact ⟨loc, by omega, ite_eq_right fun ⟨_, h⟩ => hne ⟨rfl, h⟩⟩
-  · rw [Function.update_of_ne hbb]
-    exact ⟨loc, hloc, ite_eq_right fun ⟨h, _⟩ => hbb h⟩
+  · update_simp using ⟨loc, hloc, ite_eq_right fun ⟨h, _⟩ => hbb h⟩
 
 private theorem deleteOrig_eq_self {cnt : ℕ → ℕ} {b loc_del loc_last b' l : ℕ}
     (heq : loc_del = loc_last) (hl : l < Function.update cnt b loc_last b') :
@@ -447,16 +446,8 @@ theorem fastDeleteRemove_slices {c U n_max b loc_del : ℕ} {θ : SeedWhp c U n_
   obtain ⟨hl_om, hl_r, hom_r⟩ := sliceIdx_disjoint_of_roles hroles
   dsimp only [fs1, fastDeleteRemove, fastDeleteRebuildSlice, fastDeleteOvermarsSlice,
     fastDeleteLiveSlice]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_r,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_om,
-      UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl, hfp]
-  · rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hom_r,
-      UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_om.symm, hfp]
-  · rw [UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hom_r.symm,
-      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_r.symm, hfp]
+  update_simp
+  exact ⟨by rw [hfp], by rw [hfp], by rw [hfp]⟩
 
 private theorem fastDeleteRemove_slices_other {c U n_max b loc_del b' r : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {u : Fin U}
@@ -789,10 +780,8 @@ theorem FastDeleteFrame.of_reloc {c U V n_max b loc_del loc_last : ℕ}
         change Function.update fs.quotArr (fs.physSlot n_max b loc_del) _ p < _ ∧
           Function.update fs.valArr (fs.physSlot n_max b loc_del) _ p < _
         rcases eq_or_ne p (fs.physSlot n_max b loc_del) with rfl | hp
-        · rw [Function.update_self, Function.update_self]
-          exact hv.qv_global _
-        · rw [Function.update_of_ne hp, Function.update_of_ne hp]
-          exact hv.qv_global p
+        · update_simp using hv.qv_global _
+        · update_simp using hv.qv_global p
       locState_inactive := hinact
       orig := fun b' hb' l hl => by
         refine ⟨horig_ls b' hb' l hl, ?_⟩
@@ -876,10 +865,8 @@ private theorem pool_release_last {c U V n_max b loc_del loc_last : ℕ} {θ : S
       rw [hpt] at hj
       rw [hfs]
       rcases eq_or_ne j fs.poolFreeTop with rfl | hne
-      · rw [Function.update_self]
-        exact (hc.backPtr_valid b hb _ hk_lt).1
-      · rw [Function.update_of_ne hne]
-        exact hc.freeStack_lt j (by omega)
+      · update_simp using (hc.backPtr_valid b hb _ hk_lt).1
+      · update_simp using hc.freeStack_lt j (by omega)
     · intro j₁ hj₁ j₂ hj₂ heq
       rw [hpt] at hj₁ hj₂
       rw [hfs] at heq
@@ -901,8 +888,7 @@ private theorem pool_release_last {c U V n_max b loc_del loc_last : ℕ} {θ : S
         obtain ⟨rfl, _⟩ := hc.backPtr_inj b' hb' k (hk.trans_le hsub_le) b hb _ hk_lt heq
         rw [hframe.bktCount_self] at hk
         omega
-      · rw [Function.update_of_ne hne]
-        exact hc.back_free_disj b' hb' k (hk.trans_le hsub_le) j (by omega)
+      · update_simp using hc.back_free_disj b' hb' k (hk.trans_le hsub_le) j (by omega)
   · have hpt : fs'.poolFreeTop = fs.poolFreeTop := hframe.poolFreeTop.trans (ite_eq_right hcf)
     have hfs : fs'.poolFreeStack = fs.poolFreeStack :=
       hframe.poolFreeStack.trans (ite_eq_right hcf)
@@ -1025,8 +1011,7 @@ private theorem bufDelete_checkSlot_some {cTab bChar rKey id b' loc' : ℕ} {tr 
         · rw [hl] at h
           simp only [Function.update_self, ne_eq, not_true_eq_false, and_false, ↓reduceIte,
             reduceCtorEq] at h
-        · simp only [Function.update_of_ne hl] at h
-          exact h
+        · update_simp using h
       · simp only [hid, ↓reduceIte, reduceCtorEq] at h
 
 private theorem insert_same_bucket_checkSlot_some {cTab bChar rKey b loc_old loc_new

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LatticeReduction.Potential
 public import CslibFrontier.Algorithms.LatticeReduction.RationalGramSchmidt
 public import Mathlib.Data.Rat.Floor
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The LLL algorithm
@@ -552,16 +553,14 @@ theorem swapBudgetOf_three_div_four (n B : ℕ) : swapBudgetOf (3 / 4) n B = swa
 /-- Bernoulli's inequality gives `δ⁻¹ ^ ⌈δ / (1 - δ)⌉ ≥ 2` for `0 < δ < 1`. -/
 theorem two_le_inv_pow_swapFactor {δ : ℚ} (hδ0 : 0 < δ) (hδ1 : δ < 1) :
     (2 : ℝ) ≤ ((δ : ℝ)⁻¹) ^ swapFactor δ := by
-  have hδ0' : (0 : ℝ) < δ := by exact_mod_cast hδ0
-  have hδ1' : (δ : ℝ) < 1 := by exact_mod_cast hδ1
-  have hpos : (0 : ℝ) < (1 - δ) / δ := div_pos (by linarith) hδ0'
+  have hpos : (0 : ℝ) < (1 - δ) / δ := div_pos (by cast_linarith) (by cast_linarith)
   have hc : (δ : ℝ) / (1 - δ) ≤ swapFactor δ := by exact_mod_cast Nat.le_ceil (δ / (1 - δ))
-  have h1 : (1 : ℝ) ≤ (swapFactor δ : ℝ) * ((1 - δ) / δ) :=
-    calc (1 : ℝ) = (δ / (1 - δ)) * ((1 - δ) / δ) := by field_simp
-      _ ≤ (swapFactor δ : ℝ) * ((1 - δ) / δ) := by gcongr
-  calc (2 : ℝ) ≤ 1 + (swapFactor δ : ℝ) * ((1 - δ) / δ) := by linarith
+  calc (2 : ℝ) = 1 + (δ / (1 - δ)) * ((1 - δ) / δ) := by
+        rw [div_mul_div_comm, mul_comm, div_self (by cast_nlinarith), one_add_one_eq_two]
+    _ ≤ 1 + (swapFactor δ : ℝ) * ((1 - δ) / δ) := by gcongr
     _ ≤ (1 + (1 - (δ : ℝ)) / δ) ^ swapFactor δ := one_add_mul_le_pow (by linarith) _
-    _ = ((δ : ℝ)⁻¹) ^ swapFactor δ := by congr 1; field_simp; ring
+    _ = ((δ : ℝ)⁻¹) ^ swapFactor δ := by
+        congr 1; rw [one_add_div (by cast_linarith), add_sub_cancel, one_div]
 
 /-- The potential of an integer basis is below `δ⁻¹ ^ (swapBudgetOf δ n B + 1)`, where
 `B = ∑ᵢ ‖bᵢ‖²`, for `0 < δ < 1`. -/

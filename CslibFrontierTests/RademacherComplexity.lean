@@ -67,9 +67,9 @@ theorem empiricalRademacherComplexity_pm : empiricalRademacherComplexity pm ![()
 /-- Massart's bound for `pm` is `√(2 log 2) ≈ 1.18`, close to the true value `1`. -/
 example : empiricalRademacherComplexity pm ![()] ≤ √(2 * Real.log 2) := by
   have h := empiricalRademacherComplexity_le_of_finset (F := {fun _ => 1, fun _ => -1})
-    zero_le_one (fun f hf z => by
+    (Finset.insert_nonempty _ _) zero_le_one (fun f hf z => by
       simp only [Finset.mem_insert, Finset.mem_singleton] at hf
-      rcases hf with rfl | rfl <;> simp) ![()]
+      rcases hf with rfl | rfl <;> simp) (by decide) ![()]
   have hcard : ({fun _ => 1, fun _ => -1} : Finset (Unit → ℝ)).card = 2 :=
     Finset.card_pair fun h => by
       have := congrFun h ()
@@ -137,8 +137,11 @@ example (D : PMF Bool) :
     linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 40)]
   have hR (S : Fin 10000 → Bool) :
       empiricalRademacherComplexity (two : Set (Bool → ℝ)) S ≤ 2 / 100 := by
-    refine (empiricalRademacherComplexity_le_of_finset zero_le_one (fun f hf z =>
-      abs_le.2 ⟨by linarith [(mem_Icc_of_mem_two hf z).1], (mem_Icc_of_mem_two hf z).2⟩) S).trans ?_
+    refine (empiricalRademacherComplexity_le_of_finset
+      (Finset.card_pos.1 (card_two ▸ by decide)) zero_le_one
+      (fun f hf z =>
+        abs_le.2 ⟨by linarith [(mem_Icc_of_mem_two hf z).1], (mem_Icc_of_mem_two hf z).2⟩)
+      (by decide) S).trans ?_
     rw [one_mul, card_two]
     refine sqrt_le_of_le_sq (by norm_num) ?_
     push_cast

@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Game.Experiment
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational fuzzy extractors and secure sketches
@@ -162,11 +163,8 @@ at least `1 - δ` ([FullerMengReyzin2020], Definition 2.1, item 3). -/
 theorem CorrectWithError.one_sub_le_succProbability [DecidableEq Key]
     {fe : FuzzyExtractor M Key Helper} {dis : M → M → ℕ} {t : ℕ} {δ : ℝ≥0}
     (h : fe.CorrectWithError dis t δ) {w w' : M} (hdis : dis w w' ≤ t) :
-    1 - δ ≤ Game.succProbability (fe.reproduceGame w w') := by
-  refine tsub_le_iff_right.mpr
-    ((Game.succProbability_add_failProbability (fe.reproduceGame w w')).symm.trans_le ?_)
-  gcongr
-  exact h w w' hdis
+    1 - δ ≤ Game.succProbability (fe.reproduceGame w w') :=
+  Game.one_sub_le_succProbability_of_failProbability_le (h w w' hdis)
 
 /-- Relaxing the error bound `δ` or shrinking the distance threshold `t` preserves
 `CorrectWithError`. -/
@@ -457,11 +455,8 @@ theorem Correct.sketchAndExtract [Fintype Seed] [Nonempty Seed]
   change r' ∈ (ProbComp.eval (do
     let wHat ← ss.recover w' p.sketch
     return ext wHat p.seed)).support at hr'
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype,
-    true_and, Prod.mk.injEq] at hrp hr'
-  obtain ⟨s, hs, _, rfl, rfl⟩ := hrp
-  obtain ⟨wHat, hwHat, rfl⟩ := hr'
+  supp_cases hrp with ⟨s, hs, _, rfl, rfl⟩
+  supp_cases hr' with ⟨wHat, hwHat, rfl⟩
   rw [h w w' hdis s hs wHat hwHat]
 
 /-- For every pair `(w, w')`, the reproduction failure probability of `ss.sketchAndExtract ext`

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Supported bit-encryption sizes
@@ -52,9 +52,7 @@ theorem length_and_mem_of_mem_support_spliceEncryptedBit {E : Scheme} {n before 
       (ProbComp.eval (E.spliceEncryptedBit n pk before after challenge)).support) :
     ciphertexts.length = before + 1 + after.length ∧
       ∀ ct ∈ ciphertexts, ct.length ≤ ctBound := by
-  simp only [spliceEncryptedBit, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hciphertexts
-  obtain ⟨front, hfront, back, hback, rfl⟩ := hciphertexts
+  supp_cases hciphertexts [spliceEncryptedBit] with ⟨front, hfront, back, hback, rfl⟩
   have hf := length_and_mem_of_mem_support_encryptBits (fun bit _ => henc bit) hfront
   have hb := length_and_mem_of_mem_support_encryptBits (fun bit _ => henc bit) hback
   refine ⟨by simp [hf.1, hb.1]; omega, fun ct hct => ?_⟩

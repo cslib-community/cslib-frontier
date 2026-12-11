@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CountMin.Basic
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.Probability.HashFamily.MultiplyShift
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Memory layout, register convention, and specification for Word-RAM Count-Min sketches
@@ -87,27 +88,23 @@ def counterAddr (base d M r j : ℕ) : ℕ := base + 3 + d + r * 2 ^ M + j
 theorem sketchSpace_eq (d M : ℕ) : sketchSpace d M = 3 + d + d * 2 ^ M := by
   unfold sketchSpace; rw [Nat.mul_add, Nat.mul_one, Nat.add_assoc]
 
+attribute [local wram_arith] seedAddr counterBase counterAddr
+
 theorem counterBase_add_mul_le {base d M k : ℕ} (hk : k ≤ d) :
     counterBase base d + k * 2 ^ M ≤ base + sketchSpace d M := by
-  rw [counterBase, sketchSpace_eq]
-  have := Nat.mul_le_mul_right (2 ^ M) hk
-  omega
+  rw [sketchSpace_eq]
+  stride_omega
 
 theorem seedAddr_lt_counterBase {base d r : ℕ} (hr : r < d) :
-    seedAddr base r < counterBase base d := by
-  unfold seedAddr counterBase; omega
+    seedAddr base r < counterBase base d := by stride_omega
 
 theorem counterBase_le_counterAddr (base d M r j : ℕ) :
-    counterBase base d ≤ counterAddr base d M r j := by
-  unfold counterBase counterAddr; omega
+    counterBase base d ≤ counterAddr base d M r j := by stride_omega
 
 theorem counterAddr_lt_base_add_space {base d M r j : ℕ} (hr : r < d) (hj : j < 2 ^ M) :
     counterAddr base d M r j < base + sketchSpace d M := by
-  have hle := counterBase_add_mul_le (base := base) (M := M) (k := r + 1) hr
-  unfold counterBase at hle
-  unfold counterAddr
-  rw [Nat.add_mul, Nat.one_mul] at hle
-  omega
+  rw [sketchSpace_eq]
+  stride_omega
 
 theorem seedAddr_mem_footprint {base d M r : ℕ} (hr : r < d) :
     seedAddr base r ∈ (Block.mk base (sketchSpace d M)).footprint := by
@@ -120,14 +117,7 @@ theorem counterAddr_mem_footprint {base d M r j : ℕ} (hr : r < d) (hj : j < 2 
 
 theorem counterAddr_inj {base d M r₁ r₂ j₁ j₂ : ℕ} (hj₁ : j₁ < 2 ^ M) (hj₂ : j₂ < 2 ^ M)
     (h : counterAddr base d M r₁ j₁ = counterAddr base d M r₂ j₂) : r₁ = r₂ ∧ j₁ = j₂ := by
-  unfold counterAddr at h
-  have heq : 2 ^ M * r₁ + j₁ = 2 ^ M * r₂ + j₂ := by
-    rw [Nat.mul_comm _ r₁, Nat.mul_comm _ r₂]; omega
-  have hdiv : (2 ^ M * r₁ + j₁) / 2 ^ M = (2 ^ M * r₂ + j₂) / 2 ^ M := congrArg (· / 2 ^ M) heq
-  have hpos : 0 < 2 ^ M := by positivity
-  rw [Nat.mul_add_div hpos, Nat.mul_add_div hpos, Nat.div_eq_of_lt hj₁, Nat.div_eq_of_lt hj₂,
-    Nat.add_zero, Nat.add_zero] at hdiv
-  exact ⟨hdiv, by subst hdiv; omega⟩
+  exact ⟨by stride_omega, by stride_omega⟩
 
 /-! ## Multiply-shift row hash family -/
 

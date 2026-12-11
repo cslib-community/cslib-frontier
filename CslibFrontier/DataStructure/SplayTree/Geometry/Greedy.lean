@@ -41,6 +41,10 @@ in `CslibFrontier.DataStructure.SplayTree.Geometry.History`.
 
 ## Main results
 
+* `Cslib.DataStructure.SplayTree.Geometry.keyBetween_comm`: symmetry of `keyBetween` in its
+  endpoints.
+* `Cslib.DataStructure.SplayTree.Geometry.keyBetween_iff_of_le`: `keyBetween a x z` simplifies to
+  `a ≤ z ∧ z ≤ x` whenever `a ≤ x`.
 * `Cslib.DataStructure.SplayTree.Geometry.updateHeights_freshAt_succ`: a simultaneous update at
   row `t` preserves freshness below row `t + 1`.
 
@@ -57,6 +61,16 @@ namespace Cslib.DataStructure.SplayTree.Geometry
 /-- `z` lies in the closed interval between `a` and `x`, including both endpoints. -/
 @[expose] def keyBetween {n : ℕ} (a x z : Fin n) : Prop :=
   min a x ≤ z ∧ z ≤ max a x
+
+/-- `keyBetween` is symmetric in its endpoint arguments. -/
+theorem keyBetween_comm {n : ℕ} (a x z : Fin n) :
+    keyBetween a x z ↔ keyBetween x a z := by
+  simp only [keyBetween, min_comm, max_comm]
+
+/-- When `a ≤ x`, `keyBetween a x z` reduces to `a ≤ z ∧ z ≤ x`. -/
+theorem keyBetween_iff_of_le {n : ℕ} {a x z : Fin n} (h : a ≤ x) :
+    keyBetween a x z ↔ a ≤ z ∧ z ≤ x := by
+  simp only [keyBetween, min_eq_left h, max_eq_right h]
 
 instance instDecidableKeyBetween {n : ℕ} (a x z : Fin n) : Decidable (keyBetween a x z) :=
   inferInstanceAs (Decidable (min a x ≤ z ∧ z ≤ max a x))
