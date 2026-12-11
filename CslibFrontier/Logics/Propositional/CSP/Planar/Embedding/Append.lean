@@ -7,8 +7,7 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScope
-import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
+public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 
 /-!
@@ -28,11 +27,12 @@ variable {Rel V : Type}
 /-- Place each original occurrence at its exact position in the concatenated bodies. -/
 @[expose] def appendOccurrence (F H : CSP Rel V) :
     F.Occurrence ⊕ H.Occurrence → (F ++ H).Occurrence
-  | Sum.inl o => ⟨⟨o.1.val, by simp only [List.length_append]; omega⟩,
-      ⟨o.2.val, by simpa only [List.getElem_append_left o.1.isLt] using o.2.isLt⟩⟩
-  | Sum.inr o => ⟨⟨F.length + o.1.val, by simp only [List.length_append]; omega⟩,
-      ⟨o.2.val, by simpa only [List.getElem_append_right (by omega : F.length ≤
-        F.length + o.1.val), Nat.add_sub_cancel_left] using o.2.isLt⟩⟩
+  | Sum.inl o => ⟨⟨o.1.val, List.length_append ▸ Nat.lt_add_right H.length o.1.isLt⟩,
+      ⟨o.2.val, (List.getElem_append_left o.1.isLt).symm ▸ o.2.isLt⟩⟩
+  | Sum.inr o => ⟨⟨F.length + o.1.val, List.length_append ▸ Nat.add_lt_add_left o.1.isLt F.length⟩,
+      ⟨o.2.val, by
+        simpa only [List.getElem_append_right (Nat.le_add_right F.length o.1.val),
+          Nat.add_sub_cancel_left] using o.2.isLt⟩⟩
 
 private theorem appendOccurrence_bijective (F H : CSP Rel V) :
     Function.Bijective (appendOccurrence F H) := by
@@ -78,13 +78,14 @@ private theorem appendOccurrence_bijective (F H : CSP Rel V) :
 /-- Original left constraint positions and labels are unchanged. -/
 theorem record_appendOccurrenceEquiv_inl (F H : CSP Rel V) (o : F.Occurrence) :
     (appendOccurrenceEquiv F H (Sum.inl o)).record = o.record := by
-  change (o.1.val, o.2.val, (F ++ H)[o.1.val].scope[o.2.val]) = o.record
+  change ⟨o.1.val, o.2.val, (F ++ H)[o.1.val].scope[o.2.val]⟩ = o.record
   simp only [List.getElem_append_left o.1.isLt, Occurrence.record, Occurrence.var]
 
 /-- Original right argument positions and labels are unchanged; constraint positions shift. -/
 theorem record_appendOccurrenceEquiv_inr (F H : CSP Rel V) (o : H.Occurrence) :
-    (appendOccurrenceEquiv F H (Sum.inr o)).record = (F.length + o.1.val, o.2.val, o.var) := by
-  change (F.length + o.1.val, o.2.val, (F ++ H)[F.length + o.1.val].scope[o.2.val]) = _
+    (appendOccurrenceEquiv F H (Sum.inr o)).record = ⟨F.length + o.1.val, o.2.val, o.var⟩ := by
+  change OccurrenceRecord.mk (F.length + o.1.val) o.2.val
+    (F ++ H)[F.length + o.1.val].scope[o.2.val] = _
   simp only [List.getElem_append_right (Nat.le_add_right F.length o.1.val),
     Nat.add_sub_cancel_left, Occurrence.var]
 
@@ -107,17 +108,11 @@ theorem argumentSuccessor_appendOccurrenceEquiv (F H : CSP Rel V)
     · rfl
     · simp only [argumentSuccessor, appendOccurrenceEquiv, Equiv.ofBijective_apply,
         appendOccurrence, Sum.map_inl, val_finRotate, List.getElem_append_left o.1.isLt]
-      change (if o.2.val + 1 = F[o.1.val].scope.length then 0 else o.2.val + 1) =
-        (finRotate _ o.2).val
-      rw [val_finRotate]
   | inr o =>
     apply Occurrence.eq_of_positions
     · rfl
     · simp only [argumentSuccessor, appendOccurrenceEquiv, Equiv.ofBijective_apply,
         appendOccurrence, Sum.map_inr, val_finRotate,
         List.getElem_append_right (Nat.le_add_right F.length o.1.val), Nat.add_sub_cancel_left]
-      change (if o.2.val + 1 = H[o.1.val].scope.length then 0 else o.2.val + 1) =
-        (finRotate _ o.2).val
-      rw [val_finRotate]
 
 end Cslib.Complexity.CSP

@@ -4,32 +4,41 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import Mathlib.Tactic.NormNum.LegendreSymbol
 
-/-! Checked instances for the polynomial-time Jacobi symbol: the certificates, a composed client
-in the shape of the Solovay–Strassen comparison, and runs of the counted loop on concrete inputs,
-including an even modulus and the modulus `0`, checked against `norm_num`'s independent evaluation
-of `jacobiSym`. -/
+/-! Checked instances for the polynomial-time Jacobi symbol: the certificates, the `enc_structure`
+word-layout identity, a composed client in the shape of the Solovay–Strassen comparison, and runs of
+the counted loop on concrete inputs, including an even modulus and the modulus `0`, checked against
+`norm_num`'s independent evaluation of `jacobiSym`. -/
+
+-- This module contains only checked clients.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.JacobiPolyTime
 
 open NumberTheorySymbols Turing.MultiTapeTM Turing.MultiTapeTM.BinaryJacobi
 
-/-! ### Certificates -/
+/-! ### Encoding layout and certificates -/
+
+-- Encoded words are unchanged from the framed `(num, mod, flip)` tuple layout.
+example (s : BinaryJacobi.State) :
+    encState s = encProd encNat (encProd encNat encBool) (s.num, s.mod, s.flip) := rfl
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => J((p.1 : ℤ) | p.2))
-    (encPair encNat encNat) encIntBin :=
+    (encProd encNat encNat) encIntBin :=
   ComputableInPolyTime.binary_jacobiSym
 
 example : ComputableInPolyTime (fun p : ℤ × ℕ => J(p.1 | p.2))
-    (encPair encIntBin encNat) encIntBin :=
+    (encProd encIntBin encNat) encIntBin :=
   ComputableInPolyTime.intBin_jacobiSym
 
 -- `fun_prop` composes the certificate: `J(a | 2 n + 1)` for binary `a, n`.
 example : ComputableInPolyTime (fun p : ℕ × ℕ => J((p.1 : ℤ) | 2 * p.2 + 1))
-    (encPair encNat encNat) encIntBin := by
+    (encProd encNat encNat) encIntBin := by
   fun_prop
 
 -- The Solovay–Strassen comparison `a ^ ((n - 1) / 2) ≡ J(a | n) (mod n)` for odd `n = 2 m + 3`,
@@ -37,16 +46,16 @@ example : ComputableInPolyTime (fun p : ℕ × ℕ => J((p.1 : ℤ) | 2 * p.2 + 
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ => decide (p.1 ^ (p.2 + 1) % (2 * p.2 + 3) =
       (J((p.1 : ℤ) | 2 * p.2 + 3) % ((2 * p.2 + 3 : ℕ) : ℤ)).toNat))
-    (encPair encNat encNat) encBool := by
+    (encProd encNat encNat) encBool := by
   have hpow : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 ^ (p.2 + 1) % (2 * p.2 + 3))
-      (encPair encNat encNat) encNat :=
+      (encProd encNat encNat) encNat :=
     ComputableInPolyTime.binary_powMod (by fun_prop) (by fun_prop) (by fun_prop)
       fun _ => Nat.succ_pos _
   fun_prop
 
 -- The total modular-power certificate also accepts an unconstrained, possibly zero modulus.
 example : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.2.2 p.1 p.2.1)
-    (encPair encNat (encPair encNat encNat)) encNat :=
+    (encProd encNat (encProd encNat encNat)) encNat :=
   computableInPolyTime_powMod (by fun_prop) (by fun_prop) (by fun_prop)
 
 example : powMod 0 7 5 = 1 := by decide +kernel

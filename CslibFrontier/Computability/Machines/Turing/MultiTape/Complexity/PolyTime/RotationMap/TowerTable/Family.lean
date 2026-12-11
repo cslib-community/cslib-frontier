@@ -48,22 +48,25 @@ variable {D : Type} {b : ℕ}
 /-- Contract occupied rows to slots over `size` vertices; unoccupied slots are self-loops. -/
 def contract (hb : 0 < b) (table : TowerTable D) (size : ℕ)
     (p : ℕ × (Fin b × (D × D))) : ℕ × (Fin b × (D × D)) :=
-  let index := p.1 + size * p.2.1.val
+  let (vertex, slot, edge) := p
+  let index := vertex + size * slot.val
   if index < table.length then
-    let target := table.lookup index p.2.2
-    (target.1 % size, (⟨(target.1 / size) % b, Nat.mod_lt _ hb⟩, target.2))
+    let (targetVertex, targetEdge) := table.lookup index edge
+    (targetVertex % size, (⟨(targetVertex / size) % b, Nat.mod_lt _ hb⟩, targetEdge))
   else p
 
 /-- Rotate a requested arbitrary-size family member, with the vertex count supplied at runtime. -/
 def rotateFamily (H : RotationMap (Fin b) D) (e : Fin b ≃ (Fin 2 → D × D)) (hb : 0 < b)
     (p : ℕ × (ℕ × ((Fin b × (D × D)) ⊕ (Fin b × (D × D))))) :
     ℕ × ((Fin b × (D × D)) ⊕ (Fin b × (D × D))) :=
-  if 2 ≤ p.1 then
-    p.2.2.elim
-      (fun label => let target := contract hb (build H e hb p.1) p.1 (p.2.1, label)
-        (target.1, .inl target.2))
-      (fun label => (p.2.1, .inr label))
-  else p.2
+  let (size, vertex, choice) := p
+  if 2 ≤ size then
+    choice.elim
+      (fun label =>
+        let (targetVertex, targetLabel) := contract hb (build H e hb size) size (vertex, label)
+        (targetVertex, .inl targetLabel))
+      (fun label => (vertex, .inr label))
+  else (vertex, choice)
 
 /-- Contracted table rotations agree with quotient/remainder contraction of the graph. -/
 theorem contract_eq {m n : ℕ} (G : RotationMap (Fin m) (D × D))
@@ -79,17 +82,12 @@ theorem contract_eq {m n : ℕ} (G : RotationMap (Fin m) (D × D))
       if hindex : vertex.val + n * label.1.val < m then
         some (⟨vertex.val + n * label.1.val, hindex⟩ : Fin m) else none := rfl
   unfold contract contractFin
-  simp only [contractRot, hdecode, hlength]
+  simp only [contractRot, Function.uncurry_apply_pair, hdecode, hlength]
   split <;> rename_i hindex
-  · simp only [hlookup ⟨vertex.val + n * label.1.val, hindex⟩ label.2]
-    simp only [contractDart, finSlotEncode]
-    apply Prod.ext
-    · rfl
-    · apply Prod.ext
-      · apply Fin.ext
-        exact Nat.mod_eq_of_lt (Fin.divNat (Fin.castLE hcap
-          (G.rot (⟨vertex.val + n * label.1.val, hindex⟩, label.2)).1)).isLt
-      · rfl
+  · simp only [hlookup ⟨vertex.val + n * label.1.val, hindex⟩ label.2, contractDart, finSlotEncode]
+    refine Prod.ext rfl (Prod.ext (Fin.ext ?_) rfl)
+    exact Nat.mod_eq_of_lt (Fin.divNat (Fin.castLE hcap
+      (G.rot (⟨vertex.val + n * label.1.val, hindex⟩, label.2)).1)).isLt
   · rfl
 
 /-- The total rotation program realizes the existing arbitrary-size tower family. -/

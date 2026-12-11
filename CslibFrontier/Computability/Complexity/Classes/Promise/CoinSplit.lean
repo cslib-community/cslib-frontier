@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -39,7 +39,7 @@ polynomial-time function of the instance and the random string, and the error bo
 `PromiseProblem.SmallOfflineError`, stated by counting the random strings on which `A′` errs.
 `Π′` is `PromiseProblem.coinSplit`; it takes the error bound as an argument, because the bound is
 what makes its yes- and no-instances disjoint. Its instances `(x, r′)` are encoded by
-`encPair encA encBits`.
+`encProd encA encBits`.
 
 ## Main definitions
 
@@ -111,8 +111,9 @@ private theorem card_append_lt {m : ℕ} (f : List Bool → Prop) [DecidablePred
     simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hr'' ⊢
     rwa [ofFn_appendCoins]
   rw [show 2 ^ (2 * m) = 2 ^ m * 2 ^ m by rw [two_mul, pow_add]] at h
-  have := lt_of_le_of_lt (Nat.mul_le_mul_left (2 * 2 ^ m) hle) h
-  nlinarith [Nat.two_pow_pos m]
+  exact Nat.lt_of_mul_lt_mul_left (a := 2 ^ m)
+    (by simpa only [Nat.mul_left_comm, Nat.mul_assoc] using
+      (Nat.mul_le_mul_left (2 * 2 ^ m) hle).trans_lt h)
 
 /-- **The error moves to the first half.** If fewer than a `2 ^ (-(m + 1))` fraction of the
 strings of length `2 m` satisfy `f`, then more than half of the first halves `r′` make `r′ r″`
@@ -132,10 +133,12 @@ private theorem lt_card_forall_not {m : ℕ} (f : List Bool → Prop) [Decidable
     simpa only [mem_filter, mem_univ, true_and, ofFn_appendCoins] using hr''
   have hle := (card_le_card hbad).trans card_image_le
   rw [show 2 ^ (2 * m) = 2 ^ m * 2 ^ m by rw [two_mul, pow_add]] at h
-  have hlt := lt_of_le_of_lt (Nat.mul_le_mul_left (2 * 2 ^ m) hle) h
+  have hlt : 2 * #goodᶜ < 2 ^ m := Nat.lt_of_mul_lt_mul_left (a := 2 ^ m)
+    (by simpa only [Nat.mul_left_comm, Nat.mul_assoc] using
+      (Nat.mul_le_mul_left (2 * 2 ^ m) hle).trans_lt h)
   have hsum : #goodᶜ + #good = 2 ^ m := by
     rw [card_compl_add_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  nlinarith [Nat.two_pow_pos m]
+  omega
 
 open Classical in
 /-- On a no-instance, the erring strings are the accepting ones. -/
@@ -205,11 +208,7 @@ theorem half_lt_toOuterMeasure_coinSplit_yes (h : SmallOfflineError encA S p' A'
     refine ⟨List.length_ofFn, fun r'' hr'' => ?_⟩
     obtain ⟨s, rfl⟩ := exists_ofFn_eq (hr''.trans List.length_ofFn)
     simpa using hr' s
-  have h2 : (2 ^ p'.eval (encA x).length : ℝ) <
-      2 * (#{r' : Fin (p'.eval (encA x).length) → Bool |
-        (x, List.ofFn r') ∈ (coinSplit h).yes} : ℝ) := by
-    exact_mod_cast hgood.trans_le (Nat.mul_le_mul_left 2 (card_le_card hsub))
-  linarith
+  cast_linarith [hgood.trans_le (Nat.mul_le_mul_left 2 (card_le_card hsub))]
 
 /-- **Goldreich, Exercise 6.11(1)** [Goldreich2007Draft]: mapping `x` to `(x, r′)`, for `r′`
 uniform in `{0,1}^{p′(|x|)}`, is a one-sided error randomized Karp reduction of `S` to `Π′`. It
@@ -219,7 +218,7 @@ with probability at least `1 / 2`; the strict bound `> 1 / 2` of the source for 
 `RPReducibleWithError` between the complements (`rpReducibleWithError_compl_iff`). The reduction
 only samples `r′`, so it needs no assumption on the running time of `A′`. -/
 theorem rpReducibleWithError_coinSplit (h : SmallOfflineError encA S p' A') :
-    RPReducibleWithError encA (encPair encA encBits) (fun _ => 1 / 2) (ofSet S)ᶜ
+    RPReducibleWithError encA (encProd encA encBits) (fun _ => 1 / 2) (ofSet S)ᶜ
       (coinSplit h)ᶜ := by
   rw [rpReducibleWithError_compl_iff]
   refine ⟨fun x => (fun w => (x, w)) <$> BitString.sampleList (p'.eval (encA x).length),
@@ -237,13 +236,13 @@ uniformly from `{0,1}^{|r′|}` and outputs `A′(x, r′ r″)`. It accepts eve
 certainty, and rejects every no-instance with probability at least `1 / 2` (more than `1 / 2` on
 inputs with `|r′| = p′(|x|)`). -/
 theorem coinSplit_mem_PromiseCoRP
-    (hA' : ComputableInPolyTime A' (encPair encA encBits) encBool)
+    (hA' : ComputableInPolyTime A' (encProd encA encBits) encBool)
     (h : SmallOfflineError encA S p' A') :
-    coinSplit h ∈ PromiseCoRP (encPair encA encBits) := by
+    coinSplit h ∈ PromiseCoRP (encProd encA encBits) := by
   classical
   let V : (α × List Bool) × List Bool → Bool := fun q =>
     (q.1.2.length == p'.eval (encA q.1.1).length) && A' (q.1.1, q.1.2 ++ q.2)
-  have hV : ComputableInPolyTime V (encPair (encPair encA encBits) encBits) encBool := by
+  have hV : ComputableInPolyTime V (encProd (encProd encA encBits) encBits) encBool := by
     polytime [V]
   rw [mem_PromiseCoRP_iff_exists_isPPTOn]
   refine ⟨fun q => (fun w => V (q, w)) <$> BitString.sampleList q.2.length,
@@ -255,12 +254,8 @@ theorem coinSplit_mem_PromiseCoRP
       ⟨w, hw, hVw⟩
     simp [V, hlen, hall w hw] at hVw
   · change x ∉ S at hx
-    have hnot : Bool.not <$> ((fun w => V ((x, r'), w)) <$>
-        BitString.sampleList r'.length) = (fun w => !V ((x, r'), w)) <$>
-          BitString.sampleList r'.length := by
-      simp [Functor.map_map]
-    rw [hnot, probability_sampleList_verifier (fun q : (α × List Bool) × List Bool => !V q)]
-    rw [le_div_iff₀ (by positivity)]
+    rw [Functor.map_map, probability_sampleList_verifier (V := fun q => !V q),
+      le_div_iff₀ (by positivity)]
     by_cases hlen : r'.length = p'.eval (encA x).length
     · obtain ⟨s, rfl⟩ := exists_ofFn_eq hlen
       have hlt := card_append_lt (fun w => A' (x, w) = true) (accept_bound h hx) s
@@ -271,23 +266,14 @@ theorem coinSplit_mem_PromiseCoRP
       have hacc : acceptCount (fun q : (α × List Bool) × List Bool => !V q) (x, List.ofFn s)
           (List.ofFn s).length = #{r'' : Fin (p'.eval (encA x).length) → Bool |
             ¬A' (x, List.ofFn s ++ List.ofFn r'') = true} := by
-        rw [acceptCount, List.length_ofFn]
-        congr 1
-        ext r''
-        simp [V]
+        rw [acceptCount, List.length_ofFn]; congr 1; ext r''; simp [V]
       rw [hacc, List.length_ofFn]
-      have : (2 ^ p'.eval (encA x).length : ℝ) ≤ 2 * (#{r'' : Fin (p'.eval (encA x).length) →
-          Bool | ¬A' (x, List.ofFn s ++ List.ofFn r'') = true} : ℝ) := by
-        exact_mod_cast (by omega : 2 ^ p'.eval (encA x).length ≤ 2 * #{r'' : Fin
-          (p'.eval (encA x).length) → Bool | ¬A' (x, List.ofFn s ++ List.ofFn r'') = true})
-      linarith
+      cast_linarith [show 2 ^ p'.eval (encA x).length ≤ 2 * #{r'' : Fin
+        (p'.eval (encA x).length) → Bool | ¬A' (x, List.ofFn s ++ List.ofFn r'') = true} by omega]
     · have hacc : acceptCount (fun q : (α × List Bool) × List Bool => !V q) (x, r')
           r'.length = 2 ^ r'.length := by
         rw [acceptCount, filter_true_of_mem fun r'' _ => by simp [V, hlen], card_univ,
           Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      rw [hacc]
-      push_cast
-      have : (0 : ℝ) < 2 ^ r'.length := by positivity
-      linarith
+      rw [hacc]; cast_linarith [show (0 : ℝ) < 2 ^ r'.length by positivity]
 
 end Cslib.Complexity.PromiseProblem

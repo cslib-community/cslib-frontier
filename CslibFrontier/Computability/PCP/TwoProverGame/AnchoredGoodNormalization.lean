@@ -187,7 +187,7 @@ theorem exists_good_normalization_coordinates [NeZero m]
 
 /-- All three alignments and both conditional normalization ratios hold on the
 same set of unchecked coordinates. The failure bound adds the two estimates. -/
-theorem exists_good_alignment_normalization_coordinates [NeZero m] [Nonempty A] [Nonempty B]
+theorem exists_good_alignment_normalization_coordinates [NeZero m]
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
     (hα : 0 < (α : ℝ)) {τ η : ℝ} (hτ : 0 < τ) (hη : 0 < η) :
@@ -221,7 +221,7 @@ theorem exists_good_alignment_normalization_coordinates [NeZero m] [Nonempty A] 
 increases by at most `2 * ξ` from the change of law, and both normalization bounds
 keep their threshold `η`. This combines the good-coordinate selection in
 [Bavarian, Vidick and Yuen, §5.4, equations (68)–(73)][BavarianVidickYuen2022]. -/
-theorem exists_good_conditioned_alignment_coordinates [NeZero m] [Nonempty A] [Nonempty B]
+theorem exists_good_conditioned_alignment_coordinates [NeZero m]
     (S : RepeatedStrategy) (e : Fin m ≃ Free)
     (hs : ∃ z ∈ winsOnChecked G α C, z ∈ (transcriptLaw G α C S).support)
     (hα : 0 < (α : ℝ)) {τ η ξ : ℝ} (hτ : 0 < τ) (hη : 0 < η) (hξ : 0 < ξ) :

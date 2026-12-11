@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalClass
+public import CslibFrontier.Computability.Circuit.Pi
 
 /-!
 # Local oracle-circuit classes
@@ -39,6 +40,16 @@ De Morgan gates. A bound on the fan-in of every gate (`Program.FanInAtMost`) imp
 * `Cslib.Circuits.Program.QueryArityAtMost.of_fanInAtMost`,
   `Cslib.Circuits.Circuit.QueryArityAtMost.of_fanInAtMost`: a fan-in bound on every gate bounds
   the fan-in of the oracle gates.
+* `Cslib.Circuits.Program.QueryArityAtMost.append`,
+  `Cslib.Circuits.Circuit.QueryArityAtMost.comp`,
+  `Cslib.Circuits.Circuit.QueryArityAtMost.append`,
+  `Cslib.Circuits.Circuit.QueryArityAtMost.pi`: composing, appending, or combining oracle programs
+  and circuits in parallel preserves an oracle-gate fan-in bound.
+* `Cslib.Circuits.Program.queryArityAtMost_mapOp_toOracle`,
+  `Cslib.Circuits.Circuit.queryArityAtMost_mapOp_toOracle`: De Morgan programs and circuits mapped
+  into the oracle basis have no oracle gates.
+* `Cslib.Circuits.Program.queryArityAtMost_iff`: pointwise characterization of `QueryArityAtMost`
+  across program lines.
 * `Cslib.Circuits.Boolean.LocalCircuitClass.of_two_pow`: a promise problem whose instances have
   lengths that are powers of two is in a local circuit class once each length `2 ^ n` has a
   separating circuit within the bounds, provided `1 ≤ S 0`.
@@ -88,6 +99,35 @@ theorem Program.QueryArityAtMost.of_fanInAtMost {n g : ℕ} {p : Program oracleS
   | empty => trivial
   | gate p line ih => exact ⟨ih h.1, (OracleOp.queryArity_le_arity line.op).trans h.2⟩
 
+/-- Appending oracle programs preserves an oracle-gate fan-in bound. -/
+theorem Program.QueryArityAtMost.append {n k g₁ g₂ ℓ : ℕ}
+    {p₁ : Program oracleSignature n g₁} {feed : Fin k → Wire n g₁}
+    {p₂ : Program oracleSignature k g₂}
+    (h₁ : p₁.QueryArityAtMost ℓ) (h₂ : p₂.QueryArityAtMost ℓ) :
+    (p₁.append feed p₂).QueryArityAtMost ℓ := by
+  induction p₂ with
+  | empty => exact h₁
+  | gate p₂ _ ih => exact ⟨ih h₂.1, h₂.2⟩
+
+/-- A De Morgan program mapped into the oracle basis has no oracle gates, so it satisfies every
+oracle-gate fan-in bound. -/
+@[simp] theorem Program.queryArityAtMost_mapOp_toOracle {n g ℓ : ℕ}
+    (p : Program signature n g) :
+    (p.mapOp toOracle).QueryArityAtMost ℓ := by
+  induction p with
+  | empty => trivial
+  | gate p _ ih => exact ⟨ih, Nat.zero_le ℓ⟩
+
+/-- Every oracle gate in a program has fan-in at most `ℓ` exactly when every line's query arity is
+at most `ℓ`. -/
+theorem Program.queryArityAtMost_iff {n g : ℕ} {p : Program oracleSignature n g} {ℓ : ℕ} :
+    p.QueryArityAtMost ℓ ↔ ∀ k : Fin g, (p.lines k).op.queryArity ≤ ℓ := by
+  induction p with
+  | empty => exact iff_of_true trivial fun k => k.elim0
+  | gate p line ih =>
+    rw [Program.QueryArityAtMost, ih, Fin.forall_fin_succ']
+    simp only [Program.lines_gate_castSucc, Program.lines_gate_last, Line.mapWires_op]
+
 /-- Every oracle gate in a circuit has fan-in at most `ℓ`. The De Morgan gates are
 unconstrained. -/
 @[expose] def Circuit.QueryArityAtMost {n m : ℕ} (c : Circuit oracleSignature n m) (ℓ : ℕ) : Prop :=
@@ -118,6 +158,33 @@ theorem Circuit.QueryArityAtMost.of_fanInAtMost {n m : ℕ} {c : Circuit oracleS
     (args : Fin (oracleSignature.Arity op) → Fin n) (ℓ : ℕ) :
     (Circuit.oneGate op args).QueryArityAtMost ℓ ↔ op.queryArity ≤ ℓ :=
   ⟨fun h => h.2, fun h => ⟨trivial, h⟩⟩
+
+/-- Composing oracle circuits preserves an oracle-gate fan-in bound. -/
+theorem Circuit.QueryArityAtMost.comp {n k m ℓ : ℕ} {c₂ : Circuit oracleSignature k m}
+    {c₁ : Circuit oracleSignature n k}
+    (h₂ : c₂.QueryArityAtMost ℓ) (h₁ : c₁.QueryArityAtMost ℓ) :
+    (c₂.comp c₁).QueryArityAtMost ℓ :=
+  Program.QueryArityAtMost.append h₁ h₂
+
+/-- Running two oracle circuits side by side preserves an oracle-gate fan-in bound. -/
+theorem Circuit.QueryArityAtMost.append {n m₁ m₂ ℓ : ℕ} {c₁ : Circuit oracleSignature n m₁}
+    {c₂ : Circuit oracleSignature n m₂}
+    (h₁ : c₁.QueryArityAtMost ℓ) (h₂ : c₂.QueryArityAtMost ℓ) :
+    (c₁.append c₂).QueryArityAtMost ℓ :=
+  Program.QueryArityAtMost.append h₁ h₂
+
+/-- Parallel composition of oracle circuits preserves an oracle-gate fan-in bound. -/
+theorem Circuit.QueryArityAtMost.pi {n m ℓ : ℕ} (cs : Fin m → Circuit oracleSignature n 1)
+    (h : ∀ i, (cs i).QueryArityAtMost ℓ) : (Circuit.pi cs).QueryArityAtMost ℓ := by
+  induction m with
+  | zero => trivial
+  | succ m ih => exact (ih (fun i => cs i.castSucc) fun i => h i.castSucc).append (h _)
+
+/-- A De Morgan circuit mapped into the oracle basis has no oracle gates, so it satisfies every
+oracle-gate fan-in bound. -/
+@[simp] theorem Circuit.queryArityAtMost_mapOp_toOracle {n m ℓ : ℕ} (c : Circuit signature n m) :
+    (c.mapOp toOracle).QueryArityAtMost ℓ :=
+  Program.queryArityAtMost_mapOp_toOracle c.program
 
 namespace Boolean
 

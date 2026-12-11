@@ -25,7 +25,7 @@ private theorem size_normalizeBankList {r : ℕ} (is : List (Fin r)) :
     (normalizeBankList is).size = is.length + 1 := by
   induction is with
   | nil => rfl
-  | cons i is ih => simp only [normalizeBankList, Code.size, List.length_cons, ih]; omega
+  | cons i is ih => simp [normalizeBankList, ih, Nat.add_comm]
 
 /-- The fixed register normalizer uses one real operation per source register, plus one. -/
 theorem size_normalizeRegisters (r : ℕ) : (normalizeRegisters r).size = r + 1 := by

@@ -75,7 +75,7 @@ least two thirds of them together with each no-instance. -/
 theorem mem_PromiseBPTIME_of_verifier {Q : PromiseProblem α} {V : α × List Bool → Bool}
     {ℓ : α → ℕ} {t : ℕ → ℕ} {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
     (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encPair enc encBits) encBool T S)
+    (hV : ComputableInO V (encProd enc encBits) encBool T S)
     (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C)
     (hyes : ∀ a ∈ Q.yes, 2 * 2 ^ ℓ a ≤ 3 * acceptCount V a (ℓ a))
     (hno : ∀ a ∈ Q.no, 2 * 2 ^ ℓ a ≤ 3 * acceptCount (fun p => !V p) a (ℓ a)) :
@@ -98,8 +98,8 @@ tests whether the output is `[true]`. -/
 theorem exists_verifier_of_mem_PromiseBPTIME {Q : PromiseProblem α} {t : ℕ → ℕ}
     (hQ : Q ∈ PromiseBPTIME enc t) :
     ∃ (V : α × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encPair enc encBits) encBool (fun p => (encPair enc encBits p).length)
-        (fun p => (encPair enc encBits p).length) ∧
+      ComputableInO V (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
+        (fun p => (encProd enc encBits p).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
         (a ∈ Q.yes → 2 * 2 ^ L ≤ 3 * acceptCount V a L) ∧
         (a ∈ Q.no → 2 * 2 ^ L ≤ 3 * acceptCount (fun p => !V p) a L) := by
@@ -112,17 +112,14 @@ theorem exists_verifier_of_mem_PromiseBPTIME {Q : PromiseProblem α} {t : ℕ �
     obtain ⟨hhalt, hyes, hno⟩ := hQ a
     have hT : c₁ * t (enc a).length + c₂ ≤ L :=
       le_trans (by nlinarith) hL
-    have heval : ProbComp.eval (machine.runClosed L (enc a)) =
-        (BitString.uniformList L).map fun w => machine.runClosedCoins w (enc a) := by
-      rw [MultiTapePTM.eval_runClosed_eq_map_coins]
-    rw [← machine.eval_runClosed_eq_of_halted _ hT hhalt, heval,
+    rw [← machine.eval_runClosed_eq_of_halted _ hT hhalt,
+      MultiTapePTM.eval_runClosed_eq_map_coins,
       BitString.uniformList_map_apply, ENNReal.two_div_three_le_natCast_div_two_pow_iff] at hyes hno
     refine ⟨fun ha => ?_, fun ha => ?_⟩
     · simpa only [acceptCount, V, decide_eq_true_eq] using hyes ha
     · refine (hno ha).trans (Nat.mul_le_mul_left 3 (Finset.card_le_card fun w hw => ?_))
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, V, Bool.not_eq_true',
-        decide_eq_false_iff_not] at hw ⊢
-      rw [hw]
-      simp
+      simpa only [Finset.mem_filter, Finset.mem_univ, true_and, V, Bool.not_eq_true',
+        decide_eq_false_iff_not] using
+        ne_of_eq_of_ne (Finset.mem_filter.mp hw).2 (by decide)
 
 end Cslib.Complexity

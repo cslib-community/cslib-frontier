@@ -123,7 +123,7 @@ theorem norm_sub_checked_common_le (S : RepeatedStrategy) (j : Free) (t : Saved 
   have hη' : 0 < 1 - η := by
     dsimp only [η]
     rw [coe_noise]
-    linarith [α.2.2]
+    linarith [α.property.2]
   have h₀ : (η⁻¹ • AN.effect a - (MA none).effect a).PosSemidef := by
     rw [hmix]
     exact inv_smul_mix_sub_posSemidef ((MA x).posSemidef a) hη hη'.le

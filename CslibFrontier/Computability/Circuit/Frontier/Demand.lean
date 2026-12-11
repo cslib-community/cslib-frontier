@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -54,22 +56,12 @@ theorem isLittleO_log_affine {α β : ℝ} (hα : 0 ≤ α) (hβ : 1 ≤ β) :
     (fun n : ℕ => Real.log (α * n + β)) =o[atTop] fun n => (n : ℝ) := by
   have hlog : (fun n : ℕ => Real.log n) =o[atTop] fun n => (n : ℝ) :=
     Real.isLittleO_log_id_atTop.comp_tendsto tendsto_natCast_atTop_atTop
-  refine IsLittleO.of_bound fun δ hδ => ?_
-  filter_upwards [hlog.bound (show 0 < δ / 2 by positivity), eventually_ge_atTop 1,
-    eventually_ge_atTop ⌈2 * Real.log (α + β) / δ⌉₊] with n hn hn1 hnC
-  have hn1' : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  have hnC' : 2 * Real.log (α + β) / δ ≤ n := (Nat.le_ceil _).trans (by exact_mod_cast hnC)
-  simp only [Real.norm_eq_abs, abs_of_nonneg (by linarith : (0 : ℝ) ≤ n)] at hn ⊢
-  rw [abs_of_nonneg (Real.log_nonneg (by nlinarith))]
-  -- `log (α n + β) ≤ log ((α + β) n) = log (α + β) + log n`.
-  have hle : Real.log (α * n + β) ≤ Real.log (α + β) + Real.log n := by
-    rw [← Real.log_mul (by positivity) (by positivity)]
-    exact Real.log_le_log (by positivity) (by nlinarith)
-  have hlogn : Real.log n ≤ δ / 2 * n := (le_abs_self _).trans hn
-  have hC : Real.log (α + β) ≤ δ / 2 * n := by
-    have := (div_le_iff₀ hδ).mp hnC'
-    linarith
-  linarith
+  refine ((isLittleO_const_id_atTop (Real.log (α + β))).natCast_atTop.add hlog).of_eventually_le
+    (Eventually.of_forall fun n =>
+      Real.log_nonneg (by linarith [mul_nonneg hα (Nat.cast_nonneg n)])) ?_
+  filter_upwards [eventually_ge_atTop 1] with n hn
+  rw [← Real.log_mul (by positivity) (by cast_linarith)]
+  exact Real.log_le_log (by positivity) (by cast_nlinarith)
 
 /-- Changing from base `q ≥ 2` to the natural logarithm costs at most the factor
 `1 / log 2 ≤ 4 + 1 / log 2`. -/
@@ -117,41 +109,19 @@ theorem eventually_lt_of_demand {A : ℝ} (hA : 0 < A) {κ : ℝ} (hκ : 0 ≤ �
   have hδ : 0 < δ := by positivity
   have hlog := isLittleO_log_affine (α := κ * (2 + 1 / A)) (β := κ + 1) (by positivity)
     (by linarith)
-  filter_upwards [he.bound (show 0 < δ / (A + η + 1) by positivity),
-    hlog.bound (show 0 < δ / (κ + 1) by positivity), eventually_ge_atTop 1,
-    eventually_ge_atTop ⌈(|C| + η * κ) / δ⌉₊] with n hen hlogn hn1 hnC
+  filter_upwards [(he.const_mul_left (A + η + 1)).eventually_le_mul hδ,
+    (hlog.const_mul_left κ).eventually_le_mul hδ, eventually_ge_atTop 1,
+    eventually_const_le_mul (|C| + η * κ) hδ] with n hE hlogn hn1 hC
   intro s v w hs hv hvκ hdemand hsupply
   by_contra! hsn
-  have hN : (1 : ℝ) ≤ n := by exact_mod_cast hn1
-  simp only [Real.norm_eq_abs, abs_of_nonneg (by linarith : (0 : ℝ) ≤ n)] at hen hlogn
   -- The size of the circuit is at most `(1 + 1/A) n`, so the graph has `O(n)` vertices.
   have hεn : 0 ≤ ε * n := by positivity
-  have hsA : s ≤ (1 + 1 / A) * n := by nlinarith
+  have hsA : s ≤ (1 + 1 / A) * n := by cast_nlinarith
   have hv' : v ≤ κ * (2 + 1 / A) * n + κ := by
-    have : κ * (n + s + 1) ≤ κ * ((2 + 1 / A) * n + 1) :=
-      mul_le_mul_of_nonneg_left (by nlinarith) hκ
-    linarith
+    linarith [mul_le_mul_of_nonneg_left (show n + s + 1 ≤ (2 + 1 / A) * n + 1 by nlinarith) hκ]
   -- The logarithmic term of the demand.
-  have hL : κ * Real.log (v + 1) ≤ δ * n := by
-    have hlog1 : Real.log (v + 1) ≤ Real.log (κ * (2 + 1 / A) * n + (κ + 1)) :=
-      Real.log_le_log (by linarith) (by linarith)
-    have hlog0 : 0 ≤ Real.log (v + 1) := Real.log_nonneg (by linarith)
-    have h1 := (hlog1.trans (le_abs_self _)).trans hlogn
-    have h2 := mul_le_mul_of_nonneg_left h1 (by linarith : 0 ≤ κ + 1)
-    rw [← mul_assoc, mul_div_cancel₀ _ (by linarith : κ + 1 ≠ 0)] at h2
-    have h3 : κ * Real.log (v + 1) ≤ (κ + 1) * Real.log (v + 1) :=
-      mul_le_mul_of_nonneg_right (by linarith) hlog0
-    linarith
-  -- The error term of the problem.
-  have hE : (A + η + 1) * |e n| ≤ δ * n := by
-    have := mul_le_mul_of_nonneg_left hen (by linarith : 0 ≤ A + η + 1)
-    rwa [← mul_assoc, mul_div_cancel₀ _ (by linarith : A + η + 1 ≠ 0)] at this
-  -- The constants.
-  have hC : |C| + η * κ ≤ δ * n := by
-    have h := (Nat.le_ceil ((|C| + η * κ) / δ)).trans (show (⌈(|C| + η * κ) / δ⌉₊ : ℝ) ≤ n by
-      exact_mod_cast hnC)
-    have := (div_le_iff₀ hδ).mp h
-    linarith
+  have hL : κ * Real.log (v + 1) ≤ δ * n :=
+    (mul_le_mul_of_nonneg_left (Real.log_le_log (by linarith) (by linarith)) hκ).trans hlogn
   -- Combine demand and supply.
   have hsupply' : (A + η) * (s - n) ≤ n + η / A * n - A * ε * n := by
     have h1 := mul_le_mul_of_nonneg_left (show s - n ≤ (1 / A - ε) * n by linarith)
@@ -159,20 +129,13 @@ theorem eventually_lt_of_demand {A : ℝ} (hA : 0 < A) {κ : ℝ} (hκ : 0 ≤ �
     have h2 : (A + η) * ((1 / A - ε) * n) = n + η / A * n - A * ε * n - η * (ε * n) := by
       field_simp; ring
     nlinarith [mul_nonneg hη.le hεn]
-  have hηv : η * v ≤ η * κ * (2 + 1 / A) * n + η * κ := by
-    have := mul_le_mul_of_nonneg_left hv' hη.le
-    linarith [show η * (κ * (2 + 1 / A) * n + κ) = η * κ * (2 + 1 / A) * n + η * κ by ring]
-  have he1 : (A + η) * e n + e n ≤ (A + η + 1) * |e n| := by
-    have := mul_nonneg (by linarith : 0 ≤ A + η + 1) (sub_nonneg.mpr (le_abs_self (e n)))
-    linarith [show (A + η + 1) * (|e n| - e n) = (A + η + 1) * |e n| - ((A + η) * e n + e n)
-      by ring]
-  have hexpand : (A + η) * (s - n + e n) = (A + η) * (s - n) + (A + η) * e n := by ring
+  have hηv : η * v ≤ η * κ * (2 + 1 / A) * n + η * κ :=
+    (mul_le_mul_of_nonneg_left hv' hη.le).trans_eq (by ring)
+  have hexpand : (A + η) * (s - n + e n) + e n = (A + η) * (s - n) + (A + η + 1) * e n := by ring
   have hBn : η * B * n = η / A * n + η * κ * (2 + 1 / A) * n := by rw [hB_def]; ring
-  have hηBn : η * B * n ≤ A * ε / 2 * n := mul_le_mul_of_nonneg_right hηB (by linarith)
+  have hηBn : η * B * n ≤ A * ε / 2 * n := mul_le_mul_of_nonneg_right hηB (Nat.cast_nonneg n)
   have hδn : δ * n = A * ε * n / 10 := by rw [hδ_def]; ring
-  have hCle := le_abs_self C
-  have hpos : 0 < A * ε * n := by positivity
-  linarith
+  cast_nlinarith [le_abs_self C, mul_pos hA hε]
 
 /-- **Demand with a margin.** Below `(1 + 1/A - ε) n`, the frontier, the error, and the
 logarithmic term fall short of `n` by the linear margin `A ε n / 2`: for some slack `η > 0`,

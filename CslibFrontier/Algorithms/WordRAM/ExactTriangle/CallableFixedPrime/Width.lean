@@ -25,16 +25,14 @@ namespace Cslib.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime
 
 open Cslib.WordRAM
 
-private theorem scalarSum_le_pow {n d g p A κ : ℕ} (values : List ℤ)
+private theorem scalarSum_le_pow {n d g p A B κ : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A)
-    (hd : d ≤ n) (hg : g ≤ n) (hp : p ≤ n) (hA : A ≤ (n + 2) ^ κ) :
-    n + d + g + p + rawTotal n values + 4 ≤ (n + 2) ^ (κ + 9) := by
-  let B := n + 2
-  have hb : 2 ≤ B := by dsimp only [B]; omega
+    (hn : n + 2 ≤ B) (hd : d ≤ B) (hg : g ≤ B) (hp : p ≤ B) (hA : A ≤ B ^ κ) :
+    n + d + g + p + rawTotal n values + 4 ≤ B ^ (κ + 9) := by
+  have hb : 2 ≤ B := by omega
   have hb1 : 1 ≤ B := by omega
-  have hnB : n ≤ B := by dsimp only [B]; omega
+  have hnB : n ≤ B := by omega
   have h3 : 3 ≤ B ^ 2 := (by decide : 3 ≤ (2 : ℕ) ^ 2).trans (Nat.pow_le_pow_left hb 2)
-  have hA' : A ≤ B ^ κ := hA
   have hκ : 1 ≤ B ^ κ := Nat.one_le_pow _ _ hb1
   have ha : 2 * A + 1 ≤ B ^ (κ + 2) := by
     calc
@@ -48,7 +46,7 @@ private theorem scalarSum_le_pow {n d g p A κ : ℕ} (values : List ℤ)
       _ ≤ B ^ 2 * B ^ 2 * B ^ (κ + 2) :=
         Nat.mul_le_mul (Nat.mul_le_mul h3 hn2) ha
       _ = _ := by ring
-  have hnE : n ≤ B ^ (κ + 6) := hnB.trans (Nat.le_self_pow (by omega) B)
+  have hbase : B ≤ B ^ (κ + 6) := Nat.le_self_pow (by omega) B
   have h4 : 4 ≤ B ^ (κ + 6) :=
     (by decide : 4 ≤ (2 : ℕ) ^ 6).trans ((Nat.pow_le_pow_left hb 6).trans
       (Nat.pow_le_pow_right hb1 (by omega)))
@@ -58,27 +56,43 @@ private theorem scalarSum_le_pow {n d g p A κ : ℕ} (values : List ℤ)
       ((by decide : 6 ≤ (2 : ℕ) ^ 3).trans (Nat.pow_le_pow_left hb 3))
     _ = _ := by ring
 
+private theorem sourceWidth_le_log_of_le {n d g p A B κ : ℕ} (values : List ℤ)
+    (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A)
+    (hn : n + 2 ≤ B) (hd : d ≤ B) (hg : g ≤ B) (hp : p ≤ B) (hA : A ≤ B ^ κ) :
+    sourceWidth n d g p (rawTotal n values) ≤
+      (6166 * (κ + 9)) * Nat.clog 2 B := by
+  have he := scalarSum_le_pow values hlen hv hn hd hg hp hA
+  have he' := he.trans (Nat.pow_le_pow_left
+    (Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) B) (κ + 9))
+  rw [← Nat.pow_mul] at he'
+  have hl := Nat.clog_le_of_le_pow he'
+  unfold sourceWidth
+  nlinarith only [hl]
+
 /-- Width actually computed by the program, from polynomial original weights and scalar headers. -/
 theorem sourceWidth_le_log {n d g p A κ : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A)
     (hd : d ≤ n) (hg : g ≤ n) (hp : p ≤ n) (hA : A ≤ (n + 2) ^ κ) :
     sourceWidth n d g p (rawTotal n values) ≤
-      (6166 * (κ + 9)) * Nat.clog 2 (n + 2) := by
-  have he := scalarSum_le_pow values hlen hv hd hg hp hA
-  have he' := he.trans (Nat.pow_le_pow_left
-    (Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) (n + 2)) (κ + 9))
-  rw [← Nat.pow_mul] at he'
-  have hl := Nat.clog_le_of_le_pow he'
-  unfold sourceWidth
-  nlinarith only [hl]
+      (6166 * (κ + 9)) * Nat.clog 2 (n + 2) :=
+  sourceWidth_le_log_of_le values hlen hv le_rfl (by omega) (by omega) (by omega) hA
+
+/-- The real runtime reservation is polynomial in any base `B ≥ n + 2` bounding scalars and
+weights. -/
+theorem windowSize_le_pow_of_le {n d g p A B κ : ℕ} (values : List ℤ)
+    (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A)
+    (hn : n + 2 ≤ B) (hd : d ≤ B) (hg : g ≤ B) (hp : p ≤ B) (hA : A ≤ B ^ κ) :
+    windowSize n d g p (rawTotal n values) ≤ B ^ (12332 * (κ + 9)) :=
+  (Nat.pow_le_pow_right (by decide)
+    (sourceWidth_le_log_of_le values hlen hv hn hd hg hp hA)).trans
+    (Nat.two_pow_mul_clog_le_pow (by omega) (by omega))
 
 /-- The real runtime reservation is polynomial, without any physical-width parameter. -/
 theorem windowSize_le_pow {n d g p A κ : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A)
     (hd : d ≤ n) (hg : g ≤ n) (hp : p ≤ n) (hA : A ≤ (n + 2) ^ κ) :
     windowSize n d g p (rawTotal n values) ≤ (n + 2) ^ (12332 * (κ + 9)) :=
-  (Nat.pow_le_pow_right (by decide) (sourceWidth_le_log values hlen hv hd hg hp hA)).trans
-    (Nat.two_pow_mul_clog_le_pow (by omega) (by omega))
+  windowSize_le_pow_of_le values hlen hv le_rfl (by omega) (by omega) (by omega) hA
 
 private theorem envelope_le_pow {n d g p A κ β b P : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A)

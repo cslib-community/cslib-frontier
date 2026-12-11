@@ -8,25 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GMW.Sequential
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Iteration.Chain
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multi-session zero-knowledge simulator and PRG reduction for sequentially amplified GMW
@@ -251,9 +239,7 @@ theorem eval_replicate_iterate_attemptWithPadsStep {tapes : ℕ} {Control : Type
           (acc.or res, pads'))]
     simp only [OracleComp.replicate_succ, bind_assoc, bind_map_left, List.foldl_cons,
       ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun p => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun res => ?_)
+    pmf_swap with p res
     simpa only [ProbComp.eval_bind] using ih (acc.or res)
 
 theorem eval_replicate_sessionWithPadsStep {tapes : ℕ} {Control : Type}
@@ -360,15 +346,6 @@ theorem eval_replicate_runAllSessionsWithPads_uniform {tapes : ℕ} {Control : T
 
 /-! ### Step 3: Strict polynomial-time certificates for session and multi-session loops -/
 
-private theorem computableInPolyTime_optionOr {α β : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {left right : α → Option β}
-    (hleft : ComputableInPolyTime left encA (encOption encB))
-    (hright : ComputableInPolyTime right encA (encOption encB)) :
-    ComputableInPolyTime (fun a => (left a).or (right a)) encA (encOption encB) :=
-  (congrArg (ComputableInPolyTime · encA (encOption encB))
-    (by funext a; cases left a <;> rfl)).mp
-    ((hleft.tidy.optionIsSome.computableInPolyTime).ite' hleft hright)
-
 private abbrev SessionCtx (α : Type) (tapes : ℕ) (Control : Type) :=
   α × (ℕ × (ℕ × FiniteConfig tapes Bool Control Unit))
 
@@ -382,17 +359,12 @@ private theorem isOraclePPTOn_VstarSession {α : Type} {enc : α ↪ List Bool}
     {tapes : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit) :
     IsOraclePPTOn
-      (encPair encUnary (encPair
-        (encPair enc (encPair encUnary (encPair encUnary encFiniteConfig))) encBits))
-      (encPair encUnary encFiniteConfig)
+      (encProd encUnary (encProd
+        (encProd enc (encProd encUnary (encProd encUnary encFiniteConfig))) encBits))
+      (encProd encUnary encFiniteConfig)
       (fun p => VstarSession (α := α) machine p.1 p.2.1 p.2.2) := by
-  let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary encCfg
-  let encCtx := encPair enc (encPair encUnary encSt)
-  have hctx := (ComputableInPolyTime.snd encUnary (encPair encCtx encBits)).fst'.snd'
-  have h := (isOraclePPTOn_sessionStep machine).preprocess
-    (hctx.fst'.prod (hctx.snd'.fst'.prod ((ComputableInPolyTime.const 2).prod hctx.snd'.snd')))
-  exact (congrArg (IsOraclePPTOn _ _) (by funext p; rfl)).mp h
+  have _ := isOraclePPTOn_sessionStep machine
+  realize_ppt [VstarSession]
 
 theorem isPPTOn_simSessionStep {α Param : Type} {enc : α ↪ List Bool}
     {input : Param ↪ List Bool} {tapes : ℕ} {Control : Type} [Finite Control]
@@ -407,23 +379,20 @@ theorem isPPTOn_simSessionStep {α Param : Type} {enc : α ↪ List Bool}
     (hlimit : ComputableInPolyTime limit input encUnary)
     (hatt : ComputableInPolyTime att input encUnary)
     (ha : ComputableInPolyTime a input enc)
-    (hst : ComputableInPolyTime st input (encPair encUnary encFiniteConfig)) :
-    IsPPTOn input (encPair encUnary encFiniteConfig) (fun p =>
+    (hst : ComputableInPolyTime st input (encProd encUnary encFiniteConfig)) :
+    IsPPTOn input (encProd encUnary encFiniteConfig) (fun p =>
       simSessionStep machine generator (n p + 7) (length (n p + 7))
         (limit p) (att p) (f (a p)) (st p)) := by
-  let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary encCfg
-  let encCtx := encPair enc (encPair encUnary encSt)
-  have hfCtx := hf.comp' (ComputableInPolyTime.fst enc (encPair encUnary encSt))
-  have hattempt := isPPTOn_gmwSimAttempt (Vstar := VstarSession (α := α) machine) hg hlen hfCtx
-    (isOraclePPTOn_VstarSession (α := α) (enc := enc) machine)
-  have hsingle := hattempt.preprocess
-    (hn.prod ((ha.prod (hlimit.prod hst)).prod (.const ([] : List Bool))))
-  have hfirst := computableInPolyTime_firstSuccess (enc := encSt)
-    (hst.comp' (.fst input (encList (encOption encSt))))
-    (.snd input (encList (encOption encSt)))
-  have hres := (hsingle.replicate hatt).map_with (f := fun p xs => firstSuccess (st p) xs) hfirst
-  exact (congrArg (IsPPTOn _ _) (by funext p; rfl)).mp hres
+  let encSt := encProd encUnary (encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit))
+  have hsingle := (isPPTOn_gmwSimAttempt (Vstar := VstarSession (α := α) machine) hg hlen
+    (hf.comp' (.fst enc _)) (isOraclePPTOn_VstarSession (α := α) (enc := enc) machine)).preprocess
+    (prepare := fun p => (n p, (a p, limit p, st p), ([] : List Bool))) (by realize_ppt)
+  dsimp only [VstarSession] at hsingle
+  have _ := hsingle.replicate hatt
+  have _ := computableInPolyTime_firstSuccess (enc := encSt)
+    (input := encProd input (encList (encSilentOption encSt)))
+    (d := fun p => st p.1) (attempts := Prod.snd) (by realize_ppt) (by realize_ppt)
+  realize_ppt [simSessionStep]
 
 theorem mem_support_simSessionStep {tapes : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit)
@@ -436,7 +405,7 @@ theorem mem_support_simSessionStep {tapes : ℕ} {Control : Type}
   rcases firstSuccess_eq_or_mem st xs with h | h
   · exact Or.inl h
   · exact Or.inr (mem_support_gmwSimAttempt generator s m φ _
-      (mem_support_of_mem_replicate hxs h))
+      (((ProbComp.mem_support_replicate_iff _ _ _).mp hxs).2 _ h))
 
 theorem isPPTOn_iterate_simSessionStep_finishSessionRun {α Param : Type}
     {enc : α ↪ List Bool} {input : Param ↪ List Bool}
@@ -459,7 +428,7 @@ theorem isPPTOn_iterate_simSessionStep_finishSessionRun {α Param : Type}
         (T p, FiniteConfig.init machine.initial (word p))
       finishSessionRun machine (T p) st') := by
   let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary encCfg
+  let encSt := encProd encUnary encCfg
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := tapes) (State := Control) (Oracle := Unit)
   let inv (p : Param) (_ : ℕ) (st : ℕ × FiniteConfig tapes Bool Control Unit) : Prop :=
     st.1 ≤ T p ∧ FiniteConfig.SpaceBound (word p).length (T p - st.1) (T p) st.2
@@ -477,41 +446,36 @@ theorem isPPTOn_iterate_simSessionStep_finishSessionRun {α Param : Type}
     · exact hst
     · exact mem_support_sessionStep machine (T p) 2 hst.1 hst.2 hmem
   have hp1 := ComputableInPolyTime.fst input encSt
-  have hp2 := ComputableInPolyTime.snd input encSt
   have hstep := isPPTOn_simSessionStep machine hg hlen hf
-    (hn.comp' hp1) (hT.comp' hp1) (hatt.comp' hp1) (ha.comp' hp1) hp2
+    (hn.comp' hp1) (hT.comp' hp1) (hatt.comp' hp1) (ha.comp' hp1) (.snd input encSt)
   have hsizePoly : PolyBounded (fun p => (input p).length)
       (fun p => (2 * cf + 3) * ((word p).length + T p + 1)) := by growth_poly
-  have hinit := hT.prod
-    (ComputableInPolyTime.finiteConfig_init (k := tapes) (Oracle := Unit)
-      hword machine.initial)
-  have hiter := (IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encSt)
+  have _ := (IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encSt)
     (count := K) (initial := fun p => (T p, FiniteConfig.init machine.initial (word p)))
     (step := fun p => simSessionStep machine generator (n p + 7) (length (n p + 7))
       (T p) (att p) (f (a p)))
-    hK hinit hstep inv hbase hpres hsizePoly
+    hK (by realize_ppt) hstep inv hbase hpres hsizePoly
     (by
       intro p i st _ ⟨h1, h2⟩
       have hcfg : (encFiniteConfig st.2).length ≤ cf * (2 * ((word p).length + T p + 1)) :=
         (hcf (word p).length (T p - st.1) (T p) st.2 h2).trans (Nat.mul_le_mul_left cf (by omega))
       have hstlen : (encSt st).length = 2 * st.1 + 1 + (encCfg st.2).length := by
-        simp only [encSt, length_encPair, encUnary_apply, List.length_replicate]
+        simp only [encSt, length_encProd, encUnary_apply, List.length_replicate]
       dsimp only [encCfg] at hstlen
       rw [Nat.add_mul, Nat.mul_assoc, show 2 * (cf * ((word p).length + T p + 1)) =
         cf * (2 * ((word p).length + T p + 1)) by ring]
       omega)).1
-  have hfinish := (isPPTOn_finishSessionRun machine).preprocess ((hT.comp' hp1).prod hp2)
-  have hres := hiter.bind_with (second := fun p st' => finishSessionRun machine (T p) st') hfinish
-  exact (congrArg (IsPPTOn _ _) (by funext p; rfl)).mp hres
+  have _ := isPPTOn_finishSessionRun machine
+  realize_ppt
 
 theorem length_enc_of_mem_support_sessionStep {tapes : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit) :
     ∃ C : ℕ, ∀ (limit q : ℕ) (st res : ℕ × FiniteConfig tapes Bool Control Unit),
       res ∈ OracleComp.support (sessionStep machine limit st.1 q st.2) →
-      (encOption (encPair encUnary encFiniteConfig) (some res)).length ≤
-        C * (limit + (encPair encUnary encFiniteConfig st).length + 1) := by
+      (encSilentOption (encProd encUnary encFiniteConfig) (some res)).length ≤
+        C * (limit + (encProd encUnary encFiniteConfig st).length + 1) := by
   let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary encCfg
+  let encSt := encProd encUnary encCfg
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := tapes) (State := Control) (Oracle := Unit)
   refine ⟨4 * cf + 6, fun limit q st res hres => ?_⟩
   let L₀ := (encCfg st.2).length
@@ -522,10 +486,10 @@ theorem length_enc_of_mem_support_sessionStep {tapes : ℕ} {Control : Type} [Fi
   obtain ⟨hrem, hsb⟩ := mem_support_sessionStep machine limit q
     (T := T₀) (by dsimp [T₀]; omega) hbase hres
   have hst_len : (encSt st).length = 2 * st.1 + 1 + L₀ := by
-    simp only [encSt, L₀, length_encPair, encUnary_apply, List.length_replicate]
-  have hres_len : (encOption encSt (some res)).length =
+    simp only [encSt, L₀, length_encProd, encUnary_apply, List.length_replicate]
+  have hres_len : (encSilentOption encSt (some res)).length =
       2 * res.1 + 1 + (encCfg res.2).length + 1 := by
-    simp [encOption, encSt]
+    simp [encSilentOption, encSt]
   have hT : T₀ - res.1 ≤ L₀ + st.1 := by dsimp [T₀]; omega
   have hrem' : res.1 ≤ L₀ + st.1 := hrem
   have hcfg : (encFiniteConfig res.2).length ≤ cf * (2 * (limit + (encSt st).length + 1)) :=
@@ -550,28 +514,20 @@ theorem isPPTOn_attemptWithPadsStep {α Param : Type}
     (hlimit : ComputableInPolyTime limit input encUnary)
     (ha : ComputableInPolyTime a input enc)
     (hw : ComputableInPolyTime w input encBits)
-    (hst : ComputableInPolyTime st input (encPair encUnary encFiniteConfig))
+    (hst : ComputableInPolyTime st input (encProd encUnary encFiniteConfig))
     (hstate : ComputableInPolyTime state input
-      (encPair (encOption (encPair encUnary encFiniteConfig)) (encList encBits))) :
-    IsPPTOn input (encPair (encOption (encPair encUnary encFiniteConfig)) (encList encBits))
+      (encProd (encSilentOption (encProd encUnary encFiniteConfig)) (encList encBits))) :
+    IsPPTOn input (encProd (encSilentOption (encProd encUnary encFiniteConfig)) (encList encBits))
       (fun p => attemptWithPadsStep machine generator (s p) (m p) (limit p)
         (f (a p)) (w p) (st p) (state p)) := by
-  let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary encCfg
-  have htotal := (computableInPolyTime_totalLen hf).comp' ha
-  have htake := ComputableInPolyTime.listTakeWithInput hstate.snd' htotal
+  have _ := computableInPolyTime_totalLen hf
   have hreal := isPPTOn_gmwRealWithPads (Vstar := VstarSession (α := α) machine) hg
     (isOraclePPTOn_VstarSession (α := α) (enc := enc) machine)
-    hn hs hm (ha.prod (hlimit.prod hst)) (.const ([] : List Bool)) hw (hf.comp' ha) htake
-  have hp1 := ComputableInPolyTime.fst input (encOption encSt)
-  have hp2 := ComputableInPolyTime.snd input (encOption encSt)
-  have hdrop := ComputableInPolyTime.listDropWithInput
-    (hstate.comp' hp1).snd' (htotal.comp' hp1)
-  have hpost := (computableInPolyTime_optionOr (hstate.comp' hp1).fst' hp2).prod hdrop
-  have hres := hreal.map_with
-    (f := fun p res => ((state p).1.or res, (state p).2.drop (totalLen (f (a p))))) hpost
-  exact (congrArg (IsPPTOn _ _) (by funext p; simp only [attemptWithPadsStep, VstarSession,
-    bind_pure_comp])).mp hres
+    hn hs hm (a := fun p => (a p, limit p, st p)) (z := fun _ => [])
+    (φ := fun p => f (a p)) (pads := fun p => (state p).2.take (totalLen (f (a p))))
+    (by realize_ppt) (by realize_ppt) hw (by realize_ppt) (by realize_ppt)
+  dsimp only [VstarSession] at hreal
+  realize_ppt [attemptWithPadsStep, Option.or]
 
 theorem mem_support_attemptWithPadsStep {tapes : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM tapes Bool Control Unit)
@@ -611,8 +567,8 @@ theorem isPPTOn_sessionWithPadsStep_and_support {α Param : Type}
     (ha : ComputableInPolyTime a input enc)
     (hw : ComputableInPolyTime w input encBits)
     (hstate : ComputableInPolyTime state input
-      (encPair (encPair encUnary encFiniteConfig) (encList encBits))) :
-    IsPPTOn input (encPair (encPair encUnary encFiniteConfig) (encList encBits))
+      (encProd (encProd encUnary encFiniteConfig) (encList encBits))) :
+    IsPPTOn input (encProd (encProd encUnary encFiniteConfig) (encList encBits))
       (fun p => sessionWithPadsStep machine generator (s p) (m p) (limit p) (att p)
         (f (a p)) (w p) (state p)) ∧
     ∀ p next, next ∈ (ProbComp.eval (sessionWithPadsStep machine generator
@@ -622,8 +578,8 @@ theorem isPPTOn_sessionWithPadsStep_and_support {α Param : Type}
           (sessionStep machine (limit p) (state p).1.1 2 (state p).1.2)) ∧
       (encList encBits next.2).length ≤ (encList encBits (state p).2).length := by
   let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary encCfg
-  let encLoop := encPair (encOption encSt) (encList encBits)
+  let encSt := encProd encUnary encCfg
+  let encLoop := encProd (encSilentOption encSt) (encList encBits)
   obtain ⟨C, hC⟩ := length_enc_of_mem_support_sessionStep machine
   let inv (p : Param) (_ : ℕ)
       (cur : Option (ℕ × FiniteConfig tapes Bool Control Unit) × List (List Bool)) : Prop :=
@@ -645,10 +601,9 @@ theorem isPPTOn_sessionWithPadsStep_and_support {α Param : Type}
     · exact hcur.1 v hprev
     · exact hmem
   have hp1 := ComputableInPolyTime.fst input encLoop
-  have hp2 := ComputableInPolyTime.snd input encLoop
   have hstep := isPPTOn_attemptWithPadsStep machine hg hf
     (hn.comp' hp1) (hs.comp' hp1) (hm.comp' hp1) (hlimit.comp' hp1)
-    (ha.comp' hp1) (hw.comp' hp1) (hstate.comp' hp1).fst' hp2
+    (ha.comp' hp1) (hw.comp' hp1) (hstate.comp' hp1).fst' (.snd input encLoop)
   -- Not referenced by name: `growth_poly` in `hsizePoly` reads these from the context.
   have hstPoly : PolyBounded (fun p => (input p).length)
       (fun p => (encSt (state p).1).length) := (hstate.fst').polyBounded_length
@@ -657,34 +612,25 @@ theorem isPPTOn_sessionWithPadsStep_and_support {α Param : Type}
   have hsizePoly : PolyBounded (fun p => (input p).length)
       (fun p => 2 * (C * (limit p + (encSt (state p).1).length + 1) + 1) +
         (encList encBits (state p).2).length) := by growth_poly
-  have hinit := ((ComputableInPolyTime.const (encOut := encOption encSt)
-    (none : Option (ℕ × FiniteConfig tapes Bool Control Unit))).prod hstate.snd')
   have hiter := IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encLoop)
     (count := att) (initial := fun p => (none, (state p).2))
     (step := fun p => attemptWithPadsStep machine generator (s p) (m p) (limit p)
       (f (a p)) (w p) (state p).1)
-    hatt hinit hstep inv hbase hpres hsizePoly
+    hatt (by realize_ppt) hstep inv hbase hpres hsizePoly
     (by
       intro p i cur _ ⟨h1, h2⟩
       have hcur_len : (encLoop cur).length =
-          2 * (encOption encSt cur.1).length + 1 + (encList encBits cur.2).length := by
-        simp only [encLoop, length_encPair]
-      have hopt : (encOption encSt cur.1).length ≤
+          2 * (encSilentOption encSt cur.1).length + 1 + (encList encBits cur.2).length := by
+        simp only [encLoop, length_encProd]
+      have hopt : (encSilentOption encSt cur.1).length ≤
           C * (limit p + (encSt (state p).1).length + 1) := by
         cases hopt_eq : cur.1 with
-        | none => simp [encOption]
+        | none => simp [encSilentOption]
         | some v => exact hC (limit p) 2 (state p).1 v (h1 v hopt_eq)
       omega)
   refine ⟨?_, fun p next hnext => ?_⟩
-  · have hgetD := (hp2.fst'.tidy.optionGetDWithInput
-      (hstate.comp' hp1).fst'.tidy).computableInPolyTime
-    have hpost := hgetD.prod hp2.snd'
-    have hres := hiter.1.map_with
-      (f := fun (p : Param)
-        (cur : Option (ℕ × FiniteConfig tapes Bool Control Unit) × List (List Bool)) =>
-        (cur.1.getD (state p).1, cur.2)) hpost
-    exact (congrArg (IsPPTOn _ _) (by funext p; simp only [sessionWithPadsStep,
-      bind_pure_comp])).mp hres
+  · have _ := hiter.1
+    realize_ppt [sessionWithPadsStep]
   · simp only [sessionWithPadsStep, bind_pure_comp, ProbComp.eval_map,
       PMF.mem_support_map_iff] at hnext
     obtain ⟨cur, hcur, rfl⟩ := hnext
@@ -717,14 +663,13 @@ theorem isPPTOn_runAllSessionsWithPads {α Param : Type}
       runAllSessionsWithPads machine generator (s p) (m p) (T p) (att p) (K p)
         (f (a p)) (w p) (word p) (pads p)) := by
   let encCfg := encFiniteConfig (k := tapes) (State := Control) (Oracle := Unit)
-  let encSt := encPair encUnary encCfg
-  let encOuter := encPair encSt (encList encBits)
+  let encSt := encProd encUnary encCfg
+  let encOuter := encProd encSt (encList encBits)
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := tapes) (State := Control) (Oracle := Unit)
   have hp1 := ComputableInPolyTime.fst input encOuter
-  have hp2 := ComputableInPolyTime.snd input encOuter
   have hstep_and_supp := isPPTOn_sessionWithPadsStep_and_support machine hg hf
     (hn.comp' hp1) (hs.comp' hp1) (hm.comp' hp1) (hT.comp' hp1) (hatt.comp' hp1)
-    (ha.comp' hp1) (hw.comp' hp1) hp2
+    (ha.comp' hp1) (hw.comp' hp1) (.snd input encOuter)
   let inv (p : Param) (_ : ℕ)
       (cur : (ℕ × FiniteConfig tapes Bool Control Unit) × List (List Bool)) : Prop :=
     cur.1.1 ≤ T p ∧
@@ -750,16 +695,12 @@ theorem isPPTOn_runAllSessionsWithPads {α Param : Type}
   have hsizePoly : PolyBounded (fun p => (input p).length)
       (fun p => 2 * ((2 * cf + 3) * ((word p).length + T p + 1)) + 1 +
         (encList encBits (pads p)).length) := by growth_poly
-  have hinit := (hT.prod
-    (ComputableInPolyTime.finiteConfig_init (k := tapes) (Oracle := Unit)
-      hword machine.initial)).prod
-    hpads
-  have hiter := (IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encOuter)
+  have _ := (IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encOuter)
     (count := K)
     (initial := fun p => ((T p, FiniteConfig.init machine.initial (word p)), pads p))
     (step := fun p => sessionWithPadsStep machine generator (s p) (m p) (T p) (att p)
       (f (a p)) (w p))
-    hK hinit hstep_and_supp.1 inv hbase hpres hsizePoly
+    hK (by realize_ppt) hstep_and_supp.1 inv hbase hpres hsizePoly
     (by
       intro p i cur _ ⟨h1, h2, h3⟩
       have hcfg : (encFiniteConfig cur.1.2).length ≤ cf * (2 * ((word p).length + T p + 1)) :=
@@ -768,17 +709,13 @@ theorem isPPTOn_runAllSessionsWithPads {α Param : Type}
       have houtlen : (encOuter cur).length =
           2 * (2 * cur.1.1 + 1 + (encCfg cur.1.2).length) + 1 +
             (encList encBits cur.2).length := by
-        simp only [encOuter, encSt, length_encPair, encUnary_apply, List.length_replicate]
+        simp only [encOuter, encSt, length_encProd, encUnary_apply, List.length_replicate]
       dsimp only [encCfg] at houtlen
       rw [Nat.add_mul, Nat.mul_assoc, show 2 * (cf * ((word p).length + T p + 1)) =
         cf * (2 * ((word p).length + T p + 1)) by ring]
       omega)).1
-  have hfinish := (isPPTOn_finishSessionRun machine).preprocess ((hT.comp' hp1).prod hp2.fst')
-  have hres := hiter.bind_with
-    (second := fun (p : Param)
-      (cur : (ℕ × FiniteConfig tapes Bool Control Unit) × List (List Bool)) =>
-      finishSessionRun machine (T p) cur.1) hfinish
-  exact (congrArg (IsPPTOn _ _) (by funext p; rfl)).mp hres
+  have _ := isPPTOn_finishSessionRun machine
+  realize_ppt [runAllSessionsWithPads]
 
 /-! ### Step 4: Multi-session simulator `gmwSeqSimulator` and reduction `gmwSeqViewReduction` -/
 
@@ -792,7 +729,7 @@ noncomputable def gmwSeqSimulator {α : Type} (enc : α ↪ List Bool)
     (Vstar : ℕ → α → List Bool → WordOracleComp Unit (List Bool))
     (n : ℕ) (a : α) (z : List Bool) : ProbComp (List Bool) := by
   classical
-  let encIn := encPair encUnary (encPair enc encBits)
+  let encIn := encProd encUnary (encProd enc encBits)
   by_cases hV : IsOraclePPTOn encIn encBits (fun (n, a, z) => Vstar n a z)
   · let tapes := hV.2.choose
     let Control := hV.2.choose_spec.choose
@@ -821,7 +758,7 @@ theorem isPPTOn_gmwSeqSimulator {α : Type} {enc : α ↪ List Bool}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z)) :
     IsPPTOn (encInstanceAuxInput enc) encBits
       (fun (n, a, z) => gmwSeqSimulator enc generator length f k Vstar n a z) := by
-  let encIn := encPair encUnary (encPair enc encBits)
+  let encIn := encProd encUnary (encProd enc encBits)
   let tapes := hV.2.choose
   let Control := hV.2.choose_spec.choose
   have : Finite Control := hV.2.choose_spec.choose_spec.choose
@@ -830,14 +767,10 @@ theorem isPPTOn_gmwSeqSimulator {α : Type} {enc : α ↪ List Bool}
   let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
   have hword : ComputableInPolyTime encIn encIn encBits :=
     ComputableInPolyTime.of_eq fun _ => rfl
-  have hclockBits := (ComputableInPolyTime.const c).unary_mul'
-    ((ComputableInPolyTime.unary_pow d).comp'
-      (ComputableInPolyTime.length_bits.unary_add' (.const 1)))
-  have hT := hclockBits.comp' hword
-  have hn := ComputableInPolyTime.fst encUnary (encPair enc encBits)
-  have ha := (ComputableInPolyTime.snd encUnary (encPair enc encBits)).fst'
-  have hmain := isPPTOn_iterate_simSessionStep_finishSessionRun machine
-    hg hlen hf hn hT (hn.unary_add' (.const 1)) (hk.comp' hn) ha hword
+  have hmain := isPPTOn_iterate_simSessionStep_finishSessionRun machine hg hlen hf
+    (n := Prod.fst) (T := fun p => c * ((encIn p).length + 1) ^ d) (att := fun p => p.1 + 1)
+    (K := fun p => k p.1) (a := fun p => p.2.1)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hword
   exact (congrArg (IsPPTOn _ _) (by
     funext ⟨n, a, z⟩
     simp only [gmwSeqSimulator, encIn, hV, ↓reduceDIte, machine, c, d])).mp hmain
@@ -852,7 +785,7 @@ noncomputable def gmwSeqViewReduction {α : Type} (enc : α ↪ List Bool)
     (adversary : ℕ → α → List Bool → List Bool → ProbComp Bool)
     (n : ℕ) (a : α) (w z : List Bool) (challenge : List Bool) : ProbComp Bool := by
   classical
-  let encIn := encPair encUnary (encPair enc encBits)
+  let encIn := encProd encUnary (encProd enc encBits)
   by_cases hV : IsOraclePPTOn encIn encBits (fun (n, a, z) => Vstar n a z)
   · let tapes := hV.2.choose
     let Control := hV.2.choose_spec.choose
@@ -924,7 +857,7 @@ theorem gmwSeqView_advantage_le {α : Type} {enc : α ↪ List Bool}
               gmwSeqViewReduction enc generator length f k Vstar adversary n a w z))
             (ProbComp.eval (BitString.sampleList (length (n + 7)) >>=
               gmwSeqViewReduction enc generator length f k Vstar adversary n a w z)) := by
-  let encIn := encPair encUnary (encPair enc encBits)
+  let encIn := encProd encUnary (encProd enc encBits)
   let tapes := hV.2.choose
   let Control := hV.2.choose_spec.choose
   have : Finite Control := hV.2.choose_spec.choose_spec.choose
@@ -1019,15 +952,15 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
     (hf : ComputableInPolyTime f enc encCNF)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
-    (hadv : IsPPTOn (encPair (encInstanceAuxInput enc) encBits) encBool
+    (hadv : IsPPTOn (encProd (encInstanceAuxInput enc) encBits) encBool
       (fun ((n, a, z'), view) => adversary n a z' view)) :
     IsPPTOn
-      (encPair (encPair encUnary (encPair enc (encPair encBits encAux))) encBits) encBool
+      (encProd (encProd encUnary (encProd enc (encProd encBits encAux))) encBits) encBool
       (fun ((n, a, w, aux), challenge) =>
         gmwSeqViewReduction enc generator length f k Vstar
           (fun n a _ view => adversary n a (zA aux) view) n a w (zV aux) challenge) := by
-  let encIn := encPair encUnary (encPair enc encBits)
-  let input := encPair encUnary (encPair enc (encPair encBits encAux))
+  let encIn := encProd encUnary (encProd enc encBits)
+  let input := encProd encUnary (encProd enc (encProd encBits encAux))
   let tapes := hV.2.choose
   let Control := hV.2.choose_spec.choose
   have : Finite Control := hV.2.choose_spec.choose_spec.choose
@@ -1036,43 +969,33 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
   let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
   have htotal := computableInPolyTime_totalLen hf
   have hlength := PRG.polyTime_length hg hlen
-  have hn_in := ComputableInPolyTime.fst encUnary (encPair enc (encPair encBits encAux))
-  have hrest_in := ComputableInPolyTime.snd encUnary (encPair enc (encPair encBits encAux))
-  have ha_in := hrest_in.fst'
-  have hw_in := hrest_in.snd'.fst'
-  have haux_in := hrest_in.snd'.snd'
   let wordFn (p : ℕ × (α × (List Bool × Aux))) : List Bool :=
     encIn (p.1, p.2.1, zV p.2.2.2)
-  have hwordFn : ComputableInPolyTime wordFn input encBits :=
-    (ComputableInPolyTime.of_eq (encIn := encIn) (encOut := encBits) fun _ => rfl).comp'
-      (hn_in.prod (ha_in.prod (hzV.comp' haux_in)))
-  have hclockBits := (ComputableInPolyTime.const c).unary_mul'
-    ((ComputableInPolyTime.unary_pow d).comp'
-      (ComputableInPolyTime.length_bits.unary_add' (.const 1)))
-  have hTFn := hclockBits.comp' hwordFn
-  let encTestIn := encPair (encPair input encBits) (encList encBits)
-  have hqp := (ComputableInPolyTime.fst (encPair input encBits) (encList encBits)).fst'
-  have hqn := hn_in.comp' hqp
-  have hqs := hqn.unary_add' (.const 7)
-  have hrun := isPPTOn_runAllSessionsWithPads machine hg hf
-    hqn hqs (hlength.comp' hqs) (hTFn.comp' hqp) (hqn.unary_add' (.const 1)) (hk.comp' hqn)
-    (ha_in.comp' hqp) (hw_in.comp' hqp) (hwordFn.comp' hqp)
-    (.snd (encPair input encBits) (encList encBits))
-  have hrp := (ComputableInPolyTime.fst encTestIn encBits).fst'.fst'
-  have hadvPrep := hadv.preprocess
-    (((hn_in.comp' hrp).prod ((ha_in.comp' hrp).prod (hzA.comp' (haux_in.comp' hrp)))).prod
-      (.snd encTestIn encBits))
-  have htest := hrun.bind_with
-    (second := fun (q : ((ℕ × (α × (List Bool × Aux))) × List Bool) × List (List Bool))
-      (view : List Bool) => adversary q.1.1.1 q.1.1.2.1 (zA q.1.1.2.2.2) view) hadvPrep
-  have hp1 := ComputableInPolyTime.fst input encBits
-  have hn1 := hn_in.comp' hp1
-  have hs1 := hn1.unary_add' (.const 7)
-  have hm1 := hlength.comp' hs1
-  have ha1 := ha_in.comp' hp1
-  have hcount1 := (hk.comp' hn1).unary_mul'
-    ((hn1.unary_add' (.const 1)).unary_mul' (htotal.comp' ha1))
-  have hseq := isPPTOn_sequenceTest (input := encPair input encBits) (sample := encBits)
+  have hwordFn : ComputableInPolyTime wordFn input encBits := by
+    have hpack : ComputableInPolyTime
+        (fun p : ℕ × (α × (List Bool × Aux)) => (p.1, p.2.1, zV p.2.2.2)) input encIn := by
+      realize_ppt [input, encIn]
+    exact hpack.encoding_comp
+  let encTestIn := encProd (encProd input encBits) (encList encBits)
+  have hrun : IsPPTOn encTestIn encBits (fun q =>
+      runAllSessionsWithPads machine generator
+        (q.1.1.1 + 7) (length (q.1.1.1 + 7))
+        (c * ((wordFn q.1.1).length + 1) ^ d)
+        (q.1.1.1 + 1) (k q.1.1.1)
+        (f q.1.1.2.1) q.1.1.2.2.1 (wordFn q.1.1) q.2) :=
+    isPPTOn_runAllSessionsWithPads machine hg hf
+      (n := fun q => q.1.1.1)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have htest : IsPPTOn encTestIn encBool (fun q => do
+      let view ← runAllSessionsWithPads machine generator
+        (q.1.1.1 + 7) (length (q.1.1.1 + 7))
+        (c * ((wordFn q.1.1).length + 1) ^ d)
+        (q.1.1.1 + 1) (k q.1.1.1)
+        (f q.1.1.2.1) q.1.1.2.2.1 (wordFn q.1.1) q.2
+      adversary q.1.1.1 q.1.1.2.1 (zA q.1.1.2.2.2) view) := by
+    realize_ppt [encTestIn]
+  have hseq := isPPTOn_sequenceTest (input := encProd input encBits) (sample := encBits)
     (replacement := fun p => BitString.sampleList (length (p.1.1 + 7)))
     (original := fun p => generator <$> BitString.sampleList (p.1.1 + 7))
     (count := fun p => k p.1.1 * ((p.1.1 + 1) * totalLen (f p.1.2.1)))
@@ -1084,9 +1007,7 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
         (f p.1.2.1) p.1.2.2.1 (wordFn p.1) xs
       adversary p.1.1 p.1.2.1 (zA p.1.2.2.2) view)
     (challenge := fun p => p.2)
-    (isPPTOn_sampleList.preprocess hm1)
-    ((isPPTOn_sampleList.preprocess hs1).map hg)
-    hcount1 htest (ComputableInPolyTime.snd input encBits)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) htest (by realize_ppt)
   exact (congrArg (IsPPTOn _ _) (by
     funext ⟨⟨n, a, w, aux⟩, challenge⟩
     simp only [gmwSeqViewReduction, encIn, hV, ↓reduceDIte, machine, c, d, wordFn])).mp hseq
@@ -1104,7 +1025,7 @@ theorem isPPTOn_gmwSeqViewReduction {α : Type} {enc : α ↪ List Bool}
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
     (hadv : adversary.IsPPT enc) :
     IsPPTOn
-      (encPair (encInstanceWitnessAuxInput enc) encBits) encBool
+      (encProd (encInstanceWitnessAuxInput enc) encBits) encBool
       (fun ((n, a, w, z), challenge) =>
         gmwSeqViewReduction enc generator length f k Vstar adversary n a w z challenge) := by
   have h := isPPTOn_gmwSeqViewReduction_aux
@@ -1122,10 +1043,10 @@ private theorem isPPTOn_gmwSeqViewReduction_pair {α : Type} {enc : α ↪ List 
     (hf : ComputableInPolyTime f enc encCNF)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hV : IsOraclePPTOn (encInstanceAuxInput enc) encBits (fun (n, a, z) => Vstar n a z))
-    (hadv : IsPPTOn (encPair (encInstanceAuxInput enc) encBits) encBool
+    (hadv : IsPPTOn (encProd (encInstanceAuxInput enc) encBits) encBool
       (fun ((n, a, z'), view) => adversary n a z' view)) :
     IsPPTOn
-      (encPair (encPair encUnary (encPair enc (encPair encBits (encPair encBits encBits)))) encBits)
+      (encProd (encProd encUnary (encProd enc (encProd encBits (encProd encBits encBits)))) encBits)
       encBool
       (fun ((n, a, w, (z, z')), challenge) =>
         gmwSeqViewReduction enc generator length f k Vstar
@@ -1161,27 +1082,17 @@ theorem AdvicePRG.gmwSeqView_negligible {α : Type} {enc : α ↪ List Bool}
         (ProbComp.eval (gmwSeqSimulator enc generator length f k Vstar n (a n) (z n)))
         (adversary n (a n) (z' n)))) := by
   have hclock := isPPTOn_gmwSeqViewReduction_pair hAdv.1 hAdv.2.1 hf hk hV hadv
-  have haux : PolynomiallyBounded (fun n => (encPair encBits encBits (z n, z' n)).length) := by
-    simp only [length_encPair, encBits_apply]
+  have haux : PolynomiallyBounded (fun n => (encProd encBits encBits (z n, z' n)).length) := by
+    simp only [length_encProd, encBits_apply]
     exact (((PolynomiallyBounded.const 2).mul hz).add (.const 1)).add hz'
   have hneg := hAdv.negligible_encoded hclock ha hw haux
-  have hcount : ComputableTidilyInPolyTime (fun a => totalLen (f a)) enc encUnary :=
-    (computableInPolyTime_totalLen hf).tidy
-  have hsize : PolyBounded id (fun n => (enc (a n)).length) := ⟨_, ha, fun _ => le_rfl⟩
-  have hcount_poly := (hcount.polyBounded.comp hsize).polynomiallyBounded
-  have hk_poly : PolynomiallyBounded k := hk.tidy.polynomiallyBounded
-  have hloss : PolynomiallyBounded
-      (fun n => dyadicSize (k n * ((n + 1) * totalLen (f (a n))))) :=
-    PolynomiallyBounded.comp ComputableInPolyTime.unary_dyadicSize.tidy.polynomiallyBounded
-      (hk_poly.mul ((PolynomiallyBounded.id.add (.const 1)).mul hcount_poly))
-  have hgeom := (negligible_geometric (by norm_num : (7 / 8 : ℝ≥0) < 1)).shift 1
-  have herr := hgeom.polynomiallyBounded_mul hk_poly
-  apply negligible_of_le (herr.add_fun (hneg.polynomiallyBounded_mul hloss))
-  intro n
-  simpa only [ProbComp.eval_bind] using
+  dsimp only at hneg
+  have hcount_poly : PolynomiallyBounded (fun n => totalLen (f (a n))) :=
+    ((computableInPolyTime_totalLen hf).polyBounded.comp
+      ⟨_, ha, fun _ => le_rfl⟩).polynomiallyBounded
+  negligible using fun n =>
     gmwSeqView_advantage_le generator length f k hV
-      (fun m a _ view => adversary m a (z' n) view)
-      n (a n) (w n) (z n) (hw_sat n)
+      (fun m a _ view => adversary m a (z' n) view) n (a n) (w n) (z n) (hw_sat n)
 
 /-- **Zero-knowledge simulation of the sequentially amplified GMW protocol.** For any uniform strict
 oracle PPT malicious verifier `Vstar` and any deterministic polynomial-time families of instances
@@ -1205,38 +1116,26 @@ theorem gmwSeqView_indistinguishable_gmwSeqSimulator {α : Type} {enc : α ↪ L
         (Vstar n (a n) (z n)))
       (fun n => ProbComp.eval (gmwSeqSimulator enc generator length f k Vstar n (a n) (z n))) := by
   intro adversary hadversary
-  let encIn := encPair encUnary (encPair enc encBits)
-  have htest : IsPPTOn (encPair encIn encBits) encBool
-      (fun p => adversary p.1.1 p.2) :=
-    hadversary.on.preprocess
-      (((ComputableInPolyTime.fst encIn encBits).fst').prod (.snd encIn encBits))
+  let encIn := encProd encUnary (encProd enc encBits)
+  have htest : IsPPTOn (encProd encIn encBits) encBool
+      (fun p => adversary p.1.1 p.2) := by
+    realize_ppt
   have hclock := isPPTOn_gmwSeqViewReduction
     (adversary := fun n _ _ view => adversary n view)
     hG.polyTime hG.length_eq hf hk hV htest
   let red : Distinguisher := fun n challenge =>
     gmwSeqViewReduction enc generator length f k Vstar (fun n _ _ view => adversary n view)
       n (a n) (w n) (z n) challenge
-  have hn1 := ComputableInPolyTime.fst encUnary encBits
   have hred : IsPPT encBool red :=
-    hclock.preprocess (input := encPair encUnary encBits)
-      (prepare := fun p => ((p.1, a p.1, w p.1, z p.1), p.2))
-      ((hn1.prod ((ha.comp hn1).prod ((hw_comp.comp hn1).prod (hz.comp hn1)))).prod
-        (.snd encUnary encBits))
+    hclock.preprocess (input := encProd encUnary encBits)
+      (prepare := fun p => ((p.1, a p.1, w p.1, z p.1), p.2)) (by realize_ppt)
   have hneg := (hG.indistinguishable.shift 7) red hred
+  simp only [pmf_norm, distinguishingGame_eq_bind, generatorEnsemble, red] at hneg
   have hcount_poly : PolynomiallyBounded (fun n => totalLen (f (a n))) :=
-    ((computableInPolyTime_totalLen hf).comp ha).tidy.polynomiallyBounded
-  have hk_poly : PolynomiallyBounded k := hk.tidy.polynomiallyBounded
-  have hloss : PolynomiallyBounded
-      (fun n => dyadicSize (k n * ((n + 1) * totalLen (f (a n))))) :=
-    PolynomiallyBounded.comp ComputableInPolyTime.unary_dyadicSize.tidy.polynomiallyBounded
-      (hk_poly.mul ((PolynomiallyBounded.id.add (.const 1)).mul hcount_poly))
-  have hgeom := (negligible_geometric (by norm_num : (7 / 8 : ℝ≥0) < 1)).shift 1
-  have herr := hgeom.polynomiallyBounded_mul hk_poly
-  apply negligible_of_le (herr.add_fun (hneg.polynomiallyBounded_mul hloss))
-  intro n
-  simpa only [pmf_norm, distinguishingGame_eq_bind, BitString.eval_sampleList, generatorEnsemble,
-    red] using
-    gmwSeqView_advantage_le generator length f k hV (fun n _ _ view => adversary n view)
-      n (a n) (w n) (z n) (hw_sat n)
+    ((computableInPolyTime_totalLen hf).comp ha).polynomiallyBounded
+  negligible using fun n => by
+    simpa only [pmf_norm, BitString.eval_sampleList] using
+      gmwSeqView_advantage_le generator length f k hV (fun n _ _ view => adversary n view)
+        n (a n) (w n) (z n) (hw_sat n)
 
 end Cslib.Crypto.GMW

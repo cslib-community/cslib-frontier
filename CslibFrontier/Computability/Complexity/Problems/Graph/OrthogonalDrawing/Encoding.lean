@@ -30,6 +30,6 @@ namespace Cslib.Complexity.Graph
 open Turing.MultiTapeTM Orthogonal
 
 /-- Framed vertex positions and incidence routes, with binary signed coordinates. -/
-def encOrthogonalDrawing : OrthogonalDrawing ↪ List Bool := encPair encRoute (encList encRoute)
+def encOrthogonalDrawing : OrthogonalDrawing ↪ List Bool := encProd encRoute (encList encRoute)
 
 end Cslib.Complexity.Graph

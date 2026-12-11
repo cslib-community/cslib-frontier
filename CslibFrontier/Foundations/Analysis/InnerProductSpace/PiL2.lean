@@ -40,12 +40,16 @@ theorem EuclideanSpace.star_dotProduct_self_eq_norm_sq (ψ : EuclideanSpace ℂ 
   rw [dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct, inner_self_eq_norm_sq_to_K]
   rfl
 
-private theorem gram_apply_eq_norm_sq {m : Type*} [Fintype m]
-    (M : Matrix m ι ℂ) (ψ : EuclideanSpace ℂ ι) :
-    star ψ.ofLp ⬝ᵥ ((Mᴴ * M) *ᵥ ψ.ofLp) =
-      (‖(WithLp.toLp 2 (M *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)‖ : ℂ) ^ 2 := by
-  rw [← EuclideanSpace.star_dotProduct_self_eq_norm_sq, WithLp.ofLp_toLp, star_mulVec,
-    ← dotProduct_mulVec, mulVec_mulVec]
+/-- The squared norm of the image of a vector is the real quadratic form of the Gram matrix. -/
+theorem Matrix.norm_toLp_mulVec_sq_eq {m n : Type*} [Fintype m] [Fintype n]
+    (A : Matrix m n ℂ) (ψ : EuclideanSpace ℂ n) :
+    ‖(WithLp.toLp 2 (A *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)‖ ^ 2 =
+      (star ψ.ofLp ⬝ᵥ ((Aᴴ * A) *ᵥ ψ.ofLp)).re := by
+  rw [← mulVec_mulVec, dotProduct_mulVec, ← star_mulVec]
+  have h := EuclideanSpace.star_dotProduct_self_eq_norm_sq
+    (WithLp.toLp 2 (A *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)
+  rw [WithLp.ofLp_toLp, ← Complex.ofReal_pow] at h
+  rw [h, Complex.ofReal_re]
 
 /-- A positive semidefinite bound on Gram matrices gives a pointwise bound on vector norms. -/
 theorem Matrix.norm_toLp_mulVec_le_of_gram_le {l m : Type*} [Fintype l] [Fintype m]
@@ -55,9 +59,9 @@ theorem Matrix.norm_toLp_mulVec_le_of_gram_le {l m : Type*} [Fintype l] [Fintype
       Real.sqrt c * ‖(WithLp.toLp 2 (N *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)‖ := by
   have h0 := (Complex.nonneg_iff.mp (h.dotProduct_mulVec_nonneg ψ.ofLp)).1
   rw [sub_mulVec, dotProduct_sub, smul_mulVec, dotProduct_smul,
-    gram_apply_eq_norm_sq, gram_apply_eq_norm_sq, ← Complex.ofReal_pow, ← Complex.ofReal_pow,
     Complex.sub_re, Complex.real_smul, Complex.mul_re] at h0
-  simp only [Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero] at h0
+  simp only [Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero] at h0
+  rw [← Matrix.norm_toLp_mulVec_sq_eq, ← Matrix.norm_toLp_mulVec_sq_eq] at h0
   apply (sq_le_sq₀ (norm_nonneg _) (mul_nonneg (Real.sqrt_nonneg _) (norm_nonneg _))).mp
   rw [mul_pow, Real.sq_sqrt hc]
   exact sub_nonneg.mp h0
@@ -75,7 +79,6 @@ theorem Matrix.norm_toLp_mulVec_le_of_posSemidef [DecidableEq ι] {M : Matrix ι
 theorem Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self {m n : Type*} [Fintype m] [Fintype n]
     [DecidableEq n] {K : Matrix m n ℂ} (hK : Kᴴ * K = 1) (ψ : EuclideanSpace ℂ n) :
     ‖(WithLp.toLp 2 (K *ᵥ ψ.ofLp) : EuclideanSpace ℂ m)‖ = ‖ψ‖ := by
-  have h := gram_apply_eq_norm_sq K ψ
-  rw [hK, one_mulVec, EuclideanSpace.star_dotProduct_self_eq_norm_sq,
-    ← Complex.ofReal_pow, ← Complex.ofReal_pow] at h
-  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp (Complex.ofReal_injective h.symm)
+  apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
+  rw [Matrix.norm_toLp_mulVec_sq_eq, hK, one_mulVec,
+    EuclideanSpace.star_dotProduct_self_eq_norm_sq, ← Complex.ofReal_pow, Complex.ofReal_re]

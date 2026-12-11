@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 import CslibFrontier.Computability.Complexity.Reduction.ManyOne
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Union and intersection closure at each level of the polynomial hierarchy
@@ -77,35 +76,28 @@ theorem alternation_splitAlternatingBlocks (ns : List (ℕ × ℕ)) (q : Bool)
             Q (splitAlternatingBlocks ((n, m) :: ns) ((u ++ v) ++ w)).2) ↔
           Alternation r (ns.map Prod.fst) (fun w => P (u ++ w)) ∧
           Alternation r (ns.map Prod.snd) (fun w => Q (v ++ w)) := by
-      simp only [splitAlternatingBlocks_append ns hu hv]
-      exact ih r (fun w => P (u ++ w)) (fun w => Q (v ++ w))
+      simpa only [splitAlternatingBlocks_append ns hu hv] using
+        ih r (fun w => P (u ++ w)) (fun w => Q (v ++ w))
     simp only [List.map_cons]
     cases q
     · simp only [alternation_false_cons]
-      constructor
-      · intro h
-        constructor
-        · intro u hu
-          exact ((key u (List.replicate m false) hu (by simp) true).1
-            (h (u ++ List.replicate m false) (by simp [hu]))).1
-        · intro v hv
-          exact ((key (List.replicate n false) v (by simp) hv true).1
-            (h (List.replicate n false ++ v) (by simp [hv]))).2
-      · rintro ⟨hP, hQ⟩ w hw
-        have hu : (w.take n).length = n := by simp [hw]
-        have hv : (w.drop n).length = m := by simp [hw]
-        simpa only [List.take_append_drop] using
-          (key (w.take n) (w.drop n) hu hv true).2 ⟨hP _ hu, hQ _ hv⟩
+      refine ⟨fun h => ⟨fun u hu => ((key u (List.replicate m false) hu (by simp) true).1
+          (h _ (by simp [hu]))).1, fun v hv =>
+        ((key (List.replicate n false) v (by simp) hv true).1 (h _ (by simp [hv]))).2⟩, ?_⟩
+      rintro ⟨hP, hQ⟩ w hw
+      have hu : (w.take n).length = n := by simp [hw]
+      have hv : (w.drop n).length = m := by simp [hw]
+      simpa only [List.take_append_drop] using
+        (key (w.take n) (w.drop n) hu hv true).2 ⟨hP _ hu, hQ _ hv⟩
     · simp only [alternation_true_cons]
-      constructor
-      · rintro ⟨w, hw, h⟩
-        have hu : (w.take n).length = n := by simp [hw]
-        have hv : (w.drop n).length = m := by simp [hw]
-        have hh := (key (w.take n) (w.drop n) hu hv false).1
-          (by simpa only [List.take_append_drop] using h)
-        exact ⟨⟨_, hu, hh.1⟩, ⟨_, hv, hh.2⟩⟩
-      · rintro ⟨⟨u, hu, hP⟩, ⟨v, hv, hQ⟩⟩
-        exact ⟨u ++ v, by simp [hu, hv], (key u v hu hv false).2 ⟨hP, hQ⟩⟩
+      refine ⟨?_, fun ⟨⟨u, hu, hP⟩, ⟨v, hv, hQ⟩⟩ =>
+        ⟨u ++ v, by simp [hu, hv], (key u v hu hv false).2 ⟨hP, hQ⟩⟩⟩
+      rintro ⟨w, hw, h⟩
+      have hu : (w.take n).length = n := by simp [hw]
+      have hv : (w.drop n).length = m := by simp [hw]
+      have hh := (key (w.take n) (w.drop n) hu hv false).1
+        (by simpa only [List.take_append_drop] using h)
+      exact ⟨⟨_, hu, hh.1⟩, ⟨_, hv, hh.2⟩⟩
 
 /-- Splitting paired blocks is polynomial-time when their lengths are fixed polynomials of a
 computed unary size. -/
@@ -115,16 +107,12 @@ theorem computableInPolyTime_splitAlternatingBlocks {γ : Type}
     (hW : ComputableInPolyTime W encIn encBits) :
     ComputableInPolyTime
       (fun x => splitAlternatingBlocks (ps.map fun pq => (pq.1.eval (N x), pq.2.eval (N x)))
-        (W x)) encIn (encPair encBits encBits) := by
+        (W x)) encIn (encProd encBits encBits) := by
   induction ps generalizing W with
   | nil => exact .const ([], [])
   | cons pq ps ih =>
-    have hp := (ComputableInPolyTime.unary_eval pq.1).comp hN
-    have hq := (ComputableInPolyTime.unary_eval pq.2).comp hN
-    have ht := ih (hW.bitsDropWithInput (ComputableInPolyTime.unary_add.comp
-      (hp.prod hq)))
-    exact ((hW.bitsTakeWithInput hp).bitsAppend ht.fst').prod
-      (((hW.bitsDropWithInput hp).bitsTakeWithInput hq).bitsAppend ht.snd')
+    have ht := ih (W := fun x => (W x).drop (pq.1.eval (N x) + pq.2.eval (N x))) (by polytime)
+    polytime [splitAlternatingBlocks]
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -147,29 +135,25 @@ theorem IsAlternatingVerifier.inter {q : Bool}
 
 private theorem exists_inter_verifier {q : Bool} {k : ℕ} {A B : Set α}
     (hA : ∃ ps V, ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc q ps V A)
     (hB : ∃ ps V, ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc q ps V B) :
     ∃ ps V, ps.length = k ∧
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsAlternatingVerifier enc q ps V (A ∩ B) := by
   obtain ⟨ps, V, hp, hV, hA⟩ := hA
   obtain ⟨qs, W, hq, hW, hB⟩ := hB
   have hlen : ps.length = qs.length := hp.trans hq.symm
-  have hA' : IsAlternatingVerifier enc q ((ps.zip qs).map Prod.fst) V A := by
-    simpa only [List.map_fst_zip hlen.le] using hA
-  have hB' : IsAlternatingVerifier enc q ((ps.zip qs).map Prod.snd) W B := by
-    simpa only [List.map_snd_zip hlen.ge] using hB
-  refine ⟨_, _, ?_, ?_, hA'.inter hB'⟩
+  have hs := computableInPolyTime_splitAlternatingBlocks (encIn := encProd enc encBits) (ps.zip qs)
+    (N := fun x : α × List Bool => (enc x.1).length) (by polytime) (W := Prod.snd) (by polytime)
+  refine ⟨_, _, ?_, ?_,
+    (by simpa only [List.map_fst_zip hlen.le] using hA :
+      IsAlternatingVerifier _ _ ((ps.zip qs).map Prod.fst) _ _).inter
+      (by simpa only [List.map_snd_zip hlen.ge] using hB)⟩
   · simp [hp, hq]
-  · have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-        (encPair enc encBits) encUnary := by fun_prop
-    have hs := computableInPolyTime_splitAlternatingBlocks (ps.zip qs) hn (.snd enc encBits)
-    exact ComputableInPolyTime.bool_and.comp
-      ((hV.comp ((ComputableInPolyTime.fst enc encBits).prod hs.fst')).prod
-        (hW.comp ((ComputableInPolyTime.fst enc encBits).prod hs.snd')))
+  · polytime
 
 variable {k : ℕ} {A B : Set α}
 

@@ -37,6 +37,7 @@ Replacing one coordinate of a uniform tuple by a fresh uniform sample preserves 
 * `Cslib.Probability.PMF.pi_bind_update_pair`: reveal a coordinate and retain the entire tuple.
 * `Cslib.Probability.PMF.pi_map`, `.pi_bind`: coordinatewise mapping and sampling laws.
 * `Cslib.Probability.PMF.conditionalSnd_pi_joint`: coordinatewise conditioning.
+* `Cslib.Probability.PMF.pi_option_eq_bind`: split an `Option`-indexed product at `none`.
 
 ## References
 
@@ -244,18 +245,32 @@ theorem bind_pi_update {γ : Type*} [DecidableEq ι] (p : ∀ i, PMF (α i)) (i 
     (pi_bind_update_pair p i)
   simpa only [PMF.bind_bind, PMF.bind_map, Function.comp_def] using h
 
+/-- Split a heterogeneous independent finite sequence into its first draw and its remaining
+draws. -/
+theorem pi_fin_succ_dep {count : ℕ} {δ : Fin (count + 1) → Type*} [∀ i, Finite (δ i)]
+    (p : ∀ i, PMF (δ i)) :
+    pi p =
+      (p 0).bind (fun first => (pi (fun i : Fin count => p i.succ)).map (Fin.cons first)) := by
+  ext outcome
+  rw [pi_apply, Fin.prod_univ_succ, PMF.bind_apply, tsum_eq_single (outcome 0)]
+  · rw [PMF.map_apply, tsum_eq_single (Fin.tail outcome)]
+    · simp [pi_apply, Fin.cons_self_tail, Fin.tail]
+    · intro w hw
+      rw [ite_eq_right]
+      intro hcons
+      exact absurd (by rw [hcons, Fin.tail_cons]) hw
+  · intro a ha
+    rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
+    intro w
+    rw [ite_eq_right]
+    intro hcons
+    exact absurd (by rw [hcons, Fin.cons_zero]) ha
+
 /-- Split an independent finite sequence into its first draw and its remaining draws. -/
 theorem pi_fin_succ {γ : Type*} [Finite γ] (count : ℕ) (p : PMF γ) :
     pi (fun _ : Fin (count + 1) => p) =
-      p.bind (fun first => (pi (fun _ : Fin count => p)).map (Fin.cons first)) := by
-  let e := Fin.consEquiv (fun _ : Fin (count + 1) => γ)
-  calc
-    _ = (p.bind (fun first => (pi (fun _ : Fin count => p)).map (first, ·))).map e := by
-      ext outcome
-      rw [map_equiv_apply, bind_map_prodMk_apply]
-      exact Fin.prod_univ_succ (fun i => p (outcome i))
-    _ = _ := by
-      simp [PMF.map_bind, PMF.map_comp, Function.comp_def, e, Fin.consEquiv]
+      p.bind (fun first => (pi (fun _ : Fin count => p)).map (Fin.cons first)) :=
+  pi_fin_succ_dep (fun _ => p)
 
 /-- Independent pairs can be sampled by drawing their first components, then drawing each
 second component conditionally and independently. -/
@@ -288,5 +303,32 @@ theorem conditionalSnd_pi_joint [∀ i, Finite (β i)]
       (fun outcome => (fun i => (outcome i).1, fun i => (outcome i).2))) observed =
         pi (fun i => conditionalSnd (joint i) (observed i)) := by
   rw [pi_joint_eq_bind_conditionalSnd, conditionalSnd_bind_pair _ _ _ hobserved]
+
+/-- An independent product indexed by `Option κ` splits into its `none` coordinate followed by
+the independent product over `some`. -/
+theorem pi_option_eq_bind {κ γ : Type*} [Fintype κ] [Finite γ] (p : Option κ → PMF γ) :
+    pi p =
+      (p none).bind fun x₀ =>
+        (pi fun a => p (some a)).map fun f o => o.elim x₀ f := by
+  classical
+  let _ := Fintype.ofFinite γ
+  ext X
+  rw [PMF.bind_apply, pi_apply, Fintype.prod_option]
+  simp only [PMF.map_apply, tsum_fintype]
+  rw [Finset.sum_eq_single (X none)]
+  · rw [Finset.sum_eq_single fun a => X (some a)]
+    · have hex : (fun o => o.elim (X none) fun a => X (some a)) = X := by
+        funext o; cases o <;> rfl
+      simp [hex, pi_apply]
+    · intro f _ hne
+      have hne' : (fun o => o.elim (X none) f) ≠ X :=
+        fun h => hne (funext fun a => congrFun h (some a))
+      simp [hne'.symm]
+    · intro hmem; exact (hmem (Finset.mem_univ _)).elim
+  · intro x₀ _ hne
+    have hzero : ∀ f : κ → γ, (fun o => o.elim x₀ f) ≠ X :=
+      fun f h => hne (congrFun h none)
+    simp [fun f => (hzero f).symm]
+  · intro hmem; exact (hmem (Finset.mem_univ _)).elim
 
 end Cslib.Probability.PMF

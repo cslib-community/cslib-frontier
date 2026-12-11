@@ -12,7 +12,9 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Connectivity and spectral expansion
@@ -124,10 +126,8 @@ private theorem expect_ite_neighbor_eq_nonneg {v : V}
   have hcard := card_filter_add_card_filter_not (s := (univ : Finset D))
     (fun i ↦ G.neighbor v i = v)
   rw [card_univ] at hcard
-  have hle : (#{i | ¬G.neighbor v i = v} : ℝ) ≤ #{i | G.neighbor v i = v} := by
-    rw [edgeCount] at hv
-    exact_mod_cast (by omega : #{i | ¬G.neighbor v i = v} ≤ #{i | G.neighbor v i = v})
-  nlinarith
+  rw [edgeCount] at hv
+  cast_nlinarith
 
 /-- If at least half of the edges at every vertex are self-loops, the walk operator is positive
 semidefinite: `0 ≤ 𝔼 v, f v * G.walk f v` for every `f`. -/
@@ -172,18 +172,18 @@ most half of the vertices, which bounds the second eigenvalue by Cheeger's inequ
 walk operator positive semidefinite, so that the second eigenvalue is `λ(G)`. Compare the lazy
 graph, whose walk is positive semidefinite by construction
 (`spectralExpansion_lazy_le_of_mul_card_le_card_interedges_compl`). -/
-theorem spectralExpansion_le_of_preconnected
+theorem spectralExpansion_le_of_preconnected [Nonempty V] [Nonempty D]
     (hloop : ∀ v, Fintype.card D ≤ 2 * G.edgeCount v v)
     (hconn : G.toSimpleGraph.Preconnected) :
     G.spectralExpansion ≤ 1 - 1 / (2 * Fintype.card V ^ 2 * Fintype.card D ^ 2) := by
   rcases subsingleton_or_nontrivial V with hV | hV
   · rw [G.spectralExpansion_eq_zero_of_subsingleton, sub_nonneg]
-    rcases Nat.eq_zero_or_pos (2 * Fintype.card V ^ 2 * Fintype.card D ^ 2) with h | h
-    · rw [← Nat.cast_ofNat, ← Nat.cast_pow, ← Nat.cast_pow, ← Nat.cast_mul, ← Nat.cast_mul, h,
-        Nat.cast_zero, div_zero]
-      exact zero_le_one
-    · rw [div_le_one (by exact_mod_cast h)]
-      exact_mod_cast h
+    have h : 0 < 2 * Fintype.card V ^ 2 * Fintype.card D ^ 2 := by
+      have hV' := Fintype.card_pos (α := V)
+      have hD' := Fintype.card_pos (α := D)
+      positivity
+    rw [div_le_one (by exact_mod_cast h)]
+    exact_mod_cast h
   have hN : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   rw [G.spectralExpansion_eq_secondEigenvalue_of_nonneg (G.expect_mul_walk_nonneg hloop),
     secondEigenvalue_le_iff]
@@ -193,20 +193,13 @@ theorem spectralExpansion_le_of_preconnected
     intro S hS
     rcases S.eq_empty_or_nonempty with rfl | hne
     · simp
-    have hlt : #S < Fintype.card V := by
-      have := hne.card_pos
-      omega
-    have hne' : S ≠ univ := fun h ↦ by rw [h, card_univ] at hlt; exact lt_irrefl _ hlt
-    have h1 : (1 : ℝ) ≤ #(G.interedges S Sᶜ) :=
-      Nat.one_le_cast.2 (G.interedges_compl_nonempty hconn hne hne').card_pos
-    have h2 : 1 / (Fintype.card V : ℝ) * #S ≤ 1 := by
-      rw [div_mul_eq_mul_div, one_mul, div_le_one hN]
-      exact_mod_cast hlt.le
-    exact h2.trans h1
-  refine (G.expect_mul_walk_le_of_mul_card_le_card_interedges_compl (by positivity) hc hf).trans ?_
-  apply le_of_eq
-  congr 1
-  rw [div_pow, one_pow, div_div]
+    have hlt : #S < Fintype.card V := by have := hne.card_pos; omega
+    refine le_trans ?_ (Nat.one_le_cast.2 (G.interedges_compl_nonempty hconn hne
+      fun h ↦ by simp [h] at hlt).card_pos)
+    rw [div_mul_eq_mul_div, one_mul, div_le_one hN]
+    exact_mod_cast hlt.le
+  refine (G.expect_mul_walk_le_of_mul_card_le_card_interedges_compl (by positivity) hc hf).trans_eq
+    ?_
   ring
 
 end Gap
@@ -260,9 +253,7 @@ private theorem expect_sq_le_mul_sub_expect_walk_sq (hloop : ∀ v, ∃ i, G.nei
         mul_div_cancel₀ _ (by positivity)]
       exact single_le_sum (fun w _ ↦ expect_nonneg fun i _ ↦
         sq_nonneg (G.walk f w - f (G.neighbor w i))) (mem_univ v)
-    calc _ ≤ d * 𝔼 i, (G.walk f v - f (G.neighbor v i)) ^ 2 := h1
-      _ ≤ d * (n * Q) := by gcongr
-      _ = d * n * Q := by ring
+    linarith [mul_le_mul_of_nonneg_left h2 hd0.le]
   -- with the self-loops, adjacent values differ by at most `c`
   set c := √(4 * (d * n * Q)) with hc
   have hadj {v w : V} (h : G.toSimpleGraph.Adj v w) : |f v - f w| ≤ c := by
@@ -282,26 +273,22 @@ private theorem expect_sq_le_mul_sub_expect_walk_sq (hloop : ∀ v, ∃ i, G.nei
         _ ≤ c + p.length * c := add_le_add (hadj h) ih
         _ = _ := by ring
   -- so the range of `f` is at most `(n - 1) c`
-  obtain ⟨u, -, hu⟩ := exists_max_image univ f univ_nonempty
-  obtain ⟨w, -, hw⟩ := exists_min_image univ f univ_nonempty
+  obtain ⟨u, hu⟩ := Finite.exists_max f
+  obtain ⟨w, hw⟩ := Finite.exists_min f
   have hrange : f u - f w ≤ (n - 1) * c := by
     classical
     obtain ⟨p⟩ := hconn u w
     have hp : (p.bypass.length : ℝ) ≤ n - 1 := by
-      have := p.bypass_isPath.length_lt
-      rw [hn, le_sub_iff_add_le]
-      exact_mod_cast this
-    calc f u - f w ≤ |f u - f w| := le_abs_self _
-      _ ≤ p.bypass.length * c := hwalk _
-      _ ≤ (n - 1) * c := by gcongr
+      rw [hn, le_sub_iff_add_le]; exact_mod_cast p.bypass_isPath.length_lt
+    exact (le_abs_self _).trans ((hwalk _).trans (by gcongr))
   -- a function of expectation zero has second moment at most `-(max f) (min f)`
   have hvar : 𝔼 v, f v ^ 2 ≤ -(f u * f w) := by
     have h (v : V) : f v ^ 2 ≤ (f u + f w) * f v - f u * f w := by
-      nlinarith [hu v (mem_univ v), hw v (mem_univ v)]
+      nlinarith [hu v, hw v]
     calc 𝔼 v, f v ^ 2 ≤ 𝔼 v, ((f u + f w) * f v - f u * f w) := expect_le_expect fun v _ ↦ h v
       _ = -(f u * f w) := by rw [expect_sub_distrib, ← mul_expect, hf, Fintype.expect_const]; ring
   have hc2 : c ^ 2 = 4 * (d * n * Q) := Real.sq_sqrt (by positivity)
-  have hrange0 : 0 ≤ f u - f w := sub_nonneg.2 (hw u (mem_univ u))
+  have hrange0 : 0 ≤ f u - f w := sub_nonneg.2 (hw u)
   have hsq : (f u - f w) ^ 2 ≤ ((n - 1) * c) ^ 2 := pow_le_pow_left₀ hrange0 hrange 2
   have hn3 : (n - 1) ^ 2 * n ≤ n ^ 3 := by nlinarith
   calc 𝔼 v, f v ^ 2 ≤ (f u - f w) ^ 2 / 4 := by nlinarith [sq_nonneg (f u + f w)]
@@ -311,20 +298,19 @@ private theorem expect_sq_le_mul_sub_expect_walk_sq (hloop : ∀ v, ∃ i, G.nei
 
 /-- On a connected graph with a self-loop at every vertex, one step of the walk multiplies the
 second moment of a function of expectation zero by at most `1 - 1 / (|D| |V|³)`. -/
-private theorem expect_walk_sq_le_one_sub_mul (hloop : ∀ v, ∃ i, G.neighbor v i = v)
+private theorem expect_walk_sq_le_one_sub_mul [Nonempty V] (hloop : ∀ v, ∃ i, G.neighbor v i = v)
     (hconn : G.toSimpleGraph.Preconnected) {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
     𝔼 v, G.walk f v ^ 2 ≤
       (1 - 1 / (Fintype.card D * Fintype.card V ^ 3)) * 𝔼 v, f v ^ 2 := by
+  obtain ⟨v₀⟩ := ‹Nonempty V›
+  have : Nonempty D := ⟨(hloop v₀).choose⟩
   have h := G.expect_sq_le_mul_sub_expect_walk_sq hloop hconn hf
-  have h0 : 0 ≤ 𝔼 v, f v ^ 2 := expect_nonneg fun v _ ↦ sq_nonneg _
-  set N : ℝ := Fintype.card D * Fintype.card V ^ 3
-  rcases (show (0 : ℝ) ≤ N by positivity).eq_or_lt with hN | hN
-  · rw [← hN, zero_mul] at h
-    rw [← hN, div_zero, sub_zero, one_mul]
-    have := G.expect_walk_sq_le f
-    linarith [expect_nonneg (s := univ) fun v (_ : v ∈ univ) ↦ sq_nonneg (G.walk f v)]
-  · rw [sub_mul, one_div_mul_eq_div, le_sub_iff_add_le, ← le_sub_iff_add_le', div_le_iff₀ hN]
-    linarith
+  have hN : (0 : ℝ) < Fintype.card D * Fintype.card V ^ 3 := by
+    have hV : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
+    have hD : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
+    positivity
+  rw [sub_mul, one_div_mul_eq_div, le_sub_iff_add_le, ← le_sub_iff_add_le', div_le_iff₀ hN]
+  linarith
 
 /-- **A connected graph with self-loops has a spectral gap**, squared form: if `G` is connected and
 has a self-loop at every vertex, then `λ(G)² ≤ 1 - 1 / (|D| |V|³)`. This is the bound the proof of
@@ -332,14 +318,12 @@ has a self-loop at every vertex, then `λ(G)² ≤ 1 - 1 / (|D| |V|³)`. This is
 constant that the draft's argument gives; Lemma 7.28 itself is
 `Cslib.RotationMap.spectralExpansion_le_one_sub_of_preconnected_of_loop`. Unlike
 `spectralExpansion_le_of_preconnected`, one self-loop per vertex suffices. -/
-theorem spectralExpansion_sq_le_one_sub_of_preconnected_of_loop
+theorem spectralExpansion_sq_le_one_sub_of_preconnected_of_loop [Nonempty V]
     (hloop : ∀ v, ∃ i, G.neighbor v i = v) (hconn : G.toSimpleGraph.Preconnected) :
     G.spectralExpansion ^ 2 ≤ 1 - 1 / (Fintype.card D * Fintype.card V ^ 3) := by
+  obtain ⟨v₀⟩ := ‹Nonempty V›
+  have : Nonempty D := ⟨(hloop v₀).choose⟩
   have h1 : 0 ≤ 1 - 1 / (Fintype.card D * Fintype.card V ^ 3 : ℝ) := by
-    rcases isEmpty_or_nonempty V with hV | hV
-    · simp
-    obtain ⟨v₀⟩ := id hV
-    have : Nonempty D := ⟨(hloop v₀).choose⟩
     rw [sub_nonneg]
     exact div_le_one_of_le₀ (one_le_mul_of_one_le_of_one_le (Nat.one_le_cast.2 Fintype.card_pos)
       (one_le_pow₀ (Nat.one_le_cast.2 Fintype.card_pos))) (by positivity)
@@ -356,13 +340,10 @@ graph on `n` vertices with a self-loop at every vertex has `λ(G) ≤ 1 - 1 / (8
 regular multigraph given by its rotation map, `d = |D|`, `n = |V|`, and `λ(G)` is the absolute
 spectral expansion, as in the draft. The squared form
 `spectralExpansion_sq_le_one_sub_of_preconnected_of_loop` is stronger. -/
-theorem spectralExpansion_le_one_sub_of_preconnected_of_loop
+theorem spectralExpansion_le_one_sub_of_preconnected_of_loop [Nonempty V]
     (hloop : ∀ v, ∃ i, G.neighbor v i = v) (hconn : G.toSimpleGraph.Preconnected) :
     G.spectralExpansion ≤ 1 - 1 / (8 * Fintype.card D * Fintype.card V ^ 3) := by
-  rcases isEmpty_or_nonempty V with hV | hV
-  · rw [G.spectralExpansion_eq_zero_of_subsingleton]
-    simp
-  obtain ⟨v₀⟩ := id hV
+  obtain ⟨v₀⟩ := ‹Nonempty V›
   have : Nonempty D := ⟨(hloop v₀).choose⟩
   have h := G.spectralExpansion_sq_le_one_sub_of_preconnected_of_loop hloop hconn
   set N : ℝ := Fintype.card D * Fintype.card V ^ 3 with hNdef
@@ -378,8 +359,7 @@ theorem spectralExpansion_le_one_sub_of_preconnected_of_loop
     field_simp
     ring
   rw [e]
-  have : 0 ≤ 3 / (4 * N) + 1 / (64 * N ^ 2) := by positivity
-  linarith
+  linarith [show 0 ≤ 3 / (4 * N) + 1 / (64 * N ^ 2) by positivity]
 
 end OneLoop
 /-- A walk along the labels `k` in `G` gives a walk of at most `t` steps in the simple graph of
@@ -464,15 +444,13 @@ this bound does not depend on the degree `d = |D|`, so it is stronger. -/
 theorem exists_walk_length_le_clog_of_spectralExpansion_lt (h : G.spectralExpansion < 1 / 4)
     (u v : V) : ∃ w : G.toSimpleGraph.Walk u v, w.length ≤ Nat.clog 4 (Fintype.card V) := by
   set t := Nat.clog 4 (Fintype.card V)
-  have hN : (Fintype.card V : ℝ) ≤ 4 ^ t := by exact_mod_cast Nat.le_pow_clog (by norm_num) _
-  have hlam : G.spectralExpansion ^ t ≤ (1 / 4) ^ t :=
-    pow_le_pow_left₀ G.spectralExpansion_nonneg h.le t
-  have hpos : (0 : ℝ) ≤ Fintype.card V - 1 := by
-    rw [sub_nonneg]; exact Nat.one_le_cast.2 (Fintype.card_pos_iff.2 ⟨u⟩)
+  have hlam : G.spectralExpansion ^ t ≤ (1 / 4) ^ t := by gcongr
   obtain ⟨k, rfl⟩ := G.exists_neighbor_pow_eq (t := t) (by
     calc G.spectralExpansion ^ t * (Fintype.card V - 1) ≤ (1 / 4) ^ t * (Fintype.card V - 1) :=
-          mul_le_mul_of_nonneg_right hlam hpos
-      _ < (1 / 4) ^ t * 4 ^ t := by gcongr; linarith
+          mul_le_mul_of_nonneg_right hlam (by cast_linarith [Fintype.card_pos_iff.2 ⟨u⟩])
+      _ < (1 / 4) ^ t * 4 ^ t := by
+        gcongr
+        cast_linarith [Nat.le_pow_clog (b := 4) (by norm_num) (Fintype.card V)]
       _ = 1 := by rw [← mul_pow]; norm_num) u v
   exact G.exists_walk_length_le_neighbor_pow t u k
 
@@ -529,6 +507,7 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
     rw [← walk_pow, walk_apply, Fintype.expect_eq_sum_div_card, sum_boole, Fintype.card_fun,
       Fintype.card_fin, hd, Nat.cast_pow]
   -- the spectral gap of the component gives `λ ^ T ≤ n⁻⁵`
+  have : Nonempty _ := ⟨s'⟩
   have hgap := C.spectralExpansion_sq_le_one_sub_of_preconnected_of_loop
     (fun v ↦ ⟨(hloop v).choose, Subtype.ext (hloop v).choose_spec⟩)
     (G.preconnected_componentGraph s)
@@ -543,16 +522,12 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
       _ ≤ 10 * d * n ^ 3 * Real.log n := by gcongr
       _ ≤ T := hT
   have hexp : (lam ^ 2) ^ T ≤ (1 / n ^ 5) ^ 2 := by
-    calc (lam ^ 2) ^ T ≤ (1 - a) ^ T :=
-          pow_le_pow_left₀ (sq_nonneg _) hgap T
-      _ ≤ Real.exp (-a) ^ T :=
-          pow_le_pow_left₀ ((sq_nonneg lam).trans hgap) (by linarith [Real.add_one_le_exp (-a)]) T
-      _ = Real.exp (-(a * T)) := by rw [← Real.exp_nat_mul]; ring_nf
-      _ ≤ Real.exp (-(10 * Real.log n)) := Real.exp_le_exp.2 (neg_le_neg haT)
+    calc (lam ^ 2) ^ T ≤ (1 - a) ^ T := pow_le_pow_left₀ (sq_nonneg _) hgap T
+      _ ≤ Real.exp (-(10 * Real.log n)) :=
+            Real.one_sub_pow_le_exp (by linarith [sq_nonneg lam]) (by linarith)
       _ = (1 / n ^ 5) ^ 2 := by
-          rw [Real.exp_neg, show (10 : ℝ) * Real.log n = ((10 : ℕ) : ℝ) * Real.log n by norm_num,
-            Real.exp_nat_mul, Real.exp_log (by linarith)]
-          ring
+            have h10 := Real.exp_neg_natCast_mul_log 10 (by linarith : (0 : ℝ) < n)
+            push_cast at h10; rw [h10]; ring
   have hlamT : lam ^ T ≤ 1 / n ^ 5 := by
     rw [← pow_mul, mul_comm, pow_mul] at hexp
     exact (pow_le_pow_iff_left₀ (pow_nonneg C.spectralExpansion_nonneg T) (by positivity)
@@ -571,29 +546,17 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
     have : n ^ 2 ≤ n ^ 5 := pow_le_pow_right₀ hn1 (by norm_num)
     nlinarith
   have hkey : 2 * x * (n - 1) < 1 := by nlinarith
-  have h6 : 1 / m * (1 + x) - x ≤ P := by
-    have h2 : lam ^ T * (1 - 1 / m) ≤ x * (1 - 1 / m) := by gcongr
-    calc 1 / m * (1 + x) - x = 1 / m - x * (1 - 1 / m) := by ring
-      _ ≤ 1 / m - lam ^ T * (1 - 1 / m) := by linarith
-      _ ≤ P := by linarith
+  have h6 : 1 / m * (1 + x) - x ≤ P := by linarith [mul_le_mul_of_nonneg_right hlamT h1m]
   have h7 : 1 / n * (1 + x) ≤ 1 / m * (1 + x) :=
     mul_le_mul_of_nonneg_right (one_div_le_one_div_of_le (by positivity) hmn) (by positivity)
   have h8 : 1 / (2 * n) < 1 / n * (1 + x) - x := by
-    have e : 1 / n * (1 + x) - x - 1 / (2 * n) = (1 - 2 * x * (n - 1)) / (2 * n) := by
-      field_simp
-      ring
-    have : 0 < 1 / n * (1 + x) - x - 1 / (2 * n) := by
-      rw [e]
-      exact div_pos (by linarith) (by positivity)
-    linarith
+    rw [← sub_pos, show 1 / n * (1 + x) - x - 1 / (2 * n) = (1 - 2 * x * (n - 1)) / (2 * n) by
+      field_simp; ring]
+    exact div_pos (by linarith) (by positivity)
   have hP' : 1 / (2 * n) < P := by linarith
   rw [div_lt_div_iff₀ (by positivity) (by positivity), one_mul] at hP'
-  rw [hcount]
-  have : ((Fintype.card D ^ T : ℕ) : ℝ) <
-      ((2 * Fintype.card V * #{k : Fin T → D | (C.pow T).neighbor s' k = j'} : ℕ) : ℝ) := by
-    push_cast
-    linarith
-  exact_mod_cast this
+  rw [hcount, ← Nat.cast_lt (α := ℝ)]
+  cast_linarith
 
 end PointwiseMixing
 

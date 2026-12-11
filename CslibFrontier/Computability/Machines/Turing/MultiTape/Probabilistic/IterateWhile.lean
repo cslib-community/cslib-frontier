@@ -7,15 +7,16 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhileLayout
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
-public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhileLayout
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.ExpectedTime
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Support
+import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 import Mathlib.Tactic.Ring
 
 /-!
@@ -25,7 +26,7 @@ import Mathlib.Tactic.Ring
 the result, and so on, until `tm` produces the empty word, and then outputs the last word before
 the empty one. The machine keeps the current word on one work tape and the next word on another.
 A round copies the next word to the current tape and computes the new next word from it with `tm`.
-Rounds are repeated by `Turing.MultiTapePTM.repeatUntilBlank` until the next word is empty.
+Rounds are repeated by `Turing.MultiTapeMachine.repeatUntilBlank` until the next word is empty.
 The tape layout is shared with the deterministic construction through
 `Turing.MultiTapeTM.IterateWhile`.
 
@@ -70,10 +71,8 @@ open Turing.MultiTapeTM.IterateWhile
 theorem words_injective : Function.Injective (fun p : List Bool × List Bool =>
     words (k := k) p.1 p.2) := by
   rintro ⟨vc, vn⟩ ⟨vc', vn'⟩ h
-  have hcur := congrFun h (curTape k)
-  have hnext := congrFun h (nextTape k)
-  simp only [words_cur, words_next] at hcur hnext
-  rw [hcur, hnext]
+  exact Prod.ext (by simpa only [words_cur] using congrFun h (curTape k))
+    (by simpa only [words_next] using congrFun h (nextTape k))
 
 /-! ### The deterministic phases -/
 
@@ -130,6 +129,22 @@ theorem transformsTapes_finish (mark : Bool) (v : List Bool) :
   exact (hemit.seq_eq hclear).imp (fun _ _ h => h)
     (fun _ _ _ _ _ ⟨h', he⟩ => ⟨h', by simp [he]⟩) (by omega) (by omega)
 
+/-- The load phase starts with blank tapes and puts the input on the next tape. -/
+private theorem runsWords_load {L : ℕ} {w : List Bool} (hw : w.length ≤ L) (out : List Bool) :
+    (ofDeterministic (Oracle := Operation) (loadWord Bool (nextTape k))).RunsWords
+      w (fun _ => []) out (3 * L + 6) (pure ()) (fun _ => words [] w) (fun _ => []) :=
+  (RunsWords.of_transformsTapes (transformsTapes_loadWord (nextTape k) w)
+    ⟨rfl, rfl⟩ fun _ _ h => ⟨h.1.trans (words_nil_cur w).symm, h.2⟩).mono
+    (Nat.add_le_add_right (Nat.mul_le_mul_left 3 hw) 6)
+
+/-- The finish phase emits the current word and leaves blank tapes. -/
+private theorem runsWords_finish (mark : Bool) {L : ℕ} {v : List Bool} (hv : v.length ≤ L)
+    (out : List Bool) :
+    (ofDeterministic (Oracle := Operation) (finish k mark)).RunsWords
+      x (words v []) out (5 * L + 11) (pure ()) (fun _ _ => []) (fun _ => v) :=
+  (RunsWords.of_transformsTapes (transformsTapes_finish mark v) rfl fun _ _ h => h).mono
+    (Nat.add_le_add_right (Nat.mul_le_mul_left 5 hv) 11)
+
 end IterateWhile
 
 open IterateWhile
@@ -168,13 +183,8 @@ theorem RunsWords.iterateWhileRound {tm : MultiTapePTM k Bool State Operation} (
       (fun _ => []) := by
   have h₁ := RunsWords.of_transformsTapes (Operation := Operation) (x := x) (out₀ := out₀)
     (Turing.MultiTapePTM.IterateWhile.transformsTapes_prepareRound (k := k) mark vp v)
-    rfl (ws' := words v []) (emitted := [])
-    (fun _ _ hQ => hQ)
-  have h₂ : (tm.onWords mark).RunsWords x (words v []) (out₀ ++ []) (t + l + 6) program
-      (fun v' => words v v') (fun _ => []) := by
-    rw [words_nil_next]
-    exact h.onWords_of_le mark hl (out₀ ++ [])
-  exact h₁.seq_pure_left h₂
+    rfl (ws' := words v []) (emitted := []) (fun _ _ hQ => hQ)
+  exact h₁.seq_pure_left (words_nil_next v ▸ h.onWords_of_le mark hl (out₀ ++ []))
 
 namespace IterateWhile
 
@@ -208,8 +218,7 @@ private theorem lifted_preserve {r L : ℕ}
           liftedInvariant invariant L (n + 1) p' ∧ p'.2 ≠ [] := by
   intro n hn p hp _ oracle st st' p' hp'
   simp only [liftedStep, ProbOracleComp.runWith_map, PMF.mem_support_map_iff] at hp'
-  obtain ⟨⟨w', st''⟩, hw', heq⟩ := hp'
-  rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+  obtain ⟨⟨w', st''⟩, hw', ⟨⟩⟩ := hp'
   obtain ⟨hinv, hne⟩ := hpreserve n hn p.2 hp.1 _ oracle st st'' w' hw'
   exact ⟨⟨hinv, hlength n hn.le p.2 hp.1⟩, hne⟩
 
@@ -228,12 +237,14 @@ private theorem lifted_final_support {r L : ℕ} {w₀ : List Bool}
       (p, s') ∈ (ProbOracleComp.runWith oracle
         (OracleComp.iterate r (liftedStep step) ([], w₀) >>= liftedLast) s).support →
         p.2 = [] ∧ p.1.length ≤ L := by
-  intro _ oracle s s' p hp
-  rw [ProbOracleComp.runWith_bind] at hp
-  obtain ⟨⟨mid, s₁⟩, hmid, hp⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
-  simp only [liftedLast, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-    Prod.mk.injEq] at hp
-  obtain ⟨rfl, -⟩ := hp
+  intro _ oracle s
+  suffices hsupp : ∀ out ∈ (ProbOracleComp.runWith oracle
+      (OracleComp.iterate r (liftedStep step) ([], w₀) >>= liftedLast) s).support,
+      out.1.2 = [] ∧ out.1.1.length ≤ L from
+    fun s' p => hsupp (p, s')
+  simp only [ProbOracleComp.runWith_bind, Probability.PMF.forall_mem_support_bind, liftedLast,
+    ProbOracleComp.runWith_pure, PMF.support_pure, Set.forall_mem_singleton, true_and]
+  rintro ⟨mid, s'⟩ hmid
   have hmidInv := OracleComp.iterate_invariant (liftedInvariant invariant L)
     (⟨hbase, Nat.zero_le L⟩ : liftedInvariant invariant L 0 ([], w₀))
     (fun n p hn hp p' hp' => by
@@ -241,7 +252,7 @@ private theorem lifted_final_support {r L : ℕ} {w₀ : List Bool}
       rw [← ProbOracleComp.runWith_eq_run_interpret] at hp'
       exact (lifted_preserve invariant hpreserve hlength n hn p hp _ oracle' st st' p' hp').1)
     mid (ProbOracleComp.mem_support_of_mem oracle hmid)
-  exact ⟨rfl, hlength r le_rfl mid.2 hmidInv.1⟩
+  exact hlength r le_rfl mid.2 hmidInv.1
 
 private theorem runsWords_liftedRound {tm : MultiTapePTM k Bool State Operation} (mark : Bool)
     {p : List Bool × List Bool} {t L : ℕ}
@@ -253,10 +264,9 @@ private theorem runsWords_liftedRound {tm : MultiTapePTM k Bool State Operation}
       (w', s') ∈ (ProbOracleComp.runWith oracle program s).support → w'.length ≤ L)
     (hp : p.1.length ≤ L) (hv : p.2.length ≤ L) (out : List Bool) :
     (tm.iterateWhileRound mark).RunsWords x (words p.1 p.2) out (t + 10 * L + 22)
-      ((fun v' => (p.2, v')) <$> program) (fun q => words q.1 q.2) (fun _ => []) := by
-  have hround := (RunsWords.iterateWhileRound (x := x) mark (vp := p.1) h hl out).of_map
-    (fun v' => (p.2, v')) (fun q => words q.1 q.2) (fun _ => [])
-  exact hround.mono (by omega)
+      ((fun v' => (p.2, v')) <$> program) (fun q => words q.1 q.2) (fun _ => []) :=
+  ((RunsWords.iterateWhileRound (x := x) mark (vp := p.1) h hl out).of_map
+    (fun v' => (p.2, v')) (fun q => words q.1 q.2) (fun _ => [])).mono (by omega)
 
 private theorem runsWords_liftedLast {tm : MultiTapePTM k Bool State Operation} (mark : Bool)
     {p : List Bool × List Bool} {t L : ℕ}
@@ -264,11 +274,10 @@ private theorem runsWords_liftedLast {tm : MultiTapePTM k Bool State Operation} 
     (hp : p.1.length ≤ L) (hv : p.2.length ≤ L) (out : List Bool) :
     (tm.iterateWhileRound mark).RunsWords x (words p.1 p.2) out (t + 10 * L + 22)
       (liftedLast p) (fun q => words q.1 q.2) (fun _ => []) := by
-  have hround := runsWords_liftedRound (x := x) mark h
+  simpa only [map_pure, liftedLast] using runsWords_liftedRound (x := x) mark h
     (fun _ _ _ w' _ hw' => by
       simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hw'
       simp [hw'.1]) hp hv out
-  simpa only [map_pure, liftedLast] using hround
 
 omit [DecidableEq Operation] in
 private theorem liftedLast_stops (p : List Bool × List Bool)
@@ -321,16 +330,11 @@ public theorem ComputesTidily.iterateWhile {tm : MultiTapePTM k Bool State Opera
     (fun p _ oracle s s' hp => by
       obtain ⟨hnil, hlen⟩ :=
         lifted_final_support invariant hbase hpreserve hlength _ oracle s s' p hp
-      exact (RunsWords.of_transformsTapes (transformsTapes_finish (k := k) mark p.1)
-        (congrArg (words p.1) hnil) (ws' := fun _ => []) (emitted := p.1) (fun _ _ hQ => hQ)).mono
-        (by omega))
-  have hload (out : List Bool) := RunsWords.of_transformsTapes (Operation := Operation) (x := w₀)
-    (out₀ := out)
-    (transformsTapes_loadWord (nextTape k) w₀) ⟨rfl, rfl⟩ (ws' := words (k := k) [] w₀)
-    (emitted := []) (fun _ _ h => ⟨h.1.trans (words_nil_cur w₀).symm, h.2⟩)
+      rw [hnil]
+      exact runsWords_finish mark hlen _)
   intro out₀
-  have hall := ((hload out₀).seq_pure_left (hinner (out₀ ++ []))).of_map Prod.fst
-    (fun _ _ => []) id
+  have hall := ((runsWords_load (hlength 0 (Nat.zero_le _) w₀ hbase) out₀).seq_pure_left
+    (hinner (out₀ ++ []))).of_map Prod.fst (fun _ _ => []) id
   have hprogram : Prod.fst <$> (OracleComp.iterate r (liftedStep step) ([], w₀) >>= liftedLast) =
       OracleComp.iterate r step w₀ := by
     calc
@@ -340,10 +344,8 @@ public theorem ComputesTidily.iterateWhile {tm : MultiTapePTM k Bool State Opera
         (OracleComp.iterate_map r (liftedStep step) step Prod.snd
           (fun p => by simp only [liftedStep, Functor.map_map, id_map']) ([], w₀)).symm
   rw [hprogram] at hall
-  have := hlength 0 (Nat.zero_le _) w₀ hbase
-  refine hall.mono ?_
-  rw [show (r + 1) * (t + 10 * L + 22 + 1) = (r + 1) * (t + 10 * L + 23) by ring]
-  omega
+  exact (show (3 * L + 6) + ((r + 1) * (t + 10 * L + 22 + 1) + (5 * L + 11)) =
+    (r + 1) * (t + 10 * L + 23) + 8 * L + 17 by ring) ▸ hall
 
 /-- A supplied closed machine satisfying the normal and terminal round certificates uses
 workspace independent of the round count. The terminal `hlast` premise has the same per-round
@@ -368,11 +370,7 @@ public theorem RunsInSpace.iterateWhile {tm : MultiTapePTM k Bool State Empty} (
     (t₁ := 3 * L + 6) (t := t + 10 * L + 22) (t₂ := 5 * L + 11) (rounds := r) (s₀ := ([], w₀))
     (ws := fun q => words q.1 q.2)
     (step := liftedStep step) (last := liftedLast)
-    (hfirst := (RunsWords.of_transformsTapes (Operation := Empty) (x := w₀) (out₀ := [])
-        (ws₀ := fun _ => []) (transformsTapes_loadWord (nextTape k) w₀) ⟨rfl, rfl⟩
-        (ws' := words (k := k) [] w₀) (emitted := [])
-        (fun _ _ h => ⟨h.1.trans (words_nil_cur w₀).symm, h.2⟩)).mono (time' := 3 * L + 6)
-      (by have := hlength 0 (by omega) w₀ hbase; omega))
+    (hfirst := runsWords_load (hlength 0 (Nat.zero_le _) w₀ hbase) [])
     (nextTape k) words_injective (liftedInvariant invariant L) ⟨hbase, Nat.zero_le L⟩
     (fun n hn p hp => runsWords_liftedRound mark (hround n hn p.2 hp.1)
       (fun _ oracle st w' st' hw' =>
@@ -385,13 +383,9 @@ public theorem RunsInSpace.iterateWhile {tm : MultiTapePTM k Bool State Empty} (
     (fun _ oracle s s' p hp => by
       obtain ⟨hnil, hlen⟩ :=
         lifted_final_support invariant hbase hpreserve hlength _ oracle s s' p hp
-      exact (RunsWords.of_transformsTapes (Operation := Empty)
-        (transformsTapes_finish (k := k) mark p.1)
-        (hP := congrArg (words p.1) hnil) (hQ := fun _ _ h => h)
-        (ws' := fun _ => []) (emitted := p.1)).mono (time' := 5 * L + 11) (by omega))
-  exact hbound.mono (by
-    have : max (3 * L + 6) (max (t + 10 * L + 22) (5 * L + 11)) = t + 10 * L + 22 := by omega
-    rw [this])
+      rw [hnil]
+      exact runsWords_finish mark hlen [])
+  exact hbound.mono (Nat.mul_le_mul_left _ (by omega))
 
 open scoped ENNReal in
 open IterateWhile RepeatUntilBlank in
@@ -419,7 +413,8 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
         (((t + 10 * L + 23 : ℕ) : ℝ≥0∞) + ((t + 10 * L + 23 : ℕ) : ℝ≥0∞) * (1 - q)⁻¹) := by
   classical
   set rnd := tm.iterateWhileRound mark
-  set U := MultiTapePTM.repeatUntilBlank (nextTape k) rnd
+  set U : MultiTapePTM (k + 1 + 2) Bool (RoundState State ⊕ Unit) :=
+    MultiTapeMachine.repeatUntilBlank (nextTape k) rnd
   set R := t + 10 * L + 22 with hR
   let startU (vp v : List Bool) : Config (k + 1 + 2) Bool (RoundState State ⊕ Unit) Empty w₀ :=
     runConfig { tapes := wordsCfg w₀ (some rnd.initial) (words vp v) [], channels := Empty.elim }
@@ -435,11 +430,8 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
     refine (RunsWords.iterateWhileRound (x := w₀) mark hp (l := L) (fun _ _ s w' s' hw' => ?_)
       []).mono ?_
     · rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at hw'
-      obtain ⟨w'', hw'', heq⟩ := hw'
-      cases heq
-      exact hpl _ hw''
-    · have := (hlength v hv).2
-      omega
+      exact hw'.elim fun _ ⟨hw'', h⟩ => (Prod.mk.inj h).1 ▸ hpl _ hw''
+    · have := (hlength v hv).2; omega
   -- a round from an answer word ends the loop
   have hstop (vp v : List Bool) (hvp : vp.length ≤ L) (hv : v ∈ answer) (m : ℕ) :
       (ProbComp.eval (U.runClosedConfigFrom (R + (1 + m)) (startU vp v))).toOuterMeasure
@@ -452,11 +444,10 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
       ite_eq_right]
     exact fun h => h ⟨rfl, v, hv, rfl⟩
   -- after `n` further rounds from a retry word, the loop is still going with probability `q ^ n`
-  have hgeom : ∀ n, ∀ vp v, vp.length ≤ L → v ∈ retry → ∀ j,
+  have hgeom (n : ℕ) : ∀ vp v, vp.length ≤ L → v ∈ retry → ∀ j,
       (ProbComp.eval (U.runClosedConfigFrom (R + 1 + (n * (R + 1) + j))
         (startU vp v))).toOuterMeasure
         goodUᶜ ≤ q ^ n := by
-    intro n
     induction n with
     | zero => exact fun _ _ _ _ _ => (PMF.toOuterMeasure_le_one _ _).trans_eq (pow_zero q).symm
     | succ n ih =>
@@ -473,15 +464,11 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
             · have hne := (hlength v' (hsupport v hv v' hv')).1
               rw [List.nil_append, eval_runClosedConfigFrom_check_ne_nil _ _ (by rwa [words_next])]
               by_cases ha : v' ∈ answer
-              · have h0 := hstop v v' hvL ha (n * (R + 1) + j)
-                rw [show R + (1 + (n * (R + 1) + j)) = R + 1 + (n * (R + 1) + j) by omega] at h0
-                rw [h0, mul_zero]
-                exact zero_le
+              · simp [add_assoc R 1, hstop v v' hvL ha, U, startU]
               · have hr : v' ∈ retry := (hsupport v hv v' hv').resolve_right ha
                 rw [Set.indicator_of_mem hr]
                 exact mul_le_mul_of_nonneg_left (ih v v' hvL hr j) zero_le
-            · rw [(PMF.apply_eq_zero_iff _ _).mpr hv', zero_mul]
-              exact zero_le
+            · simp [(PMF.apply_eq_zero_iff _ _).mpr hv']
         _ = (ProbComp.eval (step v)).toOuterMeasure retry * q ^ n := by
             rw [PMF.toOuterMeasure_apply, ENNReal.tsum_mul_right]
         _ ≤ q * q ^ n := by gcongr; exact hq v hv
@@ -492,16 +479,11 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
   -- the load phase writes the start word to the next tape
   set load : MultiTapePTM (k + 1 + 2) Bool _ := ofDeterministic (loadWord Bool (nextTape k))
   set fin : MultiTapePTM (k + 1 + 2) Bool FinishState := ofDeterministic (finish k mark)
-  have hw₀L := (hlength w₀ (Or.inl hw₀)).2
   have hload : ProbComp.eval (load.runClosedConfigFrom (3 * L + 6) (load.initialConfig w₀)) =
-      PMF.pure { tapes := wordsCfg w₀ none (words [] w₀) [], channels := Empty.elim } := by
-    have hrw := (RunsWords.of_transformsTapes (Operation := Empty) (x := w₀) (out₀ := [])
-      (transformsTapes_loadWord (nextTape k) w₀) ⟨rfl, rfl⟩ (ws' := words (k := k) [] w₀)
-      (emitted := []) (fun _ _ h => ⟨h.1.trans (words_nil_cur w₀).symm, h.2⟩)).mono
-        (time' := 3 * L + 6) (by omega)
-    rw [RunsWords.eval_runClosedConfigFrom (p := pure ()) hrw _ (Cfg.init_eq_wordsCfg _ _),
-      ProbComp.eval_pure, PMF.pure_map]
-    rfl
+      PMF.pure { tapes := wordsCfg w₀ none (words [] w₀) [], channels := Empty.elim } :=
+    (RunsWords.eval_runClosedConfigFrom (p := pure ())
+      (runsWords_load (k := k) (Operation := Empty) (hlength w₀ (Or.inl hw₀)).2 []) _
+      (Cfg.init_eq_wordsCfg _ _)).trans (by simp [ProbComp.eval_pure])
   -- the finish phase outputs an answer word left by the loop
   let good : Set (Config (k + 1 + 2) Bool (MachineState State) Empty w₀) :=
     {final | final.tapes.state = none ∧ final.tapes.output ∈ answer}
@@ -509,12 +491,10 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
       (ProbComp.eval (fin.runClosedConfigFrom (5 * L + 11) (Sequential.start fin r))).toOuterMeasure
         (Sequential.right ⁻¹' (Sequential.right ⁻¹' good)ᶜ) = 0 := by
     obtain ⟨-, v, hv, hrt⟩ := hr
-    have hrw := (RunsWords.of_transformsTapes (Operation := Empty) (x := w₀) (out₀ := [])
-      (transformsTapes_finish (k := k) mark v) rfl (ws' := fun _ => []) (emitted := v)
-      (fun _ _ h => h)).mono (time' := 5 * L + 11) (by have := (hlength v (Or.inr hv)).2; omega)
-    rw [RunsWords.eval_runClosedConfigFrom (p := pure ()) hrw _
-      (by rw [Sequential.start, hrt, withState_wordsCfg]), ProbComp.eval_pure, PMF.pure_map,
-      PMF.toOuterMeasure_pure_apply, ite_eq_right]
+    rw [RunsWords.eval_runClosedConfigFrom (p := pure ())
+      (runsWords_finish (k := k) (Operation := Empty) (x := w₀) mark
+        (hlength v (Or.inr hv)).2 []) _ (by rw [Sequential.start, hrt, withState_wordsCfg]),
+      ProbComp.eval_pure, PMF.pure_map, PMF.toOuterMeasure_pure_apply, ite_eq_right]
     simpa [good, Sequential.right, Cfg.mapState, wordsCfg] using hv
   -- each clock of the whole machine, shifted by the two phases, against the loop
   have hshift (s : ℕ) :
@@ -529,11 +509,11 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
     set r₀ : Config (k + 1 + 2) Bool ((Unit ⊕ RewindState) ⊕ RewindWorkState) Empty w₀ :=
       { tapes := wordsCfg w₀ none (words [] w₀) [], channels := Empty.elim }
     have hr₀ : r₀.tapes.state = none := rfl
-    rw [hload, tsum_eq_single r₀ fun r hr => by rw [PMF.pure_apply, ite_eq_right hr, zero_mul],
-      PMF.pure_apply, ite_eq_left rfl, one_mul, ite_eq_left hr₀]
+    rw [hload, PMF.tsum_pure_mul, ite_eq_left hr₀]
     have hstart : Sequential.start (U.seq fin) r₀ = Sequential.left fin (startU [] w₀) :=
       Config.ext (by simp [r₀, Sequential.start, Sequential.left, startU, runConfig, U,
-        MultiTapePTM.repeatUntilBlank, withState_wordsCfg, mapState_wordsCfg, handOver])
+        MultiTapeMachine.repeatUntilBlank, withState_wordsCfg,
+        mapState_wordsCfg, handOver])
         (Subsingleton.elim _ _)
     rw [hstart, Set.preimage_compl]
     refine (toOuterMeasure_compl_seq_le U fin (good := Sequential.right ⁻¹' good)
@@ -548,10 +528,6 @@ public theorem tsum_toOuterMeasure_compl_iterateWhile_le {tm : MultiTapePTM k Bo
       · exact mul_le_of_le_one_right' (PMF.toOuterMeasure_le_one _ _)
       · rw [mul_one]
   refine (tsum_le_add_of_shift _ (fun _ => PMF.toOuterMeasure_le_one _ _) hshift).trans ?_
-  have hcast : (((3 * L + 6) + (5 * L + 11) : ℕ) : ℝ≥0∞) = ((8 * L + 17 : ℕ) : ℝ≥0∞) := by
-    congr 1
-    omega
-  rw [hcast]
-  exact add_le_add le_rfl hU
+  exact (show 3 * L + 6 + (5 * L + 11) = 8 * L + 17 by omega) ▸ add_le_add le_rfl hU
 
 end Turing.MultiTapePTM

@@ -10,27 +10,24 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.ForgerBridge
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Norm
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform message authentication codes and PRF-based MACs
@@ -105,10 +102,14 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `MACScheme`, reusing `Forger.toTyped`.
 * `Cslib.Crypto.MACScheme.reindex`, `Cslib.Crypto.MACScheme.reindexForger`: schedule reindexing of
   a `MACScheme` and its adaptive forger reduction (via `GeneratorReindex.parameter`).
-* `Cslib.Crypto.prfMAC`: canonical deterministic MAC constructed from a keyed function family
-  ([Boneh and Shoup, Section 6.3][BonehShoup2023]).
-* `Cslib.Crypto.macLogHandler`, `Cslib.Crypto.macToPrfDistinguisher`: oracle logging handler and
-  reduction turning a MAC forger into a PRF distinguisher.
+* `Cslib.Crypto.prfMACOver`, `Cslib.Crypto.prfMAC`: canonical deterministic MACs constructed from a
+  keyed function family ([Boneh and Shoup, Section 6.3][BonehShoup2023]).
+* `Cslib.Crypto.macChannelLogHandlerOn`, `Cslib.Crypto.macChannelSigningOracleOn`: query logging
+  and deterministic tagging on several oracle channels with a caller-chosen log entry, shared by
+  the single-key MAC reductions and the aggregate-MAC reductions.
+* `Cslib.Crypto.macLogHandlerOn`,
+  `Cslib.Crypto.macToPrfOnDistinguisher`, `Cslib.Crypto.macToPrfDistinguisher`:
+  domain-parameterized and fixed-length query logging and MAC-to-PRF reductions.
 * `Cslib.Crypto.encNonceTaggedMessage`: the encoding of a nonce-tagged message
   `((msg, nonce), tag)`.
 * `Cslib.Crypto.NonceMACForger`, `Cslib.Crypto.NonceMACScheme`: uniform nonce-based message
@@ -152,28 +153,45 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.MACScheme.OneTimeEUFCMA.reindex`: schedule reindexing preserves `SUFCMA`,
   `OneTimeSUFCMA`, `EUFCMA`, and `OneTimeEUFCMA` along any strictly monotone polynomial-time
   schedule.
+* `Cslib.Crypto.isQueryBounded_macChannelLogHandlerOn`,
+  `Cslib.Crypto.isOraclePPTOn_run_macChannelLogHandlerOn`,
+  `Cslib.Crypto.eval_run_macChannelLogHandlerOn`: query-bound, strict oracle-PPT, and
+  deterministic-oracle joint-law certificates for the shared channel-aware MAC log handler.
 * `Cslib.Crypto.eval_sufCmaGame_prfMAC`, `Cslib.Crypto.sufCma_prfMAC_iff_eufCma`,
   `Cslib.Crypto.eval_sufOneTimeGame_prfMAC`,
   `Cslib.Crypto.oneTimeSUFCMA_prfMAC_iff_oneTimeEUFCMA`,
+  `Cslib.Crypto.isOraclePPTOn_run_macLogHandlerOn`,
+  `Cslib.Crypto.isOraclePPT_macToPrfOnDistinguisher`,
   `Cslib.Crypto.isOraclePPT_macToPrfDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_macToPrfOnDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_macToPrfDistinguisher`,
+  `Cslib.Crypto.queriesSatisfy_macToPrfOnDistinguisher`,
+  `Cslib.Crypto.eval_prfRealGameOn_macToPrfOnDistinguisher`,
+  `Cslib.Crypto.eval_prfRealGame_macToPrfOnDistinguisher_over`,
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher`,
   `Cslib.Crypto.eval_prfRealGame_macToPrfDistinguisher_eq_sufCmaGame`,
+  `Cslib.Crypto.succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le`,
   `Cslib.Crypto.succProbability_prfIdealGame_macToPrfDistinguisher_le`,
+  `Cslib.Crypto.succProbability_macEufCmaGameOn_le`,
+  `Cslib.Crypto.succProbability_sufCmaGame_prfMACOver_le`,
   `Cslib.Crypto.succProbability_eufCmaGame_prfMAC_le`,
   `Cslib.Crypto.succProbability_sufCmaGame_prfMAC_le`: quantitative PRF-to-MAC forgery reduction
   ([Boneh and Shoup, Theorem 6.2][BonehShoup2023]).
+* `Cslib.Crypto.PseudorandomFunctionOver.sufCma_prfMACOver`: security for scheduled message and
+  tag widths when the reciprocal tag-space size is negligible.
 * `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`,
   `Cslib.Crypto.PseudorandomFunction.oneTimeSUFCMA_prfMAC`,
   `Cslib.Crypto.PseudorandomFunction.eufCma_prfMAC`,
   `Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_prfMAC`: any secure uniform
   `PseudorandomFunction` yields a `SUFCMA`-, `OneTimeSUFCMA`-, `EUFCMA`-, and
   `OneTimeEUFCMA`-secure `MACScheme`.
-* `Cslib.Crypto.NonceMACScheme.isPPTOn_run_signingPairOracle`,
+* `Cslib.Crypto.NonceMACScheme.exists_sign_length_bound`,
+  `Cslib.Crypto.NonceMACScheme.isPPTOn_run_signingPairOracle`,
   `Cslib.Crypto.NonceMACScheme.isPPTOn_sufCmaGame`, `isPPT_sufCmaGame`, `isPPTOn_eufCmaGame`,
   `isPPT_eufCmaGame`, `succProbability_eufCmaGame_le_sufCmaGame`, `SUFCMA.eufCma`,
-  `eval_sufCmaGame_eq_freshPair_of_unique_tag`: strict PPT certificates, quantitative /
-  asymptotic implication from `SUFCMA` to `EUFCMA`, and unique-tag pair-freshness characterization
-  for nonce-based MACs.
+  `eval_sufCmaGame_eq_freshPair_of_unique_tag`: polynomial tag-length bound, strict PPT
+  certificates, quantitative / asymptotic implication from `SUFCMA` to `EUFCMA`, and unique-tag
+  pair-freshness characterization for nonce-based MACs.
 
 ## References
 
@@ -188,13 +206,14 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
+open SignatureScheme (isPPTOn_run_signingOracleOn isPPTOn_run_oneTimeSigningOracleOn)
 open scoped NNReal ENNReal
 
 /-- Three bit words `(x, y, z)`; `x` and `y` are framed, `z` is not. It encodes the verification
 input `(sk, msg, tag)` of a `MACScheme`, the tagging input `(sk, msg, nonce)` of a
 `NonceMACScheme`, and the part `(msg, nonce, tag)` of its verification input after the key. -/
 abbrev encBitsTriple : List Bool × List Bool × List Bool ↪ List Bool :=
-  encPair encBits (encPair encBits encBits)
+  encProd encBits (encProd encBits encBits)
 
 /-- A uniform symmetric message authentication code (MAC) on `msgLen n`-bit messages at security
 parameter `n` (defaulting to `msgLen = id`, i.e., `n`-bit messages), with plain polynomial-time
@@ -216,7 +235,7 @@ structure MACScheme where
   /-- Key generation is uniformly strict PPT in the unary security parameter. -/
   keyGen_ppt : IsPPTOn encUnary encBits keyGen
   /-- Tag generation is uniformly strict PPT in the encoded secret key and message. -/
-  sign_ppt : IsPPTOn (encPair encBits encBits) encBits (fun p => sign p.1 p.2)
+  sign_ppt : IsPPTOn (encProd encBits encBits) encBits (fun p => sign p.1 p.2)
   /-- Verification is computable in plain polynomial time on `(sk, msg, tag)`. -/
   verify_polyTime : ComputableInPolyTime
     (fun p : List Bool × List Bool × List Bool => verify p.1 p.2.1 p.2.2)
@@ -288,50 +307,33 @@ private theorem isPPTOn_run_signingPairOracleOn (M : MACScheme)
     {admit : ℕ → List Bool → List (List Bool × List Bool) → Bool}
     (hadmit : ComputableInPolyTime
       (fun p : ℕ × List Bool × List (List Bool × List Bool) => admit p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits (encList (encPair encBits encBits)))) encBool)
-    {adversary : Forger} (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn (encPair encUnary encBits)
-      (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))
+      (encProd encUnary (encProd encBits (encList (encProd encBits encBits)))) encBool)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn (encProd encUnary encBits)
+      (encProd (encProd encBits encBits) (encList (encProd encBits encBits)))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.signingPairOracleOn (admit caller.1) caller.2))
           (adversary caller.1 [])).run []) := by
   obtain ⟨c, d, hlen⟩ := M.sign_ppt.length_le
-  have hhandler : IsPPTOn
-      (encPair (encPair encUnary encBits)
-        (encPair (encPair (encFinEnum Unit) encBits) (encList (encPair encBits encBits))))
-      (encPair encBits (encList (encPair encBits encBits)))
-      (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × List (List Bool × List Bool)) =>
-        M.signingPairOracleOn (admit pair.1.1) pair.1.2 pair.2.1 pair.2.2) := by
-    unfold signingPairOracleOn
-    exact IsPPTOn.ite (hadmit.comp
-        (g := fun pair : (ℕ × List Bool) × ((Unit × List Bool) × List (List Bool × List Bool)) =>
-          (pair.1.1, pair.2.1.2, pair.2.2)) (by fun_prop))
-      ((M.isPPTOn_sign_comp (by fun_prop) (by fun_prop)).bind_with
-        (ComputableInPolyTime.isPPTOn (by fun_prop)))
-      (ComputableInPolyTime.isPPTOn (by fun_prop))
-  apply hadversary.run_interpret_preprocess
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (initial := fun _ => ([] : List (List Bool × List Bool)))
-    (resources := fun caller query =>
-      2 * (c * (2 * caller.2.length + query.length + 2) ^ d) + 4 * query.length + 6)
-    (by fun_prop) hhandler (ComputableInPolyTime.const [])
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-  intro caller request queriedPairs _ result hresult
+    (entryBound := fun caller query =>
+      2 * query.length + c * (2 * caller.2.length + 1 + query.length + 1) ^ d + 1)
+    (by realize_ppt) (by realize_ppt [signingPairOracleOn]) (by realize_ppt) (by growth_poly)
+  intro caller request queriedPairs result hresult
   unfold signingPairOracleOn at hresult
   split_ifs at hresult with hpol
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
     obtain ⟨tag, htag, rfl⟩ := hresult
     have htagLen := hlen (caller.2, request.2) tag htag
-    simp only [encBits_apply, length_encPair] at htagLen
-    refine ⟨trivial, by lia, ?_⟩
-    simp only [encList_cons, List.length_append, length_frame, length_encPair, encBits_apply]
-    lia
+    simp only [encBits_apply, length_encProd] at htagLen
+    exact Or.inr ⟨(request.2, tag), rfl, by enc_len⟩
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
-    exact ⟨trivial, by simp, by lia⟩
+    exact Or.inl (congrArg Prod.snd hresult)
 
 /-! ### Full adaptive chosen-message security (`EUFCMA`) -/
 
@@ -362,47 +364,35 @@ noncomputable def eufCmaGame (M : MACScheme) (adversary : Forger) (n : ℕ) :
   return (msg.length == M.msgLen n) && !out.2.contains msg &&
     M.verify sk msg tag
 
-private theorem computableInPolyTime_eufPost (M : MACScheme) :
-    ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × ((List Bool × List Bool) × List (List Bool)) =>
-        (pair.2.1.1.length == M.msgLen pair.1.1) && !pair.2.2.contains pair.2.1.1 &&
-          M.verify pair.1.2 pair.2.1.1 pair.2.1.2)
-      (encPair (encPair encUnary encBits)
-        (encPair (encPair encBits encBits) (encList encBits))) encBool := by
-  simp only [List.contains_eq_mem]
-  fun_prop
-
 /-- Running an oracle-PPT forger against `signingOracle` is uniformly strict PPT in the unary
 security parameter and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_signingOracle (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn (encPair encUnary encBits)
-      (encPair (encPair encBits encBits) (encList encBits))
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn (encProd encUnary encBits)
+      (encProd (encProd encBits encBits) (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.signingOracle caller.1 caller.2)) (adversary caller.1 [])).run []) :=
-  (SignatureScheme.isPPTOn_run_signingOracleOn (adm := fun n m => m.length == M.msgLen n)
-    (by fun_prop) M.sign_ppt hadversary).preprocess
-    ((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.const []).prod (ComputableInPolyTime.snd _ _)))
+  (isPPTOn_run_signingOracleOn (adm := fun n m => m.length == M.msgLen n) (by realize_ppt)
+    M.sign_ppt hadversary).preprocess (prepare := fun p : ℕ × _ => (p.1, [], p.2)) (by realize_ppt)
 
 /-- Run the complete MAC EUF-CMA experiment on its unary security parameter for any oracle-PPT
 forger. -/
 @[program_certificate]
 theorem isPPTOn_eufCmaGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (M.eufCmaGame adversary) :=
-  M.keyGen_ppt.bind_with
-    ((M.isPPTOn_run_signingOracle hadversary).bind_with M.computableInPolyTime_eufPost.isPPTOn)
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn encUnary encBool (M.eufCmaGame adversary) := by
+  have _ := M.isPPTOn_run_signingOracle hadversary
+  realize_ppt [eufCmaGame]
 
 /-- The MAC EUF-CMA experiment is uniformly strict PPT, independently of unused auxiliary input. -/
 @[program_certificate]
 theorem isPPT_eufCmaGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => M.eufCmaGame adversary n) :=
-  ((M.isPPTOn_eufCmaGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
+  ((M.isPPTOn_eufCmaGame hadversary).preprocess (by realize_ppt)).isPPT
 
 /-- Fresh-message existential unforgeability under adaptive chosen-message attack (`EUFCMA`) for a
 symmetric MAC against uniform strict oracle-PPT adversaries.
@@ -418,17 +408,17 @@ def EUFCMA (M : MACScheme) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (M.eufCmaGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Full EUF-CMA security gives negligible forgery probability for every oracle-PPT forger. -/
 theorem EUFCMA.negligible {M : MACScheme} (h : M.EUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n => Game.succProbability (ProbComp.eval (M.eufCmaGame adversary n))) :=
   Game.Indistinguishable.negligible_succProbability h adversary hadversary
 
 /-- Establish EUF-CMA security by bounding every oracle-PPT forger's success probability. -/
 theorem EUFCMA.of_negligible {M : MACScheme}
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n => Game.succProbability (ProbComp.eval (M.eufCmaGame adversary n)))) :
     M.EUFCMA :=
   Game.Indistinguishable.of_negligible_succProbability h
@@ -461,34 +451,32 @@ noncomputable def eufOneTimeGame (M : MACScheme) (adversary : Forger) (n : ℕ) 
 unary security parameter and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_oneTimeSigningOracle (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn (encPair encUnary encBits)
-      (encPair (encPair encBits encBits) (encList encBits))
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn (encProd encUnary encBits)
+      (encProd (encProd encBits encBits) (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.oneTimeSigningOracle caller.1 caller.2)) (adversary caller.1 [])).run []) :=
-  (SignatureScheme.isPPTOn_run_oneTimeSigningOracleOn (adm := fun n m => m.length == M.msgLen n)
-    (by fun_prop) M.sign_ppt hadversary).preprocess
-    ((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.const []).prod (ComputableInPolyTime.snd _ _)))
+  (isPPTOn_run_oneTimeSigningOracleOn (adm := fun n m => m.length == M.msgLen n) (by realize_ppt)
+    M.sign_ppt hadversary).preprocess (prepare := fun p : ℕ × _ => (p.1, [], p.2)) (by realize_ppt)
 
 /-- Run the complete one-time MAC EUF-CMA experiment on its unary security parameter for any
 oracle-PPT forger. -/
 @[program_certificate]
 theorem isPPTOn_eufOneTimeGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (M.eufOneTimeGame adversary) :=
-  M.keyGen_ppt.bind_with ((M.isPPTOn_run_oneTimeSigningOracle hadversary).bind_with
-    M.computableInPolyTime_eufPost.isPPTOn)
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn encUnary encBool (M.eufOneTimeGame adversary) := by
+  have _ := M.isPPTOn_run_oneTimeSigningOracle hadversary
+  realize_ppt [eufOneTimeGame]
 
 /-- The one-time MAC EUF-CMA experiment is uniformly strict PPT, independently of unused auxiliary
 input. -/
 @[program_certificate]
 theorem isPPT_eufOneTimeGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => M.eufOneTimeGame adversary n) :=
-  ((M.isPPTOn_eufOneTimeGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
+  ((M.isPPTOn_eufOneTimeGame hadversary).preprocess (by realize_ppt)).isPPT
 
 /-- Fresh-message existential unforgeability of a symmetric MAC under a one-time adaptive
 chosen-message attack, against uniform strict oracle-PPT forgers. It is the one-time game of
@@ -505,36 +493,35 @@ def OneTimeEUFCMA (M : MACScheme) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (M.eufOneTimeGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- One-time EUF-CMA security gives negligible forgery probability for every oracle-PPT forger. -/
 theorem OneTimeEUFCMA.negligible {M : MACScheme} (h : M.OneTimeEUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n => Game.succProbability (ProbComp.eval (M.eufOneTimeGame adversary n))) :=
   Game.Indistinguishable.negligible_succProbability h adversary hadversary
 
 /-- Establish one-time EUF-CMA security by bounding every oracle-PPT forger's success
 probability. -/
 theorem OneTimeEUFCMA.of_negligible {M : MACScheme}
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n => Game.succProbability (ProbComp.eval (M.eufOneTimeGame adversary n)))) :
     M.OneTimeEUFCMA :=
   Game.Indistinguishable.of_negligible_succProbability h
 
 private theorem exists_oneTimeTagBound (M : MACScheme) :
     ∃ bound : ℕ → ℕ → ℕ,
-      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encPair encUnary encUnary) encUnary ∧
+      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
       ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg tag,
         tag ∈ (ProbComp.eval (M.sign sk msg)).support → tag.length ≤ bound n msg.length := by
   obtain ⟨ck, dk, hlenk⟩ := M.keyGen_ppt.length_le
   obtain ⟨cs, ds, hlens⟩ := M.sign_ppt.length_le
   refine ⟨fun n L => cs * (2 * (ck * (n + 1) ^ dk) + L + 2) ^ ds, by fun_prop,
     fun n sk hsk msg tag htag => ?_⟩
-  have hskLen := hlenk n sk hsk
-  simp only [encUnary_apply, List.length_replicate, encBits_apply] at hskLen
-  have h1 := hlens (sk, msg) tag htag
-  simp only [length_encPair, encBits_apply] at h1
-  exact h1.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
+  have hskLen : sk.length ≤ ck * (n + 1) ^ dk := by
+    simpa only [encUnary_apply, List.length_replicate, encBits_apply] using hlenk n sk hsk
+  exact le_trans (by simpa only [length_encProd, encBits_apply] using hlens (sk, msg) tag htag)
+    (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
 
 /-- Every `MACScheme` admits a plain polynomial-time bound `tagBound : ℕ → ℕ` on the length of tags
 produced on `M.msgLen n`-bit messages under keys sampled from `M.keyGen n`. -/
@@ -579,41 +566,31 @@ noncomputable def sufCmaGame (M : MACScheme) (adversary : Forger) (n : ℕ) :
 security parameter and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_signingPairOracle (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn (encPair encUnary encBits)
-      (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn (encProd encUnary encBits)
+      (encProd (encProd encBits encBits) (encList (encProd encBits encBits)))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.signingPairOracle caller.1 caller.2)) (adversary caller.1 [])).run []) :=
   M.isPPTOn_run_signingPairOracleOn (admit := fun n msg _ => msg.length == M.msgLen n)
-    (by fun_prop) hadversary
-
-private theorem computableInPolyTime_sufPost (M : MACScheme) :
-    ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × ((List Bool × List Bool) × List (List Bool × List Bool)) =>
-        (pair.2.1.1.length == M.msgLen pair.1.1) && !pair.2.2.contains pair.2.1 &&
-          M.verify pair.1.2 pair.2.1.1 pair.2.1.2)
-      (encPair (encPair encUnary encBits)
-        (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))) encBool := by
-  simp only [List.contains_eq_mem]
-  fun_prop
+    (by realize_ppt) hadversary
 
 /-- Run the complete MAC SUF-CMA experiment on its unary security parameter for any oracle-PPT
 forger. -/
 @[program_certificate]
 theorem isPPTOn_sufCmaGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (M.sufCmaGame adversary) :=
-  M.keyGen_ppt.bind_with ((M.isPPTOn_run_signingPairOracle hadversary).bind_with
-    M.computableInPolyTime_sufPost.isPPTOn)
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn encUnary encBool (M.sufCmaGame adversary) := by
+  have _ := M.isPPTOn_run_signingPairOracle hadversary
+  realize_ppt [sufCmaGame]
 
 /-- The MAC SUF-CMA experiment is uniformly strict PPT, independently of unused auxiliary input. -/
 @[program_certificate]
 theorem isPPT_sufCmaGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => M.sufCmaGame adversary n) :=
-  ((M.isPPTOn_sufCmaGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
+  ((M.isPPTOn_sufCmaGame hadversary).preprocess (by realize_ppt)).isPPT
 
 /-- Strong (fresh-pair) existential unforgeability under adaptive chosen-message attack (`SUFCMA`)
 for a symmetric MAC against uniform strict oracle-PPT adversaries
@@ -624,18 +601,18 @@ def SUFCMA (M : MACScheme) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (M.sufCmaGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Strong unforgeability gives negligible SUF-CMA forgery probability for every oracle-PPT
 forger. -/
 theorem SUFCMA.negligible {M : MACScheme} (h : M.SUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n => Game.succProbability (ProbComp.eval (M.sufCmaGame adversary n))) :=
   Game.Indistinguishable.negligible_succProbability h adversary hadversary
 
 /-- Establish SUF-CMA security by bounding every oracle-PPT forger's success probability. -/
 theorem SUFCMA.of_negligible {M : MACScheme}
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n => Game.succProbability (ProbComp.eval (M.sufCmaGame adversary n)))) :
     M.SUFCMA :=
   Game.Indistinguishable.of_negligible_succProbability h
@@ -672,33 +649,33 @@ noncomputable def sufOneTimeGame (M : MACScheme) (adversary : Forger) (n : ℕ) 
 unary security parameter and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_oneTimeSigningPairOracle (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn (encPair encUnary encBits)
-      (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn (encProd encUnary encBits)
+      (encProd (encProd encBits encBits) (encList (encProd encBits encBits)))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.oneTimeSigningPairOracle caller.1 caller.2)) (adversary caller.1 [])).run []) :=
   M.isPPTOn_run_signingPairOracleOn
     (admit := fun n msg queriedPairs => msg.length == M.msgLen n && queriedPairs.isEmpty)
-    (by fun_prop) hadversary
+    (by realize_ppt) hadversary
 
 /-- Run the complete strong one-time MAC experiment on its unary security parameter for any
 oracle-PPT forger. -/
 @[program_certificate]
 theorem isPPTOn_sufOneTimeGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (M.sufOneTimeGame adversary) :=
-  M.keyGen_ppt.bind_with ((M.isPPTOn_run_oneTimeSigningPairOracle hadversary).bind_with
-    M.computableInPolyTime_sufPost.isPPTOn)
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsPPTOn encUnary encBool (M.sufOneTimeGame adversary) := by
+  have _ := M.isPPTOn_run_oneTimeSigningPairOracle hadversary
+  realize_ppt [sufOneTimeGame]
 
 /-- The strong one-time MAC experiment is uniformly strict PPT, independently of unused auxiliary
 input. -/
 @[program_certificate]
 theorem isPPT_sufOneTimeGame (M : MACScheme) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT encBool (fun n _ => M.sufOneTimeGame adversary n) :=
-  ((M.isPPTOn_sufOneTimeGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
+  ((M.isPPTOn_sufOneTimeGame hadversary).preprocess (by realize_ppt)).isPPT
 
 /-- Strong (fresh-pair) existential unforgeability under one-time adaptive chosen-message attack
 (`OneTimeSUFCMA`) for a symmetric MAC against uniform strict oracle-PPT adversaries: the
@@ -712,18 +689,18 @@ def OneTimeSUFCMA (M : MACScheme) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (M.sufOneTimeGame adversary n))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT (encPair encBits encBits))
+    (IsOraclePPT (encProd encBits encBits))
 
 /-- Strong one-time unforgeability gives negligible `sufOneTimeGame` forgery probability for every
 oracle-PPT forger. -/
 theorem OneTimeSUFCMA.negligible {M : MACScheme} (h : M.OneTimeSUFCMA)
-    (adversary : Forger) (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
+    (adversary : Forger) (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     Negligible (fun n => Game.succProbability (ProbComp.eval (M.sufOneTimeGame adversary n))) :=
   Game.Indistinguishable.negligible_succProbability h adversary hadversary
 
 /-- Establish `OneTimeSUFCMA` security by bounding every oracle-PPT forger's success probability. -/
 theorem OneTimeSUFCMA.of_negligible {M : MACScheme}
-    (h : ∀ adversary, IsOraclePPT (encPair encBits encBits) adversary →
+    (h : ∀ adversary, IsOraclePPT (encProd encBits encBits) adversary →
       Negligible (fun n => Game.succProbability (ProbComp.eval (M.sufOneTimeGame adversary n)))) :
     M.OneTimeSUFCMA :=
   Game.Indistinguishable.of_negligible_succProbability h
@@ -763,18 +740,12 @@ private theorem eval_toForgeExperiment_eq_map (M : MACScheme) {σ : Type}
         let (msg, tag) := out.1
         return (msg.length == M.msgLen n) && check msg tag out.2 &&
           M.verify sk msg tag) := by
-  simp only [toForgeExperiment, forgeExperiment, Forger.toTyped, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map]
-  congr 1
-  funext sk
-  dsimp only [Function.comp_apply]
+  simp only [toForgeExperiment, forgeExperiment, Forger.toTyped, pmf_norm]
+  refine congrArg _ (funext fun sk => ?_)
   rw [← Forger.eval_runLogWith_rename_state (adversary n []) (fun w => w) (signer sk) (oracle sk)
     represent (step sk), PMF.bind_map]
-  congr 1
-  funext ⟨⟨msg, tag⟩, log⟩
-  dsimp only [Function.comp_apply]
-  rw [hfresh msg tag log]
-  cases msg.length == M.msgLen n <;> cases M.verify sk msg tag <;> simp
+  refine congrArg _ (funext fun ⟨⟨msg, tag⟩, log⟩ => ?_)
+  simp [Function.comp_apply, hfresh msg tag log, Bool.and_right_comm]
 
 /-- One call of the logging run of the signer that tags `M.msgLen n`-bit messages only is one call
 of `signingPairOracle n`, with the log kept newest first. -/
@@ -894,12 +865,9 @@ private theorem run_limitToOneQuery_eq_oneTimeSigningPairOracle (M : MACScheme)
       | nil =>
         by_cases hadm : (msg.length == M.msgLen n) = true
         · simp only [oneTimeSigningPairOracle, signingPairOracleOn, hadm, List.isEmpty_nil,
-            Bool.and_self, ↓reduceIte,
-            Bool.not_true, SignatureScheme.oneTimeFilterHandler, Bool.false_eq_true,
-            Functor.map_map, OracleComp.interpret_map, StateT.run_map,
-            ProbOracleComp.interpret_query, PMF.monad_map_eq_map, PMF.map_comp,
-            Function.comp_def, signingPairOracle, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.map_bind]
+            Bool.and_self, ↓reduceIte, Bool.not_true, SignatureScheme.oneTimeFilterHandler,
+            Bool.false_eq_true, Functor.map_map, OracleComp.interpret_map, StateT.run_map,
+            ProbOracleComp.interpret_query, signingPairOracle, pmf_norm]
           simp only [StateT.run, PMF.map_bind]
           refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
           simp [List.take_of_length_le (hbound msg tag htag)]
@@ -926,43 +894,27 @@ private theorem eval_toForgeExperiment_limitToOneQuery (M : MACScheme)
       ProbComp.eval
         (M.toForgeExperiment ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n)).oneTime
           fresh adversary n) := by
-  simp only [toForgeExperiment, forgeExperiment, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.bind_map]
+  simp only [toForgeExperiment, forgeExperiment, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  dsimp only [Function.comp_apply]
-  have hrev :
-      (ProbComp.eval (((SignatureScheme.limitToOneQuery (fun n m => m.length == M.msgLen n) bound
-          adversary).toTyped n []).runLogWith
-          ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n) sk))).map
-          (Prod.map id List.reverse) =
-        (ProbComp.eval ((adversary.toTyped n []).runLogWith
-          (((Signer.ofSign M.sign).restrict (·.length == M.msgLen n)).oneTime sk))).map
-          (Prod.map id List.reverse) := by
-    change
-      (ProbComp.eval (((SignatureScheme.limitToOneQuery (fun n m => m.length == M.msgLen n) bound
-          adversary).toTyped n []).runLogWith
-          ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n) sk))).map
-          (fun (a, log) => (a, log.reverse)) =
-        (ProbComp.eval ((adversary.toTyped n []).runLogWith
-          (((Signer.ofSign M.sign).restrict (·.length == M.msgLen n)).oneTime sk))).map
-          (fun (a, log) => (a, log.reverse))
-    rw [Forger.toTyped, Forger.toTyped,
-      Forger.eval_runLogWith_rename_state
-        (SignatureScheme.limitToOneQuery (fun n m => m.length == M.msgLen n) bound adversary n [])
-        (fun w => w) ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n) sk)
-        (M.signingPairOracle n sk) List.reverse
-        (M.logOracle_restrict_eq_signingPairOracle n sk),
-      Forger.eval_runLogWith_rename_state (adversary n []) (fun w => w)
-        (((Signer.ofSign M.sign).restrict (·.length == M.msgLen n)).oneTime sk)
-        (M.oneTimeSigningPairOracle n sk) List.reverse
-        (M.logOracle_restrict_oneTime_eq_oneTimeSigningPairOracle n sk)]
-    dsimp only [List.reverse_nil]
-    unfold SignatureScheme.limitToOneQuery
-    rw [OracleComp.interpret_map, StateT.run_map]
-    exact run_limitToOneQuery_eq_oneTimeSigningPairOracle M bound n sk (hbound sk hsk)
-      (adversary n [])
-  rw [Cslib.Probability.PMF.map_injective
-    (Prod.map_injective.mpr ⟨Function.injective_id, List.reverse_injective⟩) hrev]
+  congr 1
+  refine Cslib.Probability.PMF.map_injective
+    (f := fun p : (List Bool × List Bool) × List (List Bool × List Bool) => (p.1, p.2.reverse))
+    (fun _ _ h => Prod.ext (Prod.mk.inj h).1 (List.reverse_injective (Prod.mk.inj h).2)) ?_
+  rw [Forger.toTyped, Forger.toTyped,
+    Forger.eval_runLogWith_rename_state
+      (SignatureScheme.limitToOneQuery (fun n m => m.length == M.msgLen n) bound adversary n [])
+      (fun w => w) ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n) sk)
+      (M.signingPairOracle n sk) List.reverse
+      (M.logOracle_restrict_eq_signingPairOracle n sk),
+    Forger.eval_runLogWith_rename_state (adversary n []) (fun w => w)
+      (((Signer.ofSign M.sign).restrict (·.length == M.msgLen n)).oneTime sk)
+      (M.oneTimeSigningPairOracle n sk) List.reverse
+      (M.logOracle_restrict_oneTime_eq_oneTimeSigningPairOracle n sk)]
+  dsimp only [List.reverse_nil]
+  unfold SignatureScheme.limitToOneQuery
+  rw [OracleComp.interpret_map, StateT.run_map]
+  exact run_limitToOneQuery_eq_oneTimeSigningPairOracle M bound n sk (hbound sk hsk)
+    (adversary n [])
 
 private theorem oneTime_of_full_forge (M : MACScheme)
     {fullGame oneTimeGame : Forger → ℕ → ProbComp Bool}
@@ -974,9 +926,9 @@ private theorem oneTime_of_full_forge (M : MACScheme)
       ProbComp.eval (M.toForgeExperiment
         ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n)).oneTime fresh adversary n))
     (h : Game.Indistinguishable (fun A n => ProbComp.eval (fullGame A n))
-      (fun _ _ => PMF.pure false) (IsOraclePPT (encPair encBits encBits))) :
+      (fun _ _ => PMF.pure false) (IsOraclePPT (encProd encBits encBits))) :
     Game.Indistinguishable (fun A n => ProbComp.eval (oneTimeGame A n))
-      (fun _ _ => PMF.pure false) (IsOraclePPT (encPair encBits encBits)) := by
+      (fun _ _ => PMF.pure false) (IsOraclePPT (encProd encBits encBits)) := by
   obtain ⟨bound, hbound_poly, htagBound⟩ := M.exists_oneTimeTagBound
   refine h.of_succProbability_reduction
     (SignatureScheme.limitToOneQuery (fun n m => m.length == M.msgLen n) bound)
@@ -1004,7 +956,11 @@ theorem succProbability_eufCmaGame_le_sufCmaGame (M : MACScheme)
     Game.succProbability (ProbComp.eval (M.eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (M.sufCmaGame adversary n)) := by
   rw [M.eufCmaGame_eq_forgeExperiment, M.sufCmaGame_eq_forgeExperiment]
-  exact succProbability_forgeExperiment_freshMessage_le (fun () => adversary.toTyped n [])
+  exact succProbability_forgeExperiment_freshMessage_le
+    (keyGen := ((), ·) <$> M.keyGen n)
+    (signer := (Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
+    (verify := fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
+    (fun () => adversary.toTyped n [])
 
 /-- **Quantitative one-time EUF-CMA vs. one-time SUF-CMA bound**: for every `MACScheme`, adaptive
 forger, and security parameter `n`, the one-time fresh-message forgery probability is at most the
@@ -1014,7 +970,11 @@ theorem succProbability_eufOneTimeGame_le_sufOneTimeGame (M : MACScheme)
     Game.succProbability (ProbComp.eval (M.eufOneTimeGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (M.sufOneTimeGame adversary n)) := by
   rw [M.eufOneTimeGame_eq_forgeExperiment, M.sufOneTimeGame_eq_forgeExperiment]
-  exact succProbability_forgeExperiment_freshMessage_le (fun () => adversary.toTyped n [])
+  exact succProbability_forgeExperiment_freshMessage_le
+    (keyGen := ((), ·) <$> M.keyGen n)
+    (signer := ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n)).oneTime)
+    (verify := fun () sk msg tag => (msg.length == M.msgLen n) && M.verify sk msg tag)
+    (fun () => adversary.toTyped n [])
 
 /-- Strong unforgeability (`SUFCMA`) implies ordinary fresh-message unforgeability (`EUFCMA`) for
 every `MACScheme`. -/
@@ -1174,13 +1134,9 @@ theorem reindexForger_apply_of_strictMono {ℓ : ℕ → ℕ} (hmono : StrictMon
 /-- `reindexForger ℓ adversary` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_reindexForger {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsOraclePPT (encPair encBits encBits) (reindexForger ℓ adversary) := by
-  have hparam : ComputableInPolyTime
-      (fun p : ℕ × List Bool => GeneratorReindex.parameter ℓ p.1)
-      (encPair encUnary encBits) encUnary :=
-    GeneratorReindex.isPolyTime_parameter hℓ (by polytime)
-  ppt [reindexForger]
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT (encProd encBits encBits) (reindexForger ℓ adversary) := by
+  realize_ppt [reindexForger]
 
 /-- For a strictly monotone schedule `ℓ`, `(M.reindex ℓ hℓ).sufCmaGame adversary n` is identical to
 `M.sufCmaGame (reindexForger ℓ adversary) (ℓ n)`. -/
@@ -1230,9 +1186,9 @@ private theorem indistinguishable_reindex {G G' : Forger → ℕ → ProbComp Bo
     {ℓ : ℕ → ℕ} (hℓ : ComputableInPolyTime ℓ encUnary encUnary) (hmono : StrictMono ℓ)
     (hgame : ∀ adversary n, G' adversary n = G (reindexForger ℓ adversary) (ℓ n))
     (h : Game.Indistinguishable (fun A n => ProbComp.eval (G A n))
-      (fun _ _ => PMF.pure false) (IsOraclePPT (encPair encBits encBits))) :
+      (fun _ _ => PMF.pure false) (IsOraclePPT (encProd encBits encBits))) :
     Game.Indistinguishable (fun A n => ProbComp.eval (G' A n))
-      (fun _ _ => PMF.pure false) (IsOraclePPT (encPair encBits encBits)) := by
+      (fun _ _ => PMF.pure false) (IsOraclePPT (encProd encBits encBits)) := by
   apply Game.Indistinguishable.of_negligible_succProbability
   intro adversary hadversary
   refine ((h.negligible_succProbability (reindexForger ℓ adversary)
@@ -1272,37 +1228,23 @@ end MACScheme
 
 /-! ### Canonical PRF-based MAC (`prfMAC`, Boneh–Shoup Section 6.3 & Theorem 6.2) -/
 
-/-- Canonical deterministic MAC constructed from a keyed function family `family`
-([Boneh and Shoup, Section 6.3][BonehShoup2023]):
-* `keyGen n` samples a uniform `n`-bit key via `BitString.sampleList n`.
-* `sign sk msg` returns `prfOracle family sk.length sk msg` (which evaluates `family sk msg` on
-  `sk.length`-bit messages and rejects malformed queries with `[]`).
-* `verify sk msg tag` checks `msg.length == sk.length` and `family sk msg == tag`. -/
-noncomputable def prfMAC (family : List Bool → List Bool → List Bool)
+/-- Deterministic MAC from a keyed family with `n`-bit keys and `msgLen n`-bit messages.
+Signing returns the family's full output on well-formed messages, and verification compares
+that output with the supplied tag. Malformed messages receive `[]` and always fail verification.
+This is the word-model construction in [BonehShoup2023], v0.6, §6.3, printed p. 223. -/
+noncomputable def prfMACOver (msgLen : ℕ → ℕ)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) : MACScheme where
+      (encProd encBits encBits) encBits) : MACScheme where
+  msgLen := msgLen
+  msgLen_polyTime := hmsgLen
   keyGen n := BitString.sampleList n
-  sign sk msg := pure (prfOracle family sk.length sk msg)
-  verify sk msg tag := (msg.length == sk.length) && (family sk msg == tag)
+  sign sk msg := pure (prfOracle family (msgLen sk.length) sk msg)
+  verify sk msg tag := (msg.length == msgLen sk.length) && (family sk msg == tag)
   keyGen_ppt := by exact isPPTOn_sampleList
-  sign_ppt := by
-    have hbody : ComputableInPolyTime
-        (fun p : List Bool × List Bool => prfOracle family p.1.length p.1 p.2)
-        (encPair encBits encBits) encBits := by
-      have heq : (fun p : List Bool × List Bool => prfOracle family p.1.length p.1 p.2) =
-          (fun p : List Bool × List Bool =>
-            if p.2.length == p.1.length then family p.1 p.2 else []) := by
-        funext p
-        simp [prfOracle]
-      rw [heq]
-      fun_prop
-    exact hbody.isPPTOn
-  verify_polyTime := by
-    have hcall : ComputableInPolyTime
-        (fun p : List Bool × List Bool × List Bool => family p.1 p.2.1)
-        (encPair encBits (encPair encBits encBits)) encBits :=
-      hpoly.comp (g := fun p : List Bool × List Bool × List Bool => (p.1, p.2.1)) (by fun_prop)
-    fun_prop
+  sign_ppt := by realize_ppt [prfOracle]
+  verify_polyTime := by realize_ppt
   verify_sign := by
     intro n sk hsk msg hmsg tag htag
     rw [BitString.eval_sampleList] at hsk
@@ -1311,341 +1253,542 @@ noncomputable def prfMAC (family : List Bool → List Bool → List Bool)
     subst htag
     simp [prfOracle, hskLen, hmsg]
 
-/-- Open stateful handler that forwards each `n`-bit MAC signing request to the external
-PRF/random-function oracle (truncating the reply to `n` bits) and records the queried message in the
-query log. Like the tagging oracle of `prfMAC`, it answers a request of any other length with the
-empty word, without querying or recording it. -/
-def macLogHandler (n : ℕ) (request : Unit × List Bool) :
-    StateT (List (List Bool)) (WordOracleComp Unit) (List Bool) :=
+/-- `prfMACOver` specialized to equal message and key widths. -/
+noncomputable abbrev prfMAC (family : List Bool → List Bool → List Bool)
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits) : MACScheme :=
+  prfMACOver id ComputableInPolyTime.id' family hpoly
+
+/-- Open stateful handler on oracle channels `K` forwarding `valid n`-admissible signing requests
+to the external oracle on the same channel (truncating the reply to `outLen n` bits) and
+prepending `record request` to the query log; invalid requests receive `[]` without querying or
+recording. `macLogHandlerOn` is the single-channel case whose log entry is the message. -/
+def macChannelLogHandlerOn {K L : Type} (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
+    (record : K × List Bool → L) (n : ℕ) (request : K × List Bool) :
+    StateT (List L) (WordOracleComp K) (List Bool) :=
   fun queried =>
-    if request.2.length == n then
-      (fun tag => (tag, request.2 :: queried)) <$>
-        (List.take n <$> ProbOracleComp.query ((), request.2))
+    if valid n request.2 then
+      (fun tag => (tag, record request :: queried)) <$>
+        (List.take (outLen n) <$> ProbOracleComp.query request)
     else
       pure ([], queried)
 
-/-- Oracle reduction turning an adaptive MAC forger `adversary` into an `OracleDistinguisher` for
-the PRF security game [Boneh and Shoup, Section 6.3, Theorem 6.2][BonehShoup2023]:
-1. Run `adversary n []`, answering each tagging query via `macLogHandler n`, which logs the queried
-   `n`-bit messages and refuses the others.
-2. When `adversary` outputs `((msg, tag), queried)`, if `msg.length == n` and
-   `!queried.contains msg`, query the external oracle once on `msg` (reading at most `n` bits) and
-   check whether the reply equals `tag`; otherwise return `false`. -/
-def macToPrfDistinguisher (adversary : Forger) : OracleDistinguisher :=
-  fun n _ => do
-    let out ← (OracleComp.interpret
-      (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandler n))
-      (adversary n [])).run []
-    let (msg, tag) := out.1
-    if (msg.length == n) && !out.2.contains msg then
-      (· == tag) <$> (List.take n <$> ProbOracleComp.query ((), msg))
-    else
-      pure false
+/-- Open stateful handler forwarding `valid n`-admissible MAC signing requests to the external
+PRF/random-function oracle (truncating the reply to `outLen n` bits) and recording the queried
+message in the query log; invalid requests receive `[]` without querying or recording
+([Boneh and Shoup, Section 6.3, Theorem 6.2][BonehShoup2023]). -/
+def macLogHandlerOn (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
+    (n : ℕ) (request : Unit × List Bool) :
+    StateT (List (List Bool)) (WordOracleComp Unit) (List Bool) :=
+  macChannelLogHandlerOn valid outLen Prod.snd n request
 
-/-- `macToPrfDistinguisher` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
-theorem isOraclePPT_macToPrfDistinguisher {adversary : Forger}
-    (hadversary : IsOraclePPT (encPair encBits encBits) adversary) :
-    IsOraclePPT encBool (macToPrfDistinguisher adversary) := by
-  have hhandler : IsOraclePPTOn
-      (encPair (encPair encUnary encBits)
-        (encPair (encPair (encFinEnum Unit) encBits) (encList encBits)))
-      (encPair encBits (encList encBits))
-      (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × List (List Bool)) =>
-        macLogHandler pair.1.1 pair.2.1 pair.2.2) := by
-    ppt [macLogHandler]
-  have hrun : IsOraclePPTOn (encPair encUnary encBits)
-      (encPair (encPair encBits encBits) (encList encBits))
+/-- One activation of `macChannelLogHandlerOn` makes at most one external query. -/
+theorem isQueryBounded_macChannelLogHandlerOn {K L : Type} (valid : ℕ → List Bool → Bool)
+    (outLen : ℕ → ℕ) (record : K × List Bool → L) (n : ℕ) (request : K × List Bool)
+    (queried : List L) :
+    (macChannelLogHandlerOn valid outLen record n request queried).IsQueryBounded 1 := by
+  dsimp only [macChannelLogHandlerOn]
+  split_ifs
+  · simp only [OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query _
+  · exact OracleComp.IsCostBounded.pure ([], queried) 1
+
+/-- Running a strict oracle-PPT program against `macChannelLogHandlerOn` is uniformly strict
+oracle-PPT in the unary security parameter and auxiliary input. The channel encoding `encK`, the
+log-entry encoding `encL` and the map `aux` applied to the auxiliary input are the caller's. -/
+theorem isOraclePPTOn_run_macChannelLogHandlerOn {K L α : Type} [DecidableEq K]
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (encK : K ↪ List Bool) {encL : L ↪ List Bool} {record : K × List Bool → L}
+    (hrecord : ComputableInPolyTime record (encProd encK encBits) encL)
+    {encOut : α ↪ List Bool} {program : ℕ → List Bool → WordOracleComp K α}
+    (hprogram : IsOraclePPT encOut program)
+    {aux : List Bool → List Bool} (haux : ComputableInPolyTime aux encBits encBits) :
+    IsOraclePPTOn (encProd encUnary encBits) (encProd encOut (encList encL))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
             (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (macLogHandler caller.1))
-          (adversary caller.1 [])).run []) := by
-    apply hadversary.run_interpret_preprocess_open
-      (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-      (initial := fun _ => ([] : List (List Bool)))
-      (resources := fun caller query => caller.1 + 2 * query.length + 2)
-      (by polytime) hhandler (ComputableInPolyTime.const [])
-      (fun _ _ => True) (fun _ => trivial) (by polytime)
-    intro caller request queried _ result hresult
-    unfold macLogHandler at hresult
-    split_ifs at hresult
-    · obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-      obtain ⟨rawTag, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
-      refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
-      enc_len
-    · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
-      exact ⟨trivial, by simp, by enc_len⟩
-  ppt [macToPrfDistinguisher]
+            (macChannelLogHandlerOn valid outLen record caller.1))
+          (program caller.1 (aux caller.2))).run []) := by
+  have : Finite K := hprogram.on.finite_operations
+  let _ : Fintype K := Fintype.ofFinite K
+  let opMax : ℕ := Finset.univ.sup fun k : K => (encK k).length
+  have hopMax (k : K) : (encK k).length ≤ opMax :=
+    Finset.le_sup (f := fun k : K => (encK k).length) (Finset.mem_univ k)
+  obtain ⟨c, d, hrec⟩ := hrecord.polyBounded_length.exists_le
+  refine hprogram.run_interpret_preprocess_open_of_cons_le
+    (operationEncoding := encK) (entryEncoding := encL)
+    (handler := fun caller => macChannelLogHandlerOn valid outLen record caller.1)
+    (prepare := fun caller : ℕ × List Bool => (caller.1, aux caller.2)) (initial := fun _ => [])
+    (entryBound := fun _ query => c * (2 * opMax + query.length + 2 + 1) ^ d)
+    (by realize_ppt) (by realize_ppt [macChannelLogHandlerOn]) (by realize_ppt) (by growth_poly) ?_
+  intro caller request queried result hresult
+  unfold macChannelLogHandlerOn at hresult
+  split_ifs at hresult
+  · obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+    obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
+    have hrecLen := hrec request
+    have hop := hopMax request.1
+    have hpow : ((encProd encK encBits request).length + 1) ^ d ≤
+        (2 * opMax + request.2.length + 2 + 1) ^ d := by
+      gcongr; enc_len
+    exact Or.inr ⟨record request, rfl, hrecLen.trans (Nat.mul_le_mul_left c hpow)⟩
+  · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hresult))
 
-private theorem run_macLogHandler_eq_signingOracle
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (n : ℕ) (sk : List Bool) (hsk : sk.length = n)
-    (prog : WordOracleComp Unit (List Bool × List Bool)) :
+/-- Running an oracle-PPT forger against `macLogHandlerOn valid` is uniformly strict oracle-PPT in
+the unary security parameter and auxiliary input whenever `valid` is computable in polynomial time
+on `(1ⁿ, msg)` and `outLen` is computable in polynomial time on unary inputs. -/
+theorem isOraclePPTOn_run_macLogHandlerOn {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPTOn (encProd encUnary encBits) encForgeryLog
+      (fun caller : ℕ × List Bool =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (macLogHandlerOn valid outLen caller.1))
+          (adversary caller.1 [])).run []) := by
+  exact isOraclePPTOn_run_macChannelLogHandlerOn hvalid houtLen (encFinEnum Unit)
+    (record := Prod.snd) (.snd _ _) hadversary (aux := fun _ => []) (.const [])
+
+/-- Run a MAC forger with `macLogHandlerOn valid` and check its final candidate tag with one
+external PRF query if the message is valid and fresh. This is the domain-restricted wrapper
+from [BonehShoup2023], Section 6.3, Theorem 6.2, printed p. 224. -/
+def macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
+    (adversary : Forger) :
+    OracleDistinguisher :=
+  fun n _ => do
+    let out ← (OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+        (macLogHandlerOn valid outLen n))
+      (adversary n [])).run []
+    let ((msg, tag), queried) := out
+    if valid n msg && !queried.contains msg then
+      (· == tag) <$> (List.take (outLen n) <$> ProbOracleComp.query ((), msg))
+    else
+      pure false
+
+/-- `macToPrfOnDistinguisher valid outLen adversary` is uniform strict oracle PPT whenever
+`valid` is computable in polynomial time on `(1ⁿ, msg)`, `outLen` is polynomial time on unary
+inputs, and `adversary` is uniform strict oracle PPT. -/
+theorem isOraclePPT_macToPrfOnDistinguisher {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    (hvalid : ComputableInPolyTime (fun (n, msg) => valid n msg)
+      (encProd encUnary encBits) encBool)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT encBool (macToPrfOnDistinguisher valid outLen adversary) := by
+  have _ := isOraclePPTOn_run_macLogHandlerOn hvalid houtLen hadversary
+  realize_ppt [macToPrfOnDistinguisher]
+
+/-- A forger making at most `Q` signing queries yields a PRF distinguisher making at most `Q + 1`
+queries (`Q` signing queries plus one verification query). -/
+theorem isQueryBounded_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
+    (adversary : Forger)
+    {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
+    (macToPrfOnDistinguisher valid outLen adversary n []).IsQueryBounded (Q + 1) := by
+  unfold macToPrfOnDistinguisher
+  refine (ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_macChannelLogHandlerOn valid outLen Prod.snd n) hQ []).bind
+    fun ⟨⟨msg, tag⟩, queried⟩ => ?_
+  dsimp only
+  split_ifs
+  · rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query _
+  · exact OracleComp.IsCostBounded.pure false 1
+
+/-- The MAC-to-PRF reduction forwards only requests admitted by its message guard. -/
+theorem queriesSatisfy_macToPrfOnDistinguisher (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
+    (adversary : Forger) (n : ℕ) (aux : List Bool) :
+    (macToPrfOnDistinguisher valid outLen adversary n aux).QueriesSatisfy
+      (fun req => valid n req.2 = true) := by
+  classical
+  unfold macToPrfOnDistinguisher
+  let cost : (ℕ ⊕ (Unit × List Bool)) → ℕ :=
+    fun q => if Sum.elim (fun _ => True) (fun req => valid n req.2 = true) q then 0 else 1
+  have hHandler (q : ℕ ⊕ (Unit × List Bool)) (st : List (List Bool)) :
+      OracleComp.IsCostBounded cost
+        ((OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (macLogHandlerOn valid outLen n) q).run st) 0 := by
+    rcases q with k | req
+    · change (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a => pure (a, st)).QueriesSatisfy
+        (fun req : Unit × List Bool => valid n req.2 = true)
+      exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
+        (fun a => OracleComp.QueriesSatisfy.pure (a, st))
+    · change OracleComp.IsCostBounded cost (macLogHandlerOn valid outLen n req st) 0
+      dsimp only [macLogHandlerOn, macChannelLogHandlerOn]
+      split_ifs with h
+      · simp only [OracleComp.isCostBounded_map_iff]
+        exact ProbOracleComp.QueriesSatisfy.query h
+      · exact OracleComp.IsCostBounded.pure ([], st) 0
+  have hRun := OracleComp.IsCostBounded.run_interpret
+    (cost := fun _ => 0) hHandler
+    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) (adversary n [])) []
+  refine OracleComp.QueriesSatisfy.bind hRun fun ⟨⟨msg, tag⟩, queried⟩ => ?_
+  dsimp only
+  split_ifs with h
+  · simp only [OracleComp.queriesSatisfy_map_iff]
+    rw [Bool.and_eq_true] at h
+    exact ProbOracleComp.QueriesSatisfy.query h.1
+  · exact OracleComp.QueriesSatisfy.pure false
+
+/-- PRF distinguisher obtained from a MAC forger on `n`-bit messages by specializing
+`macToPrfOnDistinguisher` to the domain of `prfMAC`. -/
+def macToPrfDistinguisher (adversary : Forger) : OracleDistinguisher :=
+  macToPrfOnDistinguisher (fun n msg => msg.length == n) id adversary
+
+/-- `macToPrfDistinguisher` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
+theorem isOraclePPT_macToPrfDistinguisher {adversary : Forger}
+    (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT encBool (macToPrfDistinguisher adversary) :=
+  isOraclePPT_macToPrfOnDistinguisher (by realize_ppt) ComputableInPolyTime.id' hadversary
+
+/-- Query-count step for the length-preserving word case of [BonehShoup2023], Theorem 6.2,
+printed p. 224. A forger with at most `Q` signing queries gives a distinguisher with at most
+`Q + 1` PRF queries, including the final candidate-tag check. -/
+theorem isQueryBounded_macToPrfDistinguisher {adversary : Forger} {n Q : ℕ}
+    (hQ : (adversary n []).IsQueryBounded Q) :
+    (macToPrfDistinguisher adversary n []).IsQueryBounded (Q + 1) :=
+  isQueryBounded_macToPrfOnDistinguisher (fun n msg => msg.length == n) id adversary hQ
+
+/-- Log-recording tagging oracle on oracle channels `K` for a deterministic tag map: a
+`valid n`-admissible request returns `tag request` and prepends `record request` to the log, while
+an invalid request receives `[]` without recording. `macSigningOracleOn` is the single-channel
+case whose log entry is the message. -/
+def macChannelSigningOracleOn {K L : Type} (valid : ℕ → List Bool → Bool)
+    (tag : K × List Bool → List Bool) (record : K × List Bool → L) (n : ℕ)
+    (request : K × List Bool) : StateT (List L) ProbComp (List Bool) :=
+  fun queried =>
+    if valid n request.2 then
+      pure (tag request, record request :: queried)
+    else
+      pure ([], queried)
+
+/-- Message-logging tagging oracle for a deterministic keyed family `tagFamily` on `valid n`: valid
+messages return `tagFamily sk msg` and record `msg`, while invalid requests receive `[]` without
+recording. -/
+def macSigningOracleOn (valid : ℕ → List Bool → Bool)
+    (tagFamily : List Bool → List Bool → List Bool) (n : ℕ) (sk : List Bool)
+    (request : Unit × List Bool) :
+    StateT (List (List Bool)) ProbComp (List Bool) :=
+  macChannelSigningOracleOn valid (fun request => tagFamily sk request.2) Prod.snd n request
+
+/-- Ordinary (fresh-message) adaptive chosen-message experiment on message domain `valid`: sample
+`sk ← BitString.sampleList n`, run `adversary n []` with `macSigningOracleOn`, and accept a valid
+message `msg` never queried to the tagging oracle together with `tag = tagFamily sk msg`. -/
+noncomputable def macEufCmaGameOn (valid : ℕ → List Bool → Bool)
+    (tagFamily : List Bool → List Bool → List Bool) (adversary : Forger) (n : ℕ) :
+    ProbComp Bool := do
+  let sk ← BitString.sampleList n
+  let out ← (OracleComp.interpret
+    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+      (macSigningOracleOn valid tagFamily n sk))
+    (adversary n [])).run []
+  let ((msg, tag), queried) := out
+  return valid n msg && !queried.contains msg && (tagFamily sk msg == tag)
+
+/-- **The log handler against a deterministic oracle is the signing oracle.** If the external
+oracle answers every request with the fixed word `oracle request`, of at most `outLen n` bits on
+`valid n`-admissible requests, then running a program through `macChannelLogHandlerOn` has the
+joint law of result and log of running it against `macChannelSigningOracleOn` with tag map
+`oracle`: truncation to `outLen n` bits changes nothing. -/
+theorem eval_run_macChannelLogHandlerOn {K L α : Type}
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} (record : K × List Bool → L) (n : ℕ)
+    (oracle : K × List Bool → List Bool)
+    (hlen : ∀ request, valid n request.2 = true → (oracle request).length ≤ outLen n)
+    (prog : WordOracleComp K α) (queried : List L) :
     ProbComp.eval (OracleComp.interpret
-      (OracleComp.sumHandler ProbComp.unifFin (fun request =>
-        pure (prfOracle family n sk request.2)))
+      (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (oracle request)))
       ((OracleComp.interpret
         (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (macLogHandler n))
-        prog).run [])) =
+          (macChannelLogHandlerOn valid outLen record n))
+        prog).run queried)) =
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        ((prfMAC family hpoly).signingOracle n sk)) prog).run []) := by
-  have hread := ProbOracleComp.runWith_readOnly
-    (fun request (_ : Unit) => PMF.pure (prfOracle family n sk request.2))
+        (macChannelSigningOracleOn valid oracle record n)) prog).run queried) := by
+  have hfst := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_readOnly
+    (fun request (_ : Unit) => PMF.pure (oracle request))
     ((OracleComp.interpret
       (OracleComp.sumHandler
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (macLogHandler n))
-      prog).run []) ()
-  have hfst := congrArg (PMF.map Prod.fst) hread
-  simp only [PMF.map_comp, Function.comp_def] at hfst
-  rw [show (fun x : (List Bool × List Bool) × List (List Bool) => x) = id from rfl,
-    PMF.map_id] at hfst
+        (macChannelLogHandlerOn valid outLen record n))
+      prog).run queried) ())
+  rw [PMF.map_comp] at hfst
+  erw [PMF.map_id] at hfst
+  simp only [PMF.pure_map] at hfst
   simp only [ProbOracleComp.eval_interpret, ProbComp.eval_pure]
-  rw [← OracleComp.evalWith_eq_interpret, ← hfst, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := fun q (state : List (List Bool) × Unit) =>
-      (ProbOracleComp.runWith
-        (fun request (u : Unit) => (PMF.pure (prfOracle family n sk request.2)).map (·, u))
-        ((macLogHandler n q).run state.1) state.2).map
-          (fun result => (result.1.1, result.1.2, result.2)))
-    (oracle' := fun q s => ProbComp.eval ((prfMAC family hpoly).signingOracle n sk q s))
-    (represent := Prod.fst)
-    (step := by
-      intro ⟨⟨⟩, msg⟩ ⟨queried, ⟨⟩⟩
+  rw [← OracleComp.evalWith_eq_interpret, ← hfst, ProbOracleComp.eval_run_interpret_eq_runWith]
+  refine (congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_run_interpret_map
+    (macChannelLogHandlerOn valid outLen record n)
+    (fun request (u : Unit) => PMF.pure (oracle request, u))
+    (fun q s => ProbComp.eval (macChannelSigningOracleOn valid oracle record n q s))
+    (fun s => s) (fun _ => ()) (fun request queried' => by
       rw [ProbOracleComp.runWith_eq_run_interpret]
-      change PMF.map (fun (a, s') => (a, s'.1))
-          (((OracleComp.interpret
-            (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-              (fun request (u : Unit) => (PMF.pure (prfOracle family n sk request.2)).map (·, u)))
-            (macLogHandler n ((), msg) queried)).run ()).map
-              (fun result => (result.1.1, result.1.2, result.2))) =
-        ProbComp.eval ((prfMAC family hpoly).signingOracle n sk ((), msg) queried)
-      by_cases hmsg : msg.length = n
-      · have hlen_eq : (family sk msg).length = n := by
-          rw [← hsk]
-          exact hlen sk msg (hmsg.trans hsk.symm)
-        simp only [macLogHandler, hmsg, beq_self_eq_true, ↓reduceIte, Functor.map_map,
-          OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
-          PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def, PMF.pure_map]
-        dsimp only [StateT.run]
-        simp [MACScheme.signingOracle, SignatureScheme.signingOracleOn, prfMAC, hmsg, hsk,
-          prfOracle, List.take_of_length_le hlen_eq.le]
-      · simp [macLogHandler, MACScheme.signingOracle, SignatureScheme.signingOracleOn, prfMAC,
-          hmsg])
-    prog ([], ())
-  simpa only [PMF.map_comp, Function.comp_def] using hsim
+      unfold macChannelSigningOracleOn macChannelLogHandlerOn
+      dsimp only [StateT.run]
+      by_cases hv : valid n request.2 = true
+      · simp only [hv, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
+          ProbOracleComp.interpret_query]
+        dsimp only [Functor.map, StateT.map]
+        simp only [List.take_of_length_le (hlen request hv), ProbComp.eval_pure, pmf_norm]
+      · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte,
+          OracleComp.interpret_pure, ProbComp.eval_pure]
+        dsimp only [Pure.pure, StateT.pure]
+        simp only [PMF.pure_map])
+    prog queried)).trans ?_
+  rw [PMF.map_comp]
+  exact (congrArg (PMF.map · _) (funext fun _ => rfl : _ = id)).trans (PMF.map_id _)
 
-/-- Running `macToPrfDistinguisher adversary` in `prfRealGame id family` produces the exact same
-Boolean distribution as the EUF-CMA experiment for `prfMAC family`. -/
+/-- Against a deterministic guarded reply function, the MAC-to-PRF distinguisher accepts
+exactly when the forger run with the corresponding signing oracle returns a valid fresh
+message with the correct tag. The reply length bound makes truncation immaterial. -/
+theorem eval_run_macToPrfOnDistinguisher
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    (adversary : Forger) (n : ℕ) (tag : List Bool → List Bool)
+    (hLength : ∀ msg, valid n msg = true → (tag msg).length ≤ outLen n) :
+    ProbComp.eval ((macToPrfOnDistinguisher valid outLen adversary n []).run
+      (fun req => pure (if valid n req.2 then tag req.2 else []))) =
+      (ProbComp.eval (((adversary n []).runState
+        (macChannelSigningOracleOn valid (fun req => tag req.2) Prod.snd n)).run [])).map
+        (fun ((msg, reply), log) => valid n msg && !log.contains msg && (tag msg == reply)) := by
+  simp only [macToPrfOnDistinguisher, ProbOracleComp.run_bind, ProbComp.eval_bind]
+  let oracle (req : Unit × List Bool) := if valid n req.2 then tag req.2 else []
+  have hOracleLength (req : Unit × List Bool) (hv : valid n req.2 = true) :
+      (oracle req).length ≤ outLen n := by
+    simpa only [oracle, hv, ↓reduceIte] using hLength req.2 hv
+  have hSigning : macChannelSigningOracleOn valid oracle Prod.snd n =
+      macChannelSigningOracleOn valid (fun req : Unit × List Bool => tag req.2) Prod.snd n := by
+    funext req log
+    by_cases hv : valid n req.2 = true <;> simp [macChannelSigningOracleOn, oracle, hv]
+  have hRun := eval_run_macChannelLogHandlerOn Prod.snd n oracle hOracleLength (adversary n []) []
+  change ProbComp.eval ((OracleComp.interpret
+    (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (macLogHandlerOn valid outLen n)) (adversary n []) |>.run []).run
+      (fun req => pure (oracle req))) = _ at hRun
+  rw [hSigning] at hRun
+  rw [hRun, ← PMF.bind_pure_comp]
+  congr 1
+  funext out
+  obtain ⟨⟨msg, reply⟩, log⟩ := out
+  by_cases h : (valid n msg && !log.contains msg) = true
+  · obtain ⟨hv, hf⟩ := Bool.and_eq_true_iff.mp h
+    simp only [↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
+      hv, List.take_of_length_le (hLength msg hv), ProbComp.eval_pure, hf, Bool.true_and,
+      Function.comp_apply]
+  · simp only [Function.comp_apply, Bool.eq_false_iff.mpr h, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.run_pure, ProbComp.eval_pure, Bool.false_and]
+
+/-- Against `prfRealGameOn valid tagFamily`, `macToPrfOnDistinguisher valid outLen adversary`
+has the exact output law of `macEufCmaGameOn valid tagFamily adversary`. -/
+theorem eval_prfRealGameOn_macToPrfOnDistinguisher
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {tagFamily : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query : List Bool, valid key.length query = true →
+      (tagFamily key query).length = outLen key.length)
+    (adversary : Forger) (n : ℕ) :
+    ProbComp.eval
+      (prfRealGameOn valid tagFamily (macToPrfOnDistinguisher valid outLen adversary) n) =
+      ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n) := by
+  simp only [prfRealGameOn, macEufCmaGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
+  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
+  have hskLen := BitString.length_of_mem_support_uniformList hsk
+  have hLength (msg : List Bool) (hv : valid n msg = true) :
+      (tagFamily sk msg).length ≤ outLen n := by
+    rw [← hskLen] at hv ⊢
+    exact (hlen sk msg hv).le
+  unfold macSigningOracleOn
+  simpa only [prfOracleOn, ProbComp.eval_pure, ← PMF.bind_pure_comp, ProbOracleComp.runState,
+    Function.comp_def] using
+    eval_run_macToPrfOnDistinguisher adversary n (tagFamily sk) hLength
+
+private theorem eval_macEufCmaGameOn_length_eq
+    {inLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (adversary : Forger) (n : ℕ) :
+    ProbComp.eval (macEufCmaGameOn (fun m msg => msg.length == inLen m) family adversary n) =
+      ProbComp.eval ((prfMACOver inLen hinLen family hpoly).eufCmaGame adversary n) := by
+  simp only [macEufCmaGameOn, MACScheme.eufCmaGame, ProbComp.eval_bind, prfMACOver]
+  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
+  have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList
+    (by rwa [BitString.eval_sampleList] at hsk)
+  have horacle : macSigningOracleOn (fun m msg => msg.length == inLen m) family n sk =
+      (prfMACOver inLen hinLen family hpoly).signingOracle n sk := by
+    funext request queried
+    simp only [macSigningOracleOn, macChannelSigningOracleOn, MACScheme.signingOracle,
+      SignatureScheme.signingOracleOn, prfMACOver, prfOracle, hskLen, pure_bind, beq_iff_eq]
+    split <;> rfl
+  rw [horacle]
+  refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
+  by_cases hmsg : out.1.1.length == inLen n <;> simp [hskLen, hmsg]
+
+/-- The PRF reduction and the EUF-CMA game for the scheduled MAC have the same real-game law
+when the external PRF replies have width `outLen n`. -/
+theorem eval_prfRealGame_macToPrfOnDistinguisher_over
+    {inLen outLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = inLen key.length →
+      (family key query).length = outLen key.length)
+    (adversary : Forger) (n : ℕ) :
+    ProbComp.eval (prfRealGame inLen family
+      (macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary) n) =
+      ProbComp.eval ((prfMACOver inLen hinLen family hpoly).eufCmaGame adversary n) := by
+  rw [← eval_prfRealGameOn_length_eq,
+    eval_prfRealGameOn_macToPrfOnDistinguisher
+      (fun key query h => hlen key query (beq_iff_eq.mp h)),
+    eval_macEufCmaGameOn_length_eq hinLen hpoly]
+
+/-- Running `macToPrfDistinguisher adversary` in `prfRealGame id family` has the EUF-CMA law
+for the length-preserving `prfMAC family`. -/
 theorem eval_prfRealGame_macToPrfDistinguisher
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (adversary : Forger) (n : ℕ) :
     ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n) =
-      ProbComp.eval ((prfMAC family hpoly).eufCmaGame adversary n) := by
-  simp only [prfRealGame, id_eq, ProbOracleComp.run, MACScheme.eufCmaGame, macToPrfDistinguisher,
-    OracleComp.interpret_bind, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  have hsk' : sk ∈ (ProbComp.eval (BitString.sampleList n)).support := hsk
-  rw [BitString.eval_sampleList] at hsk'
-  have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk'
-  rw [run_macLogHandler_eq_signingOracle hpoly hlen n sk hskLen (adversary n [])]
-  refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
-  dsimp only [prfMAC]
-  by_cases hcond : ((out.1.1.length == n) && !out.2.contains out.1.1) = true
-  · simp only [hcond, ↓reduceIte, Bool.true_and]
-    have hmsgLen : out.1.1.length = n := by
-      simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-      exact hcond.1
-    have hfamLen : (family sk out.1.1).length = n := by
-      rw [← hskLen]
-      exact hlen sk out.1.1 (hmsgLen.trans hskLen.symm)
-    simp only [Functor.map_map, OracleComp.interpret_map,
-      ProbOracleComp.interpret_query, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
-      prfOracle, hmsgLen, ↓reduceIte, List.take_of_length_le hfamLen.le, hskLen, beq_self_eq_true,
-      Bool.true_and]
-  · have hcondF : ((out.1.1.length == n) && !out.2.contains out.1.1) = false :=
-      Bool.eq_false_iff.mpr hcond
-    simp only [hcondF, Bool.false_eq_true, ↓reduceIte, Bool.false_and,
-      OracleComp.interpret_pure, ProbComp.eval_pure]
+      ProbComp.eval ((prfMAC family hpoly).eufCmaGame adversary n) :=
+  eval_prfRealGame_macToPrfOnDistinguisher_over (outLen := id)
+    ComputableInPolyTime.id' hpoly hlen adversary n
 
-/-- In the ideal random-function game, `macToPrfDistinguisher adversary` succeeds with probability
-at most `1 / 2 ^ n`: any unqueried `n`-bit forgery message misses the lazy random-oracle cache and
-draws a fresh uniform `n`-bit tag, matching the forger's candidate tag with probability at most
-`1 / 2 ^ n`. -/
-theorem succProbability_prfIdealGame_macToPrfDistinguisher_le (adversary : Forger) (n : ℕ) :
-    Game.succProbability (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n)) ≤
-      (1 : ℝ≥0) / 2 ^ n := by
-  classical
-  simp only [prfIdealGame_eq_lazy, id_eq]
-  let combinedOracle : Unit × List Bool →
-      StateT (List (List Bool) × RandomOracle.Cache (fun _ : BitString n => BitString n))
-        PMF (List Bool) :=
-    fun q state =>
+private noncomputable def prfIdealLogOracleOn
+    (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ) (n : ℕ) (q : Unit × List Bool) :
+    StateT (List (List Bool) × List (List Bool × List Bool)) PMF (List Bool) :=
+  fun state =>
+    ((OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
+        (fun request s => (cachedRandomFunctionOracle (valid n) (outLen n) request.2 s).eval))
+      ((macLogHandlerOn valid outLen n q).run state.1)).run state.2).map
+        (fun result => (result.1.1, result.1.2, result.2))
+
+private theorem prfIdealLogOracleOn_inv (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
+    (adversary : Forger) (n : ℕ) {result : List Bool × List Bool}
+    {state : List (List Bool) × List (List Bool × List Bool)}
+    (hmem : (result, state) ∈ ((OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
+        (prfIdealLogOracleOn valid outLen n))
+      (adversary n [])).run ([], [])).support) :
+    ∀ entry ∈ state.2, entry.1 ∈ state.1 := by
+  rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
+  refine ProbOracleComp.runWith_invariant (prfIdealLogOracleOn valid outLen n)
+    (fun s => ∀ entry ∈ s.2, entry.1 ∈ s.1)
+    ?_ (adversary n []) ([], []) (by simp) result state hmem
+  intro ⟨⟨⟩, msg⟩ ⟨queried, cache⟩ hstate _ ⟨queried', cache'⟩ hstep
+  dsimp only [prfIdealLogOracleOn, macLogHandlerOn, macChannelLogHandlerOn, StateT.run] at hstep
+  by_cases hv : valid n msg = true
+  · simp only [hv, ↓reduceIte, Functor.map_map, OracleComp.interpret_map,
+      ProbOracleComp.interpret_query] at hstep
+    dsimp only [Functor.map, StateT.map, StateT.run] at hstep
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_map_iff,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
+    obtain ⟨_, ⟨⟨v, nextCache⟩, hans, rfl⟩, hpair⟩ := hstep
+    rcases Prod.mk.inj hpair with ⟨-, rfl, rfl⟩
+    have htail : ∀ e ∈ cache, e.1 ∈ msg :: queried :=
+      fun e he => List.mem_cons_of_mem _ (hstate e he)
+    rcases cachedSamplerOracle_cache_of_mem_support hans with hnext | ⟨-, -, hnext⟩ <;>
+      dsimp only at hnext ⊢ <;> rw [hnext]
+    · exact htail
+    · exact List.forall_mem_cons.mpr ⟨List.mem_cons_self, htail⟩
+  · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte,
+      OracleComp.interpret_pure] at hstep
+    dsimp only [Pure.pure, StateT.pure] at hstep
+    simp only [PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+    rcases hstep with ⟨-, rfl, rfl⟩
+    exact hstate
+
+/-- In the domain-restricted ideal game, the final tag guess succeeds with probability at
+most `1 / 2 ^ outLen n`. The fresh candidate message misses the reply cache. -/
+theorem succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
+    (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
+    Game.succProbability (ProbComp.eval (prfIdealGameOn valid outLen
+      (macToPrfOnDistinguisher valid outLen adversary) n)) ≤
+      (1 : ℝ≥0) / 2 ^ outLen n := by
+  let post : (List Bool × List Bool) × List (List Bool) × List (List Bool × List Bool) →
+      PMF Bool := fun ⟨(msg, tag), queried, cache⟩ =>
+    if valid n msg && !queried.contains msg then
       ((OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-          (fun request => lazyRandomFunctionOracle n n request.2))
-        ((macLogHandler n q).run state.1)).run state.2).map
-          (fun result => (result.1.1, result.1.2, result.2))
-  let phase1 := ((OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) combinedOracle)
-    (adversary n [])).run ([], fun _ => none))
-  let phase2 : ((List Bool × List Bool) × List (List Bool) ×
-      RandomOracle.Cache (fun _ : BitString n => BitString n)) → PMF Bool :=
-    fun ⟨out, queried, cache⟩ =>
-      if (out.1.length == n) && !queried.contains out.1 then
-        ((OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-            (fun request => lazyRandomFunctionOracle n n request.2))
-          ((· == out.2) <$> (List.take n <$> ProbOracleComp.query ((), out.1)))).run cache).map
-            Prod.fst
-      else
-        PMF.pure false
-  have hgame : ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-        (fun request => lazyRandomFunctionOracle n n request.2))
-      (macToPrfDistinguisher adversary n [])).run (fun _ => none)).map Prod.fst =
-      phase1.bind phase2 := by
-    dsimp only [macToPrfDistinguisher, phase1, phase2, combinedOracle]
-    simp only [OracleComp.interpret_bind, StateT.run_bind, PMF.monad_bind_eq_bind, PMF.map_bind,
-      ProbOracleComp.run_interpret_run_interpret, PMF.bind_map, Function.comp_def]
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨out, queried, cache⟩ _ => ?_
-    by_cases hcond : ((out.1.length == n) && !queried.contains out.1) = true
+          (fun request s => (cachedRandomFunctionOracle (valid n) (outLen n) request.2 s).eval))
+        ((· == tag) <$> (List.take (outLen n) <$> ProbOracleComp.query ((), msg)))).run cache).map
+        Prod.fst
+    else
+      PMF.pure false
+  have heval : ProbComp.eval
+        (prfIdealGameOn valid outLen (macToPrfOnDistinguisher valid outLen adversary) n) =
+      ((OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
+          (prfIdealLogOracleOn valid outLen n))
+        (adversary n [])).run ([], [])).bind post := by
+    rw [prfIdealGameOn, ProbComp.eval_map, ProbOracleComp.eval_run_interpret]
+    dsimp only [macToPrfOnDistinguisher, prfIdealLogOracleOn]
+    simp only [OracleComp.interpret_bind, StateT.run_bind,
+      ProbOracleComp.run_interpret_run_interpret, pmf_norm]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), queried, cache⟩ _ => ?_
+    dsimp only [post]
+    by_cases hcond : (valid n msg && !queried.contains msg) = true
     · simp only [hcond, ↓reduceIte]
-    · have hcondF : ((out.1.length == n) && !queried.contains out.1) = false :=
-        Bool.eq_false_iff.mpr hcond
-      simp only [hcondF, Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure,
-        StateT.run_pure, PMF.monad_pure_eq_pure, PMF.pure_map]
-  have hinv : ∀ result state,
-      (result, state) ∈ phase1.support →
-      ∀ x : BitString n, state.2 x ≠ none → List.ofFn x ∈ state.1 := by
-    intro result state hmem
-    dsimp only [phase1] at hmem
-    rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-    refine ProbOracleComp.runWith_invariant combinedOracle
-      (fun s => ∀ x : BitString n, s.2 x ≠ none → List.ofFn x ∈ s.1)
-      ?_ (adversary n []) ([], fun _ => none) (by simp) result state hmem
-    intro ⟨⟨⟩, msg⟩ ⟨queried, cache⟩ hstate val ⟨queried', cache'⟩ hstep
-    dsimp only [combinedOracle] at hstep
-    rw [show (macLogHandler n ((), msg)).run queried = macLogHandler n ((), msg) queried from rfl]
-      at hstep
-    by_cases hmsg : msg.length = n
-    · simp only [macLogHandler, hmsg, beq_self_eq_true, ↓reduceIte, Functor.map_map,
-        OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
-        PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hstep
-      obtain ⟨⟨rawTag, nextCache'⟩, hlazy, hpair⟩ := hstep
-      cases hpair
-      obtain ⟨⟨rawAns, nextCache⟩, hlazy, hpair0⟩ := hlazy
-      cases hpair0
-      intro x hx
-      rw [List.mem_cons]
-      unfold lazyRandomFunctionOracle randomFunctionQuery at hlazy
-      simp only [hmsg, ↓reduceIte, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-        StateT.run_map, PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hlazy
-      obtain ⟨⟨v, nextCache₂⟩, hans, hpair2⟩ := hlazy
-      cases hpair2
-      dsimp only [StateT.run] at hans
-      cases hcache : cache (BitString.ofList n msg) with
-      | some v0 =>
-        rw [RandomOracle.answer_of_some _ _ _ _ hcache] at hans
-        simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hans
-        rcases hans with ⟨_, rfl⟩
-        exact Or.inr (hstate x hx)
-      | none =>
-        rw [RandomOracle.answer_of_none _ _ _ hcache] at hans
-        simp only [PMF.mem_support_map_iff] at hans
-        obtain ⟨v1, _, hupd⟩ := hans
-        have hnc : nextCache₂ = Function.update cache (BitString.ofList n msg) (some v1) :=
-          (Prod.mk.inj hupd).2.symm
-        subst hnc
-        by_cases heq : x = BitString.ofList n msg
-        · subst heq
-          exact Or.inl (BitString.ofFn_ofList hmsg)
-        · dsimp only at hx
-          rw [Function.update_of_ne heq] at hx
-          exact Or.inr (hstate x hx)
-    · have hmsgF : (msg.length == n) = false := beq_eq_false_iff_ne.mpr hmsg
-      simp only [macLogHandler, hmsgF, Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure,
-        StateT.run_pure, PMF.monad_pure_eq_pure, PMF.pure_map, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hstep
-      obtain ⟨-, rfl, rfl⟩ := hstep
-      exact hstate
-  have hstep_bound : ∀ item ∈ phase1.support,
-      phase2 item true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-    rintro ⟨⟨msg, tag⟩, queried, cache⟩ hmem
-    have hcache_inv := hinv (msg, tag) (queried, cache) hmem
-    dsimp only [phase2]
-    by_cases hcond : ((msg.length == n) && !queried.contains msg) = true
+    · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte,
+        OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure, PMF.pure_map]
+  have hpostLe : ∀ {out : List Bool × List Bool} {queried : List (List Bool)}
+      {cache : List (List Bool × List Bool)},
+      (∀ entry ∈ cache, entry.1 ∈ queried) →
+      post (out, queried, cache) true ≤ (1 : ℝ≥0∞) / 2 ^ outLen n := by
+    rintro ⟨msg, tag⟩ queried cache hinv
+    dsimp only [post]
+    by_cases hcond : (valid n msg && !queried.contains msg) = true
     · simp only [hcond, ↓reduceIte]
-      simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hcond
-      rcases hcond with ⟨hmsgLen, hnotContains⟩
-      have hnotMem : msg ∉ queried := by
-        intro hmem_q
-        have htrue := List.contains_iff_mem.mpr hmem_q
-        rw [hnotContains] at htrue
-        contradiction
-      have hnone : cache (BitString.ofList n msg) = none := by
-        by_contra hsome
-        exact hnotMem (BitString.ofFn_ofList hmsgLen ▸ hcache_inv _ hsome)
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcond
+      have hmiss : cache.lookup msg = none := by
+        refine List.lookup_eq_none_iff.mpr fun e he => bne_iff_ne.mpr fun heq => ?_
+        have hmemQ : msg ∈ queried := heq.symm ▸ hinv e he
+        exact Bool.false_ne_true (hcond.2.symm.trans (List.contains_iff_mem.mpr hmemQ))
       simp only [Functor.map_map, OracleComp.interpret_map, StateT.run_map,
         ProbOracleComp.interpret_query, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def]
-      unfold lazyRandomFunctionOracle randomFunctionQuery
-      simp only [hmsgLen, ↓reduceIte, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-        StateT.run_map, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def]
+      unfold cachedRandomFunctionOracle cachedSamplerOracle
+      simp only [hcond.1, ↓reduceIte, ProbComp.eval_memoize, BitString.eval_sampleList]
       dsimp only [StateT.run]
-      rw [RandomOracle.answer_of_none _ _ _ hnone]
-      simp only [PMF.map_comp, Function.comp_def]
-      have htake : (fun x : BitString n => ((List.ofFn x).take n == tag)) =
-          (fun x : BitString n => (List.ofFn x == tag)) := by
-        funext x
-        simp [List.take_of_length_le (List.length_ofFn (f := x)).le]
-      rw [htake, ← PMF.bind_pure_comp]
+      rw [memoize, hmiss, BitString.uniformList]
+      simp only [← PMF.bind_pure_comp, pmf_norm, List.length_ofFn, le_refl, List.take_of_length_le]
       refine (PMF.uniformOfFintype_bind_pure_apply_true_le (E := fun x => List.ofFn x == tag)
         fun a ha b hb => List.ofFn_injective
           ((beq_iff_eq.mp ha).trans (beq_iff_eq.mp hb).symm)).trans_eq ?_
       simp
-    · have hcondF : ((msg.length == n) && !queried.contains msg) = false :=
-        Bool.eq_false_iff.mpr hcond
-      simp only [hcondF, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply, reduceCtorEq,
-        zero_le]
-  have htotal : (phase1.bind phase2) true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-    rw [PMF.bind_apply]
-    refine (tsum_le_tsum fun a => ?_).trans
-      (PMF.tsum_mul_le_of_forall_le phase1 fun _ => le_rfl)
-    by_cases ha : a ∈ phase1.support
-    · exact mul_le_mul_right (hstep_bound a ha) _
-    · simp [(phase1.apply_eq_zero_iff a).mpr ha]
-  rw [hgame, Game.succProbability]
-  have hne_top : (1 : ℝ≥0∞) / 2 ^ n ≠ ⊤ :=
-    ENNReal.div_ne_top ENNReal.one_ne_top (by positivity)
-  have hmono := ENNReal.toNNReal_mono hne_top htotal
-  have hrhs : ((1 : ℝ≥0∞) / 2 ^ n).toNNReal = (1 : ℝ≥0) / 2 ^ n := by
-    rw [ENNReal.toNNReal_div, ENNReal.toNNReal_one, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
-  rwa [hrhs] at hmono
+    · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply,
+        reduceCtorEq, zero_le]
+  ennreal_to_nnreal [heval, Game.succProbability] using
+    PMF.bind_apply_le_on_support (f := post) _ fun _ hmem =>
+      hpostLe (prfIdealLogOracleOn_inv valid outLen adversary n hmem)
 
-private theorem unique_tag_prfMAC
+/-- The ideal-game tag guessing bound for length-preserving word PRFs. -/
+theorem succProbability_prfIdealGame_macToPrfDistinguisher_le (adversary : Forger) (n : ℕ) :
+    Game.succProbability (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n)) ≤
+      (1 : ℝ≥0) / 2 ^ n := by
+  rw [← eval_prfIdealGameOn_length_eq]
+  exact succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
+    (fun m msg => msg.length == m) id adversary n
+
+private theorem unique_tag_prfMACOver
     {family : List Bool → List Bool → List Bool}
+    {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary)
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
-    ∀ n sk, sk ∈ (ProbComp.eval ((prfMAC family hpoly).keyGen n)).support →
-      ∀ msg, msg.length = n → ∀ tag tag',
-      (prfMAC family hpoly).verify sk msg tag = true →
-      tag' ∈ (ProbComp.eval ((prfMAC family hpoly).sign sk msg)).support →
+      (encProd encBits encBits) encBits) :
+    ∀ n sk, sk ∈ (ProbComp.eval ((prfMACOver inLen hinLen family hpoly).keyGen n)).support →
+      ∀ msg, msg.length = inLen n → ∀ tag tag',
+      (prfMACOver inLen hinLen family hpoly).verify sk msg tag = true →
+      tag' ∈ (ProbComp.eval ((prfMACOver inLen hinLen family hpoly).sign sk msg)).support →
       tag' = tag := by
   intro n sk hsk msg hmsg tag tag' hver htag'
-  dsimp [prfMAC] at hsk hver htag'
+  dsimp [prfMACOver] at hsk hver htag'
   rw [BitString.eval_sampleList] at hsk
   have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
   simp only [Bool.and_eq_true, beq_iff_eq] at hver
@@ -1658,21 +1801,22 @@ distribution. -/
 theorem eval_sufCmaGame_prfMAC
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (adversary : Forger) (n : ℕ) :
     ProbComp.eval ((prfMAC family hpoly).sufCmaGame adversary n) =
       ProbComp.eval ((prfMAC family hpoly).eufCmaGame adversary n) :=
   (prfMAC family hpoly).eval_sufCmaGame_eq_eufCmaGame_of_unique_tag
-    (unique_tag_prfMAC hpoly) adversary n
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly) adversary n
 
 /-- For `prfMAC`, strong unforgeability (`SUFCMA`) and fresh-message unforgeability (`EUFCMA`)
 coincide. -/
 theorem sufCma_prfMAC_iff_eufCma
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     (prfMAC family hpoly).SUFCMA ↔ (prfMAC family hpoly).EUFCMA :=
-  (prfMAC family hpoly).sufCma_iff_eufCma_of_unique_tag (unique_tag_prfMAC hpoly)
+  (prfMAC family hpoly).sufCma_iff_eufCma_of_unique_tag
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly)
 
 /-- Because `prfMAC` is deterministic with a unique valid tag per `(sk, msg)`, its strong
 one-time fresh-pair `sufOneTimeGame` distribution is identical to its one-time fresh-message
@@ -1680,34 +1824,78 @@ one-time fresh-pair `sufOneTimeGame` distribution is identical to its one-time f
 theorem eval_sufOneTimeGame_prfMAC
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (adversary : Forger) (n : ℕ) :
     ProbComp.eval ((prfMAC family hpoly).sufOneTimeGame adversary n) =
       ProbComp.eval ((prfMAC family hpoly).eufOneTimeGame adversary n) :=
   (prfMAC family hpoly).eval_sufOneTimeGame_eq_eufOneTimeGame_of_unique_tag
-    (unique_tag_prfMAC hpoly) adversary n
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly) adversary n
 
 /-- For `prfMAC`, strong one-time unforgeability (`OneTimeSUFCMA`) and fresh-message one-time
 unforgeability (`OneTimeEUFCMA`) coincide. -/
 theorem oneTimeSUFCMA_prfMAC_iff_oneTimeEUFCMA
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     (prfMAC family hpoly).OneTimeSUFCMA ↔ (prfMAC family hpoly).OneTimeEUFCMA :=
-  (prfMAC family hpoly).oneTimeSUFCMA_iff_oneTimeEUFCMA_of_unique_tag (unique_tag_prfMAC hpoly)
+  (prfMAC family hpoly).oneTimeSUFCMA_iff_oneTimeEUFCMA_of_unique_tag
+    (unique_tag_prfMACOver (inLen := id) ComputableInPolyTime.id' hpoly)
 
 /-- Running `macToPrfDistinguisher adversary` in `prfRealGame id family` produces the exact same
 Boolean distribution as the strong SUF-CMA experiment for `prfMAC family`. -/
 theorem eval_prfRealGame_macToPrfDistinguisher_eq_sufCmaGame
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (adversary : Forger) (n : ℕ) :
     ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n) =
       ProbComp.eval ((prfMAC family hpoly).sufCmaGame adversary n) := by
   rw [eval_sufCmaGame_prfMAC hpoly adversary n]
   exact eval_prfRealGame_macToPrfDistinguisher hpoly hlen adversary n
+
+/-- For a deterministic tag family on `valid n`, fresh-message forgery success is at most
+the reduction's PRF advantage plus the reciprocal of the tag-space size. -/
+theorem succProbability_macEufCmaGameOn_le
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {tagFamily : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query : List Bool, valid key.length query = true →
+      (tagFamily key query).length = outLen key.length)
+    (adversary : Forger) (n : ℕ) :
+    let reduction := macToPrfOnDistinguisher valid outLen adversary
+    Game.succProbability (ProbComp.eval (macEufCmaGameOn valid tagFamily adversary n)) ≤
+      Game.advantage (ProbComp.eval (prfRealGameOn valid tagFamily reduction n))
+        (ProbComp.eval (prfIdealGameOn valid outLen reduction n)) + (1 : ℝ≥0) / 2 ^ outLen n := by
+  intro reduction
+  rw [← eval_prfRealGameOn_macToPrfOnDistinguisher hlen adversary n, ← Game.advantage_pure_false]
+  refine (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl ?_)
+  simpa only [Game.advantage_pure_false] using
+    succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le valid outLen adversary n
+
+/-- Scheduled word-model step of [BonehShoup2023], v0.6, Theorem 6.2, printed p. 224.
+The fresh-pair forgery probability is bounded by the PRF advantage plus the reciprocal
+of the tag-space size. The reduction's query count is certified by
+`isQueryBounded_macToPrfOnDistinguisher`. -/
+theorem succProbability_sufCmaGame_prfMACOver_le
+    {inLen outLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = inLen key.length →
+      (family key query).length = outLen key.length)
+    (adversary : Forger) (n : ℕ) :
+    let reduction := macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary
+    Game.succProbability
+        (ProbComp.eval ((prfMACOver inLen hinLen family hpoly).sufCmaGame adversary n)) ≤
+      Game.advantage (ProbComp.eval (prfRealGame inLen family reduction n))
+        (ProbComp.eval (prfIdealGame inLen outLen reduction n)) + (1 : ℝ≥0) / 2 ^ outLen n := by
+  intro reduction
+  rw [(prfMACOver inLen hinLen family hpoly).eval_sufCmaGame_eq_eufCmaGame_of_unique_tag
+      (unique_tag_prfMACOver hinLen hpoly) adversary n,
+    ← eval_macEufCmaGameOn_length_eq hinLen hpoly,
+    ← eval_prfRealGameOn_length_eq, ← eval_prfIdealGameOn_length_eq]
+  exact succProbability_macEufCmaGameOn_le
+    (fun key query h => hlen key query (beq_iff_eq.mp h)) adversary n
 
 /-- Step of `succProbability_sufCmaGame_prfMAC_le`, the bound of
 [Boneh and Shoup, Theorem 6.2][BonehShoup2023], not the cited result: its fresh-message form. For
@@ -1717,7 +1905,7 @@ probability against `prfMAC family` is at most the PRF distinguishing advantage 
 theorem succProbability_eufCmaGame_prfMAC_le
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (adversary : Forger) (n : ℕ) :
     Game.succProbability (ProbComp.eval ((prfMAC family hpoly).eufCmaGame adversary n)) ≤
@@ -1725,14 +1913,9 @@ theorem succProbability_eufCmaGame_prfMAC_le
         (ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n))
         (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n)) +
       (1 : ℝ≥0) / 2 ^ n := by
-  rw [← eval_prfRealGame_macToPrfDistinguisher hpoly hlen adversary n]
-  have htri := Game.advantage_triangle
-    (ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n))
-    (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n))
-    (PMF.pure false)
-  simp only [Game.advantage_pure_false] at htri
-  exact htri.trans (add_le_add_right
-    (succProbability_prfIdealGame_macToPrfDistinguisher_le adversary n) _)
+  rw [← eval_sufCmaGame_prfMAC hpoly adversary n]
+  exact succProbability_sufCmaGame_prfMACOver_le (outLen := id)
+    ComputableInPolyTime.id' hpoly hlen adversary n
 
 /-- **Quantitative PRF-to-SUF-CMA forgery bound** [Boneh and Shoup, Theorem 6.2][BonehShoup2023]:
 for every adaptive MAC forger `adversary` and every security parameter `n`, the strong SUF-CMA
@@ -1741,16 +1924,36 @@ forgery probability against `prfMAC family` is at most the PRF distinguishing ad
 theorem succProbability_sufCmaGame_prfMAC_le
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (adversary : Forger) (n : ℕ) :
     Game.succProbability (ProbComp.eval ((prfMAC family hpoly).sufCmaGame adversary n)) ≤
       Game.advantage
         (ProbComp.eval (prfRealGame id family (macToPrfDistinguisher adversary) n))
         (ProbComp.eval (prfIdealGame id id (macToPrfDistinguisher adversary) n)) +
-      (1 : ℝ≥0) / 2 ^ n := by
-  rw [eval_sufCmaGame_prfMAC hpoly adversary n]
-  exact succProbability_eufCmaGame_prfMAC_le hpoly hlen adversary n
+      (1 : ℝ≥0) / 2 ^ n :=
+  succProbability_sufCmaGame_prfMACOver_le (outLen := id)
+    ComputableInPolyTime.id' hpoly hlen adversary n
+
+/-- Scheduled word-model step of the PRF-to-MAC implication in [BonehShoup2023], v0.6,
+Theorem 6.2, printed p. 224. Uniform keys have width `n`, messages and tags have widths
+`inLen n` and `outLen n`, and the reciprocal of the tag-space size is negligible.
+Deterministic tagging equates the fresh-pair and fresh-message games. -/
+theorem PseudorandomFunctionOver.sufCma_prfMACOver
+    {inLen outLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
+    (hprf : PseudorandomFunctionOver inLen outLen family)
+    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
+    (htag : Negligible (fun n => (1 : ℝ≥0) / 2 ^ outLen n)) :
+    (prfMACOver inLen hinLen family hprf.polyTime).SUFCMA := by
+  apply MACScheme.SUFCMA.of_negligible
+  intro adversary hadversary
+  let reduction := macToPrfOnDistinguisher (fun m msg => msg.length == inLen m) outLen adversary
+  have hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length == inLen p.1)
+      (encProd encUnary encBits) encBool := by realize_ppt
+  have hdist := hprf.secure reduction
+    (isOraclePPT_macToPrfOnDistinguisher hvalid (hprf.outLen_polyTime hinLen) hadversary)
+  exact negligible_of_le (hdist.add htag) fun n =>
+    succProbability_sufCmaGame_prfMACOver_le hinLen hprf.polyTime hprf.length_eq adversary n
 
 /-- Step of `PseudorandomFunction.sufCma_prfMAC` ([Boneh and Shoup, Theorem 6.2][BonehShoup2023]),
 not the cited result: every uniform `PseudorandomFunction` yields an `EUFCMA`-secure `MACScheme`,
@@ -1758,12 +1961,8 @@ the fresh-message form of the theorem's conclusion. -/
 theorem PseudorandomFunction.eufCma_prfMAC
     {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family) :
-    (prfMAC family hprf.polyTime).EUFCMA := by
-  apply MACScheme.EUFCMA.of_negligible
-  intro adversary hadversary
-  have hdist := hprf.secure (macToPrfDistinguisher adversary)
-    (isOraclePPT_macToPrfDistinguisher hadversary)
-  negligible using succProbability_eufCmaGame_prfMAC_le hprf.polyTime hprf.length_eq adversary
+    (prfMAC family hprf.polyTime).EUFCMA :=
+  (hprf.sufCma_prfMACOver ComputableInPolyTime.id' (by negligible)).eufCma
 
 /-- **PRF-to-SUF-CMA security theorem** [Boneh and Shoup, Theorem 6.2][BonehShoup2023]:
 every uniform `PseudorandomFunction` yields a strongly unforgeable (`SUFCMA`) `MACScheme`. -/
@@ -1771,7 +1970,7 @@ theorem PseudorandomFunction.sufCma_prfMAC
     {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family) :
     (prfMAC family hprf.polyTime).SUFCMA :=
-  (sufCma_prfMAC_iff_eufCma hprf.polyTime).mpr hprf.eufCma_prfMAC
+  hprf.sufCma_prfMACOver ComputableInPolyTime.id' (by negligible)
 
 /-- Every uniform `PseudorandomFunction` also yields a `OneTimeEUFCMA`-secure `MACScheme`. -/
 theorem PseudorandomFunction.oneTimeEUFCMA_prfMAC
@@ -1794,11 +1993,11 @@ theorem PseudorandomFunction.oneTimeSUFCMA_prfMAC
 entry of the signing oracle's log: the message, the nonce and the tag as bit words. The pair
 `(msg, nonce)` is framed, and within it the message. -/
 abbrev encNonceTaggedMessage : (List Bool × List Bool) × List Bool ↪ List Bool :=
-  encPair (encPair encBits encBits) encBits
+  encProd (encProd encBits encBits) encBits
 
 /-- An adaptive nonce-based MAC forger receives a unary security parameter and an auxiliary word,
 queries a nonce-respecting tagging oracle on encoded `(message, nonce)` pairs
-(`encPair encBits encBits (msg, nonce)`), and outputs a candidate `((message, nonce), tag)` triple
+(`encProd encBits encBits (msg, nonce)`), and outputs a candidate `((message, nonce), tag)` triple
 ([Boneh and Shoup, Section 7.5, Attack Game 7.4][BonehShoup2023]). -/
 abbrev NonceMACForger :=
   ℕ → List Bool → WordOracleComp Unit ((List Bool × List Bool) × List Bool)
@@ -1833,7 +2032,7 @@ structure NonceMACScheme where
   /-- Verification is computable in plain polynomial time on `(sk, msg, nonce, tag)`. -/
   verify_polyTime : ComputableInPolyTime
     (fun p : List Bool × List Bool × List Bool × List Bool => verify p.1 p.2.1 p.2.2.1 p.2.2.2)
-    (encPair encBits encBitsTriple) encBool
+    (encProd encBits encBitsTriple) encBool
   /-- Every tag produced by `sign` on a `msgLen n`-bit message and `nonceLen n`-bit nonce under a
   supported secret key at security parameter `n` is accepted by `verify`. -/
   verify_sign : ∀ n sk, sk ∈ (ProbComp.eval (keyGen n)).support →
@@ -1894,6 +2093,25 @@ theorem computableInPolyTime_verify_comp (M : NonceMACScheme)
       (fun a => M.verify (sk a) (msg a) (nonce a) (tag a)) encIn encBool :=
   M.verify_polyTime.comp (hsk.prod (hmsg.prod (hnonce.prod htag)))
 
+/-- Tags have polynomially bounded length: some plain polynomial-time `bound n ℓ` bounds every tag
+on an `ℓ`-bit message under a `M.nonceLen n`-bit nonce and a key sampled at parameter `n`. -/
+theorem exists_sign_length_bound (M : NonceMACScheme) :
+    ∃ bound : ℕ → ℕ → ℕ,
+      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
+      ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg nonce,
+        nonce.length = M.nonceLen n → ∀ tag ∈ (ProbComp.eval (M.sign sk msg nonce)).support,
+          tag.length ≤ bound n msg.length := by
+  obtain ⟨ck, dk, hlenk⟩ := M.keyGen_ppt.length_le
+  obtain ⟨cs, ds, hlens⟩ := M.sign_ppt.length_le
+  have := M.nonceLen_polyTime
+  refine ⟨fun n ℓ => cs * (2 * (ck * (n + 1) ^ dk) + 2 * ℓ + M.nonceLen n + 4) ^ ds,
+    by fun_prop, fun n sk hsk msg nonce hnonceLen tag htag => ?_⟩
+  have hkeyLen := hlenk n sk hsk
+  have htagLen := hlens (sk, msg, nonce) tag htag
+  simp only [encUnary_apply, List.length_replicate, length_encProd,
+    encBits_apply] at hkeyLen htagLen
+  exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
+
 /-- Stateful nonce-based MAC tagging oracle at parameter `n` that decodes `(msg, nonce)` from the
 framed query word `request.2`, tags `(msg, nonce)` under `sk` when `msg` has `M.msgLen n` bits and
 `nonce` has `M.nonceLen n` bits, and prepends the returned `((msg, nonce), tag)` triple to the
@@ -1904,8 +2122,8 @@ noncomputable def signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk : List Bo
     (request : Unit × List Bool) :
     StateT (List ((List Bool × List Bool) × List Bool)) ProbComp (List Bool) :=
   fun queriedTriples =>
-    let msg := unframe request.2
-    let nonce := dropFrame request.2
+    let msg := undelimit request.2
+    let nonce := dropDelimited request.2
     if (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) then do
       let tag ← M.sign sk msg nonce
       return (tag, ((msg, nonce), tag) :: queriedTriples)
@@ -1952,68 +2170,41 @@ the unary security parameter and secret key. -/
 @[program_certificate]
 theorem isPPTOn_run_signingPairOracle (M : NonceMACScheme) {adversary : NonceMACForger}
     (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
-    IsPPTOn (encPair encUnary encBits)
-      (encPair encNonceTaggedMessage (encList encNonceTaggedMessage))
+    IsPPTOn (encProd encUnary encBits)
+      (encProd encNonceTaggedMessage (encList encNonceTaggedMessage))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (M.signingPairOracle caller.1 caller.2)) (adversary caller.1 [])).run []) := by
   obtain ⟨c, d, hlen⟩ := M.sign_ppt.length_le
-  have hhandler : IsPPTOn
-      (encPair (encPair encUnary encBits)
-        (encPair (encPair (encFinite Unit) encBits)
-          (encList (encPair (encPair encBits encBits) encBits))))
-      (encPair encBits (encList (encPair (encPair encBits encBits) encBits)))
-      (fun pair : (ℕ × List Bool) ×
-          ((Unit × List Bool) × List ((List Bool × List Bool) × List Bool)) =>
-        M.signingPairOracle pair.1.1 pair.1.2 pair.2.1 pair.2.2) := by
-    unfold signingPairOracle
-    exact IsPPTOn.ite (by fun_prop)
-      ((M.isPPTOn_sign_comp (by fun_prop) (by fun_prop) (by fun_prop)).bind_with
-        (ComputableInPolyTime.isPPTOn (by fun_prop)))
-      (ComputableInPolyTime.isPPTOn (by fun_prop))
-  apply hadversary.run_interpret_preprocess
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (initial := fun _ => ([] : List ((List Bool × List Bool) × List Bool)))
-    (resources := fun caller query =>
-      2 * (c * (2 * caller.2.length + query.length + 3) ^ d) + 4 * query.length + 8)
-    (by fun_prop) hhandler (ComputableInPolyTime.const [])
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-  intro caller request queriedTriples _ result hresult
+    (entryBound := fun caller query =>
+      4 * query.length + c * (2 * caller.2.length + query.length + 3) ^ d + 3)
+    (by realize_ppt) (by realize_ppt [signingPairOracle]) (by realize_ppt) (by growth_poly)
+  intro caller request queriedTriples result hresult
   dsimp only [signingPairOracle] at hresult
   split_ifs at hresult
-  swap
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
-    exact ⟨trivial, by simp, by lia⟩
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
-  obtain ⟨tag, htag, rfl⟩ := hresult
-  have htagLen := hlen (caller.2, unframe request.2, dropFrame request.2) tag htag
-  simp only [encBits_apply, length_encPair] at htagLen
-  have hframe := length_unframe_add_dropFrame_le request.2
-  have hbase : 2 * caller.2.length + 1 +
-      (2 * (unframe request.2).length + 1 + (dropFrame request.2).length) + 1 ≤
-      2 * caller.2.length + request.2.length + 3 := by omega
-  have hpow : c * (2 * caller.2.length + 1 +
-      (2 * (unframe request.2).length + 1 + (dropFrame request.2).length) + 1) ^ d ≤
-      c * (2 * caller.2.length + request.2.length + 3) ^ d :=
-    Nat.mul_le_mul_left c (Nat.pow_le_pow_left hbase d)
-  have htag_le : tag.length ≤ c * (2 * caller.2.length + request.2.length + 3) ^ d :=
-    htagLen.trans hpow
-  refine ⟨trivial, by dsimp only; omega, ?_⟩
-  enc_len
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
+    obtain ⟨tag, htag, rfl⟩ := hresult
+    have htagLen := hlen (caller.2, undelimit request.2, dropDelimited request.2) tag htag
+    simp only [encBits_apply, length_encProd] at htagLen
+    have hframe := length_undelimit_add_dropDelimited_le request.2
+    have htag_le : tag.length ≤ c * (2 * caller.2.length + request.2.length + 3) ^ d :=
+      htagLen.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
+    exact Or.inr ⟨_, rfl, by enc_len⟩
+  · exact Or.inl (congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hresult))
 
 /-- Run the complete nonce-based MAC SUF-CMA experiment on its unary security parameter for any
 oracle-PPT forger. -/
 @[program_certificate]
 theorem isPPTOn_sufCmaGame (M : NonceMACScheme) {adversary : NonceMACForger}
     (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
-    IsPPTOn encUnary encBool (M.sufCmaGame adversary) :=
-  M.keyGen_ppt.bind_with ((M.isPPTOn_run_signingPairOracle hadversary).bind_with
-    (ComputableInPolyTime.isPPTOn (by
-      simp only [List.contains_eq_mem]
-      fun_prop)))
+    IsPPTOn encUnary encBool (M.sufCmaGame adversary) := by
+  have _ := M.isPPTOn_run_signingPairOracle hadversary
+  realize_ppt [sufCmaGame]
 
 /-- The nonce-based MAC SUF-CMA experiment is uniformly strict PPT, independently of unused
 auxiliary input. -/
@@ -2021,18 +2212,16 @@ auxiliary input. -/
 theorem isPPT_sufCmaGame (M : NonceMACScheme) {adversary : NonceMACForger}
     (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
     IsPPT encBool (fun n _ => M.sufCmaGame adversary n) :=
-  ((M.isPPTOn_sufCmaGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
+  ((M.isPPTOn_sufCmaGame hadversary).preprocess (by realize_ppt)).isPPT
 
 /-- Run the complete nonce-based MAC EUF-CMA experiment on its unary security parameter for any
 oracle-PPT forger. -/
 @[program_certificate]
 theorem isPPTOn_eufCmaGame (M : NonceMACScheme) {adversary : NonceMACForger}
     (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
-    IsPPTOn encUnary encBool (M.eufCmaGame adversary) :=
-  M.keyGen_ppt.bind_with ((M.isPPTOn_run_signingPairOracle hadversary).bind_with
-    (ComputableInPolyTime.isPPTOn (by
-      simp only [List.contains_eq_mem]
-      fun_prop)))
+    IsPPTOn encUnary encBool (M.eufCmaGame adversary) := by
+  have _ := M.isPPTOn_run_signingPairOracle hadversary
+  realize_ppt [eufCmaGame]
 
 /-- The nonce-based MAC EUF-CMA experiment is uniformly strict PPT, independently of unused
 auxiliary input. -/
@@ -2040,7 +2229,7 @@ auxiliary input. -/
 theorem isPPT_eufCmaGame (M : NonceMACScheme) {adversary : NonceMACForger}
     (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
     IsPPT encBool (fun n _ => M.eufCmaGame adversary n) :=
-  ((M.isPPTOn_eufCmaGame hadversary).preprocess (ComputableInPolyTime.fst _ _)).isPPT
+  ((M.isPPTOn_eufCmaGame hadversary).preprocess (by realize_ppt)).isPPT
 
 /-- Strong existential unforgeability under nonce-respecting adaptive chosen-message attack
 (`SUFCMA`) for a `NonceMACScheme` against uniform strict oracle-PPT adversaries
@@ -2107,19 +2296,14 @@ theorem succProbability_eufCmaGame_le_sufCmaGame (M : NonceMACScheme)
     (adversary : NonceMACForger) (n : ℕ) :
     Game.succProbability (ProbComp.eval (M.eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (M.sufCmaGame adversary n)) := by
-  apply Game.succProbability_mono
   simp only [eufCmaGame, sufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun sk _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩ _ => ?_
-  dsimp only
-  cases hpair : tr.contains ((msg, nonce), tag)
-  · cases (tr.map (fun e => e.1.1)).contains msg <;>
-      cases (msg.length == M.msgLen n) && (nonce.length == M.nonceLen n) &&
-        decide (tr.map (fun e => e.1.2)).Nodup <;>
-      cases M.verify sk msg nonce tag <;> simp
-  · rw [show (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg = true from
-        List.contains_iff_mem.mpr
-          (List.mem_map_of_mem (f := fun ⟨⟨qmsg, _⟩, _⟩ => qmsg) (List.contains_iff_mem.mp hpair))]
+  refine Game.succProbability_bind_mono_on_support _ fun sk _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩ _ => ?_
+  cases h : tr.contains ((msg, nonce), tag)
+  · cases (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg <;> simp [Game.succProbability]
+  · have hmsg : (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg = true :=
+      List.contains_iff_mem.mpr (List.mem_map_of_mem (List.contains_iff_mem.mp h))
+    rw [hmsg]
 
 /-- Strong unforgeability (`SUFCMA`) implies fresh-message unforgeability (`EUFCMA`) for every
 `NonceMACScheme`. -/
@@ -2150,9 +2334,7 @@ private theorem mem_support_signingPairOracle (M : NonceMACScheme) (n : ℕ) (sk
   simp only [ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
   obtain ⟨tag, htag, ⟨⟩⟩ := hstep
-  rcases List.mem_cons.mp htriple with rfl | htail
-  · exact htag
-  · exact hs triple htail
+  exact (List.mem_cons.mp htriple).elim (· ▸ htag) (hs triple)
 
 /-- For any `NonceMACScheme` whose valid tags on `M.msgLen n`-bit messages and `M.nonceLen n`-bit
 nonces under supported secret keys agree with every tag in the support of `M.sign`, strong

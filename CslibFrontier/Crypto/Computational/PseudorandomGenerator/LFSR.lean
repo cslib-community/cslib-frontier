@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
+public import CslibFrontier.Crypto.Game.StageControl
 public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # No linear feedback shift register is a pseudorandom generator
@@ -47,6 +47,11 @@ is allowed, including the all-zero seed that [BonehShoup2023] excludes.
 * `Cslib.Crypto.PRG.LFSR.computableInPolyTime_wordGenerator`: the LFSR family is computable in
   polynomial time when its tap masks and output length are, so for a stretching `ℓ` security is
   the only condition of a pseudorandom generator that fails.
+* `Cslib.Crypto.PRG.LFSR.advantage_prg_rerunDistinguisher`: `rerunDistinguisher taps ℓ` achieves
+  exact advantage `1 / 2` in `prgRealGame` / `prgIdealGame` whenever `n < ℓ n`.
+* `Cslib.Crypto.PRG.LFSR.not_indistinguishableWithin_wordGenerator`: concrete
+  `Game.WithinControlTimeUpTo encBool ℓ` refutation against any bound falling below `1 / 2` on
+  some stretching parameter along fixed-tape, fixed-state polynomial-time slices.
 
 ## References
 
@@ -86,8 +91,7 @@ def rerunDistinguisher (taps : ℕ → List Bool) (ℓ : ℕ → ℕ) : Distingu
 theorem isPPT_rerunDistinguisher {taps : ℕ → List Bool} {ℓ : ℕ → ℕ}
     (hg : ComputableInPolyTime (wordGenerator taps ℓ) encBits encBits) :
     IsPPT encBool (rerunDistinguisher taps ℓ) := by
-  unfold rerunDistinguisher
-  ppt
+  realize_ppt [rerunDistinguisher]
 
 /-- On words of the output length, re-running the register is the test of Attack Game 3.1 built
 from the predictor for position `n`. -/
@@ -119,12 +123,10 @@ polynomial-time test, and it is the test built from the predictor, with advantag
 theorem not_pseudorandomGenerator (taps : ℕ → List Bool) (ℓ : ℕ → ℕ) :
     ¬ PseudorandomGenerator (wordGenerator taps ℓ) ℓ := by
   intro h
-  have hdecay := h.secure _ (isPPTBitStringTest_predictionTest_predictor h.polyTime h.stretch)
+  have ht := h.secure _ (isPPTBitStringTest_predictionTest_predictor h.polyTime h.stretch) 0
   have hadv (n : ℕ) : (wordFamily (wordGenerator taps ℓ) ℓ n).advantage
       (predictionTest ⟨n, h.stretch n⟩ (predictor (taps n) n n)) = 1 / 2 := by
-    rw [wordFamily_wordGenerator,
-      advantage_predictionTest_predictor (taps n) ⟨n, h.stretch n⟩ le_rfl]
-  have ht := hdecay 0
+    rw [wordFamily_wordGenerator, advantage_predictionTest_predictor _ ⟨n, h.stretch n⟩ le_rfl]
   simp only [hadv, pow_zero, one_mul] at ht
   exact absurd (tendsto_nhds_unique tendsto_const_nhds ht) (by norm_num)
 
@@ -157,21 +159,78 @@ theorem computableInPolyTime_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ
     (htaps : ComputableInPolyTime taps encUnary encBits)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     ComputableInPolyTime (wordGenerator taps ℓ) encBits encBits := by
-  have hloop : ComputableInPolyTime
-      (fun seed : List Bool => (clock (taps seed.length))^[ℓ seed.length] ([], seed))
-      encBits (encPair encBits encBits) :=
-    ComputableInPolyTime.iterateWith_of_bounded_growth (par := fun seed => taps seed.length)
-      (count := fun seed => ℓ seed.length) (init := fun seed => ([], seed)) (step := clock)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by unfold clock step; fun_prop)
-      (growth := fun _ => 2) (.const 2) (fun seed state => by
-        simp only [clock, step, encPair_apply, encBits_apply, List.length_append, length_frame,
-          List.length_cons, List.length_nil, zero_add, List.length_tail, add_tsub_cancel_right]
-        omega)
-  have h : wordGenerator taps ℓ =
-      fun seed => ((clock (taps seed.length))^[ℓ seed.length] ([], seed)).1 := by
-    funext seed
+  have hloop := ComputableInPolyTime.iterateWith_of_bounded_growth
+    (α := List Bool) (β := List Bool × List Bool) (π := List Bool)
+    (encIn := encBits) (encPar := encBits) (encState := encProd encBits encBits)
+    (par := fun seed => taps seed.length) (count := fun seed => ℓ seed.length)
+    (init := fun seed => ([], seed)) (step := clock)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [clock, step])
+    (growth := fun _ => 2) (.const 2) fun _ _ => by
+      enc_len [clock, step, List.length_tail]
+  exact hloop.fst'.of_enc_eq fun seed => by
     simp only [wordGenerator, iterate_clock, List.nil_append]
-  rw [h]
-  fun_prop
+
+section Concrete
+
+open scoped NNReal
+
+/-- At every parameter `n` with `n < ℓ n`, `rerunDistinguisher taps ℓ` distinguishes `wordGenerator`
+from uniform words in `prgRealGame` / `prgIdealGame` with advantage `1 / 2`. -/
+theorem advantage_prg_rerunDistinguisher (taps : ℕ → List Bool) {ℓ : ℕ → ℕ} {n : ℕ}
+    (hℓ : n < ℓ n) :
+    Game.advantage
+      (ProbComp.eval (prgRealGame (wordGenerator taps ℓ) (rerunDistinguisher taps ℓ) n))
+      (ProbComp.eval (prgIdealGame ℓ (rerunDistinguisher taps ℓ) n)) = 1 / 2 := by
+  have hadv : (wordFamily (wordGenerator taps ℓ) ℓ n).advantage
+      (predictionTest ⟨n, hℓ⟩ (predictor (taps n) n n)) = 1 / 2 := by
+    rw [wordFamily_wordGenerator, advantage_predictionTest_predictor _ ⟨n, hℓ⟩ le_rfl]
+  have hfun : (fun bits : BitString (ℓ n) =>
+        ProbComp.eval (rerunDistinguisher taps ℓ n (List.ofFn bits))) =
+      predictionTest ⟨n, hℓ⟩ (predictor (taps n) n n) :=
+    funext (eval_rerunDistinguisher_ofFn taps hℓ)
+  rw [eval_prgRealGame, eval_prgIdealGame,
+    ← PRG.wordFamily_realExperiment (length_wordGenerator taps ℓ),
+    ← PRG.wordFamily_idealExperiment, hfun]
+  apply NNReal.coe_injective
+  rw [← Generator.advantage_eq_game, hadv]
+  norm_num
+
+/-- **Concrete `Game.WithinControlTimeUpTo` refutation for any polynomial-time LFSR family**:
+for `IndistinguishableWithin _ _ (Game.WithinControlTimeUpTo encBool ℓ) ε`, the error bound
+`ε n b` constrains only the allowed distinguishing advantage at each pointwise witness machine size
+and step cap `b : StageControlBudget`, without altering which machines `WithinControlTimeUpTo`
+admits; expressions such as `((b.states * 3 ^ b.tapes + b.steps : ℕ) : ℝ≥0) / 2 ^ n` are cost
+proxies combining transition-table entries and runtime step limit. Because `rerunDistinguisher`
+admits a uniform `StageControlBudget.IsPolynomial` schedule with constant `(tapes, states)`, any
+bound `ε` falling below `1 / 2` at some stretching parameter `n` (`n < ℓ n`) along every fixed
+`(tapes, states)` and polynomially bounded `T` is refuted. -/
+theorem not_indistinguishableWithin_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ → ℕ}
+    (hg : ComputableInPolyTime (wordGenerator taps ℓ) encBits encBits)
+    {ε : ℕ → StageControlBudget → ℝ≥0}
+    (hsmall : ∀ tapes states : ℕ, ∀ T : ℕ → ℕ, PolynomiallyBounded T →
+      ∃ n, n < ℓ n ∧ ε n ⟨tapes, states, T n⟩ < 1 / 2) :
+    ¬ Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (prgRealGame (wordGenerator taps ℓ) A m))
+        (fun A m => ProbComp.eval (prgIdealGame ℓ A m))
+        (Game.WithinControlTimeUpTo encBool ℓ) ε := by
+  intro h
+  have hℓpoly : PolynomiallyBounded ℓ :=
+    (PRG.polyTime_length hg (length_wordGenerator taps ℓ)).polynomiallyBounded
+  obtain ⟨budget, hpoly, hw⟩ :=
+    Game.exists_polyControlSchedule_of_isPPT (isPPT_rerunDistinguisher hg) hℓpoly
+  obtain ⟨n, hn, hlt⟩ :=
+    hsmall (budget 0).tapes (budget 0).states (fun m => (budget m).steps) hpoly.steps_poly
+  have hbeq : budget n = ⟨(budget 0).tapes, (budget 0).states, (budget n).steps⟩ := by
+    have ht := hpoly.tapes_const n
+    have hs := hpoly.states_const n
+    cases hbn : budget n
+    simp only [hbn] at ht hs
+    simp [ht, hs]
+  exact Game.IndistinguishableWithin.not_of_lt n
+    ⟨(budget 0).tapes, (budget 0).states, (budget n).steps⟩
+    (rerunDistinguisher taps ℓ) (hbeq ▸ hw n)
+    (by simpa only [advantage_prg_rerunDistinguisher taps hn] using hlt) h
+
+end Concrete
 
 end Cslib.Crypto.PRG.LFSR

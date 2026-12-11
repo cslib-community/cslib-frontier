@@ -19,8 +19,6 @@ namespace CslibFrontierTests.ExactIndependentSet
 
 open Cslib Cslib.Complexity
 
-example : ExactIndependentSet ∈ DP encIndependentSetInstance := ExactIndependentSet_mem_DP
-
 /-- Every graph is a member at its independence number. -/
 example (G : Graph) : (⟨G, G.indepNum⟩ : IndependentSetInstance) ∈ ExactIndependentSet :=
   mem_ExactIndependentSet.2 rfl

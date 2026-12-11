@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Encoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
+import CslibFrontier.Tactic.Degree
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -46,24 +46,24 @@ public section
 
 namespace Turing.MultiTapeTM.Universal.Windowed
 
-open ComputableTidilyInO
+open ComputableInO
 
 /-! ### The initial windows -/
 
 /-- The windows of radius `t` of the initial configuration. -/
 private lemma extract_initWin (d : Desc) (x : List ℕ) (t : ℕ) :
-    extract t (initWin d x) = (some d.q₀,
+    extract t (initWin d x) = ⟨some d.q₀,
       ⟨0, [some 0].take t, (x.map fun a => some (a + 1)).take (t + 1)⟩ ::
-        List.replicate d.tapes ⟨0, [], []⟩) := by
+        List.replicate d.tapes ⟨0, [], []⟩⟩ := by
   simp [extract, initWin, cut, List.map_replicate]
 
 /-- Taking the first `n` elements of a list, with `n` in unary, in linear time. All uses go through
 this wrapper, so that only it depends on the form of the take primitive. -/
 private lemma takeU {α : Type} (enc : α ↪ List Bool) :
-    ComputableTidilyInO (fun p : List α × ℕ => p.1.take p.2) (encPair (encList enc) encUnary)
-      (encList enc) (fun p => (encPair (encList enc) encUnary p).length)
-      fun p => (encPair (encList enc) encUnary p).length :=
-  (ComputableInDegree.takeUnary enc).inO_one.tidy
+    ComputableInO (fun p : List α × ℕ => p.1.take p.2) (encProd (encList enc) encUnary)
+      (encList enc) (fun p => (encProd (encList enc) encUnary p).length)
+      fun p => (encProd (encList enc) encUnary p).length :=
+  (ComputableInDegree.takeUnary enc).inO_one
 
 /-! ### From binary to unary by doubling -/
 
@@ -95,46 +95,33 @@ private lemma foldl_dbl_take_le (n i : ℕ) : ((encNat n).reverse.take i).foldl 
 
 /-- A doubling round, in linear time. -/
 private lemma dbl_deg : ComputableInDegree (fun p : ℕ × Bool => dbl p.1 p.2)
-    (encPair encUnary encBool) encUnary 1 1 := by
-  have h₁ := ComputableInDegree.fst encUnary encBool
-  have h₂ := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encUnary)
-    fun b : Bool => cond b 1 0).comp (ComputableInDegree.snd encUnary encBool)
-  have hdouble := h₁.append h₁ (encOut := encUnary) (g := fun p : ℕ × Bool => p.1 + p.1)
-    fun p => by simp only [encUnary_apply, List.replicate_add]
-  exact (hdouble.append h₂ fun p => by
-    simp only [dbl, encUnary_apply, List.replicate_add, Function.comp_apply]).mono
+    (encProd encUnary encBool) encUnary 1 1 := by
+  degree [dbl]
 
 /-- **From binary to unary**, in time `O((t + 1) * (L + 1))` for `t` with `L` binary digits. -/
-private lemma toUnary_inO : ComputableTidilyInO (fun t : ℕ => t) encNat encUnary
+private lemma toUnary_inO : ComputableInO (fun t : ℕ => t) encNat encUnary
     (fun t => (t + 1) * ((encNat t).length + 1)) fun t => (t + 1) * ((encNat t).length + 1) := by
-  have hrev : ComputableTidilyInO (fun t : ℕ => (encNat t).reverse) encNat encBits
+  have hrev : ComputableInO (fun t : ℕ => (encNat t).reverse) encNat encBits
       (fun t => (encNat t).length) fun t => (encNat t).length :=
-    ComputableTidilyInO.of_bounds (computableTidilyInTimeAndSpace_reverse fun _ => rfl) 4
+    ComputableInO.of_bounds (computableInTimeAndSpace_reverse fun _ => rfl) 4
       (fun _ => by omega) (fun _ => Nat.zero_le _)
-      (fun _ => by simp only [encBits_apply, List.length_reverse]; omega)
+      (fun _ => by enc_len [List.length_reverse])
   refine ((foldl (encA := encBool) (encL := encBits) (list := fun t : ℕ => (encNat t).reverse)
-    (init := fun _ => 0) (step := dbl) hrev (const 0) dbl_deg.inO_one.tidy
+    (init := fun _ => 0) (step := dbl) hrev (const 0) dbl_deg.inO_one
     (R := fun t => 2 * t + 2) (Q := fun t => 2 * t + 2) (B := fun t => t)
-    (fun t i _ => ?_) (fun t i _ => ?_) (fun t i _ => ?_)).mono 8 (fun t => ?_)
-      fun t => ?_).of_enc_eq fun t => ?_
+    ?hRQ ?hRQ (fun t i _ => ?_)).mono 8 (fun t => ?_) fun t => ?_).of_enc_eq fun t =>
+      congrArg encUnary (foldl_dbl_bits t).symm
+  · intro t i _
+    have := foldl_dbl_take_le t i
+    enc_len
   · have := foldl_dbl_take_le t i
-    simp only [length_encPair, encUnary_apply, encBool_apply, List.length_replicate,
-      List.length_singleton]
-    omega
-  · have := foldl_dbl_take_le t i
-    simp only [length_encPair, encUnary_apply, encBool_apply, List.length_replicate,
-      List.length_singleton]
-    omega
-  · have := foldl_dbl_take_le t i
-    simp only [encUnary_apply, List.length_replicate]
-    omega
+    enc_len
   · have := length_encNat_le_self t
     simp only [encBits_apply, List.length_reverse]
     nlinarith
   · have := length_encNat_le_self t
     simp only [encBits_apply, List.length_reverse]
     nlinarith
-  · rw [foldl_dbl_bits]
 
 /-! ### Recoding the input symbols -/
 
@@ -179,9 +166,8 @@ private lemma ins_four (x : List ℕ) : ins (ins (ins (ins (encList encUnary x))
   | cons a x ih =>
     have hsym : eSym (some (a + 1)) = List.replicate (a + 1 + 1) true := rfl
     rw [encList_cons, List.map_cons, encList_cons, ins_append, ins_append, ins_append, ins_append,
-      ih, hsym, encUnary_apply, frame_replicate_true, frame_replicate_true, ins_replicate,
-      ins_replicate, ins_replicate, ins_replicate, show 2 * (a + 1 + 1) = 2 * a + 1 + 1 + 1 + 1 by
-        omega]
+      ih, hsym, encUnary_apply, delimit_replicate_true, delimit_replicate_true, ins_replicate,
+      ins_replicate, ins_replicate, ins_replicate, Nat.mul_succ, Nat.mul_succ]
 
 private lemma length_encList_recode (x : List ℕ) :
     (encList eSym (x.map fun a => some (a + 1))).length =
@@ -191,13 +177,13 @@ private lemma length_encList_recode (x : List ℕ) :
   | nil => rfl
   | cons a x ih =>
     rw [encList_cons, ins_append, ins_append, ins_append, ins_append, List.length_append,
-      List.length_append, ih, encUnary_apply, frame_replicate_true, ins_replicate, ins_replicate,
+      List.length_append, ih, encUnary_apply, delimit_replicate_true, ins_replicate, ins_replicate,
       ins_replicate, ins_replicate]
     simp only [List.length_append, List.length_replicate, List.length_cons]
     omega
 
 /-- **Recoding the input symbols**, in linear time. -/
-private lemma recode_inO : ComputableTidilyInO (fun x : List ℕ => x.map fun a => some (a + 1))
+private lemma recode_inO : ComputableInO (fun x : List ℕ => x.map fun a => some (a + 1))
     (encList encUnary) (encList eSym) (fun x => (encList encUnary x).length)
     fun x => (encList encUnary x).length := by
   have hins : ComputableInDegree ins encBits encBits 1 1 :=
@@ -205,88 +191,93 @@ private lemma recode_inO : ComputableTidilyInO (fun x : List ℕ => x.map fun a 
   have h₁ : ComputableInDegree (fun x : List ℕ => ins (encList encUnary x))
       (encList encUnary) encBits 1 1 :=
     ComputableInDegree.of_transducer insT fun x => (insT_run _).symm
-  exact ((hins.comp (hins.comp (hins.comp h₁))).mono (d' := 1) (e' := 1)).inO_one.tidy.of_enc_eq
+  exact ((hins.comp (hins.comp (hins.comp h₁))).mono (d' := 1) (e' := 1)).inO_one.of_enc_eq
     fun x => (ins_four x).symm
 
 /-! ### The intermediate value -/
 
-/-- The intermediate value: the description, `t` in unary and the coded input cells. -/
-private abbrev eMid : Desc × ℕ × List (Option ℕ) ↪ List Bool :=
-  encPair eDesc (encPair encUnary (encList eSym))
+/-- The intermediate value of the initial-window construction: the description, `t` in unary,
+and the coded input cells. -/
+private structure MidState where
+  /-- Machine description. -/
+  desc : Desc
+  /-- Step count `t` (encoded in unary). -/
+  steps : ℕ
+  /-- Recoded input tape cells `x.map fun a => some (a + 1)`. -/
+  cells : List (Option ℕ)
+
+/-- Framing encoding of `MidState`: `eDesc desc`, unary `steps`, and `encList eSym cells` in field
+order, matching `encProd eDesc (encProd encUnary (encList eSym))`. -/
+private enc_structure eMid : MidState where
+  desc : eDesc, steps : encUnary, cells : (encList eSym)
 
 /-- The intermediate value, in time linear in the encoded input plus `O((t + 1) * (L + 1))`. -/
-private lemma mid_inO : ComputableTidilyInO
-    (fun i : Desc × List ℕ × ℕ => (i.1, i.2.2, i.2.1.map fun a => some (a + 1))) eIn eMid
+private lemma mid_inO : ComputableInO
+    (fun i : Desc × List ℕ × ℕ => (⟨i.1, i.2.2, i.2.1.map fun a => some (a + 1)⟩ : MidState))
+    eIn eMid
     (fun i => (eIn i).length + (i.2.2 + 1) * ((encNat i.2.2).length + 1))
     fun i => (eIn i).length + (i.2.2 + 1) * ((encNat i.2.2).length + 1) := by
-  have hd := fst eDesc (encPair (encList encUnary) encNat)
-  have hx := (snd eDesc (encPair (encList encUnary) encNat)).fst'
-  have ht := (snd eDesc (encPair (encList encUnary) encNat)).snd'
-  refine (hd.prod ((toUnary_inO.comp ht).prod (recode_inO.comp_linear hx))).mono 4
+  have hd := fst eDesc (encProd (encList encUnary) encNat)
+  have hx := (snd eDesc (encProd (encList encUnary) encNat)).fst'
+  have ht := (snd eDesc (encProd (encList encUnary) encNat)).snd'
+  refine (eMid_mk_inO hd (toUnary_inO.comp ht) (recode_inO.comp_linear hx)).mono 4
     (fun i => ?_) fun i => ?_
   all_goals
-    have h := length_le_encPair_left (encList encUnary) encNat i.2
-    simp only [length_encPair] at *
-    omega
+    have h := length_le_encProd_left (encList encUnary) encNat i.2
+    enc_len at *
 
 /-- The first problem from the intermediate value, in time linear in its encoding plus cubic in the
 length of the description. -/
-private lemma fin_inO : ComputableTidilyInO (fun m : Desc × ℕ × List (Option ℕ) =>
-      ((m.1, m.2.1, (some m.1.q₀, ⟨0, [some 0].take m.2.1, m.2.2.take (m.2.1 + 1)⟩ ::
-        List.replicate m.1.tapes ⟨0, [], []⟩)) : Prob))
-    eMid eProb (fun m => (eMid m).length + (descLen m.1 + 1) ^ 3)
-    fun m => (eMid m).length + (descLen m.1 + 1) ^ 3 := by
-  have pd := fst eDesc (encPair encUnary (encList eSym))
-  have pt := (snd eDesc (encPair encUnary (encList eSym))).fst'
-  have pxs := (snd eDesc (encPair encUnary (encList eSym))).snd'
-  have hf : ComputableTidilyInO (fun d : Desc => (d.tapes, d.q₀, d.table)) eDesc
-      (encPair encUnary (encPair encUnary (encList (encPair eKey eAct))))
+private lemma fin_inO : ComputableInO (fun m : MidState =>
+      (⟨m.desc, m.steps, ⟨some m.desc.q₀, ⟨0, [some 0].take m.steps, m.cells.take (m.steps + 1)⟩ ::
+        List.replicate m.desc.tapes ⟨0, [], []⟩⟩⟩ : Prob))
+    eMid eProb (fun m => (eMid m).length + (descLen m.desc + 1) ^ 3)
+    fun m => (eMid m).length + (descLen m.desc + 1) ^ 3 := by
+  have pd := eMid_desc_inO
+  have pt := eMid_steps_inO
+  have pxs := eMid_cells_inO
+  have hf : ComputableInO (fun d : Desc => (d.tapes, d.q₀, d.table)) eDesc
+      (encProd encUnary (encProd encUnary (encList (encProd eKey eAct))))
       (fun d => (eDesc d).length) fun d => (eDesc d).length :=
     of_linear (.of_eq fun _ => rfl)
-  have hq := ((ComputableInDegree.optionSome (enc₁ := encUnary) (enc := eSym)).inO_one.tidy
+  have hq := ((ComputableInDegree.optionSome (enc₁ := encUnary) (enc := eSym)).inO_one
     |>.comp_linear hf.snd'.fst').comp_linear pd
-  have hz : ComputableTidilyInO (fun n : ℕ => decide (n = 0)) encUnary encBool
+  have hz : ComputableInO (fun n : ℕ => decide (n = 0)) encUnary encBool
       (fun n => (encUnary n).length) fun n => (encUnary n).length :=
     of_linear (.of_isEmpty fun n => by cases n <;> rfl)
   have hl := ite (hz.comp_linear pt) (const (encIn := eMid) (encMid := encList eSym) [])
     (const [some 0])
-  have hs : ComputableTidilyInO (fun n : ℕ => n + 1) encUnary encUnary
+  have hs : ComputableInO (fun n : ℕ => n + 1) encUnary encUnary
       (fun n => (encUnary n).length) fun n => (encUnary n).length :=
     of_linear (.of_cons_true fun n => by simp only [encUnary_apply, List.replicate_succ])
   have hr := (takeU eSym).comp_linear (pxs.prod (hs.comp_linear pt))
   have htape :=
     ((const (encIn := eMid) (encMid := encIntUnary) (0 : ℤ)).prod (hl.prod hr)).of_enc_eq
-      (encOut := eTape) (g := fun m : Desc × ℕ × List (Option ℕ) =>
-        (⟨0, if decide (m.2.1 = 0) then [] else [some 0], m.2.2.take (m.2.1 + 1)⟩ : Tape))
+      (encOut := eTape) (g := fun m : MidState =>
+        (⟨0, if decide (m.steps = 0) then [] else [some 0], m.cells.take (m.steps + 1)⟩ : Tape))
       fun m => rfl
-  have hb := (ComputableInDegree.replicate eTape).inO.tidy.comp
+  have hb := (ComputableInDegree.replicate eTape).inO.comp
     ((hf.fst'.comp_linear pd).prod (const (encMid := eTape) (⟨0, [], []⟩ : Tape)))
   have hw := (htape.prod hb).of_enc_eq (encOut := encList eTape)
-    (g := fun m : Desc × ℕ × List (Option ℕ) =>
-      (⟨0, if decide (m.2.1 = 0) then [] else [some 0], m.2.2.take (m.2.1 + 1)⟩ : Tape) ::
-        List.replicate m.1.tapes ⟨0, [], []⟩)
+    (g := fun m : MidState =>
+      (⟨0, if decide (m.steps = 0) then [] else [some 0], m.cells.take (m.steps + 1)⟩ : Tape) ::
+        List.replicate m.desc.tapes ⟨0, [], []⟩)
     fun m => rfl
-  refine (((pd.prod (pt.prod (hq.prod hw))).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
-    fun m => ?_)
-  rotate_left 2
-  · obtain ⟨d, t, xs⟩ := m
-    have h : [some 0].take t = if decide (t = 0) = true then [] else [some 0] := by
-      cases t <;> simp
-    dsimp only
-    rw [h]
-    rfl
+  refine (((eProb_mk_inO pd pt (eWin_mk_inO hq hw)).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
+    fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields, eWin_apply, eWinFields])
   all_goals
-    have htapes : m.1.tapes ≤ descLen m.1 := by
-      simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]
-      omega
-    have hcube : ((encPair encUnary eTape (m.1.tapes, (⟨0, [], []⟩ : Tape))).length + 1) ^ 3 ≤
-        216 * (descLen m.1 + 1) ^ 3 := by
+    have htapes : m.desc.tapes ≤ descLen m.desc := by
+      enc_len [descLen, eDesc_apply]
+    have hcube : ((encProd encUnary eTape (m.desc.tapes, (⟨0, [], []⟩ : Tape))).length + 1) ^ 3 ≤
+        216 * (descLen m.desc + 1) ^ 3 := by
       have hk : (eTape (⟨0, [], []⟩ : Tape)).length = 4 := rfl
-      rw [length_encPair, hk, encUnary_apply, List.length_replicate]
-      calc _ ≤ (6 * (descLen m.1 + 1)) ^ 3 := Nat.pow_le_pow_left (by omega) 3
+      rw [length_encProd, hk, encUnary_apply, List.length_replicate]
+      calc _ ≤ (6 * (descLen m.desc + 1)) ^ 3 := Nat.pow_le_pow_left (by omega) 3
         _ = _ := by ring
     clear pd pt pxs hf hq hz hl hs hr htape hb hw
-    have he : (eMid m).length = (encPair eDesc (encPair encUnary (encList eSym)) m).length := rfl
+    have he : (eMid m).length =
+        (encProd eDesc (encProd encUnary (encList eSym)) (m.desc, m.steps, m.cells)).length :=
+      congrArg List.length (eMid_apply m)
     simp only [Function.comp_apply]
     split_ifs <;> omega
 
@@ -294,21 +285,17 @@ private lemma fin_inO : ComputableTidilyInO (fun m : Desc × ℕ × List (Option
 the length of the description and `O((t + 1) * (L + 1))` for `t` steps written with `L` binary
 digits. -/
 theorem initProb_inO :
-    ComputableInO (fun i : Desc × List ℕ × ℕ => ((i.1, i.2.2, extract i.2.2 (initWin i.1 i.2.1)) :
+    ComputableInO (fun i : Desc × List ℕ × ℕ => (⟨i.1, i.2.2, extract i.2.2 (initWin i.1 i.2.1)⟩ :
         Prob)) eIn eProb
       (fun i => (eIn i).length + (descLen i.1 + 1) ^ 3 + (i.2.2 + 1) * ((encNat i.2.2).length + 1))
       (fun i => (eIn i).length + (descLen i.1 + 1) ^ 3 +
         (i.2.2 + 1) * ((encNat i.2.2).length + 1)) := by
   refine (((fin_inO.comp mid_inO).mono 8 (fun i => ?_) fun i => ?_).of_enc_eq
-    fun i => ?_).computableInO
-  rotate_left 2
-  · rw [extract_initWin]
-    rfl
+    fun i => congrArg (fun c => eProb ⟨i.1, i.2.2, c⟩) (extract_initWin i.1 i.2.1 i.2.2))
   all_goals
     have h₁ := length_encList_recode i.2.1
     have h₂ := length_le_length_encList encUnary i.2.1
     have h₃ : i.2.2 ≤ (i.2.2 + 1) * ((encNat i.2.2).length + 1) := by nlinarith
-    simp only [length_encPair, encUnary_apply, List.length_replicate] at *
-    omega
+    enc_len [eMid_apply] at *
 
 end Turing.MultiTapeTM.Universal.Windowed
