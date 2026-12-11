@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Languages.Probabilistic.Sharing
-import CslibFrontier.Probability.Uniform
 
 /-!
 # Generic Secret-Sharing Construction for Monotone Access Structures
