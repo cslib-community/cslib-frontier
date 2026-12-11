@@ -141,7 +141,7 @@ private theorem rounds_polytime : ComputableInPolyTime rounds IndependentDominat
 private theorem output_polytime : ComputableInPolyTime output encState (encList encNat) := by
   have hs : ComputableInPolyTime stored encState (encList encNat) := by
     unfold stored encState; fun_prop
-  exact .of_tidy ((ComputableTidilyInPolyTime.listReverse encNat).comp hs.tidy)
+  exact (ComputableInPolyTime.listReverse encNat).comp hs
 
 open Classical in
 /-- Each exact original-set coefficient needs at most `v+1` binary bits. -/

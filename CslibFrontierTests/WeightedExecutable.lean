@@ -3,9 +3,16 @@ Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
+
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Logics.Propositional.CNF.WeightedExecutable
 
 /-! # Executable bounded-demand query clients -/
+
+-- These declarations are regression clients local to this module.
+set_option linter.privateModule false
 
 open Cslib.Logic.PL Cslib.Logic.PL.WeightedRow
 

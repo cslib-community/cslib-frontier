@@ -52,8 +52,8 @@ private abbrev encInc := encList (encProd encNat encNat)
 
 private theorem sumUnary_polytime :
     ComputableInPolyTime List.sum (encList encUnary) encUnary := by
-  have hc := (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.binary_sum).comp
-    (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.unary_to_binary.map)
+  have hc := ComputableInPolyTime.binary_sum.comp
+    (ComputableInPolyTime.unary_to_binary.map)
   have hc' : ComputableInPolyTime List.sum (encList encUnary) encNat :=
     hc.of_enc_eq fun l => by simp
   refine binary_to_unary_bounded hc' (encoding_length _) ?_
@@ -79,7 +79,7 @@ private theorem pairInc_polytime {α : Type} {enc : α ↪ List Bool}
     (hg : ComputableInPolyTime g enc encUnary) (hh : ComputableInPolyTime h enc encUnary) :
     ComputableInPolyTime (fun x => pairInc (J x) (sys x) (g x) (h x)) enc encInc := by
   have hr := residue_polytime hJ ((length_list _).comp hsys) hg
-  have hz := (ComputableInPolyTime.of_tidy (ComputableTidilyInPolyTime.zipIdx encUnary)).comp hr
+  have hz := (ComputableInPolyTime.zipIdx encUnary).comp hr
   unfold pairInc
   apply flatMapWithInput hz
   have hv : ComputableInPolyTime
@@ -215,7 +215,7 @@ private theorem rowVertex_polytime {α : Type} {enc : α ↪ List Bool}
     (listGetDWithInput (hsys.comp (fst enc encUnary)) (snd enc encUnary) [])
   exact (rowPorts_polytime hJ hsys hd hg).prod
     ((sumInl encRowDesc (encSum encColDesc (encList encNat))).comp
-      (hP.prod (hℓ.prod (ht.prod (rowBlocks_polytime hJ hsys hd hg)))))
+      ((hP.prod (hℓ.prod (ht.prod (rowBlocks_polytime hJ hsys hd hg)))).of_enc_eq fun _ => rfl))
 
 private theorem colVertex_polytime {α : Type} {enc : α ↪ List Bool}
     {P J n h : α → ℕ} {sys : α → List (List (List ℕ))} {d : α → List ℕ}
@@ -225,14 +225,14 @@ private theorem colVertex_polytime {α : Type} {enc : α ↪ List Bool}
     (hh : ComputableInPolyTime h enc encUnary) :
     ComputableInPolyTime (fun x => colVertex (P x) (J x) (n x) (sys x) (d x) (h x))
       enc encVertex := by
-  have hv₀ := (of_tidy ComputableTidilyInPolyTime.unary_to_binary.map).comp
+  have hv₀ := (ComputableInPolyTime.unary_to_binary.map).comp
     (residue_polytime hJ hn hh)
   have hv : ComputableInPolyTime (fun x => List.residueClass (J x) (n x) (h x))
       enc (encList encNat) := hv₀.of_enc_eq fun x => by simp
   exact (colPorts_polytime hJ hsys hd hh).prod
     ((sumInr encRowDesc (encSum encColDesc (encList encNat))).comp
       ((sumInl encColDesc (encList encNat)).comp
-        (hP.prod (hv.prod (colBlocks_polytime hJ hsys hd hh)))))
+        ((hP.prod (hv.prod (colBlocks_polytime hJ hsys hd hh))).of_enc_eq fun _ => rfl)))
 
 private theorem live_polytime {α : Type} {enc : α ↪ List Bool}
     {J K : α → ℕ} {d : α → List ℕ}

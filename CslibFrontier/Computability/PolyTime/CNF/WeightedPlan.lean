@@ -96,7 +96,7 @@ private theorem largeOutput_polytime (d : ℕ) {α : Type} {enc : α ↪ List Bo
       (fun x => largeOutput d (n x) (rows x) (reject x) (ids x) (consistent x) (boolean x))
       enc encOutput := by
   have hp : ComputableInPolyTime (fun x => (2 : ℕ) ^ n x) enc encNat :=
-    (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.binary_pow).comp
+    ComputableInPolyTime.binary_pow.comp
       ((ComputableInPolyTime.const 2).prod hn)
   have hf := (selectedQuery_polytime d).comp ((hn.prod hr).prod (ComputableInPolyTime.const false))
   have ht := (selectedQuery_polytime d).comp ((hn.prod hr).prod (ComputableInPolyTime.const true))

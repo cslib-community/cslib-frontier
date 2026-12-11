@@ -342,7 +342,7 @@ abbrev Input := IndependentDomination.Input × ℤ × ℤ
   have hlo : ComputableInPolyTime lower encInput encIntBin := by unfold lower encInput; fun_prop
   have hhi : ComputableInPolyTime upper encInput encIntBin := by unfold upper encInput; fun_prop
   have hneg : ComputableInPolyTime (fun x => decide (upper x < 0)) encInput encBool :=
-    .of_tidy (ComputableTidilyInPolyTime.intBin_isNeg.comp hhi.tidy)
+    (ComputableInPolyTime.intBin_isNeg.comp hhi)
   have hl := hneg.ite' (ComputableInPolyTime.const 1) (ComputableInPolyTime.intBin_toNat.comp hlo)
   have hh := ComputableInPolyTime.intBin_toNat.comp hhi
   have h := hg.prod (hl.prod hh)
@@ -378,10 +378,10 @@ theorem bounds_iff (lo hi : ℤ) (w : ℕ) :
   have hlo : ComputableInPolyTime lower encInput encIntBin := by unfold lower encInput; fun_prop
   have hhi : ComputableInPolyTime upper encInput encIntBin := by unfold upper encInput; fun_prop
   have hl : ComputableInPolyTime (fun x => decide (lower x ≤ 0)) encInput encBool :=
-    .of_tidy (ComputableTidilyInPolyTime.intBin_le.comp (hlo.tidy.prod (.const 0)))
+    (ComputableInPolyTime.intBin_le.comp (hlo.prod (.const 0)))
   have hh : ComputableInPolyTime (fun x => decide (0 ≤ upper x)) encInput encBool :=
-    .of_tidy (ComputableTidilyInPolyTime.intBin_le.comp
-      ((ComputableTidilyInPolyTime.const 0).prod hhi.tidy))
+    (ComputableInPolyTime.intBin_le.comp
+      ((ComputableInPolyTime.const 0).prod hhi))
   have hc : ComputableInPolyTime (fun x => decide (lower x ≤ 0) && decide (0 ≤ upper x))
       encInput encBool := by fun_prop
   have h : ComputableInPolyTime

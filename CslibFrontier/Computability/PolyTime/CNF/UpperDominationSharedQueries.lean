@@ -140,8 +140,8 @@ private theorem context_polytime (β : Bool) : ComputableInPolyTime
       funext x
       simp [Unique.build, TwoBoundary.BinaryFrontend.conditions]
     rw [he]
-    exact (ComputableTidilyInPolyTime.listDropWithInput hfull.tidy
-      ((ComputableInPolyTime.length_list VCOne.encSignedCNF).comp hbase).tidy).computableInPolyTime
+    exact (ComputableInPolyTime.listDropWithInput hfull
+      ((ComputableInPolyTime.length_list VCOne.encSignedCNF).comp hbase))
   have hpterms := ComputableInPolyTime.listGetDWithInput (hmore.comp hp) hw []
   have hmk : ComputableInPolyTime
       (fun p => Context.mk p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)

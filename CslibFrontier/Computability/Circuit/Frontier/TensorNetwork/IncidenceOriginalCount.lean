@@ -19,6 +19,7 @@ import Mathlib.Data.List.Enum
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.GetD
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
+import Mathlib.Data.List.Flatten
 
 /-!
 # Original assignment-count reconstruction from native incidence contractions

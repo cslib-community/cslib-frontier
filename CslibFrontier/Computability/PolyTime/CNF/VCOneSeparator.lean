@@ -31,7 +31,7 @@ public section
 
 namespace Cslib.Logic.PL.VCOne.BinarySeparator
 
-open Turing.MultiTapeTM
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- Projection agreement, tested by scanning listed rows and retained coordinates. -/
 @[expose] def agrees (rows : List (List Bool)) (y : List Bool) (s : List ℕ) : Bool :=
@@ -57,9 +57,15 @@ private theorem agrees_polytime : ComputableInPolyTime
     (fun p : (List (List Bool) × List Bool) × List ℕ => agrees p.1.1 p.1.2 p.2)
     (encProd (encProd (encList encBits) encBits) (encList encUnary)) encBool := by
   unfold agrees
-  apply ComputableInPolyTime.anyWithInput (by fun_prop)
-  apply ComputableInPolyTime.allWithInput (by fun_prop)
-  fun_prop
+  apply anyWithInput ((fst (encProd (encList encBits) encBits) (encList encUnary)).fst')
+  apply allWithInput ((fst _ encBits).snd')
+  let encCallback := encProd (encProd (encProd (encList encBits) encBits)
+    (encList encUnary)) encBits
+  have hf := fst encCallback encUnary
+  have hi := snd encCallback encUnary
+  have hx := bitsGetDWithInput hf.snd' hi false
+  have hy := bitsGetDWithInput hf.fst'.fst'.snd' hi false
+  exact (decide_eq' hx hy).of_enc_eq fun _ => by simp only [Bool.beq_eq_decide_eq]
 
 private theorem delete_polytime : ComputableInPolyTime
     (fun p : ((BinaryClosure.Input × List Bool) × List ℕ) × ℕ =>
@@ -93,13 +99,12 @@ theorem delete_sublist (rows : List (List Bool)) (y : List Bool) (s : List ℕ) 
 @[fun_prop] theorem greedy_polytime :
     ComputableInPolyTime (fun p : BinaryClosure.Input × List Bool => greedy p.1 p.2)
       encInput (encList encUnary) := by
-  have hr : ComputableTidilyInPolyTime
+  have hr : ComputableInPolyTime
       (fun p : BinaryClosure.Input × List Bool => List.range p.1.1)
       encInput (encList encUnary) := by unfold encInput BinaryClosure.encInput; fun_prop
-  exact ComputableInPolyTime.of_tidy
-    (ComputableTidilyInPolyTime.foldlWith_of_bounded_growth
+  exact (ComputableInPolyTime.foldlWith_of_bounded_growth
       (encA := encUnary) (encL := encList encUnary) (encB := encList encUnary)
-      ComputableTidilyInPolyTime.id' hr hr delete_polytime.tidy (.const 0)
+      ComputableInPolyTime.id' hr hr delete_polytime (.const 0)
       (fun p s i _ => by
         simpa only [Nat.add_zero] using
           length_encList_sublist encUnary (delete_sublist p.1.2 p.2 s i)))

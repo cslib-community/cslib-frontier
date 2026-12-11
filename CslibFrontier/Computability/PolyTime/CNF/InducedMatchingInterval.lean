@@ -36,7 +36,8 @@ public section
 
 namespace Cslib.Logic.PL.InducedMatchingInterval
 
-open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean
+open Turing.MultiTapeTM Cslib.Circuits.Boolean
+open Cslib.Circuits hiding graph
 open IndependentDominationInterval
 
 /-- Actual degree-one constraints and functional size test, without any domination constraint. -/
@@ -48,8 +49,9 @@ open IndependentDominationInterval
 /-- Binary polynomial resources for the complete original-matrix/size-test construction. -/
 @[fun_prop] theorem build_polytime : ComputableInPolyTime build encInput
     TwoBoundary.BinaryFrontend.encInput := by
-  have hg : ComputableInPolyTime graph encInput IndependentDomination.encInput := by
-    unfold graph encInput; fun_prop
+  have hg : ComputableInPolyTime IndependentDominationInterval.graph encInput
+      IndependentDomination.encInput := by
+    unfold IndependentDominationInterval.graph encInput; fun_prop
   have hn : ComputableInPolyTime (fun x => IndependentDomination.order (graph x))
       encInput encUnary := by
     unfold IndependentDomination.order graph encInput IndependentDomination.encInput
@@ -207,7 +209,8 @@ theorem query_count {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (TwoBoundary.BinaryFrontend.queries
       (TwoBoundary.BinaryFrontend.compile (build (ofGraph G lo hi)))).length = 2 := by
   have hlen : (TwoBoundary.BinaryFrontend.conditions (build (ofGraph G lo hi))).length = n := by
-    simp only [build, TwoBoundary.BinaryFrontend.conditions, graph, ofGraph,
+    simp only [build, TwoBoundary.BinaryFrontend.conditions,
+      IndependentDominationInterval.graph, ofGraph,
       DominatingInducedMatching.conditions, IndependentDomination.ofGraph,
         IndependentDomination.order,
       List.length_map, List.length_range]

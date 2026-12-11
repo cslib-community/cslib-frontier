@@ -28,7 +28,7 @@ example : chosenBy [(0, 0), (0, 1)] [false, true] = [(0, 1)] := by decide
 example : selected (rowBlocks 1 tests [3] 0) [3] = [(0, 0), (0, 1), (1, 2)] := by decide
 example : incEntry (rowVertex 4 2 1 tests [3] 0).2 [true, true] = [0, 10] := by decide
 example : incEntry (rowVertex 4 2 1 tests [2] 0).2 [true, true, true] = [] := by decide
-example : colEntry (3, [0, 1, 2], [([(0, 0), (0, 1)], 1)]) [true] = [4] := by decide
+example : colEntry ⟨3, [0, 1, 2], [([(0, 0), (0, 1)], 1)]⟩ [true] = [4] := by decide
 
 example : subsetMobius (fun S : Finset ℕ => (S.card : ℤ) ^ 2) {0, 1} = 2 := by decide
 

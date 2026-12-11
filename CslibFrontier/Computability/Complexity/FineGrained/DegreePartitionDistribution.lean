@@ -245,7 +245,7 @@ private theorem rounds_polytime (q : ℕ) : ComputableInPolyTime (rounds q)
 private theorem output_polytime : ComputableInPolyTime output encState (encList encEntry) := by
   have hs : ComputableInPolyTime stored encState (encList encEntry) := by
     unfold stored encState; fun_prop
-  exact .of_tidy ((ComputableTidilyInPolyTime.listReverse encEntry).comp hs.tidy)
+  exact (ComputableInPolyTime.listReverse encEntry).comp hs
 
 private theorem case_length_le (q : ℕ) (g : IndependentDomination.Input) {j : ℕ}
     (hj : j ≤ rounds q g) : (encCase (g, j)).length ≤

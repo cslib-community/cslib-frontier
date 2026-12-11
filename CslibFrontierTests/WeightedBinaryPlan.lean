@@ -3,7 +3,11 @@ Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
-import CslibFrontier.Computability.PolyTime.CNF.WeightedPlan
+
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Computability.PolyTime.CNF.WeightedPlan
 
 /-! # Complete tagged binary counting-plan clients -/
 
@@ -29,7 +33,7 @@ example : compile 1 2 [([(0, true, 2)], 1), ([(1, true, 1)], 0)] = .inl 0 := by 
 example : compile 0 2 [([(0, true, 1)], 0), ([(0, true, 1)], 1)] = .inl 0 := by decide
 
 /-- Positive deficient computed rank emits declarations and both exact ordinary CNFs. -/
-def rows : List BinaryNormalization.Input :=
+@[expose] public def rows : List BinaryNormalization.Input :=
   [([(0, true, 1)], 1), ([(1, true, 1)], 1)]
 
 example : compile 0 3 rows = .inr (4,
@@ -40,7 +44,7 @@ example : compile 0 2 [([(0, true, 2 ^ 80)], 2 ^ 80)] =
     .inr (2, ([[(0, true)]], [[(0, true)], []])) := by decide
 
 /-- Test-only exhaustive interpretation of the small emitted formulas. -/
-def queryOracle (N : ℕ) (q : CNF ℕ) : ℕ :=
+@[expose] public def queryOracle (N : ℕ) (q : CNF ℕ) : ℕ :=
   ((Finset.univ : Finset (Fin N → Bool)).filter fun σ => q.eval (assignment σ)).card
 
 /-- Test-only interpretation of either output constructor. -/
@@ -53,7 +57,7 @@ example : runOracle (compile 1 3 [([(0, true, 3), (0, false, 1), (1, true, 2)], 
   decide
 
 /-- The same original equations in the reviewed finite input representation. -/
-def source (j : Fin 2) : Occurrences 3 1 where
+@[expose] public def source (j : Fin 2) : Occurrences 3 1 where
   var := fun _ => ⟨j, by omega⟩
   sign := fun _ => true
   weight := fun _ => 1

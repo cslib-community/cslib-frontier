@@ -96,7 +96,7 @@ private theorem update_polytime : ComputableInPolyTime
     unfold update
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     fun_prop
-  exact (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.listToBits).comp hm
+  exact ComputableInPolyTime.listToBits.comp hm
 
 private theorem candidates_polytime : ComputableInPolyTime
     (fun q : (Input × List ℕ) × List (List Bool) => candidates q.1.1 q.1.2 q.2)
@@ -135,8 +135,7 @@ private theorem step_polytime : ComputableInPolyTime
   unfold step next encState
   exact (show ComputableInPolyTime
     (fun q : (Input × (List ℕ × List (List Bool))) × ℕ => q.2 :: q.1.2.1) _ _ from
-      by fun_prop).prod (ComputableInPolyTime.of_tidy
-    (ComputableTidilyInPolyTime.listTakeWithInput hc.tidy (by unfold encInput; fun_prop)))
+      by fun_prop).prod ((ComputableInPolyTime.listTakeWithInput hc (by unfold encInput; fun_prop)))
 
 /-- Every stored frontier has at most width-plus-one full-width rows, on arbitrary input. -/
 theorem next_size (p : Input) (todo : List ℕ) (old : List (List Bool)) :
@@ -154,29 +153,29 @@ theorem next_size (p : Input) (todo : List ℕ) (old : List (List Bool)) :
 all explicit inputs. The proof charges every projection scan, comparison, copy and loop step. -/
 @[fun_prop] theorem enumerate_polytime :
     ComputableInPolyTime enumerate encInput (encList encBits) := by
-  have hn : ComputableTidilyInPolyTime (fun p : Input => p.1) encInput encUnary := by
+  have hn : ComputableInPolyTime (fun p : Input => p.1) encInput encUnary := by
     unfold encInput; fun_prop
-  have hz : ComputableTidilyInPolyTime (fun p : Input => List.replicate p.1 false)
-      encInput encBits := ComputableTidilyInPolyTime.listToBits.comp
-        (ComputableTidilyInPolyTime.replicate hn (.const false))
-  have he : ComputableTidilyInPolyTime (fun p : Input => p.2.isEmpty) encInput encBool := by
+  have hz : ComputableInPolyTime (fun p : Input => List.replicate p.1 false)
+      encInput encBits := ComputableInPolyTime.listToBits.comp
+        (ComputableInPolyTime.replicate hn (.const false))
+  have he : ComputableInPolyTime (fun p : Input => p.2.isEmpty) encInput encBool := by
     unfold encInput; fun_prop
-  have hi : ComputableTidilyInPolyTime (fun p : Input => ([], initial p))
+  have hi : ComputableInPolyTime (fun p : Input => ([], initial p))
       encInput encState := by
     unfold initial encState encInput
-    exact (ComputableTidilyInPolyTime.const []).prod
-      (he.ite' (ComputableTidilyInPolyTime.const [])
-        (ComputableTidilyInPolyTime.cons' hz (.const [])))
+    exact (ComputableInPolyTime.const []).prod
+      (he.ite' (ComputableInPolyTime.const [])
+        (ComputableInPolyTime.cons' hz (.const [])))
   have hnext (p : Input) (todo : List ℕ) (old : List (List Bool)) :
       (encList encBits (next p todo old)).length ≤ (p.1 + 1) * (2 * p.1 + 1) := by
     have h := next_size p todo old
     exact (length_encList_le encBits _ (by simpa only [encBits_apply] using
       fun row hr => (h.2 row hr).le)).trans (Nat.mul_le_mul_right _ h.1)
-  have hfold := ComputableTidilyInPolyTime.foldlWith_of_bounded_growth
+  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encUnary) (encL := encList encUnary) (encB := encState)
     (par := id) (list := fun p : Input => (List.range p.1).reverse)
     (init := fun p => ([], initial p)) (step := step)
-    ComputableTidilyInPolyTime.id' (by fun_prop) hi step_polytime.tidy
+    ComputableInPolyTime.id' (by fun_prop) hi step_polytime
     (growth := fun p => 4 * p.1 + 2 + (p.1 + 1) * (2 * p.1 + 1))
     ((((PolyBounded.const 4).mul hn.polyBounded).add (.const 2)).add
       ((hn.polyBounded.add (.const 1)).mul
@@ -188,8 +187,7 @@ all explicit inputs. The proof charges every projection scan, comparison, copy a
       simp only [step, id_eq, encState, length_encProd, encList_cons, List.length_append,
         length_delimit, encUnary_apply, List.length_replicate]
       omega)
-  exact ComputableInPolyTime.of_tidy
-    ((ComputableTidilyInPolyTime.snd _ _).comp hfold)
+  exact ((ComputableInPolyTime.snd _ _).comp hfold)
 
 /-- Canonical explicit rows of a finite relation, without enumerating the ambient cube. -/
 @[expose] def rows {n : ℕ} (R : Finset (Fin n → Bool)) : List (List Bool) :=

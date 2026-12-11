@@ -75,12 +75,21 @@ private theorem universe_polytime : ComputableInPolyTime clauseUniverse encUnary
 @[fun_prop] theorem side_polytime :
     ComputableInPolyTime side BinaryClosure.encInput encLocalCNF := by
   unfold side encLocalCNF
-  apply (Cslib.dedup_polytime (encList (encProd encUnary encBool)) []).comp
+  let encLit := encProd encUnary encBool
+  let encClause := encList encLit
+  let encRowTest := encProd (encProd BinaryClosure.encInput encClause) encBits
+  apply (Cslib.dedup_polytime encClause []).comp
   apply ComputableInPolyTime.filterWithInput
-    (universe_polytime.comp (by unfold BinaryClosure.encInput; fun_prop))
-  apply ComputableInPolyTime.allWithInput (by unfold BinaryClosure.encInput; fun_prop)
-  apply ComputableInPolyTime.anyWithInput (by fun_prop)
-  fun_prop
+    (universe_polytime.comp (ComputableInPolyTime.fst encUnary (encList encBits)))
+  apply ComputableInPolyTime.allWithInput
+    ((ComputableInPolyTime.fst BinaryClosure.encInput encClause).snd')
+  apply ComputableInPolyTime.anyWithInput
+    ((ComputableInPolyTime.fst (encProd BinaryClosure.encInput encClause) encBits).snd')
+  have hf := ComputableInPolyTime.fst encRowTest encLit
+  have hl := ComputableInPolyTime.snd encRowTest encLit
+  have hb := ComputableInPolyTime.bitsGetDWithInput hf.snd' hl.fst' false
+  exact (ComputableInPolyTime.decide_eq' hb hl.snd').of_enc_eq fun _ => by
+    simp only [Bool.beq_eq_decide_eq]
 
 private theorem universe_fin (n : ℕ) :
     clauseUniverse n = (ExactOne.binaryUniverse (V := Fin n)).relabel Fin.val := by

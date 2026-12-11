@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedSum.Joint
 public import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import all CslibFrontier.Computability.Circuit.Boolean.WeightedSum.Comparisons
-import all CslibFrontier.Computability.Circuit.Boolean.PopulationCount.ThresholdPolyTime
+import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
 
 /-!
 # Actual binary gate-list generation for weighted comparisons
@@ -73,29 +73,28 @@ private theorem groupCountCode_eq {n : ℕ} (weights : Fin n → ℕ)
   simp only [groupCountCode, literalsCode_eq, compCode_code, groupCount]
 
 private theorem numeralCode_eq (n w q : ℕ) :
-    PopulationCount.numeralCode n w q =
+    wordConstCode n w q =
       (wordConstCircuit n ((equivFin w).symm
         ⟨q % 2 ^ w, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)).code := by
-  rw [← PopulationCount.numeralCode_eq]
-  unfold PopulationCount.numeralCode
+  rw [← wordConstCode_eq]
+  unfold wordConstCode
   congr 1
   apply List.map_congr_left
   intro i hi
-  have hi' : i < w := List.mem_range.mp hi
   rw [Nat.testBit_mod_two_pow]
-  simp [hi']
+  simp [List.mem_range.mp hi]
 
 /-- One actual group contribution, with every multiplier and constant gate retained. -/
 @[expose] def contributionCode {n : ℕ} (weights : Fin n → ℕ)
     (positive : Fin n → Bool) (P a q w : ℕ) : List (Op × List ℕ) × List ℕ :=
-  compCode n (Modular.multiplyCode w)
+  compCode n (Modular.multiply w).code
     (appendCode n (groupCountCode weights positive P a q w)
-      (PopulationCount.numeralCode n w (P ^ a * q)))
+      (wordConstCode n w (P ^ a * q)))
 
 private theorem contributionCode_eq {n : ℕ} (weights : Fin n → ℕ)
     (positive : Fin n → Bool) (P a q w : ℕ) :
     contributionCode weights positive P a q w = (contribution weights positive P a q w).code := by
-  simp only [contributionCode, Modular.multiplyCode_eq_code, groupCountCode_eq,
+  simp only [contributionCode, groupCountCode_eq,
     numeralCode_eq, appendCode_code, compCode_code, contribution]
 
 /-- Generate the complete weighted arithmetic code from actual groups and original literals. -/
@@ -121,7 +120,7 @@ theorem sumCode_eq {n : ℕ} (weights : Fin n → ℕ) (positive : Fin n → Boo
   else if target.toNat < 2 ^ width n c then
     compCode n (Boolean.leCircuit (width n c)).code
       (appendCode n (sumCode weights positive (radix n) (positions c) (width n c))
-        (PopulationCount.numeralCode n (width n c) target.toNat))
+        (wordConstCode n (width n c) target.toNat))
   else ([(.const true, [])], [n])
 
 private theorem upperCode_eq {n : ℕ} (c : ℕ) (weights : Fin n → ℕ)

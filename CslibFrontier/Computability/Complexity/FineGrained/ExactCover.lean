@@ -132,10 +132,8 @@ theorem exists_decision_sharp_certificate :
         ∀ x, cs.time x ≤ C * ((encInput x).length + 1) ^ e *
           2 ^ (A * Nat.logLogSqrtLogScale (size x)) := by
   obtain ⟨counter, cp, pC, f, A, hc, hs, ht⟩ := exists_count_sharp_certificate
-  have hp : ComputableInPolyTime (fun n : ℕ => decide (0 < n)) encNat encBool := by
-    exact .of_tidy (ComputableTidilyInPolyTime.binary_lt.comp
-      ((ComputableTidilyInPolyTime.const 0).prod
-        (ComputableTidilyInPolyTime.id' (encIn := encNat))))
+  have hp : ComputableInPolyTime (fun n : ℕ => decide (0 < n)) encNat encBool :=
+    ComputableInPolyTime.binary_pos
   let cz := NativeCertificate.ofPolyTime hp
   have hz := NativeCertificate.ofPolyTime_isPolynomial hp
   let cs := cz.comp cp

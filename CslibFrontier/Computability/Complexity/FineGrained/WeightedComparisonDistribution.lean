@@ -192,7 +192,8 @@ theorem exists_distribution_sharp_certificate (r b d c : ℕ) :
       (encCase (x, v)).length ≤ U x := by
     have h := length_le_encList_of_mem (encList encNat) hv
     have he : (encCase (x, v)).length =
-        2 * (encInput x).length + 1 + (encList encNat v).length := length_encProd (x, v)
+        2 * (encInput x).length + 1 + (encList encNat v).length :=
+      length_encProd encInput (encList encNat) (x, v)
     rw [he]
     dsimp only [U, L, G]
     omega

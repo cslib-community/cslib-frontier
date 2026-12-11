@@ -134,14 +134,14 @@ private theorem literalMap_polytime (neg : Bool) :
   have ht : ComputableInPolyTime (fun p : RowData => p.1) encRow
       (encList BinaryNormalization.encEntry) := by fun_prop
   have hb : ComputableInPolyTime (fun p : RowData => p.2) encRow encIntBin := by fun_prop
-  have ha := (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_add).comp
+  have ha := ComputableInPolyTime.intBin_add.comp
     (hb.prod (ComputableInPolyTime.const 1))
   have he := (boundedAt_polytime BinaryNormalization.encEntry (0, false, 0) (d + 1)).comp
     (ha.prod ht)
   have htest : ComputableInPolyTime
       (fun p : RowData × List BinaryNormalization.Entry => decide (p.1.2 < weightSum p.2))
       (encProd encRow (encList BinaryNormalization.encEntry)) encBool :=
-    (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_lt).comp
+    ComputableInPolyTime.intBin_lt.comp
       ((hb.comp (ComputableInPolyTime.fst _ _)).prod
         (weightSum_polytime.comp (ComputableInPolyTime.snd _ _)))
   have hf := ComputableInPolyTime.filterWithInput
@@ -365,7 +365,7 @@ theorem query_ofRows {n d h : ℕ} (R : Fin (h + 1) → Row (Fin n) d) (β : Boo
   have hpos : ComputableInPolyTime
       (fun z : α × ℕ => decide (0 < BinaryNormalization.difference (p z.1) z.2))
       (encProd enc encUnary) encBool :=
-    (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_isPos).comp
+    ComputableInPolyTime.intBin_isPos.comp
       (BinaryNormalization.difference_polytime (hp.comp (ComputableInPolyTime.fst _ _))
         (by fun_prop))
   have hs := ComputableInPolyTime.filterWithInput

@@ -117,7 +117,7 @@ polynomial-time in the original encoded input and binary index. -/
 
 private theorem modulus_polytime :
     ComputableInPolyTime (fun p : ArrayInput => 2 ^ (p.1 + 1)) encArrayInput encNat :=
-  (of_tidy ComputableTidilyInPolyTime.binary_pow).comp
+  ComputableInPolyTime.binary_pow.comp
     ((const 2).prod (show ComputableInPolyTime (fun p : ArrayInput => p.1 + 1)
       encArrayInput encUnary by fun_prop))
 

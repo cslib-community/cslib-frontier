@@ -3,9 +3,16 @@ Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
+
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.PolyTime.CNF.WeightedQuery
 
 /-! # Actual binary query enumeration, deduplication and output -/
+
+-- These declarations are regression clients local to this module.
+set_option linter.privateModule false
 
 open Cslib Cslib.Logic.PL Cslib.Logic.PL.WeightedRow
 open Cslib.Logic.PL.WeightedRow.BinaryQuery Turing.MultiTapeTM

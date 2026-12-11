@@ -26,7 +26,7 @@ open CslibFrontierTests.WeightedRagged
 
 /-- Concrete default of the existing total decoder on the empty noncanonical word. -/
 theorem decode_empty : decoder.decode [] = (0, []) := by
-  simp [decoder, Decoder.pair, Decoder.list, dropFrame, unframe, Decoder.unary]
+  simp [decoder, Decoder.pair, Decoder.list, dropDelimited, undelimit, Decoder.unary]
 example : canonical [] = false := by decide
 example : decoder.decode (encInput mixed) = mixed := decoder.decode_enc _
 

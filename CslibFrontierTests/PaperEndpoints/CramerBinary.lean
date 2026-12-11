@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.PolyTime.Int.Cramer
 meta import CslibFrontier.Computability.PolyTime.Int.Cramer

@@ -136,18 +136,18 @@ private theorem size_bounds (k : ℕ) (hk : 2 ≤ k) :
   have hD := hDI.comp hdrop.polyBounded_length
   have hn : PolyBounded (fun x : FullInput => (encFull x).length) (fun x => x.2.1) :=
     (PolyBounded.self.mono hN).comp hdrop.polyBounded_length
-  have hnode := (CountingSparsify.nodeBound_runtime_polyBounded (encP := encUnary) k hDI).comp
-    hdrop.polyBounded_length
+  have hφ := (ComputableInPolyTime.snd encUnary encCNF).polyBounded_length
+  have hnode := (nodeBound_polyBounded k hφ hDI).comp hdrop.polyBounded_length
   exact ⟨hD, (((PolyBounded.const 2).mul hn).add (.const 3)).add hnode⟩
 
 private theorem prefix_bounds (k : ℕ) (hk : 1 ≤ k) (g : LeafInput → ℕ) (x : FullInput)
     (hx : validDeclaredInput k x.2.1 x.2.2 = true) (i : ℕ)
     (ha : let p := (x.1, x.2.1)
       let st := (step (threshold k p) k (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
-      st.2.1.isEmpty = false ∧
-        isSparse (countingThreshold (threshold k p)) k (st.2.1.headD []) = true) :
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (threshold k p)) k (st.stack.headD []) = true) :
     let p := (x.1, x.2.1)
-    let ψ := ((step (threshold k p) k (fun ψ => g (p, ψ)))^[i] (init k x.2.2)).2.1.headD []
+    let ψ := ((step (threshold k p) k (fun ψ => g (p, ψ)))^[i] (init k x.2.2)).stack.headD []
     ψ.vars.toFinset ⊆ Finset.range x.2.1 ∧ (encLeaf (p, ψ)).length ≤ leafSize k x := by
   have hb := (iterate_step_prefix_bounds
     ((by decide : 1 ≤ 2).trans (two_le_countingThresholdBase k (sharpSearchDivisor x.2.1))) hk
@@ -219,12 +219,16 @@ private theorem search_certificate (k β : ℕ) (hk : 2 ≤ k) :
         (prefix_bounds k hk1 (leafCount k β N₀) x hx i ha).2 1) d))))
     (fun x hx i _ ha => (hCs _).trans (Nat.mul_le_mul_left Cs
       (Nat.pow_le_pow_left (Nat.add_le_add_right
-        (prefix_bounds k hk1 (leafCount k β N₀) x hx i ha).2 1) ds))) hQ
+        (prefix_bounds k hk1 (leafCount k β N₀) x hx i ha).2 1) ds)))
   let S (x : FullInput) := c * ((encFull x).length + 1) ^ e + Q x
   let cs : NativeCertificate (fullSearch k β N₀) encFull encNat :=
     ⟨fun x => c * ((encFull x).length + 1) ^ e +
       (rounds (sharpSearchDivisor x.2.1) x.2.2 + 1) *
-        (c * ((encFull x).length + 1) ^ e + R x), S, hsearch⟩
+        (c * ((encFull x).length + 1) ^ e + R x), S,
+      hsearch.mono_le (fun x => by
+        rcases x with ⟨tag, n, φ⟩
+        dsimp only [encFull, encCounter, Function.comp_apply]
+        split <;> omega) (fun _ => le_rfl)⟩
   let P (x : FullInput) := c * ((encFull x).length + 1) ^ e
   let U (x : FullInput) := C * (leafSize k x + 1) ^ d
   let V (x : FullInput) := P x + 33 * (P x + U x) + S x
@@ -232,7 +236,7 @@ private theorem search_certificate (k β : ℕ) (hk : 2 ≤ k) :
     (PolyBounded.const c).mul ((PolyBounded.self.add (.const 1)).pow e)
   have hU : PolyBounded (fun x : FullInput => (encFull x).length) U :=
     (PolyBounded.const C).mul ((hsize.2.add (.const 1)).pow d)
-  refine ⟨N₀, A, cs, V, (hP.add ((PolyBounded.const 33).mul (hP.add hU))).add hS,
+  refine ⟨N₀, A, cs, V, (hP.add ((PolyBounded.const 33).mul (hP.add hU))).add (hS hQ),
     fun x hx => ?_, fun x => by dsimp only [cs, V]; omega⟩
   let E := Nat.logLogSqrtLogScale x.2.1
   have hr := rounds_bound k x hx

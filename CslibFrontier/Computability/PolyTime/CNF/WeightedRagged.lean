@@ -72,7 +72,7 @@ private theorem entryOK_polytime : ComputableInPolyTime entryOK
   have hw : ComputableInPolyTime (fun q : ℕ × Entry => q.2.2.2)
       (encProd encUnary encEntry) encIntBin := by unfold encEntry; fun_prop
   exact bool_and' (binary_lt.comp (hi.prod hn))
-    ((of_tidy ComputableTidilyInPolyTime.intBin_lt).comp ((const (0 : ℤ)).prod hw))
+    ((ComputableInPolyTime.intBin_lt).comp ((const (0 : ℤ)).prod hw))
 
 private theorem rowOK_polytime : ComputableInPolyTime rowOK
     (encProd encUnary encRow) encBool := by
@@ -165,9 +165,9 @@ existing compiler. Invalid intervals have truncated demand zero. -/
 @[expose] def canonical (w : List Bool) : Bool := decide (encInput (decoder.decode w) = w)
 
 @[fun_prop] theorem canonical_polytime : ComputableInPolyTime canonical encBits encBool := by
-  have he := (of_tidy (ComputableTidilyInPolyTime.encode encInput)).comp
-    decoder.computableInPolyTime
-  exact (of_tidy (ComputableTidilyInPolyTime.decide_eq encBits)).comp (he.prod id')
+  have he : ComputableInPolyTime (fun w => encInput (decoder.decode w)) encBits encBits :=
+    decoder.computableInPolyTime.of_enc_eq fun _ => rfl
+  exact ComputableInPolyTime.decide_eq' he id'
 
 /-- An actual canonical word parser with polynomial binary cost and independent output growth. -/
 @[expose] def parse (w : List Bool) : Option Input :=

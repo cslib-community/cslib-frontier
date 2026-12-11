@@ -88,13 +88,13 @@ private theorem member_polytime :
   have he : ComputableInPolyTime
       (fun p : (RowRequest × ℕ) × ℕ => decide (p.2 = p.1.1.2))
       (encProd (encProd encRowRequest encUnary) encNat) encBool := by
-    have hleft : ComputableTidilyInPolyTime (fun p : (RowRequest × ℕ) × ℕ => p.2)
+    have hleft : ComputableInPolyTime (fun p : (RowRequest × ℕ) × ℕ => p.2)
         (encProd (encProd encRowRequest encUnary) encNat) encNat := by fun_prop
-    have hright : ComputableTidilyInPolyTime (fun p : (RowRequest × ℕ) × ℕ => p.1.1.2)
+    have hright : ComputableInPolyTime (fun p : (RowRequest × ℕ) × ℕ => p.1.1.2)
         (encProd (encProd encRowRequest encUnary) encNat) encNat := by
       unfold encRowRequest
       fun_prop
-    exact .of_tidy ((ComputableTidilyInPolyTime.decide_eq encNat).comp (hleft.prod hright))
+    exact ComputableInPolyTime.decide_eq' hleft hright
   exact ComputableInPolyTime.anyWithInput hget he
 
 private theorem row_polytime :
@@ -142,8 +142,8 @@ query writing; its resource proof composes implementations, not output-volume bo
     apply ComputableInPolyTime.unary_to_binary.comp
     unfold encInput
     fun_prop
-  exact .of_tidy (ComputableTidilyInPolyTime.binary_lt.comp
-    ((ComputableTidilyInPolyTime.snd (encProd encInput (encList encNat)) encNat).prod hu.tidy))
+  exact (ComputableInPolyTime.binary_lt.comp
+    ((ComputableInPolyTime.snd (encProd encInput (encList encNat)) encNat).prod hu))
 
 /-- Exact checked source-admission condition. Out-of-universe labels are not silently claimed
 as an admitted source instance, even though the total constructor has intersection semantics. -/

@@ -79,7 +79,7 @@ theorem descInc_le {P ℓ J K s n : ℕ} {sys : List (List (List ℕ))} {d : Lis
                 have hi' : i < sys.length := List.mem_range.mp (List.mem_filter.mp hi).1
                 rw [List.getD_eq_getElem _ _ hi']
                 exact hS _ (List.getElem_mem hi')
-          _ ≤ _ := Nat.mul_le_mul_right _ (List.length_residueClass_le J sys.length g)
+          _ ≤ _ := Nat.mul_le_mul_right _ (List.length_residueClass_le hJ sys.length g)
       · rw [List.mem_singleton.mp hv]
         exact Nat.zero_le _
     · obtain ⟨e, _, rfl⟩ := List.mem_map.mp hv
@@ -91,59 +91,6 @@ theorem descInc_le {P ℓ J K s n : ℕ} {sys : List (List (List ℕ))} {d : Lis
       · simp at hv
     · obtain ⟨e, _, rfl⟩ := List.mem_map.mp hv
       exact Nat.zero_le _
-
-/-- A quarter-root test group with polylogarithmic scopes has at most `ceil(s^(9/10))`
-incidences, eventually, uniformly over the degree array and system. -/
-theorem exists_groupInc_le (c : ℕ) : ∃ n₀ : ℕ, ∀ n, n₀ ≤ n →
-    (c * n / Nat.ceilQuarter n + 1) * Nat.clog 2 n ^ c ≤ ceilNineTenths (sizeParam n) := by
-  let B := (16 * (c ^ 4 + 1)) ^ 10
-  obtain ⟨L₀, hL₀⟩ := Filter.eventually_atTop.mp
-    (Nat.eventually_mul_add_one_pow_le_pow_div B (40 * c) 2 one_lt_two (by norm_num))
-  refine ⟨2 ^ (L₀ + 2) + 5, fun n hn => ?_⟩
-  set lam := Nat.clog 2 n
-  set J := Nat.ceilQuarter n
-  set a := c * n / J
-  have hn5 : 5 ≤ n := (Nat.le_add_left 5 _).trans hn
-  have hn1 : 1 ≤ n := by omega
-  have hJ : 0 < J := Nat.ceilQuarter_pos hn1
-  have hlam : L₀ + 2 ≤ lam := by
-    have h := Nat.clog_mono_right 2 ((Nat.le_add_right (2 ^ (L₀ + 2)) 5).trans hn)
-    rwa [Nat.clog_pow 2 _ one_lt_two] at h
-  have hnu : 1 ≤ Nat.clog 2 lam := Nat.clog_pos one_lt_two (by omega)
-  have hns : n ≤ sizeParam n := Nat.le_mul_of_pos_right _ hnu
-  have ha4 : a ^ 4 ≤ c ^ 4 * n ^ 3 := div_pow_four_le hJ (Nat.le_ceilQuarter_pow n)
-  have ha1 : (a + 1) ^ 4 ≤ 16 * (c ^ 4 + 1) * n ^ 3 := by
-    have hn3 : 1 ≤ n ^ 3 := Nat.one_le_pow _ _ hn1
-    have h16 : (a + 1) ^ 4 ≤ 16 * (a ^ 4 + 1) := by
-      rcases Nat.eq_zero_or_pos a with h0 | h0
-      · simp [h0]
-      · calc (a + 1) ^ 4 ≤ (2 * a) ^ 4 := Nat.pow_le_pow_left (by omega) _
-          _ = 16 * a ^ 4 := by ring
-          _ ≤ 16 * (a ^ 4 + 1) := by omega
-    calc (a + 1) ^ 4 ≤ 16 * (a ^ 4 + 1) := h16
-      _ ≤ 16 * (c ^ 4 * n ^ 3 + n ^ 3) := by omega
-      _ = 16 * (c ^ 4 + 1) * n ^ 3 := by ring
-  have hB : B * lam ^ (40 * c) ≤ n := by
-    have h1 := Nat.mul_le_mul_left B (Nat.pow_le_pow_left (Nat.le_succ lam) (40 * c))
-    have h2 := hL₀ lam (by omega)
-    have h3 : 2 ^ (lam / 2) ≤ 2 ^ (lam - 1) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h4 : 2 ^ (lam - 1) < n := by
-      simpa only [Nat.pred_eq_sub_one] using Nat.pow_pred_clog_lt_self one_lt_two
-        (show 1 < n by omega)
-    exact h1.trans (h2.trans (h3.trans h4.le))
-  apply le_ceilNineTenths_of_pow_le (hn1.trans hns)
-  apply (Nat.pow_le_pow_iff_left (n := 4) (by norm_num)).mp
-  calc (((a + 1) * lam ^ c) ^ 10) ^ 4 = ((a + 1) ^ 4) ^ 10 * lam ^ (40 * c) := by ring
-    _ ≤ (16 * (c ^ 4 + 1) * n ^ 3) ^ 10 * lam ^ (40 * c) :=
-        Nat.mul_le_mul_right _ (Nat.pow_le_pow_left ha1 _)
-    _ = n ^ 30 * (B * lam ^ (40 * c)) := by dsimp only [B]; ring
-    _ ≤ n ^ 30 * n ^ 6 :=
-        Nat.mul_le_mul_left _ (hB.trans (Nat.le_self_pow (by norm_num) _))
-    _ = n ^ 36 := by ring
-    _ ≤ (sizeParam n ^ 9) ^ 4 := by
-      rw [← pow_mul]
-      exact Nat.pow_le_pow_left hns _
 
 /-- The actual entry evaluator meets Theorem D.1's resource hypotheses at the sharp size `n ν`.
 All constants and the exceptional-size threshold are chosen before the instance. -/
@@ -164,8 +111,10 @@ theorem exists_entry_admissible (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n 
   have hinc : ∀ v ∈ G.vertices, descInc v.2 ≤ ceilNineTenths (sizeParam n) := by
     intro v hv
     have hJ : 0 < Nat.ceilQuarter n := Nat.ceilQuarter_pos (by omega)
+    have hm : sys.length ≤ (c + 1) * n :=
+      hsys.trans (Nat.mul_le_mul_right n (Nat.le_succ c))
     exact (descInc_le hJ hS v hv).trans ((Nat.mul_le_mul_right _
-      (Nat.add_le_add_right (Nat.div_le_div_right hsys) 1)).trans (hgroup n (by omega)))
+      (Nat.add_le_add_right (Nat.div_le_div_right hm) 1)).trans (hgroup n (by omega)))
   refine ⟨⟨isRowsFirstBipartite_network, hsm,
     hmC.trans (Nat.mul_le_mul_right _ (by dsimp only [C]; omega)), hdeg, ?_⟩,
     hvC.trans (Nat.mul_le_mul_right _ (by dsimp only [C]; omega))⟩

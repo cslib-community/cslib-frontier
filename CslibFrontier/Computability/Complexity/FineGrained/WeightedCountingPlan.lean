@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import all CslibFrontier.Computability.PolyTime.CNF.WeightedPlan
 import all CslibFrontier.Computability.Complexity.Problems.SAT
 import all CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Plain
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceGeneralResources
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
@@ -70,14 +69,14 @@ calls followed by binary subtraction. The existence theorem instantiates the nat
     (encProd encUnary (encProd BinaryQuery.encCNF BinaryQuery.encCNF))).computableInPolyTime
   have hq := (ComputableInDegree.getD (enc₁ := encProd encUnary
     (encProd BinaryQuery.encCNF BinaryQuery.encCNF)) (0, ([], []))).computableInPolyTime.comp hget
-  have hl : ComputableTidilyInPolyTime (fun l : Literal ℕ => l)
+  have hl : ComputableInPolyTime (fun l : Literal ℕ => l)
       BinaryQuery.encLiteral (encProd encNat encBool) := by
-    have h := (ComputableTidilyInPolyTime.unary_to_binary.comp
-      (ComputableTidilyInPolyTime.fst encUnary encBool)).prod
-        (ComputableTidilyInPolyTime.snd encUnary encBool)
+    have h := (ComputableInPolyTime.unary_to_binary.comp
+      (ComputableInPolyTime.fst encUnary encBool)).prod
+        (ComputableInPolyTime.snd encUnary encBool)
     exact h
   have hcnf : ComputableInPolyTime (fun q : CNF ℕ => q) BinaryQuery.encCNF encCNF := by
-    exact (ComputableInPolyTime.of_tidy hl.map.map).of_enc_eq fun q => by simp [encCNF]
+    exact (hl.map.map).of_enc_eq fun q => by simp [encCNF]
   unfold counterInput
   cases beta
   · exact hq.fst'.prod (hcnf.comp hq.snd'.fst')
@@ -173,7 +172,7 @@ theorem exists_count_polySpace (d : ℕ) :
   let counter := Cslib.Circuits.Frontier.IncidenceNetwork.countGeneralParity (d + 2) β N₀ Ncut
   have hs : PolyBounded (fun x => (encProd encUnary encCNF x).length) cs.space :=
     PolyBounded.of_forall_le D D fun x => (hresource x).2
-  have hcounter := ComputableInPolySpace.of_inSpace hs (ComputableInSpace.of_inO cs.computes)
+  have hcounter := Cslib.GenericRAM.NativeCertificate.computableInPolySpace cs hs
   refine ⟨fun p => execute counter (compile d p.1 p.2),
     (execute_polySpace hcounter).comp (.of_polyTime (compile_polytime d)), ?_⟩
   intro n t m R hd

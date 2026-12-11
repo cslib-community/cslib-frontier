@@ -65,8 +65,8 @@ private theorem used_polytime : ComputableInPolyTime used CardinalityInterval.en
     have ht : ComputableInPolyTime (fun p : CardinalityInterval.Input × ℕ =>
         decide (used p.1 ≤ p.2)) (encProd CardinalityInterval.encInput encUnary) encBool := by
       have hl := used_polytime.comp (ComputableInPolyTime.fst CardinalityInterval.encInput encUnary)
-      exact ComputableInPolyTime.of_tidy (ComputableTidilyInPolyTime.unary_le.comp
-        (hl.prod (ComputableInPolyTime.snd _ _)).tidy)
+      exact (ComputableInPolyTime.unary_le.comp
+        (hl.prod (ComputableInPolyTime.snd _ _)))
     have hf := ComputableInPolyTime.filterWithInput
       (test := fun x j => decide (used x ≤ j)) (ComputableInPolyTime.range.comp ha) ht
     have hu : ComputableInPolyTime (fun p : CardinalityInterval.Input × ℕ =>

@@ -111,12 +111,12 @@ variable {α : Type} {enc : α ↪ List Bool}
 private theorem le_polytime {f g : α → ℤ}
     (hf : ComputableInPolyTime f enc encIntBin) (hg : ComputableInPolyTime g enc encIntBin) :
     ComputableInPolyTime (fun x => decide (f x ≤ g x)) enc encBool :=
-  (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_le).comp (hf.prod hg)
+  ComputableInPolyTime.intBin_le.comp (hf.prod hg)
 
 private theorem lt_polytime {f g : α → ℤ}
     (hf : ComputableInPolyTime f enc encIntBin) (hg : ComputableInPolyTime g enc encIntBin) :
     ComputableInPolyTime (fun x => decide (f x < g x)) enc encBool :=
-  (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_lt).comp (hf.prod hg)
+  ComputableInPolyTime.intBin_lt.comp (hf.prod hg)
 
 attribute [local fun_prop] le_polytime lt_polytime
 
@@ -126,7 +126,7 @@ attribute [local fun_prop] le_polytime lt_polytime
     (hi : ComputableInPolyTime i enc encUnary) (hs : ComputableInPolyTime s enc encBool) :
     ComputableInPolyTime (fun x => aggregate (p x) (i x) (s x)) enc encIntBin := by
   unfold aggregate
-  exact (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_sum).comp
+  exact ComputableInPolyTime.intBin_sum.comp
     (ComputableInPolyTime.mapWithInput (by fun_prop) (by
       dsimp only
       fun_prop))
@@ -384,8 +384,7 @@ selection, consistency and the full-rank candidate test. No desired bound is sup
   have hl : ComputableInPolyTime
       (fun p : ℕ × List Input => (LinearSystem.gramRowBasis p.1 (materialize p.1 p.2).1).length)
       encSystem encUnary := by fun_prop
-  have ht := (ComputableInPolyTime.of_tidy
-    (ComputableTidilyInPolyTime.decide_eq encUnary)).comp (hl.prod hn)
+  have ht := ComputableInPolyTime.decide_eq' hl hn
   exact rejects_polytime.prod (hids.prod (hc.prod (ht.ite' hbool (by fun_prop))))
 
 /-- Filtering and writing the serialized original rows matches the actual retained capped rows. -/

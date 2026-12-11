@@ -40,9 +40,9 @@ namespace Turing.MultiTapeTM.Decoder
   computable := by
     have hs := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
     have ht : ComputableInPolyTime List.tail encBits encBits :=
-      .of_tidy ComputableTidilyInPolyTime.bitsTail
+      ComputableInPolyTime.bitsTail
     have hm := nat.computableInPolyTime.comp ht
-    exact ((ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.intBin_signMagnitude).comp
+    exact ((ComputableInPolyTime.intBin_signMagnitude).comp
       (hs.prod hm)).exists_degree
 
 end Turing.MultiTapeTM.Decoder

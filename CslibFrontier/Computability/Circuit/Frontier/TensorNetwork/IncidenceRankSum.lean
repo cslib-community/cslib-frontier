@@ -139,7 +139,7 @@ private theorem wideTerm_invalid (P ℓ J K n : ℕ) (sys : List (List (List ℕ
       apply List.mem_append_left
       apply List.mem_append_left
       exact List.mem_map.mpr ⟨b / J, List.mem_range.mpr hg, rfl⟩
-    · change ofCoeffList (rowEntry (P, ℓ, _, rowBlocks J sys d (b / J))
+    · change ofCoeffList (rowEntry ⟨P, ℓ, _, rowBlocks J sys d (b / J)⟩
         (wordBits (List.ofFn x) (rowPorts J sys d (b / J)))) = 0
       rw [rowEntry_of_not_valid hz]
       simp

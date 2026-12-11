@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Logics.Propositional.CNF.WeightedCounting
 public import CslibFrontierTests.WeightedAffine

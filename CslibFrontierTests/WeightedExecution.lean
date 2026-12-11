@@ -3,9 +3,16 @@ Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
-import CslibFrontier.Logics.Propositional.CNF.WeightedExecution
+
+module
+-- upstream: local-only (tests)
+
+import all CslibFrontier.Logics.Propositional.CNF.WeightedExecution
 
 /-! # Actual original-input dispatch and computed solver branches -/
+
+-- These declarations are regression clients local to this module.
+set_option linter.privateModule false
 
 open Cslib.Logic.PL Cslib.Logic.PL.WeightedRow
 
@@ -99,17 +106,18 @@ example : Cslib.LinearSystem.rectangularConsistent 2 (cappedMatrix fractionalNor
 example : Cslib.LinearSystem.rectangularBoolean 2 (cappedMatrix fractionalNormalized)
     (cappedRhs fractionalNormalized) = false := by decide
 
-/-- Test-only exhaustive oracle for the small concrete queries below. -/
-def oracleCount {n d : ℕ} : CountingPlan n d → ℕ
-  | .direct a => a
-  | .queries k q _ _ _ =>
-    ((Finset.univ : Finset (Fin n ⊕ Fin k → Bool)).filter fun σ => (q false).eval σ).card -
-      ((Finset.univ : Finset (Fin n ⊕ Fin k → Bool)).filter fun σ => (q true).eval σ).card
+/-- The actual emitted plan counts the unattainable mixed-polarity row as zero. -/
+example : (executableOriginalCountingPlan (fun _ : Fin 1 => mixedRow)
+    (d := 1) (by decide)).val.count = 0 := by
+  rw [(executableOriginalCountingPlan (fun _ : Fin 1 => mixedRow)
+    (d := 1) (by decide)).property]
+  decide
 
-example : oracleCount (executableOriginalCountingPlan (fun _ : Fin 1 => mixedRow)
-    (d := 1) (by decide)).val = 0 := by decide
-
-example : oracleCount (executableOriginalCountingPlan
-    (fun _ : Fin 2 => unitRow 3 0 1) (d := 0) (by decide)).val = 4 := by decide
+/-- Two repeated unit rows retain all four assignments to the two unused variables. -/
+example : (executableOriginalCountingPlan
+    (fun _ : Fin 2 => unitRow 3 0 1) (d := 0) (by decide)).val.count = 4 := by
+  rw [(executableOriginalCountingPlan (fun _ : Fin 2 => unitRow 3 0 1)
+    (d := 0) (by decide)).property]
+  decide
 
 end WeightedExecutionTests

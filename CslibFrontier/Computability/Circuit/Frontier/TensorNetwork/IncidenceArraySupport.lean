@@ -79,7 +79,7 @@ theorem rowEntry_eq_zero_of_impossible (P ℓ J : ℕ) (sys : List (List (List �
     (d : List ℕ) (g h : ℕ) (hh : h < J)
     (hd : (pairInc J sys g h).length < d.getD (g * J + h) 0) (bs : List Bool) :
     incEntry (rowVertex P ℓ J sys d g).2 bs = [] := by
-  change rowEntry (P, ℓ, _, rowBlocks J sys d g) bs = []
+  change rowEntry ⟨P, ℓ, _, rowBlocks J sys d g⟩ bs = []
   have hm : (pairInc J sys g h, d.getD (g * J + h) 0) ∈ rowBlocks J sys d g :=
     List.mem_map.mpr ⟨h, List.mem_range.mpr hh, rfl⟩
   have hz := validIndices_false_of_impossible (rowBlocks J sys d g) bs hm hd

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CNF.WeightedComparison.Frontend
-import all CslibFrontier.Computability.Circuit.Boolean.PopulationCount.ThresholdPolyTime
+import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.Nat.Log
 
@@ -110,7 +111,7 @@ private theorem indices_eq (r : Request) : indices r =
     have hq' := hq.comp (fst encRequest encUnary)
     have hd := binary_div.comp (hget.prod hpp)
     have hm := binary_mod.comp (hd.prod hp')
-    exact .of_tidy ((ComputableTidilyInPolyTime.decide_eq encNat).comp (hm.tidy.prod hq'.tidy))
+    exact ComputableInPolyTime.decide_eq' hm hq'
   exact filterWithInput (range.comp hn) htest
 
 /-- Actual literal code generation on the raw group indices. -/
@@ -199,14 +200,12 @@ private theorem countCode_eq (c : ℕ) (r : Request) : countCode c r =
     unfold encRequest
     fun_prop
   have hpow := binary_pow' hP ha
-  have hcoeff := ComputableInPolyTime.of_tidy
-    (ComputableTidilyInPolyTime.binary_mul.comp (hpow.tidy.prod hq.tidy))
-  have hnum := PopulationCount.numeralCode_polyTime hn hw hcoeff
+  have hcoeff := (ComputableInPolyTime.binary_mul.comp (hpow.prod hq))
+  have hnum := computableInPolyTime_wordConstCode hn hw hcoeff
   have hmul : ComputableInPolyTime
-      (fun r : Request => Modular.multiplyCode (width (declared (original r)) c))
-      encRequest encCode := by
-    simpa only [Modular.multiplyCode_eq_code, Function.comp_def] using
-      Modular.computableInPolyTime_multiply.comp hw
+      (fun r : Request => (Modular.multiply (width (declared (original r)) c)).code)
+      encRequest encCode :=
+    Modular.computableInPolyTime_multiply.comp hw
   have hcount : ComputableInPolyTime
       (fun r : Request => groupCountCode (weight (original r)) (positive (original r))
         (radix (declared (original r))) (position r) (digitValue r)
@@ -278,9 +277,9 @@ private theorem countCode_eq (c : ℕ) (r : Request) : countCode c r =
     have hp := binary_two_pow.comp hw
     exact binary_lt.comp (hnat.prod hp)
   have hneg : ComputableInPolyTime (fun x : Input => decide (target x < 0))
-      encInput encBool := .of_tidy (ComputableTidilyInPolyTime.intBin_lt.comp
-        (ht.tidy.prod (.const 0)))
-  have hnum := PopulationCount.numeralCode_polyTime hb hw hnat
+      encInput encBool := (ComputableInPolyTime.intBin_lt.comp
+        (ht.prod (.const 0)))
+  have hnum := computableInPolyTime_wordConstCode hb hw hnat
   have hle := computableInPolyTime_leCircuit.comp hw
   have hbody := computableInPolyTime_compCode hb hle
     (computableInPolyTime_appendCode hb (sumCode_polytime c) hnum)

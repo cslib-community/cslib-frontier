@@ -104,7 +104,7 @@ theorem pairs_eq (c : Clause ℕ) : pairs c = c.atMostOneOccurrences := by
 
 private theorem read_polytime : ComputableInPolyTime
     (fun p : List Bool × ℕ => p.1.getD p.2 false) (encProd encBits encNat) encBool :=
-  .of_tidy (ComputableTidilyInPolyTime.listGetD_binary false (by fun_prop) (by fun_prop))
+  (ComputableInPolyTime.listGetD_binary false (by fun_prop) (by fun_prop))
 
 attribute [local fun_prop] read_polytime
 
@@ -133,12 +133,12 @@ private theorem small_polytime : ComputableInPolyTime
   have ht (b : Bool) := test_polytime.comp (show ComputableInPolyTime
     (fun x : Input => (x.2, List.replicate x.1 b)) encInput
     (encProd (encProd encSignedCNF encSignedCNF) encBits) from by
-      have hn : ComputableTidilyInPolyTime (fun x : Input => x.1) encInput encUnary := by
+      have hn : ComputableInPolyTime (fun x : Input => x.1) encInput encUnary := by
         unfold encInput; fun_prop
-      have hb := (ComputableTidilyInPolyTime.listToBits.comp
-        (ComputableTidilyInPolyTime.replicate hn (.const b)))
+      have hb := (ComputableInPolyTime.listToBits.comp
+        (ComputableInPolyTime.replicate hn (.const b)))
       exact (show ComputableInPolyTime (fun x : Input => x.2) _ _ from
-        by unfold encInput; fun_prop).prod (.of_tidy hb))
+        by unfold encInput; fun_prop).prod (hb))
   unfold small
   have hz : ComputableInPolyTime (fun x : Input => decide (x.1 = 0)) encInput encBool := by
     unfold encInput; fun_prop
@@ -159,7 +159,7 @@ private theorem candidate_polytime : ComputableInPolyTime
       (encProd encIntBin (encList encIntBin)) (encList encBool) := by
     apply ComputableInPolyTime.mapWithInput (by fun_prop)
     fun_prop
-  exact ((ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.listToBits).comp
+  exact ((ComputableInPolyTime.listToBits).comp
     (hm.comp hc)).of_enc_eq fun _ => rfl
 
 private theorem pairs_polytime : ComputableInPolyTime pairs
@@ -283,7 +283,7 @@ payload. Semantic correctness below restricts rows to the declared signed-scope 
       encInput encBool := by unfold encInput encSignedCNF; fun_prop
   have hpow := (ComputableInPolyTime.sumInl encNat
     (encProd encUnary (encProd encSignedCNF encSignedCNF))).comp
-      ((ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.binary_pow).comp
+      ((ComputableInPolyTime.binary_pow).comp
         ((ComputableInPolyTime.const 2).prod hn))
   have hzero : ComputableInPolyTime (fun _ : Input => (Sum.inl 0 : Output)) encInput encOutput :=
     .const _

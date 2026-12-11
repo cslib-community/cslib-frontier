@@ -72,7 +72,7 @@ private theorem ofDigits_arrayAt (K J i : ℕ) (hi : i < arrayCount K J) :
     intro b hb hb'
     simp only [arrayAt, List.getElem_map, List.getElem_range, List.getElem_ofFn]
     rw [← hxi]
-    exact (Cslib.Radix.digit_ofDigits (by omega) (List.ofFn x)
+    exact (Cslib.Radix.digit_ofDigits (List.ofFn x)
       (by simpa using hx) b (by simpa using hb')).trans (List.getElem_ofFn hb')
   rw [he, hxi]
 
@@ -89,14 +89,14 @@ theorem arrayAt_coverage (K J : ℕ) (d : List ℕ) (hlen : d.length = J * J)
     (hd : ∀ x ∈ d, x ≤ K) : ∃! i : Fin (arrayCount K J), arrayAt K J i = d := by
   have hv : Nat.ofDigits (K + 1) d < arrayCount K J := by
     simpa only [arrayCount, hlen] using
-      Nat.ofDigits_lt_base_pow_length_of_pos (by omega : 0 < K + 1) d
+      Nat.ofDigits_lt_base_pow_length_of_pos d
         (fun x hx => Nat.lt_succ_of_le (hd x hx))
   let i : Fin (arrayCount K J) := ⟨Nat.ofDigits (K + 1) d, hv⟩
   have hi : arrayAt K J i = d := by
     apply List.ext_getElem (by simp [hlen])
     intro b hb hb'
     simp only [arrayAt, List.getElem_map, List.getElem_range]
-    exact Cslib.Radix.digit_ofDigits (by omega) d (fun x hx => Nat.lt_succ_of_le (hd x hx)) b hb'
+    exact Cslib.Radix.digit_ofDigits d (fun x hx => Nat.lt_succ_of_le (hd x hx)) b hb'
   exact ⟨i, hi, fun j hj => arrayAt_injective K J (hj.trans hi.symm)⟩
 
 /-- A monomial described by its selected incidences in every group pair determines one array.
@@ -116,7 +116,7 @@ theorem selected_degrees_coverage (K J : ℕ) (parts : List (List (ℕ × ℕ)))
       (encProd encUnary encUnary) encUnary := by fun_prop
   have he : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 * p.2)
       (encProd encUnary encUnary) encUnary := by fun_prop
-  exact (ComputableInPolyTime.of_tidy ComputableTidilyInPolyTime.binary_pow).comp
+  exact ComputableInPolyTime.binary_pow.comp
     ((ComputableInPolyTime.unary_to_binary.comp hb).prod he)
 
 /-- Decode one actual array with binary index and unary cap/group count. Every digit operation,

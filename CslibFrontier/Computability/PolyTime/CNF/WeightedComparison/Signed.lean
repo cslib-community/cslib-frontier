@@ -60,21 +60,21 @@ abbrev encInput := encProd encUnary (encProd (encList encIntBin) encIntBin)
   have ht : ComputableInPolyTime target encInput encIntBin := by
     unfold target encInput; fun_prop
   have habs : ComputableInPolyTime Int.natAbs encIntBin encNat :=
-    .of_tidy ComputableTidilyInPolyTime.intBin_natAbs
+    ComputableInPolyTime.intBin_natAbs
   have hpos : ComputableInPolyTime (fun a : ℤ => decide (0 ≤ a)) encIntBin encBool :=
-    .of_tidy (ComputableTidilyInPolyTime.intBin_le.comp
-      ((ComputableTidilyInPolyTime.const 0).prod
-        (ComputableTidilyInPolyTime.id' (encIn := encIntBin))))
+    (ComputableInPolyTime.intBin_le.comp
+      ((ComputableInPolyTime.const 0).prod
+        (ComputableInPolyTime.id' (encIn := encIntBin))))
   have hneg : ComputableInPolyTime (fun a : ℤ => decide (a < 0)) encIntBin encBool :=
-    .of_tidy (ComputableTidilyInPolyTime.intBin_lt.comp
-      ((ComputableTidilyInPolyTime.id' (encIn := encIntBin)).prod
-        (ComputableTidilyInPolyTime.const 0)))
+    (ComputableInPolyTime.intBin_lt.comp
+      ((ComputableInPolyTime.id' (encIn := encIntBin)).prod
+        (ComputableInPolyTime.const 0)))
   have hone := hneg.ite' (id' (encIn := encIntBin)) (const 0)
   have hoff : ComputableInPolyTime offset encInput encIntBin := by
     unfold offset
     simpa only [Function.comp_def, decide_eq_true_eq] using
-      ComputableInPolyTime.of_tidy (ComputableTidilyInPolyTime.intBin_sum.comp
-        ((hone.map.comp hw).tidy))
+      (ComputableInPolyTime.intBin_sum.comp
+        ((hone.map.comp hw)))
   have hrows := (habs.prod hpos).map.comp hw
   exact hn.prod (hrows.prod (ComputableInPolyTime.intBin_sub.comp (ht.prod hoff)))
 
