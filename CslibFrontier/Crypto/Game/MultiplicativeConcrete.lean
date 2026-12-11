@@ -17,8 +17,8 @@ import Mathlib.Tactic.Linarith
 This module lifts two-sided multiplicative and additive comparison bounds (strengthening the
 un-divided `ρ - 1 + ε` bounds of `CslibFrontier.Crypto.Game.Multiplicative`) into sharp
 `(ρ - 1 + ε) / ρ` bounds, `Probability.CloseTo` bridges, resource-polymorphic
-`Game.IndistinguishableWithin` and `Game.SuccWithin` transfers, sharp two-stage `/ (ρ₁ * ρ₂)`
-composition, `hops n`-step hybrid bounds, asymptotic recovery, and exact Bernoulli tightness:
+`Game.IndistinguishableWithin` transfers, sharp two-stage `/ (ρ₁ * ρ₂)` composition, `hops n`-step
+hybrid bounds, asymptotic recovery, and exact Bernoulli tightness.
 
 ## Main results
 
@@ -34,8 +34,6 @@ composition, `hops n`-step hybrid bounds, asymptotic recovery, and exact Bernoul
 * `Cslib.Crypto.Game.indistinguishableWithin_div_of_output_comparisons`,
   `Cslib.Crypto.Game.indistinguishableWithin_div_of_multiplicative_comparisons`:
   `{Resource : Type*}`- and `Within`-polymorphic sharp `Game.IndistinguishableWithin` transfers.
-* `Cslib.Crypto.Game.succWithin_of_multiplicative_comparison`: concrete `Game.SuccWithin`
-  multiplicative+additive transfer.
 * `Cslib.Crypto.Game.indistinguishableWithin_div_of_output_comparisons_comp`: sharp two-stage
   `(ρ₁ * ρ₂ - 1 + (ρ₁ * ε₂ + ε₁)) / (ρ₁ * ρ₂)` composition (strictly tighter than applying
   `Game.IndistinguishableWithin.trans` to the individual `/ ρ` bounds whenever `1 < ρ₁, ρ₂`).
@@ -165,15 +163,16 @@ variable {Adversary Resource : Type*}
 `(ρ, ε)` output comparisons for any resource type and admissibility predicate `Within`. -/
 theorem indistinguishableWithin_div_of_output_comparisons
     (real ideal : Adversary → ℕ → Game) (Within : ℕ → Resource → Adversary → Prop)
-    (ρ ε : ℕ → Resource → ℝ≥0) (hρ : ∀ n r, 1 ≤ ρ n r)
+    (ρ ε : ℕ → Resource → ℝ≥0)
+    (hρ : ∀ n r adv, Within n r adv → 1 ≤ ρ n r)
     (hYes : ∀ n r adv, Within n r adv →
       (real adv n).succProbability ≤ ρ n r * (ideal adv n).succProbability + ε n r)
     (hNo : ∀ n r adv, Within n r adv →
       (real adv n).failProbability ≤ ρ n r * (ideal adv n).failProbability + ε n r) :
     IndistinguishableWithin real ideal Within (fun n r => (ρ n r - 1 + ε n r) / ρ n r) :=
-  fun n r adv hw => nnreal_advantage_le_div (hρ n r) <|
+  fun n r adv hw => nnreal_advantage_le_div (hρ n r adv hw) <|
     advantage_le_div_of_output_comparisons (real adv n) (ideal adv n)
-      (NNReal.coe_le_coe.mpr (hρ n r))
+      (NNReal.coe_le_coe.mpr (hρ n r adv hw))
       (by exact_mod_cast hYes n r adv hw)
       (by exact_mod_cast hNo n r adv hw)
 
@@ -182,7 +181,8 @@ ideal experiments. -/
 theorem indistinguishableWithin_div_of_multiplicative_comparisons
     (real : Adversary → ℕ → Game) (ideal : Adversary → ℕ → PMF (Option Bool))
     (Within : ℕ → Resource → Adversary → Prop)
-    (ρ ε : ℕ → Resource → ℝ≥0) (hρ : ∀ n r, 1 ≤ ρ n r)
+    (ρ ε : ℕ → Resource → ℝ≥0)
+    (hρ : ∀ n r adv, Within n r adv → 1 ≤ ρ n r)
     (hYes : ∀ n r adv, Within n r adv →
       (real adv n).succProbability ≤
         ρ n r * succProbability ((ideal adv n).map (· == some true)) + ε n r)
@@ -191,22 +191,11 @@ theorem indistinguishableWithin_div_of_multiplicative_comparisons
         ρ n r * succProbability ((ideal adv n).map (· == some false)) + ε n r) :
     IndistinguishableWithin real (fun adv n => (ideal adv n).map (· == some true))
       Within (fun n r => (ρ n r - 1 + ε n r) / ρ n r) :=
-  fun n r adv hw => nnreal_advantage_le_div (hρ n r) <|
+  fun n r adv hw => nnreal_advantage_le_div (hρ n r adv hw) <|
     advantage_le_div_of_multiplicative_comparisons (real adv n) (ideal adv n)
-      (NNReal.coe_le_coe.mpr (hρ n r))
+      (NNReal.coe_le_coe.mpr (hρ n r adv hw))
       (by exact_mod_cast hYes n r adv hw)
       (by exact_mod_cast hNo n r adv hw)
-
-/-- **Concrete `SuccWithin` multiplicative+additive transfer**: scales `SuccWithin ideal Within δ`
-by `ρ n r * δ n r + ε n r`. -/
-theorem succWithin_of_multiplicative_comparison
-    {real ideal : Adversary → ℕ → Game}
-    {Within : ℕ → Resource → Adversary → Prop} {δ ρ ε : ℕ → Resource → ℝ≥0}
-    (hideal : SuccWithin ideal Within δ)
-    (hcomp : ∀ n r adv, Within n r adv →
-      (real adv n).succProbability ≤ ρ n r * (ideal adv n).succProbability + ε n r) :
-    SuccWithin real Within (fun n r => ρ n r * δ n r + ε n r) :=
-  hideal.of_reduction id (fun _ r => r) ρ ε (fun _ _ _ hw => hw) hcomp
 
 private theorem comp_bound {a b c ρ₁ ε₁ ρ₂ ε₂ : ℝ≥0}
     (h1 : a ≤ ρ₁ * b + ε₁) (h2 : b ≤ ρ₂ * c + ε₂) :
@@ -224,7 +213,8 @@ theorem indistinguishableWithin_div_of_output_comparisons_comp
     (real mid ideal : Adversary → ℕ → Game)
     (Within : ℕ → Resource → Adversary → Prop)
     (ρ₁ ε₁ ρ₂ ε₂ : ℕ → Resource → ℝ≥0)
-    (hρ₁ : ∀ n r, 1 ≤ ρ₁ n r) (hρ₂ : ∀ n r, 1 ≤ ρ₂ n r)
+    (hρ₁ : ∀ n r adv, Within n r adv → 1 ≤ ρ₁ n r)
+    (hρ₂ : ∀ n r adv, Within n r adv → 1 ≤ ρ₂ n r)
     (hYes₁ : ∀ n r adv, Within n r adv →
       (real adv n).succProbability ≤ ρ₁ n r * (mid adv n).succProbability + ε₁ n r)
     (hNo₁ : ∀ n r adv, Within n r adv →
@@ -237,7 +227,7 @@ theorem indistinguishableWithin_div_of_output_comparisons_comp
       (fun n r => (ρ₁ n r * ρ₂ n r - 1 + (ρ₁ n r * ε₂ n r + ε₁ n r)) / (ρ₁ n r * ρ₂ n r)) :=
   indistinguishableWithin_div_of_output_comparisons real ideal Within
     (fun n r => ρ₁ n r * ρ₂ n r) (fun n r => ρ₁ n r * ε₂ n r + ε₁ n r)
-    (fun n r => by simpa using mul_le_mul' (hρ₁ n r) (hρ₂ n r))
+    (fun n r adv hw => by simpa using mul_le_mul' (hρ₁ n r adv hw) (hρ₂ n r adv hw))
     (fun n r adv hw => comp_bound (hYes₁ n r adv hw) (hYes₂ n r adv hw))
     (fun n r adv hw => comp_bound (hNo₁ n r adv hw) (hNo₂ n r adv hw))
 
@@ -247,7 +237,7 @@ theorem indistinguishableWithin_hybrid_div_of_output_comparisons
     (hyb : ℕ → Adversary → ℕ → Game) (hops : ℕ → ℕ)
     (Within : ℕ → Resource → Adversary → Prop)
     (ρ ε : ℕ → Resource → ℕ → ℝ≥0)
-    (hρ : ∀ n r i, i < hops n → 1 ≤ ρ n r i)
+    (hρ : ∀ n r i, i < hops n → ∀ adv, Within n r adv → 1 ≤ ρ n r i)
     (hYes : ∀ n r i, i < hops n → ∀ adv, Within n r adv →
       (hyb i adv n).succProbability ≤ ρ n r i * (hyb (i + 1) adv n).succProbability + ε n r i)
     (hNo : ∀ n r i, i < hops n → ∀ adv, Within n r adv →
@@ -255,9 +245,9 @@ theorem indistinguishableWithin_hybrid_div_of_output_comparisons
     IndistinguishableWithin (hyb 0) (fun adv n => hyb (hops n) adv n) Within
       (fun n r => ∑ i ∈ Finset.range (hops n), (ρ n r i - 1 + ε n r i) / ρ n r i) :=
   IndistinguishableWithin.hybrid hyb hops fun n r i hi adv hw =>
-    nnreal_advantage_le_div (hρ n r i hi) <|
+    nnreal_advantage_le_div (hρ n r i hi adv hw) <|
       advantage_le_div_of_output_comparisons (hyb i adv n) (hyb (i + 1) adv n)
-        (NNReal.coe_le_coe.mpr (hρ n r i hi))
+        (NNReal.coe_le_coe.mpr (hρ n r i hi adv hw))
         (by exact_mod_cast hYes n r i hi adv hw)
         (by exact_mod_cast hNo n r i hi adv hw)
 
@@ -270,7 +260,8 @@ theorem indistinguishable_div_of_output_comparisons
     {Within : ℕ → Resource → Adversary → Prop}
     {Admissible : Adversary → Prop}
     (PolyResource : (ℕ → Resource) → Prop)
-    (ρ ε : ℕ → Resource → ℝ≥0) (hρ : ∀ n r, 1 ≤ ρ n r)
+    (ρ ε : ℕ → Resource → ℝ≥0)
+    (hρ : ∀ n r adv, Within n r adv → 1 ≤ ρ n r)
     (hYes : ∀ n r adv, Within n r adv →
       (real adv n).succProbability ≤ ρ n r * (ideal adv n).succProbability + ε n r)
     (hNo : ∀ n r adv, Within n r adv →
@@ -287,7 +278,7 @@ end ConcreteWithinLifts
 
 section Tightness
 
-private noncomputable def tightIdealBernoulli (ρ ε : ℝ≥0) (hρ : 1 ≤ ρ) (_hε : ε ≤ 1) : Game :=
+private noncomputable def tightIdealBernoulli (ρ ε : ℝ≥0) (hρ : 1 ≤ ρ) : Game :=
   have hleNN : (1 - ε) / ρ ≤ 1 :=
     div_le_one_of_le₀ ((tsub_le_self : 1 - ε ≤ 1).trans hρ) zero_le
   have hle : (((1 - ε) / ρ : ℝ≥0) : ℝ≥0∞) ≤ 1 := ENNReal.coe_le_one_iff.mpr hleNN
@@ -308,14 +299,14 @@ theorem exists_advantage_eq_div_of_output_comparisons (ρ ε : ℝ≥0) (hρ : 1
         real.failProbability ≤ ρ * ideal.failProbability + ε ∧
         advantage real ideal = (ρ - 1 + ε) / ρ := by
   have hpos : (0 : ℝ) < ρ := lt_of_lt_of_le zero_lt_one (by exact_mod_cast hρ)
-  have hsucc : succProbability (tightIdealBernoulli ρ ε hρ hε) = (1 - ε) / ρ := by
+  have hsucc : succProbability (tightIdealBernoulli ρ ε hρ) = (1 - ε) / ρ := by
     simp [tightIdealBernoulli, succProbability]
   have hmul : ρ * ((1 - ε) / ρ) + ε = 1 := by
     apply NNReal.eq
     simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_one, NNReal.coe_sub hε]
     field_simp [ne_of_gt hpos]
     ring
-  have hadv : advantage (PMF.pure true) (tightIdealBernoulli ρ ε hρ hε) = (ρ - 1 + ε) / ρ := by
+  have hadv : advantage (PMF.pure true) (tightIdealBernoulli ρ ε hρ) = (ρ - 1 + ε) / ρ := by
     apply NNReal.eq
     rw [coe_advantage, hsucc]
     have hpure : (succProbability (PMF.pure true) : ℝ) = 1 := by simp [succProbability]
@@ -326,7 +317,7 @@ theorem exists_advantage_eq_div_of_output_comparisons (ρ ε : ℝ≥0) (hρ : 1
       NNReal.coe_one]
     field_simp [ne_of_gt hpos]
     ring
-  exact ⟨PMF.pure true, tightIdealBernoulli ρ ε hρ hε,
+  exact ⟨PMF.pure true, tightIdealBernoulli ρ ε hρ,
     by simp [succProbability, hsucc, hmul], by simp [failProbability], hadv⟩
 
 end Tightness
