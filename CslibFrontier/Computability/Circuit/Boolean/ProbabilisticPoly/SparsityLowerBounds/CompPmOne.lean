@@ -264,32 +264,23 @@ private theorem compPmOne_badS_card_le {n : ℕ}
     · rcases hprod_pm S with hp | hp <;> simp [q, hodd.neg_one_pow, hp]
   -- Pair bad subsets with good subsets via the involution `S ↦ S ∆ {iStar}`.
   set BadS : Finset (Finset (Fin n)) := univ.filter fun S => q S ≠ -1
-  by_cases htriv : (-1 : R) = 1
-  · have hemp : BadS = ∅ := by
-      ext S
-      simp only [BadS, mem_filter, mem_univ, true_and, notMem_empty, iff_false, not_not]
-      rcases hq_pm S with h1 | h1
-      · exact h1.trans htriv.symm
-      · exact h1
-    rw [hemp, card_empty, mul_zero]
-    exact Nat.zero_le _
-  · set GoodS : Finset (Finset (Fin n)) := univ.filter fun S => q S = -1
-    have htot : #BadS + #GoodS = 2 ^ n := by
-      have h := Finset.card_filter_add_card_filter_not (s := (univ : Finset (Finset (Fin n))))
-        (p := fun S => q S = -1)
-      rw [add_comm] at h
-      simpa only [BadS, GoodS, Finset.card_univ, Fintype.card_finset, Fintype.card_fin] using h
-    have hle : #BadS ≤ #GoodS :=
-      Finset.card_le_card_of_injOn (· ∆ {iStar})
-        (fun S hS => by
-          simp only [BadS, GoodS, Finset.coe_filter, Set.mem_ofPred_eq, mem_univ,
-            true_and] at hS ⊢
-          rcases hq_pm S with h1 | h1
-          · rw [hq_toggle, h1]
-          · exact absurd h1 hS)
-        (fun S₁ _ S₂ _ h => by
-          simpa only [symmDiff_symmDiff_cancel_right] using congrArg (· ∆ {iStar}) h)
-    omega
+  set GoodS : Finset (Finset (Fin n)) := univ.filter fun S => q S = -1
+  have htot : #BadS + #GoodS = 2 ^ n := by
+    have h := Finset.card_filter_add_card_filter_not (s := (univ : Finset (Finset (Fin n))))
+      (p := fun S => q S = -1)
+    rw [add_comm] at h
+    simpa only [BadS, GoodS, Finset.card_univ, Fintype.card_finset, Fintype.card_fin] using h
+  have hle : #BadS ≤ #GoodS :=
+    Finset.card_le_card_of_injOn (· ∆ {iStar})
+      (fun S hS => by
+        simp only [BadS, GoodS, Finset.coe_filter, Set.mem_ofPred_eq, mem_univ,
+          true_and] at hS ⊢
+        rcases hq_pm S with h1 | h1
+        · rw [hq_toggle, h1]
+        · exact absurd h1 hS)
+      (fun S₁ _ S₂ _ h => by
+        simpa only [symmDiff_symmDiff_cancel_right] using congrArg (· ∆ {iStar}) h)
+  omega
 
 /-- **Alman–Chattopadhyay–Williams ([AlmanChattopadhyayWilliams2025], Theorem 7 — `{-1, 1}` upper
 bound):** over every commutative ring `R` with `IsUnit (2 : R)` (including every field of
@@ -392,7 +383,7 @@ theorem exists_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n k : ℕ) :
     exact_mod_cast hcard_err
 
 /-- **Polynomial sparsity and inverse-polynomial error for `COMP_n` over `{-1, 1}`**
-(Alman–Chattopadhyay–Williams ITCS 2025, Theorem 7): for every commutative ring `R` with
+([AlmanChattopadhyayWilliams2025], Theorem 7): for every commutative ring `R` with
 `IsUnit (2 : R)` and every `d : ℕ`, `compBool n` admits a `{-1, 1}`-basis probabilistic polynomial
 with sparsity at most `2 * (n + 2) ^ d` and error at most `((n + 2) ^ d : ℝ)⁻¹`. -/
 theorem exists_poly_probPoly_compBool_pmOne (h2 : IsUnit (2 : R)) (n d : ℕ) :
@@ -462,11 +453,7 @@ theorem compBool_two_int_pmOne_error_ge_quarter {ε : ℝ}
           norm_num
         · rw [hodd.neg_one_pow]
           norm_num
-      rcases h2dvd (α (.inr 0)) with ⟨k1, hk1⟩
-      rcases h2dvd (α (.inr 1)) with ⟨k2, hk2⟩
-      refine ⟨p.coeff α * k1 * k2, ?_⟩
-      rw [hk1, hk2]
-      ring
+      exact dvd_mul_of_dvd_right (mul_dvd_mul (h2dvd _) (h2dvd _)) _
     have heq_sum :
         ∑ b : Bool × Bool, MvPolynomial.eval (encodeBits (-1) 1 (u b)) p = -2 :=
       (Finset.sum_congr rfl fun b _ => hall b).trans hsum_target
@@ -479,19 +466,11 @@ theorem compBool_two_int_pmOne_error_ge_quarter {ε : ℝ}
     rw [Finset.sum_comm]
     refine Finset.sum_le_sum fun ω _ => ?_
     obtain ⟨b₀, hb₀⟩ := hdet (P.poly ω)
-    have hle := Finset.single_le_sum
-      (f := fun b : Bool × Bool =>
-        if MvPolynomial.eval (encodeBits (-1) 1 (u b)) (P.poly ω) =
-            encodeBit (-1) 1 (compBool 2 (u b)) then (0 : ℝ) else P.weight ω)
-      (fun b _ => by
-        split_ifs
-        · exact le_rfl
-        · exact P.weight_nonneg ω)
-      (mem_univ b₀)
-    rw [ite_eq_right hb₀] at hle
-    refine hle.trans_eq (Finset.sum_congr rfl fun b _ => ?_)
-    by_cases h : MvPolynomial.eval (encodeBits (-1) 1 (u b)) (P.poly ω) =
-        encodeBit (-1) 1 (compBool 2 (u b)) <;> simp [h]
+    refine le_trans ?_ (Finset.single_le_sum (fun b _ => ?_) (mem_univ b₀))
+    · rw [ite_eq_right hb₀]
+    · split_ifs
+      · exact le_rfl
+      · exact P.weight_nonneg ω
   have h4 : ∑ b : Bool × Bool, P.errorProb (-1) 1 (compBool 2) (u b) ≤ 4 * ε := by
     calc ∑ b : Bool × Bool, P.errorProb (-1) 1 (compBool 2) (u b)
         ≤ ∑ _b : Bool × Bool, ε := Finset.sum_le_sum fun b _ => herr (u b)

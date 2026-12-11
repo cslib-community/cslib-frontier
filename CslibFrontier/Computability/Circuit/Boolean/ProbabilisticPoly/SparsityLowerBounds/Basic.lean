@@ -139,11 +139,11 @@ noncomputable def uniform (Ω : Type*) [Fintype Ω] [Nonempty Ω]
 
 /-- Every worst-case error bound of a probabilistic polynomial is nonnegative. -/
 theorem ComputesWithError.error_nonneg {P : ProbPoly R σ} {a b : R} {f : (σ → Bool) → Bool}
-    {ε : ℝ} (herr : P.ComputesWithError a b f ε) (x₀ : σ → Bool) : 0 ≤ ε :=
+    {ε : ℝ} (herr : P.ComputesWithError a b f ε) : 0 ≤ ε :=
   (Finset.sum_nonneg fun ω _ => by
     split_ifs
     · exact le_rfl
-    · exact P.weight_nonneg ω).trans (herr x₀)
+    · exact P.weight_nonneg ω).trans (herr fun _ => false)
 
 /-- On an input `x` with `f x = true`, the total weight of seeds whose polynomial fails to
 evaluate to `b` on `x` is at most `ε`. -/
@@ -157,6 +157,28 @@ theorem ComputesWithError.sum_weight_eval_ne_le_of_true {P : ProbPoly R σ} {a b
   have h := herr x
   rw [ProbPoly.errorProb, hfx, encodeBit_true] at h
   exact h
+
+/-- On an input `x` with `f x = true`, the total weight of seeds whose polynomial evaluates to `b`
+on `x` is at least `1 - ε`. -/
+theorem ComputesWithError.one_sub_le_sum_weight_eval_eq_of_true {P : ProbPoly R σ} {a b : R}
+    {f : (σ → Bool) → Bool} {ε : ℝ} (herr : P.ComputesWithError a b f ε)
+    {x : σ → Bool} (hfx : f x = true) :
+    open Classical in
+    1 - ε ≤ ∑ ω ∈ Finset.univ with MvPolynomial.eval (encodeBits a b x) (P.poly ω) = b,
+      P.weight ω := by
+  classical
+  have hbad := herr.sum_weight_eval_ne_le_of_true hfx
+  have hsplit : ∑ ω : P.Seed, P.weight ω =
+      (∑ ω ∈ Finset.univ with MvPolynomial.eval (encodeBits a b x) (P.poly ω) = b,
+        P.weight ω) +
+        ∑ ω : P.Seed,
+          (if MvPolynomial.eval (encodeBits a b x) (P.poly ω) = b then (0 : ℝ)
+            else P.weight ω) := by
+    rw [Finset.sum_filter, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun ω _ => ?_
+    by_cases h : MvPolynomial.eval (encodeBits a b x) (P.poly ω) = b <;> simp [h]
+  exact sub_le_iff_le_add.2
+    ((P.sum_weight_eq_one.symm.trans hsplit).le.trans (add_le_add le_rfl hbad))
 
 end ProbPoly
 

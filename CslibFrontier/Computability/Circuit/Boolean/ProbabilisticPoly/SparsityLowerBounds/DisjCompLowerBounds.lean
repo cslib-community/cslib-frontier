@@ -104,17 +104,15 @@ private noncomputable abbrev rMinOf (fc : ℝ) : ℕ :=
 private theorem one_le_rMinOf (fc : ℝ) : 1 ≤ rMinOf fc :=
   (by decide : 1 ≤ 3).trans (Nat.le_add_left 3 _)
 
-private theorem term1_exp_le_quarter_of_rMin {σ : Type*}
-    {a b : R} {f : (σ → Bool) → Bool} {ε e c fc : ℝ} {n r : ℕ}
-    (P : ProbPoly R σ) (herr : P.ComputesWithError a b f ε) (x₀ : σ → Bool)
+private theorem term1_exp_le_quarter_of_rMin {ε e c fc : ℝ} {n r : ℕ}
     (hr_ge : rMinOf fc ≤ r)
     (hr_upper : (r : ℝ) ≤ e * (n : ℝ) / (2 * c))
     (hε_bd : ε ≤ fc / (2 : ℝ) ^ (e * (n : ℝ) / c)) :
     8 * max 1 fc ≤ (2 : ℝ) ^ r ∧ ((2 : ℝ) ^ r + 1) * ε ≤ 1 / 4 := by
   have h2r : 8 * max 1 fc ≤ (2 : ℝ) ^ r :=
     (eight_mul_le_two_pow_rMin (max 1 fc)).trans (pow_le_pow_right₀ (by norm_num) hr_ge)
-  exact ⟨h2r, term1_exp_le_quarter (le_max_left _ _) (herr.error_nonneg x₀)
-    hr_upper h2r (hε_bd.trans (div_le_div_of_nonneg_right (le_max_right _ _) (by positivity)))⟩
+  exact ⟨h2r, term1_exp_le_quarter hr_upper h2r
+    (hε_bd.trans (div_le_div_of_nonneg_right (le_max_right _ _) (by positivity)))⟩
 
 /-! ### 2. Set disjointness `DISJ_n` lower bounds (ITCS 2025, Theorem 4) -/
 
@@ -174,14 +172,13 @@ private theorem disjBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
     · intro α hα
       by_cases hsub : pairSupport α ⊆ A
       · right
-        have hcard_le : #(α.support ∩ live) ≤ #(pairSupport α) := by
-          refine Finset.card_le_card_of_injOn pairCoord
-            (fun _ hv => mem_image.2 ⟨_, (mem_inter.1 hv).1, rfl⟩) ?_
-          intro v₁ hv₁ v₂ hv₂ heq
-          rcases mem_image.1 (mem_inter.1 hv₁).2 with ⟨i₁, _, rfl⟩
-          rcases mem_image.1 (mem_inter.1 hv₂).2 with ⟨i₂, _, rfl⟩
-          simp only [pairCoord, Sum.elim_inl, id_eq] at heq
-          rw [heq]
+        have hcard_le : #(α.support ∩ live) ≤ #(pairSupport α) :=
+          Finset.card_le_card_of_injOn pairCoord
+            (fun _ hv => mem_image.2 ⟨_, (mem_inter.1 hv).1, rfl⟩)
+            fun _ hv₁ _ hv₂ heq => by
+              rcases mem_image.1 (mem_inter.1 hv₁).2 with ⟨i₁, _, rfl⟩
+              rcases mem_image.1 (mem_inter.1 hv₂).2 with ⟨i₂, _, rfl⟩
+              simpa [pairCoord] using heq
         exact hcard_le.trans (Nat.le_sub_one_of_lt (hg.small_support α hα hsub))
       · left
         obtain ⟨i, hi_mem, hi_notA⟩ := Finset.not_subset.1 hsub
@@ -213,7 +210,7 @@ private theorem disjBool_good_subcube_err_lb {b : R} (hb : b ≠ 0)
 
 private theorem disjBool_badDeg_card_le {n S k r : ℕ}
     (p : MvPolynomial (Fin n ⊕ Fin n) R) (hS : p.support.card ≤ S)
-    (hn_pos : 0 < n) (hrk : r ≤ k) (hkn : k ≤ n) :
+    (hn_pos : 0 < n) :
     open Classical in
     (#(((univ : Finset (Fin n)).powersetCard k).filter fun A =>
         ¬ ∀ α ∈ p.support, pairSupport α ⊆ A → #(pairSupport α) < r) : ℝ) ≤
@@ -238,7 +235,7 @@ private theorem disjBool_badDeg_card_le {n S k r : ℕ}
             #(subs.filter fun A => pairSupport α ⊆ A) * n ^ r := by rw [Finset.sum_mul]
       _ ≤ ∑ _α ∈ p.support with r ≤ #(pairSupport _α), k ^ r * Nat.choose n k :=
           Finset.sum_le_sum fun α hα =>
-            card_powersetCard_subset_le (pairSupport α) (mem_filter.1 hα).2 hrk hkn
+            card_powersetCard_subset_le (pairSupport α) (mem_filter.1 hα).2
       _ = #(p.support.filter fun α => r ≤ #(pairSupport α)) * (k ^ r * Nat.choose n k) := by
           rw [Finset.sum_const, smul_eq_mul]
       _ ≤ S * (k ^ r * Nat.choose n k) :=
@@ -291,7 +288,7 @@ theorem disjBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
           by_cases hw0 : P.weight ω = 0
           · simp [hw0]
           · exact mul_le_mul_of_nonneg_left
-              (disjBool_badDeg_card_le (P.poly ω) (hS ω hw0) (by omega) hrk hkn) (P.weight_nonneg ω)
+              (disjBool_badDeg_card_le (P.poly ω) (hS ω hw0) (by omega)) (P.weight_nonneg ω)
       _ = (#subs : ℝ) * ((S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r) := by
           rw [← Finset.sum_mul, P.sum_weight_eq_one, one_mul]
           ring
@@ -402,8 +399,7 @@ theorem not_exists_probPoly_disjBool {b : R} (hb : b ≠ 0)
   have htrade := disjBool_sparsity_error_tradeoff hb P hS herr
     ((one_le_rMinOf (f c)).trans hr_ge_min) hrk hkn
   -- Phase 3: Bound both terms below `1 / 4` and `1 / 8`, contradicting `1 ≤ ...`.
-  obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin P herr (fun _ => false)
-    hr_ge_min hr_upper hε_bd
+  obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin hr_ge_min hr_upper hε_bd
   have hterm2 : (S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r ≤ 1 / 8 := by
     have hkn_le : (k : ℝ) / (n : ℝ) ≤ p := (div_le_iff₀ hn_pos).2 (Nat.floor_le (by positivity))
     have hS_le : (S : ℝ) ≤ F * ((2 : ℝ) ^ (3 * d / e)) ^ r :=
@@ -634,7 +630,7 @@ private theorem compBool_badHeavy_card_le {n S D k : ℕ}
 
 private theorem compBool_badLight_card_le {n S D k r : ℕ}
     (p : MvPolynomial (Fin n ⊕ Fin n) R) (hS : p.support.card ≤ S)
-    (hn_pos : 0 < n) (hrk : r ≤ k) (hkn : k ≤ n) :
+    (hn_pos : 0 < n) :
     open Classical in
     (#(((univ : Finset (Fin n)).powersetCard k).filter fun A => ¬ CompGoodLight D r p A) : ℝ) ≤
       (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r *
@@ -660,7 +656,7 @@ private theorem compBool_badLight_card_le {n S D k r : ℕ}
       _ ≤ ∑ _α ∈ p.support with #(pairSupport _α) < D,
             Nat.choose D r * k ^ r * Nat.choose n k :=
           Finset.sum_le_sum fun α hα =>
-            (card_powersetCard_inter_ge_le (pairSupport α) hrk hkn).trans
+            (card_powersetCard_inter_ge_le (pairSupport α)).trans
               (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
                 (Nat.choose_le_choose r (mem_filter.1 hα).2.le)))
       _ = #(p.support.filter fun α => #(pairSupport α) < D) *
@@ -675,7 +671,7 @@ private theorem compBool_badLight_card_le {n S D k r : ℕ}
 private theorem compBool_goodMass_lb {b : R}
     {n S D k r : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n))
     (hS : P.SparsityLe S) (herr : P.ComputesWithError 0 b (compBool n) ε)
-    (hn_pos : 0 < n) (hrk : r ≤ k) (hkn : k ≤ n) :
+    (hn_pos : 0 < n) :
     open Classical in
     (#((univ : Finset (Fin n)).powersetCard k) : ℝ) * (2 : ℝ) ^ n *
         (1 - ε - (S : ℝ) / (2 : ℝ) ^ (D - k) -
@@ -741,7 +737,7 @@ private theorem compBool_goodMass_lb {b : R}
           by_cases hw0 : P.weight ω = 0
           · simp [hw0]
           · exact mul_le_mul_of_nonneg_left
-              (compBool_badLight_card_le (P.poly ω) (hS ω hw0) hn_pos hrk hkn)
+              (compBool_badLight_card_le (P.poly ω) (hS ω hw0) hn_pos)
               (P.weight_nonneg ω)
       _ = (#subs : ℝ) * (2 : ℝ) ^ n * badL := by
           rw [← Finset.sum_mul, P.sum_weight_eq_one, one_mul]
@@ -813,7 +809,7 @@ theorem compBool_sparsity_error_tradeoff {b : R} (hb : b ≠ 0)
   -- Phase 2: Lower bound errors on every good `(A, w, ω)` triple and divide by `#subs * 2^(n+k-r)`.
   set badH : ℝ := (S : ℝ) / (2 : ℝ) ^ (D - k)
   set badL : ℝ := (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r
-  have hgood_mass := compBool_goodMass_lb (D := D) (k := k) (r := r) P hS herr (by omega) hrk hkn
+  have hgood_mass := compBool_goodMass_lb (D := D) (k := k) (r := r) P hS herr (by omega)
   have hlow : (#subs : ℝ) * (2 : ℝ) ^ n * (1 - ε - badH - badL) * (2 : ℝ) ^ (k - r) ≤
       (#subs : ℝ) * (2 : ℝ) ^ n * (2 : ℝ) ^ k * ε := by
     calc (#subs : ℝ) * (2 : ℝ) ^ n * (1 - ε - badH - badL) * (2 : ℝ) ^ (k - r)
@@ -924,8 +920,7 @@ theorem not_exists_probPoly_compBool {b : R} (hb : b ≠ 0)
     exact mul_le_mul_of_nonneg_right hc_ge_ed hn_pos.le)
   have htrade := compBool_sparsity_error_tradeoff hb P hS herr hr1 hrk hkD hDn
   -- Phase 3: Bound all three tradeoff terms below `1 / 4`, `1 / 8`, and `1 / 8`.
-  obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin P herr (fun _ => false)
-    hr_ge_min hr_upper hε_bd
+  obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin hr_ge_min hr_upper hε_bd
   have hS_F : (S : ℝ) ≤ F * (2 : ℝ) ^ (d * (n : ℝ) / c) :=
     hS_bd.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))
   have hterm2 : (S : ℝ) / (2 : ℝ) ^ (D - k) ≤ 1 / 8 :=
@@ -940,7 +935,7 @@ theorem not_exists_probPoly_compBool {b : R} (hb : b ≠ 0)
             ring
         _ ≤ (9 * (e + 3 * d) / e) * (r : ℝ) := mul_le_mul_of_nonneg_left hr_lower (by positivity)
     have hchoose_le : (Nat.choose D r : ℝ) ≤ (9 * (e + 3 * d) / e) ^ r :=
-      choose_le_pow_of_three_mul_le hr1 hDr
+      choose_le_pow_of_three_mul_le hDr
     have hkn_le : (k : ℝ) / (n : ℝ) ≤ e / c := by
       rw [div_le_iff₀ hn_pos]
       calc (k : ℝ) ≤ e * (n : ℝ) / c := Nat.floor_le (by positivity)

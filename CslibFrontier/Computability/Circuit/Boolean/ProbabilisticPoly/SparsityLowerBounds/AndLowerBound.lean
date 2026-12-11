@@ -121,7 +121,7 @@ private theorem andBool_good_subcube_err_lb {a b : R} (hab : a ≠ b)
 
 private theorem andBool_badDeg_card_le {m S D k r : ℕ}
     (p : MvPolynomial (Fin m) R) (hS : p.support.card ≤ S) (hD : p.totalDegree ≤ D)
-    (hm_pos : 0 < m) (hrk : r ≤ k) (hkm : k ≤ m) :
+    (hm_pos : 0 < m) :
     open Classical in
     (#(((univ : Finset (Fin m)).powersetCard k).filter fun A =>
         ¬ ∀ α ∈ p.support, #(α.support ∩ A) < r) : ℝ) ≤
@@ -151,9 +151,8 @@ private theorem andBool_badDeg_card_le {m S D k r : ℕ}
               calc #α.support = ∑ _i ∈ α.support, 1 := by simp
                 _ ≤ ∑ i ∈ α.support, α i := Finset.sum_le_sum fun i hi =>
                     Nat.succ_le_of_lt (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hi))
-            exact hle1.trans
-              ((Finset.le_sup (f := fun s : Fin m →₀ ℕ => s.sum fun _ e => e) hα).trans hD)
-          exact (card_powersetCard_inter_ge_le α.support hrk hkm).trans
+            exact hle1.trans ((MvPolynomial.le_totalDegree hα).trans hD)
+          exact (card_powersetCard_inter_ge_le α.support).trans
             (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.choose_le_choose r hαD)))
       _ = p.support.card * (Nat.choose D r * k ^ r * Nat.choose m k) := by
           rw [Finset.sum_const, smul_eq_mul]
@@ -178,13 +177,16 @@ theorem andBool_sparsity_degree_error_tradeoff {a b : R} (hab : a ≠ b)
   let errInd (ω : P.Seed) (x : BitString m) : ℝ :=
     if MvPolynomial.eval (encodeBits a b x) (P.poly ω) = encodeBit a b (andBool m x)
       then 0 else 1
+  have herrInd_nonneg (ω : P.Seed) (x : BitString m) : 0 ≤ errInd ω x := by
+    dsimp only [errInd]
+    split_ifs <;> norm_num
   have havg_upper := sum_subcube_errInd_le (k := k) P herr liftTrue
   let goodDeg (ω : P.Seed) (A : Finset (Fin m)) : Prop :=
     ∀ α ∈ (P.poly ω).support, #(α.support ∩ A) < r
   let goodOne (ω : P.Seed) : Prop :=
     MvPolynomial.eval (encodeBits a b (fun _ => true)) (P.poly ω) = b
   set badFrac : ℝ := (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (m : ℝ)) ^ r
-  have hε0 : 0 ≤ ε := herr.error_nonneg (fun _ => true)
+  have hε0 : 0 ≤ ε := herr.error_nonneg
   by_cases hbad1 : 1 ≤ badFrac
   · nlinarith [pow_nonneg (show (0 : ℝ) ≤ 2 by norm_num) r]
   · push Not at hbad1
@@ -193,7 +195,8 @@ theorem andBool_sparsity_degree_error_tradeoff {a b : R} (hab : a ≠ b)
         (#subs : ℝ) * (1 - badFrac) * (2 : ℝ) ^ (k - r) ≤
           ∑ A ∈ subs, ∑ z : A → Bool, errInd ω (liftTrue A z) := by
       intro ω hω hOne
-      have hbad := andBool_badDeg_card_le (P.poly ω) (hS ω hω) (hD ω hω) (by omega) hrk hkm
+      have hbad :=
+        andBool_badDeg_card_le (k := k) (r := r) (P.poly ω) (hS ω hω) (hD ω hω) (by omega)
       have hgood_lb : (#subs : ℝ) * (1 - badFrac) ≤ (#(subs.filter fun A => goodDeg ω A) : ℝ) := by
         have hpart := Finset.card_filter_add_card_filter_not (s := subs) (p := goodDeg ω)
         cast_linarith [hbad, hpart]
@@ -207,21 +210,10 @@ theorem andBool_sparsity_degree_error_tradeoff {a b : R} (hab : a ≠ b)
               (mem_powersetCard.1 (mem_filter.1 hA).1).2 hr1 hrk hOne (mem_filter.1 hA).2
         _ ≤ ∑ A ∈ subs, ∑ z : A → Bool, errInd ω (liftTrue A z) :=
             Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
-              Finset.sum_nonneg fun _ _ => by
-                dsimp only [errInd]
-                split_ifs <;> norm_num
+              Finset.sum_nonneg fun _ _ => herrInd_nonneg _ _
     -- Phase 2: At least `1 - ε` probability mass of seeds evaluates correctly at `fun _ => true`.
-    have hweight_goodOne : 1 - ε ≤ ∑ ω ∈ univ with goodOne ω, P.weight ω := by
-      have hand1 : andBool m (fun _ => true) = true := by
-        simp [andBool]
-      have hbadOne := herr.sum_weight_eval_ne_le_of_true hand1
-      have hsplit : ∑ ω : P.Seed, P.weight ω =
-          (∑ ω ∈ univ with goodOne ω, P.weight ω) +
-            ∑ ω : P.Seed, (if goodOne ω then (0 : ℝ) else P.weight ω) := by
-        rw [Finset.sum_filter, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun ω _ => ?_
-        by_cases h : goodOne ω <;> simp [h]
-      linarith [P.sum_weight_eq_one]
+    have hweight_goodOne : 1 - ε ≤ ∑ ω ∈ univ with goodOne ω, P.weight ω :=
+      herr.one_sub_le_sum_weight_eval_eq_of_true (by simp [andBool])
     -- Phase 3: Double-count errors across seeds and `k`-subcubes and divide by `#subs * 2^(k - r)`.
     have hswap :
         ∑ A ∈ subs, ∑ z : A → Bool, ∑ ω : P.Seed, P.weight ω * errInd ω (liftTrue A z) =
@@ -252,9 +244,7 @@ theorem andBool_sparsity_degree_error_tradeoff {a b : R} (hab : a ≠ b)
                   (hsum_good_A ω hw0 (mem_filter.1 hω).2) (P.weight_nonneg ω)
           _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun ω _ _ =>
               mul_nonneg (P.weight_nonneg ω) (Finset.sum_nonneg fun _ _ =>
-                Finset.sum_nonneg fun _ _ => by
-                  dsimp only [errInd]
-                  split_ifs <;> norm_num)
+                Finset.sum_nonneg fun _ _ => herrInd_nonneg _ _)
       linarith [hswap, havg_upper]
     have hdiv := div_pow_le_of_subcube_lb hsubs_pos hrk hlow
     have hbad0 : 0 ≤ badFrac := by positivity
@@ -334,7 +324,7 @@ theorem not_exists_probPoly_andBool {a b : R} (hab : a ≠ b)
     have h2r_ge : 8 * (1 : ℝ) ≤ (2 : ℝ) ^ r := by
       have h3 : (2 : ℝ) ^ (3 : ℕ) ≤ (2 : ℝ) ^ r := pow_le_pow_right₀ (by norm_num) hr_ge_3
       linarith
-    refine term1_exp_le_quarter le_rfl (herr.error_nonneg fun _ => true) hr_upper h2r_ge ?_
+    refine term1_exp_le_quarter hr_upper h2r_ge ?_
     simpa only [Real.rpow_neg (show (0 : ℝ) ≤ 2 by norm_num), one_div] using hε_bd
   have hterm2 : (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (m : ℝ)) ^ r ≤ 1 / 8 := by
     have hDr : 3 * (D : ℝ) ≤ (9 / e) * (r : ℝ) := by
@@ -344,7 +334,7 @@ theorem not_exists_probPoly_andBool {a b : R} (hab : a ≠ b)
             ring
         _ ≤ (9 / e) * (r : ℝ) := mul_le_mul_of_nonneg_left hr_lower (by positivity)
     have hchoose_le : (Nat.choose D r : ℝ) ≤ (9 / e) ^ r :=
-      choose_le_pow_of_three_mul_le (by omega) hDr
+      choose_le_pow_of_three_mul_le hDr
     have hkm_le : (k : ℝ) / (m : ℝ) ≤ p := (div_le_iff₀ hm_pos).2 (Nat.floor_le (by positivity))
     have hS_le : (S : ℝ) ≤ ((2 : ℝ) ^ (3 * d / e)) ^ r := by
       simpa only [one_mul] using sparsity_le_mul_rpow_r hd he hc_pos zero_le_one

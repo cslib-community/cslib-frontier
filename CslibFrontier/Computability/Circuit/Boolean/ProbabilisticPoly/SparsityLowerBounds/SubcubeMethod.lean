@@ -177,10 +177,23 @@ private theorem choose_sub_mul_pow_le (m k r : ℕ) (hrk : r ≤ k) (hkm : k ≤
 /-- Uniform `k`-subset intersection bound: the number of `k`-subsets `A ⊆ Fin m` meeting `V` in at
 least `r` elements satisfies
 `#{A | r ≤ #(V ∩ A)} * m ^ r ≤ Nat.choose (#V) r * k ^ r * Nat.choose m k`. -/
-theorem card_powersetCard_inter_ge_le {m k r : ℕ} (V : Finset (Fin m))
-    (hrk : r ≤ k) (hkm : k ≤ m) :
+theorem card_powersetCard_inter_ge_le {m k r : ℕ} (V : Finset (Fin m)) :
     #((univ : Finset (Fin m)).powersetCard k |>.filter fun A => r ≤ #(V ∩ A)) * m ^ r ≤
       Nat.choose (#V) r * k ^ r * Nat.choose m k := by
+  by_cases hkm : k ≤ m
+  swap
+  · have hemp : (univ : Finset (Fin m)).powersetCard k = ∅ :=
+      Finset.powersetCard_eq_empty.2 (by simpa using Nat.lt_of_not_ge hkm)
+    simp [hemp]
+  by_cases hrk : r ≤ k
+  swap
+  · have hemp : ((univ : Finset (Fin m)).powersetCard k |>.filter fun A => r ≤ #(V ∩ A)) = ∅ := by
+      rw [Finset.filter_eq_empty_iff]
+      intro A hA
+      have hcard : #A = k := (mem_powersetCard.1 hA).2
+      have hle : #(V ∩ A) ≤ #A := Finset.card_le_card inter_subset_right
+      omega
+    simp [hemp]
   have hcount :
       #((univ : Finset (Fin m)).powersetCard k |>.filter fun A => r ≤ #(V ∩ A)) ≤
         ∑ T ∈ V.powersetCard r,
@@ -218,9 +231,23 @@ theorem card_powersetCard_inter_ge_le {m k r : ℕ} (V : Finset (Fin m))
 /-- Uniform `k`-subset containment bound: if `r ≤ #V`, the number of `k`-subsets `A ⊆ Fin m`
 containing `V` satisfies `#{A | V ⊆ A} * m ^ r ≤ k ^ r * Nat.choose m k`. -/
 theorem card_powersetCard_subset_le {m k r : ℕ} (V : Finset (Fin m))
-    (hrV : r ≤ #V) (hrk : r ≤ k) (hkm : k ≤ m) :
+    (hrV : r ≤ #V) :
     #((univ : Finset (Fin m)).powersetCard k |>.filter fun A => V ⊆ A) * m ^ r ≤
       k ^ r * Nat.choose m k := by
+  by_cases hkm : k ≤ m
+  swap
+  · have hemp : (univ : Finset (Fin m)).powersetCard k = ∅ :=
+      Finset.powersetCard_eq_empty.2 (by simpa using Nat.lt_of_not_ge hkm)
+    simp [hemp]
+  by_cases hrk : r ≤ k
+  swap
+  · have hemp : ((univ : Finset (Fin m)).powersetCard k |>.filter fun A => V ⊆ A) = ∅ := by
+      rw [Finset.filter_eq_empty_iff]
+      intro A hA hsub
+      have hcard : #A = k := (mem_powersetCard.1 hA).2
+      have hle : #V ≤ #A := Finset.card_le_card hsub
+      omega
+    simp [hemp]
   obtain ⟨T, hTV, hTcard⟩ := Finset.exists_subset_card_eq hrV
   have hle :
       #((univ : Finset (Fin m)).powersetCard k |>.filter fun A => V ⊆ A) ≤
@@ -250,11 +277,12 @@ private theorem choose_mul_pow_le_three_pow (D r : ℕ) :
         mul_le_mul hdesc hexp (by positivity) (by positivity)
     _ = (3 * (D : ℝ)) ^ r := by rw [← mul_pow, mul_comm]
 
-/-- Stirling-free binomial bound: if `0 < r` and `3 * D ≤ B * r`, then
-`(Nat.choose D r : ℝ) ≤ B ^ r`. -/
-theorem choose_le_pow_of_three_mul_le {D r : ℕ} {B : ℝ} (hr : 0 < r)
+/-- Stirling-free binomial bound: if `3 * D ≤ B * r`, then `(Nat.choose D r : ℝ) ≤ B ^ r`. -/
+theorem choose_le_pow_of_three_mul_le {D r : ℕ} {B : ℝ}
     (hDB : 3 * (D : ℝ) ≤ B * (r : ℝ)) :
     (Nat.choose D r : ℝ) ≤ B ^ r := by
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · simp
   have hr_pos : (0 : ℝ) < (r : ℝ) := Nat.cast_pos.2 hr
   have hmul : (Nat.choose D r : ℝ) * (r : ℝ) ^ r ≤ B ^ r * (r : ℝ) ^ r :=
     (choose_mul_pow_le_three_pow D r).trans
@@ -407,15 +435,20 @@ theorem floor_half_ge_third {e n c : ℝ} (hge : 9 ≤ e * n / (2 * c)) :
   linarith
 
 /-- Shared error-term bound `((2 : ℝ) ^ r + 1) * ε ≤ 1 / 4` when `r ≤ e * n / (2 * c)`,
-`8 * F ≤ 2 ^ r`, `1 ≤ F`, and `ε ≤ F / 2 ^ (e * n / c)`. -/
+`8 * F ≤ 2 ^ r`, and `ε ≤ F / 2 ^ (e * n / c)`. -/
 theorem term1_exp_le_quarter {r : ℕ} {e n c F ε : ℝ}
-    (hF1 : 1 ≤ F) (hε0 : 0 ≤ ε)
     (hr_upper : (r : ℝ) ≤ e * n / (2 * c))
     (h2r_ge : 8 * F ≤ (2 : ℝ) ^ r)
     (hε_le : ε ≤ F / (2 : ℝ) ^ (e * n / c)) :
     ((2 : ℝ) ^ r + 1) * ε ≤ 1 / 4 := by
-  rcases hε0.eq_or_lt with rfl | hε_pos
-  · norm_num
+  rcases le_or_gt ε 0 with hε0 | hε_pos
+  · have hmul : ((2 : ℝ) ^ r + 1) * ε ≤ 0 := mul_nonpos_of_nonneg_of_nonpos (by positivity) hε0
+    linarith
+  have hF_pos : 0 < F := by
+    by_contra hF
+    push Not at hF
+    have : ε ≤ 0 := hε_le.trans (div_nonpos_of_nonpos_of_nonneg hF (by positivity))
+    linarith
   have h1 : (2 : ℝ) ^ r + 1 ≤ 2 * (2 : ℝ) ^ r := by
     linarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := r)]
   have hr2 : e * n / (2 * c) = e * n / c / 2 := by ring
