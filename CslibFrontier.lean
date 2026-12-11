@@ -4968,6 +4968,7 @@ public import CslibFrontier.Computability.Program.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.PH
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
+public import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
 public import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
 public import CslibFrontier.Foundations.Geometry.CAT0.LampCertificate
 public import CslibFrontier.Crypto.Protocols.MPC.Yao
