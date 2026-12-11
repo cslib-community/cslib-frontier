@@ -327,7 +327,8 @@ theorem coNPComplete.compl {β : Type} {encB : β ↪ List Bool} {B : Set β}
 
 /-- **`P ⊆ NP`**: a decider is a verifier ignoring its certificate. -/
 theorem P_subset_NP {α : Type} {enc : α ↪ List Bool} : P enc ⊆ NP enc :=
-  fun _ ⟨f, hf, hA⟩ => ⟨0, fun x => f x.1, hf.comp (ComputableInPolyTime.fst enc encBits),
+  fun _ ⟨f, hf, hA⟩ => mem_NP.2
+    ⟨0, fun x => f x.1, hf.comp (ComputableInPolyTime.fst enc encBits),
     fun a => (hA a).trans ⟨fun h => ⟨[], by simp, h⟩, fun ⟨_, _, h⟩ => h⟩⟩
 
 /-- **`P ⊆ coNP`**: `P` is closed under complement. -/

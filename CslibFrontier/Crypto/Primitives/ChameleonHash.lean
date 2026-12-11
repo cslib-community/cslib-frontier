@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Trapdoor Chameleon Hash Functions and Discrete-Log Instantiation
@@ -121,13 +122,8 @@ theorem eval_forge_pair_eq {Key Trapdoor Msg Rand Out : Type*}
     {pk : Key} {sk : Trapdoor} (hkey : ch.ValidKey pk sk) (m m' : Msg) :
     (PMF.uniformOfFintype Rand).map (fun r => (ch.hash pk m r, ch.forge sk m r m')) =
       (PMF.uniformOfFintype Rand).map (fun r' => (ch.hash pk m' r', r')) := by
-  have hcomp :
-      (fun r : Rand => (ch.hash pk m r, ch.forge sk m r m')) =
-        (fun r' : Rand => (ch.hash pk m' r', r')) ∘ ch.forgeEquiv hkey m m' := by
-    funext r
-    simp only [Function.comp_apply, forgeEquiv, Equiv.coe_fn_mk]
-    rw [ch.hash_forge hkey m r m']
-  rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+  relabel_uniform (ch.forgeEquiv hkey m m') with r
+  exact Prod.ext (ch.hash_forge hkey m r m').symm rfl
 
 end ChameleonHash
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 import CslibFrontier.Foundations.Data.Finset.BiUnionFinTwo
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Balanced products in a syntactically multilinear circuit
@@ -433,8 +434,7 @@ private theorem Program.exists_coeff_large (hVb : ∀ i, (V i).card ≤ b) (hab 
                 (Finset.disjoint_union_left.mpr ⟨(hM e he).1, ?_⟩)
               exact Finset.disjoint_of_subset_left ho
                 (Finset.disjoint_of_subset_right ((hM e he).2 h0) hdo.symm)
-          · rw [hsum, Finset.sum_mul]
-            exact Finset.sum_congr rfl fun e _ => by ring
+          · sum_ring [hsum]
         · have hcx : big ∈ p.lineExits V b ⟨.mul, args⟩ := by
             have hcond : b < (p.scope V (args 0) ∪ p.scope V (args 1)).card ∧
                 (p.scope V (args big)).card ≤ b := ⟨hw, not_lt.mp hb⟩
@@ -523,8 +523,7 @@ theorem Circuit.exists_balanced_cuts [Fintype τ] (c : Circuit (arithSignature F
           exact (hM _ (e j).property).1
       · change p.trace _ ρ (c.outputs 0) = _
         rw [hsum, Fin.sum_univ_castSucc, hsumE]
-        simp only [Fin.lastCases_castSucc, Fin.lastCases_last, mul_zero, add_zero]
-        exact Finset.sum_congr rfl fun j _ => mul_comm _ _
+        sum_ring [Fin.lastCases_castSucc, Fin.lastCases_last]
     · have hS'eq : S' = S := by simp [hS', not_lt.mp hlarge]
       refine ⟨Fin.lastCases (p.trace (arithInterpretationWith F (C ∘ φ)) ρ (c.outputs 0)) 0,
         Fin.lastCases 1 0, fun j => ?_, fun j => ?_, ?_⟩

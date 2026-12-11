@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.WPP.Robustness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-Target Robustness of `C=P` and Exponential-Target `LWPP`
@@ -133,10 +132,8 @@ theorem indexedLWPP_subset_coCeqP (r : ℕ → ℕ) (enc : α ↪ List Bool) :
 
 private theorem polyTime_shift_unary_nat {f : α × ℕ → ℤ} {enc : α ↪ List Bool}
     (hf : ComputableInPolyTime f (encProd enc encNat) encIntBin) :
-    ComputableInPolyTime (fun p : α × ℕ => f (p.1, p.2 + 1)) (encProd enc encUnary) encIntBin :=
-  hf.comp ((ComputableInPolyTime.fst enc encUnary).prod
-    (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.snd enc encUnary) (.const 1))))
+    ComputableInPolyTime (fun p : α × ℕ => f (p.1, p.2 + 1)) (encProd enc encUnary) encIntBin := by
+  polytime
 
 private theorem polyTime_polyBound (c : ℕ) :
     ComputableInPolyTime (fun n : ℕ => n ^ c + c) encUnary encUnary :=
@@ -198,35 +195,17 @@ private example : signedIndex 1 = -1 ∧ signedIndex 2 = 1 ∧ signedIndex 0 ≠
 private theorem polyTime_signedIndex :
     ComputableInPolyTime (fun p : ℕ × ℕ => signedIndex p.2)
       (encProd encUnary encNat) encIntBin := by
-  have h2 : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encProd encUnary encNat) encNat :=
-    .snd encUnary encNat
-  have hzero : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 = 0))
-      (encProd encUnary encNat) encBool :=
-    (ComputableInPolyTime.binary_le' h2 (.const 0)).of_enc_eq fun p => congrArg encBool (by simp)
-  have heven : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 % 2 = 0))
-      (encProd encUnary encNat) encBool := by
-    have hbit := ComputableInPolyTime.binary_testBit h2 (.const 0)
-    have hnot := ComputableInPolyTime.bool_not.comp hbit
-    exact hnot.of_enc_eq fun p => congrArg encBool (by
-      simp only [Function.comp_apply, Nat.testBit_zero]
-      rcases Nat.mod_two_eq_zero_or_one p.2 with h | h <;> simp [h])
-  have hhalf : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 / 2)
-      (encProd encUnary encNat) encNat :=
-    (ComputableInPolyTime.binary_shiftRight' h2 (.const 1)).of_enc_eq fun p =>
-      congrArg encNat (by simp [Nat.shiftRight_eq_div_pow])
-  have hhalf1 : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2 + 1) / 2)
-      (encProd encUnary encNat) encNat :=
-    (ComputableInPolyTime.binary_shiftRight'
-      (ComputableInPolyTime.binary_add' h2 (.const 1)) (.const 1)).of_enc_eq fun p =>
-      congrArg encNat (by simp [Nat.shiftRight_eq_div_pow])
-  have hpos : ComputableInPolyTime (fun p : ℕ × ℕ => ((p.2 / 2 : ℕ) : ℤ))
-      (encProd encUnary encNat) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp hhalf
-  have hneg : ComputableInPolyTime (fun p : ℕ × ℕ => -(((p.2 + 1) / 2 : ℕ) : ℤ))
-      (encProd encUnary encNat) encIntBin :=
-    ComputableInPolyTime.intBin_neg.comp (ComputableInPolyTime.intBin_natCast.comp hhalf1)
-  exact (hzero.ite' (.const 1) (heven.ite' hpos hneg)).of_enc_eq fun p =>
-    congrArg encIntBin (by simp [signedIndex])
+  refine (ComputableInPolyTime.intBin_signMagnitude'
+    (sign := fun p : ℕ × ℕ => p.2.testBit 0)
+    (magnitude := fun p : ℕ × ℕ => if p.2 = 0 then 1 else (p.2 + 1) >>> 1)
+    (by polytime) (by polytime)).of_enc_eq fun p => congrArg encIntBin ?_
+  simp only [signedIndex, Nat.testBit_zero, Nat.shiftRight_eq_div_pow, pow_one]
+  rcases eq_or_ne p.2 0 with h0 | h0
+  · simp [h0]
+  · rcases Nat.mod_two_eq_zero_or_one p.2 with h | h
+    · simp [h0, h]
+      omega
+    · simp [h0, h]
 
 private theorem poly_le_pow_add_strong (p : Polynomial ℕ) :
     ∃ c : ℕ, 0 < c ∧ ∀ n : ℕ, p.eval n + 1 ≤ n ^ c + c := by
@@ -257,12 +236,9 @@ private theorem poly_le_pow_add_strong (p : Polynomial ℕ) :
     · simp only [one_pow, mul_one] at hsum ⊢
       omega
   · have hK_le : K ≤ n ^ (c - d) := by
-      calc K ≤ c - d := by omega
-        _ ≤ 2 ^ (c - d) := Nat.le_of_lt Nat.lt_two_pow_self
-        _ ≤ n ^ (c - d) := Nat.pow_le_pow_left hn _
-    have hpow : K * n ^ d ≤ n ^ c := by
-      calc K * n ^ d ≤ n ^ (c - d) * n ^ d := Nat.mul_le_mul_right _ hK_le
-        _ = n ^ c := by rw [← pow_add, Nat.sub_add_cancel (by omega)]
+      have : K < 2 ^ (c - d) := (by omega : K ≤ c - d).trans_lt Nat.lt_two_pow_self
+      exact this.le.trans (Nat.pow_le_pow_left hn _)
+    have hpow : K * n ^ d ≤ n ^ c := by nat_log
     omega
 
 private theorem coCeqP_subset_expLWPP (enc : α ↪ List Bool) :
@@ -279,28 +255,21 @@ private theorem coCeqP_subset_expLWPP (enc : α ↪ List Bool) :
         rw [Int.natCast_natAbs, Nat.cast_pow, Nat.cast_ofNat]
         exact hp a
       exact_mod_cast h1
-    have hpow_le : 2 ^ (p.eval (enc a).length + 1) ≤ 2 ^ ((enc a).length ^ c + c) :=
-      Nat.pow_le_pow_right (by norm_num) (hpc (enc a).length)
+    have hpc_a := hpc (enc a).length
+    have hbd : 2 * (g a).natAbs ≤ 2 ^ ((enc a).length ^ c + c) := by nat_log
     by_cases hpos : 0 < g a
-    · refine ⟨2 * (g a).natAbs, by omega, ?_, ?_⟩
-      · calc 2 * (g a).natAbs ≤ 2 * 2 ^ p.eval (enc a).length := Nat.mul_le_mul_left 2 habs
-          _ = 2 ^ (p.eval (enc a).length + 1) := by rw [pow_succ']
-          _ ≤ 2 ^ ((enc a).length ^ c + c) := hpow_le
-      · unfold signedIndex
-        have h0 : 2 * (g a).natAbs ≠ 0 := by omega
-        have hev : (2 * (g a).natAbs) % 2 = 0 := by omega
-        simp only [h0, ↓reduceIte, hev]
-        omega
-    · refine ⟨2 * (g a).natAbs - 1, by omega, ?_, ?_⟩
-      · calc 2 * (g a).natAbs - 1 ≤ 2 * (g a).natAbs := Nat.sub_le _ _
-          _ ≤ 2 * 2 ^ p.eval (enc a).length := Nat.mul_le_mul_left 2 habs
-          _ = 2 ^ (p.eval (enc a).length + 1) := by rw [pow_succ']
-          _ ≤ 2 ^ ((enc a).length ^ c + c) := hpow_le
-      · unfold signedIndex
-        have h0 : 2 * (g a).natAbs - 1 ≠ 0 := by omega
-        have hodd : (2 * (g a).natAbs - 1) % 2 ≠ 0 := by omega
-        simp only [h0, ↓reduceIte, hodd]
-        omega
+    · refine ⟨2 * (g a).natAbs, by omega, hbd, ?_⟩
+      unfold signedIndex
+      have h0 : 2 * (g a).natAbs ≠ 0 := by omega
+      have hev : (2 * (g a).natAbs) % 2 = 0 := by omega
+      simp only [h0, ↓reduceIte, hev]
+      omega
+    · refine ⟨2 * (g a).natAbs - 1, by omega, (Nat.sub_le _ _).trans hbd, ?_⟩
+      unfold signedIndex
+      have h0 : 2 * (g a).natAbs - 1 ≠ 0 := by omega
+      have hodd : (2 * (g a).natAbs - 1) % 2 ≠ 0 := by omega
+      simp only [h0, ↓reduceIte, hodd]
+      omega
   · by_contra hne
     exact hna ((hAg a).mpr hne)
 

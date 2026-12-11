@@ -9,20 +9,27 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Phase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
--- The tidy-to-halting conversion is an internal machine-construction lemma.
+-- Accesses internal tidy-to-halting conversion, `ofClosed_spec`, and
+-- `runWith_runOracleConfigFrom_ofClosed` lemmas for `ComputesOracleInTimeOn.condFalse`.
 import all CslibFrontier.Computability.Probabilistic.Internal.Oracle.Time
 
 /-!
-# Keeping a separate input word across an interactive computation
+# Keeping a separate input word and branching in explicit oracle time
 
 A machine copies a framed word, runs the interactive phase on its own prepared input, then runs
 a deterministic continuation on the copied word and the phase result. The clock charges the size
 of the large copied word during preparation and postprocessing. The interactive polynomial
 depends only on the prepared input.
+
+This module also provides `Cslib.Probability.ComputesOracleInTimeOn.condFalse`, branching on a
+deterministic Boolean guard via `MultiTapePTM.orElse`.
 -/
 
 public section
@@ -129,5 +136,89 @@ theorem IsOraclePPTOn.exists_time_map_with_retained {α β γ σ δ Operation : 
   apply Nat.mul_le_mul_left
   nlinarith [Nat.zero_le (c₀ * (read a + finish a + 1)),
     Nat.zero_le (((small (prepare a)).length + 1) ^ d)]
+
+private def boolNotTM : MultiTapeTM 0 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ sym _ =>
+    { inputTape := 0, workTapes := Fin.elim0, output := some (!(sym.getD false)), state := none }
+
+/-- Deterministic `1`-step, `0`-space realization of `Bool.not`. -/
+private theorem computableInTimeAndSpace_boolNot :
+    ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) := by
+  refine ⟨0, Unit, inferInstance, boolNotTM, fun b => ?_⟩
+  have hsym : (boolNotTM.initCfg (encBool b)).inputSymbol = some b := by
+    rw [Turing.Cfg.inputSymbol_eq_inputAt]
+    cases b <;> rfl
+  have h1 : boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1 =
+      { boolNotTM.initCfg (encBool b) with state := none, output := encBool (!b) } := by
+    change boolNotTM.step (boolNotTM.initCfg (encBool b)) = _
+    rw [MultiTapeTM.step_of_state
+      (show (boolNotTM.initCfg (encBool b)).state = some () from rfl), hsym]
+    simp only [boolNotTM, MultiTapeTM.tr_ofTr]
+    cases b <;> refine Turing.Cfg.ext rfl rfl (funext fun i => i.elim0) (funext fun i => i.elim0)
+      (by simp [Turing.Action.apply, encBool_apply])
+  have hhalt : (boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1).Halted := by rw [h1]
+  exact ⟨⟨1, hhalt, by rw [h1]⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalt, by simp⟩
+
+/-- Branch on a deterministic Boolean guard `cond a` for an explicit-time halting oracle
+computation `yes a`, returning `false` when `cond a = false` without issuing external queries. -/
+theorem ComputesOracleInTimeOn.condFalse {Operation α : Type} [DecidableEq Operation]
+    {input : α ↪ List Bool} {cond : α → Bool} {tc sc ty : α → ℕ}
+    {yes : α → WordOracleComp Operation Bool}
+    (hcond : ComputableInTimeAndSpace cond input encBool tc sc)
+    (hyes : ComputesOracleInTimeOn input encBool ty yes) :
+    ComputesOracleInTimeOn input encBool
+      (fun a => 4 * tc a + 2 * (input a).length + 4 * ty a + 29)
+      (fun a => if cond a then yes a else pure false) := by
+  let notCond : α → ProbComp Bool := fun a => pure (!cond a)
+  let notYes : α → WordOracleComp Operation Bool := fun a => Bool.not <$> yes a
+  have hnc : ComputesInTimeOn input encBool (fun a => 2 * tc a + 5) notCond := by
+    simpa [notCond] using (hcond.computesInTimeOn.map computableInTimeAndSpace_boolNot
+      (tf' := fun _ => 1) fun _ _ _ => le_rfl)
+  have hny : ComputesOracleInTimeOn input encBool (fun a => 2 * ty a + 5) notYes :=
+    hyes.map computableInTimeAndSpace_boolNot fun _ _ _ _ _ _ _ => le_rfl
+  obtain ⟨k₁, S₁, _, m₁, hm₁⟩ := hnc
+  obtain ⟨hops, k₂, S₂, _, m₂, hm₂⟩ := hny
+  let first : MultiTapePTM k₁ Bool S₁ Operation := ofClosed (Operation := Operation) m₁
+  let M := first.orElse m₂
+  let tOr : α → ℕ := fun a => (2 * tc a + 5) + ((input a).length + 2 + (2 * ty a + 5))
+  have hor : ComputesOracleInTimeOn input encBool tOr
+      (fun a => if !cond a then pure true else notYes a) := by
+    refine ⟨hops, k₁ + k₂ + 1, _, inferInstance, M, fun a State oracle s => ?_⟩
+    obtain ⟨h1_out, h1_halt⟩ := ofClosed_spec m₁ hm₁ a State oracle s
+    have hch : ∀ r ∈ (ProbOracleComp.runWith oracle
+        (first.runOracleConfigFrom (2 * tc a + 5) (first.initialConfig (input a))) s).support,
+        r.1.tapes.output ≠ [true] → r.1.channels = (m₂.initialConfig (input a)).channels := by
+      intro r hr _
+      change r ∈ (ProbOracleComp.runWith oracle
+        (first.runOracleConfigFrom (2 * tc a + 5)
+          { tapes := (m₁.initialConfig (input a)).tapes, channels := fun _ => {} }) s).support
+        at hr
+      rw [runWith_runOracleConfigFrom_ofClosed] at hr
+      obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
+      rfl
+    have h2_halt : ∀ r ∈ (ProbOracleComp.runWith oracle
+        (first.runOracleConfigFrom (2 * tc a + 5) (first.initialConfig (input a))) s).support,
+        r.1.tapes.output ≠ [true] →
+        ∀ final ∈ (ProbOracleComp.runWith oracle
+          (m₂.runOracleConfigFrom (2 * ty a + 5) (m₂.initialConfig (input a))) r.2).support,
+          final.1.tapes.state = none :=
+      fun r _ _ => (hm₂ a State oracle r.2).2
+    refine ⟨?_, orElse_runOracle_halted first m₂ oracle (input a) _ _ s h1_halt hch h2_halt⟩
+    rw [eval_runOracle_orElse first m₂ oracle (input a) _ _ s h1_halt hch h2_halt, ← h1_out]
+    dsimp only [notCond]
+    cases hc : cond a with
+    | false =>
+      simp only [Bool.not_false, ↓reduceIte, ProbOracleComp.sample_pure, map_pure,
+        ProbOracleComp.runWith_pure, PMF.pure_bind, encBool_apply]
+    | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.sample_pure,
+        map_pure, ProbOracleComp.runWith_pure, PMF.pure_bind, encBool_apply]
+      split_ifs with htf
+      · simp at htf
+      · exact (hm₂ a State oracle s).1
+  have hfin := hor.map computableInTimeAndSpace_boolNot
+    (tf' := fun _ => 1) fun _ _ _ _ _ _ _ => le_rfl
+  refine (hfin.mono fun a => by dsimp only [tOr]; omega).congr fun a State oracle s => ?_
+  cases cond a <;> simp [notYes, Functor.map_map]
 
 end Cslib.Probability

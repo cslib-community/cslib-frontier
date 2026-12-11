@@ -114,7 +114,7 @@ theorem roundCore_law {φ : CNF (Fin n)} {C Tb s w : ℕ} {M : ℕ → ℕ}
       (fun y => RoundFrame φ C Tb M y ∧ ∀ v < n, y.mem (Tb + v) ≤ 1)
       (n * (impliedTime s (encodeClauses φ).length + 25) + 6) (2 * n)
       (fun y => PPZ.partialAssignmentAt y.mem Tb n) (round φ s) :=
-  roundCoreWith_law (impliedCode_isOracleCode hs hzero hw) (hw.of_le (by omega)) hx
+  roundCoreWith_law (impliedCode_isOracleCode hs hzero hw) (by fits) hx
 
 /-! ### The program -/
 
@@ -158,15 +158,14 @@ theorem roundSetup_exec (s : ℕ) (φ : CNF (Fin n)) {w : ℕ}
     ExecWithin w roundSetup (Data.init (s :: encode φ)) (roundSetupData s φ) 12 ∧
       RoundFrame φ 3 ((s :: encode φ).length + 1) (roundSetupData s φ).mem
         (roundSetupData s φ) := by
-  have : Fits w 2 := hw.of_le (by simp [encode]; omega)
-  have : Fits w 3 := hw.of_le (by simp [encode]; omega)
-  have : Fits w ((s :: encode φ).length + 1 + n) := hw.of_le (by omega)
-  have : Fits w ((s :: encode φ).length + 1 + n + n) := hw.of_le (by omega)
+  have : 2 ≤ (s :: encode φ).length := by simp [encode]
   have hm0 : (Data.init (s :: encode φ) : Data 32).mem 0 = (s :: encode φ).length := rfl
   have hm1 : (Data.init (s :: encode φ) : Data 32).mem 1 = s := rfl
   have hm2 : (Data.init (s :: encode φ) : Data 32).mem 2 = n := rfl
   refine ⟨WP.execWithin (by
-      unfold roundSetup roundSetupData; wram_exec [Data.init_regs, hm0, hm1, hm2]; rfl),
+      unfold roundSetup roundSetupData
+      wram_exec * [Data.init_regs, hm0, hm1, hm2]
+      rfl),
     ⟨by wram_simp [roundSetupData, Data.init_regs], by wram_simp [roundSetupData],
       by wram_simp [roundSetupData], by wram_simp [roundSetupData], by wram_simp [roundSetupData],
       by wram_simp [roundSetupData], by wram_simp [roundSetupData], by wram_simp [roundSetupData],
@@ -202,7 +201,7 @@ theorem roundProgram_spec (s : ℕ) (φ : CNF (Fin n)) {w : ℕ}
         (.init (s :: encode φ))).map
       (cfgPartial ((s :: encode φ).length + 1) n) = round φ s := by
   set Tb := (s :: encode φ).length + 1
-  obtain ⟨hy, hfr⟩ := roundSetup_exec s φ (hw.of_le (by omega))
+  obtain ⟨hy, hfr⟩ := roundSetup_exec (w := w) s φ (by fits)
   have hs : (roundSetupData s φ).mem (Tb + 2 * n) = s := by
     rw [roundSetupData_mem, ite_eq_left_iff.mpr (fun h => absurd (by omega) h)]
   have hzero (i : ℕ) (_ : i < 2 * s) : (roundSetupData s φ).mem (Tb + 2 * n + 1 + i) = 0 := by
@@ -211,11 +210,11 @@ theorem roundProgram_spec (s : ℕ) (φ : CNF (Fin n)) {w : ℕ}
       List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
     rfl
   obtain ⟨hhalt, hcalls, hpost, hlaw⟩ := (ExecRandLaw.seq_det hy (ExecRandLaw.seq_det_right
-    (roundCore_law hs hzero (hw.of_le (by omega)) hfr)
+    (roundCore_law hs hzero (by fits) hfr)
     (Q := fun y => (RoundFrame φ 3 Tb (roundSetupData s φ).mem y ∧ ∀ v < n, y.mem (Tb + v) ≤ 1) ∧
       y.regs out = if φ.eval (assignmentAt y.mem Tb n) then 1 else 0)
     fun y ⟨hfy, hby⟩ => by
-      obtain ⟨z, hz, hzm, hfz, hzo⟩ := roundCheck_exec (hw.of_le (by omega)) (by omega) hfy hby
+      obtain ⟨z, hz, hzm, hfz, hzo⟩ := roundCheck_exec (w := w) (by fits) (by omega) hfy hby
       exact ⟨z, hz, ⟨⟨hfz, hzm ▸ hby⟩, hzm ▸ hzo⟩, by simp [hzm]⟩)).program out
     (T' := roundTime s n (s :: encode φ).length)
     (by

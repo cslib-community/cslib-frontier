@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.Dimension.Constructions
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -179,9 +180,7 @@ theorem not_exists_linearMap_of_isSmallBias {k ℓ : ℕ} {G : (Fin k → Bool) 
   let e : Fin k → Fin k → Bool := fun j j' => if j = j' then 1 else 0
   let p : Fin ℓ → MvPolynomial (Fin k) Bool := fun i =>
     ∑ j, MvPolynomial.C (L (e j) i) * MvPolynomial.X j
-  have hdeg (i : Fin ℓ) : (p i).totalDegree ≤ 1 :=
-    MvPolynomial.totalDegree_finsetSum_le fun j _ =>
-      (MvPolynomial.totalDegree_mul _ _).trans (by simp [MvPolynomial.totalDegree_X])
+  have hdeg (i : Fin ℓ) : (p i).totalDegree ≤ 1 := by total_degree
   have hp (s : Fin k → Bool) (i : Fin ℓ) : MvPolynomial.eval s (p i) = L s i := by
     simp only [p, map_sum, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X,
       LinearMap.pi_apply_eq_sum_univ L s, Finset.sum_apply]

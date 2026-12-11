@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Bin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeUnaryPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 
 /-!
 # `fun_prop` rules for list, option, number and test operations
@@ -39,8 +40,8 @@ encoding.
 * `Turing.MultiTapeTM.ComputableInO.take'`, `.drop'`: prefixes and suffixes of a list, with a unary
   count.
 * `Turing.MultiTapeTM.ComputableInO.listAppend'`, `.delimit'`, `.undelimit'`, `.dropDelimited'`,
-  `.bitsAppend'`: list concatenation, framing and bit-string concatenation preserving producer
-  bounds.
+  `.bitsAppend'`, `.bitsTake'`, `.bitsDrop'`: list concatenation, framing and bit-string
+  concatenation and cuts preserving producer bounds.
 * `Turing.MultiTapeTM.ComputableInO.optionToList`, `.optionToList'`: option-to-list conversion
   without assuming an inhabited payload type.
 * `Turing.MultiTapeTM.ComputableInO.bitsLengthUnary'`: unary length of a computed bit string.
@@ -216,6 +217,22 @@ theorem bitsAppend' {u v : γ → List Bool} (hu : ComputableInO u encIn encBits
     ComputableInO (fun x => u x ++ v x) encIn encBits (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
   hu.append hv fun _ => rfl
+
+/-- Take a unary number of bits from a computed bit string, adding the bounds. -/
+@[fun_prop]
+theorem bitsTake' {w : γ → List Bool} {n : γ → ℕ} (hw : ComputableInO w encIn encBits T₁ S₁)
+    (hn : ComputableInO n encIn encUnary T₂ S₂) :
+    ComputableInO (fun x => (w x).take (n x)) encIn encBits
+      (fun x => T₁ x + T₂ x) fun x => S₁ x + S₂ x :=
+  ComputableInDegree.bitsTake.inO_one.comp_linear (hw.prod hn)
+
+/-- Drop a unary number of bits from a computed bit string, adding the bounds. -/
+@[fun_prop]
+theorem bitsDrop' {w : γ → List Bool} {n : γ → ℕ} (hw : ComputableInO w encIn encBits T₁ S₁)
+    (hn : ComputableInO n encIn encUnary T₂ S₂) :
+    ComputableInO (fun x => (w x).drop (n x)) encIn encBits
+      (fun x => T₁ x + T₂ x) fun x => S₁ x + S₂ x :=
+  ComputableInDegree.bitsDrop.inO_one.comp_linear (hw.prod hn)
 
 /-- The unary length of a computed bit string, within its bounds. -/
 @[fun_prop]

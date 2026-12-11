@@ -735,17 +735,15 @@ abbrev encEntryInput : PacketCtx × (List (ℕ × Bool) × List ℕ) ↪ List Bo
 
 /-- The root of coefficient extraction, with the exponents re-encoded in binary. -/
 theorem node_polyTime :
-    ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) => q)
+    ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) =>
+        (⟨q.1, q.2.1, q.2.2⟩ : CoeffScheme.Node PacketCtx (ℕ × Bool)))
       encEntryInput (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool)) := by
   have hβ' : ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) => q.2.2)
       encEntryInput (encList encNat) :=
     ((ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
       (g := fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) => q.2.2) (by fun_prop)).of_enc_eq
       fun _ => by simp
-  change ComputableInPolyTime
-    (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) => (q.1, (q.2.1, q.2.2)))
-    encEntryInput (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool))
-  fun_prop
+  open scoped CoeffScheme.Terms in fun_prop
 
 attribute [local fun_prop] prodList_polyTime modeValueList_polyTime
 
@@ -842,36 +840,35 @@ theorem entryCertificate_le :
   obtain ⟨K, hK⟩ := hpoly.exists_le_self_pow
   refine ⟨K, fun q Rv hRv => ?_⟩
   let Z := (encEntryInput q).length + (targetModes q.1).length + Rv + 2
+  let nd : CoeffScheme.Node PacketCtx (ℕ × Bool) := ⟨q.1, q.2.1, q.2.2⟩
   let E := ((targetModes q.1).length + 2) ^ q.2.1.length
   let z := (q, (packetTerms.value q.1 q.2.1 q.2.2, sourceProduct q.1 q.2.2))
   have hE : 1 ≤ E := Nat.one_le_pow _ _ (by omega)
-  have hnode : (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool) q).length ≤
+  have hnode : (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool) nd).length ≤
       (encEntryInput q).length := by
     obtain ⟨ctx, rows, β⟩ := q
     have hβ : (encList encNat β).length ≤ (encList encUnary β).length := by
       simp only [length_encList]
       refine List.sum_le_sum fun k _ => ?_
-      have : (encNat k).length ≤ k := by
-        change k.bits.length ≤ k
-        rw [Nat.size_eq_bits_len]
-        exact (Nat.size_le.mpr Nat.lt_two_pow_self).trans le_rfl
+      have : (encNat k).length ≤ k :=
+        Nat.size_eq_bits_len k ▸ Nat.size_le.mpr Nat.lt_two_pow_self
       enc_len
-    enc_len
+    enc_len [nd, CoeffScheme.Terms.encNode_apply, CoeffScheme.Terms.encNodeFields]
   have hred1 := hRv _ (reduced_value packetTerms q.1 q.2.1 q.2.2)
   have hred2 := hRv _ (reduced_sourceProduct q.1 q.2.2)
   have hmul : (encMul z).length + 1 ≤ 8 * Z := by enc_len [encMul, z, Z]
   have ho : overhead z ≤ c * (8 * Z) ^ d :=
     (hover z).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hmul _))
-  have hv := hK₁ q Rv (by simpa only [packetTerms] using hRv)
-  have hz : (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool) q).length +
+  have hv := hK₁ nd Rv (by simpa only [packetTerms] using hRv)
+  have hz : (CoeffScheme.Terms.encNode PacketCtx.enc (encProd encNat encBool) nd).length +
       (targetModes q.1).length + Rv + 2 ≤ Z := by dsimp only [Z]; omega
-  have hvt : (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).time q ≤
+  have hvt : (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).time nd ≤
       E * (K₁ * Z ^ K₁) := by
     calc
       _ ≤ K₁ * E * Z ^ K₁ :=
         hv.1.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hz K₁))
       _ = _ := by ring
-  have hvs : (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).space q ≤
+  have hvs : (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).space nd ≤
       K₁ * Z ^ K₁ :=
     hv.2.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hz K₁))
   have htotal := hK Z (by dsimp only [id, Z]; omega)
@@ -882,7 +879,7 @@ theorem entryCertificate_le :
       omega
     have hscaled := hrest.trans (Nat.le_mul_of_pos_left _ hE)
     change cI.time q + (cN.time q +
-      (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).time q + cP.time q) +
+      (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).time nd + cP.time q) +
       cM.time z ≤ _
     nlinarith
   have hs : entryCertificate.space q ≤ overhead z + K₁ * Z ^ K₁ := by
@@ -890,7 +887,7 @@ theorem entryCertificate_le :
       dsimp only [overhead, z]
       omega
     change cI.space q + (cN.space q +
-      (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).space q + cP.space q) +
+      (CoeffScheme.Terms.valueCertificate packetTerms_polyTime).space nd + cP.space q) +
       cM.space z ≤ _
     omega
   constructor
@@ -907,20 +904,14 @@ end Certificate
 /-- **The descriptor of a packet vertex**: a packet context, whose column ports are read from
 the bits instead, the ports of the vertex in its port order, each `(isRow, slot)`, and the dense
 exponents of the modes of the packet. -/
-abbrev PacketDesc := PacketCtx × (List (Bool × ℕ) × List ℕ)
-
-namespace PacketDesc
-
-variable (d : PacketDesc)
-
-/-- The packet context of a descriptor. -/
-abbrev ctx : PacketCtx := d.1
-/-- The ports of a descriptor, each `(isRow, slot)`. -/
-abbrev ports : List (Bool × ℕ) := d.2.1
-/-- The dense mode exponents of a descriptor. -/
-abbrev exponents : List ℕ := d.2.2
-
-end PacketDesc
+structure PacketDesc where
+  /-- The packet context of a descriptor. -/
+  ctx : PacketCtx
+  /-- The ports of a descriptor, each `(isRow, slot)`. -/
+  ports : List (Bool × ℕ)
+  /-- The dense mode exponents of a descriptor. -/
+  exponents : List ℕ
+  deriving Inhabited
 
 /-- The ports of one side, with the bits on them: the slots of the ports with `isRow = side`,
 paired with their bits, in port order. -/
@@ -934,10 +925,11 @@ def packetVertexEntry (d : PacketDesc) (bs : List Bool) : List ℕ :=
   packetEntryNative { d.ctx with cols := sidePorts d.ports bs false }
     (sidePorts d.ports bs true) d.exponents
 
-/-- The encoding of a packet descriptor: the context, the ports in binary, and the exponents in
-unary. -/
-abbrev encPacketDesc : PacketDesc ↪ List Bool :=
-  encProd PacketCtx.enc (encProd (encList (encProd encBool encNat)) (encList encUnary))
+/-- Encoding of `PacketDesc`, encoding `(ctx, ports, exponents)` in field order as
+`encProd PacketCtx.enc (encProd (encList (encProd encBool encNat)) (encList encUnary))`
+(ports in binary, exponents in unary). -/
+enc_structure encPacketDesc : PacketDesc where
+  ctx : PacketCtx.enc, ports : (encList (encProd encBool encNat)), exponents : (encList encUnary)
 
 /-- The ports of one side are polynomial-time. -/
 theorem sidePorts_polyTime {α : Type} {encIn : α ↪ List Bool} {ports : α → List (Bool × ℕ)}
@@ -954,8 +946,8 @@ attribute [local fun_prop] sidePorts_polyTime
 /-- The input of the native packet evaluator from a descriptor and the bits on its ports. -/
 theorem entryInput_polyTime :
     ComputableInPolyTime (fun q : PacketDesc × List Bool =>
-      (({ q.1.1 with cols := sidePorts q.1.2.1 q.2 false } : PacketCtx),
-        (sidePorts q.1.2.1 q.2 true, q.1.2.2)))
+      (({ q.1.ctx with cols := sidePorts q.1.ports q.2 false } : PacketCtx),
+        (sidePorts q.1.ports q.2 true, q.1.exponents)))
       (encProd encPacketDesc encBits) encEntryInput := by
   fun_prop
 
@@ -982,8 +974,8 @@ theorem vertexCertificate_le :
   obtain ⟨K₀, hK₀⟩ := entryCertificate_le
   let cI := NativeCertificate.ofPolyTime entryInput_polyTime
   let prepare (q : PacketDesc × List Bool) :=
-    (({ q.1.1 with cols := sidePorts q.1.2.1 q.2 false } : PacketCtx),
-      (sidePorts q.1.2.1 q.2 true, q.1.2.2))
+    (({ q.1.ctx with cols := sidePorts q.1.ports q.2 false } : PacketCtx),
+      (sidePorts q.1.ports q.2 true, q.1.exponents))
   let size (x : (PacketDesc × List Bool) × (ℕ × ℕ)) :=
     (encProd encPacketDesc encBits x.1).length + x.2.1 + x.2.2 + 2
   let bound (x : (PacketDesc × List Bool) × (ℕ × ℕ)) :=
@@ -998,8 +990,8 @@ theorem vertexCertificate_le :
   have hb : PolyBounded size bound := by growth_poly [hm, hr]
   obtain ⟨K, hK⟩ := hb.exists_le_self_pow
   refine ⟨K, fun q Rv hRv => ?_⟩
-  let x := (q, ((targetModes q.1.1).length, Rv))
-  let E := ((targetModes q.1.1).length + 2) ^ (sidePorts q.1.2.1 q.2 true).length
+  let x := (q, ((targetModes q.1.ctx).length, Rv))
+  let E := ((targetModes q.1.ctx).length + 2) ^ (sidePorts q.1.ports q.2 true).length
   have hE : 1 ≤ E := Nat.one_le_pow _ _ (by omega)
   have hbound := hK x (by dsimp only [size, x]; omega)
   have hv := hK₀ (prepare q) Rv hRv
@@ -1007,10 +999,10 @@ theorem vertexCertificate_le :
     have hscaled : cI.time q ≤ E * (cI.time q + cI.space q) :=
       (Nat.le_add_right _ _).trans (Nat.le_mul_of_pos_left _ hE)
     have hvt : entryCertificate.time (prepare q) ≤
-        E * (K₀ * ((encEntryInput (prepare q)).length + (targetModes q.1.1).length + Rv + 2) ^
+        E * (K₀ * ((encEntryInput (prepare q)).length + (targetModes q.1.ctx).length + Rv + 2) ^
           K₀) := by
       calc
-        _ ≤ K₀ * E * ((encEntryInput (prepare q)).length + (targetModes q.1.1).length + Rv + 2) ^
+        _ ≤ K₀ * E * ((encEntryInput (prepare q)).length + (targetModes q.1.ctx).length + Rv + 2) ^
             K₀ := hv.1
         _ = _ := by ring
     change cI.time q + entryCertificate.time (prepare q) ≤ _
@@ -1018,7 +1010,7 @@ theorem vertexCertificate_le :
     nlinarith
   have hs : vertexCertificate.space q ≤ bound x := by
     have hvs : entryCertificate.space (prepare q) ≤
-        K₀ * ((encEntryInput (prepare q)).length + (targetModes q.1.1).length + Rv + 2) ^ K₀ :=
+        K₀ * ((encEntryInput (prepare q)).length + (targetModes q.1.ctx).length + Rv + 2) ^ K₀ :=
       hv.2
     change cI.space q + entryCertificate.space (prepare q) ≤ _
     dsimp only [bound, x]
@@ -1039,13 +1031,13 @@ theorem val_packetVertexEntry (d : PacketDesc) (bs : List Bool) (hL : d.ctx.L = 
         d.ctx.a d.ctx.i d.ctx.t d.ctx.e₁ d.ctx.e₂ d.ctx.differ
         (fun Z => d.exponents.getD (finProdFinEquiv Z) 0)
         (sidePorts d.ports bs true) (sidePorts d.ports bs false) := by
-  have hside (side : Bool) : ∀ r ∈ sidePorts d.2.1 bs side, r.1 < 2 ^ d.1.a := by
+  have hside (side : Bool) : ∀ r ∈ sidePorts d.ports bs side, r.1 < 2 ^ d.ctx.a := by
     intro r hr
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr
     have hj' := List.mem_range.mp (List.mem_filter.mp hj).1
     exact hports _ (by rw [List.getD_eq_getElem _ _ hj']; exact List.getElem_mem _)
-  exact val_packetEntryNative_eq { d.1 with cols := sidePorts d.2.1 bs false } hL hia htiles ht
-    hti hti' (hside true) (hside false) d.2.2
+  exact val_packetEntryNative_eq { d.ctx with cols := sidePorts d.ports bs false } hL hia htiles ht
+    hti hti' (hside true) (hside false) d.exponents
 
 
 end NativePacket

@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -266,7 +265,7 @@ theorem eval_sacrificeTranscriptSim (q : ℕ) [NeZero q] :
 theorem eval_sacrificeOpeningGame (q : ℕ) [NeZero q] (a b t : ZMod q) :
     ProbComp.eval (sacrificeOpeningGame q a b t) = PMF.uniformOfFintype (ZMod q × ZMod q) := by
   simp only [sacrificeOpeningGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform]
-  exact PMF.uniformOfFintype_map_sub_left (G := ZMod q × ZMod q) (t * a, b)
+  relabel_uniform ((t * a, b) - ·)
 
 /-- **Perfect public transcript simulation:** for any valid triple `(a, b, c)` (`c = a * b`) and
 any fixed challenge `t : ZMod q`, the public transcript `((ρ, σ), τ)` is identically distributed to
@@ -279,9 +278,7 @@ theorem eval_sacrificeTranscriptGame_eq_sim {q : ℕ} [NeZero q]
     sacrificeTau_eq_zero_of_valid hc rfl t
   simp only [sacrificeTranscriptGame, sacrificeTranscriptSim, bind_pure_comp,
     ProbComp.eval_map, ProbComp.eval_uniform, htau]
-  rw [show (fun fg : ZMod q × ZMod q => ((rho t a fg.fst, b - fg.snd), (0 : ZMod q))) =
-      (fun rs => (rs, (0 : ZMod q))) ∘ ((t * a, b) - ·) from rfl,
-    ← PMF.map_comp, PMF.uniformOfFintype_map_sub_left (G := ZMod q × ZMod q) (t * a, b)]
+  relabel_uniform ((t * a, b) - ·)
 
 /-! ### Lifting to `m`-party additive shares and `SPDZ.AuthShare` -/
 

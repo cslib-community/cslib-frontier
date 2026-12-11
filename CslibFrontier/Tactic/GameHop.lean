@@ -21,13 +21,14 @@ public meta import Lean.Elab.Tactic
 
 Cryptographic security proofs repeatedly step across explicit sequences of hybrid games and couple
 shared leading `PMF.bind` (or `Game.runStatelessOracle`) stages while retaining support membership.
-This module provides two focused, deterministic tactics that keep intermediate games and variable
-couplings explicit in the proof script while removing routine triangle, symmetry, coercion, and
-bind-coupling plumbing:
+This module provides two focused, deterministic tactics that remove routine triangle, symmetry,
+coercion, and bind-coupling plumbing while keeping variable couplings explicit and allowing
+intermediate games to be listed explicitly or inferred from `using [...]` hop proofs:
 
-* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound (including
-  `Experiment.advantage` and `Experiment.succProbability`) along an explicit list of intermediate
-  games or distributions, with optional `using [...]` hop discharge handling symmetry
+* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound
+  (including `Experiment.advantage` and `Experiment.succProbability`) across intermediate games or
+  distributions — given explicitly, with `_` placeholders, or omitted altogether when inferred from
+  `using [...]` hop proofs — with optional `using [...]` hop discharge handling symmetry
   (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`, `CloseTo.refl`), and
   `ℝ≥0 → ℝ` coercion.
 * `peel_binds`: normalize visible monadic sampling chains and peel shared `PMF.bind` and
@@ -39,7 +40,8 @@ bind-coupling plumbing:
 
 ## Main definitions
 
-* `game_trans`: chain game-hop bounds across explicit intermediate games or distributions.
+* `game_trans`: chain game-hop bounds across explicit or `using`-inferred intermediate games or
+  distributions.
 * `peel_binds`: peel coupled leading `PMF.bind` and `Game.runStatelessOracle` stages with support
   hypotheses.
 
@@ -696,6 +698,7 @@ private meta def tryElabTyped? (stx : Syntax) (ty : Expr) : TacticM (Option Expr
 /-- Assign a zero-error hop proof to `hopGoal` from `hEq : a = b`. -/
 private meta def assignZeroEqHop (hopGoal : MVarId) (mode : HopMode)
     (a εMVar hEq : Expr) : MetaM Unit := do
+  let a ← instantiateMVars a
   let zeroExpr ← mkNumeral mode.boundType 0
   let _ ← isDefEq εMVar zeroExpr
   let reflHop ← match mode with
@@ -729,29 +732,31 @@ private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
   let tc := (← whnfR (← expandGameAbbrevs uTy)).cleanupAnnotations
   if tc.isAppOfArity ``Eq 3 then
     let args := tc.getAppArgs
-    let x := args[1]!
-    let y := args[2]!
-    if ← matchHopEndpoints x y a b then
-      assignZeroEqHop hopGoal mode a εMVar uExpr
-      return true
-    if ← matchHopEndpoints x y b a then
-      assignZeroEqHop hopGoal mode a εMVar (← mkEqSymm uExpr)
-      return true
-    return false
-  if tc.isAppOfArity ``CloseTo 4 then
-    if let .closeTo _ := mode then
-      let args := tc.getAppArgs
+    if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq args[0]! (← mode.itemType))) then
       let x := args[1]!
       let y := args[2]!
-      let epsRhs := args[3]!
       if ← matchHopEndpoints x y a b then
-        let _ ← isDefEq εMVar epsRhs
-        hopGoal.assign uExpr
+        assignZeroEqHop hopGoal mode a εMVar uExpr
         return true
       if ← matchHopEndpoints x y b a then
-        let _ ← isDefEq εMVar epsRhs
-        hopGoal.assign (← mkAppM ``CloseTo.symm #[uExpr])
+        assignZeroEqHop hopGoal mode a εMVar (← mkEqSymm uExpr)
         return true
+    return false
+  if tc.isAppOfArity ``CloseTo 4 then
+    if let .closeTo α := mode then
+      let args := tc.getAppArgs
+      if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq args[0]! α)) then
+        let x := args[1]!
+        let y := args[2]!
+        let epsRhs := args[3]!
+        if ← matchHopEndpoints x y a b then
+          let _ ← isDefEq εMVar epsRhs
+          hopGoal.assign uExpr
+          return true
+        if ← matchHopEndpoints x y b a then
+          let _ ← isDefEq εMVar epsRhs
+          hopGoal.assign (← mkAppM ``CloseTo.symm #[uExpr])
+          return true
     return false
   if tc.isAppOfArity ``LE.le 4 then
     let args := tc.getAppArgs
@@ -856,16 +861,10 @@ private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
             return true
   return false
 
-/-- Solve a single hop subgoal `hopGoal` (`A` to `B` with bound `?ε`) from `uStx`, unfolding
-`Encryption.advantage`, `Experiment.advantage`, and `Experiment.succProbability`, and trying direct
-orientation, symmetric orientation (`advantage_comm` / `CloseTo.symm`), `ℝ≥0 → ℝ` coercion, and
-definitional/propositional equality (`A = B` or `B = A`). -/
-private meta def solveHopGoalWith (hopGoal : MVarId) (mode : HopMode)
-    (a b εMVar : Expr) (uStx : Syntax) : TacticM Unit := hopGoal.withContext do
-  let hopTy ← instantiateMVars (← hopGoal.getType)
-  -- Fast path: elaborate `uStx` once standalone and match endpoints at `.instances` transparency
-  -- so distinct `def` games never trigger costly `whnf` unfolding.
-  let rawElab? ← runCleanProbe?
+/-- Elaborate a standalone hop proof term without an expected type (fast path avoiding costly
+`whnf` unfolding of `def` game bodies). -/
+private meta def elabStandaloneHop? (uStx : Syntax) : TacticM (Option (Expr × Expr)) :=
+  runCleanProbe?
     (fun (e, ty) => pure (!e.hasSorry && !ty.hasSorry && !e.hasExprMVar && !ty.hasExprMVar))
     do
       let v ← Term.elabTerm uStx none
@@ -873,6 +872,20 @@ private meta def solveHopGoalWith (hopGoal : MVarId) (mode : HopMode)
       let e ← instantiateMVars v
       let ty ← instantiateMVars (← inferType e)
       return (e, ty)
+
+/-- Solve a single hop subgoal `hopGoal` (`A` to `B` with bound `?ε`) from `uStx`, unfolding
+`Encryption.advantage`, `Experiment.advantage`, and `Experiment.succProbability`, and trying direct
+orientation, symmetric orientation (`advantage_comm` / `CloseTo.symm`), `ℝ≥0 → ℝ` coercion, and
+definitional/propositional equality (`A = B` or `B = A`). -/
+private meta def solveHopGoalWith (hopGoal : MVarId) (mode : HopMode)
+    (a b εMVar : Expr) (uStx : Syntax) (preElab? : Option (Option (Expr × Expr)) := none) :
+    TacticM Unit := hopGoal.withContext do
+  let hopTy ← instantiateMVars (← hopGoal.getType)
+  -- Fast path: elaborate `uStx` once standalone and match endpoints at `.instances` transparency
+  -- so distinct `def` games never trigger costly `whnf` unfolding.
+  let rawElab? ← match preElab? with
+    | some cached => pure cached
+    | none => elabStandaloneHop? uStx
   if let some (uExpr, uTy) := rawElab? then
     if ← tryAssignElaboratedHop hopGoal mode a b εMVar uExpr uTy then
       return
@@ -1013,30 +1026,47 @@ private meta partial def alignAdvSummands (bPairs : Array (Expr × Expr)) (e : E
   return none
 
 /-- Attempt to automatically discharge a ground bound goal `sumExpr ≤ B` via reducible `rfl`,
-associativity/commutativity with zeros, `Game.advantage_comm` alignment, or `ring` (on `ℝ≥0` / `ℝ`),
-without unfolding `def`s. -/
+associativity/commutativity with zeros, `Pi.add_apply` normalization, `Game.advantage_comm`
+alignment, or `ring1` (with `push_cast; ring1` fallback on `ℝ`), without unfolding `def`s. -/
 private meta def tryAutoCloseBound (boundGoal : MVarId) (mode : HopMode)
     (sumExpr B : Expr) : TacticM Bool := boundGoal.withContext do
   let s₀ ← instantiateMVars sumExpr
-  let b ← instantiateMVars B
-  if s₀.hasExprMVar || b.hasExprMVar then
+  let b₀ ← instantiateMVars B
+  if s₀.hasExprMVar || b₀.hasExprMVar then
     return false
   let saved ← saveState
-  let aligned? ← match mode with
-    | .advNNReal | .advReal => alignAdvSummands (collectAdvPairs b) s₀
-    | .closeTo _ => pure none
-  let (curGoal, s) ← match aligned? with
-    | none => pure (boundGoal, s₀)
-    | some (s', hsEq) =>
-      let prop' ← mkAppM ``LE.le #[s', b]
-      let g' ← mkFreshExprSyntheticOpaqueMVar prop'
-      boundGoal.assign (← mkAppM ``Eq.trans_le #[hsEq, g'])
-      pure (g'.mvarId!, s')
-  if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq s b)) then
-    let _ ← withReducibleAndInstances (isDefEq s b)
-    curGoal.assign (← mkAppM ``le_refl #[s])
-    return true
   try
+    let mut goal0 := boundGoal
+    let mut s₁ := s₀
+    let mut b := b₀
+    if (s₀.find? (·.isConstOf ``Pi.instAdd)).isSome ||
+        (b₀.find? (·.isConstOf ``Pi.instAdd)).isSome then
+      Term.withoutErrToSorry do
+        setGoals [boundGoal]
+        evalTactic (← `(tactic| try simp only [Pi.add_apply, Nat.cast_ofNat]))
+      match ← getUnsolvedGoals with
+      | [] => return true
+      | [g'] =>
+        goal0 := g'
+        let t' ← instantiateMVars (← g'.getType)
+        if t'.isAppOfArity ``LE.le 4 then
+          s₁ := t'.getAppArgs[2]!
+          b := t'.getAppArgs[3]!
+      | _ => pure ()
+    let aligned? ← match mode with
+      | .advNNReal | .advReal => alignAdvSummands (collectAdvPairs b) s₁
+      | .closeTo _ => pure none
+    let (curGoal, s) ← match aligned? with
+      | none => pure (goal0, s₁)
+      | some (s', hsEq) =>
+        let prop' ← mkAppM ``LE.le #[s', b]
+        let g' ← mkFreshExprSyntheticOpaqueMVar prop'
+        goal0.assign (← mkAppM ``Eq.trans_le #[hsEq, g'])
+        pure (g'.mvarId!, s')
+    if ← withNewMCtxDepth (withReducibleAndInstances (isDefEq s b)) then
+      let _ ← withReducibleAndInstances (isDefEq s b)
+      curGoal.assign (← mkAppM ``le_refl #[s])
+      return true
     Term.withoutErrToSorry do
       let [eqGoal] ← curGoal.apply (← mkAppOptM ``le_of_eq #[none, none, some s, some b])
         | failure
@@ -1046,9 +1076,11 @@ private meta def tryAutoCloseBound (boundGoal : MVarId) (mode : HopMode)
         let hasSubtypeVal := (s.find? (·.isConstOf ``Subtype.val)).isSome ||
           (b.find? (·.isConstOf ``Subtype.val)).isSome
         if hasSubtypeVal then
-          evalTactic (← `(tactic| ((try simp only [NNReal.val_eq_coe]); ring)))
+          evalTactic (← `(tactic| try simp only [NNReal.val_eq_coe]))
+        if let .advReal := mode then
+          evalTactic (← `(tactic| first | ring1 | (push_cast; ring1)))
         else
-          evalTactic (← `(tactic| ring))
+          evalTactic (← `(tactic| ring1))
       | .closeTo _ =>
         evalTactic (← `(tactic|
           ((try simp only [add_zero, zero_add]); with_reducible_and_instances ac_rfl)))
@@ -1065,7 +1097,8 @@ syntax gameTransUsing := ("[" term,* "]") <|> term
 
 /-- Step a `Game.advantage`, `(Game.advantage : ℝ)`, `Encryption.advantage`, `Experiment.advantage`,
 `Game.succProbability`, `(Game.succProbability : ℝ)`, `Experiment.succProbability`, or `CloseTo`
-goal across an explicit list of intermediate games or distributions:
+goal across a sequence of intermediate games or distributions (given explicitly, with `_`
+placeholders, or inferred from `using [...]` hop proofs):
 
 * `game_trans [g₁, g₂, ...]` (or `game_trans g₁, g₂, ...`) creates one hop subgoal per step
   (`G₀ → g₁`, `g₁ → g₂`, ..., `gₘ → Gₖ`) followed by a trailing bound subgoal
@@ -1074,10 +1107,13 @@ goal across an explicit list of intermediate games or distributions:
   `succProbability`) hop from `G₀` to `PMF.pure false` and accept `Game.succProbability gₘ ≤ ε` /
   `Experiment.succProbability eₘ ≤ ε` hop proofs at `PMF.pure false`.
 * `game_trans [g₁, g₂] using [h₀, h₁, h₂]` discharges hop subgoals directly (use `_` to leave a
-  hop open), unfolding `Encryption.advantage`, `Experiment.advantage`, and
-  `Experiment.succProbability`, automatically orienting reversed `Game.advantage_comm` /
-  `CloseTo.symm` bounds, lifting `ℝ≥0` advantage bounds to `ℝ`, turning equalities `A = B` into `0`
-  error, and closing the trailing sum bound when it holds by `rfl`, `ac_rfl`, or `ring`.
+  hop open, or `_` in the intermediate list — or omit the intermediate list altogether as
+  `game_trans using [h₀, h₁, h₂]` — to infer intermediate games/distributions from `using` proofs),
+  unfolding `Encryption.advantage`, `Experiment.advantage`, and `Experiment.succProbability`,
+  automatically orienting reversed `Game.advantage_comm` / `CloseTo.symm` bounds, lifting `ℝ≥0`
+  advantage bounds to `ℝ`, turning equalities `A = B` into `0` error, and closing the trailing sum
+  bound when it holds by `rfl`, `ac_rfl`, or `ring` (with `Pi.add_apply` normalization and
+  `push_cast` fallback on `ℝ`).
 * `game_trans` (with no intermediates) unfolds `Encryption.advantage`, `Experiment.advantage`, and
   `Experiment.succProbability`, reduces `Game.succProbability G₀ ≤ Game.succProbability G₁ + B` to
   `Game.advantage G₀ G₁ ≤ B`, or reduces `Game.succProbability G₀ ≤ B` to
@@ -1118,12 +1154,29 @@ elab_rules : tactic
       setGoals (curGoal :: siblingGoals)
       return
     curGoal.withContext do
+      let midSpecs : Array (Option Syntax) ←
+        if mids?.isNone then
+          match usingStxs? with
+          | some uArr =>
+            if uArr.isEmpty then
+              throwError "game_trans: supply at least one hop proof in `using [...]`"
+            pure (Array.replicate (uArr.size - 1) none)
+          | none => pure #[]
+        else
+          pure <| midStxs.map fun s => if s.isOfKind ``Lean.Parser.Term.hole then none else some s
+      let hasHoleMid := midSpecs.any (·.isNone)
+      if hasHoleMid && usingStxs?.isNone then
+        throwError "game_trans: intermediate `_` requires `using [...]` hop proofs to infer it"
       let itemTy ← info.mode.itemType
       let mut pts : Array Expr := #[info.start]
-      for mStx in midStxs do
-        let gExpr ← Term.elabTermEnsuringType mStx (some itemTy)
-        Term.synthesizeSyntheticMVarsNoPostponing
-        pts := pts.push (← instantiateMVars gExpr)
+      for idx in [0:midSpecs.size] do
+        match midSpecs[idx]! with
+        | some mStx =>
+          let gExpr ← Term.elabTermEnsuringType mStx (some itemTy)
+          Term.synthesizeSyntheticMVarsNoPostponing
+          pts := pts.push (← instantiateMVars gExpr)
+        | none =>
+          pts := pts.push (← mkFreshExprMVar itemTy .natural (Name.mkSimple s!"mid_{idx}"))
       pts := pts.push info.stop
       let numHops := pts.size - 1
       if let some uArr := usingStxs? then
@@ -1164,15 +1217,45 @@ elab_rules : tactic
         | .advNNReal | .advReal => mkAppM ``le_trans #[accPrf, boundMVar]
         | .closeTo _ => mkAppM ``CloseTo.mono #[accPrf, boundMVar]
       curGoal.assign fullPrf
-      -- Discharge any non-hole `using` terms.
+      -- Discharge any non-hole `using` terms, inferring `_` intermediates via fixed point first.
       let mut remainingHops : List MVarId := []
       if let some uArr := usingStxs? then
+        let mut solved : Array Bool := Array.replicate numHops false
+        let mut rawElabs : Array (Option (Option (Expr × Expr))) := Array.replicate numHops none
+        if hasHoleMid then
+          for i in [0:numHops] do
+            let uStx := uArr[i]!
+            let elab? ← if uStx.isOfKind ``Lean.Parser.Term.hole then pure none
+              else elabStandaloneHop? uStx
+            rawElabs := rawElabs.set! i (some elab?)
+          let mut progress := true
+          while progress do
+            progress := false
+            for allowBoth in [false, true] do
+              if allowBoth && progress then break
+              for i in [0:numHops] do
+                if solved[i]! then continue
+                let some (some (uExpr, uTy)) := rawElabs[i]! | continue
+                let a ← instantiateMVars pts[i]!
+                let b ← instantiateMVars pts[i + 1]!
+                if (a.isMVar && b.isMVar) != allowBoth then continue
+                if ← tryAssignElaboratedHop hopGoals[i]! info.mode a b epsMVars[i]! uExpr uTy then
+                  solved := solved.set! i true
+                  progress := true
+                  if allowBoth then break
+          for i in [1:pts.size - 1] do
+            if (← instantiateMVars pts[i]!).isMVar then
+              throwError "game_trans: could not infer intermediate game/distribution `_` \
+                from `using` proofs"
         for i in [0:numHops] do
+          if solved[i]! then continue
           let uStx := uArr[i]!
           if uStx.isOfKind ``Lean.Parser.Term.hole then
-            remainingHops := remainingHops ++ [hopGoals[i]!]
+            let instTy ← instantiateMVars (← hopGoals[i]!.getType)
+            remainingHops := remainingHops ++ [← hopGoals[i]!.replaceTargetDefEq instTy]
           else
-            solveHopGoalWith hopGoals[i]! info.mode pts[i]! pts[i + 1]! epsMVars[i]! uStx
+            solveHopGoalWith hopGoals[i]! info.mode (← instantiateMVars pts[i]!)
+              (← instantiateMVars pts[i + 1]!) epsMVars[i]! uStx rawElabs[i]!
       else
         remainingHops := hopGoals.toList
       -- Instantiate metavariables in `boundMVar`'s target; auto-close if ground and immediate.

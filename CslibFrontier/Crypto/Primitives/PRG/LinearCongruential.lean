@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Cslib.Crypto.Primitives.PRG.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Linear congruential generator distinguisher and seed search
@@ -158,13 +157,7 @@ theorem computableInPolyTime_test {α : Type} {enc : α ↪ List Bool} {P : α �
     {r s' : α → ℕ} (hP : ComputableInPolyTime P enc encLinearCongruential)
     (hr : ComputableInPolyTime r enc encNat) (hs' : ComputableInPolyTime s' enc encNat) :
     ComputableInPolyTime (fun x => (P x).test (r x) (s' x)) enc encBool := by
-  have hq := encLinearCongruential_q_polyTime hP
-  exact ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul'
-      (ComputableInPolyTime.binary_modInv' (encLinearCongruential_a_polyTime hP) hq)
-      (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_add' hs' hq)
-        (ComputableInPolyTime.binary_mod' (encLinearCongruential_b_polyTime hP) hq))) hq)
-    (encLinearCongruential_w_polyTime hP)) hr
+  polytime [test, prev]
 
 /-- The generator `G_lcg : S_q → R × S_q` of [BonehShoup2023], p. 70:
 `s ↦ (⌊s / w⌋, a * s + b mod q)`, where `R` has the `⌊(q - 1) / w⌋ + 1` elements
@@ -278,31 +271,13 @@ theorem computableInPolyTime_seedSearch {α : Type} {enc : α ↪ List Bool}
     (h₁ : ComputableInPolyTime r₁ enc encNat) (h₂ : ComputableInPolyTime r₂ enc encNat)
     (h₃ : ComputableInPolyTime r₃ enc encNat) :
     ComputableInPolyTime (fun x => (P x).seedSearch (r₁ x) (r₂ x) (r₃ x)) enc encNat := by
-  have hfst := ComputableInPolyTime.fst enc encUnary
-  have hq := (encLinearCongruential_q_polyTime hP).comp hfst
-  have hwb := (encLinearCongruential_w_polyTime hP).comp hfst
-  have hnext {s : α × ℕ → ℕ} (hs : ComputableInPolyTime s (encProd enc encUnary) encNat) :
-      ComputableInPolyTime (fun p => (P p.1).next (s p)) (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_mul' ((encLinearCongruential_a_polyTime hP).comp hfst) hs)
-      ((encLinearCongruential_b_polyTime hP).comp hfst)) hq
-  have hcand : ComputableInPolyTime (fun p : α × ℕ => r₁ p.1 * (P p.1).w + p.2)
-      (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' (h₁.comp hfst) hwb)
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary))
-  exact ComputableInPolyTime.binary_add'
-    (ComputableInPolyTime.binary_mul' h₁ (encLinearCongruential_w_polyTime hP))
-    (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.findGreatest
-      (predicate := fun x e => r₁ x * (P x).w + e < (P x).q ∧
-        (P x).next (r₁ x * (P x).w + e) / (P x).w = r₂ x ∧
-        (P x).next ((P x).next (r₁ x * (P x).w + e)) / (P x).w = r₃ x)
-      (ComputableInPolyTime.unary_sub' hw (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.decide_and (ComputableInPolyTime.binary_lt' hcand hq)
-        (ComputableInPolyTime.decide_and
-          (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_div' (hnext hcand) hwb)
-            (h₂.comp hfst))
-          (ComputableInPolyTime.decide_eq'
-            (ComputableInPolyTime.binary_div' (hnext (hnext hcand)) hwb) (h₃.comp hfst))))))
+  unfold seedSearch next
+  have _ : ComputableInPolyTime (fun p : α × ℕ => decide (r₁ p.1 * (P p.1).w + p.2 < (P p.1).q))
+      (encProd enc encUnary) encBool :=
+    ComputableInPolyTime.binary_lt' (by polytime) (by polytime)
+  refine ComputableInPolyTime.binary_add' (by polytime)
+    (ComputableInPolyTime.unary_to_binary.comp
+      (ComputableInPolyTime.findGreatest (by polytime) (by polytime)))
 
 /-- The parameters of `Math.random` in the Java 8 Development Kit as stated by
 [BonehShoup2023], pp. 70–71: `q = 2 ^ 48`, `a = 0x5DEECE66D`, `b = 0x0B` and `w = 2 ^ 22`. -/

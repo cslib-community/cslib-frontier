@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.GenericRAM.Native
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A certified RAM of bounded natural numbers
@@ -76,27 +76,16 @@ def encoding : Model.Encoding model := ⟨encNat, encNat, encNat⟩
 @[program_certificate]
 theorem constant_polyTime (c : ℕ) :
     ComputableInPolyTime (model.checkedConstant c) encNat (encSilentOption encNat) := by
-  change ComputableInPolyTime
-    (fun k => if decide (c < k) then some c else none) _ _
-  simpa only [decide_eq_true_eq, Function.comp_def] using
-    (binary_lt.comp ((const c).prod (of_eq (encIn := encNat) fun _ => rfl))).ite_decide
-      (const (some c)) (const none)
+  unfold Model.checkedConstant
+  polytime
 
 /-- Addition checks its result before accepting it. -/
 @[program_certificate]
 theorem operation_polyTime (op : model.operations.Op) :
     ComputableInPolyTime (model.checkedOp op)
       (encProd encNat (encPi encNat)) (encSilentOption encNat) := by
-  have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encNat (encPi encNat))
-  have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encNat (encPi encNat))
-  have hadd := binary_add.comp (hx.prod hy)
-  change ComputableInPolyTime
-    (fun p : ℕ × (Fin 2 → ℕ) => if decide (p.2 0 + p.2 1 < p.1)
-      then some (p.2 0 + p.2 1) else none)
-    (encProd encNat (encPi encNat (Index := Fin 2))) (encSilentOption encNat)
-  simp only [decide_eq_true_eq]
-  exact (binary_lt.comp (hadd.prod (fst encNat (encPi encNat)))).ite_decide
-      ((optionSome encNat).comp hadd) (const none)
+  unfold Model.checkedOp
+  polytime
 
 /-- Tests distinguish a false result from rejection of either invalid operand. -/
 theorem test_polyTime (t : model.tests.Op) :
@@ -107,9 +96,8 @@ theorem test_polyTime (t : model.tests.Op) :
 /-- Address extraction checks the runtime bound. -/
 theorem address_polyTime :
     ComputableInPolyTime (fun p => model.address p.1 p.2)
-      (encProd encNat encNat) (encSilentOption encNat) :=
-  (binary_lt.comp ((snd encNat encNat).prod (fst encNat encNat))).ite_decide
-    ((optionSome encNat).comp (snd encNat encNat)) (const none)
+      (encProd encNat encNat) (encSilentOption encNat) := by
+  polytime
 
 /-- Existing values are checked independently of newly produced values. -/
 theorem validMove_polyTime :

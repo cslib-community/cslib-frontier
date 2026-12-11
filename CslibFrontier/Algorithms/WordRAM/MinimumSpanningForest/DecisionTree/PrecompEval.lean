@@ -254,7 +254,7 @@ private theorem permCode_lt {e : ℕ} (p : Equiv.Perm (Fin e)) : permCode p < e 
 
 private theorem permCode_digit {e : ℕ} (p : Equiv.Perm (Fin e)) {i : ℕ} (hi : i < e) :
     (permCode p / e ^ i) % e = (p ⟨i, hi⟩).val := by
-  have h := BitString.packRadix_field (Nat.zero_lt_of_lt hi)
+  have h := BitString.packRadix_field
     (fun j => if hj : j < e then (p ⟨j, hj⟩).val else 0)
     (fun j hj => by simpa only [dite_eq_left hj] using (p ⟨j, hj⟩).isLt) hi
   simpa only [permCode, dite_eq_left hi] using h
@@ -530,7 +530,6 @@ private theorem realizes_dtEvalSkelWalkStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, h1, hnp, he, h2n, hpw, hpa, hpb, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtEvalSkelWalkStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
@@ -615,7 +614,6 @@ private theorem realizes_dtLeafUpdate : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, hpa, hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtLeafUpdate, StateTransitionSpec.clientHistory] at hv
     by_cases h0 : s.mem (d.1.env.bufB.leafSeen + d.2.2.1) = 0 <;>
       simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
@@ -676,7 +674,6 @@ private theorem realizes_dtCheckOnePermStep : Realizes .exact
   realize [realizes_dtEvalSkelWalkStep, realizes_dtLeafUpdate]
   all_goals
     obtain ⟨h2, hidx, hlt, hbr⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact (hbr ‹_› ‹_›).1
     | exact iterationSafe_imp (hbr ‹_› ‹_›).2.1 (fun _ => rfl) (fun _ _ hs => hs)
@@ -713,7 +710,6 @@ theorem realizes_dtTestSkelProg : Realizes .exact
   realize [realizes_fillConstProg, realizes_dtCheckOnePermStep]
   all_goals
     obtain ⟨h2, hp2d, hls, hla, hchk⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hls
     | exact hla
@@ -943,7 +939,6 @@ private theorem realizes_dtWriteIntNodesStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, hnp, hidx, hnz, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtWriteIntNodesStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
@@ -1060,7 +1055,6 @@ theorem realizes_dtWriteFoundEntry : Realizes .exact
     repeat rw [Memory.clientState_allocBlockDirty] at *
     simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, hp2d, hfr, htb, hep1, heps, hepd, hint, hls, hld⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hp2d
     | exact heps
@@ -1117,12 +1111,11 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     simp only [s0, Function.update_apply]
     split_ifs <;> first | exact hwf.mem_fits _ | fits [hfit_fr]⟩
   have hc1 := (Memory.FramedTriple.copy (w := w) (s := s0) (src := env.bufA.edgePair)
-    (dst := ep + 2) (n := e) (by left; omega) (by dsimp only [s0]; omega)
-    (by dsimp only [s0, sz]; omega) (fun _ _ => hwf0.mem_fits _)
+    (dst := ep + 2) (n := e) (by left; omega) (by wram_omega) (by wram_omega)
+    (fun _ _ => hwf0.mem_fits _)
     (Q := fun _ t => t = ⟨ArrayCopy.copyPrefix s0.mem env.bufA.edgePair (ep + 2) e,
       s.frontier + sz⟩) rfl).wellFormed hwf0
-  let s1 := (Memory.spec 0).clientState s0 (Memory.copy env.bufA.edgePair (ep + 2) e)
-  obtain ⟨_, _, _, hs1_eq, hs1_wf⟩ := framedTriple_iff_realization.mp hc1
+  obtain ⟨_, s1, -, hs1_def, hc1_eq, -, hs1_eq, hs1_wf⟩ := hc1.exists_eq
   have hs1_mem : s1.mem = ArrayCopy.copyPrefix s0.mem env.bufA.edgePair (ep + 2) e :=
     congrArg Memory.State.mem hs1_eq
   have hs1_fr : s1.frontier = s.frontier + sz := congrArg Memory.State.frontier hs1_eq
@@ -1143,32 +1136,21 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     h2 hs1_wf he2 (by fits [hfit_fr]) (by region_omega) (by region_omega)
     (by region_omega) (by region_omega) (by left; omega) (by left; omega) (by left; omega)
     (fun k hk => by rw [hs1_below _ (by omega) (by omega)]; exact hpows k hk)
-  let s2 := (Memory.spec 0).clientState s1 (iterate dtWriteIntNodesStep
-    ⟨ep + 2 + e, env.bufB.allPairA, env.bufB.allPairB, env.bufC.powSkelArr, e.choose 2,
-      skelCode⟩ (2 ^ d - 1) 0)
-  obtain ⟨_, _, hs2_mod, hs2_fr, hs2_wf, hint_arr⟩ := framedTriple_iff_realization.mp hint_tri
+  obtain ⟨_, s2, -, hs2_def, hint_eq, hs2_mod, hs2_fr, hs2_wf, hint_arr⟩ := hint_tri.exists_eq
   have hs2_fr' : s2.frontier = s.frontier + sz := hs2_fr.trans hs1_fr
   have hs2_below : ∀ a < ep + 2 + e, s2.mem a = s1.mem a := fun a ha =>
-    hs2_mod.mem_eq_of_not_mem (by rw [hs1_fr]; dsimp only [sz]; omega)
-      (by simp only [Set.mem_Ico]; omega)
+    hs2_mod.mem_eq_of_not_mem (by wram_omega [hs1_fr]) (by simp only [Set.mem_Ico]; omega)
   let s3 : Memory.State := ⟨ArrayCopy.copyPrefix s2.mem env.bufB.leafAns
     (ep + 2 + e + 2 * (2 ^ d - 1)) (2 ^ d), s2.frontier⟩
-  have hc2 := (Memory.FramedTriple.copy (w := w) (s := s2) (src := env.bufB.leafAns)
-    (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega)
-    (by rw [hs2_fr']; omega) (by rw [hs2_fr']; dsimp only [sz]; omega)
-    (fun _ _ => hs2_wf.mem_fits _) (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf
-  refine ⟨⟨h2, h2d_pos, hfit_fr, by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega,
-      by dsimp only [sz]; omega, by dsimp only [ep, sz]; omega, hint_safe,
-      by rw [hs2_fr']; dsimp only [sz]; omega, by rw [hs2_fr']; dsimp only [ep, sz]; omega⟩, ?_⟩
+  obtain ⟨_, _, -, -, hc2_eq, -, rfl, hwf3⟩ := ((Memory.FramedTriple.copy (w := w) (s := s2)
+    (src := env.bufB.leafAns) (dst := ep + 2 + e + 2 * (2 ^ d - 1)) (n := 2 ^ d) (by left; omega)
+    (by rw [hs2_fr']; omega) (by wram_omega [hs2_fr'])
+    (fun _ _ => hs2_wf.mem_fits _) (Q := fun _ t => t = s3) rfl).wellFormed hs2_wf).exists_eq
+  refine ⟨⟨h2, h2d_pos, hfit_fr, by wram_omega, by wram_omega, by wram_omega, by wram_omega,
+      hs1_def ▸ hint_safe, hs1_def ▸ hs2_def ▸ by wram_omega [hs2_fr'],
+      hs1_def ▸ hs2_def ▸ by wram_omega [hs2_fr']⟩, ?_⟩
   dsimp only [dtWriteFoundEntry]
-  refine (Memory.FramedTriple.allocBlockDirty_bind hfit_fr
-    (c := 2 * e + (5 * (2 ^ d - 1) + 2 * 2 ^ d) + 3) ?_).mono (by omega) fun _ _ => id
-  refine .write_bind_of_mem (by region_omega) hwf.frontier_fits (Set.mem_union_left _ rfl) ?_
-  refine .write_bind_of_mem (by region_omega) (by fits [hfit_fr]) (by region_omega) ?_
-  refine .write_bind_of_mem (by region_omega) (by fits [hfit_fr]) (by region_omega) ?_
-  refine .seq hc1 (by region_omega) <| .seq hint_tri (by region_omega) <|
-    hc2.weaken (by region_omega) fun _ _ ⟨ht, hwf3⟩ _ => ?_
-  subst ht
+  framed_triple [hwf.frontier_fits, hfit_fr]
   have hs3_before : ∀ a < ep + 2 + e + 2 * (2 ^ d - 1), s3.mem a = s2.mem a :=
     fun a ha => ArrayCopy.copyPrefix_outside (by omega)
   have hs3_below : ∀ a < ep + 2 + e, s3.mem a = s1.mem a := fun a ha =>
@@ -1183,7 +1165,7 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     hs1_lt _ (by omega)]
   refine ⟨by dsimp only [s0]; update_simp; exact he_eq, by dsimp only [s0]; update_simp,
     fun j hj => by rw [hs3_below _ (by have := he_eq ▸ hj; omega)]; exact hs1_ep j hj,
-    ?_, by rw [hs2_fr']; dsimp only [ep, sz]; omega⟩
+    ?_, by wram_omega [hs2_fr']⟩
   let leafMask : ℕ → ℕ := fun l => s.mem (env.bufB.leafAns + l)
   let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
   let T₀ : MSFDT e := skelToTree e he2 d skelCode leafMask d 1
@@ -1253,7 +1235,6 @@ theorem realizes_dtWriteTrivialEntry : Realizes .exact
   all_goals
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, he1, hfr, htb, hep1, hed⟩ := h
-    have hfront := hmem.frontier_fits
     proj_nf at *
     fits
 
@@ -1283,7 +1264,6 @@ theorem dtWriteTrivialEntry_spec {w r0 tableBase mask e edgePair : ℕ}
         s'.mem ep = e ∧ s'.mem (ep + 1) = 0 ∧
         (e = 1 → s'.mem (ep + 2) = s.mem edgePair ∧ s'.mem (ep + 3) = 1) ∧
         (e = 0 → s'.mem (ep + 2) = 0) := by
-    have hfront := hwf.frontier_fits
     dsimp only [dtWriteTrivialEntry]
     framed_walk
     · rcases hdisj with h | h <;> (update_simp; exact hwf.mem_fits _)

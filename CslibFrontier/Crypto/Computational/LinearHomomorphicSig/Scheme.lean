@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -329,9 +329,6 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
     rintro a acc p _ ⟨x, rfl⟩
     rw [elem₀OrZero_eq_encode, P.G₀.smul_encode, P.G₀.add_encode]
     exact ⟨_, rfl⟩
-  have hsize : PolyBounded (fun a => (enc a).length)
-      (fun a => c * ((P.G₀.encDesc (desc a)).length + 1) ^ k) :=
-    (PolyBounded.const c).mul ((hd.polyBounded_length.add (PolyBounded.const 1)).pow k)
   have hstep : ComputableInPolyTime
       (fun q : (P.G₀.Desc × List Bool) × (ℕ × List Bool) =>
         P.G₀.add (q.1.1, q.1.2, P.G₀.smul (q.1.1, q.2.1, elem₀OrZero P q.1.1 q.2.2)))
@@ -343,15 +340,9 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
     (list := fun a => (scalars a).zip (elems a)) (init := fun a => P.G₀.encode (desc a) 0)
     (step := fun d acc p => P.G₀.add (d, acc, P.G₀.smul (d, p.1, elem₀OrZero P d p.2)))
     hd (by realize_ppt) (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd) hstep inv hbase
-    hstep_inv hsize ?_
+    hstep_inv (size := fun a => c * ((P.G₀.encDesc (desc a)).length + 1) ^ k) (by growth_poly) ?_
   rintro a acc ⟨x, rfl⟩
   simpa only [encBits_apply] using hlen (desc a) x
-
-private theorem computableInPolyTime_wordVecStep :
-    ComputableInPolyTime (fun z : (ℕ × List ℕ) × (ℕ × List ℕ) => wordVecStep z.1.1 z.1.2 z.2)
-      (encProd (encProd encNat (encList encNat)) (encProd encNat (encList encNat)))
-      (encList encNat) := by
-  realize_ppt [wordVecStep]
 
 @[fun_prop] theorem computableInPolyTime_wordVecLinComb {α : Type} {enc : α ↪ List Bool}
     {q d : α → ℕ} {coeffs : α → List ℕ} {vecs : α → List (List ℕ)}
@@ -379,16 +370,10 @@ private theorem computableInPolyTime_wordVecStep :
       split_ifs with hq0
       · exact Nat.zero_le _
       · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hq0)).le
-  have hsize : PolyBounded (fun a => (enc a).length)
-      (fun a => d a * (2 * (encNat (q a)).length + 1)) := by
-    have hu : ComputableInPolyTime (fun a => d a * (2 * (encNat (q a)).length + 1))
-        enc encUnary := by
-      have := ComputableInPolyTime.encoding_length encNat
-      realize_ppt
-    simpa only [encUnary_apply, List.length_replicate] using hu.polyBounded_length
-  exact ComputableInPolyTime.foldlWith_inv (step := wordVecStep) hq (by realize_ppt)
-    (ComputableInPolyTime.replicate hd (.const 0)) computableInPolyTime_wordVecStep
-    inv hbase hstep_inv hsize
+  exact ComputableInPolyTime.foldlWith_inv (encA := encProd encNat (encList encNat))
+    (step := wordVecStep) hq (by realize_ppt) (ComputableInPolyTime.replicate hd (.const 0))
+    (by realize_ppt [wordVecStep]) inv hbase hstep_inv
+    (size := fun a => d a * (2 * (encNat (q a)).length + 1)) (by growth_poly)
     fun a acc ⟨hlen, hle⟩ =>
       length_encList_le_mul encNat hlen fun y hy => length_encNat_mono (hle y hy)
 
@@ -405,20 +390,21 @@ private theorem computableInPolyTime_wordVecStep :
   let pkElem := P.G₁.toFamily.smul (desc, sk, P.G₁.encode desc (P.G₁.generator desc))
   return ⟨⟨desc, gs, pkElem⟩, sk⟩
 
+attribute [local fun_prop] PrimeOrderGroupFamily.computableInPolyTime_smul
+  PrimeOrderGroupFamily.computableInPolyTime_add
+  PrimeOrderGroupFamily.computableInPolyTime_order
+  PairingGroupFamily.computableInPolyTime_pairEncoded
+  DecodablePairingGroupFamily.computableInPolyTime_isElem₀
+
 theorem isPPTOn_lhsWordKeyGen (P : DecodablePairingGroupFamily) {dataDim : ℕ → ℕ}
     (hd : ComputableInPolyTime dataDim encUnary encUnary) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encLHSWordKeyPair P.G₀)
       (fun p => lhsWordKeyGen P dataDim p.1 p.2) := by
-  have hsk : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+  have _ : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
     P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
-  have hrs : IsPPTOn (encProd encUnary P.G₀.encDesc) (encList encNat)
-      (fun p => OracleComp.replicate (dataDim p.1) (P.G₀.sampleExp p.1 p.2)) :=
-    IsPPTOn.replicate hsk (by realize_ppt)
-  have := P.G₀.computableInPolyTime_smul
-  have := P.G₁.toFamily.computableInPolyTime_smul
-  have := P.G₀.computableInPolyTime_encode_generator
+  have _ := P.G₀.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
-  have := P.G₁.computableInPolyTime_encode_generator
+  have _ := P.G₁.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsWordKeyGen]
 
@@ -456,8 +442,6 @@ theorem isOraclePPTOn_lhsWordSignBasis (P : DecodablePairingGroupFamily) :
         lhsWordSignBasis P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   have := isOraclePPTOn_lhsQueryTags
   have := ComputableInPolyTime.zipIdx (encList encNat)
-  have := P.G₀.computableInPolyTime_add
-  have := P.G₀.computableInPolyTime_smul
   realize_ppt [lhsWordSignBasis]
 
 /-- Pure polynomial-time homomorphic combination of tagged vectors and `P.G₀` signatures. -/
@@ -476,7 +460,6 @@ def lhsWordCombine (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) (d m :
       (encProd P.G₀.encDesc (encProd encUnary (encProd encUnary
         (encProd (encList encNat) (encProd (encList encLHSTaggedWord) (encList encBits))))))
       (encProd encLHSTaggedWord encBits) := by
-  have := P.G₀.computableInPolyTime_order
   realize_ppt [lhsWordCombine]
 
 /-- Word-level verification algorithm: checks well-formedness of generators, vector dimensions, and
@@ -506,9 +489,6 @@ theorem isOraclePPTOn_lhsWordVerify (P : DecodablePairingGroupFamily) :
       (fun p : ℕ × ℕ × ℕ × LHSWordPublicKey P.G₀ × LHSWordForgery =>
         lhsWordVerify P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
   have := isOraclePPTOn_lhsQueryTags
-  have := P.computableInPolyTime_isElem₀
-  have := P.computableInPolyTime_pairEncoded
-  have := P.G₀.computableInPolyTime_add
   have := P.G₁.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsWordVerify, LHSTaggedWord.isValid]

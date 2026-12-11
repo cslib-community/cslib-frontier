@@ -77,7 +77,7 @@ theorem isWitness_npRelation_iff {φ : CNF ℕ} {w : List Bool} :
 
 /-- The language of the NP relation of `ThreeSAT` is `ThreeSAT`. -/
 theorem language_npRelation : npRelation.language = ThreeSAT :=
-  npRelation.language_eq_of_isVerifier isVerifier
+  npRelation.language_eq_of_forall_mem_iff isVerifier
 
 end ThreeSAT
 
