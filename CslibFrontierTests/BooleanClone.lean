@@ -149,7 +149,7 @@ example (n : ℕ) : IsPolymorphism (Cslib.parity n) evenParity4 :=
 -- Boundary case `n = 0`: `isPolymorphism_evenParity4_iff_isAffine` holds for nullary constants.
 example : IsPolymorphism (fun _ : Fin 0 → Bool ↦ true) evenParity4 :=
   (isPolymorphism_evenParity4_iff_isAffine (fun _ : Fin 0 → Bool ↦ true)).mpr
-    (BitString.isAffine_const (by decide) true)
+    (BitString.isAffine_const rfl)
 
 -- Negative witness: binary conjunction is neither affine nor an `evenParity4` polymorphism.
 example : ¬ IsPolymorphism andOp evenParity4 := by
@@ -194,7 +194,7 @@ example : ContainsConstants cloneL1 ∧
     cloneL1 = ConstantsCloneClass.affine.toClone ∧
     ∀ P : ConstantsCloneClass, cloneL1 = P.toClone → P = .affine := by
   have hconst : ContainsConstants cloneL1 :=
-    ⟨BitString.isAffine_const (by decide) false, BitString.isAffine_const (by decide) true⟩
+    ⟨BitString.isAffine_const rfl, BitString.isAffine_const rfl⟩
   have heq : cloneL1 = ConstantsCloneClass.affine.toClone :=
     BooleanClone.ext_pos fun {n} hn f ↦ by
       rw [constantsClone_mem_iff_invariants .affine hn f]

@@ -72,8 +72,7 @@ theorem IsAffineDisperser.mono {n d d' : ℕ} {f : BitString n → Bool}
 theorem not_isAffineDisperser_zero {n : ℕ} (f : BitString n → Bool) :
     ¬ IsAffineDisperser f 0 := by
   intro hf
-  obtain ⟨x, y, hxy⟩ := hf (fun _ => 0) (isAffine_const (β := BitString n)
-    (fun b => funext fun i => BooleanRing.add_self (b i)) 0)
+  obtain ⟨x, y, hxy⟩ := hf (fun _ => 0) (isAffine_const (add_zero 0))
     (fun x y _ => Subsingleton.elim x y)
   exact hxy rfl
 
