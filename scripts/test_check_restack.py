@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import pathlib
 import shutil
@@ -836,6 +837,106 @@ class RestackTests(unittest.TestCase):
                 code, out = self.check(approved, new)
                 self.assertEqual(code, 1, out)
                 self.assertIn("manual/sources.md", out)
+
+    # `manual/programs-crypto-and-probability/assumptions.md` and
+    # `scripts/reduction_witnesses_baseline.json` merge via `restack_mechanical.py`'s drivers.
+
+    ASSUMPTIONS_PATH = "manual/programs-crypto-and-probability/assumptions.md"
+    WITNESSES_PATH = "scripts/reduction_witnesses_baseline.json"
+    ASSUMPTIONS_BASE = (
+        "# Assumptions inventory\n\n## Group\n\n"
+        "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+        "|---|---|---|---|---|\n"
+        "| `Alpha` | standard | [K1] Def 1 | — | — |\n"
+    )
+
+    def test_assumptions_merge_written_by_the_driver_passes(self) -> None:
+        self.on_main({
+            ".gitattributes": f"CslibFrontier.lean merge=union\n{self.ASSUMPTIONS_PATH} merge=assumptionsmd\n",
+            self.ASSUMPTIONS_PATH: self.ASSUMPTIONS_BASE,
+        })
+        pr_row = "| `Beta` | standard | [K1] Def 2 | — | — |\n"
+        main_row = "| `Gamma` | standard | [K1] Def 3 | — | — |\n"
+        approved = self.feature({self.ASSUMPTIONS_PATH: self.ASSUMPTIONS_BASE + pr_row})
+        self.on_main({self.ASSUMPTIONS_PATH: self.ASSUMPTIONS_BASE + main_row})
+        self.git("config", "merge.assumptionsmd.driver",
+                 f"{sys.executable} {ROOT / 'scripts' / 'restack_mechanical.py'} "
+                 "--driver-assumptions %O %A %B")
+        new = self.merge_main()
+        self.assertEqual(self.git("show", f"{new}:{self.ASSUMPTIONS_PATH}") + "\n",
+                         self.ASSUMPTIONS_BASE + pr_row + main_row)
+        code, out = self.check(approved, new)
+        self.assertEqual(code, 0, out)
+
+    def test_assumptions_merge_dropping_a_pr_row_or_conflicting_is_reported(self) -> None:
+        self.on_main({
+            ".gitattributes": f"CslibFrontier.lean merge=union\n{self.ASSUMPTIONS_PATH} merge=assumptionsmd\n",
+            self.ASSUMPTIONS_PATH: self.ASSUMPTIONS_BASE,
+        })
+        pr_row = "| `Beta` | standard | [K1] Def 2 | — | — |\n"
+        main_row = "| `Gamma` | standard | [K1] Def 3 | — | — |\n"
+        approved = self.feature({self.ASSUMPTIONS_PATH: self.ASSUMPTIONS_BASE + pr_row})
+        self.on_main({self.ASSUMPTIONS_PATH: self.ASSUMPTIONS_BASE + main_row})
+        dropped = self.merge_main({self.ASSUMPTIONS_PATH: self.ASSUMPTIONS_BASE + main_row})
+        self.git("config", "merge.assumptionsmd.driver", "true")
+        code, out = self.check(approved, dropped)
+        self.assertEqual(code, 1, out)
+        self.assertIn(self.ASSUMPTIONS_PATH, out)
+
+    def test_witnesses_merge_written_by_the_driver_passes(self) -> None:
+        base_json = '{\n "Cslib.Crypto.A": {"module": "A.lean", "kind": "gap", "why": "b"}\n}\n'
+        pr_json = (
+            '{\n'
+            ' "Cslib.Crypto.A": {"module": "A.lean", "kind": "gap", "why": "b"},\n'
+            ' "Cslib.Crypto.B": {"module": "B.lean", "kind": "gap", "why": "pr"}\n'
+            '}\n'
+        )
+        main_json = (
+            '{\n'
+            ' "Cslib.Crypto.A": {"module": "A.lean", "kind": "gap", "why": "b"},\n'
+            ' "Cslib.Crypto.C": {"module": "C.lean", "kind": "gap", "why": "main"}\n'
+            '}\n'
+        )
+        self.on_main({
+            ".gitattributes": f"CslibFrontier.lean merge=union\n{self.WITNESSES_PATH} merge=witnessesjson\n",
+            self.WITNESSES_PATH: base_json,
+        })
+        approved = self.feature({self.WITNESSES_PATH: pr_json})
+        self.on_main({self.WITNESSES_PATH: main_json})
+        self.git("config", "merge.witnessesjson.driver",
+                 f"{sys.executable} {ROOT / 'scripts' / 'restack_mechanical.py'} "
+                 "--driver-witnesses %O %A %B")
+        new = self.merge_main()
+        merged_data = json.loads(self.git("show", f"{new}:{self.WITNESSES_PATH}"))
+        self.assertEqual(set(merged_data), {"Cslib.Crypto.A", "Cslib.Crypto.B", "Cslib.Crypto.C"})
+        code, out = self.check(approved, new)
+        self.assertEqual(code, 0, out)
+
+    def test_witnesses_merge_dropping_a_pr_entry_is_reported(self) -> None:
+        base_json = '{\n "Cslib.Crypto.A": {"module": "A.lean", "kind": "gap", "why": "b"}\n}\n'
+        pr_json = (
+            '{\n'
+            ' "Cslib.Crypto.A": {"module": "A.lean", "kind": "gap", "why": "b"},\n'
+            ' "Cslib.Crypto.B": {"module": "B.lean", "kind": "gap", "why": "pr"}\n'
+            '}\n'
+        )
+        main_json = (
+            '{\n'
+            ' "Cslib.Crypto.A": {"module": "A.lean", "kind": "gap", "why": "b"},\n'
+            ' "Cslib.Crypto.C": {"module": "C.lean", "kind": "gap", "why": "main"}\n'
+            '}\n'
+        )
+        self.on_main({
+            ".gitattributes": f"CslibFrontier.lean merge=union\n{self.WITNESSES_PATH} merge=witnessesjson\n",
+            self.WITNESSES_PATH: base_json,
+        })
+        approved = self.feature({self.WITNESSES_PATH: pr_json})
+        self.on_main({self.WITNESSES_PATH: main_json})
+        dropped = self.merge_main({self.WITNESSES_PATH: main_json})
+        self.git("config", "merge.witnessesjson.driver", "true")
+        code, out = self.check(approved, dropped)
+        self.assertEqual(code, 1, out)
+        self.assertIn(self.WITNESSES_PATH, out)
 
     def test_hidden_submodule_pointer_change_is_reported(self) -> None:
         self.git("checkout", "-q", "-b", "feature", "main")
