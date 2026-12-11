@@ -15,8 +15,6 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Logic.Equiv.Prod
 
 /-!
 # Two-boundary counting
@@ -160,25 +158,17 @@ private theorem query_flip (B : CNF V) (P : Fin (r + 1) → DNF V)
   simp only [query_eval, Sum.elim_inl]
   apply and_congr_right
   intro _
-  constructor
-  all_goals intro h e he
-  all_goals
-    have hne : e ≠ j := by intro heq; subst e; simp_all
-    have hs : (j.val < e.castSucc.val) ↔ (j.val < e.succ.val) := by
-      have : e.val ≠ j.val := fun hv => hne (Fin.ext hv)
-      simp only [Fin.val_castSucc, Fin.val_succ]
-      omega
-  · have hh := h e he
-    rw [port_flip, port_flip] at hh
-    by_cases hj' : j.val < e.castSucc.val
-    · simp only [ite_eq_left hj', ite_eq_left (hs.mp hj')] at hh
-      simpa only [Bool.not_not] using congrArg Bool.not hh
-    · simpa only [ite_eq_right hj', ite_eq_right (fun hh => hj' (hs.mpr hh))] using hh
-  · have hh := h e he
-    rw [port_flip, port_flip]
-    by_cases hj' : j.val < e.castSucc.val
-    · simp only [ite_eq_left hj', ite_eq_left (hs.mp hj'), hh]
-    · simp only [ite_eq_right hj', ite_eq_right (fun hh => hj' (hs.mpr hh)), hh]
+  refine forall₂_congr fun e he => ?_
+  have hne : e ≠ j := by
+    rintro rfl
+    simp [hj] at he
+  have hs : (j.val < e.castSucc.val) ↔ (j.val < e.succ.val) := by
+    have : e.val ≠ j.val := fun hv => hne (Fin.ext hv)
+    simp only [Fin.val_castSucc, Fin.val_succ]
+    omega
+  by_cases hleft : j.val < e.castSucc.val
+  · simp only [port_flip, ite_eq_left hleft, ite_eq_left (hs.mp hleft), Bool.not_inj_iff]
+  · simp only [port_flip, ite_eq_right hleft, ite_eq_right (hleft ∘ hs.mpr)]
 
 /-- Fixed-input extension count, retaining every internal variable even if unused. -/
 private noncomputable def extensions (B : CNF V)
