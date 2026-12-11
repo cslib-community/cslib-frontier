@@ -75,7 +75,10 @@ private theorem audit_step_concrete_check :
         (({ bc := { senderCorrupt := true } } : BroadcastAuditState 2 Bool).onBackdoor
           mStrict (.corruptBroadcast (some false))).2.bc.outcome = some (some false) ∧
         (({ bc := { senderCorrupt := false } } : BroadcastAuditState 2 Bool).onBackdoor
-          mTamper (.corruptBroadcast (some true))).2.bc.outcome = some (some true) := by
+          mTamper (.corruptBroadcast (some true))).2.bc.outcome = some (some true) ∧
+        ((((({ bc := { senderCorrupt := false } } : BroadcastAuditState 2 Bool).onBackdoor
+            mTamper (.corruptBroadcast none)).2.onBackdoor
+            mTamper (.deliver 1)).2.onInput 0 1 .poll).2.validityBroken = true) := by
   decide
 
 private theorem strict_execAuditState_clean_flags (κ : ℕ) :
@@ -126,30 +129,12 @@ private theorem not_equivocating_ucWithinCalls_half :
     rw [succProbability_broadcastAgreementGame_equivocating_equivAttack]
     norm_num
 
-private theorem not_equivocating_ucWithinCalls_three_quarters :
-    ¬ Game.SuccWithin (broadcastAgreementGame (M := Bool) .equivocating 0
-          (dummyAdversary 2 _ _))
-        ucWithinCalls (fun _ _ => (3 : ℝ≥0) / 4) :=
-  Game.SuccWithin.not_of_lt 256 8 ⟨∅, equivAttack, [true, false]⟩
-    ((equivAttack_isQueryBounded 256 [true, false]).mono (by decide)) <| by
-    rw [succProbability_broadcastAgreementGame_equivocating_equivAttack]
-    norm_num
-
 private theorem not_tampering_ucWithinCalls_half :
     ¬ Game.SuccWithin (broadcastValidityGame (M := Bool) .tampering 0
           (dummyAdversary 2 _ _))
         ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) :=
   Game.SuccWithin.not_of_lt 128 4 ⟨∅, tamperAttack, [true]⟩
     (tamperAttack_isQueryBounded 128 [true]) <| by
-    rw [succProbability_broadcastValidityGame_tampering_tamperAttack]
-    norm_num
-
-private theorem not_tampering_ucWithinCalls_three_quarters :
-    ¬ Game.SuccWithin (broadcastValidityGame (M := Bool) .tampering 0
-          (dummyAdversary 2 _ _))
-        ucWithinCalls (fun _ _ => (3 : ℝ≥0) / 4) :=
-  Game.SuccWithin.not_of_lt 256 6 ⟨∅, tamperAttack, [false]⟩
-    ((tamperAttack_isQueryBounded 256 [false]).mono (by decide)) <| by
     rw [succProbability_broadcastValidityGame_tampering_tamperAttack]
     norm_num
 

@@ -117,8 +117,8 @@ structure BroadcastAuditState (n : ℕ) (M : Type) : Type where
   firstDelivered : Option (BroadcastOutput M) := none
   /-- Raised iff two party `.poll` replies disagree. -/
   equivocated : Bool := false
-  /-- Raised iff, when `!bc.senderCorrupt`, a party `.poll` reply `.delivered v` mismatches
-  `bc.submitted`. -/
+  /-- Raised iff, when `!bc.senderCorrupt`, a party `.poll` reply `.delivered v` either has
+  `v = none` or mismatches `bc.submitted`. -/
   validityBroken : Bool := false
   deriving DecidableEq
 
@@ -138,7 +138,7 @@ and updating ghost flags when `.poll` returns `some (.delivered v)`. -/
     let badValid' := s.validityBroken ||
       (!bc'.senderCorrupt &&
         match o with
-        | .delivered v => decide (v ≠ bc'.submitted))
+        | .delivered v => v.isNone || decide (v ≠ bc'.submitted))
     (some o,
       { bc := bc'
         firstDelivered := s.firstDelivered.or (some o)
