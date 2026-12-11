@@ -329,4 +329,90 @@ example (g : (Unit → List Bool) → List Bool → ProbComp Bool) :
   intro norm h
   ppt
 
+/-! ## Fast-path, iteration, and fallback hardening regressions -/
+
+-- Unique local certificate resolves an unassigned output-encoding metavariable on the fast path.
+example (c : ℕ ↪ List Bool) (sample : List Bool → ProbComp ℕ)
+    (next : List Bool → ℕ → ProbComp Bool)
+    (hs : IsPPTOn encBits c sample)
+    (hn : IsPPTOn (encProd encBits c) encBool (fun p => next p.1 p.2)) :
+    IsPPTOn encBits encBool (fun word => do
+      let n ← sample word
+      next word n) := by
+  refine IsPPTOn.bind_with (by ppt) ?_
+  ppt
+
+-- Ambiguous local certificates with competing output encodings defer to joint search cleanly.
+example (a b : ℕ ↪ List Bool) (sample : List Bool → ProbComp ℕ)
+    (next : List Bool → ℕ → ProbComp Bool)
+    (_hsA : IsPPTOn encBits a sample) (hsB : IsPPTOn encBits b sample)
+    (hnB : IsPPTOn (encProd encBits b) encBool (fun p => next p.1 p.2)) :
+    IsPPTOn encBits encBool (fun word => do
+      let n ← sample word
+      next word n) := by
+  ppt
+
+private structure ProgBox where
+  run : List Bool → ProbComp Bool
+
+-- Target-only definitional projection reduction (`dsimpTargetDef?`) on closed PPT goals.
+example (f : List Bool → ProbComp Bool) (hf : IsPPTOn encBits encBool f) :
+    IsPPTOn encBits encBool (ProgBox.mk fun word => do
+      let bit ← f word
+      pure (!bit)).run := by
+  ppt
+
+private abbrev WrappedPPT (f : List Bool → ProbComp Bool) : Prop :=
+  IsPPTOn encBits encBool f
+
+-- Reducible `abbrev` wrapper on a local certificate hypothesis is matched on the fast path.
+example (f : List Bool → ProbComp Bool) (hf : WrappedPPT f) :
+    IsPPTOn encBits encBool (fun word => do
+      let bit ← f word
+      pure (!bit)) := by
+  ppt
+
+-- Local `let`-bound iteration exposes `OracleComp.iterate` via `whnfR` in `iterateStepCaptures?`.
+example (step : List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn encBits encBits step)
+    (hshrink : ∀ state next, next ∈ (ProbComp.eval (step state)).support →
+      next.length ≤ state.length) :
+    let runLoop : List Bool → ProbComp (List Bool) :=
+      fun word => OracleComp.iterate word.length step word
+    IsPPTOn encBits encBits runLoop := by
+  intro runLoop
+  ppt
+
+-- Captured iteration with left-associated `s + g₁ + g₂` growth aligned via `Nat.add_assoc`,
+-- with a shadowed `LE ℕ` / `HAdd ℕ ℕ ℕ` hypothesis placed ahead of the real bound so
+-- `dischargeGrowthGoal` must reject the shadowed instance before aligning `hgrowth`.
+example (step : List Bool → List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
+    (hpoly : PolyBounded List.length (fun word : List Bool => word.length + 1))
+    (_hshadow : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      @LE.le ℕ ⟨fun a b => a = b + 1⟩ next.length
+        (@HAdd.hAdd ℕ ℕ ℕ ⟨fun a _ => a⟩ state.length (word.length + 1)))
+    (hgrowth : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + word.length + 1) :
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
+  fail_if_success (clear hgrowth; ppt)
+  ppt
+
+-- Non-captured iteration with an input-dependent `PolyBounded` growth bound.
+example (step : List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn encBits encBits step)
+    (hpoly : PolyBounded List.length (fun word : List Bool => word.length))
+    (hgrowth : ∀ (word : List Bool) state next, next ∈ (ProbComp.eval (step state)).support →
+      next.length ≤ state.length + word.length) :
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length step word) := by
+  ppt
+
+-- Closed PPT fallback still invokes full `polytimeSimpFallback` (`zetaDelta := true`) when
+-- `polytimeNormSimp` leaves a local non-encoding `let` unchanged.
+example :
+    let step : List Bool → ProbComp Bool := fun w => pure w.isEmpty
+    IsPPTOn encBits encBool (fun word => if word.isEmpty then step word else pure false) := by
+  intro step
+  ppt
+
 end CslibFrontierTests.PPTTactic
