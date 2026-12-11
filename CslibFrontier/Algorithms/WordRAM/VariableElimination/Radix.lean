@@ -147,7 +147,8 @@ private theorem foldl_lookupFoldFn_lt {env : LookupEnv} (hd : 0 < env.dom) (zs :
     · exact ih _ (Nat.mod_lt _ hd)
     · exact ih _ hans
 
-theorem lookupAssign_result {args : LookupArgs} {us : List ℕ} {s : Memory.State}
+theorem lookupAssign_result {args : LookupArgs} (_hd : 0 < args.dom)
+    {us : List ℕ} {s : Memory.State}
     (hus : Block.HoldsList args.outPtr us s.mem) (hlen : us.length = args.outLen) :
     (Memory.spec 0).clientResult s (lookupAssign args) =
       assignScope us (lsbDecode args.dom us.length args.idx) args.target := by

@@ -144,8 +144,8 @@ theorem evalBucketProd_valid {w : ℕ} {args : BucketProdArgs}
   unfold bucketProdBody
   valid_prog [hev] with [evalScopeIdx_state] <;> omega
 
-theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
-    {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State}
+theorem evalBucketProd_result {args : BucketProdArgs} (hd : 0 < args.dom)
+    {outScope : List ℕ} {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State}
     (hout : Block.HoldsList args.outPtr outScope s.mem) (hout_len : outScope.length = args.outLen)
     (hb : HoldsFactorList args.bucketPtr bucket s) (hlen : bucket.length = args.bucketLen) :
     (Memory.spec 0).clientResult s (evalBucketProd args) =
@@ -164,7 +164,7 @@ theorem evalBucketProd_result {args : BucketProdArgs} {outScope : List ℕ}
       obtain ⟨_, hsl, hel, hsc, hent⟩ := hb.getElem hk'
       rw [bucketProdBody_state, bucketProdBody_result]
       dsimp only
-      rw [evalScopeIdx_result hout hout_len hsc.2 hsl.symm, hprod, List.take_add_one,
+      rw [evalScopeIdx_result hd hout hout_len hsc.2 hsl.symm, hprod, List.take_add_one,
         List.getElem?_eq_getElem hk', Option.toList_some, List.map_append, List.prod_append,
         List.map_singleton, List.prod_singleton]
       dsimp only

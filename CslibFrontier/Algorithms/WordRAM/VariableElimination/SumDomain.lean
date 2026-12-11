@@ -146,10 +146,10 @@ theorem sumDomainValues_result {args : SumDomainArgs} {outScope : List ℕ}
   rw [Fin.sum_univ_eq_sum_range term]
   exact (forRangeFoldProg_inv (body := sumDomainBody) (env := args) (n := args.dom) (init := 0)
     (s := s) (fun k acc t => t = s ∧ acc = ∑ i ∈ Finset.range k, term i) ⟨rfl, by simp⟩
-    fun k _ acc t ⟨ht, hacc⟩ => by
+    fun k hk acc t ⟨ht, hacc⟩ => by
       subst t
       rw [sumDomainBody_state, sumDomainBody_result, hacc, Finset.sum_range_succ,
-        evalBucketProd_result hout hout_len hb hlen]
+        evalBucketProd_result (by omega : 0 < args.dom) hout hout_len hb hlen]
       exact ⟨rfl, rfl⟩).2
 
 theorem sumDomainValues_realizes :
