@@ -9,18 +9,22 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Ghost `DictEnvGen`, `CompEpochEnv`, `FixedCoupled` Bridges, and `CompGmFrame`
 
 Provides ghost fixed-capacity envelope certificates at `(base = 0, ghostW w)`, the concrete epoch
-envelope `CompEpochEnv`, `FixedCoupled` dense-to-physical lookup and in-place value-update bridges,
-and the `GlobalMeta`-only frame relation `CompGmFrame` with generic `ValidProg` bind helpers.
+envelope `CompEpochEnv`, zero-instruction `CompParams → GmParams` reindexing (`cpToGmParams`),
+`FixedCoupled` dense-to-physical lookup and in-place value-update bridges, and the
+`GlobalMeta`-only frame relation `CompGmFrame` with generic `ValidProg` bind helpers.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.CompEpochEnv`:
   concrete parameter and frontier envelope covering compacted metadata and `m_items` dense slots.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.cpToGmParams`:
+  zero-instruction projection from `CompParams` to `GmParams`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.CompGmFrame`:
   frame relation for operations modifying only the compacted `GlobalMeta` slice.
 
@@ -29,6 +33,9 @@ and the `GlobalMeta`-only frame relation `CompGmFrame` with generic `ValidProg` 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.ghostDictParamsWf`,
   `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.ghostDictEnvGen`:
   unconditional `DictParamsWf` and `DictEnvGen` certificates at `(0, ghostW w)`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.CompEpochEnv.toGmEnv`,
+  `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.compGmFrame_of_gmSliceFrame`:
+  envelope and frame bridges between `SuccinctGmOps` and compacted epochs.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.FixedCoupled.tailDenseInv`,
   `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.FixedCoupled.denseOfPhysPre_slotOf`,
   `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.FixedCoupled.quot_val_at_slotOf`,
@@ -145,6 +152,49 @@ theorem CompEpochEnv.of_mem_eq {U V w N metaBase itemBase m_items : ℕ} {s s' :
     CompEpochEnv U V w N metaBase itemBase m_items s' :=
   ⟨henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, henv.meta_le_item,
     henv.item_le_frontier.trans hfr⟩
+
+/-- Zero-instruction projection from `CompParams` to the 16-word `GmParams` record.
+Indexes `cp` directly so `by realize` emits a `reindexCall` closed by `rfl`. -/
+abbrev cpToGmParams (cp : CompParams) : GmParams where
+  w := cp ⟨0, by decide⟩
+  nMax := cp ⟨1, by decide⟩
+  nMaxSubOne := cp ⟨2, by decide⟩
+  offGM := cp ⟨15, by decide⟩
+  gmBits := cp ⟨16, by decide⟩
+  bucketBits := cp ⟨20, by decide⟩
+  slabSize := cp ⟨22, by decide⟩
+  slabSizeSubOne := cp ⟨23, by decide⟩
+  dirSlabs := cp ⟨25, by decide⟩
+  dirSlabsSubOne := cp ⟨26, by decide⟩
+  tailCap := cp ⟨27, by decide⟩
+  gmSlabDirBase := cp ⟨28, by decide⟩
+  gmTailPtrBase := cp ⟨29, by decide⟩
+  gmTailOwnerBase := cp ⟨30, by decide⟩
+  gmSlabMetaBase := cp ⟨31, by decide⟩
+  minCap := cp ⟨33, by decide⟩
+
+@[simp, succinct_param_simps]
+theorem cpToGmParams_mk (U V w N : ℕ) :
+    cpToGmParams (mkCompParams U V w N) = mkGmParams w N (offCompGM U w N) := rfl
+
+/-- `gmSliceAt` at `metaBase + offCompGM U w N` is definitionally `compGmAt`. -/
+theorem gmSliceAt_comp_eq (metaBase U w N : ℕ) (mem : ℕ → ℕ) :
+    gmSliceAt (metaBase + offCompGM U w N) N w mem = compGmAt metaBase U w N mem := rfl
+
+/-- The compacted `GlobalMeta` slice ends at `metaBase + offTailToDense ≤ metaBase + offCompItems`.
+-/
+theorem gmFrontier_comp_le (U w N metaBase : ℕ) :
+    gmFrontier metaBase (offCompGM U w N) N w ≤ metaBase + offCompItems U w N := by
+  unfold gmFrontier
+  wram_omega
+
+/-- Derive a `GmEnv` certificate from `CompEpochEnv` and `WellFormed`. -/
+theorem CompEpochEnv.toGmEnv {U V w N metaBase itemBase m_items : ℕ} {s : Memory.State}
+    (henv : CompEpochEnv U V w N metaBase itemBase m_items s) (hmem : WellFormed w s) :
+    GmEnv w (mkGmParams w N (offCompGM U w N)) metaBase :=
+  ⟨N, offCompGM U w N, henv.pos_w, lt_of_le_of_lt henv.le_U henv.lt_pow_U, rfl,
+    lt_of_le_of_lt ((gmFrontier_comp_le U w N metaBase).trans henv.meta_le_frontier)
+      hmem.frontier_fits⟩
 
 /-- Tail-slot index and dense-map bounds when `slotOf N gm b j` lies in the tail region. -/
 theorem FixedCoupled.slotOf_tail_bounds {metaBase itemBase U V w N b j : ℕ}
@@ -301,6 +351,20 @@ structure CompGmFrame (metaBase itemBase U V w N m_items : ℕ)
     compQuotAt itemBase U V w N m_items s.mem
   val_eq : compValAt itemBase U V w N m_items s'.mem =
     compValAt itemBase U V w N m_items s.mem
+
+/-- Lift a slice-polymorphic `GmSliceFrame` at `metaBase + offCompGM U w N` to `CompGmFrame`. -/
+theorem compGmFrame_of_gmSliceFrame {metaBase itemBase U V w N m_items : ℕ}
+    {s s' : Memory.State}
+    (hfr : GmSliceFrame (metaBase + offCompGM U w N) N w s s')
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) :
+    CompGmFrame metaBase itemBase U V w N m_items s s' :=
+  { frontier_eq := hfr.frontier
+    outside_eq := fun a ha => hfr.outside a (by wram_omega [ha])
+    lm_eq := compLmAt_congr hw fun a ha => hfr.outside a (by wram_omega [ha])
+    td_eq := compTDAt_congr hw fun a ha => hfr.outside a (by wram_omega [ha])
+    dt_eq := compDTAt_congr hw fun a ha => hfr.outside a (by wram_omega [ha])
+    quot_eq := compQuotAt_congr hw fun a ha => hfr.outside a (by wram_omega [ha, hitem])
+    val_eq := compValAt_congr hw fun a ha => hfr.outside a (by wram_omega [ha, hitem]) }
 
 theorem compGmFrame_writeCompGMGenProg {metaBase itemBase U V w N m_items idx val : ℕ}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)

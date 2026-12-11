@@ -110,6 +110,15 @@ example : (encConfig (state 1)).length ≤ 1024 * (1 + 1) *
       Nat.card OutputSummary + 1) := by
   apply length_encConfig_le <;> decide
 
+-- `encConfig` preserves the exact encoded words of the former `Config.equivProd` tuple encoding.
+example {k : ℕ} {Q : Type} [Finite Q] (s : Config k Q) :
+    encConfig s =
+      encProd encNat (encProd encNat (encProd encNat (encProd encNat
+        (encProd (encFinite (Option Q)) (encProd (encPi encNat)
+          (encProd (encPi (encList encNat)) (encFinite OutputSummary)))))))
+        (s.inputLength, s.width, s.remaining, s.inputPos, s.control, s.heads, s.cells, s.track) :=
+  rfl
+
 /-! ## Access, input-length scanner, and bounds -/
 
 example : QueryMachine.InputLength.machine.run [] 1 = ⟨0, true⟩ := rfl
@@ -378,16 +387,16 @@ example : InitialVector.values QueryReplayGate.reader code (2 ^ 14, 2, 7) =
 example : InitialVector.values QueryReplayGate.reader code (1, 2, 1000000000) = [3] := by decide
 example : InitialVector.values QueryReplayGate.reader code (0, 2, 1000000000) = [] := by decide
 example : NodeReply.reply QueryReplayGate.reader code leafArgs =
-    (1, [3, 0, 0, 0, 0, 0, 0]) := by decide
+    ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, []), (0, 2, 7)) =
-    (2, []) := by decide
+    ⟨2, []⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0]), (2 ^ 14, 2, 7)) =
-    (1, [3, 0, 0, 0, 0, 0, 0]) := by decide
+    ⟨1, [3, 0, 0, 0, 0, 0, 0]⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [4]), (2 ^ 14, 2, 7)) =
-    (0, []) := by decide
+    ⟨0, []⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 1, [0, 0]), (2 ^ 14, 2, 7)) =
-    (0, []) := by decide
+    ⟨0, []⟩ := by decide
 example : NodeReply.reply QueryReplayGate.reader code ((0, 0, []), (1, 2, 1000000000)) =
-    (0, []) := by decide
+    ⟨0, []⟩ := by decide
 
 end CslibFrontierTests.NodeReply

@@ -15,9 +15,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 This module defines a two-party ideal signature functionality `fsig` for the execution model of
 `CslibFrontier/Crypto/Protocols/UC/Execution.lean`, after the signature functionality of Canetti
 (*Universally Composable Signature, Certification, and Authentication*, 2004, Cryptology ePrint
-Archive, Report 2003/239, Section 3). Party `0 : Fin 2` is the signer and party `1 : Fin 2` is the
-verifier. The functionality does not depend on a signature scheme: public keys, signatures and
-the verdicts of fresh verifications are supplied by the simulator through the backdoor.
+Archive, Report 2003/239, August 15 revision, Section 2.2). Party `0 : Fin 2` is the signer and
+party `1 : Fin 2` is the verifier. The functionality does not depend on a signature scheme: public
+keys, signatures and the verdicts of fresh verifications are supplied by the simulator through the
+backdoor.
 
 ## Functionality box (textbook style)
 
@@ -80,11 +81,11 @@ are pulled in this library's execution model, so every operation is a three-step
   (2) unforgeability, (3) consistency with `verifyTable`, and (4) simulator choice `ok`, in that
   exact order.
 * *Pull-model consistency guards.* Two guards, departing from Canetti (2004, ePrint 2003/239,
-  Section 3), keep those four rules consistent across arbitrary pull interleavings: a signature is
-  not delivered if `(pk, msg, sig)` was rejected before (`SigState.acceptsSig`), and with an
-  honest signer a key `pk` is not registered if a verification under `pk` was accepted before
-  (`SigState.acceptsKey`). Together they preserve `SigState.Inv` and verdict immutability
-  (`SigState.Inv.settled_onBackdoor`).
+  August 15 revision, Section 2.2), keep those four rules consistent across arbitrary pull
+  interleavings: a signature is not delivered if `(pk, msg, sig)` was rejected before
+  (`SigState.acceptsSig`), and with an honest signer a key `pk` is not registered if a verification
+  under `pk` was accepted before (`SigState.acceptsKey`). Together they preserve `SigState.Inv` and
+  verdict immutability (`SigState.Inv.settled_onBackdoor`).
 * *Static corruption and liveness.* `fsig` captures only `signerCorrupt := decide (0 ∈ C)` at
   `init`; whether a real protocol leaks its secret key when `0 ∈ C` is a property of that
   protocol. Delivery is adversary-scheduled (no built-in liveness).
@@ -123,7 +124,8 @@ together with the realizing theorem's `Profile` and corruption behavior.
 ## References
 
 * R. Canetti, *Universally Composable Signature, Certification, and Authentication*, 2004
-  (Cryptology ePrint Archive, Report 2003/239), Section 3: the signature functionality.
+  (Cryptology ePrint Archive, Report 2003/239, August 15 revision), Section 2.2: the signature
+  functionality (Section 2.3 treats CMA equivalence).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and emulation.
 -/
 
@@ -324,8 +326,9 @@ def fsigOnBackdoor (q : SigBackQ) (s : SigState) : SigBackR × SigState :=
       | none => s)
 
 /-- The ideal signature functionality for signer `0 : Fin 2` and verifier `1 : Fin 2`, after
-Canetti (2004, Cryptology ePrint Archive, Report 2003/239, Section 3). It is deterministic and
-independent of any signature scheme; the corruption set only fixes the signer's status. -/
+Canetti (2004, Cryptology ePrint Archive, Report 2003/239, August 15 revision, Section 2.2). It is
+deterministic and independent of any signature scheme; the corruption set only fixes the signer's
+status. -/
 def fsig : IdealFunctionality 2 SigInput SigOutput SigBackQ SigBackR where
   State := SigState
   init _ C := pure { signerCorrupt := decide ((0 : Fin 2) ∈ C) }

@@ -43,9 +43,13 @@ private lemma prodPoly_isLorentzian : IsLorentzian 2 prodPoly := by
   refine ⟨fun k _ => by split_ifs <;> norm_num,
     fun i k j hik hkj hjd hai haj => by
       have hi1 : i = 1 := by
-        by_contra h; simp only [h, ↓reduceIte] at hai; exact lt_irrefl 0 hai
+        by_contra h
+        simp only [h, ↓reduceIte] at hai
+        exact lt_irrefl 0 hai
       have hj1 : j = 1 := by
-        by_contra h; simp only [h, ↓reduceIte] at haj; exact lt_irrefl 0 haj
+        by_contra h
+        simp only [h, ↓reduceIte] at haj
+        exact lt_irrefl 0 haj
       omega,
     fun k hk1 hkd => ?_⟩
   have hk : k = 1 := by omega
@@ -91,14 +95,16 @@ example : IsLorentzian 3 (bivHomog 3 ((Polynomial.X + 1 : Polynomial ℝ) ^ 3).c
     calc ((Polynomial.X + 1 : Polynomial ℝ) ^ 3).natDegree
         ≤ 3 * (Polynomial.X + 1 : Polynomial ℝ).natDegree := Polynomial.natDegree_pow_le
       _ ≤ 3 * 1 := Nat.mul_le_mul_left 3 (by
-          rw [show (1 : Polynomial ℝ) = Polynomial.C 1 from rfl, Polynomial.natDegree_X_add_C])
+          have h1 : (1 : Polynomial ℝ) = Polynomial.C 1 := rfl
+          rw [h1, Polynomial.natDegree_X_add_C])
       _ = 3 := Nat.mul_one 3
   have hnn : ∀ k, 0 ≤ ((Polynomial.X + 1 : Polynomial ℝ) ^ 3).coeff k := by
     intro k
     have hexp : (Polynomial.X + 1 : Polynomial ℝ) ^ 3 =
         Polynomial.X ^ 3 + Polynomial.C 3 * Polynomial.X ^ 2 +
           Polynomial.C 3 * Polynomial.X + Polynomial.C 1 := by
-      rw [map_ofNat, map_one]; ring
+      rw [map_ofNat, map_one]
+      ring
     rw [hexp]
     simp only [Polynomial.coeff_add, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
       Polynomial.coeff_X, Polynomial.coeff_C]
@@ -111,11 +117,13 @@ example : IsLorentzian 3 (bivHomog 3 ((Polynomial.X + 1 : Polynomial ℝ)).coeff
   have hsplit : (Polynomial.X + 1 : Polynomial ℝ).Splits :=
     Polynomial.Splits.X_add_C (1 : ℝ)
   have hdeg : (Polynomial.X + 1 : Polynomial ℝ).natDegree ≤ 3 := by
-    rw [show (1 : Polynomial ℝ) = Polynomial.C 1 from rfl, Polynomial.natDegree_X_add_C]
+    have h1 : (1 : Polynomial ℝ) = Polynomial.C 1 := rfl
+    rw [h1, Polynomial.natDegree_X_add_C]
     omega
   have hnn : ∀ k, 0 ≤ (Polynomial.X + 1 : Polynomial ℝ).coeff k := by
     intro k
-    rw [show (1 : Polynomial ℝ) = Polynomial.C 1 from rfl]
+    have h1 : (1 : Polynomial ℝ) = Polynomial.C 1 := rfl
+    rw [h1]
     simp only [Polynomial.coeff_add, Polynomial.coeff_X, Polynomial.coeff_C]
     split_ifs <;> norm_num
   exact (newton_ultraLogConcave_of_splits hsplit hdeg hnn).1
@@ -165,7 +173,9 @@ example : IsStrictlyLorentzian 2 (bivHomog 2 (fun k => if k = 1 then 4 else 1)) 
       match i with
       | 0 =>
         simp only [Pi.smul_apply, smul_eq_mul, hu0, mul_zero]
-        have : u 1 * v 0 = 0 := by rw [hu0, zero_mul, zero_sub, neg_eq_zero] at hzero; exact hzero
+        have : u 1 * v 0 = 0 := by
+          rw [hu0, zero_mul, zero_sub, neg_eq_zero] at hzero
+          exact hzero
         exact (mul_eq_zero.mp this).resolve_left hu1
       | 1 =>
         simp only [Pi.smul_apply, smul_eq_mul]
@@ -200,7 +210,8 @@ example :
   have hX_lor : ∀ i : Fin 3, IsLorentzian 1 (MvPolynomial.X i : MvPolynomial (Fin 3) ℝ) := by
     intro i
     have h1 : IsLorentzian 1 (MvPolynomial.X (1 : Fin 2) : MvPolynomial (Fin 2) ℝ) := by
-      rw [← hX1]; exact prodPoly_isLorentzian.pderiv 0
+      rw [← hX1]
+      exact prodPoly_isLorentzian.pderiv 0
     simpa only [MvPolynomial.rename_X] using h1.rename (fun _ : Fin 2 => i)
   have hP : IsLorentzian 3
       (MvPolynomial.X (0 : Fin 3) * MvPolynomial.X 1 * MvPolynomial.X 2) :=
@@ -216,7 +227,7 @@ example :
   have hiter_lor : IsLorentzian 1 (iterPDeriv α P) := by
     simpa only [hsum] using hP.iterPDeriv α (by omega)
   have hiter_hom : (iterPDeriv α P).IsHomogeneous 1 := by
-    simpa only [hsum] using isHomogeneous_iterPDeriv hP.1 α (by omega)
+    simpa only [hsum] using isHomogeneous_iterPDeriv hP.isHomogeneous α (by omega)
   have hcoeff : (iterPDeriv α P).coeff (Finsupp.single 2 1) = 1 := by
     rw [hiter_eq, MvPolynomial.coeff_X]
     simp only [↓reduceIte]

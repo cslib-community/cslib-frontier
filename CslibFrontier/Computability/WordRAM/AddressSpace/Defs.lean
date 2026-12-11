@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Basis
+public import CslibFrontier.Computability.WordRAM.MapOp
 public import CslibFrontier.Computability.WordRAM.AddressSpace
 
 /-!
@@ -49,20 +50,31 @@ of `Cslib.DataStructure.StateTransitionSpec`.
   and tracking per-address-space peak frontiers.
 * `Cslib.WordRAM.AddressSpace.Instr.IsGrowFree`, `Cslib.WordRAM.AddressSpace.Program.IsGrowFree`:
   syntactic absence predicates for `Instr.grow`.
+* `Cslib.WordRAM.AddressSpace.Op.ReadsWidth`, `Cslib.WordRAM.AddressSpace.Instr.ReadsWidth`,
+  `Cslib.WordRAM.AddressSpace.Program.ReadsWidth`: syntactic CPU-register-width read predicates
+  with decidability instances.
 * `Cslib.WordRAM.AddressSpace.Op.weaken`, `Cslib.WordRAM.AddressSpace.Instr.weaken`,
   `Cslib.WordRAM.AddressSpace.Program.weaken`: capability weakening along pointwise `≤` on
   `AddressSpaceSig`.
-* `Cslib.WordRAM.AddressSpace.Op.mapOp`, `Cslib.WordRAM.AddressSpace.Instr.mapOp`,
-  `Cslib.WordRAM.AddressSpace.Program.mapOp`: translation of basis operations along `Basis.Hom`.
+* `Cslib.WordRAM.AddressSpace.Op.mapSimulates`, `Cslib.WordRAM.AddressSpace.Instr.mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.Program.mapSimulates`: translation of basis operations along
+  `Basis.Simulates`.
 
 ## Main results
 
 * `Cslib.WordRAM.AddressSpace.Op.eval_bounded`, `Cslib.WordRAM.AddressSpace.Op.eval_width_eq`,
   `Cslib.WordRAM.AddressSpace.Op.eval_readOnly_eq`,
   `Cslib.WordRAM.AddressSpace.Op.eval_frontier_le`,
-  `Cslib.WordRAM.AddressSpace.Op.eval_le_frontier_of_not_canShrink`: invariant and capability
-  preservation for `Op.eval`.
-* `Cslib.WordRAM.AddressSpace.Op.eval_mapOp`: basis-homomorphism invariance of `Op.eval`.
+  `Cslib.WordRAM.AddressSpace.Op.eval_le_frontier_of_not_canShrink`,
+  `Cslib.WordRAM.AddressSpace.Op.eval_mono_width`: invariant preservation, capability bounds, and
+  CPU-register-width monotonicity for `Op.eval`.
+* `Cslib.WordRAM.AddressSpace.Op.eval_mapSimulates_of_some`,
+  `Cslib.WordRAM.AddressSpace.Op.eval_mapSimulates_ofHom`: preservation of defined evaluations along
+  `Basis.Simulates` and exact invariance along `Basis.Hom`.
+* `Cslib.WordRAM.AddressSpace.Op.readsWidth_of_mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.Instr.readsWidth_of_mapSimulates`,
+  `Cslib.WordRAM.AddressSpace.Program.readsWidth_of_mapSimulates`: basis simulations do not
+  introduce CPU-register-width reads.
 * `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.mono`,
   `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.strengthen`: postcondition/budget monotonicity and
   inductive invariant strengthening.
@@ -74,8 +86,8 @@ of `Cslib.DataStructure.StateTransitionSpec`.
   `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.le_peak`: preservation of boundedness, cell widths,
   read-only address spaces, frontier direction limits, and endpoint dominance by peak frontiers.
 * `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.weaken`,
-  `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.mapOp`: zero-overhead transport of demonic halting
-  along pointwise `≤` on `AddressSpaceSig` and `Basis.Hom`.
+  `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.mapSimulates`: zero-overhead transport of demonic
+  halting along pointwise `≤` on `AddressSpaceSig` and `Basis.Simulates`.
 * `Cslib.WordRAM.AddressSpace.DemonicHaltsPeak.stepWith_cases`,
   `Cslib.WordRAM.AddressSpace.stepWith_bounded`, `Cslib.WordRAM.AddressSpace.stepWith_congr_fill`:
   single-step unfolding of `DemonicHaltsPeak` against `stepWith`, boundedness preservation, and fill
@@ -430,6 +442,63 @@ instance (i : Instr σ B r) : Decidable i.IsGrowFree :=
 instance (p : Program σ B r) : Decidable p.IsGrowFree :=
   inferInstanceAs (Decidable (∀ i ∈ p, i.IsGrowFree))
 
+/-- The data instruction reads the CPU register width `w` by applying a basis operation marked with
+`Basis.ReadsWidth`. `Op.addressSpaceWidth d t` reads the address space's own `width` rather than
+the CPU register width `w`, so it does not count as reading `w` when the store is fixed. An
+embedding coupling a bank's `width` to `w` must account for it if emitting `addressSpaceWidth`. -/
+@[expose] def Op.ReadsWidth : Op σ B r → Prop
+  | .alu f _ _ => B.ReadsWidth f
+  | _ => False
+
+/-- Decidability of `Op.ReadsWidth`. -/
+instance : DecidablePred (Op.ReadsWidth (σ := σ) (B := B) (r := r)) := fun o =>
+  match o with
+  | .alu f _ _ => inferInstanceAs (Decidable (B.ReadsWidth f))
+  | .const .. | .copy .. | .load .. | .store .. | .shrink ..
+  | .addressSpaceLen .. | .addressSpaceWidth .. => isFalse id
+
+/-- The instruction reads the CPU register width `w`. -/
+@[expose] def Instr.ReadsWidth : Instr σ B r → Prop
+  | .op o => o.ReadsWidth
+  | _ => False
+
+/-- Decidability of `Instr.ReadsWidth`. -/
+instance : DecidablePred (Instr.ReadsWidth (σ := σ) (B := B) (r := r)) := fun i =>
+  match i with
+  | .op o => inferInstanceAs (Decidable o.ReadsWidth)
+  | .grow .. | .jump .. | .branch .. | .halt | .rand .. => isFalse id
+
+/-- A program reads the CPU register width `w` if one of its instructions does. -/
+@[expose] def Program.ReadsWidth (p : Program σ B r) : Prop :=
+  ∃ i ∈ p, i.ReadsWidth
+
+/-- Decidability of `Program.ReadsWidth`. -/
+instance (p : Program σ B r) : Decidable p.ReadsWidth :=
+  inferInstanceAs (Decidable (∃ i ∈ p, i.ReadsWidth))
+
+/-- A successful evaluation of a data instruction that does not read the CPU register width gives
+the same result at any larger width `w' ≥ w` with the address space store fixed (including
+`Op.addressSpaceWidth`, which only checks `Fits w` on the bank's fixed cell width; tracking issue
+`#13293`). -/
+theorem Op.eval_mono_width [DecidableEq ι] {w w' : ℕ} {o : Op σ B r} {x y : Data ι r}
+    (ho : ¬o.ReadsWidth) (h : o.eval w x = some y) (hw : w ≤ w') :
+    o.eval w' x = some y := by
+  cases o with
+  | const | addressSpaceLen | addressSpaceWidth =>
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
+    exact Data.put_eq_some.mpr ⟨hv.mono hw, rfl⟩
+  | alu f d args =>
+    obtain ⟨v, hf, hput⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
+    rw [Op.eval, B.interp_mono_of_not_readsWidth f ho hw hf hv, Option.bind_some]
+    exact Data.put_eq_some.mpr ⟨hv.mono hw, rfl⟩
+  | load d t a =>
+    obtain ⟨v, hread, hput⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp hput
+    rw [Op.eval, hread, Option.bind_some]
+    exact Data.put_eq_some.mpr ⟨hv.mono hw, rfl⟩
+  | copy | store | shrink => exact h
+
 /-- Coerce a data instruction along a pointwise inclusion of address space capabilities. -/
 @[expose] def Op.weaken (hσ : σ₁ ≤ σ₂) : Op σ₁ B r → Op σ₂ B r
   | .const d v => .const d v
@@ -467,8 +536,8 @@ theorem Op.eval_weaken [DecidableEq ι] (hσ : σ₁ ≤ σ₂) (w : ℕ) (o : O
     (o.weaken hσ).eval w x = o.eval w x := by
   cases o <;> rfl
 
-/-- Translate the basis operation symbol inside a data instruction along `φ`. -/
-@[expose] def Op.mapOp (φ : B.Hom B') : Op σ B r → Op σ B' r
+/-- Translate the basis operation symbol inside a data instruction along a basis simulation `φ`. -/
+@[expose] def Op.mapSimulates (φ : B.Simulates B') : Op σ B r → Op σ B' r
   | .const d v => .const d v
   | .copy d s => .copy d s
   | .alu f d args => .alu (φ.map f) d fun a => args (Fin.cast (φ.arity_map f) a)
@@ -478,29 +547,72 @@ theorem Op.eval_weaken [DecidableEq ι] (hσ : σ₁ ≤ σ₂) (w : ℕ) (o : O
   | .addressSpaceLen d t => .addressSpaceLen d t
   | .addressSpaceWidth d t => .addressSpaceWidth d t
 
-/-- Translate an instruction's basis operations along `φ`. -/
-@[expose] def Instr.mapOp (φ : B.Hom B') : Instr σ B r → Instr σ B' r
-  | .op o => .op (o.mapOp φ)
+/-- Translate an instruction's basis operations along a basis simulation `φ`. -/
+@[expose] def Instr.mapSimulates (φ : B.Simulates B') : Instr σ B r → Instr σ B' r
+  | .op o => .op (o.mapSimulates φ)
   | .grow d t ht => .grow d t ht
   | .jump target => .jump target
   | .branch c target => .branch c target
   | .halt => .halt
   | .rand dst src => .rand dst src
 
-/-- Translate every instruction of a program along basis homomorphism `φ`. -/
-@[expose] def Program.mapOp (φ : B.Hom B') (p : Program σ B r) : Program σ B' r :=
-  p.map (Instr.mapOp φ)
+/-- Translate every instruction of a program along a basis simulation `φ`. -/
+@[expose] def Program.mapSimulates (φ : B.Simulates B') (p : Program σ B r) : Program σ B' r :=
+  p.map (Instr.mapSimulates φ)
 
-/-- Translating a data instruction along a basis homomorphism preserves `Op.eval`. -/
+/-- Translating a program along a basis simulation preserves its length. -/
 @[simp]
-theorem Op.eval_mapOp [DecidableEq ι] (φ : B.Hom B') (w : ℕ) (o : Op σ B r) (x : Data ι r) :
-    (o.mapOp φ).eval w x = o.eval w x := by
+theorem Program.length_mapSimulates (φ : B.Simulates B') (p : Program σ B r) :
+    (p.mapSimulates φ).length = p.length :=
+  List.length_map _
+
+/-- A successful evaluation of a data instruction is preserved under `Op.mapSimulates`. -/
+theorem Op.eval_mapSimulates_of_some [DecidableEq ι] {w : ℕ} (φ : B.Simulates B')
+    {o : Op σ B r} {x y : Data ι r} (h : o.eval w x = some y) :
+    (o.mapSimulates φ).eval w x = some y := by
   cases o with
   | alu f d args =>
-    change (B'.interp w (φ.map f) fun a => (x.regs ∘ args) (Fin.cast (φ.arity_map f) a)).bind _ = _
-    rw [φ.interp_map]
-    rfl
+    obtain ⟨v, hv, hput⟩ := Option.bind_eq_some_iff.mp h
+    have hv' : B'.interp w (φ.map f)
+        (x.regs ∘ fun a => args (Fin.cast (φ.arity_map f) a)) = some v :=
+      φ.eval_some w f (x.regs ∘ args) hv
+    rw [Op.mapSimulates, Op.eval, hv', Option.bind_some]
+    exact hput
+  | const | copy | load | store | shrink | addressSpaceLen | addressSpaceWidth => exact h
+
+/-- Translating a data instruction along a basis homomorphism preserves `Op.eval`, including faults.
+-/
+@[simp]
+theorem Op.eval_mapSimulates_ofHom [DecidableEq ι] (φ : B.Hom B') (w : ℕ) (o : Op σ B r)
+    (x : Data ι r) : (o.mapSimulates (.ofHom φ)).eval w x = o.eval w x := by
+  cases o with
+  | alu f d args =>
+    exact congrArg (·.bind (x.put w d)) (φ.interp_map w f (x.regs ∘ args))
   | const | copy | load | store | shrink | addressSpaceLen | addressSpaceWidth => rfl
+
+/-- A data instruction translated along a simulation reads the CPU word width only if the original
+instruction does. -/
+theorem Op.readsWidth_of_mapSimulates (φ : B.Simulates B') {o : Op σ B r}
+    (h : (o.mapSimulates φ).ReadsWidth) : o.ReadsWidth := by
+  cases o with
+  | alu f _ _ => exact φ.readsWidth_of_map f h
+  | const | copy | load | store | shrink | addressSpaceLen | addressSpaceWidth => exact h
+
+/-- An instruction translated along a simulation reads the CPU word width only if the original
+instruction does. -/
+theorem Instr.readsWidth_of_mapSimulates (φ : B.Simulates B') {i : Instr σ B r}
+    (h : (i.mapSimulates φ).ReadsWidth) : i.ReadsWidth := by
+  cases i with
+  | op o => exact Op.readsWidth_of_mapSimulates φ h
+  | grow | jump | branch | halt | rand => exact h
+
+/-- A program translated along a simulation reads the CPU word width only if the original program
+does. -/
+theorem Program.readsWidth_of_mapSimulates (φ : B.Simulates B') {p : Program σ B r}
+    (h : (p.mapSimulates φ).ReadsWidth) : p.ReadsWidth := by
+  obtain ⟨i, hi, hr⟩ := h
+  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hi
+  exact ⟨j, hj, Instr.readsWidth_of_mapSimulates φ hr⟩
 
 /-! ## Core execution theorems -/
 
@@ -698,21 +810,21 @@ theorem DemonicHaltsPeak.weaken [DecidableEq ι] {w : ℕ} {p : Program σ₁ B 
   | jump hpc _ ih => exact .jump (by simp [Program.weaken, hpc, Instr.weaken]) ih
   | branch hpc _ ih => exact .branch (by simp [Program.weaken, hpc, Instr.weaken]) ih
 
-/-- Translating a program along a basis homomorphism preserves `DemonicHaltsPeak` with zero step
+/-- Translating a program along a basis simulation preserves `DemonicHaltsPeak` with zero step
 overhead. -/
-theorem DemonicHaltsPeak.mapOp [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
+theorem DemonicHaltsPeak.mapSimulates [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
     {post : AddressSpaceStore ι → (ι → ℕ) → Prop} {bound : ℕ}
-    (φ : B.Hom B') (h : DemonicHaltsPeak w p s post bound) :
-    DemonicHaltsPeak w (p.mapOp φ) s post bound := by
+    (φ : B.Simulates B') (h : DemonicHaltsPeak w p s post bound) :
+    DemonicHaltsPeak w (p.mapSimulates φ) s post bound := by
   induction h with
-  | halt hpc hp => exact .halt (by simp [Program.mapOp, hpc, Instr.mapOp]) hp
+  | halt hpc hp => exact .halt (by simp [Program.mapSimulates, hpc, Instr.mapSimulates]) hp
   | @op _ o _ _ _ hpc heval _ ih =>
-    exact .op (o := o.mapOp φ) (by simp [Program.mapOp, hpc, Instr.mapOp])
-      (by simpa using heval) ih
+    exact .op (o := o.mapSimulates φ) (by simp [Program.mapSimulates, hpc, Instr.mapSimulates])
+      (Op.eval_mapSimulates_of_some φ heval) ih
   | @grow _ _ _ ht _ _ hpc hfit _ ih =>
-    exact .grow (ht := ht) (by simp [Program.mapOp, hpc, Instr.mapOp]) hfit ih
-  | jump hpc _ ih => exact .jump (by simp [Program.mapOp, hpc, Instr.mapOp]) ih
-  | branch hpc _ ih => exact .branch (by simp [Program.mapOp, hpc, Instr.mapOp]) ih
+    exact .grow (ht := ht) (by simp [Program.mapSimulates, hpc, Instr.mapSimulates]) hfit ih
+  | jump hpc _ ih => exact .jump (by simp [Program.mapSimulates, hpc, Instr.mapSimulates]) ih
+  | branch hpc _ ih => exact .branch (by simp [Program.mapSimulates, hpc, Instr.mapSimulates]) ih
 
 /-- Unfold one step of `DemonicHaltsPeak` against `stepWith` for any fill function `fill`. -/
 theorem DemonicHaltsPeak.stepWith_cases [DecidableEq ι] {w : ℕ} {p : Program σ B r}
