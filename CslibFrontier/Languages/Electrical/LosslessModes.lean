@@ -21,14 +21,16 @@ inductors with positive values):
 * **Parity** (`Netlist.charPoly_comp_neg`): `χ (-s) = ± χ (s)`. Replacing `s` by `-s` is undone
   by negating the KCL rows, the capacitor rows and the branch-current columns of `s E - F`.
 * **Natural frequencies on the imaginary axis** (`Netlist.re_eq_zero_of_aeval_charPoly`): if
-  `χ ≠ 0`, every root has `Re s = 0`. A kernel vector of `s E - F` is a phasor solution, and by
+  `χ ≠ 0`, every root has `Re s = 0`. A kernel vector of `s E - F` satisfies KCL and the
+  phasor element laws, and by
   Tellegen's theorem with the conjugate currents
   `0 = Re (s) (Σ_L L |i|² + Σ_C C |v|²)`; off the axis all branch quantities vanish, so the same
   vector is a kernel vector at every `s` and `χ = 0`. (`χ = 0` happens, for example, when a part
   of the network is not connected to the ground: its potential is undetermined.)
-* **Odd order exactly with a mode at `0`** (`Netlist.rootMultiplicity_zero_mod_two`): writing
-  `χ = sᵏ q (s²)` with `q (0) ≠ 0`, the degree of `χ` has the parity of `k`, the multiplicity of
-  the natural frequency `0` (from inductor-only loops or capacitor-only cutsets, say).
+* **The degree has the parity of the mode at `0`**
+  (`Netlist.rootMultiplicity_zero_mod_two`): writing `χ = sᵏ q (s²)` with `q (0) ≠ 0`, the
+  degree of `χ` has the parity of `k`, the multiplicity of the natural frequency `0` (from
+  inductor-only loops or capacitor-only cutsets, say).
 
 This is the corrected form of "an LC network has even order": a single inductor driven by a
 current source, or the doubly terminated third-order ladder, has odd order. Note that `deg χ` is
@@ -160,21 +162,17 @@ theorem charPoly_comp_neg (hc : c.isLC = true) :
     unfold colSign; split_ifs <;> simp
   rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;> simp [h1, h2]
 
-/-- `(-1)ⁿ` times the coefficient: the coefficients of `p (-X)`. -/
-private theorem coeff_comp_neg_X (p : ℚ[X]) (n : ℕ) :
-    (p.comp (-X)).coeff n = (-1) ^ n * p.coeff n := by
-  rw [show (-X : ℚ[X]) = C (-1) * X by simp, comp_C_mul_X_coeff, mul_comm]
-
-/-- **Odd order exactly with a mode at `0`.** For a lossless netlist with `χ ≠ 0`, the
-multiplicity of the root `0` of `χ` has the parity of its degree: `χ = sᵏ q (s²)` with
-`q (0) ≠ 0` and `deg χ ≡ k (mod 2)`. -/
+/-- **The degree has the parity of the multiplicity of the mode at `0`.** For a lossless netlist
+with `χ ≠ 0`, the multiplicity of the root `0` of `χ` has the parity of its degree:
+`χ = sᵏ q (s²)` with `q (0) ≠ 0` and `deg χ ≡ k (mod 2)`. -/
 theorem rootMultiplicity_zero_mod_two (hc : c.isLC = true) (h0 : c.charPoly ≠ 0) :
     c.charPoly.rootMultiplicity 0 % 2 = c.charPoly.natDegree % 2 := by
   rw [rootMultiplicity_eq_natTrailingDegree']
   have key : ∀ n, c.charPoly.coeff n ≠ 0 →
       (c.charPoly.comp (-X) = c.charPoly ↔ Even n) := by
     intro n hn
-    have hcoef := coeff_comp_neg_X c.charPoly n
+    have hcoef : (c.charPoly.comp (-X)).coeff n = (-1) ^ n * c.charPoly.coeff n := by
+      rw [show (-X : ℚ[X]) = C (-1) * X by simp, comp_C_mul_X_coeff, mul_comm]
     rcases charPoly_comp_neg hc with h | h <;> rw [h] at hcoef
     · simp only [h, true_iff]
       by_contra hodd
