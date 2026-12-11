@@ -137,17 +137,23 @@ private def σSimplex2 : Simplex.KuhnSimplex 2 2 :=
   ⟨![0, 0], Equiv.swap 0 1,
     fun a b _ => by fin_cases a <;> fin_cases b <;> decide,
     fun j => by fin_cases j <;> decide,
-    fun j hj _ => by obtain rfl : j = 0 := by omega; decide +revert⟩
+    fun j hj _ => by
+      obtain rfl : j = 0 := by omega
+      have h1 : (⟨0 + 1, hj⟩ : Fin 2) = 1 := rfl
+      have h0 : (⟨0, Nat.lt_of_succ_lt hj⟩ : Fin 2) = 0 := rfl
+      rw [h1, h0]
+      decide⟩
 
 private lemma σSimplex2_vertex (k : Fin 3) :
     σSimplex2.vertex k = ![![0, 0, 2], ![0, 1, 1], ![1, 0, 1]] k := by
   ext i
   fin_cases i
-  · rw [Simplex.KuhnSimplex.vertex_eq, Simplex.cumToBary_zero,
-      Simplex.KuhnSimplex.cumVertex_apply]
+  · rw [Simplex.KuhnSimplex.vertex_eq]
+    change Simplex.cumToBary 2 (σSimplex2.cumVertex k) 0 = _
+    rw [Simplex.cumToBary_zero, Simplex.KuhnSimplex.cumVertex_apply]
     fin_cases k <;> decide
   · rw [Simplex.KuhnSimplex.vertex_eq]
-    change Simplex.cumToBary 2 (σSimplex2.cumVertex k) (0 : Fin 2).succ.castSucc = _
+    change Simplex.cumToBary 2 (σSimplex2.cumVertex k) (0 : Fin 1).succ.castSucc = _
     rw [Simplex.cumToBary_succ_castSucc, Simplex.KuhnSimplex.cumVertex_apply,
       Simplex.KuhnSimplex.cumVertex_apply]
     fin_cases k <;> decide
