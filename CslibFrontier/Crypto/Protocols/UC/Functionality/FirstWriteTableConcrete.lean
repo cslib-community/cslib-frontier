@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
@@ -37,23 +36,19 @@ in the **statistical, unbounded-local-computation, call-bounded UC port model**
 3. **First-write binding / immutability (`fwtBind`, `fwtBindGame`, `fwtBind_succWithin`):** passive
    monitoring of `fwt` against a first-write snapshot proves `Game.SuccWithin` error `0` across all
    `n : ℕ`, static corruption sets `C : Finset (Fin n)`, adversaries `A`, `{Resource : Type*}`, and
-   `Within`, whereas switching to mutable overwrite (`overwrite = true`) is broken with probability
-   `1` by the `2`-query attack `fwtOverwriteBindAttack`.
+   `Within`, while `overwrite = true` switches to mutable overwrite so callers can test
+   non-vacuity of `bad`.
 4. **Key-isolation non-interference (`fwtPreloaded`, `fwtKeyIsoGame`):**
    pre-binding a protected key `kStar` to `v₀` vs `v₁` while masking only `read kStar` (and leaving
    every `write`, including colliding writes to `kStar`, handled verbatim by `insertTableIfAbsent`)
    yields identical executions and `Game.IndistinguishableWithin` error `0` across all `n`, `C`,
-   `A`, `{Resource : Type*}`, and `Within`; removing the mask gives exact advantage `1` via the
-   `1`-query reader `fwtReadKeyAttack` whenever `v₀ ≠ v₁`.
-5. **Sharp `q ≤ 1` vs `q = 2` first-write vs mutable-overwrite threshold (`fwtModeGame`):** from an
+   `A`, `{Resource : Type*}`, and `Within`; `masked = false` exposes the preloaded binding.
+5. **One-query first-write vs mutable-overwrite indistinguishability (`fwtModeGame`):** from an
    empty table, first-write-wins (`overwrite = false`) and mutable overwrite (`overwrite = true`)
    are `0`-error indistinguishable against every `≤ 1`-query environment behind `dummyAdversary`
    across all `n` and `C` (`fwtMode_oneQuery_indistinguishableWithin`)—necessarily restricted to
    `dummyAdversary`, since an adversary making two network calls per environment query separates the
-   two modes in one environment query—while the `2`-query distinguisher
-   `fwtOverwriteDistinguishAttack` achieves exact advantage `1`
-   (`advantage_fwtOverwriteDistinguishAttack_eq_one`), combinable with
-   `Game.IndistinguishableWithin.not_of_lt`.
+   two modes in one environment query.
 
 ## Main definitions
 
@@ -67,10 +62,6 @@ in the **statistical, unbounded-local-computation, call-bounded UC port model**
 * `Cslib.Crypto.Protocols.UC.FwtState.maskedStep`, `Cslib.Crypto.Protocols.UC.fwtPreloaded`,
   `Cslib.Crypto.Protocols.UC.fwtKeyIsoGame`, `Cslib.Crypto.Protocols.UC.fwtModeGame`: key-isolation
   and mode-comparison games.
-* `Cslib.Crypto.Protocols.UC.fwtOverwriteBindAttack`,
-  `Cslib.Crypto.Protocols.UC.fwtReadKeyAttack`,
-  `Cslib.Crypto.Protocols.UC.fwtOverwriteDistinguishAttack`: explicit `1`- and `2`-query sharpness
-  witnesses.
 
 ## Main results
 
@@ -81,20 +72,13 @@ in the **statistical, unbounded-local-computation, call-bounded UC port model**
 * `Cslib.Crypto.Protocols.UC.fwt_table_length_le_of_isQueryBounded`: concrete `q`-query table
   growth bound for `fwt`.
 * `Cslib.Crypto.Protocols.UC.fwtBindGame_eq_pure_false`,
-  `Cslib.Crypto.Protocols.UC.fwtBind_succWithin`,
-  `Cslib.Crypto.Protocols.UC.fwtOverwriteBindAttack_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.succProbability_fwtOverwriteBindAttack_eq_one`: unconditional
-  `0`-error first-write immutability and `2`-query mutable-overwrite break.
+  `Cslib.Crypto.Protocols.UC.fwtBind_succWithin`: unconditional `0`-error first-write immutability.
 * `Cslib.Crypto.Protocols.UC.fwtKeyIsoGame_eq`,
-  `Cslib.Crypto.Protocols.UC.fwtKeyIso_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.UC.fwtReadKeyAttack_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.advantage_fwtReadKeyAttack_eq_one`: unconditional `0`-error key
-  isolation and `1`-query unmasked separation.
+  `Cslib.Crypto.Protocols.UC.fwtKeyIso_indistinguishableWithin`: unconditional `0`-error key
+  isolation.
 * `Cslib.Crypto.Protocols.UC.fwtModeGame_oneQuery_eq`,
-  `Cslib.Crypto.Protocols.UC.fwtMode_oneQuery_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.UC.fwtOverwriteDistinguishAttack_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.advantage_fwtOverwriteDistinguishAttack_eq_one`: sharp `q ≤ 1` vs
-  `q = 2` first-write-wins vs mutable-overwrite separation.
+  `Cslib.Crypto.Protocols.UC.fwtMode_oneQuery_indistinguishableWithin`: `≤ 1`-query
+  first-write-wins vs mutable-overwrite indistinguishability.
 
 ## References
 
@@ -369,63 +353,6 @@ theorem fwtBind_succWithin {Resource : Type*} (n : ℕ) (C : Finset (Fin n)) {Ad
     Game.SuccWithin (fwtBindGame n false C A z) Within (fun _ _ => 0) :=
   fun κ _ Z _ => by simp [fwtBindGame_eq_pure_false, Game.succProbability]
 
-/-- `2`-query environment breaking `fwtBind n true` by writing `(k, v₀)` then `(k, v₁)` on the
-backdoor port. -/
-@[expose] def fwtOverwriteBindAttack (n : ℕ) (k v₀ v₁ : List Bool) :
-    Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-      (RoutedNetR FwtReply FwtReply) :=
-  fun _ _ => do
-    let _ ← queryAdv (.inr (.write k v₀))
-    let _ ← queryAdv (.inr (.write k v₁))
-    pure true
-
-/-- `fwtOverwriteBindAttack` makes at most `2` oracle queries. -/
-theorem fwtOverwriteBindAttack_isQueryBounded (n : ℕ) (k v₀ v₁ : List Bool) (κ : ℕ)
-    (aux : List Bool) :
-    (fwtOverwriteBindAttack n k v₀ v₁ κ aux).IsQueryBounded 2 :=
-  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
-
-/-- Against mutable overwrite (`fwtBind n true`), `fwtOverwriteBindAttack` raises `bad = true` with
-exact probability `1` whenever `v₀ ≠ v₁`, for all `n : ℕ` and `C : Finset (Fin n)`. -/
-theorem succProbability_fwtOverwriteBindAttack_eq_one (n : ℕ) (C : Finset (Fin n))
-    {k v₀ v₁ : List Bool} (hne : v₀ ≠ v₁) (z : List Bool) (κ : ℕ) :
-    Game.succProbability (fwtBindGame n true C (dummyAdversary n _ _) z
-      (fwtOverwriteBindAttack n k v₀ v₁) κ) = 1 := by
-  let M := execMachine (fwtBind n true).toProtocol (dummyAdversary n _ _) κ C
-  let s₀ : M.State := (PUnit.unit, {})
-  let s₁ : M.State := (PUnit.unit, (FwtBindState.step true (.write k v₀) {}).2)
-  let s₂ : M.State := (PUnit.unit, (FwtBindState.step true (.write k v₁) s₁.2).2)
-  have hinit : M.init = pure s₀ := by
-    simp [M, s₀, execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
-      Machine.id, corruptRouter, fwtBind, IdealFunctionality.toProtocol]
-  have hstep (q : FwtQuery) (s : FwtBindState) :
-      (Machine.closeProgram ((M.handle (.inr (.inr q))).run (PUnit.unit, s))).eval =
-        PMF.pure (.inr (FwtBindState.step true q s).1,
-          (PUnit.unit, (FwtBindState.step true q s).2)) := by
-    uc_norm [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, dummyAdversary,
-      Machine.id, corruptRouter, routeNet, fwtBind, IdealFunctionality.toProtocol, StateT.lift,
-      StateT.run, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
-  have hstep0 : (Machine.closeProgram ((M.handle (.inr (.inr (.write k v₀)))).run s₀)).eval =
-      PMF.pure (.inr (FwtBindState.step true (.write k v₀) {}).1, s₁) := hstep (.write k v₀) {}
-  have hstep1 : (Machine.closeProgram ((M.handle (.inr (.inr (.write k v₁)))).run s₁)).eval =
-      PMF.pure (.inr (FwtBindState.step true (.write k v₁) s₁.2).1, s₂) :=
-    hstep (.write k v₁) s₁.2
-  have hgame : fwtBindGame n true C (dummyAdversary n _ _) z
-      (fwtOverwriteBindAttack n k v₀ v₁) κ = PMF.pure true := by
-    change ProbComp.eval (do
-      let st₀ ← M.init
-      let (_, _, sP) ← Machine.closeProgram
-        (M.runFrom (fwtOverwriteBindAttack n k v₀ v₁ κ z) st₀)
-      pure sP.bad) = PMF.pure true
-    uc_norm [hinit, fwtOverwriteBindAttack, queryAdv]
-    rw [hstep0, PMF.pure_bind]
-    dsimp only
-    rw [hstep1, PMF.pure_bind]
-    simp [s₁, s₂, FwtBindState.step, insertTableIfAbsent, Ne.symm hne]
-  simp [hgame, Game.succProbability]
-
 /-! ### 4. Key-isolation non-interference (`fwtPreloaded`, `fwtKeyIsoGame`) -/
 
 /-- Transition masking only `read kStar` to `.value none` while executing every `write` (including
@@ -558,40 +485,7 @@ theorem fwtKeyIso_indistinguishableWithin {Resource : Type*} {n : ℕ} {AdvQ Adv
     dsimp only
     rw [fwtKeyIsoGame_eq kStar v₀ v₁ C A z Z κ, Game.advantage_self]
 
-/-- `1`-query environment reading `kStar` via the backdoor and checking whether it equals `v₁`. -/
-@[expose] def fwtReadKeyAttack (n : ℕ) (kStar v₁ : List Bool) :
-    Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-      (RoutedNetR FwtReply FwtReply) :=
-  fun _ _ => do
-    let r ← queryAdv (.inr (.read kStar))
-    pure (decide (r = .inr (.value (some v₁))))
-
-/-- `fwtReadKeyAttack` makes at most `1` oracle query. -/
-theorem fwtReadKeyAttack_isQueryBounded (n : ℕ) (kStar v₁ : List Bool) (κ : ℕ) (z : List Bool) :
-    (fwtReadKeyAttack n kStar v₁ κ z).IsQueryBounded 1 :=
-  (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
-
-/-- Without read masking (`masked = false`), `fwtReadKeyAttack` achieves exact advantage `1`
-whenever `v₀ ≠ v₁`, for all `n : ℕ` and `C : Finset (Fin n)`. -/
-theorem advantage_fwtReadKeyAttack_eq_one (n : ℕ) (C : Finset (Fin n)) {kStar v₀ v₁ : List Bool}
-    (hne : v₀ ≠ v₁) (z : List Bool) (κ : ℕ) :
-    Game.advantage
-      (fwtKeyIsoGame false kStar v₀ v₁ false C (dummyAdversary n _ _) z
-        (fwtReadKeyAttack n kStar v₁) κ)
-      (fwtKeyIsoGame false kStar v₀ v₁ true C (dummyAdversary n _ _) z
-        (fwtReadKeyAttack n kStar v₁) κ) = 1 := by
-  have heval : ∀ b : Bool,
-      fwtKeyIsoGame false kStar v₀ v₁ b C (dummyAdversary n _ _) z
-        (fwtReadKeyAttack n kStar v₁) κ = PMF.pure b := by
-    intro b
-    rw [fwtKeyIsoGame, exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
-    uc_norm [fwtReadKeyAttack, queryAdv, corruptRouter, routeNet, IdealFunctionality.toProtocol,
-      fwtPreloaded, StateT.run, FwtState.step]
-    cases b <;> simp [hne]
-  rw [heval false, heval true]
-  exact Game.advantage_pure_of_ne Bool.false_ne_true
-
-/-! ### 5. Sharp `q ≤ 1` vs `q = 2` first-write-wins vs mutable-overwrite threshold -/
+/-! ### 5. One-query first-write-wins vs mutable-overwrite indistinguishability -/
 
 /-- Mode-comparison game starting from an empty table (`table = []`): compares first-write-wins
 (`overwrite = false`) against mutable overwrite (`overwrite = true`). -/
@@ -692,44 +586,5 @@ theorem fwtMode_oneQuery_indistinguishableWithin {Resource : Type*} (n : ℕ) (C
   fun κ r Z hZ => by
     dsimp only
     rw [fwtModeGame_oneQuery_eq n C z Z κ (hOne κ r Z hZ), Game.advantage_self]
-
-/-- `2`-query distinguisher between first-write-wins and mutable overwrite: writes `(k, v₀)`, then
-writes `(k, v₁)`, and outputs whether the second write was accepted. -/
-@[expose] def fwtOverwriteDistinguishAttack (n : ℕ) (k v₀ v₁ : List Bool) :
-    Environment n FwtQuery FwtReply (RoutedNetQ n FwtQuery FwtQuery)
-      (RoutedNetR FwtReply FwtReply) :=
-  fun _ _ => do
-    let _ ← queryAdv (.inr (.write k v₀))
-    let r ← queryAdv (.inr (.write k v₁))
-    pure (decide (r = .inr (.wrote true)))
-
-/-- `fwtOverwriteDistinguishAttack` makes at most `2` oracle queries. -/
-theorem fwtOverwriteDistinguishAttack_isQueryBounded (n : ℕ) (k v₀ v₁ : List Bool) (κ : ℕ)
-    (z : List Bool) :
-    (fwtOverwriteDistinguishAttack n k v₀ v₁ κ z).IsQueryBounded 2 :=
-  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
-
-/-- At `2` queries, `fwtOverwriteDistinguishAttack` achieves exact advantage `1` between
-first-write-wins (`overwrite = false`) and mutable overwrite (`overwrite = true`), for all `n : ℕ`,
-`C : Finset (Fin n)`, and keys/values (combine with `Game.IndistinguishableWithin.not_of_lt` to
-refute any bound `< 1`). -/
-theorem advantage_fwtOverwriteDistinguishAttack_eq_one (n : ℕ) (C : Finset (Fin n))
-    (k v₀ v₁ z : List Bool) (κ : ℕ) :
-    Game.advantage
-      (fwtModeGame n false C (dummyAdversary n _ _) z
-        (fwtOverwriteDistinguishAttack n k v₀ v₁) κ)
-      (fwtModeGame n true C (dummyAdversary n _ _) z
-        (fwtOverwriteDistinguishAttack n k v₀ v₁) κ) = 1 := by
-  have heval : ∀ b : Bool,
-      fwtModeGame n b C (dummyAdversary n _ _) z
-        (fwtOverwriteDistinguishAttack n k v₀ v₁) κ = PMF.pure b := by
-    intro b
-    rw [fwtModeGame, exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
-    uc_norm [fwtOverwriteDistinguishAttack, queryAdv, corruptRouter, routeNet,
-      IdealFunctionality.toProtocol, fwt, StateT.run, FwtState.step, insertTableIfAbsent]
-    cases b <;> simp
-  rw [heval false, heval true]
-  exact Game.advantage_pure_of_ne Bool.false_ne_true
 
 end Cslib.Crypto.Protocols.UC
