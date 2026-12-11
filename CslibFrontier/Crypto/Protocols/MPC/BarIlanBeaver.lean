@@ -13,14 +13,13 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Foundations.Data.Fin.NeZero
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.GroupWithZero.Units.Fintype
 
 /-!
 # Bar-Ilan–Beaver Multi-Party Field Inversion and Secure Field Division
@@ -400,7 +399,7 @@ theorem outputAt_invProtocol {F : Type} [Field F] {m : ℕ} (i : Fin m) (x_i r_i
       (∑ j : Fin m, msgs j)⁻¹ * r_i := by
   dsimp only [invProtocol, Steps.outputAt]
   rw [outputAt_broadcastSteps]
-  simp [Round.receivedOracleRefl]
+  simp only [Round.receivedOracleRefl_apply]
 
 /-- Exact evaluation law for `(invProtocol F m).evalWith (invWorld F m) x`: draws a uniform unit
 `r : Fˣ`, additive shares `rShares` of `(r : F)`, and `sharedMulFunctionality` shares `wShares`
