@@ -39,6 +39,9 @@ cardinalities, and halting step schedules (`#5285`).
 * `Cslib.Probability.ControlTime.WithinControlProfile`,
   `Cslib.Probability.ControlTime.WithinControlProfileUpTo`: concrete finite-control profile and
   length-capped scalar budget predicates.
+* `Cslib.Probability.ControlTime.samplePrepareSteps`,
+  `Cslib.Probability.ControlTime.samplePrepareControlProfile`: two-stage `keep`-sampling and
+  polynomial-time preparation step schedule and lifted `ControlProfile`.
 
 ## Main results
 
@@ -57,6 +60,9 @@ cardinalities, and halting step schedules (`#5285`).
   `Cslib.Probability.ControlTime.exists_pure_controlTime`,
   `Cslib.Probability.ControlTime.exists_prepare_controlTime`: constant-control overhead bounds for
   deterministic glue stages.
+* `Cslib.Probability.ControlTime.polynomiallyBounded_samplePrepareSteps`,
+  `Cslib.Probability.ControlTime.exists_withinControlProfile_samplePrepare`: polynomial closure and
+  generic finite-control two-stage `sample`/`prepare` composition lift.
 
 ## References
 

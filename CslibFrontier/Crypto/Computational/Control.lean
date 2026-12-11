@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
 # Finite-control bounds for computational distinguishers
