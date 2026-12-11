@@ -49,6 +49,7 @@ public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig
 public import CslibFrontier.Computability.Circuit.Boolean.LocalValueGame
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Call
 public import CslibFrontier.Foundations.Semantics.LTS.RelSeries
+public import CslibFrontier.Probability.MatrixConcentration.KhintchineKikuchi
 public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
 public import CslibFrontier.Foundations.Computability.RecursiveInJoin
 public import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
@@ -4104,6 +4105,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TMSAT
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Computability.PCP.Encoded.SelectedComposition
+public import CslibFrontier.Probability.MatrixConcentration.RectangularMatrixKhintchine
 public import CslibFrontier.Foundations.BooleanAnalysis.Majority
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedPairCode
 public import CslibFrontier.GameTheory.Mechanism.PriorityOrder
