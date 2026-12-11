@@ -144,7 +144,7 @@ noncomputable def inSlice (D : Set (Fin a → Bool)) [DecidablePred (· ∈ D)] 
   rfl
 
 /-- The squared norm of a query slice. -/
-private theorem norm_inSlice_sq (D : Set (Fin a → Bool)) [DecidablePred (· ∈ D)]
+theorem norm_inSlice_sq (D : Set (Fin a → Bool)) [DecidablePred (· ∈ D)]
     (v : EuclideanSpace ℂ (Fin (a + b) → Bool)) :
     ‖inSlice D v‖ ^ 2 = ∑ z, if BitString.fstBits z ∈ D then ‖v.ofLp z‖ ^ 2 else 0 := by
   rw [EuclideanSpace.norm_sq_eq]
