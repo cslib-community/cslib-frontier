@@ -94,7 +94,9 @@ open scoped NNReal
 def count (n sourceBits inverseSlack : ℕ) : ℕ :=
   32 * (n + 1) * (sourceBits + n + 2) ^ 2 * (inverseSlack + 1) ^ 2
 
-private theorem count_pos (n sourceBits inverseSlack : ℕ) :
+/-- The schedule's repetition count is strictly positive for every `n`, `sourceBits`, and
+`inverseSlack`. -/
+theorem count_pos (n sourceBits inverseSlack : ℕ) :
     0 < count n sourceBits inverseSlack := by
   unfold count
   positivity

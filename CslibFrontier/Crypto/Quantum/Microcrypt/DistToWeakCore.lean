@@ -1617,7 +1617,7 @@ theorem distOWPuzz_to_weakOWPuzz_core {P : Type*} [Fintype P] {m kMax t b : ℕ}
         simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, PMF.sum_toReal, one_mul,
           PMF.toOuterMeasure_toReal_eq_sum_ite]
     _ ≤ 2 * (kMax + 1 : ℝ) * Real.exp (-(t : ℝ) / 32) + goodBound := by
-        have hhoeff := PMF.pi_iid_freq_hoeffding_union (m := t)
+        have hhoeff := PMF.pi_iid_freq_hoeffding_union (m := t) ht
           (fun k => exactMatchTrialPMF S m kMax B k) (fun _ => true) (by norm_num : (0 : ℝ) ≤ 1 / 8)
         refine add_le_add ((le_of_eq_of_le ?_ hhoeff).trans_eq ?_) le_rfl
         · congr 2

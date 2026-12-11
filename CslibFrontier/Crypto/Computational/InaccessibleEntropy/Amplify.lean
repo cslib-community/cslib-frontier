@@ -105,12 +105,6 @@ p. 30). -/
 @[expose] def ampReps (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) : ℕ :=
   6 * F.denom n * ampSlack F n
 
-private theorem ampReps_pos (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
-    0 < ampReps F n :=
-  Nat.mul_pos (Nat.mul_pos (by omega) (F.denom_pos n))
-    (Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (by omega) (by omega)) (F.denom_pos n))
-      (Nat.mul_pos (by omega) (by omega)))
-
 /-- Number of candidate truncation indices $\kappa(n) = 6 D(n) (n_0(n) + 1) + 3$ (`[HHRVW2020]`,
 Section 5.1.5, STEP 5, p. 31). -/
 @[expose] def ampGridCount (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) : ℕ :=
@@ -240,6 +234,11 @@ private theorem le_ampSlack (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     3 * (n + 2) ≤ ampSlack F n :=
   (Nat.le_mul_of_pos_right _ (F.denom_pos n)).trans
     (Nat.le_mul_of_pos_right _ (by positivity))
+
+private theorem ampReps_pos (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
+    0 < ampReps F n :=
+  Nat.mul_pos (Nat.mul_pos (by omega) (F.denom_pos n))
+    (lt_of_lt_of_le (by omega) (le_ampSlack F n))
 
 private theorem le_ampRepInLen (F : AdversaryInaccessibleEntropyFamily) (n : ℕ) :
     n + 2 ≤ ampRepInLen F n := by

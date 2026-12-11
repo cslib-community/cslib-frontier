@@ -154,7 +154,8 @@ theorem pi_sum_ge_mean_add [Nonempty ι] (p : ∀ i, PMF (α i)) (score : ∀ i,
   exact (hasBoundedDifferences_clampScore p score hbound.le hscore).pi_ge_mean_add p
     (sum_const_sq_pos hbound) hε
 
-/-- The two-sided finite Hoeffding bound, with an explicit factor of two for the two tails. -/
+/-- The two-sided finite Hoeffding bound on a nonempty index set `[Nonempty ι]` with positive score
+bound `0 < bound`, with an explicit factor of two for the two tails. -/
 theorem pi_sum_abs_sub_mean_ge [Nonempty ι] (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ)
     {bound ε : ℝ} (hbound : 0 < bound)
     (hscore : ∀ i a, a ∈ (p i).support → score i a ∈ Set.Icc 0 bound) (hε : 0 ≤ ε) :
@@ -279,12 +280,11 @@ theorem iid_bool_count_far_le {N : ℕ} (hN : 0 < N) (μ : PMF Bool) {ε : ℝ} 
       (bound := 1) zero_lt_one (fun _ b _ => by cases b <;> simp) hε
 
 /-- Simultaneous two-sided finite Hoeffding bound for empirical frequencies across a finite family
-of independent i.i.d. trials: if each coordinate `i : ι` draws `m` independent samples from `q i`,
-the probability that any empirical frequency of `target i` deviates from `(q i (target i)).toReal`
-by at least `γ` is at most `2 * card ι * exp (-2 * m * γ ^ 2)`. Holds for all `m : ℕ` (including
-`m = 0`) and any finite-type family `[Fintype ι]` over `[Finite α]`. -/
+of independent i.i.d. trials: if each coordinate `i : ι` draws `m > 0` independent samples from
+`q i`, the probability that any empirical frequency of `target i` deviates from
+`(q i (target i)).toReal` by at least `γ` is at most `2 * card ι * exp (-2 * m * γ ^ 2)`. -/
 theorem pi_iid_freq_hoeffding_union {ι α : Type*} [Fintype ι] [Finite α] [DecidableEq α]
-    {m : ℕ} (q : ι → PMF α) (target : ι → α) {γ : ℝ} (hγ : 0 ≤ γ) :
+    {m : ℕ} (hm : 0 < m) (q : ι → PMF α) (target : ι → α) {γ : ℝ} (hγ : 0 ≤ γ) :
     ((pi fun i : ι => pi fun _ : Fin m => q i).toOuterMeasure
       {ω | ∃ i : ι, γ ≤ |(∑ j : Fin m, if ω i j = target i then (1 : ℝ) else 0) / (m : ℝ) -
         (q i (target i)).toReal|}).toReal ≤
@@ -295,11 +295,6 @@ theorem pi_iid_freq_hoeffding_union {ι α : Type*} [Fintype ι] [Finite α] [De
       (q i (target i)).toReal|}
   have hcoord (i : ι) :
       (P.toOuterMeasure (bad i)).toReal ≤ 2 * Real.exp (-2 * (m : ℝ) * γ ^ 2) := by
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · have hle1 := ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one P (bad i))
-      simp only [ENNReal.toReal_one, Nat.cast_zero, mul_zero, zero_mul, Real.exp_zero,
-        mul_one] at hle1 ⊢
-      linarith
     have hmpos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
     let μ : PMF Bool := (q i).map (fun a => decide (a = target i))
     have hμ_true : μ true = q i (target i) := by

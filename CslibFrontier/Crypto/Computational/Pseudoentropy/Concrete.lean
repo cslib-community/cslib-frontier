@@ -89,8 +89,8 @@ while replacing the hash digest with uniform bits. -/
   (extractLabelsIdeal (Output := BitString (outputBits n))
     (Prod.fst <$> source n) (count n) (seed n)).bind (test n)
 
-/-- Finite concrete Leftover Hash Lemma (`Game.IndistinguishableWithin`) for arbitrary repetition
-count `count n`, pointwise self-information upper bound `infoBits n` (point masses
+/-- Finite concrete Leftover Hash Lemma (`Game.IndistinguishableWithin`) for positive repetition
+count `count n > 0`, positive pointwise self-information upper bound `infoBits n > 0` (point masses
 `≥ 2 ^ (-infoBits n)` on supported pairs, matching `informationBits` in
 `Pseudoentropy.RepeatedExtraction`), conditional entropy lower bound `δ n`, concentration slack
 `slack n ≥ 0`, and output length `outputBits n`, holding over arbitrary `(Resource, Within)`. -/
