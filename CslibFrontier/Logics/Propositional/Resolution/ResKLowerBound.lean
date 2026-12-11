@@ -1417,7 +1417,7 @@ private lemma sum_one_fourth_pow_lt_half (r : ℕ) :
   linarith
 
 /-- **Existence of an unsatisfiable expanding `w`-CNF** with `m = 2 ^ w * n` clauses:
-for `w ≥ 8` and `w ≤ n`, there exists `Φ : Fin (2 ^ w * n) → WClause n w` that is unsatisfiable
+for `w ≥ 3` and `w ≤ n`, there exists `Φ : Fin (2 ^ w * n) → WClause n w` that is unsatisfiable
 and satisfies `2 * |vars(I)| > (2 * w - 3) * |I|` for all `1 ≤ |I| ≤ n / expandDenom w`. -/
 theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 3 ≤ w) (hwn : w ≤ n) :
     ∃ Φ : Fin (2 ^ w * n) → WClause n w,
@@ -1644,9 +1644,9 @@ theorem not_refutableInWidth_restrictBy_of_goodRestrict {n w m r : ℕ}
     rcases le_or_gt 8 w with h8 | h6
     · zify [show 3 ≤ 2 * w by omega] at hJexp hvars_ge hinc hw4 hw
       nlinarith
-    · have hw_eq : w = 3 ∨ w = 4 ∨ w = 5 ∨ w = 6 ∨ w = 7 := by omega
-      rcases hw_eq with rfl | rfl | rfl | rfl | rfl <;> (
-        zify at hJexp hvars_ge hinc hw4 hw <;> omega)
+    · have hw_eq : w = 6 ∨ w = 7 := by omega
+      rcases hw_eq with rfl | rfl <;> (
+        zify at hJexp hvars_ge hinc hw4 hw; omega)
   have hexp_ψ : ψ.IsBoundaryExpander r 1 1 := fun I hIsub hIr => by
     by_cases hI0 : I.card = 0
     · simp [hI0]
@@ -1720,7 +1720,9 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
             HasShallowTree (normalizeDNF ls[idx]) (decodeRestrict M ω) (sbiHeight M k b) :=
         hasShallowTree_iff_of_eval_eq (fun σ => (hnorm_eval σ).symm) _ _
       exact (restrictProb_mono fun ω hbad => mt (htree_iff ω).mpr hbad).trans
-        (sbiSwitching_prob_le hM k b (normalizeDNF ls[idx]) (DNF.termWidth_le_iff.mpr fun t' ht' => (List.toFinset_card_le t').trans (hnorm_spec t' ht').2))
+        (sbiSwitching_prob_le hM k b (normalizeDNF ls[idx])
+          (DNF.termWidth_le_iff.mpr fun t' ht' =>
+            (List.toFinset_card_le t').trans (hnorm_spec t' ht').2))
     have h3 : ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b < 1 / 2 := by
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       have h2s : 2 * ls.length < 2 ^ b := by
