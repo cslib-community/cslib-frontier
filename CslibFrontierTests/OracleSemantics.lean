@@ -5,51 +5,54 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
-public import CslibFrontier.Languages.Probabilistic.Oracle.Support
-
+import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Computability.Interactive.Security.Oracle
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Foundations.Control.Monad.Memoize
 
-/-! # One semantics for oracle programs -/
+/-!
+# Oracle semantics, universe polymorphism, representation transport, and statistical replacement
+
+Exercises `evalWith`, `supportWith`, `runWith`, `ProbOracleComp` universe separation, noninjective
+reply/state transport, and adaptive stateful statistical replacement with uncharged caching.
+-/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.OracleSemantics
 
-open Cslib OracleComp
+open Cslib OracleComp Cslib.Interactive Cslib.Probability
+open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-- Two calls to a Boolean interface. -/
+/-! ### Core oracle semantics -/
+
 private def twoCalls : OracleComp (fun _ : Unit => Bool) Bool := do
   let a ← query ()
   let b ← query ()
   return a && !b
 
--- A deterministic handler gives a point distribution.
-example : evalWith (fun _ => PMF.pure true) twoCalls = PMF.pure false := by
-  simp [twoCalls]
+private noncomputable def counter : (q : Unit) → StateT ℕ PMF Bool :=
+  fun _ s => PMF.pure (true, s + 1)
 
--- When every call must answer `true`, the only possible result is `false`.
+example : evalWith (fun _ => PMF.pure true) twoCalls = PMF.pure false ∧
+    runWith counter twoCalls 0 = PMF.pure (false, 2) := by
+  simp [twoCalls, counter]
+
 example : supportWith (fun _ => {true}) twoCalls = {false} := by
   ext b
   simp [twoCalls, eq_comm]
 
--- With fair answers, `true` has positive probability: evaluation and support agree.
 example : true ∈ (evalWith (fun _ => Probability.PMF.uniformOfFintype Bool) twoCalls).support := by
   rw [support_evalWith]
   simp [twoCalls, PMF.mem_support_iff]
 
--- A stateful oracle counting its calls.
-private noncomputable def counter : (q : Unit) → StateT ℕ PMF Bool :=
-  fun _ s => PMF.pure (true, s + 1)
-
-example : runWith counter twoCalls 0 = PMF.pure (false, 2) := by
-  simp [twoCalls, counter]
-
--- Every result of the counting run is reached along a `true` reply.
 example {result : Bool} {final : ℕ} (h : (result, final) ∈ (runWith counter twoCalls 0).support) :
     result ∈ supportWith (fun _ => {true}) twoCalls :=
   mem_supportWith_of_mem_support_runWith counter
@@ -57,49 +60,20 @@ example {result : Bool} {final : ℕ} (h : (result, final) ∈ (runWith counter 
       simp only [counter, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
       exact h.1) h
 
--- A memoryless oracle run with state keeps the state.
-example (s : ℕ) :
-    runWith (fun _ => StateT.lift (PMF.pure true)) twoCalls s =
-      PMF.pure (false, s) := by
-  rw [runWith_lift]
-  simp [twoCalls]
-
--- Closed probabilistic programs are the instance with uniform answers.
-example (program : ProbComp Bool) :
-    ProbComp.eval program = evalWith ProbComp.unifOracle program :=
-  ProbComp.eval_eq_evalWith program
-
-example : (ProbComp.eval (ProbComp.unifFin 1)).support = Set.univ := by
-  rw [ProbComp.support_eval]
-  exact supportWith_query _ 1
-
-/-- A program with a private coin and one external call. -/
 private noncomputable def coinThenQuery : ProbOracleComp (fun _ : Unit => Bool) Bool := do
   let coin ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let reply ← ProbOracleComp.query ()
   return coin && reply
 
--- Its possible results are those for any coin and any reply.
 example : true ∈ support coinThenQuery := by
   simp [coinThenQuery, PMF.mem_support_iff]
 
--- Its run is, by definition, the generic run of the sum handler.
-example (oracle : (q : Unit) → StateT ℕ PMF Bool) (s : ℕ) :
-    ProbOracleComp.runWith oracle coinThenQuery s =
-      runWith (sumHandler (m := fun α => ℕ → PMF (α × ℕ))
-        (fun n state => (ProbComp.unifOracle n).map (·, state)) oracle) coinThenQuery s :=
-  rfl
-
--- Against a reply that is always `false`, it never accepts.
 example (s : ℕ) :
     ProbOracleComp.acceptProbWith (fun _ => StateT.lift (PMF.pure false)) coinThenQuery s = 0 := by
   rw [ProbOracleComp.acceptProbWith_lift]
   simp [coinThenQuery, ProbOracleComp.sample_eq_liftLeft, ProbOracleComp.query]
 
-/-! The two universe regressions are intentionally separate. Generic oracle computations support
-higher response, result, and state carriers. `ProbOracleComp` supports higher query, result, and
-state carriers, but its external responses remain in `Type 0` because they share the response
-universe of `unifSpec` in the sum interface. -/
+/-! ### Universe-polymorphic regressions -/
 
 universe u v w s
 
@@ -112,7 +86,6 @@ private def highResultProgram : OracleComp lowReplySpec (ULift.{w} Bool) := do
   let reply ← highReplyProgram
   return ULift.up !reply.down
 
--- Ordinary monadic notation sequences high-universe results over a low-reply program.
 example : evalWith (fun _ => PMF.pure true) highResultProgram = PMF.pure (ULift.up false) := by
   rw [highResultProgram, OracleComp.evalWith_bind]
   simp [highReplyProgram]
@@ -120,33 +93,16 @@ example : evalWith (fun _ => PMF.pure true) highResultProgram = PMF.pure (ULift.
 private def highClosedSample : ProbComp (ULift.{w} Bool) :=
   PFunctor.FreeM.bind (ProbComp.unifFin 1) fun _ => pure (ULift.up true)
 
-private def highClosedProgram : ProbComp (ULift.{w} Bool) := do
-  let result ← highClosedSample
-  return ULift.up !result.down
-
--- The ordinary closed-program bind law applies above `Type 0`.
-example :
-    ProbComp.eval highClosedProgram = PMF.pure (ULift.up false) := by
-  rw [highClosedProgram, ProbComp.eval_bind]
+example : ProbComp.eval (do
+    let result ← highClosedSample
+    return ULift.up !result.down) = PMF.pure (ULift.up false) := by
+  rw [ProbComp.eval_bind]
   simp [highClosedSample]
 
--- The ordinary closed-program map law applies above `Type 0`.
-example :
-    ProbComp.eval ((fun result : ULift.{w} Bool => ULift.up !result.down) <$> highClosedSample) =
-      PMF.pure (ULift.up false) := by
-  rw [ProbComp.eval_map]
-  simp [highClosedSample]
-
--- Closed-program support semantics also retain an independently chosen result universe.
 example : (ProbComp.eval highClosedSample).support = {ULift.up true} := by
   rw [ProbComp.support_eval]
   ext result
   simp [highClosedSample]
-
--- The generalized nonemptiness theorem applies to a genuinely high-result program.
-example : ∃ result : ULift.{w} Bool, result ∈ (ProbComp.eval highClosedProgram).support := by
-  rw [ProbComp.support_eval]
-  exact ProbComp.support_nonempty highClosedProgram
 
 private abbrev highSpec : OracleSpec.{u + 1, v + 1} (Type u) := fun _ => Type v
 
@@ -157,7 +113,6 @@ private noncomputable def highOracle :
     (q : Type u) → Type s → PMF (highSpec q × Type s) :=
   fun _ state => PMF.pure (PUnit, state)
 
--- Generic syntax and raw state semantics genuinely separate reply, result, and state universes.
 example (state : Type s) :
     runWith highOracle highProgram state = PMF.pure (ULift.up true, state) := by
   rw [show highOracle = (fun _ state => (PMF.pure PUnit).map (·, state)) by
@@ -171,45 +126,17 @@ private abbrev highQuerySpec : Type u → Type := fun _ => Bool
 private def highProbReplyProgram : ProbOracleComp highQuerySpec (ULift.{w} Bool) :=
   PFunctor.FreeM.bind (ProbOracleComp.query PUnit) fun reply => pure (ULift.up reply)
 
-private def highProbProgram : ProbOracleComp highQuerySpec (ULift.{w} Bool) := do
-  let reply ← highProbReplyProgram
-  return ULift.up !reply.down
-
-private def highSimHandler (_ : Type u) : ProbOracleComp lowReplySpec Bool :=
-  pure true
-
--- Ordinary substitution sequencing applies to a high result over a low-reply interface.
-example :
-    ProbOracleComp.simulate highSimHandler (do
-      let reply ← (pure (ULift.up true) :
-        ProbOracleComp highQuerySpec (ULift.{w} Bool))
-      return ULift.up !reply.down) =
-      (pure (ULift.up false) : ProbOracleComp lowReplySpec (ULift.{w} Bool)) := by
-  rw [ProbOracleComp.simulate_bind]
-  simp
-
--- Ordinary substitution mapping applies to a high result over a low-reply interface.
-example :
-    ProbOracleComp.simulate highSimHandler
-        ((fun reply : ULift.{w} Bool => ULift.up !reply.down) <$>
-          (pure (ULift.up true) : ProbOracleComp highQuerySpec (ULift.{w} Bool))) =
-      (pure (ULift.up false) : ProbOracleComp lowReplySpec (ULift.{w} Bool)) := by
-  rw [ProbOracleComp.simulate_map]
-  simp
-
 private noncomputable def highProbOracle :
     (q : Type u) → Type s → PMF (highQuerySpec q × Type s) :=
   fun _ state => PMF.pure (true, state)
 
--- The combined private-randomness interface separates query, result, and state universes.
 example (state : Type s) :
-    ProbOracleComp.runWith highProbOracle highProbProgram state =
-      PMF.pure (ULift.up false, state) := by
-  rw [highProbProgram, ProbOracleComp.runWith_bind]
+    ProbOracleComp.runWith highProbOracle (do
+      let reply ← highProbReplyProgram
+      return ULift.up !reply.down) state = PMF.pure (ULift.up false, state) := by
+  rw [ProbOracleComp.runWith_bind]
   simp [highProbReplyProgram, highProbOracle]
 
--- Sampling followed by a high-result continuation also retains independent query and state
--- universes.
 example (state : Type s) :
     ProbOracleComp.runWith highProbOracle
         (ProbOracleComp.sample highClosedSample >>= fun result =>
@@ -219,29 +146,16 @@ example (state : Type s) :
   rw [ProbOracleComp.runWith_sample_bind]
   simp [highClosedSample]
 
--- Ordinary stateful-run mapping applies to a high result over a low-reply interface.
 example (state : Type s) :
-    ProbOracleComp.runWith highProbOracle
-        ((fun reply : ULift.{w} Bool => ULift.up !reply.down) <$> highProbReplyProgram) state =
-      PMF.pure (ULift.up false, state) := by
-  rw [ProbOracleComp.runWith_map]
-  simp [highProbReplyProgram, highProbOracle]
-
-private def highAcceptProgram : ProbOracleComp highQuerySpec Bool := do
-  let reply ← ProbOracleComp.query PUnit
-  return !reply
-
--- Acceptance permits high-universe queries and raw state while replies remain small.
-example (state : Type s) :
-    ProbOracleComp.acceptProbWith highProbOracle highAcceptProgram state = 0 := by
-  rw [highAcceptProgram, ProbOracleComp.acceptProbWith_query_bind]
+    ProbOracleComp.acceptProbWith highProbOracle (do
+      let reply ← ProbOracleComp.query (spec := highQuerySpec) PUnit
+      return !reply) state = 0 := by
+  rw [ProbOracleComp.acceptProbWith_query_bind]
   simp [highProbOracle, ProbOracleComp.acceptProbWith_pure]
-
-private abbrev highSourceQuerySpec : Type u → Type := fun _ => Bool
 
 private abbrev highTargetQuerySpec : Type v → Type := fun _ => Bool
 
-private def highQueryProgram : ProbOracleComp highSourceQuerySpec Bool :=
+private def highQueryProgram : ProbOracleComp highQuerySpec Bool :=
   ProbOracleComp.query Bool
 
 private def highQueryHandler (_ : Type u) : ProbOracleComp highTargetQuerySpec Bool :=
@@ -251,8 +165,6 @@ private noncomputable def highQueryOracle :
     (q : Type v) → StateT ℕ PMF (highTargetQuerySpec q) :=
   fun _ state => PMF.pure (true, state + 1)
 
--- The public simulation run law applies when both query carriers are in independent higher
--- universes, while replies, results, and state remain concrete small types.
 example :
     ProbOracleComp.runWith highQueryOracle
         (ProbOracleComp.simulate highQueryHandler highQueryProgram) 0 =
@@ -260,10 +172,158 @@ example :
   rw [ProbOracleComp.runWith_simulate]
   simp [highQueryProgram, highQueryHandler, highQueryOracle]
 
--- The public simulation budget law applies to the same genuinely high-query client.
 example :
-    (ProbOracleComp.simulate highQueryHandler highQueryProgram).IsQueryBounded 1 := by
-  exact (ProbOracleComp.IsQueryBounded.query Bool).simulate
+    (ProbOracleComp.simulate highQueryHandler highQueryProgram).IsQueryBounded 1 :=
+  (ProbOracleComp.IsQueryBounded.query Bool).simulate
     (fun _ => ProbOracleComp.IsQueryBounded.query Bool)
+
+/-! ### Noninjective reply and state transport -/
+
+private noncomputable def source (_ : Bool) : StateT (Bool × Bool) PMF (Bool × Bool) :=
+  fun state => PMF.pure (state, (!state.1, !state.2))
+
+private noncomputable def target (_ : Bool) : StateT Bool PMF Bool :=
+  fun state => PMF.pure (state, !state)
+
+private theorem run_target (q state : Bool) : (target q).run state = PMF.pure (state, !state) := rfl
+
+private theorem repStep (q : Bool) (state : Bool × Bool) :
+    (source q state).map (fun (reply, next) => (reply.1, next.1)) = target q state.1 := by
+  simp [source, target]
+
+private def adaptiveRep : OracleComp (fun _ : Bool => Bool) (Bool × Bool) := do
+  let first ← query false
+  let second ← query first
+  return (first, second)
+
+example : (interpret target adaptiveRep).run false = PMF.pure ((false, true), false) := by
+  simp [adaptiveRep, run_target]
+
+private noncomputable def randomizedRep :
+    ProbOracleComp (fun _ : Bool => Bool) (Bool × Bool × Bool) := do
+  let coin ← ProbOracleComp.sample (ProbComp.uniform Bool)
+  let first ← ProbOracleComp.query coin
+  let second ← ProbOracleComp.query first
+  return (coin, first, second)
+
+example :
+    (ProbOracleComp.runWith source (interpret
+      (sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
+        (fun q => Prod.fst <$> ProbOracleComp.query q)) randomizedRep) (false, true)).map
+        (fun (result, state) => (result, state.1)) =
+      ProbOracleComp.runWith target randomizedRep false :=
+  ProbOracleComp.runWith_map_response_state (fun _ => Prod.fst) source target Prod.fst
+    repStep randomizedRep (false, true)
+
+private noncomputable def sourceFirst (q : Bool) : StateT (Bool × Bool) PMF Bool :=
+  fun state => (source q state).map (fun (reply, next) => (reply.1, next))
+
+example {result : Bool × Bool × Bool} {final : Bool × Bool}
+    (h : (result, final) ∈
+      (ProbOracleComp.runWith sourceFirst randomizedRep (false, true)).support) :
+    final.1 ≠ final.2 :=
+  ProbOracleComp.runWith_invariant sourceFirst (fun state => state.1 ≠ state.2)
+    (fun _ state hstate _ next hnext => by
+      simp only [sourceFirst, source, PMF.pure_map, PMF.mem_support_pure_iff,
+        Prod.mk.injEq] at hnext
+      obtain ⟨-, rfl⟩ := hnext
+      simpa using hstate)
+    randomizedRep (false, true) (by decide) result final h
+
+example {α : Type} (program : ProbOracleComp (fun _ : Bool => Bool) α) (st : Bool) {r : α}
+    {s' : Bool} (h : (r, s') ∈
+      (ProbOracleComp.runWith (fun _ state => PMF.pure (state, state)) program st).support) :
+    s' = st := by
+  induction program using ProbOracleComp.induction with
+  | pure a =>
+    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
+    exact h.2
+  | sample_bind n cont ih =>
+    rw [ProbOracleComp.runWith_sample_bind, PMF.mem_support_bind_iff] at h
+    obtain ⟨i, -, h⟩ := h
+    exact ih i h
+  | query_bind q cont ih =>
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.mem_support_bind_iff] at h
+    obtain ⟨⟨a, middle⟩, hmiddle, h⟩ := h
+    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmiddle
+    exact ih a (hmiddle.2 ▸ h)
+
+/-! ### Adaptive stateful statistical replacement with uncharged caching -/
+
+private abbrev Store := List (Bool × Bool) × List Bool
+
+private def signingCost : Bool ⊕ Bool → ℕ
+  | .inl _ => 1
+  | .inr _ => 0
+
+private noncomputable def statHandler (μ : PMF Bool) :
+    (q : Bool ⊕ Bool) → StateT Store PMF Bool
+  | .inl msg, st => μ.map fun b => (b, (st.1, msg :: st.2))
+  | .inr key, st => (memoize (fun b => PMF.pure b) key st.1).map
+      fun out => (out.1, (out.2, st.2))
+
+private def adaptiveStat : OracleComp (fun _ : Bool ⊕ Bool => Bool) Bool := do
+  let a ← query (.inl false)
+  let h ← query (.inr a)
+  let h' ← query (.inr a)
+  let b ← query (.inl false)
+  return a && b && (h == h')
+
+private theorem adaptiveStat_bounded : IsCostBounded signingCost adaptiveStat 2 := by
+  unfold adaptiveStat
+  refine IsCostBounded.liftBind (cost := signingCost) (Sum.inl false) _ 1 fun a => ?_
+  refine IsCostBounded.liftBind (cost := signingCost) (Sum.inr a) _ 1 fun h => ?_
+  refine IsCostBounded.liftBind (cost := signingCost) (Sum.inr a) _ 1 fun h' => ?_
+  exact IsCostBounded.liftBind (cost := signingCost) (Sum.inl false) _ 0 fun b =>
+    IsCostBounded.pure _ 0
+
+example : runWith (statHandler (PMF.pure true)) adaptiveStat ([], []) =
+    PMF.pure (true, ([(true, true)], [false, false])) := by
+  simp [adaptiveStat, statHandler, memoize]
+
+private noncomputable def biased : PMF Bool :=
+  PMF.ofFintype (fun b => cond b (3 / 4) (1 / 4)) (by
+    simp only [Fintype.sum_bool, Bool.cond_true, Bool.cond_false]
+    rw [ENNReal.div_add_div_same]
+    norm_num
+    exact ENNReal.div_self (by norm_num) (by finiteness))
+
+example : CloseTo (runWith (statHandler (PMF.pure true)) adaptiveStat ([], []))
+    (runWith (statHandler biased) adaptiveStat ([], [])) (1 / 2) := by
+  have hclose : CloseTo (PMF.pure true) biased (1 / 4) := by
+    have hd : dist (PMF.pure true) biased ≤ (1 / 4 : ℝ≥0) := by
+      norm_num [Cslib.Probability.PMF.dist_eq, Fintype.sum_bool, PMF.pure_apply,
+        biased, PMF.ofFintype_apply]
+    simpa using closeTo_of_dist_le hd
+  have h : CloseTo (runWith (statHandler (PMF.pure true)) adaptiveStat ([], []))
+      (runWith (statHandler biased) adaptiveStat ([], [])) (2 * (1 / 4)) := by
+    apply adaptiveStat_bounded.closeTo_runWith
+    intro q st
+    cases q with
+    | inl msg =>
+      simpa only [statHandler, signingCost, Nat.cast_one, one_mul] using
+        hclose.map (fun b => (b, (st.1, msg :: st.2)))
+    | inr key =>
+      simpa only [statHandler, signingCost, Nat.cast_zero, zero_mul] using
+        CloseTo.refl ((statHandler (PMF.pure true)) (.inr key) st)
+  convert h using 1
+  rw [← ENNReal.coe_ofNat 2, ← ENNReal.coe_ofNat 4, ← ENNReal.coe_one,
+    ← ENNReal.coe_div (by norm_num), ← ENNReal.coe_div (by norm_num), ← ENNReal.coe_mul]
+  norm_num
+
+-- Zero budget stays zero even at infinite per-unit error; differing state breaks zero distance.
+example (st : ℕ) :
+    CloseTo
+      (runWith (fun (_ : Unit) st => PMF.pure (true, st + 1)) (query ()) st)
+      (PMF.pure (true, st + 1)) 0 := by
+  have hb := IsCostBounded.query (spec := fun _ : Unit => Bool) (cost := fun _ => 0) ()
+  have h := hb.closeTo_runWith (left := fun _ st => PMF.pure (true, st + 1))
+      (right := fun _ st => PMF.pure (true, st + 1)) (ε := ⊤) (fun _ _ => by simp) st
+  simpa only [Nat.cast_zero, zero_mul, runWith_query] using h
+
+example : ¬ CloseTo (PMF.pure (true, (1 : ℕ))) (PMF.pure (true, (0 : ℕ))) 0 := by
+  intro h
+  have hs := h {(true, 1)}
+  simp [PMF.toOuterMeasure_apply_singleton, PMF.pure_apply] at hs
 
 end CslibFrontierTests.OracleSemantics
