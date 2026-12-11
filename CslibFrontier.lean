@@ -1171,6 +1171,7 @@ public import CslibFrontier.Probability.KWiseIndependent
 public import CslibFrontier.Algorithms.LatticeReduction.NearestPlane
 public import CslibFrontier.Foundations.RelationAlgebra.AtomicNetwork
 public import CslibFrontier.Algorithms.WordRAM.Dijkstra.Fibonacci
+public import CslibFrontier.Computability.Languages.Trace.DependenceOrder
 public import CslibFrontier.Computability.DecisionTree.SpectralNorm
 public import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 public import CslibFrontier.Computability.Circuit.Boolean.PolyApprox
@@ -8017,6 +8018,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
 public import CslibFrontier.DataStructure.SplayTree.Split.Forest
 public import CslibFrontier.Logics.Propositional.CSP.HardCore
 public import CslibFrontier.Probability.MethodOfTypes
+public import CslibFrontier.Computability.Languages.Trace.FoataNormalForm
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.PowerAmplification
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
 public import CslibFrontier.Tactic.Space
@@ -9063,6 +9065,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Cyclic
 public import CslibFrontier.Computability.Kolmogorov.Uncomputability
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Threshold
 public import CslibFrontier.Crypto.Computational.GGM.Reduction
+public import CslibFrontier.Computability.Languages.Trace.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
 public import CslibFrontier.Logics.RealArithmetic.FormulaBooleanEvaluation
 public import CslibFrontier.Computability.MCSP.Multi.NP

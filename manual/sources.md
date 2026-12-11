@@ -3367,6 +3367,15 @@ In Jörg Flum, Erich Grädel and Thomas Wilke, eds., *Logic and Automata: Histor
 Bibliographic metadata checked via catalogue records on 2026-12-07 UTC; the full chapter PDF was not inspected locally, so citations remain paper-level without internal section or theorem locators.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the equivalence `FO[<] = star-free = aperiodic` and local divisors.
 
+<a id="diekertmetivier1997"></a>
+## diekertmetivier1997
+
+Volker Diekert and Yves Métivier.
+"Partial Commutation and Traces."
+In Grzegorz Rozenberg and Arto Salomaa, eds., *Handbook of Formal Languages, Volume 3: Beyond Words*, 457–533, Springer, 1997 (bibliography key `DiekertMetivier1997`). https://doi.org/10.1007/978-3-642-59126-6_8 .
+Bibliographic metadata checked against Springer catalogue records (`references.bib`); the full chapter text was not inspected locally, so citations remain chapter-level without internal section or theorem locators.
+Cited in [Basic.lean](../CslibFrontier/Computability/Languages/Trace/Basic.lean), [DependenceOrder.lean](../CslibFrontier/Computability/Languages/Trace/DependenceOrder.lean), and [FoataNormalForm.lean](../CslibFrontier/Computability/Languages/Trace/FoataNormalForm.lean) for the trace monoid, dependence order, and Cartier–Foata normal form.
+
 <a id="diestel25"></a>
 ## diestel25
 
