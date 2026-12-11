@@ -20334,9 +20334,16 @@ private def Parameters.expressionContext (l N rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) (i : Parameters m K) : p.expr.ScheduleContext :=
   ⟨i.expressionCap l N rate p, some node, i.signalRead.place, 0⟩
 
-private theorem expressionContext_space (m l K N rate : ℕ) (p : RowExprProgram)
+/-- Allocate unary places from the initial clock. The local cap also covers standalone
+registers used to reason about a controller without a reconstructed invocation. -/
+private def Parameters.nativeExpressionContext (l N rate : ℕ) (p : RowExprProgram)
+    (node : p.expr.ScheduledNode) (i : Parameters m K) : p.expr.ScheduleContext :=
+  {i.expressionContext l N rate p node with
+    cap := max (i.expressionCap l N rate p) (i.forward.precisionCeiling rate)}
+
+private theorem nativeExpressionContext_space (m l K N rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) :
-    ComputableInSpace (Parameters.expressionContext (m := m) (K := K) l N rate p node)
+    ComputableInSpace (Parameters.nativeExpressionContext (m := m) (K := K) l N rate p node)
       (encParameters m K) (encScheduleContext p.expr)
       fun i => (encParameters m K i).length := by
   let e := encParameters m K
@@ -20348,8 +20355,25 @@ private theorem expressionContext_space (m l K N rate : ℕ) (p : RowExprProgram
     exact (BigOLe.of_le (fun _ => dyadicSlack_groups_le _ _)).trans (hlen.add (.const 1 _))
   have hbound : (fun i : Parameters m K => i.expressionCap l N rate p) ≼ fun i => (e i).length :=
     (BigOLe.of_le fun _ => Nat.sub_le ..).trans (hl.const_mul rate)
-  have hcap := budget_comp (of_inO ComputableInO.natToUnary) (expressionCap_space m l K N rate p)
-    hbound
+  have hforward := encParameters_forward_budget m K (budget_id (enc := e) (.refl _))
+  have hcommon := budget_comp_linear (Invocation.precisionCeiling_inSpace m K rate) hforward
+  have hcommonLen : (fun i : Parameters m K => i.forward.precisionCeiling rate) ≼
+      fun i => (e i).length := by
+    simpa only [encUnary_apply, List.length_replicate] using hcommon.length_le
+  let common := budget_unaryToNat hcommon
+  let active := expressionCap_space m l K N rate p
+  have hmax : ComputableInSpace
+      (fun i => max (i.expressionCap l N rate p) (i.forward.precisionCeiling rate))
+      e encNat fun i => (e i).length :=
+    (budget_ite (budget_natLe active common) common active).of_enc_eq fun i => by
+      by_cases h : i.expressionCap l N rate p ≤ i.forward.precisionCeiling rate
+      · simp [h]
+      · simp [h, max_eq_left (Nat.le_of_lt (Nat.lt_of_not_ge h))]
+  have hmaxLen := (BigOLe.of_le (fun i : Parameters m K =>
+    max_le (Nat.le_add_right (i.expressionCap l N rate p) (i.forward.precisionCeiling rate))
+      (Nat.le_add_left (i.forward.precisionCeiling rate) (i.expressionCap l N rate p)))).trans
+        (hbound.add hcommonLen)
+  have hcap := budget_comp (of_inO ComputableInO.natToUnary) hmax hmaxLen
   exact encScheduleContext_mk_budget p.expr hcap (budget_const (some node))
     (encRowSignalRead_place_budget (budget_parameterRead m K)) (budget_const 0)
 
@@ -20406,8 +20430,9 @@ private theorem expressionContext_legal {i : Parameters m K} {l N rate : ℕ}
 private noncomputable def expressionController (m l K N rate : ℕ) (p : RowExprProgram)
     (node : p.expr.ScheduledNode) :
     Proc (encParameters m K) (encRoute K) (encReply K) (encReply K) :=
-  let proc := (ScheduleContext.proc node).comap (Parameters.expressionContext l N rate p node)
-    (expressionContext_space m l K N rate p node)
+  let proc := (ScheduleContext.proc node).comap
+    (Parameters.nativeExpressionContext l N rate p node)
+    (nativeExpressionContext_space m l K N rate p node)
   liftRowRead (proc.guard zeroDig (expressionEnabled_space m l K N rate p node))
     (fun x => expressionAsk p x.1.signalRead.place x.2)
     (budget_comp_linear (expressionAsk_space K p) (budget_prod
@@ -20423,11 +20448,17 @@ private theorem expressionController_saved {l N rate : ℕ} {p : RowExprProgram}
       ∃ q, (ScheduleContext.proc node).Saves (i.expressionContext l N rate p node) z q ∧
         req = expressionAsk p i.signalRead.place q := by
   change ∃ q, (if i.expressionEnabled l N rate p node then
-    (ScheduleContext.proc node).Saves (i.expressionContext l N rate p node) z q
+    (ScheduleContext.proc node).Saves (i.nativeExpressionContext l N rate p node) z q
     else False) ∧ req = expressionAsk p i.signalRead.place q at hs
   obtain ⟨q, hs, hq⟩ := hs
   split at hs
-  · exact ⟨‹_›, q, hs, hq⟩
+  · rename_i hguard
+    have hc := expressionContext_legal hguard
+    have hplace := hc.2.1
+    have houter := hc.2.2.1
+    have hlarge := le_max_left (i.expressionCap l N rate p) (i.forward.precisionCeiling rate)
+    exact ⟨hguard, q, (ScheduleContext.saves_setCap (n := node) hplace houter
+      (hplace.trans hlarge) (houter.trans hlarge)).mp hs, hq⟩
   · exact hs.elim
 
 private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : RowExprProgram)
@@ -20441,10 +20472,10 @@ private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : Ro
         node.answer i.signalRead.place 0 (fun signal t s => (digits signal t, s)) q state) :
     ((expressionController m l K N rate p node).script i).run oracle state =
       (.inr (NumCtx.dig digits ⟨node.val, i.signalRead.place, 0⟩), state) := by
-  let c := i.expressionContext l N rate p node
+  let c := i.nativeExpressionContext l N rate p node
   let proc := ScheduleContext.proc node
-  let localProc := proc.comap (Parameters.expressionContext l N rate p node)
-    (expressionContext_space m l K N rate p node)
+  let localProc := proc.comap (Parameters.nativeExpressionContext l N rate p node)
+    (nativeExpressionContext_space m l K N rate p node)
   let guard := localProc.guard zeroDig (expressionEnabled_space m l K N rate p node)
   let read (q : Route K) (s : S) :=
     let result := oracle q s
@@ -20453,8 +20484,8 @@ private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : Ro
   have hc := expressionContext_legal hguard
   have hideal : (proc.script c).run ideal state =
       (NumCtx.dig digits ⟨node.val, i.signalRead.place, 0⟩, state) :=
-    (ScheduleContext.run_proc node c hleaf hc.2.1 hc.2.2.1 _ _).trans
-      (NumCtx.run_eq_dig digits (fun _ _ => rfl) _)
+    (ScheduleContext.run_proc node c hleaf (hc.2.1.trans (le_max_left ..))
+      (Nat.zero_le _) _ _).trans (NumCtx.run_eq_dig digits (fun _ _ => rfl) _)
   have hrun := proc.runsTo_raw c ideal state
   rw [hideal] at hrun
   have hagree (z : proc.Z) (q : Option p.expr.OperandCall) (s : S) (hs : proc.Saves c z q)
@@ -20483,7 +20514,7 @@ private theorem run_expressionController {S : Type} (m l K N rate : ℕ) (p : Ro
   dsimp only [guard]
   rw [Proc.run_guard]
   simp only [hguard, ↓reduceIte, localProc, Proc.script_comap]
-  rw [← show c = i.expressionContext l N rate p node from rfl, heq]
+  rw [← show c = i.nativeExpressionContext l N rate p node from rfl, heq]
 
 /-- Enter the maximum of the clamped default and retained statistic, or the statistic itself. -/
 @[expose] def finalRankRoute (statistic : Bool) (place : ℕ) : Route K :=

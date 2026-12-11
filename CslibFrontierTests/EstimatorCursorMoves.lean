@@ -341,16 +341,22 @@ example :
       readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 = false ∧
       ({ readDefault with replayedPlace := some ⟨0, false⟩ } : Parameters 3 1).expressionEnabled
         0 1 1024 quarter quarter.root.2 = false ∧
+      (readDefault.nativeExpressionContext 0 1 4 quarter quarter.root.2).cap = 12 ∧
       (arg (some 7) 0).clampShift = (arg none 0).clampShift + 4 ∧
       ((clampController 3 1 4).script (arg none 1)).run oracle 5 = (.inr zeroDig, 5) := by
   intro task row inv arg oracle invalid badExplicit badDefault readExplicit readDefault quarter
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
-  cases h : readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 with
-  | false => rfl
-  | true =>
-    have room := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
-    have place : readDefault.signalRead.place = 7 * readDefault.row.query.slack + 12 := rfl
-    omega
+  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, ?_, rfl, rfl⟩
+  · cases h : readDefault.expressionEnabled 0 1 4 quarter quarter.root.2 with
+    | false => rfl
+    | true =>
+      have room := of_decide_eq_true (Bool.and_eq_true_iff.mp h).2
+      have place : readDefault.signalRead.place = 7 * readDefault.row.query.slack + 12 := rfl
+      omega
+  · change max (readDefault.expressionCap 0 1 4 quarter) (inv.precisionCeiling 4) = 12
+    rw [show inv.precisionCeiling 4 = 12 by rfl]
+    apply max_eq_right
+    unfold Parameters.expressionCap
+    exact (Nat.sub_le ..).trans (Nat.mul_le_mul_left 4 (dyadicSlack_groups_le 2 1))
 
 open ForwardTerminal ForwardTerminal.ContributionStack in
 -- A raw entry inherits the recovered resolver place while installing its own
