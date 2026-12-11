@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.WordCount
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.List.Rows
@@ -51,7 +52,10 @@ description `D*` against any adversarial challenger `D'`, in polynomial time.
   `Cslib.Complexity.canonicalHistreeDesc_failed_not_in_range`,
   `Cslib.Complexity.canonicalHistreeDesc_inRange_eval`: canonical description invariants.
 * `Cslib.Complexity.selectDesc_honest`: deterministic symmetric selection always picks `D*`.
-* `Cslib.Complexity.computableInPolyTime_decodeDesc`,
+* `Cslib.Complexity.computableInPolyTime_histreeDesc_wellFormed`,
+  `Cslib.Complexity.computableInPolyTime_descBitLen`,
+  `Cslib.Complexity.computableInPolyTime_decodeDesc`,
+  `Cslib.Complexity.computableInPolyTime_descStopLt`,
   `Cslib.Complexity.computableInPolyTime_ggmEval`,
   `Cslib.Complexity.computableInPolyTime_evalDesc`,
   `Cslib.Complexity.computableInPolyTime_selectDesc`: polynomial-time certificates.
@@ -517,6 +521,15 @@ theorem postOrderLt_trichotomy (p₁ p₂ : List Bool) :
 every `.failed` precedes every `.inRange`. -/
 @[expose] def descStopLt (D₁ D₂ : HistreeDesc) : Bool :=
   D₁.isFailed && (!D₂.isFailed || postOrderLt D₁.uPath D₂.uPath)
+
+/-- `descStopLt` is asymmetric: if `descStopLt D₁ D₂ = true`, then `descStopLt D₂ D₁ = false`. -/
+theorem descStopLt_asymm {D₁ D₂ : HistreeDesc} (h : descStopLt D₁ D₂ = true) :
+    descStopLt D₂ D₁ = false := by
+  unfold descStopLt at h ⊢
+  cases h1 : D₁.isFailed <;> cases h2 : D₂.isFailed <;>
+    simp only [h1, h2, Bool.not_false, Bool.not_true, Bool.false_and, Bool.true_and,
+      Bool.true_or, Bool.false_or, Bool.false_eq_true] at h ⊢
+  exact postOrderLt_asymm h
 
 /-- State for scanning left-sibling roots of a failed `HistreeDesc`. -/
 private structure EvalScanState where
@@ -2064,39 +2077,32 @@ theorem selectDesc_honest {C : List Bool → List Bool} {N d : ℕ}
           · simp only [Bool.false_eq_true, ↓reduceIte]
             exact selectDesc_inner_honest hC hf hres hw1 hw2 heq hsw hor
           · simp only [↓reduceIte]
-            have hle : descStopLt D₁ D₂ = false := by
-              unfold descStopLt at hsw ⊢
-              cases h1 : D₁.isFailed <;> cases h2 : D₂.isFailed <;>
-                simp only [h1, h2, Bool.not_false, Bool.not_true, Bool.false_and, Bool.true_and,
-                  Bool.true_or, Bool.false_or, Bool.false_eq_true] at hsw ⊢
-              exact postOrderLt_asymm hsw
-            exact selectDesc_inner_honest hC hf hres hw2 hw1 (Ne.symm heq) hle hor.symm
+            exact selectDesc_inner_honest hC hf hres hw2 hw1 (Ne.symm heq)
+              (descStopLt_asymm hsw) hor.symm
   exact ⟨hsym Dstar D' (Or.inl rfl), hsym D' Dstar (Or.inr rfl)⟩
 
 /-! ### Polynomial-time certificates for `decodeDesc`, `ggmEval`, `evalDesc`, and `selectDesc` -/
 
-@[local fun_prop]
-private theorem computableInPolyTime_wellFormed {γ : Type} {encIn : γ ↪ List Bool}
+/-- `HistreeDesc.wellFormed N d D` is computable in polynomial time (with `N, d` in unary). -/
+@[fun_prop]
+theorem computableInPolyTime_histreeDesc_wellFormed {γ : Type} {encIn : γ ↪ List Bool}
     {N d : γ → ℕ} {D : γ → HistreeDesc}
     (hN : ComputableInPolyTime N encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
     (hD : ComputableInPolyTime D encIn encHistreeDesc) :
     ComputableInPolyTime (fun a => (D a).wellFormed (N a) (d a)) encIn encBool := by
-  have hlenEq {f : γ → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
-      ComputableInPolyTime (fun a => decide ((f a).length = N a)) encIn encBool :=
-    ComputableInPolyTime.decide_eq' (encB := encUnary) (by fun_prop) hN
-  have _ := hlenEq (by fun_prop : ComputableInPolyTime (fun a => (D a).rootSeed) encIn encBits)
-  have _ := hlenEq (by fun_prop : ComputableInPolyTime (fun a => (D a).vL) encIn encBits)
-  have _ := hlenEq (by fun_prop : ComputableInPolyTime (fun a => (D a).vR) encIn encBits)
-  have _ : ComputableInPolyTime (fun a => decide ((D a).leftSeeds.length = (D a).uPath.count true))
-      encIn encBool :=
-    ComputableInPolyTime.decide_eq' (encB := encUnary) (by fun_prop) (by fun_prop)
-  have _ : ComputableInPolyTime (fun a => (D a).leftSeeds.all (fun s => decide (s.length = N a)))
-      encIn encBool :=
-    ComputableInPolyTime.allWithInput (by fun_prop)
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by fun_prop) (by fun_prop))
   unfold HistreeDesc.wellFormed
-  exact ComputableInPolyTime.ite (by fun_prop) (by polytime) (by polytime)
+  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
+
+/-- `descBitLen N d` is computable in polynomial time (with `N, d` in unary). -/
+@[fun_prop]
+theorem computableInPolyTime_descBitLen {γ : Type} {encIn : γ ↪ List Bool}
+    {N d : γ → ℕ}
+    (hN : ComputableInPolyTime N encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun a => descBitLen (N a) (d a)) encIn encUnary := by
+  unfold descBitLen
+  fun_prop
 
 /-- `decodeDesc N d w` is computable in polynomial time (with `N, d` in unary). -/
 @[fun_prop]
@@ -2152,6 +2158,16 @@ theorem computableInPolyTime_postOrderLt {γ : Type} {encIn : γ ↪ List Bool}
     (hp₂ : ComputableInPolyTime p₂ encIn encBits) :
     ComputableInPolyTime (fun a => postOrderLt (p₁ a) (p₂ a)) encIn encBool := by
   polytime [postOrderLt]
+
+/-- `descStopLt D₁ D₂` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_descStopLt {γ : Type} {encIn : γ ↪ List Bool}
+    {D₁ D₂ : γ → HistreeDesc}
+    (hD₁ : ComputableInPolyTime D₁ encIn encHistreeDesc)
+    (hD₂ : ComputableInPolyTime D₂ encIn encHistreeDesc) :
+    ComputableInPolyTime (fun a => descStopLt (D₁ a) (D₂ a)) encIn encBool := by
+  unfold descStopLt
+  fun_prop
 
 /-- `evalDesc` is computable in polynomial time when `C` is. -/
 theorem computableInPolyTime_evalDesc {γ π : Type} {encIn : γ ↪ List Bool} {encP : π ↪ List Bool}
@@ -2334,12 +2350,10 @@ theorem computableInPolyTime_selectDesc {γ π : Type} {encIn : γ ↪ List Bool
       (resolveLeaf (par a)) (D₁ a) (D₂ a)) encIn encHistreeDesc := by
   let De : γ → HistreeDesc := fun a => if descStopLt (D₂ a) (D₁ a) then D₂ a else D₁ a
   let Dl : γ → HistreeDesc := fun a => if descStopLt (D₂ a) (D₁ a) then D₁ a else D₂ a
-  have hDe : ComputableInPolyTime De encIn encHistreeDesc := by
-    dsimp only [De, descStopLt]
-    fun_prop
-  have hDl : ComputableInPolyTime Dl encIn encHistreeDesc := by
-    dsimp only [Dl, descStopLt]
-    fun_prop
+  have hDe : ComputableInPolyTime De encIn encHistreeDesc :=
+    ComputableInPolyTime.ite (by fun_prop) hD₂ hD₁
+  have hDl : ComputableInPolyTime Dl encIn encHistreeDesc :=
+    ComputableInPolyTime.ite (by fun_prop) hD₁ hD₂
   have hdiff := computableInPolyTime_findFirstDiff hpar hN hDe hDl hC
   let finalFn : γ → DescentState := fun a =>
     (descentStep (C (par a)) (N a) (d a))^[d a]

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Generic
 public import CslibFrontier.Probability.NonShannon
 public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
@@ -50,11 +51,14 @@ for secret sharing:
      `infoRate ≤ (d : ℝ) / ((2 ^ d - 1 : ℕ) : ℝ)`, yielding the concrete `AccessScheme` alphabet
      lower bound `AccessScheme.csirmaz_exists_large_share` ([Csirmaz1997]; asymptotic statement
      consulted via [CsirmazMatusPadro2024], Section 1, p. 2).
-   - `pairBit`, `pairSumVec`, `deltaAccessVec`, `boVec`, and `csirmaz_shannon_upper_bound`: every
-     nontrivial `AccessStructure (Fin n)` (`n ≥ 1`) is realized by a Shannon polymatroid `boVec 1 Γ`
-     with `shareRatio ≤ n` (`infoRate ≥ 1 / n`), showing that Shannon inequalities alone can never
-     prove a share-ratio lower bound exceeding `n` ([Csirmaz1997]; statement consulted via
-     [CsirmazMatusPadro2024], Section 1, p. 2).
+   - `csirmaz_shannon_upper_bound`: every nontrivial `AccessStructure (Fin n)` (`n ≥ 1`) is
+     realized by a Shannon polymatroid `boVec 1 Γ` with `shareRatio ≤ n` (`infoRate ≥ 1 / n`),
+     showing that Shannon inequalities alone can never prove a share-ratio lower bound exceeding `n`
+     ([Csirmaz1997]; statement consulted via [CsirmazMatusPadro2024], Section 1, p. 2).
+4. **Generic Construction 22.1 View Entropy:**
+   - `entropy_genericUniform_viewDist`: exact Shannon entropy (in bits) of an unauthorized
+     coalition `s`'s view distribution in Construction 22.1 under uniform key pads
+     `uniformOfFintype (GenericKey A G)`.
 
 ## References
 
@@ -1151,5 +1155,23 @@ theorem csirmaz_shannon_upper_bound {n : ℕ} (hn : 0 < n) {Γ : AccessStructure
   simpa using boVec_shareRatio_le hn le_rfl hnt.2
 
 end CsirmazShannonCeiling
+
+section GenericEntropy
+
+open Cslib.Probability
+
+/-- Shannon entropy (in bits) of an unauthorized coalition `s`'s view in Construction 22.1 under
+uniform key pads `uniformOfFintype (GenericKey A G)`. -/
+theorem entropy_genericUniform_viewDist {Party : Type*} [Fintype Party] [DecidableEq Party]
+    (A : AccessStructure Party) [DecidablePred A.authorized]
+    (G : Type*) [AddCommGroup G] [Fintype G] (hempty : ¬ A.authorized ∅)
+    {s : Finset Party} (hs : ¬ A.authorized s) (secret : G) :
+    entropy ((genericUniformAccessScheme A G hempty).viewDist
+        (uniformOfFintype (GenericKey A G)) s secret) =
+      ((∑ i ∈ s, (A.authorizedContaining i).card : ℕ) : ℝ) * Real.logb 2 (Fintype.card G) := by
+  rw [genericUniform_viewDist_eq A G hempty hs secret, entropy_uniform, card_genericView,
+    Nat.cast_pow, Real.logb_pow]
+
+end GenericEntropy
 
 end Cslib.Crypto.Protocols.SecretSharing

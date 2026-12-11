@@ -1823,13 +1823,22 @@ theorem CNF.lopCondensed_pc_exact_deg
   obtain ⟨_, ls, hpf, h1, hdeg, _⟩ := CNF.lopCondensed_pcr_exact_deg_and_poly_size R hn
   have hpcr : PC.RefutableInDegree ((CNF.lopCondensed n).toPCRPolys R) (n - 1) :=
     ⟨ls, hpf.mono lopNoBool_subset_toPCRPolys, h1, hdeg.le⟩
-  have hcl_len : ∀ cl ∈ CNF.lopCondensed n, cl.length ≤ n - 1 := by
+  have hlit_inj {x₁ y₁ x₂ y₂ : Fin n} (h₁ : x₁ ≠ y₁) (h₂ : x₂ ≠ y₂)
+      (heq : lopEdgeLit x₁ y₁ h₁ = lopEdgeLit x₂ y₂ h₂) : x₁ = x₂ ∧ y₁ = y₂ := by
+    unfold lopEdgeLit at heq
+    split_ifs at heq <;> simp_all
+  have hcyc_nodup {x y z : Fin n} (hxy : x ≠ y) (hyz : y ≠ z) (hzx : z ≠ x) :
+      (lopCycClause x y z hxy hyz hzx).Nodup := by
+    simp only [lopCycClause, List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false,
+      not_or, List.nodup_nil, not_false_eq_true, and_true]
+    exact ⟨⟨fun h => hxy (hlit_inj _ _ h).2, fun h => hzx.symm (hlit_inj _ _ h).2⟩,
+      fun h => hyz (hlit_inj _ _ h).2⟩
+  have hcl_nodup : ∀ cl ∈ CNF.lopCondensed n, cl.Nodup := by
     intro cl hcl
     rcases mem_lopCondensed_iff.mp hcl with ⟨i, rfl⟩ | ⟨a, b, c, hab, hbc, hcl'⟩
-    · rw [lopNominClause_length]
-    · rcases hcl' with rfl | rfl <;>
-        (simp only [lopCycClause, List.length_cons, List.length_nil]; omega)
-  simpa only [max_self] using PC.RefutableInDegree.of_pcr hcl_len hpcr
+    · exact ((List.nodup_finRange n).filter _).pmap fun _ _ _ _ h => (hlit_inj _ _ h).1
+    · rcases hcl' with rfl | rfl <;> exact hcyc_nodup _ _ _
+  exact PC.RefutableInDegree.of_pcr hcl_nodup hpcr
 
 /-- `CNF.lopCondensed n` is unsatisfiable for all `n ≥ 4` (soundness corollary). -/
 theorem CNF.not_satisfiable_lopCondensed {n : ℕ} (hn : 4 ≤ n) :

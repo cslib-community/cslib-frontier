@@ -66,9 +66,6 @@ reductions of ACOR22"):
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SecretSharing.viewDistOf_composeDesign_eq_map`: coalition views under
-  raw design postprocessing equal `DistributionDesign.projectView` pushed forward from
-  `s.biUnion assign`.
 * `Cslib.Crypto.Protocols.SecretSharing.StatisticallyPrivate.composeDesign`: statistical
   `δ`-privacy is preserved under distribution-design composition.
 * `Cslib.Crypto.Protocols.SecretSharing.no_thresholdDesign_two_two`: original generalization
@@ -159,19 +156,6 @@ theorem pullback_eq {Party Party' : Type*} [DecidableEq Party']
 
 end DistributionDesign
 
-/-- Coalition view distributions under raw design postprocessing equal
-`DistributionDesign.projectView` pushed forward from `s.biUnion assign`. -/
-theorem viewDistOf_composeDesign_eq_map
-    {Secret Key Party Party' : Type*} {Share' : Party' → Type*} [DecidableEq Party']
-    (P : PMF Key) (share' : Key → Secret → (j : Party') → Share' j)
-    (assign : Party → Finset Party') (s : Finset Party) (secret : Secret) :
-    AccessStructure.viewDistOf P
-        (fun k m (i : Party) (j : assign i) => share' k m j.val) s secret =
-      (AccessStructure.viewDistOf P share' (s.biUnion assign) secret).map
-        (DistributionDesign.projectView assign s) := by
-  simp only [AccessStructure.viewDistOf, PMF.map_comp]
-  rfl
-
 /-- Random-less composition of an `AccessScheme` along a `DistributionDesign`: each party `i`
 receives the tuple of shares of `d.assign i`, keeping the exact same `Key` type and `sources`
 class (checked for threshold designs in [Aggarwal2026], Section 5 and generalized here to arbitrary
@@ -196,12 +180,14 @@ class (checked for threshold designs in [Aggarwal2026], Section 5 and generalize
   view_indist P hP s hs secret₀ secret₁ := by
     have hnot : ¬ scheme'.access.authorized (s.biUnion d.assign) :=
       mt (d.authorized_iff s).mpr hs
-    change AccessStructure.viewDistOf P
-        (fun k secret' (i : Party) (j : d.assign i) => scheme'.share k secret' j.val) s secret₀ =
-      AccessStructure.viewDistOf P
-        (fun k secret' (i : Party) (j : d.assign i) => scheme'.share k secret' j.val) s secret₁
-    rw [viewDistOf_composeDesign_eq_map P scheme'.share d.assign s secret₀,
-      viewDistOf_composeDesign_eq_map P scheme'.share d.assign s secret₁]
+    have hmap (secret : Secret) :
+        AccessStructure.viewDistOf P
+            (fun k secret' (i : Party) (j : d.assign i) => scheme'.share k secret' j.val) s secret =
+          (scheme'.viewDist P (s.biUnion d.assign) secret).map
+            (DistributionDesign.projectView d.assign s) := by
+      simp only [AccessStructure.viewDistOf, AccessScheme.viewDist, PMF.map_comp]
+      rfl
+    rw [hmap secret₀, hmap secret₁]
     exact congrArg (PMF.map _)
       (scheme'.view_indist P hP (s.biUnion d.assign) hnot secret₀ secret₁)
 
@@ -238,8 +224,14 @@ theorem StatisticallyPrivate.composeDesign
   intro P hP s hs m₀ m₁
   have hnot : ¬ A'.authorized (s.biUnion d.assign) :=
     mt (d.authorized_iff s).mpr hs
-  rw [viewDistOf_composeDesign_eq_map P share' d.assign s m₀,
-    viewDistOf_composeDesign_eq_map P share' d.assign s m₁]
+  have hmap (m : Secret) :
+      AccessStructure.viewDistOf P
+          (fun k secret' (i : Party) (j : d.assign i) => share' k secret' j.val) s m =
+        (AccessStructure.viewDistOf P share' (s.biUnion d.assign) m).map
+          (DistributionDesign.projectView d.assign s) := by
+    simp only [AccessStructure.viewDistOf, PMF.map_comp]
+    rfl
+  rw [hmap m₀, hmap m₁]
   exact (h P hP (s.biUnion d.assign) hnot m₀ m₁).map
     (DistributionDesign.projectView d.assign s)
 

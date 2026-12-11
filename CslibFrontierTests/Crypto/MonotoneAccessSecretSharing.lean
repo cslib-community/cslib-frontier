@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Addit
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Generic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds
 
 /-!
 # Tests for Coalition Recognition and Generic Monotone Access-Structure Secret Sharing
@@ -30,7 +31,9 @@ Sections 22.5 and 22.5.1, pp. 975–977):
    - reconstruction on all three authorized coalitions and `recognizeCoalitionDist = PMF.pure true`
      on `{0, 1, 2}`;
    - uniform unauthorized views (`genericUniform_viewDist_eq`), acceptance probability `1 / 5` on
-     unauthorized `{1, 2, 3}`, and `recognizeCoalitionDist_true_eq_one_iff`.
+     unauthorized `{1, 2, 3}`, and `recognizeCoalitionDist_true_eq_one_iff`, plus exact key and
+     view cardinalities (`card_genericKey`, `card_genericView`), zero empty-view entropy, and the
+     strict key-vs-view entropy gap (`entropy_genericUniform_viewDist`) on unauthorized `{1, 2}`.
 2. **Hypothesis probes:**
    - `hempty : ¬ A.authorized ∅`: when `∅` is authorized (`AccessStructure.threshold (Fin 2) 0`),
      no scheme over `ZMod 5` is perfectly correct (`not_perfectlyCorrect_of_authorized_empty`), and
@@ -188,5 +191,50 @@ example (s : Finset (Fin 4)) :
         (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) s true = 1 ↔
       example22_1Access.authorized s :=
   example22_1Scheme.recognizeCoalitionDist_true_eq_one_iff (Set.mem_singleton _) s
+
+/-- Key cardinality (`5 ^ 7`), coalition view cardinality (`5 ^ 5`), zero empty-view entropy, and
+strict key-vs-view Shannon entropy gap on unauthorized `{1, 2}` for Construction 22.1 on
+`example22_1Access` over `ZMod 5`. -/
+example (m : ZMod 5) :
+    Fintype.card (GenericKey example22_1Access (ZMod 5)) = 5 ^ 7 ∧
+      Fintype.card ((i : ({1, 2} : Finset (Fin 4))) →
+        GenericShare example22_1Access (ZMod 5) i.val) = 5 ^ 5 ∧
+      entropy (example22_1Scheme.viewDist
+        (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) ∅ m) = 0 ∧
+      entropy (example22_1Scheme.viewDist
+        (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) {1, 2} m) =
+        5 * Real.logb 2 5 ∧
+      entropy (example22_1Scheme.viewDist
+        (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) {1, 2} m) <
+        Real.logb 2 (Fintype.card (GenericKey example22_1Access (ZMod 5))) := by
+  have hkey : Fintype.card (GenericKey example22_1Access (ZMod 5)) = 5 ^ 7 := by
+    rw [card_genericKey, ZMod.card 5]
+    decide
+  have hview : Fintype.card ((i : ({1, 2} : Finset (Fin 4))) →
+      GenericShare example22_1Access (ZMod 5) i.val) = 5 ^ 5 := by
+    rw [card_genericView, ZMod.card 5]
+    decide
+  have hzero : entropy (example22_1Scheme.viewDist
+      (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) ∅ m) = 0 := by
+    rw [entropy_genericUniform_viewDist example22_1Access (ZMod 5)
+      example22_1Access_not_authorized_empty example22_1Access_not_authorized_empty m]
+    simp
+  have hent : entropy (example22_1Scheme.viewDist
+      (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) {1, 2} m) =
+      5 * Real.logb 2 5 := by
+    rw [entropy_genericUniform_viewDist example22_1Access (ZMod 5)
+      example22_1Access_not_authorized_empty (by decide) m, ZMod.card 5]
+    have hsum : ∑ i ∈ ({1, 2} : Finset (Fin 4)), (example22_1Access.authorizedContaining i).card =
+        5 := by decide
+    rw [hsum]
+    norm_num
+  have hgap : entropy (example22_1Scheme.viewDist
+      (uniformOfFintype (GenericKey example22_1Access (ZMod 5))) {1, 2} m) <
+      Real.logb 2 (Fintype.card (GenericKey example22_1Access (ZMod 5))) := by
+    rw [hent, hkey, Nat.cast_pow, Real.logb_pow]
+    have hlog : 0 < Real.logb 2 5 := Real.logb_pos (by norm_num) (by norm_num)
+    push_cast
+    linarith
+  exact ⟨hkey, hview, hzero, hent, hgap⟩
 
 end CslibFrontierTests.Crypto.MonotoneAccessSecretSharing
