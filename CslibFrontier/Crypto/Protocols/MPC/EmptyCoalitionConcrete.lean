@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -20,10 +21,8 @@ import CslibFrontier.Tactic.UniformRelabel
 This module develops finite-resource concrete-security bounds, `CloseTo` output-correctness lifts,
 and sharp separation witnesses for the empty coalition (`∅`) of `ProtocolFamily`:
 
-1. **Concrete budgets and `Game.IndistinguishableWithin` lifts:** `SimulatorFamily.empty` uses
-   `0` coin-sampling calls under every cost function (`isCostBounded_emptySimulator`), and
-   `Environment.forgetViews` transports concrete `Game.advantage`, `CloseTo`,
-   `Game.IndistinguishableWithin`, and `ProtocolFamily.SemiHonestWithin` bounds from any coalition
+1. **Concrete `Game.IndistinguishableWithin` lifts:** `Environment.forgetViews` transports concrete
+   `Game.IndistinguishableWithin` and `ProtocolFamily.SemiHonestWithin` bounds from any coalition
    `I` to `∅` over arbitrary `{ResourceEmpty ResourceI}` and `{WithinEmpty WithinI}` without
    requiring `S.IsPPT E` or an efficiency certificate for `Environment.forgetViews`.
 2. **Output-correctness characterization:** at coalition `∅`, `Protocol.realJoint` and `idealJoint`
@@ -59,10 +58,7 @@ and sharp separation witnesses for the empty coalition (`∅`) of `ProtocolFamil
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.isCostBounded_emptySimulator`: `SimulatorFamily.empty` has `0` cost.
-* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.advantage_empty_eq_forgetViews`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.closeTo_emptyGame_of_forgetViews`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.indistinguishableWithin_empty_of_forgetViews`,
+* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.indistinguishableWithin_empty_of_forgetViews`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_forgetViews`: concrete `∅`
   transfers from `Environment.forgetViews` over arbitrary resource classes.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.realJoint_empty_eq_map_outputs`,
@@ -92,32 +88,7 @@ section ConcreteLifts
 
 variable {m : ℕ}
 
-/-- `SimulatorFamily.empty P` makes zero coin-sampling calls under every cost assignment. -/
-theorem isCostBounded_emptySimulator (P : ProtocolFamily m) (n : ℕ) (d : P.Desc)
-    (xI : (i : (∅ : Finset (Fin m))) → P.In n d i)
-    (yI : (i : (∅ : Finset (Fin m))) → P.Out n d i) (cost : ℕ → ℕ) :
-    OracleComp.IsCostBounded cost (SimulatorFamily.empty P n d xI yI) 0 :=
-  OracleComp.IsCostBounded.pure _ 0
-
 namespace ProtocolFamily
-
-/-- The real-vs-ideal distinguishing advantage against `∅` equals that of `Z.forgetViews I`
-against any coalition `I` and simulator family `S`. -/
-theorem advantage_empty_eq_forgetViews {P : ProtocolFamily m} (setup : ℕ → PMF P.Desc)
-    {I : Finset (Fin m)} (S : SimulatorFamily P I) (Z : Environment P ∅) (n : ℕ) :
-    Game.advantage (P.realGame setup ∅ Z n) (P.idealGame setup ∅ (SimulatorFamily.empty P) Z n) =
-      Game.advantage (P.realGame setup I (Z.forgetViews I) n)
-        (P.idealGame setup I S (Z.forgetViews I) n) := by
-  rw [realGame_forgetViews, idealGame_forgetViews]
-
-/-- Statistical closeness `CloseTo` at `Z.forgetViews I` against coalition `I` transfers verbatim to
-`∅` with `SimulatorFamily.empty P`. -/
-theorem closeTo_emptyGame_of_forgetViews {P : ProtocolFamily m} {setup : ℕ → PMF P.Desc}
-    {I : Finset (Fin m)} {S : SimulatorFamily P I} {Z : Environment P ∅} {n : ℕ} {δ : ℝ≥0∞}
-    (h : CloseTo (P.realGame setup I (Z.forgetViews I) n)
-      (P.idealGame setup I S (Z.forgetViews I) n) δ) :
-    CloseTo (P.realGame setup ∅ Z n) (P.idealGame setup ∅ (SimulatorFamily.empty P) Z n) δ := by
-  rwa [realGame_forgetViews, idealGame_forgetViews] at h
 
 /-- **Concrete `Game.IndistinguishableWithin` transfer from coalition `I` to `∅`:** over arbitrary
 resource predicates `WithinEmpty` and `WithinI`, whenever `WithinEmpty n r Z` implies
@@ -134,7 +105,7 @@ theorem indistinguishableWithin_empty_of_forgetViews {ResourceEmpty ResourceI : 
     Game.IndistinguishableWithin (P.realGame setup ∅)
       (P.idealGame setup ∅ (SimulatorFamily.empty P)) WithinEmpty (fun n r => εI n (mapRes n r)) :=
   fun n r Z hZ => by
-    rw [advantage_empty_eq_forgetViews setup S Z n]
+    rw [← realGame_forgetViews (I := I), ← idealGame_forgetViews (I := I)]
     exact hI n (mapRes n r) (Z.forgetViews I) (hforget n r Z hZ)
 
 /-- Concrete `SemiHonestWithin` against `∅` for any encoding `E`, induced from `I`-coalition
@@ -272,7 +243,7 @@ theorem advantage_wrongOutputFamily_empty_eq_one (setup : ℕ → PMF Unit)
     cases d
     simp [wrongOutputFamily, wrongOutputEnv, Functionality.ofDeterministic]
   rw [hreal, hideal]
-  simp [Game.advantage, Game.succProbability]
+  exact Game.advantage_pure_of_ne (by decide)
 
 /-- `2`-party protocol family over `Fin (k + 1)` that computes `![x 0, 0]` faithfully (hence is
 `0`-error secure against `∅`) while sending `x 0` in the clear to party `1`. -/
@@ -439,7 +410,7 @@ theorem advantage_leakyFixedEnv_zeroSim_eq_one {k : ℕ} (hk : 1 ≤ k) (setup :
     simp_rw [eval_idealJoint]
     simp [leakyCorrectFamily, leakyZeroSim, leakyFixedEnv, h1]
   rw [hreal, hideal]
-  simp [Game.advantage, Game.succProbability]
+  exact Game.advantage_pure_of_ne (by decide)
 
 end Separations
 
