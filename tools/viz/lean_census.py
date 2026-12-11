@@ -184,7 +184,7 @@ def extend(entries: list[dict], commit: h.Commit, summary: dict) -> list[dict]:
 
 
 def collect(H: h.History, lib_dir: Path, previous: str | None, out: Path, lake: str = "lake",
-            require_registry: bool = False):
+            require_registry: bool = False, write_census: bool = True):
     """Run the census for the head of `H`, write the report and the extended series."""
     tree = H.head()
     modules = sorted(h.module_of(p) for p in tree if h.is_library(p))
@@ -203,8 +203,9 @@ def collect(H: h.History, lib_dir: Path, previous: str | None, out: Path, lake: 
                         for book, rows in audits.load(H.repo).items()}
     entries = extend(load_previous(previous), H.commits[-1], summary)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "lean-census.json").write_text(json.dumps(
-        {"sha": H.commits[-1].sha, "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-         **report}, separators=(",", ":")))
+    if write_census:
+        (out / "lean-census.json").write_text(json.dumps(
+            {"sha": H.commits[-1].sha, "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+             **report}, separators=(",", ":")))
     (out / "lean-history.json").write_text(json.dumps({"entries": entries}, indent=1))
     return report, entries

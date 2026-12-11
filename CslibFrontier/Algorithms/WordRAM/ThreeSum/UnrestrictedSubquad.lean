@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 import CslibFrontier.Algorithms.Lean.Query.BinarySearch
+import CslibFrontier.Algorithms.WordRAM.MergeSort
 import CslibFrontier.Algorithms.WordRAM.NatLog
 import CslibFrontier.Algorithms.WordRAM.NatSqrt
 import CslibFrontier.Computability.WordRAM.Compile
@@ -24,6 +25,7 @@ import CslibFrontier.Computability.WordRAM.Subroutine
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.Fits
@@ -53,7 +55,7 @@ weights** with **no polynomial magnitude restriction** (unlike
    Following `[Chan2008]`, partitions the middle layer into slabs of size
    `d(t) = max 1 (⌊log₂(t + 2)⌋ / (3 * ⌊log₂(⌊log₂(t + 2)⌋ + 2)⌋))` (depending only on `t`,
    never on `W`), enumerates slab permutations via Fisher–Yates decoding, and executes an
-   explicit-stack dominance recursion using in-place key-indexed heapsort and bisection.
+   explicit-stack dominance recursion using key-indexed merge sort and bisection.
    Decides `Cslib.Algorithms.ExactTriangle.HasZeroTriangle` in `O(t³ (log log t)² / log t)`
    Word-RAM instructions and `O(t log t)` extra working space for arbitrary signed weights
    satisfying `z.natAbs < 2 ^ (W - 4)` at width `W ≥ 6 * ⌈log₂(t + 2)⌉`.
@@ -687,23 +689,6 @@ private theorem slabPermMatches_mono {d : ℕ} {v : ℕ → ℤ} {π : List ℕ}
       have hstep := hm j hj
       dsimp only at hstep; omega
 
-private theorem card_filter_getElem_eq_count {α : Type*} [DecidableEq α] (A : List α) (z : α) :
-    #(Finset.univ.filter fun p : Fin A.length => A[p.val] = z) = A.count z := by
-  rw [List.count_eq_length_filter]
-  have h1 : #(Finset.univ.filter fun p : Fin A.length => A[p.val] = z) =
-      ((List.finRange A.length).filter fun p => decide (A[p.val] = z)).length := by
-    rw [← List.toFinset_card_of_nodup ((List.nodup_finRange A.length).filter _)]
-    congr 1
-    ext p
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset,
-      List.mem_filter, List.mem_finRange, decide_eq_true_eq]
-  rw [h1]
-  have h2 : A = (List.finRange A.length).map fun p => A[p.val] :=
-    List.ext_getElem (by simp) fun _ _ _ => by simp
-  conv_rhs => rw [h2, List.filter_map]
-  rw [List.length_map]
-  rfl
-
 /-! ### Real Asymptotic Bounds -/
 
 private theorem log_add_four_bounds {n : ℕ} (hn : 16 ≤ n) :
@@ -1097,16 +1082,7 @@ private theorem exec_bisectLoop {r w T_probe L R : ℕ} {lo hi mid res zero one 
     have hc : ¬(Cond.lt lo hi).Holds s := by simp only [Cond.holds_lt, hsa, hsb]; exact hle
     exact ⟨s, (ExecWithin.loop_exit hc).mono (by omega), hs, hsa⟩
 
-/-! ### Exposed In-Place Key-Indexed Heapsort (`O(n log n)`, `¬ReadsWidth`, `IsRandFree`) -/
-private theorem loop_inv_state_spec {B : Basis} {r w T : ℕ} {σ : Type*}
-    (I : σ → Data r → Prop) (μ : σ → ℕ) {cond : Cond r} {body : Code B r}
-    (hbody : ∀ s x, I s x → cond.Holds x →
-      ∃ s' y, ExecWithin w body x y T ∧ I s' y ∧ μ s' < μ s)
-    {s : σ} {x : Data r} (hx : I s x) :
-    ∃ y, ExecWithin w (.loop cond body) x y (μ s * (T + 2) + 2) ∧
-      (∃ s', I s' y) ∧ ¬cond.Holds y := by
-  obtain ⟨s', y, he, hI, hc⟩ := ExecWithin.loop_invariant_state I μ hbody hx
-  exact ⟨y, he, ⟨s', hI⟩, hc⟩
+/-! ### Loop and Memory Frame Helpers -/
 private theorem loop_pot_state_spec {B : Basis} {r w : ℕ} {σ : Type*}
     (I : σ → Data r → Prop) (μ : σ → ℕ) {cond : Cond r} {body : Code B r}
     (hbody : ∀ s x, I s x → cond.Holds x →
@@ -1116,249 +1092,6 @@ private theorem loop_pot_state_spec {B : Basis} {r w : ℕ} {σ : Type*}
       (∃ s', I s' y) ∧ ¬cond.Holds y := by
   obtain ⟨s', y, he, hI, hc⟩ := ExecWithin.loop_potential_state I μ hbody hx
   exact ⟨y, he, ⟨s', hI⟩, hc⟩
-private def listSwap (L : List ℕ) (i j : ℕ) : List ℕ :=
-  (L.set i (L.getD j 0)).set j (L.getD i 0)
-private theorem listSwap_length (L : List ℕ) (i j : ℕ) : (listSwap L i j).length = L.length := by
-  simp only [listSwap, List.length_set]
-private theorem listSwap_getD {L : List ℕ} {i j k : ℕ} (hi : i < L.length) (hj : j < L.length) :
-    (listSwap L i j).getD k 0 =
-      if k = j then L.getD i 0 else if k = i then L.getD j 0 else L.getD k 0 := by
-  unfold listSwap
-  have hlen : ((L.set i (L.getD j 0)).set j (L.getD i 0)).length = L.length := by simp
-  by_cases hk : k < L.length
-  · have hk' : k < ((L.set i (L.getD j 0)).set j (L.getD i 0)).length := by omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk', Option.getD_some]
-    by_cases hkj : k = j
-    · subst hkj; simp only [↓reduceIte, List.getElem_set_self]
-    · simp only [hkj, ↓reduceIte, List.getElem_set_ne (Ne.symm hkj)]
-      by_cases hki : k = i
-      · subst hki; simp only [↓reduceIte, List.getElem_set_self]
-      · simp only [hki, ↓reduceIte, List.getElem_set_ne (Ne.symm hki),
-        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-  · have hkj : k ≠ j := by omega
-    have hki : k ≠ i := by omega
-    have hnone1 : ((L.set i (L.getD j 0)).set j (L.getD i 0))[k]? = none :=
-      List.getElem?_eq_none_iff.mpr (by omega)
-    have hnone2 : L[k]? = none := List.getElem?_eq_none_iff.mpr (by omega)
-    rw [ite_eq_right hkj, ite_eq_right hki, List.getD_eq_getElem?_getD, hnone1,
-      List.getD_eq_getElem?_getD, hnone2]
-private theorem listSwap_perm {L : List ℕ} {i j : ℕ} (hi : i < L.length) (hj : j < L.length) :
-    (listSwap L i j).Perm L := by
-  refine List.perm_iff_count.mpr fun x => ?_
-  rw [← card_filter_getElem_eq_count, ← card_filter_getElem_eq_count]
-  let fi : Fin L.length := ⟨i, hi⟩
-  let fj : Fin L.length := ⟨j, hj⟩
-  let e : Fin (listSwap L i j).length ≃ Fin L.length :=
-    (finCongr (listSwap_length L i j)).trans (Equiv.swap fi fj)
-  have hsw (p : Fin (listSwap L i j).length) :
-      (listSwap L i j)[p.val] = L[(e p).val] := by
-    have hl : (listSwap L i j)[p.val] = (listSwap L i j).getD p.val 0 := by
-      simp [List.getD_eq_getElem?_getD]
-    have hr : L[(e p).val] = L.getD (e p).val 0 := by
-      simp [List.getD_eq_getElem?_getD]
-    rw [hl, hr, listSwap_getD hi hj]
-    let p' : Fin L.length := finCongr (listSwap_length L i j) p
-    change (if p'.val = j then L.getD i 0 else if p'.val = i then L.getD j 0 else L.getD p'.val 0) =
-      L.getD (Equiv.swap fi fj p').val 0
-    by_cases h1 : p' = fj
-    · rw [h1]
-      simp [fj, fi]
-    · by_cases h2 : p' = fi
-      · rw [h2]
-        have hne : i ≠ j := fun h => h1 (h2.trans (Fin.ext h))
-        simp [fi, fj, hne]
-      · rw [Equiv.swap_apply_of_ne_of_ne h2 h1]
-        have hne1 : p'.val ≠ j := fun h => h1 (Fin.ext h)
-        have hne2 : p'.val ≠ i := fun h => h2 (Fin.ext h)
-        simp [hne1, hne2]
-  refine Finset.card_bij (fun p _ => e p)
-    (fun p hp => by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hsw] using hp)
-    (fun _ _ _ _ h => e.injective h)
-    fun q hq => ⟨e.symm q, by
-      simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hsw, e.apply_symm_apply] using hq,
-      e.apply_symm_apply q⟩
-private def IsMaxHeap (key : ℕ → ℕ) (L : List ℕ) (m : ℕ) : Prop :=
-  ∀ j, 0 < j → j < m → key (L.getD j 0) ≤ key (L.getD ((j - 1) / 2) 0)
-private theorem isMaxHeap_root {key : ℕ → ℕ} {L : List ℕ} {m : ℕ}
-    (hh : IsMaxHeap key L m) : ∀ j < m, key (L.getD j 0) ≤ key (L.getD 0 0) := by
-  intro j
-  induction j using Nat.strong_induction_on with
-  | ind j ih =>
-    intro hjm; rcases Nat.eq_zero_or_pos j with rfl | hjpos
-    · exact le_rfl
-    · exact (hh j hjpos hjm).trans (ih ((j - 1) / 2) (by omega) (by omega))
-
-/-! Register file (`Fin 14`) for exposed in-place key-indexed Heapsort (`heapSortPermCode`). -/
-namespace HeapSortReg
-private abbrev hLen : Fin 14 := 0
-private abbrev hKey : Fin 14 := 1
-private abbrev hPerm : Fin 14 := 2
-private abbrev hZero : Fin 14 := 3
-private abbrev hOne : Fin 14 := 4
-private abbrev hTwo : Fin 14 := 5
-private abbrev hI : Fin 14 := 6
-private abbrev hCur : Fin 14 := 7
-private abbrev hPar : Fin 14 := 8
-private abbrev hA : Fin 14 := 9
-private abbrev hB : Fin 14 := 10
-private abbrev hKa : Fin 14 := 11
-private abbrev hKb : Fin 14 := 12
-private abbrev hTmp : Fin 14 := 13
-
-end HeapSortReg
-
-open HeapSortReg
-private def heapSiftUpBody : Code .standard 14 := ram[
-  hPar ← hCur - hOne;
-  hPar ← hPar / hTwo;
-  hTmp ← hPerm + hCur; hA ← *hTmp; hTmp ← hKey + hA; hKa ← *hTmp;
-  hTmp ← hPerm + hPar; hB ← *hTmp; hTmp ← hKey + hB; hKb ← *hTmp;
-  if hKb < hKa then [
-    hTmp ← hPerm + hCur; *hTmp ← hB;
-    hTmp ← hPerm + hPar; *hTmp ← hA;
-    hCur ← hPar
-  ] else [ hCur ← #0 ] ]
-private def heapSiftDownSel : Code .standard 14 := ram[
-  hB ← hPar + hOne;
-  hTmp ← hPerm + hPar; hA ← *hTmp; hTmp ← hKey + hA; hKb ← *hTmp;
-  if hB < hI then [
-    hTmp ← hPerm + hB; hA ← *hTmp; hTmp ← hKey + hA; hKa ← *hTmp;
-    if hKb < hKa then [ hPar ← hB; hKb ← hKa ] else [ hPar ← hPar ]
-  ] else [ hPar ← hPar ] ]
-private def heapSiftDownTail : Code .standard 14 := ram[
-  hTmp ← hPerm + hCur; hA ← *hTmp; hTmp ← hKey + hA; hKa ← *hTmp;
-  if hKa < hKb then [
-    hTmp ← hPerm + hPar; hB ← *hTmp;
-    hTmp ← hPerm + hCur; *hTmp ← hB;
-    hTmp ← hPerm + hPar; *hTmp ← hA;
-    hCur ← hPar; hTmp ← #1
-  ] else [ hTmp ← #0 ] ]
-private def heapSiftDownBody : Code .standard 14 := ram[
-  hPar ← hCur + hCur;
-  hPar ← hPar + hOne;
-  if hPar < hI then [ ⟪heapSiftDownSel⟫; ⟪heapSiftDownTail⟫ ] else [ hTmp ← #0 ] ]
-private def heapSortPermCode : Code .standard 14 := ram[
-  hZero ← #0; hOne ← #1; hTwo ← #2;
-  hI ← #0;
-  while hI < hLen do [
-    hTmp ← hPerm + hI; *hTmp ← hI; hI ← hI + hOne ];
-  hI ← #1;
-  while hI < hLen do [
-    hCur ← hI;
-    while hZero < hCur do [ ⟪heapSiftUpBody⟫ ];
-    hI ← hI + hOne ];
-  hI ← hLen;
-  while hOne < hI do [
-    hI ← hI - hOne;
-    hTmp ← hPerm + hI; hB ← *hTmp;
-    hA ← *hPerm;
-    *hPerm ← hB;
-    *hTmp ← hA;
-    hCur ← #0; hTmp ← #1;
-    while hZero < hTmp do [ ⟪heapSiftDownBody⟫ ] ] ]
-private def SiftUpInv (key : ℕ → ℕ) (L : List ℕ) (m cur : ℕ) : Prop :=
-  (∀ j, 0 < j → j < m → j ≠ cur → key (L.getD j 0) ≤ key (L.getD ((j - 1) / 2) 0)) ∧
-  (0 < cur → ∀ c, 0 < c → c < m → (c - 1) / 2 = cur →
-    key (L.getD c 0) ≤ key (L.getD ((cur - 1) / 2) 0))
-
-private theorem siftUpInv_swap {key : ℕ → ℕ} {L : List ℕ} {m cur : ℕ}
-    (hm : m ≤ L.length) (hcur_pos : 0 < cur) (hcur_lt : cur < m)
-    (hinv : SiftUpInv key L m cur)
-    (hlt : key (L.getD ((cur - 1) / 2) 0) < key (L.getD cur 0)) :
-    SiftUpInv key (listSwap L cur ((cur - 1) / 2)) m ((cur - 1) / 2) := by
-  set par := (cur - 1) / 2 with hpar_def
-  have hcur_ne_par : cur ≠ par := by omega
-  have hget (k : ℕ) := listSwap_getD (L := L) (i := cur) (j := par) (k := k) (by omega) (by omega)
-  refine ⟨fun j hj0 hjm hjne => ?_, fun hpar0 c hc0 hcm hcpar => ?_⟩
-  · rw [hget j, hget ((j - 1) / 2)]
-    by_cases hjcur : j = cur
-    · rw [hjcur, ← hpar_def]
-      simp only [hcur_ne_par, ↓reduceIte]
-      exact le_of_lt hlt
-    · simp only [hjne, hjcur, ↓reduceIte]
-      by_cases hjp_par : (j - 1) / 2 = par
-      · simp only [hjp_par, ↓reduceIte]
-        have h1 := hinv.1 j hj0 hjm hjcur
-        rw [hjp_par] at h1
-        exact h1.trans (le_of_lt hlt)
-      · by_cases hjp_cur : (j - 1) / 2 = cur
-        · simp only [hjp_cur, hcur_ne_par, ↓reduceIte]
-          have h2 := hinv.2 hcur_pos j hj0 hjm hjp_cur
-          rwa [← hpar_def] at h2
-        · simp only [hjp_par, hjp_cur, ↓reduceIte]
-          exact hinv.1 j hj0 hjm hjcur
-  · rw [hget c, hget ((par - 1) / 2)]
-    have hgp_ne_par : (par - 1) / 2 ≠ par := by omega
-    have hgp_ne_cur : (par - 1) / 2 ≠ cur := by omega
-    have hc_ne_par : c ≠ par := by omega
-    simp only [hgp_ne_par, hgp_ne_cur, hc_ne_par, ↓reduceIte]
-    by_cases hccur : c = cur
-    · simp only [hccur, ↓reduceIte]
-      exact hinv.1 par hpar0 (by omega) (by omega)
-    · simp only [hccur, ↓reduceIte]
-      have h1 := hinv.1 c hc0 hcm hccur
-      rw [hcpar] at h1
-      exact h1.trans (hinv.1 par hpar0 (by omega) (by omega))
-
-private def SiftDownInv (key : ℕ → ℕ) (L : List ℕ) (m cur : ℕ) : Prop :=
-  (∀ j, 0 < j → j < m → (j - 1) / 2 ≠ cur → key (L.getD j 0) ≤ key (L.getD ((j - 1) / 2) 0)) ∧
-  (0 < cur → ∀ c, 0 < c → c < m → (c - 1) / 2 = cur →
-    key (L.getD c 0) ≤ key (L.getD ((cur - 1) / 2) 0))
-
-private theorem siftDownInv_swap {key : ℕ → ℕ} {L : List ℕ} {m cur best : ℕ}
-    (hm : m ≤ L.length) (hcur_lt : cur < m) (hbest_pos : 0 < best) (hbest_lt : best < m)
-    (hbest_ch : (best - 1) / 2 = cur)
-    (hbest_max : ∀ c, 0 < c → c < m → (c - 1) / 2 = cur → key (L.getD c 0) ≤ key (L.getD best 0))
-    (hlt : key (L.getD cur 0) < key (L.getD best 0))
-    (hinv : SiftDownInv key L m cur) :
-    SiftDownInv key (listSwap L cur best) m best := by
-  have hget (k : ℕ) := listSwap_getD (L := L) (i := cur) (j := best) (k := k) (by omega) (by omega)
-  have hcur_ne_best : cur ≠ best := by omega
-  refine ⟨fun j hj0 hjm hjne => ?_, fun _ c hc0 hcm hcbest => ?_⟩
-  · rw [hget j, hget ((j - 1) / 2)]
-    by_cases hjbest : j = best
-    · subst hjbest
-      simp only [hbest_ch, hcur_ne_best, ↓reduceIte]
-      exact le_of_lt hlt
-    · by_cases hjcur : j = cur
-      · have hcur0 : 0 < cur := hjcur ▸ hj0
-        rw [hjcur]
-        have hgp_ne_best : (cur - 1) / 2 ≠ best := by omega
-        have hgp_ne_cur : (cur - 1) / 2 ≠ cur := by omega
-        simp only [hcur_ne_best, hgp_ne_best, hgp_ne_cur, ↓reduceIte]
-        exact hinv.2 hcur0 best hbest_pos hbest_lt hbest_ch
-      · simp only [hjbest, hjcur, ↓reduceIte]
-        by_cases hjp_cur : (j - 1) / 2 = cur
-        · simp only [hjp_cur, hcur_ne_best, ↓reduceIte]
-          exact hbest_max j hj0 hjm hjp_cur
-        · simp only [hjne, hjp_cur, ↓reduceIte]
-          exact hinv.1 j hj0 hjm hjp_cur
-  · rw [hget c, hget ((best - 1) / 2), hbest_ch]
-    have hc_ne_best : c ≠ best := by omega
-    have hc_ne_cur : c ≠ cur := by omega
-    simp only [hc_ne_best, hc_ne_cur, hcur_ne_best, ↓reduceIte]
-    have h1 := hinv.1 c hc0 hcm (by omega)
-    rwa [hcbest] at h1
-private theorem hmem_swap_holds {pb : ℕ} {mem : ℕ → ℕ} {L : List ℕ} {i j : ℕ}
-    (hL : Block.HoldsList pb L mem) (hi : i < L.length) (hj : j < L.length) :
-    Block.HoldsList pb (listSwap L i j)
-      (Function.update (Function.update mem (pb + i) (L.getD j 0)) (pb + j) (L.getD i 0)) := by
-  intro q; have hq_len : q.val < L.length := by simpa only [listSwap_length] using q.isLt
-  change Function.update (Function.update mem (pb + i) (L.getD j 0)) (pb + j) (L.getD i 0)
-      (pb + q.val) = (listSwap L i j)[q.val]
-  have hget := listSwap_getD (k := q.val) hi hj
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem q.isLt, Option.getD_some] at hget
-  rw [hget]
-  by_cases hqj : q.val = j
-  · have h1 : pb + q.val = pb + j := by omega
-    rw [h1, Function.update_self]; simp only [hqj, ↓reduceIte]
-  · rw [Function.update_of_ne (by omega : pb + q.val ≠ pb + j)]
-    by_cases hqi : q.val = i
-    · have h1 : pb + q.val = pb + i := by omega
-      rw [h1, Function.update_self, ite_eq_right hqj, ite_eq_left hqi]
-    · rw [Function.update_of_ne (by omega : pb + q.val ≠ pb + i), hL.get q.val hq_len]
-      simp only [hqj, hqi, ↓reduceIte, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem hq_len, Option.getD_some]
 
 private theorem perm_range_getD_lt {π : List ℕ} {n : ℕ} (h : π.Perm (List.range n)) :
     π.length = n ∧ ∀ r < n, π.getD r 0 < n := by
@@ -1368,10 +1101,6 @@ private theorem perm_range_getD_lt {π : List ℕ} {n : ℕ} (h : π.Perm (List.
   rw [List.mem_range] at hm
   simpa [List.getD_eq_getElem?_getD, show r < π.length by omega] using hm
 
-private abbrev HeapRegInv (n kb pb : ℕ) (origMem : ℕ → ℕ) (s : Data 14) : Prop :=
-  s.regs hLen = n ∧ s.regs hKey = kb ∧ s.regs hPerm = pb ∧
-  s.regs hZero = 0 ∧ s.regs hOne = 1 ∧ s.regs hTwo = 2 ∧
-  Modifies (Block.mk pb n).footprint origMem s.mem
 private theorem holdsList_getD {pb k : ℕ} {L : List ℕ} {mem : ℕ → ℕ}
     (h : Block.HoldsList pb L mem) (hk : k < L.length) : mem (pb + k) = L.getD k 0 := by
   rw [h.get k hk, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
@@ -1397,678 +1126,11 @@ private theorem holdsList_append_singleton_update {base v : ℕ} {L : List ℕ} 
     simp only [heq, Function.update_self, List.getElem_append_right (le_refl L.length),
       Nat.sub_self, List.getElem_singleton]
 
-private theorem modifies_swap {pb n i j a b : ℕ} {origMem mem : ℕ → ℕ}
-    (hmod : Modifies (Block.mk pb n).footprint origMem mem) (hi : i < n) (hj : j < n) :
-    Modifies (Block.mk pb n).footprint origMem
-      (Function.update (Function.update mem (pb + i) a) (pb + j) b) :=
-  modifies_update_of_mem (modifies_update_of_mem hmod (by omega)) (by omega)
-
-private theorem exec_heapSiftDownSel {w kb pb m' cur : ℕ} {keys L' : List ℕ}
-    {origMem : ℕ → ℕ} (v0 : Data 14)
-    (hkeys : Block.HoldsList kb keys origMem)
-    (hdisj : kb + keys.length ≤ pb ∨ pb + keys.length ≤ kb)
-    (hfit : Fits w (max kb pb + 2 * keys.length + 2))
-    (hm'_le : m' ≤ keys.length) (hl_lt : cur + cur + 1 < m')
-    (hreg : HeapRegInv keys.length kb pb origMem v0)
-    (hvi : v0.regs hI = m') (hvcur : v0.regs hCur = cur)
-    (hvpar : v0.regs hPar = cur + cur + 1)
-    (hhold : Block.HoldsList pb L' v0.mem) (hperm : L'.Perm (List.range keys.length)) :
-    let keyFn : ℕ → ℕ := fun idx => keys.getD idx 0
-    let left := cur + cur + 1
-    let right := left + 1
-    let best := if right < m' ∧ keyFn (L'.getD left 0) < keyFn (L'.getD right 0)
-      then right else left
-    ∃ v₁, ExecWithin w heapSiftDownSel v0 v₁ 16 ∧
-      v₁.mem = v0.mem ∧ HeapRegInv keys.length kb pb origMem v₁ ∧
-      v₁.regs hI = m' ∧ v₁.regs hCur = cur ∧ v₁.regs hPar = best ∧
-      v₁.regs hKb = keyFn (L'.getD best 0) := by
-  obtain ⟨hvn, hvkb, hvpb, hv0, hv1, hv2, hmod⟩ := hreg
-  set n := keys.length
-  let keyFn : ℕ → ℕ := fun idx => keys.getD idx 0
-  set left := cur + cur + 1
-  set right := left + 1 with hright_def
-  obtain ⟨hL'_len, hL'_lt⟩ := perm_range_getD_lt hperm
-  have hkeys_r {idx : ℕ} (hidx : idx < n) : v0.mem (kb + idx) = keyFn idx := by
-    rw [Modifies.block_iff.mp hmod (kb + idx) (by dsimp only; omega)]
-    exact holdsList_getD hkeys hidx
-  have hmem_l : v0.mem (pb + left) = L'.getD left 0 := holdsList_getD hhold (by omega)
-  have hlt_l := hL'_lt left (by omega)
-  have hkl : v0.mem (kb + L'.getD left 0) = keyFn (L'.getD left 0) := hkeys_r hlt_l
-  by_cases hr_lt : right < m'
-  · have hmem_r : v0.mem (pb + right) = L'.getD right 0 := holdsList_getD hhold (by omega)
-    have hlt_r := hL'_lt right (by omega)
-    have hkr : v0.mem (kb + L'.getD right 0) = keyFn (L'.getD right 0) := hkeys_r hlt_r
-    by_cases hlr : keyFn (L'.getD left 0) < keyFn (L'.getD right 0)
-    · wram_exec (disch := first | assumption | fits | omega)
-        [heapSiftDownSel, hvpar, hv1, hvi, hvpb, hvkb, ← hright_def,
-          hr_lt, hlr, hmem_l, hmem_r, hkl, hkr]
-      exact ⟨rfl, ⟨by wram_simp [hvn], by wram_simp [hvkb], by wram_simp [hvpb],
-        by wram_simp [hv0], by wram_simp [hv1], by wram_simp [hv2], hmod⟩,
-        by wram_simp [hvi], by wram_simp [hvcur],
-        by wram_simp [hr_lt, hlr, right, keyFn], by wram_simp [hr_lt, hlr, right, keyFn]⟩
-    · wram_exec (disch := first | assumption | fits | omega)
-        [heapSiftDownSel, hvpar, hv1, hvi, hvpb, hvkb, ← hright_def,
-          hr_lt, hlr, hmem_l, hmem_r, hkl, hkr]
-      exact ⟨rfl, ⟨by wram_simp [hvn], by wram_simp [hvkb], by wram_simp [hvpb],
-        by wram_simp [hv0], by wram_simp [hv1], by wram_simp [hv2], hmod⟩,
-        by wram_simp [hvi], by wram_simp [hvcur],
-        by wram_simp [hr_lt, hlr, right, keyFn], by wram_simp [hr_lt, hlr, right, keyFn]⟩
-  · wram_exec (disch := first | assumption | fits | omega)
-      [heapSiftDownSel, hvpar, hv1, hvi, hvpb, hvkb, ← hright_def, hr_lt, hmem_l, hkl]
-    exact ⟨rfl, ⟨by wram_simp [hvn], by wram_simp [hvkb], by wram_simp [hvpb],
-      by wram_simp [hv0], by wram_simp [hv1], by wram_simp [hv2], hmod⟩,
-      by wram_simp [hvi], by wram_simp [hvcur],
-      by wram_simp [hr_lt, false_and, right, keyFn],
-      by wram_simp [hr_lt, false_and, right, keyFn]⟩
-
-private theorem heapRegInv_of_regs_eq {n kb pb : ℕ} {origMem : ℕ → ℕ} {s s' : Data 14}
-    (h : HeapRegInv n kb pb origMem s)
-    (hreg : ∀ r : Fin 14, r.val < 6 → s'.regs r = s.regs r)
-    (hmod : Modifies (Block.mk pb n).footprint origMem s'.mem) :
-    HeapRegInv n kb pb origMem s' :=
-  ⟨(hreg hLen (by decide)).trans h.1, (hreg hKey (by decide)).trans h.2.1,
-   (hreg hPerm (by decide)).trans h.2.2.1, (hreg hZero (by decide)).trans h.2.2.2.1,
-   (hreg hOne (by decide)).trans h.2.2.2.2.1, (hreg hTwo (by decide)).trans h.2.2.2.2.2.1, hmod⟩
-
-private theorem heapRegInv_set_ge6 {n kb pb : ℕ} {origMem : ℕ → ℕ} {s : Data 14}
-    {r : Fin 14} {v : ℕ} (h : HeapRegInv n kb pb origMem s) (hr : 6 ≤ r.val) :
-    HeapRegInv n kb pb origMem (s.set r v) :=
-  heapRegInv_of_regs_eq h (fun q hq => by
-    have hne : q ≠ r := fun e => by subst e; omega
-    simp [hne]) h.2.2.2.2.2.2
-
-private theorem exec_heapSiftDownTail {w kb pb m' cur best : ℕ} {keys L' : List ℕ}
-    {origMem : ℕ → ℕ} (v₁ : Data 14)
-    (hkeys : Block.HoldsList kb keys origMem)
-    (hdisj : kb + keys.length ≤ pb ∨ pb + keys.length ≤ kb)
-    (hfit : Fits w (max kb pb + 2 * keys.length + 2))
-    (hm'_le : m' ≤ keys.length) (hcur_lt : cur < m') (hbest_lt : best < m')
-    (hreg : HeapRegInv keys.length kb pb origMem v₁)
-    (hv1i : v₁.regs hI = m') (hv1cur : v₁.regs hCur = cur) (hv1par : v₁.regs hPar = best)
-    (hv1k : v₁.regs hKb = keys.getD (L'.getD best 0) 0)
-    (hhold' : Block.HoldsList pb L' v₁.mem) (hperm' : L'.Perm (List.range keys.length)) :
-    if keys.getD (L'.getD cur 0) 0 < keys.getD (L'.getD best 0) 0 then
-      ∃ y, ExecWithin w heapSiftDownTail v₁ y 15 ∧
-        HeapRegInv keys.length kb pb origMem y ∧ y.regs hI = m' ∧ y.regs hCur = best ∧
-        y.regs hTmp = 1 ∧ Block.HoldsList pb (listSwap L' cur best) y.mem
-    else
-      ∃ y, ExecWithin w heapSiftDownTail v₁ y 15 ∧
-        HeapRegInv keys.length kb pb origMem y ∧ y.regs hI = m' ∧ y.regs hCur = cur ∧
-        y.regs hTmp = 0 ∧ y.mem = v₁.mem := by
-  set n := keys.length
-  have hmod' := hreg.2.2.2.2.2.2
-  obtain ⟨hL'_len, hL'_lt⟩ := perm_range_getD_lt hperm'
-  have hmem_c : v₁.mem (pb + cur) = L'.getD cur 0 := holdsList_getD hhold' (by omega)
-  have hmem_b : v₁.mem (pb + best) = L'.getD best 0 := holdsList_getD hhold' (by omega)
-  have hlt_c := hL'_lt cur (by omega)
-  have hkc : v₁.mem (kb + L'.getD cur 0) = keys.getD (L'.getD cur 0) 0 := by
-    rw [Modifies.block_iff.mp hmod' (kb + L'.getD cur 0) (by dsimp only; omega)]
-    exact holdsList_getD hkeys hlt_c
-  split_ifs with hcb
-  · wram_exec (disch := first | assumption | fits | omega)
-      [heapSiftDownTail, hreg.2.2.1, hreg.2.1, hv1cur, hv1par, hv1k, hmem_c, hmem_b, hkc, hcb]
-    exact ⟨heapRegInv_of_regs_eq hreg (fun r hr => by update_simp [hTmp, hCur, hB, hKa, hA])
-        (by
-          wram_simp [Data.write_mem]
-          exact modifies_swap hmod' (by dsimp only [n] at *; omega)
-            (by dsimp only [n] at *; omega)),
-      by wram_simp [hv1i], by wram_simp, by wram_simp,
-      by
-        wram_simp [Data.write_mem]
-        exact hmem_swap_holds hhold' (by dsimp only [n] at *; omega)
-          (by dsimp only [n] at *; omega)⟩
-  · wram_exec (disch := first | assumption | fits | omega)
-      [heapSiftDownTail, hreg.2.2.1, hreg.2.1, hv1cur, hv1par, hv1k, hmem_c, hkc, hcb]
-    exact ⟨heapRegInv_of_regs_eq hreg (fun r hr => by update_simp [hTmp, hKa, hA])
-        (by simp only [Data.set_mem]; exact hmod'),
-      by wram_simp [hv1i], by wram_simp [hv1cur], by wram_simp, rfl⟩
-
-private theorem exec_heapSiftDownBody {w kb pb m' cur : ℕ} {keys L' Ls : List ℕ}
-    {origMem : ℕ → ℕ} (v : Data 14)
-    (hkeys : Block.HoldsList kb keys origMem)
-    (hdisj : kb + keys.length ≤ pb ∨ pb + keys.length ≤ kb)
-    (hfit : Fits w (max kb pb + 2 * keys.length + 2))
-    (hm'_le : m' ≤ keys.length) (hcur_lt : cur < m')
-    (hreg : HeapRegInv keys.length kb pb origMem v)
-    (hvi : v.regs hI = m') (hvcur : v.regs hCur = cur)
-    (hhold' : Block.HoldsList pb L' v.mem) (hperm' : L'.Perm (List.range keys.length))
-    (hsd : SiftDownInv (fun q => keys.getD q 0) L' m' cur)
-    (htail : ∀ j, m' ≤ j → j < keys.length → L'.getD j 0 = Ls.getD j 0) :
-    ∃ (L'' : List ℕ) (cur' act' : ℕ) (y : Data 14),
-      ExecWithin w heapSiftDownBody v y 36 ∧
-      HeapRegInv keys.length kb pb origMem y ∧ y.regs hI = m' ∧
-      y.regs hCur = cur' ∧ y.regs hTmp = act' ∧ cur' < m' ∧ act' ≤ 1 ∧
-      Block.HoldsList pb L'' y.mem ∧ L''.Perm (List.range keys.length) ∧
-      SiftDownInv (fun q => keys.getD q 0) L'' m' cur' ∧
-      (act' = 0 → IsMaxHeap (fun q => keys.getD q 0) L'' m') ∧
-      (∀ j, m' ≤ j → j < keys.length → L''.getD j 0 = Ls.getD j 0) ∧
-      (if act' = 0 then 0 else Nat.log 2 m' + 1 - Nat.log 2 (cur' + 1)) <
-        Nat.log 2 m' + 1 - Nat.log 2 (cur + 1) := by
-  have ⟨_, _, _, _, hv1, _, _⟩ := hreg
-  let keyFn : ℕ → ℕ := fun idx => keys.getD idx 0
-  have hL'_len : L'.length = keys.length := hperm'.length_eq.trans List.length_range
-  have hlog_pos : 0 < Nat.log 2 m' + 1 - Nat.log 2 (cur + 1) := by
-    have := Nat.log_mono_right (b := 2) (by omega : cur + 1 ≤ m')
-    omega
-  by_cases hl_lt : cur + cur + 1 < m'
-  · set left := cur + cur + 1 with hleft_def
-    set right := left + 1
-    set best := if right < m' ∧ keyFn (L'.getD left 0) < keyFn (L'.getD right 0)
-      then right else left
-    obtain ⟨hbest_pos, hbest_lt, hbest_ch⟩ : 0 < best ∧ best < m' ∧ (best - 1) / 2 = cur := by
-      dsimp only [best]
-      split_ifs <;> omega
-    have hbest_max : ∀ c, 0 < c → c < m' → (c - 1) / 2 = cur →
-        keyFn (L'.getD c 0) ≤ keyFn (L'.getD best 0) := fun c hc0 hcm hc => by
-      dsimp only [best]
-      rcases (by omega : c = left ∨ c = right) with rfl | rfl
-      · split_ifs <;> omega
-      · split_ifs with h
-        · exact le_rfl
-        · exact Nat.le_of_not_lt (not_and.mp h hcm)
-    have hlog_dec : Nat.log 2 m' + 1 - Nat.log 2 (best + 1) <
-        Nat.log 2 m' + 1 - Nat.log 2 (cur + 1) := by
-      have h2 := (Nat.log_mul_base (b := 2) (by decide) (by omega : cur + 1 ≠ 0)).symm
-      have h3 := Nat.log_mono_right (b := 2) (by omega : (cur + 1) * 2 ≤ best + 1)
-      have h4 := Nat.log_mono_right (b := 2) (by omega : best + 1 ≤ m')
-      omega
-    set v0 := (v.set hPar (cur + cur)).set hPar left
-    obtain ⟨v₁, hsel_ex, hv1m, hv1reg, hv1i, hv1cur, hv1par, hv1k⟩ :=
-      exec_heapSiftDownSel v0 hkeys hdisj hfit hm'_le hl_lt
-        (heapRegInv_set_ge6 (heapRegInv_set_ge6 hreg (by decide)) (by decide))
-        (by wram_simp [v0, hvi]) (by wram_simp [v0, hvcur]) (by wram_simp [v0, hleft_def])
-        hhold' hperm'
-    have hmk {y : Data 14} (hy_ex : ExecWithin w heapSiftDownTail v₁ y 15) :
-        ExecWithin w heapSiftDownBody v y 36 := by
-      have h12 : ExecWithin w (ram[ hPar ← hCur + hCur; hPar ← hPar + hOne ]) v v0 2 := by
-        wram_exec (disch := first | assumption | fits | omega) [hvcur, hv1, ← hleft_def]
-      have hcond : (Cond.lt hPar hI).Holds v0 := by wram_simp [Cond.holds_lt, v0, hvi, hl_lt]
-      exact (execWithin_append h12 ((ExecWithin.branch_pos (neg := .op (.const hTmp 0)) hcond
-        (hsel_ex.seq hy_ex)).mono (by omega : 16 + 15 + 1 ≤ 34))).mono (by omega)
-    have htail_res := exec_heapSiftDownTail v₁ hkeys hdisj hfit hm'_le hcur_lt hbest_lt hv1reg
-      hv1i hv1cur hv1par hv1k (hv1m.symm ▸ hhold') hperm'
-    by_cases hcb : keyFn (L'.getD cur 0) < keyFn (L'.getD best 0)
-    · rw [ite_eq_left (by exact hcb)] at htail_res
-      obtain ⟨y, hy_ex, hy_reg, hy_i, hy_cur, hy_tmp, hy_hold⟩ := htail_res
-      exact ⟨listSwap L' cur best, best, 1, y, hmk hy_ex, hy_reg, hy_i, hy_cur, hy_tmp, hbest_lt,
-        le_rfl, hy_hold, (listSwap_perm (by omega) (by omega)).trans hperm',
-        siftDownInv_swap (by omega) hcur_lt hbest_pos hbest_lt hbest_ch hbest_max hcb hsd,
-        fun h => by omega, fun j hj1 hj2 => by
-          rw [listSwap_getD (by omega) (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-          exact htail j hj1 hj2, by simpa using hlog_dec⟩
-    · rw [ite_eq_right (by exact hcb)] at htail_res
-      obtain ⟨y, hy_ex, hy_reg, hy_i, hy_cur, hy_tmp, hy_m⟩ := htail_res
-      exact ⟨L', cur, 0, y, hmk hy_ex, hy_reg, hy_i, hy_cur, hy_tmp, hcur_lt, Nat.zero_le 1,
-        (hy_m.trans hv1m).symm ▸ hhold', hperm', hsd, fun _ j hj0 hjm => by
-          by_cases hjc : (j - 1) / 2 = cur
-          · exact hjc.symm ▸ (hbest_max j hj0 hjm hjc).trans (Nat.le_of_not_lt hcb)
-          · exact hsd.1 j hj0 hjm hjc, htail, by simp [hlog_pos]⟩
-  · refine ⟨L', cur, 0, ?_⟩
-    wram_exec (disch := first | assumption | fits | omega)
-      [heapSiftDownBody, hvcur, hv1, hvi, hl_lt]
-    exact ⟨heapRegInv_set_ge6 (heapRegInv_set_ge6 (heapRegInv_set_ge6 hreg (by decide))
-        (by decide)) (by decide),
-      by wram_simp [hvi], by wram_simp [hvcur], by wram_simp, hcur_lt, Nat.zero_le 1, hhold',
-      hperm', hsd, fun _ j hj0 hjm => hsd.1 j hj0 hjm fun h => by
-        have hdiv := Nat.div_add_mod (j - 1) 2
-        omega, htail, by simp [hlog_pos]⟩
-
-private theorem exec_heapSiftUpBody {w kb pb i cur : ℕ} {keys L' : List ℕ}
-    {origMem : ℕ → ℕ} (u : Data 14)
-    (hkeys : Block.HoldsList kb keys origMem)
-    (hdisj : kb + keys.length ≤ pb ∨ pb + keys.length ≤ kb)
-    (hfit : Fits w (max kb pb + 2 * keys.length + 2))
-    (hi_lt : i < keys.length) (hcur_pos : 0 < cur) (hcur_le : cur ≤ i)
-    (hun : u.regs hLen = keys.length) (hukb : u.regs hKey = kb) (hupb : u.regs hPerm = pb)
-    (hu0 : u.regs hZero = 0) (hu1 : u.regs hOne = 1) (hu2 : u.regs hTwo = 2)
-    (hui : u.regs hI = i) (hcur_eq : u.regs hCur = cur)
-    (hmod' : Modifies (Block.mk pb keys.length).footprint origMem u.mem)
-    (hhold' : Block.HoldsList pb L' u.mem) (hperm' : L'.Perm (List.range keys.length))
-    (hsu : SiftUpInv (fun idx => keys.getD idx 0) L' (i + 1) cur) :
-    ∃ (p' : List ℕ × ℕ) (y : Data 14), ExecWithin w heapSiftUpBody u y 18 ∧
-      y.regs hLen = keys.length ∧ y.regs hKey = kb ∧ y.regs hPerm = pb ∧
-      y.regs hZero = 0 ∧ y.regs hOne = 1 ∧ y.regs hTwo = 2 ∧ y.regs hI = i ∧
-      y.regs hCur = p'.2 ∧ p'.2 ≤ i ∧
-      Modifies (Block.mk pb keys.length).footprint origMem y.mem ∧
-      Block.HoldsList pb p'.1 y.mem ∧ p'.1.Perm (List.range keys.length) ∧
-      SiftUpInv (fun idx => keys.getD idx 0) p'.1 (i + 1) p'.2 ∧
-      Nat.log 2 (p'.2 + 1) < Nat.log 2 (cur + 1) := by
-  set n := keys.length
-  let keyFn : ℕ → ℕ := fun idx => keys.getD idx 0
-  obtain ⟨hL'_len, hL'_lt⟩ := perm_range_getD_lt hperm'
-  set par := (cur - 1) / 2 with hpar_def
-  have hmem_cur : u.mem (pb + cur) = L'.getD cur 0 := holdsList_getD hhold' (by omega)
-  have hmem_par : u.mem (pb + par) = L'.getD par 0 := holdsList_getD hhold' (by omega)
-  have hkeys_r {idx : ℕ} (hidx : idx < n) : u.mem (kb + idx) = keyFn idx := by
-    rw [Modifies.block_iff.mp hmod' (kb + idx) (by dsimp only; omega)]
-    exact holdsList_getD hkeys hidx
-  have hlt_c := hL'_lt cur (by omega)
-  have hlt_p := hL'_lt par (by omega)
-  have hka : u.mem (kb + L'.getD cur 0) = keyFn (L'.getD cur 0) := hkeys_r hlt_c
-  have hkb' : u.mem (kb + L'.getD par 0) = keyFn (L'.getD par 0) := hkeys_r hlt_p
-  have hlog_dec : Nat.log 2 (par + 1) < Nat.log 2 (cur + 1) := by
-    have h2 : Nat.log 2 (par + 1) + 1 = Nat.log 2 ((par + 1) * 2) :=
-      (Nat.log_mul_base (by decide) (by omega)).symm
-    have h3 : Nat.log 2 ((par + 1) * 2) ≤ Nat.log 2 (cur + 1) := Nat.log_mono_right (by omega)
-    omega
-  by_cases hcmp : keyFn (L'.getD par 0) < keyFn (L'.getD cur 0)
-  · refine ⟨(listSwap L' cur par, par), ?_⟩
-    wram_exec (disch := first | assumption | fits | omega)
-      [heapSiftUpBody, hcur_eq, hu1, hu2, hupb, hukb, ← hpar_def, hmem_cur, hmem_par, hka, hkb',
-        hcmp]
-    exact ⟨by wram_simp [hun], by wram_simp [hukb], by wram_simp [hupb],
-      by wram_simp [hu0], by wram_simp [hu1], by wram_simp [hu2], by wram_simp [hui],
-      by wram_simp, by dsimp only; omega,
-      by wram_simp [Data.write_mem]; exact modifies_swap hmod' (by omega) (by omega),
-      by wram_simp [Data.write_mem]; exact hmem_swap_holds hhold' (by omega) (by omega),
-      (listSwap_perm (by omega) (by omega)).trans hperm',
-      siftUpInv_swap (by omega) hcur_pos (by omega) hsu hcmp, hlog_dec⟩
-  · refine ⟨(L', 0), ?_⟩
-    wram_exec (disch := first | assumption | fits | omega)
-      [heapSiftUpBody, hcur_eq, hu1, hu2, hupb, hukb, ← hpar_def, hmem_cur, hmem_par, hka, hkb',
-        hcmp]
-    have hheap_full : IsMaxHeap keyFn L' (i + 1) := fun j hj0 hjm => by
-      by_cases hjc : j = cur
-      · subst hjc
-        rw [← hpar_def]
-        omega
-      · exact hsu.1 j hj0 hjm hjc
-    have hlog0 : Nat.log 2 (0 + 1) < Nat.log 2 (cur + 1) := by
-      simp only [Nat.zero_add, Nat.log_one_right]
-      exact Nat.log_pos Nat.one_lt_two (by omega)
-    exact ⟨by wram_simp [hun], by wram_simp [hukb], by wram_simp [hupb],
-      by wram_simp [hu0], by wram_simp [hu1], by wram_simp [hu2], by wram_simp [hui],
-      by wram_simp, Nat.zero_le i, by wram_simp [hmod'], by wram_simp [hhold'], hperm',
-      ⟨fun j hj0 hjm _ => hheap_full j hj0 hjm, fun h => by omega⟩, hlog0⟩
-
-private theorem exec_heapBuildLoop {w kb pb : ℕ} {keys : List ℕ} {origMem : ℕ → ℕ} (y₁ : Data 14)
-    (hn_pos : 1 ≤ keys.length) (hkeys : Block.HoldsList kb keys origMem)
-    (hdisj : kb + keys.length ≤ pb ∨ pb + keys.length ≤ kb)
-    (hfit : Fits w (max kb pb + 2 * keys.length + 2))
-    (hy1n : y₁.regs hLen = keys.length) (hy1kb : y₁.regs hKey = kb) (hy1pb : y₁.regs hPerm = pb)
-    (hy10 : y₁.regs hZero = 0) (hy11 : y₁.regs hOne = 1) (hy12 : y₁.regs hTwo = 2)
-    (hy1i : y₁.regs hI = 1)
-    (hmod1 : Modifies (Block.mk pb keys.length).footprint origMem y₁.mem)
-    (hpre1 : ∀ j < keys.length, y₁.mem (pb + j) = j) :
-    let keyFn : ℕ → ℕ := fun idx => keys.getD idx 0
-    ∃ y₂ : Data 14, ExecWithin w
-        (.loop (.lt hI hLen)
-          (ram[ hCur ← hI; while hZero < hCur do [ ⟪heapSiftUpBody⟫ ]; hI ← hI + hOne ]))
-        y₁ y₂ ((keys.length - 1) * (20 * (Nat.log 2 keys.length + 1) + 8) + 2) ∧
-      y₂.regs hLen = keys.length ∧ y₂.regs hKey = kb ∧ y₂.regs hPerm = pb ∧
-      y₂.regs hZero = 0 ∧ y₂.regs hOne = 1 ∧ y₂.regs hTwo = 2 ∧
-      Modifies (Block.mk pb keys.length).footprint origMem y₂.mem ∧
-      ∃ L : List ℕ, Block.HoldsList pb L y₂.mem ∧ L.Perm (List.range keys.length) ∧
-        IsMaxHeap keyFn L keys.length := by
-  dsimp only
-  set n := keys.length
-  let keyFn : ℕ → ℕ := fun idx => keys.getD idx 0
-  let P2 (i : ℕ) (s : Data 14) : Prop :=
-    HeapRegInv n kb pb origMem s ∧
-    ∃ L : List ℕ, Block.HoldsList pb L s.mem ∧ L.Perm (List.range n) ∧ IsMaxHeap keyFn L i
-  let T_su : ℕ := 20 * (Nat.log 2 n + 1) + 6
-  obtain ⟨y₂, hy₂, hP2, _⟩ := ExecWithin.loop_count (B := .standard) (w := w) (index := hI)
-    (limit := hLen) (N := n) (T := T_su)
-    (body := ram[ hCur ← hI; while hZero < hCur do [ ⟪heapSiftUpBody⟫ ]; hI ← hI + hOne ]) P2
-    (fun _ hs => hs.1.1) (by
-      intro s ⟨⟨hsn, hskb, hspb, hs0, hs1, hs2, hmod⟩, L, hL_hold, hL_perm, hL_heap⟩ hlt
-      set i := s.regs hI
-      let Isu (p : List ℕ × ℕ) (u : Data 14) : Prop :=
-        u.regs hLen = n ∧ u.regs hKey = kb ∧ u.regs hPerm = pb ∧
-        u.regs hZero = 0 ∧ u.regs hOne = 1 ∧ u.regs hTwo = 2 ∧ u.regs hI = i ∧
-        u.regs hCur = p.2 ∧ p.2 ≤ i ∧
-        Modifies (Block.mk pb n).footprint origMem u.mem ∧
-        Block.HoldsList pb p.1 u.mem ∧ p.1.Perm (List.range n) ∧
-        SiftUpInv keyFn p.1 (i + 1) p.2
-      refine WP.exists_execWithin ?_
-      wram_exec [hsn, hskb, hspb, hs0, hs1, hs2]
-      refine WP.of_spec (loop_inv_state_spec (T := 18) Isu (fun p => Nat.log 2 (p.2 + 1)) (by
-        rintro ⟨L', cur⟩ u ⟨hun, hukb, hupb, hu0, hu1, hu2, hui, hcur_eq, hcur_le, hmod',
-          hhold', hperm', hsu⟩ hc
-        dsimp only at hcur_eq hcur_le hhold' hperm' hsu
-        have hcur_pos : 0 < cur := by
-          simp only [Cond.holds_lt, hu0, hcur_eq] at hc
-          omega
-        obtain ⟨p', y, hy_ex, hyn, hykb, hypb, hy0, hy1, hy2, hyi, hycur, hp2_le, hymod, hyhold,
-          hyperm, hysu, hydec⟩ := exec_heapSiftUpBody u hkeys hdisj hfit hlt hcur_pos hcur_le
-          hun hukb hupb hu0 hu1 hu2 hui hcur_eq hmod' hhold' hperm' hsu
-        exact ⟨p', y, hy_ex, ⟨hyn, hykb, hypb, hy0, hy1, hy2, hyi, hycur, hp2_le, hymod, hyhold,
-          hyperm, hysu⟩, hydec⟩)
-        (s := (L, i)) ⟨by wram_simp [hsn], by wram_simp [hskb], by wram_simp [hspb],
-          by wram_simp [hs0], by wram_simp [hs1], by wram_simp [hs2], by wram_simp; rfl,
-          by wram_simp; rfl, le_rfl, hmod, hL_hold, hL_perm,
-          ⟨fun j hj0 hjm hjne => hL_heap j hj0 (by omega), fun _ c hc0 hcm hc => by omega⟩⟩) ?_
-      rintro u ⟨⟨⟨L', cur'⟩, hun, hukb, hupb, hu0, hu1, hu2, hui, hcur'_eq, _, hmod', hhold',
-        hperm', hsu'⟩, hstop⟩
-      have hcur0 : cur' = 0 := by
-        simp only [Cond.holds_lt, hu0, hcur'_eq] at hstop
-        omega
-      have hheap' : IsMaxHeap keyFn L' (i + 1) := fun j hj0 hjm => hsu'.1 j hj0 hjm (by omega)
-      wram_exec (disch := first | assumption | fits | omega) [hui, hu1]
-      have hlog_le : Nat.log 2 (i + 1) ≤ Nat.log 2 n := Nat.log_mono_right (by omega)
-      refine ⟨?_, ⟨⟨by wram_simp [hun], by wram_simp [hukb], by wram_simp [hupb],
-          by wram_simp [hu0], by wram_simp [hu1], by wram_simp [hu2], hmod'⟩,
-         L', hhold', hperm', hheap'⟩, by wram_simp [i]⟩
-      have := Nat.mul_le_mul_right 20 hlog_le
-      dsimp only [T_su]
-      omega)
-    (by rw [hy1i]; exact hn_pos)
-    ⟨⟨hy1n, hy1kb, hy1pb, hy10, hy11, hy12, hmod1⟩,
-     List.range n, fun j => by
-       have hj : j.val < n := by simpa using j.isLt
-       change y₁.mem (pb + j.val) = (List.range n)[j.val]
-       rw [List.getElem_range]
-       exact hpre1 j.val hj,
-     List.Perm.refl _, fun j hj0 hjm => by omega⟩
-  obtain ⟨⟨hy2n, hy2kb, hy2pb, hy20, hy21, hy22, hmod2⟩, hL2⟩ := hP2
-  rw [hy1i] at hy₂
-  exact ⟨y₂, hy₂, hy2n, hy2kb, hy2pb, hy20, hy21, hy22, hmod2, hL2⟩
-
-private theorem listSwap_zero_extract_props {keyFn : ℕ → ℕ} {L : List ℕ} {n m : ℕ}
-    (hL_perm : L.Perm (List.range n)) (hm2 : 2 ≤ m) (hmn : m ≤ n)
-    (hL_heap : IsMaxHeap keyFn L m)
-    (hL_dom : ∀ a < m, ∀ b, m ≤ b → b < n → keyFn (L.getD a 0) ≤ keyFn (L.getD b 0))
-    (hL_pw : (L.drop m).Pairwise (fun a b => keyFn a ≤ keyFn b)) :
-    let m' := m - 1
-    let Ls := listSwap L 0 m'
-    Ls.Perm (List.range n) ∧
-    (∀ a < m', ∀ b, m' ≤ b → b < n → keyFn (Ls.getD a 0) ≤ keyFn (Ls.getD b 0)) ∧
-    (Ls.drop m').Pairwise (fun a b => keyFn a ≤ keyFn b) ∧
-    SiftDownInv keyFn Ls m' 0 := by
-  set m' := m - 1
-  set Ls := listSwap L 0 m'
-  have hL_len : L.length = n := hL_perm.length_eq.trans List.length_range
-  have hLs_perm : Ls.Perm (List.range n) := (listSwap_perm (by omega) (by omega)).trans hL_perm
-  have hLs_len : Ls.length = n := hLs_perm.length_eq.trans List.length_range
-  have hg (k : ℕ) := listSwap_getD (L := L) (i := 0) (j := m') (k := k) (by omega) (by omega)
-  refine ⟨hLs_perm, fun a ha b hb1 hb2 => ?_, ?_, ?_⟩
-  · rw [hg a, hg b, ite_eq_right (by omega : a ≠ m')]
-    by_cases hbm' : b = m'
-    · subst hbm'
-      simp only [↓reduceIte]
-      by_cases ha0 : a = 0
-      · subst ha0
-        exact isMaxHeap_root hL_heap m' (by omega)
-      · rw [ite_eq_right ha0]
-        exact isMaxHeap_root hL_heap a (by omega)
-    · rw [ite_eq_right hbm', ite_eq_right (by omega : b ≠ 0)]
-      by_cases ha0 : a = 0
-      · subst ha0
-        exact hL_dom m' (by omega) b (by omega) hb2
-      · rw [ite_eq_right ha0]
-        exact hL_dom a (by omega) b (by omega) hb2
-  · have hdrop : Ls.drop m' = L.getD 0 0 :: L.drop m := by
-      refine List.ext_getElem
-        (by rw [List.length_drop, List.length_cons, List.length_drop, hLs_len, hL_len]; omega)
-        fun q hq _ => ?_
-      simp only [List.getElem_drop]
-      cases q with
-      | zero =>
-        simp only [Nat.add_zero, List.getElem_cons_zero]
-        have h1 := hg m'
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : m' < Ls.length),
-          Option.getD_some] at h1
-        simpa [Ls] using h1
-      | succ q' =>
-        have hmq_Ls : m' + (q' + 1) < Ls.length := by
-          simp only [List.length_drop, hLs_len] at hq
-          omega
-        have h1 := hg (m' + (q' + 1))
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmq_Ls, Option.getD_some,
-          ite_eq_right (by omega), ite_eq_right (by omega), List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by omega : m' + (q' + 1) < L.length), Option.getD_some] at h1
-        rw [h1, List.getElem_cons_succ, List.getElem_drop]
-        congr 1
-        omega
-    rw [hdrop, List.pairwise_cons]
-    refine ⟨fun z hz => ?_, hL_pw⟩
-    obtain ⟨q, hq_lt, rfl⟩ := List.getElem_of_mem hz
-    simp only [List.length_drop] at hq_lt
-    rw [List.getElem_drop]
-    have h1 := hL_dom 0 (by omega) (m + q) (by omega) (by omega)
-    simpa [List.getD_eq_getElem?_getD, show m + q < L.length by omega] using h1
-  · refine ⟨fun j hj0 hjm hjne => ?_, fun h => by omega⟩
-    rw [hg j, hg ((j - 1) / 2), ite_eq_right (by omega), ite_eq_right (by omega),
-      ite_eq_right (by omega), ite_eq_right hjne]
-    exact hL_heap j hj0 (by omega)
-
-private theorem heapExtract_tail_preserve {keyFn : ℕ → ℕ} {L' Ls : List ℕ} {n m' : ℕ}
-    (hperm' : L'.Perm (List.range n)) (hLs_perm : Ls.Perm (List.range n)) (hm' : m' ≤ n)
-    (htail : ∀ j, m' ≤ j → j < n → L'.getD j 0 = Ls.getD j 0)
-    (hLs_dom : ∀ a < m', ∀ b, m' ≤ b → b < n → keyFn (Ls.getD a 0) ≤ keyFn (Ls.getD b 0)) :
-    L'.drop m' = Ls.drop m' ∧
-    (∀ a < m', ∀ b, m' ≤ b → b < n → keyFn (L'.getD a 0) ≤ keyFn (L'.getD b 0)) := by
-  have hL'_len : L'.length = n := hperm'.length_eq.trans List.length_range
-  have hLs_len : Ls.length = n := hLs_perm.length_eq.trans List.length_range
-  have hdrop_eq : L'.drop m' = Ls.drop m' := by
-    refine List.ext_getElem (by simp [hL'_len, hLs_len]) fun q hq _ => ?_
-    simp only [List.getElem_drop]
-    have hq' : m' + q < n := by
-      simp [hL'_len] at hq
-      omega
-    simpa [List.getD_eq_getElem?_getD, show m' + q < L'.length by omega,
-      show m' + q < Ls.length by omega] using htail (m' + q) (by omega) hq'
-  refine ⟨hdrop_eq, fun a ha b hb1 hb2 => ?_⟩
-  have hpref_perm : (L'.take m').Perm (Ls.take m') := by
-    have h1 : (L'.take m' ++ L'.drop m').Perm (Ls.take m' ++ Ls.drop m') := by
-      rw [List.take_append_drop, List.take_append_drop]
-      exact hperm'.trans hLs_perm.symm
-    rw [hdrop_eq] at h1
-    exact (List.perm_append_right_iff _).mp h1
-  have hmem_pref : L'[a]'(by omega) ∈ Ls.take m' :=
-    hpref_perm.subset (by
-      have : L'[a]'(by omega) = (L'.take m')[a]'(by simp [hL'_len]; omega) := by simp
-      rw [this]
-      exact List.getElem_mem _)
-  obtain ⟨a₀, ha₀_lt, ha₀_eq⟩ := List.getElem_of_mem hmem_pref
-  simp only [List.length_take, hLs_len] at ha₀_lt
-  rw [List.getElem_take] at ha₀_eq
-  rw [htail b hb1 hb2, show L'.getD a 0 = Ls.getD a₀ 0 by
-    simp [List.getD_eq_getElem?_getD, show a < L'.length by omega,
-      show a₀ < Ls.length by omega, ha₀_eq]]
-  exact hLs_dom a₀ (by omega) b hb1 hb2
-
-private theorem exec_heapExtractLoop {w kb pb : ℕ} {keys L2 : List ℕ} {origMem : ℕ → ℕ}
-    (y₂ : Data 14) (hn_pos : 1 ≤ keys.length) (hkeys : Block.HoldsList kb keys origMem)
-    (hdisj : kb + keys.length ≤ pb ∨ pb + keys.length ≤ kb)
-    (hfit : Fits w (max kb pb + 2 * keys.length + 2))
-    (hy2n : y₂.regs hLen = keys.length) (hy2kb : y₂.regs hKey = kb) (hy2pb : y₂.regs hPerm = pb)
-    (hy20 : y₂.regs hZero = 0) (hy21 : y₂.regs hOne = 1) (hy22 : y₂.regs hTwo = 2)
-    (hy2i : y₂.regs hI = keys.length)
-    (hmod2 : Modifies (Block.mk pb keys.length).footprint origMem y₂.mem)
-    (hL2_hold : Block.HoldsList pb L2 y₂.mem) (hL2_perm : L2.Perm (List.range keys.length))
-    (hL2_heap : IsMaxHeap (fun idx => keys.getD idx 0) L2 keys.length) :
-    ∃ y₃ : Data 14, ExecWithin w
-        (.loop (.lt hOne hI) (ram[
-          hI ← hI - hOne;
-          hTmp ← hPerm + hI; hB ← *hTmp;
-          hA ← *hPerm; *hPerm ← hB; *hTmp ← hA;
-          hCur ← #0; hTmp ← #1;
-          while hZero < hTmp do [ ⟪heapSiftDownBody⟫ ] ]))
-        y₂ y₃ ((keys.length - 1) * (38 * (Nat.log 2 keys.length + 1) + 18) + 2) ∧
-      ∃ perm : List ℕ,
-        Modifies (Block.mk pb keys.length).footprint origMem y₃.mem ∧
-        Block.HoldsList pb perm y₃.mem ∧
-        perm.Perm (List.range keys.length) ∧
-        perm.Pairwise (fun a b => keys.getD a 0 ≤ keys.getD b 0) ∧
-        y₃.regs hLen = keys.length ∧ y₃.regs hKey = kb ∧ y₃.regs hPerm = pb := by
-  set n := keys.length
-  let keyFn : ℕ → ℕ := fun idx => keys.getD idx 0
-  let P3 (m : ℕ) (s : Data 14) : Prop :=
-    HeapRegInv n kb pb origMem s ∧
-    ∃ L : List ℕ, Block.HoldsList pb L s.mem ∧ L.Perm (List.range n) ∧ IsMaxHeap keyFn L m ∧
-      (∀ a < m, ∀ b, m ≤ b → b < n → keyFn (L.getD a 0) ≤ keyFn (L.getD b 0)) ∧
-      (L.drop m).Pairwise (fun a b => keyFn a ≤ keyFn b)
-  obtain ⟨y₃, hy₃, ⟨m_end, ⟨⟨hy3n, hy3kb, hy3pb, _, hy31, _, hmod3⟩, L3, hL3_hold, hL3_perm, _,
-    hL3_dom, hL3_pw⟩, hy3i, hm1, hmn⟩, hstop3⟩ := loop_inv_state_spec (B := .standard) (w := w)
-    (cond := .lt hOne hI)
-    (body := ram[
-      hI ← hI - hOne; hTmp ← hPerm + hI; hB ← *hTmp; hA ← *hPerm; *hPerm ← hB; *hTmp ← hA;
-      hCur ← #0; hTmp ← #1; while hZero < hTmp do [ ⟪heapSiftDownBody⟫ ] ])
-    (T := 38 * (Nat.log 2 n + 1) + 16) (σ := ℕ)
-    (fun m u => P3 m u ∧ u.regs hI = m ∧ 1 ≤ m ∧ m ≤ n) (fun m => m - 1) (by
-      intro m u ⟨⟨hureg, L, hL_hold, hL_perm, hL_heap, hL_dom, hL_pw⟩, hui, hm1, hmn⟩ hc
-      have ⟨_, _, hupb, _, hu1, _, hmod⟩ := hureg
-      have hm2 : 2 ≤ m := by
-        simp only [Cond.holds_lt, hu1, hui] at hc
-        omega
-      set m' := m - 1 with hm'_def
-      have hL_len : L.length = n := hL_perm.length_eq.trans List.length_range
-      have hmem_0 : u.mem pb = L.getD 0 0 := Nat.add_zero pb ▸ holdsList_getD hL_hold (by omega)
-      have hmem_m' : u.mem (pb + m') = L.getD m' 0 := holdsList_getD hL_hold (by omega)
-      set Ls := listSwap L 0 m'
-      obtain ⟨hLs_perm, hLs_dom, hLs_pw, hLs_sd⟩ :=
-        listSwap_zero_extract_props hL_perm hm2 hmn hL_heap hL_dom hL_pw
-      refine ⟨m', WP.exists_execWithin ?_⟩
-      wram_exec (disch := first | assumption | fits | omega)
-        [hui, hu1, hupb, ← hm'_def, hmem_0, hmem_m']
-      let Isd (p : List ℕ × ℕ × ℕ) (v : Data 14) : Prop :=
-        HeapRegInv n kb pb origMem v ∧ v.regs hI = m' ∧ v.regs hCur = p.2.1 ∧ v.regs hTmp = p.2.2 ∧
-        p.2.1 < m' ∧ p.2.2 ≤ 1 ∧ Block.HoldsList pb p.1 v.mem ∧ p.1.Perm (List.range n) ∧
-        SiftDownInv keyFn p.1 m' p.2.1 ∧ (p.2.2 = 0 → IsMaxHeap keyFn p.1 m') ∧
-        (∀ j, m' ≤ j → j < n → p.1.getD j 0 = Ls.getD j 0)
-      refine WP.of_spec (loop_inv_state_spec (T := 36) Isd
-        (fun p => if p.2.2 = 0 then 0 else Nat.log 2 m' + 1 - Nat.log 2 (p.2.1 + 1)) (by
-          rintro ⟨L', cur, act⟩ v ⟨hreg', hvi, hvcur, hvtmp,
-            hcur_lt, hact_le, hhold', hperm', hsd, _, htail⟩ hcv
-          dsimp only at hvcur hvtmp hcur_lt hact_le hhold' hperm' hsd htail
-          have hact1 : act = 1 := by
-            simp only [Cond.holds_lt, hreg'.2.2.2.1, hvtmp] at hcv
-            omega
-          obtain ⟨L'', cur', act', y, hy_ex, hyreg, hyi, hycur, hytmp,
-            hcur'_lt, hact'1, hyhold, hyperm, hysd, hyh0, hytail, hydec⟩ :=
-            exec_heapSiftDownBody v hkeys hdisj hfit (by omega) hcur_lt hreg'
-              hvi hvcur hhold' hperm' hsd htail
-          exact ⟨(L'', cur', act'), y, hy_ex, ⟨hyreg, hyi, hycur, hytmp,
-            hcur'_lt, hact'1, hyhold, hyperm, hysd, hyh0, hytail⟩,
-            by simpa [hact1] using hydec⟩)
-        (s := (Ls, 0, 1)) ⟨heapRegInv_of_regs_eq hureg
-            (fun r hr => by update_simp [hTmp, hCur, hA, hB, hI])
-            (by wram_simp [Data.write_mem]
-                simpa only [Nat.add_zero] using modifies_swap hmod (by omega : 0 < n) (by omega)),
-          by wram_simp, by wram_simp, by wram_simp, by dsimp only; omega, le_rfl,
-          by wram_simp [Data.write_mem, hmem_m']
-             simpa only [Nat.add_zero] using hmem_swap_holds hL_hold (i := 0) (j := m')
-               (by omega) (by omega),
-          hLs_perm, hLs_sd, fun h => by dsimp only at h; omega, fun _ _ _ => rfl⟩) ?_
-      rintro v ⟨⟨⟨L', cur', act'⟩, hreg', hvi, _, hvtmp, _, _,
-        hhold', hperm', _, hheap_of_0, htail⟩, hstop⟩
-      have hact0 : act' = 0 := by simp only [Cond.holds_lt, hreg'.2.2.2.1, hvtmp] at hstop; omega
-      obtain ⟨hdrop_eq, hdom'⟩ :=
-        heapExtract_tail_preserve hperm' hLs_perm (by omega) htail hLs_dom
-      have hmul := Nat.mul_le_mul_right 38 (Nat.log_mono_right (b := 2) (by omega : m' ≤ n))
-      refine ⟨?_, ⟨⟨hreg', L', hhold', hperm', hheap_of_0 hact0, hdom', hdrop_eq ▸ hLs_pw⟩,
-        hvi, by omega, by omega⟩, by omega⟩
-      simp only [Nat.one_ne_zero, ↓reduceIte, Nat.zero_add, Nat.log_one_right, Nat.sub_zero]
-      omega)
-    (s := n) ⟨⟨⟨hy2n, hy2kb, hy2pb, hy20, hy21, hy22, hmod2⟩,
-      L2, hL2_hold, hL2_perm, hL2_heap, fun _ _ _ hb1 hb2 => by omega,
-      by rw [List.drop_eq_nil_of_le (by rw [hL2_perm.length_eq, List.length_range])]; exact .nil⟩,
-      hy2i, hn_pos, le_rfl⟩
-  have hm_eq1 : m_end = 1 := by simp only [Cond.holds_lt, hy31, hy3i] at hstop3; omega
-  subst hm_eq1
-  have hL3_len : L3.length = n := hL3_perm.length_eq.trans List.length_range
-  refine ⟨y₃, hy₃, L3, hmod3, hL3_hold, hL3_perm, ?_, hy3n, hy3kb, hy3pb⟩
-  match hL3 : L3 with
-  | [] => simp at hL3_len; omega
-  | a :: tl =>
-    rw [List.pairwise_cons]
-    refine ⟨fun z hz => ?_, by simpa [keyFn] using hL3_pw⟩
-    obtain ⟨q, hq_lt, rfl⟩ := List.getElem_of_mem hz
-    simpa [keyFn, List.getD_eq_getElem?_getD, hq_lt] using
-      hL3_dom 0 (by omega) (q + 1) (by omega) (by simp at hL3_len; omega)
-
-private theorem exec_heapSortPermCode {w kb pb : ℕ} (keys : List ℕ) (x : Data 14)
-    (hn : x.regs hLen = keys.length) (hkb : x.regs hKey = kb) (hpb : x.regs hPerm = pb)
-    (hkeys : Block.HoldsList kb keys x.mem)
-    (hdisj : kb + keys.length ≤ pb ∨ pb + keys.length ≤ kb)
-    (hfit : Fits w (max kb pb + 2 * keys.length + 2)) :
-    ∃ y : Data 14, ExecWithin w heapSortPermCode x y
-        (90 * keys.length * (Nat.log 2 keys.length + 1) + 24) ∧
-      ∃ perm : List ℕ,
-        Modifies (Block.mk pb keys.length).footprint x.mem y.mem ∧
-        Block.HoldsList pb perm y.mem ∧
-        perm.Perm (List.range keys.length) ∧
-        perm.Pairwise (fun a b => keys.getD a 0 ≤ keys.getD b 0) ∧
-        y.regs hLen = keys.length ∧ y.regs hKey = kb ∧ y.regs hPerm = pb := by
-  set n := keys.length
-  let P1 (k : ℕ) (s : Data 14) : Prop :=
-    HeapRegInv n kb pb x.mem s ∧ ∀ j < k, s.mem (pb + j) = j
-  refine WP.exists_execWithin ?_
-  unfold heapSortPermCode
-  wram_exec (disch := first | assumption | fits | omega)
-  refine WP.of_spec (ExecWithin.loop_count (index := hI) (limit := hLen) (N := n) (T := 3) P1
-    (fun _ hs => hs.1.1) (by
-      intro s ⟨⟨hsn, hskb, hspb, hs0, hs1, hs2, hmod⟩, hpre⟩ hlt
-      wram_exec (disch := first | assumption | fits | omega) [hsn, hskb, hspb, hs0, hs1, hs2]
-      refine ⟨⟨⟨by wram_simp [hsn], by wram_simp [hskb], by wram_simp [hspb],
-        by wram_simp [hs0], by wram_simp [hs1], by wram_simp [hs2], ?_⟩, ?_⟩, by wram_simp⟩
-      · wram_simp [Data.write_mem]
-        rw [Modifies.block_iff]
-        intro a ha
-        dsimp only at ha
-        rw [Function.update_of_ne (by omega)]
-        exact Modifies.block_iff.mp hmod a (by dsimp only; omega)
-      · intro j hj
-        wram_simp [Data.write_mem]
-        by_cases hjeq : j = s.regs hI
-        · subst hjeq
-          exact Function.update_self _ _ _
-        · rw [Function.update_of_ne (by omega)]
-          exact hpre j (by omega))
-    (by wram_simp; exact Nat.zero_le n)
-    ⟨⟨by wram_simp [hn], by wram_simp [hkb], by wram_simp [hpb],
-      by wram_simp, by wram_simp, by wram_simp, Modifies.refl _ _⟩,
-        fun _ hj => by wram_simp at hj⟩) ?_
-  rintro y₁ ⟨⟨⟨hy1n, hy1kb, hy1pb, hy10, hy11, hy12, hmod1⟩, hpre1⟩, _⟩
-  wram_exec (disch := first | assumption | fits | omega)
-  by_cases hn0 : n = 0
-  · refine WP.of_spec (⟨y₁.set hI 1, ExecWithin.loop_exit
-        (by wram_simp [Cond.holds_lt, hy1n, hn0]), rfl⟩ :
-        ∃ z, ExecWithin w (.loop (.lt hI hLen)
-          (ram[ hCur ← hI; while hZero < hCur do [ ⟪heapSiftUpBody⟫ ]; hI ← hI + hOne ]))
-          (y₁.set hI 1) z 2 ∧ z = y₁.set hI 1) ?_
-    rintro y₂ rfl
-    wram_exec [hy1n, hn0]
-    refine WP.of_spec (⟨(y₁.set hI 1).set hI 0, ExecWithin.loop_exit
-        (by wram_simp [Cond.holds_lt, hy11]), rfl⟩ :
-        ∃ z, ExecWithin w (.loop (.lt hOne hI) (ram[
-          hI ← hI - hOne; hTmp ← hPerm + hI; hB ← *hTmp;
-          hA ← *hPerm; *hPerm ← hB; *hTmp ← hA;
-          hCur ← #0; hTmp ← #1; while hZero < hTmp do [ ⟪heapSiftDownBody⟫ ] ]))
-          ((y₁.set hI 1).set hI 0) z 2 ∧ z = (y₁.set hI 1).set hI 0) ?_
-    rintro y₃ rfl
-    refine ⟨by wram_simp [hn0], [], hmod1,
-      fun j => Fin.elim0 (by simpa only [List.length_nil] using j),
-      by simp only [hn0, List.range_zero, List.Perm.refl], .nil,
-      by wram_simp [hn0, hy1n], by wram_simp [hy1kb], by wram_simp [hy1pb]⟩
-  · have hn_pos : 1 ≤ n := by omega
-    refine WP.of_spec (exec_heapBuildLoop (y₁.set hI 1) hn_pos hkeys hdisj hfit
-      (by wram_simp [hy1n]; rfl) (by wram_simp [hy1kb]) (by wram_simp [hy1pb])
-      (by wram_simp [hy10]) (by wram_simp [hy11]) (by wram_simp [hy12]) (by wram_simp)
-      hmod1 hpre1) ?_
-    rintro y₂ ⟨hy2n, hy2kb, hy2pb, hy20, hy21, hy22, hmod2, L2, hL2_hold, hL2_perm, hL2_heap⟩
-    wram_exec [hy2n]
-    refine WP.of_spec (exec_heapExtractLoop (y₂.set hI keys.length) hn_pos hkeys hdisj hfit
-      (by wram_simp [hy2n]) (by wram_simp [hy2kb]) (by wram_simp [hy2pb])
-      (by wram_simp [hy20]) (by wram_simp [hy21]) (by wram_simp [hy22]) (by wram_simp)
-      hmod2 hL2_hold hL2_perm hL2_heap) ?_
-    rintro y₃ ⟨perm, hmod3, hhold3, hperm3, hpw3, hy3n, hy3kb, hy3pb⟩
-    refine ⟨?_, perm, hmod3, hhold3, hperm3, hpw3, hy3n, hy3kb, hy3pb⟩
-    wram_simp
-    have h1 : (n - 1) * (20 * (Nat.log 2 n + 1) + 8) ≤ n * (20 * (Nat.log 2 n + 1) + 8) :=
-      Nat.mul_le_mul_right _ (by omega)
-    have h2 : (n - 1) * (38 * (Nat.log 2 n + 1) + 18) ≤ n * (38 * (Nat.log 2 n + 1) + 18) :=
-      Nat.mul_le_mul_right _ (by omega)
-    have hlog1 : 1 ≤ Nat.log 2 n + 1 := by omega
-    dsimp only [n] at h1 h2 hlog1 ⊢
-    nlinarith
-
 /-! ## Part 4: `[Chan2008]` Dominance Zero-Weight Triangle on the Word RAM -/
 
 /-! Register file (`Fin 44`) for the `[Chan2008]` dominance Zero-Weight Triangle engine.
 Registers `26..43` form an 18-register scratch bank completely disjoint from outer loop state
-`0..25`, so `NatLog.program.rename` and `heapSortPermCode.rename` preserve all outer
+`0..25`, so `NatLog.program.rename` and `MergeSort.mergeSortPerm.rename` preserve all outer
 registers automatically. -/
 namespace ChanDomReg
 private abbrev zT : Fin 44 := 0
@@ -2097,7 +1159,13 @@ private abbrev zMid : Fin 44 := 22
 private abbrev zI : Fin 44 := 23
 private abbrev zJ : Fin 44 := 24
 private abbrev zK : Fin 44 := 25
-private abbrev hsMap (i : Fin 14) : Fin 44 := ⟨i.val + 26, by omega⟩
+private def msMap : Fin 18 → Fin 44
+  | 0 => 26
+  | 1 => 40
+  | 2 => 41
+  | 3 => 43
+  | 17 => 42
+  | ⟨i, hi⟩ => ⟨i + 23, by omega⟩
 private abbrev logMap (i : Fin 4) : Fin 44 := ⟨i.val + 26, by omega⟩
 private abbrev zS0 : Fin 44 := 26
 private abbrev zS1 : Fin 44 := 27
@@ -2121,8 +1189,8 @@ end ChanDomReg
 open ChanDomReg
 private theorem ne_of_lt_26_le {r s : Fin 44} (hr : r.val < 26) (hs : 26 ≤ s.val) : r ≠ s :=
   fun e => by subst e; omega
-private theorem hsMap_injective : Function.Injective hsMap := by
-  intro a b h; simp only [hsMap, Fin.mk.injEq] at h; exact Fin.ext (by omega)
+private theorem msMap_injective : Function.Injective msMap := by decide
+private theorem msMap_ge_26 : ∀ j : Fin 18, 26 ≤ (msMap j).val := by decide
 private theorem logMap_injective : Function.Injective logMap := by
   intro a b h; simp only [logMap, Fin.mk.injEq] at h; exact Fin.ext (by omega)
 private def computeChanSlabSizeCode : Code .standard 44 := ram[
@@ -2955,8 +2023,9 @@ private def buildCoordKeysAndSortCode : Code .standard 44 := ram[
     if zS5 < zT then [ ⟪buildCoordKeyRedCode⟫ ] else [ ⟪buildCoordKeyBlueCode⟫ ];
     zS5 ← zS14 + zS4; *zS5 ← zS8;
     zS4 ← zS4 + zOne ];
-  zS0 ← zK; zS1 ← zS14; zS2 ← zS15;
-  ⟪heapSortPermCode.rename hsMap⟫;
+  zS0 ← zK;
+  ⟪MergeSort.mergeSortPerm.rename msMap⟫;
+  zS16 ← zT + zT; zS16 ← zS15 + zS16;
   ⟪scatterPermLoop⟫ ]
 
 private theorem regs_after_decodeShift_coordKey {u y : Data 44}
@@ -3434,84 +2503,79 @@ private theorem exec_buildCoordKeysAndSortCode {w bAB bBC bAC M work d ds t b0 c
     hdisj (l0 (by decide) hT) (l0 (by decide) hAB) (l0 (by decide) hBC) (l0 (by decide) hM)
     (l0 (by decide) h2M) (l0 (by decide) hzero) (l0 (by decide) ho) (l0 (by decide) htwo)
     (l0 (by decide) hK) hu0_14 hu0_16 hu0_1 hu0_2 hu0_3 hu0_4 hfit_val hfit_addr
-  set u₁' := ((u₁.set zS0 sz).set zS1 (chanKeyBase work d)).set zS2 (chanSortPermBase work d t)
-  have hprep_hs : ExecWithin (B := .standard) w
-      (ram[ zS0 ← zK; zS1 ← zS14; zS2 ← zS15 ]) u₁ u₁' 3 := by
-    wram_exec [(hu1_pres zK (by decide)).trans (l0 (by decide) hK),
-      (hu1_pres zS14 (by decide)).trans hu0_14, (hu1_pres zS15 (by decide)).trans hu0_15]
+  set u₁' := u₁.set zS0 sz
+  have hprep_ms : ExecWithin (B := .standard) w (ram[ zS0 ← zK ]) u₁ u₁' 1 := by
+    wram_exec [(hu1_pres zK (by decide)).trans (l0 (by decide) hK)]
   let keyList := pts.map (domCoordKey I M b0 π c)
   have hkeyList_len : keyList.length = sz := by simp [keyList, hpts_len]
-  obtain ⟨u₂, hu2_ex, ⟨perm, hu2_mod, hu2_hold, hu2_perm, hu2_pw, _, _, _⟩, hu2_frame⟩ :=
-    ExecWithin.rename_post hsMap_injective (exec_heapSortPermCode (w := w)
-      (kb := chanKeyBase work d) (pb := chanSortPermBase work d t) keyList (u₁'.comap hsMap)
-      (by wram_simp [Data.comap, Function.comp_apply, hLen, u₁', hkeyList_len, hsMap])
-      (by wram_simp [Data.comap, Function.comp_apply, hKey, u₁', hsMap])
-      (by wram_simp [Data.comap, Function.comp_apply, hPerm, u₁', hsMap]) hu1_keys
-      (Or.inl (by wram_omega))
-      (hfit_addr.of_le (by wram_omega)))
-  have hu2_r (r : Fin 44) (hr : r.val < 26 ∨ 40 ≤ r.val) : u₂.regs r = u₁.regs r := by
-    have h1 := hu2_frame r fun q heq => by
-      have := congrArg Fin.val heq
-      dsimp only [hsMap] at this
-      omega
-    have hne (s : Fin 44) (hs : 26 ≤ s.val ∧ s.val < 40) : r ≠ s := fun e => by
-      subst e
-      omega
-    simpa [u₁', hne zS0 (by decide), hne zS1 (by decide), hne zS2 (by decide)] using h1
-  have hu2_mod' : Modifies (Block.mk (chanSortPermBase work d t) sz).footprint u₁.mem u₂.mem :=
+  have hc_le : c * (2 * t) + sz ≤ d * (2 * t) := by stride_omega
+  obtain ⟨u₂, hu2_ex, ⟨perm, hu2_mod, hu2_hold, hu2_perm, _, hu2_pw, _, _, hu2_pb, hu2_bb⟩,
+      hu2_frame⟩ :=
+    ExecWithin.rename_post msMap_injective (MergeSort.mergeSortPerm_exec (w := w)
+      (kb := chanKeyBase work d) (pb := chanSortPermBase work d t)
+      (bb := chanLevelBase work d t + c * (2 * t)) keyList (u₁'.comap msMap)
+      (show u₁'.regs zS0 = keyList.length by wram_simp [u₁', hkeyList_len])
+      (show u₁'.regs zS14 = _ by wram_simp [u₁', hu1_pres zS14 (by decide), hu0_14])
+      (show u₁'.regs zS15 = _ by wram_simp [u₁', hu1_pres zS15 (by decide), hu0_15])
+      (show u₁'.regs zS17 = _ by wram_simp [u₁', hu1_pres zS17 (by decide), hu0_17])
+      hu1_keys (by wram_omega) (by wram_omega) (hfit_addr.of_le (by wram_omega)))
+  have hu2_r (r : Fin 44) (hr : r.val < 26) : u₂.regs r = u₁.regs r := by
+    simpa [u₁', ne_of_lt_26_le (s := zS0) hr (by decide)] using
+      hu2_frame r fun q heq => ne_of_lt_26_le hr (msMap_ge_26 q) heq.symm
+  let l2 {r : Fin 44} (hr : r.val < 26) {v} (hx : x.regs r = v) : u₂.regs r = v :=
+    (hu2_r r hr).trans ((hu1_pres r (.inl hr)).trans (l0 hr hx))
+  have hu2_15 : u₂.regs zS15 = chanSortPermBase work d t := hu2_pb
+  have hu2_17 : u₂.regs zS17 = chanLevelBase work d t + c * (2 * t) := hu2_bb
+  have hu2_mod' : Modifies ((Block.mk (chanSortPermBase work d t) sz).footprint ∪
+      (Block.mk (chanLevelBase work d t + c * (2 * t)) sz).footprint) u₁.mem u₂.mem :=
     hkeyList_len ▸ hu2_mod
-  have hu2_pts : Block.HoldsList (chanTmpPtsBase work d t) pts u₂.mem := fun q => by
-    have hql : q.val < sz := hpts_len ▸ q.isLt
-    change u₂.mem (chanTmpPtsBase work d t + q.val) = pts[q.val]
-    rw [Modifies.block_iff.mp hu2_mod' _ (by wram_omega),
-      Modifies.block_iff.mp hu1_mod _ (by wram_omega), hu0_m]
-    exact hpts_hold q
-  have hc_le : c * (2 * t) + sz ≤ d * (2 * t) :=
-    (Nat.add_le_add_left hsz_le _).trans
-      ((Nat.succ_mul c (2 * t)).symm ▸ Nat.mul_le_mul_right (2 * t) (by omega))
-  obtain ⟨y, hy_sc, hy_mod, hy_hold⟩ := exec_scatterPermLoop u₂ (hkeyList_len ▸ hu2_perm) hpts_len
+  set u₂' := (u₂.set zS16 (t + t)).set zS16 (chanTmpPtsBase work d t)
+  have hreload : ExecWithin (B := .standard) w
+      (ram[ zS16 ← zT + zT; zS16 ← zS15 + zS16 ]) u₂ u₂' 2 := by
+    wram_exec (disch := first | assumption | exact hfit_addr.of_le (by wram_omega))
+      [l2 (by decide) hT, hu2_15,
+       show chanSortPermBase work d t + (t + t) = chanTmpPtsBase work d t by wram_omega]
+  have hu2_pts : Block.HoldsList (chanTmpPtsBase work d t) pts u₂.mem :=
+    hpts_hold.frame fun a _ _ => by mem_frame
+  obtain ⟨y, hy_sc, hy_mod, hy_hold⟩ := exec_scatterPermLoop
+    (dstBase := chanLevelBase work d t + c * (2 * t)) u₂' (hkeyList_len ▸ hu2_perm) hpts_len
     hu2_hold hu2_pts (by wram_omega) (by wram_omega)
-    ((hu2_r zK (by decide)).trans ((hu1_pres zK (by decide)).trans (l0 (by decide) hK)))
-    ((hu2_r zOne (by decide)).trans ((hu1_pres zOne (by decide)).trans (l0 (by decide) ho)))
-    ((hu2_r zS15 (by decide)).trans ((hu1_pres zS15 (by decide)).trans hu0_15))
-    ((hu2_r zS16 (by decide)).trans ((hu1_pres zS16 (by decide)).trans hu0_16))
-    ((hu2_r zS17 (by decide)).trans ((hu1_pres zS17 (by decide)).trans hu0_17))
+    (by wram_simp [u₂', l2 (by decide) hK]) (by wram_simp [u₂', l2 (by decide) ho])
+    (by wram_simp [u₂', hu2_15]) (by wram_simp [u₂']) (by wram_simp [u₂', hu2_17])
     (hfit_addr.of_le (by wram_omega))
   have hfull : ExecWithin w buildCoordKeysAndSortCode x y
-      (90 * sz * (Nat.log 2 sz + 1) + 47 * sz + 56) :=
-    (hu0_ex.seq (hu1_ex.seq (execWithin_append hprep_hs (hu2_ex.seq hy_sc)))).mono
-      (by rw [hkeyList_len]; omega)
+      (90 * sz * (Nat.log 2 sz + 1) + 47 * sz + 56) := by
+    have h1 : 52 * sz * Nat.clog 2 sz ≤ 52 * (sz * (Nat.log 2 sz + 1)) :=
+      Nat.mul_assoc 52 sz _ ▸ Nat.mul_le_mul_left (52 * sz)
+        ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
+          (Nat.lt_pow_succ_log_self Nat.one_lt_two sz).le)
+    have h2 : sz ≤ sz * (Nat.log 2 sz + 1) := Nat.le_mul_of_pos_right sz (by omega)
+    refine (hu0_ex.seq (hu1_ex.seq (hprep_ms.seq (hu2_ex.seq
+      (execWithin_append hreload hy_sc))))).mono ?_
+    rw [hkeyList_len, Nat.mul_assoc 90 sz]
+    omega
   let sortedPts := perm.map fun idx => pts.getD idx 0
   have hrange_map : (List.range sz).map (fun idx => pts.getD idx 0) = pts :=
     List.ext_getElem (by simp [hpts_len]) fun j hj _ => by
-      have hj' : j < pts.length := by simpa [hpts_len] using hj
-      simp [List.getD_eq_getElem?_getD, hj']
+      simp [List.getD_eq_getElem?_getD, show j < pts.length by simpa [hpts_len] using hj]
   have hsorted_perm : sortedPts.Perm pts := hrange_map ▸ List.Perm.map _ (hkeyList_len ▸ hu2_perm)
   have hsorted_pw : sortedPts.Pairwise (fun p q =>
       domCoordKey I M b0 π c p ≤ domCoordKey I M b0 π c q) :=
-    List.pairwise_map.mpr (List.Pairwise.imp_of_mem (fun {a b} ha hb hle => by
-      have ha_lt : a < sz := by simpa [hkeyList_len] using hu2_perm.subset ha
-      have hb_lt : b < sz := by simpa [hkeyList_len] using hu2_perm.subset hb
-      simpa [keyList, List.getD_eq_getElem?_getD, show a < pts.length by omega,
-        show b < pts.length by omega] using hle) hu2_pw)
-  refine ⟨y, hfull, sortedPts, fun addr haddr => ?_, hy_hold, hsorted_perm, hsorted_pw,
+    List.pairwise_map.mpr (hu2_pw.imp_of_mem fun {a b} ha hb hle => by
+      have hlt {k} (hk : k ∈ perm) : k < pts.length :=
+        hpts_len.symm ▸ List.mem_range.mp (hkeyList_len ▸ hu2_perm.subset hk)
+      simpa [keyList, List.getD_eq_getElem?_getD, hlt ha, hlt hb] using hle)
+  refine ⟨y, hfull, sortedPts, by mem_frame, hy_hold, hsorted_perm, hsorted_pw,
     fun i hi => hfull.regs_eq ?_⟩
-  · simp only [Finset.mem_union, Block.mem_footprint, Block.Owns, not_or, chanKeyBase,
-      chanLevelBase] at haddr
-    exact (Modifies.block_iff.mp hy_mod addr (by wram_omega)).trans
-      ((Modifies.block_iff.mp hu2_mod' addr (by wram_omega)).trans
-        ((Modifies.block_iff.mp hu1_mod addr (by wram_omega)).trans (congrFun hu0_m addr)))
-  · have hpres_hs : (heapSortPermCode.rename hsMap).Preserves i :=
-      Code.preserves_rename_of_forall_ne heapSortPermCode hsMap i fun j heq => by
-        have := congrArg Fin.val heq
-        dsimp only [hsMap] at this
-        omega
-    simp only [buildCoordKeysAndSortCode, buildCoordKeysPreCode, buildCoordKeyRedCode,
-      buildCoordKeyBlueCode, coordKeyDiffCode, scatterPermLoop, decodeShiftCode, Code.Preserves,
-      Op.bin, Op.dest, ne_eq, Option.some.injEq, reduceCtorEq, not_false_eq_true, true_and,
-      hpres_hs, Fin.ext_iff, zS0, zS1, zS2, zS3, zS4, zS5, zS6, zS7, zS8, zS9, zS10, zS11, zS14,
-      zS15, zS16, zS17]
-    omega
+  have hpres_ms : (MergeSort.mergeSortPerm.rename msMap).Preserves i :=
+    Code.preserves_rename_of_forall_ne MergeSort.mergeSortPerm msMap i fun j heq =>
+      ne_of_lt_26_le hi (msMap_ge_26 j) heq.symm
+  simp only [buildCoordKeysAndSortCode, buildCoordKeysPreCode, buildCoordKeyRedCode,
+    buildCoordKeyBlueCode, coordKeyDiffCode, scatterPermLoop, decodeShiftCode, Code.Preserves,
+    Op.bin, Op.dest, ne_eq, Option.some.injEq, reduceCtorEq, not_false_eq_true, true_and,
+    hpres_ms, Fin.ext_iff, zS0, zS1, zS2, zS3, zS4, zS5, zS6, zS7, zS8, zS9, zS10, zS11, zS14,
+    zS15, zS16, zS17]
+  omega
 
 /-! ### Chan Dominance DFS Potential, Subroutines, and Stack-Machine Proof -/
 private def domPot : ℕ → ℕ → ℕ
@@ -5547,18 +4611,16 @@ private theorem exec_domDfsLoopCode {w bAB bBC bAC M work d b0 ds : ℕ}
   rw [hpot0] at hy_ex
   refine ⟨y, hy_ex, hinv'.ctx, hinv'.mod, hdone_eq ▸ hinv'.ans_iff,
     fun i hi hne => hy_ex.regs_eq ?_⟩
-  have hpres_hs : (heapSortPermCode.rename hsMap).Preserves i :=
-    Code.preserves_rename_of_forall_ne heapSortPermCode hsMap i fun j heq => by
-      have := congrArg Fin.val heq
-      dsimp only [hsMap] at this
-      omega
+  have hpres_ms : (MergeSort.mergeSortPerm.rename msMap).Preserves i :=
+    Code.preserves_rename_of_forall_ne MergeSort.mergeSortPerm msMap i fun j heq =>
+      ne_of_lt_26_le (by omega) (msMap_ge_26 j) heq.symm
   simp only [domDfsStepCode, domDfsPopSplitCollectCode, domDfsCondPushCode, domDfsPopCode,
     domDfsPushCode, domDfsCollectCode, domDfsFilterLoop, domDfsRecChildCode,
     buildCoordKeysAndSortCode, buildCoordKeysPreCode, buildCoordKeyRedCode, buildCoordKeyBlueCode,
     coordKeyDiffCode, scatterPermLoop, domDfsBaseCaseCode, domDfsBaseCaseInnerCode,
     baseCaseBSearchCode, baseCaseCheckCode, bisectLoop, baseCaseProbeCode, baseCaseEvalSumCode,
     decodeShiftCode, Code.Preserves, Op.bin, Op.dest, ne_eq, Option.some.injEq, reduceCtorEq,
-    not_false_eq_true, true_and, ↓reduceIte, Bool.false_eq_true, hpres_hs, Fin.ext_iff, zAns, zSp,
+    not_false_eq_true, true_and, ↓reduceIte, Bool.false_eq_true, hpres_ms, Fin.ext_iff, zAns, zSp,
     zCoord, zL, zR, zMid, zI, zJ, zK, zS0, zS1, zS2, zS3, zS4, zS5, zS6, zS7, zS8, zS9, zS10, zS11,
     zS14, zS15, zS16, zS17]
   have hne6 : i.val ≠ 6 := fun h => hne (Fin.ext h)
@@ -5869,13 +4931,33 @@ private def chanDomZeroTriangleCode : Code .standard 44 := ram[
 def chanDomZeroTriangleProgram : Program .standard 44 :=
   chanDomZeroTriangleCode.program zAns
 
+private theorem not_readsWidth_chanDomZeroTriangleSub : ¬chanDomZeroTriangleSub.ReadsWidth := by
+  simp only [chanDomZeroTriangleSub, chanDomSlabStepCode, chanDomSlabPermLoopCode,
+    chanDomSlabPermStepCode, chanDomSlabPermPrepCode, domDfsLoopCode, domDfsStepCode,
+    domDfsRecChildCode, buildCoordKeysAndSortCode, Code.ReadsWidth, Code.readsWidth_rename,
+    MergeSort.not_readsWidth_mergeSortPerm, false_or]
+  decide
+
+private theorem isRandFree_chanDomZeroTriangleSub : chanDomZeroTriangleSub.IsRandFree := by
+  simp only [chanDomZeroTriangleSub, chanDomSlabStepCode, chanDomSlabPermLoopCode,
+    chanDomSlabPermStepCode, chanDomSlabPermPrepCode, domDfsLoopCode, domDfsStepCode,
+    domDfsRecChildCode, buildCoordKeysAndSortCode, Code.IsRandFree,
+    Code.isRandFree_rename _ MergeSort.isRandFree_mergeSortPerm, and_true, true_and]
+  decide
+
 /-- `chanDomZeroTriangleProgram` never reads the physical word width `W`. -/
 theorem not_readsWidth_chanDomZeroTriangleProgram : ¬chanDomZeroTriangleProgram.ReadsWidth :=
-  Code.not_readsWidth_program (by decide) zAns
+  Code.not_readsWidth_program (by
+    simp only [chanDomZeroTriangleCode, Code.ReadsWidth, not_readsWidth_chanDomZeroTriangleSub,
+      or_false]
+    decide) zAns
 
 /-- `chanDomZeroTriangleProgram` is completely deterministic (randomness-free). -/
 theorem isRandFree_chanDomZeroTriangleProgram : chanDomZeroTriangleProgram.IsRandFree :=
-  Code.isRandFree_program.mpr (by decide)
+  Code.isRandFree_program.mpr (by
+    simp only [chanDomZeroTriangleCode, Code.IsRandFree, isRandFree_chanDomZeroTriangleSub,
+      and_true]
+    decide)
 private theorem sum_card_domFramePairs_fyDecode (I : ZeroTriangleInstance) (b0 ds : ℕ) :
     ∑ j ∈ Finset.range ds.factorial,
       (domFramePairs I b0 ds (fyDecode ds j) (List.range (2 * I.t))).card = I.t * I.t := by
@@ -7170,11 +6252,17 @@ def unrestrictedConv3SumProgram : Program .standard 52 :=
 
 /-- `unrestrictedConv3SumProgram` never reads the physical word width `W`. -/
 theorem not_readsWidth_unrestrictedConv3SumProgram : ¬unrestrictedConv3SumProgram.ReadsWidth :=
-  Code.not_readsWidth_program (by decide) cAns
+  Code.not_readsWidth_program (by
+    simp only [unrestrictedConv3SumCode, conv3SumIterCode, Code.ReadsWidth,
+      Code.readsWidth_rename, not_readsWidth_chanDomZeroTriangleSub, false_or]
+    decide) cAns
 
 /-- `unrestrictedConv3SumProgram` is completely deterministic (randomness-free). -/
 theorem isRandFree_unrestrictedConv3SumProgram : unrestrictedConv3SumProgram.IsRandFree :=
-  Code.isRandFree_program.mpr (by decide)
+  Code.isRandFree_program.mpr (by
+    simp only [unrestrictedConv3SumCode, conv3SumIterCode, Code.IsRandFree,
+      Code.isRandFree_rename _ isRandFree_chanDomZeroTriangleSub, and_true, true_and]
+    decide)
 private theorem exec_convFill2DLoop {w t dstBase Tcell : ℕ} {F : Finset ℕ}
     {cell : Code .standard 52} {RegInv : Data 52 → Prop} {valFn : Fin t → Fin t → ℕ} (x : Data 52)
     (hT : ∀ s, RegInv s → s.regs cT = t) (h1 : ∀ s, RegInv s → s.regs cOne = 1)

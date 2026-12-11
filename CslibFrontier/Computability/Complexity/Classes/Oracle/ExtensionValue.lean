@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.WordOracle
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -42,8 +42,8 @@ The reply is assembled from one bit query for each of the `size p` low-order bit
 value oracle is computable in polynomial time relative to the language
 (`Cslib.Complexity.ExtensionOracle.computableInPolyTimeWithOracle_valueOracle`), and every problem
 decided in polynomial time with whole values is in `P` relative to the language
-(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`), and likewise for `NP`
-(`Cslib.Complexity.ExtensionOracle.NPWithWordOracle_valueOracle_subset`).
+(`Cslib.Complexity.ExtensionOracle.PWithFunctionOracle_valueOracle_subset`), and likewise for `NP`
+(`Cslib.Complexity.ExtensionOracle.NPWithFunctionOracle_valueOracle_subset`).
 
 ## Main definitions
 
@@ -55,8 +55,8 @@ decided in polynomial time with whole values is in `P` relative to the language
 * `Cslib.Complexity.ExtensionOracle.valueOracle_encExtensionQuery`: the reply to a query is the
   value at its point.
 * `Cslib.Complexity.ExtensionOracle.computableInPolyTimeWithOracle_valueOracle`,
-  `Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`,
-  `Cslib.Complexity.ExtensionOracle.NPWithWordOracle_valueOracle_subset`: whole values are
+  `Cslib.Complexity.ExtensionOracle.PWithFunctionOracle_valueOracle_subset`,
+  `Cslib.Complexity.ExtensionOracle.NPWithFunctionOracle_valueOracle_subset`: whole values are
   obtained from the language in polynomial time.
 
 ## References
@@ -219,18 +219,18 @@ theorem computableInPolyTimeWithOracle_valueOracle (E : ExtensionOracle A d) (ν
 /-- **A machine receiving whole values is simulated by one querying the language**: every problem
 decided in polynomial time with the value oracle is in `P` relative to the language of the
 extension. -/
-theorem PWithWordOracle_valueOracle_subset (E : ExtensionOracle A d) (ν : FieldNaming) {α : Type}
-    (enc : α ↪ List Bool) :
-    PWithWordOracle (E.valueOracle ν) enc ⊆ PWithOracle (E.language ν) enc :=
-  PWithWordOracle_subset_PWithOracle (E.computableInPolyTimeWithOracle_valueOracle ν) enc
+theorem PWithFunctionOracle_valueOracle_subset (E : ExtensionOracle A d) (ν : FieldNaming)
+    {α : Type} (enc : α ↪ List Bool) :
+    PWithFunctionOracle (E.valueOracle ν) enc ⊆ PWithOracle (E.language ν) enc :=
+  PWithFunctionOracle_subset_PWithOracle (E.computableInPolyTimeWithOracle_valueOracle ν) enc
 
 /-- **A nondeterministic machine receiving whole values is simulated by one querying the
 language**: every problem with verifiers decided in polynomial time with the value oracle is in
 `NP` relative to the language of the extension. -/
-theorem NPWithWordOracle_valueOracle_subset (E : ExtensionOracle A d) (ν : FieldNaming) {α : Type}
-    (enc : α ↪ List Bool) :
-    NPWithWordOracle (E.valueOracle ν) enc ⊆ NPWithOracle (E.language ν) enc :=
-  NPWithWordOracle_subset_NPWithOracle (E.computableInPolyTimeWithOracle_valueOracle ν) enc
+theorem NPWithFunctionOracle_valueOracle_subset (E : ExtensionOracle A d) (ν : FieldNaming)
+    {α : Type} (enc : α ↪ List Bool) :
+    NPWithFunctionOracle (E.valueOracle ν) enc ⊆ NPWithOracle (E.language ν) enc :=
+  NPWithFunctionOracle_subset_NPWithOracle (E.computableInPolyTimeWithOracle_valueOracle ν) enc
 
 end ExtensionOracle
 

@@ -5,8 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.GeneratorReindex
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Combined
-import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Padding
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 import CslibFrontier.Crypto.Computational.UniformChoice
 import CslibFrontier.Tactic.PPT
 
