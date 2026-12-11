@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
--- `import all`: unfolds unexposed `sampleDoubleShare`, `dn07MulFunctionality`, and
--- `dn07MulProtocol` in support-membership and counterexample proofs.
-import all CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -63,17 +59,20 @@ threshold-violation breaks.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulSchedule_length`: `dn07MulSchedule F m` has
   exact round/message schedule length `1 + m * m` (`1` `doubleShareSpec` call + `m * m`
   all-to-all point-to-point messages).
+* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.evalWith_dn07MulProtocol`: world-parametric execution
+  law for `dn07MulProtocol params` in any `doubleShareSpec F m` oracle world `W`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShare_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.doubleShareGuess_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.not_doubleShareGuess_succWithin_lt`: `0`-error joint
-  indistinguishability and tight `(Fintype.card (F κ) : ℝ≥0)⁻¹` guessing security when
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_doubleShareGuessGame_eq_inv`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.doubleShareGuess_succWithin`: `0`-error joint
+  indistinguishability and exact `(Fintype.card (F κ) : ℝ≥0)⁻¹` guessing security when
   `I.card ≤ threshold`.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtract_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.sampleDoubleShareBatch_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_batchDoubleShareCoordGuessGame_eq_inv`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.batchDoubleShareCoordGuess_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtractCoordGuess_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.not_vandermondeExtractCoordGuess_succWithin_lt`:
-  `0`-error batch extraction equivalence and tight `(Fintype.card (F κ) : ℝ≥0)⁻¹` per-coordinate
+  `MPC.DamgardNielsen.succProbability_vandermondeExtractCoordGuessGame_eq_inv`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.vandermondeExtractCoordGuess_succWithin`:
+  `0`-error batch extraction equivalence and exact `(Fintype.card (F κ) : ℝ≥0)⁻¹` per-coordinate
   guessing bounds.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07Mul_of_shares_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07Mul_indistinguishableWithin`,
@@ -81,13 +80,13 @@ threshold-violation breaks.
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulSharedInput_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulReconFailure_succWithin`: `0`-error DN07
   privacy and `0`-error output reconstruction when `2 * threshold < m`.
-* `Cslib.Crypto.Protocols.MPC.DamgardNielsen.not_doubleShareGuess_succWithin_of_authorized`,
-  `not_doubleShareSim_indistinguishableWithin_of_authorized`,
-  `not_dn07MulSharedInputReal_indistinguishableWithin_of_authorized`,
-  `not_dn07MulSharedInput_indistinguishableWithin_of_authorized`,
-  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.not_dn07MulTwoOneFailure_succWithin_lt`: sharp
-  separations above corruption threshold (`I.card = threshold + 1`) and at `2 * threshold ≥ m`
-  (`t = 1, m = 2`).
+* `MPC.DamgardNielsen.succProbability_doubleShareGuessGame_reconstruct_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_doubleShareJoint_reconstruct_of_authorized`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_dn07MulSharedInputReal_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_dn07MulTwoOneFailureGame_eq_one`:
+  sharp lower bounds above the corruption threshold (`I.card = threshold + 1`, giving `1` guessing
+  probability, `1 - |F|⁻¹` view-simulation advantage, and `1` shared-input separation) and at
+  `2 * threshold ≥ m` (`t = 1, m = 2`, giving failure probability `1`).
 -/
 
 public section
@@ -133,23 +132,20 @@ theorem evalWith_dn07MulProtocol {F : Type} [Field F] {m : ℕ}
 
 /-! ### Shared uniform-product guessing probability helper -/
 
-private theorem uniformProd_guess_true {F V : Type} [Fintype F] [Nonempty F] [DecidableEq F]
-    [Fintype V] [Nonempty V] (D : V → ProbComp F) :
-    ((PMF.uniformOfFintype (F × V)).bind fun p =>
-      (D p.2).eval.map fun guess => decide (guess = p.1)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  rw [← PMF.uniformOfFintype_prod F V, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  have hrow : ∀ v : V, ((PMF.uniformOfFintype F).bind fun s =>
-      (D v).eval.map fun guess => decide (guess = s)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+private theorem eval_bind_uniform_decide_eq_inv {F V : Type} [Fintype F] [Nonempty F]
+    [DecidableEq F] (μ : PMF V) (f : V → PMF F) :
+    (μ.bind fun v => (PMF.uniformOfFintype F).bind fun s =>
+      (f v).map fun guess => decide (guess = s)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+  have hinner : ∀ v : V, ((PMF.uniformOfFintype F).bind fun s =>
+      (f v).map fun guess => decide (guess = s)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
     intro v
     have hswap : ((PMF.uniformOfFintype F).bind fun s =>
-        (D v).eval.map fun guess => decide (guess = s)) =
-        ((D v).eval.bind fun guess =>
+        (f v).map fun guess => decide (guess = s)) =
+        ((f v).bind fun guess =>
           (PMF.uniformOfFintype F).bind fun s => PMF.pure (decide (guess = s))) := by
       rw [PMF.bind_comm]
       rfl
-    have hinner : ∀ guess : F, ((PMF.uniformOfFintype F).bind fun s =>
+    have hguess : ∀ guess : F, ((PMF.uniformOfFintype F).bind fun s =>
         PMF.pure (decide (guess = s))) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
       intro guess
       rw [PMF.bind_apply]
@@ -161,18 +157,27 @@ private theorem uniformProd_guess_true {F V : Type} [Fintype F] [Nonempty F] [De
         simp [hf]
       rw [hsingle, PMF.uniformOfFintype_apply]
     rw [hswap, PMF.bind_apply]
-    have htsum : (∑' guess : F, (D v).eval guess *
+    have htsum : (∑' guess : F, (f v) guess *
         ((PMF.uniformOfFintype F).bind fun s => PMF.pure (decide (guess = s))) true) =
-        ∑' guess : F, (D v).eval guess * (Fintype.card F : ℝ≥0∞)⁻¹ :=
-      tsum_congr fun guess => congrArg ((D v).eval guess * ·) (hinner guess)
+        ∑' guess : F, (f v) guess * (Fintype.card F : ℝ≥0∞)⁻¹ :=
+      tsum_congr fun guess => congrArg ((f v) guess * ·) (hguess guess)
     rw [htsum, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [PMF.bind_apply]
-  have houter : (∑' v : V, (PMF.uniformOfFintype V) v *
+  have houter : (∑' v : V, μ v *
       ((PMF.uniformOfFintype F).bind fun s =>
-        (D v).eval.map fun guess => decide (guess = s)) true) =
-      ∑' v : V, (PMF.uniformOfFintype V) v * (Fintype.card F : ℝ≥0∞)⁻¹ :=
-    tsum_congr fun v => congrArg ((PMF.uniformOfFintype V) v * ·) (hrow v)
+        (f v).map fun guess => decide (guess = s)) true) =
+      ∑' v : V, μ v * (Fintype.card F : ℝ≥0∞)⁻¹ :=
+    tsum_congr fun v => congrArg (μ v * ·) (hinner v)
   rw [houter, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
+private theorem uniformProd_guess_true {F V : Type} [Fintype F] [Nonempty F] [DecidableEq F]
+    [Fintype V] [Nonempty V] (D : V → ProbComp F) :
+    ((PMF.uniformOfFintype (F × V)).bind fun p =>
+      (D p.2).eval.map fun guess => decide (guess = p.1)) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+  rw [← PMF.uniformOfFintype_prod F V, PMF.bind_bind]
+  simp only [PMF.bind_map, Function.comp_def]
+  rw [PMF.bind_comm]
+  exact eval_bind_uniform_decide_eq_inv (PMF.uniformOfFintype V) (fun v => (D v).eval)
 
 private theorem eval_bind_uniformProd_guess_eq_inv {α F V : Type} [Fintype F] [Nonempty F]
     [DecidableEq F] [Fintype V] [Nonempty V] (μ : PMF α) (extract : α → F × V)
@@ -306,25 +311,6 @@ theorem doubleShareGuess_succWithin {Resource : Type*}
     Game.SuccWithin (doubleShareGuessGame params h2t I) Within
       (fun κ _ => (Fintype.card (F κ) : ℝ≥0)⁻¹) := fun κ _ D _ =>
   (succProbability_doubleShareGuessGame_eq_inv params h2t I D κ (hI κ)).le
-
-/-- **Tightness of the `|F|⁻¹` bound:** if `Within κ₀ r₀` admits any guesser `D₀` and
-`(I κ₀).card ≤ (params κ₀).threshold`, no `Game.SuccWithin` bound strictly below
-`(Fintype.card (F κ₀) : ℝ≥0)⁻¹` can hold. -/
-theorem not_doubleShareGuess_succWithin_lt {Resource : Type*}
-    {F Party : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (F κ)]
-    (params : ∀ κ, Shamir.Params (F κ) (Party κ))
-    (h2t : ∀ κ, 2 * (params κ).threshold < Fintype.card (Party κ))
-    (I : ∀ κ, Finset (Party κ))
-    (Within : ℕ → Resource → (∀ κ, (I κ → DoubleShare (F κ)) → ProbComp (F κ)) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource)
-    (hI : (I κ₀).card ≤ (params κ₀).threshold)
-    (D₀ : ∀ κ, (I κ → DoubleShare (F κ)) → ProbComp (F κ)) (hD : Within κ₀ r₀ D₀)
-    (hε : ε κ₀ r₀ < (Fintype.card (F κ₀) : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin (doubleShareGuessGame params h2t I) Within ε :=
-  Game.SuccWithin.not_of_lt κ₀ r₀ D₀ hD (by
-    rw [succProbability_doubleShareGuessGame_eq_inv params h2t I D₀ κ₀ hI]
-    exact hε)
 
 /-! ### 3. Batched double-sharing and Vandermonde extraction concrete security -/
 
@@ -552,29 +538,6 @@ theorem vandermondeExtractCoordGuess_succWithin {Resource : Type*}
       (fun κ _ => (Fintype.card (F κ) : ℝ≥0)⁻¹) := fun κ _ D _ =>
   (succProbability_vandermondeExtractCoordGuessGame_eq_inv
     params h2t I adv l₀ D κ (hI κ)).le
-
-/-- **Tightness after Vandermonde extraction:** any `Within κ₀ r₀`-admissible guesser `D₀`
-refutes every `Game.SuccWithin` bound strictly below `(Fintype.card (F κ₀) : ℝ≥0)⁻¹`. -/
-theorem not_vandermondeExtractCoordGuess_succWithin_lt {Resource : Type*}
-    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
-    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
-    (h2t : ∀ κ, 2 * (params κ).threshold < m κ)
-    (I : ∀ κ, Finset (Fin (m κ)))
-    (adv : ∀ κ, I κ → DealtDoubleShare (params κ)
-      ((Fintype.card_fin (m κ)).symm ▸ h2t κ))
-    (l₀ : ∀ κ, Fin (m κ - (params κ).threshold))
-    (Within : ℕ → Resource →
-      (∀ κ, (Fin (m κ - (params κ).threshold) → I κ → DoubleShare (F κ)) → ProbComp (F κ)) →
-        Prop)
-    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource)
-    (hI : (I κ₀).card ≤ (params κ₀).threshold)
-    (D₀ : ∀ κ, (Fin (m κ - (params κ).threshold) → I κ → DoubleShare (F κ)) → ProbComp (F κ))
-    (hD : Within κ₀ r₀ D₀) (hε : ε κ₀ r₀ < (Fintype.card (F κ₀) : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin (vandermondeExtractCoordGuessGame params h2t I adv l₀) Within ε :=
-  Game.SuccWithin.not_of_lt κ₀ r₀ D₀ hD (by
-    rw [succProbability_vandermondeExtractCoordGuessGame_eq_inv
-      params h2t I adv l₀ D₀ κ₀ hI]
-    exact hε)
 
 /-! ### 4. DN07 Online Multiplication (`dn07MulProtocol`) concrete security -/
 
@@ -906,25 +869,6 @@ theorem succProbability_doubleShareGuessGame_reconstruct_eq_one
     simp [doubleShareReconstructGuesser, hrec]
   simp [Game.succProbability, heval]
 
-/-- **Refutation of secret-guessing security above threshold (`sampleDoubleShare`):** over
-arbitrary `{Resource, Within, ε}` admitting `doubleShareReconstructGuesser`, no `ε κ₀ r₀ < 1`
-bound holds when `Shamir.authorized (params κ₀) (I κ₀)`. -/
-theorem not_doubleShareGuess_succWithin_of_authorized {Resource : Type*}
-    {F Party : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (F κ)]
-    (params : ∀ κ, Shamir.Params (F κ) (Party κ))
-    (h2t : ∀ κ, 2 * (params κ).threshold < Fintype.card (Party κ))
-    (I : ∀ κ, Finset (Party κ))
-    (Within : ℕ → Resource → (∀ κ, (I κ → DoubleShare (F κ)) → ProbComp (F κ)) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource)
-    (hI : Shamir.authorized (params κ₀) (I κ₀))
-    (hD : Within κ₀ r₀ fun κ => doubleShareReconstructGuesser (params κ) (I κ))
-    (hε : ε κ₀ r₀ < 1) :
-    ¬ Game.SuccWithin (doubleShareGuessGame params h2t I) Within ε :=
-  Game.SuccWithin.not_of_lt κ₀ r₀ _ hD (by
-    rw [succProbability_doubleShareGuessGame_reconstruct_eq_one params h2t I κ₀ hI]
-    exact hε)
-
 /-- Joint-distribution test checking whether `(v i).degT` reconstructs `secret`. -/
 @[expose] noncomputable def doubleShareJointReconstructTest
     {F Party : Type} [Field F] [Fintype Party] [DecidableEq F]
@@ -972,56 +916,14 @@ theorem advantage_doubleShareJoint_reconstruct_of_authorized
       simp only [doubleShareIdealJointGame, ProbComp.eval_uniform, doubleShareJointReconstructTest,
         pmf_norm]
       rw [PMF.bind_comm]
-      have hinner : ∀ v : I κ → DoubleShare (F κ),
-          ((PMF.uniformOfFintype (F κ)).bind fun s =>
-            PMF.pure (decide (Shamir.reconstruct (params κ) (I κ)
-              (fun i => (v i).degT) = s))) true = (Fintype.card (F κ) : ℝ≥0∞)⁻¹ := by
-        intro v
-        rw [PMF.bind_apply]
-        let r := Shamir.reconstruct (params κ) (I κ) (fun i => (v i).degT)
-        have hsingle : (∑' s : F κ, (PMF.uniformOfFintype (F κ)) s *
-            PMF.pure (decide (r = s)) true) = (PMF.uniformOfFintype (F κ)) r := by
-          refine (tsum_eq_single r ?_).trans (by simp)
-          intro s hs
-          have hf : decide (r = s) = false := decide_eq_false (Ne.symm hs)
-          simp [hf]
-        rw [hsingle, PMF.uniformOfFintype_apply]
-      rw [PMF.bind_apply]
-      have htsum : (∑' v : I κ → DoubleShare (F κ), (ProbComp.eval (S κ)) v *
-          ((PMF.uniformOfFintype (F κ)).bind fun s =>
-            PMF.pure (decide (Shamir.reconstruct (params κ) (I κ)
-              (fun i => (v i).degT) = s))) true) =
-          ∑' v : I κ → DoubleShare (F κ), (ProbComp.eval (S κ)) v *
-            (Fintype.card (F κ) : ℝ≥0∞)⁻¹ :=
-        tsum_congr fun v => congrArg ((ProbComp.eval (S κ)) v * ·) (hinner v)
-      rw [htsum, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      simpa only [PMF.pure_map] using eval_bind_uniform_decide_eq_inv (ProbComp.eval (S κ))
+        (fun v => PMF.pure (Shamir.reconstruct (params κ) (I κ) fun i => (v i).degT))
     rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
   have hle : (Fintype.card (F κ) : ℝ≥0)⁻¹ ≤ 1 :=
     inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr Fintype.card_pos)
   refine NNReal.coe_injective ?_
   rw [Game.coe_advantage, hreal, hideal,
     abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr hle)), ← NNReal.coe_sub hle]
-
-/-- **Refutation of joint indistinguishability above threshold (`sampleDoubleShare`):** for
-arbitrary `{Resource, Within, ε}`, `S`, and `Shamir.authorized (params κ₀) (I κ₀)`, no
-`ε κ₀ r₀ < 1 - (Fintype.card (F κ₀) : ℝ≥0)⁻¹` simulation bound holds. -/
-theorem not_doubleShareSim_indistinguishableWithin_of_authorized {Resource : Type*}
-    {F Party : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (F κ)]
-    (params : ∀ κ, Shamir.Params (F κ) (Party κ))
-    (h2t : ∀ κ, 2 * (params κ).threshold < Fintype.card (Party κ))
-    (I : ∀ κ, Finset (Party κ)) (S : ∀ κ, ProbComp (I κ → DoubleShare (F κ)))
-    (Within : ℕ → Resource → (∀ κ, F κ × (I κ → DoubleShare (F κ)) → ProbComp Bool) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource)
-    (hI : Shamir.authorized (params κ₀) (I κ₀))
-    (hD : Within κ₀ r₀ fun κ => doubleShareJointReconstructTest (params κ) (I κ))
-    (hε : ε κ₀ r₀ < 1 - (Fintype.card (F κ₀) : ℝ≥0)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (doubleShareRealJointGame params h2t I)
-      (doubleShareIdealJointGame I S) Within ε :=
-  Game.IndistinguishableWithin.not_of_lt κ₀ r₀ _ hD (by
-    rw [advantage_doubleShareJoint_reconstruct_of_authorized params h2t I S κ₀ hI]
-    exact hε)
 
 /-- Distinguisher for `dn07MulSharedInputRealGame` reconstructing the second shared input from
 `I`'s views and comparing against `target`. -/
@@ -1070,59 +972,6 @@ theorem advantage_dn07MulSharedInputReal_eq_one
     bind_dn07MulInput2ReconstructTest params h2t I a₁ b₁ b₀ κ hI]
   simp [Game.advantage, Game.succProbability, hne.symm]
 
-/-- **Refutation of real shared-input indistinguishability above threshold (`dn07MulProtocol`):**
-no `ε κ₀ r₀ < 1` bound holds when `Shamir.authorized (params κ₀) (I κ₀)` and `b₀ κ₀ ≠ b₁ κ₀`. -/
-theorem not_dn07MulSharedInputReal_indistinguishableWithin_of_authorized {Resource : Type*}
-    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
-    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
-    (h2t : ∀ κ, 2 * (params κ).threshold < m κ) (I : ∀ κ, Finset (Fin (m κ)))
-    (a₀ b₀ a₁ b₁ : ∀ κ, F κ)
-    (Within : ℕ → Resource →
-      (∀ κ, ((i : I κ) → PartyView (fun _ => F κ × F κ) (fun _ => Unit)
-        (dn07MulSchedule (F κ) (m κ)) i) × (Fin (m κ) → F κ) → ProbComp Bool) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource)
-    (hI : Shamir.authorized (params κ₀) (I κ₀)) (hne : b₀ κ₀ ≠ b₁ κ₀)
-    (hD : Within κ₀ r₀ fun κ => dn07MulInput2ReconstructTest (params κ) (I κ) (b₀ κ))
-    (hε : ε κ₀ r₀ < 1) :
-    ¬ Game.IndistinguishableWithin
-      (dn07MulSharedInputRealGame params h2t I a₀ b₀)
-      (dn07MulSharedInputRealGame params h2t I a₁ b₁) Within ε :=
-  Game.IndistinguishableWithin.not_of_lt κ₀ r₀ _ hD (by
-    rw [advantage_dn07MulSharedInputReal_eq_one params h2t I a₀ b₀ a₁ b₁ κ₀ hI hne]
-    exact hε)
-
-/-- **Simulator-universal impossibility above threshold for shared-input DN07 multiplication:**
-when `Shamir.authorized (params κ₀) (I κ₀)` and `a₀ κ₀ * b₀ κ₀ = a₁ κ₀ * b₁ κ₀` while
-`b₀ κ₀ ≠ b₁ κ₀`, no simulator `S` receiving only `out` can achieve `ε`-indistinguishability on
-both `(a₀, b₀)` and `(a₁, b₁)` at any `ε κ₀ r₀ < 1 / 2`. -/
-theorem not_dn07MulSharedInput_indistinguishableWithin_of_authorized {Resource : Type*}
-    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
-    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
-    (h2t : ∀ κ, 2 * (params κ).threshold < m κ) (I : ∀ κ, Finset (Fin (m κ)))
-    (S : ∀ κ, (Fin (m κ) → F κ) → ProbComp ((i : I κ) → PartyView (fun _ => F κ × F κ)
-      (fun _ => Unit) (dn07MulSchedule (F κ) (m κ)) i))
-    (a₀ b₀ a₁ b₁ : ∀ κ, F κ)
-    (Within : ℕ → Resource →
-      (∀ κ, ((i : I κ) → PartyView (fun _ => F κ × F κ) (fun _ => Unit)
-        (dn07MulSchedule (F κ) (m κ)) i) × (Fin (m κ) → F κ) → ProbComp Bool) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource)
-    (hI : Shamir.authorized (params κ₀) (I κ₀))
-    (hprod : a₀ κ₀ * b₀ κ₀ = a₁ κ₀ * b₁ κ₀) (hne : b₀ κ₀ ≠ b₁ κ₀)
-    (hD : Within κ₀ r₀ fun κ => dn07MulInput2ReconstructTest (params κ) (I κ) (b₀ κ))
-    (hε : ε κ₀ r₀ < 1 / 2) :
-    ¬ (Game.IndistinguishableWithin
-        (dn07MulSharedInputOutputSimGame params I S a₀ b₀)
-        (dn07MulSharedInputRealGame params h2t I a₀ b₀) Within ε ∧
-      Game.IndistinguishableWithin
-        (dn07MulSharedInputOutputSimGame params I S a₁ b₁)
-        (dn07MulSharedInputRealGame params h2t I a₁ b₁) Within ε) := by
-  refine Game.IndistinguishableWithin.not_of_agreeing_ideal_lt κ₀ r₀ _ hD ?_ ?_
-  · simp [dn07MulSharedInputOutputSimGame, hprod]
-  · rw [advantage_dn07MulSharedInputReal_eq_one params h2t I a₀ b₀ a₁ b₁ κ₀ hI hne]
-    have h2 := add_lt_add hε hε
-    norm_num at h2
-    exact h2
-
 /-- Minimal `(m = 2, t = 1)` Shamir parameter instance violating `2 * t < m`, over any field
 `F` of characteristic different from `2` (`h2 : (2 : F) ≠ 0`). -/
 @[expose] def paramsTwoOne (F : Type) [Field F] (h2 : (2 : F) ≠ 0) : Shamir.Params F (Fin 2) where
@@ -1145,7 +994,7 @@ theorem not_dn07MulSharedInput_indistinguishableWithin_of_authorized {Resource :
     · exact h2
 
 /-- Trivial valid `(0, 0)` double-sharing oracle world for `m = 2`. -/
-@[expose] def zeroDoubleShareWorld (F : Type) [Field F] :
+@[expose] def zeroDoubleShareWorld (F : Type) [Zero F] :
     MultiOracleWorld (doubleShareSpec F 2) :=
   fun _ _ => pure fun _ => ⟨0, 0⟩
 
@@ -1215,18 +1064,5 @@ theorem succProbability_dn07MulTwoOneFailureGame_eq_one
     exact congrArg PMF.pure (decide_eq_true (hrec.symm ▸ hne))
   rw [heval]
   simp [Game.succProbability]
-
-/-- **Refutation of reconstruction correctness at `2 * t ≥ m` (`m = 2, t = 1`):** for arbitrary
-`{Resource, Within, ε}` inhabited at `(κ₀, r₀)`, no `ε κ₀ r₀ < 1` failure bound holds on
-`dn07MulTwoOneFailureGame`. -/
-theorem not_dn07MulTwoOneFailure_succWithin_lt {Resource : Type*}
-    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, DecidableEq (F κ)]
-    (h2 : ∀ κ, (2 : F κ) ≠ 0) (Within : ℕ → Resource → Unit → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource) (hw : Within κ₀ r₀ ())
-    (hε : ε κ₀ r₀ < 1) :
-    ¬ Game.SuccWithin (fun _ κ => dn07MulTwoOneFailureGame h2 κ) Within ε :=
-  Game.SuccWithin.not_of_lt κ₀ r₀ () hw (by
-    rw [succProbability_dn07MulTwoOneFailureGame_eq_one h2 κ₀]
-    exact hε)
 
 end Cslib.Crypto.Protocols.MPC.DamgardNielsen

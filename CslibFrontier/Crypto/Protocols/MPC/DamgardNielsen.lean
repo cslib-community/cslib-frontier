@@ -375,7 +375,7 @@ end
 end DealtDoubleShare
 
 /-- Sample a uniformly random `(t, 2t)` double-sharing `([r]_t, [r]_{2t})` over `F`. -/
-noncomputable def sampleDoubleShare {F Party : Type} [Field F] [Fintype F] [Fintype Party]
+@[expose] noncomputable def sampleDoubleShare {F Party : Type} [Field F] [Fintype F] [Fintype Party]
     (params : Shamir.Params F Party) (h2t : 2 * params.threshold < Fintype.card Party) :
     ProbComp (Party → DoubleShare F) := do
   let d ← ProbComp.uniform (DealtDoubleShare params h2t)
@@ -681,7 +681,7 @@ model:
 1. All `m` parties query `doubleShareSpec F m` to receive `ds_i = ([r]_{t, i}, [r]_{2t, i})`.
 2. Each party `i` broadcasts `dn07MulStep xy_i ds_i.deg2T = x_i * y_i - [r]_{2t, i}`.
 3. Each party `i` reconstructs `d = reconstruct msgs` and outputs `d + ds_i.degT`. -/
-noncomputable def dn07MulProtocol {F : Type} [Field F] {m : ℕ}
+@[expose] noncomputable def dn07MulProtocol {F : Type} [Field F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) :
     Protocol m (doubleShareSpec F m) (dn07MulSchedule F m)
       (fun _ => F × F) (fun _ => Unit) (fun _ => F) where
@@ -699,8 +699,8 @@ noncomputable def dn07MulProtocol {F : Type} [Field F] {m : ℕ}
           (Round.oracle (spec := doubleShareSpec F m) ()
             (Function.Embedding.refl (Fin m))).Received i)
         (Out := fun _ => F)
-        (fun i ((xy_i, _), recv) => dn07MulStep xy_i (recv i rfl).deg2T)
-        (fun i (_, recv) msgs => dn07MulFinish params msgs (recv i rfl).degT))
+        (fun i st => dn07MulStep st.1.1 (st.2 i rfl).deg2T)
+        (fun i st msgs => dn07MulFinish params msgs (st.2 i rfl).degT))
 
 private def dn07ViewOf {F : Type} {m : ℕ} (i : Fin m) (xy_i : F × F)
     (ds_i : DoubleShare F) (msgs : Fin m → F) :
@@ -812,7 +812,7 @@ theorem reconstruct_output_dn07MulProtocol {F : Type} [Field F] [Fintype F] {m :
 /-- Ideal randomized DN07 multiplication functionality: outputs a fresh uniform degree-`t`
 Shamir sharing of `Shamir.Polynomial.reconstruct params.point (fun j => (xy j).fst * (xy j).snd)`
 (which equals `a * b` whenever `xy` are degree-`t` shares of `a` and `b`). -/
-noncomputable def dn07MulFunctionality {F : Type} [Field F] [Fintype F] {m : ℕ}
+@[expose] noncomputable def dn07MulFunctionality {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (xy : Fin m → F × F) : ProbComp (Fin m → F) := do
   let rOut ← ProbComp.uniform (Shamir.Randomness params)
   return Shamir.share params rOut
